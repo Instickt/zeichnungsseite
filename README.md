@@ -99,7 +99,14 @@ aufgebaut. Stand jetzt:
   sichtbar, sind aber nicht auswählbar. Zeichnet man in eine ausgeblendete oder gesperrte Ebene, wird
   sie mit einem Hinweis wieder freigegeben.
 
-Geplant (in dieser Reihenfolge): Stückliste, Export, Planstände, Foto-Entzerrung, Montageplanung, Assistent.
+- **Stückliste** (Knopf „Stückliste“): neutrale Positionen ohne Preise, gruppiert nach Rohrleitungen,
+  Luftkanälen, Formteilen und Geräten. Längen = Planlänge plus eingetragene senkrechte Strecken
+  (Höhenunterschied Anfang/Ende und Steig-/Fallstrecke); Bögen aus Richtungswechseln der Kanalachse.
+  Keine Zuschläge. Jede Position ist als *berechnet*, *offen* (Maß oder Maßstab fehlt), *von Hand* oder
+  *von Hand geändert* gekennzeichnet. Mengen und Bemerkungen änderbar, Positionen weglassbar oder von
+  Hand ergänzbar. Export als CSV (Semikolon, deutsches Zahlenformat, für Excel/LibreOffice).
+
+Geplant (in dieser Reihenfolge): Export, Planstände, Foto-Entzerrung, Montageplanung, Assistent.
 
 ## Einrichten und starten
 

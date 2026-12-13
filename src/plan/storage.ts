@@ -64,6 +64,20 @@ function parseElement(e: unknown, where: string): PlanElement | null {
   return null; // unbekannte (neuere) Elementtypen werden übersprungen
 }
 
+function parseBom(v: unknown): PlanProject["bom"] {
+  const b = isObj(v) ? v : {};
+  const manual = Array.isArray(b.manual) ? b.manual.slice(0, 500).filter(isObj).map((m) => ({
+    id: typeof m.id === "string" ? m.id : `b-${Math.random().toString(36).slice(2, 8)}`,
+    text: str(m.text, 200), spec: str(m.spec, 200), qty: isNum(m.qty) && m.qty >= 0 ? m.qty : null, unit: str(m.unit, 20) || "Stk", note: str(m.note, 500),
+  })) : [];
+  const overrides: PlanProject["bom"]["overrides"] = {};
+  if (isObj(b.overrides)) for (const [k, o] of Object.entries(b.overrides).slice(0, 1000)) {
+    if (!isObj(o)) continue;
+    overrides[k.slice(0, 300)] = { qty: isNum(o.qty) && o.qty >= 0 ? o.qty : null, note: str(o.note, 500), excluded: o.excluded === true };
+  }
+  return { manual, overrides };
+}
+
 export function parsePlan(text: string): PlanFile {
   let raw: unknown;
   try {
@@ -115,7 +129,7 @@ export function parsePlan(text: string): PlanFile {
   const project: PlanProject = {
     format: PLAN_FORMAT, version: PLAN_VERSION,
     meta: { name: str(m.name, 200), object: str(m.object, 200), date: str(m.date, 20) || base.meta.date, revision: str(m.revision, 40), author: str(m.author, 200), note: str(m.note, 2000) },
-    unit, pages,
+    unit, pages, bom: parseBom(pr.bom),
     activePageId: typeof pr.activePageId === "string" && pages.some((p) => p.id === pr.activePageId) ? pr.activePageId : pages[0].id,
   };
   // nur benutzte Bilder behalten

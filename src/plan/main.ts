@@ -17,6 +17,7 @@ import { formatPlanLength, formatPlanNumber, parsePlanLength } from "./units";
 import { planIssues } from "./issues";
 import { DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, legendEntries, type LegendEntry, makeDevice, makeNote, nextDeviceLabel, distToPolyline, distToSeg, ductPlanWidth, handlesOf, makeDuct, makeFitting, makePipe, polylineLength, scaleElement, setHandle, translateElement } from "./elements";
 import { elementSection } from "./props";
+import { setupBomDialog } from "./bomView";
 import { deviceScreenSize, drawElement, drawHandles, type DrawCtx } from "./draw";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -982,6 +983,8 @@ function save(): void {
   toast("Projekt als Datei gespeichert (inklusive Pläne und Fotos).");
 }
 $("pl-save").addEventListener("click", save);
+const bomDialog = setupBomDialog(editor, download, () => planFilename(editor.project).replace(/\.planung\.json$/, ""));
+$("pl-bom-open").addEventListener("click", () => bomDialog.open());
 $("pl-open").addEventListener("click", () => $("pl-file-open").click());
 $<HTMLInputElement>("pl-file-open").addEventListener("change", async (ev) => {
   const input = ev.target as HTMLInputElement;
@@ -1012,6 +1015,7 @@ dlgNew.addEventListener("close", () => {
 window.addEventListener("keydown", (ev) => {
   const t = ev.target as HTMLElement;
   if (t.matches("input, select, textarea")) return;
+  if (document.querySelector("dialog[open]")) return;
   const mod = ev.ctrlKey || ev.metaKey;
   const key = ev.key.toLowerCase();
   if (mod && key === "z" && !ev.shiftKey) { ev.preventDefault(); editor.undo(); }

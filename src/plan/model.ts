@@ -224,6 +224,31 @@ export interface PlanPage {
   backgroundVisible: boolean;
 }
 
+/** Von Hand ergänzte Position der Stückliste (z. B. Befestigungsmaterial). */
+export interface BomManualItem {
+  id: string;
+  text: string;
+  spec: string;
+  /** null = Menge offen */
+  qty: number | null;
+  unit: string;
+  note: string;
+}
+
+/** Änderung an einer automatisch ermittelten Position (Schlüssel = Gruppe). */
+export interface BomOverride {
+  /** von Hand gesetzte Menge; null/undefined = automatische Menge */
+  qty?: number | null;
+  note?: string;
+  /** Position nicht in die Stückliste übernehmen */
+  excluded?: boolean;
+}
+
+export interface Bom {
+  manual: BomManualItem[];
+  overrides: Record<string, BomOverride>;
+}
+
 export interface PlanProject {
   format: typeof PLAN_FORMAT;
   version: number;
@@ -231,6 +256,7 @@ export interface PlanProject {
   unit: PlanUnit;
   pages: PlanPage[];
   activePageId: string;
+  bom: Bom;
 }
 
 let counter = 0;
@@ -257,6 +283,7 @@ export function emptyPlanProject(): PlanProject {
     unit: "m",
     pages: [page],
     activePageId: page.id,
+    bom: { manual: [], overrides: {} },
   };
 }
 

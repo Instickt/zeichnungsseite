@@ -47,3 +47,27 @@
 .pl-layers input[type="checkbox"] { width: 22px; height: 22px; }
 .pl-note-text { font-size: 13px; }
 #el-note-text { width: 100%; font: inherit; }
+/* Stückliste */
+.pl-bom-body { flex: 1; min-height: 0; overflow: auto; padding: 0.75rem 1rem; }
+.pl-bom-body > * + * { margin-top: 0.6rem; }
+.pl-bom-scroll { overflow-x: auto; }
+.pl-bom-table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+.pl-bom-table th, .pl-bom-table td { border-bottom: 1px solid var(--border); padding: 0.3rem 0.4rem; text-align: left; vertical-align: top; }
+.pl-bom-table thead th { background: #f3f5f8; position: sticky; top: 0; }
+.pl-bom-table .pl-bom-group th { background: #eef4fb; color: #0b3d75; }
+.pl-bom-table td.num { white-space: nowrap; }
+.pl-bom-table input[type="text"] { min-width: 6rem; width: 100%; box-sizing: border-box; }
+.pl-bom-table input.pl-bom-qty[type="text"] { width: 6.5rem; min-width: 5rem; text-align: right; }
+.pl-bom-table tr.excluded td { color: var(--muted); text-decoration: line-through; }
+.pl-bom-src { color: var(--muted); font-size: 0.8rem; max-width: 18rem; }
+.pl-bom-auto { color: var(--muted); font-size: 0.75rem; }
+.pl-bom-reset { min-height: 32px; margin-left: 0.25rem; }
+.pl-bom-status { display: inline-block; padding: 0.05rem 0.4rem; border-radius: 999px; font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
+.pl-bom-status.st-auto { background: #dafbe1; color: #116329; }
+.pl-bom-status.st-offen { background: #ffe1de; color: #8c1d18; }
+.pl-bom-status.st-manuell, .pl-bom-status.st-changed { background: #e6eef8; color: #0b3d75; }
+.pl-bom-add { border-top: 1px solid var(--border); padding-top: 0.5rem; }
+.pl-bom-add h3 { margin: 0 0 0.4rem; font-size: 1rem; }
+.pl-bom-add-grid { display: grid; grid-template-columns: 2fr 2fr 1fr 1fr auto; gap: 0.5rem; align-items: end; }
+.pl-bom-add-grid label { display: grid; gap: 0.2rem; font-size: 0.85rem; font-weight: 600; }
+@media (max-width: 800px) { .pl-bom-add-grid { grid-template-columns: 1fr 1fr; } }
