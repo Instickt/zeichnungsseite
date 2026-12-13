@@ -11,10 +11,13 @@ import type { Point } from "../viewport";
 import { loadWatermark } from "../watermark";
 import { ACCEPT_PLAN, loadPlanFile } from "./background";
 import { PlanEditor } from "./editor";
-import { PLAN_UNIT_MM, emptyPlanProject, makePage, newId, type MeasureLine, type PageKind, type PlanPage, type PlanProject, type PlanUnit } from "./model";
+import { PLAN_UNIT_MM, emptyPlanProject, makePage, newId, type Duct, type FittingKind, type Medium, type MeasureLine, type PageKind, type PipeKind, type PlanElement, type PlanPage, type PlanProject, type PlanUnit } from "./model";
 import { autosavePlan, loadAutosavePlan, parsePlan, planFilename, serializePlan } from "./storage";
 import { formatPlanLength, formatPlanNumber, parsePlanLength } from "./units";
 import { planIssues } from "./issues";
+import { FITTING_KIND, MEDIUM, PIPE_KIND, distToPolyline, distToSeg, ductPlanWidth, handlesOf, makeDuct, makeFitting, makePipe, polylineLength, scaleElement, setHandle, translateElement } from "./elements";
+import { elementSection } from "./props";
+import { drawElement, drawHandles, type DrawCtx } from "./draw";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -63,7 +66,7 @@ function snapPoint(p: Point, ignore?: Point): Point {
   if (!opts.snap) return p;
   const r = 10 / canvas.viewport.scale;
   for (const e of editor.page.elements) {
-    for (const q of [e.a, e.b]) if (q !== ignore && dist(q, p) < r) return { ...q };
+    for (const q of handlesOf(e)) if (q !== ignore && dist(q, p) < r) return { ...q };
   }
   return snapToGrid(p, gridStepWorld());
 }
@@ -79,7 +82,7 @@ function snapAngle(from: Point, p: Point): Point {
 }
 
 /* ---------------- Werkzeuge ---------------- */
-type ToolId = "select" | "measure" | "calibrate";
+type ToolId = "select" | "measure" | "calibrate" | "pipe" | "duct" | "fitting";
 interface PlanTool extends ToolHandler { hint: string; overlay(g: SVGGElement): void }
 
 let pendingCalibration: { a: Point; b: Point } | null = null;
@@ -117,22 +120,23 @@ class LineDrawTool implements PlanTool {
 
 class SelectTool implements PlanTool {
   hint = "Element antippen zum Auswählen, ziehen zum Verschieben. Endpunkte einer ausgewählten Strecke lassen sich einzeln ziehen. Auf freier Fläche ziehen verschiebt die Ansicht.";
-  private drag: { id: string; end: "a" | "b" | null; last: Point; moved: boolean } | { pan: Point } | { bg: Point; moved: boolean } | null = null;
+  private drag: { id: string; end: number | null; last: Point; moved: boolean } | { pan: Point } | { bg: Point; moved: boolean } | null = null;
   onDown(w: Point, ev: PointerEvent): void {
     const r = (ev.pointerType === "touch" ? 20 : 10) / canvas.viewport.scale;
     const sel = editor.findElement(editor.selection);
-    if (sel) {
-      for (const end of ["a", "b"] as const) {
-        if (dist(sel[end], w) <= r) {
-          editor.beginLive();
-          this.drag = { id: sel.id, end, last: w, moved: false };
-          return;
-        }
+    if (sel && !locked(sel)) {
+      const hs = handlesOf(sel);
+      const end = hs.findIndex((q) => dist(q, w) <= r);
+      if (end >= 0) {
+        editor.beginLive();
+        this.drag = { id: sel.id, end, last: w, moved: false };
+        return;
       }
     }
     const hit = hitTest(w, r);
     if (hit) {
       editor.select(hit);
+      if (locked(editor.findElement(hit)!)) { this.drag = { pan: canvas.viewport.toScreen(w) }; return; }
       editor.beginLive();
       this.drag = { id: hit, end: null, last: snapPoint(w), moved: false };
       return;
@@ -168,17 +172,18 @@ class SelectTool implements PlanTool {
     }
     const el = editor.findElement(d.id);
     if (!el) return;
-    if (d.end) {
-      const other = d.end === "a" ? el.b : el.a;
-      let p = snapPoint(w, el[d.end]);
-      if (opts.angle) p = snapAngle(other, p);
-      el[d.end] = p;
+    if (d.end !== null) {
+      const hs = handlesOf(el);
+      const cur = hs[d.end];
+      const nb = hs[d.end - 1] ?? hs[d.end + 1];
+      let p = snapPoint(w, cur);
+      if (opts.angle && nb && el.type !== "fitting") p = snapAngle(nb, p);
+      setHandle(el, d.end, p);
     } else {
       const p = snapPoint(w);
       const dx = p.x - d.last.x, dy = p.y - d.last.y;
       if (dx === 0 && dy === 0) return;
-      el.a = { x: el.a.x + dx, y: el.a.y + dy };
-      el.b = { x: el.b.x + dx, y: el.b.y + dy };
+      translateElement(el, dx, dy);
       d.last = p;
     }
     d.moved = true;
@@ -189,13 +194,107 @@ class SelectTool implements PlanTool {
     this.drag = null;
     if (!d || "pan" in d) return;
     if ("bg" in d) editor.endLive("Hintergrund verschieben", d.moved);
-    else editor.endLive(d.end ? "Endpunkt verschieben" : "Verschieben", d.moved);
+    else editor.endLive(d.end !== null ? "Punkt verschieben" : "Verschieben", d.moved);
   }
   onCancel(): void {
     if (this.drag && !("pan" in this.drag)) editor.cancelLive();
     this.drag = null;
   }
   overlay(): void {}
+}
+
+/** Vorlage für neue Bauteile (Auswahl in der Seitenleiste, solange das Werkzeug aktiv ist). */
+const template = { pipeKind: "kaelte-saug" as PipeKind, medium: "zuluft" as Medium, ductShape: "rect" as "rect" | "round", fittingKind: "bogen" as FittingKind };
+
+/** Linienzug: Punkte antippen, mit „Fertig“, Doppeltipp auf den letzten Punkt oder Enter abschließen. */
+class PolylineTool implements PlanTool {
+  pts: Point[] = [];
+  private hover: Point | null = null;
+  private lastRaw: Point | null = null;
+  constructor(public hint: string, private create: (pts: Point[]) => void) {}
+  onDown(): void {}
+  onMove(w: Point): void {
+    let p = snapPoint(w);
+    const last = this.pts[this.pts.length - 1];
+    if (last && opts.angle) p = snapAngle(last, p);
+    this.hover = p;
+    render();
+  }
+  onUp(w: Point): void {
+    this.onMove(w);
+    const p = this.hover!;
+    const last = this.pts[this.pts.length - 1];
+    // erneutes Antippen des letzten Punkts: am Fingerpunkt messen, nicht am gefangenen Punkt
+    if (last && Math.min(dist(last, p), this.lastRaw ? dist(this.lastRaw, w) : Infinity) * canvas.viewport.scale < 12) {
+      this.finish(); // erneutes Antippen des letzten Punkts beendet
+      return;
+    }
+    this.pts.push(p);
+    this.lastRaw = w;
+    updateHintActions();
+    render();
+  }
+  finish(): void {
+    if (this.pts.length >= 2) this.create(this.pts);
+    this.pts = [];
+    this.lastRaw = null;
+    this.hover = null;
+    updateHintActions();
+    render();
+  }
+  removeLast(): void {
+    this.pts.pop();
+    updateHintActions();
+    render();
+  }
+  onCancel(): void { /* Linienzug bleibt bei Zwei-Finger-Zoom erhalten */ }
+  overlay(g: SVGGElement): void {
+    const all = this.hover ? [...this.pts, this.hover] : this.pts;
+    if (!all.length) return;
+    const S = all.map((q) => canvas.viewport.toScreen(q));
+    g.append(svgEl("polyline", { points: S.map((q) => `${q.x},${q.y}`).join(" "), class: "preview-line", fill: "none" }));
+    for (const q of S.slice(0, this.pts.length)) g.append(svgEl("circle", { cx: q.x, cy: q.y, r: 4, class: "pl-vertex" }));
+    if (this.pts.length && this.hover) {
+      const t = svgEl("text", { x: S[S.length - 1].x + 10, y: S[S.length - 1].y - 10, class: "pl-live-label" });
+      t.textContent = formatPlanLength(polylineLength(all), editor.page, unit());
+      g.append(t);
+    }
+  }
+}
+
+class FittingTool implements PlanTool {
+  hint = "Formteil in der Seitenleiste wählen und auf den Kanal tippen. Danach lässt es sich drehen und mit Maßen versehen.";
+  onDown(): void {}
+  onMove(): void {}
+  onUp(w: Point): void {
+    const seg = nearestDuctSegment(w);
+    // Auf dem Kanal: genau auf die Kanalachse setzen
+    const f = makeFitting(seg ? projectOnSeg(w, seg.a, seg.b) : snapPoint(w), template.fittingKind, template.medium);
+    // Drehung an den Kanalabschnitt anpassen
+    if (seg) f.rotation = Math.round((Math.atan2(seg.b.y - seg.a.y, seg.b.x - seg.a.x) * 180) / Math.PI / 15) * 15;
+    if (seg) { f.medium = seg.duct.medium; f.color = seg.duct.color; }
+    editor.commit("Formteil setzen", (p) => active(p).elements.push(f));
+    editor.select(f.id);
+  }
+  onCancel(): void {}
+  overlay(): void {}
+}
+function projectOnSeg(p: Point, a: Point, b: Point): Point {
+  const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
+  const t = l2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)) : 0;
+  return { x: a.x + t * dx, y: a.y + t * dy };
+}
+function nearestDuctSegment(w: Point): { a: Point; b: Point; duct: Duct } | null {
+  const r = 20 / canvas.viewport.scale;
+  let best: { a: Point; b: Point; duct: Duct } | null = null, bd = Infinity;
+  for (const e of editor.page.elements) {
+    if (e.type !== "duct") continue;
+    for (let i = 1; i < e.points.length; i++) {
+      const d = distToSeg(w, e.points[i - 1], e.points[i]);
+      if (d < bd && d < r + (ductPlanWidth(e) ?? 0)) { bd = d; best = { a: e.points[i - 1], b: e.points[i], duct: e }; }
+    }
+  }
+  return best;
 }
 
 const tools: Record<ToolId, PlanTool> = {
@@ -205,7 +304,18 @@ const tools: Record<ToolId, PlanTool> = {
     editor.commit("Strecke messen", (p) => active(p).elements.push(m));
     editor.select(m.id);
   }),
-  calibrate: new LineDrawTool("Maßstab festlegen: eine Strecke nachziehen, deren echte Länge du kennst (z. B. ein bemaßtes Hallenmaß). Danach rechts die Länge eintragen.", (a, b) => {
+  pipe: new PolylineTool("Rohrleitung: Punkte nacheinander antippen. Zum Abschließen den letzten Punkt erneut antippen oder „Fertig“. Typ in der Seitenleiste wählen.", (pts) => {
+    const e = makePipe(pts, template.pipeKind);
+    editor.commit("Rohrleitung zeichnen", (p) => active(p).elements.push(e));
+    editor.select(e.id);
+  }),
+  duct: new PolylineTool("Luftkanal: Punkte nacheinander antippen (Kanalachse). Zum Abschließen den letzten Punkt erneut antippen oder „Fertig“. Luftart in der Seitenleiste wählen.", (pts) => {
+    const e = makeDuct(pts, template.medium, template.ductShape);
+    editor.commit("Luftkanal zeichnen", (p) => active(p).elements.push(e));
+    editor.select(e.id);
+  }),
+  fitting: new FittingTool(),
+  calibrate: new LineDrawTool("Maßstab festlegen: eine Strecke nachziehen, deren echte Länge du kennst (z. B. ein bemaßtes Hallenmaß). Danach in der Seitenleiste die Länge eintragen.", (a, b) => {
     pendingCalibration = { a, b };
     renderPanel();
     render();
@@ -215,13 +325,25 @@ const tools: Record<ToolId, PlanTool> = {
 let currentTool: ToolId = "select";
 function setTool(t: ToolId): void {
   tools[currentTool].onCancel();
+  const cur = tools[currentTool];
+  if (cur instanceof PolylineTool && t !== currentTool) cur.finish();
   currentTool = t;
   canvas.tool = tools[t];
   for (const b of document.querySelectorAll<HTMLButtonElement>("[data-ptool]")) b.setAttribute("aria-pressed", String(b.dataset.ptool === t));
   $("pl-hint").textContent = tools[t].hint;
   if (t !== "calibrate") pendingCalibration = null;
+  if (t !== "select") editor.selection = null;
+  updateHintActions();
   renderPanel();
+  render();
 }
+function updateHintActions(): void {
+  const t = tools[currentTool];
+  const box = $("pl-hint-actions");
+  box.hidden = !(t instanceof PolylineTool && t.pts.length > 0);
+}
+$("pl-poly-done").addEventListener("click", () => { const t = tools[currentTool]; if (t instanceof PolylineTool) t.finish(); });
+$("pl-poly-back").addEventListener("click", () => { const t = tools[currentTool]; if (t instanceof PolylineTool) t.removeLast(); });
 for (const b of document.querySelectorAll<HTMLButtonElement>("[data-ptool]")) b.addEventListener("click", () => setTool(b.dataset.ptool as ToolId));
 
 const active = (p: PlanProject) => p.pages.find((x) => x.id === p.activePageId)!;
@@ -230,16 +352,21 @@ function hitTest(w: Point, r: number): string | null {
   const els = editor.page.elements;
   for (let i = els.length - 1; i >= 0; i--) {
     const e = els[i];
-    if (distToSeg(w, e.a, e.b) <= r) return e.id;
+    if (!visible(e)) continue;
+    if (e.type === "measure" && distToSeg(w, e.a, e.b) <= r) return e.id;
+    if (e.type === "fitting" && dist(w, e.at) <= r + 18 / canvas.viewport.scale) return e.id;
+    if (e.type === "pipe" && distToPolyline(w, e.points) <= r) return e.id;
+    if (e.type === "duct") {
+      const half = e.shape === "round" ? e.diameter : e.width;
+      const extra = half !== null && editor.page.calibration ? half / 2 : 6 / canvas.viewport.scale;
+      if (distToPolyline(w, e.points) <= r + extra) return e.id;
+    }
   }
   return null;
 }
-function distToSeg(p: Point, a: Point, b: Point): number {
-  const dx = b.x - a.x, dy = b.y - a.y;
-  const l2 = dx * dx + dy * dy;
-  const t = l2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)) : 0;
-  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
-}
+/** Ebenen kommen in Schritt 5; bis dahin ist alles sichtbar und entsperrt. */
+function visible(_e: PlanElement): boolean { return true; }
+function locked(_e: PlanElement): boolean { return false; }
 function bgRect(page: PlanPage) {
   const bg = page.background!;
   const s = k(page);
@@ -276,7 +403,13 @@ function render(): void {
   // Elemente
   const g = canvas.contentLayer;
   g.replaceChildren();
+  const dctx: DrawCtx = { vp, page, selected: editor.selection, len: (l) => formatPlanLength(l, page, unit()), fmt: (mm) => formatPlanNumber(mm, "mm") };
   for (const e of page.elements) {
+    if (!visible(e)) continue;
+    if (e.type !== "measure") {
+      drawElement(g, e, dctx);
+      continue;
+    }
     const A = vp.toScreen(e.a), B = vp.toScreen(e.b);
     const sel = e.id === editor.selection;
     g.append(svgEl("line", { x1: A.x, y1: A.y, x2: B.x, y2: B.y, class: "pl-measure" + (sel ? " selected" : ""), "data-id": e.id }));
@@ -288,6 +421,8 @@ function render(): void {
     g.append(t);
     if (sel) for (const P of [A, B]) g.append(svgEl("circle", { cx: P.x, cy: P.y, r: 7, class: "handle" }));
   }
+  const selEl = editor.findElement(editor.selection);
+  if (selEl && selEl.type !== "measure") drawHandles(g, vp, handlesOf(selEl));
   if (pendingCalibration) {
     const A = vp.toScreen(pendingCalibration.a), B = vp.toScreen(pendingCalibration.b);
     g.append(svgEl("line", { x1: A.x, y1: A.y, x2: B.x, y2: B.y, class: "pl-calibration" }));
@@ -318,7 +453,7 @@ function renderStatus(): void {
 
 function fitAll(): void {
   const page = editor.page;
-  const pts: Point[] = page.elements.flatMap((e) => [e.a, e.b]);
+  const pts: Point[] = page.elements.flatMap((e) => handlesOf(e));
   if (page.background) {
     const r = bgRect(page);
     pts.push({ x: r.minX, y: r.minY }, { x: r.maxX, y: r.maxY });
@@ -338,8 +473,7 @@ function fitAll(): void {
 /** Skaliert alle Inhalte der Seite, wenn sich mm je Bildpunkt ändert. */
 function applyScale(page: PlanPage, newMmPerPx: number, method: "known-length" | "pdf-scale", note: string): void {
   const f = newMmPerPx / k(page);
-  const sc = (q: Point) => ({ x: q.x * f, y: q.y * f });
-  for (const e of page.elements) { e.a = sc(e.a); e.b = sc(e.b); }
+  for (const e of page.elements) scaleElement(e, f);
   if (page.background) { page.background.x = (page.background.x ?? 0) * f; page.background.y = (page.background.y ?? 0) * f; }
   page.calibration = { mmPerPx: newMmPerPx, method, note };
 }
@@ -527,11 +661,34 @@ function scaleSection(): HTMLElement {
 }
 
 function selectionSection(): HTMLElement {
+  const drawing = currentTool === "pipe" || currentTool === "duct" || currentTool === "fitting";
   const e = editor.findElement(editor.selection);
+  // Beim Zeichnen: Vorlage für neue Bauteile, darunter das eben gezeichnete Bauteil zum Ausfüllen
+  if (drawing) return e && e.type !== "measure" ? h("div", {}, templateSection(), elementSection({ editor, page: editor.page, unit: unit(), onDelete: deleteSelected }, e)) : templateSection();
   if (!e) return h("div");
+  if (e.type !== "measure") return elementSection({ editor, page: editor.page, unit: unit(), onDelete: deleteSelected }, e);
   const del = h("button", { type: "button", text: "Löschen" });
   del.addEventListener("click", deleteSelected);
   return section("Messstrecke", h("p", { class: "pl-big", text: formatPlanLength(dist(e.a, e.b), editor.page, unit()) }), h("div", { class: "edge-actions" }, del));
+}
+
+function templateSection(): HTMLElement {
+  const sel = <V extends string>(id: string, label: string, value: V, options: [V, string][], set: (v: V) => void) => {
+    const s = h("select", { id });
+    for (const [v, t] of options) { const o = h("option", { value: v, text: t }); o.selected = v === value; s.append(o); }
+    s.addEventListener("change", () => { set(s.value as V); renderPanel(); });
+    return h("div", { class: "field" }, h("label", { for: id, text: label }), s);
+  };
+  if (currentTool === "pipe") return section("Neue Rohrleitung",
+    sel("tpl-pipe-kind", "Leitungstyp", template.pipeKind, Object.entries(PIPE_KIND).map(([k, v]) => [k as PipeKind, v.label]), (v) => (template.pipeKind = v)),
+    h("p", { class: "help", text: "Durchmesser, Material, Dämmung und Höhen trägst du nach dem Zeichnen ein. Bis dahin sind sie offen." }));
+  if (currentTool === "duct") return section("Neuer Luftkanal",
+    sel("tpl-medium", "Luftart", template.medium, Object.entries(MEDIUM).map(([k, v]) => [k as Medium, v.label]), (v) => (template.medium = v)),
+    sel("tpl-shape", "Querschnitt", template.ductShape, [["rect", "rechteckig"], ["round", "rund"]], (v) => (template.ductShape = v)),
+    h("p", { class: "help", text: "Zeichne die Kanalachse. Richtungswechsel werden als Bögen gezählt. Maße (innen/außen) und Höhen trägst du danach ein." }));
+  return section("Neues Formteil",
+    sel("tpl-fitting", "Formteil", template.fittingKind, Object.entries(FITTING_KIND).map(([k, v]) => [k as FittingKind, v]), (v) => (template.fittingKind = v)),
+    sel("tpl-medium", "Luftart (wird vom Kanal übernommen, wenn du darauf tippst)", template.medium, Object.entries(MEDIUM).map(([k, v]) => [k as Medium, v.label]), (v) => (template.medium = v)));
 }
 
 function issuesSection(): HTMLElement {
@@ -642,9 +799,12 @@ window.addEventListener("keydown", (ev) => {
   else if (mod && (key === "y" || (key === "z" && ev.shiftKey))) { ev.preventDefault(); editor.redo(); }
   else if (mod && key === "s") { ev.preventDefault(); save(); }
   else if (key === "delete" || key === "backspace") { ev.preventDefault(); deleteSelected(); }
-  else if (key === "escape") { pendingCalibration = null; editor.select(null); setTool("select"); }
+  else if (key === "enter") { const t = tools[currentTool]; if (t instanceof PolylineTool) t.finish(); }
+  else if (key === "escape") { pendingCalibration = null; editor.select(null); const t = tools[currentTool]; if (t instanceof PolylineTool) { t.pts = []; updateHintActions(); render(); } else setTool("select"); }
   else if (!mod && key === "v") setTool("select");
   else if (!mod && key === "m") setTool("measure");
+  else if (!mod && key === "r") setTool("pipe");
+  else if (!mod && key === "k") setTool("duct");
 });
 
 /* ---------------- Bereiche ---------------- */

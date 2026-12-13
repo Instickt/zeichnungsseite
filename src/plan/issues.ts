@@ -21,5 +21,16 @@ export function planIssues(p: PlanProject, page: PlanPage): PlanIssue[] {
   if (!page.calibration) out.push({ level: "missing", text: "Maßstab fehlt: Längen und Mengen bleiben offen, bis ein bekanntes Maß angegeben ist.", field: "pl-start-cal" });
   else if (page.calibration.method === "pdf-scale") out.push({ level: "warning", text: "Maßstab nur aus dem Planmaßstab des PDF. Bitte an einem bekannten Maß nachmessen." });
   if (page.kind === "photo" && page.calibration) out.push({ level: "warning", text: "Foto nicht entzerrt: Maße sind nur in der Ebene der Referenzstrecke ungefähr richtig." });
+  // offene Angaben an Leitungen: nur zählen und benennen, nichts ergänzen
+  let noDim = 0, noHeight = 0, noFittingDim = 0;
+  for (const e of page.elements) {
+    if (e.type === "pipe" && e.diameter === null && !e.dimension.trim()) noDim++;
+    if (e.type === "duct" && (e.shape === "round" ? e.diameter === null : e.width === null || e.height === null)) noDim++;
+    if ((e.type === "pipe" || e.type === "duct") && e.heights.start === null && e.heights.end === null) noHeight++;
+    if (e.type === "fitting" && !e.dimension.trim()) noFittingDim++;
+  }
+  if (noDim) out.push({ level: "missing", text: `${noDim} Leitung${noDim > 1 ? "en" : ""} ohne Maß (Durchmesser bzw. Kanalmaß offen)` });
+  if (noHeight) out.push({ level: "info", text: `${noHeight} Leitung${noHeight > 1 ? "en" : ""} ohne Höhenangabe. Höhen werden nie geschätzt, bitte bei Bedarf eintragen.` });
+  if (noFittingDim) out.push({ level: "info", text: `${noFittingDim} Formteil${noFittingDim > 1 ? "e" : ""} ohne Maßangabe` });
   return out;
 }

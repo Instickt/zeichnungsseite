@@ -62,7 +62,90 @@ export interface MeasureLine {
   b: Point;
 }
 
-export type PlanElement = MeasureLine;
+/** Strömungsrichtung bezogen auf die Zeichenrichtung (Anfang -> Ende). */
+export type Flow = "none" | "forward" | "backward";
+
+/**
+ * Höhenangaben. Aus einer Draufsicht nicht ablesbar, deshalb separat einzutragen.
+ * null = offen (wird nie geschätzt).
+ */
+export interface Heights {
+  /** Höhe am Anfang über Fußboden (mm), Bezug: Rohrachse bzw. Kanalunterkante – siehe `reference` */
+  start: number | null;
+  end: number | null;
+  /** zusätzliche senkrechte Strecke (Steig-/Fallstrecke) in mm, die in der Draufsicht nicht sichtbar ist */
+  vertical: number | null;
+  /** Bezug der Höhenangabe, Freitext, z. B. „Achse“, „UK Kanal“ */
+  reference: string;
+}
+
+export const emptyHeights = (): Heights => ({ start: null, end: null, vertical: null, reference: "" });
+
+export type PipeKind = "kaelte-saug" | "kaelte-fluessig" | "kondensat" | "heizung-vl" | "heizung-rl" | "kaltwasser-vl" | "kaltwasser-rl" | "trinkwasser" | "abwasser" | "sonstige";
+
+export interface Pipe {
+  id: string;
+  type: "pipe";
+  points: Point[];
+  kind: PipeKind;
+  /** eigene Beschriftung; leer = automatisch aus Typ und Maß */
+  label: string;
+  color: string;
+  /** Außendurchmesser in mm; null = offen */
+  diameter: number | null;
+  /** Dimension als Text, z. B. „Cu 12×1“ oder „DN 20“ (optional) */
+  dimension: string;
+  material: string;
+  insulation: string;
+  flow: Flow;
+  heights: Heights;
+  /** verbundenes Gerät (Schritt 4) */
+  deviceId?: string | null;
+}
+
+export type Medium = "zuluft" | "abluft" | "aussenluft" | "fortluft" | "umluft" | "sonstige";
+
+export interface Duct {
+  id: string;
+  type: "duct";
+  points: Point[];
+  medium: Medium;
+  label: string;
+  color: string;
+  shape: "rect" | "round";
+  /** Rechteckkanal: Breite (in der Draufsicht sichtbar) und Höhe in mm; null = offen */
+  width: number | null;
+  height: number | null;
+  /** Rundrohr: Durchmesser in mm */
+  diameter: number | null;
+  /** Bezieht sich das Maß auf innen (lichte Weite) oder außen? */
+  basis: "inner" | "outer";
+  material: string;
+  insulation: string;
+  flow: Flow;
+  heights: Heights;
+}
+
+export type FittingKind = "bogen" | "abzweig" | "uebergang" | "gerade";
+
+/** Formteil eines Luftkanals als Symbol. Maße als Text, weil sie je Formteil verschieden sind. */
+export interface Fitting {
+  id: string;
+  type: "fitting";
+  at: Point;
+  /** Drehung des Symbols in Grad */
+  rotation: number;
+  kind: FittingKind;
+  medium: Medium;
+  color: string;
+  /** z. B. „90°“ beim Bogen; leer = offen */
+  angle: string;
+  /** Maße, z. B. „400×300 auf 300×200“; leer = offen */
+  dimension: string;
+  label: string;
+}
+
+export type PlanElement = MeasureLine | Pipe | Duct | Fitting;
 
 export type PageKind = "plan" | "photo";
 

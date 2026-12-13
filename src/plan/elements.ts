@@ -1,0 +1,121 @@
+/**
+ * Bauteile der Leitungsplanung: Bezeichnungen, Standardfarben, Geometrie und Längen.
+ * Standardfarben sind nur Vorschläge (frei änderbar) – es wird keine Normfarbe behauptet.
+ */
+import { dist } from "../geometry";
+import type { Point } from "../viewport";
+import { emptyHeights, newId, type Duct, type Fitting, type FittingKind, type Medium, type Pipe, type PipeKind, type PlanElement } from "./model";
+
+export const PIPE_KIND: Record<PipeKind, { label: string; short: string; color: string }> = {
+  "kaelte-saug": { label: "Kältemittel Saugleitung", short: "KM-S", color: "#1565c0" },
+  "kaelte-fluessig": { label: "Kältemittel Flüssigkeitsleitung", short: "KM-F", color: "#6a1b9a" },
+  kondensat: { label: "Kondensatleitung", short: "KON", color: "#00838f" },
+  "heizung-vl": { label: "Heizung Vorlauf", short: "HZ-VL", color: "#c62828" },
+  "heizung-rl": { label: "Heizung Rücklauf", short: "HZ-RL", color: "#ef6c00" },
+  "kaltwasser-vl": { label: "Kaltwasser Vorlauf", short: "KW-VL", color: "#0277bd" },
+  "kaltwasser-rl": { label: "Kaltwasser Rücklauf", short: "KW-RL", color: "#4fc3f7" },
+  trinkwasser: { label: "Trinkwasser", short: "TW", color: "#2e7d32" },
+  abwasser: { label: "Abwasser", short: "AW", color: "#5d4037" },
+  sonstige: { label: "Sonstige Leitung", short: "LTG", color: "#455a64" },
+};
+
+export const MEDIUM: Record<Medium, { label: string; short: string; color: string }> = {
+  zuluft: { label: "Zuluft", short: "ZUL", color: "#1e88e5" },
+  abluft: { label: "Abluft", short: "ABL", color: "#f9a825" },
+  aussenluft: { label: "Außenluft", short: "AUL", color: "#43a047" },
+  fortluft: { label: "Fortluft", short: "FOL", color: "#8d6e63" },
+  umluft: { label: "Umluft", short: "UML", color: "#8e24aa" },
+  sonstige: { label: "Sonstige Luft", short: "LUFT", color: "#546e7a" },
+};
+
+export const FITTING_KIND: Record<FittingKind, string> = {
+  bogen: "Bogen / Richtungswechsel",
+  abzweig: "Abzweig",
+  uebergang: "Übergang / Reduzierung",
+  gerade: "Gerades Passstück",
+};
+
+export function makePipe(points: Point[], kind: PipeKind): Pipe {
+  return { id: newId("r"), type: "pipe", points, kind, label: "", color: PIPE_KIND[kind].color, diameter: null, dimension: "", material: "", insulation: "", flow: "none", heights: emptyHeights(), deviceId: null };
+}
+export function makeDuct(points: Point[], medium: Medium, shape: "rect" | "round"): Duct {
+  return { id: newId("k"), type: "duct", points, medium, label: "", color: MEDIUM[medium].color, shape, width: null, height: null, diameter: null, basis: "inner", material: "", insulation: "", flow: "none", heights: emptyHeights() };
+}
+export function makeFitting(at: Point, kind: FittingKind, medium: Medium): Fitting {
+  return { id: newId("f"), type: "fitting", at, rotation: 0, kind, medium, color: MEDIUM[medium].color, angle: "", dimension: "", label: "" };
+}
+
+/** Punkte, an denen ein Element gegriffen/verbunden werden kann. */
+export function handlesOf(e: PlanElement): Point[] {
+  if (e.type === "measure") return [e.a, e.b];
+  if (e.type === "fitting") return [e.at];
+  return e.points;
+}
+
+export function setHandle(e: PlanElement, i: number, p: Point): void {
+  if (e.type === "measure") { if (i === 0) e.a = p; else e.b = p; }
+  else if (e.type === "fitting") e.at = p;
+  else e.points[i] = p;
+}
+
+export function translateElement(e: PlanElement, dx: number, dy: number): void {
+  const mv = (q: Point) => ({ x: q.x + dx, y: q.y + dy });
+  if (e.type === "measure") { e.a = mv(e.a); e.b = mv(e.b); }
+  else if (e.type === "fitting") e.at = mv(e.at);
+  else e.points = e.points.map(mv);
+}
+
+export function scaleElement(e: PlanElement, f: number): void {
+  const sc = (q: Point) => ({ x: q.x * f, y: q.y * f });
+  if (e.type === "measure") { e.a = sc(e.a); e.b = sc(e.b); }
+  else if (e.type === "fitting") e.at = sc(e.at);
+  else e.points = e.points.map(sc);
+}
+
+export function polylineLength(pts: Point[]): number {
+  let l = 0;
+  for (let i = 1; i < pts.length; i++) l += dist(pts[i - 1], pts[i]);
+  return l;
+}
+
+/** Richtungswechsel (Winkel in Grad, gerundet) an den inneren Punkten eines Linienzugs. */
+export function bendAngles(pts: Point[]): number[] {
+  const out: number[] = [];
+  for (let i = 1; i < pts.length - 1; i++) {
+    const a = Math.atan2(pts[i].y - pts[i - 1].y, pts[i].x - pts[i - 1].x);
+    const b = Math.atan2(pts[i + 1].y - pts[i].y, pts[i + 1].x - pts[i].x);
+    let d = Math.abs(((b - a) * 180) / Math.PI);
+    if (d > 180) d = 360 - d;
+    if (d > 1) out.push(Math.round(d));
+  }
+  return out;
+}
+
+export function distToPolyline(p: Point, pts: Point[]): number {
+  let best = Infinity;
+  for (let i = 1; i < pts.length; i++) best = Math.min(best, distToSeg(p, pts[i - 1], pts[i]));
+  return pts.length === 1 ? dist(p, pts[0]) : best;
+}
+export function distToSeg(p: Point, a: Point, b: Point): number {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const l2 = dx * dx + dy * dy;
+  const t = l2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)) : 0;
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+
+/** Kurzbezeichnung, z. B. „ZUL 400×300 (innen)“ oder „KM-S Cu 12×1“. Fehlende Maße: „Maß offen“. */
+export function autoLabel(e: Pipe | Duct, fmt: (mm: number) => string): string {
+  if (e.type === "pipe") {
+    const dim = e.dimension || (e.diameter !== null ? `Ø ${fmt(e.diameter)}` : "Maß offen");
+    return `${PIPE_KIND[e.kind].short} ${dim}`;
+  }
+  const dim = e.shape === "round"
+    ? e.diameter !== null ? `Ø ${fmt(e.diameter)}` : "Maß offen"
+    : e.width !== null && e.height !== null ? `${fmt(e.width)}×${fmt(e.height)}` : "Maß offen";
+  return `${MEDIUM[e.medium].short} ${dim}${dim !== "Maß offen" ? (e.basis === "inner" ? " (innen)" : " (außen)") : ""}`;
+}
+
+/** Breite in der Draufsicht (mm) oder null, wenn offen. */
+export function ductPlanWidth(d: Duct): number | null {
+  return d.shape === "round" ? d.diameter : d.width;
+}

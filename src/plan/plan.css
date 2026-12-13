@@ -20,3 +20,15 @@
   .plan-app .toolbar button, .plan-app .panel button, .areas .area { min-height: 48px; }
 }
 .issue-info .issue-level { background: #e6eef8; color: #0b3d75; }
+.pl-sel-halo { fill: none; stroke: #c62828; stroke-opacity: 0.25; stroke-width: 14px; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.pl-sel-halo-fill { fill: #c62828; fill-opacity: 0.15; stroke: #c62828; stroke-opacity: 0.6; stroke-width: 1.5px; pointer-events: none; }
+.pl-vertex { fill: #fff; stroke: #c62828; stroke-width: 2px; }
+.pl-elabel { font-size: 12px; }
+.pl-template { margin-top: 0.4rem; }
+/* Hinweisleiste mit fester Höhe, damit die Zeichenfläche beim Werkzeugwechsel nicht springt */
+.plan-app .hintbar { flex-wrap: nowrap; height: 4.2rem; min-height: 0; overflow-y: auto; align-items: center; }
+.plan-app #pl-hint { flex: 1 1 auto; min-width: 0; }
+.plan-app .hint-actions { flex: 0 0 auto; flex-wrap: nowrap; }
+@media (max-width: 700px) {
+  .plan-app .hintbar { height: 6.2rem; flex-wrap: wrap; align-content: center; }
+}

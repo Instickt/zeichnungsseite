@@ -22,6 +22,9 @@
       </div>
       <div class="group" role="group" aria-label="Werkzeuge">
         <button type="button" data-ptool="select" title="Auswählen und verschieben (V)">Auswählen</button>
+        <button type="button" data-ptool="pipe" title="Rohrleitung zeichnen (R)">Rohrleitung</button>
+        <button type="button" data-ptool="duct" title="Luftkanal zeichnen (K)">Luftkanal</button>
+        <button type="button" data-ptool="fitting" title="Formteil setzen">Formteil</button>
         <button type="button" data-ptool="measure" title="Strecke messen (M)">Messen</button>
         <button type="button" data-ptool="calibrate" title="Maßstab über ein bekanntes Maß festlegen">Maßstab</button>
       </div>
@@ -46,7 +49,11 @@
 
     <main class="workspace">
       <div id="pl-canvas-host" class="canvas-host"><div id="canvas-logo" class="canvas-logo" aria-hidden="true"></div></div>
-      <div class="hintbar" role="status"><span id="pl-hint"></span></div>
+      <div class="hintbar" role="status"><span id="pl-hint"></span>
+        <span class="hint-actions" id="pl-hint-actions" hidden>
+          <button type="button" id="pl-poly-done" class="primary">Fertig</button>
+          <button type="button" id="pl-poly-back">Letzten Punkt entfernen</button>
+        </span></div>
       <aside id="pl-panel" class="panel" aria-label="Blätter, Eigenschaften und Hinweise"></aside>
       <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
     </main>

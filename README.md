@@ -72,8 +72,20 @@ aufgebaut. Stand jetzt:
   nicht entzerrtes Foto nur in einer Ebene ungefähr maßhaltig ist.
 - Speichern als `.planung.json` (enthält die Originale der Pläne und Fotos) und automatische Sicherung
   im Browser (IndexedDB).
+- **Rohrleitungen** (Taste R) als Bauteile: Leitungstyp (Kältemittel Saug/Flüssig, Kondensat, Heizung,
+  Kaltwasser, Trinkwasser, Abwasser, Sonstige), Farbe, Außendurchmesser oder Dimension als Text,
+  Material, Dämmung, Strömungsrichtung, Beschriftung. Punkte antippen, mit „Fertig“ oder erneutem
+  Antippen des letzten Punkts abschließen.
+- **Luftkanäle** (Taste K): Zuluft, Abluft, Außenluft, Fortluft, Umluft; rechteckig (Breite × Höhe) oder
+  rund (Durchmesser), Maß ausdrücklich als innen oder außen. Mit Maß und Maßstab wird der Kanal in
+  echter Breite gezeichnet.
+- **Formteile** (Bogen, Abzweig, Übergang, gerades Stück) als Symbol; auf einem Kanal gesetzt, liegen
+  sie auf der Kanalachse und übernehmen Richtung und Luftart.
+- **Höhen** (Anfang, Ende, zusätzliche Steig-/Fallstrecke, Bezug) werden nur eingetragen, nie
+  geschätzt. Offene Maße und Höhen erscheinen als Hinweis, blockieren aber nichts.
+- Die vorgeschlagenen Farben je Leitungstyp und Luftart sind nur Vorschläge und frei änderbar.
 
-Geplant (in dieser Reihenfolge): Rohrleitungen und Luftkanäle als Bauteile, Geräte-Symbole und
+Geplant (in dieser Reihenfolge): Geräte-Symbole und
 Legende, Hinweise und Ebenen, Stückliste, Export, Planstände, Foto-Entzerrung, Montageplanung, Assistent.
 
 ## Einrichten und starten

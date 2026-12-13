@@ -5,6 +5,8 @@
  */
 import { PLAN_FORMAT, PLAN_VERSION, emptyPlanProject, type PlanElement, type PlanPage, type PlanProject, type PlanUnit } from "./model";
 import type { Point } from "../viewport";
+import { FITTING_KIND, MEDIUM, PIPE_KIND } from "./elements";
+import type { Flow, Heights } from "./model";
 
 export interface PlanFile {
   project: PlanProject;
@@ -22,6 +24,15 @@ function point(v: unknown, where: string): Point {
   return { x: v.x, y: v.y };
 }
 
+const posNum = (v: unknown): number | null => (isNum(v) && v > 0 ? v : null);
+const anyNum = (v: unknown): number | null => (isNum(v) ? v : null);
+const color = (v: unknown, fallback: string) => (typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v) ? v : fallback);
+const flow = (v: unknown): Flow => (v === "forward" || v === "backward" ? v : "none");
+function heights(v: unknown): Heights {
+  const h = isObj(v) ? v : {};
+  return { start: anyNum(h.start), end: anyNum(h.end), vertical: anyNum(h.vertical), reference: str(h.reference, 100) };
+}
+
 export function serializePlan(f: PlanFile): string {
   return JSON.stringify({ format: PLAN_FORMAT, version: PLAN_VERSION, project: f.project, assets: f.assets });
 }
@@ -29,6 +40,22 @@ export function serializePlan(f: PlanFile): string {
 function parseElement(e: unknown, where: string): PlanElement | null {
   if (!isObj(e) || typeof e.id !== "string") throw new PlanFileError(`${where} ist beschädigt.`);
   if (e.type === "measure") return { id: e.id, type: "measure", a: point(e.a, where), b: point(e.b, where) };
+  if (e.type === "pipe" || e.type === "duct") {
+    if (!Array.isArray(e.points) || e.points.length < 2) throw new PlanFileError(`${where}: Leitung ohne Punkte.`);
+    const points = e.points.slice(0, 2000).map((q) => point(q, where));
+    const common = { id: e.id, points, label: str(e.label, 200), material: str(e.material, 200), insulation: str(e.insulation, 200), flow: flow(e.flow), heights: heights(e.heights) };
+    if (e.type === "pipe") {
+      const kind = typeof e.kind === "string" && e.kind in PIPE_KIND ? (e.kind as keyof typeof PIPE_KIND) : "sonstige";
+      return { ...common, type: "pipe", kind, color: color(e.color, PIPE_KIND[kind].color), diameter: posNum(e.diameter), dimension: str(e.dimension, 100), deviceId: typeof e.deviceId === "string" ? e.deviceId : null };
+    }
+    const medium = typeof e.medium === "string" && e.medium in MEDIUM ? (e.medium as keyof typeof MEDIUM) : "sonstige";
+    return { ...common, type: "duct", medium, color: color(e.color, MEDIUM[medium].color), shape: e.shape === "round" ? "round" : "rect", width: posNum(e.width), height: posNum(e.height), diameter: posNum(e.diameter), basis: e.basis === "outer" ? "outer" : "inner" };
+  }
+  if (e.type === "fitting") {
+    const medium = typeof e.medium === "string" && e.medium in MEDIUM ? (e.medium as keyof typeof MEDIUM) : "sonstige";
+    const kind = typeof e.kind === "string" && e.kind in FITTING_KIND ? (e.kind as keyof typeof FITTING_KIND) : "gerade";
+    return { id: e.id, type: "fitting", at: point(e.at, where), rotation: isNum(e.rotation) ? e.rotation : 0, kind, medium, color: color(e.color, MEDIUM[medium].color), angle: str(e.angle, 40), dimension: str(e.dimension, 100), label: str(e.label, 200) };
+  }
   return null; // unbekannte (neuere) Elementtypen werden übersprungen
 }
 
