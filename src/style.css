@@ -380,3 +380,6 @@ body:not(.part-shaft) .shaft-only { display: none !important; }
 /* Link, der wie ein Werkzeugknopf aussieht (z. B. „Kühllast berechnen“ in der Leitungsplanung) */
 .toolbar .group > a.button-link { display: inline-flex; align-items: center; min-height: 2.5rem; padding: 0 0.7rem; border-radius: 7px; color: var(--text); text-decoration: none; font-size: 0.93rem; white-space: nowrap; }
 .toolbar .group > a.button-link:hover { background: var(--surface); box-shadow: var(--shadow); }
+/* Kühllast als eigener Hauptbereich, abgesetzt von Zeichnung und Leitungsplanung */
+.areas .area-sep { width: 1px; align-self: stretch; margin: 0.45rem 0.4rem; background: rgba(255, 255, 255, 0.22); flex: none; }
+.areas .area-cooling::before { content: "❄"; margin-right: 0.35rem; opacity: 0.85; }
