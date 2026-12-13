@@ -130,7 +130,8 @@ export async function loadWatermark(baseUrl: string): Promise<Watermark> {
   return prepareWatermark(config, new Uint8Array(await imgRes.arrayBuffer()));
 }
 
-export const WATERMARK_MARGIN = 15;
+/** Abstand zum Blattrand: innerhalb des Zeichnungsrahmens (links 20 mm Heftrand, sonst 10 mm) plus 3 mm. */
+export const WATERMARK_MARGIN = { left: 23, right: 13, top: 13, bottom: 13 };
 
 /** Lage des Wasserzeichens auf dem Blatt (mm, Ursprung oben links). */
 export function placeWatermark(sheetW: number, sheetH: number, wm: Watermark): { x: number; y: number; w: number; h: number } {
@@ -138,13 +139,13 @@ export function placeWatermark(sheetW: number, sheetH: number, wm: Watermark): {
   let w = wm.config.widthMm;
   let h = w * wm.aspect;
   // nie größer als das Blatt abzüglich Rand
-  const maxW = sheetW - 2 * m, maxH = sheetH - 2 * m;
+  const maxW = sheetW - m.left - m.right, maxH = sheetH - m.top - m.bottom;
   const k = Math.min(1, maxW / w, maxH / h);
   w *= k;
   h *= k;
   const pos = wm.config.position;
-  const x = pos === "center" ? (sheetW - w) / 2 : pos.endsWith("left") ? m : sheetW - m - w;
-  const y = pos === "center" ? (sheetH - h) / 2 : pos.startsWith("top") ? m : sheetH - m - h;
+  const x = pos === "center" ? (sheetW - w) / 2 : pos.endsWith("left") ? m.left : sheetW - m.right - w;
+  const y = pos === "center" ? (sheetH - h) / 2 : pos.startsWith("top") ? m.top : sheetH - m.bottom - h;
   return { x, y, w, h };
 }
 

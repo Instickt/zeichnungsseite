@@ -5,13 +5,15 @@ const browser = await launch();
 const R = reporter();
 const cfgPath = "public/wasserzeichen/config.json";
 const backup = readFileSync(cfgPath);
+const logoPath = "public/wasserzeichen/logo.png";
+const logoBackup = existsSync(logoPath) ? readFileSync(logoPath) : null;
 try {
   const page = await browser.newPage({ viewport: { width: 1300, height: 900 } });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(URL + "betreiber.html");
   await page.waitForSelector("#wm-preview svg");
-  R.check("Betreiber-Seite lädt aktuelles Wasserzeichen (Text)", (await page.inputValue("#wm-text")) === "Erstellt mit Zeichnungsseite");
+  R.check("Betreiber-Seite lädt aktuelles Wasserzeichen", (await page.textContent("#wm-file-info")).includes("logo.png") || (await page.inputValue("#wm-text")) !== "");
   await page.check('input[name="type"][value="image"]');
   await page.setInputFiles("#wm-file", "tests/e2e/assets/test-logo.png");
   await page.selectOption("#wm-pos", "top-right");
@@ -36,7 +38,8 @@ try {
 } finally {
   // Ursprungszustand wiederherstellen
   writeFileSync(cfgPath, backup);
-  rmSync("public/wasserzeichen/logo.png", { force: true });
+  if (logoBackup) writeFileSync(logoPath, logoBackup);
+  else rmSync(logoPath, { force: true });
 }
 await browser.close();
 process.exit(R.finish());

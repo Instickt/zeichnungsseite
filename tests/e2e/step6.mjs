@@ -23,12 +23,12 @@ const pdf1 = await exportFile(page, "pdf", "test-results/exports/text.pdf");
 R.check("PDF-Download mit sprechendem Dateinamen", /^Halteplatte_\d{4}-\d{2}-\d{2}\.pdf$/.test(pdf1.name), pdf1.name);
 R.check("App meldet geprüftes Wasserzeichen", pdf1.msg.includes("Wasserzeichen in der Datei geprüft"), pdf1.msg);
 const txt = execFileSync("pdftotext", ["-layout", "test-results/exports/text.pdf", "-"]).toString();
-R.check("Unabhängige Prüfung (pdftotext): Wasserzeichen-Text im PDF", txt.includes("Erstellt mit Zeichnungsseite"));
+R.check("Unabhängige Prüfung (pypdf): Wasserzeichen des Betreibers im PDF", execFileSync("python3", ["-I", "-c", "import sys,pypdf;print(len(pypdf.PdfReader(sys.argv[1]).pages[0].images))", "test-results/exports/text.pdf"]).toString().trim() === "1");
 R.check("Unabhängige Prüfung (pdftotext): Maße und Schriftfeld im PDF", txt.includes("120") && txt.includes("Ø8,5") && txt.includes("Halteplatte") && txt.includes("S235JR"));
 execFileSync("pdftoppm", ["-png", "-r", "60", "-singlefile", "test-results/exports/text.pdf", "test-results/exports/text"]);
 const svg1 = await exportFile(page, "svg", "test-results/exports/text.svg");
 const svgText = readFileSync("test-results/exports/text.svg", "utf8");
-R.check("SVG-Export enthält das Wasserzeichen", svgText.includes('id="betreiber-wasserzeichen"') && svgText.includes("Erstellt mit Zeichnungsseite"), svg1.name);
+R.check("SVG-Export enthält das Wasserzeichen", svgText.includes(`id="betreiber-wasserzeichen"`), svg1.name);
 
 // --- 2. Bild-Wasserzeichen: Server liefert eine andere Konfiguration + Logo ---
 const logo = readFileSync("tests/e2e/assets/test-logo.png");

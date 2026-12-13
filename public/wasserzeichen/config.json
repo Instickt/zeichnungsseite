@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "type": "text",
-  "text": "Erstellt mit Zeichnungsseite",
+  "type": "image",
+  "image": "logo.png",
   "position": "bottom-left",
-  "widthMm": 90,
-  "opacity": 0.25
+  "widthMm": 70,
+  "opacity": 0.5
 }
