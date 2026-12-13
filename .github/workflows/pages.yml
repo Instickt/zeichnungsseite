@@ -1,5 +1,8 @@
-# Veröffentlicht die Anwendung bei jedem Push auf "main" über GitHub Pages.
-# Vorher: Im Repository unter Settings -> Pages als Quelle "GitHub Actions" wählen.
+# Bei jedem Push auf "main": Tests + Build (Prüfung).
+# Veröffentlichen über GitHub Pages nur, wenn PAGES_ENABLED gesetzt ist:
+#   Settings -> Pages -> Source "GitHub Actions" wählen und unter
+#   Settings -> Secrets and variables -> Actions -> Variables die Variable PAGES_ENABLED = true anlegen.
+# (GitHub Pages ist für private Repositories nur mit bezahltem Plan verfügbar.)
 name: Veröffentlichen (GitHub Pages)
 on:
   push:
@@ -29,6 +32,7 @@ jobs:
           path: dist
   deploy:
     needs: build
+    if: vars.PAGES_ENABLED == 'true'
     runs-on: ubuntu-latest
     environment:
       name: github-pages

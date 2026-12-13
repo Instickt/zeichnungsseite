@@ -88,9 +88,12 @@ Static-Hoster liegen. Die Betreiber-Seite und die Speicherfunktion sind **nicht*
 
 **Variante A – GitHub Pages (empfohlen):**
 
-1. Projekt in ein **öffentliches** GitHub-Repository hochladen.
-2. Im Repository: *Settings → Pages → Build and deployment → Source: GitHub Actions*.
-3. Jeder Push auf `main` startet `.github/workflows/pages.yml`: Tests, Build, Veröffentlichung.
+1. Repository auf **öffentlich** stellen (*Settings → General → Danger Zone → Change visibility*).
+   Für private Repositories ist GitHub Pages nur mit bezahltem Plan verfügbar.
+2. *Settings → Pages → Build and deployment → Source: GitHub Actions*.
+3. *Settings → Secrets and variables → Actions → Variables*: Variable `PAGES_ENABLED` mit Wert `true` anlegen.
+4. Jeder Push auf `main` startet `.github/workflows/pages.yml`: Tests, Build und – mit Schritt 3 – Veröffentlichung.
+   Ohne Schritt 3 läuft nur die Prüfung (Tests + Build).
 
 **Variante B – andere Static-Hoster** (z. B. Netlify, Cloudflare Pages): Build-Befehl `npm run build`,
 Ausgabeordner `dist`.
@@ -101,7 +104,7 @@ Ausgabeordner `dist`.
 Die App nutzt relative Pfade und funktioniert daher auch in Unterordnern
 (z. B. `https://name.github.io/zeichnungsseite/`).
 
-> Stand: Der GitHub-Workflow ist geschrieben, aber noch **nicht** in einem echten Repository gelaufen.
+> Stand: Tests und Build laufen im GitHub-Workflow erfolgreich. Die Veröffentlichung über Pages ist noch nicht ausprobiert.
 
 ## Wasserzeichen einrichten und ändern
 
