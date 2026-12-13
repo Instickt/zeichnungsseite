@@ -190,3 +190,7 @@ body.admin { display: block; height: auto; overflow: auto; }
 .admin-preview { min-height: 300px; border-radius: 8px; }
 input[type=range] { width: 100%; }
 @media (max-width: 800px) { .admin-grid { grid-template-columns: 1fr; } }
+.small-dialog { max-width: 26rem; border: 1px solid var(--border); border-radius: 10px; padding: 1rem 1.2rem; }
+.small-dialog::backdrop { background: rgba(20, 24, 30, 0.55); }
+.small-dialog h2 { margin-top: 0; font-size: 1.1rem; }
+#status-saved.unsaved { color: #8a3f00; font-weight: 600; }

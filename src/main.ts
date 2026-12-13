@@ -7,6 +7,8 @@ import { Panel } from "./panel";
 import { SheetDialog, todayIso } from "./sheetDialog";
 import { exportDrawing } from "./exporter";
 import { loadWatermark, watermarkSvg, type Watermark } from "./watermark";
+import { autosave, clearAutosave, loadAutosave, parseProject, projectFilename, serializeProject, ProjectFileError } from "./storage";
+import { emptyProject } from "./model";
 import { ContourTool, HoleTool, RectTool, SelectTool, SketchTool, ToolContext, type AnyTool, type ToolId } from "./tools";
 import { UNITS, formatLength, mmPerUnit, type Unit } from "./units";
 import type { Point } from "./viewport";
@@ -230,9 +232,100 @@ function updateZoomStatus() {
   statusZoom.textContent = `Raster: ${formatLength(canvas.currentGridStep(), unit)}`;
 }
 
+// ---------- Speichern / Öffnen ----------
+let savedSnapshot = serializeProject(editor.project);
+let autosaveTimer = 0;
+let autosaveWarned = false;
+const statusSaved = $("status-saved");
+function updateSavedStatus() {
+  const dirty = serializeProject(editor.project) !== savedSnapshot;
+  statusSaved.textContent = dirty ? "● Ungespeicherte Änderungen (im Browser gesichert)" : "Gespeichert";
+  statusSaved.className = dirty ? "unsaved" : "";
+}
+editor.subscribe(() => {
+  updateSavedStatus();
+  clearTimeout(autosaveTimer);
+  autosaveTimer = window.setTimeout(() => {
+    const r = autosave(editor.project);
+    if (!r.ok && !autosaveWarned) {
+      autosaveWarned = true;
+      toast(r.error, "error");
+    }
+    updateSavedStatus();
+  }, 400);
+});
+
+function download(name: string, blob: Blob) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+function saveFile() {
+  try {
+    const text = serializeProject(editor.project);
+    download(projectFilename(editor.project), new Blob([text], { type: "application/json" }));
+    savedSnapshot = text;
+    updateSavedStatus();
+    toast(`Projekt als „${projectFilename(editor.project)}“ gespeichert (Download-Ordner).`);
+  } catch {
+    toast("Speichern fehlgeschlagen. Bitte erneut versuchen oder Speicherplatz prüfen.", "error");
+  }
+}
+$("btn-save").addEventListener("click", saveFile);
+const fileInput = $<HTMLInputElement>("file-open");
+$("btn-open").addEventListener("click", () => fileInput.click());
+fileInput.addEventListener("change", async () => {
+  const f = fileInput.files?.[0];
+  fileInput.value = "";
+  if (!f) return;
+  if (f.size > 20 * 1024 * 1024) return toast("Die Datei ist zu groß für eine Projektdatei (über 20 MB).", "error");
+  try {
+    const p = parseProject(await f.text());
+    editor.load(p);
+    savedSnapshot = serializeProject(editor.project);
+    updateSavedStatus();
+    fitAll();
+    toast(`„${f.name}“ geöffnet.`);
+  } catch (e) {
+    toast(`Öffnen fehlgeschlagen: ${e instanceof ProjectFileError ? e.message : "Die Datei konnte nicht gelesen werden."}`, "error");
+  }
+});
+const confirmNew = $<HTMLDialogElement>("confirm-new");
+$("btn-new").addEventListener("click", () => confirmNew.showModal());
+$("btn-new-no").addEventListener("click", () => confirmNew.close());
+$("btn-new-save").addEventListener("click", () => saveFile());
+$("btn-new-yes").addEventListener("click", () => {
+  confirmNew.close();
+  editor.load(emptyProject());
+  clearAutosave();
+  savedSnapshot = serializeProject(editor.project);
+  updateSavedStatus();
+  fitAll();
+});
+window.addEventListener("keydown", (ev) => {
+  if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "s") {
+    ev.preventDefault();
+    saveFile();
+  }
+});
+
+// Letzten Stand aus dem Browser wiederherstellen
+const restored = loadAutosave();
+if (restored && (restored.project.shapes.length || restored.project.sketch.length || restored.project.meta.title)) {
+  editor.load(restored.project);
+  savedSnapshot = "";
+  toast("Dein letzter Stand wurde aus dem Browser-Speicher wiederhergestellt. Für eine dauerhafte Sicherung bitte „Speichern“ nutzen.");
+}
+
 setTool("select");
 fitAll();
 panel.render();
+updateSavedStatus();
 
 // Für automatische Tests zugänglich (nur Zustand im Browser, nichts wird gesendet)
 (window as unknown as { __app: unknown }).__app = { canvas, editor, setTool, panel, sheetDialog, getWatermark: () => watermark };

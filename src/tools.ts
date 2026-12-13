@@ -210,7 +210,7 @@ export class SketchTool implements ToolHandler {
       return;
     }
     this.ctx.editor.commit("Skizzieren", (p) => {
-      p.sketch.push({ id: newId("s"), kind: "stroke", points: pts.map((q) => ({ x: roundTo(q.x, 3), y: roundTo(q.y, 3) })) });
+      p.sketch.push({ id: newId("s"), kind: "stroke", recognized: false, points: pts.map((q) => ({ x: roundTo(q.x, 3), y: roundTo(q.y, 3) })) });
     });
   }
   onCancel(): void {

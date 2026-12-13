@@ -10,6 +10,12 @@
   <body>
     <header class="toolbar" role="toolbar" aria-label="Werkzeuge">
       <span class="app-title">Zeichnungsseite</span>
+      <div class="group" role="group" aria-label="Datei">
+        <button type="button" id="btn-new" title="Neues, leeres Projekt">Neu</button>
+        <button type="button" id="btn-open" title="Projektdatei (.zeichnung.json) öffnen">Öffnen</button>
+        <button type="button" id="btn-save" title="Projekt als Datei auf diesem Gerät speichern (Strg+S)">Speichern</button>
+        <input type="file" id="file-open" accept=".json,application/json" hidden />
+      </div>
       <div class="group" role="group" aria-label="Zeichenwerkzeuge">
         <button type="button" data-tool="select" title="Auswählen und verschieben (V)">Auswählen</button>
         <button type="button" data-tool="sketch" title="Freihand skizzieren (S)">Skizze</button>
@@ -71,7 +77,18 @@
       </div>
     </dialog>
 
+    <dialog id="confirm-new" class="small-dialog" aria-labelledby="confirm-new-h">
+      <h2 id="confirm-new-h">Neues Projekt beginnen?</h2>
+      <p>Die aktuelle Zeichnung wird geschlossen. Was nicht als Datei gespeichert ist, geht verloren.</p>
+      <div class="edge-actions">
+        <button type="button" id="btn-new-save">Erst speichern</button>
+        <button type="button" id="btn-new-yes" class="primary">Neues Projekt</button>
+        <button type="button" id="btn-new-no">Abbrechen</button>
+      </div>
+    </dialog>
+
     <footer class="statusbar" aria-live="polite">
+      <span id="status-saved"></span>
       <span id="status-cursor">x –  y –</span>
       <span id="status-zoom"></span>
       <span class="privacy">Ohne Anmeldung · Zeichnungen bleiben auf diesem Gerät</span>

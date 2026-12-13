@@ -1,0 +1,143 @@
+/**
+ * Projektdatei (.zeichnung.json) speichern/öffnen und automatische Sicherung im Browser.
+ * Alles bleibt auf dem Gerät – es wird nichts an einen Server gesendet.
+ */
+import { PROJECT_FORMAT, PROJECT_VERSION, emptyProject, type Contour, type Hole, type Project, type SketchStroke } from "./model";
+import type { Point } from "./viewport";
+
+export const AUTOSAVE_KEY = "zeichnungsseite:autosave";
+export const FILE_EXTENSION = ".zeichnung.json";
+
+export class ProjectFileError extends Error {}
+
+export function serializeProject(p: Project): string {
+  return JSON.stringify(p, null, 2) + "\n";
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+
+function point(v: unknown, where: string): Point {
+  if (!isObj(v) || !isNum(v.x) || !isNum(v.y)) throw new ProjectFileError(`Ungültiger Punkt in ${where}.`);
+  return { x: v.x, y: v.y };
+}
+
+function status(v: unknown): "estimated" | "confirmed" {
+  return v === "confirmed" ? "confirmed" : "estimated";
+}
+
+/**
+ * Liest eine Projektdatei, prüft sie und ergänzt fehlende Felder älterer Versionen.
+ * Wirft `ProjectFileError` mit einer verständlichen Meldung.
+ */
+export function parseProject(text: string): Project {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    throw new ProjectFileError("Die Datei ist keine gültige Projektdatei (kein lesbares JSON). Ist es vielleicht eine PDF- oder SVG-Datei?");
+  }
+  if (!isObj(raw) || raw.format !== PROJECT_FORMAT) {
+    throw new ProjectFileError("Diese Datei ist keine Projektdatei der Zeichnungsseite.");
+  }
+  if (!isNum(raw.version) || raw.version > PROJECT_VERSION) {
+    throw new ProjectFileError(`Die Projektdatei stammt aus einer neueren Version (Format ${String(raw.version)}). Bitte die Anwendung aktualisieren.`);
+  }
+  const p = emptyProject();
+  const meta = isObj(raw.meta) ? raw.meta : {};
+  p.meta = {
+    title: typeof meta.title === "string" ? meta.title : "",
+    material: typeof meta.material === "string" ? meta.material : "",
+    author: typeof meta.author === "string" ? meta.author : "",
+    generalTolerance: typeof meta.generalTolerance === "string" ? meta.generalTolerance : "",
+    thickness: isNum(meta.thickness) && meta.thickness > 0 ? meta.thickness : null,
+  };
+  if (!Array.isArray(raw.sketch) || !Array.isArray(raw.shapes)) throw new ProjectFileError("Die Projektdatei ist unvollständig (Skizze oder Geometrie fehlt).");
+  const ids = new Set<string>();
+  const id = (v: unknown, where: string) => {
+    if (typeof v !== "string" || v === "" || ids.has(v)) throw new ProjectFileError(`Fehlende oder doppelte Kennung in ${where}.`);
+    ids.add(v);
+    return v;
+  };
+  p.sketch = raw.sketch.map((s, i): SketchStroke => {
+    const where = `Skizzenstrich ${i + 1}`;
+    if (!isObj(s) || !Array.isArray(s.points)) throw new ProjectFileError(`${where} ist beschädigt.`);
+    return { id: id(s.id, where), kind: "stroke", points: s.points.map((q) => point(q, where)), recognized: s.recognized === true };
+  });
+  p.shapes = raw.shapes.map((s, i): Contour | Hole => {
+    const where = `Element ${i + 1}`;
+    if (!isObj(s)) throw new ProjectFileError(`${where} ist beschädigt.`);
+    const origin = s.origin === "suggestion" ? "suggestion" : "user";
+    const extra = {
+      note: typeof s.note === "string" ? s.note : undefined,
+      sourceIds: Array.isArray(s.sourceIds) ? s.sourceIds.filter((x): x is string => typeof x === "string") : undefined,
+    };
+    if (s.kind === "contour") {
+      if (!Array.isArray(s.points) || s.points.length < 2) throw new ProjectFileError(`${where}: Kontur hat zu wenige Punkte.`);
+      const points = s.points.map((q) => point(q, where));
+      const closed = s.closed === true;
+      const n = closed ? points.length : points.length - 1;
+      const es = Array.isArray(s.edgeStatus) ? s.edgeStatus : [];
+      return { id: id(s.id, where), kind: "contour", origin, points, closed, edgeStatus: Array.from({ length: n }, (_, k) => status(es[k])), ...extra };
+    }
+    if (s.kind === "hole") {
+      if (!isNum(s.diameter) || s.diameter <= 0) throw new ProjectFileError(`${where}: Bohrung hat keinen gültigen Durchmesser.`);
+      return { id: id(s.id, where), kind: "hole", origin, center: point(s.center, where), diameter: s.diameter, diameterStatus: status(s.diameterStatus), positionStatus: status(s.positionStatus), ...extra };
+    }
+    throw new ProjectFileError(`${where} hat einen unbekannten Typ.`);
+  });
+  const sheet = isObj(raw.sheet) ? raw.sheet : {};
+  p.sheet = {
+    format: sheet.format === "A3" ? "A3" : "A4",
+    scale: isNum(sheet.scale) && sheet.scale > 0 ? sheet.scale : null,
+  };
+  const rv = raw.review;
+  p.review = isObj(rv) && typeof rv.by === "string" && typeof rv.date === "string" && typeof rv.fingerprint === "string" ? { by: rv.by, date: rv.date, fingerprint: rv.fingerprint } : null;
+  return p;
+}
+
+export function projectFilename(p: Project): string {
+  const base = (p.meta.title || "projekt").replace(/ß/g, "ss").normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^\w-]+/g, "_").replace(/^_+|_+$/g, "") || "projekt";
+  return base + FILE_EXTENSION;
+}
+
+/* ---------------- automatische Sicherung im Browser ---------------- */
+
+export function autosave(p: Project, storage: Storage = localStorage): { ok: true } | { ok: false; error: string } {
+  try {
+    storage.setItem(AUTOSAVE_KEY, JSON.stringify({ savedAt: new Date().toISOString(), project: p }));
+    return { ok: true };
+  } catch (e) {
+    const quota = e instanceof DOMException && (e.name === "QuotaExceededError" || e.code === 22);
+    return {
+      ok: false,
+      error: quota
+        ? "Automatische Sicherung im Browser nicht möglich: Der Speicher ist voll. Bitte das Projekt als Datei speichern."
+        : "Automatische Sicherung im Browser nicht möglich (z. B. privates Fenster). Bitte das Projekt als Datei speichern.",
+    };
+  }
+}
+
+export function loadAutosave(storage: Storage = localStorage): { project: Project; savedAt: string } | null {
+  let text: string | null = null;
+  try {
+    text = storage.getItem(AUTOSAVE_KEY);
+  } catch {
+    return null;
+  }
+  if (!text) return null;
+  try {
+    const raw = JSON.parse(text) as { savedAt?: string; project?: unknown };
+    return { project: parseProject(JSON.stringify(raw.project)), savedAt: raw.savedAt ?? "" };
+  } catch {
+    return null;
+  }
+}
+
+export function clearAutosave(storage: Storage = localStorage): void {
+  try {
+    storage.removeItem(AUTOSAVE_KEY);
+  } catch {
+    /* nichts zu tun */
+  }
+}
