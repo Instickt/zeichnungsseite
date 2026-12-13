@@ -75,3 +75,8 @@
 .pl-rev-list { list-style: none; padding: 0; margin: 0.3rem 0 0; display: grid; gap: 0.5rem; }
 .pl-rev-list li { border: 1px solid var(--border); border-radius: 8px; padding: 0.45rem 0.6rem; }
 #pl-rev-note { width: 100%; font: inherit; }
+/* Foto entzerren */
+.pl-rect-poly { fill: rgba(198, 40, 40, 0.12); stroke: #c62828; stroke-width: 2; stroke-dasharray: 6 4; }
+.pl-edge-a { stroke: #c62828; stroke-width: 3; }
+.pl-edge-b { stroke: #1565c0; stroke-width: 3; }
+.pl-steps { margin: 0.2rem 0 0.5rem; padding-left: 1.2rem; font-size: 0.9rem; }

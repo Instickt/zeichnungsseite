@@ -93,6 +93,14 @@ export function translateElement(e: PlanElement, dx: number, dy: number): void {
   else e.points = e.points.map(mv);
 }
 
+/** Alle Punkte eines Elements umrechnen (z. B. beim Drehen/Entzerren des Fotos). */
+export function mapElement(e: PlanElement, f: (p: Point) => Point): void {
+  if (e.type === "measure") { e.a = f(e.a); e.b = f(e.b); }
+  else if (e.type === "fitting" || e.type === "device") e.at = f(e.at);
+  else if (e.type === "note") { e.tip = f(e.tip); e.at = f(e.at); }
+  else e.points = e.points.map(f);
+}
+
 export function scaleElement(e: PlanElement, f: number): void {
   const sc = (q: Point) => ({ x: q.x * f, y: q.y * f });
   if (e.type === "measure") { e.a = sc(e.a); e.b = sc(e.b); }

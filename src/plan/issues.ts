@@ -21,7 +21,12 @@ export function planIssues(p: PlanProject, page: PlanPage): PlanIssue[] {
   if (page.kind === "photo" && !page.background) out.push({ level: "info", text: "Noch kein Foto geladen.", field: "pl-load-bg" });
   if (!page.calibration) out.push({ level: "missing", text: "Maßstab fehlt: Längen und Mengen bleiben offen, bis ein bekanntes Maß angegeben ist.", field: "pl-start-cal" });
   else if (page.calibration.method === "pdf-scale") out.push({ level: "warning", text: "Maßstab nur aus dem Planmaßstab des PDF. Bitte an einem bekannten Maß nachmessen." });
-  if (page.kind === "photo" && page.calibration) out.push({ level: "warning", text: "Foto nicht entzerrt: Maße sind nur in der Ebene der Referenzstrecke ungefähr richtig." });
+  const bg = page.background;
+  if (page.kind === "photo" && bg) {
+    if (bg.plane === null) out.push({ level: "warning", text: "Perspektive nur ungefähr entzerrt (Maße der Referenzfläche unbekannt). Längen sind nicht verlässlich." });
+    if (page.calibration?.method === "rectified" && bg.plane) out.push({ level: "warning", text: "Maßstab aus der entzerrten Fläche: gilt nur in dieser Ebene. Was davor oder dahinter liegt, wird falsch gemessen." });
+    else if (page.calibration && bg.plane === undefined) out.push({ level: "warning", text: "Foto nicht entzerrt: Maße sind nur in der Ebene der Referenzstrecke ungefähr richtig." });
+  }
   // offene Angaben an Leitungen: nur zählen und benennen, nichts ergänzen
   let noDim = 0, noHeight = 0, noFittingDim = 0;
   for (const e of page.elements) {

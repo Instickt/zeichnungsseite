@@ -77,11 +77,19 @@ function parsePages(arr: unknown[], assets: Record<string, string>, prefix = "")
         pdfPage: isNum(b.pdfPage) ? b.pdfPage : undefined, pdfPtPerPx: isNum(b.pdfPtPerPx) ? b.pdfPtPerPx : undefined,
         locked: b.locked !== false, x: isNum(b.x) ? b.x : 0, y: isNum(b.y) ? b.y : 0, opacity: isNum(b.opacity) ? Math.min(1, Math.max(0.1, b.opacity)) : 1,
       };
+      if (typeof b.originalAssetId === "string" && assets[b.originalAssetId]) {
+        background.originalAssetId = b.originalAssetId;
+        background.originalWidthPx = isNum(b.originalWidthPx) ? b.originalWidthPx : undefined;
+        background.originalHeightPx = isNum(b.originalHeightPx) ? b.originalHeightPx : undefined;
+        background.photoSteps = Array.isArray(b.photoSteps) ? b.photoSteps.filter((x): x is string => typeof x === "string").slice(0, 50).map((x) => x.slice(0, 200)) : [];
+        background.fromOriginal = Array.isArray(b.fromOriginal) && b.fromOriginal.length === 9 && b.fromOriginal.every(isNum) ? (b.fromOriginal as number[]) : undefined;
+        background.plane = isObj(b.plane) && isNum(b.plane.widthMm) && isNum(b.plane.heightMm) ? { widthMm: b.plane.widthMm, heightMm: b.plane.heightMm } : b.plane === null ? null : undefined;
+      }
     }
     let calibration: PlanPage["calibration"] = null;
     if (isObj(pg.calibration) && isNum(pg.calibration.mmPerPx) && pg.calibration.mmPerPx > 0) {
       const c = pg.calibration;
-      calibration = { mmPerPx: c.mmPerPx as number, method: c.method === "pdf-scale" ? "pdf-scale" : c.method === "blank" ? "blank" : "known-length", note: str(c.note) };
+      calibration = { mmPerPx: c.mmPerPx as number, method: c.method === "pdf-scale" ? "pdf-scale" : c.method === "blank" ? "blank" : c.method === "rectified" ? "rectified" : "known-length", note: str(c.note) };
     }
     const elements = Array.isArray(pg.elements) ? pg.elements.map((e, k) => parseElement(e, `${where}, Element ${k + 1}`)).filter((e): e is PlanElement => e !== null) : [];
     const devices = new Set(elements.filter((x) => x.type === "device").map((x) => x.id));
@@ -154,7 +162,7 @@ export function parsePlan(text: string): PlanFile {
     activePageId: typeof pr.activePageId === "string" && pages.some((p) => p.id === pr.activePageId) ? pr.activePageId : pages[0].id,
   };
   // nur benutzte Bilder behalten
-  const used = new Set([...pages, ...project.revisions.flatMap((r) => r.pages)].flatMap((p) => (p.background ? [p.background.assetId] : [])));
+  const used = new Set([...pages, ...project.revisions.flatMap((r) => r.pages)].flatMap((p) => (p.background ? [p.background.assetId, ...(p.background.originalAssetId ? [p.background.originalAssetId] : [])] : [])));
   for (const k of Object.keys(assets)) if (!used.has(k)) delete assets[k];
   return { project, assets };
 }

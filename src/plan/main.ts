@@ -15,9 +15,10 @@ import { PLAN_UNIT_MM, emptyPlanProject, makePage, newId, todayIso, LAYER_IDS, L
 import { autosavePlan, loadAutosavePlan, parsePlan, planFilename, serializePlan } from "./storage";
 import { formatPlanLength, formatPlanNumber, parsePlanLength } from "./units";
 import { planIssues } from "./issues";
-import { DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, legendEntries, type LegendEntry, makeDevice, makeNote, nextDeviceLabel, distToPolyline, distToSeg, ductPlanWidth, handlesOf, makeDuct, makeFitting, makePipe, polylineLength, scaleElement, setHandle, translateElement } from "./elements";
+import { DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, legendEntries, type LegendEntry, makeDevice, makeNote, nextDeviceLabel, distToPolyline, distToSeg, ductPlanWidth, handlesOf, mapElement, makeDuct, makeFitting, makePipe, polylineLength, scaleElement, setHandle, translateElement } from "./elements";
 import { elementSection } from "./props";
 import { setupBomDialog } from "./bomView";
+import { applyH, cornersFromEdges, imageDataToUrl, invert, loadImageData, planRectify, rotationPlan, straightenAngle, warpImage, type Mat3 } from "./photo";
 import { diffPages, diffText, freezeRevision, nextRevisionName, projectAtRevision } from "./revisions";
 import { setupExportDialog } from "./exportView";
 import { deviceScreenSize, drawElement, drawHandles, type DrawCtx } from "./draw";
@@ -86,7 +87,7 @@ function snapAngle(from: Point, p: Point): Point {
 }
 
 /* ---------------- Werkzeuge ---------------- */
-type ToolId = "select" | "measure" | "calibrate" | "pipe" | "duct" | "fitting" | "device" | "note";
+type ToolId = "select" | "measure" | "calibrate" | "pipe" | "duct" | "fitting" | "device" | "note" | "straighten" | "rect4" | "rectEdges";
 interface PlanTool extends ToolHandler { hint: string; overlay(g: SVGGElement): void }
 
 let pendingCalibration: { a: Point; b: Point } | null = null;
@@ -364,6 +365,75 @@ class NoteTool implements PlanTool {
     g.append(svgEl("line", { x1: A.x, y1: A.y, x2: B.x, y2: B.y, class: "preview-line" }));
   }
 }
+/* ---------------- Foto: Punkte für die Entzerrung wählen ---------------- */
+let pendingRectify: { corners: Point[]; from: "corners" | "edges" } | null = null;
+/** 4 Ecken einer rechteckigen Fläche antippen */
+class CornerPickTool implements PlanTool {
+  hint = "Entzerren: die 4 Ecken einer in Wirklichkeit rechteckigen Fläche antippen (z. B. Wand, Tor, Fenster) – Reihenfolge egal.";
+  pts: Point[] = [];
+  onDown(): void {}
+  onMove(): void {}
+  onUp(w: Point): void {
+    if (this.pts.length >= 4) this.pts = [];
+    this.pts.push(w);
+    if (this.pts.length === 4) { pendingRectify = { corners: this.pts.map(worldToImg), from: "corners" }; renderPanel(); setTimeout(() => $<HTMLInputElement>("pl-rect-w")?.focus(), 0); }
+    render();
+  }
+  onCancel(): void {}
+  overlay(g: SVGGElement): void {
+    const S = this.pts.map((q) => canvas.viewport.toScreen(q));
+    if (S.length > 1) g.append(svgEl("polygon", { points: S.map((q) => `${q.x},${q.y}`).join(" "), class: "pl-rect-poly" }));
+    S.forEach((q, i) => {
+      g.append(svgEl("circle", { cx: q.x, cy: q.y, r: 7, class: "pl-vertex" }));
+      const t = svgEl("text", { x: q.x + 10, y: q.y - 10, class: "pl-live-label" });
+      t.textContent = String(i + 1);
+      g.append(t);
+    });
+  }
+}
+/** 2 Kantenpaare nachziehen: erst zwei parallele Kanten, dann zwei weitere parallele Kanten */
+class EdgePickTool implements PlanTool {
+  hint = "Entzerren über Kanten: zuerst zwei Kanten nachziehen, die in Wirklichkeit parallel sind (z. B. Ober- und Unterkante der Wand), dann zwei weitere parallele Kanten quer dazu (z. B. linke und rechte Wandkante).";
+  edges: [Point, Point][] = [];
+  private a: Point | null = null;
+  private b: Point | null = null;
+  onDown(w: Point): void { if (this.edges.length >= 4) this.edges = []; this.a = w; this.b = w; }
+  onMove(w: Point): void { if (this.a) { this.b = w; render(); } }
+  onUp(w: Point): void {
+    if (!this.a) return;
+    const a = this.a;
+    this.a = this.b = null;
+    if (dist(a, w) * canvas.viewport.scale < 12) { render(); return; }
+    this.edges.push([a, w]);
+    if (this.edges.length === 4) {
+      try {
+        pendingRectify = { corners: cornersFromEdges(this.edges.map(([p, q]) => [worldToImg(p), worldToImg(q)] as [Point, Point])), from: "edges" };
+      } catch (e) {
+        toast(e instanceof Error ? e.message : String(e), "error");
+        this.edges = [];
+      }
+      renderPanel();
+      setTimeout(() => $<HTMLInputElement>("pl-rect-w")?.focus(), 0);
+    }
+    $("pl-hint").textContent = this.edges.length < 2 ? `${this.hint} (Kante ${this.edges.length + 1} von 4)` : this.edges.length < 4 ? `Jetzt das zweite Kantenpaar quer dazu (Kante ${this.edges.length + 1} von 4).` : "Vier Kanten gewählt. Maße der Fläche in der Seitenleiste eintragen.";
+    render();
+  }
+  onCancel(): void { this.a = this.b = null; render(); }
+  overlay(g: SVGGElement): void {
+    const all = this.a && this.b ? [...this.edges, [this.a, this.b] as [Point, Point]] : this.edges;
+    all.forEach(([p, q], i) => {
+      const A = canvas.viewport.toScreen(p), B = canvas.viewport.toScreen(q);
+      g.append(svgEl("line", { x1: A.x, y1: A.y, x2: B.x, y2: B.y, class: i < 2 ? "pl-edge-a" : "pl-edge-b" }));
+    });
+  }
+}
+/** Welt → Bildpunkte des aktuellen Hintergrunds */
+function worldToImg(w: Point): Point {
+  const bg = editor.page.background!;
+  const s = k(editor.page);
+  return { x: (w.x - (bg.x ?? 0)) / s, y: ((bg.y ?? 0) - w.y) / s };
+}
+
 /** Verschiebt ein Gerät und die daran angeschlossenen Leitungsanfänge. */
 function moveDeviceConnections(page: PlanPage, deviceId: string, dx: number, dy: number): void {
   for (const e of page.elements) {
@@ -410,6 +480,9 @@ const tools: Record<ToolId, PlanTool> = {
   fitting: new FittingTool(),
   device: new DeviceTool(),
   note: new NoteTool(),
+  straighten: new LineDrawTool("Ausrichten: eine Kante nachziehen, die in Wirklichkeit waagrecht oder senkrecht ist (z. B. Wandkante, Fensterbank). Das Foto wird so gedreht, dass sie gerade liegt.", (a, b) => void straightenPhoto(a, b)),
+  rect4: new CornerPickTool(),
+  rectEdges: new EdgePickTool(),
   calibrate: new LineDrawTool("Maßstab festlegen: eine Strecke nachziehen, deren echte Länge du kennst (z. B. ein bemaßtes Hallenmaß). Danach in der Seitenleiste die Länge eintragen.", (a, b) => {
     pendingCalibration = { a, b };
     renderPanel();
@@ -427,6 +500,9 @@ function setTool(t: ToolId): void {
   for (const b of document.querySelectorAll<HTMLButtonElement>("[data-ptool]")) b.setAttribute("aria-pressed", String(b.dataset.ptool === t));
   $("pl-hint").textContent = tools[t].hint;
   if (t !== "calibrate") pendingCalibration = null;
+  if (t === "rect4") (tools.rect4 as CornerPickTool).pts = [];
+  if (t === "rectEdges") (tools.rectEdges as EdgePickTool).edges = [];
+  if (t !== "rect4" && t !== "rectEdges") pendingRectify = null;
   if (t !== "select") editor.selection = null;
   updateHintActions();
   renderPanel();
@@ -583,6 +659,144 @@ function fitAll(): void {
   canvas.render();
 }
 
+/* ---------------- Foto ausrichten und entzerren ---------------- */
+function mul(A: number[], B: number[]): Mat3 {
+  const r: number[] = [];
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) r.push(A[i * 3] * B[j] + A[i * 3 + 1] * B[3 + j] + A[i * 3 + 2] * B[6 + j]);
+  return r as Mat3;
+}
+const IDENTITY: Mat3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+let photoBusy = false;
+/**
+ * Wendet eine Bildumrechnung (aktuelle Bildpunkte → neue Bildpunkte) auf den Fotohintergrund an:
+ * neues Bild, gezeichnete Elemente werden mitgeführt, Original bleibt erhalten.
+ */
+async function transformPhoto(H: Mat3, outW: number, outH: number, step: string, scale: { mmPerPx: number; note: string } | "keep" | null, plane: { widthMm: number; heightMm: number } | null | "keep"): Promise<void> {
+  const page = editor.page;
+  const bg = page.background;
+  if (!bg || photoBusy) return;
+  photoBusy = true;
+  toast("Foto wird umgerechnet …");
+  try {
+    const src = await loadImageData(editor.assets[bg.assetId]);
+    const url = imageDataToUrl(warpImage(src, H, outW, outH));
+    const assetId = newId("bild");
+    editor.assets[assetId] = url;
+    const oldK = k(page), ox = bg.x ?? 0, oy = bg.y ?? 0;
+    const newK = scale === "keep" ? oldK : scale ? scale.mmPerPx : 1;
+    const map = (w: Point): Point => {
+      const q = applyH(H, { x: (w.x - ox) / oldK, y: (oy - w.y) / oldK });
+      return { x: q.x * newK, y: -q.y * newK };
+    };
+    editor.commit(step, (pr) => {
+      const pg = active(pr);
+      const b = pg.background!;
+      for (const e of pg.elements) mapElement(e, map);
+      pg.background = {
+        ...b, assetId, widthPx: outW, heightPx: outH, x: 0, y: 0,
+        originalAssetId: b.originalAssetId ?? b.assetId,
+        originalWidthPx: b.originalWidthPx ?? b.widthPx, originalHeightPx: b.originalHeightPx ?? b.heightPx,
+        photoSteps: [...(b.photoSteps ?? []), step],
+        fromOriginal: mul(H, b.fromOriginal ?? IDENTITY),
+        plane: plane === "keep" ? b.plane : plane,
+      };
+      if (scale !== "keep") pg.calibration = scale ? { mmPerPx: scale.mmPerPx, method: "rectified", note: scale.note } : null;
+    });
+    fitAll();
+    toast(`${step}. Das Original bleibt erhalten.`);
+  } catch (e) {
+    toast(e instanceof Error ? e.message : "Umrechnen fehlgeschlagen.", "error");
+  } finally {
+    photoBusy = false;
+  }
+}
+function rotatePhoto(deg: number): void {
+  const bg = editor.page.background;
+  if (!bg) return;
+  const r = rotationPlan(bg.widthPx, bg.heightPx, deg);
+  void transformPhoto(r.H, r.outW, r.outH, `Foto um ${formatPlanNumber(Math.abs(deg), "mm")}° ${deg > 0 ? "im Uhrzeigersinn" : "gegen den Uhrzeigersinn"} gedreht`, "keep", "keep");
+}
+async function straightenPhoto(a: Point, b: Point): Promise<void> {
+  const deg = straightenAngle(worldToImg(a), worldToImg(b));
+  setTool("select");
+  if (Math.abs(deg) < 0.05) { toast("Die Kante liegt schon gerade."); return; }
+  rotatePhoto(Math.round(deg * 100) / 100);
+}
+function photoSection(): HTMLElement {
+  const page = editor.page;
+  const bg = page.background;
+  if (page.kind !== "photo" || !bg) return h("div");
+  const sec = section("Foto ausrichten und entzerren");
+  const btn = (id: string, text: string, fn: () => void, cls = "") => { const b = h("button", { type: "button", id, text, class: cls }); b.addEventListener("click", fn); return b; };
+  if (bg.photoSteps?.length) {
+    const ul = h("ul", { class: "pl-steps" });
+    for (const s of bg.photoSteps) ul.append(h("li", { text: s }));
+    sec.append(h("p", { class: "help", text: "Bisher:" }), ul);
+  } else sec.append(h("p", { class: "help", text: "Das Foto ist unverändert. Für Maße: eine rechteckige Fläche bekannter Größe entzerren (Wand, Tor, Fenster). Die Maße gelten danach nur in der Ebene dieser Fläche." }));
+  sec.append(
+    h("div", { class: "edge-actions" }, btn("pl-photo-rot-l", "↺ 90°", () => rotatePhoto(-90)), btn("pl-photo-rot-r", "↻ 90°", () => rotatePhoto(90)), btn("pl-photo-straighten", "An Kante ausrichten", () => setTool("straighten"))),
+    h("div", { class: "edge-actions" }, btn("pl-photo-rect4", "Fläche entzerren: 4 Ecken", () => setTool("rect4"), "primary"), btn("pl-photo-edges", "… über 2 Kantenpaare", () => setTool("rectEdges"))),
+  );
+  if (pendingRectify) {
+    const wIn = h("input", { id: "pl-rect-w", type: "text", inputmode: "decimal", autocomplete: "off", placeholder: `z. B. 2,4 ${unit()}` }) as HTMLInputElement;
+    const hIn = h("input", { id: "pl-rect-h", type: "text", inputmode: "decimal", autocomplete: "off", placeholder: `z. B. 1,2 ${unit()}` }) as HTMLInputElement;
+    const err = h("div", { class: "field-error", role: "alert" });
+    const go = btn("pl-rect-ok", "Entzerren", () => {
+      const tw = wIn.value.trim(), th = hIn.value.trim();
+      let wmm: number | null = null, hmm: number | null = null;
+      if (tw || th) {
+        const rw = parsePlanLength(tw, unit()), rh = parsePlanLength(th, unit());
+        if (!rw.ok) return void (err.textContent = `Breite: ${rw.error}`);
+        if (!rh.ok) return void (err.textContent = `Höhe: ${rh.error}`);
+        wmm = rw.mm; hmm = rh.mm;
+      } else if (!approx.checked) return void (err.textContent = "Bitte Breite und Höhe der Fläche eintragen – oder „Maße unbekannt“ wählen.");
+      const b = editor.page.background!;
+      let plan;
+      try { plan = planRectify(pendingRectify!.corners, b.widthPx, b.heightPx, wmm, hmm); } catch (e) { return void (err.textContent = e instanceof Error ? e.message : String(e)); }
+      const dims = wmm && hmm ? `${formatPlanNumber(wmm, unit())} × ${formatPlanNumber(hmm, unit())} ${unit()}` : null;
+      const step = dims ? `Perspektive entzerrt über Fläche ${dims}${plan.cropped ? " (Randbereiche abgeschnitten)" : ""}` : `Perspektive ungefähr entzerrt (Maße unbekannt)${plan.cropped ? ", Randbereiche abgeschnitten" : ""}`;
+      pendingRectify = null;
+      setTool("select");
+      void transformPhoto(plan.H, plan.outW, plan.outH, step, plan.pxPerMm ? { mmPerPx: 1 / plan.pxPerMm, note: `aus entzerrter Fläche ${dims} – gilt nur in dieser Ebene` } : null, wmm && hmm ? { widthMm: wmm, heightMm: hmm } : null);
+    }, "primary");
+    const approx = h("input", { type: "checkbox", id: "pl-rect-approx" }) as HTMLInputElement;
+    const cancel = btn("pl-rect-cancel", "Abbrechen", () => { pendingRectify = null; setTool("select"); });
+    sec.append(h("div", { class: "pl-cal" },
+      h("p", { text: pendingRectify.from === "edges" ? "Vier Kanten gewählt." : "Vier Ecken gewählt." }),
+      h("div", { class: "field" }, h("label", { for: "pl-rect-w", text: "Breite der Fläche in Wirklichkeit" }), wIn),
+      h("div", { class: "field" }, h("label", { for: "pl-rect-h", text: "Höhe der Fläche in Wirklichkeit" }), hIn),
+      h("label", { class: "toggle" }, approx, " Maße unbekannt – nur die Perspektive ungefähr gerade richten (danach kein Maßstab)"),
+      err, h("div", { class: "edge-actions" }, go, cancel)));
+  }
+  const more: HTMLElement[] = [];
+  if (bg.originalAssetId) more.push(btn("pl-photo-reset", "Original wiederherstellen", () => {
+    const b = editor.page.background!;
+    const inv = invert((b.fromOriginal ?? IDENTITY) as Mat3);
+    const oldK = k(editor.page), ox = b.x ?? 0, oy = b.y ?? 0;
+    editor.commit("Foto-Original wiederherstellen", (pr) => {
+      const pg = active(pr);
+      const cur = pg.background!;
+      // Elemente zurück in die Bildpunkte des Originals (ohne Maßstab: Welt = Bildpunkte)
+      for (const e of pg.elements) mapElement(e, (w) => { const q = applyH(inv, { x: (w.x - ox) / oldK, y: (oy - w.y) / oldK }); return { x: q.x, y: -q.y }; });
+      pg.background = { ...cur, assetId: cur.originalAssetId!, widthPx: cur.originalWidthPx ?? cur.widthPx, heightPx: cur.originalHeightPx ?? cur.heightPx, x: 0, y: 0, originalAssetId: undefined, originalWidthPx: undefined, originalHeightPx: undefined, photoSteps: [], fromOriginal: undefined, plane: undefined };
+      pg.calibration = null;
+    });
+    fitAll();
+    toast("Original wiederhergestellt. Der Maßstab muss neu festgelegt werden.");
+  }));
+  more.push(btn("pl-photo-more", "Weitere Fläche aus diesem Foto", () => {
+    const b = editor.page.background!;
+    const n = editor.project.pages.filter((x) => x.kind === "photo").length + 1;
+    const pg = makePage("photo", `Fläche ${n}`);
+    pg.background = { assetId: b.originalAssetId ?? b.assetId, name: b.name, source: "image", widthPx: b.originalWidthPx ?? b.widthPx, heightPx: b.originalHeightPx ?? b.heightPx, locked: true, opacity: 1, x: 0, y: 0 };
+    editor.commit("Weitere Fläche aus Foto", (pr) => { pr.pages.push(pg); pr.activePageId = pg.id; });
+    fitAll();
+    toast(`Neues Fotoblatt „${pg.name}“ mit demselben Original. Jetzt die nächste Fläche entzerren.`);
+  }));
+  sec.append(h("div", { class: "edge-actions" }, ...more));
+  return sec;
+}
+
 /* ---------------- Maßstab ---------------- */
 /** Skaliert alle Inhalte der Seite, wenn sich mm je Bildpunkt ändert. */
 function applyScale(page: PlanPage, newMmPerPx: number, method: "known-length" | "pdf-scale", note: string): void {
@@ -596,7 +810,7 @@ function applyScale(page: PlanPage, newMmPerPx: number, method: "known-length" |
 const panel = $("pl-panel");
 function renderPanel(): void {
   const focusId = document.activeElement && panel.contains(document.activeElement) ? document.activeElement.id : null;
-  panel.replaceChildren(pagesSection(), backgroundSection(), scaleSection(), selectionSection(), layersSection(), issuesSection(), legendSection(), metaSection(), revisionsSection());
+  panel.replaceChildren(pagesSection(), backgroundSection(), photoSection(), scaleSection(), selectionSection(), layersSection(), issuesSection(), legendSection(), metaSection(), revisionsSection());
   if (focusId) {
     const el = document.getElementById(focusId) as HTMLInputElement | null;
     if (el) { el.focus(); if ("value" in el && el.type === "text") el.setSelectionRange?.(el.value.length, el.value.length); }
@@ -723,7 +937,8 @@ function scaleSection(): HTMLElement {
   const sec = section("Maßstab");
   if (c) {
     sec.append(h("p", { class: "pl-ok", text: `Festgelegt: ${c.note}` }));
-    if (page.kind === "photo") sec.append(h("p", { class: "pl-warn", text: "Achtung Foto: Der Maßstab gilt nur in der Ebene der Referenzstrecke und nur, wenn das Foto gerade (ohne Perspektive) aufgenommen ist. Für maßgenaue Planung das Foto entzerren (folgt in einem späteren Schritt) oder vor Ort messen." }));
+    if (page.kind === "photo" && c.method !== "rectified") sec.append(h("p", { class: "pl-warn", text: "Achtung Foto: Der Maßstab gilt nur in der Ebene der Referenzstrecke und nur, wenn das Foto gerade (ohne Perspektive) aufgenommen ist. Für maßgenauere Planung das Foto entzerren (Abschnitt „Foto ausrichten und entzerren“) oder vor Ort messen." }));
+    if (page.kind === "photo" && c.method === "rectified") sec.append(h("p", { class: "pl-warn", text: "Der Maßstab gilt nur in der Ebene der entzerrten Fläche." }));
   } else {
     sec.append(h("p", { class: "pl-warn", text: "Kein Maßstab festgelegt. Längen werden deshalb nicht angezeigt und Mengen bleiben offen." }));
   }
@@ -983,7 +1198,8 @@ function revisionsSection(): HTMLElement {
       save.addEventListener("click", () => {
         const pp = projectAtRevision(p, r.id);
         if (!pp) return;
-        const used = new Set(pp.pages.flatMap((x) => (x.background ? [x.background.assetId] : [])).concat(pp.revisions.flatMap((v) => v.pages.flatMap((x) => (x.background ? [x.background.assetId] : [])))));
+        const ids = (x: PlanPage) => (x.background ? [x.background.assetId, ...(x.background.originalAssetId ? [x.background.originalAssetId] : [])] : []);
+        const used = new Set([...pp.pages, ...pp.revisions.flatMap((v) => v.pages)].flatMap(ids));
         const assets = Object.fromEntries(Object.entries(editor.assets).filter(([k]) => used.has(k)));
         download(planFilename(pp), serializePlan({ project: pp, assets }), "application/json");
         toast(`Stand ${r.revision} als eigene Datei gespeichert.`);

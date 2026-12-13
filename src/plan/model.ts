@@ -45,12 +45,22 @@ export interface Background {
   y?: number;
   /** 0..1 */
   opacity: number;
+  /** Fotos: unverändertes Original, wenn gedreht/entzerrt wurde */
+  originalAssetId?: string;
+  originalWidthPx?: number;
+  originalHeightPx?: number;
+  /** durchgeführte Schritte in Klartext, z. B. „gedreht um 90°“, „entzerrt über Fläche 2,4 × 1,2 m“ */
+  photoSteps?: string[];
+  /** Perspektive entzerrt: Referenzfläche (mm) oder null = ohne Maße, nur ungefähr */
+  plane?: { widthMm: number; heightMm: number } | null;
+  /** Abbildung Original-Bildpunkte → aktuelle Bildpunkte (3×3, zeilenweise) */
+  fromOriginal?: number[];
 }
 
 export interface Calibration {
   /** Millimeter je Bildpunkt des Hintergrunds */
   mmPerPx: number;
-  method: "known-length" | "pdf-scale" | "blank";
+  method: "known-length" | "pdf-scale" | "blank" | "rectified";
   /** Klartext, z. B. „Strecke 12,5 m angegeben“ */
   note: string;
 }

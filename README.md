@@ -120,7 +120,15 @@ aufgebaut. Stand jetzt:
   lassen sich als eigene Datei speichern oder als Arbeitsstand übernehmen (rückgängig machbar). Im PDF
   steht eine Änderungstabelle über dem Schriftfeld.
 
-Geplant (in dieser Reihenfolge): Foto-Entzerrung, Montageplanung, Assistent.
+- **Fotos ausrichten und entzerren** (Fotoplanung): um 90° drehen, an einer Kante waagrecht/senkrecht
+  ausrichten, Perspektive über eine rechteckige Fläche entzerren – 4 Ecken antippen oder zwei Kantenpaare
+  nachziehen (für verdeckte Ecken). Mit Breite und Höhe der Fläche ergibt sich der Maßstab, deutlich
+  gekennzeichnet als „gilt nur in dieser Ebene“. Ohne Maße wird nur die Perspektive ungefähr gerade
+  gerichtet, ohne Maßstab. Gezeichnetes wird mitgeführt, das Original bleibt erhalten und lässt sich
+  wiederherstellen. Mehrere Flächen aus einem Foto: „Weitere Fläche aus diesem Foto“ legt ein neues
+  Fotoblatt mit demselben Original an. Die Bildberechnung läuft vollständig im Browser.
+
+Geplant (in dieser Reihenfolge): Montageplanung, Assistent.
 
 ## Einrichten und starten
 
