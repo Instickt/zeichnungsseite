@@ -4,7 +4,9 @@ import { Editor } from "./editor";
 import { bounds } from "./geometry";
 import { renderProject } from "./render";
 import { Panel } from "./panel";
-import { SheetDialog } from "./sheetDialog";
+import { SheetDialog, todayIso } from "./sheetDialog";
+import { exportDrawing } from "./exporter";
+import { loadWatermark, watermarkSvg, type Watermark } from "./watermark";
 import { ContourTool, HoleTool, RectTool, SelectTool, SketchTool, ToolContext, type AnyTool, type ToolId } from "./tools";
 import { UNITS, formatLength, mmPerUnit, type Unit } from "./units";
 import type { Point } from "./viewport";
@@ -126,8 +128,63 @@ $("btn-recognize").addEventListener("click", () => {
   setTool("select");
 });
 
-const sheetDialog = new SheetDialog({ editor, watermarkSvg: () => "" });
+// ---------- Wasserzeichen + Export ----------
+let watermark: Watermark | null = null;
+let watermarkError = "Das Wasserzeichen wird noch geladen …";
+const sheetDialog = new SheetDialog({
+  editor,
+  watermarkSvg: (sheet) => (watermark ? watermarkSvg(sheet.width, sheet.height, watermark) : ""),
+});
 $("btn-sheet").addEventListener("click", () => sheetDialog.open());
+
+const exportHost = $("export-buttons");
+const exportMsg = $("export-msg");
+function renderExportButtons() {
+  exportHost.replaceChildren();
+  for (const fmt of ["pdf", "svg"] as const) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.id = `btn-export-${fmt}`;
+    b.textContent = fmt === "pdf" ? "PDF exportieren" : "SVG exportieren";
+    b.className = fmt === "pdf" ? "primary" : "";
+    b.disabled = !watermark;
+    b.addEventListener("click", () => doExport(fmt));
+    exportHost.append(b);
+  }
+  exportMsg.textContent = watermark ? "" : watermarkError;
+  exportMsg.className = watermark ? "" : "field-error";
+}
+function doExport(fmt: "pdf" | "svg") {
+  try {
+    const r = exportDrawing(editor.project, watermark, fmt, todayIso());
+    const url = URL.createObjectURL(r.blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = r.filename;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    exportMsg.className = "export-ok";
+    exportMsg.textContent = `${r.filename} erstellt. Wasserzeichen in der Datei geprüft.`;
+  } catch (e) {
+    exportMsg.className = "field-error";
+    exportMsg.textContent = e instanceof Error ? e.message : "Der Export ist fehlgeschlagen.";
+  }
+}
+renderExportButtons();
+loadWatermark(new URL(import.meta.env.BASE_URL, location.href).href)
+  .then((wm) => {
+    watermark = wm;
+  })
+  .catch((e) => {
+    watermark = null;
+    watermarkError = `Export gesperrt: ${e instanceof Error ? e.message : "Wasserzeichen konnte nicht geladen werden."}`;
+  })
+  .finally(() => {
+    renderExportButtons();
+    if (sheetDialog.dialog.open) sheetDialog.render();
+  });
 
 // Bearbeiten
 $("btn-undo").addEventListener("click", () => editor.undo());
@@ -178,4 +235,4 @@ fitAll();
 panel.render();
 
 // Für automatische Tests zugänglich (nur Zustand im Browser, nichts wird gesendet)
-(window as unknown as { __app: unknown }).__app = { canvas, editor, setTool, panel, sheetDialog };
+(window as unknown as { __app: unknown }).__app = { canvas, editor, setTool, panel, sheetDialog, getWatermark: () => watermark };
