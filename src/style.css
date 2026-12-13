@@ -370,3 +370,6 @@ body:not(.part-shaft) .shaft-only { display: none !important; }
   .view-bar.open .group { flex-wrap: wrap; justify-content: flex-end; }
   .view-bar .view-more { order: 10; }
 }
+.sh-thread { margin-top: 0.4rem; padding-top: 0.35rem; border-top: 1px dashed var(--border); }
+.sh-thread .help { margin: 0.3rem 0 0; font-size: 0.78rem; }
+.sh-grid select { min-height: 2.2rem; width: 100%; }

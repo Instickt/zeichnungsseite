@@ -12,13 +12,13 @@
 import { cornerGeometry, cornerLabel, outline } from "./corners";
 import { bounds, signedArea } from "./geometry";
 import { edgeLength, holeOffset, slotOffset, isAxisAligned, outerContour, referencePoint, threadNominal } from "./measure";
-import { edgeCount, edgeEnds, type Hole, type Project, type Notch, type SheetFormat, type Slot } from "./model";
+import { edgeCount, edgeEnds, type PlateStep, type Hole, type Project, type Notch, type SheetFormat, type Slot } from "./model";
 import { slotCalloutLines, slotOutline } from "./slot";
-import { cutOutline, notchCalloutLines, notchInnerEdges, notchInnerMid, notchOffsetVec, notchRect, partBox, rectPts } from "./notch";
+import { stepCalloutLines, stepInnerLine, stepRect, type Rect, cutOutline, notchCalloutLines, notchInnerEdges, notchInnerMid, notchOffsetVec, notchRect, partBox, rectPts } from "./notch";
 import { STATUS_LABEL, drawingStatus, type DrawingStatus } from "./status";
 import type { Point } from "./viewport";
 import { edgeView, isoView } from "./views";
-import { crossEdges, placeSegments, shaftComplete, shaftIssues, shaftLength, shaftMaxDiameter, shaftOutline } from "./shaft";
+import { crossEdges, threadSpan, placeSegments, shaftComplete, shaftIssues, shaftLength, shaftMaxDiameter, shaftOutline } from "./shaft";
 
 export type LineKind = "thick" | "thin" | "center" | "frame" | "hidden";
 export type Primitive =
@@ -214,7 +214,9 @@ function plateViews(prim: Primitive[], p: Project, area: Area): { scale: number;
       labelBoxes.push({ x0: Math.min(a.x, b.x) - 0.8, y0: Math.min(a.y, b.y) - 0.8, x1: Math.max(a.x, b.x) + 0.8, y1: Math.max(a.y, b.y) + 0.8, edge: true });
     });
   }
-  const grooves = notches.filter((n) => n.depthType === "blind").map((n) => ({ rect: notchRect(pbox!, n), depth: n.depth }));
+  const steps = p.shapes.filter((s): s is PlateStep => s.kind === "step");
+  const grooves: { rect: Rect; depth: number | null; full?: boolean }[] = notches.filter((n) => n.depthType === "blind").map((n) => ({ rect: notchRect(pbox!, n), depth: n.depth }));
+  if (pbox) for (const st of steps) grooves.push({ rect: stepRect(pbox, st), depth: st.depth, full: true });
   if (views && outer) {
     const th = t as number;
     const ob = bounds(outer.points)!;
@@ -286,6 +288,22 @@ function plateViews(prim: Primitive[], p: Project, area: Area): { scale: number;
         const r = notchRect(pbox!, n);
         const anchor = n.side === "bottom" ? { x: r.x0, y: pbox!.y0 } : n.side === "top" ? { x: r.x0, y: r.y0 } : n.side === "left" ? { x: pbox!.x0, y: r.y0 } : { x: r.x0, y: r.y0 };
         positionDims(T(anchor), 0, notchOffsetVec(n));
+      }
+    }
+    labelBoxes.push(...obstaclesOf(prim.slice(before)));
+  }
+  // Absätze: innere Kante, Beschriftung, Lage der Kante
+  if (outer && pbox) {
+    const before = prim.length;
+    for (const st of steps) {
+      const [a, b] = stepInnerLine(pbox, st);
+      prim.push({ t: "line", a: T(a), b: T(b), kind: "thick" });
+      const lines = stepCalloutLines(st, fmtNum, p.meta.thickness);
+      if (lines.length) holeCallout(prim, T({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }), 0, lines, labelBoxes);
+      if (st.widthStatus === "confirmed") {
+        const horiz = st.side === "bottom" || st.side === "top";
+        const anchor = horiz ? { x: pbox.x0, y: a.y } : { x: a.x, y: pbox.y0 };
+        positionDims(T(anchor), 0, horiz ? { x: 0, y: a.y - ref.y } : { x: a.x - ref.x, y: 0 });
       }
     }
     labelBoxes.push(...obstaclesOf(prim.slice(before)));
@@ -382,10 +400,33 @@ function shaftViews(prim: Primitive[], p: Project, area: Area): { scale: number;
   prim.push({ t: "line", a: { x: T({ x: 0, y: 0 }).x - 4, y: cy }, b: { x: T({ x: L, y: 0 }).x + 4, y: cy }, kind: "center" });
   prim.push({ t: "text", p: { x: gx0, y: cy - (D * scale) / 2 - 4 }, text: "Vorderansicht", size: LABEL_H, anchor: "start", color: "#555555" });
   // Durchmesser je Absatz (Maßlinie quer über den Absatz)
+  let threadDims = false;
   for (const s of placed) {
     const mx = (s.x0 + s.x1) / 2;
     const a = T({ x: mx, y: -s.r }), b = T({ x: mx, y: s.r });
-    linearDim(prim, a, b, a, b, s.r * 2, "v", "Ø", false, Math.max(0, s.r * scale * 0.5 - 1)); // Maßzahl oberhalb der Mittellinie
+    const th = s.seg.thread;
+    // Gewinde: Bezeichnung statt Ø, Kerndurchmesser als schmale Linie, Gewindeende als breite Linie
+    linearDim(prim, a, b, a, b, s.r * 2, "v", "Ø", false, Math.max(0, s.r * scale * 0.5 - 1), th?.designation.trim() ? th.designation.trim() : "");
+    const span = threadSpan(s);
+    if (th && span) {
+      if (th.minor !== null && th.minor < s.r * 2) {
+        const rm = th.minor / 2;
+        prim.push({ t: "line", a: T({ x: span.x0, y: rm }), b: T({ x: span.x1, y: rm }), kind: "thin" }, { t: "line", a: T({ x: span.x0, y: -rm }), b: T({ x: span.x1, y: -rm }), kind: "thin" });
+      }
+      if (span.end !== null) {
+        prim.push({ t: "line", a: T({ x: span.end, y: s.r }), b: T({ x: span.end, y: -s.r }), kind: "thick" });
+        if (th.length !== null) {
+          const y = cy - (D * scale) / 2 - DIM_GAP;
+          const p1 = T({ x: span.x0, y: s.r }), p2 = T({ x: span.x1, y: s.r });
+          linearDim(prim, p1, p2, { x: p1.x, y }, { x: p2.x, y }, th.length, "h");
+          threadDims = true;
+        }
+      }
+    }
+  }
+  if (threadDims) {
+    const lbl = prim.find((q) => q.t === "text" && q.text === "Vorderansicht");
+    if (lbl && lbl.t === "text") lbl.p = { x: lbl.p.x, y: lbl.p.y - DIM_GAP - 4 };
   }
   // Längen als Kette unter der Welle, Gesamtlänge als Hilfsmaß in Klammern
   const yChain = cy + (D * scale) / 2 + DIM_GAP;
@@ -417,6 +458,8 @@ function shaftViews(prim: Primitive[], p: Project, area: Area): { scale: number;
     if (s.r > runMax + 1e-9) {
       prim.push({ t: "circle", c: C, r: s.r * scale, kind: "thick" });
       if (s.cl > 0) prim.push({ t: "circle", c: C, r: (s.r - s.cl) * scale, kind: "thick" });
+      // Außengewinde von links sichtbar: Kerndurchmesser als schmaler Dreiviertelkreis
+      if (s.seg.thread?.side === "left" && s.seg.thread.minor !== null && s.seg.thread.minor < s.r * 2) prim.push({ t: "polyline", pts: arcPoints(C, (s.seg.thread.minor / 2) * scale, 100, 370), kind: "thin" });
       runMax = s.r;
       drawn.add(key);
     } else if (!drawn.has(key)) {
@@ -472,7 +515,7 @@ function dimensionContour(prim: Primitive[], c: NonNullable<ReturnType<typeof ou
  * Lineares Maß: Hilfslinien von p1/p2 zu den Maßlinienpunkten d1/d2,
  * Maßlinie mit zwei Pfeilen, Maßzahl darüber (bei senkrechten Maßen links, gedreht).
  */
-function linearDim(prim: Primitive[], p1: Point, p2: Point, d1: Point, d2: Point, value: number, orient: "h" | "v" | "a", prefix = "", wrap = false, along = 0): void {
+function linearDim(prim: Primitive[], p1: Point, p2: Point, d1: Point, d2: Point, value: number, orient: "h" | "v" | "a", prefix = "", wrap = false, along = 0, override = ""): void {
   const ext = (from: Point, to: Point) => {
     const dx = to.x - from.x, dy = to.y - from.y;
     const l = Math.hypot(dx, dy);
@@ -494,7 +537,7 @@ function linearDim(prim: Primitive[], p1: Point, p2: Point, d1: Point, d2: Point
     prim.push({ t: "arrow", tip: d2, dir: { x: -u.x, y: -u.y } }, { t: "arrow", tip: d1, dir: u });
   } else prim.push({ t: "arrow", tip: d2, dir: u }, { t: "arrow", tip: d1, dir: { x: -u.x, y: -u.y } });
   const mid = { x: (d1.x + d2.x) / 2 + u.x * along, y: (d1.y + d2.y) / 2 + u.y * along };
-  const text = wrap ? `(${prefix}${fmtNum(value)})` : prefix + fmtNum(value);
+  const text = override || (wrap ? `(${prefix}${fmtNum(value)})` : prefix + fmtNum(value));
   if (orient === "v") prim.push({ t: "text", p: { x: mid.x - 1, y: mid.y }, text, size: TEXT_H, anchor: "middle", rotate: -90 });
   else if (orient === "h") prim.push({ t: "text", p: { x: mid.x, y: mid.y - 1 }, text, size: TEXT_H, anchor: "middle" });
   else {

@@ -111,6 +111,11 @@ export function parseProject(text: string): Project {
         depthType: s.depthType === "blind" ? "blind" : "through", depth: isNum(s.depth) && s.depth > 0 ? s.depth : null,
       };
     }
+    if (s.kind === "step") {
+      if (!isNum(s.width) || s.width <= 0) throw new ProjectFileError(`${where}: Absatz hat keine gültige Breite.`);
+      const side = s.side === "top" || s.side === "left" || s.side === "right" ? s.side : "bottom";
+      return { id: id(s.id, where), kind: "step", origin: "user", side, width: s.width, widthStatus: status(s.widthStatus), depth: isNum(s.depth) && s.depth > 0 ? s.depth : null };
+    }
     if (s.kind === "slot") {
       if (!isNum(s.width) || s.width <= 0) throw new ProjectFileError(`${where}: Nut hat keine gültige Breite.`);
       return {
@@ -128,7 +133,9 @@ export function parseProject(text: string): Project {
     segments: sh.map((s, i) => {
       const where = `Wellenabsatz ${i + 1}`;
       if (!isObj(s)) throw new ProjectFileError(`${where} ist beschädigt.`);
-      return { id: id(s.id, where), diameter: posOrNull(s.diameter), length: posOrNull(s.length), chamferLeft: posOrNull(s.chamferLeft), chamferRight: posOrNull(s.chamferRight) };
+      const t = s.thread;
+      const thread = isObj(t) ? { designation: typeof t.designation === "string" ? t.designation.slice(0, 40) : "", length: posOrNull(t.length), side: t.side === "right" ? "right" as const : "left" as const, minor: posOrNull(t.minor) } : null;
+      return { id: id(s.id, where), diameter: posOrNull(s.diameter), length: posOrNull(s.length), chamferLeft: posOrNull(s.chamferLeft), chamferRight: posOrNull(s.chamferRight), thread };
     }),
   };
   const sheet = isObj(raw.sheet) ? raw.sheet : {};

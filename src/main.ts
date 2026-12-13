@@ -34,6 +34,7 @@ const tools: Record<ToolId, AnyTool> = {
   slot: new SlotTool(ctx),
   langloch: new SlotTool(ctx, "through"),
   notch: new NotchTool(ctx),
+  step: new NotchTool(ctx, true),
 };
 let currentTool: ToolId = "select";
 
@@ -145,7 +146,7 @@ function fitAll() {
   for (const s of editor.project.shapes) {
     if (s.kind === "contour") pts.push(...s.points);
     else if (s.kind === "slot") pts.push(...slotOutline(s));
-    else if (s.kind === "notch") continue; // liegt immer im umschreibenden Rechteck der Kontur
+    else if (s.kind === "notch" || s.kind === "step") continue; // liegt immer im umschreibenden Rechteck der Kontur
     else pts.push({ x: s.center.x - s.diameter / 2, y: s.center.y - s.diameter / 2 }, { x: s.center.x + s.diameter / 2, y: s.center.y + s.diameter / 2 });
   }
   for (const st of editor.project.sketch) pts.push(...st.points);
@@ -280,7 +281,7 @@ selUnit.addEventListener("change", () => {
 });
 
 // Tastatur
-const keyTools: Record<string, ToolId> = { v: "select", s: "sketch", k: "contour", r: "rect", b: "hole", n: "slot", l: "langloch", o: "notch" };
+const keyTools: Record<string, ToolId> = { v: "select", s: "sketch", k: "contour", r: "rect", b: "hole", n: "slot", l: "langloch", o: "notch", a: "step" };
 window.addEventListener("keydown", (ev) => {
   const target = ev.target as HTMLElement;
   if (target.matches("input, select, textarea")) return;

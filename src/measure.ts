@@ -4,7 +4,7 @@
  */
 import { cornerIssues } from "./corners";
 import { dist, roundTo, signedArea } from "./geometry";
-import { edgeCount, edgeEnds, slotLength, type Contour, type Hole, type HoleTemplate, type Notch, type Project, type Slot } from "./model";
+import { edgeCount, edgeEnds, slotLength, type PlateStep, type Contour, type Hole, type HoleTemplate, type Notch, type Project, type Slot } from "./model";
 import { partBox, sideSpan } from "./notch";
 import { shaftIssues } from "./shaft";
 import { isSlotAxisAligned, slotOutline, slotName } from "./slot";
@@ -280,6 +280,14 @@ export function findIssues(p: Project, fmt: (mm: number) => string): Issue[] {
     if (outer && slotOutline(s, 8).some((q) => !pointInPolygon(q, outer.points))) issues.push({ level: "warning", text: `${name} ragt über die Außenkontur hinaus`, target: s.id });
   });
 
+  const steps = p.shapes.filter((s): s is PlateStep => s.kind === "step");
+  steps.forEach((s, n) => {
+    const name = `Absatz ${n + 1}`;
+    if (s.widthStatus !== "confirmed") issues.push({ level: "missing", text: `${name}: Breite nur geschätzt (≈ ${fmt(s.width)})`, target: s.id, field: "step-w" });
+    if (s.depth === null) issues.push({ level: "missing", text: `${name}: Tiefe fehlt`, target: s.id, field: "step-depth" });
+    else if (m.thickness !== null && s.depth >= m.thickness - EPS) issues.push({ level: "warning", text: `${name}: Tiefe ist nicht kleiner als die Plattendicke`, target: s.id, field: "step-depth" });
+    if (outer && s.width >= sideSpan(partBox(outer), s.side).across - EPS) issues.push({ level: "warning", text: `${name} ist so breit wie das ganze Teil`, target: s.id, field: "step-w" });
+  });
   const notches = p.shapes.filter((s): s is Notch => s.kind === "notch" && s.origin === "user");
   notches.forEach((s, n) => {
     const name = `Offene Nut ${n + 1}`;

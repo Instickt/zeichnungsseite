@@ -4,7 +4,7 @@
  */
 import type { Editor } from "./editor";
 import { edgeLength, findIssues, holeOffset, setSlotPosition, slotOffset, holeTemplateOf, setEdgeLength, setHoleDiameter, setHolePosition, setHoleType, threadNominal, type Issue } from "./measure";
-import { makeShaftSegment, CORNER_LABEL, NOTCH_SIDE_LABEL, edgeCount, type Notch, type NotchSide, holeKindLabel, slotLength, type Contour, type Corner, type Hole, type HoleDepthType, type HoleTemplate, type Slot } from "./model";
+import { makeShaftSegment, type PlateStep, CORNER_LABEL, NOTCH_SIDE_LABEL, edgeCount, type Notch, type NotchSide, holeKindLabel, slotLength, type Contour, type Corner, type Hole, type HoleDepthType, type HoleTemplate, type Slot } from "./model";
 import { SLOT_DEPTH_LABEL, isSlotAxisAligned, setSlotLength, setSlotWidth } from "./slot";
 import { cornerAt } from "./corners";
 import { formatLength, fromMm, parseLength, type Unit } from "./units";
@@ -66,9 +66,10 @@ export class Panel {
     this.selectionHost.replaceChildren();
     this.renderShaft();
     if (editor.project.part === "shaft") { /* Welle: Platten-Elemente werden nicht bearbeitet */ }
-    else if (item && item.kind !== "stroke" && item.kind !== "slot" && item.kind !== "notch" && item.origin === "suggestion") this.selectionHost.append(this.suggestionSection(item));
-    else if (item?.kind !== "slot" && item?.kind !== "notch" && this.env.isSlotTool()) this.selectionHost.append(this.slotTypeSection());
+    else if (item && item.kind !== "stroke" && item.kind !== "slot" && item.kind !== "notch" && item.kind !== "step" && item.origin === "suggestion") this.selectionHost.append(this.suggestionSection(item));
+    else if (item?.kind !== "slot" && item?.kind !== "notch" && item?.kind !== "step" && this.env.isSlotTool()) this.selectionHost.append(this.slotTypeSection());
     else if (item?.kind === "notch") this.selectionHost.append(this.notchSection(item));
+    else if (item?.kind === "step") this.selectionHost.append(this.stepSection(item));
     else if (item?.kind === "slot") this.selectionHost.append(this.slotSection(item));
     else if (item?.kind !== "hole" && this.env.isHoleTool()) this.selectionHost.append(this.holeTypeSection(this.env.getHoleTemplate(), (t) => { this.env.setHoleTemplate(t); this.render(); }, "Bohrungsart wählen", "Gilt für die nächsten Bohrungen, die du zeichnest. Danach den Mittelpunkt antippen und nach außen ziehen."));
     else if (item?.kind === "contour") this.selectionHost.append(this.contourSection(item));
@@ -417,6 +418,58 @@ export class Panel {
     return sec;
   }
 
+  /* ---------------- Absatz an der Platte ---------------- */
+  private stepSection(st: PlateStep): HTMLElement {
+    const unit = this.env.getUnit();
+    const { editor } = this.env;
+    const find = (p: { shapes: { id: string }[] }) => p.shapes.find((x) => x.id === st.id) as PlateStep;
+    const t = editor.project.meta.thickness;
+    const sec = h("section", { class: "panel-section" }, h("h2", { text: "Absatz" }),
+      h("p", { class: "help", text: "Stufe über die ganze Kante: dort ist die Platte von oben um die Absatztiefe dünner." }));
+    const sideSel = h("select", { id: "step-side" });
+    for (const sd of ["bottom", "top", "left", "right"] as const) {
+      const o = h("option", { value: sd, text: `am Rand ${NOTCH_SIDE_LABEL[sd]}` });
+      o.selected = st.side === sd;
+      sideSel.append(o);
+    }
+    sideSel.addEventListener("change", () => editor.commit("Seite des Absatzes", (p) => (find(p).side = sideSel.value as NotchSide)));
+    sec.append(h("div", { class: "edge-item" }, h("div", { class: "edge-row" }, h("label", { for: "step-side", text: "Rand" }), sideSel)));
+    const row = (id: string, label: string, value: number | null, confirmed: boolean, apply: (s: PlateStep, mm: number) => string | null, help: string) => {
+      const inp = h("input", { id, inputmode: "decimal", autocomplete: "off", placeholder: value !== null ? `≈ ${num(value, unit)}` : "fehlt" });
+      if (confirmed && value !== null) inp.value = num(value, unit);
+      const err = h("div", { class: "field-error", role: "alert" });
+      const run = (mm?: number) => {
+        let v = mm;
+        if (v === undefined) {
+          const r = parseLength(inp.value, unit);
+          if (!r.ok) return void (err.textContent = r.error);
+          v = r.mm;
+        }
+        const val = v;
+        const msg = apply(structuredClone(editor.findItem(st.id) as PlateStep), val);
+        if (msg) return void (err.textContent = msg);
+        editor.commit(`Absatz: ${label} = ${formatLength(val, unit)}`, (p) => void apply(find(p), val));
+      };
+      inp.addEventListener("keydown", (e) => e.key === "Enter" && run());
+      const set = h("button", { type: "button", text: "Setzen" });
+      set.addEventListener("click", () => run());
+      const actions = h("div", { class: "edge-actions" }, set);
+      if (!confirmed && value !== null) {
+        const b = h("button", { type: "button", text: `≈ ${formatLength(value, unit)} übernehmen` });
+        b.addEventListener("click", () => run(value));
+        actions.append(b);
+      }
+      const badge = confirmed ? h("span", { class: "badge badge-ok", text: "bestätigt" }) : value !== null ? statusBadge("estimated") : h("span", { class: "badge badge-missing", text: "fehlt" });
+      return h("div", { class: "edge-item" + (confirmed ? " is-confirmed" : "") },
+        h("div", { class: "edge-row" }, h("label", { for: id, text: label }), inp, h("span", { class: "unit", text: unit }), badge),
+        h("p", { class: "help", text: help }), actions, err);
+    };
+    sec.append(row("step-w", "Breite", st.width, st.widthStatus === "confirmed", (s, mm) => (mm > 0 ? ((s.width = mm), (s.widthStatus = "confirmed"), null) : "Die Breite muss größer als 0 sein."), "Vom Rand ins Teil hinein gemessen."));
+    sec.append(row("step-depth", "Tiefe", st.depth, st.depth !== null, (s, mm) => (mm > 0 ? ((s.depth = mm), null) : "Die Tiefe muss größer als 0 sein."),
+      t !== null && st.depth !== null ? `Von der Oberseite. Restdicke am Absatz: ${formatLength(t - st.depth, unit)}.` : "Von der Oberseite gemessen."));
+    return sec;
+  }
+
   /* ---------------- Bohrung ---------------- */
   private holeSection(hole: Hole): HTMLElement {
     const unit = this.env.getUnit();
@@ -644,7 +697,7 @@ export class Panel {
       this.shaftKey = "";
       return;
     }
-    const key = unit + "|" + p.shaft.segments.map((x) => x.id).join(",");
+    const key = unit + "|" + p.shaft.segments.map((x) => x.id + (x.thread ? "+g" : "")).join(",");
     if (key !== this.shaftKey) {
       this.shaftKey = key;
       this.shaftHost.replaceChildren(this.shaftSection());
@@ -657,6 +710,19 @@ export class Panel {
         if (document.activeElement !== el) el.value = v === null ? "" : num(v, unit);
         el.classList.toggle("sh-missing", required && v === null);
       }
+      const th = seg.thread;
+      if (!th) return;
+      for (const [suf, v, required] of [["tlen", th.length, false], ["tmin", th.minor, true]] as const) {
+        const el = document.getElementById(`sh-${i}-${suf}`) as HTMLInputElement | null;
+        if (!el) continue;
+        if (document.activeElement !== el) el.value = v === null ? "" : num(v, unit);
+        el.classList.toggle("sh-missing", required && v === null);
+      }
+      const des = document.getElementById(`sh-${i}-tdes`) as HTMLInputElement | null;
+      if (des && document.activeElement !== des) des.value = th.designation;
+      des?.classList.toggle("sh-missing", !th.designation.trim());
+      const side = document.getElementById(`sh-${i}-tside`) as HTMLSelectElement | null;
+      if (side) side.value = th.side;
     });
   }
 
@@ -701,12 +767,67 @@ export class Panel {
         h("div", { class: "sh-seg-head" }, h("span", { text: `Absatz ${i + 1}${where}` }), h("span", { class: "sh-seg-actions" }, ins, del)),
         h("div", { class: "sh-grid" },
           field(i, "d", "Durchmesser", "diameter", "fehlt"), field(i, "l", "Länge", "length", "fehlt"),
-          field(i, "cl", "Fase links", "chamferLeft", "keine"), field(i, "cr", "Fase rechts", "chamferRight", "keine"))));
+          field(i, "cl", "Fase links", "chamferLeft", "keine"), field(i, "cr", "Fase rechts", "chamferRight", "keine")),
+        this.threadBlock(i, err)));
     });
     const add = h("button", { type: "button", id: "sh-add", class: "primary", text: "+ Absatz anhängen" });
     add.addEventListener("click", () => editor.commit("Absatz anhängen", (pp) => pp.shaft.segments.push(makeShaftSegment())));
     sec.append(err, h("div", { class: "edge-actions" }, add));
     return sec;
+  }
+
+  /** Außengewinde auf einem Wellenabsatz: an-/abwählen und Werte eintragen. */
+  private threadBlock(i: number, err: HTMLElement): HTMLElement {
+    const { editor } = this.env;
+    const unit = this.env.getUnit();
+    const seg = editor.project.shaft.segments[i];
+    const n = editor.project.shaft.segments.length;
+    const chk = h("input", { type: "checkbox", id: `sh-${i}-thr` });
+    chk.checked = !!seg.thread;
+    chk.addEventListener("change", () => editor.commit(chk.checked ? `Absatz ${i + 1}: Gewinde` : `Absatz ${i + 1}: Gewinde entfernen`, (pp) => {
+      pp.shaft.segments[i].thread = chk.checked ? { designation: "", length: null, side: i === n - 1 && n > 1 ? "right" : "left", minor: null } : null;
+    }));
+    const box = h("div", { class: "sh-thread" }, h("label", { class: "toggle" }, chk, " Außengewinde auf diesem Absatz"));
+    const th = seg.thread;
+    if (!th) return box;
+    const des = h("input", { id: `sh-${i}-tdes`, autocomplete: "off", placeholder: "z. B. M20" });
+    des.value = th.designation;
+    des.addEventListener("change", () => {
+      const v = des.value.trim();
+      if (v !== editor.project.shaft.segments[i]?.thread?.designation) editor.commit(`Absatz ${i + 1}: Gewinde ${v}`, (pp) => (pp.shaft.segments[i].thread!.designation = v));
+    });
+    const len = (suf: string, label: string, k: "length" | "minor", placeholder: string) => {
+      const inp = h("input", { id: `sh-${i}-${suf}`, inputmode: "decimal", autocomplete: "off", placeholder });
+      if (th[k] !== null) inp.value = num(th[k] as number, unit);
+      inp.addEventListener("change", () => {
+        const cur = editor.project.shaft.segments[i]?.thread;
+        if (!cur) return;
+        const t = inp.value.trim();
+        if (t === "") {
+          err.textContent = "";
+          if (cur[k] !== null) editor.commit(`Absatz ${i + 1}: ${label} entfernen`, (pp) => (pp.shaft.segments[i].thread![k] = null));
+          return;
+        }
+        const r = parseLength(t, unit);
+        if (!r.ok) return void (err.textContent = `Absatz ${i + 1}, ${label}: ${r.error}`);
+        if (!(r.mm > 0)) return void (err.textContent = `Absatz ${i + 1}, ${label}: Der Wert muss größer als 0 sein.`);
+        err.textContent = "";
+        if (cur[k] !== null && Math.abs((cur[k] as number) - r.mm) < 1e-9) return;
+        editor.commit(`Absatz ${i + 1}: ${label} = ${formatLength(r.mm, unit)}`, (pp) => (pp.shaft.segments[i].thread![k] = r.mm));
+      });
+      inp.addEventListener("keydown", (e) => e.key === "Enter" && inp.dispatchEvent(new Event("change")));
+      return h("label", { for: `sh-${i}-${suf}` }, label, inp);
+    };
+    const side = h("select", { id: `sh-${i}-tside` }, h("option", { value: "left", text: "vom linken Ende" }), h("option", { value: "right", text: "vom rechten Ende" }));
+    side.value = th.side;
+    side.addEventListener("change", () => editor.commit(`Absatz ${i + 1}: Gewinde ${side.value === "left" ? "links" : "rechts"}`, (pp) => (pp.shaft.segments[i].thread!.side = side.value === "right" ? "right" : "left")));
+    box.append(h("div", { class: "sh-grid" },
+      h("label", { for: `sh-${i}-tdes` }, "Gewinde", des),
+      len("tlen", "Gewindelänge", "length", "ganzer Absatz"),
+      h("label", { for: `sh-${i}-tside` }, "Beginnt", side),
+      len("tmin", "Kerndurchmesser", "minor", "fehlt")),
+      h("p", { class: "help", text: "Kerndurchmesser bitte aus der Gewindenorm bzw. Tabelle übernehmen – die App ergänzt ihn nicht." }));
+    return box;
   }
 
   /* ---------------- Teiledaten ---------------- */

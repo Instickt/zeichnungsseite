@@ -4,7 +4,7 @@
 import polygonClipping, { type Polygon } from "polygon-clipping";
 import { bounds, signedArea } from "./geometry";
 import type { Outline } from "./corners";
-import type { Contour, Notch, NotchSide } from "./model";
+import type { Contour, Notch, NotchSide, PlateStep } from "./model";
 import type { Point } from "./viewport";
 
 export interface Rect {
@@ -103,4 +103,29 @@ export function notchOffsetVec(n: Notch): Point {
 export function sideSpan(box: Rect, side: NotchSide): { along: number; across: number } {
   const w = box.x1 - box.x0, h = box.y1 - box.y0;
   return side === "bottom" || side === "top" ? { along: w, across: h } : { along: h, across: w };
+}
+
+/** Absatz als gedachte offene Nut über die ganze Kantenlänge (gleiche Geometrie). */
+export function stepAsNotch(box: Rect, s: PlateStep): Notch {
+  return {
+    id: s.id, kind: "notch", origin: "user", side: s.side, offset: 0, width: sideSpan(box, s.side).along, length: s.width,
+    widthStatus: "confirmed", lengthStatus: s.widthStatus, positionStatus: "confirmed", depthType: "blind", depth: s.depth,
+  };
+}
+export function stepRect(box: Rect, s: PlateStep): Rect {
+  return notchRect(box, stepAsNotch(box, s));
+}
+/** Innere Absatzkante (die einzige neue Kante in der Draufsicht). */
+export function stepInnerLine(box: Rect, s: PlateStep): [Point, Point] {
+  const r = stepRect(box, s);
+  switch (s.side) {
+    case "bottom": return [{ x: r.x0, y: r.y1 }, { x: r.x1, y: r.y1 }];
+    case "top": return [{ x: r.x0, y: r.y0 }, { x: r.x1, y: r.y0 }];
+    case "left": return [{ x: r.x1, y: r.y0 }, { x: r.x1, y: r.y1 }];
+    case "right": return [{ x: r.x0, y: r.y0 }, { x: r.x0, y: r.y1 }];
+  }
+}
+export function stepCalloutLines(s: PlateStep, f: (mm: number) => string, t: number | null): string[] {
+  if (s.depth === null) return [];
+  return [`Absatz tief ${f(s.depth)}${t !== null && s.depth < t ? ` (Restdicke ${f(t - s.depth)})` : ""}`];
 }

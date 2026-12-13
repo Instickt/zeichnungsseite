@@ -25,12 +25,18 @@ technische Zeichnung als PDF oder SVG.
 ## Was die Anwendung kann (MVP)
 
 - **Zeichenfläche** mit Maus, Stift und Touch: Zoom (Mausrad, Knöpfe, zwei Finger), Verschieben, Raster, Einrasten.
-- **Werkzeuge:** Freihand-Skizze, Kontur (Eckpunkte antippen), Rechteck, Bohrung, Langloch, Nut, offene Nut.
+- **Werkzeuge:** Freihand-Skizze, Kontur (Eckpunkte antippen), Rechteck, Bohrung, Langloch, Nut, Absatz, offene Nut.
+- **Absatz an der Platte** (Werkzeug „Absatz“, Taste A): vom Rand ins Teil ziehen; die Stufe geht über die
+  ganze Kante. Breite bestätigen und Tiefe (von oben) eintragen. Das Blatt zeigt die Absatzkante, deren Lage,
+  „Absatz tief … (Restdicke …)“ und die Stufe in Vorder-, Seiten- und 3D-Ansicht.
 - **Platte oder Welle** (Knöpfe oben): Bei „Welle“ besteht das Teil aus **Absätzen** von links nach
   rechts, je mit Durchmesser, Länge und optional einer Fase (45°) links/rechts. „+ Absatz anhängen“
   bzw. „+ davor“ fügt Absätze hinzu. Das Blatt zeigt die Vorderansicht mit Ø-Maßen, die Längen als
   Kette mit der Gesamtlänge als Hilfsmaß in Klammern, Fasen und die Seitenansicht von links. Gezeichnet
-  wird erst, wenn alle Durchmesser und Längen eingetragen sind. Fasen an einer Kante zu einem größeren
+  wird erst, wenn alle Durchmesser und Längen eingetragen sind. **Außengewinde** je Absatz: Bezeichnung
+  (z. B. M20), Gewindelänge (leer = ganzer Absatz), Beginn links/rechts und Kerndurchmesser (aus der
+  Norm, wird nicht ergänzt). Auf dem Blatt steht dann „M20“ statt des Durchmessers, der Kerndurchmesser
+  als schmale Linie, das Gewindeende als breite Linie und die Gewindelänge als Maß. Fasen an einer Kante zu einem größeren
   Nachbarabsatz oder zu große Fasen werden gemeldet und nicht gezeichnet. Platten-Elemente bleiben
   erhalten, wenn man zurück auf „Platte“ wechselt.
 - **Langloch** (Werkzeug „Langloch“, Taste L): durchgehend, mit runden Enden; Breite, Länge und Lage
@@ -302,8 +308,8 @@ sich über „Neu“ oder das Löschen der Website-Daten im Browser entfernen.
 
 ## Grenzen und offene Punkte
 
-- Wellen: nur zylindrische Absätze mit 45°-Fasen; Radien/Freistiche, Querbohrungen, Passfedernuten,
-  Gewinde und Toleranzen an Wellen sind noch nicht möglich. Keine 3D-Ansicht für Wellen.
+- Wellen: nur zylindrische Absätze mit 45°-Fasen und metrischen Außengewinden; Radien/Freistiche,
+  Querbohrungen, Passfedernuten und Toleranzen an Wellen sind noch nicht möglich. Keine 3D-Ansicht für Wellen.
 - Platten: eine Außenkontur aus Geraden plus runde Bohrungen. Bearbeitet wird
   immer die **Draufsicht**. Sobald die Dicke eingetragen ist, erzeugt das Blatt daraus
   automatisch die **Vorderansicht** (darüber) und die **Seitenansicht von links** (rechts daneben)

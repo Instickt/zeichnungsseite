@@ -186,7 +186,26 @@ export function makeNotch(side: NotchSide, offset: number, width: number, length
   };
 }
 
-export type Shape = Contour | Hole | Slot | Notch;
+/**
+ * Absatz an der Platte: Stufe über die ganze Länge einer Außenkante, von oben
+ * um `depth` abgesetzt (dünnere Stelle). `width` = Breite vom Rand ins Teil.
+ */
+export interface PlateStep {
+  id: string;
+  kind: "step";
+  origin: "user";
+  side: NotchSide;
+  width: number;
+  widthStatus: ValueStatus;
+  /** Absatztiefe von der Oberseite; null = fehlt */
+  depth: number | null;
+}
+
+export function makePlateStep(side: NotchSide, width: number): PlateStep {
+  return { id: newId("a"), kind: "step", origin: "user", side, width, widthStatus: "estimated", depth: null };
+}
+
+export type Shape = Contour | Hole | Slot | Notch | PlateStep;
 
 export interface ProjectMeta {
   title: string;
@@ -228,6 +247,19 @@ export interface ShaftSegment {
   length: number | null;
   chamferLeft: number | null;
   chamferRight: number | null;
+  /** Außengewinde auf diesem Absatz; null = kein Gewinde */
+  thread?: ShaftThread | null;
+}
+
+/**
+ * Außengewinde auf einem Wellenabsatz. Alle Werte vom Nutzer:
+ * `length` null = über den ganzen Absatz; `minor` = Kerndurchmesser (Normwert, wird nicht ergänzt).
+ */
+export interface ShaftThread {
+  designation: string;
+  length: number | null;
+  side: "left" | "right";
+  minor: number | null;
 }
 
 export interface Shaft {
@@ -235,7 +267,7 @@ export interface Shaft {
 }
 
 export function makeShaftSegment(): ShaftSegment {
-  return { id: newId("w"), diameter: null, length: null, chamferLeft: null, chamferRight: null };
+  return { id: newId("w"), diameter: null, length: null, chamferLeft: null, chamferRight: null, thread: null };
 }
 
 export interface Project {

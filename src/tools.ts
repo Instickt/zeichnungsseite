@@ -6,13 +6,13 @@ import type { DrawingCanvas, ToolHandler } from "./canvas";
 import { svgEl } from "./canvas";
 import type { Editor } from "./editor";
 import { dist, distToPolyline, roundTo, snapToGrid } from "./geometry";
-import { DEFAULT_HOLE_TEMPLATE, makeContour, makeHole, makeNotch, makeSlot, newId, type NotchSide, type Contour, type Hole, type HoleDepthType, type HoleTemplate, type Slot } from "./model";
+import { DEFAULT_HOLE_TEMPLATE, makeContour, makeHole, makeNotch, makeSlot, newId, type NotchSide, type Contour, type Hole, type HoleDepthType, type HoleTemplate, type Slot, makePlateStep } from "./model";
 import { hitSlot, slotOutline } from "./slot";
-import { notchRect, partBox } from "./notch";
+import { notchRect, partBox, stepRect } from "./notch";
 import { outerContour } from "./measure";
 import type { Point } from "./viewport";
 
-export type ToolId = "select" | "sketch" | "contour" | "rect" | "hole" | "slot" | "langloch" | "notch";
+export type ToolId = "select" | "sketch" | "contour" | "rect" | "hole" | "slot" | "langloch" | "notch" | "step";
 
 export interface SnapResult {
   point: Point;
@@ -48,7 +48,7 @@ export class ToolContext {
     let best: Point | null = null;
     let bestD = r;
     for (const s of this.editor.project.shapes) {
-      if (s.kind === "notch") continue;
+      if (s.kind === "notch" || s.kind === "step") continue;
       const pts = s.kind === "contour" ? s.points : s.kind === "slot" ? [s.start, s.end] : [s.center];
       for (const q of pts) {
         if (ignore(q)) continue;
@@ -189,10 +189,10 @@ export function hitTest(ctx: ToolContext, p: Point, r: number): string | null {
       if (Math.abs(d - s.diameter / 2) <= r || d <= r) return s.id;
     } else if (s.kind === "slot") {
       if (hitSlot(s, p, r)) return s.id;
-    } else if (s.kind === "notch") {
+    } else if (s.kind === "notch" || s.kind === "step") {
       const oc = outerContour(ctx.editor.project);
       if (!oc) continue;
-      const q = notchRect(partBox(oc), s);
+      const q = s.kind === "step" ? stepRect(partBox(oc), s) : notchRect(partBox(oc), s);
       if (p.x >= q.x0 - r && p.x <= q.x1 + r && p.y >= q.y0 - r && p.y <= q.y1 + r) return s.id;
     } else if (distToPolyline(p, s.points, s.closed) <= r) return s.id;
   }
@@ -493,10 +493,13 @@ export class NotchTool implements ToolHandler {
   private start: Point | null = null;
   private current: Point | null = null;
   private hover: SnapResult | null = null;
-  constructor(private ctx: ToolContext) {}
+  /** step = Werkzeug „Absatz“: Stufe über die ganze Kante */
+  constructor(private ctx: ToolContext, private step = false) {}
 
   activate(): void {
-    this.ctx.setHint("Zuerst rechts wählen, ob die Nut durchgeht. Dann ein Rechteck vom Rand ins Teil ziehen. Breite, Länge und Lage trägst du danach rechts ein.");
+    this.ctx.setHint(this.step
+      ? "Absatz: vom Rand aus ins Teil ziehen, so breit wie der Absatz werden soll. Er geht über die ganze Kante. Breite und Tiefe trägst du danach rechts ein."
+      : "Zuerst rechts wählen, ob die Nut durchgeht. Dann ein Rechteck vom Rand ins Teil ziehen. Breite, Länge und Lage trägst du danach rechts ein.");
   }
   onDown(world: Point): void {
     this.start = this.ctx.snap(world).point;
@@ -514,12 +517,12 @@ export class NotchTool implements ToolHandler {
     this.start = this.current = null;
     const oc = outerContour(this.ctx.editor.project);
     if (!oc) {
-      this.ctx.setHint("Zeichne zuerst die Außenkontur. Eine offene Nut beginnt immer an deren Rand.");
+      this.ctx.setHint(this.step ? "Zeichne zuerst die Außenkontur. Ein Absatz beginnt immer an deren Rand." : "Zeichne zuerst die Außenkontur. Eine offene Nut beginnt immer an deren Rand.");
       this.ctx.requestRender();
       return;
     }
     const x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x), y0 = Math.min(a.y, b.y), y1 = Math.max(a.y, b.y);
-    if ((x1 - x0) * this.ctx.canvas.viewport.scale < 6 || (y1 - y0) * this.ctx.canvas.viewport.scale < 6) {
+    if (this.step ? Math.max(x1 - x0, y1 - y0) * this.ctx.canvas.viewport.scale < 6 : (x1 - x0) * this.ctx.canvas.viewport.scale < 6 || (y1 - y0) * this.ctx.canvas.viewport.scale < 6) {
       this.ctx.setHint("Bitte ein Rechteck vom Rand ins Teil ziehen.");
       this.ctx.requestRender();
       return;
@@ -535,6 +538,21 @@ export class NotchTool implements ToolHandler {
     if (!(length > 0)) {
       this.ctx.setHint("Die Nut muss ins Teil hineinreichen.");
       this.ctx.requestRender();
+      return;
+    }
+    if (this.step) {
+      // Seite: der Rand, an dem das Ziehen begann
+      const sides: [NotchSide, number][] = [["bottom", Math.abs(a.y - box.y0)], ["top", Math.abs(a.y - box.y1)], ["left", Math.abs(a.x - box.x0)], ["right", Math.abs(a.x - box.x1)]];
+      const sd = sides.sort((p, q) => p[1] - q[1])[0][0];
+      const w = roundTo(sd === "bottom" ? b.y - box.y0 : sd === "top" ? box.y1 - b.y : sd === "left" ? b.x - box.x0 : box.x1 - b.x);
+      if (!(w > 0)) {
+        this.ctx.setHint("Der Absatz muss vom Rand ins Teil hineinreichen.");
+        this.ctx.requestRender();
+        return;
+      }
+      const st = makePlateStep(sd, w);
+      this.ctx.editor.commit("Absatz zeichnen", (p) => p.shapes.push(st));
+      this.ctx.editor.select(st.id);
       return;
     }
     const n = makeNotch(side, offset, width, length, this.ctx.slotDepthType);

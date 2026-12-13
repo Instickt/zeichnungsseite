@@ -4,12 +4,12 @@ import type { Editor } from "./editor";
 import { edgeLength, threadNominal } from "./measure";
 import { edgeCount, edgeEnds, slotLength } from "./model";
 import { slotDir, slotName, slotOutline } from "./slot";
-import { notchInnerMid, notchRect, partBox, rectPts } from "./notch";
+import { notchInnerMid, notchRect, partBox, rectPts, stepInnerLine, stepRect } from "./notch";
 import { outerContour } from "./measure";
 import { signedArea } from "./geometry";
 import { cornerAt, outline } from "./corners";
 import type { Point } from "./viewport";
-import { crossEdges, placeSegments, shaftOutline } from "./shaft";
+import { crossEdges, placeSegments, shaftOutline, threadSpan } from "./shaft";
 
 export function renderProject(canvas: DrawingCanvas, editor: Editor, fmt: (mm: number) => string): void {
   const g = canvas.contentLayer;
@@ -97,6 +97,19 @@ export function renderProject(canvas: DrawingCanvas, editor: Editor, fmt: (mm: n
       const t = svgEl("text", { x: m.x + 6, y: m.y - 6, class: `dim-label ${okW && okL ? "dim-ok" : "dim-est"}` });
       t.textContent = `Nut ${okW ? "" : "≈ "}${fmt(s.width)} × ${okL ? "" : "≈ "}${fmt(s.length)}` + (s.depthType === "blind" ? (s.depth !== null ? ` · tief ${fmt(s.depth)}` : " · Tiefe fehlt") : "");
       g.append(t);
+    } else if (s.kind === "step") {
+      const oc = outerContour(editor.project);
+      if (!oc) continue;
+      const box = partBox(oc);
+      g.append(svgEl("polygon", { points: ptsAttr(rectPts(stepRect(box, s))), class: cls + " plate-step", "data-id": s.id }));
+      const [a, b] = stepInnerLine(box, s);
+      const A = sp(a), B = sp(b);
+      g.append(svgEl("line", { x1: A.x, y1: A.y, x2: B.x, y2: B.y, class: "shape" }));
+      const ok = s.widthStatus === "confirmed";
+      const m = sp({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+      const t = svgEl("text", { x: m.x + 6, y: m.y - 6, class: `dim-label ${ok && s.depth !== null ? "dim-ok" : "dim-est"}` });
+      t.textContent = `Absatz ${ok ? "" : "≈ "}${fmt(s.width)}` + (s.depth !== null ? ` · tief ${fmt(s.depth)}` : " · Tiefe fehlt");
+      g.append(t);
     } else if (s.kind === "slot") {
       g.append(svgEl("polygon", { points: ptsAttr(slotOutline(s)), class: cls, "data-id": s.id }));
       const a = sp(s.start), b = sp(s.end);
@@ -160,7 +173,21 @@ function renderShaft(g: SVGGElement, editor: Editor, sp: (p: Point) => Point, pt
       g.append(svgEl("rect", { x: tl.x, y: tl.y, width: br.x - tl.x, height: br.y - tl.y, class: "shaft-missing" }));
     }
     const top = sp({ x: (s.x0 + s.x1) / 2, y: s.r });
-    const d = s.seg.diameter !== null ? `Ø ${fmt(s.seg.diameter)}` : "Ø fehlt";
+    const th = s.seg.thread;
+    const d = th?.designation.trim() ? th.designation.trim() : s.seg.diameter !== null ? `Ø ${fmt(s.seg.diameter)}` : "Ø fehlt";
+    const span = threadSpan(s);
+    if (th && span) {
+      if (th.minor !== null && th.minor < s.r * 2) {
+        for (const y of [th.minor / 2, -th.minor / 2]) {
+          const a = sp({ x: span.x0, y }), b = sp({ x: span.x1, y });
+          g.append(svgEl("line", { x1: a.x, y1: a.y, x2: b.x, y2: b.y, class: "thread-arc" }));
+        }
+      }
+      if (span.end !== null) {
+        const a = sp({ x: span.end, y: s.r }), b = sp({ x: span.end, y: -s.r });
+        g.append(svgEl("line", { x1: a.x, y1: a.y, x2: b.x, y2: b.y, class: "shape" }));
+      }
+    }
     const l = s.seg.length !== null ? fmt(s.seg.length) : "Länge fehlt";
     const t1 = svgEl("text", { x: top.x, y: top.y - 22, class: `dim-label ${s.seg.diameter !== null ? "dim-ok" : "dim-est"}`, "text-anchor": "middle" });
     t1.textContent = `A${s.index + 1}: ${d}`;

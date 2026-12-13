@@ -26,7 +26,8 @@ export interface EdgeViewInput {
   holes: Hole[];
   slots?: Slot[];
   /** Nicht durchgehende offene Nuten (Rechteck in Weltkoordinaten, Tiefe) */
-  grooves?: { rect: { x0: number; y0: number; x1: number; y1: number }; depth: number | null }[];
+  /** full = Absatz über die ganze Kante (ändert in Querrichtung den Umriss) */
+  grooves?: { rect: { x0: number; y0: number; x1: number; y1: number }; depth: number | null; full?: boolean }[];
   /** Plattendicke (mm) */
   t: number;
   /**
@@ -63,8 +64,23 @@ export function edgeView(v: EdgeViewInput): Primitive[] {
   const line = (u0: number, z0: number, u1: number, z1: number, kind: "thick" | "hidden" | "center") =>
     prim.push({ t: "line", a: map(u0, z0), b: map(u1, z1), kind });
 
-  // Umriss: Unter- und Oberseite sowie die beiden äußeren Kanten
-  prim.push({ t: "polygon", pts: [map(uMin, 0), map(uMax, 0), map(uMax, t), map(uMin, t)], kind: "thick" });
+  // Umriss: Unter- und Oberseite sowie die beiden äußeren Kanten.
+  // Absätze, die in Blickrichtung über das ganze Teil gehen, senken die Oberkante ab.
+  const ws = contour.map((q) => q[other]);
+  const wLo = Math.min(...ws), wHi = Math.max(...ws);
+  const cuts = (v.grooves ?? []).filter((g) => g.full && g.depth !== null && (axis === "x" ? g.rect.y0 : g.rect.x0) <= wLo + EPS && (axis === "x" ? g.rect.y1 : g.rect.x1) >= wHi - EPS)
+    .map((g) => ({ a: Math.max(axis === "x" ? g.rect.x0 : g.rect.y0, uMin), b: Math.min(axis === "x" ? g.rect.x1 : g.rect.y1, uMax), d: Math.min(g.depth as number, t) }));
+  if (!cuts.length) prim.push({ t: "polygon", pts: [map(uMin, 0), map(uMax, 0), map(uMax, t), map(uMin, t)], kind: "thick" });
+  else {
+    const brk = [...new Set([uMin, uMax, ...cuts.flatMap((c) => [c.a, c.b])].map((u) => +u.toFixed(6)))].filter((u) => u >= uMin - EPS && u <= uMax + EPS).sort((p, q) => p - q);
+    const topZ = (u: number) => t - Math.max(0, ...cuts.filter((c) => u > c.a + EPS && u < c.b - EPS).map((c) => c.d));
+    const top: Point[] = [];
+    for (let k = brk.length - 1; k > 0; k--) {
+      const z = topZ((brk[k] + brk[k - 1]) / 2);
+      top.push(map(brk[k], z), map(brk[k - 1], z));
+    }
+    prim.push({ t: "polygon", pts: [map(uMin, 0), map(uMax, 0), ...top], kind: "thick" });
+  }
 
   // Kanten an inneren Eckpunkten der Kontur (z. B. Absätze, Schrägen)
   const groups = new Map<string, { u: number; visible: boolean }>();
@@ -128,6 +144,7 @@ export function edgeView(v: EdgeViewInput): Primitive[] {
   // offene Nuten mit Tiefe: sichtbar, wenn die Nut zum Betrachter hin offen ist
   for (const g of v.grooves ?? []) {
     if (g.depth === null) continue;
+    if (g.full && (axis === "x" ? g.rect.y0 : g.rect.x0) <= wLo + EPS && (axis === "x" ? g.rect.y1 : g.rect.x1) >= wHi - EPS) continue; // schon im Umriss
     const d = Math.min(g.depth, t);
     const a = Math.max(axis === "x" ? g.rect.x0 : g.rect.y0, uMin), b = Math.min(axis === "x" ? g.rect.x1 : g.rect.y1, uMax);
     if (b - a < EPS) continue;

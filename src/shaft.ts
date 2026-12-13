@@ -2,6 +2,7 @@
  * Welle (Drehteil) aus Absätzen: Geometrie und Prüfungen. Alle Werte in mm.
  * Achse = Welt-x ab 0 nach rechts, Mitte bei y = 0. Nichts wird ergänzt oder geschätzt.
  */
+import { threadNominal } from "./measure";
 import type { Project, Shaft, ShaftSegment } from "./model";
 import type { Point } from "./viewport";
 
@@ -140,6 +141,16 @@ export function shaftIssues(p: Project, fmt: (mm: number) => string): ShaftIssue
     const name = `Absatz ${i + 1}`;
     if (s.diameter === null) out.push({ level: "missing", text: `${name}: Durchmesser fehlt`, field: `sh-${i}-d` });
     if (s.length === null) out.push({ level: "missing", text: `${name}: Länge fehlt`, field: `sh-${i}-l` });
+    const th = s.thread;
+    if (th) {
+      const nom = threadNominal(th.designation);
+      if (!th.designation.trim()) out.push({ level: "missing", text: `${name}: Gewindebezeichnung fehlt (z. B. M20)`, field: `sh-${i}-tdes` });
+      else if (nom === null) out.push({ level: "warning", text: `${name}: „${th.designation}“ ist kein metrisches Gewinde (M…) und wird nicht geprüft`, field: `sh-${i}-tdes` });
+      else if (s.diameter !== null && Math.abs(nom - s.diameter) > EPS) out.push({ level: "warning", text: `${name}: Gewinde ${th.designation} passt nicht zum Durchmesser ${fmt(s.diameter)} des Absatzes`, field: `sh-${i}-d` });
+      if (th.minor === null) out.push({ level: "missing", text: `${name}: Kerndurchmesser des Gewindes fehlt (Wert aus der Gewindenorm, wird nicht ergänzt)`, field: `sh-${i}-tmin` });
+      else if (s.diameter !== null && th.minor >= s.diameter - EPS) out.push({ level: "warning", text: `${name}: Kerndurchmesser muss kleiner sein als der Absatzdurchmesser`, field: `sh-${i}-tmin` });
+      if (th.length !== null && s.length !== null && th.length > s.length + EPS) out.push({ level: "warning", text: `${name}: Gewinde ist länger als der Absatz`, field: `sh-${i}-tlen` });
+    }
     const n = sh.segments[i + 1];
     if (n && s.diameter !== null && n.diameter !== null && Math.abs(s.diameter - n.diameter) < EPS) {
       out.push({ level: "warning", text: `${name} und Absatz ${i + 2} haben denselben Durchmesser – dort ist kein Absatz. Zusammenfassen?`, field: `sh-${i + 1}-d` });
@@ -157,4 +168,14 @@ export function shaftIssues(p: Project, fmt: (mm: number) => string): ShaftIssue
     }
   });
   return out;
+}
+
+/** Lage des Gewindes auf einem platzierten Absatz (x-Bereich), oder null. */
+export function threadSpan(s: PlacedSegment): { x0: number; x1: number; end: number | null } | null {
+  const th = s.seg.thread;
+  if (!th) return null;
+  const segLen = s.x1 - s.x0;
+  const len = th.length !== null ? Math.min(th.length, segLen) : segLen;
+  if (th.side === "left") return { x0: s.x0, x1: s.x0 + len, end: len < segLen - EPS ? s.x0 + len : null };
+  return { x0: s.x1 - len, x1: s.x1, end: len < segLen - EPS ? s.x1 - len : null };
 }
