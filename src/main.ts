@@ -105,6 +105,26 @@ $<HTMLInputElement>("chk-snap").addEventListener("change", (e) => {
   ctx.snapEnabled = (e.target as HTMLInputElement).checked;
 });
 
+$<HTMLInputElement>("chk-sketch").addEventListener("change", (e) => {
+  canvas.svg.classList.toggle("hide-sketch", !(e.target as HTMLInputElement).checked);
+});
+$("btn-recognize").addEventListener("click", () => {
+  if (editor.project.sketch.length === 0) {
+    toast("Es gibt noch keine Skizze. Wähle „Skizze“ und zeichne die Form frei mit Maus oder Finger.");
+    return;
+  }
+  const r = editor.recognizeSketch(1);
+  if (r.created === 0 && r.failed.length === 0) {
+    toast("Alle Skizzenstriche wurden bereits erkannt. Neue Striche werden beim nächsten Mal berücksichtigt.");
+    return;
+  }
+  const parts: string[] = [];
+  if (r.created > 0) parts.push(`${r.created} Vorschlag/Vorschläge erstellt (orange gestrichelt). Bitte prüfen und übernehmen oder verwerfen.`);
+  if (r.failed.length > 0) parts.push(`${r.failed.length} Strich(e) nicht erkannt: ${[...new Set(r.failed)].join(" ")}`);
+  toast(parts.join(" "), r.created === 0 ? "error" : "info");
+  setTool("select");
+});
+
 // Bearbeiten
 $("btn-undo").addEventListener("click", () => editor.undo());
 $("btn-redo").addEventListener("click", () => editor.redo());

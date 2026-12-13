@@ -154,3 +154,8 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .preview-line { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 5 4; }
 .snap-vertex { fill: none; stroke: #d0021b; stroke-width: 2; }
 .snap-grid { stroke: var(--accent); stroke-width: 1.5; }
+
+.note-uncertain { background: #fff1c2; color: #4d3800; padding: 0.4rem 0.5rem; border-radius: 6px; font-size: 0.9rem; }
+button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+.suggestion h2 { color: #8a3f00; }
+.hide-sketch .sketch-layer { display: none; }

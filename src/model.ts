@@ -23,9 +23,19 @@ export interface SketchStroke {
   id: string;
   kind: "stroke";
   points: Point[];
+  /** Wurde die Erkennung für diesen Strich schon ausgeführt? */
+  recognized?: boolean;
 }
 
-export interface Contour {
+/** Zusatzinfos für automatisch erkannte Vorschläge. */
+interface SuggestionInfo {
+  /** Hinweis auf Unsicherheiten der Erkennung */
+  note?: string;
+  /** Skizzenstriche, aus denen der Vorschlag entstand */
+  sourceIds?: string[];
+}
+
+export interface Contour extends SuggestionInfo {
   id: string;
   kind: "contour";
   origin: Origin;
@@ -36,7 +46,7 @@ export interface Contour {
   edgeStatus: ValueStatus[];
 }
 
-export interface Hole {
+export interface Hole extends SuggestionInfo {
   id: string;
   kind: "hole";
   origin: Origin;

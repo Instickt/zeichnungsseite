@@ -52,7 +52,8 @@ export class Panel {
     const { editor } = this.env;
     const item = editor.findItem(editor.selection);
     this.selectionHost.replaceChildren();
-    if (item?.kind === "contour") this.selectionHost.append(this.contourSection(item));
+    if (item && item.kind !== "stroke" && item.origin === "suggestion") this.selectionHost.append(this.suggestionSection(item));
+    else if (item?.kind === "contour") this.selectionHost.append(this.contourSection(item));
     else if (item?.kind === "hole") this.selectionHost.append(this.holeSection(item));
     else if (item?.kind === "stroke") {
       this.selectionHost.append(h("section", { class: "panel-section" },
@@ -73,6 +74,26 @@ export class Panel {
     const el = document.getElementById(field) as HTMLInputElement | null;
     el?.focus();
     el?.scrollIntoView({ block: "nearest" });
+  }
+
+  /* ---------------- Vorschlag ---------------- */
+  private suggestionSection(s: Contour | Hole): HTMLElement {
+    const unit = this.env.getUnit();
+    const { editor } = this.env;
+    const what = s.kind === "hole"
+      ? `Bohrung, ungefähr Ø ${formatLength(s.diameter, unit)}`
+      : `Kontur mit ${s.points.length} Ecken`;
+    const sec = h("section", { class: "panel-section suggestion" },
+      h("h2", { text: "Vorschlag aus der Skizze" }),
+      h("p", { text: `Automatisch erkannt: ${what}. Alle Maße sind nur geschätzt.` }));
+    if (s.note) sec.append(h("p", { class: "note-uncertain", text: s.note }));
+    const ok = h("button", { type: "button", class: "primary", text: "Übernehmen" });
+    ok.addEventListener("click", () => editor.acceptSuggestion(s.id));
+    const no = h("button", { type: "button", text: "Verwerfen" });
+    no.addEventListener("click", () => editor.rejectSuggestion(s.id));
+    sec.append(h("div", { class: "edge-actions" }, ok, no),
+      h("p", { class: "help", text: "Nach dem Übernehmen kannst du die Maße wie gewohnt eingeben und bestätigen. Die Skizze bleibt unverändert erhalten." }));
+    return sec;
   }
 
   /* ---------------- Kontur ---------------- */
@@ -235,6 +256,13 @@ export class Panel {
       ul.append(h("li", {}, btn));
     }
     sec.append(ul);
+    if (this.env.editor.project.shapes.some((x) => x.origin === "suggestion")) {
+      const a = h("button", { type: "button", text: "Alle Vorschläge übernehmen" });
+      a.addEventListener("click", () => this.env.editor.acceptAllSuggestions());
+      const r = h("button", { type: "button", text: "Alle Vorschläge verwerfen" });
+      r.addEventListener("click", () => this.env.editor.rejectAllSuggestions());
+      sec.append(h("div", { class: "edge-actions", style: "margin-top:0.5rem" }, a, r));
+    }
     return sec;
   }
 

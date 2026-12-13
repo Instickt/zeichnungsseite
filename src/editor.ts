@@ -4,7 +4,8 @@
  * Jede Änderung läuft über `commit()`. Dabei wird vorher eine Kopie des Projekts
  * in die Historie gelegt – so funktionieren Rückgängig/Wiederholen für alles gleich.
  */
-import { cloneProject, emptyProject, type Project, type Shape, type SketchStroke } from "./model";
+import { cloneProject, emptyProject, makeContour, makeHole, type Project, type Shape, type SketchStroke } from "./model";
+import { recognizeStroke } from "./recognize";
 
 const MAX_HISTORY = 200;
 
@@ -115,6 +116,59 @@ export class Editor {
     this.commit("Löschen", (p) => {
       p.shapes = p.shapes.filter((s) => s.id !== id);
       p.sketch = p.sketch.filter((s) => s.id !== id);
+    });
+  }
+
+  /**
+   * Erkennt alle noch nicht erkannten Skizzenstriche und legt Vorschläge an.
+   * Die Skizze selbst bleibt unverändert. Rückgabe: Anzahl Vorschläge + Gründe für Fehlschläge.
+   */
+  recognizeSketch(roundStep = 1): { created: number; failed: string[] } {
+    const todo = this.project.sketch.filter((s) => !s.recognized);
+    const failed: string[] = [];
+    let created = 0;
+    if (todo.length === 0) return { created, failed };
+    this.commit("Skizze erkennen", (p) => {
+      for (const st of p.sketch.filter((s) => !s.recognized)) {
+        st.recognized = true;
+        const r = recognizeStroke(st.points, roundStep);
+        if (r.kind === "none") {
+          failed.push(r.reason);
+          continue;
+        }
+        const shape = r.kind === "circle" ? makeHole(r.center, r.diameter, "suggestion") : makeContour(r.points, true, "suggestion");
+        shape.note = r.note;
+        shape.sourceIds = [st.id];
+        p.shapes.push(shape);
+        created++;
+      }
+    });
+    return { created, failed };
+  }
+
+  /** Übernimmt einen Vorschlag: er wird zu normaler Geometrie, Maße bleiben „geschätzt“. */
+  acceptSuggestion(id: string): void {
+    this.commit("Vorschlag übernehmen", (p) => {
+      const s = p.shapes.find((x) => x.id === id);
+      if (s && s.origin === "suggestion") s.origin = "user";
+    });
+  }
+
+  acceptAllSuggestions(): void {
+    this.commit("Alle Vorschläge übernehmen", (p) => {
+      for (const s of p.shapes) if (s.origin === "suggestion") s.origin = "user";
+    });
+  }
+
+  rejectSuggestion(id: string): void {
+    this.commit("Vorschlag verwerfen", (p) => {
+      p.shapes = p.shapes.filter((x) => !(x.id === id && x.origin === "suggestion"));
+    });
+  }
+
+  rejectAllSuggestions(): void {
+    this.commit("Alle Vorschläge verwerfen", (p) => {
+      p.shapes = p.shapes.filter((x) => x.origin !== "suggestion");
     });
   }
 
