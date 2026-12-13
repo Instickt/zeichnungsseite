@@ -81,8 +81,8 @@ function drawDuct(g: SVGGElement, e: Duct, c: DrawCtx): void {
     g.append(svgEl("polyline", { points: attr(S), stroke: e.color, "stroke-width": px, fill: "none", "stroke-linejoin": "miter", "stroke-linecap": "butt", "stroke-opacity": 0.9, class: "pl-duct-edge" }));
     g.append(svgEl("polyline", { points: attr(S), stroke: "#ffffff", "stroke-opacity": 0.75, "stroke-width": px - 3, fill: "none", "stroke-linejoin": "miter", "stroke-linecap": "butt", "stroke-dasharray": known ? "none" : "6 4" }));
   }
-  g.append(svgEl("polyline", { points: attr(S), stroke: e.color, "stroke-width": 1, "stroke-dasharray": "14 4 3 4", fill: "none" }));
-  flowArrows(g, S, e.flow, e.color);
+  g.append(svgEl("polyline", { points: attr(S), stroke: e.color, "stroke-width": 1, "stroke-dasharray": e.medium === "kabel" ? "3 3" : "14 4 3 4", fill: "none" }));
+  if (e.medium !== "kabel") flowArrows(g, S, e.flow, e.color);
   label(g, S, e.label || autoLabel(e, c.fmt), e.color, px / 2 + 10);
 }
 
@@ -107,6 +107,8 @@ function drawFitting(g: SVGGElement, e: Fitting, c: DrawCtx): void {
 export function deviceScreenSize(e: Device, c: { vp: Viewport; page: PlanPage }): { w: number; h: number; known: boolean } {
   const ws = deviceWorldSize(e, c.page.calibration !== null);
   if (ws) return { w: Math.max(ws.w * c.vp.scale, 8), h: Math.max(ws.h * c.vp.scale, 8), known: true };
+  if (e.kind === "kondensatpumpe") return { w: 24, h: 24, known: false };
+  if (e.kind === "truhengeraet") return { w: 56, h: 20, known: false };
   return e.kind === "wandgeraet" ? { w: 56, h: 22, known: false } : e.kind === "kassette" ? { w: 40, h: 40, known: false } : { w: 50, h: 34, known: false };
 }
 
@@ -128,6 +130,19 @@ export function deviceGlyph(e: Device, w: number, h: number, known: boolean): SV
     const i = m * 0.22, sl = m * 0.12;
     out.push(svgEl("rect", { x: -w / 2 + i, y: -h / 2 + i, width: w - 2 * i, height: h - 2 * i, ...st, "stroke-width": 1.5 }));
     out.push(svgEl("path", { d: `M${-w / 2 + i} ${-h / 2 + sl} H${w / 2 - i} M${-w / 2 + i} ${h / 2 - sl} H${w / 2 - i} M${-w / 2 + sl} ${-h / 2 + i} V${h / 2 - i} M${w / 2 - sl} ${-h / 2 + i} V${h / 2 - i}`, ...st, "stroke-width": 1.5 }));
+  } else if (e.kind === "truhengeraet") {
+    // Truhe am Boden: Ausblasgitter oben (kurze Lamellen), Ansaugung unten (Linie)
+    const n = 5, gx = w * 0.7;
+    for (let k = 0; k < n; k++) {
+      const x = -gx / 2 + (gx * k) / (n - 1);
+      out.push(svgEl("line", { x1: x, y1: -h / 2 + 3, x2: x, y2: -h / 2 + h * 0.42, ...st, "stroke-width": 1.5 }));
+    }
+    out.push(svgEl("line", { x1: -w / 2 + 4, y1: h / 2 - h * 0.25, x2: w / 2 - 4, y2: h / 2 - h * 0.25, ...st, "stroke-width": 1.5 }));
+  } else if (e.kind === "kondensatpumpe") {
+    // Pumpensymbol: Kreis mit Dreieck (Förderrichtung)
+    const r = m * 0.36;
+    out.push(svgEl("circle", { r, ...st, "stroke-width": 1.5 }));
+    out.push(svgEl("path", { d: `M${-r * 0.55} ${r * 0.45} L0 ${-r * 0.6} L${r * 0.55} ${r * 0.45} Z`, ...st, "stroke-width": 1.5 }));
   } else if (e.kind === "lueftungsgeraet") {
     out.push(svgEl("path", { d: `M${-w / 2} ${-h / 2} L${w / 2} ${h / 2} M${-w / 2} ${h / 2} L${w / 2} ${-h / 2}`, ...st, "stroke-width": 1.5 }));
   }

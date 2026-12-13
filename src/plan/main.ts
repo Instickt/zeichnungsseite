@@ -17,7 +17,7 @@ import { PLAN_UNIT_MM, emptyPlanProject, makePage, newId, todayIso, LAYER_IDS, L
 import { autosavePlan, loadAutosavePlan, parsePlan, planFilename, serializePlan } from "./storage";
 import { formatPlanLength, formatPlanNumber, parsePlanLength } from "./units";
 import { planIssues } from "./issues";
-import { DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, legendEntries, type LegendEntry, makeDevice, makeNote, nextDeviceLabel, distToPolyline, distToSeg, ductPlanWidth, handlesOf, mapElement, makeDuct, makeFitting, makePipe, polylineLength, scaleElement, setHandle, translateElement } from "./elements";
+import { AIR_MEDIA, DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, legendEntries, type LegendEntry, makeDevice, makeNote, nextDeviceLabel, distToPolyline, distToSeg, ductPlanWidth, handlesOf, mapElement, makeDuct, makeFitting, makePipe, polylineLength, scaleElement, setHandle, translateElement } from "./elements";
 import { elementSection } from "./props";
 import { setupBomDialog } from "./bomView";
 import { applyH, cornersFromEdges, imageDataToUrl, invert, loadImageData, planRectify, rotationPlan, straightenAngle, warpImage, type Mat3 } from "./photo";
@@ -92,7 +92,7 @@ function snapAngle(from: Point, p: Point): Point {
 }
 
 /* ---------------- Werkzeuge ---------------- */
-type ToolId = "select" | "measure" | "calibrate" | "pipe" | "duct" | "fitting" | "device" | "note" | "straighten" | "rect4" | "rectEdges";
+type ToolId = "select" | "measure" | "calibrate" | "pipe" | "duct" | "cable" | "fitting" | "device" | "note" | "straighten" | "rect4" | "rectEdges";
 interface PlanTool extends ToolHandler { hint: string; overlay(g: SVGGElement): void }
 
 let pendingCalibration: { a: Point; b: Point } | null = null;
@@ -457,7 +457,7 @@ function nearestDuctSegment(w: Point): { a: Point; b: Point; duct: Duct } | null
   const r = 20 / canvas.viewport.scale;
   let best: { a: Point; b: Point; duct: Duct } | null = null, bd = Infinity;
   for (const e of editor.page.elements) {
-    if (e.type !== "duct") continue;
+    if (e.type !== "duct" || e.medium === "kabel") continue;
     for (let i = 1; i < e.points.length; i++) {
       const d = distToSeg(w, e.points[i - 1], e.points[i]);
       if (d < bd && d < r + (ductPlanWidth(e) ?? 0)) { bd = d; best = { a: e.points[i - 1], b: e.points[i], duct: e }; }
@@ -481,6 +481,11 @@ const tools: Record<ToolId, PlanTool> = {
   duct: new PolylineTool("Luftkanal: Punkte nacheinander antippen (Kanalachse). Zum Abschließen den letzten Punkt erneut antippen oder „Fertig“. Luftart in der Seitenleiste wählen.", (pts) => {
     const e = makeDuct(pts, template.medium, template.ductShape);
     addElement("Luftkanal zeichnen", e);
+  }),
+  cable: new PolylineTool("Kabelkanal: Punkte nacheinander antippen (Verlauf). Zum Abschließen den letzten Punkt erneut antippen oder „Fertig“. Breite und Höhe danach in der Seitenleiste.", (pts) => {
+    const e = makeDuct(pts, "kabel", "rect");
+    e.basis = "outer";
+    addElement("Kabelkanal zeichnen", e);
   }),
   fitting: new FittingTool(),
   device: new DeviceTool(),
@@ -823,7 +828,7 @@ const recent = new RecentList();
 function renderPanel(): void {
   const focusId = document.activeElement && panel.contains(document.activeElement) ? document.activeElement.id : null;
   const fresh = recent.touch(editor.selection);
-  const drawingTool = currentTool === "pipe" || currentTool === "duct" || currentTool === "fitting" || currentTool === "device" || currentTool === "note";
+  const drawingTool = currentTool === "pipe" || currentTool === "duct" || currentTool === "cable" || currentTool === "fitting" || currentTool === "device" || currentTool === "note";
   const sel = selectionSection();
   // Ausgewähltes bzw. gerade platziertes Element (oder die Vorlage beim Zeichnen) ganz oben
   const top = editor.selection || drawingTool;
@@ -1113,7 +1118,7 @@ function connectCondensate(deviceId: string): void {
   toast("Kondensatleitung beginnt am Gerät. Weitere Punkte antippen, dann „Fertig“.");
 }
 function selectionSection(): HTMLElement {
-  const drawing = currentTool === "pipe" || currentTool === "duct" || currentTool === "fitting" || currentTool === "device";
+  const drawing = currentTool === "pipe" || currentTool === "duct" || currentTool === "cable" || currentTool === "fitting" || currentTool === "device";
   if (currentTool === "note") {
     const n = editor.findElement(editor.selection);
     return n && n.type === "note" ? elementSection(propsEnv(), n) : h("div");
@@ -1139,15 +1144,17 @@ function templateSection(): HTMLElement {
     sel("tpl-pipe-kind", "Leitungstyp", template.pipeKind, Object.entries(PIPE_KIND).map(([k, v]) => [k as PipeKind, v.label]), (v) => (template.pipeKind = v)),
     h("p", { class: "help", text: "Durchmesser, Material, Dämmung und Höhen trägst du nach dem Zeichnen ein. Bis dahin sind sie offen." }));
   if (currentTool === "duct") return section("Neuer Luftkanal",
-    sel("tpl-medium", "Luftart", template.medium, Object.entries(MEDIUM).map(([k, v]) => [k as Medium, v.label]), (v) => (template.medium = v)),
+    sel("tpl-medium", "Luftart", template.medium, AIR_MEDIA.map((k) => [k, MEDIUM[k].label] as [Medium, string]), (v) => (template.medium = v)),
     sel("tpl-shape", "Querschnitt", template.ductShape, [["rect", "rechteckig"], ["round", "rund"]], (v) => (template.ductShape = v)),
     h("p", { class: "help", text: "Zeichne die Kanalachse. Richtungswechsel werden als Bögen gezählt. Maße (innen/außen) und Höhen trägst du danach ein." }));
+  if (currentTool === "cable") return section("Neuer Kabelkanal",
+    h("p", { class: "help", text: "Zeichne den Verlauf des Kabelkanals. Danach lassen sich Eckpunkte verschieben sowie Breite, Höhe und Montagehöhe eintragen. Maße werden nicht geschätzt." }));
   if (currentTool === "device") return section("Neues Gerät",
     sel("tpl-device-kind", "Gerät", template.deviceKind, Object.entries(DEVICE_KIND).map(([k, v]) => [k as DeviceKind, v.label]), (v) => (template.deviceKind = v)),
     h("p", { class: "help", text: "Die Bezeichnung (z. B. „WG 1“) wird fortlaufend vergeben und ist änderbar. Technische Daten ergänzt die App nicht." }));
   return section("Neues Formteil",
     sel("tpl-fitting", "Formteil", template.fittingKind, Object.entries(FITTING_KIND).map(([k, v]) => [k as FittingKind, v]), (v) => (template.fittingKind = v)),
-    sel("tpl-medium", "Luftart (wird vom Kanal übernommen, wenn du darauf tippst)", template.medium, Object.entries(MEDIUM).map(([k, v]) => [k as Medium, v.label]), (v) => (template.medium = v)));
+    sel("tpl-medium", "Luftart (wird vom Kanal übernommen, wenn du darauf tippst)", template.medium, AIR_MEDIA.map((k) => [k, MEDIUM[k].label] as [Medium, string]), (v) => (template.medium = v)));
 }
 
 /* ---------------- Ebenen ---------------- */

@@ -26,7 +26,10 @@ const elName = (e: PlanElement, page: PlanPage): string => {
     const n = page.elements.filter((x) => x.type === "pipe" && x.kind === e.kind).indexOf(e) + 1;
     return `${PIPE_KIND[e.kind].label} ${n}`;
   }
-  if (e.type === "duct") return `Luftkanal ${page.elements.filter((x) => x.type === "duct").indexOf(e) + 1}`;
+  if (e.type === "duct") {
+    const cable = e.medium === "kabel";
+    return `${cable ? "Kabelkanal" : "Luftkanal"} ${page.elements.filter((x) => x.type === "duct" && (x.medium === "kabel") === cable).indexOf(e) + 1}`;
+  }
   if (e.type === "fitting") return "Formteil";
   if (e.type === "note") return "Hinweis";
   return "Messstrecke";

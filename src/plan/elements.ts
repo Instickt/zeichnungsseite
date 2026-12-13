@@ -26,7 +26,13 @@ export const MEDIUM: Record<Medium, { label: string; short: string; color: strin
   fortluft: { label: "Fortluft", short: "FOL", color: "#8d6e63" },
   umluft: { label: "Umluft", short: "UML", color: "#8e24aa" },
   sonstige: { label: "Sonstige Luft", short: "LUFT", color: "#546e7a" },
+  // kein Luftkanal: Kabelkanal (eigenes Werkzeug), nutzt dieselbe Linienführung mit Breite × Höhe
+  kabel: { label: "Kabelkanal", short: "KK", color: "#6d6f73" },
 };
+
+/** Luftarten für Auswahllisten (ohne Kabelkanal). */
+export const AIR_MEDIA = (Object.keys(MEDIUM) as Medium[]).filter((m) => m !== "kabel");
+export const isCableDuct = (e: { type: string; medium?: Medium }): boolean => e.type === "duct" && e.medium === "kabel";
 
 export const FITTING_KIND: Record<FittingKind, string> = {
   bogen: "Bogen / Richtungswechsel",
@@ -39,7 +45,9 @@ export const DEVICE_KIND: Record<DeviceKind, { label: string; short: string; col
   aussengeraet: { label: "Außengerät", short: "AG", color: "#37474f", condensate: false },
   wandgeraet: { label: "Wandgerät (Innengerät)", short: "WG", color: "#1565c0", condensate: true },
   kassette: { label: "Deckenkassette (Innengerät)", short: "KS", color: "#1565c0", condensate: true },
+  truhengeraet: { label: "Truhengerät (Innengerät)", short: "TG", color: "#1565c0", condensate: true },
   lueftungsgeraet: { label: "Lüftungsgerät", short: "LG", color: "#2e7d32", condensate: false },
+  kondensatpumpe: { label: "Kondensatpumpe", short: "KP", color: "#00838f", condensate: false },
   sonstiges: { label: "Sonstiges Gerät", short: "GER", color: "#546e7a", condensate: false },
 };
 

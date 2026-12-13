@@ -13,16 +13,18 @@ export function makeStep(title = "", scope = ""): AssemblyStep {
 /** Schritte aus den gezeichneten Bauteilen (nur, was es im Plan wirklich gibt). */
 export function suggestSteps(p: PlanProject): AssemblyStep[] {
   const devices: string[] = [], pipeKinds = new Set<string>(), media = new Set<string>();
-  let fittings = 0;
+  let fittings = 0, cables = 0;
   for (const pg of p.pages) for (const e of pg.elements) {
     if (e.type === "device") devices.push(e.label || DEVICE_KIND[e.kind].label);
     else if (e.type === "pipe") pipeKinds.add(e.kind);
+    else if (e.type === "duct" && e.medium === "kabel") cables++;
     else if (e.type === "duct") media.add(e.medium);
     else if (e.type === "fitting") fittings++;
   }
   const out: AssemblyStep[] = [];
   if (devices.length) out.push(makeStep("Geräte setzen und befestigen", devices.join(", ")));
   if (media.size) out.push(makeStep("Luftkanäle montieren", [...media].map((m) => MEDIUM[m as keyof typeof MEDIUM].label).join(", ") + (fittings ? ` inkl. ${fittings} Formteil${fittings > 1 ? "e" : ""}` : "")));
+  if (cables) out.push(makeStep("Kabelkanäle montieren", `${cables} Kabelkanal-Zug${cables > 1 ? "e" : ""}`));
   const refr = [...pipeKinds].filter((k) => k.startsWith("kaelte"));
   if (refr.length) out.push(makeStep("Kältemittelleitungen verlegen", refr.map((k) => PIPE_KIND[k as keyof typeof PIPE_KIND].label).join(", ")));
   if (pipeKinds.has("kondensat")) out.push(makeStep("Kondensatleitungen verlegen", PIPE_KIND.kondensat.label));

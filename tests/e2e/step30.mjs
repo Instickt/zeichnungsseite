@@ -1,0 +1,56 @@
+// Browser-Prüfung Schritt 30: Truhengerät, Kondensatpumpe, Kabelkanal
+import { launch, reporter, URL } from "./helpers.mjs";
+const browser = await launch();
+const R = reporter();
+const errors = [];
+const p = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+p.on("pageerror", (e) => errors.push(e.message));
+await p.goto(new globalThis.URL("planung.html", URL).href);
+await p.waitForSelector("#pl-panel section");
+await p.evaluate(() => indexedDB.deleteDatabase("zeichnungsseite-planung"));
+await p.reload();
+await p.waitForFunction(() => window.__plan?.editor);
+await p.uncheck("#pl-snap");
+const box = await p.evaluate(() => { const r = window.__plan.canvas.svg.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
+const at = (fx, fy) => p.mouse.click(box.x + box.w * fx, box.y + box.h * fy);
+const els = () => p.evaluate(() => JSON.parse(JSON.stringify(window.__plan.editor.page.elements)));
+
+await p.click('[data-ptool="device"]');
+await p.selectOption("#tpl-device-kind", "truhengeraet");
+await at(0.3, 0.3);
+await p.click('[data-ptool="device"]');
+await p.selectOption("#tpl-device-kind", "kondensatpumpe");
+await at(0.3, 0.5);
+let e = await els();
+R.check("Truhengerät gesetzt (TG 1)", e.some((x) => x.type === "device" && x.kind === "truhengeraet" && x.label === "TG 1"));
+R.check("Kondensatpumpe gesetzt (KP 1)", e.some((x) => x.type === "device" && x.kind === "kondensatpumpe" && x.label === "KP 1"));
+R.check("Truhengerät fragt nach Kondensatleitung", (await p.textContent("#pl-panel")).includes("TG 1: noch keine Kondensatleitung"));
+
+await p.click('[data-ptool="cable"]');
+R.check("Kabelkanal-Vorlage in der Leiste", (await p.textContent("#pl-panel")).includes("Neuer Kabelkanal"));
+await at(0.5, 0.2); await at(0.8, 0.2); await at(0.8, 0.6);
+await p.click("#pl-poly-done");
+e = await els();
+const kk = e.find((x) => x.type === "duct" && x.medium === "kabel");
+R.check("Kabelkanal mit Verlauf (3 Punkte), Maße offen", kk && kk.points.length === 3 && kk.width === null && kk.height === null, JSON.stringify(kk?.points?.length));
+R.check("Seitenleiste zeigt „Kabelkanal“ mit Breite und Höhe, ohne Luftart", (await p.textContent("#pl-panel section h2")) === "Kabelkanal" && (await p.locator("#el-width").count()) === 1 && (await p.locator("#el-height").count()) === 1 && (await p.locator("#el-medium").count()) === 0);
+await p.fill("#el-width", "60"); await p.press("#el-width", "Enter");
+await p.fill("#el-height", "40"); await p.press("#el-height", "Enter");
+await p.waitForTimeout(50);
+e = await els();
+const kk2 = e.find((x) => x.id === kk.id);
+R.check("Breite und Höhe einstellbar", kk2.width === 60 && kk2.height === 40, `${kk2.width}×${kk2.height}`);
+// Verlauf ändern: mittleren Punkt ziehen
+const mid = await p.evaluate((id) => { const el = window.__plan.editor.page.elements.find((x) => x.id === id); const s = window.__plan.canvas.viewport.toScreen(el.points[1]); const r = window.__plan.canvas.svg.getBoundingClientRect(); return { x: r.left + s.x, y: r.top + s.y }; }, kk.id);
+await p.mouse.move(mid.x, mid.y); await p.mouse.down(); await p.mouse.move(mid.x - 60, mid.y + 40, { steps: 5 }); await p.mouse.up();
+e = await els();
+const kk3 = e.find((x) => x.id === kk.id);
+R.check("Verlauf per Eckpunkt änderbar", Math.abs(kk3.points[1].x - kk2.points[1].x) > 1, `${kk2.points[1].x} -> ${kk3.points[1].x}`);
+await p.click("#pl-bom-open");
+const bom = await p.textContent("#pl-bom-dialog, dialog[open]");
+R.check("Stückliste: Kabelkanal und neue Geräte", bom.includes("Kabelkanal") && bom.includes("Truhengerät") && bom.includes("Kondensatpumpe"));
+await p.keyboard.press("Escape");
+await p.screenshot({ path: "test-results/plan/kabelkanal.png" });
+R.check("Keine Fehler", errors.length === 0, errors.join(" | "));
+await browser.close();
+process.exit(R.finish());

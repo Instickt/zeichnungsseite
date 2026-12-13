@@ -85,8 +85,8 @@ R.check("Autospeicher im Browser", (await page.inputValue("#kl-area")) === "25")
 // Verknüpfungen
 const p2 = await browser.newPage({ viewport: { width: 1400, height: 900 } });
 await p2.goto(new globalThis.URL("planung.html", URL).href);
-R.check("Leitungsplanung hat „Kühllast berechnen“", (await p2.textContent("#pl-cooling")) === "Kühllast berechnen");
-await p2.click("#pl-cooling");
+R.check("Kühllast ist eigener Hauptbereich in der Kopfleiste", (await p2.textContent("#area-cooling")).includes("Kühllast") && (await p2.locator(".toolbar #pl-cooling").count()) === 0);
+await p2.click("#area-cooling");
 await p2.waitForSelector("#kl-calc");
 R.check("Link öffnet das Kühllast-Werkzeug", p2.url().includes("kuehllast.html"));
 

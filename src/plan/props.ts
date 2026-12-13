@@ -2,7 +2,7 @@
  * Eigenschaften der Bauteile in der Seitenleiste. Jede Eingabe ist ein
  * Rückgängig-Schritt. Leere Felder bedeuten „offen“ – nichts wird ergänzt.
  */
-import { DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, autoLabel, bendAngles, polylineLength } from "./elements";
+import { AIR_MEDIA, DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, autoLabel, bendAngles, polylineLength } from "./elements";
 import type { PlanEditor } from "./editor";
 import type { Device, DeviceKind, Duct, Fitting, FittingKind, Flow, Medium, Note, Pipe, PipeKind, PlanElement, PlanPage, PlanUnit } from "./model";
 import { formatPlanLength, formatPlanNumber, parsePlanLength } from "./units";
@@ -166,10 +166,25 @@ function pipeSection(env: PropsEnv, e: Pipe): HTMLElement[] {
   ];
 }
 
+function cableSection(env: PropsEnv, e: Duct): HTMLElement[] {
+  return [
+    lengthInfo(env, e),
+    h("p", { class: "help", text: "Verlauf: Eckpunkte auf der Zeichenfläche ziehen. Breite und Höhe nur eintragen, wenn bekannt – sonst bleibt das Maß offen." }),
+    mmField(env, e, "el-width", "Breite", (x) => x.width, (el, v) => ((el as Duct).width = v)),
+    mmField(env, e, "el-height", "Höhe", (x) => x.height, (el, v) => ((el as Duct).height = v)),
+    selectField(env, e, "el-basis", "Maße sind", e.basis, [["outer", "Außenmaße"], ["inner", "Innenmaße (nutzbarer Querschnitt)"]], (el, v) => ((el as Duct).basis = v)),
+    textField(env, e, "el-material", "Material / Typ", e.material, (el, v) => ((el as Duct).material = v), "optional, z. B. PVC, Stahlblech, mit Deckel"),
+    textField(env, e, "el-label", "Beschriftung", e.label, (el, v) => ((el as Duct).label = v), autoLabel(e, (mm) => formatPlanNumber(mm, "mm"))),
+    colorField(env, e, MEDIUM.kabel.color),
+    ...heightsBlock(env, e),
+  ];
+}
+
 function ductSection(env: PropsEnv, e: Duct): HTMLElement[] {
+  if (e.medium === "kabel") return cableSection(env, e);
   const out: HTMLElement[] = [
     lengthInfo(env, e),
-    selectField(env, e, "el-medium", "Luftart", e.medium, Object.entries(MEDIUM).map(([k, v]) => [k as Medium, v.label]), (el, v) => {
+    selectField(env, e, "el-medium", "Luftart", e.medium, AIR_MEDIA.map((k) => [k, MEDIUM[k].label] as [Medium, string]), (el, v) => {
       const d = el as Duct;
       if (d.color === MEDIUM[d.medium].color) d.color = MEDIUM[v].color;
       d.medium = v;
@@ -264,7 +279,7 @@ function noteSection(env: PropsEnv, e: Note): HTMLElement[] {
 function fittingSection(env: PropsEnv, e: Fitting): HTMLElement[] {
   return [
     selectField(env, e, "el-fitting-kind", "Formteil", e.kind, Object.entries(FITTING_KIND).map(([k, v]) => [k as FittingKind, v]), (el, v) => ((el as Fitting).kind = v)),
-    selectField(env, e, "el-medium", "Luftart", e.medium, Object.entries(MEDIUM).map(([k, v]) => [k as Medium, v.label]), (el, v) => {
+    selectField(env, e, "el-medium", "Luftart", e.medium, AIR_MEDIA.map((k) => [k, MEDIUM[k].label] as [Medium, string]), (el, v) => {
       const f = el as Fitting;
       if (f.color === MEDIUM[f.medium].color) f.color = MEDIUM[v].color;
       f.medium = v;
@@ -278,9 +293,10 @@ function fittingSection(env: PropsEnv, e: Fitting): HTMLElement[] {
 }
 
 export const ELEMENT_TITLE: Record<PlanElement["type"], string> = { measure: "Messstrecke", pipe: "Rohrleitung", duct: "Luftkanal", fitting: "Formteil", device: "Gerät", note: "Hinweis" };
+export const elementTitle = (e: PlanElement): string => (e.type === "duct" && e.medium === "kabel" ? "Kabelkanal" : ELEMENT_TITLE[e.type]);
 
 export function elementSection(env: PropsEnv, e: PlanElement): HTMLElement {
-  const sec = h("section", { class: "panel-section" }, h("h2", { text: ELEMENT_TITLE[e.type] }));
+  const sec = h("section", { class: "panel-section" }, h("h2", { text: elementTitle(e) }));
   const del = h("button", { type: "button", id: "el-delete", text: "Löschen" });
   del.addEventListener("click", env.onDelete);
   if (e.type === "pipe") sec.append(...pipeSection(env, e));

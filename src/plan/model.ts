@@ -115,7 +115,7 @@ export interface Pipe {
   endDeviceId?: string | null;
 }
 
-export type Medium = "zuluft" | "abluft" | "aussenluft" | "fortluft" | "umluft" | "sonstige";
+export type Medium = "zuluft" | "abluft" | "aussenluft" | "fortluft" | "umluft" | "sonstige" | "kabel";
 
 export interface Duct {
   id: string;
@@ -157,7 +157,7 @@ export interface Fitting {
   label: string;
 }
 
-export type DeviceKind = "aussengeraet" | "wandgeraet" | "kassette" | "lueftungsgeraet" | "sonstiges";
+export type DeviceKind = "aussengeraet" | "wandgeraet" | "kassette" | "truhengeraet" | "lueftungsgeraet" | "kondensatpumpe" | "sonstiges";
 
 /** Gerät als Symbol. Größe nur, wenn der Nutzer sie einträgt; sonst Symbol in fester Bildschirmgröße. */
 export interface Device {

@@ -10,7 +10,7 @@ export type BomStatus = "auto" | "offen" | "manuell" | "geändert";
 
 export interface BomRow {
   key: string;
-  group: "Rohrleitungen" | "Luftkanäle" | "Formteile" | "Geräte" | "Ergänzt";
+  group: "Rohrleitungen" | "Luftkanäle" | "Kabelkanäle" | "Formteile" | "Geräte" | "Ergänzt";
   text: string;
   spec: string;
   /** Menge, null = offen */
@@ -73,10 +73,11 @@ export function computeBom(p: PlanProject): BomRow[] {
       if (e.type === "pipe" || e.type === "duct") {
         const isPipe = e.type === "pipe";
         const spec = isPipe ? pipeSpec(e) : ductSpec(e);
-        const text = isPipe ? PIPE_KIND[e.kind].label : `Luftkanal ${e.shape === "round" ? "rund" : "rechteckig"}, ${MEDIUM[e.medium].label}`;
+        const cable = !isPipe && e.medium === "kabel";
+        const text = isPipe ? PIPE_KIND[e.kind].label : cable ? "Kabelkanal" : `Luftkanal ${e.shape === "round" ? "rund" : "rechteckig"}, ${MEDIUM[e.medium].label}`;
         const key = isPipe ? `pipe|${e.kind}|${spec}` : `duct|${e.medium}|${e.shape}|${spec}`;
         const dimOpen = isPipe ? !e.dimension && e.diameter === null : ductDim(e) === null;
-        const a = get(key, () => ({ text, spec, group: isPipe ? "Rohrleitungen" : "Luftkanäle", unit: "m", open: false }));
+        const a = get(key, () => ({ text, spec, group: isPipe ? "Rohrleitungen" : cable ? "Kabelkanäle" : "Luftkanäle", unit: "m", open: false }));
         a.count++;
         a.pages.add(page.name);
         if (dimOpen) a.open = true;
@@ -90,7 +91,7 @@ export function computeBom(p: PlanProject): BomRow[] {
           for (const ang of bendAngles(e.points)) {
             const d = ductDim(e);
             const bspec = [`${ang}°`, d ? `${d} (${e.basis === "inner" ? "innen" : "außen"})` : "Maß offen"].join(", ");
-            const b = get(`bend|${e.medium}|${bspec}`, () => ({ text: `Bogen (aus Richtungswechsel), ${MEDIUM[e.medium].label}`, spec: bspec, group: "Formteile", unit: "Stk", open: d === null }));
+            const b = get(`bend|${e.medium}|${bspec}`, () => ({ text: cable ? "Ecke/Bogen Kabelkanal (aus Richtungswechsel)" : `Bogen (aus Richtungswechsel), ${MEDIUM[e.medium].label}`, spec: bspec, group: "Formteile", unit: "Stk", open: d === null }));
             b.count++;
             b.known++;
             b.pages.add(page.name);
@@ -111,7 +112,7 @@ export function computeBom(p: PlanProject): BomRow[] {
       }
     }
   }
-  const order: BomRow["group"][] = ["Rohrleitungen", "Luftkanäle", "Formteile", "Geräte", "Ergänzt"];
+  const order: BomRow["group"][] = ["Rohrleitungen", "Luftkanäle", "Kabelkanäle", "Formteile", "Geräte", "Ergänzt"];
   const rows: BomRow[] = [];
   for (const [key, a] of acc) {
     const lengthUnknown = a.unit === "m" && a.unknownCount > 0;
