@@ -22,6 +22,7 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
-    "jspdf": "^4.2.1"
+    "jspdf": "^4.2.1",
+    "polygon-clipping": "^0.15.7"
   }
 }

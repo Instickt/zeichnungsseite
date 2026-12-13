@@ -151,7 +151,42 @@ export function slotLength(s: Pick<Slot, "start" | "end" | "width">): number {
   return Math.hypot(s.end.x - s.start.x, s.end.y - s.start.y) + s.width;
 }
 
-export type Shape = Contour | Hole | Slot;
+/** Kante des umschreibenden Rechtecks, an der eine offene Nut beginnt. */
+export type NotchSide = "bottom" | "top" | "left" | "right";
+
+/**
+ * Offene Nut vom Rand: rechteckiger Einschnitt, der an einer Außenkante beginnt.
+ * Lage, Breite und Länge beziehen sich auf das umschreibende Rechteck der Außenkontur,
+ * die Nut wandert also mit, wenn die Kontur geändert wird.
+ */
+export interface Notch extends SuggestionInfo {
+  id: string;
+  kind: "notch";
+  origin: Origin;
+  side: NotchSide;
+  /** Abstand der linken (bzw. unteren) Nutflanke vom Bezugspunkt, entlang der Kante */
+  offset: number;
+  /** Breite entlang der Kante */
+  width: number;
+  /** Länge von der Kante ins Teil hinein */
+  length: number;
+  widthStatus: ValueStatus;
+  lengthStatus: ValueStatus;
+  positionStatus: ValueStatus;
+  depthType: HoleDepthType;
+  depth: number | null;
+}
+
+export const NOTCH_SIDE_LABEL: Record<NotchSide, string> = { bottom: "unten", top: "oben", left: "links", right: "rechts" };
+
+export function makeNotch(side: NotchSide, offset: number, width: number, length: number, depthType: HoleDepthType = "through"): Notch {
+  return {
+    id: newId("o"), kind: "notch", origin: "user", side, offset, width, length,
+    widthStatus: "estimated", lengthStatus: "estimated", positionStatus: "estimated", depthType, depth: null,
+  };
+}
+
+export type Shape = Contour | Hole | Slot | Notch;
 
 export interface ProjectMeta {
   title: string;

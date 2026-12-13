@@ -12,8 +12,9 @@
 import { cornerGeometry, cornerLabel, outline } from "./corners";
 import { bounds, signedArea } from "./geometry";
 import { edgeLength, holeOffset, slotOffset, isAxisAligned, outerContour, referencePoint, threadNominal } from "./measure";
-import { edgeCount, edgeEnds, type Hole, type Project, type SheetFormat, type Slot } from "./model";
+import { edgeCount, edgeEnds, type Hole, type Project, type Notch, type SheetFormat, type Slot } from "./model";
 import { slotCalloutLines, slotOutline } from "./slot";
+import { cutOutline, notchCalloutLines, notchInnerEdges, notchInnerMid, notchOffsetVec, notchRect, partBox, rectPts } from "./notch";
 import { STATUS_LABEL, drawingStatus, type DrawingStatus } from "./status";
 import type { Point } from "./viewport";
 import { edgeView, isoView } from "./views";
@@ -100,7 +101,10 @@ export function buildSheet(p: Project, today: string): SheetResult {
 
   // ---------- Teil ----------
   const outer = outerContour(p);
-  const ol = outer ? outline(outer) : null;
+  const notches = p.shapes.filter((s): s is Notch => s.kind === "notch" && s.origin === "user");
+  const pbox = outer ? partBox(outer) : null;
+  let ol = outer ? cutOutline(outline(outer), pbox!, notches) : null;
+  if (ol && ol.pts.length < 3) ol = outline(outer!); // Nut trennt das Teil vollständig: ohne Ausschnitt zeichnen
   const holes = p.shapes.filter((s): s is Hole => s.kind === "hole" && s.origin === "user");
   const slots = p.shapes.filter((s): s is Slot => s.kind === "slot" && s.origin === "user");
   const allPts: Point[] = [];
@@ -180,13 +184,14 @@ export function buildSheet(p: Project, today: string): SheetResult {
       labelBoxes.push({ x0: Math.min(a.x, b.x) - 0.8, y0: Math.min(a.y, b.y) - 0.8, x1: Math.max(a.x, b.x) + 0.8, y1: Math.max(a.y, b.y) + 0.8, edge: true });
     });
   }
+  const grooves = notches.filter((n) => n.depthType === "blind").map((n) => ({ rect: notchRect(pbox!, n), depth: n.depth }));
   if (views && outer) {
     const th = t as number;
     const ob = bounds(outer.points)!;
     const TA = (u: number, z: number): Point => ({ x: T({ x: u, y: 0 }).x, y: mainTop - gap - z * scale });
     const TR = (u: number, z: number): Point => ({ x: mainRight + gap + z * scale, y: T({ x: 0, y: u }).y });
-    prim.push(...edgeView({ contour: ol!.pts, smooth: ol!.smooth, holes, slots, t: th, axis: "x", map: TA }));
-    prim.push(...edgeView({ contour: ol!.pts, smooth: ol!.smooth, holes, slots, t: th, axis: "y", map: TR }));
+    prim.push(...edgeView({ contour: ol!.pts, smooth: ol!.smooth, holes, slots, grooves, t: th, axis: "x", map: TA }));
+    prim.push(...edgeView({ contour: ol!.pts, smooth: ol!.smooth, holes, slots, grooves, t: th, axis: "y", map: TR }));
     const a0 = TA(ob.minX, th + 2), a1 = TA(ob.maxX, -2);
     labelBoxes.push({ x0: a0.x - 1, y0: a0.y - 1, x1: a1.x + 1, y1: a1.y + 1 });
     const r0 = TR(ob.maxY, -2), r1 = TR(ob.minY, th + 2);
@@ -206,7 +211,7 @@ export function buildSheet(p: Project, today: string): SheetResult {
     // Kleine 3D-Ansicht unten rechts über dem Schriftfeld
     const box = { ...isoBox, h: ISO_H - 5 };
     labelBoxes.push({ x0: isoBox.x, y0: isoBox.y, x1: isoBox.x + isoBox.w, y1: isoBox.y + isoBox.h });
-    prim.push(...isoView(ol!.pts, holes, th, box, ol!.smooth, slots));
+    prim.push(...isoView(ol!.pts, holes, th, box, ol!.smooth, slots, grooves.map((g) => rectPts(g.rect))));
     prim.push({ t: "text", p: { x: box.x + box.w / 2, y: area.y + area.h - 1 }, text: "3D-Ansicht (nur zur Veranschaulichung, nicht bemaßt)", size: 2, anchor: "middle", color: "#555555" });
   }
   // Bereits gezeichnete Maßzahlen und Maßlinien sind ebenfalls Hindernisse
@@ -240,6 +245,21 @@ export function buildSheet(p: Project, today: string): SheetResult {
       linearDim(prim, { x: partLeft, y: R.y }, { x: c.x - r, y: c.y }, { x: xDim, y: R.y }, { x: xDim, y: c.y }, off.y, "v");
     }
   };
+  // Offene Nuten: Flanken (bei nicht durchgehender Nut; durchgehende sind Teil der Kontur), Beschriftung, Lage
+  if (outer) {
+    const before = prim.length;
+    for (const n of notches) {
+      if (n.depthType === "blind") prim.push({ t: "polyline", pts: notchInnerEdges(pbox!, n).map(T), kind: "thick" });
+      const lines = notchCalloutLines(n, fmtNum);
+      if (lines.length) holeCallout(prim, T(notchInnerMid(pbox!, n)), 0, lines, labelBoxes);
+      if (n.positionStatus === "confirmed") {
+        const r = notchRect(pbox!, n);
+        const anchor = n.side === "bottom" ? { x: r.x0, y: pbox!.y0 } : n.side === "top" ? { x: r.x0, y: r.y0 } : n.side === "left" ? { x: pbox!.x0, y: r.y0 } : { x: r.x0, y: r.y0 };
+        positionDims(T(anchor), 0, notchOffsetVec(n));
+      }
+    }
+    labelBoxes.push(...obstaclesOf(prim.slice(before)));
+  }
   holes.forEach((h, hi) => {
     const c = T(h.center);
     const r = (h.diameter / 2) * scale;

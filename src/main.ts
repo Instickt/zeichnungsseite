@@ -9,7 +9,7 @@ import { exportDrawing } from "./exporter";
 import { loadWatermark, watermarkSvg, type Watermark } from "./watermark";
 import { autosave, clearAutosave, loadAutosave, parseProject, projectFilename, serializeProject, ProjectFileError } from "./storage";
 import { emptyProject } from "./model";
-import { ContourTool, HoleTool, RectTool, SelectTool, SketchTool, SlotTool, ToolContext, type AnyTool, type ToolId } from "./tools";
+import { ContourTool, HoleTool, NotchTool, RectTool, SelectTool, SketchTool, SlotTool, ToolContext, type AnyTool, type ToolId } from "./tools";
 import { slotOutline } from "./slot";
 import { UNITS, formatLength, mmPerUnit, type Unit } from "./units";
 import type { Point } from "./viewport";
@@ -30,6 +30,7 @@ const tools: Record<ToolId, AnyTool> = {
   rect: new RectTool(ctx),
   hole: new HoleTool(ctx),
   slot: new SlotTool(ctx),
+  notch: new NotchTool(ctx),
 };
 let currentTool: ToolId = "select";
 
@@ -68,7 +69,7 @@ const panel = new Panel($("panel"), {
   isHoleTool: () => currentTool === "hole",
   getHoleTemplate: () => ctx.holeTemplate,
   setHoleTemplate: (t) => (ctx.holeTemplate = t),
-  isSlotTool: () => currentTool === "slot",
+  isSlotTool: () => currentTool === "slot" || currentTool === "notch",
   getSlotDepthType: () => ctx.slotDepthType,
   setSlotDepthType: (t) => (ctx.slotDepthType = t),
 });
@@ -106,6 +107,7 @@ function fitAll() {
   for (const s of editor.project.shapes) {
     if (s.kind === "contour") pts.push(...s.points);
     else if (s.kind === "slot") pts.push(...slotOutline(s));
+    else if (s.kind === "notch") continue; // liegt immer im umschreibenden Rechteck der Kontur
     else pts.push({ x: s.center.x - s.diameter / 2, y: s.center.y - s.diameter / 2 }, { x: s.center.x + s.diameter / 2, y: s.center.y + s.diameter / 2 });
   }
   for (const st of editor.project.sketch) pts.push(...st.points);
@@ -240,7 +242,7 @@ selUnit.addEventListener("change", () => {
 });
 
 // Tastatur
-const keyTools: Record<string, ToolId> = { v: "select", s: "sketch", k: "contour", r: "rect", b: "hole", n: "slot" };
+const keyTools: Record<string, ToolId> = { v: "select", s: "sketch", k: "contour", r: "rect", b: "hole", n: "slot", o: "notch" };
 window.addEventListener("keydown", (ev) => {
   const target = ev.target as HTMLElement;
   if (target.matches("input, select, textarea")) return;

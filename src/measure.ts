@@ -4,7 +4,8 @@
  */
 import { cornerIssues } from "./corners";
 import { dist, roundTo, signedArea } from "./geometry";
-import { edgeCount, edgeEnds, slotLength, type Contour, type Hole, type HoleTemplate, type Project, type Slot } from "./model";
+import { edgeCount, edgeEnds, slotLength, type Contour, type Hole, type HoleTemplate, type Notch, type Project, type Slot } from "./model";
+import { partBox, sideSpan } from "./notch";
 import { isSlotAxisAligned, slotOutline } from "./slot";
 import type { Point } from "./viewport";
 
@@ -271,6 +272,24 @@ export function findIssues(p: Project, fmt: (mm: number) => string): Issue[] {
     }
     if (!isSlotAxisAligned(s)) issues.push({ level: "limit", text: `${name} liegt schräg. Ihr Winkel lässt sich noch nicht bemaßen.`, target: s.id });
     if (outer && slotOutline(s, 8).some((q) => !pointInPolygon(q, outer.points))) issues.push({ level: "warning", text: `${name} ragt über die Außenkontur hinaus`, target: s.id });
+  });
+
+  const notches = p.shapes.filter((s): s is Notch => s.kind === "notch" && s.origin === "user");
+  notches.forEach((s, n) => {
+    const name = `Offene Nut ${n + 1}`;
+    if (s.widthStatus !== "confirmed") issues.push({ level: "missing", text: `${name}: Breite nur geschätzt (≈ ${fmt(s.width)})`, target: s.id, field: "notch-w" });
+    if (s.lengthStatus !== "confirmed") issues.push({ level: "missing", text: `${name}: Länge nur geschätzt (≈ ${fmt(s.length)})`, target: s.id, field: "notch-l" });
+    if (s.positionStatus !== "confirmed") issues.push({ level: "missing", text: `${name}: Lage nur geschätzt`, target: s.id, field: "notch-o" });
+    if (s.depthType === "blind") {
+      if (s.depth === null) issues.push({ level: "missing", text: `${name}: Nuttiefe fehlt`, target: s.id, field: "notch-depth" });
+      else if (m.thickness !== null && s.depth >= m.thickness - EPS) issues.push({ level: "warning", text: `${name}: Nuttiefe ist nicht kleiner als die Plattendicke – ist eine durchgehende Nut gemeint?`, target: s.id, field: "notch-depth" });
+    }
+    if (!outer) issues.push({ level: "warning", text: `${name}: keine Außenkontur, an deren Rand sie beginnen kann`, target: s.id });
+    else {
+      const span = sideSpan(partBox(outer), s.side);
+      if (s.offset + s.width > span.along + EPS) issues.push({ level: "warning", text: `${name} ragt seitlich über das Teil hinaus`, target: s.id, field: "notch-o" });
+      if (s.length >= span.across - EPS) issues.push({ level: "warning", text: `${name} ist so lang, dass sie das Teil durchtrennt`, target: s.id, field: "notch-l" });
+    }
   });
 
   const suggestions = p.shapes.filter((s) => s.origin === "suggestion").length;

@@ -6,11 +6,13 @@ import type { DrawingCanvas, ToolHandler } from "./canvas";
 import { svgEl } from "./canvas";
 import type { Editor } from "./editor";
 import { dist, distToPolyline, roundTo, snapToGrid } from "./geometry";
-import { DEFAULT_HOLE_TEMPLATE, makeContour, makeHole, makeSlot, newId, type Contour, type Hole, type HoleDepthType, type HoleTemplate, type Slot } from "./model";
+import { DEFAULT_HOLE_TEMPLATE, makeContour, makeHole, makeNotch, makeSlot, newId, type NotchSide, type Contour, type Hole, type HoleDepthType, type HoleTemplate, type Slot } from "./model";
 import { hitSlot, slotOutline } from "./slot";
+import { notchRect, partBox } from "./notch";
+import { outerContour } from "./measure";
 import type { Point } from "./viewport";
 
-export type ToolId = "select" | "sketch" | "contour" | "rect" | "hole" | "slot";
+export type ToolId = "select" | "sketch" | "contour" | "rect" | "hole" | "slot" | "notch";
 
 export interface SnapResult {
   point: Point;
@@ -46,6 +48,7 @@ export class ToolContext {
     let best: Point | null = null;
     let bestD = r;
     for (const s of this.editor.project.shapes) {
+      if (s.kind === "notch") continue;
       const pts = s.kind === "contour" ? s.points : s.kind === "slot" ? [s.start, s.end] : [s.center];
       for (const q of pts) {
         if (ignore(q)) continue;
@@ -166,6 +169,9 @@ function translateItem(item: ReturnType<Editor["findItem"]>, dx: number, dy: num
   else if (item.kind === "hole") {
     item.center = mv(item.center);
     item.positionStatus = "estimated";
+  } else if (item.kind === "notch") {
+    item.offset = roundTo(item.offset + (item.side === "bottom" || item.side === "top" ? dx : dy));
+    item.positionStatus = "estimated";
   } else if (item.kind === "slot") {
     item.start = mv(item.start);
     item.end = mv(item.end);
@@ -183,6 +189,11 @@ export function hitTest(ctx: ToolContext, p: Point, r: number): string | null {
       if (Math.abs(d - s.diameter / 2) <= r || d <= r) return s.id;
     } else if (s.kind === "slot") {
       if (hitSlot(s, p, r)) return s.id;
+    } else if (s.kind === "notch") {
+      const oc = outerContour(ctx.editor.project);
+      if (!oc) continue;
+      const q = notchRect(partBox(oc), s);
+      if (p.x >= q.x0 - r && p.x <= q.x1 + r && p.y >= q.y0 - r && p.y <= q.y1 + r) return s.id;
     } else if (distToPolyline(p, s.points, s.closed) <= r) return s.id;
   }
   for (let i = sketch.length - 1; i >= 0; i--) {
@@ -471,6 +482,75 @@ export class SlotTool implements ToolHandler {
   }
 }
 
+/* ------------------------------------------------------------------ */
+/* Offene Nut vom Rand                                                 */
+/* ------------------------------------------------------------------ */
+export class NotchTool implements ToolHandler {
+  private start: Point | null = null;
+  private current: Point | null = null;
+  private hover: SnapResult | null = null;
+  constructor(private ctx: ToolContext) {}
+
+  activate(): void {
+    this.ctx.setHint("Zuerst rechts wählen, ob die Nut durchgeht. Dann ein Rechteck vom Rand ins Teil ziehen. Breite, Länge und Lage trägst du danach rechts ein.");
+  }
+  onDown(world: Point): void {
+    this.start = this.ctx.snap(world).point;
+    this.current = this.start;
+  }
+  onMove(world: Point): void {
+    this.hover = this.ctx.snap(world);
+    if (this.start) this.current = this.hover.point;
+    this.ctx.requestRender();
+  }
+  onUp(world: Point): void {
+    if (!this.start) return;
+    this.onMove(world);
+    const a = this.start, b = this.current ?? a;
+    this.start = this.current = null;
+    const oc = outerContour(this.ctx.editor.project);
+    if (!oc) {
+      this.ctx.setHint("Zeichne zuerst die Außenkontur. Eine offene Nut beginnt immer an deren Rand.");
+      this.ctx.requestRender();
+      return;
+    }
+    const x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x), y0 = Math.min(a.y, b.y), y1 = Math.max(a.y, b.y);
+    if ((x1 - x0) * this.ctx.canvas.viewport.scale < 6 || (y1 - y0) * this.ctx.canvas.viewport.scale < 6) {
+      this.ctx.setHint("Bitte ein Rechteck vom Rand ins Teil ziehen.");
+      this.ctx.requestRender();
+      return;
+    }
+    const box = partBox(oc);
+    // Seite: die Kante des umschreibenden Rechtecks, die der Nut am nächsten liegt
+    const cands: [NotchSide, number][] = [["bottom", Math.abs(y0 - box.y0)], ["top", Math.abs(y1 - box.y1)], ["left", Math.abs(x0 - box.x0)], ["right", Math.abs(x1 - box.x1)]];
+    const side = cands.sort((p, q) => p[1] - q[1])[0][0];
+    const horiz = side === "bottom" || side === "top";
+    const width = roundTo(horiz ? x1 - x0 : y1 - y0);
+    const length = roundTo(side === "bottom" ? y1 - box.y0 : side === "top" ? box.y1 - y0 : side === "left" ? x1 - box.x0 : box.x1 - x0);
+    const offset = roundTo(horiz ? x0 - box.x0 : y0 - box.y0);
+    if (!(length > 0)) {
+      this.ctx.setHint("Die Nut muss ins Teil hineinreichen.");
+      this.ctx.requestRender();
+      return;
+    }
+    const n = makeNotch(side, offset, width, length, this.ctx.slotDepthType);
+    this.ctx.editor.commit("Offene Nut zeichnen", (p) => p.shapes.push(n));
+    this.ctx.editor.select(n.id);
+  }
+  onCancel(): void {
+    this.start = this.current = null;
+    this.ctx.requestRender();
+  }
+  drawOverlay(g: SVGGElement): void {
+    if (this.start && this.current) {
+      const vp = this.ctx.canvas.viewport;
+      const a = vp.toScreen(this.start), b = vp.toScreen(this.current);
+      g.append(svgEl("rect", { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.abs(a.x - b.x), height: Math.abs(a.y - b.y), class: "preview-line" }));
+    }
+    drawSnapMarker(g, this.ctx, this.hover);
+  }
+}
+
 function drawSnapMarker(g: SVGGElement, ctx: ToolContext, s: SnapResult | null): void {
   if (!s || s.kind === "none") return;
   const p = ctx.canvas.viewport.toScreen(s.point);
@@ -478,4 +558,4 @@ function drawSnapMarker(g: SVGGElement, ctx: ToolContext, s: SnapResult | null):
   else g.append(svgEl("path", { d: `M${p.x - 5} ${p.y}H${p.x + 5}M${p.x} ${p.y - 5}V${p.y + 5}`, class: "snap-grid" }));
 }
 
-export type AnyTool = (SelectTool | SketchTool | ContourTool | RectTool | HoleTool | SlotTool) & { activate(): void; drawOverlay(g: SVGGElement): void };
+export type AnyTool = (SelectTool | SketchTool | ContourTool | RectTool | HoleTool | SlotTool | NotchTool) & { activate(): void; drawOverlay(g: SVGGElement): void };

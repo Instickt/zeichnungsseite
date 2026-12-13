@@ -101,6 +101,16 @@ export function parseProject(text: string): Project {
         depthType: s.depthType === "blind" ? "blind" : "through", depth: pos(s.depth), counterbore: cb, thread: th, ...extra,
       };
     }
+    if (s.kind === "notch") {
+      const pos = (v: unknown) => isNum(v) && v > 0;
+      if (!pos(s.width) || !pos(s.length)) throw new ProjectFileError(`${where}: offene Nut hat keine gültigen Maße.`);
+      const side = s.side === "top" || s.side === "left" || s.side === "right" ? s.side : "bottom";
+      return {
+        id: id(s.id, where), kind: "notch", origin: "user", side, offset: isNum(s.offset) ? s.offset : 0, width: s.width as number, length: s.length as number,
+        widthStatus: status(s.widthStatus), lengthStatus: status(s.lengthStatus), positionStatus: status(s.positionStatus),
+        depthType: s.depthType === "blind" ? "blind" : "through", depth: isNum(s.depth) && s.depth > 0 ? s.depth : null,
+      };
+    }
     if (s.kind === "slot") {
       if (!isNum(s.width) || s.width <= 0) throw new ProjectFileError(`${where}: Nut hat keine gültige Breite.`);
       return {

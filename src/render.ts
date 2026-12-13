@@ -4,6 +4,8 @@ import type { Editor } from "./editor";
 import { edgeLength, threadNominal } from "./measure";
 import { edgeCount, edgeEnds, slotLength } from "./model";
 import { slotDir, slotOutline } from "./slot";
+import { notchInnerMid, notchRect, partBox, rectPts } from "./notch";
+import { outerContour } from "./measure";
 import { signedArea } from "./geometry";
 import { cornerAt, outline } from "./corners";
 import type { Point } from "./viewport";
@@ -78,6 +80,17 @@ export function renderProject(canvas: DrawingCanvas, editor: Editor, fmt: (mm: n
           g.append(svgEl("circle", { cx: q.x, cy: q.y, r: 6, class: "handle" }));
         }
       }
+    } else if (s.kind === "notch") {
+      const oc = outerContour(editor.project);
+      if (!oc) continue;
+      const box = partBox(oc);
+      const r = notchRect(box, s);
+      g.append(svgEl("polygon", { points: ptsAttr(rectPts(r)), class: cls + " notch", "data-id": s.id }));
+      const okW = s.widthStatus === "confirmed", okL = s.lengthStatus === "confirmed";
+      const m = sp(notchInnerMid(box, s));
+      const t = svgEl("text", { x: m.x + 6, y: m.y - 6, class: `dim-label ${okW && okL ? "dim-ok" : "dim-est"}` });
+      t.textContent = `Nut ${okW ? "" : "≈ "}${fmt(s.width)} × ${okL ? "" : "≈ "}${fmt(s.length)}` + (s.depthType === "blind" ? (s.depth !== null ? ` · tief ${fmt(s.depth)}` : " · Tiefe fehlt") : "");
+      g.append(t);
     } else if (s.kind === "slot") {
       g.append(svgEl("polygon", { points: ptsAttr(slotOutline(s)), class: cls, "data-id": s.id }));
       const a = sp(s.start), b = sp(s.end);

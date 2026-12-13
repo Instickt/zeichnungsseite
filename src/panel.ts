@@ -4,7 +4,7 @@
  */
 import type { Editor } from "./editor";
 import { edgeLength, findIssues, holeOffset, setSlotPosition, slotOffset, holeTemplateOf, setEdgeLength, setHoleDiameter, setHolePosition, setHoleType, threadNominal, type Issue } from "./measure";
-import { CORNER_LABEL, edgeCount, holeKindLabel, slotLength, type Contour, type Corner, type Hole, type HoleDepthType, type HoleTemplate, type Slot } from "./model";
+import { CORNER_LABEL, NOTCH_SIDE_LABEL, edgeCount, type Notch, type NotchSide, holeKindLabel, slotLength, type Contour, type Corner, type Hole, type HoleDepthType, type HoleTemplate, type Slot } from "./model";
 import { SLOT_DEPTH_LABEL, isSlotAxisAligned, setSlotLength, setSlotWidth } from "./slot";
 import { cornerAt } from "./corners";
 import { formatLength, fromMm, parseLength, type Unit } from "./units";
@@ -62,8 +62,9 @@ export class Panel {
     const { editor } = this.env;
     const item = editor.findItem(editor.selection);
     this.selectionHost.replaceChildren();
-    if (item && item.kind !== "stroke" && item.kind !== "slot" && item.origin === "suggestion") this.selectionHost.append(this.suggestionSection(item));
-    else if (item?.kind !== "slot" && this.env.isSlotTool()) this.selectionHost.append(this.slotTypeSection());
+    if (item && item.kind !== "stroke" && item.kind !== "slot" && item.kind !== "notch" && item.origin === "suggestion") this.selectionHost.append(this.suggestionSection(item));
+    else if (item?.kind !== "slot" && item?.kind !== "notch" && this.env.isSlotTool()) this.selectionHost.append(this.slotTypeSection());
+    else if (item?.kind === "notch") this.selectionHost.append(this.notchSection(item));
     else if (item?.kind === "slot") this.selectionHost.append(this.slotSection(item));
     else if (item?.kind !== "hole" && this.env.isHoleTool()) this.selectionHost.append(this.holeTypeSection(this.env.getHoleTemplate(), (t) => { this.env.setHoleTemplate(t); this.render(); }, "Bohrungsart wählen", "Gilt für die nächsten Bohrungen, die du zeichnest. Danach den Mittelpunkt antippen und nach außen ziehen."));
     else if (item?.kind === "contour") this.selectionHost.append(this.contourSection(item));
@@ -349,6 +350,66 @@ export class Panel {
           slot.depth !== null ? h("span", { class: "badge badge-ok", text: "bestätigt" }) : h("span", { class: "badge badge-missing", text: "fehlt" })), err));
     }
     if (!isSlotAxisAligned(slot)) sec.append(h("p", { class: "help", text: "Die Nut liegt schräg. Ihr Winkel lässt sich noch nicht bemaßen; zeichne sie am besten waagrecht oder senkrecht." }));
+    return sec;
+  }
+
+  /* ---------------- Offene Nut ---------------- */
+  private notchSection(n: Notch): HTMLElement {
+    const unit = this.env.getUnit();
+    const { editor } = this.env;
+    const find = (p: { shapes: { id: string }[] }) => p.shapes.find((x) => x.id === n.id) as Notch;
+    const sec = h("section", { class: "panel-section" }, h("h2", { text: `Offene Nut (${SLOT_DEPTH_LABEL[n.depthType]})` }));
+    sec.append(this.depthTypeChooser("nt-sel", n.depthType, (t) =>
+      editor.commit(`Offene Nut: ${SLOT_DEPTH_LABEL[t]}`, (p) => { const s = find(p); s.depthType = t; if (t === "through") s.depth = null; })));
+    const sideSel = h("select", { id: "notch-side" });
+    for (const sd of ["bottom", "top", "left", "right"] as const) {
+      const o = h("option", { value: sd, text: `offen nach ${NOTCH_SIDE_LABEL[sd]}` });
+      o.selected = n.side === sd;
+      sideSel.append(o);
+    }
+    sideSel.addEventListener("change", () => editor.commit("Seite der offenen Nut", (p) => { const s = find(p); s.side = sideSel.value as NotchSide; s.positionStatus = "estimated"; }));
+    sec.append(h("div", { class: "edge-item" }, h("div", { class: "edge-row" }, h("label", { for: "notch-side", text: "Rand" }), sideSel)));
+
+    const horiz = n.side === "bottom" || n.side === "top";
+    const row = (id: string, label: string, value: number, confirmed: boolean, apply: (s: Notch, mm: number) => string | null, help = "") => {
+      const inp = h("input", { id, inputmode: "decimal", autocomplete: "off", placeholder: `≈ ${num(value, unit)}` });
+      if (confirmed) inp.value = num(value, unit);
+      const err = h("div", { class: "field-error", role: "alert" });
+      const run = (mm?: number) => {
+        let v = mm;
+        if (v === undefined) {
+          const r = parseLength(inp.value, unit);
+          if (!r.ok) return void (err.textContent = r.error);
+          v = r.mm;
+        }
+        const val = v;
+        const msg = apply(structuredClone(editor.findItem(n.id) as Notch), val);
+        if (msg) return void (err.textContent = msg);
+        editor.commit(`${label} = ${formatLength(val, unit)}`, (p) => void apply(find(p), val));
+      };
+      inp.addEventListener("keydown", (e) => e.key === "Enter" && run());
+      const set = h("button", { type: "button", text: "Setzen" });
+      set.addEventListener("click", () => run());
+      const actions = h("div", { class: "edge-actions" }, set);
+      if (!confirmed) {
+        const b = h("button", { type: "button", text: `≈ ${formatLength(value, unit)} übernehmen` });
+        b.addEventListener("click", () => run(value));
+        actions.append(b);
+      }
+      const item = h("div", { class: "edge-item" + (confirmed ? " is-confirmed" : "") },
+        h("div", { class: "edge-row" }, h("label", { for: id, text: label }), inp, h("span", { class: "unit", text: unit }), statusBadge(confirmed ? "confirmed" : "estimated")));
+      if (help) item.append(h("p", { class: "help", text: help }));
+      item.append(actions, err);
+      return item;
+    };
+    const positive = (msg: string) => (mm: number) => (mm > 0 ? null : msg);
+    sec.append(row("notch-w", "Breite", n.width, n.widthStatus === "confirmed", (s, mm) => positive("Die Breite muss größer als 0 sein.")(mm) ?? ((s.width = mm), (s.widthStatus = "confirmed"), null), "Entlang der Kante gemessen."));
+    sec.append(row("notch-l", "Länge", n.length, n.lengthStatus === "confirmed", (s, mm) => positive("Die Länge muss größer als 0 sein.")(mm) ?? ((s.length = mm), (s.lengthStatus = "confirmed"), null), "Von der Kante ins Teil hinein gemessen."));
+    sec.append(row("notch-o", horiz ? "Abstand von links" : "Abstand von unten", n.offset, n.positionStatus === "confirmed", (s, mm) => (mm >= 0 ? ((s.offset = mm), (s.positionStatus = "confirmed"), null) : "Der Abstand darf nicht negativ sein."),
+      `Lage der ${horiz ? "linken" : "unteren"} Flanke, gemessen von der linken unteren Ecke der Außenkontur.`));
+    if (n.depthType === "blind") {
+      sec.append(row("notch-depth", "Nuttiefe", n.depth ?? 0, n.depth !== null, (s, mm) => positive("Der Wert muss größer als 0 sein.")(mm) ?? ((s.depth = mm), null)));
+    }
     return sec;
   }
 

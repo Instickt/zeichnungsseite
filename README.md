@@ -24,7 +24,13 @@ technische Zeichnung als PDF oder SVG.
 ## Was die Anwendung kann (MVP)
 
 - **Zeichenfläche** mit Maus, Stift und Touch: Zoom (Mausrad, Knöpfe, zwei Finger), Verschieben, Raster, Einrasten.
-- **Werkzeuge:** Freihand-Skizze, Kontur (Eckpunkte antippen), Rechteck, Bohrung.
+- **Werkzeuge:** Freihand-Skizze, Kontur (Eckpunkte antippen), Rechteck, Bohrung, Nut, offene Nut.
+- **Fasen und Radien:** Kontur auswählen, im rechten Bereich je Ecke (E1, E2 …) „Fase“ oder „Radius“
+  wählen und das Maß eingeben. Beschriftung z. B. „5×45°“ oder „R10“. Zu große Werte werden gemeldet.
+- **Nut mit runden Enden** (Werkzeug „Nut“, Taste N): vom einen Rundungsmittelpunkt zum anderen ziehen,
+  danach Breite, Gesamtlänge und Lage bestätigen. Durchgehend oder mit Tiefe.
+- **Offene Nut vom Rand** (Werkzeug „Offene Nut“, Taste O): Rechteck vom Rand ins Teil ziehen, danach
+  Breite, Länge und Lage bestätigen. Durchgehend (wird aus der Kontur ausgeschnitten) oder mit Tiefe.
 - **Bohrungsarten** (Auswahl rechts, bevor man die Bohrung zeichnet): Durchgangsbohrung oder
   Sacklochbohrung, jeweils optional mit Flachsenkung und/oder Gewinde. Tiefen, Senkmaße,
   Gewindebezeichnung und Kernlochdurchmesser gibt der Nutzer ein – die App ergänzt keine Tabellenwerte. Auswählen, Verschieben,
@@ -199,7 +205,11 @@ sich über „Neu“ oder das Löschen der Website-Daten im Browser entfernen.
   kleine **3D-Ansicht**. Die 3D-Ansicht dient nur der Veranschaulichung und ist nicht bemaßt.
   Ohne Dicke gibt es keine Seitenansichten (die Dicke wird nie geschätzt). Bohrungsspitzen
   (Bohrerspitzenwinkel) werden nicht gezeichnet, weil die App keinen Winkel annimmt.
-- Nicht unterstützt: frei wählbare Ansichten, Schnitte, Bögen/Radien, Langlöcher, Kegelsenkungen,
+- Radien gibt es nur an Konturecken; frei gezeichnete Bögen nicht. Nuten liegen waagrecht oder senkrecht
+  (schräge Nuten werden gezeichnet, ihr Winkel aber nicht bemaßt). Offene Nuten beginnen am
+  umschreibenden Rechteck der Kontur. Bei Fasen und Radien beziehen sich die Längenmaße auf die
+  gedachten scharfen Ecken (schmale Hilfslinien).
+- Nicht unterstützt: frei wählbare Ansichten, Schnitte, freie Bögen, Kegelsenkungen,
   Passungen, Form- und Lagetoleranzen, Oberflächenangaben, Baugruppen.
 - Bohrungen werden in der Draufsicht beschriftet; Tiefen, Senkungen und Gewinde stehen als
   Klartext an der Hinweislinie (z. B. „M8 Gewindetiefe 12“, „Flachsenkung Ø15 tief 9“). Diese
@@ -228,6 +238,7 @@ sich über „Neu“ oder das Löschen der Website-Daten im Browser entfernen.
 | `src/recognize.ts` | lokale Skizzenerkennung |
 | `src/sheet.ts`, `src/sheetSvg.ts`, `src/status.ts` | Zeichnungsblatt, Bemaßung, Status |
 | `src/views.ts` | Vorder- und Seitenansicht, kleine 3D-Ansicht |
+| `src/corners.ts`, `src/slot.ts`, `src/notch.ts` | Fasen/Radien, Nut, offene Nut |
 | `src/watermark.ts`, `src/exporter.ts` | Wasserzeichen, PDF/SVG-Export und Prüfung |
 | `src/storage.ts` | Projektdatei und automatische Sicherung |
 | `betreiber.html`, `src/betreiber.ts` | Betreiber-Seite (nur lokal) |

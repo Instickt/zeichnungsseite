@@ -25,6 +25,8 @@ export interface EdgeViewInput {
   smooth?: boolean[];
   holes: Hole[];
   slots?: Slot[];
+  /** Nicht durchgehende offene Nuten (Rechteck in Weltkoordinaten, Tiefe) */
+  grooves?: { rect: { x0: number; y0: number; x1: number; y1: number }; depth: number | null }[];
   /** Plattendicke (mm) */
   t: number;
   /**
@@ -123,6 +125,19 @@ export function edgeView(v: EdgeViewInput): Primitive[] {
     const centers = Math.abs(s.start[axis] - s.end[axis]) < EPS ? [s.start[axis]] : [s.start[axis], s.end[axis]];
     for (const u0 of centers) line(u0, t + 2, u0, zEnd - 2, "center");
   }
+  // offene Nuten mit Tiefe: sichtbar, wenn die Nut zum Betrachter hin offen ist
+  for (const g of v.grooves ?? []) {
+    if (g.depth === null) continue;
+    const d = Math.min(g.depth, t);
+    const a = Math.max(axis === "x" ? g.rect.x0 : g.rect.y0, uMin), b = Math.min(axis === "x" ? g.rect.x1 : g.rect.y1, uMax);
+    if (b - a < EPS) continue;
+    const wMin = axis === "x" ? g.rect.y0 : g.rect.x0;
+    const visible = wMin <= nearestDepth(contour, axis, (a + b) / 2) + 1e-3;
+    const kind = visible ? "thick" : "hidden";
+    line(a, t, a, t - d, kind);
+    line(b, t, b, t - d, kind);
+    line(a, t - d, b, t - d, kind);
+  }
   return prim;
 }
 
@@ -142,7 +157,7 @@ function iso(x: number, y: number, z: number): { sx: number; sy: number } {
 
 export const ISO_COLORS = { top: "#e8ecf1", front: "#c5ccd6", side: "#a9b3c1", hole: "#3d4652", counterbore: "#6b7684" };
 
-export function isoView(contourIn: Point[], holes: Hole[], t: number, box: IsoBox, smoothIn: boolean[] = [], slots: Slot[] = []): Primitive[] {
+export function isoView(contourIn: Point[], holes: Hole[], t: number, box: IsoBox, smoothIn: boolean[] = [], slots: Slot[] = [], grooves: Point[][] = []): Primitive[] {
   const prim: Primitive[] = [];
   const ccw = signedArea(contourIn) >= 0;
   const contour = ccw ? contourIn : [...contourIn].reverse(); // gegen den Uhrzeigersinn
@@ -202,6 +217,7 @@ export function isoView(contourIn: Point[], holes: Hole[], t: number, box: IsoBo
       const a = (i / 36) * Math.PI * 2;
       return P(c.x + r * Math.cos(a), c.y + r * Math.sin(a), t);
     });
+  for (const g of grooves) prim.push({ t: "polygon", pts: g.map((q) => P(q.x, q.y, t)), kind: "thin", fill: ISO_COLORS.counterbore });
   for (const s of slots) prim.push({ t: "polygon", pts: slotOutline(s).map((q) => P(q.x, q.y, t)), kind: "thin", fill: ISO_COLORS.hole });
   for (const h of holes) {
     if (h.counterbore?.diameter) prim.push({ t: "polygon", pts: ellipse(h.center, h.counterbore.diameter / 2), kind: "thin", fill: ISO_COLORS.counterbore });

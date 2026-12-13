@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync, writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 
-const ALLOWED = ["MIT", "Apache-2.0", "(MPL-2.0 OR Apache-2.0)", "(MIT AND Zlib)", "MIT OR SEE LICENSE IN FEEL-FREE.md", "BSD-2-Clause", "BSD-3-Clause", "ISC", "0BSD"];
+const ALLOWED = ["MIT", "Apache-2.0", "(MPL-2.0 OR Apache-2.0)", "(MIT AND Zlib)", "MIT OR SEE LICENSE IN FEEL-FREE.md", "BSD-2-Clause", "BSD-3-Clause", "ISC", "0BSD", "Unlicense"]; // Unlicense = gemeinfrei (robust-predicates)
 const dirs = execFileSync("npm", ["ls", "--omit=dev", "--all", "--parseable"], { encoding: "utf8" }).trim().split("\n").slice(1);
 const seen = new Set();
 let out = "Lizenzhinweise für Pakete, die in dieser Anwendung enthalten sind\n=================================================================\n";
