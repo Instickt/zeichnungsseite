@@ -86,22 +86,23 @@ export function clamp(v: number, min: number, max: number): number {
 }
 
 /**
- * Wählt einen Rasterabstand (mm) aus der Reihe 1–2–5, sodass die Linien
- * auf dem Bildschirm mindestens `minPx` Pixel auseinanderliegen.
+ * Wählt einen Rasterabstand aus der Reihe 1–2–5 (in der gewählten Einheit),
+ * sodass die Linien auf dem Bildschirm mindestens `minPx` Pixel auseinanderliegen.
+ * Rückgabe in mm. `mmPerUnit` = 1 für mm, 10 für cm, 25,4 für Zoll.
  */
-export function gridStep(scale: number, minPx = 12): number {
+export function gridStep(scale: number, minPx = 12, mmPerUnit = 1): number {
   const steps = [1, 2, 5];
-  let magnitude = 0.1;
+  let magnitude = 0.001;
   for (let i = 0; i < 40; i++) {
     for (const s of steps) {
-      const step = s * magnitude;
-      if (step * scale >= minPx) return roundNice(step);
+      const stepUnit = roundNice(s * magnitude);
+      if (stepUnit * mmPerUnit * scale >= minPx) return stepUnit * mmPerUnit;
     }
     magnitude *= 10;
   }
-  return 1000;
+  return 1000 * mmPerUnit;
 }
 
 function roundNice(v: number): number {
-  return Math.round(v * 1000) / 1000;
+  return Math.round(v * 1e6) / 1e6;
 }

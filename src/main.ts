@@ -1,34 +1,124 @@
 import "./style.css";
 import { DrawingCanvas } from "./canvas";
-import { UNITS, formatLength, type Unit } from "./units";
+import { Editor } from "./editor";
+import { bounds } from "./geometry";
+import { renderProject } from "./render";
+import { ContourTool, HoleTool, RectTool, SelectTool, SketchTool, ToolContext, type AnyTool, type ToolId } from "./tools";
+import { UNITS, formatLength, mmPerUnit, type Unit } from "./units";
+import type { Point } from "./viewport";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 const canvas = new DrawingCanvas($("canvas-host"));
+const editor = new Editor();
 let unit: Unit = "mm";
 
-// Startansicht: Bereich 0..200 x 0..150 mm sichtbar
-function resetView() {
-  canvas.viewport.fitRect(-10, -10, 200, 150);
+const hint = $("hint");
+const ctx = new ToolContext(editor, canvas, (t) => (hint.textContent = t), () => renderAll());
+
+const tools: Record<ToolId, AnyTool> = {
+  select: new SelectTool(ctx),
+  sketch: new SketchTool(ctx),
+  contour: new ContourTool(ctx),
+  rect: new RectTool(ctx),
+  hole: new HoleTool(ctx),
+};
+let currentTool: ToolId = "select";
+
+function setTool(id: ToolId) {
+  canvas.tool?.onCancel();
+  currentTool = id;
+  canvas.tool = tools[id];
+  tools[id].activate();
+  for (const b of document.querySelectorAll<HTMLButtonElement>("[data-tool]")) {
+    b.setAttribute("aria-pressed", String(b.dataset.tool === id));
+  }
+  $("contour-actions").hidden = id !== "contour";
+  renderAll();
+}
+for (const b of document.querySelectorAll<HTMLButtonElement>("[data-tool]")) {
+  b.addEventListener("click", () => setTool(b.dataset.tool as ToolId));
+}
+
+function renderAll() {
+  renderProject(canvas, editor);
+  const ov = canvas.overlayLayer;
+  ov.replaceChildren();
+  tools[currentTool].drawOverlay(ov);
+  updateButtons();
+}
+canvas.onViewChange = () => {
+  renderAll();
+  updateZoomStatus();
+};
+editor.subscribe(renderAll);
+
+function updateButtons() {
+  const undo = $<HTMLButtonElement>("btn-undo");
+  const redo = $<HTMLButtonElement>("btn-redo");
+  undo.disabled = !editor.canUndo();
+  redo.disabled = !editor.canRedo();
+  undo.title = editor.canUndo() ? `Rückgängig: ${editor.undoLabel()} (Strg+Z)` : "Nichts rückgängig zu machen";
+  redo.title = editor.canRedo() ? `Wiederholen: ${editor.redoLabel()} (Strg+Y)` : "Nichts zu wiederholen";
+  $<HTMLButtonElement>("btn-delete").disabled = !editor.selection;
+}
+
+// Ansicht
+function fitAll() {
+  const pts: Point[] = [];
+  for (const s of editor.project.shapes) {
+    if (s.kind === "contour") pts.push(...s.points);
+    else pts.push({ x: s.center.x - s.diameter / 2, y: s.center.y - s.diameter / 2 }, { x: s.center.x + s.diameter / 2, y: s.center.y + s.diameter / 2 });
+  }
+  for (const st of editor.project.sketch) pts.push(...st.points);
+  const b = bounds(pts);
+  if (b) canvas.viewport.fitRect(b.minX, b.minY, b.maxX, b.maxY, 60);
+  else canvas.viewport.fitRect(-10, -10, 200, 150);
   canvas.render();
 }
-resetView();
 
-// Einheiten-Auswahl
+$("btn-zoom-in").addEventListener("click", () => canvas.zoomBy(1.25));
+$("btn-zoom-out").addEventListener("click", () => canvas.zoomBy(0.8));
+$("btn-fit").addEventListener("click", fitAll);
+$<HTMLInputElement>("chk-grid").addEventListener("change", (e) => {
+  canvas.showGrid = (e.target as HTMLInputElement).checked;
+  canvas.render();
+});
+$<HTMLInputElement>("chk-snap").addEventListener("change", (e) => {
+  ctx.snapEnabled = (e.target as HTMLInputElement).checked;
+});
+
+// Bearbeiten
+$("btn-undo").addEventListener("click", () => editor.undo());
+$("btn-redo").addEventListener("click", () => editor.redo());
+$("btn-delete").addEventListener("click", () => editor.deleteSelected());
+$("btn-contour-close").addEventListener("click", () => (tools.contour as ContourTool).finish());
+$("btn-contour-back").addEventListener("click", () => (tools.contour as ContourTool).removeLast());
+
+// Einheiten
 const selUnit = $<HTMLSelectElement>("sel-unit");
 for (const u of UNITS) selUnit.append(new Option(u.label, u.id));
 selUnit.value = unit;
 selUnit.addEventListener("change", () => {
   unit = selUnit.value as Unit;
-  updateZoomStatus();
+  canvas.gridUnitMm = mmPerUnit(unit);
+  canvas.render();
 });
 
-$("btn-zoom-in").addEventListener("click", () => canvas.zoomBy(1.25));
-$("btn-zoom-out").addEventListener("click", () => canvas.zoomBy(0.8));
-$("btn-fit").addEventListener("click", resetView);
-$<HTMLInputElement>("chk-grid").addEventListener("change", (e) => {
-  canvas.showGrid = (e.target as HTMLInputElement).checked;
-  canvas.render();
+// Tastatur
+const keyTools: Record<string, ToolId> = { v: "select", s: "sketch", k: "contour", r: "rect", b: "hole" };
+window.addEventListener("keydown", (ev) => {
+  const target = ev.target as HTMLElement;
+  if (target.matches("input, select, textarea")) return;
+  const mod = ev.ctrlKey || ev.metaKey;
+  const key = ev.key.toLowerCase();
+  if (mod && key === "z" && !ev.shiftKey) { ev.preventDefault(); editor.undo(); }
+  else if (mod && (key === "y" || (key === "z" && ev.shiftKey))) { ev.preventDefault(); editor.redo(); }
+  else if (key === "delete" || (key === "backspace" && currentTool !== "contour")) { ev.preventDefault(); editor.deleteSelected(); }
+  else if (key === "backspace" && currentTool === "contour") { ev.preventDefault(); (tools.contour as ContourTool).removeLast(); }
+  else if (key === "escape") { canvas.tool?.onCancel(); editor.select(null); }
+  else if (key === "enter" && currentTool === "contour") (tools.contour as ContourTool).finish();
+  else if (!mod && keyTools[key]) setTool(keyTools[key]);
 });
 
 // Statuszeile
@@ -40,8 +130,9 @@ canvas.onCursor = (p) => {
 function updateZoomStatus() {
   statusZoom.textContent = `Raster: ${formatLength(canvas.currentGridStep(), unit)}`;
 }
-canvas.onViewChange = updateZoomStatus;
-updateZoomStatus();
 
-// Für automatische Tests zugänglich machen (keine Daten, nur Zustand der Ansicht)
-(window as unknown as { __app: unknown }).__app = { canvas };
+setTool("select");
+fitAll();
+
+// Für automatische Tests zugänglich (nur Zustand im Browser, nichts wird gesendet)
+(window as unknown as { __app: unknown }).__app = { canvas, editor, setTool };

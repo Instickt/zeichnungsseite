@@ -36,3 +36,11 @@ describe("Ansicht", () => {
     expect(gridStep(0.5)).toBe(50);
   });
 });
+
+describe("Raster in Zoll", () => {
+  it("nutzt Zoll-Schritte (0,1 in = 2,54 mm)", () => {
+    // 4 px/mm: 0,1 in = 10,16 px < 12, 0,2 in = 20,32 px -> 0,2 in
+    expect(gridStep(4, 12, 25.4)).toBeCloseTo(5.08, 9);
+    expect(gridStep(5, 12, 25.4)).toBeCloseTo(2.54, 9);
+  });
+});

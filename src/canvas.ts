@@ -32,6 +32,8 @@ export class DrawingCanvas {
   readonly overlayLayer: SVGGElement;
 
   showGrid = true;
+  /** mm pro Einheit des Rasters (1 = mm, 10 = cm, 25,4 = Zoll) */
+  gridUnitMm = 1;
   /** Aktives Werkzeug; null = nur Ansicht verschieben */
   tool: ToolHandler | null = null;
 
@@ -60,7 +62,15 @@ export class DrawingCanvas {
 
   resize(): void {
     const r = this.host.getBoundingClientRect();
+    // Linke obere Ecke festhalten, damit die Zeichnung beim Ändern der
+    // Fenstergröße (z. B. mehrzeiliger Hinweistext) nicht springt.
+    const topLeft = this.viewport.toWorld({ x: 0, y: 0 });
     this.viewport.setSize(Math.max(r.width, 1), Math.max(r.height, 1));
+    const after = this.viewport.toWorld({ x: 0, y: 0 });
+    this.viewport.center = {
+      x: this.viewport.center.x + (topLeft.x - after.x),
+      y: this.viewport.center.y + (topLeft.y - after.y),
+    };
     this.svg.setAttribute("width", String(this.viewport.width));
     this.svg.setAttribute("height", String(this.viewport.height));
     this.render();
@@ -78,7 +88,7 @@ export class DrawingCanvas {
 
   /** Aktueller Rasterabstand in mm (auch fürs Einrasten verwendet). */
   currentGridStep(): number {
-    return gridStep(this.viewport.scale);
+    return gridStep(this.viewport.scale, 12, this.gridUnitMm);
   }
 
   private renderGrid(): void {

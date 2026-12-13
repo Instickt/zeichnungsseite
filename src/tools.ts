@@ -1,0 +1,409 @@
+/**
+ * Zeichenwerkzeuge. Jedes Werkzeug bekommt Zeiger-Ereignisse in mm-Koordinaten
+ * und ändert das Projekt ausschließlich über den Editor (damit Rückgängig funktioniert).
+ */
+import type { DrawingCanvas, ToolHandler } from "./canvas";
+import { svgEl } from "./canvas";
+import type { Editor } from "./editor";
+import { dist, distToPolyline, roundTo, snapToGrid } from "./geometry";
+import { makeContour, makeHole, newId, type Contour, type Hole } from "./model";
+import type { Point } from "./viewport";
+
+export type ToolId = "select" | "sketch" | "contour" | "rect" | "hole";
+
+export interface SnapResult {
+  point: Point;
+  kind: "vertex" | "grid" | "none";
+}
+
+/** Gemeinsamer Kontext für alle Werkzeuge. */
+export class ToolContext {
+  snapEnabled = true;
+  constructor(
+    public editor: Editor,
+    public canvas: DrawingCanvas,
+    public setHint: (text: string) => void,
+    public requestRender: () => void,
+  ) {}
+
+  /** Toleranz für Treffer und Fang: 10 Bildschirm-Pixel, umgerechnet in mm. */
+  pickRadius(): number {
+    return 10 / this.canvas.viewport.scale;
+  }
+
+  /**
+   * Einrasten: zuerst auf vorhandene Eckpunkte/Bohrungsmitten, sonst aufs Raster.
+   * `ignore` = Punkte, die nicht als Fangpunkt gelten (z. B. der gerade gezogene Punkt).
+   */
+  snap(p: Point, ignore: (pt: Point) => boolean = () => false): SnapResult {
+    if (!this.snapEnabled) return { point: p, kind: "none" };
+    const r = this.pickRadius();
+    let best: Point | null = null;
+    let bestD = r;
+    for (const s of this.editor.project.shapes) {
+      const pts = s.kind === "contour" ? s.points : [s.center];
+      for (const q of pts) {
+        if (ignore(q)) continue;
+        const d = dist(p, q);
+        if (d < bestD) {
+          bestD = d;
+          best = q;
+        }
+      }
+    }
+    if (best) return { point: { ...best }, kind: "vertex" };
+    return { point: snapToGrid(p, this.canvas.currentGridStep()), kind: "grid" };
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Auswählen / Verschieben / Eckpunkte ziehen                          */
+/* ------------------------------------------------------------------ */
+export class SelectTool implements ToolHandler {
+  private drag:
+    | { type: "move"; id: string; start: Point; last: Point; moved: boolean }
+    | { type: "vertex"; id: string; index: number; moved: boolean }
+    | { type: "pan"; lastScreen: Point }
+    | null = null;
+
+  constructor(private ctx: ToolContext) {}
+
+  activate(): void {
+    this.ctx.setHint("Element antippen zum Auswählen. Ziehen verschiebt es. Eckpunkte einer ausgewählten Kontur lassen sich einzeln ziehen. Ziehen auf leerer Fläche verschiebt die Ansicht.");
+  }
+
+  onDown(world: Point, ev: PointerEvent): void {
+    const { editor } = this.ctx;
+    const r = this.ctx.pickRadius() * (ev.pointerType === "touch" ? 2 : 1);
+    // 1. Eckpunkt der aktuell ausgewählten Kontur?
+    const sel = editor.findItem(editor.selection);
+    if (sel && sel.kind === "contour") {
+      const idx = sel.points.findIndex((p) => dist(p, world) <= r);
+      if (idx >= 0) {
+        editor.beginLive();
+        this.drag = { type: "vertex", id: sel.id, index: idx, moved: false };
+        return;
+      }
+    }
+    // 2. Irgendein Element?
+    const hit = hitTest(this.ctx, world, r);
+    if (hit) {
+      editor.select(hit);
+      editor.beginLive();
+      const start = this.ctx.snap(world).point;
+      this.drag = { type: "move", id: hit, start, last: start, moved: false };
+      return;
+    }
+    // 3. Leere Fläche: Auswahl aufheben und Ansicht verschieben
+    editor.select(null);
+    this.drag = { type: "pan", lastScreen: this.ctx.canvas.viewport.toScreen(world) };
+  }
+
+  onMove(world: Point): void {
+    const d = this.drag;
+    if (!d) return;
+    const { editor } = this.ctx;
+    if (d.type === "pan") {
+      const s = this.ctx.canvas.viewport.toScreen(world);
+      this.ctx.canvas.viewport.panBy(s.x - d.lastScreen.x, s.y - d.lastScreen.y);
+      // nach dem Verschieben liegt derselbe Bildschirmpunkt wieder unter dem Finger
+      d.lastScreen = s;
+      this.ctx.canvas.render();
+      return;
+    }
+    const item = editor.findItem(d.id);
+    if (!item) return;
+    if (d.type === "vertex" && item.kind === "contour") {
+      const original = item.points[d.index];
+      const p = this.ctx.snap(world, (q) => q === original).point;
+      if (p.x === original.x && p.y === original.y) return;
+      item.points[d.index] = p;
+      // Angrenzende Kanten ändern ihre Länge -> nicht mehr bestätigt
+      const n = item.points.length;
+      const prev = item.closed ? (d.index - 1 + n) % n : d.index - 1;
+      if (prev >= 0) item.edgeStatus[prev] = "estimated";
+      if (d.index < item.edgeStatus.length) item.edgeStatus[d.index] = "estimated";
+      d.moved = true;
+      editor.notify();
+      return;
+    }
+    if (d.type === "move") {
+      const p = this.ctx.snap(world).point;
+      const dx = roundTo(p.x - d.last.x);
+      const dy = roundTo(p.y - d.last.y);
+      if (dx === 0 && dy === 0) return;
+      translateItem(item, dx, dy);
+      d.last = p;
+      d.moved = true;
+      editor.notify();
+    }
+  }
+
+  onUp(): void {
+    const d = this.drag;
+    this.drag = null;
+    if (!d || d.type === "pan") return;
+    this.ctx.editor.endLive(d.type === "vertex" ? "Eckpunkt verschieben" : "Verschieben", d.moved);
+  }
+
+  onCancel(): void {
+    if (this.drag && this.drag.type !== "pan") this.ctx.editor.cancelLive();
+    this.drag = null;
+  }
+
+  drawOverlay(): void {}
+}
+
+function translateItem(item: ReturnType<Editor["findItem"]>, dx: number, dy: number): void {
+  if (!item) return;
+  const mv = (p: Point) => ({ x: roundTo(p.x + dx), y: roundTo(p.y + dy) });
+  if (item.kind === "contour" || item.kind === "stroke") item.points = item.points.map(mv);
+  else if (item.kind === "hole") {
+    item.center = mv(item.center);
+    item.positionStatus = "estimated";
+  }
+}
+
+/** Liefert die id des obersten Elements in der Nähe von `p` (Formen vor Skizze). */
+export function hitTest(ctx: ToolContext, p: Point, r: number): string | null {
+  const { shapes, sketch } = ctx.editor.project;
+  for (let i = shapes.length - 1; i >= 0; i--) {
+    const s = shapes[i];
+    if (s.kind === "hole") {
+      const d = dist(p, s.center);
+      if (Math.abs(d - s.diameter / 2) <= r || d <= r) return s.id;
+    } else if (distToPolyline(p, s.points, s.closed) <= r) return s.id;
+  }
+  for (let i = sketch.length - 1; i >= 0; i--) {
+    if (distToPolyline(p, sketch[i].points, false) <= r) return sketch[i].id;
+  }
+  return null;
+}
+
+/* ------------------------------------------------------------------ */
+/* Freihand-Skizze                                                     */
+/* ------------------------------------------------------------------ */
+export class SketchTool implements ToolHandler {
+  private points: Point[] | null = null;
+  constructor(private ctx: ToolContext) {}
+
+  activate(): void {
+    this.ctx.setHint("Frei skizzieren wie mit einem Stift. Die Skizze bleibt unverändert als eigene Ebene erhalten.");
+  }
+  onDown(world: Point): void {
+    this.points = [world];
+  }
+  onMove(world: Point): void {
+    if (!this.points) return;
+    const last = this.points[this.points.length - 1];
+    if (dist(last, world) * this.ctx.canvas.viewport.scale < 2) return; // weniger als 2 px: ignorieren
+    this.points.push(world);
+    this.ctx.requestRender();
+  }
+  onUp(world: Point): void {
+    if (!this.points) return;
+    this.onMove(world);
+    const pts = this.points;
+    this.points = null;
+    if (pts.length < 2) {
+      this.ctx.requestRender();
+      return;
+    }
+    this.ctx.editor.commit("Skizzieren", (p) => {
+      p.sketch.push({ id: newId("s"), kind: "stroke", points: pts.map((q) => ({ x: roundTo(q.x, 3), y: roundTo(q.y, 3) })) });
+    });
+  }
+  onCancel(): void {
+    this.points = null;
+    this.ctx.requestRender();
+  }
+  drawOverlay(g: SVGGElement): void {
+    if (!this.points || this.points.length < 2) return;
+    const vp = this.ctx.canvas.viewport;
+    g.append(svgEl("polyline", { points: this.points.map((p) => { const s = vp.toScreen(p); return `${s.x},${s.y}`; }).join(" "), class: "sketch-stroke" }));
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Kontur (Polygonzug)                                                 */
+/* ------------------------------------------------------------------ */
+export class ContourTool implements ToolHandler {
+  points: Point[] = [];
+  private hover: SnapResult | null = null;
+  constructor(private ctx: ToolContext) {}
+
+  activate(): void {
+    this.points = [];
+    this.ctx.setHint("Eckpunkte nacheinander antippen. Zum Schließen den ersten Punkt erneut antippen oder „Kontur schließen“ wählen. Esc bricht ab, Rücktaste entfernt den letzten Punkt.");
+  }
+  onDown(): void {}
+  onMove(world: Point): void {
+    this.hover = this.ctx.snap(world);
+    this.ctx.requestRender();
+  }
+  onUp(world: Point): void {
+    const s = this.ctx.snap(world);
+    const p = s.point;
+    if (this.points.length >= 3 && dist(p, this.points[0]) <= this.ctx.pickRadius()) {
+      this.finish();
+      return;
+    }
+    const last = this.points[this.points.length - 1];
+    if (last && dist(last, p) < 1e-9) return; // doppelter Punkt
+    this.points.push(p);
+    this.ctx.setHint(this.points.length < 3
+      ? `Punkt ${this.points.length} gesetzt. Weitere Eckpunkte antippen.`
+      : `${this.points.length} Punkte. Ersten Punkt antippen oder „Kontur schließen“, um fertigzustellen.`);
+    this.ctx.requestRender();
+  }
+  /** Schließt die Kontur und speichert sie. */
+  finish(): boolean {
+    if (this.points.length < 3) {
+      this.ctx.setHint("Für eine geschlossene Kontur werden mindestens 3 Eckpunkte gebraucht.");
+      return false;
+    }
+    const pts = this.points;
+    this.points = [];
+    const c = makeContour(pts, true);
+    this.ctx.editor.commit("Kontur zeichnen", (p) => p.shapes.push(c));
+    this.ctx.editor.select(c.id);
+    this.activate();
+    return true;
+  }
+  removeLast(): void {
+    this.points.pop();
+    this.ctx.requestRender();
+  }
+  onCancel(): void {
+    this.points = [];
+    this.ctx.requestRender();
+  }
+  drawOverlay(g: SVGGElement): void {
+    const vp = this.ctx.canvas.viewport;
+    const pts = [...this.points];
+    if (this.hover) pts.push(this.hover.point);
+    if (pts.length >= 2) {
+      g.append(svgEl("polyline", { points: pts.map((p) => { const s = vp.toScreen(p); return `${s.x},${s.y}`; }).join(" "), class: "preview-line" }));
+    }
+    for (const [i, p] of this.points.entries()) {
+      const s = vp.toScreen(p);
+      g.append(svgEl("circle", { cx: s.x, cy: s.y, r: i === 0 ? 7 : 4, class: i === 0 ? "handle handle-first" : "handle" }));
+    }
+    drawSnapMarker(g, this.ctx, this.hover);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Rechteck                                                            */
+/* ------------------------------------------------------------------ */
+export class RectTool implements ToolHandler {
+  private start: Point | null = null;
+  private current: Point | null = null;
+  private hover: SnapResult | null = null;
+  constructor(private ctx: ToolContext) {}
+
+  activate(): void {
+    this.ctx.setHint("Von einer Ecke zur gegenüberliegenden Ecke ziehen.");
+  }
+  onDown(world: Point): void {
+    this.start = this.ctx.snap(world).point;
+    this.current = this.start;
+  }
+  onMove(world: Point): void {
+    this.hover = this.ctx.snap(world);
+    if (this.start) this.current = this.hover.point;
+    this.ctx.requestRender();
+  }
+  onUp(world: Point): void {
+    if (!this.start) return;
+    const a = this.start;
+    const b = this.ctx.snap(world).point;
+    this.start = this.current = null;
+    if (Math.abs(a.x - b.x) < 1e-9 || Math.abs(a.y - b.y) < 1e-9) {
+      this.ctx.setHint("Das Rechteck hat keine Fläche. Bitte von Ecke zu Ecke ziehen.");
+      this.ctx.requestRender();
+      return;
+    }
+    const minX = Math.min(a.x, b.x), maxX = Math.max(a.x, b.x);
+    const minY = Math.min(a.y, b.y), maxY = Math.max(a.y, b.y);
+    const c: Contour = makeContour([{ x: minX, y: minY }, { x: maxX, y: minY }, { x: maxX, y: maxY }, { x: minX, y: maxY }], true);
+    this.ctx.editor.commit("Rechteck zeichnen", (p) => p.shapes.push(c));
+    this.ctx.editor.select(c.id);
+  }
+  onCancel(): void {
+    this.start = this.current = null;
+    this.ctx.requestRender();
+  }
+  drawOverlay(g: SVGGElement): void {
+    if (this.start && this.current) {
+      const vp = this.ctx.canvas.viewport;
+      const a = vp.toScreen(this.start), b = vp.toScreen(this.current);
+      g.append(svgEl("rect", { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.abs(a.x - b.x), height: Math.abs(a.y - b.y), class: "preview-line" }));
+    }
+    drawSnapMarker(g, this.ctx, this.hover);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Bohrung (Kreis)                                                     */
+/* ------------------------------------------------------------------ */
+export class HoleTool implements ToolHandler {
+  private center: Point | null = null;
+  private radius = 0;
+  private hover: SnapResult | null = null;
+  constructor(private ctx: ToolContext) {}
+
+  activate(): void {
+    this.ctx.setHint("Auf den Bohrungsmittelpunkt tippen und nach außen ziehen, bis der Kreis etwa passt. Den genauen Durchmesser trägst du danach ein.");
+  }
+  onDown(world: Point): void {
+    this.center = this.ctx.snap(world).point;
+    this.radius = 0;
+  }
+  onMove(world: Point): void {
+    this.hover = this.ctx.snap(world);
+    if (this.center) {
+      // Radius auf halben Rasterschritt runden, damit der Durchmesser „glatt“ wird
+      const step = this.ctx.snapEnabled ? this.ctx.canvas.currentGridStep() / 2 : 0;
+      const r = dist(this.center, world);
+      this.radius = step > 0 ? Math.max(step, Math.round(r / step) * step) : r;
+    }
+    this.ctx.requestRender();
+  }
+  onUp(world: Point): void {
+    if (!this.center) return;
+    this.onMove(world);
+    const c = this.center;
+    const d = roundTo(this.radius * 2);
+    this.center = null;
+    if (dist(c, world) * this.ctx.canvas.viewport.scale < 4) {
+      this.ctx.setHint("Bitte vom Mittelpunkt aus nach außen ziehen, um die Größe festzulegen.");
+      this.ctx.requestRender();
+      return;
+    }
+    const h: Hole = makeHole(c, d);
+    this.ctx.editor.commit("Bohrung zeichnen", (p) => p.shapes.push(h));
+    this.ctx.editor.select(h.id);
+  }
+  onCancel(): void {
+    this.center = null;
+    this.ctx.requestRender();
+  }
+  drawOverlay(g: SVGGElement): void {
+    const vp = this.ctx.canvas.viewport;
+    if (this.center && this.radius > 0) {
+      const s = vp.toScreen(this.center);
+      g.append(svgEl("circle", { cx: s.x, cy: s.y, r: this.radius * vp.scale, class: "preview-line" }));
+    }
+    drawSnapMarker(g, this.ctx, this.hover);
+  }
+}
+
+function drawSnapMarker(g: SVGGElement, ctx: ToolContext, s: SnapResult | null): void {
+  if (!s || s.kind === "none") return;
+  const p = ctx.canvas.viewport.toScreen(s.point);
+  if (s.kind === "vertex") g.append(svgEl("rect", { x: p.x - 6, y: p.y - 6, width: 12, height: 12, class: "snap-vertex" }));
+  else g.append(svgEl("path", { d: `M${p.x - 5} ${p.y}H${p.x + 5}M${p.x} ${p.y - 5}V${p.y + 5}`, class: "snap-grid" }));
+}
+
+export type AnyTool = (SelectTool | SketchTool | ContourTool | RectTool | HoleTool) & { activate(): void; drawOverlay(g: SVGGElement): void };

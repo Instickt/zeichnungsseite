@@ -1,0 +1,117 @@
+/**
+ * Datenmodell eines Zeichnungsprojekts.
+ *
+ * Grundsätze:
+ * - Alle Längen in Millimetern, y-Achse nach oben.
+ * - Die ursprüngliche Skizze (`sketch`) wird nie verändert, nur ergänzt oder gelöscht.
+ * - Jede Geometrie trägt ihre Herkunft (`origin`):
+ *     "user"       = vom Nutzer mit einem Werkzeug gezeichnet
+ *     "suggestion" = automatisch aus der Skizze erkannt, noch NICHT übernommen
+ * - Jedes Maß trägt einen Status:
+ *     "estimated"  = aus der Zeichnung abgelesen/geschätzt, nicht bestätigt
+ *     "confirmed"  = vom Nutzer als exakter Wert eingegeben oder bestätigt
+ */
+import type { Point } from "./viewport";
+
+export const PROJECT_FORMAT = "zeichnungsseite-projekt";
+export const PROJECT_VERSION = 1;
+
+export type Origin = "user" | "suggestion";
+export type ValueStatus = "estimated" | "confirmed";
+
+export interface SketchStroke {
+  id: string;
+  kind: "stroke";
+  points: Point[];
+}
+
+export interface Contour {
+  id: string;
+  kind: "contour";
+  origin: Origin;
+  /** Eckpunkte; bei geschlossener Kontur ist der letzte NICHT gleich dem ersten. */
+  points: Point[];
+  closed: boolean;
+  /** Status je Kante i (von Punkt i zu Punkt i+1). */
+  edgeStatus: ValueStatus[];
+}
+
+export interface Hole {
+  id: string;
+  kind: "hole";
+  origin: Origin;
+  center: Point;
+  diameter: number;
+  diameterStatus: ValueStatus;
+  positionStatus: ValueStatus;
+}
+
+export type Shape = Contour | Hole;
+
+export interface ProjectMeta {
+  title: string;
+  /** Dicke in mm; null = fehlt */
+  thickness: number | null;
+  material: string;
+  author: string;
+}
+
+export interface Project {
+  format: typeof PROJECT_FORMAT;
+  version: number;
+  meta: ProjectMeta;
+  sketch: SketchStroke[];
+  shapes: Shape[];
+}
+
+export function emptyProject(): Project {
+  return {
+    format: PROJECT_FORMAT,
+    version: PROJECT_VERSION,
+    meta: { title: "", thickness: null, material: "", author: "" },
+    sketch: [],
+    shapes: [],
+  };
+}
+
+let counter = 0;
+export function newId(prefix: string): string {
+  counter = (counter + 1) % 1_000_000;
+  return `${prefix}-${Date.now().toString(36)}-${counter.toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+export function makeContour(points: Point[], closed: boolean, origin: Origin = "user"): Contour {
+  const edges = closed ? points.length : Math.max(points.length - 1, 0);
+  return {
+    id: newId("k"),
+    kind: "contour",
+    origin,
+    points: points.map((p) => ({ ...p })),
+    closed,
+    edgeStatus: Array.from({ length: edges }, () => "estimated" as const),
+  };
+}
+
+export function makeHole(center: Point, diameter: number, origin: Origin = "user"): Hole {
+  return {
+    id: newId("b"),
+    kind: "hole",
+    origin,
+    center: { ...center },
+    diameter,
+    diameterStatus: "estimated",
+    positionStatus: "estimated",
+  };
+}
+
+export function edgeCount(c: Contour): number {
+  return c.closed ? c.points.length : Math.max(c.points.length - 1, 0);
+}
+
+export function edgeEnds(c: Contour, i: number): [Point, Point] {
+  return [c.points[i], c.points[(i + 1) % c.points.length]];
+}
+
+export function cloneProject(p: Project): Project {
+  return structuredClone(p);
+}

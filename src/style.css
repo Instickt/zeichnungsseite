@@ -29,7 +29,7 @@ body {
   border-bottom: 1px solid var(--border);
 }
 .app-title { font-weight: 700; margin-right: 0.5rem; }
-.group { display: flex; gap: 0.35rem; align-items: center; }
+.group { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; }
 button, select {
   font: inherit;
   min-height: 2.5rem;           /* gut mit dem Finger treffbar */
@@ -48,8 +48,8 @@ button:focus-visible, select:focus-visible, input:focus-visible {
 }
 button[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
 .toggle { display: flex; align-items: center; gap: 0.3rem; min-height: 2.5rem; }
-.workspace { position: relative; min-height: 0; }
-.canvas-host { position: absolute; inset: 0; overflow: hidden; background: #fff; }
+.workspace { display: flex; flex-direction: column; min-height: 0; }
+.canvas-host { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #fff; }
 .drawing-svg { display: block; touch-action: none; user-select: none; cursor: crosshair; }
 .drawing-svg.panning { cursor: grabbing; }
 .grid-minor { stroke: var(--grid-minor); stroke-width: 1; fill: none; }
@@ -68,6 +68,32 @@ button[aria-pressed="true"] { background: var(--accent); color: #fff; border-col
 }
 .statusbar .privacy { margin-left: auto; }
 @media (max-width: 600px) {
-  .app-title { width: 100%; }
+  .app-title { display: none; }
+  .toolbar { gap: 0.35rem 0.6rem; padding: 0.4rem; }
+  button, select { padding: 0 0.5rem; }
+  .hintbar { font-size: 0.85rem; }
   .statusbar .privacy { margin-left: 0; }
 }
+.hintbar {
+  order: -1;
+  display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center;
+  padding: 0.4rem 0.75rem;
+  background: #eef4fb; border-bottom: 1px solid var(--border);
+  font-size: 0.95rem; min-height: 2.6rem;
+}
+#hint { flex: 1 1 18rem; min-width: 0; }
+.hint-actions { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+.hint-actions[hidden] { display: none; }
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+/* Zeichnungsinhalte */
+.sketch-stroke { fill: none; stroke: #8a94a3; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.sketch-stroke.selected { stroke: var(--accent); stroke-width: 3; }
+.shape { fill: none; stroke: #111; stroke-width: 2; stroke-linejoin: round; }
+.shape.origin-suggestion { stroke: #c25e00; stroke-dasharray: 8 5; }
+.shape.selected { stroke: var(--accent); stroke-width: 3; }
+.centerline { stroke: #555; stroke-width: 1; stroke-dasharray: 10 3 2 3; fill: none; }
+.handle { fill: #fff; stroke: var(--accent); stroke-width: 2; }
+.handle-first { fill: #dbe9f8; }
+.preview-line { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.snap-vertex { fill: none; stroke: #d0021b; stroke-width: 2; }
+.snap-grid { stroke: var(--accent); stroke-width: 1.5; }

@@ -10,11 +10,24 @@
   <body>
     <header class="toolbar" role="toolbar" aria-label="Werkzeuge">
       <span class="app-title">Zeichnungsseite</span>
-      <div class="group" aria-label="Ansicht">
+      <div class="group" role="group" aria-label="Zeichenwerkzeuge">
+        <button type="button" data-tool="select" title="Auswählen und verschieben (V)">Auswählen</button>
+        <button type="button" data-tool="sketch" title="Freihand skizzieren (S)">Skizze</button>
+        <button type="button" data-tool="contour" title="Kontur aus Eckpunkten (K)">Kontur</button>
+        <button type="button" data-tool="rect" title="Rechteck (R)">Rechteck</button>
+        <button type="button" data-tool="hole" title="Bohrung (B)">Bohrung</button>
+      </div>
+      <div class="group" role="group" aria-label="Bearbeiten">
+        <button type="button" id="btn-undo" title="Rückgängig (Strg+Z)" aria-label="Rückgängig">↶</button>
+        <button type="button" id="btn-redo" title="Wiederholen (Strg+Y)" aria-label="Wiederholen">↷</button>
+        <button type="button" id="btn-delete" title="Ausgewähltes löschen (Entf)">Löschen</button>
+      </div>
+      <div class="group" role="group" aria-label="Ansicht">
         <button type="button" id="btn-zoom-out" title="Verkleinern" aria-label="Verkleinern">−</button>
         <button type="button" id="btn-zoom-in" title="Vergrößern" aria-label="Vergrößern">+</button>
-        <button type="button" id="btn-fit" title="Ansicht zurücksetzen">Einpassen</button>
+        <button type="button" id="btn-fit" title="Alles anzeigen">Einpassen</button>
         <label class="toggle"><input type="checkbox" id="chk-grid" checked /> Raster</label>
+        <label class="toggle"><input type="checkbox" id="chk-snap" checked /> Einrasten</label>
       </div>
       <div class="group">
         <label for="sel-unit">Einheit</label>
@@ -24,6 +37,13 @@
 
     <main class="workspace">
       <div id="canvas-host" class="canvas-host"></div>
+      <div class="hintbar" role="status">
+        <span id="hint"></span>
+        <span class="hint-actions" id="contour-actions" hidden>
+          <button type="button" id="btn-contour-close">Kontur schließen</button>
+          <button type="button" id="btn-contour-back">Letzten Punkt entfernen</button>
+        </span>
+      </div>
     </main>
 
     <footer class="statusbar" aria-live="polite">
