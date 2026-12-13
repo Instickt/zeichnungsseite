@@ -172,7 +172,42 @@ export interface Device {
   note: string;
 }
 
-export type PlanElement = MeasureLine | Pipe | Duct | Fitting | Device;
+/** Hinweis mit Pfeil: Pfeilspitze zeigt auf `tip`, Text steht bei `at`. */
+export interface Note {
+  id: string;
+  type: "note";
+  tip: Point;
+  at: Point;
+  text: string;
+  color: string;
+}
+
+export type PlanElement = MeasureLine | Pipe | Duct | Fitting | Device | Note;
+
+/** Ebenen nach Art der Bauteile. */
+export type LayerId = "kanaele" | "rohre" | "kondensat" | "geraete" | "hinweise" | "messen";
+export interface LayerState { visible: boolean; locked: boolean }
+export const LAYER_IDS: LayerId[] = ["kanaele", "rohre", "kondensat", "geraete", "hinweise", "messen"];
+export const LAYER_LABEL: Record<LayerId, string> = {
+  kanaele: "Luftkanäle und Formteile",
+  rohre: "Rohrleitungen",
+  kondensat: "Kondensatleitungen",
+  geraete: "Geräte",
+  hinweise: "Hinweise",
+  messen: "Messstrecken",
+};
+export function defaultLayers(): Record<LayerId, LayerState> {
+  return Object.fromEntries(LAYER_IDS.map((l) => [l, { visible: true, locked: false }])) as Record<LayerId, LayerState>;
+}
+export function layerOf(e: PlanElement): LayerId {
+  switch (e.type) {
+    case "duct": case "fitting": return "kanaele";
+    case "pipe": return e.kind === "kondensat" ? "kondensat" : "rohre";
+    case "device": return "geraete";
+    case "note": return "hinweise";
+    default: return "messen";
+  }
+}
 
 export type PageKind = "plan" | "photo";
 
@@ -184,6 +219,9 @@ export interface PlanPage {
   /** null = Maßstab nicht festgelegt */
   calibration: Calibration | null;
   elements: PlanElement[];
+  /** Sichtbarkeit und Sperre je Ebene; Hintergrund zusätzlich über `backgroundVisible` */
+  layers: Record<LayerId, LayerState>;
+  backgroundVisible: boolean;
 }
 
 export interface PlanProject {
@@ -207,7 +245,7 @@ export function todayIso(): string {
 }
 
 export function makePage(kind: PageKind, name: string): PlanPage {
-  return { id: newId("p"), kind, name, background: null, calibration: kind === "plan" ? { mmPerPx: 1, method: "blank", note: "leeres Blatt, gezeichnet in Millimetern" } : null, elements: [] };
+  return { id: newId("p"), kind, name, background: null, calibration: kind === "plan" ? { mmPerPx: 1, method: "blank", note: "leeres Blatt, gezeichnet in Millimetern" } : null, elements: [], layers: defaultLayers(), backgroundVisible: true };
 }
 
 export function emptyPlanProject(): PlanProject {

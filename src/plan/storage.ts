@@ -6,7 +6,7 @@
 import { PLAN_FORMAT, PLAN_VERSION, emptyPlanProject, type PlanElement, type PlanPage, type PlanProject, type PlanUnit } from "./model";
 import type { Point } from "../viewport";
 import { DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND } from "./elements";
-import type { Flow, Heights } from "./model";
+import { LAYER_IDS, defaultLayers, type Flow, type Heights } from "./model";
 
 export interface PlanFile {
   project: PlanProject;
@@ -60,6 +60,7 @@ function parseElement(e: unknown, where: string): PlanElement | null {
     const kind = typeof e.kind === "string" && e.kind in DEVICE_KIND ? (e.kind as keyof typeof DEVICE_KIND) : "sonstiges";
     return { id: e.id, type: "device", at: point(e.at, where), rotation: isNum(e.rotation) ? e.rotation : 0, kind, label: str(e.label, 100), model: str(e.model, 200), width: posNum(e.width), depth: posNum(e.depth), mountHeight: anyNum(e.mountHeight), mountReference: str(e.mountReference, 100), color: color(e.color, DEVICE_KIND[kind].color), note: str(e.note, 2000) };
   }
+  if (e.type === "note") return { id: e.id, type: "note", tip: point(e.tip, where), at: point(e.at, where), text: str(e.text, 2000), color: color(e.color, "#c62828") };
   return null; // unbekannte (neuere) Elementtypen werden übersprungen
 }
 
@@ -102,7 +103,12 @@ export function parsePlan(text: string): PlanFile {
     const devices = new Set(elements.filter((x) => x.type === "device").map((x) => x.id));
     for (const x of elements) if (x.type === "pipe" && x.deviceId && !devices.has(x.deviceId)) x.deviceId = null;
     for (const x of elements) if (x.type === "pipe" && x.endDeviceId && !devices.has(x.endDeviceId)) x.endDeviceId = null;
-    return { id: pg.id, kind: pg.kind === "photo" ? "photo" : "plan", name: str(pg.name, 120) || where, background, calibration, elements };
+    const layers = defaultLayers();
+    if (isObj(pg.layers)) for (const l of LAYER_IDS) {
+      const v = pg.layers[l];
+      if (isObj(v)) layers[l] = { visible: v.visible !== false, locked: v.locked === true };
+    }
+    return { id: pg.id, kind: pg.kind === "photo" ? "photo" : "plan", name: str(pg.name, 120) || where, background, calibration, elements, layers, backgroundVisible: pg.backgroundVisible !== false };
   });
   if (!pages.length) pages.push(base.pages[0]);
   const unit: PlanUnit = pr.unit === "mm" || pr.unit === "cm" ? pr.unit : "m";

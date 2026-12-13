@@ -4,7 +4,7 @@
  */
 import { DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, autoLabel, bendAngles, polylineLength } from "./elements";
 import type { PlanEditor } from "./editor";
-import type { Device, DeviceKind, Duct, Fitting, FittingKind, Flow, Medium, Pipe, PipeKind, PlanElement, PlanPage, PlanUnit } from "./model";
+import type { Device, DeviceKind, Duct, Fitting, FittingKind, Flow, Medium, Note, Pipe, PipeKind, PlanElement, PlanPage, PlanUnit } from "./model";
 import { formatPlanLength, formatPlanNumber, parsePlanLength } from "./units";
 
 type Attrs = Record<string, string>;
@@ -247,6 +247,20 @@ function connectionInfo(env: PropsEnv, e: Pipe): HTMLElement[] {
   return [h("p", { class: "pl-ok", text }), h("div", { class: "edge-actions" }, off)];
 }
 
+function noteSection(env: PropsEnv, e: Note): HTMLElement[] {
+  const ta = h("textarea", { id: "el-note-text", rows: "4", placeholder: "z. B. Durchbruch prüfen, Bestand klären …" });
+  ta.value = e.text;
+  ta.addEventListener("change", () => {
+    const v = ta.value.replace(/\s+$/, "");
+    if (v !== live(env, e).text) change<Note>(env, e.id, "Hinweistext ändern", (el) => (el.text = v));
+  });
+  return [
+    h("div", { class: "field" }, h("label", { for: "el-note-text", text: "Text" }), ta),
+    h("p", { class: "help", text: "Pfeilspitze und Textposition lassen sich einzeln ziehen." }),
+    colorField(env, e, "#c62828"),
+  ];
+}
+
 function fittingSection(env: PropsEnv, e: Fitting): HTMLElement[] {
   return [
     selectField(env, e, "el-fitting-kind", "Formteil", e.kind, Object.entries(FITTING_KIND).map(([k, v]) => [k as FittingKind, v]), (el, v) => ((el as Fitting).kind = v)),
@@ -263,7 +277,7 @@ function fittingSection(env: PropsEnv, e: Fitting): HTMLElement[] {
   ];
 }
 
-export const ELEMENT_TITLE: Record<PlanElement["type"], string> = { measure: "Messstrecke", pipe: "Rohrleitung", duct: "Luftkanal", fitting: "Formteil", device: "Gerät" };
+export const ELEMENT_TITLE: Record<PlanElement["type"], string> = { measure: "Messstrecke", pipe: "Rohrleitung", duct: "Luftkanal", fitting: "Formteil", device: "Gerät", note: "Hinweis" };
 
 export function elementSection(env: PropsEnv, e: PlanElement): HTMLElement {
   const sec = h("section", { class: "panel-section" }, h("h2", { text: ELEMENT_TITLE[e.type] }));
@@ -273,6 +287,7 @@ export function elementSection(env: PropsEnv, e: PlanElement): HTMLElement {
   else if (e.type === "duct") sec.append(...ductSection(env, e));
   else if (e.type === "fitting") sec.append(...fittingSection(env, e));
   else if (e.type === "device") sec.append(...deviceSection(env, e));
+  else if (e.type === "note") sec.append(...noteSection(env, e));
   sec.append(h("div", { class: "edge-actions" }, del));
   return sec;
 }

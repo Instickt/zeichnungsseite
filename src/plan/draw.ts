@@ -2,7 +2,7 @@
 import { svgEl } from "../canvas";
 import type { Point, Viewport } from "../viewport";
 import { autoLabel, deviceWorldSize, ductPlanWidth } from "./elements";
-import type { Device, Duct, Fitting, Flow, PlanElement, PlanPage, Pipe } from "./model";
+import type { Device, Duct, Fitting, Flow, Note, PlanElement, PlanPage, Pipe } from "./model";
 
 export interface DrawCtx {
   vp: Viewport;
@@ -53,7 +53,7 @@ function flowArrows(g: SVGGElement, S: Point[], flow: Flow, color: string): void
 function label(g: SVGGElement, S: Point[], text: string, color: string, off: number): void {
   if (S.length < 2) return;
   const L = labelAt(S, off);
-  const t = svgEl("text", { x: L.x, y: L.y, class: "pl-label pl-elabel", fill: color, "text-anchor": "middle", "dominant-baseline": "middle", transform: `rotate(${L.angle.toFixed(1)} ${L.x.toFixed(1)} ${L.y.toFixed(1)})` });
+  const t = svgEl("text", { x: L.x, y: L.y, class: "pl-label pl-elabel", style: `fill:${color}`, "text-anchor": "middle", "dominant-baseline": "middle", transform: `rotate(${L.angle.toFixed(1)} ${L.x.toFixed(1)} ${L.y.toFixed(1)})` });
   t.textContent = text;
   g.append(t);
 }
@@ -98,7 +98,7 @@ function drawFitting(g: SVGGElement, e: Fitting, c: DrawCtx): void {
   else grp.append(svgEl("rect", { x: -16, y: -6, width: 32, height: 12, ...st }));
   grp.append(svgEl("circle", { r: 2.5, fill: e.color }));
   g.append(grp);
-  const t = svgEl("text", { x: P.x + 20, y: P.y - 16, class: "pl-label pl-elabel", fill: e.color });
+  const t = svgEl("text", { x: P.x + 20, y: P.y - 16, class: "pl-label pl-elabel", style: `fill:${e.color}` });
   t.textContent = e.label || [e.kind === "bogen" ? "Bogen" : e.kind === "abzweig" ? "Abzweig" : e.kind === "uebergang" ? "Übergang" : "Passstück", e.angle, e.dimension].filter(Boolean).join(" ");
   g.append(t);
 }
@@ -143,9 +143,36 @@ function drawDevice(g: SVGGElement, e: Device, c: DrawCtx): void {
   grp.append(...deviceGlyph(e, w, h, known));
   g.append(grp);
   const r = Math.hypot(w, h) / 2;
-  const t = svgEl("text", { x: P.x, y: P.y + r + 14, class: "pl-label pl-elabel", fill: e.color, "text-anchor": "middle" });
+  const t = svgEl("text", { x: P.x, y: P.y + r + 14, class: "pl-label pl-elabel", style: `fill:${e.color}`, "text-anchor": "middle" });
   t.textContent = [e.label, e.model].filter(Boolean).join(" · ");
   g.append(t);
+}
+
+function drawNote(g: SVGGElement, e: Note, c: DrawCtx): void {
+  const T = c.vp.toScreen(e.tip), A = c.vp.toScreen(e.at);
+  const sel = e.id === c.selected;
+  const grp = svgEl("g", { class: "pl-note", "data-id": e.id });
+  const lines = (e.text || "Hinweistext eingeben").split("\n").slice(0, 12);
+  const lh = 16;
+  const left = A.x <= T.x; // Text links vom Pfeil: rechtsbündig
+  const t = svgEl("text", { x: A.x, y: A.y - ((lines.length - 1) * lh) / 2, class: "pl-label pl-note-text" + (e.text ? "" : " pl-unknown"), style: e.text ? `fill:${e.color}` : "", "text-anchor": left ? "end" : "start", "dominant-baseline": "middle" });
+  lines.forEach((ln, i) => {
+    const sp = svgEl("tspan", { x: A.x, dy: i === 0 ? 0 : lh });
+    sp.textContent = ln || " ";
+    t.append(sp);
+  });
+  // Pfeil vom Text zur Spitze
+  const start = { x: A.x + (left ? 4 : -4), y: A.y };
+  const L = Math.hypot(T.x - start.x, T.y - start.y);
+  if (sel) grp.append(svgEl("line", { x1: start.x, y1: start.y, x2: T.x, y2: T.y, class: "pl-sel-halo" }));
+  if (L > 6) {
+    const ux = (T.x - start.x) / L, uy = (T.y - start.y) / L;
+    grp.append(svgEl("line", { x1: start.x, y1: start.y, x2: T.x - ux * 8, y2: T.y - uy * 8, stroke: e.color, "stroke-width": 2 }));
+    const p1 = { x: T.x - ux * 12 - uy * 5, y: T.y - uy * 12 + ux * 5 }, p2 = { x: T.x - ux * 12 + uy * 5, y: T.y - uy * 12 - ux * 5 };
+    grp.append(svgEl("polygon", { points: attr([T, p1, p2]), fill: e.color }));
+  }
+  grp.append(t);
+  g.append(grp);
 }
 
 export function drawElement(g: SVGGElement, e: PlanElement, c: DrawCtx): void {
@@ -153,6 +180,7 @@ export function drawElement(g: SVGGElement, e: PlanElement, c: DrawCtx): void {
   else if (e.type === "duct") drawDuct(g, e, c);
   else if (e.type === "fitting") drawFitting(g, e, c);
   else if (e.type === "device") drawDevice(g, e, c);
+  else if (e.type === "note") drawNote(g, e, c);
 }
 
 export function drawHandles(g: SVGGElement, vp: Viewport, handles: Point[]): void {

@@ -11,11 +11,11 @@ import type { Point } from "../viewport";
 import { loadWatermark } from "../watermark";
 import { ACCEPT_PLAN, loadPlanFile } from "./background";
 import { PlanEditor } from "./editor";
-import { PLAN_UNIT_MM, emptyPlanProject, makePage, newId, type Device, type DeviceKind, type Duct, type FittingKind, type Medium, type MeasureLine, type PageKind, type PipeKind, type PlanElement, type PlanPage, type PlanProject, type PlanUnit } from "./model";
+import { PLAN_UNIT_MM, emptyPlanProject, makePage, newId, LAYER_IDS, LAYER_LABEL, layerOf, type Device, type DeviceKind, type Duct, type Note, type FittingKind, type Medium, type MeasureLine, type PageKind, type PipeKind, type PlanElement, type PlanPage, type PlanProject, type PlanUnit } from "./model";
 import { autosavePlan, loadAutosavePlan, parsePlan, planFilename, serializePlan } from "./storage";
 import { formatPlanLength, formatPlanNumber, parsePlanLength } from "./units";
 import { planIssues } from "./issues";
-import { DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, legendEntries, type LegendEntry, makeDevice, nextDeviceLabel, distToPolyline, distToSeg, ductPlanWidth, handlesOf, makeDuct, makeFitting, makePipe, polylineLength, scaleElement, setHandle, translateElement } from "./elements";
+import { DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, legendEntries, type LegendEntry, makeDevice, makeNote, nextDeviceLabel, distToPolyline, distToSeg, ductPlanWidth, handlesOf, makeDuct, makeFitting, makePipe, polylineLength, scaleElement, setHandle, translateElement } from "./elements";
 import { elementSection } from "./props";
 import { deviceScreenSize, drawElement, drawHandles, type DrawCtx } from "./draw";
 
@@ -66,6 +66,7 @@ function snapPoint(p: Point, ignore?: Point): Point {
   if (!opts.snap) return p;
   const r = 10 / canvas.viewport.scale;
   for (const e of editor.page.elements) {
+    if (!visible(e)) continue;
     for (const q of handlesOf(e)) if (q !== ignore && dist(q, p) < r) return { ...q };
   }
   return snapToGrid(p, gridStepWorld());
@@ -82,7 +83,7 @@ function snapAngle(from: Point, p: Point): Point {
 }
 
 /* ---------------- Werkzeuge ---------------- */
-type ToolId = "select" | "measure" | "calibrate" | "pipe" | "duct" | "fitting" | "device";
+type ToolId = "select" | "measure" | "calibrate" | "pipe" | "duct" | "fitting" | "device" | "note";
 interface PlanTool extends ToolHandler { hint: string; overlay(g: SVGGElement): void }
 
 let pendingCalibration: { a: Point; b: Point } | null = null;
@@ -177,7 +178,7 @@ class SelectTool implements PlanTool {
       const cur = hs[d.end];
       const nb = hs[d.end - 1] ?? hs[d.end + 1];
       let p = snapPoint(w, cur);
-      if (opts.angle && nb && el.type !== "fitting") p = snapAngle(nb, p);
+      if (opts.angle && nb && (el.type === "pipe" || el.type === "duct" || el.type === "measure")) p = snapAngle(nb, p);
       if (el.type === "device") moveDeviceConnections(editor.page, el.id, p.x - el.at.x, p.y - el.at.y);
       setHandle(el, d.end, p);
     } else {
@@ -298,8 +299,7 @@ class FittingTool implements PlanTool {
     // Drehung an den Kanalabschnitt anpassen
     if (seg) f.rotation = Math.round((Math.atan2(seg.b.y - seg.a.y, seg.b.x - seg.a.x) * 180) / Math.PI / 15) * 15;
     if (seg) { f.medium = seg.duct.medium; f.color = seg.duct.color; }
-    editor.commit("Formteil setzen", (p) => active(p).elements.push(f));
-    editor.select(f.id);
+    addElement("Formteil setzen", f);
   }
   onCancel(): void {}
   overlay(): void {}
@@ -310,8 +310,7 @@ class DeviceTool implements PlanTool {
   onMove(): void {}
   onUp(w: Point): void {
     const d = makeDevice(snapPoint(w), template.deviceKind, nextDeviceLabel(editor.page.elements, template.deviceKind));
-    editor.commit("Gerät setzen", (p) => active(p).elements.push(d));
-    editor.select(d.id);
+    addElement("Gerät setzen", d);
   }
   onCancel(): void {}
   overlay(): void {}
@@ -331,6 +330,36 @@ function deviceAt(w: Point, extraPx = 0): Device | null {
     if (Math.abs(lx) <= sw / 2 + extraPx && Math.abs(ly) <= sh / 2 + extraPx) return e;
   }
   return null;
+}
+function noteTextHit(e: Note, w: Point): boolean {
+  const el = canvas.contentLayer.querySelector(`.pl-note[data-id="${e.id}"] text`) as SVGTextElement | null;
+  if (!el) return false;
+  const b = el.getBBox(), Q = canvas.viewport.toScreen(w);
+  return Q.x >= b.x - 6 && Q.x <= b.x + b.width + 6 && Q.y >= b.y - 6 && Q.y <= b.y + b.height + 6;
+}
+/** Hinweis mit Pfeil: von der Pfeilspitze zur Textstelle ziehen (oder nur antippen). */
+class NoteTool implements PlanTool {
+  hint = "Hinweis: auf die Stelle tippen, auf die der Pfeil zeigen soll, und zur Textposition ziehen. Danach den Text in der Seitenleiste eingeben.";
+  private a: Point | null = null;
+  private b: Point | null = null;
+  onDown(w: Point): void { this.a = snapPoint(w); this.b = this.a; }
+  onMove(w: Point): void { if (this.a) { this.b = w; render(); } }
+  onUp(w: Point): void {
+    if (!this.a) return;
+    let a = this.a, b = w;
+    this.a = this.b = null;
+    // nur angetippt: Text schräg oben rechts daneben
+    if (dist(a, b) * canvas.viewport.scale < 12) b = canvas.viewport.toWorld({ x: canvas.viewport.toScreen(a).x + 70, y: canvas.viewport.toScreen(a).y - 50 });
+    const n = makeNote(a, b);
+    addElement("Hinweis setzen", n);
+    setTimeout(() => $<HTMLTextAreaElement>("el-note-text")?.focus(), 0);
+  }
+  onCancel(): void { this.a = this.b = null; render(); }
+  overlay(g: SVGGElement): void {
+    if (!this.a || !this.b) return;
+    const A = canvas.viewport.toScreen(this.a), B = canvas.viewport.toScreen(this.b);
+    g.append(svgEl("line", { x1: A.x, y1: A.y, x2: B.x, y2: B.y, class: "preview-line" }));
+  }
 }
 /** Verschiebt ein Gerät und die daran angeschlossenen Leitungsanfänge. */
 function moveDeviceConnections(page: PlanPage, deviceId: string, dx: number, dy: number): void {
@@ -363,23 +392,21 @@ const tools: Record<ToolId, PlanTool> = {
   select: new SelectTool(),
   measure: new LineDrawTool("Strecke messen: vom Anfangs- zum Endpunkt ziehen. Raster, Endpunkte und Winkelfang (15°) helfen beim genauen Zeichnen.", (a, b) => {
     const m: MeasureLine = { id: newId("m"), type: "measure", a, b };
-    editor.commit("Strecke messen", (p) => active(p).elements.push(m));
-    editor.select(m.id);
+    addElement("Strecke messen", m);
   }),
   pipe: new PolylineTool("Rohrleitung: Punkte nacheinander antippen. Beginnt sie auf einem Gerät, ist sie dort angeschlossen. Zum Abschließen den letzten Punkt erneut antippen oder „Fertig“. Typ in der Seitenleiste wählen.", (pts, deviceId, endDeviceId) => {
     const e = makePipe(pts, template.pipeKind);
     e.deviceId = deviceId;
     e.endDeviceId = endDeviceId;
-    editor.commit("Rohrleitung zeichnen", (p) => active(p).elements.push(e));
-    editor.select(e.id);
+    addElement("Rohrleitung zeichnen", e);
   }, true),
   duct: new PolylineTool("Luftkanal: Punkte nacheinander antippen (Kanalachse). Zum Abschließen den letzten Punkt erneut antippen oder „Fertig“. Luftart in der Seitenleiste wählen.", (pts) => {
     const e = makeDuct(pts, template.medium, template.ductShape);
-    editor.commit("Luftkanal zeichnen", (p) => active(p).elements.push(e));
-    editor.select(e.id);
+    addElement("Luftkanal zeichnen", e);
   }),
   fitting: new FittingTool(),
   device: new DeviceTool(),
+  note: new NoteTool(),
   calibrate: new LineDrawTool("Maßstab festlegen: eine Strecke nachziehen, deren echte Länge du kennst (z. B. ein bemaßtes Hallenmaß). Danach in der Seitenleiste die Länge eintragen.", (a, b) => {
     pendingCalibration = { a, b };
     renderPanel();
@@ -418,7 +445,8 @@ function hitTest(w: Point, r: number): string | null {
   const els = [...editor.page.elements].sort((a, b) => Number(a.type !== "pipe" && a.type !== "duct") - Number(b.type !== "pipe" && b.type !== "duct"));
   for (let i = els.length - 1; i >= 0; i--) {
     const e = els[i];
-    if (!visible(e)) continue;
+    if (!visible(e) || locked(e)) continue;
+    if (e.type === "note" && (distToSeg(w, e.tip, e.at) <= r || noteTextHit(e, w))) return e.id;
     if (e.type === "measure" && distToSeg(w, e.a, e.b) <= r) return e.id;
     if (e.type === "fitting" && dist(w, e.at) <= r + 18 / canvas.viewport.scale) return e.id;
     if (e.type === "device" && deviceAt(w, r * canvas.viewport.scale)?.id === e.id) return e.id;
@@ -431,9 +459,21 @@ function hitTest(w: Point, r: number): string | null {
   }
   return null;
 }
-/** Ebenen kommen in Schritt 5; bis dahin ist alles sichtbar und entsperrt. */
-function visible(_e: PlanElement): boolean { return true; }
-function locked(_e: PlanElement): boolean { return false; }
+function visible(e: PlanElement): boolean { return editor.page.layers[layerOf(e)].visible; }
+function locked(e: PlanElement): boolean { return editor.page.layers[layerOf(e)].locked; }
+/** Neues Element: ist seine Ebene ausgeblendet oder gesperrt, wird sie wieder eingeblendet bzw. entsperrt. */
+function addElement(label: string, e: PlanElement): void {
+  const l = layerOf(e);
+  const st = editor.page.layers[l];
+  const wasOff = !st.visible || st.locked;
+  editor.commit(label, (p) => {
+    const pg = active(p);
+    pg.elements.push(e);
+    pg.layers[l] = { visible: true, locked: false };
+  });
+  editor.select(e.id);
+  if (wasOff) toast(`Ebene „${LAYER_LABEL[l]}“ war aus- oder gesperrt und ist jetzt wieder eingeblendet und bearbeitbar.`);
+}
 function bgRect(page: PlanPage) {
   const bg = page.background!;
   const s = k(page);
@@ -451,7 +491,7 @@ function render(): void {
   const vp = canvas.viewport;
   renderLegend();
   // Hintergrund
-  if (page.background && editor.assets[page.background.assetId]) {
+  if (page.background && page.backgroundVisible && editor.assets[page.background.assetId]) {
     if (shownAsset !== page.background.assetId) {
       bgImage.setAttribute("href", editor.assets[page.background.assetId]);
       shownAsset = page.background.assetId;
@@ -473,7 +513,7 @@ function render(): void {
   g.replaceChildren();
   const dctx: DrawCtx = { vp, page, selected: editor.selection, len: (l) => formatPlanLength(l, page, unit()), fmt: (mm) => formatPlanNumber(mm, "mm") };
   // Zeichenreihenfolge: Kanäle, Leitungen, Formteile, Geräte, Messstrecken (Symbole über den Leitungen)
-  const ORDER: Record<PlanElement["type"], number> = { duct: 0, pipe: 1, fitting: 2, device: 3, measure: 4 };
+  const ORDER: Record<PlanElement["type"], number> = { duct: 0, pipe: 1, fitting: 2, device: 3, measure: 4, note: 5 };
   const ordered = page.elements.map((e, i) => ({ e, i })).sort((a, b) => ORDER[a.e.type] - ORDER[b.e.type] || a.i - b.i).map((x) => x.e);
   for (const e of ordered) {
     if (!visible(e)) continue;
@@ -553,7 +593,7 @@ function applyScale(page: PlanPage, newMmPerPx: number, method: "known-length" |
 const panel = $("pl-panel");
 function renderPanel(): void {
   const focusId = document.activeElement && panel.contains(document.activeElement) ? document.activeElement.id : null;
-  panel.replaceChildren(pagesSection(), backgroundSection(), scaleSection(), selectionSection(), issuesSection(), legendSection(), metaSection());
+  panel.replaceChildren(pagesSection(), backgroundSection(), scaleSection(), selectionSection(), layersSection(), issuesSection(), legendSection(), metaSection());
   if (focusId) {
     const el = document.getElementById(focusId) as HTMLInputElement | null;
     if (el) { el.focus(); if ("value" in el && el.type === "text") el.setSelectionRange?.(el.value.length, el.value.length); }
@@ -744,6 +784,10 @@ function connectCondensate(deviceId: string): void {
 }
 function selectionSection(): HTMLElement {
   const drawing = currentTool === "pipe" || currentTool === "duct" || currentTool === "fitting" || currentTool === "device";
+  if (currentTool === "note") {
+    const n = editor.findElement(editor.selection);
+    return n && n.type === "note" ? elementSection(propsEnv(), n) : h("div");
+  }
   const e = editor.findElement(editor.selection);
   // Beim Zeichnen: Vorlage für neue Bauteile, darunter das eben gezeichnete Bauteil zum Ausfüllen
   if (drawing) return e && e.type !== "measure" ? h("div", {}, templateSection(), elementSection(propsEnv(), e)) : templateSection();
@@ -776,6 +820,46 @@ function templateSection(): HTMLElement {
     sel("tpl-medium", "Luftart (wird vom Kanal übernommen, wenn du darauf tippst)", template.medium, Object.entries(MEDIUM).map(([k, v]) => [k as Medium, v.label]), (v) => (template.medium = v)));
 }
 
+/* ---------------- Ebenen ---------------- */
+function layersSection(): HTMLElement {
+  const page = editor.page;
+  const sec = section("Ebenen");
+  const table = h("table", { class: "pl-layers" });
+  table.append(h("thead", {}, h("tr", {}, h("th", { text: "Ebene" }), h("th", { text: "sichtbar" }), h("th", { text: "gesperrt" }))));
+  const tb = h("tbody");
+  const row = (id: string, label: string, count: number, vis: boolean, lock: boolean | null, setVis: (v: boolean) => void, setLock: ((v: boolean) => void) | null) => {
+    const v = h("input", { type: "checkbox", id: `pl-layer-vis-${id}`, "aria-label": `${label} sichtbar` }) as HTMLInputElement;
+    v.checked = vis;
+    v.addEventListener("change", () => setVis(v.checked));
+    const cells = [h("td", {}, h("label", { for: `pl-layer-vis-${id}`, text: `${label}${count ? ` (${count})` : ""}` })), h("td", {}, v)];
+    if (setLock) {
+      const l = h("input", { type: "checkbox", id: `pl-layer-lock-${id}`, "aria-label": `${label} gesperrt` }) as HTMLInputElement;
+      l.checked = !!lock;
+      l.addEventListener("change", () => setLock(l.checked));
+      cells.push(h("td", {}, l));
+    } else cells.push(h("td"));
+    tb.append(h("tr", {}, ...cells));
+  };
+  if (page.background) row("bg", page.kind === "photo" ? "Foto" : "Hallenplan", 0, page.backgroundVisible, page.background.locked,
+    (v) => editor.commit(v ? "Hintergrund einblenden" : "Hintergrund ausblenden", (p) => (active(p).backgroundVisible = v)),
+    (v) => editor.commit(v ? "Hintergrund sperren" : "Hintergrund entsperren", (p) => (active(p).background!.locked = v)));
+  for (const l of LAYER_IDS) {
+    const n = page.elements.filter((e) => layerOf(e) === l).length;
+    const st = page.layers[l];
+    row(l, LAYER_LABEL[l], n, st.visible, st.locked,
+      (v) => { editor.commit(`${LAYER_LABEL[l]} ${v ? "einblenden" : "ausblenden"}`, (p) => { active(p).layers[l].visible = v; }); dropHiddenSelection(); },
+      (v) => { editor.commit(`${LAYER_LABEL[l]} ${v ? "sperren" : "entsperren"}`, (p) => { active(p).layers[l].locked = v; }); dropHiddenSelection(); });
+  }
+  table.append(tb);
+  sec.append(table, h("p", { class: "help", text: "Gesperrte Ebenen bleiben sichtbar, lassen sich aber nicht auswählen oder verschieben. Ausgeblendete Ebenen erscheinen auch nicht in der Legende." }));
+  return sec;
+}
+
+function dropHiddenSelection(): void {
+  const e = editor.findElement(editor.selection);
+  if (e && (!visible(e) || locked(e))) editor.select(null);
+}
+
 /* ---------------- Legende ---------------- */
 let showLegend = true;
 function legendSwatch(e: LegendEntry): SVGSVGElement {
@@ -797,7 +881,7 @@ function legendList(entries: LegendEntry[]): HTMLElement {
   return ul;
 }
 function legendSection(): HTMLElement {
-  const entries = legendEntries(editor.page.elements);
+  const entries = legendEntries(editor.page.elements.filter(visible));
   const sec = section("Legende");
   if (!entries.length) {
     sec.append(h("p", { class: "help", text: "Erscheint automatisch, sobald Leitungen, Kanäle, Formteile oder Geräte gezeichnet sind." }));
@@ -812,7 +896,7 @@ function legendSection(): HTMLElement {
 const legendBox = h("div", { id: "pl-legend", class: "pl-legend", "aria-label": "Legende" });
 $("pl-canvas-host").append(legendBox);
 function renderLegend(): void {
-  const entries = legendEntries(editor.page.elements);
+  const entries = legendEntries(editor.page.elements.filter(visible));
   legendBox.hidden = !showLegend || !entries.length;
   if (legendBox.hidden) return;
   legendBox.replaceChildren(h("strong", { text: "Legende" }), legendList(entries));
@@ -941,6 +1025,7 @@ window.addEventListener("keydown", (ev) => {
   else if (!mod && key === "r") setTool("pipe");
   else if (!mod && key === "k") setTool("duct");
   else if (!mod && key === "g") setTool("device");
+  else if (!mod && key === "h") setTool("note");
 });
 
 /* ---------------- Bereiche ---------------- */

@@ -92,8 +92,14 @@ aufgebaut. Stand jetzt:
   und Kassetten ohne Kondensatleitung erscheint ein Hinweis.
 - **Legende** aller verwendeten Leitungstypen, Luftarten, Formteile und Geräte – in der Seitenleiste und
   (abschaltbar) auf der Zeichenfläche.
+- **Hinweis setzen** (Taste H): von der Stelle, auf die der Pfeil zeigen soll, zur Textposition ziehen
+  (oder nur antippen). Text mehrzeilig, Farbe wählbar; Pfeilspitze und Text einzeln verschiebbar.
+- **Ebenen** je Blatt: Hallenplan/Foto, Luftkanäle und Formteile, Rohrleitungen, Kondensatleitungen,
+  Geräte, Hinweise, Messstrecken – jeweils ein-/ausblendbar und sperrbar. Gesperrte Ebenen bleiben
+  sichtbar, sind aber nicht auswählbar. Zeichnet man in eine ausgeblendete oder gesperrte Ebene, wird
+  sie mit einem Hinweis wieder freigegeben.
 
-Geplant (in dieser Reihenfolge): Hinweise und Ebenen, Stückliste, Export, Planstände, Foto-Entzerrung, Montageplanung, Assistent.
+Geplant (in dieser Reihenfolge): Stückliste, Export, Planstände, Foto-Entzerrung, Montageplanung, Assistent.
 
 ## Einrichten und starten
 

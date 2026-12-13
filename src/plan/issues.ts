@@ -35,6 +35,8 @@ export function planIssues(p: PlanProject, page: PlanPage): PlanIssue[] {
     const has = page.elements.some((x) => x.type === "pipe" && x.kind === "kondensat" && (x.deviceId === d.id || x.endDeviceId === d.id));
     if (!has) out.push({ level: "info", text: `${d.label || DEVICE_KIND[d.kind].label}: noch keine Kondensatleitung angeschlossen (falls nötig: Gerät auswählen, „Kondensatleitung anschließen“).` });
   }
+  const emptyNotes = page.elements.filter((e) => e.type === "note" && !e.text.trim()).length;
+  if (emptyNotes) out.push({ level: "info", text: `${emptyNotes} Hinweis${emptyNotes > 1 ? "e" : ""} ohne Text` });
   if (noDim) out.push({ level: "missing", text: `${noDim} Leitung${noDim > 1 ? "en" : ""} ohne Maß (Durchmesser bzw. Kanalmaß offen)` });
   if (noHeight) out.push({ level: "info", text: `${noHeight} Leitung${noHeight > 1 ? "en" : ""} ohne Höhenangabe. Höhen werden nie geschätzt, bitte bei Bedarf eintragen.` });
   if (noFittingDim) out.push({ level: "info", text: `${noFittingDim} Formteil${noFittingDim > 1 ? "e" : ""} ohne Maßangabe` });

@@ -4,7 +4,7 @@
  */
 import { dist } from "../geometry";
 import type { Point } from "../viewport";
-import { emptyHeights, newId, type Device, type DeviceKind, type Duct, type Fitting, type FittingKind, type Medium, type Pipe, type PipeKind, type PlanElement } from "./model";
+import { emptyHeights, newId, type Device, type DeviceKind, type Duct, type Fitting, type FittingKind, type Medium, type Note, type Pipe, type PipeKind, type PlanElement } from "./model";
 
 export const PIPE_KIND: Record<PipeKind, { label: string; short: string; color: string }> = {
   "kaelte-saug": { label: "Kältemittel Saugleitung", short: "KM-S", color: "#1565c0" },
@@ -56,6 +56,10 @@ export function makeDevice(at: Point, kind: DeviceKind, label: string): Device {
   return { id: newId("g"), type: "device", at, rotation: 0, kind, label, model: "", width: null, depth: null, mountHeight: null, mountReference: "", color: DEVICE_KIND[kind].color, note: "" };
 }
 
+export function makeNote(tip: Point, at: Point): Note {
+  return { id: newId("h"), type: "note", tip, at, text: "", color: "#c62828" };
+}
+
 export function makePipe(points: Point[], kind: PipeKind): Pipe {
   return { id: newId("r"), type: "pipe", points, kind, label: "", color: PIPE_KIND[kind].color, diameter: null, dimension: "", material: "", insulation: "", flow: "none", heights: emptyHeights(), deviceId: null, endDeviceId: null };
 }
@@ -70,12 +74,14 @@ export function makeFitting(at: Point, kind: FittingKind, medium: Medium): Fitti
 export function handlesOf(e: PlanElement): Point[] {
   if (e.type === "measure") return [e.a, e.b];
   if (e.type === "fitting" || e.type === "device") return [e.at];
+  if (e.type === "note") return [e.tip, e.at];
   return e.points;
 }
 
 export function setHandle(e: PlanElement, i: number, p: Point): void {
   if (e.type === "measure") { if (i === 0) e.a = p; else e.b = p; }
   else if (e.type === "fitting" || e.type === "device") e.at = p;
+  else if (e.type === "note") { if (i === 0) e.tip = p; else e.at = p; }
   else e.points[i] = p;
 }
 
@@ -83,6 +89,7 @@ export function translateElement(e: PlanElement, dx: number, dy: number): void {
   const mv = (q: Point) => ({ x: q.x + dx, y: q.y + dy });
   if (e.type === "measure") { e.a = mv(e.a); e.b = mv(e.b); }
   else if (e.type === "fitting" || e.type === "device") e.at = mv(e.at);
+  else if (e.type === "note") { e.tip = mv(e.tip); e.at = mv(e.at); }
   else e.points = e.points.map(mv);
 }
 
@@ -90,6 +97,7 @@ export function scaleElement(e: PlanElement, f: number): void {
   const sc = (q: Point) => ({ x: q.x * f, y: q.y * f });
   if (e.type === "measure") { e.a = sc(e.a); e.b = sc(e.b); }
   else if (e.type === "fitting" || e.type === "device") e.at = sc(e.at);
+  else if (e.type === "note") { e.tip = sc(e.tip); e.at = sc(e.at); }
   else e.points = e.points.map(sc);
 }
 

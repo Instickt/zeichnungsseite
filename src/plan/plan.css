@@ -39,3 +39,11 @@
 .pl-legend-list li { display: flex; align-items: center; gap: 0.45rem; }
 .pl-legend-list svg { flex: 0 0 auto; }
 .pl-conn { margin: 0.5rem 0; padding: 0.4rem 0.6rem; border: 1px solid var(--border); border-radius: 8px; }
+/* Ebenen */
+.pl-layers { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.pl-layers th { text-align: left; font-weight: 600; color: var(--muted); font-size: 0.8rem; padding: 0.2rem 0.3rem; }
+.pl-layers td { padding: 0.15rem 0.3rem; border-top: 1px solid var(--border); }
+.pl-layers td:not(:first-child), .pl-layers th:not(:first-child) { text-align: center; width: 4.5rem; }
+.pl-layers input[type="checkbox"] { width: 22px; height: 22px; }
+.pl-note-text { font-size: 13px; }
+#el-note-text { width: 100%; font: inherit; }
