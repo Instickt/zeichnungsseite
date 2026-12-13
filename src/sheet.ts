@@ -11,8 +11,9 @@
  */
 import { cornerGeometry, cornerLabel, outline } from "./corners";
 import { bounds, signedArea } from "./geometry";
-import { edgeLength, holeOffset, isAxisAligned, outerContour, referencePoint, threadNominal } from "./measure";
-import { edgeCount, edgeEnds, type Hole, type Project, type SheetFormat } from "./model";
+import { edgeLength, holeOffset, slotOffset, isAxisAligned, outerContour, referencePoint, threadNominal } from "./measure";
+import { edgeCount, edgeEnds, type Hole, type Project, type SheetFormat, type Slot } from "./model";
+import { slotCalloutLines, slotOutline } from "./slot";
 import { STATUS_LABEL, drawingStatus, type DrawingStatus } from "./status";
 import type { Point } from "./viewport";
 import { edgeView, isoView } from "./views";
@@ -101,9 +102,11 @@ export function buildSheet(p: Project, today: string): SheetResult {
   const outer = outerContour(p);
   const ol = outer ? outline(outer) : null;
   const holes = p.shapes.filter((s): s is Hole => s.kind === "hole" && s.origin === "user");
+  const slots = p.shapes.filter((s): s is Slot => s.kind === "slot" && s.origin === "user");
   const allPts: Point[] = [];
   if (outer) allPts.push(...outer.points);
   for (const h of holes) allPts.push({ x: h.center.x - h.diameter / 2, y: h.center.y - h.diameter / 2 }, { x: h.center.x + h.diameter / 2, y: h.center.y + h.diameter / 2 });
+  for (const s of slots) allPts.push(...slotOutline(s, 8));
   const bb = bounds(allPts) ?? { minX: 0, minY: 0, maxX: 10, maxY: 10 };
   const partW = Math.max(bb.maxX - bb.minX, 1), partH = Math.max(bb.maxY - bb.minY, 1);
 
@@ -116,22 +119,39 @@ export function buildSheet(p: Project, today: string): SheetResult {
   // Platz für Maßketten: unten/links je nach Anzahl Bohrungsmaße
   // (je verschiedener Lage eine Maßlinie, dazu eine für die Kontur)
   const uniq = (vals: number[]) => new Set(vals.map((v) => v.toFixed(3))).size;
-  const dimBottom = DIM_GAP + DIM_STEP * (uniq(holes.map((h) => h.center.x)) + 1) + 6;
-  const dimLeft = DIM_GAP + DIM_STEP * (uniq(holes.map((h) => h.center.y)) + 1) + 6;
+  const dimBottom = DIM_GAP + DIM_STEP * (uniq([...holes.map((h) => h.center.x), ...slots.map((s) => s.start.x)]) + 1) + 6;
+  const dimLeft = DIM_GAP + DIM_STEP * (uniq([...holes.map((h) => h.center.y), ...slots.map((s) => s.start.y)]) + 1) + 6;
   const topSpace = views ? 8 : dimBottom, rightSpace = views ? 8 : dimLeft;
-  const ortho = { x: area.x, y: area.y, w: area.w - (views ? ISO_W + 5 : 0), h: area.h };
-  const fitScale = Math.min((ortho.w - dimLeft - rightSpace - gap) / (partW + tt), (ortho.h - dimBottom - topSpace - gap) / (partH + tt));
-  const autoScale = SCALES.find((s) => s.value <= fitScale)?.value ?? SCALES[SCALES.length - 1].value;
-  const scale = p.sheet.scale ?? autoScale;
+  const isoBox = { x: area.x + area.w - ISO_W, y: area.y + area.h - ISO_H, w: ISO_W, h: ISO_H };
+  /**
+   * Anordnung berechnen. Zuerst wird die ganze Breite versucht (Ansichten links
+   * ausgerichtet); überdecken sie dabei das 3D-Feld unten rechts, wird rechts eine
+   * Spalte für die 3D-Ansicht freigehalten.
+   */
+  const layout = (reserve: boolean) => {
+    const ortho = { x: area.x, y: area.y, w: area.w - (reserve ? ISO_W + 5 : 0), h: area.h };
+    const fitScale = Math.min((ortho.w - dimLeft - rightSpace - gap) / (partW + tt), (ortho.h - dimBottom - topSpace - gap) / (partH + tt));
+    const autoScale = SCALES.find((s) => s.value <= fitScale)?.value ?? SCALES[SCALES.length - 1].value;
+    const scale = p.sheet.scale ?? autoScale;
+    // Vorderansicht über der Draufsicht, Seitenansicht von links rechts daneben (Projektionsmethode 1)
+    const groupW = (partW + tt) * scale + gap, groupH = (partH + tt) * scale + gap;
+    const availX0 = ortho.x + dimLeft, availX1 = ortho.x + ortho.w - rightSpace;
+    const availY0 = ortho.y + topSpace, availY1 = ortho.y + ortho.h - dimBottom;
+    const gx0 = views && !reserve ? availX0 : availX0 + (availX1 - availX0 - groupW) / 2;
+    const gy0 = availY0 + (availY1 - availY0 - groupH) / 2;
+    // belegte Flächen: Draufsicht mit Maßen sowie die Seitenansicht
+    const mainTop = gy0 + tt * scale + gap, mainRight = gx0 + partW * scale, mainBottom = mainTop + partH * scale;
+    const used: Box[] = [
+      { x0: area.x, y0: area.y, x1: mainRight + DIM_GAP + 6, y1: mainBottom + dimBottom },
+      { x0: mainRight + gap - 2, y0: mainTop - 2, x1: mainRight + gap + tt * scale + 4, y1: mainBottom + 2 },
+    ];
+    const clash = views && !reserve && used.some((b) => overlaps(b, { x0: isoBox.x, y0: isoBox.y, x1: isoBox.x + isoBox.w, y1: isoBox.y + isoBox.h }));
+    return { fitScale, scale, gx0, gy0, clash };
+  };
+  let L = layout(false);
+  if (L.clash || (views && L.fitScale < (p.sheet.scale ?? 0))) L = layout(true);
+  const { fitScale, scale, gx0, gy0 } = L;
   const scaleFits = scale <= fitScale + 1e-9;
-
-  // Ansichtengruppe im Bereich zentrieren (Projektionsmethode 1):
-  // Vorderansicht über der Draufsicht, Seitenansicht von links rechts daneben.
-  const groupW = (partW + tt) * scale + gap, groupH = (partH + tt) * scale + gap;
-  const availX0 = ortho.x + dimLeft, availX1 = ortho.x + ortho.w - rightSpace;
-  const availY0 = ortho.y + topSpace, availY1 = ortho.y + ortho.h - dimBottom;
-  const gx0 = availX0 + (availX1 - availX0 - groupW) / 2;
-  const gy0 = availY0 + (availY1 - availY0 - groupH) / 2;
   const mainTop = gy0 + tt * scale + gap;
   const mainRight = gx0 + partW * scale;
   // Welt (y oben) -> Blatt (y unten)
@@ -165,8 +185,8 @@ export function buildSheet(p: Project, today: string): SheetResult {
     const ob = bounds(outer.points)!;
     const TA = (u: number, z: number): Point => ({ x: T({ x: u, y: 0 }).x, y: mainTop - gap - z * scale });
     const TR = (u: number, z: number): Point => ({ x: mainRight + gap + z * scale, y: T({ x: 0, y: u }).y });
-    prim.push(...edgeView({ contour: ol!.pts, smooth: ol!.smooth, holes, t: th, axis: "x", map: TA }));
-    prim.push(...edgeView({ contour: ol!.pts, smooth: ol!.smooth, holes, t: th, axis: "y", map: TR }));
+    prim.push(...edgeView({ contour: ol!.pts, smooth: ol!.smooth, holes, slots, t: th, axis: "x", map: TA }));
+    prim.push(...edgeView({ contour: ol!.pts, smooth: ol!.smooth, holes, slots, t: th, axis: "y", map: TR }));
     const a0 = TA(ob.minX, th + 2), a1 = TA(ob.maxX, -2);
     labelBoxes.push({ x0: a0.x - 1, y0: a0.y - 1, x1: a1.x + 1, y1: a1.y + 1 });
     const r0 = TR(ob.maxY, -2), r1 = TR(ob.minY, th + 2);
@@ -184,8 +204,9 @@ export function buildSheet(p: Project, today: string): SheetResult {
     label({ x: T({ x: ob.minX, y: ob.maxY }).x, y: mainTop - 3 }, "Draufsicht");
     label({ x: TR(ob.maxY, 0).x, y: mainTop - 3 }, "Seitenansicht von links");
     // Kleine 3D-Ansicht unten rechts über dem Schriftfeld
-    const box = { x: area.x + area.w - ISO_W, y: area.y + area.h - ISO_H, w: ISO_W, h: ISO_H - 5 };
-    prim.push(...isoView(ol!.pts, holes, th, box, ol!.smooth));
+    const box = { ...isoBox, h: ISO_H - 5 };
+    labelBoxes.push({ x0: isoBox.x, y0: isoBox.y, x1: isoBox.x + isoBox.w, y1: isoBox.y + isoBox.h });
+    prim.push(...isoView(ol!.pts, holes, th, box, ol!.smooth, slots));
     prim.push({ t: "text", p: { x: box.x + box.w / 2, y: area.y + area.h - 1 }, text: "3D-Ansicht (nur zur Veranschaulichung, nicht bemaßt)", size: 2, anchor: "middle", color: "#555555" });
   }
   // Bereits gezeichnete Maßzahlen und Maßlinien sind ebenfalls Hindernisse
@@ -197,6 +218,28 @@ export function buildSheet(p: Project, today: string): SheetResult {
     return { x0: c.x - rr, y0: c.y - rr, x1: c.x + rr, y1: c.y + rr };
   });
   labelBoxes.push(...holeBoxes);
+  const slotBoxes: Box[] = slots.map((s) => {
+    const b = bounds(slotOutline(s, 8).map(T))!;
+    return { x0: b.minX - 0.8, y0: b.minY - 0.8, x1: b.maxX + 0.8, y1: b.maxY + 0.8 };
+  });
+  labelBoxes.push(...slotBoxes);
+  // Lagemaße (waagrecht unter dem Teil, senkrecht links davon); gleiche Werte nur einmal
+  const positionDims = (c: Point, r: number, off: Point) => {
+    const R = T(ref);
+    const partBottom = T({ x: 0, y: bb.minY }).y;
+    const partLeft = T({ x: bb.minX, y: 0 }).x;
+    const kx = fmtNum(off.x), ky = fmtNum(off.y);
+    if (!doneX.has(kx) && Math.abs(off.x) > 1e-9) {
+      doneX.set(kx, doneX.size);
+      const yDim = partBottom + DIM_GAP + DIM_STEP * doneX.size;
+      linearDim(prim, { x: R.x, y: partBottom }, { x: c.x, y: c.y + r }, { x: R.x, y: yDim }, { x: c.x, y: yDim }, off.x, "h");
+    }
+    if (!doneY.has(ky) && Math.abs(off.y) > 1e-9) {
+      doneY.set(ky, doneY.size);
+      const xDim = partLeft - DIM_GAP - DIM_STEP * doneY.size;
+      linearDim(prim, { x: partLeft, y: R.y }, { x: c.x - r, y: c.y }, { x: xDim, y: R.y }, { x: xDim, y: c.y }, off.y, "v");
+    }
+  };
   holes.forEach((h, hi) => {
     const c = T(h.center);
     const r = (h.diameter / 2) * scale;
@@ -219,25 +262,20 @@ export function buildSheet(p: Project, today: string): SheetResult {
     prim.push({ t: "line", a: { x: c.x, y: c.y - e }, b: { x: c.x, y: c.y + e }, kind: "center" });
     const lines = holeCalloutLines(h, fmtNum);
     if (lines.length) holeCallout(prim, c, outerR, lines, labelBoxes, holeBoxes[hi]);
-    if (h.positionStatus === "confirmed" && outer) {
-      const off = holeOffset(p, h);
-      const R = T(ref);
-      const partBottom = T({ x: 0, y: bb.minY }).y;
-      const partLeft = T({ x: bb.minX, y: 0 }).x;
-      const kx = fmtNum(off.x), ky = fmtNum(off.y);
-      if (!doneX.has(kx) && Math.abs(off.x) > 1e-9) {
-        // waagrechtes Lagemaß unterhalb des Teils
-        doneX.set(kx, doneX.size);
-        const yDim = partBottom + DIM_GAP + DIM_STEP * doneX.size;
-        linearDim(prim, { x: R.x, y: partBottom }, { x: c.x, y: c.y + r }, { x: R.x, y: yDim }, { x: c.x, y: yDim }, off.x, "h");
-      }
-      if (!doneY.has(ky) && Math.abs(off.y) > 1e-9) {
-        // senkrechtes Lagemaß links des Teils
-        doneY.set(ky, doneY.size);
-        const xDim = partLeft - DIM_GAP - DIM_STEP * doneY.size;
-        linearDim(prim, { x: partLeft, y: R.y }, { x: c.x - r, y: c.y }, { x: xDim, y: R.y }, { x: xDim, y: c.y }, off.y, "v");
-      }
-    }
+    if (h.positionStatus === "confirmed" && outer) positionDims(c, r, holeOffset(p, h));
+  });
+  // Nuten mit runden Enden
+  slots.forEach((s) => {
+    prim.push({ t: "polygon", pts: slotOutline(s).map(T), kind: "thick" });
+    const a = T(s.start), b = T(s.end);
+    const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const u = { x: (b.x - a.x) / l, y: (b.y - a.y) / l }, nrm = { x: -u.y, y: u.x };
+    const r = (s.width / 2) * scale, e = r + 3;
+    prim.push({ t: "line", a: { x: a.x - u.x * e, y: a.y - u.y * e }, b: { x: b.x + u.x * e, y: b.y + u.y * e }, kind: "center" });
+    for (const c of [a, b]) prim.push({ t: "line", a: { x: c.x - nrm.x * e, y: c.y - nrm.y * e }, b: { x: c.x + nrm.x * e, y: c.y + nrm.y * e }, kind: "center" });
+    const lines = slotCalloutLines(s, fmtNum);
+    if (lines.length) holeCallout(prim, b, r, lines, labelBoxes);
+    if (s.positionStatus === "confirmed" && outer) positionDims(a, r, slotOffset(p, s));
   });
   // Fasen und Radien beschriften
   if (outer) {

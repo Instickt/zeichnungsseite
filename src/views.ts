@@ -11,7 +11,8 @@
  */
 import { signedArea } from "./geometry";
 import { threadNominal } from "./measure";
-import type { Hole } from "./model";
+import type { Hole, Slot } from "./model";
+import { slotOutline } from "./slot";
 import type { Primitive } from "./sheet";
 import type { Point } from "./viewport";
 
@@ -23,6 +24,7 @@ export interface EdgeViewInput {
   /** true = Punkt auf einem Bogen/tangentialen Übergang, erzeugt keine Kante */
   smooth?: boolean[];
   holes: Hole[];
+  slots?: Slot[];
   /** Plattendicke (mm) */
   t: number;
   /**
@@ -106,6 +108,21 @@ export function edgeView(v: EdgeViewInput): Primitive[] {
     const zEnd = depth !== null ? t - depth : 0;
     line(u0, t + 2, u0, zEnd - 2, "center");
   }
+
+  // Nuten: äußere Begrenzung in Blickrichtung verdeckt, Boden bei nicht durchgehender Nut
+  for (const s of v.slots ?? []) {
+    const r = s.width / 2;
+    const a = Math.min(s.start[axis], s.end[axis]) - r, b = Math.max(s.start[axis], s.end[axis]) + r;
+    const depth = s.depthType === "through" ? t : s.depth !== null ? Math.min(s.depth, t) : null;
+    if (depth !== null) {
+      line(a, t, a, t - depth, "hidden");
+      line(b, t, b, t - depth, "hidden");
+      if (depth < t - EPS) line(a, t - depth, b, t - depth, "hidden");
+    }
+    const zEnd = depth !== null ? t - depth : 0;
+    const centers = Math.abs(s.start[axis] - s.end[axis]) < EPS ? [s.start[axis]] : [s.start[axis], s.end[axis]];
+    for (const u0 of centers) line(u0, t + 2, u0, zEnd - 2, "center");
+  }
   return prim;
 }
 
@@ -125,7 +142,7 @@ function iso(x: number, y: number, z: number): { sx: number; sy: number } {
 
 export const ISO_COLORS = { top: "#e8ecf1", front: "#c5ccd6", side: "#a9b3c1", hole: "#3d4652", counterbore: "#6b7684" };
 
-export function isoView(contourIn: Point[], holes: Hole[], t: number, box: IsoBox, smoothIn: boolean[] = []): Primitive[] {
+export function isoView(contourIn: Point[], holes: Hole[], t: number, box: IsoBox, smoothIn: boolean[] = [], slots: Slot[] = []): Primitive[] {
   const prim: Primitive[] = [];
   const ccw = signedArea(contourIn) >= 0;
   const contour = ccw ? contourIn : [...contourIn].reverse(); // gegen den Uhrzeigersinn
@@ -185,6 +202,7 @@ export function isoView(contourIn: Point[], holes: Hole[], t: number, box: IsoBo
       const a = (i / 36) * Math.PI * 2;
       return P(c.x + r * Math.cos(a), c.y + r * Math.sin(a), t);
     });
+  for (const s of slots) prim.push({ t: "polygon", pts: slotOutline(s).map((q) => P(q.x, q.y, t)), kind: "thin", fill: ISO_COLORS.hole });
   for (const h of holes) {
     if (h.counterbore?.diameter) prim.push({ t: "polygon", pts: ellipse(h.center, h.counterbore.diameter / 2), kind: "thin", fill: ISO_COLORS.counterbore });
     prim.push({ t: "polygon", pts: ellipse(h.center, h.diameter / 2), kind: "thin", fill: ISO_COLORS.hole });

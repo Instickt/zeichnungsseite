@@ -109,7 +109,49 @@ export function holeKindLabel(h: Pick<Hole, "depthType" | "counterbore" | "threa
   return parts.join(" ");
 }
 
-export type Shape = Contour | Hole;
+/**
+ * Nut mit runden Enden (gefräst, wie ein Langloch). `start`/`end` sind die
+ * Mittelpunkte der beiden Endrundungen. Gesamtlänge = Mittenabstand + Breite.
+ */
+export interface Slot extends SuggestionInfo {
+  id: string;
+  kind: "slot";
+  origin: Origin;
+  start: Point;
+  end: Point;
+  width: number;
+  widthStatus: ValueStatus;
+  lengthStatus: ValueStatus;
+  /** Lage des Startpunkts (linke bzw. untere Endrundung) */
+  positionStatus: ValueStatus;
+  depthType: HoleDepthType;
+  /** Nuttiefe bei nicht durchgehender Nut; null = fehlt */
+  depth: number | null;
+}
+
+export function makeSlot(start: Point, end: Point, width: number, depthType: HoleDepthType = "through", origin: Origin = "user"): Slot {
+  // Startpunkt = linkes (bzw. unteres) Ende, damit die Lage eindeutig bemaßt werden kann
+  const swap = end.x < start.x - 1e-9 || (Math.abs(end.x - start.x) < 1e-9 && end.y < start.y);
+  return {
+    id: newId("n"),
+    kind: "slot",
+    origin,
+    start: { ...(swap ? end : start) },
+    end: { ...(swap ? start : end) },
+    width,
+    widthStatus: "estimated",
+    lengthStatus: "estimated",
+    positionStatus: "estimated",
+    depthType,
+    depth: null,
+  };
+}
+
+export function slotLength(s: Pick<Slot, "start" | "end" | "width">): number {
+  return Math.hypot(s.end.x - s.start.x, s.end.y - s.start.y) + s.width;
+}
+
+export type Shape = Contour | Hole | Slot;
 
 export interface ProjectMeta {
   title: string;

@@ -2,7 +2,7 @@
  * Projektdatei (.zeichnung.json) speichern/öffnen und automatische Sicherung im Browser.
  * Alles bleibt auf dem Gerät – es wird nichts an einen Server gesendet.
  */
-import { PROJECT_FORMAT, PROJECT_VERSION, emptyProject, type Contour, type Corner, type Hole, type Project, type SketchStroke } from "./model";
+import { PROJECT_FORMAT, PROJECT_VERSION, emptyProject, type Contour, type Corner, type Project, type Shape, type SketchStroke } from "./model";
 import type { Point } from "./viewport";
 
 export const AUTOSAVE_KEY = "zeichnungsseite:autosave";
@@ -64,7 +64,7 @@ export function parseProject(text: string): Project {
     if (!isObj(s) || !Array.isArray(s.points)) throw new ProjectFileError(`${where} ist beschädigt.`);
     return { id: id(s.id, where), kind: "stroke", points: s.points.map((q) => point(q, where)), recognized: s.recognized === true };
   });
-  p.shapes = raw.shapes.map((s, i): Contour | Hole => {
+  p.shapes = raw.shapes.map((s, i): Shape => {
     const where = `Element ${i + 1}`;
     if (!isObj(s)) throw new ProjectFileError(`${where} ist beschädigt.`);
     const origin = s.origin === "suggestion" ? "suggestion" : "user";
@@ -99,6 +99,14 @@ export function parseProject(text: string): Project {
         id: id(s.id, where), kind: "hole", origin, center: point(s.center, where), diameter: s.diameter,
         diameterStatus: status(s.diameterStatus), positionStatus: status(s.positionStatus),
         depthType: s.depthType === "blind" ? "blind" : "through", depth: pos(s.depth), counterbore: cb, thread: th, ...extra,
+      };
+    }
+    if (s.kind === "slot") {
+      if (!isNum(s.width) || s.width <= 0) throw new ProjectFileError(`${where}: Nut hat keine gültige Breite.`);
+      return {
+        id: id(s.id, where), kind: "slot", origin: "user", start: point(s.start, where), end: point(s.end, where), width: s.width,
+        widthStatus: status(s.widthStatus), lengthStatus: status(s.lengthStatus), positionStatus: status(s.positionStatus),
+        depthType: s.depthType === "blind" ? "blind" : "through", depth: isNum(s.depth) && s.depth > 0 ? s.depth : null,
       };
     }
     throw new ProjectFileError(`${where} hat einen unbekannten Typ.`);

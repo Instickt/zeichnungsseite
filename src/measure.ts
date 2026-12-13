@@ -4,7 +4,8 @@
  */
 import { cornerIssues } from "./corners";
 import { dist, roundTo, signedArea } from "./geometry";
-import { edgeCount, edgeEnds, type Contour, type Hole, type HoleTemplate, type Project } from "./model";
+import { edgeCount, edgeEnds, slotLength, type Contour, type Hole, type HoleTemplate, type Project, type Slot } from "./model";
+import { isSlotAxisAligned, slotOutline } from "./slot";
 import type { Point } from "./viewport";
 
 const EPS = 1e-6;
@@ -106,6 +107,22 @@ export function setHolePosition(p: Project, h: Hole, offsetX: number, offsetY: n
   const r = referencePoint(p);
   h.center = { x: roundTo(r.x + offsetX), y: roundTo(r.y + offsetY) };
   h.positionStatus = "confirmed";
+}
+
+/** Lage des Startpunkts einer Nut, bezogen auf den Bezugspunkt. */
+export function slotOffset(p: Project, s: Slot): Point {
+  const r = referencePoint(p);
+  return { x: roundTo(s.start.x - r.x), y: roundTo(s.start.y - r.y) };
+}
+
+/** Verschiebt die Nut so, dass ihr Startpunkt die angegebene Lage hat. */
+export function setSlotPosition(p: Project, s: Slot, offsetX: number, offsetY: number): void {
+  const r = referencePoint(p);
+  const nx = roundTo(r.x + offsetX), ny = roundTo(r.y + offsetY);
+  const dx = nx - s.start.x, dy = ny - s.start.y;
+  s.start = { x: nx, y: ny };
+  s.end = { x: roundTo(s.end.x + dx), y: roundTo(s.end.y + dy) };
+  s.positionStatus = "confirmed";
 }
 
 export function setHoleDiameter(h: Hole, d: number): { ok: boolean; error?: string } {
@@ -241,6 +258,20 @@ export function findIssues(p: Project, fmt: (mm: number) => string): Issue[] {
       }
     }
   }
+
+  const slots = p.shapes.filter((s): s is Slot => s.kind === "slot" && s.origin === "user");
+  slots.forEach((s, n) => {
+    const name = `Nut ${n + 1}`;
+    if (s.widthStatus !== "confirmed") issues.push({ level: "missing", text: `${name}: Breite nur geschätzt (≈ ${fmt(s.width)})`, target: s.id, field: "slot-w" });
+    if (s.lengthStatus !== "confirmed") issues.push({ level: "missing", text: `${name}: Länge nur geschätzt (≈ ${fmt(slotLength(s))})`, target: s.id, field: "slot-l" });
+    if (s.positionStatus !== "confirmed") issues.push({ level: "missing", text: `${name}: Lage nur geschätzt`, target: s.id, field: "slot-x" });
+    if (s.depthType === "blind") {
+      if (s.depth === null) issues.push({ level: "missing", text: `${name}: Nuttiefe fehlt`, target: s.id, field: "slot-depth" });
+      else if (m.thickness !== null && s.depth >= m.thickness - EPS) issues.push({ level: "warning", text: `${name}: Nuttiefe ist nicht kleiner als die Plattendicke – ist eine durchgehende Nut gemeint?`, target: s.id, field: "slot-depth" });
+    }
+    if (!isSlotAxisAligned(s)) issues.push({ level: "limit", text: `${name} liegt schräg. Ihr Winkel lässt sich noch nicht bemaßen.`, target: s.id });
+    if (outer && slotOutline(s, 8).some((q) => !pointInPolygon(q, outer.points))) issues.push({ level: "warning", text: `${name} ragt über die Außenkontur hinaus`, target: s.id });
+  });
 
   const suggestions = p.shapes.filter((s) => s.origin === "suggestion").length;
   if (suggestions > 0) issues.push({ level: "warning", text: `${suggestions} erkannte Vorschläge sind noch nicht übernommen oder verworfen` });

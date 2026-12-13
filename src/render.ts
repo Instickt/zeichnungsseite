@@ -2,7 +2,8 @@
 import { svgEl, type DrawingCanvas } from "./canvas";
 import type { Editor } from "./editor";
 import { edgeLength, threadNominal } from "./measure";
-import { edgeCount, edgeEnds } from "./model";
+import { edgeCount, edgeEnds, slotLength } from "./model";
+import { slotDir, slotOutline } from "./slot";
 import { signedArea } from "./geometry";
 import { cornerAt, outline } from "./corners";
 import type { Point } from "./viewport";
@@ -77,6 +78,22 @@ export function renderProject(canvas: DrawingCanvas, editor: Editor, fmt: (mm: n
           g.append(svgEl("circle", { cx: q.x, cy: q.y, r: 6, class: "handle" }));
         }
       }
+    } else if (s.kind === "slot") {
+      g.append(svgEl("polygon", { points: ptsAttr(slotOutline(s)), class: cls, "data-id": s.id }));
+      const a = sp(s.start), b = sp(s.end);
+      const d = slotDir(s);
+      const e = (s.width / 2) * vp.scale + 6;
+      // Mittellinien: längs durch beide Rundungen und quer durch jeden Mittelpunkt
+      g.append(svgEl("path", {
+        d: `M${a.x - d.x * e} ${a.y + d.y * e}L${b.x + d.x * e} ${b.y - d.y * e}` +
+          `M${a.x - d.y * e} ${a.y - d.x * e}L${a.x + d.y * e} ${a.y + d.x * e}` +
+          `M${b.x - d.y * e} ${b.y - d.x * e}L${b.x + d.y * e} ${b.y + d.x * e}`,
+        class: "centerline",
+      }));
+      const okW = s.widthStatus === "confirmed", okL = s.lengthStatus === "confirmed";
+      const t = svgEl("text", { x: b.x + e * 0.7 + 4, y: Math.min(a.y, b.y) - e * 0.7 - 4, class: `dim-label ${okW && okL ? "dim-ok" : "dim-est"}` });
+      t.textContent = `Nut ${okW ? "" : "≈ "}${fmt(s.width)} × ${okL ? "" : "≈ "}${fmt(slotLength(s))}` + (s.depthType === "blind" ? (s.depth !== null ? ` · tief ${fmt(s.depth)}` : " · Tiefe fehlt") : "");
+      g.append(t);
     } else {
       const c = sp(s.center);
       const r = (s.diameter / 2) * vp.scale;

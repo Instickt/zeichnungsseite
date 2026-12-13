@@ -6,10 +6,11 @@ import type { DrawingCanvas, ToolHandler } from "./canvas";
 import { svgEl } from "./canvas";
 import type { Editor } from "./editor";
 import { dist, distToPolyline, roundTo, snapToGrid } from "./geometry";
-import { DEFAULT_HOLE_TEMPLATE, makeContour, makeHole, newId, type Contour, type Hole, type HoleTemplate } from "./model";
+import { DEFAULT_HOLE_TEMPLATE, makeContour, makeHole, makeSlot, newId, type Contour, type Hole, type HoleDepthType, type HoleTemplate, type Slot } from "./model";
+import { hitSlot, slotOutline } from "./slot";
 import type { Point } from "./viewport";
 
-export type ToolId = "select" | "sketch" | "contour" | "rect" | "hole";
+export type ToolId = "select" | "sketch" | "contour" | "rect" | "hole" | "slot";
 
 export interface SnapResult {
   point: Point;
@@ -21,6 +22,8 @@ export class ToolContext {
   snapEnabled = true;
   /** Bohrungsart für neu gezeichnete Bohrungen (Auswahl in der Seitenleiste) */
   holeTemplate: HoleTemplate = { ...DEFAULT_HOLE_TEMPLATE };
+  /** Art für neu gezeichnete Nuten */
+  slotDepthType: HoleDepthType = "through";
   constructor(
     public editor: Editor,
     public canvas: DrawingCanvas,
@@ -43,7 +46,7 @@ export class ToolContext {
     let best: Point | null = null;
     let bestD = r;
     for (const s of this.editor.project.shapes) {
-      const pts = s.kind === "contour" ? s.points : [s.center];
+      const pts = s.kind === "contour" ? s.points : s.kind === "slot" ? [s.start, s.end] : [s.center];
       for (const q of pts) {
         if (ignore(q)) continue;
         const d = dist(p, q);
@@ -163,6 +166,10 @@ function translateItem(item: ReturnType<Editor["findItem"]>, dx: number, dy: num
   else if (item.kind === "hole") {
     item.center = mv(item.center);
     item.positionStatus = "estimated";
+  } else if (item.kind === "slot") {
+    item.start = mv(item.start);
+    item.end = mv(item.end);
+    item.positionStatus = "estimated";
   }
 }
 
@@ -174,6 +181,8 @@ export function hitTest(ctx: ToolContext, p: Point, r: number): string | null {
     if (s.kind === "hole") {
       const d = dist(p, s.center);
       if (Math.abs(d - s.diameter / 2) <= r || d <= r) return s.id;
+    } else if (s.kind === "slot") {
+      if (hitSlot(s, p, r)) return s.id;
     } else if (distToPolyline(p, s.points, s.closed) <= r) return s.id;
   }
   for (let i = sketch.length - 1; i >= 0; i--) {
@@ -401,6 +410,67 @@ export class HoleTool implements ToolHandler {
   }
 }
 
+/* ------------------------------------------------------------------ */
+/* Nut mit runden Enden                                                */
+/* ------------------------------------------------------------------ */
+export class SlotTool implements ToolHandler {
+  private start: Point | null = null;
+  private current: Point | null = null;
+  private hover: SnapResult | null = null;
+  constructor(private ctx: ToolContext) {}
+
+  activate(): void {
+    this.ctx.setHint("Zuerst rechts wählen, ob die Nut durchgeht. Dann vom Mittelpunkt der einen Endrundung zum Mittelpunkt der anderen ziehen. Breite, Länge und Lage trägst du danach rechts ein.");
+  }
+  onDown(world: Point): void {
+    this.start = this.ctx.snap(world).point;
+    this.current = this.start;
+  }
+  onMove(world: Point): void {
+    this.hover = this.ctx.snap(world);
+    if (this.start) {
+      let p = this.hover.point;
+      // waagrecht oder senkrecht einrasten, wenn fast gerade gezogen
+      const dx = world.x - this.start.x, dy = world.y - this.start.y; // ungerundete Zeigerlage
+      if (Math.abs(dy) < Math.abs(dx) * 0.15) p = { x: p.x, y: this.start.y };
+      else if (Math.abs(dx) < Math.abs(dy) * 0.15) p = { x: this.start.x, y: p.y };
+      this.current = p;
+    }
+    this.ctx.requestRender();
+  }
+  /** Vorläufige Breite (geschätzt, muss bestätigt werden): ein Viertel des Mittenabstands, auf das Raster gerundet. */
+  private estimateWidth(len: number): number {
+    const step = this.ctx.canvas.currentGridStep();
+    return roundTo(Math.max(step, Math.round(len / 4 / step) * step));
+  }
+  onUp(world: Point): void {
+    if (!this.start) return;
+    this.onMove(world);
+    const a = this.start, b = this.current ?? a;
+    this.start = this.current = null;
+    if (dist(a, b) * this.ctx.canvas.viewport.scale < 6) {
+      this.ctx.setHint("Bitte von einem Ende der Nut zum anderen ziehen.");
+      this.ctx.requestRender();
+      return;
+    }
+    const s: Slot = makeSlot(a, b, this.estimateWidth(dist(a, b)), this.ctx.slotDepthType);
+    this.ctx.editor.commit("Nut zeichnen", (p) => p.shapes.push(s));
+    this.ctx.editor.select(s.id);
+  }
+  onCancel(): void {
+    this.start = this.current = null;
+    this.ctx.requestRender();
+  }
+  drawOverlay(g: SVGGElement): void {
+    const vp = this.ctx.canvas.viewport;
+    if (this.start && this.current && dist(this.start, this.current) > 0) {
+      const tmp = makeSlot(this.start, this.current, this.estimateWidth(dist(this.start, this.current)));
+      g.append(svgEl("polygon", { points: slotOutline(tmp).map((q) => { const s = vp.toScreen(q); return `${s.x},${s.y}`; }).join(" "), class: "preview-line" }));
+    }
+    drawSnapMarker(g, this.ctx, this.hover);
+  }
+}
+
 function drawSnapMarker(g: SVGGElement, ctx: ToolContext, s: SnapResult | null): void {
   if (!s || s.kind === "none") return;
   const p = ctx.canvas.viewport.toScreen(s.point);
@@ -408,4 +478,4 @@ function drawSnapMarker(g: SVGGElement, ctx: ToolContext, s: SnapResult | null):
   else g.append(svgEl("path", { d: `M${p.x - 5} ${p.y}H${p.x + 5}M${p.x} ${p.y - 5}V${p.y + 5}`, class: "snap-grid" }));
 }
 
-export type AnyTool = (SelectTool | SketchTool | ContourTool | RectTool | HoleTool) & { activate(): void; drawOverlay(g: SVGGElement): void };
+export type AnyTool = (SelectTool | SketchTool | ContourTool | RectTool | HoleTool | SlotTool) & { activate(): void; drawOverlay(g: SVGGElement): void };

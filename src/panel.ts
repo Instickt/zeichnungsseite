@@ -3,8 +3,9 @@
  * die Liste „Fehlende Angaben“. Alle Eingaben laufen über den Editor (Rückgängig möglich).
  */
 import type { Editor } from "./editor";
-import { edgeLength, findIssues, holeOffset, holeTemplateOf, setEdgeLength, setHoleDiameter, setHolePosition, setHoleType, threadNominal, type Issue } from "./measure";
-import { CORNER_LABEL, edgeCount, holeKindLabel, type Contour, type Corner, type Hole, type HoleTemplate } from "./model";
+import { edgeLength, findIssues, holeOffset, setSlotPosition, slotOffset, holeTemplateOf, setEdgeLength, setHoleDiameter, setHolePosition, setHoleType, threadNominal, type Issue } from "./measure";
+import { CORNER_LABEL, edgeCount, holeKindLabel, slotLength, type Contour, type Corner, type Hole, type HoleDepthType, type HoleTemplate, type Slot } from "./model";
+import { SLOT_DEPTH_LABEL, isSlotAxisAligned, setSlotLength, setSlotWidth } from "./slot";
 import { cornerAt } from "./corners";
 import { formatLength, fromMm, parseLength, type Unit } from "./units";
 
@@ -16,6 +17,10 @@ export interface PanelEnv {
   isHoleTool: () => boolean;
   getHoleTemplate: () => HoleTemplate;
   setHoleTemplate: (t: HoleTemplate) => void;
+  /** Ist gerade das Werkzeug „Nut“ aktiv? */
+  isSlotTool: () => boolean;
+  getSlotDepthType: () => HoleDepthType;
+  setSlotDepthType: (t: HoleDepthType) => void;
 }
 
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -57,7 +62,9 @@ export class Panel {
     const { editor } = this.env;
     const item = editor.findItem(editor.selection);
     this.selectionHost.replaceChildren();
-    if (item && item.kind !== "stroke" && item.origin === "suggestion") this.selectionHost.append(this.suggestionSection(item));
+    if (item && item.kind !== "stroke" && item.kind !== "slot" && item.origin === "suggestion") this.selectionHost.append(this.suggestionSection(item));
+    else if (item?.kind !== "slot" && this.env.isSlotTool()) this.selectionHost.append(this.slotTypeSection());
+    else if (item?.kind === "slot") this.selectionHost.append(this.slotSection(item));
     else if (item?.kind !== "hole" && this.env.isHoleTool()) this.selectionHost.append(this.holeTypeSection(this.env.getHoleTemplate(), (t) => { this.env.setHoleTemplate(t); this.render(); }, "Bohrungsart wählen", "Gilt für die nächsten Bohrungen, die du zeichnest. Danach den Mittelpunkt antippen und nach außen ziehen."));
     else if (item?.kind === "contour") this.selectionHost.append(this.contourSection(item));
     else if (item?.kind === "hole") this.selectionHost.append(this.holeSection(item));
@@ -223,6 +230,126 @@ export class Panel {
     } else if (res && res.affected.length > 0) {
       this.env.toast(`${res.affected.map((k) => `Kante ${k + 1}`).join(", ")} wurde passend mitverschoben.`);
     }
+  }
+
+  /* ---------------- Nut ---------------- */
+  private depthTypeChooser(name: string, value: HoleDepthType, onChange: (t: HoleDepthType) => void): HTMLElement {
+    const box = h("div", { class: "hole-type", role: "radiogroup", "aria-label": "Art der Nut" });
+    for (const t of ["through", "blind"] as const) {
+      const id = `${name}-${t}`;
+      const r = h("input", { type: "radio", name, id, value: t });
+      r.checked = value === t;
+      r.addEventListener("change", () => r.checked && onChange(t));
+      box.append(h("label", { for: id, class: "choice" }, r, h("span", {}, h("strong", { text: t === "through" ? "Durchgehend" : "Mit Tiefe" }), h("small", { text: t === "through" ? "geht durch die ganze Platte" : "nicht durchgehend, Tiefe wird angegeben" }))));
+    }
+    return box;
+  }
+
+  private slotTypeSection(): HTMLElement {
+    return h("section", { class: "panel-section" }, h("h2", { text: "Nut: Art wählen" }),
+      h("p", { class: "help", text: "Gilt für die nächsten Nuten, die du zeichnest. Danach vom Mittelpunkt der einen Endrundung zum Mittelpunkt der anderen ziehen." }),
+      this.depthTypeChooser("st-new", this.env.getSlotDepthType(), (t) => { this.env.setSlotDepthType(t); this.render(); }));
+  }
+
+  private slotSection(slot: Slot): HTMLElement {
+    const unit = this.env.getUnit();
+    const { editor } = this.env;
+    const find = (p: { shapes: { id: string }[] }) => p.shapes.find((x) => x.id === slot.id) as Slot;
+    const sec = h("section", { class: "panel-section" }, h("h2", { text: `Nut (${SLOT_DEPTH_LABEL[slot.depthType]})` }));
+    sec.append(this.depthTypeChooser("st-sel", slot.depthType, (t) =>
+      editor.commit(`Nut: ${SLOT_DEPTH_LABEL[t]}`, (p) => { const s = find(p); s.depthType = t; if (t === "through") s.depth = null; })));
+
+    /** Ein Maß mit „Setzen“ und „≈ übernehmen“. apply liefert eine Fehlermeldung oder null. */
+    const valueRow = (id: string, label: string, estimate: number, confirmed: boolean, apply: (s: Slot, mm: number) => string | null) => {
+      const inp = h("input", { id, inputmode: "decimal", autocomplete: "off", placeholder: `≈ ${num(estimate, unit)}` });
+      if (confirmed) inp.value = num(estimate, unit);
+      const err = h("div", { class: "field-error", role: "alert" });
+      const run = (mm?: number) => {
+        let v = mm;
+        if (v === undefined) {
+          const r = parseLength(inp.value, unit);
+          if (!r.ok) return void (err.textContent = r.error);
+          v = r.mm;
+        }
+        const val = v;
+        const probe = structuredClone(editor.findItem(slot.id) as Slot);
+        const msg = apply(probe, val);
+        if (msg) return void (err.textContent = msg);
+        editor.commit(`${label} = ${formatLength(val, unit)}`, (p) => void apply(find(p), val));
+      };
+      inp.addEventListener("keydown", (e) => e.key === "Enter" && run());
+      const set = h("button", { type: "button", text: "Setzen" });
+      set.addEventListener("click", () => run());
+      const actions = h("div", { class: "edge-actions" }, set);
+      if (!confirmed) {
+        const b = h("button", { type: "button", text: `≈ ${formatLength(estimate, unit)} übernehmen` });
+        b.addEventListener("click", () => run(estimate));
+        actions.append(b);
+      }
+      return h("div", { class: "edge-item" + (confirmed ? " is-confirmed" : "") },
+        h("div", { class: "edge-row" }, h("label", { for: id, text: label }), inp, h("span", { class: "unit", text: unit }), statusBadge(confirmed ? "confirmed" : "estimated")),
+        actions, err);
+    };
+    sec.append(valueRow("slot-w", "Breite", slot.width, slot.widthStatus === "confirmed", (s, mm) => setSlotWidth(s, mm)));
+    sec.append(valueRow("slot-l", "Länge gesamt", slotLength(slot), slot.lengthStatus === "confirmed", (s, mm) => setSlotLength(s, mm)));
+
+    // Lage des Startpunkts
+    const off = slotOffset(editor.project, slot);
+    const xIn = h("input", { id: "slot-x", inputmode: "decimal", autocomplete: "off", placeholder: `≈ ${num(off.x, unit)}` });
+    const yIn = h("input", { id: "slot-y", inputmode: "decimal", autocomplete: "off", placeholder: `≈ ${num(off.y, unit)}` });
+    if (slot.positionStatus === "confirmed") { xIn.value = num(off.x, unit); yIn.value = num(off.y, unit); }
+    const pErr = h("div", { class: "field-error", role: "alert" });
+    const applyP = (mx?: number, my?: number) => {
+      let x = mx, y = my;
+      if (x === undefined || y === undefined) {
+        const rx = parseLength(xIn.value, unit), ry = parseLength(yIn.value, unit);
+        if (!rx.ok) return void (pErr.textContent = `Abstand von links: ${rx.error}`);
+        if (!ry.ok) return void (pErr.textContent = `Abstand von unten: ${ry.error}`);
+        x = rx.mm; y = ry.mm;
+      }
+      const fx = x, fy = y;
+      editor.commit("Lage der Nut setzen", (p) => setSlotPosition(p as Parameters<typeof setSlotPosition>[0], find(p), fx, fy));
+    };
+    for (const el of [xIn, yIn]) el.addEventListener("keydown", (e) => e.key === "Enter" && applyP());
+    const pSet = h("button", { type: "button", text: "Lage setzen" });
+    pSet.addEventListener("click", () => applyP());
+    const pActions = h("div", { class: "edge-actions" }, pSet);
+    if (slot.positionStatus !== "confirmed") {
+      const b = h("button", { type: "button", text: "≈ Lage übernehmen" });
+      b.addEventListener("click", () => applyP(off.x, off.y));
+      pActions.append(b);
+    }
+    sec.append(h("div", { class: "edge-item" },
+      h("p", { class: "help", text: `Lage des Mittelpunkts der ${Math.abs(slot.start.y - slot.end.y) < 1e-9 ? "linken" : "unteren"} Endrundung, gemessen von der linken unteren Ecke der Außenkontur.` }),
+      h("div", { class: "edge-row" }, h("label", { for: "slot-x", text: "Abstand von links" }), xIn, h("span", { class: "unit", text: unit }), statusBadge(slot.positionStatus)),
+      h("div", { class: "edge-row" }, h("label", { for: "slot-y", text: "Abstand von unten" }), yIn, h("span", { class: "unit", text: unit })),
+      pActions, pErr));
+
+    if (slot.depthType === "blind") {
+      const inp = h("input", { id: "slot-depth", inputmode: "decimal", autocomplete: "off", placeholder: "fehlt" });
+      if (slot.depth !== null) inp.value = num(slot.depth, unit);
+      const err = h("div", { class: "field-error", role: "alert" });
+      const commit = () => {
+        const live = editor.findItem(slot.id) as Slot | undefined;
+        if (!live) return;
+        if (inp.value.trim() === "") {
+          if (live.depth !== null) editor.commit("Nuttiefe entfernen", (p) => (find(p).depth = null));
+          return;
+        }
+        const r = parseLength(inp.value, unit);
+        if (!r.ok) return void (err.textContent = r.error);
+        if (!(r.mm > 0)) return void (err.textContent = "Der Wert muss größer als 0 sein.");
+        if (live.depth !== null && Math.abs(r.mm - live.depth) < 1e-9) return;
+        editor.commit(`Nuttiefe = ${formatLength(r.mm, unit)}`, (p) => (find(p).depth = r.mm));
+      };
+      inp.addEventListener("change", commit);
+      inp.addEventListener("keydown", (e) => e.key === "Enter" && commit());
+      sec.append(h("div", { class: "edge-item" + (slot.depth !== null ? " is-confirmed" : "") },
+        h("div", { class: "edge-row" }, h("label", { for: "slot-depth", text: "Nuttiefe" }), inp, h("span", { class: "unit", text: unit }),
+          slot.depth !== null ? h("span", { class: "badge badge-ok", text: "bestätigt" }) : h("span", { class: "badge badge-missing", text: "fehlt" })), err));
+    }
+    if (!isSlotAxisAligned(slot)) sec.append(h("p", { class: "help", text: "Die Nut liegt schräg. Ihr Winkel lässt sich noch nicht bemaßen; zeichne sie am besten waagrecht oder senkrecht." }));
+    return sec;
   }
 
   /* ---------------- Bohrung ---------------- */

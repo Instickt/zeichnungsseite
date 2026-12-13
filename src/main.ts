@@ -9,7 +9,8 @@ import { exportDrawing } from "./exporter";
 import { loadWatermark, watermarkSvg, type Watermark } from "./watermark";
 import { autosave, clearAutosave, loadAutosave, parseProject, projectFilename, serializeProject, ProjectFileError } from "./storage";
 import { emptyProject } from "./model";
-import { ContourTool, HoleTool, RectTool, SelectTool, SketchTool, ToolContext, type AnyTool, type ToolId } from "./tools";
+import { ContourTool, HoleTool, RectTool, SelectTool, SketchTool, SlotTool, ToolContext, type AnyTool, type ToolId } from "./tools";
+import { slotOutline } from "./slot";
 import { UNITS, formatLength, mmPerUnit, type Unit } from "./units";
 import type { Point } from "./viewport";
 
@@ -28,6 +29,7 @@ const tools: Record<ToolId, AnyTool> = {
   contour: new ContourTool(ctx),
   rect: new RectTool(ctx),
   hole: new HoleTool(ctx),
+  slot: new SlotTool(ctx),
 };
 let currentTool: ToolId = "select";
 
@@ -66,6 +68,9 @@ const panel = new Panel($("panel"), {
   isHoleTool: () => currentTool === "hole",
   getHoleTemplate: () => ctx.holeTemplate,
   setHoleTemplate: (t) => (ctx.holeTemplate = t),
+  isSlotTool: () => currentTool === "slot",
+  getSlotDepthType: () => ctx.slotDepthType,
+  setSlotDepthType: (t) => (ctx.slotDepthType = t),
 });
 panelRef = panel;
 
@@ -100,6 +105,7 @@ function fitAll() {
   const pts: Point[] = [];
   for (const s of editor.project.shapes) {
     if (s.kind === "contour") pts.push(...s.points);
+    else if (s.kind === "slot") pts.push(...slotOutline(s));
     else pts.push({ x: s.center.x - s.diameter / 2, y: s.center.y - s.diameter / 2 }, { x: s.center.x + s.diameter / 2, y: s.center.y + s.diameter / 2 });
   }
   for (const st of editor.project.sketch) pts.push(...st.points);
@@ -234,7 +240,7 @@ selUnit.addEventListener("change", () => {
 });
 
 // Tastatur
-const keyTools: Record<string, ToolId> = { v: "select", s: "sketch", k: "contour", r: "rect", b: "hole" };
+const keyTools: Record<string, ToolId> = { v: "select", s: "sketch", k: "contour", r: "rect", b: "hole", n: "slot" };
 window.addEventListener("keydown", (ev) => {
   const target = ev.target as HTMLElement;
   if (target.matches("input, select, textarea")) return;
