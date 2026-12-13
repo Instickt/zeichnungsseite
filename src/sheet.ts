@@ -9,6 +9,7 @@
  * Darstellung angelehnt an gängige Konventionen (ISO 128 Linienarten,
  * ISO 129-1 Bemaßung, ISO 5455 Maßstäbe, ISO 5457 Blatt). NICHT normgeprüft.
  */
+import { cornerGeometry, cornerLabel, outline } from "./corners";
 import { bounds, signedArea } from "./geometry";
 import { edgeLength, holeOffset, isAxisAligned, outerContour, referencePoint, threadNominal } from "./measure";
 import { edgeCount, edgeEnds, type Hole, type Project, type SheetFormat } from "./model";
@@ -98,6 +99,7 @@ export function buildSheet(p: Project, today: string): SheetResult {
 
   // ---------- Teil ----------
   const outer = outerContour(p);
+  const ol = outer ? outline(outer) : null;
   const holes = p.shapes.filter((s): s is Hole => s.kind === "hole" && s.origin === "user");
   const allPts: Point[] = [];
   if (outer) allPts.push(...outer.points);
@@ -137,7 +139,13 @@ export function buildSheet(p: Project, today: string): SheetResult {
   const cx = gx0 + (partW * scale) / 2, cy = mainTop + (partH * scale) / 2;
 
   if (outer) {
-    prim.push({ t: "polygon", pts: outer.points.map(T), kind: "thick" });
+    prim.push({ t: "polygon", pts: ol!.pts.map(T), kind: "thick" });
+    // Gedachte scharfe Ecken bei Fasen/Radien als schmale Linien (Bezug für die Längenmaße)
+    outer.points.forEach((q, i) => {
+      const g = cornerGeometry(outer, i);
+      if (!g) return;
+      prim.push({ t: "line", a: T(g.t1), b: T(q), kind: "thin" }, { t: "line", a: T(g.t2), b: T(q), kind: "thin" });
+    });
     dimensionContour(prim, outer, T);
   }
   const ref = referencePoint(p);
@@ -146,7 +154,7 @@ export function buildSheet(p: Project, today: string): SheetResult {
   const labelBoxes: Box[] = [];
   // Konturkanten als Hindernisse, damit Beschriftungen nicht auf Linien liegen
   if (outer) {
-    const pts = outer.points.map(T);
+    const pts = ol!.pts.map(T);
     pts.forEach((a, i) => {
       const b = pts[(i + 1) % pts.length];
       labelBoxes.push({ x0: Math.min(a.x, b.x) - 0.8, y0: Math.min(a.y, b.y) - 0.8, x1: Math.max(a.x, b.x) + 0.8, y1: Math.max(a.y, b.y) + 0.8, edge: true });
@@ -157,8 +165,8 @@ export function buildSheet(p: Project, today: string): SheetResult {
     const ob = bounds(outer.points)!;
     const TA = (u: number, z: number): Point => ({ x: T({ x: u, y: 0 }).x, y: mainTop - gap - z * scale });
     const TR = (u: number, z: number): Point => ({ x: mainRight + gap + z * scale, y: T({ x: 0, y: u }).y });
-    prim.push(...edgeView({ contour: outer.points, holes, t: th, axis: "x", map: TA }));
-    prim.push(...edgeView({ contour: outer.points, holes, t: th, axis: "y", map: TR }));
+    prim.push(...edgeView({ contour: ol!.pts, smooth: ol!.smooth, holes, t: th, axis: "x", map: TA }));
+    prim.push(...edgeView({ contour: ol!.pts, smooth: ol!.smooth, holes, t: th, axis: "y", map: TR }));
     const a0 = TA(ob.minX, th + 2), a1 = TA(ob.maxX, -2);
     labelBoxes.push({ x0: a0.x - 1, y0: a0.y - 1, x1: a1.x + 1, y1: a1.y + 1 });
     const r0 = TR(ob.maxY, -2), r1 = TR(ob.minY, th + 2);
@@ -177,7 +185,7 @@ export function buildSheet(p: Project, today: string): SheetResult {
     label({ x: TR(ob.maxY, 0).x, y: mainTop - 3 }, "Seitenansicht von links");
     // Kleine 3D-Ansicht unten rechts über dem Schriftfeld
     const box = { x: area.x + area.w - ISO_W, y: area.y + area.h - ISO_H, w: ISO_W, h: ISO_H - 5 };
-    prim.push(...isoView(outer.points, holes, th, box));
+    prim.push(...isoView(ol!.pts, holes, th, box, ol!.smooth));
     prim.push({ t: "text", p: { x: box.x + box.w / 2, y: area.y + area.h - 1 }, text: "3D-Ansicht (nur zur Veranschaulichung, nicht bemaßt)", size: 2, anchor: "middle", color: "#555555" });
   }
   // Bereits gezeichnete Maßzahlen und Maßlinien sind ebenfalls Hindernisse
@@ -231,6 +239,14 @@ export function buildSheet(p: Project, today: string): SheetResult {
       }
     }
   });
+  // Fasen und Radien beschriften
+  if (outer) {
+    outer.points.forEach((_, i) => {
+      const g = cornerGeometry(outer, i);
+      const text = cornerLabel(outer, i, fmtNum);
+      if (g && text) holeCallout(prim, T(g.mid), 0, [text], labelBoxes);
+    });
+  }
   if (!outer && holes.length === 0) {
     prim.push({ t: "text", p: { x: cx, y: cy }, text: "Noch keine bestätigte Geometrie vorhanden", size: 5, anchor: "middle", color: "#888888" });
   }

@@ -4,6 +4,7 @@ import type { Editor } from "./editor";
 import { edgeLength, threadNominal } from "./measure";
 import { edgeCount, edgeEnds } from "./model";
 import { signedArea } from "./geometry";
+import { cornerAt, outline } from "./corners";
 import type { Point } from "./viewport";
 
 export function renderProject(canvas: DrawingCanvas, editor: Editor, fmt: (mm: number) => string): void {
@@ -26,7 +27,7 @@ export function renderProject(canvas: DrawingCanvas, editor: Editor, fmt: (mm: n
     const cls = `shape origin-${s.origin}` + (s.id === sel ? " selected" : "");
     if (s.kind === "contour") {
       const tag = s.closed ? "polygon" : "polyline";
-      g.append(svgEl(tag, { points: ptsAttr(s.points), class: cls, "data-id": s.id }));
+      g.append(svgEl(tag, { points: ptsAttr(s.closed ? outline(s).pts : s.points), class: cls, "data-id": s.id }));
       if (s.origin === "user" && s.closed) {
         // Maßbeschriftung je Kante, außen neben der Kante
         const orient = signedArea(s.points) >= 0 ? -1 : 1; // Welt gegen Uhrzeigersinn -> im Bild (y gespiegelt) im Uhrzeigersinn: außen = links der Laufrichtung
@@ -51,6 +52,24 @@ export function renderProject(canvas: DrawingCanvas, editor: Editor, fmt: (mm: n
             g.append(n);
           }
         }
+      }
+      if (s.closed && s.origin === "user") {
+        // Fasen/Radien: gedachte scharfe Ecke gestrichelt, Beschriftung daneben
+        const cx = s.points.reduce((a, q) => a + q.x, 0) / s.points.length, cy = s.points.reduce((a, q) => a + q.y, 0) / s.points.length;
+        s.points.forEach((p, i) => {
+          const k = cornerAt(s, i);
+          if (!k && s.id !== sel) return;
+          const q = sp(p);
+          const c0 = sp({ x: cx, y: cy });
+          const dx = q.x - c0.x, dy = q.y - c0.y, l = Math.hypot(dx, dy) || 1;
+          const lx = q.x + (dx / l) * 16, ly = q.y + (dy / l) * 16;
+          const parts: string[] = [];
+          if (s.id === sel) parts.push(`E${i + 1}`);
+          if (k) parts.push(`${k.type === "chamfer" ? "Fase" : "R"} ${k.size !== null ? fmt(k.size) : "fehlt"}`);
+          const t = svgEl("text", { x: lx, y: ly, class: `corner-label ${k && k.size === null ? "dim-est" : "dim-ok"}`, "text-anchor": dx >= 0 ? "start" : "end", "dominant-baseline": "middle" });
+          t.textContent = parts.join(" ");
+          g.append(t);
+        });
       }
       if (s.id === sel) {
         for (const p of s.points) {

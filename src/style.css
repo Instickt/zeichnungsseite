@@ -105,6 +105,8 @@ input:not([type=checkbox]) {
 .dim-est { fill: #a34d00; font-style: italic; }
 .dim-ok { fill: #116329; font-weight: 600; }
 .edge-num { font-size: 11px; fill: var(--accent); font-weight: 700; paint-order: stroke; stroke: #fff; stroke-width: 3px; }
+.corner-label { font-size: 11px; font-family: system-ui, sans-serif; font-weight: 600; paint-order: stroke; stroke: #fff; stroke-width: 3px; }
+.corner-label.dim-ok { fill: var(--accent); }
 .drawing-svg { display: block; touch-action: none; user-select: none; cursor: crosshair; }
 .drawing-svg.panning { cursor: grabbing; }
 .grid-minor { stroke: var(--grid-minor); stroke-width: 1; fill: none; }

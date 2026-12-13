@@ -18,8 +18,10 @@ import type { Point } from "./viewport";
 const EPS = 1e-6;
 
 export interface EdgeViewInput {
-  /** Außenkontur in Weltkoordinaten */
+  /** Außenkontur in Weltkoordinaten (Umrisslinie inkl. Fasen und Radien) */
   contour: Point[];
+  /** true = Punkt auf einem Bogen/tangentialen Übergang, erzeugt keine Kante */
+  smooth?: boolean[];
   holes: Hole[];
   /** Plattendicke (mm) */
   t: number;
@@ -62,7 +64,8 @@ export function edgeView(v: EdgeViewInput): Primitive[] {
 
   // Kanten an inneren Eckpunkten der Kontur (z. B. Absätze, Schrägen)
   const groups = new Map<string, { u: number; visible: boolean }>();
-  for (const q of contour) {
+  for (const [k, q] of contour.entries()) {
+    if (v.smooth?.[k]) continue;
     const u = q[axis];
     if (u - uMin < EPS || uMax - u < EPS) continue;
     const front = Math.min(nearestDepth(contour, axis, u - 1e-4), nearestDepth(contour, axis, u + 1e-4));
@@ -122,9 +125,12 @@ function iso(x: number, y: number, z: number): { sx: number; sy: number } {
 
 export const ISO_COLORS = { top: "#e8ecf1", front: "#c5ccd6", side: "#a9b3c1", hole: "#3d4652", counterbore: "#6b7684" };
 
-export function isoView(contourIn: Point[], holes: Hole[], t: number, box: IsoBox): Primitive[] {
+export function isoView(contourIn: Point[], holes: Hole[], t: number, box: IsoBox, smoothIn: boolean[] = []): Primitive[] {
   const prim: Primitive[] = [];
-  const contour = signedArea(contourIn) >= 0 ? contourIn : [...contourIn].reverse(); // gegen den Uhrzeigersinn
+  const ccw = signedArea(contourIn) >= 0;
+  const contour = ccw ? contourIn : [...contourIn].reverse(); // gegen den Uhrzeigersinn
+  const smoothArr = ccw ? smoothIn : [...smoothIn].reverse();
+  const smooth = (k: number) => smoothArr[k] === true;
   const all = contour.flatMap((q) => [iso(q.x, q.y, 0), iso(q.x, q.y, t)]);
   const minX = Math.min(...all.map((p) => p.sx)), maxX = Math.max(...all.map((p) => p.sx));
   const minY = Math.min(...all.map((p) => p.sy)), maxY = Math.max(...all.map((p) => p.sy));
@@ -135,18 +141,38 @@ export function isoView(contourIn: Point[], holes: Hole[], t: number, box: IsoBo
     return { x: box.x + box.w / 2 + (s.sx - mx) * k, y: box.y + box.h / 2 - (s.sy - my) * k };
   };
 
-  // Sichtbare Seitenflächen (Außennormale zeigt zum Betrachter), von hinten nach vorne
+  // Sichtbare Seitenflächen (Außennormale zeigt zum Betrachter), von hinten nach vorne.
+  // Aufeinanderfolgende Abschnitte eines Bogens werden zu einer Fläche zusammengefasst.
+  const n = contour.length;
+  const visible = (i: number) => {
+    const a = contour[i], b = contour[(i + 1) % n];
+    // Außennormale bei Kontur gegen den Uhrzeigersinn: (dy, −dx); Betrachter aus (−1, −1)
+    return -(b.y - a.y) + (b.x - a.x) > EPS;
+  };
   const faces: { depth: number; pts: Point[]; fill: string }[] = [];
-  for (let i = 0; i < contour.length; i++) {
-    const a = contour[i], b = contour[(i + 1) % contour.length];
+  const used = new Array<boolean>(n).fill(false);
+  for (let i0 = 0; i0 < n; i0++) {
+    if (used[i0] || !visible(i0)) continue;
+    // Anfang der Kette suchen (rückwärts über glatte Übergänge)
+    let start = i0;
+    for (let guard = 0; guard < n && smooth(start) && visible((start - 1 + n) % n) && !used[(start - 1 + n) % n]; guard++) start = (start - 1 + n) % n;
+    const chain: number[] = [];
+    let i = start;
+    while (!used[i] && visible(i)) {
+      used[i] = true;
+      chain.push(i);
+      const next = (i + 1) % n;
+      if (!smooth(next)) break;
+      i = next;
+    }
+    const pts = chain.map((j) => contour[j]);
+    pts.push(contour[(chain[chain.length - 1] + 1) % n]);
+    const a = pts[0], b = pts[pts.length - 1];
     const dx = b.x - a.x, dy = b.y - a.y;
-    // Außennormale bei Kontur gegen den Uhrzeigersinn: (dy, −dx)
-    const nx = dy, ny = -dx;
-    if (-nx - ny <= EPS) continue;
     faces.push({
-      depth: a.x + a.y + b.x + b.y,
-      pts: [P(a.x, a.y, 0), P(b.x, b.y, 0), P(b.x, b.y, t), P(a.x, a.y, t)],
-      fill: -ny >= -nx ? ISO_COLORS.front : ISO_COLORS.side,
+      depth: pts.reduce((sum, q) => sum + q.x + q.y, 0) / pts.length,
+      pts: [...pts.map((q) => P(q.x, q.y, 0)), ...[...pts].reverse().map((q) => P(q.x, q.y, t))],
+      fill: dx >= -dy ? ISO_COLORS.front : ISO_COLORS.side,
     });
   }
   faces.sort((f1, f2) => f2.depth - f1.depth);

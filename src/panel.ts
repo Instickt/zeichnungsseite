@@ -4,7 +4,8 @@
  */
 import type { Editor } from "./editor";
 import { edgeLength, findIssues, holeOffset, holeTemplateOf, setEdgeLength, setHoleDiameter, setHolePosition, setHoleType, threadNominal, type Issue } from "./measure";
-import { edgeCount, holeKindLabel, type Contour, type Hole, type HoleTemplate } from "./model";
+import { CORNER_LABEL, edgeCount, holeKindLabel, type Contour, type Corner, type Hole, type HoleTemplate } from "./model";
+import { cornerAt } from "./corners";
 import { formatLength, fromMm, parseLength, type Unit } from "./units";
 
 export interface PanelEnv {
@@ -132,7 +133,65 @@ export class Panel {
       list.append(h("div", { class: "edge-item" + (confirmed ? " is-confirmed" : "") }, row, actions, err));
     }
     sec.append(list);
+    if (c.closed && c.origin === "user") sec.append(this.cornerSection(c));
     return sec;
+  }
+
+  /* ---------------- Ecken: Fase / Radius ---------------- */
+  private cornerSection(c: Contour): HTMLElement {
+    const unit = this.env.getUnit();
+    const { editor } = this.env;
+    const box = h("div", { class: "corner-list" },
+      h("h3", { class: "sub-h", text: "Ecken: Fase oder Radius" }),
+      h("p", { class: "help", text: "Die Ecken sind auf der Zeichenfläche mit E1, E2 … beschriftet. Art wählen und Maß eingeben. Fase = Schenkellänge (bei rechtwinkliger Ecke z. B. 2×45°), Radius = R." }));
+    const update = (i: number, fn: (k: Corner | null) => Corner | null, label: string) =>
+      editor.commit(label, (p) => {
+        const cc = p.shapes.find((s) => s.id === c.id) as Contour;
+        const arr = cc.points.map((_, k) => cc.corners?.[k] ?? null);
+        arr[i] = fn(arr[i]);
+        if (arr.some((k) => k !== null)) cc.corners = arr;
+        else delete cc.corners;
+      });
+    c.points.forEach((_, i) => {
+      const k = cornerAt(c, i);
+      const sel = h("select", { id: `corner-type-${i}`, "aria-label": `Ecke ${i + 1}: Art` });
+      for (const [v, t] of [["none", "scharf"], ["chamfer", "Fase"], ["radius", "Radius"]]) {
+        const o = h("option", { value: v, text: t });
+        if ((k?.type ?? "none") === v) o.selected = true;
+        sel.append(o);
+      }
+      sel.addEventListener("change", () => {
+        const v = sel.value;
+        update(i, (old) => (v === "none" ? null : { type: v as Corner["type"], size: old?.size ?? null }), `Ecke ${i + 1}: ${v === "none" ? "scharf" : CORNER_LABEL[v as Corner["type"]]}`);
+      });
+      const row = h("div", { class: "edge-row" }, h("label", { for: `corner-type-${i}`, text: `Ecke ${i + 1}` }), sel);
+      const item = h("div", { class: "edge-item" + (k && k.size !== null ? " is-confirmed" : "") }, row);
+      if (k) {
+        const inp = h("input", { id: `corner-${i}`, inputmode: "decimal", autocomplete: "off", placeholder: "fehlt", "aria-label": `Ecke ${i + 1}: ${k.type === "chamfer" ? "Fasenmaß" : "Radius"}` });
+        if (k.size !== null) inp.value = num(k.size, unit);
+        const err = h("div", { class: "field-error", role: "alert" });
+        const commit = () => {
+          // aktuellen Wert aus dem Projekt lesen (das Feld kann älter sein als der Projektstand)
+          const live = cornerAt(editor.findItem(c.id) as Contour, i);
+          if (!live) return;
+          if (inp.value.trim() === "") {
+            if (live.size !== null) update(i, (o) => (o ? { ...o, size: null } : o), `Ecke ${i + 1}: Maß entfernen`);
+            return;
+          }
+          const r = parseLength(inp.value, unit);
+          if (!r.ok) return void (err.textContent = r.error);
+          if (!(r.mm > 0)) return void (err.textContent = "Der Wert muss größer als 0 sein.");
+          if (live.size !== null && Math.abs(r.mm - live.size) < 1e-9) return;
+          update(i, (o) => (o ? { ...o, size: r.mm } : o), `Ecke ${i + 1}: ${k.type === "chamfer" ? "Fase" : "R"} ${formatLength(r.mm, unit)}`);
+        };
+        inp.addEventListener("change", commit);
+        inp.addEventListener("keydown", (e) => e.key === "Enter" && commit());
+        item.append(h("div", { class: "edge-row" }, h("label", { for: `corner-${i}`, text: k.type === "chamfer" ? "Fase" : "Radius R" }), inp, h("span", { class: "unit", text: unit }),
+          k.size !== null ? h("span", { class: "badge badge-ok", text: "bestätigt" }) : h("span", { class: "badge badge-missing", text: "fehlt" })), err);
+      }
+      box.append(item);
+    });
+    return box;
   }
 
   private applyEdge(id: string, i: number, text: string, err: HTMLElement): void {
@@ -275,11 +334,17 @@ export class Panel {
     const unit = this.env.getUnit();
     const { editor } = this.env;
     const out: HTMLElement[] = [];
-    const lengthField = (id: string, label: string, value: number | null, apply: (hh: Hole, mm: number | null) => void, help = "") => {
+    const lengthField = (id: string, label: string, get: (hh: Hole) => number | null, apply: (hh: Hole, mm: number | null) => void, help = "") => {
+      const value = get(hole);
       const inp = h("input", { id, inputmode: "decimal", autocomplete: "off", placeholder: "fehlt" });
       if (value !== null) inp.value = num(value, unit);
       const err = h("div", { class: "field-error", role: "alert" });
       const commit = () => {
+        // aktuellen Projektstand lesen (das Feld kann älter sein, z. B. nach „Rückgängig“)
+        const liveHole = editor.findItem(hole.id) as Hole | null;
+        if (!liveHole) return;
+        let value: number | null;
+        try { value = get(liveHole); } catch { return; }
         if (inp.value.trim() === "") {
           if (value !== null) editor.commit(`${label} entfernen`, (p) => apply(p.shapes.find((x) => x.id === hole.id) as Hole, null));
           return;
@@ -300,12 +365,12 @@ export class Panel {
       return item;
     };
     if (hole.depthType === "blind") {
-      out.push(lengthField("hole-depth", "Bohrtiefe", hole.depth, (hh, v) => (hh.depth = v), "Tiefe der Bohrung (zylindrischer Teil, ohne Bohrspitze)."));
+      out.push(lengthField("hole-depth", "Bohrtiefe", (hh) => hh.depth, (hh, v) => (hh.depth = v), "Tiefe der Bohrung (zylindrischer Teil, ohne Bohrspitze)."));
     }
     if (hole.counterbore) {
       out.push(h("h3", { class: "sub-h", text: "Flachsenkung" }));
-      out.push(lengthField("cb-d", "Senkung Ø", hole.counterbore.diameter, (hh, v) => (hh.counterbore!.diameter = v)));
-      out.push(lengthField("cb-depth", "Senktiefe", hole.counterbore.depth, (hh, v) => (hh.counterbore!.depth = v), "Maße der Senkung bitte z. B. aus der Schraubentabelle übernehmen – die App schlägt keine Werte vor."));
+      out.push(lengthField("cb-d", "Senkung Ø", (hh) => hh.counterbore!.diameter, (hh, v) => (hh.counterbore!.diameter = v)));
+      out.push(lengthField("cb-depth", "Senktiefe", (hh) => hh.counterbore!.depth, (hh, v) => (hh.counterbore!.depth = v), "Maße der Senkung bitte z. B. aus der Schraubentabelle übernehmen – die App schlägt keine Werte vor."));
     }
     if (hole.thread) {
       out.push(h("h3", { class: "sub-h", text: "Gewinde" }));
@@ -325,7 +390,7 @@ export class Panel {
           ? `Nenndurchmesser ${formatLength(nom, unit)}. Den Kernlochdurchmesser oben bitte selbst eintragen (z. B. aus einer Gewindetabelle) – die App ergänzt ihn nicht.`
           : "Metrische Gewinde als „M…“ eingeben. Andere Bezeichnungen werden übernommen, aber nicht geprüft." })));
       if (hole.depthType === "blind") {
-        out.push(lengthField("th-depth", "Gewindetiefe", hole.thread.depth, (hh, v) => (hh.thread!.depth = v), "Nutzbare Gewindelänge."));
+        out.push(lengthField("th-depth", "Gewindetiefe", (hh) => hh.thread!.depth, (hh, v) => (hh.thread!.depth = v), "Nutzbare Gewindelänge."));
       }
     }
     return out;

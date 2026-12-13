@@ -44,7 +44,20 @@ export interface Contour extends SuggestionInfo {
   closed: boolean;
   /** Status je Kante i (von Punkt i zu Punkt i+1). */
   edgeStatus: ValueStatus[];
+  /** Eckenbearbeitung je Eckpunkt i (nur geschlossene Kontur); fehlt/null = scharfe Ecke. */
+  corners?: (Corner | null)[];
 }
+
+/**
+ * Fase (gleichschenklig, Schenkellänge `size`) oder Radius (`size` = Radius) an einer Ecke.
+ * Der Wert kommt nur vom Nutzer; null = Art gewählt, Maß fehlt noch.
+ */
+export interface Corner {
+  type: "chamfer" | "radius";
+  size: number | null;
+}
+
+export const CORNER_LABEL: Record<Corner["type"], string> = { chamfer: "Fase", radius: "Radius" };
 
 /** Durchgangsbohrung oder Sacklochbohrung (Grundloch). */
 export type HoleDepthType = "through" | "blind";

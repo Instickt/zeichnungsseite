@@ -41,3 +41,33 @@ describe("Ansichten", () => {
     expect(texts()).toContain("8"); // Dickenmaß
   });
 });
+
+import { cornerIssues, cornerLabel, outline } from "../src/corners";
+import { findIssues } from "../src/measure";
+describe("Fasen und Radien", () => {
+  const rect = () => makeContour([{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 50 }, { x: 0, y: 50 }], true);
+  it("Fase ersetzt die Ecke durch zwei Punkte, Radius durch einen Bogen", () => {
+    const c = rect();
+    c.corners = [{ type: "chamfer", size: 5 }, { type: "radius", size: 10 }, null, null];
+    const o = outline(c);
+    expect(o.pts.slice(0, 2)).toEqual([{ x: 0, y: 5 }, { x: 5, y: 0 }]);
+    const arc = o.pts.filter((_, k) => o.smooth[k]);
+    expect(arc[0].x).toBeCloseTo(90);
+    expect(arc[0].y).toBeCloseTo(0);
+    expect(arc[arc.length - 1].x).toBeCloseTo(100);
+    expect(arc[arc.length - 1].y).toBeCloseTo(10);
+    expect(cornerLabel(c, 0, String)).toBe("5×45°");
+    expect(cornerLabel(c, 1, String)).toBe("R10");
+  });
+  it("meldet fehlende und zu große Maße, erfindet nichts", () => {
+    const c = rect();
+    c.corners = [{ type: "radius", size: null }, { type: "radius", size: 30 }, { type: "radius", size: 30 }, null];
+    const t = cornerIssues(c).map((i) => i.text);
+    expect(t).toContain("Ecke 1: Radius – Maß fehlt");
+    expect(t.some((x) => x.startsWith("Ecke 2: Radius ist zu groß"))).toBe(true);
+    expect(outline(c).pts[0]).toEqual({ x: 0, y: 0 }); // ohne Maß bleibt die Ecke scharf
+    const p = emptyProject();
+    p.shapes.push(c);
+    expect(findIssues(p, String).some((i) => i.field === "corner-0" && i.level === "missing")).toBe(true);
+  });
+});

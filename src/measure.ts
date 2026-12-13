@@ -2,6 +2,7 @@
  * Maße: Ablesen, exakt setzen und Prüfen auf fehlende Angaben.
  * Alle Werte in mm. Reine Logik ohne Oberfläche – dadurch automatisch testbar.
  */
+import { cornerIssues } from "./corners";
 import { dist, roundTo, signedArea } from "./geometry";
 import { edgeCount, edgeEnds, type Contour, type Hole, type HoleTemplate, type Project } from "./model";
 import type { Point } from "./viewport";
@@ -196,6 +197,7 @@ export function findIssues(p: Project, fmt: (mm: number) => string): Issue[] {
         issues.push({ level: "limit", text: `Kante ${i + 1} ist schräg. Ihr Winkel lässt sich im MVP noch nicht bemaßen – die Zeichnung ist dadurch nicht vollständig bestimmt.`, target: outer.id });
       }
     }
+    for (const ci of cornerIssues(outer)) issues.push({ level: ci.level, text: ci.text, target: outer.id, field: `corner-${ci.index}` });
   }
 
   const holes = p.shapes.filter((s): s is Hole => s.kind === "hole" && s.origin === "user");

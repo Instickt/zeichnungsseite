@@ -2,7 +2,7 @@
  * Projektdatei (.zeichnung.json) speichern/öffnen und automatische Sicherung im Browser.
  * Alles bleibt auf dem Gerät – es wird nichts an einen Server gesendet.
  */
-import { PROJECT_FORMAT, PROJECT_VERSION, emptyProject, type Contour, type Hole, type Project, type SketchStroke } from "./model";
+import { PROJECT_FORMAT, PROJECT_VERSION, emptyProject, type Contour, type Corner, type Hole, type Project, type SketchStroke } from "./model";
 import type { Point } from "./viewport";
 
 export const AUTOSAVE_KEY = "zeichnungsseite:autosave";
@@ -78,7 +78,17 @@ export function parseProject(text: string): Project {
       const closed = s.closed === true;
       const n = closed ? points.length : points.length - 1;
       const es = Array.isArray(s.edgeStatus) ? s.edgeStatus : [];
-      return { id: id(s.id, where), kind: "contour", origin, points, closed, edgeStatus: Array.from({ length: n }, (_, k) => status(es[k])), ...extra };
+      const rawCorners = Array.isArray(s.corners) ? s.corners : [];
+      const corners = closed
+        ? points.map((_, k): Corner | null => {
+            const c = rawCorners[k];
+            if (!isObj(c) || (c.type !== "chamfer" && c.type !== "radius")) return null;
+            return { type: c.type, size: isNum(c.size) && c.size > 0 ? c.size : null };
+          })
+        : [];
+      const contour: Contour = { id: id(s.id, where), kind: "contour", origin, points, closed, edgeStatus: Array.from({ length: n }, (_, k) => status(es[k])), ...extra };
+      if (corners.some((c) => c !== null)) contour.corners = corners;
+      return contour;
     }
     if (s.kind === "hole") {
       if (!isNum(s.diameter) || s.diameter <= 0) throw new ProjectFileError(`${where}: Bohrung hat keinen gültigen Durchmesser.`);
