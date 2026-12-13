@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content="Leitungs- und Fotoplanung für Klima- und Lüftungsbetriebe im Browser – kostenlos, ohne Konto, Daten bleiben auf deinem Gerät." />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <title>Zeichnungsseite – Leitungsplanung</title>
+  </head>
+  <body class="plan-app">
+    <nav class="areas" aria-label="Bereiche">
+      <a href="./index.html" class="area" id="area-drawing">Zeichnung</a>
+      <a href="./planung.html" class="area" id="area-plan">Leitungsplanung</a>
+      <a href="./planung.html#foto" class="area" id="area-photo">Fotoplanung</a>
+    </nav>
+    <header class="toolbar" role="toolbar" aria-label="Werkzeuge">
+      <div class="group" role="group" aria-label="Datei">
+        <button type="button" id="pl-new" title="Neues, leeres Planungsprojekt">Neu</button>
+        <button type="button" id="pl-open" title="Planungsprojekt (.planung.json) öffnen">Öffnen</button>
+        <button type="button" id="pl-save" title="Projekt als Datei auf diesem Gerät speichern (Strg+S)">Speichern</button>
+        <input type="file" id="pl-file-open" accept=".json,application/json" hidden />
+      </div>
+      <div class="group" role="group" aria-label="Werkzeuge">
+        <button type="button" data-ptool="select" title="Auswählen und verschieben (V)">Auswählen</button>
+        <button type="button" data-ptool="measure" title="Strecke messen (M)">Messen</button>
+        <button type="button" data-ptool="calibrate" title="Maßstab über ein bekanntes Maß festlegen">Maßstab</button>
+      </div>
+      <div class="group" role="group" aria-label="Bearbeiten">
+        <button type="button" id="pl-undo" aria-label="Rückgängig" title="Rückgängig (Strg+Z)">↶</button>
+        <button type="button" id="pl-redo" aria-label="Wiederholen" title="Wiederholen (Strg+Y)">↷</button>
+        <button type="button" id="pl-delete" title="Ausgewähltes löschen (Entf)">Löschen</button>
+      </div>
+      <div class="group" role="group" aria-label="Ansicht">
+        <button type="button" id="pl-zoom-out" aria-label="Verkleinern">−</button>
+        <button type="button" id="pl-zoom-in" aria-label="Vergrößern">+</button>
+        <button type="button" id="pl-fit">Einpassen</button>
+        <label class="toggle"><input type="checkbox" id="pl-grid" checked /> Raster</label>
+        <label class="toggle"><input type="checkbox" id="pl-snap" checked /> Einrasten</label>
+        <label class="toggle"><input type="checkbox" id="pl-angle" checked /> Winkelfang</label>
+      </div>
+      <div class="group">
+        <label for="pl-unit">Einheit</label>
+        <select id="pl-unit"><option value="mm">mm</option><option value="cm">cm</option><option value="m">m</option></select>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <div id="pl-canvas-host" class="canvas-host"><div id="canvas-logo" class="canvas-logo" aria-hidden="true"></div></div>
+      <div class="hintbar" role="status"><span id="pl-hint"></span></div>
+      <aside id="pl-panel" class="panel" aria-label="Blätter, Eigenschaften und Hinweise"></aside>
+      <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+    </main>
+
+    <footer class="statusbar">
+      <span id="pl-status-scale"></span>
+      <span id="pl-status-cursor"></span>
+      <span>Daten bleiben auf deinem Gerät. <a href="./THIRD-PARTY-NOTICES.txt">Lizenzhinweise</a></span>
+    </footer>
+
+    <dialog id="pl-confirm-new">
+      <form method="dialog">
+        <p>Neues Projekt beginnen? Nicht gespeicherte Änderungen gehen verloren. Speichere das aktuelle Projekt vorher als Datei, wenn du es behalten möchtest.</p>
+        <div class="dialog-actions">
+          <button value="cancel">Abbrechen</button>
+          <button value="ok" class="primary">Neues Projekt</button>
+        </div>
+      </form>
+    </dialog>
+    <script type="module" src="/src/plan/main.ts"></script>
+  </body>
+</html>

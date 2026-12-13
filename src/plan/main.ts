@@ -1,0 +1,710 @@
+/**
+ * Leitungs- und Fotoplanung – Einstieg.
+ * Schritt 1/2: Bereiche, Projektdaten, Blätter, Hallenplan/Foto als Hintergrund,
+ * Maßstab über bekanntes Maß oder Planmaßstab (PDF), Messen, Raster, Rückgängig.
+ */
+import "../style.css";
+import "./plan.css";
+import { DrawingCanvas, svgEl, type ToolHandler } from "../canvas";
+import { dist, snapToGrid } from "../geometry";
+import type { Point } from "../viewport";
+import { loadWatermark } from "../watermark";
+import { ACCEPT_PLAN, loadPlanFile } from "./background";
+import { PlanEditor } from "./editor";
+import { PLAN_UNIT_MM, emptyPlanProject, makePage, newId, type MeasureLine, type PageKind, type PlanPage, type PlanProject, type PlanUnit } from "./model";
+import { autosavePlan, loadAutosavePlan, parsePlan, planFilename, serializePlan } from "./storage";
+import { formatPlanLength, formatPlanNumber, parsePlanLength } from "./units";
+import { planIssues } from "./issues";
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "text") el.textContent = v;
+    else el.setAttribute(k, v);
+  }
+  el.append(...children);
+  return el;
+}
+
+/* ---------------- Grundaufbau ---------------- */
+const editor = new PlanEditor(emptyPlanProject());
+const canvas = new DrawingCanvas($("pl-canvas-host"));
+canvas.viewport.minScale = 0.0005;
+canvas.viewport.maxScale = 400;
+const bgLayer = svgEl("g", { class: "layer-background" });
+canvas.svg.insertBefore(bgLayer, canvas.gridLayer);
+const bgImage = svgEl("image", { preserveAspectRatio: "none" });
+bgLayer.append(bgImage);
+let shownAsset = "";
+
+const area = (): PageKind => (location.hash === "#foto" ? "photo" : "plan");
+const toast = (text: string, kind: "info" | "error" = "info") => {
+  const t = $("toast");
+  t.textContent = text;
+  t.className = "toast" + (kind === "error" ? " error" : "");
+  t.hidden = false;
+  clearTimeout((toast as unknown as { timer?: number }).timer);
+  (toast as unknown as { timer?: number }).timer = window.setTimeout(() => (t.hidden = true), 4500);
+};
+
+/** Welt-Einheiten: mm mit Maßstab, sonst Bildpunkte. */
+const k = (page: PlanPage) => page.calibration?.mmPerPx ?? 1;
+const unit = () => editor.project.unit;
+
+/* ---------------- Fang ---------------- */
+const opts = { snap: true, angle: true };
+function gridStepWorld(): number {
+  const page = editor.page;
+  canvas.gridUnitMm = page.calibration ? PLAN_UNIT_MM[unit()] : 1;
+  return canvas.currentGridStep();
+}
+function snapPoint(p: Point, ignore?: Point): Point {
+  if (!opts.snap) return p;
+  const r = 10 / canvas.viewport.scale;
+  for (const e of editor.page.elements) {
+    for (const q of [e.a, e.b]) if (q !== ignore && dist(q, p) < r) return { ...q };
+  }
+  return snapToGrid(p, gridStepWorld());
+}
+/** Winkelfang: Richtung auf 15°-Schritte, Länge bleibt. */
+function snapAngle(from: Point, p: Point): Point {
+  if (!opts.angle) return p;
+  const d = dist(from, p);
+  if (d === 0) return p;
+  const a = Math.atan2(p.y - from.y, p.x - from.x);
+  const step = Math.PI / 12;
+  const s = Math.round(a / step) * step;
+  return { x: from.x + Math.cos(s) * d, y: from.y + Math.sin(s) * d };
+}
+
+/* ---------------- Werkzeuge ---------------- */
+type ToolId = "select" | "measure" | "calibrate";
+interface PlanTool extends ToolHandler { hint: string; overlay(g: SVGGElement): void }
+
+let pendingCalibration: { a: Point; b: Point } | null = null;
+
+class LineDrawTool implements PlanTool {
+  private a: Point | null = null;
+  private b: Point | null = null;
+  constructor(public hint: string, private done: (a: Point, b: Point) => void) {}
+  onDown(w: Point): void { this.a = snapPoint(w); this.b = this.a; }
+  onMove(w: Point): void {
+    if (!this.a) return;
+    let p = snapPoint(w);
+    if (opts.angle) p = snapAngle(this.a, p);
+    this.b = p;
+    render();
+  }
+  onUp(w: Point): void {
+    if (!this.a) return;
+    this.onMove(w);
+    const a = this.a, b = this.b!;
+    this.a = this.b = null;
+    if (dist(a, b) * canvas.viewport.scale < 6) { render(); return; }
+    this.done(a, b);
+  }
+  onCancel(): void { this.a = this.b = null; render(); }
+  overlay(g: SVGGElement): void {
+    if (!this.a || !this.b) return;
+    const A = canvas.viewport.toScreen(this.a), B = canvas.viewport.toScreen(this.b);
+    g.append(svgEl("line", { x1: A.x, y1: A.y, x2: B.x, y2: B.y, class: "preview-line" }));
+    const t = svgEl("text", { x: (A.x + B.x) / 2 + 8, y: (A.y + B.y) / 2 - 8, class: "pl-live-label" });
+    t.textContent = formatPlanLength(dist(this.a, this.b), editor.page, unit());
+    g.append(t);
+  }
+}
+
+class SelectTool implements PlanTool {
+  hint = "Element antippen zum Auswählen, ziehen zum Verschieben. Endpunkte einer ausgewählten Strecke lassen sich einzeln ziehen. Auf freier Fläche ziehen verschiebt die Ansicht.";
+  private drag: { id: string; end: "a" | "b" | null; last: Point; moved: boolean } | { pan: Point } | { bg: Point; moved: boolean } | null = null;
+  onDown(w: Point, ev: PointerEvent): void {
+    const r = (ev.pointerType === "touch" ? 20 : 10) / canvas.viewport.scale;
+    const sel = editor.findElement(editor.selection);
+    if (sel) {
+      for (const end of ["a", "b"] as const) {
+        if (dist(sel[end], w) <= r) {
+          editor.beginLive();
+          this.drag = { id: sel.id, end, last: w, moved: false };
+          return;
+        }
+      }
+    }
+    const hit = hitTest(w, r);
+    if (hit) {
+      editor.select(hit);
+      editor.beginLive();
+      this.drag = { id: hit, end: null, last: snapPoint(w), moved: false };
+      return;
+    }
+    editor.select(null);
+    const bg = editor.page.background;
+    if (bg && !bg.locked && insideBackground(w)) {
+      editor.beginLive();
+      this.drag = { bg: w, moved: false };
+      return;
+    }
+    this.drag = { pan: canvas.viewport.toScreen(w) };
+  }
+  onMove(w: Point): void {
+    const d = this.drag;
+    if (!d) return;
+    if ("pan" in d) {
+      const s = canvas.viewport.toScreen(w);
+      canvas.viewport.panBy(s.x - d.pan.x, s.y - d.pan.y);
+      d.pan = s;
+      canvas.render();
+      return;
+    }
+    if ("bg" in d) {
+      const bg = editor.page.background!;
+      const dx = w.x - d.bg.x, dy = w.y - d.bg.y;
+      bg.x = (bg.x ?? 0) + dx;
+      bg.y = (bg.y ?? 0) + dy;
+      d.bg = w;
+      d.moved = true;
+      render();
+      return;
+    }
+    const el = editor.findElement(d.id);
+    if (!el) return;
+    if (d.end) {
+      const other = d.end === "a" ? el.b : el.a;
+      let p = snapPoint(w, el[d.end]);
+      if (opts.angle) p = snapAngle(other, p);
+      el[d.end] = p;
+    } else {
+      const p = snapPoint(w);
+      const dx = p.x - d.last.x, dy = p.y - d.last.y;
+      if (dx === 0 && dy === 0) return;
+      el.a = { x: el.a.x + dx, y: el.a.y + dy };
+      el.b = { x: el.b.x + dx, y: el.b.y + dy };
+      d.last = p;
+    }
+    d.moved = true;
+    editor.notify();
+  }
+  onUp(): void {
+    const d = this.drag;
+    this.drag = null;
+    if (!d || "pan" in d) return;
+    if ("bg" in d) editor.endLive("Hintergrund verschieben", d.moved);
+    else editor.endLive(d.end ? "Endpunkt verschieben" : "Verschieben", d.moved);
+  }
+  onCancel(): void {
+    if (this.drag && !("pan" in this.drag)) editor.cancelLive();
+    this.drag = null;
+  }
+  overlay(): void {}
+}
+
+const tools: Record<ToolId, PlanTool> = {
+  select: new SelectTool(),
+  measure: new LineDrawTool("Strecke messen: vom Anfangs- zum Endpunkt ziehen. Raster, Endpunkte und Winkelfang (15°) helfen beim genauen Zeichnen.", (a, b) => {
+    const m: MeasureLine = { id: newId("m"), type: "measure", a, b };
+    editor.commit("Strecke messen", (p) => active(p).elements.push(m));
+    editor.select(m.id);
+  }),
+  calibrate: new LineDrawTool("Maßstab festlegen: eine Strecke nachziehen, deren echte Länge du kennst (z. B. ein bemaßtes Hallenmaß). Danach rechts die Länge eintragen.", (a, b) => {
+    pendingCalibration = { a, b };
+    renderPanel();
+    render();
+    setTimeout(() => $<HTMLInputElement>("pl-cal-len")?.focus(), 0);
+  }),
+};
+let currentTool: ToolId = "select";
+function setTool(t: ToolId): void {
+  tools[currentTool].onCancel();
+  currentTool = t;
+  canvas.tool = tools[t];
+  for (const b of document.querySelectorAll<HTMLButtonElement>("[data-ptool]")) b.setAttribute("aria-pressed", String(b.dataset.ptool === t));
+  $("pl-hint").textContent = tools[t].hint;
+  if (t !== "calibrate") pendingCalibration = null;
+  renderPanel();
+}
+for (const b of document.querySelectorAll<HTMLButtonElement>("[data-ptool]")) b.addEventListener("click", () => setTool(b.dataset.ptool as ToolId));
+
+const active = (p: PlanProject) => p.pages.find((x) => x.id === p.activePageId)!;
+
+function hitTest(w: Point, r: number): string | null {
+  const els = editor.page.elements;
+  for (let i = els.length - 1; i >= 0; i--) {
+    const e = els[i];
+    if (distToSeg(w, e.a, e.b) <= r) return e.id;
+  }
+  return null;
+}
+function distToSeg(p: Point, a: Point, b: Point): number {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const l2 = dx * dx + dy * dy;
+  const t = l2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)) : 0;
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+function bgRect(page: PlanPage) {
+  const bg = page.background!;
+  const s = k(page);
+  const x = bg.x ?? 0, y = bg.y ?? 0;
+  return { minX: x, maxX: x + bg.widthPx * s, minY: y - bg.heightPx * s, maxY: y };
+}
+function insideBackground(w: Point): boolean {
+  const r = bgRect(editor.page);
+  return w.x >= r.minX && w.x <= r.maxX && w.y >= r.minY && w.y <= r.maxY;
+}
+
+/* ---------------- Zeichnen ---------------- */
+function render(): void {
+  const page = editor.page;
+  const vp = canvas.viewport;
+  // Hintergrund
+  if (page.background && editor.assets[page.background.assetId]) {
+    if (shownAsset !== page.background.assetId) {
+      bgImage.setAttribute("href", editor.assets[page.background.assetId]);
+      shownAsset = page.background.assetId;
+    }
+    const r = bgRect(page);
+    const tl = vp.toScreen({ x: r.minX, y: r.maxY });
+    bgImage.setAttribute("x", String(tl.x));
+    bgImage.setAttribute("y", String(tl.y));
+    bgImage.setAttribute("width", String((r.maxX - r.minX) * vp.scale));
+    bgImage.setAttribute("height", String((r.maxY - r.minY) * vp.scale));
+    bgImage.setAttribute("opacity", String(page.background.opacity));
+    bgImage.style.display = "";
+  } else {
+    bgImage.style.display = "none";
+  }
+  gridStepWorld();
+  // Elemente
+  const g = canvas.contentLayer;
+  g.replaceChildren();
+  for (const e of page.elements) {
+    const A = vp.toScreen(e.a), B = vp.toScreen(e.b);
+    const sel = e.id === editor.selection;
+    g.append(svgEl("line", { x1: A.x, y1: A.y, x2: B.x, y2: B.y, class: "pl-measure" + (sel ? " selected" : ""), "data-id": e.id }));
+    const len = Math.hypot(B.x - A.x, B.y - A.y) || 1;
+    const nx = -(B.y - A.y) / len, ny = (B.x - A.x) / len;
+    for (const P of [A, B]) g.append(svgEl("line", { x1: P.x - nx * 7, y1: P.y - ny * 7, x2: P.x + nx * 7, y2: P.y + ny * 7, class: "pl-measure" }));
+    const t = svgEl("text", { x: (A.x + B.x) / 2 + nx * 12, y: (A.y + B.y) / 2 + ny * 12, class: "pl-label" + (page.calibration ? "" : " pl-unknown"), "text-anchor": "middle" });
+    t.textContent = formatPlanLength(dist(e.a, e.b), page, unit());
+    g.append(t);
+    if (sel) for (const P of [A, B]) g.append(svgEl("circle", { cx: P.x, cy: P.y, r: 7, class: "handle" }));
+  }
+  if (pendingCalibration) {
+    const A = vp.toScreen(pendingCalibration.a), B = vp.toScreen(pendingCalibration.b);
+    g.append(svgEl("line", { x1: A.x, y1: A.y, x2: B.x, y2: B.y, class: "pl-calibration" }));
+  }
+  const o = canvas.overlayLayer;
+  o.replaceChildren();
+  tools[currentTool].overlay(o);
+  renderStatus();
+}
+canvas.onViewChange = () => render();
+canvas.onCursor = (w) => {
+  const el = $("pl-status-cursor");
+  if (!w) return void (el.textContent = "");
+  const page = editor.page;
+  el.textContent = page.calibration ? `x ${formatPlanNumber(w.x, unit())}  y ${formatPlanNumber(w.y, unit())} ${unit()}` : "";
+};
+function renderStatus(): void {
+  const page = editor.page;
+  const el = $("pl-status-scale");
+  el.textContent = page.calibration ? `Maßstab: ${page.calibration.note}` : "Maßstab fehlt – Längen sind unbekannt";
+  el.className = page.calibration ? "" : "pl-warn-text";
+  $<HTMLButtonElement>("pl-undo").disabled = !editor.canUndo();
+  $<HTMLButtonElement>("pl-redo").disabled = !editor.canRedo();
+  $<HTMLButtonElement>("pl-undo").title = editor.canUndo() ? `Rückgängig: ${editor.undoLabel()} (Strg+Z)` : "Nichts rückgängig zu machen";
+  $<HTMLButtonElement>("pl-redo").title = editor.canRedo() ? `Wiederholen: ${editor.redoLabel()} (Strg+Y)` : "Nichts zu wiederholen";
+  $<HTMLButtonElement>("pl-delete").disabled = !editor.selection;
+}
+
+function fitAll(): void {
+  const page = editor.page;
+  const pts: Point[] = page.elements.flatMap((e) => [e.a, e.b]);
+  if (page.background) {
+    const r = bgRect(page);
+    pts.push({ x: r.minX, y: r.minY }, { x: r.maxX, y: r.maxY });
+  }
+  if (!pts.length) {
+    // leeres Blatt: 20 m × 12 m bzw. 2000 × 1200 Bildpunkte
+    const s = page.calibration ? 1000 : 100;
+    canvas.viewport.fitRect(-s, -s, 20 * s, 12 * s);
+  } else {
+    const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
+    canvas.viewport.fitRect(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys), 30);
+  }
+  canvas.render();
+}
+
+/* ---------------- Maßstab ---------------- */
+/** Skaliert alle Inhalte der Seite, wenn sich mm je Bildpunkt ändert. */
+function applyScale(page: PlanPage, newMmPerPx: number, method: "known-length" | "pdf-scale", note: string): void {
+  const f = newMmPerPx / k(page);
+  const sc = (q: Point) => ({ x: q.x * f, y: q.y * f });
+  for (const e of page.elements) { e.a = sc(e.a); e.b = sc(e.b); }
+  if (page.background) { page.background.x = (page.background.x ?? 0) * f; page.background.y = (page.background.y ?? 0) * f; }
+  page.calibration = { mmPerPx: newMmPerPx, method, note };
+}
+
+/* ---------------- Seitenleiste ---------------- */
+const panel = $("pl-panel");
+function renderPanel(): void {
+  const focusId = document.activeElement && panel.contains(document.activeElement) ? document.activeElement.id : null;
+  panel.replaceChildren(pagesSection(), backgroundSection(), scaleSection(), selectionSection(), issuesSection(), metaSection());
+  if (focusId) {
+    const el = document.getElementById(focusId) as HTMLInputElement | null;
+    if (el) { el.focus(); if ("value" in el && el.type === "text") el.setSelectionRange?.(el.value.length, el.value.length); }
+  }
+}
+
+function section(title: string, ...children: (Node | string)[]): HTMLElement {
+  return h("section", { class: "panel-section" }, h("h2", { text: title }), ...children);
+}
+
+function pagesSection(): HTMLElement {
+  const kind = area();
+  const pages = editor.project.pages.filter((p) => p.kind === kind);
+  const list = h("div", { class: "pl-pages" });
+  for (const p of pages) {
+    const b = h("button", { type: "button", class: "pl-page" + (p.id === editor.project.activePageId ? " active" : ""), text: p.name });
+    b.addEventListener("click", () => switchPage(p.id));
+    list.append(b);
+  }
+  const add = h("button", { type: "button", id: "pl-add-page", text: kind === "photo" ? "+ Fotoblatt" : "+ Planblatt" });
+  add.addEventListener("click", () => {
+    const n = pages.length + 1;
+    const page = makePage(kind, kind === "photo" ? `Foto ${n}` : `Hallenplan ${n}`);
+    editor.commit("Blatt hinzufügen", (pr) => { pr.pages.push(page); pr.activePageId = page.id; });
+    fitAll();
+  });
+  const page = editor.page;
+  const name = h("input", { id: "pl-page-name", type: "text", value: page.name, autocomplete: "off" });
+  name.addEventListener("change", () => {
+    const v = name.value.trim();
+    if (v && v !== page.name) editor.commit("Blatt umbenennen", (pr) => (active(pr).name = v));
+  });
+  const del = h("button", { type: "button", id: "pl-del-page", text: "Blatt löschen" });
+  del.disabled = editor.project.pages.length <= 1;
+  del.addEventListener("click", () => {
+    if (!confirm(`„${page.name}“ mit allen Einzeichnungen löschen? (Rückgängig ist möglich.)`)) return;
+    editor.commit("Blatt löschen", (pr) => {
+      pr.pages = pr.pages.filter((x) => x.id !== page.id);
+      pr.activePageId = (pr.pages.find((x) => x.kind === kind) ?? pr.pages[0]).id;
+    });
+    fitAll();
+  });
+  return section(kind === "photo" ? "Fotoblätter" : "Planblätter",
+    h("p", { class: "help", text: kind === "photo" ? "Fotoplanung ist freiwillig. Jedes Foto bzw. jede Gebäudefläche bekommt ein eigenes Blatt." : "Jedes Blatt hat einen eigenen Hintergrund (Hallenplan/Grundriss) und eigenen Maßstab." }),
+    list, h("div", { class: "edge-actions" }, add),
+    h("div", { class: "field" }, h("label", { for: "pl-page-name", text: "Name des Blatts" }), name), h("div", { class: "edge-actions" }, del));
+}
+
+function switchPage(id: string): void {
+  if (editor.project.activePageId === id) return;
+  editor.project.activePageId = id; // Blattwechsel ist kein Rückgängig-Schritt
+  editor.selection = null;
+  pendingCalibration = null;
+  editor.notify();
+  fitAll();
+}
+
+const fileBg = h("input", { type: "file", id: "pl-file-bg", accept: ACCEPT_PLAN, hidden: "" });
+document.body.append(fileBg);
+let pdfPageWanted = 1;
+fileBg.addEventListener("change", async () => {
+  const f = fileBg.files?.[0];
+  fileBg.value = "";
+  if (!f) return;
+  toast("Datei wird geladen …");
+  try {
+    const img = await loadPlanFile(f, pdfPageWanted);
+    const assetId = newId("bild");
+    editor.assets[assetId] = img.dataUrl;
+    const photo = area() === "photo";
+    editor.commit(photo ? "Foto laden" : "Plan laden", (pr) => {
+      const page = active(pr);
+      const s = k(page);
+      page.background = {
+        assetId, name: f.name, source: img.source, widthPx: img.widthPx, heightPx: img.heightPx,
+        pdfPage: img.pdfPage, pdfPtPerPx: img.pdfPtPerPx, locked: true, opacity: 1, x: 0, y: 0,
+      };
+      // Ein neuer Hintergrund hat einen neuen, noch unbekannten Maßstab
+      if (page.calibration?.method !== "blank" || page.elements.length === 0) page.calibration = null;
+      void s;
+    });
+    fitAll();
+    toast(img.source === "pdf" ? `PDF-Seite ${img.pdfPage} von ${img.pdfPageCount} geladen. Lege jetzt den Maßstab fest.` : `${photo ? "Foto" : "Plan"} geladen. Lege jetzt den Maßstab fest.`);
+  } catch (e) {
+    toast((e as Error).message || "Die Datei konnte nicht geladen werden.", "error");
+  }
+});
+
+function backgroundSection(): HTMLElement {
+  const page = editor.page;
+  const photo = page.kind === "photo";
+  const bg = page.background;
+  const load = h("button", { type: "button", id: "pl-load-bg", class: "primary", text: bg ? (photo ? "Anderes Foto laden" : "Anderen Plan laden") : photo ? "Foto laden" : "Plan laden (PDF oder Bild)" });
+  load.addEventListener("click", () => {
+    if (bg && page.elements.length && !confirm("Der Hintergrund wird ersetzt. Die Einzeichnungen bleiben, passen aber evtl. nicht mehr dazu. Fortfahren?")) return;
+    fileBg.click();
+  });
+  const pdfPage = h("input", { id: "pl-pdf-page", type: "number", min: "1", value: String(pdfPageWanted), inputmode: "numeric" });
+  pdfPage.addEventListener("change", () => (pdfPageWanted = Math.max(1, parseInt(pdfPage.value, 10) || 1)));
+  const sec = section(photo ? "Foto" : "Hallenplan / Grundriss",
+    h("p", { class: "help", text: photo ? "Das Foto wird nur auf diesem Gerät geöffnet und bleibt unverändert erhalten." : "PDF oder Bild (PNG, JPG, WebP, GIF, BMP, SVG). Die Datei wird nur auf diesem Gerät geöffnet, nichts wird hochgeladen." }),
+    h("div", { class: "edge-actions" }, load));
+  if (!photo) sec.append(h("div", { class: "field" }, h("label", { for: "pl-pdf-page", text: "PDF-Seite (bei mehrseitigen PDFs)" }), pdfPage));
+  if (bg) {
+    const lock = h("input", { type: "checkbox", id: "pl-bg-lock" });
+    lock.checked = bg.locked;
+    lock.addEventListener("change", () => editor.commit(lock.checked ? "Hintergrund sperren" : "Hintergrund entsperren", (pr) => (active(pr).background!.locked = lock.checked)));
+    const op = h("input", { type: "range", id: "pl-bg-opacity", min: "0.2", max: "1", step: "0.1", value: String(bg.opacity) });
+    op.addEventListener("change", () => editor.commit("Deckkraft ändern", (pr) => (active(pr).background!.opacity = parseFloat(op.value))));
+    const rm = h("button", { type: "button", id: "pl-bg-remove", text: "Hintergrund entfernen" });
+    rm.addEventListener("click", () => editor.commit("Hintergrund entfernen", (pr) => { const pg = active(pr); pg.background = null; if (pg.kind === "plan" && !pg.calibration) pg.calibration = null; }));
+    sec.append(
+      h("p", { class: "pl-file", text: `${bg.name} · ${bg.widthPx} × ${bg.heightPx} Bildpunkte${bg.source === "pdf" ? ` · PDF-Seite ${bg.pdfPage}` : ""}` }),
+      h("label", { class: "toggle" }, lock, " gesperrt (beim Zeichnen nicht verschiebbar)"),
+      h("div", { class: "field" }, h("label", { for: "pl-bg-opacity", text: "Deckkraft" }), op),
+      h("div", { class: "edge-actions" }, rm));
+  }
+  return sec;
+}
+
+function scaleSection(): HTMLElement {
+  const page = editor.page;
+  const c = page.calibration;
+  const sec = section("Maßstab");
+  if (c) {
+    sec.append(h("p", { class: "pl-ok", text: `Festgelegt: ${c.note}` }));
+    if (page.kind === "photo") sec.append(h("p", { class: "pl-warn", text: "Achtung Foto: Der Maßstab gilt nur in der Ebene der Referenzstrecke und nur, wenn das Foto gerade (ohne Perspektive) aufgenommen ist. Für maßgenaue Planung das Foto entzerren (folgt in einem späteren Schritt) oder vor Ort messen." }));
+  } else {
+    sec.append(h("p", { class: "pl-warn", text: "Kein Maßstab festgelegt. Längen werden deshalb nicht angezeigt und Mengen bleiben offen." }));
+  }
+  if (page.background || c?.method !== "blank") {
+    const b = h("button", { type: "button", id: "pl-start-cal", text: c ? "Maßstab neu festlegen" : "Maßstab über bekanntes Maß festlegen" });
+    b.addEventListener("click", () => setTool("calibrate"));
+    sec.append(h("div", { class: "edge-actions" }, b));
+  }
+  if (pendingCalibration) {
+    const cur = dist(pendingCalibration.a, pendingCalibration.b);
+    const inp = h("input", { id: "pl-cal-len", type: "text", inputmode: "decimal", autocomplete: "off", placeholder: `z. B. 12,5 ${unit()}` });
+    const err = h("div", { class: "field-error", role: "alert" });
+    const ok = h("button", { type: "button", id: "pl-cal-ok", class: "primary", text: "Maßstab übernehmen" });
+    const cancel = h("button", { type: "button", text: "Abbrechen" });
+    const apply = () => {
+      const r = parsePlanLength(inp.value, unit());
+      if (!r.ok) return void (err.textContent = r.error);
+      const pxLen = cur / k(page); // Länge in Bildpunkten
+      const mmPerPx = r.mm / pxLen;
+      const note = `Strecke ${formatPlanNumber(r.mm, unit())} ${unit()} angegeben`;
+      pendingCalibration = null;
+      editor.commit("Maßstab festlegen", (pr) => applyScale(active(pr), mmPerPx, "known-length", note));
+      fitAll();
+      setTool("select");
+      toast("Maßstab festgelegt. Längen werden jetzt in der gewählten Einheit angezeigt.");
+    };
+    inp.addEventListener("keydown", (e) => e.key === "Enter" && apply());
+    ok.addEventListener("click", apply);
+    cancel.addEventListener("click", () => { pendingCalibration = null; renderPanel(); render(); });
+    sec.append(h("div", { class: "pl-cal" }, h("label", { for: "pl-cal-len", text: "Wie lang ist die markierte Strecke in Wirklichkeit?" }), inp, err, h("div", { class: "edge-actions" }, ok, cancel)));
+  }
+  const bg = page.background;
+  if (bg?.source === "pdf" && bg.pdfPtPerPx) {
+    const inp = h("input", { id: "pl-pdf-scale", type: "text", inputmode: "numeric", placeholder: "z. B. 100", autocomplete: "off" });
+    const err = h("div", { class: "field-error", role: "alert" });
+    const ok = h("button", { type: "button", id: "pl-pdf-scale-ok", text: "Übernehmen" });
+    const apply = () => {
+      const n = parseFloat(inp.value.replace(",", "."));
+      if (!(n > 0)) return void (err.textContent = "Bitte die Zahl hinter „1:“ eingeben, z. B. 100.");
+      const mmPerPx = bg.pdfPtPerPx! * (25.4 / 72) * n;
+      editor.commit(`Planmaßstab 1:${n}`, (pr) => applyScale(active(pr), mmPerPx, "pdf-scale", `Planmaßstab 1:${n} (laut PDF, bitte an einem Maß prüfen)`));
+      fitAll();
+    };
+    inp.addEventListener("keydown", (e) => e.key === "Enter" && apply());
+    ok.addEventListener("click", apply);
+    sec.append(h("div", { class: "field" }, h("label", { for: "pl-pdf-scale", text: "Oder Planmaßstab des PDF (nur wenn maßstäblich gedruckt), 1:" }), inp), err, h("div", { class: "edge-actions" }, ok));
+  }
+  return sec;
+}
+
+function selectionSection(): HTMLElement {
+  const e = editor.findElement(editor.selection);
+  if (!e) return h("div");
+  const del = h("button", { type: "button", text: "Löschen" });
+  del.addEventListener("click", deleteSelected);
+  return section("Messstrecke", h("p", { class: "pl-big", text: formatPlanLength(dist(e.a, e.b), editor.page, unit()) }), h("div", { class: "edge-actions" }, del));
+}
+
+function issuesSection(): HTMLElement {
+  const list = planIssues(editor.project, editor.page);
+  const sec = section("Hinweise");
+  if (!list.length) sec.append(h("p", { class: "help", text: "Keine offenen Hinweise auf diesem Blatt." }));
+  const ul = h("ul", { class: "issue-list" });
+  const LEVEL = { missing: "fehlt", warning: "prüfen", info: "Tipp" } as const;
+  for (const i of list) {
+    const li = h("li", { class: `issue issue-${i.level}` }, h("span", { class: "issue-level", text: LEVEL[i.level] }), h("span", { text: i.text }));
+    if (i.field) {
+      li.tabIndex = 0;
+      li.addEventListener("click", () => document.getElementById(i.field!)?.focus());
+    }
+    ul.append(li);
+  }
+  sec.append(ul, h("p", { class: "help", text: "Hinweise blockieren nichts. Sie zeigen, was für eine verlässliche Planung noch fehlt. Diese Anwendung ist eine Planungs- und Dokumentationshilfe; sie prüft keine Ausführungsplanung." }));
+  return sec;
+}
+
+function metaSection(): HTMLElement {
+  const m = editor.project.meta;
+  const field = (id: string, label: string, key: keyof typeof m, type = "text") => {
+    const inp = h("input", { id, type, autocomplete: "off" });
+    inp.value = m[key];
+    inp.addEventListener("change", () => {
+      if (inp.value === editor.project.meta[key]) return;
+      editor.commit(`${label} ändern`, (pr) => (pr.meta[key] = inp.value.trim()));
+    });
+    return h("div", { class: "field" }, h("label", { for: id, text: label }), inp);
+  };
+  const note = h("textarea", { id: "pl-meta-note", rows: "3" });
+  note.value = m.note;
+  note.addEventListener("change", () => note.value !== editor.project.meta.note && editor.commit("Notiz ändern", (pr) => (pr.meta.note = note.value)));
+  return section("Projektdaten",
+    field("pl-meta-name", "Projektname", "name"),
+    field("pl-meta-object", "Objekt / Baustelle", "object"),
+    field("pl-meta-date", "Datum", "date", "date"),
+    field("pl-meta-revision", "Planstand", "revision"),
+    field("pl-meta-author", "Bearbeitet von", "author"),
+    h("div", { class: "field" }, h("label", { for: "pl-meta-note", text: "Notizen" }), note));
+}
+
+/* ---------------- Bearbeiten, Datei ---------------- */
+function deleteSelected(): void {
+  const id = editor.selection;
+  if (!id) return;
+  editor.commit("Löschen", (pr) => (active(pr).elements = active(pr).elements.filter((e) => e.id !== id)));
+}
+$("pl-undo").addEventListener("click", () => editor.undo());
+$("pl-redo").addEventListener("click", () => editor.redo());
+$("pl-delete").addEventListener("click", deleteSelected);
+$("pl-zoom-in").addEventListener("click", () => canvas.zoomBy(1.4));
+$("pl-zoom-out").addEventListener("click", () => canvas.zoomBy(1 / 1.4));
+$("pl-fit").addEventListener("click", fitAll);
+$<HTMLInputElement>("pl-grid").addEventListener("change", (e) => { canvas.showGrid = (e.target as HTMLInputElement).checked; canvas.render(); });
+$<HTMLInputElement>("pl-snap").addEventListener("change", (e) => (opts.snap = (e.target as HTMLInputElement).checked));
+$<HTMLInputElement>("pl-angle").addEventListener("change", (e) => (opts.angle = (e.target as HTMLInputElement).checked));
+const selUnit = $<HTMLSelectElement>("pl-unit");
+selUnit.addEventListener("change", () => editor.commit("Einheit ändern", (pr) => (pr.unit = selUnit.value as PlanUnit)));
+
+function download(name: string, text: string, type: string): void {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = h("a", { href: url, download: name });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+function save(): void {
+  download(planFilename(editor.project), serializePlan({ project: editor.project, assets: editor.assets }), "application/json");
+  toast("Projekt als Datei gespeichert (inklusive Pläne und Fotos).");
+}
+$("pl-save").addEventListener("click", save);
+$("pl-open").addEventListener("click", () => $("pl-file-open").click());
+$<HTMLInputElement>("pl-file-open").addEventListener("change", async (ev) => {
+  const input = ev.target as HTMLInputElement;
+  const f = input.files?.[0];
+  input.value = "";
+  if (!f) return;
+  try {
+    const pf = parsePlan(await f.text());
+    editor.load(pf.project, pf.assets);
+    const kind = editor.page.kind;
+    if (kind !== area()) location.hash = kind === "photo" ? "#foto" : "";
+    fitAll();
+    toast(`„${f.name}“ geöffnet.`);
+  } catch (e) {
+    toast((e as Error).message, "error");
+  }
+});
+const dlgNew = $<HTMLDialogElement>("pl-confirm-new");
+$("pl-new").addEventListener("click", () => dlgNew.showModal());
+dlgNew.addEventListener("close", () => {
+  if (dlgNew.returnValue !== "ok") return;
+  const p = emptyPlanProject();
+  if (area() === "photo") { const ph = makePage("photo", "Foto 1"); p.pages.push(ph); p.activePageId = ph.id; }
+  editor.load(p, {});
+  fitAll();
+});
+
+window.addEventListener("keydown", (ev) => {
+  const t = ev.target as HTMLElement;
+  if (t.matches("input, select, textarea")) return;
+  const mod = ev.ctrlKey || ev.metaKey;
+  const key = ev.key.toLowerCase();
+  if (mod && key === "z" && !ev.shiftKey) { ev.preventDefault(); editor.undo(); }
+  else if (mod && (key === "y" || (key === "z" && ev.shiftKey))) { ev.preventDefault(); editor.redo(); }
+  else if (mod && key === "s") { ev.preventDefault(); save(); }
+  else if (key === "delete" || key === "backspace") { ev.preventDefault(); deleteSelected(); }
+  else if (key === "escape") { pendingCalibration = null; editor.select(null); setTool("select"); }
+  else if (!mod && key === "v") setTool("select");
+  else if (!mod && key === "m") setTool("measure");
+});
+
+/* ---------------- Bereiche ---------------- */
+function applyArea(): void {
+  const kind = area();
+  $("area-plan").setAttribute("aria-current", kind === "plan" ? "page" : "false");
+  $("area-photo").setAttribute("aria-current", kind === "photo" ? "page" : "false");
+  document.title = `Zeichnungsseite – ${kind === "photo" ? "Fotoplanung" : "Leitungsplanung"}`;
+  if (editor.page.kind !== kind) {
+    let page = editor.project.pages.find((p) => p.kind === kind);
+    if (!page) {
+      page = makePage(kind, kind === "photo" ? "Foto 1" : "Hallenplan 1");
+      editor.project.pages.push(page);
+    }
+    editor.project.activePageId = page.id;
+    editor.selection = null;
+    pendingCalibration = null;
+    editor.notify();
+    fitAll();
+  } else {
+    editor.notify();
+  }
+}
+window.addEventListener("hashchange", applyArea);
+
+/* ---------------- Start ---------------- */
+let saveTimer = 0;
+editor.onChange(() => {
+  selUnit.value = editor.project.unit;
+  render();
+  renderPanel();
+  clearTimeout(saveTimer);
+  saveTimer = window.setTimeout(saveLocal, 300);
+});
+function saveLocal(): void {
+  clearTimeout(saveTimer);
+  void autosavePlan({ project: editor.project, assets: editor.assets }).catch(() => toast("Lokale Sicherung fehlgeschlagen (Speicher voll?). Bitte das Projekt als Datei speichern.", "error"));
+}
+document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && saveLocal());
+
+loadWatermark(new URL(import.meta.env.BASE_URL, location.href).href)
+  .then((wm) => {
+    const host = $("canvas-logo");
+    host.style.opacity = String(Math.max(wm.config.opacity, 0.35));
+    if (wm.imageDataUrl) host.append(h("img", { src: wm.imageDataUrl, alt: "" }));
+    else if (wm.config.text) host.append(h("span", { text: wm.config.text }));
+  })
+  .catch(() => {});
+
+setTool("select");
+loadAutosavePlan().then((pf) => {
+  if (pf) {
+    editor.load(pf.project, pf.assets);
+    toast("Letzter Stand wiederhergestellt (lokal auf diesem Gerät gespeichert).");
+  }
+  applyArea();
+  fitAll();
+});
+
+declare global {
+  interface Window { __plan?: unknown }
+}
+window.__plan = { editor, canvas, setTool, fitAll };

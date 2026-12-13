@@ -23,6 +23,7 @@
   },
   "dependencies": {
     "jspdf": "^4.2.1",
+    "pdfjs-dist": "^6.5.438",
     "polygon-clipping": "^0.15.7"
   }
 }

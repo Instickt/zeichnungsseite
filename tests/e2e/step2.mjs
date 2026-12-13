@@ -4,7 +4,7 @@ const browser = await launch();
 const R = reporter();
 const { page, errors } = await openApp(browser);
 // Fester Zoom: 4 px/mm, Ursprung sichtbar -> Raster 5 mm
-await page.evaluate(() => { const c = window.__app.canvas; c.viewport.scale = 4; c.viewport.center = { x: 90, y: 60 }; c.render(); });
+await page.evaluate(() => { const c = window.__app.canvas; c.viewport.scale = 4; c.viewport.center = { x: 90, y: 40 }; c.render(); });
 
 // Rechteck 0,0 -> 100,60 (leicht daneben geklickt, muss aufs 5-mm-Raster einrasten)
 await page.click('[data-tool="rect"]');
@@ -33,7 +33,7 @@ R.check("Fang auf vorhandenen Eckpunkt", tri && tri.points[2].x === 100 && tri.p
 
 // Skizze
 await page.click('[data-tool="sketch"]');
-await dragMm(page, [10, 100], [80, 120]);
+await dragMm(page, [10, 75], [80, 90]);
 p = await project(page);
 R.check("Freihand-Skizze landet in der Skizzen-Ebene", p.sketch.length === 1 && p.sketch[0].points.length > 2);
 

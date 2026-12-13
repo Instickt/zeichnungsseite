@@ -1,0 +1,131 @@
+/**
+ * Planungsprojekte speichern und öffnen – nur lokal.
+ * Datei: `.planung.json` mit Projekt und eingebetteten Plänen/Fotos (Originale).
+ * Automatische Sicherung im Browser (IndexedDB) – verlässt das Gerät nicht.
+ */
+import { PLAN_FORMAT, PLAN_VERSION, emptyPlanProject, type PlanElement, type PlanPage, type PlanProject, type PlanUnit } from "./model";
+import type { Point } from "../viewport";
+
+export interface PlanFile {
+  project: PlanProject;
+  assets: Record<string, string>;
+}
+
+export class PlanFileError extends Error {}
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+const str = (v: unknown, max = 500) => (typeof v === "string" ? v.slice(0, max) : "");
+
+function point(v: unknown, where: string): Point {
+  if (!isObj(v) || !isNum(v.x) || !isNum(v.y)) throw new PlanFileError(`${where}: ungültiger Punkt.`);
+  return { x: v.x, y: v.y };
+}
+
+export function serializePlan(f: PlanFile): string {
+  return JSON.stringify({ format: PLAN_FORMAT, version: PLAN_VERSION, project: f.project, assets: f.assets });
+}
+
+function parseElement(e: unknown, where: string): PlanElement | null {
+  if (!isObj(e) || typeof e.id !== "string") throw new PlanFileError(`${where} ist beschädigt.`);
+  if (e.type === "measure") return { id: e.id, type: "measure", a: point(e.a, where), b: point(e.b, where) };
+  return null; // unbekannte (neuere) Elementtypen werden übersprungen
+}
+
+export function parsePlan(text: string): PlanFile {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    throw new PlanFileError("Die Datei ist kein gültiges Planungsprojekt (kein JSON).");
+  }
+  if (!isObj(raw) || raw.format !== PLAN_FORMAT) throw new PlanFileError("Die Datei ist kein Planungsprojekt dieser Anwendung.");
+  if (!isNum(raw.version) || raw.version > PLAN_VERSION) throw new PlanFileError("Die Datei stammt aus einer neueren Version der Anwendung.");
+  const pr = raw.project;
+  if (!isObj(pr) || !Array.isArray(pr.pages)) throw new PlanFileError("Das Projekt ist beschädigt.");
+  const assetsRaw = isObj(raw.assets) ? raw.assets : {};
+  const assets: Record<string, string> = {};
+  for (const [k, v] of Object.entries(assetsRaw)) if (typeof v === "string" && v.startsWith("data:image/")) assets[k] = v;
+
+  const base = emptyPlanProject();
+  const m = isObj(pr.meta) ? pr.meta : {};
+  const pages: PlanPage[] = pr.pages.map((pg, i): PlanPage => {
+    const where = `Blatt ${i + 1}`;
+    if (!isObj(pg) || typeof pg.id !== "string") throw new PlanFileError(`${where} ist beschädigt.`);
+    let background: PlanPage["background"] = null;
+    if (isObj(pg.background) && typeof pg.background.assetId === "string" && assets[pg.background.assetId]) {
+      const b = pg.background;
+      background = {
+        assetId: b.assetId as string, name: str(b.name), source: b.source === "pdf" ? "pdf" : "image",
+        widthPx: isNum(b.widthPx) ? b.widthPx : 1000, heightPx: isNum(b.heightPx) ? b.heightPx : 1000,
+        pdfPage: isNum(b.pdfPage) ? b.pdfPage : undefined, pdfPtPerPx: isNum(b.pdfPtPerPx) ? b.pdfPtPerPx : undefined,
+        locked: b.locked !== false, x: isNum(b.x) ? b.x : 0, y: isNum(b.y) ? b.y : 0, opacity: isNum(b.opacity) ? Math.min(1, Math.max(0.1, b.opacity)) : 1,
+      };
+    }
+    let calibration: PlanPage["calibration"] = null;
+    if (isObj(pg.calibration) && isNum(pg.calibration.mmPerPx) && pg.calibration.mmPerPx > 0) {
+      const c = pg.calibration;
+      calibration = { mmPerPx: c.mmPerPx as number, method: c.method === "pdf-scale" ? "pdf-scale" : c.method === "blank" ? "blank" : "known-length", note: str(c.note) };
+    }
+    const elements = Array.isArray(pg.elements) ? pg.elements.map((e, k) => parseElement(e, `${where}, Element ${k + 1}`)).filter((e): e is PlanElement => e !== null) : [];
+    return { id: pg.id, kind: pg.kind === "photo" ? "photo" : "plan", name: str(pg.name, 120) || where, background, calibration, elements };
+  });
+  if (!pages.length) pages.push(base.pages[0]);
+  const unit: PlanUnit = pr.unit === "mm" || pr.unit === "cm" ? pr.unit : "m";
+  const project: PlanProject = {
+    format: PLAN_FORMAT, version: PLAN_VERSION,
+    meta: { name: str(m.name, 200), object: str(m.object, 200), date: str(m.date, 20) || base.meta.date, revision: str(m.revision, 40), author: str(m.author, 200), note: str(m.note, 2000) },
+    unit, pages,
+    activePageId: typeof pr.activePageId === "string" && pages.some((p) => p.id === pr.activePageId) ? pr.activePageId : pages[0].id,
+  };
+  // nur benutzte Bilder behalten
+  const used = new Set(pages.flatMap((p) => (p.background ? [p.background.assetId] : [])));
+  for (const k of Object.keys(assets)) if (!used.has(k)) delete assets[k];
+  return { project, assets };
+}
+
+export function planFilename(p: PlanProject): string {
+  const ascii = (t: string) => t.replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/Ä/g, "Ae").replace(/Ö/g, "Oe").replace(/Ü/g, "Ue").replace(/ß/g, "ss");
+  const base = ascii(p.meta.name || "Planung").replace(/[^A-Za-z0-9_-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 60) || "Planung";
+  const rev = p.meta.revision ? `_Stand-${ascii(p.meta.revision).replace(/[^A-Za-z0-9]+/g, "")}` : "";
+  return `${base}${rev}_${p.meta.date || "ohne-Datum"}.planung.json`;
+}
+
+/* ---------------- automatische Sicherung (IndexedDB) ---------------- */
+const DB = "zeichnungsseite-planung";
+const STORE = "autosave";
+
+function openDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(STORE);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+export async function autosavePlan(f: PlanFile): Promise<void> {
+  const db = await openDb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE, "readwrite");
+    tx.objectStore(STORE).put(serializePlan(f), "current");
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+  db.close();
+}
+
+export async function loadAutosavePlan(): Promise<PlanFile | null> {
+  try {
+    const db = await openDb();
+    const text = await new Promise<string | undefined>((resolve, reject) => {
+      const req = db.transaction(STORE).objectStore(STORE).get("current");
+      req.onsuccess = () => resolve(req.result as string | undefined);
+      req.onerror = () => reject(req.error);
+    });
+    db.close();
+    return text ? parsePlan(text) : null;
+  } catch {
+    return null;
+  }
+}

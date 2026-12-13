@@ -1,0 +1,110 @@
+/** Planungs-Editor: Projektzustand, Auswahl und Rückgängig/Wiederholen. */
+import type { PlanElement, PlanPage, PlanProject } from "./model";
+
+interface Snapshot {
+  project: PlanProject;
+  label: string;
+}
+
+const LIMIT = 200;
+
+export class PlanEditor {
+  project: PlanProject;
+  /** Hintergrundbilder (Originale) – nicht Teil der Rückgängig-Schritte, werden nur ergänzt */
+  assets: Record<string, string>;
+  selection: string | null = null;
+  private undoStack: Snapshot[] = [];
+  private redoStack: Snapshot[] = [];
+  private live: PlanProject | null = null;
+  private listeners: (() => void)[] = [];
+
+  constructor(project: PlanProject, assets: Record<string, string> = {}) {
+    this.project = project;
+    this.assets = assets;
+  }
+
+  onChange(fn: () => void): void {
+    this.listeners.push(fn);
+  }
+  notify(): void {
+    for (const l of this.listeners) l();
+  }
+
+  get page(): PlanPage {
+    return this.project.pages.find((p) => p.id === this.project.activePageId) ?? this.project.pages[0];
+  }
+
+  findElement(id: string | null): PlanElement | undefined {
+    return id ? this.page.elements.find((e) => e.id === id) : undefined;
+  }
+
+  /** Ändert das Projekt als ein Rückgängig-Schritt. */
+  commit(label: string, fn: (p: PlanProject) => void): void {
+    this.undoStack.push({ project: structuredClone(this.project), label });
+    if (this.undoStack.length > LIMIT) this.undoStack.shift();
+    this.redoStack = [];
+    fn(this.project);
+    this.validateSelection();
+    this.notify();
+  }
+
+  /** Für Ziehen: Zustand vorher merken, am Ende einen Schritt anlegen. */
+  beginLive(): void {
+    this.live = structuredClone(this.project);
+  }
+  endLive(label: string, changed: boolean): void {
+    if (this.live && changed) {
+      this.undoStack.push({ project: this.live, label });
+      this.redoStack = [];
+    }
+    this.live = null;
+    this.notify();
+  }
+  cancelLive(): void {
+    if (this.live) this.project = this.live;
+    this.live = null;
+    this.notify();
+  }
+
+  canUndo(): boolean { return this.undoStack.length > 0; }
+  canRedo(): boolean { return this.redoStack.length > 0; }
+  undoLabel(): string { return this.undoStack[this.undoStack.length - 1]?.label ?? ""; }
+  redoLabel(): string { return this.redoStack[this.redoStack.length - 1]?.label ?? ""; }
+
+  undo(): void {
+    const e = this.undoStack.pop();
+    if (!e) return;
+    this.redoStack.push({ project: structuredClone(this.project), label: e.label });
+    this.project = e.project;
+    this.validateSelection();
+    this.notify();
+  }
+  redo(): void {
+    const e = this.redoStack.pop();
+    if (!e) return;
+    this.undoStack.push({ project: structuredClone(this.project), label: e.label });
+    this.project = e.project;
+    this.validateSelection();
+    this.notify();
+  }
+
+  /** Lädt ein anderes Projekt (Verlauf wird geleert). */
+  load(project: PlanProject, assets: Record<string, string>): void {
+    this.project = project;
+    this.assets = assets;
+    this.undoStack = [];
+    this.redoStack = [];
+    this.selection = null;
+    this.notify();
+  }
+
+  select(id: string | null): void {
+    if (this.selection === id) return;
+    this.selection = id;
+    this.notify();
+  }
+
+  private validateSelection(): void {
+    if (this.selection && !this.findElement(this.selection)) this.selection = null;
+  }
+}

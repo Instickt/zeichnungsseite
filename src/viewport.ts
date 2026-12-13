@@ -18,6 +18,9 @@ export class Viewport {
   center: Point = { x: 0, y: 0 };
   /** Pixel pro Millimeter */
   scale = 4;
+  /** Zoomgrenzen (Pixel pro mm); die Planung braucht für große Hallen kleinere Werte */
+  minScale = MIN_SCALE;
+  maxScale = MAX_SCALE;
   /** Größe der Zeichenfläche in Pixeln */
   width = 800;
   height = 600;
@@ -55,7 +58,7 @@ export class Viewport {
    */
   zoomAt(anchor: Point, factor: number): void {
     const before = this.toWorld(anchor);
-    this.scale = clamp(this.scale * factor, MIN_SCALE, MAX_SCALE);
+    this.scale = clamp(this.scale * factor, this.minScale, this.maxScale);
     const after = this.toWorld(anchor);
     this.center = {
       x: this.center.x + (before.x - after.x),
@@ -76,7 +79,7 @@ export class Viewport {
     const h = Math.max(maxY - minY, 1);
     const sx = (this.width - 2 * paddingPx) / w;
     const sy = (this.height - 2 * paddingPx) / h;
-    this.scale = clamp(Math.min(sx, sy), MIN_SCALE, MAX_SCALE);
+    this.scale = clamp(Math.min(sx, sy), this.minScale, this.maxScale);
     this.center = { x: (minX + maxX) / 2, y: (minY + maxY) / 2 };
   }
 }
@@ -93,7 +96,7 @@ export function clamp(v: number, min: number, max: number): number {
 export function gridStep(scale: number, minPx = 12, mmPerUnit = 1): number {
   const steps = [1, 2, 5];
   let magnitude = 0.001;
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 60; i++) {
     for (const s of steps) {
       const stepUnit = roundNice(s * magnitude);
       if (stepUnit * mmPerUnit * scale >= minPx) return stepUnit * mmPerUnit;

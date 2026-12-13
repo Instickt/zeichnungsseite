@@ -11,15 +11,16 @@ technische Zeichnung als PDF oder SVG.
 ## Inhalt
 
 1. [Was die Anwendung kann (MVP)](#was-die-anwendung-kann-mvp)
-2. [Einrichten und starten](#einrichten-und-starten)
-3. [Lokal testen](#lokal-testen)
-4. [Veröffentlichen](#veröffentlichen)
-5. [Wasserzeichen einrichten und ändern](#wasserzeichen-einrichten-und-ändern)
-6. [Datenschutz: welche Daten wohin gehen](#datenschutz-welche-daten-wohin-gehen)
-7. [Kosten](#kosten)
-8. [Grenzen und offene Punkte](#grenzen-und-offene-punkte)
-9. [Aufbau des Codes](#aufbau-des-codes)
-10. [Lizenz](#lizenz)
+2. [Leitungs- und Fotoplanung (im Aufbau)](#leitungs--und-fotoplanung-im-aufbau)
+3. [Einrichten und starten](#einrichten-und-starten)
+4. [Lokal testen](#lokal-testen)
+5. [Veröffentlichen](#veröffentlichen)
+6. [Wasserzeichen einrichten und ändern](#wasserzeichen-einrichten-und-ändern)
+7. [Datenschutz: welche Daten wohin gehen](#datenschutz-welche-daten-wohin-gehen)
+8. [Kosten](#kosten)
+9. [Grenzen und offene Punkte](#grenzen-und-offene-punkte)
+10. [Aufbau des Codes](#aufbau-des-codes)
+11. [Lizenz](#lizenz)
 
 ## Was die Anwendung kann (MVP)
 
@@ -52,6 +53,28 @@ technische Zeichnung als PDF oder SVG.
   der Datei überprüft wird.
 - **Projektdatei** (`.zeichnung.json`) speichern und wieder öffnen; zusätzlich automatische Sicherung
   im Browser.
+
+## Leitungs- und Fotoplanung (im Aufbau)
+
+Über die Leiste oben gibt es drei Bereiche: **Zeichnung** (technische Zeichnung von Plattenteilen),
+**Leitungsplanung** und **Fotoplanung am Objekt** (`planung.html`). Die Planung wird schrittweise
+aufgebaut. Stand jetzt:
+
+- Planungsprojekt mit Projektname, Objekt, Datum, Planstand, Bearbeiter und Notizen; mehrere Blätter.
+- Hallenplan oder Grundriss als Hintergrund laden: **PDF** (Seite wählbar, wird lokal mit pdf.js in ein
+  Bild umgewandelt) oder Bild (PNG, JPG, WebP, GIF, BMP, SVG). DWG/DXF bitte vorher als PDF speichern.
+  Der Hintergrund ist standardmäßig gesperrt; entsperrt lässt er sich verschieben. Deckkraft einstellbar.
+- **Maßstab** über eine bekannte Strecke („diese Strecke ist 12,5 m“) oder bei maßstäblichen PDFs über
+  den Planmaßstab (1:100). Ohne Maßstab werden keine Längen angezeigt („Länge unbekannt“).
+- Einheit mm, cm oder m; Raster, Einrasten, Winkelfang (15°), Zoom, Verschieben, Rückgängig/Wiederholen.
+- Werkzeug „Messen“ für Strecken; Elemente sind auswählbar, verschiebbar und löschbar.
+- Fotoblätter: Foto unverändert laden, Maßstab über bekannte Länge, mit deutlichem Hinweis, dass ein
+  nicht entzerrtes Foto nur in einer Ebene ungefähr maßhaltig ist.
+- Speichern als `.planung.json` (enthält die Originale der Pläne und Fotos) und automatische Sicherung
+  im Browser (IndexedDB).
+
+Geplant (in dieser Reihenfolge): Rohrleitungen und Luftkanäle als Bauteile, Geräte-Symbole und
+Legende, Hinweise und Ebenen, Stückliste, Export, Planstände, Foto-Entzerrung, Montageplanung, Assistent.
 
 ## Einrichten und starten
 
@@ -179,6 +202,7 @@ Login und Absicherung.
 | --- | --- |
 | Skizze, Geometrie, Maße, Angaben | nur im Browser (Arbeitsspeicher + `localStorage` als automatische Sicherung) |
 | Projektdatei, PDF, SVG | als Download auf dem eigenen Gerät |
+| Hallenpläne und Fotos der Planung | werden nur im Browser geöffnet; automatische Sicherung in der IndexedDB des Browsers, sonst nur in der heruntergeladenen `.planung.json` |
 | Wasserzeichen-Einstellungen | werden beim Laden von der eigenen Webseite abgerufen |
 | Zugriffsdaten (z. B. IP-Adresse) | sieht der Hoster beim Abruf der Seite, wie bei jeder Webseite |
 
@@ -239,6 +263,7 @@ sich über „Neu“ oder das Löschen der Website-Daten im Browser entfernen.
 | `src/sheet.ts`, `src/sheetSvg.ts`, `src/status.ts` | Zeichnungsblatt, Bemaßung, Status |
 | `src/views.ts` | Vorder- und Seitenansicht, kleine 3D-Ansicht |
 | `src/corners.ts`, `src/slot.ts`, `src/notch.ts` | Fasen/Radien, Nut, offene Nut |
+| `planung.html`, `src/plan/` | Leitungs- und Fotoplanung |
 | `src/watermark.ts`, `src/exporter.ts` | Wasserzeichen, PDF/SVG-Export und Prüfung |
 | `src/storage.ts` | Projektdatei und automatische Sicherung |
 | `betreiber.html`, `src/betreiber.ts` | Betreiber-Seite (nur lokal) |
