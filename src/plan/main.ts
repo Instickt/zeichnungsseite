@@ -6,6 +6,7 @@
 import "../style.css";
 import "./plan.css";
 import { setupPanelToggle, setupViewBar } from "../layout";
+import { RecentList } from "../recent";
 import { DrawingCanvas, svgEl, type ToolHandler } from "../canvas";
 import { dist, snapToGrid } from "../geometry";
 import type { Point } from "../viewport";
@@ -817,9 +818,17 @@ function applyScale(page: PlanPage, newMmPerPx: number, method: "known-length" |
 
 /* ---------------- Seitenleiste ---------------- */
 const panel = $("pl-panel");
+/** zuletzt angeklickte/platzierte Elemente – stehen in der rechten Leiste ganz oben */
+const recent = new RecentList();
 function renderPanel(): void {
   const focusId = document.activeElement && panel.contains(document.activeElement) ? document.activeElement.id : null;
-  panel.replaceChildren(pagesSection(), backgroundSection(), scaleSection(), selectionSection(), layersSection(), issuesSection(), legendSection(), metaSection(), revisionsSection());
+  const fresh = recent.touch(editor.selection);
+  const drawingTool = currentTool === "pipe" || currentTool === "duct" || currentTool === "fitting" || currentTool === "device" || currentTool === "note";
+  const sel = selectionSection();
+  // Ausgewähltes bzw. gerade platziertes Element (oder die Vorlage beim Zeichnen) ganz oben
+  const top = editor.selection || drawingTool;
+  panel.replaceChildren(...(top ? [sel] : []), pagesSection(), backgroundSection(), scaleSection(), ...(top ? [] : [sel]), layersSection(), issuesSection(), legendSection(), metaSection(), revisionsSection());
+  if (fresh) panel.scrollTop = 0;
   if (focusId) {
     const el = document.getElementById(focusId) as HTMLInputElement | null;
     if (el) { el.focus(); if ("value" in el && el.type === "text") el.setSelectionRange?.(el.value.length, el.value.length); }
@@ -1224,16 +1233,19 @@ function renderLegend(): void {
 }
 
 function issuesSection(): HTMLElement {
-  const list = planIssues(editor.project, editor.page);
+  const list = recent.sort(planIssues(editor.project, editor.page), (i) => i.target);
   const sec = section("Hinweise");
   if (!list.length) sec.append(h("p", { class: "help", text: "Keine offenen Hinweise auf diesem Blatt." }));
   const ul = h("ul", { class: "issue-list" });
   const LEVEL = { missing: "fehlt", warning: "prüfen", info: "Tipp" } as const;
   for (const i of list) {
     const li = h("li", { class: `issue issue-${i.level}` }, h("span", { class: "issue-level", text: LEVEL[i.level] }), h("span", { text: i.text }));
-    if (i.field) {
+    if (i.field || i.target) {
       li.tabIndex = 0;
-      li.addEventListener("click", () => document.getElementById(i.field!)?.focus());
+      li.addEventListener("click", () => {
+        if (i.target) editor.select(i.target);
+        if (i.field) document.getElementById(i.field)?.focus();
+      });
     }
     ul.append(li);
   }

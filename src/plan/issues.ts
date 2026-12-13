@@ -10,6 +10,8 @@ export interface PlanIssue {
   text: string;
   /** id eines Eingabefelds, das beim Antippen fokussiert wird */
   field?: string;
+  /** Element, um das es geht (zum Sortieren und Auswählen) */
+  target?: string;
 }
 
 export function planIssues(p: PlanProject, page: PlanPage): PlanIssue[] {
@@ -38,7 +40,7 @@ export function planIssues(p: PlanProject, page: PlanPage): PlanIssue[] {
   for (const d of page.elements) {
     if (d.type !== "device" || !DEVICE_KIND[d.kind].condensate) continue;
     const has = page.elements.some((x) => x.type === "pipe" && x.kind === "kondensat" && (x.deviceId === d.id || x.endDeviceId === d.id));
-    if (!has) out.push({ level: "info", text: `${d.label || DEVICE_KIND[d.kind].label}: noch keine Kondensatleitung angeschlossen (falls nötig: Gerät auswählen, „Kondensatleitung anschließen“).` });
+    if (!has) out.push({ level: "info", text: `${d.label || DEVICE_KIND[d.kind].label}: noch keine Kondensatleitung angeschlossen (falls nötig: Gerät auswählen, „Kondensatleitung anschließen“).`, target: d.id });
   }
   const emptyNotes = page.elements.filter((e) => e.type === "note" && !e.text.trim()).length;
   if (emptyNotes) out.push({ level: "info", text: `${emptyNotes} Hinweis${emptyNotes > 1 ? "e" : ""} ohne Text` });

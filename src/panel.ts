@@ -9,6 +9,7 @@ import { makeShaftSegment, type PlateStep, CORNER_LABEL, NOTCH_SIDE_LABEL, edgeC
 import { SLOT_DEPTH_LABEL, isSlotAxisAligned, setSlotLength, setSlotWidth } from "./slot";
 import { cornerAt } from "./corners";
 import { formatLength, fromMm, parseLength, type Unit } from "./units";
+import { RecentList } from "./recent";
 
 export interface PanelEnv {
   editor: Editor;
@@ -54,6 +55,9 @@ export class Panel {
   private metaHost = h("div");
   private metaUnit: Unit | null = null;
 
+  /** zuletzt angeklickte/platzierte Elemente – stehen in der Leiste ganz oben */
+  readonly recent = new RecentList();
+
   constructor(private root: HTMLElement, private env: PanelEnv) {
     root.append(this.shaftHost, this.selectionHost, this.issuesHost, this.metaHost);
   }
@@ -64,6 +68,11 @@ export class Panel {
     const focusId = focused && this.root.contains(focused) ? focused.id : null;
     const { editor } = this.env;
     const item = editor.findItem(editor.selection);
+    const fresh = this.recent.touch(item?.id);
+    // Ausgewähltes bzw. gerade platziertes Element steht immer ganz oben in der Leiste
+    if (item && this.root.firstElementChild !== this.selectionHost) this.root.prepend(this.selectionHost);
+    else if (!item && this.root.firstElementChild !== this.shaftHost) this.root.prepend(this.shaftHost);
+    if (fresh) this.root.scrollTop = 0;
     this.selectionHost.replaceChildren();
     this.renderShaft();
     if (editor.project.part === "shaft") { /* Welle: Platten-Elemente werden nicht bearbeitet */ }
@@ -645,7 +654,7 @@ export class Panel {
   /* ---------------- Fehlende Angaben ---------------- */
   private issuesSection(): HTMLElement {
     const unit = this.env.getUnit();
-    const issues = findIssues(this.env.editor.project, (mm) => formatLength(mm, unit));
+    const issues = this.recent.sort(findIssues(this.env.editor.project, (mm) => formatLength(mm, unit)), (i) => i.target);
     const missing = issues.filter((i) => i.level === "missing").length;
     const sec = h("section", { class: "panel-section issues", "aria-labelledby": "issues-h" });
     sec.append(h("h2", { id: "issues-h", text: missing > 0 ? `Fehlende Angaben (${missing})` : "Fehlende Angaben" }));
