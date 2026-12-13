@@ -121,6 +121,16 @@ export function parseProject(text: string): Project {
     }
     throw new ProjectFileError(`${where} hat einen unbekannten Typ.`);
   });
+  p.part = raw.part === "shaft" ? "shaft" : "plate";
+  const sh = isObj(raw.shaft) && Array.isArray(raw.shaft.segments) ? raw.shaft.segments : [];
+  const posOrNull = (v: unknown) => (isNum(v) && v > 0 ? v : null);
+  p.shaft = {
+    segments: sh.map((s, i) => {
+      const where = `Wellenabsatz ${i + 1}`;
+      if (!isObj(s)) throw new ProjectFileError(`${where} ist beschädigt.`);
+      return { id: id(s.id, where), diameter: posOrNull(s.diameter), length: posOrNull(s.length), chamferLeft: posOrNull(s.chamferLeft), chamferRight: posOrNull(s.chamferRight) };
+    }),
+  };
   const sheet = isObj(raw.sheet) ? raw.sheet : {};
   p.sheet = {
     format: sheet.format === "A3" ? "A3" : "A4",

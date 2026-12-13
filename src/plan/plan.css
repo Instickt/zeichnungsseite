@@ -26,11 +26,12 @@
 .pl-elabel { font-size: 12px; }
 .pl-template { margin-top: 0.4rem; }
 /* Hinweisleiste mit fester Höhe, damit die Zeichenfläche beim Werkzeugwechsel nicht springt */
-.plan-app .hintbar { flex-wrap: nowrap; height: 4.2rem; min-height: 0; overflow-y: auto; align-items: center; }
+.plan-app .hintbar { flex-wrap: nowrap; height: 2.6rem; min-height: 0; overflow-y: auto; align-items: center; line-height: 1.25; }
+.plan-app .hint-actions button { min-height: 2rem; }
 .plan-app #pl-hint { flex: 1 1 auto; min-width: 0; }
 .plan-app .hint-actions { flex: 0 0 auto; flex-wrap: nowrap; }
 @media (max-width: 700px) {
-  .plan-app .hintbar { height: 6.2rem; flex-wrap: wrap; align-content: center; }
+  .plan-app .hintbar { height: 4.6rem; flex-wrap: wrap; align-content: center; }
 }
 /* Legende */
 .pl-legend { position: absolute; right: 12px; bottom: 12px; z-index: 2; pointer-events: none; background: rgba(255,255,255,0.94); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 0.4rem 0.6rem; font-size: 0.8rem; max-width: min(320px, 55%); max-height: 45%; overflow: hidden; }
@@ -98,10 +99,6 @@
 /* Werkzeugleiste: Listen und Export rechts */
 .toolbar-end { margin-left: auto; }
 .plan-app .toolbar { gap: 0.4rem 0.5rem; }
-@media (pointer: fine) {
-  .plan-app .toolbar button, .plan-app .toolbar select { min-height: 2.25rem; padding: 0 0.6rem; }
-  .plan-app .toolbar .toggle { min-height: 2.25rem; }
-}
 @media (max-width: 600px) { .toolbar-end { margin-left: 0; } }
 /* Blätter */
 .pl-page { display: inline-flex; align-items: center; gap: 0.4rem; }

@@ -12,7 +12,7 @@ import { notchRect, partBox } from "./notch";
 import { outerContour } from "./measure";
 import type { Point } from "./viewport";
 
-export type ToolId = "select" | "sketch" | "contour" | "rect" | "hole" | "slot" | "notch";
+export type ToolId = "select" | "sketch" | "contour" | "rect" | "hole" | "slot" | "langloch" | "notch";
 
 export interface SnapResult {
   point: Point;
@@ -428,10 +428,14 @@ export class SlotTool implements ToolHandler {
   private start: Point | null = null;
   private current: Point | null = null;
   private hover: SnapResult | null = null;
-  constructor(private ctx: ToolContext) {}
+  /** fixed = "through": Werkzeug „Langloch“ (immer durchgehend) */
+  constructor(private ctx: ToolContext, private fixed: HoleDepthType | null = null) {}
+  private get name(): string { return this.fixed === "through" ? "Langloch" : "Nut"; }
 
   activate(): void {
-    this.ctx.setHint("Zuerst rechts wählen, ob die Nut durchgeht. Dann vom Mittelpunkt der einen Endrundung zum Mittelpunkt der anderen ziehen. Breite, Länge und Lage trägst du danach rechts ein.");
+    this.ctx.setHint(this.fixed === "through"
+      ? "Langloch: vom Mittelpunkt der einen Endrundung zum Mittelpunkt der anderen ziehen. Breite, Länge und Lage trägst du danach rechts ein."
+      : "Zuerst rechts wählen, ob die Nut durchgeht. Dann vom Mittelpunkt der einen Endrundung zum Mittelpunkt der anderen ziehen. Breite, Länge und Lage trägst du danach rechts ein.");
   }
   onDown(world: Point): void {
     this.start = this.ctx.snap(world).point;
@@ -460,12 +464,12 @@ export class SlotTool implements ToolHandler {
     const a = this.start, b = this.current ?? a;
     this.start = this.current = null;
     if (dist(a, b) * this.ctx.canvas.viewport.scale < 6) {
-      this.ctx.setHint("Bitte von einem Ende der Nut zum anderen ziehen.");
+      this.ctx.setHint(`Bitte von einem Ende ${this.fixed === "through" ? "des Langlochs" : "der Nut"} zum anderen ziehen.`);
       this.ctx.requestRender();
       return;
     }
-    const s: Slot = makeSlot(a, b, this.estimateWidth(dist(a, b)), this.ctx.slotDepthType);
-    this.ctx.editor.commit("Nut zeichnen", (p) => p.shapes.push(s));
+    const s: Slot = makeSlot(a, b, this.estimateWidth(dist(a, b)), this.fixed ?? this.ctx.slotDepthType);
+    this.ctx.editor.commit(`${this.name} zeichnen`, (p) => p.shapes.push(s));
     this.ctx.editor.select(s.id);
   }
   onCancel(): void {

@@ -5,6 +5,7 @@
  */
 import "../style.css";
 import "./plan.css";
+import { setupPanelToggle, setupViewBar } from "../layout";
 import { DrawingCanvas, svgEl, type ToolHandler } from "../canvas";
 import { dist, snapToGrid } from "../geometry";
 import type { Point } from "../viewport";
@@ -1448,6 +1449,8 @@ function openAssistant(): void {
 }
 $("pl-assist-open").addEventListener("click", openAssistant);
 $("pl-insert-bg").addEventListener("click", () => pickBackground());
+setupPanelToggle($<HTMLButtonElement>("pl-panel-toggle"));
+setupViewBar();
 $("pl-open").addEventListener("click", () => $("pl-file-open").click());
 $<HTMLInputElement>("pl-file-open").addEventListener("change", async (ev) => {
   const input = ev.target as HTMLInputElement;

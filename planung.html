@@ -21,12 +21,12 @@
         <input type="file" id="pl-file-open" accept=".json,application/json" hidden />
       </div>
       <div class="group" role="group" aria-label="Hintergrund">
-        <button type="button" id="pl-insert-bg" class="primary" title="Hallenplan, Grundriss oder Foto einfügen (PDF oder Bild). Geht auch per Ziehen und Ablegen oder Strg+V.">Plan / Bild einfügen</button>
+        <button type="button" id="pl-insert-bg" class="primary" title="Hallenplan, Grundriss oder Foto einfügen (PDF oder Bild). Geht auch per Ziehen und Ablegen oder Strg+V.">Bild einfügen</button>
       </div>
       <div class="group" role="group" aria-label="Werkzeuge">
-        <button type="button" data-ptool="select" title="Auswählen und verschieben (V)">Auswählen</button>
-        <button type="button" data-ptool="pipe" title="Rohrleitung zeichnen (R)">Rohrleitung</button>
-        <button type="button" data-ptool="duct" title="Luftkanal zeichnen (K)">Luftkanal</button>
+        <button type="button" data-ptool="select" title="Auswählen und verschieben (V)">Auswahl</button>
+        <button type="button" data-ptool="pipe" title="Rohrleitung zeichnen (R)">Rohr</button>
+        <button type="button" data-ptool="duct" title="Luftkanal zeichnen (K)">Kanal</button>
         <button type="button" data-ptool="fitting" title="Formteil setzen">Formteil</button>
         <button type="button" data-ptool="device" title="Gerät setzen (G)">Gerät</button>
         <button type="button" data-ptool="note" title="Hinweis mit Pfeil setzen (H)">Hinweis</button>
@@ -38,18 +38,6 @@
         <button type="button" id="pl-redo" aria-label="Wiederholen" title="Wiederholen (Strg+Y)">↷</button>
         <button type="button" id="pl-delete" title="Ausgewähltes löschen (Entf)">Löschen</button>
       </div>
-      <div class="group" role="group" aria-label="Ansicht">
-        <button type="button" id="pl-zoom-out" aria-label="Verkleinern">−</button>
-        <button type="button" id="pl-zoom-in" aria-label="Vergrößern">+</button>
-        <button type="button" id="pl-fit">Einpassen</button>
-        <label class="toggle"><input type="checkbox" id="pl-grid" checked /> Raster</label>
-        <label class="toggle"><input type="checkbox" id="pl-snap" checked /> Einrasten</label>
-        <label class="toggle"><input type="checkbox" id="pl-angle" checked /> Winkelfang</label>
-      </div>
-      <div class="group">
-        <label for="pl-unit">Einheit</label>
-        <select id="pl-unit"><option value="mm">mm</option><option value="cm">cm</option><option value="m">m</option></select>
-      </div>
       <div class="group toolbar-end" role="group" aria-label="Listen und Ausgabe">
         <button type="button" id="pl-bom-open" title="Stückliste ansehen, ergänzen und als CSV speichern">Stückliste</button>
         <button type="button" id="pl-asm-open" title="Montageplanung: Schritte, Termine, Personal">Montage</button>
@@ -59,7 +47,23 @@
     </header>
 
     <main class="workspace">
-      <div id="pl-canvas-host" class="canvas-host"><div id="canvas-logo" class="canvas-logo" aria-hidden="true"></div></div>
+      <div id="pl-canvas-host" class="canvas-host"><div id="canvas-logo" class="canvas-logo" aria-hidden="true"></div>
+      <div class="view-bar" role="toolbar" aria-label="Ansicht">
+        <button type="button" class="view-more" aria-expanded="false" aria-label="Weitere Ansicht-Einstellungen" title="Raster, Einrasten, Einheit …">⋯</button>
+          <div class="group" role="group" aria-label="Ansicht">
+            <button type="button" id="pl-zoom-out" aria-label="Verkleinern">−</button>
+            <button type="button" id="pl-zoom-in" aria-label="Vergrößern">+</button>
+            <button type="button" id="pl-fit">Einpassen</button>
+            <label class="toggle"><input type="checkbox" id="pl-grid" checked /> Raster</label>
+            <label class="toggle"><input type="checkbox" id="pl-snap" checked /> Einrasten</label>
+            <label class="toggle"><input type="checkbox" id="pl-angle" checked /> Winkelfang</label>
+          </div>
+          <div class="group">
+            <label for="pl-unit">Einheit</label>
+            <select id="pl-unit"><option value="mm">mm</option><option value="cm">cm</option><option value="m">m</option></select>
+          </div>
+        <button type="button" id="pl-panel-toggle" class="panel-toggle" aria-pressed="true">☰ Leiste</button>
+      </div></div>
       <div class="hintbar" role="status"><span id="pl-hint"></span>
         <span class="hint-actions" id="pl-hint-actions" hidden>
           <button type="button" id="pl-poly-done" class="primary">Fertig</button>

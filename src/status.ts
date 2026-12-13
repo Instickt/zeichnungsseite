@@ -16,7 +16,9 @@ export const STATUS_LABEL: Record<DrawingStatus, string> = {
 
 /** Einfacher, stabiler Fingerabdruck (FNV-1a) über alle zeichnungsrelevanten Inhalte. */
 export function fingerprint(p: Project): string {
-  const relevant = JSON.stringify({ meta: p.meta, shapes: p.shapes.filter((s) => s.origin === "user"), sheet: p.sheet });
+  const relevant = JSON.stringify(p.part === "shaft"
+    ? { part: p.part, meta: { ...p.meta, thickness: null }, shaft: p.shaft, sheet: p.sheet }
+    : { meta: p.meta, shapes: p.shapes.filter((s) => s.origin === "user"), sheet: p.sheet });
   let h = 0x811c9dc5;
   for (let i = 0; i < relevant.length; i++) {
     h ^= relevant.charCodeAt(i);

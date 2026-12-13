@@ -1,4 +1,5 @@
 import "./style.css";
+import { setupPanelToggle, setupViewBar } from "./layout";
 import { DrawingCanvas } from "./canvas";
 import { Editor } from "./editor";
 import { bounds } from "./geometry";
@@ -8,7 +9,8 @@ import { SheetDialog, todayIso } from "./sheetDialog";
 import { exportDrawing } from "./exporter";
 import { loadWatermark, watermarkSvg, type Watermark } from "./watermark";
 import { autosave, clearAutosave, loadAutosave, parseProject, projectFilename, serializeProject, ProjectFileError } from "./storage";
-import { emptyProject } from "./model";
+import { emptyProject, makeShaftSegment } from "./model";
+import { placeSegments } from "./shaft";
 import { ContourTool, HoleTool, NotchTool, RectTool, SelectTool, SketchTool, SlotTool, ToolContext, type AnyTool, type ToolId } from "./tools";
 import { slotOutline } from "./slot";
 import { UNITS, formatLength, mmPerUnit, type Unit } from "./units";
@@ -30,6 +32,7 @@ const tools: Record<ToolId, AnyTool> = {
   rect: new RectTool(ctx),
   hole: new HoleTool(ctx),
   slot: new SlotTool(ctx),
+  langloch: new SlotTool(ctx, "through"),
   notch: new NotchTool(ctx),
 };
 let currentTool: ToolId = "select";
@@ -101,9 +104,44 @@ function updateButtons() {
   $<HTMLButtonElement>("btn-delete").disabled = !editor.selection;
 }
 
+// Art des Teils: Platte oder Welle
+function updatePart() {
+  const shaft = editor.project.part === "shaft";
+  document.body.classList.toggle("part-shaft", shaft);
+  $("btn-part-plate").setAttribute("aria-pressed", String(!shaft));
+  $("btn-part-shaft").setAttribute("aria-pressed", String(shaft));
+  if (shaft && currentTool === "select") hint.textContent = "Welle: Durchmesser, Länge und Fasen der Absätze rechts eintragen. Ziehen auf der Fläche verschiebt die Ansicht.";
+}
+function setPart(part: "plate" | "shaft") {
+  if (editor.project.part === part) return;
+  setTool("select");
+  editor.select(null);
+  editor.commit(part === "shaft" ? "Welle zeichnen" : "Platte zeichnen", (p) => {
+    p.part = part;
+    if (part === "shaft" && p.shaft.segments.length === 0) p.shaft.segments.push(makeShaftSegment());
+  });
+  fitAll();
+  if (part === "shaft") {
+    toast("Welle: Trage rechts für jeden Absatz Durchmesser und Länge ein. Mit „+ Absatz anhängen“ kommt der nächste Absatz dazu.");
+    requestAnimationFrame(() => document.getElementById("sh-0-d")?.focus());
+  }
+}
+$("btn-part-plate").addEventListener("click", () => setPart("plate"));
+$("btn-part-shaft").addEventListener("click", () => setPart("shaft"));
+editor.subscribe(updatePart);
+
 // Ansicht
 function fitAll() {
   const pts: Point[] = [];
+  if (editor.project.part === "shaft") {
+    const placed = placeSegments(editor.project.shaft);
+    if (placed.length) {
+      const r = Math.max(...placed.map((q) => q.r));
+      canvas.viewport.fitRect(0, -r, placed[placed.length - 1].x1, r, 90);
+    } else canvas.viewport.fitRect(-10, -50, 200, 50);
+    canvas.render();
+    return;
+  }
   for (const s of editor.project.shapes) {
     if (s.kind === "contour") pts.push(...s.points);
     else if (s.kind === "slot") pts.push(...slotOutline(s));
@@ -242,7 +280,7 @@ selUnit.addEventListener("change", () => {
 });
 
 // Tastatur
-const keyTools: Record<string, ToolId> = { v: "select", s: "sketch", k: "contour", r: "rect", b: "hole", n: "slot", o: "notch" };
+const keyTools: Record<string, ToolId> = { v: "select", s: "sketch", k: "contour", r: "rect", b: "hole", n: "slot", l: "langloch", o: "notch" };
 window.addEventListener("keydown", (ev) => {
   const target = ev.target as HTMLElement;
   if (target.matches("input, select, textarea")) return;
@@ -254,7 +292,7 @@ window.addEventListener("keydown", (ev) => {
   else if (key === "backspace" && currentTool === "contour") { ev.preventDefault(); (tools.contour as ContourTool).removeLast(); }
   else if (key === "escape") { canvas.tool?.onCancel(); editor.select(null); }
   else if (key === "enter" && currentTool === "contour") (tools.contour as ContourTool).finish();
-  else if (!mod && keyTools[key]) setTool(keyTools[key]);
+  else if (!mod && keyTools[key] && (editor.project.part !== "shaft" || keyTools[key] === "select")) setTool(keyTools[key]);
 });
 
 // Statuszeile
@@ -351,12 +389,15 @@ window.addEventListener("keydown", (ev) => {
 
 // Letzten Stand aus dem Browser wiederherstellen
 const restored = loadAutosave();
-if (restored && (restored.project.shapes.length || restored.project.sketch.length || restored.project.meta.title)) {
+if (restored && (restored.project.shapes.length || restored.project.sketch.length || restored.project.meta.title || restored.project.part === "shaft")) {
   editor.load(restored.project);
   savedSnapshot = "";
   toast("Dein letzter Stand wurde aus dem Browser-Speicher wiederhergestellt. Für eine dauerhafte Sicherung bitte „Speichern“ nutzen.");
 }
 
+setupPanelToggle($<HTMLButtonElement>("btn-panel"));
+setupViewBar();
+updatePart();
 setTool("select");
 fitAll();
 panel.render();

@@ -21,38 +21,47 @@
         <button type="button" id="btn-save" title="Projekt als Datei auf diesem Gerät speichern (Strg+S)">Speichern</button>
         <input type="file" id="file-open" accept=".json,application/json" hidden />
       </div>
+      <div class="group" role="group" aria-label="Art des Teils">
+        <button type="button" id="btn-part-plate" title="Ebene Platte (Blechteil, Frästeil) in der Draufsicht zeichnen">Platte</button>
+        <button type="button" id="btn-part-shaft" title="Welle (Drehteil) aus Absätzen mit Durchmesser und Länge">Welle</button>
+      </div>
       <div class="group" role="group" aria-label="Zeichenwerkzeuge">
-        <button type="button" data-tool="select" title="Auswählen und verschieben (V)">Auswählen</button>
-        <button type="button" data-tool="sketch" title="Freihand skizzieren (S)">Skizze</button>
-        <button type="button" data-tool="contour" title="Kontur aus Eckpunkten (K)">Kontur</button>
-        <button type="button" data-tool="rect" title="Rechteck (R)">Rechteck</button>
-        <button type="button" data-tool="hole" title="Bohrung (B)">Bohrung</button>
-        <button type="button" data-tool="slot" title="Nut mit runden Enden (N)">Nut</button>
-        <button type="button" data-tool="notch" title="Offene Nut vom Rand (O)">Offene Nut</button>
-        <button type="button" id="btn-recognize" title="Skizzenstriche in Vorschläge für Kontur und Bohrungen umwandeln (lokal, ohne Internet)">Skizze erkennen</button>
+        <button type="button" data-tool="select" title="Auswählen und verschieben (V)">Auswahl</button>
+        <button type="button" class="plate-only" data-tool="sketch" title="Freihand skizzieren (S)">Skizze</button>
+        <button type="button" class="plate-only" data-tool="contour" title="Kontur aus Eckpunkten (K)">Kontur</button>
+        <button type="button" class="plate-only" data-tool="rect" title="Rechteck (R)">Rechteck</button>
+        <button type="button" class="plate-only" data-tool="hole" title="Bohrung (B)">Bohrung</button>
+        <button type="button" class="plate-only" data-tool="langloch" title="Langloch – durchgehend, mit runden Enden (L)">Langloch</button>
+        <button type="button" class="plate-only" data-tool="slot" title="Nut mit runden Enden, durchgehend oder mit Tiefe (N)">Nut</button>
+        <button type="button" class="plate-only" data-tool="notch" title="Offene Nut vom Rand (O)">Offene Nut</button>
+        <button type="button" class="plate-only" id="btn-recognize" title="Skizzenstriche in Vorschläge für Kontur und Bohrungen umwandeln (lokal, ohne Internet)">Skizze erkennen</button>
       </div>
       <div class="group" role="group" aria-label="Bearbeiten">
         <button type="button" id="btn-undo" title="Rückgängig (Strg+Z)" aria-label="Rückgängig">↶</button>
         <button type="button" id="btn-redo" title="Wiederholen (Strg+Y)" aria-label="Wiederholen">↷</button>
         <button type="button" id="btn-delete" title="Ausgewähltes löschen (Entf)">Löschen</button>
       </div>
-      <div class="group" role="group" aria-label="Ansicht">
-        <button type="button" id="btn-zoom-out" title="Verkleinern" aria-label="Verkleinern">−</button>
-        <button type="button" id="btn-zoom-in" title="Vergrößern" aria-label="Vergrößern">+</button>
-        <button type="button" id="btn-fit" title="Alles anzeigen">Einpassen</button>
-        <label class="toggle"><input type="checkbox" id="chk-grid" checked /> Raster</label>
-        <label class="toggle"><input type="checkbox" id="chk-snap" checked /> Einrasten</label>
-        <label class="toggle"><input type="checkbox" id="chk-sketch" checked /> Skizze zeigen</label>
-      </div>
-      <div class="group">
-        <label for="sel-unit">Einheit</label>
-        <select id="sel-unit"></select>
-      </div>
       <button type="button" id="btn-sheet" class="btn-create" title="Technische Zeichnung ansehen und als PDF/SVG exportieren">Zeichnung erstellen</button>
     </header>
 
     <main class="workspace">
-      <div id="canvas-host" class="canvas-host"><div id="canvas-logo" class="canvas-logo" aria-hidden="true"></div></div>
+      <div id="canvas-host" class="canvas-host"><div id="canvas-logo" class="canvas-logo" aria-hidden="true"></div>
+      <div class="view-bar" role="toolbar" aria-label="Ansicht">
+        <button type="button" class="view-more" aria-expanded="false" aria-label="Weitere Ansicht-Einstellungen" title="Raster, Einrasten, Einheit …">⋯</button>
+          <div class="group" role="group" aria-label="Ansicht">
+            <button type="button" id="btn-zoom-out" title="Verkleinern" aria-label="Verkleinern">−</button>
+            <button type="button" id="btn-zoom-in" title="Vergrößern" aria-label="Vergrößern">+</button>
+            <button type="button" id="btn-fit" title="Alles anzeigen">Einpassen</button>
+            <label class="toggle"><input type="checkbox" id="chk-grid" checked /> Raster</label>
+            <label class="toggle"><input type="checkbox" id="chk-snap" checked /> Einrasten</label>
+            <label class="toggle plate-only"><input type="checkbox" id="chk-sketch" checked /> Skizze zeigen</label>
+          </div>
+          <div class="group">
+            <label for="sel-unit">Einheit</label>
+            <select id="sel-unit"></select>
+          </div>
+        <button type="button" id="btn-panel" class="panel-toggle" aria-pressed="true">☰ Leiste</button>
+      </div></div>
       <div class="hintbar" role="status">
         <span id="hint"></span>
         <span class="hint-actions" id="contour-actions" hidden>

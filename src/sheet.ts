@@ -18,6 +18,7 @@ import { cutOutline, notchCalloutLines, notchInnerEdges, notchInnerMid, notchOff
 import { STATUS_LABEL, drawingStatus, type DrawingStatus } from "./status";
 import type { Point } from "./viewport";
 import { edgeView, isoView } from "./views";
+import { crossEdges, placeSegments, shaftComplete, shaftIssues, shaftLength, shaftMaxDiameter, shaftOutline } from "./shaft";
 
 export type LineKind = "thick" | "thin" | "center" | "frame" | "hidden";
 export type Primitive =
@@ -99,6 +100,35 @@ export function buildSheet(p: Project, today: string): SheetResult {
   // Zeichenbereich (über dem Schriftfeld, mit Platz für Maße)
   const area = { x: fx + 5, y: fy + 14, w: fw - 10, h: fh - TITLE_H - 19 };
 
+  const { scale, scaleFits } = p.part === "shaft" ? shaftViews(prim, p, area) : plateViews(prim, p, area);
+
+  // ---------- Status oben ----------
+  const statusText =
+    status === "reviewed" && p.review
+      ? `Status: ${STATUS_LABEL[status]} (${p.review.by}, ${p.review.date})`
+      : status === "missing"
+        ? "Status: ANGABEN FEHLEN - nicht für die Fertigung"
+        : `Status: ${STATUS_LABEL[status].toUpperCase()} - vor Fertigung fachlich prüfen lassen`;
+  prim.push({ t: "text", p: { x: fx + 4, y: fy + 7 }, text: statusText, size: 4.5, anchor: "start", bold: true, color: status === "reviewed" ? "#116329" : "#b3261e" });
+  if (!scaleFits) {
+    prim.push({ t: "text", p: { x: fx + fw - 4, y: fy + 7 }, text: "Achtung: Teil passt im gewählten Maßstab nicht aufs Blatt", size: 3, anchor: "end", color: "#b3261e" });
+  }
+
+  // ---------- Schriftfeld ----------
+  titleBlock(prim, p, { x: fx + fw - TITLE_W, y: fy + fh - TITLE_H }, scale, status, today);
+
+  // Hinweis unterhalb des Rahmens
+  prim.push({ t: "text", p: { x: fx, y: size.h - 4 }, text: "Erstellt mit Zeichnungsseite. Darstellung an ISO 128 / ISO 129-1 angelehnt, nicht normgeprüft.", size: 2.2, anchor: "start", color: "#555555" });
+
+  return { width: size.w, height: size.h, primitives: prim, status, scale, scaleFits };
+}
+
+/* ------------------------------------------------------------------ */
+
+type Area = { x: number; y: number; w: number; h: number };
+
+/** Platte: Draufsicht mit Vorder-, Seiten- und 3D-Ansicht. */
+function plateViews(prim: Primitive[], p: Project, area: Area): { scale: number; scaleFits: boolean } {
   // ---------- Teil ----------
   const outer = outerContour(p);
   const notches = p.shapes.filter((s): s is Notch => s.kind === "notch" && s.origin === "user");
@@ -315,28 +345,90 @@ export function buildSheet(p: Project, today: string): SheetResult {
     prim.push({ t: "text", p: { x: area.x, y: area.y + area.h + 2 }, text: "Vorder-, Seiten- und 3D-Ansicht erscheinen, sobald die Dicke eingetragen ist.", size: 2.8, anchor: "start", color: "#b3261e" });
   }
 
-  // ---------- Status oben ----------
-  const statusText =
-    status === "reviewed" && p.review
-      ? `Status: ${STATUS_LABEL[status]} (${p.review.by}, ${p.review.date})`
-      : status === "missing"
-        ? "Status: ANGABEN FEHLEN - nicht für die Fertigung"
-        : `Status: ${STATUS_LABEL[status].toUpperCase()} - vor Fertigung fachlich prüfen lassen`;
-  prim.push({ t: "text", p: { x: fx + 4, y: fy + 7 }, text: statusText, size: 4.5, anchor: "start", bold: true, color: status === "reviewed" ? "#116329" : "#b3261e" });
-  if (!scaleFits) {
-    prim.push({ t: "text", p: { x: fx + fw - 4, y: fy + 7 }, text: "Achtung: Teil passt im gewählten Maßstab nicht aufs Blatt", size: 3, anchor: "end", color: "#b3261e" });
-  }
-
-  // ---------- Schriftfeld ----------
-  titleBlock(prim, p, { x: fx + fw - TITLE_W, y: fy + fh - TITLE_H }, scale, status, today);
-
-  // Hinweis unterhalb des Rahmens
-  prim.push({ t: "text", p: { x: fx, y: size.h - 4 }, text: "Erstellt mit Zeichnungsseite. Darstellung an ISO 128 / ISO 129-1 angelehnt, nicht normgeprüft.", size: 2.2, anchor: "start", color: "#555555" });
-
-  return { width: size.w, height: size.h, primitives: prim, status, scale, scaleFits };
+  return { scale, scaleFits };
 }
 
-/* ------------------------------------------------------------------ */
+/**
+ * Welle: Vorderansicht (Achse waagrecht) mit Durchmessern und Längen,
+ * rechts daneben die Seitenansicht von links (Projektionsmethode 1).
+ * Gezeichnet wird nur, wenn alle Durchmesser und Längen eingetragen sind.
+ */
+function shaftViews(prim: Primitive[], p: Project, area: Area): { scale: number; scaleFits: boolean } {
+  const sh = p.shaft;
+  if (!shaftComplete(sh)) {
+    const cx = area.x + area.w / 2, cy = area.y + area.h / 2;
+    prim.push({ t: "text", p: { x: cx, y: cy - 6 }, text: "Welle: Angaben fehlen", size: 5, anchor: "middle", color: "#b3261e" });
+    shaftIssues(p, fmtNum).filter((i) => i.level === "missing").slice(0, 4).forEach((i, k) =>
+      prim.push({ t: "text", p: { x: cx, y: cy + 2 + k * 5 }, text: i.text, size: 3, anchor: "middle", color: "#888888" }));
+    return { scale: p.sheet.scale ?? 1, scaleFits: true };
+  }
+  const placed = placeSegments(sh);
+  const L = shaftLength(sh)!, D = shaftMaxDiameter(sh)!;
+  const gap = VIEW_GAP, left = 10, right = 8, top = 12;
+  const dimBottom = DIM_GAP + DIM_STEP * (placed.length > 1 ? 2 : 1) + 6;
+  const availW = area.w - left - right - gap, availH = area.h - top - dimBottom;
+  const fitScale = Math.min(availW / (L + D), availH / D);
+  const autoScale = SCALES.find((q) => q.value <= fitScale)?.value ?? SCALES[SCALES.length - 1].value;
+  const scale = p.sheet.scale ?? autoScale;
+  const groupW = (L + D) * scale + gap;
+  const gx0 = area.x + left + Math.max(0, (availW + gap - groupW) / 2);
+  const cy = area.y + top + Math.max(0, (availH - D * scale) / 2) + (D * scale) / 2;
+  const T = (q: Point): Point => ({ x: gx0 + q.x * scale, y: cy - q.y * scale });
+
+  // Vorderansicht
+  const outlinePts = shaftOutline(placed).map(T);
+  prim.push({ t: "polygon", pts: outlinePts, kind: "thick" });
+  for (const e of crossEdges(placed)) prim.push({ t: "line", a: T({ x: e.x, y: e.r }), b: T({ x: e.x, y: -e.r }), kind: "thick" });
+  prim.push({ t: "line", a: { x: T({ x: 0, y: 0 }).x - 4, y: cy }, b: { x: T({ x: L, y: 0 }).x + 4, y: cy }, kind: "center" });
+  prim.push({ t: "text", p: { x: gx0, y: cy - (D * scale) / 2 - 4 }, text: "Vorderansicht", size: LABEL_H, anchor: "start", color: "#555555" });
+  // Durchmesser je Absatz (Maßlinie quer über den Absatz)
+  for (const s of placed) {
+    const mx = (s.x0 + s.x1) / 2;
+    const a = T({ x: mx, y: -s.r }), b = T({ x: mx, y: s.r });
+    linearDim(prim, a, b, a, b, s.r * 2, "v", "Ø", false, Math.max(0, s.r * scale * 0.5 - 1)); // Maßzahl oberhalb der Mittellinie
+  }
+  // Längen als Kette unter der Welle, Gesamtlänge als Hilfsmaß in Klammern
+  const yChain = cy + (D * scale) / 2 + DIM_GAP;
+  for (const s of placed) {
+    const a = T({ x: s.x0, y: -s.r }), b = T({ x: s.x1, y: -s.r });
+    linearDim(prim, a, b, { x: a.x, y: yChain }, { x: b.x, y: yChain }, s.x1 - s.x0, "h");
+  }
+  if (placed.length > 1) {
+    const a = T({ x: 0, y: -placed[0].r }), b = T({ x: L, y: -placed[placed.length - 1].r });
+    const y = yChain + DIM_STEP;
+    linearDim(prim, a, b, { x: a.x, y }, { x: b.x, y }, L, "h", "", true);
+  }
+  // Fasen beschriften
+  const taken: Box[] = obstaclesOf(prim);
+  outlinePts.forEach((a, i) => {
+    const b = outlinePts[(i + 1) % outlinePts.length];
+    taken.push({ x0: Math.min(a.x, b.x) - 0.8, y0: Math.min(a.y, b.y) - 0.8, x1: Math.max(a.x, b.x) + 0.8, y1: Math.max(a.y, b.y) + 0.8, edge: true });
+  });
+  for (const s of placed) {
+    if (s.cl > 0) holeCallout(prim, T({ x: s.x0 + s.cl / 2, y: s.r - s.cl / 2 }), 0, [`Fase ${fmtNum(s.cl)} × 45°`], taken);
+    if (s.cr > 0) holeCallout(prim, T({ x: s.x1 - s.cr / 2, y: s.r - s.cr / 2 }), 0, [`Fase ${fmtNum(s.cr)} × 45°`], taken);
+  }
+  // Seitenansicht von links: sichtbar sind Stirnflächen, die größer sind als alles links davon
+  const C = { x: gx0 + L * scale + gap + (D * scale) / 2, y: cy };
+  let runMax = 0;
+  const drawn = new Set<string>();
+  for (const s of placed) {
+    const key = s.r.toFixed(4);
+    if (s.r > runMax + 1e-9) {
+      prim.push({ t: "circle", c: C, r: s.r * scale, kind: "thick" });
+      if (s.cl > 0) prim.push({ t: "circle", c: C, r: (s.r - s.cl) * scale, kind: "thick" });
+      runMax = s.r;
+      drawn.add(key);
+    } else if (!drawn.has(key)) {
+      prim.push({ t: "circle", c: C, r: s.r * scale, kind: "hidden" });
+      drawn.add(key);
+    }
+  }
+  const e = (D * scale) / 2 + 3;
+  prim.push({ t: "line", a: { x: C.x - e, y: C.y }, b: { x: C.x + e, y: C.y }, kind: "center" }, { t: "line", a: { x: C.x, y: C.y - e }, b: { x: C.x, y: C.y + e }, kind: "center" });
+  prim.push({ t: "text", p: { x: C.x - (D * scale) / 2, y: cy - (D * scale) / 2 - 4 }, text: "Seitenansicht von links", size: LABEL_H, anchor: "start", color: "#555555" });
+  return { scale, scaleFits: scale <= fitScale + 1e-9 };
+}
 
 /**
  * Bemaßt die bestätigten Kanten der Außenkontur. Bei vollständig bestätigten
@@ -380,7 +472,7 @@ function dimensionContour(prim: Primitive[], c: NonNullable<ReturnType<typeof ou
  * Lineares Maß: Hilfslinien von p1/p2 zu den Maßlinienpunkten d1/d2,
  * Maßlinie mit zwei Pfeilen, Maßzahl darüber (bei senkrechten Maßen links, gedreht).
  */
-function linearDim(prim: Primitive[], p1: Point, p2: Point, d1: Point, d2: Point, value: number, orient: "h" | "v" | "a"): void {
+function linearDim(prim: Primitive[], p1: Point, p2: Point, d1: Point, d2: Point, value: number, orient: "h" | "v" | "a", prefix = "", wrap = false, along = 0): void {
   const ext = (from: Point, to: Point) => {
     const dx = to.x - from.x, dy = to.y - from.y;
     const l = Math.hypot(dx, dy);
@@ -401,8 +493,8 @@ function linearDim(prim: Primitive[], p1: Point, p2: Point, d1: Point, d2: Point
     prim.push({ t: "line", a: d1, b: { x: d1.x - u.x * 5, y: d1.y - u.y * 5 }, kind: "thin" });
     prim.push({ t: "arrow", tip: d2, dir: { x: -u.x, y: -u.y } }, { t: "arrow", tip: d1, dir: u });
   } else prim.push({ t: "arrow", tip: d2, dir: u }, { t: "arrow", tip: d1, dir: { x: -u.x, y: -u.y } });
-  const mid = { x: (d1.x + d2.x) / 2, y: (d1.y + d2.y) / 2 };
-  const text = fmtNum(value);
+  const mid = { x: (d1.x + d2.x) / 2 + u.x * along, y: (d1.y + d2.y) / 2 + u.y * along };
+  const text = wrap ? `(${prefix}${fmtNum(value)})` : prefix + fmtNum(value);
   if (orient === "v") prim.push({ t: "text", p: { x: mid.x - 1, y: mid.y }, text, size: TEXT_H, anchor: "middle", rotate: -90 });
   else if (orient === "h") prim.push({ t: "text", p: { x: mid.x, y: mid.y - 1 }, text, size: TEXT_H, anchor: "middle" });
   else {
@@ -528,7 +620,10 @@ function titleBlock(prim: Primitive[], p: Project, o: Point, scale: number, stat
   prim.push({ t: "text", p: { x: o.x + 1.5, y: o.y + 2.6 }, text: "Benennung", size: 1.8, anchor: "start", color: "#555555" });
   prim.push({ t: "text", p: { x: o.x + 1.5, y: o.y + row - 1.4 }, text: clip(m.title || missing, 52), size: 4, anchor: "start", bold: true, color: m.title ? "#000000" : "#b3261e" });
   field(0, 1, "Werkstoff", m.material || missing, !m.material);
-  field(1, 1, "Dicke", m.thickness !== null ? `${fmtNum(m.thickness)} mm` : missing, m.thickness === null);
+  if (p.part === "shaft") {
+    const L = shaftLength(p.shaft);
+    field(1, 1, "Gesamtlänge", L !== null ? `${fmtNum(L)} mm` : missing, L === null);
+  } else field(1, 1, "Dicke", m.thickness !== null ? `${fmtNum(m.thickness)} mm` : missing, m.thickness === null);
   field(2, 1, "Maßstab", scaleLabel(scale));
   field(0, 2, "Allgemeintoleranz", m.generalTolerance || "nicht angegeben", !m.generalTolerance);
   field(1, 2, "Maße", "in mm, Projektionsmethode 1");

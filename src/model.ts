@@ -214,8 +214,35 @@ export interface SheetSettings {
   scale: number | null;
 }
 
+/** Art des Teils: ebene Platte (Draufsicht) oder Welle (Drehteil mit Absätzen). */
+export type PartType = "plate" | "shaft";
+
+/**
+ * Ein Absatz der Welle (zylindrischer Abschnitt), von links nach rechts.
+ * Werte nur vom Nutzer; null = fehlt (Durchmesser, Länge) bzw. keine Fase.
+ * Fasen sind gleichschenklig (45°), `chamferLeft/Right` = Fasenbreite.
+ */
+export interface ShaftSegment {
+  id: string;
+  diameter: number | null;
+  length: number | null;
+  chamferLeft: number | null;
+  chamferRight: number | null;
+}
+
+export interface Shaft {
+  segments: ShaftSegment[];
+}
+
+export function makeShaftSegment(): ShaftSegment {
+  return { id: newId("w"), diameter: null, length: null, chamferLeft: null, chamferRight: null };
+}
+
 export interface Project {
   format: typeof PROJECT_FORMAT;
+  /** Platte (Standard) oder Welle */
+  part: PartType;
+  shaft: Shaft;
   version: number;
   meta: ProjectMeta;
   sketch: SketchStroke[];
@@ -228,6 +255,8 @@ export function emptyProject(): Project {
   return {
     format: PROJECT_FORMAT,
     version: PROJECT_VERSION,
+    part: "plate",
+    shaft: { segments: [] },
     meta: { title: "", thickness: null, material: "", author: "", generalTolerance: "" },
     sketch: [],
     shapes: [],

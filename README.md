@@ -25,11 +25,22 @@ technische Zeichnung als PDF oder SVG.
 ## Was die Anwendung kann (MVP)
 
 - **Zeichenfläche** mit Maus, Stift und Touch: Zoom (Mausrad, Knöpfe, zwei Finger), Verschieben, Raster, Einrasten.
-- **Werkzeuge:** Freihand-Skizze, Kontur (Eckpunkte antippen), Rechteck, Bohrung, Nut, offene Nut.
+- **Werkzeuge:** Freihand-Skizze, Kontur (Eckpunkte antippen), Rechteck, Bohrung, Langloch, Nut, offene Nut.
+- **Platte oder Welle** (Knöpfe oben): Bei „Welle“ besteht das Teil aus **Absätzen** von links nach
+  rechts, je mit Durchmesser, Länge und optional einer Fase (45°) links/rechts. „+ Absatz anhängen“
+  bzw. „+ davor“ fügt Absätze hinzu. Das Blatt zeigt die Vorderansicht mit Ø-Maßen, die Längen als
+  Kette mit der Gesamtlänge als Hilfsmaß in Klammern, Fasen und die Seitenansicht von links. Gezeichnet
+  wird erst, wenn alle Durchmesser und Längen eingetragen sind. Fasen an einer Kante zu einem größeren
+  Nachbarabsatz oder zu große Fasen werden gemeldet und nicht gezeichnet. Platten-Elemente bleiben
+  erhalten, wenn man zurück auf „Platte“ wechselt.
+- **Langloch** (Werkzeug „Langloch“, Taste L): durchgehend, mit runden Enden; Breite, Länge und Lage
+  bestätigen. Auf dem Blatt „Langloch Breite × Länge“.
+- **Mehr Platz:** Ansicht-Knöpfe (Zoom, Raster, Einrasten, Einheit) schweben oben rechts auf der
+  Zeichenfläche; „☰ Leiste“ blendet die Seitenleiste aus und ein.
 - **Fasen und Radien:** Kontur auswählen, im rechten Bereich je Ecke (E1, E2 …) „Fase“ oder „Radius“
   wählen und das Maß eingeben. Beschriftung z. B. „5×45°“ oder „R10“. Zu große Werte werden gemeldet.
 - **Nut mit runden Enden** (Werkzeug „Nut“, Taste N): vom einen Rundungsmittelpunkt zum anderen ziehen,
-  danach Breite, Gesamtlänge und Lage bestätigen. Durchgehend oder mit Tiefe.
+  danach Breite, Gesamtlänge und Lage bestätigen. Mit Tiefe (Nut) oder durchgehend (dann heißt sie Langloch).
 - **Offene Nut vom Rand** (Werkzeug „Offene Nut“, Taste O): Rechteck vom Rand ins Teil ziehen, danach
   Breite, Länge und Lage bestätigen. Durchgehend (wird aus der Kontur ausgeschnitten) oder mit Tiefe.
 - **Bohrungsarten** (Auswahl rechts, bevor man die Bohrung zeichnet): Durchgangsbohrung oder
@@ -291,7 +302,9 @@ sich über „Neu“ oder das Löschen der Website-Daten im Browser entfernen.
 
 ## Grenzen und offene Punkte
 
-- Nur ebene Plattenteile: eine Außenkontur aus Geraden plus runde Bohrungen. Bearbeitet wird
+- Wellen: nur zylindrische Absätze mit 45°-Fasen; Radien/Freistiche, Querbohrungen, Passfedernuten,
+  Gewinde und Toleranzen an Wellen sind noch nicht möglich. Keine 3D-Ansicht für Wellen.
+- Platten: eine Außenkontur aus Geraden plus runde Bohrungen. Bearbeitet wird
   immer die **Draufsicht**. Sobald die Dicke eingetragen ist, erzeugt das Blatt daraus
   automatisch die **Vorderansicht** (darüber) und die **Seitenansicht von links** (rechts daneben)
   nach Projektionsmethode 1, mit verdeckten Kanten als Strichlinien, sowie unten rechts eine

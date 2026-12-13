@@ -3,12 +3,13 @@ import { svgEl, type DrawingCanvas } from "./canvas";
 import type { Editor } from "./editor";
 import { edgeLength, threadNominal } from "./measure";
 import { edgeCount, edgeEnds, slotLength } from "./model";
-import { slotDir, slotOutline } from "./slot";
+import { slotDir, slotName, slotOutline } from "./slot";
 import { notchInnerMid, notchRect, partBox, rectPts } from "./notch";
 import { outerContour } from "./measure";
 import { signedArea } from "./geometry";
 import { cornerAt, outline } from "./corners";
 import type { Point } from "./viewport";
+import { crossEdges, placeSegments, shaftOutline } from "./shaft";
 
 export function renderProject(canvas: DrawingCanvas, editor: Editor, fmt: (mm: number) => string): void {
   const g = canvas.contentLayer;
@@ -25,6 +26,11 @@ export function renderProject(canvas: DrawingCanvas, editor: Editor, fmt: (mm: n
   }
   g.append(sketchG);
 
+  // Welle: eigene Darstellung, Platten-Elemente werden ausgeblendet
+  if (editor.project.part === "shaft") {
+    renderShaft(g, editor, sp, ptsAttr, fmt);
+    return;
+  }
   // 2. Geometrie
   for (const s of editor.project.shapes) {
     const cls = `shape origin-${s.origin}` + (s.id === sel ? " selected" : "");
@@ -105,7 +111,7 @@ export function renderProject(canvas: DrawingCanvas, editor: Editor, fmt: (mm: n
       }));
       const okW = s.widthStatus === "confirmed", okL = s.lengthStatus === "confirmed";
       const t = svgEl("text", { x: b.x + e * 0.7 + 4, y: Math.min(a.y, b.y) - e * 0.7 - 4, class: `dim-label ${okW && okL ? "dim-ok" : "dim-est"}` });
-      t.textContent = `Nut ${okW ? "" : "≈ "}${fmt(s.width)} × ${okL ? "" : "≈ "}${fmt(slotLength(s))}` + (s.depthType === "blind" ? (s.depth !== null ? ` · tief ${fmt(s.depth)}` : " · Tiefe fehlt") : "");
+      t.textContent = `${slotName(s)} ${okW ? "" : "≈ "}${fmt(s.width)} × ${okL ? "" : "≈ "}${fmt(slotLength(s))}` + (s.depthType === "blind" ? (s.depth !== null ? ` · tief ${fmt(s.depth)}` : " · Tiefe fehlt") : "");
       g.append(t);
     } else {
       const c = sp(s.center);
@@ -133,5 +139,33 @@ export function renderProject(canvas: DrawingCanvas, editor: Editor, fmt: (mm: n
       t.textContent = kind + (ok ? "Ø " : "≈ Ø ") + fmt(s.diameter) + (s.depthType === "blind" ? (s.depth !== null ? ` · tief ${fmt(s.depth)}` : " · Tiefe fehlt") : "");
       g.append(t);
     }
+  }
+}
+
+function renderShaft(g: SVGGElement, editor: Editor, sp: (p: Point) => Point, ptsAttr: (pts: Point[]) => string, fmt: (mm: number) => string): void {
+  const placed = placeSegments(editor.project.shaft);
+  if (!placed.length) return;
+  g.append(svgEl("polygon", { points: ptsAttr(shaftOutline(placed)), class: "shape shaft-outline" }));
+  for (const e of crossEdges(placed)) {
+    const a = sp({ x: e.x, y: e.r }), b = sp({ x: e.x, y: -e.r });
+    g.append(svgEl("line", { x1: a.x, y1: a.y, x2: b.x, y2: b.y, class: "shape" }));
+  }
+  const L = placed[placed.length - 1].x1;
+  const c0 = sp({ x: 0, y: 0 }), c1 = sp({ x: L, y: 0 });
+  g.append(svgEl("path", { d: `M${c0.x - 12} ${c0.y}H${c1.x + 12}`, class: "centerline" }));
+  for (const s of placed) {
+    // Platzhalter (Wert fehlt) gestrichelt hervorheben
+    if (s.placeholder) {
+      const tl = sp({ x: s.x0, y: s.r }), br = sp({ x: s.x1, y: -s.r });
+      g.append(svgEl("rect", { x: tl.x, y: tl.y, width: br.x - tl.x, height: br.y - tl.y, class: "shaft-missing" }));
+    }
+    const top = sp({ x: (s.x0 + s.x1) / 2, y: s.r });
+    const d = s.seg.diameter !== null ? `Ø ${fmt(s.seg.diameter)}` : "Ø fehlt";
+    const l = s.seg.length !== null ? fmt(s.seg.length) : "Länge fehlt";
+    const t1 = svgEl("text", { x: top.x, y: top.y - 22, class: `dim-label ${s.seg.diameter !== null ? "dim-ok" : "dim-est"}`, "text-anchor": "middle" });
+    t1.textContent = `A${s.index + 1}: ${d}`;
+    const t2 = svgEl("text", { x: top.x, y: top.y - 8, class: `dim-label ${s.seg.length !== null ? "dim-ok" : "dim-est"}`, "text-anchor": "middle" });
+    t2.textContent = l;
+    g.append(t1, t2);
   }
 }

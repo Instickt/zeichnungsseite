@@ -6,7 +6,8 @@ import { cornerIssues } from "./corners";
 import { dist, roundTo, signedArea } from "./geometry";
 import { edgeCount, edgeEnds, slotLength, type Contour, type Hole, type HoleTemplate, type Notch, type Project, type Slot } from "./model";
 import { partBox, sideSpan } from "./notch";
-import { isSlotAxisAligned, slotOutline } from "./slot";
+import { shaftIssues } from "./shaft";
+import { isSlotAxisAligned, slotOutline, slotName } from "./slot";
 import type { Point } from "./viewport";
 
 const EPS = 1e-6;
@@ -195,6 +196,11 @@ export function findIssues(p: Project, fmt: (mm: number) => string): Issue[] {
   const m = p.meta;
   if (!m.title.trim()) issues.push({ level: "missing", text: "Benennung des Teils fehlt", field: "meta-title" });
   if (!m.material.trim()) issues.push({ level: "missing", text: "Werkstoff fehlt", field: "meta-material" });
+  if (p.part === "shaft") {
+    for (const si of shaftIssues(p, fmt)) issues.push(si);
+    if (p.shapes.some((x) => x.origin === "user")) issues.push({ level: "warning", text: "Platten-Elemente (Kontur, Bohrungen, Nuten) werden bei einer Welle nicht gezeichnet. Sie bleiben erhalten, wenn du zurück auf „Platte“ wechselst." });
+    return issues;
+  }
   if (m.thickness === null) issues.push({ level: "missing", text: "Dicke der Platte fehlt", field: "meta-thickness" });
 
   const contours = p.shapes.filter((s): s is Contour => s.kind === "contour" && s.origin === "user");
@@ -262,7 +268,7 @@ export function findIssues(p: Project, fmt: (mm: number) => string): Issue[] {
 
   const slots = p.shapes.filter((s): s is Slot => s.kind === "slot" && s.origin === "user");
   slots.forEach((s, n) => {
-    const name = `Nut ${n + 1}`;
+    const name = `${slotName(s)} ${n + 1}`;
     if (s.widthStatus !== "confirmed") issues.push({ level: "missing", text: `${name}: Breite nur geschätzt (≈ ${fmt(s.width)})`, target: s.id, field: "slot-w" });
     if (s.lengthStatus !== "confirmed") issues.push({ level: "missing", text: `${name}: Länge nur geschätzt (≈ ${fmt(slotLength(s))})`, target: s.id, field: "slot-l" });
     if (s.positionStatus !== "confirmed") issues.push({ level: "missing", text: `${name}: Lage nur geschätzt`, target: s.id, field: "slot-x" });

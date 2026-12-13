@@ -4,7 +4,7 @@
  */
 import type { Editor } from "./editor";
 import { edgeLength, findIssues, holeOffset, setSlotPosition, slotOffset, holeTemplateOf, setEdgeLength, setHoleDiameter, setHolePosition, setHoleType, threadNominal, type Issue } from "./measure";
-import { CORNER_LABEL, NOTCH_SIDE_LABEL, edgeCount, type Notch, type NotchSide, holeKindLabel, slotLength, type Contour, type Corner, type Hole, type HoleDepthType, type HoleTemplate, type Slot } from "./model";
+import { makeShaftSegment, CORNER_LABEL, NOTCH_SIDE_LABEL, edgeCount, type Notch, type NotchSide, holeKindLabel, slotLength, type Contour, type Corner, type Hole, type HoleDepthType, type HoleTemplate, type Slot } from "./model";
 import { SLOT_DEPTH_LABEL, isSlotAxisAligned, setSlotLength, setSlotWidth } from "./slot";
 import { cornerAt } from "./corners";
 import { formatLength, fromMm, parseLength, type Unit } from "./units";
@@ -47,12 +47,14 @@ function statusBadge(status: "estimated" | "confirmed"): HTMLElement {
 
 export class Panel {
   private selectionHost = h("div");
+  private shaftHost = h("div");
+  private shaftKey = "";
   private issuesHost = h("div");
   private metaHost = h("div");
   private metaUnit: Unit | null = null;
 
   constructor(private root: HTMLElement, private env: PanelEnv) {
-    root.append(this.selectionHost, this.issuesHost, this.metaHost);
+    root.append(this.shaftHost, this.selectionHost, this.issuesHost, this.metaHost);
   }
 
   /** Komplett neu aufbauen (bei Auswahl- oder Projektänderung). Fokus bleibt erhalten. */
@@ -62,7 +64,9 @@ export class Panel {
     const { editor } = this.env;
     const item = editor.findItem(editor.selection);
     this.selectionHost.replaceChildren();
-    if (item && item.kind !== "stroke" && item.kind !== "slot" && item.kind !== "notch" && item.origin === "suggestion") this.selectionHost.append(this.suggestionSection(item));
+    this.renderShaft();
+    if (editor.project.part === "shaft") { /* Welle: Platten-Elemente werden nicht bearbeitet */ }
+    else if (item && item.kind !== "stroke" && item.kind !== "slot" && item.kind !== "notch" && item.origin === "suggestion") this.selectionHost.append(this.suggestionSection(item));
     else if (item?.kind !== "slot" && item?.kind !== "notch" && this.env.isSlotTool()) this.selectionHost.append(this.slotTypeSection());
     else if (item?.kind === "notch") this.selectionHost.append(this.notchSection(item));
     else if (item?.kind === "slot") this.selectionHost.append(this.slotSection(item));
@@ -256,7 +260,7 @@ export class Panel {
     const unit = this.env.getUnit();
     const { editor } = this.env;
     const find = (p: { shapes: { id: string }[] }) => p.shapes.find((x) => x.id === slot.id) as Slot;
-    const sec = h("section", { class: "panel-section" }, h("h2", { text: `Nut (${SLOT_DEPTH_LABEL[slot.depthType]})` }));
+    const sec = h("section", { class: "panel-section" }, h("h2", { text: slot.depthType === "through" ? "Langloch (durchgehend)" : `Nut (${SLOT_DEPTH_LABEL[slot.depthType]})` }));
     sec.append(this.depthTypeChooser("st-sel", slot.depthType, (t) =>
       editor.commit(`Nut: ${SLOT_DEPTH_LABEL[t]}`, (p) => { const s = find(p); s.depthType = t; if (t === "through") s.depth = null; })));
 
@@ -631,6 +635,80 @@ export class Panel {
     set("meta-thickness", m.thickness === null ? "" : num(m.thickness, unit));
   }
 
+  /* ---------------- Welle ---------------- */
+  private renderShaft(): void {
+    const p = this.env.editor.project;
+    const unit = this.env.getUnit();
+    if (p.part !== "shaft") {
+      this.shaftHost.replaceChildren();
+      this.shaftKey = "";
+      return;
+    }
+    const key = unit + "|" + p.shaft.segments.map((x) => x.id).join(",");
+    if (key !== this.shaftKey) {
+      this.shaftKey = key;
+      this.shaftHost.replaceChildren(this.shaftSection());
+    }
+    // Werte abgleichen (z. B. nach Rückgängig), ohne gerade bearbeitete Felder zu stören
+    p.shaft.segments.forEach((seg, i) => {
+      for (const [suf, v, required] of [["d", seg.diameter, true], ["l", seg.length, true], ["cl", seg.chamferLeft, false], ["cr", seg.chamferRight, false]] as const) {
+        const el = document.getElementById(`sh-${i}-${suf}`) as HTMLInputElement | null;
+        if (!el) continue;
+        if (document.activeElement !== el) el.value = v === null ? "" : num(v, unit);
+        el.classList.toggle("sh-missing", required && v === null);
+      }
+    });
+  }
+
+  private shaftSection(): HTMLElement {
+    const { editor } = this.env;
+    const unit = this.env.getUnit();
+    const segs = editor.project.shaft.segments;
+    const sec = h("section", { class: "panel-section", id: "shaft-section" }, h("h2", { text: "Welle: Absätze von links nach rechts" }),
+      h("p", { class: "help", text: `Jeder Absatz ist ein zylindrischer Abschnitt. Durchmesser und Länge in ${unit} eintragen. Fase leer lassen = keine Fase (Fasen sind 45°).` }));
+    const err = h("div", { class: "field-error", role: "alert", id: "sh-err" });
+    type Key = "diameter" | "length" | "chamferLeft" | "chamferRight";
+    const field = (i: number, suf: string, label: string, k: Key, placeholder: string) => {
+      const inp = h("input", { id: `sh-${i}-${suf}`, inputmode: "decimal", autocomplete: "off", placeholder });
+      const v = segs[i][k];
+      if (v !== null) inp.value = num(v, unit);
+      inp.addEventListener("change", () => {
+        const cur = editor.project.shaft.segments[i];
+        if (!cur) return;
+        const t = inp.value.trim();
+        if (t === "") {
+          err.textContent = "";
+          if (cur[k] !== null) editor.commit(`Absatz ${i + 1}: ${label} entfernen`, (pp) => (pp.shaft.segments[i][k] = null));
+          return;
+        }
+        const r = parseLength(t, unit);
+        if (!r.ok) return void (err.textContent = `Absatz ${i + 1}, ${label}: ${r.error}`);
+        if (!(r.mm > 0)) return void (err.textContent = `Absatz ${i + 1}, ${label}: Der Wert muss größer als 0 sein.`);
+        err.textContent = "";
+        if (cur[k] !== null && Math.abs((cur[k] as number) - r.mm) < 1e-9) return;
+        editor.commit(`Absatz ${i + 1}: ${label} = ${formatLength(r.mm, unit)}`, (pp) => (pp.shaft.segments[i][k] = r.mm));
+      });
+      inp.addEventListener("keydown", (e) => e.key === "Enter" && inp.dispatchEvent(new Event("change")));
+      return h("label", { for: `sh-${i}-${suf}` }, label, inp);
+    };
+    segs.forEach((_seg, i) => {
+      const del = h("button", { type: "button", id: `sh-${i}-del`, title: `Absatz ${i + 1} entfernen`, "aria-label": `Absatz ${i + 1} entfernen`, text: "✕" });
+      del.addEventListener("click", () => editor.commit(`Absatz ${i + 1} entfernen`, (pp) => pp.shaft.segments.splice(i, 1)));
+      const ins = h("button", { type: "button", id: `sh-${i}-ins`, title: `Neuen Absatz links von Absatz ${i + 1} einfügen`, text: "+ davor" });
+      ins.addEventListener("click", () => editor.commit("Absatz einfügen", (pp) => pp.shaft.segments.splice(i, 0, makeShaftSegment())));
+      const where = segs.length === 1 ? "" : i === 0 ? " (links)" : i === segs.length - 1 ? " (rechts)" : "";
+      sec.append(h("div", { class: "sh-seg", id: `sh-${i}` },
+        h("div", { class: "sh-seg-head" }, h("span", { text: `Absatz ${i + 1}${where}` }), h("span", { class: "sh-seg-actions" }, ins, del)),
+        h("div", { class: "sh-grid" },
+          field(i, "d", "Durchmesser", "diameter", "fehlt"), field(i, "l", "Länge", "length", "fehlt"),
+          field(i, "cl", "Fase links", "chamferLeft", "keine"), field(i, "cr", "Fase rechts", "chamferRight", "keine"))));
+    });
+    const add = h("button", { type: "button", id: "sh-add", class: "primary", text: "+ Absatz anhängen" });
+    add.addEventListener("click", () => editor.commit("Absatz anhängen", (pp) => pp.shaft.segments.push(makeShaftSegment())));
+    sec.append(err, h("div", { class: "edge-actions" }, add));
+    return sec;
+  }
+
   /* ---------------- Teiledaten ---------------- */
   private metaSection(): HTMLElement {
     const { editor } = this.env;
@@ -664,7 +742,7 @@ export class Panel {
       tErr.textContent = "";
       editor.commit(`Dicke = ${formatLength(r.mm, unit)}`, (p) => (p.meta.thickness = r.mm));
     });
-    sec.append(h("div", { class: "field" }, h("label", { for: "meta-thickness", text: `Dicke (${unit})` }),
+    sec.append(h("div", { class: "field plate-only" }, h("label", { for: "meta-thickness", text: `Dicke (${unit})` }),
       h("div", { class: "edge-row" }, tIn, h("span", { class: "unit", text: unit })), tErr));
     text("meta-tolerance", "Allgemeintoleranz", m.generalTolerance, "generalTolerance", "optional, z. B. Verweis auf die vereinbarte Toleranznorm und -klasse. Leer = „nicht angegeben“; die App schlägt nichts vor.");
     text("meta-author", "Erstellt von", m.author, "author", "optional");
