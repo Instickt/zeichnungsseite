@@ -3,7 +3,7 @@
  * Alle Werte in mm. Reine Logik ohne Oberfläche – dadurch automatisch testbar.
  */
 import { dist, roundTo, signedArea } from "./geometry";
-import { edgeCount, edgeEnds, type Contour, type Hole, type Project } from "./model";
+import { edgeCount, edgeEnds, type Contour, type Hole, type HoleTemplate, type Project } from "./model";
 import type { Point } from "./viewport";
 
 const EPS = 1e-6;
@@ -114,6 +114,25 @@ export function setHoleDiameter(h: Hole, d: number): { ok: boolean; error?: stri
   return { ok: true };
 }
 
+/** Ändert die Bohrungsart. Bereits eingegebene Werte bleiben erhalten, soweit sie noch passen. */
+export function setHoleType(h: Hole, t: HoleTemplate): void {
+  h.depthType = t.depthType;
+  if (t.depthType === "through") h.depth = null;
+  h.counterbore = t.counterbore ? (h.counterbore ?? { diameter: null, depth: null }) : null;
+  h.thread = t.thread ? (h.thread ?? { designation: "", depth: null }) : null;
+  if (h.thread && t.depthType === "through") h.thread.depth = null;
+}
+
+export function holeTemplateOf(h: Hole): HoleTemplate {
+  return { depthType: h.depthType, counterbore: !!h.counterbore, thread: !!h.thread };
+}
+
+/** Nenndurchmesser aus einer metrischen Gewindebezeichnung („M8“, „M10x1,25“). Sonst null. */
+export function threadNominal(designation: string): number | null {
+  const m = /^\s*M\s*(\d+(?:[.,]\d+)?)(?:\s*[x×]\s*\d+(?:[.,]\d+)?)?\s*$/i.exec(designation);
+  return m ? Number(m[1].replace(",", ".")) : null;
+}
+
 /* ------------------------------------------------------------------ */
 /* Fehlende Angaben                                                    */
 /* ------------------------------------------------------------------ */
@@ -182,8 +201,32 @@ export function findIssues(p: Project, fmt: (mm: number) => string): Issue[] {
   const holes = p.shapes.filter((s): s is Hole => s.kind === "hole" && s.origin === "user");
   holes.forEach((h, n) => {
     const name = `Bohrung ${n + 1}`;
-    if (h.diameterStatus !== "confirmed") issues.push({ level: "missing", text: `${name}: Durchmesser nur geschätzt (≈ Ø ${fmt(h.diameter)})`, target: h.id, field: "hole-d" });
+    if (h.diameterStatus !== "confirmed") issues.push({ level: "missing", text: `${name}: ${h.thread ? "Kernlochdurchmesser" : "Durchmesser"} nur geschätzt (≈ Ø ${fmt(h.diameter)})`, target: h.id, field: "hole-d" });
     if (h.positionStatus !== "confirmed") issues.push({ level: "missing", text: `${name}: Lage nur geschätzt`, target: h.id, field: "hole-x" });
+    const t = m.thickness;
+    if (h.depthType === "blind") {
+      if (h.depth === null) issues.push({ level: "missing", text: `${name}: Bohrtiefe des Sacklochs fehlt`, target: h.id, field: "hole-depth" });
+      else if (t !== null && h.depth >= t - EPS) issues.push({ level: "warning", text: `${name}: Bohrtiefe ist nicht kleiner als die Plattendicke – ist eine Durchgangsbohrung gemeint?`, target: h.id, field: "hole-depth" });
+    }
+    if (h.counterbore) {
+      const cb = h.counterbore;
+      if (cb.diameter === null) issues.push({ level: "missing", text: `${name}: Durchmesser der Flachsenkung fehlt`, target: h.id, field: "cb-d" });
+      else if (cb.diameter <= h.diameter + EPS) issues.push({ level: "warning", text: `${name}: Flachsenkung muss größer sein als die Bohrung`, target: h.id, field: "cb-d" });
+      if (cb.depth === null) issues.push({ level: "missing", text: `${name}: Tiefe der Flachsenkung fehlt`, target: h.id, field: "cb-depth" });
+      else if (t !== null && cb.depth >= t - EPS) issues.push({ level: "warning", text: `${name}: Senktiefe ist nicht kleiner als die Plattendicke`, target: h.id, field: "cb-depth" });
+      else if (h.depthType === "blind" && h.depth !== null && cb.depth >= h.depth - EPS) issues.push({ level: "warning", text: `${name}: Senktiefe ist nicht kleiner als die Bohrtiefe`, target: h.id, field: "cb-depth" });
+    }
+    if (h.thread) {
+      const th = h.thread;
+      const nom = threadNominal(th.designation);
+      if (!th.designation.trim()) issues.push({ level: "missing", text: `${name}: Gewindebezeichnung fehlt (z. B. M8)`, target: h.id, field: "th-des" });
+      else if (nom === null) issues.push({ level: "warning", text: `${name}: Gewindebezeichnung „${th.designation}“ ist kein metrisches Gewinde (M…) und wird nicht geprüft`, target: h.id, field: "th-des" });
+      else if (h.diameter >= nom - EPS) issues.push({ level: "warning", text: `${name}: Kernlochdurchmesser muss kleiner sein als der Gewinde-Nenndurchmesser (${fmt(nom)})`, target: h.id, field: "hole-d" });
+      if (h.depthType === "blind") {
+        if (th.depth === null) issues.push({ level: "missing", text: `${name}: Gewindetiefe fehlt`, target: h.id, field: "th-depth" });
+        else if (h.depth !== null && th.depth > h.depth + EPS) issues.push({ level: "warning", text: `${name}: Gewinde ist tiefer als die Bohrung`, target: h.id, field: "th-depth" });
+      }
+    }
     if (outer) {
       if (!pointInPolygon(h.center, outer.points)) issues.push({ level: "warning", text: `${name} liegt außerhalb der Außenkontur`, target: h.id });
       else if (minDistToContour(h.center, outer) < h.diameter / 2 - EPS) issues.push({ level: "warning", text: `${name} schneidet die Außenkontur`, target: h.id });

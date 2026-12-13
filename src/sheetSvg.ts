@@ -16,6 +16,8 @@ export function primitiveToSvg(p: Primitive): string {
   switch (p.t) {
     case "line":
       return `<line x1="${f(p.a.x)}" y1="${f(p.a.y)}" x2="${f(p.b.x)}" y2="${f(p.b.y)}" ${stroke(p.kind)} stroke-linecap="round"/>`;
+    case "polyline":
+      return `<polyline points="${p.pts.map((q) => `${f(q.x)},${f(q.y)}`).join(" ")}" ${stroke(p.kind)} stroke-linecap="round"/>`;
     case "polygon":
       return `<polygon points="${p.pts.map((q) => `${f(q.x)},${f(q.y)}`).join(" ")}" ${stroke(p.kind)} stroke-linejoin="round"/>`;
     case "circle":

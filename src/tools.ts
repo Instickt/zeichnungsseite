@@ -6,7 +6,7 @@ import type { DrawingCanvas, ToolHandler } from "./canvas";
 import { svgEl } from "./canvas";
 import type { Editor } from "./editor";
 import { dist, distToPolyline, roundTo, snapToGrid } from "./geometry";
-import { makeContour, makeHole, newId, type Contour, type Hole } from "./model";
+import { DEFAULT_HOLE_TEMPLATE, makeContour, makeHole, newId, type Contour, type Hole, type HoleTemplate } from "./model";
 import type { Point } from "./viewport";
 
 export type ToolId = "select" | "sketch" | "contour" | "rect" | "hole";
@@ -19,6 +19,8 @@ export interface SnapResult {
 /** Gemeinsamer Kontext für alle Werkzeuge. */
 export class ToolContext {
   snapEnabled = true;
+  /** Bohrungsart für neu gezeichnete Bohrungen (Auswahl in der Seitenleiste) */
+  holeTemplate: HoleTemplate = { ...DEFAULT_HOLE_TEMPLATE };
   constructor(
     public editor: Editor,
     public canvas: DrawingCanvas,
@@ -354,7 +356,7 @@ export class HoleTool implements ToolHandler {
   constructor(private ctx: ToolContext) {}
 
   activate(): void {
-    this.ctx.setHint("Auf den Bohrungsmittelpunkt tippen und nach außen ziehen, bis der Kreis etwa passt. Den genauen Durchmesser trägst du danach ein.");
+    this.ctx.setHint("Zuerst rechts die Bohrungsart wählen. Dann auf den Mittelpunkt tippen und nach außen ziehen, bis der Kreis etwa passt. Die genauen Maße trägst du danach rechts ein.");
   }
   onDown(world: Point): void {
     this.center = this.ctx.snap(world).point;
@@ -381,7 +383,7 @@ export class HoleTool implements ToolHandler {
       this.ctx.requestRender();
       return;
     }
-    const h: Hole = makeHole(c, d);
+    const h: Hole = makeHole(c, d, "user", this.ctx.holeTemplate);
     this.ctx.editor.commit("Bohrung zeichnen", (p) => p.shapes.push(h));
     this.ctx.editor.select(h.id);
   }

@@ -3,14 +3,18 @@
  * die Liste „Fehlende Angaben“. Alle Eingaben laufen über den Editor (Rückgängig möglich).
  */
 import type { Editor } from "./editor";
-import { edgeLength, findIssues, holeOffset, setEdgeLength, setHoleDiameter, setHolePosition, type Issue } from "./measure";
-import { edgeCount, type Contour, type Hole } from "./model";
+import { edgeLength, findIssues, holeOffset, holeTemplateOf, setEdgeLength, setHoleDiameter, setHolePosition, setHoleType, threadNominal, type Issue } from "./measure";
+import { edgeCount, holeKindLabel, type Contour, type Hole, type HoleTemplate } from "./model";
 import { formatLength, fromMm, parseLength, type Unit } from "./units";
 
 export interface PanelEnv {
   editor: Editor;
   getUnit: () => Unit;
   toast: (text: string, kind?: "info" | "error") => void;
+  /** Ist gerade das Werkzeug „Bohrung“ aktiv? */
+  isHoleTool: () => boolean;
+  getHoleTemplate: () => HoleTemplate;
+  setHoleTemplate: (t: HoleTemplate) => void;
 }
 
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -53,6 +57,7 @@ export class Panel {
     const item = editor.findItem(editor.selection);
     this.selectionHost.replaceChildren();
     if (item && item.kind !== "stroke" && item.origin === "suggestion") this.selectionHost.append(this.suggestionSection(item));
+    else if (item?.kind !== "hole" && this.env.isHoleTool()) this.selectionHost.append(this.holeTypeSection(this.env.getHoleTemplate(), (t) => { this.env.setHoleTemplate(t); this.render(); }, "Bohrungsart wählen", "Gilt für die nächsten Bohrungen, die du zeichnest. Danach den Mittelpunkt antippen und nach außen ziehen."));
     else if (item?.kind === "contour") this.selectionHost.append(this.contourSection(item));
     else if (item?.kind === "hole") this.selectionHost.append(this.holeSection(item));
     else if (item?.kind === "stroke") {
@@ -166,7 +171,10 @@ export class Panel {
     const unit = this.env.getUnit();
     const { editor } = this.env;
     const off = holeOffset(editor.project, hole);
-    const sec = h("section", { class: "panel-section" }, h("h2", { text: "Bohrung (Durchgangsbohrung)" }));
+    const sec = h("section", { class: "panel-section" }, h("h2", { text: `Bohrung: ${holeKindLabel(hole)}` }));
+    sec.append(this.holeTypeSection(holeTemplateOf(hole), (t) => {
+      editor.commit("Bohrungsart ändern", (p) => setHoleType(p.shapes.find((x) => x.id === hole.id) as Hole, t));
+    }, "Art", "", true));
 
     // Durchmesser
     const dIn = h("input", { id: "hole-d", inputmode: "decimal", autocomplete: "off", placeholder: `≈ ${num(hole.diameter, unit)}`, "aria-describedby": "hole-d-err" });
@@ -193,7 +201,7 @@ export class Panel {
       dActions.append(b);
     }
     sec.append(h("div", { class: "edge-item" },
-      h("div", { class: "edge-row" }, h("label", { for: "hole-d", text: "Durchmesser Ø" }), dIn, h("span", { class: "unit", text: unit }), statusBadge(hole.diameterStatus)),
+      h("div", { class: "edge-row" }, h("label", { for: "hole-d", text: hole.thread ? "Kernloch Ø" : "Durchmesser Ø" }), dIn, h("span", { class: "unit", text: unit }), statusBadge(hole.diameterStatus)),
       dActions, dErr));
 
     // Lage
@@ -230,7 +238,97 @@ export class Panel {
       h("div", { class: "edge-row" }, h("label", { for: "hole-x", text: "Abstand von links" }), xIn, h("span", { class: "unit", text: unit }), statusBadge(hole.positionStatus)),
       h("div", { class: "edge-row" }, h("label", { for: "hole-y", text: "Abstand von unten" }), yIn, h("span", { class: "unit", text: unit })),
       pActions, pErr));
+    sec.append(...this.holeDetailFields(hole));
     return sec;
+  }
+
+  /** Auswahl der Bohrungsart (Durchgang/Sackloch, Flachsenkung, Gewinde). */
+  private holeTypeSection(t: HoleTemplate, onChange: (t: HoleTemplate) => void, title: string, help: string, compact = false): HTMLElement {
+    const box = h(compact ? "fieldset" : "section", { class: compact ? "hole-type compact" : "panel-section hole-type" });
+    box.append(h(compact ? "legend" : "h2", { text: title }));
+    if (help) box.append(h("p", { class: "help", text: help }));
+    const radio = (value: "through" | "blind", label: string, desc: string) => {
+      const id = `ht-${compact ? "sel" : "new"}-${value}`;
+      const inp = h("input", { type: "radio", name: `ht-${compact ? "sel" : "new"}`, id, value });
+      inp.checked = t.depthType === value;
+      inp.addEventListener("change", () => onChange({ ...t, depthType: value }));
+      return h("label", { class: "choice", for: id }, inp, h("span", {}, h("strong", { text: label }), h("small", { text: desc })));
+    };
+    const check = (key: "counterbore" | "thread", label: string, desc: string) => {
+      const id = `ht-${compact ? "sel" : "new"}-${key}`;
+      const inp = h("input", { type: "checkbox", id });
+      inp.checked = t[key];
+      inp.addEventListener("change", () => onChange({ ...t, [key]: inp.checked }));
+      return h("label", { class: "choice", for: id }, inp, h("span", {}, h("strong", { text: label }), h("small", { text: desc })));
+    };
+    box.append(
+      radio("through", "Durchgangsbohrung", "geht durch die ganze Platte"),
+      radio("blind", "Sacklochbohrung", "endet in der Platte, Tiefe nötig"),
+      check("counterbore", "Flachsenkung", "zylindrische Senkung, z. B. für Zylinderschrauben"),
+      check("thread", "Gewinde", "Innengewinde, z. B. M8"),
+    );
+    return box;
+  }
+
+  /** Zusätzliche Maße je nach Bohrungsart. Eingaben gelten als bestätigt, leere Felder als „fehlt“. */
+  private holeDetailFields(hole: Hole): HTMLElement[] {
+    const unit = this.env.getUnit();
+    const { editor } = this.env;
+    const out: HTMLElement[] = [];
+    const lengthField = (id: string, label: string, value: number | null, apply: (hh: Hole, mm: number | null) => void, help = "") => {
+      const inp = h("input", { id, inputmode: "decimal", autocomplete: "off", placeholder: "fehlt" });
+      if (value !== null) inp.value = num(value, unit);
+      const err = h("div", { class: "field-error", role: "alert" });
+      const commit = () => {
+        if (inp.value.trim() === "") {
+          if (value !== null) editor.commit(`${label} entfernen`, (p) => apply(p.shapes.find((x) => x.id === hole.id) as Hole, null));
+          return;
+        }
+        const r = parseLength(inp.value, unit);
+        if (!r.ok) return void (err.textContent = r.error);
+        if (!(r.mm > 0)) return void (err.textContent = "Der Wert muss größer als 0 sein.");
+        if (value !== null && Math.abs(r.mm - value) < 1e-9) return;
+        editor.commit(`${label} = ${formatLength(r.mm, unit)}`, (p) => apply(p.shapes.find((x) => x.id === hole.id) as Hole, r.mm));
+      };
+      inp.addEventListener("change", commit);
+      inp.addEventListener("keydown", (e) => e.key === "Enter" && commit());
+      const item = h("div", { class: "edge-item" + (value !== null ? " is-confirmed" : "") },
+        h("div", { class: "edge-row" }, h("label", { for: id, text: label }), inp, h("span", { class: "unit", text: unit }),
+          value !== null ? h("span", { class: "badge badge-ok", text: "bestätigt" }) : h("span", { class: "badge badge-missing", text: "fehlt" })));
+      if (help) item.append(h("p", { class: "help", text: help }));
+      item.append(err);
+      return item;
+    };
+    if (hole.depthType === "blind") {
+      out.push(lengthField("hole-depth", "Bohrtiefe", hole.depth, (hh, v) => (hh.depth = v), "Tiefe der Bohrung (zylindrischer Teil, ohne Bohrspitze)."));
+    }
+    if (hole.counterbore) {
+      out.push(h("h3", { class: "sub-h", text: "Flachsenkung" }));
+      out.push(lengthField("cb-d", "Senkung Ø", hole.counterbore.diameter, (hh, v) => (hh.counterbore!.diameter = v)));
+      out.push(lengthField("cb-depth", "Senktiefe", hole.counterbore.depth, (hh, v) => (hh.counterbore!.depth = v), "Maße der Senkung bitte z. B. aus der Schraubentabelle übernehmen – die App schlägt keine Werte vor."));
+    }
+    if (hole.thread) {
+      out.push(h("h3", { class: "sub-h", text: "Gewinde" }));
+      const des = h("input", { id: "th-des", autocomplete: "off", placeholder: "z. B. M8 oder M10x1,25" });
+      des.value = hole.thread.designation;
+      const nom = threadNominal(hole.thread.designation);
+      des.addEventListener("change", () => {
+        const v = des.value.trim();
+        if (v === hole.thread!.designation) return;
+        editor.commit(`Gewinde = ${v || "leer"}`, (p) => ((p.shapes.find((x) => x.id === hole.id) as Hole).thread!.designation = v));
+      });
+      des.addEventListener("keydown", (e) => e.key === "Enter" && des.dispatchEvent(new Event("change")));
+      out.push(h("div", { class: "edge-item" + (hole.thread.designation ? " is-confirmed" : "") },
+        h("div", { class: "edge-row" }, h("label", { for: "th-des", text: "Bezeichnung" }), des, h("span"),
+          hole.thread.designation ? h("span", { class: "badge badge-ok", text: "eingegeben" }) : h("span", { class: "badge badge-missing", text: "fehlt" })),
+        h("p", { class: "help", text: nom !== null
+          ? `Nenndurchmesser ${formatLength(nom, unit)}. Den Kernlochdurchmesser oben bitte selbst eintragen (z. B. aus einer Gewindetabelle) – die App ergänzt ihn nicht.`
+          : "Metrische Gewinde als „M…“ eingeben. Andere Bezeichnungen werden übernommen, aber nicht geprüft." })));
+      if (hole.depthType === "blind") {
+        out.push(lengthField("th-depth", "Gewindetiefe", hole.thread.depth, (hh, v) => (hh.thread!.depth = v), "Nutzbare Gewindelänge."));
+      }
+    }
+    return out;
   }
 
   /* ---------------- Fehlende Angaben ---------------- */

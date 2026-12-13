@@ -41,6 +41,7 @@ function setTool(id: ToolId) {
   }
   $("contour-actions").hidden = id !== "contour";
   renderAll();
+  panelRef?.render();
 }
 for (const b of document.querySelectorAll<HTMLButtonElement>("[data-tool]")) {
   b.addEventListener("click", () => setTool(b.dataset.tool as ToolId));
@@ -57,7 +58,16 @@ function toast(text: string, kind: "info" | "error" = "info") {
   toastTimer = window.setTimeout(() => (toastEl.hidden = true), kind === "error" ? 8000 : 4000);
 }
 
-const panel = new Panel($("panel"), { editor, getUnit: () => unit, toast });
+let panelRef: Panel | null = null;
+const panel = new Panel($("panel"), {
+  editor,
+  getUnit: () => unit,
+  toast,
+  isHoleTool: () => currentTool === "hole",
+  getHoleTemplate: () => ctx.holeTemplate,
+  setHoleTemplate: (t) => (ctx.holeTemplate = t),
+});
+panelRef = panel;
 
 function renderAll() {
   renderProject(canvas, editor, (mm) => formatLength(mm, unit));

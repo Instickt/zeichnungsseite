@@ -82,7 +82,14 @@ export function parseProject(text: string): Project {
     }
     if (s.kind === "hole") {
       if (!isNum(s.diameter) || s.diameter <= 0) throw new ProjectFileError(`${where}: Bohrung hat keinen gültigen Durchmesser.`);
-      return { id: id(s.id, where), kind: "hole", origin, center: point(s.center, where), diameter: s.diameter, diameterStatus: status(s.diameterStatus), positionStatus: status(s.positionStatus), ...extra };
+      const pos = (v: unknown) => (isNum(v) && v > 0 ? v : null);
+      const cb = isObj(s.counterbore) ? { diameter: pos(s.counterbore.diameter), depth: pos(s.counterbore.depth) } : null;
+      const th = isObj(s.thread) ? { designation: typeof s.thread.designation === "string" ? s.thread.designation : "", depth: pos(s.thread.depth) } : null;
+      return {
+        id: id(s.id, where), kind: "hole", origin, center: point(s.center, where), diameter: s.diameter,
+        diameterStatus: status(s.diameterStatus), positionStatus: status(s.positionStatus),
+        depthType: s.depthType === "blind" ? "blind" : "through", depth: pos(s.depth), counterbore: cb, thread: th, ...extra,
+      };
     }
     throw new ProjectFileError(`${where} hat einen unbekannten Typ.`);
   });

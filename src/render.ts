@@ -1,7 +1,7 @@
 /** Zeichnet das Projekt (Skizze, Konturen, Bohrungen, Auswahl) auf die Zeichenfläche. */
 import { svgEl, type DrawingCanvas } from "./canvas";
 import type { Editor } from "./editor";
-import { edgeLength } from "./measure";
+import { edgeLength, threadNominal } from "./measure";
 import { edgeCount, edgeEnds } from "./model";
 import { signedArea } from "./geometry";
 import type { Point } from "./viewport";
@@ -29,7 +29,7 @@ export function renderProject(canvas: DrawingCanvas, editor: Editor, fmt: (mm: n
       g.append(svgEl(tag, { points: ptsAttr(s.points), class: cls, "data-id": s.id }));
       if (s.origin === "user" && s.closed) {
         // Maßbeschriftung je Kante, außen neben der Kante
-        const orient = signedArea(s.points) >= 0 ? 1 : -1; // gegen Uhrzeigersinn: außen = rechts der Kante
+        const orient = signedArea(s.points) >= 0 ? -1 : 1; // Welt gegen Uhrzeigersinn -> im Bild (y gespiegelt) im Uhrzeigersinn: außen = links der Laufrichtung
         for (let i = 0; i < edgeCount(s); i++) {
           const [a, b] = edgeEnds(s, i);
           const A = sp(a), B = sp(b);
@@ -62,11 +62,26 @@ export function renderProject(canvas: DrawingCanvas, editor: Editor, fmt: (mm: n
       const c = sp(s.center);
       const r = (s.diameter / 2) * vp.scale;
       g.append(svgEl("circle", { cx: c.x, cy: c.y, r, class: cls, "data-id": s.id }));
-      const e = r + 6;
+      let outer = r;
+      if (s.counterbore?.diameter) {
+        const rc = (s.counterbore.diameter / 2) * vp.scale;
+        outer = Math.max(outer, rc);
+        g.append(svgEl("circle", { cx: c.x, cy: c.y, r: rc, class: cls }));
+      }
+      const nom = s.thread ? threadNominal(s.thread.designation) : null;
+      if (nom !== null && nom > s.diameter) {
+        const rn = (nom / 2) * vp.scale;
+        outer = Math.max(outer, rn);
+        // Dreiviertelkreis (schmal) für den Gewinde-Nenndurchmesser
+        const a0 = (100 * Math.PI) / 180, a1 = (370 * Math.PI) / 180;
+        g.append(svgEl("path", { d: `M${c.x + rn * Math.cos(a0)} ${c.y - rn * Math.sin(a0)} A${rn} ${rn} 0 1 0 ${c.x + rn * Math.cos(a1)} ${c.y - rn * Math.sin(a1)}`, class: "thread-arc" }));
+      }
+      const e = outer + 6;
       g.append(svgEl("path", { d: `M${c.x - e} ${c.y}H${c.x + e}M${c.x} ${c.y - e}V${c.y + e}`, class: "centerline" }));
       const ok = s.diameterStatus === "confirmed";
-      const t = svgEl("text", { x: c.x + r * 0.75 + 4, y: c.y - r * 0.75 - 4, class: `dim-label ${ok ? "dim-ok" : "dim-est"}` });
-      t.textContent = (ok ? "Ø " : "≈ Ø ") + fmt(s.diameter);
+      const t = svgEl("text", { x: c.x + outer * 0.75 + 4, y: c.y - outer * 0.75 - 4, class: `dim-label ${ok ? "dim-ok" : "dim-est"}` });
+      const kind = s.thread ? (s.thread.designation || "Gewinde") + " · Kernloch " : "";
+      t.textContent = kind + (ok ? "Ø " : "≈ Ø ") + fmt(s.diameter) + (s.depthType === "blind" ? (s.depth !== null ? ` · tief ${fmt(s.depth)}` : " · Tiefe fehlt") : "");
       g.append(t);
     }
   }

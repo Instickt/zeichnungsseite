@@ -202,3 +202,12 @@ input[type=range] { width: 100%; }
 .btn-create { margin-left: auto; background: #c62828; border-color: #c62828; color: #fff; font-weight: 700; }
 .btn-create:hover { background: #a91f1f; border-color: #a91f1f; }
 @media (max-width: 600px) { .btn-create { margin-left: 0; flex: 0 0 auto; } }
+.hole-type .choice { display: grid; grid-template-columns: auto 1fr; gap: 0.5rem; align-items: start; padding: 0.45rem 0.5rem; border: 1px solid #e4e7ec; border-radius: 6px; margin-bottom: 0.35rem; cursor: pointer; }
+.hole-type .choice:has(input:checked) { border-color: var(--accent); background: #eef4fb; }
+.hole-type .choice input { margin-top: 0.2rem; width: 1.15rem; height: 1.15rem; }
+.hole-type .choice small { display: block; color: var(--muted); font-size: 0.82rem; }
+.hole-type.compact { border: 1px solid var(--border); border-radius: 6px; padding: 0.4rem 0.5rem; margin: 0 0 0.6rem; }
+.hole-type.compact legend { font-weight: 600; font-size: 0.9rem; }
+.sub-h { font-size: 0.95rem; margin: 0.6rem 0 0.3rem; }
+.badge-missing { background: #ffe1de; color: #8c1d18; }
+.thread-arc { fill: none; stroke: #111; stroke-width: 1; }

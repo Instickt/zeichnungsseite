@@ -10,7 +10,7 @@
  * ISO 129-1 Bemaßung, ISO 5455 Maßstäbe, ISO 5457 Blatt). NICHT normgeprüft.
  */
 import { bounds, signedArea } from "./geometry";
-import { edgeLength, holeOffset, isAxisAligned, outerContour, referencePoint } from "./measure";
+import { edgeLength, holeOffset, isAxisAligned, outerContour, referencePoint, threadNominal } from "./measure";
 import { edgeCount, edgeEnds, type Hole, type Project, type SheetFormat } from "./model";
 import { STATUS_LABEL, drawingStatus, type DrawingStatus } from "./status";
 import type { Point } from "./viewport";
@@ -18,6 +18,7 @@ import type { Point } from "./viewport";
 export type LineKind = "thick" | "thin" | "center" | "frame";
 export type Primitive =
   | { t: "line"; a: Point; b: Point; kind: LineKind }
+  | { t: "polyline"; pts: Point[]; kind: LineKind }
   | { t: "polygon"; pts: Point[]; kind: LineKind }
   | { t: "circle"; c: Point; r: number; kind: LineKind }
   | { t: "arrow"; tip: Point; dir: Point } // gefülltes Pfeilende, dir = Einheitsvektor zur Spitze
@@ -113,14 +114,37 @@ export function buildSheet(p: Project, today: string): SheetResult {
   const ref = referencePoint(p);
   // Gleiche Lagemaße (z. B. zwei Bohrungen auf gleicher Höhe) nur einmal bemaßen
   const doneX = new Map<string, number>(), doneY = new Map<string, number>();
+  const labelBoxes: Box[] = [];
+  // Konturkanten als Hindernisse, damit Beschriftungen nicht auf Linien liegen
+  if (outer) {
+    const pts = outer.points.map(T);
+    pts.forEach((a, i) => {
+      const b = pts[(i + 1) % pts.length];
+      labelBoxes.push({ x0: Math.min(a.x, b.x) - 0.8, y0: Math.min(a.y, b.y) - 0.8, x1: Math.max(a.x, b.x) + 0.8, y1: Math.max(a.y, b.y) + 0.8 });
+    });
+  }
   holes.forEach((h) => {
     const c = T(h.center);
     const r = (h.diameter / 2) * scale;
     prim.push({ t: "circle", c, r, kind: "thick" });
-    const e = r + 3; // Mittellinien 3 mm über den Kreis hinaus
+    // Flachsenkung: zweiter sichtbarer Kreis
+    let outerR = r;
+    if (h.counterbore?.diameter) {
+      outerR = Math.max(outerR, (h.counterbore.diameter / 2) * scale);
+      prim.push({ t: "circle", c, r: (h.counterbore.diameter / 2) * scale, kind: "thick" });
+    }
+    // Gewinde (Draufsicht): Kernloch als breite Linie, Nenndurchmesser als schmaler Dreiviertelkreis
+    const nom = h.thread ? threadNominal(h.thread.designation) : null;
+    if (nom !== null && nom > h.diameter) {
+      const rn = (nom / 2) * scale;
+      outerR = Math.max(outerR, rn);
+      prim.push({ t: "polyline", pts: arcPoints(c, rn, 100, 370), kind: "thin" });
+    }
+    const e = outerR + 3; // Mittellinien 3 mm über den Kreis hinaus
     prim.push({ t: "line", a: { x: c.x - e, y: c.y }, b: { x: c.x + e, y: c.y }, kind: "center" });
     prim.push({ t: "line", a: { x: c.x, y: c.y - e }, b: { x: c.x, y: c.y + e }, kind: "center" });
-    if (h.diameterStatus === "confirmed") diameterLabel(prim, c, r, h.diameter);
+    const lines = holeCalloutLines(h, fmtNum);
+    if (lines.length) holeCallout(prim, c, outerR, lines, labelBoxes);
     if (h.positionStatus === "confirmed" && outer) {
       const off = holeOffset(p, h);
       const R = T(ref);
@@ -241,16 +265,81 @@ function linearDim(prim: Primitive[], p1: Point, p2: Point, d1: Point, d2: Point
   }
 }
 
-/** Durchmesserangabe mit Hinweislinie unter 45° nach rechts oben. */
-function diameterLabel(prim: Primitive[], c: Point, r: number, d: number): void {
-  const u = { x: Math.SQRT1_2, y: -Math.SQRT1_2 };
+/** Punkte eines Kreisbogens (Winkel in Grad, Blattkoordinaten mit y nach unten). */
+function arcPoints(c: Point, r: number, fromDeg: number, toDeg: number): Point[] {
+  const n = 48;
+  return Array.from({ length: n + 1 }, (_, i) => {
+    const a = ((fromDeg + ((toDeg - fromDeg) * i) / n) * Math.PI) / 180;
+    return { x: c.x + r * Math.cos(a), y: c.y - r * Math.sin(a) };
+  });
+}
+
+/**
+ * Beschriftung einer Bohrung, nur aus bestätigten bzw. eingegebenen Werten.
+ * Fehlt ein Wert, fehlt auch die zugehörige Angabe (nichts wird erfunden).
+ * Schreibweise: Klartext („tief“), an verbreitete Praxis angelehnt, nicht normgeprüft.
+ */
+export function holeCalloutLines(h: Hole, f: (mm: number) => string): string[] {
+  const lines: string[] = [];
+  const depth = h.depthType === "blind" && h.depth !== null ? ` tief ${f(h.depth)}` : "";
+  if (h.thread) {
+    if (h.thread.designation) {
+      const tdepth = h.depthType === "blind" && h.thread.depth !== null ? ` Gewindetiefe ${f(h.thread.depth)}` : h.depthType === "through" ? " durchgehend" : "";
+      lines.push(`${h.thread.designation}${tdepth}`);
+    }
+    if (h.diameterStatus === "confirmed") lines.push(`Kernloch Ø${f(h.diameter)}${depth}`);
+  } else if (h.diameterStatus === "confirmed") {
+    lines.push(`Ø${f(h.diameter)}${depth}`);
+  }
+  if (h.counterbore && (h.counterbore.diameter !== null || h.counterbore.depth !== null)) {
+    const d = h.counterbore.diameter !== null ? ` Ø${f(h.counterbore.diameter)}` : "";
+    const t = h.counterbore.depth !== null ? ` tief ${f(h.counterbore.depth)}` : "";
+    lines.push(`Flachsenkung${d}${t}`);
+  }
+  return lines;
+}
+
+type Box = { x0: number; y0: number; x1: number; y1: number };
+const overlaps = (a: Box, b: Box) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+
+/**
+ * Hinweislinie schräg nach oben mit einer oder mehreren Textzeilen. Versucht
+ * rechts/links und verschiedene Längen, damit sich Beschriftungen nicht überdecken.
+ */
+function holeCallout(prim: Primitive[], c: Point, r: number, lines: string[], taken: Box[]): void {
+  const tw = Math.max(...lines.map((l) => l.length)) * TEXT_H * 0.6;
+  const th = lines.length * (TEXT_H + 1.2) + 1;
+  let chosen: { u: Point; ext: number; box: Box; right: boolean } | null = null;
+  outer: for (const ext of [6, 14, 22, 30, 38]) {
+    for (const right of [true, false]) {
+      const u = { x: right ? Math.SQRT1_2 : -Math.SQRT1_2, y: -Math.SQRT1_2 };
+      const knee = { x: c.x + u.x * (r + ext), y: c.y + u.y * (r + ext) };
+      const box = right
+        ? { x0: knee.x - 1, y0: knee.y - th, x1: knee.x + tw + 2, y1: knee.y + 1 }
+        : { x0: knee.x - tw - 2, y0: knee.y - th, x1: knee.x + 1, y1: knee.y + 1 };
+      if (!taken.some((b) => overlaps(b, box))) {
+        chosen = { u, ext, box, right };
+        break outer;
+      }
+    }
+  }
+  if (!chosen) {
+    const u = { x: Math.SQRT1_2, y: -Math.SQRT1_2 };
+    const knee = { x: c.x + u.x * (r + 6), y: c.y + u.y * (r + 6) };
+    chosen = { u, ext: 6, box: { x0: knee.x, y0: knee.y - th, x1: knee.x + tw, y1: knee.y }, right: true };
+  }
+  taken.push(chosen.box);
+  const { u, ext, right } = chosen;
   const tip = { x: c.x + u.x * r, y: c.y + u.y * r };
-  const knee = { x: c.x + u.x * (r + 6), y: c.y + u.y * (r + 6) };
-  const text = `Ø${fmtNum(d)}`;
-  const tw = text.length * TEXT_H * 0.55;
+  const knee = { x: c.x + u.x * (r + ext), y: c.y + u.y * (r + ext) };
   prim.push({ t: "line", a: tip, b: knee, kind: "thin" }, { t: "arrow", tip, dir: { x: -u.x, y: -u.y } });
-  prim.push({ t: "line", a: knee, b: { x: knee.x + tw + 1, y: knee.y }, kind: "thin" });
-  prim.push({ t: "text", p: { x: knee.x + 0.5, y: knee.y - 1 }, text, size: TEXT_H, anchor: "start" });
+  const lineEnd = right ? knee.x + tw + 1 : knee.x - tw - 1;
+  prim.push({ t: "line", a: knee, b: { x: lineEnd, y: knee.y }, kind: "thin" });
+  // erste Zeile direkt über der Bezugslinie, weitere darüber
+  lines.forEach((text, i) => {
+    const y = knee.y - 1 - (lines.length - 1 - i) * (TEXT_H + 1.2);
+    prim.push({ t: "text", p: { x: right ? knee.x + 0.5 : knee.x - 0.5, y }, text, size: TEXT_H, anchor: right ? "start" : "end" });
+  });
 }
 
 function titleBlock(prim: Primitive[], p: Project, o: Point, scale: number, status: DrawingStatus, today: string): void {

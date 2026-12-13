@@ -24,7 +24,10 @@ technische Zeichnung als PDF oder SVG.
 ## Was die Anwendung kann (MVP)
 
 - **Zeichenfläche** mit Maus, Stift und Touch: Zoom (Mausrad, Knöpfe, zwei Finger), Verschieben, Raster, Einrasten.
-- **Werkzeuge:** Freihand-Skizze, Kontur (Eckpunkte antippen), Rechteck, Bohrung. Auswählen, Verschieben,
+- **Werkzeuge:** Freihand-Skizze, Kontur (Eckpunkte antippen), Rechteck, Bohrung.
+- **Bohrungsarten** (Auswahl rechts, bevor man die Bohrung zeichnet): Durchgangsbohrung oder
+  Sacklochbohrung, jeweils optional mit Flachsenkung und/oder Gewinde. Tiefen, Senkmaße,
+  Gewindebezeichnung und Kernlochdurchmesser gibt der Nutzer ein – die App ergänzt keine Tabellenwerte. Auswählen, Verschieben,
   Eckpunkte ziehen, Löschen, Rückgängig/Wiederholen (Strg+Z / Strg+Y).
 - **Drei getrennte Ebenen:**
   1. die ursprüngliche **Skizze** (grau, wird nie verändert),
@@ -190,8 +193,12 @@ sich über „Neu“ oder das Löschen der Website-Daten im Browser entfernen.
 ## Grenzen und offene Punkte
 
 - Nur **eine Ansicht** eines ebenen Plattenteils: eine Außenkontur aus Geraden plus runde Bohrungen.
-- Nicht unterstützt: mehrere Ansichten, Schnitte, 3D, Bögen/Radien, Langlöcher, Gewinde, Senkungen,
+- Nicht unterstützt: mehrere Ansichten, Schnitte, 3D, Bögen/Radien, Langlöcher, Kegelsenkungen,
   Passungen, Form- und Lagetoleranzen, Oberflächenangaben, Baugruppen.
+- Bohrungen werden nur in der Draufsicht gezeigt; Tiefen, Senkungen und Gewinde stehen als
+  Klartext an der Hinweislinie (z. B. „M8 Gewindetiefe 12“, „Flachsenkung Ø15 tief 9“). Diese
+  Schreibweise ist an verbreitete Praxis angelehnt, aber nicht normgeprüft; ein Schnitt durch die
+  Bohrung wird noch nicht erzeugt.
 - **Schräge Kanten** werden gezeichnet, aber ihr Winkel lässt sich noch nicht bemaßen; die Zeichnung
   gilt dann als unvollständig.
 - Bohrungslagen werden von der linken unteren Ecke des umschreibenden Rechtecks der Kontur bemaßt.

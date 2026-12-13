@@ -37,6 +37,12 @@ function drawPrimitive(doc: jsPDF, p: Primitive): void {
       stroke(p.kind);
       doc.line(p.a.x, p.a.y, p.b.x, p.b.y);
       break;
+    case "polyline": {
+      stroke(p.kind);
+      const d = p.pts.slice(1).map((q, i) => [q.x - p.pts[i].x, q.y - p.pts[i].y]);
+      doc.lines(d, p.pts[0].x, p.pts[0].y, [1, 1], "S", false);
+      break;
+    }
     case "polygon": {
       stroke(p.kind);
       const d = p.pts.slice(1).map((q, i) => [q.x - p.pts[i].x, q.y - p.pts[i].y]);

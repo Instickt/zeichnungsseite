@@ -46,14 +46,54 @@ export interface Contour extends SuggestionInfo {
   edgeStatus: ValueStatus[];
 }
 
+/** Durchgangsbohrung oder Sacklochbohrung (Grundloch). */
+export type HoleDepthType = "through" | "blind";
+
+/** Flachsenkung (zylindrische Senkung). Werte nur vom Nutzer; null = fehlt. */
+export interface Counterbore {
+  diameter: number | null;
+  depth: number | null;
+}
+
+/** Gewinde. Bezeichnung wie vom Nutzer eingegeben (z. B. „M8“); wird nicht aus Tabellen ergänzt. */
+export interface Thread {
+  designation: string;
+  /** nutzbare Gewindetiefe in mm; nur bei Sackloch nötig. null = fehlt */
+  depth: number | null;
+}
+
+/** Vorlage für neue Bohrungen (Auswahl beim Werkzeug „Bohrung“). */
+export interface HoleTemplate {
+  depthType: HoleDepthType;
+  counterbore: boolean;
+  thread: boolean;
+}
+
 export interface Hole extends SuggestionInfo {
   id: string;
   kind: "hole";
   origin: Origin;
   center: Point;
+  /** Bohrungsdurchmesser; bei Gewinde = Kernlochdurchmesser */
   diameter: number;
   diameterStatus: ValueStatus;
   positionStatus: ValueStatus;
+  depthType: HoleDepthType;
+  /** Bohrtiefe bei Sackloch in mm (vom Nutzer); null = fehlt */
+  depth: number | null;
+  counterbore: Counterbore | null;
+  thread: Thread | null;
+}
+
+export const HOLE_TYPE_LABEL: Record<HoleDepthType, string> = {
+  through: "Durchgangsbohrung",
+  blind: "Sacklochbohrung",
+};
+
+export function holeKindLabel(h: Pick<Hole, "depthType" | "counterbore" | "thread">): string {
+  const parts: string[] = [h.thread ? (h.depthType === "blind" ? "Gewinde-Sackloch" : "Durchgangsgewinde") : HOLE_TYPE_LABEL[h.depthType]];
+  if (h.counterbore) parts.push("mit Flachsenkung");
+  return parts.join(" ");
 }
 
 export type Shape = Contour | Hole;
@@ -124,7 +164,9 @@ export function makeContour(points: Point[], closed: boolean, origin: Origin = "
   };
 }
 
-export function makeHole(center: Point, diameter: number, origin: Origin = "user"): Hole {
+export const DEFAULT_HOLE_TEMPLATE: HoleTemplate = { depthType: "through", counterbore: false, thread: false };
+
+export function makeHole(center: Point, diameter: number, origin: Origin = "user", template: HoleTemplate = DEFAULT_HOLE_TEMPLATE): Hole {
   return {
     id: newId("b"),
     kind: "hole",
@@ -133,6 +175,10 @@ export function makeHole(center: Point, diameter: number, origin: Origin = "user
     diameter,
     diameterStatus: "estimated",
     positionStatus: "estimated",
+    depthType: template.depthType,
+    depth: null,
+    counterbore: template.counterbore ? { diameter: null, depth: null } : null,
+    thread: template.thread ? { designation: "", depth: null } : null,
   };
 }
 
