@@ -194,3 +194,7 @@ input[type=range] { width: 100%; }
 .small-dialog::backdrop { background: rgba(20, 24, 30, 0.55); }
 .small-dialog h2 { margin-top: 0; font-size: 1.1rem; }
 #status-saved.unsaved { color: #8a3f00; font-weight: 600; }
+/* Betreiber-Logo dauerhaft auf der Zeichenfläche (klickt nicht mit) */
+.canvas-logo { position: absolute; left: 12px; bottom: 12px; z-index: 2; pointer-events: none; }
+.canvas-logo img { display: block; width: clamp(110px, 22vw, 220px); height: auto; }
+.canvas-logo span { font-size: 0.9rem; color: #1b1f24; }

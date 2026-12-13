@@ -175,9 +175,26 @@ function doExport(fmt: "pdf" | "svg") {
   }
 }
 renderExportButtons();
+/** Zeigt das Betreiber-Wasserzeichen auch beim Zeichnen unten links auf der Zeichenfläche. */
+function showCanvasLogo(wm: Watermark) {
+  const host = $("canvas-logo");
+  host.replaceChildren();
+  host.style.opacity = String(Math.max(wm.config.opacity, 0.35));
+  if (wm.imageDataUrl) {
+    const img = document.createElement("img");
+    img.src = wm.imageDataUrl;
+    img.alt = "";
+    host.append(img);
+  } else if (wm.config.text) {
+    const t = document.createElement("span");
+    t.textContent = wm.config.text;
+    host.append(t);
+  }
+}
 loadWatermark(new URL(import.meta.env.BASE_URL, location.href).href)
   .then((wm) => {
     watermark = wm;
+    showCanvasLogo(wm);
   })
   .catch((e) => {
     watermark = null;

@@ -16,8 +16,9 @@ async function exportFile(page, fmt, out) {
 // --- 1. Standard-Wasserzeichen (Text) aus public/wasserzeichen/config.json ---
 const { page, errors } = await openApp(browser, { viewport: { width: 1400, height: 900 }, acceptDownloads: true });
 await buildPlate(page);
-await page.click("#btn-sheet");
 await page.waitForFunction(() => window.__app.getWatermark() !== null);
+R.check("Betreiber-Logo ist beim Zeichnen auf der Zeichenfläche sichtbar", await page.isVisible("#canvas-logo img, #canvas-logo span"));
+await page.click("#btn-sheet");
 R.check("Vorschau zeigt das Wasserzeichen", (await page.locator("#sheet-preview #betreiber-wasserzeichen").count()) === 1);
 const pdf1 = await exportFile(page, "pdf", "test-results/exports/text.pdf");
 R.check("PDF-Download mit sprechendem Dateinamen", /^Halteplatte_\d{4}-\d{2}-\d{2}\.pdf$/.test(pdf1.name), pdf1.name);
