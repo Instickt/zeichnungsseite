@@ -1,0 +1,224 @@
+# Zeichnungsseite
+
+Technische 2D-Zeichnungen im Browser erstellen – ohne CAD-Kenntnisse, ohne Konto, kostenlos.
+Man skizziert ein Plattenteil (Außenkontur und Bohrungen), bestätigt die Maße und erhält eine
+technische Zeichnung als PDF oder SVG.
+
+> **Wichtig:** Die Anwendung prüft keine Fertigungs- oder Normgerechtheit. Darstellung und Bemaßung
+> sind an ISO 128 / ISO 129-1 angelehnt, aber **nicht normgeprüft**. Jede Zeichnung ist ein Entwurf,
+> bis eine fachkundige Person sie geprüft hat.
+
+## Inhalt
+
+1. [Was die Anwendung kann (MVP)](#was-die-anwendung-kann-mvp)
+2. [Einrichten und starten](#einrichten-und-starten)
+3. [Lokal testen](#lokal-testen)
+4. [Veröffentlichen](#veröffentlichen)
+5. [Wasserzeichen einrichten und ändern](#wasserzeichen-einrichten-und-ändern)
+6. [Datenschutz: welche Daten wohin gehen](#datenschutz-welche-daten-wohin-gehen)
+7. [Kosten](#kosten)
+8. [Grenzen und offene Punkte](#grenzen-und-offene-punkte)
+9. [Aufbau des Codes](#aufbau-des-codes)
+10. [Lizenz](#lizenz)
+
+## Was die Anwendung kann (MVP)
+
+- **Zeichenfläche** mit Maus, Stift und Touch: Zoom (Mausrad, Knöpfe, zwei Finger), Verschieben, Raster, Einrasten.
+- **Werkzeuge:** Freihand-Skizze, Kontur (Eckpunkte antippen), Rechteck, Bohrung. Auswählen, Verschieben,
+  Eckpunkte ziehen, Löschen, Rückgängig/Wiederholen (Strg+Z / Strg+Y).
+- **Drei getrennte Ebenen:**
+  1. die ursprüngliche **Skizze** (grau, wird nie verändert),
+  2. automatisch erkannte **Vorschläge** (orange gestrichelt, müssen übernommen oder verworfen werden),
+  3. **Geometrie mit Maßen**, jedes Maß sichtbar als *geschätzt* (orange, „≈“) oder *bestätigt* (grün).
+- **Maßeingabe** in mm, cm oder Zoll (intern immer mm, 1 in = 25,4 mm). Dezimalkomma oder -punkt.
+- **„Fehlende Angaben“**: listet alles, was für eine vollständige Zeichnung fehlt, und warnt bei
+  Bohrungen außerhalb der Kontur oder Überschneidungen.
+- **Skizzenerkennung** (lokal, ohne KI-Dienst): macht aus geschlossenen Freihand-Strichen Vorschläge
+  für Konturen oder Bohrungen und nennt Unsicherheiten.
+- **Zeichnungsblatt** A4/A3 quer mit Rahmen, Schriftfeld, Maßstab (automatisch oder 5:1 … 1:20),
+  automatischer Bemaßung **nur bestätigter** Maße und deutlichem Status
+  („Angaben fehlen“, „Entwurf“, „Fachlich geprüft“). Ein Prüfvermerk kann nur von Hand eingetragen
+  werden und verfällt bei jeder späteren Änderung.
+- **Export** als PDF und SVG – immer mit dem Wasserzeichen des Betreibers, das nach dem Erzeugen in
+  der Datei überprüft wird.
+- **Projektdatei** (`.zeichnung.json`) speichern und wieder öffnen; zusätzlich automatische Sicherung
+  im Browser.
+
+## Einrichten und starten
+
+Voraussetzung: [Node.js](https://nodejs.org/) Version 22 (enthält `npm`).
+
+```bash
+npm install        # einmalig: Abhängigkeiten installieren
+npm run dev        # Entwicklungsserver starten
+```
+
+Dann die angezeigte Adresse öffnen (normalerweise <http://localhost:5173/>).
+
+Die Betreiber-Seite für das Wasserzeichen ist dann unter <http://localhost:5173/betreiber.html> erreichbar.
+
+## Lokal testen
+
+```bash
+npm test             # automatische Tests der Rechenlogik (Einheiten, Maße, Erkennung, Export, Speichern)
+npm run typecheck    # Typprüfung
+```
+
+Browser-Prüfungen (bedienen die echte Oberfläche in Chrome, ohne Bildschirm):
+
+```bash
+npm run dev                  # in einem zweiten Terminal laufen lassen
+npm run test:e2e             # alle Browser-Prüfungen
+```
+
+Die Browser-Prüfungen brauchen ein installiertes Google Chrome (Pfad über `CHROME_PATH` änderbar,
+Standard `/usr/bin/google-chrome`). Einige Prüfungen nutzen zusätzlich `pdftotext`, `pdftoppm`
+(Poppler) und Python mit `pypdf`, um die exportierten PDFs **unabhängig** von der App zu kontrollieren.
+Den fertigen Build kann man so prüfen:
+
+```bash
+npm run build && npm run preview     # Build unter http://localhost:4173/
+APP_URL=http://localhost:4173/ npm run test:e2e
+```
+
+## Veröffentlichen
+
+`npm run build` erzeugt den Ordner `dist/`. Er enthält nur statische Dateien und kann bei jedem
+Static-Hoster liegen. Die Betreiber-Seite und die Speicherfunktion sind **nicht** enthalten.
+
+**Variante A – GitHub Pages (empfohlen):**
+
+1. Projekt in ein **öffentliches** GitHub-Repository hochladen.
+2. Im Repository: *Settings → Pages → Build and deployment → Source: GitHub Actions*.
+3. Jeder Push auf `main` startet `.github/workflows/pages.yml`: Tests, Build, Veröffentlichung.
+
+**Variante B – andere Static-Hoster** (z. B. Netlify, Cloudflare Pages): Build-Befehl `npm run build`,
+Ausgabeordner `dist`.
+
+**Variante C – eigener Webserver:** Inhalt von `dist/` hochladen. Wichtig: Der Server darf
+`/wasserzeichen/` nicht beschreibbar machen (kein Upload, kein WebDAV).
+
+Die App nutzt relative Pfade und funktioniert daher auch in Unterordnern
+(z. B. `https://name.github.io/zeichnungsseite/`).
+
+> Stand: Der GitHub-Workflow ist geschrieben, aber noch **nicht** in einem echten Repository gelaufen.
+
+## Wasserzeichen einrichten und ändern
+
+Jeder PDF- und SVG-Export enthält das Wasserzeichen des Betreibers. Die Einstellungen liegen in:
+
+```
+public/wasserzeichen/config.json     # Einstellungen
+public/wasserzeichen/logo.png        # (optional) Logo, PNG oder JPEG
+```
+
+**Bequem über die Betreiber-Seite:**
+
+1. `npm run dev` starten und <http://localhost:5173/betreiber.html> öffnen.
+2. Art wählen (Bild/Logo oder Text), Logo hochladen, Position, Breite und Deckkraft einstellen.
+   Die Vorschau zeigt ein Beispielblatt.
+3. „Test-PDF erzeugen“ zum Ausprobieren, dann „Im Projekt speichern“.
+4. Änderung veröffentlichen (bei GitHub Pages: committen und pushen).
+
+**Von Hand:** `config.json` bearbeiten:
+
+```json
+{
+  "version": 1,
+  "type": "image",
+  "image": "logo.png",
+  "position": "bottom-right",
+  "widthMm": 60,
+  "opacity": 0.2
+}
+```
+
+| Feld | Bedeutung |
+| --- | --- |
+| `type` | `"image"` (Logo) oder `"text"` |
+| `image` | Dateiname des Logos im selben Ordner, nur `.png`, `.jpg`, `.jpeg` |
+| `text` | Text bei `type: "text"` |
+| `position` | `center`, `top-left`, `top-right`, `bottom-left`, `bottom-right` |
+| `widthMm` | Breite auf dem Blatt in mm (5–400), Höhe ergibt sich aus dem Bild |
+| `opacity` | Deckkraft 0,05–1 (0,2 = 20 %) |
+
+**Warum Besucher es nicht ändern können:** Die veröffentlichte Seite ist statisch. Das Wasserzeichen
+wird aus Dateien geladen, die nur über das Repository bzw. den Server-Zugang des Betreibers geändert
+werden können. Die Speicherfunktion der Betreiber-Seite existiert nur im lokalen Entwicklungsserver
+und nimmt nur Anfragen vom eigenen Rechner an.
+
+**Was passiert bei Problemen:** Fehlt die Datei, ist sie fehlerhaft oder ist das Logo kein PNG/JPEG,
+sind PDF- und SVG-Export **gesperrt** und die App zeigt den Grund an. Nach jedem Export wird die fertige
+Datei auf das Wasserzeichen geprüft; schlägt die Prüfung fehl, wird nichts heruntergeladen.
+
+**Grenze:** Da der Code Open Source ist, kann jemand eine eigene Kopie ohne Wasserzeichen betreiben
+oder ein PDF nachträglich bearbeiten. Garantiert ist das Wasserzeichen nur für Exporte von deiner
+veröffentlichten Seite.
+
+**Unterschiede je nach Hosting:** Bei GitHub Pages, Netlify oder Cloudflare Pages ändert man das
+Wasserzeichen immer über das Repository (Commit → automatische Veröffentlichung). Auf einem eigenen
+Server reicht es, die beiden Dateien in `/wasserzeichen/` per SFTP auszutauschen. Ein Hochladen über
+die veröffentlichte Webseite ist bewusst nicht vorgesehen: Das bräuchte einen Server mit
+Login und Absicherung.
+
+## Datenschutz: welche Daten wohin gehen
+
+| Daten | Wo sie bleiben |
+| --- | --- |
+| Skizze, Geometrie, Maße, Angaben | nur im Browser (Arbeitsspeicher + `localStorage` als automatische Sicherung) |
+| Projektdatei, PDF, SVG | als Download auf dem eigenen Gerät |
+| Wasserzeichen-Einstellungen | werden beim Laden von der eigenen Webseite abgerufen |
+| Zugriffsdaten (z. B. IP-Adresse) | sieht der Hoster beim Abruf der Seite, wie bei jeder Webseite |
+
+Die App sendet keine Zeichnungen an Server oder KI-Dienste, setzt keine Cookies und lädt nichts von
+fremden Servern (in den Browser-Prüfungen kontrolliert). Die automatische Sicherung im Browser lässt
+sich über „Neu“ oder das Löschen der Website-Daten im Browser entfernen.
+
+## Kosten
+
+- **Für Nutzer:** kostenlos, kein Konto, keine Bezahlschranke.
+- **Für den Betreiber:**
+  - Hosting: GitHub Pages ist für öffentliche Repositories mit dem kostenlosen GitHub-Konto nutzbar
+    (laut GitHub-Dokumentation; für private Repositories ist ein bezahlter Plan nötig). Netlify und
+    Cloudflare Pages haben Gratis-Tarife; deren aktuelle Bedingungen bitte vor der Wahl prüfen.
+  - Eigene Domain (optional): jährliche Gebühr beim Domain-Anbieter.
+  - KI-Dienste: keine. Es gibt keine externe KI-Funktion und damit keine API-Kosten.
+
+## Grenzen und offene Punkte
+
+- Nur **eine Ansicht** eines ebenen Plattenteils: eine Außenkontur aus Geraden plus runde Bohrungen.
+- Nicht unterstützt: mehrere Ansichten, Schnitte, 3D, Bögen/Radien, Langlöcher, Gewinde, Senkungen,
+  Passungen, Form- und Lagetoleranzen, Oberflächenangaben, Baugruppen.
+- **Schräge Kanten** werden gezeichnet, aber ihr Winkel lässt sich noch nicht bemaßen; die Zeichnung
+  gilt dann als unvollständig.
+- Bohrungslagen werden von der linken unteren Ecke des umschreibenden Rechtecks der Kontur bemaßt.
+- Die Skizzenerkennung arbeitet mit festen Regeln und erkennt nur geschlossene Einzelstriche.
+- Normbezug: Linienbreiten, Blattrand und Schriftfeld sind gängige Konventionen, aber nicht gegen
+  die (kostenpflichtigen) Normtexte geprüft. Die geltenden Ausgaben (u. a. ISO 128-1:2020,
+  ISO 129-1:2018 mit Änderung 1:2020) sollten vor einem produktiven Einsatz fachlich abgeglichen werden.
+- **DXF-Export** ist nicht enthalten, weil die Kompatibilität mit CAD-Programmen hier nicht geprüft
+  werden konnte.
+- Touch-Bedienung wurde nur simuliert, nicht auf echten Geräten getestet.
+
+## Aufbau des Codes
+
+| Datei | Aufgabe |
+| --- | --- |
+| `src/model.ts` | Datenmodell (Skizze, Vorschläge, Geometrie, Maß-Status) |
+| `src/units.ts` | Einheiten und Eingabe-Prüfung |
+| `src/viewport.ts`, `src/canvas.ts` | Ansicht, Zoom, Raster, Maus/Touch |
+| `src/tools.ts`, `src/editor.ts` | Werkzeuge, Auswahl, Rückgängig |
+| `src/measure.ts`, `src/panel.ts` | Maße setzen, fehlende Angaben, Seitenleiste |
+| `src/recognize.ts` | lokale Skizzenerkennung |
+| `src/sheet.ts`, `src/sheetSvg.ts`, `src/status.ts` | Zeichnungsblatt, Bemaßung, Status |
+| `src/watermark.ts`, `src/exporter.ts` | Wasserzeichen, PDF/SVG-Export und Prüfung |
+| `src/storage.ts` | Projektdatei und automatische Sicherung |
+| `betreiber.html`, `src/betreiber.ts` | Betreiber-Seite (nur lokal) |
+
+## Lizenz
+
+Noch nicht festgelegt (Empfehlung: AGPL-3.0, Alternative: MIT). Die mitgelieferten Pakete stehen unter
+MIT, Apache-2.0 bzw. (MPL-2.0 OR Apache-2.0) und sind mit beiden Optionen vereinbar; `npm run licenses`
+prüft das bei jedem Build und legt die Lizenztexte als `THIRD-PARTY-NOTICES.txt` bei.
+
+Das Logo bzw. Wasserzeichen des Betreibers ist nicht Teil der Code-Lizenz.

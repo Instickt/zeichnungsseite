@@ -7,11 +7,12 @@
   "license": "UNLICENSED",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && node scripts/notices.mjs",
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "test:e2e": "node tests/e2e/run-all.mjs"
+    "test:e2e": "node tests/e2e/run-all.mjs",
+    "licenses": "node scripts/notices.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
