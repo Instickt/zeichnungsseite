@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content="Technische 2D-Zeichnungen im Browser erstellen – kostenlos, ohne Konto, Daten bleiben auf deinem Gerät." />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <title>Zeichnungsseite – technische Zeichnungen ohne CAD</title>
+  </head>
+  <body>
+    <header class="toolbar" role="toolbar" aria-label="Werkzeuge">
+      <span class="app-title">Zeichnungsseite</span>
+      <div class="group" aria-label="Ansicht">
+        <button type="button" id="btn-zoom-out" title="Verkleinern" aria-label="Verkleinern">−</button>
+        <button type="button" id="btn-zoom-in" title="Vergrößern" aria-label="Vergrößern">+</button>
+        <button type="button" id="btn-fit" title="Ansicht zurücksetzen">Einpassen</button>
+        <label class="toggle"><input type="checkbox" id="chk-grid" checked /> Raster</label>
+      </div>
+      <div class="group">
+        <label for="sel-unit">Einheit</label>
+        <select id="sel-unit"></select>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <div id="canvas-host" class="canvas-host"></div>
+    </main>
+
+    <footer class="statusbar" aria-live="polite">
+      <span id="status-cursor">x –  y –</span>
+      <span id="status-zoom"></span>
+      <span class="privacy">Ohne Anmeldung · Zeichnungen bleiben auf diesem Gerät</span>
+    </footer>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

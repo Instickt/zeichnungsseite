@@ -1,0 +1,24 @@
+{
+  "name": "zeichnung",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Technische 2D-Zeichnungen im Browser erstellen – ohne CAD-Kenntnisse, ohne Konto.",
+  "type": "module",
+  "license": "UNLICENSED",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "jspdf": "^4.2.1"
+  }
+}
