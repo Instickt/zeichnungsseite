@@ -106,7 +106,15 @@ aufgebaut. Stand jetzt:
   *von Hand geändert* gekennzeichnet. Mengen und Bemerkungen änderbar, Positionen weglassbar oder von
   Hand ergänzbar. Export als CSV (Semikolon, deutsches Zahlenformat, für Excel/LibreOffice).
 
-Geplant (in dieser Reihenfolge): Export, Planstände, Foto-Entzerrung, Montageplanung, Assistent.
+- **Export** (Knopf „Export“) als PDF oder Bild (PNG): Papierformat A4–A1, quer oder hoch, Maßstab
+  (1:20 … 1:1000 oder eingepasst), Ausschnitt um den Inhalt oder um die aktuelle Ansicht, mit oder ohne
+  Hallenplan und Legende. Schriftfeld mit Projektdaten, Planstand, Maßstab und Maßstabsbalken sowie dem
+  Vermerk „Planungsunterlage – nicht geprüft, nicht verbindlich“. Passt der Inhalt im gewählten Maßstab
+  nicht aufs Blatt, gibt es eine Warnung. Optional die Stückliste als weitere PDF-Seiten.
+  Jede Datei bekommt das Wasserzeichen; es wird vor dem Speichern in der fertigen Datei geprüft
+  (PDF: auf jeder Seite; PNG: sichtbar im Bild). Ohne Wasserzeichen kein Export.
+
+Geplant (in dieser Reihenfolge): Planstände, Foto-Entzerrung, Montageplanung, Assistent.
 
 ## Einrichten und starten
 

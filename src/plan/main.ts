@@ -8,7 +8,7 @@ import "./plan.css";
 import { DrawingCanvas, svgEl, type ToolHandler } from "../canvas";
 import { dist, snapToGrid } from "../geometry";
 import type { Point } from "../viewport";
-import { loadWatermark } from "../watermark";
+import { loadWatermark, type Watermark } from "../watermark";
 import { ACCEPT_PLAN, loadPlanFile } from "./background";
 import { PlanEditor } from "./editor";
 import { PLAN_UNIT_MM, emptyPlanProject, makePage, newId, LAYER_IDS, LAYER_LABEL, layerOf, type Device, type DeviceKind, type Duct, type Note, type FittingKind, type Medium, type MeasureLine, type PageKind, type PipeKind, type PlanElement, type PlanPage, type PlanProject, type PlanUnit } from "./model";
@@ -18,6 +18,7 @@ import { planIssues } from "./issues";
 import { DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, legendEntries, type LegendEntry, makeDevice, makeNote, nextDeviceLabel, distToPolyline, distToSeg, ductPlanWidth, handlesOf, makeDuct, makeFitting, makePipe, polylineLength, scaleElement, setHandle, translateElement } from "./elements";
 import { elementSection } from "./props";
 import { setupBomDialog } from "./bomView";
+import { setupExportDialog } from "./exportView";
 import { deviceScreenSize, drawElement, drawHandles, type DrawCtx } from "./draw";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -985,6 +986,21 @@ function save(): void {
 $("pl-save").addEventListener("click", save);
 const bomDialog = setupBomDialog(editor, download, () => planFilename(editor.project).replace(/\.planung\.json$/, ""));
 $("pl-bom-open").addEventListener("click", () => bomDialog.open());
+const exportDialog = setupExportDialog({
+  editor,
+  watermark: () => watermark,
+  viewCenter: () => ({ ...canvas.viewport.center }),
+  saveBlob: (blob, name) => {
+    const url = URL.createObjectURL(blob);
+    const a = h("a", { href: url, download: name });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  },
+  toast,
+});
+$("pl-export-open").addEventListener("click", () => exportDialog.open());
 $("pl-open").addEventListener("click", () => $("pl-file-open").click());
 $<HTMLInputElement>("pl-file-open").addEventListener("change", async (ev) => {
   const input = ev.target as HTMLInputElement;
@@ -1070,8 +1086,10 @@ function saveLocal(): void {
 }
 document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && saveLocal());
 
+let watermark: Watermark | null = null;
 loadWatermark(new URL(import.meta.env.BASE_URL, location.href).href)
   .then((wm) => {
+    watermark = wm;
     const host = $("canvas-logo");
     host.style.opacity = String(Math.max(wm.config.opacity, 0.35));
     if (wm.imageDataUrl) host.append(h("img", { src: wm.imageDataUrl, alt: "" }));

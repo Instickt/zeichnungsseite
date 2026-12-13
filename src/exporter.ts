@@ -85,8 +85,13 @@ function drawPrimitive(doc: jsPDF, p: Primitive): void {
   }
 }
 
-function drawWatermarkPdf(doc: jsPDF, sheet: SheetResult, wm: Watermark): void {
-  const r = placeWatermark(sheet.width, sheet.height, wm);
+function drawWatermarkPdf(doc: jsPDF, sheet: { width: number; height: number }, wm: Watermark): void {
+  drawWatermarkOnPdf(doc, sheet.width, sheet.height, wm);
+}
+
+/** Wasserzeichen auf die aktuelle PDF-Seite (Breite × Höhe in mm) – auch von der Planung genutzt. */
+export function drawWatermarkOnPdf(doc: jsPDF, width: number, height: number, wm: Watermark): void {
+  const r = placeWatermark(width, height, wm);
   doc.saveGraphicsState();
   const gs = new GState({ opacity: wm.config.opacity, "stroke-opacity": wm.config.opacity });
   doc.setGState(gs);
