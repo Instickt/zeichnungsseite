@@ -4,7 +4,7 @@
  */
 import { dist } from "../geometry";
 import type { Point } from "../viewport";
-import { emptyHeights, newId, type Duct, type Fitting, type FittingKind, type Medium, type Pipe, type PipeKind, type PlanElement } from "./model";
+import { emptyHeights, newId, type Device, type DeviceKind, type Duct, type Fitting, type FittingKind, type Medium, type Pipe, type PipeKind, type PlanElement } from "./model";
 
 export const PIPE_KIND: Record<PipeKind, { label: string; short: string; color: string }> = {
   "kaelte-saug": { label: "Kältemittel Saugleitung", short: "KM-S", color: "#1565c0" },
@@ -35,8 +35,29 @@ export const FITTING_KIND: Record<FittingKind, string> = {
   gerade: "Gerades Passstück",
 };
 
+export const DEVICE_KIND: Record<DeviceKind, { label: string; short: string; color: string; condensate: boolean }> = {
+  aussengeraet: { label: "Außengerät", short: "AG", color: "#37474f", condensate: false },
+  wandgeraet: { label: "Wandgerät (Innengerät)", short: "WG", color: "#1565c0", condensate: true },
+  kassette: { label: "Deckenkassette (Innengerät)", short: "KS", color: "#1565c0", condensate: true },
+  lueftungsgeraet: { label: "Lüftungsgerät", short: "LG", color: "#2e7d32", condensate: false },
+  sonstiges: { label: "Sonstiges Gerät", short: "GER", color: "#546e7a", condensate: false },
+};
+
+/** Nächste freie Bezeichnung, z. B. „WG 3“ (nur Nummerierung, keine technischen Angaben). */
+export function nextDeviceLabel(elements: PlanElement[], kind: DeviceKind): string {
+  const short = DEVICE_KIND[kind].short;
+  const used = new Set(elements.filter((e): e is Device => e.type === "device").map((d) => d.label));
+  let n = 1;
+  while (used.has(`${short} ${n}`)) n++;
+  return `${short} ${n}`;
+}
+
+export function makeDevice(at: Point, kind: DeviceKind, label: string): Device {
+  return { id: newId("g"), type: "device", at, rotation: 0, kind, label, model: "", width: null, depth: null, mountHeight: null, mountReference: "", color: DEVICE_KIND[kind].color, note: "" };
+}
+
 export function makePipe(points: Point[], kind: PipeKind): Pipe {
-  return { id: newId("r"), type: "pipe", points, kind, label: "", color: PIPE_KIND[kind].color, diameter: null, dimension: "", material: "", insulation: "", flow: "none", heights: emptyHeights(), deviceId: null };
+  return { id: newId("r"), type: "pipe", points, kind, label: "", color: PIPE_KIND[kind].color, diameter: null, dimension: "", material: "", insulation: "", flow: "none", heights: emptyHeights(), deviceId: null, endDeviceId: null };
 }
 export function makeDuct(points: Point[], medium: Medium, shape: "rect" | "round"): Duct {
   return { id: newId("k"), type: "duct", points, medium, label: "", color: MEDIUM[medium].color, shape, width: null, height: null, diameter: null, basis: "inner", material: "", insulation: "", flow: "none", heights: emptyHeights() };
@@ -48,27 +69,27 @@ export function makeFitting(at: Point, kind: FittingKind, medium: Medium): Fitti
 /** Punkte, an denen ein Element gegriffen/verbunden werden kann. */
 export function handlesOf(e: PlanElement): Point[] {
   if (e.type === "measure") return [e.a, e.b];
-  if (e.type === "fitting") return [e.at];
+  if (e.type === "fitting" || e.type === "device") return [e.at];
   return e.points;
 }
 
 export function setHandle(e: PlanElement, i: number, p: Point): void {
   if (e.type === "measure") { if (i === 0) e.a = p; else e.b = p; }
-  else if (e.type === "fitting") e.at = p;
+  else if (e.type === "fitting" || e.type === "device") e.at = p;
   else e.points[i] = p;
 }
 
 export function translateElement(e: PlanElement, dx: number, dy: number): void {
   const mv = (q: Point) => ({ x: q.x + dx, y: q.y + dy });
   if (e.type === "measure") { e.a = mv(e.a); e.b = mv(e.b); }
-  else if (e.type === "fitting") e.at = mv(e.at);
+  else if (e.type === "fitting" || e.type === "device") e.at = mv(e.at);
   else e.points = e.points.map(mv);
 }
 
 export function scaleElement(e: PlanElement, f: number): void {
   const sc = (q: Point) => ({ x: q.x * f, y: q.y * f });
   if (e.type === "measure") { e.a = sc(e.a); e.b = sc(e.b); }
-  else if (e.type === "fitting") e.at = sc(e.at);
+  else if (e.type === "fitting" || e.type === "device") e.at = sc(e.at);
   else e.points = e.points.map(sc);
 }
 
@@ -118,4 +139,22 @@ export function autoLabel(e: Pipe | Duct, fmt: (mm: number) => string): string {
 /** Breite in der Draufsicht (mm) oder null, wenn offen. */
 export function ductPlanWidth(d: Duct): number | null {
   return d.shape === "round" ? d.diameter : d.width;
+}
+
+/** Größe des Gerätesymbols in Weltkoordinaten, wenn Maße und Maßstab bekannt sind; sonst null. */
+export function deviceWorldSize(d: Device, calibrated: boolean): { w: number; h: number } | null {
+  return calibrated && d.width !== null && d.depth !== null ? { w: d.width, h: d.depth } : null;
+}
+
+/** Legende: alle verwendeten Leitungstypen, Luftarten, Formteile und Geräte (je Farbe ein Eintrag). */
+export interface LegendEntry { kind: "pipe" | "duct" | "device" | "fitting"; color: string; text: string; dashed: boolean }
+export function legendEntries(elements: PlanElement[]): LegendEntry[] {
+  const out: LegendEntry[] = [];
+  const seen = new Set<string>();
+  const add = (key: string, e: LegendEntry) => { if (!seen.has(key)) { seen.add(key); out.push(e); } };
+  for (const e of elements) if (e.type === "duct") add(`d|${e.medium}|${e.color}`, { kind: "duct", color: e.color, text: `${MEDIUM[e.medium].label} (${MEDIUM[e.medium].short})`, dashed: false });
+  for (const e of elements) if (e.type === "pipe") add(`p|${e.kind}|${e.color}`, { kind: "pipe", color: e.color, text: `${PIPE_KIND[e.kind].label} (${PIPE_KIND[e.kind].short})`, dashed: e.kind === "kondensat" });
+  for (const e of elements) if (e.type === "fitting") add(`f|${e.kind}`, { kind: "fitting", color: "#37474f", text: FITTING_KIND[e.kind], dashed: false });
+  for (const e of elements) if (e.type === "device") add(`g|${e.kind}|${e.color}`, { kind: "device", color: e.color, text: `${DEVICE_KIND[e.kind].label} (${DEVICE_KIND[e.kind].short})`, dashed: false });
+  return out;
 }

@@ -99,8 +99,10 @@ export interface Pipe {
   insulation: string;
   flow: Flow;
   heights: Heights;
-  /** verbundenes Gerät (Schritt 4) */
+  /** Gerät, an dem die Leitung beginnt */
   deviceId?: string | null;
+  /** Gerät, an dem die Leitung endet */
+  endDeviceId?: string | null;
 }
 
 export type Medium = "zuluft" | "abluft" | "aussenluft" | "fortluft" | "umluft" | "sonstige";
@@ -145,7 +147,32 @@ export interface Fitting {
   label: string;
 }
 
-export type PlanElement = MeasureLine | Pipe | Duct | Fitting;
+export type DeviceKind = "aussengeraet" | "wandgeraet" | "kassette" | "lueftungsgeraet" | "sonstiges";
+
+/** Gerät als Symbol. Größe nur, wenn der Nutzer sie einträgt; sonst Symbol in fester Bildschirmgröße. */
+export interface Device {
+  id: string;
+  type: "device";
+  at: Point;
+  /** Drehung in Grad */
+  rotation: number;
+  kind: DeviceKind;
+  /** Bezeichnung im Plan, z. B. „IG 1“ */
+  label: string;
+  /** Hersteller/Typ als Freitext, optional */
+  model: string;
+  /** Außenmaße in der Draufsicht in mm; null = offen */
+  width: number | null;
+  depth: number | null;
+  /** Montagehöhe in mm über Fußboden; null = offen */
+  mountHeight: number | null;
+  /** Bezug der Montagehöhe, z. B. „UK Gerät“ */
+  mountReference: string;
+  color: string;
+  note: string;
+}
+
+export type PlanElement = MeasureLine | Pipe | Duct | Fitting | Device;
 
 export type PageKind = "plan" | "photo";
 

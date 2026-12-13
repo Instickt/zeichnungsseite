@@ -1,8 +1,8 @@
 /** Zeichnet die Bauteile der Planung auf die Zeichenfläche (Bildschirmkoordinaten). */
 import { svgEl } from "../canvas";
 import type { Point, Viewport } from "../viewport";
-import { autoLabel, ductPlanWidth } from "./elements";
-import type { Duct, Fitting, Flow, PlanElement, PlanPage, Pipe } from "./model";
+import { autoLabel, deviceWorldSize, ductPlanWidth } from "./elements";
+import type { Device, Duct, Fitting, Flow, PlanElement, PlanPage, Pipe } from "./model";
 
 export interface DrawCtx {
   vp: Viewport;
@@ -103,10 +103,56 @@ function drawFitting(g: SVGGElement, e: Fitting, c: DrawCtx): void {
   g.append(t);
 }
 
+/** Symbolgröße auf dem Bildschirm (px) – maßstäblich, wenn Maße und Maßstab bekannt. */
+export function deviceScreenSize(e: Device, c: { vp: Viewport; page: PlanPage }): { w: number; h: number; known: boolean } {
+  const ws = deviceWorldSize(e, c.page.calibration !== null);
+  if (ws) return { w: Math.max(ws.w * c.vp.scale, 8), h: Math.max(ws.h * c.vp.scale, 8), known: true };
+  return e.kind === "wandgeraet" ? { w: 56, h: 22, known: false } : e.kind === "kassette" ? { w: 40, h: 40, known: false } : { w: 50, h: 34, known: false };
+}
+
+/** Gerätesymbol in lokalen Koordinaten (Mitte 0,0). */
+export function deviceGlyph(e: Device, w: number, h: number, known: boolean): SVGElement[] {
+  const st = { stroke: e.color, "stroke-width": 2, fill: "none" };
+  const out: SVGElement[] = [svgEl("rect", { x: -w / 2, y: -h / 2, width: w, height: h, fill: "#fff", "fill-opacity": 0.9, stroke: e.color, "stroke-width": 2.5, "stroke-dasharray": known ? "none" : "5 3" })];
+  const m = Math.min(w, h);
+  if (e.kind === "aussengeraet") {
+    const r = m * 0.36;
+    out.push(svgEl("circle", { r, ...st }));
+    for (let k = 0; k < 3; k++) {
+      const a = (k * 2 * Math.PI) / 3;
+      out.push(svgEl("line", { x1: 0, y1: 0, x2: Math.cos(a) * r * 0.85, y2: Math.sin(a) * r * 0.85, ...st }));
+    }
+  } else if (e.kind === "wandgeraet") {
+    out.push(svgEl("line", { x1: -w / 2 + 4, y1: h / 2 - h * 0.28, x2: w / 2 - 4, y2: h / 2 - h * 0.28, ...st }));
+  } else if (e.kind === "kassette") {
+    const i = m * 0.22, sl = m * 0.12;
+    out.push(svgEl("rect", { x: -w / 2 + i, y: -h / 2 + i, width: w - 2 * i, height: h - 2 * i, ...st, "stroke-width": 1.5 }));
+    out.push(svgEl("path", { d: `M${-w / 2 + i} ${-h / 2 + sl} H${w / 2 - i} M${-w / 2 + i} ${h / 2 - sl} H${w / 2 - i} M${-w / 2 + sl} ${-h / 2 + i} V${h / 2 - i} M${w / 2 - sl} ${-h / 2 + i} V${h / 2 - i}`, ...st, "stroke-width": 1.5 }));
+  } else if (e.kind === "lueftungsgeraet") {
+    out.push(svgEl("path", { d: `M${-w / 2} ${-h / 2} L${w / 2} ${h / 2} M${-w / 2} ${h / 2} L${w / 2} ${-h / 2}`, ...st, "stroke-width": 1.5 }));
+  }
+  return out;
+}
+
+function drawDevice(g: SVGGElement, e: Device, c: DrawCtx): void {
+  const P = c.vp.toScreen(e.at);
+  const sel = e.id === c.selected;
+  const { w, h, known } = deviceScreenSize(e, c);
+  const grp = svgEl("g", { transform: `translate(${P.x.toFixed(1)} ${P.y.toFixed(1)}) rotate(${-e.rotation})`, class: "pl-device", "data-id": e.id });
+  if (sel) grp.append(svgEl("rect", { x: -w / 2 - 6, y: -h / 2 - 6, width: w + 12, height: h + 12, rx: 6, class: "pl-sel-halo-fill" }));
+  grp.append(...deviceGlyph(e, w, h, known));
+  g.append(grp);
+  const r = Math.hypot(w, h) / 2;
+  const t = svgEl("text", { x: P.x, y: P.y + r + 14, class: "pl-label pl-elabel", fill: e.color, "text-anchor": "middle" });
+  t.textContent = [e.label, e.model].filter(Boolean).join(" · ");
+  g.append(t);
+}
+
 export function drawElement(g: SVGGElement, e: PlanElement, c: DrawCtx): void {
   if (e.type === "pipe") drawPipe(g, e, c);
   else if (e.type === "duct") drawDuct(g, e, c);
   else if (e.type === "fitting") drawFitting(g, e, c);
+  else if (e.type === "device") drawDevice(g, e, c);
 }
 
 export function drawHandles(g: SVGGElement, vp: Viewport, handles: Point[]): void {

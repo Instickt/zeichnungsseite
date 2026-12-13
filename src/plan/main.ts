@@ -11,13 +11,13 @@ import type { Point } from "../viewport";
 import { loadWatermark } from "../watermark";
 import { ACCEPT_PLAN, loadPlanFile } from "./background";
 import { PlanEditor } from "./editor";
-import { PLAN_UNIT_MM, emptyPlanProject, makePage, newId, type Duct, type FittingKind, type Medium, type MeasureLine, type PageKind, type PipeKind, type PlanElement, type PlanPage, type PlanProject, type PlanUnit } from "./model";
+import { PLAN_UNIT_MM, emptyPlanProject, makePage, newId, type Device, type DeviceKind, type Duct, type FittingKind, type Medium, type MeasureLine, type PageKind, type PipeKind, type PlanElement, type PlanPage, type PlanProject, type PlanUnit } from "./model";
 import { autosavePlan, loadAutosavePlan, parsePlan, planFilename, serializePlan } from "./storage";
 import { formatPlanLength, formatPlanNumber, parsePlanLength } from "./units";
 import { planIssues } from "./issues";
-import { FITTING_KIND, MEDIUM, PIPE_KIND, distToPolyline, distToSeg, ductPlanWidth, handlesOf, makeDuct, makeFitting, makePipe, polylineLength, scaleElement, setHandle, translateElement } from "./elements";
+import { DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, legendEntries, type LegendEntry, makeDevice, nextDeviceLabel, distToPolyline, distToSeg, ductPlanWidth, handlesOf, makeDuct, makeFitting, makePipe, polylineLength, scaleElement, setHandle, translateElement } from "./elements";
 import { elementSection } from "./props";
-import { drawElement, drawHandles, type DrawCtx } from "./draw";
+import { deviceScreenSize, drawElement, drawHandles, type DrawCtx } from "./draw";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -82,7 +82,7 @@ function snapAngle(from: Point, p: Point): Point {
 }
 
 /* ---------------- Werkzeuge ---------------- */
-type ToolId = "select" | "measure" | "calibrate" | "pipe" | "duct" | "fitting";
+type ToolId = "select" | "measure" | "calibrate" | "pipe" | "duct" | "fitting" | "device";
 interface PlanTool extends ToolHandler { hint: string; overlay(g: SVGGElement): void }
 
 let pendingCalibration: { a: Point; b: Point } | null = null;
@@ -119,7 +119,7 @@ class LineDrawTool implements PlanTool {
 }
 
 class SelectTool implements PlanTool {
-  hint = "Element antippen zum Auswählen, ziehen zum Verschieben. Endpunkte einer ausgewählten Strecke lassen sich einzeln ziehen. Auf freier Fläche ziehen verschiebt die Ansicht.";
+  hint = "Element antippen zum Auswählen, ziehen zum Verschieben. Punkte eines ausgewählten Elements lassen sich einzeln ziehen. Auf freier Fläche ziehen verschiebt die Ansicht.";
   private drag: { id: string; end: number | null; last: Point; moved: boolean } | { pan: Point } | { bg: Point; moved: boolean } | null = null;
   onDown(w: Point, ev: PointerEvent): void {
     const r = (ev.pointerType === "touch" ? 20 : 10) / canvas.viewport.scale;
@@ -178,12 +178,14 @@ class SelectTool implements PlanTool {
       const nb = hs[d.end - 1] ?? hs[d.end + 1];
       let p = snapPoint(w, cur);
       if (opts.angle && nb && el.type !== "fitting") p = snapAngle(nb, p);
+      if (el.type === "device") moveDeviceConnections(editor.page, el.id, p.x - el.at.x, p.y - el.at.y);
       setHandle(el, d.end, p);
     } else {
       const p = snapPoint(w);
       const dx = p.x - d.last.x, dy = p.y - d.last.y;
       if (dx === 0 && dy === 0) return;
       translateElement(el, dx, dy);
+      if (el.type === "device") moveDeviceConnections(editor.page, el.id, dx, dy);
       d.last = p;
     }
     d.moved = true;
@@ -204,14 +206,24 @@ class SelectTool implements PlanTool {
 }
 
 /** Vorlage für neue Bauteile (Auswahl in der Seitenleiste, solange das Werkzeug aktiv ist). */
-const template = { pipeKind: "kaelte-saug" as PipeKind, medium: "zuluft" as Medium, ductShape: "rect" as "rect" | "round", fittingKind: "bogen" as FittingKind };
+const template = { pipeKind: "kaelte-saug" as PipeKind, medium: "zuluft" as Medium, ductShape: "rect" as "rect" | "round", fittingKind: "bogen" as FittingKind, deviceKind: "wandgeraet" as DeviceKind };
 
 /** Linienzug: Punkte antippen, mit „Fertig“, Doppeltipp auf den letzten Punkt oder Enter abschließen. */
 class PolylineTool implements PlanTool {
   pts: Point[] = [];
   private hover: Point | null = null;
   private lastRaw: Point | null = null;
-  constructor(public hint: string, private create: (pts: Point[]) => void) {}
+  /** Gerät, an dem der Linienzug beginnt (nur Rohrleitungen) */
+  deviceId: string | null = null;
+  constructor(public hint: string, private create: (pts: Point[], deviceId: string | null, endDeviceId: string | null) => void, private connects = false) {}
+  /** Linienzug an einem Gerät beginnen (z. B. Kondensat anschließen). */
+  startAt(p: Point, deviceId: string): void {
+    this.pts = [{ ...p }];
+    this.lastRaw = { ...p };
+    this.deviceId = deviceId;
+    updateHintActions();
+    render();
+  }
   onDown(): void {}
   onMove(w: Point): void {
     let p = snapPoint(w);
@@ -229,21 +241,34 @@ class PolylineTool implements PlanTool {
       this.finish(); // erneutes Antippen des letzten Punkts beendet
       return;
     }
+    if (!this.pts.length && this.connects) {
+      // erster Punkt auf einem Gerät: dort anschließen
+      const dev = deviceAt(w);
+      if (dev) { this.startAt(dev.at, dev.id); return; }
+    }
     this.pts.push(p);
     this.lastRaw = w;
     updateHintActions();
     render();
   }
   finish(): void {
-    if (this.pts.length >= 2) this.create(this.pts);
+    let endId: string | null = null;
+    if (this.connects && this.pts.length >= 2) {
+      // letzter Punkt auf einem Gerät: dort anschließen
+      const dev = deviceAt(this.pts[this.pts.length - 1]);
+      if (dev && dev.id !== this.deviceId) { endId = dev.id; this.pts[this.pts.length - 1] = { ...dev.at }; }
+    }
+    if (this.pts.length >= 2) this.create(this.pts, this.deviceId, endId);
     this.pts = [];
     this.lastRaw = null;
+    this.deviceId = null;
     this.hover = null;
     updateHintActions();
     render();
   }
   removeLast(): void {
     this.pts.pop();
+    if (!this.pts.length) this.deviceId = null;
     updateHintActions();
     render();
   }
@@ -279,6 +304,43 @@ class FittingTool implements PlanTool {
   onCancel(): void {}
   overlay(): void {}
 }
+class DeviceTool implements PlanTool {
+  hint = "Gerät in der Seitenleiste wählen und an die Einbaustelle tippen. Maße, Hersteller/Typ und Montagehöhe trägst du danach ein, wenn du sie kennst.";
+  onDown(): void {}
+  onMove(): void {}
+  onUp(w: Point): void {
+    const d = makeDevice(snapPoint(w), template.deviceKind, nextDeviceLabel(editor.page.elements, template.deviceKind));
+    editor.commit("Gerät setzen", (p) => active(p).elements.push(d));
+    editor.select(d.id);
+  }
+  onCancel(): void {}
+  overlay(): void {}
+}
+/** Gerät unter dem Punkt (Welt), oberstes zuerst. */
+function deviceAt(w: Point, extraPx = 0): Device | null {
+  const els = editor.page.elements;
+  for (let i = els.length - 1; i >= 0; i--) {
+    const e = els[i];
+    if (e.type !== "device" || !visible(e)) continue;
+    const { w: sw, h: sh } = deviceScreenSize(e, { vp: canvas.viewport, page: editor.page });
+    const P = canvas.viewport.toScreen(e.at), Q = canvas.viewport.toScreen(w);
+    const a = (e.rotation * Math.PI) / 180;
+    // in lokale Koordinaten des Symbols drehen (Bildschirm: y nach unten, Drehung gegen den Uhrzeigersinn)
+    const dx = Q.x - P.x, dy = Q.y - P.y;
+    const lx = dx * Math.cos(a) - dy * Math.sin(a), ly = dx * Math.sin(a) + dy * Math.cos(a);
+    if (Math.abs(lx) <= sw / 2 + extraPx && Math.abs(ly) <= sh / 2 + extraPx) return e;
+  }
+  return null;
+}
+/** Verschiebt ein Gerät und die daran angeschlossenen Leitungsanfänge. */
+function moveDeviceConnections(page: PlanPage, deviceId: string, dx: number, dy: number): void {
+  for (const e of page.elements) {
+    if (e.type !== "pipe") continue;
+    const n = e.points.length - 1;
+    if (e.deviceId === deviceId) e.points[0] = { x: e.points[0].x + dx, y: e.points[0].y + dy };
+    if (e.endDeviceId === deviceId) e.points[n] = { x: e.points[n].x + dx, y: e.points[n].y + dy };
+  }
+}
 function projectOnSeg(p: Point, a: Point, b: Point): Point {
   const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
   const t = l2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)) : 0;
@@ -304,17 +366,20 @@ const tools: Record<ToolId, PlanTool> = {
     editor.commit("Strecke messen", (p) => active(p).elements.push(m));
     editor.select(m.id);
   }),
-  pipe: new PolylineTool("Rohrleitung: Punkte nacheinander antippen. Zum Abschließen den letzten Punkt erneut antippen oder „Fertig“. Typ in der Seitenleiste wählen.", (pts) => {
+  pipe: new PolylineTool("Rohrleitung: Punkte nacheinander antippen. Beginnt sie auf einem Gerät, ist sie dort angeschlossen. Zum Abschließen den letzten Punkt erneut antippen oder „Fertig“. Typ in der Seitenleiste wählen.", (pts, deviceId, endDeviceId) => {
     const e = makePipe(pts, template.pipeKind);
+    e.deviceId = deviceId;
+    e.endDeviceId = endDeviceId;
     editor.commit("Rohrleitung zeichnen", (p) => active(p).elements.push(e));
     editor.select(e.id);
-  }),
+  }, true),
   duct: new PolylineTool("Luftkanal: Punkte nacheinander antippen (Kanalachse). Zum Abschließen den letzten Punkt erneut antippen oder „Fertig“. Luftart in der Seitenleiste wählen.", (pts) => {
     const e = makeDuct(pts, template.medium, template.ductShape);
     editor.commit("Luftkanal zeichnen", (p) => active(p).elements.push(e));
     editor.select(e.id);
   }),
   fitting: new FittingTool(),
+  device: new DeviceTool(),
   calibrate: new LineDrawTool("Maßstab festlegen: eine Strecke nachziehen, deren echte Länge du kennst (z. B. ein bemaßtes Hallenmaß). Danach in der Seitenleiste die Länge eintragen.", (a, b) => {
     pendingCalibration = { a, b };
     renderPanel();
@@ -349,12 +414,14 @@ for (const b of document.querySelectorAll<HTMLButtonElement>("[data-ptool]")) b.
 const active = (p: PlanProject) => p.pages.find((x) => x.id === p.activePageId)!;
 
 function hitTest(w: Point, r: number): string | null {
-  const els = editor.page.elements;
+  // Symbole (Geräte, Formteile, Messstrecken) vor Leitungen, damit angeschlossene Leitungen sie nicht verdecken
+  const els = [...editor.page.elements].sort((a, b) => Number(a.type !== "pipe" && a.type !== "duct") - Number(b.type !== "pipe" && b.type !== "duct"));
   for (let i = els.length - 1; i >= 0; i--) {
     const e = els[i];
     if (!visible(e)) continue;
     if (e.type === "measure" && distToSeg(w, e.a, e.b) <= r) return e.id;
     if (e.type === "fitting" && dist(w, e.at) <= r + 18 / canvas.viewport.scale) return e.id;
+    if (e.type === "device" && deviceAt(w, r * canvas.viewport.scale)?.id === e.id) return e.id;
     if (e.type === "pipe" && distToPolyline(w, e.points) <= r) return e.id;
     if (e.type === "duct") {
       const half = e.shape === "round" ? e.diameter : e.width;
@@ -382,6 +449,7 @@ function insideBackground(w: Point): boolean {
 function render(): void {
   const page = editor.page;
   const vp = canvas.viewport;
+  renderLegend();
   // Hintergrund
   if (page.background && editor.assets[page.background.assetId]) {
     if (shownAsset !== page.background.assetId) {
@@ -404,7 +472,10 @@ function render(): void {
   const g = canvas.contentLayer;
   g.replaceChildren();
   const dctx: DrawCtx = { vp, page, selected: editor.selection, len: (l) => formatPlanLength(l, page, unit()), fmt: (mm) => formatPlanNumber(mm, "mm") };
-  for (const e of page.elements) {
+  // Zeichenreihenfolge: Kanäle, Leitungen, Formteile, Geräte, Messstrecken (Symbole über den Leitungen)
+  const ORDER: Record<PlanElement["type"], number> = { duct: 0, pipe: 1, fitting: 2, device: 3, measure: 4 };
+  const ordered = page.elements.map((e, i) => ({ e, i })).sort((a, b) => ORDER[a.e.type] - ORDER[b.e.type] || a.i - b.i).map((x) => x.e);
+  for (const e of ordered) {
     if (!visible(e)) continue;
     if (e.type !== "measure") {
       drawElement(g, e, dctx);
@@ -482,7 +553,7 @@ function applyScale(page: PlanPage, newMmPerPx: number, method: "known-length" |
 const panel = $("pl-panel");
 function renderPanel(): void {
   const focusId = document.activeElement && panel.contains(document.activeElement) ? document.activeElement.id : null;
-  panel.replaceChildren(pagesSection(), backgroundSection(), scaleSection(), selectionSection(), issuesSection(), metaSection());
+  panel.replaceChildren(pagesSection(), backgroundSection(), scaleSection(), selectionSection(), issuesSection(), legendSection(), metaSection());
   if (focusId) {
     const el = document.getElementById(focusId) as HTMLInputElement | null;
     if (el) { el.focus(); if ("value" in el && el.type === "text") el.setSelectionRange?.(el.value.length, el.value.length); }
@@ -660,13 +731,24 @@ function scaleSection(): HTMLElement {
   return sec;
 }
 
+function propsEnv() {
+  return { editor, page: editor.page, unit: unit(), onDelete: deleteSelected, onConnectCondensate: connectCondensate };
+}
+function connectCondensate(deviceId: string): void {
+  const d = editor.findElement(deviceId);
+  if (!d || d.type !== "device") return;
+  template.pipeKind = "kondensat";
+  setTool("pipe");
+  (tools.pipe as PolylineTool).startAt(d.at, d.id);
+  toast("Kondensatleitung beginnt am Gerät. Weitere Punkte antippen, dann „Fertig“.");
+}
 function selectionSection(): HTMLElement {
-  const drawing = currentTool === "pipe" || currentTool === "duct" || currentTool === "fitting";
+  const drawing = currentTool === "pipe" || currentTool === "duct" || currentTool === "fitting" || currentTool === "device";
   const e = editor.findElement(editor.selection);
   // Beim Zeichnen: Vorlage für neue Bauteile, darunter das eben gezeichnete Bauteil zum Ausfüllen
-  if (drawing) return e && e.type !== "measure" ? h("div", {}, templateSection(), elementSection({ editor, page: editor.page, unit: unit(), onDelete: deleteSelected }, e)) : templateSection();
+  if (drawing) return e && e.type !== "measure" ? h("div", {}, templateSection(), elementSection(propsEnv(), e)) : templateSection();
   if (!e) return h("div");
-  if (e.type !== "measure") return elementSection({ editor, page: editor.page, unit: unit(), onDelete: deleteSelected }, e);
+  if (e.type !== "measure") return elementSection(propsEnv(), e);
   const del = h("button", { type: "button", text: "Löschen" });
   del.addEventListener("click", deleteSelected);
   return section("Messstrecke", h("p", { class: "pl-big", text: formatPlanLength(dist(e.a, e.b), editor.page, unit()) }), h("div", { class: "edge-actions" }, del));
@@ -686,9 +768,54 @@ function templateSection(): HTMLElement {
     sel("tpl-medium", "Luftart", template.medium, Object.entries(MEDIUM).map(([k, v]) => [k as Medium, v.label]), (v) => (template.medium = v)),
     sel("tpl-shape", "Querschnitt", template.ductShape, [["rect", "rechteckig"], ["round", "rund"]], (v) => (template.ductShape = v)),
     h("p", { class: "help", text: "Zeichne die Kanalachse. Richtungswechsel werden als Bögen gezählt. Maße (innen/außen) und Höhen trägst du danach ein." }));
+  if (currentTool === "device") return section("Neues Gerät",
+    sel("tpl-device-kind", "Gerät", template.deviceKind, Object.entries(DEVICE_KIND).map(([k, v]) => [k as DeviceKind, v.label]), (v) => (template.deviceKind = v)),
+    h("p", { class: "help", text: "Die Bezeichnung (z. B. „WG 1“) wird fortlaufend vergeben und ist änderbar. Technische Daten ergänzt die App nicht." }));
   return section("Neues Formteil",
     sel("tpl-fitting", "Formteil", template.fittingKind, Object.entries(FITTING_KIND).map(([k, v]) => [k as FittingKind, v]), (v) => (template.fittingKind = v)),
     sel("tpl-medium", "Luftart (wird vom Kanal übernommen, wenn du darauf tippst)", template.medium, Object.entries(MEDIUM).map(([k, v]) => [k as Medium, v.label]), (v) => (template.medium = v)));
+}
+
+/* ---------------- Legende ---------------- */
+let showLegend = true;
+function legendSwatch(e: LegendEntry): SVGSVGElement {
+  const sv = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  sv.setAttribute("width", "34"); sv.setAttribute("height", "16"); sv.setAttribute("aria-hidden", "true");
+  if (e.kind === "duct") sv.append(svgEl("rect", { x: 1, y: 3, width: 32, height: 10, fill: e.color, "fill-opacity": 0.3, stroke: e.color, "stroke-width": 1.5 }));
+  else if (e.kind === "pipe") sv.append(svgEl("line", { x1: 1, y1: 8, x2: 33, y2: 8, stroke: e.color, "stroke-width": 3, "stroke-dasharray": e.dashed ? "6 3" : "none" }));
+  else if (e.kind === "device") sv.append(svgEl("rect", { x: 7, y: 1, width: 20, height: 14, fill: "#fff", stroke: e.color, "stroke-width": 2 }));
+  else sv.append(svgEl("circle", { cx: 17, cy: 8, r: 5, fill: "#fff", stroke: e.color, "stroke-width": 2 }));
+  return sv;
+}
+function legendList(entries: LegendEntry[]): HTMLElement {
+  const ul = h("ul", { class: "pl-legend-list" });
+  for (const e of entries) {
+    const li = h("li");
+    li.append(legendSwatch(e), h("span", { text: e.text }));
+    ul.append(li);
+  }
+  return ul;
+}
+function legendSection(): HTMLElement {
+  const entries = legendEntries(editor.page.elements);
+  const sec = section("Legende");
+  if (!entries.length) {
+    sec.append(h("p", { class: "help", text: "Erscheint automatisch, sobald Leitungen, Kanäle, Formteile oder Geräte gezeichnet sind." }));
+    return sec;
+  }
+  const cb = h("input", { type: "checkbox", id: "pl-legend-show" }) as HTMLInputElement;
+  cb.checked = showLegend;
+  cb.addEventListener("change", () => { showLegend = cb.checked; render(); });
+  sec.append(h("label", { class: "toggle" }, cb, " auf der Zeichenfläche zeigen"), legendList(entries));
+  return sec;
+}
+const legendBox = h("div", { id: "pl-legend", class: "pl-legend", "aria-label": "Legende" });
+$("pl-canvas-host").append(legendBox);
+function renderLegend(): void {
+  const entries = legendEntries(editor.page.elements);
+  legendBox.hidden = !showLegend || !entries.length;
+  if (legendBox.hidden) return;
+  legendBox.replaceChildren(h("strong", { text: "Legende" }), legendList(entries));
 }
 
 function issuesSection(): HTMLElement {
@@ -736,7 +863,15 @@ function metaSection(): HTMLElement {
 function deleteSelected(): void {
   const id = editor.selection;
   if (!id) return;
-  editor.commit("Löschen", (pr) => (active(pr).elements = active(pr).elements.filter((e) => e.id !== id)));
+  editor.commit("Löschen", (pr) => {
+    const pg = active(pr);
+    pg.elements = pg.elements.filter((e) => e.id !== id);
+    // Leitungen bleiben erhalten, nur die Verbindung zum gelöschten Gerät entfällt
+    for (const e of pg.elements) if (e.type === "pipe") {
+      if (e.deviceId === id) e.deviceId = null;
+      if (e.endDeviceId === id) e.endDeviceId = null;
+    }
+  });
 }
 $("pl-undo").addEventListener("click", () => editor.undo());
 $("pl-redo").addEventListener("click", () => editor.redo());
@@ -805,6 +940,7 @@ window.addEventListener("keydown", (ev) => {
   else if (!mod && key === "m") setTool("measure");
   else if (!mod && key === "r") setTool("pipe");
   else if (!mod && key === "k") setTool("duct");
+  else if (!mod && key === "g") setTool("device");
 });
 
 /* ---------------- Bereiche ---------------- */

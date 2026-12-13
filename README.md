@@ -84,9 +84,16 @@ aufgebaut. Stand jetzt:
 - **Höhen** (Anfang, Ende, zusätzliche Steig-/Fallstrecke, Bezug) werden nur eingetragen, nie
   geschätzt. Offene Maße und Höhen erscheinen als Hinweis, blockieren aber nichts.
 - Die vorgeschlagenen Farben je Leitungstyp und Luftart sind nur Vorschläge und frei änderbar.
+- **Geräte** (Taste G): Außengerät, Wandgerät, Deckenkassette, Lüftungsgerät, sonstiges Gerät. Bezeichnung
+  wird fortlaufend vergeben (WG 1, WG 2 …). Hersteller/Typ, Größe in der Draufsicht und Montagehöhe trägt
+  der Nutzer ein; ohne Größe bleibt das Symbol gestrichelt und nicht maßstäblich.
+- **Anschlüsse:** Eine Rohrleitung, die auf einem Gerät beginnt oder endet, ist dort angeschlossen und
+  wandert beim Verschieben des Geräts mit. Am Gerät gibt es „Kondensatleitung anschließen“. Bei Wandgeräten
+  und Kassetten ohne Kondensatleitung erscheint ein Hinweis.
+- **Legende** aller verwendeten Leitungstypen, Luftarten, Formteile und Geräte – in der Seitenleiste und
+  (abschaltbar) auf der Zeichenfläche.
 
-Geplant (in dieser Reihenfolge): Geräte-Symbole und
-Legende, Hinweise und Ebenen, Stückliste, Export, Planstände, Foto-Entzerrung, Montageplanung, Assistent.
+Geplant (in dieser Reihenfolge): Hinweise und Ebenen, Stückliste, Export, Planstände, Foto-Entzerrung, Montageplanung, Assistent.
 
 ## Einrichten und starten
 

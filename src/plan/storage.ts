@@ -5,7 +5,7 @@
  */
 import { PLAN_FORMAT, PLAN_VERSION, emptyPlanProject, type PlanElement, type PlanPage, type PlanProject, type PlanUnit } from "./model";
 import type { Point } from "../viewport";
-import { FITTING_KIND, MEDIUM, PIPE_KIND } from "./elements";
+import { DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND } from "./elements";
 import type { Flow, Heights } from "./model";
 
 export interface PlanFile {
@@ -46,7 +46,7 @@ function parseElement(e: unknown, where: string): PlanElement | null {
     const common = { id: e.id, points, label: str(e.label, 200), material: str(e.material, 200), insulation: str(e.insulation, 200), flow: flow(e.flow), heights: heights(e.heights) };
     if (e.type === "pipe") {
       const kind = typeof e.kind === "string" && e.kind in PIPE_KIND ? (e.kind as keyof typeof PIPE_KIND) : "sonstige";
-      return { ...common, type: "pipe", kind, color: color(e.color, PIPE_KIND[kind].color), diameter: posNum(e.diameter), dimension: str(e.dimension, 100), deviceId: typeof e.deviceId === "string" ? e.deviceId : null };
+      return { ...common, type: "pipe", kind, color: color(e.color, PIPE_KIND[kind].color), diameter: posNum(e.diameter), dimension: str(e.dimension, 100), deviceId: typeof e.deviceId === "string" ? e.deviceId : null, endDeviceId: typeof e.endDeviceId === "string" ? e.endDeviceId : null };
     }
     const medium = typeof e.medium === "string" && e.medium in MEDIUM ? (e.medium as keyof typeof MEDIUM) : "sonstige";
     return { ...common, type: "duct", medium, color: color(e.color, MEDIUM[medium].color), shape: e.shape === "round" ? "round" : "rect", width: posNum(e.width), height: posNum(e.height), diameter: posNum(e.diameter), basis: e.basis === "outer" ? "outer" : "inner" };
@@ -55,6 +55,10 @@ function parseElement(e: unknown, where: string): PlanElement | null {
     const medium = typeof e.medium === "string" && e.medium in MEDIUM ? (e.medium as keyof typeof MEDIUM) : "sonstige";
     const kind = typeof e.kind === "string" && e.kind in FITTING_KIND ? (e.kind as keyof typeof FITTING_KIND) : "gerade";
     return { id: e.id, type: "fitting", at: point(e.at, where), rotation: isNum(e.rotation) ? e.rotation : 0, kind, medium, color: color(e.color, MEDIUM[medium].color), angle: str(e.angle, 40), dimension: str(e.dimension, 100), label: str(e.label, 200) };
+  }
+  if (e.type === "device") {
+    const kind = typeof e.kind === "string" && e.kind in DEVICE_KIND ? (e.kind as keyof typeof DEVICE_KIND) : "sonstiges";
+    return { id: e.id, type: "device", at: point(e.at, where), rotation: isNum(e.rotation) ? e.rotation : 0, kind, label: str(e.label, 100), model: str(e.model, 200), width: posNum(e.width), depth: posNum(e.depth), mountHeight: anyNum(e.mountHeight), mountReference: str(e.mountReference, 100), color: color(e.color, DEVICE_KIND[kind].color), note: str(e.note, 2000) };
   }
   return null; // unbekannte (neuere) Elementtypen werden übersprungen
 }
@@ -95,6 +99,9 @@ export function parsePlan(text: string): PlanFile {
       calibration = { mmPerPx: c.mmPerPx as number, method: c.method === "pdf-scale" ? "pdf-scale" : c.method === "blank" ? "blank" : "known-length", note: str(c.note) };
     }
     const elements = Array.isArray(pg.elements) ? pg.elements.map((e, k) => parseElement(e, `${where}, Element ${k + 1}`)).filter((e): e is PlanElement => e !== null) : [];
+    const devices = new Set(elements.filter((x) => x.type === "device").map((x) => x.id));
+    for (const x of elements) if (x.type === "pipe" && x.deviceId && !devices.has(x.deviceId)) x.deviceId = null;
+    for (const x of elements) if (x.type === "pipe" && x.endDeviceId && !devices.has(x.endDeviceId)) x.endDeviceId = null;
     return { id: pg.id, kind: pg.kind === "photo" ? "photo" : "plan", name: str(pg.name, 120) || where, background, calibration, elements };
   });
   if (!pages.length) pages.push(base.pages[0]);

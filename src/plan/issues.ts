@@ -3,6 +3,7 @@
  * verlässliche Planung fehlt. Nichts wird automatisch ergänzt.
  */
 import type { PlanPage, PlanProject } from "./model";
+import { DEVICE_KIND } from "./elements";
 
 export interface PlanIssue {
   level: "missing" | "warning" | "info";
@@ -28,6 +29,11 @@ export function planIssues(p: PlanProject, page: PlanPage): PlanIssue[] {
     if (e.type === "duct" && (e.shape === "round" ? e.diameter === null : e.width === null || e.height === null)) noDim++;
     if ((e.type === "pipe" || e.type === "duct") && e.heights.start === null && e.heights.end === null) noHeight++;
     if (e.type === "fitting" && !e.dimension.trim()) noFittingDim++;
+  }
+  for (const d of page.elements) {
+    if (d.type !== "device" || !DEVICE_KIND[d.kind].condensate) continue;
+    const has = page.elements.some((x) => x.type === "pipe" && x.kind === "kondensat" && (x.deviceId === d.id || x.endDeviceId === d.id));
+    if (!has) out.push({ level: "info", text: `${d.label || DEVICE_KIND[d.kind].label}: noch keine Kondensatleitung angeschlossen (falls nötig: Gerät auswählen, „Kondensatleitung anschließen“).` });
   }
   if (noDim) out.push({ level: "missing", text: `${noDim} Leitung${noDim > 1 ? "en" : ""} ohne Maß (Durchmesser bzw. Kanalmaß offen)` });
   if (noHeight) out.push({ level: "info", text: `${noHeight} Leitung${noHeight > 1 ? "en" : ""} ohne Höhenangabe. Höhen werden nie geschätzt, bitte bei Bedarf eintragen.` });

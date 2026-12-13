@@ -29,3 +29,34 @@ describe("Planung: Leitungen speichern", () => {
     expect(t).toContain("ohne Höhenangabe");
   });
 });
+
+import { legendEntries, makeDevice, nextDeviceLabel } from "../src/plan/elements";
+describe("Planung: Geräte", () => {
+  it("vergibt fortlaufende Bezeichnungen und speichert Verbindungen", () => {
+    const p = emptyPlanProject();
+    const els = p.pages[0].elements;
+    const d1 = makeDevice({ x: 0, y: 0 }, "wandgeraet", nextDeviceLabel(els, "wandgeraet"));
+    els.push(d1);
+    expect(d1.label).toBe("WG 1");
+    expect(nextDeviceLabel(els, "wandgeraet")).toBe("WG 2");
+    const k = makePipe([{ x: 0, y: 0 }, { x: 0, y: -500 }], "kondensat");
+    k.deviceId = d1.id;
+    els.push(k);
+    const back = parsePlan(serializePlan({ project: p, assets: {} })).project.pages[0].elements;
+    expect(back[0]).toEqual(d1);
+    expect(back[1]).toEqual(k);
+    expect(planIssues(back.length ? { ...p, pages: [{ ...p.pages[0], elements: back }] } : p, { ...p.pages[0], elements: back }).some((i) => i.text.includes("Kondensat"))).toBe(false);
+  });
+  it("entfernt Verbindungen zu fehlenden Geräten beim Öffnen", () => {
+    const p = emptyPlanProject();
+    const k = makePipe([{ x: 0, y: 0 }, { x: 1, y: 0 }], "kondensat");
+    k.deviceId = "gibt-es-nicht";
+    p.pages[0].elements.push(k);
+    const back = parsePlan(serializePlan({ project: p, assets: {} })).project.pages[0].elements[0];
+    expect(back.type === "pipe" && back.deviceId).toBe(null);
+  });
+  it("Legende listet jede verwendete Art einmal", () => {
+    const els = [makePipe([{ x: 0, y: 0 }, { x: 1, y: 0 }], "kondensat"), makePipe([{ x: 0, y: 0 }, { x: 1, y: 0 }], "kondensat"), makeDevice({ x: 0, y: 0 }, "aussengeraet", "AG 1")];
+    expect(legendEntries(els).map((e) => e.text)).toEqual(["Kondensatleitung (KON)", "Außengerät (AG)"]);
+  });
+});

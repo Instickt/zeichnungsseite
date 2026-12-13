@@ -2,9 +2,9 @@
  * Eigenschaften der Bauteile in der Seitenleiste. Jede Eingabe ist ein
  * Rückgängig-Schritt. Leere Felder bedeuten „offen“ – nichts wird ergänzt.
  */
-import { FITTING_KIND, MEDIUM, PIPE_KIND, autoLabel, bendAngles, polylineLength } from "./elements";
+import { DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, autoLabel, bendAngles, polylineLength } from "./elements";
 import type { PlanEditor } from "./editor";
-import type { Duct, Fitting, FittingKind, Flow, Heights, Medium, Pipe, PipeKind, PlanElement, PlanPage, PlanUnit } from "./model";
+import type { Device, DeviceKind, Duct, Fitting, FittingKind, Flow, Medium, Pipe, PipeKind, PlanElement, PlanPage, PlanUnit } from "./model";
 import { formatPlanLength, formatPlanNumber, parsePlanLength } from "./units";
 
 type Attrs = Record<string, string>;
@@ -23,6 +23,8 @@ export interface PropsEnv {
   page: PlanPage;
   unit: PlanUnit;
   onDelete: () => void;
+  /** Kondensatleitung an einem Gerät beginnen */
+  onConnectCondensate: (deviceId: string) => void;
 }
 
 const badge = (open: boolean) => h("span", { class: open ? "badge badge-missing" : "badge badge-ok", text: open ? "offen" : "eingetragen" });
@@ -90,22 +92,22 @@ function mmField<T extends PlanElement>(env: PropsEnv, e: T, id: string, label: 
 }
 
 /** Höhe in der Projekteinheit (Eingabe mit Einheit möglich, z. B. „2,8 m“). */
-function heightField(env: PropsEnv, e: Pipe | Duct, id: string, label: string, get: (h: Heights) => number | null, set: (h: Heights, v: number | null) => void): HTMLElement {
-  const value = get(e.heights);
+function heightField<T extends PlanElement>(env: PropsEnv, e: T, id: string, label: string, get: (e: T) => number | null, set: (e: T, v: number | null) => void): HTMLElement {
+  const value = get(e);
   const inp = h("input", { id, type: "text", inputmode: "decimal", autocomplete: "off", placeholder: "offen" });
   if (value !== null) inp.value = `${formatPlanNumber(value, env.unit)} ${env.unit}`;
   const err = h("div", { class: "field-error", role: "alert" });
   const commit = () => {
     const t = inp.value.trim();
-    const value = get(live(env, e).heights);
+    const value = get(live(env, e));
     if (!t) {
-      if (value !== null) change<Pipe | Duct>(env, e.id, `${label} entfernen`, (el) => set(el.heights, null));
+      if (value !== null) change<T>(env, e.id, `${label} entfernen`, (el) => set(el, null));
       return;
     }
     const r = /^0+([.,]0*)?\s*(mm|cm|m)?$/.test(t) ? ({ ok: true, mm: 0 } as const) : parsePlanLength(t, env.unit);
     if (!r.ok) return void (err.textContent = r.error);
     if (value !== null && Math.abs(r.mm - value) < 1e-9) return;
-    change<Pipe | Duct>(env, e.id, `${label} = ${formatPlanNumber(r.mm, env.unit)} ${env.unit}`, (el) => set(el.heights, r.mm));
+    change<T>(env, e.id, `${label} = ${formatPlanNumber(r.mm, env.unit)} ${env.unit}`, (el) => set(el, r.mm));
   };
   inp.addEventListener("change", commit);
   inp.addEventListener("keydown", (ev) => ev.key === "Enter" && commit());
@@ -127,9 +129,9 @@ function heightsBlock(env: PropsEnv, e: Pipe | Duct): HTMLElement[] {
   return [
     h("h3", { class: "sub-h", text: "Höhenlage" }),
     h("p", { class: "help", text: "Aus der Draufsicht nicht erkennbar, deshalb hier eintragen (über Fußboden). Offene Höhen werden nicht geschätzt." }),
-    heightField(env, e, "el-h-start", "Höhe am Anfang", (hh) => hh.start, (hh, v) => (hh.start = v)),
-    heightField(env, e, "el-h-end", "Höhe am Ende", (hh) => hh.end, (hh, v) => (hh.end = v)),
-    heightField(env, e, "el-h-vert", "Zusätzliche Steig-/Fallstrecke", (hh) => hh.vertical, (hh, v) => (hh.vertical = v)),
+    heightField(env, e, "el-h-start", "Höhe am Anfang", (x) => x.heights.start, (x, v) => (x.heights.start = v)),
+    heightField(env, e, "el-h-end", "Höhe am Ende", (x) => x.heights.end, (x, v) => (x.heights.end = v)),
+    heightField(env, e, "el-h-vert", "Zusätzliche Steig-/Fallstrecke", (x) => x.heights.vertical, (x, v) => (x.heights.vertical = v)),
     textField(env, e, "el-h-ref", "Bezug der Höhe", e.heights.reference, (el, v) => ((el as Pipe | Duct).heights.reference = v), e.type === "pipe" ? "z. B. Rohrachse" : "z. B. Unterkante Kanal"),
   ];
 }
@@ -147,6 +149,7 @@ function lengthInfo(env: PropsEnv, e: Pipe | Duct): HTMLElement {
 function pipeSection(env: PropsEnv, e: Pipe): HTMLElement[] {
   return [
     lengthInfo(env, e),
+    ...connectionInfo(env, e),
     selectField(env, e, "el-pipe-kind", "Leitungstyp", e.kind, Object.entries(PIPE_KIND).map(([k, v]) => [k as PipeKind, v.label]), (el, v) => {
       const p = el as Pipe;
       if (p.color === PIPE_KIND[p.kind].color) p.color = PIPE_KIND[v].color; // Standardfarbe mitführen
@@ -191,11 +194,60 @@ function ductSection(env: PropsEnv, e: Duct): HTMLElement[] {
   return out;
 }
 
-function fittingSection(env: PropsEnv, e: Fitting): HTMLElement[] {
+function rotationField(env: PropsEnv, e: Fitting | Device): HTMLElement {
   const rot = h("input", { id: "el-rotation", type: "number", step: "15", value: String(e.rotation), inputmode: "numeric" });
-  rot.addEventListener("change", () => change<Fitting>(env, e.id, "Drehen", (el) => (el.rotation = ((parseFloat(rot.value) || 0) % 360 + 360) % 360)));
+  rot.addEventListener("change", () => change<Fitting | Device>(env, e.id, "Drehen", (el) => (el.rotation = ((parseFloat(rot.value) || 0) % 360 + 360) % 360)));
   const turn = h("button", { type: "button", id: "el-rotate-90", text: "↻ 90° drehen" });
-  turn.addEventListener("click", () => change<Fitting>(env, e.id, "Drehen", (el) => (el.rotation = (el.rotation + 90) % 360)));
+  turn.addEventListener("click", () => change<Fitting | Device>(env, e.id, "Drehen", (el) => (el.rotation = (el.rotation + 90) % 360)));
+  return h("div", { class: "field" }, h("label", { for: "el-rotation", text: "Drehung (Grad)" }), rot, h("div", { class: "edge-actions" }, turn));
+}
+
+function deviceSection(env: PropsEnv, e: Device): HTMLElement[] {
+  const out: HTMLElement[] = [
+    selectField(env, e, "el-device-kind", "Gerät", e.kind, Object.entries(DEVICE_KIND).map(([k, v]) => [k as DeviceKind, v.label]), (el, v) => {
+      const d = el as Device;
+      if (d.color === DEVICE_KIND[d.kind].color) d.color = DEVICE_KIND[v].color;
+      d.kind = v;
+    }),
+    textField(env, e, "el-label", "Bezeichnung im Plan", e.label, (el, v) => ((el as Device).label = v), "z. B. IG 1"),
+    textField(env, e, "el-model", "Hersteller / Typ", e.model, (el, v) => ((el as Device).model = v), "optional, nur wenn bekannt"),
+    h("h3", { class: "sub-h", text: "Größe in der Draufsicht" }),
+    h("p", { class: "help", text: "Nur eintragen, wenn bekannt (z. B. aus dem Datenblatt). Ohne Maße bleibt das Symbol gestrichelt und nicht maßstäblich." }),
+    mmField(env, e, "el-dev-w", "Breite", (x) => x.width, (el, v) => ((el as Device).width = v)),
+    mmField(env, e, "el-dev-d", "Tiefe", (x) => x.depth, (el, v) => ((el as Device).depth = v)),
+    rotationField(env, e),
+    h("h3", { class: "sub-h", text: "Montage" }),
+    heightField(env, e, "el-dev-mount", "Montagehöhe über Fußboden", (x) => x.mountHeight, (x, v) => (x.mountHeight = v)),
+    textField(env, e, "el-dev-mount-ref", "Bezug der Montagehöhe", e.mountReference, (el, v) => ((el as Device).mountReference = v), "z. B. Unterkante Gerät"),
+    textField(env, e, "el-note", "Notiz", e.note, (el, v) => ((el as Device).note = v), "optional"),
+    colorField(env, e, DEVICE_KIND[e.kind].color),
+  ];
+  // angeschlossene Leitungen
+  const conn = env.page.elements.filter((x): x is Pipe => x.type === "pipe" && (x.deviceId === e.id || x.endDeviceId === e.id));
+  const box = h("div", { class: "pl-conn" }, h("h3", { class: "sub-h", text: "Angeschlossene Leitungen" }));
+  if (conn.length) for (const c of conn) box.append(h("p", { class: "help", text: `${PIPE_KIND[c.kind].label}: ${c.label || autoLabel(c, (mm) => formatPlanNumber(mm, "mm"))}` }));
+  else box.append(h("p", { class: "help", text: "Noch keine Leitung angeschlossen." }));
+  const btn = h("button", { type: "button", id: "el-connect-condensate", class: DEVICE_KIND[e.kind].condensate && !conn.some((c) => c.kind === "kondensat") ? "primary" : "", text: "Kondensatleitung anschließen" });
+  btn.addEventListener("click", () => env.onConnectCondensate(e.id));
+  box.append(h("div", { class: "edge-actions" }, btn), h("p", { class: "help", text: "Eine Rohrleitung, deren erster oder letzter Punkt auf dem Gerät liegt, ist angeschlossen und wandert beim Verschieben des Geräts mit." }));
+  out.splice(3, 0, box);
+  return out;
+}
+
+function connectionInfo(env: PropsEnv, e: Pipe): HTMLElement[] {
+  const name = (id: string | null | undefined) => {
+    const d = id ? env.page.elements.find((x): x is Device => x.type === "device" && x.id === id) : undefined;
+    return d ? d.label || DEVICE_KIND[d.kind].label : null;
+  };
+  const a = name(e.deviceId), b = name(e.endDeviceId);
+  if (!a && !b) return [];
+  const off = h("button", { type: "button", id: "el-disconnect", text: "Verbindung lösen" });
+  off.addEventListener("click", () => change<Pipe>(env, e.id, "Verbindung lösen", (el) => { el.deviceId = null; el.endDeviceId = null; }));
+  const text = a && b ? `Angeschlossen an ${a} (Anfang) und ${b} (Ende)` : a ? `Angeschlossen an ${a}` : `Angeschlossen an ${b} (Ende)`;
+  return [h("p", { class: "pl-ok", text }), h("div", { class: "edge-actions" }, off)];
+}
+
+function fittingSection(env: PropsEnv, e: Fitting): HTMLElement[] {
   return [
     selectField(env, e, "el-fitting-kind", "Formteil", e.kind, Object.entries(FITTING_KIND).map(([k, v]) => [k as FittingKind, v]), (el, v) => ((el as Fitting).kind = v)),
     selectField(env, e, "el-medium", "Luftart", e.medium, Object.entries(MEDIUM).map(([k, v]) => [k as Medium, v.label]), (el, v) => {
@@ -206,12 +258,12 @@ function fittingSection(env: PropsEnv, e: Fitting): HTMLElement[] {
     textField(env, e, "el-angle", "Winkel", e.angle, (el, v) => ((el as Fitting).angle = v), "z. B. 90° (offen, wenn leer)"),
     textField(env, e, "el-dimension", "Maße", e.dimension, (el, v) => ((el as Fitting).dimension = v), "z. B. 400×300 auf 300×200"),
     textField(env, e, "el-label", "Beschriftung", e.label, (el, v) => ((el as Fitting).label = v), "optional"),
-    h("div", { class: "field" }, h("label", { for: "el-rotation", text: "Drehung (Grad)" }), rot, h("div", { class: "edge-actions" }, turn)),
+    rotationField(env, e),
     colorField(env, e, MEDIUM[e.medium].color),
   ];
 }
 
-export const ELEMENT_TITLE: Record<PlanElement["type"], string> = { measure: "Messstrecke", pipe: "Rohrleitung", duct: "Luftkanal", fitting: "Formteil" };
+export const ELEMENT_TITLE: Record<PlanElement["type"], string> = { measure: "Messstrecke", pipe: "Rohrleitung", duct: "Luftkanal", fitting: "Formteil", device: "Gerät" };
 
 export function elementSection(env: PropsEnv, e: PlanElement): HTMLElement {
   const sec = h("section", { class: "panel-section" }, h("h2", { text: ELEMENT_TITLE[e.type] }));
@@ -220,6 +272,7 @@ export function elementSection(env: PropsEnv, e: PlanElement): HTMLElement {
   if (e.type === "pipe") sec.append(...pipeSection(env, e));
   else if (e.type === "duct") sec.append(...ductSection(env, e));
   else if (e.type === "fitting") sec.append(...fittingSection(env, e));
+  else if (e.type === "device") sec.append(...deviceSection(env, e));
   sec.append(h("div", { class: "edge-actions" }, del));
   return sec;
 }
