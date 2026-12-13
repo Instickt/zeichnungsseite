@@ -14,21 +14,28 @@ import { edgeLength, holeOffset, isAxisAligned, outerContour, referencePoint, th
 import { edgeCount, edgeEnds, type Hole, type Project, type SheetFormat } from "./model";
 import { STATUS_LABEL, drawingStatus, type DrawingStatus } from "./status";
 import type { Point } from "./viewport";
+import { edgeView, isoView } from "./views";
 
-export type LineKind = "thick" | "thin" | "center" | "frame";
+export type LineKind = "thick" | "thin" | "center" | "frame" | "hidden";
 export type Primitive =
   | { t: "line"; a: Point; b: Point; kind: LineKind }
   | { t: "polyline"; pts: Point[]; kind: LineKind }
-  | { t: "polygon"; pts: Point[]; kind: LineKind }
+  | { t: "polygon"; pts: Point[]; kind: LineKind; fill?: string }
   | { t: "circle"; c: Point; r: number; kind: LineKind }
   | { t: "arrow"; tip: Point; dir: Point } // gefülltes Pfeilende, dir = Einheitsvektor zur Spitze
   | { t: "text"; p: Point; text: string; size: number; anchor: "start" | "middle" | "end"; rotate?: number; bold?: boolean; color?: string }
   | { t: "rect"; x: number; y: number; w: number; h: number; kind: LineKind; fill?: string };
 
 /** Linienbreiten in mm (Liniengruppe 0,5). */
-export const LINE_WIDTH: Record<LineKind, number> = { thick: 0.5, thin: 0.25, center: 0.25, frame: 0.7 };
+export const LINE_WIDTH: Record<LineKind, number> = { thick: 0.5, thin: 0.25, center: 0.25, frame: 0.7, hidden: 0.25 };
 /** Strichmuster für Mittellinien (lang-kurz). */
 export const CENTER_DASH = [12, 3, 1.5, 3];
+/** Strichmuster für verdeckte Kanten (Strichlinie). */
+export const HIDDEN_DASH = [3, 1];
+/** Strichmuster je Linienart (leer = durchgezogen). */
+export function dashOf(kind: LineKind): number[] {
+  return kind === "center" ? CENTER_DASH : kind === "hidden" ? HIDDEN_DASH : [];
+}
 
 export const SHEET_SIZE: Record<SheetFormat, { w: number; h: number }> = {
   A4: { w: 297, h: 210 },
@@ -56,6 +63,10 @@ const TITLE_H = 36;
 const TEXT_H = 3.5; // Maßzahlhöhe in mm
 const DIM_GAP = 8; // Abstand Maßlinie <-> Kante
 const DIM_STEP = 7; // Abstand gestapelter Maßlinien
+const VIEW_GAP = 22; // Abstand zwischen den Ansichten
+const ISO_W = 65; // Feld für die 3D-Ansicht
+const ISO_H = 50;
+const LABEL_H = 2.5; // Schrifthöhe der Ansichtsnamen
 
 /** Zahl mit Dezimalkomma, ohne überflüssige Nullen. */
 export function fmtNum(mm: number): string {
@@ -94,18 +105,36 @@ export function buildSheet(p: Project, today: string): SheetResult {
   const bb = bounds(allPts) ?? { minX: 0, minY: 0, maxX: 10, maxY: 10 };
   const partW = Math.max(bb.maxX - bb.minX, 1), partH = Math.max(bb.maxY - bb.minY, 1);
 
+  // Weitere Ansichten nur mit eingetragener Dicke (wird nie geschätzt)
+  const t = p.meta.thickness;
+  const views = outer !== null && t !== null && t > 0;
+  const tt = views ? (t as number) : 0;
+  const gap = views ? VIEW_GAP : 0;
+
   // Platz für Maßketten: unten/links je nach Anzahl Bohrungsmaße
-  const nHoles = holes.length;
-  const dimSpace = DIM_GAP + DIM_STEP * (nHoles + 1) + 6;
-  const fitScale = Math.min((area.w - 2 * dimSpace) / partW, (area.h - 2 * dimSpace) / partH);
+  // (je verschiedener Lage eine Maßlinie, dazu eine für die Kontur)
+  const uniq = (vals: number[]) => new Set(vals.map((v) => v.toFixed(3))).size;
+  const dimBottom = DIM_GAP + DIM_STEP * (uniq(holes.map((h) => h.center.x)) + 1) + 6;
+  const dimLeft = DIM_GAP + DIM_STEP * (uniq(holes.map((h) => h.center.y)) + 1) + 6;
+  const topSpace = views ? 8 : dimBottom, rightSpace = views ? 8 : dimLeft;
+  const ortho = { x: area.x, y: area.y, w: area.w - (views ? ISO_W + 5 : 0), h: area.h };
+  const fitScale = Math.min((ortho.w - dimLeft - rightSpace - gap) / (partW + tt), (ortho.h - dimBottom - topSpace - gap) / (partH + tt));
   const autoScale = SCALES.find((s) => s.value <= fitScale)?.value ?? SCALES[SCALES.length - 1].value;
   const scale = p.sheet.scale ?? autoScale;
   const scaleFits = scale <= fitScale + 1e-9;
 
-  // Teil im Zeichenbereich zentrieren; Welt (y oben) -> Blatt (y unten)
-  const cx = area.x + area.w / 2, cy = area.y + area.h / 2;
-  const mid = { x: (bb.minX + bb.maxX) / 2, y: (bb.minY + bb.maxY) / 2 };
-  const T = (q: Point): Point => ({ x: cx + (q.x - mid.x) * scale, y: cy - (q.y - mid.y) * scale });
+  // Ansichtengruppe im Bereich zentrieren (Projektionsmethode 1):
+  // Vorderansicht über der Draufsicht, Seitenansicht von links rechts daneben.
+  const groupW = (partW + tt) * scale + gap, groupH = (partH + tt) * scale + gap;
+  const availX0 = ortho.x + dimLeft, availX1 = ortho.x + ortho.w - rightSpace;
+  const availY0 = ortho.y + topSpace, availY1 = ortho.y + ortho.h - dimBottom;
+  const gx0 = availX0 + (availX1 - availX0 - groupW) / 2;
+  const gy0 = availY0 + (availY1 - availY0 - groupH) / 2;
+  const mainTop = gy0 + tt * scale + gap;
+  const mainRight = gx0 + partW * scale;
+  // Welt (y oben) -> Blatt (y unten)
+  const T = (q: Point): Point => ({ x: gx0 + (q.x - bb.minX) * scale, y: mainTop + (bb.maxY - q.y) * scale });
+  const cx = gx0 + (partW * scale) / 2, cy = mainTop + (partH * scale) / 2;
 
   if (outer) {
     prim.push({ t: "polygon", pts: outer.points.map(T), kind: "thick" });
@@ -120,10 +149,47 @@ export function buildSheet(p: Project, today: string): SheetResult {
     const pts = outer.points.map(T);
     pts.forEach((a, i) => {
       const b = pts[(i + 1) % pts.length];
-      labelBoxes.push({ x0: Math.min(a.x, b.x) - 0.8, y0: Math.min(a.y, b.y) - 0.8, x1: Math.max(a.x, b.x) + 0.8, y1: Math.max(a.y, b.y) + 0.8 });
+      labelBoxes.push({ x0: Math.min(a.x, b.x) - 0.8, y0: Math.min(a.y, b.y) - 0.8, x1: Math.max(a.x, b.x) + 0.8, y1: Math.max(a.y, b.y) + 0.8, edge: true });
     });
   }
-  holes.forEach((h) => {
+  if (views && outer) {
+    const th = t as number;
+    const ob = bounds(outer.points)!;
+    const TA = (u: number, z: number): Point => ({ x: T({ x: u, y: 0 }).x, y: mainTop - gap - z * scale });
+    const TR = (u: number, z: number): Point => ({ x: mainRight + gap + z * scale, y: T({ x: 0, y: u }).y });
+    prim.push(...edgeView({ contour: outer.points, holes, t: th, axis: "x", map: TA }));
+    prim.push(...edgeView({ contour: outer.points, holes, t: th, axis: "y", map: TR }));
+    const a0 = TA(ob.minX, th + 2), a1 = TA(ob.maxX, -2);
+    labelBoxes.push({ x0: a0.x - 1, y0: a0.y - 1, x1: a1.x + 1, y1: a1.y + 1 });
+    const r0 = TR(ob.maxY, -2), r1 = TR(ob.minY, th + 2);
+    labelBoxes.push({ x0: r0.x - 1, y0: r0.y - 1, x1: r1.x + 1, y1: r1.y + 1 });
+    // Dickenmaß links neben der Vorderansicht
+    const p1 = TA(ob.minX, 0), p2 = TA(ob.minX, th);
+    const xd = p1.x - DIM_GAP;
+    linearDim(prim, p1, p2, { x: xd, y: p1.y }, { x: xd, y: p2.y }, th, "v");
+    // Ansichtsnamen
+    const label = (pt: Point, text: string) => {
+      prim.push({ t: "text", p: pt, text, size: LABEL_H, anchor: "start", color: "#555555" });
+      labelBoxes.push({ x0: pt.x - 0.5, y0: pt.y - LABEL_H - 0.5, x1: pt.x + text.length * LABEL_H * 0.55, y1: pt.y + 0.8 });
+    };
+    label({ x: TA(ob.minX, th).x, y: TA(ob.minX, th).y - 3 }, "Vorderansicht");
+    label({ x: T({ x: ob.minX, y: ob.maxY }).x, y: mainTop - 3 }, "Draufsicht");
+    label({ x: TR(ob.maxY, 0).x, y: mainTop - 3 }, "Seitenansicht von links");
+    // Kleine 3D-Ansicht unten rechts über dem Schriftfeld
+    const box = { x: area.x + area.w - ISO_W, y: area.y + area.h - ISO_H, w: ISO_W, h: ISO_H - 5 };
+    prim.push(...isoView(outer.points, holes, th, box));
+    prim.push({ t: "text", p: { x: box.x + box.w / 2, y: area.y + area.h - 1 }, text: "3D-Ansicht (nur zur Veranschaulichung, nicht bemaßt)", size: 2, anchor: "middle", color: "#555555" });
+  }
+  // Bereits gezeichnete Maßzahlen und Maßlinien sind ebenfalls Hindernisse
+  labelBoxes.push(...obstaclesOf(prim));
+  // Bohrungen selbst sind Hindernisse für Beschriftungen
+  const holeBoxes: Box[] = holes.map((h) => {
+    const c = T(h.center);
+    const rr = (Math.max(h.diameter, h.counterbore?.diameter ?? 0, (h.thread && threadNominal(h.thread.designation)) || 0) / 2) * scale + 0.8;
+    return { x0: c.x - rr, y0: c.y - rr, x1: c.x + rr, y1: c.y + rr };
+  });
+  labelBoxes.push(...holeBoxes);
+  holes.forEach((h, hi) => {
     const c = T(h.center);
     const r = (h.diameter / 2) * scale;
     prim.push({ t: "circle", c, r, kind: "thick" });
@@ -144,7 +210,7 @@ export function buildSheet(p: Project, today: string): SheetResult {
     prim.push({ t: "line", a: { x: c.x - e, y: c.y }, b: { x: c.x + e, y: c.y }, kind: "center" });
     prim.push({ t: "line", a: { x: c.x, y: c.y - e }, b: { x: c.x, y: c.y + e }, kind: "center" });
     const lines = holeCalloutLines(h, fmtNum);
-    if (lines.length) holeCallout(prim, c, outerR, lines, labelBoxes);
+    if (lines.length) holeCallout(prim, c, outerR, lines, labelBoxes, holeBoxes[hi]);
     if (h.positionStatus === "confirmed" && outer) {
       const off = holeOffset(p, h);
       const R = T(ref);
@@ -168,8 +234,11 @@ export function buildSheet(p: Project, today: string): SheetResult {
   if (!outer && holes.length === 0) {
     prim.push({ t: "text", p: { x: cx, y: cy }, text: "Noch keine bestätigte Geometrie vorhanden", size: 5, anchor: "middle", color: "#888888" });
   }
-  if (p.meta.thickness !== null) {
+  if (!views && p.meta.thickness !== null) {
     prim.push({ t: "text", p: { x: area.x, y: area.y + area.h + 2 }, text: `Dicke t = ${fmtNum(p.meta.thickness)}`, size: TEXT_H, anchor: "start" });
+  }
+  if (outer && p.meta.thickness === null) {
+    prim.push({ t: "text", p: { x: area.x, y: area.y + area.h + 2 }, text: "Vorder-, Seiten- und 3D-Ansicht erscheinen, sobald die Dicke eingetragen ist.", size: 2.8, anchor: "start", color: "#b3261e" });
   }
 
   // ---------- Status oben ----------
@@ -252,7 +321,12 @@ function linearDim(prim: Primitive[], p1: Point, p2: Point, d1: Point, d2: Point
   const l = Math.hypot(d2.x - d1.x, d2.y - d1.y);
   if (l < 1e-6) return;
   const u = { x: (d2.x - d1.x) / l, y: (d2.y - d1.y) / l };
-  prim.push({ t: "arrow", tip: d2, dir: u }, { t: "arrow", tip: d1, dir: { x: -u.x, y: -u.y } });
+  if (l < 8) {
+    // kurzes Maß: Pfeile von außen, Maßlinie verlängert
+    prim.push({ t: "line", a: d2, b: { x: d2.x + u.x * 5, y: d2.y + u.y * 5 }, kind: "thin" });
+    prim.push({ t: "line", a: d1, b: { x: d1.x - u.x * 5, y: d1.y - u.y * 5 }, kind: "thin" });
+    prim.push({ t: "arrow", tip: d2, dir: { x: -u.x, y: -u.y } }, { t: "arrow", tip: d1, dir: u });
+  } else prim.push({ t: "arrow", tip: d2, dir: u }, { t: "arrow", tip: d1, dir: { x: -u.x, y: -u.y } });
   const mid = { x: (d1.x + d2.x) / 2, y: (d1.y + d2.y) / 2 };
   const text = fmtNum(value);
   if (orient === "v") prim.push({ t: "text", p: { x: mid.x - 1, y: mid.y }, text, size: TEXT_H, anchor: "middle", rotate: -90 });
@@ -299,27 +373,47 @@ export function holeCalloutLines(h: Hole, f: (mm: number) => string): string[] {
   return lines;
 }
 
-type Box = { x0: number; y0: number; x1: number; y1: number };
+type Box = { x0: number; y0: number; x1: number; y1: number; edge?: boolean };
+/** Hindernisflächen für Texte und dünne Linien (Linien dürfen notfalls gekreuzt werden). */
+function obstaclesOf(prims: Primitive[]): Box[] {
+  const out: Box[] = [];
+  for (const q of prims) {
+    if (q.t === "text") {
+      const w = q.text.length * q.size * 0.55, h = q.size;
+      const x0 = q.anchor === "middle" ? -w / 2 : q.anchor === "end" ? -w : 0;
+      if (q.rotate && Math.abs(Math.abs(q.rotate) - 90) < 1e-6) out.push({ x0: q.p.x - h, y0: q.p.y + x0, x1: q.p.x + 0.5, y1: q.p.y + x0 + w });
+      else out.push({ x0: q.p.x + x0, y0: q.p.y - h, x1: q.p.x + x0 + w, y1: q.p.y + 0.5 });
+    } else if (q.t === "line" && q.kind === "thin") {
+      out.push({ x0: Math.min(q.a.x, q.b.x) - 0.5, y0: Math.min(q.a.y, q.b.y) - 0.5, x1: Math.max(q.a.x, q.b.x) + 0.5, y1: Math.max(q.a.y, q.b.y) + 0.5, edge: true });
+    }
+  }
+  return out;
+}
 const overlaps = (a: Box, b: Box) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
 
 /**
  * Hinweislinie schräg nach oben mit einer oder mehreren Textzeilen. Versucht
  * rechts/links und verschiedene Längen, damit sich Beschriftungen nicht überdecken.
  */
-function holeCallout(prim: Primitive[], c: Point, r: number, lines: string[], taken: Box[]): void {
+function holeCallout(prim: Primitive[], c: Point, r: number, lines: string[], taken: Box[], own?: Box): void {
   const tw = Math.max(...lines.map((l) => l.length)) * TEXT_H * 0.6;
   const th = lines.length * (TEXT_H + 1.2) + 1;
   let chosen: { u: Point; ext: number; box: Box; right: boolean } | null = null;
-  outer: for (const ext of [6, 14, 22, 30, 38]) {
-    for (const right of [true, false]) {
-      const u = { x: right ? Math.SQRT1_2 : -Math.SQRT1_2, y: -Math.SQRT1_2 };
+  // 1. Durchgang: keine Überdeckung mit Linien, Bohrungen und anderen Texten.
+  // 2. Durchgang: Konturlinien dürfen gekreuzt werden, Texte und Bohrungen nicht.
+  const strict = taken.filter((b) => b !== own);
+  const relaxed = strict.filter((b) => !b.edge);
+  pass: for (const obstacles of [strict, relaxed])
+  for (const ext of [6, 14, 22, 30, 38, 46, 54]) {
+    for (const [right, up] of [[true, true], [false, true], [true, false], [false, false]]) {
+      const u = { x: right ? Math.SQRT1_2 : -Math.SQRT1_2, y: up ? -Math.SQRT1_2 : Math.SQRT1_2 };
       const knee = { x: c.x + u.x * (r + ext), y: c.y + u.y * (r + ext) };
       const box = right
         ? { x0: knee.x - 1, y0: knee.y - th, x1: knee.x + tw + 2, y1: knee.y + 1 }
         : { x0: knee.x - tw - 2, y0: knee.y - th, x1: knee.x + 1, y1: knee.y + 1 };
-      if (!taken.some((b) => overlaps(b, box))) {
+      if (!obstacles.some((b) => overlaps(b, box))) {
         chosen = { u, ext, box, right };
-        break outer;
+        break pass;
       }
     }
   }
@@ -363,7 +457,7 @@ function titleBlock(prim: Primitive[], p: Project, o: Point, scale: number, stat
   field(1, 1, "Dicke", m.thickness !== null ? `${fmtNum(m.thickness)} mm` : missing, m.thickness === null);
   field(2, 1, "Maßstab", scaleLabel(scale));
   field(0, 2, "Allgemeintoleranz", m.generalTolerance || "nicht angegeben", !m.generalTolerance);
-  field(1, 2, "Maße", "in mm");
+  field(1, 2, "Maße", "in mm, Projektionsmethode 1");
   field(2, 2, "Blatt", `${p.sheet.format}, 1/1`);
   field(0, 3, "Erstellt von", m.author || "-");
   field(1, 3, "Datum", today);

@@ -1,0 +1,167 @@
+/**
+ * Weitere Ansichten auf dem Zeichnungsblatt.
+ *
+ * Die bearbeitete Ansicht ist die Draufsicht (Blick auf die Plattenfläche,
+ * Welt-x nach rechts, Welt-y nach oben). Die Platte hat die Dicke t in z-Richtung,
+ * die Oberseite liegt bei z = t. Bohrungen und Senkungen beginnen an der Oberseite.
+ *
+ * - `edgeView`: Vorder- bzw. Seitenansicht als Rechteck mit sichtbaren und
+ *   verdeckten Kanten (nur aus vorhandenen Angaben, nichts wird ergänzt).
+ * - `isoView`: kleine isometrische 3D-Ansicht, nur zur Veranschaulichung.
+ */
+import { signedArea } from "./geometry";
+import { threadNominal } from "./measure";
+import type { Hole } from "./model";
+import type { Primitive } from "./sheet";
+import type { Point } from "./viewport";
+
+const EPS = 1e-6;
+
+export interface EdgeViewInput {
+  /** Außenkontur in Weltkoordinaten */
+  contour: Point[];
+  holes: Hole[];
+  /** Plattendicke (mm) */
+  t: number;
+  /**
+   * Achse, die in der Ansicht waagrecht bzw. senkrecht abgebildet wird.
+   * Der Betrachter blickt entlang der jeweils anderen Achse aus negativer Richtung
+   * („x“: Blick von vorne, also aus −y; „y“: Blick von links, also aus −x).
+   */
+  axis: "x" | "y";
+  /** Abbildung (Lage entlang der Achse, Höhe z) -> Blattpunkt */
+  map: (u: number, z: number) => Point;
+}
+
+/** Kleinster Tiefenwert w der Kontur auf der Linie u = konstant (Infinity, wenn keine). */
+export function nearestDepth(contour: Point[], axis: "x" | "y", u: number): number {
+  const other = axis === "x" ? "y" : "x";
+  let best = Infinity;
+  for (let i = 0; i < contour.length; i++) {
+    const a = contour[i], b = contour[(i + 1) % contour.length];
+    const au = a[axis], bu = b[axis];
+    if (Math.abs(bu - au) < EPS) continue;
+    if ((u - au) * (u - bu) > 0) continue;
+    const w = a[other] + ((u - au) / (bu - au)) * (b[other] - a[other]);
+    best = Math.min(best, w);
+  }
+  return best;
+}
+
+export function edgeView(v: EdgeViewInput): Primitive[] {
+  const prim: Primitive[] = [];
+  const { contour, t, axis, map } = v;
+  const other = axis === "x" ? "y" : "x";
+  const us = contour.map((q) => q[axis]);
+  const uMin = Math.min(...us), uMax = Math.max(...us);
+  const line = (u0: number, z0: number, u1: number, z1: number, kind: "thick" | "hidden" | "center") =>
+    prim.push({ t: "line", a: map(u0, z0), b: map(u1, z1), kind });
+
+  // Umriss: Unter- und Oberseite sowie die beiden äußeren Kanten
+  prim.push({ t: "polygon", pts: [map(uMin, 0), map(uMax, 0), map(uMax, t), map(uMin, t)], kind: "thick" });
+
+  // Kanten an inneren Eckpunkten der Kontur (z. B. Absätze, Schrägen)
+  const groups = new Map<string, { u: number; visible: boolean }>();
+  for (const q of contour) {
+    const u = q[axis];
+    if (u - uMin < EPS || uMax - u < EPS) continue;
+    const front = Math.min(nearestDepth(contour, axis, u - 1e-4), nearestDepth(contour, axis, u + 1e-4));
+    const visible = q[other] <= front + 1e-3;
+    const key = u.toFixed(5);
+    const g = groups.get(key);
+    if (g) g.visible ||= visible;
+    else groups.set(key, { u, visible });
+  }
+  for (const g of groups.values()) line(g.u, 0, g.u, t, g.visible ? "thick" : "hidden");
+
+  // Bohrungen: immer verdeckt (liegen im Inneren der Platte)
+  for (const h of v.holes) {
+    const u0 = h.center[axis];
+    const r = h.diameter / 2;
+    const depth = h.depthType === "through" ? t : h.depth !== null ? Math.min(h.depth, t) : null;
+    const cb = h.counterbore && h.counterbore.diameter !== null && h.counterbore.depth !== null ? { R: h.counterbore.diameter / 2, d: Math.min(h.counterbore.depth, t) } : null;
+    const holeTop = cb ? t - cb.d : t;
+    if (cb) {
+      line(u0 - cb.R, t, u0 - cb.R, t - cb.d, "hidden");
+      line(u0 + cb.R, t, u0 + cb.R, t - cb.d, "hidden");
+      line(u0 - cb.R, t - cb.d, u0 + cb.R, t - cb.d, "hidden");
+    }
+    if (depth !== null && t - depth < holeTop) {
+      line(u0 - r, holeTop, u0 - r, t - depth, "hidden");
+      line(u0 + r, holeTop, u0 + r, t - depth, "hidden");
+      if (depth < t - EPS) line(u0 - r, t - depth, u0 + r, t - depth, "hidden");
+    }
+    // Gewinde: Nenndurchmesser bis zur Gewindetiefe (verdeckt)
+    const nom = h.thread ? threadNominal(h.thread.designation) : null;
+    if (nom !== null && nom > h.diameter) {
+      const td = h.depthType === "through" ? t : h.thread?.depth != null ? Math.min(h.thread.depth, t) : null;
+      if (td !== null && t - td < holeTop) {
+        line(u0 - nom / 2, holeTop, u0 - nom / 2, t - td, "hidden");
+        line(u0 + nom / 2, holeTop, u0 + nom / 2, t - td, "hidden");
+      }
+    }
+    const zEnd = depth !== null ? t - depth : 0;
+    line(u0, t + 2, u0, zEnd - 2, "center");
+  }
+  return prim;
+}
+
+/* ------------------------------------------------------------------ */
+
+export interface IsoBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** Isometrische Projektion; Betrachter vorne links oben (aus Richtung −x, −y, +z). */
+function iso(x: number, y: number, z: number): { sx: number; sy: number } {
+  return { sx: (x - y) * Math.cos(Math.PI / 6), sy: (x + y) * 0.5 + z };
+}
+
+export const ISO_COLORS = { top: "#e8ecf1", front: "#c5ccd6", side: "#a9b3c1", hole: "#3d4652", counterbore: "#6b7684" };
+
+export function isoView(contourIn: Point[], holes: Hole[], t: number, box: IsoBox): Primitive[] {
+  const prim: Primitive[] = [];
+  const contour = signedArea(contourIn) >= 0 ? contourIn : [...contourIn].reverse(); // gegen den Uhrzeigersinn
+  const all = contour.flatMap((q) => [iso(q.x, q.y, 0), iso(q.x, q.y, t)]);
+  const minX = Math.min(...all.map((p) => p.sx)), maxX = Math.max(...all.map((p) => p.sx));
+  const minY = Math.min(...all.map((p) => p.sy)), maxY = Math.max(...all.map((p) => p.sy));
+  const k = 0.9 * Math.min(box.w / Math.max(maxX - minX, EPS), box.h / Math.max(maxY - minY, EPS));
+  const mx = (minX + maxX) / 2, my = (minY + maxY) / 2;
+  const P = (x: number, y: number, z: number): Point => {
+    const s = iso(x, y, z);
+    return { x: box.x + box.w / 2 + (s.sx - mx) * k, y: box.y + box.h / 2 - (s.sy - my) * k };
+  };
+
+  // Sichtbare Seitenflächen (Außennormale zeigt zum Betrachter), von hinten nach vorne
+  const faces: { depth: number; pts: Point[]; fill: string }[] = [];
+  for (let i = 0; i < contour.length; i++) {
+    const a = contour[i], b = contour[(i + 1) % contour.length];
+    const dx = b.x - a.x, dy = b.y - a.y;
+    // Außennormale bei Kontur gegen den Uhrzeigersinn: (dy, −dx)
+    const nx = dy, ny = -dx;
+    if (-nx - ny <= EPS) continue;
+    faces.push({
+      depth: a.x + a.y + b.x + b.y,
+      pts: [P(a.x, a.y, 0), P(b.x, b.y, 0), P(b.x, b.y, t), P(a.x, a.y, t)],
+      fill: -ny >= -nx ? ISO_COLORS.front : ISO_COLORS.side,
+    });
+  }
+  faces.sort((f1, f2) => f2.depth - f1.depth);
+  for (const f of faces) prim.push({ t: "polygon", pts: f.pts, kind: "thin", fill: f.fill });
+
+  // Oberseite mit Bohrungen
+  prim.push({ t: "polygon", pts: contour.map((q) => P(q.x, q.y, t)), kind: "thin", fill: ISO_COLORS.top });
+  const ellipse = (c: Point, r: number) =>
+    Array.from({ length: 36 }, (_, i) => {
+      const a = (i / 36) * Math.PI * 2;
+      return P(c.x + r * Math.cos(a), c.y + r * Math.sin(a), t);
+    });
+  for (const h of holes) {
+    if (h.counterbore?.diameter) prim.push({ t: "polygon", pts: ellipse(h.center, h.counterbore.diameter / 2), kind: "thin", fill: ISO_COLORS.counterbore });
+    prim.push({ t: "polygon", pts: ellipse(h.center, h.diameter / 2), kind: "thin", fill: ISO_COLORS.hole });
+  }
+  return prim;
+}

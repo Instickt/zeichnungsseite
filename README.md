@@ -192,10 +192,16 @@ sich über „Neu“ oder das Löschen der Website-Daten im Browser entfernen.
 
 ## Grenzen und offene Punkte
 
-- Nur **eine Ansicht** eines ebenen Plattenteils: eine Außenkontur aus Geraden plus runde Bohrungen.
-- Nicht unterstützt: mehrere Ansichten, Schnitte, 3D, Bögen/Radien, Langlöcher, Kegelsenkungen,
+- Nur ebene Plattenteile: eine Außenkontur aus Geraden plus runde Bohrungen. Bearbeitet wird
+  immer die **Draufsicht**. Sobald die Dicke eingetragen ist, erzeugt das Blatt daraus
+  automatisch die **Vorderansicht** (darüber) und die **Seitenansicht von links** (rechts daneben)
+  nach Projektionsmethode 1, mit verdeckten Kanten als Strichlinien, sowie unten rechts eine
+  kleine **3D-Ansicht**. Die 3D-Ansicht dient nur der Veranschaulichung und ist nicht bemaßt.
+  Ohne Dicke gibt es keine Seitenansichten (die Dicke wird nie geschätzt). Bohrungsspitzen
+  (Bohrerspitzenwinkel) werden nicht gezeichnet, weil die App keinen Winkel annimmt.
+- Nicht unterstützt: frei wählbare Ansichten, Schnitte, Bögen/Radien, Langlöcher, Kegelsenkungen,
   Passungen, Form- und Lagetoleranzen, Oberflächenangaben, Baugruppen.
-- Bohrungen werden nur in der Draufsicht gezeigt; Tiefen, Senkungen und Gewinde stehen als
+- Bohrungen werden in der Draufsicht beschriftet; Tiefen, Senkungen und Gewinde stehen als
   Klartext an der Hinweislinie (z. B. „M8 Gewindetiefe 12“, „Flachsenkung Ø15 tief 9“). Diese
   Schreibweise ist an verbreitete Praxis angelehnt, aber nicht normgeprüft; ein Schnitt durch die
   Bohrung wird noch nicht erzeugt.
@@ -221,6 +227,7 @@ sich über „Neu“ oder das Löschen der Website-Daten im Browser entfernen.
 | `src/measure.ts`, `src/panel.ts` | Maße setzen, fehlende Angaben, Seitenleiste |
 | `src/recognize.ts` | lokale Skizzenerkennung |
 | `src/sheet.ts`, `src/sheetSvg.ts`, `src/status.ts` | Zeichnungsblatt, Bemaßung, Status |
+| `src/views.ts` | Vorder- und Seitenansicht, kleine 3D-Ansicht |
 | `src/watermark.ts`, `src/exporter.ts` | Wasserzeichen, PDF/SVG-Export und Prüfung |
 | `src/storage.ts` | Projektdatei und automatische Sicherung |
 | `betreiber.html`, `src/betreiber.ts` | Betreiber-Seite (nur lokal) |

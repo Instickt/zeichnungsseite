@@ -1,5 +1,5 @@
 /** Wandelt die Blatt-Primitive in ein SVG-Dokument (Einheit mm) um. */
-import { CENTER_DASH, LINE_WIDTH, type Primitive, type SheetResult } from "./sheet";
+import { LINE_WIDTH, dashOf, type Primitive, type SheetResult } from "./sheet";
 
 export const ARROW_LEN = 3;
 export const ARROW_HALF = 0.5;
@@ -12,14 +12,14 @@ const f = (n: number) => (Math.round(n * 1000) / 1000).toString();
 
 export function primitiveToSvg(p: Primitive): string {
   const stroke = (kind: keyof typeof LINE_WIDTH) =>
-    `stroke="#000" stroke-width="${LINE_WIDTH[kind]}" fill="none"${kind === "center" ? ` stroke-dasharray="${CENTER_DASH.join(" ")}"` : ""}`;
+    `stroke="#000" stroke-width="${LINE_WIDTH[kind]}" fill="none"${dashOf(kind).length ? ` stroke-dasharray="${dashOf(kind).join(" ")}"` : ""}`;
   switch (p.t) {
     case "line":
       return `<line x1="${f(p.a.x)}" y1="${f(p.a.y)}" x2="${f(p.b.x)}" y2="${f(p.b.y)}" ${stroke(p.kind)} stroke-linecap="round"/>`;
     case "polyline":
       return `<polyline points="${p.pts.map((q) => `${f(q.x)},${f(q.y)}`).join(" ")}" ${stroke(p.kind)} stroke-linecap="round"/>`;
     case "polygon":
-      return `<polygon points="${p.pts.map((q) => `${f(q.x)},${f(q.y)}`).join(" ")}" ${stroke(p.kind)} stroke-linejoin="round"/>`;
+      return `<polygon points="${p.pts.map((q) => `${f(q.x)},${f(q.y)}`).join(" ")}" ${stroke(p.kind).replace('fill="none"', `fill="${p.fill ?? "none"}"`)} stroke-linejoin="round"/>`;
     case "circle":
       return `<circle cx="${f(p.c.x)}" cy="${f(p.c.y)}" r="${f(p.r)}" ${stroke(p.kind)}/>`;
     case "rect":

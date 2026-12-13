@@ -9,7 +9,7 @@
  */
 import { GState, jsPDF } from "jspdf";
 import type { Project } from "./model";
-import { CENTER_DASH, LINE_WIDTH, buildSheet, type Primitive, type SheetResult } from "./sheet";
+import { LINE_WIDTH, buildSheet, dashOf, type Primitive, type SheetResult } from "./sheet";
 import { ARROW_HALF, ARROW_LEN, sheetToSvg } from "./sheetSvg";
 import { WatermarkError, placeWatermark, watermarkSvg, type Watermark } from "./watermark";
 
@@ -29,7 +29,7 @@ function hexToRgb(hex: string): [number, number, number] {
 function drawPrimitive(doc: jsPDF, p: Primitive): void {
   const stroke = (kind: keyof typeof LINE_WIDTH) => {
     doc.setLineWidth(LINE_WIDTH[kind]);
-    doc.setLineDashPattern(kind === "center" ? CENTER_DASH : [], 0);
+    doc.setLineDashPattern(dashOf(kind), 0);
     doc.setDrawColor(0, 0, 0);
   };
   switch (p.t) {
@@ -46,7 +46,8 @@ function drawPrimitive(doc: jsPDF, p: Primitive): void {
     case "polygon": {
       stroke(p.kind);
       const d = p.pts.slice(1).map((q, i) => [q.x - p.pts[i].x, q.y - p.pts[i].y]);
-      doc.lines(d, p.pts[0].x, p.pts[0].y, [1, 1], "S", true);
+      if (p.fill) doc.setFillColor(...hexToRgb(p.fill));
+      doc.lines(d, p.pts[0].x, p.pts[0].y, [1, 1], p.fill ? "FD" : "S", true);
       break;
     }
     case "circle":
