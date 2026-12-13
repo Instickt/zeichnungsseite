@@ -14,6 +14,8 @@ export type Item = Shape | SketchStroke;
 export class Editor {
   project: Project = emptyProject();
   selection: string | null = null;
+  /** Mehrfachauswahl (alle ausgewählten ids inkl. `selection`); leer = Einzelauswahl */
+  multi: string[] = [];
   private undoStack: { project: Project; label: string }[] = [];
   private redoStack: { project: Project; label: string }[] = [];
   private listeners = new Set<() => void>();
@@ -97,12 +99,46 @@ export class Editor {
     this.undoStack = [];
     this.redoStack = [];
     this.selection = null;
+    this.multi = [];
     this.notify();
   }
 
   select(id: string | null): void {
     this.selection = id;
+    this.multi = [];
     this.notify();
+  }
+
+  /** Mehrere Elemente auswählen; `primary` ist das zuletzt angeklickte. */
+  selectMany(ids: string[], primary: string | null = ids[0] ?? null): void {
+    const uniq = [...new Set(ids)];
+    this.selection = primary && uniq.includes(primary) ? primary : uniq[0] ?? null;
+    this.multi = uniq.length > 1 ? uniq : [];
+    this.notify();
+  }
+
+  /** Alle ausgewählten ids (Einzel- oder Mehrfachauswahl). */
+  selectedIds(): string[] {
+    return this.multi.length ? [...this.multi] : this.selection ? [this.selection] : [];
+  }
+
+  isSelected(id: string): boolean {
+    return this.multi.length ? this.multi.includes(id) : this.selection === id;
+  }
+
+  /** Gruppe, zu der ein Element gehört. */
+  groupOf(id: string | null): { id: string; members: string[] } | undefined {
+    if (!id) return undefined;
+    return (this.project.groups ?? []).find((g) => g.members.includes(id));
+  }
+
+  /** Antippen mit Umschalt/Strg: Element (bzw. seine Gruppe) zur Auswahl hinzufügen oder entfernen. */
+  toggleSelect(id: string): void {
+    const ids = this.groupOf(id)?.members ?? [id];
+    const cur = this.selectedIds();
+    const allIn = ids.every((x) => cur.includes(x));
+    const next = allIn ? cur.filter((x) => !ids.includes(x)) : [...cur, ...ids];
+    this.selectMany(next, allIn ? next.at(-1) ?? null : id);
   }
 
   findItem(id: string | null): Item | undefined {
@@ -111,11 +147,11 @@ export class Editor {
   }
 
   deleteSelected(): void {
-    const id = this.selection;
-    if (!id || !this.findItem(id)) return;
-    this.commit("Löschen", (p) => {
-      p.shapes = p.shapes.filter((s) => s.id !== id);
-      p.sketch = p.sketch.filter((s) => s.id !== id);
+    const ids = this.selectedIds().filter((id) => this.findItem(id));
+    if (!ids.length) return;
+    this.commit(ids.length > 1 ? `${ids.length} Elemente löschen` : "Löschen", (p) => {
+      p.shapes = p.shapes.filter((s) => !ids.includes(s.id));
+      p.sketch = p.sketch.filter((s) => !ids.includes(s.id));
     });
   }
 
@@ -173,6 +209,13 @@ export class Editor {
   }
 
   private validateSelection(): void {
-    if (this.selection && !this.findItem(this.selection)) this.selection = null;
+    // Gruppen bereinigen (gelöschte Mitglieder, Gruppen mit nur einem Element)
+    if (this.project.groups) {
+      const ids = new Set(this.project.shapes.map((s) => s.id));
+      this.project.groups = this.project.groups.map((g) => ({ ...g, members: g.members.filter((m) => ids.has(m)) })).filter((g) => g.members.length > 1);
+    }
+    this.multi = this.multi.filter((id) => this.findItem(id));
+    if (this.multi.length < 2) this.multi = [];
+    if (this.selection && !this.findItem(this.selection)) this.selection = this.multi[0] ?? null;
   }
 }

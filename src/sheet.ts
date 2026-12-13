@@ -251,7 +251,7 @@ function plateViews(prim: Primitive[], p: Project, area: Area): { scale: number;
   // Bohrungen selbst sind Hindernisse für Beschriftungen
   const holeBoxes: Box[] = holes.map((h) => {
     const c = T(h.center);
-    const rr = (Math.max(h.diameter, h.counterbore?.diameter ?? 0, (h.thread && threadNominal(h.thread.designation)) || 0) / 2) * scale + 0.8;
+    const rr = (Math.max(h.diameter, h.counterbore?.diameter ?? 0, h.countersink?.diameter ?? 0, (h.thread && threadNominal(h.thread.designation)) || 0) / 2) * scale + 0.8;
     return { x0: c.x - rr, y0: c.y - rr, x1: c.x + rr, y1: c.y + rr };
   });
   labelBoxes.push(...holeBoxes);
@@ -317,6 +317,11 @@ function plateViews(prim: Primitive[], p: Project, area: Area): { scale: number;
     if (h.counterbore?.diameter) {
       outerR = Math.max(outerR, (h.counterbore.diameter / 2) * scale);
       prim.push({ t: "circle", c, r: (h.counterbore.diameter / 2) * scale, kind: "thick" });
+    }
+    // Kegelsenkung: äußerer Senkkreis
+    if (h.countersink?.diameter) {
+      outerR = Math.max(outerR, (h.countersink.diameter / 2) * scale);
+      prim.push({ t: "circle", c, r: (h.countersink.diameter / 2) * scale, kind: "thick" });
     }
     // Gewinde (Draufsicht): Kernloch als breite Linie, Nenndurchmesser als schmaler Dreiviertelkreis
     const nom = h.thread ? threadNominal(h.thread.designation) : null;
@@ -632,6 +637,11 @@ export function holeCalloutLines(h: Hole, f: (mm: number) => string): string[] {
     const d = h.counterbore.diameter !== null ? ` Ø${f(h.counterbore.diameter)}` : "";
     const t = h.counterbore.depth !== null ? ` tief ${f(h.counterbore.depth)}` : "";
     lines.push(`Flachsenkung${d}${t}`);
+  }
+  if (h.countersink && (h.countersink.diameter !== null || h.countersink.angle !== null)) {
+    const d = h.countersink.diameter !== null ? ` Ø${f(h.countersink.diameter)}` : "";
+    const a = h.countersink.angle !== null ? ` × ${String(h.countersink.angle).replace(".", ",")}°` : "";
+    lines.push(`Kegelsenkung${d}${a}`);
   }
   return lines;
 }

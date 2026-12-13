@@ -94,11 +94,12 @@ export function parseProject(text: string): Project {
       if (!isNum(s.diameter) || s.diameter <= 0) throw new ProjectFileError(`${where}: Bohrung hat keinen gültigen Durchmesser.`);
       const pos = (v: unknown) => (isNum(v) && v > 0 ? v : null);
       const cb = isObj(s.counterbore) ? { diameter: pos(s.counterbore.diameter), depth: pos(s.counterbore.depth) } : null;
+      const cs = isObj(s.countersink) ? { diameter: pos(s.countersink.diameter), angle: isNum(s.countersink.angle) && s.countersink.angle > 0 && s.countersink.angle < 180 ? s.countersink.angle : null } : null;
       const th = isObj(s.thread) ? { designation: typeof s.thread.designation === "string" ? s.thread.designation : "", depth: pos(s.thread.depth) } : null;
       return {
         id: id(s.id, where), kind: "hole", origin, center: point(s.center, where), diameter: s.diameter,
         diameterStatus: status(s.diameterStatus), positionStatus: status(s.positionStatus),
-        depthType: s.depthType === "blind" ? "blind" : "through", depth: pos(s.depth), counterbore: cb, thread: th, ...extra,
+        depthType: s.depthType === "blind" ? "blind" : "through", depth: pos(s.depth), counterbore: cb, countersink: cs, thread: th, ...extra,
       };
     }
     if (s.kind === "notch") {
@@ -153,6 +154,13 @@ export function parseProject(text: string): Project {
     format: sheet.format === "A3" ? "A3" : "A4",
     scale: isNum(sheet.scale) && sheet.scale > 0 ? sheet.scale : null,
   };
+  const shapeIds = new Set(p.shapes.map((s) => s.id));
+  p.groups = Array.isArray(raw.groups)
+    ? raw.groups
+        .filter(isObj)
+        .map((g, i) => ({ id: typeof g.id === "string" ? g.id : `g${i}`, members: Array.isArray(g.members) ? g.members.filter((m: unknown): m is string => typeof m === "string" && shapeIds.has(m)) : [] }))
+        .filter((g) => g.members.length > 1)
+    : [];
   const rv = raw.review;
   p.review = isObj(rv) && typeof rv.by === "string" && typeof rv.date === "string" && typeof rv.fingerprint === "string" ? { by: rv.by, date: rv.date, fingerprint: rv.fingerprint } : null;
   return p;

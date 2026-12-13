@@ -2,6 +2,7 @@
  * Maße: Ablesen, exakt setzen und Prüfen auf fehlende Angaben.
  * Alle Werte in mm. Reine Logik ohne Oberfläche – dadurch automatisch testbar.
  */
+import { contourProblems } from "./transform";
 import { cornerIssues } from "./corners";
 import { dist, roundTo, signedArea } from "./geometry";
 import { edgeCount, edgeEnds, slotLength, type PlateStep, type Contour, type Hole, type HoleTemplate, type Notch, type Project, type Slot } from "./model";
@@ -138,13 +139,14 @@ export function setHoleDiameter(h: Hole, d: number): { ok: boolean; error?: stri
 export function setHoleType(h: Hole, t: HoleTemplate): void {
   h.depthType = t.depthType;
   if (t.depthType === "through") h.depth = null;
-  h.counterbore = t.counterbore ? (h.counterbore ?? { diameter: null, depth: null }) : null;
+  h.counterbore = t.counterbore && !t.countersink ? (h.counterbore ?? { diameter: null, depth: null }) : null;
+  h.countersink = t.countersink ? (h.countersink ?? { diameter: null, angle: null }) : null;
   h.thread = t.thread ? (h.thread ?? { designation: "", depth: null }) : null;
   if (h.thread && t.depthType === "through") h.thread.depth = null;
 }
 
 export function holeTemplateOf(h: Hole): HoleTemplate {
-  return { depthType: h.depthType, counterbore: !!h.counterbore, thread: !!h.thread };
+  return { depthType: h.depthType, counterbore: !!h.counterbore, countersink: !!h.countersink, thread: !!h.thread };
 }
 
 /** Nenndurchmesser aus einer metrischen Gewindebezeichnung („M8“, „M10x1,25“). Sonst null. */
@@ -224,6 +226,9 @@ export function findIssues(p: Project, fmt: (mm: number) => string): Issue[] {
     for (const ci of cornerIssues(outer)) issues.push({ level: ci.level, text: ci.text, target: outer.id, field: `corner-${ci.index}` });
   }
 
+  // Konturprüfung: offen, Selbstüberschneidung, sich schneidende Konturen
+  for (const cp of contourProblems(p)) issues.push({ level: "warning", text: cp.text, target: cp.target });
+
   const holes = p.shapes.filter((s): s is Hole => s.kind === "hole" && s.origin === "user");
   holes.forEach((h, n) => {
     const name = `Bohrung ${n + 1}`;
@@ -233,6 +238,12 @@ export function findIssues(p: Project, fmt: (mm: number) => string): Issue[] {
     if (h.depthType === "blind") {
       if (h.depth === null) issues.push({ level: "missing", text: `${name}: Bohrtiefe des Sacklochs fehlt`, target: h.id, field: "hole-depth" });
       else if (t !== null && h.depth >= t - EPS) issues.push({ level: "warning", text: `${name}: Bohrtiefe ist nicht kleiner als die Plattendicke – ist eine Durchgangsbohrung gemeint?`, target: h.id, field: "hole-depth" });
+    }
+    if (h.countersink) {
+      const cs = h.countersink;
+      if (cs.diameter === null) issues.push({ level: "missing", text: `${name}: Durchmesser der Kegelsenkung fehlt`, target: h.id, field: "cs-d" });
+      else if (cs.diameter <= h.diameter + EPS) issues.push({ level: "warning", text: `${name}: Kegelsenkung muss größer sein als die Bohrung`, target: h.id, field: "cs-d" });
+      if (cs.angle === null) issues.push({ level: "missing", text: `${name}: Senkwinkel der Kegelsenkung fehlt`, target: h.id, field: "cs-angle" });
     }
     if (h.counterbore) {
       const cb = h.counterbore;

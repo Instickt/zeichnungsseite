@@ -101,3 +101,25 @@ describe("Bohrungsarten", () => {
     expect(back.thread).toBeNull();
   });
 });
+
+describe("Kegelsenkung", () => {
+  it("fehlende Werte werden gemeldet, nichts ergänzt; Beschriftung und Speichern", () => {
+    const p = emptyProject();
+    p.meta.thickness = 10;
+    p.shapes.push(makeContour([{ x: 0, y: 0 }, { x: 80, y: 0 }, { x: 80, y: 40 }, { x: 0, y: 40 }], true));
+    const h = makeHole({ x: 20, y: 20 }, 9);
+    p.shapes.push(h);
+    setHoleType(h, { depthType: "through", counterbore: true, countersink: true, thread: false });
+    expect(h.counterbore).toBeNull();
+    expect(h.countersink).toEqual({ diameter: null, angle: null });
+    const texts = findIssues(p, (mm) => `${mm}`).map((i) => i.text).join(" | ");
+    expect(texts).toMatch(/Durchmesser der Kegelsenkung fehlt/);
+    expect(texts).toMatch(/Senkwinkel der Kegelsenkung fehlt/);
+    h.countersink = { diameter: 18, angle: 90 };
+    h.diameterStatus = "confirmed";
+    expect(holeCalloutLines(h, fmtNum).join(" ")).toContain("Kegelsenkung Ø18 × 90°");
+    const back = parseProject(serializeProject(p)).shapes.find((s) => s.kind === "hole") as Hole;
+    expect(back.countersink).toEqual({ diameter: 18, angle: 90 });
+    expect(buildSheet(p, "x").primitives.length).toBeGreaterThan(0);
+  });
+});

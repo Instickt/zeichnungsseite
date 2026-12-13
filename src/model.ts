@@ -68,6 +68,14 @@ export interface Counterbore {
   depth: number | null;
 }
 
+/** Kegelsenkung (z. B. für Senkschrauben). Werte nur vom Nutzer; null = fehlt. */
+export interface Countersink {
+  /** äußerer Senkdurchmesser an der Oberfläche */
+  diameter: number | null;
+  /** Senkwinkel (Spitzenwinkel) in Grad */
+  angle: number | null;
+}
+
 /** Gewinde. Bezeichnung wie vom Nutzer eingegeben (z. B. „M8“); wird nicht aus Tabellen ergänzt. */
 export interface Thread {
   designation: string;
@@ -79,6 +87,8 @@ export interface Thread {
 export interface HoleTemplate {
   depthType: HoleDepthType;
   counterbore: boolean;
+  /** Kegelsenkung (schließt Flachsenkung aus) */
+  countersink?: boolean;
   thread: boolean;
 }
 
@@ -95,6 +105,7 @@ export interface Hole extends SuggestionInfo {
   /** Bohrtiefe bei Sackloch in mm (vom Nutzer); null = fehlt */
   depth: number | null;
   counterbore: Counterbore | null;
+  countersink: Countersink | null;
   thread: Thread | null;
 }
 
@@ -103,9 +114,10 @@ export const HOLE_TYPE_LABEL: Record<HoleDepthType, string> = {
   blind: "Sacklochbohrung",
 };
 
-export function holeKindLabel(h: Pick<Hole, "depthType" | "counterbore" | "thread">): string {
+export function holeKindLabel(h: Pick<Hole, "depthType" | "counterbore" | "thread"> & { countersink?: Countersink | null }): string {
   const parts: string[] = [h.thread ? (h.depthType === "blind" ? "Gewinde-Sackloch" : "Durchgangsgewinde") : HOLE_TYPE_LABEL[h.depthType]];
   if (h.counterbore) parts.push("mit Flachsenkung");
+  if (h.countersink) parts.push("mit Kegelsenkung");
   return parts.join(" ");
 }
 
@@ -307,6 +319,13 @@ export interface Project {
   shapes: Shape[];
   sheet: SheetSettings;
   review: Review | null;
+  /** Gruppen von Elementen (werden gemeinsam ausgewählt und bearbeitet) */
+  groups?: ShapeGroup[];
+}
+
+export interface ShapeGroup {
+  id: string;
+  members: string[];
 }
 
 export function emptyProject(): Project {
@@ -320,6 +339,7 @@ export function emptyProject(): Project {
     shapes: [],
     sheet: { format: "A4", scale: null },
     review: null,
+    groups: [],
   };
 }
 
@@ -355,6 +375,7 @@ export function makeHole(center: Point, diameter: number, origin: Origin = "user
     depthType: template.depthType,
     depth: null,
     counterbore: template.counterbore ? { diameter: null, depth: null } : null,
+    countersink: template.countersink ? { diameter: null, angle: null } : null,
     thread: template.thread ? { designation: "", depth: null } : null,
   };
 }

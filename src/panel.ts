@@ -3,13 +3,14 @@
  * die Liste „Fehlende Angaben“. Alle Eingaben laufen über den Editor (Rückgängig möglich).
  */
 import type { Editor } from "./editor";
-import { edgeLength, findIssues, holeOffset, setSlotPosition, slotOffset, holeTemplateOf, setEdgeLength, setHoleDiameter, setHolePosition, setHoleType, threadNominal, type Issue } from "./measure";
+import { edgeLength, findIssues, holeOffset, outerContour, referencePoint, setSlotPosition, slotOffset, holeTemplateOf, setEdgeLength, setHoleDiameter, setHolePosition, setHoleType, threadNominal, type Issue } from "./measure";
 import { makeBore } from "./shaft";
 import { makeShaftSegment, type PlateStep, CORNER_LABEL, NOTCH_SIDE_LABEL, edgeCount, type Notch, type NotchSide, holeKindLabel, slotLength, type Contour, type Corner, type Hole, type HoleDepthType, type HoleTemplate, type Slot } from "./model";
 import { SLOT_DEPTH_LABEL, isSlotAxisAligned, setSlotLength, setSlotWidth } from "./slot";
 import { cornerAt } from "./corners";
 import { formatLength, fromMm, parseLength, type Unit } from "./units";
 import { RecentList } from "./recent";
+import { editSection, selectionSummary } from "./editPanel";
 
 export interface PanelEnv {
   editor: Editor;
@@ -76,6 +77,7 @@ export class Panel {
     this.selectionHost.replaceChildren();
     this.renderShaft();
     if (editor.project.part === "shaft") { /* Welle: Platten-Elemente werden nicht bearbeitet */ }
+    else if (editor.multi.length > 1) this.selectionHost.append(selectionSummary(this.env));
     else if (item && item.kind !== "stroke" && item.kind !== "slot" && item.kind !== "notch" && item.kind !== "step" && item.origin === "suggestion") this.selectionHost.append(this.suggestionSection(item));
     else if (item?.kind !== "slot" && item?.kind !== "notch" && item?.kind !== "step" && this.env.isSlotTool()) this.selectionHost.append(this.slotTypeSection());
     else if (item?.kind === "notch") this.selectionHost.append(this.notchSection(item));
@@ -88,6 +90,10 @@ export class Panel {
       this.selectionHost.append(h("section", { class: "panel-section" },
         h("h2", { text: "Skizzenstrich" }),
         h("p", { text: "Teil der ursprünglichen Skizze. Er wird nicht verändert und erscheint nicht in der technischen Zeichnung." })));
+    }
+    if (item && item.kind !== "stroke" && item.origin !== "suggestion") {
+      const ed = editSection(this.env);
+      if (ed) this.selectionHost.append(ed);
     }
     this.issuesHost.replaceChildren(this.issuesSection());
     // Teiledaten nur bei Einheitenwechsel neu aufbauen, sonst nur Werte aktualisieren –
@@ -552,9 +558,54 @@ export class Panel {
       h("div", { class: "edge-row" }, h("label", { for: "hole-x", text: "Abstand von links" }), xIn, h("span", { class: "unit", text: unit }), statusBadge(hole.positionStatus)),
       h("div", { class: "edge-row" }, h("label", { for: "hole-y", text: "Abstand von unten" }), yIn, h("span", { class: "unit", text: unit })),
       pActions, pErr));
+    sec.append(this.edgeDistanceBlock(hole));
     sec.append(...this.holeDetailFields(hole));
     return sec;
   }
+
+  /** Kantenabstände (Mitte bis Rand des Teils) – optional auch von rechts bzw. oben eingeben. */
+  private edgeDistanceBlock(hole: Hole): HTMLElement {
+    const unit = this.env.getUnit();
+    const { editor } = this.env;
+    const oc = outerContour(editor.project);
+    const d = h("details", { class: "edit-group", id: "hole-edges" });
+    if (this.edgesOpen) d.open = true;
+    d.addEventListener("toggle", () => (this.edgesOpen = d.open));
+    d.append(h("summary", { text: "Kantenabstände (optional)" }));
+    if (!oc) {
+      d.append(h("p", { class: "help", text: "Erst mit einer geschlossenen Außenkontur verfügbar." }));
+      return d;
+    }
+    const xs = oc.points.map((q) => q.x), ys = oc.points.map((q) => q.y);
+    const box = { minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) };
+    const r = hole.diameter / 2;
+    const dist = { links: hole.center.x - box.minX, rechts: box.maxX - hole.center.x, unten: hole.center.y - box.minY, oben: box.maxY - hole.center.y };
+    const pre = hole.positionStatus === "confirmed" ? "" : "≈ ";
+    d.append(h("p", { class: "help", text: `Mitte bis Rand: links ${pre}${formatLength(dist.links, unit)}, rechts ${pre}${formatLength(dist.rechts, unit)}, unten ${pre}${formatLength(dist.unten, unit)}, oben ${pre}${formatLength(dist.oben, unit)}. Kleinster Reststeg (Bohrungsrand bis Kante): ${pre}${formatLength(Math.min(dist.links, dist.rechts, dist.unten, dist.oben) - r, unit)}.` }));
+    const rIn = h("input", { id: "hole-right", inputmode: "decimal", autocomplete: "off", placeholder: `${pre}${num(dist.rechts, unit)}` });
+    const tIn = h("input", { id: "hole-top", inputmode: "decimal", autocomplete: "off", placeholder: `${pre}${num(dist.oben, unit)}` });
+    const err = h("div", { class: "field-error", role: "alert" });
+    const apply = () => {
+      const p = editor.project;
+      const ref = referencePoint(p);
+      let x = hole.center.x - ref.x, y = hole.center.y - ref.y;
+      if (rIn.value.trim()) { const v = parseLength(rIn.value, unit); if (!v.ok) return void (err.textContent = `Abstand von rechts: ${v.error}`); x = box.maxX - v.mm - ref.x; }
+      if (tIn.value.trim()) { const v = parseLength(tIn.value, unit); if (!v.ok) return void (err.textContent = `Abstand von oben: ${v.error}`); y = box.maxY - v.mm - ref.y; }
+      if (!rIn.value.trim() && !tIn.value.trim()) return void (err.textContent = "Bitte mindestens einen Abstand eingeben.");
+      editor.commit("Lage über Kantenabstand setzen", (q) => setHolePosition(q, q.shapes.find((s) => s.id === hole.id) as Hole, x, y));
+    };
+    for (const el of [rIn, tIn]) el.addEventListener("keydown", (e) => e.key === "Enter" && apply());
+    const b = h("button", { type: "button", id: "hole-edges-set", text: "Mit diesen Abständen setzen" });
+    b.addEventListener("click", apply);
+    d.append(
+      h("div", { class: "edge-row" }, h("label", { for: "hole-right", text: "Abstand von rechts" }), rIn, h("span", { class: "unit", text: unit })),
+      h("div", { class: "edge-row" }, h("label", { for: "hole-top", text: "Abstand von oben" }), tIn, h("span", { class: "unit", text: unit })),
+      h("p", { class: "help", text: "Leeres Feld = bisheriger Wert bleibt. In der Zeichnung wird die Lage weiterhin von links unten bemaßt." }),
+      h("div", { class: "edge-actions" }, b), err);
+    return d;
+  }
+
+  private edgesOpen = false;
 
   /** Auswahl der Bohrungsart (Durchgang/Sackloch, Flachsenkung, Gewinde). */
   private holeTypeSection(t: HoleTemplate, onChange: (t: HoleTemplate) => void, title: string, help: string, compact = false): HTMLElement {
@@ -568,17 +619,24 @@ export class Panel {
       inp.addEventListener("change", () => onChange({ ...t, depthType: value }));
       return h("label", { class: "choice", for: id }, inp, h("span", {}, h("strong", { text: label }), h("small", { text: desc })));
     };
-    const check = (key: "counterbore" | "thread", label: string, desc: string) => {
+    const check = (key: "counterbore" | "countersink" | "thread", label: string, desc: string) => {
       const id = `ht-${compact ? "sel" : "new"}-${key}`;
       const inp = h("input", { type: "checkbox", id });
-      inp.checked = t[key];
-      inp.addEventListener("change", () => onChange({ ...t, [key]: inp.checked }));
+      inp.checked = !!t[key];
+      inp.addEventListener("change", () => {
+        const next = { ...t, [key]: inp.checked };
+        // Flach- und Kegelsenkung schließen sich aus
+        if (inp.checked && key === "counterbore") next.countersink = false;
+        if (inp.checked && key === "countersink") next.counterbore = false;
+        onChange(next);
+      });
       return h("label", { class: "choice", for: id }, inp, h("span", {}, h("strong", { text: label }), h("small", { text: desc })));
     };
     box.append(
       radio("through", "Durchgangsbohrung", "geht durch die ganze Platte"),
       radio("blind", "Sacklochbohrung", "endet in der Platte, Tiefe nötig"),
       check("counterbore", "Flachsenkung", "zylindrische Senkung, z. B. für Zylinderschrauben"),
+      check("countersink", "Kegelsenkung", "kegelige Senkung, z. B. für Senkschrauben"),
       check("thread", "Gewinde", "Innengewinde, z. B. M8"),
     );
     return box;
@@ -626,6 +684,34 @@ export class Panel {
       out.push(h("h3", { class: "sub-h", text: "Flachsenkung" }));
       out.push(lengthField("cb-d", "Senkung Ø", (hh) => hh.counterbore!.diameter, (hh, v) => (hh.counterbore!.diameter = v)));
       out.push(lengthField("cb-depth", "Senktiefe", (hh) => hh.counterbore!.depth, (hh, v) => (hh.counterbore!.depth = v), "Maße der Senkung bitte z. B. aus der Schraubentabelle übernehmen – die App schlägt keine Werte vor."));
+    }
+    if (hole.countersink) {
+      out.push(h("h3", { class: "sub-h", text: "Kegelsenkung" }));
+      out.push(lengthField("cs-d", "Senkung Ø", (hh) => hh.countersink!.diameter, (hh, v) => (hh.countersink!.diameter = v), "Äußerer Durchmesser an der Oberfläche, z. B. aus der Schraubentabelle – die App schlägt keine Werte vor."));
+      const ang = hole.countersink.angle;
+      const aIn = h("input", { id: "cs-angle", inputmode: "decimal", autocomplete: "off", placeholder: "fehlt" });
+      if (ang !== null) aIn.value = String(ang).replace(".", ",");
+      const aErr = h("div", { class: "field-error", role: "alert" });
+      const setAngle = (v: number | null) => editor.commit(v === null ? "Senkwinkel entfernen" : `Senkwinkel = ${v}°`, (p) => ((p.shapes.find((x) => x.id === hole.id) as Hole).countersink!.angle = v));
+      const commitAngle = () => {
+        const raw = aIn.value.trim().replace(",", ".");
+        if (raw === "") { if (ang !== null) setAngle(null); return; }
+        const v = Number(raw);
+        if (!(v > 0 && v < 180)) return void (aErr.textContent = "Bitte einen Winkel zwischen 0° und 180° eingeben.");
+        if (v !== ang) setAngle(v);
+      };
+      aIn.addEventListener("change", commitAngle);
+      aIn.addEventListener("keydown", (e) => e.key === "Enter" && commitAngle());
+      const quick = h("div", { class: "edge-actions" });
+      for (const v of [90, 120]) {
+        const b = h("button", { type: "button", id: `cs-angle-${v}`, text: `${v}°` });
+        b.addEventListener("click", () => setAngle(v));
+        quick.append(b);
+      }
+      out.push(h("div", { class: "edge-item" + (ang !== null ? " is-confirmed" : "") },
+        h("div", { class: "edge-row" }, h("label", { for: "cs-angle", text: "Senkwinkel" }), aIn, h("span", { class: "unit", text: "°" }),
+          ang !== null ? h("span", { class: "badge badge-ok", text: "bestätigt" }) : h("span", { class: "badge badge-missing", text: "fehlt" })),
+        quick, h("p", { class: "help", text: "Spitzenwinkel der Senkung. Die Knöpfe setzen nur den gewählten Wert, nichts wird automatisch angenommen." }), aErr));
     }
     if (hole.thread) {
       out.push(h("h3", { class: "sub-h", text: "Gewinde" }));
