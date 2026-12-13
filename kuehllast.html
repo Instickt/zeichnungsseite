@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content="Kühllast-Abschätzung für Klima- und Lüftungsbetriebe – erste Orientierung im Browser, ohne Konto, Daten bleiben auf deinem Gerät." />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <title>Zeichnungsseite – Kühllast</title>
+  </head>
+  <body class="kl-app">
+    <nav class="areas" aria-label="Bereiche">
+      <span class="brand"><span>Zeichnungsseite</span></span>
+      <a href="./index.html" class="area" id="area-drawing">Zeichnung</a>
+      <a href="./planung.html" class="area" id="area-plan">Leitungsplanung</a>
+      <a href="./kuehllast.html" class="area" id="area-cooling" aria-current="page">Kühllast</a>
+    </nav>
+    <header class="toolbar" role="toolbar" aria-label="Werkzeuge">
+      <div class="group" role="group" aria-label="Datei">
+        <button type="button" id="kl-new" title="Neue, leere Berechnung">Neu</button>
+        <button type="button" id="kl-open" title="Gespeicherte Berechnung (.kuehllast.json) öffnen">Öffnen</button>
+        <button type="button" id="kl-save" title="Eingaben und Ergebnis als Datei auf diesem Gerät speichern">Speichern</button>
+        <input type="file" id="kl-file" accept=".json,application/json" hidden />
+      </div>
+      <div class="group" role="group" aria-label="Berechnen">
+        <button type="button" id="kl-calc" class="primary">Kühllast berechnen</button>
+      </div>
+      <div class="group toolbar-end" role="group" aria-label="Ausgabe">
+        <button type="button" id="kl-html" title="Übersichtlichen Bericht als HTML-Datei speichern (mit Wasserzeichen)">Bericht</button>
+        <button type="button" id="kl-pdf" class="primary" title="Bericht als PDF speichern (mit Wasserzeichen)">PDF</button>
+      </div>
+      <span id="kl-status" class="kl-status" role="status"></span>
+    </header>
+    <main class="kl-main">
+      <div id="kl-form" class="kl-form" aria-label="Eingaben"></div>
+      <aside id="kl-result" class="kl-result" aria-label="Ergebnis" aria-live="polite"></aside>
+    </main>
+    <div id="kl-toast" class="toast" role="status" aria-live="polite" hidden></div>
+    <script type="module" src="/src/kuehllast/main.ts"></script>
+  </body>
+</html>

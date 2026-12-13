@@ -377,3 +377,6 @@ body:not(.part-shaft) .shaft-only { display: none !important; }
 .sh-quick { display: flex; gap: 0.25rem; margin-top: 0.2rem; }
 .sh-quick button { min-height: 1.9rem; padding: 0 0.5rem; font-size: 0.8rem; }
 .shaft-bore { fill: none; stroke: #5c636d; stroke-width: 1.2; stroke-dasharray: 6 4; }
+/* Link, der wie ein Werkzeugknopf aussieht (z. B. „Kühllast berechnen“ in der Leitungsplanung) */
+.toolbar .group > a.button-link { display: inline-flex; align-items: center; min-height: 2.5rem; padding: 0 0.7rem; border-radius: 7px; color: var(--text); text-decoration: none; font-size: 0.93rem; white-space: nowrap; }
+.toolbar .group > a.button-link:hover { background: var(--surface); box-shadow: var(--shadow); }

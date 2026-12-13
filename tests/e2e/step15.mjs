@@ -32,6 +32,8 @@ const wg = e.find((x) => x.type === "device");
 R.check("Wandgerät gesetzt mit Bezeichnung WG 1, Maße offen", wg?.kind === "wandgeraet" && wg.label === "WG 1" && wg.width === null && wg.mountHeight === null, JSON.stringify(wg));
 R.check("Symbol ohne Maße gestrichelt", await page.evaluate(() => document.querySelector(".pl-device rect:not(.pl-sel-halo-fill)")?.getAttribute("stroke-dasharray") === "5 3"));
 R.check("Hinweis: keine Kondensatleitung", (await panel()).includes("WG 1: noch keine Kondensatleitung"));
+R.check("Nach dem Setzen wieder „Auswahl“", (await page.getAttribute('[data-ptool="select"]', "aria-pressed")) === "true");
+await page.click('[data-ptool="device"]'); // Werkzeug für das zweite Gerät erneut wählen
 await click(0.3, 0.55);
 e = await els();
 R.check("Zweites Wandgerät heißt WG 2", e.filter((x) => x.type === "device").map((d) => d.label).join(",") === "WG 1,WG 2");

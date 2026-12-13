@@ -172,6 +172,17 @@ Foto-Blatt). Stand jetzt:
   das passende Feld. Er ergänzt keine Werte, ersetzt keine Fachplanung und erklärt den Plan nie für
   geprüft. Ein KI-Chat mit einem externen Dienst ist bewusst **nicht** eingebaut (siehe Grenzen).
 
+## Kühllast (erste Orientierung)
+
+Eigener Bereich **Kühllast** (`kuehllast.html`), erreichbar über die Kopfleiste und über den Knopf **„Kühllast berechnen“** in der Leitungsplanung.
+
+- **Pflichtangaben** (deutlich markiert): Raumfläche, Raumhöhe, Ausrichtung der Außenflächen, Fenster (Richtung, Anzahl, Breite × Höhe), Sonnenschutz ja/nein, Anzahl Personen. Damit ist bereits eine Berechnung möglich.
+- **Optionale Angaben** in aufklappbaren Gruppen: Raumvolumen (sonst Fläche × Höhe), Raumname, Nutzung, Standort/Breitengrad, Verglasung (g-Wert), U-Wert der Fenster, Art des Sonnenschutzes (F_C), Wände/Dach/Decke/Nachbarräume mit Fläche und U-Wert, Aufenthaltsdauer, Geräte, Beleuchtung, sonstige Wärmequellen, Lüftung, Raum- und Außentemperatur, Luftfeuchte, Nutzungszeiten, Zuschlag. Fehlende Angaben werden nicht abgefragt, sondern im Ergebnis mit „ergänzen“ angeboten.
+- **Ergebnis**: Kühllast des Raums (trocken + feucht) und daraus die erforderliche Kühlleistung in kW (nur mit einem selbst gewählten Zuschlag, sonst gleich). Getrennt davon ein Hinweis, warum das nicht die Nennleistung eines Klimageräts ist. Dazu Lastanteile mit Rechenweg, verwendete Annahmen mit Quelle, fehlende Angaben, Einschätzung der Ergebnisqualität (Erste Orientierung / Verfeinert / Weitgehend vollständig).
+- **Speichern/Export**: Eingaben und Ergebnis als `.kuehllast.json`, Bericht als HTML und als PDF – beide mit Betreiber-Wasserzeichen, das in der fertigen Datei geprüft wird. Autospeicher nur im Browser.
+
+**Verfahren und VDI 2078:** Aktuell ist VDI 2078:2015-06. Sie verlangt ein dynamisches Verfahren (Rechenkern VDI 6007 Blatt 1) und für Software ein Validierungsverfahren. Dieses Werkzeug ist **nicht** danach geprüft oder validiert und behauptet keine Normkonformität. Es rechnet vereinfacht: Sonne bei klarem Himmel (Meinel-Formel, Luftmasse nach Kasten & Young, Diffusanteil 10 %, Bodenreflexion 0,2 als Annahme), stundenweise über den 21. Mai bis 21. September; keine Speicherwirkung der Bauteile; Wärmedurchgang mit fester Temperaturdifferenz ohne Sonnenerwärmung der Außenflächen; Lüftung nur trocken. Alle Quellen stehen im Ergebnis und im Bericht.
+
 ## Einrichten und starten
 
 Voraussetzung: [Node.js](https://nodejs.org/) Version 22 (enthält `npm`).
