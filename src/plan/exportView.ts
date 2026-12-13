@@ -61,6 +61,7 @@ export function setupExportDialog(env: ExportEnv): { open: () => void } {
       check("pl-exp-bg", "Hallenplan/Foto mitdrucken", opts.background, (v) => (opts.background = v)),
       check("pl-exp-legend", "Legende", opts.legend, (v) => (opts.legend = v)),
       check("pl-exp-bom", "Stückliste als weitere Seite(n) (nur PDF)", opts.bom, (v) => (opts.bom = v)),
+      ...(env.editor.project.assembly.steps.length ? [check("pl-exp-asm", "Montageplan als weitere Seite(n) (nur PDF)", !!opts.assembly, (v) => (opts.assembly = v))] : []),
       info,
       h("p", { class: "help", text: "Ausgeblendete Ebenen werden nicht gedruckt. Jede Datei erhält das Wasserzeichen des Betreibers. Der Export entsteht auf diesem Gerät, nichts wird hochgeladen." }),
     );

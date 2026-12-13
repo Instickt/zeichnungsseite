@@ -12,6 +12,7 @@ import { drawWatermarkOnPdf, verifyPdfWatermark } from "../exporter";
 import { Viewport, type Point } from "../viewport";
 import { WatermarkError, placeWatermark, type Watermark } from "../watermark";
 import { STATUS_LABEL, computeBom, formatQty } from "./bom";
+import { crewText, period } from "./assembly";
 import { drawElement, type DrawCtx } from "./draw";
 import { handlesOf, legendEntries, type LegendEntry } from "./elements";
 import { layerOf, type PlanElement, type PlanPage, type PlanProject } from "./model";
@@ -35,6 +36,8 @@ export interface PlanExportOptions {
   legend: boolean;
   /** Stückliste als weitere Seite(n) im PDF */
   bom: boolean;
+  /** Montageplan als weitere Seite(n) im PDF */
+  assembly?: boolean;
 }
 
 export interface PlanSheet {
@@ -327,6 +330,7 @@ export async function exportPlanPdf(p: PlanProject, page: PlanPage, assets: Reco
   doc.setProperties({ title: `${p.meta.name || "Planung"} – ${page.name}`, creator: "Zeichnungsseite", subject: "Planungsunterlage, nicht geprüft und nicht verbindlich" });
   doc.addImage(c.toDataURL("image/jpeg", 0.92), "JPEG", 0, 0, sheet.width, sheet.height, undefined, "FAST");
   drawWatermarkOnPdf(doc, sheet.width, sheet.height, wm);
+  if (o.assembly && p.assembly.steps.length) assemblyPages(doc, p, wm, today);
   if (o.bom) bomPages(doc, p, wm, today);
   const bytes = new Uint8Array(doc.output("arraybuffer"));
   const problems = verifyPlanPdf(bytes, wm);
@@ -412,4 +416,71 @@ function bomPages(doc: jsPDF, p: PlanProject, wm: Watermark, today: string): voi
     y += 1.5;
   });
   if (!rows.length) doc.text("Keine Positionen.", x0, y);
+}
+
+/** Montageplan als Tabelle auf A4-Seiten (quer), jede mit Wasserzeichen. */
+function assemblyPages(doc: jsPDF, p: PlanProject, wm: Watermark, today: string): void {
+  const W = 297, H = 210, x0 = 20, x1 = W - 10;
+  const cols = [{ t: "Nr.", w: 10 }, { t: "Arbeitsschritt", w: 55 }, { t: "Bauteile / Bereich", w: 60 }, { t: "Zeitraum", w: 38 }, { t: "Personal", w: 40 }, { t: "Notiz", w: x1 - x0 - 10 - 55 - 60 - 38 - 40 - 14 }, { t: "erl.", w: 14 }];
+  let y = 0, pageNo = 0;
+  const header = () => {
+    doc.addPage([W, H], "landscape");
+    pageNo++;
+    doc.setFont("helvetica", "bold"); doc.setFontSize(14); doc.setTextColor(0, 0, 0);
+    doc.text(`Montageplan – ${p.meta.name || "Planung"}`, x0, 18);
+    doc.setFont("helvetica", "normal"); doc.setFontSize(9);
+    doc.text(`Objekt: ${p.meta.object || "–"} · Planstand ${p.meta.revision || "–"} · gedruckt ${formatDate(today)} · Seite ${pageNo}`, x0, 24);
+    doc.setTextColor(140, 74, 0);
+    doc.text("Planungshilfe, nicht geprüft und nicht verbindlich. „offen“ = noch nicht festgelegt.", x0, 29);
+    doc.setTextColor(0, 0, 0);
+    y = 36;
+    doc.setFont("helvetica", "bold");
+    let x = x0;
+    for (const c of cols) { doc.text(c.t, x, y); x += c.w; }
+    doc.setLineWidth(0.3); doc.line(x0, y + 1.5, x1, y + 1.5);
+    doc.setFont("helvetica", "normal");
+    y += 6;
+    drawWatermarkOnPdf(doc, W, H, wm);
+    doc.setTextColor(0, 0, 0);
+  };
+  header();
+  p.assembly.steps.forEach((st, i) => {
+    const cells = [String(i + 1), st.title || "(ohne Titel)", st.scope, period(st), crewText(st), st.note, st.done ? "ja" : ""];
+    const wrapped = cells.map((t, k) => doc.splitTextToSize(t || "", cols[k].w - 2) as string[]);
+    const lines = Math.max(...wrapped.map((w) => w.length));
+    if (y + lines * 4 + 2 > H - 14) header();
+    let x = x0;
+    wrapped.forEach((w, k) => {
+      if ((k === 3 || k === 4) && (w[0] === "offen")) doc.setTextColor(140, 29, 24);
+      doc.text(w, x, y);
+      doc.setTextColor(0, 0, 0);
+      x += cols[k].w;
+    });
+    y += lines * 4;
+    doc.setDrawColor(200, 200, 200); doc.setLineWidth(0.15); doc.line(x0, y - 2.5, x1, y - 2.5); doc.setDrawColor(0, 0, 0);
+    y += 1.5;
+  });
+  if (p.assembly.notes.trim()) {
+    const lines = doc.splitTextToSize(p.assembly.notes, x1 - x0) as string[];
+    if (y + 8 + lines.length * 4 > H - 14) header();
+    y += 3;
+    doc.setFont("helvetica", "bold"); doc.text("Hinweise zur Montage", x0, y); doc.setFont("helvetica", "normal");
+    y += 5;
+    doc.text(lines, x0, y);
+  }
+}
+
+/** Montageplan und/oder Stückliste als eigenes PDF (ohne Planblatt). */
+export async function exportListsPdf(p: PlanProject, wm: Watermark | null, today: string, what: { assembly: boolean; bom: boolean }): Promise<PlanExportResult> {
+  if (!wm) throw new WatermarkError("Export nicht möglich: Das Wasserzeichen des Betreibers ist nicht geladen. Bitte Seite neu laden.");
+  const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4", compress: false });
+  doc.setProperties({ title: `${p.meta.name || "Planung"} – Montageplan`, creator: "Zeichnungsseite", subject: "Planungsunterlage, nicht geprüft und nicht verbindlich" });
+  if (what.assembly) assemblyPages(doc, p, wm, today);
+  if (what.bom) bomPages(doc, p, wm, today);
+  doc.deletePage(1); // leere Startseite von jsPDF
+  const bytes = new Uint8Array(doc.output("arraybuffer"));
+  const problems = verifyPdfWatermark(bytes, wm);
+  if (problems.length) throw new WatermarkError(`Export abgebrochen, das PDF wurde nicht gespeichert: ${problems.join(" ")}`);
+  const base = safeBase(p, { name: what.assembly ? "Montageplan" : "Stueckliste" } as PlanPage);
+  return { blob: new Blob([bytes.slice().buffer as ArrayBuffer], { type: "application/pdf" }), bytes, filename: `${base}.pdf`, warnings: [] };
 }

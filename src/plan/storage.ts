@@ -121,6 +121,16 @@ function parseRevisions(v: unknown, assets: Record<string, string>): PlanProject
   }).filter((r) => r.pages.length > 0);
 }
 
+function parseAssembly(v: unknown): PlanProject["assembly"] {
+  const a = isObj(v) ? v : {};
+  const date = (x: unknown) => (typeof x === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x) ? x : "");
+  const steps = Array.isArray(a.steps) ? a.steps.slice(0, 500).filter(isObj).map((s, i) => ({
+    id: typeof s.id === "string" ? s.id : `s-${i}`, title: str(s.title, 200), scope: str(s.scope, 500), start: date(s.start), end: date(s.end),
+    crew: isNum(s.crew) && s.crew >= 0 ? Math.round(s.crew) : null, staff: str(s.staff, 300), note: str(s.note, 2000), done: s.done === true,
+  })) : [];
+  return { steps, notes: str(a.notes, 5000) };
+}
+
 function parseBom(v: unknown): PlanProject["bom"] {
   const b = isObj(v) ? v : {};
   const manual = Array.isArray(b.manual) ? b.manual.slice(0, 500).filter(isObj).map((m) => ({
@@ -158,7 +168,7 @@ export function parsePlan(text: string): PlanFile {
   const project: PlanProject = {
     format: PLAN_FORMAT, version: PLAN_VERSION,
     meta: { name: str(m.name, 200), object: str(m.object, 200), date: str(m.date, 20) || base.meta.date, revision: str(m.revision, 40), author: str(m.author, 200), note: str(m.note, 2000) },
-    unit, pages, bom: parseBom(pr.bom), revisions: parseRevisions(pr.revisions, assets),
+    unit, pages, bom: parseBom(pr.bom), revisions: parseRevisions(pr.revisions, assets), assembly: parseAssembly(pr.assembly),
     activePageId: typeof pr.activePageId === "string" && pages.some((p) => p.id === pr.activePageId) ? pr.activePageId : pages[0].id,
   };
   // nur benutzte Bilder behalten

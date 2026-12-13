@@ -80,3 +80,12 @@
 .pl-edge-a { stroke: #c62828; stroke-width: 3; }
 .pl-edge-b { stroke: #1565c0; stroke-width: 3; }
 .pl-steps { margin: 0.2rem 0 0.5rem; padding-left: 1.2rem; font-size: 0.9rem; }
+/* Montage */
+.pl-asm-step { border: 1px solid var(--border); border-radius: 8px; padding: 0.5rem 0.7rem; }
+.pl-asm-step.done { background: #f3f8f3; }
+.pl-asm-head { display: flex; align-items: center; gap: 0.75rem; }
+.pl-asm-actions { margin-left: auto; display: flex; gap: 0.3rem; }
+.pl-asm-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 0 0.75rem; }
+.pl-asm-step textarea, #pl-asm-notes { width: 100%; font: inherit; }
+.pl-asm-issues { background: #fff4e5; border-left: 4px solid #b26a00; padding: 0.4rem 0.7rem; }
+.pl-asm-issues ul { margin: 0.2rem 0 0; padding-left: 1.2rem; }

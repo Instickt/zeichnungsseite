@@ -259,6 +259,29 @@ export interface Bom {
   overrides: Record<string, BomOverride>;
 }
 
+/** Ein Arbeitsschritt der Montage. Alle Angaben vom Nutzer; leer = offen. */
+export interface AssemblyStep {
+  id: string;
+  title: string;
+  /** betroffene Bauteile / Bereich, Freitext */
+  scope: string;
+  /** JJJJ-MM-TT oder leer */
+  start: string;
+  end: string;
+  /** Anzahl Monteure; null = offen */
+  crew: number | null;
+  /** Namen oder Firma, Freitext */
+  staff: string;
+  note: string;
+  done: boolean;
+}
+
+export interface Assembly {
+  steps: AssemblyStep[];
+  /** allgemeine Hinweise (Zufahrt, Hebebühne, Ansprechpartner …) */
+  notes: string;
+}
+
 /** Abgeschlossener (eingefrorener) Planstand. Pläne/Fotos werden über die assetId geteilt. */
 export interface PlanRevision {
   id: string;
@@ -286,6 +309,8 @@ export interface PlanProject {
   bom: Bom;
   /** frühere, abgeschlossene Planstände (ältester zuerst) */
   revisions: PlanRevision[];
+  /** Montageplanung (freiwillig) */
+  assembly: Assembly;
 }
 
 let counter = 0;
@@ -314,6 +339,7 @@ export function emptyPlanProject(): PlanProject {
     activePageId: page.id,
     bom: { manual: [], overrides: {} },
     revisions: [],
+    assembly: { steps: [], notes: "" },
   };
 }
 

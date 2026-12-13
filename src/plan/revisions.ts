@@ -60,5 +60,5 @@ export function projectAtRevision(p: PlanProject, revId: string): PlanProject | 
   const i = p.revisions.findIndex((r) => r.id === revId);
   if (i < 0) return null;
   const r = p.revisions[i];
-  return { ...JSON.parse(JSON.stringify({ meta: r.meta, unit: r.unit, pages: r.pages, bom: r.bom })), format: p.format, version: p.version, activePageId: r.pages[0].id, revisions: JSON.parse(JSON.stringify(p.revisions.slice(0, i))) };
+  return { ...JSON.parse(JSON.stringify({ meta: r.meta, unit: r.unit, pages: r.pages, bom: r.bom })), format: p.format, version: p.version, activePageId: r.pages[0].id, revisions: JSON.parse(JSON.stringify(p.revisions.slice(0, i))), assembly: JSON.parse(JSON.stringify(p.assembly)) };
 }

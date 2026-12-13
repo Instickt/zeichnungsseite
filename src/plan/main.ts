@@ -21,6 +21,7 @@ import { setupBomDialog } from "./bomView";
 import { applyH, cornersFromEdges, imageDataToUrl, invert, loadImageData, planRectify, rotationPlan, straightenAngle, warpImage, type Mat3 } from "./photo";
 import { diffPages, diffText, freezeRevision, nextRevisionName, projectAtRevision } from "./revisions";
 import { setupExportDialog } from "./exportView";
+import { setupAssemblyDialog } from "./assemblyView";
 import { deviceScreenSize, drawElement, drawHandles, type DrawCtx } from "./draw";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -1281,6 +1282,19 @@ const exportDialog = setupExportDialog({
   toast,
 });
 $("pl-export-open").addEventListener("click", () => exportDialog.open());
+const assemblyDialog = setupAssemblyDialog({
+  editor, watermark: () => watermark, download, toast,
+  saveBlob: (blob, name) => {
+    const url = URL.createObjectURL(blob);
+    const a = h("a", { href: url, download: name });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  },
+  filenameBase: () => planFilename(editor.project).replace(/\.planung\.json$/, ""),
+});
+$("pl-asm-open").addEventListener("click", () => assemblyDialog.open());
 $("pl-open").addEventListener("click", () => $("pl-file-open").click());
 $<HTMLInputElement>("pl-file-open").addEventListener("change", async (ev) => {
   const input = ev.target as HTMLInputElement;

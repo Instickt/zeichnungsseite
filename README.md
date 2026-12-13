@@ -128,7 +128,13 @@ aufgebaut. Stand jetzt:
   wiederherstellen. Mehrere Flächen aus einem Foto: „Weitere Fläche aus diesem Foto“ legt ein neues
   Fotoblatt mit demselben Original an. Die Bildberechnung läuft vollständig im Browser.
 
-Geplant (in dieser Reihenfolge): Montageplanung, Assistent.
+- **Montageplanung** (Knopf „Montage“, freiwillig): Arbeitsschritte mit Bauteilen/Bereich, Beginn, Ende,
+  Anzahl Monteure, Personal, Notiz und „erledigt“; Reihenfolge änderbar; allgemeine Montagehinweise.
+  „Schritte aus der Planung vorschlagen“ legt nur Titel und betroffene Bauteile an – Termine und Personal
+  bleiben offen und werden als offen gemeldet. Export als CSV oder als PDF (Montageplan allein oder mit
+  Stückliste, mit Wasserzeichen); im Plan-Export kann der Montageplan angehängt werden.
+
+Geplant: Assistent.
 
 ## Einrichten und starten
 
