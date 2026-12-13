@@ -64,6 +64,55 @@ function parseElement(e: unknown, where: string): PlanElement | null {
   return null; // unbekannte (neuere) Elementtypen werden übersprungen
 }
 
+function parsePages(arr: unknown[], assets: Record<string, string>, prefix = ""): PlanPage[] {
+  return arr.map((pg, i): PlanPage => {
+    const where = `${prefix}Blatt ${i + 1}`;
+    if (!isObj(pg) || typeof pg.id !== "string") throw new PlanFileError(`${where} ist beschädigt.`);
+    let background: PlanPage["background"] = null;
+    if (isObj(pg.background) && typeof pg.background.assetId === "string" && assets[pg.background.assetId]) {
+      const b = pg.background;
+      background = {
+        assetId: b.assetId as string, name: str(b.name), source: b.source === "pdf" ? "pdf" : "image",
+        widthPx: isNum(b.widthPx) ? b.widthPx : 1000, heightPx: isNum(b.heightPx) ? b.heightPx : 1000,
+        pdfPage: isNum(b.pdfPage) ? b.pdfPage : undefined, pdfPtPerPx: isNum(b.pdfPtPerPx) ? b.pdfPtPerPx : undefined,
+        locked: b.locked !== false, x: isNum(b.x) ? b.x : 0, y: isNum(b.y) ? b.y : 0, opacity: isNum(b.opacity) ? Math.min(1, Math.max(0.1, b.opacity)) : 1,
+      };
+    }
+    let calibration: PlanPage["calibration"] = null;
+    if (isObj(pg.calibration) && isNum(pg.calibration.mmPerPx) && pg.calibration.mmPerPx > 0) {
+      const c = pg.calibration;
+      calibration = { mmPerPx: c.mmPerPx as number, method: c.method === "pdf-scale" ? "pdf-scale" : c.method === "blank" ? "blank" : "known-length", note: str(c.note) };
+    }
+    const elements = Array.isArray(pg.elements) ? pg.elements.map((e, k) => parseElement(e, `${where}, Element ${k + 1}`)).filter((e): e is PlanElement => e !== null) : [];
+    const devices = new Set(elements.filter((x) => x.type === "device").map((x) => x.id));
+    for (const x of elements) if (x.type === "pipe" && x.deviceId && !devices.has(x.deviceId)) x.deviceId = null;
+    for (const x of elements) if (x.type === "pipe" && x.endDeviceId && !devices.has(x.endDeviceId)) x.endDeviceId = null;
+    const layers = defaultLayers();
+    if (isObj(pg.layers)) for (const l of LAYER_IDS) {
+      const v = pg.layers[l];
+      if (isObj(v)) layers[l] = { visible: v.visible !== false, locked: v.locked === true };
+    }
+    return { id: pg.id, kind: pg.kind === "photo" ? "photo" : "plan", name: str(pg.name, 120) || where, background, calibration, elements, layers, backgroundVisible: pg.backgroundVisible !== false };
+  });
+}
+
+function parseMeta(v: unknown): PlanProject["meta"] {
+  const m = isObj(v) ? v : {};
+  return { name: str(m.name, 200), object: str(m.object, 200), date: str(m.date, 20), revision: str(m.revision, 40), author: str(m.author, 200), note: str(m.note, 2000) };
+}
+
+function parseRevisions(v: unknown, assets: Record<string, string>): PlanProject["revisions"] {
+  if (!Array.isArray(v)) return [];
+  return v.slice(0, 200).filter(isObj).map((r, i) => {
+    const pages = Array.isArray(r.pages) ? parsePages(r.pages, assets, `Planstand ${i + 1}, `) : [];
+    return {
+      id: typeof r.id === "string" ? r.id : `v-${i}`,
+      revision: str(r.revision, 40), date: str(r.date, 20), note: str(r.note, 2000), savedAt: str(r.savedAt, 40),
+      meta: parseMeta(r.meta), unit: (r.unit === "mm" || r.unit === "cm" ? r.unit : "m") as PlanUnit, pages, bom: parseBom(r.bom),
+    };
+  }).filter((r) => r.pages.length > 0);
+}
+
 function parseBom(v: unknown): PlanProject["bom"] {
   const b = isObj(v) ? v : {};
   const manual = Array.isArray(b.manual) ? b.manual.slice(0, 500).filter(isObj).map((m) => ({
@@ -95,45 +144,17 @@ export function parsePlan(text: string): PlanFile {
 
   const base = emptyPlanProject();
   const m = isObj(pr.meta) ? pr.meta : {};
-  const pages: PlanPage[] = pr.pages.map((pg, i): PlanPage => {
-    const where = `Blatt ${i + 1}`;
-    if (!isObj(pg) || typeof pg.id !== "string") throw new PlanFileError(`${where} ist beschädigt.`);
-    let background: PlanPage["background"] = null;
-    if (isObj(pg.background) && typeof pg.background.assetId === "string" && assets[pg.background.assetId]) {
-      const b = pg.background;
-      background = {
-        assetId: b.assetId as string, name: str(b.name), source: b.source === "pdf" ? "pdf" : "image",
-        widthPx: isNum(b.widthPx) ? b.widthPx : 1000, heightPx: isNum(b.heightPx) ? b.heightPx : 1000,
-        pdfPage: isNum(b.pdfPage) ? b.pdfPage : undefined, pdfPtPerPx: isNum(b.pdfPtPerPx) ? b.pdfPtPerPx : undefined,
-        locked: b.locked !== false, x: isNum(b.x) ? b.x : 0, y: isNum(b.y) ? b.y : 0, opacity: isNum(b.opacity) ? Math.min(1, Math.max(0.1, b.opacity)) : 1,
-      };
-    }
-    let calibration: PlanPage["calibration"] = null;
-    if (isObj(pg.calibration) && isNum(pg.calibration.mmPerPx) && pg.calibration.mmPerPx > 0) {
-      const c = pg.calibration;
-      calibration = { mmPerPx: c.mmPerPx as number, method: c.method === "pdf-scale" ? "pdf-scale" : c.method === "blank" ? "blank" : "known-length", note: str(c.note) };
-    }
-    const elements = Array.isArray(pg.elements) ? pg.elements.map((e, k) => parseElement(e, `${where}, Element ${k + 1}`)).filter((e): e is PlanElement => e !== null) : [];
-    const devices = new Set(elements.filter((x) => x.type === "device").map((x) => x.id));
-    for (const x of elements) if (x.type === "pipe" && x.deviceId && !devices.has(x.deviceId)) x.deviceId = null;
-    for (const x of elements) if (x.type === "pipe" && x.endDeviceId && !devices.has(x.endDeviceId)) x.endDeviceId = null;
-    const layers = defaultLayers();
-    if (isObj(pg.layers)) for (const l of LAYER_IDS) {
-      const v = pg.layers[l];
-      if (isObj(v)) layers[l] = { visible: v.visible !== false, locked: v.locked === true };
-    }
-    return { id: pg.id, kind: pg.kind === "photo" ? "photo" : "plan", name: str(pg.name, 120) || where, background, calibration, elements, layers, backgroundVisible: pg.backgroundVisible !== false };
-  });
+  const pages: PlanPage[] = parsePages(pr.pages, assets);
   if (!pages.length) pages.push(base.pages[0]);
   const unit: PlanUnit = pr.unit === "mm" || pr.unit === "cm" ? pr.unit : "m";
   const project: PlanProject = {
     format: PLAN_FORMAT, version: PLAN_VERSION,
     meta: { name: str(m.name, 200), object: str(m.object, 200), date: str(m.date, 20) || base.meta.date, revision: str(m.revision, 40), author: str(m.author, 200), note: str(m.note, 2000) },
-    unit, pages, bom: parseBom(pr.bom),
+    unit, pages, bom: parseBom(pr.bom), revisions: parseRevisions(pr.revisions, assets),
     activePageId: typeof pr.activePageId === "string" && pages.some((p) => p.id === pr.activePageId) ? pr.activePageId : pages[0].id,
   };
   // nur benutzte Bilder behalten
-  const used = new Set(pages.flatMap((p) => (p.background ? [p.background.assetId] : [])));
+  const used = new Set([...pages, ...project.revisions.flatMap((r) => r.pages)].flatMap((p) => (p.background ? [p.background.assetId] : [])));
   for (const k of Object.keys(assets)) if (!used.has(k)) delete assets[k];
   return { project, assets };
 }

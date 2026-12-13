@@ -249,6 +249,23 @@ export interface Bom {
   overrides: Record<string, BomOverride>;
 }
 
+/** Abgeschlossener (eingefrorener) Planstand. Pläne/Fotos werden über die assetId geteilt. */
+export interface PlanRevision {
+  id: string;
+  /** Bezeichnung des Stands, z. B. „A“ */
+  revision: string;
+  /** Datum des Stands (aus den Projektdaten) */
+  date: string;
+  /** Änderungsvermerk */
+  note: string;
+  /** Zeitpunkt des Abschließens (ISO) */
+  savedAt: string;
+  meta: PlanMeta;
+  unit: PlanUnit;
+  pages: PlanPage[];
+  bom: Bom;
+}
+
 export interface PlanProject {
   format: typeof PLAN_FORMAT;
   version: number;
@@ -257,6 +274,8 @@ export interface PlanProject {
   pages: PlanPage[];
   activePageId: string;
   bom: Bom;
+  /** frühere, abgeschlossene Planstände (ältester zuerst) */
+  revisions: PlanRevision[];
 }
 
 let counter = 0;
@@ -284,6 +303,7 @@ export function emptyPlanProject(): PlanProject {
     pages: [page],
     activePageId: page.id,
     bom: { manual: [], overrides: {} },
+    revisions: [],
   };
 }
 

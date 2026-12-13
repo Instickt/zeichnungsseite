@@ -11,13 +11,14 @@ import type { Point } from "../viewport";
 import { loadWatermark, type Watermark } from "../watermark";
 import { ACCEPT_PLAN, loadPlanFile } from "./background";
 import { PlanEditor } from "./editor";
-import { PLAN_UNIT_MM, emptyPlanProject, makePage, newId, LAYER_IDS, LAYER_LABEL, layerOf, type Device, type DeviceKind, type Duct, type Note, type FittingKind, type Medium, type MeasureLine, type PageKind, type PipeKind, type PlanElement, type PlanPage, type PlanProject, type PlanUnit } from "./model";
+import { PLAN_UNIT_MM, emptyPlanProject, makePage, newId, todayIso, LAYER_IDS, LAYER_LABEL, layerOf, type Device, type DeviceKind, type Duct, type Note, type FittingKind, type Medium, type MeasureLine, type PageKind, type PipeKind, type PlanElement, type PlanPage, type PlanProject, type PlanUnit } from "./model";
 import { autosavePlan, loadAutosavePlan, parsePlan, planFilename, serializePlan } from "./storage";
 import { formatPlanLength, formatPlanNumber, parsePlanLength } from "./units";
 import { planIssues } from "./issues";
 import { DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, legendEntries, type LegendEntry, makeDevice, makeNote, nextDeviceLabel, distToPolyline, distToSeg, ductPlanWidth, handlesOf, makeDuct, makeFitting, makePipe, polylineLength, scaleElement, setHandle, translateElement } from "./elements";
 import { elementSection } from "./props";
 import { setupBomDialog } from "./bomView";
+import { diffPages, diffText, freezeRevision, nextRevisionName, projectAtRevision } from "./revisions";
 import { setupExportDialog } from "./exportView";
 import { deviceScreenSize, drawElement, drawHandles, type DrawCtx } from "./draw";
 
@@ -595,7 +596,7 @@ function applyScale(page: PlanPage, newMmPerPx: number, method: "known-length" |
 const panel = $("pl-panel");
 function renderPanel(): void {
   const focusId = document.activeElement && panel.contains(document.activeElement) ? document.activeElement.id : null;
-  panel.replaceChildren(pagesSection(), backgroundSection(), scaleSection(), selectionSection(), layersSection(), issuesSection(), legendSection(), metaSection());
+  panel.replaceChildren(pagesSection(), backgroundSection(), scaleSection(), selectionSection(), layersSection(), issuesSection(), legendSection(), metaSection(), revisionsSection());
   if (focusId) {
     const el = document.getElementById(focusId) as HTMLInputElement | null;
     if (el) { el.focus(); if ("value" in el && el.type === "text") el.setSelectionRange?.(el.value.length, el.value.length); }
@@ -943,6 +944,69 @@ function metaSection(): HTMLElement {
     field("pl-meta-revision", "Planstand", "revision"),
     field("pl-meta-author", "Bearbeitet von", "author"),
     h("div", { class: "field" }, h("label", { for: "pl-meta-note", text: "Notizen" }), note));
+}
+
+/* ---------------- Planstände ---------------- */
+function revisionsSection(): HTMLElement {
+  const p = editor.project;
+  const cur = p.meta.revision.trim();
+  const sec = section("Planstände");
+  sec.append(h("p", { class: "help", text: "Ein abgeschlossener Planstand wird eingefroren und bleibt unverändert im Projekt. Danach arbeitest du am nächsten Stand weiter. Frühere Stände lassen sich jederzeit ansehen, vergleichen und einzeln speichern." }));
+  sec.append(h("p", { class: "pl-big", id: "pl-rev-current", text: cur ? `In Bearbeitung: Stand ${cur}` : "Planstand fehlt" }));
+  const note = h("textarea", { id: "pl-rev-note", rows: "2", placeholder: "z. B. Kanalführung Halle 2 geändert" }) as HTMLTextAreaElement;
+  const next = h("input", { id: "pl-rev-next", type: "text", autocomplete: "off" }) as HTMLInputElement;
+  next.value = nextRevisionName(cur);
+  const err = h("div", { class: "field-error", role: "alert" });
+  const freeze = h("button", { type: "button", id: "pl-rev-freeze", class: "primary", text: cur ? `Stand ${cur} abschließen` : "Stand abschließen" });
+  freeze.addEventListener("click", () => {
+    if (!cur) { err.textContent = "Bitte zuerst unter Projektdaten einen Planstand eintragen (z. B. „A“)."; $("pl-meta-revision")?.focus(); return; }
+    const nx = next.value.trim();
+    if (!nx) { err.textContent = "Bitte die Bezeichnung des nächsten Stands eintragen."; next.focus(); return; }
+    if (nx === cur || p.revisions.some((r) => r.revision === nx)) { err.textContent = `„${nx}“ ist schon vergeben. Bitte eine andere Bezeichnung wählen.`; next.focus(); return; }
+    const rev = freezeRevision(p, note.value.trim(), new Date().toISOString());
+    editor.commit(`Stand ${cur} abschließen`, (pr) => {
+      pr.revisions.push(rev);
+      pr.meta.revision = nx;
+      pr.meta.date = todayIso();
+    });
+    toast(`Stand ${cur} ist abgeschlossen. Du arbeitest jetzt an Stand ${nx}.`);
+  });
+  sec.append(
+    h("div", { class: "field" }, h("label", { for: "pl-rev-note", text: `Änderungsvermerk für Stand ${cur || "…"}` }), note),
+    h("div", { class: "field" }, h("label", { for: "pl-rev-next", text: "Bezeichnung des nächsten Stands" }), next),
+    err, h("div", { class: "edge-actions" }, freeze));
+  if (p.revisions.length) {
+    const ul = h("ul", { class: "pl-rev-list" });
+    for (const r of [...p.revisions].reverse()) {
+      const d = diffPages(r.pages, p.pages);
+      const save = h("button", { type: "button", class: "pl-rev-save", text: "Als Datei speichern" });
+      save.addEventListener("click", () => {
+        const pp = projectAtRevision(p, r.id);
+        if (!pp) return;
+        const used = new Set(pp.pages.flatMap((x) => (x.background ? [x.background.assetId] : [])).concat(pp.revisions.flatMap((v) => v.pages.flatMap((x) => (x.background ? [x.background.assetId] : [])))));
+        const assets = Object.fromEntries(Object.entries(editor.assets).filter(([k]) => used.has(k)));
+        download(planFilename(pp), serializePlan({ project: pp, assets }), "application/json");
+        toast(`Stand ${r.revision} als eigene Datei gespeichert.`);
+      });
+      const restore = h("button", { type: "button", class: "pl-rev-restore", text: "Als Arbeitsstand übernehmen" });
+      restore.addEventListener("click", () => {
+        editor.commit(`Inhalt von Stand ${r.revision} übernehmen`, (pr) => {
+          pr.pages = JSON.parse(JSON.stringify(r.pages));
+          pr.bom = JSON.parse(JSON.stringify(r.bom));
+          pr.unit = r.unit;
+          pr.activePageId = pr.pages[0].id;
+        });
+        toast(`Inhalt von Stand ${r.revision} übernommen (als Stand ${editor.project.meta.revision}). Rückgängig ist möglich.`);
+      });
+      ul.append(h("li", {},
+        h("strong", { text: `Stand ${r.revision}` }), ` · ${r.date ? r.date.split("-").reverse().join(".") : "ohne Datum"}`,
+        r.note ? h("div", { text: r.note }) : h("div", { class: "help", text: "ohne Vermerk" }),
+        h("div", { class: "help", text: `Bis zum aktuellen Stand: ${diffText(d)}` }),
+        h("div", { class: "edge-actions" }, save, restore)));
+    }
+    sec.append(h("h3", { class: "sub-h", text: "Frühere Stände" }), ul);
+  }
+  return sec;
 }
 
 /* ---------------- Bearbeiten, Datei ---------------- */

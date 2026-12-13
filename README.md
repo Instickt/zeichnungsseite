@@ -114,7 +114,13 @@ aufgebaut. Stand jetzt:
   Jede Datei bekommt das Wasserzeichen; es wird vor dem Speichern in der fertigen Datei geprüft
   (PDF: auf jeder Seite; PNG: sichtbar im Bild). Ohne Wasserzeichen kein Export.
 
-Geplant (in dieser Reihenfolge): Planstände, Foto-Entzerrung, Montageplanung, Assistent.
+- **Planstände:** „Stand A abschließen“ friert den aktuellen Stand mit Änderungsvermerk ein; danach geht
+  es mit Stand B weiter (Bezeichnung wird vorgeschlagen, doppelte werden abgelehnt). Frühere Stände
+  bleiben unverändert im Projekt, zeigen die Unterschiede zum aktuellen Stand (neu/geändert/entfernt),
+  lassen sich als eigene Datei speichern oder als Arbeitsstand übernehmen (rückgängig machbar). Im PDF
+  steht eine Änderungstabelle über dem Schriftfeld.
+
+Geplant (in dieser Reihenfolge): Foto-Entzerrung, Montageplanung, Assistent.
 
 ## Einrichten und starten
 

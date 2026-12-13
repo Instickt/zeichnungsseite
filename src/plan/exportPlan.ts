@@ -99,7 +99,10 @@ export function buildPlanSheet(p: PlanProject, page: PlanPage, assets: Record<st
   const W = o.orientation === "landscape" ? a : b, H = o.orientation === "landscape" ? b : a;
   const warnings: string[] = [];
   // Planbereich in mm
-  const ax = MARGIN.left, ay = MARGIN.top, aw = W - MARGIN.left - MARGIN.right, ah = H - MARGIN.top - MARGIN.bottom - STRIP;
+  // Änderungstabelle über dem Schriftfeld: frühere Stände (höchstens 4) und der aktuelle
+  const revRows = p.revisions.length ? [...p.revisions.slice(-4).map((r) => ({ rev: r.revision, date: r.date, note: r.note })), { rev: p.meta.revision, date: p.meta.date, note: "aktueller Stand" }] : [];
+  const REV_H = revRows.length ? 5 + revRows.length * 4.5 : 0;
+  const ax = MARGIN.left, ay = MARGIN.top, aw = W - MARGIN.left - MARGIN.right, ah = H - MARGIN.top - MARGIN.bottom - STRIP - REV_H;
   const uw = aw / U, uh = ah / U;
   const scaled = page.calibration !== null;
   const box = contentBounds(page, o.background);
@@ -116,7 +119,7 @@ export function buildPlanSheet(p: PlanProject, page: PlanPage, assets: Record<st
     } else { vp.scale = 1; vp.center = { x: 0, y: 0 }; }
     if (scaled) {
       ratio = 1 / (vp.scale * U); // 1 Welt-mm = scale Einheiten = scale·U Papier-mm
-      scaleText = `1:${Math.round(ratio).toLocaleString("de-DE")} (eingepasst, kein Normmaßstab)`;
+      scaleText = `1:${Math.round(ratio).toLocaleString("de-DE")} (eingepasst)`;
     } else scaleText = "ohne Maßstab – Längen nicht abgreifbar";
   } else {
     ratio = o.scale;
@@ -165,8 +168,8 @@ export function buildPlanSheet(p: PlanProject, page: PlanPage, assets: Record<st
   const parts: string[] = [];
   parts.push(`<rect x="0" y="0" width="${W}" height="${H}" fill="#fff"/>`);
   parts.push(new XMLSerializer().serializeToString(root));
-  parts.push(`<rect x="${ax}" y="${ay}" width="${aw}" height="${ah + STRIP}" fill="none" stroke="#000" stroke-width="0.5"/>`);
-  const sy = ay + ah;
+  parts.push(`<rect x="${ax}" y="${ay}" width="${aw}" height="${ah + REV_H + STRIP}" fill="none" stroke="#000" stroke-width="0.5"/>`);
+  const sy = ay + ah + REV_H;
   parts.push(`<line x1="${ax}" y1="${sy}" x2="${ax + aw}" y2="${sy}" stroke="#000" stroke-width="0.35"/>`);
   // Schriftfeld rechts unten (max. 180 mm breit), links davon bleibt Platz, z. B. für das Wasserzeichen
   const tbw = Math.min(180, aw);
@@ -183,6 +186,16 @@ export function buildPlanSheet(p: PlanProject, page: PlanPage, assets: Record<st
   parts.push(txt(tx + 2, sy + 16, fit(`Blatt: ${page.name}`, col1 - 4, 3), 3));
   parts.push(txt(tx + 2, sy + 21, fit(`Planstand ${m.revision || "–"} · Datum ${formatDate(m.date)}${m.author ? ` · ${m.author}` : ""}`, col1 - 4, 3), 3));
   parts.push(txt(tx + 2, sy + 26.5, `Gedruckt am ${formatDate(today)}`, 2.4, 400, "#444"));
+  if (revRows.length) {
+    const ry = ay + ah;
+    parts.push(`<line x1="${ax}" y1="${ry}" x2="${ax + aw}" y2="${ry}" stroke="#000" stroke-width="0.35"/>`);
+    parts.push(txt(tx + 2, ry + 3.6, "Stand", 2.4, 700) + txt(tx + 18, ry + 3.6, "Datum", 2.4, 700) + txt(tx + 40, ry + 3.6, "Änderung", 2.4, 700));
+    revRows.forEach((r, i) => {
+      const yy = ry + 5 + i * 4.5 + 3.3;
+      parts.push(`<line x1="${tx}" y1="${ry + 5 + i * 4.5}" x2="${tx + tbw}" y2="${ry + 5 + i * 4.5}" stroke="#999" stroke-width="0.15"/>`);
+      parts.push(txt(tx + 2, yy, r.rev || "–", 2.6, i === revRows.length - 1 ? 700 : 400) + txt(tx + 18, yy, formatDate(r.date), 2.6) + txt(tx + 40, yy, fit(r.note || "–", tbw - 42, 2.6), 2.6));
+    });
+  }
   const c2 = tx + col1 + 2;
   parts.push(txt(c2, sy + 5.5, "Maßstab", 2.4, 400, "#444"));
   parts.push(txt(c2, sy + 10.5, fit(scaleText, col2 - 4, 3.4), 3.4, 700));
