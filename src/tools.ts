@@ -31,6 +31,8 @@ export class ToolContext {
     public canvas: DrawingCanvas,
     public setHint: (text: string) => void,
     public requestRender: () => void,
+    /** wird nach dem Anlegen eines Elements aufgerufen (zurück auf „Auswählen“) */
+    public afterCreate: () => void = () => {},
   ) {}
 
   /** Toleranz für Treffer und Fang: 10 Bildschirm-Pixel, umgerechnet in mm. */
@@ -288,7 +290,7 @@ export class ContourTool implements ToolHandler {
     this.points = [];
     const c = makeContour(pts, true);
     this.ctx.editor.commit("Kontur zeichnen", (p) => p.shapes.push(c));
-    this.ctx.editor.select(c.id);
+    this.ctx.editor.select(c.id); this.ctx.afterCreate();
     this.activate();
     return true;
   }
@@ -350,7 +352,7 @@ export class RectTool implements ToolHandler {
     const minY = Math.min(a.y, b.y), maxY = Math.max(a.y, b.y);
     const c: Contour = makeContour([{ x: minX, y: minY }, { x: maxX, y: minY }, { x: maxX, y: maxY }, { x: minX, y: maxY }], true);
     this.ctx.editor.commit("Rechteck zeichnen", (p) => p.shapes.push(c));
-    this.ctx.editor.select(c.id);
+    this.ctx.editor.select(c.id); this.ctx.afterCreate();
   }
   onCancel(): void {
     this.start = this.current = null;
@@ -405,7 +407,7 @@ export class HoleTool implements ToolHandler {
     }
     const h: Hole = makeHole(c, d, "user", this.ctx.holeTemplate);
     this.ctx.editor.commit("Bohrung zeichnen", (p) => p.shapes.push(h));
-    this.ctx.editor.select(h.id);
+    this.ctx.editor.select(h.id); this.ctx.afterCreate();
   }
   onCancel(): void {
     this.center = null;
@@ -470,7 +472,7 @@ export class SlotTool implements ToolHandler {
     }
     const s: Slot = makeSlot(a, b, this.estimateWidth(dist(a, b)), this.fixed ?? this.ctx.slotDepthType);
     this.ctx.editor.commit(`${this.name} zeichnen`, (p) => p.shapes.push(s));
-    this.ctx.editor.select(s.id);
+    this.ctx.editor.select(s.id); this.ctx.afterCreate();
   }
   onCancel(): void {
     this.start = this.current = null;
@@ -552,12 +554,12 @@ export class NotchTool implements ToolHandler {
       }
       const st = makePlateStep(sd, w);
       this.ctx.editor.commit("Absatz zeichnen", (p) => p.shapes.push(st));
-      this.ctx.editor.select(st.id);
+      this.ctx.editor.select(st.id); this.ctx.afterCreate();
       return;
     }
     const n = makeNotch(side, offset, width, length, this.ctx.slotDepthType);
     this.ctx.editor.commit("Offene Nut zeichnen", (p) => p.shapes.push(n));
-    this.ctx.editor.select(n.id);
+    this.ctx.editor.select(n.id); this.ctx.afterCreate();
   }
   onCancel(): void {
     this.start = this.current = null;

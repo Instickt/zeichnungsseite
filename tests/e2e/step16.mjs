@@ -47,6 +47,7 @@ await page.evaluate(() => { const i = document.getElementById("el-color"); i.val
 e = await els(); note = e.find((x) => x.type === "note");
 R.check("Farbe änderbar", note.color === "#2e7d32");
 // nur antippen
+await page.click('[data-ptool="note"]'); // nach dem Anlegen steht das Werkzeug wieder auf „Auswählen“
 await click(0.8, 0.3);
 e = await els();
 R.check("Antippen setzt Hinweis mit Text daneben", e.filter((x) => x.type === "note").length === 2);

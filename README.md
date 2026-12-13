@@ -47,6 +47,10 @@ technische Zeichnung als PDF oder SVG.
   erhalten, wenn man zurück auf „Platte“ wechselt.
 - **Langloch** (Werkzeug „Langloch“, Taste L): durchgehend, mit runden Enden; Breite, Länge und Lage
   bestätigen. Auf dem Blatt „Langloch Breite × Länge“.
+- **Nach dem Anlegen zurück auf „Auswahl“:** Ist ein Element fertig (Rechteck, Kontur geschlossen,
+  Bohrung, Langloch, Nut, Absatz – in der Leitungsplanung Rohr/Kanal nach „Fertig“, Formteil, Gerät,
+  Hinweis, Messstrecke), schaltet das Werkzeug auf „Auswahl“. So legt ein weiterer Klick nichts
+  versehentlich an. Nur die Freihand-Skizze bleibt aktiv.
 - **Mehr Platz:** Ansicht-Knöpfe (Zoom, Raster, Einrasten, Einheit) schweben oben rechts auf der
   Zeichenfläche; „☰ Leiste“ blendet die Seitenleiste aus und ein.
 - **Fasen und Radien:** Kontur auswählen, im rechten Bereich je Ecke (E1, E2 …) „Fase“ oder „Radius“

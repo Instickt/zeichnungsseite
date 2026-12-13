@@ -555,6 +555,8 @@ function addElement(label: string, e: PlanElement): void {
     pg.layers[l] = { visible: true, locked: false };
   });
   editor.select(e.id);
+  // Nach dem Anlegen zurück auf „Auswählen“, damit ein weiterer Klick nichts Neues setzt
+  queueMicrotask(() => { if (currentTool !== "select") setTool("select"); editor.select(e.id); });
   if (wasOff) toast(`Ebene „${LAYER_LABEL[l]}“ war aus- oder gesperrt und ist jetzt wieder eingeblendet und bearbeitbar.`);
 }
 function bgRect(page: PlanPage) {

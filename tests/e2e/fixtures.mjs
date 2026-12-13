@@ -13,6 +13,7 @@ export async function buildPlate(page) {
   await page.fill("#hole-d", "8,5"); await page.press("#hole-d", "Enter");
   await page.fill("#hole-x", "20"); await page.fill("#hole-y", "25,4");
   await page.click('button:has-text("Lage setzen")');
+  await page.click('[data-tool="hole"]'); // nach dem Anlegen steht das Werkzeug wieder auf „Auswählen“
   await dragMm(page, [95, 25], [99, 25]);
   await page.fill("#hole-d", "8,5"); await page.press("#hole-d", "Enter");
   await page.fill("#hole-x", "100"); await page.fill("#hole-y", "25,4");

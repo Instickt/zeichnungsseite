@@ -23,7 +23,9 @@ const editor = new Editor();
 let unit: Unit = "mm";
 
 const hint = $("hint");
-const ctx = new ToolContext(editor, canvas, (t) => (hint.textContent = t), () => renderAll());
+const ctx = new ToolContext(editor, canvas, (t) => (hint.textContent = t), () => renderAll(), () =>
+  // nach dem Anlegen zurück auf „Auswählen“ (Auswahl bleibt), damit ein weiterer Klick nichts Neues setzt
+  queueMicrotask(() => { const sel = editor.selection; setTool("select"); if (sel) editor.select(sel); }));
 
 const tools: Record<ToolId, AnyTool> = {
   select: new SelectTool(ctx),
