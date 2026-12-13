@@ -373,3 +373,7 @@ body:not(.part-shaft) .shaft-only { display: none !important; }
 .sh-thread { margin-top: 0.4rem; padding-top: 0.35rem; border-top: 1px dashed var(--border); }
 .sh-thread .help { margin: 0.3rem 0 0; font-size: 0.78rem; }
 .sh-grid select { min-height: 2.2rem; width: 100%; }
+.sh-grid label .sh-edge-type { min-height: 1.8rem; font-size: 0.8rem; padding: 0 0.3rem; }
+.sh-quick { display: flex; gap: 0.25rem; margin-top: 0.2rem; }
+.sh-quick button { min-height: 1.9rem; padding: 0 0.5rem; font-size: 0.8rem; }
+.shaft-bore { fill: none; stroke: #5c636d; stroke-width: 1.2; stroke-dasharray: 6 4; }

@@ -249,6 +249,30 @@ export interface ShaftSegment {
   chamferRight: number | null;
   /** Außengewinde auf diesem Absatz; null = kein Gewinde */
   thread?: ShaftThread | null;
+  /** Art der Kantenbearbeitung links/rechts (Wert in chamferLeft/-Right); fehlt = Fase */
+  edgeLeft?: ShaftEdgeType;
+  edgeRight?: ShaftEdgeType;
+}
+
+export type ShaftEdgeType = "chamfer" | "radius";
+
+/** Senkung an einer Innenbohrung. Werte nur vom Nutzer; null = fehlt. */
+export type ShaftSink =
+  | { type: "flat"; diameter: number | null; depth: number | null }
+  /** Kegelsenkung: `angle` = Winkel der Senkfläche zur Achse (45° wie eine 45°-Fase) */
+  | { type: "cone"; diameter: number | null; angle: number | null };
+
+/** Innenbohrung von einem Wellenende aus (zentrisch). */
+export interface ShaftBore {
+  side: "left" | "right";
+  /** Bohrungsdurchmesser; bei Gewinde = Kernlochdurchmesser */
+  diameter: number | null;
+  through: boolean;
+  /** Bohrtiefe (bei nicht durchgehender Bohrung); null = fehlt */
+  depth: number | null;
+  sink: ShaftSink | null;
+  /** Innengewinde: Bezeichnung (z. B. M10) und nutzbare Gewindetiefe */
+  thread: { designation: string; depth: number | null } | null;
 }
 
 /**
@@ -264,10 +288,12 @@ export interface ShaftThread {
 
 export interface Shaft {
   segments: ShaftSegment[];
+  /** höchstens eine Innenbohrung je Ende */
+  bores?: ShaftBore[];
 }
 
 export function makeShaftSegment(): ShaftSegment {
-  return { id: newId("w"), diameter: null, length: null, chamferLeft: null, chamferRight: null, thread: null };
+  return { id: newId("w"), diameter: null, length: null, chamferLeft: null, chamferRight: null, thread: null, edgeLeft: "chamfer", edgeRight: "chamfer" };
 }
 
 export interface Project {
@@ -288,7 +314,7 @@ export function emptyProject(): Project {
     format: PROJECT_FORMAT,
     version: PROJECT_VERSION,
     part: "plate",
-    shaft: { segments: [] },
+    shaft: { segments: [], bores: [] },
     meta: { title: "", thickness: null, material: "", author: "", generalTolerance: "" },
     sketch: [],
     shapes: [],

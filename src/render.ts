@@ -9,7 +9,7 @@ import { outerContour } from "./measure";
 import { signedArea } from "./geometry";
 import { cornerAt, outline } from "./corners";
 import type { Point } from "./viewport";
-import { crossEdges, placeSegments, shaftOutline, threadSpan } from "./shaft";
+import { coneLength, crossEdges, placeSegments, shaftOutline, threadSpan } from "./shaft";
 
 export function renderProject(canvas: DrawingCanvas, editor: Editor, fmt: (mm: number) => string): void {
   const g = canvas.contentLayer;
@@ -165,6 +165,25 @@ function renderShaft(g: SVGGElement, editor: Editor, sp: (p: Point) => Point, pt
   }
   const L = placed[placed.length - 1].x1;
   const c0 = sp({ x: 0, y: 0 }), c1 = sp({ x: L, y: 0 });
+  // Innenbohrungen verdeckt (gestrichelt)
+  for (const b of editor.project.shaft.bores ?? []) {
+    if (b.diameter === null || (!b.through && b.depth === null)) continue;
+    const X = (q: number) => (b.side === "left" ? q : L - q);
+    const end = b.through ? L : Math.min(b.depth as number, L);
+    const rb = b.diameter / 2;
+    let start = 0;
+    const seg = (a0: number, y0: number, a1: number, y1: number) => {
+      for (const sg of [1, -1]) {
+        const A = sp({ x: X(a0), y: y0 * sg }), B = sp({ x: X(a1), y: y1 * sg });
+        g.append(svgEl("line", { x1: A.x, y1: A.y, x2: B.x, y2: B.y, class: "shaft-bore" }));
+      }
+    };
+    const sk = b.sink;
+    if (sk?.type === "flat" && sk.diameter && sk.depth && sk.diameter > b.diameter) { seg(0, sk.diameter / 2, sk.depth, sk.diameter / 2); seg(sk.depth, sk.diameter / 2, sk.depth, rb); start = sk.depth; }
+    else if (sk?.type === "cone" && sk.diameter && sk.angle && sk.diameter > b.diameter) { const d = coneLength(sk.diameter, b.diameter, sk.angle); seg(0, sk.diameter / 2, d, rb); start = d; }
+    seg(start, rb, end, rb);
+    if (!b.through) { const A = sp({ x: X(end), y: rb }), B = sp({ x: X(end), y: -rb }); g.append(svgEl("line", { x1: A.x, y1: A.y, x2: B.x, y2: B.y, class: "shaft-bore" })); }
+  }
   g.append(svgEl("path", { d: `M${c0.x - 12} ${c0.y}H${c1.x + 12}`, class: "centerline" }));
   for (const s of placed) {
     // Platzhalter (Wert fehlt) gestrichelt hervorheben

@@ -135,8 +135,18 @@ export function parseProject(text: string): Project {
       if (!isObj(s)) throw new ProjectFileError(`${where} ist beschädigt.`);
       const t = s.thread;
       const thread = isObj(t) ? { designation: typeof t.designation === "string" ? t.designation.slice(0, 40) : "", length: posOrNull(t.length), side: t.side === "right" ? "right" as const : "left" as const, minor: posOrNull(t.minor) } : null;
-      return { id: id(s.id, where), diameter: posOrNull(s.diameter), length: posOrNull(s.length), chamferLeft: posOrNull(s.chamferLeft), chamferRight: posOrNull(s.chamferRight), thread };
+      const edge = (v: unknown) => (v === "radius" ? "radius" as const : "chamfer" as const);
+      return { id: id(s.id, where), diameter: posOrNull(s.diameter), length: posOrNull(s.length), chamferLeft: posOrNull(s.chamferLeft), chamferRight: posOrNull(s.chamferRight), thread, edgeLeft: edge(s.edgeLeft), edgeRight: edge(s.edgeRight) };
     }),
+    bores: (isObj(raw.shaft) && Array.isArray(raw.shaft.bores) ? raw.shaft.bores : []).filter(isObj).slice(0, 2).map((b) => {
+      const sk = b.sink;
+      const sink = isObj(sk) ? (sk.type === "cone" ? { type: "cone" as const, diameter: posOrNull(sk.diameter), angle: isNum(sk.angle) && sk.angle > 0 && sk.angle < 90 ? sk.angle : null } : { type: "flat" as const, diameter: posOrNull(sk.diameter), depth: posOrNull(sk.depth) }) : null;
+      const th = b.thread;
+      return {
+        side: b.side === "right" ? "right" as const : "left" as const, diameter: posOrNull(b.diameter), through: b.through === true, depth: posOrNull(b.depth), sink,
+        thread: isObj(th) ? { designation: typeof th.designation === "string" ? th.designation.slice(0, 40) : "", depth: posOrNull(th.depth) } : null,
+      };
+    }).filter((b, k, arr) => arr.findIndex((x) => x.side === b.side) === k),
   };
   const sheet = isObj(raw.sheet) ? raw.sheet : {};
   p.sheet = {

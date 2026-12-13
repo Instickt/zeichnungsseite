@@ -18,7 +18,7 @@ import { stepCalloutLines, stepInnerLine, stepRect, type Rect, cutOutline, notch
 import { STATUS_LABEL, drawingStatus, type DrawingStatus } from "./status";
 import type { Point } from "./viewport";
 import { edgeView, isoView } from "./views";
-import { crossEdges, threadSpan, placeSegments, shaftComplete, shaftIssues, shaftLength, shaftMaxDiameter, shaftOutline } from "./shaft";
+import { boreCalloutLines, coneLength, crossEdges, threadSpan, placeSegments, shaftComplete, shaftIssues, shaftLength, shaftMaxDiameter, shaftOutline } from "./shaft";
 
 export type LineKind = "thick" | "thin" | "center" | "frame" | "hidden";
 export type Primitive =
@@ -439,15 +439,58 @@ function shaftViews(prim: Primitive[], p: Project, area: Area): { scale: number;
     const y = yChain + DIM_STEP;
     linearDim(prim, a, b, { x: a.x, y }, { x: b.x, y }, L, "h", "", true);
   }
+  // Innenbohrungen (verdeckt, Strichlinien)
+  const bores = (sh.bores ?? []).filter((b) => b.diameter !== null && (b.through || b.depth !== null));
+  const boreEntries: { b: (typeof bores)[number]; tip: Point }[] = [];
+  for (const b of bores) {
+    const X = (a: number) => (b.side === "left" ? a : L - a);
+    const rb = (b.diameter as number) / 2;
+    const end = b.through ? L : Math.min(b.depth as number, L);
+    const hl = (a0: number, y0: number, a1: number, y1: number, kind: LineKind = "hidden") => {
+      prim.push({ t: "line", a: T({ x: X(a0), y: y0 }), b: T({ x: X(a1), y: y1 }), kind });
+      prim.push({ t: "line", a: T({ x: X(a0), y: -y0 }), b: T({ x: X(a1), y: -y1 }), kind });
+    };
+    let start = 0, rEntry = rb;
+    const sk = b.sink;
+    if (sk?.type === "flat" && sk.diameter !== null && sk.depth !== null && sk.diameter > b.diameter!) {
+      const rs = sk.diameter / 2, d = Math.min(sk.depth, end);
+      hl(0, rs, d, rs);
+      hl(d, rs, d, rb);
+      start = d; rEntry = rs;
+    } else if (sk?.type === "cone" && sk.diameter !== null && sk.angle !== null && sk.diameter > b.diameter!) {
+      const rs = sk.diameter / 2, d = Math.min(coneLength(sk.diameter, b.diameter!, sk.angle), end);
+      hl(0, rs, d, rb);
+      prim.push({ t: "line", a: T({ x: X(d), y: rb }), b: T({ x: X(d), y: -rb }), kind: "hidden" });
+      start = d; rEntry = rs;
+    }
+    hl(start, rb, end, rb);
+    if (!b.through) prim.push({ t: "line", a: T({ x: X(end), y: rb }), b: T({ x: X(end), y: -rb }), kind: "hidden" });
+    // Innengewinde: Nenndurchmesser schmal bis zur Gewindetiefe
+    const nom = b.thread ? threadNominal(b.thread.designation) : null;
+    if (nom !== null && nom / 2 > rb) {
+      const td = b.through ? L : b.thread!.depth !== null ? Math.min(b.thread!.depth, end) : null;
+      if (td !== null && td > start) hl(start, nom / 2, td, nom / 2, "hidden");
+    }
+    boreEntries.push({ b, tip: T({ x: X(0), y: rEntry }) });
+  }
   // Fasen beschriften
   const taken: Box[] = obstaclesOf(prim);
   outlinePts.forEach((a, i) => {
     const b = outlinePts[(i + 1) % outlinePts.length];
     taken.push({ x0: Math.min(a.x, b.x) - 0.8, y0: Math.min(a.y, b.y) - 0.8, x1: Math.max(a.x, b.x) + 0.8, y1: Math.max(a.y, b.y) + 0.8, edge: true });
   });
+  { // Platz der Seitenansicht freihalten (wird erst danach gezeichnet)
+    const sx = gx0 + L * scale + gap, half = (D * scale) / 2 + 4;
+    taken.push({ x0: sx - 4, y0: cy - half - 6, x1: sx + D * scale + 4, y1: cy + half });
+  }
+  const K = 1 - Math.SQRT1_2;
   for (const s of placed) {
-    if (s.cl > 0) holeCallout(prim, T({ x: s.x0 + s.cl / 2, y: s.r - s.cl / 2 }), 0, [`Fase ${fmtNum(s.cl)} × 45°`], taken);
-    if (s.cr > 0) holeCallout(prim, T({ x: s.x1 - s.cr / 2, y: s.r - s.cr / 2 }), 0, [`Fase ${fmtNum(s.cr)} × 45°`], taken);
+    if (s.cl > 0) holeCallout(prim, s.tl === "radius" ? T({ x: s.x0 + s.cl * K, y: s.r - s.cl * K }) : T({ x: s.x0 + s.cl / 2, y: s.r - s.cl / 2 }), 0, [s.tl === "radius" ? `R${fmtNum(s.cl)}` : `Fase ${fmtNum(s.cl)} × 45°`], taken);
+    if (s.cr > 0) holeCallout(prim, s.tr === "radius" ? T({ x: s.x1 - s.cr * K, y: s.r - s.cr * K }) : T({ x: s.x1 - s.cr / 2, y: s.r - s.cr / 2 }), 0, [s.tr === "radius" ? `R${fmtNum(s.cr)}` : `Fase ${fmtNum(s.cr)} × 45°`], taken);
+  }
+  for (const { b, tip } of boreEntries) {
+    const lines = boreCalloutLines(b, fmtNum);
+    if (lines.length) holeCallout(prim, tip, 0, lines, taken);
   }
   // Seitenansicht von links: sichtbar sind Stirnflächen, die größer sind als alles links davon
   const C = { x: gx0 + L * scale + gap + (D * scale) / 2, y: cy };
@@ -465,6 +508,17 @@ function shaftViews(prim: Primitive[], p: Project, area: Area): { scale: number;
     } else if (!drawn.has(key)) {
       prim.push({ t: "circle", c: C, r: s.r * scale, kind: "hidden" });
       drawn.add(key);
+    }
+  }
+  // Innenbohrungen in der Seitenansicht: links sichtbar, rechts verdeckt
+  for (const b of bores) {
+    const kind: LineKind = b.side === "left" ? "thick" : "hidden";
+    prim.push({ t: "circle", c: C, r: ((b.diameter as number) / 2) * scale, kind });
+    if (b.sink?.diameter && b.sink.diameter > (b.diameter as number)) prim.push({ t: "circle", c: C, r: (b.sink.diameter / 2) * scale, kind });
+    const nom = b.thread ? threadNominal(b.thread.designation) : null;
+    if (nom !== null && nom > (b.diameter as number)) {
+      if (b.side === "left") prim.push({ t: "polyline", pts: arcPoints(C, (nom / 2) * scale, 100, 370), kind: "thin" });
+      else prim.push({ t: "circle", c: C, r: (nom / 2) * scale, kind: "hidden" });
     }
   }
   const e = (D * scale) / 2 + 3;

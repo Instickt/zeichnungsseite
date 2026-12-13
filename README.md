@@ -36,7 +36,13 @@ technische Zeichnung als PDF oder SVG.
   wird erst, wenn alle Durchmesser und Längen eingetragen sind. **Außengewinde** je Absatz: Bezeichnung
   (z. B. M20), Gewindelänge (leer = ganzer Absatz), Beginn links/rechts und Kerndurchmesser (aus der
   Norm, wird nicht ergänzt). Auf dem Blatt steht dann „M20“ statt des Durchmessers, der Kerndurchmesser
-  als schmale Linie, das Gewindeende als breite Linie und die Gewindelänge als Maß. Fasen an einer Kante zu einem größeren
+  als schmale Linie, das Gewindeende als breite Linie und die Gewindelänge als Maß.
+  Jede Kante kann statt einer **Fase** einen **Radius** bekommen (Auswahl „Fase 45° / Radius“).
+  **Innenbohrung** (zentrisch) am linken und/oder rechten Ende: Durchmesser, Bohrtiefe oder durchgehend,
+  optional **Flachsenkung** (Ø, Tiefe) oder **Kegelsenkung** (Ø, Winkel der Senkfläche zur Achse –
+  Schnellwahl 30°/45° oder frei) und **Innengewinde** (Bezeichnung, Gewindetiefe; der Durchmesser ist
+  dann der Kernlochdurchmesser). Auf dem Blatt als verdeckte Kanten mit Beschriftung, in der
+  Seitenansicht als Kreise. Fasen an einer Kante zu einem größeren
   Nachbarabsatz oder zu große Fasen werden gemeldet und nicht gezeichnet. Platten-Elemente bleiben
   erhalten, wenn man zurück auf „Platte“ wechselt.
 - **Langloch** (Werkzeug „Langloch“, Taste L): durchgehend, mit runden Enden; Breite, Länge und Lage
@@ -308,8 +314,9 @@ sich über „Neu“ oder das Löschen der Website-Daten im Browser entfernen.
 
 ## Grenzen und offene Punkte
 
-- Wellen: nur zylindrische Absätze mit 45°-Fasen und metrischen Außengewinden; Radien/Freistiche,
-  Querbohrungen, Passfedernuten und Toleranzen an Wellen sind noch nicht möglich. Keine 3D-Ansicht für Wellen.
+- Wellen: zylindrische Absätze mit Fasen/Radien, Außengewinden und zentrischen Innenbohrungen;
+  keine Schnittdarstellung (Bohrungen erscheinen als verdeckte Kanten), keine Bohrerspitze, keine
+  Freistiche, Hohlkehlen, Querbohrungen, Passfedernuten und Toleranzen an Wellen sind noch nicht möglich. Keine 3D-Ansicht für Wellen.
 - Platten: eine Außenkontur aus Geraden plus runde Bohrungen. Bearbeitet wird
   immer die **Draufsicht**. Sobald die Dicke eingetragen ist, erzeugt das Blatt daraus
   automatisch die **Vorderansicht** (darüber) und die **Seitenansicht von links** (rechts daneben)

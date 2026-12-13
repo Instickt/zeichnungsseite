@@ -4,6 +4,7 @@
  */
 import type { Editor } from "./editor";
 import { edgeLength, findIssues, holeOffset, setSlotPosition, slotOffset, holeTemplateOf, setEdgeLength, setHoleDiameter, setHolePosition, setHoleType, threadNominal, type Issue } from "./measure";
+import { makeBore } from "./shaft";
 import { makeShaftSegment, type PlateStep, CORNER_LABEL, NOTCH_SIDE_LABEL, edgeCount, type Notch, type NotchSide, holeKindLabel, slotLength, type Contour, type Corner, type Hole, type HoleDepthType, type HoleTemplate, type Slot } from "./model";
 import { SLOT_DEPTH_LABEL, isSlotAxisAligned, setSlotLength, setSlotWidth } from "./slot";
 import { cornerAt } from "./corners";
@@ -697,7 +698,7 @@ export class Panel {
       this.shaftKey = "";
       return;
     }
-    const key = unit + "|" + p.shaft.segments.map((x) => x.id + (x.thread ? "+g" : "")).join(",");
+    const key = unit + "|" + p.shaft.segments.map((x) => x.id + (x.thread ? "+g" : "")).join(",") + "|" + JSON.stringify((p.shaft.bores ?? []).map((b) => [b.side, b.through, b.sink?.type, !!b.thread]));
     if (key !== this.shaftKey) {
       this.shaftKey = key;
       this.shaftHost.replaceChildren(this.shaftSection());
@@ -724,6 +725,18 @@ export class Panel {
       const side = document.getElementById(`sh-${i}-tside`) as HTMLSelectElement | null;
       if (side) side.value = th.side;
     });
+    for (const b of p.shaft.bores ?? []) {
+      const vals: [string, number | null, boolean][] = [["d", b.diameter, true], ["depth", b.depth, true], ["sd", b.sink?.diameter ?? null, true],
+        ["sdepth", b.sink?.type === "flat" ? b.sink.depth : null, true], ["sangle", b.sink?.type === "cone" ? b.sink.angle : null, true], ["tdepth", b.thread?.depth ?? null, true]];
+      for (const [suf, v, req] of vals) {
+        const el = document.getElementById(`bo-${b.side}-${suf}`) as HTMLInputElement | null;
+        if (!el) continue;
+        if (document.activeElement !== el) el.value = v === null ? "" : suf === "sangle" ? String(v).replace(".", ",") : num(v, unit);
+        el.classList.toggle("sh-missing", req && v === null);
+      }
+      const des = document.getElementById(`bo-${b.side}-tdes`) as HTMLInputElement | null;
+      if (des && b.thread) { if (document.activeElement !== des) des.value = b.thread.designation; des.classList.toggle("sh-missing", !b.thread.designation.trim()); }
+    }
   }
 
   private shaftSection(): HTMLElement {
@@ -731,7 +744,7 @@ export class Panel {
     const unit = this.env.getUnit();
     const segs = editor.project.shaft.segments;
     const sec = h("section", { class: "panel-section", id: "shaft-section" }, h("h2", { text: "Welle: Absätze von links nach rechts" }),
-      h("p", { class: "help", text: `Jeder Absatz ist ein zylindrischer Abschnitt. Durchmesser und Länge in ${unit} eintragen. Fase leer lassen = keine Fase (Fasen sind 45°).` }));
+      h("p", { class: "help", text: `Jeder Absatz ist ein zylindrischer Abschnitt. Durchmesser und Länge in ${unit} eintragen. Kante links/rechts: Fase (45°) oder Radius wählen; leer = scharfe Kante.` }));
     const err = h("div", { class: "field-error", role: "alert", id: "sh-err" });
     type Key = "diameter" | "length" | "chamferLeft" | "chamferRight";
     const field = (i: number, suf: string, label: string, k: Key, placeholder: string) => {
@@ -767,12 +780,121 @@ export class Panel {
         h("div", { class: "sh-seg-head" }, h("span", { text: `Absatz ${i + 1}${where}` }), h("span", { class: "sh-seg-actions" }, ins, del)),
         h("div", { class: "sh-grid" },
           field(i, "d", "Durchmesser", "diameter", "fehlt"), field(i, "l", "Länge", "length", "fehlt"),
-          field(i, "cl", "Fase links", "chamferLeft", "keine"), field(i, "cr", "Fase rechts", "chamferRight", "keine")),
+          this.edgeField(field(i, "cl", "Kante links", "chamferLeft", "keine"), i, "left"), this.edgeField(field(i, "cr", "Kante rechts", "chamferRight", "keine"), i, "right")),
         this.threadBlock(i, err)));
     });
     const add = h("button", { type: "button", id: "sh-add", class: "primary", text: "+ Absatz anhängen" });
     add.addEventListener("click", () => editor.commit("Absatz anhängen", (pp) => pp.shaft.segments.push(makeShaftSegment())));
     sec.append(err, h("div", { class: "edge-actions" }, add));
+    return h("div", {}, sec, this.boreSection());
+  }
+
+  /** Auswahl Fase/Radius über dem Eingabefeld einer Kante. */
+  private edgeField(label: HTMLElement, i: number, side: "left" | "right"): HTMLElement {
+    const { editor } = this.env;
+    const seg = editor.project.shaft.segments[i];
+    const key = side === "left" ? "edgeLeft" : "edgeRight";
+    const sel = h("select", { id: `sh-${i}-${side === "left" ? "cl" : "cr"}-type`, "aria-label": `Art der Kante ${side === "left" ? "links" : "rechts"}`, class: "sh-edge-type" },
+      h("option", { value: "chamfer", text: "Fase 45°" }), h("option", { value: "radius", text: "Radius" }));
+    sel.value = seg[key] ?? "chamfer";
+    sel.addEventListener("change", () => editor.commit(`Absatz ${i + 1}: Kante ${side === "left" ? "links" : "rechts"} ${sel.value === "radius" ? "Radius" : "Fase"}`, (pp) => (pp.shaft.segments[i][key] = sel.value === "radius" ? "radius" : "chamfer")));
+    label.insertBefore(sel, label.lastChild);
+    return label;
+  }
+
+  /* ---------- Innenbohrungen der Welle ---------- */
+  private boreSection(): HTMLElement {
+    const { editor } = this.env;
+    const unit = this.env.getUnit();
+    const sec = h("section", { class: "panel-section", id: "bore-section" }, h("h2", { text: "Innenbohrung (zentrisch)" }),
+      h("p", { class: "help", text: "Bohrung von einem Wellenende aus, optional mit Senkung und Innengewinde. Alle Werte trägst du selbst ein." }));
+    const err = h("div", { class: "field-error", role: "alert" });
+    for (const side of ["left", "right"] as const) {
+      const sideTxt = side === "left" ? "links" : "rechts";
+      const idx = () => (editor.project.shaft.bores ?? []).findIndex((x) => x.side === side);
+      const b = (editor.project.shaft.bores ?? []).find((x) => x.side === side);
+      const on = h("input", { type: "checkbox", id: `bo-${side}-on` });
+      on.checked = !!b;
+      on.addEventListener("change", () => editor.commit(on.checked ? `Innenbohrung ${sideTxt}` : `Innenbohrung ${sideTxt} entfernen`, (pp) => {
+        pp.shaft.bores = (pp.shaft.bores ?? []).filter((x) => x.side !== side);
+        if (on.checked) pp.shaft.bores.push(makeBore(side));
+      }));
+      const box = h("div", { class: "sh-seg", id: `bo-${side}` }, h("label", { class: "toggle" }, on, ` Innenbohrung am ${side === "left" ? "linken" : "rechten"} Ende`));
+      sec.append(box);
+      if (!b) continue;
+      type B = NonNullable<typeof b>;
+      const numF = (suf: string, label: string, get: (x: B) => number | null, set: (x: B, v: number | null) => void, placeholder: string, max?: number) => {
+        const inp = h("input", { id: `bo-${side}-${suf}`, inputmode: "decimal", autocomplete: "off", placeholder });
+        const v = get(b);
+        if (v !== null) inp.value = suf === "sangle" ? String(v).replace(".", ",") : num(v, unit);
+        if (v === null && placeholder === "fehlt") inp.classList.add("sh-missing");
+        inp.addEventListener("change", () => {
+          const t = inp.value.trim();
+          if (t === "") { err.textContent = ""; return void editor.commit(`Innenbohrung ${sideTxt}: ${label} entfernen`, (pp) => set(pp.shaft.bores![idx()], null)); }
+          let mm: number;
+          if (suf === "sangle") {
+            mm = parseFloat(t.replace("°", "").replace(",", "."));
+            if (!(mm > 0 && mm < 90)) return void (err.textContent = `${label}: bitte einen Winkel zwischen 0 und 90° eingeben.`);
+          } else {
+            const r = parseLength(t, unit);
+            if (!r.ok) return void (err.textContent = `${label}: ${r.error}`);
+            if (!(r.mm > 0)) return void (err.textContent = `${label}: Der Wert muss größer als 0 sein.`);
+            mm = r.mm;
+          }
+          err.textContent = "";
+          if (max !== undefined && mm > max) return;
+          editor.commit(`Innenbohrung ${sideTxt}: ${label} = ${suf === "sangle" ? mm + "°" : formatLength(mm, unit)}`, (pp) => set(pp.shaft.bores![idx()], mm));
+        });
+        inp.addEventListener("keydown", (e) => e.key === "Enter" && inp.dispatchEvent(new Event("change")));
+        return h("label", { for: `bo-${side}-${suf}` }, label, inp);
+      };
+      const commitB = (label: string, fn: (x: B) => void) => editor.commit(`Innenbohrung ${sideTxt}: ${label}`, (pp) => fn(pp.shaft.bores![idx()]));
+      const through = h("input", { type: "checkbox", id: `bo-${side}-through` });
+      through.checked = b.through;
+      through.addEventListener("change", () => commitB(through.checked ? "durchgehend" : "mit Tiefe", (x) => { x.through = through.checked; if (x.through) x.depth = null; }));
+      const grid = h("div", { class: "sh-grid" }, numF("d", b.thread ? "Kernloch-Ø" : "Durchmesser", (x) => x.diameter, (x, v) => (x.diameter = v), "fehlt"));
+      if (!b.through) grid.append(numF("depth", "Bohrtiefe", (x) => x.depth, (x, v) => (x.depth = v), "fehlt"));
+      box.append(grid, h("label", { class: "toggle" }, through, " durchgehend"));
+      // Senkung
+      const sink = h("select", { id: `bo-${side}-sink` }, h("option", { value: "", text: "keine Senkung" }), h("option", { value: "flat", text: "Flachsenkung" }), h("option", { value: "cone", text: "Kegelsenkung" }));
+      sink.value = b.sink?.type ?? "";
+      sink.addEventListener("change", () => commitB(sink.value ? (sink.value === "flat" ? "Flachsenkung" : "Kegelsenkung") : "ohne Senkung", (x) => {
+        x.sink = sink.value === "flat" ? { type: "flat", diameter: x.sink?.diameter ?? null, depth: null } : sink.value === "cone" ? { type: "cone", diameter: x.sink?.diameter ?? null, angle: null } : null;
+      }));
+      box.append(h("div", { class: "field" }, h("label", { for: `bo-${side}-sink`, text: "Senkung" }), sink));
+      if (b.sink) {
+        const sg = h("div", { class: "sh-grid" }, numF("sd", "Senk-Ø", (x) => x.sink?.diameter ?? null, (x, v) => x.sink && (x.sink.diameter = v), "fehlt"));
+        if (b.sink.type === "flat") sg.append(numF("sdepth", "Senktiefe", (x) => (x.sink?.type === "flat" ? x.sink.depth : null), (x, v) => x.sink?.type === "flat" && (x.sink.depth = v), "fehlt"));
+        else {
+          const ang = numF("sangle", "Winkel zur Achse (°)", (x) => (x.sink?.type === "cone" ? x.sink.angle : null), (x, v) => x.sink?.type === "cone" && (x.sink.angle = v), "fehlt");
+          const quick = h("span", { class: "sh-quick" });
+          for (const a of [30, 45]) {
+            const qb = h("button", { type: "button", id: `bo-${side}-a${a}`, text: `${a}°` });
+            qb.addEventListener("click", () => commitB(`Senkwinkel ${a}°`, (x) => x.sink?.type === "cone" && (x.sink.angle = a)));
+            quick.append(qb);
+          }
+          ang.append(quick);
+          sg.append(ang);
+        }
+        box.append(sg);
+        if (b.sink.type === "cone") box.append(h("p", { class: "help", text: "Winkel zwischen Senkfläche und Bohrungsachse: 45° entspricht einer 45°-Fase, 30° ist steiler und tiefer. Oder einen eigenen Wert eintragen." }));
+      }
+      // Innengewinde
+      const thr = h("input", { type: "checkbox", id: `bo-${side}-thr` });
+      thr.checked = !!b.thread;
+      thr.addEventListener("change", () => commitB(thr.checked ? "Innengewinde" : "ohne Gewinde", (x) => (x.thread = thr.checked ? { designation: "", depth: null } : null)));
+      box.append(h("label", { class: "toggle" }, thr, " Innengewinde"));
+      if (b.thread) {
+        const des = h("input", { id: `bo-${side}-tdes`, autocomplete: "off", placeholder: "z. B. M10" });
+        des.value = b.thread.designation;
+        if (!b.thread.designation.trim()) des.classList.add("sh-missing");
+        des.addEventListener("change", () => commitB(`Gewinde ${des.value.trim()}`, (x) => x.thread && (x.thread.designation = des.value.trim())));
+        const tg = h("div", { class: "sh-grid" }, h("label", { for: `bo-${side}-tdes` }, "Gewinde", des));
+        if (!b.through) tg.append(numF("tdepth", "Gewindetiefe", (x) => x.thread?.depth ?? null, (x, v) => x.thread && (x.thread.depth = v), "fehlt"));
+        box.append(tg, h("p", { class: "help", text: "Bei Gewinde ist der Durchmesser oben der Kernlochdurchmesser (aus der Gewindetabelle, wird nicht ergänzt)." }));
+      }
+    }
+    sec.append(err);
     return sec;
   }
 
