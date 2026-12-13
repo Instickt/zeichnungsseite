@@ -1,13 +1,22 @@
 :root {
-  --bg: #f4f5f7;
-  --panel: #ffffff;
-  --text: #1b1f24;
-  --muted: #4a5360;
-  --border: #c9ced6;
-  --accent: #0b5cad;
-  --grid-minor: #e3e6eb;
-  --grid-major: #c4cad3;
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  /* Ruhige Grautöne; Blau nur für Auswahl und Fokus auf der Zeichenfläche */
+  --bg: #e9ebee;
+  --panel: #f6f7f8;
+  --surface: #ffffff;
+  --text: #23272d;
+  --muted: #5c636d;
+  --border: #d2d6db;
+  --border-strong: #b4bac2;
+  --ink: #3a4049;          /* Anthrazit für Hauptknöpfe und aktive Werkzeuge */
+  --ink-hover: #2a2f36;
+  --chrome: #2c3036;       /* Kopfleiste */
+  --soft: #e4e7eb;         /* Knopfgruppen, Hinweisleiste */
+  --accent: #2f6fb0;
+  --radius: 10px;
+  --shadow: 0 1px 2px rgba(20, 24, 30, 0.06), 0 2px 8px rgba(20, 24, 30, 0.06);
+  --grid-minor: #e6e8eb;
+  --grid-major: #cdd1d7;
+  font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   color: var(--text);
   background: var(--bg);
 }
@@ -224,3 +233,73 @@ body:has(> .areas) { grid-template-rows: auto auto 1fr auto; }
 .areas .area[aria-current="page"] { background: var(--panel); border-color: var(--border); border-bottom-color: var(--panel); margin-bottom: -1px; color: var(--accent); }
 .areas .area:hover { background: #f6f8fa; }
 
+
+/* =================== Gestaltung (Grautöne) =================== */
+/* Kopfleiste mit Markenname und Bereichen */
+.areas {
+  align-items: center; gap: 0.35rem; padding: 0.4rem 0.75rem; background: var(--chrome); border-bottom: 0;
+}
+.areas .brand { color: #fff; font-weight: 700; letter-spacing: 0.01em; margin-right: 1rem; white-space: nowrap; display: inline-flex; align-items: center; gap: 0.5rem; }
+.areas .brand::before { content: ""; width: 0.9rem; height: 0.9rem; border-radius: 4px; background: linear-gradient(135deg, #9aa3ae, #e3e6ea); }
+.areas .area {
+  min-height: 36px; padding: 0.35rem 0.9rem; border-radius: 999px; border: 0; color: #c9ced5; font-weight: 600; font-size: 0.92rem;
+}
+.areas .area:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+.areas .area[aria-current="page"] { background: #f0f1f3; color: var(--chrome); margin-bottom: 0; }
+.app-title { display: none; }
+
+/* Werkzeugleiste: Gruppen als ruhige, graue Blöcke */
+.toolbar { gap: 0.45rem 0.6rem; padding: 0.5rem 0.75rem; background: var(--panel); border-bottom: 1px solid var(--border); box-shadow: 0 1px 0 rgba(255,255,255,0.7) inset; }
+.toolbar .group { gap: 2px; padding: 3px; background: var(--soft); border-radius: var(--radius); }
+.toolbar .group > button, .toolbar .group > select { border-color: transparent; background: transparent; border-radius: 7px; }
+.toolbar .group > button:hover { background: var(--surface); border-color: transparent; box-shadow: var(--shadow); }
+.toolbar .group > label { padding: 0 0.4rem; font-size: 0.9rem; color: var(--muted); }
+.toolbar .group > select { background: var(--surface); border-color: var(--border); }
+.toolbar .toggle { padding: 0 0.5rem; border-radius: 7px; font-size: 0.9rem; color: var(--text); cursor: pointer; }
+.toolbar .toggle:hover { background: var(--surface); }
+.toolbar .toggle input { accent-color: var(--ink); width: 1rem; height: 1rem; }
+button, select { font-size: 0.93rem; border-color: var(--border); border-radius: 8px; background: var(--surface); }
+button:hover { border-color: var(--border-strong); background: #fbfbfc; }
+button[aria-pressed="true"], .toolbar .group > button[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,0.25); }
+button.primary { background: var(--ink); color: #fff; border-color: var(--ink); font-weight: 600; }
+button.primary:hover { background: var(--ink-hover); border-color: var(--ink-hover); }
+button.danger { color: #9b2c25; }
+button.danger:hover { border-color: #d9a29d; background: #fdf3f2; }
+button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 3px solid rgba(47, 111, 176, 0.45); outline-offset: 1px; }
+input:not([type=checkbox]):not([type=range]), textarea { border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--text); }
+input[type=checkbox] { accent-color: var(--ink); }
+input[type=range] { accent-color: var(--ink); }
+
+/* Zeichenfläche, Hinweisleiste, Seitenleiste */
+.canvas-host { background: #fdfdfd; box-shadow: inset 0 0 0 1px var(--border); }
+.hintbar { background: var(--soft); border-bottom: 1px solid var(--border); color: var(--text); }
+.panel { background: var(--bg); border-left: 1px solid var(--border); padding: 0.6rem 0.6rem 1rem; }
+.panel-section { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 0.75rem 0.85rem; margin-bottom: 0.6rem; box-shadow: var(--shadow); }
+.panel-section h2 { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 0.6rem; }
+.field label { font-size: 0.85rem; color: #3a4049; }
+.edge-actions { gap: 0.4rem; margin-top: 0.2rem; }
+.issue { border-radius: 8px; }
+.issue-list .issue { background: #fafbfb; border: 1px solid #e6e8eb; }
+.statusbar { background: var(--chrome); color: #b9bfc7; border-top: 0; font-size: 0.82rem; }
+.statusbar a { color: #e3e6ea; }
+.toast { background: #2c3036; border-radius: var(--radius); }
+.small-dialog, .sheet-dialog { border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 20px 50px rgba(20, 24, 30, 0.25); background: var(--surface); }
+.small-dialog::backdrop, .sheet-dialog::backdrop { background: rgba(30, 34, 40, 0.45); backdrop-filter: blur(2px); }
+.sheet-head { background: var(--panel); border-radius: 14px 14px 0 0; }
+.sheet-preview { background: #5b616a; }
+.sheet-side { background: var(--panel); }
+@media (max-width: 800px) { .panel { border-top: 1px solid var(--border); } }
+@media (max-width: 600px) {
+  .areas .brand { margin-right: 0.3rem; }
+  .areas .brand span { display: none; }
+  .toolbar .group { flex-wrap: nowrap; }
+}
+/* Finger: mindestens 44 px hohe Ziele */
+@media (pointer: coarse) {
+  button, select, .toolbar .toggle, .areas .area { min-height: 44px; }
+}
+.toolbar .group > button.primary, .toolbar > button.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+.toolbar .group > button.primary:hover { background: var(--ink-hover); }
+.toolbar .group:has(> button.primary:only-child) { padding: 0; background: transparent; }
+.panel .toggle { font-size: 0.9rem; align-items: flex-start; padding: 0.35rem 0; min-height: 0; line-height: 1.3; }
+.panel .toggle input { margin-top: 0.15rem; width: 1rem; height: 1rem; flex: 0 0 auto; }

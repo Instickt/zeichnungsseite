@@ -11,7 +11,7 @@ technische Zeichnung als PDF oder SVG.
 ## Inhalt
 
 1. [Was die Anwendung kann (MVP)](#was-die-anwendung-kann-mvp)
-2. [Leitungs- und Fotoplanung](#leitungs--und-fotoplanung)
+2. [Leitungsplanung (auch auf Fotos)](#leitungsplanung-auch-auf-fotos)
 3. [Einrichten und starten](#einrichten-und-starten)
 4. [Lokal testen](#lokal-testen)
 5. [Veröffentlichen](#veröffentlichen)
@@ -54,21 +54,26 @@ technische Zeichnung als PDF oder SVG.
 - **Projektdatei** (`.zeichnung.json`) speichern und wieder öffnen; zusätzlich automatische Sicherung
   im Browser.
 
-## Leitungs- und Fotoplanung
+## Leitungsplanung (auch auf Fotos)
 
-Über die Leiste oben gibt es drei Bereiche: **Zeichnung** (technische Zeichnung von Plattenteilen),
-**Leitungsplanung** und **Fotoplanung am Objekt** (`planung.html`). Die Planung wird schrittweise
-aufgebaut. Stand jetzt:
+Über die Leiste oben gibt es zwei Bereiche: **Zeichnung** (technische Zeichnung von Plattenteilen) und
+**Leitungsplanung** (`planung.html`). Fotos vom Objekt werden in der Leitungsplanung als eigenes Blatt
+eingefügt; die frühere eigene „Fotoplanung“ gibt es nicht mehr (alte Links mit `#foto` öffnen das erste
+Foto-Blatt). Stand jetzt:
 
 - Planungsprojekt mit Projektname, Objekt, Datum, Planstand, Bearbeiter und Notizen; mehrere Blätter.
-- Hallenplan oder Grundriss als Hintergrund laden: **PDF** (Seite wählbar, wird lokal mit pdf.js in ein
+- Hallenplan, Grundriss oder Foto als Hintergrund einfügen – Knopf „Plan / Bild einfügen“, Datei auf die
+  Zeichenfläche ziehen oder mit Strg+V einfügen: **PDF** (Seite wählbar, wird lokal mit pdf.js in ein
   Bild umgewandelt) oder Bild (PNG, JPG, WebP, GIF, BMP, SVG). DWG/DXF bitte vorher als PDF speichern.
   Der Hintergrund ist standardmäßig gesperrt; entsperrt lässt er sich verschieben. Deckkraft einstellbar.
+- **Bildgröße in Wirklichkeit** in m oder mm: echte Breite oder Höhe des ganzen Bildes eintragen, der
+  andere Wert folgt aus dem Seitenverhältnis; daraus ergibt sich der Maßstab, Gezeichnetes wächst mit.
+  Ein Hinweis erinnert daran, den Maßstab an einem bekannten Maß nachzuprüfen (Ränder im Bild).
 - **Maßstab** über eine bekannte Strecke („diese Strecke ist 12,5 m“) oder bei maßstäblichen PDFs über
   den Planmaßstab (1:100). Ohne Maßstab werden keine Längen angezeigt („Länge unbekannt“).
 - Einheit mm, cm oder m; Raster, Einrasten, Winkelfang (15°), Zoom, Verschieben, Rückgängig/Wiederholen.
 - Werkzeug „Messen“ für Strecken; Elemente sind auswählbar, verschiebbar und löschbar.
-- Fotoblätter: Foto unverändert laden, Maßstab über bekannte Länge, mit deutlichem Hinweis, dass ein
+- Foto-Blätter (Häkchen „Das Bild ist ein Foto“): Foto unverändert laden, Maßstab über bekannte Länge, mit deutlichem Hinweis, dass ein
   nicht entzerrtes Foto nur in einer Ebene ungefähr maßhaltig ist.
 - Speichern als `.planung.json` (enthält die Originale der Pläne und Fotos) und automatische Sicherung
   im Browser (IndexedDB).
@@ -120,13 +125,13 @@ aufgebaut. Stand jetzt:
   lassen sich als eigene Datei speichern oder als Arbeitsstand übernehmen (rückgängig machbar). Im PDF
   steht eine Änderungstabelle über dem Schriftfeld.
 
-- **Fotos ausrichten und entzerren** (Fotoplanung): um 90° drehen, an einer Kante waagrecht/senkrecht
+- **Bild drehen, ausrichten und entzerren** (aufklappbar unter dem Hintergrund, vor allem für Fotos): um 90° drehen, an einer Kante waagrecht/senkrecht
   ausrichten, Perspektive über eine rechteckige Fläche entzerren – 4 Ecken antippen oder zwei Kantenpaare
   nachziehen (für verdeckte Ecken). Mit Breite und Höhe der Fläche ergibt sich der Maßstab, deutlich
   gekennzeichnet als „gilt nur in dieser Ebene“. Ohne Maße wird nur die Perspektive ungefähr gerade
   gerichtet, ohne Maßstab. Gezeichnetes wird mitgeführt, das Original bleibt erhalten und lässt sich
   wiederherstellen. Mehrere Flächen aus einem Foto: „Weitere Fläche aus diesem Foto“ legt ein neues
-  Fotoblatt mit demselben Original an. Die Bildberechnung läuft vollständig im Browser.
+  Foto-Blatt mit demselben Original an. Die Bildberechnung läuft vollständig im Browser.
 
 - **Montageplanung** (Knopf „Montage“, freiwillig): Arbeitsschritte mit Bauteilen/Bereich, Beginn, Ende,
   Anzahl Monteure, Personal, Notiz und „erledigt“; Reihenfolge änderbar; allgemeine Montagehinweise.
@@ -334,7 +339,7 @@ sich über „Neu“ oder das Löschen der Website-Daten im Browser entfernen.
 | `src/sheet.ts`, `src/sheetSvg.ts`, `src/status.ts` | Zeichnungsblatt, Bemaßung, Status |
 | `src/views.ts` | Vorder- und Seitenansicht, kleine 3D-Ansicht |
 | `src/corners.ts`, `src/slot.ts`, `src/notch.ts` | Fasen/Radien, Nut, offene Nut |
-| `planung.html`, `src/plan/` | Leitungs- und Fotoplanung |
+| `planung.html`, `src/plan/` | Leitungsplanung (auch auf Fotos) |
 | `src/watermark.ts`, `src/exporter.ts` | Wasserzeichen, PDF/SVG-Export und Prüfung |
 | `src/storage.ts` | Projektdatei und automatische Sicherung |
 | `betreiber.html`, `src/betreiber.ts` | Betreiber-Seite (nur lokal) |

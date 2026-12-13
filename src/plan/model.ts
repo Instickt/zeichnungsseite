@@ -60,7 +60,7 @@ export interface Background {
 export interface Calibration {
   /** Millimeter je Bildpunkt des Hintergrunds */
   mmPerPx: number;
-  method: "known-length" | "pdf-scale" | "blank" | "rectified";
+  method: "known-length" | "pdf-scale" | "blank" | "rectified" | "image-size";
   /** Klartext, z. B. „Strecke 12,5 m angegeben“ */
   note: string;
 }

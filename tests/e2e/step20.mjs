@@ -10,13 +10,15 @@ page.on("pageerror", (e) => errors.push(e.message));
 page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
 const requests = [];
 page.on("request", (r) => requests.push(r.url()));
-await page.goto(new globalThis.URL("planung.html#foto", URL).href);
+await page.goto(new globalThis.URL("planung.html", URL).href);
 await page.waitForSelector("#pl-panel section");
 await page.evaluate(() => indexedDB.deleteDatabase("zeichnungsseite-planung"));
 await page.reload();
-await page.waitForFunction(() => window.__plan.editor.page.kind === "photo");
+await page.waitForFunction(() => window.__plan?.editor);
 await page.setInputFiles("#pl-file-bg", "tests/e2e/assets/wand-schraeg.png");
 await page.waitForFunction(() => window.__plan.editor.page.background !== null);
+await page.check("#pl-bg-photo");
+await page.waitForFunction(() => window.__plan.editor.page.kind === "photo");
 await page.uncheck("#pl-snap");
 const pg = () => page.evaluate(() => JSON.parse(JSON.stringify(window.__plan.editor.page)));
 // Bildpunkt (u,v) → Bildschirm
@@ -30,7 +32,7 @@ const scrImg = (u, v) => page.evaluate(([u, v]) => {
 const tapImg = async (u, v) => { const p = await scrImg(u, v); await page.mouse.click(p.x, p.y); };
 const dragImg = async (a, b) => { const p = await scrImg(...a), q = await scrImg(...b); await page.mouse.move(p.x, p.y); await page.mouse.down(); await page.mouse.move(q.x, q.y, { steps: 6 }); await page.mouse.up(); };
 
-R.check("Fotoblatt zeigt Bereich „Foto ausrichten und entzerren“", (await page.textContent("#pl-panel")).includes("Foto ausrichten und entzerren"));
+R.check("Foto-Blatt zeigt aufgeklappt „Bild drehen, ausrichten und entzerren“", (await page.textContent("#pl-panel")).includes("Bild drehen, ausrichten und entzerren") && (await page.evaluate(() => document.getElementById("pl-photo-tools").open)));
 
 // Messstrecke entlang der Oberkante (wird bei der Entzerrung mitgeführt)
 await page.click('[data-ptool="measure"]');

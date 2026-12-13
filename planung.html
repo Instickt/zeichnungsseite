@@ -3,26 +3,25 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="description" content="Leitungs- und Fotoplanung für Klima- und Lüftungsbetriebe im Browser – kostenlos, ohne Konto, Daten bleiben auf deinem Gerät." />
+    <meta name="description" content="Leitungsplanung (auch auf Fotos) für Klima- und Lüftungsbetriebe im Browser – kostenlos, ohne Konto, Daten bleiben auf deinem Gerät." />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <title>Zeichnungsseite – Leitungsplanung</title>
   </head>
   <body class="plan-app">
     <nav class="areas" aria-label="Bereiche">
+      <span class="brand"><span>Zeichnungsseite</span></span>
       <a href="./index.html" class="area" id="area-drawing">Zeichnung</a>
-      <a href="./planung.html" class="area" id="area-plan">Leitungsplanung</a>
-      <a href="./planung.html#foto" class="area" id="area-photo">Fotoplanung</a>
+      <a href="./planung.html" class="area" id="area-plan" aria-current="page">Leitungsplanung</a>
     </nav>
     <header class="toolbar" role="toolbar" aria-label="Werkzeuge">
       <div class="group" role="group" aria-label="Datei">
         <button type="button" id="pl-new" title="Neues, leeres Planungsprojekt">Neu</button>
         <button type="button" id="pl-open" title="Planungsprojekt (.planung.json) öffnen">Öffnen</button>
         <button type="button" id="pl-save" title="Projekt als Datei auf diesem Gerät speichern (Strg+S)">Speichern</button>
-        <button type="button" id="pl-export-open" title="Plan als PDF oder Bild exportieren (mit Wasserzeichen)">Export</button>
-        <button type="button" id="pl-assist-open" title="Assistent: offene Punkte und nächster Schritt (lokal, ohne Internet)">Assistent</button>
-        <button type="button" id="pl-asm-open" title="Montageplanung: Schritte, Termine, Personal">Montage</button>
-        <button type="button" id="pl-bom-open" title="Stückliste ansehen, ergänzen und als CSV speichern">Stückliste</button>
         <input type="file" id="pl-file-open" accept=".json,application/json" hidden />
+      </div>
+      <div class="group" role="group" aria-label="Hintergrund">
+        <button type="button" id="pl-insert-bg" class="primary" title="Hallenplan, Grundriss oder Foto einfügen (PDF oder Bild). Geht auch per Ziehen und Ablegen oder Strg+V.">Plan / Bild einfügen</button>
       </div>
       <div class="group" role="group" aria-label="Werkzeuge">
         <button type="button" data-ptool="select" title="Auswählen und verschieben (V)">Auswählen</button>
@@ -50,6 +49,12 @@
       <div class="group">
         <label for="pl-unit">Einheit</label>
         <select id="pl-unit"><option value="mm">mm</option><option value="cm">cm</option><option value="m">m</option></select>
+      </div>
+      <div class="group toolbar-end" role="group" aria-label="Listen und Ausgabe">
+        <button type="button" id="pl-bom-open" title="Stückliste ansehen, ergänzen und als CSV speichern">Stückliste</button>
+        <button type="button" id="pl-asm-open" title="Montageplanung: Schritte, Termine, Personal">Montage</button>
+        <button type="button" id="pl-assist-open" title="Assistent: offene Punkte und nächster Schritt (lokal, ohne Internet)">Assistent</button>
+        <button type="button" id="pl-export-open" class="primary" title="Plan als PDF oder Bild exportieren (mit Wasserzeichen)">Export</button>
       </div>
     </header>
 

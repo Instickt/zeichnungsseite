@@ -11,7 +11,7 @@ import type { Point } from "../viewport";
 import { loadWatermark, type Watermark } from "../watermark";
 import { ACCEPT_PLAN, loadPlanFile } from "./background";
 import { PlanEditor } from "./editor";
-import { PLAN_UNIT_MM, emptyPlanProject, makePage, newId, todayIso, LAYER_IDS, LAYER_LABEL, layerOf, type Device, type DeviceKind, type Duct, type Note, type FittingKind, type Medium, type MeasureLine, type PageKind, type PipeKind, type PlanElement, type PlanPage, type PlanProject, type PlanUnit } from "./model";
+import { PLAN_UNIT_MM, emptyPlanProject, makePage, newId, todayIso, LAYER_IDS, LAYER_LABEL, layerOf, type Device, type DeviceKind, type Duct, type Note, type FittingKind, type Medium, type MeasureLine, type PipeKind, type PlanElement, type PlanPage, type PlanProject, type PlanUnit } from "./model";
 import { autosavePlan, loadAutosavePlan, parsePlan, planFilename, serializePlan } from "./storage";
 import { formatPlanLength, formatPlanNumber, parsePlanLength } from "./units";
 import { planIssues } from "./issues";
@@ -47,7 +47,8 @@ const bgImage = svgEl("image", { preserveAspectRatio: "none" });
 bgLayer.append(bgImage);
 let shownAsset = "";
 
-const area = (): PageKind => (location.hash === "#foto" ? "photo" : "plan");
+/** Früher eigener Bereich „Fotoplanung“; jetzt ist alles in der Leitungsplanung. Alte Links mit #foto öffnen ein Fotoblatt. */
+const wantsPhoto = (): boolean => location.hash === "#foto";
 const toast = (text: string, kind: "info" | "error" = "info") => {
   const t = $("toast");
   t.textContent = text;
@@ -724,17 +725,20 @@ async function straightenPhoto(a: Point, b: Point): Promise<void> {
   if (Math.abs(deg) < 0.05) { toast("Die Kante liegt schon gerade."); return; }
   rotatePhoto(Math.round(deg * 100) / 100);
 }
+let photoToolsOpen = false;
 function photoSection(): HTMLElement {
   const page = editor.page;
   const bg = page.background;
-  if (page.kind !== "photo" || !bg) return h("div");
-  const sec = section("Foto ausrichten und entzerren");
+  if (!bg) return h("div");
+  const sec = h("details", { class: "pl-details", id: "pl-photo-tools" }, h("summary", { text: "Bild drehen, ausrichten und entzerren" }));
+  if (page.kind === "photo" || bg.photoSteps?.length || pendingRectify || photoToolsOpen) (sec as HTMLDetailsElement).open = true;
+  sec.addEventListener("toggle", () => (photoToolsOpen = (sec as HTMLDetailsElement).open));
   const btn = (id: string, text: string, fn: () => void, cls = "") => { const b = h("button", { type: "button", id, text, class: cls }); b.addEventListener("click", fn); return b; };
   if (bg.photoSteps?.length) {
     const ul = h("ul", { class: "pl-steps" });
     for (const s of bg.photoSteps) ul.append(h("li", { text: s }));
     sec.append(h("p", { class: "help", text: "Bisher:" }), ul);
-  } else sec.append(h("p", { class: "help", text: "Das Foto ist unverändert. Für Maße: eine rechteckige Fläche bekannter Größe entzerren (Wand, Tor, Fenster). Die Maße gelten danach nur in der Ebene dieser Fläche." }));
+  } else sec.append(h("p", { class: "help", text: "Das Bild ist unverändert. Vor allem für Fotos: drehen, an einer Kante gerade ausrichten oder schräg fotografierte Flächen entzerren. Für Maße: eine rechteckige Fläche bekannter Größe entzerren (Wand, Tor, Fenster). Die Maße gelten danach nur in der Ebene dieser Fläche." }));
   sec.append(
     h("div", { class: "edge-actions" }, btn("pl-photo-rot-l", "↺ 90°", () => rotatePhoto(-90)), btn("pl-photo-rot-r", "↻ 90°", () => rotatePhoto(90)), btn("pl-photo-straighten", "An Kante ausrichten", () => setTool("straighten"))),
     h("div", { class: "edge-actions" }, btn("pl-photo-rect4", "Fläche entzerren: 4 Ecken", () => setTool("rect4"), "primary"), btn("pl-photo-edges", "… über 2 Kantenpaare", () => setTool("rectEdges"))),
@@ -789,11 +793,11 @@ function photoSection(): HTMLElement {
   more.push(btn("pl-photo-more", "Weitere Fläche aus diesem Foto", () => {
     const b = editor.page.background!;
     const n = editor.project.pages.filter((x) => x.kind === "photo").length + 1;
-    const pg = makePage("photo", `Fläche ${n}`);
+    const pg = makePage("photo", `Fläche ${n}`); // eigenes Blatt mit demselben Original
     pg.background = { assetId: b.originalAssetId ?? b.assetId, name: b.name, source: "image", widthPx: b.originalWidthPx ?? b.widthPx, heightPx: b.originalHeightPx ?? b.heightPx, locked: true, opacity: 1, x: 0, y: 0 };
     editor.commit("Weitere Fläche aus Foto", (pr) => { pr.pages.push(pg); pr.activePageId = pg.id; });
     fitAll();
-    toast(`Neues Fotoblatt „${pg.name}“ mit demselben Original. Jetzt die nächste Fläche entzerren.`);
+    toast(`Neues Blatt „${pg.name}“ mit demselben Original. Jetzt die nächste Fläche entzerren.`);
   }));
   sec.append(h("div", { class: "edge-actions" }, ...more));
   return sec;
@@ -801,7 +805,7 @@ function photoSection(): HTMLElement {
 
 /* ---------------- Maßstab ---------------- */
 /** Skaliert alle Inhalte der Seite, wenn sich mm je Bildpunkt ändert. */
-function applyScale(page: PlanPage, newMmPerPx: number, method: "known-length" | "pdf-scale", note: string): void {
+function applyScale(page: PlanPage, newMmPerPx: number, method: "known-length" | "pdf-scale" | "image-size", note: string): void {
   const f = newMmPerPx / k(page);
   for (const e of page.elements) scaleElement(e, f);
   if (page.background) { page.background.x = (page.background.x ?? 0) * f; page.background.y = (page.background.y ?? 0) * f; }
@@ -812,7 +816,7 @@ function applyScale(page: PlanPage, newMmPerPx: number, method: "known-length" |
 const panel = $("pl-panel");
 function renderPanel(): void {
   const focusId = document.activeElement && panel.contains(document.activeElement) ? document.activeElement.id : null;
-  panel.replaceChildren(pagesSection(), backgroundSection(), photoSection(), scaleSection(), selectionSection(), layersSection(), issuesSection(), legendSection(), metaSection(), revisionsSection());
+  panel.replaceChildren(pagesSection(), backgroundSection(), scaleSection(), selectionSection(), layersSection(), issuesSection(), legendSection(), metaSection(), revisionsSection());
   if (focusId) {
     const el = document.getElementById(focusId) as HTMLInputElement | null;
     if (el) { el.focus(); if ("value" in el && el.type === "text") el.setSelectionRange?.(el.value.length, el.value.length); }
@@ -824,18 +828,17 @@ function section(title: string, ...children: (Node | string)[]): HTMLElement {
 }
 
 function pagesSection(): HTMLElement {
-  const kind = area();
-  const pages = editor.project.pages.filter((p) => p.kind === kind);
+  const pages = editor.project.pages;
   const list = h("div", { class: "pl-pages" });
   for (const p of pages) {
-    const b = h("button", { type: "button", class: "pl-page" + (p.id === editor.project.activePageId ? " active" : ""), text: p.name });
+    const b = h("button", { type: "button", class: "pl-page" + (p.id === editor.project.activePageId ? " active" : ""), text: p.name, title: p.kind === "photo" ? "Foto-Blatt" : "Plan-Blatt" });
+    if (p.kind === "photo") b.prepend(h("span", { class: "pl-page-tag", text: "Foto" }));
     b.addEventListener("click", () => switchPage(p.id));
     list.append(b);
   }
-  const add = h("button", { type: "button", id: "pl-add-page", text: kind === "photo" ? "+ Fotoblatt" : "+ Planblatt" });
+  const add = h("button", { type: "button", id: "pl-add-page", text: "+ Neues Blatt" });
   add.addEventListener("click", () => {
-    const n = pages.length + 1;
-    const page = makePage(kind, kind === "photo" ? `Foto ${n}` : `Hallenplan ${n}`);
+    const page = makePage("plan", `Blatt ${pages.length + 1}`);
     editor.commit("Blatt hinzufügen", (pr) => { pr.pages.push(page); pr.activePageId = page.id; });
     fitAll();
   });
@@ -845,18 +848,18 @@ function pagesSection(): HTMLElement {
     const v = name.value.trim();
     if (v && v !== page.name) editor.commit("Blatt umbenennen", (pr) => (active(pr).name = v));
   });
-  const del = h("button", { type: "button", id: "pl-del-page", text: "Blatt löschen" });
-  del.disabled = editor.project.pages.length <= 1;
+  const del = h("button", { type: "button", id: "pl-del-page", class: "danger", text: "Blatt löschen" });
+  del.disabled = pages.length <= 1;
   del.addEventListener("click", () => {
     if (!confirm(`„${page.name}“ mit allen Einzeichnungen löschen? (Rückgängig ist möglich.)`)) return;
     editor.commit("Blatt löschen", (pr) => {
       pr.pages = pr.pages.filter((x) => x.id !== page.id);
-      pr.activePageId = (pr.pages.find((x) => x.kind === kind) ?? pr.pages[0]).id;
+      pr.activePageId = pr.pages[0].id;
     });
     fitAll();
   });
-  return section(kind === "photo" ? "Fotoblätter" : "Planblätter",
-    h("p", { class: "help", text: kind === "photo" ? "Fotoplanung ist freiwillig. Jedes Foto bzw. jede Gebäudefläche bekommt ein eigenes Blatt." : "Jedes Blatt hat einen eigenen Hintergrund (Hallenplan/Grundriss) und eigenen Maßstab." }),
+  return section("Blätter",
+    h("p", { class: "help", text: "Jedes Blatt hat einen eigenen Hintergrund (Hallenplan, Grundriss oder Foto) und einen eigenen Maßstab." }),
     list, h("div", { class: "edge-actions" }, add),
     h("div", { class: "field" }, h("label", { for: "pl-page-name", text: "Name des Blatts" }), name), h("div", { class: "edge-actions" }, del));
 }
@@ -873,16 +876,18 @@ function switchPage(id: string): void {
 const fileBg = h("input", { type: "file", id: "pl-file-bg", accept: ACCEPT_PLAN, hidden: "" });
 document.body.append(fileBg);
 let pdfPageWanted = 1;
-fileBg.addEventListener("change", async () => {
+fileBg.addEventListener("change", () => {
   const f = fileBg.files?.[0];
   fileBg.value = "";
-  if (!f) return;
+  if (f) void loadBackgroundFile(f);
+});
+async function loadBackgroundFile(f: File): Promise<void> {
   toast("Datei wird geladen …");
   try {
     const img = await loadPlanFile(f, pdfPageWanted);
     const assetId = newId("bild");
     editor.assets[assetId] = img.dataUrl;
-    const photo = area() === "photo";
+    const photo = editor.page.kind === "photo";
     editor.commit(photo ? "Foto laden" : "Plan laden", (pr) => {
       const page = active(pr);
       const s = k(page);
@@ -899,38 +904,131 @@ fileBg.addEventListener("change", async () => {
   } catch (e) {
     toast((e as Error).message || "Die Datei konnte nicht geladen werden.", "error");
   }
-});
+}
+/** Ziehen & Ablegen sowie Einfügen aus der Zwischenablage (nur lokal). */
+function isPlanFile(f: File): boolean {
+  return /^image\//.test(f.type) || f.type === "application/pdf" || /\.(pdf|png|jpe?g|webp|gif|bmp|svg)$/i.test(f.name);
+}
+function offerBackground(f: File): void {
+  if (!isPlanFile(f)) return void toast("Bitte eine PDF- oder Bilddatei verwenden.", "error");
+  if (editor.page.background && editor.page.elements.length && !confirm("Der Hintergrund wird ersetzt. Die Einzeichnungen bleiben, passen aber evtl. nicht mehr dazu. Fortfahren?")) return;
+  void loadBackgroundFile(f);
+}
+{
+  const host = $("pl-canvas-host");
+  host.addEventListener("dragover", (ev) => {
+    if (!ev.dataTransfer?.types.includes("Files")) return;
+    ev.preventDefault();
+    host.classList.add("pl-drop");
+  });
+  host.addEventListener("dragleave", (ev) => { if (ev.target === host || !host.contains(ev.relatedTarget as Node)) host.classList.remove("pl-drop"); });
+  host.addEventListener("drop", (ev) => {
+    host.classList.remove("pl-drop");
+    const f = ev.dataTransfer?.files?.[0];
+    if (!f) return;
+    ev.preventDefault();
+    offerBackground(f);
+  });
+  window.addEventListener("paste", (ev) => {
+    const t = ev.target as HTMLElement;
+    if (t?.matches?.("input, textarea") || document.querySelector("dialog[open]")) return;
+    const f = [...(ev.clipboardData?.files ?? [])][0];
+    if (!f) return;
+    ev.preventDefault();
+    offerBackground(f);
+  });
+}
 
 function backgroundSection(): HTMLElement {
   const page = editor.page;
-  const photo = page.kind === "photo";
   const bg = page.background;
-  const load = h("button", { type: "button", id: "pl-load-bg", class: "primary", text: bg ? (photo ? "Anderes Foto laden" : "Anderen Plan laden") : photo ? "Foto laden" : "Plan laden (PDF oder Bild)" });
-  load.addEventListener("click", () => {
-    if (bg && page.elements.length && !confirm("Der Hintergrund wird ersetzt. Die Einzeichnungen bleiben, passen aber evtl. nicht mehr dazu. Fortfahren?")) return;
-    fileBg.click();
-  });
+  const load = h("button", { type: "button", id: "pl-load-bg", class: "primary", text: bg ? "Anderes Bild einfügen" : "Plan oder Bild einfügen" });
+  load.addEventListener("click", () => pickBackground());
   const pdfPage = h("input", { id: "pl-pdf-page", type: "number", min: "1", value: String(pdfPageWanted), inputmode: "numeric" });
   pdfPage.addEventListener("change", () => (pdfPageWanted = Math.max(1, parseInt(pdfPage.value, 10) || 1)));
-  const sec = section(photo ? "Foto" : "Hallenplan / Grundriss",
-    h("p", { class: "help", text: photo ? "Das Foto wird nur auf diesem Gerät geöffnet und bleibt unverändert erhalten." : "PDF oder Bild (PNG, JPG, WebP, GIF, BMP, SVG). Die Datei wird nur auf diesem Gerät geöffnet, nichts wird hochgeladen." }),
-    h("div", { class: "edge-actions" }, load));
-  if (!photo) sec.append(h("div", { class: "field" }, h("label", { for: "pl-pdf-page", text: "PDF-Seite (bei mehrseitigen PDFs)" }), pdfPage));
+  const sec = section("Hallenplan, Grundriss oder Foto",
+    h("p", { class: "help", text: "PDF oder Bild (PNG, JPG, WebP, GIF, BMP, SVG). Du kannst die Datei auch auf die Zeichenfläche ziehen oder mit Strg+V einfügen. Sie wird nur auf diesem Gerät geöffnet, nichts wird hochgeladen." }),
+    h("div", { class: "edge-actions" }, load),
+    h("div", { class: "field" }, h("label", { for: "pl-pdf-page", text: "PDF-Seite (bei mehrseitigen PDFs)" }), pdfPage));
   if (bg) {
     const lock = h("input", { type: "checkbox", id: "pl-bg-lock" });
     lock.checked = bg.locked;
     lock.addEventListener("change", () => editor.commit(lock.checked ? "Hintergrund sperren" : "Hintergrund entsperren", (pr) => (active(pr).background!.locked = lock.checked)));
+    const isPhoto = h("input", { type: "checkbox", id: "pl-bg-photo" });
+    isPhoto.checked = page.kind === "photo";
+    isPhoto.addEventListener("change", () => editor.commit(isPhoto.checked ? "Als Foto kennzeichnen" : "Nicht mehr als Foto kennzeichnen", (pr) => (active(pr).kind = isPhoto.checked ? "photo" : "plan")));
     const op = h("input", { type: "range", id: "pl-bg-opacity", min: "0.2", max: "1", step: "0.1", value: String(bg.opacity) });
     op.addEventListener("change", () => editor.commit("Deckkraft ändern", (pr) => (active(pr).background!.opacity = parseFloat(op.value))));
-    const rm = h("button", { type: "button", id: "pl-bg-remove", text: "Hintergrund entfernen" });
-    rm.addEventListener("click", () => editor.commit("Hintergrund entfernen", (pr) => { const pg = active(pr); pg.background = null; if (pg.kind === "plan" && !pg.calibration) pg.calibration = null; }));
+    const rm = h("button", { type: "button", id: "pl-bg-remove", class: "danger", text: "Hintergrund entfernen" });
+    rm.addEventListener("click", () => editor.commit("Hintergrund entfernen", (pr) => { const pg = active(pr); pg.background = null; }));
     sec.append(
       h("p", { class: "pl-file", text: `${bg.name} · ${bg.widthPx} × ${bg.heightPx} Bildpunkte${bg.source === "pdf" ? ` · PDF-Seite ${bg.pdfPage}` : ""}` }),
+      sizeBlock(page),
       h("label", { class: "toggle" }, lock, " gesperrt (beim Zeichnen nicht verschiebbar)"),
+      h("label", { class: "toggle" }, isPhoto, " Das Bild ist ein Foto (mit Perspektive)"),
       h("div", { class: "field" }, h("label", { for: "pl-bg-opacity", text: "Deckkraft" }), op),
+      photoSection(),
       h("div", { class: "edge-actions" }, rm));
   }
   return sec;
+}
+
+/** Bildgröße in Wirklichkeit (m oder mm). Breite und Höhe sind über das Seitenverhältnis des Bildes gekoppelt. */
+let sizeUnit: "m" | "mm" = "m";
+function sizeFmt(mm: number, u: "m" | "mm"): string {
+  const v = mm / PLAN_UNIT_MM[u];
+  return v.toLocaleString("de-DE", { useGrouping: false, maximumFractionDigits: u === "m" ? 3 : 1 });
+}
+function sizeBlock(page: PlanPage): HTMLElement {
+  const bg = page.background!;
+  const c = page.calibration;
+  const realW = c ? bg.widthPx * c.mmPerPx : null;
+  const realH = c ? bg.heightPx * c.mmPerPx : null;
+  const box = h("div", { class: "pl-size" });
+  box.append(h("p", { class: c ? "pl-size-now" : "pl-size-now pl-size-none", id: "pl-bg-size-now", text: c && realW && realH ? `Bild in Wirklichkeit: ${sizeFmt(realW, sizeUnit)} × ${sizeFmt(realH, sizeUnit)} ${sizeUnit}` : "Die Größe des Bildes in Wirklichkeit ist noch nicht festgelegt." }));
+  const sel = h("select", { id: "pl-bg-size-unit", "aria-label": "Einheit der Bildgröße" }, h("option", { value: "m", text: "m" }), h("option", { value: "mm", text: "mm" })) as HTMLSelectElement;
+  sel.value = sizeUnit;
+  const wIn = h("input", { id: "pl-bg-real-w", type: "text", inputmode: "decimal", autocomplete: "off", placeholder: sizeUnit === "m" ? "z. B. 40" : "z. B. 40000" }) as HTMLInputElement;
+  const hIn = h("input", { id: "pl-bg-real-h", type: "text", inputmode: "decimal", autocomplete: "off", placeholder: "folgt" }) as HTMLInputElement;
+  if (realW && realH) { wIn.value = sizeFmt(realW, sizeUnit); hIn.value = sizeFmt(realH, sizeUnit); }
+  const err = h("div", { class: "field-error", role: "alert" });
+  const num = (t: string): number | null => { const r = parsePlanLength(t, sizeUnit); return r.ok ? r.mm : null; };
+  wIn.addEventListener("input", () => { const mm = num(wIn.value); hIn.value = mm ? sizeFmt((mm * bg.heightPx) / bg.widthPx, sizeUnit) : ""; err.textContent = ""; });
+  hIn.addEventListener("input", () => { const mm = num(hIn.value); wIn.value = mm ? sizeFmt((mm * bg.widthPx) / bg.heightPx, sizeUnit) : ""; err.textContent = ""; });
+  sel.addEventListener("change", () => {
+    const old = sizeUnit, mmW = parsePlanLength(wIn.value, old), mmH = parsePlanLength(hIn.value, old);
+    sizeUnit = sel.value === "mm" ? "mm" : "m";
+    if (mmW.ok) wIn.value = sizeFmt(mmW.mm, sizeUnit);
+    if (mmH.ok) hIn.value = sizeFmt(mmH.mm, sizeUnit);
+    wIn.placeholder = sizeUnit === "m" ? "z. B. 40" : "z. B. 40000";
+    for (const el of box.querySelectorAll(".pl-size-unit")) el.textContent = sizeUnit;
+    if (realW && realH) $("pl-bg-size-now").textContent = `Bild in Wirklichkeit: ${sizeFmt(realW, sizeUnit)} × ${sizeFmt(realH, sizeUnit)} ${sizeUnit}`;
+  });
+  const apply = () => {
+    const r = parsePlanLength(wIn.value, sizeUnit);
+    if (!r.ok) return void (err.textContent = wIn.value.trim() ? `Breite: ${r.error}` : "Bitte die Breite oder die Höhe eintragen.");
+    const mmPerPx = r.mm / bg.widthPx;
+    const note = `Bildgröße ${sizeFmt(r.mm, sizeUnit)} × ${sizeFmt(bg.heightPx * mmPerPx, sizeUnit)} ${sizeUnit} angegeben`;
+    editor.commit("Bildgröße festlegen", (pr) => applyScale(active(pr), mmPerPx, "image-size", note));
+    fitAll();
+    toast("Bildgröße übernommen. Längen werden jetzt angezeigt.");
+  };
+  for (const el of [wIn, hIn]) el.addEventListener("keydown", (e) => e.key === "Enter" && apply());
+  const ok = h("button", { type: "button", id: "pl-bg-size-ok", class: "primary", text: "Größe übernehmen" });
+  ok.addEventListener("click", apply);
+  box.append(
+    h("div", { class: "pl-size-grid" },
+      h("label", { for: "pl-bg-real-w", text: "Breite" }), h("label", { for: "pl-bg-real-h", text: "Höhe" }), h("label", { for: "pl-bg-size-unit", text: "Einheit" }),
+      wIn, hIn, sel),
+    h("p", { class: "help", text: "Trage die echte Breite oder Höhe des ganzen Bildes ein. Der andere Wert folgt aus dem Seitenverhältnis. Hat der Plan einen Rand, ist ein bekanntes Maß im Plan genauer (Abschnitt „Maßstab“)." }),
+    err, h("div", { class: "edge-actions" }, ok));
+  return box;
+}
+
+function pickBackground(): void {
+  const page = editor.page;
+  if (page.background && page.elements.length && !confirm("Der Hintergrund wird ersetzt. Die Einzeichnungen bleiben, passen aber evtl. nicht mehr dazu. Fortfahren?")) return;
+  fileBg.click();
 }
 
 function scaleSection(): HTMLElement {
@@ -939,7 +1037,7 @@ function scaleSection(): HTMLElement {
   const sec = section("Maßstab");
   if (c) {
     sec.append(h("p", { class: "pl-ok", text: `Festgelegt: ${c.note}` }));
-    if (page.kind === "photo" && c.method !== "rectified") sec.append(h("p", { class: "pl-warn", text: "Achtung Foto: Der Maßstab gilt nur in der Ebene der Referenzstrecke und nur, wenn das Foto gerade (ohne Perspektive) aufgenommen ist. Für maßgenauere Planung das Foto entzerren (Abschnitt „Foto ausrichten und entzerren“) oder vor Ort messen." }));
+    if (page.kind === "photo" && c.method !== "rectified") sec.append(h("p", { class: "pl-warn", text: "Achtung Foto: Der Maßstab gilt nur in der Ebene der Referenzstrecke und nur, wenn das Foto gerade (ohne Perspektive) aufgenommen ist. Für maßgenauere Planung das Foto entzerren („Bild drehen, ausrichten und entzerren“ unter dem Hintergrund) oder vor Ort messen." }));
     if (page.kind === "photo" && c.method === "rectified") sec.append(h("p", { class: "pl-warn", text: "Der Maßstab gilt nur in der Ebene der entzerrten Fläche." }));
   } else {
     sec.append(h("p", { class: "pl-warn", text: "Kein Maßstab festgelegt. Längen werden deshalb nicht angezeigt und Mengen bleiben offen." }));
@@ -1307,9 +1405,6 @@ function showFinding(f: Finding): void {
   if (f.pageId) {
     const pg = editor.project.pages.find((x) => x.id === f.pageId);
     if (pg) {
-      const wantHash = pg.kind === "photo" ? "#foto" : "";
-      if (location.hash !== wantHash) history.replaceState(null, "", wantHash || location.pathname + location.search);
-      applyArea();
       switchPage(pg.id);
     }
   }
@@ -1352,6 +1447,7 @@ function openAssistant(): void {
   asDlg.showModal();
 }
 $("pl-assist-open").addEventListener("click", openAssistant);
+$("pl-insert-bg").addEventListener("click", () => pickBackground());
 $("pl-open").addEventListener("click", () => $("pl-file-open").click());
 $<HTMLInputElement>("pl-file-open").addEventListener("change", async (ev) => {
   const input = ev.target as HTMLInputElement;
@@ -1361,8 +1457,6 @@ $<HTMLInputElement>("pl-file-open").addEventListener("change", async (ev) => {
   try {
     const pf = parsePlan(await f.text());
     editor.load(pf.project, pf.assets);
-    const kind = editor.page.kind;
-    if (kind !== area()) location.hash = kind === "photo" ? "#foto" : "";
     fitAll();
     toast(`„${f.name}“ geöffnet.`);
   } catch (e) {
@@ -1374,7 +1468,6 @@ $("pl-new").addEventListener("click", () => dlgNew.showModal());
 dlgNew.addEventListener("close", () => {
   if (dlgNew.returnValue !== "ok") return;
   const p = emptyPlanProject();
-  if (area() === "photo") { const ph = makePage("photo", "Foto 1"); p.pages.push(ph); p.activePageId = ph.id; }
   editor.load(p, {});
   fitAll();
 });
@@ -1399,28 +1492,15 @@ window.addEventListener("keydown", (ev) => {
   else if (!mod && key === "h") setTool("note");
 });
 
-/* ---------------- Bereiche ---------------- */
-function applyArea(): void {
-  const kind = area();
-  $("area-plan").setAttribute("aria-current", kind === "plan" ? "page" : "false");
-  $("area-photo").setAttribute("aria-current", kind === "photo" ? "page" : "false");
-  document.title = `Zeichnungsseite – ${kind === "photo" ? "Fotoplanung" : "Leitungsplanung"}`;
-  if (editor.page.kind !== kind) {
-    let page = editor.project.pages.find((p) => p.kind === kind);
-    if (!page) {
-      page = makePage(kind, kind === "photo" ? "Foto 1" : "Hallenplan 1");
-      editor.project.pages.push(page);
-    }
-    editor.project.activePageId = page.id;
-    editor.selection = null;
-    pendingCalibration = null;
-    editor.notify();
-    fitAll();
-  } else {
-    editor.notify();
-  }
+/* ---------------- Alte Links auf die frühere Fotoplanung ---------------- */
+function applyLegacyHash(): void {
+  if (!wantsPhoto()) return;
+  history.replaceState(null, "", location.pathname + location.search);
+  if (editor.page.kind === "photo") return;
+  const page = editor.project.pages.find((p) => p.kind === "photo");
+  if (page) switchPage(page.id);
 }
-window.addEventListener("hashchange", applyArea);
+window.addEventListener("hashchange", applyLegacyHash);
 
 /* ---------------- Start ---------------- */
 let saveTimer = 0;
@@ -1454,7 +1534,8 @@ loadAutosavePlan().then((pf) => {
     editor.load(pf.project, pf.assets);
     toast("Letzter Stand wiederhergestellt (lokal auf diesem Gerät gespeichert).");
   }
-  applyArea();
+  applyLegacyHash();
+  editor.notify();
   fitAll();
 });
 

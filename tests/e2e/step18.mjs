@@ -88,8 +88,7 @@ await page.screenshot({ path: "test-results/plan/export-dialog.png" });
 
 // Blatt ohne Maßstab (Foto)
 await page.click("#pl-exp-close");
-await page.click("#area-photo");
-await page.waitForFunction(() => window.__plan.editor.page.kind === "photo");
+await page.click("#pl-add-page");
 await page.setInputFiles("#pl-file-bg", "tests/e2e/assets/hallenplan.png");
 await page.waitForFunction(() => window.__plan.editor.page.background !== null);
 await page.click("#pl-export-open");

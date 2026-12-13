@@ -89,7 +89,7 @@ function parsePages(arr: unknown[], assets: Record<string, string>, prefix = "")
     let calibration: PlanPage["calibration"] = null;
     if (isObj(pg.calibration) && isNum(pg.calibration.mmPerPx) && pg.calibration.mmPerPx > 0) {
       const c = pg.calibration;
-      calibration = { mmPerPx: c.mmPerPx as number, method: c.method === "pdf-scale" ? "pdf-scale" : c.method === "blank" ? "blank" : c.method === "rectified" ? "rectified" : "known-length", note: str(c.note) };
+      calibration = { mmPerPx: c.mmPerPx as number, method: c.method === "pdf-scale" ? "pdf-scale" : c.method === "blank" ? "blank" : c.method === "rectified" ? "rectified" : c.method === "image-size" ? "image-size" : "known-length", note: str(c.note) };
     }
     const elements = Array.isArray(pg.elements) ? pg.elements.map((e, k) => parseElement(e, `${where}, Element ${k + 1}`)).filter((e): e is PlanElement => e !== null) : [];
     const devices = new Set(elements.filter((x) => x.type === "device").map((x) => x.id));

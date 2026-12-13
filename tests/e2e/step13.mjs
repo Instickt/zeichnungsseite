@@ -89,19 +89,20 @@ await page.waitForFunction(() => window.__plan.editor.project.meta.name === "Lü
 p = await proj();
 R.check("Nach Neuladen wiederhergestellt (lokal)", p.meta.name === "Lüftung Halle 3" && pg().background !== null && pg().elements.length === 1, JSON.stringify({ n: p.meta.name, bg: !!pg().background, e: pg().elements.length }));
 
-// Fotoplanung
-await page.click("#area-photo");
-await page.waitForFunction(() => window.__plan.editor.page.kind === "photo");
-R.check("Fotoplanung: eigenes Fotoblatt", (await page.textContent("#pl-panel")).includes("Fotoblätter") && (await page.textContent("#pl-panel")).includes("Foto laden"));
+// Foto in der Leitungsplanung (kein eigener Bereich mehr)
+R.check("Kein eigener Bereich „Fotoplanung“ mehr", (await page.locator("#area-photo").count()) === 0 && !(await page.textContent(".areas")).includes("Fotoplanung"));
+await page.click("#pl-add-page");
 await page.setInputFiles("#pl-file-bg", "tests/e2e/assets/hallenplan.png");
 await page.waitForFunction(() => window.__plan.editor.page.background !== null);
+await page.check("#pl-bg-photo");
+await page.waitForFunction(() => window.__plan.editor.page.kind === "photo");
+R.check("Foto-Werkzeuge im Hintergrund-Abschnitt", (await page.textContent("#pl-panel")).includes("Bild drehen, ausrichten und entzerren"));
 await page.click('[data-ptool="calibrate"]');
 await drag([100, -950], [1100, -950]);
 await page.fill("#pl-cal-len", "5 m"); await page.click("#pl-cal-ok");
 R.check("Foto mit Maßstab: Warnung zur Perspektive", (await page.textContent("#pl-panel")).includes("Foto nicht entzerrt"));
 
 // PDF-Plan mit Planmaßstab
-await page.click("#area-plan");
 await page.click("#pl-add-page");
 await page.setInputFiles("#pl-file-bg", "tests/e2e/assets/hallenplan.pdf");
 await page.waitForFunction(() => window.__plan.editor.page.background !== null, null, { timeout: 20000 });
