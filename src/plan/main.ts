@@ -22,6 +22,7 @@ import { applyH, cornersFromEdges, imageDataToUrl, invert, loadImageData, planRe
 import { diffPages, diffText, freezeRevision, nextRevisionName, projectAtRevision } from "./revisions";
 import { setupExportDialog } from "./exportView";
 import { setupAssemblyDialog } from "./assemblyView";
+import { ASSISTANT_DISCLAIMER, assistantFindings, nextStep, type Finding, type FindingLevel } from "./assistant";
 import { deviceScreenSize, drawElement, drawHandles, type DrawCtx } from "./draw";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -1295,6 +1296,62 @@ const assemblyDialog = setupAssemblyDialog({
   filenameBase: () => planFilename(editor.project).replace(/\.planung\.json$/, ""),
 });
 $("pl-asm-open").addEventListener("click", () => assemblyDialog.open());
+
+/* ---------------- Assistent (lokal) ---------------- */
+const asDlg = h("dialog", { id: "pl-assist", class: "small-dialog pl-assist", "aria-label": "Assistent" });
+document.body.append(asDlg);
+function showFinding(f: Finding): void {
+  asDlg.close();
+  if (f.open === "bom") return bomDialog.open();
+  if (f.open === "assembly") return assemblyDialog.open();
+  if (f.pageId) {
+    const pg = editor.project.pages.find((x) => x.id === f.pageId);
+    if (pg) {
+      const wantHash = pg.kind === "photo" ? "#foto" : "";
+      if (location.hash !== wantHash) history.replaceState(null, "", wantHash || location.pathname + location.search);
+      applyArea();
+      switchPage(pg.id);
+    }
+  }
+  setTool("select");
+  if (f.elementId) {
+    editor.select(f.elementId);
+    const e = editor.findElement(f.elementId);
+    if (e) {
+      const pts = handlesOf(e);
+      const xs = pts.map((q) => q.x), ys = pts.map((q) => q.y);
+      const pad = editor.page.calibration ? 1500 : 150; // Welt-mm bzw. Bildpunkte
+      canvas.viewport.fitRect(Math.min(...xs) - pad, Math.min(...ys) - pad, Math.max(...xs) + pad, Math.max(...ys) + pad, 60);
+      canvas.render();
+    }
+  }
+  if (f.field) setTimeout(() => { const el = document.getElementById(f.field!); el?.scrollIntoView({ block: "center" }); el?.focus(); }, 50);
+}
+function openAssistant(): void {
+  const list = assistantFindings(editor.project);
+  const LEVEL: Record<FindingLevel, string> = { fehlt: "fehlt", "prüfen": "prüfen", tipp: "Tipp" };
+  const close = h("button", { type: "button", id: "pl-assist-close", text: "Schließen" });
+  close.addEventListener("click", () => asDlg.close());
+  const ul = h("ul", { class: "issue-list" });
+  for (const lv of ["fehlt", "prüfen", "tipp"] as FindingLevel[]) for (const f of list.filter((x) => x.level === lv)) {
+    const li = h("li", { class: `issue issue-${lv === "fehlt" ? "missing" : lv === "prüfen" ? "warning" : "info"}` }, h("span", { class: "issue-level", text: LEVEL[lv] }), h("span", { text: f.text }));
+    if (f.elementId || f.field || f.pageId || f.open) {
+      const b = h("button", { type: "button", class: "pl-assist-show", text: "Zeigen" });
+      b.addEventListener("click", () => showFinding(f));
+      li.append(b);
+    }
+    ul.append(li);
+  }
+  asDlg.replaceChildren(
+    h("h2", { text: "Assistent" }),
+    h("p", { class: "pl-ok", id: "pl-assist-next", text: nextStep(editor.project) }),
+    list.length ? ul : h("p", { text: "Keine Lücken oder Widersprüche in den Eingaben gefunden." }),
+    h("p", { class: "help", text: ASSISTANT_DISCLAIMER }),
+    h("div", { class: "dialog-actions" }, close),
+  );
+  asDlg.showModal();
+}
+$("pl-assist-open").addEventListener("click", openAssistant);
 $("pl-open").addEventListener("click", () => $("pl-file-open").click());
 $<HTMLInputElement>("pl-file-open").addEventListener("change", async (ev) => {
   const input = ev.target as HTMLInputElement;

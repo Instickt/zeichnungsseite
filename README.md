@@ -11,7 +11,7 @@ technische Zeichnung als PDF oder SVG.
 ## Inhalt
 
 1. [Was die Anwendung kann (MVP)](#was-die-anwendung-kann-mvp)
-2. [Leitungs- und Fotoplanung (im Aufbau)](#leitungs--und-fotoplanung-im-aufbau)
+2. [Leitungs- und Fotoplanung](#leitungs--und-fotoplanung)
 3. [Einrichten und starten](#einrichten-und-starten)
 4. [Lokal testen](#lokal-testen)
 5. [Veröffentlichen](#veröffentlichen)
@@ -54,7 +54,7 @@ technische Zeichnung als PDF oder SVG.
 - **Projektdatei** (`.zeichnung.json`) speichern und wieder öffnen; zusätzlich automatische Sicherung
   im Browser.
 
-## Leitungs- und Fotoplanung (im Aufbau)
+## Leitungs- und Fotoplanung
 
 Über die Leiste oben gibt es drei Bereiche: **Zeichnung** (technische Zeichnung von Plattenteilen),
 **Leitungsplanung** und **Fotoplanung am Objekt** (`planung.html`). Die Planung wird schrittweise
@@ -134,7 +134,11 @@ aufgebaut. Stand jetzt:
   bleiben offen und werden als offen gemeldet. Export als CSV oder als PDF (Montageplan allein oder mit
   Stückliste, mit Wasserzeichen); im Plan-Export kann der Montageplan angehängt werden.
 
-Geplant: Assistent.
+- **Assistent** (lokal, ohne Internet): listet fehlende Angaben und Widersprüche in den eigenen Eingaben
+  (z. B. offene Maße, steigende Kondensatleitung laut Höhen, doppelte Gerätebezeichnungen, Geräte ohne
+  Kondensatanschluss) und nennt den nächsten sinnvollen Schritt. „Zeigen“ springt zum Bauteil und öffnet
+  das passende Feld. Er ergänzt keine Werte, ersetzt keine Fachplanung und erklärt den Plan nie für
+  geprüft. Ein KI-Chat mit einem externen Dienst ist bewusst **nicht** eingebaut (siehe Grenzen).
 
 ## Einrichten und starten
 
@@ -309,6 +313,13 @@ sich über „Neu“ oder das Löschen der Website-Daten im Browser entfernen.
 - **DXF-Export** ist nicht enthalten, weil die Kompatibilität mit CAD-Programmen hier nicht geprüft
   werden konnte.
 - Touch-Bedienung wurde nur simuliert, nicht auf echten Geräten getestet.
+- **Planung:** Der Export ist ein Bild in der Seite (PDF mit Rasterbild, 120–200 dpi je Format), keine
+  Vektorgrafik. Höhen werden nur eingetragen, es gibt keinen Schnitt und keine 3D-Leitungsführung.
+  Druckverlust, Kanal- oder Rohrdimensionierung und Kältemittelmengen werden nicht berechnet. Die
+  Foto-Entzerrung gilt nur für eine ebene Fläche; Linsenverzeichnung wird nicht korrigiert.
+- **KI:** Der Assistent arbeitet mit festen Regeln im Browser. Eine Anbindung an einen KI-Dienst würde
+  Zeichnungsdaten an einen fremden Server senden und einen API-Schlüssel brauchen, der nicht in
+  öffentlichem Browsercode stehen darf – das ist deshalb nicht eingebaut.
 
 ## Aufbau des Codes
 

@@ -89,3 +89,8 @@
 .pl-asm-step textarea, #pl-asm-notes { width: 100%; font: inherit; }
 .pl-asm-issues { background: #fff4e5; border-left: 4px solid #b26a00; padding: 0.4rem 0.7rem; }
 .pl-asm-issues ul { margin: 0.2rem 0 0; padding-left: 1.2rem; }
+/* Assistent */
+.pl-assist { max-width: 40rem; width: min(96vw, 40rem); max-height: 90dvh; overflow: auto; }
+.pl-assist .issue-list li { display: flex; gap: 0.5rem; align-items: flex-start; }
+.pl-assist .issue-list li > span:nth-child(2) { flex: 1; }
+.pl-assist-show { min-height: 36px; flex: 0 0 auto; }
