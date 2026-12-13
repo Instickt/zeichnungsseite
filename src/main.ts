@@ -3,6 +3,7 @@ import { DrawingCanvas } from "./canvas";
 import { Editor } from "./editor";
 import { bounds } from "./geometry";
 import { renderProject } from "./render";
+import { Panel } from "./panel";
 import { ContourTool, HoleTool, RectTool, SelectTool, SketchTool, ToolContext, type AnyTool, type ToolId } from "./tools";
 import { UNITS, formatLength, mmPerUnit, type Unit } from "./units";
 import type { Point } from "./viewport";
@@ -40,8 +41,21 @@ for (const b of document.querySelectorAll<HTMLButtonElement>("[data-tool]")) {
   b.addEventListener("click", () => setTool(b.dataset.tool as ToolId));
 }
 
+// Hinweis-Meldungen (verschwinden nach einigen Sekunden)
+const toastEl = $("toast");
+let toastTimer = 0;
+function toast(text: string, kind: "info" | "error" = "info") {
+  toastEl.textContent = text;
+  toastEl.className = "toast" + (kind === "error" ? " error" : "");
+  toastEl.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => (toastEl.hidden = true), kind === "error" ? 8000 : 4000);
+}
+
+const panel = new Panel($("panel"), { editor, getUnit: () => unit, toast });
+
 function renderAll() {
-  renderProject(canvas, editor);
+  renderProject(canvas, editor, (mm) => formatLength(mm, unit));
   const ov = canvas.overlayLayer;
   ov.replaceChildren();
   tools[currentTool].drawOverlay(ov);
@@ -51,7 +65,10 @@ canvas.onViewChange = () => {
   renderAll();
   updateZoomStatus();
 };
-editor.subscribe(renderAll);
+editor.subscribe(() => {
+  renderAll();
+  panel.render();
+});
 
 function updateButtons() {
   const undo = $<HTMLButtonElement>("btn-undo");
@@ -103,6 +120,7 @@ selUnit.addEventListener("change", () => {
   unit = selUnit.value as Unit;
   canvas.gridUnitMm = mmPerUnit(unit);
   canvas.render();
+  panel.render();
 });
 
 // Tastatur
@@ -133,6 +151,7 @@ function updateZoomStatus() {
 
 setTool("select");
 fitAll();
+panel.render();
 
 // Für automatische Tests zugänglich (nur Zustand im Browser, nichts wird gesendet)
-(window as unknown as { __app: unknown }).__app = { canvas, editor, setTool };
+(window as unknown as { __app: unknown }).__app = { canvas, editor, setTool, panel };

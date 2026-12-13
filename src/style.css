@@ -48,8 +48,63 @@ button:focus-visible, select:focus-visible, input:focus-visible {
 }
 button[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
 .toggle { display: flex; align-items: center; gap: 0.3rem; min-height: 2.5rem; }
-.workspace { display: flex; flex-direction: column; min-height: 0; }
-.canvas-host { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #fff; }
+.workspace {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas: "hint panel" "canvas panel";
+  min-height: 0;
+}
+.hintbar { grid-area: hint; }
+.canvas-host { grid-area: canvas; position: relative; min-height: 0; overflow: hidden; background: #fff; }
+.panel { grid-area: panel; overflow-y: auto; background: var(--panel); border-left: 1px solid var(--border); padding: 0 0.75rem 1rem; }
+@media (max-width: 800px) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(220px, 1fr) minmax(0, 35%);
+    grid-template-areas: "hint" "canvas" "panel";
+  }
+  .panel { border-left: 0; border-top: 2px solid var(--border); }
+}
+.panel-section { padding: 0.75rem 0; border-bottom: 1px solid #e4e7ec; }
+.panel-section h2 { font-size: 1rem; margin: 0 0 0.5rem; }
+.help { font-size: 0.85rem; color: var(--muted); margin: 0.2rem 0 0.4rem; }
+.field { margin-bottom: 0.6rem; display: grid; gap: 0.2rem; }
+.field label { font-weight: 600; font-size: 0.9rem; }
+input:not([type=checkbox]) {
+  font: inherit; min-height: 2.4rem; padding: 0 0.5rem; border: 1px solid #8f98a6; border-radius: 6px; width: 100%; min-width: 0;
+}
+.edge-item { padding: 0.5rem; border: 1px solid #e4e7ec; border-left: 4px solid #c25e00; border-radius: 6px; margin-bottom: 0.5rem; }
+.edge-item.is-confirmed { border-left-color: #1a7f37; }
+.edge-row { display: grid; grid-template-columns: auto minmax(4rem, 1fr) auto auto; gap: 0.4rem; align-items: center; margin-bottom: 0.3rem; }
+.edge-row label { font-size: 0.9rem; font-weight: 600; min-width: 4.5rem; }
+.field .edge-row { grid-template-columns: minmax(4rem, 1fr) auto; }
+.edge-actions { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.edge-actions button { min-height: 2.2rem; font-size: 0.9rem; }
+.unit { color: var(--muted); font-size: 0.9rem; }
+.badge { font-size: 0.75rem; padding: 0.1rem 0.4rem; border-radius: 999px; white-space: nowrap; }
+.badge-ok { background: #dafbe1; color: #116329; }
+.badge-est { background: #fff1e0; color: #8a3f00; }
+.field-error { color: #b3261e; font-size: 0.85rem; min-height: 0; }
+.field-error:empty { display: none; }
+.issue-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.3rem; }
+.issue { display: flex; gap: 0.5rem; align-items: baseline; text-align: left; width: 100%; min-height: 2.4rem; padding: 0.35rem 0.5rem; font-size: 0.9rem; }
+.issue-level { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; padding: 0.1rem 0.35rem; border-radius: 4px; white-space: nowrap; }
+.issue-missing .issue-level { background: #ffe1de; color: #8c1d18; }
+.issue-warning .issue-level { background: #fff1c2; color: #6b4e00; }
+.issue-limit .issue-level { background: #e7e9ee; color: #3d4450; }
+.all-good { color: #116329; font-size: 0.9rem; }
+.toast {
+  position: absolute; left: 50%; top: 3.5rem; transform: translateX(-50%);
+  max-width: min(90%, 32rem); padding: 0.6rem 0.9rem; border-radius: 8px;
+  background: #1b1f24; color: #fff; font-size: 0.92rem; z-index: 5; box-shadow: 0 4px 14px rgba(0,0,0,0.2);
+}
+.toast.error { background: #8c1d18; }
+.dim-label { font-size: 12px; font-family: system-ui, sans-serif; paint-order: stroke; stroke: #fff; stroke-width: 3px; }
+.dim-est { fill: #a34d00; font-style: italic; }
+.dim-ok { fill: #116329; font-weight: 600; }
+.edge-num { font-size: 11px; fill: var(--accent); font-weight: 700; paint-order: stroke; stroke: #fff; stroke-width: 3px; }
 .drawing-svg { display: block; touch-action: none; user-select: none; cursor: crosshair; }
 .drawing-svg.panning { cursor: grabbing; }
 .grid-minor { stroke: var(--grid-minor); stroke-width: 1; fill: none; }
@@ -69,7 +124,9 @@ button[aria-pressed="true"] { background: var(--accent); color: #fff; border-col
 .statusbar .privacy { margin-left: auto; }
 @media (max-width: 600px) {
   .app-title { display: none; }
-  .toolbar { gap: 0.35rem 0.6rem; padding: 0.4rem; }
+  /* Mobil: Werkzeugleiste als eine waagrecht wischbare Zeile */
+  .toolbar { flex-wrap: nowrap; overflow-x: auto; gap: 0.6rem; padding: 0.4rem; scrollbar-width: thin; }
+  .toolbar .group { flex-wrap: nowrap; flex: 0 0 auto; }
   button, select { padding: 0 0.5rem; }
   .hintbar { font-size: 0.85rem; }
   .statusbar .privacy { margin-left: 0; }

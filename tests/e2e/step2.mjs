@@ -77,7 +77,7 @@ await page.screenshot({ path: "test-results/step2-desktop.png" });
 
 // Mobil mit Touch: Rechteck per Tippen-Ziehen
 const m = await openApp(browser, { viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true });
-await m.page.evaluate(() => { const c = window.__app.canvas; c.viewport.scale = 3; c.viewport.center = { x: 50, y: 40 }; c.render(); });
+await m.page.evaluate(() => { const c = window.__app.canvas; c.viewport.scale = 2; c.viewport.center = { x: 40, y: 25 }; c.render(); });
 await m.page.click('[data-tool="contour"]');
 const { screenOf } = await import("./helpers.mjs");
 for (const [x, y] of [[0, 0], [80, 0], [80, 50], [0, 50]]) { const s = await screenOf(m.page, x, y); await m.page.touchscreen.tap(s.x, s.y); }
@@ -85,7 +85,9 @@ await m.page.click("#btn-contour-close");
 const mp = await m.page.evaluate(() => window.__app.editor.project.shapes);
 R.check("Mobil: Kontur per Antippen und „Kontur schließen“", mp.length === 1 && mp[0].closed && mp[0].points.length === 4, JSON.stringify(mp[0]?.points));
 await m.page.screenshot({ path: "test-results/step2-mobile.png" });
-const overflow = await m.page.evaluate(() => [...document.querySelectorAll("button, select, label, #hint")].some((el) => el.getBoundingClientRect().right > window.innerWidth + 0.5));
+const tb = await m.page.evaluate(() => { const t = document.querySelector(".toolbar"); return getComputedStyle(t).overflowX; });
+R.check("Mobil: Werkzeugleiste ist wischbar", tb === "auto", tb);
+const overflow = await m.page.evaluate(() => [...document.querySelectorAll(".workspace button, .workspace label, #hint, .statusbar span")].some((el) => el.getBoundingClientRect().right > window.innerWidth + 0.5));
 R.check("Mobil: alle Bedienelemente sichtbar (nichts rechts abgeschnitten)", !overflow);
 
 R.check("Keine JavaScript-Fehler", errors.length + m.errors.length === 0, [...errors, ...m.errors].join(" | "));

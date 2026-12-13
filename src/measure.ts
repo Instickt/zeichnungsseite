@@ -1,0 +1,203 @@
+/**
+ * Maße: Ablesen, exakt setzen und Prüfen auf fehlende Angaben.
+ * Alle Werte in mm. Reine Logik ohne Oberfläche – dadurch automatisch testbar.
+ */
+import { dist, roundTo, signedArea } from "./geometry";
+import { edgeCount, edgeEnds, type Contour, type Hole, type Project } from "./model";
+import type { Point } from "./viewport";
+
+const EPS = 1e-6;
+
+export function edgeLength(c: Contour, i: number): number {
+  const [a, b] = edgeEnds(c, i);
+  return dist(a, b);
+}
+
+/** Kante ist waagrecht oder senkrecht (dann reicht ihre Länge zur Beschreibung). */
+export function isAxisAligned(c: Contour, i: number): boolean {
+  const [a, b] = edgeEnds(c, i);
+  return Math.abs(a.x - b.x) < EPS || Math.abs(a.y - b.y) < EPS;
+}
+
+export interface EdgeChangeResult {
+  ok: boolean;
+  error?: string;
+  /** Andere Kanten, deren Länge sich dadurch geändert hat (Index). */
+  affected: number[];
+  /** Davon waren diese vorher bestätigt und müssen neu bestätigt werden. */
+  unconfirmed: number[];
+}
+
+/**
+ * Setzt die Länge der Kante i exakt und bestätigt sie.
+ *
+ * Vorgehen („Strecken“ wie in CAD-Programmen): Alle Eckpunkte, die in Richtung
+ * der Kante auf Höhe ihres Endpunkts oder dahinter liegen, werden um die
+ * Längenänderung in Kantenrichtung verschoben. Bei einem Rechteck wird so die
+ * gegenüberliegende Seite mitgenommen und die Form bleibt rechtwinklig.
+ */
+export function setEdgeLength(c: Contour, i: number, newLength: number): EdgeChangeResult {
+  if (!(newLength > 0)) return { ok: false, error: "Die Länge muss größer als 0 sein.", affected: [], unconfirmed: [] };
+  if (i < 0 || i >= edgeCount(c)) return { ok: false, error: "Diese Kante gibt es nicht.", affected: [], unconfirmed: [] };
+  const [a, b] = edgeEnds(c, i);
+  const len = dist(a, b);
+  if (len < EPS) return { ok: false, error: "Die Kante hat die Länge 0 und keine Richtung.", affected: [], unconfirmed: [] };
+  const u = { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
+  const delta = newLength - len;
+  const before = Array.from({ length: edgeCount(c) }, (_, k) => edgeLength(c, k));
+  const threshold = len - EPS;
+  const startIdx = i;
+  c.points = c.points.map((v, k) => {
+    if (k === startIdx) return v; // Startpunkt der Kante bleibt immer
+    const proj = (v.x - a.x) * u.x + (v.y - a.y) * u.y;
+    if (proj >= threshold) return { x: roundTo(v.x + delta * u.x), y: roundTo(v.y + delta * u.y) };
+    return v;
+  });
+  c.edgeStatus[i] = "confirmed";
+  const affected: number[] = [];
+  const unconfirmed: number[] = [];
+  for (let k = 0; k < before.length; k++) {
+    if (k === i) continue;
+    if (Math.abs(edgeLength(c, k) - before[k]) > 1e-6) {
+      affected.push(k);
+      if (c.edgeStatus[k] === "confirmed") unconfirmed.push(k);
+      c.edgeStatus[k] = "estimated";
+    }
+  }
+  return { ok: true, affected, unconfirmed };
+}
+
+/** Die äußere Kontur = die geschlossene Kontur mit der größten Fläche. */
+export function outerContour(p: Project): Contour | null {
+  let best: Contour | null = null;
+  let bestA = 0;
+  for (const s of p.shapes) {
+    if (s.kind !== "contour" || !s.closed || s.origin !== "user") continue;
+    const a = Math.abs(signedArea(s.points));
+    if (a > bestA) {
+      bestA = a;
+      best = s;
+    }
+  }
+  return best;
+}
+
+/**
+ * Bezugspunkt für Bohrungspositionen: linke untere Ecke des umschreibenden
+ * Rechtecks der Außenkontur (bei Rechteckplatten = linke untere Ecke).
+ * Ohne Außenkontur: Nullpunkt (0|0).
+ */
+export function referencePoint(p: Project): Point {
+  const c = outerContour(p);
+  if (!c) return { x: 0, y: 0 };
+  return {
+    x: Math.min(...c.points.map((q) => q.x)),
+    y: Math.min(...c.points.map((q) => q.y)),
+  };
+}
+
+export function holeOffset(p: Project, h: Hole): Point {
+  const r = referencePoint(p);
+  return { x: roundTo(h.center.x - r.x), y: roundTo(h.center.y - r.y) };
+}
+
+export function setHolePosition(p: Project, h: Hole, offsetX: number, offsetY: number): void {
+  const r = referencePoint(p);
+  h.center = { x: roundTo(r.x + offsetX), y: roundTo(r.y + offsetY) };
+  h.positionStatus = "confirmed";
+}
+
+export function setHoleDiameter(h: Hole, d: number): { ok: boolean; error?: string } {
+  if (!(d > 0)) return { ok: false, error: "Der Durchmesser muss größer als 0 sein." };
+  h.diameter = d;
+  h.diameterStatus = "confirmed";
+  return { ok: true };
+}
+
+/* ------------------------------------------------------------------ */
+/* Fehlende Angaben                                                    */
+/* ------------------------------------------------------------------ */
+
+export type IssueLevel = "missing" | "warning" | "limit";
+
+export interface Issue {
+  level: IssueLevel;
+  /** Kurztext für die Liste */
+  text: string;
+  /** Element, das beim Antippen ausgewählt wird (falls vorhanden) */
+  target?: string;
+  /** Welches Eingabefeld fokussiert werden soll */
+  field?: string;
+}
+
+export function pointInPolygon(p: Point, poly: Point[]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i], b = poly[j];
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
+}
+
+function minDistToContour(p: Point, c: Contour): number {
+  let best = Infinity;
+  for (let i = 0; i < edgeCount(c); i++) {
+    const [a, b] = edgeEnds(c, i);
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const l2 = dx * dx + dy * dy;
+    const t = l2 === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2));
+    best = Math.min(best, Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy)));
+  }
+  return best;
+}
+
+/** Ermittelt alle fehlenden Angaben und Warnungen. Erfindet keine Werte. */
+export function findIssues(p: Project, fmt: (mm: number) => string): Issue[] {
+  const issues: Issue[] = [];
+  const m = p.meta;
+  if (!m.title.trim()) issues.push({ level: "missing", text: "Benennung des Teils fehlt", field: "meta-title" });
+  if (!m.material.trim()) issues.push({ level: "missing", text: "Werkstoff fehlt", field: "meta-material" });
+  if (m.thickness === null) issues.push({ level: "missing", text: "Dicke der Platte fehlt", field: "meta-thickness" });
+
+  const contours = p.shapes.filter((s): s is Contour => s.kind === "contour" && s.origin === "user");
+  const outer = outerContour(p);
+  if (!outer) {
+    issues.push({ level: "missing", text: "Keine geschlossene Außenkontur vorhanden – zeichne sie mit „Kontur“ oder „Rechteck“" });
+  }
+  if (contours.length > 1) {
+    issues.push({ level: "limit", text: `${contours.length} Konturen vorhanden. Das MVP unterstützt genau eine Außenkontur; weitere Konturen werden nicht bemaßt.` });
+  }
+  if (outer) {
+    if (signedArea(outer.points) === 0) issues.push({ level: "warning", text: "Die Außenkontur hat keine Fläche", target: outer.id });
+    for (let i = 0; i < edgeCount(outer); i++) {
+      if (outer.edgeStatus[i] !== "confirmed") {
+        issues.push({ level: "missing", text: `Kante ${i + 1}: Länge nur geschätzt (≈ ${fmt(edgeLength(outer, i))})`, target: outer.id, field: `edge-${i}` });
+      }
+      if (!isAxisAligned(outer, i)) {
+        issues.push({ level: "limit", text: `Kante ${i + 1} ist schräg. Ihr Winkel lässt sich im MVP noch nicht bemaßen – die Zeichnung ist dadurch nicht vollständig bestimmt.`, target: outer.id });
+      }
+    }
+  }
+
+  const holes = p.shapes.filter((s): s is Hole => s.kind === "hole" && s.origin === "user");
+  holes.forEach((h, n) => {
+    const name = `Bohrung ${n + 1}`;
+    if (h.diameterStatus !== "confirmed") issues.push({ level: "missing", text: `${name}: Durchmesser nur geschätzt (≈ Ø ${fmt(h.diameter)})`, target: h.id, field: "hole-d" });
+    if (h.positionStatus !== "confirmed") issues.push({ level: "missing", text: `${name}: Lage nur geschätzt`, target: h.id, field: "hole-x" });
+    if (outer) {
+      if (!pointInPolygon(h.center, outer.points)) issues.push({ level: "warning", text: `${name} liegt außerhalb der Außenkontur`, target: h.id });
+      else if (minDistToContour(h.center, outer) < h.diameter / 2 - EPS) issues.push({ level: "warning", text: `${name} schneidet die Außenkontur`, target: h.id });
+    }
+  });
+  for (let a = 0; a < holes.length; a++) {
+    for (let b = a + 1; b < holes.length; b++) {
+      if (dist(holes[a].center, holes[b].center) < (holes[a].diameter + holes[b].diameter) / 2 - EPS) {
+        issues.push({ level: "warning", text: `Bohrung ${a + 1} und Bohrung ${b + 1} überschneiden sich`, target: holes[b].id });
+      }
+    }
+  }
+
+  const suggestions = p.shapes.filter((s) => s.origin === "suggestion").length;
+  if (suggestions > 0) issues.push({ level: "warning", text: `${suggestions} erkannte Vorschläge sind noch nicht übernommen oder verworfen` });
+  return issues;
+}

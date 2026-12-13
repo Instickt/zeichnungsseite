@@ -1,0 +1,292 @@
+/**
+ * Seitenleiste: Eigenschaften des ausgewählten Elements, Teiledaten und
+ * die Liste „Fehlende Angaben“. Alle Eingaben laufen über den Editor (Rückgängig möglich).
+ */
+import type { Editor } from "./editor";
+import { edgeLength, findIssues, holeOffset, setEdgeLength, setHoleDiameter, setHolePosition, type Issue } from "./measure";
+import { edgeCount, type Contour, type Hole } from "./model";
+import { formatLength, fromMm, parseLength, type Unit } from "./units";
+
+export interface PanelEnv {
+  editor: Editor;
+  getUnit: () => Unit;
+  toast: (text: string, kind?: "info" | "error") => void;
+}
+
+function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "text") el.textContent = v;
+    else el.setAttribute(k, v);
+  }
+  el.append(...children);
+  return el;
+}
+
+/** Zahl in der gewählten Einheit, ohne Einheitenzeichen, mit Dezimalkomma. */
+function num(mm: number, unit: Unit): string {
+  const v = fromMm(mm, unit);
+  return (Math.round(v * 10000) / 10000).toString().replace(".", ",");
+}
+
+function statusBadge(status: "estimated" | "confirmed"): HTMLElement {
+  return status === "confirmed"
+    ? h("span", { class: "badge badge-ok", text: "bestätigt" })
+    : h("span", { class: "badge badge-est", text: "geschätzt" });
+}
+
+export class Panel {
+  private selectionHost = h("div");
+  private issuesHost = h("div");
+  private metaHost = h("div");
+  private metaUnit: Unit | null = null;
+
+  constructor(private root: HTMLElement, private env: PanelEnv) {
+    root.append(this.selectionHost, this.issuesHost, this.metaHost);
+  }
+
+  /** Komplett neu aufbauen (bei Auswahl- oder Projektänderung). Fokus bleibt erhalten. */
+  render(): void {
+    const focused = document.activeElement as HTMLElement | null;
+    const focusId = focused && this.root.contains(focused) ? focused.id : null;
+    const { editor } = this.env;
+    const item = editor.findItem(editor.selection);
+    this.selectionHost.replaceChildren();
+    if (item?.kind === "contour") this.selectionHost.append(this.contourSection(item));
+    else if (item?.kind === "hole") this.selectionHost.append(this.holeSection(item));
+    else if (item?.kind === "stroke") {
+      this.selectionHost.append(h("section", { class: "panel-section" },
+        h("h2", { text: "Skizzenstrich" }),
+        h("p", { text: "Teil der ursprünglichen Skizze. Er wird nicht verändert und erscheint nicht in der technischen Zeichnung." })));
+    }
+    this.issuesHost.replaceChildren(this.issuesSection());
+    // Teiledaten nur bei Einheitenwechsel neu aufbauen, sonst nur Werte aktualisieren –
+    // so gehen Eingaben beim Wechsel zwischen Feldern nicht verloren.
+    if (this.metaUnit !== this.env.getUnit()) {
+      this.metaUnit = this.env.getUnit();
+      this.metaHost.replaceChildren(this.metaSection());
+    } else this.syncMeta();
+    if (focusId && document.activeElement !== document.getElementById(focusId)) document.getElementById(focusId)?.focus();
+  }
+
+  focusField(field: string): void {
+    const el = document.getElementById(field) as HTMLInputElement | null;
+    el?.focus();
+    el?.scrollIntoView({ block: "nearest" });
+  }
+
+  /* ---------------- Kontur ---------------- */
+  private contourSection(c: Contour): HTMLElement {
+    const unit = this.env.getUnit();
+    const sec = h("section", { class: "panel-section" }, h("h2", { text: "Kontur" }),
+      h("p", { class: "help", text: `Länge eingeben (in ${unit}) und mit Enter oder „Setzen“ bestätigen. „≈ übernehmen“ bestätigt den abgelesenen Wert unverändert.` }));
+    const list = h("div", { class: "edge-list" });
+    for (let i = 0; i < edgeCount(c); i++) {
+      const len = edgeLength(c, i);
+      const confirmed = c.edgeStatus[i] === "confirmed";
+      const id = `edge-${i}`;
+      const input = h("input", { id, inputmode: "decimal", autocomplete: "off", placeholder: `≈ ${num(len, unit)}`, "aria-describedby": `${id}-err` });
+      if (confirmed) input.value = num(len, unit);
+      const err = h("div", { id: `${id}-err`, class: "field-error", role: "alert" });
+      const apply = () => this.applyEdge(c.id, i, input.value, err);
+      input.addEventListener("keydown", (e) => e.key === "Enter" && apply());
+      const row = h("div", { class: "edge-row" },
+        h("label", { for: id, text: `Kante ${i + 1}` }),
+        input,
+        h("span", { class: "unit", text: unit }),
+        statusBadge(c.edgeStatus[i]));
+      const btnSet = h("button", { type: "button", text: "Setzen" });
+      btnSet.addEventListener("click", apply);
+      const actions = h("div", { class: "edge-actions" }, btnSet);
+      if (!confirmed) {
+        const btnAccept = h("button", { type: "button", text: `≈ ${formatLength(len, unit)} übernehmen` });
+        btnAccept.addEventListener("click", () => this.applyEdgeMm(c.id, i, len, err));
+        actions.append(btnAccept);
+      }
+      list.append(h("div", { class: "edge-item" + (confirmed ? " is-confirmed" : "") }, row, actions, err));
+    }
+    sec.append(list);
+    return sec;
+  }
+
+  private applyEdge(id: string, i: number, text: string, err: HTMLElement): void {
+    const r = parseLength(text, this.env.getUnit());
+    if (!r.ok) {
+      err.textContent = r.error;
+      return;
+    }
+    this.applyEdgeMm(id, i, r.mm, err);
+  }
+
+  private applyEdgeMm(id: string, i: number, mm: number, err: HTMLElement): void {
+    const { editor } = this.env;
+    let result: ReturnType<typeof setEdgeLength> | null = null;
+    // erst auf einer Kopie prüfen, damit ungültige Eingaben keinen Rückgängig-Schritt erzeugen
+    const probe = structuredClone(editor.findItem(id) as Contour);
+    const test = setEdgeLength(probe, i, mm);
+    if (!test.ok) {
+      err.textContent = test.error ?? "Ungültige Länge.";
+      return;
+    }
+    editor.commit(`Kante ${i + 1} = ${formatLength(mm, this.env.getUnit())}`, (p) => {
+      const c = p.shapes.find((s) => s.id === id) as Contour;
+      result = setEdgeLength(c, i, mm);
+    });
+    const res = result as ReturnType<typeof setEdgeLength> | null;
+    if (res && res.unconfirmed.length > 0) {
+      this.env.toast(`Achtung: ${res.unconfirmed.map((k) => `Kante ${k + 1}`).join(", ")} hat sich dadurch verändert und muss neu bestätigt werden.`, "error");
+    } else if (res && res.affected.length > 0) {
+      this.env.toast(`${res.affected.map((k) => `Kante ${k + 1}`).join(", ")} wurde passend mitverschoben.`);
+    }
+  }
+
+  /* ---------------- Bohrung ---------------- */
+  private holeSection(hole: Hole): HTMLElement {
+    const unit = this.env.getUnit();
+    const { editor } = this.env;
+    const off = holeOffset(editor.project, hole);
+    const sec = h("section", { class: "panel-section" }, h("h2", { text: "Bohrung (Durchgangsbohrung)" }));
+
+    // Durchmesser
+    const dIn = h("input", { id: "hole-d", inputmode: "decimal", autocomplete: "off", placeholder: `≈ ${num(hole.diameter, unit)}`, "aria-describedby": "hole-d-err" });
+    if (hole.diameterStatus === "confirmed") dIn.value = num(hole.diameter, unit);
+    const dErr = h("div", { id: "hole-d-err", class: "field-error", role: "alert" });
+    const applyD = (mm?: number) => {
+      let v = mm;
+      if (v === undefined) {
+        const r = parseLength(dIn.value, unit);
+        if (!r.ok) return void (dErr.textContent = r.error);
+        v = r.mm;
+      }
+      if (!(v > 0)) return void (dErr.textContent = "Der Durchmesser muss größer als 0 sein.");
+      const val = v;
+      editor.commit(`Durchmesser = ${formatLength(val, unit)}`, (p) => setHoleDiameter(p.shapes.find((s) => s.id === hole.id) as Hole, val));
+    };
+    dIn.addEventListener("keydown", (e) => e.key === "Enter" && applyD());
+    const dSet = h("button", { type: "button", text: "Setzen" });
+    dSet.addEventListener("click", () => applyD());
+    const dActions = h("div", { class: "edge-actions" }, dSet);
+    if (hole.diameterStatus !== "confirmed") {
+      const b = h("button", { type: "button", text: `≈ Ø ${formatLength(hole.diameter, unit)} übernehmen` });
+      b.addEventListener("click", () => applyD(hole.diameter));
+      dActions.append(b);
+    }
+    sec.append(h("div", { class: "edge-item" },
+      h("div", { class: "edge-row" }, h("label", { for: "hole-d", text: "Durchmesser Ø" }), dIn, h("span", { class: "unit", text: unit }), statusBadge(hole.diameterStatus)),
+      dActions, dErr));
+
+    // Lage
+    const xIn = h("input", { id: "hole-x", inputmode: "decimal", autocomplete: "off", placeholder: `≈ ${num(off.x, unit)}` });
+    const yIn = h("input", { id: "hole-y", inputmode: "decimal", autocomplete: "off", placeholder: `≈ ${num(off.y, unit)}` });
+    if (hole.positionStatus === "confirmed") {
+      xIn.value = num(off.x, unit);
+      yIn.value = num(off.y, unit);
+    }
+    const pErr = h("div", { id: "hole-p-err", class: "field-error", role: "alert" });
+    const applyP = (mx?: number, my?: number) => {
+      let x = mx, y = my;
+      if (x === undefined || y === undefined) {
+        const rx = parseLength(xIn.value, unit);
+        const ry = parseLength(yIn.value, unit);
+        if (!rx.ok) return void (pErr.textContent = `Abstand von links: ${rx.error}`);
+        if (!ry.ok) return void (pErr.textContent = `Abstand von unten: ${ry.error}`);
+        x = rx.mm; y = ry.mm;
+      }
+      const fx = x, fy = y;
+      editor.commit("Lage der Bohrung setzen", (p) => setHolePosition(p, p.shapes.find((s) => s.id === hole.id) as Hole, fx, fy));
+    };
+    for (const el of [xIn, yIn]) el.addEventListener("keydown", (e) => e.key === "Enter" && applyP());
+    const pSet = h("button", { type: "button", text: "Lage setzen" });
+    pSet.addEventListener("click", () => applyP());
+    const pActions = h("div", { class: "edge-actions" }, pSet);
+    if (hole.positionStatus !== "confirmed") {
+      const b = h("button", { type: "button", text: "≈ Lage übernehmen" });
+      b.addEventListener("click", () => applyP(off.x, off.y));
+      pActions.append(b);
+    }
+    sec.append(h("div", { class: "edge-item" },
+      h("p", { class: "help", text: "Lage des Mittelpunkts, gemessen von der linken unteren Ecke der Außenkontur." }),
+      h("div", { class: "edge-row" }, h("label", { for: "hole-x", text: "Abstand von links" }), xIn, h("span", { class: "unit", text: unit }), statusBadge(hole.positionStatus)),
+      h("div", { class: "edge-row" }, h("label", { for: "hole-y", text: "Abstand von unten" }), yIn, h("span", { class: "unit", text: unit })),
+      pActions, pErr));
+    return sec;
+  }
+
+  /* ---------------- Fehlende Angaben ---------------- */
+  private issuesSection(): HTMLElement {
+    const unit = this.env.getUnit();
+    const issues = findIssues(this.env.editor.project, (mm) => formatLength(mm, unit));
+    const missing = issues.filter((i) => i.level === "missing").length;
+    const sec = h("section", { class: "panel-section issues", "aria-labelledby": "issues-h" });
+    sec.append(h("h2", { id: "issues-h", text: missing > 0 ? `Fehlende Angaben (${missing})` : "Fehlende Angaben" }));
+    if (issues.length === 0) {
+      sec.append(h("p", { class: "all-good", text: "Alle für das MVP nötigen Angaben sind bestätigt. Die Zeichnung bleibt trotzdem ein Entwurf, bis sie fachlich geprüft ist." }));
+      return sec;
+    }
+    const ul = h("ul", { class: "issue-list" });
+    const labels: Record<Issue["level"], string> = { missing: "fehlt", warning: "Warnung", limit: "Grenze" };
+    for (const is of issues) {
+      const btn = h("button", { type: "button", class: `issue issue-${is.level}` },
+        h("span", { class: "issue-level", text: labels[is.level] }), h("span", { text: is.text }));
+      btn.addEventListener("click", () => {
+        if (is.target) this.env.editor.select(is.target);
+        if (is.field) requestAnimationFrame(() => this.focusField(is.field!));
+      });
+      ul.append(h("li", {}, btn));
+    }
+    sec.append(ul);
+    return sec;
+  }
+
+  private syncMeta(): void {
+    const m = this.env.editor.project.meta;
+    const unit = this.env.getUnit();
+    const set = (id: string, v: string) => {
+      const el = document.getElementById(id) as HTMLInputElement | null;
+      if (el && document.activeElement !== el) el.value = v;
+    };
+    set("meta-title", m.title);
+    set("meta-material", m.material);
+    set("meta-author", m.author);
+    set("meta-thickness", m.thickness === null ? "" : num(m.thickness, unit));
+  }
+
+  /* ---------------- Teiledaten ---------------- */
+  private metaSection(): HTMLElement {
+    const { editor } = this.env;
+    const unit = this.env.getUnit();
+    const m = editor.project.meta;
+    const sec = h("section", { class: "panel-section" }, h("h2", { text: "Angaben zum Teil" }));
+    const text = (id: string, label: string, value: string, key: "title" | "material" | "author", hint: string) => {
+      const input = h("input", { id, autocomplete: "off" });
+      input.value = value;
+      input.addEventListener("change", () => {
+        const v = input.value.trim();
+        if (v === editor.project.meta[key]) return;
+        editor.commit(`${label} ändern`, (p) => (p.meta[key] = v));
+      });
+      sec.append(h("div", { class: "field" }, h("label", { for: id, text: label }), input, h("div", { class: "help", text: hint })));
+    };
+    text("meta-title", "Benennung", m.title, "title", "z. B. Halteplatte");
+    text("meta-material", "Werkstoff", m.material, "material", "Bezeichnung wie vom Lieferanten/Normblatt, z. B. S235JR oder EN AW-5754. Wird nicht geprüft.");
+    // Dicke
+    const tIn = h("input", { id: "meta-thickness", inputmode: "decimal", autocomplete: "off", "aria-describedby": "meta-thickness-err" });
+    if (m.thickness !== null) tIn.value = num(m.thickness, unit);
+    const tErr = h("div", { id: "meta-thickness-err", class: "field-error", role: "alert" });
+    tIn.addEventListener("change", () => {
+      if (tIn.value.trim() === "") {
+        if (editor.project.meta.thickness !== null) editor.commit("Dicke entfernen", (p) => (p.meta.thickness = null));
+        return;
+      }
+      const r = parseLength(tIn.value, unit);
+      if (!r.ok) return void (tErr.textContent = r.error);
+      if (!(r.mm > 0)) return void (tErr.textContent = "Die Dicke muss größer als 0 sein.");
+      tErr.textContent = "";
+      editor.commit(`Dicke = ${formatLength(r.mm, unit)}`, (p) => (p.meta.thickness = r.mm));
+    });
+    sec.append(h("div", { class: "field" }, h("label", { for: "meta-thickness", text: `Dicke (${unit})` }),
+      h("div", { class: "edge-row" }, tIn, h("span", { class: "unit", text: unit })), tErr));
+    text("meta-author", "Erstellt von", m.author, "author", "optional");
+    return sec;
+  }
+}
