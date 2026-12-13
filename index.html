@@ -16,6 +16,7 @@
         <button type="button" data-tool="contour" title="Kontur aus Eckpunkten (K)">Kontur</button>
         <button type="button" data-tool="rect" title="Rechteck (R)">Rechteck</button>
         <button type="button" data-tool="hole" title="Bohrung (B)">Bohrung</button>
+        <button type="button" id="btn-sheet" class="primary" title="Technische Zeichnung ansehen und exportieren">Zeichnung</button>
         <button type="button" id="btn-recognize" title="Skizzenstriche in Vorschläge für Kontur und Bohrungen umwandeln (lokal, ohne Internet)">Skizze erkennen</button>
       </div>
       <div class="group" role="group" aria-label="Bearbeiten">
@@ -49,6 +50,25 @@
       <aside id="panel" class="panel" aria-label="Eigenschaften und fehlende Angaben"></aside>
       <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
     </main>
+
+    <dialog id="sheet-dialog" class="sheet-dialog" aria-labelledby="sheet-title">
+      <div class="sheet-head">
+        <h2 id="sheet-title">Technische Zeichnung</h2>
+        <label for="sel-format">Blatt</label>
+        <select id="sel-format"><option value="A4">A4 quer</option><option value="A3">A3 quer</option></select>
+        <label for="sel-scale">Maßstab</label>
+        <select id="sel-scale"></select>
+        <span id="export-buttons" class="group"></span>
+        <button type="button" id="btn-sheet-close">Schließen</button>
+      </div>
+      <div class="sheet-body">
+        <div id="sheet-preview" class="sheet-preview"></div>
+        <div class="sheet-side">
+          <div id="sheet-info"></div>
+          <div id="sheet-review" class="sheet-review"></div>
+        </div>
+      </div>
+    </dialog>
 
     <footer class="statusbar" aria-live="polite">
       <span id="status-cursor">x –  y –</span>

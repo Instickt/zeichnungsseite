@@ -159,3 +159,24 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
 .suggestion h2 { color: #8a3f00; }
 .hide-sketch .sketch-layer { display: none; }
+
+.sheet-dialog { width: min(96vw, 1400px); height: min(94dvh, 1000px); padding: 0; border: 1px solid var(--border); border-radius: 10px; }
+.sheet-dialog[open] { display: flex; flex-direction: column; }
+.sheet-dialog::backdrop { background: rgba(20, 24, 30, 0.55); }
+.sheet-head { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; padding: 0.6rem 0.8rem; border-bottom: 1px solid var(--border); }
+.sheet-head h2 { font-size: 1.1rem; margin: 0 0.75rem 0 0; }
+.sheet-head #btn-sheet-close { margin-left: auto; }
+.sheet-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 300px; }
+.sheet-preview { overflow: auto; background: #6b7280; padding: 1rem; display: flex; align-items: flex-start; justify-content: center; }
+.sheet-preview svg { width: 100%; height: auto; max-height: 100%; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,0.35); }
+.sheet-side { overflow: auto; padding: 0.75rem; border-left: 1px solid var(--border); display: grid; align-content: start; gap: 0.5rem; }
+.sheet-status { font-weight: 700; padding: 0.4rem 0.6rem; border-radius: 6px; margin: 0; }
+.status-missing, .status-draft, .status-changed-after-review { background: #ffe1de; color: #8c1d18; }
+.status-reviewed { background: #dafbe1; color: #116329; }
+.sheet-review { display: grid; gap: 0.4rem; border-top: 1px solid #e4e7ec; padding-top: 0.5rem; }
+.sheet-review h3 { margin: 0; font-size: 1rem; }
+@media (max-width: 800px) {
+  .sheet-dialog { width: 100vw; height: 100dvh; max-width: none; max-height: none; border-radius: 0; }
+  .sheet-body { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; }
+  .sheet-side { border-left: 0; border-top: 1px solid var(--border); max-height: 40dvh; }
+}

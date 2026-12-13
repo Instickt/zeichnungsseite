@@ -4,6 +4,7 @@ import { Editor } from "./editor";
 import { bounds } from "./geometry";
 import { renderProject } from "./render";
 import { Panel } from "./panel";
+import { SheetDialog } from "./sheetDialog";
 import { ContourTool, HoleTool, RectTool, SelectTool, SketchTool, ToolContext, type AnyTool, type ToolId } from "./tools";
 import { UNITS, formatLength, mmPerUnit, type Unit } from "./units";
 import type { Point } from "./viewport";
@@ -125,6 +126,9 @@ $("btn-recognize").addEventListener("click", () => {
   setTool("select");
 });
 
+const sheetDialog = new SheetDialog({ editor, watermarkSvg: () => "" });
+$("btn-sheet").addEventListener("click", () => sheetDialog.open());
+
 // Bearbeiten
 $("btn-undo").addEventListener("click", () => editor.undo());
 $("btn-redo").addEventListener("click", () => editor.redo());
@@ -174,4 +178,4 @@ fitAll();
 panel.render();
 
 // Für automatische Tests zugänglich (nur Zustand im Browser, nichts wird gesendet)
-(window as unknown as { __app: unknown }).__app = { canvas, editor, setTool, panel };
+(window as unknown as { __app: unknown }).__app = { canvas, editor, setTool, panel, sheetDialog };

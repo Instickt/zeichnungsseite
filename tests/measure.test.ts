@@ -79,7 +79,7 @@ describe("Fehlende Angaben", () => {
 
   it("geschätzte Maße werden als fehlend gemeldet, bestätigte nicht", () => {
     const p = emptyProject();
-    p.meta = { title: "Platte", material: "S235JR", thickness: 5, author: "" };
+    p.meta = { title: "Platte", material: "S235JR", thickness: 5, author: "", generalTolerance: "" };
     const c = rect();
     p.shapes.push(c);
     expect(findIssues(p, fmt).filter((i) => i.level === "missing")).toHaveLength(4);

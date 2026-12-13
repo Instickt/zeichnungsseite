@@ -64,6 +64,24 @@ export interface ProjectMeta {
   thickness: number | null;
   material: string;
   author: string;
+  /** Freitext, z. B. Verweis auf eine Allgemeintoleranz. Leer = nicht angegeben. */
+  generalTolerance: string;
+}
+
+/** Manuell eingetragene fachliche Prüfung. Gilt nur für genau den geprüften Stand. */
+export interface Review {
+  by: string;
+  date: string; // JJJJ-MM-TT
+  /** Fingerabdruck des geprüften Inhalts; ändert sich der Inhalt, ist die Prüfung hinfällig */
+  fingerprint: string;
+}
+
+export type SheetFormat = "A4" | "A3";
+
+export interface SheetSettings {
+  format: SheetFormat;
+  /** Maßstab als Verhältnis Zeichnung:Wirklichkeit, z. B. 0.5 für 1:2. null = automatisch */
+  scale: number | null;
 }
 
 export interface Project {
@@ -72,15 +90,19 @@ export interface Project {
   meta: ProjectMeta;
   sketch: SketchStroke[];
   shapes: Shape[];
+  sheet: SheetSettings;
+  review: Review | null;
 }
 
 export function emptyProject(): Project {
   return {
     format: PROJECT_FORMAT,
     version: PROJECT_VERSION,
-    meta: { title: "", thickness: null, material: "", author: "" },
+    meta: { title: "", thickness: null, material: "", author: "", generalTolerance: "" },
     sketch: [],
     shapes: [],
+    sheet: { format: "A4", scale: null },
+    review: null,
   };
 }
 

@@ -276,6 +276,7 @@ export class Panel {
     set("meta-title", m.title);
     set("meta-material", m.material);
     set("meta-author", m.author);
+    set("meta-tolerance", m.generalTolerance);
     set("meta-thickness", m.thickness === null ? "" : num(m.thickness, unit));
   }
 
@@ -285,7 +286,7 @@ export class Panel {
     const unit = this.env.getUnit();
     const m = editor.project.meta;
     const sec = h("section", { class: "panel-section" }, h("h2", { text: "Angaben zum Teil" }));
-    const text = (id: string, label: string, value: string, key: "title" | "material" | "author", hint: string) => {
+    const text = (id: string, label: string, value: string, key: "title" | "material" | "author" | "generalTolerance", hint: string) => {
       const input = h("input", { id, autocomplete: "off" });
       input.value = value;
       input.addEventListener("change", () => {
@@ -314,6 +315,7 @@ export class Panel {
     });
     sec.append(h("div", { class: "field" }, h("label", { for: "meta-thickness", text: `Dicke (${unit})` }),
       h("div", { class: "edge-row" }, tIn, h("span", { class: "unit", text: unit })), tErr));
+    text("meta-tolerance", "Allgemeintoleranz", m.generalTolerance, "generalTolerance", "optional, z. B. Verweis auf die vereinbarte Toleranznorm und -klasse. Leer = „nicht angegeben“; die App schlägt nichts vor.");
     text("meta-author", "Erstellt von", m.author, "author", "optional");
     return sec;
   }
