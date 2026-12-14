@@ -5,9 +5,9 @@
  * Alle Körper sind exakte B-Rep-Volumen (Ebenen, Zylinder, Kegel, Tori); Dreiecksnetze entstehen
  * erst für Anzeige und STL-Export.
  */
-import { EdgeFinder, draw, drawCircle, drawRoundedRectangle, makeBox, makeCylinder, type Shape3D } from "replicad";
+import { EdgeFinder, Plane, draw, drawCircle, drawRoundedRectangle, makeBox, makeCylinder, type Drawing, type Shape3D } from "replicad";
 import type { BaseSpec, HoleSpec } from "./base";
-import { EDGE_SET_LABEL, ExprError, evalExpr, evalParameters, type Feature3D, type Model3D } from "./model3d";
+import { EDGE_SET_LABEL, ExprError, evalExpr, evalParameters, faceFrame, SKETCH_FACE_LABEL, type Feature3D, type Model3D, type SketchFeature } from "./model3d";
 
 type Box3 = [[number, number, number], [number, number, number]];
 export interface FeatureStatus { id: string; ok: boolean; message: string; warnings: string[] }
@@ -18,6 +18,54 @@ export interface BuildResult {
   paramErrors: Record<string, string>;
   /** Lage des Körpers: Unterseite/Oberseite (Extrusion) */
   zTop: number; zBottom: number;
+  /** Hüllquader des Grundkörpers (Bezug für Skizzenflächen) */
+  baseBox: Box3 | null;
+}
+
+/** Anzahl der Volumenkörper in einer Form (1 = zusammenhängend). */
+function solidCount(s: Shape3D): number {
+  const w = (s as unknown as { wrapped: { ShapeType(): { value: number } } }).wrapped;
+  const t = w.ShapeType().value;
+  if (t === 2) return 1; // TopAbs_SOLID
+  return ((s as unknown as { solids?: unknown[] }).solids ?? []).length || (t === 1 ? 1 : 0);
+}
+
+/** Skizzenkörper: Elemente der Skizze auf der Fläche, als Prisma nach außen (Aufsetzen) oder innen (Ausschneiden). */
+function sketchSolid(f: SketchFeature, v: (e: string) => number, box: Box3, kind: "plate" | "disc" | "shaft" | "missing", ref: { x: number; y: number }, bodyBox: Box3): Shape3D {
+  if (!f.shapes.length) throw new Error("Die Skizze ist leer – Rechteck oder Kreis hinzufügen.");
+  let dr: Drawing | null = null;
+  f.shapes.forEach((sh, i) => {
+    const x = v(sh.x), y = v(sh.y);
+    let d: Drawing;
+    if (sh.kind === "circle") {
+      const dia = v(sh.d);
+      if (!(dia > 0)) throw new ExprError(`Element ${i + 1}: Durchmesser muss größer als 0 sein`);
+      d = drawCircle(dia / 2).translate(x, y);
+    } else {
+      const w = v(sh.w), h = v(sh.h), r = sh.r.trim() ? v(sh.r) : 0;
+      if (!(w > 0 && h > 0)) throw new ExprError(`Element ${i + 1}: Breite und Höhe müssen größer als 0 sein`);
+      if (r < 0 || r * 2 > Math.min(w, h) + 1e-9) throw new ExprError(`Element ${i + 1}: Eckenradius zu groß`);
+      d = drawRoundedRectangle(w, h, r > 0 ? r : 0).translate(x, y);
+    }
+    dr = dr ? dr.fuse(d) : d;
+  });
+  const fr = faceFrame(f.face, v(f.level || "0"), box, kind, ref);
+  const [[a0, b0, c0], [a1, b1, c1]] = bodyBox;
+  const span = Math.hypot(a1 - a0, b1 - b0, c1 - c0) + 2 * BIG;
+  let len: number, shift: number;
+  if (f.operation === "add") {
+    len = v(f.height);
+    if (!(len > 0)) throw new ExprError("Höhe muss größer als 0 sein");
+    shift = 0;
+  } else {
+    const dep = f.through ? span : v(f.height);
+    if (!(dep > 0)) throw new ExprError("Tiefe muss größer als 0 sein");
+    // Werkzeug beginnt BIG mm außerhalb, damit die Fläche sauber geschnitten wird
+    len = -(dep + BIG); shift = BIG;
+  }
+  const o = fr.origin.map((c, k) => c + fr.normal[k] * shift) as [number, number, number];
+  const sk = (dr as unknown as Drawing).sketchOnPlane(new Plane(o, fr.xDir, fr.normal)) as unknown as { extrude(h: number): Shape3D };
+  return sk.extrude(len);
 }
 
 const BIG = 1; // Überstand der Werkzeugkörper (mm), damit Schnitte sauber durchgehen
@@ -229,6 +277,7 @@ export function buildModel(m: Model3D, spec: BaseSpec, builtin: Record<string, n
   const status: FeatureStatus[] = [];
   let shape: Shape3D | null = null;
   let zTop = 0, zBottom = 0;
+  let baseBox: Box3 | null = null;
   const ref = spec.kind === "plate" ? spec.ref : { x: 0, y: 0 };
   const tools = new Map<string, Shape3D>();
   for (const f of m.features) {
@@ -242,6 +291,7 @@ export function buildModel(m: Model3D, spec: BaseSpec, builtin: Record<string, n
         const b = buildBase(spec, f, pr.values, warnings);
         warnings.unshift(...baseWarnings);
         shape = b.shape; zTop = b.zTop; zBottom = b.zBottom;
+        baseBox = shape.boundingBox.bounds as Box3;
       } else {
         if (!shape) throw new Error("Kein Grundkörper vorhanden");
         let next: Shape3D = shape;
@@ -287,6 +337,12 @@ export function buildModel(m: Model3D, spec: BaseSpec, builtin: Record<string, n
           if (!(dep < rOut)) throw new ExprError("Einstich tiefer als der Radius");
           const ring = (draw([x, rOut - dep]).lineTo([x + w, rOut - dep]).lineTo([x + w, spec.maxR + BIG]).lineTo([x, spec.maxR + BIG]).close().sketchOnPlane("XY") as { revolve(a: [number, number, number]): Shape3D }).revolve([1, 0, 0]);
           next = shape.cut(ring);
+        } else if (f.type === "sketch") {
+          if (!baseBox) throw new Error("Kein Grundkörper vorhanden");
+          const tool = sketchSolid(f, v, baseBox, spec.kind, ref, shape.boundingBox.bounds as Box3);
+          next = f.operation === "add" ? shape.fuse(tool) : shape.cut(tool);
+          if (f.operation === "add" && solidCount(next) > 1) throw new Error("Der aufgesetzte Körper berührt das Teil nicht (schwebt) – Abstand zur Fläche oder Lage prüfen.");
+          info = `${f.operation === "add" ? "Aufsetzen" : "Ausschneiden"} · ${SKETCH_FACE_LABEL[f.face]} · ${f.shapes.length} ${f.shapes.length === 1 ? "Element" : "Elemente"}`;
         } else if (f.type === "shell") {
           const th = v(f.thickness);
           if (!(th > 0)) throw new ExprError("Wandstärke muss größer als 0 sein");
@@ -300,7 +356,7 @@ export function buildModel(m: Model3D, spec: BaseSpec, builtin: Record<string, n
       status.push({ id: f.id, ok: false, message: kernelMessage(e, f), warnings });
     }
   }
-  return { shape, status, paramValues: pr.values, paramErrors: pr.errors, zTop, zBottom };
+  return { shape, status, paramValues: pr.values, paramErrors: pr.errors, zTop, zBottom, baseBox };
 }
 
 /** Radius der Welle über dem Bereich [x, x+w], wenn dort ein einziger Absatz liegt (sonst null). */

@@ -65,6 +65,7 @@ export const ICONS: Record<string, string> = {
   "select-contour": '<path d="M4 5h16v14H4z"/><circle cx="9" cy="12" r="2"/><circle cx="15" cy="12" r="2"/><path d="M2 3h3M2 3v3M22 21h-3M22 21v-3"/>',
   "select-none": '<rect x="3" y="3" width="18" height="18" stroke-dasharray="3 2"/><path d="m8 8 8 8M16 8l-8 8"/>',
   section: '<path d="M3 12h3M9 12h6M18 12h3"/><path d="M4 12V6M20 12V6"/><path d="m2 8 2-3 2 3M18 8l2-3 2 3"/><rect x="5" y="15" width="14" height="5"/><path d="m7 20 4-5M11 20l4-5M15 20l4-5"/>',
+  "sketch-face": '<path d="M3 9l9-4 9 4-9 4z"/><path d="M3 9v6l9 4 9-4V9"/><circle cx="12" cy="9" r="1.8"/><path d="M12 9V3"/>',
   cube: '<path d="M12 3 4 7.5v9L12 21l8-4.5v-9z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/>',
   pocket: '<path d="M3 9l9-4 9 4-9 4z"/><path d="M3 9v5l9 4 9-4V9"/><path d="M9 9.2l3-1.3 3 1.3-3 1.3z"/><path d="M9 9.2v2l3 1.3 3-1.3v-2"/>',
   groove: '<rect x="2" y="8" width="20" height="8" rx="1"/><path d="M10 8v8M14 8v8"/><path d="M10 10h4M10 14h4"/>',

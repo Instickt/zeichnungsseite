@@ -77,7 +77,68 @@ export interface GrooveFeature extends FeatureBase { type: "groove"; x: Expr; wi
 /** Aushöhlen: Wandstärke, Oberseite offen. */
 export interface ShellFeature extends FeatureBase { type: "shell"; thickness: Expr }
 
-export type Feature3D = BaseFeature | FilletFeature | ChamferFeature | HoleFeature | PocketFeature | PatternFeature | ShellFeature | GrooveFeature;
+/** Fläche des Grundkörpers, auf der eine Skizze liegt (Hüllquader des Grundkörpers). */
+export type SketchFace = "top" | "bottom" | "front" | "back" | "left" | "right";
+export const SKETCH_FACE_LABEL: Record<SketchFace, string> = { top: "Oberseite", bottom: "Unterseite", front: "Vorderseite", back: "Rückseite", left: "linke Seite", right: "rechte Seite" };
+/** Element einer Skizze; x/y = Mitte des Elements in Flächenkoordinaten. */
+export interface SketchShape {
+  id: string;
+  kind: "rect" | "circle";
+  x: Expr; y: Expr;
+  /** Rechteck: Breite (x), Höhe (y), Eckenradius */
+  w: Expr; h: Expr; r: Expr;
+  /** Kreis: Durchmesser */
+  d: Expr;
+}
+/**
+ * Skizze auf einer Fläche mit anschließendem Aufsetzen (Extrusion nach außen) oder Ausschneiden (nach innen).
+ * Die Ebene hängt am Grundkörper: `level` = Abstand nach außen von dessen Fläche (0 = direkt auf der Fläche).
+ * Ändert sich der Grundkörper (z. B. die Dicke in 2D), wandert die Skizze mit.
+ */
+export interface SketchFeature extends FeatureBase {
+  type: "sketch";
+  face: SketchFace;
+  level: Expr;
+  shapes: SketchShape[];
+  operation: "add" | "cut";
+  /** Höhe (Aufsetzen) bzw. Tiefe (Ausschneiden) */
+  height: Expr;
+  /** Ausschneiden durch den ganzen Körper */
+  through: boolean;
+}
+
+export type Feature3D = BaseFeature | FilletFeature | ChamferFeature | HoleFeature | PocketFeature | PatternFeature | ShellFeature | GrooveFeature | SketchFeature;
+
+/** Koordinatensystem einer Skizzenfläche: Ursprung, x-Richtung, Normale (nach außen); y = Normale × x. */
+export interface FaceFrame { origin: [number, number, number]; xDir: [number, number, number]; normal: [number, number, number]; yDir: [number, number, number] }
+export type Box3 = [[number, number, number], [number, number, number]];
+/**
+ * Flächenkoordinaten: Oberseite x nach rechts, y nach hinten, Ursprung linke vordere Ecke (Scheibe: Mitte);
+ * Seitenflächen: x waagrecht von links aus Sicht vor der Fläche, y = Höhe ab Unterseite
+ * (Welle: Stirnseiten mit Ursprung auf der Achse).
+ */
+export function faceFrame(face: SketchFace, level: number, box: Box3, kind: "plate" | "disc" | "shaft" | "missing", ref: { x: number; y: number }): FaceFrame {
+  const [[x0, y0, z0], [x1, y1, z1]] = box;
+  const L = level;
+  const center = kind === "shaft"; // Stirnseiten der Welle: Ursprung auf der Achse
+  let o: [number, number, number], xd: [number, number, number], n: [number, number, number];
+  switch (face) {
+    case "top": o = [ref.x, ref.y, z1 + L]; xd = [1, 0, 0]; n = [0, 0, 1]; break;
+    case "bottom": o = [ref.x, kind === "disc" ? ref.y : y1, z0 - L]; xd = [1, 0, 0]; n = [0, 0, -1]; break;
+    case "front": o = [x0, y0 - L, z0]; xd = [1, 0, 0]; n = [0, -1, 0]; break;
+    case "back": o = [x1, y1 + L, z0]; xd = [-1, 0, 0]; n = [0, 1, 0]; break;
+    case "left": o = center ? [x0 - L, 0, 0] : [x0 - L, y1, z0]; xd = [0, -1, 0]; n = [-1, 0, 0]; break;
+    case "right": o = center ? [x1 + L, 0, 0] : [x1 + L, y0, z0]; xd = [0, 1, 0]; n = [1, 0, 0]; break;
+  }
+  const yd: [number, number, number] = [n[1] * xd[2] - n[2] * xd[1], n[2] * xd[0] - n[0] * xd[2], n[0] * xd[1] - n[1] * xd[0]];
+  return { origin: o, xDir: xd, normal: n, yDir: yd };
+}
+
+/** Welche Skizzenfläche passt zu einer Flächennormale (nur achsparallele ebene Flächen). */
+export function faceFromNormal(n: [number, number, number]): SketchFace | null {
+  const [x, y, z] = n;
+  return z > 0.999 ? "top" : z < -0.999 ? "bottom" : y < -0.999 ? "front" : y > 0.999 ? "back" : x < -0.999 ? "left" : x > 0.999 ? "right" : null;
+}
 
 export const FEATURE_LABEL: Record<Feature3D["type"], string> = {
   base: "Grundkörper",
@@ -88,6 +149,7 @@ export const FEATURE_LABEL: Record<Feature3D["type"], string> = {
   pattern: "Muster",
   shell: "Aushöhlen",
   groove: "Einstich",
+  sketch: "Skizze",
 };
 
 export interface Parameter { name: string; expr: Expr; note?: string }
@@ -129,6 +191,10 @@ export function emptyModel3D(mode: BaseFeature["mode"]): Model3D {
   };
 }
 
+export function makeSketchShape(kind: SketchShape["kind"]): SketchShape {
+  return { id: newId("s"), kind, x: "", y: "", w: "", h: "", r: "0", d: "" };
+}
+
 export function makeFeature(type: Exclude<Feature3D["type"], "base">, n: number): Feature3D {
   const id = newId("f");
   const name = `${FEATURE_LABEL[type]} ${n}`;
@@ -140,6 +206,7 @@ export function makeFeature(type: Exclude<Feature3D["type"], "base">, n: number)
     case "pattern": return { id, name, type, source: "", kind: "rect", countX: "2", countY: "2", dx: "", dy: "", count: "", cx: "", cy: "", angle: "360" };
     case "shell": return { id, name, type, thickness: "" };
     case "groove": return { id, name, type, x: "", width: "", depth: "" };
+    case "sketch": return { id, name, type, face: "top", level: "0", shapes: [], operation: "add", height: "", through: false };
   }
 }
 
@@ -237,6 +304,7 @@ export function evalParameters(params: Parameter[], builtin: Record<string, numb
 export function dependencies(m: Model3D, f: Feature3D): { features: string[]; params: string[] } {
   const exprs = Object.values(f).filter((v): v is string => typeof v === "string");
   if (f.type === "hole" && f.counterbore) exprs.push(f.counterbore.diameter, f.counterbore.depth);
+  if (f.type === "sketch") for (const sh of f.shapes) exprs.push(sh.x, sh.y, sh.w, sh.h, sh.r, sh.d);
   const params = [...new Set(exprs.flatMap(exprRefs).filter((n) => m.parameters.some((p) => p.name === n) || n === "dicke"))];
   const features = [m.features[0]?.id].filter((x): x is string => !!x && x !== f.id);
   if (f.type === "pattern" && f.source) features.push(f.source);

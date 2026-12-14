@@ -220,3 +220,68 @@ describe("Verrundung/Fase: nur echte Kanten", () => {
     expect(r.status[1].message).not.toMatch(/WebAssembly|object/);
   });
 });
+
+import { makeSketchShape, type SketchFeature } from "../src/cad/model3d";
+describe("Skizze auf Fläche: Aufsetzen und Ausschneiden", () => {
+  const sketch = (face: SketchFeature["face"], operation: "add" | "cut", height: string, shapes: Partial<ReturnType<typeof makeSketchShape>>[], level = "0") => {
+    const f = makeFeature("sketch", 1) as SketchFeature;
+    Object.assign(f, { face, operation, height, level });
+    f.shapes = shapes.map((s) => Object.assign(makeSketchShape(s.kind ?? "rect"), s));
+    return f;
+  };
+  const base = () => vol(run(grundplatte(), emptyModel3D("extrude")));
+  it("Bolzen Ø20 × 30 auf der Oberseite", () => {
+    const m = emptyModel3D("extrude");
+    m.features.push(sketch("top", "add", "30", [{ kind: "circle", x: "100", y: "50", d: "20" }]));
+    const r = run(grundplatte(), m);
+    expect(r.status.every((s) => s.ok)).toBe(true);
+    expect(vol(r)).toBeCloseTo(base() + Math.PI * 100 * 30, 2);
+    const bb = r.shape!.boundingBox.bounds;
+    expect(bb[1][2]).toBeCloseTo(45, 5);
+    expect((bb[0][0] + bb[1][0]) / 2).toBeCloseTo(100, 5);
+  });
+  it("Dicke ändern: Bolzen wandert mit", () => {
+    const p = grundplatte(); p.meta.thickness = 20;
+    const m = emptyModel3D("extrude");
+    m.features.push(sketch("top", "add", "30", [{ kind: "circle", x: "100", y: "50", d: "20" }]));
+    expect(run(p, m).shape!.boundingBox.bounds[1][2]).toBeCloseTo(50, 5);
+  });
+  it("Rechteck in der Vorderseite ausschneiden (Tiefe 5) und durchgehend", () => {
+    const m = emptyModel3D("extrude");
+    m.features.push(sketch("front", "cut", "5", [{ kind: "rect", x: "100", y: "7,5", w: "40", h: "5", r: "0" }]));
+    const r = run(grundplatte(), m);
+    expect(r.status.every((s) => s.ok)).toBe(true);
+    expect(vol(r)).toBeCloseTo(base() - 40 * 5 * 5, 2);
+    const f = m.features[1] as SketchFeature; f.through = true;
+    const r2 = run(grundplatte(), m);
+    expect(vol(r2)).toBeCloseTo(base() - 40 * 5 * 100, 1);
+  });
+  it("Rechteck und Kreis auf der rechten Seite aufsetzen", () => {
+    const m = emptyModel3D("extrude");
+    m.features.push(sketch("right", "add", "10", [{ kind: "rect", x: "50", y: "7,5", w: "20", h: "10", r: "2" }]));
+    const r = run(grundplatte(), m);
+    expect(r.status.every((s) => s.ok)).toBe(true);
+    expect(r.shape!.boundingBox.bounds[1][0]).toBeCloseTo(210, 5);
+    expect(vol(r)).toBeCloseTo(base() + (200 - (4 - Math.PI) * 4) * 10, 2);
+  });
+  it("schwebender Körper wird abgelehnt, leere Skizze gemeldet", () => {
+    const m = emptyModel3D("extrude");
+    m.features.push(sketch("top", "add", "10", [{ kind: "circle", x: "100", y: "50", d: "20" }], "5"));
+    m.features.push(sketch("top", "add", "10", []));
+    const r = run(grundplatte(), m);
+    expect(r.status[1].ok).toBe(false);
+    expect(r.status[1].message).toContain("schwebt");
+    expect(r.status[2].message).toContain("leer");
+    expect(vol(r)).toBeCloseTo(base(), 2);
+  });
+  it("Welle: Zapfen an der rechten Stirnseite (Ursprung auf der Achse)", () => {
+    const p = emptyProject(); p.part = "shaft";
+    p.shaft.segments = [20, 30, 40].map((d) => { const s = makeShaftSegment(); s.diameter = d; s.length = 50; return s; });
+    const m = emptyModel3D("revolve");
+    m.features.push(sketch("right", "add", "20", [{ kind: "circle", x: "0", y: "0", d: "10" }]));
+    const r = run(p, m);
+    expect(r.status.every((s) => s.ok)).toBe(true);
+    const bb = r.shape!.boundingBox.bounds;
+    expect(bb[1][0]).toBeCloseTo(170, 5);
+  });
+});

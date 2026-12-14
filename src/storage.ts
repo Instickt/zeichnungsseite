@@ -29,7 +29,7 @@ export function parseHistory(text: string): HistoryEntry[] {
   } catch { return []; }
 }
 
-const FEATURE_TYPES = ["base", "fillet", "chamfer", "hole", "pocket", "pattern", "shell", "groove"];
+const FEATURE_TYPES = ["base", "fillet", "chamfer", "hole", "pocket", "pattern", "shell", "groove", "sketch"];
 /** 3D-Modell prüfen und nur bekannte Felder übernehmen. */
 export function parseModel3D(raw: unknown): Model3D | null {
   if (!isObj(raw) || !Array.isArray(raw.features)) return null;
@@ -42,6 +42,8 @@ export function parseModel3D(raw: unknown): Model3D | null {
       if (typeof v === "string" || typeof v === "number") out[k] = str(v);
       else if (k === "counterbore" && isObj(v)) out[k] = { diameter: str(v.diameter), depth: str(v.depth) };
       else if (k === "counterbore" && v === null) out[k] = null;
+      else if (typeof v === "boolean") out[k] = v;
+      else if (k === "shapes" && Array.isArray(v)) out[k] = v.filter(isObj).slice(0, 200).map((q) => ({ id: str(q.id) || newId("s"), kind: q.kind === "circle" ? "circle" : "rect", x: str(q.x), y: str(q.y), w: str(q.w), h: str(q.h), r: str(q.r, "0"), d: str(q.d) }));
     }
     return out as unknown as Feature3D;
   });

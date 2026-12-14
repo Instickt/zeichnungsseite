@@ -10,8 +10,8 @@ import type { Project } from "../model";
 import { baseFromProject, baseSummary, type BaseResult } from "./base";
 import { CadClient } from "./client";
 import {
-  EDGE_SET_LABEL, FEATURE_LABEL, HOLE_FACE_LABEL, MATERIALS, dependencies, emptyModel3D, evalExpr, makeFeature,
-  type EdgeSet, type Feature3D, type HoleFace, type Model3D,
+  EDGE_SET_LABEL, FEATURE_LABEL, HOLE_FACE_LABEL, MATERIALS, SKETCH_FACE_LABEL, dependencies, emptyModel3D, evalExpr, faceFrame, faceFromNormal, makeFeature, makeSketchShape,
+  type Box3, type EdgeSet, type Feature3D, type HoleFace, type Model3D, type SketchFace, type SketchFeature, type SketchShape,
 } from "./model3d";
 import type { FeatureStatus } from "./build";
 import type { MeshCheck } from "./mesh";
@@ -31,7 +31,7 @@ export interface Ws3DEnv {
 }
 
 interface Props { volume: number; area: number; center: [number, number, number]; bbox: [[number, number, number], [number, number, number]]; valid: boolean; faces: number; edgesCount: number }
-interface BuildReply { status: FeatureStatus[]; paramValues: Record<string, number>; paramErrors: Record<string, string>; mesh: MeshData | null; edges: EdgeData | null; props: Props | null; ms: number }
+interface BuildReply { baseBox: Box3 | null; status: FeatureStatus[]; paramValues: Record<string, number>; paramErrors: Record<string, string>; mesh: MeshData | null; edges: EdgeData | null; props: Props | null; ms: number }
 
 const fmt = (n: number, d = 2) => (Math.round(n * 10 ** d) / 10 ** d).toLocaleString("de-DE", { maximumFractionDigits: d });
 export const DISPLAY_MODES: { id: DisplayMode; label: string }[] = [
@@ -75,6 +75,10 @@ export class Workspace3D {
   private fitNext = true;
   private measure: { on: boolean; pts: [number, number, number][] } = { on: false, pts: [] };
   private pickedFace: { id: number; point: [number, number, number]; normal: [number, number, number] } | null = null;
+  /** Zeichenwerkzeug in der Flächenskizze */
+  private sketchTool: "rect" | "circle" | null = null;
+  /** zuletzt angetippter Punkt in Flächenkoordinaten (Hilfe beim Zeichnen) */
+  private sketchHint: { face: SketchFace; u: number; v: number } | null = null;
   isOpen = false;
 
   constructor(host: HTMLElement, private env: Ws3DEnv) {
@@ -199,6 +203,12 @@ export class Workspace3D {
       const face: HoleFace | null = nz > 0.99 ? "top" : ny < -0.99 ? "front" : ny > 0.99 ? "back" : nx < -0.99 ? "left" : nx > 0.99 ? "right" : null;
       if (face) f.face = face;
     }
+    if (f.type === "sketch") {
+      const pl = this.pickedPlane();
+      if (pl) { f.face = pl.face; f.level = pl.level; this.sketchHint = { face: pl.face, u: pl.u, v: pl.v }; }
+      f.name = `Skizze ${n} (${SKETCH_FACE_LABEL[f.face]})`;
+      this.sketchTool = "rect";
+    }
     this.selected = f.id;
     this.env.editor.commit(`${FEATURE_LABEL[type]} hinzufügen`, (p) => { p.model3d!.features.push(f); });
     setTimeout(() => (this.props.querySelector("input, select") as HTMLElement | null)?.focus(), 0);
@@ -222,6 +232,194 @@ export class Workspace3D {
     document.getElementById("btn-3d-measure")?.setAttribute("aria-pressed", String(this.measure.on));
     this.selected = this.measure.on ? "measure" : null;
     this.render();
+  }
+
+  /* ---------------- Skizze auf Fläche ---------------- */
+
+  private refPoint(): { x: number; y: number } {
+    const sp = this.lastBase?.spec;
+    return sp?.kind === "plate" ? sp.ref : { x: 0, y: 0 };
+  }
+
+  private frameOf(f: { face: SketchFace; level: string }) {
+    const box = this.last?.baseBox;
+    if (!box) return null;
+    let lv = 0;
+    try { lv = f.level.trim() ? evalExpr(f.level, this.last?.paramValues ?? {}) : 0; } catch { /* Fehler zeigt der Baum */ }
+    return faceFrame(f.face, lv, box, this.lastBase?.spec.kind ?? "missing", this.refPoint());
+  }
+
+  /** Angetippte Fläche als Skizzenebene: nur ebene, achsparallele Flächen. */
+  private pickedPlane(): { face: SketchFace; level: string; u: number; v: number } | null {
+    const pf = this.pickedFace, r = this.last, box = r?.baseBox;
+    if (!pf || !r?.mesh || !box) return null;
+    const face = faceFromNormal(pf.normal);
+    if (!face) return null;
+    // eben? alle Normalen der Fläche gleich
+    const g = r.mesh.faceGroups.find((x) => x.faceId === pf.id);
+    if (g) {
+      const tri = r.mesh.triangles, n = r.mesh.normals;
+      for (let k = g.start; k < g.start + g.count; k++) {
+        const i = tri[k] * 3;
+        if (Math.abs(n[i] - pf.normal[0]) > 1e-3 || Math.abs(n[i + 1] - pf.normal[1]) > 1e-3 || Math.abs(n[i + 2] - pf.normal[2]) > 1e-3) return null;
+      }
+    }
+    const [[x0, y0, z0], [x1, y1, z1]] = box, [px, py, pz] = pf.point;
+    const lv = { top: pz - z1, bottom: z0 - pz, front: y0 - py, back: py - y1, left: x0 - px, right: px - x1 }[face];
+    const level = String(Math.round(lv * 1000) / 1000).replace(".", ",");
+    const fr = faceFrame(face, lv, box, this.lastBase?.spec.kind ?? "missing", this.refPoint());
+    const d = [px - fr.origin[0], py - fr.origin[1], pz - fr.origin[2]];
+    const dot = (a: number[], b: number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    return { face, level: level === "-0" ? "0" : level, u: dot(d, fr.xDir), v: dot(d, fr.yDir) };
+  }
+
+  /** Bereich der Skizzenfläche (Hüllquader des Grundkörpers) in Flächenkoordinaten. */
+  private faceExtent(f: SketchFeature): { u0: number; u1: number; v0: number; v1: number } | null {
+    const fr = this.frameOf(f), box = this.last?.baseBox;
+    if (!fr || !box) return null;
+    let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+    for (const x of [box[0][0], box[1][0]]) for (const y of [box[0][1], box[1][1]]) for (const z of [box[0][2], box[1][2]]) {
+      const d = [x - fr.origin[0], y - fr.origin[1], z - fr.origin[2]];
+      const u = d[0] * fr.xDir[0] + d[1] * fr.xDir[1] + d[2] * fr.xDir[2], v = d[0] * fr.yDir[0] + d[1] * fr.yDir[1] + d[2] * fr.yDir[2];
+      u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v);
+    }
+    return { u0, u1, v0, v1 };
+  }
+
+  private sketchFields(f: SketchFeature, ex: (key: string, label: string, val: string, apply: (x: any, v: string) => void, unit?: string) => HTMLElement, sel: <T extends string>(key: string, label: string, val: T, opts: [T, string][], apply: (x: any, v: T) => void) => HTMLElement): Node[] {
+    const out: Node[] = [];
+    const part = this.lastBase?.spec.kind;
+    out.push(h("p", { class: "help", text: f.face === "top" || f.face === "bottom" ? (part === "disc" ? "Lage ab der Mitte der Scheibe." : "Lage ab der linken vorderen Ecke des Teils (wie in der 2D-Skizze).") : part === "shaft" && (f.face === "left" || f.face === "right") ? "Stirnseite: Ursprung auf der Wellenachse." : "x waagrecht von links (aus Sicht vor der Fläche), y = Höhe ab der Unterseite." }));
+    out.push(sel("face", "Fläche", f.face, Object.entries(SKETCH_FACE_LABEL) as [SketchFace, string][], (x, v) => {
+      x.face = v;
+      // automatisch vergebenen Namen mitziehen
+      if (/^Skizze \d+ \(.*\)$/.test(x.name)) x.name = x.name.replace(/\(.*\)$/, `(${SKETCH_FACE_LABEL[v as SketchFace]})`);
+    }));
+    out.push(ex("level", "Abstand zur Fläche des Grundkörpers", f.level, (x, v) => (x.level = v)));
+    out.push(sel("operation", "Danach", f.operation, [["add", "Aufsetzen (Material hinzufügen)"], ["cut", "Ausschneiden (Material entfernen)"]], (x, v) => (x.operation = v)));
+    if (f.operation === "cut") {
+      const th = h("input", { type: "checkbox", id: "w3-through" }) as HTMLInputElement;
+      th.checked = f.through;
+      th.addEventListener("change", () => this.change(`${f.name}: durchgehend`, (mm) => { (mm.features.find((x) => x.id === f.id) as SketchFeature).through = th.checked; }));
+      out.push(h("label", { class: "check" }, th, " durch den ganzen Körper"));
+    }
+    if (!(f.operation === "cut" && f.through)) out.push(ex("height", f.operation === "add" ? "Höhe" : "Tiefe", f.height, (x, v) => (x.height = v)));
+    out.push(h("h2", { text: "Skizze" }), this.sketchCanvas(f));
+    // Elemente mit Maßen
+    const counts = { rect: 0, circle: 0 };
+    f.shapes.forEach((sh) => {
+      const k = ++counts[sh.kind];
+      const upd = (label: string, fn: (q: SketchShape) => void) => this.change(`${f.name}: ${label}`, (mm) => { const q = (mm.features.find((x) => x.id === f.id) as SketchFeature).shapes.find((y) => y.id === sh.id); if (q) fn(q); });
+      const box = h("div", { class: "w3-skshape", "data-shape": sh.id });
+      const del = h("button", { type: "button", class: "w3-x", title: "Element löschen", "aria-label": "Element löschen", text: "×" });
+      del.addEventListener("click", () => this.change(`${f.name}: Element löschen`, (mm) => { const ff = mm.features.find((x) => x.id === f.id) as SketchFeature; ff.shapes = ff.shapes.filter((y) => y.id !== sh.id); }));
+      box.append(h("div", { class: "w3-skhead" }, h("strong", { text: sh.kind === "rect" ? `Rechteck ${k}` : `Kreis ${k}` }), del));
+      const idx = f.shapes.indexOf(sh);
+      const num = (key: keyof SketchShape, label: string) => {
+        const inp = h("input", { id: `w3-sk${idx}-${key}`, value: sh[key], inputmode: "decimal", autocomplete: "off", placeholder: "fehlt" });
+        inp.addEventListener("change", () => upd(`${label} = ${inp.value}`, (q) => { (q as unknown as Record<string, string>)[key] = inp.value; }));
+        inp.addEventListener("keydown", (e) => e.key === "Enter" && inp.dispatchEvent(new Event("change")));
+        return field(`${label} (mm)`, inp);
+      };
+      const grid = h("div", { class: "w3-skgrid" }, num("x", "Mitte x"), num("y", "Mitte y"));
+      if (sh.kind === "rect") grid.append(num("w", "Breite"), num("h", "Höhe"), num("r", "Eckenradius"));
+      else grid.append(num("d", "Durchmesser"));
+      box.append(grid);
+      out.push(box);
+    });
+    const addR = h("button", { type: "button", id: "w3-sk-add-rect", text: "+ Rechteck mit Maßen" });
+    const addC = h("button", { type: "button", id: "w3-sk-add-circle", text: "+ Kreis mit Maßen" });
+    addR.addEventListener("click", () => this.change(`${f.name}: Rechteck`, (mm) => { (mm.features.find((x) => x.id === f.id) as SketchFeature).shapes.push(makeSketchShape("rect")); }));
+    addC.addEventListener("click", () => this.change(`${f.name}: Kreis`, (mm) => { (mm.features.find((x) => x.id === f.id) as SketchFeature).shapes.push(makeSketchShape("circle")); }));
+    out.push(h("div", { class: "edge-actions" }, addR, addC));
+    return out;
+  }
+
+  /** Zeichenfläche der Flächenskizze: Fläche des Grundkörpers, Elemente, Rechteck/Kreis aufziehen. */
+  private sketchCanvas(f: SketchFeature): HTMLElement {
+    const wrap = h("div", { class: "w3-sketch" });
+    const tools = h("div", { class: "w3-sktools", role: "toolbar", "aria-label": "Skizzenwerkzeuge" });
+    for (const [t, label] of [["rect", "Rechteck ziehen"], ["circle", "Kreis ziehen"]] as const) {
+      const b = h("button", { type: "button", id: `w3-sk-${t}`, "aria-pressed": String(this.sketchTool === t), text: label });
+      b.addEventListener("click", () => { this.sketchTool = this.sketchTool === t ? null : t; this.render(); });
+      tools.append(b);
+    }
+    wrap.append(tools);
+    const ext = this.faceExtent(f);
+    if (!ext) { wrap.append(h("p", { class: "help", text: "Fläche wird berechnet …" })); return wrap; }
+    const vals = this.last?.paramValues ?? {};
+    const val = (e: string) => { try { return evalExpr(e, vals); } catch { return NaN; } };
+    let { u0, u1, v0, v1 } = ext;
+    for (const sh of f.shapes) {
+      const x = val(sh.x), y = val(sh.y), rx = sh.kind === "circle" ? val(sh.d) / 2 : val(sh.w) / 2, ry = sh.kind === "circle" ? val(sh.d) / 2 : val(sh.h) / 2;
+      if ([x, y, rx, ry].every(Number.isFinite)) { u0 = Math.min(u0, x - rx); u1 = Math.max(u1, x + rx); v0 = Math.min(v0, y - ry); v1 = Math.max(v1, y + ry); }
+    }
+    const pad = Math.max(u1 - u0, v1 - v0) * 0.08 + 2;
+    const NS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("class", "w3-sksvg");
+    svg.id = "w3-sksvg";
+    svg.setAttribute("viewBox", `${u0 - pad} ${-(v1 + pad)} ${u1 - u0 + 2 * pad} ${v1 - v0 + 2 * pad}`);
+    svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
+    const el = (tag: string, a: Record<string, string | number>) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(a)) e.setAttribute(k, String(v)); return e; };
+    const sw = Math.max(u1 - u0, v1 - v0) / 300;
+    // y nach oben: Koordinaten mit −v zeichnen
+    svg.append(el("rect", { x: ext.u0, y: -ext.v1, width: ext.u1 - ext.u0, height: ext.v1 - ext.v0, class: "w3-skface", "stroke-width": sw * 1.5 }));
+    svg.append(el("path", { d: `M${-pad / 2} 0H${pad / 2}M0 ${-pad / 2}V${pad / 2}`, class: "w3-skorigin", "stroke-width": sw }));
+    const lab = el("text", { x: ext.u0, y: -ext.v1 - pad * 0.25, class: "w3-sklabel", "font-size": pad * 0.45 });
+    lab.textContent = `${SKETCH_FACE_LABEL[f.face]} ${fmt(ext.u1 - ext.u0)} × ${fmt(ext.v1 - ext.v0)} mm`;
+    svg.append(lab);
+    f.shapes.forEach((sh) => {
+      const x = val(sh.x), y = val(sh.y);
+      if (sh.kind === "circle") { const d = val(sh.d); if ([x, y, d].every(Number.isFinite) && d > 0) svg.append(el("circle", { cx: x, cy: -y, r: d / 2, class: "w3-skshape-svg", "stroke-width": sw * 1.5 })); }
+      else { const w = val(sh.w), hh = val(sh.h), r = Number.isFinite(val(sh.r)) ? val(sh.r) : 0; if ([x, y, w, hh].every(Number.isFinite) && w > 0 && hh > 0) svg.append(el("rect", { x: x - w / 2, y: -y - hh / 2, width: w, height: hh, rx: r, class: "w3-skshape-svg", "stroke-width": sw * 1.5 })); }
+    });
+    if (this.sketchHint && this.sketchHint.face === f.face) svg.append(el("circle", { cx: this.sketchHint.u, cy: -this.sketchHint.v, r: sw * 4, class: "w3-skhint" }));
+    const preview = el("path", { class: "w3-skpreview", "stroke-width": sw * 1.5, d: "" });
+    svg.append(preview);
+    // Aufziehen: Rechteck über zwei Ecken, Kreis über Mitte und Radius (1-mm-Raster)
+    const toLocal = (ev: PointerEvent) => {
+      const m = svg.getScreenCTM();
+      if (!m) return null;
+      const pt = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(m.inverse());
+      return { u: Math.round(pt.x), v: Math.round(-pt.y) };
+    };
+    let start: { u: number; v: number } | null = null;
+    const shapeOf = (a: { u: number; v: number }, b: { u: number; v: number }) => this.sketchTool === "circle"
+      ? { kind: "circle" as const, x: a.u, y: a.v, d: 2 * Math.round(Math.hypot(b.u - a.u, b.v - a.v)) }
+      : { kind: "rect" as const, x: (a.u + b.u) / 2, y: (a.v + b.v) / 2, w: Math.abs(b.u - a.u), h: Math.abs(b.v - a.v) };
+    svg.addEventListener("pointerdown", (ev) => {
+      if (!this.sketchTool) return;
+      start = toLocal(ev);
+      svg.setPointerCapture(ev.pointerId);
+      ev.preventDefault();
+    });
+    svg.addEventListener("pointermove", (ev) => {
+      if (!start) return;
+      const b = toLocal(ev);
+      if (!b) return;
+      const s2 = shapeOf(start, b);
+      preview.setAttribute("d", s2.kind === "circle" ? `M${s2.x - s2.d / 2} ${-s2.y}a${s2.d / 2} ${s2.d / 2} 0 1 0 ${s2.d} 0a${s2.d / 2} ${s2.d / 2} 0 1 0 ${-s2.d} 0` : `M${s2.x - s2.w / 2} ${-s2.y - s2.h / 2}h${s2.w}v${s2.h}h${-s2.w}z`);
+    });
+    svg.addEventListener("pointerup", (ev) => {
+      if (!start) return;
+      const b = toLocal(ev);
+      const a = start;
+      start = null;
+      if (!b) return;
+      const s2 = shapeOf(a, b);
+      const ok = s2.kind === "circle" ? s2.d > 0 : s2.w > 0 && s2.h > 0;
+      if (!ok) { preview.setAttribute("d", ""); this.env.toast("Zum Zeichnen auf der Fläche ziehen (gedrückt halten und bewegen)."); return; }
+      const str = (n: number) => String(Math.round(n * 1000) / 1000).replace(".", ",");
+      this.change(`${f.name}: ${s2.kind === "circle" ? "Kreis" : "Rechteck"} gezeichnet`, (mm) => {
+        const q = makeSketchShape(s2.kind);
+        q.x = str(s2.x); q.y = str(s2.y);
+        if (s2.kind === "circle") q.d = str(s2.d); else { q.w = str(s2.w); q.h = str(s2.h); }
+        (mm.features.find((x) => x.id === f.id) as SketchFeature).shapes.push(q);
+      });
+    });
+    wrap.append(svg, h("p", { class: "help", text: this.sketchTool ? `${this.sketchTool === "rect" ? "Rechteck: von Ecke zu Ecke ziehen" : "Kreis: von der Mitte nach außen ziehen"} (Raster 1 mm). Maße danach unten genau eintragen.` : "Werkzeug wählen und auf der Fläche ziehen – oder unten ein Element mit Maßen anlegen." }));
+    return wrap;
   }
 
   /** Körper-Eigenschaften (Maße, Volumen, Schwerpunkt, Werkstoff) anzeigen. */
@@ -284,6 +482,7 @@ export class Workspace3D {
       case "pattern": return f.kind === "rect" ? `${v(f.countX)} × ${v(f.countY)} Stück` : `${v(f.count)} Stück auf Kreis`;
       case "shell": return `Wand ${v(f.thickness)}`;
       case "groove": return `bei ${v(f.x)} · B ${v(f.width)} · T ${v(f.depth)}`;
+      case "sketch": return `${f.operation === "add" ? "Aufsetzen" : "Ausschneiden"} ${f.operation === "cut" && f.through ? "durch" : v(f.height)} · ${SKETCH_FACE_LABEL[f.face]} · ${f.shapes.length} El.`;
     }
   }
 
@@ -459,6 +658,9 @@ export class Workspace3D {
       case "shell":
         out.push(h("p", { class: "help", text: "Höhlt den Körper aus, die Oberseite bleibt offen (Gehäuse)." }), ex("thickness", "Wandstärke", f.thickness, (x, v) => (x.thickness = v)));
         break;
+      case "sketch":
+        out.push(...this.sketchFields(f, ex, sel));
+        break;
       case "groove":
         out.push(h("p", { class: "help", text: "Umlaufender Einstich (Rotationsausschnitt). Lage ab der linken Stirnseite." }), ex("x", "Lage", f.x, (x, v) => (x.x = v)), ex("width", "Breite", f.width, (x, v) => (x.width = v)), ex("depth", "Tiefe (radial)", f.depth, (x, v) => (x.depth = v)));
         break;
@@ -533,7 +735,12 @@ export class Workspace3D {
         h("dt", { text: "Normale" }), h("dd", { text: f.normal.map((x) => fmt(x, 3)).join(" / ") })));
       const hb = h("button", { type: "button", id: "w3-hole-here", text: "Bohrung in diese Fläche" });
       hb.addEventListener("click", () => this.addFeature("hole"));
-      out.push(h("div", { class: "edge-actions" }, hb));
+      const planar = this.pickedPlane();
+      const sb = h("button", { type: "button", id: "w3-sketch-here", class: "btn-create", text: "Neue Skizze auf dieser Fläche" });
+      sb.addEventListener("click", () => this.addFeature("sketch"));
+      if (!planar) { sb.setAttribute("disabled", ""); sb.title = "Skizzen gehen auf ebenen, achsparallelen Flächen (oben, unten, vorn, hinten, links, rechts)."; }
+      out.push(h("div", { class: "edge-actions" }, sb, hb));
+      if (!planar) out.push(h("p", { class: "help", text: sb.title }));
     }
     return out;
   }
