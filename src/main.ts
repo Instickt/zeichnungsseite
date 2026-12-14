@@ -12,6 +12,7 @@ import { loadWatermark, watermarkSvg, type Watermark } from "./watermark";
 import { autosave, clearAutosave, loadAutosave, parseProject, projectFilename, serializeProject, ProjectFileError } from "./storage";
 import { emptyProject, makeShaftSegment } from "./model";
 import { placeSegments } from "./shaft";
+import { discSection, sectionOffset } from "./disc";
 import { ContourTool, HoleTool, NotchTool, RectTool, SelectTool, SketchTool, SlotTool, ToolContext, type AnyTool, type ToolId } from "./tools";
 import { slotOutline } from "./slot";
 import { UNITS, formatLength, mmPerUnit, type Unit } from "./units";
@@ -127,21 +128,28 @@ function updateButtons() {
 
 // Art des Teils: Platte oder Welle
 function updatePart() {
-  const shaft = editor.project.part === "shaft";
-  document.body.classList.toggle("part-shaft", shaft);
-  $("btn-part-plate").setAttribute("aria-pressed", String(!shaft));
-  $("btn-part-shaft").setAttribute("aria-pressed", String(shaft));
-  if (shaft && currentTool === "select") hint.textContent = "Welle: Durchmesser, Länge und Fasen der Absätze rechts eintragen. Ziehen auf der Fläche verschiebt die Ansicht.";
+  const part = editor.project.part;
+  document.body.classList.toggle("part-shaft", part === "shaft");
+  document.body.classList.toggle("part-disc", part === "disc");
+  $("btn-part-plate").setAttribute("aria-pressed", String(part === "plate"));
+  $("btn-part-shaft").setAttribute("aria-pressed", String(part === "shaft"));
+  $("btn-part-disc").setAttribute("aria-pressed", String(part === "disc"));
+  if (part === "shaft" && currentTool === "select") hint.textContent = "Welle: Durchmesser, Länge und Fasen der Absätze rechts eintragen. Ziehen auf der Fläche verschiebt die Ansicht.";
+  if (part === "disc" && currentTool === "select") hint.textContent = "Scheibe: Außendurchmesser, Dicke, Bohrung, Lochkreise und Absätze rechts eintragen. Links die Draufsicht, rechts der Schnitt A–A.";
 }
-function setPart(part: "plate" | "shaft") {
+function setPart(part: "plate" | "shaft" | "disc") {
   if (editor.project.part === part) return;
   setTool("select");
   editor.select(null);
-  editor.commit(part === "shaft" ? "Welle zeichnen" : "Platte zeichnen", (p) => {
+  editor.commit(part === "shaft" ? "Welle zeichnen" : part === "disc" ? "Scheibe zeichnen" : "Platte zeichnen", (p) => {
     p.part = part;
     if (part === "shaft" && p.shaft.segments.length === 0) p.shaft.segments.push(makeShaftSegment());
   });
   fitAll();
+  if (part === "disc") {
+    toast("Scheibe: Trage rechts Außendurchmesser und Dicke ein. Bohrung, Lochkreise, Absätze, Fasen und Passfedernut kannst du dazunehmen.");
+    requestAnimationFrame(() => document.getElementById("dc-D")?.focus());
+  }
   if (part === "shaft") {
     toast("Welle: Trage rechts für jeden Absatz Durchmesser und Länge ein. Mit „+ Absatz anhängen“ kommt der nächste Absatz dazu.");
     requestAnimationFrame(() => document.getElementById("sh-0-d")?.focus());
@@ -149,11 +157,21 @@ function setPart(part: "plate" | "shaft") {
 }
 $("btn-part-plate").addEventListener("click", () => setPart("plate"));
 $("btn-part-shaft").addEventListener("click", () => setPart("shaft"));
+$("btn-part-disc").addEventListener("click", () => setPart("disc"));
 editor.subscribe(updatePart);
 
 // Ansicht
 function fitAll() {
   const pts: Point[] = [];
+  if (editor.project.part === "disc") {
+    const d = editor.project.disc;
+    const R = (d.outerDiameter ?? 100) / 2;
+    const sec = discSection(editor.project);
+    const right = sectionOffset(d, sec) + (sec ? sec.xl + sec.xr : 2 * R);
+    canvas.viewport.fitRect(-R - 10, -R - 10, right + 10, R + 10, 50);
+    canvas.render();
+    return;
+  }
   if (editor.project.part === "shaft") {
     const placed = placeSegments(editor.project.shaft);
     if (placed.length) {
@@ -313,7 +331,7 @@ window.addEventListener("keydown", (ev) => {
   else if (key === "backspace" && currentTool === "contour") { ev.preventDefault(); (tools.contour as ContourTool).removeLast(); }
   else if (key === "escape") { canvas.tool?.onCancel(); editor.select(null); }
   else if (key === "enter" && currentTool === "contour") (tools.contour as ContourTool).finish();
-  else if (!mod && keyTools[key] && (editor.project.part !== "shaft" || keyTools[key] === "select")) setTool(keyTools[key]);
+  else if (!mod && keyTools[key] && (editor.project.part === "plate" || keyTools[key] === "select")) setTool(keyTools[key]);
 });
 
 // Statuszeile
@@ -410,7 +428,7 @@ window.addEventListener("keydown", (ev) => {
 
 // Letzten Stand aus dem Browser wiederherstellen
 const restored = loadAutosave();
-if (restored && (restored.project.shapes.length || restored.project.sketch.length || restored.project.meta.title || restored.project.part === "shaft")) {
+if (restored && (restored.project.shapes.length || restored.project.sketch.length || restored.project.meta.title || restored.project.part !== "plate")) {
   editor.load(restored.project);
   savedSnapshot = "";
   toast("Dein letzter Stand wurde aus dem Browser-Speicher wiederhergestellt. Für eine dauerhafte Sicherung bitte „Speichern“ nutzen.");
@@ -427,7 +445,7 @@ const docTitle = $("doc-title");
 const statusAids = $("status-aids");
 function updateChrome() {
   const p = editor.project;
-  docTitle.textContent = `${p.meta.title.trim() || "Unbenannt"} — ${p.part === "shaft" ? "Welle" : "Platte"} (2D)`;
+  docTitle.textContent = `${p.meta.title.trim() || "Unbenannt"} — ${p.part === "shaft" ? "Welle" : p.part === "disc" ? "Scheibe" : "Platte"} (2D)`;
   const on = (id: string) => ($<HTMLInputElement>(id).checked ? "ein" : "aus");
   statusAids.textContent = `Raster ${on("chk-grid")} · Fang ${on("chk-snap")} · Einheit ${unit}`;
 }

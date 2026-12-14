@@ -9,6 +9,7 @@ import { outerContour } from "./measure";
 import { signedArea } from "./geometry";
 import { cornerAt, outline } from "./corners";
 import type { Point } from "./viewport";
+import { discSection, discTopView, sectionOffset } from "./disc";
 import { coneLength, crossEdges, placeSegments, shaftOutline, threadSpan } from "./shaft";
 
 export function renderProject(canvas: DrawingCanvas, editor: Editor, fmt: (mm: number) => string): void {
@@ -29,6 +30,10 @@ export function renderProject(canvas: DrawingCanvas, editor: Editor, fmt: (mm: n
   // Welle: eigene Darstellung, Platten-Elemente werden ausgeblendet
   if (editor.project.part === "shaft") {
     renderShaft(g, editor, sp, ptsAttr, fmt);
+    return;
+  }
+  if (editor.project.part === "disc") {
+    renderDisc(g, editor, sp, ptsAttr, fmt);
     return;
   }
   // 2. Geometrie
@@ -214,4 +219,45 @@ function renderShaft(g: SVGGElement, editor: Editor, sp: (p: Point) => Point, pt
     t2.textContent = l;
     g.append(t1, t2);
   }
+}
+
+/** Scheibe: Draufsicht (Mitte 0,0) und rechts daneben der Schnitt A–A. */
+function renderDisc(g: SVGGElement, editor: Editor, sp: (p: Point) => Point, ptsAttr: (pts: Point[]) => string, fmt: (mm: number) => string): void {
+  const p = editor.project;
+  const d = p.disc;
+  const label = (q: Point, text: string, ok: boolean, dy = 0) => {
+    const s = sp(q);
+    const t = svgEl("text", { x: s.x, y: s.y + dy, class: `dim-label ${ok ? "dim-ok" : "dim-est"}`, "text-anchor": "middle" });
+    t.textContent = text;
+    g.append(t);
+  };
+  const cls = { thick: "shape", thin: "thread-arc", hidden: "shaft-bore", center: "centerline" } as const;
+  if (d.outerDiameter === null) {
+    const c = sp({ x: 0, y: 0 }), e = sp({ x: 50, y: 0 });
+    g.append(svgEl("circle", { cx: c.x, cy: c.y, r: e.x - c.x, class: "shaft-missing" }));
+    label({ x: 0, y: 50 }, "Außendurchmesser fehlt", false, -10);
+  }
+  for (const sh of discTopView(d)) {
+    if (sh.k === "circle") {
+      const c = sp(sh.c), e = sp({ x: sh.c.x + sh.r, y: sh.c.y });
+      g.append(svgEl("circle", { cx: c.x, cy: c.y, r: Math.abs(e.x - c.x), class: cls[sh.s], fill: "none" }));
+    } else g.append(svgEl(sh.closed ? "polygon" : "polyline", { points: ptsAttr(sh.pts), class: cls[sh.s] + (sh.s === "thick" && sh.closed ? " disc-face" : ""), fill: "none" }));
+  }
+  const R = (d.outerDiameter ?? 100) / 2;
+  if (d.outerDiameter !== null) label({ x: 0, y: R }, `Ø ${fmt(d.outerDiameter)}`, true, -10);
+  label({ x: 0, y: -R }, "Draufsicht", true, 22);
+  const sec = discSection(p);
+  const ox = sectionOffset(d, sec);
+  if (!sec) {
+    label({ x: ox + R, y: 0 }, p.meta.thickness === null ? "Schnitt A–A: Dicke fehlt" : "Schnitt A–A", false);
+    return;
+  }
+  const S = (x: number, z: number): Point => ({ x: ox + sec.xl + x, y: z - sec.t / 2 });
+  for (const pg of sec.material) {
+    const d0 = pg.map((ring) => "M" + ring.slice(0, -1).map(([x, z]) => { const q = sp(S(x, z)); return `${q.x.toFixed(2)} ${q.y.toFixed(2)}`; }).join("L") + "Z").join("");
+    g.append(svgEl("path", { d: d0, class: "shape disc-section", "fill-rule": "evenodd" }));
+  }
+  for (const sh of sec.lines) if (sh.k === "poly") g.append(svgEl("polyline", { points: ptsAttr(sh.pts.map((q) => S(q.x, q.y))), class: cls[sh.s], fill: "none" }));
+  label({ x: ox + sec.xl, y: sec.t / 2 }, "Schnitt A–A", true, -26);
+  label({ x: ox + sec.xl, y: sec.t / 2 }, `Dicke ${fmt(sec.t)}`, true, -10);
 }

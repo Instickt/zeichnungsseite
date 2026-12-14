@@ -184,6 +184,8 @@ function translateItem(item: ReturnType<Editor["findItem"]>, dx: number, dy: num
 /** Liefert die id des obersten Elements in der Nähe von `p` (Formen vor Skizze). */
 export function hitTest(ctx: ToolContext, p: Point, r: number): string | null {
   const { shapes, sketch } = ctx.editor.project;
+  // Welle/Scheibe: ausgeblendete Platten-Elemente und Skizze nicht anwählbar
+  if (ctx.editor.project.part !== "plate") return null;
   for (let i = shapes.length - 1; i >= 0; i--) {
     const s = shapes[i];
     if (s.kind === "hole") {

@@ -234,7 +234,7 @@ export interface SheetSettings {
 }
 
 /** Art des Teils: ebene Platte (Draufsicht) oder Welle (Drehteil mit Absätzen). */
-export type PartType = "plate" | "shaft";
+export type PartType = "plate" | "shaft" | "disc";
 
 /**
  * Ein Absatz der Welle (zylindrischer Abschnitt), von links nach rechts.
@@ -296,11 +296,74 @@ export function makeShaftSegment(): ShaftSegment {
   return { id: newId("w"), diameter: null, length: null, chamferLeft: null, chamferRight: null, thread: null, edgeLeft: "chamfer", edgeRight: "chamfer" };
 }
 
+/* ---------------- Scheibe (flaches Rundteil) ----------------
+ * Alle Werte nur vom Nutzer; null = fehlt bzw. nicht vorhanden. Dicke = meta.thickness.
+ * Lage: Mitte bei (0,0), Draufsicht auf die Oberseite. Winkel in Grad, 0° = rechts, gegen den Uhrzeigersinn. */
+export type DiscEdgeType = "chamfer" | "radius";
+/** Kante: Fase 45° oder Radius; size null = scharfe Kante */
+export interface DiscEdge { type: DiscEdgeType; size: number | null }
+export type DiscSink =
+  | { type: "flat"; diameter: number | null; depth: number | null }
+  /** Kegelsenkung: angle = ganzer Senkwinkel (z. B. 90°) */
+  | { type: "cone"; diameter: number | null; angle: number | null };
+export interface DiscBore {
+  diameter: number | null;
+  /** Toleranz/Passung als Text, z. B. „H7“ – wird nur übernommen, nie ergänzt */
+  tol: string;
+  /** Innengewinde durchgehend (Bohrung = Kernloch) */
+  thread: { designation: string } | null;
+  edgeTop: DiscEdge;
+  edgeBottom: DiscEdge;
+  /** Passfedernut in der Bohrung, oben (90°): Breite b und Maß Bohrung + Nuttiefe (d + t2) */
+  keyway: { width: number | null; hubDim: number | null } | null;
+}
+export interface DiscHoleCircle {
+  id: string;
+  /** Lochkreisdurchmesser */
+  pcd: number | null;
+  count: number | null;
+  /** Bohrungsdurchmesser (bei Gewinde: Kernloch) */
+  diameter: number | null;
+  /** Winkellage der ersten Bohrung in Grad */
+  startAngle: number | null;
+  depthType: HoleDepthType;
+  depth: number | null;
+  sink: DiscSink | null;
+  thread: Thread | null;
+}
+/** Absatz: Ringfläche zwischen Ø innen und Ø außen, auf Ober- oder Unterseite um „depth“ tiefer */
+export interface DiscStep { id: string; side: "top" | "bottom"; inner: number | null; outer: number | null; depth: number | null }
+/** Abflachung(en) am Außenrand: 1 Fläche (Abstand Mitte–Fläche) oder 2 gegenüberliegende (Schlüsselweite) */
+export interface DiscFlats { count: 1 | 2; size: number | null }
+export interface Disc {
+  outerDiameter: number | null;
+  outerTol: string;
+  edgeTop: DiscEdge;
+  edgeBottom: DiscEdge;
+  bore: DiscBore | null;
+  holeCircles: DiscHoleCircle[];
+  steps: DiscStep[];
+  flats: DiscFlats | null;
+}
+export function emptyDisc(): Disc {
+  return { outerDiameter: null, outerTol: "", edgeTop: { type: "chamfer", size: null }, edgeBottom: { type: "chamfer", size: null }, bore: null, holeCircles: [], steps: [], flats: null };
+}
+export function makeDiscBore(): DiscBore {
+  return { diameter: null, tol: "", thread: null, edgeTop: { type: "chamfer", size: null }, edgeBottom: { type: "chamfer", size: null }, keyway: null };
+}
+export function makeHoleCircle(): DiscHoleCircle {
+  return { id: newId("lk"), pcd: null, count: null, diameter: null, startAngle: null, depthType: "through", depth: null, sink: null, thread: null };
+}
+export function makeDiscStep(side: "top" | "bottom" = "top"): DiscStep {
+  return { id: newId("ds"), side, inner: null, outer: null, depth: null };
+}
+
 export interface Project {
   format: typeof PROJECT_FORMAT;
-  /** Platte (Standard) oder Welle */
+  /** Platte (Standard), Welle oder Scheibe */
   part: PartType;
   shaft: Shaft;
+  disc: Disc;
   version: number;
   meta: ProjectMeta;
   sketch: SketchStroke[];
@@ -315,6 +378,7 @@ export function emptyProject(): Project {
     version: PROJECT_VERSION,
     part: "plate",
     shaft: { segments: [], bores: [] },
+    disc: emptyDisc(),
     meta: { title: "", thickness: null, material: "", author: "", generalTolerance: "" },
     sketch: [],
     shapes: [],

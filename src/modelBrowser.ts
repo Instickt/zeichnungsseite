@@ -68,6 +68,23 @@ export class ModelBrowser {
     const num = (v: number | null | undefined) => (v == null ? "fehlt" : fmt(v));
     // geschätzte (nur gezeichnete) Werte mit „≈“ kennzeichnen, bestätigte ohne
     const val = (v: number, st: "estimated" | "confirmed") => (st === "confirmed" ? fmt(v) : `≈ ${fmt(v)}`);
+    if (p.part === "disc") {
+      const d = p.disc;
+      const lvl = (prefix: string): Leaf["issue"] => {
+        const own = issues.filter((i) => i.field?.startsWith(prefix));
+        return own.some((i) => i.level === "missing") ? "missing" : own.some((i) => i.level === "warning") ? "warning" : null;
+      };
+      const base: Leaf[] = [{ id: "dc-base", label: "Außenform", detail: `Ø ${num(d.outerDiameter)} · Dicke ${num(p.meta.thickness)}${d.flats ? " · Abflachung" : ""}`, issue: lvl("dc-D") ?? lvl("dc-t") ?? lvl("dc-e") ?? lvl("dc-fl"), suggestion: false, focus: "dc-D" }];
+      const bore: Leaf[] = d.bore ? [{ id: "dc-bore", label: d.bore.thread?.designation.trim() || "Mittelbohrung", detail: `Ø ${num(d.bore.diameter)}${d.bore.keyway ? " · Passfedernut" : ""}`, issue: lvl("dc-b") ?? lvl("dc-k"), suggestion: false, focus: "dc-bd" }] : [];
+      const hcs: Leaf[] = d.holeCircles.map((hc, i) => ({ id: hc.id, label: `Lochkreis ${i + 1}`, detail: `${hc.count ?? "?"} × Ø ${num(hc.diameter)} auf Ø ${num(hc.pcd)}`, issue: lvl(`dc-h${i}-`), suggestion: false, focus: `dc-h${i}-pcd` }));
+      const sts: Leaf[] = d.steps.map((st, i) => ({ id: st.id, label: `Absatz ${i + 1} (${st.side === "top" ? "oben" : "unten"})`, detail: `Ø ${num(st.inner)}–${num(st.outer)} · T ${num(st.depth)}`, issue: lvl(`dc-s${i}-`), suggestion: false, focus: `dc-s${i}-t` }));
+      return [
+        { key: "dc-base", label: "Grundform", icon: "disc", items: base },
+        { key: "dc-bore", label: "Mittelbohrung", icon: "hole", items: bore },
+        { key: "dc-holes", label: "Lochkreise", icon: "hole", items: hcs },
+        { key: "dc-steps", label: "Absätze", icon: "step", items: sts },
+      ];
+    }
     if (p.part === "shaft") {
       const segs: Leaf[] = p.shaft.segments.map((s, i) => ({
         id: s.id, label: `Absatz ${i + 1}`, detail: `Ø ${num(s.diameter)} · L ${num(s.length)}`,
@@ -101,7 +118,7 @@ export class ModelBrowser {
     const p = this.editor.project;
     const rootItem = document.createElement("div");
     rootItem.className = "mb-root";
-    rootItem.append(icon("part", 16), document.createTextNode(` ${p.meta.title.trim() || "Unbenanntes Teil"} (${p.part === "shaft" ? "Welle" : "Platte"})`));
+    rootItem.append(icon("part", 16), document.createTextNode(` ${p.meta.title.trim() || "Unbenanntes Teil"} (${p.part === "shaft" ? "Welle" : p.part === "disc" ? "Scheibe" : "Platte"})`));
     const out: HTMLElement[] = [rootItem];
     for (const f of this.folders()) {
       const items = q ? f.items.filter((l) => `${l.label} ${l.detail}`.toLowerCase().includes(q)) : f.items;
@@ -149,7 +166,7 @@ export class ModelBrowser {
         det.textContent = l.detail;
         b.append(dot, name, det);
         b.addEventListener("click", () => {
-          if (l.focus) document.getElementById(l.focus)?.focus();
+          if (l.focus) { const el = document.getElementById(l.focus); el?.focus(); el?.scrollIntoView({ block: "center" }); }
           else this.editor.select(l.id);
         });
         out.push(b);

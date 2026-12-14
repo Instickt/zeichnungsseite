@@ -293,3 +293,4 @@ body.bkb.kl-app .toast { top: 8rem; }
   body.bkb.kl-app .kl-status { max-width: none; }
 }
 body.bkb.plan-app .canvas-logo { left: 12px; right: auto; } /* rechts unten sitzt die Legende */
+body.bkb .canvas-host .disc-section { fill: rgba(90, 166, 255, 0.10); }

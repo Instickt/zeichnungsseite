@@ -2,7 +2,7 @@
  * Projektdatei (.zeichnung.json) speichern/öffnen und automatische Sicherung im Browser.
  * Alles bleibt auf dem Gerät – es wird nichts an einen Server gesendet.
  */
-import { PROJECT_FORMAT, PROJECT_VERSION, emptyProject, type Contour, type Corner, type Project, type Shape, type SketchStroke } from "./model";
+import { PROJECT_FORMAT, PROJECT_VERSION, emptyProject, emptyDisc, newId, type Disc, type DiscEdge, type DiscSink, type Contour, type Corner, type Project, type Shape, type SketchStroke } from "./model";
 import type { Point } from "./viewport";
 
 export const AUTOSAVE_KEY = "zeichnungsseite:autosave";
@@ -126,7 +126,8 @@ export function parseProject(text: string): Project {
     }
     throw new ProjectFileError(`${where} hat einen unbekannten Typ.`);
   });
-  p.part = raw.part === "shaft" ? "shaft" : "plate";
+  p.part = raw.part === "shaft" ? "shaft" : raw.part === "disc" ? "disc" : "plate";
+  p.disc = parseDisc(raw.disc);
   const sh = isObj(raw.shaft) && Array.isArray(raw.shaft.segments) ? raw.shaft.segments : [];
   const posOrNull = (v: unknown) => (isNum(v) && v > 0 ? v : null);
   p.shaft = {
@@ -202,4 +203,43 @@ export function clearAutosave(storage: Storage = localStorage): void {
   } catch {
     /* nichts zu tun */
   }
+}
+
+/** Scheibe einlesen; Unbekanntes oder Ungültiges wird verworfen (nie ergänzt). */
+function parseDisc(raw: unknown): Disc {
+  const d = emptyDisc();
+  if (!isObj(raw)) return d;
+  const pos = (v: unknown) => (isNum(v) && v > 0 ? v : null);
+  const nonNeg = (v: unknown) => (isNum(v) && v >= 0 ? v : null);
+  const txt = (v: unknown, n = 40) => (typeof v === "string" ? v.slice(0, n) : "");
+  const edge = (v: unknown): DiscEdge => (isObj(v) ? { type: v.type === "radius" ? "radius" : "chamfer", size: pos(v.size) } : { type: "chamfer", size: null });
+  const sink = (v: unknown): DiscSink | null => !isObj(v) ? null : v.type === "cone"
+    ? { type: "cone", diameter: pos(v.diameter), angle: isNum(v.angle) && v.angle > 0 && v.angle < 180 ? v.angle : null }
+    : { type: "flat", diameter: pos(v.diameter), depth: pos(v.depth) };
+  const sid = (v: unknown, prefix: string) => (typeof v === "string" && v.length > 0 && v.length < 80 ? v : newId(prefix));
+  d.outerDiameter = pos(raw.outerDiameter);
+  d.outerTol = txt(raw.outerTol, 20);
+  d.edgeTop = edge(raw.edgeTop);
+  d.edgeBottom = edge(raw.edgeBottom);
+  const b = raw.bore;
+  if (isObj(b)) {
+    const kw = b.keyway;
+    d.bore = {
+      diameter: pos(b.diameter), tol: txt(b.tol, 20),
+      thread: isObj(b.thread) ? { designation: txt(b.thread.designation) } : null,
+      edgeTop: edge(b.edgeTop), edgeBottom: edge(b.edgeBottom),
+      keyway: isObj(kw) ? { width: pos(kw.width), hubDim: pos(kw.hubDim) } : null,
+    };
+  }
+  d.holeCircles = (Array.isArray(raw.holeCircles) ? raw.holeCircles : []).filter(isObj).slice(0, 10).map((h) => ({
+    id: sid(h.id, "lk"), pcd: pos(h.pcd), count: isNum(h.count) && h.count >= 1 && h.count <= 360 ? Math.round(h.count) : null, diameter: pos(h.diameter),
+    startAngle: isNum(h.startAngle) ? h.startAngle : null, depthType: h.depthType === "blind" ? "blind" as const : "through" as const, depth: pos(h.depth),
+    sink: sink(h.sink), thread: isObj(h.thread) ? { designation: txt(h.thread.designation), depth: pos(h.thread.depth) } : null,
+  }));
+  d.steps = (Array.isArray(raw.steps) ? raw.steps : []).filter(isObj).slice(0, 10).map((st) => ({
+    id: sid(st.id, "ds"), side: st.side === "bottom" ? "bottom" as const : "top" as const, inner: nonNeg(st.inner), outer: pos(st.outer), depth: pos(st.depth),
+  }));
+  const f = raw.flats;
+  d.flats = isObj(f) ? { count: f.count === 2 ? 2 : 1, size: pos(f.size) } : null;
+  return d;
 }

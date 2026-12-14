@@ -18,6 +18,7 @@ import { stepCalloutLines, stepInnerLine, stepRect, type Rect, cutOutline, notch
 import { STATUS_LABEL, drawingStatus, type DrawingStatus } from "./status";
 import type { Point } from "./viewport";
 import { edgeView, isoView } from "./views";
+import { discIssues, discSection, discTopView, edgeText, holeCenters, holeCircleCallout, flatX, type DShape } from "./disc";
 import { boreCalloutLines, coneLength, crossEdges, threadSpan, placeSegments, shaftComplete, shaftIssues, shaftLength, shaftMaxDiameter, shaftOutline } from "./shaft";
 
 export type LineKind = "thick" | "thin" | "center" | "frame" | "hidden";
@@ -100,7 +101,7 @@ export function buildSheet(p: Project, today: string): SheetResult {
   // Zeichenbereich (über dem Schriftfeld, mit Platz für Maße)
   const area = { x: fx + 5, y: fy + 14, w: fw - 10, h: fh - TITLE_H - 19 };
 
-  const { scale, scaleFits } = p.part === "shaft" ? shaftViews(prim, p, area) : plateViews(prim, p, area);
+  const { scale, scaleFits } = p.part === "shaft" ? shaftViews(prim, p, area) : p.part === "disc" ? discViews(prim, p, area) : plateViews(prim, p, area);
 
   // ---------- Status oben ----------
   const statusText =
@@ -527,6 +528,189 @@ function shaftViews(prim: Primitive[], p: Project, area: Area): { scale: number;
   return { scale, scaleFits: scale <= fitScale + 1e-9 };
 }
 
+/** Schraffur (45°, schmale Linien) innerhalb von Polygonen in Blattkoordinaten. */
+function hatch(prim: Primitive[], rings: Point[][], spacing = 2): void {
+  const ys = rings.flat();
+  if (!ys.length) return;
+  // Linien x - y = k (45°): Schnittpunkte je Linie mit allen Kanten, paarweise verbinden
+  const ks = ys.map((q) => q.x - q.y);
+  const kmin = Math.min(...ks), kmax = Math.max(...ks);
+  for (let k = Math.ceil(kmin / spacing) * spacing; k <= kmax; k += spacing) {
+    const hits: number[] = [];
+    for (const ring of rings) {
+      for (let i = 0; i < ring.length; i++) {
+        const a = ring[i], b = ring[(i + 1) % ring.length];
+        const fa = a.x - a.y - k, fb = b.x - b.y - k;
+        if ((fa < 0) === (fb < 0) || fa === fb) continue;
+        const tt = fa / (fa - fb);
+        hits.push(a.x + (b.x - a.x) * tt);
+      }
+    }
+    hits.sort((x, y) => x - y);
+    for (let i = 0; i + 1 < hits.length; i += 2) prim.push({ t: "line", a: { x: hits[i], y: hits[i] - k }, b: { x: hits[i + 1], y: hits[i + 1] - k }, kind: "thin" });
+  }
+}
+
+function pushShape(prim: Primitive[], sh: DShape, T: (q: Point) => Point, scale: number): void {
+  const kind: LineKind = sh.s;
+  if (sh.k === "circle") prim.push({ t: "circle", c: T(sh.c), r: sh.r * scale, kind });
+  else if (sh.closed) prim.push({ t: "polygon", pts: sh.pts.map(T), kind });
+  else prim.push({ t: "polyline", pts: sh.pts.map(T), kind });
+}
+
+/** Scheibe: Draufsicht links, Schnitt A–A rechts, mit Bemaßung. */
+function discViews(prim: Primitive[], p: Project, area: Area): { scale: number; scaleFits: boolean } {
+  const d = p.disc;
+  const sec = discSection(p);
+  if (!sec || d.outerDiameter === null) {
+    const cx = area.x + area.w / 2, cy = area.y + area.h / 2;
+    prim.push({ t: "text", p: { x: cx, y: cy - 6 }, text: "Scheibe: Angaben fehlen", size: 5, anchor: "middle", color: "#b3261e" });
+    discIssues(p, fmtNum).filter((i) => i.level === "missing").slice(0, 4).forEach((i, k) =>
+      prim.push({ t: "text", p: { x: cx, y: cy + 2 + k * 5 }, text: i.text, size: 3, anchor: "middle", color: "#888888" }));
+    return { scale: p.sheet.scale ?? 1, scaleFits: true };
+  }
+  const D = d.outerDiameter, R = D / 2, t = sec.t;
+  const W = sec.xl + sec.xr;
+  // Absatz-Durchmesser, die bemaßt werden müssen (Ø innen > 0 und ≠ Bohrung, Ø außen < Außen-Ø)
+  const boreD = d.bore?.diameter ?? null;
+  const stepDias = (side: "top" | "bottom") => {
+    const out: number[] = [];
+    for (const st of d.steps) {
+      if (st.side !== side || st.inner === null || st.outer === null || st.depth === null) continue;
+      if (st.inner > 1e-9 && (boreD === null || Math.abs(st.inner - boreD) > 1e-9)) out.push(st.inner);
+      if (st.outer < D - 1e-9) out.push(st.outer);
+    }
+    return [...new Set(out)].sort((a, b) => a - b);
+  };
+  const diasTop = stepDias("top"), diasBot = stepDias("bottom");
+  const stepsTop = diasTop.length, stepsBot = diasBot.length;
+  const hasBore = !!d.bore && d.bore.diameter !== null;
+  const dimsAbove = (hasBore ? 1 : 0) + stepsTop + 1; // +1 Außendurchmesser/Breite
+  const dimsBelow = stepsBot;
+  const left = 22, right = 22 + 7 * d.steps.length, gap = VIEW_GAP + 6;
+  const topSpace = 12 + DIM_STEP * dimsAbove, bottomSpace = 12 + DIM_STEP * dimsBelow;
+  const availW = area.w - left - right - gap, availH = area.h - 14;
+  const fitScale = Math.min(availW / (D + W), availH / D, (availH - topSpace - bottomSpace) / Math.max(t, 1));
+  const autoScale = SCALES.find((q) => q.value <= fitScale)?.value ?? SCALES[SCALES.length - 1].value;
+  const scale = p.sheet.scale ?? autoScale;
+  const groupW = (D + W) * scale + gap;
+  const gx0 = area.x + left + Math.max(0, (availW + gap - groupW) / 2);
+  const cy = area.y + 10 + Math.max(0, (availH - D * scale) / 2) + (D * scale) / 2;
+  const C1 = { x: gx0 + R * scale, y: cy };
+  const T1 = (q: Point): Point => ({ x: C1.x + q.x * scale, y: C1.y - q.y * scale });
+  // ---------- Draufsicht ----------
+  for (const sh of discTopView(d)) pushShape(prim, sh, T1, scale);
+  prim.push({ t: "text", p: { x: C1.x - R * scale, y: cy - R * scale - 6 }, text: "Draufsicht", size: LABEL_H, anchor: "start", color: "#555555" });
+  // Schnittverlauf A–A (waagrechte Mittellinie), Kennbuchstaben mit Blickrichtung nach oben
+  for (const sgn of [-1, 1]) {
+    const e = T1({ x: sgn * (R + 6), y: 0 });
+    prim.push({ t: "line", a: { x: e.x - sgn * 4, y: e.y }, b: e, kind: "thick" });
+    prim.push({ t: "line", a: e, b: { x: e.x, y: e.y - 5 }, kind: "thin" }, { t: "arrow", tip: { x: e.x, y: e.y - 5 }, dir: { x: 0, y: -1 } });
+    prim.push({ t: "text", p: { x: e.x + sgn * 2.5, y: e.y - 3 }, text: "A", size: 4, anchor: "middle", bold: true });
+  }
+  // Außendurchmesser senkrecht links neben der Draufsicht
+  {
+    const a = T1({ x: 0, y: -R }), b = T1({ x: 0, y: R });
+    const x = C1.x - R * scale - DIM_GAP - 4;
+    linearDim(prim, { x: a.x - R * scale, y: a.y }, { x: b.x - R * scale, y: b.y }, { x, y: a.y }, { x, y: b.y }, D, "v", "Ø", false, 0, `Ø${fmtNum(D)}${d.outerTol.trim() ? " " + d.outerTol.trim() : ""}`);
+  }
+  // Abflachungen: unter der Draufsicht
+  const fx = flatX(d);
+  if (fx.right !== null) {
+    const y = cy + R * scale + DIM_GAP;
+    const xa = fx.left !== null ? -fx.left : 0;
+    const a = T1({ x: xa, y: 0 }), b = T1({ x: fx.right, y: 0 });
+    const yb = T1({ x: 0, y: -Math.sqrt(Math.max(R * R - fx.right * fx.right, 0)) }).y;
+    linearDim(prim, { x: a.x, y: fx.left !== null ? yb : cy }, { x: b.x, y: yb }, { x: a.x, y }, { x: b.x, y }, fx.left !== null ? d.flats!.size! : fx.right, "h", "", false, 0, fx.left !== null ? `SW ${fmtNum(d.flats!.size!)}` : "");
+  }
+  const taken: Box[] = obstaclesOf(prim);
+  taken.push({ x0: C1.x - R * scale, y0: cy - R * scale, x1: C1.x + R * scale, y1: cy + R * scale, edge: true });
+  { // Platz für den Schnitt A–A samt Maßen freihalten (wird danach gezeichnet)
+    const sx0 = gx0 + D * scale + gap, zb = cy + (t * scale) / 2;
+    taken.push({ x0: sx0 - 6, y0: zb - t * scale - DIM_GAP - DIM_STEP * dimsAbove - 12, x1: sx0 + W * scale + DIM_GAP + DIM_STEP * (d.steps.length + 1) + 4, y1: zb + DIM_GAP + DIM_STEP * dimsBelow + 12 });
+  }
+  // Lochkreise: Hinweislinie an der ersten Bohrung
+  for (const hc of d.holeCircles) {
+    const cs = holeCenters(hc);
+    const lines = holeCircleCallout(hc, fmtNum);
+    if (!cs.length || hc.diameter === null || !lines.length) continue;
+    holeCallout(prim, T1(cs[0]), (Math.max(hc.diameter, hc.sink?.diameter ?? 0) / 2) * scale, lines, taken);
+  }
+  // Passfedernut
+  const kw = d.bore?.keyway;
+  if (kw && kw.width !== null && kw.hubDim !== null && d.bore!.diameter !== null) {
+    const top = kw.hubDim - d.bore!.diameter / 2;
+    holeCallout(prim, T1({ x: kw.width / 2, y: top }), 0, ["Passfedernut", `Breite ${fmtNum(kw.width)}`, `d + t2 = ${fmtNum(kw.hubDim)}`], taken);
+  }
+  // ---------- Schnitt A–A ----------
+  const x0 = gx0 + D * scale + gap;
+  const zBase = cy + (t * scale) / 2;
+  const T2 = (q: Point): Point => ({ x: x0 + (q.x + sec.xl) * scale, y: zBase - q.y * scale });
+  const rings: Point[][] = [];
+  for (const pg of sec.material) for (const ring of pg) {
+    const pts = ring.slice(0, -1).map(([x, z]) => T2({ x, y: z }));
+    rings.push(pts);
+    prim.push({ t: "polygon", pts, kind: "thick" });
+  }
+  hatch(prim, rings, Math.max(1.5, Math.min(3, t * scale / 4)));
+  for (const sh of sec.lines) pushShape(prim, sh, T2, scale);
+  prim.push({ t: "text", p: { x: x0, y: zBase - t * scale - DIM_STEP * dimsAbove - 8 }, text: "Schnitt A–A", size: LABEL_H + 0.5, anchor: "start", bold: true });
+  if (sec.holesRotated) prim.push({ t: "text", p: { x: x0, y: zBase + DIM_STEP * dimsBelow + 10 }, text: "Lochkreisbohrungen in die Schnittebene gedreht dargestellt", size: 2.2, anchor: "start", color: "#555555" });
+  // Durchmesser über dem Schnitt (gestapelt)
+  let lvl = 0;
+  const above = (xa: number, xb: number, value: number, text: string, zTopA: number, zTopB: number) => {
+    const y = zBase - t * scale - DIM_GAP - DIM_STEP * lvl++;
+    const a = T2({ x: xa, y: zTopA }), b = T2({ x: xb, y: zTopB });
+    linearDim(prim, a, b, { x: a.x, y }, { x: b.x, y }, value, "h", "", false, 0, text);
+  };
+  if (hasBore) {
+    const rb = d.bore!.diameter! / 2;
+    const th = d.bore!.thread?.designation.trim();
+    above(-rb, rb, rb * 2, th ? `${th} (Kernloch Ø${fmtNum(rb * 2)})` : `Ø${fmtNum(rb * 2)}${d.bore!.tol.trim() ? " " + d.bore!.tol.trim() : ""}`, t, t);
+  }
+  for (const dd of diasTop) above(-dd / 2, dd / 2, dd, `Ø${fmtNum(dd)}`, t, t);
+  if (fx.right === null && fx.left === null) above(-R, R, D, `Ø${fmtNum(D)}${d.outerTol.trim() ? " " + d.outerTol.trim() : ""}`, t, t);
+  else above(-sec.xl, sec.xr, W, fx.left !== null ? `SW ${fmtNum(W)}` : "", t, t);
+  let lvlB = 0;
+  for (const dd of diasBot) {
+    const y = zBase + DIM_GAP + DIM_STEP * lvlB++;
+    const a = T2({ x: -dd / 2, y: 0 }), b = T2({ x: dd / 2, y: 0 });
+    linearDim(prim, a, b, { x: a.x, y }, { x: b.x, y }, dd, "h", "Ø");
+  }
+  // Dicke und Absatztiefen rechts (gestapelt)
+  let lvlR = 0;
+  const rightDim = (z0: number, z1: number, value: number, xAt: number) => {
+    const x = x0 + W * scale + DIM_GAP + DIM_STEP * lvlR++;
+    const a = T2({ x: xAt, y: z0 }), b = T2({ x: xAt, y: z1 });
+    linearDim(prim, a, b, { x, y: a.y }, { x, y: b.y }, value, "v");
+  };
+  rightDim(0, t, t, sec.xr);
+  for (const st of d.steps) {
+    if (st.outer === null || st.depth === null || st.inner === null) continue;
+    const xAt = Math.min(st.outer / 2, sec.xr);
+    if (st.side === "top") rightDim(t - st.depth, t, st.depth, xAt);
+    else rightDim(0, st.depth, st.depth, xAt);
+  }
+  // Kanten (Fasen/Radien) beschriften
+  const taken2: Box[] = obstaclesOf(prim);
+  for (const r of rings) r.forEach((a, i) => { const b = r[(i + 1) % r.length]; taken2.push({ x0: Math.min(a.x, b.x) - 0.6, y0: Math.min(a.y, b.y) - 0.6, x1: Math.max(a.x, b.x) + 0.6, y1: Math.max(a.y, b.y) + 0.6, edge: true }); });
+  const K = 1 - Math.SQRT1_2;
+  const edgeAt = (e: typeof d.edgeTop, x: number, z: number, sx: number, sz: number) => {
+    if (e.size === null) return;
+    const c = e.size;
+    const q = e.type === "radius" ? { x: x + sx * c * K, y: z + sz * c * K } : { x: x + (sx * c) / 2, y: z + (sz * c) / 2 };
+    holeCallout(prim, T2(q), 0, [edgeText(e, fmtNum)], taken2);
+  };
+  edgeAt(d.edgeTop, sec.xr, t, -1, -1);
+  edgeAt(d.edgeBottom, sec.xr, 0, -1, 1);
+  if (hasBore) {
+    const rb = d.bore!.diameter! / 2;
+    edgeAt(d.bore!.edgeTop, rb, t, 1, -1);
+    edgeAt(d.bore!.edgeBottom, rb, 0, 1, 1);
+  }
+  return { scale, scaleFits: scale <= fitScale + 1e-9 };
+}
+
 /**
  * Bemaßt die bestätigten Kanten der Außenkontur. Bei vollständig bestätigten
  * waagrechten (bzw. senkrechten) Kanten wird je Richtung eine Kante weggelassen,
@@ -720,6 +904,8 @@ function titleBlock(prim: Primitive[], p: Project, o: Point, scale: number, stat
   if (p.part === "shaft") {
     const L = shaftLength(p.shaft);
     field(1, 1, "Gesamtlänge", L !== null ? `${fmtNum(L)} mm` : missing, L === null);
+  } else if (p.part === "disc") {
+    field(1, 1, "Außen-Ø / Dicke", p.disc.outerDiameter !== null && m.thickness !== null ? `Ø${fmtNum(p.disc.outerDiameter)} × ${fmtNum(m.thickness)} mm` : missing, p.disc.outerDiameter === null || m.thickness === null);
   } else field(1, 1, "Dicke", m.thickness !== null ? `${fmtNum(m.thickness)} mm` : missing, m.thickness === null);
   field(2, 1, "Maßstab", scaleLabel(scale));
   field(0, 2, "Allgemeintoleranz", m.generalTolerance || "nicht angegeben", !m.generalTolerance);

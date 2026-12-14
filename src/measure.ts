@@ -7,6 +7,7 @@ import { dist, roundTo, signedArea } from "./geometry";
 import { edgeCount, edgeEnds, slotLength, type PlateStep, type Contour, type Hole, type HoleTemplate, type Notch, type Project, type Slot } from "./model";
 import { partBox, sideSpan } from "./notch";
 import { shaftIssues } from "./shaft";
+import { discIssues } from "./disc";
 import { isSlotAxisAligned, slotOutline, slotName } from "./slot";
 import type { Point } from "./viewport";
 
@@ -199,6 +200,11 @@ export function findIssues(p: Project, fmt: (mm: number) => string): Issue[] {
   if (p.part === "shaft") {
     for (const si of shaftIssues(p, fmt)) issues.push(si);
     if (p.shapes.some((x) => x.origin === "user")) issues.push({ level: "warning", text: "Platten-Elemente (Kontur, Bohrungen, Nuten) werden bei einer Welle nicht gezeichnet. Sie bleiben erhalten, wenn du zurück auf „Platte“ wechselst." });
+    return issues;
+  }
+  if (p.part === "disc") {
+    for (const di of discIssues(p, fmt)) issues.push(di);
+    if (p.shapes.some((x) => x.origin === "user")) issues.push({ level: "warning", text: "Platten-Elemente (Kontur, Bohrungen, Nuten) werden bei einer Scheibe nicht gezeichnet. Sie bleiben erhalten, wenn du zurück auf „Platte“ wechselst." });
     return issues;
   }
   if (m.thickness === null) issues.push({ level: "missing", text: "Dicke der Platte fehlt", field: "meta-thickness" });

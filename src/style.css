@@ -351,7 +351,7 @@ body.panel-hidden .panel { display: none; }
 /* Welle */
 .shaft-outline { fill: rgba(58, 64, 73, 0.06); }
 .shaft-missing { fill: rgba(179, 38, 30, 0.06); stroke: #b3261e; stroke-width: 1.5; stroke-dasharray: 6 4; }
-body.part-shaft .plate-only { display: none !important; }
+body.part-shaft .plate-only, body.part-disc .plate-only { display: none !important; }
 body:not(.part-shaft) .shaft-only { display: none !important; }
 .sh-seg { border: 1px solid var(--border); border-radius: 8px; padding: 0.5rem 0.6rem; margin-bottom: 0.5rem; background: #fafbfb; }
 .sh-seg-head { display: flex; align-items: center; gap: 0.4rem; margin-bottom: 0.35rem; font-weight: 600; font-size: 0.9rem; }
@@ -383,3 +383,9 @@ body:not(.part-shaft) .shaft-only { display: none !important; }
 /* Kühllast als eigener Hauptbereich, abgesetzt von Zeichnung und Leitungsplanung */
 .areas .area-sep { width: 1px; align-self: stretch; margin: 0.45rem 0.4rem; background: rgba(255, 255, 255, 0.22); flex: none; }
 .areas .area-cooling::before { content: "❄"; margin-right: 0.35rem; opacity: 0.85; }
+/* Scheibe */
+.disc-section { fill: rgba(58, 64, 73, 0.12); }
+.dc-inp { display: flex; align-items: center; gap: 0.3rem; }
+.dc-inp input { flex: 1; min-width: 0; }
+.dc-inp .unit { font-size: 0.78rem; }
+#disc-section .toggle, #disc-bore .toggle, #disc-holes .toggle { margin-top: 0.3rem; }

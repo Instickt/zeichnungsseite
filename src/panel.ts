@@ -10,6 +10,7 @@ import { SLOT_DEPTH_LABEL, isSlotAxisAligned, setSlotLength, setSlotWidth } from
 import { cornerAt } from "./corners";
 import { formatLength, fromMm, parseLength, type Unit } from "./units";
 import { RecentList } from "./recent";
+import { DiscPanel } from "./discPanel";
 
 export interface PanelEnv {
   editor: Editor;
@@ -58,7 +59,9 @@ export class Panel {
   /** zuletzt angeklickte/platzierte Elemente – stehen in der Leiste ganz oben */
   readonly recent = new RecentList();
 
+  private discPanel: DiscPanel;
   constructor(private root: HTMLElement, private env: PanelEnv) {
+    this.discPanel = new DiscPanel(env.editor, env.getUnit);
     root.append(this.shaftHost, this.selectionHost, this.issuesHost, this.metaHost);
   }
 
@@ -75,7 +78,7 @@ export class Panel {
     if (fresh) this.root.scrollTop = 0;
     this.selectionHost.replaceChildren();
     this.renderShaft();
-    if (editor.project.part === "shaft") { /* Welle: Platten-Elemente werden nicht bearbeitet */ }
+    if (editor.project.part !== "plate") { /* Welle/Scheibe: Platten-Elemente werden nicht bearbeitet */ }
     else if (item && item.kind !== "stroke" && item.kind !== "slot" && item.kind !== "notch" && item.kind !== "step" && item.origin === "suggestion") this.selectionHost.append(this.suggestionSection(item));
     else if (item?.kind !== "slot" && item?.kind !== "notch" && item?.kind !== "step" && this.env.isSlotTool()) this.selectionHost.append(this.slotTypeSection());
     else if (item?.kind === "notch") this.selectionHost.append(this.notchSection(item));
@@ -702,6 +705,12 @@ export class Panel {
   private renderShaft(): void {
     const p = this.env.editor.project;
     const unit = this.env.getUnit();
+    if (p.part === "disc") {
+      this.shaftKey = "";
+      this.discPanel.render(this.shaftHost);
+      return;
+    }
+    this.discPanel.reset();
     if (p.part !== "shaft") {
       this.shaftHost.replaceChildren();
       this.shaftKey = "";
