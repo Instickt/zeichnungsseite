@@ -389,3 +389,14 @@ body:not(.part-shaft) .shaft-only { display: none !important; }
 .dc-inp input { flex: 1; min-width: 0; }
 .dc-inp .unit { font-size: 0.78rem; }
 #disc-section .toggle, #disc-bore .toggle, #disc-holes .toggle { margin-top: 0.3rem; }
+/* Hilfslinien */
+.refline-hit { stroke: transparent; stroke-width: 14; }
+.refline.centerline { stroke-width: 1.2; }
+.refline.selected, .refline-sym.selected, .refline-end.selected, .refline-arrow.selected { stroke: var(--accent) !important; }
+.refline-section { stroke: #555; stroke-width: 1; stroke-dasharray: 14 4 2 4; fill: none; }
+.refline-end { stroke: #111; stroke-width: 3; }
+.refline-arrow { stroke: #111; stroke-width: 1.2; }
+.refline-head { fill: #111; }
+.refline-head.selected, .refline-letter.selected { fill: var(--accent); }
+.refline-sym { stroke: #111; stroke-width: 2.2; }
+.refline-letter { font: 700 15px system-ui, sans-serif; fill: #111; paint-order: stroke; stroke: #fff; stroke-width: 3px; }

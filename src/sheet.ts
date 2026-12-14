@@ -18,6 +18,8 @@ import { stepCalloutLines, stepInnerLine, stepRect, type Rect, cutOutline, notch
 import { STATUS_LABEL, drawingStatus, type DrawingStatus } from "./status";
 import type { Point } from "./viewport";
 import { edgeView, isoView } from "./views";
+import { plateSection } from "./plateSection";
+import { isHorizontal, isVertical, sectionLetter, symmetryMarks, viewDir } from "./refline";
 import { discIssues, discSection, discTopView, edgeText, holeCenters, holeCircleCallout, flatX, type DShape } from "./disc";
 import { boreCalloutLines, coneLength, crossEdges, threadSpan, placeSegments, shaftComplete, shaftIssues, shaftLength, shaftMaxDiameter, shaftOutline } from "./shaft";
 
@@ -202,6 +204,7 @@ function plateViews(prim: Primitive[], p: Project, area: Area): { scale: number;
       prim.push({ t: "line", a: T(g.t1), b: T(q), kind: "thin" }, { t: "line", a: T(g.t2), b: T(q), kind: "thin" });
     });
     dimensionContour(prim, outer, T);
+    refLinesTop(prim, p, T, bounds(ol!.pts.map(T))!);
   }
   const ref = referencePoint(p);
   // Gleiche Lagemaße (z. B. zwei Bohrungen auf gleicher Höhe) nur einmal bemaßen
@@ -223,8 +226,34 @@ function plateViews(prim: Primitive[], p: Project, area: Area): { scale: number;
     const ob = bounds(outer.points)!;
     const TA = (u: number, z: number): Point => ({ x: T({ x: u, y: 0 }).x, y: mainTop - gap - z * scale });
     const TR = (u: number, z: number): Point => ({ x: mainRight + gap + z * scale, y: T({ x: 0, y: u }).y });
-    prim.push(...edgeView({ contour: ol!.pts, smooth: ol!.smooth, holes, slots, grooves, t: th, axis: "x", map: TA }));
-    prim.push(...edgeView({ contour: ol!.pts, smooth: ol!.smooth, holes, slots, grooves, t: th, axis: "y", map: TR }));
+    // Schnittverlauf waagrecht -> ersetzt die Vorderansicht, senkrecht -> ersetzt die Seitenansicht
+    const secH = (p.lines ?? []).find((l) => l.type === "section" && isHorizontal(l)) ?? null;
+    const secV = (p.lines ?? []).find((l) => l.type === "section" && isVertical(l)) ?? null;
+    const drawView = (axis: "x" | "y", map: (u: number, z: number) => Point, sec: typeof secH): string | null => {
+      if (sec) {
+        const s = plateSection({ contour: ol!.pts, holes, slots, grooves, t: th, line: sec });
+        if (s.hit && s.material.length) {
+          const rings = s.material.flatMap((pg) => pg.map((ring) => ring.slice(0, -1).map(([u, z]) => map(u, z))));
+          for (const r of rings) prim.push({ t: "polygon", pts: r, kind: "thick" });
+          hatch(prim, rings, Math.max(1, Math.min(2.5, (th * scale) / 3)));
+          for (const [u0, z0, u1, z1] of s.thin) prim.push({ t: "line", a: map(u0, z0), b: map(u1, z1), kind: "thin" });
+          const ez = 2 / scale;
+          for (const u of s.axes) prim.push({ t: "line", a: map(u, -ez), b: map(u, th + ez), kind: "center" });
+          return `Schnitt ${sectionLetter(p, sec)}–${sectionLetter(p, sec)}`;
+        }
+      }
+      prim.push(...edgeView({ contour: ol!.pts, smooth: ol!.smooth, holes, slots, grooves, t: th, axis, map }));
+      return null;
+    };
+    const nameA = drawView("x", TA, secH);
+    const nameR = drawView("y", TR, secV);
+    // Mittel- und Symmetrielinien, die parallel zu einer Ansicht stehen, dort mit eintragen
+    for (const l of p.lines ?? []) {
+      if (l.type === "section") continue;
+      const ez = 2 / scale;
+      if (isVertical(l)) prim.push({ t: "line", a: TA(l.a.x, -ez), b: TA(l.a.x, th + ez), kind: "center" });
+      else if (isHorizontal(l)) prim.push({ t: "line", a: TR(l.a.y, -ez), b: TR(l.a.y, th + ez), kind: "center" });
+    }
     const a0 = TA(ob.minX, th + 2), a1 = TA(ob.maxX, -2);
     labelBoxes.push({ x0: a0.x - 1, y0: a0.y - 1, x1: a1.x + 1, y1: a1.y + 1 });
     const r0 = TR(ob.maxY, -2), r1 = TR(ob.minY, th + 2);
@@ -238,9 +267,9 @@ function plateViews(prim: Primitive[], p: Project, area: Area): { scale: number;
       prim.push({ t: "text", p: pt, text, size: LABEL_H, anchor: "start", color: "#555555" });
       labelBoxes.push({ x0: pt.x - 0.5, y0: pt.y - LABEL_H - 0.5, x1: pt.x + text.length * LABEL_H * 0.55, y1: pt.y + 0.8 });
     };
-    label({ x: TA(ob.minX, th).x, y: TA(ob.minX, th).y - 3 }, "Vorderansicht");
+    label({ x: TA(ob.minX, th).x, y: TA(ob.minX, th).y - 3 }, nameA ?? "Vorderansicht");
     label({ x: T({ x: ob.minX, y: ob.maxY }).x, y: mainTop - 3 }, "Draufsicht");
-    label({ x: TR(ob.maxY, 0).x, y: mainTop - 3 }, "Seitenansicht von links");
+    label({ x: TR(ob.maxY, 0).x, y: mainTop - 3 }, nameR ?? "Seitenansicht von links");
     // Kleine 3D-Ansicht unten rechts über dem Schriftfeld
     const box = { ...isoBox, h: ISO_H - 5 };
     labelBoxes.push({ x0: isoBox.x, y0: isoBox.y, x1: isoBox.x + isoBox.w, y1: isoBox.y + isoBox.h });
@@ -526,6 +555,38 @@ function shaftViews(prim: Primitive[], p: Project, area: Area): { scale: number;
   prim.push({ t: "line", a: { x: C.x - e, y: C.y }, b: { x: C.x + e, y: C.y }, kind: "center" }, { t: "line", a: { x: C.x, y: C.y - e }, b: { x: C.x, y: C.y + e }, kind: "center" });
   prim.push({ t: "text", p: { x: C.x - (D * scale) / 2, y: cy - (D * scale) / 2 - 4 }, text: "Seitenansicht von links", size: LABEL_H, anchor: "start", color: "#555555" });
   return { scale, scaleFits: scale <= fitScale + 1e-9 };
+}
+
+/**
+ * Mittel-, Symmetrielinien und Schnittverläufe in der Draufsicht (Linienarten nach ISO 128,
+ * nicht normgeprüft): Schnittverlauf als Strich-Punkt-Linie mit breiten Enden, Pfeilen in
+ * Blickrichtung und Kennbuchstaben.
+ */
+function refLinesTop(prim: Primitive[], p: Project, T: (q: Point) => Point, bb: { minX: number; minY: number; maxX: number; maxY: number }): void {
+  for (const l of p.lines ?? []) {
+    let A = T(l.a), B = T(l.b);
+    if (l.type !== "section") {
+      prim.push({ t: "line", a: A, b: B, kind: "center" });
+      if (l.type === "symmetry") for (const [a, b] of symmetryMarks(A, B, 4, 1.2)) prim.push({ t: "line", a, b, kind: "thin" });
+      continue;
+    }
+    // Schnittverlauf knapp über das Teil hinaus (Blatt-mm), damit er die Maßketten nicht kreuzt
+    const ext = 4;
+    if (isVertical(l)) { A = { x: A.x, y: bb.maxY + ext }; B = { x: A.x, y: bb.minY - ext }; }
+    else { A = { x: bb.minX - ext, y: A.y }; B = { x: bb.maxX + ext, y: A.y }; }
+    const L = Math.hypot(B.x - A.x, B.y - A.y) || 1;
+    const u = { x: (B.x - A.x) / L, y: (B.y - A.y) / L };
+    const v = viewDir(l), vs = { x: v.x, y: -v.y };
+    const letter = sectionLetter(p, l);
+    prim.push({ t: "line", a: A, b: B, kind: "center" });
+    for (const [E, dir] of [[A, 1], [B, -1]] as const) {
+      prim.push({ t: "line", a: E, b: { x: E.x + u.x * dir * 3, y: E.y + u.y * dir * 3 }, kind: "thick" });
+      const tip = { x: E.x + vs.x * 6, y: E.y + vs.y * 6 };
+      prim.push({ t: "line", a: E, b: tip, kind: "thin" }, { t: "arrow", tip, dir: vs });
+      const lp = { x: tip.x + vs.x * 2.5, y: tip.y + vs.y * 2.5 + TEXT_H / 2 };
+      prim.push({ t: "text", p: lp, text: letter, size: TEXT_H + 1, anchor: "middle", bold: true });
+    }
+  }
 }
 
 /** Schraffur (45°, schmale Linien) innerhalb von Polygonen in Blattkoordinaten. */

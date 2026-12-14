@@ -128,6 +128,14 @@ export function parseProject(text: string): Project {
   });
   p.part = raw.part === "shaft" ? "shaft" : raw.part === "disc" ? "disc" : "plate";
   p.disc = parseDisc(raw.disc);
+  p.lines = (Array.isArray(raw.lines) ? raw.lines : []).filter(isObj).slice(0, 200).flatMap((l, i) => {
+    const type = l.type === "symmetry" || l.type === "section" ? l.type : l.type === "center" ? "center" : null;
+    if (!type) return [];
+    const where = `Hilfslinie ${i + 1}`;
+    const a = point(l.a, where), b = point(l.b, where);
+    if (Math.hypot(b.x - a.x, b.y - a.y) < 1e-9) return [];
+    return [{ id: id(l.id, where), kind: "refline" as const, origin: "user" as const, type: type as "center" | "symmetry" | "section", a, b, flip: l.flip === true }];
+  });
   const sh = isObj(raw.shaft) && Array.isArray(raw.shaft.segments) ? raw.shaft.segments : [];
   const posOrNull = (v: unknown) => (isNum(v) && v > 0 ? v : null);
   p.shaft = {

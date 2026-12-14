@@ -9,6 +9,8 @@ import { outerContour } from "./measure";
 import { signedArea } from "./geometry";
 import { cornerAt, outline } from "./corners";
 import type { Point } from "./viewport";
+import { isVertical, sectionLetter, symmetryMarks, viewDir } from "./refline";
+import { REFLINE_LABEL } from "./model";
 import { discSection, discTopView, sectionOffset } from "./disc";
 import { coneLength, crossEdges, placeSegments, shaftOutline, threadSpan } from "./shaft";
 
@@ -158,6 +160,7 @@ export function renderProject(canvas: DrawingCanvas, editor: Editor, fmt: (mm: n
       g.append(t);
     }
   }
+  renderRefLines(g, editor, sp, ptsAttr);
 }
 
 function renderShaft(g: SVGGElement, editor: Editor, sp: (p: Point) => Point, ptsAttr: (pts: Point[]) => string, fmt: (mm: number) => string): void {
@@ -260,4 +263,39 @@ function renderDisc(g: SVGGElement, editor: Editor, sp: (p: Point) => Point, pts
   for (const sh of sec.lines) if (sh.k === "poly") g.append(svgEl("polyline", { points: ptsAttr(sh.pts.map((q) => S(q.x, q.y))), class: cls[sh.s], fill: "none" }));
   label({ x: ox + sec.xl, y: sec.t / 2 }, "Schnitt A–A", true, -26);
   label({ x: ox + sec.xl, y: sec.t / 2 }, `Dicke ${fmt(sec.t)}`, true, -10);
+}
+
+/** Mittellinien, Symmetrielinien und Schnittverläufe der Platte. */
+function renderRefLines(g: SVGGElement, editor: Editor, sp: (p: Point) => Point, ptsAttr: (pts: Point[]) => string): void {
+  const p = editor.project;
+  for (const l of p.lines ?? []) {
+    const sel = l.id === editor.selection ? " selected" : "";
+    const A = sp(l.a), B = sp(l.b);
+    // breite, unsichtbare Trefferfläche zum Antippen
+    g.append(svgEl("line", { x1: A.x, y1: A.y, x2: B.x, y2: B.y, class: "refline-hit", "data-id": l.id }));
+    if (l.type === "section") {
+      g.append(svgEl("line", { x1: A.x, y1: A.y, x2: B.x, y2: B.y, class: "refline refline-section" + sel, "data-id": l.id }));
+      const L = Math.hypot(B.x - A.x, B.y - A.y) || 1;
+      const u = { x: (B.x - A.x) / L, y: (B.y - A.y) / L };
+      const v = viewDir(l);
+      const vs = { x: v.x, y: -v.y }; // Bildschirm: y nach unten
+      const letter = sectionLetter(p, l);
+      for (const [E, dir] of [[A, 1], [B, -1]] as const) {
+        g.append(svgEl("line", { x1: E.x, y1: E.y, x2: E.x + u.x * dir * 14, y2: E.y + u.y * dir * 14, class: "refline-end" + sel }));
+        const tip = { x: E.x + vs.x * 22, y: E.y + vs.y * 22 };
+        g.append(svgEl("line", { x1: E.x, y1: E.y, x2: tip.x, y2: tip.y, class: "refline-arrow" + sel }));
+        g.append(svgEl("polygon", { points: `${tip.x},${tip.y} ${tip.x - vs.x * 8 + vs.y * 4},${tip.y - vs.y * 8 - vs.x * 4} ${tip.x - vs.x * 8 - vs.y * 4},${tip.y - vs.y * 8 + vs.x * 4}`, class: "refline-head" + sel }));
+        const t = svgEl("text", { x: tip.x + vs.x * 12, y: tip.y + vs.y * 12 + 5, class: "refline-letter" + sel, "text-anchor": "middle" });
+        t.textContent = letter;
+        g.append(t);
+      }
+      void isVertical;
+    } else {
+      g.append(svgEl("line", { x1: A.x, y1: A.y, x2: B.x, y2: B.y, class: "centerline refline" + sel, "data-id": l.id }));
+      if (l.type === "symmetry") {
+        for (const [a, b] of symmetryMarks(A, B, 12, 4)) g.append(svgEl("line", { x1: a.x, y1: a.y, x2: b.x, y2: b.y, class: "refline-sym" + sel }));
+      }
+    }
+    void ptsAttr; void REFLINE_LABEL;
+  }
 }

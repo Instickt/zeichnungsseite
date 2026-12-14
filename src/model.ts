@@ -296,6 +296,25 @@ export function makeShaftSegment(): ShaftSegment {
   return { id: newId("w"), diameter: null, length: null, chamferLeft: null, chamferRight: null, thread: null, edgeLeft: "chamfer", edgeRight: "chamfer" };
 }
 
+/* ---------------- Hilfslinien: Mittellinie, Symmetrielinie, Schnittverlauf ----------------
+ * Werden vom Nutzer gezeichnet. Ein Schnittverlauf liegt immer waagrecht oder senkrecht;
+ * die Schnittansicht ersetzt auf dem Blatt die Vorder- bzw. Seitenansicht. */
+export type RefLineType = "center" | "symmetry" | "section";
+export interface RefLine {
+  id: string;
+  kind: "refline";
+  origin: "user";
+  type: RefLineType;
+  a: Point;
+  b: Point;
+  /** Schnitt: Blickrichtung umkehren (Standard: waagrecht nach oben bzw. senkrecht nach rechts schauen) */
+  flip?: boolean;
+}
+export const REFLINE_LABEL: Record<RefLineType, string> = { center: "Mittellinie", symmetry: "Symmetrielinie", section: "Schnittverlauf" };
+export function makeRefLine(type: RefLineType, a: Point, b: Point): RefLine {
+  return { id: newId("hl"), kind: "refline", origin: "user", type, a, b };
+}
+
 /* ---------------- Scheibe (flaches Rundteil) ----------------
  * Alle Werte nur vom Nutzer; null = fehlt bzw. nicht vorhanden. Dicke = meta.thickness.
  * Lage: Mitte bei (0,0), Draufsicht auf die Oberseite. Winkel in Grad, 0° = rechts, gegen den Uhrzeigersinn. */
@@ -364,6 +383,8 @@ export interface Project {
   part: PartType;
   shaft: Shaft;
   disc: Disc;
+  /** Hilfslinien der Platte (Mittel-, Symmetrielinien, Schnittverläufe) */
+  lines: RefLine[];
   version: number;
   meta: ProjectMeta;
   sketch: SketchStroke[];
@@ -379,6 +400,7 @@ export function emptyProject(): Project {
     part: "plate",
     shaft: { segments: [], bores: [] },
     disc: emptyDisc(),
+    lines: [],
     meta: { title: "", thickness: null, material: "", author: "", generalTolerance: "" },
     sketch: [],
     shapes: [],

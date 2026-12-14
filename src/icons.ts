@@ -55,6 +55,9 @@ export const ICONS: Record<string, string> = {
   snow: '<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9"/><path d="m9.5 4.5 2.5 2 2.5-2M9.5 19.5l2.5-2 2.5 2"/>',
   reset: '<path d="M4 12a8 8 0 1 0 2.3-5.6"/><path d="M4 4v4h4"/>',
   disc: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><circle cx="12" cy="5.5" r="1.2"/><circle cx="12" cy="18.5" r="1.2"/><circle cx="5.5" cy="12" r="1.2"/><circle cx="18.5" cy="12" r="1.2"/>',
+  centerline: '<path d="M2 12h6M10 12h2M14 12h6M22 12h0"/><circle cx="12" cy="12" r="6" stroke-dasharray="2 2"/>',
+  symmetry: '<path d="M12 2v4M12 8v2M12 12v4M12 18v4"/><path d="M8 4h8M8 6.5h8M8 17.5h8M8 20h8"/>',
+  section: '<path d="M3 12h3M9 12h6M18 12h3"/><path d="M4 12V6M20 12V6"/><path d="m2 8 2-3 2 3M18 8l2-3 2 3"/><rect x="5" y="15" width="14" height="5"/><path d="m7 20 4-5M11 20l4-5M15 20l4-5"/>',
   logo: '<path d="M4 18 12 4l8 14z"/><path d="M8 18l4-7 4 7"/>',
 };
 

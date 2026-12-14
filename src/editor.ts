@@ -4,12 +4,12 @@
  * Jede Änderung läuft über `commit()`. Dabei wird vorher eine Kopie des Projekts
  * in die Historie gelegt – so funktionieren Rückgängig/Wiederholen für alles gleich.
  */
-import { cloneProject, emptyProject, makeContour, makeHole, type Project, type Shape, type SketchStroke } from "./model";
+import { cloneProject, emptyProject, makeContour, makeHole, type Project, type RefLine, type Shape, type SketchStroke } from "./model";
 import { recognizeStroke } from "./recognize";
 
 const MAX_HISTORY = 200;
 
-export type Item = Shape | SketchStroke;
+export type Item = Shape | SketchStroke | RefLine;
 
 export class Editor {
   project: Project = emptyProject();
@@ -93,6 +93,8 @@ export class Editor {
 
   /** Ersetzt das ganze Projekt (z. B. nach dem Öffnen einer Datei). */
   load(project: Project): void {
+    // ältere Daten ohne Hilfslinien
+    if (!Array.isArray(project.lines)) project.lines = [];
     this.project = project;
     this.undoStack = [];
     this.redoStack = [];
@@ -107,7 +109,7 @@ export class Editor {
 
   findItem(id: string | null): Item | undefined {
     if (!id) return undefined;
-    return this.project.shapes.find((s) => s.id === id) ?? this.project.sketch.find((s) => s.id === id);
+    return this.project.shapes.find((s) => s.id === id) ?? this.project.sketch.find((s) => s.id === id) ?? this.project.lines.find((s) => s.id === id);
   }
 
   deleteSelected(): void {
@@ -116,6 +118,7 @@ export class Editor {
     this.commit("Löschen", (p) => {
       p.shapes = p.shapes.filter((s) => s.id !== id);
       p.sketch = p.sketch.filter((s) => s.id !== id);
+      p.lines = p.lines.filter((s) => s.id !== id);
     });
   }
 

@@ -67,6 +67,11 @@ body.bkb .bkb-bar button.rb {
   background: transparent; border: 1px solid transparent; border-radius: 6px; color: #d7dce2; box-shadow: none;
 }
 body.bkb .bkb-bar button.rb .icon { color: #c9d1da; }
+/* schmalere Fenster: Menüband etwas dichter, damit alle Gruppen in eine Zeile passen */
+@media (max-width: 1500px) {
+  body.bkb .bkb-bar button.rb { min-width: 2.9rem; padding: 0.15rem 0.18rem; }
+  body.bkb .bkb-group { padding: 0 0.3rem; }
+}
 body.bkb .bkb-bar button.rb:hover:not(:disabled) { background: #2f353d; border-color: #3d444d; box-shadow: none; }
 body.bkb .bkb-bar button.rb[aria-pressed="true"] { background: #2d4a6b; border-color: #3d6a99; color: #fff; box-shadow: none; }
 body.bkb .bkb-bar button.rb[aria-pressed="true"] .icon { color: #9ccaff; }
@@ -294,3 +299,8 @@ body.bkb.kl-app .toast { top: 8rem; }
 }
 body.bkb.plan-app .canvas-logo { left: 12px; right: auto; } /* rechts unten sitzt die Legende */
 body.bkb .canvas-host .disc-section { fill: rgba(90, 166, 255, 0.10); }
+body.bkb .canvas-host .refline-section { stroke: #a9b1bb; }
+body.bkb .canvas-host .refline-end, body.bkb .canvas-host .refline-arrow, body.bkb .canvas-host .refline-sym { stroke: #eef1f4; }
+body.bkb .canvas-host .refline-head { fill: #eef1f4; }
+body.bkb .canvas-host .refline-letter { fill: #eef1f4; stroke: var(--canvas); }
+body.bkb .canvas-host .refline-head.selected, body.bkb .canvas-host .refline-letter.selected { fill: #5aa6ff; }

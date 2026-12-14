@@ -6,7 +6,8 @@
  */
 import type { Editor } from "./editor";
 import { findIssues } from "./measure";
-import { holeKindLabel, type Shape } from "./model";
+import { REFLINE_LABEL, holeKindLabel, type Shape } from "./model";
+import { isHorizontal, isVertical, sectionLetter } from "./refline";
 import { SLOT_DEPTH_LABEL } from "./slot";
 import { icon } from "./icons";
 
@@ -102,12 +103,19 @@ export class ModelBrowser {
     const notches = by("notch").map((s, i) => s.kind === "notch" ? leaf(s, `Offene Nut ${i + 1}`, `B ${val(s.width, s.widthStatus)} · T ${val(s.length, s.lengthStatus)}`) : null!);
     const steps = by("step").map((s, i) => s.kind === "step" ? leaf(s, `Absatz ${i + 1}`, `B ${val(s.width, s.widthStatus)}`) : null!);
     const sketch: Leaf[] = p.sketch.map((s, i) => ({ id: s.id, label: `Strich ${i + 1}`, detail: `${s.points.length} Punkte`, issue: null, suggestion: false }));
+    const lines: Leaf[] = (p.lines ?? []).map((l) => ({
+      id: l.id,
+      label: l.type === "section" ? `Schnitt ${sectionLetter(p, l)}–${sectionLetter(p, l)}` : REFLINE_LABEL[l.type],
+      detail: isHorizontal(l) ? "waagrecht" : isVertical(l) ? "senkrecht" : "schräg",
+      issue: null, suggestion: false,
+    }));
     return [
       { key: "contour", label: "Konturen", icon: "contour", items: contours },
       { key: "hole", label: "Bohrungen", icon: "hole", items: holes },
       { key: "slot", label: "Langlöcher und Nuten", icon: "langloch", items: slots },
       { key: "notch", label: "Offene Nuten", icon: "notch", items: notches },
       { key: "step", label: "Absätze", icon: "step", items: steps },
+      { key: "lines", label: "Linien und Schnitte", icon: "centerline", items: lines },
       { key: "sketch", label: "Skizze", icon: "sketch", items: sketch },
     ];
   }

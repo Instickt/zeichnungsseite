@@ -6,13 +6,13 @@ import type { DrawingCanvas, ToolHandler } from "./canvas";
 import { svgEl } from "./canvas";
 import type { Editor } from "./editor";
 import { dist, distToPolyline, roundTo, snapToGrid } from "./geometry";
-import { DEFAULT_HOLE_TEMPLATE, makeContour, makeHole, makeNotch, makeSlot, newId, type NotchSide, type Contour, type Hole, type HoleDepthType, type HoleTemplate, type Slot, makePlateStep } from "./model";
+import { DEFAULT_HOLE_TEMPLATE, makeContour, makeHole, makeNotch, makeSlot, newId, type NotchSide, type Contour, type Hole, type HoleDepthType, type HoleTemplate, type Slot, makePlateStep, makeRefLine, type RefLineType, edgeCount, edgeEnds } from "./model";
 import { hitSlot, slotOutline } from "./slot";
 import { notchRect, partBox, stepRect } from "./notch";
 import { outerContour } from "./measure";
 import type { Point } from "./viewport";
 
-export type ToolId = "select" | "sketch" | "contour" | "rect" | "hole" | "slot" | "langloch" | "notch" | "step";
+export type ToolId = "select" | "sketch" | "contour" | "rect" | "hole" | "slot" | "langloch" | "notch" | "step" | "center" | "symmetry" | "section";
 
 export interface SnapResult {
   point: Point;
@@ -168,6 +168,13 @@ function translateItem(item: ReturnType<Editor["findItem"]>, dx: number, dy: num
   if (!item) return;
   const mv = (p: Point) => ({ x: roundTo(p.x + dx), y: roundTo(p.y + dy) });
   if (item.kind === "contour" || item.kind === "stroke") item.points = item.points.map(mv);
+  else if (item.kind === "refline") {
+    // Schnittverlauf bleibt waagrecht/senkrecht: nur quer zur Linie verschieben
+    const horiz = Math.abs(item.b.y - item.a.y) < 1e-9, vert = Math.abs(item.b.x - item.a.x) < 1e-9;
+    const ddx = item.type === "section" && horiz ? 0 : dx, ddy = item.type === "section" && vert ? 0 : dy;
+    item.a = { x: roundTo(item.a.x + ddx), y: roundTo(item.a.y + ddy) };
+    item.b = { x: roundTo(item.b.x + ddx), y: roundTo(item.b.y + ddy) };
+  }
   else if (item.kind === "hole") {
     item.center = mv(item.center);
     item.positionStatus = "estimated";
@@ -186,6 +193,8 @@ export function hitTest(ctx: ToolContext, p: Point, r: number): string | null {
   const { shapes, sketch } = ctx.editor.project;
   // Welle/Scheibe: ausgeblendete Platten-Elemente und Skizze nicht anwählbar
   if (ctx.editor.project.part !== "plate") return null;
+  const lines = ctx.editor.project.lines ?? [];
+  for (let i = lines.length - 1; i >= 0; i--) if (distToPolyline(p, [lines[i].a, lines[i].b], false) <= r) return lines[i].id;
   for (let i = shapes.length - 1; i >= 0; i--) {
     const s = shapes[i];
     if (s.kind === "hole") {
@@ -584,4 +593,87 @@ function drawSnapMarker(g: SVGGElement, ctx: ToolContext, s: SnapResult | null):
   else g.append(svgEl("path", { d: `M${p.x - 5} ${p.y}H${p.x + 5}M${p.x} ${p.y - 5}V${p.y + 5}`, class: "snap-grid" }));
 }
 
-export type AnyTool = (SelectTool | SketchTool | ContourTool | RectTool | HoleTool | SlotTool | NotchTool) & { activate(): void; drawOverlay(g: SVGGElement): void };
+export type AnyTool = (SelectTool | SketchTool | ContourTool | RectTool | HoleTool | SlotTool | NotchTool | RefLineTool) & { activate(): void; drawOverlay(g: SVGGElement): void };
+
+/* ------------------------------------------------------------------ */
+/* Mittellinie, Symmetrielinie, Schnittverlauf                          */
+/* ------------------------------------------------------------------ */
+export class RefLineTool implements ToolHandler {
+  private start: Point | null = null;
+  private current: Point | null = null;
+  constructor(private ctx: ToolContext, private type: RefLineType) {}
+
+  activate(): void {
+    this.ctx.setHint(this.type === "section"
+      ? "Schnitt: quer über das Teil ziehen (waagrecht oder senkrecht). Der Verlauf wird über das ganze Teil verlängert; die Schnittansicht erscheint auf der Zeichnung."
+      : `${this.type === "center" ? "Mittellinie" : "Symmetrielinie"}: von Anfang bis Ende ziehen. Rastet an Eckpunkten, Kantenmitten und Bohrungsmitten ein.`);
+  }
+  /** Fang zusätzlich an Kantenmitten und Bohrungsmitten (für Symmetrie- und Mittellinien). */
+  private snap(world: Point): Point {
+    if (this.ctx.snapEnabled) {
+      const r = this.ctx.pickRadius();
+      for (const sh of this.ctx.editor.project.shapes) {
+        if (sh.kind === "contour" && sh.closed) for (let i = 0; i < edgeCount(sh); i++) {
+          const [a, b] = edgeEnds(sh, i);
+          const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+          if (dist(m, world) <= r) return m;
+        }
+        if (sh.kind === "hole" && dist(sh.center, world) <= r) return { ...sh.center };
+      }
+    }
+    return this.ctx.snap(world).point;
+  }
+  private target(world: Point): Point {
+    const p = this.snap(world);
+    if (!this.start || this.type !== "section") return p;
+    // Schnitt: auf waagrecht/senkrecht zwingen
+    return Math.abs(p.x - this.start.x) >= Math.abs(p.y - this.start.y) ? { x: p.x, y: this.start.y } : { x: this.start.x, y: p.y };
+  }
+  onDown(world: Point): void {
+    this.start = this.snap(world);
+    this.current = this.start;
+  }
+  onMove(world: Point): void {
+    if (!this.start) return;
+    this.current = this.target(world);
+    this.ctx.requestRender();
+  }
+  onUp(world: Point): void {
+    if (!this.start) return;
+    let a = this.start, b = this.target(world);
+    this.start = this.current = null;
+    if (dist(a, b) * this.ctx.canvas.viewport.scale < 8) { this.ctx.requestRender(); return; }
+    if (this.type === "section") {
+      const oc = outerContour(this.ctx.editor.project);
+      if (oc) {
+        const xs = oc.points.map((q) => q.x), ys = oc.points.map((q) => q.y);
+        const m = 5;
+        if (Math.abs(a.y - b.y) < 1e-9) { a = { x: Math.min(...xs) - m, y: a.y }; b = { x: Math.max(...xs) + m, y: a.y }; }
+        else { a = { x: a.x, y: Math.min(...ys) - m }; b = { x: a.x, y: Math.max(...ys) + m }; }
+      }
+      const vertical = Math.abs(a.x - b.x) < 1e-9;
+      const other = this.ctx.editor.project.lines.find((l) => l.type === "section" && (Math.abs(l.a.x - l.b.x) < 1e-9) === vertical);
+      if (other) {
+        // je Richtung ein Schnitt: der neue ersetzt den alten
+        this.ctx.editor.commit("Schnittverlauf ändern", (p) => { const l = p.lines.find((x) => x.id === other.id)!; l.a = { x: roundTo(a.x), y: roundTo(a.y) }; l.b = { x: roundTo(b.x), y: roundTo(b.y) }; });
+        this.ctx.editor.select(other.id);
+        this.ctx.afterCreate();
+        return;
+      }
+    }
+    const line = makeRefLine(this.type, { x: roundTo(a.x), y: roundTo(a.y) }, { x: roundTo(b.x), y: roundTo(b.y) });
+    this.ctx.editor.commit(this.type === "section" ? "Schnittverlauf" : this.type === "center" ? "Mittellinie" : "Symmetrielinie", (p) => { p.lines.push(line); });
+    this.ctx.editor.select(line.id);
+    this.ctx.afterCreate();
+  }
+  onCancel(): void {
+    this.start = this.current = null;
+    this.ctx.requestRender();
+  }
+  drawOverlay(g: SVGGElement): void {
+    if (!this.start || !this.current) return;
+    const vp = this.ctx.canvas.viewport;
+    const a = vp.toScreen(this.start), b = vp.toScreen(this.current);
+    g.append(svgEl("line", { x1: a.x, y1: a.y, x2: b.x, y2: b.y, class: "preview-line" }));
+  }
+}

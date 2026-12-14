@@ -3,6 +3,9 @@
  * die Liste „Fehlende Angaben“. Alle Eingaben laufen über den Editor (Rückgängig möglich).
  */
 import type { Editor } from "./editor";
+import { referencePoint } from "./measure";
+import { REFLINE_LABEL, type RefLine } from "./model";
+import { isVertical, sectionLetter } from "./refline";
 import { edgeLength, findIssues, holeOffset, setSlotPosition, slotOffset, holeTemplateOf, setEdgeLength, setHoleDiameter, setHolePosition, setHoleType, threadNominal, type Issue } from "./measure";
 import { makeBore } from "./shaft";
 import { makeShaftSegment, type PlateStep, CORNER_LABEL, NOTCH_SIDE_LABEL, edgeCount, type Notch, type NotchSide, holeKindLabel, slotLength, type Contour, type Corner, type Hole, type HoleDepthType, type HoleTemplate, type Slot } from "./model";
@@ -79,6 +82,7 @@ export class Panel {
     this.selectionHost.replaceChildren();
     this.renderShaft();
     if (editor.project.part !== "plate") { /* Welle/Scheibe: Platten-Elemente werden nicht bearbeitet */ }
+    else if (item?.kind === "refline") this.selectionHost.append(this.refLineSection(item));
     else if (item && item.kind !== "stroke" && item.kind !== "slot" && item.kind !== "notch" && item.kind !== "step" && item.origin === "suggestion") this.selectionHost.append(this.suggestionSection(item));
     else if (item?.kind !== "slot" && item?.kind !== "notch" && item?.kind !== "step" && this.env.isSlotTool()) this.selectionHost.append(this.slotTypeSection());
     else if (item?.kind === "notch") this.selectionHost.append(this.notchSection(item));
@@ -484,6 +488,59 @@ export class Panel {
   }
 
   /* ---------------- Bohrung ---------------- */
+  /* ---------------- Mittellinie, Symmetrielinie, Schnitt ---------------- */
+  private refLineSection(l: RefLine): HTMLElement {
+    const { editor } = this.env;
+    const unit = this.env.getUnit();
+    const p = editor.project;
+    const ref = referencePoint(p);
+    const title = l.type === "section" ? `Schnittverlauf ${sectionLetter(p, l)}–${sectionLetter(p, l)}` : REFLINE_LABEL[l.type];
+    const sec = h("section", { class: "panel-section", id: "refline-section" }, h("h2", { text: title }));
+    const err = h("div", { class: "field-error", role: "alert" });
+    const find = (pp: typeof p) => pp.lines.find((x) => x.id === l.id)!;
+    const numField = (id: string, label: string, value: number, apply: (pp: typeof p, mm: number) => void) => {
+      const inp = h("input", { id, inputmode: "decimal", autocomplete: "off" });
+      inp.value = num(value, unit);
+      inp.addEventListener("change", () => {
+        const r = parseLength(inp.value, unit);
+        if (!r.ok) return void (err.textContent = `${label}: ${r.error}`);
+        err.textContent = "";
+        editor.commit(`${title}: ${label} = ${formatLength(r.mm, unit)}`, (pp) => apply(pp, r.mm));
+      });
+      inp.addEventListener("keydown", (e) => e.key === "Enter" && inp.dispatchEvent(new Event("change")));
+      return h("div", { class: "field" }, h("label", { for: id, text: `${label} (${unit})` }), inp);
+    };
+    if (l.type === "section") {
+      const vert = isVertical(l);
+      sec.append(h("p", { class: "help", text: vert
+        ? "Senkrechter Schnitt. Auf der Zeichnung ersetzt die Schnittansicht die Seitenansicht. Lage = Abstand von der linken Kante des Teils."
+        : "Waagrechter Schnitt. Auf der Zeichnung ersetzt die Schnittansicht die Vorderansicht. Lage = Abstand von der unteren Kante des Teils." }));
+      sec.append(numField("rl-pos", "Lage", vert ? l.a.x - ref.x : l.a.y - ref.y, (pp, mm) => {
+        const x = find(pp);
+        if (vert) { x.a.x = ref.x + mm; x.b.x = ref.x + mm; } else { x.a.y = ref.y + mm; x.b.y = ref.y + mm; }
+      }));
+      const flip = h("button", { type: "button", id: "rl-flip", text: "Blickrichtung umkehren" });
+      flip.addEventListener("click", () => editor.commit(`${title}: Blickrichtung umkehren`, (pp) => { const x = find(pp); x.flip = !x.flip; }));
+      sec.append(h("p", { class: "help", text: `Pfeile zeigen die Blickrichtung (${vert ? (l.flip ? "nach links" : "nach rechts") : (l.flip ? "nach unten" : "nach oben")}).` }), h("div", { class: "edge-actions" }, flip));
+    } else {
+      sec.append(h("p", { class: "help", text: (l.type === "center" ? "Mittellinie (schmale Strich-Punkt-Linie)." : "Symmetrielinie: Strich-Punkt-Linie mit je zwei kurzen Querstrichen an den Enden.") + " Koordinaten gemessen von der linken unteren Ecke des Teils." }));
+      const grid = h("div", { class: "sh-grid" },
+        numField("rl-ax", "Anfang x", l.a.x - ref.x, (pp, mm) => (find(pp).a.x = ref.x + mm)),
+        numField("rl-ay", "Anfang y", l.a.y - ref.y, (pp, mm) => (find(pp).a.y = ref.y + mm)),
+        numField("rl-bx", "Ende x", l.b.x - ref.x, (pp, mm) => (find(pp).b.x = ref.x + mm)),
+        numField("rl-by", "Ende y", l.b.y - ref.y, (pp, mm) => (find(pp).b.y = ref.y + mm)));
+      sec.append(grid);
+      const other = l.type === "center" ? "symmetry" : "center";
+      const sw = h("button", { type: "button", id: "rl-switch", text: l.type === "center" ? "Als Symmetrielinie" : "Als Mittellinie" });
+      sw.addEventListener("click", () => editor.commit(`In ${REFLINE_LABEL[other]} ändern`, (pp) => (find(pp).type = other)));
+      sec.append(h("div", { class: "edge-actions" }, sw));
+    }
+    const del = h("button", { type: "button", id: "rl-delete", class: "danger", text: "Löschen" });
+    del.addEventListener("click", () => editor.deleteSelected());
+    sec.append(err, h("div", { class: "edge-actions" }, del));
+    return sec;
+  }
+
   private holeSection(hole: Hole): HTMLElement {
     const unit = this.env.getUnit();
     const { editor } = this.env;

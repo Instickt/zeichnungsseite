@@ -13,7 +13,7 @@ import { autosave, clearAutosave, loadAutosave, parseProject, projectFilename, s
 import { emptyProject, makeShaftSegment } from "./model";
 import { placeSegments } from "./shaft";
 import { discSection, sectionOffset } from "./disc";
-import { ContourTool, HoleTool, NotchTool, RectTool, SelectTool, SketchTool, SlotTool, ToolContext, type AnyTool, type ToolId } from "./tools";
+import { ContourTool, HoleTool, NotchTool, RectTool, RefLineTool, SelectTool, SketchTool, SlotTool, ToolContext, type AnyTool, type ToolId } from "./tools";
 import { slotOutline } from "./slot";
 import { UNITS, formatLength, mmPerUnit, type Unit } from "./units";
 import type { Point } from "./viewport";
@@ -44,6 +44,9 @@ const tools: Record<ToolId, AnyTool> = {
   langloch: new SlotTool(ctx, "through"),
   notch: new NotchTool(ctx),
   step: new NotchTool(ctx, true),
+  center: new RefLineTool(ctx, "center"),
+  symmetry: new RefLineTool(ctx, "symmetry"),
+  section: new RefLineTool(ctx, "section"),
 };
 let currentTool: ToolId = "select";
 
