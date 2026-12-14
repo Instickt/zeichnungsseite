@@ -37,34 +37,62 @@
       })();
     </script>
   </head>
-  <body class="kl-app">
-    <nav class="areas" aria-label="Bereiche">
-      <span class="brand"><span>Zeichnungsseite</span></span>
+  <body class="kl-app bkb">
+    <nav class="areas bkb-titlebar" aria-label="Bereiche">
+      <span class="brand bkb-brand" data-icon="logo" data-icon-size="20"><span>Zeichnungsseite</span></span>
       <a href="./index.html" class="area" id="area-drawing">bkbCAD X</a>
       <a href="./planung.html" class="area" id="area-plan">Leitungsplanung</a>
       <span class="area-sep" aria-hidden="true"></span>
       <a href="./kuehllast.html" class="area area-cooling" id="area-cooling" aria-current="page">Kühllast</a>
+      <span class="bkb-doc" id="doc-title">Kühllast-Abschätzung</span>
+      <div class="bkb-search" role="search">
+        <span data-icon="search" data-icon-size="16"></span>
+        <input id="cmd-search" type="search" placeholder="Befehl suchen … (Strg+Q)" autocomplete="off" aria-label="Befehl suchen" aria-controls="cmd-results" />
+        <ul id="cmd-results" class="bkb-results" role="listbox" hidden></ul>
+      </div>
     </nav>
-    <header class="toolbar" role="toolbar" aria-label="Werkzeuge">
-      <div class="group" role="group" aria-label="Datei">
-        <button type="button" id="kl-new" title="Neue, leere Berechnung">Neu</button>
-        <button type="button" id="kl-open" title="Gespeicherte Berechnung (.kuehllast.json) öffnen">Öffnen</button>
-        <button type="button" id="kl-save" title="Eingaben und Ergebnis als Datei auf diesem Gerät speichern">Speichern</button>
-        <input type="file" id="kl-file" accept=".json,application/json" hidden />
+    <div class="bkb-ribbon">
+      <div class="bkb-tabs" role="tablist" aria-label="Menüband">
+        <button type="button" role="tab" class="bkb-tab" id="tab-start" aria-selected="true" data-ribbon="start">Start</button>
       </div>
-      <div class="group" role="group" aria-label="Berechnen">
-        <button type="button" id="kl-calc" class="primary">Kühllast berechnen</button>
-      </div>
-      <div class="group toolbar-end" role="group" aria-label="Ausgabe">
-        <button type="button" id="kl-html" title="Übersichtlichen Bericht als HTML-Datei speichern (mit Wasserzeichen)">Bericht</button>
-        <button type="button" id="kl-pdf" class="primary" title="Bericht als PDF speichern (mit Wasserzeichen)">PDF</button>
-      </div>
-      <span id="kl-status" class="kl-status" role="status"></span>
-    </header>
+      <header class="toolbar bkb-bar" role="toolbar" aria-label="Werkzeuge">
+        <div class="bkb-group" data-ribbon-panel="start" role="group" aria-label="Datei">
+          <div class="group">
+            <button type="button" class="rb" id="kl-new" data-icon="new" title="Neue, leere Berechnung">Neu</button>
+            <button type="button" class="rb" id="kl-open" data-icon="open" title="Gespeicherte Berechnung (.kuehllast.json) öffnen">Öffnen</button>
+            <button type="button" class="rb" id="kl-save" data-icon="save" title="Eingaben und Ergebnis als Datei auf diesem Gerät speichern">Speichern</button>
+            <input type="file" id="kl-file" accept=".json,application/json" hidden />
+          </div>
+          <span class="bkb-label">Datei</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="start" role="group" aria-label="Berechnen">
+          <div class="group">
+            <button type="button" class="rb primary" id="kl-calc" data-icon="calc" title="Kühllast aus den Eingaben berechnen">Kühllast berechnen</button>
+          </div>
+          <span class="bkb-label">Berechnen</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="start" role="group" aria-label="Ausgabe">
+          <div class="group">
+            <button type="button" class="rb" id="kl-html" data-icon="report" title="Übersichtlichen Bericht als HTML-Datei speichern (mit Wasserzeichen)">Bericht</button>
+            <button type="button" class="rb btn-create" id="kl-pdf" data-icon="export" title="Bericht als PDF speichern (mit Wasserzeichen)">PDF</button>
+          </div>
+          <span class="bkb-label">Ausgabe</span>
+        </div>
+        <div class="bkb-group kl-status-group" data-ribbon-panel="start" role="group" aria-label="Status">
+          <div class="group"><span id="kl-status" class="kl-status" role="status"></span></div>
+          <span class="bkb-label">Status</span>
+        </div>
+      </header>
+    </div>
     <main class="kl-main">
+      <aside id="kl-outline" class="bkb-browser kl-outline" aria-label="Gliederung"></aside>
       <div id="kl-form" class="kl-form" aria-label="Eingaben"></div>
       <aside id="kl-result" class="kl-result" aria-label="Ergebnis" aria-live="polite"></aside>
     </main>
+    <footer class="statusbar">
+      <span class="bkb-ready" id="status-ready"><span class="dot"></span> Bereit</span>
+      <span class="privacy">Ohne Anmeldung · Eingaben bleiben auf diesem Gerät · <a href="./THIRD-PARTY-NOTICES.txt" target="_blank" rel="noopener">Lizenzhinweise</a></span>
+    </footer>
     <div id="kl-toast" class="toast" role="status" aria-live="polite" hidden></div>
     <script type="module" src="/src/kuehllast/main.ts"></script>
   </body>

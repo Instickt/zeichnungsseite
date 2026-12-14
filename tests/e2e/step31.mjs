@@ -101,8 +101,48 @@ R.check("Handy: keine JavaScript-Fehler", merr.length === 0, merr.join(" | "));
 // Andere Bereiche bleiben unverändert hell
 const plan = await browser.newPage();
 await plan.goto(new globalThis.URL("planung.html", URL).href);
-R.check("Leitungsplanung nicht vom neuen Design betroffen", await plan.evaluate(() => !document.body.classList.contains("bkb") && getComputedStyle(document.body).backgroundColor !== "rgb(29, 32, 37)"));
+R.check("Leitungsplanung im bkbCAD-X-Design", await plan.evaluate(() => document.body.classList.contains("bkb") && getComputedStyle(document.querySelector(".canvas-host")).backgroundColor === "rgb(26, 29, 33)"));
 R.check("Leitungsplanung verlinkt „bkbCAD X“", (await plan.textContent("#area-drawing")).trim() === "bkbCAD X");
+// Leitungsplanung: Modellbrowser, Befehlssuche, Ansicht-Register
+await plan.setViewportSize({ width: 1440, height: 900 });
+await plan.reload();
+await plan.waitForSelector("#pl-panel section");
+const perr = [];
+plan.on("pageerror", (e) => perr.push(e.message));
+const pb = await plan.locator("#pl-canvas-host svg").first().boundingBox();
+await plan.keyboard.press("Control+q");
+await plan.keyboard.type("gerät");
+await plan.keyboard.press("Enter");
+await plan.mouse.click(pb.x + pb.width * 0.4, pb.y + pb.height * 0.5);
+await plan.waitForTimeout(200);
+const devId = await plan.evaluate(() => window.__plan.editor.page.elements.find((e) => e.type === "device")?.id);
+R.check("Planung: Befehlssuche setzt Gerät", !!devId);
+await plan.evaluate(() => window.__plan.editor.select(null));
+await plan.click(`#model-browser .mb-item[data-id="${devId}"]`);
+R.check("Planung: Modellbrowser wählt Gerät aus", (await plan.evaluate(() => window.__plan.editor.selection)) === devId);
+await plan.click("#tab-view");
+await plan.click('[data-toggle-for="pl-grid"]');
+R.check("Planung: Raster über Menüband ausschaltbar", !(await plan.isChecked("#pl-grid")));
+R.check("Planung: Symbole in allen Menüband-Knöpfen", await plan.evaluate(() => [...document.querySelectorAll(".bkb-bar button.rb")].every((b) => b.querySelector("svg.icon"))));
+R.check("Planung: keine JavaScript-Fehler", perr.length === 0, perr.join(" | "));
+
+// Kühllast: Gliederung, Status, Berechnen im Menüband
+const kl = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+const kerr = [];
+kl.on("pageerror", (e) => kerr.push(e.message));
+await kl.goto(new globalThis.URL("kuehllast.html", URL).href);
+await kl.waitForSelector("#kl-sec-required");
+R.check("Kühllast im bkbCAD-X-Design", await kl.evaluate(() => document.body.classList.contains("bkb")));
+R.check("Kühllast: Gliederung mit Pflichtangaben und Ergebnis", (await kl.textContent("#kl-outline")).includes("Pflichtangaben") && (await kl.textContent("#kl-outline")).includes("Noch nicht berechnet"));
+await kl.click("#kl-outline .mb-item.kl-sub >> text=Fenster und Verglasung");
+R.check("Kühllast: Gliederung öffnet Abschnitt", await kl.evaluate(() => document.getElementById("kl-g-window").open));
+R.check("Kühllast: Status nennt fehlende Pflichtangaben", (await kl.textContent("#kl-status")).startsWith("Noch nötig"));
+R.check("Kühllast: keine JavaScript-Fehler", kerr.length === 0, kerr.join(" | "));
+const klm = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+await klm.goto(new globalThis.URL("kuehllast.html", URL).href);
+await klm.waitForSelector("#kl-sec-required");
+const sb = await klm.evaluate(() => { const r = document.getElementById("kl-status").getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 1 && r.height > 0; });
+R.check("Kühllast Handy: Status vollständig sichtbar", sb);
 
 await browser.close();
 process.exit(R.finish());

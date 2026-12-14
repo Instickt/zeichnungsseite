@@ -5,6 +5,10 @@
  */
 import "../style.css";
 import "./plan.css";
+import "../bkb.css";
+import { applyIcons } from "../icons";
+import { propertiesHeader, setupCommandSearch, setupRibbon } from "../ribbon";
+import { PlanBrowser } from "./planBrowser";
 import { setupPanelToggle, setupViewBar } from "../layout";
 import { RecentList } from "../recent";
 import { DrawingCanvas, svgEl, type ToolHandler } from "../canvas";
@@ -822,7 +826,17 @@ function applyScale(page: PlanPage, newMmPerPx: number, method: "known-length" |
 }
 
 /* ---------------- Seitenleiste ---------------- */
-const panel = $("pl-panel");
+// Eigenschaften-Leiste (bkbCAD X): Kopf mit Sprungregistern, darunter der Inhalt
+const panelHost = $("pl-panel");
+const panel = h("div", { id: "pl-panel-body" });
+const byTitle = (t: string) => () => [...panel.querySelectorAll("h2")].find((x) => x.textContent?.startsWith(t)) ?? null;
+panelHost.append(propertiesHeader(panelHost, [
+  { label: "Auswahl", find: () => panel.querySelector("section") },
+  { label: "Blätter", find: byTitle("Blätter") },
+  { label: "Prüfung", find: byTitle("Hinweise") },
+  { label: "Projekt", find: byTitle("Projektdaten") },
+]), panel);
+let afterPanel: () => void = () => {};
 /** zuletzt angeklickte/platzierte Elemente – stehen in der rechten Leiste ganz oben */
 const recent = new RecentList();
 function renderPanel(): void {
@@ -833,7 +847,8 @@ function renderPanel(): void {
   // Ausgewähltes bzw. gerade platziertes Element (oder die Vorlage beim Zeichnen) ganz oben
   const top = editor.selection || drawingTool;
   panel.replaceChildren(...(top ? [sel] : []), pagesSection(), backgroundSection(), scaleSection(), ...(top ? [] : [sel]), layersSection(), issuesSection(), legendSection(), metaSection(), revisionsSection());
-  if (fresh) panel.scrollTop = 0;
+  if (fresh) panelHost.scrollTop = 0;
+  afterPanel();
   if (focusId) {
     const el = document.getElementById(focusId) as HTMLInputElement | null;
     if (el) { el.focus(); if ("value" in el && el.type === "text") el.setSelectionRange?.(el.value.length, el.value.length); }
@@ -1551,6 +1566,38 @@ loadWatermark(new URL(import.meta.env.BASE_URL, location.href).href)
     else if (wm.config.text) host.append(h("span", { text: wm.config.text }));
   })
   .catch(() => {});
+
+// bkbCAD X: Symbole, Menüband, Befehlssuche, Modellbrowser, Titel, Statusleiste
+applyIcons();
+setupRibbon();
+setupCommandSearch($<HTMLInputElement>("cmd-search"), $<HTMLUListElement>("cmd-results"));
+const browser = new PlanBrowser($("model-browser"), editor, (l) => formatPlanLength(l, editor.page, unit()), (id) => {
+  if (currentTool !== "select") setTool("select");
+  editor.select(id);
+});
+{
+  const btn = $<HTMLButtonElement>("pl-browser");
+  const KEY = "zeichnungsseite:planung-modellbrowser";
+  const apply = (hidden: boolean) => { document.body.classList.toggle("browser-hidden", hidden); btn.setAttribute("aria-pressed", String(!hidden)); };
+  let hidden = false;
+  try { hidden = localStorage.getItem(KEY) === "aus"; } catch { /* privates Fenster */ }
+  apply(hidden);
+  btn.addEventListener("click", () => {
+    hidden = !document.body.classList.contains("browser-hidden");
+    apply(hidden);
+    try { localStorage.setItem(KEY, hidden ? "aus" : "an"); } catch { /* egal */ }
+  });
+}
+const docTitle = $("doc-title");
+const statusAids = $("status-aids");
+afterPanel = () => {
+  browser.render();
+  docTitle.textContent = `${editor.project.meta.name.trim() || "Unbenannt"} — ${editor.page.name}`;
+  const on = (id: string) => ($<HTMLInputElement>(id).checked ? "ein" : "aus");
+  statusAids.textContent = `Raster ${on("pl-grid")} · Fang ${on("pl-snap")} · Winkelfang ${on("pl-angle")} · Einheit ${unit()}`;
+};
+for (const id of ["pl-grid", "pl-snap", "pl-angle", "pl-unit"]) $(id).addEventListener("change", () => afterPanel());
+afterPanel();
 
 setTool("select");
 loadAutosavePlan().then((pf) => {

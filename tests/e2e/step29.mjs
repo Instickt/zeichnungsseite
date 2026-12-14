@@ -29,7 +29,7 @@ const box = await p.evaluate(() => { const r = window.__plan.canvas.svg.getBound
 await p.click('[data-ptool="device"]');
 await p.mouse.click(box.x + box.w * 0.4, box.y + box.h * 0.4);
 await p.waitForTimeout(50);
-const plFirst = () => p.evaluate(() => document.querySelector("#pl-panel > *:not(:empty)")?.textContent ?? "");
+const plFirst = () => p.evaluate(() => document.querySelector("#pl-panel-body > *:not(:empty)")?.textContent ?? "");
 R.check("Planung: gerade gesetztes Gerät ganz oben", (await plFirst()).includes("Bezeichnung") && !(await plFirst()).startsWith("Blätter"), (await plFirst()).slice(0, 60));
 await p.click('[data-ptool="select"]');
 await p.mouse.click(box.x + box.w * 0.9, box.y + box.h * 0.9);

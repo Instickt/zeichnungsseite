@@ -5,6 +5,9 @@
  */
 import "../style.css";
 import "./kuehllast.css";
+import "../bkb.css";
+import { applyIcons, icon } from "../icons";
+import { setupCommandSearch, setupRibbon } from "../ribbon";
 import { loadWatermark, type Watermark } from "../watermark";
 import { ASSUMED, DISCLAIMER, G_VALUE, QUELLEN, SHADING, calculate, formatSolarHour, requiredMissing, sourceText, windowArea, type CoolingResult } from "./calc";
 import { COMPONENT_LABEL, ORIENTATIONS, WINDOW_ORIENTATION_LABEL, emptyInput, makeComponent, makeWindow, type ComponentKind, type CoolingInput, type Orientation, type WindowOrientation } from "./model";
@@ -310,6 +313,7 @@ function renderStatus(): void {
   st.textContent = miss.length ? `Noch nötig: ${miss.join(", ")}` : result && !stale ? "Ergebnis aktuell" : "Alle Pflichtangaben vorhanden – jetzt berechnen.";
   st.className = miss.length ? "kl-status warn" : "kl-status ok";
   btn.setAttribute("aria-describedby", "kl-status");
+  renderOutline();
 }
 
 function openGroup(field: string): void {
@@ -382,6 +386,37 @@ function render(): void {
   renderResult();
 }
 
+/** bkbCAD X: Gliederung links – springt zu den Abschnitten, Punkte zeigen den Stand. */
+function renderOutline(): void {
+  const host = $("kl-outline");
+  const miss = requiredMissing(input).length > 0;
+  const item = (label: string, lv: "ok" | "missing" | "warning" | "", go: () => void, sub = false) => {
+    const b = h("button", { type: "button", class: "mb-item" + (sub ? " kl-sub" : "") });
+    b.append(h("span", { class: `mb-dot ${lv || "none"}` }), h("span", { class: "mb-name", text: label }));
+    b.addEventListener("click", go);
+    return b;
+  };
+  const jump = (el: Element | null) => el?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const head = h("div", { class: "mb-head" }, h("span", { class: "mb-title" }, icon("tree", 16), " Gliederung"));
+  const out: HTMLElement[] = [head];
+  const folder = (label: string, ic: string) => { const f = h("div", { class: "mb-folder" }); f.append(icon(ic, 16), " " + label); return f; };
+  out.push(folder("Pflichtangaben", "warn"));
+  out.push(item("Raum und Personen", miss ? "missing" : "ok", () => jump($("kl-sec-required"))));
+  for (const fs of document.querySelectorAll<HTMLFieldSetElement>("#kl-sec-required fieldset.kl-fieldset")) {
+    out.push(item(fs.querySelector("legend")?.textContent ?? "", "", () => jump(fs), true));
+  }
+  out.push(folder("Genauere Berechnung (optional)", "list"));
+  for (const d of document.querySelectorAll<HTMLDetailsElement>("#kl-sec-optional details.kl-group")) {
+    const title = (d.querySelector("summary")?.firstChild?.textContent ?? "").trim();
+    out.push(item(title, "", () => { d.open = true; openGroups.add(d.id); jump(d); }, true));
+  }
+  out.push(folder("Ergebnis", "calc"));
+  out.push(item(result ? (stale ? "Ergebnis veraltet" : "Ergebnis aktuell") : "Noch nicht berechnet", result && !stale ? "ok" : "warning", () => jump($("kl-result"))));
+  host.replaceChildren(...out);
+  const room = input.roomName.trim();
+  $("doc-title").textContent = room ? `Kühllast — ${room}` : "Kühllast-Abschätzung";
+}
+
 function calculateNow(): void {
   const miss = requiredMissing(input);
   if (miss.length) {
@@ -423,6 +458,9 @@ function exportAs(kind: "pdf" | "html"): void {
 }
 
 function setup(): void {
+  applyIcons();
+  setupRibbon();
+  setupCommandSearch($("cmd-search") as HTMLInputElement, $("cmd-results") as HTMLUListElement);
   try {
     const saved = localStorage.getItem(AUTOSAVE_KEY);
     if (saved) {

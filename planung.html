@@ -37,49 +37,106 @@
       })();
     </script>
   </head>
-  <body class="plan-app">
-    <nav class="areas" aria-label="Bereiche">
-      <span class="brand"><span>Zeichnungsseite</span></span>
+  <body class="plan-app bkb">
+    <nav class="areas bkb-titlebar" aria-label="Bereiche">
+      <span class="brand bkb-brand" data-icon="logo" data-icon-size="20"><span>Zeichnungsseite</span></span>
+      <div class="bkb-qa" role="group" aria-label="Schnellzugriff">
+        <button type="button" id="pl-undo" data-icon="undo" data-icon-size="18" title="Rückgängig (Strg+Z)" aria-label="Rückgängig"></button>
+        <button type="button" id="pl-redo" data-icon="redo" data-icon-size="18" title="Wiederholen (Strg+Y)" aria-label="Wiederholen"></button>
+      </div>
       <a href="./index.html" class="area" id="area-drawing">bkbCAD X</a>
       <a href="./planung.html" class="area" id="area-plan" aria-current="page">Leitungsplanung</a>
       <span class="area-sep" aria-hidden="true"></span>
       <a href="./kuehllast.html" class="area area-cooling" id="area-cooling">Kühllast</a>
+      <span class="bkb-doc" id="doc-title">Unbenannt — Leitungsplanung</span>
+      <div class="bkb-search" role="search">
+        <span data-icon="search" data-icon-size="16"></span>
+        <input id="cmd-search" type="search" placeholder="Befehl suchen … (Strg+Q)" autocomplete="off" aria-label="Befehl suchen" aria-controls="cmd-results" />
+        <ul id="cmd-results" class="bkb-results" role="listbox" hidden></ul>
+      </div>
     </nav>
-    <header class="toolbar" role="toolbar" aria-label="Werkzeuge">
-      <div class="group" role="group" aria-label="Datei">
-        <button type="button" id="pl-new" title="Neues, leeres Planungsprojekt">Neu</button>
-        <button type="button" id="pl-open" title="Planungsprojekt (.planung.json) öffnen">Öffnen</button>
-        <button type="button" id="pl-save" title="Projekt als Datei auf diesem Gerät speichern (Strg+S)">Speichern</button>
-        <input type="file" id="pl-file-open" accept=".json,application/json" hidden />
+    <div class="bkb-ribbon">
+      <div class="bkb-tabs" role="tablist" aria-label="Menüband">
+        <button type="button" role="tab" class="bkb-tab" id="tab-start" aria-selected="true" data-ribbon="start">Start</button>
+        <button type="button" role="tab" class="bkb-tab" id="tab-view" aria-selected="false" data-ribbon="view">Ansicht</button>
       </div>
-      <div class="group" role="group" aria-label="Hintergrund">
-        <button type="button" id="pl-insert-bg" class="primary" title="Hallenplan, Grundriss oder Foto einfügen (PDF oder Bild). Geht auch per Ziehen und Ablegen oder Strg+V.">Bild einfügen</button>
-      </div>
-      <div class="group" role="group" aria-label="Werkzeuge">
-        <button type="button" data-ptool="select" title="Auswählen und verschieben (V)">Auswahl</button>
-        <button type="button" data-ptool="pipe" title="Rohrleitung zeichnen (R)">Rohr</button>
-        <button type="button" data-ptool="duct" title="Luftkanal zeichnen (K)">Kanal</button>
-        <button type="button" data-ptool="cable" title="Kabelkanal zeichnen (Verlauf, Breite und Höhe einstellbar)">Kabelkanal</button>
-        <button type="button" data-ptool="fitting" title="Formteil setzen">Formteil</button>
-        <button type="button" data-ptool="device" title="Gerät setzen (G)">Gerät</button>
-        <button type="button" data-ptool="note" title="Hinweis mit Pfeil setzen (H)">Hinweis</button>
-        <button type="button" data-ptool="measure" title="Strecke messen (M)">Messen</button>
-        <button type="button" data-ptool="calibrate" title="Maßstab über ein bekanntes Maß festlegen">Maßstab</button>
-      </div>
-      <div class="group" role="group" aria-label="Bearbeiten">
-        <button type="button" id="pl-undo" aria-label="Rückgängig" title="Rückgängig (Strg+Z)">↶</button>
-        <button type="button" id="pl-redo" aria-label="Wiederholen" title="Wiederholen (Strg+Y)">↷</button>
-        <button type="button" id="pl-delete" title="Ausgewähltes löschen (Entf)">Löschen</button>
-      </div>
-      <div class="group toolbar-end" role="group" aria-label="Listen und Ausgabe">
-        <button type="button" id="pl-bom-open" title="Stückliste ansehen, ergänzen und als CSV speichern">Stückliste</button>
-        <button type="button" id="pl-asm-open" title="Montageplanung: Schritte, Termine, Personal">Montage</button>
-        <button type="button" id="pl-assist-open" title="Assistent: offene Punkte und nächster Schritt (lokal, ohne Internet)">Assistent</button>
-        <button type="button" id="pl-export-open" class="primary" title="Plan als PDF oder Bild exportieren (mit Wasserzeichen)">Export</button>
-      </div>
-    </header>
-
+      <header class="toolbar bkb-bar" role="toolbar" aria-label="Werkzeuge">
+        <div class="bkb-group" data-ribbon-panel="start" role="group" aria-label="Datei">
+          <div class="group">
+            <button type="button" class="rb" id="pl-new" data-icon="new" title="Neues, leeres Planungsprojekt">Neu</button>
+            <button type="button" class="rb" id="pl-open" data-icon="open" title="Planungsprojekt (.planung.json) öffnen">Öffnen</button>
+            <button type="button" class="rb" id="pl-save" data-icon="save" title="Projekt als Datei auf diesem Gerät speichern (Strg+S)">Speichern</button>
+            <input type="file" id="pl-file-open" accept=".json,application/json" hidden />
+          </div>
+          <span class="bkb-label">Datei</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="start" role="group" aria-label="Hintergrund">
+          <div class="group">
+            <button type="button" class="rb primary" id="pl-insert-bg" data-icon="image" title="Hallenplan, Grundriss oder Foto einfügen (PDF oder Bild). Geht auch per Ziehen und Ablegen oder Strg+V.">Bild einfügen</button>
+          </div>
+          <span class="bkb-label">Hintergrund</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="start" role="group" aria-label="Zeichnen">
+          <div class="group">
+            <button type="button" class="rb" data-ptool="select" data-icon="select" title="Auswählen und verschieben (V)">Auswahl</button>
+            <button type="button" class="rb" data-ptool="pipe" data-icon="pipe" title="Rohrleitung zeichnen (R)">Rohr</button>
+            <button type="button" class="rb" data-ptool="duct" data-icon="duct" title="Luftkanal zeichnen (K)">Kanal</button>
+            <button type="button" class="rb" data-ptool="cable" data-icon="cable" title="Kabelkanal zeichnen (Verlauf, Breite und Höhe einstellbar)">Kabelkanal</button>
+            <button type="button" class="rb" data-ptool="fitting" data-icon="fitting" title="Formteil setzen">Formteil</button>
+            <button type="button" class="rb" data-ptool="device" data-icon="device" title="Gerät setzen (G)">Gerät</button>
+            <button type="button" class="rb" data-ptool="note" data-icon="note" title="Hinweis mit Pfeil setzen (H)">Hinweis</button>
+          </div>
+          <span class="bkb-label">Zeichnen</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="start" role="group" aria-label="Messen">
+          <div class="group">
+            <button type="button" class="rb" data-ptool="measure" data-icon="measure" title="Strecke messen (M)">Messen</button>
+            <button type="button" class="rb" data-ptool="calibrate" data-icon="scale" title="Maßstab über ein bekanntes Maß festlegen">Maßstab</button>
+          </div>
+          <span class="bkb-label">Messen</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="start" role="group" aria-label="Bearbeiten">
+          <div class="group">
+            <button type="button" class="rb" id="pl-delete" data-icon="delete" title="Ausgewähltes löschen (Entf)">Löschen</button>
+          </div>
+          <span class="bkb-label">Bearbeiten</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="start" role="group" aria-label="Listen und Ausgabe">
+          <div class="group">
+            <button type="button" class="rb" id="pl-bom-open" data-icon="list" title="Stückliste ansehen, ergänzen und als CSV speichern">Stückliste</button>
+            <button type="button" class="rb" id="pl-asm-open" data-icon="calendar" title="Montageplanung: Schritte, Termine, Personal">Montage</button>
+            <button type="button" class="rb" id="pl-assist-open" data-icon="assistant" title="Assistent: offene Punkte und nächster Schritt (lokal, ohne Internet)">Assistent</button>
+            <button type="button" class="rb btn-create" id="pl-export-open" data-icon="export" title="Plan als PDF oder Bild exportieren (mit Wasserzeichen)">Export</button>
+          </div>
+          <span class="bkb-label">Listen und Ausgabe</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="view" role="group" aria-label="Zoom" hidden>
+          <div class="group">
+            <button type="button" class="rb" data-forward="pl-zoom-in" data-icon="zoom-in" title="Vergrößern">Vergrößern</button>
+            <button type="button" class="rb" data-forward="pl-zoom-out" data-icon="zoom-out" title="Verkleinern">Verkleinern</button>
+            <button type="button" class="rb" data-forward="pl-fit" data-icon="fit" title="Alles anzeigen">Einpassen</button>
+          </div>
+          <span class="bkb-label">Zoom</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="view" role="group" aria-label="Hilfen" hidden>
+          <div class="group">
+            <button type="button" class="rb" data-toggle-for="pl-grid" data-icon="grid" title="Raster ein/aus">Raster</button>
+            <button type="button" class="rb" data-toggle-for="pl-snap" data-icon="snap" title="Einrasten ein/aus">Fang</button>
+            <button type="button" class="rb" data-toggle-for="pl-angle" data-icon="angle" title="Winkelfang ein/aus">Winkelfang</button>
+          </div>
+          <span class="bkb-label">Hilfen</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="view" role="group" aria-label="Fenster" hidden>
+          <div class="group">
+            <button type="button" class="rb" id="pl-browser" aria-pressed="true" data-icon="tree" title="Modellbrowser links ein/aus">Modellbrowser</button>
+            <button type="button" class="rb" data-forward="pl-panel-toggle" data-icon="panel" title="Eigenschaften rechts ein/aus">Eigenschaften</button>
+          </div>
+          <span class="bkb-label">Fenster</span>
+        </div>
+      </header>
+    </div>
     <main class="workspace">
+      <aside id="model-browser" class="bkb-browser" aria-label="Modellbrowser"></aside>
       <div id="pl-canvas-host" class="canvas-host"><div id="canvas-logo" class="canvas-logo" aria-hidden="true"></div>
       <div class="view-bar" role="toolbar" aria-label="Ansicht">
         <button type="button" class="view-more" aria-expanded="false" aria-label="Weitere Ansicht-Einstellungen" title="Raster, Einrasten, Einheit …">⋯</button>
@@ -107,9 +164,11 @@
     </main>
 
     <footer class="statusbar">
+      <span class="bkb-ready" id="status-ready"><span class="dot"></span> Bereit</span>
       <span id="pl-status-scale"></span>
       <span id="pl-status-cursor"></span>
-      <span>Daten bleiben auf deinem Gerät. <a href="./THIRD-PARTY-NOTICES.txt">Lizenzhinweise</a></span>
+      <span id="status-aids" class="bkb-aids"></span>
+      <span class="privacy">Daten bleiben auf deinem Gerät. <a href="./THIRD-PARTY-NOTICES.txt">Lizenzhinweise</a></span>
     </footer>
 
     <dialog id="pl-confirm-new">

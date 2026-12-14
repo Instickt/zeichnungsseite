@@ -226,3 +226,70 @@ body.bkb .statusbar a { color: #c9ced5; }
   body.bkb .mb-folder, body.bkb .mb-item { min-height: 44px; }
   body.bkb .bkb-search { height: 44px; }
 }
+
+/* =================== Leitungsplanung im bkbCAD-X-Design =================== */
+body.bkb.plan-app .canvas-host .pl-label, body.bkb.plan-app .canvas-host .pl-live-label { fill: #9ccaff; stroke: var(--canvas); }
+body.bkb.plan-app .canvas-host .pl-label.pl-unknown { fill: #ffb066; }
+body.bkb.plan-app .canvas-host .pl-measure { stroke: #5aa6ff; }
+body.bkb.plan-app .canvas-host .pl-vertex { fill: var(--canvas); }
+body.bkb.plan-app .canvas-host .pl-note-text { fill: #e3e6ea; }
+body.bkb.plan-app .pl-legend { background: rgba(38, 42, 48, 0.95); border-color: #3a4048; color: var(--text); }
+body.bkb.plan-app .pl-warn { background: #3a3020; color: #f1dcb4; }
+body.bkb.plan-app .pl-warn-text { color: #ffb066; }
+body.bkb.plan-app .pl-ok { background: #22332a; color: #cfe8d6; }
+body.bkb.plan-app .pl-cal { background: #252a30; }
+body.bkb.plan-app .pl-asm-step.done { background: #22332a; }
+body.bkb.plan-app .pl-asm-issues { background: #3a3020; }
+body.bkb.plan-app .issue-info .issue-level { background: #3a4048; color: #d7dce2; }
+body.bkb.plan-app .canvas-host.pl-drop::after { background: rgba(26, 29, 33, 0.85); color: #fff; border-color: var(--accent); }
+body.bkb .bkb-bar button.rb.primary { background: #2d4a6b; border-color: #3d6a99; color: #fff; font-weight: 600; }
+body.bkb .bkb-bar button.rb.primary .icon { color: #9ccaff; }
+@media (pointer: coarse) { body.bkb.plan-app .bkb-bar button.rb { min-height: 48px; } }
+
+/* =================== Kühllast im bkbCAD-X-Design =================== */
+body.bkb.kl-app .kl-main { grid-template-columns: 230px minmax(0, 1.15fr) minmax(0, 1fr); gap: 0; padding: 0; background: var(--bg); }
+body.bkb.kl-app .kl-outline { grid-area: auto; }
+body.bkb.kl-app .kl-form { padding: 0.7rem; }
+body.bkb.kl-app .kl-result { margin: 0.7rem 0.7rem 0.7rem 0; background: #2b3036; border-color: #383e46; box-shadow: none; }
+body.bkb.kl-app div.mb-folder { margin-top: 0.4rem; color: #c9ced5; font-weight: 600; cursor: default; }
+body.bkb.kl-app div.mb-folder:hover { background: transparent; }
+body.bkb.kl-app .mb-item { grid-template-rows: auto; padding-left: 1.6rem; min-height: 1.9rem; }
+body.bkb.kl-app .mb-item.kl-sub { padding-left: 2.6rem; color: #c9ced5; }
+body.bkb.kl-app .mb-dot.none { background: transparent; border: 1px solid #5a636e; }
+body.bkb.kl-app .kl-status-group .group { align-items: center; padding: 0 0.3rem; }
+body.bkb.kl-app .kl-status { white-space: normal; max-width: 26rem; font-size: 0.8rem; }
+body.bkb.kl-app .kl-status.warn { background: #3a3020; color: #ffd08a; }
+body.bkb.kl-app .kl-status.ok { background: #22332a; color: #9be0b0; }
+body.bkb.kl-app .kl-pflicht { background: var(--accent); color: #fff; }
+body.bkb.kl-app .kl-optional { background: #3a4048; color: #d7dce2; }
+body.bkb.kl-app .kl-required { border-left-color: var(--accent); }
+body.bkb.kl-app .kl-form input[type="text"], body.bkb.kl-app .kl-form select, body.bkb.kl-app .kl-form textarea { background: #1f2328; color: var(--text); border-color: #464d57; }
+body.bkb.kl-app .kl-form input.invalid { background: #3a2524; border-color: #e5534b; }
+body.bkb.kl-app .kl-group { background: #252a30; }
+body.bkb.kl-app .kl-kpi { background: #23272d; }
+body.bkb.kl-app .kl-kpi strong { color: #fff; }
+body.bkb.kl-app #kl-kpi-required { background: #2d4a6b; border-color: #3d6a99; }
+body.bkb.kl-app .q-orientierung { background: #3a3020; }
+body.bkb.kl-app .q-verfeinert { background: #23344a; }
+body.bkb.kl-app .q-detailliert { background: #22332a; }
+body.bkb.kl-app .kl-stale { background: #4a2a28; color: #ffb4ad; }
+body.bkb.kl-app .kl-disclaimer { background: #23272d; color: #c9ced5; }
+body.bkb.kl-app .kl-table th, body.bkb.kl-app .kl-table td { border-bottom-color: #3a4048; }
+body.bkb.kl-app .kl-warnings li { color: #ffb066; }
+body.bkb.kl-app .toast { top: 8rem; }
+@media (max-width: 1279px) {
+  body.bkb.kl-app .kl-main { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+  body.bkb.kl-app .kl-outline { display: none; }
+}
+@media (max-width: 900px) {
+  body.bkb.kl-app { display: block; height: auto; overflow: auto; }
+  body.bkb.kl-app .kl-main { display: block; }
+  body.bkb.kl-app .kl-result { margin: 0.7rem; }
+}
+@media (pointer: coarse) { body.bkb.kl-app .bkb-bar button.rb { min-height: 48px; } }
+@media (max-width: 900px) {
+  body.bkb.kl-app .bkb-bar { flex-wrap: wrap; row-gap: 4px; }
+  body.bkb.kl-app .kl-status-group { flex: 1 1 100%; border-right: 0; align-items: stretch; }
+  body.bkb.kl-app .kl-status { max-width: none; }
+}
+body.bkb.plan-app .canvas-logo { left: 12px; right: auto; } /* rechts unten sitzt die Legende */

@@ -34,12 +34,12 @@ export function setupRibbon(): void {
     c.addEventListener("change", sync);
   }
   sync();
-  // „Eigenschaften“-Knopf im Menüband spiegelt den Zustand der Seitenleiste
-  const panelBtn = document.getElementById("btn-panel");
-  const panelFwd = document.querySelector<HTMLButtonElement>('[data-forward="btn-panel"]');
-  if (panelBtn && panelFwd) {
-    const mirror = () => panelFwd.setAttribute("aria-pressed", panelBtn.getAttribute("aria-pressed") ?? "true");
-    new MutationObserver(mirror).observe(panelBtn, { attributes: true, attributeFilter: ["aria-pressed"] });
+  // Weiterleitungsknopf spiegelt den Ein/Aus-Zustand seines Ziels (z. B. Seitenleiste)
+  for (const fwd of document.querySelectorAll<HTMLButtonElement>("[data-forward]")) {
+    const target = document.getElementById(fwd.dataset.forward!);
+    if (!target?.hasAttribute("aria-pressed")) continue;
+    const mirror = () => fwd.setAttribute("aria-pressed", target.getAttribute("aria-pressed") ?? "true");
+    new MutationObserver(mirror).observe(target, { attributes: true, attributeFilter: ["aria-pressed"] });
     mirror();
   }
 }
@@ -50,7 +50,7 @@ interface Command { label: string; hint: string; run: () => void; el: HTMLElemen
 export function setupCommandSearch(input: HTMLInputElement, list: HTMLUListElement): void {
   const commands = (): Command[] => {
     const out: Command[] = [];
-    for (const b of document.querySelectorAll<HTMLButtonElement>(".bkb-bar button.rb, #btn-undo, #btn-redo")) {
+    for (const b of document.querySelectorAll<HTMLButtonElement>(".bkb-bar button.rb, .bkb-qa button")) {
       const label = (b.textContent ?? "").trim() || b.getAttribute("aria-label") || "";
       if (!label) continue;
       // nicht verfügbare Befehle (z. B. Platten-Werkzeuge bei einer Welle) nicht anbieten
