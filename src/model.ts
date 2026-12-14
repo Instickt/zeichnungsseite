@@ -12,6 +12,7 @@
  *     "confirmed"  = vom Nutzer als exakter Wert eingegeben oder bestätigt
  */
 import type { Point } from "./viewport";
+import type { Model3D } from "./cad/model3d";
 
 export const PROJECT_FORMAT = "zeichnungsseite-projekt";
 export const PROJECT_VERSION = 1;
@@ -401,6 +402,8 @@ export interface Project {
   shapes: Shape[];
   sheet: SheetSettings;
   review: Review | null;
+  /** Parametrisches 3D-Modell (Konstruktionsbaum); fehlt = noch kein 3D-Modell erstellt */
+  model3d?: Model3D | null;
 }
 
 export function emptyProject(): Project {

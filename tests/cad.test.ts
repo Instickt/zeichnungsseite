@@ -1,0 +1,222 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import opencascade from "replicad-opencascadejs";
+import { setOC, measureShapeVolumeProperties } from "replicad";
+import { emptyProject, makeContour, makeHole, makeShaftSegment, makeDiscBore, makeHoleCircle, type Project } from "../src/model";
+import { baseFromProject } from "../src/cad/base";
+import { buildModel, setBuildOC } from "../src/cad/build";
+import { emptyModel3D, makeFeature, type Model3D } from "../src/cad/model3d";
+
+beforeAll(async () => {
+  const oc = await (opencascade as unknown as (o: object) => Promise<unknown>)({ wasmBinary: readFileSync("node_modules/replicad-opencascadejs/dist/replicad_single.wasm") });
+  setOC(oc as never);
+  setBuildOC(oc);
+}, 60000);
+
+const run = (p: Project, m: Model3D) => {
+  const b = baseFromProject(p);
+  return buildModel(m, b.spec, p.meta.thickness ? { dicke: p.meta.thickness } : {}, b.warnings, b.missing);
+};
+const vol = (r: ReturnType<typeof run>) => measureShapeVolumeProperties(r.shape!).volume;
+
+function grundplatte(): Project {
+  const p = emptyProject();
+  p.meta.thickness = 15;
+  const c = makeContour([{ x: 0, y: 0 }, { x: 200, y: 0 }, { x: 200, y: 100 }, { x: 0, y: 100 }], true);
+  c.corners = [0, 1, 2, 3].map(() => ({ type: "radius" as const, size: 5 }));
+  p.shapes.push(c);
+  for (const [x, y] of [[15, 15], [185, 15], [15, 85], [185, 85]]) { const h = makeHole({ x, y }, 10); h.depthType = "through"; p.shapes.push(h); }
+  return p;
+}
+
+describe("Testbauteil 1 – Grundplatte", () => {
+  it("200 × 100 × 15, 4 × Ø10 durch, R5: Volumen exakt", () => {
+    const r = run(grundplatte(), emptyModel3D("extrude"));
+    expect(r.status.every((s) => s.ok)).toBe(true);
+    const exp = 200 * 100 * 15 - 4 * Math.PI * 25 * 15 - 4 * (25 - Math.PI * 25 / 4) * 15;
+    expect(vol(r)).toBeCloseTo(exp, 3);
+    expect(r.shape!.boundingBox.bounds).toEqual([[0, 0, 0], [200, 100, 15]].map((a) => a.map((x) => expect.closeTo(x, 5))));
+  });
+  it("Maß ändern: Dicke 20 → Volumen passt sich an", () => {
+    const p = grundplatte(); p.meta.thickness = 20;
+    const r = run(p, emptyModel3D("extrude"));
+    const exp = (200 * 100 - 4 * Math.PI * 25 - 4 * (25 - Math.PI * 25 / 4)) * 20;
+    expect(vol(r)).toBeCloseTo(exp, 3);
+  });
+  it("fehlende Dicke: kein Körper, verständliche Meldung, nichts erfunden", () => {
+    const p = grundplatte(); p.meta.thickness = null;
+    const r = run(p, emptyModel3D("extrude"));
+    expect(r.shape).toBeNull();
+    expect(r.status[0].ok).toBe(false);
+    expect(r.status[0].message).toContain("Dicke");
+  });
+  it("Tasche + Rechteckmuster aus Formeln, fehlerhafter Schritt zerstört das Modell nicht", () => {
+    const m = emptyModel3D("extrude");
+    m.parameters.push({ name: "rand", expr: "20" }, { name: "tiefe", expr: "dicke / 3" });
+    const pocket = makeFeature("pocket", 1) as Extract<Model3D["features"][number], { type: "pocket" }>;
+    Object.assign(pocket, { x: "60", y: "30", width: "80", length: "40", depth: "tiefe", radius: "5" });
+    const bad = makeFeature("fillet", 1) as Extract<Model3D["features"][number], { type: "fillet" }>;
+    bad.radius = "200"; bad.edges = "top";
+    const hole = makeFeature("hole", 2) as Extract<Model3D["features"][number], { type: "hole" }>;
+    Object.assign(hole, { x: "rand", y: "50", diameter: "8", depthType: "blind", depth: "10" });
+    const pat = makeFeature("pattern", 1) as Extract<Model3D["features"][number], { type: "pattern" }>;
+    Object.assign(pat, { source: hole.id, kind: "rect", countX: "2", countY: "1", dx: "160", dy: "" });
+    m.features.push(pocket, bad, hole, pat);
+    const r = run(grundplatte(), m);
+    expect(r.status.map((s) => s.ok)).toEqual([true, true, false, true, true]);
+    const base = 200 * 100 * 15 - 4 * Math.PI * 25 * 15 - 4 * (25 - Math.PI * 25 / 4) * 15;
+    const pocketV = (80 * 40 - (4 - Math.PI) * 25) * 5;
+    const tip = 4 / Math.tan((59 * Math.PI) / 180);
+    const holeV = Math.PI * 16 * 10 + (Math.PI * 16 * tip) / 3;
+    expect(vol(r)).toBeCloseTo(base - pocketV - 2 * holeV, 2);
+    // Muster ohne Bezug -> Fehler mit Hinweis
+    m.features = m.features.filter((f) => f.id !== hole.id);
+    const r2 = run(grundplatte(), m);
+    expect(r2.status.at(-1)!.ok).toBe(false);
+    expect(r2.status.at(-1)!.message).toContain("Bezugsschritt");
+  });
+});
+
+describe("Testbauteil 2 – Abgestufte Welle", () => {
+  it("3 × 50 mm, Ø20/30/40, beidseitige Fasen, umlaufende Nut", () => {
+    const p = emptyProject();
+    p.part = "shaft";
+    p.shaft.segments = [20, 30, 40].map((d) => { const s = makeShaftSegment(); s.diameter = d; s.length = 50; return s; });
+    p.shaft.segments[0].chamferLeft = 1;
+    p.shaft.segments[2].chamferRight = 1;
+    const m = emptyModel3D("revolve");
+    const g = makeFeature("groove", 1) as Extract<Model3D["features"][number], { type: "groove" }>;
+    Object.assign(g, { x: "70", width: "3", depth: "1" });
+    m.features.push(g);
+    const r = run(p, m);
+    expect(r.status.every((s) => s.ok)).toBe(true);
+    const cyl = (d: number, l: number) => Math.PI * (d / 2) ** 2 * l;
+    const cham = (R: number, c: number) => Math.PI * c * (R * R - (R - c) * (R - c)) - (Math.PI * c * c * (3 * R - 2 * c)) / 3 * 0; // nur grob
+    void cham;
+    const full = cyl(20, 50) + cyl(30, 50) + cyl(40, 50);
+    // Fase 1×45°: Ring-Dreieck um die Achse (Pappus): A = 0,5 · c², Schwerpunktradius R − c/3
+    const fase = (R: number) => 2 * Math.PI * (R - 1 / 3) * 0.5;
+    const groove = Math.PI * (15 * 15 - 14 * 14) * 3;
+    expect(vol(r)).toBeCloseTo(full - fase(10) - fase(20) - groove, 2);
+    expect(r.shape!.boundingBox.bounds[1][0]).toBeCloseTo(150, 6);
+  });
+});
+
+describe("Testbauteil 3 – Flansch", () => {
+  it("Ø160 × 20, Bohrung Ø60, 6 × Ø12 auf LK 120", () => {
+    const p = emptyProject();
+    p.part = "disc";
+    p.meta.thickness = 20;
+    p.disc.outerDiameter = 160;
+    p.disc.bore = makeDiscBore(); p.disc.bore.diameter = 60;
+    const hc = makeHoleCircle(); hc.pcd = 120; hc.count = 6; hc.diameter = 12; hc.startAngle = 0;
+    p.disc.holeCircles.push(hc);
+    const r = run(p, emptyModel3D("extrude"));
+    expect(r.status.every((s) => s.ok)).toBe(true);
+    expect(vol(r)).toBeCloseTo(Math.PI * (80 * 80 - 30 * 30) * 20 - 6 * Math.PI * 36 * 20, 2);
+  });
+});
+
+describe("Testbauteil 4 – Gehäuse", () => {
+  it("150 × 100 × 60, Wand 3, oben offen, verrundet, seitliche Bohrungen", () => {
+    const p = emptyProject();
+    p.meta.thickness = 60;
+    p.shapes.push(makeContour([{ x: 0, y: 0 }, { x: 150, y: 0 }, { x: 150, y: 100 }, { x: 0, y: 100 }], true));
+    const m = emptyModel3D("extrude");
+    const fil = makeFeature("fillet", 1) as Extract<Model3D["features"][number], { type: "fillet" }>;
+    fil.radius = "8"; fil.edges = "vertical";
+    const sh = makeFeature("shell", 1) as Extract<Model3D["features"][number], { type: "shell" }>;
+    sh.thickness = "3";
+    const h1 = makeFeature("hole", 1) as Extract<Model3D["features"][number], { type: "hole" }>;
+    Object.assign(h1, { face: "front", x: "75", y: "30", diameter: "10", depthType: "blind", depth: "3" });
+    const h2 = makeFeature("hole", 2) as Extract<Model3D["features"][number], { type: "hole" }>;
+    Object.assign(h2, { face: "left", x: "50", y: "30", diameter: "8", depthType: "blind", depth: "3" });
+    m.features.push(fil, sh, h1, h2);
+    const r = run(p, m);
+    expect(r.status.map((s) => [s.ok, s.message])).toEqual(m.features.map(() => [true, expect.any(String)]));
+    const bb = r.shape!.boundingBox.bounds;
+    expect(bb[1][0] - bb[0][0]).toBeCloseTo(150, 4);
+    expect(bb[1][2] - bb[0][2]).toBeCloseTo(60, 4);
+    // Wand 3 mm: Volumen deutlich kleiner als der Vollkörper, Bohrungen durch die Wand
+    const v = vol(r);
+    const outer = (150 * 100 - (4 - Math.PI) * 64) * 60;
+    const inner = (144 * 94 - (4 - Math.PI) * 25) * 57;
+    expect(v).toBeGreaterThan(outer - inner - 2 * Math.PI * 25 * 3 - 200);
+    expect(v).toBeLessThan(outer - inner + 200);
+    // ohne die beiden Bohrungen: Unterschied = zwei Zylinder durch die 3-mm-Wand
+    const m2 = { ...m, features: m.features.slice(0, 3) };
+    const v2 = vol(run(p, m2));
+    expect(v2 - v).toBeCloseTo(Math.PI * 25 * 3 + Math.PI * 16 * 3, 1);
+  });
+});
+
+import { checkMesh, readSTL, writeSTL, STL_QUALITY } from "../src/cad/mesh";
+import { importSTEP } from "replicad";
+import { isValidSolid } from "../src/cad/build";
+
+describe("Export: STL mit Netzprüfung, STEP mit erneuter Prüfung", () => {
+  for (const [q, cfg] of Object.entries(STL_QUALITY)) {
+    it(`STL ${q}: geschlossen, Normalen außen, keine Selbstüberschneidung, Volumen passt`, () => {
+      const r = run(grundplatte(), emptyModel3D("extrude"));
+      const mesh = r.shape!.mesh({ tolerance: cfg.tolerance, angularTolerance: cfg.angular });
+      const c = checkMesh(mesh);
+      expect(c.closed).toBe(true);
+      expect(c.normalsOutward).toBe(true);
+      expect(c.degenerate).toBe(0);
+      expect(c.selfIntersectionChecked).toBe(true);
+      expect(c.selfIntersections).toBe(0);
+      expect(Math.abs(c.volume - vol(r)) / vol(r)).toBeLessThan(0.01);
+      for (const binary of [true, false]) {
+        const back = checkMesh(readSTL(writeSTL(mesh, { binary, scale: 1, name: "test" })));
+        expect(back.triangles).toBe(c.triangles);
+        expect(back.closed).toBe(true);
+        expect(Math.abs(back.volume - c.volume) / c.volume).toBeLessThan(1e-5);
+      }
+    }, 60000);
+  }
+  it("Netzprüfung erkennt Löcher und falsche Normalen", () => {
+    const tet = { vertices: [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1], triangles: [0, 2, 1, 0, 1, 3, 1, 2, 3, 0, 3, 2] };
+    expect(checkMesh(tet).ok).toBe(true);
+    expect(checkMesh({ ...tet, triangles: tet.triangles.slice(0, 9) }).boundaryEdges).toBe(3);
+    const flipped = [...tet.triangles]; [flipped[0], flipped[1]] = [flipped[1], flipped[0]];
+    expect(checkMesh({ ...tet, triangles: flipped }).flippedEdges).toBeGreaterThan(0);
+  });
+  it("STEP: exakter Körper, wieder eingelesen gleiches Volumen und gültig", async () => {
+    const m = emptyModel3D("extrude");
+    const r = run(grundplatte(), m);
+    const blob = r.shape!.blobSTEP();
+    const txt = await blob.text();
+    expect(txt).toContain("CYLINDRICAL_SURFACE");
+    expect(txt).toMatch(/AP242|AUTOMOTIVE_DESIGN|AP214/);
+    const back = await importSTEP(blob);
+    expect(isValidSolid(back as never)).toBe(true);
+    expect(measureShapeVolumeProperties(back as never).volume).toBeCloseTo(vol(r), 2);
+  }, 60000);
+});
+
+describe("Verrundung/Fase: nur echte Kanten", () => {
+  const fil = (edges: "vertical" | "top", r: string) => {
+    const m = emptyModel3D("extrude");
+    const f = makeFeature("fillet", 1) as Extract<Model3D["features"][number], { type: "fillet" }>;
+    f.radius = r; f.edges = edges;
+    m.features.push(f);
+    return m;
+  };
+  it("Platte mit R5-Ecken: senkrecht keine scharfen Kanten → verständliche Meldung", () => {
+    const r = run(grundplatte(), fil("vertical", "2"));
+    expect(r.status[1].ok).toBe(false);
+    expect(r.status[1].message).toContain("Keine passenden scharfen Kanten");
+  });
+  it("Oberkanten R1 inkl. Bohrungsränder: gültig, Volumen kleiner", () => {
+    const base = vol(run(grundplatte(), emptyModel3D("extrude")));
+    const r = run(grundplatte(), fil("top", "1"));
+    expect(r.status[1].ok).toBe(true);
+    expect(r.status[1].message).toMatch(/\d+ Kanten/);
+    expect(vol(r)).toBeLessThan(base);
+  });
+  it("zu großer Radius: Meldung ohne Kern-Fachbegriffe", () => {
+    const r = run(grundplatte(), fil("top", "40"));
+    expect(r.status[1].ok).toBe(false);
+    expect(r.status[1].message).not.toMatch(/WebAssembly|object/);
+  });
+});

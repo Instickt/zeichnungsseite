@@ -1,0 +1,195 @@
+/**
+ * Übergabe der 2D-Konstruktion an den 3D-Kern: aus dem Projekt wird eine reine Datenbeschreibung
+ * des Grundkörpers (serialisierbar, für den Hintergrund-Thread). Fehlende Angaben werden gemeldet
+ * und NICHT ergänzt: dann entsteht kein Körper bzw. das betroffene Element fehlt mit Hinweis.
+ */
+import { outerContour, referencePoint, threadNominal } from "../measure";
+import { notchRect, partBox, stepRect } from "../notch";
+import { placeSegments, shaftComplete } from "../shaft";
+import { holeCenters, flatX } from "../disc";
+import type { Hole, Notch, PlateStep, Project, Slot } from "../model";
+import type { Point } from "../viewport";
+
+export interface HoleSpec {
+  x: number; y: number;
+  /** Bohrungsdurchmesser (bei Gewinde: Kernloch) */
+  d: number;
+  through: boolean;
+  depth: number | null;
+  /** Flachsenkung */
+  cb: { d: number; depth: number } | null;
+  /** Kegelsenkung: Durchmesser an der Oberfläche und ganzer Senkwinkel */
+  cs: { d: number; angle: number } | null;
+  thread: string;
+  /** von welcher Seite gebohrt wird (Scheibe/Platte: Oberseite) */
+  label: string;
+}
+export type ProfileSeg = { k: "line"; x: number; y: number } | { k: "arc"; x: number; y: number; mx: number; my: number };
+export interface BoreSpec { side: "left" | "right"; d: number; depth: number | null; through: boolean; sinkFlat: { d: number; depth: number } | null; sinkCone: { d: number; angle: number } | null; thread: string }
+
+export type BaseSpec =
+  | {
+      kind: "plate"; t: number; ref: Point;
+      points: Point[]; corners: ({ type: "chamfer" | "radius"; size: number } | null)[];
+      holes: HoleSpec[];
+      slots: { start: Point; end: Point; width: number; depth: number | null }[];
+      cuts: { x0: number; y0: number; x1: number; y1: number; depth: number | null; label: string }[];
+    }
+  | { kind: "shaft"; start: Point; profile: ProfileSeg[]; length: number; maxR: number; bores: BoreSpec[] }
+  | {
+      kind: "disc"; t: number; R: number;
+      edgeTop: { type: "chamfer" | "radius"; size: number } | null; edgeBottom: { type: "chamfer" | "radius"; size: number } | null;
+      bore: { r: number; keyway: { w: number; top: number } | null; edgeTop: { type: "chamfer" | "radius"; size: number } | null; edgeBottom: { type: "chamfer" | "radius"; size: number } | null; thread: string } | null;
+      flats: { right: number | null; left: number | null };
+      steps: { side: "top" | "bottom"; ri: number; ro: number; depth: number }[];
+      holes: HoleSpec[];
+    }
+  | { kind: "missing" };
+
+export interface BaseResult { spec: BaseSpec; missing: string[]; warnings: string[] }
+
+const f = (n: number) => String(Math.round(n * 1000) / 1000).replace(".", ",");
+
+export function baseFromProject(p: Project): BaseResult {
+  if (p.part === "shaft") return shaftBase(p);
+  if (p.part === "disc") return discBase(p);
+  return plateBase(p);
+}
+
+function plateBase(p: Project): BaseResult {
+  const missing: string[] = [], warnings: string[] = [];
+  const oc = outerContour(p);
+  const t = p.meta.thickness;
+  if (!oc) missing.push("Geschlossene Außenkontur fehlt (in 2D zeichnen).");
+  if (t === null || !(t > 0)) missing.push("Materialstärke (Dicke) fehlt.");
+  if (!oc || t === null || !(t > 0)) return { spec: { kind: "missing" }, missing, warnings };
+  const corners = oc.points.map((_, i) => {
+    const c = oc.corners?.[i];
+    if (!c) return null;
+    if (c.size === null) { warnings.push(`Ecke E${i + 1}: ${c.type === "radius" ? "Radius" : "Fase"} ohne Maß – im 3D-Modell scharfkantig.`); return null; }
+    return { type: c.type, size: c.size };
+  });
+  const box = partBox(oc);
+  const holes: HoleSpec[] = [];
+  p.shapes.filter((s): s is Hole => s.kind === "hole" && s.origin === "user").forEach((h, i) => {
+    if (h.depthType === "blind" && h.depth === null) { warnings.push(`Bohrung ${i + 1}: Tiefe fehlt – im 3D-Modell nicht gebohrt.`); return; }
+    const cb = h.counterbore && h.counterbore.diameter && h.counterbore.depth ? { d: h.counterbore.diameter, depth: h.counterbore.depth } : null;
+    if (h.counterbore && !cb) warnings.push(`Bohrung ${i + 1}: Senkung ohne vollständige Maße – nicht modelliert.`);
+    holes.push({ x: h.center.x, y: h.center.y, d: h.diameter, through: h.depthType === "through", depth: h.depth, cb, cs: null, thread: h.thread?.designation ?? "", label: `Bohrung ${i + 1}` });
+  });
+  const slots = p.shapes.filter((s): s is Slot => s.kind === "slot" && s.origin === "user").flatMap((s, i) => {
+    if (s.depthType === "blind" && s.depth === null) { warnings.push(`Nut ${i + 1}: Tiefe fehlt – im 3D-Modell nicht ausgeschnitten.`); return []; }
+    return [{ start: s.start, end: s.end, width: s.width, depth: s.depthType === "blind" ? s.depth : null }];
+  });
+  const cuts: Extract<BaseSpec, { kind: "plate" }>["cuts"] = [];
+  p.shapes.filter((s): s is Notch => s.kind === "notch").forEach((n, i) => {
+    if (n.depthType === "blind" && n.depth === null) { warnings.push(`Offene Nut ${i + 1}: Tiefe fehlt – nicht ausgeschnitten.`); return; }
+    cuts.push({ ...notchRect(box, n, 1), depth: n.depthType === "blind" ? n.depth : null, label: `Offene Nut ${i + 1}` });
+  });
+  p.shapes.filter((s): s is PlateStep => s.kind === "step").forEach((st, i) => {
+    if (st.depth === null) { warnings.push(`Absatz ${i + 1}: Tiefe fehlt – nicht abgesetzt.`); return; }
+    const r = stepRect(box, st);
+    cuts.push({ x0: r.x0 - 1, y0: r.y0 - 1, x1: r.x1 + 1, y1: r.y1 + 1, depth: st.depth, label: `Absatz ${i + 1}` });
+    // innen bündig: nur über den Rand hinaus verlängern
+    const c = cuts[cuts.length - 1];
+    if (st.side === "bottom") c.y1 = r.y1; if (st.side === "top") c.y0 = r.y0;
+    if (st.side === "left") c.x1 = r.x1; if (st.side === "right") c.x0 = r.x0;
+  });
+  return { spec: { kind: "plate", t, ref: referencePoint(p), points: oc.points, corners, holes, slots, cuts }, missing, warnings };
+}
+
+function shaftBase(p: Project): BaseResult {
+  const missing: string[] = [], warnings: string[] = [];
+  const sh = p.shaft;
+  if (!sh.segments.length || !shaftComplete(sh)) {
+    missing.push("Welle: Durchmesser und Länge aller Absätze eintragen.");
+    return { spec: { kind: "missing" }, missing, warnings };
+  }
+  const placed = placeSegments(sh);
+  const profile: ProfileSeg[] = [];
+  for (const s of placed) {
+    if (s.cl > 0 && s.tl === "radius") {
+      profile.push({ k: "line", x: s.x0, y: s.r - s.cl });
+      const a = (3 * Math.PI) / 4; // Mitte des Viertelkreises
+      profile.push({ k: "arc", x: s.x0 + s.cl, y: s.r, mx: s.x0 + s.cl + s.cl * Math.cos(a), my: s.r - s.cl + s.cl * Math.sin(a) });
+    } else if (s.cl > 0) profile.push({ k: "line", x: s.x0, y: s.r - s.cl }, { k: "line", x: s.x0 + s.cl, y: s.r });
+    else profile.push({ k: "line", x: s.x0, y: s.r });
+    if (s.cr > 0 && s.tr === "radius") {
+      profile.push({ k: "line", x: s.x1 - s.cr, y: s.r });
+      const a = Math.PI / 4;
+      profile.push({ k: "arc", x: s.x1, y: s.r - s.cr, mx: s.x1 - s.cr + s.cr * Math.cos(a), my: s.r - s.cr + s.cr * Math.sin(a) });
+    } else if (s.cr > 0) profile.push({ k: "line", x: s.x1 - s.cr, y: s.r }, { k: "line", x: s.x1, y: s.r - s.cr });
+    else profile.push({ k: "line", x: s.x1, y: s.r });
+  }
+  const L = placed[placed.length - 1].x1;
+  profile.push({ k: "line", x: L, y: 0 });
+  // doppelte Punkte (z. B. gleicher Durchmesser an der Stoßstelle) entfernen
+  const clean: ProfileSeg[] = [];
+  let last = { x: 0, y: 0 };
+  for (const s of profile) {
+    if (Math.abs(s.x - last.x) < 1e-9 && Math.abs(s.y - last.y) < 1e-9) continue;
+    clean.push(s); last = { x: s.x, y: s.y };
+  }
+  const bores: BoreSpec[] = [];
+  (sh.bores ?? []).forEach((b, i) => {
+    if (b.diameter === null || (!b.through && b.depth === null)) { warnings.push(`Innenbohrung ${i + 1}: Durchmesser oder Tiefe fehlt – nicht gebohrt.`); return; }
+    const sk = b.sink;
+    bores.push({
+      side: b.side, d: b.diameter, depth: b.depth, through: b.through,
+      sinkFlat: sk?.type === "flat" && sk.diameter && sk.depth ? { d: sk.diameter, depth: sk.depth } : null,
+      sinkCone: sk?.type === "cone" && sk.diameter && sk.angle ? { d: sk.diameter, angle: sk.angle } : null,
+      thread: b.thread?.designation ?? "",
+    });
+  });
+  return { spec: { kind: "shaft", start: { x: 0, y: 0 }, profile: clean, length: L, maxR: Math.max(...placed.map((s) => s.r)), bores }, missing, warnings };
+}
+
+function discBase(p: Project): BaseResult {
+  const missing: string[] = [], warnings: string[] = [];
+  const d = p.disc;
+  const t = p.meta.thickness;
+  if (d.outerDiameter === null) missing.push("Scheibe: Außendurchmesser fehlt.");
+  if (t === null || !(t > 0)) missing.push("Scheibe: Dicke fehlt.");
+  if (d.outerDiameter === null || t === null || !(t > 0)) return { spec: { kind: "missing" }, missing, warnings };
+  const edge = (e: { type: "chamfer" | "radius"; size: number | null }) => (e.size ? { type: e.type, size: e.size } : null);
+  let bore: Extract<BaseSpec, { kind: "disc" }>["bore"] = null;
+  if (d.bore) {
+    if (d.bore.diameter === null) warnings.push("Mittelbohrung: Durchmesser fehlt – nicht gebohrt.");
+    else {
+      const kw = d.bore.keyway;
+      const keyway = kw && kw.width && kw.hubDim && kw.width < d.bore.diameter && kw.hubDim > d.bore.diameter ? { w: kw.width, top: kw.hubDim - d.bore.diameter / 2 } : null;
+      if (kw && !keyway) warnings.push("Passfedernut: Maße fehlen oder passen nicht – nicht modelliert.");
+      bore = { r: d.bore.diameter / 2, keyway, edgeTop: edge(d.bore.edgeTop), edgeBottom: edge(d.bore.edgeBottom), thread: d.bore.thread?.designation ?? "" };
+    }
+  }
+  const holes: HoleSpec[] = [];
+  d.holeCircles.forEach((hc, i) => {
+    const centers = holeCenters(hc);
+    if (!centers.length || hc.diameter === null) { warnings.push(`Lochkreis ${i + 1}: Angaben fehlen – nicht gebohrt.`); return; }
+    if (hc.depthType === "blind" && hc.depth === null) { warnings.push(`Lochkreis ${i + 1}: Tiefe fehlt – nicht gebohrt.`); return; }
+    const sk = hc.sink;
+    for (const c of centers) holes.push({
+      x: c.x, y: c.y, d: hc.diameter, through: hc.depthType === "through", depth: hc.depth,
+      cb: sk?.type === "flat" && sk.diameter && sk.depth ? { d: sk.diameter, depth: sk.depth } : null,
+      cs: sk?.type === "cone" && sk.diameter && sk.angle ? { d: sk.diameter, angle: sk.angle } : null,
+      thread: hc.thread?.designation ?? "", label: `Lochkreis ${i + 1}`,
+    });
+  });
+  const steps = d.steps.flatMap((s, i) => {
+    if (s.inner === null || s.outer === null || s.depth === null) { warnings.push(`Absatz ${i + 1}: Angaben fehlen – nicht abgesetzt.`); return []; }
+    return [{ side: s.side, ri: s.inner / 2, ro: s.outer / 2, depth: s.depth }];
+  });
+  return { spec: { kind: "disc", t, R: d.outerDiameter / 2, edgeTop: edge(d.edgeTop), edgeBottom: edge(d.edgeBottom), bore, flats: flatX(d), steps, holes }, missing, warnings };
+}
+
+/** Kurzbeschreibung des Grundkörpers für den Konstruktionsbaum. */
+export function baseSummary(spec: BaseSpec): string {
+  if (spec.kind === "plate") {
+    const xs = spec.points.map((q) => q.x), ys = spec.points.map((q) => q.y);
+    return `Platte ${f(Math.max(...xs) - Math.min(...xs))} × ${f(Math.max(...ys) - Math.min(...ys))} × ${f(spec.t)} mm, ${spec.holes.length} Bohrung(en)`;
+  }
+  if (spec.kind === "shaft") return `Welle L ${f(spec.length)} mm, größter Ø ${f(spec.maxR * 2)} mm`;
+  if (spec.kind === "disc") return `Scheibe Ø ${f(spec.R * 2)} × ${f(spec.t)} mm, ${spec.holes.length} Bohrung(en)`;
+  return "Angaben fehlen";
+}
+export { threadNominal };

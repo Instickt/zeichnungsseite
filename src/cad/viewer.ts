@@ -1,0 +1,324 @@
+/**
+ * 3D-Arbeitsfläche (Darstellung mit three.js). Zeigt nur das Netz, das der CAD-Kern liefert –
+ * die exakte Geometrie bleibt im Kern. Bedienung: linke Maustaste drehen, rechte/mittlere
+ * verschieben, Mausrad zoomen; am Handy ein Finger drehen, zwei Finger zoomen/verschieben.
+ */
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+export type DisplayMode = "shaded-edges" | "shaded" | "wire" | "transparent" | "hidden";
+export type ViewName = "front" | "back" | "top" | "bottom" | "left" | "right" | "iso";
+export const VIEW_LABEL: Record<ViewName, string> = { front: "Vorderansicht", back: "Rückansicht", top: "Draufsicht", bottom: "Unteransicht", left: "Linksansicht", right: "Rechtsansicht", iso: "Isometrie" };
+/** Blickrichtung (vom Betrachter zum Modell) je Ansicht; z = oben. */
+const VIEW_DIR: Record<ViewName, [number, number, number]> = {
+  front: [0, 1, 0], back: [0, -1, 0], top: [0, 0, -1], bottom: [0, 0, 1], left: [1, 0, 0], right: [-1, 0, 0], iso: [-1, 1, -1],
+};
+
+export interface MeshData { vertices: Float32Array; normals: Float32Array; triangles: Uint32Array; faceGroups: { start: number; count: number; faceId: number }[] }
+export interface EdgeData { lines: Float32Array; edgeGroups: { start: number; count: number; edgeId: number }[] }
+
+export class Viewer3D {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly scene = new THREE.Scene();
+  readonly camera: THREE.OrthographicCamera;
+  readonly controls: OrbitControls;
+  private model = new THREE.Group();
+  private meshObj: THREE.Mesh | null = null;
+  private edgeObj: THREE.LineSegments | null = null;
+  private hiddenEdgeObj: THREE.LineSegments | null = null;
+  private highlight: THREE.Mesh | null = null;
+  private grid: THREE.GridHelper;
+  private axes: THREE.AxesHelper;
+  private ground: THREE.Mesh;
+  private sun: THREE.DirectionalLight;
+  private cubeScene = new THREE.Scene();
+  private cubeCam = new THREE.OrthographicCamera(-1.6, 1.6, 1.6, -1.6, 0.1, 10);
+  private cube: THREE.Mesh;
+  /** Schnittebene; ohne Schnitt weit außerhalb (schneidet nichts ab). */
+  private clip = new THREE.Plane(new THREE.Vector3(0, 0, -1), 1e9);
+  private clipOn = false;
+  private size = 100;
+  private faceGroups: MeshData["faceGroups"] = [];
+  mode: DisplayMode = "shaded-edges";
+  selectedFace: number | null = null;
+  onPickFace: (faceId: number | null, point: THREE.Vector3 | null, normal: THREE.Vector3 | null) => void = () => {};
+  onViewChange: () => void = () => {};
+
+  constructor(private host: HTMLElement) {
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.localClippingEnabled = true;
+    this.renderer.autoClear = false;
+    this.renderer.domElement.className = "viewer3d-canvas";
+    host.append(this.renderer.domElement);
+    this.scene.background = new THREE.Color(0x2a2f36);
+    this.camera = new THREE.OrthographicCamera(-100, 100, 100, -100, -100000, 100000);
+    this.camera.up.set(0, 0, 1);
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls.enableDamping = false;
+    this.controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN };
+    this.controls.addEventListener("change", () => { this.render(); this.onViewChange(); });
+    // Licht: dezent, von oben vorn links
+    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x3a3f46, 1.1));
+    this.sun = new THREE.DirectionalLight(0xffffff, 1.6);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.bias = -0.0005;
+    this.scene.add(this.sun, this.sun.target);
+    this.grid = new THREE.GridHelper(1000, 100, 0x55606c, 0x3a414a);
+    this.grid.rotation.x = Math.PI / 2;
+    this.axes = new THREE.AxesHelper(30);
+    this.ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMaterial({ opacity: 0.25 }));
+    this.ground.receiveShadow = true;
+    this.scene.add(this.grid, this.axes, this.ground, this.model);
+    // Ansichtswürfel
+    this.cube = makeViewCube();
+    this.cubeScene.add(this.cube, new THREE.AmbientLight(0xffffff, 2.2));
+    this.cubeScene.add(new THREE.AxesHelper(1.25).translateX(-0.5).translateY(-0.5).translateZ(-0.5));
+    this.bindPointer();
+    new ResizeObserver(() => this.resize()).observe(host);
+    this.resize();
+    this.setView("iso");
+  }
+
+  dispose(): void { this.renderer.dispose(); this.renderer.domElement.remove(); }
+
+  resize(): void {
+    const r = this.host.getBoundingClientRect();
+    const w = Math.max(1, r.width), h = Math.max(1, r.height);
+    this.renderer.setSize(w, h, false);
+    this.renderer.domElement.style.width = w + "px";
+    this.renderer.domElement.style.height = h + "px";
+    const half = this.camera.top;
+    const aspect = w / h;
+    this.camera.left = -half * aspect; this.camera.right = half * aspect;
+    this.camera.updateProjectionMatrix();
+    this.render();
+  }
+
+  setGrid(on: boolean): void { this.grid.visible = on; this.render(); }
+  setAxes(on: boolean): void { this.axes.visible = on; this.render(); }
+
+  /** Neues Netz vom Kern übernehmen. `fit` = Ansicht einpassen. */
+  setModel(mesh: MeshData | null, edges: EdgeData | null, fit: boolean): void {
+    this.model.clear();
+    this.meshObj = this.edgeObj = this.hiddenEdgeObj = this.highlight = null;
+    this.faceGroups = mesh?.faceGroups ?? [];
+    if (mesh) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.BufferAttribute(mesh.vertices, 3));
+      g.setAttribute("normal", new THREE.BufferAttribute(mesh.normals, 3));
+      g.setIndex(new THREE.BufferAttribute(mesh.triangles, 1));
+      g.computeBoundingBox();
+      this.meshObj = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0xb8c2cc, metalness: 0.15, roughness: 0.55, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, clippingPlanes: [this.clip] }));
+      this.meshObj.castShadow = true;
+      this.meshObj.receiveShadow = false; // kein Eigenschatten (vermeidet Streifen auf den Flächen)
+      this.model.add(this.meshObj);
+    }
+    if (edges) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.BufferAttribute(edges.lines, 3));
+      this.edgeObj = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x111418, clippingPlanes: [this.clip] }));
+      this.hiddenEdgeObj = new THREE.LineSegments(g, new THREE.LineDashedMaterial({ color: 0x9aa4ae, dashSize: 2, gapSize: 1.5, depthFunc: THREE.GreaterDepth, depthWrite: false, clippingPlanes: [this.clip] }));
+      this.hiddenEdgeObj.computeLineDistances();
+      this.model.add(this.edgeObj, this.hiddenEdgeObj);
+    }
+    this.applyMode();
+    const bb = this.bounds();
+    if (bb) {
+      const s = bb.getSize(new THREE.Vector3());
+      this.size = Math.max(s.x, s.y, s.z, 1);
+      const c = bb.getCenter(new THREE.Vector3());
+      this.ground.position.set(c.x, c.y, bb.min.z - 0.01);
+      this.ground.scale.set(this.size * 4, this.size * 4, 1);
+      this.sun.position.set(c.x - this.size, c.y - this.size * 1.5, c.z + this.size * 3);
+      this.sun.target.position.copy(c);
+      const sc = this.sun.shadow.camera;
+      sc.left = sc.bottom = -this.size * 2; sc.right = sc.top = this.size * 2; sc.near = 0.1; sc.far = this.size * 10;
+      sc.updateProjectionMatrix();
+      this.axes.scale.setScalar(Math.max(this.size * 0.25, 5) / 30);
+    }
+    if (fit) this.fit();
+    if (this.selectedFace !== null) this.selectFace(this.selectedFace);
+    this.render();
+  }
+
+  bounds(): THREE.Box3 | null {
+    if (!this.meshObj) return null;
+    return new THREE.Box3().setFromObject(this.meshObj);
+  }
+
+  setMode(m: DisplayMode): void { this.mode = m; this.applyMode(); this.render(); }
+
+  private applyMode(): void {
+    const mat = this.meshObj?.material as THREE.MeshStandardMaterial | undefined;
+    if (mat) {
+      mat.wireframe = this.mode === "wire";
+      mat.transparent = this.mode === "transparent" || this.mode === "hidden";
+      mat.opacity = this.mode === "transparent" ? 0.35 : this.mode === "hidden" ? 0.12 : 1;
+      mat.depthWrite = !mat.transparent;
+      mat.visible = true;
+      if (this.mode === "hidden") { mat.depthWrite = true; mat.colorWrite = false; } else mat.colorWrite = true;
+      mat.needsUpdate = true;
+    }
+    if (this.edgeObj) this.edgeObj.visible = this.mode !== "shaded" && this.mode !== "wire";
+    if (this.hiddenEdgeObj) this.hiddenEdgeObj.visible = this.mode === "hidden";
+  }
+
+  /** Dynamischer Schnitt: Ebene senkrecht zu x, y oder z an Position `pos` (0…1 über den Körper). */
+  setSection(axis: "x" | "y" | "z" | null, pos = 0.5, flip = false): void {
+    const bb = this.bounds();
+    this.clipOn = !!axis && !!bb;
+    if (!axis || !bb) { this.clip.set(new THREE.Vector3(0, 0, -1), 1e9); this.render(); return; }
+    const n = new THREE.Vector3(axis === "x" ? -1 : 0, axis === "y" ? -1 : 0, axis === "z" ? -1 : 0);
+    if (flip) n.negate();
+    const lo = bb.min[axis], hi = bb.max[axis];
+    const at = lo + (hi - lo) * pos;
+    this.clip.set(n, -n.dot(new THREE.Vector3(axis === "x" ? at : 0, axis === "y" ? at : 0, axis === "z" ? at : 0)));
+    this.render();
+  }
+  get sectionActive(): boolean { return this.clipOn; }
+
+  setView(v: ViewName): void {
+    const d = new THREE.Vector3(...VIEW_DIR[v]).normalize();
+    const bb = this.bounds();
+    const c = bb ? bb.getCenter(new THREE.Vector3()) : new THREE.Vector3();
+    this.controls.target.copy(c);
+    this.camera.position.copy(c).addScaledVector(d, -this.size * 4);
+    this.camera.up.set(0, 0, 1);
+    if (v === "top" || v === "bottom") this.camera.up.set(0, 1, 0);
+    this.camera.lookAt(c);
+    this.controls.update();
+    this.fit(false);
+  }
+
+  /** Alles anzeigen. */
+  fit(keepDir = true): void {
+    const bb = this.bounds();
+    if (!bb) { this.render(); return; }
+    const c = bb.getCenter(new THREE.Vector3());
+    if (keepDir) {
+      const d = new THREE.Vector3().subVectors(this.camera.position, this.controls.target).normalize();
+      this.controls.target.copy(c);
+      this.camera.position.copy(c).addScaledVector(d, this.size * 4);
+    }
+    const r = bb.getSize(new THREE.Vector3()).length() / 2;
+    const host = this.host.getBoundingClientRect();
+    const aspect = Math.max(host.width, 1) / Math.max(host.height, 1);
+    const half = r * 1.15;
+    this.camera.top = half; this.camera.bottom = -half;
+    this.camera.left = -half * aspect; this.camera.right = half * aspect;
+    this.camera.zoom = 1;
+    this.camera.updateProjectionMatrix();
+    this.controls.update();
+    this.render();
+  }
+
+  zoomBy(f: number): void { this.camera.zoom *= f; this.camera.updateProjectionMatrix(); this.render(); }
+
+  /** Fläche hervorheben (faceId aus dem Kern). */
+  selectFace(faceId: number | null): void {
+    this.selectedFace = faceId;
+    if (this.highlight) { this.model.remove(this.highlight); this.highlight = null; }
+    const grp = faceId === null ? null : this.faceGroups.find((g) => g.faceId === faceId);
+    if (grp && this.meshObj) {
+      const src = this.meshObj.geometry;
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", src.getAttribute("position"));
+      g.setAttribute("normal", src.getAttribute("normal"));
+      const idx = (src.getIndex()!.array as Uint32Array).slice(grp.start, grp.start + grp.count);
+      g.setIndex(new THREE.BufferAttribute(idx, 1));
+      this.highlight = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x3d8bfd, transparent: true, opacity: 0.55, depthTest: true, polygonOffset: true, polygonOffsetFactor: -1, clippingPlanes: [this.clip] }));
+      this.model.add(this.highlight);
+    }
+    this.render();
+  }
+
+  private bindPointer(): void {
+    const el = this.renderer.domElement;
+    let down: { x: number; y: number } | null = null;
+    el.addEventListener("pointerdown", (e) => { down = { x: e.clientX, y: e.clientY }; });
+    el.addEventListener("pointerup", (e) => {
+      if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4 || e.button !== 0) { down = null; return; }
+      down = null;
+      const r = el.getBoundingClientRect();
+      // Klick in den Ansichtswürfel?
+      const cs = this.cubeSize();
+      const lx = e.clientX - r.left, ly = e.clientY - r.top;
+      if (lx > r.width - cs - 10 && ly < cs + 10) {
+        const ndc = new THREE.Vector2(((lx - (r.width - cs - 10)) / cs) * 2 - 1, -(((ly - 10) / cs) * 2 - 1));
+        const ray = new THREE.Raycaster();
+        ray.setFromCamera(ndc, this.cubeCam);
+        const hit = ray.intersectObject(this.cube)[0];
+        if (hit?.face) {
+          const n = hit.face.normal;
+          const v: ViewName = n.x > 0.5 ? "right" : n.x < -0.5 ? "left" : n.y > 0.5 ? "back" : n.y < -0.5 ? "front" : n.z > 0.5 ? "top" : "bottom";
+          this.setView(v);
+        }
+        return;
+      }
+      const ndc = new THREE.Vector2((lx / r.width) * 2 - 1, -(ly / r.height) * 2 + 1);
+      this.pick(ndc);
+    });
+  }
+
+  /** Fläche unter dem Zeiger bestimmen (Bildschirmkoordinaten −1…1). */
+  pick(ndc: THREE.Vector2): void {
+    if (!this.meshObj) return;
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(ndc, this.camera);
+    const hits = ray.intersectObject(this.meshObj).filter((h) => !this.clipOn || this.clip.distanceToPoint(h.point) >= 0);
+    const hit = hits[0];
+    if (!hit || hit.faceIndex === undefined || hit.faceIndex === null) { this.selectFace(null); this.onPickFace(null, null, null); return; }
+    const tri = hit.faceIndex * 3;
+    const grp = this.faceGroups.find((g) => tri >= g.start && tri < g.start + g.count);
+    const fid = grp ? grp.faceId : null;
+    this.selectFace(fid);
+    this.onPickFace(fid, hit.point.clone(), hit.face ? hit.face.normal.clone() : null);
+  }
+
+  private cubeSize(): number { return Math.min(110, Math.max(70, this.host.getBoundingClientRect().width * 0.12)); }
+
+  render(): void {
+    const r = this.renderer;
+    const size = r.getSize(new THREE.Vector2());
+    r.setScissorTest(false);
+    r.setViewport(0, 0, size.x, size.y);
+    r.clear();
+    r.render(this.scene, this.camera);
+    // Ansichtswürfel oben rechts, dreht mit der Kamera
+    const cs = this.cubeSize();
+    const dir = new THREE.Vector3().subVectors(this.camera.position, this.controls.target).normalize();
+    this.cubeCam.position.copy(dir.multiplyScalar(4));
+    this.cubeCam.up.copy(this.camera.up);
+    this.cubeCam.lookAt(0, 0, 0);
+    r.setScissorTest(true);
+    r.setScissor(size.x - cs - 10, size.y - cs - 10, cs, cs);
+    r.setViewport(size.x - cs - 10, size.y - cs - 10, cs, cs);
+    r.clearDepth();
+    r.render(this.cubeScene, this.cubeCam);
+    r.setScissorTest(false);
+  }
+}
+
+/** Würfel mit beschrifteten Seiten (eigene Gestaltung). */
+function makeViewCube(): THREE.Mesh {
+  const labels: [string, string][] = [["RECHTS", "#3d5a80"], ["LINKS", "#3d5a80"], ["HINTEN", "#4a6a4a"], ["VORNE", "#4a6a4a"], ["OBEN", "#6a4a4a"], ["UNTEN", "#6a4a4a"]];
+  const mats = labels.map(([t, col]) => {
+    const c = document.createElement("canvas");
+    c.width = c.height = 128;
+    const g = c.getContext("2d")!;
+    g.fillStyle = "#dfe5ec"; g.fillRect(0, 0, 128, 128);
+    g.strokeStyle = col; g.lineWidth = 8; g.strokeRect(4, 4, 120, 120);
+    g.fillStyle = "#1f2328"; g.font = "bold 22px Arial, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText(t, 64, 64);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return new THREE.MeshBasicMaterial({ map: tex });
+  });
+  // BoxGeometry-Reihenfolge: +x, −x, +y, −y, +z, −z; Beschriftung der Ober-/Unterseite passend drehen
+  const geo = new THREE.BoxGeometry(1.6, 1.6, 1.6);
+  return new THREE.Mesh(geo, mats);
+}

@@ -16,6 +16,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
+    "@types/three": "^0.187.0",
     "playwright-core": "^1.66.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.2",
@@ -24,6 +25,9 @@
   "dependencies": {
     "jspdf": "^4.2.1",
     "pdfjs-dist": "^6.5.438",
-    "polygon-clipping": "^0.15.7"
+    "polygon-clipping": "^0.15.7",
+    "replicad": "^1.2.2",
+    "replicad-opencascadejs": "^1.2.1",
+    "three": "^0.187.0"
   }
 }

@@ -9,7 +9,10 @@ import { Panel } from "./panel";
 import { SheetDialog, todayIso } from "./sheetDialog";
 import { exportDrawing } from "./exporter";
 import { loadWatermark, watermarkSvg, type Watermark } from "./watermark";
-import { autosave, clearAutosave, loadAutosave, parseProject, projectFilename, serializeProject, ProjectFileError } from "./storage";
+import { autosave, clearAutosave, loadAutosave, parseHistory, parseProject, projectFilename, serializeBkbcadx, serializeProject, ProjectFileError } from "./storage";
+import type { Workspace3D } from "./cad/ws3d";
+import type { DisplayMode, ViewName } from "./cad/viewer";
+import type { Feature3D } from "./cad/model3d";
 import { emptyProject, makeShaftSegment } from "./model";
 import { placeSegments } from "./shaft";
 import { discSection, sectionOffset } from "./disc";
@@ -369,6 +372,8 @@ window.addEventListener("keydown", (ev) => {
   if (target.matches("input, select, textarea")) return;
   const mod = ev.ctrlKey || ev.metaKey;
   const key = ev.key.toLowerCase();
+  // im 3D-Bereich gelten nur Rückgängig/Wiederholen; die 2D-Werkzeugtasten sind dort aus
+  if (document.body.classList.contains("mode-3d") && !(mod && (key === "z" || key === "y"))) return;
   if (mod && key === "z" && !ev.shiftKey) { ev.preventDefault(); editor.undo(); }
   else if (mod && (key === "y" || (key === "z" && ev.shiftKey))) { ev.preventDefault(); editor.redo(); }
   else if (mod && key === "g" && editor.project.part === "plate") { ev.preventDefault(); if (ev.shiftKey) ungroupSelection(); else groupSelection(); }
@@ -443,8 +448,9 @@ fileInput.addEventListener("change", async () => {
   if (!f) return;
   if (f.size > 20 * 1024 * 1024) return toast("Die Datei ist zu groß für eine Projektdatei (über 20 MB).", "error");
   try {
-    const p = parseProject(await f.text());
-    editor.load(p);
+    const text = await f.text();
+    const p = parseProject(text);
+    editor.load(p, parseHistory(text));
     savedSnapshot = serializeProject(editor.project);
     updateSavedStatus();
     fitAll();
@@ -491,7 +497,7 @@ const docTitle = $("doc-title");
 const statusAids = $("status-aids");
 function updateChrome() {
   const p = editor.project;
-  docTitle.textContent = `${p.meta.title.trim() || "Unbenannt"} — ${p.part === "shaft" ? "Welle" : p.part === "disc" ? "Scheibe" : "Platte"} (2D)`;
+  docTitle.textContent = `${p.meta.title.trim() || "Unbenannt"} — ${p.part === "shaft" ? "Welle" : p.part === "disc" ? "Scheibe" : "Platte"} (${document.body.classList.contains("mode-3d") ? "3D" : "2D"})`;
   const on = (id: string) => ($<HTMLInputElement>(id).checked ? "ein" : "aus");
   statusAids.textContent = `Raster ${on("chk-grid")} · Fang ${on("chk-snap")} · Einheit ${unit}`;
 }
@@ -505,5 +511,88 @@ fitAll();
 panel.render();
 updateSavedStatus();
 
+// ---------- 3D-Modell (läuft komplett im Browser, CAD-Kern als WebAssembly) ----------
+function saveBkbcadx() {
+  try {
+    const text = serializeBkbcadx(editor.project, editor.log);
+    const name = projectFilename(editor.project).replace(/\.zeichnung\.json$/, "") + ".bkbcadx";
+    download(name, new Blob([text], { type: "application/json" }));
+    savedSnapshot = serializeProject(editor.project);
+    updateSavedStatus();
+    toast(`Projekt als „${name}“ gespeichert (Download-Ordner).`);
+  } catch {
+    toast("Speichern fehlgeschlagen. Bitte erneut versuchen.", "error");
+  }
+}
+// Der 3D-Teil (three.js, CAD-Kern) wird erst beim ersten Öffnen geladen – die 2D-Seite bleibt schlank.
+let ws3d: Workspace3D | null = null;
+let ws3dLoading: Promise<Workspace3D> | null = null;
+function get3D(): Promise<Workspace3D> {
+  ws3dLoading ??= import("./cad/ws3d").then(({ Workspace3D }) => (ws3d = new Workspace3D($("ws3d"), {
+    editor, toast, download, saveBkbcadx,
+    getWatermark: () => watermark,
+    show2D: () => $("tab-start").click(),
+    showSheet: () => { $("tab-start").click(); sheetDialog.open(); },
+  }))).catch((e) => {
+    ws3dLoading = null;
+    toast("Der 3D-Bereich konnte nicht geladen werden. Bitte Seite neu laden.", "error");
+    throw e;
+  });
+  return ws3dLoading;
+}
+const with3D = (fn: (w: Workspace3D) => void) => () => void get3D().then(fn);
+for (const t of document.querySelectorAll<HTMLButtonElement>("[data-ribbon]")) {
+  t.addEventListener("click", () => {
+    if (t.dataset.ribbon === "model3d") void get3D().then((w) => { if (!w.isOpen && t.getAttribute("aria-selected") === "true") w.open(); updateChrome(); });
+    else if (ws3d?.isOpen) { ws3d.close(); canvas.render(); }
+    updateChrome();
+  });
+}
+$("btn-3d-open").addEventListener("click", () => $("tab-3d").click());
+$("btn-3d-to2d").addEventListener("click", () => $("tab-start").click());
+$("btn-3d-body").addEventListener("click", with3D((w) => w.showBody()));
+$("btn-3d-measure").addEventListener("click", with3D((w) => w.toggleMeasure()));
+$("btn-3d-fit").addEventListener("click", with3D((w) => w.fit()));
+$("btn-3d-export").addEventListener("click", with3D((w) => w.openExport()));
+$("btn-3d-save").addEventListener("click", saveBkbcadx);
+$("w3-export-close").addEventListener("click", () => $<HTMLDialogElement>("w3-export").close());
+for (const b of document.querySelectorAll<HTMLButtonElement>("[data-add3d]")) b.addEventListener("click", with3D((w) => w.addFeature(b.dataset.add3d as Exclude<Feature3D["type"], "base">)));
+for (const b of document.querySelectorAll<HTMLButtonElement>("[data-display]")) b.addEventListener("click", with3D((w) => w.setDisplay(b.dataset.display as DisplayMode)));
+for (const b of document.querySelectorAll<HTMLButtonElement>("[data-view3d]")) b.addEventListener("click", with3D((w) => w.setView(b.dataset.view3d as ViewName)));
+const secAxis = $<HTMLSelectElement>("w3-sec-axis"), secPos = $<HTMLInputElement>("w3-sec-pos"), secFlip = $<HTMLInputElement>("w3-sec-flip");
+function applySection() {
+  const axis = (secAxis.value || null) as "x" | "y" | "z" | null;
+  secPos.disabled = secFlip.disabled = !axis;
+  ws3d?.setSection(axis, Number(secPos.value) / 100, secFlip.checked);
+}
+for (const el of [secAxis, secPos, secFlip]) el.addEventListener("input", applySection);
+secAxis.addEventListener("change", applySection);
+/** 3D-Befehle passend zum Teil und zum Modell freigeben (keine Knöpfe ohne Wirkung). */
+function update3DButtons() {
+  const p = editor.project;
+  const has = !!p.model3d;
+  for (const b of document.querySelectorAll<HTMLButtonElement>("[data-add3d]")) {
+    const t = b.dataset.add3d!;
+    let off = !has ? "Zuerst „3D-Modell erstellen“." : "";
+    if (!off && p.part === "shaft" && ["hole", "pocket", "pattern", "shell"].includes(t)) off = "Bei Wellen in dieser Stufe nicht verfügbar.";
+    if (!off && p.part !== "shaft" && t === "groove") off = "Einstiche gibt es nur bei Wellen.";
+    if (!off && t === "pattern" && !p.model3d!.features.some((f) => f.type === "hole" || f.type === "pocket")) off = "Ein Muster braucht zuerst eine Bohrung oder Tasche.";
+    b.dataset.title ??= b.title;
+    b.disabled = !!off;
+    b.title = off ? `${b.dataset.title} – ${off}` : b.dataset.title;
+  }
+  for (const id of ["btn-3d-export", "btn-3d-measure", "btn-3d-body"]) $<HTMLButtonElement>(id).disabled = !has;
+}
+editor.subscribe(update3DButtons);
+update3DButtons();
+window.addEventListener("keydown", (ev) => {
+  if (!ws3d?.isOpen || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  if ((ev.target as HTMLElement).matches("input, select, textarea")) return;
+  const views: Record<string, ViewName> = { "1": "front", "3": "right", "7": "top", "0": "iso" };
+  if (ev.key.toLowerCase() === "f") { ev.preventDefault(); ws3d.fit(); }
+  else if (views[ev.key]) { ev.preventDefault(); ws3d.setView(views[ev.key]); }
+  else if (ev.key === "Escape") ws3d.showBody();
+}, true);
+
 // Für automatische Tests zugänglich (nur Zustand im Browser, nichts wird gesendet)
-(window as unknown as { __app: unknown }).__app = { canvas, editor, setTool, panel, sheetDialog, getWatermark: () => watermark };
+(window as unknown as { __app: unknown }).__app = { canvas, editor, setTool, panel, sheetDialog, get ws3d() { return ws3d; }, getWatermark: () => watermark };

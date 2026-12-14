@@ -60,6 +60,7 @@
         <button type="button" role="tab" class="bkb-tab" id="tab-start" aria-selected="true" data-ribbon="start">Start</button>
         <button type="button" role="tab" class="bkb-tab plate-only" id="tab-arrange" aria-selected="false" data-ribbon="arrange">Anordnen</button>
         <button type="button" role="tab" class="bkb-tab" id="tab-view" aria-selected="false" data-ribbon="view">Ansicht</button>
+        <button type="button" role="tab" class="bkb-tab bkb-tab-3d" id="tab-3d" aria-selected="false" data-ribbon="model3d">3D-Modell</button>
       </div>
       <header class="toolbar bkb-bar" role="toolbar" aria-label="Werkzeuge">
         <div class="bkb-group" data-ribbon-panel="start" role="group" aria-label="Datei">
@@ -67,7 +68,7 @@
             <button type="button" class="rb" id="btn-new" data-icon="new" title="Neues, leeres Projekt">Neu</button>
             <button type="button" class="rb" id="btn-open" data-icon="open" title="Projektdatei (.zeichnung.json) öffnen">Öffnen</button>
             <button type="button" class="rb" id="btn-save" data-icon="save" title="Projekt als Datei auf diesem Gerät speichern (Strg+S)">Speichern</button>
-            <input type="file" id="file-open" accept=".json,application/json" hidden />
+            <input type="file" id="file-open" accept=".json,.bkbcadx,application/json" hidden />
           </div>
           <span class="bkb-label">Datei</span>
         </div>
@@ -116,6 +117,7 @@
         <div class="bkb-group" data-ribbon-panel="start" role="group" aria-label="Ausgabe">
           <div class="group">
             <button type="button" id="btn-sheet" class="rb btn-create" data-icon="sheet" title="Technische Zeichnung ansehen und als PDF/SVG exportieren">Zeichnung erstellen</button>
+            <button type="button" id="btn-3d-open" class="rb" data-icon="cube" title="Aus der 2D-Konstruktion einen echten 3D-Volumenkörper erstellen (läuft nur in diesem Browser)">3D-Modell erstellen</button>
           </div>
           <span class="bkb-label">Ausgabe</span>
         </div>
@@ -164,6 +166,62 @@
           </div>
           <span class="bkb-label">Fenster</span>
         </div>
+        <div class="bkb-group" data-ribbon-panel="model3d" role="group" aria-label="Modell" hidden>
+          <div class="group">
+            <button type="button" class="rb" id="btn-3d-to2d" data-icon="sketch" title="Zur 2D-Skizze wechseln – Maße dort ändern, das 3D-Modell folgt">2D-Skizze</button>
+            <button type="button" class="rb" id="btn-3d-body" data-icon="part" title="Körper: Maße, Volumen, Schwerpunkt, Werkstoff und Gewicht">Eigenschaften</button>
+            <button type="button" class="rb" id="btn-3d-measure" data-icon="measure" aria-pressed="false" title="Abstand zwischen zwei angetippten Punkten messen">Messen</button>
+          </div>
+          <span class="bkb-label">Modell</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="model3d" role="group" aria-label="Volumenkörper" hidden>
+          <div class="group">
+            <button type="button" class="rb" data-add3d="hole" data-icon="hole" title="Bohrung in eine Fläche (oben, vorne, hinten, links, rechts) – auch mit Senkung oder als Sackloch">Bohrung</button>
+            <button type="button" class="rb" data-add3d="pocket" data-icon="pocket" title="Rechteckige Tasche von oben, mit Eckenradius">Tasche</button>
+            <button type="button" class="rb" data-add3d="groove" data-icon="groove" title="Umlaufender Einstich in eine Welle">Einstich</button>
+            <button type="button" class="rb" data-add3d="pattern" data-icon="pattern" title="Rechteck- oder Kreismuster einer Bohrung oder Tasche">Muster</button>
+            <button type="button" class="rb" data-add3d="fillet" data-icon="fillet" title="Kanten verrunden">Verrundung</button>
+            <button type="button" class="rb" data-add3d="chamfer" data-icon="chamfer" title="Kanten anfasen (45°)">Fase</button>
+            <button type="button" class="rb" data-add3d="shell" data-icon="shell" title="Körper aushöhlen, Oberseite offen (Gehäuse)">Aushöhlen</button>
+          </div>
+          <span class="bkb-label">Volumenkörper</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="model3d" role="group" aria-label="Darstellung" hidden>
+          <div class="group">
+            <button type="button" class="rb" data-display="shaded-edges" data-icon="disp-edges" aria-pressed="true" title="Schattiert mit Kanten">Kanten</button>
+            <button type="button" class="rb" data-display="shaded" data-icon="disp-shaded" aria-pressed="false" title="Schattiert ohne Kanten">Schattiert</button>
+            <button type="button" class="rb" data-display="wire" data-icon="disp-wire" aria-pressed="false" title="Drahtmodell">Draht</button>
+            <button type="button" class="rb" data-display="transparent" data-icon="disp-transparent" aria-pressed="false" title="Transparent">Transparent</button>
+            <button type="button" class="rb" data-display="hidden" data-icon="disp-hidden" aria-pressed="false" title="Verdeckte Kanten gestrichelt">Verdeckt</button>
+          </div>
+          <span class="bkb-label">Darstellung</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="model3d" role="group" aria-label="Schnitt" hidden>
+          <div class="group w3-section-ctl">
+            <label for="w3-sec-axis" class="sr-only">Schnittebene</label>
+            <select id="w3-sec-axis" title="Dynamischer Schnitt durch den Körper"><option value="">Kein Schnitt</option><option value="x">Schnitt ⟂ x</option><option value="y">Schnitt ⟂ y</option><option value="z">Schnitt ⟂ z</option></select>
+            <input type="range" id="w3-sec-pos" min="0" max="100" value="50" aria-label="Lage des Schnitts in Prozent" title="Lage des Schnitts" disabled />
+            <label class="toggle"><input type="checkbox" id="w3-sec-flip" disabled /> umkehren</label>
+          </div>
+          <span class="bkb-label">Schnitt</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="model3d" role="group" aria-label="Ansichten" hidden>
+          <div class="group">
+            <button type="button" class="rb" data-view3d="front" data-icon="view-front" title="Vorderansicht (1)">Vorne</button>
+            <button type="button" class="rb" data-view3d="top" data-icon="view-top" title="Draufsicht (7)">Oben</button>
+            <button type="button" class="rb" data-view3d="right" data-icon="view-right" title="Rechtsansicht (3)">Rechts</button>
+            <button type="button" class="rb" data-view3d="iso" data-icon="cube" title="Isometrie (0)">Iso</button>
+            <button type="button" class="rb" id="btn-3d-fit" data-icon="fit" title="Alles anzeigen (F)">Einpassen</button>
+          </div>
+          <span class="bkb-label">Ansichten</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="model3d" role="group" aria-label="Austausch" hidden>
+          <div class="group">
+            <button type="button" class="rb btn-create" id="btn-3d-export" data-icon="export" title="STEP (exakt, AP242) oder STL (3D-Druck, mit Netzprüfung) exportieren">STEP / STL</button>
+            <button type="button" class="rb" id="btn-3d-save" data-icon="save" title="Projekt mit 2D, Konstruktionsbaum, Parametern und Verlauf als .bkbcadx speichern">.bkbcadx</button>
+          </div>
+          <span class="bkb-label">Austausch</span>
+        </div>
       </header>
     </div>
 
@@ -200,6 +258,7 @@
         </span>
       </div>
       <aside id="panel" class="panel" aria-label="Eigenschaften und fehlende Angaben"></aside>
+      <section id="ws3d" class="ws3d" aria-label="3D-Modell" hidden></section>
       <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
     </main>
 
@@ -221,6 +280,14 @@
           <div id="sheet-review" class="sheet-review"></div>
         </div>
       </div>
+    </dialog>
+
+    <dialog id="w3-export" class="w3-export" aria-labelledby="w3-export-h">
+      <div class="sheet-head">
+        <h2 id="w3-export-h">3D exportieren</h2>
+        <button type="button" id="w3-export-close">Schließen</button>
+      </div>
+      <div class="w3-export-body"></div>
     </dialog>
 
     <dialog id="confirm-new" class="small-dialog" aria-labelledby="confirm-new-h">

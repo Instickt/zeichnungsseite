@@ -2,6 +2,7 @@
  * Projektdatei (.zeichnung.json) speichern/öffnen und automatische Sicherung im Browser.
  * Alles bleibt auf dem Gerät – es wird nichts an einen Server gesendet.
  */
+import type { Feature3D, Model3D } from "./cad/model3d";
 import { PROJECT_FORMAT, PROJECT_VERSION, emptyProject, emptyDisc, newId, type Disc, type DiscEdge, type DiscSink, type Contour, type Corner, type Project, type Shape, type SketchStroke } from "./model";
 import type { Point } from "./viewport";
 
@@ -9,6 +10,46 @@ export const AUTOSAVE_KEY = "zeichnungsseite:autosave";
 export const FILE_EXTENSION = ".zeichnung.json";
 
 export class ProjectFileError extends Error {}
+
+export const BKBCADX_FORMAT = "bkbcadx";
+export const BKBCADX_VERSION = 1;
+export interface HistoryEntry { label: string; at: string }
+
+/** .bkbcadx: Projekt mit 2D, Maßen, Konstruktionsbaum, Parametern, Werkstoff und Änderungsverlauf. */
+export function serializeBkbcadx(p: Project, history: HistoryEntry[]): string {
+  return JSON.stringify({ format: BKBCADX_FORMAT, formatVersion: BKBCADX_VERSION, app: "bkbCAD X (Zeichnungsseite)", projectFormat: PROJECT_FORMAT, projectVersion: PROJECT_VERSION, savedAt: new Date().toISOString(), history, project: p }, null, 2) + "\n";
+}
+
+/** Änderungsverlauf aus einer .bkbcadx-Datei (leer bei anderen Dateien). */
+export function parseHistory(text: string): HistoryEntry[] {
+  try {
+    const raw = JSON.parse(text);
+    if (!isObj(raw) || raw.format !== BKBCADX_FORMAT || !Array.isArray(raw.history)) return [];
+    return raw.history.filter(isObj).filter((h) => typeof h.label === "string" && typeof h.at === "string").slice(-2000).map((h) => ({ label: h.label as string, at: h.at as string }));
+  } catch { return []; }
+}
+
+const FEATURE_TYPES = ["base", "fillet", "chamfer", "hole", "pocket", "pattern", "shell", "groove"];
+/** 3D-Modell prüfen und nur bekannte Felder übernehmen. */
+export function parseModel3D(raw: unknown): Model3D | null {
+  if (!isObj(raw) || !Array.isArray(raw.features)) return null;
+  const str = (v: unknown, d = "") => (typeof v === "string" ? v.slice(0, 200) : typeof v === "number" ? String(v) : d);
+  const features = raw.features.filter(isObj).filter((f) => FEATURE_TYPES.includes(f.type as string)).slice(0, 500).map((f) => {
+    const out: Record<string, unknown> = { id: str(f.id) || newId("f"), name: str(f.name, "Schritt"), type: f.type };
+    if (f.suppressed === true) out.suppressed = true;
+    for (const [k, v] of Object.entries(f)) {
+      if (k in out || k === "suppressed") continue;
+      if (typeof v === "string" || typeof v === "number") out[k] = str(v);
+      else if (k === "counterbore" && isObj(v)) out[k] = { diameter: str(v.diameter), depth: str(v.depth) };
+      else if (k === "counterbore" && v === null) out[k] = null;
+    }
+    return out as unknown as Feature3D;
+  });
+  if (!features.length || features[0].type !== "base") return null;
+  const parameters = (Array.isArray(raw.parameters) ? raw.parameters : []).filter(isObj).slice(0, 200).map((q) => ({ name: str(q.name), expr: str(q.expr), ...(typeof q.note === "string" ? { note: q.note.slice(0, 200) } : {}) }));
+  const mat = isObj(raw.material) ? raw.material : {};
+  return { features, parameters, material: { name: str(mat.name), density: isNum(mat.density) && mat.density > 0 ? mat.density : null } };
+}
 
 export function serializeProject(p: Project): string {
   return JSON.stringify(p, null, 2) + "\n";
@@ -36,6 +77,11 @@ export function parseProject(text: string): Project {
     raw = JSON.parse(text);
   } catch {
     throw new ProjectFileError("Die Datei ist keine gültige Projektdatei (kein lesbares JSON). Ist es vielleicht eine PDF- oder SVG-Datei?");
+  }
+  // bkbCAD-X-Projektdatei (.bkbcadx): Hülle mit Formatversion und Änderungsverlauf
+  if (isObj(raw) && raw.format === BKBCADX_FORMAT) {
+    if (!isNum(raw.formatVersion) || raw.formatVersion > BKBCADX_VERSION) throw new ProjectFileError(`Die .bkbcadx-Datei stammt aus einer neueren Version (Format ${String(raw.formatVersion)}). Bitte die Anwendung aktualisieren.`);
+    raw = raw.project;
   }
   if (!isObj(raw) || raw.format !== PROJECT_FORMAT) {
     throw new ProjectFileError("Diese Datei ist keine Projektdatei der Zeichnungsseite.");
@@ -136,6 +182,8 @@ export function parseProject(text: string): Project {
   };
   p.sketch.forEach((it, i) => Object.assign(it, flagsOf((raw.sketch as unknown[])[i])));
   p.shapes.forEach((it, i) => Object.assign(it, flagsOf((raw.shapes as unknown[])[i])));
+  const m3 = parseModel3D(raw.model3d);
+  if (m3) p.model3d = m3;
   p.part = raw.part === "shaft" ? "shaft" : raw.part === "disc" ? "disc" : "plate";
   p.disc = parseDisc(raw.disc);
   p.lines = (Array.isArray(raw.lines) ? raw.lines : []).filter(isObj).slice(0, 200).flatMap((l, i) => {

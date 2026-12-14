@@ -1,0 +1,71 @@
+{
+  "format": "zeichnungsseite-projekt",
+  "version": 1,
+  "part": "shaft",
+  "shaft": {
+    "segments": [
+      {
+        "id": "w-mxnokffm-6-tgj4",
+        "diameter": 20,
+        "length": 50,
+        "chamferLeft": 1,
+        "chamferRight": null,
+        "thread": null,
+        "edgeLeft": "chamfer",
+        "edgeRight": "chamfer"
+      },
+      {
+        "id": "w-mxnokffm-7-0mxq",
+        "diameter": 30,
+        "length": 50,
+        "chamferLeft": null,
+        "chamferRight": null,
+        "thread": null,
+        "edgeLeft": "chamfer",
+        "edgeRight": "chamfer"
+      },
+      {
+        "id": "w-mxnokffm-8-rvp3",
+        "diameter": 40,
+        "length": 50,
+        "chamferLeft": null,
+        "chamferRight": 1,
+        "thread": null,
+        "edgeLeft": "chamfer",
+        "edgeRight": "chamfer"
+      }
+    ],
+    "bores": []
+  },
+  "disc": {
+    "outerDiameter": null,
+    "outerTol": "",
+    "edgeTop": {
+      "type": "chamfer",
+      "size": null
+    },
+    "edgeBottom": {
+      "type": "chamfer",
+      "size": null
+    },
+    "bore": null,
+    "holeCircles": [],
+    "steps": [],
+    "flats": null
+  },
+  "lines": [],
+  "meta": {
+    "title": "Welle",
+    "thickness": null,
+    "material": "",
+    "author": "",
+    "generalTolerance": ""
+  },
+  "sketch": [],
+  "shapes": [],
+  "sheet": {
+    "format": "A4",
+    "scale": null
+  },
+  "review": null
+}

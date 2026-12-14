@@ -1,0 +1,315 @@
+/**
+ * Aufbau des Volumenkörpers im CAD-Kern (OpenCascade über replicad).
+ * Läuft im Hintergrund-Thread (Web Worker) und in den Tests unter Node.
+ *
+ * Alle Körper sind exakte B-Rep-Volumen (Ebenen, Zylinder, Kegel, Tori); Dreiecksnetze entstehen
+ * erst für Anzeige und STL-Export.
+ */
+import { EdgeFinder, draw, drawCircle, drawRoundedRectangle, makeBox, makeCylinder, type Shape3D } from "replicad";
+import type { BaseSpec, HoleSpec } from "./base";
+import { EDGE_SET_LABEL, ExprError, evalExpr, evalParameters, type Feature3D, type Model3D } from "./model3d";
+
+type Box3 = [[number, number, number], [number, number, number]];
+export interface FeatureStatus { id: string; ok: boolean; message: string; warnings: string[] }
+export interface BuildResult {
+  shape: Shape3D | null;
+  status: FeatureStatus[];
+  paramValues: Record<string, number>;
+  paramErrors: Record<string, string>;
+  /** Lage des Körpers: Unterseite/Oberseite (Extrusion) */
+  zTop: number; zBottom: number;
+}
+
+const BIG = 1; // Überstand der Werkzeugkörper (mm), damit Schnitte sauber durchgehen
+const TIP_HALF_ANGLE = 59; // Bohrspitze 118° (übliche Bohrerspitze)
+
+type OC = { BRepCheck_Analyzer: new (s: unknown, g?: boolean) => { IsValid(): boolean; delete(): void } };
+let ocRef: OC | null = null;
+export function setBuildOC(oc: unknown): void { ocRef = oc as OC; }
+
+/** Geometrische Gültigkeit (BRepCheck). */
+export function isValidSolid(s: Shape3D): boolean {
+  if (!ocRef) return true;
+  const a = new ocRef.BRepCheck_Analyzer((s as unknown as { wrapped: unknown }).wrapped, true);
+  const ok = a.IsValid();
+  a.delete();
+  return ok;
+}
+
+/** Werkzeugkörper einer Bohrung (Halbprofil um die Bohrachse gedreht), Oberseite bei zTop. */
+export function holeTool(h: HoleSpec, zTop: number, zBottom: number): Shape3D {
+  const r = h.d / 2;
+  const top = zTop + BIG;
+  const pts: [number, number][] = [];
+  if (h.through) pts.push([0, zBottom - BIG], [r, zBottom - BIG]);
+  else {
+    const depth = h.depth as number;
+    const zb = zTop - depth;
+    const tip = r / Math.tan((TIP_HALF_ANGLE * Math.PI) / 180);
+    pts.push([0, zb - tip], [r, zb]);
+  }
+  if (h.cb) {
+    const zc = zTop - h.cb.depth;
+    pts.push([r, zc], [h.cb.d / 2, zc], [h.cb.d / 2, top]);
+  } else if (h.cs) {
+    const rs = h.cs.d / 2;
+    const zc = zTop - (rs - r) / Math.tan((h.cs.angle / 2) * Math.PI / 180);
+    pts.push([r, zc], [rs, zTop], [rs, top]);
+  } else pts.push([r, top]);
+  pts.push([0, top]);
+  let d = draw(pts[0]);
+  for (const q of pts.slice(1)) d = d.lineTo(q);
+  const solid = d.close().sketchOnPlane("XZ").revolve([0, 0, 1]) as Shape3D;
+  return solid.translate(h.x, h.y, 0);
+}
+
+function boxTool(x0: number, y0: number, x1: number, y1: number, z0: number, z1: number): Shape3D {
+  return makeBox([x0, y0, z0], [x1, y1, z1]) as unknown as Shape3D;
+}
+
+function slotTool(s: { start: { x: number; y: number }; end: { x: number; y: number }; width: number }, z0: number, h: number): Shape3D {
+  const L = Math.hypot(s.end.x - s.start.x, s.end.y - s.start.y);
+  const ang = (Math.atan2(s.end.y - s.start.y, s.end.x - s.start.x) * 180) / Math.PI;
+  const shape = L < 1e-9 ? drawCircle(s.width / 2) : drawRoundedRectangle(L + s.width, s.width, s.width / 2).rotate(ang, [0, 0]);
+  return (shape.translate((s.start.x + s.end.x) / 2, (s.start.y + s.end.y) / 2).sketchOnPlane("XY", z0) as { extrude(h: number): Shape3D }).extrude(h);
+}
+
+/** Grundkörper aus der 2D-Beschreibung. Wirft bei unlösbaren Fehlern; Teilfehler als Warnungen. */
+export function buildBase(spec: BaseSpec, f: Extract<Feature3D, { type: "base" }>, vars: Record<string, number>, warnings: string[]): { shape: Shape3D; zTop: number; zBottom: number } {
+  if (spec.kind === "missing") throw new Error("Angaben für den Grundkörper fehlen");
+  if (spec.kind === "plate") {
+    const t = spec.t;
+    const zBottom = f.direction === "up" ? 0 : f.direction === "down" ? -t : -t / 2;
+    const zTop = zBottom + t;
+    let d = draw([spec.points[0].x, spec.points[0].y]);
+    for (const q of spec.points.slice(1)) d = d.lineTo([q.x, q.y]);
+    let shape = (d.close().sketchOnPlane("XY", zBottom) as { extrude(h: number): Shape3D }).extrude(t);
+    // Ecken: echte Verrundung/Fase an der senkrechten Kante
+    spec.corners.forEach((c, i) => {
+      if (!c) return;
+      const q = spec.points[i];
+      try {
+        const finder = (e: any) => e.inDirection("Z").containsPoint([q.x, q.y, (zTop + zBottom) / 2]);
+        shape = c.type === "radius" ? shape.fillet(c.size, finder) : shape.chamfer(c.size, finder);
+      } catch { warnings.push(`Ecke E${i + 1}: ${c.type === "radius" ? "Radius" : "Fase"} ${c.size} mm lässt sich nicht erzeugen (zu groß?).`); }
+    });
+    for (const c of spec.cuts) {
+      const z0 = c.depth === null ? zBottom - BIG : zTop - c.depth;
+      try { shape = shape.cut(boxTool(c.x0, c.y0, c.x1, c.y1, z0, zTop + BIG)); } catch { warnings.push(`${c.label}: Ausschnitt fehlgeschlagen.`); }
+    }
+    for (const s of spec.slots) {
+      const z0 = s.depth === null ? zBottom - BIG : zTop - s.depth;
+      try { shape = shape.cut(slotTool(s, z0, zTop + BIG - z0)); } catch { warnings.push("Nut: Ausschnitt fehlgeschlagen."); }
+    }
+    for (const h of spec.holes) {
+      try { shape = shape.cut(holeTool(h, zTop, zBottom)); } catch { warnings.push(`${h.label}: Bohrung fehlgeschlagen.`); }
+    }
+    return { shape, zTop, zBottom };
+  }
+  if (spec.kind === "shaft") {
+    const angle = evalExpr(f.angle || "360", vars);
+    if (!(angle > 0 && angle <= 360)) throw new ExprError("Drehwinkel muss zwischen 0 und 360° liegen");
+    let d = draw([0, 0]);
+    for (const s of spec.profile) d = s.k === "line" ? d.lineTo([s.x, s.y]) : d.threePointsArcTo([s.x, s.y], [s.mx, s.my]);
+    let shape = (d.close().sketchOnPlane("XY") as { revolve(a: [number, number, number], o: { angle: number }): Shape3D }).revolve([1, 0, 0], { angle });
+    for (const b of spec.bores) {
+      const L = spec.length;
+      const depth = b.through ? L + 2 * BIG : (b.depth as number) + BIG;
+      const r = b.d / 2;
+      // Profil in (Länge ab Stirnseite, Radius), danach an die richtige Seite gelegt
+      const pts: [number, number][] = [[-BIG, 0]];
+      if (b.sinkFlat) pts.push([-BIG, b.sinkFlat.d / 2], [b.sinkFlat.depth, b.sinkFlat.d / 2], [b.sinkFlat.depth, r]);
+      else if (b.sinkCone) { const rs = b.sinkCone.d / 2; pts.push([-BIG, rs], [0, rs], [(rs - r) / Math.tan((b.sinkCone.angle * Math.PI) / 180), r]); }
+      else pts.push([-BIG, r]);
+      if (b.through) pts.push([depth, r], [depth, 0]);
+      else { const tip = r / Math.tan((TIP_HALF_ANGLE * Math.PI) / 180); pts.push([b.depth as number, r], [(b.depth as number) + tip, 0]); }
+      let pd = draw(pts[0]);
+      for (const q of pts.slice(1)) pd = pd.lineTo(q);
+      let tool = (pd.close().sketchOnPlane("XY") as { revolve(a: [number, number, number]): Shape3D }).revolve([1, 0, 0]);
+      if (b.side === "right") tool = tool.mirror("YZ", [0, 0, 0]).translate(L, 0, 0);
+      try { shape = shape.cut(tool); } catch { warnings.push(`Innenbohrung (${b.side === "left" ? "links" : "rechts"}): fehlgeschlagen.`); }
+    }
+    return { shape, zTop: spec.maxR, zBottom: -spec.maxR };
+  }
+  // Scheibe
+  const t = spec.t;
+  const zBottom = f.direction === "up" ? 0 : f.direction === "down" ? -t : -t / 2;
+  const zTop = zBottom + t;
+  let shape = makeCylinder(spec.R, t, [0, 0, zBottom], [0, 0, 1]) as unknown as Shape3D;
+  const edgeOp = (e: { type: "chamfer" | "radius"; size: number } | null, r: number, z: number, what: string) => {
+    if (!e) return;
+    try {
+      const finder = (x: any) => x.inPlane("XY", z).atDistance(r, [0, 0, z], 1e-3);
+      shape = e.type === "radius" ? shape.fillet(e.size, finder) : shape.chamfer(e.size, finder);
+    } catch { warnings.push(`${what}: ${e.type === "radius" ? "Radius" : "Fase"} lässt sich nicht erzeugen.`); }
+  };
+  // Außenkanten zuerst (bevor Abflachungen den Kreis unterbrechen)
+  edgeOp(spec.edgeTop, spec.R, zTop, "Außenkante oben");
+  edgeOp(spec.edgeBottom, spec.R, zBottom, "Außenkante unten");
+  if (spec.flats.right !== null) shape = shape.cut(boxTool(spec.flats.right, -spec.R - BIG, spec.R + BIG, spec.R + BIG, zBottom - BIG, zTop + BIG));
+  if (spec.flats.left !== null) shape = shape.cut(boxTool(-spec.R - BIG, -spec.R - BIG, -spec.flats.left, spec.R + BIG, zBottom - BIG, zTop + BIG));
+  for (const s of spec.steps) {
+    const z0 = s.side === "top" ? zTop - s.depth : zBottom - BIG;
+    const h = s.depth + BIG;
+    const ring = (makeCylinder(s.ro + (s.ro >= spec.R - 1e-9 ? BIG : 0), h, [0, 0, z0], [0, 0, 1]) as unknown as Shape3D).cut(makeCylinder(s.ri, h, [0, 0, z0], [0, 0, 1]) as unknown as Shape3D);
+    try { shape = shape.cut(ring); } catch { warnings.push("Absatz: fehlgeschlagen."); }
+  }
+  if (spec.bore) {
+    const b = spec.bore;
+    let tool = makeCylinder(b.r, t + 2 * BIG, [0, 0, zBottom - BIG], [0, 0, 1]) as unknown as Shape3D;
+    if (b.keyway) tool = tool.fuse(boxTool(-b.keyway.w / 2, 0, b.keyway.w / 2, b.keyway.top, zBottom - BIG, zTop + BIG));
+    shape = shape.cut(tool);
+    edgeOp(b.edgeTop, b.r, zTop, "Bohrungskante oben");
+    edgeOp(b.edgeBottom, b.r, zBottom, "Bohrungskante unten");
+  }
+  for (const h of spec.holes) {
+    try { shape = shape.cut(holeTool(h, zTop, zBottom)); } catch { warnings.push(`${h.label}: Bohrung fehlgeschlagen.`); }
+  }
+  return { shape, zTop, zBottom };
+}
+
+/**
+ * Kanten für Verrundung/Fase auswählen. Gerade Kanten auf gekrümmten Flächen (Nahtlinien von Bohrungen,
+ * tangentiale Übergänge an schon verrundeten Ecken) sind keine echten Körperkanten und werden ausgelassen.
+ */
+function edgeFinder(set: string, zTop: number, zBottom: number, shape: Shape3D) {
+  const soft: any[] = [];
+  for (const f of shape.faces) if (f.geomType !== "PLANE") for (const e of f.edges) if (e.geomType === "LINE") soft.push(e);
+  const sharp = ({ element }: { element: any }) => !soft.some((x) => x.isSame(element));
+  return (e: any) => (set === "vertical" ? e.inDirection("Z") : set === "top" ? e.inPlane("XY", zTop) : set === "bottom" ? e.inPlane("XY", zBottom) : e).when(sharp);
+}
+
+/** Fehler des CAD-Kerns in eine verständliche Meldung übersetzen. */
+function kernelMessage(e: unknown, f: Feature3D): string {
+  if (e instanceof Error && e.message && !/WebAssembly|^\d+$|Standard_|BRep|StdFail/.test(e.message)) return e.message;
+  if (f.type === "fillet" || f.type === "chamfer") return `Der CAD-Kern kann ${f.type === "fillet" ? "diese Verrundung" : "diese Fase"} nicht erzeugen – meist ist der Wert zu groß für die angrenzenden Flächen. Bitte kleiner wählen oder andere Kanten.`;
+  if (f.type === "shell") return "Aushöhlen nicht möglich – meist ist die Wand zu dick oder ein Radius kleiner als die Wandstärke.";
+  return "Der CAD-Kern konnte diesen Schritt nicht berechnen. Bitte die Werte prüfen.";
+}
+
+/** Werkzeugkörper eines Schritts (für Bohrung/Tasche und Muster). */
+function toolOf(f: Feature3D, v: (e: string) => number, ref: { x: number; y: number }, zTop: number, zBottom: number, box: Box3): Shape3D | null {
+  if (f.type === "hole") {
+    const d = v(f.diameter);
+    if (!(d > 0)) throw new ExprError("Durchmesser muss größer als 0 sein");
+    const cb = f.counterbore ? { d: v(f.counterbore.diameter), depth: v(f.counterbore.depth) } : null;
+    if (cb && !(cb.d > d)) throw new ExprError("Senkungs-Ø muss größer als der Bohrungs-Ø sein");
+    const depth = f.depthType === "blind" ? v(f.depth) : null;
+    if (depth !== null && !(depth > 0)) throw new ExprError("Tiefe muss größer als 0 sein");
+    const face = f.face ?? "top";
+    if (face === "top") return holeTool({ x: ref.x + v(f.x), y: ref.y + v(f.y), d, through: depth === null, depth, cb, cs: null, thread: f.thread, label: f.name }, zTop, zBottom);
+    // Seitenflächen: Bohrung zuerst senkrecht (Fläche bei z = 0, Körper darunter) aufbauen, dann drehen
+    const [[x0, y0, z0], [x1, y1]] = box;
+    const span = face === "front" || face === "back" ? y1 - y0 : x1 - x0;
+    const tool = holeTool({ x: 0, y: 0, d, through: depth === null, depth, cb, cs: null, thread: f.thread, label: f.name }, 0, -span);
+    // x = waagrecht von links (aus Sicht vor der Fläche), y = Höhe ab Unterseite
+    const u = v(f.x), h = z0 + v(f.y);
+    if (face === "front") return tool.rotate(90, [0, 0, 0], [1, 0, 0]).translate(x0 + u, y0, h);
+    if (face === "back") return tool.rotate(-90, [0, 0, 0], [1, 0, 0]).translate(x1 - u, y1, h);
+    if (face === "left") return tool.rotate(-90, [0, 0, 0], [0, 1, 0]).translate(x0, y1 - u, h);
+    return tool.rotate(90, [0, 0, 0], [0, 1, 0]).translate(x1, y0 + u, h);
+  }
+  if (f.type === "pocket") {
+    const w = v(f.width), l = v(f.length), dep = v(f.depth), r = f.radius.trim() ? v(f.radius) : 0;
+    if (!(w > 0 && l > 0 && dep > 0)) throw new ExprError("Breite, Länge und Tiefe müssen größer als 0 sein");
+    if (r < 0 || r * 2 > Math.min(w, l) + 1e-9) throw new ExprError("Eckenradius zu groß");
+    const x = ref.x + v(f.x), y = ref.y + v(f.y);
+    const sk = drawRoundedRectangle(w, l, r > 0 ? r : 0).translate(x + w / 2, y + l / 2).sketchOnPlane("XY", zTop - dep) as { extrude(h: number): Shape3D };
+    return sk.extrude(dep + BIG);
+  }
+  return null;
+}
+
+/**
+ * Konstruktionsbaum von vorn berechnen. Fehlerhafte Schritte werden übersprungen und gemeldet;
+ * der zuletzt gültige Körper bleibt erhalten.
+ */
+export function buildModel(m: Model3D, spec: BaseSpec, builtin: Record<string, number>, baseWarnings: string[] = [], baseMissing: string[] = []): BuildResult {
+  const pr = evalParameters(m.parameters, builtin);
+  const status: FeatureStatus[] = [];
+  let shape: Shape3D | null = null;
+  let zTop = 0, zBottom = 0;
+  const ref = spec.kind === "plate" ? spec.ref : { x: 0, y: 0 };
+  const tools = new Map<string, Shape3D>();
+  for (const f of m.features) {
+    const warnings: string[] = [];
+    let info = "";
+    if (f.suppressed) { status.push({ id: f.id, ok: true, message: "unterdrückt", warnings }); continue; }
+    const v = (e: string) => evalExpr(e, pr.values);
+    try {
+      if (f.type === "base") {
+        if (baseMissing.length) throw new Error(baseMissing.join(" "));
+        const b = buildBase(spec, f, pr.values, warnings);
+        warnings.unshift(...baseWarnings);
+        shape = b.shape; zTop = b.zTop; zBottom = b.zBottom;
+      } else {
+        if (!shape) throw new Error("Kein Grundkörper vorhanden");
+        let next: Shape3D = shape;
+        if (f.type === "fillet" || f.type === "chamfer") {
+          const val = v(f.type === "fillet" ? f.radius : f.size);
+          if (!(val > 0)) throw new ExprError("Wert muss größer als 0 sein");
+          if (spec.kind === "shaft" && f.edges !== "all") throw new Error("Bei Rotationskörpern nur „alle Kanten“ möglich");
+          const finder = edgeFinder(f.edges, zTop, zBottom, shape);
+          const n = finder(new EdgeFinder()).find(shape).length;
+          if (n === 0) throw new Error(`Keine passenden scharfen Kanten (${EDGE_SET_LABEL[f.edges]}) – z. B. sind die Ecken schon verrundet.`);
+          info = `${EDGE_SET_LABEL[f.edges]} · ${n} ${n === 1 ? "Kante" : "Kanten"}`;
+          next = f.type === "fillet" ? shape.fillet(val, finder) : shape.chamfer(val, finder);
+        } else if (f.type === "hole" || f.type === "pocket") {
+          if (spec.kind === "shaft") throw new Error("Bohrungen/Taschen von oben gibt es bei Wellen in dieser Stufe nicht");
+          const tool = toolOf(f, v, ref, zTop, zBottom, shape.boundingBox.bounds as Box3)!;
+          tools.set(f.id, tool);
+          next = shape.cut(tool);
+        } else if (f.type === "pattern") {
+          const src = m.features.find((x) => x.id === f.source);
+          if (!src) throw new Error("Bezugsschritt fehlt (gelöscht?)");
+          const tool = tools.get(src.id);
+          if (!tool) throw new Error(`Bezugsschritt „${src.name}“ ist fehlerhaft oder unterdrückt`);
+          const copies: Shape3D[] = [];
+          if (f.kind === "rect") {
+            const nx = Math.round(v(f.countX)), ny = Math.round(v(f.countY));
+            if (!(nx >= 1 && ny >= 1) || nx * ny < 2 || nx * ny > 400) throw new ExprError("Anzahl: 2 bis 400 Elemente");
+            const dx = nx > 1 ? v(f.dx) : 0, dy = ny > 1 ? v(f.dy) : 0;
+            for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) if (i || j) copies.push(tool.clone().translate(i * dx, j * dy, 0));
+          } else {
+            const n = Math.round(v(f.count)), cx = ref.x + v(f.cx), cy = ref.y + v(f.cy), ang = v(f.angle || "360");
+            if (!(n >= 2 && n <= 400)) throw new ExprError("Anzahl: 2 bis 400 Elemente");
+            const step = Math.abs(ang - 360) < 1e-9 ? 360 / n : ang / (n - 1);
+            for (let k = 1; k < n; k++) copies.push(tool.clone().rotate(step * k, [cx, cy, 0], [0, 0, 1]));
+          }
+          for (let k = 0; k < copies.length; k++) next = next.cut(copies[k]);
+        } else if (f.type === "groove") {
+          if (spec.kind !== "shaft") throw new Error("Einstiche gibt es nur bei Wellen (Rotationskörpern)");
+          const x = v(f.x), w = v(f.width), dep = v(f.depth);
+          if (!(w > 0 && dep > 0)) throw new ExprError("Breite und Tiefe müssen größer als 0 sein");
+          if (x < 0 || x + w > spec.length + 1e-9) throw new ExprError("Einstich liegt außerhalb der Welle");
+          const rOut = radiusAt(spec, x, w);
+          if (rOut === null) throw new Error("Einstich muss auf einem zylindrischen Absatz liegen");
+          if (!(dep < rOut)) throw new ExprError("Einstich tiefer als der Radius");
+          const ring = (draw([x, rOut - dep]).lineTo([x + w, rOut - dep]).lineTo([x + w, spec.maxR + BIG]).lineTo([x, spec.maxR + BIG]).close().sketchOnPlane("XY") as { revolve(a: [number, number, number]): Shape3D }).revolve([1, 0, 0]);
+          next = shape.cut(ring);
+        } else if (f.type === "shell") {
+          const th = v(f.thickness);
+          if (!(th > 0)) throw new ExprError("Wandstärke muss größer als 0 sein");
+          next = shape.shell(th, (x: any) => x.inPlane("XY", zTop));
+        }
+        if (!isValidSolid(next)) throw new Error("Ergebnis ist geometrisch ungültig – Schritt verworfen");
+        shape = next;
+      }
+      status.push({ id: f.id, ok: true, message: info, warnings });
+    } catch (e) {
+      status.push({ id: f.id, ok: false, message: kernelMessage(e, f), warnings });
+    }
+  }
+  return { shape, status, paramValues: pr.values, paramErrors: pr.errors, zTop, zBottom };
+}
+
+/** Radius der Welle über dem Bereich [x, x+w], wenn dort ein einziger Absatz liegt (sonst null). */
+function radiusAt(spec: Extract<BaseSpec, { kind: "shaft" }>, x: number, w: number): number | null {
+  // Profilpunkte mit gleichem Radius links und rechts des Bereichs suchen
+  let prev = { x: 0, y: 0 };
+  for (const s of spec.profile) {
+    if (Math.abs(s.y - prev.y) < 1e-9 && s.y > 0 && prev.x <= x + 1e-9 && s.x >= x + w - 1e-9) return s.y;
+    prev = { x: s.x, y: s.y };
+  }
+  return null;
+}

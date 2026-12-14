@@ -1,0 +1,65 @@
+{
+  "format": "zeichnungsseite-projekt",
+  "version": 1,
+  "part": "disc",
+  "shaft": {
+    "segments": [],
+    "bores": []
+  },
+  "disc": {
+    "outerDiameter": 160,
+    "outerTol": "",
+    "edgeTop": {
+      "type": "chamfer",
+      "size": null
+    },
+    "edgeBottom": {
+      "type": "chamfer",
+      "size": null
+    },
+    "bore": {
+      "diameter": 60,
+      "tol": "",
+      "thread": null,
+      "edgeTop": {
+        "type": "chamfer",
+        "size": null
+      },
+      "edgeBottom": {
+        "type": "chamfer",
+        "size": null
+      },
+      "keyway": null
+    },
+    "holeCircles": [
+      {
+        "id": "lk-mxnokffm-9-630w",
+        "pcd": 120,
+        "count": 6,
+        "diameter": 12,
+        "startAngle": 0,
+        "depthType": "through",
+        "depth": null,
+        "sink": null,
+        "thread": null
+      }
+    ],
+    "steps": [],
+    "flats": null
+  },
+  "lines": [],
+  "meta": {
+    "title": "Flansch",
+    "thickness": 20,
+    "material": "",
+    "author": "",
+    "generalTolerance": ""
+  },
+  "sketch": [],
+  "shapes": [],
+  "sheet": {
+    "format": "A4",
+    "scale": null
+  },
+  "review": null
+}

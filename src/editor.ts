@@ -20,6 +20,12 @@ export class Editor {
   private undoStack: { project: Project; label: string }[] = [];
   private redoStack: { project: Project; label: string }[] = [];
   private listeners = new Set<() => void>();
+  /** Änderungsverlauf (Bezeichnung + Zeit) für das Projektformat .bkbcadx. */
+  log: { label: string; at: string }[] = [];
+  private record(label: string): void {
+    this.log.push({ label, at: new Date().toISOString() });
+    if (this.log.length > 2000) this.log.shift();
+  }
 
   subscribe(fn: () => void): () => void {
     this.listeners.add(fn);
@@ -35,6 +41,7 @@ export class Editor {
     this.undoStack.push({ project: cloneProject(this.project), label });
     if (this.undoStack.length > MAX_HISTORY) this.undoStack.shift();
     this.redoStack = [];
+    this.record(label);
     change(this.project);
     this.validateSelection();
     this.notify();
@@ -53,6 +60,7 @@ export class Editor {
       this.undoStack.push({ project: this.liveSnapshot, label });
       if (this.undoStack.length > MAX_HISTORY) this.undoStack.shift();
       this.redoStack = [];
+      this.record(label);
     }
     this.liveSnapshot = null;
     this.notify();
@@ -80,6 +88,7 @@ export class Editor {
     const entry = this.undoStack.pop();
     if (!entry) return;
     this.redoStack.push({ project: cloneProject(this.project), label: entry.label });
+    this.record(`Rückgängig: ${entry.label}`);
     this.project = entry.project;
     this.validateSelection();
     this.notify();
@@ -89,16 +98,18 @@ export class Editor {
     const entry = this.redoStack.pop();
     if (!entry) return;
     this.undoStack.push({ project: cloneProject(this.project), label: entry.label });
+    this.record(`Wiederholen: ${entry.label}`);
     this.project = entry.project;
     this.validateSelection();
     this.notify();
   }
 
   /** Ersetzt das ganze Projekt (z. B. nach dem Öffnen einer Datei). */
-  load(project: Project): void {
+  load(project: Project, log: { label: string; at: string }[] = []): void {
     // ältere Daten ohne Hilfslinien
     if (!Array.isArray(project.lines)) project.lines = [];
     this.project = project;
+    this.log = log;
     this.undoStack = [];
     this.redoStack = [];
     this.selection = null;
