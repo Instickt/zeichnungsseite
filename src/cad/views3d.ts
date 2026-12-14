@@ -4,7 +4,7 @@
  * ob es noch zum aktuellen Projekt passt (sonst wird es nicht verwendet – nie veraltete Ansichten).
  */
 import type { Project } from "../model";
-import { baseFromProject } from "./base";
+import { baseOf, thicknessOf } from "./base";
 import { EDGE_SET_LABEL, HOLE_FACE_LABEL, SKETCH_FACE_LABEL, evalExpr, evalParameters, type Box3, type Feature3D, type Model3D } from "./model3d";
 
 /** Polylinie als flache Liste x0, y0, x1, y1, … (Ansichtskoordinaten in mm, y nach oben). */
@@ -21,9 +21,14 @@ export function hasExtras(m: Model3D | null | undefined): boolean {
   return !!m && m.features.some((f) => f.type !== "base" && !f.suppressed);
 }
 
+/** Soll die Zeichnung die Ansichten aus dem 3D-Modell zeigen? (Auswahl im Zeichnungsblatt) */
+export function wants3DViews(p: Project): boolean {
+  return !!p.model3d && p.sheet.views === "3d";
+}
+
 /** Schlüssel: Modell + Grundform. Ändert sich eines davon, gelten alte Ansichten nicht mehr. */
 export function viewsKey(p: Project): string {
-  return JSON.stringify([p.model3d ?? null, baseFromProject(p).spec, p.meta.thickness]);
+  return JSON.stringify([p.model3d ?? null, baseOf(p).spec, thicknessOf(p)]);
 }
 
 let current: Views3D | null = null;
@@ -32,9 +37,9 @@ export const views3dStore = {
   set(v: Views3D | null): void { current = v; for (const fn of listeners) fn(); },
   subscribe(fn: () => void): () => void { listeners.add(fn); return () => listeners.delete(fn); },
   /** Ansichten nur, wenn sie zum aktuellen Projekt gehören. */
-  for(p: Project): Views3D | null { return current && hasExtras(p.model3d) && current.key === viewsKey(p) ? current : null; },
-  /** 3D-Schritte vorhanden, Ansichten aber noch nicht berechnet */
-  pending(p: Project): boolean { return hasExtras(p.model3d) && !(current && current.key === viewsKey(p)); },
+  for(p: Project): Views3D | null { return current && wants3DViews(p) && current.key === viewsKey(p) ? current : null; },
+  /** 3D-Ansichten gewünscht, aber noch nicht berechnet */
+  pending(p: Project): boolean { return wants3DViews(p) && !(current && current.key === viewsKey(p)); },
 };
 
 const n = (x: number) => (Math.round(x * 1000) / 1000).toString().replace(".", ",");
@@ -43,7 +48,8 @@ const n = (x: number) => (Math.round(x * 1000) / 1000).toString().replace(".", "
 export function featureLines(p: Project): string[] {
   const m = p.model3d;
   if (!m) return [];
-  const pr = evalParameters(m.parameters, p.meta.thickness ? { dicke: p.meta.thickness } : {});
+  const t = thicknessOf(p);
+  const pr = evalParameters(m.parameters, t ? { dicke: t } : {});
   const v = (e: string) => { try { return n(evalExpr(e, pr.values)); } catch { return "fehlt"; } };
   const out: string[] = [];
   const line = (f: Feature3D): string | null => {

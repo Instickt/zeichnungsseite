@@ -3,11 +3,11 @@
  * des Grundkörpers (serialisierbar, für den Hintergrund-Thread). Fehlende Angaben werden gemeldet
  * und NICHT ergänzt: dann entsteht kein Körper bzw. das betroffene Element fehlt mit Hinweis.
  */
-import { outerContour, referencePoint, threadNominal } from "../measure";
+import { outerContour, pointInPolygon, referencePoint, threadNominal } from "../measure";
 import { notchRect, partBox, stepRect } from "../notch";
 import { placeSegments, shaftComplete } from "../shaft";
 import { holeCenters, flatX } from "../disc";
-import type { Hole, Notch, PlateStep, Project, Slot } from "../model";
+import type { Contour, Hole, Notch, PlateStep, Project, Slot } from "../model";
 import type { Point } from "../viewport";
 
 export interface HoleSpec {
@@ -34,6 +34,8 @@ export type BaseSpec =
       holes: HoleSpec[];
       slots: { start: Point; end: Point; width: number; depth: number | null }[];
       cuts: { x0: number; y0: number; x1: number; y1: number; depth: number | null; label: string }[];
+      /** weitere geschlossene 2D-Konturen: innen liegend = Durchbruch, sonst zusätzlicher Körper */
+      extra?: ExtraContour[];
     }
   | { kind: "shaft"; start: Point; profile: ProfileSeg[]; length: number; maxR: number; bores: BoreSpec[] }
   | {
@@ -45,6 +47,9 @@ export type BaseSpec =
       holes: HoleSpec[];
     }
   | { kind: "missing" };
+
+export type CornerSpec = { type: "chamfer" | "radius"; size: number } | null;
+export interface ExtraContour { points: Point[]; corners: CornerSpec[]; mode: "add" | "cut"; label: string; separate: boolean }
 
 export interface BaseResult { spec: BaseSpec; missing: string[]; warnings: string[] }
 
@@ -63,12 +68,14 @@ function plateBase(p: Project): BaseResult {
   if (!oc) missing.push("Geschlossene Außenkontur fehlt (in 2D zeichnen).");
   if (t === null || !(t > 0)) missing.push("Materialstärke (Dicke) fehlt.");
   if (!oc || t === null || !(t > 0)) return { spec: { kind: "missing" }, missing, warnings };
-  const corners = oc.points.map((_, i) => {
-    const c = oc.corners?.[i];
-    if (!c) return null;
-    if (c.size === null) { warnings.push(`Ecke E${i + 1}: ${c.type === "radius" ? "Radius" : "Fase"} ohne Maß – im 3D-Modell scharfkantig.`); return null; }
-    return { type: c.type, size: c.size };
+  const cornerSpecs = (c: Contour, prefix: string): CornerSpec[] => c.points.map((_, i) => {
+    const k = c.corners?.[i];
+    if (!k) return null;
+    if (k.size === null) { warnings.push(`${prefix}Ecke E${i + 1}: ${k.type === "radius" ? "Radius" : "Fase"} ohne Maß – im 3D-Modell scharfkantig.`); return null; }
+    return { type: k.type, size: k.size };
   });
+  const corners = cornerSpecs(oc, "");
+  const extra = extraContours(p, oc, cornerSpecs, warnings);
   const box = partBox(oc);
   const holes: HoleSpec[] = [];
   p.shapes.filter((s): s is Hole => s.kind === "hole" && s.origin === "user").forEach((h, i) => {
@@ -95,7 +102,33 @@ function plateBase(p: Project): BaseResult {
     if (st.side === "bottom") c.y1 = r.y1; if (st.side === "top") c.y0 = r.y0;
     if (st.side === "left") c.x1 = r.x1; if (st.side === "right") c.x0 = r.x0;
   });
-  return { spec: { kind: "plate", t, ref: referencePoint(p), points: oc.points, corners, holes, slots, cuts }, missing, warnings };
+  return { spec: { kind: "plate", t, ref: referencePoint(p), points: oc.points, corners, holes, slots, cuts, extra }, missing, warnings };
+}
+
+/** Liegt Kontur a (überwiegend) innerhalb von b? */
+function inside(a: Contour, b: Contour): boolean {
+  const n = a.points.filter((q) => pointInPolygon(q, b.points)).length;
+  return n * 2 > a.points.length;
+}
+
+/**
+ * Alle übrigen geschlossenen Konturen des Nutzers. Verschachtelungstiefe entscheidet:
+ * ungerade (in einer Kontur) = Durchbruch, gerade (z. B. Insel in einem Durchbruch) = Material.
+ * Liegt eine Kontur in keiner anderen, wird sie ein eigener Körper (mit Hinweis).
+ */
+function extraContours(p: Project, oc: Contour, cornerSpecs: (c: Contour, prefix: string) => CornerSpec[], warnings: string[]): ExtraContour[] {
+  const all = p.shapes.filter((s): s is Contour => s.kind === "contour" && s.closed && s.origin === "user" && s.points.length >= 3);
+  const out: (ExtraContour & { depth: number })[] = [];
+  all.forEach((c, i) => {
+    if (c === oc) return;
+    const label = `Kontur ${i + 1}`;
+    const depth = all.filter((o) => o !== c && inside(c, o)).length;
+    const separate = depth === 0;
+    if (separate) warnings.push(`${label} liegt außerhalb der Außenkontur – im 3D-Modell ein eigener Körper.`);
+    out.push({ points: c.points, corners: cornerSpecs(c, `${label}, `), mode: depth % 2 === 1 ? "cut" : "add", label, separate, depth });
+  });
+  // von außen nach innen: erst Durchbruch, dann die Insel darin
+  return out.sort((a, b) => a.depth - b.depth).map(({ depth: _d, ...e }) => e);
 }
 
 function shaftBase(p: Project): BaseResult {
@@ -193,3 +226,31 @@ export function baseSummary(spec: BaseSpec): string {
   return "Angaben fehlen";
 }
 export { threadNominal };
+
+/**
+ * 2D und 3D sind getrennt: beim Erstellen des 3D-Modells wird die 2D-Konstruktion einmal übernommen
+ * (Momentaufnahme). Spätere Änderungen in 2D wirken im 3D erst nach „Aus 2D neu übernehmen“.
+ */
+export interface BaseSource { spec: BaseSpec; warnings: string[]; missing: string[]; thickness: number | null; at: string }
+
+export function takeSource(p: Project, at = new Date().toISOString()): BaseSource {
+  const b = baseFromProject(p);
+  return JSON.parse(JSON.stringify({ spec: b.spec, warnings: b.warnings, missing: b.missing, thickness: p.meta.thickness, at }));
+}
+
+/** Grundform für das 3D-Modell: die übernommene Momentaufnahme, ohne 3D-Modell die aktuelle 2D-Konstruktion. */
+export function baseOf(p: Project): BaseResult {
+  const s = p.model3d?.source;
+  return s ? { spec: s.spec, warnings: s.warnings, missing: s.missing } : baseFromProject(p);
+}
+export function thicknessOf(p: Project): number | null {
+  const s = p.model3d?.source;
+  return s ? s.thickness : p.meta.thickness;
+}
+/** Wurde die 2D-Konstruktion seit der Übernahme geändert? */
+export function sourceOutdated(p: Project): boolean {
+  const s = p.model3d?.source;
+  if (!s) return false;
+  const now = takeSource(p, s.at);
+  return JSON.stringify([now.spec, now.thickness]) !== JSON.stringify([s.spec, s.thickness]);
+}

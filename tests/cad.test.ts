@@ -338,3 +338,85 @@ describe("Angetippte Kanten: Radius und Fase", () => {
     expect(r2.status[1].message).toContain("neu wählen");
   });
 });
+
+describe("Mehrere 2D-Konturen im 3D-Modell", () => {
+  const rect = (x0: number, y0: number, x1: number, y1: number) => makeContour([{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }], true);
+  const plate = () => { const p = emptyProject(); p.meta.thickness = 10; p.shapes.push(rect(0, 0, 100, 50)); return p; };
+  it("innere Kontur wird Durchbruch (Volumen exakt)", () => {
+    const p = plate(); p.shapes.push(rect(20, 10, 60, 30));
+    const r = run(p, emptyModel3D("extrude"));
+    expect(r.status.every((s) => s.ok)).toBe(true);
+    expect(vol(r)).toBeCloseTo((100 * 50 - 40 * 20) * 10, 3);
+  });
+  it("innere Kontur mit R5-Ecken: Durchbruch mit Radien", () => {
+    const p = plate(); const c = rect(20, 10, 60, 30); c.corners = [0, 1, 2, 3].map(() => ({ type: "radius" as const, size: 5 })); p.shapes.push(c);
+    const r = run(p, emptyModel3D("extrude"));
+    expect(vol(r)).toBeCloseTo((100 * 50 - (40 * 20 - 4 * (25 - Math.PI * 25 / 4))) * 10, 3);
+  });
+  it("Insel im Durchbruch wird wieder Material", () => {
+    const p = plate(); p.shapes.push(rect(10, 10, 90, 40), rect(40, 20, 60, 30));
+    const r = run(p, emptyModel3D("extrude"));
+    expect(vol(r)).toBeCloseTo((100 * 50 - 80 * 30 + 20 * 10) * 10, 3);
+  });
+  it("zweite Kontur daneben: eigener Körper mit Hinweis, beide im Modell", () => {
+    const p = plate(); p.shapes.push(rect(150, 0, 180, 30));
+    const b = baseFromProject(p);
+    expect(b.warnings.some((w) => w.includes("eigener Körper"))).toBe(true);
+    const r = run(p, emptyModel3D("extrude"));
+    expect(vol(r)).toBeCloseTo((100 * 50 + 30 * 30) * 10, 3);
+    expect(r.shape!.boundingBox.bounds[1][0]).toBeCloseTo(180, 5);
+  });
+  it("Skizze auf getrenntem Teil gilt nicht als schwebend", () => {
+    const p = plate(); p.shapes.push(rect(150, 0, 180, 30));
+    const m = emptyModel3D("extrude");
+    const f = makeFeature("sketch", 1) as SketchFeature;
+    Object.assign(f, { face: "top", operation: "add", height: "5", level: "0" });
+    f.shapes = [Object.assign(makeSketchShape("circle"), { x: "20", y: "20", d: "10" })];
+    m.features.push(f);
+    const r = run(p, m);
+    expect(r.status.every((st) => st.ok)).toBe(true);
+  });
+});
+
+import { parseProject, serializeProject } from "../src/storage";
+import { baseOf, sourceOutdated, takeSource, thicknessOf } from "../src/cad/base";
+describe("2D und 3D getrennt: übernommene Grundform", () => {
+  it("3D nutzt die Momentaufnahme, 2D-Änderung wirkt erst nach Neu-Übernahme", () => {
+    const p = grundplatte();
+    p.model3d = { source: takeSource(p), ...emptyModel3D("extrude") };
+    p.meta.thickness = 20;
+    expect(thicknessOf(p)).toBe(15);
+    expect(sourceOutdated(p)).toBe(true);
+    const b = baseOf(p);
+    const r = buildModel(p.model3d, b.spec, { dicke: thicknessOf(p)! }, b.warnings, b.missing);
+    expect(r.shape!.boundingBox.bounds[1][2]).toBeCloseTo(15, 5);
+    p.model3d.source = takeSource(p);
+    expect(sourceOutdated(p)).toBe(false);
+    expect(thicknessOf(p)).toBe(20);
+  });
+  it("Speichern/Öffnen behält Grundform und Ansichten-Wahl der Zeichnung", () => {
+    const p = grundplatte();
+    p.model3d = { source: takeSource(p), ...emptyModel3D("extrude") };
+    p.sheet.views = "3d"; p.sheet.format = "A3";
+    p.meta.thickness = 25;
+    const back = parseProject(serializeProject(p));
+    expect(back.model3d?.source?.thickness).toBe(15);
+    expect(baseOf(back).spec).toEqual(p.model3d.source!.spec);
+    expect(back.sheet).toMatchObject({ views: "3d", format: "A3" });
+  });
+  it("ältere Datei ohne Grundform: aktuelle 2D-Konstruktion wird übernommen", () => {
+    const p = grundplatte();
+    p.model3d = emptyModel3D("extrude");
+    const back = parseProject(serializeProject(p));
+    expect(back.model3d?.source?.thickness).toBe(15);
+    expect(sourceOutdated(back)).toBe(false);
+  });
+  it("manipulierte Grundform in der Datei wird verworfen", () => {
+    const p = grundplatte();
+    p.model3d = { source: takeSource(p), ...emptyModel3D("extrude") };
+    const raw = JSON.parse(serializeProject(p));
+    raw.model3d.source.spec.kind = "boese";
+    const back = parseProject(JSON.stringify(raw));
+    expect(back.model3d?.source?.spec.kind).toBe("plate"); // neu aus 2D übernommen
+  });
+});

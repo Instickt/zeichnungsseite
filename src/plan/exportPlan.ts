@@ -150,7 +150,7 @@ export function buildPlanSheet(p: PlanProject, page: PlanPage, assets: Record<st
     root.append(svgEl("image", { x: tl.x, y: tl.y, width: (bgr.maxX - bgr.minX) * vp.scale, height: (bgr.maxY - bgr.minY) * vp.scale, href: assets[page.background.assetId], opacity: page.background.opacity, preserveAspectRatio: "none" }));
   }
   const g = svgEl("g", {});
-  const dctx: DrawCtx = { vp, page, selected: null, len: (l) => formatPlanLength(l, page, p.unit), fmt: (mm) => formatPlanNumber(mm, "mm") };
+  const dctx: DrawCtx = { vp, page, isSelected: () => false, len: (l) => formatPlanLength(l, page, p.unit), fmt: (mm) => formatPlanNumber(mm, "mm") };
   const ORDER: Record<PlanElement["type"], number> = { duct: 0, pipe: 1, fitting: 2, device: 3, measure: 4, note: 5 };
   const els = visibleElements(page).map((e, i) => ({ e, i })).sort((x, y) => ORDER[x.e.type] - ORDER[y.e.type] || x.i - y.i).map((x) => x.e);
   for (const e of els) {

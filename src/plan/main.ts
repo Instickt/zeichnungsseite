@@ -133,12 +133,19 @@ class LineDrawTool implements PlanTool {
 }
 
 class SelectTool implements PlanTool {
-  hint = "Element antippen zum Auswählen, ziehen zum Verschieben. Punkte eines ausgewählten Elements lassen sich einzeln ziehen. Auf freier Fläche ziehen verschiebt die Ansicht.";
-  private drag: { id: string; end: number | null; last: Point; moved: boolean } | { pan: Point } | { bg: Point; moved: boolean } | null = null;
+  hint = "Antippen wählt aus, Strg + Klick wählt mehrere. Rahmen aufziehen: nach rechts = ganz innen, nach links = berührt. Ausgewählte Elemente ziehen = verschieben. Ansicht verschieben: Umschalt + Ziehen oder mittlere Maustaste.";
+  private drag:
+    | { id: string; end: number | null; last: Point; moved: boolean }
+    | { ids: string[]; last: Point; moved: boolean }
+    | { pan: Point }
+    | { bg: Point; moved: boolean }
+    | { box: Point; to: Point; add: boolean }
+    | null = null;
   onDown(w: Point, ev: PointerEvent): void {
     const r = (ev.pointerType === "touch" ? 20 : 10) / canvas.viewport.scale;
+    const add = ev.ctrlKey || ev.metaKey;
     const sel = editor.findElement(editor.selection);
-    if (sel && !locked(sel)) {
+    if (!add && sel && !locked(sel) && !editor.multi.length) {
       const hs = handlesOf(sel);
       const end = hs.findIndex((q) => dist(q, w) <= r);
       if (end >= 0) {
@@ -149,10 +156,24 @@ class SelectTool implements PlanTool {
     }
     const hit = hitTest(w, r);
     if (hit) {
+      if (add) { editor.toggle(hit); return; }
+      // Mehrfachauswahl: Ziehen an einem ausgewählten Element verschiebt alle
+      if (editor.multi.length && editor.multi.includes(hit)) {
+        const ids = editor.multi.filter((id) => { const e = editor.findElement(id); return e && !locked(e); });
+        editor.beginLive();
+        this.drag = { ids, last: snapPoint(w), moved: false };
+        return;
+      }
       editor.select(hit);
       if (locked(editor.findElement(hit)!)) { this.drag = { pan: canvas.viewport.toScreen(w) }; return; }
       editor.beginLive();
       this.drag = { id: hit, end: null, last: snapPoint(w), moved: false };
+      return;
+    }
+    // freie Fläche: mit der Maus Rahmen aufziehen, mit dem Finger Ansicht verschieben
+    if (ev.pointerType !== "touch") {
+      if (!add) editor.select(null);
+      this.drag = { box: w, to: w, add };
       return;
     }
     editor.select(null);
@@ -167,6 +188,7 @@ class SelectTool implements PlanTool {
   onMove(w: Point): void {
     const d = this.drag;
     if (!d) return;
+    if ("box" in d) { d.to = w; render(); return; }
     if ("pan" in d) {
       const s = canvas.viewport.toScreen(w);
       canvas.viewport.panBy(s.x - d.pan.x, s.y - d.pan.y);
@@ -182,6 +204,23 @@ class SelectTool implements PlanTool {
       d.bg = w;
       d.moved = true;
       render();
+      return;
+    }
+    if ("ids" in d) {
+      const p = snapPoint(w);
+      const dx = p.x - d.last.x, dy = p.y - d.last.y;
+      if (dx === 0 && dy === 0) return;
+      const set = new Set(d.ids);
+      for (const id of d.ids) {
+        const el = editor.findElement(id);
+        if (!el) continue;
+        translateElement(el, dx, dy);
+        // Geräte: angeschlossene Leitungen mitnehmen, sofern sie nicht selbst mit verschoben werden
+        if (el.type === "device") moveDeviceConnections(editor.page, el.id, dx, dy, set);
+      }
+      d.last = p;
+      d.moved = true;
+      editor.notify();
       return;
     }
     const el = editor.findElement(d.id);
@@ -209,14 +248,51 @@ class SelectTool implements PlanTool {
     const d = this.drag;
     this.drag = null;
     if (!d || "pan" in d) return;
+    if ("box" in d) {
+      const px = Math.hypot(d.to.x - d.box.x, d.to.y - d.box.y) * canvas.viewport.scale;
+      if (px >= 4) {
+        const ids = boxSelectPlan(d.box, d.to);
+        editor.selectMany(d.add ? [...editor.selectedIds(), ...ids] : ids);
+      }
+      render();
+      return;
+    }
     if ("bg" in d) editor.endLive("Hintergrund verschieben", d.moved);
+    else if ("ids" in d) editor.endLive(`${d.ids.length} Elemente verschieben`, d.moved);
     else editor.endLive(d.end !== null ? "Punkt verschieben" : "Verschieben", d.moved);
   }
   onCancel(): void {
-    if (this.drag && !("pan" in this.drag)) editor.cancelLive();
+    if (this.drag && !("pan" in this.drag) && !("box" in this.drag)) editor.cancelLive();
     this.drag = null;
+    render();
   }
-  overlay(): void {}
+  overlay(g: SVGGElement): void {
+    const d = this.drag;
+    if (!d || !("box" in d)) return;
+    const a = canvas.viewport.toScreen(d.box), b = canvas.viewport.toScreen(d.to);
+    // von links nach rechts: nur vollständig umschlossene Elemente; von rechts nach links: auch berührte
+    const crossing = d.to.x < d.box.x;
+    g.append(svgEl("rect", { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.abs(b.x - a.x), height: Math.abs(b.y - a.y), class: "select-box" + (crossing ? " crossing" : ""), "data-testid": "pl-select-box" }));
+  }
+}
+
+/** Auswahlrahmen wie in bkbCAD X: nach rechts gezogen = vollständig innen, nach links = berührt. */
+function boxSelectPlan(from: Point, to: Point): string[] {
+  const x0 = Math.min(from.x, to.x), x1 = Math.max(from.x, to.x), y0 = Math.min(from.y, to.y), y1 = Math.max(from.y, to.y);
+  const crossing = to.x < from.x;
+  const inside = (q: Point) => q.x >= x0 && q.x <= x1 && q.y >= y0 && q.y <= y1;
+  const out: string[] = [];
+  for (const e of editor.page.elements) {
+    if (!visible(e) || locked(e)) continue;
+    const pts = handlesOf(e);
+    if (!pts.length) continue;
+    if (crossing) {
+      const bx0 = Math.min(...pts.map((q) => q.x)), bx1 = Math.max(...pts.map((q) => q.x));
+      const by0 = Math.min(...pts.map((q) => q.y)), by1 = Math.max(...pts.map((q) => q.y));
+      if (bx0 <= x1 && bx1 >= x0 && by0 <= y1 && by1 >= y0) out.push(e.id);
+    } else if (pts.every(inside)) out.push(e.id);
+  }
+  return out;
 }
 
 /** Vorlage für neue Bauteile (Auswahl in der Seitenleiste, solange das Werkzeug aktiv ist). */
@@ -444,9 +520,9 @@ function worldToImg(w: Point): Point {
 }
 
 /** Verschiebt ein Gerät und die daran angeschlossenen Leitungsanfänge. */
-function moveDeviceConnections(page: PlanPage, deviceId: string, dx: number, dy: number): void {
+function moveDeviceConnections(page: PlanPage, deviceId: string, dx: number, dy: number, skip?: Set<string>): void {
   for (const e of page.elements) {
-    if (e.type !== "pipe") continue;
+    if (e.type !== "pipe" || skip?.has(e.id)) continue;
     const n = e.points.length - 1;
     if (e.deviceId === deviceId) e.points[0] = { x: e.points[0].x + dx, y: e.points[0].y + dy };
     if (e.endDeviceId === deviceId) e.points[n] = { x: e.points[n].x + dx, y: e.points[n].y + dy };
@@ -606,7 +682,7 @@ function render(): void {
   // Elemente
   const g = canvas.contentLayer;
   g.replaceChildren();
-  const dctx: DrawCtx = { vp, page, selected: editor.selection, len: (l) => formatPlanLength(l, page, unit()), fmt: (mm) => formatPlanNumber(mm, "mm") };
+  const dctx: DrawCtx = { vp, page, isSelected: (id) => editor.isSelected(id), len: (l) => formatPlanLength(l, page, unit()), fmt: (mm) => formatPlanNumber(mm, "mm") };
   // Zeichenreihenfolge: Kanäle, Leitungen, Formteile, Geräte, Messstrecken (Symbole über den Leitungen)
   const ORDER: Record<PlanElement["type"], number> = { duct: 0, pipe: 1, fitting: 2, device: 3, measure: 4, note: 5 };
   const ordered = page.elements.map((e, i) => ({ e, i })).sort((a, b) => ORDER[a.e.type] - ORDER[b.e.type] || a.i - b.i).map((x) => x.e);
@@ -617,7 +693,7 @@ function render(): void {
       continue;
     }
     const A = vp.toScreen(e.a), B = vp.toScreen(e.b);
-    const sel = e.id === editor.selection;
+    const sel = editor.isSelected(e.id);
     g.append(svgEl("line", { x1: A.x, y1: A.y, x2: B.x, y2: B.y, class: "pl-measure" + (sel ? " selected" : ""), "data-id": e.id }));
     const len = Math.hypot(B.x - A.x, B.y - A.y) || 1;
     const nx = -(B.y - A.y) / len, ny = (B.x - A.x) / len;
@@ -625,7 +701,7 @@ function render(): void {
     const t = svgEl("text", { x: (A.x + B.x) / 2 + nx * 12, y: (A.y + B.y) / 2 + ny * 12, class: "pl-label" + (page.calibration ? "" : " pl-unknown"), "text-anchor": "middle" });
     t.textContent = formatPlanLength(dist(e.a, e.b), page, unit());
     g.append(t);
-    if (sel) for (const P of [A, B]) g.append(svgEl("circle", { cx: P.x, cy: P.y, r: 7, class: "handle" }));
+    if (sel && !editor.multi.length) for (const P of [A, B]) g.append(svgEl("circle", { cx: P.x, cy: P.y, r: 7, class: "handle" }));
   }
   const selEl = editor.findElement(editor.selection);
   if (selEl && selEl.type !== "measure") drawHandles(g, vp, handlesOf(selEl));
@@ -654,7 +730,7 @@ function renderStatus(): void {
   $<HTMLButtonElement>("pl-redo").disabled = !editor.canRedo();
   $<HTMLButtonElement>("pl-undo").title = editor.canUndo() ? `Rückgängig: ${editor.undoLabel()} (Strg+Z)` : "Nichts rückgängig zu machen";
   $<HTMLButtonElement>("pl-redo").title = editor.canRedo() ? `Wiederholen: ${editor.redoLabel()} (Strg+Y)` : "Nichts zu wiederholen";
-  $<HTMLButtonElement>("pl-delete").disabled = !editor.selection;
+  $<HTMLButtonElement>("pl-delete").disabled = !editor.selectedIds().length;
 }
 
 function fitAll(): void {
@@ -1138,6 +1214,13 @@ function selectionSection(): HTMLElement {
     const n = editor.findElement(editor.selection);
     return n && n.type === "note" ? elementSection(propsEnv(), n) : h("div");
   }
+  if (editor.multi.length) {
+    const del = h("button", { type: "button", id: "pl-multi-delete", text: "Alle löschen" });
+    del.addEventListener("click", deleteSelected);
+    const none = h("button", { type: "button", text: "Auswahl aufheben" });
+    none.addEventListener("click", () => editor.select(null));
+    return section(`${editor.multi.length} Elemente ausgewählt`, h("p", { class: "help", text: "Ziehen an einem ausgewählten Element verschiebt alle zusammen. Strg + Klick nimmt einzelne heraus oder fügt hinzu." }), h("div", { class: "edge-actions" }, del, none));
+  }
   const e = editor.findElement(editor.selection);
   // Beim Zeichnen: Vorlage für neue Bauteile, darunter das eben gezeichnete Bauteil zum Ausfüllen
   if (drawing) return e && e.type !== "measure" ? h("div", {}, templateSection(), elementSection(propsEnv(), e)) : templateSection();
@@ -1364,15 +1447,15 @@ function revisionsSection(): HTMLElement {
 
 /* ---------------- Bearbeiten, Datei ---------------- */
 function deleteSelected(): void {
-  const id = editor.selection;
-  if (!id) return;
-  editor.commit("Löschen", (pr) => {
+  const ids = new Set(editor.selectedIds().filter((id) => { const e = editor.findElement(id); return e && !locked(e); }));
+  if (!ids.size) return;
+  editor.commit(ids.size > 1 ? `${ids.size} Elemente löschen` : "Löschen", (pr) => {
     const pg = active(pr);
-    pg.elements = pg.elements.filter((e) => e.id !== id);
+    pg.elements = pg.elements.filter((e) => !ids.has(e.id));
     // Leitungen bleiben erhalten, nur die Verbindung zum gelöschten Gerät entfällt
     for (const e of pg.elements) if (e.type === "pipe") {
-      if (e.deviceId === id) e.deviceId = null;
-      if (e.endDeviceId === id) e.endDeviceId = null;
+      if (e.deviceId && ids.has(e.deviceId)) e.deviceId = null;
+      if (e.endDeviceId && ids.has(e.endDeviceId)) e.endDeviceId = null;
     }
   });
 }

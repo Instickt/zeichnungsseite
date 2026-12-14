@@ -104,13 +104,11 @@ export function buildSheet(p: Project, today: string): SheetResult {
   // Zeichenbereich (über dem Schriftfeld, mit Platz für Maße)
   const area = { x: fx + 5, y: fy + 14, w: fw - 10, h: fh - TITLE_H - 19 };
 
-  // Hat das 3D-Modell eigene Schritte (z. B. aufgesetzter Bolzen), zeigt das Blatt die Ansichten aus dem 3D-Modell
-  const v3 = p.sheet.views === "2d" ? null : views3dStore.for(p);
+  // Ansichten aus dem 3D-Modell nur, wenn im Zeichnungsblatt so gewählt (2D und 3D laufen getrennt)
+  const v3 = p.sheet.views === "3d" ? views3dStore.for(p) : null;
   const { scale, scaleFits } = v3 ? model3dViews(prim, p, area, v3) : p.part === "shaft" ? shaftViews(prim, p, area) : p.part === "disc" ? discViews(prim, p, area) : plateViews(prim, p, area);
-  if (!v3 && p.sheet.views !== "2d" && views3dStore.pending(p)) {
+  if (!v3 && views3dStore.pending(p)) {
     prim.push({ t: "text", p: { x: area.x, y: area.y + area.h - 2 }, text: "Ansichten aus dem 3D-Modell werden berechnet …", size: 3, anchor: "start", color: "#b3261e" });
-  } else if (!v3 && p.sheet.views === "2d" && featureLines(p).length) {
-    prim.push({ t: "text", p: { x: area.x, y: area.y + area.h - 2 }, text: "Achtung: Ansichten aus der 2D-Konstruktion – die Schritte des 3D-Modells sind hier NICHT dargestellt.", size: 3, anchor: "start", color: "#b3261e" });
   }
 
   // ---------- Status oben ----------

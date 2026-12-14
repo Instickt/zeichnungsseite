@@ -14,7 +14,6 @@ import { REFLINE_LABEL } from "./model";
 import { itemPoints } from "./tools";
 import { sectionEnds } from "./refline";
 import { discSection, discTopView, sectionOffset } from "./disc";
-import { views3dStore } from "./cad/views3d";
 import { coneLength, crossEdges, placeSegments, shaftOutline, threadSpan } from "./shaft";
 
 export function renderProject(canvas: DrawingCanvas, editor: Editor, fmt: (mm: number) => string): void {
@@ -33,7 +32,6 @@ export function renderProject(canvas: DrawingCanvas, editor: Editor, fmt: (mm: n
     sketchG.append(svgEl("polyline", { points: ptsAttr(st.points), class: "sketch-stroke" + flags(st), "data-id": st.id }));
   }
   g.append(sketchG);
-  renderModelOverlay(g, editor, sp);
 
   // Welle: eigene Darstellung, Platten-Elemente werden ausgeblendet
   if (editor.project.part === "shaft") {
@@ -336,30 +334,3 @@ function renderRefLines(g: SVGGElement, editor: Editor, sp: (p: Point) => Point,
   }
 }
 
-/**
- * Kanten des 3D-Modells in der 2D-Ansicht (Platte/Scheibe: Draufsicht, Welle: Vorderansicht), wenn
- * 3D-Schritte die Form verändern (z. B. aufgesetzter Bolzen). Nur Anzeige – bearbeitet wird im 3D-Bereich.
- */
-function renderModelOverlay(g: SVGGElement, editor: Editor, sp: (p: Point) => Point): void {
-  const p = editor.project;
-  const v = views3dStore.for(p);
-  if (!v) return;
-  const shaft = p.part === "shaft";
-  const lines = shaft ? v.front : v.top;
-  const flip = shaft ? 1 : -1; // Draufsicht ist für die Zeichnung gespiegelt (y = −Y) gespeichert
-  const og = svgEl("g", { class: "m3d-overlay", "data-testid": "m3d-overlay" });
-  const path = (poly: number[]) => {
-    let d = "";
-    for (let i = 0; i < poly.length; i += 2) { const s = sp({ x: poly[i], y: flip * poly[i + 1] }); d += `${i ? "L" : "M"}${s.x.toFixed(1)} ${s.y.toFixed(1)}`; }
-    return d;
-  };
-  og.append(svgEl("path", { d: lines.hidden.map(path).join(""), class: "m3d-hidden" }));
-  og.append(svgEl("path", { d: lines.visible.map(path).join(""), class: "m3d-visible" }));
-  const b = v.bbox;
-  // Hinweis unter dem Teil, damit er keine Maße verdeckt
-  const bl = sp({ x: b[0][0], y: shaft ? b[0][2] : b[0][1] });
-  const t = svgEl("text", { x: bl.x, y: bl.y + 40, class: "m3d-label" });
-  t.textContent = "Blau: Kanten aus dem 3D-Modell (Bearbeiten im Register „3D-Modell“)";
-  og.append(t);
-  g.append(og);
-}

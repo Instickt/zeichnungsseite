@@ -33,6 +33,11 @@ export class Viewer3D {
   private edgeGroups: EdgeData["edgeGroups"] = [];
   private edgeLines: Float32Array | null = null;
   private edgeHighlight: LineSegments2 | null = null;
+  /** Vorschau unter dem Mauszeiger: Kante (dicker, hell) oder Fläche (leicht getönt) */
+  private hoverEdge: LineSegments2 | null = null;
+  private hoverFace: THREE.Mesh | null = null;
+  /** aktuell hervorgehoben: "e<n>", "f<n>" oder "" */
+  hoverKey = "";
   /** gewählte Kanten (Index in edgeGroups) */
   selectedEdges: number[] = [];
   /** Kanten antippen erlaubt (aus beim Messen) */
@@ -100,7 +105,7 @@ export class Viewer3D {
     const r = this.host.getBoundingClientRect();
     const w = Math.max(1, r.width), h = Math.max(1, r.height);
     this.renderer.setSize(w, h, false);
-    if (this.edgeHighlight) (this.edgeHighlight.material as LineMaterial).resolution.set(w * this.renderer.getPixelRatio(), h * this.renderer.getPixelRatio());
+    for (const l of [this.edgeHighlight, this.hoverEdge]) if (l) (l.material as LineMaterial).resolution.set(w * this.renderer.getPixelRatio(), h * this.renderer.getPixelRatio());
     this.renderer.domElement.style.width = w + "px";
     this.renderer.domElement.style.height = h + "px";
     const half = this.camera.top;
@@ -121,6 +126,7 @@ export class Viewer3D {
     this.edgeGroups = edges?.edgeGroups ?? [];
     this.edgeLines = edges?.lines ?? null;
     this.edgeHighlight = null;
+    this.hoverEdge = null; this.hoverFace = null; this.hoverKey = "";
     this.selectedEdges = [];
     if (mesh) {
       const g = new THREE.BufferGeometry();
@@ -239,23 +245,98 @@ export class Viewer3D {
     this.selectedFace = faceId;
     if (this.highlight) { this.model.remove(this.highlight); this.highlight = null; }
     const grp = faceId === null ? null : this.faceGroups.find((g) => g.faceId === faceId);
-    if (grp && this.meshObj) {
-      const src = this.meshObj.geometry;
-      const g = new THREE.BufferGeometry();
-      g.setAttribute("position", src.getAttribute("position"));
-      g.setAttribute("normal", src.getAttribute("normal"));
-      const idx = (src.getIndex()!.array as Uint32Array).slice(grp.start, grp.start + grp.count);
-      g.setIndex(new THREE.BufferAttribute(idx, 1));
-      this.highlight = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x3d8bfd, transparent: true, opacity: 0.55, depthTest: true, polygonOffset: true, polygonOffsetFactor: -1, clippingPlanes: [this.clip] }));
-      this.model.add(this.highlight);
+    if (grp) {
+      this.highlight = this.faceOverlay(grp, 0x3d8bfd, 0.55);
+      if (this.highlight) this.model.add(this.highlight);
     }
+    this.render();
+  }
+
+  /** Weltpunkt → Pixel in der Zeichenfläche (oben links = 0|0). */
+  toScreen(p: [number, number, number]): { x: number; y: number } {
+    const v = new THREE.Vector3(...p).project(this.camera);
+    const r = this.renderer.domElement.getBoundingClientRect();
+    return { x: (v.x + 1) / 2 * r.width, y: (1 - v.y) / 2 * r.height };
+  }
+
+  /** Durchsichtige Einfärbung einer Fläche (Index-Bereich des Netzes). */
+  private faceOverlay(grp: { start: number; count: number }, color: number, opacity: number): THREE.Mesh | null {
+    if (!this.meshObj) return null;
+    const src = this.meshObj.geometry;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", src.getAttribute("position"));
+    g.setAttribute("normal", src.getAttribute("normal"));
+    const idx = (src.getIndex()!.array as Uint32Array).slice(grp.start, grp.start + grp.count);
+    g.setIndex(new THREE.BufferAttribute(idx, 1));
+    return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthTest: true, polygonOffset: true, polygonOffsetFactor: -1, clippingPlanes: [this.clip] }));
+  }
+
+  /** Breite Linie über die Kanten (Index in edgeGroups). */
+  private edgeOverlay(groups: number[], color: number, width: number): LineSegments2 | null {
+    const L = this.edgeLines;
+    if (!L || !groups.length) return null;
+    const pts: number[] = [];
+    for (const gi of groups) { const g = this.edgeGroups[gi]; if (g) for (let i = g.start; i < g.start + g.count; i++) pts.push(L[i * 3], L[i * 3 + 1], L[i * 3 + 2]); }
+    if (!pts.length) return null;
+    const geo = new LineSegmentsGeometry().setPositions(pts);
+    const r = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    const mat = new LineMaterial({ color, linewidth: width, depthTest: false, transparent: true });
+    mat.resolution.set(r.x, r.y);
+    const line = new LineSegments2(geo, mat);
+    line.renderOrder = 10;
+    return line;
+  }
+
+  /** Was liegt unter dem Zeiger? Kante (wenn erlaubt) vor Fläche. */
+  hoverAt(lx: number, ly: number, w: number, h: number): void {
+    let key = "";
+    let edge: number | null = null, face: { faceId: number; start: number; count: number } | null = null;
+    if (this.meshObj) {
+      const eg = this.edgePick ? this.pickEdge(lx, ly, w, h) : null;
+      if (eg) { edge = eg.group; key = "e" + eg.group; }
+      else {
+        const ray = new THREE.Raycaster();
+        ray.setFromCamera(new THREE.Vector2((lx / w) * 2 - 1, -(ly / h) * 2 + 1), this.camera);
+        const hit = ray.intersectObject(this.meshObj).find((x) => !this.clipOn || this.clip.distanceToPoint(x.point) >= 0);
+        if (hit && hit.faceIndex !== undefined && hit.faceIndex !== null) {
+          const tri = hit.faceIndex * 3;
+          const grp = this.faceGroups.find((g) => tri >= g.start && tri < g.start + g.count);
+          if (grp) { face = grp; key = "f" + grp.faceId; }
+        }
+      }
+    }
+    if (key === this.hoverKey) return;
+    this.hoverKey = key;
+    if (this.hoverEdge) { this.model.remove(this.hoverEdge); this.hoverEdge = null; }
+    if (this.hoverFace) { this.model.remove(this.hoverFace); this.hoverFace = null; }
+    if (edge !== null) { this.hoverEdge = this.edgeOverlay([edge], 0xffd166, 4); if (this.hoverEdge) { this.hoverEdge.renderOrder = 9; this.model.add(this.hoverEdge); } }
+    if (face && face.faceId !== this.selectedFace) { this.hoverFace = this.faceOverlay(face, 0x9cc7ff, 0.28); if (this.hoverFace) this.model.add(this.hoverFace); }
+    this.renderer.domElement.style.cursor = key ? "pointer" : "";
     this.render();
   }
 
   private bindPointer(): void {
     const el = this.renderer.domElement;
     let down: { x: number; y: number } | null = null;
-    el.addEventListener("pointerdown", (e) => { down = { x: e.clientX, y: e.clientY }; });
+    let pending: { x: number; y: number } | null = null;
+    el.addEventListener("pointerdown", (e) => { down = { x: e.clientX, y: e.clientY }; this.clearHover(); });
+    // Vorschau beim Überfahren (nur Maus/Stift ohne gedrückte Taste), höchstens einmal je Bild
+    el.addEventListener("pointermove", (e) => {
+      if (e.pointerType === "touch" || e.buttons) return;
+      const first = !pending;
+      pending = { x: e.clientX, y: e.clientY };
+      if (!first) return;
+      requestAnimationFrame(() => {
+        const p = pending; pending = null;
+        if (!p) return;
+        const r = el.getBoundingClientRect();
+        const lx = p.x - r.left, ly = p.y - r.top;
+        const cs = this.cubeSize();
+        if (lx > r.width - cs - 10 && ly < cs + 10) { this.clearHover(); return; }
+        this.hoverAt(lx, ly, r.width, r.height);
+      });
+    });
+    el.addEventListener("pointerleave", () => { pending = null; this.clearHover(); });
     el.addEventListener("pointerup", (e) => {
       if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4 || e.button !== 0) { down = null; return; }
       down = null;
@@ -315,7 +396,7 @@ export class Viewer3D {
         const dx = pb.x - pa.x, dy = pb.y - pa.y, l2 = dx * dx + dy * dy;
         const t = l2 > 0 ? Math.max(0, Math.min(1, ((lx - pa.x) * dx + (ly - pa.y) * dy) / l2)) : 0;
         const d = Math.hypot(pa.x + dx * t - lx, pa.y + dy * t - ly);
-        if (d <= 8 && (!best || d < best.d)) best = { d, point: a.clone().lerp(b, t) };
+        if (d <= 10 && (!best || d < best.d)) best = { d, point: a.clone().lerp(b, t) };
       }
       if (best) cand.push({ d: best.d, group: gi, point: best.point });
     });
@@ -333,23 +414,21 @@ export class Viewer3D {
     return null;
   }
 
+  clearHover(): void {
+    if (!this.hoverKey && !this.hoverEdge && !this.hoverFace) return;
+    this.hoverKey = "";
+    if (this.hoverEdge) { this.model.remove(this.hoverEdge); this.hoverEdge = null; }
+    if (this.hoverFace) { this.model.remove(this.hoverFace); this.hoverFace = null; }
+    this.renderer.domElement.style.cursor = "";
+    this.render();
+  }
+
   /** Gewählte Kanten hervorheben. */
   setSelectedEdges(groups: number[]): void {
     this.selectedEdges = groups;
     if (this.edgeHighlight) { this.model.remove(this.edgeHighlight); this.edgeHighlight = null; }
-    const L = this.edgeLines;
-    if (L && groups.length) {
-      const pts: number[] = [];
-      for (const gi of groups) { const g = this.edgeGroups[gi]; if (g) for (let i = g.start; i < g.start + g.count; i++) pts.push(L[i * 3], L[i * 3 + 1], L[i * 3 + 2]); }
-      // breite Linie (5 px), damit die gewählten Kanten gut zu sehen sind
-      const geo = new LineSegmentsGeometry().setPositions(pts);
-      const r = this.renderer.getDrawingBufferSize(new THREE.Vector2());
-      const mat = new LineMaterial({ color: 0xff9f1c, linewidth: 5, depthTest: false, transparent: true });
-      mat.resolution.set(r.x, r.y);
-      this.edgeHighlight = new LineSegments2(geo, mat);
-      this.edgeHighlight.renderOrder = 10;
-      this.model.add(this.edgeHighlight);
-    }
+    this.edgeHighlight = this.edgeOverlay(groups, 0xff9f1c, 6);
+    if (this.edgeHighlight) this.model.add(this.edgeHighlight);
     this.render();
   }
 

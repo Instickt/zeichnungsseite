@@ -7,7 +7,8 @@ import type { Device, Duct, Fitting, Flow, Note, PlanElement, PlanPage, Pipe } f
 export interface DrawCtx {
   vp: Viewport;
   page: PlanPage;
-  selected: string | null;
+  /** ist das Element ausgewählt (einzeln oder per Rahmen/Strg)? */
+  isSelected: (id: string) => boolean;
   /** Länge (Welt) als Text */
   len: (world: number) => string;
   /** Maß in mm als Zahl mit Einheit der Anzeige */
@@ -60,7 +61,7 @@ function label(g: SVGGElement, S: Point[], text: string, color: string, off: num
 
 function drawPipe(g: SVGGElement, e: Pipe, c: DrawCtx): void {
   const S = pts(c.vp, e.points);
-  const sel = e.id === c.selected;
+  const sel = c.isSelected(e.id);
   if (sel) g.append(svgEl("polyline", { points: attr(S), class: "pl-sel-halo" }));
   g.append(svgEl("polyline", { points: attr(S), stroke: e.color, "stroke-width": e.kind === "kondensat" ? 2.5 : 3.5, fill: "none", "stroke-dasharray": e.kind === "kondensat" ? "10 5" : "none", "stroke-linejoin": "round", "stroke-linecap": "round", class: "pl-pipe", "data-id": e.id }));
   flowArrows(g, S, e.flow, e.color);
@@ -69,7 +70,7 @@ function drawPipe(g: SVGGElement, e: Pipe, c: DrawCtx): void {
 
 function drawDuct(g: SVGGElement, e: Duct, c: DrawCtx): void {
   const S = pts(c.vp, e.points);
-  const sel = e.id === c.selected;
+  const sel = c.isSelected(e.id);
   const w = ductPlanWidth(e);
   // maßstäblich, wenn Maßstab und Breite bekannt; sonst feste Breite mit gestrichelter Kante
   const known = w !== null && c.page.calibration !== null;
@@ -88,7 +89,7 @@ function drawDuct(g: SVGGElement, e: Duct, c: DrawCtx): void {
 
 function drawFitting(g: SVGGElement, e: Fitting, c: DrawCtx): void {
   const P = c.vp.toScreen(e.at);
-  const sel = e.id === c.selected;
+  const sel = c.isSelected(e.id);
   const grp = svgEl("g", { transform: `translate(${P.x.toFixed(1)} ${P.y.toFixed(1)}) rotate(${-e.rotation})`, class: "pl-fitting", "data-id": e.id });
   const st = { stroke: e.color, "stroke-width": 3, fill: "#fff" };
   if (sel) grp.append(svgEl("circle", { r: 22, class: "pl-sel-halo-fill" }));
@@ -151,7 +152,7 @@ export function deviceGlyph(e: Device, w: number, h: number, known: boolean): SV
 
 function drawDevice(g: SVGGElement, e: Device, c: DrawCtx): void {
   const P = c.vp.toScreen(e.at);
-  const sel = e.id === c.selected;
+  const sel = c.isSelected(e.id);
   const { w, h, known } = deviceScreenSize(e, c);
   const grp = svgEl("g", { transform: `translate(${P.x.toFixed(1)} ${P.y.toFixed(1)}) rotate(${-e.rotation})`, class: "pl-device", "data-id": e.id });
   if (sel) grp.append(svgEl("rect", { x: -w / 2 - 6, y: -h / 2 - 6, width: w + 12, height: h + 12, rx: 6, class: "pl-sel-halo-fill" }));
@@ -165,7 +166,7 @@ function drawDevice(g: SVGGElement, e: Device, c: DrawCtx): void {
 
 function drawNote(g: SVGGElement, e: Note, c: DrawCtx): void {
   const T = c.vp.toScreen(e.tip), A = c.vp.toScreen(e.at);
-  const sel = e.id === c.selected;
+  const sel = c.isSelected(e.id);
   const grp = svgEl("g", { class: "pl-note", "data-id": e.id });
   const lines = (e.text || "Hinweistext eingeben").split("\n").slice(0, 12);
   const lh = 16;

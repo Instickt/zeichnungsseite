@@ -57,8 +57,11 @@ await page.click("#tab-start");
 await page.fill("#meta-thickness", "20");
 await page.press("#meta-thickness", "Enter");
 await page.click("#tab-3d");
+await page.click(".w3-node >> nth=0");
+await idle();
+await page.click("#w3-resync");
 P = await props();
-R.check("Dicke 15 → 20 in 2D: Bolzen sitzt weiter auf der Oberseite (Höhe 50)", close(P.bbox[1][2], 50, 1e-4) && close(P.volume, v1 / 15 * 20 + PI * 100 * 30, 0.02));
+R.check("Dicke 15 → 20 in 2D, neu übernommen: Bolzen sitzt weiter auf der Oberseite (Höhe 50)", close(P.bbox[1][2], 50, 1e-4) && close(P.volume, v1 / 15 * 20 + PI * 100 * 30, 0.02));
 await page.keyboard.press("Control+z");
 await idle();
 

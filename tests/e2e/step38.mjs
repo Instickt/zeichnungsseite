@@ -37,7 +37,20 @@ await idle();
 await page.click("[data-view3d=iso]");
 const V0 = 150 * 100 * 60;
 // senkrechte Kante vorn links antippen
+// Überfahren: Kante wird dicker hervorgehoben, Fläche leicht getönt
+const hover = () => page.evaluate(() => window.__app.ws3d.viewer.hoverKey);
 let s = await screen(0, 0, 30);
+await page.mouse.move(s.x, s.y + 40); await page.mouse.move(s.x, s.y, { steps: 3 });
+await page.waitForTimeout(100);
+R.check("Maus über Kante: Kante hervorgehoben", (await hover()).startsWith("e"), await hover());
+await page.screenshot({ path: "test-results/step38-hover-kante.png" });
+const fc = await screen(75, 0, 30);
+await page.mouse.move(fc.x + 30, fc.y, { steps: 3 });
+await page.waitForTimeout(100);
+R.check("Maus über Fläche: Fläche hervorgehoben", (await hover()).startsWith("f"), await hover());
+await page.mouse.move(5, 5);
+await page.waitForTimeout(100);
+R.check("Maus weg vom Teil: keine Hervorhebung", (await hover()) === "");
 await page.mouse.click(s.x, s.y);
 await idle();
 R.check("Kante antippen: „1 Kante gewählt“ mit Radius/Fase", (await page.textContent("#w3-props")).includes("1 Kante gewählt") && await page.isVisible("#w3-edge-r"));
@@ -74,10 +87,14 @@ await page.click("#tab-start");
 await page.fill("#meta-thickness", "80");
 await page.press("#meta-thickness", "Enter");
 await page.click("#tab-3d");
+await page.click(".w3-node >> nth=0");
+await idle();
+await page.click("#w3-resync");
 P = await props();
 st = await status();
 R.check("Höhe 60 → 80: angetippte Kanten werden wiedergefunden", st.every((x) => x.ok) && close(P.bbox[1][2], 80, 1e-4), JSON.stringify(st.map((x) => x.message)));
 // Rückgängig
+await page.keyboard.press("Control+z");
 await page.keyboard.press("Control+z");
 await page.keyboard.press("Control+z");
 await idle();

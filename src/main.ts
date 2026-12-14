@@ -13,7 +13,7 @@ import { autosave, clearAutosave, loadAutosave, parseHistory, parseProject, proj
 import type { Workspace3D } from "./cad/ws3d";
 import type { DisplayMode, ViewName } from "./cad/viewer";
 import type { Feature3D } from "./cad/model3d";
-import { hasExtras, views3dStore } from "./cad/views3d";
+import { views3dStore, wants3DViews } from "./cad/views3d";
 import { emptyProject, makeShaftSegment } from "./model";
 import { placeSegments } from "./shaft";
 import { discSection, sectionOffset } from "./disc";
@@ -496,8 +496,15 @@ const browser = new ModelBrowser($("model-browser"), editor, () => (mm) => forma
 ModelBrowser.setupToggle($<HTMLButtonElement>("btn-browser"));
 const docTitle = $("doc-title");
 const statusAids = $("status-aids");
+/** Aufruf mit #3d: direkt ins 3D-CAD (Adresse erst danach wieder anpassen) */
+const START_3D = location.hash === "#3d";
+let startDone = false;
 function updateChrome() {
   const p = editor.project;
+  const is3d = document.body.classList.contains("mode-3d");
+  $("area-2d").toggleAttribute("aria-current", false); $("area-3d").toggleAttribute("aria-current", false);
+  $(is3d ? "area-3d" : "area-2d").setAttribute("aria-current", "page");
+  if (!(START_3D && !startDone) && location.hash !== (is3d ? "#3d" : "#2d") && (location.hash || is3d)) history.replaceState(null, "", is3d ? "#3d" : "#2d");
   docTitle.textContent = `${p.meta.title.trim() || "Unbenannt"} — ${p.part === "shaft" ? "Welle" : p.part === "disc" ? "Scheibe" : "Platte"} (${document.body.classList.contains("mode-3d") ? "3D" : "2D"})`;
   const on = (id: string) => ($<HTMLInputElement>(id).checked ? "ein" : "aus");
   statusAids.textContent = `Raster ${on("chk-grid")} · Fang ${on("chk-snap")} · Einheit ${unit}`;
@@ -550,11 +557,21 @@ for (const t of document.querySelectorAll<HTMLButtonElement>("[data-ribbon]")) {
   });
 }
 $("btn-3d-open").addEventListener("click", () => $("tab-3d").click());
+// oben in der Leiste: 2D-Zeichnung und 3D-CAD als eigene Bereiche
+$("area-2d").addEventListener("click", (e) => { e.preventDefault(); if (ws3d?.isOpen || document.body.classList.contains("mode-3d")) $("tab-start").click(); updateChrome(); });
+$("area-3d").addEventListener("click", (e) => { e.preventDefault(); if ($("tab-3d").getAttribute("aria-selected") !== "true") $("tab-3d").click(); });
+// Aufruf mit #3d (z. B. aus der Leitungsplanung): nach dem Aufbau der Oberfläche ins 3D-CAD
+if (START_3D) setTimeout(() => { $("tab-3d").click(); startDone = true; }, 0);
 $("btn-3d-to2d").addEventListener("click", () => $("tab-start").click());
 $("btn-3d-body").addEventListener("click", with3D((w) => w.showBody()));
 $("btn-3d-measure").addEventListener("click", with3D((w) => w.toggleMeasure()));
 $("btn-3d-fit").addEventListener("click", with3D((w) => w.fit()));
 $("btn-3d-export").addEventListener("click", with3D((w) => w.openExport()));
+$("btn-3d-sheet").addEventListener("click", () => {
+  if (!editor.project.model3d) return;
+  if (editor.project.sheet.views !== "3d") editor.commit("Zeichnung: Ansichten aus 3D", (p) => { p.sheet.views = "3d"; });
+  sheetDialog.open();
+});
 $("btn-3d-save").addEventListener("click", saveBkbcadx);
 $("w3-export-close").addEventListener("click", () => $<HTMLDialogElement>("w3-export").close());
 for (const b of document.querySelectorAll<HTMLButtonElement>("[data-add3d]")) b.addEventListener("click", with3D((w) => w.addFeature(b.dataset.add3d as Exclude<Feature3D["type"], "base">)));
@@ -582,11 +599,11 @@ function update3DButtons() {
     b.disabled = !!off;
     b.title = off ? `${b.dataset.title} – ${off}` : b.dataset.title;
   }
-  for (const id of ["btn-3d-export", "btn-3d-measure", "btn-3d-body"]) $<HTMLButtonElement>(id).disabled = !has;
+  for (const id of ["btn-3d-export", "btn-3d-measure", "btn-3d-body", "btn-3d-sheet"]) $<HTMLButtonElement>(id).disabled = !has;
 }
 editor.subscribe(update3DButtons);
-// 3D-Schritte vorhanden: 3D-Teil im Hintergrund laden, damit 2D-Ansicht und Zeichnung sie zeigen
-const ensure3D = () => { if (!ws3d && hasExtras(editor.project.model3d)) void get3D(); };
+// Zeichnung mit Ansichten aus 3D gewählt: 3D-Teil im Hintergrund laden
+const ensure3D = () => { if (!ws3d && wants3DViews(editor.project)) void get3D(); };
 editor.subscribe(ensure3D);
 ensure3D();
 views3dStore.subscribe(() => { canvas.render(); if (sheetDialog.dialog.open) sheetDialog.render(); });

@@ -44,7 +44,8 @@
         <button type="button" id="btn-undo" data-icon="undo" data-icon-size="18" title="Rückgängig (Strg+Z)" aria-label="Rückgängig"></button>
         <button type="button" id="btn-redo" data-icon="redo" data-icon-size="18" title="Wiederholen (Strg+Y)" aria-label="Wiederholen"></button>
       </div>
-      <a href="./index.html" class="area" id="area-drawing" aria-current="page">bkbCAD X</a>
+      <a href="./index.html#2d" class="area" id="area-2d" aria-current="page" title="2D-Zeichnung: Skizze, Konstruktion und Werkstattzeichnung">2D-Zeichnung</a>
+      <a href="./index.html#3d" class="area" id="area-3d" title="3D-CAD: Volumenmodell, Radien/Fasen an Kanten, STEP/STL">3D-CAD</a>
       <a href="./planung.html" class="area" id="area-plan">Leitungsplanung</a>
       <span class="area-sep" aria-hidden="true"></span>
       <a href="./kuehllast.html" class="area area-cooling" id="area-cooling">Kühllast</a>
@@ -218,6 +219,7 @@
         <div class="bkb-group" data-ribbon-panel="model3d" role="group" aria-label="Austausch" hidden>
           <div class="group">
             <button type="button" class="rb btn-create" id="btn-3d-export" data-icon="export" title="STEP (exakt, AP242) oder STL (3D-Druck, mit Netzprüfung) exportieren">STEP / STL</button>
+            <button type="button" class="rb" id="btn-3d-sheet" data-icon="sheet" title="Technische Zeichnung mit den Ansichten aus dem 3D-Modell (gleiche Einstellungen und gleiches Schriftfeld wie in 2D)">Zeichnung</button>
             <button type="button" class="rb" id="btn-3d-save" data-icon="save" title="Projekt mit 2D, Konstruktionsbaum, Parametern und Verlauf als .bkbcadx speichern">.bkbcadx</button>
           </div>
           <span class="bkb-label">Austausch</span>
@@ -270,7 +272,7 @@
         <label for="sel-scale">Maßstab</label>
         <select id="sel-scale"></select>
         <label for="sel-views" id="lbl-views" hidden>Ansichten</label>
-        <select id="sel-views" hidden><option value="3d">aus dem 3D-Modell</option><option value="2d">aus der 2D-Konstruktion (bemaßt)</option></select>
+        <select id="sel-views" hidden><option value="2d">aus der 2D-Konstruktion (bemaßt)</option><option value="3d">aus dem 3D-Modell</option></select>
         <span id="export-buttons" class="group"></span>
         <button type="button" id="btn-sheet-close">Schließen</button>
       </div>

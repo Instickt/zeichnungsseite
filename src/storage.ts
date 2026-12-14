@@ -3,6 +3,7 @@
  * Alles bleibt auf dem Gerät – es wird nichts an einen Server gesendet.
  */
 import type { Feature3D, Model3D } from "./cad/model3d";
+import { takeSource, type BaseSource, type BaseSpec } from "./cad/base";
 import { PROJECT_FORMAT, PROJECT_VERSION, emptyProject, emptyDisc, newId, type Disc, type DiscEdge, type DiscSink, type Contour, type Corner, type Project, type Shape, type SketchStroke } from "./model";
 import type { Point } from "./viewport";
 
@@ -54,7 +55,30 @@ export function parseModel3D(raw: unknown): Model3D | null {
   if (!features.length || features[0].type !== "base") return null;
   const parameters = (Array.isArray(raw.parameters) ? raw.parameters : []).filter(isObj).slice(0, 200).map((q) => ({ name: str(q.name), expr: str(q.expr), ...(typeof q.note === "string" ? { note: q.note.slice(0, 200) } : {}) }));
   const mat = isObj(raw.material) ? raw.material : {};
-  return { features, parameters, material: { name: str(mat.name), density: isNum(mat.density) && mat.density > 0 ? mat.density : null } };
+  const src = parseSource(raw.source);
+  return { ...(src ? { source: src } : {}), features, parameters, material: { name: str(mat.name), density: isNum(mat.density) && mat.density > 0 ? mat.density : null } };
+}
+
+const BASE_KINDS = ["plate", "shaft", "disc", "missing"];
+/** Übernommene 2D-Grundform: nur Zahlen, Zeichenketten und Listen/Objekte daraus (keine Funktionen, begrenzte Größe). */
+function parseSource(raw: unknown): BaseSource | null {
+  if (!isObj(raw) || !isObj(raw.spec) || !BASE_KINDS.includes(raw.spec.kind as string)) return null;
+  const clean = (v: unknown, depth: number): unknown => {
+    if (depth > 8) return null;
+    if (typeof v === "number") return Number.isFinite(v) ? v : null;
+    if (typeof v === "string") return v.slice(0, 200);
+    if (typeof v === "boolean" || v === null) return v;
+    if (Array.isArray(v)) return v.slice(0, 5000).map((x) => clean(x, depth + 1));
+    if (isObj(v)) return Object.fromEntries(Object.entries(v).slice(0, 50).map(([k, x]) => [k, clean(x, depth + 1)]));
+    return null;
+  };
+  const list = (v: unknown) => (Array.isArray(v) ? v.filter((x) => typeof x === "string").slice(0, 100).map((x) => (x as string).slice(0, 300)) : []);
+  return {
+    spec: clean(raw.spec, 0) as BaseSpec,
+    warnings: list(raw.warnings), missing: list(raw.missing),
+    thickness: isNum(raw.thickness) && raw.thickness > 0 ? raw.thickness : null,
+    at: typeof raw.at === "string" ? raw.at.slice(0, 40) : "",
+  };
 }
 
 export function serializeProject(p: Project): string {
@@ -225,10 +249,12 @@ export function parseProject(text: string): Project {
   p.sheet = {
     format: sheet.format === "A3" ? "A3" : "A4",
     scale: isNum(sheet.scale) && sheet.scale > 0 ? sheet.scale : null,
-    ...(sheet.views === "2d" ? { views: "2d" as const } : {}),
+    ...(sheet.views === "3d" ? { views: "3d" as const } : {}),
   };
   const rv = raw.review;
   p.review = isObj(rv) && typeof rv.by === "string" && typeof rv.date === "string" && typeof rv.fingerprint === "string" ? { by: rv.by, date: rv.date, fingerprint: rv.fingerprint } : null;
+  // ältere Dateien: 3D-Modell war fest mit 2D verknüpft → jetzige 2D-Konstruktion als Grundform übernehmen
+  if (p.model3d && !p.model3d.source) p.model3d.source = takeSource(p);
   return p;
 }
 

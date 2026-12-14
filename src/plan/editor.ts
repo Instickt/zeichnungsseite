@@ -13,6 +13,8 @@ export class PlanEditor {
   /** Hintergrundbilder (Originale) – nicht Teil der Rückgängig-Schritte, werden nur ergänzt */
   assets: Record<string, string>;
   selection: string | null = null;
+  /** Mehrfachauswahl (Rahmen oder Strg + Klick); leer = nur `selection` */
+  multi: string[] = [];
   private undoStack: Snapshot[] = [];
   private redoStack: Snapshot[] = [];
   private live: PlanProject | null = null;
@@ -95,16 +97,41 @@ export class PlanEditor {
     this.undoStack = [];
     this.redoStack = [];
     this.selection = null;
+    this.multi = [];
     this.notify();
   }
 
   select(id: string | null): void {
-    if (this.selection === id) return;
+    if (this.selection === id && !this.multi.length) return;
     this.selection = id;
+    this.multi = [];
     this.notify();
+  }
+
+  /** Alle ausgewählten Elemente. */
+  selectedIds(): string[] {
+    return this.multi.length ? [...this.multi] : this.selection ? [this.selection] : [];
+  }
+  isSelected(id: string): boolean {
+    return this.multi.length ? this.multi.includes(id) : this.selection === id;
+  }
+  /** Mehrere auswählen; ein Element = normale Einzelauswahl (mit Eigenschaften). */
+  selectMany(ids: string[]): void {
+    const u = [...new Set(ids)];
+    if (u.length <= 1) { this.select(u[0] ?? null); return; }
+    this.selection = null;
+    this.multi = u;
+    this.notify();
+  }
+  /** Strg + Klick: Element zur Auswahl hinzufügen oder herausnehmen. */
+  toggle(id: string): void {
+    const cur = this.selectedIds();
+    this.selectMany(cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]);
   }
 
   private validateSelection(): void {
     if (this.selection && !this.findElement(this.selection)) this.selection = null;
+    this.multi = this.multi.filter((id) => this.findElement(id));
+    if (this.multi.length === 1) { this.selection = this.multi[0]; this.multi = []; }
   }
 }

@@ -2,7 +2,6 @@
 import type { Editor } from "./editor";
 import { findIssues } from "./measure";
 import { SCALES, buildSheet, type SheetResult } from "./sheet";
-import { hasExtras } from "./cad/views3d";
 import { sheetToSvg } from "./sheetSvg";
 import { STATUS_LABEL, drawingStatus, fingerprint } from "./status";
 import { formatLength } from "./units";
@@ -47,8 +46,8 @@ export class SheetDialog {
     });
     const selViews = document.getElementById("sel-views") as HTMLSelectElement;
     selViews.addEventListener("change", () => {
-      const v = selViews.value === "2d" ? "2d" : undefined;
-      env.editor.commit(v ? "Zeichnung: Ansichten aus 2D" : "Zeichnung: Ansichten aus 3D", (p) => { if (v) p.sheet.views = v; else delete p.sheet.views; });
+      const v = selViews.value === "3d" ? "3d" : undefined;
+      env.editor.commit(v ? "Zeichnung: Ansichten aus 3D" : "Zeichnung: Ansichten aus 2D", (p) => { if (v) p.sheet.views = v; else delete p.sheet.views; });
     });
     document.getElementById("btn-sheet-close")!.addEventListener("click", () => this.dialog.close());
     env.editor.subscribe(() => this.dialog.open && this.render());
@@ -64,11 +63,11 @@ export class SheetDialog {
     const p = editor.project;
     this.selFormat.value = p.sheet.format;
     this.selScale.value = p.sheet.scale === null ? "auto" : String(p.sheet.scale);
-    const extras = hasExtras(p.model3d);
+    const extras = !!p.model3d;
     const selViews = document.getElementById("sel-views") as HTMLSelectElement;
     selViews.hidden = !extras;
     document.getElementById("lbl-views")!.hidden = !extras;
-    selViews.value = p.sheet.views === "2d" ? "2d" : "3d";
+    selViews.value = p.sheet.views === "3d" ? "3d" : "2d";
     const sheet = buildSheet(p, todayIso());
     this.lastSheet = sheet;
     this.preview.innerHTML = sheetToSvg(sheet, this.env.watermarkSvg(sheet)).replace(/^<\?xml[^>]*>\s*/, "");

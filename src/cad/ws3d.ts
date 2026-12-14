@@ -7,7 +7,7 @@
  */
 import type { Editor } from "../editor";
 import type { Project } from "../model";
-import { baseFromProject, baseSummary, type BaseResult } from "./base";
+import { baseFromProject, baseOf, baseSummary, sourceOutdated, takeSource, thicknessOf, type BaseResult } from "./base";
 import { CadClient } from "./client";
 import {
   EDGE_SET_LABEL, FEATURE_LABEL, HOLE_FACE_LABEL, MATERIALS, SKETCH_FACE_LABEL, dependencies, emptyModel3D, evalExpr, faceFrame, makeEdgeRef, faceFromNormal, makeFeature, makeSketchShape,
@@ -18,7 +18,7 @@ import type { MeshCheck } from "./mesh";
 import { STL_QUALITY } from "./mesh";
 import { VIEW_LABEL, Viewer3D, type DisplayMode, type EdgeData, type MeshData, type ViewName } from "./viewer";
 import type { Watermark } from "../watermark";
-import { hasExtras, views3dStore, viewsKey, type Views3D } from "./views3d";
+import { views3dStore, viewsKey, wants3DViews, type Views3D } from "./views3d";
 
 export interface Ws3DEnv {
   editor: Editor;
@@ -64,6 +64,9 @@ export class Workspace3D {
   private params = h("div", { class: "w3-params", id: "w3-params" });
   private props = h("div", { class: "w3-props", id: "w3-props" });
   private viewHost = h("div", { class: "w3-view", id: "w3-view" });
+  /** kleines Eingabefeld direkt an der angetippten Kante */
+  private edgePop = Object.assign(h("div", { class: "w3-edgepop", id: "w3-edgepop" }), { hidden: true });
+  private edgePopType: "fillet" | "chamfer" = "fillet";
   private busy = h("div", { class: "w3-busy", id: "w3-busy", text: "CAD-Kern wird geladen …" });
   private info = h("div", { class: "w3-info", id: "w3-info" });
   private selected: string | null = null;
@@ -89,12 +92,12 @@ export class Workspace3D {
       h("div", { class: "mb-head" }, h("span", { text: "Konstruktionsbaum" })), this.tree,
       h("div", { class: "mb-head" }, h("span", { text: "Parameter und Formeln" })), this.params);
     const right = h("aside", { class: "w3-right", "aria-label": "Eigenschaften 3D" }, this.props);
-    this.viewHost.append(this.busy, this.info);
+    this.viewHost.append(this.busy, this.info, this.edgePop);
     this.root.append(left, this.viewHost, right);
-    if (hasExtras(env.editor.project.model3d)) this.schedule(0);
+    if (wants3DViews(env.editor.project)) this.schedule(0);
     env.editor.subscribe(() => {
-      // 3D-Schritte vorhanden: auch im 2D-Bereich im Hintergrund rechnen (für 2D-Ansicht und Zeichnung)
-      if (!this.isOpen) { if (hasExtras(env.editor.project.model3d)) this.schedule(200); else views3dStore.set(null); return; }
+      // Zeichnung mit Ansichten aus 3D gewählt: auch im 2D-Bereich im Hintergrund rechnen
+      if (!this.isOpen) { if (wants3DViews(env.editor.project)) this.schedule(200); else views3dStore.set(null); return; }
       // „3D-Modell erstellen“ rückgängig gemacht → wieder der Assistent
       if (!this.preview && !env.editor.project.model3d) this.startWizard();
       this.schedule();
@@ -112,6 +115,7 @@ export class Workspace3D {
       this.viewer = new Viewer3D(this.viewHost);
       this.viewer.onPickFace = (id, p, n) => this.onPick(id, p, n);
       this.viewer.onPickEdge = (g, p, add) => this.onPickEdge(g, [p.x, p.y, p.z], add);
+      this.viewer.onViewChange = () => this.placeEdgePop();
     }
     if (!this.env.editor.project.model3d) this.startWizard();
     this.fitNext = true;
@@ -138,14 +142,15 @@ export class Workspace3D {
     const m = this.model;
     const p = this.env.editor.project;
     const key = viewsKey(p);
-    this.lastBase = baseFromProject(p);
+    this.lastBase = this.preview ? baseFromProject(p) : baseOf(p);
     if (!m) { this.viewer?.setModel(null, null, false); this.render(); return; }
     this.building = true;
     this.busy.hidden = false;
     this.busy.textContent = this.last ? "Wird neu berechnet …" : "CAD-Kern wird geladen …";
     try {
       const builtin: Record<string, number> = {};
-      if (p.meta.thickness) builtin.dicke = p.meta.thickness;
+      const th = this.preview ? p.meta.thickness : thicknessOf(p);
+      if (th) builtin.dicke = th;
       const r = await this.client.request<BuildReply>({ type: "build", model: JSON.parse(JSON.stringify(m)), spec: this.lastBase.spec, builtin, warnings: this.lastBase.warnings, missing: this.lastBase.missing, quality: { tolerance: 0.05, angular: 0.3 } });
       this.last = r;
       if (r.mesh) this.viewer?.setModel(r.mesh, r.edges, this.fitNext);
@@ -156,10 +161,10 @@ export class Workspace3D {
       if (r.mesh) this.fitNext = false;
       this.root.dataset.state = r.mesh ? "ok" : "empty";
       // Ansichten mit verdeckten Kanten für 2D-Ansicht und Zeichnung (nur wenn 3D-Schritte die Form ändern)
-      if (!this.preview && r.mesh && hasExtras(m) && !this.again) {
+      if (!this.preview && r.mesh && wants3DViews(p) && !this.again) {
         const v = await this.client.request<Omit<Views3D, "key">>({ type: "views" });
         if (!this.again) views3dStore.set({ key, ...v });
-      } else if (!hasExtras(this.env.editor.project.model3d)) views3dStore.set(null);
+      } else if (!wants3DViews(this.env.editor.project)) views3dStore.set(null);
     } catch (e) {
       this.env.toast(`3D: ${e instanceof Error ? e.message : String(e)}`, "error");
       this.root.dataset.state = "error";
@@ -190,7 +195,7 @@ export class Workspace3D {
     if (!this.last?.mesh) { this.env.toast("Es gibt noch keinen gültigen Körper – bitte die fehlenden Angaben eintragen."); return; }
     this.preview = null;
     this.selected = m.features[0].id;
-    this.env.editor.commit("3D-Modell erstellen", (p) => { p.model3d = m; });
+    this.env.editor.commit("3D-Modell erstellen", (p) => { p.model3d = { source: takeSource(p), ...m }; });
     this.env.toast("3D-Modell erstellt. Weitere Schritte über das Menüband „3D-Modell“ hinzufügen.");
   }
 
@@ -518,6 +523,44 @@ export class Workspace3D {
     this.renderParams();
     this.renderProps();
     this.renderInfo();
+    this.renderEdgePop();
+  }
+
+  /** Kante angetippt: Radius/Fase gleich an der Kante eingeben. */
+  private renderEdgePop(): void {
+    const show = this.isOpen && this.selected === "edges" && this.pickedEdges.length > 0;
+    if (!show) { this.edgePop.hidden = true; this.edgePop.replaceChildren(); return; }
+    const n = this.pickedEdges.length;
+    const keep = this.edgePop.querySelector<HTMLInputElement>("#w3-pop-val")?.value ?? "";
+    const typeBtn = (t: "fillet" | "chamfer", text: string) => {
+      const b = h("button", { type: "button", id: `w3-pop-${t}`, text, "aria-pressed": String(this.edgePopType === t) });
+      b.addEventListener("click", () => { this.edgePopType = t; this.renderEdgePop(); (this.edgePop.querySelector("#w3-pop-val") as HTMLInputElement | null)?.focus(); });
+      return b;
+    };
+    const inp = h("input", { id: "w3-pop-val", value: keep, inputmode: "decimal", autocomplete: "off", placeholder: this.edgePopType === "fillet" ? "Radius mm" : "Fase mm", "aria-label": this.edgePopType === "fillet" ? "Radius in mm" : "Fasenbreite in mm" });
+    const ok = h("button", { type: "button", class: "btn-create", id: "w3-pop-ok", text: "OK" });
+    const go = () => void this.edgeFeature(this.edgePopType, inp.value.trim());
+    ok.addEventListener("click", go);
+    inp.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); if (e.key === "Escape") this.clearEdges(); e.stopPropagation(); });
+    const x = h("button", { type: "button", class: "w3-pop-close", id: "w3-pop-close", text: "×", title: "Auswahl aufheben (Esc)" });
+    x.addEventListener("click", () => this.clearEdges());
+    this.edgePop.replaceChildren(
+      h("div", { class: "w3-pop-head" }, h("span", { text: `${n} ${n === 1 ? "Kante" : "Kanten"}` }), x),
+      h("div", { class: "w3-pop-seg" }, typeBtn("fillet", "Radius"), typeBtn("chamfer", "Fase")),
+      h("div", { class: "w3-pop-row" }, inp, h("span", { class: "w3-pop-unit", text: "mm" }), ok),
+    );
+    this.edgePop.hidden = false;
+    this.placeEdgePop();
+    if (!this.edgePop.contains(document.activeElement)) requestAnimationFrame(() => inp.focus({ preventScroll: true }));
+  }
+
+  private placeEdgePop(): void {
+    if (this.edgePop.hidden || !this.viewer || !this.pickedEdges.length) return;
+    const s = this.viewer.toScreen(this.pickedEdges[this.pickedEdges.length - 1].point);
+    const W = this.viewHost.clientWidth, H = this.viewHost.clientHeight;
+    const w = this.edgePop.offsetWidth || 220, hh = this.edgePop.offsetHeight || 110;
+    const x = Math.max(8, Math.min(W - w - 8, s.x + 16)), y = Math.max(8, Math.min(H - hh - 8, s.y + 16));
+    this.edgePop.style.left = `${x}px`; this.edgePop.style.top = `${y}px`;
   }
 
   private statusOf(id: string): FeatureStatus | undefined { return this.last?.status.find((s) => s.id === id); }
@@ -562,7 +605,7 @@ export class Workspace3D {
     const m = this.model;
     const box: HTMLElement[] = [];
     const p = this.env.editor.project;
-    if (p.meta.thickness) box.push(h("div", { class: "w3-param is-builtin" }, h("code", { text: "dicke" }), h("span", { text: `= ${fmt(p.meta.thickness)} mm (aus 2D)` })));
+    { const th = this.preview ? p.meta.thickness : thicknessOf(p); if (th) box.push(h("div", { class: "w3-param is-builtin" }, h("code", { text: "dicke" }), h("span", { text: `= ${fmt(th)} mm (aus 2D übernommen)` }))); }
     if (m && !this.preview) {
       m.parameters.forEach((q, i) => {
         const name = h("input", { id: `w3-pn-${i}`, value: q.name, "aria-label": "Name", autocomplete: "off" });
@@ -689,7 +732,18 @@ export class Workspace3D {
     const edgeOpts: [EdgeSet, string][] = (f.type === "fillet" || f.type === "chamfer") && f.edges === "picked" ? [["picked", `angetippte Kanten (${f.picked?.length ?? 0})`], ...baseOpts] : baseOpts;
     switch (f.type) {
       case "base":
-        out.push(h("p", { class: "help", text: `Übernimmt die 2D-Konstruktion (${this.lastBase ? baseSummary(this.lastBase.spec) : ""}). Maße änderst du in der 2D-Skizze – das 3D-Modell und die Zeichnung folgen automatisch.` }));
+        {
+          const src = p.model3d?.source;
+          const when = src?.at ? new Date(src.at).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }) : "";
+          out.push(h("p", { class: "help", text: `Grundform aus der 2D-Konstruktion übernommen${when ? ` am ${when}` : ""} (${this.lastBase ? baseSummary(this.lastBase.spec) : ""}). 2D und 3D laufen getrennt: Änderungen in 2D wirken hier erst, wenn du „Aus 2D neu übernehmen“ drückst.` }));
+          const outdated = sourceOutdated(p);
+          if (outdated) out.push(h("div", { class: "w3-warn", id: "w3-outdated" }, h("p", { text: "Die 2D-Konstruktion wurde seit der Übernahme geändert." })));
+          const rs = h("button", { type: "button", id: "w3-resync", text: "Aus 2D neu übernehmen" });
+          rs.disabled = !outdated;
+          rs.title = outdated ? "Grundform aus der aktuellen 2D-Konstruktion übernehmen (rückgängig machbar)" : "Die 2D-Konstruktion ist unverändert.";
+          rs.addEventListener("click", () => { this.fitNext = true; this.change("Grundform aus 2D neu übernommen", (mm, pp) => { mm.source = takeSource(pp); }); });
+          out.push(h("div", { class: "edge-actions" }, rs));
+        }
         if (f.mode === "extrude") out.push(sel("direction", "Richtung", f.direction, [["up", "nach oben"], ["down", "nach unten"], ["symmetric", "symmetrisch"]], (x, v) => (x.direction = v)));
         else out.push(ex("angle", "Drehwinkel", f.angle, (x, v) => (x.angle = v), "°"));
         { const b2 = h("button", { type: "button", id: "w3-to2d", text: "2D-Skizze bearbeiten" }); b2.addEventListener("click", () => this.env.show2D()); out.push(h("div", { class: "edge-actions" }, b2)); }

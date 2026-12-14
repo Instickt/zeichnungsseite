@@ -122,6 +122,22 @@ function slotTool(s: { start: { x: number; y: number }; end: { x: number; y: num
   return (shape.translate((s.start.x + s.end.x) / 2, (s.start.y + s.end.y) / 2).sketchOnPlane("XY", z0) as { extrude(h: number): Shape3D }).extrude(h);
 }
 
+/** Gerades Prisma aus einer geschlossenen Kontur, Ecken als echte Verrundung/Fase an der senkrechten Kante. */
+function prism(points: { x: number; y: number }[], corners: ({ type: "chamfer" | "radius"; size: number } | null)[], z0: number, h: number, prefix: string, warnings: string[]): Shape3D {
+  let d = draw([points[0].x, points[0].y]);
+  for (const q of points.slice(1)) d = d.lineTo([q.x, q.y]);
+  let shape = (d.close().sketchOnPlane("XY", z0) as { extrude(h: number): Shape3D }).extrude(h);
+  corners.forEach((c, i) => {
+    if (!c) return;
+    const q = points[i];
+    try {
+      const finder = (e: any) => e.inDirection("Z").containsPoint([q.x, q.y, z0 + h / 2]);
+      shape = c.type === "radius" ? shape.fillet(c.size, finder) : shape.chamfer(c.size, finder);
+    } catch { warnings.push(`${prefix}Ecke E${i + 1}: ${c.type === "radius" ? "Radius" : "Fase"} ${c.size} mm lässt sich nicht erzeugen (zu groß?).`); }
+  });
+  return shape;
+}
+
 /** Grundkörper aus der 2D-Beschreibung. Wirft bei unlösbaren Fehlern; Teilfehler als Warnungen. */
 export function buildBase(spec: BaseSpec, f: Extract<Feature3D, { type: "base" }>, vars: Record<string, number>, warnings: string[]): { shape: Shape3D; zTop: number; zBottom: number } {
   if (spec.kind === "missing") throw new Error("Angaben für den Grundkörper fehlen");
@@ -129,18 +145,13 @@ export function buildBase(spec: BaseSpec, f: Extract<Feature3D, { type: "base" }
     const t = spec.t;
     const zBottom = f.direction === "up" ? 0 : f.direction === "down" ? -t : -t / 2;
     const zTop = zBottom + t;
-    let d = draw([spec.points[0].x, spec.points[0].y]);
-    for (const q of spec.points.slice(1)) d = d.lineTo([q.x, q.y]);
-    let shape = (d.close().sketchOnPlane("XY", zBottom) as { extrude(h: number): Shape3D }).extrude(t);
-    // Ecken: echte Verrundung/Fase an der senkrechten Kante
-    spec.corners.forEach((c, i) => {
-      if (!c) return;
-      const q = spec.points[i];
+    let shape = prism(spec.points, spec.corners, zBottom, t, "", warnings);
+    for (const x of spec.extra ?? []) {
       try {
-        const finder = (e: any) => e.inDirection("Z").containsPoint([q.x, q.y, (zTop + zBottom) / 2]);
-        shape = c.type === "radius" ? shape.fillet(c.size, finder) : shape.chamfer(c.size, finder);
-      } catch { warnings.push(`Ecke E${i + 1}: ${c.type === "radius" ? "Radius" : "Fase"} ${c.size} mm lässt sich nicht erzeugen (zu groß?).`); }
-    });
+        if (x.mode === "add") shape = shape.fuse(prism(x.points, x.corners, zBottom, t, `${x.label}, `, warnings));
+        else shape = shape.cut(prism(x.points, x.corners, zBottom - BIG, t + 2 * BIG, `${x.label}, `, warnings));
+      } catch { warnings.push(`${x.label}: ${x.mode === "add" ? "Hinzufügen" : "Durchbruch"} fehlgeschlagen.`); }
+    }
     for (const c of spec.cuts) {
       const z0 = c.depth === null ? zBottom - BIG : zTop - c.depth;
       try { shape = shape.cut(boxTool(c.x0, c.y0, c.x1, c.y1, z0, zTop + BIG)); } catch { warnings.push(`${c.label}: Ausschnitt fehlgeschlagen.`); }
@@ -350,7 +361,7 @@ export function buildModel(m: Model3D, spec: BaseSpec, builtin: Record<string, n
           if (!baseBox) throw new Error("Kein Grundkörper vorhanden");
           const tool = sketchSolid(f, v, baseBox, spec.kind, ref, shape.boundingBox.bounds as Box3);
           next = f.operation === "add" ? shape.fuse(tool) : shape.cut(tool);
-          if (f.operation === "add" && solidCount(next) > 1) throw new Error("Der aufgesetzte Körper berührt das Teil nicht (schwebt) – Abstand zur Fläche oder Lage prüfen.");
+          if (f.operation === "add" && solidCount(next) > solidCount(shape)) throw new Error("Der aufgesetzte Körper berührt das Teil nicht (schwebt) – Abstand zur Fläche oder Lage prüfen.");
           info = `${f.operation === "add" ? "Aufsetzen" : "Ausschneiden"} · ${SKETCH_FACE_LABEL[f.face]} · ${f.shapes.length} ${f.shapes.length === 1 ? "Element" : "Elemente"}`;
         } else if (f.type === "shell") {
           const th = v(f.thickness);

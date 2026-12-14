@@ -202,6 +202,8 @@ export const MATERIALS: { name: string; density: number; source: string }[] = [
 ];
 
 export interface Model3D {
+  /** übernommene 2D-Grundform (2D und 3D laufen getrennt) */
+  source?: import("./base").BaseSource;
   features: Feature3D[];
   parameters: Parameter[];
   material: Material;

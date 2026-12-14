@@ -397,10 +397,17 @@ body.bkb .w3-skhead { display: flex; justify-content: space-between; align-items
 body.bkb .w3-skgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 0.4rem; }
 body.bkb .w3-skgrid .field { margin: 0.15rem 0; }
 /* Kanten aus dem 3D-Modell in der 2D-Ansicht */
-.m3d-overlay { pointer-events: none; }
-.m3d-visible { fill: none; stroke: #4a90d9; stroke-width: 1.6; }
-.m3d-hidden { fill: none; stroke: #4a90d9; stroke-width: 1; stroke-dasharray: 5 3; opacity: 0.6; }
 .m3d-label { fill: #7fb3ea; font-size: 12px; }
 body.bkb .w3-edgerow { display: grid; grid-template-columns: 1fr auto; gap: 0.4rem; align-items: end; margin: 0.2rem 0; }
 body.bkb .w3-edgerow .field { margin: 0; }
 body.bkb .w3-edgerow button { min-height: 2.2rem; }
+
+/* Eingabe direkt an der angetippten Kante */
+body.bkb .w3-edgepop { position: absolute; z-index: 5; background: var(--bkb-panel, #1f2329); border: 1px solid #ff9f1c; border-radius: 6px; padding: 0.45rem; box-shadow: 0 6px 18px rgba(0,0,0,0.45); width: 15rem; color: inherit; }
+body.bkb .w3-edgepop[hidden] { display: none; }
+body.bkb .w3-pop-head { display: flex; justify-content: space-between; align-items: center; font-size: 0.85rem; margin-bottom: 0.35rem; }
+body.bkb .w3-pop-close { min-height: 1.6rem; padding: 0 0.5rem; line-height: 1; }
+body.bkb .w3-pop-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 0.25rem; margin-bottom: 0.35rem; }
+body.bkb .w3-pop-seg button[aria-pressed="true"] { background: #ff9f1c; color: #111; border-color: #ff9f1c; }
+body.bkb .w3-pop-row { display: grid; grid-template-columns: 1fr auto auto; gap: 0.3rem; align-items: center; }
+body.bkb .w3-pop-row input { min-width: 0; }
