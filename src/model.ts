@@ -19,7 +19,17 @@ export const PROJECT_VERSION = 1;
 export type Origin = "user" | "suggestion";
 export type ValueStatus = "estimated" | "confirmed";
 
-export interface SketchStroke {
+/**
+ * Gemeinsame Kennzeichen aller Zeichnungselemente:
+ * `locked` = fixiert (lässt sich nicht verschieben, ändern oder löschen, bis die Fixierung aufgehoben wird),
+ * `group`  = Kennung der Gruppe; Elemente mit gleicher Kennung werden gemeinsam ausgewählt und verschoben.
+ */
+export interface ItemFlags {
+  locked?: boolean;
+  group?: string;
+}
+
+export interface SketchStroke extends ItemFlags {
   id: string;
   kind: "stroke";
   points: Point[];
@@ -28,7 +38,7 @@ export interface SketchStroke {
 }
 
 /** Zusatzinfos für automatisch erkannte Vorschläge. */
-interface SuggestionInfo {
+interface SuggestionInfo extends ItemFlags {
   /** Hinweis auf Unsicherheiten der Erkennung */
   note?: string;
   /** Skizzenstriche, aus denen der Vorschlag entstand */
@@ -190,7 +200,7 @@ export function makeNotch(side: NotchSide, offset: number, width: number, length
  * Absatz an der Platte: Stufe über die ganze Länge einer Außenkante, von oben
  * um `depth` abgesetzt (dünnere Stelle). `width` = Breite vom Rand ins Teil.
  */
-export interface PlateStep {
+export interface PlateStep extends ItemFlags {
   id: string;
   kind: "step";
   origin: "user";
@@ -300,7 +310,7 @@ export function makeShaftSegment(): ShaftSegment {
  * Werden vom Nutzer gezeichnet. Ein Schnittverlauf liegt immer waagrecht oder senkrecht;
  * die Schnittansicht ersetzt auf dem Blatt die Vorder- bzw. Seitenansicht. */
 export type RefLineType = "center" | "symmetry" | "section";
-export interface RefLine {
+export interface RefLine extends ItemFlags {
   id: string;
   kind: "refline";
   origin: "user";

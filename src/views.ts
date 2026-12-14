@@ -88,7 +88,8 @@ export function edgeView(v: EdgeViewInput): Primitive[] {
     if (v.smooth?.[k]) continue;
     const u = q[axis];
     if (u - uMin < EPS || uMax - u < EPS) continue;
-    const front = Math.min(nearestDepth(contour, axis, u - 1e-4), nearestDepth(contour, axis, u + 1e-4));
+    // sichtbar, wenn der Eckpunkt auf mindestens einer Seite die vorderste Fläche begrenzt (Umrisskante)
+    const front = Math.max(nearestDepth(contour, axis, u - 1e-4), nearestDepth(contour, axis, u + 1e-4));
     const visible = q[other] <= front + 1e-3;
     const key = u.toFixed(5);
     const g = groups.get(key);

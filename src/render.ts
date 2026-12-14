@@ -11,6 +11,8 @@ import { cornerAt, outline } from "./corners";
 import type { Point } from "./viewport";
 import { isVertical, sectionLetter, symmetryMarks, viewDir } from "./refline";
 import { REFLINE_LABEL } from "./model";
+import { itemPoints } from "./tools";
+import { sectionEnds } from "./refline";
 import { discSection, discTopView, sectionOffset } from "./disc";
 import { coneLength, crossEdges, placeSegments, shaftOutline, threadSpan } from "./shaft";
 
@@ -21,11 +23,13 @@ export function renderProject(canvas: DrawingCanvas, editor: Editor, fmt: (mm: n
   const sp = (p: Point) => vp.toScreen(p);
   const ptsAttr = (pts: Point[]) => pts.map((p) => { const s = sp(p); return `${s.x.toFixed(2)},${s.y.toFixed(2)}`; }).join(" ");
   const sel = editor.selection;
+  const isSel = (id: string) => editor.isSelected(id);
+  const flags = (it: { id: string; locked?: boolean; group?: string }) => (isSel(it.id) ? " selected" : "") + (it.locked ? " is-locked" : "") + (it.group ? " in-group" : "");
 
   // 1. Skizze (unterste Ebene, grau)
   const sketchG = svgEl("g", { class: "sketch-layer" });
   for (const st of editor.project.sketch) {
-    sketchG.append(svgEl("polyline", { points: ptsAttr(st.points), class: "sketch-stroke" + (st.id === sel ? " selected" : ""), "data-id": st.id }));
+    sketchG.append(svgEl("polyline", { points: ptsAttr(st.points), class: "sketch-stroke" + flags(st), "data-id": st.id }));
   }
   g.append(sketchG);
 
@@ -40,7 +44,7 @@ export function renderProject(canvas: DrawingCanvas, editor: Editor, fmt: (mm: n
   }
   // 2. Geometrie
   for (const s of editor.project.shapes) {
-    const cls = `shape origin-${s.origin}` + (s.id === sel ? " selected" : "");
+    const cls = `shape origin-${s.origin}` + flags(s);
     if (s.kind === "contour") {
       const tag = s.closed ? "polygon" : "polyline";
       g.append(svgEl(tag, { points: ptsAttr(s.closed ? outline(s).pts : s.points), class: cls, "data-id": s.id }));
@@ -87,7 +91,7 @@ export function renderProject(canvas: DrawingCanvas, editor: Editor, fmt: (mm: n
           g.append(t);
         });
       }
-      if (s.id === sel) {
+      if (s.id === sel && editor.selected.length === 1 && !s.locked) {
         for (const p of s.points) {
           const q = sp(p);
           g.append(svgEl("circle", { cx: q.x, cy: q.y, r: 6, class: "handle" }));
@@ -161,6 +165,34 @@ export function renderProject(canvas: DrawingCanvas, editor: Editor, fmt: (mm: n
     }
   }
   renderRefLines(g, editor, sp, ptsAttr);
+  renderBadges(g, editor, sp);
+}
+
+/** Kennzeichen für fixierte Elemente (Schloss) und Gruppen (Rahmen um die ausgewählte Gruppe). */
+function renderBadges(g: SVGGElement, editor: Editor, sp: (p: Point) => Point): void {
+  const groupsShown = new Set<string>();
+  for (const it of editor.allItems()) {
+    if (!it.locked && !(it.group && editor.isSelected(it.id))) continue;
+    const pts = itemPoints(editor, it).map(sp);
+    if (!pts.length) continue;
+    const x1 = Math.max(...pts.map((q) => q.x)), y0 = Math.min(...pts.map((q) => q.y));
+    if (it.locked) {
+      const x = x1 + 4, y = y0 - 16;
+      const b = svgEl("g", { class: "lock-badge", transform: `translate(${x} ${y})` });
+      b.append(svgEl("rect", { x: 0, y: 5, width: 10, height: 8, rx: 1 }), svgEl("path", { d: "M2 5V3a3 3 0 0 1 6 0v2" }));
+      g.append(b);
+    }
+    if (it.group && editor.isSelected(it.id) && !groupsShown.has(it.group)) {
+      groupsShown.add(it.group);
+      const members = editor.allItems().filter((m) => m.group === it.group).flatMap((m) => itemPoints(editor, m)).map(sp);
+      const X0 = Math.min(...members.map((q) => q.x)) - 8, X1 = Math.max(...members.map((q) => q.x)) + 8;
+      const Y0 = Math.min(...members.map((q) => q.y)) - 8, Y1 = Math.max(...members.map((q) => q.y)) + 8;
+      g.append(svgEl("rect", { x: X0, y: Y0, width: X1 - X0, height: Y1 - Y0, class: "group-frame" }));
+      const t = svgEl("text", { x: X0 + 2, y: Y0 - 4, class: "group-label" });
+      t.textContent = `Gruppe ${editor.groupNumber(it.group)}`;
+      g.append(t);
+    }
+  }
 }
 
 function renderShaft(g: SVGGElement, editor: Editor, sp: (p: Point) => Point, ptsAttr: (pts: Point[]) => string, fmt: (mm: number) => string): void {
@@ -269,8 +301,10 @@ function renderDisc(g: SVGGElement, editor: Editor, sp: (p: Point) => Point, pts
 function renderRefLines(g: SVGGElement, editor: Editor, sp: (p: Point) => Point, ptsAttr: (pts: Point[]) => string): void {
   const p = editor.project;
   for (const l of p.lines ?? []) {
-    const sel = l.id === editor.selection ? " selected" : "";
-    const A = sp(l.a), B = sp(l.b);
+    const sel = (editor.isSelected(l.id) ? " selected" : "") + (l.locked ? " is-locked" : "");
+    // Schnittverlauf folgt immer der aktuellen Kontur (automatisch über das ganze Teil verlängert)
+    const [ea, eb] = l.type === "section" ? sectionEnds(p, l) : [l.a, l.b];
+    const A = sp(ea), B = sp(eb);
     // breite, unsichtbare Trefferfläche zum Antippen
     g.append(svgEl("line", { x1: A.x, y1: A.y, x2: B.x, y2: B.y, class: "refline-hit", "data-id": l.id }));
     if (l.type === "section") {

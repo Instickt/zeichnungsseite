@@ -71,25 +71,28 @@ export class ToolContext {
 /* ------------------------------------------------------------------ */
 export class SelectTool implements ToolHandler {
   private drag:
-    | { type: "move"; id: string; start: Point; last: Point; moved: boolean }
+    | { type: "move"; ids: string[]; start: Point; last: Point; moved: boolean }
     | { type: "vertex"; id: string; index: number; moved: boolean }
     | { type: "pan"; lastScreen: Point }
+    | { type: "box"; from: Point; to: Point; add: boolean }
     | null = null;
 
   constructor(private ctx: ToolContext) {}
 
   activate(): void {
-    this.ctx.setHint("Element antippen zum Auswählen. Ziehen verschiebt es. Eckpunkte einer ausgewählten Kontur lassen sich einzeln ziehen. Ziehen auf leerer Fläche verschiebt die Ansicht.");
+    this.ctx.setHint(HINT_SELECT);
   }
 
   onDown(world: Point, ev: PointerEvent): void {
     const { editor } = this.ctx;
     const r = this.ctx.pickRadius() * (ev.pointerType === "touch" ? 2 : 1);
-    // 1. Eckpunkt der aktuell ausgewählten Kontur?
+    const add = ev.ctrlKey || ev.metaKey;
+    // 1. Eckpunkt der allein ausgewählten Kontur?
     const sel = editor.findItem(editor.selection);
-    if (sel && sel.kind === "contour") {
+    if (!add && sel && sel.kind === "contour" && editor.selected.length === 1) {
       const idx = sel.points.findIndex((p) => dist(p, world) <= r);
       if (idx >= 0) {
+        if (sel.locked) { this.ctx.setHint(LOCKED_HINT); return; }
         editor.beginLive();
         this.drag = { type: "vertex", id: sel.id, index: idx, moved: false };
         return;
@@ -98,14 +101,26 @@ export class SelectTool implements ToolHandler {
     // 2. Irgendein Element?
     const hit = hitTest(this.ctx, world, r);
     if (hit) {
-      editor.select(hit);
+      // Strg/⌘ + Klick: zur Auswahl hinzufügen bzw. entfernen
+      if (add) { editor.toggleSelect(hit); return; }
+      if (!editor.isSelected(hit)) editor.select(hit);
+      else if (editor.selection !== hit) { editor.selection = hit; editor.notify(); }
+      const ids = [...editor.selected];
+      if (editor.lockedSelected().length) {
+        this.ctx.setHint(LOCKED_HINT);
+        return;
+      }
       editor.beginLive();
       const start = this.ctx.snap(world).point;
-      this.drag = { type: "move", id: hit, start, last: start, moved: false };
+      this.drag = { type: "move", ids, start, last: start, moved: false };
       return;
     }
-    // 3. Leere Fläche: Auswahl aufheben und Ansicht verschieben
-    editor.select(null);
+    // 3. Leere Fläche: mit der Maus Auswahlrahmen aufziehen, mit Finger/Stift Ansicht verschieben
+    if (ev.pointerType === "mouse") {
+      this.drag = { type: "box", from: world, to: world, add };
+      return;
+    }
+    if (!add) editor.select(null);
     this.drag = { type: "pan", lastScreen: this.ctx.canvas.viewport.toScreen(world) };
   }
 
@@ -121,9 +136,14 @@ export class SelectTool implements ToolHandler {
       this.ctx.canvas.render();
       return;
     }
-    const item = editor.findItem(d.id);
-    if (!item) return;
-    if (d.type === "vertex" && item.kind === "contour") {
+    if (d.type === "box") {
+      d.to = world;
+      this.ctx.requestRender();
+      return;
+    }
+    if (d.type === "vertex") {
+      const item = editor.findItem(d.id);
+      if (!item || item.kind !== "contour") return;
       const original = item.points[d.index];
       const p = this.ctx.snap(world, (q) => q === original).point;
       if (p.x === original.x && p.y === original.y) return;
@@ -137,31 +157,114 @@ export class SelectTool implements ToolHandler {
       editor.notify();
       return;
     }
-    if (d.type === "move") {
-      const p = this.ctx.snap(world).point;
-      const dx = roundTo(p.x - d.last.x);
-      const dy = roundTo(p.y - d.last.y);
-      if (dx === 0 && dy === 0) return;
-      translateItem(item, dx, dy);
-      d.last = p;
-      d.moved = true;
-      editor.notify();
-    }
+    const p = this.ctx.snap(world).point;
+    const dx = roundTo(p.x - d.last.x);
+    const dy = roundTo(p.y - d.last.y);
+    if (dx === 0 && dy === 0) return;
+    for (const id of d.ids) translateItem(editor.findItem(id), dx, dy);
+    d.last = p;
+    d.moved = true;
+    editor.notify();
   }
 
   onUp(): void {
     const d = this.drag;
     this.drag = null;
     if (!d || d.type === "pan") return;
-    this.ctx.editor.endLive(d.type === "vertex" ? "Eckpunkt verschieben" : "Verschieben", d.moved);
+    if (d.type === "box") {
+      const { editor } = this.ctx;
+      const vp = this.ctx.canvas.viewport;
+      const a = vp.toScreen(d.from), b = vp.toScreen(d.to);
+      if (Math.hypot(b.x - a.x, b.y - a.y) < 4) {
+        // nur geklickt: Auswahl aufheben (mit Strg bleibt sie)
+        if (!d.add) editor.select(null);
+        this.ctx.requestRender();
+        return;
+      }
+      const ids = boxSelect(editor, d.from, d.to);
+      editor.selectMany(ids, d.add);
+      this.ctx.requestRender();
+      return;
+    }
+    const n = d.type === "move" ? d.ids.length : 1;
+    this.ctx.editor.endLive(d.type === "vertex" ? "Eckpunkt verschieben" : n > 1 ? `${n} Elemente verschieben` : "Verschieben", d.moved);
   }
 
   onCancel(): void {
-    if (this.drag && this.drag.type !== "pan") this.ctx.editor.cancelLive();
+    if (this.drag && (this.drag.type === "move" || this.drag.type === "vertex")) this.ctx.editor.cancelLive();
     this.drag = null;
+    this.ctx.requestRender();
   }
 
-  drawOverlay(): void {}
+  drawOverlay(g: SVGGElement): void {
+    const d = this.drag;
+    if (!d || d.type !== "box") return;
+    const vp = this.ctx.canvas.viewport;
+    const a = vp.toScreen(d.from), b = vp.toScreen(d.to);
+    // von links nach rechts: nur vollständig umschlossene Elemente; von rechts nach links: auch berührte
+    const crossing = d.to.x < d.from.x;
+    g.append(svgEl("rect", { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.abs(b.x - a.x), height: Math.abs(b.y - a.y), class: "select-box" + (crossing ? " crossing" : "") }));
+  }
+}
+
+export const HINT_SELECT = "Antippen wählt aus, Strg + Klick wählt mehrere. Rahmen aufziehen: nach rechts = ganz innen, nach links = berührt. Ansicht verschieben: Umschalt + Ziehen oder mittlere Maustaste.";
+export const LOCKED_HINT = "Fixiert: Die Auswahl enthält fixierte Elemente und wird nicht verschoben. Zum Ändern zuerst „Fixierung lösen“.";
+
+/** Punkte, die die Lage eines Elements beschreiben (für Auswahlrahmen und „Inhalt“). */
+export function itemPoints(editor: Editor, it: NonNullable<ReturnType<Editor["findItem"]>>): Point[] {
+  if (it.kind === "contour" || it.kind === "stroke") return it.points;
+  if (it.kind === "refline") return [it.a, it.b];
+  if (it.kind === "hole") {
+    const r = it.diameter / 2;
+    return [{ x: it.center.x - r, y: it.center.y - r }, { x: it.center.x + r, y: it.center.y + r }];
+  }
+  if (it.kind === "slot") return slotOutline(it, 8);
+  const oc = outerContour(editor.project);
+  if (!oc) return [];
+  const q = it.kind === "step" ? stepRect(partBox(oc), it) : notchRect(partBox(oc), it);
+  return [{ x: q.x0, y: q.y0 }, { x: q.x1, y: q.y1 }];
+}
+
+/** Auswahlrahmen: nach rechts gezogen = vollständig innen, nach links = berührt (Hüllrechteck). */
+export function boxSelect(editor: Editor, from: Point, to: Point): string[] {
+  if (editor.project.part !== "plate") return [];
+  const x0 = Math.min(from.x, to.x), x1 = Math.max(from.x, to.x), y0 = Math.min(from.y, to.y), y1 = Math.max(from.y, to.y);
+  const crossing = to.x < from.x;
+  const out: string[] = [];
+  for (const it of editor.allItems()) {
+    const pts = itemPoints(editor, it);
+    if (!pts.length) continue;
+    const inside = (q: Point) => q.x >= x0 && q.x <= x1 && q.y >= y0 && q.y <= y1;
+    if (crossing) {
+      const bx0 = Math.min(...pts.map((q) => q.x)), bx1 = Math.max(...pts.map((q) => q.x));
+      const by0 = Math.min(...pts.map((q) => q.y)), by1 = Math.max(...pts.map((q) => q.y));
+      if (bx0 <= x1 && bx1 >= x0 && by0 <= y1 && by1 >= y0) out.push(it.id);
+    } else if (pts.every(inside)) out.push(it.id);
+  }
+  return out;
+}
+
+/** Ganze Kontur: die Kontur und alles, was vollständig in ihr liegt. */
+export function contourWithContent(editor: Editor, contourId: string): string[] {
+  const c = editor.findItem(contourId);
+  if (!c || c.kind !== "contour" || !c.closed) return [];
+  const poly = c.points;
+  const inPoly = (q: Point) => {
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const a = poly[i], b = poly[j];
+      if ((a.y > q.y) !== (b.y > q.y) && q.x < ((b.x - a.x) * (q.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+    }
+    return inside;
+  };
+  const out = [c.id];
+  for (const it of editor.allItems()) {
+    if (it.id === c.id) continue;
+    if (it.kind === "notch" || it.kind === "step") { if (outerContour(editor.project)?.id === c.id) out.push(it.id); continue; } // hängen an der Außenkontur
+    const pts = itemPoints(editor, it);
+    if (pts.length && pts.every(inPoly)) out.push(it.id);
+  }
+  return out;
 }
 
 function translateItem(item: ReturnType<Editor["findItem"]>, dx: number, dy: number): void {

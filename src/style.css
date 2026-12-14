@@ -400,3 +400,13 @@ body:not(.part-shaft) .shaft-only { display: none !important; }
 .refline-head.selected, .refline-letter.selected { fill: var(--accent); }
 .refline-sym { stroke: #111; stroke-width: 2.2; }
 .refline-letter { font: 700 15px system-ui, sans-serif; fill: #111; paint-order: stroke; stroke: #fff; stroke-width: 3px; }
+
+/* Auswahlrahmen, Gruppen, Fixierung */
+.select-box { fill: rgba(31, 111, 235, 0.08); stroke: var(--accent); stroke-width: 1; }
+.select-box.crossing { fill: rgba(46, 160, 67, 0.08); stroke: #2ea043; stroke-dasharray: 6 4; }
+.shape.is-locked:not(.selected) { stroke-dasharray: none; opacity: 0.85; }
+.lock-badge rect { fill: #c98a00; stroke: none; }
+.lock-badge path { fill: none; stroke: #c98a00; stroke-width: 1.6; }
+.group-frame { fill: none; stroke: #8250df; stroke-width: 1; stroke-dasharray: 4 3; pointer-events: none; }
+.group-label { fill: #8250df; font-size: 11px; font-weight: 600; pointer-events: none; }
+.item-flags.is-locked { border-left: 3px solid #c98a00; padding-left: 0.5rem; }

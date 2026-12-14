@@ -4,7 +4,7 @@
  * Jede Änderung läuft über `commit()`. Dabei wird vorher eine Kopie des Projekts
  * in die Historie gelegt – so funktionieren Rückgängig/Wiederholen für alles gleich.
  */
-import { cloneProject, emptyProject, makeContour, makeHole, type Project, type RefLine, type Shape, type SketchStroke } from "./model";
+import { cloneProject, emptyProject, makeContour, makeHole, newId, type Project, type RefLine, type Shape, type SketchStroke } from "./model";
 import { recognizeStroke } from "./recognize";
 
 const MAX_HISTORY = 200;
@@ -13,7 +13,10 @@ export type Item = Shape | SketchStroke | RefLine;
 
 export class Editor {
   project: Project = emptyProject();
+  /** Hauptauswahl (zuletzt angetippt) – das Eigenschaftenfenster zeigt dieses Element. */
   selection: string | null = null;
+  /** Alle ausgewählten Elemente (enthält die Hauptauswahl). Gruppen werden immer ganz ausgewählt. */
+  selected: string[] = [];
   private undoStack: { project: Project; label: string }[] = [];
   private redoStack: { project: Project; label: string }[] = [];
   private listeners = new Set<() => void>();
@@ -99,27 +102,121 @@ export class Editor {
     this.undoStack = [];
     this.redoStack = [];
     this.selection = null;
+    this.selected = [];
     this.notify();
   }
 
+  /** Ein Element auswählen (bei Gruppen die ganze Gruppe); null hebt die Auswahl auf. */
   select(id: string | null): void {
-    this.selection = id;
+    this.selection = id && this.findItem(id) ? id : null;
+    this.selected = this.selection ? this.withGroups([this.selection]) : [];
     this.notify();
+  }
+
+  /** Strg-Klick: Element (bzw. seine Gruppe) zur Auswahl hinzufügen oder entfernen. */
+  toggleSelect(id: string): void {
+    if (!this.findItem(id)) return;
+    const members = this.withGroups([id]);
+    if (this.selected.includes(id)) {
+      this.selected = this.selected.filter((x) => !members.includes(x));
+      if (this.selection && !this.selected.includes(this.selection)) this.selection = this.selected.at(-1) ?? null;
+    } else {
+      this.selected = [...this.selected, ...members.filter((x) => !this.selected.includes(x))];
+      this.selection = id;
+    }
+    this.notify();
+  }
+
+  /** Mehrere Elemente auswählen (z. B. Auswahlrahmen). `add` = zur bestehenden Auswahl hinzufügen. */
+  selectMany(ids: string[], add = false): void {
+    const base = add ? this.selected : [];
+    const all = this.withGroups([...base, ...ids.filter((x) => this.findItem(x))]);
+    this.selected = all;
+    this.selection = ids.filter((x) => all.includes(x)).at(-1) ?? all.at(-1) ?? null;
+    this.notify();
+  }
+
+  isSelected(id: string): boolean {
+    return this.selected.includes(id);
+  }
+
+  /** Alle Elemente der Platte (Skizze, Formen, Hilfslinien). */
+  allItems(): Item[] {
+    return [...this.project.shapes, ...this.project.sketch, ...(this.project.lines ?? [])];
+  }
+
+  /** Erweitert eine Liste um alle Mitglieder der betroffenen Gruppen. */
+  withGroups(ids: string[]): string[] {
+    const groups = new Set(ids.map((x) => this.findItem(x)?.group).filter((g): g is string => !!g));
+    const out = [...new Set(ids)];
+    if (groups.size) for (const it of this.allItems()) if (it.group && groups.has(it.group) && !out.includes(it.id)) out.push(it.id);
+    return out;
   }
 
   findItem(id: string | null): Item | undefined {
     if (!id) return undefined;
-    return this.project.shapes.find((s) => s.id === id) ?? this.project.sketch.find((s) => s.id === id) ?? this.project.lines.find((s) => s.id === id);
+    return this.project.shapes.find((s) => s.id === id) ?? this.project.sketch.find((s) => s.id === id) ?? (this.project.lines ?? []).find((s) => s.id === id);
   }
 
-  deleteSelected(): void {
-    const id = this.selection;
-    if (!id || !this.findItem(id)) return;
-    this.commit("Löschen", (p) => {
-      p.shapes = p.shapes.filter((s) => s.id !== id);
-      p.sketch = p.sketch.filter((s) => s.id !== id);
-      p.lines = p.lines.filter((s) => s.id !== id);
+  selectedItems(): Item[] {
+    return this.selected.map((x) => this.findItem(x)).filter((x): x is Item => !!x);
+  }
+
+  /** Fixierte Elemente in der Auswahl. */
+  lockedSelected(): Item[] {
+    return this.selectedItems().filter((x) => x.locked);
+  }
+
+  /** Löscht die Auswahl. Fixierte Elemente bleiben stehen (Rückgabe: Anzahl übersprungen). */
+  deleteSelected(): number {
+    const items = this.selectedItems();
+    const ids = new Set(items.filter((x) => !x.locked).map((x) => x.id));
+    const skipped = items.length - ids.size;
+    if (!ids.size) { if (skipped) this.notify(); return skipped; }
+    this.commit(ids.size > 1 ? `${ids.size} Elemente löschen` : "Löschen", (p) => {
+      p.shapes = p.shapes.filter((s) => !ids.has(s.id));
+      p.sketch = p.sketch.filter((s) => !ids.has(s.id));
+      p.lines = p.lines.filter((s) => !ids.has(s.id));
     });
+    return skipped;
+  }
+
+  /** Auswahl zu einer Gruppe zusammenfassen (mindestens zwei Elemente). Bestehende Gruppen gehen in der neuen auf. */
+  groupSelected(): boolean {
+    const ids = this.selected.filter((x) => this.findItem(x));
+    if (ids.length < 2) return false;
+    const gid = newId("g");
+    this.commit(`${ids.length} Elemente gruppieren`, (p) => {
+      for (const it of [...p.shapes, ...p.sketch, ...p.lines]) if (ids.includes(it.id)) it.group = gid;
+    });
+    return true;
+  }
+
+  /** Gruppen der Auswahl auflösen. */
+  ungroupSelected(): boolean {
+    const groups = new Set(this.selectedItems().map((x) => x.group).filter((g): g is string => !!g));
+    if (!groups.size) return false;
+    this.commit(groups.size > 1 ? `${groups.size} Gruppen auflösen` : "Gruppe auflösen", (p) => {
+      for (const it of [...p.shapes, ...p.sketch, ...p.lines]) if (it.group && groups.has(it.group)) delete it.group;
+    });
+    return true;
+  }
+
+  /** Auswahl fixieren (true) oder Fixierung aufheben (false). */
+  setLocked(locked: boolean): boolean {
+    const ids = this.selected.filter((x) => !!this.findItem(x)?.locked !== locked);
+    if (!ids.length) return false;
+    this.commit(locked ? (ids.length > 1 ? `${ids.length} Elemente fixieren` : "Fixieren") : (ids.length > 1 ? `Fixierung von ${ids.length} Elementen aufheben` : "Fixierung aufheben"), (p) => {
+      for (const it of [...p.shapes, ...p.sketch, ...p.lines]) if (ids.includes(it.id)) { if (locked) it.locked = true; else delete it.locked; }
+    });
+    return true;
+  }
+
+  /** Nummer einer Gruppe in Reihenfolge des ersten Auftretens (1, 2, …). */
+  groupNumber(gid: string): number {
+    const seen: string[] = [];
+    for (const it of this.allItems()) if (it.group && !seen.includes(it.group)) seen.push(it.group);
+    return seen.indexOf(gid) + 1;
   }
 
   /**
@@ -176,6 +273,8 @@ export class Editor {
   }
 
   private validateSelection(): void {
-    if (this.selection && !this.findItem(this.selection)) this.selection = null;
+    this.selected = this.selected.filter((x) => this.findItem(x));
+    if (this.selection && !this.findItem(this.selection)) this.selection = this.selected.at(-1) ?? null;
+    if (this.selection && !this.selected.includes(this.selection)) this.selected.push(this.selection);
   }
 }

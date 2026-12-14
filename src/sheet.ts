@@ -231,10 +231,17 @@ function plateViews(prim: Primitive[], p: Project, area: Area): { scale: number;
     const secV = (p.lines ?? []).find((l) => l.type === "section" && isVertical(l)) ?? null;
     const drawView = (axis: "x" | "y", map: (u: number, z: number) => Point, sec: typeof secH): string | null => {
       if (sec) {
-        const s = plateSection({ contour: ol!.pts, holes, slots, grooves, t: th, line: sec });
+        const s = plateSection({ contour: ol!.pts, smooth: ol!.smooth, holes, slots, grooves, t: th, line: sec });
         if (s.hit && s.material.length) {
+          // 1. sichtbare Kanten hinter der Schnittebene, 2. Schnittfläche deckend darüber, 3. Schraffur
+          for (const [u0, z0, u1, z1] of s.visible) prim.push({ t: "line", a: map(u0, z0), b: map(u1, z1), kind: "thick" });
+          for (const pg of s.material) {
+            const rings = pg.map((ring) => ring.slice(0, -1).map(([u, z]) => map(u, z)));
+            prim.push({ t: "polygon", pts: rings[0], kind: "thick", fill: "#ffffff" });
+            // Hohlräume innerhalb der Schnittfläche bleiben frei
+            for (const hole of rings.slice(1)) prim.push({ t: "polygon", pts: hole, kind: "thick" });
+          }
           const rings = s.material.flatMap((pg) => pg.map((ring) => ring.slice(0, -1).map(([u, z]) => map(u, z))));
-          for (const r of rings) prim.push({ t: "polygon", pts: r, kind: "thick" });
           hatch(prim, rings, Math.max(1, Math.min(2.5, (th * scale) / 3)));
           for (const [u0, z0, u1, z1] of s.thin) prim.push({ t: "line", a: map(u0, z0), b: map(u1, z1), kind: "thin" });
           const ez = 2 / scale;

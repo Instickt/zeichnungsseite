@@ -126,6 +126,16 @@ export function parseProject(text: string): Project {
     }
     throw new ProjectFileError(`${where} hat einen unbekannten Typ.`);
   });
+  // Fixierung und Gruppen übernehmen (fehlt = nicht fixiert, keine Gruppe)
+  const flagsOf = (s: unknown): { locked?: true; group?: string } => {
+    if (!isObj(s)) return {};
+    const f: { locked?: true; group?: string } = {};
+    if (s.locked === true) f.locked = true;
+    if (typeof s.group === "string" && s.group.length > 0 && s.group.length < 80) f.group = s.group;
+    return f;
+  };
+  p.sketch.forEach((it, i) => Object.assign(it, flagsOf((raw.sketch as unknown[])[i])));
+  p.shapes.forEach((it, i) => Object.assign(it, flagsOf((raw.shapes as unknown[])[i])));
   p.part = raw.part === "shaft" ? "shaft" : raw.part === "disc" ? "disc" : "plate";
   p.disc = parseDisc(raw.disc);
   p.lines = (Array.isArray(raw.lines) ? raw.lines : []).filter(isObj).slice(0, 200).flatMap((l, i) => {
@@ -134,7 +144,7 @@ export function parseProject(text: string): Project {
     const where = `Hilfslinie ${i + 1}`;
     const a = point(l.a, where), b = point(l.b, where);
     if (Math.hypot(b.x - a.x, b.y - a.y) < 1e-9) return [];
-    return [{ id: id(l.id, where), kind: "refline" as const, origin: "user" as const, type: type as "center" | "symmetry" | "section", a, b, flip: l.flip === true }];
+    return [{ id: id(l.id, where), kind: "refline" as const, origin: "user" as const, type: type as "center" | "symmetry" | "section", a, b, flip: l.flip === true, ...flagsOf(l) }];
   });
   const sh = isObj(raw.shaft) && Array.isArray(raw.shaft.segments) ? raw.shaft.segments : [];
   const posOrNull = (v: unknown) => (isNum(v) && v > 0 ? v : null);

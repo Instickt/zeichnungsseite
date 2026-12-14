@@ -304,3 +304,12 @@ body.bkb .canvas-host .refline-end, body.bkb .canvas-host .refline-arrow, body.b
 body.bkb .canvas-host .refline-head { fill: #eef1f4; }
 body.bkb .canvas-host .refline-letter { fill: #eef1f4; stroke: var(--canvas); }
 body.bkb .canvas-host .refline-head.selected, body.bkb .canvas-host .refline-letter.selected { fill: #5aa6ff; }
+body.bkb .canvas-host .lock-badge rect { fill: #f2b544; }
+body.bkb .canvas-host .lock-badge path { stroke: #f2b544; }
+body.bkb .canvas-host .group-frame { stroke: #b392f0; }
+body.bkb .canvas-host .group-label { fill: #b392f0; }
+body.bkb .canvas-host .select-box { fill: rgba(90, 166, 255, 0.10); stroke: #5aa6ff; }
+body.bkb .canvas-host .select-box.crossing { fill: rgba(63, 185, 80, 0.10); stroke: #3fb950; }
+body.bkb .mb-flag { color: #f2b544; vertical-align: -2px; }
+body.bkb .mb-group { font-size: 0.68rem; padding: 0 4px; border-radius: 4px; background: #3b2f5c; color: #d2c1ff; }
+body.bkb .item-flags.is-locked { border-left: 3px solid #f2b544; padding-left: 0.5rem; }

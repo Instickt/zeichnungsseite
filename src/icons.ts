@@ -57,6 +57,13 @@ export const ICONS: Record<string, string> = {
   disc: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><circle cx="12" cy="5.5" r="1.2"/><circle cx="12" cy="18.5" r="1.2"/><circle cx="5.5" cy="12" r="1.2"/><circle cx="18.5" cy="12" r="1.2"/>',
   centerline: '<path d="M2 12h6M10 12h2M14 12h6M22 12h0"/><circle cx="12" cy="12" r="6" stroke-dasharray="2 2"/>',
   symmetry: '<path d="M12 2v4M12 8v2M12 12v4M12 18v4"/><path d="M8 4h8M8 6.5h8M8 17.5h8M8 20h8"/>',
+  group: '<rect x="3" y="3" width="18" height="18" rx="1" stroke-dasharray="3 2"/><rect x="6" y="6" width="6" height="6"/><circle cx="15.5" cy="15.5" r="3"/>',
+  ungroup: '<rect x="3" y="3" width="8" height="8"/><circle cx="16.5" cy="16.5" r="4"/><path d="m13 4 7 7M20 4l-7 7"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="1"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/><path d="M12 15v2"/>',
+  unlock: '<rect x="5" y="11" width="14" height="10" rx="1"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/><path d="M12 15v2"/>',
+  "select-all": '<rect x="3" y="3" width="18" height="18" stroke-dasharray="3 2"/><path d="m8 12 3 3 5-6"/>',
+  "select-contour": '<path d="M4 5h16v14H4z"/><circle cx="9" cy="12" r="2"/><circle cx="15" cy="12" r="2"/><path d="M2 3h3M2 3v3M22 21h-3M22 21v-3"/>',
+  "select-none": '<rect x="3" y="3" width="18" height="18" stroke-dasharray="3 2"/><path d="m8 8 8 8M16 8l-8 8"/>',
   section: '<path d="M3 12h3M9 12h6M18 12h3"/><path d="M4 12V6M20 12V6"/><path d="m2 8 2-3 2 3M18 8l2-3 2 3"/><rect x="5" y="15" width="14" height="5"/><path d="m7 20 4-5M11 20l4-5M15 20l4-5"/>',
   logo: '<path d="M4 18 12 4l8 14z"/><path d="M8 18l4-7 4 7"/>',
 };

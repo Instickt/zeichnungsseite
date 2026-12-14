@@ -58,6 +58,7 @@
     <div class="bkb-ribbon">
       <div class="bkb-tabs" role="tablist" aria-label="Menüband">
         <button type="button" role="tab" class="bkb-tab" id="tab-start" aria-selected="true" data-ribbon="start">Start</button>
+        <button type="button" role="tab" class="bkb-tab plate-only" id="tab-arrange" aria-selected="false" data-ribbon="arrange">Anordnen</button>
         <button type="button" role="tab" class="bkb-tab" id="tab-view" aria-selected="false" data-ribbon="view">Ansicht</button>
       </div>
       <header class="toolbar bkb-bar" role="toolbar" aria-label="Werkzeuge">
@@ -117,6 +118,28 @@
             <button type="button" id="btn-sheet" class="rb btn-create" data-icon="sheet" title="Technische Zeichnung ansehen und als PDF/SVG exportieren">Zeichnung erstellen</button>
           </div>
           <span class="bkb-label">Ausgabe</span>
+        </div>
+        <div class="bkb-group plate-only" data-ribbon-panel="arrange" role="group" aria-label="Auswahl" hidden>
+          <div class="group">
+            <button type="button" class="rb plate-only" id="btn-select-all" data-icon="select-all" title="Alle Elemente der Platte auswählen (Strg+A)">Alles</button>
+            <button type="button" class="rb plate-only" id="btn-select-contour" data-icon="select-contour" title="Ganze Kontur: die ausgewählte Kontur mit allem, was in ihr liegt (Bohrungen, Nuten, Linien …)">Ganze Kontur</button>
+            <button type="button" class="rb plate-only" id="btn-select-none" data-icon="select-none" title="Auswahl aufheben (Esc)">Keine</button>
+          </div>
+          <span class="bkb-label">Auswahl</span>
+        </div>
+        <div class="bkb-group plate-only" data-ribbon-panel="arrange" role="group" aria-label="Gruppe" hidden>
+          <div class="group">
+            <button type="button" class="rb plate-only" id="btn-group" data-icon="group" title="Ausgewählte Elemente gruppieren – sie werden dann gemeinsam ausgewählt und verschoben (Strg+G)">Gruppieren</button>
+            <button type="button" class="rb plate-only" id="btn-ungroup" data-icon="ungroup" title="Gruppierung der Auswahl aufheben (Strg+Umschalt+G)">Gruppe auflösen</button>
+          </div>
+          <span class="bkb-label">Gruppe</span>
+        </div>
+        <div class="bkb-group plate-only" data-ribbon-panel="arrange" role="group" aria-label="Fixierung" hidden>
+          <div class="group">
+            <button type="button" class="rb plate-only" id="btn-lock" data-icon="lock" title="Auswahl fixieren: lässt sich nicht mehr verschieben, ändern oder löschen">Fixieren</button>
+            <button type="button" class="rb plate-only" id="btn-unlock" data-icon="unlock" title="Fixierung der Auswahl aufheben">Fixierung lösen</button>
+          </div>
+          <span class="bkb-label">Fixierung</span>
         </div>
         <div class="bkb-group" data-ribbon-panel="view" role="group" aria-label="Zoom" hidden>
           <div class="group">

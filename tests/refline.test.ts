@@ -96,3 +96,55 @@ describe("Linien auf dem Blatt", () => {
     expect(q.lines[0].a).toEqual({ x: 40, y: -5 });
   });
 });
+
+describe("Schnitt: Innenkanten und Hohlräume", () => {
+  const line = () => makeRefLine("section", { x: -5, y: 30 }, { x: 105, y: 30 });
+  it("Senkung mittig geschnitten: Stufe in der Schnittfläche, Senkungsboden als sichtbare Kante", () => {
+    const h = makeHole({ x: 50, y: 30 }, 10);
+    h.depthType = "through"; h.counterbore = { diameter: 18, depth: 4 };
+    const s = plateSection({ contour: box, holes: [h], slots: [], grooves: [], t: 10, line: line() });
+    expect(area(s.material)).toBeCloseTo(1000 - 10 * 10 - 8 * 4, 6);
+    expect(s.visible.some(([u0, z0, u1, z1]) => z0 === 6 && z1 === 6 && Math.abs(u0 - 41) < 1e-9 && Math.abs(u1 - 59) < 1e-9)).toBe(true);
+  });
+  it("Senkung neben der Bohrung geschnitten wird nicht vergessen", () => {
+    const h = makeHole({ x: 50, y: 36 }, 10);
+    h.depthType = "through"; h.counterbore = { diameter: 18, depth: 4 };
+    const s = plateSection({ contour: box, holes: [h], slots: [], grooves: [], t: 10, line: line() });
+    // Abstand 6: nur die Senkung (Ø18) wird getroffen, Breite 2·√(81−36)
+    expect(area(s.material)).toBeCloseTo(1000 - 2 * Math.sqrt(45) * 4, 6);
+  });
+  it("Sackloch: Hohlraum frei, Bohrspitze geschnitten, Übergangskante sichtbar, kein erfundener Boden", () => {
+    const h = makeHole({ x: 50, y: 30 }, 10);
+    h.depthType = "blind"; h.depth = 6;
+    const s = plateSection({ contour: box, holes: [h], slots: [], grooves: [], t: 10, line: line() });
+    const tip = 5 / Math.tan((59 * Math.PI) / 180);
+    expect(area(s.material)).toBeCloseTo(1000 - 10 * 6 - 5 * tip, 2);
+    // Übergang Zylinder/Kegel bei z = 4
+    expect(s.visible.some(([, z0, , z1]) => Math.abs(z0 - 4) < 1e-9 && Math.abs(z1 - 4) < 1e-9)).toBe(true);
+    // ein zusammenhängendes Stück Material (Boden unter dem Sackloch bleibt erhalten)
+    expect(s.material.length).toBe(1);
+  });
+  it("Kanten hinter der Schnittebene: L-förmige Platte zeigt die Stufe", () => {
+    const L = [{ x: 0, y: 0 }, { x: 50, y: 0 }, { x: 50, y: 30 }, { x: 100, y: 30 }, { x: 100, y: 60 }, { x: 0, y: 60 }];
+    const s = plateSection({ contour: L, holes: [], slots: [], grooves: [], t: 10, line: makeRefLine("section", { x: -5, y: 10 }, { x: 105, y: 10 }) });
+    // hinter y=10 wird das Teil breiter: sichtbare Kante bei u=50 und Umriss bis 100
+    expect(s.visible.some(([u0, , u1]) => Math.abs(u0 - 50) < 1e-6 && Math.abs(u1 - 50) < 1e-6)).toBe(true);
+    expect(Math.max(...s.visible.flatMap(([u0, , u1]) => [u0, u1]))).toBeCloseTo(100, 6);
+    expect(area(s.material)).toBeCloseTo(500, 6);
+    // Blickrichtung umkehren: hinter der Ebene liegt nur der schmale Teil – nichts reicht über die Schnittfläche hinaus
+    const l2 = makeRefLine("section", { x: -5, y: 10 }, { x: 105, y: 10 }); l2.flip = true;
+    const s2 = plateSection({ contour: L, holes: [], slots: [], grooves: [], t: 10, line: l2 });
+    expect(Math.max(...s2.visible.flatMap(([u0, , u1]) => [u0, u1]))).toBeCloseTo(100, 6); // gespiegelt: 0..50 -> 50..100
+    expect(Math.min(...s2.visible.flatMap(([u0, , u1]) => [u0, u1]))).toBeCloseTo(50, 6);
+  });
+});
+
+import { edgeView } from "../src/views";
+describe("Vorderansicht: Stufenkante", () => {
+  it("Kante an einer nach hinten versetzten Stufe ist sichtbar (nicht verdeckt)", () => {
+    const L = [{ x: 0, y: 0 }, { x: 50, y: 0 }, { x: 50, y: 30 }, { x: 100, y: 30 }, { x: 100, y: 60 }, { x: 0, y: 60 }];
+    const prim = edgeView({ contour: L, holes: [], t: 10, axis: "x", map: (u, z) => ({ x: u, y: z }) });
+    const e = prim.find((p) => p.t === "line" && Math.abs(p.a.x - 50) < 1e-9 && Math.abs(p.b.x - 50) < 1e-9);
+    expect(e && e.t === "line" ? e.kind : null).toBe("thick");
+  });
+});

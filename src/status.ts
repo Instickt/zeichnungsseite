@@ -20,7 +20,9 @@ export function fingerprint(p: Project): string {
     ? { part: p.part, meta: { ...p.meta, thickness: null }, shaft: p.shaft, sheet: p.sheet }
     : p.part === "disc"
       ? { part: p.part, meta: p.meta, disc: p.disc, sheet: p.sheet }
-      : { meta: p.meta, shapes: p.shapes.filter((s) => s.origin === "user"), sheet: p.sheet, ...(p.lines?.length ? { lines: p.lines } : {}) });
+      : { meta: p.meta, shapes: p.shapes.filter((s) => s.origin === "user"), sheet: p.sheet, ...(p.lines?.length ? { lines: p.lines } : {}) },
+    // Fixierung und Gruppen ändern den Inhalt der Zeichnung nicht
+    (k, v) => (k === "locked" || k === "group" ? undefined : v));
   let h = 0x811c9dc5;
   for (let i = 0; i < relevant.length; i++) {
     h ^= relevant.charCodeAt(i);

@@ -13,7 +13,7 @@ import { autosave, clearAutosave, loadAutosave, parseProject, projectFilename, s
 import { emptyProject, makeShaftSegment } from "./model";
 import { placeSegments } from "./shaft";
 import { discSection, sectionOffset } from "./disc";
-import { ContourTool, HoleTool, NotchTool, RectTool, RefLineTool, SelectTool, SketchTool, SlotTool, ToolContext, type AnyTool, type ToolId } from "./tools";
+import { contourWithContent, ContourTool, HoleTool, NotchTool, RectTool, RefLineTool, SelectTool, SketchTool, SlotTool, ToolContext, type AnyTool, type ToolId } from "./tools";
 import { slotOutline } from "./slot";
 import { UNITS, formatLength, mmPerUnit, type Unit } from "./units";
 import type { Point } from "./viewport";
@@ -126,7 +126,14 @@ function updateButtons() {
   redo.disabled = !editor.canRedo();
   undo.title = editor.canUndo() ? `Rückgängig: ${editor.undoLabel()} (Strg+Z)` : "Nichts rückgängig zu machen";
   redo.title = editor.canRedo() ? `Wiederholen: ${editor.redoLabel()} (Strg+Y)` : "Nichts zu wiederholen";
-  $<HTMLButtonElement>("btn-delete").disabled = !editor.selection;
+  const items = editor.selectedItems();
+  $<HTMLButtonElement>("btn-delete").disabled = !items.some((x) => !x.locked);
+  $<HTMLButtonElement>("btn-group").disabled = items.length < 2;
+  $<HTMLButtonElement>("btn-ungroup").disabled = !items.some((x) => x.group);
+  $<HTMLButtonElement>("btn-lock").disabled = !items.some((x) => !x.locked);
+  $<HTMLButtonElement>("btn-unlock").disabled = !items.some((x) => x.locked);
+  $<HTMLButtonElement>("btn-select-contour").disabled = editor.findItem(editor.selection)?.kind !== "contour";
+  $<HTMLButtonElement>("btn-select-none").disabled = items.length === 0;
 }
 
 // Art des Teils: Platte oder Welle
@@ -137,6 +144,7 @@ function updatePart() {
   $("btn-part-plate").setAttribute("aria-pressed", String(part === "plate"));
   $("btn-part-shaft").setAttribute("aria-pressed", String(part === "shaft"));
   $("btn-part-disc").setAttribute("aria-pressed", String(part === "disc"));
+  if (part !== "plate" && $("tab-arrange").getAttribute("aria-selected") === "true") $("tab-start").click();
   if (part === "shaft" && currentTool === "select") hint.textContent = "Welle: Durchmesser, Länge und Fasen der Absätze rechts eintragen. Ziehen auf der Fläche verschiebt die Ansicht.";
   if (part === "disc" && currentTool === "select") hint.textContent = "Scheibe: Außendurchmesser, Dicke, Bohrung, Lochkreise und Absätze rechts eintragen. Links die Draufsicht, rechts der Schnitt A–A.";
 }
@@ -306,7 +314,40 @@ loadWatermark(new URL(import.meta.env.BASE_URL, location.href).href)
 // Bearbeiten
 $("btn-undo").addEventListener("click", () => editor.undo());
 $("btn-redo").addEventListener("click", () => editor.redo());
-$("btn-delete").addEventListener("click", () => editor.deleteSelected());
+function deleteSelection() {
+  const skipped = editor.deleteSelected();
+  if (skipped) toast(`${skipped === 1 ? "Ein fixiertes Element wurde" : `${skipped} fixierte Elemente wurden`} nicht gelöscht. Zum Löschen zuerst „Fixierung lösen“.`);
+}
+$("btn-delete").addEventListener("click", deleteSelection);
+// Anordnen: Auswahl, Gruppe, Fixierung
+function selectAll() {
+  if (editor.project.part !== "plate") return;
+  editor.selectMany(editor.allItems().map((x) => x.id));
+}
+function selectWholeContour() {
+  const id = editor.selection;
+  const ids = id ? contourWithContent(editor, id) : [];
+  if (!ids.length) return toast("Zuerst eine geschlossene Kontur antippen.");
+  editor.selectMany(ids, true);
+  editor.selection = id;
+  editor.notify();
+  toast(`Ganze Kontur: ${ids.length} Elemente ausgewählt.`);
+}
+function groupSelection() {
+  if (!editor.groupSelected()) return toast("Zum Gruppieren mindestens zwei Elemente auswählen (Strg + Klick oder Auswahlrahmen).");
+  toast(`Gruppe ${editor.groupNumber(editor.findItem(editor.selection)!.group!)} angelegt. Ein Klick auf ein Element wählt jetzt die ganze Gruppe.`);
+}
+function ungroupSelection() {
+  if (!editor.ungroupSelected()) toast("Die Auswahl enthält keine Gruppe.");
+}
+$("btn-select-all").addEventListener("click", selectAll);
+$("btn-select-contour").addEventListener("click", selectWholeContour);
+$("btn-select-none").addEventListener("click", () => editor.select(null));
+$("btn-group").addEventListener("click", groupSelection);
+$("btn-ungroup").addEventListener("click", ungroupSelection);
+$("btn-lock").addEventListener("click", () => editor.setLocked(true) && toast("Fixiert: Die Auswahl lässt sich nicht mehr verschieben, ändern oder löschen."));
+$("btn-unlock").addEventListener("click", () => editor.setLocked(false) && toast("Fixierung aufgehoben."));
+
 $("btn-contour-close").addEventListener("click", () => (tools.contour as ContourTool).finish());
 $("btn-contour-back").addEventListener("click", () => (tools.contour as ContourTool).removeLast());
 
@@ -330,7 +371,9 @@ window.addEventListener("keydown", (ev) => {
   const key = ev.key.toLowerCase();
   if (mod && key === "z" && !ev.shiftKey) { ev.preventDefault(); editor.undo(); }
   else if (mod && (key === "y" || (key === "z" && ev.shiftKey))) { ev.preventDefault(); editor.redo(); }
-  else if (key === "delete" || (key === "backspace" && currentTool !== "contour")) { ev.preventDefault(); editor.deleteSelected(); }
+  else if (mod && key === "g" && editor.project.part === "plate") { ev.preventDefault(); if (ev.shiftKey) ungroupSelection(); else groupSelection(); }
+  else if (mod && key === "a" && editor.project.part === "plate") { ev.preventDefault(); selectAll(); }
+  else if (key === "delete" || (key === "backspace" && currentTool !== "contour")) { ev.preventDefault(); deleteSelection(); }
   else if (key === "backspace" && currentTool === "contour") { ev.preventDefault(); (tools.contour as ContourTool).removeLast(); }
   else if (key === "escape") { canvas.tool?.onCancel(); editor.select(null); }
   else if (key === "enter" && currentTool === "contour") (tools.contour as ContourTool).finish();

@@ -25,9 +25,15 @@ await page.waitForTimeout(100);
 check("Mausrad zoomt", (await scale()) > s1);
 
 const c0 = await center();
-await page.mouse.move(600, 400); await page.mouse.down(); await page.mouse.move(700, 450, { steps: 5 }); await page.mouse.up();
+// Ansicht verschieben mit der mittleren Maustaste (linke Taste zieht seit Schritt 34 einen Auswahlrahmen)
+await page.mouse.move(600, 400); await page.mouse.down({ button: "middle" }); await page.mouse.move(700, 450, { steps: 5 }); await page.mouse.up({ button: "middle" });
 const c1 = await center();
-check("Ziehen verschiebt die Ansicht", Math.abs(c1.x - c0.x) > 1 && Math.abs(c1.y - c0.y) > 1);
+check("Ziehen (mittlere Maustaste) verschiebt die Ansicht", Math.abs(c1.x - c0.x) > 1 && Math.abs(c1.y - c0.y) > 1);
+await page.keyboard.down("Shift");
+await page.mouse.move(600, 400); await page.mouse.down(); await page.mouse.move(650, 420, { steps: 5 }); await page.mouse.up();
+await page.keyboard.up("Shift");
+const c2 = await center();
+check("Umschalt + Ziehen verschiebt die Ansicht", Math.abs(c2.x - c1.x) > 1);
 
 // Zwei-Finger-Geste per synthetischen Pointer-Events (pointerType touch)
 const s2 = await scale();

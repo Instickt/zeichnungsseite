@@ -161,7 +161,7 @@ export class ModelBrowser {
         b.type = "button";
         b.className = "mb-item" + (l.suggestion ? " is-suggestion" : "");
         b.setAttribute("role", "treeitem");
-        b.setAttribute("aria-selected", String(sel === l.id));
+        b.setAttribute("aria-selected", String(sel === l.id || this.editor.isSelected(l.id)));
         b.dataset.id = l.id;
         const dot = document.createElement("span");
         dot.className = "mb-dot " + (l.issue ?? "ok");
@@ -172,8 +172,12 @@ export class ModelBrowser {
         const det = document.createElement("span");
         det.className = "mb-detail";
         det.textContent = l.detail;
+        const it = this.editor.findItem(l.id);
+        if (it?.locked) { const k = icon("lock", 13); k.classList.add("mb-flag"); k.setAttribute("aria-label", "fixiert"); name.append(" ", k); }
+        if (it?.group) { const gtag = document.createElement("span"); gtag.className = "mb-group"; gtag.textContent = `G${this.editor.groupNumber(it.group)}`; gtag.title = `Gruppe ${this.editor.groupNumber(it.group)}`; name.append(" ", gtag); }
         b.append(dot, name, det);
-        b.addEventListener("click", () => {
+        b.addEventListener("click", (ev) => {
+          if (!l.focus && (ev.ctrlKey || ev.metaKey)) { this.editor.toggleSelect(l.id); return; }
           if (l.focus) { const el = document.getElementById(l.focus); el?.focus(); el?.scrollIntoView({ block: "center" }); }
           else this.editor.select(l.id);
         });

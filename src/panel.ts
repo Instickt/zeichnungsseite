@@ -82,6 +82,7 @@ export class Panel {
     this.selectionHost.replaceChildren();
     this.renderShaft();
     if (editor.project.part !== "plate") { /* Welle/Scheibe: Platten-Elemente werden nicht bearbeitet */ }
+    else if (editor.selected.length > 1) this.selectionHost.append(this.multiSection());
     else if (item?.kind === "refline") this.selectionHost.append(this.refLineSection(item));
     else if (item && item.kind !== "stroke" && item.kind !== "slot" && item.kind !== "notch" && item.kind !== "step" && item.origin === "suggestion") this.selectionHost.append(this.suggestionSection(item));
     else if (item?.kind !== "slot" && item?.kind !== "notch" && item?.kind !== "step" && this.env.isSlotTool()) this.selectionHost.append(this.slotTypeSection());
@@ -96,6 +97,7 @@ export class Panel {
         h("h2", { text: "Skizzenstrich" }),
         h("p", { text: "Teil der ursprünglichen Skizze. Er wird nicht verändert und erscheint nicht in der technischen Zeichnung." })));
     }
+    if (editor.project.part === "plate" && item && editor.selected.length === 1) this.decorateSingle(item);
     this.issuesHost.replaceChildren(this.issuesSection());
     // Teiledaten nur bei Einheitenwechsel neu aufbauen, sonst nur Werte aktualisieren –
     // so gehen Eingaben beim Wechsel zwischen Feldern nicht verloren.
@@ -104,6 +106,54 @@ export class Panel {
       this.metaHost.replaceChildren(this.metaSection());
     } else this.syncMeta();
     if (focusId && document.activeElement !== document.getElementById(focusId)) document.getElementById(focusId)?.focus();
+  }
+
+  /** Knopf, der einen Befehl aus dem Menüband auslöst (gleiche Logik, keine Doppelung). */
+  private cmd(id: string, text: string, cls = ""): HTMLButtonElement {
+    const b = h("button", { type: "button", id: `${id}-p`, text, ...(cls ? { class: cls } : {}) });
+    b.addEventListener("click", () => document.getElementById(id)?.click());
+    return b;
+  }
+
+  /** Mehrfachauswahl: Anzahl, Gruppen, Fixierung und die passenden Befehle. */
+  private multiSection(): HTMLElement {
+    const { editor } = this.env;
+    const items = editor.selectedItems();
+    const locked = items.filter((x) => x.locked).length;
+    const groups = new Set(items.map((x) => x.group).filter(Boolean));
+    const sec = h("section", { class: "panel-section", id: "multi-section" }, h("h2", { text: `Auswahl: ${items.length} Elemente` }));
+    const lines = [
+      groups.size ? `Enthält ${groups.size === 1 ? "eine Gruppe" : `${groups.size} Gruppen`}.` : "Noch nicht gruppiert.",
+      locked ? `${locked} davon fixiert – die Auswahl lässt sich nicht verschieben.` : "Nichts fixiert. Ziehen an einem ausgewählten Element verschiebt alle gemeinsam.",
+    ];
+    for (const l of lines) sec.append(h("p", { class: "help", text: l }));
+    sec.append(h("div", { class: "edge-actions" },
+      this.cmd("btn-group", "Gruppieren"),
+      ...(groups.size ? [this.cmd("btn-ungroup", "Gruppe auflösen")] : []),
+      ...(locked < items.length ? [this.cmd("btn-lock", "Fixieren")] : []),
+      ...(locked ? [this.cmd("btn-unlock", "Fixierung lösen")] : []),
+      ...(locked < items.length ? [this.cmd("btn-delete", "Löschen", "danger")] : [])));
+    return sec;
+  }
+
+  /** Einzelnes Element: Hinweis auf Gruppe/Fixierung; fixierte Elemente sind schreibgeschützt. */
+  private decorateSingle(item: NonNullable<ReturnType<Editor["findItem"]>>): void {
+    const { editor } = this.env;
+    const box = h("div", { class: "item-flags", id: "item-flags" });
+    if (item.group) box.append(h("p", { class: "help", text: `Teil von Gruppe ${editor.groupNumber(item.group)}.` }));
+    if (item.locked) {
+      box.classList.add("is-locked");
+      box.append(h("p", { class: "help", text: "Fixiert: Lage und Maße sind gesperrt, damit nichts unbeabsichtigt verschoben wird." }));
+    }
+    box.append(h("div", { class: "edge-actions" },
+      ...(item.locked ? [this.cmd("btn-unlock", "Fixierung lösen")] : [this.cmd("btn-lock", "Fixieren")]),
+      ...(item.group ? [this.cmd("btn-ungroup", "Gruppe auflösen")] : [])));
+    const first = this.selectionHost.firstElementChild;
+    if (item.locked && first) {
+      for (const el of first.querySelectorAll<HTMLInputElement | HTMLButtonElement | HTMLSelectElement>("input, button, select, textarea")) el.disabled = true;
+    }
+    if (first) first.insertBefore(box, first.children[1] ?? null);
+    else this.selectionHost.append(h("section", { class: "panel-section" }, box));
   }
 
   focusField(field: string): void {

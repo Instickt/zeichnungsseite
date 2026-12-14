@@ -3,6 +3,7 @@
  * für Zeichenfläche und Blatt. Linienarten angelehnt an ISO 128 (nicht normgeprüft).
  */
 import type { Project, RefLine } from "./model";
+import { outerContour } from "./measure";
 import type { Point } from "./viewport";
 
 export const isHorizontal = (l: RefLine) => Math.abs(l.a.y - l.b.y) < 1e-9;
@@ -33,4 +34,14 @@ export function symmetryMarks(a: Point, b: Point, len: number, gap: number): [Po
     }
   }
   return out;
+}
+
+/** Enden eines Schnittverlaufs: immer 5 mm über die aktuelle Außenkontur hinaus (folgt Änderungen am Teil). */
+export function sectionEnds(p: Project, l: RefLine): [Point, Point] {
+  const oc = outerContour(p);
+  if (!oc) return [l.a, l.b];
+  const xs = oc.points.map((q) => q.x), ys = oc.points.map((q) => q.y);
+  const m = 5;
+  if (isVertical(l)) return [{ x: l.a.x, y: Math.min(...ys) - m }, { x: l.a.x, y: Math.max(...ys) + m }];
+  return [{ x: Math.min(...xs) - m, y: l.a.y }, { x: Math.max(...xs) + m, y: l.a.y }];
 }
