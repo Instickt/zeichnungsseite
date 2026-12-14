@@ -221,6 +221,7 @@ export function parseProject(text: string): Project {
   p.sheet = {
     format: sheet.format === "A3" ? "A3" : "A4",
     scale: isNum(sheet.scale) && sheet.scale > 0 ? sheet.scale : null,
+    ...(sheet.views === "2d" ? { views: "2d" as const } : {}),
   };
   const rv = raw.review;
   p.review = isObj(rv) && typeof rv.by === "string" && typeof rv.date === "string" && typeof rv.fingerprint === "string" ? { by: rv.by, date: rv.date, fingerprint: rv.fingerprint } : null;

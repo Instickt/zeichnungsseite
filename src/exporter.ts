@@ -9,6 +9,7 @@
  */
 import { GState, jsPDF } from "jspdf";
 import type { Project } from "./model";
+import { views3dStore } from "./cad/views3d";
 import { LINE_WIDTH, buildSheet, dashOf, type Primitive, type SheetResult } from "./sheet";
 import { ARROW_HALF, ARROW_LEN, sheetToSvg } from "./sheetSvg";
 import { WatermarkError, placeWatermark, watermarkSvg, type Watermark } from "./watermark";
@@ -182,6 +183,7 @@ function safeName(title: string): string {
 /** Der einzige Export-Weg. Wirft eine verständliche Fehlermeldung, wenn etwas nicht stimmt. */
 export function exportDrawing(project: Project, wm: Watermark | null, format: "pdf" | "svg", today: string): ExportResult {
   if (!wm) throw new WatermarkError("Export nicht möglich: Das Wasserzeichen des Betreibers ist nicht geladen. Bitte Seite neu laden; besteht das Problem weiter, ist die Webseite falsch eingerichtet.");
+  if (project.sheet.views !== "2d" && views3dStore.pending(project)) throw new WatermarkError("Die Ansichten aus dem 3D-Modell werden noch berechnet. Bitte einen Moment warten und erneut exportieren.");
   const sheet = buildSheet(project, today);
   const name = `${safeName(project.meta.title)}_${today}`;
   if (format === "pdf") {

@@ -13,6 +13,7 @@ import { autosave, clearAutosave, loadAutosave, parseHistory, parseProject, proj
 import type { Workspace3D } from "./cad/ws3d";
 import type { DisplayMode, ViewName } from "./cad/viewer";
 import type { Feature3D } from "./cad/model3d";
+import { hasExtras, views3dStore } from "./cad/views3d";
 import { emptyProject, makeShaftSegment } from "./model";
 import { placeSegments } from "./shaft";
 import { discSection, sectionOffset } from "./disc";
@@ -584,6 +585,11 @@ function update3DButtons() {
   for (const id of ["btn-3d-export", "btn-3d-measure", "btn-3d-body"]) $<HTMLButtonElement>(id).disabled = !has;
 }
 editor.subscribe(update3DButtons);
+// 3D-Schritte vorhanden: 3D-Teil im Hintergrund laden, damit 2D-Ansicht und Zeichnung sie zeigen
+const ensure3D = () => { if (!ws3d && hasExtras(editor.project.model3d)) void get3D(); };
+editor.subscribe(ensure3D);
+ensure3D();
+views3dStore.subscribe(() => { canvas.render(); if (sheetDialog.dialog.open) sheetDialog.render(); });
 update3DButtons();
 window.addEventListener("keydown", (ev) => {
   if (!ws3d?.isOpen || ev.ctrlKey || ev.metaKey || ev.altKey) return;

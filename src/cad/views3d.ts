@@ -1,0 +1,71 @@
+/**
+ * Ansichten aus dem 3D-Modell (verdeckte Kanten berechnet im CAD-Kern) für die 2D-Ansicht und die Zeichnung.
+ * Dieses Modul lädt keinen CAD-Kern; es hält nur das zuletzt berechnete Ergebnis und prüft,
+ * ob es noch zum aktuellen Projekt passt (sonst wird es nicht verwendet – nie veraltete Ansichten).
+ */
+import type { Project } from "../model";
+import { baseFromProject } from "./base";
+import { EDGE_SET_LABEL, HOLE_FACE_LABEL, SKETCH_FACE_LABEL, evalExpr, evalParameters, type Box3, type Feature3D, type Model3D } from "./model3d";
+
+/** Polylinie als flache Liste x0, y0, x1, y1, … (Ansichtskoordinaten in mm, y nach oben). */
+export type Poly = number[];
+export interface ViewLines { visible: Poly[]; hidden: Poly[] }
+/**
+ * Projektionsmethode 1: Vorderansicht (x = X, y = Z), Draufsicht (x = X, y = −Y, liegt unter der Vorderansicht),
+ * Seitenansicht von links (x = −Y, y = Z, liegt rechts der Vorderansicht).
+ */
+export interface Views3D { key: string; front: ViewLines; top: ViewLines; left: ViewLines; bbox: Box3 }
+
+/** Hat das Modell Schritte, die die Grundform aus 2D verändern? */
+export function hasExtras(m: Model3D | null | undefined): boolean {
+  return !!m && m.features.some((f) => f.type !== "base" && !f.suppressed);
+}
+
+/** Schlüssel: Modell + Grundform. Ändert sich eines davon, gelten alte Ansichten nicht mehr. */
+export function viewsKey(p: Project): string {
+  return JSON.stringify([p.model3d ?? null, baseFromProject(p).spec, p.meta.thickness]);
+}
+
+let current: Views3D | null = null;
+const listeners = new Set<() => void>();
+export const views3dStore = {
+  set(v: Views3D | null): void { current = v; for (const fn of listeners) fn(); },
+  subscribe(fn: () => void): () => void { listeners.add(fn); return () => listeners.delete(fn); },
+  /** Ansichten nur, wenn sie zum aktuellen Projekt gehören. */
+  for(p: Project): Views3D | null { return current && hasExtras(p.model3d) && current.key === viewsKey(p) ? current : null; },
+  /** 3D-Schritte vorhanden, Ansichten aber noch nicht berechnet */
+  pending(p: Project): boolean { return hasExtras(p.model3d) && !(current && current.key === viewsKey(p)); },
+};
+
+const n = (x: number) => (Math.round(x * 1000) / 1000).toString().replace(".", ",");
+
+/** Beschreibung der 3D-Schritte mit ihren ausgerechneten Werten (für das Zeichnungsblatt). Nur eingetragene Werte. */
+export function featureLines(p: Project): string[] {
+  const m = p.model3d;
+  if (!m) return [];
+  const pr = evalParameters(m.parameters, p.meta.thickness ? { dicke: p.meta.thickness } : {});
+  const v = (e: string) => { try { return n(evalExpr(e, pr.values)); } catch { return "fehlt"; } };
+  const out: string[] = [];
+  const line = (f: Feature3D): string | null => {
+    switch (f.type) {
+      case "base": return null;
+      case "fillet": return `Verrundung R${v(f.radius)}: ${EDGE_SET_LABEL[f.edges]}`;
+      case "chamfer": return `Fase ${v(f.size)} × 45°: ${EDGE_SET_LABEL[f.edges]}`;
+      case "hole": return `Bohrung Ø${v(f.diameter)}${f.thread ? ` (${f.thread})` : ""} ${f.depthType === "through" ? "durch" : `tief ${v(f.depth)}`}${f.counterbore ? `, Senkung Ø${v(f.counterbore.diameter)} × ${v(f.counterbore.depth)}` : ""}, ${HOLE_FACE_LABEL[f.face ?? "top"]}, x ${v(f.x)} / y ${v(f.y)}`;
+      case "pocket": return `Tasche ${v(f.width)} × ${v(f.length)}, tief ${v(f.depth)}, R${v(f.radius || "0")}, Ecke x ${v(f.x)} / y ${v(f.y)}`;
+      case "pattern": {
+        const src = m.features.find((x) => x.id === f.source)?.name ?? "?";
+        return f.kind === "rect" ? `Muster von „${src}“: ${v(f.countX)} × ${v(f.countY)}, Abstand ${v(f.dx || "0")} / ${v(f.dy || "0")}` : `Kreismuster von „${src}“: ${v(f.count)} Stück, Mitte x ${v(f.cx)} / y ${v(f.cy)}, ${v(f.angle || "360")}°`;
+      }
+      case "shell": return `Ausgehöhlt, Wand ${v(f.thickness)}, oben offen`;
+      case "groove": return `Einstich bei ${v(f.x)}, Breite ${v(f.width)}, Tiefe ${v(f.depth)}`;
+      case "sketch": {
+        const els = f.shapes.map((s) => s.kind === "circle" ? `Kreis Ø${v(s.d)} bei ${v(s.x)} / ${v(s.y)}` : `Rechteck ${v(s.w)} × ${v(s.h)}${s.r && s.r !== "0" ? ` R${v(s.r)}` : ""} Mitte ${v(s.x)} / ${v(s.y)}`).join("; ");
+        const op = f.operation === "add" ? `aufgesetzt, Höhe ${v(f.height)}` : f.through ? "ausgeschnitten, durch" : `ausgeschnitten, tief ${v(f.height)}`;
+        return `${SKETCH_FACE_LABEL[f.face]}${f.level && f.level !== "0" ? ` (+${v(f.level)})` : ""}: ${els}, ${op}`;
+      }
+    }
+  };
+  m.features.forEach((f) => { if (f.suppressed) return; const l = line(f); if (l) out.push(`${out.length + 1}. ${f.name}: ${l}`); });
+  return out;
+}

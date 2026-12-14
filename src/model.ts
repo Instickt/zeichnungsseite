@@ -242,6 +242,8 @@ export interface SheetSettings {
   format: SheetFormat;
   /** Maßstab als Verhältnis Zeichnung:Wirklichkeit, z. B. 0.5 für 1:2. null = automatisch */
   scale: number | null;
+  /** Ansichten: aus dem 3D-Modell (Standard, wenn 3D-Schritte vorhanden) oder aus der 2D-Konstruktion */
+  views?: "3d" | "2d";
 }
 
 /** Art des Teils: ebene Platte (Draufsicht) oder Welle (Drehteil mit Absätzen). */

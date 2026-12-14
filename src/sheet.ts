@@ -21,6 +21,7 @@ import { edgeView, isoView } from "./views";
 import { plateSection } from "./plateSection";
 import { isHorizontal, isVertical, sectionLetter, symmetryMarks, viewDir } from "./refline";
 import { discIssues, discSection, discTopView, edgeText, holeCenters, holeCircleCallout, flatX, type DShape } from "./disc";
+import { featureLines, views3dStore, type Views3D } from "./cad/views3d";
 import { boreCalloutLines, coneLength, crossEdges, threadSpan, placeSegments, shaftComplete, shaftIssues, shaftLength, shaftMaxDiameter, shaftOutline } from "./shaft";
 
 export type LineKind = "thick" | "thin" | "center" | "frame" | "hidden";
@@ -103,7 +104,14 @@ export function buildSheet(p: Project, today: string): SheetResult {
   // Zeichenbereich (über dem Schriftfeld, mit Platz für Maße)
   const area = { x: fx + 5, y: fy + 14, w: fw - 10, h: fh - TITLE_H - 19 };
 
-  const { scale, scaleFits } = p.part === "shaft" ? shaftViews(prim, p, area) : p.part === "disc" ? discViews(prim, p, area) : plateViews(prim, p, area);
+  // Hat das 3D-Modell eigene Schritte (z. B. aufgesetzter Bolzen), zeigt das Blatt die Ansichten aus dem 3D-Modell
+  const v3 = p.sheet.views === "2d" ? null : views3dStore.for(p);
+  const { scale, scaleFits } = v3 ? model3dViews(prim, p, area, v3) : p.part === "shaft" ? shaftViews(prim, p, area) : p.part === "disc" ? discViews(prim, p, area) : plateViews(prim, p, area);
+  if (!v3 && p.sheet.views !== "2d" && views3dStore.pending(p)) {
+    prim.push({ t: "text", p: { x: area.x, y: area.y + area.h - 2 }, text: "Ansichten aus dem 3D-Modell werden berechnet …", size: 3, anchor: "start", color: "#b3261e" });
+  } else if (!v3 && p.sheet.views === "2d" && featureLines(p).length) {
+    prim.push({ t: "text", p: { x: area.x, y: area.y + area.h - 2 }, text: "Achtung: Ansichten aus der 2D-Konstruktion – die Schritte des 3D-Modells sind hier NICHT dargestellt.", size: 3, anchor: "start", color: "#b3261e" });
+  }
 
   // ---------- Status oben ----------
   const statusText =
@@ -129,6 +137,57 @@ export function buildSheet(p: Project, today: string): SheetResult {
 /* ------------------------------------------------------------------ */
 
 type Area = { x: number; y: number; w: number; h: number };
+
+/**
+ * Ansichten aus dem 3D-Modell (Projektionsmethode 1): Vorderansicht, Draufsicht darunter, Seitenansicht von links rechts daneben.
+ * Kanten und verdeckte Kanten kommen aus dem CAD-Kern. Bemaßt werden die Außenmaße; die Maße der 3D-Schritte stehen in der Liste.
+ */
+function model3dViews(prim: Primitive[], p: Project, area: Area, v: Views3D): { scale: number; scaleFits: boolean } {
+  const ext = (l: Views3D["front"]) => {
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const poly of [...l.visible, ...l.hidden]) for (let i = 0; i < poly.length; i += 2) { x0 = Math.min(x0, poly[i]); x1 = Math.max(x1, poly[i]); y0 = Math.min(y0, poly[i + 1]); y1 = Math.max(y1, poly[i + 1]); }
+    return Number.isFinite(x0) ? { x0, x1, y0, y1, w: Math.max(x1 - x0, 1e-3), h: Math.max(y1 - y0, 1e-3) } : { x0: 0, x1: 1, y0: 0, y1: 1, w: 1, h: 1 };
+  };
+  const F = ext(v.front), T = ext(v.top), L = ext(v.left);
+  const lines = featureLines(p);
+  const shown = lines.slice(0, 14);
+  const tableH = shown.length ? shown.length * 3.4 + 9 : 0;
+  const dimL = DIM_GAP + DIM_STEP + 6, dimB = DIM_GAP + DIM_STEP + 4, top = 8, gap = VIEW_GAP;
+  const fit = Math.min((area.w - dimL - gap - 4) / (F.w + L.w), (area.h - tableH - top - dimB - gap) / (F.h + T.h));
+  const auto = SCALES.find((q) => q.value <= fit)?.value ?? SCALES[SCALES.length - 1].value;
+  const scale = p.sheet.scale ?? auto;
+  const scaleFits = scale <= fit + 1e-9;
+  const ox = area.x + dimL, oy = area.y + top;
+  const place = (E: ReturnType<typeof ext>, x: number, y: number) => (u: number, w: number): Point => ({ x: x + (u - E.x0) * scale, y: y + (E.y1 - w) * scale });
+  const pF = place(F, ox, oy);
+  const pT = place(T, ox + (T.x0 - F.x0) * scale, oy + F.h * scale + gap);
+  const pL = place(L, ox + F.w * scale + gap, oy + (F.y1 - L.y1) * scale);
+  const draw = (l: Views3D["front"], P: (u: number, w: number) => Point) => {
+    const pl = (poly: number[], kind: LineKind) => { const pts: Point[] = []; for (let i = 0; i < poly.length; i += 2) pts.push(P(poly[i], poly[i + 1])); prim.push({ t: "polyline", pts, kind }); };
+    for (const q of l.hidden) pl(q, "hidden");
+    for (const q of l.visible) pl(q, "thick");
+  };
+  draw(v.front, pF); draw(v.top, pT); draw(v.left, pL);
+  const label = (P: (u: number, w: number) => Point, E: ReturnType<typeof ext>, text: string) => { const a = P(E.x0, E.y1); prim.push({ t: "text", p: { x: a.x, y: a.y - 3 }, text, size: LABEL_H, anchor: "start", color: "#555555" }); };
+  label(pF, F, "Vorderansicht"); label(pT, T, "Draufsicht"); label(pL, L, "Seitenansicht von links");
+  // Außenmaße aus dem Hüllquader des Körpers
+  const [[bx0, by0, bz0], [bx1, by1, bz1]] = v.bbox;
+  const fl = pF(F.x0, F.y0), fh = pF(F.x0, F.y1);
+  linearDim(prim, fh, fl, { x: fl.x - DIM_GAP - 4, y: fh.y }, { x: fl.x - DIM_GAP - 4, y: fl.y }, bz1 - bz0, "v");
+  const tl = pT(T.x0, T.y0), tr = pT(T.x1, T.y0);
+  linearDim(prim, tl, tr, { x: tl.x, y: tl.y + DIM_GAP + 2 }, { x: tr.x, y: tr.y + DIM_GAP + 2 }, bx1 - bx0, "h");
+  const tt = pT(T.x0, T.y1);
+  linearDim(prim, tt, tl, { x: tl.x - DIM_GAP - 4, y: tt.y }, { x: tl.x - DIM_GAP - 4, y: tl.y }, by1 - by0, "v");
+  // Liste der 3D-Schritte mit ihren Maßen
+  let y = area.y + area.h - tableH + 4;
+  if (shown.length) {
+    prim.push({ t: "text", p: { x: area.x, y }, text: "Schritte des 3D-Modells (Maße in mm, Lage ab der jeweiligen Bezugsecke). Maße der Grundform: Ansichten aus der 2D-Konstruktion.", size: 2.8, anchor: "start", bold: true });
+    for (const l of shown) { y += 3.4; prim.push({ t: "text", p: { x: area.x, y }, text: clip(l, 150), size: 2.5, anchor: "start" }); }
+    if (lines.length > shown.length) { y += 3.4; prim.push({ t: "text", p: { x: area.x, y }, text: `… und ${lines.length - shown.length} weitere (siehe Projektdatei)`, size: 2.5, anchor: "start" }); }
+  }
+  prim.push({ t: "text", p: { x: area.x + area.w, y: area.y + 2 }, text: "Ansichten aus dem 3D-Modell (verdeckte Kanten gestrichelt)", size: 2.5, anchor: "end", color: "#555555" });
+  return { scale, scaleFits };
+}
 
 /** Platte: Draufsicht mit Vorder-, Seiten- und 3D-Ansicht. */
 function plateViews(prim: Primitive[], p: Project, area: Area): { scale: number; scaleFits: boolean } {

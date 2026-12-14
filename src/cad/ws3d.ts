@@ -18,6 +18,7 @@ import type { MeshCheck } from "./mesh";
 import { STL_QUALITY } from "./mesh";
 import { VIEW_LABEL, Viewer3D, type DisplayMode, type EdgeData, type MeshData, type ViewName } from "./viewer";
 import type { Watermark } from "../watermark";
+import { hasExtras, views3dStore, viewsKey, type Views3D } from "./views3d";
 
 export interface Ws3DEnv {
   editor: Editor;
@@ -89,8 +90,10 @@ export class Workspace3D {
     const right = h("aside", { class: "w3-right", "aria-label": "Eigenschaften 3D" }, this.props);
     this.viewHost.append(this.busy, this.info);
     this.root.append(left, this.viewHost, right);
+    if (hasExtras(env.editor.project.model3d)) this.schedule(0);
     env.editor.subscribe(() => {
-      if (!this.isOpen) return;
+      // 3D-Schritte vorhanden: auch im 2D-Bereich im Hintergrund rechnen (für 2D-Ansicht und Zeichnung)
+      if (!this.isOpen) { if (hasExtras(env.editor.project.model3d)) this.schedule(200); else views3dStore.set(null); return; }
       // „3D-Modell erstellen“ rückgängig gemacht → wieder der Assistent
       if (!this.preview && !env.editor.project.model3d) this.startWizard();
       this.schedule();
@@ -132,6 +135,7 @@ export class Workspace3D {
     if (this.building) { this.again = true; return; }
     const m = this.model;
     const p = this.env.editor.project;
+    const key = viewsKey(p);
     this.lastBase = baseFromProject(p);
     if (!m) { this.viewer?.setModel(null, null, false); this.render(); return; }
     this.building = true;
@@ -146,6 +150,11 @@ export class Workspace3D {
       else this.viewer?.setModel(null, null, false);
       if (r.mesh) this.fitNext = false;
       this.root.dataset.state = r.mesh ? "ok" : "empty";
+      // Ansichten mit verdeckten Kanten für 2D-Ansicht und Zeichnung (nur wenn 3D-Schritte die Form ändern)
+      if (!this.preview && r.mesh && hasExtras(m) && !this.again) {
+        const v = await this.client.request<Omit<Views3D, "key">>({ type: "views" });
+        if (!this.again) views3dStore.set({ key, ...v });
+      } else if (!hasExtras(this.env.editor.project.model3d)) views3dStore.set(null);
     } catch (e) {
       this.env.toast(`3D: ${e instanceof Error ? e.message : String(e)}`, "error");
       this.root.dataset.state = "error";
