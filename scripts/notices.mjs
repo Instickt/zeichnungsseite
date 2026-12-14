@@ -5,6 +5,22 @@ import { readFileSync, readdirSync, writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 
 const ALLOWED = ["MIT", "Apache-2.0", "(MPL-2.0 OR Apache-2.0)", "(MIT AND Zlib)", "MIT OR SEE LICENSE IN FEEL-FREE.md", "BSD-2-Clause", "BSD-3-Clause", "ISC", "0BSD", "Unlicense"]; // Unlicense = gemeinfrei (robust-predicates)
+// LGPL nur für genau diese Pakete freigegeben (Entscheidung des Betreibers, 14.12.2026): der CAD-Kern
+// wird unverändert und als eigene, austauschbare Datei (WebAssembly) ausgeliefert.
+const ALLOWED_PACKAGES = { "replicad-opencascadejs": "LGPL-2.1-only" };
+const LGPL_NOTE = `
+Hinweis zur LGPL (CAD-Kern im 3D-Bereich)
+-----------------------------------------
+Der 3D-Bereich nutzt den CAD-Kern Open CASCADE Technology (OCCT) über das Paket
+„replicad-opencascadejs“. Dieses Paket steht unter der GNU Lesser General Public
+License, Version 2.1 (Lizenztext unten). Es wird unverändert als eigene Datei
+(assets/replicad_single-*.wasm) ausgeliefert und kann gegen eine andere,
+kompatible Fassung ausgetauscht werden.
+Quellcode:
+  replicad-opencascadejs: https://github.com/sgenoud/replicad (packages/replicad-opencascadejs)
+  Open CASCADE Technology: https://github.com/Open-Cascade-SAS/OCCT
+Der übrige Code dieser Anwendung ist davon nicht betroffen.
+`;
 const dirs = execFileSync("npm", ["ls", "--omit=dev", "--all", "--parseable"], { encoding: "utf8" }).trim().split("\n").slice(1);
 const seen = new Set();
 let out = "Lizenzhinweise für Pakete, die in dieser Anwendung enthalten sind\n=================================================================\n";
@@ -15,7 +31,7 @@ for (const d of dirs) {
   if (seen.has(id) || pkg.name.startsWith("@types/")) continue;
   seen.add(id);
   const lic = pkg.license ?? JSON.stringify(pkg.licenses);
-  if (!ALLOWED.includes(lic)) problems.push(`${id}: ${lic}`);
+  if (!ALLOWED.includes(lic) && ALLOWED_PACKAGES[pkg.name] !== lic) problems.push(`${id}: ${lic}`);
   const file = readdirSync(d).find((f) => /^(licen[cs]e|copying)(\.|$)/i.test(f));
   out += `\n\n----- ${id} (${lic}) -----\n${file ? readFileSync(join(d, file), "utf8").trim() : "(keine Lizenzdatei im Paket)"}\n`;
 }
@@ -23,5 +39,6 @@ if (problems.length) {
   console.error("Nicht freigegebene Lizenzen:\n" + problems.join("\n"));
   process.exit(1);
 }
+if (seen.has([...seen].find((x) => x.startsWith("replicad-opencascadejs@")))) out = out.replace("\n", "\n" + LGPL_NOTE + "\n");
 if (existsSync("dist")) writeFileSync("dist/THIRD-PARTY-NOTICES.txt", out);
 console.log(`Lizenzprüfung bestanden: ${seen.size} ausgelieferte Pakete, alle mit freigegebener Lizenz.`);
