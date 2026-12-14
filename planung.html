@@ -105,6 +105,7 @@
         <div class="bkb-group" data-ribbon-panel="start" role="group" aria-label="Listen und Ausgabe">
           <div class="group">
             <button type="button" class="rb" id="pl-bom-open" data-icon="list" title="Stückliste ansehen, ergänzen und als CSV speichern">Stückliste</button>
+            <button type="button" class="rb" id="pl-sales-open" data-icon="sheet" title="Angebot oder Rechnung mit eigenem Logo und Firmendaten, Positionen aus der Stückliste">Angebot / Rechnung</button>
             <button type="button" class="rb" id="pl-asm-open" data-icon="calendar" title="Montageplanung: Schritte, Termine, Personal">Montage</button>
             <button type="button" class="rb" id="pl-assist-open" data-icon="assistant" title="Assistent: offene Punkte und nächster Schritt (lokal, ohne Internet)">Assistent</button>
             <button type="button" class="rb btn-create" id="pl-export-open" data-icon="export" title="Plan als PDF oder Bild exportieren (mit Wasserzeichen)">Export</button>
@@ -146,6 +147,7 @@
             <button type="button" id="pl-zoom-in" aria-label="Vergrößern">+</button>
             <button type="button" id="pl-fit">Einpassen</button>
             <label class="toggle"><input type="checkbox" id="pl-grid" checked /> Raster</label>
+            <label class="pl-grid-strength" title="Stärke des Rasters über dem Plan/Bild"><span>Stärke</span><input type="range" id="pl-grid-opacity" min="0" max="100" step="5" value="25" aria-label="Rasterstärke über dem Bild in Prozent" /></label>
             <label class="toggle"><input type="checkbox" id="pl-snap" checked /> Einrasten</label>
             <label class="toggle"><input type="checkbox" id="pl-angle" checked /> Winkelfang</label>
           </div>

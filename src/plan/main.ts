@@ -17,13 +17,14 @@ import type { Point } from "../viewport";
 import { loadWatermark, type Watermark } from "../watermark";
 import { ACCEPT_PLAN, loadPlanFile } from "./background";
 import { PlanEditor } from "./editor";
-import { PLAN_UNIT_MM, emptyPlanProject, makePage, newId, todayIso, LAYER_IDS, LAYER_LABEL, layerOf, type Device, type DeviceKind, type Duct, type Note, type FittingKind, type Medium, type MeasureLine, type PipeKind, type PlanElement, type PlanPage, type PlanProject, type PlanUnit } from "./model";
+import { PLAN_UNIT_MM, emptyPlanProject, makePage, newId, todayIso, LAYER_IDS, LAYER_LABEL, layerOf, type Device, type DeviceKind, type Duct, type Note, type Pipe, type FittingKind, type Medium, type MeasureLine, type PipeKind, type PlanElement, type PlanPage, type PlanProject, type PlanUnit } from "./model";
 import { autosavePlan, loadAutosavePlan, parsePlan, planFilename, serializePlan } from "./storage";
 import { formatPlanLength, formatPlanNumber, parsePlanLength } from "./units";
 import { planIssues } from "./issues";
 import { AIR_MEDIA, DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, legendEntries, type LegendEntry, makeDevice, makeNote, nextDeviceLabel, distToPolyline, distToSeg, ductPlanWidth, handlesOf, mapElement, makeDuct, makeFitting, makePipe, polylineLength, scaleElement, setHandle, translateElement } from "./elements";
 import { elementSection } from "./props";
 import { setupBomDialog } from "./bomView";
+import { setupSalesDialog } from "./salesView";
 import { applyH, cornersFromEdges, imageDataToUrl, invert, loadImageData, planRectify, rotationPlan, straightenAngle, warpImage, type Mat3 } from "./photo";
 import { diffPages, diffText, freezeRevision, nextRevisionName, projectAtRevision } from "./revisions";
 import { setupExportDialog } from "./exportView";
@@ -244,9 +245,10 @@ class SelectTool implements PlanTool {
     d.moved = true;
     editor.notify();
   }
-  onUp(): void {
+  onUp(w: Point): void {
     const d = this.drag;
     this.drag = null;
+    floatAnchor = w;
     if (!d || "pan" in d) return;
     if ("box" in d) {
       const px = Math.hypot(d.to.x - d.box.x, d.to.y - d.box.y) * canvas.viewport.scale;
@@ -305,6 +307,24 @@ class PolylineTool implements PlanTool {
   private lastRaw: Point | null = null;
   /** Gerät, an dem der Linienzug beginnt (nur Rohrleitungen) */
   deviceId: string | null = null;
+  /** „Erweitern“: bestehende Leitung wird weitergezogen (am Ende oder, wenn atStart, am Anfang) */
+  extend: { id: string; atStart: boolean } | null = null;
+  /** Bildschirmposition des Mauszeigers (für den mitfahrenden „Setzen“-Knopf) */
+  cursor: Point | null = null;
+  /** Bestehende Leitung weiterzeichnen: die vorhandenen Punkte sind schon gesetzt. */
+  beginExtend(e: Pipe | Duct, atStart: boolean): void {
+    this.pts = (atStart ? [...e.points].reverse() : e.points).map((q) => ({ ...q }));
+    this.lastRaw = { ...this.pts[this.pts.length - 1] };
+    this.deviceId = null;
+    this.extend = { id: e.id, atStart };
+    updateHintActions();
+    render();
+  }
+  reset(): void {
+    this.pts = []; this.lastRaw = null; this.deviceId = null; this.hover = null; this.extend = null;
+    updateHintActions();
+    render();
+  }
   constructor(public hint: string, private create: (pts: Point[], deviceId: string | null, endDeviceId: string | null) => void, private connects = false) {}
   /** Linienzug an einem Gerät beginnen (z. B. Kondensat anschließen). */
   startAt(p: Point, deviceId: string): void {
@@ -320,6 +340,7 @@ class PolylineTool implements PlanTool {
     const last = this.pts[this.pts.length - 1];
     if (last && opts.angle) p = snapAngle(last, p);
     this.hover = p;
+    this.cursor = canvas.viewport.toScreen(w);
     render();
   }
   onUp(w: Point): void {
@@ -343,16 +364,35 @@ class PolylineTool implements PlanTool {
   }
   finish(): void {
     let endId: string | null = null;
+    const ext = this.extend ? editor.findElement(this.extend.id) : undefined;
     if (this.connects && this.pts.length >= 2) {
       // letzter Punkt auf einem Gerät: dort anschließen
       const dev = deviceAt(this.pts[this.pts.length - 1]);
-      if (dev && dev.id !== this.deviceId) { endId = dev.id; this.pts[this.pts.length - 1] = { ...dev.at }; }
+      const other = ext && ext.type === "pipe" ? (this.extend!.atStart ? ext.endDeviceId : ext.deviceId) : this.deviceId;
+      if (dev && dev.id !== other) { endId = dev.id; this.pts[this.pts.length - 1] = { ...dev.at }; }
+    }
+    if (this.extend && ext && (ext.type === "pipe" || ext.type === "duct")) {
+      const atStart = this.extend.atStart;
+      const pts = atStart ? [...this.pts].reverse() : [...this.pts];
+      if (pts.length >= 2 && JSON.stringify(pts) !== JSON.stringify(ext.points)) {
+        const id = ext.id;
+        editor.commit(ext.type === "pipe" ? "Rohrleitung erweitern" : "Kanal erweitern", (pr) => {
+          const el = active(pr).elements.find((x) => x.id === id);
+          if (!el || (el.type !== "pipe" && el.type !== "duct")) return;
+          el.points = pts;
+          if (el.type === "pipe" && endId) { if (atStart) el.deviceId = endId; else el.endDeviceId = endId; }
+        });
+      }
+      this.reset();
+      queueMicrotask(() => { if (currentTool !== "select") setTool("select"); editor.select(ext.id); });
+      return;
     }
     if (this.pts.length >= 2) this.create(this.pts, this.deviceId, endId);
     this.pts = [];
     this.lastRaw = null;
     this.deviceId = null;
     this.hover = null;
+    this.extend = null;
     updateHintActions();
     render();
   }
@@ -598,6 +638,68 @@ function setTool(t: ToolId): void {
   renderPanel();
   render();
 }
+/* ---------- Knöpfe direkt an der Maus bzw. am Element ---------- */
+/** Weltpunkt des letzten Antippens (dort erscheinen „Löschen“/„Erweitern“) */
+let floatAnchor: Point | null = null;
+const floatSet = h("button", { type: "button", class: "pl-float pl-float-set primary", id: "pl-float-set", text: "Setzen", title: "Leitung fertigstellen (wie „Fertig“, Enter)" });
+floatSet.hidden = true;
+floatSet.addEventListener("pointerdown", (e) => e.stopPropagation());
+floatSet.addEventListener("click", () => { const t = tools[currentTool]; if (t instanceof PolylineTool) t.finish(); });
+const floatEdit = h("div", { class: "pl-float pl-float-edit", id: "pl-float-edit", role: "toolbar", "aria-label": "Leitung bearbeiten" });
+floatEdit.hidden = true;
+floatEdit.addEventListener("pointerdown", (e) => e.stopPropagation());
+$("pl-canvas-host").append(floatSet, floatEdit);
+let floatSetPos: Point | null = null;
+function updateFloats(): void {
+  const host = $("pl-canvas-host");
+  const W = host.clientWidth, H = host.clientHeight;
+  const clamp = (p: Point, el: HTMLElement): Point => ({ x: Math.max(4, Math.min(W - (el.offsetWidth || 80) - 4, p.x)), y: Math.max(4, Math.min(H - (el.offsetHeight || 32) - 4, p.y)) });
+  // 1. Beim Zeichnen: „Setzen“ fährt an der Maus mit (bleibt stehen, wenn man darauf zufährt)
+  const t = tools[currentTool];
+  if (t instanceof PolylineTool && t.pts.length >= 1 && t.cursor) {
+    floatSet.hidden = false;
+    const c = t.cursor;
+    const want = { x: c.x + 22, y: c.y + 22 };
+    const near = floatSetPos && c.x > floatSetPos.x - 50 && c.x < floatSetPos.x + floatSet.offsetWidth + 20 && c.y > floatSetPos.y - 50 && c.y < floatSetPos.y + floatSet.offsetHeight + 20;
+    if (!floatSetPos || !near) floatSetPos = clamp(want, floatSet);
+    floatSet.style.left = `${floatSetPos.x}px`; floatSet.style.top = `${floatSetPos.y}px`;
+  } else { floatSet.hidden = true; floatSetPos = null; }
+  // 2. Angetipptes Element (Auswahl-Werkzeug): „Löschen“ und bei Leitungen „Erweitern“
+  const e = currentTool === "select" && !editor.multi.length ? editor.findElement(editor.selection) : undefined;
+  if (!e || locked(e)) { floatEdit.hidden = true; floatEdit.replaceChildren(); delete floatEdit.dataset.key; return; }
+  const line = e.type === "pipe" || e.type === "duct";
+  const key = `${e.id}|${line}`;
+  if (floatEdit.dataset.key !== key) {
+    floatEdit.dataset.key = key;
+    const del = h("button", { type: "button", id: "pl-fe-del", text: "Löschen", title: "Ausgewähltes Element löschen (Entf)" });
+    del.addEventListener("click", () => deleteSelected());
+    floatEdit.replaceChildren(del);
+    if (line) {
+      const ext = h("button", { type: "button", id: "pl-fe-ext", class: "primary", text: "Erweitern", title: "Leitung am näheren Ende weiterzeichnen" });
+      ext.addEventListener("click", () => extendSelected());
+      floatEdit.append(ext);
+    }
+  }
+  const hs = handlesOf(e);
+  const anchor = floatAnchor ?? hs[hs.length - 1];
+  const s = canvas.viewport.toScreen(anchor);
+  floatEdit.hidden = false;
+  const p = clamp({ x: s.x + 16, y: s.y + 16 }, floatEdit);
+  floatEdit.style.left = `${p.x}px`; floatEdit.style.top = `${p.y}px`;
+}
+/** „Erweitern“: Leitung am Ende, das näher am Antipppunkt liegt, weiterzeichnen. */
+function extendSelected(): void {
+  const e = editor.findElement(editor.selection);
+  if (!e || (e.type !== "pipe" && e.type !== "duct") || locked(e)) return;
+  const a = floatAnchor ?? e.points[e.points.length - 1];
+  const atStart = dist(a, e.points[0]) < dist(a, e.points[e.points.length - 1]);
+  const tid: ToolId = e.type === "pipe" ? "pipe" : e.medium === "kabel" ? "cable" : "duct";
+  if (e.type === "pipe") template.pipeKind = e.kind; else if (e.medium !== "kabel") { template.medium = e.medium; template.ductShape = e.shape; }
+  setTool(tid);
+  (tools[tid] as PolylineTool).beginExtend(e, atStart);
+  toast(`Weiterzeichnen am ${atStart ? "Anfang" : "Ende"}: Punkte antippen, dann „Setzen“.`);
+}
+
 function updateHintActions(): void {
   const t = tools[currentTool];
   const box = $("pl-hint-actions");
@@ -713,6 +815,8 @@ function render(): void {
   o.replaceChildren();
   tools[currentTool].overlay(o);
   renderStatus();
+  updateFloats();
+  applyGridOpacity();
 }
 canvas.onViewChange = () => render();
 canvas.onCursor = (w) => {
@@ -1605,7 +1709,7 @@ window.addEventListener("keydown", (ev) => {
   else if (mod && key === "s") { ev.preventDefault(); save(); }
   else if (key === "delete" || key === "backspace") { ev.preventDefault(); deleteSelected(); }
   else if (key === "enter") { const t = tools[currentTool]; if (t instanceof PolylineTool) t.finish(); }
-  else if (key === "escape") { pendingCalibration = null; editor.select(null); const t = tools[currentTool]; if (t instanceof PolylineTool) { t.pts = []; updateHintActions(); render(); } else setTool("select"); }
+  else if (key === "escape") { pendingCalibration = null; editor.select(null); const t = tools[currentTool]; if (t instanceof PolylineTool) t.reset(); else setTool("select"); }
   else if (!mod && key === "v") setTool("select");
   else if (!mod && key === "m") setTool("measure");
   else if (!mod && key === "r") setTool("pipe");
@@ -1640,6 +1744,19 @@ function saveLocal(): void {
 document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && saveLocal());
 
 let watermark: Watermark | null = null;
+const salesDialog = setupSalesDialog({ editor, watermark: () => watermark, toast, today: todayIso });
+$("pl-sales-open").addEventListener("click", () => salesDialog.open());
+/* Rasterstärke über einem eingefügten Plan/Bild (ohne Bild: volles Raster). Gilt für dieses Gerät. */
+const gridOpacity = $<HTMLInputElement>("pl-grid-opacity");
+{ const saved = Number(localStorage.getItem("bkbcadx-plan-grid-opacity")); if (localStorage.getItem("bkbcadx-plan-grid-opacity") !== null && saved >= 0 && saved <= 100) gridOpacity.value = String(saved); }
+gridOpacity.addEventListener("input", () => { localStorage.setItem("bkbcadx-plan-grid-opacity", gridOpacity.value); applyGridOpacity(); });
+function applyGridOpacity(): void {
+  const gridOpacity = document.getElementById("pl-grid-opacity") as HTMLInputElement;
+  const page = editor.page;
+  const onImage = !!(page.background && page.backgroundVisible);
+  canvas.gridLayer.style.opacity = onImage ? String(Number(gridOpacity.value) / 100) : "";
+  gridOpacity.closest("label")!.hidden = !onImage;
+}
 loadWatermark(new URL(import.meta.env.BASE_URL, location.href).href)
   .then((wm) => {
     watermark = wm;

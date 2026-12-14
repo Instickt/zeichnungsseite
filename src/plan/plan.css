@@ -122,3 +122,53 @@
 .pl-details > :last-child { margin-bottom: 0.7rem; }
 /* Datei auf die Fläche ziehen */
 .canvas-host.pl-drop::after { content: "Plan oder Bild hier ablegen"; position: absolute; inset: 12px; display: grid; place-items: center; border: 3px dashed var(--ink); border-radius: 14px; background: rgba(233, 235, 238, 0.85); font-size: 1.2rem; font-weight: 700; color: var(--ink); z-index: 6; pointer-events: none; }
+
+/* Knöpfe direkt an der Maus (Setzen) bzw. am angetippten Element (Löschen/Erweitern) */
+.pl-float { position: absolute; z-index: 6; }
+.pl-float[hidden] { display: none; }
+.pl-float-set { min-height: 30px; padding: 0.15rem 0.7rem; border-radius: 6px; box-shadow: 0 4px 12px rgba(0,0,0,0.35); font-size: 0.85rem; }
+.pl-float-edit { display: flex; gap: 0.3rem; padding: 0.25rem; border-radius: 8px; background: rgba(32, 36, 42, 0.95); border: 1px solid #3a4048; box-shadow: 0 4px 12px rgba(0,0,0,0.35); }
+.pl-float-edit button { min-height: 30px; padding: 0.15rem 0.65rem; font-size: 0.85rem; }
+@media (pointer: coarse) { .pl-float-set, .pl-float-edit button { min-height: 44px; } }
+
+/* Rasterstärke über dem Bild */
+.pl-grid-strength { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.85rem; }
+.pl-grid-strength[hidden] { display: none; }
+.pl-grid-strength input { width: 90px; }
+
+/* Angebot / Rechnung */
+.pl-sales-dialog .sheet-head { flex-wrap: wrap; gap: 0.4rem; }
+.pl-sales-dialog .sheet-head select { max-width: 22rem; }
+.sl-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(320px, 1fr); gap: 0.8rem; padding: 0.6rem 0.8rem; }
+.sl-left { min-height: 0; overflow: auto; padding-right: 0.3rem; }
+.sl-right { min-height: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.sl-tabs { display: flex; gap: 0.3rem; margin-bottom: 0.5rem; position: sticky; top: 0; background: inherit; z-index: 1; padding-bottom: 0.3rem; }
+.sl-tabs button[aria-selected="true"] { background: var(--accent, #2f81f7); color: #fff; border-color: transparent; }
+.sl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0.4rem 0.6rem; align-items: end; }
+.sl-field { display: flex; flex-direction: column; gap: 0.15rem; margin: 0.15rem 0; }
+.sl-field > span { font-size: 0.82rem; opacity: 0.85; }
+.sl-field input, .sl-field textarea, .sl-field select { width: 100%; box-sizing: border-box; }
+.sl-check { display: block; margin: 0.3rem 0; }
+.sl-logo-prev img { max-width: 180px; max-height: 70px; background: #fff; padding: 4px; border-radius: 4px; }
+.sl-pos-wrap { overflow-x: auto; }
+.sl-pos { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+.sl-pos th { text-align: left; font-weight: 600; padding: 0.2rem; border-bottom: 1px solid #444b55; white-space: nowrap; }
+.sl-pos td { padding: 0.2rem; vertical-align: top; border-bottom: 1px solid #2f353d; }
+.sl-pos input, .sl-pos select, .sl-pos textarea { width: 100%; box-sizing: border-box; font-size: 0.85rem; }
+.sl-pos td:nth-child(2) { width: 4.5rem; } .sl-pos td:nth-child(3) { width: 3.6rem; } .sl-pos td:nth-child(5) { width: 6rem; }
+.sl-pos td:nth-child(6) { width: 4.6rem; } .sl-pos td:nth-child(7) { width: 6.2rem; } .sl-pos td:nth-child(8) { width: 6.5rem; white-space: nowrap; }
+.sl-pos textarea { margin-top: 0.2rem; resize: vertical; }
+.sl-pos .num { text-align: right; }
+.sl-acts { white-space: nowrap; }
+.sl-mini { min-height: 26px; padding: 0 0.35rem; }
+.sl-textrow input { font-weight: 600; }
+.sl-open { color: #ff7b72; }
+.sl-sum { display: grid; gap: 0.15rem; padding: 0.5rem 0.7rem; border: 1px solid #3a4048; border-radius: 8px; }
+.sl-sum > div { display: flex; justify-content: space-between; }
+.sl-gross { font-size: 1.05rem; border-top: 1px solid #3a4048; padding-top: 0.2rem; }
+.sl-checks ul { margin: 0.2rem 0 0; padding-left: 1.1rem; font-size: 0.85rem; max-height: 9rem; overflow: auto; }
+.sl-miss { color: #ff7b72; }
+.sl-hint { opacity: 0.8; }
+.sl-preview { flex: 1; min-height: 300px; width: 100%; border: 1px solid #3a4048; border-radius: 6px; background: #fff; }
+.sl-danger { margin-top: 1rem; }
+@media (max-width: 900px) { .sl-body { grid-template-columns: 1fr; overflow: auto; } .sl-left { overflow: visible; } .sl-preview { min-height: 420px; } }
