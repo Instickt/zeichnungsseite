@@ -13,8 +13,8 @@ await page.waitForSelector("svg.drawing-svg");
 
 // Platz
 const lay = await page.evaluate(() => ({ top: document.querySelector(".canvas-host").getBoundingClientRect().top, tb: document.querySelector(".toolbar").getBoundingClientRect().height, sw: document.querySelector(".toolbar").scrollWidth, cw: document.querySelector(".toolbar").clientWidth }));
-R.check("Zeichenfläche beginnt weiter oben (unter 140 px)", lay.top < 140, JSON.stringify(lay));
-R.check("Werkzeugleiste einzeilig ohne Überlauf bei 1400 px", lay.tb < 52 && lay.sw <= lay.cw + 1, JSON.stringify(lay));
+R.check("Zeichenfläche beginnt unter dem Menüband (unter 180 px)", lay.top < 180, JSON.stringify(lay));
+R.check("Menüband einzeilig ohne Überlauf bei 1400 px", lay.tb < 80 && lay.sw <= lay.cw + 1, JSON.stringify(lay));
 const w0 = await page.evaluate(() => document.querySelector(".canvas-host").getBoundingClientRect().width);
 await page.click("#btn-panel");
 const w1 = await page.evaluate(() => document.querySelector(".canvas-host").getBoundingClientRect().width);

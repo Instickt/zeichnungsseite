@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="description" content="Technische 2D-Zeichnungen im Browser erstellen – kostenlos, ohne Konto, Daten bleiben auf deinem Gerät." />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <title>Zeichnungsseite – technische Zeichnungen ohne CAD</title>
+    <title>bkbCAD X – technische 2D-Zeichnungen im Browser</title>
     <script>
       // Fehleranzeige: statt einer leeren Seite einen verständlichen Hinweis zeigen (nur lokal, nichts wird gesendet)
       (function () {
@@ -37,48 +37,113 @@
       })();
     </script>
   </head>
-  <body>
-    <nav class="areas" aria-label="Bereiche">
-      <span class="brand"><span>Zeichnungsseite</span></span>
-      <a href="./index.html" class="area" id="area-drawing" aria-current="page">Zeichnung</a>
+  <body class="bkb">
+    <nav class="areas bkb-titlebar" aria-label="Bereiche">
+      <span class="brand bkb-brand" data-icon="logo" data-icon-size="20"><span>Zeichnungsseite</span></span>
+      <div class="bkb-qa" role="group" aria-label="Schnellzugriff">
+        <button type="button" id="btn-undo" data-icon="undo" data-icon-size="18" title="Rückgängig (Strg+Z)" aria-label="Rückgängig"></button>
+        <button type="button" id="btn-redo" data-icon="redo" data-icon-size="18" title="Wiederholen (Strg+Y)" aria-label="Wiederholen"></button>
+      </div>
+      <a href="./index.html" class="area" id="area-drawing" aria-current="page">bkbCAD X</a>
       <a href="./planung.html" class="area" id="area-plan">Leitungsplanung</a>
       <span class="area-sep" aria-hidden="true"></span>
       <a href="./kuehllast.html" class="area area-cooling" id="area-cooling">Kühllast</a>
+      <span class="bkb-doc" id="doc-title">Unbenannt — 2D</span>
+      <div class="bkb-search" role="search">
+        <span data-icon="search" data-icon-size="16"></span>
+        <input id="cmd-search" type="search" placeholder="Befehl suchen … (Strg+Q)" autocomplete="off" aria-label="Befehl suchen" aria-controls="cmd-results" />
+        <ul id="cmd-results" class="bkb-results" role="listbox" hidden></ul>
+      </div>
     </nav>
-    <header class="toolbar" role="toolbar" aria-label="Werkzeuge">
-      <span class="app-title">Zeichnungsseite</span>
-      <div class="group" role="group" aria-label="Datei">
-        <button type="button" id="btn-new" title="Neues, leeres Projekt">Neu</button>
-        <button type="button" id="btn-open" title="Projektdatei (.zeichnung.json) öffnen">Öffnen</button>
-        <button type="button" id="btn-save" title="Projekt als Datei auf diesem Gerät speichern (Strg+S)">Speichern</button>
-        <input type="file" id="file-open" accept=".json,application/json" hidden />
+    <div class="bkb-ribbon">
+      <div class="bkb-tabs" role="tablist" aria-label="Menüband">
+        <button type="button" role="tab" class="bkb-tab" id="tab-start" aria-selected="true" data-ribbon="start">Start</button>
+        <button type="button" role="tab" class="bkb-tab" id="tab-view" aria-selected="false" data-ribbon="view">Ansicht</button>
       </div>
-      <div class="group" role="group" aria-label="Art des Teils">
-        <button type="button" id="btn-part-plate" title="Ebene Platte (Blechteil, Frästeil) in der Draufsicht zeichnen">Platte</button>
-        <button type="button" id="btn-part-shaft" title="Welle (Drehteil) aus Absätzen mit Durchmesser und Länge">Welle</button>
-      </div>
-      <div class="group" role="group" aria-label="Zeichenwerkzeuge">
-        <button type="button" data-tool="select" title="Auswählen und verschieben (V)">Auswahl</button>
-        <button type="button" class="plate-only" data-tool="sketch" title="Freihand skizzieren (S)">Skizze</button>
-        <button type="button" class="plate-only" data-tool="contour" title="Kontur aus Eckpunkten (K)">Kontur</button>
-        <button type="button" class="plate-only" data-tool="rect" title="Rechteck (R)">Rechteck</button>
-        <button type="button" class="plate-only" data-tool="hole" title="Bohrung (B)">Bohrung</button>
-        <button type="button" class="plate-only" data-tool="langloch" title="Langloch – durchgehend, mit runden Enden (L)">Langloch</button>
-        <button type="button" class="plate-only" data-tool="slot" title="Nut mit runden Enden, durchgehend oder mit Tiefe (N)">Nut</button>
-        <button type="button" class="plate-only" data-tool="step" title="Absatz: Stufe über eine ganze Kante, dünnere Stelle (A)">Absatz</button>
-        <button type="button" class="plate-only" data-tool="notch" title="Offene Nut vom Rand (O)">Offene Nut</button>
-        <button type="button" class="plate-only" id="btn-recognize" title="Skizzenstriche in Vorschläge für Kontur und Bohrungen umwandeln (lokal, ohne Internet)">Erkennen</button>
-      </div>
-      <div class="group" role="group" aria-label="Bearbeiten">
-        <button type="button" id="btn-undo" title="Rückgängig (Strg+Z)" aria-label="Rückgängig">↶</button>
-        <button type="button" id="btn-redo" title="Wiederholen (Strg+Y)" aria-label="Wiederholen">↷</button>
-        <button type="button" id="btn-delete" title="Ausgewähltes löschen (Entf)">Löschen</button>
-      </div>
-      <button type="button" id="btn-sheet" class="btn-create" title="Technische Zeichnung ansehen und als PDF/SVG exportieren">Zeichnung erstellen</button>
-    </header>
+      <header class="toolbar bkb-bar" role="toolbar" aria-label="Werkzeuge">
+        <div class="bkb-group" data-ribbon-panel="start" role="group" aria-label="Datei">
+          <div class="group">
+            <button type="button" class="rb" id="btn-new" data-icon="new" title="Neues, leeres Projekt">Neu</button>
+            <button type="button" class="rb" id="btn-open" data-icon="open" title="Projektdatei (.zeichnung.json) öffnen">Öffnen</button>
+            <button type="button" class="rb" id="btn-save" data-icon="save" title="Projekt als Datei auf diesem Gerät speichern (Strg+S)">Speichern</button>
+            <input type="file" id="file-open" accept=".json,application/json" hidden />
+          </div>
+          <span class="bkb-label">Datei</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="start" role="group" aria-label="Art des Teils">
+          <div class="group">
+            <button type="button" class="rb" id="btn-part-plate" data-icon="plate" title="Ebene Platte (Blechteil, Frästeil) in der Draufsicht zeichnen">Platte</button>
+            <button type="button" class="rb" id="btn-part-shaft" data-icon="shaft" title="Welle (Drehteil) aus Absätzen mit Durchmesser und Länge">Welle</button>
+          </div>
+          <span class="bkb-label">Teil</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="start" role="group" aria-label="Erstellen">
+          <div class="group">
+            <button type="button" class="rb" data-tool="select" data-icon="select" title="Auswählen und verschieben (V)">Auswahl</button>
+            <button type="button" class="rb plate-only" data-tool="sketch" data-icon="sketch" title="Freihand skizzieren (S)">Skizze</button>
+            <button type="button" class="rb plate-only" data-tool="contour" data-icon="contour" title="Kontur aus Eckpunkten (K)">Kontur</button>
+            <button type="button" class="rb plate-only" data-tool="rect" data-icon="rect" title="Rechteck (R)">Rechteck</button>
+            <button type="button" class="rb plate-only" id="btn-recognize" data-icon="recognize" title="Skizzenstriche in Vorschläge für Kontur und Bohrungen umwandeln (lokal, ohne Internet)">Erkennen</button>
+          </div>
+          <span class="bkb-label">Erstellen</span>
+        </div>
+        <div class="bkb-group plate-only" data-ribbon-panel="start" role="group" aria-label="Bearbeitungen">
+          <div class="group">
+            <button type="button" class="rb plate-only" data-tool="hole" data-icon="hole" title="Bohrung (B)">Bohrung</button>
+            <button type="button" class="rb plate-only" data-tool="langloch" data-icon="langloch" title="Langloch – durchgehend, mit runden Enden (L)">Langloch</button>
+            <button type="button" class="rb plate-only" data-tool="slot" data-icon="slot" title="Nut mit runden Enden, durchgehend oder mit Tiefe (N)">Nut</button>
+            <button type="button" class="rb plate-only" data-tool="step" data-icon="step" title="Absatz: Stufe über eine ganze Kante, dünnere Stelle (A)">Absatz</button>
+            <button type="button" class="rb plate-only" data-tool="notch" data-icon="notch" title="Offene Nut vom Rand (O)">Offene Nut</button>
+          </div>
+          <span class="bkb-label">Bearbeitungen</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="start" role="group" aria-label="Bearbeiten">
+          <div class="group">
+            <button type="button" class="rb" id="btn-delete" data-icon="delete" title="Ausgewähltes löschen (Entf)">Löschen</button>
+          </div>
+          <span class="bkb-label">Bearbeiten</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="start" role="group" aria-label="Ausgabe">
+          <div class="group">
+            <button type="button" id="btn-sheet" class="rb btn-create" data-icon="sheet" title="Technische Zeichnung ansehen und als PDF/SVG exportieren">Zeichnung erstellen</button>
+          </div>
+          <span class="bkb-label">Ausgabe</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="view" role="group" aria-label="Zoom" hidden>
+          <div class="group">
+            <button type="button" class="rb" data-forward="btn-zoom-in" data-icon="zoom-in" title="Vergrößern">Vergrößern</button>
+            <button type="button" class="rb" data-forward="btn-zoom-out" data-icon="zoom-out" title="Verkleinern">Verkleinern</button>
+            <button type="button" class="rb" data-forward="btn-fit" data-icon="fit" title="Alles anzeigen">Einpassen</button>
+          </div>
+          <span class="bkb-label">Zoom</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="view" role="group" aria-label="Hilfen" hidden>
+          <div class="group">
+            <button type="button" class="rb" data-toggle-for="chk-grid" data-icon="grid" title="Raster ein/aus">Raster</button>
+            <button type="button" class="rb" data-toggle-for="chk-snap" data-icon="snap" title="Einrasten am Raster und an Eckpunkten ein/aus">Fang</button>
+            <button type="button" class="rb plate-only" data-toggle-for="chk-sketch" data-icon="eye" title="Skizzenstriche zeigen/ausblenden">Skizze zeigen</button>
+          </div>
+          <span class="bkb-label">Hilfen</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="view" role="group" aria-label="Fenster" hidden>
+          <div class="group">
+            <button type="button" class="rb" id="btn-browser" data-icon="tree" aria-pressed="true" title="Modellbrowser links ein/aus">Modellbrowser</button>
+            <button type="button" class="rb" data-forward="btn-panel" data-icon="panel" title="Eigenschaften rechts ein/aus">Eigenschaften</button>
+          </div>
+          <span class="bkb-label">Fenster</span>
+        </div>
+      </header>
+    </div>
 
     <main class="workspace">
+      <aside id="model-browser" class="bkb-browser" aria-label="Modellbrowser"></aside>
       <div id="canvas-host" class="canvas-host"><div id="canvas-logo" class="canvas-logo" aria-hidden="true"></div>
+      <svg class="bkb-triad" width="64" height="64" viewBox="0 0 64 64" aria-hidden="true">
+        <path d="M12 52H52" stroke="#e5534b" stroke-width="2.5" fill="none"/><path d="M52 52l-7-4v8z" fill="#e5534b"/>
+        <path d="M12 52V12" stroke="#4caf6e" stroke-width="2.5" fill="none"/><path d="M12 12l-4 7h8z" fill="#4caf6e"/>
+        <circle cx="12" cy="52" r="3" fill="#4a90d9"/>
+        <text x="55" y="48" fill="#ff8a80">X</text><text x="17" y="12" fill="#7ee2a0">Y</text>
+      </svg>
       <div class="view-bar" role="toolbar" aria-label="Ansicht">
         <button type="button" class="view-more" aria-expanded="false" aria-label="Weitere Ansicht-Einstellungen" title="Raster, Einrasten, Einheit …">⋯</button>
           <div class="group" role="group" aria-label="Ansicht">
@@ -137,9 +202,11 @@
     </dialog>
 
     <footer class="statusbar" aria-live="polite">
+      <span class="bkb-ready" id="status-ready"><span class="dot"></span> Bereit</span>
       <span id="status-saved"></span>
       <span id="status-cursor">x –  y –</span>
       <span id="status-zoom"></span>
+      <span id="status-aids" class="bkb-aids"></span>
       <span class="privacy">Ohne Anmeldung · Zeichnungen bleiben auf diesem Gerät · <a href="./THIRD-PARTY-NOTICES.txt" target="_blank" rel="noopener">Lizenzhinweise</a></span>
     </footer>
 

@@ -1,0 +1,65 @@
+/**
+ * Eigene, schlichte Liniensymbole für bkbCAD X (24 × 24, nur Striche).
+ * Bewusst selbst gezeichnet – keine Symbole, Logos oder Grafiken anderer CAD-Anbieter.
+ */
+export const ICONS: Record<string, string> = {
+  new: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M12 11v6M9 14h6"/>',
+  open: '<path d="M3 7h6l2 2h10v10H3z"/><path d="M3 11h18"/>',
+  save: '<path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4"/><rect x="8" y="13" width="8" height="5"/>',
+  undo: '<path d="M9 7 5 11l4 4"/><path d="M5 11h9a5 5 0 0 1 0 10h-3"/>',
+  redo: '<path d="m15 7 4 4-4 4"/><path d="M19 11h-9a5 5 0 0 0 0 10h3"/>',
+  delete: '<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/><path d="M10 11v6M14 11v6"/>',
+  select: '<path d="M6 3v15l4-4 3 7 2.5-1-3-7h6z"/>',
+  sketch: '<path d="M4 20c3-1 4-6 7-6s3 4 6 3"/><path d="m14 4 4 4-8 8H6v-4z"/>',
+  contour: '<path d="M4 18 6 6l9-2 5 7-4 8z"/><circle cx="4" cy="18" r="1.4"/><circle cx="6" cy="6" r="1.4"/><circle cx="15" cy="4" r="1.4"/><circle cx="20" cy="11" r="1.4"/><circle cx="16" cy="19" r="1.4"/>',
+  rect: '<rect x="4" y="6" width="16" height="12"/><circle cx="4" cy="6" r="1.4"/><circle cx="20" cy="18" r="1.4"/>',
+  hole: '<circle cx="12" cy="12" r="6"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/>',
+  langloch: '<path d="M8 8h8a4 4 0 0 1 0 8H8a4 4 0 0 1 0-8z"/><path d="M8 12h8" stroke-dasharray="2 2"/>',
+  slot: '<rect x="3" y="5" width="18" height="14"/><path d="M9 10h6a2 2 0 0 1 0 4H9a2 2 0 0 1 0-4z"/>',
+  step: '<path d="M3 17h18v3H3z"/><path d="M3 17V9h10v8"/><path d="M13 13h8"/>',
+  notch: '<path d="M3 6h7v6h4V6h7v12H3z"/>',
+  recognize: '<path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"/><path d="M8 14c2-4 4 2 8-3"/>',
+  plate: '<path d="M4 9l8-4 8 4-8 4z"/><path d="M4 9v3l8 4 8-4V9"/>',
+  shaft: '<rect x="3" y="9" width="5" height="6"/><rect x="8" y="7" width="8" height="10"/><rect x="16" y="10" width="5" height="4"/><path d="M2 12h20" stroke-dasharray="3 2"/>',
+  sheet: '<rect x="3" y="4" width="18" height="16"/><path d="M12 15h9M12 15v5M16 15v5"/><path d="M6 8h6v4H6z"/>',
+  "zoom-in": '<circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5M8 10.5h5M10.5 8v5"/>',
+  "zoom-out": '<circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5M8 10.5h5"/>',
+  fit: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><rect x="8" y="8" width="8" height="8"/>',
+  grid: '<path d="M4 4h16v16H4zM4 10h16M4 15h16M10 4v16M15 4v16"/>',
+  snap: '<path d="M6 4v8a6 6 0 0 0 12 0V4h-4v8a2 2 0 0 1-4 0V4z"/><path d="M6 8h4M14 8h4"/>',
+  eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  panel: '<rect x="3" y="4" width="18" height="16"/><path d="M15 4v16"/>',
+  tree: '<path d="M4 5h6M8 5v14M8 10h5M8 15h5M8 19h5"/><rect x="13" y="8" width="7" height="4"/><rect x="13" y="13" width="7" height="4"/>',
+  search: '<circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.5V14"/><circle cx="12" cy="17" r=".6"/>',
+  folder: '<path d="M3 6h6l2 2h10v11H3z"/>',
+  check: '<path d="m5 12 4 4 10-10"/>',
+  warn: '<path d="M12 4 2 20h20z"/><path d="M12 10v5M12 17.5v.5"/>',
+  part: '<path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/>',
+  logo: '<path d="M4 18 12 4l8 14z"/><path d="M8 18l4-7 4 7"/>',
+};
+
+export function icon(name: string, size = 22): SVGSVGElement {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("width", String(size));
+  svg.setAttribute("height", String(size));
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("class", "icon");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "1.6");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  svg.innerHTML = ICONS[name] ?? "";
+  return svg;
+}
+
+/** Setzt vor jeden Knopf mit `data-icon` das passende Symbol (Beschriftung bleibt). */
+export function applyIcons(root: ParentNode = document): void {
+  for (const el of root.querySelectorAll<HTMLElement>("[data-icon]")) {
+    if (el.querySelector(":scope > svg.icon")) continue;
+    el.prepend(icon(el.dataset.icon!, Number(el.dataset.iconSize ?? 22)));
+  }
+}

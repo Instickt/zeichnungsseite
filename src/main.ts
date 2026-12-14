@@ -1,4 +1,5 @@
 import "./style.css";
+import "./bkb.css";
 import { setupPanelToggle, setupViewBar } from "./layout";
 import { DrawingCanvas } from "./canvas";
 import { Editor } from "./editor";
@@ -15,8 +16,13 @@ import { ContourTool, HoleTool, NotchTool, RectTool, SelectTool, SketchTool, Slo
 import { slotOutline } from "./slot";
 import { UNITS, formatLength, mmPerUnit, type Unit } from "./units";
 import type { Point } from "./viewport";
+import { applyIcons } from "./icons";
+import { setupCommandSearch, setupRibbon, propertiesHeader } from "./ribbon";
+import { ModelBrowser } from "./modelBrowser";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+// bkbCAD X: eigene Symbole in Menüband und Titelleiste
+applyIcons();
 
 const canvas = new DrawingCanvas($("canvas-host"));
 const editor = new Editor();
@@ -68,7 +74,19 @@ function toast(text: string, kind: "info" | "error" = "info") {
 }
 
 let panelRef: Panel | null = null;
-const panel = new Panel($("panel"), {
+// Eigenschaften-Leiste: Kopf mit Sprungregistern, darunter der eigentliche Inhalt
+const panelRoot = $("panel");
+const panelBody = document.createElement("div");
+panelBody.id = "panel-body";
+panelRoot.append(
+  propertiesHeader(panelRoot, [
+    { label: "Auswahl", find: () => panelBody.querySelector("section") },
+    { label: "Prüfung", find: () => document.getElementById("issues-h") },
+    { label: "Teil", find: () => [...panelBody.querySelectorAll("h2")].find((h) => h.textContent === "Angaben zum Teil") ?? null },
+  ]),
+  panelBody,
+);
+const panel = new Panel(panelBody, {
   editor,
   getUnit: () => unit,
   toast,
@@ -400,6 +418,23 @@ if (restored && (restored.project.shapes.length || restored.project.sketch.lengt
 
 setupPanelToggle($<HTMLButtonElement>("btn-panel"));
 setupViewBar();
+// bkbCAD X: Menüband, Befehlssuche, Modellbrowser, Titel und Hilfen in der Statusleiste
+setupRibbon();
+setupCommandSearch($<HTMLInputElement>("cmd-search"), $<HTMLUListElement>("cmd-results"));
+const browser = new ModelBrowser($("model-browser"), editor, () => (mm) => formatLength(mm, unit));
+ModelBrowser.setupToggle($<HTMLButtonElement>("btn-browser"));
+const docTitle = $("doc-title");
+const statusAids = $("status-aids");
+function updateChrome() {
+  const p = editor.project;
+  docTitle.textContent = `${p.meta.title.trim() || "Unbenannt"} — ${p.part === "shaft" ? "Welle" : "Platte"} (2D)`;
+  const on = (id: string) => ($<HTMLInputElement>(id).checked ? "ein" : "aus");
+  statusAids.textContent = `Raster ${on("chk-grid")} · Fang ${on("chk-snap")} · Einheit ${unit}`;
+}
+editor.subscribe(updateChrome);
+for (const id of ["chk-grid", "chk-snap", "sel-unit"]) $(id).addEventListener("change", () => { updateChrome(); browser.render(); });
+updateChrome();
+browser.render();
 updatePart();
 setTool("select");
 fitAll();
