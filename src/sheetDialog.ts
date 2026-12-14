@@ -1,6 +1,7 @@
 /** Zeichnungsvorschau mit Format, Maßstab, Status und fachlicher Prüfung. */
 import type { Editor } from "./editor";
 import { findIssues } from "./measure";
+import { setSheetSource, sheetFrom3D } from "./cad/views3d";
 import { SCALES, buildSheet, type SheetResult } from "./sheet";
 import { sheetToSvg } from "./sheetSvg";
 import { STATUS_LABEL, drawingStatus, fingerprint } from "./status";
@@ -44,16 +45,13 @@ export class SheetDialog {
       const v = this.selScale.value === "auto" ? null : Number(this.selScale.value);
       env.editor.commit("Maßstab ändern", (p) => (p.sheet.scale = v));
     });
-    const selViews = document.getElementById("sel-views") as HTMLSelectElement;
-    selViews.addEventListener("change", () => {
-      const v = selViews.value === "3d" ? "3d" : undefined;
-      env.editor.commit(v ? "Zeichnung: Ansichten aus 3D" : "Zeichnung: Ansichten aus 2D", (p) => { if (v) p.sheet.views = v; else delete p.sheet.views; });
-    });
     document.getElementById("btn-sheet-close")!.addEventListener("click", () => this.dialog.close());
     env.editor.subscribe(() => this.dialog.open && this.render());
   }
 
-  open(): void {
+  /** 2D-Zeichnung: Ansichten aus 2D; 3D-CAD: Ansichten aus dem 3D-Teil. Blatt und Schriftfeld sind gemeinsam. */
+  open(source: "2d" | "3d" = "2d"): void {
+    setSheetSource(source);
     this.render();
     if (!this.dialog.open) this.dialog.showModal();
   }
@@ -63,11 +61,6 @@ export class SheetDialog {
     const p = editor.project;
     this.selFormat.value = p.sheet.format;
     this.selScale.value = p.sheet.scale === null ? "auto" : String(p.sheet.scale);
-    const extras = !!p.model3d;
-    const selViews = document.getElementById("sel-views") as HTMLSelectElement;
-    selViews.hidden = !extras;
-    document.getElementById("lbl-views")!.hidden = !extras;
-    selViews.value = p.sheet.views === "3d" ? "3d" : "2d";
     const sheet = buildSheet(p, todayIso());
     this.lastSheet = sheet;
     this.preview.innerHTML = sheetToSvg(sheet, this.env.watermarkSvg(sheet)).replace(/^<\?xml[^>]*>\s*/, "");
@@ -77,13 +70,35 @@ export class SheetDialog {
     svg.setAttribute("role", "img");
     svg.setAttribute("aria-label", "Vorschau der technischen Zeichnung");
 
-    const issues = findIssues(p, (mm) => formatLength(mm, "mm"));
+    const from3D = sheetFrom3D();
+    const issues = from3D ? [] : findIssues(p, (mm) => formatLength(mm, "mm"));
     const blocking = issues.filter((i) => i.level === "missing" || i.level === "limit");
     this.info.replaceChildren();
     const st = document.createElement("p");
     st.className = `sheet-status status-${sheet.status}`;
     st.textContent = `Status: ${STATUS_LABEL[sheet.status]}`;
     this.info.append(st);
+    if (from3D) {
+      // Zeichnung aus dem 3D-CAD: Ansichten kommen aus dem 3D-Teil; Schriftfeld ist dasselbe wie in 2D
+      const note = document.createElement("p");
+      note.className = "help";
+      note.textContent = "Zeichnung aus dem 3D-Teil: Ansichten, verdeckte Kanten, Gesamtmaße und die Schritte passen sich bei jeder Änderung am 3D-Teil von selbst an. Blatt und Schriftfeld gelten für 2D und 3D gemeinsam.";
+      this.info.append(note);
+      const fieldOf = (id: string, label: string, key: "title" | "material" | "author" | "generalTolerance", required: boolean) => {
+        const wrap = document.createElement("label");
+        wrap.className = "field";
+        const sp = document.createElement("span");
+        sp.textContent = label + (required ? " *" : "");
+        const inp = document.createElement("input");
+        inp.id = id; inp.value = p.meta[key]; inp.autocomplete = "off";
+        if (required && !p.meta[key].trim()) inp.placeholder = "fehlt";
+        inp.addEventListener("change", () => editor.commit(`Schriftfeld: ${label}`, (q) => { q.meta[key] = inp.value.trim(); }));
+        inp.addEventListener("keydown", (e) => e.key === "Enter" && inp.dispatchEvent(new Event("change")));
+        wrap.append(sp, inp);
+        return wrap;
+      };
+      this.info.append(fieldOf("sh3-title", "Benennung", "title", true), fieldOf("sh3-material", "Werkstoff", "material", true), fieldOf("sh3-tol", "Allgemeintoleranz", "generalTolerance", false), fieldOf("sh3-author", "Erstellt von", "author", false));
+    }
     if (blocking.length > 0) {
       const p1 = document.createElement("p");
       p1.textContent = `Die Zeichnung zeigt nur bestätigte Maße. Es fehlen noch ${blocking.length} Angabe(n), u. a.: ${blocking.slice(0, 3).map((i) => i.text).join("; ")}.`;
@@ -95,7 +110,8 @@ export class SheetDialog {
       w.textContent = "Das Teil passt im gewählten Maßstab nicht vollständig aufs Blatt. Wähle „Automatisch“, einen kleineren Maßstab oder A3.";
       this.info.append(w);
     }
-    this.renderReview();
+    if (from3D) this.reviewBox.replaceChildren();
+    else this.renderReview();
   }
 
   private renderReview(): void {

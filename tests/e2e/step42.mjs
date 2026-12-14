@@ -1,5 +1,5 @@
 // Browser-Prüfung Schritt 42: Leitungsplanung – Rasterstärke über dem Bild; Angebot und Rechnung mit Logo,
-// Firmendaten, Positionen aus der Stückliste, Prüfung der Pflichtangaben, PDF mit Wasserzeichen
+// Firmendaten, Positionen aus der Stückliste, Prüfung der Pflichtangaben, PDF (ohne Betreiber-Wasserzeichen)
 import { launch, reporter, URL } from "./helpers.mjs";
 import { mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -115,12 +115,13 @@ await page.screenshot({ path: "test-results/plan/rechnung-dialog.png" });
 await dl.saveAs("test-results/plan/rechnung.pdf");
 const pdf = readFileSync("test-results/plan/rechnung.pdf").toString("latin1");
 R.check("Rechnung-PDF: Nummer, Leistungszeitraum, Steuernr., Hinweise im Text", pdf.includes("RE-") && pdf.includes("Leistungszeitraum") && pdf.includes("12/345/67890") && pdf.includes("aufzubewahren") && pdf.includes("Arbeitskosten"));
-R.check("Rechnung-PDF: Logo und Betreiber-Wasserzeichen enthalten", pdf.includes("/Subtype /Image") && /\/ca\s+[\d.]+/.test(pdf));
+R.check("Rechnung-PDF: Logo enthalten, kein Betreiber-Wasserzeichen (Geschäftspapier)", pdf.includes("/Subtype /Image") && !pdf.includes("betreiber-wasserzeichen") && (pdf.match(/\/Subtype \/Image/g) ?? []).length === 1);
 try { execFileSync("pdftoppm", ["-png", "-r", "70", "-f", "1", "-l", "1", "test-results/plan/rechnung.pdf", "test-results/plan/rechnung-seite"]); } catch { /* optional */ }
 
 // Doppelte Nummer wird gesperrt
 await page.click("#sl-new-rechnung");
 R.check("Neue Rechnung bekommt die nächste Nummer", (await page.inputValue("#sl-number")) === invNo.replace(/001$/, "002"));
+R.check("„+ Rechnung“ übernimmt automatisch die Daten aus dem Angebot", (await page.inputValue("#sl-cu-name")) === "Kunde AG" && (await page.inputValue("#sl-subject")) === "Klimatisierung Halle Ost" && (await page.textContent("#sl-tab-positionen")).includes("(3)"));
 await fill("#sl-number", invNo);
 R.check("Doppelte Rechnungsnummer gesperrt", (await page.textContent("#sl-checks")).includes("schon vergeben"));
 // Gespeichert auf dem Gerät

@@ -1,5 +1,5 @@
 // Browser-Prüfung Schritt 36: Skizze auf einer angetippten Fläche – Bolzen aufsetzen, Rechteck ausschneiden,
-// Skizze auf dem Bolzen, 2D-Maß ändern (Skizze wandert mit), Speichern/Öffnen
+// Skizze auf dem Bolzen, Teil dreht sich senkrecht vor die Skizzenfläche, Speichern/Öffnen
 import { launch, openApp, reporter } from "./helpers.mjs";
 import { readFileSync, mkdirSync } from "node:fs";
 mkdirSync("test-results/exports", { recursive: true });
@@ -18,11 +18,10 @@ const setField = async (sel, value) => { await page.fill(sel, value); await page
 const PI = Math.PI;
 const v1 = 200 * 100 * 15 - 4 * PI * 25 * 15 - 4 * (25 - PI * 25 / 4) * 15;
 
-await page.setInputFiles("#file-open", FIX + "grundplatte.zeichnung.json");
-await page.click("#tab-3d");
-await page.waitForSelector("#w3-create");
-await idle();
-await page.click("#w3-create");
+const camDir = () => page.evaluate(() => { const c = window.__app.ws3d.viewer.camera; return c.getWorldDirection(new c.position.constructor()).toArray(); });
+await page.setInputFiles("#file-open", FIX + "grundplatte-3d.zeichnung.json");
+await page.click("#area-3d");
+await page.waitForFunction(() => window.__app.ws3d?.isOpen);
 await idle();
 // Draufsicht, dann Mitte der Platte antippen
 await page.click("[data-view3d=top]");
@@ -30,8 +29,10 @@ const vb = await page.locator("#w3-view").boundingBox();
 await page.mouse.click(vb.x + vb.width / 2, vb.y + vb.height / 2);
 await idle();
 R.check("Fläche angetippt: „Neue Skizze auf dieser Fläche“ wird angeboten", await page.isEnabled("#w3-sketch-here"));
+await page.evaluate(() => window.__app.ws3d.viewer.setView("iso"));
 await page.click("#w3-sketch-here");
 await idle();
+{ const cd = await camDir(); R.check("Neue Skizze auf der Oberseite: Teil dreht sich automatisch, Blick senkrecht von oben", close(cd[2], -1, 1e-3), cd.map((x) => x.toFixed(3)).join(" ")); }
 R.check("Skizze auf der Oberseite angelegt (Abstand 0)", (await page.inputValue("#w3-face")) === "top" && (await page.inputValue("#w3-level")) === "0");
 R.check("Skizzen-Zeichenfläche sichtbar, Rechteck-Werkzeug aktiv", await page.isVisible("#w3-sksvg") && (await page.getAttribute("#w3-sk-rect", "aria-pressed")) === "true");
 let st = await status();
@@ -51,19 +52,6 @@ R.check("Bolzen Ø20 × 30 aufgesetzt: Volumen exakt, Höhe 45", st.every((s) =>
 await page.click("[data-view3d=iso]");
 await page.click("[data-display=shaded-edges]");
 await page.screenshot({ path: "test-results/step36-bolzen.png" });
-
-// 2D-Dicke ändern: Bolzen wandert mit
-await page.click("#tab-start");
-await page.fill("#meta-thickness", "20");
-await page.press("#meta-thickness", "Enter");
-await page.click("#tab-3d");
-await page.click(".w3-node >> nth=0");
-await idle();
-await page.click("#w3-resync");
-P = await props();
-R.check("Dicke 15 → 20 in 2D, neu übernommen: Bolzen sitzt weiter auf der Oberseite (Höhe 50)", close(P.bbox[1][2], 50, 1e-4) && close(P.volume, v1 / 15 * 20 + PI * 100 * 30, 0.02));
-await page.keyboard.press("Control+z");
-await idle();
 
 // Skizze auf dem Bolzen: Oberseite des Bolzens antippen -> Abstand 30
 await page.click("[data-view3d=top]");
@@ -96,8 +84,11 @@ await page.evaluate(() => window.__app.ws3d.showBody());
 await page.evaluate(() => { window.__app.ws3d.pickedFace = null; });
 await page.click("[data-add3d=sketch]");
 await idle();
+await page.click("[data-view3d=iso]");
 await page.selectOption("#w3-face", "front");
 await idle();
+const cdF = await camDir();
+R.check("Skizzenfläche „Vorderseite“ gewählt: Teil dreht sich, Blick senkrecht auf die Vorderseite", close(cdF[1], 1, 1e-3), cdF.map((x) => x.toFixed(3)).join(" "));
 await page.selectOption("#w3-operation", "cut");
 await idle();
 await page.click("#w3-sk-add-rect");
@@ -121,10 +112,11 @@ await page.click("#w3-export-close");
 const saved = JSON.parse(readFileSync("test-results/exports/skizzen.bkbcadx", "utf8"));
 R.check(".bkbcadx enthält die Skizzen mit Elementen", saved.project.model3d.features.filter((f) => f.type === "sketch").length === 3 && saved.project.model3d.features.find((f) => f.type === "sketch").shapes[0].kind === "circle");
 const volSaved = P.volume;
-await page.click("#tab-start");
+await page.click("#area-2d");
 await page.setInputFiles("#file-open", FIX + "flansch.zeichnung.json");
 await page.setInputFiles("#file-open", "test-results/exports/skizzen.bkbcadx");
-await page.click("#tab-3d");
+await page.click("#area-3d");
+await page.waitForFunction(() => window.__app.ws3d?.isOpen);
 P = await props();
 R.check("Wieder geöffnet: gleiches Volumen", close(P.volume, volSaved, 1e-6));
 
@@ -135,7 +127,7 @@ mob.on("pageerror", (e) => mErr.push(e.message));
 await mob.goto(process.env.APP_URL ?? "http://localhost:5173/");
 await mob.waitForSelector("svg.drawing-svg");
 await mob.setInputFiles("#file-open", "test-results/exports/skizzen.bkbcadx");
-await mob.click("#tab-3d");
+await mob.click("#area-3d");
 await mob.waitForFunction(() => window.__app.ws3d?.isOpen);
 await mob.evaluate(() => window.__app.ws3d.idle());
 await mob.evaluate(() => { const w = window.__app.ws3d; w.selected = w.last && window.__app.editor.project.model3d.features[1].id; w.render(); });

@@ -5,7 +5,7 @@
  */
 import type { Project } from "../model";
 import { baseOf, thicknessOf } from "./base";
-import { EDGE_SET_LABEL, HOLE_FACE_LABEL, SKETCH_FACE_LABEL, evalExpr, evalParameters, type Box3, type Feature3D, type Model3D } from "./model3d";
+import { EDGE_SET_LABEL, HOLE_FACE_LABEL, SKETCH_FACE_LABEL, evalExpr, evalParameters, type Box3, type Feature3D, type Model3D, type SketchShape } from "./model3d";
 
 /** Polylinie als flache Liste x0, y0, x1, y1, … (Ansichtskoordinaten in mm, y nach oben). */
 export type Poly = number[];
@@ -21,10 +21,15 @@ export function hasExtras(m: Model3D | null | undefined): boolean {
   return !!m && m.features.some((f) => f.type !== "base" && !f.suppressed);
 }
 
-/** Soll die Zeichnung die Ansichten aus dem 3D-Modell zeigen? (Auswahl im Zeichnungsblatt) */
+/** Gibt es ein 3D-Teil, aus dem Ansichten berechnet werden? */
 export function wants3DViews(p: Project): boolean {
-  return !!p.model3d && p.sheet.views === "3d";
+  return !!p.model3d;
 }
+
+/** Woher kommt die gerade geöffnete Zeichnung? 2D-Zeichnung → 2D-Ansichten, 3D-CAD → Ansichten des 3D-Teils. */
+let sheetSource: "2d" | "3d" = "2d";
+export function setSheetSource(s: "2d" | "3d"): void { sheetSource = s; }
+export function sheetFrom3D(): boolean { return sheetSource === "3d"; }
 
 /** Schlüssel: Modell + Grundform. Ändert sich eines davon, gelten alte Ansichten nicht mehr. */
 export function viewsKey(p: Project): string {
@@ -38,8 +43,8 @@ export const views3dStore = {
   subscribe(fn: () => void): () => void { listeners.add(fn); return () => listeners.delete(fn); },
   /** Ansichten nur, wenn sie zum aktuellen Projekt gehören. */
   for(p: Project): Views3D | null { return current && wants3DViews(p) && current.key === viewsKey(p) ? current : null; },
-  /** 3D-Ansichten gewünscht, aber noch nicht berechnet */
-  pending(p: Project): boolean { return wants3DViews(p) && !(current && current.key === viewsKey(p)); },
+  /** Zeichnung aus dem 3D-CAD, Ansichten aber noch nicht berechnet */
+  pending(p: Project): boolean { return sheetFrom3D() && wants3DViews(p) && !(current && current.key === viewsKey(p)); },
 };
 
 const n = (x: number) => (Math.round(x * 1000) / 1000).toString().replace(".", ",");
@@ -52,9 +57,10 @@ export function featureLines(p: Project): string[] {
   const pr = evalParameters(m.parameters, t ? { dicke: t } : {});
   const v = (e: string) => { try { return n(evalExpr(e, pr.values)); } catch { return "fehlt"; } };
   const out: string[] = [];
+  const shapesText = (shapes: SketchShape[]) => shapes.map((s) => s.kind === "circle" ? `Kreis Ø${v(s.d)} bei ${v(s.x)} / ${v(s.y)}` : `Rechteck ${v(s.w)} × ${v(s.h)}${s.r && s.r !== "0" ? ` R${v(s.r)}` : ""} Mitte ${v(s.x)} / ${v(s.y)}`).join("; ");
   const line = (f: Feature3D): string | null => {
     switch (f.type) {
-      case "base": return null;
+      case "base": return f.mode === "sketch" ? `Grundskizze ${shapesText(f.shapes ?? [])}, Höhe ${v(f.height ?? "")}${f.direction === "down" ? " nach unten" : f.direction === "symmetric" ? " symmetrisch" : ""}` : null;
       case "fillet": return `Verrundung R${v(f.radius)}: ${EDGE_SET_LABEL[f.edges]}`;
       case "chamfer": return `Fase ${v(f.size)} × 45°: ${EDGE_SET_LABEL[f.edges]}`;
       case "hole": return `Bohrung Ø${v(f.diameter)}${f.thread ? ` (${f.thread})` : ""} ${f.depthType === "through" ? "durch" : `tief ${v(f.depth)}`}${f.counterbore ? `, Senkung Ø${v(f.counterbore.diameter)} × ${v(f.counterbore.depth)}` : ""}, ${HOLE_FACE_LABEL[f.face ?? "top"]}, x ${v(f.x)} / y ${v(f.y)}`;
@@ -66,7 +72,7 @@ export function featureLines(p: Project): string[] {
       case "shell": return `Ausgehöhlt, Wand ${v(f.thickness)}, oben offen`;
       case "groove": return `Einstich bei ${v(f.x)}, Breite ${v(f.width)}, Tiefe ${v(f.depth)}`;
       case "sketch": {
-        const els = f.shapes.map((s) => s.kind === "circle" ? `Kreis Ø${v(s.d)} bei ${v(s.x)} / ${v(s.y)}` : `Rechteck ${v(s.w)} × ${v(s.h)}${s.r && s.r !== "0" ? ` R${v(s.r)}` : ""} Mitte ${v(s.x)} / ${v(s.y)}`).join("; ");
+        const els = shapesText(f.shapes);
         const op = f.operation === "add" ? `aufgesetzt, Höhe ${v(f.height)}` : f.through ? "ausgeschnitten, durch" : `ausgeschnitten, tief ${v(f.height)}`;
         return `${SKETCH_FACE_LABEL[f.face]}${f.level && f.level !== "0" ? ` (+${v(f.level)})` : ""}: ${els}, ${op}`;
       }

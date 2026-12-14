@@ -1,0 +1,170 @@
+{
+  "format": "zeichnungsseite-projekt",
+  "version": 1,
+  "part": "plate",
+  "shaft": {
+    "segments": [],
+    "bores": []
+  },
+  "disc": {
+    "outerDiameter": null,
+    "outerTol": "",
+    "edgeTop": {
+      "type": "chamfer",
+      "size": null
+    },
+    "edgeBottom": {
+      "type": "chamfer",
+      "size": null
+    },
+    "bore": null,
+    "holeCircles": [],
+    "steps": [],
+    "flats": null
+  },
+  "lines": [],
+  "meta": {
+    "title": "Grundplatte",
+    "thickness": 15,
+    "material": "",
+    "author": "",
+    "generalTolerance": ""
+  },
+  "sketch": [],
+  "shapes": [
+    {
+      "id": "k-mxnokffl-1-515c",
+      "kind": "contour",
+      "origin": "user",
+      "points": [
+        {
+          "x": 0,
+          "y": 0
+        },
+        {
+          "x": 200,
+          "y": 0
+        },
+        {
+          "x": 200,
+          "y": 100
+        },
+        {
+          "x": 0,
+          "y": 100
+        }
+      ],
+      "closed": true,
+      "edgeStatus": [
+        "estimated",
+        "estimated",
+        "estimated",
+        "estimated"
+      ],
+      "corners": [
+        {
+          "type": "radius",
+          "size": 5
+        },
+        {
+          "type": "radius",
+          "size": 5
+        },
+        {
+          "type": "radius",
+          "size": 5
+        },
+        {
+          "type": "radius",
+          "size": 5
+        }
+      ]
+    },
+    {
+      "id": "b-mxnokffl-2-ehnn",
+      "kind": "hole",
+      "origin": "user",
+      "center": {
+        "x": 15,
+        "y": 15
+      },
+      "diameter": 10,
+      "diameterStatus": "estimated",
+      "positionStatus": "estimated",
+      "depthType": "through",
+      "depth": null,
+      "counterbore": null,
+      "thread": null
+    },
+    {
+      "id": "b-mxnokffl-3-ozjl",
+      "kind": "hole",
+      "origin": "user",
+      "center": {
+        "x": 185,
+        "y": 15
+      },
+      "diameter": 10,
+      "diameterStatus": "estimated",
+      "positionStatus": "estimated",
+      "depthType": "through",
+      "depth": null,
+      "counterbore": null,
+      "thread": null
+    },
+    {
+      "id": "b-mxnokffl-4-eyhm",
+      "kind": "hole",
+      "origin": "user",
+      "center": {
+        "x": 15,
+        "y": 85
+      },
+      "diameter": 10,
+      "diameterStatus": "estimated",
+      "positionStatus": "estimated",
+      "depthType": "through",
+      "depth": null,
+      "counterbore": null,
+      "thread": null
+    },
+    {
+      "id": "b-mxnokffl-5-itme",
+      "kind": "hole",
+      "origin": "user",
+      "center": {
+        "x": 185,
+        "y": 85
+      },
+      "diameter": 10,
+      "diameterStatus": "estimated",
+      "positionStatus": "estimated",
+      "depthType": "through",
+      "depth": null,
+      "counterbore": null,
+      "thread": null
+    }
+  ],
+  "sheet": {
+    "format": "A4",
+    "scale": null
+  },
+  "review": null,
+  "model3d": {
+    "features": [
+      {
+        "id": "f-base",
+        "type": "base",
+        "name": "Grundkörper",
+        "mode": "extrude",
+        "direction": "up",
+        "angle": "360"
+      }
+    ],
+    "parameters": [],
+    "material": {
+      "name": "",
+      "density": null
+    }
+  }
+}

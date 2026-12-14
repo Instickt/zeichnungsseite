@@ -1,0 +1,88 @@
+{
+  "format": "zeichnungsseite-projekt",
+  "version": 1,
+  "part": "plate",
+  "shaft": {
+    "segments": [],
+    "bores": []
+  },
+  "disc": {
+    "outerDiameter": null,
+    "outerTol": "",
+    "edgeTop": {
+      "type": "chamfer",
+      "size": null
+    },
+    "edgeBottom": {
+      "type": "chamfer",
+      "size": null
+    },
+    "bore": null,
+    "holeCircles": [],
+    "steps": [],
+    "flats": null
+  },
+  "lines": [],
+  "meta": {
+    "title": "Gehaeuse",
+    "thickness": 60,
+    "material": "",
+    "author": "",
+    "generalTolerance": ""
+  },
+  "sketch": [],
+  "shapes": [
+    {
+      "id": "k-mxnokffm-a-et8u",
+      "kind": "contour",
+      "origin": "user",
+      "points": [
+        {
+          "x": 0,
+          "y": 0
+        },
+        {
+          "x": 150,
+          "y": 0
+        },
+        {
+          "x": 150,
+          "y": 100
+        },
+        {
+          "x": 0,
+          "y": 100
+        }
+      ],
+      "closed": true,
+      "edgeStatus": [
+        "estimated",
+        "estimated",
+        "estimated",
+        "estimated"
+      ]
+    }
+  ],
+  "sheet": {
+    "format": "A4",
+    "scale": null
+  },
+  "review": null,
+  "model3d": {
+    "features": [
+      {
+        "id": "f-base",
+        "type": "base",
+        "name": "Grundkörper",
+        "mode": "extrude",
+        "direction": "up",
+        "angle": "360"
+      }
+    ],
+    "parameters": [],
+    "material": {
+      "name": "",
+      "density": null
+    }
+  }
+}

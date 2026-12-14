@@ -56,8 +56,11 @@ interface FeatureBase {
 /** Grundkörper aus der 2D-Konstruktion. */
 export interface BaseFeature extends FeatureBase {
   type: "base";
-  /** Platte/Scheibe: Extrusion; Welle: Rotation um die Mittellinie */
-  mode: "extrude" | "revolve";
+  /** Platte/Scheibe: Extrusion; Welle: Rotation um die Mittellinie; sketch = eigenständiges 3D-Teil aus der Grundskizze */
+  mode: "extrude" | "revolve" | "sketch";
+  /** nur mode "sketch": Elemente der Grundskizze (Ebene XY) und Höhe */
+  shapes?: SketchShape[];
+  height?: Expr;
   /** Extrusion: Richtung ab der Skizzenebene */
   direction: "up" | "down" | "symmetric";
   /** Rotation: Winkel in Grad (Standard 360) */
@@ -141,7 +144,7 @@ export type Box3 = [[number, number, number], [number, number, number]];
  * Seitenflächen: x waagrecht von links aus Sicht vor der Fläche, y = Höhe ab Unterseite
  * (Welle: Stirnseiten mit Ursprung auf der Achse).
  */
-export function faceFrame(face: SketchFace, level: number, box: Box3, kind: "plate" | "disc" | "shaft" | "missing", ref: { x: number; y: number }): FaceFrame {
+export function faceFrame(face: SketchFace, level: number, box: Box3, kind: "plate" | "disc" | "shaft" | "solid" | "missing", ref: { x: number; y: number }): FaceFrame {
   const [[x0, y0, z0], [x1, y1, z1]] = box;
   const L = level;
   const center = kind === "shaft"; // Stirnseiten der Welle: Ursprung auf der Achse
@@ -207,6 +210,16 @@ export interface Model3D {
   features: Feature3D[];
   parameters: Parameter[];
   material: Material;
+}
+
+/** Neues eigenständiges 3D-Teil: Grundskizze leer, Höhe fehlt – nichts wird vorgegeben. */
+export function emptySolidModel(): Model3D {
+  return {
+    source: { spec: { kind: "solid" }, warnings: [], missing: [], thickness: null, at: new Date().toISOString() },
+    features: [{ id: newId("f"), type: "base", name: "Grundkörper", mode: "sketch", direction: "up", angle: "360", shapes: [], height: "" }],
+    parameters: [],
+    material: { name: "", density: null },
+  };
 }
 
 export function emptyModel3D(mode: BaseFeature["mode"]): Model3D {

@@ -5,7 +5,8 @@
  */
 import opencascade from "replicad-opencascadejs";
 import wasmUrl from "replicad-opencascadejs/wasm?url";
-import { setOC, measureShapeVolumeProperties, measureShapeSurfaceProperties, importSTEP, makeProjectedEdges, ProjectionCamera, type Shape3D } from "replicad";
+import { setOC, measureShapeVolumeProperties, measureShapeSurfaceProperties, measureDistanceBetween, importSTEP, makeProjectedEdges, ProjectionCamera, type Shape3D } from "replicad";
+import { measureInfo, type MeasureEntity } from "./measure3d";
 import type { Poly, ViewLines } from "./views3d";
 import { buildModel, isValidSolid, setBuildOC } from "./build";
 import { checkMesh, writeSTL } from "./mesh";
@@ -14,12 +15,14 @@ import type { Model3D } from "./model3d";
 
 let ready: Promise<void> | null = null;
 let current: Shape3D | null = null;
+let ocRef: any = null;
 
 function init(): Promise<void> {
   ready ??= (async () => {
     const oc = await (opencascade as unknown as (o: object) => Promise<unknown>)({ locateFile: () => wasmUrl });
     setOC(oc as never);
     setBuildOC(oc);
+    ocRef = oc;
   })();
   return ready;
 }
@@ -29,6 +32,7 @@ export type WorkerRequest =
   | { id: number; type: "step" }
   | { id: number; type: "views" }
   | { id: number; type: "edges"; points: [number, number, number][] }
+  | { id: number; type: "measure"; entities: MeasureEntity[] }
   | { id: number; type: "stl"; tolerance: number; angular: number; binary: boolean; scale: number; name: string };
 
 self.onmessage = async (ev: MessageEvent<WorkerRequest>) => {
@@ -81,6 +85,10 @@ self.onmessage = async (ev: MessageEvent<WorkerRequest>) => {
         return { mid: [m.x, m.y, m.z], dir: [t.x, t.y, t.z], kind: best.e.geomType as string, length: best.e.length as number };
       });
       (self as DedicatedWorkerGlobalScope).postMessage({ id: msg.id, ok: true, edges: out });
+    } else if (msg.type === "measure") {
+      if (!current) throw new Error("Kein Körper vorhanden");
+      const res = measureInfo(current, msg.entities, ocRef, (a, b) => measureDistanceBetween(a as never, b as never), (s) => measureShapeSurfaceProperties(s as never));
+      (self as DedicatedWorkerGlobalScope).postMessage({ id: msg.id, ok: true, ...res });
     } else if (msg.type === "views") {
       if (!current) throw new Error("Kein Körper vorhanden");
       const shape = current;

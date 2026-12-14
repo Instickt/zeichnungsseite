@@ -28,12 +28,18 @@ for (const pg of ["", "planung.html", "kuehllast.html"]) {
   await p2.close();
 }
 
-await page.setInputFiles("#file-open", FIX + "gehaeuse.zeichnung.json");
-await page.click("#tab-3d");
+// Gehäuse-Grundkörper im 3D-CAD skizzieren: Rechteck 150 × 100, Höhe 60
+const setField = async (sel, value) => { await page.fill(sel, value); await page.press(sel, "Enter"); await idle(); };
+await page.click("#area-3d");
 await page.waitForSelector("#w3-create");
 await idle();
+await page.click("#w3-sk-add-rect");
+await idle();
+for (const [k, val] of [["x", "75"], ["y", "50"], ["w", "150"], ["h", "100"]]) await setField(`#w3-sk0-${k}`, val);
+await setField("#w3-height", "60");
 await page.click("#w3-create");
 await idle();
+void FIX;
 await page.click("[data-view3d=iso]");
 const V0 = 150 * 100 * 60;
 // senkrechte Kante vorn links antippen
@@ -82,19 +88,15 @@ await page.waitForFunction(() => window.__app.editor.project.model3d.features.le
 const P2 = await props();
 st = await status();
 R.check("Fase 2 mm an der oberen Kante berechnet", st.every((x) => x.ok) && P2.volume < P.volume, st.at(-1).message);
-// Maß in 2D ändern: Kanten werden wiedergefunden
-await page.click("#tab-start");
-await page.fill("#meta-thickness", "80");
-await page.press("#meta-thickness", "Enter");
-await page.click("#tab-3d");
+// Grundhöhe im 3D ändern: angetippte Kanten werden wiedergefunden
 await page.click(".w3-node >> nth=0");
 await idle();
-await page.click("#w3-resync");
+await setField("#w3-height", "80");
 P = await props();
 st = await status();
 R.check("Höhe 60 → 80: angetippte Kanten werden wiedergefunden", st.every((x) => x.ok) && close(P.bbox[1][2], 80, 1e-4), JSON.stringify(st.map((x) => x.message)));
 // Rückgängig
-await page.keyboard.press("Control+z");
+await page.evaluate(() => document.activeElement?.blur());
 await page.keyboard.press("Control+z");
 await page.keyboard.press("Control+z");
 await idle();

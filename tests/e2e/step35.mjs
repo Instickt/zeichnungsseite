@@ -16,7 +16,7 @@ const props = async () => { await idle(); return page.evaluate(() => window.__ap
 const status = async () => { await idle(); return page.evaluate(() => window.__app.ws3d.last?.status ?? []); };
 const close = (a, b, tol) => Math.abs(a - b) <= tol;
 const openFile = async (name) => {
-  if (await page.evaluate(() => window.__app.ws3d?.isOpen)) await page.click("#tab-start");
+  if (await page.evaluate(() => window.__app.ws3d?.isOpen)) await page.click("#area-2d");
   await page.setInputFiles("#file-open", FIX + name);
   await page.waitForTimeout(200);
 };
@@ -31,38 +31,34 @@ const PI = Math.PI;
 
 // ---------- Testbauteil 1: Grundplatte ----------
 await openFile("grundplatte.zeichnung.json");
-R.check("Menüband: 3D-Befehle ohne Modell gesperrt", await page.evaluate(() => [...document.querySelectorAll("[data-add3d]")].every((b) => b.disabled)));
-await page.click("#btn-3d-open");
+await page.click("#area-3d");
 await page.waitForSelector("#w3-create");
-R.check("„3D-Modell erstellen“ öffnet den Assistenten", await page.isVisible("#ws3d") && await page.isVisible("#w3-method"));
-R.check("Assistent schlägt Extrusion vor", (await page.inputValue("#w3-method")) === "extrude");
+R.check("2D-Zeichnung ohne 3D-Teil: 3D-CAD startet leer („Neues 3D-Teil“), nichts aus 2D übernommen",
+  (await page.textContent("#w3-props")).includes("Neues 3D-Teil") && await page.evaluate(() => window.__app.editor.project.model3d == null) && (await page.inputValue("#w3-height")) === "");
+R.check("Menüband: 3D-Befehle ohne Modell gesperrt", await page.evaluate(() => [...document.querySelectorAll("[data-add3d]")].every((b) => b.disabled)));
+R.check("Im 3D-CAD keine 2D-Befehle (Start/Anordnen/Ansicht ausgeblendet)", !(await page.isVisible("#tab-start")) && await page.isVisible("#tab-3d"));
+// älteres Projekt mit 3D-Teil öffnen
+await openFile("grundplatte-3d.zeichnung.json");
+await page.click("#area-3d");
 let P = await props();
 const v1 = 200 * 100 * 15 - 4 * PI * 25 * 15 - 4 * (25 - PI * 25 / 4) * 15;
-R.check("Vorschau: Volumen exakt (200 × 100 × 15, 4 × Ø10, R5)", P && close(P.volume, v1, 0.01), P && `${P.volume.toFixed(3)} / ${v1.toFixed(3)}`);
-R.check("Vorschau: Außenmaße 200 × 100 × 15", P && close(P.bbox[1][0] - P.bbox[0][0], 200, 1e-4) && close(P.bbox[1][1] - P.bbox[0][1], 100, 1e-4) && close(P.bbox[1][2] - P.bbox[0][2], 15, 1e-4));
+R.check("Älteres Projekt mit 3D-Teil: Volumen exakt (200 × 100 × 15, 4 × Ø10, R5)", P && close(P.volume, v1, 0.01), P && `${P.volume.toFixed(3)} / ${v1.toFixed(3)}`);
+R.check("Außenmaße 200 × 100 × 15", P && close(P.bbox[1][0] - P.bbox[0][0], 200, 1e-4) && close(P.bbox[1][1] - P.bbox[0][1], 100, 1e-4) && close(P.bbox[1][2] - P.bbox[0][2], 15, 1e-4));
 R.check("Gültiger Volumenkörper (B-Rep, BRepCheck)", P?.valid === true && P.faces > 6);
-R.check("Noch nichts gespeichert, solange nicht bestätigt", await page.evaluate(() => window.__app.editor.project.model3d == null));
-await page.click("#w3-create");
-await idle();
-R.check("Nach „Erstellen“: Konstruktionsbaum mit Grundkörper", (await page.locator(".w3-node").count()) === 1 && (await page.evaluate(() => window.__app.editor.project.model3d?.features[0].type)) === "base");
+R.check("Konstruktionsbaum mit Grundkörper", (await page.locator(".w3-node").count()) === 1 && (await page.evaluate(() => window.__app.editor.project.model3d?.features[0].type)) === "base");
 R.check("Menüband: Bohrung/Tasche freigegeben, Einstich (nur Welle) gesperrt", await page.isEnabled("[data-add3d=hole]") && await page.isDisabled("[data-add3d=groove]"));
 
-// Maß in 2D ändern -> 3D folgt
-await page.click("#tab-start");
+// 2D und 3D laufen getrennt: Maß in 2D ändern -> 3D bleibt
+await page.click("#area-2d");
 R.check("Zurück in 2D: 3D-Bereich ausgeblendet", !(await page.isVisible("#ws3d")));
 await page.fill("#meta-thickness", "20");
 await page.press("#meta-thickness", "Enter");
-await page.click("#tab-3d");
+await page.click("#area-3d");
 P = await props();
-R.check("Dicke 15 → 20 in 2D: 3D getrennt, bleibt erst bei 15", P && close(P.bbox[1][2], 15, 1e-4));
+R.check("Dicke 15 → 20 in 2D: 3D-Teil bleibt unabhängig bei 15", P && close(P.bbox[1][2], 15, 1e-4));
 await page.click(".w3-node >> nth=0");
 await idle();
-await page.click("#w3-resync");
-P = await props();
-R.check("Dicke 15 → 20 in 2D + „Aus 2D neu übernehmen“: 3D-Körper folgt (Höhe 20, Volumen exakt)", P && close(P.bbox[1][2], 20, 1e-4) && close(P.volume, v1 / 15 * 20, 0.01));
-await page.keyboard.press("Control+z");
-P = await props();
-R.check("Rückgängig (Strg+Z) im 3D-Bereich: wieder 15 mm", P && close(P.bbox[1][2], 15, 1e-4) && close(P.volume, v1, 0.01));
+R.check("Kein Weg mehr von 2D ins 3D („Aus 2D neu übernehmen“ entfernt)", (await page.locator("#w3-resync").count()) === 0);
 
 // Parameter + Bohrung mit Formel
 await page.click("#w3-param-add");
@@ -150,15 +146,16 @@ const camIso = await page.evaluate(() => { const c = window.__app.ws3d.viewer.ca
 R.check("Taste 0: Isometrie", close(Math.abs(camIso[0]), Math.abs(camIso[2]), 0.2) && camIso[2] < -0.3);
 void vb;
 
-// Messen: zwei Punkte antippen
+// Messen: Oberseite antippen -> Fläche mit Flächeninhalt
 await page.click("[data-view3d=top]");
 await page.click("#btn-3d-measure");
 const view = await page.locator("#w3-view").boundingBox();
-await page.mouse.click(view.x + view.width * 0.4, view.y + view.height * 0.5);
-await page.mouse.click(view.x + view.width * 0.6, view.y + view.height * 0.5);
+await page.mouse.click(view.x + view.width * 0.5, view.y + view.height * 0.5);
 await idle();
-const dist = await page.textContent("#w3-distance").catch(() => "");
-R.check("Messen: Abstand zweier angetippter Punkte", /Abstand: [\d.,]+ mm/.test(dist), dist);
+await page.waitForFunction(() => document.querySelector("[data-testid=measure-item-0] dl"));
+const mtxt = await page.textContent("[data-testid=measure-item-0]");
+R.check("Messen: angetippte Oberseite zeigt „Ebene Fläche“ mit Flächeninhalt und Normale +z", /Ebene/.test(mtxt) && /mm²/.test(mtxt) && /\+z/.test(mtxt), mtxt);
+await page.keyboard.press("m");
 await page.click("#btn-3d-measure");
 await page.click("[data-view3d=iso]");
 await page.screenshot({ path: "test-results/step35-grundplatte.png" });
@@ -197,18 +194,16 @@ const volBefore = (await props()).volume;
 await openFile("flansch.zeichnung.json");
 await page.setInputFiles("#file-open", "test-results/exports/rundgang.bkbcadx");
 await page.waitForTimeout(200);
-await page.click("#tab-3d");
+await page.click("#area-3d");
 P = await props();
 R.check(".bkbcadx wieder geöffnet: gleiches Modell, gleiches Volumen", close(P.volume, volBefore, 1e-6) && (await page.locator(".w3-node").count()) === 3);
 R.check(".bkbcadx: Verlauf übernommen", (await page.evaluate(() => window.__app.editor.log.length)) >= bkb.history.length);
 
 // ---------- Testbauteil 2: Welle ----------
-await openFile("welle.zeichnung.json");
-await page.click("#tab-3d");
-await page.waitForSelector("#w3-create");
-R.check("Welle: Assistent schlägt Rotation um die Achse vor", (await page.inputValue("#w3-method")) === "revolve");
+await openFile("welle-3d.zeichnung.json");
+await page.click("#area-3d");
 await idle();
-await page.click("#w3-create");
+R.check("Welle (älteres Projekt): Grundkörper als Rotation um die Achse", await page.evaluate(() => window.__app.editor.project.model3d?.features[0].mode) === "revolve");
 await page.click("[data-add3d=groove]");
 await idle();
 await setField("#w3-x", "70");
@@ -223,22 +218,17 @@ R.check("Welle: Bohrung von oben gesperrt (mit Begründung)", await page.isDisab
 await page.screenshot({ path: "test-results/step35-welle.png" });
 
 // ---------- Testbauteil 3: Flansch ----------
-await openFile("flansch.zeichnung.json");
-await page.click("#tab-3d");
-await page.waitForSelector("#w3-create");
+await openFile("flansch-3d.zeichnung.json");
+await page.click("#area-3d");
 P = await props();
 const vF = PI * (80 * 80 - 30 * 30) * 20 - 6 * PI * 36 * 20;
 R.check("Flansch Ø160 × 20, Bohrung Ø60, 6 × Ø12 auf LK 120: Volumen exakt", P && close(P.volume, vF, 0.05), P && `${P.volume.toFixed(3)} / ${vF.toFixed(3)}`);
-await page.click("#w3-create");
-await idle();
 await page.screenshot({ path: "test-results/step35-flansch.png" });
 
 // ---------- Testbauteil 4: Gehäuse ----------
-await openFile("gehaeuse.zeichnung.json");
-await page.click("#tab-3d");
-await page.waitForSelector("#w3-create");
+await openFile("gehaeuse-3d.zeichnung.json");
+await page.click("#area-3d");
 await idle();
-await page.click("#w3-create");
 await page.click("[data-add3d=fillet]");
 await idle();
 await setField("#w3-radius", "8");
@@ -267,28 +257,15 @@ R.check("Gehäuse: seitliche Bohrungen Ø10 und Ø8 durch die Wand (Volumen exak
 R.check("Gehäuse: Außenmaße 150 × 100 × 60", close(P.bbox[1][0] - P.bbox[0][0], 150, 1e-3) && close(P.bbox[1][2] - P.bbox[0][2], 60, 1e-3));
 await page.click("[data-display=shaded-edges]");
 await page.screenshot({ path: "test-results/step35-gehaeuse.png" });
-// Fehlende Angabe: Dicke leer -> kein erfundener Körper
-await page.click("#tab-start");
-await page.fill("#meta-thickness", "");
-await page.press("#meta-thickness", "Enter");
-await page.click("#tab-3d");
-await page.click(".w3-node >> nth=0");
-await idle();
-await page.click("#w3-resync");
-st = await status();
-R.check("Dicke fehlt: Grundkörper rot mit Hinweis, nichts erfunden", st[0].ok === false && /Dicke/.test(st[0].message), st[0].message);
-await page.keyboard.press("Control+z");
-await idle();
-
 // ---------- Mobil ----------
 const mob = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 const mErr = [];
 mob.on("pageerror", (e) => mErr.push(e.message));
 await mob.goto(process.env.APP_URL ?? "http://localhost:5173/");
 await mob.waitForSelector("svg.drawing-svg");
-await mob.setInputFiles("#file-open", FIX + "grundplatte.zeichnung.json");
-await mob.click("#tab-3d");
-await mob.waitForSelector("#w3-create");
+await mob.setInputFiles("#file-open", FIX + "grundplatte-3d.zeichnung.json");
+await mob.click("#area-3d");
+await mob.waitForSelector(".w3-node");
 await mob.evaluate(() => window.__app.ws3d.idle());
 const mv = await mob.locator("#w3-view").boundingBox();
 R.check("Mobil: 3D-Fläche sichtbar und ausreichend groß", mv && mv.width >= 380 && mv.height >= 250, JSON.stringify(mv));

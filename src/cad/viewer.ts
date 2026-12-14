@@ -126,7 +126,7 @@ export class Viewer3D {
     this.edgeGroups = edges?.edgeGroups ?? [];
     this.edgeLines = edges?.lines ?? null;
     this.edgeHighlight = null;
-    this.hoverEdge = null; this.hoverFace = null; this.hoverKey = "";
+    this.hoverEdge = null; this.hoverFace = null; this.hoverKey = ""; this.faceMarks = [];
     this.selectedEdges = [];
     if (mesh) {
       const g = new THREE.BufferGeometry();
@@ -248,6 +248,21 @@ export class Viewer3D {
     if (grp) {
       this.highlight = this.faceOverlay(grp, 0x3d8bfd, 0.55);
       if (this.highlight) this.model.add(this.highlight);
+    }
+    this.render();
+  }
+
+  /** Kennung (wie im CAD-Kern) der Kante mit Index `group`. */
+  edgeIdOf(group: number): number | null { return this.edgeGroups[group]?.edgeId ?? null; }
+  private faceMarks: THREE.Mesh[] = [];
+  /** Flächen zum Messen markieren (orange). */
+  markFaces(ids: number[]): void {
+    for (const m of this.faceMarks) this.model.remove(m);
+    this.faceMarks = [];
+    for (const id of ids) {
+      const grp = this.faceGroups.find((g) => g.faceId === id);
+      const o = grp ? this.faceOverlay(grp, 0xff9f1c, 0.5) : null;
+      if (o) { this.model.add(o); this.faceMarks.push(o); }
     }
     this.render();
   }

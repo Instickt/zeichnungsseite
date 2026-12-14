@@ -46,6 +46,8 @@ export type BaseSpec =
       steps: { side: "top" | "bottom"; ri: number; ro: number; depth: number }[];
       holes: HoleSpec[];
     }
+  /** eigenständiges 3D-Teil: Grundkörper aus der Grundskizze des 3D-CAD (nichts aus 2D) */
+  | { kind: "solid" }
   | { kind: "missing" };
 
 export type CornerSpec = { type: "chamfer" | "radius"; size: number } | null;
@@ -223,6 +225,7 @@ export function baseSummary(spec: BaseSpec): string {
   }
   if (spec.kind === "shaft") return `Welle L ${f(spec.length)} mm, größter Ø ${f(spec.maxR * 2)} mm`;
   if (spec.kind === "disc") return `Scheibe Ø ${f(spec.R * 2)} × ${f(spec.t)} mm, ${spec.holes.length} Bohrung(en)`;
+  if (spec.kind === "solid") return "Grundskizze im 3D-CAD";
   return "Angaben fehlen";
 }
 export { threadNominal };

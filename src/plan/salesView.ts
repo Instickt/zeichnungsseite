@@ -47,7 +47,7 @@ export function setupSalesDialog(env: Env): { open: () => void; dialog: HTMLDial
   document.body.append(dlg);
   const docSel = h("select", { id: "sl-doc", "aria-label": "Gespeichertes Dokument" });
   const btnNewOffer = h("button", { type: "button", id: "sl-new-angebot", text: "+ Angebot" });
-  const btnNewInv = h("button", { type: "button", id: "sl-new-rechnung", text: "+ Rechnung" });
+  const btnNewInv = h("button", { type: "button", id: "sl-new-rechnung", text: "+ Rechnung", title: "Neue Rechnung – übernimmt automatisch alle Daten aus dem Angebot" });
   const btnToInv = h("button", { type: "button", id: "sl-to-invoice", text: "Angebot → Rechnung" });
   const btnDel = h("button", { type: "button", id: "sl-delete", text: "Dokument löschen" });
   const btnPdf = h("button", { type: "button", id: "sl-pdf", class: "primary", text: "PDF speichern" });
@@ -82,16 +82,21 @@ export function setupSalesDialog(env: Env): { open: () => void; dialog: HTMLDial
     render();
   };
   btnNewOffer.addEventListener("click", () => create("angebot"));
-  btnNewInv.addEventListener("click", () => create("rechnung"));
-  btnToInv.addEventListener("click", () => {
-    if (!cur || cur.type !== "angebot") return;
-    cur = offerToInvoice(cur, company, docs, env.today());
+  /** Rechnung: übernimmt automatisch alles aus dem Angebot (gewähltes oder letztes Angebot dieses Projekts). */
+  const invoiceFromOffer = (offer: SalesDoc) => {
+    cur = offerToInvoice(offer, company, docs, env.today());
     docs.push(cur);
     persistDocs();
     tab = "dokument";
-    env.toast(`Rechnung ${cur.number} aus dem Angebot angelegt. Bitte Leistungsdatum eintragen.`);
+    env.toast(`Rechnung ${cur.number} mit allen Daten aus Angebot ${offer.number} angelegt – alles lässt sich anpassen. Bitte Leistungsdatum eintragen.`);
     render();
+  };
+  btnNewInv.addEventListener("click", () => {
+    const offer = cur?.type === "angebot" ? cur
+      : [...docs].reverse().find((d) => d.type === "angebot" && d.project === projectName()) ?? [...docs].reverse().find((d) => d.type === "angebot");
+    if (offer) invoiceFromOffer(offer); else create("rechnung");
   });
+  btnToInv.addEventListener("click", () => { if (cur?.type === "angebot") invoiceFromOffer(cur); });
   btnDel.addEventListener("click", () => {
     if (!cur) return;
     if (!confirmDelete.checked) { env.toast("Zum Löschen zuerst „wirklich löschen“ anhaken."); return; }
@@ -106,7 +111,7 @@ export function setupSalesDialog(env: Env): { open: () => void; dialog: HTMLDial
   btnPdf.addEventListener("click", () => {
     if (!cur) return;
     try {
-      const r = salesPdf(cur, company, docs, env.watermark(), true);
+      const r = salesPdf(cur, company, docs, true);
       const url = URL.createObjectURL(new Blob([r.bytes.slice().buffer as ArrayBuffer], { type: "application/pdf" }));
       const a = h("a", { href: url, download: r.filename });
       document.body.append(a); a.click(); a.remove();
@@ -326,11 +331,11 @@ export function setupSalesDialog(env: Env): { open: () => void; dialog: HTMLDial
     pvTimer = window.setTimeout(() => {
       if (!cur || !dlg.open) return;
       try {
-        const r = salesPdf(cur, company, docs, env.watermark(), false);
+        const r = salesPdf(cur, company, docs, false);
         if (previewUrl) URL.revokeObjectURL(previewUrl);
         previewUrl = URL.createObjectURL(new Blob([r.bytes.slice().buffer as ArrayBuffer], { type: "application/pdf" }));
         frame.src = previewUrl + "#toolbar=0&view=FitH";
-      } catch { /* Vorschau ohne Wasserzeichen nicht möglich */ }
+      } catch { /* Vorschau nicht möglich */ }
     }, 350);
   }
 

@@ -5,10 +5,9 @@
  * - Positionen kommen auf Wunsch aus der Stückliste; Preise werden NIE erfunden: fehlt ein Preis,
  *   bleibt er „offen“ und der Export ist gesperrt.
  * - Pflichtangaben nach § 14 Abs. 4 UStG werden geprüft (Rechnung). Das ist eine Hilfe, keine Rechtsberatung.
+ * - Auf Wunsch des Betreibers ohne Betreiber-Wasserzeichen (es ist das Geschäftspapier des Nutzers).
  */
 import { jsPDF } from "jspdf";
-import { drawWatermarkOnPdf, verifyPdfWatermark } from "../exporter";
-import { WatermarkError, placeWatermark, type Watermark } from "../watermark";
 import { computeBom } from "./bom";
 import type { PlanProject } from "./model";
 
@@ -264,20 +263,16 @@ export function saveDocs(docs: SalesDoc[], s: Storage = localStorage): string | 
 const hex = (c: string): [number, number, number] => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
 
 /** PDF erzeugen (A4 hoch, Anschriftfeld nach DIN 5008). Mit `strict` wird bei fehlenden Pflichtangaben abgebrochen. */
-export function salesPdf(d: SalesDoc, c: Company, docs: SalesDoc[], wm: Watermark | null, strict = true): { bytes: Uint8Array; filename: string } {
-  if (!wm) throw new WatermarkError("Export nicht möglich: Das Wasserzeichen des Betreibers ist nicht geladen. Bitte Seite neu laden.");
+export function salesPdf(d: SalesDoc, c: Company, docs: SalesDoc[], strict = true): { bytes: Uint8Array; filename: string } {
   const problems = checkDoc(d, c, docs).filter((x) => x.level === "fehlt");
   if (strict && problems.length) throw new Error(`Es fehlen noch Angaben: ${problems.map((p) => p.text).join("; ")}.`);
-  const W = 210, H = 297, L = 25, R = W - 20;
+  const W = 210, L = 25, R = W - 20;
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4", compress: false });
   doc.setProperties({ title: `${DOC_LABEL[d.type]} ${d.number}`, creator: "bkbCAD X", author: c.name });
   const acc = hex(c.accent);
   const t = totals(d, c);
-  // Bereich des Betreiber-Wasserzeichens frei halten
-  const wr = placeWatermark(W, H, wm);
-  const wmBottom = wr.y > H / 2;
-  const footerY = wmBottom ? Math.min(272, wr.y - 16) : 272;
-  const topShift = !wmBottom && wr.y + wr.h > 12 ? Math.max(0, wr.y + wr.h - 8) : 0;
+  const footerY = 272;
+  const topShift = 0;
   const contentBottom = footerY - 8;
   let page = 0;
 
@@ -305,7 +300,6 @@ export function salesPdf(d: SalesDoc, c: Company, docs: SalesDoc[], wm: Watermar
     if (c.style === "balken") { doc.setFillColor(...acc); doc.rect(0, 0, W, 6 + topShift, "F"); }
     else { doc.setDrawColor(...acc); doc.setLineWidth(0.8); doc.line(L, 10 + topShift, R, 10 + topShift); }
     footer();
-    drawWatermarkOnPdf(doc, W, H, wm);
     doc.setTextColor(0, 0, 0);
   };
 
@@ -434,8 +428,6 @@ export function salesPdf(d: SalesDoc, c: Company, docs: SalesDoc[], wm: Watermar
   para(d.outro);
 
   const bytes = new Uint8Array(doc.output("arraybuffer"));
-  const wmProblems = verifyPdfWatermark(bytes, wm);
-  if (wmProblems.length) throw new WatermarkError(`Export abgebrochen, das PDF wurde nicht gespeichert: ${wmProblems.join(" ")}`);
   const safe = (s: string) => s.replace(/[^A-Za-z0-9_-]+/g, "_").replace(/^_+|_+$/g, "");
   return { bytes, filename: `${DOC_LABEL[d.type]}_${safe(d.number) || "ohne-Nummer"}.pdf` };
 }

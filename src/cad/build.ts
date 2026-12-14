@@ -31,10 +31,11 @@ function solidCount(s: Shape3D): number {
 }
 
 /** Skizzenkörper: Elemente der Skizze auf der Fläche, als Prisma nach außen (Aufsetzen) oder innen (Ausschneiden). */
-function sketchSolid(f: SketchFeature, v: (e: string) => number, box: Box3, kind: "plate" | "disc" | "shaft" | "missing", ref: { x: number; y: number }, bodyBox: Box3): Shape3D {
-  if (!f.shapes.length) throw new Error("Die Skizze ist leer – Rechteck oder Kreis hinzufügen.");
+/** Elemente einer Skizze (Rechtecke, Kreise) zu einer gemeinsamen Zeichnung vereinigen. */
+function shapesDrawing(shapes: SketchFeature["shapes"], v: (e: string) => number): Drawing {
+  if (!shapes.length) throw new Error("Die Skizze ist leer – Rechteck oder Kreis hinzufügen.");
   let dr: Drawing | null = null;
-  f.shapes.forEach((sh, i) => {
+  shapes.forEach((sh, i) => {
     const x = v(sh.x), y = v(sh.y);
     let d: Drawing;
     if (sh.kind === "circle") {
@@ -49,6 +50,11 @@ function sketchSolid(f: SketchFeature, v: (e: string) => number, box: Box3, kind
     }
     dr = dr ? dr.fuse(d) : d;
   });
+  return dr as unknown as Drawing;
+}
+
+function sketchSolid(f: SketchFeature, v: (e: string) => number, box: Box3, kind: "plate" | "disc" | "shaft" | "solid" | "missing", ref: { x: number; y: number }, bodyBox: Box3): Shape3D {
+  const dr = shapesDrawing(f.shapes, v);
   const fr = faceFrame(f.face, v(f.level || "0"), box, kind, ref);
   const [[a0, b0, c0], [a1, b1, c1]] = bodyBox;
   const span = Math.hypot(a1 - a0, b1 - b0, c1 - c0) + 2 * BIG;
@@ -141,6 +147,17 @@ function prism(points: { x: number; y: number }[], corners: ({ type: "chamfer" |
 /** Grundkörper aus der 2D-Beschreibung. Wirft bei unlösbaren Fehlern; Teilfehler als Warnungen. */
 export function buildBase(spec: BaseSpec, f: Extract<Feature3D, { type: "base" }>, vars: Record<string, number>, warnings: string[]): { shape: Shape3D; zTop: number; zBottom: number } {
   if (spec.kind === "missing") throw new Error("Angaben für den Grundkörper fehlen");
+  if (spec.kind === "solid") {
+    const v = (e: string) => evalExpr(e, vars);
+    if (!(f.height ?? "").trim()) throw new ExprError("Höhe des Grundkörpers fehlt");
+    const t = v(f.height!);
+    if (!(t > 0)) throw new ExprError("Höhe muss größer als 0 sein");
+    const dr = shapesDrawing(f.shapes ?? [], v);
+    const zBottom = f.direction === "up" ? 0 : f.direction === "down" ? -t : -t / 2;
+    const shape = (dr.sketchOnPlane("XY", zBottom) as unknown as { extrude(h: number): Shape3D }).extrude(t);
+    if (solidCount(shape) > 1) warnings.push("Die Elemente der Grundskizze berühren sich nicht – es entstehen getrennte Körper.");
+    return { shape, zTop: zBottom + t, zBottom };
+  }
   if (spec.kind === "plate") {
     const t = spec.t;
     const zBottom = f.direction === "up" ? 0 : f.direction === "down" ? -t : -t / 2;

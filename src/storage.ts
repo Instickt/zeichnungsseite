@@ -59,7 +59,7 @@ export function parseModel3D(raw: unknown): Model3D | null {
   return { ...(src ? { source: src } : {}), features, parameters, material: { name: str(mat.name), density: isNum(mat.density) && mat.density > 0 ? mat.density : null } };
 }
 
-const BASE_KINDS = ["plate", "shaft", "disc", "missing"];
+const BASE_KINDS = ["plate", "shaft", "disc", "solid", "missing"];
 /** Übernommene 2D-Grundform: nur Zahlen, Zeichenketten und Listen/Objekte daraus (keine Funktionen, begrenzte Größe). */
 function parseSource(raw: unknown): BaseSource | null {
   if (!isObj(raw) || !isObj(raw.spec) || !BASE_KINDS.includes(raw.spec.kind as string)) return null;

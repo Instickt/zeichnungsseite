@@ -13,7 +13,7 @@ import { autosave, clearAutosave, loadAutosave, parseHistory, parseProject, proj
 import type { Workspace3D } from "./cad/ws3d";
 import type { DisplayMode, ViewName } from "./cad/viewer";
 import type { Feature3D } from "./cad/model3d";
-import { views3dStore, wants3DViews } from "./cad/views3d";
+import { views3dStore } from "./cad/views3d";
 import { emptyProject, makeShaftSegment } from "./model";
 import { placeSegments } from "./shaft";
 import { discSection, sectionOffset } from "./disc";
@@ -247,7 +247,7 @@ const sheetDialog = new SheetDialog({
   editor,
   watermarkSvg: (sheet) => (watermark ? watermarkSvg(sheet.width, sheet.height, watermark) : ""),
 });
-$("btn-sheet").addEventListener("click", () => sheetDialog.open());
+$("btn-sheet").addEventListener("click", () => sheetDialog.open("2d"));
 
 const exportHost = $("export-buttons");
 const exportMsg = $("export-msg");
@@ -540,7 +540,7 @@ function get3D(): Promise<Workspace3D> {
     editor, toast, download, saveBkbcadx,
     getWatermark: () => watermark,
     show2D: () => $("tab-start").click(),
-    showSheet: () => { $("tab-start").click(); sheetDialog.open(); },
+    showSheet: () => sheetDialog.open("3d"),
   }))).catch((e) => {
     ws3dLoading = null;
     toast("Der 3D-Bereich konnte nicht geladen werden. Bitte Seite neu laden.", "error");
@@ -556,22 +556,17 @@ for (const t of document.querySelectorAll<HTMLButtonElement>("[data-ribbon]")) {
     updateChrome();
   });
 }
-$("btn-3d-open").addEventListener("click", () => $("tab-3d").click());
 // oben in der Leiste: 2D-Zeichnung und 3D-CAD als eigene Bereiche
 $("area-2d").addEventListener("click", (e) => { e.preventDefault(); if (ws3d?.isOpen || document.body.classList.contains("mode-3d")) $("tab-start").click(); updateChrome(); });
 $("area-3d").addEventListener("click", (e) => { e.preventDefault(); if ($("tab-3d").getAttribute("aria-selected") !== "true") $("tab-3d").click(); });
 // Aufruf mit #3d (z. B. aus der Leitungsplanung): nach dem Aufbau der Oberfläche ins 3D-CAD
 if (START_3D) setTimeout(() => { $("tab-3d").click(); startDone = true; }, 0);
-$("btn-3d-to2d").addEventListener("click", () => $("tab-start").click());
+$("btn-3d-new").addEventListener("click", () => { if (editor.project.model3d) editor.commit("Neues 3D-Teil", (p) => { delete p.model3d; }); });
 $("btn-3d-body").addEventListener("click", with3D((w) => w.showBody()));
 $("btn-3d-measure").addEventListener("click", with3D((w) => w.toggleMeasure()));
 $("btn-3d-fit").addEventListener("click", with3D((w) => w.fit()));
 $("btn-3d-export").addEventListener("click", with3D((w) => w.openExport()));
-$("btn-3d-sheet").addEventListener("click", () => {
-  if (!editor.project.model3d) return;
-  if (editor.project.sheet.views !== "3d") editor.commit("Zeichnung: Ansichten aus 3D", (p) => { p.sheet.views = "3d"; });
-  sheetDialog.open();
-});
+$("btn-3d-sheet").addEventListener("click", () => { if (editor.project.model3d) sheetDialog.open("3d"); });
 $("btn-3d-save").addEventListener("click", saveBkbcadx);
 $("w3-export-close").addEventListener("click", () => $<HTMLDialogElement>("w3-export").close());
 for (const b of document.querySelectorAll<HTMLButtonElement>("[data-add3d]")) b.addEventListener("click", with3D((w) => w.addFeature(b.dataset.add3d as Exclude<Feature3D["type"], "base">)));
@@ -602,10 +597,6 @@ function update3DButtons() {
   for (const id of ["btn-3d-export", "btn-3d-measure", "btn-3d-body", "btn-3d-sheet"]) $<HTMLButtonElement>(id).disabled = !has;
 }
 editor.subscribe(update3DButtons);
-// Zeichnung mit Ansichten aus 3D gewählt: 3D-Teil im Hintergrund laden
-const ensure3D = () => { if (!ws3d && wants3DViews(editor.project)) void get3D(); };
-editor.subscribe(ensure3D);
-ensure3D();
 views3dStore.subscribe(() => { canvas.render(); if (sheetDialog.dialog.open) sheetDialog.render(); });
 update3DButtons();
 window.addEventListener("keydown", (ev) => {
@@ -613,6 +604,7 @@ window.addEventListener("keydown", (ev) => {
   if ((ev.target as HTMLElement).matches("input, select, textarea")) return;
   const views: Record<string, ViewName> = { "1": "front", "3": "right", "7": "top", "0": "iso" };
   if (ev.key.toLowerCase() === "f") { ev.preventDefault(); ws3d.fit(); }
+  else if (ev.key.toLowerCase() === "m") { ev.preventDefault(); ws3d.toggleMeasure(); }
   else if (views[ev.key]) { ev.preventDefault(); ws3d.setView(views[ev.key]); }
   else if (ev.key === "Escape") ws3d.showBody();
 }, true);

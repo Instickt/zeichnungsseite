@@ -1,5 +1,6 @@
-// Browser-Prüfung Schritt 37: 2D und 3D laufen getrennt; die Zeichnung hat gemeinsame Einstellungen
-// und zeigt wahlweise Ansichten aus 2D oder aus dem 3D-Modell.
+// Browser-Prüfung Schritt 37: 2D und 3D laufen getrennt. Ein 3D-Teil entsteht nur im 3D-CAD
+// (Grundskizze + Höhe), die Zeichnung des 3D-Teils kommt immer aus dem 3D-Teil und wird automatisch
+// ergänzt. Gemeinsam sind nur Blatt- und Schriftfeld-Einstellungen.
 import { launch, openApp, reporter } from "./helpers.mjs";
 import { readFileSync, mkdirSync } from "node:fs";
 mkdirSync("test-results/exports", { recursive: true });
@@ -15,80 +16,137 @@ const setField = async (sel, value) => { await page.fill(sel, value); await page
 const props = async () => { await idle(); return page.evaluate(() => window.__app.ws3d.last?.props ?? null); };
 const close = (a, b, t) => Math.abs(a - b) <= t;
 const sheetText = () => page.evaluate(() => document.querySelector("#sheet-preview svg")?.textContent ?? "");
+const model = () => page.evaluate(() => JSON.parse(JSON.stringify(window.__app.editor.project.model3d ?? null)));
+const twoD = () => page.evaluate(() => { const p = JSON.parse(JSON.stringify(window.__app.editor.project)); delete p.model3d; delete p.meta; delete p.sheet; return JSON.stringify(p); });
 const PI = Math.PI;
-const v1 = 200 * 100 * 15 - 4 * PI * 25 * 15 - 4 * (25 - PI * 25 / 4) * 15;
 
+// 2D-Zeichnung offen (Grundplatte) – im 2D-Bereich gibt es keinen Weg ins 3D-Modell
 await page.setInputFiles("#file-open", FIX + "grundplatte.zeichnung.json");
-await page.click("#tab-3d");
+await page.waitForTimeout(200);
+R.check("2D-Bereich: keine 3D-Befehle sichtbar", !(await page.isVisible("#tab-3d")) && (await page.locator("#btn-3d-open").count()) === 0);
+R.check("2D-Bereich: keine 3D-Kanten in der Zeichenfläche", await page.evaluate(() => !document.querySelector("[data-testid=m3d-overlay]")));
+
+// ---------- Neues 3D-Teil im 3D-CAD ----------
+await page.click("#area-3d");
+await page.waitForFunction(() => window.__app.ws3d?.isOpen);
 await page.waitForSelector("#w3-create");
 await idle();
+R.check("3D-CAD: „Neues 3D-Teil“ mit leerer Grundskizze, nichts aus der 2D-Zeichnung übernommen",
+  (await page.textContent("#w3-props")).includes("Neues 3D-Teil") && (await model()) === null && (await page.locator("#w3-sk0-x").count()) === 0);
+R.check("Grundebene mit Raster sichtbar, Rechteck-Werkzeug aktiv", await page.isVisible("#w3-sksvg") && (await page.locator("#w3-sksvg .w3-skgrid").count()) > 0 && (await page.getAttribute("#w3-sk-rect", "aria-pressed")) === "true");
 await page.click("#w3-create");
 await idle();
-R.check("3D-Modell merkt sich die übernommene 2D-Grundform", await page.evaluate(() => !!window.__app.editor.project.model3d.source));
+R.check("Erstellen ohne Skizze/Höhe: nichts erfunden, kein 3D-Teil angelegt", (await model()) === null && await page.isVisible("#w3-missing"));
+
+// Rechteck auf der Grundebene ziehen, Maße danach genau eintragen
+const toScreen = (u, v) => page.evaluate(([u, v]) => { const s = document.querySelector("#w3-sksvg"); const p = new DOMPoint(u, -v).matrixTransform(s.getScreenCTM()); return { x: p.x, y: p.y }; }, [u, v]);
+const a = await toScreen(10, 10), b = await toScreen(60, 40);
+await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(b.x, b.y, { steps: 6 }); await page.mouse.up();
+await idle();
+R.check("Rechteck gezogen: Felder für Lage und Größe gefüllt", (await page.inputValue("#w3-sk0-w")) !== "" && (await page.inputValue("#w3-sk0-h")) !== "");
+for (const [k, val] of [["x", "60"], ["y", "40"], ["w", "120"], ["h", "80"], ["r", "0"]]) await setField(`#w3-sk0-${k}`, val);
+const st = await page.evaluate(() => window.__app.ws3d.last?.status ?? []);
+R.check("Höhe fehlt: Hinweis statt erfundener Höhe", st[0]?.ok === false && /Höhe/.test(st[0].message) && await page.isVisible("#w3-missing"), st[0]?.message);
+await setField("#w3-height", "20");
+let P = await props();
+R.check("Vorschau: Quader 120 × 80 × 20 exakt", P && close(P.volume, 120 * 80 * 20, 1e-6) && close(P.bbox[1][2] - P.bbox[0][2], 20, 1e-6), P && P.volume.toFixed(3));
+R.check("Noch nichts gespeichert, solange nicht bestätigt", (await model()) === null);
+await page.click("#w3-create");
+await idle();
+const m = await model();
+R.check("3D-Teil erstellt: Grundkörper aus eigener Skizze (nicht aus 2D)", m?.source?.spec?.kind === "solid" && m.features[0].mode === "sketch" && m.features[0].shapes.length === 1);
+R.check("Konstruktionsbaum mit Grundkörper", (await page.locator(".w3-node").count()) === 1);
+
+// Bolzen per Skizze auf der Oberseite
 await page.click("[data-add3d=sketch]");
 await idle();
 await page.click("#w3-sk-add-circle");
 await idle();
-await setField("#w3-sk0-x", "100");
-await setField("#w3-sk0-y", "50");
+await setField("#w3-sk0-x", "60");
+await setField("#w3-sk0-y", "40");
 await setField("#w3-sk0-d", "20");
 await setField("#w3-height", "30");
-let P = await props();
-R.check("Bolzen im 3D: Höhe 45", close(P.bbox[1][2], 45, 1e-4));
-
-// 2D bleibt unberührt: keine 3D-Kanten in der 2D-Ansicht
-await page.click("#tab-start");
-await page.waitForTimeout(300);
-R.check("2D-Ansicht zeigt nur die 2D-Konstruktion (keine 3D-Kanten)", await page.evaluate(() => !document.querySelector("[data-testid=m3d-overlay]")));
-
-// 2D ändern: 3D bleibt, bis man neu übernimmt
-await page.fill("#meta-thickness", "20");
-await page.press("#meta-thickness", "Enter");
-await page.click("#tab-3d");
 P = await props();
-R.check("Dicke in 2D auf 20: 3D-Modell bleibt unverändert (Höhe 45)", close(P.bbox[1][2], 45, 1e-4) && close(P.volume, v1 + PI * 100 * 30, 0.02));
+R.check("Bolzen Ø20 × 30 aufgesetzt: Höhe 50, Volumen exakt", close(P.bbox[1][2], 50, 1e-4) && close(P.volume, 120 * 80 * 20 + PI * 100 * 30, 0.02), P.volume.toFixed(3));
+
+// Grundskizze nachträglich im 3D ändern: Bolzen wandert mit
 await page.click(".w3-node >> nth=0");
 await idle();
-R.check("Hinweis: 2D wurde seit der Übernahme geändert", await page.isVisible("#w3-outdated") && await page.isEnabled("#w3-resync"));
-await page.click("#w3-resync");
+R.check("Grundkörper im 3D-CAD bearbeitbar (Höhe + Skizze), kein „aus 2D übernehmen“", await page.isVisible("#w3-height") && await page.isVisible("#w3-sk0-w") && (await page.locator("#w3-resync").count()) === 0);
+await setField("#w3-height", "25");
 P = await props();
-R.check("„Aus 2D neu übernehmen“: Dicke 20, Bolzen sitzt oben (Höhe 50)", close(P.bbox[1][2], 50, 1e-4) && close(P.volume, v1 / 15 * 20 + PI * 100 * 30, 0.02));
-R.check("danach kein Hinweis mehr, Knopf aus", !(await page.isVisible("#w3-outdated")) && !(await page.isEnabled("#w3-resync")));
-await page.keyboard.press("Control+z");
-P = await props();
-R.check("Rückgängig: wieder die alte Grundform (Höhe 45)", close(P.bbox[1][2], 45, 1e-4));
-await page.keyboard.press("Control+y");
-P = await props();
+R.check("Grundhöhe 20 → 25: Bolzen sitzt weiter oben auf (Höhe 55)", close(P.bbox[1][2], 55, 1e-4) && close(P.volume, 120 * 80 * 25 + PI * 100 * 30, 0.02));
 
-// Zeichnung aus dem 3D-Bereich: gleiche Einstellungen, Ansichten aus 3D
+// 2D ändern beeinflusst das 3D-Teil nicht
+await page.click("#area-2d");
+await page.fill("#meta-thickness", "40");
+await page.press("#meta-thickness", "Enter");
+await page.click("#area-3d");
+await page.waitForFunction(() => window.__app.ws3d?.isOpen);
+P = await props();
+R.check("Dicke in der 2D-Zeichnung geändert: 3D-Teil bleibt unverändert", close(P.bbox[1][2], 55, 1e-4));
+
+// ---------- Zeichnung aus dem 3D-Teil ----------
 await page.click("#btn-3d-sheet");
 await page.waitForFunction(() => (document.querySelector("#sheet-preview svg")?.textContent ?? "").includes("verdeckte Kanten gestrichelt"), null, { timeout: 60000 });
 let t = await sheetText();
-R.check("Zeichnung (aus 3D): Vorder-, Drauf-, Seitenansicht", t.includes("Vorderansicht") && t.includes("Draufsicht") && t.includes("Seitenansicht von links"));
-R.check("Zeichnung: Höhe mit Bolzen (50) bemaßt", /(^|[^\d,])50([^\d,]|$)/.test(t) && t.includes("200"));
-R.check("Zeichnung: Schritt mit Maßen gelistet (Kreis Ø20, Höhe 30)", t.includes("Kreis Ø20 bei 100 / 50") && t.includes("Höhe 30"));
-R.check("Zeichnung: Auswahl „Ansichten“ steht auf 3D", (await page.inputValue("#sel-views")) === "3d");
+R.check("Zeichnung (3D-CAD): Vorder-, Drauf-, Seitenansicht aus dem 3D-Teil", t.includes("Vorderansicht") && t.includes("Draufsicht") && t.includes("Seitenansicht von links"));
+R.check("Zeichnung: Außenmaße 120 und 55 bemaßt", /(^|[^\d,])120([^\d,]|$)/.test(t) && /(^|[^\d,])55([^\d,]|$)/.test(t));
+R.check("Zeichnung: Grundskizze mit Maßen gelistet (Rechteck 120 × 80, Höhe 25)", t.includes("Grundskizze Rechteck 120 × 80") && t.includes("Höhe 25") && t.includes("Grundform: Grundskizze des 3D-Teils"));
+R.check("Zeichnung: keine Auswahl „Ansichten aus 2D“ mehr", (await page.locator("#sel-views").count()) === 0);
+R.check("Zeichnung: Schriftfeld-Angaben direkt im 3D-CAD eintragbar", await page.isVisible("#sh3-title") && await page.isVisible("#sh3-material"));
+await page.fill("#sh3-title", "Lagerbock");
+await page.press("#sh3-title", "Tab");
+await page.waitForTimeout(300);
+t = await sheetText();
+R.check("Benennung erscheint im Schriftfeld", t.includes("Lagerbock"));
 const hidden = await page.evaluate(() => document.querySelectorAll("#sheet-preview svg polyline[stroke-dasharray]").length);
 R.check("Zeichnung: verdeckte Kanten gestrichelt vorhanden", hidden > 0, String(hidden));
 await page.selectOption("#sel-format", "A3");
-await page.waitForTimeout(200);
+await page.waitForTimeout(300);
 await page.locator("#sheet-preview").screenshot({ path: "test-results/step37-zeichnung.png" });
 const btn = page.locator("#export-buttons button", { hasText: "PDF" });
 const [dl] = await Promise.all([page.waitForEvent("download"), btn.first().click()]);
 await dl.saveAs("test-results/exports/zeichnung3d.pdf");
-R.check("PDF-Export der 3D-Zeichnung (Wasserzeichen wird beim Export geprüft)", readFileSync("test-results/exports/zeichnung3d.pdf").subarray(0, 5).toString() === "%PDF-");
-// auf 2D umschalten: gleiche Einstellungen (A3), Ansichten aus 2D
-await page.selectOption("#sel-views", "2d");
+R.check("PDF-Export der 3D-Zeichnung", readFileSync("test-results/exports/zeichnung3d.pdf").subarray(0, 5).toString() === "%PDF-");
+await page.click("#btn-sheet-close");
+
+// Zeichnung wird automatisch ergänzt: Bohrung im 3D -> neu im Blatt
+await page.click("[data-add3d=hole]");
+await idle();
+await setField("#w3-x", "20");
+await setField("#w3-y", "20");
+await setField("#w3-diameter", "10");
+await page.click("#btn-3d-sheet");
+await page.waitForFunction(() => (document.querySelector("#sheet-preview svg")?.textContent ?? "").includes("Ø10"), null, { timeout: 60000 }).catch(() => {});
+t = await sheetText();
+R.check("Neue Bohrung im 3D-Teil: Zeichnung automatisch ergänzt (Ø10)", t.includes("Ø10"));
+await page.click("#btn-sheet-close");
+
+// 2D-Zeichnung: eigenes Blatt (nur 2D), gleiche Blatteinstellungen und Schriftfeld
+await page.click("#area-2d");
+await page.click("#btn-sheet");
 await page.waitForTimeout(300);
 t = await sheetText();
-R.check("Ansichten aus 2D: ohne 3D-Ansichten, ohne Warnung", !t.includes("Ansichten aus dem 3D-Modell") && !t.includes("NICHT dargestellt"));
-R.check("Blattformat gilt für beide (A3 bleibt)", (await page.inputValue("#sel-format")) === "A3");
+R.check("Zeichnung aus 2D: keine 3D-Ansichten", !t.includes("verdeckte Kanten gestrichelt") && !t.includes("Abmessungen L × B × H"));
+R.check("Blattformat und Schriftfeld gelten für beide (A3, Lagerbock)", (await page.inputValue("#sel-format")) === "A3" && t.includes("Lagerbock"));
 await page.click("#btn-sheet-close");
-// 2D-Knopf öffnet dasselbe Blatt mit denselben Einstellungen
-await page.click("#tab-start");
-await page.click("#btn-sheet");
-R.check("Zeichnung aus 2D: dieselben Einstellungen (A3, Ansichten 2D)", (await page.inputValue("#sel-format")) === "A3" && (await page.inputValue("#sel-views")) === "2d");
-await page.click("#btn-sheet-close");
+
+// „Neues Teil“ im 3D-CAD: nur das 3D-Teil wird verworfen, die 2D-Zeichnung bleibt
+const before2d = await twoD();
+await page.click("#area-3d");
+await page.waitForFunction(() => window.__app.ws3d?.isOpen);
+await page.click("#btn-3d-new");
+await page.waitForSelector("#w3-create");
+await idle();
+R.check("„Neues Teil“: 3D-Teil verworfen, Assistent leer", (await model()) === null && (await page.inputValue("#w3-height")) === "");
+await page.click("#w3-create");
+await idle();
+R.check("Sofort „Erstellen“ ohne Angaben: kein Teil aus altem Stand", (await model()) === null);
+R.check("2D-Zeichnung bleibt unberührt", (await twoD()) === before2d);
+await page.keyboard.press("Control+z");
+await idle();
+R.check("Rückgängig: 3D-Teil wieder da", (await model())?.features?.length === 3);
 
 R.check("Keine JS-Fehler", errors.length === 0, errors.join(" | "));
 await browser.close();

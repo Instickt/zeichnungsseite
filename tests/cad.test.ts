@@ -420,3 +420,33 @@ describe("2D und 3D getrennt: übernommene Grundform", () => {
     expect(back.model3d?.source?.spec.kind).toBe("plate"); // neu aus 2D übernommen
   });
 });
+
+import { measureInfo } from "../src/cad/measure3d";
+import { measureDistanceBetween, measureShapeSurfaceProperties, getOC } from "replicad";
+describe("Messen am 3D-Teil", () => {
+  const m = (shape: any, ents: { kind: "edge" | "face"; id: number }[]) => measureInfo(shape, ents, getOC(), (a, b) => measureDistanceBetween(a as never, b as never), (s) => measureShapeSurfaceProperties(s as never) as never);
+  it("Bohrung: Zylinderfläche R5 / Ø10; Kreiskante; Ober- und Unterseite 15 mm parallel", () => {
+    const r = run(grundplatte(), emptyModel3D("extrude"));
+    const s: any = r.shape!;
+    const cyl = s.faces.find((f: any) => f.geomType === "CYLINDRE" && Math.abs(measureShapeSurfaceProperties(f).area - Math.PI * 10 * 15) < 1e-6);
+    const res1 = m(s, [{ kind: "face", id: cyl.hashCode }]);
+    expect(res1.items[0]!.type).toContain("Zylinder");
+    expect(res1.items[0]!.lines.find(([k]) => k === "Durchmesser")![1]).toBe("Ø 10 mm");
+    const planes = s.faces.filter((f: any) => f.geomType === "PLANE" && Math.abs(Math.abs(f.normalAt().z) - 1) < 1e-9);
+    const res2 = m(s, [{ kind: "face", id: planes[0].hashCode }, { kind: "face", id: planes[1].hashCode }]);
+    expect(res2.pair.find(([k]) => k === "Abstand der parallelen Ebenen")![1]).toBe("15 mm");
+    expect(res2.pair.find(([k]) => k === "Winkel zwischen den Flächen")![1]).toBe("0°");
+    const circ = s.edges.find((e: any) => e.geomType === "CIRCLE" && Math.abs(e.length - Math.PI * 10) < 1e-6);
+    const res3 = m(s, [{ kind: "edge", id: circ.hashCode }]);
+    expect(res3.items[0]!.lines[0]).toEqual(["Radius", "R 5 mm"]);
+    // Kante senkrecht zur Ebene: 90°
+    const vline = s.edges.find((e: any) => e.geomType === "LINE" && Math.abs(Math.abs(e.tangentAt(0.5).z) - 1) < 1e-9);
+    const res4 = m(s, [{ kind: "edge", id: vline.hashCode }, { kind: "face", id: planes[0].hashCode }]);
+    expect(res4.pair.find(([k]) => k === "Winkel Kante zu Fläche")![1]).toBe("90°");
+    // zwei Bohrungen: Achsabstand 170 (15 → 185)
+    const cyls = s.faces.filter((f: any) => f.geomType === "CYLINDRE" && Math.abs(measureShapeSurfaceProperties(f).area - Math.PI * 10 * 15) < 1e-6);
+    const pairs = cyls.flatMap((a: any) => cyls.map((b: any) => m(s, [{ kind: "face", id: a.hashCode }, { kind: "face", id: b.hashCode }]).pair.find(([k]: [string, string]) => k === "Achsabstand")?.[1]));
+    expect(pairs).toContain("170 mm");
+    expect(pairs).toContain("70 mm");
+  });
+});

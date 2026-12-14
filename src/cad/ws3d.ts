@@ -7,10 +7,10 @@
  */
 import type { Editor } from "../editor";
 import type { Project } from "../model";
-import { baseFromProject, baseOf, baseSummary, sourceOutdated, takeSource, thicknessOf, type BaseResult } from "./base";
+import { baseFromProject, baseOf, baseSummary, thicknessOf, type BaseResult } from "./base";
 import { CadClient } from "./client";
 import {
-  EDGE_SET_LABEL, FEATURE_LABEL, HOLE_FACE_LABEL, MATERIALS, SKETCH_FACE_LABEL, dependencies, emptyModel3D, evalExpr, faceFrame, makeEdgeRef, faceFromNormal, makeFeature, makeSketchShape,
+  EDGE_SET_LABEL, FEATURE_LABEL, HOLE_FACE_LABEL, MATERIALS, SKETCH_FACE_LABEL, dependencies, emptySolidModel, evalExpr, faceFrame, makeEdgeRef, faceFromNormal, makeFeature, makeSketchShape,
   type Box3, type EdgeSet, type Feature3D, type HoleFace, type Model3D, type SketchFace, type SketchFeature, type SketchShape,
 } from "./model3d";
 import type { FeatureStatus } from "./build";
@@ -19,6 +19,7 @@ import { STL_QUALITY } from "./mesh";
 import { VIEW_LABEL, Viewer3D, type DisplayMode, type EdgeData, type MeshData, type ViewName } from "./viewer";
 import type { Watermark } from "../watermark";
 import { views3dStore, viewsKey, wants3DViews, type Views3D } from "./views3d";
+import type { MeasureResult } from "./measure3d";
 
 export interface Ws3DEnv {
   editor: Editor;
@@ -77,7 +78,8 @@ export class Workspace3D {
   private timer = 0;
   private preview: Model3D | null = null;
   private fitNext = true;
-  private measure: { on: boolean; pts: [number, number, number][] } = { on: false, pts: [] };
+  /** Messen: bis zu zwei angetippte Elemente (Kante/Fläche) und das Ergebnis aus dem CAD-Kern */
+  private measure: { on: boolean; ents: { kind: "edge" | "face"; id: number; group?: number }[]; result: MeasureResult | null } = { on: false, ents: [], result: null };
   private pickedEdges: { group: number; point: [number, number, number] }[] = [];
   private pickedFace: { id: number; point: [number, number, number]; normal: [number, number, number] } | null = null;
   /** Zeichenwerkzeug in der Flächenskizze */
@@ -142,14 +144,15 @@ export class Workspace3D {
     const m = this.model;
     const p = this.env.editor.project;
     const key = viewsKey(p);
-    this.lastBase = this.preview ? baseFromProject(p) : baseOf(p);
+    const src = this.preview?.source;
+    this.lastBase = src ? { spec: src.spec, warnings: src.warnings, missing: src.missing } : this.preview ? baseFromProject(p) : baseOf(p);
     if (!m) { this.viewer?.setModel(null, null, false); this.render(); return; }
     this.building = true;
     this.busy.hidden = false;
     this.busy.textContent = this.last ? "Wird neu berechnet …" : "CAD-Kern wird geladen …";
     try {
       const builtin: Record<string, number> = {};
-      const th = this.preview ? p.meta.thickness : thicknessOf(p);
+      const th = this.preview ? this.preview.source?.thickness ?? null : thicknessOf(p);
       if (th) builtin.dicke = th;
       const r = await this.client.request<BuildReply>({ type: "build", model: JSON.parse(JSON.stringify(m)), spec: this.lastBase.spec, builtin, warnings: this.lastBase.warnings, missing: this.lastBase.missing, quality: { tolerance: 0.05, angular: 0.3 } });
       this.last = r;
@@ -158,6 +161,7 @@ export class Workspace3D {
       // neue Geometrie: angetippte Kanten gelten nicht mehr
       this.pickedEdges = [];
       if (this.selected === "edges") this.selected = null;
+      if (this.measure.on) this.measure = { ...this.measure, ents: [], result: null };
       if (r.mesh) this.fitNext = false;
       this.root.dataset.state = r.mesh ? "ok" : "empty";
       // Ansichten mit verdeckten Kanten für 2D-Ansicht und Zeichnung (nur wenn 3D-Schritte die Form ändern)
@@ -184,9 +188,9 @@ export class Workspace3D {
   /* ---------------- Assistent „3D-Modell erstellen“ ---------------- */
 
   private startWizard(): void {
-    const p = this.env.editor.project;
-    this.preview = emptyModel3D(p.part === "shaft" ? "revolve" : "extrude");
+    this.preview = emptySolidModel();
     this.selected = "wizard";
+    this.sketchTool = "rect";
   }
 
   private commitWizard(): void {
@@ -195,14 +199,23 @@ export class Workspace3D {
     if (!this.last?.mesh) { this.env.toast("Es gibt noch keinen gültigen Körper – bitte die fehlenden Angaben eintragen."); return; }
     this.preview = null;
     this.selected = m.features[0].id;
-    this.env.editor.commit("3D-Modell erstellen", (p) => { p.model3d = { source: takeSource(p), ...m }; });
-    this.env.toast("3D-Modell erstellt. Weitere Schritte über das Menüband „3D-Modell“ hinzufügen.");
+    this.sketchTool = null;
+    this.env.editor.commit("3D-Teil erstellen", (p) => { p.model3d = m; });
+    this.env.toast("3D-Teil erstellt. Weitere Schritte über das Menüband: Skizze auf einer Fläche, Bohrung, Radius, Fase …");
   }
 
   /* ---------------- Änderungen am Modell ---------------- */
 
   private change(label: string, fn: (m: Model3D, p: Project) => void): void {
     if (this.preview) { fn(this.preview, this.env.editor.project); this.render(); this.schedule(); return; }
+    // gleicher Wert noch einmal bestätigt (Enter + Verlassen des Felds): kein zusätzlicher Rückgängig-Schritt
+    const p0 = this.env.editor.project;
+    if (p0.model3d) {
+      const before = JSON.stringify(p0.model3d);
+      const probe = JSON.parse(before) as Model3D;
+      fn(probe, p0);
+      if (JSON.stringify(probe) === before && JSON.stringify(p0.model3d) === before) return;
+    }
     this.env.editor.commit(label, (p) => { if (p.model3d) fn(p.model3d, p); });
   }
 
@@ -230,23 +243,30 @@ export class Workspace3D {
     }
     this.selected = f.id;
     this.env.editor.commit(`${FEATURE_LABEL[type]} hinzufügen`, (p) => { p.model3d!.features.push(f); });
+    // Skizze: Teil so drehen, dass man senkrecht auf die Fläche schaut
+    if (f.type === "sketch") this.lookAtFace(f.face);
     setTimeout(() => (this.props.querySelector("input, select") as HTMLElement | null)?.focus(), 0);
+  }
+
+  /** Senkrecht auf eine Skizzenfläche schauen (Teil wird entsprechend gedreht). */
+  lookAtFace(face: SketchFace): void {
+    const view: Record<SketchFace, ViewName> = { top: "top", bottom: "bottom", front: "front", back: "back", left: "left", right: "right" };
+    this.viewer?.setView(view[face]);
+    this.viewer?.clearHover();
   }
 
   /* ---------------- Auswahl auf der 3D-Fläche ---------------- */
 
   private onPick(id: number | null, p: { x: number; y: number; z: number } | null, n: { x: number; y: number; z: number } | null): void {
     this.pickedFace = id !== null && p && n ? { id, point: [p.x, p.y, p.z], normal: [n.x, n.y, n.z] } : null;
-    if (this.measure.on && p) {
-      this.measure.pts.push([p.x, p.y, p.z]);
-      if (this.measure.pts.length > 2) this.measure.pts = this.measure.pts.slice(-1);
-    }
+    if (this.measure.on) { this.addMeasure(id === null ? null : { kind: "face", id }); return; }
     if (!this.measure.on && this.selected === "wizard") { /* im Assistenten bleibt der Assistent offen */ }
     else if (!this.measure.on) this.selected = id !== null ? "face" : null;
     this.render();
   }
 
   private onPickEdge(group: number, point: [number, number, number], add: boolean): void {
+    if (this.measure.on) { const id = this.viewer?.edgeIdOf(group); if (id !== null && id !== undefined) this.addMeasure({ kind: "edge", id, group }); return; }
     if (this.selected === "wizard") return;
     const i = this.pickedEdges.findIndex((e) => e.group === group);
     if (add) { if (i >= 0) this.pickedEdges.splice(i, 1); else this.pickedEdges.push({ group, point }); }
@@ -303,9 +323,8 @@ export class Workspace3D {
   }
 
   toggleMeasure(): void {
-    this.measure = { on: !this.measure.on, pts: [] };
-    if (this.viewer) this.viewer.edgePick = !this.measure.on;
-    if (this.measure.on) { this.pickedEdges = []; this.viewer?.setSelectedEdges([]); }
+    this.measure = { on: !this.measure.on, ents: [], result: null };
+    this.pickedEdges = []; this.viewer?.setSelectedEdges([]); this.viewer?.markFaces([]); this.viewer?.selectFace(null);
     document.getElementById("btn-3d-measure")?.setAttribute("aria-pressed", String(this.measure.on));
     this.selected = this.measure.on ? "measure" : null;
     this.render();
@@ -352,6 +371,8 @@ export class Workspace3D {
 
   /** Bereich der Skizzenfläche (Hüllquader des Grundkörpers) in Flächenkoordinaten. */
   private faceExtent(f: SketchFeature): { u0: number; u1: number; v0: number; v1: number } | null {
+    // Grundskizze des 3D-Teils: Grundebene ab dem Nullpunkt
+    if ((f as unknown as Feature3D).type === "base") return { u0: 0, u1: 100, v0: 0, v1: 60 };
     const fr = this.frameOf(f), box = this.last?.baseBox;
     if (!fr || !box) return null;
     let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
@@ -369,6 +390,7 @@ export class Workspace3D {
     out.push(h("p", { class: "help", text: f.face === "top" || f.face === "bottom" ? (part === "disc" ? "Lage ab der Mitte der Scheibe." : "Lage ab der linken vorderen Ecke des Teils (wie in der 2D-Skizze).") : part === "shaft" && (f.face === "left" || f.face === "right") ? "Stirnseite: Ursprung auf der Wellenachse." : "x waagrecht von links (aus Sicht vor der Fläche), y = Höhe ab der Unterseite." }));
     out.push(sel("face", "Fläche", f.face, Object.entries(SKETCH_FACE_LABEL) as [SketchFace, string][], (x, v) => {
       x.face = v;
+      this.lookAtFace(v as SketchFace);
       // automatisch vergebenen Namen mitziehen
       if (/^Skizze \d+ \(.*\)$/.test(x.name)) x.name = x.name.replace(/\(.*\)$/, `(${SKETCH_FACE_LABEL[v as SketchFace]})`);
     }));
@@ -381,7 +403,14 @@ export class Workspace3D {
       out.push(h("label", { class: "check" }, th, " durch den ganzen Körper"));
     }
     if (!(f.operation === "cut" && f.through)) out.push(ex("height", f.operation === "add" ? "Höhe" : "Tiefe", f.height, (x, v) => (x.height = v)));
-    out.push(h("h2", { text: "Skizze" }), this.sketchCanvas(f));
+    out.push(...this.shapeEditor(f));
+    return out;
+  }
+
+  /** Zeichenfläche und Elemente (Rechteck/Kreis mit Maßen) einer Skizze – auch für die Grundskizze des 3D-Teils. */
+  private shapeEditor(f: SketchFeature): Node[] {
+    const out: Node[] = [];
+    out.push(h("h2", { text: (f as unknown as Feature3D).type === "base" ? "Grundskizze" : "Skizze" }), this.sketchCanvas(f));
     // Elemente mit Maßen
     const counts = { rect: 0, circle: 0 };
     f.shapes.forEach((sh) => {
@@ -441,10 +470,18 @@ export class Workspace3D {
     const el = (tag: string, a: Record<string, string | number>) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(a)) e.setAttribute(k, String(v)); return e; };
     const sw = Math.max(u1 - u0, v1 - v0) / 300;
     // y nach oben: Koordinaten mit −v zeichnen
-    svg.append(el("rect", { x: ext.u0, y: -ext.v1, width: ext.u1 - ext.u0, height: ext.v1 - ext.v0, class: "w3-skface", "stroke-width": sw * 1.5 }));
+    const isBase = (f as unknown as Feature3D).type === "base";
+    if (!isBase) svg.append(el("rect", { x: ext.u0, y: -ext.v1, width: ext.u1 - ext.u0, height: ext.v1 - ext.v0, class: "w3-skface", "stroke-width": sw * 1.5 }));
+    else {
+      // Grundebene: Raster alle 10 mm
+      const g: string[] = [];
+      for (let x = Math.floor((u0 - pad) / 10) * 10; x <= u1 + pad; x += 10) g.push(`M${x} ${-(v1 + pad)}V${-(v0 - pad)}`);
+      for (let y = Math.floor((v0 - pad) / 10) * 10; y <= v1 + pad; y += 10) g.push(`M${u0 - pad} ${-y}H${u1 + pad}`);
+      svg.append(el("path", { d: g.join(""), class: "w3-skgrid", "stroke-width": sw * 0.6 }));
+    }
     svg.append(el("path", { d: `M${-pad / 2} 0H${pad / 2}M0 ${-pad / 2}V${pad / 2}`, class: "w3-skorigin", "stroke-width": sw }));
     const lab = el("text", { x: ext.u0, y: -ext.v1 - pad * 0.25, class: "w3-sklabel", "font-size": pad * 0.45 });
-    lab.textContent = `${SKETCH_FACE_LABEL[f.face]} ${fmt(ext.u1 - ext.u0)} × ${fmt(ext.v1 - ext.v0)} mm`;
+    lab.textContent = isBase ? "Grundebene (Raster 10 mm, Nullpunkt = Kreuz)" : `${SKETCH_FACE_LABEL[f.face]} ${fmt(ext.u1 - ext.u0)} × ${fmt(ext.v1 - ext.v0)} mm`;
     svg.append(lab);
     f.shapes.forEach((sh) => {
       const x = val(sh.x), y = val(sh.y);
@@ -589,7 +626,7 @@ export class Workspace3D {
   private summary(f: Feature3D): string {
     const v = (e: string) => { try { return fmt(evalExpr(e, this.last?.paramValues ?? {})); } catch { return e.trim() ? e : "?"; } };
     switch (f.type) {
-      case "base": return this.lastBase ? `${f.mode === "revolve" ? "Rotation" : "Extrusion"} · ${baseSummary(this.lastBase.spec)}` : "";
+      case "base": return f.mode === "sketch" ? `Grundskizze · ${(f.shapes ?? []).length} El. · Höhe ${f.height ? v(f.height) : "fehlt"}` : this.lastBase ? `${f.mode === "revolve" ? "Rotation" : "Extrusion"} · ${baseSummary(this.lastBase.spec)}` : "";
       case "fillet": return `R ${v(f.radius)} · ${EDGE_SET_LABEL[f.edges]}`;
       case "chamfer": return `${v(f.size)} × 45° · ${EDGE_SET_LABEL[f.edges]}`;
       case "hole": return `Ø ${v(f.diameter)} · ${f.depthType === "through" ? "durch" : `tief ${v(f.depth)}`}${f.thread ? ` · ${f.thread}` : ""} · ${HOLE_FACE_LABEL[f.face ?? "top"]}`;
@@ -605,7 +642,7 @@ export class Workspace3D {
     const m = this.model;
     const box: HTMLElement[] = [];
     const p = this.env.editor.project;
-    { const th = this.preview ? p.meta.thickness : thicknessOf(p); if (th) box.push(h("div", { class: "w3-param is-builtin" }, h("code", { text: "dicke" }), h("span", { text: `= ${fmt(th)} mm (aus 2D übernommen)` }))); }
+    { const th = this.preview ? this.preview.source?.thickness ?? null : thicknessOf(p); if (th) box.push(h("div", { class: "w3-param is-builtin" }, h("code", { text: "dicke" }), h("span", { text: `= ${fmt(th)} mm (aus 2D übernommen)` }))); }
     if (m && !this.preview) {
       m.parameters.forEach((q, i) => {
         const name = h("input", { id: `w3-pn-${i}`, value: q.name, "aria-label": "Name", autocomplete: "off" });
@@ -664,43 +701,28 @@ export class Workspace3D {
 
   /* --- Assistent --- */
   private wizardFields(): Node[] {
-    const p = this.env.editor.project;
-    const base = this.preview!.features[0] as Extract<Feature3D, { type: "base" }>;
-    const b = this.lastBase ?? baseFromProject(p);
-    const kind = p.part === "shaft" ? "Welle (abgestufter Rotationskörper)" : p.part === "disc" ? "Scheibe / Flansch" : "Platte bzw. geschlossene Kontur";
-    const out: Node[] = [h("h2", { text: "3D-Modell erstellen" }), h("p", { class: "help", text: `Erkannt: ${kind}.` })];
-    const method = h("select", { id: "w3-method" });
-    if (p.part === "shaft") method.append(new Option("Rotation um die Wellenachse (Mittellinie)", "revolve"));
-    else method.append(new Option("Extrusion (Kontur auf Materialstärke ziehen)", "extrude"));
-    out.push(field("Vorgeschlagene Modellierung", method));
-    if (p.part === "shaft") {
-      out.push(h("p", { class: "help", text: "Die Achse ist die Mittellinie der Welle (x-Achse). Aus den Durchmessern wird das Halbprofil abgeleitet und um 360° gedreht – Durchmesser werden als Durchmesser übernommen." }));
-      const ang = h("input", { id: "w3-angle", value: base.angle, inputmode: "decimal" });
-      ang.addEventListener("change", () => { base.angle = ang.value; this.schedule(); });
-      out.push(field("Drehwinkel (°)", ang));
-    } else {
-      const t = h("input", { id: "w3-thickness", value: p.meta.thickness ? String(p.meta.thickness).replace(".", ",") : "", inputmode: "decimal", placeholder: "fehlt" });
-      t.addEventListener("change", () => {
-        const v = Number(t.value.replace(",", "."));
-        if (!(v > 0)) { this.env.toast("Materialstärke: bitte eine Zahl größer 0 in mm eintragen."); return; }
-        this.env.editor.commit(`Dicke = ${v} mm`, (pp) => { pp.meta.thickness = v; });
-      });
-      t.addEventListener("keydown", (e) => e.key === "Enter" && t.dispatchEvent(new Event("change")));
-      out.push(field("Materialstärke (mm)", t));
-      const dir = h("select", { id: "w3-direction" });
-      for (const [v, l] of [["up", "nach oben (Skizze = Unterseite)"], ["down", "nach unten (Skizze = Oberseite)"], ["symmetric", "symmetrisch zur Skizze"]]) dir.append(new Option(l, v));
-      dir.value = base.direction;
-      dir.addEventListener("change", () => { base.direction = dir.value as typeof base.direction; this.fitNext = true; this.schedule(); });
-      out.push(field("Richtung", dir));
-    }
-    if (b.missing.length) out.push(h("div", { class: "w3-missing", id: "w3-missing" }, h("strong", { text: "Es fehlen noch Angaben:" }), ...b.missing.map((x) => h("p", { text: x }))));
-    if (b.warnings.length) out.push(h("div", { class: "w3-warn" }, ...b.warnings.map((x) => h("p", { text: x }))));
-    out.push(h("p", { class: "help", text: "Durchgangsbohrungen, Senkungen, Nuten, Absätze, Fasen und Radien aus der 2D-Konstruktion werden übernommen. Nichts wird ergänzt: fehlt ein Maß, fehlt das Element (mit Hinweis)." }));
-    const ok = h("button", { type: "button", class: "btn-create", id: "w3-create", text: "3D-Modell erstellen" });
+    const m = this.preview!;
+    const base = m.features[0] as Extract<Feature3D, { type: "base" }>;
+    const st = this.statusOf(base.id);
+    const out: Node[] = [h("h2", { text: "Neues 3D-Teil" }),
+      h("p", { class: "help", text: "Das 3D-Teil entsteht ganz im 3D-CAD: Grundform als Skizze zeichnen (Rechteck oder Kreis ziehen bzw. mit Maßen anlegen), Höhe eintragen, erstellen. Danach weitere Skizzen auf Flächen, Bohrungen, Radien, Fasen … Die Zeichnung entsteht aus dem 3D-Teil." })];
+    const ex = (key: string, label: string, val: string, apply: (x: any, v: string) => void, unit = "mm") => {
+      const inp = h("input", { id: `w3-${key}`, value: val, inputmode: "decimal", autocomplete: "off", placeholder: "fehlt" });
+      inp.addEventListener("change", () => this.change(`${label} = ${inp.value}`, (mm) => apply(mm.features[0], inp.value)));
+      inp.addEventListener("keydown", (e) => e.key === "Enter" && inp.dispatchEvent(new Event("change")));
+      return field(`${label}${unit ? ` (${unit})` : ""}`, inp);
+    };
+    out.push(ex("height", "Höhe", base.height ?? "", (x, v) => (x.height = v)));
+    const dir = h("select", { id: "w3-direction" });
+    for (const [v, l] of [["up", "nach oben"], ["down", "nach unten"], ["symmetric", "symmetrisch zur Grundebene"]]) dir.append(new Option(l, v));
+    dir.value = base.direction;
+    dir.addEventListener("change", () => { base.direction = dir.value as typeof base.direction; this.fitNext = true; this.schedule(); });
+    out.push(field("Richtung", dir));
+    out.push(...this.shapeEditor(base as unknown as SketchFeature));
+    if (st && !st.ok) out.push(h("div", { class: "w3-missing", id: "w3-missing" }, h("strong", { text: "Noch nicht vollständig:" }), h("p", { text: st.message })));
+    const ok = h("button", { type: "button", class: "btn-create", id: "w3-create", text: "3D-Teil erstellen" });
     ok.addEventListener("click", () => this.commitWizard());
-    const cancel = h("button", { type: "button", id: "w3-cancel", text: "Abbrechen" });
-    cancel.addEventListener("click", () => { this.preview = null; this.env.show2D(); });
-    out.push(h("div", { class: "edge-actions" }, ok, cancel), h("p", { class: "help", text: this.last?.mesh ? "Vorschau: siehe 3D-Fläche." : "Vorschau erscheint, sobald alle Angaben da sind." }));
+    out.push(h("div", { class: "edge-actions" }, ok), h("p", { class: "help", text: this.last?.mesh ? "Vorschau: siehe 3D-Fläche." : "Vorschau erscheint, sobald Skizze und Höhe da sind." }));
     return out;
   }
 
@@ -732,21 +754,16 @@ export class Workspace3D {
     const edgeOpts: [EdgeSet, string][] = (f.type === "fillet" || f.type === "chamfer") && f.edges === "picked" ? [["picked", `angetippte Kanten (${f.picked?.length ?? 0})`], ...baseOpts] : baseOpts;
     switch (f.type) {
       case "base":
-        {
-          const src = p.model3d?.source;
-          const when = src?.at ? new Date(src.at).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }) : "";
-          out.push(h("p", { class: "help", text: `Grundform aus der 2D-Konstruktion übernommen${when ? ` am ${when}` : ""} (${this.lastBase ? baseSummary(this.lastBase.spec) : ""}). 2D und 3D laufen getrennt: Änderungen in 2D wirken hier erst, wenn du „Aus 2D neu übernehmen“ drückst.` }));
-          const outdated = sourceOutdated(p);
-          if (outdated) out.push(h("div", { class: "w3-warn", id: "w3-outdated" }, h("p", { text: "Die 2D-Konstruktion wurde seit der Übernahme geändert." })));
-          const rs = h("button", { type: "button", id: "w3-resync", text: "Aus 2D neu übernehmen" });
-          rs.disabled = !outdated;
-          rs.title = outdated ? "Grundform aus der aktuellen 2D-Konstruktion übernehmen (rückgängig machbar)" : "Die 2D-Konstruktion ist unverändert.";
-          rs.addEventListener("click", () => { this.fitNext = true; this.change("Grundform aus 2D neu übernommen", (mm, pp) => { mm.source = takeSource(pp); }); });
-          out.push(h("div", { class: "edge-actions" }, rs));
+        if (f.mode === "sketch") {
+          out.push(h("p", { class: "help", text: "Grundform des 3D-Teils. Maße hier ändern – alle weiteren Schritte und die Zeichnung passen sich an." }));
+          out.push(ex("height", "Höhe", f.height ?? "", (x, v) => (x.height = v)));
+          out.push(sel("direction", "Richtung", f.direction, [["up", "nach oben"], ["down", "nach unten"], ["symmetric", "symmetrisch"]], (x, v) => (x.direction = v)));
+          out.push(...this.shapeEditor(f as unknown as SketchFeature));
+        } else {
+          out.push(h("p", { class: "help", text: `Grundform (${this.lastBase ? baseSummary(this.lastBase.spec) : ""}), früher einmalig aus einer 2D-Konstruktion übernommen. Sie ist von der 2D-Zeichnung unabhängig.` }));
+          if (f.mode === "extrude") out.push(sel("direction", "Richtung", f.direction, [["up", "nach oben"], ["down", "nach unten"], ["symmetric", "symmetrisch"]], (x, v) => (x.direction = v)));
+          else out.push(ex("angle", "Drehwinkel", f.angle, (x, v) => (x.angle = v), "°"));
         }
-        if (f.mode === "extrude") out.push(sel("direction", "Richtung", f.direction, [["up", "nach oben"], ["down", "nach unten"], ["symmetric", "symmetrisch"]], (x, v) => (x.direction = v)));
-        else out.push(ex("angle", "Drehwinkel", f.angle, (x, v) => (x.angle = v), "°"));
-        { const b2 = h("button", { type: "button", id: "w3-to2d", text: "2D-Skizze bearbeiten" }); b2.addEventListener("click", () => this.env.show2D()); out.push(h("div", { class: "edge-actions" }, b2)); }
         break;
       case "fillet":
         out.push(ex("radius", "Radius", f.radius, (x, v) => (x.radius = v)), sel("edges", "Kanten", f.edges, edgeOpts, (x, v) => (x.edges = v)));
@@ -873,15 +890,42 @@ export class Workspace3D {
     return out;
   }
 
+  /** Element zum Messen hinzufügen (höchstens zwei; das dritte beginnt eine neue Messung). */
+  private addMeasure(e: { kind: "edge" | "face"; id: number; group?: number } | null): void {
+    const m = this.measure;
+    if (!e) m.ents = [];
+    else if (m.ents.some((x) => x.kind === e.kind && x.id === e.id)) m.ents = m.ents.filter((x) => !(x.kind === e.kind && x.id === e.id));
+    else m.ents = m.ents.length >= 2 ? [e] : [...m.ents, e];
+    m.result = null;
+    this.viewer?.setSelectedEdges(m.ents.filter((x) => x.kind === "edge").map((x) => x.group!));
+    this.viewer?.markFaces(m.ents.filter((x) => x.kind === "face").map((x) => x.id));
+    this.viewer?.selectFace(null);
+    this.selected = "measure";
+    this.render();
+    if (!m.ents.length) return;
+    const ents = m.ents.map(({ kind, id }) => ({ kind, id }));
+    void this.client.request<MeasureResult>({ type: "measure", entities: ents }).then((r) => {
+      if (this.measure.ents.length !== ents.length || this.measure.ents.some((x, i) => x.id !== ents[i].id)) return;
+      this.measure.result = r;
+      this.render();
+    }).catch((err) => this.env.toast(`Messen: ${err instanceof Error ? err.message : String(err)}`, "error"));
+  }
+
   private measureFields(): Node[] {
-    const out: Node[] = [h("h2", { text: "Abstand messen" }), h("p", { class: "help", text: "Zwei Punkte auf dem Körper antippen. Gemessen wird die gerade Strecke zwischen den angetippten Punkten auf der Darstellung (Genauigkeit der Darstellung ca. 0,05 mm)." })];
-    const pts = this.measure.pts;
-    pts.forEach((q, i) => out.push(h("p", { text: `Punkt ${i + 1}: ${q.map((x) => fmt(x)).join(" / ")} mm` })));
-    if (pts.length === 2) {
-      const [a, b] = pts;
-      const d = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
-      out.push(h("p", { class: "w3-result", id: "w3-distance", text: `Abstand: ${fmt(d, 3)} mm (Δx ${fmt(b[0] - a[0])}, Δy ${fmt(b[1] - a[1])}, Δz ${fmt(b[2] - a[2])})` }));
-    }
+    const out: Node[] = [h("h2", { text: "Messen" }), h("p", { class: "help", text: "Kanten, Radien oder Flächen antippen – ein Element zeigt seine Werte, zwei Elemente zusätzlich Abstand und Winkel. Gemessen wird exakt am Volumenkörper. Taste M oder Esc beendet." })];
+    const m = this.measure;
+    if (!m.ents.length) out.push(h("p", { class: "help", id: "w3-measure-empty", text: "Noch nichts gewählt." }));
+    const r = m.result;
+    m.ents.forEach((e, i) => {
+      const it = r?.items[i];
+      const box = h("div", { class: "w3-measure-item", "data-testid": `measure-item-${i}` });
+      box.append(h("h3", { text: `${i + 1}. ${it ? it.type : e.kind === "edge" ? "Kante" : "Fläche"}` }));
+      if (it) box.append(h("dl", {}, ...it.lines.flatMap(([k, v]) => [h("dt", { text: k }), h("dd", { text: v })])));
+      else box.append(h("p", { class: "help", text: r ? "Element nicht mehr vorhanden." : "wird berechnet …" }));
+      out.push(box);
+    });
+    if (r && r.pair.length) out.push(h("div", { class: "w3-measure-pair", id: "w3-measure-pair" }, h("h3", { text: "Zwischen 1 und 2" }), h("dl", {}, ...r.pair.flatMap(([k, v]) => [h("dt", { text: k }), h("dd", { text: v })]))));
+    if (m.ents.length) { const c = h("button", { type: "button", id: "w3-measure-clear", text: "Neu messen" }); c.addEventListener("click", () => this.addMeasure(null)); out.push(h("div", { class: "edge-actions" }, c)); }
     return out;
   }
 

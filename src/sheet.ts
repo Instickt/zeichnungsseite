@@ -21,7 +21,7 @@ import { edgeView, isoView } from "./views";
 import { plateSection } from "./plateSection";
 import { isHorizontal, isVertical, sectionLetter, symmetryMarks, viewDir } from "./refline";
 import { discIssues, discSection, discTopView, edgeText, holeCenters, holeCircleCallout, flatX, type DShape } from "./disc";
-import { featureLines, views3dStore, type Views3D } from "./cad/views3d";
+import { featureLines, sheetFrom3D, views3dStore, type Views3D } from "./cad/views3d";
 import { boreCalloutLines, coneLength, crossEdges, threadSpan, placeSegments, shaftComplete, shaftIssues, shaftLength, shaftMaxDiameter, shaftOutline } from "./shaft";
 
 export type LineKind = "thick" | "thin" | "center" | "frame" | "hidden";
@@ -94,7 +94,10 @@ export interface SheetResult {
 export function buildSheet(p: Project, today: string): SheetResult {
   const size = SHEET_SIZE[p.sheet.format];
   const prim: Primitive[] = [];
-  const status = drawingStatus(p);
+  // Zeichnung aus dem 3D-CAD: Ansichten des 3D-Teils (unabhängig von der 2D-Zeichnung)
+  const from3D = sheetFrom3D();
+  const v3 = from3D ? views3dStore.for(p) : null;
+  const status: DrawingStatus = from3D ? (v3 && p.meta.title.trim() && p.meta.material.trim() ? "draft" : "missing") : drawingStatus(p);
 
   // ---------- Rahmen ----------
   const fx = MARGIN.left, fy = MARGIN.top;
@@ -104,9 +107,7 @@ export function buildSheet(p: Project, today: string): SheetResult {
   // Zeichenbereich (über dem Schriftfeld, mit Platz für Maße)
   const area = { x: fx + 5, y: fy + 14, w: fw - 10, h: fh - TITLE_H - 19 };
 
-  // Ansichten aus dem 3D-Modell nur, wenn im Zeichnungsblatt so gewählt (2D und 3D laufen getrennt)
-  const v3 = p.sheet.views === "3d" ? views3dStore.for(p) : null;
-  const { scale, scaleFits } = v3 ? model3dViews(prim, p, area, v3) : p.part === "shaft" ? shaftViews(prim, p, area) : p.part === "disc" ? discViews(prim, p, area) : plateViews(prim, p, area);
+  const { scale, scaleFits } = v3 ? model3dViews(prim, p, area, v3) : from3D ? { scale: 1, scaleFits: true } : p.part === "shaft" ? shaftViews(prim, p, area) : p.part === "disc" ? discViews(prim, p, area) : plateViews(prim, p, area);
   if (!v3 && views3dStore.pending(p)) {
     prim.push({ t: "text", p: { x: area.x, y: area.y + area.h - 2 }, text: "Ansichten aus dem 3D-Modell werden berechnet …", size: 3, anchor: "start", color: "#b3261e" });
   }
@@ -124,7 +125,7 @@ export function buildSheet(p: Project, today: string): SheetResult {
   }
 
   // ---------- Schriftfeld ----------
-  titleBlock(prim, p, { x: fx + fw - TITLE_W, y: fy + fh - TITLE_H }, scale, status, today);
+  titleBlock(prim, p, { x: fx + fw - TITLE_W, y: fy + fh - TITLE_H }, scale, status, today, from3D ? v3 : undefined);
 
   // Hinweis unterhalb des Rahmens
   prim.push({ t: "text", p: { x: fx, y: size.h - 4 }, text: "Erstellt mit Zeichnungsseite. Darstellung an ISO 128 / ISO 129-1 angelehnt, nicht normgeprüft.", size: 2.2, anchor: "start", color: "#555555" });
@@ -179,7 +180,7 @@ function model3dViews(prim: Primitive[], p: Project, area: Area, v: Views3D): { 
   // Liste der 3D-Schritte mit ihren Maßen
   let y = area.y + area.h - tableH + 4;
   if (shown.length) {
-    prim.push({ t: "text", p: { x: area.x, y }, text: "Schritte des 3D-Modells (Maße in mm, Lage ab der jeweiligen Bezugsecke). Maße der Grundform: Ansichten aus der 2D-Konstruktion.", size: 2.8, anchor: "start", bold: true });
+    prim.push({ t: "text", p: { x: area.x, y }, text: `Schritte des 3D-Modells (Maße in mm, Lage ab der jeweiligen Bezugsecke). ${(p.model3d?.features[0] as { mode?: string } | undefined)?.mode === "sketch" ? "Grundform: Grundskizze des 3D-Teils." : "Grundform: aus der früheren 2D-Konstruktion übernommen (Maße siehe Ansichten)."}`, size: 2.8, anchor: "start", bold: true });
     for (const l of shown) { y += 3.4; prim.push({ t: "text", p: { x: area.x, y }, text: clip(l, 150), size: 2.5, anchor: "start" }); }
     if (lines.length > shown.length) { y += 3.4; prim.push({ t: "text", p: { x: area.x, y }, text: `… und ${lines.length - shown.length} weitere (siehe Projektdatei)`, size: 2.5, anchor: "start" }); }
   }
@@ -1008,7 +1009,7 @@ function holeCallout(prim: Primitive[], c: Point, r: number, lines: string[], ta
   });
 }
 
-function titleBlock(prim: Primitive[], p: Project, o: Point, scale: number, status: DrawingStatus, today: string): void {
+function titleBlock(prim: Primitive[], p: Project, o: Point, scale: number, status: DrawingStatus, today: string, v3?: Views3D | null): void {
   prim.push({ t: "rect", x: o.x, y: o.y, w: TITLE_W, h: TITLE_H, kind: "frame", fill: "#ffffff" });
   const row = TITLE_H / 4;
   const cols = [0, 60, 120, TITLE_W];
@@ -1026,7 +1027,10 @@ function titleBlock(prim: Primitive[], p: Project, o: Point, scale: number, stat
   prim.push({ t: "text", p: { x: o.x + 1.5, y: o.y + 2.6 }, text: "Benennung", size: 1.8, anchor: "start", color: "#555555" });
   prim.push({ t: "text", p: { x: o.x + 1.5, y: o.y + row - 1.4 }, text: clip(m.title || missing, 52), size: 4, anchor: "start", bold: true, color: m.title ? "#000000" : "#b3261e" });
   field(0, 1, "Werkstoff", m.material || missing, !m.material);
-  if (p.part === "shaft") {
+  if (v3 !== undefined) {
+    const b = v3?.bbox;
+    field(1, 1, "Abmessungen L × B × H", b ? `${fmtNum(b[1][0] - b[0][0])} × ${fmtNum(b[1][1] - b[0][1])} × ${fmtNum(b[1][2] - b[0][2])} mm` : missing, !b);
+  } else if (p.part === "shaft") {
     const L = shaftLength(p.shaft);
     field(1, 1, "Gesamtlänge", L !== null ? `${fmtNum(L)} mm` : missing, L === null);
   } else if (p.part === "disc") {
