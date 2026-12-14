@@ -43,6 +43,10 @@ export function parseModel3D(raw: unknown): Model3D | null {
       else if (k === "counterbore" && isObj(v)) out[k] = { diameter: str(v.diameter), depth: str(v.depth) };
       else if (k === "counterbore" && v === null) out[k] = null;
       else if (typeof v === "boolean") out[k] = v;
+      else if (k === "picked" && Array.isArray(v)) out[k] = v.filter(isObj).slice(0, 500).filter((r) => Array.isArray(r.at) && r.at.length === 3).map((r) => ({
+        kind: str(r.kind),
+        at: (r.at as unknown[]).map((a) => isObj(a) && isNum(a.frac) ? { frac: a.frac } : isObj(a) && isNum(a.off) ? { from: a.from === "max" ? "max" : "min", off: a.off } : { frac: 0 }),
+      }));
       else if (k === "shapes" && Array.isArray(v)) out[k] = v.filter(isObj).slice(0, 200).map((q) => ({ id: str(q.id) || newId("s"), kind: q.kind === "circle" ? "circle" : "rect", x: str(q.x), y: str(q.y), w: str(q.w), h: str(q.h), r: str(q.r, "0"), d: str(q.d) }));
     }
     return out as unknown as Feature3D;

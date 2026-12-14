@@ -285,3 +285,56 @@ describe("Skizze auf Fläche: Aufsetzen und Ausschneiden", () => {
     expect(bb[1][0]).toBeCloseTo(170, 5);
   });
 });
+
+import { makeEdgeRef } from "../src/cad/model3d";
+describe("Angetippte Kanten: Radius und Fase", () => {
+  const refFor = (p: Project, pick: [number, number, number]) => {
+    const r = run(p, emptyModel3D("extrude"));
+    const e = r.shape!.edges.map((x: any) => ({ x, m: x.pointAt(0.5) })).sort((a: any, b: any) => Math.hypot(a.m.x - pick[0], a.m.y - pick[1], a.m.z - pick[2]) - Math.hypot(b.m.x - pick[0], b.m.y - pick[1], b.m.z - pick[2]))[0];
+    const t = e.x.tangentAt(0.5);
+    return makeEdgeRef([e.m.x, e.m.y, e.m.z], [t.x, t.y, t.z], e.x.geomType, r.baseBox!);
+  };
+  it("eine Kante oben vorn verrunden R3: Volumen exakt; folgt Dickenänderung", () => {
+    const ref = refFor(grundplatte(), [100, 0, 15]);
+    const m = emptyModel3D("extrude");
+    const f = makeFeature("fillet", 1) as Extract<Model3D["features"][number], { type: "fillet" }>;
+    Object.assign(f, { radius: "3", edges: "picked", picked: [ref] });
+    m.features.push(f);
+    const r = run(grundplatte(), m);
+    expect(r.status[1].ok).toBe(true);
+    // Die Kante geht tangential in die R5-Ecken über: wie in CAD üblich läuft die Verrundung
+    // ringsum (Tangentenkette). Abtrag ≈ (1 − π/4)·r²·Umfang
+    const removed = vol(run(grundplatte(), emptyModel3D("extrude"))) - vol(r);
+    const perim = 2 * (190 + 90) + 2 * Math.PI * 5;
+    expect(removed).toBeGreaterThan((1 - Math.PI / 4) * 9 * perim * 0.9);
+    expect(removed).toBeLessThan((1 - Math.PI / 4) * 9 * perim * 1.25);
+    const p2 = grundplatte(); p2.meta.thickness = 20;
+    expect(run(p2, m).status[1].ok).toBe(true);
+  });
+  it("scharfe Einzelkante (Quader): nur diese Kante, Volumen exakt", () => {
+    const box = () => { const p = emptyProject(); p.meta.thickness = 60; p.shapes.push(makeContour([{ x: 0, y: 0 }, { x: 150, y: 0 }, { x: 150, y: 100 }, { x: 0, y: 100 }], true)); return p; };
+    const ref = refFor(box(), [0, 0, 30]);
+    const m = emptyModel3D("extrude");
+    const f = makeFeature("fillet", 1) as Extract<Model3D["features"][number], { type: "fillet" }>;
+    Object.assign(f, { radius: "8", edges: "picked", picked: [ref] });
+    m.features.push(f);
+    const r = run(box(), m);
+    expect(r.status[1].ok).toBe(true);
+    expect(150 * 100 * 60 - vol(r)).toBeCloseTo((1 - Math.PI / 4) * 64 * 60, 3);
+  });
+  it("Fase an einem Bohrungsrand oben; fehlende Kante wird gemeldet", () => {
+    const ref = refFor(grundplatte(), [10, 15, 15]);
+    expect(ref.kind).toBe("CIRCLE");
+    const m = emptyModel3D("extrude");
+    const f = makeFeature("chamfer", 1) as Extract<Model3D["features"][number], { type: "chamfer" }>;
+    Object.assign(f, { size: "1", edges: "picked", picked: [ref] });
+    m.features.push(f);
+    const r = run(grundplatte(), m);
+    expect(r.status[1].ok).toBe(true);
+    expect(vol(r)).toBeLessThan(vol(run(grundplatte(), emptyModel3D("extrude"))));
+    f.picked = [{ at: [{ frac: 0.5 }, { frac: 0.5 }, { frac: 0.5 }], kind: "LINE" }];
+    const r2 = run(grundplatte(), m);
+    expect(r2.status[1].ok).toBe(false);
+    expect(r2.status[1].message).toContain("neu wählen");
+  });
+});

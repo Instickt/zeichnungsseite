@@ -7,7 +7,7 @@
  */
 import { EdgeFinder, Plane, draw, drawCircle, drawRoundedRectangle, makeBox, makeCylinder, type Drawing, type Shape3D } from "replicad";
 import type { BaseSpec, HoleSpec } from "./base";
-import { EDGE_SET_LABEL, ExprError, evalExpr, evalParameters, faceFrame, SKETCH_FACE_LABEL, type Feature3D, type Model3D, type SketchFeature } from "./model3d";
+import { EDGE_SET_LABEL, ExprError, evalExpr, evalParameters, faceFrame, resolveEdgeRef, SKETCH_FACE_LABEL, type Feature3D, type Model3D, type SketchFeature } from "./model3d";
 
 type Box3 = [[number, number, number], [number, number, number]];
 export interface FeatureStatus { id: string; ok: boolean; message: string; warnings: string[] }
@@ -220,7 +220,12 @@ export function buildBase(spec: BaseSpec, f: Extract<Feature3D, { type: "base" }
  * Kanten für Verrundung/Fase auswählen. Gerade Kanten auf gekrümmten Flächen (Nahtlinien von Bohrungen,
  * tangentiale Übergänge an schon verrundeten Ecken) sind keine echten Körperkanten und werden ausgelassen.
  */
-function edgeFinder(set: string, zTop: number, zBottom: number, shape: Shape3D) {
+function edgeFinder(set: string, zTop: number, zBottom: number, shape: Shape3D, picked: [number, number, number][] = []) {
+  if (set === "picked") {
+    // angetippte Kanten: Kantenmitte stimmt mit dem gespeicherten Punkt überein
+    const hit = ({ element }: { element: any }) => { const m = element.pointAt(0.5); return picked.some((q) => Math.hypot(m.x - q[0], m.y - q[1], m.z - q[2]) < 0.01); };
+    return (e: any) => e.when(hit);
+  }
   const soft: any[] = [];
   for (const f of shape.faces) if (f.geomType !== "PLANE") for (const e of f.edges) if (e.geomType === "LINE") soft.push(e);
   const sharp = ({ element }: { element: any }) => !soft.some((x) => x.isSame(element));
@@ -298,10 +303,14 @@ export function buildModel(m: Model3D, spec: BaseSpec, builtin: Record<string, n
         if (f.type === "fillet" || f.type === "chamfer") {
           const val = v(f.type === "fillet" ? f.radius : f.size);
           if (!(val > 0)) throw new ExprError("Wert muss größer als 0 sein");
-          if (spec.kind === "shaft" && f.edges !== "all") throw new Error("Bei Rotationskörpern nur „alle Kanten“ möglich");
-          const finder = edgeFinder(f.edges, zTop, zBottom, shape);
+          if (spec.kind === "shaft" && f.edges !== "all" && f.edges !== "picked") throw new Error("Bei Rotationskörpern nur „alle Kanten“ möglich");
+          const pts = f.edges === "picked" && baseBox ? (f.picked ?? []).map((r) => resolveEdgeRef(r, baseBox!)) : [];
+          const finder = edgeFinder(f.edges, zTop, zBottom, shape, pts);
           const n = finder(new EdgeFinder()).find(shape).length;
-          if (n === 0) throw new Error(`Keine passenden scharfen Kanten (${EDGE_SET_LABEL[f.edges]}) – z. B. sind die Ecken schon verrundet.`);
+          if (f.edges === "picked") {
+            if (!pts.length) throw new Error("Noch keine Kanten gewählt – Kanten auf dem Teil antippen und übernehmen.");
+            if (n < pts.length) throw new Error(`${pts.length - n} von ${pts.length} angetippten Kanten gibt es nicht mehr (Teil geändert?). Bitte die Kanten neu wählen.`);
+          } else if (n === 0) throw new Error(`Keine passenden scharfen Kanten (${EDGE_SET_LABEL[f.edges]}) – z. B. sind die Ecken schon verrundet.`);
           info = `${EDGE_SET_LABEL[f.edges]} · ${n} ${n === 1 ? "Kante" : "Kanten"}`;
           next = f.type === "fillet" ? shape.fillet(val, finder) : shape.chamfer(val, finder);
         } else if (f.type === "hole" || f.type === "pocket") {

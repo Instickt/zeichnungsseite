@@ -10,7 +10,7 @@ import type { Project } from "../model";
 import { baseFromProject, baseSummary, type BaseResult } from "./base";
 import { CadClient } from "./client";
 import {
-  EDGE_SET_LABEL, FEATURE_LABEL, HOLE_FACE_LABEL, MATERIALS, SKETCH_FACE_LABEL, dependencies, emptyModel3D, evalExpr, faceFrame, faceFromNormal, makeFeature, makeSketchShape,
+  EDGE_SET_LABEL, FEATURE_LABEL, HOLE_FACE_LABEL, MATERIALS, SKETCH_FACE_LABEL, dependencies, emptyModel3D, evalExpr, faceFrame, makeEdgeRef, faceFromNormal, makeFeature, makeSketchShape,
   type Box3, type EdgeSet, type Feature3D, type HoleFace, type Model3D, type SketchFace, type SketchFeature, type SketchShape,
 } from "./model3d";
 import type { FeatureStatus } from "./build";
@@ -75,6 +75,7 @@ export class Workspace3D {
   private preview: Model3D | null = null;
   private fitNext = true;
   private measure: { on: boolean; pts: [number, number, number][] } = { on: false, pts: [] };
+  private pickedEdges: { group: number; point: [number, number, number] }[] = [];
   private pickedFace: { id: number; point: [number, number, number]; normal: [number, number, number] } | null = null;
   /** Zeichenwerkzeug in der Flächenskizze */
   private sketchTool: "rect" | "circle" | null = null;
@@ -110,6 +111,7 @@ export class Workspace3D {
     if (!this.viewer) {
       this.viewer = new Viewer3D(this.viewHost);
       this.viewer.onPickFace = (id, p, n) => this.onPick(id, p, n);
+      this.viewer.onPickEdge = (g, p, add) => this.onPickEdge(g, [p.x, p.y, p.z], add);
     }
     if (!this.env.editor.project.model3d) this.startWizard();
     this.fitNext = true;
@@ -148,6 +150,9 @@ export class Workspace3D {
       this.last = r;
       if (r.mesh) this.viewer?.setModel(r.mesh, r.edges, this.fitNext);
       else this.viewer?.setModel(null, null, false);
+      // neue Geometrie: angetippte Kanten gelten nicht mehr
+      this.pickedEdges = [];
+      if (this.selected === "edges") this.selected = null;
       if (r.mesh) this.fitNext = false;
       this.root.dataset.state = r.mesh ? "ok" : "empty";
       // Ansichten mit verdeckten Kanten für 2D-Ansicht und Zeichnung (nur wenn 3D-Schritte die Form ändern)
@@ -236,8 +241,66 @@ export class Workspace3D {
     this.render();
   }
 
+  private onPickEdge(group: number, point: [number, number, number], add: boolean): void {
+    if (this.selected === "wizard") return;
+    const i = this.pickedEdges.findIndex((e) => e.group === group);
+    if (add) { if (i >= 0) this.pickedEdges.splice(i, 1); else this.pickedEdges.push({ group, point }); }
+    else this.pickedEdges = [{ group, point }];
+    this.pickedFace = null;
+    this.viewer?.selectFace(null);
+    this.viewer?.setSelectedEdges(this.pickedEdges.map((e) => e.group));
+    this.selected = this.pickedEdges.length ? "edges" : null;
+    this.render();
+  }
+
+  clearEdges(): void {
+    this.pickedEdges = [];
+    this.viewer?.setSelectedEdges([]);
+    if (this.selected === "edges") this.selected = null;
+    this.render();
+  }
+
+  /** Verrundung/Fase auf die angetippten Kanten (gespeichert als Bezug zum Grundkörper). */
+  async edgeFeature(type: "fillet" | "chamfer", value: string): Promise<void> {
+    const m = this.env.editor.project.model3d, box = this.last?.baseBox;
+    if (!m || !box || !this.pickedEdges.length) return;
+    try { if (!(evalExpr(value, this.last?.paramValues ?? {}) > 0)) throw new Error(); }
+    catch { this.env.toast(`${type === "fillet" ? "Radius" : "Fasenbreite"}: bitte einen Wert größer 0 eintragen.`, "error"); return; }
+    const r = await this.client.request<{ edges: ({ mid: [number, number, number]; dir: [number, number, number]; kind: string } | null)[] }>({ type: "edges", points: this.pickedEdges.map((e) => e.point) });
+    if (r.edges.some((e) => !e)) { this.env.toast("Eine angetippte Kante wurde nicht gefunden. Bitte erneut antippen.", "error"); return; }
+    const refs = r.edges.map((e) => makeEdgeRef(e!.mid, e!.dir, e!.kind, box));
+    const n = m.features.filter((f) => f.type === type).length + 1;
+    const f = makeFeature(type, n) as Extract<Feature3D, { type: "fillet" | "chamfer" }>;
+    f.edges = "picked";
+    f.picked = refs;
+    if (f.type === "fillet") f.radius = value; else f.size = value;
+    this.selected = f.id;
+    this.env.editor.commit(`${FEATURE_LABEL[type]} an ${refs.length} ${refs.length === 1 ? "Kante" : "Kanten"}`, (p) => { p.model3d!.features.push(f); });
+  }
+
+  private edgeFields(): Node[] {
+    const n = this.pickedEdges.length;
+    const out: Node[] = [h("h2", { text: `${n} ${n === 1 ? "Kante" : "Kanten"} gewählt` }),
+      h("p", { class: "help", text: "Weitere Kanten mit Strg oder Umschalt + Antippen dazunehmen (oder wieder abwählen). Geht eine Kante tangential in eine Rundung über, läuft Radius bzw. Fase dort weiter – wie in CAD üblich." })];
+    const mk = (id: string, label: string, btnText: string, type: "fillet" | "chamfer") => {
+      const inp = h("input", { id, inputmode: "decimal", autocomplete: "off", placeholder: "fehlt" });
+      const b = h("button", { type: "button", class: "btn-create", id: `${id}-go`, text: btnText });
+      const go = () => void this.edgeFeature(type, inp.value.trim());
+      b.addEventListener("click", go);
+      inp.addEventListener("keydown", (e) => e.key === "Enter" && go());
+      return h("div", { class: "w3-edgerow" }, field(label, inp), b);
+    };
+    out.push(mk("w3-edge-r", "Radius (mm)", "Verrunden", "fillet"), mk("w3-edge-c", "Fase 45° (mm)", "Anfasen", "chamfer"));
+    const clr = h("button", { type: "button", id: "w3-edge-clear", text: "Auswahl aufheben" });
+    clr.addEventListener("click", () => this.clearEdges());
+    out.push(h("div", { class: "edge-actions" }, clr));
+    return out;
+  }
+
   toggleMeasure(): void {
     this.measure = { on: !this.measure.on, pts: [] };
+    if (this.viewer) this.viewer.edgePick = !this.measure.on;
+    if (this.measure.on) { this.pickedEdges = []; this.viewer?.setSelectedEdges([]); }
     document.getElementById("btn-3d-measure")?.setAttribute("aria-pressed", String(this.measure.on));
     this.selected = this.measure.on ? "measure" : null;
     this.render();
@@ -545,6 +608,7 @@ export class Workspace3D {
     const sec = h("section", { class: "panel-section" });
     if (this.selected === "wizard" && this.preview) sec.append(...this.wizardFields());
     else if (this.selected === "measure") sec.append(...this.measureFields());
+    else if (this.selected === "edges" && this.pickedEdges.length) sec.append(...this.edgeFields());
     else {
       const f = m?.features.find((x) => x.id === this.selected);
       if (f) sec.append(...this.featureFields(f));
@@ -621,7 +685,8 @@ export class Workspace3D {
       return field(label, s);
     };
     const p = this.env.editor.project;
-    const edgeOpts: [EdgeSet, string][] = p.part === "shaft" ? [["all", EDGE_SET_LABEL.all]] : (Object.entries(EDGE_SET_LABEL) as [EdgeSet, string][]);
+    const baseOpts: [EdgeSet, string][] = p.part === "shaft" ? [["all", EDGE_SET_LABEL.all]] : (Object.entries(EDGE_SET_LABEL) as [EdgeSet, string][]).filter(([k]) => k !== "picked");
+    const edgeOpts: [EdgeSet, string][] = (f.type === "fillet" || f.type === "chamfer") && f.edges === "picked" ? [["picked", `angetippte Kanten (${f.picked?.length ?? 0})`], ...baseOpts] : baseOpts;
     switch (f.type) {
       case "base":
         out.push(h("p", { class: "help", text: `Übernimmt die 2D-Konstruktion (${this.lastBase ? baseSummary(this.lastBase.spec) : ""}). Maße änderst du in der 2D-Skizze – das 3D-Modell und die Zeichnung folgen automatisch.` }));

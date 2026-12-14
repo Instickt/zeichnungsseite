@@ -14,13 +14,37 @@ import { newId } from "../model";
 
 export type Expr = string;
 
-export type EdgeSet = "vertical" | "top" | "bottom" | "all";
+export type EdgeSet = "vertical" | "top" | "bottom" | "all" | "picked";
 export const EDGE_SET_LABEL: Record<EdgeSet, string> = {
   vertical: "senkrechte Außenkanten",
   top: "Kanten der Oberseite",
   bottom: "Kanten der Unterseite",
   all: "alle Kanten",
+  picked: "angetippte Kanten",
 };
+
+/** Lage einer Koordinate bezogen auf den Hüllquader des Grundkörpers. */
+export type AxisRef = { from: "min" | "max"; off: number } | { frac: number };
+/**
+ * Angetippte Kante: Mittelpunkt der Kante, je Achse bezogen auf den Grundkörper. Läuft die Kante entlang
+ * einer Achse, wird dort der Anteil gespeichert (Kante wächst mit), sonst der Abstand zur nächsten Seite.
+ * So findet die Neuberechnung dieselbe Kante auch nach Maßänderungen wieder.
+ */
+export interface EdgeRef { at: [AxisRef, AxisRef, AxisRef]; kind: string }
+
+export function makeEdgeRef(mid: [number, number, number], dir: [number, number, number], kind: string, box: Box3): EdgeRef {
+  const at = [0, 1, 2].map((i): AxisRef => {
+    const lo = box[0][i], hi = box[1][i], span = hi - lo;
+    if (Math.abs(dir[i]) > 0.7 && span > 1e-9) return { frac: Math.round(((mid[i] - lo) / span) * 1e9) / 1e9 };
+    const d0 = mid[i] - lo, d1 = hi - mid[i];
+    return Math.abs(d0) <= Math.abs(d1) ? { from: "min", off: Math.round(d0 * 1e6) / 1e6 } : { from: "max", off: Math.round(d1 * 1e6) / 1e6 };
+  }) as [AxisRef, AxisRef, AxisRef];
+  return { at, kind };
+}
+
+export function resolveEdgeRef(r: EdgeRef, box: Box3): [number, number, number] {
+  return r.at.map((a, i) => ("frac" in a ? box[0][i] + a.frac * (box[1][i] - box[0][i]) : a.from === "min" ? box[0][i] + a.off : box[1][i] - a.off)) as [number, number, number];
+}
 
 interface FeatureBase {
   id: string;
@@ -39,8 +63,8 @@ export interface BaseFeature extends FeatureBase {
   /** Rotation: Winkel in Grad (Standard 360) */
   angle: Expr;
 }
-export interface FilletFeature extends FeatureBase { type: "fillet"; radius: Expr; edges: EdgeSet }
-export interface ChamferFeature extends FeatureBase { type: "chamfer"; size: Expr; edges: EdgeSet }
+export interface FilletFeature extends FeatureBase { type: "fillet"; radius: Expr; edges: EdgeSet; picked?: EdgeRef[] }
+export interface ChamferFeature extends FeatureBase { type: "chamfer"; size: Expr; edges: EdgeSet; picked?: EdgeRef[] }
 /** Bohrung senkrecht in die Oberseite; Lage ab linker unterer Ecke des Teils (Platte) bzw. Mitte (Scheibe). */
 export type HoleFace = "top" | "front" | "back" | "left" | "right";
 export const HOLE_FACE_LABEL: Record<HoleFace, string> = { top: "Oberseite", front: "Vorderseite", back: "Rückseite", left: "linke Seite", right: "rechte Seite" };

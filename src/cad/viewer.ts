@@ -5,6 +5,9 @@
  */
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
+import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
+import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 
 export type DisplayMode = "shaded-edges" | "shaded" | "wire" | "transparent" | "hidden";
 export type ViewName = "front" | "back" | "top" | "bottom" | "left" | "right" | "iso";
@@ -27,6 +30,14 @@ export class Viewer3D {
   private edgeObj: THREE.LineSegments | null = null;
   private hiddenEdgeObj: THREE.LineSegments | null = null;
   private highlight: THREE.Mesh | null = null;
+  private edgeGroups: EdgeData["edgeGroups"] = [];
+  private edgeLines: Float32Array | null = null;
+  private edgeHighlight: LineSegments2 | null = null;
+  /** gewählte Kanten (Index in edgeGroups) */
+  selectedEdges: number[] = [];
+  /** Kanten antippen erlaubt (aus beim Messen) */
+  edgePick = true;
+  onPickEdge: (group: number, point: THREE.Vector3, additive: boolean) => void = () => {};
   private grid: THREE.GridHelper;
   private axes: THREE.AxesHelper;
   private ground: THREE.Mesh;
@@ -89,6 +100,7 @@ export class Viewer3D {
     const r = this.host.getBoundingClientRect();
     const w = Math.max(1, r.width), h = Math.max(1, r.height);
     this.renderer.setSize(w, h, false);
+    if (this.edgeHighlight) (this.edgeHighlight.material as LineMaterial).resolution.set(w * this.renderer.getPixelRatio(), h * this.renderer.getPixelRatio());
     this.renderer.domElement.style.width = w + "px";
     this.renderer.domElement.style.height = h + "px";
     const half = this.camera.top;
@@ -106,6 +118,10 @@ export class Viewer3D {
     this.model.clear();
     this.meshObj = this.edgeObj = this.hiddenEdgeObj = this.highlight = null;
     this.faceGroups = mesh?.faceGroups ?? [];
+    this.edgeGroups = edges?.edgeGroups ?? [];
+    this.edgeLines = edges?.lines ?? null;
+    this.edgeHighlight = null;
+    this.selectedEdges = [];
     if (mesh) {
       const g = new THREE.BufferGeometry();
       g.setAttribute("position", new THREE.BufferAttribute(mesh.vertices, 3));
@@ -260,6 +276,10 @@ export class Viewer3D {
         return;
       }
       const ndc = new THREE.Vector2((lx / r.width) * 2 - 1, -(ly / r.height) * 2 + 1);
+      if (this.edgePick) {
+        const eg = this.pickEdge(lx, ly, r.width, r.height);
+        if (eg) { this.onPickEdge(eg.group, eg.point, e.ctrlKey || e.shiftKey || e.metaKey); return; }
+      }
       this.pick(ndc);
     });
   }
@@ -277,6 +297,60 @@ export class Viewer3D {
     const fid = grp ? grp.faceId : null;
     this.selectFace(fid);
     this.onPickFace(fid, hit.point.clone(), hit.face ? hit.face.normal.clone() : null);
+  }
+
+  /** Sichtbare Kante nahe am Zeiger (höchstens 8 Pixel), sonst null. */
+  pickEdge(lx: number, ly: number, w: number, h: number): { group: number; point: THREE.Vector3 } | null {
+    const L = this.edgeLines;
+    if (!L || !this.meshObj) return null;
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), pa = new THREE.Vector3(), pb = new THREE.Vector3();
+    const toPx = (v: THREE.Vector3, out: THREE.Vector3) => { out.copy(v).project(this.camera); out.set((out.x + 1) / 2 * w, (1 - out.y) / 2 * h, 0); return out; };
+    const cand: { d: number; group: number; point: THREE.Vector3 }[] = [];
+    this.edgeGroups.forEach((g, gi) => {
+      let best: { d: number; point: THREE.Vector3 } | null = null;
+      for (let i = g.start; i + 1 < g.start + g.count; i += 2) {
+        a.fromArray(L, i * 3); b.fromArray(L, (i + 1) * 3);
+        if (this.clipOn && (this.clip.distanceToPoint(a) < 0 && this.clip.distanceToPoint(b) < 0)) continue;
+        toPx(a, pa); toPx(b, pb);
+        const dx = pb.x - pa.x, dy = pb.y - pa.y, l2 = dx * dx + dy * dy;
+        const t = l2 > 0 ? Math.max(0, Math.min(1, ((lx - pa.x) * dx + (ly - pa.y) * dy) / l2)) : 0;
+        const d = Math.hypot(pa.x + dx * t - lx, pa.y + dy * t - ly);
+        if (d <= 8 && (!best || d < best.d)) best = { d, point: a.clone().lerp(b, t) };
+      }
+      if (best) cand.push({ d: best.d, group: gi, point: best.point });
+    });
+    cand.sort((x, y) => x.d - y.d);
+    // verdeckte Kanten nicht wählen: zwischen Kamera und Kantenpunkt darf keine Fläche liegen
+    const ray = new THREE.Raycaster();
+    const dir = this.camera.getWorldDirection(new THREE.Vector3());
+    for (const c of cand) {
+      const origin = c.point.clone().addScaledVector(dir, -this.size * 10);
+      ray.set(origin, dir);
+      const hit = ray.intersectObject(this.meshObj).find((x) => !this.clipOn || this.clip.distanceToPoint(x.point) >= 0);
+      const dist = origin.distanceTo(c.point);
+      if (!hit || hit.distance >= dist - Math.max(0.2, this.size * 0.002)) return { group: c.group, point: c.point };
+    }
+    return null;
+  }
+
+  /** Gewählte Kanten hervorheben. */
+  setSelectedEdges(groups: number[]): void {
+    this.selectedEdges = groups;
+    if (this.edgeHighlight) { this.model.remove(this.edgeHighlight); this.edgeHighlight = null; }
+    const L = this.edgeLines;
+    if (L && groups.length) {
+      const pts: number[] = [];
+      for (const gi of groups) { const g = this.edgeGroups[gi]; if (g) for (let i = g.start; i < g.start + g.count; i++) pts.push(L[i * 3], L[i * 3 + 1], L[i * 3 + 2]); }
+      // breite Linie (5 px), damit die gewählten Kanten gut zu sehen sind
+      const geo = new LineSegmentsGeometry().setPositions(pts);
+      const r = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+      const mat = new LineMaterial({ color: 0xff9f1c, linewidth: 5, depthTest: false, transparent: true });
+      mat.resolution.set(r.x, r.y);
+      this.edgeHighlight = new LineSegments2(geo, mat);
+      this.edgeHighlight.renderOrder = 10;
+      this.model.add(this.edgeHighlight);
+    }
+    this.render();
   }
 
   private cubeSize(): number { return Math.min(110, Math.max(70, this.host.getBoundingClientRect().width * 0.12)); }

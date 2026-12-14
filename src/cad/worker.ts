@@ -28,6 +28,7 @@ export type WorkerRequest =
   | { id: number; type: "build"; model: Model3D; spec: BaseSpec; builtin: Record<string, number>; warnings: string[]; missing: string[]; quality: { tolerance: number; angular: number } }
   | { id: number; type: "step" }
   | { id: number; type: "views" }
+  | { id: number; type: "edges"; points: [number, number, number][] }
   | { id: number; type: "stl"; tolerance: number; angular: number; binary: boolean; scale: number; name: string };
 
 self.onmessage = async (ev: MessageEvent<WorkerRequest>) => {
@@ -60,6 +61,26 @@ self.onmessage = async (ev: MessageEvent<WorkerRequest>) => {
       const v0 = measureShapeVolumeProperties(current).volume, v1 = measureShapeVolumeProperties(back as Shape3D).volume;
       const check = { valid: isValidSolid(back as Shape3D), volume: v1, volumeDiff: Math.abs(v1 - v0) / Math.max(v0, 1e-9), schema: /AP242/.test(text) ? "AP242" : /AUTOMOTIVE_DESIGN/.test(text) ? "AP214" : "unbekannt", cylinders: (text.match(/CYLINDRICAL_SURFACE/g) ?? []).length, planes: (text.match(/\bPLANE\(/g) ?? []).length };
       (self as DedicatedWorkerGlobalScope).postMessage({ id: msg.id, ok: true, text, check });
+    } else if (msg.type === "edges") {
+      if (!current) throw new Error("Kein Körper vorhanden");
+      // je angetipptem Punkt die nächstgelegene Kante: Mitte, Richtung, Art
+      const edges = current.edges.map((e: any) => {
+        const pts: [number, number, number][] = [];
+        for (let i = 0; i <= 32; i++) { const q = e.pointAt(i / 32); pts.push([q.x, q.y, q.z]); }
+        return { e, pts };
+      });
+      const out = msg.points.map((p) => {
+        let best: { e: any; d: number } | null = null;
+        for (const { e, pts } of edges) {
+          let d = Infinity;
+          for (let i = 0; i < pts.length - 1; i++) d = Math.min(d, segDist(p, pts[i], pts[i + 1]));
+          if (!best || d < best.d) best = { e, d };
+        }
+        if (!best || best.d > 2) return null;
+        const m = best.e.pointAt(0.5), t = best.e.tangentAt(0.5);
+        return { mid: [m.x, m.y, m.z], dir: [t.x, t.y, t.z], kind: best.e.geomType as string, length: best.e.length as number };
+      });
+      (self as DedicatedWorkerGlobalScope).postMessage({ id: msg.id, ok: true, edges: out });
     } else if (msg.type === "views") {
       if (!current) throw new Error("Kein Körper vorhanden");
       const shape = current;
@@ -96,3 +117,11 @@ self.onmessage = async (ev: MessageEvent<WorkerRequest>) => {
     (self as DedicatedWorkerGlobalScope).postMessage({ id: msg.id, ok: false, error: e instanceof Error ? e.message : String(e) });
   }
 };
+
+/** Abstand Punkt–Strecke im Raum. */
+function segDist(p: number[], a: number[], b: number[]): number {
+  const ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], ap = [p[0] - a[0], p[1] - a[1], p[2] - a[2]];
+  const l2 = ab[0] ** 2 + ab[1] ** 2 + ab[2] ** 2;
+  const t = l2 > 0 ? Math.max(0, Math.min(1, (ap[0] * ab[0] + ap[1] * ab[1] + ap[2] * ab[2]) / l2)) : 0;
+  return Math.hypot(ap[0] - ab[0] * t, ap[1] - ab[1] * t, ap[2] - ab[2] * t);
+}
