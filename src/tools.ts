@@ -71,7 +71,7 @@ export class ToolContext {
 /* ------------------------------------------------------------------ */
 export class SelectTool implements ToolHandler {
   private drag:
-    | { type: "move"; id: string; ids: string[]; start: Point; last: Point; moved: boolean }
+    | { type: "move"; id: string; start: Point; last: Point; moved: boolean }
     | { type: "vertex"; id: string; index: number; moved: boolean }
     | { type: "pan"; lastScreen: Point }
     | null = null;
@@ -79,7 +79,7 @@ export class SelectTool implements ToolHandler {
   constructor(private ctx: ToolContext) {}
 
   activate(): void {
-    this.ctx.setHint("Element antippen zum Auswählen (mit gedrückter Strg-Taste mehrere). Ziehen verschiebt es. Eckpunkte einer ausgewählten Kontur lassen sich einzeln ziehen. Ziehen auf leerer Fläche verschiebt die Ansicht.");
+    this.ctx.setHint("Element antippen zum Auswählen. Ziehen verschiebt es. Eckpunkte einer ausgewählten Kontur lassen sich einzeln ziehen. Ziehen auf leerer Fläche verschiebt die Ansicht.");
   }
 
   onDown(world: Point, ev: PointerEvent): void {
@@ -98,19 +98,10 @@ export class SelectTool implements ToolHandler {
     // 2. Irgendein Element?
     const hit = hitTest(this.ctx, world, r);
     if (hit) {
-      // Strg (Mac: Cmd): zur Auswahl hinzufügen bzw. entfernen
-      if (ev.ctrlKey || ev.metaKey) {
-        editor.toggleSelect(hit);
-        return;
-      }
-      if (!editor.isSelected(hit)) {
-        const group = editor.groupOf(hit);
-        if (group) editor.selectMany(group.members, hit);
-        else editor.select(hit);
-      } else if (editor.selection !== hit) editor.selectMany(editor.selectedIds(), hit);
+      editor.select(hit);
       editor.beginLive();
       const start = this.ctx.snap(world).point;
-      this.drag = { type: "move", id: hit, ids: editor.selectedIds(), start, last: start, moved: false };
+      this.drag = { type: "move", id: hit, start, last: start, moved: false };
       return;
     }
     // 3. Leere Fläche: Auswahl aufheben und Ansicht verschieben
@@ -151,7 +142,7 @@ export class SelectTool implements ToolHandler {
       const dx = roundTo(p.x - d.last.x);
       const dy = roundTo(p.y - d.last.y);
       if (dx === 0 && dy === 0) return;
-      for (const id of d.ids) translateItem(editor.findItem(id), dx, dy);
+      translateItem(item, dx, dy);
       d.last = p;
       d.moved = true;
       editor.notify();
@@ -162,7 +153,7 @@ export class SelectTool implements ToolHandler {
     const d = this.drag;
     this.drag = null;
     if (!d || d.type === "pan") return;
-    this.ctx.editor.endLive(d.type === "vertex" ? "Eckpunkt verschieben" : d.ids.length > 1 ? `${d.ids.length} Elemente verschieben` : "Verschieben", d.moved);
+    this.ctx.editor.endLive(d.type === "vertex" ? "Eckpunkt verschieben" : "Verschieben", d.moved);
   }
 
   onCancel(): void {

@@ -22,7 +22,7 @@ export function renderProject(canvas: DrawingCanvas, editor: Editor, fmt: (mm: n
   // 1. Skizze (unterste Ebene, grau)
   const sketchG = svgEl("g", { class: "sketch-layer" });
   for (const st of editor.project.sketch) {
-    sketchG.append(svgEl("polyline", { points: ptsAttr(st.points), class: "sketch-stroke" + (editor.isSelected(st.id) ? " selected" : ""), "data-id": st.id }));
+    sketchG.append(svgEl("polyline", { points: ptsAttr(st.points), class: "sketch-stroke" + (st.id === sel ? " selected" : ""), "data-id": st.id }));
   }
   g.append(sketchG);
 
@@ -33,7 +33,7 @@ export function renderProject(canvas: DrawingCanvas, editor: Editor, fmt: (mm: n
   }
   // 2. Geometrie
   for (const s of editor.project.shapes) {
-    const cls = `shape origin-${s.origin}` + (editor.isSelected(s.id) ? " selected" : "") + (editor.groupOf(s.id) ? " grouped" : "");
+    const cls = `shape origin-${s.origin}` + (s.id === sel ? " selected" : "");
     if (s.kind === "contour") {
       const tag = s.closed ? "polygon" : "polyline";
       g.append(svgEl(tag, { points: ptsAttr(s.closed ? outline(s).pts : s.points), class: cls, "data-id": s.id }));
@@ -133,11 +133,6 @@ export function renderProject(canvas: DrawingCanvas, editor: Editor, fmt: (mm: n
       let outer = r;
       if (s.counterbore?.diameter) {
         const rc = (s.counterbore.diameter / 2) * vp.scale;
-        outer = Math.max(outer, rc);
-        g.append(svgEl("circle", { cx: c.x, cy: c.y, r: rc, class: cls }));
-      }
-      if (s.countersink?.diameter) {
-        const rc = (s.countersink.diameter / 2) * vp.scale;
         outer = Math.max(outer, rc);
         g.append(svgEl("circle", { cx: c.x, cy: c.y, r: rc, class: cls }));
       }

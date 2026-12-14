@@ -103,14 +103,7 @@ export function edgeView(v: EdgeViewInput): Primitive[] {
     const r = h.diameter / 2;
     const depth = h.depthType === "through" ? t : h.depth !== null ? Math.min(h.depth, t) : null;
     const cb = h.counterbore && h.counterbore.diameter !== null && h.counterbore.depth !== null ? { R: h.counterbore.diameter / 2, d: Math.min(h.counterbore.depth, t) } : null;
-    // Kegelsenkung: Kegel von Ø Senkung an der Oberfläche bis Ø Bohrung (Tiefe aus Winkel berechnet)
-    const cs = h.countersink && h.countersink.diameter !== null && h.countersink.angle !== null && h.countersink.diameter > h.diameter
-      ? { R: h.countersink.diameter / 2, k: Math.min((h.countersink.diameter - h.diameter) / 2 / Math.tan(((h.countersink.angle / 2) * Math.PI) / 180), t) } : null;
-    const holeTop = cb ? t - cb.d : cs ? t - cs.k : t;
-    if (cs) {
-      line(u0 - cs.R, t, u0 - r, t - cs.k, "hidden");
-      line(u0 + cs.R, t, u0 + r, t - cs.k, "hidden");
-    }
+    const holeTop = cb ? t - cb.d : t;
     if (cb) {
       line(u0 - cb.R, t, u0 - cb.R, t - cb.d, "hidden");
       line(u0 + cb.R, t, u0 + cb.R, t - cb.d, "hidden");
@@ -245,7 +238,6 @@ export function isoView(contourIn: Point[], holes: Hole[], t: number, box: IsoBo
   for (const s of slots) prim.push({ t: "polygon", pts: slotOutline(s).map((q) => P(q.x, q.y, t)), kind: "thin", fill: ISO_COLORS.hole });
   for (const h of holes) {
     if (h.counterbore?.diameter) prim.push({ t: "polygon", pts: ellipse(h.center, h.counterbore.diameter / 2), kind: "thin", fill: ISO_COLORS.counterbore });
-    if (h.countersink?.diameter) prim.push({ t: "polygon", pts: ellipse(h.center, h.countersink.diameter / 2), kind: "thin", fill: ISO_COLORS.counterbore });
     prim.push({ t: "polygon", pts: ellipse(h.center, h.diameter / 2), kind: "thin", fill: ISO_COLORS.hole });
   }
   return prim;

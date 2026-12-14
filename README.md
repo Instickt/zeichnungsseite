@@ -81,20 +81,6 @@ technische Zeichnung als PDF oder SVG.
 - **Projektdatei** (`.zeichnung.json`) speichern und wieder öffnen; zusätzlich automatische Sicherung
   im Browser.
 
-### Bearbeiten (Platte)
-
-Ist ein Element (Kontur, Bohrung, Nut/Langloch) ausgewählt, erscheint in der Seitenleiste **„Bearbeiten“**:
-
-- **Duplizieren / Verschieben** um einen eingegebenen Versatz X/Y.
-- **Spiegeln** an einer senkrechten oder waagerechten Achse (Teilmitte, Mitte der Auswahl oder eingegebener Abstand), wahlweise als gespiegelte Kopie.
-- **Muster kreisförmig** (Anzahl, Mittelpunkt, Gesamtwinkel) und **Muster entlang einer Kontur** (Anzahl, Randabstand nach innen, Startabstand). Lagen aus dem Kontur-Muster gelten als „geschätzt“, bis du sie bestätigst.
-- **Kontur versetzen** um einen Abstand nach innen/außen (als neue Kontur oder ersetzend; Ecken spitz, Fasen/Radien werden nicht übernommen).
-- **Mehrfachauswahl** mit Strg-Taste + Klick (Mac: Cmd). Dann **Ausrichten** (links, Mitte, rechts, unten, Mitte, oben – am zuletzt angeklickten Element oder am Teil) und **Gruppieren** (ein Klick wählt die ganze Gruppe; „Gruppe auflösen“).
-- **Konturprüfung** läuft automatisch: offene Konturen, Selbstüberschneidungen und sich schneidende Konturen erscheinen als Warnung bei „Fehlende Angaben“.
-- **Bohrungen**: zusätzlich **Kegelsenkung** (Ø und Senkwinkel, Knöpfe 90°/120° setzen nur den gewählten Wert) und **Kantenabstände** (Anzeige aller vier Abstände, Eingabe auch von rechts/oben). Die Zeichnung bemaßt die Lage weiterhin von links unten.
-
-Grenze: Weitere Konturen (z. B. eine versetzte Innenkontur) werden wie bisher gezeichnet, aber nicht bemaßt.
-
 ## Leitungsplanung (auch auf Fotos)
 
 Über die Leiste oben gibt es zwei Bereiche: **Zeichnung** (technische Zeichnung von Plattenteilen) und
@@ -185,8 +171,6 @@ Foto-Blatt). Stand jetzt:
   Kondensatanschluss) und nennt den nächsten sinnvollen Schritt. „Zeigen“ springt zum Bauteil und öffnet
   das passende Feld. Er ergänzt keine Werte, ersetzt keine Fachplanung und erklärt den Plan nie für
   geprüft. Ein KI-Chat mit einem externen Dienst ist bewusst **nicht** eingebaut (siehe Grenzen).
-
-Neue Symbole in der Leitungsplanung: **Truhengerät** (Innengerät, mit Hinweis auf Kondensatleitung), **Kondensatpumpe** und **Kabelkanal** (eigenes Werkzeug; Verlauf über die Eckpunkte änderbar, Breite und Höhe einstellbar, eigene Gruppe in Stückliste und Montageplanung).
 
 ## Kühllast (erste Orientierung)
 
