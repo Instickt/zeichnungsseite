@@ -11,7 +11,7 @@ import { baseFromProject, baseOf, baseSummary, thicknessOf, type BaseResult } fr
 import { CadClient } from "./client";
 import {
   formatPlane, parsePlane, sketchFrame, sketchPlaneLabel, EDGE_SET_LABEL, FEATURE_LABEL, HOLE_FACE_LABEL, MATERIALS, SKETCH_FACE_LABEL, dependencies, emptySolidModel, evalExpr, faceFrame, makeEdgeRef, faceFromNormal, makeFeature, makeSketchShape,
-  type Box3, type EdgeSet, type Feature3D, type HoleFace, type Model3D, type SketchFace, type SketchFeature, type SketchShape,
+  type Box3, type EdgeSet, type FaceFrame, type PlaneFeature, type Feature3D, type HoleFace, type Model3D, type SketchFace, type SketchFeature, type SketchShape,
 } from "./model3d";
 import type { FeatureStatus } from "./build";
 import type { MeshCheck } from "./mesh";
@@ -37,7 +37,7 @@ export interface Ws3DEnv {
 }
 
 interface Props { volume: number; area: number; center: [number, number, number]; bbox: [[number, number, number], [number, number, number]]; valid: boolean; faces: number; edgesCount: number }
-interface BuildReply { featureFaces?: Record<string, number[]>; baseBox: Box3 | null; status: FeatureStatus[]; paramValues: Record<string, number>; paramErrors: Record<string, string>; mesh: MeshData | null; edges: EdgeData | null; props: Props | null; ms: number }
+interface BuildReply { featureFaces?: Record<string, number[]>; planes?: Record<string, FaceFrame>; baseBox: Box3 | null; status: FeatureStatus[]; paramValues: Record<string, number>; paramErrors: Record<string, string>; mesh: MeshData | null; edges: EdgeData | null; props: Props | null; ms: number }
 
 const fmt = (n: number, d = 2) => (Math.round(n * 10 ** d) / 10 ** d).toLocaleString("de-DE", { maximumFractionDigits: d });
 export const DISPLAY_MODES: { id: DisplayMode; label: string }[] = [
@@ -71,6 +71,10 @@ export class Workspace3D {
   /** kleines Eingabefeld direkt an der angetippten Kante */
   private edgePop = Object.assign(h("div", { class: "w3-edgepop", id: "w3-edgepop" }), { hidden: true });
   private edgePopType: "fillet" | "chamfer" = "fillet";
+  /** Fläche angetippt: passende Befehle direkt an der Maus */
+  private planeKey = "";
+  private pendingPlaneLook: string | null = null;
+  private facePop = Object.assign(h("div", { class: "w3-edgepop w3-facepop", id: "w3-facepop" }), { hidden: true });
   private busy = h("div", { class: "w3-busy", id: "w3-busy", text: "CAD-Kern wird geladen …" });
   private info = h("div", { class: "w3-info", id: "w3-info" });
   private selected: string | null = null;
@@ -114,7 +118,7 @@ export class Workspace3D {
       h("div", { class: "mb-head" }, h("span", { text: "Konstruktionsbaum" })), this.tree,
       h("div", { class: "mb-head" }, h("span", { text: "Parameter und Formeln" })), this.params);
     const right = h("aside", { class: "w3-right", "aria-label": "Eigenschaften 3D" }, this.props);
-    this.viewHost.append(this.busy, this.info, this.skLayer, this.edgePop, this.polyAsk);
+    this.viewHost.append(this.busy, this.info, this.skLayer, this.edgePop, this.facePop, this.polyAsk);
     this.bindSketchLayer();
     this.root.append(left, this.viewHost, right);
     if (wants3DViews(env.editor.project)) this.schedule(0);
@@ -138,7 +142,7 @@ export class Workspace3D {
       this.viewer = new Viewer3D(this.viewHost);
       this.viewer.onPickFace = (id, p, n) => this.onPick(id, p, n);
       this.viewer.onPickEdge = (g, p, add) => this.onPickEdge(g, [p.x, p.y, p.z], add);
-      this.viewer.onViewChange = () => this.placeEdgePop();
+      this.viewer.onViewChange = () => { this.placeEdgePop(); this.placeFacePop(); };
       this.viewer.onRender = () => this.placeSketch();
     }
     if (!this.env.editor.project.model3d) this.startWizard();
@@ -266,7 +270,27 @@ export class Workspace3D {
       f.size = suggestThread(2 * c.r, c.internal)?.name ?? "";
       f.name = `Gewinde ${n}${f.size ? ` (${f.size})` : ""}`;
     }
-    if (f.type === "sketch") {
+    if (f.type === "plane") {
+      const c = this.pickedCyl && this.pickedFace && this.pickedCyl.faceId === this.pickedFace.id ? this.pickedCyl : null;
+      const pl = c ? null : this.pickedPlane();
+      if (c) { f.mode = "axis"; f.axis = formatAxis(c.p, c.dir); f.offset = "0"; f.name = `Ebene ${n} (durch Achse)`; }
+      else if (pl) {
+        f.face = pl.face; f.level = pl.level;
+        if (pl.plane) { f.plane = pl.plane; f.planeLabel = pl.label; }
+        f.name = `Ebene ${n} (${sketchPlaneLabel(f)})`;
+      } else { this.env.toast("Für eine Ebene zuerst eine ebene Fläche oder eine runde Fläche (Achse) antippen."); return; }
+    }
+    const selPlane = this.model?.features.find((x): x is PlaneFeature => x.id === this.selected && x.type === "plane");
+    if (f.type === "sketch" && selPlane) {
+      // Skizze auf der gewählten Hilfsebene
+      f.planeRef = selPlane.id;
+      // Ebene außerhalb des Teils: Körper zum Teil hin aufsetzen; im Teil: Hohlraum ausschneiden
+      let off = 0;
+      try { off = selPlane.mode === "face" && selPlane.offset.trim() ? evalExpr(selPlane.offset, this.last?.paramValues ?? {}) : 0; } catch { off = 0; }
+      f.operation = off > 0 ? "add" : "cut"; f.side = "in";
+      f.name = `Skizze ${n} (auf ${selPlane.name.replace(/ \(.*\)$/, "")})`;
+      this.sketchTool = "rect";
+    } else if (f.type === "sketch") {
       const pl = this.pickedPlane();
       if (pl) {
         f.face = pl.face; f.level = pl.level;
@@ -280,6 +304,7 @@ export class Workspace3D {
     this.env.editor.commit(`${FEATURE_LABEL[type]} hinzufügen`, (p) => { p.model3d!.features.push(f); });
     // Skizze: Teil so drehen, dass man senkrecht auf die Fläche schaut
     if (f.type === "sketch") this.lookAtSketch(f);
+    if (f.type === "plane") this.pendingPlaneLook = f.id;
     setTimeout(() => (this.props.querySelector("input, select") as HTMLElement | null)?.focus(), 0);
   }
 
@@ -291,7 +316,8 @@ export class Workspace3D {
   }
 
   /** Senkrecht auf die Ebene einer Skizze schauen (Hauptfläche oder freie Ebene). */
-  lookAtSketch(f: { face: SketchFace; plane?: string }): void {
+  lookAtSketch(f: { face: SketchFace; plane?: string; planeRef?: string }): void {
+    if (f.planeRef) { const fr = this.last?.planes?.[f.planeRef]; if (fr) { this.viewer?.lookAlong(fr.normal, fr.yDir); this.viewer?.clearHover(); } return; }
     const fr = parsePlane(f.plane);
     if (!fr) { this.lookAtFace(f.face); return; }
     this.viewer?.lookAlong(fr.normal, fr.yDir);
@@ -394,9 +420,28 @@ export class Workspace3D {
     return sp?.kind === "plate" ? sp.ref : { x: 0, y: 0 };
   }
 
-  private frameOf(f: { face: SketchFace; level: string; plane?: string }) {
+  /** Hilfsebene schräg von vorn zeigen (Ebene und Teil gut sichtbar). */
+  private lookAtPlane(id: string): void {
+    const fr = this.last?.planes?.[id];
+    if (!fr || !this.viewer) return;
+    const d: [number, number, number] = [fr.normal[0] * 0.8 + fr.yDir[0] * 0.35 + fr.xDir[0] * 0.3, fr.normal[1] * 0.8 + fr.yDir[1] * 0.35 + fr.xDir[1] * 0.3, fr.normal[2] * 0.8 + fr.yDir[2] * 0.35 + fr.xDir[2] * 0.3];
+    this.viewer.lookAlong(d, fr.yDir);
+    this.viewer.clearHover();
+  }
+
+  /** Skizze auf einer Hilfsebene: als freie Ebene ausdrücken (Lage aus dem letzten Aufbau). */
+  private effSketch<T extends { face: SketchFace; level: string; plane?: string; planeRef?: string; planeLabel?: string }>(f: T): T {
+    if (!f.planeRef) return f;
+    const fr = this.last?.planes?.[f.planeRef];
+    if (!fr) return f;
+    return { ...f, plane: formatPlane(fr.origin, fr.xDir, fr.normal), level: "0" };
+  }
+
+  private frameOf(f0: { face: SketchFace; level: string; plane?: string; planeRef?: string }) {
     const box = this.last?.baseBox;
     if (!box) return null;
+    if (f0.planeRef && !this.last?.planes?.[f0.planeRef]) return null;
+    const f = this.effSketch(f0);
     let lv = 0;
     try { lv = f.level.trim() ? evalExpr(f.level, this.last?.paramValues ?? {}) : 0; } catch { /* Fehler zeigt der Baum */ }
     return sketchFrame(f, lv, box, this.lastBase?.spec.kind ?? "missing", this.refPoint());
@@ -450,6 +495,15 @@ export class Workspace3D {
     const fr = this.frameOf(f), box = this.last?.baseBox;
     if (!fr || !box) return null;
     let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+    if (f.planeRef) {
+      // Hilfsebene: Bereich = Teil (Hüllquader) auf die Ebene projiziert, mit etwas Rand
+      for (const x of [box[0][0], box[1][0]]) for (const y of [box[0][1], box[1][1]]) for (const z of [box[0][2], box[1][2]]) {
+        const d = [x - fr.origin[0], y - fr.origin[1], z - fr.origin[2]];
+        const u = d[0] * fr.xDir[0] + d[1] * fr.xDir[1] + d[2] * fr.xDir[2], v = d[0] * fr.yDir[0] + d[1] * fr.yDir[1] + d[2] * fr.yDir[2];
+        u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v);
+      }
+      return { u0, u1, v0, v1 };
+    }
     // freie Ebene: Bereich aus den Punkten des Teils, die genau in der Ebene liegen (die angetippte Fläche)
     const mesh = this.last?.mesh;
     if (f.plane && mesh) {
@@ -474,6 +528,21 @@ export class Workspace3D {
   private sketchFields(f: SketchFeature, ex: (key: string, label: string, val: string, apply: (x: any, v: string) => void, unit?: string) => HTMLElement, sel: <T extends string>(key: string, label: string, val: T, opts: [T, string][], apply: (x: any, v: T) => void) => HTMLElement): Node[] {
     const out: Node[] = [];
     const part = this.lastBase?.spec.kind;
+    if (f.planeRef) {
+      const pf = this.model?.features.find((x) => x.id === f.planeRef);
+      out.push(h("p", { class: "help", id: "w3-sk-plane", text: `Liegt auf „${pf?.name ?? "Ebene fehlt"}“. Das Teil ist an der Ebene aufgeschnitten, damit man hineinsieht. Ursprung = Ursprung der Ebene.` }));
+      out.push(sel("operation", "Danach", f.operation, [["add", "Aufsetzen (Material hinzufügen)"], ["cut", "Ausschneiden (Material entfernen, z. B. Hohlraum)"]], (x, v) => (x.operation = v)));
+      out.push(sel("side", "Richtung ab der Ebene", f.side ?? (f.operation === "add" ? "out" : "in"), [["in", "nach innen (zum Teil hin)"], ["out", "nach außen (in Pfeilrichtung)"], ["both", "beidseitig (je halbe Länge)"]], (x, v) => (x.side = v)));
+      if (f.operation === "cut") {
+        const th = h("input", { type: "checkbox", id: "w3-through" }) as HTMLInputElement;
+        th.checked = f.through;
+        th.addEventListener("change", () => this.change(`${f.name}: durchgehend`, (mm) => { (mm.features.find((x) => x.id === f.id) as SketchFeature).through = th.checked; }));
+        out.push(h("label", { class: "check" }, th, " durch den ganzen Körper"));
+      }
+      if (!(f.operation === "cut" && f.through)) out.push(ex("height", f.operation === "add" ? "Höhe" : "Tiefe", f.height, (x, v) => (x.height = v)));
+      out.push(...this.shapeEditor(f));
+      return out;
+    }
     out.push(h("p", { class: "help", text: f.face === "top" || f.face === "bottom" ? (part === "disc" ? "Lage ab der Mitte der Scheibe." : "Lage ab der linken vorderen Ecke des Teils (wie in der 2D-Skizze).") : part === "shaft" && (f.face === "left" || f.face === "right") ? "Stirnseite: Ursprung auf der Wellenachse." : "x waagrecht von links (aus Sicht vor der Fläche), y = Höhe ab der Unterseite." }));
     if (f.plane) out.push(h("p", { class: "help", id: "w3-sk-plane", text: `Fläche: ${sketchPlaneLabel(f)} (aus dem Antippen, fest im Raum). Ursprung links unten an der Fläche.` }));
     else out.push(sel("face", "Fläche", f.face, Object.entries(SKETCH_FACE_LABEL) as [SketchFace, string][], (x, v) => {
@@ -1354,6 +1423,64 @@ export class Workspace3D {
     this.renderProps();
     this.renderInfo();
     this.renderEdgePop();
+    this.renderFacePop();
+    this.showPlanes();
+    // Gewinde-Knopf im Menü leuchtet, sobald eine runde Fläche angetippt ist
+    document.querySelector('[data-add3d="thread"]')?.classList.toggle("rb-hot", !!this.pickedCyl && this.isOpen);
+  }
+
+  /** Gewählte Hilfsebene (oder die Ebene der aktiven Skizze) zeigen und das Teil dort aufschneiden. */
+  private showPlanes(): void {
+    if (!this.viewer) return;
+    const f = this.model?.features.find((x) => x.id === this.selected);
+    const id = f?.type === "plane" ? f.id : f?.type === "sketch" && f.planeRef ? f.planeRef : null;
+    const fr = id && this.isOpen && !this.measure.on ? this.last?.planes?.[id] ?? null : null;
+    const key = fr ? `${id}|${fr.origin.join(",")}|${fr.normal.join(",")}|${fr.xDir.join(",")}` : "";
+    if (key === this.planeKey) return;
+    this.planeKey = key;
+    this.viewer.showPlane(fr);
+    if (fr && id === this.pendingPlaneLook) { this.pendingPlaneLook = null; this.lookAtPlane(id as string); }
+  }
+
+  /** Fläche angetippt: „Skizze erstellen“, „Bohrung“ bzw. „Gewinde“ gleich an der Maus. */
+  private renderFacePop(): void {
+    const pf = this.pickedFace;
+    const show = this.isOpen && !this.measure.on && this.selected === "face" && !!pf;
+    if (!show || !pf) { this.facePop.hidden = true; this.facePop.replaceChildren(); return; }
+    const btn = (id: string, text: string, fn: () => void, hot = false) => {
+      const b = h("button", { type: "button", id, text, class: hot ? "btn-create" : "" });
+      b.addEventListener("click", fn);
+      return b;
+    };
+    const items: HTMLElement[] = [];
+    const c = this.pickedCyl && this.pickedCyl.faceId === pf.id ? this.pickedCyl : null;
+    if (c) {
+      items.push(btn("w3-fp-thread", `Gewinde (${c.internal ? "innen" : "außen"} Ø${fmt(2 * c.r)})`, () => this.addFeature("thread"), true));
+      items.push(btn("w3-fp-axisplane", "Ebene durch Achse", () => this.addFeature("plane")));
+    }
+    if (this.pickedPlane()) {
+      items.push(btn("w3-fp-sketch", "Skizze erstellen", () => this.addFeature("sketch"), !c));
+      items.push(btn("w3-fp-plane", "Ebene erstellen von Fläche", () => this.addFeature("plane")));
+      items.push(btn("w3-fp-hole", "Bohrung", () => this.addFeature("hole")));
+    }
+    if (!items.length) { this.facePop.hidden = true; this.facePop.replaceChildren(); return; }
+    const x = h("button", { type: "button", class: "w3-pop-close", id: "w3-fp-close", text: "×", title: "Schließen (Esc)" });
+    x.addEventListener("click", () => { this.pickedFace = null; this.pickedCyl = null; this.viewer?.selectFace(null); this.showBody(); });
+    this.facePop.replaceChildren(
+      h("div", { class: "w3-pop-head" }, h("span", { text: c ? "Runde Fläche" : "Fläche" }), x),
+      h("div", { class: "w3-fp-list" }, ...items),
+    );
+    this.facePop.hidden = false;
+    this.placeFacePop();
+  }
+
+  private placeFacePop(): void {
+    if (this.facePop.hidden || !this.viewer || !this.pickedFace) return;
+    const s = this.viewer.toScreen(this.pickedFace.point);
+    const W = this.viewHost.clientWidth, H = this.viewHost.clientHeight;
+    const w = this.facePop.offsetWidth || 180, hh = this.facePop.offsetHeight || 110;
+    const x = Math.max(8, Math.min(W - w - 8, s.x + 16)), y = Math.max(8, Math.min(H - hh - 8, s.y + 16));
+    this.facePop.style.left = `${x}px`; this.facePop.style.top = `${y}px`;
   }
 
   /** Kante angetippt: Radius/Fase gleich an der Kante eingeben. */
@@ -1428,7 +1555,8 @@ export class Workspace3D {
       case "shell": return `Wand ${v(f.thickness)}`;
       case "groove": return `bei ${v(f.x)} · B ${v(f.width)} · T ${v(f.depth)}`;
       case "thread": return `${f.size || "Größe fehlt"} · ${f.kind === "internal" ? "innen" : "außen"} · ${f.lengthMode === "full" ? "ganze Fläche" : `L ${v(f.length)}`}`;
-      case "sketch": return `${f.operation === "add" ? "Aufsetzen" : "Ausschneiden"} ${f.operation === "cut" && f.through ? "durch" : v(f.height)} · ${sketchPlaneLabel(f)} · ${f.shapes.length} El.`;
+      case "sketch": return `${f.operation === "add" ? "Aufsetzen" : "Ausschneiden"} ${f.operation === "cut" && f.through ? "durch" : v(f.height)} · ${f.planeRef ? `auf ${this.model?.features.find((x) => x.id === f.planeRef)?.name ?? "?"}` : sketchPlaneLabel(f)} · ${f.shapes.length} El.`;
+      case "plane": return f.mode === "axis" ? `durch Achse · ${v(f.angle || "0")}°${f.offset && f.offset !== "0" ? ` · ${v(f.offset)}` : ""}` : `${sketchPlaneLabel(f)} · Abstand ${f.offset.trim() ? v(f.offset) : "fehlt"}`;
     }
   }
 
@@ -1449,7 +1577,7 @@ export class Workspace3D {
           // Verwendungen mit umbenennen
           const re = new RegExp(`(?<![A-Za-z0-9_ÄÖÜäöüß])${old}(?![A-Za-z0-9_ÄÖÜäöüß])`, "g");
           for (const pp of mm.parameters) pp.expr = pp.expr.replace(re, nu);
-          for (const f of mm.features) for (const [k, v] of Object.entries(f)) if (typeof v === "string" && !["id", "name", "type", "mode", "direction", "edges", "depthType", "kind", "face", "thread", "source", "size", "axis", "cylR", "lengthMode", "plane", "planeLabel"].includes(k)) (f as unknown as Record<string, string>)[k] = v.replace(re, nu);
+          for (const f of mm.features) for (const [k, v] of Object.entries(f)) if (typeof v === "string" && !["id", "name", "type", "mode", "direction", "edges", "depthType", "kind", "face", "thread", "source", "size", "axis", "cylR", "lengthMode", "plane", "planeLabel", "planeRef", "side"].includes(k)) (f as unknown as Record<string, string>)[k] = v.replace(re, nu);
         }));
         expr.addEventListener("change", () => this.change(`Parameter ${q.name} = ${expr.value}`, (mm) => { mm.parameters[i].expr = expr.value; }));
         const del = h("button", { type: "button", class: "w3-x", title: "Parameter löschen", "aria-label": "Parameter löschen", text: "×" });
@@ -1600,6 +1728,21 @@ export class Workspace3D {
       case "sketch":
         out.push(...this.sketchFields(f, ex, sel));
         break;
+      case "plane": {
+        if (f.mode === "axis") {
+          out.push(h("p", { class: "help", id: "w3-pl-help", text: "Ebene durch die Achse der runden Fläche. 0° = waagrecht davor (bei senkrechter Achse: Blick von vorn), 90° = um die Achse weitergedreht. Jeder Winkel von 0 bis 360° geht." }));
+          out.push(ex("angle", "Winkel um die Achse", f.angle, (x, v) => (x.angle = v), "°"));
+          out.push(ex("offset", "Abstand zur Achse (+/−)", f.offset, (x, v) => (x.offset = v)));
+        } else {
+          out.push(h("p", { class: "help", id: "w3-pl-help", text: `Parallel zur Fläche „${sketchPlaneLabel(f)}“. Positiver Abstand = vom Teil weg (für zusätzliche Körper), negativer Abstand = ins Teil hinein (für Hohlräume).` }));
+          out.push(ex("offset", "Abstand (+ nach außen, − ins Teil)", f.offset, (x, v) => (x.offset = v)));
+        }
+        const sb = h("button", { type: "button", id: "w3-plane-sketch", class: "btn-create", text: "Skizze auf dieser Ebene" });
+        sb.addEventListener("click", () => this.addFeature("sketch"));
+        if (!this.last?.planes?.[f.id]) { sb.setAttribute("disabled", ""); sb.title = "Erst einen gültigen Abstand eintragen."; }
+        out.push(h("div", { class: "edge-actions" }, sb), h("p", { class: "help", text: "Die Ebene ist nur sichtbar, solange sie oder eine Skizze darauf gewählt ist. Das Teil wird dabei an der Ebene aufgeschnitten." }));
+        break;
+      }
       case "thread": {
         const R = Number(f.cylR), D = 2 * R, inner = f.kind === "internal";
         const ax = parseAxis(f.axis);
@@ -1690,7 +1833,7 @@ export class Workspace3D {
       const planar = this.pickedPlane();
       const sb = h("button", { type: "button", id: "w3-sketch-here", class: "btn-create", text: "Neue Skizze auf dieser Fläche" });
       sb.addEventListener("click", () => this.addFeature("sketch"));
-      if (!planar) { sb.setAttribute("disabled", ""); sb.title = "Skizzen gehen auf ebenen, achsparallelen Flächen (oben, unten, vorn, hinten, links, rechts)."; }
+      if (!planar) { sb.setAttribute("disabled", ""); sb.title = "Skizzen gehen nur auf ebenen Flächen (nicht auf runden)."; }
       const acts = h("div", { class: "edge-actions" }, sb, hb);
       const c = this.pickedCyl;
       if (c && c.faceId === f.id) {

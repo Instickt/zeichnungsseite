@@ -73,6 +73,8 @@ export const ICONS: Record<string, string> = {
   polygon: '<path d="M8 4h8l4 8-4 8H8l-4-8z"/>',
   fillet: '<path d="M4 20V10a6 6 0 0 1 6-6h10"/><path d="M4 4h4M4 4v4" stroke-dasharray="1.5 1.5"/>',
   chamfer: '<path d="M4 20V10l6-6h10"/><path d="M4 4h6M4 4v6" stroke-dasharray="1.5 1.5"/>',
+  plane3d: '<path d="M3 16l6-8h12l-6 8z"/><path d="M12 12v-9M10 5l2-2 2 2"/>',
+  thread: '<path d="M8 3v18M16 3v18"/><path d="M8 5l8 2M8 9l8 2M8 13l8 2M8 17l8 2"/>',
   shell: '<path d="M3 8l9-4 9 4v9l-9 4-9-4z"/><path d="M6 9l6-2.6L18 9v6.5l-6 2.7-6-2.7z"/>',
   "disp-edges": '<path d="M12 3 4 7.5v9L12 21l8-4.5v-9z" fill="currentColor" fill-opacity=".25"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/>',
   "disp-shaded": '<path d="M12 3 4 7.5v9L12 21l8-4.5v-9z" fill="currentColor" fill-opacity=".45" stroke="none"/><path d="M12 12v9M4 7.5 12 12" stroke-opacity=".25"/>',

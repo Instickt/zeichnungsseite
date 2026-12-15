@@ -10,7 +10,7 @@ import type { BaseSpec, HoleSpec } from "./base";
 import { fontSizeFor, missingChars } from "./textFont";
 import { axisEndNames, parseAxis, threadProfile, threadSize } from "./threads";
 import type { Font } from "opentype.js";
-import { sketchFrame, sketchPlaneLabel, EDGE_SET_LABEL, ExprError, evalExpr, evalParameters, resolveEdgeRef, type Feature3D, type Model3D, type SketchFeature } from "./model3d";
+import { planeFeatureLabel, planeFrame, resolveSketchPlane, sketchFrame, sketchPlaneLabel, type FaceFrame, EDGE_SET_LABEL, ExprError, evalExpr, evalParameters, resolveEdgeRef, type Feature3D, type Model3D, type SketchFeature } from "./model3d";
 
 type Box3 = [[number, number, number], [number, number, number]];
 export interface FeatureStatus { id: string; ok: boolean; message: string; warnings: string[] }
@@ -25,6 +25,8 @@ export interface BuildResult {
   baseBox: Box3 | null;
   /** je Schritt die Flächen des fertigen Körpers, die dieser Schritt erzeugt hat (Flächen-IDs = hashCode) */
   featureFaces: Record<string, number[]>;
+  /** Hilfsebenen (Schritt „Ebene“): Koordinatensystem je Schritt-ID */
+  planes: Record<string, FaceFrame>;
 }
 
 /**
@@ -192,7 +194,14 @@ function sketchSolid(f: SketchFeature, v: (e: string) => number, box: Box3, kind
   const [[a0, b0, c0], [a1, b1, c1]] = bodyBox;
   const span = Math.hypot(a1 - a0, b1 - b0, c1 - c0) + 2 * BIG;
   let len: number, shift: number;
-  if (f.operation === "add") {
+  if (f.planeRef) {
+    // eigene Ebene (auch im Inneren): genau an der Ebene beginnen, Richtung frei wählbar
+    const side = f.side ?? (f.operation === "add" ? "out" : "in");
+    const L = f.operation === "cut" && f.through ? span : v(f.height);
+    if (!(L > 0)) throw new ExprError(f.operation === "add" ? "Höhe muss größer als 0 sein" : "Tiefe muss größer als 0 sein");
+    if (side === "both") { len = L; shift = -L / 2; }
+    else { len = side === "out" ? L : -L; shift = 0; }
+  } else if (f.operation === "add") {
     len = v(f.height);
     if (!(len > 0)) throw new ExprError("Höhe muss größer als 0 sein");
     shift = 0;
@@ -447,6 +456,7 @@ export function buildModel(m: Model3D, spec: BaseSpec, builtin: Record<string, n
   const ref = spec.kind === "plate" ? spec.ref : { x: 0, y: 0 };
   const tools = new Map<string, Shape3D>();
   const stepSigs: { id: string; sigs: Set<string> }[] = [];
+  const planes: Record<string, FaceFrame> = {};
   let oc: any = null;
   try { oc = getOC(); } catch { oc = null; }
   const sigsOf = (sh: Shape3D) => new Set<string>((sh as any).faces.map((x: any) => faceSig(x, oc)));
@@ -515,10 +525,11 @@ export function buildModel(m: Model3D, spec: BaseSpec, builtin: Record<string, n
           next = shape.cut(ring);
         } else if (f.type === "sketch") {
           if (!baseBox) throw new Error("Kein Grundkörper vorhanden");
-          const tool = sketchSolid(f, v, baseBox, spec.kind, ref, shape.boundingBox.bounds as Box3);
+          const fs = resolveSketchPlane(f, m, v, baseBox, spec.kind, ref);
+          const tool = sketchSolid(fs, v, baseBox, spec.kind, ref, shape.boundingBox.bounds as Box3);
           next = f.operation === "add" ? shape.fuse(tool) : shape.cut(tool);
           if (f.operation === "add" && solidCount(next) > solidCount(shape)) throw new Error("Der aufgesetzte Körper berührt das Teil nicht (schwebt) – Abstand zur Fläche oder Lage prüfen.");
-          info = `${f.operation === "add" ? "Aufsetzen" : "Ausschneiden"} · ${sketchPlaneLabel(f)} · ${f.shapes.length} ${f.shapes.length === 1 ? "Element" : "Elemente"}`;
+          info = `${f.operation === "add" ? "Aufsetzen" : "Ausschneiden"} · ${sketchPlaneLabel(fs)} · ${f.shapes.length} ${f.shapes.length === 1 ? "Element" : "Elemente"}`;
         } else if (f.type === "thread") {
           const t = threadSize(f.size);
           if (!t) throw new Error("Gewindegröße wählen (z. B. M8).");
@@ -542,6 +553,10 @@ export function buildModel(m: Model3D, spec: BaseSpec, builtin: Record<string, n
           }
           next = threadOn(shape, t.d, t.P, R, internal, ax.p, ax.dir, a, b);
           info = `${t.name} × ${fmtN(b - a)} · ${internal ? "Innengewinde" : "Außengewinde"} · ${f.lengthMode === "full" ? "ganze Fläche" : `ab ${f.lengthMode === "start" ? names.start : names.end}`}`;
+        } else if (f.type === "plane") {
+          if (!baseBox) throw new Error("Kein Grundkörper vorhanden");
+          planes[f.id] = planeFrame(f, v, baseBox, spec.kind, ref);
+          info = `Hilfsebene · ${planeFeatureLabel(f)}`;
         } else if (f.type === "shell") {
           const th = v(f.thickness);
           if (!(th > 0)) throw new ExprError("Wandstärke muss größer als 0 sein");
@@ -567,7 +582,7 @@ export function buildModel(m: Model3D, spec: BaseSpec, builtin: Record<string, n
       }
     } catch { /* nur Anzeige */ }
   }
-  return { shape, status, paramValues: pr.values, paramErrors: pr.errors, zTop, zBottom, baseBox, featureFaces };
+  return { shape, status, paramValues: pr.values, paramErrors: pr.errors, zTop, zBottom, baseBox, featureFaces, planes };
 }
 
 /** Radius der Welle über dem Bereich [x, x+w], wenn dort ein einziger Absatz liegt (sonst null). */

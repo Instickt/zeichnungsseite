@@ -200,11 +200,66 @@ export class Viewer3D {
     if (this.hiddenEdgeObj) this.hiddenEdgeObj.visible = this.mode === "hidden";
   }
 
-  /** Dynamischer Schnitt: Ebene senkrecht zu x, y oder z an Position `pos` (0…1 über den Körper). */
-  setSection(axis: "x" | "y" | "z" | null, pos = 0.5, flip = false): void {
+  /** Hilfsebene (Schritt „Ebene“): durchscheinend zeigen und das Teil dort aufschneiden (vorne weg). */
+  private planeObj: THREE.Group | null = null;
+  private planeClip: { origin: [number, number, number]; normal: [number, number, number]; xDir: [number, number, number]; yDir: [number, number, number] } | null = null;
+  private userSection: { axis: "x" | "y" | "z" | null; pos: number; flip: boolean } = { axis: null, pos: 0.5, flip: false };
+  showPlane(fr: { origin: [number, number, number]; normal: [number, number, number]; xDir: [number, number, number]; yDir: [number, number, number] } | null): void {
+    if (this.planeObj) { this.scene.remove(this.planeObj); this.planeObj.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); (m.material as THREE.Material | undefined)?.dispose?.(); }); this.planeObj = null; }
+    this.planeClip = fr;
+    if (fr) {
+      const bb = this.bounds();
+      const o = new THREE.Vector3(...fr.origin), X = new THREE.Vector3(...fr.xDir), Y = new THREE.Vector3(...fr.yDir), N = new THREE.Vector3(...fr.normal);
+      let u0 = -50, u1 = 50, v0 = -50, v1 = 50;
+      if (bb) {
+        u0 = v0 = Infinity; u1 = v1 = -Infinity;
+        for (const x of [bb.min.x, bb.max.x]) for (const y of [bb.min.y, bb.max.y]) for (const z of [bb.min.z, bb.max.z]) {
+          const d = new THREE.Vector3(x, y, z).sub(o);
+          u0 = Math.min(u0, d.dot(X)); u1 = Math.max(u1, d.dot(X)); v0 = Math.min(v0, d.dot(Y)); v1 = Math.max(v1, d.dot(Y));
+        }
+        const m = 0.12 * Math.max(u1 - u0, v1 - v0, 10);
+        u0 -= m; u1 += m; v0 -= m; v1 += m;
+      }
+      const P = (u: number, v: number) => o.clone().addScaledVector(X, u).addScaledVector(Y, v);
+      const c = [P(u0, v0), P(u1, v0), P(u1, v1), P(u0, v1)];
+      const g = new THREE.BufferGeometry().setFromPoints([c[0], c[1], c[2], c[0], c[2], c[3]]);
+      const grp = new THREE.Group();
+      grp.name = "aux-plane";
+      grp.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xff9f1c, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false })));
+      grp.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(c), new THREE.LineBasicMaterial({ color: 0xff9f1c })));
+      // Pfeil = Richtung „nach außen“
+      const mid = P((u0 + u1) / 2, (v0 + v1) / 2), L = 0.15 * Math.max(u1 - u0, v1 - v0);
+      grp.add(new THREE.ArrowHelper(N, mid, L, 0xff9f1c, L * 0.3, L * 0.18));
+      this.planeObj = grp;
+      this.scene.add(grp);
+    }
+    this.applyClip();
+  }
+
+  private applyClip(): void {
+    const fr = this.planeClip;
+    if (fr) {
+      // vor der Ebene (in Pfeilrichtung) wegschneiden; 0,01 mm Luft, damit Flächen genau in der Ebene sichtbar bleiben
+      const n = new THREE.Vector3(...fr.normal);
+      this.clip.set(n.clone().negate(), n.dot(new THREE.Vector3(...fr.origin)) + 0.01);
+      this.clipOn = true;
+      this.render();
+      return;
+    }
+    const { axis, pos, flip } = this.userSection;
     const bb = this.bounds();
     this.clipOn = !!axis && !!bb;
     if (!axis || !bb) { this.clip.set(new THREE.Vector3(0, 0, -1), 1e9); this.render(); return; }
+    this.sectionAt(axis, pos, flip, bb);
+  }
+
+  /** Dynamischer Schnitt: Ebene senkrecht zu x, y oder z an Position `pos` (0…1 über den Körper). */
+  setSection(axis: "x" | "y" | "z" | null, pos = 0.5, flip = false): void {
+    this.userSection = { axis, pos, flip };
+    this.applyClip();
+  }
+
+  private sectionAt(axis: "x" | "y" | "z", pos: number, flip: boolean, bb: THREE.Box3): void {
     const n = new THREE.Vector3(axis === "x" ? -1 : 0, axis === "y" ? -1 : 0, axis === "z" ? -1 : 0);
     if (flip) n.negate();
     const lo = bb.min[axis], hi = bb.max[axis];
@@ -212,7 +267,7 @@ export class Viewer3D {
     this.clip.set(n, -n.dot(new THREE.Vector3(axis === "x" ? at : 0, axis === "y" ? at : 0, axis === "z" ? at : 0)));
     this.render();
   }
-  get sectionActive(): boolean { return this.clipOn; }
+  get sectionActive(): boolean { return this.clipOn && !this.planeClip; }
 
   /** Entlang einer Richtung auf das Teil schauen (Blick gegen `normal`, `up` zeigt nach oben). */
   lookAlong(normal: [number, number, number], up: [number, number, number]): void {

@@ -75,8 +75,11 @@ export function featureLines(p: Project): string[] {
       case "sketch": {
         const els = shapesText(f.shapes);
         const op = f.operation === "add" ? `aufgesetzt, Höhe ${v(f.height)}` : f.through ? "ausgeschnitten, durch" : `ausgeschnitten, tief ${v(f.height)}`;
+        const dir = f.planeRef ? (f.side === "both" ? ", beidseitig" : (f.side ?? (f.operation === "add" ? "out" : "in")) === "out" ? ", nach außen" : ", nach innen") : "";
+        if (f.planeRef) return `auf ${m.features.find((x) => x.id === f.planeRef)?.name ?? "Ebene"}: ${els}, ${op}${dir}`;
         return `${sketchPlaneLabel(f)}${f.level && f.level !== "0" ? ` (+${v(f.level)})` : ""}: ${els}, ${op}`;
       }
+      case "plane": return null; // Hilfsebene: keine Bearbeitung
     }
   };
   m.features.forEach((f) => { if (f.suppressed) return; const l = line(f); if (l) out.push(`${out.length + 1}. ${f.name}: ${l}`); });

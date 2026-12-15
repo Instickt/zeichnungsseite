@@ -64,7 +64,7 @@ self.onmessage = async (ev: MessageEvent<WorkerRequest>) => {
         vp.delete?.(); sp.delete?.();
       }
       const transfer: Transferable[] = mesh ? [mesh.vertices.buffer, mesh.normals.buffer, mesh.triangles.buffer, edges!.lines.buffer] : [];
-      (self as DedicatedWorkerGlobalScope).postMessage({ id: msg.id, ok: true, status: r.status, paramValues: r.paramValues, paramErrors: r.paramErrors, mesh, edges, props, zTop: r.zTop, zBottom: r.zBottom, baseBox: r.baseBox, featureFaces: r.featureFaces, ms: performance.now() - t0 }, transfer);
+      (self as DedicatedWorkerGlobalScope).postMessage({ id: msg.id, ok: true, status: r.status, paramValues: r.paramValues, paramErrors: r.paramErrors, mesh, edges, props, zTop: r.zTop, zBottom: r.zBottom, baseBox: r.baseBox, featureFaces: r.featureFaces, planes: r.planes, ms: performance.now() - t0 }, transfer);
     } else if (msg.type === "step") {
       if (!current) throw new Error("Kein Körper vorhanden");
       const blob = current.blobSTEP();

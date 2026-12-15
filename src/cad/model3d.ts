@@ -165,9 +165,31 @@ export interface SketchFeature extends FeatureBase {
   plane?: string;
   /** Anzeigename der freien Ebene, z. B. „schräge Fläche“ */
   planeLabel?: string;
+  /** Skizze liegt auf einer selbst erstellten Ebene (Schritt „Ebene“); dann gelten face/level/plane nicht. */
+  planeRef?: string;
+  /** Nur auf eigener Ebene: Richtung der Extrusion – nach außen (Normale), nach innen oder beidseitig. */
+  side?: "out" | "in" | "both";
 }
 
-export type Feature3D = BaseFeature | FilletFeature | ChamferFeature | HoleFeature | PocketFeature | PatternFeature | ShellFeature | GrooveFeature | SketchFeature | ThreadFeature;
+/**
+ * Hilfsebene zum Skizzieren, z. B. im Inneren des Teils (Hohlraum) oder außerhalb (zusätzlicher Körper).
+ * mode "face": parallel zu einer Fläche (face/level/plane wie bei der Skizze), um `offset` verschoben
+ * (+ nach außen, − ins Teil). mode "axis": durch die Achse einer runden Fläche, um `angle` (Grad) gedreht.
+ */
+export interface PlaneFeature extends FeatureBase {
+  type: "plane";
+  mode: "face" | "axis";
+  face: SketchFace;
+  level: Expr;
+  plane?: string;
+  planeLabel?: string;
+  offset: Expr;
+  /** mode "axis": "px;py;pz;dx;dy;dz" */
+  axis?: string;
+  angle: Expr;
+}
+
+export type Feature3D = BaseFeature | FilletFeature | ChamferFeature | HoleFeature | PocketFeature | PatternFeature | ShellFeature | GrooveFeature | SketchFeature | ThreadFeature | PlaneFeature;
 
 /** Koordinatensystem einer Skizzenfläche: Ursprung, x-Richtung, Normale (nach außen); y = Normale × x. */
 export interface FaceFrame { origin: [number, number, number]; xDir: [number, number, number]; normal: [number, number, number]; yDir: [number, number, number] }
@@ -211,6 +233,7 @@ export const FEATURE_LABEL: Record<Feature3D["type"], string> = {
   groove: "Einstich",
   sketch: "Skizze",
   thread: "Gewinde",
+  plane: "Ebene",
 };
 
 export interface Parameter { name: string; expr: Expr; note?: string }
@@ -283,6 +306,7 @@ export function makeFeature(type: Exclude<Feature3D["type"], "base">, n: number)
     case "groove": return { id, name, type, x: "", width: "", depth: "" };
     case "thread": return { id, name, type, size: "", kind: "external", axis: "", cylR: "", lengthMode: "full", length: "" };
     case "sketch": return { id, name, type, face: "top", level: "0", shapes: [], operation: "add", height: "", through: false };
+    case "plane": return { id, name, type, mode: "face", face: "top", level: "0", offset: "", angle: "0" };
   }
 }
 
@@ -384,6 +408,7 @@ export function dependencies(m: Model3D, f: Feature3D): { features: string[]; pa
   const params = [...new Set(exprs.flatMap(exprRefs).filter((n) => m.parameters.some((p) => p.name === n) || n === "dicke"))];
   const features = [m.features[0]?.id].filter((x): x is string => !!x && x !== f.id);
   if (f.type === "pattern" && f.source) features.push(f.source);
+  if (f.type === "sketch" && f.planeRef) features.push(f.planeRef);
   return { features: [...new Set(features)], params };
 }
 
@@ -410,4 +435,46 @@ export function sketchFrame(f: { face: SketchFace; plane?: string }, level: numb
 /** Name der Skizzenfläche für Baum und Zeichnung. */
 export function sketchPlaneLabel(f: { face: SketchFace; plane?: string; planeLabel?: string }): string {
   return f.plane ? f.planeLabel || "freie Ebene" : SKETCH_FACE_LABEL[f.face];
+}
+
+/**
+ * Koordinatensystem einer Hilfsebene. Fläche: wie eine Skizze dort, um offset entlang der Normalen verschoben.
+ * Achse: Ebene enthält die Achse; Normale bei 0° waagrecht (bei senkrechter Achse nach vorn, −y),
+ * um `angle` Grad um die Achse gedreht; y-Richtung = Achsrichtung, Ursprung auf der Achse.
+ */
+export function planeFrame(p: PlaneFeature, v: (e: string) => number, box: Box3, kind: "plate" | "disc" | "shaft" | "solid" | "missing", ref: { x: number; y: number }): FaceFrame {
+  const off = p.offset.trim() ? v(p.offset) : 0;
+  if (p.mode === "axis") {
+    const a = (p.axis ?? "").split(";").map(Number);
+    if (a.length !== 6 || a.some((x) => !Number.isFinite(x))) throw new ExprError("Achse fehlt – runde Fläche antippen und „Ebene durch Achse“ wählen.");
+    const nz = (q: number[]): V3 => { const l = Math.hypot(q[0], q[1], q[2]) || 1; return [q[0] / l, q[1] / l, q[2] / l]; };
+    const cross = (x: number[], y: number[]): V3 => [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]];
+    let d = nz(a.slice(3, 6));
+    // Achsrichtung „nach oben“ bzw. nach hinten/rechts drehen, damit die Skizze aufrecht liegt
+    const k = Math.abs(d[2]) > 1e-6 ? 2 : Math.abs(d[1]) > 1e-6 ? 1 : 0;
+    if (d[k] < 0) d = [-d[0], -d[1], -d[2]];
+    // Start-Normale: waagrecht und senkrecht zur Achse; bei senkrechter Achse nach vorn (−y)
+    let n0 = cross(d, [0, 0, 1]);
+    n0 = Math.hypot(...n0) < 1e-6 ? [0, -1, 0] : nz(n0);
+    const t = ((p.angle.trim() ? v(p.angle) : 0) * Math.PI) / 180;
+    // Rodrigues: n0 um d drehen (n0 ⟂ d)
+    const dn = cross(d, n0);
+    const n: V3 = nz([n0[0] * Math.cos(t) + dn[0] * Math.sin(t), n0[1] * Math.cos(t) + dn[1] * Math.sin(t), n0[2] * Math.cos(t) + dn[2] * Math.sin(t)]);
+    const x = cross(d, n); // so dass n × x = d (y-Richtung = Achse)
+    const o: V3 = [a[0] + n[0] * off, a[1] + n[1] * off, a[2] + n[2] * off];
+    return { origin: o, xDir: x, normal: n, yDir: d };
+  }
+  return sketchFrame(p, (p.level.trim() ? v(p.level) : 0) + off, box, kind, ref);
+}
+/** Name der Hilfsebene für Baum und Zeichnung. */
+export function planeFeatureLabel(p: PlaneFeature): string {
+  return p.mode === "axis" ? `durch Achse, ${p.angle || "0"}°` : `${sketchPlaneLabel(p)}${p.offset && p.offset !== "0" ? ` ${p.offset.trim().startsWith("-") ? "" : "+"}${p.offset}` : ""}`;
+}
+/** Skizze auf einer Hilfsebene: als freie Ebene ausdrücken (für Aufbau, Anzeige, Ansichten). */
+export function resolveSketchPlane<T extends SketchFeature>(f: T, m: { features: Feature3D[] }, v: (e: string) => number, box: Box3, kind: "plate" | "disc" | "shaft" | "solid" | "missing", ref: { x: number; y: number }): T {
+  if (!f.planeRef) return f;
+  const p = m.features.find((x): x is PlaneFeature => x.id === f.planeRef && x.type === "plane");
+  if (!p) throw new ExprError("Die Ebene dieser Skizze gibt es nicht mehr.");
+  const fr = planeFrame(p, v, box, kind, ref);
+  return { ...f, plane: formatPlane(fr.origin, fr.xDir, fr.normal), level: "0", planeLabel: p.name };
 }
