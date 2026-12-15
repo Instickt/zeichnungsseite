@@ -17,6 +17,16 @@ export const NEWS: NewsItem[] = [
   {
     date: "2026-12-15",
     area: "2D-Zeichnung",
+    title: "Vieleck: Sechskant, Fünfeck, Achteck …",
+    text: "Neues Werkzeug „Vieleck“: Eckenzahl wählen, Mitte anklicken und aufziehen. Seitenlänge und Schlüsselweite stehen dabei am Vieleck, ein Klick bestätigt. Oder die Schlüsselweite eintragen, zum Beispiel 13 für einen Sechskant. In der 3D-Skizze geht das genauso, danach einfach extrudieren.",
+    image: "./news/vieleck.webp",
+    imageAlt: "Sechseck beim Aufziehen mit Seitenlänge und Schlüsselweite, daneben als 3D-Körper",
+    href: "./zeichnen.html#2d",
+    linkText: "Zur 2D-Zeichnung",
+  },
+  {
+    date: "2026-12-15",
+    area: "2D-Zeichnung",
     title: "Text auf der Zeichnung mit Schriftart und Stil",
     text: "In der Leiste „Ergänzen“ gibt es jetzt „Text“. Damit setzt du freie Hinweise auf das Blatt, in Helvetica, Times oder Courier, in Schrifthöhen nach ISO 3098. Fett, kursiv, unterstrichen und durchgestrichen sind möglich. Ein Doppelklick ändert den Text, und er steht auch im PDF und SVG.",
     image: "./news/text-blatt.webp",

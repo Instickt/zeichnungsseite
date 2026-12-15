@@ -16,6 +16,7 @@ import {
 import type { FeatureStatus } from "./build";
 import type { MeshCheck } from "./mesh";
 import { STL_QUALITY } from "./mesh";
+import { polygonSizes, radiusFromFlats, regularPolygon } from "../polygon";
 import { applyDim, cornerOutline, geoOf, hitShape, liveDims, moveShape, segmentDims, shapeDims, type DimField, type DimItem, type UV } from "./sketchDims";
 import { openDimInput, renderDimItems } from "../dimsSvg";
 import { VIEW_LABEL, Viewer3D, type DisplayMode, type EdgeData, type MeshData, type ViewName } from "./viewer";
@@ -83,7 +84,10 @@ export class Workspace3D {
   private pickedEdges: { group: number; point: [number, number, number] }[] = [];
   private pickedFace: { id: number; point: [number, number, number]; normal: [number, number, number] } | null = null;
   /** Zeichenwerkzeug in der Flächenskizze */
-  private sketchTool: "rect" | "circle" | "poly" | "edges" | null = null;
+  private sketchTool: "rect" | "circle" | "poly" | "ngon" | "edges" | null = null;
+  /** Vieleck: Eckenzahl und eingetippte Schlüsselweite (Text, mm). */
+  private ngonN = 6;
+  private ngonSw = "";
   /** „Linien wählen“: gewählte Kanten eines Skizzenelements (für Radius/Fase an deren Ecke) */
   private skEdges: { fid: string; sid: string; edges: number[] } | null = null;
   private skEdgeOp: "radius" | "chamfer" | null = null;
@@ -627,10 +631,24 @@ export class Workspace3D {
   /** Werkzeugknöpfe + Hinweise (Rechteck, Kreis, Kontur). */
   private toolButtons(f: SketchFeature): HTMLElement[] {
     const out: HTMLElement[] = [];
-    for (const [t, label] of [["rect", "Rechteck ziehen"], ["circle", "Kreis ziehen"], ["poly", "Kontur"], ["edges", "Linien wählen"]] as const) {
-      const b = h("button", { type: "button", id: `w3-sk-${t}`, "aria-pressed": String(this.sketchTool === t), text: label, title: t === "poly" ? "Kontur Punkt für Punkt anklicken; zum Schließen auf den ersten Punkt klicken" : t === "edges" ? "Zwei Linien anklicken, die sich in einer Ecke treffen – dann Radius oder Fase" : "" });
+    for (const [t, label] of [["rect", "Rechteck ziehen"], ["circle", "Kreis ziehen"], ["poly", "Kontur"], ["ngon", "Vieleck"], ["edges", "Linien wählen"]] as const) {
+      const b = h("button", { type: "button", id: `w3-sk-${t}`, "aria-pressed": String(this.sketchTool === t), text: label, title: t === "poly" ? "Kontur Punkt für Punkt anklicken; zum Schließen auf den ersten Punkt klicken" : t === "ngon" ? "Regelmäßiges Vieleck: Eckenzahl wählen, von der Mitte aus aufziehen" : t === "edges" ? "Zwei Linien anklicken, die sich in einer Ecke treffen – dann Radius oder Fase" : "" });
       b.addEventListener("click", () => this.guardDraft(() => { this.sketchTool = t; this.skEdges = null; this.skEdgeOp = null; this.render(); }));
       out.push(b);
+    }
+    if (this.sketchTool === "ngon") {
+      const n = h("input", { id: "w3-ngon-n", type: "number", min: "3", max: "64", step: "1", value: String(this.ngonN), "aria-label": "Anzahl Ecken", title: "Anzahl Ecken (3 bis 64)" }) as HTMLInputElement;
+      n.addEventListener("change", () => {
+        const k = Math.round(Number(n.value));
+        if (!(k >= 3 && k <= 64)) { this.env.toast("Ein Vieleck braucht mindestens 3 Ecken (höchstens 64)."); n.value = String(this.ngonN); return; }
+        this.ngonN = k;
+        const sw = document.getElementById("w3-ngon-sw");
+        if (sw) { sw.setAttribute("placeholder", k % 2 === 0 ? "SW mm" : "Inkreis Ø mm"); sw.setAttribute("aria-label", k % 2 === 0 ? "Schlüsselweite in mm" : "Inkreis-Durchmesser in mm"); }
+      });
+      const even = this.ngonN % 2 === 0;
+      const sw = h("input", { id: "w3-ngon-sw", type: "text", inputmode: "decimal", autocomplete: "off", value: this.ngonSw, placeholder: even ? "SW mm" : "Inkreis Ø mm", "aria-label": even ? "Schlüsselweite in mm" : "Inkreis-Durchmesser in mm", title: "Optional: Maß eintragen, dann nur die Mitte anklicken" }) as HTMLInputElement;
+      sw.addEventListener("input", () => { this.ngonSw = sw.value; });
+      out.push(h("span", { class: "w3-poly-entry" }, h("label", { for: "w3-ngon-n", text: "Ecken" }), n, sw));
     }
     if (this.sketchTool === "edges") {
       const ok = this.skCorner(f) !== null;
@@ -689,6 +707,7 @@ export class Workspace3D {
       const n = this.skEdges?.fid === f.id ? this.skEdges.edges.length : 0;
       return n < 2 ? `Linien wählen: ${n === 0 ? "zwei Linien" : "die zweite Linie"} anklicken, die sich in einer Ecke treffen.` : this.skCorner(f) ? "Ecke gewählt: „Radius“ oder „Fase“ wählen und das Maß eintragen. Beim Extrudieren entsteht die Kante gleich mit." : "Die beiden Linien treffen sich nicht in einer Ecke. Bitte zwei benachbarte Linien wählen.";
     }
+    if (this.sketchTool === "ngon") return `Vieleck (${this.ngonN} Ecken): von der Mitte aus aufziehen – Seite und ${this.ngonN % 2 === 0 ? "Schlüsselweite" : "Inkreis-Ø"} stehen dabei. Oder das Maß eintragen und nur die Mitte anklicken.`;
     if (this.sketchTool === "rect") return "Rechteck: von Ecke zu Ecke ziehen (Raster 1 mm). Maße danach genau eintragen.";
     if (this.sketchTool === "circle") return "Kreis: von der Mitte nach außen ziehen (Raster 1 mm). Maße danach genau eintragen.";
     return "Werkzeug wählen (Rechteck, Kreis oder Kontur) – je Wahl wird ein Element gezeichnet. Oder ein Element mit Maßen anlegen.";
@@ -788,6 +807,18 @@ export class Workspace3D {
     }
     const a = this.skIn.start;
     if (!a || !pv) return;
+    if (this.sketchTool === "ngon") {
+      const sw = this.ngonDragSw(a, p);
+      const pts = sw > 0 ? regularPolygon({ x: a.u, y: a.v }, this.ngonN, radiusFromFlats(this.ngonN, sw)) : [];
+      pv.setAttribute("d", pts.length ? `M${pts.map((q) => `${q.x} ${-q.y}`).join("L")}Z` : "");
+      let an = root.querySelector<SVGTextElement>("#w3-skangle");
+      if (!an) { an = document.createElementNS("http://www.w3.org/2000/svg", "text"); an.id = "w3-skangle"; an.setAttribute("class", "w3-skangle"); pv.parentNode?.append(an); }
+      const k = this.skUnitPx;
+      an.setAttribute("x", String(p.u + 12 * k)); an.setAttribute("y", String(-p.v + 22 * k)); an.setAttribute("font-size", String(12 * k));
+      const { side } = polygonSizes(this.ngonN, radiusFromFlats(this.ngonN, sw));
+      an.textContent = sw > 0 ? `Seite ${fmt(side)} mm · ${this.ngonN % 2 === 0 ? "SW" : "Inkreis Ø"} ${fmt(sw)} mm` : "";
+      return;
+    }
     const s2 = this.dragShape(a, p);
     this.skLive = liveDims(s2, 22 * this.skUnitPx);
     this.refreshDims();
@@ -825,6 +856,28 @@ export class Workspace3D {
       this.render();
       return;
     }
+    if (this.sketchTool === "ngon") {
+      root.querySelector(".w3-skpreview")?.setAttribute("d", "");
+      root.querySelector("#w3-skangle")?.remove();
+      let sw: number;
+      if (Math.hypot(px.x - apx.x, px.y - apx.y) <= 6) {
+        const t = this.ngonSw.trim().replace(",", ".");
+        sw = Number(t);
+        if (t === "" || !(sw > 0)) { this.env.toast(t === "" ? "Von der Mitte aus aufziehen – oder zuerst das Maß eintragen und dann die Mitte anklicken." : "Das Maß muss eine Zahl größer als 0 sein (mm)."); return; }
+      } else sw = this.ngonDragSw(a, p);
+      if (!(sw > 0)) { this.env.toast("Zum Zeichnen von der Mitte aus weiter aufziehen."); return; }
+      const n = this.ngonN;
+      const pts = regularPolygon({ x: a.u, y: a.v }, n, radiusFromFlats(n, sw));
+      this.sketchTool = null;
+      const q = makeSketchShape("poly");
+      q.pts = pts.map((c) => ({ x: str(c.x), y: str(c.y) }));
+      q.closed = true;
+      this.skSel = { fid: f.id, sid: q.id };
+      this.change(`${f.name}: Vieleck (${n} Ecken, ${n % 2 === 0 ? "SW" : "Inkreis Ø"} ${fmt(sw)}) gezeichnet`, (mm) => {
+        (mm.features.find((x) => x.id === f.id) as SketchFeature).shapes.push(JSON.parse(JSON.stringify(q)));
+      });
+      return;
+    }
     const s2 = this.dragShape(a, p);
     const ok = s2.kind === "circle" ? s2.d > 0 : s2.w > 0 && s2.h > 0;
     if (!ok) { root.querySelector(".w3-skpreview")?.setAttribute("d", ""); this.env.toast("Zum Zeichnen auf der Fläche ziehen (gedrückt halten und bewegen)."); return; }
@@ -837,6 +890,11 @@ export class Workspace3D {
     this.change(`${f.name}: ${s2.kind === "circle" ? "Kreis" : "Rechteck"} gezeichnet`, (mm) => {
       (mm.features.find((x) => x.id === f.id) as SketchFeature).shapes.push(JSON.parse(JSON.stringify(q)));
     });
+  }
+
+  /** Schlüsselweite beim Aufziehen: auf ganze mm gerundet (wie das 1-mm-Raster). */
+  private ngonDragSw(a: { u: number; v: number }, b: { u: number; v: number }): number {
+    return Math.round(2 * Math.hypot(b.u - a.u, b.v - a.v) * Math.cos(Math.PI / this.ngonN));
   }
 
   private dragShape(a: { u: number; v: number }, b: { u: number; v: number }) {
@@ -959,8 +1017,8 @@ export class Workspace3D {
     bar.append(done, h("span", { class: "w3-skbar-help", id: "w3-sk-help", text: `${this.toolHelp(f)} · Mausrad = Zoomen · rechte Maustaste = Verschieben` }));
     // kleine Leiste an der Maus (gleiche Werkzeuge, folgt dem Zeiger)
     const mini = h("div", { class: "w3-skmini", id: "w3-skmini", role: "toolbar", "aria-label": "Skizzenwerkzeuge an der Maus" });
-    const icon: Record<string, string> = { rect: "▭", circle: "○", poly: "⬠" };
-    for (const [t, label] of [["rect", "Rechteck ziehen"], ["circle", "Kreis ziehen"], ["poly", "Kontur"]] as const) {
+    const icon: Record<string, string> = { rect: "▭", circle: "○", poly: "⬠", ngon: "⬡" };
+    for (const [t, label] of [["rect", "Rechteck ziehen"], ["circle", "Kreis ziehen"], ["poly", "Kontur"], ["ngon", "Vieleck"]] as const) {
       const b = h("button", { type: "button", id: `w3-mini-${t}`, "aria-pressed": String(this.sketchTool === t), title: label, "aria-label": label }, h("span", { class: "w3-mini-ic", text: icon[t] }), h("span", { text: label.replace(" ziehen", "") }));
       b.addEventListener("click", () => this.guardDraft(() => { this.sketchTool = t; this.render(); }));
       mini.append(b);

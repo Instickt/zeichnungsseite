@@ -20,7 +20,7 @@ import { views3dStore } from "./cad/views3d";
 import { emptyProject, makeShaftSegment } from "./model";
 import { placeSegments } from "./shaft";
 import { discSection, sectionOffset } from "./disc";
-import { contourWithContent, ContourTool, EdgeCornerTool, HoleTool, NotchTool, RectTool, RefLineTool, SelectTool, SketchTool, SlotTool, ToolContext, type AnyTool, type ToolId } from "./tools";
+import { contourWithContent, ContourTool, EdgeCornerTool, HoleTool, PolygonTool, radiusFromFlats, NotchTool, RectTool, RefLineTool, SelectTool, SketchTool, SlotTool, ToolContext, type AnyTool, type ToolId } from "./tools";
 import { slotOutline } from "./slot";
 import { UNITS, formatLength, mmPerUnit, parseLength, type Unit } from "./units";
 import type { Point } from "./viewport";
@@ -46,6 +46,7 @@ const tools: Record<ToolId, AnyTool> = {
   sketch: new SketchTool(ctx),
   contour: new ContourTool(ctx),
   edges: new EdgeCornerTool(ctx, () => updateEdgeOps()),
+  polygon: new PolygonTool(ctx, (mm) => formatLength(mm, unit)),
   rect: new RectTool(ctx),
   hole: new HoleTool(ctx),
   slot: new SlotTool(ctx),
@@ -68,6 +69,7 @@ function setTool(id: ToolId) {
     b.setAttribute("aria-pressed", String(b.dataset.tool === id));
   }
   $("contour-actions").hidden = id !== "contour";
+  $("polygon-actions").hidden = id !== "polygon";
   document.body.dataset.activeTool = id;
   edgeType = null;
   updateEdgeOps();
@@ -375,6 +377,26 @@ function applyEdge(): void {
 }
 $("edge-apply").addEventListener("click", applyEdge);
 $<HTMLInputElement>("edge-size").addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); applyEdge(); } });
+
+/* Vieleck: Eckenzahl und Schlüsselweite */
+$<HTMLInputElement>("pg-n").addEventListener("change", () => {
+  const inp = $<HTMLInputElement>("pg-n");
+  const n = Math.round(Number(inp.value));
+  if (!(n >= 3 && n <= 64)) { toast("Ein Vieleck braucht mindestens 3 Ecken (höchstens 64).", "error"); inp.value = String((tools.polygon as PolygonTool).n); return; }
+  (tools.polygon as PolygonTool).n = n;
+  $("pg-sw-label").textContent = n % 2 === 0 ? "Schlüsselweite" : "Inkreis Ø";
+  if (currentTool === "polygon") { (tools.polygon as PolygonTool).activate(); renderAll(); }
+});
+function polygonTyped(): void {
+  const t = tools.polygon as PolygonTool;
+  const inp = $<HTMLInputElement>("pg-sw");
+  if (!t.center) { toast("Zuerst die Mitte des Vielecks anklicken.", "error"); return; }
+  const r = parseLength(inp.value, unit);
+  if (!r.ok || r.mm <= 0) { toast(r.ok ? "Die Schlüsselweite muss größer als 0 sein." : r.error, "error"); inp.focus(); return; }
+  if (t.create(radiusFromFlats(t.n, r.mm), true)) inp.value = "";
+}
+$("pg-apply").addEventListener("click", polygonTyped);
+$<HTMLInputElement>("pg-sw").addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); polygonTyped(); } });
 
 /* Kontur: nächsten Punkt über Länge und Winkel setzen */
 function contourAddTyped(): void {

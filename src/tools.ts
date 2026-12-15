@@ -14,7 +14,7 @@ import { liveDims, segmentDims } from "./cad/sketchDims";
 import { outerContour } from "./measure";
 import type { Point } from "./viewport";
 
-export type ToolId = "select" | "edges" | "sketch" | "contour" | "rect" | "hole" | "slot" | "langloch" | "notch" | "step" | "center" | "symmetry" | "section";
+export type ToolId = "select" | "edges" | "polygon" | "sketch" | "contour" | "rect" | "hole" | "slot" | "langloch" | "notch" | "step" | "center" | "symmetry" | "section";
 
 export interface SnapResult {
   point: Point;
@@ -739,7 +739,7 @@ function drawSnapMarker(g: SVGGElement, ctx: ToolContext, s: SnapResult | null):
   else g.append(svgEl("path", { d: `M${p.x - 5} ${p.y}H${p.x + 5}M${p.x} ${p.y - 5}V${p.y + 5}`, class: "snap-grid" }));
 }
 
-export type AnyTool = (SelectTool | SketchTool | ContourTool | RectTool | HoleTool | SlotTool | NotchTool | RefLineTool | EdgeCornerTool) & { activate(): void; drawOverlay(g: SVGGElement): void };
+export type AnyTool = (SelectTool | SketchTool | ContourTool | RectTool | HoleTool | SlotTool | NotchTool | RefLineTool | EdgeCornerTool | PolygonTool) & { activate(): void; drawOverlay(g: SVGGElement): void };
 
 /* ------------------------------------------------------------------ */
 /* Mittellinie, Symmetrielinie, Schnittverlauf                          */
@@ -907,5 +907,68 @@ export class EdgeCornerTool implements ToolHandler {
       const P = vp.toScreen(c.points[k.index]);
       g.append(svgEl("circle", { cx: P.x, cy: P.y, r: 9, class: "edge-corner" }));
     }
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Vieleck: Eckenzahl wählen, Mitte anklicken, aufziehen, Klick bestätigt */
+/* ------------------------------------------------------------------ */
+export { regularPolygon, polygonSizes, radiusFromFlats } from "./polygon";
+import { regularPolygon, polygonSizes } from "./polygon";
+
+export class PolygonTool implements ToolHandler {
+  n = 6;
+  center: Point | null = null;
+  private cur: Point | null = null;
+  constructor(private ctx: ToolContext, private fmt: (mm: number) => string = (mm) => `${roundTo(mm)} mm`) {}
+  activate(): void {
+    this.center = null; this.cur = null;
+    this.ctx.setHint(`Vieleck mit ${this.n} Ecken: Mitte anklicken, dann aufziehen. Seitenlänge und Schlüsselweite stehen am Vieleck. Ein Klick bestätigt.`);
+  }
+  onDown(): void {}
+  onMove(world: Point): void { this.cur = this.ctx.snap(world).point; this.ctx.requestRender(); }
+  onUp(world: Point): void {
+    const p = this.ctx.snap(world).point;
+    if (!this.center) {
+      this.center = p;
+      this.ctx.setHint("Jetzt aufziehen und mit einem Klick bestätigen – oder rechts die Schlüsselweite eintragen.");
+      this.ctx.requestRender();
+      return;
+    }
+    const R = dist(this.center, p);
+    if (R < 1e-6) return;
+    this.create(R);
+  }
+  /** Mit Umkreisradius R anlegen (aus Aufziehen oder eingetippter Schlüsselweite). */
+  create(R: number, typed = false): boolean {
+    if (!this.center || !(R > 0)) return false;
+    const pts = regularPolygon(this.center, this.n, R);
+    const c = makeContour(pts, true);
+    // eingetippte Schlüsselweite = exakter Wert; aufgezogen = gezeichneter Wert (≈)
+    if (typed) c.edgeStatus = c.edgeStatus.map(() => "confirmed");
+    this.ctx.editor.commit(`Vieleck (${this.n} Ecken) zeichnen`, (p) => p.shapes.push(c));
+    this.center = null; this.cur = null;
+    this.ctx.editor.select(c.id); this.ctx.afterCreate();
+    return true;
+  }
+  onCancel(): void { this.center = null; this.cur = null; this.ctx.requestRender(); }
+  drawOverlay(g: SVGGElement): void {
+    const vp = this.ctx.canvas.viewport;
+    if (this.center) {
+      const C = vp.toScreen(this.center);
+      g.append(svgEl("circle", { cx: C.x, cy: C.y, r: 4, class: "handle" }));
+    }
+    if (!this.center || !this.cur) return;
+    const R = dist(this.center, this.cur);
+    if (R < 1e-6) return;
+    const pts = regularPolygon(this.center, this.n, R).map((q) => vp.toScreen(q));
+    g.append(svgEl("polygon", { points: pts.map((q) => `${q.x},${q.y}`).join(" "), class: "preview-line" }));
+    const { side, flats } = polygonSizes(this.n, R);
+    const C = vp.toScreen(this.center);
+    const t1 = svgEl("text", { x: C.x, y: C.y - 6, class: "angle-label", "text-anchor": "middle" });
+    t1.textContent = `Seite ${this.fmt(side)}`;
+    const t2 = svgEl("text", { x: C.x, y: C.y + 14, class: "angle-label", "text-anchor": "middle" });
+    t2.textContent = `${this.n % 2 === 0 ? "SW" : "Inkreis Ø"} ${this.fmt(flats)}`;
+    g.append(t1, t2);
   }
 }

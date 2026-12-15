@@ -88,6 +88,7 @@
             <button type="button" class="rb plate-only" data-tool="sketch" data-icon="sketch" title="Freihand skizzieren (S)">Skizze</button>
             <button type="button" class="rb plate-only" data-tool="contour" data-icon="contour" title="Kontur aus Eckpunkten (K)">Kontur</button>
             <button type="button" class="rb plate-only" data-tool="rect" data-icon="rect" title="Rechteck (R)">Rechteck</button>
+            <button type="button" class="rb plate-only" data-tool="polygon" data-icon="polygon" title="Vieleck: Eckenzahl wählen, Mitte anklicken, aufziehen">Vieleck</button>
             <button type="button" class="rb plate-only" id="btn-recognize" data-icon="recognize" title="Skizzenstriche in Vorschläge für Kontur und Bohrungen umwandeln (lokal, ohne Internet)">Erkennen</button>
           </div>
           <span class="bkb-label">Erstellen</span>
@@ -256,6 +257,11 @@
       </div></div>
       <div class="hintbar" role="status">
         <span id="hint"></span>
+        <span class="hint-actions" id="polygon-actions" hidden>
+          <label for="pg-n">Ecken</label><input id="pg-n" type="number" min="3" max="64" step="1" value="6" />
+          <label for="pg-sw" id="pg-sw-label">Schlüsselweite</label><input id="pg-sw" type="text" inputmode="decimal" autocomplete="off" placeholder="z. B. 13" />
+          <button type="button" id="pg-apply">Setzen</button>
+        </span>
         <span class="hint-actions" id="edge-actions" hidden>
           <label for="edge-size" id="edge-size-label">Maß</label><input id="edge-size" type="text" inputmode="decimal" autocomplete="off" placeholder="z. B. 5" />
           <button type="button" id="edge-apply" class="primary">Setzen</button>

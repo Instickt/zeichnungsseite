@@ -70,6 +70,7 @@ export const ICONS: Record<string, string> = {
   pocket: '<path d="M3 9l9-4 9 4-9 4z"/><path d="M3 9v5l9 4 9-4V9"/><path d="M9 9.2l3-1.3 3 1.3-3 1.3z"/><path d="M9 9.2v2l3 1.3 3-1.3v-2"/>',
   groove: '<rect x="2" y="8" width="20" height="8" rx="1"/><path d="M10 8v8M14 8v8"/><path d="M10 10h4M10 14h4"/>',
   pattern: '<circle cx="6" cy="6" r="2.2"/><circle cx="18" cy="6" r="2.2"/><circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="18" r="2.2"/><path d="M9 6h6M6 9v6" stroke-dasharray="2 2"/>',
+  polygon: '<path d="M8 4h8l4 8-4 8H8l-4-8z"/>',
   fillet: '<path d="M4 20V10a6 6 0 0 1 6-6h10"/><path d="M4 4h4M4 4v4" stroke-dasharray="1.5 1.5"/>',
   chamfer: '<path d="M4 20V10l6-6h10"/><path d="M4 4h6M4 4v6" stroke-dasharray="1.5 1.5"/>',
   shell: '<path d="M3 8l9-4 9 4v9l-9 4-9-4z"/><path d="M6 9l6-2.6L18 9v6.5l-6 2.7-6-2.7z"/>',
