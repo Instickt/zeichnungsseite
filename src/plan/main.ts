@@ -134,7 +134,7 @@ class LineDrawTool implements PlanTool {
 }
 
 class SelectTool implements PlanTool {
-  hint = "Antippen wählt aus, Strg + Klick wählt mehrere. Rahmen aufziehen: nach rechts = ganz innen, nach links = berührt. Ausgewählte Elemente ziehen = verschieben. Ansicht verschieben: Umschalt + Ziehen oder mittlere Maustaste.";
+  hint = "Antippen wählt aus, Strg + Klick wählt mehrere. Rahmen aufziehen: nach rechts = ganz innen, nach links = berührt. Ausgewählte Elemente ziehen = verschieben. Ansicht verschieben: Umschalt + Ziehen oder mittlere Maustaste. Doppelklick mit dem Mausrad: ganzer Plan.";
   private drag:
     | { id: string; end: number | null; last: Point; moved: boolean }
     | { ids: string[]; last: Point; moved: boolean }
@@ -1580,6 +1580,29 @@ $("pl-delete").addEventListener("click", deleteSelected);
 $("pl-zoom-in").addEventListener("click", () => canvas.zoomBy(1.4));
 $("pl-zoom-out").addEventListener("click", () => canvas.zoomBy(1 / 1.4));
 $("pl-fit").addEventListener("click", () => fitAll());
+/* Ansichtsleiste aus der Zeichenfläche holen und als Lasche unter das Menüband heften */
+{
+  const bar = document.querySelector<HTMLElement>("#pl-canvas-host .view-bar");
+  const hint = document.querySelector<HTMLElement>(".hintbar");
+  if (bar && hint) { bar.classList.add("view-bar-docked"); hint.classList.add("has-docked-bar"); hint.append(bar); }
+}
+/* Doppelklick mit dem Mausrad: ganzen Plan groß einpassen (auch mitten im Zeichnen, Werkzeug bleibt) */
+{
+  let last = { t: 0, x: 0, y: 0 };
+  let down = { x: 0, y: 0 };
+  const host = $("pl-canvas-host");
+  host.addEventListener("pointerdown", (ev) => { if (ev.button === 1) down = { x: ev.clientX, y: ev.clientY }; }, true);
+  host.addEventListener("pointerup", (ev) => {
+    if (ev.button !== 1) return;
+    if (Math.hypot(ev.clientX - down.x, ev.clientY - down.y) > 6) { last.t = 0; return; } // war ein Verschieben
+    const now = performance.now();
+    if (now - last.t < 450 && Math.hypot(ev.clientX - last.x, ev.clientY - last.y) < 12) {
+      last.t = 0;
+      fitAll(true);
+    } else last = { t: now, x: ev.clientX, y: ev.clientY };
+  }, true);
+  host.addEventListener("auxclick", (ev) => { if (ev.button === 1) ev.preventDefault(); });
+}
 $<HTMLInputElement>("pl-grid").addEventListener("change", (e) => { canvas.showGrid = (e.target as HTMLInputElement).checked; canvas.render(); });
 $<HTMLInputElement>("pl-snap").addEventListener("change", (e) => (opts.snap = (e.target as HTMLInputElement).checked));
 $<HTMLInputElement>("pl-angle").addEventListener("change", (e) => (opts.angle = (e.target as HTMLInputElement).checked));

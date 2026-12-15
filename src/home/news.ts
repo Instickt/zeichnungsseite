@@ -17,6 +17,16 @@ export const NEWS: NewsItem[] = [
   {
     date: "2026-12-15",
     area: "Leitungsplanung",
+    title: "Mehr Platz zum Zeichnen, schnell zurück zum ganzen Plan",
+    text: "Plus, Minus, Einpassen, Raster, Einrasten und Winkelfang hängen jetzt als schmale Lasche direkt unter dem Menüband. Die Zeichenfläche bleibt frei. Ein Doppelklick mit dem Mausrad zeigt jederzeit wieder den ganzen Plan, auch mitten im Zeichnen.",
+    image: "./news/ansicht-lasche.webp",
+    imageAlt: "Leitungsplanung mit der Ansichtsleiste als Lasche unter dem Menüband",
+    href: "./planung.html",
+    linkText: "Zur Leitungsplanung",
+  },
+  {
+    date: "2026-12-15",
+    area: "Leitungsplanung",
     title: "Teile wachsen beim Zoomen richtig mit",
     text: "Ein neu gesetztes Gerät, ein Kanal, eine Leitung oder ein Formteil bekommt zuerst eine gestrichelte Platzhaltergröße in echten Millimetern und wächst beim Zoomen im Verhältnis mit. Rechts erscheint so lange „Bitte Größe anpassen“, bis du die echte Größe einträgst.",
     image: "./news/groesse-anpassen.webp",

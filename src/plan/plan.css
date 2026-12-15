@@ -199,3 +199,19 @@ body.bkb.scale-first.panel-hidden .workspace { grid-template-columns: 300px minm
 
 /* „Bitte Größe anpassen“ am ausgewählten Element */
 .pl-size-hint { margin: 0 0 0.7rem; padding: 0.55rem 0.7rem; border-radius: 8px; border: 1px solid #c98a2b; background: rgba(224, 145, 60, 0.14); color: #ffd7a3; font-size: 0.84rem; line-height: 1.4; }
+
+/* Ansichtsleiste als Lasche, die am Menüband hängt (nicht auf der Zeichenfläche) */
+@media (min-width: 801px) { body.bkb.plan-app .workspace { grid-template-rows: auto minmax(0, 1fr); } }
+body.bkb.plan-app .hintbar.has-docked-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr); grid-template-areas: ". bar" "hint act"; column-gap: 0.75rem; align-items: start; padding-top: 0; padding-bottom: 0.3rem; padding-right: 0.5rem; height: 4.9rem; min-height: 0; overflow: hidden; }
+body.bkb .hintbar.has-docked-bar > #pl-hint { grid-area: hint; min-width: 0; max-height: 100%; overflow-y: auto; padding-top: 0.1rem; }
+body.bkb .hintbar.has-docked-bar > .hint-actions { grid-area: act; }
+body.bkb .view-bar.view-bar-docked {
+  grid-area: bar; justify-self: end;
+  position: static; flex: 0 0 auto; max-width: 100%;
+  background: #23272d; border: 1px solid #111316; border-top: 0; border-radius: 0 0 12px 12px;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.28); padding: 2px 6px 4px;
+}
+@media (max-width: 800px) {
+  body.bkb.plan-app .hintbar.has-docked-bar { height: auto; grid-template-columns: minmax(0, 1fr); grid-template-areas: "bar" "hint" "act"; }
+  body.bkb .view-bar.view-bar-docked { max-width: 100%; margin-left: 0; }
+}
