@@ -16,6 +16,10 @@ import { TEXT_FONT_URL } from "./textFont";
 
 let ready: Promise<void> | null = null;
 let current: Shape3D | null = null;
+/** Körper für die Zeichnungsansichten: ohne ausmodellierte Gewinde (Zeichnung nach Norm vereinfacht; Schraubenlinien
+ * würden das Berechnen der verdeckten Kanten sehr langsam machen). Wird erst bei Bedarf berechnet. */
+let viewsShape: Shape3D | null = null;
+let lastBuild: Extract<WorkerRequest, { type: "build" }> | null = null;
 let ocRef: any = null;
 
 function init(): Promise<void> {
@@ -46,6 +50,8 @@ self.onmessage = async (ev: MessageEvent<WorkerRequest>) => {
       const t0 = performance.now();
       const r = buildModel(msg.model, msg.spec, msg.builtin, msg.warnings, msg.missing);
       current = r.shape;
+      viewsShape = null;
+      lastBuild = msg;
       let mesh = null, edges = null, props = null;
       if (r.shape) {
         const m = r.shape.mesh({ tolerance: msg.quality.tolerance, angularTolerance: msg.quality.angular });
@@ -94,7 +100,16 @@ self.onmessage = async (ev: MessageEvent<WorkerRequest>) => {
       (self as DedicatedWorkerGlobalScope).postMessage({ id: msg.id, ok: true, ...res });
     } else if (msg.type === "views") {
       if (!current) throw new Error("Kein Körper vorhanden");
-      const shape = current;
+      if (!viewsShape) {
+        const m = lastBuild?.model;
+        viewsShape = current;
+        if (m && lastBuild && m.features.some((f) => f.type === "thread" && !f.suppressed)) {
+          const plain = { ...m, features: m.features.map((f) => (f.type === "thread" ? { ...f, suppressed: true } : f)) };
+          const r2 = buildModel(plain, lastBuild.spec, lastBuild.builtin, lastBuild.warnings, lastBuild.missing);
+          if (r2.shape) viewsShape = r2.shape;
+        }
+      }
+      const shape = viewsShape;
       // Blickrichtung zum Betrachter (dir) und x-Achse der Ansicht; y wird für die Draufsicht gespiegelt (−Y)
       const view = (dir: [number, number, number], x: [number, number, number], flipY: boolean): ViewLines => {
         const pe = makeProjectedEdges(shape, new ProjectionCamera([0, 0, 0], dir, x), true);

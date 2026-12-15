@@ -16,6 +16,11 @@ export interface EntityInfo {
   dir?: V; // Richtung (Gerade) oder Normale (Ebene) oder Achse (Kreis/Zylinder)
   point?: V; // Punkt auf Gerade/Ebene oder Mittelpunkt
   role?: "line" | "plane" | "axis";
+  /** Zylinderfläche: Radius in mm; innen = Bohrung (Flächennormale zeigt zur Achse) */
+  radius?: number;
+  internal?: boolean;
+  /** Zylinderfläche geht ganz herum (360°) – nur dann ist ein Gewinde möglich */
+  full?: boolean;
 }
 export interface MeasureResult { items: (EntityInfo | null)[]; pair: [string, string][] }
 
@@ -113,7 +118,10 @@ function describe(o: any, kind: "edge" | "face", oc: any, surf: (s: unknown) => 
     const ax = cy.Axis(), d = ax.Direction(), l = ax.Location();
     const axis: V = unit([d.X(), d.Y(), d.Z()]), p0: V = [l.X(), l.Y(), l.Z()];
     cy.delete?.(); ad.delete?.();
-    return { kind, type: "Zylinderfläche (Bohrung/Rundung)", role: "axis", dir: axis, point: p0, lines: [["Radius", `R ${f(r)} mm`], ["Durchmesser", `Ø ${f(2 * r)} mm`], ["Fläche", `${f(area, 2)} mm²`], ["Achse", dirName(axis)], ["Punkt auf der Achse", pt(p0)]] };
+    let t0 = Infinity, t1 = -Infinity;
+    for (const e of o.edges) for (const q of [e.startPoint, e.endPoint]) { const t = dot(sub(v3(q), p0), axis); t0 = Math.min(t0, t); t1 = Math.max(t1, t); }
+    const full = t1 > t0 && area >= 0.99 * 2 * Math.PI * r * (t1 - t0);
+    return { kind, type: "Zylinderfläche (Bohrung/Rundung)", full, role: "axis", dir: axis, point: p0, radius: r, internal: o.orientation === "backward", lines: [["Radius", `R ${f(r)} mm`], ["Durchmesser", `Ø ${f(2 * r)} mm`], ["Fläche", `${f(area, 2)} mm²`], ["Achse", dirName(axis)], ["Punkt auf der Achse", pt(p0)]] };
   }
   const names: Record<string, string> = { CONE: "Kegelfläche (Senkung/Fase)", SPHERE: "Kugelfläche", TORUS: "Torusfläche (Verrundung)", BSPLINE_SURFACE: "Freiformfläche", REVOLUTION_SURFACE: "Drehfläche", EXTRUSION_SURFACE: "Prismenfläche" };
   return { kind, type: names[g] ?? "Fläche", lines: [["Fläche", `${f(area, 2)} mm²`], ["Flächenschwerpunkt", pt(cm)]] };

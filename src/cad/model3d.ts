@@ -103,6 +103,23 @@ export interface PatternFeature extends FeatureBase {
 export interface GrooveFeature extends FeatureBase { type: "groove"; x: Expr; width: Expr; depth: Expr }
 /** Aushöhlen: Wandstärke, Oberseite offen. */
 export interface ShellFeature extends FeatureBase { type: "shell"; thickness: Expr }
+/**
+ * Gewinde auf einer angetippten Zylinderfläche (ISO-Regelgewinde, echte Schraubenlinie).
+ * Die Fläche wird beim Berechnen über Achse und Radius wiedergefunden.
+ */
+export interface ThreadFeature extends FeatureBase {
+  type: "thread";
+  /** z. B. "M8"; leer = noch nicht gewählt */
+  size: string;
+  kind: "external" | "internal";
+  /** Achse der Zylinderfläche: "px;py;pz;dx;dy;dz" (Punkt und Richtung) */
+  axis: string;
+  /** Radius der Zylinderfläche in mm (Zahl als Text) */
+  cylR: string;
+  /** ganze Fläche oder ab einem Ende mit Länge */
+  lengthMode: "full" | "start" | "end";
+  length: Expr;
+}
 
 /** Fläche des Grundkörpers, auf der eine Skizze liegt (Hüllquader des Grundkörpers). */
 export type SketchFace = "top" | "bottom" | "front" | "back" | "left" | "right";
@@ -143,7 +160,7 @@ export interface SketchFeature extends FeatureBase {
   through: boolean;
 }
 
-export type Feature3D = BaseFeature | FilletFeature | ChamferFeature | HoleFeature | PocketFeature | PatternFeature | ShellFeature | GrooveFeature | SketchFeature;
+export type Feature3D = BaseFeature | FilletFeature | ChamferFeature | HoleFeature | PocketFeature | PatternFeature | ShellFeature | GrooveFeature | SketchFeature | ThreadFeature;
 
 /** Koordinatensystem einer Skizzenfläche: Ursprung, x-Richtung, Normale (nach außen); y = Normale × x. */
 export interface FaceFrame { origin: [number, number, number]; xDir: [number, number, number]; normal: [number, number, number]; yDir: [number, number, number] }
@@ -186,6 +203,7 @@ export const FEATURE_LABEL: Record<Feature3D["type"], string> = {
   shell: "Aushöhlen",
   groove: "Einstich",
   sketch: "Skizze",
+  thread: "Gewinde",
 };
 
 export interface Parameter { name: string; expr: Expr; note?: string }
@@ -256,6 +274,7 @@ export function makeFeature(type: Exclude<Feature3D["type"], "base">, n: number)
     case "pattern": return { id, name, type, source: "", kind: "rect", countX: "2", countY: "2", dx: "", dy: "", count: "", cx: "", cy: "", angle: "360" };
     case "shell": return { id, name, type, thickness: "" };
     case "groove": return { id, name, type, x: "", width: "", depth: "" };
+    case "thread": return { id, name, type, size: "", kind: "external", axis: "", cylR: "", lengthMode: "full", length: "" };
     case "sketch": return { id, name, type, face: "top", level: "0", shapes: [], operation: "add", height: "", through: false };
   }
 }

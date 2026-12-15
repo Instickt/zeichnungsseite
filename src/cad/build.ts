@@ -5,9 +5,10 @@
  * Alle Körper sind exakte B-Rep-Volumen (Ebenen, Zylinder, Kegel, Tori); Dreiecksnetze entstehen
  * erst für Anzeige und STL-Export.
  */
-import { EdgeFinder, Plane, draw, getOC, getFont, drawText, drawCircle, drawRoundedRectangle, makeBox, makeCylinder, type Drawing, type Shape3D } from "replicad";
+import { EdgeFinder, Plane, draw, measureShapeSurfaceProperties, measureShapeVolumeProperties, getOC, getFont, drawText, makeHelix, genericSweep, assembleWire, makeLine, drawCircle, drawRoundedRectangle, makeBox, makeCylinder, type Drawing, type Shape3D } from "replicad";
 import type { BaseSpec, HoleSpec } from "./base";
 import { fontSizeFor, missingChars } from "./textFont";
+import { axisEndNames, parseAxis, threadProfile, threadSize } from "./threads";
 import type { Font } from "opentype.js";
 import { EDGE_SET_LABEL, ExprError, evalExpr, evalParameters, faceFrame, resolveEdgeRef, SKETCH_FACE_LABEL, type Feature3D, type Model3D, type SketchFeature } from "./model3d";
 
@@ -516,6 +517,29 @@ export function buildModel(m: Model3D, spec: BaseSpec, builtin: Record<string, n
           next = f.operation === "add" ? shape.fuse(tool) : shape.cut(tool);
           if (f.operation === "add" && solidCount(next) > solidCount(shape)) throw new Error("Der aufgesetzte Körper berührt das Teil nicht (schwebt) – Abstand zur Fläche oder Lage prüfen.");
           info = `${f.operation === "add" ? "Aufsetzen" : "Ausschneiden"} · ${SKETCH_FACE_LABEL[f.face]} · ${f.shapes.length} ${f.shapes.length === 1 ? "Element" : "Elemente"}`;
+        } else if (f.type === "thread") {
+          const t = threadSize(f.size);
+          if (!t) throw new Error("Gewindegröße wählen (z. B. M8).");
+          const ax = parseAxis(f.axis), R = Number(f.cylR);
+          if (!ax || !(R > 0)) throw new Error("Zylinderfläche fehlt – Fläche antippen und „Gewinde“ wählen.");
+          const cyl = findCylinder(shape, ax, R, oc);
+          if (!cyl) throw new Error("Die Zylinderfläche für das Gewinde gibt es nicht mehr (Teil geändert?). Bitte die Fläche neu antippen.");
+          const internal = f.kind === "internal";
+          const pr = threadProfile(t);
+          if (internal) {
+            if (2 * R >= t.d - 1e-6) throw new Error(`Bohrung Ø${fmtN(2 * R)} ist für ${t.name} zu groß – das Kernloch für ${t.name} ist etwa Ø${fmtN(pr.tapDrill)}.`);
+            if (2 * R < pr.D1 - 0.3) throw new Error(`Bohrung Ø${fmtN(2 * R)} ist für ${t.name} zu klein – das Kernloch für ${t.name} ist etwa Ø${fmtN(pr.tapDrill)}.`);
+          } else if (Math.abs(2 * R - t.d) > 0.5) throw new Error(`Zylinder Ø${fmtN(2 * R)} passt nicht zu ${t.name} (Nenndurchmesser ${fmtN(t.d)}).`);
+          let a = cyl.t0, b = cyl.t1;
+          const names = axisEndNames(ax.dir);
+          if (f.lengthMode !== "full") {
+            const L = v(f.length);
+            if (!(L > 0)) throw new ExprError("Gewindelänge muss größer als 0 sein");
+            if (L > b - a + 1e-6) throw new ExprError(`Gewindelänge ist länger als die Fläche (${fmtN(b - a)} mm)`);
+            if (f.lengthMode === "start") b = a + L; else a = b - L;
+          }
+          next = threadOn(shape, t.d, t.P, R, internal, ax.p, ax.dir, a, b);
+          info = `${t.name} × ${fmtN(b - a)} · ${internal ? "Innengewinde" : "Außengewinde"} · ${f.lengthMode === "full" ? "ganze Fläche" : `ab ${f.lengthMode === "start" ? names.start : names.end}`}`;
         } else if (f.type === "shell") {
           const th = v(f.thickness);
           if (!(th > 0)) throw new ExprError("Wandstärke muss größer als 0 sein");
@@ -553,4 +577,86 @@ function radiusAt(spec: Extract<BaseSpec, { kind: "shaft" }>, x: number, w: numb
     prev = { x: s.x, y: s.y };
   }
   return null;
+}
+
+const fmtN = (x: number) => (Math.round(x * 100) / 100).toLocaleString("de-DE");
+
+/** Zylinderflächen mit gleicher Achse und gleichem Radius suchen; Bereich [t0, t1] entlang der Achse (ab ax.p). */
+function findCylinder(shape: Shape3D, ax: { p: [number, number, number]; dir: [number, number, number] }, R: number, oc: any): { t0: number; t1: number } | null {
+  if (!oc) return null;
+  let t0 = Infinity, t1 = -Infinity, area = 0;
+  const dot = (a: number[], b: number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  for (const fc of (shape as any).faces) {
+    if (fc.geomType !== "CYLINDRE") continue;
+    const ad = new oc.BRepAdaptor_Surface(fc.wrapped, false);
+    const cy = ad.Cylinder();
+    const r = cy.Radius() as number;
+    const a = cy.Axis(), d = a.Direction(), l = a.Location();
+    const dir = [d.X(), d.Y(), d.Z()], p = [l.X(), l.Y(), l.Z()];
+    cy.delete?.(); ad.delete?.();
+    if (Math.abs(r - R) > 1e-3 || Math.abs(Math.abs(dot(dir, ax.dir)) - 1) > 1e-6) continue;
+    const w = [p[0] - ax.p[0], p[1] - ax.p[1], p[2] - ax.p[2]];
+    const along = dot(w, ax.dir);
+    if (Math.hypot(w[0] - along * ax.dir[0], w[1] - along * ax.dir[1], w[2] - along * ax.dir[2]) > 1e-3) continue;
+    for (const e of fc.edges) for (const q of [e.startPoint, e.endPoint]) {
+      const t = dot([q.x - ax.p[0], q.y - ax.p[1], q.z - ax.p[2]], ax.dir);
+      t0 = Math.min(t0, t); t1 = Math.max(t1, t);
+    }
+    const sp = measureShapeSurfaceProperties(fc);
+    area += sp.area;
+    (sp as { delete?: () => void }).delete?.();
+  }
+  // nur ganz herumgehende Zylinder (keine abgerundeten Ecken)
+  return t1 - t0 > 1e-6 && area >= 0.99 * 2 * Math.PI * R * (t1 - t0) ? { t0, t1 } : null;
+}
+
+/**
+ * Gewinde als echte Schraubenlinie (Grundprofil ISO 68-1, 60°): die Gewinderille wird als Profil entlang einer
+ * Schraubenlinie gezogen, auf den Bereich [a, b] gekürzt und aus dem Körper geschnitten.
+ * Außen: Rille zwischen den Zähnen (Kern d3, Zahnspitze P/8 breit). Innen: Rille in der Bohrungswand bis zum Nenndurchmesser.
+ */
+function threadOn(shape: Shape3D, d: number, P: number, R: number, internal: boolean, p: [number, number, number], dir: [number, number, number], a: number, b: number): Shape3D {
+  const len = b - a;
+  const H = (Math.sqrt(3) / 2) * P, tan30 = Math.tan(Math.PI / 6);
+  const rMaj = d / 2;
+  let rIn: number, rOut: number, half: (rx: number) => number;
+  if (internal) {
+    // Rille = Raum eines Bolzenzahns: am Nenndurchmesser P/8 breit, nach innen breiter
+    rIn = R - 0.02 * P; rOut = rMaj;
+    half = (rx) => P / 16 + (rMaj - rx) * tan30;
+  } else {
+    // Rille zwischen zwei Zähnen: am Nenndurchmesser 7P/8 breit, zum Kern d3 schmaler
+    rIn = rMaj - (17 / 24) * H; rOut = Math.max(R, rMaj) + 0.05 * P;
+    half = (rx) => (7 * P) / 16 - (rMaj - rx) * tan30;
+  }
+  if (!(2 * half(rIn) > 0 && 2 * half(rOut) < P)) throw new Error("Gewinde passt nicht zu diesem Durchmesser");
+  // Sollwert des abgetragenen Volumens (Pappus): je mm Länge 2π ∫ r · Rillenbreite(r) dr / P über den Werkstoff
+  const lo = internal ? R : rIn, hi = internal ? rMaj : Math.min(R, rMaj);
+  let perMm = 0;
+  for (let k = 0, n = 400; k < n; k++) { const rr = lo + ((k + 0.5) * (hi - lo)) / n; perMm += 2 * Math.PI * rr * 2 * half(rr) * ((hi - lo) / n); }
+  const expected = (perMm / P) * len;
+  const v0 = measureShapeVolumeProperties(shape).volume;
+  // Der Boolesche Schnitt mit Schraubenflächen scheitert im CAD-Kern manchmal still – je nach Lage des Anfangs der
+  // Schraubenlinie. Darum mehrere Lagen versuchen und das Ergebnis am Sollvolumen prüfen.
+  for (const phi of [0, 0.3, 0.5, 0.7, 0.15]) {
+    const z0 = -P * (1 + phi);
+    const pts: [number, number, number][] = [[rIn, 0, z0 - half(rIn)], [rOut, 0, z0 - half(rOut)], [rOut, 0, z0 + half(rOut)], [rIn, 0, z0 + half(rIn)]];
+    const wire = assembleWire(pts.map((q, i) => makeLine(q, pts[(i + 1) % pts.length])));
+    const helix = makeHelix(P, len - z0 + P, rIn, [0, 0, z0], [0, 0, 1]);
+    let groove = genericSweep(wire, helix, { frenet: true }) as Shape3D;
+    groove = groove.intersect(makeCylinder(rOut + 1, len, [0, 0, 0], [0, 0, 1]));
+    // lokale z-Achse auf die Zylinderachse drehen und an den Anfang des Bereichs schieben
+    const c = dir[2];
+    if (c < 1 - 1e-12) {
+      if (c < -1 + 1e-12) groove = groove.rotate(180, [0, 0, 0], [1, 0, 0]);
+      else groove = groove.rotate((Math.acos(c) * 180) / Math.PI, [0, 0, 0], [-dir[1], dir[0], 0]);
+    }
+    groove = groove.translate(p[0] + dir[0] * a, p[1] + dir[1] * a, p[2] + dir[2] * a);
+    try {
+      const out = shape.cut(groove);
+      const removed = v0 - measureShapeVolumeProperties(out).volume;
+      if (Math.abs(removed - expected) <= 0.02 * expected && isValidSolid(out)) return out;
+    } catch { /* nächste Lage versuchen */ }
+  }
+  throw new Error("Das Gewinde konnte an dieser Fläche nicht sauber berechnet werden (CAD-Kern). Bitte Länge oder Fläche ändern.");
 }

@@ -17,6 +17,16 @@ export const NEWS: NewsItem[] = [
   {
     date: "2026-12-15",
     area: "3D-CAD",
+    title: "Echte Gewinde auf runden Flächen",
+    text: "Eine runde Fläche antippen, zum Beispiel einen Wellenabsatz oder eine Bohrung, dann auf „Gewinde“ klicken. Passt der Durchmesser zu einem ISO-Regelgewinde, wird es vorgeschlagen (Ø8 → M8, Bohrung Ø6,8 → M8). Wählbar sind die ganze Fläche oder eine Länge ab einem Ende. Das Gewinde wird mit echter Schraubenlinie gerechnet.",
+    image: "./news/gewinde.webp",
+    imageAlt: "Welle mit ausmodelliertem Außengewinde M20",
+    href: "./zeichnen.html#3d",
+    linkText: "Zum 3D-CAD",
+  },
+  {
+    date: "2026-12-15",
+    area: "3D-CAD",
     title: "Text im 3D: graviert oder erhaben",
     text: "In der 3D-Skizze gibt es jetzt „Text“. Text und Schrifthöhe eintragen, auf die Fläche klicken, fertig. Mit „Ausschneiden“ wird er eingraviert, mit „Aufsetzen“ steht er erhaben. Die Schrift liegt bei der Anwendung, es geht nichts ins Internet.",
     image: "./news/text-3d.webp",

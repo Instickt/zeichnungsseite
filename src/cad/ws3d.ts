@@ -17,6 +17,7 @@ import type { FeatureStatus } from "./build";
 import type { MeshCheck } from "./mesh";
 import { STL_QUALITY } from "./mesh";
 import { loadTextFont, textFont, textPathData } from "./textFont";
+import { ISO_COARSE, axisEndNames, formatAxis, parseAxis, suggestThread, threadProfile, threadSize } from "./threads";
 import { polygonSizes, radiusFromFlats, regularPolygon } from "../polygon";
 import { applyDim, cornerOutline, geoOf, hitShape, liveDims, moveShape, segmentDims, shapeDims, type DimField, type DimItem, type UV } from "./sketchDims";
 import { openDimInput, renderDimItems } from "../dimsSvg";
@@ -84,6 +85,8 @@ export class Workspace3D {
   private measure: { on: boolean; ents: { kind: "edge" | "face"; id: number; group?: number }[]; result: MeasureResult | null } = { on: false, ents: [], result: null };
   private pickedEdges: { group: number; point: [number, number, number] }[] = [];
   private pickedFace: { id: number; point: [number, number, number]; normal: [number, number, number] } | null = null;
+  /** Angetippte Zylinderfläche (für „Gewinde“): Achse, Radius, innen/außen */
+  private pickedCyl: { faceId: number; p: [number, number, number]; dir: [number, number, number]; r: number; internal: boolean } | null = null;
   /** Zeichenwerkzeug in der Flächenskizze */
   private sketchTool: "rect" | "circle" | "poly" | "ngon" | "text" | "edges" | null = null;
   /** Text-Werkzeug: Text und Schrifthöhe (mm) für den nächsten Klick. */
@@ -254,6 +257,15 @@ export class Workspace3D {
       const face: HoleFace | null = nz > 0.99 ? "top" : ny < -0.99 ? "front" : ny > 0.99 ? "back" : nx < -0.99 ? "left" : nx > 0.99 ? "right" : null;
       if (face) f.face = face;
     }
+    if (f.type === "thread") {
+      const c = this.pickedCyl;
+      if (!c) { this.env.toast("Für ein Gewinde zuerst eine runde Fläche (Bolzen oder Bohrung) antippen."); return; }
+      f.axis = formatAxis(c.p, c.dir);
+      f.cylR = String(Math.round(c.r * 1e6) / 1e6);
+      f.kind = c.internal ? "internal" : "external";
+      f.size = suggestThread(2 * c.r, c.internal)?.name ?? "";
+      f.name = `Gewinde ${n}${f.size ? ` (${f.size})` : ""}`;
+    }
     if (f.type === "sketch") {
       const pl = this.pickedPlane();
       if (pl) { f.face = pl.face; f.level = pl.level; this.sketchHint = { face: pl.face, u: pl.u, v: pl.v }; }
@@ -278,10 +290,24 @@ export class Workspace3D {
 
   private onPick(id: number | null, p: { x: number; y: number; z: number } | null, n: { x: number; y: number; z: number } | null): void {
     this.pickedFace = id !== null && p && n ? { id, point: [p.x, p.y, p.z], normal: [n.x, n.y, n.z] } : null;
+    this.pickedCyl = null;
+    if (!this.measure.on && this.pickedFace) this.lookupCylinder(this.pickedFace);
     if (this.measure.on) { this.addMeasure(id === null ? null : { kind: "face", id }); return; }
     if (!this.measure.on && this.selected === "wizard") { /* im Assistenten bleibt der Assistent offen */ }
     else if (!this.measure.on) this.selected = id !== null ? "face" : null;
     this.render();
+  }
+
+  /** Ist die angetippte Fläche eine Zylinderfläche? Exakt im CAD-Kern nachsehen (für „Gewinde“). */
+  private lookupCylinder(pf: { id: number; point: [number, number, number]; normal: [number, number, number] }): void {
+    void this.client.request<MeasureResult>({ type: "measure", entities: [{ kind: "face", id: pf.id }] }).then((r) => {
+      const it = r.items[0];
+      if (this.pickedFace !== pf || !it || it.role !== "axis" || it.kind !== "face" || !it.radius || !it.dir || !it.point) return;
+      if (!it.full) { this.pickedCyl = null; return; } // Teilzylinder (z. B. abgerundete Ecke): kein Gewinde
+      // innen (Bohrung) laut Ausrichtung der Fläche im CAD-Kern
+      this.pickedCyl = { faceId: pf.id, p: it.point, dir: it.dir, r: it.radius, internal: !!it.internal };
+      this.render();
+    }).catch(() => { /* keine Zylinderfläche */ });
   }
 
   private onPickEdge(group: number, point: [number, number, number], add: boolean): void {
@@ -1358,6 +1384,7 @@ export class Workspace3D {
       case "pattern": return f.kind === "rect" ? `${v(f.countX)} × ${v(f.countY)} Stück` : `${v(f.count)} Stück auf Kreis`;
       case "shell": return `Wand ${v(f.thickness)}`;
       case "groove": return `bei ${v(f.x)} · B ${v(f.width)} · T ${v(f.depth)}`;
+      case "thread": return `${f.size || "Größe fehlt"} · ${f.kind === "internal" ? "innen" : "außen"} · ${f.lengthMode === "full" ? "ganze Fläche" : `L ${v(f.length)}`}`;
       case "sketch": return `${f.operation === "add" ? "Aufsetzen" : "Ausschneiden"} ${f.operation === "cut" && f.through ? "durch" : v(f.height)} · ${SKETCH_FACE_LABEL[f.face]} · ${f.shapes.length} El.`;
     }
   }
@@ -1379,7 +1406,7 @@ export class Workspace3D {
           // Verwendungen mit umbenennen
           const re = new RegExp(`(?<![A-Za-z0-9_ÄÖÜäöüß])${old}(?![A-Za-z0-9_ÄÖÜäöüß])`, "g");
           for (const pp of mm.parameters) pp.expr = pp.expr.replace(re, nu);
-          for (const f of mm.features) for (const [k, v] of Object.entries(f)) if (typeof v === "string" && !["id", "name", "type", "mode", "direction", "edges", "depthType", "kind", "face", "thread", "source"].includes(k)) (f as unknown as Record<string, string>)[k] = v.replace(re, nu);
+          for (const f of mm.features) for (const [k, v] of Object.entries(f)) if (typeof v === "string" && !["id", "name", "type", "mode", "direction", "edges", "depthType", "kind", "face", "thread", "source", "size", "axis", "cylR", "lengthMode"].includes(k)) (f as unknown as Record<string, string>)[k] = v.replace(re, nu);
         }));
         expr.addEventListener("change", () => this.change(`Parameter ${q.name} = ${expr.value}`, (mm) => { mm.parameters[i].expr = expr.value; }));
         const del = h("button", { type: "button", class: "w3-x", title: "Parameter löschen", "aria-label": "Parameter löschen", text: "×" });
@@ -1530,6 +1557,19 @@ export class Workspace3D {
       case "sketch":
         out.push(...this.sketchFields(f, ex, sel));
         break;
+      case "thread": {
+        const R = Number(f.cylR), D = 2 * R, inner = f.kind === "internal";
+        const ax = parseAxis(f.axis);
+        const names = ax ? axisEndNames(ax.dir) : { start: "Anfang", end: "Ende" };
+        const sug = suggestThread(D, inner);
+        const t = threadSize(f.size);
+        out.push(h("p", { class: "help", id: "w3-thread-face", text: `${inner ? "Innengewinde in Bohrung" : "Außengewinde auf Bolzen"} Ø${fmt(D)} mm. ${sug ? `Vorschlag nach Durchmesser: ${sug.name}${inner ? ` (Kernloch ≈ Ø${fmt(threadProfile(sug).tapDrill)})` : ""}.` : `Kein Regelgewinde passt eindeutig zu Ø${fmt(D)} – bitte die Größe selbst wählen.`}` }));
+        out.push(sel("size", "Gewinde (ISO-Regelgewinde)", f.size, [["", "– bitte wählen –"], ...ISO_COARSE.map((x) => [x.name, `${x.name} × ${String(x.P).replace(".", ",")}`] as [string, string])], (x, v) => { x.size = v; x.name = x.name.replace(/\s*\(M[\d,]+\)$/, "") + (v ? ` (${v})` : ""); }));
+        out.push(sel("lengthMode", "Länge", f.lengthMode, [["full", "ganze Fläche"], ["start", `ab ${names.start}, mit Länge`], ["end", `ab ${names.end}, mit Länge`]], (x, v) => (x.lengthMode = v)));
+        if (f.lengthMode !== "full") out.push(ex("length", "Gewindelänge", f.length, (x, v) => (x.length = v)));
+        out.push(h("p", { class: "help", text: `Echtes Gewinde mit Schraubenlinie${t ? ` (Steigung ${String(t.P).replace(".", ",")} mm)` : ""}. Die Berechnung dauert dabei einige Sekunden.` }));
+        break;
+      }
       case "groove":
         out.push(h("p", { class: "help", text: "Umlaufender Einstich (Rotationsausschnitt). Lage ab der linken Stirnseite." }), ex("x", "Lage", f.x, (x, v) => (x.x = v)), ex("width", "Breite", f.width, (x, v) => (x.width = v)), ex("depth", "Tiefe (radial)", f.depth, (x, v) => (x.depth = v)));
         break;
@@ -1608,7 +1648,15 @@ export class Workspace3D {
       const sb = h("button", { type: "button", id: "w3-sketch-here", class: "btn-create", text: "Neue Skizze auf dieser Fläche" });
       sb.addEventListener("click", () => this.addFeature("sketch"));
       if (!planar) { sb.setAttribute("disabled", ""); sb.title = "Skizzen gehen auf ebenen, achsparallelen Flächen (oben, unten, vorn, hinten, links, rechts)."; }
-      out.push(h("div", { class: "edge-actions" }, sb, hb));
+      const acts = h("div", { class: "edge-actions" }, sb, hb);
+      const c = this.pickedCyl;
+      if (c && c.faceId === f.id) {
+        const tb = h("button", { type: "button", id: "w3-thread-here", class: "btn-create", text: "Gewinde" , title: `${c.internal ? "Innengewinde (Bohrung)" : "Außengewinde (Bolzen)"} auf diese Zylinderfläche Ø${fmt(2 * c.r)}` });
+        tb.addEventListener("click", () => this.addFeature("thread"));
+        acts.prepend(tb);
+        out.push(h("p", { class: "help", id: "w3-cyl-info", text: `Runde Fläche: ${c.internal ? "Bohrung" : "Bolzen"} Ø${fmt(2 * c.r)} mm – „Gewinde“ setzt ein ISO-Regelgewinde darauf.` }));
+      }
+      out.push(acts);
       if (!planar) out.push(h("p", { class: "help", text: sb.title }));
     }
     return out;
@@ -1677,7 +1725,9 @@ export class Workspace3D {
     const dlg = document.getElementById("w3-export") as HTMLDialogElement;
     const body = dlg.querySelector<HTMLElement>(".w3-export-body")!;
     const msg = h("div", { class: "w3-export-msg", id: "w3-export-msg", role: "status" });
-    const threadNote = this.model?.features.some((f) => f.type === "hole" && f.thread) || this.env.editor.project.shapes.some((s) => s.kind === "hole" && s.thread) ? "Gewinde: alle vereinfacht (Kernloch). Ausmodellierte Gewinde: keine." : "Gewinde: keine im Modell.";
+    const modelled = this.model?.features.filter((f) => f.type === "thread" && !f.suppressed).length ?? 0;
+    const simple = this.model?.features.some((f) => f.type === "hole" && f.thread) || this.env.editor.project.shapes.some((s) => s.kind === "hole" && s.thread);
+    const threadNote = simple || modelled ? `Gewinde: ${simple ? "Bohrungsgewinde vereinfacht (Kernloch). " : ""}Ausmodellierte Gewinde: ${modelled || "keine"}.` : "Gewinde: keine im Modell.";
     // STEP
     const stepBtn = h("button", { type: "button", class: "btn-create", id: "w3-step", text: "STEP exportieren (.step)" });
     stepBtn.addEventListener("click", async () => {

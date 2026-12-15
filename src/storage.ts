@@ -30,7 +30,7 @@ export function parseHistory(text: string): HistoryEntry[] {
   } catch { return []; }
 }
 
-const FEATURE_TYPES = ["base", "fillet", "chamfer", "hole", "pocket", "pattern", "shell", "groove", "sketch"];
+const FEATURE_TYPES = ["base", "fillet", "chamfer", "hole", "pocket", "pattern", "shell", "groove", "sketch", "thread"];
 /** 3D-Modell prüfen und nur bekannte Felder übernehmen. */
 export function parseModel3D(raw: unknown): Model3D | null {
   if (!isObj(raw) || !Array.isArray(raw.features)) return null;

@@ -71,6 +71,7 @@ export function featureLines(p: Project): string[] {
       }
       case "shell": return `Ausgehöhlt, Wand ${v(f.thickness)}, oben offen`;
       case "groove": return `Einstich bei ${v(f.x)}, Breite ${v(f.width)}, Tiefe ${v(f.depth)}`;
+      case "thread": return `Gewinde ${f.size || "(Größe fehlt)"} ${f.kind === "internal" ? "innen" : "außen"}, ${f.lengthMode === "full" ? "ganze Fläche" : `Länge ${v(f.length)}`}`;
       case "sketch": {
         const els = shapesText(f.shapes);
         const op = f.operation === "add" ? `aufgesetzt, Höhe ${v(f.height)}` : f.through ? "ausgeschnitten, durch" : `ausgeschnitten, tief ${v(f.height)}`;
