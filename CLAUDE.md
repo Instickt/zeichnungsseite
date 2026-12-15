@@ -11,3 +11,8 @@
 - Wird eine Änderung zurückgenommen („ein Schritt zurück“), wird ihr Eintrag **kommentarlos
   gelöscht** (samt Bild). Kein Hinweis auf die Rücknahme; der vorherige Eintrag rückt nach.
 - Reine Fehlerbehebungen ohne neue Funktion bekommen keinen Eintrag.
+
+## Nur Desktop (Wunsch des Betreibers, 15.12.2026)
+
+- Es wird nur noch die Desktop-Ansicht gepflegt. Alle Seiten haben `<meta name="viewport" content="width=1400" />`,
+  damit Handy und Tablet die Desktop-Ansicht (verkleinert) zeigen. Keine eigenen Handy-Layouts mehr bauen oder testen.
