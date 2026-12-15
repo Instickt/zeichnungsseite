@@ -105,7 +105,7 @@ export class SheetDialog {
     }
     if (blocking.length > 0) {
       const p1 = document.createElement("p");
-      p1.textContent = `Die Zeichnung zeigt nur bestätigte Maße. Es fehlen noch ${blocking.length} Angabe(n), u. a.: ${blocking.slice(0, 3).map((i) => i.text).join("; ")}.`;
+      p1.textContent = `Gezeichnete, noch nicht bestätigte Maße stehen mit ≈ auf dem Blatt. Es fehlen noch ${blocking.length} Angabe(n), u. a.: ${blocking.slice(0, 3).map((i) => i.text).join("; ")}.`;
       this.info.append(p1);
     }
     if (!sheet.scaleFits) {

@@ -67,10 +67,12 @@ export function slotName(s: Pick<Slot, "depthType">): "Langloch" | "Nut" {
 }
 
 /** Beschriftung nur aus bestätigten bzw. eingegebenen Werten. */
-export function slotCalloutLines(s: Slot, f: (mm: number) => string): string[] {
+export function slotCalloutLines(s: Slot, f: (mm: number) => string, drawn = false): string[] {
   const parts: string[] = [];
   if (s.widthStatus === "confirmed") parts.push(`Breite ${f(s.width)}`);
+  else if (drawn) parts.push(`Breite ≈${f(s.width)}`);
   if (s.lengthStatus === "confirmed") parts.push(`Länge ${f(slotLength(s))}`);
+  else if (drawn) parts.push(`Länge ≈${f(slotLength(s))}`);
   const depth = s.depthType === "through" ? "" : s.depth !== null ? `tief ${f(s.depth)}` : "";
   const lines = [`${slotName(s)}${parts.length ? " " + parts.join(" × ") : ""}`];
   if (depth) lines.push(depth);

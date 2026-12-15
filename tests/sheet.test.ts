@@ -14,11 +14,14 @@ function plate(): Project {
 const texts = (p: Project) => buildSheet(p, "2026-12-13").primitives.filter((x) => x.t === "text").map((x) => (x as { text: string }).text);
 
 describe("Zeichnungsblatt", () => {
-  it("zeigt unbestätigte Maße NICHT und markiert den Status", () => {
+  it("zeigt gezeichnete, unbestätigte Maße mit ≈ und markiert den Status", () => {
     const p = plate();
     const t = texts(p);
     expect(t).not.toContain("120");
+    expect(t).toContain("≈120");
     expect(t).not.toContain("Ø8,5");
+    expect(t).toContain("≈Ø8,5");
+    expect(t.some((x) => x.includes("noch nicht bestätigt"))).toBe(true);
     expect(t.some((x) => x.includes("ANGABEN FEHLEN"))).toBe(true);
     expect(drawingStatus(p)).toBe("missing");
   });

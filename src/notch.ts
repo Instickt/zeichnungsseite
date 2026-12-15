@@ -85,10 +85,12 @@ export function cutOutline(o: Outline, box: Rect, notches: Notch[]): Outline {
   return { pts: outPts, smooth: outPts.map((q) => smoothSet.has(key(q))) };
 }
 
-export function notchCalloutLines(n: Notch, f: (mm: number) => string): string[] {
+export function notchCalloutLines(n: Notch, f: (mm: number) => string, drawn = false): string[] {
   const parts: string[] = [];
   if (n.widthStatus === "confirmed") parts.push(`Breite ${f(n.width)}`);
+  else if (drawn) parts.push(`Breite ≈${f(n.width)}`);
   if (n.lengthStatus === "confirmed") parts.push(`Länge ${f(n.length)}`);
+  else if (drawn) parts.push(`Länge ≈${f(n.length)}`);
   if (!parts.length) return [];
   const depth = n.depthType === "through" ? "durchgehend" : n.depth !== null ? `tief ${f(n.depth)}` : "";
   return [`offene Nut ${parts.join(" × ")}`, ...(depth ? [depth] : [])];

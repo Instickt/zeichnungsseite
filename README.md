@@ -73,7 +73,7 @@ technische Zeichnung als PDF oder SVG.
 - **Skizzenerkennung** (lokal, ohne KI-Dienst): macht aus geschlossenen Freihand-Strichen Vorschläge
   für Konturen oder Bohrungen und nennt Unsicherheiten.
 - **Zeichnungsblatt** A4/A3 quer mit Rahmen, Schriftfeld, Maßstab (automatisch oder 5:1 … 1:20),
-  automatischer Bemaßung **nur bestätigter** Maße und deutlichem Status
+  automatischer Bemaßung (gezeichnete, noch nicht bestätigte Maße mit „≈“ markiert) und deutlichem Status
   („Angaben fehlen“, „Entwurf“, „Fachlich geprüft“). Ein Prüfvermerk kann nur von Hand eingetragen
   werden und verfällt bei jeder späteren Änderung.
 - **Export** als PDF und SVG – ohne Wasserzeichen; ein über „Dein Logo“ hinterlegtes Firmenlogo

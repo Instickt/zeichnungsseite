@@ -350,7 +350,7 @@ function plateViews(prim: Primitive[], p: Project, area: Area): { scale: number;
   });
   labelBoxes.push(...slotBoxes);
   // Lagemaße (waagrecht unter dem Teil, senkrecht links davon); gleiche Werte nur einmal
-  const positionDims = (c: Point, r: number, off: Point) => {
+  const positionDims = (c: Point, r: number, off: Point, est = false) => {
     const R = T(ref);
     const partBottom = T({ x: 0, y: bb.minY }).y;
     const partLeft = T({ x: bb.minX, y: 0 }).x;
@@ -358,12 +358,12 @@ function plateViews(prim: Primitive[], p: Project, area: Area): { scale: number;
     if (!doneX.has(kx) && Math.abs(off.x) > 1e-9) {
       doneX.set(kx, doneX.size);
       const yDim = partBottom + DIM_GAP + DIM_STEP * doneX.size;
-      linearDim(prim, { x: R.x, y: partBottom }, { x: c.x, y: c.y + r }, { x: R.x, y: yDim }, { x: c.x, y: yDim }, off.x, "h");
+      linearDim(prim, { x: R.x, y: partBottom }, { x: c.x, y: c.y + r }, { x: R.x, y: yDim }, { x: c.x, y: yDim }, off.x, "h", "", false, 0, est ? "≈" + fmtNum(off.x) : "");
     }
     if (!doneY.has(ky) && Math.abs(off.y) > 1e-9) {
       doneY.set(ky, doneY.size);
       const xDim = partLeft - DIM_GAP - DIM_STEP * doneY.size;
-      linearDim(prim, { x: partLeft, y: R.y }, { x: c.x - r, y: c.y }, { x: xDim, y: R.y }, { x: xDim, y: c.y }, off.y, "v");
+      linearDim(prim, { x: partLeft, y: R.y }, { x: c.x - r, y: c.y }, { x: xDim, y: R.y }, { x: xDim, y: c.y }, off.y, "v", "", false, 0, est ? "≈" + fmtNum(off.y) : "");
     }
   };
   // Offene Nuten: Flanken (bei nicht durchgehender Nut; durchgehende sind Teil der Kontur), Beschriftung, Lage
@@ -371,12 +371,12 @@ function plateViews(prim: Primitive[], p: Project, area: Area): { scale: number;
     const before = prim.length;
     for (const n of notches) {
       if (n.depthType === "blind") prim.push({ t: "polyline", pts: notchInnerEdges(pbox!, n).map(T), kind: "thick" });
-      const lines = notchCalloutLines(n, fmtNum);
+      const lines = notchCalloutLines(n, fmtNum, true);
       if (lines.length) holeCallout(prim, T(notchInnerMid(pbox!, n)), 0, lines, labelBoxes);
-      if (n.positionStatus === "confirmed") {
+      {
         const r = notchRect(pbox!, n);
         const anchor = n.side === "bottom" ? { x: r.x0, y: pbox!.y0 } : n.side === "top" ? { x: r.x0, y: r.y0 } : n.side === "left" ? { x: pbox!.x0, y: r.y0 } : { x: r.x0, y: r.y0 };
-        positionDims(T(anchor), 0, notchOffsetVec(n));
+        positionDims(T(anchor), 0, notchOffsetVec(n), n.positionStatus !== "confirmed");
       }
     }
     labelBoxes.push(...obstaclesOf(prim.slice(before)));
@@ -389,10 +389,10 @@ function plateViews(prim: Primitive[], p: Project, area: Area): { scale: number;
       prim.push({ t: "line", a: T(a), b: T(b), kind: "thick" });
       const lines = stepCalloutLines(st, fmtNum, p.meta.thickness);
       if (lines.length) holeCallout(prim, T({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }), 0, lines, labelBoxes);
-      if (st.widthStatus === "confirmed") {
+      {
         const horiz = st.side === "bottom" || st.side === "top";
         const anchor = horiz ? { x: pbox.x0, y: a.y } : { x: a.x, y: pbox.y0 };
-        positionDims(T(anchor), 0, horiz ? { x: 0, y: a.y - ref.y } : { x: a.x - ref.x, y: 0 });
+        positionDims(T(anchor), 0, horiz ? { x: 0, y: a.y - ref.y } : { x: a.x - ref.x, y: 0 }, st.widthStatus !== "confirmed");
       }
     }
     labelBoxes.push(...obstaclesOf(prim.slice(before)));
@@ -417,9 +417,9 @@ function plateViews(prim: Primitive[], p: Project, area: Area): { scale: number;
     const e = outerR + 3; // Mittellinien 3 mm über den Kreis hinaus
     prim.push({ t: "line", a: { x: c.x - e, y: c.y }, b: { x: c.x + e, y: c.y }, kind: "center" });
     prim.push({ t: "line", a: { x: c.x, y: c.y - e }, b: { x: c.x, y: c.y + e }, kind: "center" });
-    const lines = holeCalloutLines(h, fmtNum);
+    const lines = holeCalloutLines(h, fmtNum, true);
     if (lines.length) holeCallout(prim, c, outerR, lines, labelBoxes, holeBoxes[hi]);
-    if (h.positionStatus === "confirmed" && outer) positionDims(c, r, holeOffset(p, h));
+    if (outer) positionDims(c, r, holeOffset(p, h), h.positionStatus !== "confirmed");
   });
   // Nuten mit runden Enden
   slots.forEach((s) => {
@@ -430,9 +430,9 @@ function plateViews(prim: Primitive[], p: Project, area: Area): { scale: number;
     const r = (s.width / 2) * scale, e = r + 3;
     prim.push({ t: "line", a: { x: a.x - u.x * e, y: a.y - u.y * e }, b: { x: b.x + u.x * e, y: b.y + u.y * e }, kind: "center" });
     for (const c of [a, b]) prim.push({ t: "line", a: { x: c.x - nrm.x * e, y: c.y - nrm.y * e }, b: { x: c.x + nrm.x * e, y: c.y + nrm.y * e }, kind: "center" });
-    const lines = slotCalloutLines(s, fmtNum);
+    const lines = slotCalloutLines(s, fmtNum, true);
     if (lines.length) holeCallout(prim, b, r, lines, labelBoxes);
-    if (s.positionStatus === "confirmed" && outer) positionDims(a, r, slotOffset(p, s));
+    if (outer) positionDims(a, r, slotOffset(p, s), s.positionStatus !== "confirmed");
   });
   // Fasen und Radien beschriften
   if (outer) {
@@ -444,6 +444,9 @@ function plateViews(prim: Primitive[], p: Project, area: Area): { scale: number;
   }
   if (!outer && holes.length === 0) {
     prim.push({ t: "text", p: { x: cx, y: cy }, text: "Noch keine bestätigte Geometrie vorhanden", size: 5, anchor: "middle", color: "#888888" });
+  }
+  if (prim.some((q) => q.t === "text" && q.text.includes("≈"))) {
+    prim.push({ t: "text", p: { x: area.x + area.w, y: area.y + area.h + 2 }, text: "≈ = gezeichneter Wert, noch nicht bestätigt", size: TEXT_H * 0.8, anchor: "end", color: "#555555" });
   }
   if (!views && p.meta.thickness !== null) {
     prim.push({ t: "text", p: { x: area.x, y: area.y + area.h + 2 }, text: `Dicke t = ${fmtNum(p.meta.thickness)}`, size: TEXT_H, anchor: "start" });
@@ -846,13 +849,14 @@ function dimensionContour(prim: Primitive[], c: NonNullable<ReturnType<typeof ou
     else vert.push(i);
   }
   const skip = new Set<number>();
-  const allConfirmed = (ids: number[]) => ids.length > 1 && ids.every((i) => c.edgeStatus[i] === "confirmed");
+  const allConfirmed = (ids: number[]) => ids.length > 1;
   if (allConfirmed(horiz)) skip.add(horiz.reduce((best, i) => (edgeEnds(c, i)[0].y > edgeEnds(c, best)[0].y ? i : best))); // oberste weglassen
   if (allConfirmed(vert)) skip.add(vert.reduce((best, i) => (edgeEnds(c, i)[0].x < edgeEnds(c, best)[0].x ? i : best))); // linkeste weglassen
 
   const ccw = signedArea(c.points) > 0;
   for (let i = 0; i < n; i++) {
-    if (c.edgeStatus[i] !== "confirmed" || skip.has(i)) continue;
+    if (skip.has(i)) continue;
+    const est = c.edgeStatus[i] !== "confirmed";
     const [a, b] = edgeEnds(c, i);
     const A = T(a), B = T(b);
     const len = Math.hypot(B.x - A.x, B.y - A.y);
@@ -865,7 +869,7 @@ function dimensionContour(prim: Primitive[], c: NonNullable<ReturnType<typeof ou
     const A2 = { x: A.x + nx * off, y: A.y + ny * off };
     const B2 = { x: B.x + nx * off, y: B.y + ny * off };
     const orient: "h" | "v" | "a" = Math.abs(A.y - B.y) < 1e-9 ? "h" : Math.abs(A.x - B.x) < 1e-9 ? "v" : "a";
-    linearDim(prim, A, B, A2, B2, edgeLength(c, i), orient);
+    linearDim(prim, A, B, A2, B2, edgeLength(c, i), orient, "", false, 0, est ? "≈" + fmtNum(edgeLength(c, i)) : "");
   }
 }
 
@@ -968,7 +972,7 @@ function arcPoints(c: Point, r: number, fromDeg: number, toDeg: number): Point[]
  * Fehlt ein Wert, fehlt auch die zugehörige Angabe (nichts wird erfunden).
  * Schreibweise: Klartext („tief“), an verbreitete Praxis angelehnt, nicht normgeprüft.
  */
-export function holeCalloutLines(h: Hole, f: (mm: number) => string): string[] {
+export function holeCalloutLines(h: Hole, f: (mm: number) => string, drawn = false): string[] {
   const lines: string[] = [];
   const depth = h.depthType === "blind" && h.depth !== null ? ` tief ${f(h.depth)}` : "";
   if (h.thread) {
@@ -977,8 +981,11 @@ export function holeCalloutLines(h: Hole, f: (mm: number) => string): string[] {
       lines.push(`${h.thread.designation}${tdepth}`);
     }
     if (h.diameterStatus === "confirmed") lines.push(`Kernloch Ø${f(h.diameter)}${depth}`);
+    else if (drawn) lines.push(`Kernloch ≈Ø${f(h.diameter)}${depth}`);
   } else if (h.diameterStatus === "confirmed") {
     lines.push(`Ø${f(h.diameter)}${depth}`);
+  } else if (drawn) {
+    lines.push(`≈Ø${f(h.diameter)}${depth}`);
   }
   if (h.counterbore && (h.counterbore.diameter !== null || h.counterbore.depth !== null)) {
     const d = h.counterbore.diameter !== null ? ` Ø${f(h.counterbore.diameter)}` : "";
