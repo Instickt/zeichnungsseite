@@ -1,18 +1,17 @@
 /**
  * Export als PDF und SVG.
  *
- * Es gibt genau EINEN Weg zum Export: `exportDrawing()`. Er
- *  1. verlangt ein geladenes Wasserzeichen (sonst Abbruch mit Meldung),
- *  2. erzeugt die Datei inkl. Wasserzeichen,
- *  3. prüft die fertige Datei, ob das Wasserzeichen wirklich enthalten ist,
- *  4. gibt die Datei nur bei bestandener Prüfung heraus.
+ * Kein Wasserzeichen und kein Programm-Logo: Hat der Anwender unter „Mein Logo“
+ * ein eigenes Firmenlogo (oder einen Firmennamen) hinterlegt, steht es im Schriftfeld.
  */
 import { GState, jsPDF } from "jspdf";
 import type { Project } from "./model";
 import { views3dStore } from "./cad/views3d";
 import { LINE_WIDTH, buildSheet, dashOf, type Primitive, type SheetResult } from "./sheet";
-import { ARROW_HALF, ARROW_LEN, sheetToSvg } from "./sheetSvg";
-import { WatermarkError, placeWatermark, watermarkSvg, type Watermark } from "./watermark";
+import { ARROW_HALF, ARROW_LEN, escapeXml, sheetToSvg } from "./sheetSvg";
+import { brandBox } from "./sheet";
+import { fitRight, type Brand } from "./branding";
+import { WatermarkError, type Watermark } from "./watermark";
 
 const PT_PER_MM = 72 / 25.4;
 
@@ -86,40 +85,72 @@ function drawPrimitive(doc: jsPDF, p: Primitive): void {
   }
 }
 
-function drawWatermarkPdf(doc: jsPDF, sheet: { width: number; height: number }, wm: Watermark): void {
-  drawWatermarkOnPdf(doc, sheet.width, sheet.height, wm);
-}
-
-/** Wasserzeichen auf die aktuelle PDF-Seite (Breite × Höhe in mm) – auch von der Planung genutzt. */
-export function drawWatermarkOnPdf(doc: jsPDF, width: number, height: number, wm: Watermark): void {
-  const r = placeWatermark(width, height, wm);
+function drawMarkInBox(doc: jsPDF, r: { x: number; y: number; w: number; h: number }, wm: Watermark): void {
   doc.saveGraphicsState();
-  const gs = new GState({ opacity: wm.config.opacity, "stroke-opacity": wm.config.opacity });
-  doc.setGState(gs);
+  if (wm.config.opacity < 1) doc.setGState(new GState({ opacity: wm.config.opacity, "stroke-opacity": wm.config.opacity }));
   if (wm.config.type === "image") {
-    doc.addImage(wm.imageDataUrl!, wm.imageFormat!, r.x, r.y, r.w, r.h, "betreiber-wasserzeichen");
+    doc.addImage(wm.imageDataUrl!, wm.imageFormat!, r.x, r.y, r.w, r.h, "firmenlogo");
   } else {
     const text = wm.config.text!;
-    doc.setFont("helvetica", "normal");
+    doc.setFont("helvetica", "bold");
     doc.setFontSize(10);
     const w10 = doc.getTextWidth(text);
-    doc.setFontSize((10 * r.w) / w10);
+    const size = Math.min((10 * r.w) / w10, r.h * PT_PER_MM * 0.9);
+    doc.setFontSize(size);
     doc.setTextColor(0, 0, 0);
-    doc.text(text, r.x, r.y + r.h * 0.8);
+    const tw = doc.getTextWidth(text);
+    doc.text(text, r.x + r.w - tw, r.y + r.h / 2 + (size / PT_PER_MM) * 0.35);
   }
   doc.restoreGraphicsState();
 }
 
-export function sheetToPdf(sheet: SheetResult, wm: Watermark, title: string): Uint8Array {
+/** Lage des Logos im Schriftfeld (eingepasst, rechtsbündig). */
+function sheetBrandRect(sheet: { width: number; height: number }, b: Brand): { box: { x: number; y: number; w: number; h: number }; r: { x: number; y: number; w: number; h: number } } | null {
+  if (!b.logo && !b.name) return null;
+  const box = brandBox(sheet.width, sheet.height);
+  return { box, r: b.logo ? fitRight(box, b.logoAspect) : box };
+}
+
+/** SVG-Fragment: Firmenlogo im Schriftfeld (Vorschau und SVG-Export). */
+export function sheetBrandSvg(sheet: { width: number; height: number }, b: Brand | null): string {
+  const pl = b && sheetBrandRect(sheet, b);
+  if (!b || !pl) return "";
+  const { box, r } = pl;
+  const sep = `<line x1="${box.x - 1}" y1="${box.y - 0.8}" x2="${box.x - 1}" y2="${box.y + box.h + 0.8}" stroke="#000" stroke-width="0.25"/>`;
+  if (b.logo) return `<g id="firmenlogo">${sep}<image x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" preserveAspectRatio="xMaxYMid meet" href="${b.logo}" xlink:href="${b.logo}"/></g>`;
+  const size = Math.min(r.h * 0.75, r.w / (b.name.length * 0.6));
+  return `<g id="firmenlogo">${sep}<text x="${r.x + r.w}" y="${r.y + r.h / 2 + size * 0.35}" font-size="${size}" font-family="Helvetica, Arial, sans-serif" font-weight="700" text-anchor="end" fill="#000">${escapeXml(b.name)}</text></g>`;
+}
+
+function drawSheetBrandPdf(doc: jsPDF, sheet: { width: number; height: number }, b: Brand | null): void {
+  const pl = b && sheetBrandRect(sheet, b);
+  if (!b || !pl) return;
+  const { box, r } = pl;
+  doc.setDrawColor(0, 0, 0); doc.setLineWidth(0.25); doc.setLineDashPattern([], 0);
+  doc.line(box.x - 1, box.y - 0.8, box.x - 1, box.y + box.h + 0.8);
+  const wm: Watermark = b.logo
+    ? { config: { version: 1, type: "image", image: "logo.png", position: "top-right", widthMm: r.w, opacity: 1 }, imageDataUrl: b.logo, imageFormat: b.logoFormat as "PNG" | "JPEG", aspect: b.logoAspect }
+    : { config: { version: 1, type: "text", text: b.name, position: "top-right", widthMm: r.w, opacity: 1 }, aspect: r.h / r.w };
+  drawMarkInBox(doc, r, wm);
+}
+
+/** Firmenlogo (oder -name) eingepasst und rechtsbündig in eine Box (mm) zeichnen – für Berichte und Listen. */
+export function drawBrandInBox(doc: jsPDF, box: { x: number; y: number; w: number; h: number }, b: Brand | null): void {
+  if (!b || (!b.logo && !b.name)) return;
+  if (b.logo) {
+    const r = fitRight(box, b.logoAspect);
+    drawMarkInBox(doc, r, { config: { version: 1, type: "image", image: "logo.png", position: "top-right", widthMm: r.w, opacity: 1 }, imageDataUrl: b.logo, imageFormat: b.logoFormat as "PNG" | "JPEG", aspect: b.logoAspect });
+  } else drawMarkInBox(doc, box, { config: { version: 1, type: "text", text: b.name, position: "top-right", widthMm: box.w, opacity: 1 }, aspect: box.h / box.w });
+}
+
+export function sheetToPdf(sheet: SheetResult, brand: Brand | null, title: string): Uint8Array {
   const doc = new jsPDF({ orientation: sheet.width > sheet.height ? "landscape" : "portrait", unit: "mm", format: [sheet.width, sheet.height], compress: false });
-  doc.setProperties({ title: title || "Technische Zeichnung", creator: "Zeichnungsseite" });
+  doc.setProperties({ title: title || "Technische Zeichnung", creator: brand?.name || "" });
   for (const p of sheet.primitives) drawPrimitive(doc, p);
-  drawWatermarkPdf(doc, sheet, wm);
+  drawSheetBrandPdf(doc, sheet, brand);
   return new Uint8Array(doc.output("arraybuffer"));
 }
 
-/* ------------------------------------------------------------------ */
-/* Prüfung der fertigen Datei                                          */
 /* ------------------------------------------------------------------ */
 
 function latin1(bytes: Uint8Array): string {
@@ -180,21 +211,16 @@ function safeName(title: string): string {
   return base || "zeichnung";
 }
 
-/** Der einzige Export-Weg. Wirft eine verständliche Fehlermeldung, wenn etwas nicht stimmt. */
-export function exportDrawing(project: Project, wm: Watermark | null, format: "pdf" | "svg", today: string): ExportResult {
-  if (!wm) throw new WatermarkError("Export nicht möglich: Das Wasserzeichen des Betreibers ist nicht geladen. Bitte Seite neu laden; besteht das Problem weiter, ist die Webseite falsch eingerichtet.");
+/** Zeichnung als PDF oder SVG – mit dem Firmenlogo des Anwenders, falls hinterlegt. */
+export function exportDrawing(project: Project, brand: Brand | null, format: "pdf" | "svg", today: string): ExportResult {
   if (views3dStore.pending(project)) throw new WatermarkError("Die Ansichten aus dem 3D-Modell werden noch berechnet. Bitte einen Moment warten und erneut exportieren.");
   const sheet = buildSheet(project, today);
   const name = `${safeName(project.meta.title)}_${today}`;
   if (format === "pdf") {
-    const bytes = sheetToPdf(sheet, wm, project.meta.title);
-    const problems = verifyPdfWatermark(bytes, wm);
-    if (problems.length) throw new WatermarkError(`Export abgebrochen, das PDF wurde nicht gespeichert: ${problems.join(" ")}`);
+    const bytes = sheetToPdf(sheet, brand, project.meta.title);
     return { bytes, blob: new Blob([bytes.slice().buffer as ArrayBuffer], { type: "application/pdf" }), filename: `${name}.pdf` };
   }
-  const svg = sheetToSvg(sheet, watermarkSvg(sheet.width, sheet.height, wm));
-  const problems = verifySvgWatermark(svg, wm);
-  if (problems.length) throw new WatermarkError(`Export abgebrochen, die SVG-Datei wurde nicht gespeichert: ${problems.join(" ")}`);
+  const svg = sheetToSvg(sheet, sheetBrandSvg(sheet, brand));
   const bytes = new TextEncoder().encode(svg);
   return { bytes, blob: new Blob([svg], { type: "image/svg+xml" }), filename: `${name}.svg` };
 }

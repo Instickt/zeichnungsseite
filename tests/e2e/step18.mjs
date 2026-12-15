@@ -1,11 +1,12 @@
-// Browser-Prüfung Schritt 18: Export der Planung (PDF und Bild) mit Wasserzeichen
-import { launch, reporter, URL } from "./helpers.mjs";
+// Browser-Prüfung Schritt 18: Export der Planung (PDF und Bild) mit dem Firmenlogo des Anwenders, ohne Wasserzeichen
+import { launch, reporter, setBrand, URL } from "./helpers.mjs";
 import { mkdirSync, readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 mkdirSync("test-results/plan", { recursive: true });
 const browser = await launch();
 const R = reporter();
 const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, acceptDownloads: true });
+await setBrand(ctx);
 const page = await ctx.newPage();
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
@@ -31,7 +32,7 @@ await page.evaluate(() => {
     );
   });
 });
-await page.waitForFunction(() => window.__plan && document.querySelector("#canvas-logo img"));
+await page.waitForFunction(() => window.__plan);
 await page.click("#pl-export-open");
 await page.waitForSelector("#pl-export[open] #pl-exp-canvas");
 R.check("Exportdialog mit Vorschau", await page.isVisible("#pl-exp-canvas"));
@@ -64,8 +65,8 @@ print(len(r.pages), " ".join(out))
 print(r.pages[1].extract_text()[:400].replace("\\n"," | "))
 `, "test-results/plan/plan.pdf"]).toString().trim().split("\n");
 const [count, ...pagesInfo] = info[0].split(" ");
-R.check("PDF: A4 quer, Planbild + Wasserzeichen (Deckkraft 0,5) auf Seite 1 (unabhängig geprüft mit pypdf)", pagesInfo[0] === "297x210:2:0.5", info[0]);
-R.check("PDF: Stückliste als weitere Seite mit Wasserzeichen", Number(count) >= 2 && pagesInfo.slice(1).every((s) => /^297x210:1:0.5$/.test(s)), info[0]);
+R.check("PDF: A4 quer, Planbild (mit Logo im Bild) auf Seite 1, keine Transparenz/kein Wasserzeichen (pypdf)", pagesInfo[0] === "297x210:1:", info[0]);
+R.check("PDF: Stückliste als weitere Seite mit Firmenlogo oben rechts", Number(count) >= 2 && pagesInfo.slice(1).every((s) => /^297x210:1:$/.test(s)), info[0]);
 R.check("Stücklistenseite enthält Positionen, keine Preise", info[1].includes("Kältemittel Saugleitung") && info[1].includes("ohne Preise") && !/€/.test(info[1]), info[1]);
 execFileSync("pdftoppm", ["-png", "-r", "110", "-f", "1", "-l", "1", "-singlefile", "test-results/plan/plan.pdf", "test-results/plan/plan-seite1"]);
 execFileSync("pdftoppm", ["-png", "-r", "60", "-f", "2", "-l", "2", "-singlefile", "test-results/plan/plan.pdf", "test-results/plan/plan-seite2"]);
@@ -78,7 +79,16 @@ await dl2.saveAs("test-results/plan/plan.png");
 const png = readFileSync("test-results/plan/plan.png");
 const w = png.readUInt32BE(16), h = png.readUInt32BE(20);
 R.check("PNG: A3 quer bei 200 dpi", png.slice(1, 4).toString() === "PNG" && Math.abs(w - 3307) <= 2 && Math.abs(h - 2339) <= 2, `${w}×${h}`);
-R.check("Erfolgsmeldung nennt die Wasserzeichen-Prüfung", (await page.textContent("#toast")).includes("Wasserzeichen geprüft"));
+R.check("Erfolgsmeldung ohne Wasserzeichen-Hinweis", (await page.textContent("#toast")).includes("gespeichert") && !(await page.textContent("#toast")).includes("Wasserzeichen"));
+// Logo im Bild: links neben dem Schriftfeld (rotes Zeichen des Test-Logos)
+const red = execFileSync("python3", ["-I", "-c", `
+import sys
+from PIL import Image
+im = Image.open(sys.argv[1]).convert("RGB"); w, h = im.size
+box = im.crop((0, int(h*0.8), int(w*0.5), h)).resize((400, 100))
+print(sum(1 for p in box.getdata() if p[0] > 180 and p[1] < 90 and p[2] < 90))
+`, "test-results/plan/plan.png"]).toString().trim();
+R.check("PNG: Firmenlogo unten links neben dem Schriftfeld", Number(red) > 50, red);
 
 // Datenschutz
 const base = new globalThis.URL(URL);
@@ -95,21 +105,18 @@ await page.click("#pl-export-open");
 await page.waitForSelector("#pl-export[open] #pl-exp-canvas");
 R.check("Ohne Maßstab: nur Einpassen, als „ohne Maßstab“ gekennzeichnet", (await page.locator("#pl-exp-scale option").count()) === 1 && (await page.textContent("#pl-exp-info")).includes("ohne Maßstab"));
 
-// Ohne Wasserzeichen: kein Export
-const p3 = await ctx.newPage();
+// Ohne hinterlegtes Logo: Export geht, Datei ohne jedes Kennzeichen
+const ctx3 = await browser.newContext({ viewport: { width: 1400, height: 900 }, acceptDownloads: true });
+const p3 = await ctx3.newPage();
 p3.on("pageerror", (e) => errors.push(e.message));
-await p3.route("**/wasserzeichen/config.json", (r) => r.fulfill({ status: 404, body: "" }));
 await p3.goto(new globalThis.URL("planung.html", URL).href);
 await p3.waitForSelector("#pl-panel section");
 await p3.click("#pl-export-open");
 await p3.waitForSelector("#pl-export[open]");
-let gotDownload = false;
-p3.on("download", () => (gotDownload = true));
-await p3.click("#pl-exp-pdf");
-await p3.waitForTimeout(800);
-await p3.click("#pl-exp-png");
-await p3.waitForTimeout(800);
-R.check("Ohne Wasserzeichen: kein Export, verständliche Meldung", !gotDownload && (await p3.textContent("#toast")).includes("Wasserzeichen"));
+const [dl3] = await Promise.all([p3.waitForEvent("download"), p3.click("#pl-exp-pdf")]);
+await dl3.saveAs("test-results/plan/ohne-logo.pdf");
+const raw3 = readFileSync("test-results/plan/ohne-logo.pdf", "latin1");
+R.check("Ohne Logo: Export möglich, kein Wasserzeichen, keine Transparenz", (raw3.match(/\/I\d+\s+Do/g) ?? []).length === 1 && !/\/ca\s+0\./.test(raw3) && !raw3.includes("Zeichnungsseite"));
 
 R.check("Keine JavaScript-Fehler", errors.length === 0, errors.join(" | "));
 await browser.close();

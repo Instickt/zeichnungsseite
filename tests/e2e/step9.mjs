@@ -28,7 +28,7 @@ const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#btn-
 await dl.saveAs("test-results/exports/ansichten.pdf");
 const pdfTxt = execFileSync("pdftotext", ["-layout", "test-results/exports/ansichten.pdf", "-"]).toString();
 R.check("PDF enthält die Ansichtsnamen", pdfTxt.includes("Vorderansicht") && pdfTxt.includes("Seitenansicht von links") && pdfTxt.includes("3D-Ansicht"));
-R.check("PDF-Export meldet geprüftes Wasserzeichen", (await page.textContent("#export-msg")).includes("Wasserzeichen in der Datei geprüft"));
+R.check("PDF-Export erfolgreich", (await page.textContent("#export-msg")).includes(" erstellt."));
 await page.keyboard.press("Escape");
 
 // 3. Winkelteil mit allen Bohrungsarten (für die Sichtprüfung)
@@ -55,7 +55,7 @@ await page.click("#btn-sheet");
 const [dl2] = await Promise.all([page.waitForEvent("download"), page.click("#btn-export-pdf")]);
 await dl2.saveAs("test-results/exports/winkelplatte.pdf");
 execFileSync("pdftoppm", ["-png", "-r", "110", "-singlefile", "test-results/exports/winkelplatte.pdf", "test-results/exports/winkelplatte"]);
-R.check("Winkelteil: Export erfolgreich", (await page.textContent("#export-msg")).includes("Wasserzeichen in der Datei geprüft"));
+R.check("Winkelteil: Export erfolgreich", (await page.textContent("#export-msg")).includes(" erstellt."));
 
 R.check("Keine JavaScript-Fehler", errors.length === 0, errors.join("; "));
 await browser.close();

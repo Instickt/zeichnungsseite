@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { deflateSync } from "node:zlib";
-import { jsPDF } from "jspdf";
 import { emptyProject, makeContour } from "../src/model";
 import { buildSheet } from "../src/sheet";
-import { exportDrawing, sheetToPdf, verifyPdfWatermark } from "../src/exporter";
-import { WatermarkError, detectImageFormat, validateConfig, type Watermark } from "../src/watermark";
+import { exportDrawing, sheetBrandSvg, sheetToPdf } from "../src/exporter";
+import { loadBrand, saveBrand, type Brand } from "../src/branding";
+import { sheetToSvg } from "../src/sheetSvg";
 
 /** Erzeugt ein kleines, gültiges PNG (RGB, 4x2 Pixel) ohne Zusatzpakete. */
 function tinyPng(): Uint8Array {
@@ -22,56 +22,53 @@ function project() {
   p.shapes.push(makeContour([{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 50 }, { x: 0, y: 50 }], true));
   return p;
 }
-const textWm: Watermark = { config: { version: 1, type: "text", text: "Muster (Betreiber)", position: "center", widthMm: 100, opacity: 0.2 }, aspect: 0.1 };
-function imageWm(): Watermark {
-  const png = tinyPng();
-  return { config: { version: 1, type: "image", image: "logo.png", position: "bottom-right", widthMm: 60, opacity: 0.3 }, imageDataUrl: `data:image/png;base64,${Buffer.from(png).toString("base64")}`, imageFormat: "PNG", aspect: 0.5 };
+function latin1(b: Uint8Array): string { let s = ""; for (const x of b) s += String.fromCharCode(x); return s; }
+const noBrand: Brand = { name: "", logo: "", logoFormat: "", logoAspect: 0.4, showInBar: false };
+function logoBrand(): Brand {
+  return { name: "Muster Kälte GmbH", logo: `data:image/png;base64,${Buffer.from(tinyPng()).toString("base64")}`, logoFormat: "PNG", logoAspect: 0.5, showInBar: true };
 }
+class MemStorage { m = new Map<string, string>(); getItem(k: string) { return this.m.get(k) ?? null; } setItem(k: string, v: string) { this.m.set(k, v); } removeItem(k: string) { this.m.delete(k); } clear() { this.m.clear(); } key() { return null; } get length() { return this.m.size; } }
 
-describe("PDF-Export mit Wasserzeichen", () => {
-  it("Text-Wasserzeichen ist im PDF enthalten und wird erkannt", () => {
-    const r = exportDrawing(project(), textWm, "pdf", "2026-12-13");
+describe("Export ohne Wasserzeichen, mit eigenem Firmenlogo", () => {
+  it("ohne Logo: PDF und SVG ohne jedes Kennzeichen, kein Bild im PDF", () => {
+    const r = exportDrawing(project(), noBrand, "pdf", "2026-12-13");
     expect(r.filename).toBe("Halteplatte_A_O_2026-12-13.pdf");
-    expect(verifyPdfWatermark(r.bytes, textWm)).toEqual([]);
+    const s = latin1(r.bytes);
+    expect(s).not.toMatch(/\/Subtype\s*\/Image/);
+    expect(s).not.toContain("Zeichnungsseite");
+    expect(s).not.toContain("Betreiber");
+    const svg = new TextDecoder().decode(exportDrawing(project(), null, "svg", "x").bytes);
+    expect(svg).not.toContain("firmenlogo");
+    expect(svg).not.toContain("wasserzeichen");
   });
 
-  it("Bild-Wasserzeichen ist im PDF eingebettet und gezeichnet", () => {
-    const wm = imageWm();
-    const bytes = sheetToPdf(buildSheet(project(), "x"), wm, "t");
-    expect(verifyPdfWatermark(bytes, wm)).toEqual([]);
+  it("mit Logo: Bild im Schriftfeld eingebettet und gezeichnet", () => {
+    const bytes = sheetToPdf(buildSheet(project(), "x"), logoBrand(), "t");
+    const s = latin1(bytes);
+    expect(s).toMatch(/\/Subtype\s*\/Image/);
+    expect((s.match(/\/I\d+\s+Do/g) ?? []).length).toBe(1);
+    const sheet = buildSheet(project(), "x");
+    const svg = sheetToSvg(sheet, sheetBrandSvg(sheet, logoBrand()));
+    expect(svg).toContain('<g id="firmenlogo">');
+    expect(svg).toContain("data:image/png;base64,");
   });
 
-  it("Prüfung schlägt bei einem PDF ohne Wasserzeichen an", () => {
-    const doc = new jsPDF({ unit: "mm", format: [297, 210], orientation: "landscape", compress: false });
-    doc.text("Zeichnung", 20, 20);
-    const bytes = new Uint8Array(doc.output("arraybuffer"));
-    expect(verifyPdfWatermark(bytes, textWm).length).toBeGreaterThan(0);
-    expect(verifyPdfWatermark(bytes, imageWm()).length).toBeGreaterThan(0);
+  it("nur Firmenname: Name steht als Text im Schriftfeld", () => {
+    const b = { ...noBrand, name: "Muster GmbH" };
+    const s = latin1(sheetToPdf(buildSheet(project(), "x"), b, "t"));
+    expect(s).toContain("(Muster GmbH) Tj");
+    const sheet = buildSheet(project(), "x");
+    expect(sheetBrandSvg(sheet, b)).toContain(">Muster GmbH</text>");
   });
 
-  it("Prüfung schlägt an, wenn ein anderer Text oder eine andere Deckkraft im PDF steht", () => {
-    const bytes = sheetToPdf(buildSheet(project(), "x"), textWm, "t");
-    expect(verifyPdfWatermark(bytes, { ...textWm, config: { ...textWm.config, text: "Anderer Text" } }).length).toBeGreaterThan(0);
-    expect(verifyPdfWatermark(bytes, { ...textWm, config: { ...textWm.config, opacity: 0.5 } }).length).toBeGreaterThan(0);
-  });
-
-  it("ohne Wasserzeichen kein Export", () => {
-    expect(() => exportDrawing(project(), null, "pdf", "x")).toThrow(WatermarkError);
-    expect(() => exportDrawing(project(), null, "svg", "x")).toThrow(WatermarkError);
-  });
-});
-
-describe("Wasserzeichen-Konfiguration", () => {
-  it("akzeptiert gültige und lehnt ungültige Einstellungen verständlich ab", () => {
-    expect(validateConfig({ version: 1, type: "image", image: "logo.png", position: "center", widthMm: 80, opacity: 0.2 }).image).toBe("logo.png");
-    expect(() => validateConfig({ version: 1, type: "image", image: "../geheim.png", position: "center", widthMm: 80, opacity: 0.2 })).toThrow(/Dateiname/);
-    expect(() => validateConfig({ version: 1, type: "text", text: "", position: "center", widthMm: 80, opacity: 0.2 })).toThrow(/text/);
-    expect(() => validateConfig({ version: 1, type: "text", text: "x", position: "mitte", widthMm: 80, opacity: 0.2 })).toThrow(/position/);
-    expect(() => validateConfig({ version: 1, type: "text", text: "x", position: "center", widthMm: 80, opacity: 0 })).toThrow(/opacity/);
-  });
-  it("erkennt PNG und JPEG an den Dateibytes", () => {
-    expect(detectImageFormat(tinyPng())).toBe("PNG");
-    expect(detectImageFormat(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]))).toBe("JPEG");
-    expect(detectImageFormat(new TextEncoder().encode("<svg>"))).toBeNull();
+  it("Logo und Name werden gespeichert, übrige Firmendaten bleiben erhalten", () => {
+    const st = new MemStorage() as unknown as Storage;
+    st.setItem("bkbcadx-company-v1", JSON.stringify({ name: "Alt", iban: "DE00 1234" }));
+    expect(saveBrand(logoBrand(), st)).toBeNull();
+    const b = loadBrand(st);
+    expect(b.name).toBe("Muster Kälte GmbH");
+    expect(b.logoFormat).toBe("PNG");
+    expect(b.showInBar).toBe(true);
+    expect(JSON.parse(st.getItem("bkbcadx-company-v1")!).iban).toBe("DE00 1234");
   });
 });

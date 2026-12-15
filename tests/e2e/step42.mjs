@@ -115,7 +115,7 @@ await page.screenshot({ path: "test-results/plan/rechnung-dialog.png" });
 await dl.saveAs("test-results/plan/rechnung.pdf");
 const pdf = readFileSync("test-results/plan/rechnung.pdf").toString("latin1");
 R.check("Rechnung-PDF: Nummer, Leistungszeitraum, Steuernr., Hinweise im Text", pdf.includes("RE-") && pdf.includes("Leistungszeitraum") && pdf.includes("12/345/67890") && pdf.includes("aufzubewahren") && pdf.includes("Arbeitskosten"));
-R.check("Rechnung-PDF: Logo enthalten, kein Betreiber-Wasserzeichen (Geschäftspapier)", pdf.includes("/Subtype /Image") && !pdf.includes("betreiber-wasserzeichen") && (pdf.match(/\/Subtype \/Image/g) ?? []).length === 1);
+R.check("Rechnung-PDF: eigenes Logo enthalten, kein Wasserzeichen", pdf.includes("/Subtype /Image") && !pdf.includes("betreiber-wasserzeichen") && (pdf.match(/\/Subtype \/Image/g) ?? []).length === 1);
 try { execFileSync("pdftoppm", ["-png", "-r", "70", "-f", "1", "-l", "1", "test-results/plan/rechnung.pdf", "test-results/plan/rechnung-seite"]); } catch { /* optional */ }
 
 // Doppelte Nummer wird gesperrt

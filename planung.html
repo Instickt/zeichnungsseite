@@ -39,7 +39,7 @@
   </head>
   <body class="plan-app bkb">
     <nav class="areas bkb-titlebar" aria-label="Bereiche">
-      <span class="brand bkb-brand" data-icon="logo" data-icon-size="20"><span>bkbCAD X</span></span>
+      <span class="brand bkb-brand" data-icon="logo" data-icon-size="20"><span class="brand-name">bkbCAD X</span></span>
       <div class="bkb-qa" role="group" aria-label="Schnellzugriff">
         <button type="button" id="pl-undo" data-icon="undo" data-icon-size="18" title="Rückgängig (Strg+Z)" aria-label="Rückgängig"></button>
         <button type="button" id="pl-redo" data-icon="redo" data-icon-size="18" title="Wiederholen (Strg+Y)" aria-label="Wiederholen"></button>
@@ -109,7 +109,7 @@
             <button type="button" class="rb" id="pl-sales-open" data-icon="sheet" title="Angebot oder Rechnung mit eigenem Logo und Firmendaten, Positionen aus der Stückliste">Angebot / Rechnung</button>
             <button type="button" class="rb" id="pl-asm-open" data-icon="calendar" title="Montageplanung: Schritte, Termine, Personal">Montage</button>
             <button type="button" class="rb" id="pl-assist-open" data-icon="assistant" title="Assistent: offene Punkte und nächster Schritt (lokal, ohne Internet)">Assistent</button>
-            <button type="button" class="rb btn-create" id="pl-export-open" data-icon="export" title="Plan als PDF oder Bild exportieren (mit Wasserzeichen)">Export</button>
+            <button type="button" class="rb btn-create" id="pl-export-open" data-icon="export" title="Plan als PDF oder Bild exportieren (mit deinem Logo, falls unter „Mein Logo“ hinterlegt)">Export</button>
           </div>
           <span class="bkb-label">Listen und Ausgabe</span>
         </div>
@@ -140,7 +140,7 @@
     </div>
     <main class="workspace">
       <aside id="model-browser" class="bkb-browser" aria-label="Modellbrowser"></aside>
-      <div id="pl-canvas-host" class="canvas-host"><div id="canvas-logo" class="canvas-logo" aria-hidden="true"></div>
+      <div id="pl-canvas-host" class="canvas-host">
       <div class="view-bar" role="toolbar" aria-label="Ansicht">
         <button type="button" class="view-more" aria-expanded="false" aria-label="Weitere Ansicht-Einstellungen" title="Raster, Einrasten, Einheit …">⋯</button>
           <div class="group" role="group" aria-label="Ansicht">

@@ -42,3 +42,14 @@ export async function dragMm(page, from, to) {
   await page.mouse.up();
 }
 export const project = (page) => page.evaluate(() => JSON.parse(JSON.stringify(window.__app.editor.project)));
+/** Test-Firmenlogo (200×80 px, rotes Zeichen mit grauen Balken) als data:-URL. */
+export const TEST_LOGO = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAABQCAIAAADTD63nAAAB3ElEQVR4nO3cS27CQBBF0RCxD8YskRWwRMasxBkQWckkH1yvTdnnjIJEopZ8VU3kNodpmt6g2vvaC2CbhEWEsIg4fn1xO5/XWkfa+XZbewn7YmIRISwihEWEsIgQFhHCIkJYRAiLCGERISwihEWEsIgQFhHH39+yD6fTae0lbMH9fn/8YGIRMXRi/XAoasNHwfZpRFh/OWQ3v0dh25AN64lzm49fkVd3qbAWHgWWV3eRD+9VB8wdVO+rPqzaGrTVVHFYiQ601VFlWLkCtNVOWVjpa6+tXmrCGnPVtdWIWzpEFIQ1cpAYWl2YWEQsDWv8CDG0WjCxiHDQ79N8Qo0SiybWWruS3fD12QqJEBYRwiJCWEQIiwhhESEsIoRFxKKw1nqKxtM7r88tnU+Xy2XtJazjer0m/qytkIilYY3fleyDLZhYRBSENXKEGFddmFhE1IQ1ZpAYV42UTaz0VVdVL5VbYe7aq6qd4s9YiQJU1VH9h/faDlTVVOS/wqoaVNVX6l7ho4mnH6eRVHeHaZrmF6HL+a+8XmENLDfidMPciu9534+hx2bUsx9u6RAhLCKERYSwiBAWEcIiQlhECIsIYREhLCKERYSwiBAWEcIiQlhEfDtBClVMLCKERcQH3iJsTrEYghgAAAAASUVORK5CYII=";
+/** Firmenlogo und -namen wie über „Mein Logo“ im Browser hinterlegen (vor dem Laden der Seite aufrufen). */
+export async function setBrand(ctxOrPage, { name = "Muster Kälte GmbH", logo = true, bar = false } = {}) {
+  await ctxOrPage.addInitScript(([name, logo, bar]) => {
+    if (sessionStorage.getItem("__brandSet")) return;
+    sessionStorage.setItem("__brandSet", "1");
+    localStorage.setItem("bkbcadx-company-v1", JSON.stringify({ name, logo: logo || "", logoFormat: logo ? "PNG" : "", logoAspect: 0.4 }));
+    localStorage.setItem("bkbcadx-branding-v1", JSON.stringify({ showInBar: bar }));
+  }, [name, logo ? TEST_LOGO : "", bar]);
+}

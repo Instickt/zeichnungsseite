@@ -231,7 +231,7 @@ export function dateDe(iso: string): string {
 }
 
 /* ---------------- Speicher (nur auf diesem Gerät) ---------------- */
-const K_COMPANY = "bkbcadx-company-v1";
+import { K_COMPANY } from "../branding";
 const K_DOCS = "bkbcadx-sales-docs-v1";
 
 export function loadCompany(s: Storage = localStorage): Company {
@@ -268,7 +268,7 @@ export function salesPdf(d: SalesDoc, c: Company, docs: SalesDoc[], strict = tru
   if (strict && problems.length) throw new Error(`Es fehlen noch Angaben: ${problems.map((p) => p.text).join("; ")}.`);
   const W = 210, L = 25, R = W - 20;
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4", compress: false });
-  doc.setProperties({ title: `${DOC_LABEL[d.type]} ${d.number}`, creator: "bkbCAD X", author: c.name });
+  doc.setProperties({ title: `${DOC_LABEL[d.type]} ${d.number}`, creator: c.name, author: c.name });
   const acc = hex(c.accent);
   const t = totals(d, c);
   const footerY = 272;
@@ -433,18 +433,4 @@ export function salesPdf(d: SalesDoc, c: Company, docs: SalesDoc[], strict = tru
 }
 
 /** Logo verkleinern (max. 800 px Breite) und als PNG/JPEG-data:-URL liefern. */
-export async function prepareLogo(file: File): Promise<{ dataUrl: string; format: "PNG" | "JPEG"; aspect: number }> {
-  if (file.size > 8 * 1024 * 1024) throw new Error("Das Logo ist zu groß (höchstens 8 MB).");
-  const url = URL.createObjectURL(file);
-  try {
-    const img = new Image();
-    await new Promise<void>((res, rej) => { img.onload = () => res(); img.onerror = () => rej(new Error("Das Bild konnte nicht gelesen werden (PNG, JPG oder SVG verwenden).")); img.src = url; });
-    const w0 = img.naturalWidth || 400, h0 = img.naturalHeight || 160;
-    const k = Math.min(1, 800 / w0);
-    const cv = document.createElement("canvas");
-    cv.width = Math.max(1, Math.round(w0 * k)); cv.height = Math.max(1, Math.round(h0 * k));
-    cv.getContext("2d")!.drawImage(img, 0, 0, cv.width, cv.height);
-    const png = file.type !== "image/jpeg";
-    return { dataUrl: cv.toDataURL(png ? "image/png" : "image/jpeg", 0.9), format: png ? "PNG" : "JPEG", aspect: cv.height / cv.width };
-  } finally { URL.revokeObjectURL(url); }
-}
+export { prepareLogo } from "../branding";

@@ -44,7 +44,7 @@ const remaining = await page.textContent(".issues");
 R.check("Keine fehlenden Angaben mehr", remaining.includes("Alle für das MVP nötigen Angaben sind bestätigt"), remaining.slice(0, 300));
 
 await page.click("#btn-sheet");
-await page.waitForFunction(() => window.__app.getWatermark() !== null);
+await page.waitForSelector("#sheet-preview svg");
 const sheet = await page.textContent("#sheet-preview");
 R.check("Zeichnung zeigt Gewinde und Sackloch", sheet.includes("M8 Gewindetiefe 3") && sheet.includes("Kernloch Ø6,8 tief 4"));
 R.check("Zeichnung zeigt Flachsenkung", sheet.includes("Flachsenkung Ø15 tief 3"));

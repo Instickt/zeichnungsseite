@@ -1,11 +1,11 @@
 /**
  * Bericht der Kühllast-Abschätzung als HTML-Datei und als PDF.
- * Beide Wege setzen das Wasserzeichen des Betreibers ein und prüfen die fertige
- * Datei; ohne bestandene Prüfung wird nichts herausgegeben.
+ * Kein Programm-Branding: Hat der Anwender unter „Mein Logo“ ein Firmenlogo oder
+ * einen Firmennamen hinterlegt, steht es oben rechts im Bericht.
  */
 import { jsPDF } from "jspdf";
-import { drawWatermarkOnPdf, verifyPdfWatermark } from "../exporter";
-import { WatermarkError, placeWatermark, type Watermark } from "../watermark";
+import { drawBrandInBox } from "../exporter";
+import type { Brand } from "../branding";
 import { DISCLAIMER, QUELLEN, formatSolarHour, sourceText, windowArea, type CoolingResult } from "./calc";
 import { COMPONENT_LABEL, ORIENTATIONS, WINDOW_ORIENTATION_LABEL, type CoolingInput } from "./model";
 import { SHADING } from "./calc";
@@ -100,13 +100,19 @@ function esc(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
-function watermarkHtml(wm: Watermark): string {
-  const style = `position:fixed;bottom:12mm;right:12mm;width:${wm.config.widthMm}mm;opacity:${wm.config.opacity};pointer-events:none;z-index:10`;
-  if (wm.config.type === "image") return `<div id="betreiber-wasserzeichen" style="${style}"><img alt="" src="${wm.imageDataUrl}" style="width:100%"></div>`;
-  return `<div id="betreiber-wasserzeichen" style="${style};font:600 14px Helvetica,Arial,sans-serif;white-space:nowrap">${esc(wm.config.text!)}</div>`;
+function brandHtml(b: Brand | null): string {
+  if (!b) return "";
+  if (b.logo) return `<div id="firmenlogo" class="logo"><img alt="${esc(b.name || "Firmenlogo")}" src="${b.logo}"></div>`;
+  if (b.name) return `<div id="firmenlogo" class="logo logo-text">${esc(b.name)}</div>`;
+  return "";
 }
 
-export function reportHtml(inp: CoolingInput, r: CoolingResult, wm: Watermark, today: string): string {
+/** „Erstellt am …“ – mit dem Firmennamen des Anwenders, sonst neutral. */
+function createdLine(b: Brand | null, today: string): string {
+  return `Erstellt am ${today}${b?.name ? ` von ${b.name}` : ""}. Alle Daten wurden nur lokal im Browser verarbeitet.`;
+}
+
+export function reportHtml(inp: CoolingInput, r: CoolingResult, brand: Brand | null, today: string): string {
   const title = `Kühllast-Abschätzung${inp.roomName ? ` – ${inp.roomName}` : ""}`;
   const body = reportSections(inp, r)
     .map((s) => {
@@ -126,25 +132,15 @@ h1{font-size:1.5rem;margin:0 0 .3rem}h2{font-size:1.05rem;margin:1.4rem 0 .4rem;
 .warn{background:#fdf6ec;border-left:4px solid #c08a3e;padding:.6rem .8rem;border-radius:6px}
 table{border-collapse:collapse;width:100%;margin:.3rem 0}th,td{text-align:left;vertical-align:top;padding:.25rem .4rem;border-bottom:1px solid #e6e8eb}
 .kv th{width:16rem;font-weight:600}.grid thead th{background:#f0f1f3}
+.logo{float:right;margin:0 0 .6rem 1rem}.logo img{max-height:64px;max-width:220px;display:block}.logo-text{font-weight:700;font-size:1.1rem}
 @media print{body{margin:0}}
 </style></head><body>
+${brandHtml(brand)}
 <h1>${esc(title)}</h1>
-<p>Erstellt am ${esc(today)} mit Zeichnungsseite (Kühllast-Werkzeug). Alle Daten wurden nur lokal im Browser verarbeitet.</p>
+<p>${esc(createdLine(brand, today))}</p>
 <p class="warn"><strong>${esc(DISCLAIMER)}</strong></p>
 ${body}
-${watermarkHtml(wm)}
 </body></html>`;
-}
-
-export function verifyHtmlWatermark(html: string, wm: Watermark): string[] {
-  const doc = new DOMParser().parseFromString(html, "text/html");
-  const el = doc.getElementById("betreiber-wasserzeichen");
-  if (!el) return ["Das Wasserzeichen fehlt im Bericht."];
-  if (wm.config.type === "image") {
-    const img = el.querySelector("img");
-    if (!img || !(img.getAttribute("src") ?? "").startsWith("data:image/")) return ["Das Wasserzeichen-Bild fehlt im Bericht."];
-  } else if (el.textContent !== wm.config.text) return ["Der Wasserzeichen-Text fehlt im Bericht."];
-  return [];
 }
 
 /* ---------------- PDF ---------------- */
@@ -154,14 +150,15 @@ export function pdfSafe(t: string): string {
   return t.replace(/≈/g, "ca. ").replace(/Φ/g, "Q").replace(/Δ/g, "Delta ").replace(/\u0307/g, "").replace(/[^\x00-\xff€„“‚‘’”–—•…·]/g, "?");
 }
 
-export function reportPdf(inp: CoolingInput, r: CoolingResult, wm: Watermark, today: string): Uint8Array {
+export function reportPdf(inp: CoolingInput, r: CoolingResult, brand: Brand | null, today: string): Uint8Array {
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4", compress: false });
-  const W = 210, H = 297, L = 18, R = 192;
-  // Platz für das Wasserzeichen freihalten, damit es keinen Text verdeckt
-  const wmBox = placeWatermark(W, H, wm);
-  const TOP = wm.config.position.startsWith("top") ? Math.max(18, wmBox.y + wmBox.h + 6) : 18;
-  const BOTTOM = wm.config.position.startsWith("bottom") ? Math.min(276, wmBox.y - 4) : 276;
-  doc.setProperties({ title: "Kühllast-Abschätzung", creator: "Zeichnungsseite" });
+  const H = 297, L = 18, R = 192;
+  // Firmenlogo oben rechts: Text beginnt darunter, damit nichts verdeckt wird
+  const hasBrand = !!brand && (!!brand.logo || !!brand.name);
+  const LOGO = { x: R - 55, y: 8, w: 55, h: 16 };
+  const TOP = hasBrand ? LOGO.y + LOGO.h + 8 : 18;
+  const BOTTOM = 276;
+  doc.setProperties({ title: "Kühllast-Abschätzung", creator: brand?.name ?? "" });
   let y = TOP;
   const newPage = () => { doc.addPage(); y = TOP; };
   const ensure = (h: number) => { if (y + h > BOTTOM) newPage(); };
@@ -204,7 +201,7 @@ export function reportPdf(inp: CoolingInput, r: CoolingResult, wm: Watermark, to
   };
 
   para(`Kühllast-Abschätzung${inp.roomName ? ` – ${inp.roomName}` : ""}`, 16, true);
-  para(`Erstellt am ${today} mit Zeichnungsseite (Kühllast-Werkzeug). Alle Daten wurden nur lokal im Browser verarbeitet.`, 9, false, [92, 99, 109]);
+  para(createdLine(brand, today), 9, false, [92, 99, 109]);
   doc.setFillColor(253, 246, 236);
   const dl = doc.splitTextToSize(DISCLAIMER, R - L - 6) as string[];
   doc.rect(L, y - 3.5, R - L, dl.length * 4.2 + 3, "F");
@@ -228,24 +225,19 @@ export function reportPdf(inp: CoolingInput, r: CoolingResult, wm: Watermark, to
     doc.setPage(i);
     doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(92, 99, 109);
     doc.text(`Erste Orientierung – keine normgerechte Berechnung nach VDI 2078 · Seite ${i} von ${pages}`, L, H - 10);
-    drawWatermarkOnPdf(doc, W, H, wm);
+    if (hasBrand) drawBrandInBox(doc, LOGO, brand);
   }
   return new Uint8Array(doc.output("arraybuffer"));
 }
 
 export interface ReportFile { blob: Blob; bytes: Uint8Array; filename: string }
 
-export function exportReport(kind: "pdf" | "html", inp: CoolingInput, r: CoolingResult, wm: Watermark | null, today: string, filename: string): ReportFile {
-  if (!wm) throw new WatermarkError("Export nicht möglich: Das Wasserzeichen des Betreibers ist nicht geladen. Bitte Seite neu laden.");
+export function exportReport(kind: "pdf" | "html", inp: CoolingInput, r: CoolingResult, brand: Brand | null, today: string, filename: string): ReportFile {
   if (kind === "pdf") {
-    const bytes = reportPdf(inp, r, wm, today);
-    const problems = verifyPdfWatermark(bytes, wm);
-    if (problems.length) throw new WatermarkError(`Export abgebrochen, das PDF wurde nicht gespeichert: ${problems.join(" ")}`);
+    const bytes = reportPdf(inp, r, brand, today);
     return { bytes, blob: new Blob([bytes.slice().buffer as ArrayBuffer], { type: "application/pdf" }), filename };
   }
-  const html = reportHtml(inp, r, wm, today);
-  const problems = verifyHtmlWatermark(html, wm);
-  if (problems.length) throw new WatermarkError(`Export abgebrochen, der Bericht wurde nicht gespeichert: ${problems.join(" ")}`);
+  const html = reportHtml(inp, r, brand, today);
   const bytes = new TextEncoder().encode(html);
   return { bytes, blob: new Blob([html], { type: "text/html" }), filename };
 }

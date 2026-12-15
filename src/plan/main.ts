@@ -14,7 +14,7 @@ import { RecentList } from "../recent";
 import { DrawingCanvas, svgEl, type ToolHandler } from "../canvas";
 import { dist, snapToGrid } from "../geometry";
 import type { Point } from "../viewport";
-import { loadWatermark, type Watermark } from "../watermark";
+import { setupBranding } from "../brandingDialog";
 import { ACCEPT_PLAN, loadPlanFile } from "./background";
 import { PlanEditor } from "./editor";
 import { PLAN_UNIT_MM, emptyPlanProject, makePage, newId, todayIso, LAYER_IDS, LAYER_LABEL, layerOf, type Device, type DeviceKind, type Duct, type Note, type Pipe, type FittingKind, type Medium, type MeasureLine, type PipeKind, type PlanElement, type PlanPage, type PlanProject, type PlanUnit } from "./model";
@@ -1592,7 +1592,6 @@ const bomDialog = setupBomDialog(editor, download, () => planFilename(editor.pro
 $("pl-bom-open").addEventListener("click", () => bomDialog.open());
 const exportDialog = setupExportDialog({
   editor,
-  watermark: () => watermark,
   viewCenter: () => ({ ...canvas.viewport.center }),
   saveBlob: (blob, name) => {
     const url = URL.createObjectURL(blob);
@@ -1606,7 +1605,7 @@ const exportDialog = setupExportDialog({
 });
 $("pl-export-open").addEventListener("click", () => exportDialog.open());
 const assemblyDialog = setupAssemblyDialog({
-  editor, watermark: () => watermark, download, toast,
+  editor, download, toast,
   saveBlob: (blob, name) => {
     const url = URL.createObjectURL(blob);
     const a = h("a", { href: url, download: name });
@@ -1743,8 +1742,7 @@ function saveLocal(): void {
 }
 document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && saveLocal());
 
-let watermark: Watermark | null = null;
-const salesDialog = setupSalesDialog({ editor, watermark: () => watermark, toast, today: todayIso });
+const salesDialog = setupSalesDialog({ editor, toast, today: todayIso });
 $("pl-sales-open").addEventListener("click", () => salesDialog.open());
 /* Rasterstärke über einem eingefügten Plan/Bild (ohne Bild: volles Raster). Gilt für dieses Gerät. */
 const gridOpacity = $<HTMLInputElement>("pl-grid-opacity");
@@ -1757,18 +1755,10 @@ function applyGridOpacity(): void {
   canvas.gridLayer.style.opacity = onImage ? String(Number(gridOpacity.value) / 100) : "";
   gridOpacity.closest("label")!.hidden = !onImage;
 }
-loadWatermark(new URL(import.meta.env.BASE_URL, location.href).href)
-  .then((wm) => {
-    watermark = wm;
-    const host = $("canvas-logo");
-    host.style.opacity = String(Math.max(wm.config.opacity, 0.35));
-    if (wm.imageDataUrl) host.append(h("img", { src: wm.imageDataUrl, alt: "" }));
-    else if (wm.config.text) host.append(h("span", { text: wm.config.text }));
-  })
-  .catch(() => {});
 
 // bkbCAD X: Symbole, Menüband, Befehlssuche, Modellbrowser, Titel, Statusleiste
 applyIcons();
+setupBranding();
 setupRibbon();
 setupCommandSearch($<HTMLInputElement>("cmd-search"), $<HTMLUListElement>("cmd-results"));
 const browser = new PlanBrowser($("model-browser"), editor, (l) => formatPlanLength(l, editor.page, unit()), (id) => {

@@ -171,7 +171,7 @@ export function writeSTL(m: Mesh, opts: { binary: boolean; scale: number; name: 
   if (opts.binary) {
     const buf = new ArrayBuffer(84 + n * 50);
     const dv = new DataView(buf);
-    const head = `bkbCAD X STL, Einheit: ${s === 1 ? "mm" : `mm x ${s}`}`.slice(0, 80);
+    const head = `STL, Einheit: ${s === 1 ? "mm" : `mm x ${s}`}`.slice(0, 80);
     for (let i = 0; i < head.length; i++) dv.setUint8(i, head.charCodeAt(i) & 0x7f);
     dv.setUint32(80, n, true);
     let o = 84;

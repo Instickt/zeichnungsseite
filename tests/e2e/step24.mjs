@@ -75,7 +75,7 @@ R.check("Blatt: Dicke wird bei Welle nicht verlangt", !txt.includes("Dicke"));
 await page.locator("#sheet-preview").screenshot({ path: "test-results/exports/welle-blatt.png" });
 const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#btn-export-pdf")]);
 await dl.saveAs("test-results/exports/welle.pdf");
-R.check("PDF-Export der Welle mit geprüftem Wasserzeichen", (await page.textContent("#export-msg")).includes("Wasserzeichen in der Datei geprüft"));
+R.check("PDF-Export der Welle erfolgreich", (await page.textContent("#export-msg")).includes(" erstellt."));
 const pdfText = execFileSync("pdftotext", ["test-results/exports/welle.pdf", "-"]).toString();
 R.check("PDF enthält Ø40 und (135)", pdfText.includes("Ø40") && pdfText.includes("(135)"));
 await page.click("#btn-sheet-close");

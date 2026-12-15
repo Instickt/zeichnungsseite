@@ -3,8 +3,11 @@ import "../style.css";
 import "../bkb.css";
 import "./home.css";
 import { applyIcons } from "../icons";
+import { setupBranding } from "../brandingDialog";
 
 applyIcons(document);
+const branding = setupBranding();
+document.getElementById("home-brand-btn")?.addEventListener("click", () => branding.open());
 
 export function greeting(hour: number): string {
   if (hour >= 5 && hour < 11) return "Guten Morgen – herzlich willkommen!";

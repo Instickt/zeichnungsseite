@@ -59,14 +59,43 @@ R.check("Sonnenschutz senkt die Kühllast", r3.total < r2.total);
 const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#kl-pdf")]);
 await dl.saveAs("test-results/kuehllast/bericht.pdf");
 const txt = execFileSync("pdftotext", ["test-results/kuehllast/bericht.pdf", "-"]).toString();
-const wm = JSON.parse(readFileSync("public/wasserzeichen/config.json", "utf8"));
 R.check("PDF enthält Ergebnis, Annahmen, Quellen", txt.includes("Kühllast des Raums") && txt.includes("Verwendete Annahmen") && txt.includes("VDI 2078"));
-if (wm.type === "text") R.check("PDF enthält das Wasserzeichen", txt.includes(wm.text));
-else R.check("PDF enthält das Wasserzeichen-Bild", readFileSync("test-results/kuehllast/bericht.pdf", "latin1").includes("/Subtype /Image"));
+R.check("PDF ohne Logo: kein Bild, kein Wasserzeichen, kein Programmname", !readFileSync("test-results/kuehllast/bericht.pdf", "latin1").includes("/Subtype /Image") && !txt.includes("Zeichnungsseite") && !txt.includes("bkbCAD"));
 const [dl2] = await Promise.all([page.waitForEvent("download"), page.click("#kl-html")]);
 await dl2.saveAs("test-results/kuehllast/bericht.html");
 const html = readFileSync("test-results/kuehllast/bericht.html", "utf8");
-R.check("HTML-Bericht mit Wasserzeichen und Eingaben", html.includes('id="betreiber-wasserzeichen"') && html.includes("Raumfläche") && html.includes("300 W"));
+R.check("HTML-Bericht mit Eingaben, ohne Wasserzeichen", !html.includes("wasserzeichen") && !html.includes("firmenlogo") && html.includes("Raumfläche") && html.includes("300 W"));
+
+// Eigenes Logo: Kasten im Formular, Bericht mit Logo oben rechts
+R.check("Formular: Kasten „Dein Logo im Bericht“ mit Knopf zum Hochladen", await page.isVisible("#kl-brand") && (await page.textContent("#kl-brand-btn")).includes("Logo hochladen"));
+await page.click("#kl-brand-btn");
+await page.waitForSelector("#brand-dlg[open]");
+await page.setInputFiles("#brand-logo", "tests/e2e/assets/test-logo.png");
+await page.waitForSelector("#brand-prev img");
+await page.fill("#brand-name", "Muster Kälte GmbH"); await page.press("#brand-name", "Tab");
+await page.click("#brand-close");
+await page.waitForSelector("#kl-brand img");
+R.check("Formular zeigt das hochgeladene Logo", (await page.textContent("#kl-brand-btn")).includes("Logo ändern"));
+await page.screenshot({ path: "test-results/kuehllast/logo-formular.png" });
+const [dl4] = await Promise.all([page.waitForEvent("download"), page.click("#kl-pdf")]);
+await dl4.saveAs("test-results/kuehllast/bericht-logo.pdf");
+const txt4 = execFileSync("pdftotext", ["test-results/kuehllast/bericht-logo.pdf", "-"]).toString();
+const raw4 = readFileSync("test-results/kuehllast/bericht-logo.pdf", "latin1");
+R.check("PDF mit Logo: Bild eingebettet, Firmenname im Text", raw4.includes("/Subtype /Image") && txt4.includes("Muster Kälte GmbH"), txt4.slice(0, 200));
+execFileSync("pdftoppm", ["-png", "-r", "80", "-f", "1", "-l", "1", "-singlefile", "test-results/kuehllast/bericht-logo.pdf", "test-results/kuehllast/bericht-logo"]);
+const blue = execFileSync("python3", ["-I", "-c", `
+import sys
+from PIL import Image
+im = Image.open(sys.argv[1]).convert("RGB"); w, h = im.size
+box = im.crop((int(w*0.6), 0, w, int(h*0.12)))
+print(sum(1 for p in box.getdata() if p[2] > 130 and p[0] < 80 and p[1] < 130))
+`, "test-results/kuehllast/bericht-logo.png"]).toString().trim();
+R.check("PDF mit Logo: Logo oben rechts auf Seite 1", Number(blue) > 100, blue);
+const [dl5] = await Promise.all([page.waitForEvent("download"), page.click("#kl-html")]);
+await dl5.saveAs("test-results/kuehllast/bericht-logo.html");
+const html5 = readFileSync("test-results/kuehllast/bericht-logo.html", "utf8");
+R.check("HTML-Bericht mit Logo oben rechts", html5.includes('id="firmenlogo"') && html5.includes("data:image/png;base64,"));
+await page.evaluate(() => { localStorage.removeItem("bkbcadx-company-v1"); localStorage.removeItem("bkbcadx-branding-v1"); });
 
 // Speichern und wieder öffnen
 const [dl3] = await Promise.all([page.waitForEvent("download"), page.click("#kl-save")]);

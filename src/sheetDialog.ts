@@ -15,8 +15,8 @@ export function todayIso(): string {
 
 export interface SheetDialogEnv {
   editor: Editor;
-  /** Liefert das Wasserzeichen als SVG-Fragment für die Vorschau (Schritt 6). */
-  watermarkSvg: (sheet: SheetResult) => string;
+  /** Firmenlogo des Anwenders als SVG-Fragment für die Vorschau (leer ohne Logo). */
+  brandSvg: (sheet: SheetResult) => string;
 }
 
 export class SheetDialog {
@@ -63,7 +63,7 @@ export class SheetDialog {
     this.selScale.value = p.sheet.scale === null ? "auto" : String(p.sheet.scale);
     const sheet = buildSheet(p, todayIso());
     this.lastSheet = sheet;
-    this.preview.innerHTML = sheetToSvg(sheet, this.env.watermarkSvg(sheet)).replace(/^<\?xml[^>]*>\s*/, "");
+    this.preview.innerHTML = sheetToSvg(sheet, this.env.brandSvg(sheet)).replace(/^<\?xml[^>]*>\s*/, "");
     const svg = this.preview.querySelector("svg")!;
     svg.removeAttribute("width");
     svg.removeAttribute("height");
@@ -82,7 +82,7 @@ export class SheetDialog {
       // Zeichnung aus dem 3D-CAD: Ansichten kommen aus dem 3D-Teil; Schriftfeld ist dasselbe wie in 2D
       const note = document.createElement("p");
       note.className = "help";
-      note.textContent = "Zeichnung aus dem 3D-Teil: Ansichten, verdeckte Kanten, Gesamtmaße und die Schritte passen sich bei jeder Änderung am 3D-Teil von selbst an. Blatt und Schriftfeld gelten für 2D und 3D gemeinsam.";
+      note.textContent = "Zeichnung aus dem 3D-Teil: Ansichten, verdeckte Kanten und Gesamtmaße passen sich bei jeder Änderung am 3D-Teil von selbst an. Blatt und Schriftfeld gelten für 2D und 3D gemeinsam.";
       this.info.append(note);
       const fieldOf = (id: string, label: string, key: "title" | "material" | "author" | "generalTolerance", required: boolean) => {
         const wrap = document.createElement("label");

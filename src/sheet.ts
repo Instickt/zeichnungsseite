@@ -21,7 +21,7 @@ import { edgeView, isoView } from "./views";
 import { plateSection } from "./plateSection";
 import { isHorizontal, isVertical, sectionLetter, symmetryMarks, viewDir } from "./refline";
 import { discIssues, discSection, discTopView, edgeText, holeCenters, holeCircleCallout, flatX, type DShape } from "./disc";
-import { featureLines, sheetFrom3D, views3dStore, type Views3D } from "./cad/views3d";
+import { sheetFrom3D, views3dStore, type Views3D } from "./cad/views3d";
 import { boreCalloutLines, coneLength, crossEdges, threadSpan, placeSegments, shaftComplete, shaftIssues, shaftLength, shaftMaxDiameter, shaftOutline } from "./shaft";
 
 export type LineKind = "thick" | "thin" | "center" | "frame" | "hidden";
@@ -128,7 +128,7 @@ export function buildSheet(p: Project, today: string): SheetResult {
   titleBlock(prim, p, { x: fx + fw - TITLE_W, y: fy + fh - TITLE_H }, scale, status, today, from3D ? v3 : undefined);
 
   // Hinweis unterhalb des Rahmens
-  prim.push({ t: "text", p: { x: fx, y: size.h - 4 }, text: "Erstellt mit Zeichnungsseite. Darstellung an ISO 128 / ISO 129-1 angelehnt, nicht normgeprüft.", size: 2.2, anchor: "start", color: "#555555" });
+  prim.push({ t: "text", p: { x: fx, y: size.h - 4 }, text: "Darstellung an ISO 128 / ISO 129-1 angelehnt, nicht normgeprüft.", size: 2.2, anchor: "start", color: "#555555" });
 
   return { width: size.w, height: size.h, primitives: prim, status, scale, scaleFits };
 }
@@ -139,7 +139,7 @@ type Area = { x: number; y: number; w: number; h: number };
 
 /**
  * Ansichten aus dem 3D-Modell (Projektionsmethode 1): Vorderansicht, Draufsicht darunter, Seitenansicht von links rechts daneben.
- * Kanten und verdeckte Kanten kommen aus dem CAD-Kern. Bemaßt werden die Außenmaße; die Maße der 3D-Schritte stehen in der Liste.
+ * Kanten und verdeckte Kanten kommen aus dem CAD-Kern. Bemaßt werden die Außenmaße; die Liste der Konstruktionsschritte steht nicht auf dem Blatt.
  */
 function model3dViews(prim: Primitive[], p: Project, area: Area, v: Views3D): { scale: number; scaleFits: boolean } {
   const ext = (l: Views3D["front"]) => {
@@ -148,9 +148,7 @@ function model3dViews(prim: Primitive[], p: Project, area: Area, v: Views3D): { 
     return Number.isFinite(x0) ? { x0, x1, y0, y1, w: Math.max(x1 - x0, 1e-3), h: Math.max(y1 - y0, 1e-3) } : { x0: 0, x1: 1, y0: 0, y1: 1, w: 1, h: 1 };
   };
   const F = ext(v.front), T = ext(v.top), L = ext(v.left);
-  const lines = featureLines(p);
-  const shown = lines.slice(0, 14);
-  const tableH = shown.length ? shown.length * 3.4 + 9 : 0;
+  const tableH = 0;
   const dimL = DIM_GAP + DIM_STEP + 6, dimB = DIM_GAP + DIM_STEP + 4, top = 8, gap = VIEW_GAP;
   const fit = Math.min((area.w - dimL - gap - 4) / (F.w + L.w), (area.h - tableH - top - dimB - gap) / (F.h + T.h));
   const auto = SCALES.find((q) => q.value <= fit)?.value ?? SCALES[SCALES.length - 1].value;
@@ -177,13 +175,6 @@ function model3dViews(prim: Primitive[], p: Project, area: Area, v: Views3D): { 
   linearDim(prim, tl, tr, { x: tl.x, y: tl.y + DIM_GAP + 2 }, { x: tr.x, y: tr.y + DIM_GAP + 2 }, bx1 - bx0, "h");
   const tt = pT(T.x0, T.y1);
   linearDim(prim, tt, tl, { x: tl.x - DIM_GAP - 4, y: tt.y }, { x: tl.x - DIM_GAP - 4, y: tl.y }, by1 - by0, "v");
-  // Liste der 3D-Schritte mit ihren Maßen
-  let y = area.y + area.h - tableH + 4;
-  if (shown.length) {
-    prim.push({ t: "text", p: { x: area.x, y }, text: `Schritte des 3D-Modells (Maße in mm, Lage ab der jeweiligen Bezugsecke). ${(p.model3d?.features[0] as { mode?: string } | undefined)?.mode === "sketch" ? "Grundform: Grundskizze des 3D-Teils." : "Grundform: aus der früheren 2D-Konstruktion übernommen (Maße siehe Ansichten)."}`, size: 2.8, anchor: "start", bold: true });
-    for (const l of shown) { y += 3.4; prim.push({ t: "text", p: { x: area.x, y }, text: clip(l, 150), size: 2.5, anchor: "start" }); }
-    if (lines.length > shown.length) { y += 3.4; prim.push({ t: "text", p: { x: area.x, y }, text: `… und ${lines.length - shown.length} weitere (siehe Projektdatei)`, size: 2.5, anchor: "start" }); }
-  }
   prim.push({ t: "text", p: { x: area.x + area.w, y: area.y + 2 }, text: "Ansichten aus dem 3D-Modell (verdeckte Kanten gestrichelt)", size: 2.5, anchor: "end", color: "#555555" });
   return { scale, scaleFits };
 }
@@ -1007,6 +998,12 @@ function holeCallout(prim: Primitive[], c: Point, r: number, lines: string[], ta
     const y = knee.y - 1 - (lines.length - 1 - i) * (TEXT_H + 1.2);
     prim.push({ t: "text", p: { x: right ? knee.x + 0.5 : knee.x - 0.5, y }, text, size: TEXT_H, anchor: right ? "start" : "end" });
   });
+}
+
+/** Feld für das Firmenlogo des Anwenders: rechter Teil der ersten Schriftfeld-Zeile (mm, Ursprung oben links). */
+export function brandBox(sheetW: number, sheetH: number): { x: number; y: number; w: number; h: number } {
+  const ox = sheetW - MARGIN.right - TITLE_W, oy = sheetH - MARGIN.bottom - TITLE_H;
+  return { x: ox + 121, y: oy + 0.8, w: TITLE_W - 122, h: TITLE_H / 4 - 1.6 };
 }
 
 function titleBlock(prim: Primitive[], p: Project, o: Point, scale: number, status: DrawingStatus, today: string, v3?: Views3D | null): void {

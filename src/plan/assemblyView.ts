@@ -1,5 +1,4 @@
 /** Dialog „Montage“: Arbeitsschritte, Zeitraum, Personal, Notizen; Export als CSV oder PDF (mit Stückliste). */
-import type { Watermark } from "../watermark";
 import { assemblyCsv, assemblyIssues, makeStep, suggestSteps } from "./assembly";
 import type { PlanEditor } from "./editor";
 import { exportListsPdf } from "./exportPlan";
@@ -18,7 +17,6 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Attrs = {}, ...
 
 export interface AssemblyEnv {
   editor: PlanEditor;
-  watermark: () => Watermark | null;
   download: (name: string, text: string, type: string) => void;
   saveBlob: (blob: Blob, name: string) => void;
   filenameBase: () => string;
@@ -39,9 +37,9 @@ export function setupAssemblyDialog(env: AssemblyEnv): { open: () => void } {
   csv.addEventListener("click", () => env.download(`${env.filenameBase()}_Montageplan.csv`, assemblyCsv(editor.project), "text/csv;charset=utf-8"));
   const runPdf = async (bom: boolean) => {
     try {
-      const r = await exportListsPdf(editor.project, env.watermark(), todayIso(), { assembly: true, bom });
+      const r = await exportListsPdf(editor.project, todayIso(), { assembly: true, bom });
       env.saveBlob(r.blob, r.filename);
-      env.toast("PDF gespeichert (mit Wasserzeichen geprüft).");
+      env.toast("PDF gespeichert.");
     } catch (e) {
       env.toast(e instanceof Error ? e.message : "Export fehlgeschlagen.", "error");
     }

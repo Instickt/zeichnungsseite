@@ -39,7 +39,7 @@ R.check("Seitenansicht zeigt die Stufe im Umriss", steps.some((n) => n === 6), J
 await page.locator("#sheet-preview").screenshot({ path: "test-results/exports/platte-absatz.png" });
 const [dl1] = await Promise.all([page.waitForEvent("download"), page.click("#btn-export-pdf")]);
 await dl1.saveAs("test-results/exports/platte-absatz.pdf");
-R.check("PDF mit Absatz: Wasserzeichen geprüft", (await page.textContent("#export-msg")).includes("Wasserzeichen in der Datei geprüft"));
+R.check("PDF mit Absatz erfolgreich", (await page.textContent("#export-msg")).includes(" erstellt."));
 await page.click("#btn-sheet-close");
 
 // ---------- Gewinde an der Welle ----------
@@ -66,7 +66,7 @@ R.check("Blatt: M20 statt Ø20, Gewindelänge 22", txt.includes("M20") && !txt.i
 await page.locator("#sheet-preview").screenshot({ path: "test-results/exports/welle-gewinde.png" });
 const [dl2] = await Promise.all([page.waitForEvent("download"), page.click("#btn-export-pdf")]);
 await dl2.saveAs("test-results/exports/welle-gewinde.pdf");
-R.check("PDF mit Gewinde: Wasserzeichen geprüft", (await page.textContent("#export-msg")).includes("Wasserzeichen in der Datei geprüft"));
+R.check("PDF mit Gewinde erfolgreich", (await page.textContent("#export-msg")).includes(" erstellt."));
 const pdfText = execFileSync("pdftotext", ["test-results/exports/welle-gewinde.pdf", "-"]).toString();
 R.check("PDF enthält M20", pdfText.includes("M20"));
 await page.click("#btn-sheet-close");

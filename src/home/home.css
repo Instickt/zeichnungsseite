@@ -101,3 +101,20 @@ kbd { display: inline-block; min-width: 1.4em; padding: 0.05rem 0.35rem; border-
 
 .home-foot { max-width: 1240px; margin: 0 auto; padding: 1rem 1.25rem 2rem; color: var(--muted); font-size: 0.85rem; }
 .home-foot a { color: var(--muted); }
+
+/* ---------- Eigenes Logo ---------- */
+.brand-band { display: flex; align-items: center; gap: 1.25rem; margin-top: 1.5rem; padding: 1.1rem 1.3rem; border-radius: 16px; border: 1px solid var(--border); background: linear-gradient(120deg, rgba(74, 144, 217, 0.16), rgba(124, 108, 240, 0.1) 60%, transparent), var(--panel); }
+.brand-band-art { width: 120px; flex: none; }
+.brand-band-art svg { width: 100%; display: block; }
+.brand-band h2 { margin: 0 0 0.35rem; font-size: 1.15rem; color: #fff; }
+.brand-band p { margin: 0; color: #c3c9d1; line-height: 1.5; font-size: 0.93rem; }
+.brand-band-text { flex: 1; }
+body.home button.btn-primary { border: 0; cursor: pointer; background: var(--accent); color: #fff; white-space: nowrap; }
+body.home button.btn-primary:hover { background: #3b7fc8; }
+@media (max-width: 760px) { .brand-band { flex-direction: column; align-items: flex-start; } .brand-band-art { display: none; } }
+
+/* ---------- Logo Shop-BKB oben rechts in der Begrüßung ---------- */
+.hero-partner { position: absolute; top: clamp(1rem, 2.5vw, 1.75rem); right: clamp(1rem, 2.5vw, 2rem); z-index: 2; display: block; padding: 0.7rem 1rem; border-radius: 14px; background: rgba(22, 25, 30, 0.55); border: 1px solid rgba(79, 211, 255, 0.22); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.03), 0 10px 30px rgba(0, 0, 0, 0.35), 0 0 40px rgba(79, 211, 255, 0.08); backdrop-filter: blur(6px); transition: border-color 0.2s, transform 0.2s; }
+.hero-partner:hover { border-color: rgba(79, 211, 255, 0.5); transform: translateY(-2px); }
+.hero-partner img { display: block; width: clamp(180px, 22vw, 290px); height: auto; }
+@media (max-width: 760px) { .hero-partner { position: relative; top: auto; right: auto; margin: 1rem 1rem 0; width: fit-content; } .hero-partner img { width: 220px; } }

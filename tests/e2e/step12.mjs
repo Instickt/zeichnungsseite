@@ -40,7 +40,7 @@ const txt = await page.textContent("#sheet-preview");
 R.check("Blatt beschriftet beide Nuten", txt.includes("offene Nut Breite 16 × Länge 20") && txt.includes("offene Nut Breite 10 × Länge 15") && txt.includes("tief 2"));
 const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#btn-export-pdf")]);
 await dl.saveAs("test-results/exports/offene-nut.pdf");
-R.check("PDF-Export mit geprüftem Wasserzeichen", (await page.textContent("#export-msg")).includes("Wasserzeichen in der Datei geprüft"));
+R.check("PDF-Export erfolgreich", (await page.textContent("#export-msg")).includes(" erstellt."));
 execFileSync("pdftoppm", ["-png", "-r", "110", "-singlefile", "test-results/exports/offene-nut.pdf", "test-results/exports/offene-nut"]);
 R.check("Keine JavaScript-Fehler", errors.length === 0, errors.join(" | "));
 await browser.close();

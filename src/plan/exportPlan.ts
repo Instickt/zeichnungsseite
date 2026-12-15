@@ -8,9 +8,9 @@
  */
 import { jsPDF } from "jspdf";
 import { svgEl } from "../canvas";
-import { drawWatermarkOnPdf, verifyPdfWatermark } from "../exporter";
+import { drawBrandInBox } from "../exporter";
+import { loadBrand, type Brand } from "../branding";
 import { Viewport, type Point } from "../viewport";
-import { WatermarkError, placeWatermark, type Watermark } from "../watermark";
 import { STATUS_LABEL, computeBom, formatQty } from "./bom";
 import { crewText, period } from "./assembly";
 import { drawElement, type DrawCtx } from "./draw";
@@ -174,9 +174,10 @@ export function buildPlanSheet(p: PlanProject, page: PlanPage, assets: Record<st
   parts.push(`<rect x="${ax}" y="${ay}" width="${aw}" height="${ah + REV_H + STRIP}" fill="none" stroke="#000" stroke-width="0.5"/>`);
   const sy = ay + ah + REV_H;
   parts.push(`<line x1="${ax}" y1="${sy}" x2="${ax + aw}" y2="${sy}" stroke="#000" stroke-width="0.35"/>`);
-  // Schriftfeld rechts unten (max. 180 mm breit), links davon bleibt Platz, z. B. für das Wasserzeichen
+  // Schriftfeld rechts unten (max. 180 mm breit), links davon Platz für das Firmenlogo des Anwenders
   const tbw = Math.min(180, aw);
   const tx = ax + aw - tbw;
+  parts.push(brandSvgIn(loadBrand(), tx - ax > 24 ? { x: ax + 3, y: sy + 3, w: Math.min(80, tx - ax - 6), h: STRIP - 6 } : { x: ax + 3, y: ay + 3, w: 50, h: 14 }));
   const col1 = tbw * 0.42, col2 = tbw * 0.31;
   if (tx > ax) parts.push(`<line x1="${tx}" y1="${sy}" x2="${tx}" y2="${sy + STRIP}" stroke="#000" stroke-width="0.35"/>`);
   parts.push(`<line x1="${tx + col1}" y1="${sy}" x2="${tx + col1}" y2="${sy + STRIP}" stroke="#000" stroke-width="0.25"/>`);
@@ -273,35 +274,16 @@ export async function rasterize(sheet: PlanSheet, dpi: number): Promise<HTMLCanv
   }
 }
 
-/** Zeichnet das Wasserzeichen ins Bild und prüft, dass sich die Pixel an seiner Stelle verändert haben. */
-async function watermarkCanvas(c: HTMLCanvasElement, sheet: PlanSheet, wm: Watermark): Promise<void> {
-  const ctx = c.getContext("2d")!;
-  const k = c.width / sheet.width;
-  const r = placeWatermark(sheet.width, sheet.height, wm);
-  const rx = Math.round(r.x * k), ry = Math.round(r.y * k), rw = Math.max(1, Math.round(r.w * k)), rh = Math.max(1, Math.round(r.h * k));
-  const before = ctx.getImageData(rx, ry, rw, rh).data;
-  ctx.save();
-  ctx.globalAlpha = wm.config.opacity;
-  if (wm.config.type === "image" && wm.imageDataUrl) {
-    const img = new Image();
-    img.src = wm.imageDataUrl;
-    await img.decode();
-    ctx.drawImage(img, r.x * k, r.y * k, r.w * k, r.h * k);
-  } else {
-    ctx.fillStyle = "#000";
-    ctx.textBaseline = "alphabetic";
-    let size = r.h * k;
-    ctx.font = `${size}px Helvetica, Arial, sans-serif`;
-    const tw = ctx.measureText(wm.config.text!).width || 1;
-    size *= (r.w * k) / tw;
-    ctx.font = `${size}px Helvetica, Arial, sans-serif`;
-    ctx.fillText(wm.config.text!, r.x * k, (r.y + r.h * 0.8) * k);
+/** Firmenlogo (oder -name) als SVG, linksbündig in eine Box eingepasst. */
+function brandSvgIn(b: Brand, box: { x: number; y: number; w: number; h: number }): string {
+  if (b.logo) {
+    let w = box.w, h = w * b.logoAspect;
+    if (h > box.h) { h = box.h; w = h / b.logoAspect; }
+    return `<image id="firmenlogo" x="${box.x}" y="${box.y + (box.h - h) / 2}" width="${w}" height="${h}" preserveAspectRatio="xMinYMid meet" href="${b.logo}"/>`;
   }
-  ctx.restore();
-  const after = ctx.getImageData(rx, ry, rw, rh).data;
-  let changed = 0;
-  for (let i = 0; i < after.length; i += 4) if (after[i] !== before[i] || after[i + 1] !== before[i + 1] || after[i + 2] !== before[i + 2]) changed++;
-  if (changed < Math.max(20, (rw * rh) / 400)) throw new WatermarkError("Export abgebrochen: Das Wasserzeichen ist im Bild nicht sichtbar angekommen.");
+  if (!b.name) return "";
+  const size = Math.min(box.h * 0.5, box.w / (b.name.length * 0.6));
+  return `<text id="firmenlogo" x="${box.x}" y="${box.y + box.h / 2 + size * 0.35}" font-family="Helvetica, Arial, sans-serif" font-size="${size}" font-weight="700" fill="#000">${esc(b.name)}</text>`;
 }
 
 function safeBase(p: PlanProject, page: PlanPage): string {
@@ -313,46 +295,28 @@ function safeBase(p: PlanProject, page: PlanPage): string {
 
 export interface PlanExportResult { blob: Blob; filename: string; bytes?: Uint8Array; warnings: string[] }
 
-export async function exportPlanPng(p: PlanProject, page: PlanPage, assets: Record<string, string>, o: PlanExportOptions, wm: Watermark | null, today: string): Promise<PlanExportResult> {
-  if (!wm) throw new WatermarkError("Export nicht möglich: Das Wasserzeichen des Betreibers ist nicht geladen. Bitte Seite neu laden.");
+export async function exportPlanPng(p: PlanProject, page: PlanPage, assets: Record<string, string>, o: PlanExportOptions, today: string): Promise<PlanExportResult> {
   const sheet = buildPlanSheet(p, page, assets, o, today);
   const c = await rasterize(sheet, DPI[o.format]);
-  await watermarkCanvas(c, sheet, wm);
   const blob = await new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("Bild konnte nicht erzeugt werden"))), "image/png"));
   return { blob, filename: `${safeBase(p, page)}.png`, warnings: sheet.warnings };
 }
 
-export async function exportPlanPdf(p: PlanProject, page: PlanPage, assets: Record<string, string>, o: PlanExportOptions, wm: Watermark | null, today: string): Promise<PlanExportResult> {
-  if (!wm) throw new WatermarkError("Export nicht möglich: Das Wasserzeichen des Betreibers ist nicht geladen. Bitte Seite neu laden.");
+export async function exportPlanPdf(p: PlanProject, page: PlanPage, assets: Record<string, string>, o: PlanExportOptions, today: string): Promise<PlanExportResult> {
+  const brand = loadBrand();
   const sheet = buildPlanSheet(p, page, assets, o, today);
   const c = await rasterize(sheet, DPI[o.format]);
   const doc = new jsPDF({ orientation: sheet.width > sheet.height ? "landscape" : "portrait", unit: "mm", format: [sheet.width, sheet.height], compress: false });
-  doc.setProperties({ title: `${p.meta.name || "Planung"} – ${page.name}`, creator: "Zeichnungsseite", subject: "Planungsunterlage, nicht geprüft und nicht verbindlich" });
+  doc.setProperties({ title: `${p.meta.name || "Planung"} – ${page.name}`, creator: brand.name, subject: "Planungsunterlage, nicht geprüft und nicht verbindlich" });
   doc.addImage(c.toDataURL("image/jpeg", 0.92), "JPEG", 0, 0, sheet.width, sheet.height, undefined, "FAST");
-  drawWatermarkOnPdf(doc, sheet.width, sheet.height, wm);
-  if (o.assembly && p.assembly.steps.length) assemblyPages(doc, p, wm, today);
-  if (o.bom) bomPages(doc, p, wm, today);
+  if (o.assembly && p.assembly.steps.length) assemblyPages(doc, p, brand, today);
+  if (o.bom) bomPages(doc, p, brand, today);
   const bytes = new Uint8Array(doc.output("arraybuffer"));
-  const problems = verifyPlanPdf(bytes, wm);
-  if (problems.length) throw new WatermarkError(`Export abgebrochen, das PDF wurde nicht gespeichert: ${problems.join(" ")}`);
   return { blob: new Blob([bytes.slice().buffer as ArrayBuffer], { type: "application/pdf" }), bytes, filename: `${safeBase(p, page)}.pdf`, warnings: sheet.warnings };
 }
 
-/** Prüfung wie bei der Zeichnung; zusätzlich muss bei einem Bild-Wasserzeichen außer dem Planbild auf jeder Seite ein weiteres Bild gezeichnet werden. */
-export function verifyPlanPdf(bytes: Uint8Array, wm: Watermark): string[] {
-  const problems = verifyPdfWatermark(bytes, wm);
-  if (wm.config.type === "image") {
-    let s = "";
-    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-    const pages = (s.match(/\/Type\s*\/Page[^s]/g) ?? []).length;
-    const draws = (s.match(/\/I\d+\s+Do/g) ?? []).length;
-    if (draws < pages + 1) problems.push("Das Wasserzeichen-Bild wird nicht auf jeder Seite gezeichnet.");
-  }
-  return problems;
-}
-
-/** Stückliste als Tabelle auf weiteren A4-Seiten (quer), jede mit Wasserzeichen. */
-function bomPages(doc: jsPDF, p: PlanProject, wm: Watermark, today: string): void {
+/** Stückliste als Tabelle auf weiteren A4-Seiten (quer), jede mit dem Firmenlogo des Anwenders (falls hinterlegt). */
+function bomPages(doc: jsPDF, p: PlanProject, brand: Brand, today: string): void {
   const rows = computeBom(p).filter((r) => !r.excluded);
   const W = 297, H = 210, x0 = 20, x1 = W - 10;
   const cols = [
@@ -381,7 +345,7 @@ function bomPages(doc: jsPDF, p: PlanProject, wm: Watermark, today: string): voi
     doc.line(x0, y + 1.5, x1, y + 1.5);
     doc.setFont("helvetica", "normal");
     y += 6;
-    drawWatermarkOnPdf(doc, W, H, wm);
+    drawBrandInBox(doc, { x: W - 10 - 45, y: 5, w: 45, h: 10 }, brand);
     doc.setTextColor(0, 0, 0);
   };
   header();
@@ -418,8 +382,8 @@ function bomPages(doc: jsPDF, p: PlanProject, wm: Watermark, today: string): voi
   if (!rows.length) doc.text("Keine Positionen.", x0, y);
 }
 
-/** Montageplan als Tabelle auf A4-Seiten (quer), jede mit Wasserzeichen. */
-function assemblyPages(doc: jsPDF, p: PlanProject, wm: Watermark, today: string): void {
+/** Montageplan als Tabelle auf A4-Seiten (quer), jede mit dem Firmenlogo des Anwenders (falls hinterlegt). */
+function assemblyPages(doc: jsPDF, p: PlanProject, brand: Brand, today: string): void {
   const W = 297, H = 210, x0 = 20, x1 = W - 10;
   const cols = [{ t: "Nr.", w: 10 }, { t: "Arbeitsschritt", w: 55 }, { t: "Bauteile / Bereich", w: 60 }, { t: "Zeitraum", w: 38 }, { t: "Personal", w: 40 }, { t: "Notiz", w: x1 - x0 - 10 - 55 - 60 - 38 - 40 - 14 }, { t: "erl.", w: 14 }];
   let y = 0, pageNo = 0;
@@ -440,7 +404,7 @@ function assemblyPages(doc: jsPDF, p: PlanProject, wm: Watermark, today: string)
     doc.setLineWidth(0.3); doc.line(x0, y + 1.5, x1, y + 1.5);
     doc.setFont("helvetica", "normal");
     y += 6;
-    drawWatermarkOnPdf(doc, W, H, wm);
+    drawBrandInBox(doc, { x: W - 10 - 45, y: 5, w: 45, h: 10 }, brand);
     doc.setTextColor(0, 0, 0);
   };
   header();
@@ -471,16 +435,14 @@ function assemblyPages(doc: jsPDF, p: PlanProject, wm: Watermark, today: string)
 }
 
 /** Montageplan und/oder Stückliste als eigenes PDF (ohne Planblatt). */
-export async function exportListsPdf(p: PlanProject, wm: Watermark | null, today: string, what: { assembly: boolean; bom: boolean }): Promise<PlanExportResult> {
-  if (!wm) throw new WatermarkError("Export nicht möglich: Das Wasserzeichen des Betreibers ist nicht geladen. Bitte Seite neu laden.");
+export async function exportListsPdf(p: PlanProject, today: string, what: { assembly: boolean; bom: boolean }): Promise<PlanExportResult> {
+  const brand = loadBrand();
   const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4", compress: false });
-  doc.setProperties({ title: `${p.meta.name || "Planung"} – Montageplan`, creator: "Zeichnungsseite", subject: "Planungsunterlage, nicht geprüft und nicht verbindlich" });
-  if (what.assembly) assemblyPages(doc, p, wm, today);
-  if (what.bom) bomPages(doc, p, wm, today);
+  doc.setProperties({ title: `${p.meta.name || "Planung"} – Montageplan`, creator: brand.name, subject: "Planungsunterlage, nicht geprüft und nicht verbindlich" });
+  if (what.assembly) assemblyPages(doc, p, brand, today);
+  if (what.bom) bomPages(doc, p, brand, today);
   doc.deletePage(1); // leere Startseite von jsPDF
   const bytes = new Uint8Array(doc.output("arraybuffer"));
-  const problems = verifyPdfWatermark(bytes, wm);
-  if (problems.length) throw new WatermarkError(`Export abgebrochen, das PDF wurde nicht gespeichert: ${problems.join(" ")}`);
   const base = safeBase(p, { name: what.assembly ? "Montageplan" : "Stueckliste" } as PlanPage);
   return { blob: new Blob([bytes.slice().buffer as ArrayBuffer], { type: "application/pdf" }), bytes, filename: `${base}.pdf`, warnings: [] };
 }

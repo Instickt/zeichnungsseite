@@ -85,7 +85,7 @@ await page.waitForFunction(() => !document.getElementById("btn-export-pdf")?.dis
 const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#btn-export-pdf")]);
 const file = "test-results/exports/schnitt.pdf";
 await dl.saveAs(file);
-R.check("PDF exportiert, Wasserzeichen geprüft", (await page.textContent("#export-msg")).includes("Wasserzeichen in der Datei geprüft"));
+R.check("PDF exportiert", (await page.textContent("#export-msg")).includes(" erstellt."));
 const txt = execFileSync("pdftotext", [file, "-"], { encoding: "utf8" });
 R.check("PDF enthält Schnitt A–A und B–B", txt.includes("Schnitt A") && txt.includes("Schnitt B"));
 await page.click("#btn-sheet-close");

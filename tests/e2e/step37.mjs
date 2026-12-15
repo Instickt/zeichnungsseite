@@ -92,7 +92,8 @@ await page.waitForFunction(() => (document.querySelector("#sheet-preview svg")?.
 let t = await sheetText();
 R.check("Zeichnung (3D-CAD): Vorder-, Drauf-, Seitenansicht aus dem 3D-Teil", t.includes("Vorderansicht") && t.includes("Draufsicht") && t.includes("Seitenansicht von links"));
 R.check("Zeichnung: Außenmaße 120 und 55 bemaßt", /(^|[^\d,])120([^\d,]|$)/.test(t) && /(^|[^\d,])55([^\d,]|$)/.test(t));
-R.check("Zeichnung: Grundskizze mit Maßen gelistet (Rechteck 120 × 80, Höhe 25)", t.includes("Grundskizze Rechteck 120 × 80") && t.includes("Höhe 25") && t.includes("Grundform: Grundskizze des 3D-Teils"));
+R.check("Zeichnung: keine Liste der Konstruktionsschritte auf dem Blatt", !t.includes("Schritte des 3D-Modells") && !t.includes("Grundskizze Rechteck") && !t.includes("Grundform:"));
+await page.locator("#sheet-preview").screenshot({ path: "test-results/step37-zeichnung-ohne-schritte.png" });
 R.check("Zeichnung: keine Auswahl „Ansichten aus 2D“ mehr", (await page.locator("#sel-views").count()) === 0);
 R.check("Zeichnung: Schriftfeld-Angaben direkt im 3D-CAD eintragbar", await page.isVisible("#sh3-title") && await page.isVisible("#sh3-material"));
 await page.fill("#sh3-title", "Lagerbock");
@@ -112,15 +113,20 @@ R.check("PDF-Export der 3D-Zeichnung", readFileSync("test-results/exports/zeichn
 await page.click("#btn-sheet-close");
 
 // Zeichnung wird automatisch ergänzt: Bohrung im 3D -> neu im Blatt
+await page.click("#btn-3d-sheet");
+await page.waitForSelector("#sheet-preview svg");
+const pathCount = () => page.evaluate(() => document.querySelectorAll("#sheet-preview svg polyline, #sheet-preview svg path").length);
+const before = await pathCount();
+await page.click("#btn-sheet-close");
 await page.click("[data-add3d=hole]");
 await idle();
 await setField("#w3-x", "20");
 await setField("#w3-y", "20");
 await setField("#w3-diameter", "10");
 await page.click("#btn-3d-sheet");
-await page.waitForFunction(() => (document.querySelector("#sheet-preview svg")?.textContent ?? "").includes("Ø10"), null, { timeout: 60000 }).catch(() => {});
-t = await sheetText();
-R.check("Neue Bohrung im 3D-Teil: Zeichnung automatisch ergänzt (Ø10)", t.includes("Ø10"));
+await page.waitForFunction((n) => document.querySelectorAll("#sheet-preview svg polyline, #sheet-preview svg path").length > n, before, { timeout: 60000 }).catch(() => {});
+const after = await pathCount();
+R.check("Neue Bohrung im 3D-Teil: Zeichnung automatisch ergänzt (mehr Linien in den Ansichten)", after > before, `${before} → ${after}`);
 await page.click("#btn-sheet-close");
 
 // 2D-Zeichnung: eigenes Blatt (nur 2D), gleiche Blatteinstellungen und Schriftfeld

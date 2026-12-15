@@ -2,7 +2,6 @@
  * Dialog „Angebot / Rechnung“: Firmendaten mit Logo, Kunde, Positionen (aus der Stückliste oder von Hand),
  * Prüfung der Pflichtangaben, Vorschau und PDF. Alles bleibt auf diesem Gerät.
  */
-import type { Watermark } from "../watermark";
 import type { PlanEditor } from "./editor";
 import { parseQty } from "./bomView";
 import {
@@ -31,7 +30,6 @@ export function parseMoney(t: string): number | null | undefined {
 
 interface Env {
   editor: PlanEditor;
-  watermark: () => Watermark | null;
   toast: (t: string, kind?: "info" | "error") => void;
   today: () => string;
 }

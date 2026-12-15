@@ -19,14 +19,13 @@ import { STL_QUALITY } from "./mesh";
 import { applyDim, geoOf, hitShape, liveDims, moveShape, segmentDims, shapeDims, type DimField, type DimItem, type UV } from "./sketchDims";
 import { openDimInput, renderDimItems } from "../dimsSvg";
 import { VIEW_LABEL, Viewer3D, type DisplayMode, type EdgeData, type MeshData, type ViewName } from "./viewer";
-import type { Watermark } from "../watermark";
+import { loadBrand } from "../branding";
 import { views3dStore, viewsKey, wants3DViews, type Views3D } from "./views3d";
 import type { MeasureResult } from "./measure3d";
 
 export interface Ws3DEnv {
   editor: Editor;
   toast: (t: string, kind?: "info" | "error") => void;
-  getWatermark: () => Watermark | null;
   download: (name: string, blob: Blob) => void;
   saveBkbcadx: () => void;
   /** zurück zur 2D-Skizze bzw. Zeichnung öffnen */
@@ -53,10 +52,9 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, 
   return el;
 }
 
-/** Ausgabe-Kennzeichen des Betreibers für 3D-Dateien (Text im Dateikopf, nur ASCII). */
-export function exportMark(wm: Watermark): string {
-  const what = wm.config.type === "text" ? wm.config.text ?? "" : `Logo ${wm.config.image ?? ""}`;
-  return `Betreiber-Wasserzeichen: ${what}`.normalize("NFKD").replace(/[^\x20-\x7e]/g, "").replace(/'/g, "");
+/** Firmenname des Anwenders als Kennzeichen im 3D-Dateikopf (nur ASCII), leer wenn keiner hinterlegt. */
+export function exportMark(): string {
+  return loadBrand().name.normalize("NFKD").replace(/[^\x20-\x7e]/g, "").replace(/'/g, "").trim();
 }
 
 export class Workspace3D {
@@ -1408,28 +1406,19 @@ export class Workspace3D {
   /* ---------------- Export ---------------- */
 
   async exportSTEP(): Promise<{ name: string; text: string; check: { valid: boolean; volumeDiff: number; schema: string; cylinders: number; planes: number } } | null> {
-    const wm = this.env.getWatermark();
-    if (!wm) { this.env.toast("Export gesperrt: Das Betreiber-Wasserzeichen ist nicht geladen.", "error"); return null; }
     if (!this.last?.mesh) { this.env.toast("Kein gültiger Körper zum Exportieren."); return null; }
     const r = await this.client.request<{ text: string; check: { valid: boolean; volumeDiff: number; schema: string; cylinders: number; planes: number } }>({ type: "step" });
-    const mark = exportMark(wm);
-    const text = r.text.replace(/FILE_DESCRIPTION\(\('[^']*'\)/, `FILE_DESCRIPTION(('bkbCAD X Volumenkoerper','${mark}')`);
-    if (!text.includes(mark)) throw new Error("Das Wasserzeichen-Kennzeichen fehlt in der STEP-Datei – Export abgebrochen.");
+    const mark = exportMark();
+    const text = r.text.replace(/FILE_DESCRIPTION\(\('[^']*'\)/, mark ? `FILE_DESCRIPTION(('Volumenkoerper','${mark}')` : "FILE_DESCRIPTION(('Volumenkoerper')");
     return { name: fileBase(this.env.editor.project) + ".step", text, check: r.check };
   }
 
   async exportSTL(o: { tolerance: number; angular: number; binary: boolean; scale: number }): Promise<{ name: string; data: Uint8Array; check: MeshCheck; preview: { vertices: Float32Array; triangles: Uint32Array } } | null> {
-    const wm = this.env.getWatermark();
-    if (!wm) { this.env.toast("Export gesperrt: Das Betreiber-Wasserzeichen ist nicht geladen.", "error"); return null; }
     if (!this.last?.mesh) { this.env.toast("Kein gültiger Körper zum Exportieren."); return null; }
-    const mark = exportMark(wm);
-    const r = await this.client.request<{ data: Uint8Array; check: MeshCheck; preview: { vertices: Float32Array; triangles: Uint32Array } }>({ type: "stl", ...o, name: mark.replace(/\s+/g, "_").slice(0, 70) });
-    // Kennzeichen prüfen: binär im Kopf (80 Byte), ASCII als Name des Körpers
-    const head = new TextDecoder().decode(r.data.slice(0, o.binary ? 80 : 200));
-    const data = o.binary ? withStlHeader(r.data, `bkbCAD X ${mark}`.slice(0, 80)) : r.data;
-    const check = new TextDecoder().decode(data.slice(0, o.binary ? 80 : 200));
-    if (!check.includes(o.binary ? "Betreiber" : mark.replace(/\s+/g, "_").slice(0, 70))) throw new Error("Das Wasserzeichen-Kennzeichen fehlt in der STL-Datei – Export abgebrochen.");
-    void head;
+    const mark = exportMark();
+    const label = (mark || "Volumenkoerper").replace(/\s+/g, "_").slice(0, 70);
+    const r = await this.client.request<{ data: Uint8Array; check: MeshCheck; preview: { vertices: Float32Array; triangles: Uint32Array } }>({ type: "stl", ...o, name: label });
+    const data = o.binary ? withStlHeader(r.data, (mark ? `${mark} Volumenkoerper` : "Volumenkoerper").slice(0, 80)) : r.data;
     return { name: fileBase(this.env.editor.project) + ".stl", data, check: r.check, preview: r.preview };
   }
 
@@ -1447,7 +1436,7 @@ export class Workspace3D {
         const r = await this.exportSTEP();
         if (!r) { msg.textContent = ""; return; }
         this.env.download(r.name, new Blob([r.text], { type: "application/step" }));
-        msg.textContent = `STEP gespeichert: ${r.name}. Schema ${r.check.schema}, exakte Geometrie (${r.check.planes} Ebenen, ${r.check.cylinders} Zylinderflächen). Wieder eingelesen: ${r.check.valid ? "gültig" : "UNGÜLTIG"}, Volumenabweichung ${fmt(r.check.volumeDiff * 100, 4)} %. Einheit mm. Wasserzeichen-Kennzeichen im Dateikopf geprüft.`;
+        msg.textContent = `STEP gespeichert: ${r.name}. Schema ${r.check.schema}, exakte Geometrie (${r.check.planes} Ebenen, ${r.check.cylinders} Zylinderflächen). Wieder eingelesen: ${r.check.valid ? "gültig" : "UNGÜLTIG"}, Volumenabweichung ${fmt(r.check.volumeDiff * 100, 4)} %. Einheit mm.`;
       } catch (e) { msg.textContent = `STEP-Export fehlgeschlagen: ${e instanceof Error ? e.message : e}`; }
     });
     // STL
@@ -1488,7 +1477,7 @@ export class Workspace3D {
         prev.replaceChildren(...lines.map((l) => h("p", { text: l })));
         if (!c.ok) { msg.textContent = "Netzprüfung nicht bestanden – keine Datei gespeichert."; return; }
         this.env.download(r.name, new Blob([r.data as BlobPart], { type: "model/stl" }));
-        msg.textContent = `STL gespeichert: ${r.name}. Netz geeignet für die Weiterverarbeitung. Wasserzeichen-Kennzeichen im Dateikopf geprüft.`;
+        msg.textContent = `STL gespeichert: ${r.name}. Netz geeignet für die Weiterverarbeitung.`;
         this.viewer?.setModel({ vertices: r.preview.vertices, normals: new Float32Array(r.preview.vertices.length), triangles: r.preview.triangles, faceGroups: [] }, null, false);
         this.setDisplay("wire");
         msg.textContent += " Die 3D-Fläche zeigt jetzt das exportierte Dreiecksnetz (Darstellung wechseln zum Zurückstellen).";

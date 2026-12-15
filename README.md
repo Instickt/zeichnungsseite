@@ -15,7 +15,7 @@ technische Zeichnung als PDF oder SVG.
 3. [Einrichten und starten](#einrichten-und-starten)
 4. [Lokal testen](#lokal-testen)
 5. [Veröffentlichen](#veröffentlichen)
-6. [Wasserzeichen einrichten und ändern](#wasserzeichen-einrichten-und-ändern)
+6. [Eigenes Firmenlogo („Mein Logo“)](#eigenes-firmenlogo-mein-logo)
 7. [Datenschutz: welche Daten wohin gehen](#datenschutz-welche-daten-wohin-gehen)
 8. [Kosten](#kosten)
 9. [Grenzen und offene Punkte](#grenzen-und-offene-punkte)
@@ -76,8 +76,8 @@ technische Zeichnung als PDF oder SVG.
   automatischer Bemaßung **nur bestätigter** Maße und deutlichem Status
   („Angaben fehlen“, „Entwurf“, „Fachlich geprüft“). Ein Prüfvermerk kann nur von Hand eingetragen
   werden und verfällt bei jeder späteren Änderung.
-- **Export** als PDF und SVG – immer mit dem Wasserzeichen des Betreibers, das nach dem Erzeugen in
-  der Datei überprüft wird.
+- **Export** als PDF und SVG – ohne Wasserzeichen; ein unter „Mein Logo“ hinterlegtes Firmenlogo
+  des Anwenders steht im Schriftfeld.
 - **Projektdatei** (`.zeichnung.json`) speichern und wieder öffnen; zusätzlich automatische Sicherung
   im Browser.
 
@@ -143,8 +143,8 @@ Foto-Blatt). Stand jetzt:
   Hallenplan und Legende. Schriftfeld mit Projektdaten, Planstand, Maßstab und Maßstabsbalken sowie dem
   Vermerk „Planungsunterlage – nicht geprüft, nicht verbindlich“. Passt der Inhalt im gewählten Maßstab
   nicht aufs Blatt, gibt es eine Warnung. Optional die Stückliste als weitere PDF-Seiten.
-  Jede Datei bekommt das Wasserzeichen; es wird vor dem Speichern in der fertigen Datei geprüft
-  (PDF: auf jeder Seite; PNG: sichtbar im Bild). Ohne Wasserzeichen kein Export.
+  Ein unter „Mein Logo“ hinterlegtes Firmenlogo steht links neben dem Schriftfeld, auf den
+  Stücklisten- und Montageplan-Seiten oben rechts. Kein Wasserzeichen.
 
 - **Planstände:** „Stand A abschließen“ friert den aktuellen Stand mit Änderungsvermerk ein; danach geht
   es mit Stand B weiter (Bezeichnung wird vorgeschlagen, doppelte werden abgelehnt). Frühere Stände
@@ -164,7 +164,7 @@ Foto-Blatt). Stand jetzt:
   Anzahl Monteure, Personal, Notiz und „erledigt“; Reihenfolge änderbar; allgemeine Montagehinweise.
   „Schritte aus der Planung vorschlagen“ legt nur Titel und betroffene Bauteile an – Termine und Personal
   bleiben offen und werden als offen gemeldet. Export als CSV oder als PDF (Montageplan allein oder mit
-  Stückliste, mit Wasserzeichen); im Plan-Export kann der Montageplan angehängt werden.
+  Stückliste, mit eigenem Firmenlogo falls hinterlegt); im Plan-Export kann der Montageplan angehängt werden.
 
 - **Assistent** (lokal, ohne Internet): listet fehlende Angaben und Widersprüche in den eigenen Eingaben
   (z. B. offene Maße, steigende Kondensatleitung laut Höhen, doppelte Gerätebezeichnungen, Geräte ohne
@@ -179,7 +179,7 @@ Eigener Bereich **Kühllast** (`kuehllast.html`), erreichbar über die Kopfleist
 - **Pflichtangaben** (deutlich markiert): Raumfläche, Raumhöhe, Ausrichtung der Außenflächen, Fenster (Richtung, Anzahl, Breite × Höhe), Sonnenschutz ja/nein, Anzahl Personen. Damit ist bereits eine Berechnung möglich.
 - **Optionale Angaben** in aufklappbaren Gruppen: Raumvolumen (sonst Fläche × Höhe), Raumname, Nutzung, Standort/Breitengrad, Verglasung (g-Wert), U-Wert der Fenster, Art des Sonnenschutzes (F_C), Wände/Dach/Decke/Nachbarräume mit Fläche und U-Wert, Aufenthaltsdauer, Geräte, Beleuchtung, sonstige Wärmequellen, Lüftung, Raum- und Außentemperatur, Luftfeuchte, Nutzungszeiten, Zuschlag. Fehlende Angaben werden nicht abgefragt, sondern im Ergebnis mit „ergänzen“ angeboten.
 - **Ergebnis**: Kühllast des Raums (trocken + feucht) und daraus die erforderliche Kühlleistung in kW (nur mit einem selbst gewählten Zuschlag, sonst gleich). Getrennt davon ein Hinweis, warum das nicht die Nennleistung eines Klimageräts ist. Dazu Lastanteile mit Rechenweg, verwendete Annahmen mit Quelle, fehlende Angaben, Einschätzung der Ergebnisqualität (Erste Orientierung / Verfeinert / Weitgehend vollständig).
-- **Speichern/Export**: Eingaben und Ergebnis als `.kuehllast.json`, Bericht als HTML und als PDF – beide mit Betreiber-Wasserzeichen, das in der fertigen Datei geprüft wird. Autospeicher nur im Browser.
+- **Speichern/Export**: Eingaben und Ergebnis als `.kuehllast.json`, Bericht als HTML und als PDF – ohne Wasserzeichen; das eigene Firmenlogo (Kasten oben im Formular bzw. „Mein Logo“) steht oben rechts. Autospeicher nur im Browser.
 
 **Verfahren und VDI 2078:** Aktuell ist VDI 2078:2015-06. Sie verlangt ein dynamisches Verfahren (Rechenkern VDI 6007 Blatt 1) und für Software ein Validierungsverfahren. Dieses Werkzeug ist **nicht** danach geprüft oder validiert und behauptet keine Normkonformität. Es rechnet vereinfacht: Sonne bei klarem Himmel (Meinel-Formel, Luftmasse nach Kasten & Young, Diffusanteil 10 %, Bodenreflexion 0,2 als Annahme), stundenweise über den 21. Mai bis 21. September; keine Speicherwirkung der Bauteile; Wärmedurchgang mit fester Temperaturdifferenz ohne Sonnenerwärmung der Außenflächen; Lüftung nur trocken. Alle Quellen stehen im Ergebnis und im Bericht.
 
@@ -194,7 +194,6 @@ npm run dev        # Entwicklungsserver starten
 
 Dann die angezeigte Adresse öffnen (normalerweise <http://localhost:5173/>).
 
-Die Betreiber-Seite für das Wasserzeichen ist dann unter <http://localhost:5173/betreiber.html> erreichbar.
 
 ## Lokal testen
 
@@ -237,71 +236,27 @@ Static-Hoster liegen. Die Betreiber-Seite und die Speicherfunktion sind **nicht*
 **Variante B – andere Static-Hoster** (z. B. Netlify, Cloudflare Pages): Build-Befehl `npm run build`,
 Ausgabeordner `dist`.
 
-**Variante C – eigener Webserver:** Inhalt von `dist/` hochladen. Wichtig: Der Server darf
-`/wasserzeichen/` nicht beschreibbar machen (kein Upload, kein WebDAV).
+**Variante C – eigener Webserver:** Inhalt von `dist/` hochladen.
 
 Die App nutzt relative Pfade und funktioniert daher auch in Unterordnern
 (z. B. `https://name.github.io/zeichnungsseite/`).
 
 > Stand: Tests und Build laufen im GitHub-Workflow erfolgreich. Die Veröffentlichung über Pages ist noch nicht ausprobiert.
 
-## Wasserzeichen einrichten und ändern
+## Eigenes Firmenlogo („Mein Logo“)
 
-Jeder PDF- und SVG-Export enthält das Wasserzeichen des Betreibers. Die Einstellungen liegen in:
+Die Anwendung trägt kein Wasserzeichen und kein Logo des Betreibers. Jeder Anwender kann über den
+Knopf **„Mein Logo“** oben rechts (oder auf der Startseite) sein eigenes Firmenlogo (PNG, JPG oder
+SVG) hochladen und seinen Firmennamen eintragen. Beides erscheint dann:
 
-```
-public/wasserzeichen/config.json     # Einstellungen
-public/wasserzeichen/logo.png        # (optional) Logo, PNG oder JPEG
-```
+- im Schriftfeld der Zeichnung (Vorschau, PDF, SVG),
+- links neben dem Schriftfeld des Plans sowie auf Stückliste und Montageplan,
+- oben rechts im Kühllast-Bericht (PDF und HTML),
+- in Angebot und Rechnung (gleiche Firmendaten),
+- auf Wunsch oben in der Leiste und auf der Startseite statt „bkbCAD X“.
 
-**Bequem über die Betreiber-Seite:**
-
-1. `npm run dev` starten und <http://localhost:5173/betreiber.html> öffnen.
-2. Art wählen (Bild/Logo oder Text), Logo hochladen, Position, Breite und Deckkraft einstellen.
-   Die Vorschau zeigt ein Beispielblatt.
-3. „Test-PDF erzeugen“ zum Ausprobieren, dann „Im Projekt speichern“.
-4. Änderung veröffentlichen (bei GitHub Pages: committen und pushen).
-
-**Von Hand:** `config.json` bearbeiten:
-
-```json
-{
-  "version": 1,
-  "type": "image",
-  "image": "logo.png",
-  "position": "bottom-right",
-  "widthMm": 60,
-  "opacity": 0.2
-}
-```
-
-| Feld | Bedeutung |
-| --- | --- |
-| `type` | `"image"` (Logo) oder `"text"` |
-| `image` | Dateiname des Logos im selben Ordner, nur `.png`, `.jpg`, `.jpeg` |
-| `text` | Text bei `type: "text"` |
-| `position` | `center`, `top-left`, `top-right`, `bottom-left`, `bottom-right` |
-| `widthMm` | Breite auf dem Blatt in mm (5–400), Höhe ergibt sich aus dem Bild |
-| `opacity` | Deckkraft 0,05–1 (0,2 = 20 %) |
-
-**Warum Besucher es nicht ändern können:** Die veröffentlichte Seite ist statisch. Das Wasserzeichen
-wird aus Dateien geladen, die nur über das Repository bzw. den Server-Zugang des Betreibers geändert
-werden können. Die Speicherfunktion der Betreiber-Seite existiert nur im lokalen Entwicklungsserver
-und nimmt nur Anfragen vom eigenen Rechner an.
-
-**Was passiert bei Problemen:** Fehlt die Datei, ist sie fehlerhaft oder ist das Logo kein PNG/JPEG,
-sind PDF- und SVG-Export **gesperrt** und die App zeigt den Grund an. Nach jedem Export wird die fertige
-Datei auf das Wasserzeichen geprüft; schlägt die Prüfung fehl, wird nichts heruntergeladen.
-
-**Grenze:** Da der Code Open Source ist, kann jemand eine eigene Kopie ohne Wasserzeichen betreiben
-oder ein PDF nachträglich bearbeiten. Garantiert ist das Wasserzeichen nur für Exporte von deiner
-veröffentlichten Seite.
-
-**Unterschiede je nach Hosting:** Bei GitHub Pages, Netlify oder Cloudflare Pages ändert man das
-Wasserzeichen immer über das Repository (Commit → automatische Veröffentlichung). Auf einem eigenen
-Server reicht es, die beiden Dateien in `/wasserzeichen/` per SFTP auszutauschen. Ein Hochladen über
-die veröffentlichte Webseite ist bewusst nicht vorgesehen: Das bräuchte einen Server mit
-Login und Absicherung.
+Logo und Name werden nur im Browser des Anwenders gespeichert (`localStorage`) und nirgends
+hochgeladen. Ohne hinterlegtes Logo enthalten die Dateien gar kein Kennzeichen.
 
 ## Datenschutz: welche Daten wohin gehen
 
@@ -310,7 +265,7 @@ Login und Absicherung.
 | Skizze, Geometrie, Maße, Angaben | nur im Browser (Arbeitsspeicher + `localStorage` als automatische Sicherung) |
 | Projektdatei, PDF, SVG | als Download auf dem eigenen Gerät |
 | Hallenpläne und Fotos der Planung | werden nur im Browser geöffnet; automatische Sicherung in der IndexedDB des Browsers, sonst nur in der heruntergeladenen `.planung.json` |
-| Wasserzeichen-Einstellungen | werden beim Laden von der eigenen Webseite abgerufen |
+| Eigenes Firmenlogo und Firmenname | nur im Browser (`localStorage`), werden nicht hochgeladen |
 | Zugriffsdaten (z. B. IP-Adresse) | sieht der Hoster beim Abruf der Seite, wie bei jeder Webseite |
 
 Die App sendet keine Zeichnungen an Server oder KI-Dienste, setzt keine Cookies und lädt nichts von
@@ -381,9 +336,10 @@ sich über „Neu“ oder das Löschen der Website-Daten im Browser entfernen.
 | `src/views.ts` | Vorder- und Seitenansicht, kleine 3D-Ansicht |
 | `src/corners.ts`, `src/slot.ts`, `src/notch.ts` | Fasen/Radien, Nut, offene Nut |
 | `planung.html`, `src/plan/` | Leitungsplanung (auch auf Fotos) |
-| `src/watermark.ts`, `src/exporter.ts` | Wasserzeichen, PDF/SVG-Export und Prüfung |
+| `src/branding.ts`, `src/brandingDialog.ts`, `src/exporter.ts` | eigenes Firmenlogo, PDF/SVG-Export |
 | `src/storage.ts` | Projektdatei und automatische Sicherung |
-| `betreiber.html`, `src/betreiber.ts` | Betreiber-Seite (nur lokal) |
+| `index.html`, `src/home/` | Startseite (Home) |
+| `zeichnen.html` | 2D-Zeichnung und 3D-CAD |
 
 ## Lizenz
 
@@ -391,4 +347,3 @@ Noch nicht festgelegt (Empfehlung: AGPL-3.0, Alternative: MIT). Die mitgeliefert
 MIT, Apache-2.0 bzw. (MPL-2.0 OR Apache-2.0) und sind mit beiden Optionen vereinbar; `npm run licenses`
 prüft das bei jedem Build und legt die Lizenztexte als `THIRD-PARTY-NOTICES.txt` bei.
 
-Das Logo bzw. Wasserzeichen des Betreibers ist nicht Teil der Code-Lizenz.

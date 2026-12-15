@@ -168,7 +168,7 @@ await page.waitForFunction(() => document.querySelector("#w3-export-msg")?.textC
 const stepText = f.data.toString("latin1");
 const msg = await page.textContent("#w3-export-msg");
 R.check("STEP: Datei mit exakter Geometrie (Zylinderflächen) und AP242", stepText.includes("CYLINDRICAL_SURFACE") && /AP242|ap242/i.test(stepText), f.name);
-R.check("STEP: Wasserzeichen-Kennzeichen im Dateikopf", stepText.includes("Betreiber-Wasserzeichen"));
+R.check("STEP: kein Wasserzeichen und kein Programmname im Dateikopf", !stepText.includes("Wasserzeichen") && !stepText.includes("bkbCAD"));
 R.check("STEP: wieder eingelesen gültig, Volumen gleich", msg.includes("gültig") && !msg.includes("UNGÜLTIG"), msg.slice(0, 160));
 for (const [q, bin] of [["grob", "bin"], ["fein", "ascii"]]) {
   await page.selectOption("#w3-stl-quality", q);
@@ -177,10 +177,10 @@ for (const [q, bin] of [["grob", "bin"], ["fein", "ascii"]]) {
   const prev = await page.textContent("#w3-stl-preview");
   if (bin === "bin") {
     const n = f.data.readUInt32LE(80);
-    R.check(`STL ${q} binär: Kopf mit Kennzeichen, Größe passt (${n} Dreiecke)`, f.data.subarray(0, 80).toString("latin1").includes("Betreiber") && f.data.length === 84 + 50 * n);
+    R.check(`STL ${q} binär: Kopf ohne Wasserzeichen, Größe passt (${n} Dreiecke)`, !f.data.subarray(0, 80).toString("latin1").includes("Betreiber") && !f.data.subarray(0, 80).toString("latin1").includes("bkbCAD") && f.data.length === 84 + 50 * n);
   } else {
     const t = f.data.toString("latin1");
-    R.check(`STL ${q} ASCII: Kennzeichen im Namen, Facetten vorhanden`, t.startsWith("solid") && t.includes("Betreiber") && (t.match(/facet normal/g) ?? []).length > 100);
+    R.check(`STL ${q} ASCII: ohne Wasserzeichen, Facetten vorhanden`, t.startsWith("solid") && !t.includes("Betreiber") && (t.match(/facet normal/g) ?? []).length > 100);
   }
   R.check(`STL ${q}: Netzprüfung geschlossen, Normalen außen, keine Selbstüberschneidung`, prev.includes("Geschlossen: ja") && prev.includes("Normalen nach außen: ja") && prev.includes("Selbstüberschneidungen: keine"), prev.slice(0, 120));
 }

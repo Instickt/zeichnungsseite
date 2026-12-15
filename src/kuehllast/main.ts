@@ -8,7 +8,8 @@ import "./kuehllast.css";
 import "../bkb.css";
 import { applyIcons, icon } from "../icons";
 import { setupCommandSearch, setupRibbon } from "../ribbon";
-import { loadWatermark, type Watermark } from "../watermark";
+import { loadBrand } from "../branding";
+import { setupBranding } from "../brandingDialog";
 import { ASSUMED, DISCLAIMER, G_VALUE, QUELLEN, SHADING, calculate, formatSolarHour, requiredMissing, sourceText, windowArea, type CoolingResult } from "./calc";
 import { COMPONENT_LABEL, ORIENTATIONS, WINDOW_ORIENTATION_LABEL, emptyInput, makeComponent, makeWindow, type ComponentKind, type CoolingInput, type Orientation, type WindowOrientation } from "./model";
 import { DEVICE_NOTE, VDI_NOTE, exportReport } from "./report";
@@ -39,7 +40,6 @@ const showNum = (n: number | null) => (n === null ? "" : String(n).replace(".", 
 let input: CoolingInput = emptyInput();
 let result: CoolingResult | null = null;
 let stale = false;
-let watermark: Watermark | null = null;
 
 function toast(msg: string, error = false): void {
   const t = $("kl-toast");
@@ -377,10 +377,34 @@ function renderResult(): void {
 
 /* ---------------- Ablauf ---------------- */
 
+let brandOpen: () => void = () => {};
+/** Kasten oben im Formular: eigenes Firmenlogo für den Bericht (bleibt auf diesem Gerät). */
+function brandSection(): HTMLElement {
+  const b = loadBrand();
+  const box = h("section", { class: "kl-brand", id: "kl-brand", "aria-label": "Dein Logo im Bericht" });
+  const prev = h("div", { class: "kl-brand-prev" });
+  if (b.logo) prev.append(h("img", { src: b.logo, alt: "Dein Logo" }));
+  else prev.append(h("span", { text: b.name || "Kein Logo" }));
+  const btn = h("button", { type: "button", id: "kl-brand-btn", text: b.logo ? "Logo ändern" : "Logo hochladen" });
+  btn.addEventListener("click", () => brandOpen());
+  box.append(
+    prev,
+    h("div", { class: "kl-brand-text" },
+      h("strong", { text: "Dein Logo im Bericht" }),
+      h("span", { text: b.logo || b.name ? "Erscheint oben rechts im Bericht (PDF und HTML)." : "Lade dein Firmenlogo hoch – es erscheint oben rechts im Bericht. Es bleibt auf diesem Gerät." })),
+    btn,
+  );
+  return box;
+}
+function renderBrandBox(): void {
+  const old = document.getElementById("kl-brand");
+  if (old) old.replaceWith(brandSection());
+}
+
 function render(): void {
   const form = $("kl-form");
   const scroll = form.scrollTop;
-  form.replaceChildren(requiredSection(), optionalSection());
+  form.replaceChildren(brandSection(), requiredSection(), optionalSection());
   form.scrollTop = scroll;
   renderStatus();
   renderResult();
@@ -448,9 +472,9 @@ function exportAs(kind: "pdf" | "html"): void {
     return;
   }
   try {
-    const f = exportReport(kind, input, result, watermark, todayIso(), coolingFilename(input, kind === "pdf" ? "pdf" : "html", todayIso()));
+    const f = exportReport(kind, input, result, loadBrand(), todayIso(), coolingFilename(input, kind === "pdf" ? "pdf" : "html", todayIso()));
     download(f.blob, f.filename);
-    toast(`${kind === "pdf" ? "PDF" : "Bericht"} gespeichert (Wasserzeichen in der Datei geprüft).`);
+    toast(`${kind === "pdf" ? "PDF" : "Bericht"} gespeichert${loadBrand().logo || loadBrand().name ? " (mit deinem Logo oben rechts)" : ""}.`);
     (window as unknown as { __lastReport?: unknown }).__lastReport = { kind, bytes: f.bytes, filename: f.filename };
   } catch (e) {
     toast((e as Error).message, true);
@@ -459,6 +483,8 @@ function exportAs(kind: "pdf" | "html"): void {
 
 function setup(): void {
   applyIcons();
+  const branding = setupBranding(() => renderBrandBox());
+  brandOpen = branding.open;
   setupRibbon();
   setupCommandSearch($("cmd-search") as HTMLInputElement, $("cmd-results") as HTMLUListElement);
   try {
@@ -506,9 +532,6 @@ function setup(): void {
   $("kl-html").addEventListener("click", () => exportAs("html"));
   render();
 
-  loadWatermark(new URL(import.meta.env.BASE_URL, location.href).href)
-    .then((wm) => (watermark = wm))
-    .catch((e) => toast(`Export nicht möglich: ${(e as Error).message}`, true));
 
   (window as unknown as { __kl: unknown }).__kl = { get input() { return input; }, get result() { return result; }, calculate: calculateNow };
 }

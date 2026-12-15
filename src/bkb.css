@@ -474,3 +474,25 @@ body.bkb .w3-polyask p { margin: 0.4rem 0 0.6rem; font-size: 0.85rem; }
 body.bkb .w3-skshape-svg.is-sel, body.bkb .w3-skshape-open.is-sel { stroke: #ffd166; }
 body.bkb .w3-sksvg-part .w3-skshape-svg.is-sel { stroke: #ffd166; stroke-width: 3px; }
 .dim-edit { position: fixed; z-index: 1000; width: 80px; height: 28px; font-size: 14px; text-align: center; border: 2px solid #ffd166; border-radius: 4px; background: #1b1e23; color: #fff; }
+
+/* ---------- Eigenes Firmenlogo (Mein Logo) ---------- */
+body.bkb .btn-brand { margin-left: auto; min-height: 28px; padding: 0 0.7rem; border-radius: 6px; background: transparent; color: #cfd4da; border: 1px solid #3a4048; font-size: 0.82rem; font-weight: 600; white-space: nowrap; }
+body.bkb .btn-brand:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+body.bkb .btn-brand + .bkb-search { margin-left: 0.4rem; }
+body.bkb .bkb-brand .brand-logo { height: 22px; max-width: 120px; width: auto; object-fit: contain; background: #fff; border-radius: 4px; padding: 1px 3px; }
+body.bkb .bkb-brand.is-custom > .icon { display: none; }
+.brand-dlg { width: min(36rem, 94vw); border: 1px solid var(--border); border-radius: 12px; background: var(--panel); color: var(--text); padding: 1.1rem 1.25rem; }
+.brand-dlg::backdrop { background: rgba(0, 0, 0, 0.5); }
+.brand-dlg h2 { margin: 0 0 0.5rem; font-size: 1.15rem; }
+.brand-dlg .help { color: var(--muted); font-size: 0.88rem; line-height: 1.45; margin: 0 0 0.5rem; }
+.brand-dlg .brand-privacy { color: #8fd0a8; }
+.brand-grid { display: grid; gap: 0.7rem; margin-top: 0.6rem; }
+.brand-grid .field { display: grid; gap: 0.25rem; font-size: 0.9rem; }
+.brand-grid .check { display: flex; gap: 0.5rem; align-items: center; font-size: 0.9rem; }
+.brand-prev { min-height: 64px; display: grid; place-items: center; background: #fff; color: #555; border-radius: 8px; padding: 0.5rem; font-size: 0.85rem; text-align: center; }
+.brand-prev img { max-height: 80px; max-width: 100%; }
+.brand-msg { min-height: 1.2em; font-size: 0.88rem; color: #9fc5ee; margin: 0.5rem 0 0; }
+.brand-actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.6rem; }
+.hero-logo.is-custom { background: #fff; width: auto; min-width: 84px; max-width: 320px; padding: 10px 16px; }
+.hero-logo.is-custom > svg { display: none; }
+.hero-logo .hero-custom-logo { max-height: 64px; max-width: 290px; display: block; }

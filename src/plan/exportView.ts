@@ -1,6 +1,5 @@
 /** Dialog „Exportieren“: Papierformat, Ausrichtung, Maßstab, Ausschnitt; Vorschau; PDF oder PNG. */
 import type { Point } from "../viewport";
-import type { Watermark } from "../watermark";
 import type { PlanEditor } from "./editor";
 import { PAPER, SCALES, buildPlanSheet, exportPlanPdf, exportPlanPng, rasterize, type PaperFormat, type PlanExportOptions } from "./exportPlan";
 import { todayIso } from "./model";
@@ -18,7 +17,6 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Attrs = {}, ...
 
 export interface ExportEnv {
   editor: PlanEditor;
-  watermark: () => Watermark | null;
   viewCenter: () => Point;
   saveBlob: (blob: Blob, name: string) => void;
   toast: (t: string, kind?: "info" | "error") => void;
@@ -63,7 +61,7 @@ export function setupExportDialog(env: ExportEnv): { open: () => void } {
       check("pl-exp-bom", "Stückliste als weitere Seite(n) (nur PDF)", opts.bom, (v) => (opts.bom = v)),
       ...(env.editor.project.assembly.steps.length ? [check("pl-exp-asm", "Montageplan als weitere Seite(n) (nur PDF)", !!opts.assembly, (v) => (opts.assembly = v))] : []),
       info,
-      h("p", { class: "help", text: "Ausgeblendete Ebenen werden nicht gedruckt. Jede Datei erhält das Wasserzeichen des Betreibers. Der Export entsteht auf diesem Gerät, nichts wird hochgeladen." }),
+      h("p", { class: "help", text: "Ausgeblendete Ebenen werden nicht gedruckt. Hast du unter „Mein Logo“ ein Firmenlogo hinterlegt, steht es im Schriftfeld. Der Export entsteht auf diesem Gerät, nichts wird hochgeladen." }),
     );
   }
   let token = 0;
@@ -92,9 +90,9 @@ export function setupExportDialog(env: ExportEnv): { open: () => void } {
     btn.disabled = true;
     try {
       const fn = kind === "pdf" ? exportPlanPdf : exportPlanPng;
-      const r = await fn(env.editor.project, env.editor.page, env.editor.assets, { ...opts, viewCenter: env.viewCenter() }, env.watermark(), todayIso());
+      const r = await fn(env.editor.project, env.editor.page, env.editor.assets, { ...opts, viewCenter: env.viewCenter() }, todayIso());
       env.saveBlob(r.blob, r.filename);
-      env.toast(`${kind === "pdf" ? "PDF" : "Bild"} gespeichert (mit Wasserzeichen geprüft).`);
+      env.toast(`${kind === "pdf" ? "PDF" : "Bild"} gespeichert.`);
     } catch (e) {
       env.toast(e instanceof Error ? e.message : "Export fehlgeschlagen.", "error");
     } finally {

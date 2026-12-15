@@ -9,7 +9,9 @@ import { renderProject } from "./render";
 import { Panel } from "./panel";
 import { SheetDialog, todayIso } from "./sheetDialog";
 import { exportDrawing } from "./exporter";
-import { loadWatermark, watermarkSvg, type Watermark } from "./watermark";
+import { loadBrand } from "./branding";
+import { setupBranding } from "./brandingDialog";
+import { sheetBrandSvg } from "./exporter";
 import { autosave, clearAutosave, loadAutosave, parseHistory, parseProject, projectFilename, serializeBkbcadx, serializeProject, ProjectFileError } from "./storage";
 import type { Workspace3D } from "./cad/ws3d";
 import type { DisplayMode, ViewName } from "./cad/viewer";
@@ -243,13 +245,12 @@ $("btn-recognize").addEventListener("click", () => {
   setTool("select");
 });
 
-// ---------- Wasserzeichen + Export ----------
-let watermark: Watermark | null = null;
-let watermarkError = "Das Wasserzeichen wird noch geladen …";
+// ---------- Export (mit dem Firmenlogo des Anwenders, falls hinterlegt) ----------
 const sheetDialog = new SheetDialog({
   editor,
-  watermarkSvg: (sheet) => (watermark ? watermarkSvg(sheet.width, sheet.height, watermark) : ""),
+  brandSvg: (sheet) => sheetBrandSvg(sheet, loadBrand()),
 });
+setupBranding(() => { if (sheetDialog.dialog.open) sheetDialog.render(); });
 $("btn-sheet").addEventListener("click", () => sheetDialog.open("2d"));
 
 const exportHost = $("export-buttons");
@@ -262,16 +263,16 @@ function renderExportButtons() {
     b.id = `btn-export-${fmt}`;
     b.textContent = fmt === "pdf" ? "PDF exportieren" : "SVG exportieren";
     b.className = fmt === "pdf" ? "primary" : "";
-    b.disabled = !watermark;
     b.addEventListener("click", () => doExport(fmt));
     exportHost.append(b);
   }
-  exportMsg.textContent = watermark ? "" : watermarkError;
-  exportMsg.className = watermark ? "" : "field-error";
+  exportMsg.textContent = "";
+  exportMsg.className = "";
 }
 function doExport(fmt: "pdf" | "svg") {
   try {
-    const r = exportDrawing(editor.project, watermark, fmt, todayIso());
+    const brand = loadBrand();
+    const r = exportDrawing(editor.project, brand, fmt, todayIso());
     const url = URL.createObjectURL(r.blob);
     const a = document.createElement("a");
     a.href = url;
@@ -281,42 +282,14 @@ function doExport(fmt: "pdf" | "svg") {
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
     exportMsg.className = "export-ok";
-    exportMsg.textContent = `${r.filename} erstellt. Wasserzeichen in der Datei geprüft.`;
+    exportMsg.textContent = `${r.filename} erstellt.${brand.logo || brand.name ? " Mit deinem Logo im Schriftfeld." : ""}`;
   } catch (e) {
     exportMsg.className = "field-error";
     exportMsg.textContent = e instanceof Error ? e.message : "Der Export ist fehlgeschlagen.";
   }
 }
 renderExportButtons();
-/** Zeigt das Betreiber-Wasserzeichen auch beim Zeichnen unten links auf der Zeichenfläche. */
-function showCanvasLogo(wm: Watermark) {
-  const host = $("canvas-logo");
-  host.replaceChildren();
-  host.style.opacity = String(Math.max(wm.config.opacity, 0.35));
-  if (wm.imageDataUrl) {
-    const img = document.createElement("img");
-    img.src = wm.imageDataUrl;
-    img.alt = "";
-    host.append(img);
-  } else if (wm.config.text) {
-    const t = document.createElement("span");
-    t.textContent = wm.config.text;
-    host.append(t);
-  }
-}
-loadWatermark(new URL(import.meta.env.BASE_URL, location.href).href)
-  .then((wm) => {
-    watermark = wm;
-    showCanvasLogo(wm);
-  })
-  .catch((e) => {
-    watermark = null;
-    watermarkError = `Export gesperrt: ${e instanceof Error ? e.message : "Wasserzeichen konnte nicht geladen werden."}`;
-  })
-  .finally(() => {
-    renderExportButtons();
-    if (sheetDialog.dialog.open) sheetDialog.render();
-  });
+
 
 // Bearbeiten
 $("btn-undo").addEventListener("click", () => editor.undo());
@@ -541,7 +514,6 @@ let ws3dLoading: Promise<Workspace3D> | null = null;
 function get3D(): Promise<Workspace3D> {
   ws3dLoading ??= import("./cad/ws3d").then(({ Workspace3D }) => (ws3d = new Workspace3D($("ws3d"), {
     editor, toast, download, saveBkbcadx,
-    getWatermark: () => watermark,
     show2D: () => $("tab-start").click(),
     showSheet: () => sheetDialog.open("3d"),
   }))).catch((e) => {
@@ -613,4 +585,4 @@ window.addEventListener("keydown", (ev) => {
 }, true);
 
 // Für automatische Tests zugänglich (nur Zustand im Browser, nichts wird gesendet)
-(window as unknown as { __app: unknown }).__app = { canvas, editor, setTool, panel, sheetDialog, get ws3d() { return ws3d; }, getWatermark: () => watermark };
+(window as unknown as { __app: unknown }).__app = { canvas, editor, setTool, panel, sheetDialog, get ws3d() { return ws3d; } };

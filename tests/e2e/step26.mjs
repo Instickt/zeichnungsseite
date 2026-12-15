@@ -65,7 +65,7 @@ R.check("Blatt: Bohrungen als verdeckte Kanten", hidden >= 10, String(hidden));
 await page.locator("#sheet-preview").screenshot({ path: "test-results/exports/welle-bohrung.png" });
 const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#btn-export-pdf")]);
 await dl.saveAs("test-results/exports/welle-bohrung.pdf");
-R.check("PDF: Wasserzeichen geprüft", (await page.textContent("#export-msg")).includes("Wasserzeichen in der Datei geprüft"));
+R.check("PDF erfolgreich", (await page.textContent("#export-msg")).includes(" erstellt."));
 const pdfText = execFileSync("pdftotext", ["test-results/exports/welle-bohrung.pdf", "-"]).toString();
 R.check("PDF enthält Gewinde und Senkung", pdfText.includes("M10") && pdfText.includes("Flachsenkung"));
 await page.click("#btn-sheet-close");

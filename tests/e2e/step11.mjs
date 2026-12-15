@@ -31,7 +31,7 @@ const txt = await page.textContent("#sheet-preview");
 R.check("Blatt beschriftet die Nut", txt.includes("Nut Breite 10 × Länge 40") && txt.includes("tief 3"));
 const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#btn-export-pdf")]);
 await dl.saveAs("test-results/exports/nut.pdf");
-R.check("PDF-Export mit geprüftem Wasserzeichen", (await page.textContent("#export-msg")).includes("Wasserzeichen in der Datei geprüft"));
+R.check("PDF-Export erfolgreich", (await page.textContent("#export-msg")).includes(" erstellt."));
 execFileSync("pdftoppm", ["-png", "-r", "110", "-singlefile", "test-results/exports/nut.pdf", "test-results/exports/nut"]);
 await page.keyboard.press("Escape");
 

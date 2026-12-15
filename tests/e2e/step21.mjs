@@ -1,11 +1,12 @@
 // Browser-Prüfung Schritt 21: Montageplanung
-import { launch, reporter, URL } from "./helpers.mjs";
+import { launch, reporter, setBrand, URL } from "./helpers.mjs";
 import { mkdirSync, readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 mkdirSync("test-results/plan", { recursive: true });
 const browser = await launch();
 const R = reporter();
 const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, acceptDownloads: true });
+await setBrand(ctx);
 const page = await ctx.newPage();
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
@@ -22,7 +23,7 @@ await page.evaluate(() => window.__plan.editor.commit("Bestand", (p) => {
     { id: "r1", type: "pipe", points: [{ x: 0, y: 0 }, { x: 8000, y: 0 }], kind: "kaelte-fluessig", label: "", color: "#6a1b9a", diameter: null, dimension: "Cu 6×1", material: "", insulation: "", flow: "none", heights: { start: null, end: null, vertical: null, reference: "" }, deviceId: "g1", endDeviceId: null },
   );
 }));
-await page.waitForFunction(() => document.querySelector("#canvas-logo img"));
+await page.waitForFunction(() => window.__plan);
 await page.click("#pl-asm-open");
 await page.waitForSelector("#pl-asm[open]");
 await page.click("#pl-asm-suggest");
@@ -64,7 +65,7 @@ import sys, re, pypdf
 r = pypdf.PdfReader(sys.argv[1])
 print(len(r.pages), [len(re.findall(r"/I\\d+\\s+Do", pg.get_contents().get_data().decode("latin-1"))) for pg in r.pages])
 `, "test-results/plan/montage.pdf"]).toString().trim();
-R.check("PDF: Montageplan und Stückliste, jede Seite mit Wasserzeichen", txt.includes("Montageplan – Halle West") && txt.includes("Stückliste – Halle West") && txt.includes("Hebebühne bestellen") && /^2 \[1, 1\]$/.test(info), info);
+R.check("PDF: Montageplan und Stückliste, jede Seite mit Firmenlogo", txt.includes("Montageplan – Halle West") && txt.includes("Stückliste – Halle West") && txt.includes("Hebebühne bestellen") && /^2 \[1, 1\]$/.test(info), info);
 R.check("PDF: offene Angaben als „offen“", txt.includes("offen"));
 execFileSync("pdftoppm", ["-png", "-r", "60", "-f", "1", "-l", "1", "-singlefile", "test-results/plan/montage.pdf", "test-results/plan/montage-pdf"]);
 

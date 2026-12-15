@@ -34,7 +34,7 @@ const txt = await page.textContent("#sheet-preview");
 R.check("Blatt beschriftet Radius und Fase", txt.includes("R10") && txt.includes("5×45°"));
 const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#btn-export-pdf")]);
 await dl.saveAs("test-results/exports/ecken.pdf");
-R.check("PDF-Export mit geprüftem Wasserzeichen", (await page.textContent("#export-msg")).includes("Wasserzeichen in der Datei geprüft"));
+R.check("PDF-Export erfolgreich", (await page.textContent("#export-msg")).includes(" erstellt."));
 const pdfTxt = execFileSync("pdftotext", ["-layout", "test-results/exports/ecken.pdf", "-"]).toString();
 R.check("PDF enthält R10 und 5×45°", pdfTxt.includes("R10") && pdfTxt.includes("5×45°"));
 execFileSync("pdftoppm", ["-png", "-r", "110", "-singlefile", "test-results/exports/ecken.pdf", "test-results/exports/ecken"]);
