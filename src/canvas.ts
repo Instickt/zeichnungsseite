@@ -135,6 +135,8 @@ export class DrawingCanvas {
   private bindEvents(): void {
     const svg = this.svg;
     svg.addEventListener("pointerdown", (ev) => {
+      // Maß angeklickt (Doppelklick ändert es): kein Werkzeug, keine Auswahl
+      if ((ev.target as Element | null)?.closest?.(".dimx.is-edit")) return;
       svg.setPointerCapture(ev.pointerId);
       const p = this.localPoint(ev);
       this.pointers.set(ev.pointerId, p);

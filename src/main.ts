@@ -1,4 +1,5 @@
 import "./style.css";
+import { dims2dHooks } from "./dims2d";
 import "./bkb.css";
 import { setupPanelToggle, setupViewBar } from "./layout";
 import { DrawingCanvas } from "./canvas";
@@ -73,6 +74,8 @@ for (const b of document.querySelectorAll<HTMLButtonElement>("[data-tool]")) {
 // Hinweis-Meldungen (verschwinden nach einigen Sekunden)
 const toastEl = $("toast");
 let toastTimer = 0;
+dims2dHooks.toast = (m: string) => toast(m, "error");
+dims2dHooks.unit = () => unit;
 function toast(text: string, kind: "info" | "error" = "info") {
   toastEl.textContent = text;
   toastEl.className = "toast" + (kind === "error" ? " error" : "");

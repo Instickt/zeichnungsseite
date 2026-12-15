@@ -463,3 +463,14 @@ body.bkb .w3-polyask { position: absolute; left: 50%; top: 30%; transform: trans
   border: 1px solid #e5534b; border-radius: 8px; padding: 0.8rem; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
 body.bkb .w3-polyask[hidden] { display: none; }
 body.bkb .w3-polyask p { margin: 0.4rem 0 0.6rem; font-size: 0.85rem; }
+
+/* Maße (2D-Zeichnung und Skizzen im 3D-CAD) */
+.dimx-line, .dimx-ext { stroke: #ffd166; fill: none; }
+.dimx-ext { stroke-opacity: 0.7; stroke-dasharray: 3 2; }
+.dimx-bg { fill: rgba(27, 30, 35, 0.92); stroke: #ffd166; }
+.dimx-txt { fill: #ffd166; font-weight: 600; font-family: inherit; }
+.dimx.is-edit { pointer-events: all; cursor: text; }
+.dimx.is-edit:hover .dimx-bg { fill: #3a2f12; }
+body.bkb .w3-skshape-svg.is-sel, body.bkb .w3-skshape-open.is-sel { stroke: #ffd166; }
+body.bkb .w3-sksvg-part .w3-skshape-svg.is-sel { stroke: #ffd166; stroke-width: 3px; }
+.dim-edit { position: fixed; z-index: 1000; width: 80px; height: 28px; font-size: 14px; text-align: center; border: 2px solid #ffd166; border-radius: 4px; background: #1b1e23; color: #fff; }

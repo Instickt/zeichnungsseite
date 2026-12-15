@@ -1,0 +1,158 @@
+/**
+ * Maße in der Skizze (3D-CAD): Breite/Höhe, Durchmesser und Abstände vom Nullpunkt der Skizze,
+ * Verschieben und Ändern über ein angeklicktes Maß. Reine Rechnung ohne DOM (testbar).
+ * Koordinaten u (nach rechts) und v (nach oben) in mm.
+ */
+import type { SketchShape } from "./model3d";
+
+export interface UV { u: number; v: number }
+export type DimField = "w" | "h" | "d" | "dx" | "dy";
+/** Maß: achsparallel ("x" = waagrecht gemessen, "y" = senkrecht) oder nur Beschriftung ("label"). */
+export interface DimItem {
+  axis: "x" | "y" | "label";
+  a: UV; b: UV;
+  /** Lage der Maßlinie: bei "x" der v-Wert, bei "y" der u-Wert */
+  level: number;
+  value: number;
+  text: string;
+  edit?: { sid: string; field: DimField };
+}
+export interface Geo { kind: SketchShape["kind"]; x0: number; x1: number; y0: number; y1: number; cx: number; cy: number; d: number; pts: UV[]; closed: boolean }
+
+export const fmtMm = (n: number) => (Math.round(n * 100) / 100 + 0).toLocaleString("de-DE", { maximumFractionDigits: 2 });
+const str = (n: number) => String(Math.round(n * 1000) / 1000 + 0).replace(".", ",");
+
+/** Lage und Größe eines Elements (null, wenn Werte fehlen). */
+export function geoOf(sh: SketchShape, val: (e: string) => number): Geo | null {
+  if (sh.kind === "poly") {
+    const pts = (sh.pts ?? []).map((p) => ({ u: val(p.x), v: val(p.y) }));
+    if (pts.length < 2 || pts.some((p) => !Number.isFinite(p.u) || !Number.isFinite(p.v))) return null;
+    const us = pts.map((p) => p.u), vs = pts.map((p) => p.v);
+    const x0 = Math.min(...us), x1 = Math.max(...us), y0 = Math.min(...vs), y1 = Math.max(...vs);
+    return { kind: "poly", x0, x1, y0, y1, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, d: 0, pts, closed: !!sh.closed };
+  }
+  const x = val(sh.x), y = val(sh.y);
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+  if (sh.kind === "circle") {
+    const d = val(sh.d);
+    if (!(d > 0)) return null;
+    return { kind: "circle", x0: x - d / 2, x1: x + d / 2, y0: y - d / 2, y1: y + d / 2, cx: x, cy: y, d, pts: [], closed: true };
+  }
+  const w = val(sh.w), h = val(sh.h);
+  if (!(w > 0 && h > 0)) return null;
+  return { kind: "rect", x0: x - w / 2, x1: x + w / 2, y0: y - h / 2, y1: y + h / 2, cx: x, cy: y, d: 0, pts: [], closed: true };
+}
+
+/** Kante (bzw. beim Kreis der Mittelpunkt), auf die der Abstand vom Nullpunkt bezogen wird: die näher am Nullpunkt liegende. */
+export function refEdge(g: Geo, axis: "x" | "y"): number {
+  if (g.kind === "circle") return axis === "x" ? g.cx : g.cy;
+  const [a, b] = axis === "x" ? [g.x0, g.x1] : [g.y0, g.y1];
+  return Math.abs(a) <= Math.abs(b) ? a : b;
+}
+
+/** Maße eines angeklickten Elements: Größe und Abstände vom Nullpunkt. `gap` = Abstand der Maßlinien in mm. */
+export function shapeDims(sh: SketchShape, g: Geo, gap: number): DimItem[] { return boxDims(sh.id, g, gap); }
+
+/** Maße zu einer Lage/Größe (auch für die 2D-Zeichnung): Breite/Höhe bzw. Ø und Abstände vom Nullpunkt. */
+export function boxDims(id: string, g: Geo, gap: number): DimItem[] {
+  const sh = { id };
+  const out: DimItem[] = [];
+  const ex = refEdge(g, "x"), ey = refEdge(g, "y");
+  if (g.kind === "circle") {
+    out.push({ axis: "x", a: { u: g.x0, v: g.cy }, b: { u: g.x1, v: g.cy }, level: g.y1 + gap, value: g.d, text: `Ø${fmtMm(g.d)}`, edit: { sid: sh.id, field: "d" } });
+  } else {
+    out.push({ axis: "x", a: { u: g.x0, v: g.y1 }, b: { u: g.x1, v: g.y1 }, level: g.y1 + gap, value: g.x1 - g.x0, text: fmtMm(g.x1 - g.x0), edit: { sid: sh.id, field: "w" } });
+    out.push({ axis: "y", a: { u: g.x1, v: g.y0 }, b: { u: g.x1, v: g.y1 }, level: g.x1 + gap, value: g.y1 - g.y0, text: fmtMm(g.y1 - g.y0), edit: { sid: sh.id, field: "h" } });
+  }
+  // Abstände vom Nullpunkt (x waagrecht unterhalb, y senkrecht links)
+  const vy = g.kind === "circle" ? g.cy : ey;
+  const ux = g.kind === "circle" ? g.cx : ex;
+  out.push({ axis: "x", a: { u: 0, v: 0 }, b: { u: ex, v: vy }, level: Math.min(0, g.y0) - gap, value: Math.abs(ex), text: fmtMm(Math.abs(ex)), edit: { sid: sh.id, field: "dx" } });
+  out.push({ axis: "y", a: { u: 0, v: 0 }, b: { u: ux, v: ey }, level: Math.min(0, g.x0) - gap, value: Math.abs(ey), text: fmtMm(Math.abs(ey)), edit: { sid: sh.id, field: "dy" } });
+  return out;
+}
+
+/** Maße beim Aufziehen (Rechteck: Breite/Höhe, Kreis: Durchmesser). */
+export function liveDims(s: { kind: "rect" | "circle"; x: number; y: number; w: number; h: number; d: number }, gap: number): DimItem[] {
+  if (s.kind === "circle") return s.d > 0 ? [{ axis: "x", a: { u: s.x - s.d / 2, v: s.y }, b: { u: s.x + s.d / 2, v: s.y }, level: s.y + s.d / 2 + gap, value: s.d, text: `Ø${fmtMm(s.d)}` }] : [];
+  const x0 = s.x - s.w / 2, x1 = s.x + s.w / 2, y0 = s.y - s.h / 2, y1 = s.y + s.h / 2;
+  const out: DimItem[] = [];
+  if (s.w > 0) out.push({ axis: "x", a: { u: x0, v: y1 }, b: { u: x1, v: y1 }, level: y1 + gap, value: s.w, text: fmtMm(s.w) });
+  if (s.h > 0) out.push({ axis: "y", a: { u: x1, v: y0 }, b: { u: x1, v: y1 }, level: x1 + gap, value: s.h, text: fmtMm(s.h) });
+  return out;
+}
+
+/** Längen der Linien einer Kontur (beim Zeichnen inklusive der Linie zum Mauszeiger). */
+export function segmentDims(pts: UV[], closed: boolean): DimItem[] {
+  const out: DimItem[] = [];
+  const n = pts.length;
+  for (let i = 0; i < (closed ? n : n - 1); i++) {
+    const a = pts[i], b = pts[(i + 1) % n];
+    const L = Math.hypot(b.u - a.u, b.v - a.v);
+    if (L > 1e-9) out.push({ axis: "label", a, b, level: 0, value: L, text: fmtMm(L) });
+  }
+  return out;
+}
+
+/** Element um (du, dv) verschieben. */
+export function moveShape(sh: SketchShape, g: Geo, du: number, dv: number): SketchShape {
+  const q: SketchShape = JSON.parse(JSON.stringify(sh));
+  if (sh.kind === "poly") q.pts = g.pts.map((p) => ({ x: str(p.u + du), y: str(p.v + dv) }));
+  else { q.x = str(g.cx + du); q.y = str(g.cy + dv); }
+  return q;
+}
+
+/** Ein Maß auf einen neuen Wert setzen: Abstand verschiebt, Größe ändert (die Kante zum Nullpunkt bleibt stehen). */
+export function applyDim(sh: SketchShape, g: Geo, field: DimField, value: number): SketchShape {
+  if (!Number.isFinite(value)) throw new Error("Bitte eine Zahl eingeben.");
+  if (field === "dx" || field === "dy") {
+    if (value < 0) throw new Error("Abstand bitte ohne Vorzeichen eingeben.");
+    const e = refEdge(g, field === "dx" ? "x" : "y");
+    const sgn = e < 0 ? -1 : 1;
+    const shift = sgn * value - e;
+    return moveShape(sh, g, field === "dx" ? shift : 0, field === "dy" ? shift : 0);
+  }
+  if (!(value > 0)) throw new Error("Das Maß muss größer als 0 sein.");
+  const q: SketchShape = JSON.parse(JSON.stringify(sh));
+  if (field === "d") { q.d = str(value); return q; }
+  const axis = field === "w" ? "x" : "y";
+  const [lo, hi] = axis === "x" ? [g.x0, g.x1] : [g.y0, g.y1];
+  const fixed = refEdge(g, axis);
+  const fixedIsLo = fixed === lo;
+  const nlo = fixedIsLo ? lo : hi - value, nhi = fixedIsLo ? lo + value : hi;
+  if (sh.kind === "poly") {
+    const k = value / (hi - lo || 1);
+    q.pts = g.pts.map((p) => axis === "x" ? { x: str(fixed + (p.u - fixed) * k), y: str(p.v) } : { x: str(p.u), y: str(fixed + (p.v - fixed) * k) });
+    return q;
+  }
+  if (axis === "x") { q.x = str((nlo + nhi) / 2); q.w = str(value); } else { q.y = str((nlo + nhi) / 2); q.h = str(value); }
+  return q;
+}
+
+/** Element unter dem Punkt (innen oder nahe am Rand), oberstes zuerst. */
+export function hitShape(shapes: SketchShape[], val: (e: string) => number, p: UV, tol: number): string | null {
+  for (let i = shapes.length - 1; i >= 0; i--) {
+    const g = geoOf(shapes[i], val);
+    if (!g) continue;
+    if (g.kind === "circle") { if (Math.hypot(p.u - g.cx, p.v - g.cy) <= g.d / 2 + tol) return shapes[i].id; continue; }
+    if (g.kind === "rect") { if (p.u >= g.x0 - tol && p.u <= g.x1 + tol && p.v >= g.y0 - tol && p.v <= g.y1 + tol) return shapes[i].id; continue; }
+    if (g.closed && inPoly(g.pts, p)) return shapes[i].id;
+    const n = g.pts.length;
+    for (let j = 0; j < (g.closed ? n : n - 1); j++) if (segDist(p, g.pts[j], g.pts[(j + 1) % n]) <= tol) return shapes[i].id;
+  }
+  return null;
+}
+
+function inPoly(pts: UV[], p: UV): boolean {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const a = pts[i], b = pts[j];
+    if ((a.v > p.v) !== (b.v > p.v) && p.u < ((b.u - a.u) * (p.v - a.v)) / (b.v - a.v) + a.u) inside = !inside;
+  }
+  return inside;
+}
+function segDist(p: UV, a: UV, b: UV): number {
+  const dx = b.u - a.u, dy = b.v - a.v, L = dx * dx + dy * dy;
+  const t = L ? Math.max(0, Math.min(1, ((p.u - a.u) * dx + (p.v - a.v) * dy) / L)) : 0;
+  return Math.hypot(p.u - (a.u + t * dx), p.v - (a.v + t * dy));
+}

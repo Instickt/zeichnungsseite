@@ -1,4 +1,5 @@
 /** Zeichnet das Projekt (Skizze, Konturen, Bohrungen, Auswahl) auf die Zeichenfläche. */
+import { drawDims2d, isRect, selectedDims } from "./dims2d";
 import { svgEl, type DrawingCanvas } from "./canvas";
 import type { Editor } from "./editor";
 import { edgeLength, threadNominal } from "./measure";
@@ -48,8 +49,8 @@ export function renderProject(canvas: DrawingCanvas, editor: Editor, fmt: (mm: n
     if (s.kind === "contour") {
       const tag = s.closed ? "polygon" : "polyline";
       g.append(svgEl(tag, { points: ptsAttr(s.closed ? outline(s).pts : s.points), class: cls, "data-id": s.id }));
-      if (s.origin === "user" && s.closed) {
-        // Maßbeschriftung je Kante, außen neben der Kante
+      if (s.origin === "user" && s.closed && !(s.id === sel && editor.selected.length === 1 && isRect(s))) {
+        // Maßbeschriftung je Kante (beim allein gewählten Rechteck stehen stattdessen Breite/Höhe als Maßlinien), außen neben der Kante
         const orient = signedArea(s.points) >= 0 ? -1 : 1; // Welt gegen Uhrzeigersinn -> im Bild (y gespiegelt) im Uhrzeigersinn: außen = links der Laufrichtung
         for (let i = 0; i < edgeCount(s); i++) {
           const [a, b] = edgeEnds(s, i);
@@ -166,6 +167,9 @@ export function renderProject(canvas: DrawingCanvas, editor: Editor, fmt: (mm: n
   }
   renderRefLines(g, editor, sp, ptsAttr);
   renderBadges(g, editor, sp);
+  // allein gewähltes Element: Größe und Abstände vom Nullpunkt, per Doppelklick änderbar
+  const dims = selectedDims(editor, 22 / vp.scale);
+  if (dims.length) drawDims2d(g, editor, vp, dims, !editor.findItem(editor.selection)?.locked);
 }
 
 /** Kennzeichen für fixierte Elemente (Schloss) und Gruppen (Rahmen um die ausgewählte Gruppe). */

@@ -9,6 +9,8 @@ import { dist, distToPolyline, roundTo, snapToGrid } from "./geometry";
 import { DEFAULT_HOLE_TEMPLATE, makeContour, makeHole, makeNotch, makeSlot, newId, type NotchSide, type Contour, type Hole, type HoleDepthType, type HoleTemplate, type Slot, makePlateStep, makeRefLine, type RefLineType, edgeCount, edgeEnds } from "./model";
 import { hitSlot, slotOutline } from "./slot";
 import { notchRect, partBox, stepRect } from "./notch";
+import { drawDims2d } from "./dims2d";
+import { liveDims, segmentDims } from "./cad/sketchDims";
 import { outerContour } from "./measure";
 import type { Point } from "./viewport";
 
@@ -427,6 +429,8 @@ export class ContourTool implements ToolHandler {
       const s = vp.toScreen(p);
       g.append(svgEl("circle", { cx: s.x, cy: s.y, r: i === 0 ? 7 : 4, class: i === 0 ? "handle handle-first" : "handle" }));
     }
+    // Länge jeder Linie beim Zeichnen
+    if (pts.length >= 2) drawDims2d(g, this.ctx.editor, vp, segmentDims(pts.map((q) => ({ u: q.x, v: q.y })), false), false);
     drawSnapMarker(g, this.ctx, this.hover);
   }
 }
@@ -477,6 +481,9 @@ export class RectTool implements ToolHandler {
       const vp = this.ctx.canvas.viewport;
       const a = vp.toScreen(this.start), b = vp.toScreen(this.current);
       g.append(svgEl("rect", { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.abs(a.x - b.x), height: Math.abs(a.y - b.y), class: "preview-line" }));
+      // Breite und Höhe beim Aufziehen
+      const s0 = this.start, s1 = this.current;
+      drawDims2d(g, this.ctx.editor, vp, liveDims({ kind: "rect", x: (s0.x + s1.x) / 2, y: (s0.y + s1.y) / 2, w: roundTo(Math.abs(s1.x - s0.x)), h: roundTo(Math.abs(s1.y - s0.y)), d: 0 }, 22 / vp.scale), false);
     }
     drawSnapMarker(g, this.ctx, this.hover);
   }
@@ -532,6 +539,7 @@ export class HoleTool implements ToolHandler {
     if (this.center && this.radius > 0) {
       const s = vp.toScreen(this.center);
       g.append(svgEl("circle", { cx: s.x, cy: s.y, r: this.radius * vp.scale, class: "preview-line" }));
+      drawDims2d(g, this.ctx.editor, vp, liveDims({ kind: "circle", x: this.center.x, y: this.center.y, w: 0, h: 0, d: roundTo(this.radius * 2) }, 22 / vp.scale), false);
     }
     drawSnapMarker(g, this.ctx, this.hover);
   }
