@@ -10,7 +10,7 @@ import type { Project } from "../model";
 import { baseFromProject, baseOf, baseSummary, thicknessOf, type BaseResult } from "./base";
 import { CadClient } from "./client";
 import {
-  EDGE_SET_LABEL, FEATURE_LABEL, HOLE_FACE_LABEL, MATERIALS, SKETCH_FACE_LABEL, dependencies, emptySolidModel, evalExpr, faceFrame, makeEdgeRef, faceFromNormal, makeFeature, makeSketchShape,
+  formatPlane, parsePlane, sketchFrame, sketchPlaneLabel, EDGE_SET_LABEL, FEATURE_LABEL, HOLE_FACE_LABEL, MATERIALS, SKETCH_FACE_LABEL, dependencies, emptySolidModel, evalExpr, faceFrame, makeEdgeRef, faceFromNormal, makeFeature, makeSketchShape,
   type Box3, type EdgeSet, type Feature3D, type HoleFace, type Model3D, type SketchFace, type SketchFeature, type SketchShape,
 } from "./model3d";
 import type { FeatureStatus } from "./build";
@@ -99,7 +99,7 @@ export class Workspace3D {
   private skEdges: { fid: string; sid: string; edges: number[] } | null = null;
   private skEdgeOp: "radius" | "chamfer" | null = null;
   /** zuletzt angetippter Punkt in Flächenkoordinaten (Hilfe beim Zeichnen) */
-  private sketchHint: { face: SketchFace; u: number; v: number } | null = null;
+  private sketchHint: { face: SketchFace; plane?: string; u: number; v: number } | null = null;
   /** Skizze direkt auf dem Bauteil (Ebene über der 3D-Ansicht) */
   private skLayer = Object.assign(h("div", { class: "w3-sklayer", id: "w3-sklayer" }), { hidden: true });
   private skActiveId: string | null = null;
@@ -268,14 +268,18 @@ export class Workspace3D {
     }
     if (f.type === "sketch") {
       const pl = this.pickedPlane();
-      if (pl) { f.face = pl.face; f.level = pl.level; this.sketchHint = { face: pl.face, u: pl.u, v: pl.v }; }
-      f.name = `Skizze ${n} (${SKETCH_FACE_LABEL[f.face]})`;
+      if (pl) {
+        f.face = pl.face; f.level = pl.level;
+        if (pl.plane) { f.plane = pl.plane; f.planeLabel = pl.label; }
+        this.sketchHint = { face: pl.face, plane: pl.plane, u: pl.u, v: pl.v };
+      }
+      f.name = `Skizze ${n} (${sketchPlaneLabel(f)})`;
       this.sketchTool = "rect";
     }
     this.selected = f.id;
     this.env.editor.commit(`${FEATURE_LABEL[type]} hinzufügen`, (p) => { p.model3d!.features.push(f); });
     // Skizze: Teil so drehen, dass man senkrecht auf die Fläche schaut
-    if (f.type === "sketch") this.lookAtFace(f.face);
+    if (f.type === "sketch") this.lookAtSketch(f);
     setTimeout(() => (this.props.querySelector("input, select") as HTMLElement | null)?.focus(), 0);
   }
 
@@ -283,6 +287,14 @@ export class Workspace3D {
   lookAtFace(face: SketchFace): void {
     const view: Record<SketchFace, ViewName> = { top: "top", bottom: "bottom", front: "front", back: "back", left: "left", right: "right" };
     this.viewer?.setView(view[face]);
+    this.viewer?.clearHover();
+  }
+
+  /** Senkrecht auf die Ebene einer Skizze schauen (Hauptfläche oder freie Ebene). */
+  lookAtSketch(f: { face: SketchFace; plane?: string }): void {
+    const fr = parsePlane(f.plane);
+    if (!fr) { this.lookAtFace(f.face); return; }
+    this.viewer?.lookAlong(fr.normal, fr.yDir);
     this.viewer?.clearHover();
   }
 
@@ -382,36 +394,53 @@ export class Workspace3D {
     return sp?.kind === "plate" ? sp.ref : { x: 0, y: 0 };
   }
 
-  private frameOf(f: { face: SketchFace; level: string }) {
+  private frameOf(f: { face: SketchFace; level: string; plane?: string }) {
     const box = this.last?.baseBox;
     if (!box) return null;
     let lv = 0;
     try { lv = f.level.trim() ? evalExpr(f.level, this.last?.paramValues ?? {}) : 0; } catch { /* Fehler zeigt der Baum */ }
-    return faceFrame(f.face, lv, box, this.lastBase?.spec.kind ?? "missing", this.refPoint());
+    return sketchFrame(f, lv, box, this.lastBase?.spec.kind ?? "missing", this.refPoint());
   }
 
-  /** Angetippte Fläche als Skizzenebene: nur ebene, achsparallele Flächen. */
-  private pickedPlane(): { face: SketchFace; level: string; u: number; v: number } | null {
+  /** Angetippte Fläche als Skizzenebene: jede ebene Fläche. Achsparallele werden zur Hauptfläche (wandert mit dem
+   * Grundkörper mit), schräge zu einer freien Ebene (fest im Raum). */
+  private pickedPlane(): { face: SketchFace; level: string; u: number; v: number; plane?: string; label?: string } | null {
     const pf = this.pickedFace, r = this.last, box = r?.baseBox;
     if (!pf || !r?.mesh || !box) return null;
-    const face = faceFromNormal(pf.normal);
-    if (!face) return null;
     // eben? alle Normalen der Fläche gleich
     const g = r.mesh.faceGroups.find((x) => x.faceId === pf.id);
+    const tri = r.mesh.triangles, nn = r.mesh.normals, vv = r.mesh.vertices;
     if (g) {
-      const tri = r.mesh.triangles, n = r.mesh.normals;
       for (let k = g.start; k < g.start + g.count; k++) {
         const i = tri[k] * 3;
-        if (Math.abs(n[i] - pf.normal[0]) > 1e-3 || Math.abs(n[i + 1] - pf.normal[1]) > 1e-3 || Math.abs(n[i + 2] - pf.normal[2]) > 1e-3) return null;
+        if (Math.abs(nn[i] - pf.normal[0]) > 1e-3 || Math.abs(nn[i + 1] - pf.normal[1]) > 1e-3 || Math.abs(nn[i + 2] - pf.normal[2]) > 1e-3) return null;
       }
     }
-    const [[x0, y0, z0], [x1, y1, z1]] = box, [px, py, pz] = pf.point;
-    const lv = { top: pz - z1, bottom: z0 - pz, front: y0 - py, back: py - y1, left: x0 - px, right: px - x1 }[face];
-    const level = String(Math.round(lv * 1000) / 1000).replace(".", ",");
-    const fr = faceFrame(face, lv, box, this.lastBase?.spec.kind ?? "missing", this.refPoint());
-    const d = [px - fr.origin[0], py - fr.origin[1], pz - fr.origin[2]];
+    const face = faceFromNormal(pf.normal);
     const dot = (a: number[], b: number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-    return { face, level: level === "-0" ? "0" : level, u: dot(d, fr.xDir), v: dot(d, fr.yDir) };
+    if (face) {
+      const [[x0, y0, z0], [x1, y1, z1]] = box, [px, py, pz] = pf.point;
+      const lv = { top: pz - z1, bottom: z0 - pz, front: y0 - py, back: py - y1, left: x0 - px, right: px - x1 }[face];
+      const level = String(Math.round(lv * 1000) / 1000).replace(".", ",");
+      const fr = faceFrame(face, lv, box, this.lastBase?.spec.kind ?? "missing", this.refPoint());
+      const d = [px - fr.origin[0], py - fr.origin[1], pz - fr.origin[2]];
+      return { face, level: level === "-0" ? "0" : level, u: dot(d, fr.xDir), v: dot(d, fr.yDir) };
+    }
+    // schräge Fläche: x waagrecht (aus Sicht vor der Fläche nach rechts), y nach oben; Ursprung links unten an der Fläche
+    const n = pf.normal;
+    let xd: [number, number, number] = [-n[1], n[0], 0]; // z × n
+    if (Math.hypot(xd[0], xd[1]) < 1e-6) xd = [1, 0, 0];
+    const xl = Math.hypot(...xd); xd = [xd[0] / xl, xd[1] / xl, xd[2] / xl];
+    const yd = [n[1] * xd[2] - n[2] * xd[1], n[2] * xd[0] - n[0] * xd[2], n[0] * xd[1] - n[1] * xd[0]];
+    let u0 = Infinity, v0 = Infinity;
+    if (g) for (let k = g.start; k < g.start + g.count; k++) {
+      const i = tri[k] * 3, q = [vv[i] - pf.point[0], vv[i + 1] - pf.point[1], vv[i + 2] - pf.point[2]];
+      u0 = Math.min(u0, dot(q, xd)); v0 = Math.min(v0, dot(q, yd));
+    }
+    if (!Number.isFinite(u0)) { u0 = 0; v0 = 0; }
+    const rd = (x: number) => Math.round(x * 1000) / 1000;
+    const o: [number, number, number] = [rd(pf.point[0] + xd[0] * u0 + yd[0] * v0), rd(pf.point[1] + xd[1] * u0 + yd[1] * v0), rd(pf.point[2] + xd[2] * u0 + yd[2] * v0)];
+    return { face: "front", level: "0", u: rd(-u0), v: rd(-v0), plane: formatPlane(o, xd, [n[0], n[1], n[2]]), label: "schräge Fläche" };
   }
 
   /** Bereich der Skizzenfläche (Hüllquader des Grundkörpers) in Flächenkoordinaten. */
@@ -421,6 +450,19 @@ export class Workspace3D {
     const fr = this.frameOf(f), box = this.last?.baseBox;
     if (!fr || !box) return null;
     let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+    // freie Ebene: Bereich aus den Punkten des Teils, die genau in der Ebene liegen (die angetippte Fläche)
+    const mesh = this.last?.mesh;
+    if (f.plane && mesh) {
+      const vv = mesh.vertices;
+      for (let i = 0; i < vv.length; i += 3) {
+        const d = [vv[i] - fr.origin[0], vv[i + 1] - fr.origin[1], vv[i + 2] - fr.origin[2]];
+        if (Math.abs(d[0] * fr.normal[0] + d[1] * fr.normal[1] + d[2] * fr.normal[2]) > 1e-3) continue;
+        const u = d[0] * fr.xDir[0] + d[1] * fr.xDir[1] + d[2] * fr.xDir[2], v = d[0] * fr.yDir[0] + d[1] * fr.yDir[1] + d[2] * fr.yDir[2];
+        u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v);
+      }
+      if (u1 - u0 > 1e-6 && v1 - v0 > 1e-6) return { u0, u1, v0, v1 };
+      u0 = v0 = Infinity; u1 = v1 = -Infinity;
+    }
     for (const x of [box[0][0], box[1][0]]) for (const y of [box[0][1], box[1][1]]) for (const z of [box[0][2], box[1][2]]) {
       const d = [x - fr.origin[0], y - fr.origin[1], z - fr.origin[2]];
       const u = d[0] * fr.xDir[0] + d[1] * fr.xDir[1] + d[2] * fr.xDir[2], v = d[0] * fr.yDir[0] + d[1] * fr.yDir[1] + d[2] * fr.yDir[2];
@@ -433,7 +475,8 @@ export class Workspace3D {
     const out: Node[] = [];
     const part = this.lastBase?.spec.kind;
     out.push(h("p", { class: "help", text: f.face === "top" || f.face === "bottom" ? (part === "disc" ? "Lage ab der Mitte der Scheibe." : "Lage ab der linken vorderen Ecke des Teils (wie in der 2D-Skizze).") : part === "shaft" && (f.face === "left" || f.face === "right") ? "Stirnseite: Ursprung auf der Wellenachse." : "x waagrecht von links (aus Sicht vor der Fläche), y = Höhe ab der Unterseite." }));
-    out.push(sel("face", "Fläche", f.face, Object.entries(SKETCH_FACE_LABEL) as [SketchFace, string][], (x, v) => {
+    if (f.plane) out.push(h("p", { class: "help", id: "w3-sk-plane", text: `Fläche: ${sketchPlaneLabel(f)} (aus dem Antippen, fest im Raum). Ursprung links unten an der Fläche.` }));
+    else out.push(sel("face", "Fläche", f.face, Object.entries(SKETCH_FACE_LABEL) as [SketchFace, string][], (x, v) => {
       x.face = v;
       this.lookAtFace(v as SketchFace);
       // automatisch vergebenen Namen mitziehen
@@ -1009,10 +1052,10 @@ export class Workspace3D {
     }
     svg.append(el("path", { d: `M${-pad / 2} 0H${pad / 2}M0 ${-pad / 2}V${pad / 2}`, class: "w3-skorigin", "stroke-width": sw }));
     const lab = el("text", { x: ext.u0, y: -ext.v1 - pad * 0.25, class: "w3-sklabel", "font-size": pad * 0.45 });
-    lab.textContent = isBase ? "Grundebene (Raster 10 mm, Nullpunkt = Kreuz)" : `${SKETCH_FACE_LABEL[f.face]} ${fmt(ext.u1 - ext.u0)} × ${fmt(ext.v1 - ext.v0)} mm`;
+    lab.textContent = isBase ? "Grundebene (Raster 10 mm, Nullpunkt = Kreuz)" : `${sketchPlaneLabel(f)} ${fmt(ext.u1 - ext.u0)} × ${fmt(ext.v1 - ext.v0)} mm`;
     svg.append(lab);
     this.drawShapes(svg, f, el, { "stroke-width": sw * 1.5 }, Math.max(u1 - u0, v1 - v0));
-    if (this.sketchHint && this.sketchHint.face === f.face) svg.append(el("circle", { cx: this.sketchHint.u, cy: -this.sketchHint.v, r: sw * 4, class: "w3-skhint" }));
+    if (this.sketchHint && this.sketchHint.face === f.face && (this.sketchHint.plane ?? "") === (f.plane ?? "")) svg.append(el("circle", { cx: this.sketchHint.u, cy: -this.sketchHint.v, r: sw * 4, class: "w3-skhint" }));
     svg.append(el("path", { class: "w3-skpreview", "stroke-width": sw * 1.5, d: "" }));
     // Rechteck über zwei Ecken, Kreis über Mitte und Radius, Kontur Punkt für Punkt (1-mm-Raster)
     const toLocal = (ev: PointerEvent) => {
@@ -1062,7 +1105,7 @@ export class Workspace3D {
     const entering = this.skActiveId !== f.id;
     this.skActiveId = f.id;
     this.viewer?.setSketchMode(true);
-    if (entering) { if (!this.sketchTool) this.sketchTool = "rect"; this.skSel = null; this.lookAtFace(f.face); }
+    if (entering) { if (!this.sketchTool) this.sketchTool = "rect"; this.skSel = null; this.lookAtSketch(f); }
     const NS = "http://www.w3.org/2000/svg";
     const el = (tag: string, a: Record<string, string | number>) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(a)) e.setAttribute(k, String(v)); return e; };
     const svg = el("svg", { class: "w3-sksvg-part", id: "w3-sksvg" }) as SVGSVGElement;
@@ -1078,7 +1121,7 @@ export class Workspace3D {
     const span = Math.max(ext.u1 - ext.u0, ext.v1 - ext.v0);
     g.append(el("path", { d: `M${-span * 0.04} 0H${span * 0.04}M0 ${-span * 0.04}V${span * 0.04}`, class: "w3-skorigin", ...ns }));
     this.drawShapes(g, f, el, ns, span);
-    if (this.sketchHint && this.sketchHint.face === f.face) g.append(el("circle", { cx: this.sketchHint.u, cy: -this.sketchHint.v, r: span * 0.01, class: "w3-skhint" }));
+    if (this.sketchHint && this.sketchHint.face === f.face && (this.sketchHint.plane ?? "") === (f.plane ?? "")) g.append(el("circle", { cx: this.sketchHint.u, cy: -this.sketchHint.v, r: span * 0.01, class: "w3-skhint" }));
     g.append(el("path", { class: "w3-skpreview", id: "w3-skpreview", d: "", ...ns }));
     // Werkzeugleiste oben links auf der Ansicht
     const bar = h("div", { class: "w3-skbar", role: "toolbar", "aria-label": "Skizze auf dem Bauteil" });
@@ -1385,7 +1428,7 @@ export class Workspace3D {
       case "shell": return `Wand ${v(f.thickness)}`;
       case "groove": return `bei ${v(f.x)} · B ${v(f.width)} · T ${v(f.depth)}`;
       case "thread": return `${f.size || "Größe fehlt"} · ${f.kind === "internal" ? "innen" : "außen"} · ${f.lengthMode === "full" ? "ganze Fläche" : `L ${v(f.length)}`}`;
-      case "sketch": return `${f.operation === "add" ? "Aufsetzen" : "Ausschneiden"} ${f.operation === "cut" && f.through ? "durch" : v(f.height)} · ${SKETCH_FACE_LABEL[f.face]} · ${f.shapes.length} El.`;
+      case "sketch": return `${f.operation === "add" ? "Aufsetzen" : "Ausschneiden"} ${f.operation === "cut" && f.through ? "durch" : v(f.height)} · ${sketchPlaneLabel(f)} · ${f.shapes.length} El.`;
     }
   }
 
@@ -1406,7 +1449,7 @@ export class Workspace3D {
           // Verwendungen mit umbenennen
           const re = new RegExp(`(?<![A-Za-z0-9_ÄÖÜäöüß])${old}(?![A-Za-z0-9_ÄÖÜäöüß])`, "g");
           for (const pp of mm.parameters) pp.expr = pp.expr.replace(re, nu);
-          for (const f of mm.features) for (const [k, v] of Object.entries(f)) if (typeof v === "string" && !["id", "name", "type", "mode", "direction", "edges", "depthType", "kind", "face", "thread", "source", "size", "axis", "cylR", "lengthMode"].includes(k)) (f as unknown as Record<string, string>)[k] = v.replace(re, nu);
+          for (const f of mm.features) for (const [k, v] of Object.entries(f)) if (typeof v === "string" && !["id", "name", "type", "mode", "direction", "edges", "depthType", "kind", "face", "thread", "source", "size", "axis", "cylR", "lengthMode", "plane", "planeLabel"].includes(k)) (f as unknown as Record<string, string>)[k] = v.replace(re, nu);
         }));
         expr.addEventListener("change", () => this.change(`Parameter ${q.name} = ${expr.value}`, (mm) => { mm.parameters[i].expr = expr.value; }));
         const del = h("button", { type: "button", class: "w3-x", title: "Parameter löschen", "aria-label": "Parameter löschen", text: "×" });

@@ -158,6 +158,13 @@ export interface SketchFeature extends FeatureBase {
   height: Expr;
   /** Ausschneiden durch den ganzen Körper */
   through: boolean;
+  /**
+   * Freie Ebene statt einer der sechs Hauptflächen (z. B. schräge Seite eines Sechsecks, Ebene im Inneren):
+   * "ox;oy;oz;xx;xy;xz;nx;ny;nz" (Ursprung, x-Richtung, Normale nach außen). `level` verschiebt entlang der Normalen.
+   */
+  plane?: string;
+  /** Anzeigename der freien Ebene, z. B. „schräge Fläche“ */
+  planeLabel?: string;
 }
 
 export type Feature3D = BaseFeature | FilletFeature | ChamferFeature | HoleFeature | PocketFeature | PatternFeature | ShellFeature | GrooveFeature | SketchFeature | ThreadFeature;
@@ -378,4 +385,29 @@ export function dependencies(m: Model3D, f: Feature3D): { features: string[]; pa
   const features = [m.features[0]?.id].filter((x): x is string => !!x && x !== f.id);
   if (f.type === "pattern" && f.source) features.push(f.source);
   return { features: [...new Set(features)], params };
+}
+
+type V3 = [number, number, number];
+/** Freie Ebene lesen (siehe SketchFeature.plane). */
+export function parsePlane(s: string | undefined): FaceFrame | null {
+  if (!s) return null;
+  const n = s.split(";").map(Number);
+  if (n.length !== 9 || n.some((x) => !Number.isFinite(x))) return null;
+  const nz = (v: number[]): V3 => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+  const xd = nz(n.slice(3, 6)), nm = nz(n.slice(6, 9));
+  const yd: V3 = [nm[1] * xd[2] - nm[2] * xd[1], nm[2] * xd[0] - nm[0] * xd[2], nm[0] * xd[1] - nm[1] * xd[0]];
+  return { origin: [n[0], n[1], n[2]], xDir: xd, normal: nm, yDir: yd };
+}
+export function formatPlane(o: V3, xd: V3, n: V3): string {
+  return [...o, ...xd, ...n].map((x) => String(Math.round(x * 1e6) / 1e6 + 0)).join(";");
+}
+/** Koordinatensystem einer Skizze: freie Ebene (um `level` entlang der Normalen verschoben) oder Hauptfläche. */
+export function sketchFrame(f: { face: SketchFace; plane?: string }, level: number, box: Box3, kind: "plate" | "disc" | "shaft" | "solid" | "missing", ref: { x: number; y: number }): FaceFrame {
+  const fr = parsePlane(f.plane);
+  if (!fr) return faceFrame(f.face, level, box, kind, ref);
+  return { ...fr, origin: [fr.origin[0] + fr.normal[0] * level, fr.origin[1] + fr.normal[1] * level, fr.origin[2] + fr.normal[2] * level] };
+}
+/** Name der Skizzenfläche für Baum und Zeichnung. */
+export function sketchPlaneLabel(f: { face: SketchFace; plane?: string; planeLabel?: string }): string {
+  return f.plane ? f.planeLabel || "freie Ebene" : SKETCH_FACE_LABEL[f.face];
 }

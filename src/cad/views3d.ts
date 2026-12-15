@@ -5,7 +5,7 @@
  */
 import type { Project } from "../model";
 import { baseOf, thicknessOf } from "./base";
-import { EDGE_SET_LABEL, HOLE_FACE_LABEL, SKETCH_FACE_LABEL, evalExpr, evalParameters, type Box3, type Feature3D, type Model3D, type SketchShape } from "./model3d";
+import { sketchPlaneLabel, EDGE_SET_LABEL, HOLE_FACE_LABEL, evalExpr, evalParameters, type Box3, type Feature3D, type Model3D, type SketchShape } from "./model3d";
 
 /** Polylinie als flache Liste x0, y0, x1, y1, … (Ansichtskoordinaten in mm, y nach oben). */
 export type Poly = number[];
@@ -75,7 +75,7 @@ export function featureLines(p: Project): string[] {
       case "sketch": {
         const els = shapesText(f.shapes);
         const op = f.operation === "add" ? `aufgesetzt, Höhe ${v(f.height)}` : f.through ? "ausgeschnitten, durch" : `ausgeschnitten, tief ${v(f.height)}`;
-        return `${SKETCH_FACE_LABEL[f.face]}${f.level && f.level !== "0" ? ` (+${v(f.level)})` : ""}: ${els}, ${op}`;
+        return `${sketchPlaneLabel(f)}${f.level && f.level !== "0" ? ` (+${v(f.level)})` : ""}: ${els}, ${op}`;
       }
     }
   };

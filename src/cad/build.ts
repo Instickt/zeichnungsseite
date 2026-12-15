@@ -10,7 +10,7 @@ import type { BaseSpec, HoleSpec } from "./base";
 import { fontSizeFor, missingChars } from "./textFont";
 import { axisEndNames, parseAxis, threadProfile, threadSize } from "./threads";
 import type { Font } from "opentype.js";
-import { EDGE_SET_LABEL, ExprError, evalExpr, evalParameters, faceFrame, resolveEdgeRef, SKETCH_FACE_LABEL, type Feature3D, type Model3D, type SketchFeature } from "./model3d";
+import { sketchFrame, sketchPlaneLabel, EDGE_SET_LABEL, ExprError, evalExpr, evalParameters, resolveEdgeRef, type Feature3D, type Model3D, type SketchFeature } from "./model3d";
 
 type Box3 = [[number, number, number], [number, number, number]];
 export interface FeatureStatus { id: string; ok: boolean; message: string; warnings: string[] }
@@ -188,7 +188,7 @@ export function polySelfIntersects(p: [number, number][]): [number, number] | nu
 
 function sketchSolid(f: SketchFeature, v: (e: string) => number, box: Box3, kind: "plate" | "disc" | "shaft" | "solid" | "missing", ref: { x: number; y: number }, bodyBox: Box3): Shape3D {
   const dr = shapesDrawing(f.shapes, v);
-  const fr = faceFrame(f.face, v(f.level || "0"), box, kind, ref);
+  const fr = sketchFrame(f, v(f.level || "0"), box, kind, ref);
   const [[a0, b0, c0], [a1, b1, c1]] = bodyBox;
   const span = Math.hypot(a1 - a0, b1 - b0, c1 - c0) + 2 * BIG;
   let len: number, shift: number;
@@ -518,7 +518,7 @@ export function buildModel(m: Model3D, spec: BaseSpec, builtin: Record<string, n
           const tool = sketchSolid(f, v, baseBox, spec.kind, ref, shape.boundingBox.bounds as Box3);
           next = f.operation === "add" ? shape.fuse(tool) : shape.cut(tool);
           if (f.operation === "add" && solidCount(next) > solidCount(shape)) throw new Error("Der aufgesetzte Körper berührt das Teil nicht (schwebt) – Abstand zur Fläche oder Lage prüfen.");
-          info = `${f.operation === "add" ? "Aufsetzen" : "Ausschneiden"} · ${SKETCH_FACE_LABEL[f.face]} · ${f.shapes.length} ${f.shapes.length === 1 ? "Element" : "Elemente"}`;
+          info = `${f.operation === "add" ? "Aufsetzen" : "Ausschneiden"} · ${sketchPlaneLabel(f)} · ${f.shapes.length} ${f.shapes.length === 1 ? "Element" : "Elemente"}`;
         } else if (f.type === "thread") {
           const t = threadSize(f.size);
           if (!t) throw new Error("Gewindegröße wählen (z. B. M8).");

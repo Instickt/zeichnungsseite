@@ -214,6 +214,18 @@ export class Viewer3D {
   }
   get sectionActive(): boolean { return this.clipOn; }
 
+  /** Entlang einer Richtung auf das Teil schauen (Blick gegen `normal`, `up` zeigt nach oben). */
+  lookAlong(normal: [number, number, number], up: [number, number, number]): void {
+    const bb = this.bounds();
+    const c = bb ? bb.getCenter(new THREE.Vector3()) : new THREE.Vector3();
+    this.controls.target.copy(c);
+    this.camera.position.copy(c).addScaledVector(new THREE.Vector3(...normal).normalize(), this.size * 4);
+    this.camera.up.set(...up);
+    this.camera.lookAt(c);
+    this.controls.update();
+    this.fit(false);
+  }
+
   setView(v: ViewName): void {
     const d = new THREE.Vector3(...VIEW_DIR[v]).normalize();
     const bb = this.bounds();
