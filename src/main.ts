@@ -250,7 +250,15 @@ const sheetDialog = new SheetDialog({
   editor,
   brandSvg: (sheet) => sheetBrandSvg(sheet, loadBrand()),
 });
-setupBranding(() => { if (sheetDialog.dialog.open) sheetDialog.render(); });
+// Eigenes Firmenlogo nur für die erzeugte Zeichnung (Knopf im Zeichnungsfenster, nicht auf der Webseite)
+const branding = setupBranding(() => { if (sheetDialog.dialog.open) sheetDialog.render(); });
+{
+  const b = document.createElement("button");
+  b.type = "button"; b.id = "btn-sheet-logo"; b.textContent = "Dein Logo";
+  b.title = "Eigenes Firmenlogo für das Schriftfeld der Zeichnung hochladen (bleibt auf diesem Gerät)";
+  b.addEventListener("click", () => branding.open());
+  $("export-buttons").before(b);
+}
 $("btn-sheet").addEventListener("click", () => sheetDialog.open("2d"));
 
 const exportHost = $("export-buttons");

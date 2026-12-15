@@ -244,7 +244,20 @@ export interface SheetSettings {
   scale: number | null;
   /** Ansichten: aus dem 3D-Modell (Standard, wenn 3D-Schritte vorhanden) oder aus der 2D-Konstruktion */
   views?: "3d" | "2d";
+  /** Von Hand auf dem Blatt ergänzte Maße, Mittellinien und Hinweise (Blattkoordinaten in mm, y nach unten) */
+  notes?: SheetNote[];
 }
+
+/** Zusätzliche Angaben auf dem Zeichnungsblatt, getrennt für die Zeichnung aus 2D bzw. aus dem 3D-Teil. */
+export type SheetNote =
+  /** Längenmaß zwischen zwei Punkten; Maßlinie läuft durch `at`; Wert = Abstand / Maßstab */
+  | { id: string; src: "2d" | "3d"; kind: "dim"; a: Point; b: Point; at: Point; orient: "h" | "v"; text: string }
+  /** Durchmesser eines Kreises mit Hinweislinie zu `at` */
+  | { id: string; src: "2d" | "3d"; kind: "diam"; c: Point; r: number; at: Point; text: string }
+  /** Mittel- bzw. Symmetrielinie (strichpunktiert) */
+  | { id: string; src: "2d" | "3d"; kind: "center"; a: Point; b: Point }
+  /** Hinweispfeil: Spitze `tip`, Text bei `at` */
+  | { id: string; src: "2d" | "3d"; kind: "note"; tip: Point; at: Point; text: string };
 
 /** Art des Teils: ebene Platte (Draufsicht) oder Welle (Drehteil mit Absätzen). */
 export type PartType = "plate" | "shaft" | "disc";

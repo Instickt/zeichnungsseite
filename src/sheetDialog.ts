@@ -6,6 +6,7 @@ import { SCALES, buildSheet, type SheetResult } from "./sheet";
 import { sheetToSvg } from "./sheetSvg";
 import { STATUS_LABEL, drawingStatus, fingerprint } from "./status";
 import { formatLength } from "./units";
+import { SheetNotesTool } from "./sheetNotes";
 
 export function todayIso(): string {
   const d = new Date();
@@ -27,6 +28,7 @@ export class SheetDialog {
   private selScale: HTMLSelectElement;
   private reviewBox: HTMLElement;
   lastSheet: SheetResult | null = null;
+  readonly notes: SheetNotesTool;
 
   constructor(private env: SheetDialogEnv) {
     this.dialog = document.getElementById("sheet-dialog") as HTMLDialogElement;
@@ -35,6 +37,7 @@ export class SheetDialog {
     this.reviewBox = document.getElementById("sheet-review")!;
     this.selFormat = document.getElementById("sel-format") as HTMLSelectElement;
     this.selScale = document.getElementById("sel-scale") as HTMLSelectElement;
+    this.notes = new SheetNotesTool(env.editor, this.dialog.querySelector(".sheet-body")!);
     this.selScale.append(new Option("Automatisch", "auto"));
     for (const s of SCALES) this.selScale.append(new Option(s.label, String(s.value)));
     this.selFormat.addEventListener("change", () => {
@@ -69,6 +72,7 @@ export class SheetDialog {
     svg.removeAttribute("height");
     svg.setAttribute("role", "img");
     svg.setAttribute("aria-label", "Vorschau der technischen Zeichnung");
+    this.notes.attach(svg, sheet);
 
     const from3D = sheetFrom3D();
     const issues = from3D ? [] : findIssues(p, (mm) => formatLength(mm, "mm"));

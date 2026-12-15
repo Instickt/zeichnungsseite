@@ -1,3 +1,5 @@
+import { loadBrand } from "../branding";
+import { setupBranding } from "../brandingDialog";
 /** Dialog „Exportieren“: Papierformat, Ausrichtung, Maßstab, Ausschnitt; Vorschau; PDF oder PNG. */
 import type { Point } from "../viewport";
 import type { PlanEditor } from "./editor";
@@ -47,9 +49,19 @@ export function setupExportDialog(env: ExportEnv): { open: () => void } {
     return h("label", { class: "toggle" }, c, ` ${label}`);
   };
   const info = h("div", { id: "pl-exp-info" });
+  const branding = setupBranding(() => { if (dlg.open) { buildSide(); void refresh(); } });
+  function brandBox(): HTMLElement {
+    const b = loadBrand();
+    const prev = h("div", { class: "kl-brand-prev" });
+    if (b.logo) prev.append(h("img", { src: b.logo, alt: "Dein Logo" })); else prev.append(h("span", { text: b.name || "Kein Logo" }));
+    const btn = h("button", { type: "button", id: "pl-exp-logo", text: b.logo ? "Logo ändern" : "Logo hochladen" });
+    btn.addEventListener("click", () => branding.open());
+    return h("div", { class: "kl-brand", id: "pl-exp-brand" }, prev, h("div", { class: "kl-brand-text" }, h("strong", { text: "Dein Logo im Plan" }), h("span", { text: "Erscheint links neben dem Schriftfeld und auf Stückliste/Montageplan. Bleibt auf diesem Gerät." })), btn);
+  }
   function buildSide(): void {
     const scaled = env.editor.page.calibration !== null;
     side.replaceChildren(
+      brandBox(),
       h("p", { class: "help", text: `Blatt: ${env.editor.page.name}` }),
       sel("pl-exp-format", "Papierformat", (Object.keys(PAPER) as PaperFormat[]).map((f) => [f, f]), opts.format, (v) => (opts.format = v as PaperFormat)),
       sel("pl-exp-orient", "Ausrichtung", [["landscape", "quer"], ["portrait", "hoch"]], opts.orientation, (v) => (opts.orientation = v as "landscape" | "portrait")),
@@ -61,7 +73,7 @@ export function setupExportDialog(env: ExportEnv): { open: () => void } {
       check("pl-exp-bom", "Stückliste als weitere Seite(n) (nur PDF)", opts.bom, (v) => (opts.bom = v)),
       ...(env.editor.project.assembly.steps.length ? [check("pl-exp-asm", "Montageplan als weitere Seite(n) (nur PDF)", !!opts.assembly, (v) => (opts.assembly = v))] : []),
       info,
-      h("p", { class: "help", text: "Ausgeblendete Ebenen werden nicht gedruckt. Hast du unter „Mein Logo“ ein Firmenlogo hinterlegt, steht es im Schriftfeld. Der Export entsteht auf diesem Gerät, nichts wird hochgeladen." }),
+      h("p", { class: "help", text: "Ausgeblendete Ebenen werden nicht gedruckt. Dein Logo (oben) steht im Plan links neben dem Schriftfeld. Der Export entsteht auf diesem Gerät, nichts wird hochgeladen." }),
     );
   }
   let token = 0;

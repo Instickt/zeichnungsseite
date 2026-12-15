@@ -15,7 +15,7 @@ technische Zeichnung als PDF oder SVG.
 3. [Einrichten und starten](#einrichten-und-starten)
 4. [Lokal testen](#lokal-testen)
 5. [Veröffentlichen](#veröffentlichen)
-6. [Eigenes Firmenlogo („Mein Logo“)](#eigenes-firmenlogo-mein-logo)
+6. [Eigenes Firmenlogo in Zeichnungen und Berichten](#eigenes-firmenlogo-in-zeichnungen-und-berichten)
 7. [Datenschutz: welche Daten wohin gehen](#datenschutz-welche-daten-wohin-gehen)
 8. [Kosten](#kosten)
 9. [Grenzen und offene Punkte](#grenzen-und-offene-punkte)
@@ -76,7 +76,7 @@ technische Zeichnung als PDF oder SVG.
   automatischer Bemaßung **nur bestätigter** Maße und deutlichem Status
   („Angaben fehlen“, „Entwurf“, „Fachlich geprüft“). Ein Prüfvermerk kann nur von Hand eingetragen
   werden und verfällt bei jeder späteren Änderung.
-- **Export** als PDF und SVG – ohne Wasserzeichen; ein unter „Mein Logo“ hinterlegtes Firmenlogo
+- **Export** als PDF und SVG – ohne Wasserzeichen; ein über „Dein Logo“ hinterlegtes Firmenlogo
   des Anwenders steht im Schriftfeld.
 - **Projektdatei** (`.zeichnung.json`) speichern und wieder öffnen; zusätzlich automatische Sicherung
   im Browser.
@@ -143,7 +143,7 @@ Foto-Blatt). Stand jetzt:
   Hallenplan und Legende. Schriftfeld mit Projektdaten, Planstand, Maßstab und Maßstabsbalken sowie dem
   Vermerk „Planungsunterlage – nicht geprüft, nicht verbindlich“. Passt der Inhalt im gewählten Maßstab
   nicht aufs Blatt, gibt es eine Warnung. Optional die Stückliste als weitere PDF-Seiten.
-  Ein unter „Mein Logo“ hinterlegtes Firmenlogo steht links neben dem Schriftfeld, auf den
+  Ein über „Dein Logo im Plan“ hinterlegtes Firmenlogo steht links neben dem Schriftfeld, auf den
   Stücklisten- und Montageplan-Seiten oben rechts. Kein Wasserzeichen.
 
 - **Planstände:** „Stand A abschließen“ friert den aktuellen Stand mit Änderungsvermerk ein; danach geht
@@ -179,7 +179,7 @@ Eigener Bereich **Kühllast** (`kuehllast.html`), erreichbar über die Kopfleist
 - **Pflichtangaben** (deutlich markiert): Raumfläche, Raumhöhe, Ausrichtung der Außenflächen, Fenster (Richtung, Anzahl, Breite × Höhe), Sonnenschutz ja/nein, Anzahl Personen. Damit ist bereits eine Berechnung möglich.
 - **Optionale Angaben** in aufklappbaren Gruppen: Raumvolumen (sonst Fläche × Höhe), Raumname, Nutzung, Standort/Breitengrad, Verglasung (g-Wert), U-Wert der Fenster, Art des Sonnenschutzes (F_C), Wände/Dach/Decke/Nachbarräume mit Fläche und U-Wert, Aufenthaltsdauer, Geräte, Beleuchtung, sonstige Wärmequellen, Lüftung, Raum- und Außentemperatur, Luftfeuchte, Nutzungszeiten, Zuschlag. Fehlende Angaben werden nicht abgefragt, sondern im Ergebnis mit „ergänzen“ angeboten.
 - **Ergebnis**: Kühllast des Raums (trocken + feucht) und daraus die erforderliche Kühlleistung in kW (nur mit einem selbst gewählten Zuschlag, sonst gleich). Getrennt davon ein Hinweis, warum das nicht die Nennleistung eines Klimageräts ist. Dazu Lastanteile mit Rechenweg, verwendete Annahmen mit Quelle, fehlende Angaben, Einschätzung der Ergebnisqualität (Erste Orientierung / Verfeinert / Weitgehend vollständig).
-- **Speichern/Export**: Eingaben und Ergebnis als `.kuehllast.json`, Bericht als HTML und als PDF – ohne Wasserzeichen; das eigene Firmenlogo (Kasten oben im Formular bzw. „Mein Logo“) steht oben rechts. Autospeicher nur im Browser.
+- **Speichern/Export**: Eingaben und Ergebnis als `.kuehllast.json`, Bericht als HTML und als PDF – ohne Wasserzeichen; das eigene Firmenlogo (Kasten „Dein Logo im Bericht“ oben im Formular) steht oben rechts. Autospeicher nur im Browser.
 
 **Verfahren und VDI 2078:** Aktuell ist VDI 2078:2015-06. Sie verlangt ein dynamisches Verfahren (Rechenkern VDI 6007 Blatt 1) und für Software ein Validierungsverfahren. Dieses Werkzeug ist **nicht** danach geprüft oder validiert und behauptet keine Normkonformität. Es rechnet vereinfacht: Sonne bei klarem Himmel (Meinel-Formel, Luftmasse nach Kasten & Young, Diffusanteil 10 %, Bodenreflexion 0,2 als Annahme), stundenweise über den 21. Mai bis 21. September; keine Speicherwirkung der Bauteile; Wärmedurchgang mit fester Temperaturdifferenz ohne Sonnenerwärmung der Außenflächen; Lüftung nur trocken. Alle Quellen stehen im Ergebnis und im Bericht.
 
@@ -243,17 +243,18 @@ Die App nutzt relative Pfade und funktioniert daher auch in Unterordnern
 
 > Stand: Tests und Build laufen im GitHub-Workflow erfolgreich. Die Veröffentlichung über Pages ist noch nicht ausprobiert.
 
-## Eigenes Firmenlogo („Mein Logo“)
+## Eigenes Firmenlogo in Zeichnungen und Berichten
 
-Die Anwendung trägt kein Wasserzeichen und kein Logo des Betreibers. Jeder Anwender kann über den
-Knopf **„Mein Logo“** oben rechts (oder auf der Startseite) sein eigenes Firmenlogo (PNG, JPG oder
-SVG) hochladen und seinen Firmennamen eintragen. Beides erscheint dann:
+Die erzeugten Dateien tragen kein Wasserzeichen. Die Webseite selbst (Name „bkbCAD X“, Programm-Logo,
+Shop-BKB-Logo auf der Startseite) ist fest und lässt sich von Besuchern nicht ändern.
 
-- im Schriftfeld der Zeichnung (Vorschau, PDF, SVG),
-- links neben dem Schriftfeld des Plans sowie auf Stückliste und Montageplan,
-- oben rechts im Kühllast-Bericht (PDF und HTML),
-- in Angebot und Rechnung (gleiche Firmendaten),
-- auf Wunsch oben in der Leiste und auf der Startseite statt „bkbCAD X“.
+Jeder Anwender kann aber für **seine erzeugten Dateien** ein eigenes Firmenlogo (PNG, JPG oder SVG)
+hochladen und seinen Firmennamen eintragen – dort, wo die Datei entsteht:
+
+- Zeichnung: Knopf **„Dein Logo“** im Fenster „Technische Zeichnung“ → Logo im Schriftfeld (Vorschau, PDF, SVG),
+- Leitungsplanung: Kasten **„Dein Logo im Plan“** im Export-Fenster → links neben dem Schriftfeld, auf Stückliste und Montageplan oben rechts,
+- Kühllast: Kasten **„Dein Logo im Bericht“** oben im Formular → oben rechts im Bericht (PDF und HTML),
+- Angebot/Rechnung: wie bisher in den Firmendaten (gleiches Logo).
 
 Logo und Name werden nur im Browser des Anwenders gespeichert (`localStorage`) und nirgends
 hochgeladen. Ohne hinterlegtes Logo enthalten die Dateien gar kein Kennzeichen.

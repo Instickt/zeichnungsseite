@@ -1,7 +1,7 @@
 /**
  * Export als PDF und SVG.
  *
- * Kein Wasserzeichen und kein Programm-Logo: Hat der Anwender unter „Mein Logo“
+ * Kein Wasserzeichen und kein Programm-Logo: Hat der Anwender über „Dein Logo“
  * ein eigenes Firmenlogo (oder einen Firmennamen) hinterlegt, steht es im Schriftfeld.
  */
 import { GState, jsPDF } from "jspdf";

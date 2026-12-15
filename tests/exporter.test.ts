@@ -23,9 +23,9 @@ function project() {
   return p;
 }
 function latin1(b: Uint8Array): string { let s = ""; for (const x of b) s += String.fromCharCode(x); return s; }
-const noBrand: Brand = { name: "", logo: "", logoFormat: "", logoAspect: 0.4, showInBar: false };
+const noBrand: Brand = { name: "", logo: "", logoFormat: "", logoAspect: 0.4 };
 function logoBrand(): Brand {
-  return { name: "Muster Kälte GmbH", logo: `data:image/png;base64,${Buffer.from(tinyPng()).toString("base64")}`, logoFormat: "PNG", logoAspect: 0.5, showInBar: true };
+  return { name: "Muster Kälte GmbH", logo: `data:image/png;base64,${Buffer.from(tinyPng()).toString("base64")}`, logoFormat: "PNG", logoAspect: 0.5 };
 }
 class MemStorage { m = new Map<string, string>(); getItem(k: string) { return this.m.get(k) ?? null; } setItem(k: string, v: string) { this.m.set(k, v); } removeItem(k: string) { this.m.delete(k); } clear() { this.m.clear(); } key() { return null; } get length() { return this.m.size; } }
 
@@ -68,7 +68,6 @@ describe("Export ohne Wasserzeichen, mit eigenem Firmenlogo", () => {
     const b = loadBrand(st);
     expect(b.name).toBe("Muster Kälte GmbH");
     expect(b.logoFormat).toBe("PNG");
-    expect(b.showInBar).toBe(true);
     expect(JSON.parse(st.getItem("bkbcadx-company-v1")!).iban).toBe("DE00 1234");
   });
 });

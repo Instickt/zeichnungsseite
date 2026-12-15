@@ -36,6 +36,8 @@ await page.waitForFunction(() => window.__plan);
 await page.click("#pl-export-open");
 await page.waitForSelector("#pl-export[open] #pl-exp-canvas");
 R.check("Exportdialog mit Vorschau", await page.isVisible("#pl-exp-canvas"));
+R.check("Exportdialog: Kasten „Dein Logo im Plan“ zeigt das Logo", await page.isVisible("#pl-exp-brand img") && (await page.textContent("#pl-exp-logo")).includes("Logo ändern"));
+await page.screenshot({ path: "test-results/plan/export-dialog-logo.png" });
 R.check("Eingepasst: Maßstab genannt, als kein Normmaßstab gekennzeichnet", (await page.textContent("#pl-exp-info")).includes("eingepasst"));
 
 // 1:100 auf A4 passt nicht (20 m = 200 mm, A4 quer Planbereich 267 × 140 mm -> 100 m hoch? 10 m = 100 mm passt) -> 1:50 passt nicht

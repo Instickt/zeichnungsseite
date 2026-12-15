@@ -1,4 +1,4 @@
-// Browser-Prüfung Schritt 6: Kein Wasserzeichen/Branding mehr; eigenes Firmenlogo über „Mein Logo“ (2D-Zeichnung, PDF/SVG, Leiste)
+// Browser-Prüfung Schritt 6: Kein Wasserzeichen mehr; eigenes Firmenlogo nur in der erzeugten Zeichnung (PDF/SVG), Webseite bleibt unverändert
 import { launch, openApp, reporter } from "./helpers.mjs";
 import { buildPlate } from "./fixtures.mjs";
 import { readFileSync, mkdirSync } from "node:fs";
@@ -28,24 +28,21 @@ const txt = execFileSync("pdftotext", ["-layout", "test-results/exports/ohne-log
 R.check("Unabhängige Prüfung (pdftotext): Maße und Schriftfeld im PDF, kein Programmname", txt.includes("120") && txt.includes("Ø8,5") && txt.includes("Halteplatte") && txt.includes("S235JR") && !txt.includes("Zeichnungsseite") && !txt.includes("bkbCAD"));
 await page.click("#btn-sheet-close");
 
-// --- 2. „Mein Logo“: hochladen, Name, Leiste ---
-await page.keyboard.press("Escape");
-await page.click("#btn-brand");
+// --- 2. „Dein Logo“ im Zeichnungsfenster: hochladen, Name ---
+R.check("Kein Logo-Knopf in der Kopfleiste der Webseite", (await page.locator(".bkb-titlebar #btn-brand").count()) === 0);
+await page.click("#btn-sheet");
+await page.click("#btn-sheet-logo");
 await page.waitForSelector("#brand-dlg[open]");
 await page.setInputFiles("#brand-logo", "tests/e2e/assets/test-logo.png");
 await page.waitForSelector("#brand-prev img");
 R.check("Logo hochgeladen und als Vorschau gezeigt", await page.isVisible("#brand-prev img"));
 await page.fill("#brand-name", "Muster Kälte GmbH");
 await page.press("#brand-name", "Tab");
-await page.check("#brand-bar");
-await page.waitForSelector(".bkb-titlebar .brand.is-custom .brand-logo");
 await page.screenshot({ path: "test-results/step6-mein-logo.png" });
-R.check("Leiste zeigt jetzt Firmenname und Logo statt „bkbCAD X“", (await page.textContent(".bkb-titlebar .brand-name")).trim() === "Muster Kälte GmbH" && await page.isVisible(".bkb-titlebar .brand-logo"));
+R.check("Webseite bleibt unverändert: oben steht weiter „bkbCAD X“, kein Kundenlogo", (await page.textContent(".bkb-titlebar .brand-name")).trim() === "bkbCAD X" && (await page.locator(".bkb-titlebar img").count()) === 0);
 const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("bkbcadx-company-v1")));
 R.check("Nur im Browser gespeichert (localStorage)", stored.name === "Muster Kälte GmbH" && stored.logo.startsWith("data:image/png;base64,"));
 await page.click("#brand-close");
-
-await page.click("#btn-sheet");
 await page.waitForSelector("#sheet-preview #firmenlogo image");
 R.check("Vorschau: Logo im Schriftfeld", (await page.locator("#sheet-preview #firmenlogo image").count()) === 1);
 await page.locator("#sheet-preview").screenshot({ path: "test-results/step6-vorschau-logo.png" });
@@ -68,7 +65,7 @@ R.check("SVG enthält das Logo im Schriftfeld, kein Wasserzeichen", svg.includes
 await page.goto(new globalThis.URL("kuehllast.html", page.url()).href);
 const p2 = page;
 await p2.waitForSelector("#kl-brand");
-R.check("Kühllast: Leiste mit Firmenname und Logo-Kasten im Formular", (await p2.textContent(".bkb-titlebar .brand-name")).trim() === "Muster Kälte GmbH" && await p2.isVisible("#kl-brand img"));
+R.check("Kühllast: Logo-Kasten im Formular zeigt das Logo, Leiste unverändert", (await p2.textContent(".bkb-titlebar .brand-name")).trim() === "bkbCAD X" && await p2.isVisible("#kl-brand img"));
 
 R.check("Keine JavaScript-Fehler", errors.length === 0, errors.join(" | "));
 await browser.close();

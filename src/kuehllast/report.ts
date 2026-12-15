@@ -1,6 +1,6 @@
 /**
  * Bericht der Kühllast-Abschätzung als HTML-Datei und als PDF.
- * Kein Programm-Branding: Hat der Anwender unter „Mein Logo“ ein Firmenlogo oder
+ * Kein Programm-Branding: Hat der Anwender über „Dein Logo“ ein Firmenlogo oder
  * einen Firmennamen hinterlegt, steht es oben rechts im Bericht.
  */
 import { jsPDF } from "jspdf";

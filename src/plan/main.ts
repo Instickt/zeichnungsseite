@@ -14,7 +14,6 @@ import { RecentList } from "../recent";
 import { DrawingCanvas, svgEl, type ToolHandler } from "../canvas";
 import { dist, snapToGrid } from "../geometry";
 import type { Point } from "../viewport";
-import { setupBranding } from "../brandingDialog";
 import { ACCEPT_PLAN, loadPlanFile } from "./background";
 import { PlanEditor } from "./editor";
 import { PLAN_UNIT_MM, emptyPlanProject, makePage, newId, todayIso, LAYER_IDS, LAYER_LABEL, layerOf, type Device, type DeviceKind, type Duct, type Note, type Pipe, type FittingKind, type Medium, type MeasureLine, type PipeKind, type PlanElement, type PlanPage, type PlanProject, type PlanUnit } from "./model";
@@ -1758,7 +1757,6 @@ function applyGridOpacity(): void {
 
 // bkbCAD X: Symbole, Menüband, Befehlssuche, Modellbrowser, Titel, Statusleiste
 applyIcons();
-setupBranding();
 setupRibbon();
 setupCommandSearch($<HTMLInputElement>("cmd-search"), $<HTMLUListElement>("cmd-results"));
 const browser = new PlanBrowser($("model-browser"), editor, (l) => formatPlanLength(l, editor.page, unit()), (id) => {

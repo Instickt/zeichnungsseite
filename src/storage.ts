@@ -4,7 +4,7 @@
  */
 import type { Feature3D, Model3D } from "./cad/model3d";
 import { takeSource, type BaseSource, type BaseSpec } from "./cad/base";
-import { PROJECT_FORMAT, PROJECT_VERSION, emptyProject, emptyDisc, newId, type Disc, type DiscEdge, type DiscSink, type Contour, type Corner, type Project, type Shape, type SketchStroke } from "./model";
+import { PROJECT_FORMAT, PROJECT_VERSION, emptyProject, emptyDisc, newId, type Disc, type DiscEdge, type DiscSink, type Contour, type Corner, type Project, type Shape, type SketchStroke, type SheetNote } from "./model";
 import type { Point } from "./viewport";
 
 export const AUTOSAVE_KEY = "zeichnungsseite:autosave";
@@ -254,6 +254,8 @@ export function parseProject(text: string): Project {
     scale: isNum(sheet.scale) && sheet.scale > 0 ? sheet.scale : null,
     ...(sheet.views === "3d" ? { views: "3d" as const } : {}),
   };
+  const notes = parseSheetNotes(sheet.notes);
+  if (notes.length) p.sheet.notes = notes;
   const rv = raw.review;
   p.review = isObj(rv) && typeof rv.by === "string" && typeof rv.date === "string" && typeof rv.fingerprint === "string" ? { by: rv.by, date: rv.date, fingerprint: rv.fingerprint } : null;
   // ältere Dateien: 3D-Modell war fest mit 2D verknüpft → jetzige 2D-Konstruktion als Grundform übernehmen
@@ -344,4 +346,22 @@ function parseDisc(raw: unknown): Disc {
   const f = raw.flats;
   d.flats = isObj(f) ? { count: f.count === 2 ? 2 : 1, size: pos(f.size) } : null;
   return d;
+}
+
+/** Von Hand ergänzte Blatt-Angaben einlesen; Ungültiges wird verworfen. */
+function parseSheetNotes(raw: unknown): SheetNote[] {
+  if (!Array.isArray(raw)) return [];
+  const pt = (v: unknown): Point | null => (isObj(v) && isNum(v.x) && isNum(v.y) ? { x: v.x, y: v.y } : null);
+  const txt = (v: unknown) => (typeof v === "string" ? v.slice(0, 120) : "");
+  const out: SheetNote[] = [];
+  for (const n of raw.slice(0, 500)) {
+    if (!isObj(n) || typeof n.id !== "string") continue;
+    const src = n.src === "3d" ? "3d" as const : "2d" as const;
+    const id = n.id.slice(0, 60);
+    if (n.kind === "dim") { const a = pt(n.a), b = pt(n.b), at = pt(n.at); if (a && b && at) out.push({ id, src, kind: "dim", a, b, at, orient: n.orient === "v" ? "v" : "h", text: txt(n.text) }); }
+    else if (n.kind === "diam") { const c = pt(n.c), at = pt(n.at); if (c && at && isNum(n.r) && n.r > 0) out.push({ id, src, kind: "diam", c, r: n.r, at, text: txt(n.text) }); }
+    else if (n.kind === "center") { const a = pt(n.a), b = pt(n.b); if (a && b) out.push({ id, src, kind: "center", a, b }); }
+    else if (n.kind === "note") { const tip = pt(n.tip), at = pt(n.at); if (tip && at && txt(n.text).trim()) out.push({ id, src, kind: "note", tip, at, text: txt(n.text) }); }
+  }
+  return out;
 }

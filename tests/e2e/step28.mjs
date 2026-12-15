@@ -95,7 +95,8 @@ const [dl5] = await Promise.all([page.waitForEvent("download"), page.click("#kl-
 await dl5.saveAs("test-results/kuehllast/bericht-logo.html");
 const html5 = readFileSync("test-results/kuehllast/bericht-logo.html", "utf8");
 R.check("HTML-Bericht mit Logo oben rechts", html5.includes('id="firmenlogo"') && html5.includes("data:image/png;base64,"));
-await page.evaluate(() => { localStorage.removeItem("bkbcadx-company-v1"); localStorage.removeItem("bkbcadx-branding-v1"); });
+R.check("Webseite bleibt unverändert (oben „bkbCAD X“)", (await page.textContent(".bkb-titlebar .brand-name")).trim() === "bkbCAD X");
+await page.evaluate(() => localStorage.removeItem("bkbcadx-company-v1"));
 
 // Speichern und wieder öffnen
 const [dl3] = await Promise.all([page.waitForEvent("download"), page.click("#kl-save")]);

@@ -475,12 +475,7 @@ body.bkb .w3-skshape-svg.is-sel, body.bkb .w3-skshape-open.is-sel { stroke: #ffd
 body.bkb .w3-sksvg-part .w3-skshape-svg.is-sel { stroke: #ffd166; stroke-width: 3px; }
 .dim-edit { position: fixed; z-index: 1000; width: 80px; height: 28px; font-size: 14px; text-align: center; border: 2px solid #ffd166; border-radius: 4px; background: #1b1e23; color: #fff; }
 
-/* ---------- Eigenes Firmenlogo (Mein Logo) ---------- */
-body.bkb .btn-brand { margin-left: auto; min-height: 28px; padding: 0 0.7rem; border-radius: 6px; background: transparent; color: #cfd4da; border: 1px solid #3a4048; font-size: 0.82rem; font-weight: 600; white-space: nowrap; }
-body.bkb .btn-brand:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
-body.bkb .btn-brand + .bkb-search { margin-left: 0.4rem; }
-body.bkb .bkb-brand .brand-logo { height: 22px; max-width: 120px; width: auto; object-fit: contain; background: #fff; border-radius: 4px; padding: 1px 3px; }
-body.bkb .bkb-brand.is-custom > .icon { display: none; }
+/* ---------- Eigenes Firmenlogo für Zeichnungen und Berichte ---------- */
 .brand-dlg { width: min(36rem, 94vw); border: 1px solid var(--border); border-radius: 12px; background: var(--panel); color: var(--text); padding: 1.1rem 1.25rem; }
 .brand-dlg::backdrop { background: rgba(0, 0, 0, 0.5); }
 .brand-dlg h2 { margin: 0 0 0.5rem; font-size: 1.15rem; }
@@ -493,6 +488,20 @@ body.bkb .bkb-brand.is-custom > .icon { display: none; }
 .brand-prev img { max-height: 80px; max-width: 100%; }
 .brand-msg { min-height: 1.2em; font-size: 0.88rem; color: #9fc5ee; margin: 0.5rem 0 0; }
 .brand-actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.6rem; }
-.hero-logo.is-custom { background: #fff; width: auto; min-width: 84px; max-width: 320px; padding: 10px 16px; }
-.hero-logo.is-custom > svg { display: none; }
-.hero-logo .hero-custom-logo { max-height: 64px; max-width: 290px; display: block; }
+
+/* ---------- Zeichnungsblatt: Leiste zum Ergänzen von Maßen, Mittellinien, Hinweisen ---------- */
+.sn-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; padding: 0.45rem 0.8rem; border-bottom: 1px solid var(--border); background: var(--soft, #23272d); }
+.sn-bar .sn-label { font-weight: 700; font-size: 0.85rem; margin-right: 0.2rem; }
+.sn-bar button { min-height: 32px; padding: 0 0.7rem; font-size: 0.85rem; }
+.sn-bar button[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+.sn-bar .sn-hint { flex: 1 1 18rem; font-size: 0.8rem; color: var(--muted); margin-left: 0.4rem; }
+.sn-bar .sn-hint.sn-warn { color: #f28b82; }
+.sheet-preview svg.sn-drawing { cursor: crosshair; }
+.sn-text { position: fixed; z-index: 1000; width: 12rem; }
+
+/* Kasten „Dein Logo“ in Kühllast-Formular und Plan-Export */
+.kl-brand { display: flex; flex-wrap: wrap; align-items: center; gap: 0.9rem; padding: 0.7rem 0.9rem; margin-bottom: 1rem; border: 1px dashed var(--border-strong); border-radius: 10px; background: var(--soft); }
+.kl-brand-prev { width: 96px; height: 48px; flex: none; display: grid; place-items: center; background: #fff; border-radius: 6px; color: #555; font-size: 0.75rem; text-align: center; overflow: hidden; }
+.kl-brand-prev img { max-width: 90px; max-height: 42px; }
+.kl-brand-text { display: grid; gap: 0.15rem; flex: 1 1 10rem; min-width: 0; font-size: 0.88rem; color: var(--muted); }
+.kl-brand-text strong { color: var(--text); }

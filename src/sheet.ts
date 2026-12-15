@@ -12,7 +12,7 @@
 import { cornerGeometry, cornerLabel, outline } from "./corners";
 import { bounds, signedArea } from "./geometry";
 import { edgeLength, holeOffset, slotOffset, isAxisAligned, outerContour, referencePoint, threadNominal } from "./measure";
-import { edgeCount, edgeEnds, type PlateStep, type Hole, type Project, type Notch, type SheetFormat, type Slot } from "./model";
+import { edgeCount, edgeEnds, type PlateStep, type Hole, type Project, type Notch, type SheetFormat, type Slot, type SheetNote } from "./model";
 import { slotCalloutLines, slotOutline } from "./slot";
 import { stepCalloutLines, stepInnerLine, stepRect, type Rect, cutOutline, notchCalloutLines, notchInnerEdges, notchInnerMid, notchOffsetVec, notchRect, partBox, rectPts } from "./notch";
 import { STATUS_LABEL, drawingStatus, type DrawingStatus } from "./status";
@@ -123,6 +123,9 @@ export function buildSheet(p: Project, today: string): SheetResult {
   if (!scaleFits) {
     prim.push({ t: "text", p: { x: fx + fw - 4, y: fy + 7 }, text: "Achtung: Teil passt im gewählten Maßstab nicht aufs Blatt", size: 3, anchor: "end", color: "#b3261e" });
   }
+
+  // ---------- von Hand ergänzte Maße, Mittellinien und Hinweise ----------
+  for (const n of p.sheet.notes ?? []) if (n.src === (from3D ? "3d" : "2d")) prim.push(...notePrims(n, scale));
 
   // ---------- Schriftfeld ----------
   titleBlock(prim, p, { x: fx + fw - TITLE_W, y: fy + fh - TITLE_H }, scale, status, today, from3D ? v3 : undefined);
@@ -901,6 +904,54 @@ function linearDim(prim: Primitive[], p1: Point, p2: Point, d1: Point, d2: Point
     if (ang < -90) ang += 180;
     prim.push({ t: "text", p: { x: mid.x, y: mid.y - 1 }, text, size: TEXT_H, anchor: "middle", rotate: ang });
   }
+}
+
+/** Automatischer Wert eines ergänzten Maßes in mm (aus dem Abstand auf dem Blatt und dem Maßstab). */
+export function noteValue(n: SheetNote, scale: number): number | null {
+  if (n.kind === "dim") return (n.orient === "h" ? Math.abs(n.b.x - n.a.x) : Math.abs(n.b.y - n.a.y)) / scale;
+  if (n.kind === "diam") return (2 * n.r) / scale;
+  return null;
+}
+
+/** Angezeigter Text: eigener Text oder automatisch (mit „Ø“ beim Durchmesser). */
+export function noteText(n: SheetNote, scale: number): string {
+  if (n.kind === "center") return "";
+  if (n.text.trim()) return n.text.trim();
+  const v = noteValue(n, scale);
+  return v === null ? "" : (n.kind === "diam" ? "Ø" : "") + fmtNum(Math.round(v * 100) / 100);
+}
+
+/** Zeichenelemente einer von Hand ergänzten Angabe (Blattkoordinaten). */
+export function notePrims(n: SheetNote, scale: number): Primitive[] {
+  const prim: Primitive[] = [];
+  if (n.kind === "center") {
+    prim.push({ t: "line", a: n.a, b: n.b, kind: "center" });
+    return prim;
+  }
+  if (n.kind === "dim") {
+    const d1 = n.orient === "h" ? { x: n.a.x, y: n.at.y } : { x: n.at.x, y: n.a.y };
+    const d2 = n.orient === "h" ? { x: n.b.x, y: n.at.y } : { x: n.at.x, y: n.b.y };
+    linearDim(prim, n.a, n.b, d1, d2, noteValue(n, scale) ?? 0, n.orient, "", false, 0, noteText(n, scale));
+    return prim;
+  }
+  // Durchmesser und Hinweis: Pfeil an der Spitze, schräge Hinweislinie, waagerechte Schulter mit Text darüber
+  const text = noteText(n, scale);
+  let tip: Point;
+  if (n.kind === "diam") {
+    const dx = n.at.x - n.c.x, dy = n.at.y - n.c.y, l = Math.hypot(dx, dy) || 1;
+    tip = { x: n.c.x + (dx / l) * n.r, y: n.c.y + (dy / l) * n.r };
+  } else tip = n.tip;
+  const dx = n.at.x - tip.x, dy = n.at.y - tip.y, l = Math.hypot(dx, dy);
+  if (l > 1e-6) {
+    prim.push({ t: "line", a: tip, b: n.at, kind: "thin" });
+    prim.push({ t: "arrow", tip, dir: { x: -dx / l, y: -dy / l } });
+  }
+  const right = n.at.x >= tip.x;
+  const w = Math.max(6, text.length * TEXT_H * 0.6 + 2);
+  const end = { x: n.at.x + (right ? w : -w), y: n.at.y };
+  prim.push({ t: "line", a: n.at, b: end, kind: "thin" });
+  prim.push({ t: "text", p: { x: (n.at.x + end.x) / 2, y: n.at.y - 1 }, text, size: TEXT_H, anchor: "middle" });
+  return prim;
 }
 
 /** Punkte eines Kreisbogens (Winkel in Grad, Blattkoordinaten mit y nach unten). */
