@@ -172,3 +172,27 @@
 .sl-preview { flex: 1; min-height: 300px; width: 100%; border: 1px solid #3a4048; border-radius: 6px; background: #fff; }
 .sl-danger { margin-top: 1rem; }
 @media (max-width: 900px) { .sl-body { grid-template-columns: 1fr; overflow: auto; } .sl-left { overflow: visible; } .sl-preview { min-height: 420px; } }
+
+/* ---------- „Zuerst den Maßstab festlegen“ (links, solange ein Plan ohne Maßstab geladen ist) ---------- */
+.pl-scale-guide { grid-area: browser; min-height: 0; overflow-y: auto; background: var(--panel, #22262b); border-right: 2px solid #3a7bd5; padding: 0.9rem 0.9rem 1.2rem; font-size: 0.86rem; line-height: 1.45; color: #dfe3e8; }
+.pl-scale-guide[hidden] { display: none !important; }
+.pl-scale-guide h2 { font-size: 1.02rem; margin: 0 0 0.6rem; color: #fff; }
+.pl-sg-anim svg { width: 100%; height: auto; display: block; border-radius: 10px; }
+.pl-sg-why { margin: 0.7rem 0 0.5rem; }
+.pl-sg-steps { margin: 0 0 0.8rem; padding-left: 1.2rem; }
+.pl-sg-steps li { margin-bottom: 0.3rem; }
+.pl-scale-guide #pl-sg-start { width: 100%; }
+.pl-sg-alt { color: #aab2bb; font-size: 0.8rem; margin: 0.6rem 0 0.3rem; }
+.pl-sg-lock { color: #ffb066; font-size: 0.8rem; margin: 0; }
+body.bkb.scale-first .bkb-browser { display: none; }
+body.bkb.scale-first .workspace { grid-template-columns: 300px minmax(0, 1fr) 320px; }
+body.bkb.scale-first.panel-hidden .workspace { grid-template-columns: 300px minmax(0, 1fr) 0; }
+.rb.pl-needs-scale { opacity: 0.45; }
+@media (max-width: 1279px) {
+  body.bkb.scale-first .workspace { grid-template-columns: 270px minmax(0, 1fr) 300px; }
+}
+@media (max-width: 800px) {
+  body.bkb.scale-first .workspace { grid-template-columns: minmax(0, 1fr); }
+  .pl-scale-guide { position: fixed; left: 0.5rem; right: 0.5rem; bottom: 0.5rem; max-height: 45vh; z-index: 30; border: 2px solid #3a7bd5; border-radius: 12px; box-shadow: 0 8px 30px rgba(0,0,0,.5); }
+  .pl-sg-anim svg { max-height: 120px; }
+}

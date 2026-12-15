@@ -3,6 +3,7 @@ import "../style.css";
 import "../bkb.css";
 import "./home.css";
 import { applyIcons } from "../icons";
+import { renderNews } from "./news";
 
 applyIcons(document);
 
@@ -14,3 +15,6 @@ export function greeting(hour: number): string {
 
 const g = document.getElementById("hero-greet");
 if (g) g.textContent = greeting(new Date().getHours());
+
+const newsHost = document.getElementById("news-list");
+if (newsHost) renderNews(newsHost);

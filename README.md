@@ -348,3 +348,14 @@ Noch nicht festgelegt (Empfehlung: AGPL-3.0, Alternative: MIT). Die mitgeliefert
 MIT, Apache-2.0 bzw. (MPL-2.0 OR Apache-2.0) und sind mit beiden Optionen vereinbar; `npm run licenses`
 prüft das bei jedem Build und legt die Lizenztexte als `THIRD-PARTY-NOTICES.txt` bei.
 
+## Was ist neu? (Startseite)
+
+Die Startseite zeigt immer die zwei neuesten Neuheiten mit Bild, kurzem Text und Link in den
+jeweiligen Bereich. Neue Einträge stehen in `src/home/news.ts` (Bild in `public/news/`).
+
+## Leitungsplanung: Maßstab zuerst
+
+Nach dem Hochladen eines Plans oder Fotos wird das Bild groß eingepasst, „Maßstab festlegen“ ist
+sofort aktiv und links erklärt eine kleine Animation, warum der Maßstab wichtig ist. Leitungen,
+Kanäle, Formteile, Geräte und Hinweise lassen sich erst nach dem Maßstab setzen (Messen geht
+weiterhin, Längen bleiben dann als „unbekannt“ markiert).

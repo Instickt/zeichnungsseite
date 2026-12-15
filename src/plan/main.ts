@@ -28,6 +28,7 @@ import { applyH, cornersFromEdges, imageDataToUrl, invert, loadImageData, planRe
 import { diffPages, diffText, freezeRevision, nextRevisionName, projectAtRevision } from "./revisions";
 import { setupExportDialog } from "./exportView";
 import { setupAssemblyDialog } from "./assemblyView";
+import { NEEDS_SCALE, buildScaleGuide } from "./scaleGuide";
 import { ASSISTANT_DISCLAIMER, assistantFindings, nextStep, type Finding, type FindingLevel } from "./assistant";
 import { deviceScreenSize, drawElement, drawHandles, type DrawCtx } from "./draw";
 
@@ -620,7 +621,15 @@ const tools: Record<ToolId, PlanTool> = {
   }),
 };
 let currentTool: ToolId = "select";
+/** Hochgeladener Plan/Foto ohne Maßstab: erst den Maßstab festlegen. */
+function scaleFirst(): boolean {
+  return !!editor.page.background && !editor.page.calibration;
+}
 function setTool(t: ToolId): void {
+  if (NEEDS_SCALE.has(t) && scaleFirst()) {
+    toast("Bitte zuerst den Maßstab festlegen. Links steht, wie es geht.", "error");
+    t = "calibrate";
+  }
   tools[currentTool].onCancel();
   const cur = tools[currentTool];
   if (cur instanceof PolylineTool && t !== currentTool) cur.finish();
@@ -836,7 +845,7 @@ function renderStatus(): void {
   $<HTMLButtonElement>("pl-delete").disabled = !editor.selectedIds().length;
 }
 
-function fitAll(): void {
+function fitAll(tight = false): void {
   const page = editor.page;
   const pts: Point[] = page.elements.flatMap((e) => handlesOf(e));
   if (page.background) {
@@ -849,7 +858,7 @@ function fitAll(): void {
     canvas.viewport.fitRect(-s, -s, 20 * s, 12 * s);
   } else {
     const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
-    canvas.viewport.fitRect(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys), 30);
+    canvas.viewport.fitRect(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys), tight ? 8 : 30);
   }
   canvas.render();
 }
@@ -1110,7 +1119,10 @@ async function loadBackgroundFile(f: File): Promise<void> {
       if (page.calibration?.method !== "blank" || page.elements.length === 0) page.calibration = null;
       void s;
     });
-    fitAll();
+    updateScaleGuide();
+    if (scaleFirst() && !photo) setTool("calibrate");
+    // Bild möglichst groß, fast randlos zeigen (nach dem Umbau der Spalten)
+    requestAnimationFrame(() => { canvas.resize(); fitAll(true); });
     toast(img.source === "pdf" ? `PDF-Seite ${img.pdfPage} von ${img.pdfPageCount} geladen. Lege jetzt den Maßstab fest.` : `${photo ? "Foto" : "Plan"} geladen. Lege jetzt den Maßstab fest.`);
   } catch (e) {
     toast((e as Error).message || "Die Datei konnte nicht geladen werden.", "error");
@@ -1567,7 +1579,7 @@ $("pl-redo").addEventListener("click", () => editor.redo());
 $("pl-delete").addEventListener("click", deleteSelected);
 $("pl-zoom-in").addEventListener("click", () => canvas.zoomBy(1.4));
 $("pl-zoom-out").addEventListener("click", () => canvas.zoomBy(1 / 1.4));
-$("pl-fit").addEventListener("click", fitAll);
+$("pl-fit").addEventListener("click", () => fitAll());
 $<HTMLInputElement>("pl-grid").addEventListener("change", (e) => { canvas.showGrid = (e.target as HTMLInputElement).checked; canvas.render(); });
 $<HTMLInputElement>("pl-snap").addEventListener("change", (e) => (opts.snap = (e.target as HTMLInputElement).checked));
 $<HTMLInputElement>("pl-angle").addEventListener("change", (e) => (opts.angle = (e.target as HTMLInputElement).checked));
@@ -1778,7 +1790,19 @@ const browser = new PlanBrowser($("model-browser"), editor, (l) => formatPlanLen
 }
 const docTitle = $("doc-title");
 const statusAids = $("status-aids");
+const scaleGuide = buildScaleGuide({ startCalibrate: () => setTool("calibrate") });
+$("model-browser").after(scaleGuide);
+function updateScaleGuide(): void {
+  const on = scaleFirst();
+  if (scaleGuide.hidden === !on) return;
+  scaleGuide.hidden = !on;
+  document.body.classList.toggle("scale-first", on);
+  for (const b of document.querySelectorAll<HTMLButtonElement>("[data-ptool]")) {
+    if (NEEDS_SCALE.has(b.dataset.ptool ?? "")) b.classList.toggle("pl-needs-scale", on);
+  }
+}
 afterPanel = () => {
+  updateScaleGuide();
   browser.render();
   docTitle.textContent = `${editor.project.meta.name.trim() || "Unbenannt"} — ${editor.page.name}`;
   const on = (id: string) => ($<HTMLInputElement>(id).checked ? "ein" : "aus");

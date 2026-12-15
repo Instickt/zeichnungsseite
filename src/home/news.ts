@@ -1,0 +1,73 @@
+/**
+ * „Was ist neu?“ auf der Startseite. Neueste Einträge zuerst; angezeigt werden immer die
+ * zwei neuesten. Für eine neue Neuheit einfach oben einen Eintrag ergänzen (Bild in public/news/).
+ */
+export interface NewsItem {
+  date: string; // JJJJ-MM-TT
+  area: "2D-Zeichnung" | "3D-CAD" | "Leitungsplanung" | "Kühllast";
+  title: string;
+  text: string;
+  image: string; // relativ zur Seite
+  imageAlt: string;
+  href: string;
+  linkText: string;
+}
+
+export const NEWS: NewsItem[] = [
+  {
+    date: "2026-12-15",
+    area: "Leitungsplanung",
+    title: "Erst der Maßstab, dann wird gezeichnet",
+    text: "Nach dem Hochladen eines Plans oder Grundrisses wird das Bild groß eingepasst und „Maßstab festlegen“ ist sofort aktiv. Links erklärt eine kleine Animation, warum das wichtig ist. So stimmen Leitungslängen, Gerätegrößen und Stückliste von Anfang an.",
+    image: "./news/massstab-zuerst.webp",
+    imageAlt: "Leitungsplanung mit Erklärung „Zuerst den Maßstab festlegen“ links neben dem Plan",
+    href: "./planung.html",
+    linkText: "Zur Leitungsplanung",
+  },
+  {
+    date: "2026-12-15",
+    area: "2D-Zeichnung",
+    title: "Zeichnung übernimmt alle gezeichneten Maße",
+    text: "Was du zeichnest, steht sofort bemaßt auf dem Zeichnungsblatt. Noch nicht bestätigte Werte sind mit „≈“ markiert. Über die Leiste „Ergänzen“ setzt du zusätzlich Maße, Durchmesser, Mittellinien und Hinweispfeile.",
+    image: "./news/zeichnung-masse.webp",
+    imageAlt: "Zeichnungsblatt mit Kontur, Bohrung und Maßen mit ≈-Zeichen",
+    href: "./zeichnen.html#2d",
+    linkText: "Zur 2D-Zeichnung",
+  },
+];
+
+/** Die zwei neuesten Einträge (nach Datum, bei Gleichstand Reihenfolge der Liste). */
+export function latestNews(items: NewsItem[] = NEWS, n = 2): NewsItem[] {
+  return items.map((it, i) => ({ it, i })).sort((a, b) => b.it.date.localeCompare(a.it.date) || a.i - b.i).slice(0, n).map((x) => x.it);
+}
+
+export function formatNewsDate(iso: string): string {
+  const [y, m, d] = iso.split("-");
+  return `${d}.${m}.${y}`;
+}
+
+export function renderNews(host: HTMLElement, items = latestNews()): void {
+  host.replaceChildren(...items.map((it) => {
+    const a = document.createElement("a");
+    a.className = "news-card";
+    a.href = it.href;
+    const img = document.createElement("img");
+    img.src = it.image; img.alt = it.imageAlt; img.loading = "lazy"; img.width = 320; img.height = 180;
+    const body = document.createElement("div");
+    body.className = "news-body";
+    const meta = document.createElement("p");
+    meta.className = "news-meta";
+    meta.textContent = `${it.area} · ${formatNewsDate(it.date)}`;
+    const h = document.createElement("h3");
+    h.textContent = it.title;
+    const p = document.createElement("p");
+    p.className = "news-text";
+    p.textContent = it.text;
+    const go = document.createElement("span");
+    go.className = "news-go";
+    go.textContent = `${it.linkText} →`;
+    body.append(meta, h, p, go);
+    a.append(img, body);
+    return a;
+  }));
+}

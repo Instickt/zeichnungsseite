@@ -1,0 +1,31 @@
+// Browser-Prüfung Schritt 51: Startseite „Was ist neu?“ – immer die zwei neuesten Neuheiten,
+// mit Bild, Text und Link in den jeweiligen Bereich.
+import { launch, reporter, BASE } from "./helpers.mjs";
+const browser = await launch();
+const R = reporter();
+const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
+const errors = [];
+page.on("pageerror", (e) => errors.push(e.message));
+page.on("response", (r) => { if (r.status() >= 400) errors.push(`${r.status()} ${r.url()}`); });
+await page.goto(BASE);
+await page.waitForSelector("#news-list .news-card");
+const cards = page.locator("#news-list .news-card");
+R.check("Genau zwei Neuheiten", (await cards.count()) === 2);
+const loaded = await page.evaluate(() => [...document.querySelectorAll("#news-list img")].map((i) => i.complete && i.naturalWidth > 0));
+await page.waitForFunction(() => [...document.querySelectorAll("#news-list img")].every((i) => i.complete && i.naturalWidth > 0));
+R.check("Bilder geladen", true, JSON.stringify(loaded));
+const hrefs = await cards.evaluateAll((as) => as.map((a) => a.getAttribute("href")));
+R.check("Links in die Bereiche", hrefs.includes("./planung.html") && hrefs.includes("./zeichnen.html#2d"), hrefs.join(", "));
+R.check("Titel und Text vorhanden", (await page.textContent("#news")).includes("Was ist neu?") && (await page.textContent("#news")).includes("Maßstab"));
+await page.locator("#news").screenshot({ path: "test-results/step51-was-ist-neu.png" });
+await page.screenshot({ path: "test-results/step51-home.png" });
+await cards.nth(0).click();
+await page.waitForURL(/planung\.html/);
+R.check("Klick führt in die Leitungsplanung", page.url().includes("planung.html"));
+const m = await browser.newPage({ viewport: { width: 390, height: 844 } });
+await m.goto(BASE);
+await m.waitForSelector("#news-list .news-card");
+R.check("Handy: kein seitliches Scrollen", await m.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+R.check("Keine Fehler", errors.length === 0, errors.join(" | "));
+await browser.close();
+process.exit(R.finish());
