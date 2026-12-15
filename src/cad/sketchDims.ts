@@ -7,7 +7,7 @@ import type { SketchShape } from "./model3d";
 import { textFont, textWidth } from "./textFont";
 
 export interface UV { u: number; v: number }
-export type DimField = "w" | "h" | "d" | "dx" | "dy";
+export type DimField = "w" | "h" | "d" | "dx" | "dy" | "rx" | "ry";
 /** Maß: achsparallel ("x" = waagrecht gemessen, "y" = senkrecht) oder nur Beschriftung ("label"). */
 export interface DimItem {
   axis: "x" | "y" | "label";
@@ -16,7 +16,7 @@ export interface DimItem {
   level: number;
   value: number;
   text: string;
-  edit?: { sid: string; field: DimField };
+  edit?: { sid: string; field: DimField; ref?: number };
 }
 export interface Geo { kind: SketchShape["kind"]; x0: number; x1: number; y0: number; y1: number; cx: number; cy: number; d: number; pts: UV[]; closed: boolean }
 
@@ -107,6 +107,40 @@ export function segmentDims(pts: UV[], closed: boolean): DimItem[] {
   return out;
 }
 
+/** Bezugslinie aus den Kanten des Bauteils (in Skizzenkoordinaten). */
+export interface RefLine { a: UV; b: UV }
+
+/**
+ * Abstände eines Elements zur nächsten senkrechten bzw. waagrechten Bauteilkante (aus „Kanten hervorheben“).
+ * Kreis: ab der Mitte, sonst ab der Seite, die der Kante zugewandt ist. Maßlinie auf halber Höhe bzw. Breite.
+ */
+export function edgeDims(sh: SketchShape, g: Geo, refs: RefLine[]): DimItem[] {
+  const out: DimItem[] = [];
+  for (const axis of ["x", "y"] as const) {
+    const lo = axis === "x" ? g.x0 : g.y0, hi = axis === "x" ? g.x1 : g.y1, c = axis === "x" ? g.cx : g.cy;
+    const mid = axis === "x" ? g.cy : g.cx;
+    let best: { ref: number; side: number; dist: number } | null = null;
+    for (const r of refs) {
+      const [p, q] = axis === "x" ? [r.a.u, r.b.u] : [r.a.v, r.b.v];
+      if (Math.abs(p - q) > 1e-6) continue; // nur Kanten quer zur Messrichtung
+      // die Kante muss auf Höhe des Elements liegen (oder es überdecken)
+      const [s0, s1] = axis === "x" ? [Math.min(r.a.v, r.b.v), Math.max(r.a.v, r.b.v)] : [Math.min(r.a.u, r.b.u), Math.max(r.a.u, r.b.u)];
+      const [m0, m1] = axis === "x" ? [g.y0, g.y1] : [g.x0, g.x1];
+      if (s1 < m0 - 1e-6 || s0 > m1 + 1e-6) continue;
+      const side = g.kind === "circle" ? c : p <= lo + 1e-9 ? lo : p >= hi - 1e-9 ? hi : null;
+      if (side === null) continue;
+      const dist = Math.abs(side - p);
+      if (dist < 1e-6) continue;
+      if (!best || dist < best.dist) best = { ref: p, side, dist };
+    }
+    if (!best) continue;
+    const a = axis === "x" ? { u: best.ref, v: mid } : { u: mid, v: best.ref };
+    const b = axis === "x" ? { u: best.side, v: mid } : { u: mid, v: best.side };
+    out.push({ axis, a, b, level: mid, value: best.dist, text: fmtMm(best.dist), edit: { sid: sh.id, field: axis === "x" ? "rx" : "ry", ref: best.ref } });
+  }
+  return out;
+}
+
 /** Element um (du, dv) verschieben. */
 export function moveShape(sh: SketchShape, g: Geo, du: number, dv: number): SketchShape {
   const q: SketchShape = JSON.parse(JSON.stringify(sh));
@@ -116,8 +150,19 @@ export function moveShape(sh: SketchShape, g: Geo, du: number, dv: number): Sket
 }
 
 /** Ein Maß auf einen neuen Wert setzen: Abstand verschiebt, Größe ändert (die Kante zum Nullpunkt bleibt stehen). */
-export function applyDim(sh: SketchShape, g: Geo, field: DimField, value: number): SketchShape {
+export function applyDim(sh: SketchShape, g: Geo, field: DimField, value: number, ref?: number): SketchShape {
   if (!Number.isFinite(value)) throw new Error("Bitte eine Zahl eingeben.");
+  if (field === "rx" || field === "ry") {
+    // Abstand zur Bauteilkante: die zugewandte Seite (Kreis: Mitte) auf den neuen Abstand setzen
+    if (value < 0) throw new Error("Abstand bitte ohne Vorzeichen eingeben.");
+    if (ref === undefined) throw new Error("Bezugskante fehlt.");
+    const ax = field === "rx" ? "x" : "y";
+    const lo = ax === "x" ? g.x0 : g.y0, hi = ax === "x" ? g.x1 : g.y1, c = ax === "x" ? g.cx : g.cy;
+    const side = g.kind === "circle" ? c : Math.abs(lo - ref) <= Math.abs(hi - ref) ? lo : hi;
+    const sgn = side >= ref ? 1 : -1;
+    const shift = ref + sgn * value - side;
+    return moveShape(sh, g, ax === "x" ? shift : 0, ax === "y" ? shift : 0);
+  }
   if (field === "dx" || field === "dy") {
     if (value < 0) throw new Error("Abstand bitte ohne Vorzeichen eingeben.");
     const e = refEdge(g, field === "dx" ? "x" : "y");

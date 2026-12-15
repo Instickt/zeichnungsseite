@@ -67,7 +67,7 @@ export function apply2d(editor: Editor, id: string, field: DimField, value: numb
   if (it.locked) return "Fixiert: zuerst „Fixierung lösen“.";
   if (!Number.isFinite(value)) return "Bitte eine Zahl eingeben.";
   const g = geo2d(it);
-  const label = { w: "Breite", h: "Höhe", d: "Durchmesser", dx: "Abstand x", dy: "Abstand y" }[field];
+  const label = { w: "Breite", h: "Höhe", d: "Durchmesser", dx: "Abstand x", dy: "Abstand y", rx: "Abstand zur Kante", ry: "Abstand zur Kante" }[field];
   if (field === "dx" || field === "dy") {
     if (value < 0) return "Abstand bitte ohne Vorzeichen eingeben.";
     const e = refEdge(g, field === "dx" ? "x" : "y");

@@ -46,3 +46,28 @@ describe("Skizzenmaße", () => {
     expect(hitShape([p], val, { u: 28, v: 19 }, 0.5)).toBeNull();
   });
 });
+
+import { edgeDims } from "../src/cad/sketchDims";
+describe("Abstände zu Bauteilkanten", () => {
+  const val = (e: string) => Number(e.replace(",", "."));
+  it("misst zur nächsten senkrechten und waagrechten Kante und verschiebt beim Ändern", () => {
+    const sh = { id: "r", kind: "rect" as const, x: "30", y: "20", w: "20", h: "10", r: "0", d: "" };
+    const g = geoOf(sh, val)!;
+    const refs = [
+      { a: { u: 0, v: 0 }, b: { u: 0, v: 40 } }, { a: { u: 60, v: 0 }, b: { u: 60, v: 40 } },
+      { a: { u: 0, v: 0 }, b: { u: 60, v: 0 } }, { a: { u: 0, v: 40 }, b: { u: 60, v: 40 } },
+    ];
+    const d = edgeDims(sh, g, refs);
+    expect(d.map((x) => [x.edit?.field, x.value, x.edit?.ref])).toEqual([["rx", 20, 0], ["ry", 15, 0]]);
+    const q = applyDim(sh, g, "rx", 5, 0);
+    expect(q.x).toBe("15");
+    const q2 = applyDim(sh, g, "ry", 3, 40);
+    expect(q2.y).toBe("32");
+  });
+  it("Kreis: ab der Mitte; Kanten außerhalb der Höhe zählen nicht", () => {
+    const sh = { id: "c", kind: "circle" as const, x: "10", y: "10", w: "", h: "", r: "0", d: "4" };
+    const g = geoOf(sh, val)!;
+    const d = edgeDims(sh, g, [{ a: { u: 50, v: 30 }, b: { u: 50, v: 40 } }, { a: { u: 2, v: 0 }, b: { u: 2, v: 20 } }]);
+    expect(d.map((x) => [x.edit?.field, x.value])).toEqual([["rx", 8]]);
+  });
+});

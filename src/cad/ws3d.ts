@@ -19,7 +19,7 @@ import { STL_QUALITY } from "./mesh";
 import { loadTextFont, textFont, textPathData } from "./textFont";
 import { ISO_COARSE, axisEndNames, formatAxis, parseAxis, suggestThread, threadProfile, threadSize } from "./threads";
 import { polygonSizes, radiusFromFlats, regularPolygon } from "../polygon";
-import { applyDim, cornerOutline, geoOf, hitShape, liveDims, moveShape, segmentDims, shapeDims, type DimField, type DimItem, type UV } from "./sketchDims";
+import { applyDim, cornerOutline, edgeDims, geoOf, hitShape, liveDims, moveShape, segmentDims, shapeDims, type DimField, type DimItem, type RefLine, type UV } from "./sketchDims";
 import { openDimInput, renderDimItems } from "../dimsSvg";
 import { VIEW_LABEL, Viewer3D, type DisplayMode, type EdgeData, type MeshData, type ViewName } from "./viewer";
 import { loadBrand } from "../branding";
@@ -102,6 +102,9 @@ export class Workspace3D {
   /** „Linien wählen“: gewählte Kanten eines Skizzenelements (für Radius/Fase an deren Ecke) */
   private skEdges: { fid: string; sid: string; edges: number[] } | null = null;
   private skEdgeOp: "radius" | "chamfer" | null = null;
+  /** „Kanten hervorheben“: Kanten des Bauteils in der Skizzenebene als Bezugslinien (für Maße) */
+  private skShowEdges = false;
+  private skRefCache: { key: string; lines: RefLine[] } | null = null;
   /** zuletzt angetippter Punkt in Flächenkoordinaten (Hilfe beim Zeichnen) */
   private sketchHint: { face: SketchFace; plane?: string; u: number; v: number } | null = null;
   /** Skizze direkt auf dem Bauteil (Ebene über der 3D-Ansicht) */
@@ -181,7 +184,7 @@ export class Workspace3D {
       const th = this.preview ? this.preview.source?.thickness ?? null : thicknessOf(p);
       if (th) builtin.dicke = th;
       const r = await this.client.request<BuildReply>({ type: "build", model: JSON.parse(JSON.stringify(m)), spec: this.lastBase.spec, builtin, warnings: this.lastBase.warnings, missing: this.lastBase.missing, quality: { tolerance: 0.05, angular: 0.3 } });
-      this.last = r;
+      this.last = r; this.skRefCache = null;
       if (r.mesh) this.viewer?.setModel(r.mesh, r.edges, this.fitNext);
       else this.viewer?.setModel(null, null, false);
       // neue Geometrie: angetippte Kanten gelten nicht mehr
@@ -1189,12 +1192,22 @@ export class Workspace3D {
     g.append(el("path", { d: gr.join(""), class: "w3-skgrid-part", ...ns }));
     const span = Math.max(ext.u1 - ext.u0, ext.v1 - ext.v0);
     g.append(el("path", { d: `M${-span * 0.04} 0H${span * 0.04}M0 ${-span * 0.04}V${span * 0.04}`, class: "w3-skorigin", ...ns }));
+    if (this.skShowEdges) {
+      const refs = this.skRefLines(f);
+      g.append(el("path", { d: refs.map((q) => `M${q.a.u} ${-q.a.v}L${q.b.u} ${-q.b.v}`).join(""), class: "w3-skref", id: "w3-skrefs", "data-count": refs.length, ...ns }));
+    }
     this.drawShapes(g, f, el, ns, span);
     if (this.sketchHint && this.sketchHint.face === f.face && (this.sketchHint.plane ?? "") === (f.plane ?? "")) g.append(el("circle", { cx: this.sketchHint.u, cy: -this.sketchHint.v, r: span * 0.01, class: "w3-skhint" }));
     g.append(el("path", { class: "w3-skpreview", id: "w3-skpreview", d: "", ...ns }));
     // Werkzeugleiste oben links auf der Ansicht
     const bar = h("div", { class: "w3-skbar", role: "toolbar", "aria-label": "Skizze auf dem Bauteil" });
     bar.append(h("strong", { text: `${f.name}` }), ...this.toolButtons(f));
+    const refBtn = (id: string, text: string) => {
+      const b = h("button", { type: "button", id, class: this.skShowEdges ? "" : "rb-hot", "aria-pressed": String(this.skShowEdges), text, title: "Kanten des Bauteils in dieser Ebene als Bezugslinien zeigen. Ein Element anklicken: Abstände zur nächsten Kante erscheinen und lassen sich ändern." });
+      b.addEventListener("click", () => { this.skShowEdges = !this.skShowEdges; this.render(); });
+      return b;
+    };
+    bar.append(refBtn("w3-sk-refs", "Kanten hervorheben"));
     const done = h("button", { type: "button", class: "btn-create", id: "w3-sk-done", text: "Fertig", title: "Skizze verlassen – danach kann das Teil wieder gedreht werden" });
     done.addEventListener("click", () => this.leaveSketch());
     bar.append(done, h("span", { class: "w3-skbar-help", id: "w3-sk-help", text: `${this.toolHelp(f)} · Mausrad = Zoomen · rechte Maustaste = Verschieben` }));
@@ -1211,6 +1224,7 @@ export class Workspace3D {
       cl.addEventListener("click", () => this.closeDraft());
       mini.append(cl);
     }
+    mini.append(refBtn("w3-mini-refs", "Kanten"));
     const md = h("button", { type: "button", class: "btn-create", id: "w3-mini-done", text: "Fertig", title: "Skizze verlassen" });
     md.addEventListener("click", () => this.leaveSketch());
     mini.append(md);
@@ -1265,7 +1279,62 @@ export class Workspace3D {
     if (!g) return [];
     const ms = this.skMoveSt;
     if (ms && ms.sid === sh.id && (ms.du || ms.dv)) { const moved = moveShape(sh, g, ms.du, ms.dv); g = geoOf(moved, val) ?? g; }
-    return shapeDims(sh, g, 22 * this.skUnitPx);
+    const out = shapeDims(sh, g, 22 * this.skUnitPx);
+    if (this.skShowEdges && (f as unknown as Feature3D).type !== "base") out.push(...edgeDims(sh, g, this.skRefLines(f)));
+    return out;
+  }
+
+  /**
+   * Kanten des Bauteils, die in der Skizzenebene liegen, und die Schnittlinien des Teils mit der Ebene
+   * (Ebene im Inneren) – in Skizzenkoordinaten. Gerade Stücke in gleicher Flucht werden zusammengefasst.
+   */
+  private skRefLines(f: SketchFeature): RefLine[] {
+    const fr = this.frameOf(f), r = this.last;
+    if (!fr || !r?.mesh) return [];
+    const key = `${f.id}|${r.ms}|${fr.origin.join(",")}|${fr.normal.join(",")}`;
+    if (this.skRefCache?.key === key) return this.skRefCache.lines;
+    const [ox, oy, oz] = fr.origin, N = fr.normal, X = fr.xDir, Y = fr.yDir;
+    const dist = (x: number, y: number, z: number) => (x - ox) * N[0] + (y - oy) * N[1] + (z - oz) * N[2];
+    const uv = (x: number, y: number, z: number): UV => ({ u: (x - ox) * X[0] + (y - oy) * X[1] + (z - oz) * X[2], v: (x - ox) * Y[0] + (y - oy) * Y[1] + (z - oz) * Y[2] });
+    const segs: RefLine[] = [];
+    const tol = 0.02;
+    const L = r.edges?.lines;
+    if (L) for (let i = 0; i + 5 < L.length; i += 6) {
+      if (Math.abs(dist(L[i], L[i + 1], L[i + 2])) < tol && Math.abs(dist(L[i + 3], L[i + 4], L[i + 5])) < tol) segs.push({ a: uv(L[i], L[i + 1], L[i + 2]), b: uv(L[i + 3], L[i + 4], L[i + 5]) });
+    }
+    // Schnitt der Dreiecke mit der Ebene
+    const V = r.mesh.vertices, T = r.mesh.triangles;
+    for (let t = 0; t + 2 < T.length; t += 3) {
+      const P = [T[t], T[t + 1], T[t + 2]].map((k) => [V[k * 3], V[k * 3 + 1], V[k * 3 + 2]]);
+      const d = P.map((q) => dist(q[0], q[1], q[2]));
+      if (Math.max(...d) <= tol || Math.min(...d) >= -tol) continue; // ganz auf einer Seite oder in der Ebene
+      const pts: UV[] = [];
+      for (let e = 0; e < 3; e++) {
+        const a = P[e], b = P[(e + 1) % 3], da = d[e], db = d[(e + 1) % 3];
+        if ((da > 0) !== (db > 0) && Math.abs(da - db) > 1e-12) { const k = da / (da - db); pts.push(uv(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k)); }
+      }
+      if (pts.length === 2 && Math.hypot(pts[0].u - pts[1].u, pts[0].v - pts[1].v) > 1e-6) segs.push({ a: pts[0], b: pts[1] });
+    }
+    // senkrechte/waagrechte Stücke in gleicher Flucht zusammenfassen
+    const out: RefLine[] = [];
+    const vert = new Map<string, { c: number; lo: number; hi: number }[]>(), hor = new Map<string, { c: number; lo: number; hi: number }[]>();
+    const add = (m: Map<string, { c: number; lo: number; hi: number }[]>, c: number, lo: number, hi: number) => {
+      const k = (Math.round(c * 100) / 100).toFixed(2);
+      const list = m.get(k) ?? [];
+      // überlappende/anstoßende Bereiche verbinden
+      let cur = { c, lo, hi };
+      for (let i = list.length - 1; i >= 0; i--) { const q = list[i]; if (q.lo <= cur.hi + 1e-3 && cur.lo <= q.hi + 1e-3) { cur = { c, lo: Math.min(q.lo, cur.lo), hi: Math.max(q.hi, cur.hi) }; list.splice(i, 1); } }
+      list.push(cur); m.set(k, list);
+    };
+    for (const s of segs) {
+      if (Math.abs(s.a.u - s.b.u) < 1e-4) add(vert, (s.a.u + s.b.u) / 2, Math.min(s.a.v, s.b.v), Math.max(s.a.v, s.b.v));
+      else if (Math.abs(s.a.v - s.b.v) < 1e-4) add(hor, (s.a.v + s.b.v) / 2, Math.min(s.a.u, s.b.u), Math.max(s.a.u, s.b.u));
+      else out.push(s);
+    }
+    for (const l of vert.values()) for (const q of l) out.push({ a: { u: q.c, v: q.lo }, b: { u: q.c, v: q.hi } });
+    for (const l of hor.values()) for (const q of l) out.push({ a: { u: q.lo, v: q.c }, b: { u: q.hi, v: q.c } });
+    this.skRefCache = { key, lines: out };
+    return out;
   }
 
   /** Maße neu zeichnen (auf dem Bauteil in Bildschirmpixeln, in der Grundskizze in mm). */
@@ -1296,11 +1365,11 @@ export class Workspace3D {
   }
 
   private renderDims(parent: Element, items: DimItem[], map: (q: UV) => { x: number; y: number }, px: number): void {
-    renderDimItems(parent, items, map, px, (it, anchor) => { if (it.edit) this.openDimEdit(it.edit.sid, it.edit.field, it.value, anchor); });
+    renderDimItems(parent, items, map, px, (it, anchor) => { if (it.edit) this.openDimEdit(it.edit.sid, it.edit.field, it.value, anchor, it.edit.ref); });
   }
 
   /** Maß per Doppelklick ändern: Abstand verschiebt, Größe ändert das Element. */
-  private openDimEdit(sid: string, field: DimField, value: number, anchor: Element): void {
+  private openDimEdit(sid: string, field: DimField, value: number, anchor: Element, ref?: number): void {
     openDimInput(anchor, value, (v, raw) => {
       const f = this.model?.features.find((x) => ((x as unknown as SketchFeature).shapes ?? []).some((s) => s.id === sid)) as SketchFeature | undefined;
       const sh = f?.shapes.find((x) => x.id === sid);
@@ -1308,8 +1377,8 @@ export class Workspace3D {
       const g = sh ? geoOf(sh, (e: string) => { try { return evalExpr(e, vals); } catch { return NaN; } }) : null;
       if (!f || !sh || !g) return;
       try {
-        const q = applyDim(sh, g, field, v);
-        const label = { w: "Breite", h: "Höhe", d: "Durchmesser", dx: "Abstand x", dy: "Abstand y" }[field];
+        const q = applyDim(sh, g, field, v, ref);
+        const label = { w: "Breite", h: "Höhe", d: "Durchmesser", dx: "Abstand x", dy: "Abstand y", rx: "Abstand zur Kante (waagrecht)", ry: "Abstand zur Kante (senkrecht)" }[field];
         this.change(`${f.name}: ${label} = ${raw}`, (mm) => { const ff = mm.features.find((x) => x.id === f.id) as SketchFeature; ff.shapes = ff.shapes.map((x) => (x.id === q.id ? q : x)); });
       } catch (e) { this.env.toast(e instanceof Error ? e.message : String(e)); }
     });

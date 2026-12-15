@@ -17,6 +17,16 @@ export const NEWS: NewsItem[] = [
   {
     date: "2026-12-15",
     area: "3D-CAD",
+    title: "Skizze: Kanten hervorheben und daran bemaßen",
+    text: "In der 3D-Skizze gibt es „Kanten hervorheben“, oben in der Leiste und an der Maus. Die Kanten des Bauteils in dieser Ebene erscheinen dann orange, bei einer Ebene im Inneren der Schnitt des Teils. Ein Element anklicken: Die Abstände zur nächsten Kante stehen daneben und lassen sich per Doppelklick ändern.",
+    image: "./news/kanten-hervorheben.webp",
+    imageAlt: "Skizze auf einer Platte mit orange hervorgehobenen Außenkanten und Abständen eines Rechtecks zu den Kanten",
+    href: "./zeichnen.html#3d",
+    linkText: "Zum 3D-CAD",
+  },
+  {
+    date: "2026-12-15",
+    area: "3D-CAD",
     title: "Ebenen: im Teil skizzieren, Hohlräume ausschneiden",
     text: "Eine Fläche antippen und „Ebene erstellen von Fläche“ wählen, dann den Abstand eintragen: minus geht ins Teil hinein, plus vom Teil weg. Bei runden Flächen gibt es „Ebene durch Achse“ mit frei wählbarem Winkel. Auf der Ebene wird skizziert; das Teil ist dabei dort aufgeschnitten, so entstehen Hohlräume im Inneren oder zusätzliche Körper.",
     image: "./news/ebene-hohlraum.webp",
