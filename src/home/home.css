@@ -103,13 +103,13 @@ kbd { display: inline-block; min-width: 1.4em; padding: 0.05rem 0.35rem; border-
 .home-foot a { color: var(--muted); }
 
 /* ---------- Logo Shop-BKB oben rechts in der Begrüßung ---------- */
-.hero-partner { position: absolute; top: clamp(1rem, 2.5vw, 1.75rem); right: clamp(1rem, 2.5vw, 2rem); z-index: 2; display: block; padding: 0.7rem 1rem; border-radius: 14px; background: rgba(22, 25, 30, 0.55); border: 1px solid rgba(79, 211, 255, 0.22); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.03), 0 10px 30px rgba(0, 0, 0, 0.35), 0 0 40px rgba(79, 211, 255, 0.08); backdrop-filter: blur(6px); transition: border-color 0.2s, transform 0.2s; }
+.hero-partner { position: absolute; top: 0.75rem; right: 0.75rem; z-index: 2; display: block; padding: 0.4rem 0.6rem; border-radius: 10px; background: rgba(22, 25, 30, 0.55); border: 1px solid rgba(79, 211, 255, 0.22); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.03), 0 10px 30px rgba(0, 0, 0, 0.35), 0 0 40px rgba(79, 211, 255, 0.08); backdrop-filter: blur(6px); transition: border-color 0.2s, transform 0.2s; }
 .hero-partner:hover { border-color: rgba(79, 211, 255, 0.5); transform: translateY(-2px); }
-.hero-partner img { display: block; width: clamp(180px, 22vw, 290px); height: auto; }
+.hero-partner img { display: block; width: clamp(130px, 13vw, 180px); height: auto; }
 @media (max-width: 760px) { .hero-partner { position: relative; top: auto; right: auto; margin: 1rem 1rem 0; width: fit-content; } .hero-partner img { width: 220px; } }
 
 /* ---------- Was ist neu? (immer die zwei neuesten Neuheiten) ---------- */
-.news { margin: 0 0 1.5rem; }
+.news { margin: 1.75rem 0 1.5rem; }
 .news h2 { display: flex; align-items: center; gap: 0.55rem; margin: 0 0 0.75rem; font-size: 1.25rem; color: #fff; }
 .news-badge { font-size: 0.7rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; padding: 0.2rem 0.55rem; border-radius: 999px; color: #fff; background: linear-gradient(135deg, #4a90d9, #7c6cf0); }
 .news-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
