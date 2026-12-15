@@ -69,9 +69,24 @@ function shapesDrawing(shapes: SketchFeature["shapes"], v: (e: string) => number
   if (!shapes.length) throw new Error("Die Skizze ist leer – Rechteck oder Kreis hinzufügen.");
   let dr: Drawing | null = null;
   shapes.forEach((sh, i) => {
-    const x = v(sh.x), y = v(sh.y);
+    const x = sh.kind === "poly" ? 0 : v(sh.x), y = sh.kind === "poly" ? 0 : v(sh.y);
     let d: Drawing;
-    if (sh.kind === "circle") {
+    if (sh.kind === "poly") {
+      const raw = (sh.pts ?? []).map((p, j) => {
+        const px = v(p.x), py = v(p.y);
+        if (!Number.isFinite(px) || !Number.isFinite(py)) throw new ExprError(`Kontur (Element ${i + 1}), Punkt ${j + 1}: Wert fehlt`);
+        return [px, py] as [number, number];
+      });
+      // doppelte Punkte (auch letzter = erster) entfernen
+      const pts = raw.filter((p, j) => { const q = raw[(j + 1) % raw.length]; return j === raw.length - 1 ? Math.hypot(p[0] - raw[0][0], p[1] - raw[0][1]) > 1e-9 : Math.hypot(p[0] - q[0], p[1] - q[1]) > 1e-9; });
+      if (!sh.closed) throw new ExprError(`Element ${i + 1}: Die Kontur ist nicht geschlossen – nur geschlossene Konturen ergeben einen Körper. Bitte „Kontur schließen“.`);
+      if (pts.length < 3) throw new ExprError(`Element ${i + 1}: Eine Kontur braucht mindestens 3 Punkte.`);
+      const si = polySelfIntersects(pts);
+      if (si) throw new ExprError(`Element ${i + 1}: Die Kontur überschneidet sich selbst (Linie ${si[0] + 1} und ${si[1] + 1}).`);
+      let pen = draw(pts[0]);
+      for (const p of pts.slice(1)) pen = pen.lineTo(p);
+      d = pen.close() as unknown as Drawing;
+    } else if (sh.kind === "circle") {
       const dia = v(sh.d);
       if (!(dia > 0)) throw new ExprError(`Element ${i + 1}: Durchmesser muss größer als 0 sein`);
       d = drawCircle(dia / 2).translate(x, y);
@@ -84,6 +99,21 @@ function shapesDrawing(shapes: SketchFeature["shapes"], v: (e: string) => number
     dr = dr ? dr.fuse(d) : d;
   });
   return dr as unknown as Drawing;
+}
+
+/** Schneiden sich zwei nicht benachbarte Linien eines geschlossenen Polygons? Liefert deren Nummern. */
+export function polySelfIntersects(p: [number, number][]): [number, number] | null {
+  const n = p.length;
+  const cr = (a: number[], b: number[], c: number[]) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  const on = (a: number[], b: number[], c: number[]) => Math.min(a[0], b[0]) - 1e-9 <= c[0] && c[0] <= Math.max(a[0], b[0]) + 1e-9 && Math.min(a[1], b[1]) - 1e-9 <= c[1] && c[1] <= Math.max(a[1], b[1]) + 1e-9;
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+    if (j === i + 1 || (i === 0 && j === n - 1)) continue;
+    const a = p[i], b = p[(i + 1) % n], c = p[j], d = p[(j + 1) % n];
+    const d1 = cr(c, d, a), d2 = cr(c, d, b), d3 = cr(a, b, c), d4 = cr(a, b, d);
+    if (((d1 > 1e-9 && d2 < -1e-9) || (d1 < -1e-9 && d2 > 1e-9)) && ((d3 > 1e-9 && d4 < -1e-9) || (d3 < -1e-9 && d4 > 1e-9))) return [i, j];
+    if ((Math.abs(d1) <= 1e-9 && on(c, d, a)) || (Math.abs(d2) <= 1e-9 && on(c, d, b)) || (Math.abs(d3) <= 1e-9 && on(a, b, c)) || (Math.abs(d4) <= 1e-9 && on(a, b, d))) return [i, j];
+  }
+  return null;
 }
 
 function sketchSolid(f: SketchFeature, v: (e: string) => number, box: Box3, kind: "plate" | "disc" | "shaft" | "solid" | "missing", ref: { x: number; y: number }, bodyBox: Box3): Shape3D {

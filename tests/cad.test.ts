@@ -461,3 +461,55 @@ describe("Messen am 3D-Teil", () => {
     expect(pairs).toContain("70 mm");
   });
 });
+
+import { emptySolidModel } from "../src/cad/model3d";
+import { polySelfIntersects } from "../src/cad/build";
+describe("Kontur (freie Linienzüge) in der Skizze", () => {
+  const poly = (pts: [number, number][], closed: boolean) => { const q = makeSketchShape("poly"); q.pts = pts.map(([x, y]) => ({ x: String(x), y: String(y) })); q.closed = closed; return q; };
+  const L: [number, number][] = [[0, 0], [100, 0], [100, 30], [40, 30], [40, 80], [0, 80]];
+  it("geschlossene L-Kontur als Grundskizze: Volumen exakt", () => {
+    const m = emptySolidModel();
+    const b = m.features[0] as any; b.shapes = [poly(L, true)]; b.height = "10";
+    const r = buildModel(m, { kind: "solid" }, {});
+    expect(r.status[0].ok).toBe(true);
+    expect(measureShapeVolumeProperties(r.shape!).volume).toBeCloseTo((100 * 30 + 40 * 50) * 10, 4);
+  });
+  it("offene Kontur: kein Körper, verständliche Meldung", () => {
+    const m = emptySolidModel();
+    const b = m.features[0] as any; b.shapes = [poly(L, false)]; b.height = "10";
+    const r = buildModel(m, { kind: "solid" }, {});
+    expect(r.status[0].ok).toBe(false);
+    expect(r.status[0].message).toContain("nicht geschlossen");
+    expect(r.shape).toBeNull();
+  });
+  it("sich selbst überschneidende Kontur wird abgelehnt", () => {
+    expect(polySelfIntersects([[0, 0], [10, 10], [10, 0], [0, 10]])).not.toBeNull();
+    expect(polySelfIntersects(L)).toBeNull();
+    const m = emptySolidModel();
+    const b = m.features[0] as any; b.shapes = [poly([[0, 0], [10, 10], [10, 0], [0, 10]], true)]; b.height = "5";
+    const r = buildModel(m, { kind: "solid" }, {});
+    expect(r.status[0].message).toContain("überschneidet");
+  });
+  it("Kontur als Ausschnitt auf der Oberseite (Dreieck)", () => {
+    const m = emptySolidModel();
+    const b = m.features[0] as any; const R0 = makeSketchShape("rect"); Object.assign(R0, { x: "50", y: "50", w: "100", h: "100" }); b.shapes = [R0]; b.height = "20";
+    const sk = makeFeature("sketch", 1) as SketchFeature;
+    Object.assign(sk, { face: "top", level: "0", operation: "cut", height: "5", through: false });
+    sk.shapes = [poly([[10, 10], [50, 10], [10, 40]], true)];
+    m.features.push(sk);
+    const r = buildModel(m, { kind: "solid" }, {});
+    expect(r.status.every((s) => s.ok)).toBe(true);
+    expect(measureShapeVolumeProperties(r.shape!).volume).toBeCloseTo(100 * 100 * 20 - 0.5 * 40 * 30 * 5, 3);
+  });
+  it("Kontur übersteht Speichern/Öffnen", () => {
+    const p = emptyProject();
+    const m = emptySolidModel();
+    const b = m.features[0] as any; b.shapes = [poly(L, true)]; b.height = "10";
+    p.model3d = m;
+    const back = parseProject(serializeProject(p));
+    const s0 = (back.model3d!.features[0] as any).shapes[0];
+    expect(s0.kind).toBe("poly");
+    expect(s0.closed).toBe(true);
+    expect(s0.pts.length).toBe(6);
+  });
+});

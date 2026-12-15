@@ -110,8 +110,11 @@ export const SKETCH_FACE_LABEL: Record<SketchFace, string> = { top: "Oberseite",
 /** Element einer Skizze; x/y = Mitte des Elements in Flächenkoordinaten. */
 export interface SketchShape {
   id: string;
-  kind: "rect" | "circle";
+  kind: "rect" | "circle" | "poly";
   x: Expr; y: Expr;
+  /** Kontur (freie Linienzüge): Eckpunkte; nur geschlossene Konturen ergeben einen Körper */
+  pts?: { x: Expr; y: Expr }[];
+  closed?: boolean;
   /** Rechteck: Breite (x), Höhe (y), Eckenradius */
   w: Expr; h: Expr; r: Expr;
   /** Kreis: Durchmesser */
@@ -231,7 +234,9 @@ export function emptyModel3D(mode: BaseFeature["mode"]): Model3D {
 }
 
 export function makeSketchShape(kind: SketchShape["kind"]): SketchShape {
-  return { id: newId("s"), kind, x: "", y: "", w: "", h: "", r: "0", d: "" };
+  const s: SketchShape = { id: newId("s"), kind, x: "", y: "", w: "", h: "", r: "0", d: "" };
+  if (kind === "poly") { s.pts = []; s.closed = false; }
+  return s;
 }
 
 export function makeFeature(type: Exclude<Feature3D["type"], "base">, n: number): Feature3D {

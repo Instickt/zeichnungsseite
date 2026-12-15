@@ -48,7 +48,10 @@ export function parseModel3D(raw: unknown): Model3D | null {
         kind: str(r.kind),
         at: (r.at as unknown[]).map((a) => isObj(a) && isNum(a.frac) ? { frac: a.frac } : isObj(a) && isNum(a.off) ? { from: a.from === "max" ? "max" : "min", off: a.off } : { frac: 0 }),
       }));
-      else if (k === "shapes" && Array.isArray(v)) out[k] = v.filter(isObj).slice(0, 200).map((q) => ({ id: str(q.id) || newId("s"), kind: q.kind === "circle" ? "circle" : "rect", x: str(q.x), y: str(q.y), w: str(q.w), h: str(q.h), r: str(q.r, "0"), d: str(q.d) }));
+      else if (k === "shapes" && Array.isArray(v)) out[k] = v.filter(isObj).slice(0, 200).map((q) => ({
+        id: str(q.id) || newId("s"), kind: q.kind === "circle" ? "circle" : q.kind === "poly" ? "poly" : "rect", x: str(q.x), y: str(q.y), w: str(q.w), h: str(q.h), r: str(q.r, "0"), d: str(q.d),
+        ...(q.kind === "poly" ? { pts: (Array.isArray(q.pts) ? q.pts : []).filter(isObj).slice(0, 500).map((p) => ({ x: str(p.x), y: str(p.y) })), closed: q.closed === true } : {}),
+      }));
     }
     return out as unknown as Feature3D;
   });
