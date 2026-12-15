@@ -182,3 +182,38 @@ export function legendEntries(elements: PlanElement[]): LegendEntry[] {
   for (const e of elements) if (e.type === "device") add(`g|${e.kind}|${e.color}`, { kind: "device", color: e.color, text: `${DEVICE_KIND[e.kind].label} (${DEVICE_KIND[e.kind].short})`, dashed: false });
   return out;
 }
+
+/**
+ * Platzhaltergrößen (mm) nur für die Darstellung, solange der Nutzer keine Größe eingetragen hat.
+ * Sie werden NICHT gespeichert und gehen nicht in Stückliste, Angebot oder Export-Maße ein; das
+ * Element bleibt „Maß offen“. Dadurch wächst ein frisch gesetztes Teil beim Zoomen maßstäblich mit.
+ */
+export const PLACEHOLDER_DEVICE_MM: Record<DeviceKind, { w: number; h: number }> = {
+  aussengeraet: { w: 900, h: 350 },
+  wandgeraet: { w: 900, h: 250 },
+  kassette: { w: 600, h: 600 },
+  truhengeraet: { w: 1000, h: 250 },
+  lueftungsgeraet: { w: 1200, h: 600 },
+  kondensatpumpe: { w: 150, h: 150 },
+  sonstiges: { w: 600, h: 400 },
+};
+export const PLACEHOLDER_DUCT_MM = { rect: 300, round: 250, kabel: 100 } as const;
+export const PLACEHOLDER_PIPE_MM = 28;
+/** Ausdehnung des Formteil-Symbols (mm), solange keine Maße eingetragen sind. */
+export const PLACEHOLDER_FITTING_MM = 300;
+
+/** Fehlt diesem Element noch die Größe? (dann „Bitte Größe anpassen“) */
+export function sizeOpen(e: PlanElement): boolean {
+  switch (e.type) {
+    case "device": return e.width === null || e.depth === null;
+    case "duct": return ductPlanWidth(e) === null;
+    case "pipe": return e.diameter === null && !e.dimension;
+    case "fitting": return !e.dimension;
+    default: return false;
+  }
+}
+
+/** Platzhalterbreite eines Kanals in mm. */
+export function ductPlaceholder(d: Duct): number {
+  return d.medium === "kabel" ? PLACEHOLDER_DUCT_MM.kabel : d.shape === "round" ? PLACEHOLDER_DUCT_MM.round : PLACEHOLDER_DUCT_MM.rect;
+}

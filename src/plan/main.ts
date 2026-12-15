@@ -20,7 +20,7 @@ import { PLAN_UNIT_MM, emptyPlanProject, makePage, newId, todayIso, LAYER_IDS, L
 import { autosavePlan, loadAutosavePlan, parsePlan, planFilename, serializePlan } from "./storage";
 import { formatPlanLength, formatPlanNumber, parsePlanLength } from "./units";
 import { planIssues } from "./issues";
-import { AIR_MEDIA, DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, legendEntries, type LegendEntry, makeDevice, makeNote, nextDeviceLabel, distToPolyline, distToSeg, ductPlanWidth, handlesOf, mapElement, makeDuct, makeFitting, makePipe, polylineLength, scaleElement, setHandle, translateElement } from "./elements";
+import { AIR_MEDIA, DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, legendEntries, type LegendEntry, makeDevice, makeNote, nextDeviceLabel, distToPolyline, distToSeg, ductPlanWidth, ductPlaceholder, handlesOf, mapElement, makeDuct, makeFitting, makePipe, polylineLength, scaleElement, setHandle, translateElement } from "./elements";
 import { elementSection } from "./props";
 import { setupBomDialog } from "./bomView";
 import { setupSalesDialog } from "./salesView";
@@ -30,7 +30,7 @@ import { setupExportDialog } from "./exportView";
 import { setupAssemblyDialog } from "./assemblyView";
 import { NEEDS_SCALE, buildScaleGuide } from "./scaleGuide";
 import { ASSISTANT_DISCLAIMER, assistantFindings, nextStep, type Finding, type FindingLevel } from "./assistant";
-import { deviceScreenSize, drawElement, drawHandles, type DrawCtx } from "./draw";
+import { deviceScreenSize, drawElement, drawHandles, fittingScale, type DrawCtx } from "./draw";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -727,12 +727,12 @@ function hitTest(w: Point, r: number): string | null {
     if (!visible(e) || locked(e)) continue;
     if (e.type === "note" && (distToSeg(w, e.tip, e.at) <= r || noteTextHit(e, w))) return e.id;
     if (e.type === "measure" && distToSeg(w, e.a, e.b) <= r) return e.id;
-    if (e.type === "fitting" && dist(w, e.at) <= r + 18 / canvas.viewport.scale) return e.id;
+    if (e.type === "fitting" && dist(w, e.at) <= r + (18 * fittingScale({ vp: canvas.viewport, page: editor.page })) / canvas.viewport.scale) return e.id;
     if (e.type === "device" && deviceAt(w, r * canvas.viewport.scale)?.id === e.id) return e.id;
     if (e.type === "pipe" && distToPolyline(w, e.points) <= r) return e.id;
     if (e.type === "duct") {
       const half = e.shape === "round" ? e.diameter : e.width;
-      const extra = half !== null && editor.page.calibration ? half / 2 : 6 / canvas.viewport.scale;
+      const extra = editor.page.calibration ? (half ?? ductPlaceholder(e)) / 2 : 6 / canvas.viewport.scale;
       if (distToPolyline(w, e.points) <= r + extra) return e.id;
     }
   }

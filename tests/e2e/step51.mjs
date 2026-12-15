@@ -15,8 +15,8 @@ const loaded = await page.evaluate(() => [...document.querySelectorAll("#news-li
 await page.waitForFunction(() => [...document.querySelectorAll("#news-list img")].every((i) => i.complete && i.naturalWidth > 0));
 R.check("Bilder geladen", true, JSON.stringify(loaded));
 const hrefs = await cards.evaluateAll((as) => as.map((a) => a.getAttribute("href")));
-R.check("Links in die Bereiche", hrefs.includes("./planung.html") && hrefs.includes("./zeichnen.html#2d"), hrefs.join(", "));
-R.check("Titel und Text vorhanden", (await page.textContent("#news")).includes("Was ist neu?") && (await page.textContent("#news")).includes("Maßstab"));
+R.check("Links in die Bereiche", hrefs.every((h) => /^\.\/(planung|zeichnen|kuehllast)\.html/.test(h)), hrefs.join(", "));
+R.check("Titel und Text vorhanden", (await page.textContent("#news")).includes("Was ist neu?") && (await page.textContent("#news")).includes("Größe anpassen"));
 await page.locator("#news").screenshot({ path: "test-results/step51-was-ist-neu.png" });
 await page.screenshot({ path: "test-results/step51-home.png" });
 await cards.nth(0).click();

@@ -17,6 +17,16 @@ export const NEWS: NewsItem[] = [
   {
     date: "2026-12-15",
     area: "Leitungsplanung",
+    title: "Teile wachsen beim Zoomen richtig mit",
+    text: "Ein neu gesetztes Gerät, ein Kanal, eine Leitung oder ein Formteil bekommt zuerst eine gestrichelte Platzhaltergröße in echten Millimetern und wächst beim Zoomen im Verhältnis mit. Rechts erscheint so lange „Bitte Größe anpassen“, bis du die echte Größe einträgst.",
+    image: "./news/groesse-anpassen.webp",
+    imageAlt: "Gerät mit gestrichelter Platzhaltergröße und Hinweis „Bitte die Größe des Geräts anpassen“",
+    href: "./planung.html",
+    linkText: "Zur Leitungsplanung",
+  },
+  {
+    date: "2026-12-15",
+    area: "Leitungsplanung",
     title: "Erst der Maßstab, dann wird gezeichnet",
     text: "Nach dem Hochladen eines Plans oder Grundrisses wird das Bild groß eingepasst und „Maßstab festlegen“ ist sofort aktiv. Links erklärt eine kleine Animation, warum das wichtig ist. So stimmen Leitungslängen, Gerätegrößen und Stückliste von Anfang an.",
     image: "./news/massstab-zuerst.webp",

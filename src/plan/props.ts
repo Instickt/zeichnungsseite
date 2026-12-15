@@ -2,7 +2,7 @@
  * Eigenschaften der Bauteile in der Seitenleiste. Jede Eingabe ist ein
  * Rückgängig-Schritt. Leere Felder bedeuten „offen“ – nichts wird ergänzt.
  */
-import { AIR_MEDIA, DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, autoLabel, bendAngles, polylineLength } from "./elements";
+import { AIR_MEDIA, DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, PLACEHOLDER_DEVICE_MM, PLACEHOLDER_FITTING_MM, PLACEHOLDER_PIPE_MM, autoLabel, bendAngles, ductPlaceholder, polylineLength, sizeOpen } from "./elements";
 import type { PlanEditor } from "./editor";
 import type { Device, DeviceKind, Duct, Fitting, FittingKind, Flow, Medium, Note, Pipe, PipeKind, PlanElement, PlanPage, PlanUnit } from "./model";
 import { formatPlanLength, formatPlanNumber, parsePlanLength } from "./units";
@@ -227,7 +227,7 @@ function deviceSection(env: PropsEnv, e: Device): HTMLElement[] {
     textField(env, e, "el-label", "Bezeichnung im Plan", e.label, (el, v) => ((el as Device).label = v), "z. B. IG 1"),
     textField(env, e, "el-model", "Hersteller / Typ", e.model, (el, v) => ((el as Device).model = v), "optional, nur wenn bekannt"),
     h("h3", { class: "sub-h", text: "Größe in der Draufsicht" }),
-    h("p", { class: "help", text: "Nur eintragen, wenn bekannt (z. B. aus dem Datenblatt). Ohne Maße bleibt das Symbol gestrichelt und nicht maßstäblich." }),
+    h("p", { class: "help", text: "Nur eintragen, wenn bekannt (z. B. aus dem Datenblatt). Ohne Maße zeigt der Plan eine gestrichelte Platzhaltergröße, die beim Zoomen mitwächst." }),
     mmField(env, e, "el-dev-w", "Breite", (x) => x.width, (el, v) => ((el as Device).width = v)),
     mmField(env, e, "el-dev-d", "Tiefe", (x) => x.depth, (el, v) => ((el as Device).depth = v)),
     rotationField(env, e),
@@ -297,6 +297,7 @@ export const elementTitle = (e: PlanElement): string => (e.type === "duct" && e.
 
 export function elementSection(env: PropsEnv, e: PlanElement): HTMLElement {
   const sec = h("section", { class: "panel-section" }, h("h2", { text: elementTitle(e) }));
+  if (sizeOpen(e)) sec.append(h("p", { class: "pl-size-hint", id: "el-size-hint", role: "status", text: sizeHint(e) }));
   const del = h("button", { type: "button", id: "el-delete", text: "Löschen" });
   del.addEventListener("click", env.onDelete);
   if (e.type === "pipe") sec.append(...pipeSection(env, e));
@@ -306,4 +307,17 @@ export function elementSection(env: PropsEnv, e: PlanElement): HTMLElement {
   else if (e.type === "note") sec.append(...noteSection(env, e));
   sec.append(h("div", { class: "edge-actions" }, del));
   return sec;
+}
+
+/** Hinweis „Bitte Größe anpassen“ mit der aktuell gezeigten Platzhaltergröße. */
+export function sizeHint(e: PlanElement): string {
+  const tail = " Bis dahin zeigt der Plan eine gestrichelte Platzhaltergröße, die beim Zoomen maßstäblich mitwächst. Sie zählt nicht als echtes Maß.";
+  if (e.type === "device") {
+    const ph = PLACEHOLDER_DEVICE_MM[e.kind] ?? PLACEHOLDER_DEVICE_MM.sonstiges;
+    return `Bitte die Größe des Geräts anpassen (Breite und Tiefe unten eintragen). Platzhalter: ${ph.w} × ${ph.h} mm.` + tail;
+  }
+  if (e.type === "duct") return `Bitte die Größe des ${e.medium === "kabel" ? "Kabelkanals" : "Kanals"} anpassen (${e.shape === "round" ? "Durchmesser" : "Breite und Höhe"} unten eintragen). Platzhalter: ${ductPlaceholder(e)} mm.` + tail;
+  if (e.type === "pipe") return `Bitte die Größe der Leitung anpassen (Durchmesser oder Dimension unten eintragen). Platzhalter: Ø ${PLACEHOLDER_PIPE_MM} mm.` + tail;
+  if (e.type === "fitting") return `Bitte die Maße des Formteils anpassen (unten unter „Maße“ eintragen). Platzhalter: ca. ${PLACEHOLDER_FITTING_MM} mm.` + tail;
+  return "";
 }

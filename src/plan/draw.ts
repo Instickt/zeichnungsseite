@@ -1,7 +1,7 @@
 /** Zeichnet die Bauteile der Planung auf die Zeichenfläche (Bildschirmkoordinaten). */
 import { svgEl } from "../canvas";
 import type { Point, Viewport } from "../viewport";
-import { autoLabel, deviceWorldSize, ductPlanWidth } from "./elements";
+import { PLACEHOLDER_DEVICE_MM, PLACEHOLDER_FITTING_MM, PLACEHOLDER_PIPE_MM, autoLabel, deviceWorldSize, ductPlaceholder, ductPlanWidth } from "./elements";
 import type { Device, Duct, Fitting, Flow, Note, PlanElement, PlanPage, Pipe } from "./model";
 
 export interface DrawCtx {
@@ -63,7 +63,10 @@ function drawPipe(g: SVGGElement, e: Pipe, c: DrawCtx): void {
   const S = pts(c.vp, e.points);
   const sel = c.isSelected(e.id);
   if (sel) g.append(svgEl("polyline", { points: attr(S), class: "pl-sel-halo" }));
-  g.append(svgEl("polyline", { points: attr(S), stroke: e.color, "stroke-width": e.kind === "kondensat" ? 2.5 : 3.5, fill: "none", "stroke-dasharray": e.kind === "kondensat" ? "10 5" : "none", "stroke-linejoin": "round", "stroke-linecap": "round", class: "pl-pipe", "data-id": e.id }));
+  // maßstäblich (eingetragener Durchmesser oder Platzhalter), aber nie dünner als eine Linie
+  const base = e.kind === "kondensat" ? 2.5 : 3.5;
+  const sw = c.page.calibration ? Math.max(base, (e.diameter ?? PLACEHOLDER_PIPE_MM) * c.vp.scale) : base;
+  g.append(svgEl("polyline", { points: attr(S), stroke: e.color, "stroke-width": sw, fill: "none", "stroke-dasharray": e.kind === "kondensat" ? "10 5" : "none", "stroke-linejoin": "round", "stroke-linecap": "round", class: "pl-pipe", "data-id": e.id }));
   flowArrows(g, S, e.flow, e.color);
   label(g, S, e.label || autoLabel(e, c.fmt), e.color, 12);
 }
@@ -74,7 +77,8 @@ function drawDuct(g: SVGGElement, e: Duct, c: DrawCtx): void {
   const w = ductPlanWidth(e);
   // maßstäblich, wenn Maßstab und Breite bekannt; sonst feste Breite mit gestrichelter Kante
   const known = w !== null && c.page.calibration !== null;
-  const px = known ? Math.max(w! * c.vp.scale, 3) : 12;
+  // ohne eingetragene Breite: Platzhalterbreite maßstäblich (gestrichelt), damit der Kanal beim Zoomen mitwächst
+  const px = known ? Math.max(w! * c.vp.scale, 3) : c.page.calibration ? Math.max(ductPlaceholder(e) * c.vp.scale, 3) : 12;
   if (sel) g.append(svgEl("polyline", { points: attr(S), class: "pl-sel-halo", "stroke-width": px + 10 }));
   g.append(svgEl("polyline", { points: attr(S), stroke: e.color, "stroke-opacity": 0.28, "stroke-width": px, fill: "none", "stroke-linejoin": "miter", "stroke-linecap": "butt", class: "pl-duct", "data-id": e.id }));
   // Kanten als dünne Linien: zweite, schmalere Linie in Weiß ergibt die Kontur
@@ -90,8 +94,9 @@ function drawDuct(g: SVGGElement, e: Duct, c: DrawCtx): void {
 function drawFitting(g: SVGGElement, e: Fitting, c: DrawCtx): void {
   const P = c.vp.toScreen(e.at);
   const sel = c.isSelected(e.id);
-  const grp = svgEl("g", { transform: `translate(${P.x.toFixed(1)} ${P.y.toFixed(1)}) rotate(${-e.rotation})`, class: "pl-fitting", "data-id": e.id });
-  const st = { stroke: e.color, "stroke-width": 3, fill: "#fff" };
+  const f = fittingScale(c);
+  const grp = svgEl("g", { transform: `translate(${P.x.toFixed(1)} ${P.y.toFixed(1)}) rotate(${-e.rotation}) scale(${f.toFixed(4)})`, class: "pl-fitting", "data-id": e.id });
+  const st = { stroke: e.color, "stroke-width": 3, fill: "#fff", "vector-effect": "non-scaling-stroke" };
   if (sel) grp.append(svgEl("circle", { r: 22, class: "pl-sel-halo-fill" }));
   if (e.kind === "bogen") grp.append(svgEl("path", { d: "M-14 14 V0 A14 14 0 0 1 0 -14 H14", ...st, fill: "none" }));
   else if (e.kind === "abzweig") grp.append(svgEl("path", { d: "M-16 6 H16 M0 6 V-16", ...st, fill: "none" }));
@@ -99,15 +104,26 @@ function drawFitting(g: SVGGElement, e: Fitting, c: DrawCtx): void {
   else grp.append(svgEl("rect", { x: -16, y: -6, width: 32, height: 12, ...st }));
   grp.append(svgEl("circle", { r: 2.5, fill: e.color }));
   g.append(grp);
-  const t = svgEl("text", { x: P.x + 20, y: P.y - 16, class: "pl-label pl-elabel", style: `fill:${e.color}` });
+  const t = svgEl("text", { x: P.x + 20 * f, y: P.y - 16 * f, class: "pl-label pl-elabel", style: `fill:${e.color}` });
   t.textContent = e.label || [e.kind === "bogen" ? "Bogen" : e.kind === "abzweig" ? "Abzweig" : e.kind === "uebergang" ? "Übergang" : "Passstück", e.angle, e.dimension].filter(Boolean).join(" ");
   g.append(t);
+}
+
+/** Vergrößerung des Formteil-Symbols (32 px Grundgröße): mit Maßstab maßstäblich, sonst 1. */
+export function fittingScale(c: { vp: Viewport; page: PlanPage }): number {
+  if (!c.page.calibration) return 1;
+  return Math.min(Math.max((PLACEHOLDER_FITTING_MM * c.vp.scale) / 32, 0.3), 40);
 }
 
 /** Symbolgröße auf dem Bildschirm (px) – maßstäblich, wenn Maße und Maßstab bekannt. */
 export function deviceScreenSize(e: Device, c: { vp: Viewport; page: PlanPage }): { w: number; h: number; known: boolean } {
   const ws = deviceWorldSize(e, c.page.calibration !== null);
   if (ws) return { w: Math.max(ws.w * c.vp.scale, 8), h: Math.max(ws.h * c.vp.scale, 8), known: true };
+  if (c.page.calibration) {
+    // Größe noch offen: Platzhaltergröße maßstäblich (gestrichelt), wächst beim Zoomen mit
+    const ph = PLACEHOLDER_DEVICE_MM[e.kind] ?? PLACEHOLDER_DEVICE_MM.sonstiges;
+    return { w: Math.max(ph.w * c.vp.scale, 8), h: Math.max(ph.h * c.vp.scale, 8), known: false };
+  }
   if (e.kind === "kondensatpumpe") return { w: 24, h: 24, known: false };
   if (e.kind === "truhengeraet") return { w: 56, h: 20, known: false };
   return e.kind === "wandgeraet" ? { w: 56, h: 22, known: false } : e.kind === "kassette" ? { w: 40, h: 40, known: false } : { w: 50, h: 34, known: false };

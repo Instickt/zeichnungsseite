@@ -359,3 +359,11 @@ Nach dem Hochladen eines Plans oder Fotos wird das Bild groß eingepasst, „Ma�
 sofort aktiv und links erklärt eine kleine Animation, warum der Maßstab wichtig ist. Leitungen,
 Kanäle, Formteile, Geräte und Hinweise lassen sich erst nach dem Maßstab setzen (Messen geht
 weiterhin, Längen bleiben dann als „unbekannt“ markiert).
+
+## Leitungsplanung: Platzhaltergröße und „Bitte Größe anpassen“
+
+Neu gesetzte Geräte, Kanäle, Leitungen und Formteile werden ohne eingetragene Größe mit einer
+gestrichelten Platzhaltergröße in Millimetern gezeichnet (z. B. Wandgerät 900 × 250 mm, Kanal
+300 mm). Sie wächst beim Zoomen maßstäblich mit. Rechts steht „Bitte Größe anpassen“, bis die echte
+Größe eingetragen ist. Der Platzhalter wird nicht gespeichert und zählt nicht als Maß
+(Stückliste und Angebot bleiben „Maß offen“).
