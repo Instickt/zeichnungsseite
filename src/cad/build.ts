@@ -83,9 +83,16 @@ function shapesDrawing(shapes: SketchFeature["shapes"], v: (e: string) => number
       if (pts.length < 3) throw new ExprError(`Element ${i + 1}: Eine Kontur braucht mindestens 3 Punkte.`);
       const si = polySelfIntersects(pts);
       if (si) throw new ExprError(`Element ${i + 1}: Die Kontur überschneidet sich selbst (Linie ${si[0] + 1} und ${si[1] + 1}).`);
-      let pen = draw(pts[0]);
-      for (const p of pts.slice(1)) pen = pen.lineTo(p);
-      d = pen.close() as unknown as Drawing;
+      // Radien/Fasen an den Ecken (Index wie sh.pts); doppelte Punkte wurden oben entfernt
+      const keep = raw.map((p, j) => pts.includes(p) ? j : -1).filter((j) => j >= 0);
+      const corners = keep.map((j, k) => {
+        const c = sh.corners?.[j];
+        if (!c || !c.size.trim()) return null;
+        const size = v(c.size);
+        if (!(size > 0)) throw new ExprError(`Kontur (Element ${i + 1}), Ecke ${j + 1}: ${c.type === "radius" ? "Radius" : "Fase"} muss größer als 0 sein`);
+        return { type: c.type, size, k };
+      });
+      d = polyWithCorners(pts, corners, i) as unknown as Drawing;
     } else if (sh.kind === "circle") {
       const dia = v(sh.d);
       if (!(dia > 0)) throw new ExprError(`Element ${i + 1}: Durchmesser muss größer als 0 sein`);
@@ -99,6 +106,55 @@ function shapesDrawing(shapes: SketchFeature["shapes"], v: (e: string) => number
     dr = dr ? dr.fuse(d) : d;
   });
   return dr as unknown as Drawing;
+}
+
+/**
+ * Geschlossenes Polygon mit Radien/Fasen an einzelnen Ecken zeichnen. Radius: Kreisbogen tangential an
+ * beide Linien (Rückversatz R / tan(θ/2)); Fase: gleiche Schenkellänge auf beiden Linien.
+ */
+function polyWithCorners(pts: [number, number][], corners: ({ type: "radius" | "chamfer"; size: number } | null)[], el: number) {
+  const n = pts.length;
+  type C = { inP: [number, number]; outP: [number, number]; mid: [number, number] | null; d: number };
+  const cs: C[] = pts.map((P, i) => {
+    const c = corners[i];
+    const A = pts[(i - 1 + n) % n], B = pts[(i + 1) % n];
+    if (!c) return { inP: P, outP: P, mid: null, d: 0 };
+    const la = Math.hypot(A[0] - P[0], A[1] - P[1]), lb = Math.hypot(B[0] - P[0], B[1] - P[1]);
+    const u1 = [(A[0] - P[0]) / la, (A[1] - P[1]) / la], u2 = [(B[0] - P[0]) / lb, (B[1] - P[1]) / lb];
+    const th = Math.acos(Math.max(-1, Math.min(1, u1[0] * u2[0] + u1[1] * u2[1])));
+    if (th < 1e-3 || Math.PI - th < 1e-3) throw new ExprError(`Kontur (Element ${el + 1}), Ecke ${i + 1}: gerade Linie – dort ist kein ${c.type === "radius" ? "Radius" : "Fase"} möglich`);
+    const d = c.type === "chamfer" ? c.size : c.size / Math.tan(th / 2);
+    const inP: [number, number] = [P[0] + u1[0] * d, P[1] + u1[1] * d];
+    const outP: [number, number] = [P[0] + u2[0] * d, P[1] + u2[1] * d];
+    let mid: [number, number] | null = null;
+    if (c.type === "radius") {
+      const bx = u1[0] + u2[0], by = u1[1] + u2[1], bl = Math.hypot(bx, by);
+      const b = [bx / bl, by / bl];
+      const cd = c.size / Math.sin(th / 2);
+      mid = [P[0] + b[0] * (cd - c.size), P[1] + b[1] * (cd - c.size)];
+    }
+    return { inP, outP, mid, d };
+  });
+  // Platz auf jeder Linie prüfen
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    const len = Math.hypot(pts[j][0] - pts[i][0], pts[j][1] - pts[i][1]);
+    if (cs[i].d + cs[j].d > len + 1e-9) throw new ExprError(`Kontur (Element ${el + 1}): Radius/Fase an Ecke ${i + 1} oder ${j + 1} ist zu groß für die Linie dazwischen`);
+  }
+  // Start in der Mitte der ersten Linie, dann jede Ecke (1 … n-1, 0), zurück zum Start
+  const s0: [number, number] = [(cs[0].outP[0] + cs[1 % n].inP[0]) / 2, (cs[0].outP[1] + cs[1 % n].inP[1]) / 2];
+  let pen = draw(s0);
+  const same = (a: [number, number], b: [number, number]) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-9;
+  let cur = s0;
+  for (let k = 1; k <= n; k++) {
+    const c = cs[k % n];
+    if (!same(cur, c.inP)) { pen = pen.lineTo(c.inP); cur = c.inP; }
+    if (c.d > 0) {
+      pen = c.mid ? pen.threePointsArcTo(c.outP, c.mid) : pen.lineTo(c.outP);
+      cur = c.outP;
+    }
+  }
+  return pen.close();
 }
 
 /** Schneiden sich zwei nicht benachbarte Linien eines geschlossenen Polygons? Liefert deren Nummern. */

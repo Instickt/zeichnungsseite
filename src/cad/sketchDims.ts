@@ -156,3 +156,30 @@ function segDist(p: UV, a: UV, b: UV): number {
   const t = L ? Math.max(0, Math.min(1, ((p.u - a.u) * dx + (p.v - a.v) * dy) / L)) : 0;
   return Math.hypot(p.u - (a.u + t * dx), p.v - (a.v + t * dy));
 }
+
+/** Umriss eines Polygons mit Radien (als Bogenpunkte) und Fasen an einzelnen Ecken – nur für die Anzeige. */
+export function cornerOutline(pts: [number, number][], corners: ({ type: "radius" | "chamfer"; size: number } | null)[]): [number, number][] {
+  const n = pts.length, out: [number, number][] = [];
+  for (let i = 0; i < n; i++) {
+    const P = pts[i], c = corners[i];
+    if (!c || !(c.size > 0)) { out.push(P); continue; }
+    const A = pts[(i - 1 + n) % n], B = pts[(i + 1) % n];
+    const la = Math.hypot(A[0] - P[0], A[1] - P[1]), lb = Math.hypot(B[0] - P[0], B[1] - P[1]);
+    if (!la || !lb) { out.push(P); continue; }
+    const u1 = [(A[0] - P[0]) / la, (A[1] - P[1]) / la], u2 = [(B[0] - P[0]) / lb, (B[1] - P[1]) / lb];
+    const th = Math.acos(Math.max(-1, Math.min(1, u1[0] * u2[0] + u1[1] * u2[1])));
+    if (th < 1e-3 || Math.PI - th < 1e-3) { out.push(P); continue; }
+    const d = c.type === "chamfer" ? c.size : c.size / Math.tan(th / 2);
+    const t1: [number, number] = [P[0] + u1[0] * d, P[1] + u1[1] * d], t2: [number, number] = [P[0] + u2[0] * d, P[1] + u2[1] * d];
+    if (c.type === "chamfer") { out.push(t1, t2); continue; }
+    const bx = u1[0] + u2[0], by = u1[1] + u2[1], bl = Math.hypot(bx, by);
+    const C = [P[0] + (bx / bl) * (c.size / Math.sin(th / 2)), P[1] + (by / bl) * (c.size / Math.sin(th / 2))];
+    let a0 = Math.atan2(t1[1] - C[1], t1[0] - C[0]), a1 = Math.atan2(t2[1] - C[1], t2[0] - C[0]);
+    let da = a1 - a0;
+    while (da > Math.PI) da -= 2 * Math.PI;
+    while (da < -Math.PI) da += 2 * Math.PI;
+    for (let k = 0; k <= 12; k++) { const a = a0 + (da * k) / 12; out.push([C[0] + c.size * Math.cos(a), C[1] + c.size * Math.sin(a)]); }
+    void a1;
+  }
+  return out;
+}

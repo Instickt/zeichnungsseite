@@ -108,6 +108,7 @@ export interface ShellFeature extends FeatureBase { type: "shell"; thickness: Ex
 export type SketchFace = "top" | "bottom" | "front" | "back" | "left" | "right";
 export const SKETCH_FACE_LABEL: Record<SketchFace, string> = { top: "Oberseite", bottom: "Unterseite", front: "Vorderseite", back: "Rückseite", left: "linke Seite", right: "rechte Seite" };
 /** Element einer Skizze; x/y = Mitte des Elements in Flächenkoordinaten. */
+export interface SketchCorner { type: "radius" | "chamfer"; size: Expr }
 export interface SketchShape {
   id: string;
   kind: "rect" | "circle" | "poly";
@@ -115,6 +116,8 @@ export interface SketchShape {
   /** Kontur (freie Linienzüge): Eckpunkte; nur geschlossene Konturen ergeben einen Körper */
   pts?: { x: Expr; y: Expr }[];
   closed?: boolean;
+  /** Kontur: Radius oder Fase je Eckpunkt (Index wie pts), aus zwei gewählten Linien gesetzt */
+  corners?: (SketchCorner | null)[];
   /** Rechteck: Breite (x), Höhe (y), Eckenradius */
   w: Expr; h: Expr; r: Expr;
   /** Kreis: Durchmesser */

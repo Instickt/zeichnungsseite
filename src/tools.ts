@@ -5,7 +5,7 @@
 import type { DrawingCanvas, ToolHandler } from "./canvas";
 import { svgEl } from "./canvas";
 import type { Editor } from "./editor";
-import { dist, distToPolyline, roundTo, snapToGrid } from "./geometry";
+import { dist, distToPolyline, distToSegment, roundTo, snapToGrid } from "./geometry";
 import { DEFAULT_HOLE_TEMPLATE, makeContour, makeHole, makeNotch, makeSlot, newId, type NotchSide, type Contour, type Hole, type HoleDepthType, type HoleTemplate, type Slot, makePlateStep, makeRefLine, type RefLineType, edgeCount, edgeEnds } from "./model";
 import { hitSlot, slotOutline } from "./slot";
 import { notchRect, partBox, stepRect } from "./notch";
@@ -14,7 +14,7 @@ import { liveDims, segmentDims } from "./cad/sketchDims";
 import { outerContour } from "./measure";
 import type { Point } from "./viewport";
 
-export type ToolId = "select" | "sketch" | "contour" | "rect" | "hole" | "slot" | "langloch" | "notch" | "step" | "center" | "symmetry" | "section";
+export type ToolId = "select" | "edges" | "sketch" | "contour" | "rect" | "hole" | "slot" | "langloch" | "notch" | "step" | "center" | "symmetry" | "section";
 
 export interface SnapResult {
   point: Point;
@@ -739,7 +739,7 @@ function drawSnapMarker(g: SVGGElement, ctx: ToolContext, s: SnapResult | null):
   else g.append(svgEl("path", { d: `M${p.x - 5} ${p.y}H${p.x + 5}M${p.x} ${p.y - 5}V${p.y + 5}`, class: "snap-grid" }));
 }
 
-export type AnyTool = (SelectTool | SketchTool | ContourTool | RectTool | HoleTool | SlotTool | NotchTool | RefLineTool) & { activate(): void; drawOverlay(g: SVGGElement): void };
+export type AnyTool = (SelectTool | SketchTool | ContourTool | RectTool | HoleTool | SlotTool | NotchTool | RefLineTool | EdgeCornerTool) & { activate(): void; drawOverlay(g: SVGGElement): void };
 
 /* ------------------------------------------------------------------ */
 /* Mittellinie, Symmetrielinie, Schnittverlauf                          */
@@ -821,5 +821,91 @@ export class RefLineTool implements ToolHandler {
     const vp = this.ctx.canvas.viewport;
     const a = vp.toScreen(this.start), b = vp.toScreen(this.current);
     g.append(svgEl("line", { x1: a.x, y1: a.y, x2: b.x, y2: b.y, class: "preview-line" }));
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Kanten wählen: zwei Linien einer Kontur → Radius oder Fase an ihrer Ecke */
+/* ------------------------------------------------------------------ */
+export class EdgeCornerTool implements ToolHandler {
+  /** gewählte Kanten (Kontur-ID, Kantenindex), höchstens zwei */
+  picked: { sid: string; edge: number }[] = [];
+  constructor(private ctx: ToolContext, private onChange: () => void = () => {}) {}
+  activate(): void {
+    this.picked = [];
+    this.ctx.setHint("Zwei Linien anklicken, die sich in einer Ecke treffen (z. B. links und unten beim Rechteck). Dann oben „Radius“ oder „Fase“ wählen.");
+    this.onChange();
+  }
+  onDown(): void {}
+  onMove(): void {}
+  onUp(world: Point): void {
+    const r = this.ctx.pickRadius();
+    let best: { sid: string; edge: number; d: number } | null = null;
+    for (const s of this.ctx.editor.project.shapes) {
+      if (s.kind !== "contour" || !s.closed) continue;
+      for (let i = 0; i < edgeCount(s); i++) {
+        const [a, b] = edgeEnds(s, i);
+        const d = distToSegment(world, a, b);
+        if (d <= r && (!best || d < best.d)) best = { sid: s.id, edge: i, d };
+      }
+    }
+    if (!best) { this.picked = []; this.onChange(); this.ctx.requestRender(); return; }
+    const k = this.picked.findIndex((x) => x.sid === best!.sid && x.edge === best!.edge);
+    if (k >= 0) this.picked.splice(k, 1);
+    else {
+      if (this.picked.length && this.picked[0].sid !== best.sid) this.picked = [];
+      this.picked.push({ sid: best.sid, edge: best.edge });
+      if (this.picked.length > 2) this.picked.shift();
+    }
+    const c = this.corner();
+    this.ctx.setHint(this.picked.length < 2
+      ? "Zweite Linie anklicken, die an dieselbe Ecke grenzt."
+      : c ? `Ecke E${c.index + 1} gewählt. Oben „Radius“ oder „Fase“ wählen und das Maß eintragen.` : "Die beiden Linien treffen sich nicht in einer Ecke. Bitte zwei benachbarte Linien wählen.");
+    this.onChange();
+    this.ctx.requestRender();
+  }
+  /** Gemeinsame Ecke der zwei gewählten Kanten (Index des Eckpunkts) oder null. */
+  corner(): { sid: string; index: number } | null {
+    if (this.picked.length !== 2) return null;
+    const [a, b] = this.picked;
+    const c = this.ctx.editor.project.shapes.find((s) => s.id === a.sid);
+    if (!c || c.kind !== "contour") return null;
+    const n = c.points.length;
+    if ((a.edge + 1) % n === b.edge) return { sid: a.sid, index: b.edge };
+    if ((b.edge + 1) % n === a.edge) return { sid: a.sid, index: a.edge };
+    return null;
+  }
+  /** Radius oder Fase an der gewählten Ecke setzen (Maß vom Nutzer, gilt als eingegeben). */
+  apply(type: "radius" | "chamfer", size: number): boolean {
+    const c = this.corner();
+    if (!c || !(size > 0)) return false;
+    this.ctx.editor.commit(`Ecke E${c.index + 1}: ${type === "radius" ? "Radius" : "Fase"}`, (p) => {
+      const cc = p.shapes.find((s) => s.id === c.sid) as Contour;
+      const arr = cc.points.map((_, k) => cc.corners?.[k] ?? null);
+      arr[c.index] = { type, size };
+      cc.corners = arr;
+    });
+    this.picked = [];
+    this.onChange();
+    this.ctx.setHint(`${type === "radius" ? "Radius" : "Fase"} gesetzt. Für die nächste Ecke wieder zwei Linien anklicken.`);
+    this.ctx.requestRender();
+    return true;
+  }
+  onCancel(): void { this.picked = []; this.onChange(); this.ctx.requestRender(); }
+  drawOverlay(g: SVGGElement): void {
+    const vp = this.ctx.canvas.viewport;
+    for (const pk of this.picked) {
+      const c = this.ctx.editor.project.shapes.find((s) => s.id === pk.sid);
+      if (!c || c.kind !== "contour") continue;
+      const [a, b] = edgeEnds(c, pk.edge);
+      const A = vp.toScreen(a), B = vp.toScreen(b);
+      g.append(svgEl("line", { x1: A.x, y1: A.y, x2: B.x, y2: B.y, class: "edge-picked" }));
+    }
+    const k = this.corner();
+    if (k) {
+      const c = this.ctx.editor.project.shapes.find((s) => s.id === k.sid) as Contour;
+      const P = vp.toScreen(c.points[k.index]);
+      g.append(svgEl("circle", { cx: P.x, cy: P.y, r: 9, class: "edge-corner" }));
+    }
   }
 }

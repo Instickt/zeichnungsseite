@@ -20,7 +20,7 @@ import { views3dStore } from "./cad/views3d";
 import { emptyProject, makeShaftSegment } from "./model";
 import { placeSegments } from "./shaft";
 import { discSection, sectionOffset } from "./disc";
-import { contourWithContent, ContourTool, HoleTool, NotchTool, RectTool, RefLineTool, SelectTool, SketchTool, SlotTool, ToolContext, type AnyTool, type ToolId } from "./tools";
+import { contourWithContent, ContourTool, EdgeCornerTool, HoleTool, NotchTool, RectTool, RefLineTool, SelectTool, SketchTool, SlotTool, ToolContext, type AnyTool, type ToolId } from "./tools";
 import { slotOutline } from "./slot";
 import { UNITS, formatLength, mmPerUnit, parseLength, type Unit } from "./units";
 import type { Point } from "./viewport";
@@ -45,6 +45,7 @@ const tools: Record<ToolId, AnyTool> = {
   select: new SelectTool(ctx),
   sketch: new SketchTool(ctx),
   contour: new ContourTool(ctx),
+  edges: new EdgeCornerTool(ctx, () => updateEdgeOps()),
   rect: new RectTool(ctx),
   hole: new HoleTool(ctx),
   slot: new SlotTool(ctx),
@@ -56,6 +57,7 @@ const tools: Record<ToolId, AnyTool> = {
   section: new RefLineTool(ctx, "section"),
 };
 let currentTool: ToolId = "select";
+let edgeType: "radius" | "chamfer" | null = null;
 
 function setTool(id: ToolId) {
   canvas.tool?.onCancel();
@@ -66,6 +68,9 @@ function setTool(id: ToolId) {
     b.setAttribute("aria-pressed", String(b.dataset.tool === id));
   }
   $("contour-actions").hidden = id !== "contour";
+  document.body.dataset.activeTool = id;
+  edgeType = null;
+  updateEdgeOps();
   renderAll();
   panelRef?.render();
 }
@@ -338,6 +343,39 @@ $("btn-unlock").addEventListener("click", () => editor.setLocked(false) && toast
 
 $("btn-contour-close").addEventListener("click", () => (tools.contour as ContourTool).finish());
 $("btn-contour-back").addEventListener("click", () => (tools.contour as ContourTool).removeLast());
+/* Ecke: zwei Linien gewählt → Radius oder Fase */
+function updateEdgeOps(): void {
+  const t = tools.edges as EdgeCornerTool;
+  const ok = currentTool === "edges" && t.corner() !== null;
+  for (const id of ["btn-edge-radius", "btn-edge-chamfer"]) {
+    const b = $<HTMLButtonElement>(id);
+    // leuchtet auf, sobald zwei Linien mit gemeinsamer Ecke gewählt sind
+    b.classList.toggle("rb-hot", ok);
+    b.setAttribute("aria-pressed", String(currentTool === "edges" && edgeType === (id === "btn-edge-radius" ? "radius" : "chamfer")));
+  }
+  const box = $("edge-actions");
+  box.hidden = !(ok && edgeType);
+  if (!box.hidden) $("edge-size-label").textContent = edgeType === "radius" ? "Radius" : "Fase (Schenkel)";
+}
+for (const [id, type] of [["btn-edge-radius", "radius"], ["btn-edge-chamfer", "chamfer"]] as const) {
+  $(id).addEventListener("click", () => {
+    // noch keine Linien gewählt: Linien-Wahl starten, die Art merken
+    if (currentTool !== "edges") setTool("edges");
+    edgeType = type;
+    updateEdgeOps();
+    if ((tools.edges as EdgeCornerTool).corner()) setTimeout(() => $<HTMLInputElement>("edge-size").focus(), 0);
+  });
+}
+function applyEdge(): void {
+  if (!edgeType) return;
+  const inp = $<HTMLInputElement>("edge-size");
+  const r = parseLength(inp.value, unit);
+  if (!r.ok || r.mm <= 0) { toast(r.ok ? "Das Maß muss größer als 0 sein." : r.error, "error"); inp.focus(); return; }
+  if ((tools.edges as EdgeCornerTool).apply(edgeType, r.mm)) { inp.value = ""; edgeType = null; updateEdgeOps(); }
+}
+$("edge-apply").addEventListener("click", applyEdge);
+$<HTMLInputElement>("edge-size").addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); applyEdge(); } });
+
 /* Kontur: nächsten Punkt über Länge und Winkel setzen */
 function contourAddTyped(): void {
   const lenIn = $<HTMLInputElement>("ct-len"), angIn = $<HTMLInputElement>("ct-ang");
@@ -605,4 +643,4 @@ window.addEventListener("keydown", (ev) => {
 }, true);
 
 // Für automatische Tests zugänglich (nur Zustand im Browser, nichts wird gesendet)
-(window as unknown as { __app: unknown }).__app = { canvas, editor, setTool, panel, sheetDialog, get ws3d() { return ws3d; } };
+(window as unknown as { __app: unknown }).__app = { canvas, editor, setTool, tools, panel, sheetDialog, get ws3d() { return ws3d; } };

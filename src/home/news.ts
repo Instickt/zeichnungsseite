@@ -16,6 +16,16 @@ export interface NewsItem {
 export const NEWS: NewsItem[] = [
   {
     date: "2026-12-15",
+    area: "3D-CAD",
+    title: "Radius oder Fase aus zwei Linien",
+    text: "Zwei Linien anklicken, die sich in einer Ecke treffen, zum Beispiel links und unten beim Rechteck. Oben leuchten dann „Radius“ und „Fase“ auf. Maß eintragen, fertig. Im 3D wird das Teil gleich mit dieser Kante extrudiert, in 2D steht sie auf der Zeichnung.",
+    image: "./news/ecke-radius-fase.webp",
+    imageAlt: "3D-Teil mit verrundeter und gefaster Ecke",
+    href: "./zeichnen.html#3d",
+    linkText: "Zum 3D-CAD",
+  },
+  {
+    date: "2026-12-15",
     area: "2D-Zeichnung",
     title: "Konturen mit Länge und Winkel zeichnen",
     text: "Beim Zeichnen einer Kontur trägst du für den nächsten Eckpunkt einfach Länge und Winkel ein (0° = nach rechts, 90° = nach oben). Der aktuelle Winkel steht dabei am Mauszeiger. Das geht in der 2D-Zeichnung und in der 3D-Skizze.",

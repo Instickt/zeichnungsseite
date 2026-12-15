@@ -16,7 +16,7 @@ import {
 import type { FeatureStatus } from "./build";
 import type { MeshCheck } from "./mesh";
 import { STL_QUALITY } from "./mesh";
-import { applyDim, geoOf, hitShape, liveDims, moveShape, segmentDims, shapeDims, type DimField, type DimItem, type UV } from "./sketchDims";
+import { applyDim, cornerOutline, geoOf, hitShape, liveDims, moveShape, segmentDims, shapeDims, type DimField, type DimItem, type UV } from "./sketchDims";
 import { openDimInput, renderDimItems } from "../dimsSvg";
 import { VIEW_LABEL, Viewer3D, type DisplayMode, type EdgeData, type MeshData, type ViewName } from "./viewer";
 import { loadBrand } from "../branding";
@@ -83,7 +83,10 @@ export class Workspace3D {
   private pickedEdges: { group: number; point: [number, number, number] }[] = [];
   private pickedFace: { id: number; point: [number, number, number]; normal: [number, number, number] } | null = null;
   /** Zeichenwerkzeug in der Flächenskizze */
-  private sketchTool: "rect" | "circle" | "poly" | null = null;
+  private sketchTool: "rect" | "circle" | "poly" | "edges" | null = null;
+  /** „Linien wählen“: gewählte Kanten eines Skizzenelements (für Radius/Fase an deren Ecke) */
+  private skEdges: { fid: string; sid: string; edges: number[] } | null = null;
+  private skEdgeOp: "radius" | "chamfer" | null = null;
   /** zuletzt angetippter Punkt in Flächenkoordinaten (Hilfe beim Zeichnen) */
   private sketchHint: { face: SketchFace; u: number; v: number } | null = null;
   /** Skizze direkt auf dem Bauteil (Ebene über der 3D-Ansicht) */
@@ -469,12 +472,22 @@ export class Workspace3D {
         return inp;
       };
       const del = h("button", { type: "button", class: "w3-x", title: `Punkt ${j + 1} löschen`, "aria-label": `Punkt ${j + 1} löschen`, text: "×" });
-      del.addEventListener("click", () => upd(`Punkt ${j + 1} löschen`, (q) => { q.pts?.splice(j, 1); if ((q.pts?.length ?? 0) < 3) q.closed = false; }));
+      del.addEventListener("click", () => upd(`Punkt ${j + 1} löschen`, (q) => { q.pts?.splice(j, 1); q.corners?.splice(j, 1); if ((q.pts?.length ?? 0) < 3) q.closed = false; }));
       list.append(h("div", { class: "w3-polypt" }, h("span", { text: `P${j + 1}` }), num("x"), num("y"), del));
+      // Radius/Fase an diesem Eckpunkt (aus „Linien wählen“): Maß ändern oder entfernen
+      const k = sh.corners?.[j];
+      if (k) {
+        const ki = h("input", { id: `w3-sk${idx}-c${j}`, value: k.size, inputmode: "decimal", autocomplete: "off", "aria-label": `P${j + 1} ${k.type === "radius" ? "Radius" : "Fase"}` });
+        ki.addEventListener("change", () => upd(`P${j + 1} ${k.type === "radius" ? "Radius" : "Fase"} = ${ki.value}`, (q) => { const c = q.corners?.[j]; if (c) c.size = ki.value; }));
+        ki.addEventListener("keydown", (e) => e.key === "Enter" && ki.dispatchEvent(new Event("change")));
+        const kx = h("button", { type: "button", class: "w3-x", title: "Ecke wieder scharf", "aria-label": `P${j + 1}: ${k.type === "radius" ? "Radius" : "Fase"} entfernen`, text: "×" });
+        kx.addEventListener("click", () => upd(`P${j + 1}: Ecke scharf`, (q) => { if (q.corners) q.corners[j] = null; }));
+        list.append(h("div", { class: "w3-polypt w3-polycorner" }, h("span", { text: "" }), h("span", { class: "w3-corner-lab", text: k.type === "radius" ? "Radius" : "Fase" }), ki, kx));
+      }
     });
     out.push(h("div", { class: "w3-polyhead" }, h("span", { text: "" }), h("span", { text: "x (mm)" }), h("span", { text: "y (mm)" }), h("span", { text: "" })), list);
     const add = h("button", { type: "button", id: `w3-sk${idx}-addpt`, text: "+ Punkt" });
-    add.addEventListener("click", () => upd("Punkt hinzufügen", (q) => { q.pts = [...(q.pts ?? []), { x: "", y: "" }]; }));
+    add.addEventListener("click", () => upd("Punkt hinzufügen", (q) => { q.pts = [...(q.pts ?? []), { x: "", y: "" }]; if (q.corners) q.corners = [...q.corners, null]; }));
     const acts = h("div", { class: "edge-actions" }, add);
     if (!sh.closed) {
       const cl = h("button", { type: "button", class: "btn-create", id: `w3-sk${idx}-close`, text: "Kontur schließen" });
@@ -508,6 +521,75 @@ export class Workspace3D {
   private skIn: { start: { u: number; v: number } | null; px: { x: number; y: number } | null; cursor: { u: number; v: number } | null } = { start: null, px: null, cursor: null };
   private polyAsk = Object.assign(h("div", { class: "w3-polyask", id: "w3-polyask", role: "alertdialog", "aria-modal": "true" }), { hidden: true });
 
+  /** Ecken eines Rechtecks bzw. einer geschlossenen Kontur (Zahlen), Kante i = Punkt i → i+1. */
+  private skPolyPts(sh: SketchShape): UV[] | null {
+    const vals = this.last?.paramValues ?? {};
+    const val = (e: string) => { try { return evalExpr(e, vals); } catch { return NaN; } };
+    const g = geoOf(sh, val);
+    if (!g) return null;
+    if (g.kind === "rect") return [{ u: g.x0, v: g.y0 }, { u: g.x1, v: g.y0 }, { u: g.x1, v: g.y1 }, { u: g.x0, v: g.y1 }];
+    if (g.kind === "poly" && g.closed) return g.pts;
+    return null;
+  }
+  private pickSkEdge(f: SketchFeature, p: UV): void {
+    const tol = Math.max(0.5, 8 * this.skUnitPx);
+    let best: { sid: string; e: number; d: number } | null = null;
+    for (const sh of f.shapes) {
+      const pts = this.skPolyPts(sh);
+      if (!pts) continue;
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i], b = pts[(i + 1) % pts.length];
+        const dx = b.u - a.u, dy = b.v - a.v, L = dx * dx + dy * dy;
+        const t = L ? Math.max(0, Math.min(1, ((p.u - a.u) * dx + (p.v - a.v) * dy) / L)) : 0;
+        const d = Math.hypot(p.u - (a.u + t * dx), p.v - (a.v + t * dy));
+        if (d <= tol && (!best || d < best.d)) best = { sid: sh.id, e: i, d };
+      }
+    }
+    if (!best) this.skEdges = null;
+    else {
+      const cur = this.skEdges && this.skEdges.fid === f.id && this.skEdges.sid === best.sid ? this.skEdges.edges : [];
+      const k = cur.indexOf(best.e);
+      const edges = k >= 0 ? cur.filter((x) => x !== best!.e) : [...cur, best.e].slice(-2);
+      this.skEdges = { fid: f.id, sid: best.sid, edges };
+    }
+    this.skEdgeOp = null;
+    this.render();
+  }
+  /** Gemeinsame Ecke der zwei gewählten Linien. */
+  private skCorner(f: SketchFeature): { sid: string; index: number } | null {
+    const e = this.skEdges;
+    if (!e || e.fid !== f.id || e.edges.length !== 2) return null;
+    const sh = f.shapes.find((x) => x.id === e.sid);
+    const pts = sh && this.skPolyPts(sh);
+    if (!pts) return null;
+    const n = pts.length, [a, b] = e.edges;
+    if ((a + 1) % n === b) return { sid: e.sid, index: b };
+    if ((b + 1) % n === a) return { sid: e.sid, index: a };
+    return null;
+  }
+  private applySkCorner(f: SketchFeature, raw: string): void {
+    const c = this.skCorner(f), op = this.skEdgeOp;
+    const size = Number(raw.trim().replace(",", "."));
+    if (!c || !op) return;
+    if (!(size > 0)) { this.env.toast("Bitte ein Maß größer als 0 in mm eintragen."); return; }
+    const sh = f.shapes.find((x) => x.id === c.sid)!;
+    const pts = this.skPolyPts(sh)!;
+    if (sh.kind === "rect" && sh.r.trim() && Number(sh.r.replace(",", ".")) > 0) { this.env.toast("Dieses Rechteck hat schon einen Eckenradius für alle Ecken. Bitte den Eckenradius auf 0 setzen, dann einzelne Ecken wählen."); return; }
+    const str = (n: number) => String(Math.round(n * 1000) / 1000).replace(".", ",");
+    this.skEdges = null; this.skEdgeOp = null;
+    this.change(`${f.name}: Ecke ${c.index + 1} ${op === "radius" ? "Radius" : "Fase"} ${str(size)}`, (mm) => {
+      const ff = mm.features.find((x) => x.id === f.id) as SketchFeature;
+      const q = ff.shapes.find((x) => x.id === c.sid)!;
+      if (q.kind === "rect") {
+        // Rechteck wird zur Kontur mit denselben Ecken, damit einzelne Ecken Radius/Fase bekommen können
+        q.kind = "poly"; q.pts = pts.map((p) => ({ x: str(p.u), y: str(p.v) })); q.closed = true; q.x = ""; q.y = ""; q.w = ""; q.h = ""; q.r = "0";
+      }
+      const arr = (q.pts ?? []).map((_, k) => q.corners?.[k] ?? null);
+      arr[c.index] = { type: op, size: str(size) };
+      q.corners = arr;
+    });
+  }
+
   /** Skizzenelemente und Entwurf als SVG (Koordinaten u, −v). */
   private drawShapes(g: Element, f: SketchFeature, el: (tag: string, a: Record<string, string | number>) => Element, extra: Record<string, string | number>, span: number): void {
     const vals = this.last?.paramValues ?? {};
@@ -520,10 +602,20 @@ export class Workspace3D {
       if (sh.kind === "circle") { const d = val(sh.d); if ([x, y, d].every(Number.isFinite) && d > 0) g.append(el("circle", { cx: x, cy: -y, r: d / 2, class: `w3-skshape-svg${sel}`, ...common })); }
       else if (sh.kind === "poly") {
         const pts = (sh.pts ?? []).map((q) => [val(q.x), val(q.y)]).filter((q) => q.every(Number.isFinite));
-        if (pts.length >= 2) g.append(el(sh.closed ? "polygon" : "polyline", { points: pts.map((q) => `${q[0]},${-q[1]}`).join(" "), class: `${sh.closed ? "w3-skshape-svg" : "w3-skshape-open"}${sel}`, "data-poly": sh.id, ...common }));
+        const outl = sh.closed && sh.corners?.some(Boolean) && pts.length === (sh.pts ?? []).length ? cornerOutline(pts as [number, number][], (sh.corners ?? []).map((k) => (k ? { type: k.type, size: val(k.size) } : null))) : pts;
+        if (pts.length >= 2) g.append(el(sh.closed ? "polygon" : "polyline", { points: outl.map((q) => `${q[0]},${-q[1]}`).join(" "), class: `${sh.closed ? "w3-skshape-svg" : "w3-skshape-open"}${sel}`, "data-poly": sh.id, ...common }));
       }
       else { const w = val(sh.w), hh = val(sh.h), r = Number.isFinite(val(sh.r)) ? val(sh.r) : 0; if ([x, y, w, hh].every(Number.isFinite) && w > 0 && hh > 0) g.append(el("rect", { x: x - w / 2, y: -y - hh / 2, width: w, height: hh, rx: r, class: `w3-skshape-svg${sel}`, ...common })); }
     });
+    // gewählte Linien („Linien wählen“) und ihre gemeinsame Ecke
+    const se = this.skEdges;
+    if (se && se.fid === f.id) {
+      const sh = f.shapes.find((x) => x.id === se.sid);
+      const pts = sh && this.skPolyPts(sh);
+      if (pts) for (const e of se.edges) { const a = pts[e], b = pts[(e + 1) % pts.length]; g.append(el("line", { x1: a.u, y1: -a.v, x2: b.u, y2: -b.v, class: "w3-skedge-picked", ...extra })); }
+      const c = this.skCorner(f);
+      if (c && pts) g.append(el("circle", { cx: pts[c.index].u, cy: -pts[c.index].v, r: span * 0.02, class: "w3-skedge-corner" }));
+    }
     const d = this.polyDraft;
     if (d && d.fid === f.id && d.pts.length) {
       const pts = [...d.pts, ...(this.skIn.cursor ? [this.skIn.cursor] : [])];
@@ -535,10 +627,27 @@ export class Workspace3D {
   /** Werkzeugknöpfe + Hinweise (Rechteck, Kreis, Kontur). */
   private toolButtons(f: SketchFeature): HTMLElement[] {
     const out: HTMLElement[] = [];
-    for (const [t, label] of [["rect", "Rechteck ziehen"], ["circle", "Kreis ziehen"], ["poly", "Kontur"]] as const) {
-      const b = h("button", { type: "button", id: `w3-sk-${t}`, "aria-pressed": String(this.sketchTool === t), text: label, title: t === "poly" ? "Kontur Punkt für Punkt anklicken; zum Schließen auf den ersten Punkt klicken" : "" });
-      b.addEventListener("click", () => this.guardDraft(() => { this.sketchTool = t; this.render(); }));
+    for (const [t, label] of [["rect", "Rechteck ziehen"], ["circle", "Kreis ziehen"], ["poly", "Kontur"], ["edges", "Linien wählen"]] as const) {
+      const b = h("button", { type: "button", id: `w3-sk-${t}`, "aria-pressed": String(this.sketchTool === t), text: label, title: t === "poly" ? "Kontur Punkt für Punkt anklicken; zum Schließen auf den ersten Punkt klicken" : t === "edges" ? "Zwei Linien anklicken, die sich in einer Ecke treffen – dann Radius oder Fase" : "" });
+      b.addEventListener("click", () => this.guardDraft(() => { this.sketchTool = t; this.skEdges = null; this.skEdgeOp = null; this.render(); }));
       out.push(b);
+    }
+    if (this.sketchTool === "edges") {
+      const ok = this.skCorner(f) !== null;
+      for (const [op, label] of [["radius", "Radius"], ["chamfer", "Fase"]] as const) {
+        const b = h("button", { type: "button", id: `w3-edge-${op}`, class: ok ? "rb-hot" : "", "aria-pressed": String(this.skEdgeOp === op), text: label }) as HTMLButtonElement;
+        b.disabled = !ok;
+        b.addEventListener("click", () => { this.skEdgeOp = op; this.render(); setTimeout(() => document.getElementById("w3-edge-size")?.focus(), 0); });
+        out.push(b);
+      }
+      if (ok && this.skEdgeOp) {
+        const inp = h("input", { id: "w3-edge-size", type: "text", inputmode: "decimal", autocomplete: "off", placeholder: this.skEdgeOp === "radius" ? "Radius mm" : "Fase mm", "aria-label": this.skEdgeOp === "radius" ? "Radius in mm" : "Fase in mm" }) as HTMLInputElement;
+        const go = h("button", { type: "button", class: "btn-create", id: "w3-edge-apply", text: "Setzen" });
+        const run = () => this.applySkCorner(f, inp.value);
+        go.addEventListener("click", run);
+        inp.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); run(); } });
+        out.push(h("span", { class: "w3-poly-entry" }, inp, go));
+      }
     }
     const d = this.polyDraft;
     if (d && d.fid === f.id) {
@@ -576,6 +685,10 @@ export class Workspace3D {
   private toolHelp(f: SketchFeature): string {
     const d = this.polyDraft;
     if (this.sketchTool === "poly") return d && d.fid === f.id ? `Kontur: ${d.pts.length} ${d.pts.length === 1 ? "Punkt" : "Punkte"} – weitere Punkte anklicken, zum Schließen auf den ersten Punkt (gelb) klicken` : "Kontur: Eckpunkte nacheinander anklicken (Raster 1 mm). Nur geschlossene Konturen ergeben einen Körper.";
+    if (this.sketchTool === "edges") {
+      const n = this.skEdges?.fid === f.id ? this.skEdges.edges.length : 0;
+      return n < 2 ? `Linien wählen: ${n === 0 ? "zwei Linien" : "die zweite Linie"} anklicken, die sich in einer Ecke treffen.` : this.skCorner(f) ? "Ecke gewählt: „Radius“ oder „Fase“ wählen und das Maß eintragen. Beim Extrudieren entsteht die Kante gleich mit." : "Die beiden Linien treffen sich nicht in einer Ecke. Bitte zwei benachbarte Linien wählen.";
+    }
     if (this.sketchTool === "rect") return "Rechteck: von Ecke zu Ecke ziehen (Raster 1 mm). Maße danach genau eintragen.";
     if (this.sketchTool === "circle") return "Kreis: von der Mitte nach außen ziehen (Raster 1 mm). Maße danach genau eintragen.";
     return "Werkzeug wählen (Rechteck, Kreis oder Kontur) – je Wahl wird ein Element gezeichnet. Oder ein Element mit Maßen anlegen.";
@@ -627,6 +740,7 @@ export class Workspace3D {
   /** Zeiger gedrückt (Skizzenkoordinaten p, Bildschirm px). */
   /** Zeiger gedrückt. Ohne Werkzeug: Element anklicken (Maße zeigen) und mit gedrückter Taste verschieben. Liefert true, wenn der Zeiger weiter verfolgt werden soll. */
   private skDown(f: SketchFeature, p: { u: number; v: number }, px: { x: number; y: number }, root: ParentNode): boolean {
+    if (this.sketchTool === "edges") { this.pickSkEdge(f, p); return false; }
     if (!this.sketchTool) {
       const vals = this.last?.paramValues ?? {};
       const val = (e: string) => { try { return evalExpr(e, vals); } catch { return NaN; } };

@@ -99,6 +99,8 @@
             <button type="button" class="rb plate-only" data-tool="slot" data-icon="slot" title="Nut mit runden Enden, durchgehend oder mit Tiefe (N)">Nut</button>
             <button type="button" class="rb plate-only" data-tool="step" data-icon="step" title="Absatz: Stufe über eine ganze Kante, dünnere Stelle (A)">Absatz</button>
             <button type="button" class="rb plate-only" data-tool="notch" data-icon="notch" title="Offene Nut vom Rand (O)">Offene Nut</button>
+            <button type="button" class="rb plate-only edge-op" id="btn-edge-radius" data-icon="fillet" title="Radius: zwei Linien anklicken, die sich in einer Ecke treffen, dann Maß eintragen">Radius</button>
+            <button type="button" class="rb plate-only edge-op" id="btn-edge-chamfer" data-icon="chamfer" title="Fase: zwei Linien anklicken, die sich in einer Ecke treffen, dann Maß eintragen">Fase</button>
           </div>
           <span class="bkb-label">Bearbeitungen</span>
         </div>
@@ -254,6 +256,10 @@
       </div></div>
       <div class="hintbar" role="status">
         <span id="hint"></span>
+        <span class="hint-actions" id="edge-actions" hidden>
+          <label for="edge-size" id="edge-size-label">Maß</label><input id="edge-size" type="text" inputmode="decimal" autocomplete="off" placeholder="z. B. 5" />
+          <button type="button" id="edge-apply" class="primary">Setzen</button>
+        </span>
         <span class="hint-actions" id="contour-actions" hidden>
           <span class="ct-entry" title="Nächsten Eckpunkt genau setzen: Länge und Winkel (0° = nach rechts, 90° = nach oben)">
             <label for="ct-len">Länge</label><input id="ct-len" type="text" inputmode="decimal" autocomplete="off" placeholder="z. B. 50" />
