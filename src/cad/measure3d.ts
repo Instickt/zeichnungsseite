@@ -47,7 +47,7 @@ export function lineAngle(a: V, b: V): number {
 export function measureInfo(shape: any, entities: MeasureEntity[], oc: any, dist: (a: unknown, b: unknown) => number, surf: (s: unknown) => { area: number; centerOfMass: V; delete?: () => void }): MeasureResult {
   const find = (e: MeasureEntity) => (e.kind === "edge" ? shape.edges : shape.faces).find((x: any) => x.hashCode === e.id) ?? null;
   const objs = entities.map(find);
-  const items = objs.map((o, i) => (o ? describe(o, entities[i].kind, oc, surf) : null));
+  const items = objs.map((o, i) => (o ? describe(o, entities[i].kind, oc, surf, shape) : null));
   const pair: [string, string][] = [];
   if (objs.length === 2 && objs[0] && objs[1] && items[0] && items[1]) {
     const [a, b] = items as EntityInfo[];
@@ -77,7 +77,7 @@ export function measureInfo(shape: any, entities: MeasureEntity[], oc: any, dist
   return { items, pair };
 }
 
-function describe(o: any, kind: "edge" | "face", oc: any, surf: (s: unknown) => { area: number; centerOfMass: V; delete?: () => void }): EntityInfo {
+function describe(o: any, kind: "edge" | "face", oc: any, surf: (s: unknown) => { area: number; centerOfMass: V; delete?: () => void }, shape?: any): EntityInfo {
   if (kind === "edge") {
     const g = o.geomType as string;
     const L = o.length as number;
@@ -118,9 +118,25 @@ function describe(o: any, kind: "edge" | "face", oc: any, surf: (s: unknown) => 
     const ax = cy.Axis(), d = ax.Direction(), l = ax.Location();
     const axis: V = unit([d.X(), d.Y(), d.Z()]), p0: V = [l.X(), l.Y(), l.Z()];
     cy.delete?.(); ad.delete?.();
-    let t0 = Infinity, t1 = -Infinity;
-    for (const e of o.edges) for (const q of [e.startPoint, e.endPoint]) { const t = dot(sub(v3(q), p0), axis); t0 = Math.min(t0, t); t1 = Math.max(t1, t); }
-    const full = t1 > t0 && area >= 0.99 * 2 * Math.PI * r * (t1 - t0);
+    const range = (fc: any) => { let a = Infinity, b = -Infinity; for (const e of fc.edges) for (const q of [e.startPoint, e.endPoint]) { const t = dot(sub(v3(q), p0), axis); a = Math.min(a, t); b = Math.max(b, t); } return [a, b]; };
+    let [t0, t1] = range(o);
+    // Ein runder Körper besteht oft aus zwei halben Zylinderflächen: alle Flächen mit gleicher Achse, gleichem Radius
+    // und gleichem Bereich zusammenzählen – zusammen ergeben sie die ganze Mantelfläche.
+    let total = area;
+    for (const fc of shape?.faces ?? []) {
+      if (fc === o || fc.hashCode === o.hashCode || fc.geomType !== "CYLINDRE") continue;
+      const a2 = new oc.BRepAdaptor_Surface(fc.wrapped, false), c2 = a2.Cylinder();
+      const r2 = c2.Radius() as number, x2 = c2.Axis(), d2 = x2.Direction(), l2 = x2.Location();
+      const dir2: V = unit([d2.X(), d2.Y(), d2.Z()]), q2: V = [l2.X(), l2.Y(), l2.Z()];
+      c2.delete?.(); a2.delete?.();
+      if (Math.abs(r2 - r) > 1e-6 || Math.abs(Math.abs(dot(dir2, axis)) - 1) > 1e-6) continue;
+      const w = sub(q2, p0), al = dot(w, axis);
+      if (len(sub(w, [axis[0] * al, axis[1] * al, axis[2] * al])) > 1e-6) continue;
+      const [b0, b1] = range(fc);
+      if (Math.abs(b0 - t0) > 1e-6 || Math.abs(b1 - t1) > 1e-6) continue;
+      const sp2 = surf(fc); total += sp2.area; sp2.delete?.();
+    }
+    const full = t1 > t0 && total >= 0.99 * 2 * Math.PI * r * (t1 - t0);
     return { kind, type: "Zylinderfläche (Bohrung/Rundung)", full, role: "axis", dir: axis, point: p0, radius: r, internal: o.orientation === "backward", lines: [["Radius", `R ${f(r)} mm`], ["Durchmesser", `Ø ${f(2 * r)} mm`], ["Fläche", `${f(area, 2)} mm²`], ["Achse", dirName(axis)], ["Punkt auf der Achse", pt(p0)]] };
   }
   const names: Record<string, string> = { CONE: "Kegelfläche (Senkung/Fase)", SPHERE: "Kugelfläche", TORUS: "Torusfläche (Verrundung)", BSPLINE_SURFACE: "Freiformfläche", REVOLUTION_SURFACE: "Drehfläche", EXTRUSION_SURFACE: "Prismenfläche" };

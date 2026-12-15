@@ -461,6 +461,8 @@ export function buildModel(m: Model3D, spec: BaseSpec, builtin: Record<string, n
         const b = buildBase(spec, f, pr.values, warnings);
         warnings.unshift(...baseWarnings);
         shape = b.shape; zTop = b.zTop; zBottom = b.zBottom;
+        // geteilte Flächen zusammenfassen (z. B. Kreis: zwei halbe Mantelflächen → eine durchgehende)
+        try { const u = shape.simplify(); if (isValidSolid(u)) shape = u; } catch { /* Form bleibt wie sie ist */ }
         baseBox = shape.boundingBox.bounds as Box3;
       } else {
         if (!shape) throw new Error("Kein Grundkörper vorhanden");
@@ -615,8 +617,11 @@ function findCylinder(shape: Shape3D, ax: { p: [number, number, number]; dir: [n
  * Schraubenlinie gezogen, auf den Bereich [a, b] gekürzt und aus dem Körper geschnitten.
  * Außen: Rille zwischen den Zähnen (Kern d3, Zahnspitze P/8 breit). Innen: Rille in der Bohrungswand bis zum Nenndurchmesser.
  */
-function threadOn(shape: Shape3D, d: number, P: number, R: number, internal: boolean, p: [number, number, number], dir: [number, number, number], a: number, b: number): Shape3D {
+function threadOn(shape0: Shape3D, d: number, P: number, R: number, internal: boolean, p: [number, number, number], dir: [number, number, number], a: number, b: number): Shape3D {
   const len = b - a;
+  // geteilte Flächen (z. B. zwei halbe Mantelflächen eines Kreises) zusammenfassen – sonst scheitert der Schnitt
+  let shape = shape0;
+  try { shape = shape0.simplify(); } catch { shape = shape0; }
   const H = (Math.sqrt(3) / 2) * P, tan30 = Math.tan(Math.PI / 6);
   const rMaj = d / 2;
   let rIn: number, rOut: number, half: (rx: number) => number;
@@ -636,6 +641,16 @@ function threadOn(shape: Shape3D, d: number, P: number, R: number, internal: boo
   for (let k = 0, n = 400; k < n; k++) { const rr = lo + ((k + 0.5) * (hi - lo)) / n; perMm += 2 * Math.PI * rr * 2 * half(rr) * ((hi - lo) / n); }
   const expected = (perMm / P) * len;
   const v0 = measureShapeVolumeProperties(shape).volume;
+  // lokale z-Achse auf die Zylinderachse drehen und an den Anfang des Bereichs schieben
+  const place = (s0: Shape3D): Shape3D => {
+    let g = s0;
+    const c = dir[2];
+    if (c < 1 - 1e-12) {
+      if (c < -1 + 1e-12) g = g.rotate(180, [0, 0, 0], [1, 0, 0]);
+      else g = g.rotate((Math.acos(c) * 180) / Math.PI, [0, 0, 0], [-dir[1], dir[0], 0]);
+    }
+    return g.translate(p[0] + dir[0] * a, p[1] + dir[1] * a, p[2] + dir[2] * a);
+  };
   // Der Boolesche Schnitt mit Schraubenflächen scheitert im CAD-Kern manchmal still – je nach Lage des Anfangs der
   // Schraubenlinie. Darum mehrere Lagen versuchen und das Ergebnis am Sollvolumen prüfen.
   for (const phi of [0, 0.3, 0.5, 0.7, 0.15]) {
@@ -644,14 +659,7 @@ function threadOn(shape: Shape3D, d: number, P: number, R: number, internal: boo
     const wire = assembleWire(pts.map((q, i) => makeLine(q, pts[(i + 1) % pts.length])));
     const helix = makeHelix(P, len - z0 + P, rIn, [0, 0, z0], [0, 0, 1]);
     let groove = genericSweep(wire, helix, { frenet: true }) as Shape3D;
-    groove = groove.intersect(makeCylinder(rOut + 1, len, [0, 0, 0], [0, 0, 1]));
-    // lokale z-Achse auf die Zylinderachse drehen und an den Anfang des Bereichs schieben
-    const c = dir[2];
-    if (c < 1 - 1e-12) {
-      if (c < -1 + 1e-12) groove = groove.rotate(180, [0, 0, 0], [1, 0, 0]);
-      else groove = groove.rotate((Math.acos(c) * 180) / Math.PI, [0, 0, 0], [-dir[1], dir[0], 0]);
-    }
-    groove = groove.translate(p[0] + dir[0] * a, p[1] + dir[1] * a, p[2] + dir[2] * a);
+    groove = place(groove.intersect(makeCylinder(rOut + 1, len, [0, 0, 0], [0, 0, 1])));
     try {
       const out = shape.cut(groove);
       const removed = v0 - measureShapeVolumeProperties(out).volume;
