@@ -33,7 +33,7 @@ export interface Ws3DEnv {
 }
 
 interface Props { volume: number; area: number; center: [number, number, number]; bbox: [[number, number, number], [number, number, number]]; valid: boolean; faces: number; edgesCount: number }
-interface BuildReply { baseBox: Box3 | null; status: FeatureStatus[]; paramValues: Record<string, number>; paramErrors: Record<string, string>; mesh: MeshData | null; edges: EdgeData | null; props: Props | null; ms: number }
+interface BuildReply { featureFaces?: Record<string, number[]>; baseBox: Box3 | null; status: FeatureStatus[]; paramValues: Record<string, number>; paramErrors: Record<string, string>; mesh: MeshData | null; edges: EdgeData | null; props: Props | null; ms: number }
 
 const fmt = (n: number, d = 2) => (Math.round(n * 10 ** d) / 10 ** d).toLocaleString("de-DE", { maximumFractionDigits: d });
 export const DISPLAY_MODES: { id: DisplayMode; label: string }[] = [
@@ -557,6 +557,9 @@ export class Workspace3D {
 
   render(): void {
     this.renderTree();
+    // gewählter Schritt im Konstruktionsbaum: seine Flächen am Teil leicht hervorheben
+    const fid = this.model && !this.measure.on && this.model.features.some((f) => f.id === this.selected) ? this.selected as string : null;
+    this.viewer?.markFeature(fid ? this.last?.featureFaces?.[fid] ?? [] : []);
     this.renderParams();
     this.renderProps();
     this.renderInfo();

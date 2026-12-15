@@ -143,6 +143,17 @@ describe("Testbauteil 4 – Gehäuse", () => {
     const inner = (144 * 94 - (4 - Math.PI) * 25) * 57;
     expect(v).toBeGreaterThan(outer - inner - 2 * Math.PI * 25 * 3 - 200);
     expect(v).toBeLessThan(outer - inner + 200);
+    // Konstruktionsbaum: jede Fläche gehört genau einem Schritt; Bohrungen bekommen ihre Zylinderfläche
+    const ff = r.featureFaces;
+    const all = Object.values(ff).flat();
+    expect(all.length).toBe(r.shape!.faces.length);
+    expect(new Set(all).size).toBe(all.length);
+    const facesOf = (id: string) => r.shape!.faces.filter((f: any) => (ff[id] ?? []).includes(f.hashCode));
+    expect(facesOf(h1.id).some((f: any) => f.geomType === "CYLINDRE")).toBe(true);
+    expect(facesOf(h2.id).some((f: any) => f.geomType === "CYLINDRE")).toBe(true);
+    expect(facesOf(fil.id).length).toBeGreaterThanOrEqual(4);
+    expect(facesOf(sh.id).length).toBeGreaterThanOrEqual(5);
+    expect(facesOf(m.features[0].id).length).toBeGreaterThanOrEqual(5);
     // ohne die beiden Bohrungen: Unterschied = zwei Zylinder durch die 3-mm-Wand
     const m2 = { ...m, features: m.features.slice(0, 3) };
     const v2 = vol(run(p, m2));

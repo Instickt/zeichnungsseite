@@ -5,7 +5,7 @@
  * Alle Körper sind exakte B-Rep-Volumen (Ebenen, Zylinder, Kegel, Tori); Dreiecksnetze entstehen
  * erst für Anzeige und STL-Export.
  */
-import { EdgeFinder, Plane, draw, drawCircle, drawRoundedRectangle, makeBox, makeCylinder, type Drawing, type Shape3D } from "replicad";
+import { EdgeFinder, Plane, draw, getOC, drawCircle, drawRoundedRectangle, makeBox, makeCylinder, type Drawing, type Shape3D } from "replicad";
 import type { BaseSpec, HoleSpec } from "./base";
 import { EDGE_SET_LABEL, ExprError, evalExpr, evalParameters, faceFrame, resolveEdgeRef, SKETCH_FACE_LABEL, type Feature3D, type Model3D, type SketchFeature } from "./model3d";
 
@@ -20,6 +20,39 @@ export interface BuildResult {
   zTop: number; zBottom: number;
   /** Hüllquader des Grundkörpers (Bezug für Skizzenflächen) */
   baseBox: Box3 | null;
+  /** je Schritt die Flächen des fertigen Körpers, die dieser Schritt erzeugt hat (Flächen-IDs = hashCode) */
+  featureFaces: Record<string, number[]>;
+}
+
+/**
+ * Geometrische Kennung einer Fläche: Ebene = Normale + Abstand, Zylinder = Achse + Radius.
+ * Bleibt gleich, wenn ein späterer Schritt die Fläche nur beschneidet (z. B. Bohrung in der Oberseite).
+ * Andere Flächenarten: eigene Kennung (hashCode).
+ */
+function faceSig(face: any, oc: any): string {
+  const r = (x: number) => (Math.round(x * 1e4) / 1e4 + 0).toFixed(4);
+  const canon = (d: [number, number, number]): [number, number, number] => {
+    const k = [0, 1, 2].find((i) => Math.abs(d[i]) > 1e-9) ?? 0;
+    return d[k] < 0 ? [-d[0], -d[1], -d[2]] : d;
+  };
+  try {
+    const g = face.geomType as string;
+    if (g === "PLANE" || g === "CYLINDRE") {
+      const a = new oc.BRepAdaptor_Surface(face.wrapped, false);
+      try {
+        if (g === "PLANE") {
+          const ax = a.Plane().Axis(); const d = ax.Direction(), q = ax.Location();
+          const n = canon([d.X(), d.Y(), d.Z()]);
+          return `P:${n.map(r).join(",")}:${r(n[0] * q.X() + n[1] * q.Y() + n[2] * q.Z())}`;
+        }
+        const c = a.Cylinder(); const ax = c.Axis(); const d = ax.Direction(), q = ax.Location();
+        const n = canon([d.X(), d.Y(), d.Z()]);
+        const t = n[0] * q.X() + n[1] * q.Y() + n[2] * q.Z();
+        return `C:${n.map(r).join(",")}:${[q.X() - t * n[0], q.Y() - t * n[1], q.Z() - t * n[2]].map(r).join(",")}:${r(c.Radius())}`;
+      } finally { a.delete?.(); }
+    }
+  } catch { /* Kennung über hashCode */ }
+  return `H:${face.hashCode}`;
 }
 
 /** Anzahl der Volumenkörper in einer Form (1 = zusammenhängend). */
@@ -313,6 +346,10 @@ export function buildModel(m: Model3D, spec: BaseSpec, builtin: Record<string, n
   let baseBox: Box3 | null = null;
   const ref = spec.kind === "plate" ? spec.ref : { x: 0, y: 0 };
   const tools = new Map<string, Shape3D>();
+  const stepSigs: { id: string; sigs: Set<string> }[] = [];
+  let oc: any = null;
+  try { oc = getOC(); } catch { oc = null; }
+  const sigsOf = (sh: Shape3D) => new Set<string>((sh as any).faces.map((x: any) => faceSig(x, oc)));
   for (const f of m.features) {
     const warnings: string[] = [];
     let info = "";
@@ -389,11 +426,23 @@ export function buildModel(m: Model3D, spec: BaseSpec, builtin: Record<string, n
         shape = next;
       }
       status.push({ id: f.id, ok: true, message: info, warnings });
+      if (oc && shape) { try { stepSigs.push({ id: f.id, sigs: sigsOf(shape) }); } catch { /* nur Anzeige */ } }
     } catch (e) {
       status.push({ id: f.id, ok: false, message: kernelMessage(e, f), warnings });
     }
   }
-  return { shape, status, paramValues: pr.values, paramErrors: pr.errors, zTop, zBottom, baseBox };
+  // Flächen des fertigen Körpers dem Schritt zuordnen, in dem sie zuerst entstanden sind
+  const featureFaces: Record<string, number[]> = {};
+  if (oc && shape) {
+    try {
+      for (const fc of (shape as any).faces) {
+        const sig = faceSig(fc, oc);
+        const owner = stepSigs.find((st) => st.sigs.has(sig)) ?? stepSigs.at(-1);
+        if (owner) (featureFaces[owner.id] ??= []).push(fc.hashCode);
+      }
+    } catch { /* nur Anzeige */ }
+  }
+  return { shape, status, paramValues: pr.values, paramErrors: pr.errors, zTop, zBottom, baseBox, featureFaces };
 }
 
 /** Radius der Welle über dem Bereich [x, x+w], wenn dort ein einziger Absatz liegt (sonst null). */

@@ -91,6 +91,34 @@ await page.keyboard.press("Escape");
 R.check("Esc beendet Messen", !(await measureOn()));
 R.check("Messen ändert das Modell nicht", await page.evaluate(() => window.__app.editor.project.model3d.features.length) === 2);
 
+// Konstruktionsbaum: gewählter Schritt wird am Teil leicht hervorgehoben
+const mark = () => page.evaluate(() => { const v = window.__app.ws3d.viewer; const o = v.model.getObjectByName("feature-mark"); return { key: v.featureKey, faces: v.featureKey ? v.featureKey.split(",").length : 0, visible: !!o, tris: o ? o.geometry.getIndex().count / 3 : 0 }; });
+await page.click("[data-view3d=iso]");
+await page.click(".w3-node >> nth=1");
+await idle();
+let mk = await mark();
+const holeFaces = await page.evaluate((ids) => ids, mk.key);
+R.check("Baum: „Bohrung“ gewählt – nur die Bohrungsfläche am Teil hervorgehoben", mk.visible && mk.faces >= 1 && mk.faces <= 2, JSON.stringify(mk));
+await page.locator("#w3-view").screenshot({ path: "test-results/step44-baum-bohrung.png" });
+await page.click(".w3-node >> nth=0");
+await idle();
+mk = await mark();
+R.check("Baum: „Grundkörper“ gewählt – seine Flächen hervorgehoben (andere als bei der Bohrung)", mk.visible && mk.faces >= 6 && mk.key !== holeFaces, JSON.stringify({ faces: mk.faces }));
+await page.locator("#w3-view").screenshot({ path: "test-results/step44-baum-grundkoerper.png" });
+await page.click("#btn-3d-measure");
+mk = await mark();
+R.check("Beim Messen keine Baum-Hervorhebung (Messauswahl hat Vorrang)", !mk.visible);
+await page.keyboard.press("Escape");
+// Neuer Schritt: Hervorhebung folgt der Auswahl nach dem Neuberechnen
+await page.click("[data-add3d=chamfer]");
+await idle();
+await page.selectOption("#w3-edges", "top");
+await idle();
+await page.fill("#w3-size", "2"); await page.press("#w3-size", "Enter"); await idle();
+mk = await mark();
+R.check("Neue Fase gewählt: Fasenflächen hervorgehoben", mk.visible && mk.faces >= 4, JSON.stringify({ faces: mk.faces }));
+await page.locator("#w3-view").screenshot({ path: "test-results/step44-baum-fase.png" });
+
 R.check("Keine JS-Fehler", errors.length === 0, errors.join(" | "));
 await browser.close();
 process.exit(R.finish());

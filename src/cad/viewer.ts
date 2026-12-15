@@ -127,6 +127,7 @@ export class Viewer3D {
     this.edgeLines = edges?.lines ?? null;
     this.edgeHighlight = null;
     this.hoverEdge = null; this.hoverFace = null; this.hoverKey = ""; this.faceMarks = [];
+    this.featureMark = null; this.featureKey = "";
     this.selectedEdges = [];
     if (mesh) {
       const g = new THREE.BufferGeometry();
@@ -263,6 +264,32 @@ export class Viewer3D {
       const grp = this.faceGroups.find((g) => g.faceId === id);
       const o = grp ? this.faceOverlay(grp, 0xff9f1c, 0.5) : null;
       if (o) { this.model.add(o); this.faceMarks.push(o); }
+    }
+    this.render();
+  }
+
+  /** Im Konstruktionsbaum gewählter Schritt: seine Flächen leicht hervorheben (eine gemeinsame Einfärbung). */
+  private featureMark: THREE.Mesh | null = null;
+  featureKey = "";
+  markFeature(ids: number[]): void {
+    const key = ids.join(",");
+    if (key === this.featureKey) return;
+    this.featureKey = key;
+    if (this.featureMark) { this.model.remove(this.featureMark); this.featureMark = null; }
+    const grps = ids.map((id) => this.faceGroups.find((g) => g.faceId === id)).filter((g): g is NonNullable<typeof g> => !!g);
+    if (grps.length && this.meshObj) {
+      const all = this.meshObj.geometry.getIndex()!.array as Uint32Array;
+      const idx = new Uint32Array(grps.reduce((n, g) => n + g.count, 0));
+      let o = 0;
+      for (const g of grps) { idx.set(all.subarray(g.start, g.start + g.count), o); o += g.count; }
+      const src = this.meshObj.geometry;
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", src.getAttribute("position"));
+      geo.setAttribute("normal", src.getAttribute("normal"));
+      geo.setIndex(new THREE.BufferAttribute(idx, 1));
+      this.featureMark = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x3d8bfd, transparent: true, opacity: 0.3, depthTest: true, polygonOffset: true, polygonOffsetFactor: -1, clippingPlanes: [this.clip] }));
+      this.featureMark.name = "feature-mark";
+      this.model.add(this.featureMark);
     }
     this.render();
   }
