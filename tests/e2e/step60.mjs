@@ -1,0 +1,75 @@
+// Browser-Prüfung Schritt 60: Text in der 3D-Skizze – setzen, graviert (Ausschneiden) und erhaben (Aufsetzen).
+import { launch, openApp, reporter } from "./helpers.mjs";
+import { mkdirSync } from "node:fs";
+mkdirSync("test-results", { recursive: true });
+const FIX = new URL("./fixtures3d/", import.meta.url).pathname;
+const browser = await launch();
+const R = reporter();
+const { page, errors } = await openApp(browser, { viewport: { width: 1440, height: 900 } });
+const requests = [];
+page.on("request", (r) => { const u = r.url(); if (!u.startsWith("http://localhost") && !u.startsWith("data:") && !u.startsWith("blob:")) requests.push(u); });
+await page.evaluate(() => localStorage.clear());
+await page.reload();
+await page.waitForSelector("svg.drawing-svg");
+const idle = () => page.evaluate(() => window.__app.ws3d.idle());
+const setField = async (sel, value) => { await page.fill(sel, value); await page.press(sel, "Enter"); await idle(); };
+const props = async () => { await idle(); return page.evaluate(() => window.__app.ws3d.last?.props ?? null); };
+const scr = (sel, u, v) => page.evaluate(([sel, u, v]) => { const s = document.querySelector(sel); const p = new DOMPoint(u, -v).matrixTransform(s.getScreenCTM()); return { x: p.x, y: p.y }; }, [sel, u, v]);
+const shapes = () => page.evaluate(() => { const m = window.__app.ws3d.preview ?? window.__app.editor.project.model3d; const f = m.features.find((x) => x.id === window.__app.ws3d.selected) ?? m.features[0]; return JSON.parse(JSON.stringify(f.shapes)); });
+await page.setInputFiles("#file-open", FIX + "grundplatte-3d.zeichnung.json");
+await page.click("#area-3d");
+await page.waitForFunction(() => window.__app.ws3d?.isOpen);
+const V0 = (await props()).volume;
+await page.click("[data-add3d=sketch]");
+await idle();
+await page.click("#w3-sk-text");
+R.check("Text-Werkzeug: Felder für Text und Schrifthöhe", (await page.isVisible("#w3-text-str")) && (await page.isVisible("#w3-text-h")));
+// ohne Höhe: Hinweis, nichts angelegt
+await page.fill("#w3-text-str", "BKB 42");
+let p = await scr("#w3-skg", 30, 40);
+await page.mouse.click(p.x, p.y);
+await idle();
+R.check("Ohne Schrifthöhe: kein Text angelegt", (await shapes()).length === 0);
+await page.fill("#w3-text-h", "10");
+await page.mouse.click(p.x, p.y);
+await idle();
+let s = await shapes();
+R.check("Text angelegt: „BKB 42“, Höhe 10, Grundlinie bei 30/40", s.length === 1 && s[0].kind === "text" && s[0].text === "BKB 42" && s[0].h === "10" && s[0].x === "30" && s[0].y === "40", JSON.stringify(s[0]));
+await page.waitForSelector("#w3-skg path.w3-sktext");
+const bb = await page.evaluate(() => { const b = document.querySelector("#w3-skg path.w3-sktext").getBBox(); return { x: b.x, y: b.y, w: b.width, h: b.height }; });
+R.check("Umriss im Skizzenfeld: Großbuchstaben 10 mm hoch, beginnt bei x 30", Math.abs(bb.h - 10) < 0.6 && Math.abs(bb.x - 30) < 1.5 && Math.abs(-(bb.y + bb.h) - 40) < 0.6, JSON.stringify(bb));
+// Maß Schrifthöhe am Text änderbar
+const dims = await page.evaluate(() => [...document.querySelectorAll("#w3-skdims .dimx")].map((d) => d.getAttribute("data-field")));
+R.check("Maße am Text: Höhe änderbar, Breite nur angezeigt", dims.includes("h") && !dims.includes("w"), JSON.stringify(dims));
+await page.screenshot({ path: "test-results/step60-text-skizze.png" });
+// graviert 1 mm
+await page.selectOption("#w3-operation", "cut");
+await idle();
+await setField("#w3-height", "1");
+const Vcut = (await props()).volume;
+const A = V0 - Vcut;
+R.check("Graviert 1 mm: Volumen nimmt ab (Textfläche)", A > 50 && A < 600, `ΔV ${A.toFixed(2)}`);
+await page.screenshot({ path: "test-results/step60-graviert.png" });
+// erhaben 2 mm
+await page.selectOption("#w3-operation", "add");
+await idle();
+await setField("#w3-height", "2");
+const Vadd = (await props()).volume;
+R.check("Erhaben 2 mm: Volumen nimmt um 2 × Textfläche zu", Math.abs(Vadd - V0 - 2 * A) < 0.5, `${(Vadd - V0).toFixed(2)} vs ${(2 * A).toFixed(2)}`);
+// unbekanntes Zeichen: klare Meldung
+await page.fill("#w3-sk0-text", "Ж");
+await page.press("#w3-sk0-text", "Enter");
+await idle();
+const st = await page.evaluate(() => JSON.stringify(window.__app.ws3d.last?.status ?? window.__app.ws3d.last ?? {}));
+R.check("Zeichen, das die Schrift nicht hat: Meldung statt Kästchen", st.includes("gibt es in der Schrift nicht"), st.slice(0, 300));
+await page.fill("#w3-sk0-text", "Ölwanne Ø8");
+await page.press("#w3-sk0-text", "Enter");
+const Vu = (await props()).volume;
+R.check("Umlaute und Ø gehen", Vu > V0, String(Vu - V0));
+await page.click("#w3-sk-done").catch(() => {});
+await idle();
+await page.screenshot({ path: "test-results/step60-erhaben.png" });
+R.check("Keine Anfragen ins Internet (Schrift liegt bei der Anwendung)", requests.length === 0, requests.join(" "));
+R.check("Keine JS-Fehler", errors.length === 0, errors.join(" | "));
+await browser.close();
+process.exit(R.finish());

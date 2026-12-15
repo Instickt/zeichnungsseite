@@ -111,8 +111,11 @@ export const SKETCH_FACE_LABEL: Record<SketchFace, string> = { top: "Oberseite",
 export interface SketchCorner { type: "radius" | "chamfer"; size: Expr }
 export interface SketchShape {
   id: string;
-  kind: "rect" | "circle" | "poly";
+  kind: "rect" | "circle" | "poly" | "text";
+  /** Rechteck/Kreis: Mitte; Text: Anfang der Grundlinie (links) */
   x: Expr; y: Expr;
+  /** Text: der Text (eine Zeile); Schrifthöhe = h (Versalhöhe in mm) */
+  text?: string;
   /** Kontur (freie Linienzüge): Eckpunkte; nur geschlossene Konturen ergeben einen Körper */
   pts?: { x: Expr; y: Expr }[];
   closed?: boolean;

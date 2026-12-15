@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync, writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 
-const ALLOWED = ["MIT", "Apache-2.0", "(MPL-2.0 OR Apache-2.0)", "(MIT AND Zlib)", "MIT OR SEE LICENSE IN FEEL-FREE.md", "BSD-2-Clause", "BSD-3-Clause", "ISC", "0BSD", "Unlicense"]; // Unlicense = gemeinfrei (robust-predicates)
+const ALLOWED = ["MIT", "Apache-2.0", "(MPL-2.0 OR Apache-2.0)", "(MIT AND Zlib)", "MIT OR SEE LICENSE IN FEEL-FREE.md", "BSD-2-Clause", "BSD-3-Clause", "ISC", "0BSD", "Unlicense", "OFL-1.1"]; // OFL-1.1 = Schriftart PT Sans (Text im 3D) // Unlicense = gemeinfrei (robust-predicates)
 // LGPL nur für genau diese Pakete freigegeben (Entscheidung des Betreibers, 14.12.2026): der CAD-Kern
 // wird unverändert und als eigene, austauschbare Datei (WebAssembly) ausgeliefert.
 const ALLOWED_PACKAGES = { "replicad-opencascadejs": "LGPL-2.1-only" };

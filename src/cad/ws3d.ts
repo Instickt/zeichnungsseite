@@ -16,6 +16,7 @@ import {
 import type { FeatureStatus } from "./build";
 import type { MeshCheck } from "./mesh";
 import { STL_QUALITY } from "./mesh";
+import { loadTextFont, textFont, textPathData } from "./textFont";
 import { polygonSizes, radiusFromFlats, regularPolygon } from "../polygon";
 import { applyDim, cornerOutline, geoOf, hitShape, liveDims, moveShape, segmentDims, shapeDims, type DimField, type DimItem, type UV } from "./sketchDims";
 import { openDimInput, renderDimItems } from "../dimsSvg";
@@ -84,7 +85,10 @@ export class Workspace3D {
   private pickedEdges: { group: number; point: [number, number, number] }[] = [];
   private pickedFace: { id: number; point: [number, number, number]; normal: [number, number, number] } | null = null;
   /** Zeichenwerkzeug in der Flächenskizze */
-  private sketchTool: "rect" | "circle" | "poly" | "ngon" | "edges" | null = null;
+  private sketchTool: "rect" | "circle" | "poly" | "ngon" | "text" | "edges" | null = null;
+  /** Text-Werkzeug: Text und Schrifthöhe (mm) für den nächsten Klick. */
+  private textStr = "";
+  private textH = "";
   /** Vieleck: Eckenzahl und eingetippte Schlüsselweite (Text, mm). */
   private ngonN = 6;
   private ngonSw = "";
@@ -430,14 +434,14 @@ export class Workspace3D {
     if (isBase) out.push(this.sketchCanvas(f));
     else out.push(h("p", { class: "help", id: "w3-sk-onpart", text: "Gezeichnet wird direkt auf dem Bauteil: Werkzeug oben links in der 3D-Ansicht wählen und auf der Fläche ziehen. Zoomen mit dem Mausrad, Verschieben mit der rechten Maustaste. Drehen ist erst nach „Fertig“ wieder möglich." }));
     // Elemente mit Maßen
-    const counts = { rect: 0, circle: 0, poly: 0 };
+    const counts = { rect: 0, circle: 0, poly: 0, text: 0 };
     f.shapes.forEach((sh) => {
       const k = ++counts[sh.kind];
       const upd = (label: string, fn: (q: SketchShape) => void) => this.change(`${f.name}: ${label}`, (mm) => { const q = (mm.features.find((x) => x.id === f.id) as SketchFeature).shapes.find((y) => y.id === sh.id); if (q) fn(q); });
       const box = h("div", { class: "w3-skshape", "data-shape": sh.id });
       const del = h("button", { type: "button", class: "w3-x", title: "Element löschen", "aria-label": "Element löschen", text: "×" });
       del.addEventListener("click", () => this.change(`${f.name}: Element löschen`, (mm) => { const ff = mm.features.find((x) => x.id === f.id) as SketchFeature; ff.shapes = ff.shapes.filter((y) => y.id !== sh.id); }));
-      box.append(h("div", { class: "w3-skhead" }, h("strong", { text: sh.kind === "rect" ? `Rechteck ${k}` : sh.kind === "poly" ? `Kontur ${k}` : `Kreis ${k}` }), del));
+      box.append(h("div", { class: "w3-skhead" }, h("strong", { text: sh.kind === "rect" ? `Rechteck ${k}` : sh.kind === "poly" ? `Kontur ${k}` : sh.kind === "text" ? `Text ${k}` : `Kreis ${k}` }), del));
       const idx = f.shapes.indexOf(sh);
       if (sh.kind === "poly") { box.append(...this.polyFields(f, sh, idx, upd)); out.push(box); return; }
       const num = (key: keyof SketchShape, label: string) => {
@@ -446,6 +450,14 @@ export class Workspace3D {
         inp.addEventListener("keydown", (e) => e.key === "Enter" && inp.dispatchEvent(new Event("change")));
         return field(`${label} (mm)`, inp);
       };
+      if (sh.kind === "text") {
+        const ti = h("input", { id: `w3-sk${idx}-text`, value: sh.text ?? "", autocomplete: "off", placeholder: "fehlt", maxlength: "200" }) as HTMLInputElement;
+        ti.addEventListener("change", () => upd(`Text = ${ti.value}`, (q) => { q.text = ti.value; }));
+        ti.addEventListener("keydown", (e) => e.key === "Enter" && ti.dispatchEvent(new Event("change")));
+        box.append(field("Text", ti), h("div", { class: "w3-skgrid" }, num("x", "Anfang x"), num("y", "Grundlinie y"), num("h", "Schrifthöhe")));
+        out.push(box);
+        return;
+      }
       const grid = h("div", { class: "w3-skgrid" }, num("x", "Mitte x"), num("y", "Mitte y"));
       if (sh.kind === "rect") grid.append(num("w", "Breite"), num("h", "Höhe"), num("r", "Eckenradius"));
       else grid.append(num("d", "Durchmesser"));
@@ -458,7 +470,9 @@ export class Workspace3D {
     addP.addEventListener("click", () => this.change(`${f.name}: Kontur`, (mm) => { const q = makeSketchShape("poly"); q.pts = [{ x: "", y: "" }, { x: "", y: "" }, { x: "", y: "" }]; (mm.features.find((x) => x.id === f.id) as SketchFeature).shapes.push(q); }));
     addR.addEventListener("click", () => this.change(`${f.name}: Rechteck`, (mm) => { (mm.features.find((x) => x.id === f.id) as SketchFeature).shapes.push(makeSketchShape("rect")); }));
     addC.addEventListener("click", () => this.change(`${f.name}: Kreis`, (mm) => { (mm.features.find((x) => x.id === f.id) as SketchFeature).shapes.push(makeSketchShape("circle")); }));
-    out.push(h("div", { class: "edge-actions" }, addR, addC, addP));
+    const addT = h("button", { type: "button", id: "w3-sk-add-text", text: "+ Text mit Maßen" });
+    addT.addEventListener("click", () => this.change(`${f.name}: Text`, (mm) => { const q = makeSketchShape("text"); q.text = ""; (mm.features.find((x) => x.id === f.id) as SketchFeature).shapes.push(q); }));
+    out.push(h("div", { class: "edge-actions" }, addR, addC, addP, addT));
     return out;
   }
 
@@ -603,6 +617,12 @@ export class Workspace3D {
       const sel = this.skSel?.fid === f.id && this.skSel.sid === sh.id ? " is-sel" : "";
       const mv = this.skMoveSt?.fid === f.id && this.skMoveSt.sid === sh.id ? { transform: `translate(${this.skMoveSt.du} ${-this.skMoveSt.dv})` } as Record<string, string> : {} as Record<string, string>;
       const common: Record<string, string | number> = { "data-sid": sh.id, ...extra, ...mv };
+      if (sh.kind === "text") {
+        const hh = val(sh.h), fo = textFont();
+        if (!fo) { void loadTextFont().then(() => this.render(), () => this.env.toast("Die Schrift für den Text konnte nicht geladen werden.")); return; }
+        if ([x, y, hh].every(Number.isFinite) && hh > 0 && (sh.text ?? "").trim()) g.append(el("path", { d: textPathData(fo, sh.text ?? "", x, y, hh), class: `w3-skshape-svg w3-sktext${sel}`, ...common }));
+        return;
+      }
       if (sh.kind === "circle") { const d = val(sh.d); if ([x, y, d].every(Number.isFinite) && d > 0) g.append(el("circle", { cx: x, cy: -y, r: d / 2, class: `w3-skshape-svg${sel}`, ...common })); }
       else if (sh.kind === "poly") {
         const pts = (sh.pts ?? []).map((q) => [val(q.x), val(q.y)]).filter((q) => q.every(Number.isFinite));
@@ -631,8 +651,8 @@ export class Workspace3D {
   /** Werkzeugknöpfe + Hinweise (Rechteck, Kreis, Kontur). */
   private toolButtons(f: SketchFeature): HTMLElement[] {
     const out: HTMLElement[] = [];
-    for (const [t, label] of [["rect", "Rechteck ziehen"], ["circle", "Kreis ziehen"], ["poly", "Kontur"], ["ngon", "Vieleck"], ["edges", "Linien wählen"]] as const) {
-      const b = h("button", { type: "button", id: `w3-sk-${t}`, "aria-pressed": String(this.sketchTool === t), text: label, title: t === "poly" ? "Kontur Punkt für Punkt anklicken; zum Schließen auf den ersten Punkt klicken" : t === "ngon" ? "Regelmäßiges Vieleck: Eckenzahl wählen, von der Mitte aus aufziehen" : t === "edges" ? "Zwei Linien anklicken, die sich in einer Ecke treffen – dann Radius oder Fase" : "" });
+    for (const [t, label] of [["rect", "Rechteck ziehen"], ["circle", "Kreis ziehen"], ["poly", "Kontur"], ["ngon", "Vieleck"], ["text", "Text"], ["edges", "Linien wählen"]] as const) {
+      const b = h("button", { type: "button", id: `w3-sk-${t}`, "aria-pressed": String(this.sketchTool === t), text: label, title: t === "poly" ? "Kontur Punkt für Punkt anklicken; zum Schließen auf den ersten Punkt klicken" : t === "ngon" ? "Regelmäßiges Vieleck: Eckenzahl wählen, von der Mitte aus aufziehen" : t === "text" ? "Text eintragen, Schrifthöhe wählen, dann auf die Fläche klicken" : t === "edges" ? "Zwei Linien anklicken, die sich in einer Ecke treffen – dann Radius oder Fase" : "" });
       b.addEventListener("click", () => this.guardDraft(() => { this.sketchTool = t; this.skEdges = null; this.skEdgeOp = null; this.render(); }));
       out.push(b);
     }
@@ -649,6 +669,14 @@ export class Workspace3D {
       const sw = h("input", { id: "w3-ngon-sw", type: "text", inputmode: "decimal", autocomplete: "off", value: this.ngonSw, placeholder: even ? "SW mm" : "Inkreis Ø mm", "aria-label": even ? "Schlüsselweite in mm" : "Inkreis-Durchmesser in mm", title: "Optional: Maß eintragen, dann nur die Mitte anklicken" }) as HTMLInputElement;
       sw.addEventListener("input", () => { this.ngonSw = sw.value; });
       out.push(h("span", { class: "w3-poly-entry" }, h("label", { for: "w3-ngon-n", text: "Ecken" }), n, sw));
+    }
+    if (this.sketchTool === "text") {
+      if (!textFont()) void loadTextFont().catch(() => this.env.toast("Die Schrift für den Text konnte nicht geladen werden."));
+      const ts = h("input", { id: "w3-text-str", type: "text", autocomplete: "off", value: this.textStr, placeholder: "Text", "aria-label": "Text", maxlength: "200" }) as HTMLInputElement;
+      ts.addEventListener("input", () => { this.textStr = ts.value; });
+      const th = h("input", { id: "w3-text-h", type: "text", inputmode: "decimal", autocomplete: "off", value: this.textH, placeholder: "Höhe mm", "aria-label": "Schrifthöhe in mm", title: "Schrifthöhe = Höhe der Großbuchstaben in mm" }) as HTMLInputElement;
+      th.addEventListener("input", () => { this.textH = th.value; });
+      out.push(h("span", { class: "w3-poly-entry" }, ts, th));
     }
     if (this.sketchTool === "edges") {
       const ok = this.skCorner(f) !== null;
@@ -707,6 +735,7 @@ export class Workspace3D {
       const n = this.skEdges?.fid === f.id ? this.skEdges.edges.length : 0;
       return n < 2 ? `Linien wählen: ${n === 0 ? "zwei Linien" : "die zweite Linie"} anklicken, die sich in einer Ecke treffen.` : this.skCorner(f) ? "Ecke gewählt: „Radius“ oder „Fase“ wählen und das Maß eintragen. Beim Extrudieren entsteht die Kante gleich mit." : "Die beiden Linien treffen sich nicht in einer Ecke. Bitte zwei benachbarte Linien wählen.";
     }
+    if (this.sketchTool === "text") return "Text: Text und Schrifthöhe (Höhe der Großbuchstaben) eintragen, dann auf die Fläche klicken – dort beginnt die Grundlinie. Aufsetzen = erhaben, Ausschneiden = graviert.";
     if (this.sketchTool === "ngon") return `Vieleck (${this.ngonN} Ecken): von der Mitte aus aufziehen – Seite und ${this.ngonN % 2 === 0 ? "Schlüsselweite" : "Inkreis-Ø"} stehen dabei. Oder das Maß eintragen und nur die Mitte anklicken.`;
     if (this.sketchTool === "rect") return "Rechteck: von Ecke zu Ecke ziehen (Raster 1 mm). Maße danach genau eintragen.";
     if (this.sketchTool === "circle") return "Kreis: von der Mitte nach außen ziehen (Raster 1 mm). Maße danach genau eintragen.";
@@ -854,6 +883,22 @@ export class Workspace3D {
       d.pts.push(a);
       this.skIn.cursor = null;
       this.render();
+      return;
+    }
+    if (this.sketchTool === "text") {
+      if (Math.hypot(px.x - apx.x, px.y - apx.y) > 6) return; // gezogen = Ansicht
+      const t = this.textStr.replace(/\s+$/, "");
+      const hs = this.textH.trim().replace(",", ".");
+      const hh = Number(hs);
+      if (!t.trim()) { this.env.toast("Bitte zuerst den Text eintragen."); document.getElementById("w3-text-str")?.focus(); return; }
+      if (hs === "" || !(hh > 0)) { this.env.toast("Bitte die Schrifthöhe in mm eintragen (größer als 0)."); document.getElementById("w3-text-h")?.focus(); return; }
+      this.sketchTool = null;
+      const q = makeSketchShape("text");
+      q.text = t; q.x = str(a.u); q.y = str(a.v); q.h = str(hh);
+      this.skSel = { fid: f.id, sid: q.id };
+      this.change(`${f.name}: Text „${t}“ gesetzt`, (mm) => {
+        (mm.features.find((x) => x.id === f.id) as SketchFeature).shapes.push(JSON.parse(JSON.stringify(q)));
+      });
       return;
     }
     if (this.sketchTool === "ngon") {
@@ -1017,8 +1062,8 @@ export class Workspace3D {
     bar.append(done, h("span", { class: "w3-skbar-help", id: "w3-sk-help", text: `${this.toolHelp(f)} · Mausrad = Zoomen · rechte Maustaste = Verschieben` }));
     // kleine Leiste an der Maus (gleiche Werkzeuge, folgt dem Zeiger)
     const mini = h("div", { class: "w3-skmini", id: "w3-skmini", role: "toolbar", "aria-label": "Skizzenwerkzeuge an der Maus" });
-    const icon: Record<string, string> = { rect: "▭", circle: "○", poly: "⬠", ngon: "⬡" };
-    for (const [t, label] of [["rect", "Rechteck ziehen"], ["circle", "Kreis ziehen"], ["poly", "Kontur"], ["ngon", "Vieleck"]] as const) {
+    const icon: Record<string, string> = { rect: "▭", circle: "○", poly: "⬠", ngon: "⬡", text: "T" };
+    for (const [t, label] of [["rect", "Rechteck ziehen"], ["circle", "Kreis ziehen"], ["poly", "Kontur"], ["ngon", "Vieleck"], ["text", "Text"]] as const) {
       const b = h("button", { type: "button", id: `w3-mini-${t}`, "aria-pressed": String(this.sketchTool === t), title: label, "aria-label": label }, h("span", { class: "w3-mini-ic", text: icon[t] }), h("span", { text: label.replace(" ziehen", "") }));
       b.addEventListener("click", () => this.guardDraft(() => { this.sketchTool = t; this.render(); }));
       mini.append(b);

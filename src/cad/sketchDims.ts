@@ -4,6 +4,7 @@
  * Koordinaten u (nach rechts) und v (nach oben) in mm.
  */
 import type { SketchShape } from "./model3d";
+import { textFont, textWidth } from "./textFont";
 
 export interface UV { u: number; v: number }
 export type DimField = "w" | "h" | "d" | "dx" | "dy";
@@ -33,6 +34,13 @@ export function geoOf(sh: SketchShape, val: (e: string) => number): Geo | null {
   }
   const x = val(sh.x), y = val(sh.y);
   if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+  if (sh.kind === "text") {
+    // Rahmen: Grundlinie bis Versalhöhe, Breite aus der Schrift (null, solange sie nicht geladen ist)
+    const f = textFont(), hh = val(sh.h);
+    if (!f || !(hh > 0) || !(sh.text ?? "").trim()) return null;
+    const w = textWidth(f, sh.text ?? "", hh);
+    return { kind: "text", x0: x, x1: x + w, y0: y, y1: y + hh, cx: x, cy: y, d: 0, pts: [], closed: true };
+  }
   if (sh.kind === "circle") {
     const d = val(sh.d);
     if (!(d > 0)) return null;
@@ -51,7 +59,12 @@ export function refEdge(g: Geo, axis: "x" | "y"): number {
 }
 
 /** Maße eines angeklickten Elements: Größe und Abstände vom Nullpunkt. `gap` = Abstand der Maßlinien in mm. */
-export function shapeDims(sh: SketchShape, g: Geo, gap: number): DimItem[] { return boxDims(sh.id, g, gap); }
+export function shapeDims(sh: SketchShape, g: Geo, gap: number): DimItem[] {
+  const out = boxDims(sh.id, g, gap);
+  // Text: Breite ergibt sich aus der Schrift (nicht änderbar), Höhe = Schrifthöhe
+  if (g.kind === "text") for (const d of out) if (d.edit?.field === "w") delete d.edit;
+  return out;
+}
 
 /** Maße zu einer Lage/Größe (auch für die 2D-Zeichnung): Breite/Höhe bzw. Ø und Abstände vom Nullpunkt. */
 export function boxDims(id: string, g: Geo, gap: number): DimItem[] {
@@ -115,6 +128,7 @@ export function applyDim(sh: SketchShape, g: Geo, field: DimField, value: number
   if (!(value > 0)) throw new Error("Das Maß muss größer als 0 sein.");
   const q: SketchShape = JSON.parse(JSON.stringify(sh));
   if (field === "d") { q.d = str(value); return q; }
+  if (sh.kind === "text") { if (field === "h") q.h = str(value); return q; }
   const axis = field === "w" ? "x" : "y";
   const [lo, hi] = axis === "x" ? [g.x0, g.x1] : [g.y0, g.y1];
   const fixed = refEdge(g, axis);
@@ -135,7 +149,7 @@ export function hitShape(shapes: SketchShape[], val: (e: string) => number, p: U
     const g = geoOf(shapes[i], val);
     if (!g) continue;
     if (g.kind === "circle") { if (Math.hypot(p.u - g.cx, p.v - g.cy) <= g.d / 2 + tol) return shapes[i].id; continue; }
-    if (g.kind === "rect") { if (p.u >= g.x0 - tol && p.u <= g.x1 + tol && p.v >= g.y0 - tol && p.v <= g.y1 + tol) return shapes[i].id; continue; }
+    if (g.kind === "rect" || g.kind === "text") { if (p.u >= g.x0 - tol && p.u <= g.x1 + tol && p.v >= g.y0 - tol && p.v <= g.y1 + tol) return shapes[i].id; continue; }
     if (g.closed && inPoly(g.pts, p)) return shapes[i].id;
     const n = g.pts.length;
     for (let j = 0; j < (g.closed ? n : n - 1); j++) if (segDist(p, g.pts[j], g.pts[(j + 1) % n]) <= tol) return shapes[i].id;

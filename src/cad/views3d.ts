@@ -57,7 +57,7 @@ export function featureLines(p: Project): string[] {
   const pr = evalParameters(m.parameters, t ? { dicke: t } : {});
   const v = (e: string) => { try { return n(evalExpr(e, pr.values)); } catch { return "fehlt"; } };
   const out: string[] = [];
-  const shapesText = (shapes: SketchShape[]) => shapes.map((s) => s.kind === "poly" ? `Kontur ${(s.pts ?? []).map((q) => `${v(q.x)}/${v(q.y)}`).join(" – ")}${s.closed ? " (geschlossen)" : " (OFFEN)"}` : s.kind === "circle" ? `Kreis Ø${v(s.d)} bei ${v(s.x)} / ${v(s.y)}` : `Rechteck ${v(s.w)} × ${v(s.h)}${s.r && s.r !== "0" ? ` R${v(s.r)}` : ""} Mitte ${v(s.x)} / ${v(s.y)}`).join("; ");
+  const shapesText = (shapes: SketchShape[]) => shapes.map((s) => s.kind === "poly" ? `Kontur ${(s.pts ?? []).map((q) => `${v(q.x)}/${v(q.y)}`).join(" – ")}${s.closed ? " (geschlossen)" : " (OFFEN)"}` : s.kind === "text" ? `Text „${s.text ?? ""}“ Schrifthöhe ${v(s.h)} ab ${v(s.x)} / ${v(s.y)}` : s.kind === "circle" ? `Kreis Ø${v(s.d)} bei ${v(s.x)} / ${v(s.y)}` : `Rechteck ${v(s.w)} × ${v(s.h)}${s.r && s.r !== "0" ? ` R${v(s.r)}` : ""} Mitte ${v(s.x)} / ${v(s.y)}`).join("; ");
   const line = (f: Feature3D): string | null => {
     switch (f.type) {
       case "base": return f.mode === "sketch" ? `Grundskizze ${shapesText(f.shapes ?? [])}, Höhe ${v(f.height ?? "")}${f.direction === "down" ? " nach unten" : f.direction === "symmetric" ? " symmetrisch" : ""}` : null;

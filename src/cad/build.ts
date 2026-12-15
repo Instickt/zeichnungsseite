@@ -5,8 +5,10 @@
  * Alle Körper sind exakte B-Rep-Volumen (Ebenen, Zylinder, Kegel, Tori); Dreiecksnetze entstehen
  * erst für Anzeige und STL-Export.
  */
-import { EdgeFinder, Plane, draw, getOC, drawCircle, drawRoundedRectangle, makeBox, makeCylinder, type Drawing, type Shape3D } from "replicad";
+import { EdgeFinder, Plane, draw, getOC, getFont, drawText, drawCircle, drawRoundedRectangle, makeBox, makeCylinder, type Drawing, type Shape3D } from "replicad";
 import type { BaseSpec, HoleSpec } from "./base";
+import { fontSizeFor, missingChars } from "./textFont";
+import type { Font } from "opentype.js";
 import { EDGE_SET_LABEL, ExprError, evalExpr, evalParameters, faceFrame, resolveEdgeRef, SKETCH_FACE_LABEL, type Feature3D, type Model3D, type SketchFeature } from "./model3d";
 
 type Box3 = [[number, number, number], [number, number, number]];
@@ -93,6 +95,17 @@ function shapesDrawing(shapes: SketchFeature["shapes"], v: (e: string) => number
         return { type: c.type, size, k };
       });
       d = polyWithCorners(pts, corners, i) as unknown as Drawing;
+    } else if (sh.kind === "text") {
+      const txt = (sh.text ?? "").replace(/\s+$/, "");
+      if (!txt.trim()) throw new ExprError(`Element ${i + 1}: Der Text fehlt.`);
+      const hh = v(sh.h);
+      if (!(hh > 0)) throw new ExprError(`Element ${i + 1}: Schrifthöhe muss größer als 0 sein`);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) throw new ExprError(`Element ${i + 1}: Lage des Textes fehlt`);
+      const font = getFont() as unknown as Font | undefined;
+      if (!font) throw new Error("Die Schrift für den Text ist noch nicht geladen.");
+      const miss = missingChars(font, txt);
+      if (miss.length) throw new ExprError(`Element ${i + 1}: Diese Zeichen gibt es in der Schrift nicht: ${miss.join(" ")}`);
+      d = drawText(txt, { fontSize: fontSizeFor(font, hh) }).translate(x, y);
     } else if (sh.kind === "circle") {
       const dia = v(sh.d);
       if (!(dia > 0)) throw new ExprError(`Element ${i + 1}: Durchmesser muss größer als 0 sein`);

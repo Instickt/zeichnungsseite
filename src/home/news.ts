@@ -16,6 +16,16 @@ export interface NewsItem {
 export const NEWS: NewsItem[] = [
   {
     date: "2026-12-15",
+    area: "3D-CAD",
+    title: "Text im 3D: graviert oder erhaben",
+    text: "In der 3D-Skizze gibt es jetzt „Text“. Text und Schrifthöhe eintragen, auf die Fläche klicken, fertig. Mit „Ausschneiden“ wird er eingraviert, mit „Aufsetzen“ steht er erhaben. Die Schrift liegt bei der Anwendung, es geht nichts ins Internet.",
+    image: "./news/text-3d.webp",
+    imageAlt: "Platte mit erhabenem Text „Ölwanne Ø8“",
+    href: "./zeichnen.html#3d",
+    linkText: "Zum 3D-CAD",
+  },
+  {
+    date: "2026-12-15",
     area: "2D-Zeichnung",
     title: "Vieleck: Sechskant, Fünfeck, Achteck …",
     text: "Neues Werkzeug „Vieleck“: Eckenzahl wählen, Mitte anklicken und aufziehen. Seitenlänge und Schlüsselweite stehen dabei am Vieleck, ein Klick bestätigt. Oder die Schlüsselweite eintragen, zum Beispiel 13 für einen Sechskant. In der 3D-Skizze geht das genauso, danach einfach extrudieren.",
