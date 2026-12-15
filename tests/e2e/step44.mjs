@@ -90,16 +90,18 @@ R.check("Leiste an der Maus kleiner als die obere Leiste", miniH < topH, `${mini
 await page.click("#w3-mini-circle");
 R.check("Werkzeug über die Maus-Leiste gewählt (Kreis, oben ebenfalls markiert)", (await page.getAttribute("#w3-sk-circle", "aria-pressed")) === "true" && (await page.getAttribute("#w3-mini-circle", "aria-pressed")) === "true");
 await page.click("#w3-mini-poly");
-// Werkzeug bleibt nach dem Ziehen aktiv: zwei Rechtecke nacheinander, ohne erneut zu wählen
+// Ein Element je Werkzeugwahl: nach dem Ziehen ist das Werkzeug aus, das nächste Element braucht eine neue Wahl
 await page.click("#w3-mini-rect");
 const nShapes = () => page.evaluate(() => window.__app.editor.project.model3d.features.at(-1).shapes.length);
 const dragSk = async (a, b) => { const p = await scr("#w3-skg", ...a), q = await scr("#w3-skg", ...b); await page.mouse.move(p.x, p.y); await page.mouse.down(); await page.mouse.move(q.x, q.y, { steps: 6 }); await page.mouse.up(); await idle(); };
 const n0 = await nShapes();
 await dragSk([60, 50], [70, 60]);
+R.check("Nach dem Ziehen: Rechteck übernommen, Werkzeug aus", (await nShapes()) === n0 + 1 && (await page.getAttribute("#w3-sk-rect", "aria-pressed")) === "false");
 await dragSk([75, 50], [85, 60]);
-R.check("Rechteck-Werkzeug bleibt nach dem Ziehen aktiv: zweites Rechteck direkt gezogen", (await nShapes()) === n0 + 2 && (await page.getAttribute("#w3-sk-rect", "aria-pressed")) === "true");
-await page.click("#w3-mini-rect");
-R.check("Aktives Werkzeug nochmals anklicken schaltet es nicht aus", (await page.getAttribute("#w3-mini-rect", "aria-pressed")) === "true");
+R.check("Zweites Ziehen ohne neue Wahl: nichts gezeichnet (Elemente bleiben getrennt)", (await nShapes()) === n0 + 1);
+await page.click("#w3-sk-rect");
+await dragSk([75, 50], [85, 60]);
+R.check("Werkzeug neu gewählt: zweites Rechteck gezeichnet", (await nShapes()) === n0 + 2);
 for (let k = 0; k < 2; k++) await page.click(".w3-skshape .w3-x >> nth=-1"), await idle();
 await page.click("#w3-sk-poly");
 R.check("Kontur über die Maus-Leiste gewählt", (await page.getAttribute("#w3-sk-poly", "aria-pressed")) === "true");

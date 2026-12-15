@@ -545,7 +545,7 @@ export class Workspace3D {
     if (this.sketchTool === "poly") return d && d.fid === f.id ? `Kontur: ${d.pts.length} ${d.pts.length === 1 ? "Punkt" : "Punkte"} – weitere Punkte anklicken, zum Schließen auf den ersten Punkt (gelb) klicken` : "Kontur: Eckpunkte nacheinander anklicken (Raster 1 mm). Nur geschlossene Konturen ergeben einen Körper.";
     if (this.sketchTool === "rect") return "Rechteck: von Ecke zu Ecke ziehen (Raster 1 mm). Maße danach genau eintragen.";
     if (this.sketchTool === "circle") return "Kreis: von der Mitte nach außen ziehen (Raster 1 mm). Maße danach genau eintragen.";
-    return "Werkzeug wählen und auf der Fläche zeichnen – oder ein Element mit Maßen anlegen.";
+    return "Werkzeug wählen (Rechteck, Kreis oder Kontur) – je Wahl wird ein Element gezeichnet. Oder ein Element mit Maßen anlegen.";
   }
 
   /** Entwurf schließen und als Kontur übernehmen. */
@@ -556,6 +556,8 @@ export class Workspace3D {
     if (d.pts.length < 3) { this.env.toast("Eine Kontur braucht mindestens 3 Punkte."); return false; }
     const str = (n: number) => String(Math.round(n * 1000) / 1000).replace(".", ",");
     this.polyDraft = null; this.skIn.cursor = null;
+    // ein Element je Werkzeugwahl: für das nächste Element das Werkzeug neu wählen
+    this.sketchTool = null;
     this.change(`${f.name}: Kontur gezeichnet`, (mm) => {
       const q = makeSketchShape("poly");
       q.pts = d.pts.map((p) => ({ x: str(p.u), y: str(p.v) }));
@@ -628,6 +630,7 @@ export class Workspace3D {
     const s2 = this.dragShape(a, p);
     const ok = s2.kind === "circle" ? s2.d > 0 : s2.w > 0 && s2.h > 0;
     if (!ok) { root.querySelector(".w3-skpreview")?.setAttribute("d", ""); this.env.toast("Zum Zeichnen auf der Fläche ziehen (gedrückt halten und bewegen)."); return; }
+    this.sketchTool = null;
     this.change(`${f.name}: ${s2.kind === "circle" ? "Kreis" : "Rechteck"} gezeichnet`, (mm) => {
       const q = makeSketchShape(s2.kind);
       q.x = str(s2.x); q.y = str(s2.y);
