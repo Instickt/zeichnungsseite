@@ -90,6 +90,8 @@ export class Workspace3D {
   private skLayer = Object.assign(h("div", { class: "w3-sklayer", id: "w3-sklayer" }), { hidden: true });
   private skActiveId: string | null = null;
   private skMatrix: DOMMatrix | null = null;
+  /** Lage der kleinen Werkzeugleiste an der Maus (Pixel in der Ansicht) */
+  private miniPos: { x: number; y: number } | null = null;
   isOpen = false;
 
   constructor(host: HTMLElement, private env: Ws3DEnv) {
@@ -524,7 +526,7 @@ export class Workspace3D {
     const out: HTMLElement[] = [];
     for (const [t, label] of [["rect", "Rechteck ziehen"], ["circle", "Kreis ziehen"], ["poly", "Kontur"]] as const) {
       const b = h("button", { type: "button", id: `w3-sk-${t}`, "aria-pressed": String(this.sketchTool === t), text: label, title: t === "poly" ? "Kontur Punkt für Punkt anklicken; zum Schließen auf den ersten Punkt klicken" : "" });
-      b.addEventListener("click", () => this.guardDraft(() => { this.sketchTool = this.sketchTool === t ? null : t; this.render(); }));
+      b.addEventListener("click", () => this.guardDraft(() => { this.sketchTool = t; this.render(); }));
       out.push(b);
     }
     const d = this.polyDraft;
@@ -749,7 +751,24 @@ export class Workspace3D {
     const done = h("button", { type: "button", class: "btn-create", id: "w3-sk-done", text: "Fertig", title: "Skizze verlassen – danach kann das Teil wieder gedreht werden" });
     done.addEventListener("click", () => this.leaveSketch());
     bar.append(done, h("span", { class: "w3-skbar-help", id: "w3-sk-help", text: `${this.toolHelp(f)} · Mausrad = Zoomen · rechte Maustaste = Verschieben` }));
-    this.skLayer.replaceChildren(svg, bar);
+    // kleine Leiste an der Maus (gleiche Werkzeuge, folgt dem Zeiger)
+    const mini = h("div", { class: "w3-skmini", id: "w3-skmini", role: "toolbar", "aria-label": "Skizzenwerkzeuge an der Maus" });
+    const icon: Record<string, string> = { rect: "▭", circle: "○", poly: "⬠" };
+    for (const [t, label] of [["rect", "Rechteck ziehen"], ["circle", "Kreis ziehen"], ["poly", "Kontur"]] as const) {
+      const b = h("button", { type: "button", id: `w3-mini-${t}`, "aria-pressed": String(this.sketchTool === t), title: label, "aria-label": label }, h("span", { class: "w3-mini-ic", text: icon[t] }), h("span", { text: label.replace(" ziehen", "") }));
+      b.addEventListener("click", () => this.guardDraft(() => { this.sketchTool = t; this.render(); }));
+      mini.append(b);
+    }
+    if (this.polyDraft && this.polyDraft.fid === f.id) {
+      const cl = h("button", { type: "button", class: "btn-create", id: "w3-mini-close", text: "Schließen", title: "Kontur schließen" });
+      cl.addEventListener("click", () => this.closeDraft());
+      mini.append(cl);
+    }
+    const md = h("button", { type: "button", class: "btn-create", id: "w3-mini-done", text: "Fertig", title: "Skizze verlassen" });
+    md.addEventListener("click", () => this.leaveSketch());
+    mini.append(md);
+    if (this.miniPos) { mini.style.left = `${this.miniPos.x}px`; mini.style.top = `${this.miniPos.y}px`; } else mini.hidden = true;
+    this.skLayer.replaceChildren(svg, bar, mini);
     this.skLayer.hidden = false;
     this.placeSketch();
   }
@@ -800,6 +819,10 @@ export class Workspace3D {
       host.setPointerCapture(ev.pointerId);
     }, { capture: true });
     host.addEventListener("pointermove", (ev) => {
+      if (this.activeSketch() && ev.pointerType !== "touch") this.followMini(ev);
+    });
+    host.addEventListener("pointerleave", () => { const m = this.skLayer.querySelector<HTMLElement>("#w3-skmini"); if (m && !m.matches(":hover")) { m.hidden = true; this.miniPos = null; } });
+    host.addEventListener("pointermove", (ev) => {
       const f = this.activeSketch();
       if (!f || !this.sketchTool) return;
       if (pid === ev.pointerId) ev.stopPropagation();
@@ -819,6 +842,26 @@ export class Workspace3D {
     host.addEventListener("pointerup", finish, { capture: true });
     host.addEventListener("pointercancel", finish, { capture: true });
     host.addEventListener("dblclick", (ev) => { if (this.activeSketch() && this.sketchTool === "poly" && this.polyDraft) { ev.stopPropagation(); this.guardDraft(() => this.render()); } }, { capture: true });
+  }
+
+  /** Kleine Leiste folgt der Maus; kommt der Zeiger in ihre Nähe, bleibt sie stehen (damit man sie anklicken kann). */
+  private followMini(ev: PointerEvent): void {
+    const mini = this.skLayer.querySelector<HTMLElement>("#w3-skmini");
+    if (!mini) return;
+    const hr = this.viewHost.getBoundingClientRect();
+    const x = ev.clientX - hr.left, y = ev.clientY - hr.top;
+    if (!mini.hidden) {
+      // wie „Setzen“ in der Leitungsplanung: fährt man auf die Leiste zu, bleibt sie stehen
+      const r = mini.getBoundingClientRect();
+      const near = ev.clientX > r.left - 50 && ev.clientX < r.right + 20 && ev.clientY > r.top - 50 && ev.clientY < r.bottom + 20;
+      if (near && !this.skIn.start) return;
+    }
+    if (this.skIn.start) { mini.classList.add("is-drawing"); } else mini.classList.remove("is-drawing");
+    mini.hidden = false;
+    const w = mini.offsetWidth || 220, hgt = mini.offsetHeight || 34;
+    const px = Math.min(Math.max(4, x + 22), hr.width - w - 4), py = Math.min(Math.max(4, y + 22), hr.height - hgt - 4);
+    this.miniPos = { x: px, y: py };
+    mini.style.left = `${px}px`; mini.style.top = `${py}px`;
   }
 
   /** Körper-Eigenschaften (Maße, Volumen, Schwerpunkt, Werkstoff) anzeigen. */

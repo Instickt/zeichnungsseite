@@ -59,6 +59,8 @@ await page.mouse.wheel(0, 400);
 await page.waitForTimeout(200);
 // Ohne Werkzeug: Ziehen mit links dreht nicht und zeichnet nichts; Ansichtsknöpfe drehen nicht
 await page.click("#w3-sk-rect");
+R.check("Aktives Werkzeug nochmals anklicken: bleibt aktiv", (await page.getAttribute("#w3-sk-rect", "aria-pressed")) === "true");
+await page.evaluate(() => { const w = window.__app.ws3d; w.sketchTool = null; w.render(); });
 const camBefore = await camDir();
 await page.mouse.move(vb0.x + 200, vb0.y + 300); await page.mouse.down(); await page.mouse.move(vb0.x + 400, vb0.y + 380, { steps: 8 }); await page.mouse.up();
 await page.click("[data-view3d=iso]");
