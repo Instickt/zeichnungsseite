@@ -102,7 +102,7 @@ R.check("Handy: keine JavaScript-Fehler", merr.length === 0, merr.join(" | "));
 const plan = await browser.newPage();
 await plan.goto(new globalThis.URL("planung.html", URL).href);
 R.check("Leitungsplanung im bkbCAD-X-Design", await plan.evaluate(() => document.body.classList.contains("bkb") && getComputedStyle(document.querySelector(".canvas-host")).backgroundColor === "rgb(26, 29, 33)"));
-R.check("Leitungsplanung verlinkt „2D-Zeichnung“ und „3D-CAD“", (await plan.textContent("#area-2d")).trim() === "2D-Zeichnung" && (await plan.getAttribute("#area-3d", "href")) === "./index.html#3d");
+R.check("Leitungsplanung verlinkt „2D-Zeichnung“ und „3D-CAD“", (await plan.textContent("#area-2d")).trim() === "2D-Zeichnung" && (await plan.getAttribute("#area-3d", "href")) === "./zeichnen.html#3d");
 // Leitungsplanung: Modellbrowser, Befehlssuche, Ansicht-Register
 await plan.setViewportSize({ width: 1440, height: 900 });
 await plan.reload();

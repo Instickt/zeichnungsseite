@@ -1,6 +1,6 @@
 // Browser-Prüfung Schritt 1: lädt die App in Chrome (ohne Bildschirm) und prüft Ansicht/Zoom/Touch.
 import { chromium } from "playwright-core";
-const URL = process.env.APP_URL ?? "http://localhost:5173/";
+const URL = new globalThis.URL("zeichnen.html", process.env.APP_URL ?? "http://localhost:5173/").href;
 const browser = await chromium.launch({ executablePath: "/usr/bin/google-chrome", args: ["--no-sandbox"] });
 const results = [];
 const check = (name, ok, detail = "") => results.push(`${ok ? "OK  " : "FEHL"} ${name}${detail ? " – " + detail : ""}`);

@@ -1,5 +1,6 @@
 import { chromium } from "playwright-core";
-export const URL = process.env.APP_URL ?? "http://localhost:5173/";
+export const BASE = process.env.APP_URL ?? "http://localhost:5173/";
+export const URL = new globalThis.URL("zeichnen.html", BASE).href;
 export async function launch() {
   return chromium.launch({ executablePath: process.env.CHROME_PATH ?? "/usr/bin/google-chrome", args: ["--no-sandbox"] });
 }

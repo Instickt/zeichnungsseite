@@ -160,7 +160,7 @@ R.check("Wieder geöffnet: gleiches Volumen", close(P.volume, volSaved, 1e-6));
 const mob = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 const mErr = [];
 mob.on("pageerror", (e) => mErr.push(e.message));
-await mob.goto(process.env.APP_URL ?? "http://localhost:5173/");
+await mob.goto(new globalThis.URL("zeichnen.html", process.env.APP_URL ?? "http://localhost:5173/").href);
 await mob.waitForSelector("svg.drawing-svg");
 await mob.setInputFiles("#file-open", "test-results/exports/skizzen.bkbcadx");
 await mob.click("#area-3d");

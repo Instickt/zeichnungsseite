@@ -3,313 +3,198 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="description" content="Technische 2D-Zeichnungen im Browser erstellen – kostenlos, ohne Konto, Daten bleiben auf deinem Gerät." />
+    <meta name="description" content="bkbCAD X – 2D-Zeichnung, 3D-CAD, Leitungsplanung und Kühllast-Abschätzung im Browser. Ohne Konto, Daten bleiben auf deinem Gerät." />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <title>bkbCAD X – technische 2D-Zeichnungen im Browser</title>
+    <title>bkbCAD X – Home</title>
     <script>
-      // Fehleranzeige: statt einer leeren Seite einen verständlichen Hinweis zeigen (nur lokal, nichts wird gesendet)
-      (function () {
-        var shown = {};
-        function show(msg) {
-          if (!msg || /ResizeObserver loop/.test(msg) || shown[msg]) return;
-          shown[msg] = 1;
-          var add = function () {
-            var box = document.getElementById("app-error");
-            if (!box) {
-              box = document.createElement("div");
-              box.id = "app-error";
-              box.setAttribute("role", "alert");
-              box.style.cssText = "position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:9999;max-width:min(94vw,40rem);background:#8c1d18;color:#fff;padding:12px 14px;border-radius:10px;font:14px/1.4 system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.3)";
-              box.innerHTML = "<strong>Es ist ein Fehler aufgetreten.</strong> Bitte Seite neu laden (Strg+F5). Bleibt der Fehler, diesen Text an den Betreiber schicken:<pre style=\"white-space:pre-wrap;margin:6px 0;font-size:12px\"></pre><button type=\"button\" style=\"min-height:36px\">Neu laden</button>";
-              box.querySelector("button").onclick = function () { location.reload(); };
-              document.body.appendChild(box);
-            }
-            box.querySelector("pre").textContent += msg + "\n";
-          };
-          if (document.body) add(); else document.addEventListener("DOMContentLoaded", add);
-        }
-        window.addEventListener("error", function (e) {
-          var t = e.target;
-          if (t && t !== window && (t.src || t.href)) show("Datei konnte nicht geladen werden: " + (t.src || t.href));
-          else show((e.message || "Unbekannter Fehler") + (e.filename ? " (" + e.filename.split("/").pop() + ":" + e.lineno + ")" : ""));
-        }, true);
-        window.addEventListener("unhandledrejection", function (e) { var r = e.reason; show("Unbehandelter Fehler: " + (r && r.message ? r.message : String(r))); });
-      })();
+      // Alte Lesezeichen (…/index.html#2d oder #3d) führen weiter direkt in die Zeichnung
+      if (location.hash === "#2d" || location.hash === "#3d") location.replace("./zeichnen.html" + location.hash);
     </script>
   </head>
-  <body class="bkb">
+  <body class="bkb home">
     <nav class="areas bkb-titlebar" aria-label="Bereiche">
-      <span class="brand bkb-brand" data-icon="logo" data-icon-size="20"><span>bkbCAD X</span></span>
-      <div class="bkb-qa" role="group" aria-label="Schnellzugriff">
-        <button type="button" id="btn-undo" data-icon="undo" data-icon-size="18" title="Rückgängig (Strg+Z)" aria-label="Rückgängig"></button>
-        <button type="button" id="btn-redo" data-icon="redo" data-icon-size="18" title="Wiederholen (Strg+Y)" aria-label="Wiederholen"></button>
-      </div>
-      <a href="./index.html#2d" class="area" id="area-2d" aria-current="page" title="2D-Zeichnung: Skizze, Konstruktion und Werkstattzeichnung">2D-Zeichnung</a>
-      <a href="./index.html#3d" class="area" id="area-3d" title="3D-CAD: Volumenmodell, Radien/Fasen an Kanten, STEP/STL">3D-CAD</a>
+      <span class="brand bkb-brand" data-icon="logo" data-icon-size="20"><span class="brand-name">bkbCAD X</span></span>
+      <a href="./index.html" class="area area-home" id="area-home" aria-current="page" title="Startseite mit allen Bereichen">Home</a>
+      <a href="./zeichnen.html#2d" class="area" id="area-2d" title="2D-Zeichnung: Skizze, Konstruktion und Werkstattzeichnung">2D-Zeichnung</a>
+      <a href="./zeichnen.html#3d" class="area" id="area-3d" title="3D-CAD: Volumenmodell, Radien/Fasen an Kanten, STEP/STL">3D-CAD</a>
       <a href="./planung.html" class="area" id="area-plan">Leitungsplanung</a>
       <span class="area-sep" aria-hidden="true"></span>
       <a href="./kuehllast.html" class="area area-cooling" id="area-cooling">Kühllast</a>
-      <span class="bkb-doc" id="doc-title">Unbenannt — 2D</span>
-      <div class="bkb-search" role="search">
-        <span data-icon="search" data-icon-size="16"></span>
-        <input id="cmd-search" type="search" placeholder="Befehl suchen … (Strg+Q)" autocomplete="off" aria-label="Befehl suchen" aria-controls="cmd-results" />
-        <ul id="cmd-results" class="bkb-results" role="listbox" hidden></ul>
-      </div>
     </nav>
-    <div class="bkb-ribbon">
-      <div class="bkb-tabs" role="tablist" aria-label="Menüband">
-        <button type="button" role="tab" class="bkb-tab" id="tab-start" aria-selected="true" data-ribbon="start">Start</button>
-        <button type="button" role="tab" class="bkb-tab plate-only" id="tab-arrange" aria-selected="false" data-ribbon="arrange">Anordnen</button>
-        <button type="button" role="tab" class="bkb-tab" id="tab-view" aria-selected="false" data-ribbon="view">Ansicht</button>
-        <button type="button" role="tab" class="bkb-tab bkb-tab-3d" id="tab-3d" aria-selected="false" data-ribbon="model3d">3D-CAD</button>
-      </div>
-      <header class="toolbar bkb-bar" role="toolbar" aria-label="Werkzeuge">
-        <div class="bkb-group" data-ribbon-panel="start" role="group" aria-label="Datei">
-          <div class="group">
-            <button type="button" class="rb" id="btn-new" data-icon="new" title="Neues, leeres Projekt">Neu</button>
-            <button type="button" class="rb" id="btn-open" data-icon="open" title="Projektdatei (.zeichnung.json) öffnen">Öffnen</button>
-            <button type="button" class="rb" id="btn-save" data-icon="save" title="Projekt als Datei auf diesem Gerät speichern (Strg+S)">Speichern</button>
-            <input type="file" id="file-open" accept=".json,.bkbcadx,application/json" hidden />
-          </div>
-          <span class="bkb-label">Datei</span>
-        </div>
-        <div class="bkb-group" data-ribbon-panel="start" role="group" aria-label="Art des Teils">
-          <div class="group">
-            <button type="button" class="rb" id="btn-part-plate" data-icon="plate" title="Ebene Platte (Blechteil, Frästeil) in der Draufsicht zeichnen">Platte</button>
-            <button type="button" class="rb" id="btn-part-shaft" data-icon="shaft" title="Welle (Drehteil) aus Absätzen mit Durchmesser und Länge">Welle</button>
-            <button type="button" class="rb" id="btn-part-disc" data-icon="disc" title="Scheibe: flaches Rundteil mit Bohrung, Lochkreisen, Absätzen, Fasen und Passfedernut">Scheibe</button>
-          </div>
-          <span class="bkb-label">Teil</span>
-        </div>
-        <div class="bkb-group" data-ribbon-panel="start" role="group" aria-label="Erstellen">
-          <div class="group">
-            <button type="button" class="rb" data-tool="select" data-icon="select" title="Auswählen und verschieben (V)">Auswahl</button>
-            <button type="button" class="rb plate-only" data-tool="sketch" data-icon="sketch" title="Freihand skizzieren (S)">Skizze</button>
-            <button type="button" class="rb plate-only" data-tool="contour" data-icon="contour" title="Kontur aus Eckpunkten (K)">Kontur</button>
-            <button type="button" class="rb plate-only" data-tool="rect" data-icon="rect" title="Rechteck (R)">Rechteck</button>
-            <button type="button" class="rb plate-only" id="btn-recognize" data-icon="recognize" title="Skizzenstriche in Vorschläge für Kontur und Bohrungen umwandeln (lokal, ohne Internet)">Erkennen</button>
-          </div>
-          <span class="bkb-label">Erstellen</span>
-        </div>
-        <div class="bkb-group plate-only" data-ribbon-panel="start" role="group" aria-label="Bearbeitungen">
-          <div class="group">
-            <button type="button" class="rb plate-only" data-tool="hole" data-icon="hole" title="Bohrung (B)">Bohrung</button>
-            <button type="button" class="rb plate-only" data-tool="langloch" data-icon="langloch" title="Langloch – durchgehend, mit runden Enden (L)">Langloch</button>
-            <button type="button" class="rb plate-only" data-tool="slot" data-icon="slot" title="Nut mit runden Enden, durchgehend oder mit Tiefe (N)">Nut</button>
-            <button type="button" class="rb plate-only" data-tool="step" data-icon="step" title="Absatz: Stufe über eine ganze Kante, dünnere Stelle (A)">Absatz</button>
-            <button type="button" class="rb plate-only" data-tool="notch" data-icon="notch" title="Offene Nut vom Rand (O)">Offene Nut</button>
-          </div>
-          <span class="bkb-label">Bearbeitungen</span>
-        </div>
-        <div class="bkb-group plate-only" data-ribbon-panel="start" role="group" aria-label="Linien und Schnitt">
-          <div class="group">
-            <button type="button" class="rb plate-only" data-tool="center" data-icon="centerline" title="Mittellinie zeichnen (strichpunktiert)">Mittellinie</button>
-            <button type="button" class="rb plate-only" data-tool="symmetry" data-icon="symmetry" title="Symmetrielinie zeichnen (mit Symmetriezeichen)">Symmetrie</button>
-            <button type="button" class="rb plate-only" data-tool="section" data-icon="section" title="Schnitt durch das Teil ziehen – erscheint als Schnittansicht auf der Zeichnung">Schnitt</button>
-          </div>
-          <span class="bkb-label">Linien</span>
-        </div>
-        <div class="bkb-group" data-ribbon-panel="start" role="group" aria-label="Bearbeiten">
-          <div class="group">
-            <button type="button" class="rb" id="btn-delete" data-icon="delete" title="Ausgewähltes löschen (Entf)">Löschen</button>
-          </div>
-          <span class="bkb-label">Bearbeiten</span>
-        </div>
-        <div class="bkb-group" data-ribbon-panel="start" role="group" aria-label="Ausgabe">
-          <div class="group">
-            <button type="button" id="btn-sheet" class="rb btn-create" data-icon="sheet" title="Technische Zeichnung ansehen und als PDF/SVG exportieren">Zeichnung erstellen</button>
-          </div>
-          <span class="bkb-label">Ausgabe</span>
-        </div>
-        <div class="bkb-group plate-only" data-ribbon-panel="arrange" role="group" aria-label="Auswahl" hidden>
-          <div class="group">
-            <button type="button" class="rb plate-only" id="btn-select-all" data-icon="select-all" title="Alle Elemente der Platte auswählen (Strg+A)">Alles</button>
-            <button type="button" class="rb plate-only" id="btn-select-contour" data-icon="select-contour" title="Ganze Kontur: die ausgewählte Kontur mit allem, was in ihr liegt (Bohrungen, Nuten, Linien …)">Ganze Kontur</button>
-            <button type="button" class="rb plate-only" id="btn-select-none" data-icon="select-none" title="Auswahl aufheben (Esc)">Keine</button>
-          </div>
-          <span class="bkb-label">Auswahl</span>
-        </div>
-        <div class="bkb-group plate-only" data-ribbon-panel="arrange" role="group" aria-label="Gruppe" hidden>
-          <div class="group">
-            <button type="button" class="rb plate-only" id="btn-group" data-icon="group" title="Ausgewählte Elemente gruppieren – sie werden dann gemeinsam ausgewählt und verschoben (Strg+G)">Gruppieren</button>
-            <button type="button" class="rb plate-only" id="btn-ungroup" data-icon="ungroup" title="Gruppierung der Auswahl aufheben (Strg+Umschalt+G)">Gruppe auflösen</button>
-          </div>
-          <span class="bkb-label">Gruppe</span>
-        </div>
-        <div class="bkb-group plate-only" data-ribbon-panel="arrange" role="group" aria-label="Fixierung" hidden>
-          <div class="group">
-            <button type="button" class="rb plate-only" id="btn-lock" data-icon="lock" title="Auswahl fixieren: lässt sich nicht mehr verschieben, ändern oder löschen">Fixieren</button>
-            <button type="button" class="rb plate-only" id="btn-unlock" data-icon="unlock" title="Fixierung der Auswahl aufheben">Fixierung lösen</button>
-          </div>
-          <span class="bkb-label">Fixierung</span>
-        </div>
-        <div class="bkb-group" data-ribbon-panel="view" role="group" aria-label="Zoom" hidden>
-          <div class="group">
-            <button type="button" class="rb" data-forward="btn-zoom-in" data-icon="zoom-in" title="Vergrößern">Vergrößern</button>
-            <button type="button" class="rb" data-forward="btn-zoom-out" data-icon="zoom-out" title="Verkleinern">Verkleinern</button>
-            <button type="button" class="rb" data-forward="btn-fit" data-icon="fit" title="Alles anzeigen">Einpassen</button>
-          </div>
-          <span class="bkb-label">Zoom</span>
-        </div>
-        <div class="bkb-group" data-ribbon-panel="view" role="group" aria-label="Hilfen" hidden>
-          <div class="group">
-            <button type="button" class="rb" data-toggle-for="chk-grid" data-icon="grid" title="Raster ein/aus">Raster</button>
-            <button type="button" class="rb" data-toggle-for="chk-snap" data-icon="snap" title="Einrasten am Raster und an Eckpunkten ein/aus">Fang</button>
-            <button type="button" class="rb plate-only" data-toggle-for="chk-sketch" data-icon="eye" title="Skizzenstriche zeigen/ausblenden">Skizze zeigen</button>
-          </div>
-          <span class="bkb-label">Hilfen</span>
-        </div>
-        <div class="bkb-group" data-ribbon-panel="view" role="group" aria-label="Fenster" hidden>
-          <div class="group">
-            <button type="button" class="rb" id="btn-browser" data-icon="tree" aria-pressed="true" title="Modellbrowser links ein/aus">Modellbrowser</button>
-            <button type="button" class="rb" data-forward="btn-panel" data-icon="panel" title="Eigenschaften rechts ein/aus">Eigenschaften</button>
-          </div>
-          <span class="bkb-label">Fenster</span>
-        </div>
-        <div class="bkb-group" data-ribbon-panel="model3d" role="group" aria-label="Modell" hidden>
-          <div class="group">
-            <button type="button" class="rb" id="btn-3d-new" data-icon="new" title="Neues 3D-Teil beginnen (das bisherige lässt sich mit Rückgängig zurückholen)">Neues Teil</button>
-            <button type="button" class="rb" id="btn-3d-body" data-icon="part" title="Körper: Maße, Volumen, Schwerpunkt, Werkstoff und Gewicht">Körper</button>
-            <button type="button" class="rb" id="btn-3d-measure" data-icon="measure" aria-pressed="false" title="Messen (M): Kanten, Radien, Flächen antippen – Länge, Radius, Fläche, Abstand, Winkel">Messen</button>
-          </div>
-          <span class="bkb-label">Modell</span>
-        </div>
-        <div class="bkb-group" data-ribbon-panel="model3d" role="group" aria-label="Volumenkörper" hidden>
-          <div class="group">
-            <button type="button" class="rb" data-add3d="sketch" data-icon="sketch-face" title="Neue Skizze auf einer Fläche (vorher Fläche antippen): Rechteck oder Kreis zeichnen, dann aufsetzen (z. B. Bolzen) oder ausschneiden">Skizze</button>
-            <button type="button" class="rb" data-add3d="hole" data-icon="hole" title="Bohrung in eine Fläche (oben, vorne, hinten, links, rechts) – auch mit Senkung oder als Sackloch">Bohrung</button>
-            <button type="button" class="rb" data-add3d="pocket" data-icon="pocket" title="Rechteckige Tasche von oben, mit Eckenradius">Tasche</button>
-            <button type="button" class="rb" data-add3d="groove" data-icon="groove" title="Umlaufender Einstich in eine Welle">Einstich</button>
-            <button type="button" class="rb" data-add3d="pattern" data-icon="pattern" title="Rechteck- oder Kreismuster einer Bohrung oder Tasche">Muster</button>
-            <button type="button" class="rb" data-add3d="fillet" data-icon="fillet" title="Kanten verrunden">Verrundung</button>
-            <button type="button" class="rb" data-add3d="chamfer" data-icon="chamfer" title="Kanten anfasen (45°)">Fase</button>
-            <button type="button" class="rb" data-add3d="shell" data-icon="shell" title="Körper aushöhlen, Oberseite offen (Gehäuse)">Aushöhlen</button>
-          </div>
-          <span class="bkb-label">Volumenkörper</span>
-        </div>
-        <div class="bkb-group" data-ribbon-panel="model3d" role="group" aria-label="Darstellung" hidden>
-          <div class="group">
-            <button type="button" class="rb" data-display="shaded-edges" data-icon="disp-edges" aria-pressed="true" title="Schattiert mit Kanten">Kanten</button>
-            <button type="button" class="rb" data-display="shaded" data-icon="disp-shaded" aria-pressed="false" title="Schattiert ohne Kanten">Schattiert</button>
-            <button type="button" class="rb" data-display="wire" data-icon="disp-wire" aria-pressed="false" title="Drahtmodell">Draht</button>
-            <button type="button" class="rb" data-display="transparent" data-icon="disp-transparent" aria-pressed="false" title="Transparent">Transparent</button>
-            <button type="button" class="rb" data-display="hidden" data-icon="disp-hidden" aria-pressed="false" title="Verdeckte Kanten gestrichelt">Verdeckt</button>
-          </div>
-          <span class="bkb-label">Darstellung</span>
-        </div>
-        <div class="bkb-group" data-ribbon-panel="model3d" role="group" aria-label="Schnitt" hidden>
-          <div class="group w3-section-ctl">
-            <label for="w3-sec-axis" class="sr-only">Schnittebene</label>
-            <select id="w3-sec-axis" title="Dynamischer Schnitt durch den Körper"><option value="">Kein Schnitt</option><option value="x">Schnitt ⟂ x</option><option value="y">Schnitt ⟂ y</option><option value="z">Schnitt ⟂ z</option></select>
-            <input type="range" id="w3-sec-pos" min="0" max="100" value="50" aria-label="Lage des Schnitts in Prozent" title="Lage des Schnitts" disabled />
-            <label class="toggle"><input type="checkbox" id="w3-sec-flip" disabled /> umkehren</label>
-          </div>
-          <span class="bkb-label">Schnitt</span>
-        </div>
-        <div class="bkb-group" data-ribbon-panel="model3d" role="group" aria-label="Ansichten" hidden>
-          <div class="group">
-            <button type="button" class="rb" data-view3d="front" data-icon="view-front" title="Vorderansicht (1)">Vorne</button>
-            <button type="button" class="rb" data-view3d="top" data-icon="view-top" title="Draufsicht (7)">Oben</button>
-            <button type="button" class="rb" data-view3d="iso" data-icon="cube" title="Isometrie (0)">Iso</button>
-            <button type="button" class="rb" id="btn-3d-fit" data-icon="fit" title="Alles anzeigen (F)">Einpassen</button>
-          </div>
-          <span class="bkb-label">Ansichten</span>
-        </div>
-        <div class="bkb-group" data-ribbon-panel="model3d" role="group" aria-label="Austausch" hidden>
-          <div class="group">
-            <button type="button" class="rb btn-create" id="btn-3d-export" data-icon="export" title="STEP (exakt, AP242) oder STL (3D-Druck, mit Netzprüfung) exportieren">STEP / STL</button>
-            <button type="button" class="rb" id="btn-3d-sheet" data-icon="sheet" title="Technische Zeichnung mit den Ansichten aus dem 3D-Modell (gleiche Einstellungen und gleiches Schriftfeld wie in 2D)">Zeichnung</button>
-            <button type="button" class="rb" id="btn-3d-save" data-icon="save" title="Projekt mit 2D, Konstruktionsbaum, Parametern und Verlauf als .bkbcadx speichern">.bkbcadx</button>
-          </div>
-          <span class="bkb-label">Austausch</span>
-        </div>
-      </header>
-    </div>
 
-    <main class="workspace">
-      <aside id="model-browser" class="bkb-browser" aria-label="Modellbrowser"></aside>
-      <div id="canvas-host" class="canvas-host"><div id="canvas-logo" class="canvas-logo" aria-hidden="true"></div>
-      <svg class="bkb-triad" width="64" height="64" viewBox="0 0 64 64" aria-hidden="true">
-        <path d="M12 52H52" stroke="#e5534b" stroke-width="2.5" fill="none"/><path d="M52 52l-7-4v8z" fill="#e5534b"/>
-        <path d="M12 52V12" stroke="#4caf6e" stroke-width="2.5" fill="none"/><path d="M12 12l-4 7h8z" fill="#4caf6e"/>
-        <circle cx="12" cy="52" r="3" fill="#4a90d9"/>
-        <text x="55" y="48" fill="#ff8a80">X</text><text x="17" y="12" fill="#7ee2a0">Y</text>
-      </svg>
-      <div class="view-bar" role="toolbar" aria-label="Ansicht">
-        <button type="button" class="view-more" aria-expanded="false" aria-label="Weitere Ansicht-Einstellungen" title="Raster, Einrasten, Einheit …">⋯</button>
-          <div class="group" role="group" aria-label="Ansicht">
-            <button type="button" id="btn-zoom-out" title="Verkleinern" aria-label="Verkleinern">−</button>
-            <button type="button" id="btn-zoom-in" title="Vergrößern" aria-label="Vergrößern">+</button>
-            <button type="button" id="btn-fit" title="Alles anzeigen">Einpassen</button>
-            <label class="toggle"><input type="checkbox" id="chk-grid" checked /> Raster</label>
-            <label class="toggle"><input type="checkbox" id="chk-snap" checked /> Einrasten</label>
-            <label class="toggle plate-only"><input type="checkbox" id="chk-sketch" checked /> Skizze zeigen</label>
+    <main class="home-main">
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="hero-bg" aria-hidden="true">
+          <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice">
+            <defs>
+              <pattern id="hg" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" fill="none" stroke="#2a3038" stroke-width="1" /></pattern>
+              <radialGradient id="hglow" cx="70%" cy="30%" r="60%"><stop offset="0" stop-color="#4a90d9" stop-opacity=".28" /><stop offset="1" stop-color="#4a90d9" stop-opacity="0" /></radialGradient>
+            </defs>
+            <rect width="1200" height="420" fill="url(#hg)" />
+            <rect width="1200" height="420" fill="url(#hglow)" />
+            <g class="hero-lines" fill="none" stroke="#4a90d9" stroke-width="1.4" opacity=".55">
+              <path d="M760 300 L860 240 L1000 300 L900 360 Z" />
+              <path d="M760 300 V200 L860 140 L1000 200 V300" />
+              <path d="M860 140 V240" stroke-dasharray="5 5" />
+              <path d="M760 200 L900 260 L1000 200 M900 260 V360" />
+              <ellipse cx="880" cy="200" rx="26" ry="14" />
+              <path d="M740 380 H1020 M740 372 V388 M1020 372 V388" stroke="#e0b341" />
+            </g>
+          </svg>
+        </div>
+        <div class="hero-inner">
+          <div class="hero-logo" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="64" height="64" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M4 18 12 4l8 14z" /><path d="M8 18l4-7 4 7" /></svg>
           </div>
-          <div class="group">
-            <label for="sel-unit">Einheit</label>
-            <select id="sel-unit"></select>
+          <p class="hero-greet" id="hero-greet">Herzlich willkommen!</p>
+          <h1 id="hero-title"><span class="brand-name">bkbCAD X</span></h1>
+          <p class="hero-sub">Zeichnen, konstruieren, planen und berechnen – direkt im Browser. Ohne Installation, ohne Konto. Deine Daten bleiben auf deinem Gerät.</p>
+          <div class="hero-cta">
+            <a class="btn-primary" href="./zeichnen.html#2d" id="cta-2d">Neue 2D-Zeichnung</a>
+            <a class="btn-ghost" href="./zeichnen.html#3d" id="cta-3d">3D-Teil konstruieren</a>
           </div>
-        <button type="button" id="btn-panel" class="panel-toggle" aria-pressed="true">☰ Leiste</button>
-      </div></div>
-      <div class="hintbar" role="status">
-        <span id="hint"></span>
-        <span class="hint-actions" id="contour-actions" hidden>
-          <button type="button" id="btn-contour-close">Kontur schließen</button>
-          <button type="button" id="btn-contour-back">Letzten Punkt entfernen</button>
-        </span>
-      </div>
-      <aside id="panel" class="panel" aria-label="Eigenschaften und fehlende Angaben"></aside>
-      <section id="ws3d" class="ws3d" aria-label="3D-Modell" hidden></section>
-      <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+        </div>
+      </section>
+
+      <section class="pillars" aria-label="Die vier Bereiche">
+        <a class="pillar p-2d" href="./zeichnen.html#2d" id="pillar-2d">
+          <div class="pillar-art" aria-hidden="true">
+            <svg viewBox="0 0 240 150">
+              <rect x="10" y="8" width="220" height="134" rx="4" class="sheet" />
+              <rect x="150" y="112" width="74" height="24" class="frame" />
+              <path d="M150 124 H224 M184 112 V136" class="frame" />
+              <rect x="44" y="40" width="80" height="52" class="part" />
+              <circle cx="64" cy="66" r="8" class="part" />
+              <circle cx="104" cy="66" r="8" class="part" />
+              <path d="M44 30 V24 M124 30 V24 M44 27 H124" class="dim" />
+              <text x="84" y="22" class="dimt">80</text>
+              <path d="M134 40 H140 M134 92 H140 M137 40 V92" class="dim" />
+              <text x="146" y="69" class="dimt">52</text>
+              <path d="M30 66 H138 M84 32 V100" class="axis" />
+            </svg>
+          </div>
+          <div class="pillar-body">
+            <span class="pillar-kicker">Bereich 1</span>
+            <h2>2D-Zeichnung</h2>
+            <p>Platten, Wellen und Scheiben skizzieren, mit Bohrungen, Gewinden, Nuten und Absätzen versehen und daraus eine Werkstattzeichnung mit Ansichten und Schriftfeld erzeugen.</p>
+            <ul>
+              <li>Maße direkt am Teil anzeigen und per Doppelklick ändern</li>
+              <li>Fehlende Angaben werden angezeigt statt erfunden</li>
+              <li>Export als PDF oder SVG</li>
+            </ul>
+            <span class="pillar-go">2D-Zeichnung öffnen →</span>
+          </div>
+        </a>
+
+        <a class="pillar p-3d" href="./zeichnen.html#3d" id="pillar-3d">
+          <div class="pillar-art" aria-hidden="true">
+            <svg viewBox="0 0 240 150">
+              <path d="M60 100 L120 70 L190 100 L130 130 Z" class="face-top" />
+              <path d="M60 100 V112 L130 142 V130 Z" class="face-l" />
+              <path d="M130 130 V142 L190 112 V100 Z" class="face-r" />
+              <path d="M95 86 L125 71 L160 86 L130 101 Z" class="boss-top" transform="translate(0 -28)" />
+              <path d="M95 58 V86 L130 101 V73 Z" class="face-l" />
+              <path d="M130 73 V101 L160 86 V58 Z" class="face-r" />
+              <ellipse cx="127" cy="72" rx="10" ry="5" class="hole" />
+              <ellipse cx="80" cy="104" rx="7" ry="3.5" class="hole" />
+              <ellipse cx="172" cy="104" rx="7" ry="3.5" class="hole" />
+              <path d="M200 30 l14 -8 M200 30 v16 M200 30 l-14 -8" class="triad" />
+            </svg>
+          </div>
+          <div class="pillar-body">
+            <span class="pillar-kicker">Bereich 2</span>
+            <h2>3D-CAD</h2>
+            <p>Volumenmodelle Schritt für Schritt aufbauen: Skizzen direkt auf die Bauteilfläche legen, aufsetzen oder abziehen, Kanten verrunden oder fasen – alles im Konstruktionsbaum nachträglich änderbar.</p>
+            <ul>
+              <li>Rechteck, Kreis und freie Kontur auf jeder Fläche</li>
+              <li>Messen, Schnittansicht und Parameter mit Formeln</li>
+              <li>Export als STEP oder STL, Zeichnung aus dem Modell</li>
+            </ul>
+            <span class="pillar-go">3D-CAD öffnen →</span>
+          </div>
+        </a>
+
+        <a class="pillar p-plan" href="./planung.html" id="pillar-plan">
+          <div class="pillar-art" aria-hidden="true">
+            <svg viewBox="0 0 240 150">
+              <rect x="14" y="12" width="212" height="126" rx="4" class="sheet" />
+              <path d="M14 60 H96 V138 M150 12 V80 H226" class="wall" />
+              <path d="M40 34 H200 V110 H120" class="pipe-a" />
+              <path d="M40 44 H190 V100 H120" class="pipe-b" />
+              <rect x="26" y="28" width="16" height="22" rx="2" class="unit" />
+              <rect x="104" y="96" width="18" height="18" rx="2" class="unit" />
+              <circle cx="200" cy="34" r="3" class="node" /><circle cx="190" cy="44" r="3" class="node" />
+              <path d="M150 120 h60 M150 126 h44 M150 132 h52" class="list" />
+            </svg>
+          </div>
+          <div class="pillar-body">
+            <span class="pillar-kicker">Bereich 3</span>
+            <h2>Leitungsplanung</h2>
+            <p>Leitungen und Geräte auf einem Hallenplan, Grundriss oder Foto einzeichnen. Aus dem Plan entstehen Stückliste, Angebot und Rechnung – mit deinen Firmendaten.</p>
+            <ul>
+              <li>Hallenplan als PDF oder Bild hinterlegen</li>
+              <li>Stückliste ansehen, ergänzen, als CSV speichern</li>
+              <li>Plan als PDF oder Bild exportieren</li>
+            </ul>
+            <span class="pillar-go">Leitungsplanung öffnen →</span>
+          </div>
+        </a>
+
+        <a class="pillar p-cool" href="./kuehllast.html" id="pillar-cool">
+          <div class="pillar-art" aria-hidden="true">
+            <svg viewBox="0 0 240 150">
+              <path d="M50 70 L120 30 L190 70" class="roof" />
+              <rect x="62" y="70" width="116" height="66" class="house" />
+              <rect x="80" y="86" width="26" height="22" class="win" />
+              <rect x="134" y="86" width="26" height="22" class="win" />
+              <circle cx="206" cy="30" r="12" class="sun" />
+              <path d="M206 10 v-6 M206 50 v6 M186 30 h-6 M226 30 h6 M192 16 l-4 -4 M220 44 l4 4 M220 16 l4 -4 M192 44 l-4 4" class="sun-r" />
+              <g class="flake" transform="translate(34 104)"><path d="M0 -14 V14 M-12 -7 L12 7 M-12 7 L12 -7" /></g>
+              <path d="M178 120 c10 0 10 -8 20 -8" class="flow" />
+            </svg>
+          </div>
+          <div class="pillar-body">
+            <span class="pillar-kicker">Bereich 4</span>
+            <h2>Kühllast</h2>
+            <p>Die Kühllast eines Raums schnell abschätzen: Bauteile, Fenster, Personen und Geräte eingeben und einen übersichtlichen Bericht als PDF erhalten – als erste Orientierung für die Auslegung.</p>
+            <ul>
+              <li>Fenster nach Himmelsrichtung mit Verschattung</li>
+              <li>Quellen und Annahmen im Bericht offengelegt</li>
+              <li>Abschätzung, kein Nachweis nach VDI 2078</li>
+            </ul>
+            <span class="pillar-go">Kühllast öffnen →</span>
+          </div>
+        </a>
+      </section>
+
+      <section class="info-grid" aria-label="Gut zu wissen">
+        <div class="info-card">
+          <h3>So einfach geht's</h3>
+          <ol class="steps">
+            <li><b>Bereich wählen</b> – oben in der Leiste oder hier auf einer Karte.</li>
+            <li><b>Zeichnen oder eingeben</b> – fehlende Angaben zeigt dir das Programm an.</li>
+            <li><b>Exportieren</b> – als PDF, SVG, STEP, STL oder CSV.</li>
+          </ol>
+        </div>
+        <div class="info-card">
+          <h3>Deine Daten bleiben bei dir</h3>
+          <p>Es gibt kein Konto und keine Anmeldung. Alles, was du zeichnest oder eingibst, wird nur im Browser auf diesem Gerät gespeichert und nicht an einen Server geschickt. Mit „Speichern“ legst du eine Datei auf deinem Rechner ab.</p>
+        </div>
+        <div class="info-card">
+          <h3>Praktische Tasten</h3>
+          <dl class="keys">
+            <dt><kbd>Strg</kbd>+<kbd>Q</kbd></dt><dd>Befehl suchen</dd>
+            <dt><kbd>Strg</kbd>+<kbd>Z</kbd> / <kbd>Y</kbd></dt><dd>Rückgängig / Wiederholen</dd>
+            <dt><kbd>Esc</kbd></dt><dd>Werkzeug beenden</dd>
+            <dt>Doppelklick</dt><dd>Maß ändern</dd>
+          </dl>
+        </div>
+      </section>
     </main>
 
-    <dialog id="sheet-dialog" class="sheet-dialog" aria-labelledby="sheet-title">
-      <div class="sheet-head">
-        <h2 id="sheet-title">Technische Zeichnung</h2>
-        <label for="sel-format">Blatt</label>
-        <select id="sel-format"><option value="A4">A4 quer</option><option value="A3">A3 quer</option></select>
-        <label for="sel-scale">Maßstab</label>
-        <select id="sel-scale"></select>
-        <span id="export-buttons" class="group"></span>
-        <button type="button" id="btn-sheet-close">Schließen</button>
-      </div>
-      <div class="sheet-body">
-        <div id="sheet-preview" class="sheet-preview"></div>
-        <div class="sheet-side">
-          <div id="export-msg" role="status" aria-live="polite"></div>
-          <div id="sheet-info"></div>
-          <div id="sheet-review" class="sheet-review"></div>
-        </div>
-      </div>
-    </dialog>
-
-    <dialog id="w3-export" class="w3-export" aria-labelledby="w3-export-h">
-      <div class="sheet-head">
-        <h2 id="w3-export-h">3D exportieren</h2>
-        <button type="button" id="w3-export-close">Schließen</button>
-      </div>
-      <div class="w3-export-body"></div>
-    </dialog>
-
-    <dialog id="confirm-new" class="small-dialog" aria-labelledby="confirm-new-h">
-      <h2 id="confirm-new-h">Neues Projekt beginnen?</h2>
-      <p>Die aktuelle Zeichnung wird geschlossen. Was nicht als Datei gespeichert ist, geht verloren.</p>
-      <div class="edge-actions">
-        <button type="button" id="btn-new-save">Erst speichern</button>
-        <button type="button" id="btn-new-yes" class="primary">Neues Projekt</button>
-        <button type="button" id="btn-new-no">Abbrechen</button>
-      </div>
-    </dialog>
-
-    <footer class="statusbar" aria-live="polite">
-      <span class="bkb-ready" id="status-ready"><span class="dot"></span> Bereit</span>
-      <span id="status-saved"></span>
-      <span id="status-cursor">x –  y –</span>
-      <span id="status-zoom"></span>
-      <span id="status-aids" class="bkb-aids"></span>
-      <span class="privacy">Ohne Anmeldung · Zeichnungen bleiben auf diesem Gerät · <a href="./THIRD-PARTY-NOTICES.txt" target="_blank" rel="noopener">Lizenzhinweise</a></span>
+    <footer class="home-foot">
+      <span>Ohne Anmeldung · Daten bleiben auf diesem Gerät · <a href="./THIRD-PARTY-NOTICES.txt" target="_blank" rel="noopener">Lizenzhinweise</a></span>
     </footer>
-
-    <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="/src/home/main.ts"></script>
   </body>
 </html>

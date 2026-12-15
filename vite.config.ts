@@ -63,7 +63,7 @@ export default defineConfig({
   build: {
     rollupOptions: {
       // Nur die Zeichenanwendung wird veröffentlicht – die Betreiber-Seite nicht.
-      input: { main: resolve(__dirname, "index.html"), planung: resolve(__dirname, "planung.html"), kuehllast: resolve(__dirname, "kuehllast.html") },
+      input: { home: resolve(__dirname, "index.html"), main: resolve(__dirname, "zeichnen.html"), planung: resolve(__dirname, "planung.html"), kuehllast: resolve(__dirname, "kuehllast.html") },
     },
   },
 });

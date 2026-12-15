@@ -11,7 +11,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 1300, height: 900 } });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.goto(URL + "betreiber.html");
+  await page.goto(new globalThis.URL("betreiber.html", URL).href);
   await page.waitForSelector("#wm-preview svg");
   R.check("Betreiber-Seite lädt aktuelles Wasserzeichen", (await page.textContent("#wm-file-info")).includes("logo.png") || (await page.inputValue("#wm-text")) !== "");
   await page.check('input[name="type"][value="image"]');

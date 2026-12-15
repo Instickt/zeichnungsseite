@@ -261,7 +261,7 @@ await page.screenshot({ path: "test-results/step35-gehaeuse.png" });
 const mob = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 const mErr = [];
 mob.on("pageerror", (e) => mErr.push(e.message));
-await mob.goto(process.env.APP_URL ?? "http://localhost:5173/");
+await mob.goto(new globalThis.URL("zeichnen.html", process.env.APP_URL ?? "http://localhost:5173/").href);
 await mob.waitForSelector("svg.drawing-svg");
 await mob.setInputFiles("#file-open", FIX + "grundplatte-3d.zeichnung.json");
 await mob.click("#area-3d");

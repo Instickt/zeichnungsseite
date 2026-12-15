@@ -11,7 +11,7 @@ const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
 // alle Netzwerkanfragen mitschreiben (Datenschutz-Prüfung)
 const foreign = [];
-page.on("request", (r) => { if (!r.url().startsWith(URL) && !r.url().startsWith("data:") && !r.url().startsWith("blob:")) foreign.push(r.url()); });
+page.on("request", (r) => { if (new globalThis.URL(r.url()).host !== new globalThis.URL(URL).host && !r.url().startsWith("data:") && !r.url().startsWith("blob:")) foreign.push(r.url()); });
 const posts = [];
 page.on("request", (r) => { if (r.method() !== "GET") posts.push(`${r.method()} ${r.url()}`); });
 
