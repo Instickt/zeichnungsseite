@@ -361,6 +361,7 @@ function parseSheetNotes(raw: unknown): SheetNote[] {
     if (n.kind === "dim") { const a = pt(n.a), b = pt(n.b), at = pt(n.at); if (a && b && at) out.push({ id, src, kind: "dim", a, b, at, orient: n.orient === "v" ? "v" : "h", text: txt(n.text) }); }
     else if (n.kind === "diam") { const c = pt(n.c), at = pt(n.at); if (c && at && isNum(n.r) && n.r > 0) out.push({ id, src, kind: "diam", c, r: n.r, at, text: txt(n.text) }); }
     else if (n.kind === "center") { const a = pt(n.a), b = pt(n.b); if (a && b) out.push({ id, src, kind: "center", a, b }); }
+    else if (n.kind === "text") { const at = pt(n.at); const font = n.font === "times" || n.font === "courier" ? n.font : "helvetica"; if (at && txt(n.text).trim()) out.push({ id, src, kind: "text", at, text: txt(n.text), font, size: isNum(n.size) && n.size >= 1 && n.size <= 40 ? n.size : 3.5, bold: n.bold === true, italic: n.italic === true, underline: n.underline === true, strike: n.strike === true }); }
     else if (n.kind === "note") { const tip = pt(n.tip), at = pt(n.at); if (tip && at && txt(n.text).trim()) out.push({ id, src, kind: "note", tip, at, text: txt(n.text) }); }
   }
   return out;

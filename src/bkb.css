@@ -526,3 +526,11 @@ body[data-active-tool="edges"] .drawing-svg [class*="dimx"] { pointer-events: no
 .w3-skedge-corner { fill: none; stroke: #e0913c; stroke-width: 2px; vector-effect: non-scaling-stroke; }
 body.bkb .w3-sktools button.rb-hot, body.bkb .w3-skbar button.rb-hot { background: rgba(224, 145, 60, 0.22); box-shadow: inset 0 0 0 1px #e0913c; color: #ffd7a3; }
 .w3-corner-lab { align-self: center; font-size: 0.8rem; color: #e0913c; text-align: right; padding-right: 0.3rem; }
+/* Text auf dem Zeichnungsblatt */
+.sn-textform { position: fixed; top: 140px; left: 50%; transform: translateX(-50%); z-index: 50; width: min(440px, 92vw); display: grid; gap: 0.5rem; padding: 0.9rem; border-radius: 12px; background: #262a30; border: 1px solid #3a7bd5; box-shadow: 0 16px 40px rgba(0,0,0,.5); color: #e3e6ea; }
+.sn-textform textarea { width: 100%; resize: vertical; font: inherit; padding: 0.45rem; border-radius: 8px; }
+.sn-tf-row { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+.sn-tf-row select { flex: 1 1 140px; min-height: 2.1rem; }
+.sn-tf-tog { min-width: 2.4rem; min-height: 2.2rem; font-size: 1rem; }
+.sn-tf-tog[aria-pressed="true"] { background: #3a7bd5; color: #fff; border-color: #3a7bd5; }
+.sn-tf-preview { min-height: 2.6rem; padding: 0.5rem 0.7rem; border-radius: 8px; background: #fff; color: #111; overflow: hidden; white-space: pre-wrap; }

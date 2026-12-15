@@ -16,6 +16,16 @@ export interface NewsItem {
 export const NEWS: NewsItem[] = [
   {
     date: "2026-12-15",
+    area: "2D-Zeichnung",
+    title: "Text auf der Zeichnung mit Schriftart und Stil",
+    text: "In der Leiste „Ergänzen“ gibt es jetzt „Text“. Damit setzt du freie Hinweise auf das Blatt, in Helvetica, Times oder Courier, in Schrifthöhen nach ISO 3098. Fett, kursiv, unterstrichen und durchgestrichen sind möglich. Ein Doppelklick ändert den Text, und er steht auch im PDF und SVG.",
+    image: "./news/text-blatt.webp",
+    imageAlt: "Textfenster mit Schriftart, Größe und Stilknöpfen über dem Zeichnungsblatt",
+    href: "./zeichnen.html#2d",
+    linkText: "Zur 2D-Zeichnung",
+  },
+  {
+    date: "2026-12-15",
     area: "3D-CAD",
     title: "Radius oder Fase aus zwei Linien",
     text: "Zwei Linien anklicken, die sich in einer Ecke treffen, zum Beispiel links und unten beim Rechteck. Oben leuchten dann „Radius“ und „Fase“ auf. Maß eintragen, fertig. Im 3D wird das Teil gleich mit dieser Kante extrudiert, in 2D steht sie auf der Zeichnung.",

@@ -1,4 +1,5 @@
 /** Wandelt die Blatt-Primitive in ein SVG-Dokument (Einheit mm) um. */
+import { SHEET_FONTS } from "./model";
 import { LINE_WIDTH, dashOf, type Primitive, type SheetResult } from "./sheet";
 
 export const ARROW_LEN = 3;
@@ -32,7 +33,9 @@ export function primitiveToSvg(p: Primitive): string {
     }
     case "text": {
       const rot = p.rotate ? ` transform="rotate(${f(p.rotate)} ${f(p.p.x)} ${f(p.p.y)})"` : "";
-      return `<text x="${f(p.p.x)}" y="${f(p.p.y)}" font-size="${p.size}" font-family="Helvetica, Arial, sans-serif" text-anchor="${p.anchor}" fill="${p.color ?? "#000"}"${p.bold ? ' font-weight="bold"' : ""}${rot}>${escapeXml(p.text)}</text>`;
+      const fam = SHEET_FONTS[p.font ?? "helvetica"].css.replace(/'/g, "&apos;");
+      const deco = [p.underline ? "underline" : "", p.strike ? "line-through" : ""].filter(Boolean).join(" ");
+      return `<text x="${f(p.p.x)}" y="${f(p.p.y)}" font-size="${p.size}" font-family="${fam}" text-anchor="${p.anchor}" fill="${p.color ?? "#000"}"${p.bold ? ' font-weight="bold"' : ""}${p.italic ? ' font-style="italic"' : ""}${deco ? ` text-decoration="${deco}"` : ""}${rot}>${escapeXml(p.text)}</text>`;
     }
   }
 }

@@ -70,7 +70,7 @@ function drawPrimitive(doc: jsPDF, p: Primitive): void {
       break;
     }
     case "text": {
-      doc.setFont("helvetica", p.bold ? "bold" : "normal");
+      doc.setFont(p.font ?? "helvetica", p.bold && p.italic ? "bolditalic" : p.bold ? "bold" : p.italic ? "italic" : "normal");
       doc.setFontSize(p.size * PT_PER_MM);
       doc.setTextColor(...hexToRgb(p.color ?? "#000000"));
       // Ausrichtung selbst berechnen (funktioniert auch bei gedrehtem Text)
@@ -80,6 +80,12 @@ function drawPrimitive(doc: jsPDF, p: Primitive): void {
       const x = p.p.x - Math.cos(a) * shift;
       const y = p.p.y - Math.sin(a) * shift;
       doc.text(p.text, x, y, { angle: -(p.rotate ?? 0) });
+      if ((p.underline || p.strike) && !p.rotate) {
+        doc.setDrawColor(...hexToRgb(p.color ?? "#000000"));
+        doc.setLineWidth(Math.max(0.12, p.size * 0.06));
+        if (p.underline) doc.line(x, y + p.size * 0.15, x + w, y + p.size * 0.15);
+        if (p.strike) doc.line(x, y - p.size * 0.3, x + w, y - p.size * 0.3);
+      }
       break;
     }
   }

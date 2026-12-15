@@ -12,7 +12,7 @@
 import { cornerGeometry, cornerLabel, outline } from "./corners";
 import { bounds, signedArea } from "./geometry";
 import { edgeLength, holeOffset, slotOffset, isAxisAligned, outerContour, referencePoint, threadNominal } from "./measure";
-import { edgeCount, edgeEnds, type PlateStep, type Hole, type Project, type Notch, type SheetFormat, type Slot, type SheetNote } from "./model";
+import { edgeCount, edgeEnds, type PlateStep, type Hole, type Project, type Notch, type SheetFormat, type Slot, type SheetNote, type SheetFont } from "./model";
 import { slotCalloutLines, slotOutline } from "./slot";
 import { stepCalloutLines, stepInnerLine, stepRect, type Rect, cutOutline, notchCalloutLines, notchInnerEdges, notchInnerMid, notchOffsetVec, notchRect, partBox, rectPts } from "./notch";
 import { STATUS_LABEL, drawingStatus, type DrawingStatus } from "./status";
@@ -31,7 +31,7 @@ export type Primitive =
   | { t: "polygon"; pts: Point[]; kind: LineKind; fill?: string }
   | { t: "circle"; c: Point; r: number; kind: LineKind }
   | { t: "arrow"; tip: Point; dir: Point } // gefülltes Pfeilende, dir = Einheitsvektor zur Spitze
-  | { t: "text"; p: Point; text: string; size: number; anchor: "start" | "middle" | "end"; rotate?: number; bold?: boolean; color?: string }
+  | { t: "text"; p: Point; text: string; size: number; anchor: "start" | "middle" | "end"; rotate?: number; bold?: boolean; color?: string; font?: SheetFont; italic?: boolean; underline?: boolean; strike?: boolean }
   | { t: "rect"; x: number; y: number; w: number; h: number; kind: LineKind; fill?: string };
 
 /** Linienbreiten in mm (Liniengruppe 0,5). */
@@ -920,6 +920,7 @@ export function noteValue(n: SheetNote, scale: number): number | null {
 /** Angezeigter Text: eigener Text oder automatisch (mit „Ø“ beim Durchmesser). */
 export function noteText(n: SheetNote, scale: number): string {
   if (n.kind === "center") return "";
+  if (n.kind === "text") return n.text;
   if (n.text.trim()) return n.text.trim();
   const v = noteValue(n, scale);
   return v === null ? "" : (n.kind === "diam" ? "Ø" : "") + fmtNum(Math.round(v * 100) / 100);
@@ -930,6 +931,11 @@ export function notePrims(n: SheetNote, scale: number): Primitive[] {
   const prim: Primitive[] = [];
   if (n.kind === "center") {
     prim.push({ t: "line", a: n.a, b: n.b, kind: "center" });
+    return prim;
+  }
+  if (n.kind === "text") {
+    // mehrzeilig: jede Zeile eine Textzeile, Zeilenabstand 1,4 × Schrifthöhe
+    n.text.split("\n").forEach((line, i) => prim.push({ t: "text", p: { x: n.at.x, y: n.at.y + i * n.size * 1.4 }, text: line, size: n.size, anchor: "start", font: n.font, bold: n.bold, italic: n.italic, underline: n.underline, strike: n.strike }));
     return prim;
   }
   if (n.kind === "dim") {

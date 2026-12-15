@@ -257,7 +257,19 @@ export type SheetNote =
   /** Mittel- bzw. Symmetrielinie (strichpunktiert) */
   | { id: string; src: "2d" | "3d"; kind: "center"; a: Point; b: Point }
   /** Hinweispfeil: Spitze `tip`, Text bei `at` */
-  | { id: string; src: "2d" | "3d"; kind: "note"; tip: Point; at: Point; text: string };
+  | { id: string; src: "2d" | "3d"; kind: "note"; tip: Point; at: Point; text: string }
+  /** freier Text: klassische Schriftarten, Schrifthöhe in mm, fett/kursiv/unterstrichen/durchgestrichen */
+  | { id: string; src: "2d" | "3d"; kind: "text"; at: Point; text: string; font: SheetFont; size: number; bold: boolean; italic: boolean; underline: boolean; strike: boolean };
+
+/** Schriftarten, die SVG und PDF (Standardschriften) gleich darstellen. */
+export type SheetFont = "helvetica" | "times" | "courier";
+export const SHEET_FONTS: Record<SheetFont, { label: string; css: string }> = {
+  helvetica: { label: "Helvetica / Arial (serifenlos)", css: "Helvetica, Arial, sans-serif" },
+  times: { label: "Times (mit Serifen)", css: "'Times New Roman', Times, serif" },
+  courier: { label: "Courier (Schreibmaschine)", css: "'Courier New', Courier, monospace" },
+};
+/** Schrifthöhen nach ISO 3098 (mm). */
+export const SHEET_TEXT_SIZES = [2.5, 3.5, 5, 7, 10, 14, 20];
 
 /** Art des Teils: ebene Platte (Draufsicht) oder Welle (Drehteil mit Absätzen). */
 export type PartType = "plate" | "shaft" | "disc";

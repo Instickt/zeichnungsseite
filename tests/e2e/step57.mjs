@@ -1,0 +1,55 @@
+// Browser-Prüfung Schritt 57: freier Text auf dem Zeichnungsblatt (Schriftart, Größe, fett, kursiv,
+// unterstrichen, durchgestrichen), verschiebbar, änderbar, im SVG- und PDF-Export.
+import { launch, openApp, reporter, dragMm } from "./helpers.mjs";
+import { mkdirSync, readFileSync } from "node:fs";
+mkdirSync("test-results/exports", { recursive: true });
+const browser = await launch();
+const R = reporter();
+const { page, errors } = await openApp(browser, { viewport: { width: 1400, height: 900 }, acceptDownloads: true });
+await page.evaluate(() => localStorage.clear());
+await page.reload();
+await page.waitForSelector("svg.drawing-svg");
+await page.click("[data-tool=rect]");
+await dragMm(page, [0, 0], [80, 40]);
+await page.click("#btn-sheet");
+await page.waitForSelector("#sheet-preview svg");
+await page.click("#sn-textbtn");
+const box = await page.locator("#sheet-preview svg").boundingBox();
+await page.mouse.click(box.x + box.width * 0.12, box.y + box.height * 0.2);
+await page.waitForSelector("#sn-textform");
+R.check("Textfenster mit Schriftart, Größe und Stil", await page.isVisible("#sn-tf-font") && await page.isVisible("#sn-tf-size") && await page.isVisible("#sn-tf-bold") && await page.isVisible("#sn-tf-strike"));
+await page.fill("#sn-tf-text", "Entgratet und gereinigt");
+await page.selectOption("#sn-tf-font", "times");
+await page.selectOption("#sn-tf-size", "7");
+await page.click("#sn-tf-bold"); await page.click("#sn-tf-italic"); await page.click("#sn-tf-strike");
+await page.screenshot({ path: "test-results/step57-textfenster.png" });
+await page.click("#sn-tf-ok");
+await page.waitForTimeout(200);
+const notes = await page.evaluate(() => JSON.parse(JSON.stringify(window.__app.editor.project.sheet.notes ?? [])));
+const n = notes.find((x) => x.kind === "text");
+R.check("Text gespeichert mit Stil", n && n.font === "times" && n.size === 7 && n.bold && n.italic && n.strike && !n.underline, JSON.stringify(n));
+const attrs = await page.evaluate(() => { const t = [...document.querySelectorAll("#sheet-preview svg text")].find((e) => e.textContent === "Entgratet und gereinigt"); return t ? { fam: t.getAttribute("font-family"), w: t.getAttribute("font-weight"), st: t.getAttribute("font-style"), deco: t.getAttribute("text-decoration"), size: t.getAttribute("font-size") } : null; });
+R.check("Vorschau: Times, fett, kursiv, durchgestrichen, 7 mm", attrs && attrs.fam.includes("Times") && attrs.w === "bold" && attrs.st === "italic" && attrs.deco.includes("line-through") && attrs.size === "7", JSON.stringify(attrs));
+await page.locator("#sheet-preview").screenshot({ path: "test-results/step57-text-auf-blatt.png" });
+// ändern per Doppelklick
+const t = await page.evaluate(() => { const e = [...document.querySelectorAll("#sheet-preview svg text")].find((x) => x.textContent === "Entgratet und gereinigt"); const r = e.getBoundingClientRect(); return { x: r.x + 10, y: r.y + r.height / 2 }; });
+await page.mouse.dblclick(t.x, t.y);
+await page.waitForSelector("#sn-textform");
+R.check("Doppelklick öffnet das Textfenster mit den Werten", (await page.inputValue("#sn-tf-text")) === "Entgratet und gereinigt" && (await page.inputValue("#sn-tf-font")) === "times");
+await page.click("#sn-tf-strike"); await page.click("#sn-tf-under");
+await page.click("#sn-tf-ok");
+await page.waitForTimeout(200);
+const n2 = (await page.evaluate(() => JSON.parse(JSON.stringify(window.__app.editor.project.sheet.notes)))).find((x) => x.kind === "text");
+R.check("Geändert: unterstrichen statt durchgestrichen", n2.underline && !n2.strike);
+// SVG-Export
+const [dl] = await Promise.all([page.waitForEvent("download"), page.locator("#export-buttons button", { hasText: "SVG" }).first().click()]);
+await dl.saveAs("test-results/exports/text.svg");
+const svg = readFileSync("test-results/exports/text.svg", "utf8");
+R.check("SVG enthält den Text mit Stil", svg.includes("Entgratet und gereinigt") && svg.includes('font-style="italic"') && svg.includes('text-decoration="underline"'));
+const [dl2] = await Promise.all([page.waitForEvent("download"), page.locator("#export-buttons button", { hasText: "PDF" }).first().click()]);
+await dl2.saveAs("test-results/exports/text.pdf");
+const pdf = readFileSync("test-results/exports/text.pdf", "latin1");
+R.check("PDF mit Times-BoldItalic", pdf.includes("Times-BoldItalic"));
+R.check("Keine JS-Fehler", errors.length === 0, errors.join(" | "));
+await browser.close();
+process.exit(R.finish());

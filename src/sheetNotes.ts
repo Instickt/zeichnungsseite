@@ -5,12 +5,13 @@
  * Die Angaben stehen auch im PDF und SVG und lassen sich verschieben, ändern und löschen.
  */
 import type { Editor } from "./editor";
-import { newId, type SheetNote } from "./model";
+import { SHEET_FONTS, SHEET_TEXT_SIZES, newId, type SheetFont, type SheetNote } from "./model";
 import { noteText, notePrims, type Primitive, type SheetResult } from "./sheet";
 import { sheetFrom3D } from "./cad/views3d";
 import type { Point } from "./viewport";
 
-type Tool = "select" | "dim" | "diam" | "center" | "note";
+type Tool = "select" | "dim" | "diam" | "center" | "note" | "text";
+type TextNote = Extract<SheetNote, { kind: "text" }>;
 const NS = "http://www.w3.org/2000/svg";
 const SNAP_PX = 12;
 
@@ -20,6 +21,7 @@ const HINT: Record<Tool, string> = {
   diam: "Durchmesser: auf den Kreis klicken, dann die Lage der Beschriftung anklicken.",
   center: "Mittellinie: Anfang und Ende anklicken. Nahezu waagerecht oder senkrecht wird gerade gezogen.",
   note: "Hinweispfeil: Pfeilspitze anklicken, dann die Lage des Textes anklicken und Text eingeben.",
+  text: "Text: auf das Blatt klicken, wo der Text beginnen soll. Dann Text, Schriftart, Größe und Stil wählen.",
 };
 
 export class SheetNotesTool {
@@ -58,6 +60,7 @@ export class SheetNotesTool {
     mk("sn-diam", "Ø Durchmesser", "diam", "Durchmesser eines Kreises");
     mk("sn-center", "─·─ Mittellinie", "center", "Mittel- bzw. Symmetrielinie");
     mk("sn-note", "↗ Hinweispfeil", "note", "Pfeil mit Text");
+    mk("sn-textbtn", "T Text", "text", "Freier Text mit Schriftart, Größe, fett, kursiv, unterstrichen, durchgestrichen");
     const del = mk("sn-del", "Löschen", null, "Ausgewählte Angabe löschen (Entf)");
     del.addEventListener("click", () => this.deleteSel());
     this.hint = document.createElement("span");
@@ -153,6 +156,7 @@ export class SheetNotesTool {
       for (const q of notePrims(n, scale)) {
         let d = Infinity;
         if (q.t === "line") d = segDist(p, q.a, q.b);
+        else if (q.t === "text" && q.anchor === "start") { const w = q.text.length * q.size * 0.6; d = p.x >= q.p.x - 1 && p.x <= q.p.x + w + 1 && p.y >= q.p.y - q.size - 1 && p.y <= q.p.y + 1 ? 0 : Infinity; }
         else if (q.t === "text") d = Math.hypot(p.x - q.p.x, p.y - (q.p.y - q.size / 2)) - q.text.length * q.size * 0.3;
         else if (q.t === "arrow") d = Math.hypot(p.x - q.tip.x, p.y - q.tip.y);
         if (d < bd) { bd = d; best = n; }
@@ -185,6 +189,10 @@ export class SheetNotesTool {
     } else if (this.tool === "center") {
       if (this.pts.length < 1) { this.pts.push(p); this.drawOverlay(raw); return; }
       this.add({ id: newId("sn"), src, kind: "center", a: this.pts[0], b: straighten(this.pts[0], p) });
+    } else if (this.tool === "text") {
+      const at = raw;
+      this.textForm(null, (t) => this.add({ id: newId("sn"), src, kind: "text", at, ...t }));
+      return;
     } else if (this.tool === "note") {
       if (this.pts.length < 1) { this.pts.push(p); this.drawOverlay(raw); return; }
       const tip = this.pts[0], at = raw;
@@ -208,7 +216,7 @@ export class SheetNotesTool {
   }
 
   private add(n: SheetNote): void {
-    this.editor.commit(n.kind === "dim" ? "Maß ergänzen" : n.kind === "diam" ? "Durchmesser ergänzen" : n.kind === "center" ? "Mittellinie ergänzen" : "Hinweis ergänzen", (p) => { (p.sheet.notes ??= []).push(n); });
+    this.editor.commit(n.kind === "dim" ? "Maß ergänzen" : n.kind === "diam" ? "Durchmesser ergänzen" : n.kind === "center" ? "Mittellinie ergänzen" : n.kind === "text" ? "Text ergänzen" : "Hinweis ergänzen", (p) => { (p.sheet.notes ??= []).push(n); });
     // ein Element je Werkzeugwahl, danach auswählen
     this.tool = "select"; this.pts = []; this.circle = null; this.sel = n.id;
     this.updateBar();
@@ -241,6 +249,10 @@ export class SheetNotesTool {
     if (this.tool !== "select") return;
     const n = this.hitNote(this.toSheet(e));
     if (!n || n.kind === "center") return;
+    if (n.kind === "text") {
+      this.textForm(n, (t) => this.editor.commit("Text ändern", (p) => { const x = (p.sheet.notes ?? []).find((q) => q.id === n.id); if (x?.kind === "text") Object.assign(x, t); }));
+      return;
+    }
     const scale = this.sheet?.scale ?? 1;
     this.askText(noteText(n, scale), e.clientX, e.clientY, (t) => {
       this.editor.commit("Text der Angabe ändern", (p) => {
@@ -276,6 +288,61 @@ export class SheetNotesTool {
     const finish = (ok: boolean) => { if (fin) return; fin = true; const v = inp.value; inp.remove(); if (ok) done(v); else this.setTool("select"); };
     inp.addEventListener("keydown", (ev) => { ev.stopPropagation(); if (ev.key === "Enter") { ev.preventDefault(); finish(true); } else if (ev.key === "Escape") { ev.preventDefault(); finish(false); } });
     inp.addEventListener("blur", () => finish(true));
+  }
+
+  /** Eingabefeld für freien Text: Text (mehrzeilig), Schriftart, Größe, fett/kursiv/unterstrichen/durchgestrichen. */
+  private textForm(cur: TextNote | null, done: (t: Omit<TextNote, "id" | "src" | "kind" | "at">) => void): void {
+    document.getElementById("sn-textform")?.remove();
+    const box = document.createElement("div");
+    box.id = "sn-textform"; box.className = "sn-textform"; box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Text auf dem Blatt");
+    const ta = document.createElement("textarea");
+    ta.id = "sn-tf-text"; ta.rows = 3; ta.value = cur?.text ?? ""; ta.placeholder = "Text eingeben (Umschalt+Enter = neue Zeile)";
+    ta.setAttribute("aria-label", "Text");
+    const font = document.createElement("select");
+    font.id = "sn-tf-font"; font.setAttribute("aria-label", "Schriftart");
+    for (const [k, v] of Object.entries(SHEET_FONTS)) { const o = document.createElement("option"); o.value = k; o.textContent = v.label; o.style.fontFamily = v.css; if ((cur?.font ?? "helvetica") === k) o.selected = true; font.append(o); }
+    const size = document.createElement("select");
+    size.id = "sn-tf-size"; size.setAttribute("aria-label", "Schrifthöhe in mm");
+    for (const z of SHEET_TEXT_SIZES) { const o = document.createElement("option"); o.value = String(z); o.textContent = `${String(z).replace(".", ",")} mm`; if ((cur?.size ?? 3.5) === z) o.selected = true; size.append(o); }
+    const tog = (id: string, label: string, title: string, on: boolean, style: string) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.id = id; b.innerHTML = label; b.title = title; b.className = "sn-tf-tog"; b.setAttribute("aria-pressed", String(on)); b.setAttribute("style", style);
+      b.addEventListener("click", () => { b.setAttribute("aria-pressed", String(b.getAttribute("aria-pressed") !== "true")); preview(); });
+      return b;
+    };
+    const bold = tog("sn-tf-bold", "F", "Fett", cur?.bold ?? false, "font-weight:800");
+    const italic = tog("sn-tf-italic", "K", "Kursiv", cur?.italic ?? false, "font-style:italic");
+    const under = tog("sn-tf-under", "U", "Unterstrichen", cur?.underline ?? false, "text-decoration:underline");
+    const strike = tog("sn-tf-strike", "S", "Durchgestrichen", cur?.strike ?? false, "text-decoration:line-through");
+    const pv = document.createElement("div");
+    pv.className = "sn-tf-preview"; pv.id = "sn-tf-preview";
+    const ok = document.createElement("button"); ok.type = "button"; ok.id = "sn-tf-ok"; ok.className = "primary"; ok.textContent = cur ? "Übernehmen" : "Text setzen";
+    const cancel = document.createElement("button"); cancel.type = "button"; cancel.id = "sn-tf-cancel"; cancel.textContent = "Abbrechen";
+    const on = (b: HTMLElement) => b.getAttribute("aria-pressed") === "true";
+    const values = () => ({ text: ta.value.replace(/\s+$/, "").slice(0, 400), font: font.value as SheetFont, size: Number(size.value), bold: on(bold), italic: on(italic), underline: on(under), strike: on(strike) });
+    const preview = () => {
+      const v = values();
+      pv.textContent = v.text || "Vorschau";
+      pv.style.fontFamily = SHEET_FONTS[v.font].css; pv.style.fontWeight = v.bold ? "700" : "400"; pv.style.fontStyle = v.italic ? "italic" : "normal";
+      pv.style.textDecoration = [v.underline ? "underline" : "", v.strike ? "line-through" : ""].filter(Boolean).join(" ") || "none";
+      pv.style.fontSize = `${Math.min(28, 7 + v.size * 1.6)}px`;
+    };
+    for (const el of [ta, font, size]) el.addEventListener("input", preview);
+    const close = () => { box.remove(); };
+    const finish = () => {
+      const v = values();
+      if (!v.text.trim()) { ta.focus(); ta.placeholder = "Bitte Text eingeben"; return; }
+      close(); done(v);
+    };
+    ok.addEventListener("click", finish);
+    cancel.addEventListener("click", () => { close(); this.setTool("select"); });
+    ta.addEventListener("keydown", (ev) => { ev.stopPropagation(); if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); finish(); } else if (ev.key === "Escape") { ev.preventDefault(); close(); this.setTool("select"); } });
+    const row = (...els: HTMLElement[]) => { const d = document.createElement("div"); d.className = "sn-tf-row"; d.append(...els); return d; };
+    const title = document.createElement("strong"); title.textContent = cur ? "Text ändern" : "Text auf dem Blatt";
+    box.append(title, ta, row(font, size), row(bold, italic, under, strike), pv, row(ok, cancel));
+    (this.svg?.closest("dialog") ?? document.body).append(box);
+    preview();
+    ta.focus();
   }
 
   private flash(msg: string): void { this.hint.textContent = msg; this.hint.classList.add("sn-warn"); setTimeout(() => { this.hint.classList.remove("sn-warn"); this.hint.textContent = HINT[this.tool]; }, 2500); }
@@ -335,12 +402,13 @@ function moved(n: SheetNote, d: Point): SheetNote {
   if (n.kind === "dim") return { ...n, at: add(n.at) };
   if (n.kind === "diam") return { ...n, at: add(n.at) };
   if (n.kind === "note") return { ...n, at: add(n.at) };
+  if (n.kind === "text") return { ...n, at: add(n.at) };
   return { ...n, a: add(n.a), b: add(n.b) };
 }
 
 function primEl(q: Primitive, color: string): SVGElement {
   if (q.t === "line") { const l = document.createElementNS(NS, "line"); l.setAttribute("x1", String(q.a.x)); l.setAttribute("y1", String(q.a.y)); l.setAttribute("x2", String(q.b.x)); l.setAttribute("y2", String(q.b.y)); l.setAttribute("stroke", color); l.setAttribute("stroke-width", "0.35"); if (q.kind === "center") l.setAttribute("stroke-dasharray", "6 1.5 1 1.5"); return l; }
   if (q.t === "arrow") { const s = document.createElementNS(NS, "path"); const L = 3, H = 0.9; const nx = -q.dir.y, ny = q.dir.x; const bx = q.tip.x - q.dir.x * L, by = q.tip.y - q.dir.y * L; s.setAttribute("d", `M${q.tip.x} ${q.tip.y}L${bx + nx * H} ${by + ny * H}L${bx - nx * H} ${by - ny * H}Z`); s.setAttribute("fill", color); return s; }
-  if (q.t === "text") { const t = document.createElementNS(NS, "text"); t.setAttribute("x", String(q.p.x)); t.setAttribute("y", String(q.p.y)); t.setAttribute("font-size", String(q.size)); t.setAttribute("text-anchor", q.anchor); t.setAttribute("fill", color); t.setAttribute("font-family", "Helvetica, Arial, sans-serif"); if (q.rotate) t.setAttribute("transform", `rotate(${q.rotate} ${q.p.x} ${q.p.y})`); t.textContent = q.text; return t; }
+  if (q.t === "text") { const t = document.createElementNS(NS, "text"); t.setAttribute("x", String(q.p.x)); t.setAttribute("y", String(q.p.y)); t.setAttribute("font-size", String(q.size)); t.setAttribute("text-anchor", q.anchor); t.setAttribute("fill", color); t.setAttribute("font-family", SHEET_FONTS[q.font ?? "helvetica"].css); if (q.bold) t.setAttribute("font-weight", "bold"); if (q.italic) t.setAttribute("font-style", "italic"); if (q.underline || q.strike) t.setAttribute("text-decoration", [q.underline ? "underline" : "", q.strike ? "line-through" : ""].filter(Boolean).join(" ")); if (q.rotate) t.setAttribute("transform", `rotate(${q.rotate} ${q.p.x} ${q.p.y})`); t.textContent = q.text; return t; }
   return document.createElementNS(NS, "g");
 }
