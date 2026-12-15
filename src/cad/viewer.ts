@@ -59,6 +59,16 @@ export class Viewer3D {
   selectedFace: number | null = null;
   onPickFace: (faceId: number | null, point: THREE.Vector3 | null, normal: THREE.Vector3 | null) => void = () => {};
   onViewChange: () => void = () => {};
+  /** nach jedem Bild (z. B. Skizze auf dem Bauteil nachführen) */
+  onRender: () => void = () => {};
+  /** Skizzieren auf dem Bauteil: Drehen gesperrt, kein Antippen/Hervorheben; Zoomen und Verschieben bleiben */
+  sketchMode = false;
+  setSketchMode(on: boolean): void {
+    if (this.sketchMode === on) return;
+    this.sketchMode = on;
+    this.controls.enableRotate = !on;
+    if (on) this.clearHover();
+  }
 
   constructor(private host: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true });
@@ -364,7 +374,7 @@ export class Viewer3D {
     el.addEventListener("pointerdown", (e) => { down = { x: e.clientX, y: e.clientY }; this.clearHover(); });
     // Vorschau beim Überfahren (nur Maus/Stift ohne gedrückte Taste), höchstens einmal je Bild
     el.addEventListener("pointermove", (e) => {
-      if (e.pointerType === "touch" || e.buttons) return;
+      if (e.pointerType === "touch" || e.buttons || this.sketchMode) return;
       const first = !pending;
       pending = { x: e.clientX, y: e.clientY };
       if (!first) return;
@@ -380,7 +390,7 @@ export class Viewer3D {
     });
     el.addEventListener("pointerleave", () => { pending = null; this.clearHover(); });
     el.addEventListener("pointerup", (e) => {
-      if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4 || e.button !== 0) { down = null; return; }
+      if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4 || e.button !== 0 || this.sketchMode) { down = null; return; }
       down = null;
       const r = el.getBoundingClientRect();
       // Klick in den Ansichtswürfel?
@@ -495,6 +505,7 @@ export class Viewer3D {
     r.clearDepth();
     r.render(this.cubeScene, this.cubeCam);
     r.setScissorTest(false);
+    this.onRender();
   }
 }
 

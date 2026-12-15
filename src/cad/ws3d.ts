@@ -86,6 +86,10 @@ export class Workspace3D {
   private sketchTool: "rect" | "circle" | null = null;
   /** zuletzt angetippter Punkt in Flächenkoordinaten (Hilfe beim Zeichnen) */
   private sketchHint: { face: SketchFace; u: number; v: number } | null = null;
+  /** Skizze direkt auf dem Bauteil (Ebene über der 3D-Ansicht) */
+  private skLayer = Object.assign(h("div", { class: "w3-sklayer", id: "w3-sklayer" }), { hidden: true });
+  private skActiveId: string | null = null;
+  private skMatrix: DOMMatrix | null = null;
   isOpen = false;
 
   constructor(host: HTMLElement, private env: Ws3DEnv) {
@@ -94,7 +98,8 @@ export class Workspace3D {
       h("div", { class: "mb-head" }, h("span", { text: "Konstruktionsbaum" })), this.tree,
       h("div", { class: "mb-head" }, h("span", { text: "Parameter und Formeln" })), this.params);
     const right = h("aside", { class: "w3-right", "aria-label": "Eigenschaften 3D" }, this.props);
-    this.viewHost.append(this.busy, this.info, this.edgePop);
+    this.viewHost.append(this.busy, this.info, this.skLayer, this.edgePop);
+    this.bindSketchLayer();
     this.root.append(left, this.viewHost, right);
     if (wants3DViews(env.editor.project)) this.schedule(0);
     env.editor.subscribe(() => {
@@ -118,6 +123,7 @@ export class Workspace3D {
       this.viewer.onPickFace = (id, p, n) => this.onPick(id, p, n);
       this.viewer.onPickEdge = (g, p, add) => this.onPickEdge(g, [p.x, p.y, p.z], add);
       this.viewer.onViewChange = () => this.placeEdgePop();
+      this.viewer.onRender = () => this.placeSketch();
     }
     if (!this.env.editor.project.model3d) this.startWizard();
     this.fitNext = true;
@@ -410,7 +416,10 @@ export class Workspace3D {
   /** Zeichenfläche und Elemente (Rechteck/Kreis mit Maßen) einer Skizze – auch für die Grundskizze des 3D-Teils. */
   private shapeEditor(f: SketchFeature): Node[] {
     const out: Node[] = [];
-    out.push(h("h2", { text: (f as unknown as Feature3D).type === "base" ? "Grundskizze" : "Skizze" }), this.sketchCanvas(f));
+    const isBase = (f as unknown as Feature3D).type === "base";
+    out.push(h("h2", { text: isBase ? "Grundskizze" : "Skizze" }));
+    if (isBase) out.push(this.sketchCanvas(f));
+    else out.push(h("p", { class: "help", id: "w3-sk-onpart", text: "Gezeichnet wird direkt auf dem Bauteil: Werkzeug oben links in der 3D-Ansicht wählen und auf der Fläche ziehen. Zoomen mit dem Mausrad, Verschieben mit der rechten Maustaste. Drehen ist erst nach „Fertig“ wieder möglich." }));
     // Elemente mit Maßen
     const counts = { rect: 0, circle: 0 };
     f.shapes.forEach((sh) => {
@@ -536,6 +545,144 @@ export class Workspace3D {
     return wrap;
   }
 
+  /* ---------------- Skizze direkt auf dem Bauteil ---------------- */
+
+  /** Gewählte Flächenskizze (nur fertiges Teil, nicht beim Messen) – dann wird auf dem Bauteil gezeichnet. */
+  activeSketch(): SketchFeature | null {
+    if (this.preview || this.measure.on || !this.isOpen) return null;
+    const f = this.env.editor.project.model3d?.features.find((x) => x.id === this.selected);
+    return f && f.type === "sketch" && !f.suppressed ? f : null;
+  }
+
+  /** Skizzenebene neu aufbauen (Elemente, Raster, Werkzeuge) und Ansicht sperren/freigeben. */
+  private updateSketchLayer(): void {
+    const f = this.activeSketch();
+    const fr = f ? this.frameOf(f) : null;
+    const ext = f ? this.faceExtent(f) : null;
+    if (!f || !fr || !ext) {
+      this.skLayer.hidden = true; this.skLayer.replaceChildren(); this.skActiveId = null; this.skMatrix = null;
+      this.viewer?.setSketchMode(false);
+      return;
+    }
+    const entering = this.skActiveId !== f.id;
+    this.skActiveId = f.id;
+    this.viewer?.setSketchMode(true);
+    if (entering) { if (!this.sketchTool) this.sketchTool = "rect"; this.lookAtFace(f.face); }
+    const NS = "http://www.w3.org/2000/svg";
+    const el = (tag: string, a: Record<string, string | number>) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(a)) e.setAttribute(k, String(v)); return e; };
+    const svg = el("svg", { class: "w3-sksvg-part", id: "w3-sksvg" }) as SVGSVGElement;
+    const g = el("g", { id: "w3-skg" });
+    svg.append(g);
+    const vals = this.last?.paramValues ?? {};
+    const val = (e: string) => { try { return evalExpr(e, vals); } catch { return NaN; } };
+    const ns = { "vector-effect": "non-scaling-stroke" };
+    // Zeichenfeld = Fläche des Teils, mit 10-mm-Raster
+    g.append(el("rect", { x: ext.u0, y: -ext.v1, width: ext.u1 - ext.u0, height: ext.v1 - ext.v0, class: "w3-skface-part", ...ns }));
+    const gr: string[] = [];
+    for (let x = Math.ceil(ext.u0 / 10) * 10; x <= ext.u1 + 1e-9; x += 10) gr.push(`M${x} ${-ext.v1}V${-ext.v0}`);
+    for (let y = Math.ceil(ext.v0 / 10) * 10; y <= ext.v1 + 1e-9; y += 10) gr.push(`M${ext.u0} ${-y}H${ext.u1}`);
+    g.append(el("path", { d: gr.join(""), class: "w3-skgrid-part", ...ns }));
+    const span = Math.max(ext.u1 - ext.u0, ext.v1 - ext.v0);
+    g.append(el("path", { d: `M${-span * 0.04} 0H${span * 0.04}M0 ${-span * 0.04}V${span * 0.04}`, class: "w3-skorigin", ...ns }));
+    f.shapes.forEach((sh) => {
+      const x = val(sh.x), y = val(sh.y);
+      if (sh.kind === "circle") { const d = val(sh.d); if ([x, y, d].every(Number.isFinite) && d > 0) g.append(el("circle", { cx: x, cy: -y, r: d / 2, class: "w3-skshape-svg", ...ns })); }
+      else { const w = val(sh.w), hh = val(sh.h), r = Number.isFinite(val(sh.r)) ? val(sh.r) : 0; if ([x, y, w, hh].every(Number.isFinite) && w > 0 && hh > 0) g.append(el("rect", { x: x - w / 2, y: -y - hh / 2, width: w, height: hh, rx: r, class: "w3-skshape-svg", ...ns })); }
+    });
+    if (this.sketchHint && this.sketchHint.face === f.face) g.append(el("circle", { cx: this.sketchHint.u, cy: -this.sketchHint.v, r: span * 0.01, class: "w3-skhint" }));
+    g.append(el("path", { class: "w3-skpreview", id: "w3-skpreview", d: "", ...ns }));
+    // Werkzeugleiste oben links auf der Ansicht
+    const bar = h("div", { class: "w3-skbar", role: "toolbar", "aria-label": "Skizze auf dem Bauteil" });
+    bar.append(h("strong", { text: `${f.name}` }));
+    for (const [t, label] of [["rect", "Rechteck ziehen"], ["circle", "Kreis ziehen"]] as const) {
+      const b = h("button", { type: "button", id: `w3-sk-${t}`, "aria-pressed": String(this.sketchTool === t), text: label });
+      b.addEventListener("click", () => { this.sketchTool = this.sketchTool === t ? null : t; this.render(); });
+      bar.append(b);
+    }
+    const done = h("button", { type: "button", class: "btn-create", id: "w3-sk-done", text: "Fertig", title: "Skizze verlassen – danach kann das Teil wieder gedreht werden" });
+    done.addEventListener("click", () => this.leaveSketch());
+    bar.append(done, h("span", { class: "w3-skbar-help", text: this.sketchTool ? (this.sketchTool === "rect" ? "Rechteck: von Ecke zu Ecke ziehen (Raster 1 mm)" : "Kreis: von der Mitte nach außen ziehen (Raster 1 mm)") : "Werkzeug wählen · Mausrad = Zoomen · rechte Maustaste = Verschieben" }));
+    this.skLayer.replaceChildren(svg, bar);
+    this.skLayer.hidden = false;
+    this.placeSketch();
+  }
+
+  /** Skizze verlassen: Werkzeug aus, Drehen wieder frei. */
+  leaveSketch(): void {
+    if (!this.activeSketch()) return;
+    this.sketchTool = null;
+    this.selected = null;
+    this.render();
+  }
+
+  /** Skizzenebene an die aktuelle Kamera anpassen (zoomt und verschiebt mit dem Bauteil). */
+  private placeSketch(): void {
+    const f = this.skActiveId ? this.activeSketch() : null;
+    const g = this.skLayer.querySelector("#w3-skg");
+    const fr = f ? this.frameOf(f) : null;
+    if (!f || !fr || !g || !this.viewer) return;
+    const o = fr.origin;
+    const at = (d: number[], k: number) => this.viewer!.toScreen([o[0] + d[0] * k, o[1] + d[1] * k, o[2] + d[2] * k]);
+    const s0 = at(fr.xDir, 0), su = at(fr.xDir, 1), sv = at(fr.yDir, 1);
+    // Zeichnung in (u, −v): Bildschirm = s0 + u·(su−s0) − (−v)·(sv−s0)
+    const m = new DOMMatrix([su.x - s0.x, su.y - s0.y, -(sv.x - s0.x), -(sv.y - s0.y), s0.x, s0.y]);
+    this.skMatrix = m;
+    g.setAttribute("transform", `matrix(${m.a} ${m.b} ${m.c} ${m.d} ${m.e} ${m.f})`);
+  }
+
+  /** Zeichnen auf dem Bauteil: linke Maustaste zieht Rechteck/Kreis; rechte/mittlere Taste und Mausrad bleiben bei der Ansicht. */
+  private bindSketchLayer(): void {
+    const host = this.viewHost;
+    let start: { u: number; v: number } | null = null;
+    let pid = -1;
+    const toLocal = (ev: PointerEvent) => {
+      if (!this.skMatrix) return null;
+      const r = host.querySelector("canvas")?.getBoundingClientRect() ?? host.getBoundingClientRect();
+      const p = new DOMPoint(ev.clientX - r.left, ev.clientY - r.top).matrixTransform(this.skMatrix.inverse());
+      return { u: Math.round(p.x), v: Math.round(-p.y) };
+    };
+    const shapeOf = (a: { u: number; v: number }, b: { u: number; v: number }) => this.sketchTool === "circle"
+      ? { kind: "circle" as const, x: a.u, y: a.v, d: 2 * Math.round(Math.hypot(b.u - a.u, b.v - a.v)) }
+      : { kind: "rect" as const, x: (a.u + b.u) / 2, y: (a.v + b.v) / 2, w: Math.abs(b.u - a.u), h: Math.abs(b.v - a.v) };
+    host.addEventListener("pointerdown", (ev) => {
+      const f = this.activeSketch();
+      if (!f || ev.button !== 0 || !(ev.target instanceof HTMLCanvasElement)) return;
+      if (!this.sketchTool) { if (ev.pointerType !== "touch") ev.stopPropagation(); return; }
+      ev.stopPropagation(); ev.preventDefault();
+      start = toLocal(ev); pid = ev.pointerId;
+      host.setPointerCapture(ev.pointerId);
+    }, { capture: true });
+    host.addEventListener("pointermove", (ev) => {
+      if (!start || ev.pointerId !== pid) return;
+      ev.stopPropagation();
+      const b = toLocal(ev);
+      const pv = this.skLayer.querySelector("#w3-skpreview");
+      if (!b || !pv) return;
+      const s2 = shapeOf(start, b);
+      pv.setAttribute("d", s2.kind === "circle" ? `M${s2.x - s2.d / 2} ${-s2.y}a${s2.d / 2} ${s2.d / 2} 0 1 0 ${s2.d} 0a${s2.d / 2} ${s2.d / 2} 0 1 0 ${-s2.d} 0` : `M${s2.x - s2.w / 2} ${-s2.y - s2.h / 2}h${s2.w}v${s2.h}h${-s2.w}z`);
+    }, { capture: true });
+    const finish = (ev: PointerEvent) => {
+      if (!start || ev.pointerId !== pid) return;
+      ev.stopPropagation();
+      const a = start; start = null; pid = -1;
+      const f = this.activeSketch();
+      const b = toLocal(ev);
+      if (!f || !b || ev.type === "pointercancel") { this.render(); return; }
+      const s2 = shapeOf(a, b);
+      const ok = s2.kind === "circle" ? s2.d > 0 : s2.w > 0 && s2.h > 0;
+      if (!ok) { this.skLayer.querySelector("#w3-skpreview")?.setAttribute("d", ""); this.env.toast("Zum Zeichnen auf der Fläche ziehen (gedrückt halten und bewegen)."); return; }
+      const str = (n: number) => String(Math.round(n * 1000) / 1000).replace(".", ",");
+      this.change(`${f.name}: ${s2.kind === "circle" ? "Kreis" : "Rechteck"} gezeichnet`, (mm) => {
+        const q = makeSketchShape(s2.kind);
+        q.x = str(s2.x); q.y = str(s2.y);
+        if (s2.kind === "circle") q.d = str(s2.d); else { q.w = str(s2.w); q.h = str(s2.h); }
+        (mm.features.find((x) => x.id === f.id) as SketchFeature).shapes.push(q);
+      });
+    };
+    host.addEventListener("pointerup", finish, { capture: true });
+    host.addEventListener("pointercancel", finish, { capture: true });
+  }
+
   /** Körper-Eigenschaften (Maße, Volumen, Schwerpunkt, Werkstoff) anzeigen. */
   showBody(): void {
     if (this.measure.on) this.toggleMeasure();
@@ -544,7 +691,10 @@ export class Workspace3D {
     this.render();
   }
 
-  setView(v: ViewName): void { this.viewer?.setView(v); }
+  setView(v: ViewName): void {
+    if (this.activeSketch()) { this.env.toast("Während der Skizze ist Drehen gesperrt – erst „Fertig“ klicken."); return; }
+    this.viewer?.setView(v);
+  }
   setDisplay(m: DisplayMode): void {
     this.viewer?.setMode(m);
     for (const b of document.querySelectorAll<HTMLButtonElement>("[data-display]")) b.setAttribute("aria-pressed", String(b.dataset.display === m));
@@ -557,6 +707,7 @@ export class Workspace3D {
 
   render(): void {
     this.renderTree();
+    this.updateSketchLayer();
     // gewählter Schritt im Konstruktionsbaum: seine Flächen am Teil leicht hervorheben
     const fid = this.model && !this.measure.on && this.model.features.some((f) => f.id === this.selected) ? this.selected as string : null;
     this.viewer?.markFeature(fid ? this.last?.featureFaces?.[fid] ?? [] : []);

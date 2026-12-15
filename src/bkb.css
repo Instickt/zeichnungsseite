@@ -424,3 +424,20 @@ body.bkb .w3-measure-item h3, body.bkb .w3-measure-pair h3 { margin: 0 0 0.2rem;
 body.bkb .w3-measure-item dl, body.bkb .w3-measure-pair dl { display: grid; grid-template-columns: auto 1fr; gap: 0.1rem 0.6rem; margin: 0; font-size: 0.85rem; }
 body.bkb .w3-measure-item dt, body.bkb .w3-measure-pair dt { opacity: 0.75; }
 body.bkb .w3-measure-item dd, body.bkb .w3-measure-pair dd { margin: 0; font-variant-numeric: tabular-nums; }
+
+/* Skizze direkt auf dem Bauteil */
+body.bkb .w3-sklayer { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+body.bkb .w3-sklayer[hidden] { display: none; }
+body.bkb .w3-sksvg-part { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+body.bkb .w3-skface-part { fill: rgba(30, 60, 95, 0.55); stroke: #8fc1ff; stroke-width: 1.5px; stroke-dasharray: 6 3; }
+body.bkb .w3-skgrid-part { fill: none; stroke: rgba(143, 193, 255, 0.28); stroke-width: 1px; }
+body.bkb .w3-sksvg-part .w3-skshape-svg { fill: rgba(74, 144, 217, 0.35); stroke: #8fc1ff; stroke-width: 2px; }
+body.bkb .w3-sksvg-part .w3-skpreview { stroke-width: 2px; }
+body.bkb .w3-sksvg-part .w3-skorigin { stroke-width: 2px; }
+body.bkb .w3-skbar { position: absolute; left: 10px; top: 10px; right: 140px; display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; pointer-events: auto;
+  background: rgba(31, 35, 41, 0.92); border: 1px solid #3d6a99; border-radius: 6px; padding: 0.35rem 0.5rem; max-width: 46rem; }
+body.bkb .w3-skbar strong { font-size: 0.8rem; margin-right: 0.3rem; }
+body.bkb .w3-skbar button { min-height: 2rem; font-size: 0.8rem; }
+body.bkb .w3-skbar button[aria-pressed="true"] { background: #2d4a6b; border-color: #3d6a99; color: #fff; }
+body.bkb .w3-skbar-help { flex-basis: 100%; font-size: 0.72rem; color: #9aa3ae; }
+body.bkb .w3-view:has(.w3-sklayer:not([hidden])) canvas { cursor: crosshair; }

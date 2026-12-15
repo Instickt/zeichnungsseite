@@ -34,12 +34,41 @@ await page.click("#w3-sketch-here");
 await idle();
 { const cd = await camDir(); R.check("Neue Skizze auf der Oberseite: Teil dreht sich automatisch, Blick senkrecht von oben", close(cd[2], -1, 1e-3), cd.map((x) => x.toFixed(3)).join(" ")); }
 R.check("Skizze auf der Oberseite angelegt (Abstand 0)", (await page.inputValue("#w3-face")) === "top" && (await page.inputValue("#w3-level")) === "0");
-R.check("Skizzen-Zeichenfläche sichtbar, Rechteck-Werkzeug aktiv", await page.isVisible("#w3-sksvg") && (await page.getAttribute("#w3-sk-rect", "aria-pressed")) === "true");
+R.check("Zeichenfeld liegt direkt auf dem Bauteil (in der 3D-Ansicht), Rechteck-Werkzeug aktiv", await page.isVisible("#w3-view #w3-sksvg") && (await page.getAttribute("#w3-sk-rect", "aria-pressed")) === "true");
+R.check("Rechts kein zweites Zeichenfeld mehr, nur Hinweis + Maße", (await page.locator("#w3-props svg").count()) === 0 && await page.isVisible("#w3-sk-onpart"));
+// Zeichenfeld deckt genau die Oberseite der Platte (0…200 × 0…100 bei z = 15)
+const faceBox = () => page.locator(".w3-skface-part").boundingBox();
+const projBox = () => page.evaluate(() => {
+  const v = window.__app.ws3d.viewer, r = v.renderer.domElement.getBoundingClientRect();
+  const pts = [[0, 0, 15], [200, 0, 15], [200, 100, 15], [0, 100, 15]].map((p) => v.toScreen(p));
+  const xs = pts.map((q) => q.x + r.left), ys = pts.map((q) => q.y + r.top);
+  return { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) };
+});
+const same = (a, b) => ["x", "y", "width", "height"].every((k) => Math.abs(a[k] - b[k]) <= 2);
+let fb = await faceBox(), pb = await projBox();
+R.check("Zeichenfeld deckungsgleich mit der Oberseite des Teils", same(fb, pb), JSON.stringify({ fb, pb }));
+R.check("Drehen gesperrt, solange die Skizze offen ist", await page.evaluate(() => window.__app.ws3d.viewer.controls.enableRotate === false));
+// Zoomen mit dem Mausrad: Zeichenfeld wächst mit und bleibt auf der Fläche
+const vb0 = await page.locator("#w3-view canvas").boundingBox();
+await page.mouse.move(vb0.x + vb0.width * 0.5, vb0.y + vb0.height * 0.5);
+await page.mouse.wheel(0, -400);
+await page.waitForTimeout(200);
+const fb2 = await faceBox(), pb2 = await projBox();
+R.check("Hineinzoomen: Zeichnung skaliert mit dem Bauteil", fb2.width > fb.width * 1.1 && same(fb2, pb2), `${fb.width.toFixed(0)} → ${fb2.width.toFixed(0)} px`);
+await page.mouse.wheel(0, 400);
+await page.waitForTimeout(200);
+// Ohne Werkzeug: Ziehen mit links dreht nicht und zeichnet nichts; Ansichtsknöpfe drehen nicht
+await page.click("#w3-sk-rect");
+const camBefore = await camDir();
+await page.mouse.move(vb0.x + 200, vb0.y + 300); await page.mouse.down(); await page.mouse.move(vb0.x + 400, vb0.y + 380, { steps: 8 }); await page.mouse.up();
+await page.click("[data-view3d=iso]");
+const camAfter = await camDir();
+R.check("Ziehen mit der Maus und Ansicht „Iso“: Teil dreht sich nicht", camBefore.every((x, i) => Math.abs(x - camAfter[i]) < 1e-6), camAfter.map((x) => x.toFixed(3)).join(" "));
 let st = await status();
 R.check("Leere Skizze: verständlicher Hinweis statt Körper", st.at(-1).ok === false && st.at(-1).message.includes("leer"), st.at(-1).message);
 // Kreis aufziehen: Mitte (100|50), Radius 10
 await page.click("#w3-sk-circle");
-const toScreen = (u, v) => page.evaluate(([u, v]) => { const s = document.querySelector("#w3-sksvg"); const p = new DOMPoint(u, -v).matrixTransform(s.getScreenCTM()); return { x: p.x, y: p.y }; }, [u, v]);
+const toScreen = (u, v) => page.evaluate(([u, v]) => { const s = document.querySelector("#w3-skg"); const p = new DOMPoint(u, -v).matrixTransform(s.getScreenCTM()); return { x: p.x, y: p.y }; }, [u, v]);
 const a = await toScreen(100, 50), b = await toScreen(110, 50);
 await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(b.x, b.y, { steps: 6 }); await page.mouse.up();
 await idle();
@@ -49,6 +78,11 @@ await setField("#w3-height", "30");
 let P = await props();
 st = await status();
 R.check("Bolzen Ø20 × 30 aufgesetzt: Volumen exakt, Höhe 45", st.every((s) => s.ok) && close(P.volume, v1 + PI * 100 * 30, 0.02) && close(P.bbox[1][2], 45, 1e-4), `${P.volume.toFixed(3)}`);
+fb = await faceBox(); pb = await projBox();
+R.check("Nach dem Neuberechnen liegt das Zeichenfeld weiter auf der Fläche", same(fb, pb));
+await page.screenshot({ path: "test-results/step36-skizze-auf-bauteil.png" });
+await page.click("#w3-sk-done");
+R.check("„Fertig“: Skizze verlassen, Drehen wieder frei, Zeichenfeld weg", await page.evaluate(() => window.__app.ws3d.viewer.controls.enableRotate === true) && !(await page.isVisible("#w3-sksvg")));
 await page.click("[data-view3d=iso]");
 await page.click("[data-display=shaded-edges]");
 await page.screenshot({ path: "test-results/step36-bolzen.png" });
