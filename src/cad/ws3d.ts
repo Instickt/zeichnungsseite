@@ -546,7 +546,29 @@ export class Workspace3D {
       cl.addEventListener("click", () => this.closeDraft());
       const cx = h("button", { type: "button", id: "w3-poly-cancel", text: "Verwerfen" });
       cx.addEventListener("click", () => { this.polyDraft = null; this.render(); });
-      out.push(cl, cx);
+      // nächsten Punkt genau setzen: Länge (mm) und Winkel (0° = nach rechts, 90° = nach oben)
+      const len = h("input", { id: "w3-poly-len", type: "text", inputmode: "decimal", autocomplete: "off", placeholder: "Länge mm", "aria-label": "Länge in mm" }) as HTMLInputElement;
+      const ang = h("input", { id: "w3-poly-ang", type: "text", inputmode: "decimal", autocomplete: "off", placeholder: "Winkel °", "aria-label": "Winkel in Grad" }) as HTMLInputElement;
+      const add = h("button", { type: "button", id: "w3-poly-add", text: "Punkt setzen", title: "Nächsten Eckpunkt über Länge und Winkel setzen (0° = nach rechts, 90° = nach oben)" });
+      const go = () => {
+        const L = Number(len.value.trim().replace(",", "."));
+        const At = ang.value.trim().replace(",", ".").replace("°", "");
+        const A = At === "" ? 0 : Number(At);
+        if (!(L > 0)) { this.env.toast("Bitte eine Länge größer als 0 in mm eintragen."); len.focus(); return; }
+        if (!Number.isFinite(A)) { this.env.toast("Bitte den Winkel als Zahl in Grad eintragen, z. B. 45."); ang.focus(); return; }
+        const dd = this.polyDraft;
+        const last = dd?.pts.at(-1);
+        if (!dd || !last) return;
+        const r = (v: number) => Math.round(v * 1000) / 1000;
+        const np = { u: r(last.u + L * Math.cos((A * Math.PI) / 180)), v: r(last.v + L * Math.sin((A * Math.PI) / 180)) };
+        if (dd.pts.length >= 3 && Math.hypot(np.u - dd.pts[0].u, np.v - dd.pts[0].v) < 1e-6) { this.closeDraft(); return; }
+        dd.pts.push(np);
+        this.render();
+        setTimeout(() => document.getElementById("w3-poly-len")?.focus(), 0);
+      };
+      add.addEventListener("click", go);
+      for (const i of [len, ang]) i.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); go(); } });
+      out.push(cl, cx, h("span", { class: "w3-poly-entry" }, len, ang, add));
     }
     return out;
   }
@@ -636,6 +658,17 @@ export class Workspace3D {
       const dl = root.querySelector("#w3-skdraft");
       dl?.setAttribute("points", [...d.pts, p].map((q) => `${q.u},${-q.v}`).join(" "));
       this.skLive = segmentDims([...d.pts, p], false);
+      // aktueller Winkel als Text in der Skizze am Mauszeiger (verändert das Layout nicht)
+      const lp = d.pts.at(-1);
+      const draftEl = root.querySelector("#w3-skdraft");
+      if (draftEl && lp && (lp.u !== p.u || lp.v !== p.v)) {
+        let an = root.querySelector<SVGTextElement>("#w3-skangle");
+        if (!an) { an = document.createElementNS("http://www.w3.org/2000/svg", "text"); an.id = "w3-skangle"; an.setAttribute("class", "w3-skangle"); draftEl.parentNode?.append(an); }
+        const deg = (((Math.atan2(p.v - lp.v, p.u - lp.u) * 180) / Math.PI) % 360 + 360) % 360;
+        const k = this.skUnitPx;
+        an.setAttribute("x", String(p.u + 12 * k)); an.setAttribute("y", String(-p.v + 22 * k)); an.setAttribute("font-size", String(12 * k));
+        an.textContent = `∠ ${(Math.round(deg * 10) / 10).toLocaleString("de-DE")}°`;
+      }
       this.refreshDims();
       return;
     }

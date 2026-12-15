@@ -16,6 +16,16 @@ export interface NewsItem {
 export const NEWS: NewsItem[] = [
   {
     date: "2026-12-15",
+    area: "2D-Zeichnung",
+    title: "Konturen mit Länge und Winkel zeichnen",
+    text: "Beim Zeichnen einer Kontur trägst du für den nächsten Eckpunkt einfach Länge und Winkel ein (0° = nach rechts, 90° = nach oben). Der aktuelle Winkel steht dabei am Mauszeiger. Das geht in der 2D-Zeichnung und in der 3D-Skizze.",
+    image: "./news/kontur-winkel.webp",
+    imageAlt: "Kontur mit schräger Kante, gezeichnet über Länge und Winkel",
+    href: "./zeichnen.html#2d",
+    linkText: "Zur 2D-Zeichnung",
+  },
+  {
+    date: "2026-12-15",
     area: "Leitungsplanung",
     title: "Mehr Platz zum Zeichnen, schnell zurück zum ganzen Plan",
     text: "Plus, Minus, Einpassen, Raster, Einrasten und Winkelfang hängen jetzt als schmale Lasche direkt unter dem Menüband. Die Zeichenfläche bleibt frei. Ein Doppelklick mit dem Mausrad zeigt jederzeit wieder den ganzen Plan, auch mitten im Zeichnen.",

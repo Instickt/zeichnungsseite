@@ -22,7 +22,7 @@ import { placeSegments } from "./shaft";
 import { discSection, sectionOffset } from "./disc";
 import { contourWithContent, ContourTool, HoleTool, NotchTool, RectTool, RefLineTool, SelectTool, SketchTool, SlotTool, ToolContext, type AnyTool, type ToolId } from "./tools";
 import { slotOutline } from "./slot";
-import { UNITS, formatLength, mmPerUnit, type Unit } from "./units";
+import { UNITS, formatLength, mmPerUnit, parseLength, type Unit } from "./units";
 import type { Point } from "./viewport";
 import { applyIcons } from "./icons";
 import { setupCommandSearch, setupRibbon, propertiesHeader } from "./ribbon";
@@ -338,6 +338,18 @@ $("btn-unlock").addEventListener("click", () => editor.setLocked(false) && toast
 
 $("btn-contour-close").addEventListener("click", () => (tools.contour as ContourTool).finish());
 $("btn-contour-back").addEventListener("click", () => (tools.contour as ContourTool).removeLast());
+/* Kontur: nächsten Punkt über Länge und Winkel setzen */
+function contourAddTyped(): void {
+  const lenIn = $<HTMLInputElement>("ct-len"), angIn = $<HTMLInputElement>("ct-ang");
+  const r = parseLength(lenIn.value, unit);
+  if (!r.ok || r.mm <= 0) { toast(r.ok ? "Die Länge muss größer als 0 sein." : r.error, "error"); lenIn.focus(); return; }
+  const angText = angIn.value.trim().replace(",", ".").replace("°", "");
+  const ang = angText === "" ? 0 : Number(angText);
+  if (!Number.isFinite(ang)) { toast("Bitte den Winkel als Zahl in Grad eintragen, z. B. 45.", "error"); angIn.focus(); return; }
+  if ((tools.contour as ContourTool).addByLengthAngle(r.mm, ang)) { lenIn.value = ""; lenIn.focus(); }
+}
+$("ct-add").addEventListener("click", contourAddTyped);
+for (const id of ["ct-len", "ct-ang"]) $<HTMLInputElement>(id).addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); contourAddTyped(); } });
 
 // Einheiten
 const selUnit = $<HTMLSelectElement>("sel-unit");

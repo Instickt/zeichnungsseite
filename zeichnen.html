@@ -255,6 +255,11 @@
       <div class="hintbar" role="status">
         <span id="hint"></span>
         <span class="hint-actions" id="contour-actions" hidden>
+          <span class="ct-entry" title="Nächsten Eckpunkt genau setzen: Länge und Winkel (0° = nach rechts, 90° = nach oben)">
+            <label for="ct-len">Länge</label><input id="ct-len" type="text" inputmode="decimal" autocomplete="off" placeholder="z. B. 50" />
+            <label for="ct-ang">Winkel °</label><input id="ct-ang" type="text" inputmode="decimal" autocomplete="off" placeholder="0" />
+            <button type="button" id="ct-add">Punkt setzen</button>
+          </span>
           <button type="button" id="btn-contour-close">Kontur schließen</button>
           <button type="button" id="btn-contour-back">Letzten Punkt entfernen</button>
         </span>

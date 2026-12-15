@@ -505,3 +505,12 @@ body.bkb .w3-sksvg-part .w3-skshape-svg.is-sel { stroke: #ffd166; stroke-width: 
 .kl-brand-prev img { max-width: 90px; max-height: 42px; }
 .kl-brand-text { display: grid; gap: 0.15rem; flex: 1 1 10rem; min-width: 0; font-size: 0.88rem; color: var(--muted); }
 .kl-brand-text strong { color: var(--text); }
+
+/* Kontur: Länge/Winkel genau eintragen */
+.ct-entry { display: inline-flex; align-items: center; gap: 0.3rem; margin-right: 0.4rem; padding-right: 0.5rem; border-right: 1px solid #3a4048; }
+.ct-entry label { font-size: 0.8rem; color: #aab2bb; }
+.ct-entry input { width: 4.6rem; min-height: 1.9rem; padding: 0 0.4rem; }
+.angle-label { font-size: 12px; font-family: system-ui, sans-serif; fill: #e0913c; paint-order: stroke; stroke: rgba(20, 22, 26, 0.85); stroke-width: 3px; font-weight: 600; }
+.w3-poly-entry { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; }
+.w3-poly-entry input { width: 5.4rem; min-height: 1.9rem; padding: 0 0.4rem; }
+.w3-skangle { fill: #e0913c; font-weight: 600; font-family: system-ui, sans-serif; paint-order: stroke; stroke: rgba(20, 22, 26, 0.85); stroke-width: 0.3px; }

@@ -16,12 +16,13 @@ await page.waitForFunction(() => [...document.querySelectorAll("#news-list img")
 R.check("Bilder geladen", true, JSON.stringify(loaded));
 const hrefs = await cards.evaluateAll((as) => as.map((a) => a.getAttribute("href")));
 R.check("Links in die Bereiche", hrefs.every((h) => /^\.\/(planung|zeichnen|kuehllast)\.html/.test(h)), hrefs.join(", "));
-R.check("Titel und Text vorhanden", (await page.textContent("#news")).includes("Was ist neu?") && (await page.textContent("#news")).includes("Größe anpassen"));
+R.check("Titel und Text vorhanden", (await page.textContent("#news")).includes("Was ist neu?") && (await page.textContent("#news")).length > 100);
 await page.locator("#news").screenshot({ path: "test-results/step51-was-ist-neu.png" });
 await page.screenshot({ path: "test-results/step51-home.png" });
+const firstHref = hrefs[0];
 await cards.nth(0).click();
-await page.waitForURL(/planung\.html/);
-R.check("Klick führt in die Leitungsplanung", page.url().includes("planung.html"));
+await page.waitForURL((u) => u.href.includes(firstHref.replace("./", "").split("#")[0]));
+R.check("Klick führt in den Bereich der Neuheit", page.url().includes(firstHref.replace("./", "").split("#")[0]), page.url());
 const m = await browser.newPage({ viewport: { width: 390, height: 844 } });
 await m.goto(BASE);
 await m.waitForSelector("#news-list .news-card");

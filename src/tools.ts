@@ -369,11 +369,14 @@ export class SketchTool implements ToolHandler {
 /* ------------------------------------------------------------------ */
 export class ContourTool implements ToolHandler {
   points: Point[] = [];
+  /** Kanten (Index = Startpunkt), deren Länge eingetippt wurde: gelten als bestätigt. */
+  private typed = new Set<number>();
   private hover: SnapResult | null = null;
   constructor(private ctx: ToolContext) {}
 
   activate(): void {
     this.points = [];
+    this.typed.clear();
     this.ctx.setHint("Eckpunkte nacheinander antippen. Zum Schließen den ersten Punkt erneut antippen oder „Kontur schließen“ wählen. Esc bricht ab, Rücktaste entfernt den letzten Punkt.");
   }
   onDown(): void {}
@@ -396,6 +399,26 @@ export class ContourTool implements ToolHandler {
       : `${this.points.length} Punkte. Ersten Punkt antippen oder „Kontur schließen“, um fertigzustellen.`);
     this.ctx.requestRender();
   }
+  /** Winkel (Grad, 0° = nach rechts, gegen den Uhrzeigersinn) der Strecke a→b. */
+  static angleOf(a: Point, b: Point): number {
+    const d = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
+    return Math.round(((d % 360) + 360) % 360 * 100) / 100;
+  }
+  /** Nächsten Eckpunkt über Länge (mm) und Winkel (Grad) vom letzten Punkt aus setzen. */
+  addByLengthAngle(lengthMm: number, angleDeg: number): boolean {
+    const last = this.points[this.points.length - 1];
+    if (!last) { this.ctx.setHint("Zuerst den Startpunkt antippen, dann Länge und Winkel eintragen."); return false; }
+    if (!(lengthMm > 0) || !Number.isFinite(angleDeg)) return false;
+    const a = (angleDeg * Math.PI) / 180;
+    const r = (v: number) => Math.round(v * 1e6) / 1e6;
+    const p = { x: r(last.x + lengthMm * Math.cos(a)), y: r(last.y + lengthMm * Math.sin(a)) };
+    this.typed.add(this.points.length - 1);
+    if (this.points.length >= 3 && dist(p, this.points[0]) < 1e-6) return this.finish();
+    this.points.push(p);
+    this.ctx.setHint(`${this.points.length} Punkte. Weiter mit Länge und Winkel oder Punkte antippen.`);
+    this.ctx.requestRender();
+    return true;
+  }
   /** Schließt die Kontur und speichert sie. */
   finish(): boolean {
     if (this.points.length < 3) {
@@ -405,6 +428,8 @@ export class ContourTool implements ToolHandler {
     const pts = this.points;
     this.points = [];
     const c = makeContour(pts, true);
+    for (const i of this.typed) if (i < c.edgeStatus.length) c.edgeStatus[i] = "confirmed";
+    this.typed.clear();
     this.ctx.editor.commit("Kontur zeichnen", (p) => p.shapes.push(c));
     this.ctx.editor.select(c.id); this.ctx.afterCreate();
     this.activate();
@@ -412,10 +437,12 @@ export class ContourTool implements ToolHandler {
   }
   removeLast(): void {
     this.points.pop();
+    this.typed.delete(this.points.length - 1);
     this.ctx.requestRender();
   }
   onCancel(): void {
     this.points = [];
+    this.typed.clear();
     this.ctx.requestRender();
   }
   drawOverlay(g: SVGGElement): void {
@@ -431,6 +458,14 @@ export class ContourTool implements ToolHandler {
     }
     // Länge jeder Linie beim Zeichnen
     if (pts.length >= 2) drawDims2d(g, this.ctx.editor, vp, segmentDims(pts.map((q) => ({ u: q.x, v: q.y })), false), false);
+    // Winkel der gerade gezogenen Linie
+    const last = this.points[this.points.length - 1];
+    if (last && this.hover && dist(last, this.hover.point) > 1e-9) {
+      const s = vp.toScreen(this.hover.point);
+      const t = svgEl("text", { x: s.x + 14, y: s.y + 22, class: "angle-label" });
+      t.textContent = `∠ ${ContourTool.angleOf(last, this.hover.point).toLocaleString("de-DE")}°`;
+      g.append(t);
+    }
     drawSnapMarker(g, this.ctx, this.hover);
   }
 }
