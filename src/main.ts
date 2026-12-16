@@ -634,7 +634,13 @@ $("btn-3d-export").addEventListener("click", with3D((w) => w.openExport()));
 $("btn-3d-sheet").addEventListener("click", () => { if (editor.project.model3d) sheetDialog.open("3d"); });
 $("btn-3d-save").addEventListener("click", saveBkbcadx);
 $("w3-export-close").addEventListener("click", () => $<HTMLDialogElement>("w3-export").close());
-for (const b of document.querySelectorAll<HTMLButtonElement>("[data-add3d]")) b.addEventListener("click", with3D((w) => w.addFeature(b.dataset.add3d as Exclude<Feature3D["type"], "base">)));
+// Verrundung/Fase oben: Kante antippen (rechts steht die Erklärung); alle anderen legen den Schritt direkt an
+for (const b of document.querySelectorAll<HTMLButtonElement>("[data-add3d]")) b.addEventListener("click", with3D((w) => {
+  const t = b.dataset.add3d as Exclude<Feature3D["type"], "base">;
+  if (t === "fillet" || t === "chamfer") w.edgeHelp(t); else w.addFeature(t);
+}));
+$("btn-3d-selall").addEventListener("click", with3D((w) => w.selectPart(true)));
+$("btn-3d-color").addEventListener("click", with3D((w) => w.toggleColorPop($("btn-3d-color"))));
 for (const b of document.querySelectorAll<HTMLButtonElement>("[data-display]")) b.addEventListener("click", with3D((w) => w.setDisplay(b.dataset.display as DisplayMode)));
 for (const b of document.querySelectorAll<HTMLButtonElement>("[data-view3d]")) b.addEventListener("click", with3D((w) => w.setView(b.dataset.view3d as ViewName)));
 const secAxis = $<HTMLSelectElement>("w3-sec-axis"), secPos = $<HTMLInputElement>("w3-sec-pos"), secFlip = $<HTMLInputElement>("w3-sec-flip");
@@ -659,14 +665,16 @@ function update3DButtons() {
     b.disabled = !!off;
     b.title = off ? `${b.dataset.title} – ${off}` : b.dataset.title;
   }
-  for (const id of ["btn-3d-export", "btn-3d-measure", "btn-3d-body", "btn-3d-sheet"]) $<HTMLButtonElement>(id).disabled = !has;
+  for (const id of ["btn-3d-export", "btn-3d-measure", "btn-3d-body", "btn-3d-sheet", "btn-3d-selall", "btn-3d-color"]) $<HTMLButtonElement>(id).disabled = !has;
 }
 editor.subscribe(update3DButtons);
 views3dStore.subscribe(() => { canvas.render(); if (sheetDialog.dialog.open) sheetDialog.render(); });
 update3DButtons();
 window.addEventListener("keydown", (ev) => {
   if (!ws3d?.isOpen || ev.ctrlKey || ev.metaKey || ev.altKey) return;
-  if ((ev.target as HTMLElement).matches("input, select, textarea")) return;
+  const tg = ev.target as HTMLElement;
+  // Esc wirkt auch nach Schieberegler/Haken/Farbfeld (dort tippt man keinen Text)
+  if (tg.matches("input, select, textarea") && !(ev.key === "Escape" && tg.matches("input[type=range], input[type=checkbox], input[type=color]"))) return;
   const views: Record<string, ViewName> = { "1": "front", "3": "right", "7": "top", "0": "iso" };
   if (ev.key.toLowerCase() === "f") { ev.preventDefault(); ws3d.fit(); }
   else if (ev.key.toLowerCase() === "m") { ev.preventDefault(); ws3d.toggleMeasure(); }

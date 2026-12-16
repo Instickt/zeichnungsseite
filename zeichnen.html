@@ -185,8 +185,8 @@
             <button type="button" class="rb" data-add3d="pocket" data-icon="pocket" title="Rechteckige Tasche von oben, mit Eckenradius">Tasche</button>
             <button type="button" class="rb" data-add3d="groove" data-icon="groove" title="Umlaufender Einstich in eine Welle">Einstich</button>
             <button type="button" class="rb" data-add3d="pattern" data-icon="pattern" title="Rechteck- oder Kreismuster einer Bohrung oder Tasche">Muster</button>
-            <button type="button" class="rb" data-add3d="fillet" data-icon="fillet" title="Kanten verrunden">Verrundung</button>
-            <button type="button" class="rb" data-add3d="chamfer" data-icon="chamfer" title="Kanten anfasen (45°)">Fase</button>
+            <button type="button" class="rb" data-add3d="fillet" data-icon="fillet" title="Kanten verrunden: Kante am Teil antippen, Radius eintragen (rechts steht, wie es geht)">Verrundung</button>
+            <button type="button" class="rb" data-add3d="chamfer" data-icon="chamfer" title="Kanten anfasen (45°): Kante am Teil antippen, Fasenbreite eintragen (rechts steht, wie es geht)">Fase</button>
             <button type="button" class="rb" data-add3d="plane" data-icon="plane3d" title="Hilfsebene: parallel zu einer Fläche (auch ins Teil hinein) oder durch die Achse einer runden Fläche – vorher die Fläche antippen">Ebene</button>
             <button type="button" class="rb" data-add3d="thread" data-icon="thread" title="ISO-Gewinde auf einen Bolzen oder in eine Bohrung (vorher die runde Fläche antippen)">Gewinde</button>
             <button type="button" class="rb" data-add3d="shell" data-icon="shell" title="Körper aushöhlen, Oberseite offen (Gehäuse)">Aushöhlen</button>
@@ -194,14 +194,21 @@
           <span class="bkb-label">Volumenkörper</span>
         </div>
         <div class="bkb-group" data-ribbon-panel="model3d" role="group" aria-label="Darstellung" hidden>
-          <div class="group">
-            <button type="button" class="rb" data-display="shaded-edges" data-icon="disp-edges" aria-pressed="true" title="Schattiert mit Kanten">Kanten</button>
-            <button type="button" class="rb" data-display="shaded" data-icon="disp-shaded" aria-pressed="false" title="Schattiert ohne Kanten">Schattiert</button>
-            <button type="button" class="rb" data-display="wire" data-icon="disp-wire" aria-pressed="false" title="Drahtmodell">Draht</button>
-            <button type="button" class="rb" data-display="transparent" data-icon="disp-transparent" aria-pressed="false" title="Transparent">Transparent</button>
-            <button type="button" class="rb" data-display="hidden" data-icon="disp-hidden" aria-pressed="false" title="Verdeckte Kanten gestrichelt">Verdeckt</button>
+          <div class="group w3-disp-ctl">
+            <button type="button" class="rb" data-display="shaded-edges" data-icon="disp-edges" data-icon-size="17" aria-pressed="true" title="Schattiert mit Kanten">Kanten</button>
+            <button type="button" class="rb" data-display="shaded" data-icon="disp-shaded" data-icon-size="17" aria-pressed="false" title="Schattiert ohne Kanten">Schattiert</button>
+            <button type="button" class="rb" data-display="wire" data-icon="disp-wire" data-icon-size="17" aria-pressed="false" title="Drahtmodell">Draht</button>
+            <button type="button" class="rb" data-display="transparent" data-icon="disp-transparent" data-icon-size="17" aria-pressed="false" title="Transparent">Transparent</button>
+            <button type="button" class="rb" data-display="hidden" data-icon="disp-hidden" data-icon-size="17" aria-pressed="false" title="Verdeckte Kanten gestrichelt">Verdeckt</button>
           </div>
           <span class="bkb-label">Darstellung</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="model3d" role="group" aria-label="Aussehen" hidden>
+          <div class="group">
+            <button type="button" class="rb" id="btn-3d-selall" data-icon="box-select" title="Ganzes Bauteil markieren. Geht auch mit einem Rahmen: neben dem Teil mit der linken Maustaste drücken und über das Teil ziehen.">Markieren</button>
+            <button type="button" class="rb" id="btn-3d-color" data-icon="palette" title="Farbe und Durchsichtigkeit: für die angetippte Fläche oder das ganze Bauteil (nur Darstellung)">Farbe</button>
+          </div>
+          <span class="bkb-label">Aussehen</span>
         </div>
         <div class="bkb-group" data-ribbon-panel="model3d" role="group" aria-label="Schnitt" hidden>
           <div class="group w3-section-ctl">

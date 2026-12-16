@@ -16,6 +16,16 @@ export interface NewsItem {
 export const NEWS: NewsItem[] = [
   {
     date: "2026-12-16",
+    area: "3D-CAD",
+    title: "3D: Farben, Rahmenauswahl und Schritt-für-Schritt-Hilfe",
+    text: "Neben dem Teil einen Rahmen aufziehen markiert das ganze Bauteil, „Farbe“ färbt es ein oder macht es durchsichtig. Eine einzelne Fläche färbst du direkt beim Antippen. Rechts erklärt „Schritt für Schritt“ mit bewegten Bildern alles von der ersten Skizze bis zum Export – auch in der 2D-Zeichnung.",
+    image: "./news/3d-farbe-erklaerungen.webp",
+    imageAlt: "3D-Teil mit Farbfenster unter dem Knopf „Farbe“ und markiertem Bauteil",
+    href: "./zeichnen.html#3d",
+    linkText: "Zum 3D-CAD",
+  },
+  {
+    date: "2026-12-16",
     area: "Leitungsplanung",
     title: "Begleitleitungen nachträglich ergänzen",
     text: "Nach jeder Leitung fragt das Menü „Was läuft mit?“: Kabelkanal, Kondensat, Strom oder die zweite Leitung (z. B. Rücklauf). Auch später geht das: Leitung auswählen, rechts „Begleitleitungen ergänzen …“ – auf allen Ebenen des Strangs. Das Menü lässt sich mit gedrückter Maus verschieben, und ohne graue Hinweisleiste gibt es mehr Platz zum Zeichnen.",

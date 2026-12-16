@@ -560,3 +560,55 @@ body.bkb .panel input:not([type=checkbox]):not([type=range]) { min-height: 2rem;
 body.bkb .panel .help, body.bkb .panel p { font-size: 0.8rem; line-height: 1.4; }
 body.bkb .panel .field { margin-bottom: 0.45rem; }
 body.bkb .panel label { font-size: 0.8rem; }
+
+/* ---------- 3D-Menüband schlank wie in der Leitungsplanung (Wunsch 16.12.2026) ---------- */
+body.bkb .w3-section-ctl { display: grid; grid-template-columns: auto auto; gap: 3px 0.3rem; align-content: center; align-items: center; }
+body.bkb .w3-section-ctl select { grid-column: 1 / span 2; min-height: 1.45rem; height: 1.45rem; font-size: 0.72rem; }
+body.bkb .w3-section-ctl input[type="range"] { width: 4.2rem; height: 1.1rem; min-height: 0; margin: 0; padding: 0; }
+body.bkb .w3-section-ctl .toggle { display: inline-flex; align-items: center; min-height: 0; height: 1.1rem; margin: 0; gap: 0.2rem; font-size: 0.7rem; padding: 0; }
+body.bkb .w3-section-ctl .toggle input { width: 0.85rem; height: 0.85rem; min-height: 0; margin: 0; }
+
+/* ---------- „Schritt für Schritt“ (alle Bereiche) ---------- */
+.pl-guide-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.pl-guide-head h2 { margin: 0; }
+.pl-guide .pl-guide-toggle { min-height: 0; padding: 0.1rem 0.5rem; font-size: 0.75rem; background: transparent; border: 1px solid #4a525c; color: #b8c0ca; }
+.pl-guide-text { margin: 0.35rem 0 0.2rem; font-size: 0.82rem; color: #e3e7ec; }
+.pl-guide-why, .pl-guide-imp { margin: 0.15rem 0; font-size: 0.78rem; line-height: 1.4; color: #b8c0ca; }
+.pl-guide-why strong { color: #90caf9; }
+.pl-guide-imp strong { color: #ffb74d; }
+.pl-guide-step > details[open] { padding-bottom: 0.4rem; }
+.pl-guide-steps { list-style: none; margin: 0.4rem 0 0; padding: 0; display: grid; gap: 0.3rem; }
+.pl-guide-step > details > summary { cursor: pointer; display: flex; gap: 0.45rem; align-items: center; padding: 0.3rem 0.4rem; border-radius: 6px; list-style: none; }
+.pl-guide-step > details > summary::-webkit-details-marker { display: none; }
+.pl-guide-mark { flex: 0 0 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 0.75rem; font-weight: 700; background: #4a525c; color: #fff; }
+.pl-guide-step.done .pl-guide-mark { background: #2e7d32; }
+.pl-guide-step.now > details > summary { background: rgba(245,124,0,0.18); outline: 2px solid #f57c00; font-weight: 700; }
+.pl-guide-step.now .pl-guide-mark { background: #f57c00; }
+.pl-guide-step.done > details > summary { color: #a5d6a7; }
+.pl-help-figure { margin: 0.35rem 0 0.2rem; }
+.pl-help-figure svg { width: 100%; height: auto; display: block; border-radius: 8px; }
+.pl-guide-now { display: flex; gap: 0.45rem; align-items: center; margin: 0.4rem 0 0; font-size: 0.82rem; font-weight: 600; color: #ffd7a3; }
+.pl-guide-now .pl-guide-mark { background: #f57c00; }
+.pl-guide-extra { display: grid; gap: 0.3rem; margin-top: 0.4rem; }
+.pl-guide.pl-guide-focus { border: 2px solid #f57c00; box-shadow: 0 0 0 3px rgba(245, 124, 0, 0.18); }
+
+/* ---------- 3D: Rahmen, Farben ---------- */
+.w3-boxsel { position: absolute; z-index: 6; pointer-events: none; border: 1.5px dashed #5aa6ff; background: rgba(61, 139, 253, 0.08); }
+.w3-boxsel.hit { border-style: solid; background: rgba(61, 139, 253, 0.18); }
+.w3-swatches { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+body.bkb .w3-swatches .w3-sw { min-height: 0; width: 22px; height: 22px; padding: 0; border-radius: 6px; border: 1px solid rgba(0, 0, 0, 0.6); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.15); }
+body.bkb .w3-swatches .w3-sw:hover { transform: scale(1.12); box-shadow: 0 0 0 2px #fff; }
+.w3-sw-own { display: inline-flex; align-items: center; gap: 0.25rem; font-size: 0.74rem; color: #aab2bb; cursor: pointer; }
+.w3-sw-own input[type="color"] { width: 26px; height: 22px; min-height: 0; padding: 0; border: 1px solid #596270; border-radius: 6px; background: transparent; cursor: pointer; }
+.w3-op-row { display: flex; align-items: center; gap: 0.5rem; }
+.w3-op-row input[type="range"] { flex: 1; }
+.w3-op-val { font-size: 0.78rem; color: #c9ced5; min-width: 2.6rem; text-align: right; }
+.w3-colorpop { position: fixed; z-index: 60; width: 17rem; display: grid; gap: 0.5rem; padding: 0.55rem 0.65rem 0.65rem; background: #2a2e35; color: #e3e6ea; border: 1px solid #5aa6ff; border-radius: 10px; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5); font-size: 0.82rem; }
+.w3-colorpop[hidden] { display: none; }
+.w3-colorpop .help { margin: 0; font-size: 0.76rem; color: #aab2bb; }
+.w3-colorpop .edge-actions button { min-height: 1.9rem; font-size: 0.8rem; }
+.w3-fp-color { display: grid; gap: 0.3rem; margin-top: 0.4rem; padding-top: 0.4rem; border-top: 1px solid #3a4048; }
+.w3-fp-lab { font-size: 0.74rem; color: #aab2bb; }
+/* Darstellung kompakt: fünf kleine Symbolknöpfe in zwei Reihen (Name im Hinweis beim Darüberfahren) */
+body.bkb .w3-disp-ctl { display: grid !important; grid-template-columns: repeat(3, auto); gap: 2px; align-content: center; }
+body.bkb .bkb-bar .w3-disp-ctl button.rb { min-width: 0 !important; min-height: 0; width: 30px; height: 22px; padding: 0 !important; font-size: 0 !important; gap: 0; }

@@ -167,6 +167,7 @@ await page.waitForSelector("#pl-mm-apply");
 R.check("Kondensatleitung: Menü ohne zweite Leitung und ohne „Kondensat läuft mit“", await page.locator("#pl-mm-second").count() === 0 && await page.locator("#pl-mm-cond").count() === 0 && await page.isVisible("#pl-mm-elec"));
 await page.click("#pl-mm-none");
 
+R.check("Schritt für Schritt: neue Schritte „Begleitleitungen später ergänzen“ und „Stückliste und Angebot“", (await page.textContent("#pl-level-guide")).includes("Begleitleitungen später ergänzen") && (await page.textContent("#pl-level-guide")).includes("Stückliste und Angebot"));
 R.check("Keine Fehler in der Konsole", errors.length === 0, errors.join(" | "));
 await browser.close();
 process.exit(R.finish());

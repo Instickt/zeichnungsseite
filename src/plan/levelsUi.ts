@@ -48,7 +48,8 @@ export function levelStep(page: PlanPage): string {
   if (!page.elements.some((e) => e.type === "pipe" || e.type === "duct")) return "draw";
   if (!hasLevels(page)) return "add";
   if (!page.elements.some((e) => (e.type === "pipe" || e.type === "duct") && e.join)) return "continue";
-  return "export";
+  if (!page.elements.some((e) => (e.type === "pipe" || e.type === "duct") && e.bundle)) return "later";
+  return "bom";
 }
 
 export function setupLevelsUi(env: LevelsUiEnv) {

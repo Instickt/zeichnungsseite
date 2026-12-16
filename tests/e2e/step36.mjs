@@ -35,7 +35,7 @@ await idle();
 { const cd = await camDir(); R.check("Neue Skizze auf der Oberseite: Teil dreht sich automatisch, Blick senkrecht von oben", close(cd[2], -1, 1e-3), cd.map((x) => x.toFixed(3)).join(" ")); }
 R.check("Skizze auf der Oberseite angelegt (Abstand 0)", (await page.inputValue("#w3-face")) === "top" && (await page.inputValue("#w3-level")) === "0");
 R.check("Zeichenfeld liegt direkt auf dem Bauteil (in der 3D-Ansicht), Rechteck-Werkzeug aktiv", await page.isVisible("#w3-view #w3-sksvg") && (await page.getAttribute("#w3-sk-rect", "aria-pressed")) === "true");
-R.check("Rechts kein zweites Zeichenfeld mehr, nur Hinweis + Maße", (await page.locator("#w3-props svg").count()) === 0 && await page.isVisible("#w3-sk-onpart"));
+R.check("Rechts kein zweites Zeichenfeld mehr, nur Hinweis + Maße", (await page.locator("#w3-props svg:not(.pl-help-anim)").count()) === 0 && await page.isVisible("#w3-sk-onpart"));
 // Zeichenfeld deckt genau die Oberseite der Platte (0…200 × 0…100 bei z = 15)
 const faceBox = () => page.locator(".w3-skface-part").boundingBox();
 const projBox = () => page.evaluate(() => {

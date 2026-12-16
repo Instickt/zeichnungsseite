@@ -8,6 +8,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
 import { LineMaterial } from "three/addons/lines/LineMaterial.js";
+import type { Look3D } from "./model3d";
 
 export type DisplayMode = "shaded-edges" | "shaded" | "wire" | "transparent" | "hidden";
 export type ViewName = "front" | "back" | "top" | "bottom" | "left" | "right" | "iso";
@@ -19,6 +20,8 @@ const VIEW_DIR: Record<ViewName, [number, number, number]> = {
 
 export interface MeshData { vertices: Float32Array; normals: Float32Array; triangles: Uint32Array; faceGroups: { start: number; count: number; faceId: number }[] }
 export interface EdgeData { lines: Float32Array; edgeGroups: { start: number; count: number; edgeId: number }[] }
+
+export const DEFAULT_PART_COLOR = "#b8c2cc";
 
 export class Viewer3D {
   readonly renderer: THREE.WebGLRenderer;
@@ -56,6 +59,15 @@ export class Viewer3D {
   private size = 100;
   private faceGroups: MeshData["faceGroups"] = [];
   mode: DisplayMode = "shaded-edges";
+  /** Aussehen (Farbe, durchsichtig, gefärbte Flächen) */
+  private look: Look3D | null = null;
+  private lookObjs: THREE.Mesh[] = [];
+  /** ganzes Bauteil markiert (Rahmen oder „Markieren“) */
+  partSelected = false;
+  private partMark: THREE.Mesh | null = null;
+  /** Rahmen mit der linken Maustaste (beginnt neben dem Teil): true = das Teil liegt im Rahmen */
+  onBoxSelect: (hit: boolean) => void = () => {};
+  private boxEl: HTMLDivElement | null = null;
   selectedFace: number | null = null;
   onPickFace: (faceId: number | null, point: THREE.Vector3 | null, normal: THREE.Vector3 | null) => void = () => {};
   onViewChange: () => void = () => {};
@@ -137,6 +149,7 @@ export class Viewer3D {
     this.edgeLines = edges?.lines ?? null;
     this.edgeHighlight = null;
     this.hoverEdge = null; this.hoverFace = null; this.hoverKey = ""; this.faceMarks = [];
+    this.lookObjs = []; this.partMark = null;
     this.featureMark = null; this.featureKey = "";
     this.selectedEdges = [];
     if (mesh) {
@@ -158,6 +171,8 @@ export class Viewer3D {
       this.hiddenEdgeObj.computeLineDistances();
       this.model.add(this.edgeObj, this.hiddenEdgeObj);
     }
+    this.buildLook();
+    if (this.partSelected) this.setPartSelected(true);
     this.applyMode();
     const bb = this.bounds();
     if (bb) {
@@ -187,17 +202,106 @@ export class Viewer3D {
 
   private applyMode(): void {
     const mat = this.meshObj?.material as THREE.MeshStandardMaterial | undefined;
+    const lookOp = Math.max(0.1, Math.min(1, this.look?.opacity ?? 1));
     if (mat) {
+      mat.color.set(this.look?.color || DEFAULT_PART_COLOR);
       mat.wireframe = this.mode === "wire";
-      mat.transparent = this.mode === "transparent" || this.mode === "hidden";
-      mat.opacity = this.mode === "transparent" ? 0.35 : this.mode === "hidden" ? 0.12 : 1;
+      const op = (this.mode === "transparent" ? 0.35 : this.mode === "hidden" ? 0.12 : 1) * (this.mode === "hidden" ? 1 : lookOp);
+      mat.transparent = op < 1;
+      mat.opacity = op;
       mat.depthWrite = !mat.transparent;
       mat.visible = true;
       if (this.mode === "hidden") { mat.depthWrite = true; mat.colorWrite = false; } else mat.colorWrite = true;
       mat.needsUpdate = true;
     }
+    for (const o of this.lookObjs) {
+      const m = o.material as THREE.MeshStandardMaterial;
+      o.visible = this.mode !== "wire" && this.mode !== "hidden";
+      const op = (this.mode === "transparent" ? 0.35 : 1) * lookOp;
+      m.transparent = op < 1; m.opacity = op; m.depthWrite = !m.transparent; m.needsUpdate = true;
+    }
     if (this.edgeObj) this.edgeObj.visible = this.mode !== "shaded" && this.mode !== "wire";
     if (this.hiddenEdgeObj) this.hiddenEdgeObj.visible = this.mode === "hidden";
+  }
+
+  /** Aussehen übernehmen (Farbe, Deckkraft, gefärbte Flächen). */
+  setLook(look: Look3D | null | undefined): void {
+    this.look = look ?? null;
+    this.buildLook();
+    this.applyMode();
+    this.render();
+  }
+
+  private buildLook(): void {
+    for (const o of this.lookObjs) { this.model.remove(o); o.geometry.dispose(); (o.material as THREE.Material).dispose(); }
+    this.lookObjs = [];
+    if (!this.meshObj || !this.look?.faces?.length) return;
+    const done = new Set<number>();
+    // spätere Einträge gewinnen (zuletzt gewählte Farbe)
+    for (const fc of [...this.look.faces].reverse()) {
+      const grp = this.faceAt(fc.p, fc.n);
+      if (!grp || done.has(grp.faceId)) continue;
+      done.add(grp.faceId);
+      const src = this.meshObj.geometry;
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", src.getAttribute("position"));
+      g.setAttribute("normal", src.getAttribute("normal"));
+      g.setIndex(new THREE.BufferAttribute((src.getIndex()!.array as Uint32Array).slice(grp.start, grp.start + grp.count), 1));
+      const o = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: fc.color, metalness: 0.15, roughness: 0.55, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -0.5, polygonOffsetUnits: -0.5, clippingPlanes: [this.clip] }));
+      o.name = "look-face";
+      this.lookObjs.push(o);
+      this.model.add(o);
+    }
+  }
+
+  /** Fläche, auf der der Punkt liegt (Richtung passt), sonst null. */
+  faceAt(p: [number, number, number], n: [number, number, number]): { faceId: number; start: number; count: number } | null {
+    if (!this.meshObj) return null;
+    const pos = this.meshObj.geometry.getAttribute("position") as THREE.BufferAttribute;
+    const idx = this.meshObj.geometry.getIndex()!.array as Uint32Array;
+    const P = new THREE.Vector3(...p), N = new THREE.Vector3(...n).normalize();
+    const tri = new THREE.Triangle(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), q = new THREE.Vector3(), tn = new THREE.Vector3();
+    const tol = Math.max(0.02, this.size * 1e-3);
+    let best: { d: number; g: { faceId: number; start: number; count: number } } | null = null;
+    for (const g of this.faceGroups) {
+      for (let i = g.start; i < g.start + g.count; i += 3) {
+        a.fromBufferAttribute(pos, idx[i]); b.fromBufferAttribute(pos, idx[i + 1]); c.fromBufferAttribute(pos, idx[i + 2]);
+        tri.set(a, b, c);
+        const d = tri.closestPointToPoint(P, q).distanceTo(P);
+        if (d > tol || (best && d >= best.d)) continue;
+        tri.getNormal(tn);
+        if (Math.abs(tn.dot(N)) < 0.9) continue;
+        best = { d, g };
+      }
+    }
+    return best?.g ?? null;
+  }
+
+  /** Ganzes Bauteil markieren (blaue Tönung über alle Flächen). */
+  setPartSelected(on: boolean): void {
+    this.partSelected = on;
+    if (this.partMark) { this.model.remove(this.partMark); this.partMark = null; }
+    if (on && this.meshObj) {
+      this.partMark = new THREE.Mesh(this.meshObj.geometry, new THREE.MeshBasicMaterial({ color: 0x3d8bfd, transparent: true, opacity: 0.16, depthTest: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, clippingPlanes: [this.clip] }));
+      this.partMark.name = "part-mark";
+      this.model.add(this.partMark);
+    }
+    this.render();
+  }
+
+  /** Liegt das Teil (ein Teil davon) im Rechteck (Pixel in der Zeichenfläche)? */
+  partInRect(x0: number, y0: number, x1: number, y1: number): boolean {
+    if (!this.meshObj) return false;
+    const r = this.renderer.domElement.getBoundingClientRect();
+    const pos = this.meshObj.geometry.getAttribute("position") as THREE.BufferAttribute;
+    const v = new THREE.Vector3();
+    const step = Math.max(1, Math.floor(pos.count / 20000));
+    for (let i = 0; i < pos.count; i += step) {
+      v.fromBufferAttribute(pos, i).project(this.camera);
+      const sx = (v.x + 1) / 2 * r.width, sy = (1 - v.y) / 2 * r.height;
+      if (sx >= x0 && sx <= x1 && sy >= y0 && sy <= y1) return true;
+    }
+    return false;
   }
 
   /** Hilfsebene (Schritt „Ebene“): durchscheinend zeigen und das Teil dort aufschneiden (vorne weg). */
@@ -438,6 +542,45 @@ export class Viewer3D {
     const el = this.renderer.domElement;
     let down: { x: number; y: number } | null = null;
     let pending: { x: number; y: number } | null = null;
+    // Rahmen aufziehen: linke Maustaste neben dem Teil (auf dem Hintergrund) gedrückt halten und ziehen.
+    // Auf dem Teil begonnen dreht die linke Maustaste wie bisher.
+    let box: { x: number; y: number; id: number } | null = null;
+    this.host.addEventListener("pointerdown", (e) => {
+      if (e.target !== el || e.button !== 0 || e.pointerType === "touch" || this.sketchMode || !this.meshObj) return;
+      const r = el.getBoundingClientRect();
+      const lx = e.clientX - r.left, ly = e.clientY - r.top;
+      const cs = this.cubeSize();
+      if (lx > r.width - cs - 10 && ly < cs + 10) return;
+      const ray = new THREE.Raycaster();
+      ray.setFromCamera(new THREE.Vector2((lx / r.width) * 2 - 1, -(ly / r.height) * 2 + 1), this.camera);
+      if (ray.intersectObject(this.meshObj).some((x) => !this.clipOn || this.clip.distanceToPoint(x.point) >= 0)) return;
+      if (this.edgePick && this.pickEdge(lx, ly, r.width, r.height)) return;
+      box = { x: lx, y: ly, id: e.pointerId };
+      this.controls.enabled = false;
+    }, { capture: true });
+    const boxRect = (e: PointerEvent) => {
+      const r = el.getBoundingClientRect();
+      const lx = e.clientX - r.left, ly = e.clientY - r.top;
+      return { x0: Math.min(box!.x, lx), y0: Math.min(box!.y, ly), x1: Math.max(box!.x, lx), y1: Math.max(box!.y, ly) };
+    };
+    window.addEventListener("pointermove", (e) => {
+      if (!box || e.pointerId !== box.id) return;
+      const b = boxRect(e);
+      if (b.x1 - b.x0 < 4 && b.y1 - b.y0 < 4) return;
+      if (!this.boxEl) { this.boxEl = document.createElement("div"); this.boxEl.className = "w3-boxsel"; this.boxEl.id = "w3-boxsel"; this.host.append(this.boxEl); }
+      Object.assign(this.boxEl.style, { left: `${b.x0}px`, top: `${b.y0}px`, width: `${b.x1 - b.x0}px`, height: `${b.y1 - b.y0}px` });
+      this.boxEl.classList.toggle("hit", this.partInRect(b.x0, b.y0, b.x1, b.y1));
+    });
+    window.addEventListener("pointerup", (e) => {
+      if (!box || e.pointerId !== box.id) return;
+      const b = boxRect(e);
+      box = null;
+      this.controls.enabled = true;
+      this.boxEl?.remove(); this.boxEl = null;
+      if (b.x1 - b.x0 < 4 && b.y1 - b.y0 < 4) return; // nur getippt: wie bisher (Auswahl aufheben)
+      down = null;
+      this.onBoxSelect(this.partInRect(b.x0, b.y0, b.x1, b.y1));
+    });
     el.addEventListener("pointerdown", (e) => { down = { x: e.clientX, y: e.clientY }; this.clearHover(); });
     // Vorschau beim Überfahren (nur Maus/Stift ohne gedrückte Taste), höchstens einmal je Bild
     el.addEventListener("pointermove", (e) => {

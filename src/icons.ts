@@ -84,6 +84,8 @@ export const ICONS: Record<string, string> = {
   "view-front": '<rect x="5" y="5" width="14" height="14"/><path d="M5 5l3-3h14v14l-3 3" stroke-opacity=".4"/><path d="M9 12h6"/>',
   "view-top": '<path d="M5 9l7-5 7 5-7 5z" fill="currentColor" fill-opacity=".3"/><path d="M5 9v7l7 5 7-5V9" stroke-opacity=".4"/>',
   "view-right": '<path d="M12 4l7 4v10l-7-4z" fill="currentColor" fill-opacity=".3"/><path d="M12 4 5 8v10l7-4" stroke-opacity=".4"/>',
+  "box-select": '<rect x="3" y="5" width="15" height="12" stroke-dasharray="3 2"/><path d="M8 10l4-2 4 2v4l-4 2-4-2z"/><path d="M14 15v6l1.6-1.6 1.4 3 1.2-.6-1.4-3H19z"/>',
+  palette: '<path d="M12 3a9 9 0 0 0 0 18c1.4 0 2-1 1.6-2-.5-1.2.2-2.3 1.6-2.3H18a3 3 0 0 0 3-3c0-5.8-4-10.7-9-10.7z"/><circle cx="7.5" cy="11" r="1.4"/><circle cx="10" cy="7" r="1.4"/><circle cx="15" cy="7.5" r="1.4"/>',
   logo: '<path d="M4 18 12 4l8 14z"/><path d="M8 18l4-7 4 7"/>',
 };
 

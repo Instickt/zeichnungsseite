@@ -250,24 +250,6 @@ body.bkb .pl-levels-section h2 { color: #ffb74d; }
 .pl-level-edit { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; margin-top: 0.4rem; }
 .pl-level-edit .field-error { grid-column: 1 / -1; }
 .pl-level-plan { margin-top: 0.5rem; padding: 0.45rem 0.55rem; border: 1px dashed #5b636d; border-radius: 8px; }
-.pl-guide-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
-.pl-guide-head h2 { margin: 0; }
-.pl-guide .pl-guide-toggle { min-height: 0; padding: 0.1rem 0.5rem; font-size: 0.75rem; background: transparent; border: 1px solid #4a525c; color: #b8c0ca; }
-.pl-guide-text { margin: 0.35rem 0 0.2rem; font-size: 0.82rem; color: #e3e7ec; }
-.pl-guide-why, .pl-guide-imp { margin: 0.15rem 0; font-size: 0.78rem; line-height: 1.4; color: #b8c0ca; }
-.pl-guide-why strong { color: #90caf9; }
-.pl-guide-imp strong { color: #ffb74d; }
-.pl-guide-step > details[open] { padding-bottom: 0.4rem; }
-.pl-guide-steps { list-style: none; margin: 0.4rem 0 0; padding: 0; display: grid; gap: 0.3rem; }
-.pl-guide-step > details > summary { cursor: pointer; display: flex; gap: 0.45rem; align-items: center; padding: 0.3rem 0.4rem; border-radius: 6px; list-style: none; }
-.pl-guide-step > details > summary::-webkit-details-marker { display: none; }
-.pl-guide-mark { flex: 0 0 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 0.75rem; font-weight: 700; background: #4a525c; color: #fff; }
-.pl-guide-step.done .pl-guide-mark { background: #2e7d32; }
-.pl-guide-step.now > details > summary { background: rgba(245,124,0,0.18); outline: 2px solid #f57c00; font-weight: 700; }
-.pl-guide-step.now .pl-guide-mark { background: #f57c00; }
-.pl-guide-step.done > details > summary { color: #a5d6a7; }
-.pl-help-figure { margin: 0.35rem 0 0.2rem; }
-.pl-help-figure svg { width: 100%; height: auto; display: block; border-radius: 8px; }
 .pl-level-dlg { max-width: 30rem; }
 .pl-level-dlg .pl-help-figure { max-width: 22rem; margin: 0 auto 0.5rem; }
 

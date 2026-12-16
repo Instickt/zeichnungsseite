@@ -90,7 +90,7 @@ await setField("#w3-countY", "1");
 P = await props();
 R.check("Rechteckmuster 3 × 1 der Bohrung: Volumen exakt", close(P.volume, v1 - 3 * PI * 16 * 15, 0.02), `${P.volume.toFixed(3)}`);
 // fehlerhafter Schritt: Verrundung zu groß
-await page.click("[data-add3d=fillet]");
+await page.click("[data-add3d=fillet]"); await page.click("#w3-edge-all"); // oben: Erklärung, dann „für alle Kanten“
 await idle();
 await setField("#w3-radius", "200");
 st = await status();
@@ -229,7 +229,7 @@ await page.screenshot({ path: "test-results/step35-flansch.png" });
 await openFile("gehaeuse-3d.zeichnung.json");
 await page.click("#area-3d");
 await idle();
-await page.click("[data-add3d=fillet]");
+await page.click("[data-add3d=fillet]"); await page.click("#w3-edge-all"); // oben: Erklärung, dann „für alle Kanten“
 await idle();
 await setField("#w3-radius", "8");
 await page.selectOption("#w3-edges", "vertical");

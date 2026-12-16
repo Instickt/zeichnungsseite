@@ -21,7 +21,9 @@ import { ISO_COARSE, axisEndNames, formatAxis, parseAxis, suggestThread, threadP
 import { polygonSizes, radiusFromFlats, regularPolygon } from "../polygon";
 import { applyDim, cornerOutline, edgeDims, geoOf, hitShape, liveDims, moveShape, segmentDims, shapeDims, type DimField, type DimItem, type RefLine, type UV } from "./sketchDims";
 import { openDimInput, renderDimItems } from "../dimsSvg";
-import { VIEW_LABEL, Viewer3D, type DisplayMode, type EdgeData, type MeshData, type ViewName } from "./viewer";
+import { DEFAULT_PART_COLOR, VIEW_LABEL, Viewer3D, type DisplayMode, type EdgeData, type MeshData, type ViewName } from "./viewer";
+import { guidePanel } from "../guide";
+import { STEPS_3D } from "./help3d";
 import { loadBrand } from "../branding";
 import { views3dStore, viewsKey, wants3DViews, type Views3D } from "./views3d";
 import type { MeasureResult } from "./measure3d";
@@ -114,6 +116,13 @@ export class Workspace3D {
   /** Lage der kleinen Werkzeugleiste an der Maus (Pixel in der Ansicht) */
   private miniPos: { x: number; y: number } | null = null;
   isOpen = false;
+  /** ganzes Bauteil markiert (Rahmen oder „Markieren“) */
+  private partSel = false;
+  /** Erklärung gezielt geöffnet (z. B. „Verrundung“ oben angetippt) */
+  private helpFocus: { step: string; type?: "fillet" | "chamfer" } | null = null;
+  private guideOpen = true;
+  /** Farbe/Durchsichtigkeit unter dem Knopf „Farbe“ */
+  private colorPop = Object.assign(h("div", { class: "w3-colorpop", id: "w3-colorpop", role: "dialog", "aria-label": "Farbe" }), { hidden: true });
 
   constructor(host: HTMLElement, private env: Ws3DEnv) {
     this.root = host;
@@ -124,17 +133,29 @@ export class Workspace3D {
     this.viewHost.append(this.busy, this.info, this.skLayer, this.edgePop, this.facePop, this.polyAsk);
     this.bindSketchLayer();
     this.root.append(left, this.viewHost, right);
+    document.body.append(this.colorPop);
+    document.addEventListener("pointerdown", (e) => {
+      if (this.colorPop.hidden) return;
+      const t = e.target as Element;
+      if (!this.colorPop.contains(t) && !t.closest("#btn-3d-color")) this.colorPop.hidden = true;
+    });
     if (wants3DViews(env.editor.project)) this.schedule(0);
     env.editor.subscribe(() => {
       // Zeichnung mit Ansichten aus 3D gewählt: auch im 2D-Bereich im Hintergrund rechnen
       if (!this.isOpen) { if (wants3DViews(env.editor.project)) this.schedule(200); else views3dStore.set(null); return; }
       // „3D-Modell erstellen“ rückgängig gemacht → wieder der Assistent
       if (!this.preview && !env.editor.project.model3d) this.startWizard();
+      // nur das Aussehen geändert (Farbe, durchsichtig): nichts neu rechnen
+      const m = this.model;
+      if (m && this.last && !this.building && this.timer === 0 && this.builtKey === this.geomKey()) { this.viewer?.setLook(m.look); this.render(); return; }
       this.schedule();
     });
   }
 
   private get model(): Model3D | null { return this.preview ?? this.env.editor.project.model3d ?? null; }
+  /** zuletzt berechnete Geometrie (ohne Aussehen) */
+  private builtKey = "";
+  private geomKey(): string { return `${this.preview ? "p" : "m"}|${viewsKey(this.env.editor.project)}|${JSON.stringify(this.model ? { ...this.model, look: undefined } : null)}`; }
 
   /** 3D-Bereich öffnen; ohne Modell startet der Assistent. */
   open(): void {
@@ -147,6 +168,7 @@ export class Workspace3D {
       this.viewer.onPickEdge = (g, p, add) => this.onPickEdge(g, [p.x, p.y, p.z], add);
       this.viewer.onViewChange = () => { this.placeEdgePop(); this.placeFacePop(); };
       this.viewer.onRender = () => this.placeSketch();
+      this.viewer.onBoxSelect = (hit) => { if (this.selected === "wizard") return; this.selectPart(hit); if (!hit) this.env.toast("Im Rahmen lag kein Teil. Den Rahmen über das Teil ziehen."); };
     }
     if (!this.env.editor.project.model3d) this.startWizard();
     this.fitNext = true;
@@ -180,11 +202,14 @@ export class Workspace3D {
     this.busy.hidden = false;
     this.busy.textContent = this.last ? "Wird neu berechnet …" : "CAD-Kern wird geladen …";
     try {
+      const gk = this.geomKey();
       const builtin: Record<string, number> = {};
       const th = this.preview ? this.preview.source?.thickness ?? null : thicknessOf(p);
       if (th) builtin.dicke = th;
       const r = await this.client.request<BuildReply>({ type: "build", model: JSON.parse(JSON.stringify(m)), spec: this.lastBase.spec, builtin, warnings: this.lastBase.warnings, missing: this.lastBase.missing, quality: { tolerance: 0.05, angular: 0.3 } });
       this.last = r; this.skRefCache = null;
+      this.builtKey = gk;
+      this.viewer?.setLook(m.look);
       if (r.mesh) this.viewer?.setModel(r.mesh, r.edges, this.fitNext);
       else this.viewer?.setModel(null, null, false);
       // neue Geometrie: angetippte Kanten gelten nicht mehr
@@ -330,6 +355,8 @@ export class Workspace3D {
   /* ---------------- Auswahl auf der 3D-Fläche ---------------- */
 
   private onPick(id: number | null, p: { x: number; y: number; z: number } | null, n: { x: number; y: number; z: number } | null): void {
+    this.clearPartSel();
+    this.helpFocus = null;
     this.pickedFace = id !== null && p && n ? { id, point: [p.x, p.y, p.z], normal: [n.x, n.y, n.z] } : null;
     this.pickedCyl = null;
     if (!this.measure.on && this.pickedFace) this.lookupCylinder(this.pickedFace);
@@ -352,6 +379,9 @@ export class Workspace3D {
   }
 
   private onPickEdge(group: number, point: [number, number, number], add: boolean): void {
+    this.clearPartSel();
+    if (this.helpFocus?.step === "edges" && this.helpFocus.type) this.edgePopType = this.helpFocus.type;
+    this.helpFocus = null;
     if (this.measure.on) { const id = this.viewer?.edgeIdOf(group); if (id !== null && id !== undefined) this.addMeasure({ kind: "edge", id, group }); return; }
     if (this.selected === "wizard") return;
     const i = this.pickedEdges.findIndex((e) => e.group === group);
@@ -1464,8 +1494,175 @@ export class Workspace3D {
     if (this.polyDraft) { this.guardDraft(() => this.showBody()); return; }
     if (this.measure.on) this.toggleMeasure();
     if (this.selected === "wizard") return;
+    this.clearPartSel();
+    this.helpFocus = null;
     this.selected = null;
     this.render();
+  }
+
+  /* ---------------- Markieren, Farbe, Erklärung ---------------- */
+
+  /** Ganzes Bauteil markieren (oder Markierung aufheben). */
+  selectPart(on = true): void {
+    if (!this.model || this.selected === "wizard" || !this.last?.mesh) { if (on) this.env.toast("Zuerst ein 3D-Teil erstellen."); return; }
+    if (on) {
+      this.pickedFace = null; this.pickedCyl = null; this.viewer?.selectFace(null);
+      this.pickedEdges = []; this.viewer?.setSelectedEdges([]);
+      this.selected = "part";
+    } else if (this.selected === "part") this.selected = null;
+    this.partSel = on;
+    this.viewer?.setPartSelected(on);
+    this.render();
+  }
+
+  private clearPartSel(): void {
+    if (!this.partSel) return;
+    this.partSel = false;
+    this.viewer?.setPartSelected(false);
+    if (this.selected === "part") this.selected = null;
+  }
+
+  /** Fläche, die gerade gefärbt würde (angetippt), sonst null = ganzes Bauteil */
+  private colorTarget(): "face" | "part" { return this.selected === "face" && this.pickedFace && !this.partSel ? "face" : "part"; }
+
+  private applyColor(target: "face" | "part", color: string): void {
+    const pf = this.pickedFace;
+    if (target === "face" && pf) {
+      const v = this.viewer;
+      this.change("Fläche einfärben", (m) => {
+        const look = (m.look ??= {});
+        // dieselbe Fläche nur einmal merken
+        const faces = (look.faces ?? []).filter((x) => v?.faceAt(x.p, x.n)?.faceId !== pf.id);
+        faces.push({ p: pf.point.map((n) => Math.round(n * 1e4) / 1e4) as [number, number, number], n: pf.normal.map((n) => Math.round(n * 1e4) / 1e4) as [number, number, number], color });
+        look.faces = faces;
+      });
+    } else {
+      this.change("Bauteil einfärben", (m) => {
+        const look = (m.look ??= {});
+        look.color = color;
+        delete look.faces;
+      });
+    }
+  }
+
+  private setOpacity(pct: number): void {
+    const op = Math.max(0.1, Math.min(1, 1 - pct / 100));
+    this.change(`Durchsichtig ${pct} %`, (m) => { const look = (m.look ??= {}); if (op >= 1) delete look.opacity; else look.opacity = Math.round(op * 100) / 100; });
+  }
+
+  private resetLook(): void {
+    this.change("Farben zurücksetzen", (m) => { delete m.look; });
+  }
+
+  /** Farbfelder (eigene Auswahl) und „Eigene Farbe“. */
+  private colorRow(target: "face" | "part", idp: string): HTMLElement {
+    const row = h("div", { class: "w3-swatches", role: "group", "aria-label": target === "face" ? "Farbe der Fläche" : "Farbe des Bauteils" });
+    for (const [c, name] of SWATCHES) {
+      const b = h("button", { type: "button", class: "w3-sw", "data-color": c, title: name, "aria-label": name, style: `background:${c}` });
+      b.addEventListener("click", () => this.applyColor(target, c));
+      row.append(b);
+    }
+    const cur = target === "part" ? this.model?.look?.color ?? DEFAULT_PART_COLOR : "#539bf5";
+    const own = h("input", { type: "color", id: `${idp}-own`, value: cur, title: "Eigene Farbe wählen", "aria-label": "Eigene Farbe" }) as HTMLInputElement;
+    own.addEventListener("change", () => this.applyColor(target, own.value));
+    row.append(h("label", { class: "w3-sw-own", title: "Eigene Farbe" }, own, h("span", { text: "eigene" })));
+    return row;
+  }
+
+  private opacityField(idp: string): HTMLElement {
+    const pct = Math.round((1 - (this.model?.look?.opacity ?? 1)) * 100);
+    const r = h("input", { type: "range", id: `${idp}-op`, min: "0", max: "90", step: "10", value: String(pct), "aria-label": "Durchsichtig in Prozent" }) as HTMLInputElement;
+    const out = h("span", { class: "w3-op-val", text: `${pct} %` });
+    r.addEventListener("input", () => { out.textContent = `${r.value} %`; });
+    r.addEventListener("change", () => this.setOpacity(Number(r.value)));
+    return h("div", { class: "field w3-op" }, h("label", { for: r.id, text: "Durchsichtig" }), h("div", { class: "w3-op-row" }, r, out));
+  }
+
+  private partFields(): Node[] {
+    const clear = h("button", { type: "button", id: "w3-part-clear", text: "Markierung aufheben" });
+    clear.addEventListener("click", () => this.selectPart(false));
+    const reset = h("button", { type: "button", id: "w3-look-reset", text: "Farben zurücksetzen" });
+    reset.addEventListener("click", () => this.resetLook());
+    reset.disabled = !this.model?.look;
+    return [h("h2", { text: "Ganzes Bauteil markiert" }),
+      h("p", { class: "help", text: "Farbe und Durchsichtigkeit gelten für das ganze Teil. Das ist nur Darstellung: Maße, Zeichnung und STEP/STL bleiben unverändert." }),
+      h("div", { class: "field" }, h("label", { text: "Farbe" }), this.colorRow("part", "w3-part")),
+      this.opacityField("w3-part"),
+      h("div", { class: "edge-actions" }, reset, clear)];
+  }
+
+  /** Knopf „Farbe“ oben: kleines Fenster unter dem Knopf. */
+  toggleColorPop(anchor: HTMLElement): void {
+    if (!this.colorPop.hidden) { this.colorPop.hidden = true; return; }
+    if (!this.model || !this.last?.mesh || this.selected === "wizard") { this.env.toast("Zuerst ein 3D-Teil erstellen."); return; }
+    this.renderColorPop();
+    const r = anchor.getBoundingClientRect();
+    this.colorPop.hidden = false;
+    const w = this.colorPop.offsetWidth;
+    this.colorPop.style.left = `${Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2))}px`;
+    this.colorPop.style.top = `${r.bottom + 6}px`;
+  }
+
+  private renderColorPop(): void {
+    const t = this.colorTarget();
+    const x = h("button", { type: "button", class: "w3-pop-close", id: "w3-cp-close", text: "×", title: "Schließen" });
+    x.addEventListener("click", () => { this.colorPop.hidden = true; });
+    const kids: Node[] = [h("div", { class: "w3-pop-head" }, h("span", { text: t === "face" ? "Farbe der angetippten Fläche" : "Farbe des ganzen Bauteils" }), x),
+      this.colorRow(t, "w3-cp")];
+    if (t === "part") kids.push(this.opacityField("w3-cp"));
+    const reset = h("button", { type: "button", id: "w3-cp-reset", text: "Farben zurücksetzen" });
+    reset.disabled = !this.model?.look;
+    reset.addEventListener("click", () => this.resetLook());
+    kids.push(h("div", { class: "edge-actions" }, reset),
+      h("p", { class: "help", text: t === "face" ? "Für das ganze Teil: neben dem Teil einen Rahmen darüberziehen oder „Markieren“." : "Für eine einzelne Fläche: Fläche antippen, dann hier die Farbe wählen." }));
+    this.colorPop.replaceChildren(...kids);
+  }
+
+  /** „Verrundung“/„Fase“ oben angetippt: angetippte Kanten bearbeiten oder erklären, wie es geht. */
+  edgeHelp(type: "fillet" | "chamfer"): void {
+    if (!this.model || this.selected === "wizard") { this.env.toast("Zuerst ein 3D-Teil erstellen."); return; }
+    if (this.selected === "edges" && this.pickedEdges.length) {
+      this.edgePopType = type;
+      this.render();
+      (this.edgePop.querySelector("#w3-pop-val") as HTMLInputElement | null)?.focus();
+      return;
+    }
+    this.clearPartSel();
+    this.helpFocus = { step: "edges", type };
+    this.guideOpen = true;
+    this.selected = null;
+    this.render();
+    this.env.toast(`${type === "fillet" ? "Verrundung" : "Fase"}: Jetzt die Kante am Teil antippen – rechts steht, wie es geht.`);
+    this.props.querySelector("#w3-guide")?.scrollIntoView({ block: "start" });
+  }
+
+  /** Aktueller Schritt der Erklärung (aus dem Zustand des Modells). */
+  private guideStep(): string {
+    if (this.helpFocus) return this.helpFocus.step;
+    const m = this.model;
+    if (!m || this.selected === "wizard" || this.preview) {
+      const base = m?.features[0] as { shapes?: unknown[] } | undefined;
+      return base?.shapes?.length ? "height" : "sketch";
+    }
+    const types = new Set(m.features.map((f) => f.type));
+    if (types.size <= 1) return "face";
+    if (!types.has("fillet") && !types.has("chamfer")) return "edges";
+    if (!m.look) return "look";
+    return "drawing";
+  }
+
+  private guide3d(): HTMLElement {
+    const extra: Node[] = [];
+    const hf = this.helpFocus;
+    if (hf?.step === "edges" && hf.type) {
+      const all = h("button", { type: "button", id: "w3-edge-all", text: `${hf.type === "fillet" ? "Verrundung" : "Fase"} für alle Kanten anlegen` });
+      all.addEventListener("click", () => { this.helpFocus = null; this.addFeature(hf.type!); });
+      extra.push(all, h("p", { class: "help", text: "Legt einen Schritt für alle Kanten an. Welche Kanten, wählst du danach rechts." }));
+    }
+    const sec = guidePanel({ id: "w3-guide", toggleId: "w3-guide-toggle", steps: STEPS_3D, current: this.guideStep(), open: this.guideOpen, extra,
+      onToggle: () => { this.guideOpen = !this.guideOpen; this.render(); } });
+    if (hf) sec.classList.add("pl-guide-focus");
+    return sec;
   }
 
   setView(v: ViewName): void {
@@ -1532,12 +1729,13 @@ export class Workspace3D {
       items.push(btn("w3-fp-plane", "Ebene erstellen von Fläche", () => this.addFeature("plane")));
       items.push(btn("w3-fp-hole", "Bohrung", () => this.addFeature("hole")));
     }
-    if (!items.length) { this.facePop.hidden = true; this.facePop.replaceChildren(); return; }
+    if (!items.length && !this.last?.mesh) { this.facePop.hidden = true; this.facePop.replaceChildren(); return; }
     const x = h("button", { type: "button", class: "w3-pop-close", id: "w3-fp-close", text: "×", title: "Schließen (Esc)" });
     x.addEventListener("click", () => { this.pickedFace = null; this.pickedCyl = null; this.viewer?.selectFace(null); this.showBody(); });
     this.facePop.replaceChildren(
       h("div", { class: "w3-pop-head" }, h("span", { text: c ? "Runde Fläche" : "Fläche" }), x),
       h("div", { class: "w3-fp-list" }, ...items),
+      h("div", { class: "w3-fp-color" }, h("span", { class: "w3-fp-lab", text: "Farbe der Fläche" }), this.colorRow("face", "w3-fp")),
     );
     this.facePop.hidden = false;
     this.placeFacePop();
@@ -1674,10 +1872,19 @@ export class Workspace3D {
     this.info.textContent = `${fmt(b[1][0] - b[0][0])} × ${fmt(b[1][1] - b[0][1])} × ${fmt(b[1][2] - b[0][2])} mm · ${fmt(r.props.volume / 1000)} cm³ · ${r.props.valid ? "gültiger Volumenkörper" : "UNGÜLTIG"} · ${fmt(r.ms, 0)} ms`;
   }
 
+  private guideCache: { key: string; el: HTMLElement } | null = null;
+  /** Erklärung nur neu bauen, wenn sich etwas daran ändert (die Animationen laufen sonst weiter) */
+  private guideKeyed(): HTMLElement {
+    const key = `${this.guideStep()}|${this.guideOpen}|${this.helpFocus?.step ?? ""}${this.helpFocus?.type ?? ""}`;
+    if (this.guideCache?.key !== key) this.guideCache = { key, el: this.guide3d() };
+    return this.guideCache.el;
+  }
+
   private renderProps(): void {
     const m = this.model;
     const sec = h("section", { class: "panel-section" });
     if (this.selected === "wizard" && this.preview) sec.append(...this.wizardFields());
+    else if (this.selected === "part" && this.partSel) sec.append(...this.partFields());
     else if (this.selected === "measure") sec.append(...this.measureFields());
     else if (this.selected === "edges" && this.pickedEdges.length) sec.append(...this.edgeFields());
     else {
@@ -1686,7 +1893,11 @@ export class Workspace3D {
       else sec.append(...this.bodyFields());
     }
     const focus = document.activeElement?.id;
-    this.props.replaceChildren(sec);
+    // Erklärung oben (gezielt geöffnet oder nichts gewählt), sonst unter den Eingaben –
+    // beim Start bleibt das Skizzenfeld oben, damit man gleich zeichnen kann
+    const top = !!this.helpFocus || this.selected === null;
+    const g = this.guideKeyed();
+    this.props.replaceChildren(...(top ? [g, sec] : [sec, g]));
     if (focus && this.props.querySelector(`#${CSS.escape(focus)}`)) (document.getElementById(focus) as HTMLElement).focus();
   }
 
@@ -2070,3 +2281,9 @@ function withStlHeader(data: Uint8Array, text: string): Uint8Array {
 }
 
 export { VIEW_LABEL };
+
+/** Farbfelder für „Farbe“ (eigene Auswahl, nur Darstellung) */
+const SWATCHES: [string, string][] = [
+  [DEFAULT_PART_COLOR, "Standardgrau"], ["#e5534b", "Rot"], ["#f0883e", "Orange"], ["#e3b341", "Gelb"], ["#57ab5a", "Grün"],
+  ["#39c5cf", "Türkis"], ["#539bf5", "Blau"], ["#986ee2", "Violett"], ["#f4f4f4", "Weiß"], ["#3a3f46", "Anthrazit"],
+];

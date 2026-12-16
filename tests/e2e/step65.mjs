@@ -50,7 +50,7 @@ R.check("Gewinde-Knopf im Menü leuchtet", await page.evaluate((s) => document.q
 if (pm) {
   const pop = await page.evaluate(() => { const r = document.querySelector("#w3-facepop").getBoundingClientRect(); return { x: r.left, y: r.top }; });
   const s = await scr(pm);
-  R.check("Popup steht neben dem Klickpunkt", Math.abs(pop.x - s.x - 16) < 30 && Math.abs(pop.y - s.y - 16) < 30, JSON.stringify({ pop, s }));
+  R.check("Popup steht neben dem Klickpunkt (am Rand nach innen geschoben)", Math.abs(pop.x - s.x - 16) < 60 && Math.abs(pop.y - s.y - 16) < 60, JSON.stringify({ pop, s }));
   await page.screenshot({ path: "test-results/step65-popup-gewinde.png" });
 }
 // Menüknopf erzeugt das Gewinde

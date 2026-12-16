@@ -150,14 +150,57 @@ export function helpRename(): string {
   ${txt(10, 144, "Beispielname", 8, "#9aa1aa")}`, "Animation: Ebene umbenennen");
 }
 
+/** Begleitleitungen später ergänzen: Leitung antippen, rechts „Begleitleitungen ergänzen …“, auf allen Ebenen. */
+export function helpLater(): string {
+  return svg(`
+  <rect x="14" y="14" width="150" height="122" rx="4" fill="#fff" stroke="#d0d4da"/>
+  <polyline points="30,120 30,74 140,74" fill="none" stroke="#1565c0" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <polyline points="30,74 30,74" fill="none" stroke="#5aa6ff" stroke-width="9" stroke-linecap="round" opacity="0">${anim("opacity", "0;0;0.35;0.35;0", "0;0.12;0.15;0.95;1")}</polyline>
+  <polyline points="30,120 30,74 140,74" fill="none" stroke="#5aa6ff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" opacity="0">${anim("opacity", "0;0;0.3;0.3;0", "0;0.12;0.15;0.95;1")}</polyline>
+  <polyline points="38,120 38,82 140,82" fill="none" stroke="#00838f" stroke-width="3" stroke-dasharray="7 4" opacity="0">${anim("opacity", "0;0;1;1;0", "0;0.62;0.66;0.95;1")}</polyline>
+  <polyline points="22,120 22,66 140,66" fill="none" stroke="#9aa1aa" stroke-width="7" opacity="0">${anim("opacity", "0;0;0.55;0.55;0", "0;0.62;0.66;0.95;1")}</polyline>
+  <g transform="translate(172 18)">
+    <rect width="78" height="116" rx="5" fill="#2b3036"/>
+    ${txt(6, 14, "ROHRLEITUNG", 7, "#aab2bb", 700)}
+    <rect x="5" y="22" width="68" height="22" rx="4" fill="#3a414a" stroke="#596270">${anim("stroke", "#596270;#596270;#f57c00;#f57c00;#596270", "0;0.38;0.4;0.6;1")}</rect>
+    ${txt(9, 31, "Begleitleitungen", 7.5, "#e3e7ec", 600)}${txt(9, 40, "ergänzen …", 7.5, "#e3e7ec", 600)}
+    ${txt(6, 62, "auf allen Ebenen", 7.5, "#ffb066", 700)}
+    ${txt(6, 74, "des Strangs", 7.5, "#ffb066", 700)}
+  </g>
+  <g transform="translate(176 92)" opacity="0">${anim("opacity", "0;0;1;1;0", "0;0.62;0.66;0.95;1")}
+    <polygon points="8,26 58,26 50,34 0,34" fill="#8d6e63" fill-opacity="0.5" stroke="#8d6e63"/>
+    <polygon points="8,4 58,4 50,12 0,12" fill="#1e88e5" fill-opacity="0.5" stroke="#1e88e5"/>
+  </g>
+  <g>${move("230 140;90 74;90 74;210 51;210 51;230 140", "0;0.1;0.2;0.38;0.6;1")}${CURSOR}</g>`, "Animation: Begleitleitungen später ergänzen");
+}
+
+/** Stückliste und Angebot: Längen, Formteile und Material stehen automatisch drin. */
+export function helpBom(): string {
+  const row = (y: number, a: string, b: string, at: number) => `<g opacity="0">${anim("opacity", `0;0;1;1;0`, `0;${at};${at + 0.04};0.95;1`)}<line x1="20" y1="${y + 4}" x2="240" y2="${y + 4}" stroke="#e5e7eb"/>${txt(24, y, a, 8.5, "#333")}${txt(196, y, b, 8.5, "#333", 600)}</g>`;
+  return svg(`
+  <rect x="14" y="14" width="232" height="122" rx="4" fill="#fff" stroke="#d0d4da"/>
+  ${txt(24, 30, "Stückliste", 10, "#111", 700)}
+  ${row(48, "Kältemittel Saugleitung", "17,1 m", 0.12)}
+  ${row(64, "Kondensatleitung", "17,1 m", 0.2)}
+  ${row(80, "Kabelkanal", "17,1 m", 0.28)}
+  ${row(96, "Bogen 90°", "4 Stk", 0.36)}
+  ${row(112, "Wandkonsole", "1 Stk", 0.44)}
+  <rect x="160" y="18" width="80" height="18" rx="4" fill="#f57c00" opacity="0">${anim("opacity", "0;0;1;1;0", "0;0.6;0.65;0.95;1")}</rect>
+  <text x="168" y="31" font-family="system-ui, sans-serif" font-size="9" font-weight="700" fill="#fff" opacity="0">Angebot ›${anim("opacity", "0;0;1;1;0", "0;0.6;0.65;0.95;1")}</text>
+  ${txt(24, 132, "Beispielwerte", 8, "#9aa1aa")}
+  <g>${move("230 140;200 27;200 27;230 140", "0;0.6;0.8;1")}${CURSOR}</g>`, "Animation: Stückliste und Angebot");
+}
+
 export interface HelpStep { id: string; title: string; text: string; why: string; important: string; svg: () => string }
 
 export const LEVEL_STEPS: HelpStep[] = [
   { id: "plan", title: "Grundriss laden und Maßstab festlegen", text: "„Bild einfügen“, dann zwei Punkte einer bekannten Strecke antippen und ihre Länge eingeben. Dabei entsteht automatisch Ebene 1 auf Bodenhöhe.", why: "Ohne Maßstab gibt es keine Längen – und damit keine Stückliste.", important: "Eine möglichst lange Strecke nehmen, z. B. eine ganze Wand oder die Maßkette. Je länger, desto genauer.", svg: helpScale },
-  { id: "draw", title: "Leitungen und Geräte zeichnen", text: "Gerät setzen, Leitung Punkt für Punkt antippen, mit „Setzen“ abschließen. Nach einer Kältemittelleitung fragt das kleine Menü an der Maus, was mitläuft.", why: "Begleitleitungen (zweite Leitung, Kondensat, Strom, Kabelkanal) entstehen so mit einem Klick und stehen gleich in der Stückliste.", important: "Das Menü an der Maus geht mit × weg und stört nicht beim Zeichnen.", svg: helpMouseMenu },
+  { id: "draw", title: "Leitungen und Geräte zeichnen", text: "Gerät setzen, Leitung Punkt für Punkt antippen, mit „Setzen“ abschließen. Nach jeder Leitung fragt das Menü an der Maus, was mitläuft.", why: "Begleitleitungen (zweite Leitung, Kondensat, Strom, Kabelkanal) entstehen so mit einem Klick und stehen gleich in der Stückliste.", important: "Das Menü lässt sich an der Kopfzeile mit gedrückter Maus verschieben und geht mit × weg.", svg: helpMouseMenu },
   { id: "fittings", title: "Formteile und Abgänge", text: "Beim Luftkanal über das Menü an der Maus fahren und z. B. Bogen, Abzweig, Kreuzstück, T-Stück oder Hosenstück wählen. An jedem Abgang erscheint ein Punkt mit +.", why: "Vom + aus zeichnest du den nächsten Strang direkt weiter, ohne Anschlusspunkte suchen zu müssen.", important: "T-Stück und Hosenstück beenden den Kanal an dieser Stelle. Maße der Abgänge trägst du danach ein.", svg: helpPorts },
   { id: "add", title: "Ebene hinzufügen", text: "„+ Ebene hinzufügen“ antippen (rechts oder im Ebenen-Stapel neben der Zeichnung) und die Einbauhöhe eingeben, z. B. unter der Decke.", why: "Leitungen in einer anderen Höhe bekommen ihre eigene Ebene. So bleibt jede Ebene übersichtlich, und die Höhenwechsel werden mitgezählt.", important: "Eine Ebene ist eine Einbauhöhe, kein Stockwerk. Die Höhe gibst du selbst ein – es wird nichts geschätzt.", svg: helpAddLevel },
   { id: "rename", title: "Ebene benennen (freiwillig)", text: "Neue Ebenen heißen einfach Ebene 2, Ebene 3 … Rechts unter „Name der Ebene“ kannst du jede Ebene jederzeit umbenennen, z. B. „Unter Decke“.", why: "Ein sprechender Name hilft beim Springen zwischen den Ebenen und steht so auch im Stapel und auf den PDF-Seiten.", important: "Der Name ist frei wählbar und ändert nichts an der Höhe.", svg: helpRename },
   { id: "continue", title: "Leitung auf der neuen Ebene weiterzeichnen", text: "Das Ende der Leitung aus der anderen Ebene leuchtet. Einmal antippen und einfach weiterzeichnen.", why: "Das senkrechte Stück zwischen den Ebenen entsteht automatisch und zählt zur Länge. Luftkanäle bekommen dabei zwei Bögen 90°.", important: "Es geht nach oben und nach unten. Begleitleitungen laufen automatisch mit.", svg: helpContinue },
+  { id: "later", title: "Begleitleitungen später ergänzen", text: "Leitung antippen und rechts „Begleitleitungen ergänzen …“ wählen. Haken setzen, „Übernehmen“ – fertig.", why: "Kabelkanal, Kondensat, Strom oder die zweite Leitung kommen so nachträglich auf allen Ebenen des Strangs dazu, mit den senkrechten Stücken.", important: "Was schon da ist, steht als „(schon vorhanden)“ im Menü und wird nicht doppelt angelegt.", svg: helpLater },
+  { id: "bom", title: "Stückliste und Angebot", text: "„Stückliste“ zeigt alle Längen, Formteile, Bögen und Konsolen. Von dort geht es mit „Angebot / Rechnung“ weiter.", why: "Alles, was du zeichnest, wird automatisch gezählt – auch senkrechte Stücke zwischen den Ebenen.", important: "Preise trägst du selbst ein. Wanddurchbrüche und Kernbohrungen stehen nicht in der Stückliste.", svg: helpBom },
   { id: "export", title: "Exportieren", text: "„Export“ antippen und PDF speichern.", why: "Ab zwei Ebenen zeigt die erste Seite eine 3D-Gesamtansicht, danach folgt je Ebene eine Seite mit allen Maßen und Hinweisen.", important: "Mit nur einer Ebene bleibt es bei der gewohnten Draufsicht.", svg: helpExport },
 ];

@@ -261,7 +261,19 @@ export const MATERIALS: { name: string; density: number; source: string }[] = [
   { name: "PE-HD", density: 0.95, source: "Herstellerangaben Richtwert" },
 ];
 
+/** Aussehen im 3D-Fenster (nur Darstellung, ändert keine Geometrie und keinen Export). */
+export interface Look3D {
+  /** Farbe des ganzen Bauteils (#rrggbb); leer = Standardgrau */
+  color?: string;
+  /** Deckkraft 0,1…1 (1 = undurchsichtig) */
+  opacity?: number;
+  /** einzelne Flächen: gemerkt über einen Punkt auf der Fläche und ihre Richtung (bleibt nach Änderungen am Teil erhalten, solange die Fläche dort liegt) */
+  faces?: { p: [number, number, number]; n: [number, number, number]; color: string }[];
+}
+
 export interface Model3D {
+  /** Aussehen (Farben, durchsichtig) */
+  look?: Look3D;
   /** übernommene 2D-Grundform (2D und 3D laufen getrennt) */
   source?: import("./base").BaseSource;
   features: Feature3D[];

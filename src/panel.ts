@@ -2,6 +2,8 @@
  * Seitenleiste: Eigenschaften des ausgewählten Elements, Teiledaten und
  * die Liste „Fehlende Angaben“. Alle Eingaben laufen über den Editor (Rückgängig möglich).
  */
+import { guidePanel } from "./guide";
+import { STEPS_2D, step2d } from "./help2d";
 import type { Editor } from "./editor";
 import { referencePoint } from "./measure";
 import { REFLINE_LABEL, type RefLine } from "./model";
@@ -53,6 +55,10 @@ function statusBadge(status: "estimated" | "confirmed"): HTMLElement {
 
 export class Panel {
   private selectionHost = h("div");
+  /** „Schritt für Schritt“ mit bewegten Bildern */
+  private guideHost = h("div");
+  private guideKey = "";
+  private guideOpen = true;
   private shaftHost = h("div");
   private shaftKey = "";
   private issuesHost = h("div");
@@ -65,7 +71,7 @@ export class Panel {
   private discPanel: DiscPanel;
   constructor(private root: HTMLElement, private env: PanelEnv) {
     this.discPanel = new DiscPanel(env.editor, env.getUnit);
-    root.append(this.shaftHost, this.selectionHost, this.issuesHost, this.metaHost);
+    root.append(this.shaftHost, this.selectionHost, this.guideHost, this.issuesHost, this.metaHost);
   }
 
   /** Komplett neu aufbauen (bei Auswahl- oder Projektänderung). Fokus bleibt erhalten. */
@@ -98,6 +104,7 @@ export class Panel {
         h("p", { text: "Teil der ursprünglichen Skizze. Er wird nicht verändert und erscheint nicht in der technischen Zeichnung." })));
     }
     if (editor.project.part === "plate" && item && editor.selected.length === 1) this.decorateSingle(item);
+    this.renderGuide();
     this.issuesHost.replaceChildren(this.issuesSection());
     // Teiledaten nur bei Einheitenwechsel neu aufbauen, sonst nur Werte aktualisieren –
     // so gehen Eingaben beim Wechsel zwischen Feldern nicht verloren.
@@ -106,6 +113,16 @@ export class Panel {
       this.metaHost.replaceChildren(this.metaSection());
     } else this.syncMeta();
     if (focusId && document.activeElement !== document.getElementById(focusId)) document.getElementById(focusId)?.focus();
+  }
+
+  /** Erklärung nur neu bauen, wenn sich der Schritt ändert (die Animationen laufen sonst weiter). */
+  private renderGuide(): void {
+    const cur = step2d(this.env.editor.project);
+    const key = `${cur}|${this.guideOpen}`;
+    if (key === this.guideKey) return;
+    this.guideKey = key;
+    this.guideHost.replaceChildren(guidePanel({ id: "guide-2d", toggleId: "guide-2d-toggle", steps: STEPS_2D, current: cur, open: this.guideOpen,
+      onToggle: () => { this.guideOpen = !this.guideOpen; this.render(); } }));
   }
 
   /** Knopf, der einen Befehl aus dem Menüband auslöst (gleiche Logik, keine Doppelung). */

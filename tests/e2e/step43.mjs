@@ -110,7 +110,7 @@ mk = await mark();
 R.check("Beim Messen keine Baum-Hervorhebung (Messauswahl hat Vorrang)", !mk.visible);
 await page.keyboard.press("Escape");
 // Neuer Schritt: Hervorhebung folgt der Auswahl nach dem Neuberechnen
-await page.click("[data-add3d=chamfer]");
+await page.click("[data-add3d=chamfer]"); await page.click("#w3-edge-all"); // oben: Erklärung, dann „für alle Kanten“
 await idle();
 await page.selectOption("#w3-edges", "top");
 await idle();
