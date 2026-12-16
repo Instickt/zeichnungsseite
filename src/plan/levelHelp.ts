@@ -94,12 +94,70 @@ export function helpExport(): string {
   </g>`, "Animation: Export mit 3D-Ansicht und je Ebene einer Seite");
 }
 
-export interface HelpStep { id: string; title: string; text: string; svg: () => string }
+/** 0. Grundriss laden und an einem bekannten Maß skalieren. */
+export function helpScale(): string {
+  return svg(`
+  <rect x="14" y="14" width="232" height="122" rx="4" fill="#fff" stroke="#d0d4da"/>
+  <rect x="30" y="30" width="150" height="90" fill="none" stroke="#333" stroke-width="3"/>
+  <line x1="105" y1="30" x2="105" y2="120" stroke="#333" stroke-width="2"/>
+  <line x1="30" y1="128" x2="180" y2="128" stroke="#c62828" stroke-width="2"/>
+  <line x1="30" y1="124" x2="30" y2="132" stroke="#c62828" stroke-width="2"/><line x1="180" y1="124" x2="180" y2="132" stroke="#c62828" stroke-width="2"/>
+  <line x1="30" y1="128" x2="180" y2="128" stroke="#f57c00" stroke-width="4" stroke-dasharray="150" stroke-dashoffset="150">${anim("stroke-dashoffset", "150;150;0;0;150", "0;0.2;0.45;0.95;1")}</line>
+  <circle cx="30" cy="128" r="5" fill="#f57c00" opacity="0">${anim("opacity", "0;0;1;1;0", "0;0.18;0.2;0.95;1")}</circle>
+  <circle cx="180" cy="128" r="5" fill="#f57c00" opacity="0">${anim("opacity", "0;0;1;1;0", "0;0.44;0.46;0.95;1")}</circle>
+  <g opacity="0">${anim("opacity", "0;0;1;1;0", "0;0.5;0.55;0.95;1")}
+    <rect x="188" y="88" width="54" height="34" rx="5" fill="#fff" stroke="#f57c00" stroke-width="2"/>
+    ${txt(193, 100, "Strecke?", 8.5, "#333", 600)}
+    <text x="193" y="115" font-family="system-ui, sans-serif" font-size="10" font-weight="700" fill="#111">10 m${anim("opacity", "0;0;1;1", "0;0.6;0.65;1")}</text>
+  </g>
+  <g>${move("230 30;30 128;30 128;180 128;180 128;230 30", "0;0.18;0.22;0.44;0.9;1")}${CURSOR}</g>
+  ${txt(18, 24, "Beispiel", 8, "#9aa1aa")}`, "Animation: Maßstab an einer bekannten Strecke festlegen");
+}
+
+/** Formteil mit Abgängen: T-Stück setzen, an einem Abgang weiterzeichnen. */
+export function helpPorts(): string {
+  return svg(`
+  <rect x="14" y="14" width="232" height="122" rx="4" fill="#fff" stroke="#d0d4da"/>
+  <line x1="30" y1="80" x2="120" y2="80" stroke="#1e88e5" stroke-width="12" stroke-opacity="0.35"/>
+  <line x1="30" y1="80" x2="120" y2="80" stroke="#1e88e5" stroke-width="1.5"/>
+  <g opacity="0">${anim("opacity", "0;0;1;1;0", "0;0.15;0.2;0.95;1")}
+    <path d="M110 80 H120 M120 66 V94" stroke="#1e88e5" stroke-width="3" fill="none"/>
+    ${txt(96, 60, "T-Stück", 9, "#1565c0", 700)}
+  </g>
+  <g opacity="0">${anim("opacity", "0;0;1;1;0", "0;0.25;0.3;0.95;1")}
+    <g><circle cx="120" cy="58" r="6" fill="#fff" stroke="#1e88e5" stroke-width="2">${anim("r", "6;8;6", "0;0.5;1")}</circle><path d="M117 58 H123 M120 55 V61" stroke="#1e88e5" stroke-width="1.6"/></g>
+    <g><circle cx="120" cy="102" r="6" fill="#fff" stroke="#1e88e5" stroke-width="2">${anim("r", "6;8;6", "0;0.5;1")}</circle><path d="M117 102 H123 M120 99 V105" stroke="#1e88e5" stroke-width="1.6"/></g>
+  </g>
+  <polyline points="120,102 120,124 210,124" fill="none" stroke="#1e88e5" stroke-width="10" stroke-opacity="0.35" stroke-dasharray="112" stroke-dashoffset="112">${anim("stroke-dashoffset", "112;112;0;0;112", "0;0.5;0.7;0.95;1")}</polyline>
+  <polyline points="120,58 120,30 210,30" fill="none" stroke="#1e88e5" stroke-width="10" stroke-opacity="0.35" stroke-dasharray="118" stroke-dashoffset="118">${anim("stroke-dashoffset", "118;118;0;0;118", "0;0.75;0.9;0.95;1")}</polyline>
+  <g>${move("230 140;120 102;120 102;210 124;120 58;120 58;210 30;230 140", "0;0.4;0.5;0.7;0.73;0.75;0.9;1")}${CURSOR}</g>`, "Animation: T-Stück setzen und an den Abgängen weiterzeichnen");
+}
+
+/** Ebene umbenennen: Standardname „Ebene 2“, rechts frei umbenennen. */
+export function helpRename(): string {
+  return svg(`
+  ${plane(98, "#8d6e63", 0.45)}${txt(176, 113, "Ebene 1", 9.5, "#5d4037", 600)}
+  ${plane(58, "#1e88e5", 0.45)}
+  <text x="176" y="73" font-family="system-ui, sans-serif" font-size="9.5" font-weight="600" fill="#1565c0">Ebene 2${anim("opacity", "1;1;0;0;1", "0;0.55;0.56;0.97;1")}</text>
+  <text x="176" y="73" font-family="system-ui, sans-serif" font-size="9.5" font-weight="600" fill="#1565c0" opacity="0">Unter Decke${anim("opacity", "0;0;1;1;0", "0;0.55;0.56;0.97;1")}</text>
+  <g transform="translate(14 14)">
+    ${txt(0, 8, "Name der Ebene", 8.5, "#6b7280", 600)}
+    <rect x="0" y="13" width="96" height="18" rx="3" fill="#fff" stroke="#9aa1aa">${anim("stroke", "#9aa1aa;#9aa1aa;#f57c00;#f57c00;#9aa1aa", "0;0.2;0.22;0.6;1")}</rect>
+    <text x="5" y="26" font-family="system-ui, sans-serif" font-size="9.5" fill="#111">Ebene 2${anim("opacity", "1;1;0;0;1", "0;0.25;0.26;0.97;1")}</text>
+    <text x="5" y="26" font-family="system-ui, sans-serif" font-size="9.5" fill="#111" opacity="0">Unter Decke${anim("opacity", "0;0;1;1;0", "0;0.45;0.46;0.97;1")}</text>
+  </g>
+  <g>${move("230 140;60 36;60 36;230 140", "0;0.2;0.6;1")}${CURSOR}</g>
+  ${txt(10, 144, "Beispielname", 8, "#9aa1aa")}`, "Animation: Ebene umbenennen");
+}
+
+export interface HelpStep { id: string; title: string; text: string; why: string; important: string; svg: () => string }
 
 export const LEVEL_STEPS: HelpStep[] = [
-  { id: "plan", title: "Grundriss laden und Maßstab festlegen", text: "Wie gewohnt: Grundriss einfügen und an einem bekannten Maß skalieren. Dabei entsteht automatisch Ebene 1 auf Bodenhöhe.", svg: () => "" },
-  { id: "draw", title: "Auf Ebene 1 zeichnen", text: "Leitungen, Kanäle und Geräte zeichnen wie bisher. Wer nur eine Ebene braucht, ist hier schon fertig.", svg: helpMouseMenu },
-  { id: "add", title: "Ebene hinzufügen", text: "„+ Ebene hinzufügen“ antippen (rechts oder oben im Ebenen-Stapel) und die Einbauhöhe eingeben, z. B. die Höhe unter der Decke. Die neue Ebene liegt leicht farbig über dem Plan.", svg: helpAddLevel },
-  { id: "continue", title: "Leitung auf der neuen Ebene weiterzeichnen", text: "Das Ende der Leitung aus der anderen Ebene leuchtet. Antippen und weiterzeichnen: Das senkrechte Stück entsteht automatisch und zählt zur Länge. Luftkanäle bekommen dabei zwei Bögen 90°.", svg: helpContinue },
-  { id: "export", title: "Exportieren", text: "Ab zwei Ebenen ist die erste PDF-Seite eine 3D-Gesamtansicht, danach folgt je Ebene eine Seite mit allen Maßen und Hinweisen.", svg: helpExport },
+  { id: "plan", title: "Grundriss laden und Maßstab festlegen", text: "„Bild einfügen“, dann zwei Punkte einer bekannten Strecke antippen und ihre Länge eingeben. Dabei entsteht automatisch Ebene 1 auf Bodenhöhe.", why: "Ohne Maßstab gibt es keine Längen – und damit keine Stückliste.", important: "Eine möglichst lange Strecke nehmen, z. B. eine ganze Wand oder die Maßkette. Je länger, desto genauer.", svg: helpScale },
+  { id: "draw", title: "Leitungen und Geräte zeichnen", text: "Gerät setzen, Leitung Punkt für Punkt antippen, mit „Setzen“ abschließen. Nach einer Kältemittelleitung fragt das kleine Menü an der Maus, was mitläuft.", why: "Begleitleitungen (zweite Leitung, Kondensat, Strom, Kabelkanal) entstehen so mit einem Klick und stehen gleich in der Stückliste.", important: "Das Menü an der Maus geht mit × weg und stört nicht beim Zeichnen.", svg: helpMouseMenu },
+  { id: "fittings", title: "Formteile und Abgänge", text: "Beim Luftkanal über das Menü an der Maus fahren und z. B. Bogen, Abzweig, Kreuzstück, T-Stück oder Hosenstück wählen. An jedem Abgang erscheint ein Punkt mit +.", why: "Vom + aus zeichnest du den nächsten Strang direkt weiter, ohne Anschlusspunkte suchen zu müssen.", important: "T-Stück und Hosenstück beenden den Kanal an dieser Stelle. Maße der Abgänge trägst du danach ein.", svg: helpPorts },
+  { id: "add", title: "Ebene hinzufügen", text: "„+ Ebene hinzufügen“ antippen (rechts oder im Ebenen-Stapel neben der Zeichnung) und die Einbauhöhe eingeben, z. B. unter der Decke.", why: "Leitungen in einer anderen Höhe bekommen ihre eigene Ebene. So bleibt jede Ebene übersichtlich, und die Höhenwechsel werden mitgezählt.", important: "Eine Ebene ist eine Einbauhöhe, kein Stockwerk. Die Höhe gibst du selbst ein – es wird nichts geschätzt.", svg: helpAddLevel },
+  { id: "rename", title: "Ebene benennen (freiwillig)", text: "Neue Ebenen heißen einfach Ebene 2, Ebene 3 … Rechts unter „Name der Ebene“ kannst du jede Ebene jederzeit umbenennen, z. B. „Unter Decke“.", why: "Ein sprechender Name hilft beim Springen zwischen den Ebenen und steht so auch im Stapel und auf den PDF-Seiten.", important: "Der Name ist frei wählbar und ändert nichts an der Höhe.", svg: helpRename },
+  { id: "continue", title: "Leitung auf der neuen Ebene weiterzeichnen", text: "Das Ende der Leitung aus der anderen Ebene leuchtet. Einmal antippen und einfach weiterzeichnen.", why: "Das senkrechte Stück zwischen den Ebenen entsteht automatisch und zählt zur Länge. Luftkanäle bekommen dabei zwei Bögen 90°.", important: "Es geht nach oben und nach unten. Begleitleitungen laufen automatisch mit.", svg: helpContinue },
+  { id: "export", title: "Exportieren", text: "„Export“ antippen und PDF speichern.", why: "Ab zwei Ebenen zeigt die erste Seite eine 3D-Gesamtansicht, danach folgt je Ebene eine Seite mit allen Maßen und Hinweisen.", important: "Mit nur einer Ebene bleibt es bei der gewohnten Draufsicht.", svg: helpExport },
 ];

@@ -7,7 +7,7 @@
  */
 import * as THREE from "three";
 import type { Point } from "../viewport";
-import { PLACEHOLDER_DEVICE_MM, PLACEHOLDER_PIPE_MM, ductPlaceholder } from "./elements";
+import { PLACEHOLDER_DEVICE_MM, PLACEHOLDER_PIPE_MM, ductPlaceholder, fittingPorts } from "./elements";
 import { formatHeight, groundLevel, levelOfElement, levelsOf, riserOf } from "./levels";
 import type { Duct, PlanPage, Pipe } from "./model";
 import { pageBgRect } from "./exportPlan";
@@ -162,7 +162,33 @@ export async function renderLevels3d(page: PlanPage, assets: Record<string, stri
       const fromSh = lineShape(r.from);
       const z0 = r.fromLevel.height + (r.from.type === "duct" ? fromSh.h / 2 : fromSh.w / 2 + 2);
       drawRun([new THREE.Vector3(P[0].x, P[0].y, z0), new THREE.Vector3(P[0].x, P[0].y, z)], e, m);
+      // Bogen oben und unten sichtbar machen (Eckstück in Kanalgröße)
+      if (!sh.round) for (const zz of [z0, z]) {
+        const g = new THREE.BoxGeometry(sh.w, sh.w, sh.h);
+        disposables.push(g);
+        const s3 = new THREE.Mesh(g, m);
+        s3.position.set(P[0].x, P[0].y, zz);
+        scene.add(s3);
+      }
     }
+  }
+  // Abgänge von Formteilen (T-Stück, Abzweig, Kreuzstück, Hosenstück): kurzes Stück in der Größe des Kanals
+  for (const f of page.elements) {
+    if (f.type !== "fitting" || page.layers.kanaele?.visible === false) continue;
+    const ports = fittingPorts(f);
+    if (!ports.length) continue;
+    const lv = levelOfElement(page, f);
+    const host = page.elements.find((x): x is Duct => x.type === "duct" && levelOfElement(page, x).id === lv.id && x.points.some((q) => Math.hypot(q.x - f.at.x, q.y - f.at.y) < 1));
+    if (!host) continue;
+    const sh = lineShape(host);
+    const z = lv.height + sh.h / 2;
+    const m = mat(host.color, host.medium !== "kabel" ? { transparent: true, opacity: 0.85 } : {});
+    for (const pt of ports) drawRun([new THREE.Vector3(f.at.x, f.at.y, z), new THREE.Vector3(pt.point.x, pt.point.y, z)], host, m);
+    const g = sh.round ? new THREE.SphereGeometry(sh.w / 2, 16, 12) : new THREE.BoxGeometry(sh.w, sh.w, sh.h);
+    disposables.push(g);
+    const c = new THREE.Mesh(g, m);
+    c.position.set(f.at.x, f.at.y, z);
+    scene.add(c);
   }
   // Geräte als Quader (Maße oder Platzhalter)
   for (const e of page.elements) {

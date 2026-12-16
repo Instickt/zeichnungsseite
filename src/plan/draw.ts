@@ -118,8 +118,11 @@ function drawFitting(g: SVGGElement, e: Fitting, c: DrawCtx): void {
   const st = { stroke: e.color, "stroke-width": 3, fill: "#fff", "vector-effect": "non-scaling-stroke" };
   if (sel) grp.append(svgEl("circle", { r: 22, class: "pl-sel-halo-fill" }));
   if (e.kind === "bogen") grp.append(svgEl("path", { d: "M-14 14 V0 A14 14 0 0 1 0 -14 H14", ...st, fill: "none" }));
-  else if (e.kind === "abzweig") grp.append(svgEl("path", { d: e.side === "rechts" ? "M-16 -6 H16 M-2 -6 L12 16" : e.side === "links" ? "M-16 6 H16 M-2 6 L12 -16" : "M-16 6 H16 M0 6 V-16", ...st, fill: "none" }));
-  else if (e.kind === "t-stueck") grp.append(svgEl("path", { d: "M-16 6 H16 M0 6 V-16 M-16 0 V12 M16 0 V12", ...st, fill: "none" }));
+  // Abgänge wie in fittingPorts(): Hauptrichtung +x, links = oben (Bildschirm)
+  else if (e.kind === "abzweig") grp.append(svgEl("path", { d: e.side === "rechts" ? "M-16 0 H16 M0 0 V16" : "M-16 0 H16 M0 0 V-16", ...st, fill: "none" }));
+  else if (e.kind === "t-stueck") grp.append(svgEl("path", { d: "M-16 0 H0 M0 -16 V16", ...st, fill: "none" }));
+  else if (e.kind === "kreuz") grp.append(svgEl("path", { d: "M-16 0 H16 M0 -16 V16", ...st, fill: "none" }));
+  else if (e.kind === "hosenstueck") grp.append(svgEl("path", { d: "M-16 0 H0 L11 -11 M0 0 L11 11", ...st, fill: "none" }));
   else if (e.kind === "uebergang" || e.kind === "reduzierung") grp.append(svgEl("polygon", { points: "-16,-10 16,-5 16,5 -16,10", ...st }));
   else if (e.kind === "erweiterung") grp.append(svgEl("polygon", { points: "-16,-5 16,-10 16,10 -16,5", ...st }));
   else grp.append(svgEl("rect", { x: -16, y: -6, width: 32, height: 12, ...st }));

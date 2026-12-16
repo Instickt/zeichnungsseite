@@ -217,24 +217,25 @@ body.bkb .view-bar.view-bar-docked {
 }
 
 /* ---------- Ebenen (Einbauhöhen) ---------- */
-.pl-stack { position: absolute; right: 12px; top: 12px; z-index: 3; background: rgba(255,255,255,0.94); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow); padding: 0.35rem 0.4rem 0.2rem; user-select: none; }
+.pl-stack { position: absolute; right: 10px; top: 10px; z-index: 3; background: rgba(30,34,40,0.55); backdrop-filter: blur(2px); border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; padding: 0.15rem 0.3rem 0.1rem; user-select: none; opacity: 0.8; transition: opacity 0.15s, background 0.15s; }
+.pl-stack:hover, .pl-stack:focus-within { opacity: 1; background: rgba(30,34,40,0.85); }
 .pl-stack[hidden] { display: none; }
-.pl-stack-head { font: 700 0.72rem system-ui, sans-serif; text-transform: uppercase; letter-spacing: 0.06em; color: #6b7280; padding: 0 0.2rem 0.15rem; }
 .pl-stack svg { display: block; overflow: visible; }
 .pl-stack-level, .pl-stack-add { cursor: pointer; }
 .pl-stack-level:hover polygon { fill-opacity: 0.45; }
-.pl-stack-level:focus-visible polygon, .pl-stack-add:focus-visible polygon { stroke: #f57c00; stroke-width: 3; outline: none; }
-.pl-stack-name { font: 600 11px system-ui, sans-serif; fill: #222; }
-.pl-stack-level.active .pl-stack-name { fill: #e65100; }
-.pl-stack-h { font: 10px system-ui, sans-serif; fill: #555; }
-.pl-stack-addtext { font: 600 10.5px system-ui, sans-serif; fill: #8a9099; }
-.pl-stack-add:hover .pl-stack-addtext { fill: #e65100; }
+.pl-stack-level:focus-visible polygon, .pl-stack-add:focus-visible polygon { stroke: #f57c00; stroke-width: 2.5; outline: none; }
+.pl-stack-name { font: 600 10px system-ui, sans-serif; fill: #e3e7ec; }
+.pl-stack-level.active .pl-stack-name { fill: #ffb74d; }
+.pl-stack-h { font: 9px system-ui, sans-serif; fill: #aab2bc; }
+.pl-stack-addtext { font: 600 9.5px system-ui, sans-serif; fill: #9aa3ad; }
+.pl-stack-add:hover .pl-stack-addtext { fill: #ffb74d; }
 .pl-stack-add:hover polygon { stroke: #f57c00; }
-.pl-stack-plus { font: 700 14px system-ui, sans-serif; fill: #8a9099; }
+.pl-stack-plus { font: 700 11px system-ui, sans-serif; fill: #8a9099; }
 .pl-level-tag { font-size: 12px; }
 .pl-loose-tag { fill: #e65100; font-weight: 700; font-size: 12.5px; }
 .pl-loose-sub { fill: #6d4c41; font-size: 11px; }
-.pl-loose-end { cursor: pointer; }
+.pl-loose-end, .pl-port { cursor: pointer; }
+.pl-port:hover circle { fill: #fff3e0; stroke-width: 3; }
 .pl-loose-pulse { animation: pl-pulse 1.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
 @keyframes pl-pulse { 0%, 100% { opacity: 0.25; transform: scale(0.7); } 50% { opacity: 1; transform: scale(1.15); } }
 
@@ -249,8 +250,14 @@ body.bkb .pl-levels-section h2 { color: #ffb74d; }
 .pl-level-edit { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; margin-top: 0.4rem; }
 .pl-level-edit .field-error { grid-column: 1 / -1; }
 .pl-level-plan { margin-top: 0.5rem; padding: 0.45rem 0.55rem; border: 1px dashed #5b636d; border-radius: 8px; }
-.pl-guide { margin-top: 0.6rem; }
-.pl-guide > summary { cursor: pointer; font-weight: 700; color: #ffb74d; }
+.pl-guide-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.pl-guide-head h2 { margin: 0; }
+.pl-guide .pl-guide-toggle { min-height: 0; padding: 0.1rem 0.5rem; font-size: 0.75rem; background: transparent; border: 1px solid #4a525c; color: #b8c0ca; }
+.pl-guide-text { margin: 0.35rem 0 0.2rem; font-size: 0.82rem; color: #e3e7ec; }
+.pl-guide-why, .pl-guide-imp { margin: 0.15rem 0; font-size: 0.78rem; line-height: 1.4; color: #b8c0ca; }
+.pl-guide-why strong { color: #90caf9; }
+.pl-guide-imp strong { color: #ffb74d; }
+.pl-guide-step > details[open] { padding-bottom: 0.4rem; }
 .pl-guide-steps { list-style: none; margin: 0.4rem 0 0; padding: 0; display: grid; gap: 0.3rem; }
 .pl-guide-step > details > summary { cursor: pointer; display: flex; gap: 0.45rem; align-items: center; padding: 0.3rem 0.4rem; border-radius: 6px; list-style: none; }
 .pl-guide-step > details > summary::-webkit-details-marker { display: none; }
@@ -265,15 +272,17 @@ body.bkb .pl-levels-section h2 { color: #ffb74d; }
 .pl-level-dlg .pl-help-figure { max-width: 22rem; margin: 0 auto 0.5rem; }
 
 /* Menü an der Maus: klein, beim Darüberfahren groß */
-.pl-mm { position: absolute; z-index: 7; background: #fff; color: #222; border: 2px solid #f57c00; border-radius: 14px; box-shadow: 0 6px 18px rgba(0,0,0,0.3); font-size: 0.85rem; max-width: 20rem; transition: box-shadow 0.15s; }
+.pl-mm { position: absolute; z-index: 7; overflow-y: auto; background: rgba(255,255,255,0.82); color: #222; border: 1px solid rgba(245,124,0,0.7); border-radius: 12px; font-size: 0.85rem; max-width: 20rem; opacity: 0.75; transition: opacity 0.15s, box-shadow 0.15s; }
 .pl-mm[hidden] { display: none; }
-.pl-mm-head { display: flex; align-items: center; gap: 0.4rem; padding: 0.3rem 0.65rem; font-weight: 700; color: #e65100; cursor: default; white-space: nowrap; }
-.pl-mm-icon { font-size: 1rem; }
-.pl-mm-more { font-weight: 500; font-size: 0.75rem; color: #8a9099; }
+.pl-mm-head { display: flex; align-items: center; gap: 0.3rem; padding: 0.1rem 0.15rem 0.1rem 0.5rem; font-weight: 700; font-size: 0.78rem; color: #e65100; cursor: default; white-space: nowrap; }
+.pl-mm-icon { font-size: 0.9rem; }
+.pl-mm .pl-mm-x { min-height: 0; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #8a9099; font-size: 0.95rem; line-height: 1; margin-left: 0.1rem; }
+.pl-mm .pl-mm-x:hover { background: #fde3cc; color: #e65100; }
 .pl-mm-body { display: none; padding: 0 0.65rem 0.55rem; }
-.pl-mm:hover .pl-mm-body, .pl-mm:focus-within .pl-mm-body, .pl-mm.pl-mm-open .pl-mm-body { display: grid; gap: 0.35rem; }
-.pl-mm:hover .pl-mm-more, .pl-mm:focus-within .pl-mm-more, .pl-mm.pl-mm-open .pl-mm-more { display: none; }
-.pl-mm:hover { box-shadow: 0 10px 26px rgba(0,0,0,0.4); }
+.pl-mm:focus-within, .pl-mm.pl-mm-open { opacity: 1; background: #fff; border-width: 2px; box-shadow: 0 8px 22px rgba(0,0,0,0.35); }
+.pl-mm:hover { opacity: 1; }
+.pl-mm:focus-within .pl-mm-head, .pl-mm.pl-mm-open .pl-mm-head { font-size: 0.85rem; padding: 0.3rem 0.3rem 0.3rem 0.65rem; }
+.pl-mm:focus-within .pl-mm-body, .pl-mm.pl-mm-open .pl-mm-body { display: grid; gap: 0.35rem; }
 .pl-mm-row { display: flex; flex-wrap: wrap; gap: 0.3rem; }
 .pl-mm button { min-height: 30px; padding: 0.15rem 0.6rem; font-size: 0.82rem; background: #f3f4f6; color: #222; border: 1px solid #c9ced6; }
 .pl-mm button.primary { background: #f57c00; border-color: #f57c00; color: #fff; }
@@ -285,3 +294,9 @@ body.bkb .pl-levels-section h2 { color: #ffb74d; }
 .pl-mm-new { animation: pl-mm-pop 0.5s ease-out 2; }
 @keyframes pl-mm-pop { 50% { transform: scale(1.08); } }
 .pl-mm .toggle { min-height: 0; margin: 0; padding: 0.1rem 0; display: flex; gap: 0.35rem; align-items: center; }
+
+/* Leitungsplanung: Seitenleisten etwas schmaler (mehr Platz für die Zeichnung) */
+body.plan-app.bkb:not(.scale-first) .workspace { grid-template-columns: 210px minmax(0, 1fr) 296px; }
+body.plan-app.bkb.browser-hidden:not(.scale-first) .workspace { grid-template-columns: 0 minmax(0, 1fr) 296px; }
+body.plan-app.bkb.panel-hidden:not(.scale-first) .workspace { grid-template-columns: 210px minmax(0, 1fr) 0; }
+body.plan-app.bkb.browser-hidden.panel-hidden:not(.scale-first) .workspace { grid-template-columns: 0 minmax(0, 1fr) 0; }

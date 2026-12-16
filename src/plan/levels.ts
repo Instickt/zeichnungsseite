@@ -9,8 +9,8 @@
  * Höhen werden nie geschätzt: Jede Ebene bekommt ihre Höhe vom Nutzer.
  */
 import type { Point } from "../viewport";
-import { polylineLength } from "./elements";
-import { newId, type Background, type Duct, type Pipe, type PlanElement, type PlanLevel, type PlanPage } from "./model";
+import { PLACEHOLDER_FITTING_MM, fittingPorts, polylineLength, type FittingPort } from "./elements";
+import { newId, type Background, type Duct, type Fitting, type Pipe, type PlanElement, type PlanLevel, type PlanPage } from "./model";
 
 /** Farben der Ebenen (der Reihe nach). Nur Darstellung. */
 export const LEVEL_COLORS = ["#8d6e63", "#1e88e5", "#43a047", "#8e24aa", "#f4511e", "#00897b", "#c0ca33", "#d81b60", "#5e35b1", "#fb8c00"];
@@ -230,4 +230,24 @@ export function formatHeight(mm: number): string {
 /** Bezeichnung „Ebene 2 (+2,50 m)“. */
 export function levelLabel(l: PlanLevel): string {
   return `${l.name} (${formatHeight(l.height)})`;
+}
+
+export interface FreePort { fitting: Fitting; port: FittingPort }
+
+/** Abgänge von Formteilen auf dieser Ebene, an denen noch keine Leitung beginnt oder endet. */
+export function freePorts(page: PlanPage, levelId: string): FreePort[] {
+  const tol = PLACEHOLDER_FITTING_MM * 0.25;
+  const ends = page.elements.filter((e): e is Line => isLine(e) && onLevel(page, e, levelId)).flatMap((e) => [e.points[0], e.points[e.points.length - 1]]);
+  const out: FreePort[] = [];
+  for (const f of page.elements) {
+    if (f.type !== "fitting" || !onLevel(page, f, levelId)) continue;
+    for (const port of fittingPorts(f)) if (!ends.some((q) => Math.hypot(q.x - port.point.x, q.y - port.point.y) <= tol)) out.push({ fitting: f, port });
+  }
+  return out;
+}
+
+/** Lage des anklickbaren Markers eines Abgangs: mindestens 24 Bildschirmpunkte vom Formteil entfernt (Welt-mm). */
+export function portMarker(fp: FreePort, scale: number): Point {
+  const d = Math.max(PLACEHOLDER_FITTING_MM / 2, 24 / Math.max(scale, 1e-9));
+  return { x: fp.fitting.at.x + fp.port.dir.x * d, y: fp.fitting.at.y + fp.port.dir.y * d };
 }

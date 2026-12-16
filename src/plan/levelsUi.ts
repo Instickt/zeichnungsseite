@@ -34,6 +34,8 @@ export interface LevelsUiEnv {
   pickLevelPlan: () => void;
   /** Maßstab des eigenen Grundrisses der aktuellen Ebene festlegen */
   startCalibrate: () => void;
+  /** rechte Leiste neu aufbauen */
+  refresh: () => void;
 }
 
 const active = (p: PlanProject) => p.pages.find((x) => x.id === p.activePageId)!;
@@ -68,26 +70,26 @@ export function setupLevelsUi(env: LevelsUiEnv) {
     if (stack.hidden) return;
     const ls = levelsOf(page);
     const act = activeLevel(page);
-    const W = 236, PW = 92, SK = 16, PH = 18;
+    const W = 172, PW = 54, SK = 10, PH = 12;
     // senkrechte Abstände im Verhältnis zur Höhe (mit Mindest- und Höchstabstand)
     const ys: number[] = [];
     let y = 0;
     ls.forEach((l, i) => {
-      if (i > 0) y += Math.max(30, Math.min(66, ((l.height - ls[i - 1].height) / 1000) * 24));
+      if (i > 0) y += Math.max(24, Math.min(44, ((l.height - ls[i - 1].height) / 1000) * 14));
       ys.push(y);
     });
-    const top = 44, H = top + y + PH + 16;
+    const top = 30, H = top + y + PH + 10;
     const sv = s("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}` });
-    const Y = (v: number) => H - 14 - PH - v; // von unten nach oben
+    const Y = (v: number) => H - 8 - PH - v; // von unten nach oben
     // Ebene hinzufügen (oben, ausgegraut)
     const add = s("g", { id: "pl-stack-add", class: "pl-stack-add", tabindex: 0, role: "button", "aria-label": "Ebene hinzufügen" });
     const ay = Y(y) - top + 6;
-    add.append(s("rect", { x: 0, y: ay - 4, width: W, height: PH + 8, fill: "transparent" }));
-    add.append(s("polygon", { points: `${6 + SK},${ay} ${6 + SK + PW},${ay} ${6 + PW},${ay + PH} 6,${ay + PH}`, fill: "#ffffff", "fill-opacity": 0.6, stroke: "#9aa1aa", "stroke-width": 1.5, "stroke-dasharray": "5 4" }));
-    const at = s("text", { x: 6 + SK + PW + 8, y: ay + 13, class: "pl-stack-addtext" });
-    at.textContent = "+ Ebene hinzufügen";
+    add.append(s("rect", { x: 0, y: ay - 5, width: W, height: PH + 10, fill: "transparent" }));
+    add.append(s("polygon", { points: `${6 + SK},${ay} ${6 + SK + PW},${ay} ${6 + PW},${ay + PH} 6,${ay + PH}`, fill: "#ffffff", "fill-opacity": 0.06, stroke: "#8a939e", "stroke-width": 1.2, "stroke-dasharray": "4 3" }));
+    const at = s("text", { x: 6 + SK + PW + 7, y: ay + 10, class: "pl-stack-addtext" });
+    at.textContent = "Ebene hinzufügen";
     add.append(at);
-    const plus = s("text", { x: 6 + SK / 2 + PW / 2, y: ay + 14, "text-anchor": "middle", class: "pl-stack-plus" });
+    const plus = s("text", { x: 6 + SK / 2 + PW / 2, y: ay + 11, "text-anchor": "middle", class: "pl-stack-plus" });
     plus.textContent = "+";
     add.append(plus);
     sv.append(add);
@@ -98,16 +100,16 @@ export function setupLevelsUi(env: LevelsUiEnv) {
       const on = l.id === act.id;
       const n = page.elements.filter((e) => onLevel(page, e, l.id)).length;
       const g = s("g", { class: "pl-stack-level" + (on ? " active" : ""), "data-level": l.id, id: `pl-stack-level-${i}`, tabindex: 0, role: "button", "aria-label": `${l.name} öffnen`, "aria-pressed": String(on) });
-      g.append(s("rect", { x: 0, y: yy - 6, width: W, height: PH + 12, fill: "transparent" }));
-      g.append(s("polygon", { points: `${6 + SK},${yy} ${6 + SK + PW},${yy} ${6 + PW},${yy + PH} 6,${yy + PH}`, fill: l.color, "fill-opacity": on ? 0.6 : 0.22, stroke: on ? "#f57c00" : l.color, "stroke-width": on ? 3 : 1.5 }));
-      const t1 = s("text", { x: 6 + SK + PW + 8, y: yy + 8, class: "pl-stack-name" });
+      g.append(s("rect", { x: 0, y: yy - 7, width: W, height: PH + 14, fill: "transparent" }));
+      g.append(s("polygon", { points: `${6 + SK},${yy} ${6 + SK + PW},${yy} ${6 + PW},${yy + PH} 6,${yy + PH}`, fill: l.color, "fill-opacity": on ? 0.55 : 0.18, stroke: on ? "#f57c00" : l.color, "stroke-width": on ? 2 : 1 }));
+      const t1 = s("text", { x: 6 + SK + PW + 7, y: yy + 5, class: "pl-stack-name" });
       t1.textContent = l.name;
-      const t2 = s("text", { x: 6 + SK + PW + 8, y: yy + 20, class: "pl-stack-h" });
+      const t2 = s("text", { x: 6 + SK + PW + 7, y: yy + 16, class: "pl-stack-h" });
       t2.textContent = `${formatHeight(l.height)}${n ? ` · ${n} Teile` : ""}`;
       g.append(t1, t2);
       sv.append(g);
     });
-    stack.replaceChildren(h("div", { class: "pl-stack-head", text: "Ebenen" }), sv);
+    stack.replaceChildren(sv);
   }
 
   /* ---------- Dialog „Ebene hinzufügen“ ---------- */
@@ -158,10 +160,11 @@ export function setupLevelsUi(env: LevelsUiEnv) {
     const key = `${cur}|${guideOpen}`;
     if (guideCache?.key === key) return guideCache.el;
     const idx = LEVEL_STEPS.findIndex((st) => st.id === cur);
-    const det = h("details", { class: "pl-guide", id: "pl-level-guide" }) as HTMLDetailsElement;
-    det.open = guideOpen;
-    det.addEventListener("toggle", () => { guideOpen = det.open; });
-    det.append(h("summary", { text: "So funktioniert’s – Schritt für Schritt" }));
+    const det = h("section", { class: "panel-section pl-guide", id: "pl-level-guide" });
+    const toggle = h("button", { type: "button", class: "pl-guide-toggle", id: "pl-guide-toggle", "aria-expanded": String(guideOpen), text: guideOpen ? "einklappen" : "aufklappen" });
+    toggle.addEventListener("click", () => { guideOpen = !guideOpen; guideCache = null; env.refresh(); });
+    det.append(h("div", { class: "pl-guide-head" }, h("h2", { text: "Schritt für Schritt" }), toggle));
+    if (!guideOpen) { guideCache = { key, el: det }; return det; }
     const ol = h("ol", { class: "pl-guide-steps" });
     LEVEL_STEPS.forEach((st, i) => {
       const state = i < idx ? "done" : i === idx ? "now" : "next";
@@ -169,9 +172,11 @@ export function setupLevelsUi(env: LevelsUiEnv) {
       const d = h("details") as HTMLDetailsElement;
       d.open = state === "now";
       d.append(h("summary", {}, h("span", { class: "pl-guide-mark", text: state === "done" ? "✓" : String(i + 1) }), h("span", { text: st.title })));
-      d.append(h("p", { class: "help", text: st.text }));
       const svg = st.svg();
       if (svg) { const f = h("div", { class: "pl-help-figure" }); f.innerHTML = svg; d.append(f); }
+      d.append(h("p", { class: "pl-guide-text", text: st.text }),
+        h("p", { class: "pl-guide-why" }, h("strong", { text: "Warum? " }), st.why),
+        h("p", { class: "pl-guide-imp" }, h("strong", { text: "Wichtig: " }), st.important));
       li.append(d);
       ol.append(li);
     });
@@ -263,9 +268,12 @@ export function setupLevelsUi(env: LevelsUiEnv) {
         sec.append(box, h("div", { class: "edge-actions" }, del));
       }
     }
-    sec.append(guide(page));
     return sec;
   }
+  /** eigene Erklärung in der rechten Leiste (alle Schritte, aktueller Schritt aufgeklappt) */
+  function guideSection(): HTMLElement {
+    return guide(editor.page);
+  }
 
-  return { renderStack, section, openAdd };
+  return { renderStack, section, guideSection, openAdd };
 }

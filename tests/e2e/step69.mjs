@@ -44,8 +44,8 @@ await page.fill("#pl-cal-len", "10");
 await page.click("#pl-cal-ok");
 let p0 = await pg();
 R.check("Maßstab 10 mm je Bildpunkt", Math.abs(p0.calibration.mmPerPx - 10) < 0.15, JSON.stringify(p0.calibration));
-R.check("Ebenen-Stapel neben der Zeichnung: Ebene 1 (±0,00 m) und „+ Ebene hinzufügen“", await page.isVisible("#pl-stack") && (await page.textContent("#pl-stack")).includes("Ebene 1") && (await page.textContent("#pl-stack")).includes("+ Ebene hinzufügen"));
-R.check("Rechts: Abschnitt „Ebenen (Einbauhöhen)“ mit Anleitung und bewegtem Bild", (await page.textContent("#pl-levels")).includes("So funktioniert") && await page.locator("#pl-levels .pl-help-figure svg animate").count() > 0);
+R.check("Ebenen-Stapel neben der Zeichnung: Ebene 1 (±0,00 m) und „+ Ebene hinzufügen“", await page.isVisible("#pl-stack") && (await page.textContent("#pl-stack")).includes("Ebene 1") && (await page.textContent("#pl-stack")).includes("Ebene hinzufügen"));
+R.check("Rechts: Abschnitt „Ebenen (Einbauhöhen)“ und Schritt-für-Schritt-Erklärung mit bewegtem Bild", await page.isVisible("#pl-levels") && (await page.textContent("#pl-level-guide")).includes("Schritt für Schritt") && await page.locator("#pl-level-guide .pl-help-figure svg animate").count() > 0);
 
 // ---------- Ebene 1: Außengerät mit Wandkonsole ----------
 await page.click('[data-ptool="device"]');
@@ -53,7 +53,7 @@ await page.selectOption("#tpl-device-kind", "aussengeraet");
 await clickPx(1960, 820);
 await page.waitForSelector("#pl-mm:not([hidden])");
 R.check("Nach dem Setzen: Menü an der Maus fragt nach der Konsole", (await page.textContent("#pl-mm")).includes("Konsole"));
-await page.hover("#pl-mm .pl-mm-head");
+await page.hover("#pl-mm .pl-mm-head"); await page.waitForTimeout(400);
 R.check("Menü ist erst klein und wird beim Darüberfahren groß", await page.isVisible("#pl-mm-wall"));
 await shot("ebenen-01-konsole");
 await page.click("#pl-mm-wall");
@@ -66,7 +66,7 @@ await page.selectOption("#tpl-pipe-kind", "kaelte-saug");
 await clickPx(1960, 820); await clickPx(1500, 820); await clickPx(1500, 700);
 await page.click("#pl-poly-done");
 await page.waitForSelector("#pl-mm:not([hidden])");
-await page.hover("#pl-mm .pl-mm-head");
+await page.hover("#pl-mm .pl-mm-head"); await page.waitForTimeout(400);
 R.check("Menü „Was läuft mit?“: zweite Leitung vorgewählt, Hinweis auf Wanddurchbrüche", await page.isChecked("#pl-mm-second") && (await page.textContent("#pl-mm")).includes("Wanddurchbrüche und Kernbohrungen"));
 await page.check("#pl-mm-duct"); await page.check("#pl-mm-cond"); await page.check("#pl-mm-elec");
 await shot("ebenen-02-was-laeuft-mit");
@@ -118,14 +118,23 @@ await clickPx(1650, 950);
 await clickPx(1650, 450);
 await movePx(1300, 470);
 await page.waitForSelector("#pl-mm:not([hidden])");
-R.check("Beim Kanalzeichnen fährt das Formteil-Menü an der Maus mit", (await page.textContent("#pl-mm")).includes("Formteil einfügen"));
-await page.hover("#pl-mm .pl-mm-head");
+R.check("Beim Kanalzeichnen fährt das Formteil-Menü an der Maus mit", (await page.textContent("#pl-mm")).includes("Formteil"));
+{
+  { const a = await scr(1300, 470), b = await scr(1100, 300); await page.mouse.move(b.x, b.y, { steps: 8 }); await page.waitForTimeout(100); await page.mouse.move(a.x, a.y, { steps: 8 }); }
+  const bb = await page.locator("#pl-mm").boundingBox();
+  R.check("Formteil-Menü ist zugeklappt klein und unaufdringlich", bb.width < 140 && bb.height < 34, JSON.stringify(bb));
+}
+await page.hover("#pl-mm .pl-mm-head"); await page.waitForTimeout(400);
 await shot("ebenen-06-formteil-menue");
 await page.click("#pl-mm-right");
 await page.selectOption("#pl-mm-angle", "60");
 await page.click("#pl-mm-bend-x");
 await page.fill("#pl-mm-angle-own", "37,5");
 await page.click("#pl-mm-bend-x");
+await page.click("#pl-mm-close");
+await movePx(1320, 480);
+await page.waitForTimeout(100);
+R.check("Menü an der Maus lässt sich mit × ausblenden und bleibt beim Weiterzeichnen weg", await page.isHidden("#pl-mm"));
 await clickPx(1300, 450);
 await page.click("#pl-poly-done");
 p = await pg();
@@ -135,6 +144,55 @@ R.check("Kanal und Formteile liegen auf Ebene 2", p.elements.filter((e) => e.typ
 if (!(await page.isVisible("#el-width"))) { await shot("dbg"); console.log(R.finish()); console.log(JSON.stringify((await pg()).elements.filter(e=>e.type==="duct"||e.type==="fitting").map(e=>[e.type,e.medium,e.points?.length]))); }
 await page.fill("#el-width", "400"); await page.press("#el-width", "Enter");
 await page.fill("#el-height", "250"); await page.press("#el-height", "Enter");
+
+// ---------- T-Stück: Kanal endet, zwei Abgänge zum Weiterzeichnen ----------
+await page.click('[data-ptool="duct"]');
+await clickPx(300, 200);
+await clickPx(700, 200);
+await movePx(760, 260);
+await page.waitForTimeout(100);
+R.check("Nach × kommt das Menü bei der nächsten Leitung wieder", await page.isVisible("#pl-mm"));
+await page.hover("#pl-mm .pl-mm-head"); await page.waitForTimeout(400);
+await page.click("#pl-mm-tee");
+await page.waitForTimeout(100);
+p = await pg();
+const tee = p.elements.find((e) => e.type === "fitting" && e.kind === "t-stueck");
+const teeDuct = p.elements.find((e) => e.type === "duct" && e.points.length === 2 && Math.abs(e.points[0].x - 3000) < 1);
+R.check("T-Stück eingefügt, Kanal endet dort", !!tee && !!teeDuct && Math.abs(teeDuct.points[1].x - 7000) < 1 && tee.level === lvl2, JSON.stringify(teeDuct?.points));
+const teePorts = () => page.locator(`.pl-port[data-port^="${tee.id}|"]`).count();
+const clickPort = async (i) => { const b = await page.locator(`.pl-port[data-port="${tee.id}|${i}"]`).boundingBox(); await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2); };
+R.check("T-Stück zeigt zwei Abgänge (+)", (await teePorts()) === 2);
+await movePx(700, 260);
+await shot("ebenen-07a-t-stueck-abgaenge");
+await clickPort(0);
+R.check("Abgang antippen → Kanal beginnt am Abgang", await page.evaluate(() => window.__plan.tools.duct.pts.length === 1 && Math.abs(window.__plan.tools.duct.pts[0].y + 1850) < 1 && Math.abs(window.__plan.tools.duct.pts[0].x - 7000) < 1), JSON.stringify(await page.evaluate(() => window.__plan.tools.duct.pts)));
+await clickPx(700, 120); await clickPx(950, 120);
+await page.click("#pl-poly-done");
+await page.click('[data-ptool="select"]');
+R.check("Danach ist nur noch ein Abgang frei", (await teePorts()) === 1);
+await clickPort(1);
+R.check("Auch mit dem Auswahlwerkzeug: Abgang antippen startet den Kanal", (await page.evaluate(() => window.__plan.tool)) === "duct");
+await clickPx(700, 320); await clickPx(950, 320);
+await page.click("#pl-poly-done");
+await page.click('[data-ptool="select"]');
+R.check("Beide Abgänge belegt", (await teePorts()) === 0);
+const portsBefore = await page.locator(".pl-port").count();
+await page.click('[data-ptool="duct"]');
+await clickPx(300, 700);
+await clickPx(700, 700);
+await movePx(760, 760);
+await page.hover("#pl-mm .pl-mm-head"); await page.waitForTimeout(400);
+await page.click("#pl-mm-cross");
+await clickPx(1000, 700);
+await page.click("#pl-poly-done");
+R.check("Kreuzstück: Kanal läuft durch, zwei seitliche Abgänge", (await page.locator(".pl-port").count()) === portsBefore + 2);
+await page.click('[data-ptool="select"]');
+
+// ---------- Erklärung rechts ----------
+R.check("Rechts: Schritt-für-Schritt-Erklärung mit bewegten Bildern, Warum und Wichtig", await page.isVisible("#pl-level-guide") && (await page.locator("#pl-level-guide .pl-help-figure svg animate, #pl-level-guide .pl-help-figure svg animateTransform").count()) > 0 && (await page.textContent("#pl-level-guide")).includes("Warum?") && (await page.textContent("#pl-level-guide")).includes("Wichtig:"));
+await page.$eval("#pl-level-guide", (el) => el.scrollIntoView({ block: "start" }));
+await page.waitForTimeout(1500);
+await shot("ebenen-07b-erklaerung-rechts");
 
 // ---------- dritte Ebene mit eigenem Grundriss ----------
 await page.click("#pl-level-add");
@@ -213,7 +271,9 @@ await page.waitForTimeout(500);
 await shot("ebenen-11-export-ebene2");
 const dl = page.waitForEvent("download", { timeout: 60000 });
 await page.click("#pl-exp-pdf");
-const pdf = readFileSync(await (await dl).path()).toString("latin1");
+const pdfPath = await (await dl).path();
+if (process.env.SHOTS) { const { copyFileSync } = await import("node:fs"); copyFileSync(pdfPath, `${OUT}/ebenen-export.pdf`); }
+const pdf = readFileSync(pdfPath).toString("latin1");
 const pages = (pdf.match(/\/Type \/Page\b/g) ?? []).length;
 R.check("PDF: 4 Seiten (3D-Gesamtansicht + Ebene 1, 2, 3)", pages === 4, String(pages));
 await page.click("#pl-exp-close");

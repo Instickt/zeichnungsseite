@@ -39,13 +39,15 @@ export const FITTING_KIND: Record<FittingKind, string> = {
   bogen: "Bogen / Richtungswechsel",
   abzweig: "Abzweig",
   "t-stueck": "T-Stück",
+  kreuz: "Kreuzstück",
+  hosenstueck: "Hosenstück",
   reduzierung: "Reduzierung",
   erweiterung: "Erweiterung",
   uebergang: "Übergang",
   gerade: "Gerades Passstück",
 };
 /** Kurzname im Plan */
-export const FITTING_SHORT: Record<FittingKind, string> = { bogen: "Bogen", abzweig: "Abzweig", "t-stueck": "T-Stück", reduzierung: "Reduzierung", erweiterung: "Erweiterung", uebergang: "Übergang", gerade: "Passstück" };
+export const FITTING_SHORT: Record<FittingKind, string> = { bogen: "Bogen", abzweig: "Abzweig", "t-stueck": "T-Stück", kreuz: "Kreuzstück", hosenstueck: "Hosenstück", reduzierung: "Reduzierung", erweiterung: "Erweiterung", uebergang: "Übergang", gerade: "Passstück" };
 
 export const DEVICE_KIND: Record<DeviceKind, { label: string; short: string; color: string; condensate: boolean }> = {
   aussengeraet: { label: "Außengerät", short: "AG", color: "#37474f", condensate: false },
@@ -222,4 +224,24 @@ export function sizeOpen(e: PlanElement): boolean {
 /** Platzhalterbreite eines Kanals in mm. */
 export function ductPlaceholder(d: Duct): number {
   return d.medium === "kabel" ? PLACEHOLDER_DUCT_MM.kabel : d.shape === "round" ? PLACEHOLDER_DUCT_MM.round : PLACEHOLDER_DUCT_MM.rect;
+}
+
+/** Abgang eines Formteils, an dem man weiterzeichnen kann (Welt-mm). */
+export interface FittingPort { index: number; point: Point; dir: Point }
+
+/**
+ * Abgänge eines Formteils (ohne den Kanal, auf dem es sitzt): T-Stück und Hosenstück enden den Kanal
+ * und haben zwei Abgänge, das Kreuzstück zwei seitliche, der Abzweig einen. Abstand vom Mittelpunkt:
+ * halbe Platzhaltergröße des Formteils – nur Lage im Plan, keine Maßangabe.
+ */
+export function fittingPorts(f: Fitting): FittingPort[] {
+  const r = (f.rotation * Math.PI) / 180;
+  const u = { x: Math.cos(r), y: Math.sin(r) }, n = { x: -u.y, y: u.x }; // n = links der Zeichenrichtung (Welt, y nach oben)
+  const D = PLACEHOLDER_FITTING_MM / 2;
+  const dirs: Point[] =
+    f.kind === "abzweig" ? [f.side === "rechts" ? { x: -n.x, y: -n.y } : n]
+    : f.kind === "t-stueck" || f.kind === "kreuz" ? [n, { x: -n.x, y: -n.y }]
+    : f.kind === "hosenstueck" ? [{ x: (u.x + n.x) / Math.SQRT2, y: (u.y + n.y) / Math.SQRT2 }, { x: (u.x - n.x) / Math.SQRT2, y: (u.y - n.y) / Math.SQRT2 }]
+    : [];
+  return dirs.map((d, index) => ({ index, dir: d, point: { x: f.at.x + d.x * D, y: f.at.y + d.y * D } }));
 }

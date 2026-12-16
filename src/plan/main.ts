@@ -32,8 +32,8 @@ import { setupAssemblyDialog } from "./assemblyView";
 import { NEEDS_SCALE, buildScaleGuide } from "./scaleGuide";
 import { ASSISTANT_DISCLAIMER, assistantFindings, nextStep, type Finding, type FindingLevel } from "./assistant";
 import { deviceScreenSize, drawElement, drawHandles, fittingScale, type DrawCtx } from "./draw";
-import { activeLevel, groundLevel, hasLevels, levelBackground, levelById, levelsOf, looseEnds, onLevel, sameLineKind, type Line, type LooseEnd } from "./levels";
-import { drawLevelMarks } from "./levelDraw";
+import { activeLevel, freePorts, portMarker, groundLevel, hasLevels, levelBackground, levelById, levelsOf, looseEnds, onLevel, sameLineKind, type FreePort, type Line, type LooseEnd } from "./levels";
+import { drawFittingPorts, drawLevelMarks } from "./levelDraw";
 import { setupLevelsUi } from "./levelsUi";
 import { setupMouseMenu } from "./mouseMenu";
 
@@ -142,6 +142,7 @@ class SelectTool implements PlanTool {
   hint = "Antippen wählt aus, Strg + Klick wählt mehrere. Rahmen aufziehen: nach rechts = ganz innen, nach links = berührt. Ausgewählte Elemente ziehen = verschieben. Ansicht verschieben: Umschalt + Ziehen oder mittlere Maustaste. Doppelklick mit dem Mausrad: ganzer Plan.";
   /** angetipptes freies Ende einer anderen Ebene: beim Loslassen dort weiterzeichnen */
   private loose: LooseEnd | null = null;
+  private port: FreePort | null = null;
   private drag:
     | { id: string; end: number | null; last: Point; moved: boolean }
     | { ids: string[]; last: Point; moved: boolean }
@@ -164,6 +165,8 @@ class SelectTool implements PlanTool {
     }
     const le = !add ? looseEndAt(w) : null;
     if (le) { this.loose = le; return; }
+    const fp = !add ? portAt(w) : null;
+    if (fp) { this.port = fp; return; }
     const hit = hitTest(w, r);
     if (hit) {
       if (add) { editor.toggle(hit); return; }
@@ -255,6 +258,12 @@ class SelectTool implements PlanTool {
     editor.notify();
   }
   onUp(w: Point): void {
+    if (this.port) {
+      const fp = this.port;
+      this.port = null;
+      startFromPort(fp);
+      return;
+    }
     if (this.loose) {
       const le = this.loose;
       this.loose = null;
@@ -356,6 +365,15 @@ class PolylineTool implements PlanTool {
     updateHintActions();
     render();
   }
+  /** Linienzug an einem freien Punkt beginnen (Abgang eines Formteils). */
+  startAtPoint(p: Point): void {
+    this.pts = [{ ...p }];
+    this.lastRaw = { ...p };
+    this.deviceId = null;
+    this.join = null;
+    updateHintActions();
+    render();
+  }
   /** Linienzug an einem Gerät beginnen (z. B. Kondensat anschließen). */
   startAt(p: Point, deviceId: string): void {
     this.pts = [{ ...p }];
@@ -386,6 +404,9 @@ class PolylineTool implements PlanTool {
       // erster Punkt auf dem freien Ende einer Leitung einer anderen Ebene: dort fortsetzen
       const le = looseEndAt(w, this.kind);
       if (le) { this.startFromEnd(le); adoptTemplate(le.line); return; }
+      // erster Punkt auf dem freien Abgang eines Formteils: dort beginnen
+      const fp = this.kind !== "pipe" ? portAt(w) : null;
+      if (fp) { if (fp.fitting.medium !== "kabel") template.medium = fp.fitting.medium; this.startAtPoint(fp.port.point); return; }
     }
     if (!this.pts.length && this.connects) {
       // erster Punkt auf einem Gerät: dort anschließen
@@ -639,6 +660,26 @@ function looseEndAt(w: Point, kind?: "pipe" | "duct" | "cable"): LooseEnd | null
   }
   return best;
 }
+/** Freier Abgang eines Formteils unter dem Punkt (Bildschirmradius 12 px). */
+function portAt(w: Point): FreePort | null {
+  const page = editor.page;
+  const r = 12 / canvas.viewport.scale;
+  let best: FreePort | null = null, bd = Infinity;
+  for (const fp of freePorts(page, activeLevel(page).id)) {
+    const fe = editor.findElement(fp.fitting.id);
+    if (fe && locked(fe)) continue;
+    const d = dist(portMarker(fp, canvas.viewport.scale), w);
+    if (d <= r && d < bd) { bd = d; best = fp; }
+  }
+  return best;
+}
+function startFromPort(fp: FreePort): void {
+  const tid = fp.fitting.medium === "kabel" ? "cable" : "duct";
+  if (fp.fitting.medium !== "kabel") template.medium = fp.fitting.medium;
+  setTool(tid);
+  (tools[tid] as PolylineTool).startAtPoint(fp.port.point);
+  toast("Abgang: jetzt Punkte antippen und mit „Setzen“ abschließen. Maße des Abgangs trägst du danach ein.");
+}
 /** Vorlage an die fortgesetzte Leitung anpassen (gleicher Typ, gleiche Luftart). */
 function adoptTemplate(src: Line): void {
   if (src.type === "pipe") template.pipeKind = src.kind;
@@ -735,6 +776,8 @@ mouseMenu = setupMouseMenu({
     if (side) f.side = side;
     if (hasLevels(editor.page)) f.level = activeLevel(editor.page).id;
     editor.commit(`${FITTING_KIND[kind]} einfügen`, (pr) => { active(pr).elements.push(f); active(pr).layers.kanaele = { visible: true, locked: false }; });
+    // T-Stück und Hosenstück teilen den Kanal: er endet hier, weiter geht es an den Abgängen
+    if ((kind === "t-stueck" || kind === "hosenstueck") && t.pts.length >= 2) { t.finish(); mouseMenu.hide(); }
   },
 });
 /** Hochgeladener Plan/Foto ohne Maßstab: erst den Maßstab festlegen. */
@@ -956,6 +999,7 @@ function render(): void {
     if (sel && !editor.multi.length) for (const P of [A, B]) g.append(svgEl("circle", { cx: P.x, cy: P.y, r: 7, class: "handle" }));
   }
   if (hasLevels(page)) drawLevelMarks(g, page, lvl.id, vp, { highlight: currentTool === "select" || currentTool === "pipe" || currentTool === "duct" || currentTool === "cable" });
+  if (currentTool === "select" || currentTool === "duct") drawFittingPorts(g, page, lvl.id, vp);
   const selEl = editor.findElement(editor.selection);
   if (selEl && selEl.type !== "measure") drawHandles(g, vp, handlesOf(selEl));
   if (pendingCalibration) {
@@ -1179,7 +1223,7 @@ function renderPanel(): void {
   const sel = selectionSection();
   // Ausgewähltes bzw. gerade platziertes Element (oder die Vorlage beim Zeichnen) ganz oben
   const top = editor.selection || drawingTool;
-  panel.replaceChildren(...(top ? [sel] : []), pagesSection(), levelsUi.section(), backgroundSection(), scaleSection(), ...(top ? [] : [sel]), layersSection(), issuesSection(), legendSection(), metaSection(), revisionsSection());
+  panel.replaceChildren(...(top ? [sel] : []), pagesSection(), ...(editor.page.kind === "photo" ? [] : [levelsUi.guideSection()]), levelsUi.section(), backgroundSection(), scaleSection(), ...(top ? [] : [sel]), layersSection(), issuesSection(), legendSection(), metaSection(), revisionsSection());
   if (fresh) panelHost.scrollTop = 0;
   afterPanel();
   if (focusId) {
@@ -1517,6 +1561,7 @@ const levelsUi = setupLevelsUi({
   switchLevel: (id) => switchLevel(id),
   pickLevelPlan: () => fileLevelBg.click(),
   startCalibrate: () => setTool("calibrate"),
+  refresh: () => renderPanel(),
 });
 /** In eine Ebene springen (kein Rückgängig-Schritt, wie der Blattwechsel). */
 function switchLevel(id: string): void {

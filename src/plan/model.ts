@@ -159,7 +159,7 @@ export interface Duct extends LineExtras {
   heights: Heights;
 }
 
-export type FittingKind = "bogen" | "abzweig" | "t-stueck" | "reduzierung" | "erweiterung" | "uebergang" | "gerade";
+export type FittingKind = "bogen" | "abzweig" | "t-stueck" | "kreuz" | "hosenstueck" | "reduzierung" | "erweiterung" | "uebergang" | "gerade";
 
 /** Formteil eines Luftkanals als Symbol. Maße als Text, weil sie je Formteil verschieden sind. */
 export interface Fitting extends OnLevel {

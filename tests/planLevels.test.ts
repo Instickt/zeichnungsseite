@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { emptyPlanProject } from "../src/plan/model";
-import { makeDevice, makeDuct, makePipe } from "../src/plan/elements";
-import { addLevel, levelsOf, looseEnds, removeLevel, riserOf, strandLength, levelView, formatHeight } from "../src/plan/levels";
+import { makeDevice, makeDuct, makeFitting, makePipe } from "../src/plan/elements";
+import { addLevel, freePorts, levelsOf, looseEnds, removeLevel, riserOf, strandLength, levelView, formatHeight } from "../src/plan/levels";
 import { computeBom } from "../src/plan/bom";
 import { parsePlan, serializePlan } from "../src/plan/storage";
 import { addCompanions } from "../src/plan/mouseMenu";
@@ -123,6 +123,18 @@ describe("Ebenen der Leitungsplanung", () => {
     const back = parsePlan(serializePlan({ project: p, assets: {} }));
     const e = back.project.pages[0].elements[0];
     expect(e.type === "pipe" && e.join).toBeFalsy();
+  });
+
+  it("zeigt freie Abgänge eines T-Stücks, bis dort eine Leitung beginnt", () => {
+    const p = emptyPlanProject();
+    const page = p.pages[0];
+    const g = levelsOf(page)[0].id;
+    page.elements.push(makeDuct([{ x: 0, y: 0 }, { x: 4000, y: 0 }], "zuluft", "rect"));
+    page.elements.push(makeFitting({ x: 4000, y: 0 }, "t-stueck", "zuluft"));
+    const ports = freePorts(page, g);
+    expect(ports.map((x) => [Math.round(x.port.point.x), Math.round(x.port.point.y)])).toEqual([[4000, 150], [4000, -150]]);
+    page.elements.push(makeDuct([{ ...ports[0].port.point }, { x: 4000, y: 3000 }], "zuluft", "rect"));
+    expect(freePorts(page, g)).toHaveLength(1);
   });
 
   it("schreibt Höhen lesbar", () => {

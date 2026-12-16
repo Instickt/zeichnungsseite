@@ -1,7 +1,7 @@
 /** Zeichen der Ebenen auf der Zeichenfläche und im Export: freie Enden anderer Ebenen und senkrechte Stücke. */
 import { svgEl } from "../canvas";
 import type { Point, Viewport } from "../viewport";
-import { formatHeight, levelOfElement, looseEnds, risersOf } from "./levels";
+import { formatHeight, freePorts, portMarker, levelOfElement, looseEnds, risersOf } from "./levels";
 import type { PlanPage } from "./model";
 
 const fmtLen = (mm: number) => `${(mm / 1000).toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m`;
@@ -77,6 +77,22 @@ export function drawLevelMarks(g: SVGGElement, page: PlanPage, levelId: string, 
     const t2 = svgEl("text", { x: bx + 8, y: by + 29, class: "pl-loose-sub" });
     t2.textContent = line2;
     grp.append(t1, t2);
+    g.append(grp);
+  }
+}
+
+/** Freie Abgänge von Formteilen (T-Stück, Abzweig …): kleiner Kreis mit „+“ zum Weiterzeichnen. */
+export function drawFittingPorts(g: SVGGElement, page: PlanPage, levelId: string, vp: Viewport): void {
+  for (const fp of freePorts(page, levelId)) {
+    const { fitting, port } = fp;
+    const P = vp.toScreen(portMarker(fp, vp.scale)), S = vp.toScreen(port.point);
+    if (Math.hypot(P.x - S.x, P.y - S.y) > 9) g.append(svgEl("line", { x1: S.x, y1: S.y, x2: P.x, y2: P.y, stroke: fitting.color, "stroke-width": 1.5, "stroke-dasharray": "2 2" }));
+    const grp = svgEl("g", { class: "pl-port", "data-port": `${fitting.id}|${port.index}`, transform: `translate(${P.x.toFixed(1)} ${P.y.toFixed(1)})` });
+    grp.append(svgEl("circle", { r: 7.5, fill: "#fff", stroke: fitting.color, "stroke-width": 2 }));
+    grp.append(svgEl("path", { d: "M-3.5 0 H3.5 M0 -3.5 V3.5", stroke: fitting.color, "stroke-width": 1.8, "stroke-linecap": "round" }));
+    const t = svgEl("title", {});
+    t.textContent = "Abgang: antippen und von hier weiterzeichnen";
+    grp.append(t);
     g.append(grp);
   }
 }
