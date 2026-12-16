@@ -17,7 +17,7 @@ import { AsmViewer, type Mark } from "./viewer";
 import { AsmClient } from "./client";
 import { STEPS_ASM } from "./help";
 import { AUTOSAVE_DB, CTYPE, PART_COLORS, STD_COLOR, emptyDoc, ensureFixed, fileName, parse, serialize, uid, type AsmDoc, type AsmPart, type Constraint, type CType, type Ref } from "./model";
-import { allowedTypes, freedoms, movingPartFor, refLabel, snapPose, solve, solveWithDiagnosis, topoLabel, topoOf, worldGeo, type Ctx, type Problem } from "./solver";
+import { allowedTypes, angleBetween, freedoms, movingPartFor, refLabel, snapPose, solve, solveWithDiagnosis, topoLabel, topoOf, worldGeo, type Ctx, type Problem } from "./solver";
 import { findJoints, placements, stdFaces, worldHoles, type Joint } from "./holes";
 import { DATA, KIND_INFO, LENGTHS, SIZES, classifyHole, stdKey, stdName, stdNorm, type Size, type StdKind, type StdSpec } from "./normteile";
 import type { PartGeom } from "./topo";
@@ -216,7 +216,7 @@ function updateMarks(): void {
 }
 
 /* ---------- Abhängigkeiten ---------- */
-const TYPE_ICON: Record<CType, string> = { anlage: "mate-face", buendig: "mate-flush", parallel: "mate-parallel", konzentrisch: "mate-concentric", mittelpunkt: "mate-center", kante: "mate-edge", kanteflaeche: "mate-edge" };
+const TYPE_ICON: Record<CType, string> = { anlage: "mate-face", buendig: "mate-flush", parallel: "mate-parallel", konzentrisch: "mate-concentric", mittelpunkt: "mate-center", kante: "mate-edge", kanteflaeche: "mate-edge", winkel: "mate-angle" };
 function suits(type: CType, ref: Ref): boolean {
   const t = topoOf(ctx(), ref);
   if (!t) return false;
@@ -227,6 +227,7 @@ function suits(type: CType, ref: Ref): boolean {
     case "mittelpunkt": return k === "edge:circle";
     case "kante": return k === "edge:line";
     case "kanteflaeche": return k === "edge:line" || k === "face:plane";
+    case "winkel": return k === "face:plane" || k === "edge:line" || k === "face:cyl" || k === "edge:circle";
   }
 }
 function setPending(t: CType | null): void {
@@ -243,6 +244,7 @@ function addConstraint(type: CType, value?: number): Constraint | null {
   if (!al.types.includes(type)) { toast(al.reason ?? `„${CTYPE[type].name}“ passt nicht zu diesen Elementen.`, true); return null; }
   if (doc.constraints.some((c) => c.type === type && ((sameRef(c.a, a) && sameRef(c.b, b)) || (sameRef(c.a, b) && sameRef(c.b, a))))) { toast("Diese Abhängigkeit gibt es schon – doppelt bringt nichts.", true); return null; }
   const c: Constraint = { id: uid("c"), type, a, b, value: value || undefined };
+  if (type === "winkel") { const w = angleBetween(worldGeo(ctx(), a), worldGeo(ctx(), b)); c.angle = w === null ? 0 : Math.round(w * 10) / 10; }
   change(() => {
     const mv = movingPartFor(ctx(), c);
     if (mv && !doc.constraints.some((o) => !o.suppressed && !failed.has(o.id) && (o.a.part === mv || o.b.part === mv))) {
@@ -253,7 +255,7 @@ function addConstraint(type: CType, value?: number): Constraint | null {
     picks = []; selCon = c.id; selPart = null;
   });
   if (failed.has(c.id)) toast("Diese Abhängigkeit widerspricht den anderen – Grund steht oben.", true);
-  else toast(`${CTYPE[type].name} angelegt.`);
+  else toast(type === "winkel" ? `Winkel angelegt mit dem jetzigen Winkel ${fmt(c.angle ?? 0, 1)}° – rechts den gewünschten Winkel eintragen.` : `${CTYPE[type].name} angelegt – rechts lassen sich Versatz und Ausrichtung einstellen.`);
   return c;
 }
 function deleteConstraint(id: string): void {
@@ -371,7 +373,7 @@ function renderTree(): void {
     const pr = problems.find((p) => p.id === c.id);
     const cls = c.suppressed ? "supp" : failed.has(c.id) ? "bad" : pr?.role === "involved" ? "inv" : "ok";
     const li = h("li", { class: `asm-con ${cls}${selCon === c.id ? " sel" : ""}`, "data-con": c.id, title: `${refLabel(ctx(), c.a)} ↔ ${refLabel(ctx(), c.b)}` });
-    li.append(icon(TYPE_ICON[c.type], 15), h("span", { class: "asm-cname" }, h("b", { text: CTYPE[c.type].short + (c.value ? ` ${fmt(c.value, 2)} mm` : "") }), h("small", { text: `${partById(c.a.part)?.name ?? "?"} ↔ ${partById(c.b.part)?.name ?? "?"}` })), h("span", { class: "asm-cstate", text: cls === "bad" ? "Fehler" : cls === "inv" ? "beteiligt" : cls === "supp" ? "aus" : "✓" }));
+    li.append(icon(TYPE_ICON[c.type], 15), h("span", { class: "asm-cname" }, h("b", { text: CTYPE[c.type].short + (c.type === "winkel" ? ` ${fmt(c.angle ?? 0, 1)}°${c.axis ? ` (${c.axis.toUpperCase()})` : ""}` : c.value ? ` ${fmt(c.value, 2)} mm` : "") }), h("small", { text: `${partById(c.a.part)?.name ?? "?"} ↔ ${partById(c.b.part)?.name ?? "?"}` })), h("span", { class: "asm-cstate", text: cls === "bad" ? "Fehler" : cls === "inv" ? "beteiligt" : cls === "supp" ? "aus" : "✓" }));
     li.addEventListener("click", () => { selCon = c.id; selPart = null; picks = []; updateMarks(); render(); });
     li.addEventListener("mouseenter", () => { hoverCon = c.id; updateMarks(); });
     li.addEventListener("mouseleave", () => { hoverCon = null; updateMarks(); });
@@ -411,6 +413,7 @@ function guide(): HTMLElement {
 }
 
 let lastProblemKey = "";
+let lastConShown = "";
 function renderPanel(): void {
   const panel = $("asm-panel");
   const active = document.activeElement as HTMLElement | null;
@@ -442,6 +445,10 @@ function renderPanel(): void {
   if (collisions) panel.append(collisionSection());
   applyIcons(panel);
   panel.scrollTop = scroll;
+  // neu gewählte Abhängigkeit: ihre Einstellungen nach oben holen (ohne Fehler davor zu verdecken)
+  const conKey = selCon && !culprits.length ? selCon : "";
+  if (conKey && conKey !== lastConShown) { const sec = document.getElementById("asm-con-props"); if (sec) panel.scrollTop += sec.getBoundingClientRect().top - panel.getBoundingClientRect().top - 6; }
+  lastConShown = conKey;
 }
 /** Während in einem Eingabefeld getippt wird, nur die Anzeige-Texte erneuern. */
 function refreshPanelSoft(): void { /* Felder bleiben stehen, Baum und Ansicht sind aktuell */ }
@@ -483,17 +490,93 @@ function conSection(c: Constraint): HTMLElement {
     h("p", { class: "help", text: CTYPE[c.type].text }),
     h("p", { class: "help", text: CTYPE[c.type].why }),
     h("ul", { class: "asm-refs" }, h("li", { text: refLabel(ctx(), c.a) }), h("li", { text: refLabel(ctx(), c.b) })));
-  if (c.type === "anlage" || c.type === "buendig") {
-    const inp = h("input", { type: "number", id: "asm-con-val", step: "0.1", value: String(c.value ?? 0) }) as HTMLInputElement;
-    inp.addEventListener("change", () => { const v = Number(inp.value.replace(",", ".")); if (Number.isFinite(v)) change(() => { c.value = v || undefined; }); });
-    s.append(h("label", { class: "asm-val" }, document.createTextNode("Abstand "), inp, document.createTextNode(" mm")));
-  }
+  s.append(conOptions(c));
   const sup = h("button", { type: "button", id: "asm-con-supp", text: c.suppressed ? "Wieder einschalten" : "Unterdrücken" });
   sup.addEventListener("click", () => change(() => { c.suppressed = !c.suppressed; }));
   const del = h("button", { type: "button", class: "danger", id: "asm-con-del", text: "Löschen (Entf)" });
   del.addEventListener("click", () => deleteConstraint(c.id));
   s.append(h("div", { class: "asm-btns" }, sup, del));
   return s;
+}
+/** Einstellungen je Abhängigkeit: Versatz, Ausrichtung, Winkel, Teil umdrehen */
+function conOptions(c: Constraint): HTMLElement {
+  const box = h("div", { class: "asm-opts", id: "asm-con-opts" }, h("h3", { text: "Einstellungen" }));
+  const num = (id: string, label: string, val: number | undefined, unit: string, help: string, set: (v: number | undefined) => void, allowEmpty = false) => {
+    const inp = h("input", { type: "number", id, step: unit === "°" ? "1" : "0.1", value: val === undefined ? "" : String(val), placeholder: allowEmpty ? "frei" : "0", inputmode: "decimal" }) as HTMLInputElement;
+    inp.addEventListener("change", () => {
+      const raw = inp.value.trim().replace(",", ".");
+      if (!raw && allowEmpty) { change(() => set(undefined)); return; }
+      const v = Number(raw || "0");
+      if (Number.isFinite(v)) change(() => set(v));
+    });
+    box.append(h("label", { class: "asm-val" }, h("span", { text: label }), inp, h("span", { text: unit })), h("p", { class: "help asm-opt-help", text: help }));
+  };
+  const flipBtn = (text: string, help: string) => {
+    const b = h("button", { type: "button", id: "asm-con-flip", text });
+    b.addEventListener("click", () => flipPart(c));
+    box.append(h("div", { class: "asm-btns" }, b), h("p", { class: "help asm-opt-help", text: help }));
+  };
+  switch (c.type) {
+    case "anlage": case "buendig": {
+      const seg = h("div", { class: "asm-seg", role: "group", "aria-label": "Ausrichtung" });
+      for (const [t, lbl] of [["anlage", "Gegeneinander (stirnseitig)"], ["buendig", "Gleiche Richtung (bündig)"]] as const) {
+        const b = h("button", { type: "button", "data-orient": t, "aria-pressed": String(c.type === t), text: lbl });
+        b.addEventListener("click", () => { if (c.type !== t) change(() => { c.type = t; }); });
+        seg.append(b);
+      }
+      box.append(h("span", { class: "asm-opt-label", text: "Ausrichtung der Flächen" }), seg);
+      num("asm-con-val", "Versatz (Abstand)", c.value ?? 0, "mm", "0 = Flächen liegen aufeinander. Mit Abstand stehen sie parallel versetzt – negativ = in die andere Richtung.", (v) => { c.value = v || undefined; });
+      break;
+    }
+    case "parallel":
+      box.append(h("p", { class: "help", text: "Der Abstand bleibt frei. Für einen festen Abstand: „Fläche auf Fläche“ oder „Bündig“ mit Versatz. Für einen Winkel: „Winkel“." }));
+      break;
+    case "konzentrisch":
+      num("asm-con-val", "Abstand entlang der Achse", c.value, "mm", "Leer = frei: das Teil lässt sich noch entlang der Achse schieben und um sie drehen. Mit Wert sitzt es fest in dieser Höhe.", (v) => { c.value = v; }, true);
+      flipBtn("Teil umdrehen", "Dreht das bewegliche Teil um 180°, z. B. wenn es falsch herum auf der Achse sitzt.");
+      break;
+    case "mittelpunkt":
+      num("asm-con-val", "Versatz entlang der Achse", c.value ?? 0, "mm", "0 = Kreismitten aufeinander. Mit Versatz rückt das Teil entlang der Achse ab (negativ = andere Richtung) – z. B. um es aus dem anderen Teil herauszuholen.", (v) => { c.value = v || undefined; });
+      flipBtn("Teil umdrehen", "Dreht das bewegliche Teil um 180° – wenn es ins andere Teil hineinragt statt außen anzuliegen.");
+      break;
+    case "kante":
+      num("asm-con-val", "Versatz entlang der Kante", c.value ?? 0, "mm", "0 = Kantenmitten übereinander. Mit Versatz rutscht die Kante entlang der anderen Kante.", (v) => { c.value = v || undefined; });
+      flipBtn("Teil umdrehen", "Dreht das bewegliche Teil um 180° um eine Achse quer zur Kante – wenn es auf der falschen Seite liegt.");
+      break;
+    case "kanteflaeche":
+      num("asm-con-val", "Abstand zur Fläche", c.value ?? 0, "mm", "0 = Kante liegt in der Fläche. Mit Abstand liegt sie parallel davor (negativ = dahinter).", (v) => { c.value = v || undefined; });
+      break;
+    case "winkel": {
+      num("asm-con-angle", "Winkel", c.angle ?? 0, "°", "Flächen: Winkel zwischen den Flächen (0° = gleiche Richtung, 180° = gegeneinander). Kanten und Achsen: 0° bis 90°.", (v) => { c.angle = Math.max(0, Math.min(180, v ?? 0)); });
+      const sel = h("select", { id: "asm-con-axis" }) as HTMLSelectElement;
+      for (const [v, l] of [["", "beliebig"], ["x", "um die X-Achse"], ["y", "um die Y-Achse"], ["z", "um die Z-Achse"]]) sel.append(new Option(l, v));
+      sel.value = c.axis ?? "";
+      sel.addEventListener("change", () => change(() => { c.axis = (sel.value || undefined) as Constraint["axis"]; }));
+      box.append(h("label", { class: "asm-val" }, h("span", { text: "Drehachse" }), sel), h("p", { class: "help asm-opt-help", text: "Achsen der Baugruppe – im Bild am Nullpunkt: rot = X, grün = Y, blau = Z. Mit Achse dreht das Teil nur um diese Richtung." }));
+      break;
+    }
+  }
+  return box;
+}
+/** Bewegliches Teil einer Abhängigkeit um 180° umdrehen (quer zur Achse/Kante), dann neu lösen */
+function flipPart(c: Constraint): void {
+  const mv = movingPartFor(ctx(), c);
+  const p = mv ? partById(mv) : null;
+  if (!p) { toast("Beide Teile sind fixiert – nichts zum Umdrehen.", true); return; }
+  const ref = c.a.part === p.id ? c.a : c.b;
+  const g = worldGeo(ctx(), ref);
+  const d: V3 | null = g.t === "axis" || g.t === "line" ? g.d : g.t === "plane" ? g.n : null;
+  const piv: V3 | null = g.t === "axis" ? g.p : g.t === "line" ? g.m : g.t === "plane" ? g.p : null;
+  if (!d || !piv) return;
+  let k = cross(d, [0, 0, 1]); if (len(k) < 1e-6) k = cross(d, [1, 0, 0]);
+  const kn = k.map((x) => x / len(k)) as V3;
+  const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(...kn), Math.PI);
+  change(() => {
+    const rel = sub(p.pose.p, piv);
+    const v = new THREE.Vector3(...rel).applyQuaternion(q);
+    p.pose = { p: [piv[0] + v.x, piv[1] + v.y, piv[2] + v.z], q: qmulT(q, p.pose.q) };
+  });
+  toast(`„${p.name}“ umgedreht.`);
 }
 function partSection(p: AsmPart): HTMLElement {
   const s = h("section", { class: "panel-section", id: "asm-part-props" }, h("h2", { text: p.std ? "Normteil" : "Teil" }));

@@ -57,9 +57,9 @@ R.check("Unsinnige Kombination: klare Begründung, keine Abhängigkeit", /keine 
 await page.keyboard.press("Escape");
 await pick(plateTop); await pick(brBottom);
 const types = await page.$$eval(".asm-type", (x) => x.map((e) => e.dataset.type));
-R.check("Zwei Flächen: nur passende Arten angeboten", JSON.stringify(types) === JSON.stringify(["anlage", "buendig", "parallel"]), types.join());
+R.check("Zwei Flächen: nur passende Arten angeboten", JSON.stringify(types) === JSON.stringify(["anlage", "buendig", "parallel", "winkel"]), types.join());
 const pbTypes = await page.$$eval("#asm-pb-types .asm-pb-btn", (x) => x.map((e) => e.dataset.type));
-R.check("Passende Arten auch direkt in der Ansicht", pbTypes.join() === "anlage,buendig,parallel", pbTypes.join());
+R.check("Passende Arten auch direkt in der Ansicht", pbTypes.join() === "anlage,buendig,parallel,winkel", pbTypes.join());
 await page.mouse.move(5, 500);
 await page.waitForTimeout(500);
 await page.evaluate(() => { document.getElementById("toast").hidden = true; });
@@ -72,7 +72,7 @@ R.check("Freiheitsgrade nach Anlage: 3", (await page.evaluate(() => Object.value
 const pH = (x, y) => find(plate, "face", `t.kind==='cyl' && Math.abs(t.p[0]-${x})<1e-6 && Math.abs(t.p[1]-${y})<1e-6`);
 const bH = (y) => find(bracket, "face", `t.kind==='cyl' && Math.abs(t.axis[2])>0.99 && Math.abs(t.p[1]-${y})<1e-6`);
 await pick(await pH(20, 20)); await pick(await bH(20));
-R.check("Bohrung + Bohrung: Konzentrisch angeboten", (await page.$$eval(".asm-type", (x) => x.map((e) => e.dataset.type))).join() === "konzentrisch");
+R.check("Bohrung + Bohrung: Konzentrisch angeboten", (await page.$$eval(".asm-type", (x) => x.map((e) => e.dataset.type))).join() === "konzentrisch,winkel");
 await page.click('.asm-type[data-type="konzentrisch"]');
 // Art vorher im Menüband wählen: dann wird sofort angelegt
 await page.click('[data-mate="konzentrisch"]');

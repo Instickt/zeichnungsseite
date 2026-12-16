@@ -73,12 +73,12 @@ export function allowedTypes(ctx: Ctx, a: Ref, b: Ref): { types: CType[]; reason
   const ga = worldGeo(ctx, a), gb = worldGeo(ctx, b);
   const k = (g: Geo) => g.t;
   const pair = [k(ga), k(gb)].sort().join("+");
-  if (pair === "plane+plane") return { types: ["anlage", "buendig", "parallel"] };
+  if (pair === "plane+plane") return { types: ["anlage", "buendig", "parallel", "winkel"] };
   if (pair === "axis+axis") {
     const both = (ga as { circle?: boolean }).circle && (gb as { circle?: boolean }).circle;
-    return { types: both ? ["mittelpunkt", "konzentrisch"] : ["konzentrisch"] };
+    return { types: both ? ["mittelpunkt", "konzentrisch", "winkel"] : ["konzentrisch", "winkel"] };
   }
-  if (pair === "line+line") return { types: ["kante"] };
+  if (pair === "line+line") return { types: ["kante", "winkel"] };
   if (pair === "line+plane") return { types: ["kanteflaeche"] };
   const what = (g: Geo) => (g.t === "plane" ? "eine ebene Fläche" : g.t === "axis" ? "eine Rundung (Bohrung/Kreis)" : g.t === "line" ? "eine gerade Kante" : "eine Freiform");
   if (ga.t === "other" || gb.t === "other") return { types: [], reason: "Freiformflächen und -kanten haben keine eindeutige Lage. Wähle ebene Flächen, Bohrungen, Kreiskanten oder gerade Kanten." };
@@ -92,16 +92,44 @@ export function residual(c: Constraint, ga: Geo, gb: Geo): number[] {
     case "anlage": if (ga.t === "plane" && gb.t === "plane") return [...add(ga.n, gb.n), dot(sub(gb.p, ga.p), ga.n) - v]; break;
     case "buendig": if (ga.t === "plane" && gb.t === "plane") return [...sub(ga.n, gb.n), dot(sub(gb.p, ga.p), ga.n) - v]; break;
     case "parallel": if (ga.t === "plane" && gb.t === "plane") return [...sub(ga.n, gb.n)]; break;
-    case "konzentrisch": if (ga.t === "axis" && gb.t === "axis") return [...cross(ga.d, gb.d), ...cross(sub(gb.p, ga.p), ga.d)]; break;
-    case "mittelpunkt": if (ga.t === "axis" && gb.t === "axis") return [...sub(gb.p, ga.p), ...cross(ga.d, gb.d)]; break;
-    case "kante": if (ga.t === "line" && gb.t === "line") return [...sub(gb.m, ga.m), ...cross(ga.d, gb.d)]; break;
+    case "konzentrisch": if (ga.t === "axis" && gb.t === "axis") {
+      const r = [...cross(ga.d, gb.d), ...cross(sub(gb.p, ga.p), ga.d)];
+      if (c.value !== undefined) r.push(dot(sub(gb.p, ga.p), ga.d) - v);
+      return r;
+    } break;
+    case "mittelpunkt": if (ga.t === "axis" && gb.t === "axis") return [...sub(gb.p, add(ga.p, scale(ga.d, v))), ...cross(ga.d, gb.d)]; break;
+    case "kante": if (ga.t === "line" && gb.t === "line") return [...sub(gb.m, add(ga.m, scale(ga.d, v))), ...cross(ga.d, gb.d)]; break;
     case "kanteflaeche": {
       const [L, P] = ga.t === "line" ? [ga, gb] : [gb, ga];
-      if (L.t === "line" && P.t === "plane") return [dot(sub(L.a, P.p), P.n), dot(sub(L.b, P.p), P.n)];
+      if (L.t === "line" && P.t === "plane") return [dot(sub(L.a, P.p), P.n) - v, dot(sub(L.b, P.p), P.n) - v];
       break;
+    }
+    case "winkel": {
+      const da = dirOf(ga), db = dirOf(gb);
+      if (!da || !db || ga.t !== gb.t) break;
+      const al = ((c.angle ?? 0) * Math.PI) / 180;
+      // Flächen: Richtung der Normalen zählt; Kanten/Achsen haben keine Richtung → Vorzeichen folgt der Lage
+      const d0 = dot(da, db), s = ga.t === "plane" || d0 >= 0 ? 1 : -1;
+      const sb = scale(db, s);
+      // nahe 0° wie „parallel“ (glatt), sonst Winkelabweichung im Bogenmaß
+      const r = al < 0.01 ? [...cross(da, sb)] : [Math.atan2(len(cross(da, sb)), dot(da, sb)) - al];
+      if (c.axis) { const k = AXES[c.axis]; r.push(dot(da, k) - s * dot(db, k)); }
+      return r;
     }
   }
   return [1e3];
+}
+
+const AXES: Record<"x" | "y" | "z", V3> = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
+/** Richtung eines Elements: Flächennormale, Achse oder Kantenrichtung */
+export function dirOf(g: Geo): V3 | null { return g.t === "plane" ? g.n : g.t === "axis" || g.t === "line" ? g.d : null; }
+/** gemessener Winkel zwischen zwei Elementen in Grad (Flächen über die Normalen, Kanten/Achsen ohne Richtung) */
+export function angleBetween(ga: Geo, gb: Geo): number | null {
+  const a = dirOf(ga), b = dirOf(gb);
+  if (!a || !b) return null;
+  let d = Math.max(-1, Math.min(1, dot(a, b)));
+  if (ga.t !== "plane" && d < 0) d = -d;
+  return (Math.acos(d) * 180) / Math.PI;
 }
 
 export interface SolveResult { poses: Map<string, Pose>; ok: boolean; err: Map<string, number>; iterations: number }
@@ -123,7 +151,7 @@ export interface Extra { part: string; grab?: V3; target?: V3; q?: Q; w: number 
 
 function isSatisfied(c: Constraint, r: number[]): boolean {
   if (r.length === 1 && r[0] === 1e3) return false;
-  return Math.max(...r.map(Math.abs)) < (c.type === "parallel" ? 2e-5 : 2e-3);
+  return Math.max(...r.map(Math.abs)) < (c.type === "parallel" ? 2e-5 : c.type === "winkel" ? 2e-4 : 2e-3);
 }
 /** Größe der Abweichung für die Anzeige */
 const errSize = (r: number[]) => Math.hypot(...r);
@@ -258,11 +286,60 @@ export function snapPose(ctx: Ctx, c: Constraint, movingPart: string): Pose | nu
     return pose;
   }
   if ((c.type === "konzentrisch" || c.type === "mittelpunkt") && G0.t === "axis" && M.t === "axis") {
-    const target = c.type === "konzentrisch" && dot(M.d, G0.d) < 0 ? scale(G0.d, -1) : (c.type === "mittelpunkt" && dot(M.d, G0.d) < 0 ? scale(G0.d, -1) : G0.d);
-    pose = rotateAbout(qbetween(M.d, target), M.p);
-    const M2 = worldGeo(ctx, refM, pose) as Extract<Geo, { t: "axis" }>;
-    const goal = c.type === "mittelpunkt" ? G0.p : add(G0.p, scale(G0.d, dot(sub(M2.p, G0.p), G0.d)));
-    return { ...pose, p: add(pose.p, sub(goal, M2.p)) };
+    const start = pose;
+    const place = (sign: number): Pose => {
+      pose = start;
+      pose = rotateAbout(qbetween(M.d, scale(G0.d, sign)), M.p);
+      const M2 = worldGeo(ctx, refM, pose) as Extract<Geo, { t: "axis" }>;
+      const goal = c.type === "mittelpunkt" ? G0.p : add(G0.p, scale(G0.d, dot(sub(M2.p, G0.p), G0.d)));
+      return { ...pose, p: add(pose.p, sub(goal, M2.p)) };
+    };
+    // Bohrung auf Bohrung (beide innen bzw. Kreiskanten): die Teile sollen außen aneinander liegen, nicht ineinander
+    const stacking = (G0.internal || G0.circle) && (M.internal || M.circle) && c.value === undefined;
+    const otherPart = ctx.parts.find((p) => p.id === other.part);
+    const near = dot(M.d, G0.d) >= 0 ? 1 : -1;
+    if (!stacking || !otherPart) return place(near);
+    const span = (pp: AsmPart, P: Pose): [number, number] => {
+      const g = ctx.geom(pp.geom); if (!g) return [0, 0];
+      let lo = Infinity, hi = -Infinity;
+      for (let i = 0; i < 8; i++) { const q = tp(P, [g.bbox[i & 1][0], g.bbox[(i >> 1) & 1][1], g.bbox[(i >> 2) & 1][2]]); const t = dot(sub(q, G0.p), G0.d); lo = Math.min(lo, t); hi = Math.max(hi, t); }
+      return [lo, hi];
+    };
+    const [o0, o1] = span(otherPart, otherPart.pose);
+    const overlap = (P: Pose) => { const [m0, m1] = span(part, P); return Math.max(0, Math.min(m1, o1) - Math.max(m0, o0)); };
+    if (c.type === "mittelpunkt") {
+      // Ausrichtung wählen, bei der die Teile am wenigsten ineinander stecken
+      const a1 = place(near), a2 = place(-near);
+      return overlap(a2) < overlap(a1) - 1e-6 ? a2 : a1;
+    }
+    // Konzentrisch: entlang der Achse auf die Seite schieben, auf der das Teil vorher war
+    const P1 = place(near);
+    const ov = overlap(P1);
+    if (ov <= 1e-6) return P1;
+    const [m0, m1] = span(part, P1);
+    const before = span(part, start), side = (before[0] + before[1]) / 2 >= (o0 + o1) / 2 ? 1 : -1;
+    const shift = side > 0 ? o1 - m0 : o0 - m1;
+    return { ...P1, p: add(P1.p, scale(G0.d, shift)) };
+  }
+  if (c.type === "winkel") {
+    const d0 = dirOf(G0), dm = dirOf(M);
+    if (!d0 || !dm) return null;
+    const al = ((c.angle ?? 0) * Math.PI) / 180;
+    let target: V3;
+    if (c.axis) {
+      const k: V3 = c.axis === "x" ? [1, 0, 0] : c.axis === "y" ? [0, 1, 0] : [0, 0, 1];
+      // Richtung des anderen Elements um die Achse k drehen
+      const sgn = c.b.part === movingPart ? 1 : -1;
+      target = rot(qexp(scale(k, al * sgn)), d0);
+    } else {
+      let u = sub(dm, scale(d0, dot(dm, d0)));
+      if (len(u) < 1e-6) u = Math.abs(d0[0]) < 0.9 ? cross(d0, [1, 0, 0]) : cross(d0, [0, 1, 0]);
+      u = norm(u);
+      target = add(scale(d0, Math.cos(al)), scale(u, Math.sin(al)));
+    }
+    if (M.t !== "plane" && dot(dm, target) < 0) target = scale(target, -1);
+    const pivot = M.t === "plane" ? M.p : M.t === "line" ? M.m : (M as Extract<Geo, { t: "axis" }>).p;
+    return rotateAbout(qbetween(dm, target), pivot);
   }
   if (c.type === "kante" && G0.t === "line" && M.t === "line") {
     const target = dot(M.d, G0.d) < 0 ? scale(G0.d, -1) : G0.d;
@@ -329,6 +406,10 @@ export function explain(ctx: Ctx, c: Constraint, all: Constraint[], poses: Map<s
   if (c.type === "kante" && ga.t === "line" && gb.t === "line") {
     const ang = Math.acos(Math.min(1, Math.abs(dot(ga.d, gb.d)))) * 180 / Math.PI;
     return { message: `${head} ${ang > 0.05 ? `Die Kanten stehen ${fmt(ang, 1)}° schief.` : `Die Kantenmitten liegen ${fmt(dist(ga.m, gb.m), 2)} mm auseinander.`}`, detail: otherList(ctx, others) };
+  }
+  if (c.type === "winkel") {
+    const now = angleBetween(ga, gb);
+    if (now !== null) return { message: `${head} Gewünscht ${fmt(c.angle ?? 0, 1)}°${c.axis ? ` um die ${c.axis.toUpperCase()}-Achse` : ""}, möglich sind gerade ${fmt(now, 1)}°.`, detail: otherList(ctx, others) || (c.axis ? `Mit Drehachse ${c.axis.toUpperCase()} müssen beide Richtungen gleich weit von dieser Achse abstehen. Probiere eine andere Achse oder „beliebig“.` : "") };
   }
   return { message: head, detail: otherList(ctx, others) };
 }

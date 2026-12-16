@@ -18,14 +18,21 @@ export interface AsmPart {
 }
 export type RefKind = "face" | "edge";
 export interface Ref { part: string; kind: RefKind; id: number }
-export type CType = "anlage" | "buendig" | "konzentrisch" | "mittelpunkt" | "kante" | "kanteflaeche" | "parallel";
+export type CType = "anlage" | "buendig" | "konzentrisch" | "mittelpunkt" | "kante" | "kanteflaeche" | "parallel" | "winkel";
+export type AngleAxis = "x" | "y" | "z";
 export interface Constraint {
   id: string;
   type: CType;
   a: Ref;
   b: Ref;
-  /** Abstand (mm) bei Anlage/Bündig */
+  /** Versatz in mm: Anlage/Bündig = Abstand der Flächen, Konzentrisch = Abstand entlang der Achse
+   *  (fehlt = frei), Mittelpunkt = Versatz entlang der Achse, Kante = Versatz entlang der Kante,
+   *  Kante auf Fläche = Abstand zur Fläche */
   value?: number;
+  /** nur Winkel: Winkel in Grad */
+  angle?: number;
+  /** nur Winkel: Drehachse (fehlt = beliebig) */
+  axis?: AngleAxis;
   suppressed?: boolean;
   /** gehört zu einer automatisch gesetzten Verschraubung */
   group?: string;
@@ -47,6 +54,7 @@ export const CTYPE: Record<CType, { name: string; short: string; text: string; w
   konzentrisch: { name: "Konzentrisch", short: "Konzentrisch", text: "Die Achsen von Bohrung, Bolzen oder Kreiskante fallen zusammen. Das Teil kann sich danach noch um und entlang der Achse bewegen.", why: "Nimmt 4 Freiheitsgrade.", dof: 4 },
   mittelpunkt: { name: "Mittelpunkt auf Mittelpunkt", short: "Mittelpunkt", text: "Die Mittelpunkte zweier Kreiskanten liegen aufeinander und die Achsen fluchten – z. B. Schraubenkopf auf Bohrungsrand.", why: "Nimmt 5 Freiheitsgrade, nur das Drehen um die Achse bleibt.", dof: 5 },
   kante: { name: "Kante auf Kante", short: "Kante", text: "Die ganze Kante liegt auf der anderen Kante: gleiche Gerade, Kantenmitten übereinander.", why: "Nimmt 5 Freiheitsgrade, nur das Drehen um die Kante bleibt.", dof: 5 },
+  winkel: { name: "Winkel", short: "Winkel", text: "Die beiden Flächen, Kanten oder Achsen stehen in einem festen Winkel zueinander – auf Wunsch gedreht um die X-, Y- oder Z-Achse.", why: "Nimmt 1 Freiheitsgrad (mit Drehachse 2).", dof: 1 },
   kanteflaeche: { name: "Kante auf Fläche", short: "Kante–Fläche", text: "Die ganze Kante liegt in der Fläche (beide Enden).", why: "Nimmt 2 Freiheitsgrade.", dof: 2 },
 };
 
@@ -81,7 +89,7 @@ export function parse(text: string): AsmDoc {
   for (const c of d.constraints) {
     if (typeof c?.id !== "string" || !(c.type in CTYPE) || !ids.has(c.a?.part) || !ids.has(c.b?.part)) continue;
     const ref = (r: Ref): Ref => ({ part: r.part, kind: r.kind === "edge" ? "edge" : "face", id: num(r.id) });
-    doc.constraints.push({ id: c.id, type: c.type, a: ref(c.a), b: ref(c.b), value: typeof c.value === "number" ? c.value : undefined, suppressed: !!c.suppressed, group: typeof c.group === "string" ? c.group : undefined });
+    doc.constraints.push({ id: c.id, type: c.type, a: ref(c.a), b: ref(c.b), value: typeof c.value === "number" && Number.isFinite(c.value) ? c.value : undefined, angle: typeof c.angle === "number" && Number.isFinite(c.angle) ? c.angle : undefined, axis: c.axis === "x" || c.axis === "y" || c.axis === "z" ? c.axis : undefined, suppressed: !!c.suppressed, group: typeof c.group === "string" ? c.group : undefined });
   }
   ensureFixed(doc);
   return doc;

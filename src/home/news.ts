@@ -206,6 +206,49 @@ export const NEWS: NewsItem[] = [
   },
 ];
 
+/**
+ * „Letzter Hotfix“ auf der Startseite (Wunsch des Betreibers): kurz und knapp die letzte Nachbesserung.
+ * Bei einem neuen Hotfix diesen Eintrag ersetzen.
+ */
+export interface HotfixItem { date: string; area: NewsItem["area"]; title: string; points: string[]; href: string; linkText: string }
+export const HOTFIX: HotfixItem = {
+  date: "2026-12-16",
+  area: "Baugruppen",
+  title: "Abhängigkeiten mit mehr Einstellungen",
+  points: [
+    "Bohrung auf Bohrung legt Teile außen an – nicht mehr ineinander",
+    "Teile lassen sich entlang der freien Richtung herausziehen",
+    "Versatz für Fläche, Kante, Bohrung und Mittelpunkt",
+    "Flächen gegeneinander oder in gleiche Richtung umschalten, Teil umdrehen",
+    "Neu: Winkel zwischen Flächen, Kanten, Achsen – auch um X, Y oder Z",
+  ],
+  href: "./baugruppe.html",
+  linkText: "Ausprobieren",
+};
+
+export function renderHotfix(host: HTMLElement, it: HotfixItem = HOTFIX): void {
+  const head = document.createElement("div");
+  head.className = "hotfix-head";
+  const badge = document.createElement("span");
+  badge.className = "hotfix-badge";
+  badge.textContent = "Letzter Hotfix";
+  const meta = document.createElement("span");
+  meta.className = "hotfix-meta";
+  meta.textContent = `${it.area} · ${formatNewsDate(it.date)}`;
+  const h = document.createElement("h2");
+  h.id = "hotfix-title";
+  h.textContent = it.title;
+  head.append(badge, meta);
+  const ul = document.createElement("ul");
+  ul.className = "hotfix-points";
+  for (const t of it.points) { const li = document.createElement("li"); li.textContent = t; ul.append(li); }
+  const a = document.createElement("a");
+  a.className = "hotfix-go";
+  a.href = it.href;
+  a.textContent = `${it.linkText} →`;
+  host.replaceChildren(head, h, ul, a);
+}
+
 /** Die zwei neuesten Einträge (nach Datum, bei Gleichstand Reihenfolge der Liste). */
 export function latestNews(items: NewsItem[] = NEWS, n = 2): NewsItem[] {
   return items.map((it, i) => ({ it, i })).sort((a, b) => b.it.date.localeCompare(a.it.date) || a.i - b.i).slice(0, n).map((x) => x.it);

@@ -4,7 +4,7 @@ import "../style.css";
 import "../bkb.css";
 import "./home.css";
 import { applyIcons } from "../icons";
-import { renderNews } from "./news";
+import { renderHotfix, renderNews } from "./news";
 
 applyIcons(document);
 
@@ -19,6 +19,8 @@ if (g) g.textContent = greeting(new Date().getHours());
 
 const newsHost = document.getElementById("news-list");
 if (newsHost) renderNews(newsHost);
+const hotfixHost = document.getElementById("hotfix");
+if (hotfixHost) renderHotfix(hotfixHost);
 
 /** Zahlen in „Auf einen Blick“ hochzählen lassen (Endwert steht schon im HTML) */
 function countUp(root: HTMLElement): void {

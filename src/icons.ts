@@ -92,6 +92,7 @@ export const ICONS: Record<string, string> = {
   "mate-concentric": '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><path d="M12 2v20M2 12h20" stroke-dasharray="1.5 2"/>',
   "mate-center": '<ellipse cx="12" cy="8" rx="7" ry="2.5"/><ellipse cx="12" cy="16" rx="7" ry="2.5"/><path d="M12 8v8"/><circle cx="12" cy="8" r="1" fill="currentColor"/><circle cx="12" cy="16" r="1" fill="currentColor"/>',
   "mate-edge": '<path d="M3 17h18"/><path d="M5 13h14" stroke-dasharray="2 2"/><path d="M12 6v5M10.5 9.5 12 11l1.5-1.5"/>',
+  "mate-angle": '<path d="M4 19h16"/><path d="M4 19 15 6"/><path d="M11 19a7 7 0 0 0-2.2-5.1"/>',
   "mate-parallel": '<path d="M4 8h16M4 16h16"/><path d="M8 5l-3 3 3 3M16 13l3 3-3 3"/>',
   screw: '<path d="M8 3h8v4H8z"/><path d="M10 7v13l2 1 2-1V7"/><path d="M10 10l4 1M10 13l4 1M10 16l4 1"/>',
   "auto-screw": '<path d="M7 3h7v3H7z"/><path d="M9 6v11l1.5 1 1.5-1V6"/><path d="M17 3l.8 1.8L20 5.5l-2.2.7L17 8l-.8-1.8-2.2-.7 2.2-.7zM19 12l.5 1 1 .5-1 .5-.5 1-.5-1-1-.5 1-.5z"/>',

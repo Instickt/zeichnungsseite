@@ -147,3 +147,13 @@ body.asm-app .toast { top: auto !important; bottom: 3.2rem; }
 .asm-pb-btn:nth-child(2) { animation-delay: .05s; } .asm-pb-btn:nth-child(3) { animation-delay: .1s; }
 .asm-pb-btn:hover { background: #3d6a99; transform: translateY(-1px); }
 .asm-pb-nogo { color: #ffb3ad; display: inline-flex; align-items: center; gap: .25rem; white-space: normal; max-width: 44rem; }
+.asm-opts { margin-top: .7rem; padding-top: .5rem; border-top: 1px solid #2d333b; }
+.asm-opts h3 { font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: #9aa4ae; margin: 0 0 .4rem; }
+.asm-opts .asm-val span:first-child { min-width: 9.5rem; }
+.asm-opt-help { margin: -.15rem 0 .55rem; font-size: .74rem; }
+.asm-opt-label { display: block; font-size: .8rem; color: #c9d1da; margin: .2rem 0 .3rem; }
+.asm-seg { display: flex; gap: 0; margin-bottom: .5rem; }
+.asm-seg button { flex: 1; font-size: .76rem; padding: .35rem .4rem; border-radius: 0; }
+.asm-seg button:first-child { border-radius: 5px 0 0 5px; }
+.asm-seg button:last-child { border-radius: 0 5px 5px 0; }
+.asm-seg button[aria-pressed="true"] { background: #f57c00; border-color: #f57c00; color: #fff; }

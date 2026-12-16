@@ -4,7 +4,7 @@ import opencascade from "replicad-opencascadejs";
 import { setOC, measureShapeVolumeProperties, type Shape3D } from "replicad";
 import { analyse, type PartGeom } from "../src/asm/topo";
 import { buildStd, demoParts } from "../src/asm/shapes";
-import { allowedTypes, freedoms, snapPose, solve, solveWithDiagnosis, movingPartFor, type Ctx } from "../src/asm/solver";
+import { allowedTypes, angleBetween, worldGeo, freedoms, snapPose, solve, solveWithDiagnosis, movingPartFor, type Ctx } from "../src/asm/solver";
 import { findJoints, placements, stdFaces } from "../src/asm/holes";
 import { classifyHole, screwLength, stdKey, parseStdKey } from "../src/asm/normteile";
 import { emptyDoc, parse, serialize, uid, type AsmPart, type Constraint } from "../src/asm/model";
@@ -174,5 +174,65 @@ describe("Normteile", () => {
     expect(back.parts[0].fixed).toBe(true);
     expect(back.files["file:1"].name).toBe("a.step");
     expect(() => parse("{}")).toThrow(/Baugruppen-Datei/);
+  });
+});
+
+describe("Baugruppe – Einstellungen je Abhängigkeit (Versatz, Winkel, nicht ineinander)", () => {
+  const span = (ctx: Ctx, id: string, axis: V3) => {
+    const p = ctx.parts.find((x) => x.id === id)!, g = ctx.geom(p.geom)!;
+    let lo = Infinity, hi = -Infinity;
+    for (let i = 0; i < 8; i++) { const q = tp(p.pose, [g.bbox[i & 1][0], g.bbox[(i >> 1) & 1][1], g.bbox[(i >> 2) & 1][2]]); const t = dot(q, axis); lo = Math.min(lo, t); hi = Math.max(hi, t); }
+    return [lo, hi];
+  };
+  it("Bohrung auf Bohrung (konzentrisch) legt die Lasche außen an statt ineinander", () => {
+    const { ctx, geoms } = setup();
+    const g0 = geoms.get("file:0")!, g2 = geoms.get("file:2")!;
+    // Lasche über der Platte starten, dann Bohrung auf Bohrung
+    ctx.parts[2].pose = { p: [0, 0, 60], q: [...QI] as [number, number, number, number] };
+    const cons: Constraint[] = [];
+    const h0 = findFace(g0, (f) => f.kind === "cyl"), h2 = findFace(g2, (f) => f.kind === "cyl");
+    const r = addC(ctx, cons, { type: "konzentrisch", a: { part: "p0", kind: "face", id: h0 }, b: { part: "p2", kind: "face", id: h2 } });
+    expect(r.failed.size).toBe(0);
+    const [p0, p1] = span(ctx, "p0", [0, 0, 1]), [l0] = span(ctx, "p2", [0, 0, 1]);
+    expect(p0).toBeCloseTo(0, 3);
+    expect(l0).toBeGreaterThanOrEqual(p1 - 1e-6); // liegt oben drauf, nicht in der Platte
+  });
+  it("Versatz bei Mittelpunkt und Abstand entlang der Achse bei Konzentrisch", () => {
+    const { ctx, geoms } = setup();
+    const g0 = geoms.get("file:0")!, g2 = geoms.get("file:2")!;
+    const cons: Constraint[] = [];
+    const e0 = g0.edges.find((e) => e.kind === "circle" && e.c![2] > 11.9)!.id, e2 = g2.edges.find((e) => e.kind === "circle" && e.c![2] < 0.1)!.id;
+    addC(ctx, cons, { type: "mittelpunkt", a: { part: "p0", kind: "edge", id: e0 }, b: { part: "p2", kind: "edge", id: e2 }, value: 5 });
+    const A = worldGeo(ctx, cons[0].a), B = worldGeo(ctx, cons[0].b);
+    if (A.t !== "axis" || B.t !== "axis") throw new Error("Achsen erwartet");
+    expect(Math.hypot(B.p[0] - A.p[0], B.p[1] - A.p[1], B.p[2] - A.p[2])).toBeCloseTo(5, 3);
+    // Versatz ändern → Teil rückt nach
+    cons[0].value = 20;
+    const r = solveWithDiagnosis(ctx, cons);
+    expect(r.failed.size).toBe(0);
+  });
+  it("Winkel zwischen Flächen (30° um die Y-Achse) und Freiheitsgrade", () => {
+    const { ctx, geoms } = setup();
+    const g0 = geoms.get("file:0")!, g2 = geoms.get("file:2")!;
+    const cons: Constraint[] = [];
+    const top0 = findFace(g0, (f) => f.kind === "plane" && f.n![2] > 0.99), bot2 = findFace(g2, (f) => f.kind === "plane" && f.n![2] < -0.99);
+    expect(allowedTypes(ctx, { part: "p0", kind: "face", id: top0 }, { part: "p2", kind: "face", id: bot2 }).types).toContain("winkel");
+    const r = addC(ctx, cons, { type: "winkel", a: { part: "p0", kind: "face", id: top0 }, b: { part: "p2", kind: "face", id: bot2 }, angle: 150, axis: "y" });
+    expect(r.failed.size).toBe(0);
+    const w = angleBetween(worldGeo(ctx, cons[0].a), worldGeo(ctx, cons[0].b))!;
+    expect(w).toBeCloseTo(150, 2);
+    const n = (worldGeo(ctx, cons[0].b) as { n: V3 }).n;
+    expect(Math.abs(n[1])).toBeLessThan(1e-3); // nur um Y gedreht
+    expect(freedoms(ctx, cons).get("p2")!.dof).toBe(4);
+  });
+  it("Winkel zwischen Kanten ohne Achse nimmt einen Freiheitsgrad", () => {
+    const { ctx, geoms } = setup();
+    const g0 = geoms.get("file:0")!, g2 = geoms.get("file:2")!;
+    const cons: Constraint[] = [];
+    const l0 = g0.edges.find((e) => e.kind === "line")!.id, l2 = g2.edges.find((e) => e.kind === "line")!.id;
+    const r = addC(ctx, cons, { type: "winkel", a: { part: "p0", kind: "edge", id: l0 }, b: { part: "p2", kind: "edge", id: l2 }, angle: 45 });
+    expect(r.failed.size).toBe(0);
+    expect(angleBetween(worldGeo(ctx, cons[0].a), worldGeo(ctx, cons[0].b))!).toBeCloseTo(45, 2);
+    expect(freedoms(ctx, cons).get("p2")!.dof).toBe(5);
   });
 });

@@ -64,7 +64,10 @@ export class AsmViewer {
     this.grid = new THREE.GridHelper(2000, 80, 0x3a414a, 0x2a3037);
     this.grid.rotation.x = Math.PI / 2;
     (this.grid.material as THREE.Material).transparent = true; (this.grid.material as THREE.Material).opacity = 0.55;
-    this.scene.add(this.grid, this.root, this.marks, this.hover);
+    // Achsen am Nullpunkt (rot = X, grün = Y, blau = Z) – Bezug für „Winkel um X/Y/Z“
+    const axes = new THREE.AxesHelper(45);
+    (axes.material as THREE.LineBasicMaterial).depthTest = false; axes.renderOrder = 5;
+    this.scene.add(this.grid, this.root, this.marks, this.hover, axes);
     new ResizeObserver(() => this.resize()).observe(host);
     this.resize();
     const el = this.renderer.domElement;
