@@ -86,6 +86,16 @@ export const ICONS: Record<string, string> = {
   "view-right": '<path d="M12 4l7 4v10l-7-4z" fill="currentColor" fill-opacity=".3"/><path d="M12 4 5 8v10l7-4" stroke-opacity=".4"/>',
   "box-select": '<rect x="3" y="5" width="15" height="12" stroke-dasharray="3 2"/><path d="M8 10l4-2 4 2v4l-4 2-4-2z"/><path d="M14 15v6l1.6-1.6 1.4 3 1.2-.6-1.4-3H19z"/>',
   palette: '<path d="M12 3a9 9 0 0 0 0 18c1.4 0 2-1 1.6-2-.5-1.2.2-2.3 1.6-2.3H18a3 3 0 0 0 3-3c0-5.8-4-10.7-9-10.7z"/><circle cx="7.5" cy="11" r="1.4"/><circle cx="10" cy="7" r="1.4"/><circle cx="15" cy="7.5" r="1.4"/>',
+  mindmap: '<rect x="8" y="10" width="8" height="4" rx="2"/><path d="M16 12c2 0 2-5 4-5M16 12c2 0 2 5 4 5M8 12c-2 0-2-5-4-5M8 12c-2 0-2 5-4 5"/>',
+  wbs: '<rect x="8" y="3" width="8" height="4" rx="1"/><path d="M12 7v3M5 10h14M5 10v3M12 10v3M19 10v3"/><rect x="2.5" y="13" width="5" height="3.5" rx="1"/><rect x="9.5" y="13" width="5" height="3.5" rx="1"/><rect x="16.5" y="13" width="5" height="3.5" rx="1"/><path d="M4 16.5v3h2"/>',
+  roadmap: '<path d="M3 5v15h18"/><rect x="6" y="7" width="7" height="3" rx="1"/><rect x="10" y="12" width="8" height="3" rx="1"/><path d="m18 17 1.5 1.5L18 20l-1.5-1.5z"/>',
+  fishbone: '<path d="M2 12h15"/><path d="M17 8h3a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-3z"/><path d="m13 12-3-6M13 12l-3 6M7 12 4 6M7 12l-3 6"/>',
+  child: '<rect x="3" y="4" width="8" height="5" rx="2"/><path d="M7 9v6a2 2 0 0 0 2 2h4"/><rect x="13" y="14.5" width="8" height="5" rx="2"/>',
+  sibling: '<rect x="4" y="4" width="10" height="5" rx="2"/><rect x="4" y="15" width="10" height="5" rx="2"/><path d="M18 14v6M15 17h6"/>',
+  "paste-list": '<path d="M8 4h8v3H8z"/><path d="M8 5.5H5v15h14v-15h-3"/><path d="M9 11h7M11 14h5M11 17h5"/>',
+  focus: '<circle cx="12" cy="12" r="3"/><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"/>',
+  expand: '<path d="M4 6h16M4 12h16M4 18h16" stroke-dasharray="2 2"/><path d="m9 9 3-3 3 3M9 15l3 3 3-3"/>',
+  task: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8 12 3 3 5-6"/>',
   logo: '<path d="M4 18 12 4l8 14z"/><path d="M8 18l4-7 4 7"/>',
 };
 

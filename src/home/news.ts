@@ -4,7 +4,7 @@
  */
 export interface NewsItem {
   date: string; // JJJJ-MM-TT
-  area: "2D-Zeichnung" | "3D-CAD" | "Leitungsplanung" | "Kühllast";
+  area: "2D-Zeichnung" | "3D-CAD" | "Leitungsplanung" | "Kühllast" | "Mindmap & Struktur";
   title: string;
   text: string;
   image: string; // relativ zur Seite
@@ -14,6 +14,16 @@ export interface NewsItem {
 }
 
 export const NEWS: NewsItem[] = [
+  {
+    date: "2026-12-16",
+    area: "Mindmap & Struktur",
+    title: "Neuer Bereich: Mindmap & Struktur",
+    text: "Ideen und Projekte ordnen – als Mindmap, Strukturplan, Roadmap oder Fischgräte. Es bleiben dieselben Themen, beim Umschalten gleiten sie an ihren neuen Platz. Tab legt ein Unterthema an, Enter ein Nachbarthema, Ziehen hängt um. Aus Aufgaben mit Termin werden in der Roadmap Balken. Export als PDF, Bild, Gliederung oder CSV.",
+    image: "./news/mindmap-struktur.webp",
+    imageAlt: "Fischgräte mit farbigen Gräten und Aufgaben zum Thema „Projekt Klimatisierung“",
+    href: "./struktur.html",
+    linkText: "Zu Mindmap & Struktur",
+  },
   {
     date: "2026-12-16",
     area: "3D-CAD",

@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1400" />
+    <meta name="description" content="Mindmap, Strukturplan, Roadmap und Fischgräte im Browser – kostenlos, ohne Konto, Daten bleiben auf deinem Gerät." />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <title>bkbCAD X – Mindmap &amp; Struktur</title>
+    <script>
+      // Fehleranzeige: statt einer leeren Seite einen verständlichen Hinweis zeigen (nur lokal, nichts wird gesendet)
+      (function () {
+        var shown = {};
+        function show(msg) {
+          if (!msg || /ResizeObserver loop/.test(msg) || shown[msg]) return;
+          shown[msg] = 1;
+          var add = function () {
+            var box = document.getElementById("app-error");
+            if (!box) {
+              box = document.createElement("div");
+              box.id = "app-error";
+              box.setAttribute("role", "alert");
+              box.style.cssText = "position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:9999;max-width:min(94vw,40rem);background:#8c1d18;color:#fff;padding:12px 14px;border-radius:10px;font:14px/1.4 system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.3)";
+              box.innerHTML = "<strong>Es ist ein Fehler aufgetreten.</strong> Bitte Seite neu laden (Strg+F5). Bleibt der Fehler, diesen Text an den Betreiber schicken:<pre style=\"white-space:pre-wrap;margin:6px 0;font-size:12px\"></pre><button type=\"button\" style=\"min-height:36px\">Neu laden</button>";
+              box.querySelector("button").onclick = function () { location.reload(); };
+              document.body.appendChild(box);
+            }
+            box.querySelector("pre").textContent += msg + "\n";
+          };
+          if (document.body) add(); else document.addEventListener("DOMContentLoaded", add);
+        }
+        window.addEventListener("error", function (e) {
+          var t = e.target;
+          if (t && t !== window && (t.src || t.href)) show("Datei konnte nicht geladen werden: " + (t.src || t.href));
+          else show((e.message || "Unbekannter Fehler") + (e.filename ? " (" + e.filename.split("/").pop() + ":" + e.lineno + ")" : ""));
+        }, true);
+        window.addEventListener("unhandledrejection", function (e) { var r = e.reason; show("Unbehandelter Fehler: " + (r && r.message ? r.message : String(r))); });
+      })();
+    </script>
+  </head>
+  <body class="sm-app bkb">
+    <nav class="areas bkb-titlebar" aria-label="Bereiche">
+      <span class="brand bkb-brand" data-icon="logo" data-icon-size="20"><span class="brand-name">bkbCAD X</span></span>
+      <div class="bkb-qa" role="group" aria-label="Schnellzugriff">
+        <button type="button" id="sm-undo" data-icon="undo" data-icon-size="18" title="Rückgängig (Strg+Z)" aria-label="Rückgängig"></button>
+        <button type="button" id="sm-redo" data-icon="redo" data-icon-size="18" title="Wiederholen (Strg+Y)" aria-label="Wiederholen"></button>
+      </div>
+      <a href="./index.html" class="area area-home" id="area-home" title="Startseite mit allen Bereichen">Home</a>
+      <a href="./zeichnen.html#2d" class="area" id="area-2d" title="2D-Zeichnung: Skizze, Konstruktion und Werkstattzeichnung">2D-Zeichnung</a>
+      <a href="./zeichnen.html#3d" class="area" id="area-3d" title="3D-CAD: Volumenmodell, Radien/Fasen an Kanten, STEP/STL">3D-CAD</a>
+      <a href="./planung.html" class="area" id="area-plan">Leitungsplanung</a>
+      <a href="./struktur.html" class="area area-struktur" id="area-struktur" aria-current="page" title="Mindmap, Strukturplan, Roadmap und Fischgräte">Mindmap &amp; Struktur</a>
+      <span class="area-sep" aria-hidden="true"></span>
+      <a href="./kuehllast.html" class="area area-cooling" id="area-cooling">Kühllast</a>
+      <span class="bkb-doc" id="doc-title">Mindmap</span>
+      <div class="bkb-search" role="search">
+        <span data-icon="search" data-icon-size="16"></span>
+        <input id="cmd-search" type="search" placeholder="Befehl suchen … (Strg+Q)" autocomplete="off" aria-label="Befehl suchen" aria-controls="cmd-results" />
+        <ul id="cmd-results" class="bkb-results" role="listbox" hidden></ul>
+      </div>
+    </nav>
+    <div class="bkb-ribbon">
+      <div class="bkb-tabs" role="tablist" aria-label="Menüband">
+        <button type="button" role="tab" class="bkb-tab" id="tab-start" aria-selected="true" data-ribbon="start">Start</button>
+        <button type="button" role="tab" class="bkb-tab" id="tab-view" aria-selected="false" data-ribbon="view">Ansicht</button>
+      </div>
+      <header class="toolbar bkb-bar" role="toolbar" aria-label="Werkzeuge">
+        <div class="bkb-group" data-ribbon-panel="start" role="group" aria-label="Datei">
+          <div class="group">
+            <button type="button" class="rb" id="sm-new" data-icon="new" title="Neu: leere Mindmap oder Vorlage (Strukturplan, Roadmap, Fischgräte)">Neu</button>
+            <button type="button" class="rb" id="sm-open" data-icon="open" title="Gespeicherte Datei (.mindmap.json) öffnen">Öffnen</button>
+            <button type="button" class="rb" id="sm-save" data-icon="save" title="Als Datei auf diesem Gerät speichern (Strg+S)">Speichern</button>
+            <input type="file" id="sm-file" accept=".json,application/json" hidden />
+          </div>
+          <span class="bkb-label">Datei</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="start" role="group" aria-label="Einfügen">
+          <div class="group">
+            <button type="button" class="rb primary" id="sm-add-child" data-icon="child" title="Unterthema zum markierten Thema anlegen (Tab)">Unterthema</button>
+            <button type="button" class="rb" id="sm-add-sibling" data-icon="sibling" title="Nachbarthema anlegen (Enter)">Nachbar</button>
+            <button type="button" class="rb" id="sm-paste" data-icon="paste-list" title="Eingerückte Liste (z. B. aus Word oder E-Mail) als Themen einfügen">Liste einfügen</button>
+            <button type="button" class="rb" id="sm-delete" data-icon="delete" title="Markiertes Thema mit seinen Unterthemen löschen (Entf)">Löschen</button>
+          </div>
+          <span class="bkb-label">Einfügen</span>
+        </div>
+        <div class="bkb-group sm-views" data-ribbon-panel="start" role="group" aria-label="Darstellung">
+          <div class="group">
+            <button type="button" class="rb" data-view="mindmap" data-icon="mindmap" aria-pressed="true" title="Mindmap: Hauptthema in der Mitte, Äste nach außen (1)">Mindmap</button>
+            <button type="button" class="rb" data-view="struktur" data-icon="wbs" aria-pressed="false" title="Strukturplan: Baum von oben nach unten mit Nummern (2)">Strukturplan</button>
+            <button type="button" class="rb" data-view="roadmap" data-icon="roadmap" aria-pressed="false" title="Roadmap: Zeitleiste mit Bahnen, Balken und Meilensteinen (3)">Roadmap</button>
+            <button type="button" class="rb" data-view="fishbone" data-icon="fishbone" aria-pressed="false" title="Fischgräte: Ursache und Wirkung (4)">Fischgräte</button>
+          </div>
+          <span class="bkb-label">Darstellung</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="start" role="group" aria-label="Ordnen">
+          <div class="group">
+            <button type="button" class="rb" id="sm-focus" data-icon="focus" aria-pressed="false" title="Nur den markierten Ast zeigen (F) – nochmal drücken zeigt wieder alles">Ast fokussieren</button>
+            <button type="button" class="rb" id="sm-expand" data-icon="expand" title="Alle eingeklappten Äste wieder aufklappen">Alle aufklappen</button>
+            <button type="button" class="rb" id="sm-task" data-icon="task" title="Markiertes Thema als Aufgabe (offen) – nochmal: keine Aufgabe">Aufgabe</button>
+          </div>
+          <span class="bkb-label">Ordnen</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="start" role="group" aria-label="Ausgabe">
+          <div class="group">
+            <button type="button" class="rb" id="sm-tasks" data-icon="list" title="Alle Aufgaben als Liste ansehen und als CSV speichern">Aufgabenliste</button>
+            <button type="button" class="rb btn-create" id="sm-export" data-icon="export" title="Als PDF, PNG oder SVG, Gliederung als Text oder Aufgaben als CSV speichern">Export</button>
+          </div>
+          <span class="bkb-label">Ausgabe</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="view" role="group" aria-label="Zoom" hidden>
+          <div class="group">
+            <button type="button" class="rb" id="sm-zoom-in" data-icon="zoom-in" title="Vergrößern">Vergrößern</button>
+            <button type="button" class="rb" id="sm-zoom-out" data-icon="zoom-out" title="Verkleinern">Verkleinern</button>
+            <button type="button" class="rb" id="sm-fit" data-icon="fit" title="Alles anzeigen (0)">Einpassen</button>
+          </div>
+          <span class="bkb-label">Zoom</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="view" role="group" aria-label="Fenster" hidden>
+          <div class="group">
+            <button type="button" class="rb" id="sm-browser-toggle" aria-pressed="true" data-icon="tree" title="Gliederung links ein/aus">Gliederung</button>
+            <button type="button" class="rb" id="sm-panel-toggle" aria-pressed="true" data-icon="panel" title="Eigenschaften rechts ein/aus">Eigenschaften</button>
+          </div>
+          <span class="bkb-label">Fenster</span>
+        </div>
+      </header>
+    </div>
+    <main class="workspace sm-workspace">
+      <aside id="sm-outline" class="bkb-browser" aria-label="Gliederung"></aside>
+      <div id="sm-host" class="canvas-host sm-host" tabindex="-1">
+        <svg id="sm-svg" class="sm-svg" xmlns="http://www.w3.org/2000/svg" aria-label="Mindmap-Zeichenfläche"><g id="sm-vp"></g></svg>
+        <div class="sm-viewchip" id="sm-viewchip" aria-hidden="true"></div>
+        <div class="sm-float" id="sm-float" role="toolbar" aria-label="Thema bearbeiten" hidden></div>
+        <div class="sm-hint" id="sm-hint"><kbd>Tab</kbd> Unterthema · <kbd>Enter</kbd> Nachbar · <kbd>F2</kbd> umbenennen · Ziehen = umhängen</div>
+        <div class="sm-zoom" role="group" aria-label="Zoom"><button type="button" id="sm-z-out" aria-label="Verkleinern">−</button><span id="sm-z-val">100 %</span><button type="button" id="sm-z-in" aria-label="Vergrößern">+</button><button type="button" id="sm-z-fit">Einpassen</button></div>
+      </div>
+      <aside id="sm-panel" class="panel" aria-label="Eigenschaften und Hilfe"></aside>
+      <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+    </main>
+
+    <footer class="statusbar">
+      <span class="bkb-ready" id="status-ready"><span class="dot"></span> Bereit</span>
+      <span id="sm-status"></span>
+      <span class="privacy">Daten bleiben auf diesem Gerät · Keine Cookies · <a href="./THIRD-PARTY-NOTICES.txt">Lizenzhinweise</a> · <a href="https://www.shop-bkb.de/impressum" target="_blank" rel="noopener" data-legal="impressum">Impressum</a> · <a href="https://www.shop-bkb.de/impressum" target="_blank" rel="noopener" data-legal="datenschutz">Datenschutz</a> · <a href="https://www.shop-bkb.de/impressum" target="_blank" rel="noopener" data-legal="widerruf">Widerrufsbelehrung</a></span>
+    </footer>
+
+    <dialog id="sm-new-dialog" class="sm-dialog">
+      <form method="dialog">
+        <h2>Womit möchtest du starten?</h2>
+        <p class="sm-dialog-sub">Alles bleibt eine Datei – du kannst die Ansicht jederzeit oben unter „Darstellung“ wechseln.</p>
+        <div class="sm-templates" id="sm-templates"></div>
+        <p class="sm-dialog-warn" id="sm-new-warn">Die aktuelle Mindmap wird ersetzt. Speichere sie vorher, wenn du sie behalten möchtest (Rückgängig geht auch).</p>
+        <div class="dialog-actions"><button value="cancel" id="sm-new-cancel">Abbrechen</button></div>
+      </form>
+    </dialog>
+    <dialog id="sm-paste-dialog" class="sm-dialog">
+      <form method="dialog">
+        <h2>Liste einfügen</h2>
+        <p class="sm-dialog-sub">Eine Zeile je Thema. Einrückung (Leerzeichen oder Tab) macht ein Unterthema. Aufzählungszeichen und Nummern werden entfernt.</p>
+        <textarea id="sm-paste-text" rows="10" placeholder="Planung&#10;  Kühllast abschätzen&#10;  Geräte wählen&#10;Montage"></textarea>
+        <p class="sm-dialog-sub" id="sm-paste-target"></p>
+        <div class="dialog-actions"><button value="cancel">Abbrechen</button><button value="ok" class="primary" id="sm-paste-ok">Einfügen</button></div>
+      </form>
+    </dialog>
+    <dialog id="sm-export-dialog" class="sm-dialog">
+      <form method="dialog">
+        <h2>Export</h2>
+        <p class="sm-dialog-sub" id="sm-export-sub"></p>
+        <div class="sm-export-grid">
+          <button type="button" class="sm-exp" data-exp="pdf"><b>PDF</b><span>zum Drucken und Verschicken</span></button>
+          <button type="button" class="sm-exp" data-exp="png"><b>PNG</b><span>Bild für E-Mail und Präsentation</span></button>
+          <button type="button" class="sm-exp" data-exp="svg"><b>SVG</b><span>Vektorgrafik, beliebig groß</span></button>
+          <button type="button" class="sm-exp" data-exp="txt"><b>Gliederung</b><span>als Text mit Nummern</span></button>
+          <button type="button" class="sm-exp" data-exp="csv"><b>Aufgaben</b><span>als CSV für Excel</span></button>
+        </div>
+        <label class="toggle"><input type="checkbox" id="sm-exp-light" checked /> Heller Hintergrund (spart Druckerfarbe)</label>
+        <div class="dialog-actions"><button value="cancel">Schließen</button></div>
+      </form>
+    </dialog>
+    <dialog id="sm-tasks-dialog" class="sm-dialog sm-dialog-wide">
+      <form method="dialog">
+        <h2>Aufgabenliste</h2>
+        <div id="sm-tasks-body"></div>
+        <div class="dialog-actions"><button type="button" id="sm-tasks-csv">Als CSV speichern</button><button value="cancel" class="primary">Schließen</button></div>
+      </form>
+    </dialog>
+    <script type="module" src="/src/struktur/main.ts"></script>
+  </body>
+</html>
