@@ -14,7 +14,32 @@ import { cadMouse } from "../cad/mouseNav";
 import type { Ref } from "./model";
 import { poseMatrix, type Pose, type V3 } from "./vec";
 
-export interface PartView { id: string; group: THREE.Group; mesh: THREE.Mesh; edges: THREE.LineSegments; geom: PartGeom; mat: THREE.MeshStandardMaterial; pose: Pose; offset: THREE.Vector3 }
+export interface PartView { id: string; group: THREE.Group; mesh: THREE.Mesh; edges: THREE.LineSegments; geom: PartGeom; mat: THREE.MeshStandardMaterial; pose: Pose; offset: THREE.Vector3; axes: AxisSeg[]; axisLines: LineSegments2 | null }
+/** Mittellinie eines Teils (Bauteil-Koordinaten): Zylinderflächen mit gemeinsamer Achse zusammengefasst */
+export interface AxisSeg { a: V3; b: V3; faces: number[] }
+
+/** Mittellinien aller Zylinderflächen (Bohrungen, Schäfte), fluchtende zu einer Linie zusammengefasst */
+export function axisSegments(geom: PartGeom): AxisSeg[] {
+  const out: { p: V3; d: V3; t0: number; t1: number; faces: number[] }[] = [];
+  for (const f of geom.faces) {
+    if (f.kind !== "cyl" || !f.axis) continue;
+    const d = f.axis, ext = Math.max(4, 0.6 * (f.r ?? 0));
+    const t0 = (f.t0 ?? -5) - ext, t1 = (f.t1 ?? 5) + ext;
+    const hit = out.find((o) => {
+      if (Math.abs(Math.abs(o.d[0] * d[0] + o.d[1] * d[1] + o.d[2] * d[2]) - 1) > 1e-6) return false;
+      const w = [f.p[0] - o.p[0], f.p[1] - o.p[1], f.p[2] - o.p[2]];
+      const k = w[0] * o.d[0] + w[1] * o.d[1] + w[2] * o.d[2];
+      return Math.hypot(w[0] - k * o.d[0], w[1] - k * o.d[1], w[2] - k * o.d[2]) < 0.01;
+    });
+    if (hit) {
+      const k = (f.p[0] - hit.p[0]) * hit.d[0] + (f.p[1] - hit.p[1]) * hit.d[1] + (f.p[2] - hit.p[2]) * hit.d[2];
+      const s = Math.sign(hit.d[0] * d[0] + hit.d[1] * d[1] + hit.d[2] * d[2]) || 1;
+      const a0 = k + s * t0, a1 = k + s * t1;
+      hit.t0 = Math.min(hit.t0, a0, a1); hit.t1 = Math.max(hit.t1, a0, a1); hit.faces.push(f.id);
+    } else out.push({ p: f.p, d, t0, t1, faces: [f.id] });
+  }
+  return out.map((o) => ({ a: [o.p[0] + o.t0 * o.d[0], o.p[1] + o.t0 * o.d[1], o.p[2] + o.t0 * o.d[2]], b: [o.p[0] + o.t1 * o.d[0], o.p[1] + o.t1 * o.d[1], o.p[2] + o.t1 * o.d[2]], faces: o.faces }));
+}
 export type Filter = (ref: Ref) => boolean;
 export type Mark = { ref: Ref; color: string };
 
@@ -91,6 +116,7 @@ export class AsmViewer {
   }
   private refreshLineRes(): void {
     const r = new THREE.Vector2(); this.renderer.getDrawingBufferSize(r);
+    this.axisMat?.resolution.copy(r);
     for (const g of [this.marks, this.hover]) g.traverse((o) => { const m = (o as LineSegments2).material as LineMaterial | undefined; if (m && "resolution" in m) m.resolution.copy(r); });
   }
 
@@ -115,15 +141,38 @@ export class AsmViewer {
     group.matrixAutoUpdate = false;
     group.add(mesh, edges);
     this.root.add(group);
-    const pv: PartView = { id, group, mesh, edges, geom, mat, pose, offset: new THREE.Vector3() };
+    const pv: PartView = { id, group, mesh, edges, geom, mat, pose, offset: new THREE.Vector3(), axes: axisSegments(geom), axisLines: null };
     this.parts.set(id, pv);
+    this.applyAxes(pv);
     this.setPose(id, pose);
   }
+  /** Mittellinien einblenden (gestrichelt, immer sichtbar) – sie lassen sich dann direkt antippen */
+  axesOn = false;
+  showAxes(on: boolean): void {
+    if (on === this.axesOn) return;
+    this.axesOn = on;
+    for (const p of this.parts.values()) this.applyAxes(p);
+    this.request();
+  }
+  private applyAxes(p: PartView): void {
+    if (p.axisLines) { p.group.remove(p.axisLines); p.axisLines.geometry.dispose(); p.axisLines = null; }
+    if (!this.axesOn || !p.axes.length) return;
+    const g = new LineSegmentsGeometry();
+    g.setPositions(p.axes.flatMap((s) => [...s.a, ...s.b]));
+    if (!this.axisMat) { this.axisMat = this.lineMat("#ffb020", 2.2); this.axisMat.dashed = true; this.axisMat.dashSize = 7; this.axisMat.gapSize = 2.5; this.axisMat.needsUpdate = true; }
+    const l = new LineSegments2(g, this.axisMat);
+    l.computeLineDistances();
+    l.renderOrder = 6;
+    l.userData.axisLines = true;
+    p.group.add(l);
+    p.axisLines = l;
+  }
+  private axisMat: LineMaterial | null = null;
   removePart(id: string): void {
     const p = this.parts.get(id);
     if (!p) return;
     this.root.remove(p.group);
-    p.mesh.geometry.dispose(); p.edges.geometry.dispose(); p.mat.dispose();
+    p.mesh.geometry.dispose(); p.edges.geometry.dispose(); p.mat.dispose(); p.axisLines?.geometry.dispose();
     this.parts.delete(id);
     this.request();
   }
@@ -135,6 +184,7 @@ export class AsmViewer {
     m.premultiply(new THREE.Matrix4().makeTranslation(p.offset.x, p.offset.y, p.offset.z));
     p.group.matrix.copy(m);
     p.group.matrixWorldNeedsUpdate = true;
+    if (this.hoverRef?.part === id) this.setHover(this.hoverRef, true); // Vorschau mitnehmen, kein Rest an der alten Stelle
     this.request();
   }
   setLook(id: string, color: string, hidden: boolean, ghost = false): void {
@@ -270,6 +320,23 @@ export class AsmViewer {
     const hits = this.ray.intersectObjects(meshes, false);
     const hit = hits[0];
     const sx = e.clientX - r.left, sy = e.clientY - r.top;
+    // Eingeblendete Mittellinien zuerst: Linie antippen = zugehörige Zylinderfläche (Bohrung/Schaft)
+    if (this.axesOn) {
+      let best: { ref: Ref; d: number } | null = null;
+      const a = new THREE.Vector3(), b = new THREE.Vector3();
+      for (const p of this.parts.values()) {
+        if (!p.group.visible) continue;
+        for (const s of p.axes) {
+          const fid = s.faces.find((f) => !this.filter || this.filter({ part: p.id, kind: "face", id: f }));
+          if (fid === undefined) continue;
+          a.set(...s.a).applyMatrix4(p.group.matrixWorld).project(this.camera);
+          b.set(...s.b).applyMatrix4(p.group.matrixWorld).project(this.camera);
+          const d = segDist2(sx, sy, (a.x + 1) / 2 * r.width, (1 - a.y) / 2 * r.height, (b.x + 1) / 2 * r.width, (1 - b.y) / 2 * r.height);
+          if (d < 7 && (!best || d < best.d)) best = { ref: { part: p.id, kind: "face", id: fid }, d };
+        }
+      }
+      if (best) return { ref: best.ref, part: best.ref.part, point: hit?.point ?? null };
+    }
     // Kanten in Bildschirmnähe (6 px) – nur am getroffenen Teil oder, ohne Treffer, an allen
     let bestEdge: { ref: Ref; d: number; depth: number } | null = null;
     const cand = hit ? [this.parts.get(hit.object.userData.part as string)!] : [...this.parts.values()].filter((p) => p.group.visible);

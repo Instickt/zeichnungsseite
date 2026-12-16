@@ -56,7 +56,7 @@ function sError(): string {
     ${plate(50, 70, 110, 12, "#5b8def")}
     ${[60, 100].map((x) => `<ellipse cx="${x}" cy="64" rx="7" ry="3" fill="#14171b"/>`).join("")}
     <path d="M100 66 L120 96" stroke="#ff5b4f" stroke-width="2.4" stroke-dasharray="4 3">${anim("opacity", "0;0;1;1", "0;.2;.3;1")}</path>
-    <g opacity="0">${anim("opacity", "0;0;1;1", "0;.35;.45;1")}<rect x="14" y="14" width="232" height="34" rx="8" fill="#3a1d1b" stroke="#ff5b4f"/>${txt(22, 29, "Konzentrisch geht nicht:", 9, "#ffb3ad", 700)}${txt(22, 41, "Lochabstand 60 mm an Platte, 40 mm an Lasche", 9, "#ffd7d4")}</g>`, "Fehler verstehen", BG);
+    <g opacity="0">${anim("opacity", "0;0;1;1", "0;.35;.45;1")}<rect x="14" y="14" width="232" height="34" rx="8" fill="#3a1d1b" stroke="#ff5b4f"/>${txt(22, 29, "Mittellinie geht nicht:", 9, "#ffb3ad", 700)}${txt(22, 41, "Lochabstand 60 mm an Platte, 40 mm an Lasche", 9, "#ffd7d4")}</g>`, "Fehler verstehen", BG);
 }
 function sOut(): string {
   return svgFrame(`

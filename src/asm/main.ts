@@ -234,6 +234,7 @@ function suits(type: CType, ref: Ref): boolean {
 function setPending(t: CType | null): void {
   pendingType = t;
   viewer.filter = t ? (ref) => suits(t, ref) : null;
+  viewer.showAxes(t === "konzentrisch");
   for (const b of document.querySelectorAll<HTMLButtonElement>("[data-mate]")) b.setAttribute("aria-pressed", String(b.dataset.mate === t));
   if (t) toast(`${CTYPE[t].name}: zwei passende Elemente an verschiedenen Teilen antippen.`);
   render();
@@ -255,6 +256,8 @@ function addConstraint(type: CType, value?: number): Constraint | null {
     doc.constraints.push(c);
     picks = []; selCon = c.id; selPart = null;
   });
+  // Modus nach dem Setzen beenden: Knopf oben wieder normal, für die nächste Abhängigkeit neu wählen
+  if (pendingType) setPending(null);
   if (failed.has(c.id)) toast("Diese Abhängigkeit widerspricht den anderen – Grund steht oben.", true);
   else toast(type === "winkel" ? `Winkel angelegt mit dem jetzigen Winkel ${fmt(c.angle ?? 0, 1)}° – rechts den gewünschten Winkel eintragen.` : `${CTYPE[type].name} angelegt – rechts lassen sich Versatz und Ausrichtung einstellen.`);
   return c;
@@ -726,7 +729,7 @@ async function insertStd(spec: StdSpec): Promise<void> {
     pushUndo(before);
     selPart = p.id; picks = []; selCon = null;
     afterChange();
-    toast(`${stdName(spec)} eingesetzt – jetzt z. B. Schaft und Bohrung antippen (Konzentrisch).`);
+    toast(`${stdName(spec)} eingesetzt – jetzt z. B. Schaft und Bohrung antippen (Mittellinie).`);
   });
 }
 
@@ -743,7 +746,7 @@ function refreshAuto(): void {
   const body = $("asm-auto-body"); body.replaceChildren();
   if (!autoJoints.length) {
     const holes = worldHoles(ctx()).length;
-    body.append(h("p", { class: "asm-nogo", text: holes ? `Es gibt ${holes} Bohrungen, aber keine fluchtet mit einer Bohrung in einem anderen Teil. Richte die Teile zuerst mit Abhängigkeiten aus (z. B. Konzentrisch).` : "In den Teilen wurden keine Bohrungen gefunden." }));
+    body.append(h("p", { class: "asm-nogo", text: holes ? `Es gibt ${holes} Bohrungen, aber keine fluchtet mit einer Bohrung in einem anderen Teil. Richte die Teile zuerst mit Abhängigkeiten aus (z. B. Mittellinie).` : "In den Teilen wurden keine Bohrungen gefunden." }));
     ($("asm-auto-ok") as HTMLButtonElement).disabled = true;
     return;
   }

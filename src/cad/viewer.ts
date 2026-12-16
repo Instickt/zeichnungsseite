@@ -547,6 +547,8 @@ export class Viewer3D {
     // Rahmen aufziehen: linke Maustaste neben dem Teil (auf dem Hintergrund) gedrückt halten und ziehen.
     // Auf dem Teil begonnen dreht die linke Maustaste wie bisher.
     let box: { x: number; y: number; id: number } | null = null;
+    // Laptop/Touchpad: Doppelklick auf den Hintergrund und beim zweiten Mal gedrückt halten = Ansicht drehen
+    let lastBg: { x: number; y: number; t: number } | null = null;
     this.host.addEventListener("pointerdown", (e) => {
       if (e.target !== el || e.button !== 0 || e.pointerType === "touch" || this.sketchMode || !this.meshObj) return;
       const r = el.getBoundingClientRect();
@@ -557,6 +559,9 @@ export class Viewer3D {
       ray.setFromCamera(new THREE.Vector2((lx / r.width) * 2 - 1, -(ly / r.height) * 2 + 1), this.camera);
       if (ray.intersectObject(this.meshObj).some((x) => !this.clipOn || this.clip.distanceToPoint(x.point) >= 0)) return;
       if (this.edgePick && this.pickEdge(lx, ly, r.width, r.height)) return;
+      const now = performance.now();
+      if (lastBg && now - lastBg.t < 400 && Math.hypot(lx - lastBg.x, ly - lastBg.y) < 8) { lastBg = null; return; } // drehen statt Rahmen
+      lastBg = { x: lx, y: ly, t: now };
       box = { x: lx, y: ly, id: e.pointerId };
       this.controls.enabled = false;
     }, { capture: true });

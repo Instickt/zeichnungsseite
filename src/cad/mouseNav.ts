@@ -6,7 +6,7 @@
 import * as THREE from "three";
 import type { OrbitControls } from "three/addons/controls/OrbitControls.js";
 
-export const MOUSE_HINT_HTML = "<b>Drehen:</b> Mausrad gedrückt halten (auch mit <kbd>Strg</kbd>) · <b>Verschieben:</b> rechte Maustaste · <b>Zoomen:</b> Mausrad drehen";
+export const MOUSE_HINT_HTML = "<b>Drehen:</b> Mausrad gedrückt halten (auch <kbd>Strg</kbd>) oder Doppelklick ins Leere und halten · <b>Verschieben:</b> rechte Taste · <b>Zoomen:</b> Rad";
 
 export function cadMouse(el: HTMLElement, controls: OrbitControls): void {
   controls.mouseButtons = { ...controls.mouseButtons, MIDDLE: THREE.MOUSE.ROTATE, RIGHT: THREE.MOUSE.PAN };

@@ -234,10 +234,11 @@ export interface HotfixItem { date: string; area: NewsItem["area"]; title: strin
 export const HOTFIX: HotfixItem = {
   date: "2026-12-16",
   area: "Baugruppen",
-  title: "„Teile laden“ sofort erkennbar",
+  title: "Mittellinie auf Mittellinie und Drehen am Laptop",
   points: [
-    "Knopf „Teile laden“ jetzt in Orange – so sieht man gleich, wo die STEP-Teile hineinkommen",
-    "Keine Dauer-Hervorhebung mehr nach dem Klick",
+    "Neue Abhängigkeit „Mittellinie“: z. B. Schraube in Bohrung – die Mittellinien werden eingeblendet und lassen sich direkt antippen",
+    "Nach dem Setzen einer Abhängigkeit ist der Knopf oben wieder normal – für die nächste Abhängigkeit neu wählen",
+    "3D: Doppelklick ins Leere, gedrückt halten und ziehen dreht die Ansicht – praktisch mit Touchpad",
   ],
   href: "./baugruppe.html",
   linkText: "Ausprobieren",
