@@ -33,7 +33,7 @@ await p.click("#pl-poly-done");
 e = await els();
 const kk = e.find((x) => x.type === "duct" && x.medium === "kabel");
 R.check("Kabelkanal mit Verlauf (3 Punkte), Maße offen", kk && kk.points.length === 3 && kk.width === null && kk.height === null, JSON.stringify(kk?.points?.length));
-R.check("Seitenleiste zeigt „Kabelkanal“ mit Breite und Höhe, ohne Luftart", (await p.textContent("#pl-panel section h2")) === "Kabelkanal" && (await p.locator("#el-width").count()) === 1 && (await p.locator("#el-height").count()) === 1 && (await p.locator("#el-medium").count()) === 0);
+R.check("Seitenleiste zeigt „Kabelkanal“ mit Breite und Höhe, ohne Luftart", (await p.locator("#pl-panel section h2", { hasText: /^Kabelkanal$/ }).count()) === 1 && (await p.locator("#el-width").count()) === 1 && (await p.locator("#el-height").count()) === 1 && (await p.locator("#el-medium").count()) === 0);
 await p.fill("#el-width", "60"); await p.press("#el-width", "Enter");
 await p.fill("#el-height", "40"); await p.press("#el-height", "Enter");
 await p.waitForTimeout(50);

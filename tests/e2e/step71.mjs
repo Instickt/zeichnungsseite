@@ -40,13 +40,16 @@ await page.waitForSelector("#w3-create");
 await idle();
 const rib = await page.locator(".bkb-ribbon").boundingBox();
 R.check("Menüband im 3D schlank (wie Leitungsplanung, unter 100 px)", rib.height < 100, String(rib.height));
-R.check("Start: „Schritt für Schritt“ oben, Schritt 1 „Grundform skizzieren“ hervorgehoben mit bewegtem Bild",
-  await page.isVisible("#w3-guide") && (await page.textContent("#w3-guide .pl-guide-step.now")).includes("Grundform skizzieren") && await page.locator("#w3-guide .pl-guide-step.now svg animate").count() > 0);
-R.check("Beim Start bleibt das Skizzenfeld oben (Erklärung direkt darunter)", await page.evaluate(() => { const g = document.querySelector("#w3-guide"), k = document.querySelector("#w3-sksvg"); return !!g && !!k && (k.compareDocumentPosition(g) & Node.DOCUMENT_POSITION_FOLLOWING) > 0 && k.getBoundingClientRect().bottom < innerHeight; }));
+R.check("Start: „Schritt für Schritt“ ganz oben (eingeklappt mit aktuellem Schritt), Skizzenfeld direkt darunter sichtbar",
+  await page.evaluate(() => { const g = document.querySelector("#w3-guide"), k = document.querySelector("#w3-sksvg"); return !!g && !!k && (g.compareDocumentPosition(k) & Node.DOCUMENT_POSITION_FOLLOWING) > 0 && k.getBoundingClientRect().bottom < innerHeight && /Grundform skizzieren/.test(g.textContent); }));
+await page.click("#w3-guide-toggle");
+R.check("Aufgeklappt: Schritt 1 „Grundform skizzieren“ hervorgehoben mit bewegtem Bild",
+  (await page.textContent("#w3-guide .pl-guide-step.now")).includes("Grundform skizzieren") && await page.locator("#w3-guide .pl-guide-step.now svg animate").count() > 0);
+await page.click("#w3-guide-toggle");
 await shot("3d-01-start-erklaerung");
 await page.click("#w3-sk-rect");
 await drag(await toScreen(0, 0), await toScreen(60, 40));
-R.check("Nach der Skizze: Schritt 2 „Höhe eintragen …“", (await page.textContent("#w3-guide .pl-guide-step.now")).includes("Höhe eintragen"));
+R.check("Nach der Skizze: Schritt 2 „Höhe eintragen …“", (await page.textContent("#w3-guide")).includes("Höhe eintragen"));
 await setField("#w3-height", "20");
 await page.click("#w3-create"); await idle();
 R.check("Nach dem Erstellen: Schritt 3 „Fläche antippen“", (await page.textContent("#w3-guide .pl-guide-step.now")).includes("Fläche antippen"));

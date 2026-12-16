@@ -624,3 +624,7 @@ body.bkb .w3-info { bottom: 2.6rem; }
 body.bkb .areas .area { padding: 0.15rem 0.6rem; }
 body.bkb .bkb-search { min-width: 9rem; flex: 0 1 15rem; }
 body.bkb .bkb-search input { min-width: 0; width: 100%; }
+@media (pointer: coarse) {
+  body.bkb .areas .area { padding: 0.15rem 0.45rem; }
+  body.bkb .bkb-search { min-width: 6rem; }
+}

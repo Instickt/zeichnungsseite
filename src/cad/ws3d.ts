@@ -122,6 +122,9 @@ export class Workspace3D {
   /** Erklärung gezielt geöffnet (z. B. „Verrundung“ oben angetippt) */
   private helpFocus: { step: string; type?: "fillet" | "chamfer" } | null = null;
   private guideOpen = true;
+  /** im Assistenten (Grundskizze) startet die Erklärung eingeklappt, damit das Skizzenfeld darunter sichtbar bleibt */
+  private guideOpenWizard = false;
+  private get guideShown(): boolean { return this.selected === "wizard" && !this.helpFocus ? this.guideOpenWizard : this.guideOpen; }
   /** Farbe/Durchsichtigkeit unter dem Knopf „Farbe“ */
   private colorPop = Object.assign(h("div", { class: "w3-colorpop", id: "w3-colorpop", role: "dialog", "aria-label": "Farbe" }), { hidden: true });
 
@@ -1661,8 +1664,8 @@ export class Workspace3D {
       all.addEventListener("click", () => { this.helpFocus = null; this.addFeature(hf.type!); });
       extra.push(all, h("p", { class: "help", text: "Legt einen Schritt für alle Kanten an. Welche Kanten, wählst du danach rechts." }));
     }
-    const sec = guidePanel({ id: "w3-guide", toggleId: "w3-guide-toggle", steps: STEPS_3D, current: this.guideStep(), open: this.guideOpen, extra,
-      onToggle: () => { this.guideOpen = !this.guideOpen; this.render(); } });
+    const sec = guidePanel({ id: "w3-guide", toggleId: "w3-guide-toggle", steps: STEPS_3D, current: this.guideStep(), open: this.guideShown, extra,
+      onToggle: () => { if (this.selected === "wizard" && !this.helpFocus) this.guideOpenWizard = !this.guideOpenWizard; else this.guideOpen = !this.guideOpen; this.render(); } });
     if (hf) sec.classList.add("pl-guide-focus");
     return sec;
   }
@@ -1877,7 +1880,7 @@ export class Workspace3D {
   private guideCache: { key: string; el: HTMLElement } | null = null;
   /** Erklärung nur neu bauen, wenn sich etwas daran ändert (die Animationen laufen sonst weiter) */
   private guideKeyed(): HTMLElement {
-    const key = `${this.guideStep()}|${this.guideOpen}|${this.helpFocus?.step ?? ""}${this.helpFocus?.type ?? ""}`;
+    const key = `${this.guideStep()}|${this.guideShown}|${this.helpFocus?.step ?? ""}${this.helpFocus?.type ?? ""}`;
     if (this.guideCache?.key !== key) this.guideCache = { key, el: this.guide3d() };
     return this.guideCache.el;
   }

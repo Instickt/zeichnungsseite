@@ -209,3 +209,8 @@ body.bkb.home { background: radial-gradient(1200px 600px at 80% -10%, rgba(74, 1
 /* sanftes Einblenden beim Scrollen */
 .reveal { opacity: 0; transform: translateY(18px); transition: opacity .7s ease, transform .7s cubic-bezier(.2,.8,.2,1); }
 .reveal.in { opacity: 1; transform: none; }
+@media (max-width: 900px) {
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .flow-steps, .faq-grid, .news-list { grid-template-columns: 1fr; }
+  .flow-track { display: none; }
+}
