@@ -16,6 +16,26 @@ export interface NewsItem {
 export const NEWS: NewsItem[] = [
   {
     date: "2026-12-16",
+    area: "3D-CAD",
+    title: "Fremde Dateien öffnen: STEP, STL und DXF",
+    text: "Teile aus anderen CAD-Programmen weiterbearbeiten: STEP- oder STL-Datei im 3D-CAD öffnen und direkt Bohrungen, Skizzen, Radien oder Fasen ergänzen. DXF-Zeichnungen öffnen sich im 2D als bearbeitbare Platte – Konturen, Eckenradien, Bohrungen, Langlöcher und Mittellinien werden übernommen. Alles wird nur im Browser gelesen.",
+    image: "./news/step-stl-dxf-oeffnen.webp",
+    imageAlt: "Lagerbock aus einer STL-Datei im 3D-CAD mit nachträglich gebohrtem Loch",
+    href: "./zeichnen.html#3d",
+    linkText: "Zum 3D-CAD",
+  },
+  {
+    date: "2026-12-16",
+    area: "Baugruppen",
+    title: "Baugruppe als PDF-Zeichnung und STL",
+    text: "Der Export der Baugruppe kann jetzt mehr: eine A3-Zeichnung als PDF mit vier Ansichten, Positionsnummern, Stückliste und Schriftfeld – und eine STL-Datei aller sichtbaren Teile, z. B. für den 3D-Druck. STEP mit Farben gibt es weiterhin.",
+    image: "./news/baugruppe-pdf.webp",
+    imageAlt: "PDF-Zeichnung einer Baugruppe mit Isometrie, Vorder-, Drauf- und Seitenansicht und Stückliste",
+    href: "./baugruppe.html",
+    linkText: "Zu den Baugruppen",
+  },
+  {
+    date: "2026-12-16",
     area: "Baugruppen",
     title: "Neuer Bereich: Baugruppen",
     text: "Gespeicherte 3D-Teile als STEP laden und zusammensetzen: zwei Elemente antippen, und es erscheinen nur die Abhängigkeiten, die passen – Fläche auf Fläche, Konzentrisch, Kante auf Kante. Das erste Teil ist fixiert, Widersprüche werden mit klarem Grund gemeldet. „Schrauben automatisch“ füllt fluchtende Bohrungen mit Schraube, Scheiben und Mutter.",

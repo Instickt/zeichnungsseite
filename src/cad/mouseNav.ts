@@ -1,5 +1,5 @@
 /**
- * Übliche CAD-Mausbedienung für alle 3D-Ansichten (wie in SolidWorks, Fusion, Inventor):
+ * Übliche CAD-Mausbedienung für alle 3D-Ansichten (wie in gängigen CAD-Programmen):
  * Mausrad gedrückt halten und ziehen = Ansicht drehen – auch mit Strg oder Umschalt;
  * rechte Maustaste = verschieben; Mausrad drehen = zoomen.
  */

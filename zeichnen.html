@@ -70,12 +70,10 @@
         <div class="bkb-group" data-ribbon-panel="start" role="group" aria-label="Datei">
           <div class="group">
             <button type="button" class="rb" id="btn-new" data-icon="new" title="Neues, leeres Projekt">Neu</button>
-            <button type="button" class="rb" id="btn-open" data-icon="open" title="Projektdatei (.zeichnung.json) öffnen">Öffnen</button>
+            <button type="button" class="rb" id="btn-open" data-icon="open" title="Projektdatei (.zeichnung.json) oder DXF-Zeichnung öffnen – DXF wird zur bearbeitbaren Platte">Öffnen</button>
             <button type="button" class="rb" id="btn-save" data-icon="save" title="Projekt als Datei auf diesem Gerät speichern (Strg+S)">Speichern</button>
-            <button type="button" class="rb" id="btn-dxf" data-icon="import-file" title="DXF-Zeichnung (z. B. aus AutoCAD, Inventor, SolidWorks) als Platte öffnen und bearbeiten">DXF</button>
-            <input type="file" id="file-open" accept=".json,.bkbcadx,application/json" hidden />
-            <input type="file" id="dxf-open" accept=".dxf,.DXF,.dwg,.DWG" hidden />
-          </div>
+            <input type="file" id="file-open" accept=".json,.bkbcadx,.dxf,.dwg,application/json" hidden />
+                      </div>
           <span class="bkb-label">Datei</span>
         </div>
         <div class="bkb-group" data-ribbon-panel="start" role="group" aria-label="Art des Teils">
@@ -177,7 +175,7 @@
         <div class="bkb-group" data-ribbon-panel="model3d" role="group" aria-label="Modell" hidden>
           <div class="group">
             <button type="button" class="rb" id="btn-3d-new" data-icon="new" title="Neues 3D-Teil beginnen (das bisherige lässt sich mit Rückgängig zurückholen)">Neues Teil</button>
-            <button type="button" class="rb" id="btn-3d-open" data-icon="import-file" title="STEP- oder STL-Datei als 3D-Teil öffnen und weiterbearbeiten (Bohrungen, Skizzen, Radien, Fasen …)">STEP/STL</button>
+            <button type="button" class="rb" id="btn-3d-import" data-icon="import-file" title="STEP- oder STL-Datei als 3D-Teil öffnen und weiterbearbeiten (Bohrungen, Skizzen, Radien, Fasen …)">STEP/STL</button>
             <input type="file" id="w3-file-open" accept=".step,.stp,.stl,.STEP,.STP,.STL" hidden />
             <button type="button" class="rb" id="btn-3d-body" data-icon="part" title="Körper: Maße, Volumen, Schwerpunkt, Werkstoff und Gewicht">Körper</button>
             <button type="button" class="rb" id="btn-3d-measure" data-icon="measure" aria-pressed="false" title="Messen (M): Kanten, Radien, Flächen antippen – Länge, Radius, Fläche, Abstand, Winkel">Messen</button>

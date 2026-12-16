@@ -1950,9 +1950,6 @@ export class Workspace3D {
       inp.addEventListener("keydown", (e) => e.key === "Enter" && inp.dispatchEvent(new Event("change")));
       return field(`${label}${unit ? ` (${unit})` : ""}`, inp);
     };
-    const openBtn = h("button", { type: "button", id: "w3-open-file", text: "STEP/STL-Datei öffnen …" });
-    openBtn.addEventListener("click", () => document.getElementById("btn-3d-open")?.click());
-    out.push(h("div", { class: "w3-open-alt" }, h("span", { text: "Teil schon in einem anderen CAD-Programm gezeichnet?" }), openBtn));
     out.push(ex("height", "Höhe", base.height ?? "", (x, v) => (x.height = v)));
     const dir = h("select", { id: "w3-direction" });
     for (const [v, l] of [["up", "nach oben"], ["down", "nach unten"], ["symmetric", "symmetrisch zur Grundebene"]]) dir.append(new Option(l, v));
@@ -1964,6 +1961,9 @@ export class Workspace3D {
     const ok = h("button", { type: "button", class: "btn-create", id: "w3-create", text: "3D-Teil erstellen" });
     ok.addEventListener("click", () => this.commitWizard());
     out.push(h("div", { class: "edge-actions" }, ok), h("p", { class: "help", text: this.last?.mesh ? "Vorschau: siehe 3D-Fläche." : "Vorschau erscheint, sobald Skizze und Höhe da sind." }));
+    const openBtn = h("button", { type: "button", id: "w3-open-file", text: "STEP/STL-Datei öffnen …" });
+    openBtn.addEventListener("click", () => document.getElementById("btn-3d-import")?.click());
+    out.push(h("div", { class: "w3-open-alt" }, h("span", { text: "Teil schon in einem anderen CAD-Programm gezeichnet?" }), openBtn));
     return out;
   }
 
@@ -2019,7 +2019,7 @@ export class Workspace3D {
         break;
       case "hole":
         out.push(sel("face", "Fläche", f.face ?? "top", Object.entries(HOLE_FACE_LABEL) as [HoleFace, string][], (x, v) => (x.face = v)));
-        out.push(h("p", { class: "help", text: (f.face ?? "top") === "top" ? "Lage ab der linken unteren Ecke des Teils (Scheibe: ab der Mitte)." : "x = waagrecht auf der Fläche von links (aus Sicht vor der Fläche), y = Höhe ab der Unterseite." }));
+        out.push(h("p", { class: "help", text: (f.face ?? "top") === "top" ? (() => { const sp = this.lastBase?.spec; return sp?.kind === "import" ? "Lage ab dem Nullpunkt der Datei – x und y wie im Ursprungsprogramm (Nullpunkt: rote X- und grüne Y-Achse in der Ansicht)." : sp?.kind === "solid" ? "Lage ab dem Nullpunkt der Grundskizze." : "Lage ab der linken unteren Ecke des Teils (Scheibe: ab der Mitte)."; })() : "x = waagrecht auf der Fläche von links (aus Sicht vor der Fläche), y = Höhe ab der Unterseite." }));
         out.push(ex("x", "x", f.x, (x, v) => (x.x = v)), ex("y", "y", f.y, (x, v) => (x.y = v)), ex("diameter", "Durchmesser (bei Gewinde: Kernloch)", f.diameter, (x, v) => (x.diameter = v)));
         out.push(sel("depthType", "Art", f.depthType, [["through", "Durchgangsbohrung"], ["blind", "Sacklochbohrung (Bohrspitze 118°)"]], (x, v) => (x.depthType = v)));
         if (f.depthType === "blind") out.push(ex("depth", "Tiefe", f.depth, (x, v) => (x.depth = v)));

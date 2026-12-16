@@ -503,6 +503,7 @@ fileInput.addEventListener("change", async () => {
   const f = fileInput.files?.[0];
   fileInput.value = "";
   if (!f) return;
+  if (/\.(dxf|dwg)$/i.test(f.name)) { await openDxf(f); return; }
   if (f.size > 20 * 1024 * 1024) return toast("Die Datei ist zu groß für eine Projektdatei (über 20 MB).", "error");
   try {
     const text = await f.text();
@@ -517,15 +518,8 @@ fileInput.addEventListener("change", async () => {
   }
 });
 // DXF öffnen (nur im Browser gelesen, nichts wird hochgeladen)
-const dxfInput = $<HTMLInputElement>("dxf-open");
-$("btn-dxf").addEventListener("click", () => dxfInput.click());
-dxfInput.addEventListener("change", async () => {
-  const f = dxfInput.files?.[0];
-  dxfInput.value = "";
-  if (f) await openDxf(f);
-});
 async function openDxf(f: File): Promise<void> {
-  if (/\.dwg$/i.test(f.name)) return toast("DWG ist ein geschlossenes Autodesk-Format und lässt sich hier nicht direkt lesen. Bitte im CAD-Programm „Speichern unter → DXF“ wählen und die DXF-Datei öffnen.", "error");
+  if (/\.dwg$/i.test(f.name)) return toast("DWG ist ein geschlossenes Herstellerformat und lässt sich hier nicht direkt lesen. Bitte im CAD-Programm „Speichern unter → DXF“ wählen und die DXF-Datei öffnen.", "error");
   if (f.size > 40 * 1024 * 1024) return toast("Die DXF-Datei ist zu groß (über 40 MB).", "error");
   try {
     const { parseDxf, summaryText } = await import("./dxfImport");
@@ -656,7 +650,7 @@ if (START_3D) setTimeout(() => { $("tab-3d").click(); startDone = true; }, 0);
 $("btn-3d-new").addEventListener("click", () => { if (editor.project.model3d) editor.commit("Neues 3D-Teil", (p) => { delete p.model3d; }); });
 {
   const inp = $<HTMLInputElement>("w3-file-open");
-  $("btn-3d-open").addEventListener("click", () => inp.click());
+  $("btn-3d-import").addEventListener("click", () => inp.click());
   inp.addEventListener("change", () => {
     const f = inp.files?.[0]; inp.value = "";
     if (f) void get3D().then((w) => { if (!w.isOpen) $("tab-3d").click(); return w.openFile(f); });

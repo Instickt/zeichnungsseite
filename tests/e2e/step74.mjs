@@ -32,13 +32,13 @@ const dxf = P(0, "SECTION") + P(2, "HEADER") + P(9, "$INSUNITS") + P(70, 4) + P(
 writeFileSync(`${OUT}/lagerplatte.dxf`, dxf);
 writeFileSync(`${OUT}/zeichnung.dwg`, Buffer.from("AC1032\0\0\0binär"));
 
-R.check("2D: Knopf „DXF“ im Menüband", await page.isVisible("#btn-dxf"));
-await page.setInputFiles("#dxf-open", `${OUT}/zeichnung.dwg`);
+R.check("2D: „Öffnen“ nimmt auch DXF", /\.dxf/.test(await page.getAttribute("#file-open", "accept")) && /DXF/.test(await page.getAttribute("#btn-open", "title")));
+await page.setInputFiles("#file-open", `${OUT}/zeichnung.dwg`);
 await page.waitForSelector(".toast.error:not([hidden])");
 R.check("DWG: verständlicher Hinweis „als DXF speichern“", /Speichern unter → DXF/.test(await page.textContent(".toast")));
 await page.evaluate(() => { const t = document.querySelector(".toast"); if (t) t.hidden = true; });
 
-await page.setInputFiles("#dxf-open", `${OUT}/lagerplatte.dxf`);
+await page.setInputFiles("#file-open", `${OUT}/lagerplatte.dxf`);
 await page.waitForSelector("#dxf-dialog[open]");
 const sum = await page.textContent("#dxf-summary");
 R.check("DXF: Meldung nennt, was übernommen wurde", /2 Konturen, 4 Bohrungen, 1 Langloch, 4 Eckenradien, 2 Mittellinien/.test(sum) && /Ausgelassen: 1 Texte, 1 Elemente auf Layer „Rahmen“/.test(sum), sum);
@@ -60,7 +60,7 @@ await page.waitForFunction(() => window.__app.ws3d?.isOpen);
 const idle = () => page.evaluate(() => window.__app.ws3d.idle());
 await page.evaluate(() => window.__app.editor.commit("leeren", (p) => { delete p.model3d; }));
 await idle();
-R.check("3D: Knopf „STEP/STL“ im Menüband und im Assistenten", await page.isVisible("#btn-3d-open") && await page.isVisible("#w3-open-file"));
+R.check("3D: Knopf „STEP/STL“ im Menüband und im Assistenten", await page.isVisible("#btn-3d-import") && await page.isVisible("#w3-open-file"));
 await page.setInputFiles("#w3-file-open", `${FIX}lagerbock.step`);
 await page.waitForFunction(() => window.__app.editor.project.model3d?.source?.spec.kind === "import", null, { timeout: 60000 });
 await idle();
@@ -73,7 +73,7 @@ const v0 = st.vol;
 await page.click('[data-add3d="hole"]');
 await idle();
 const setField = async (sel, value) => { await page.fill(sel, value); await page.press(sel, "Enter"); await idle(); };
-await setField("#w3-x", "10"); await setField("#w3-y", "15"); await setField("#w3-diameter", "6");
+await setField("#w3-x", "-30"); await setField("#w3-y", "-10"); await setField("#w3-diameter", "6");
 st = await page.evaluate(() => ({ vol: window.__app.ws3d.last?.props?.volume, n: window.__app.ws3d.model.features.length }));
 R.check("STEP: Bohrung Ø 6 in die Oberseite gebohrt (Volumen kleiner)", st.n === 2 && st.vol < v0 - 300, JSON.stringify({ v0, ...st }));
 await page.waitForTimeout(300);
@@ -88,7 +88,7 @@ R.check("STL: in Volumenkörper umgewandelt, Volumen wie STEP (±1 %)", st.valid
 R.check("STL: Hinweis „Rundungen facettiert“", /facettiert/.test(await page.textContent("#ws3d")));
 await page.click('[data-add3d="hole"]');
 await idle();
-await setField("#w3-x", "70"); await setField("#w3-y", "15"); await setField("#w3-diameter", "6");
+await setField("#w3-x", "30"); await setField("#w3-y", "-10"); await setField("#w3-diameter", "6");
 const v2 = await page.evaluate(() => window.__app.ws3d.last?.props?.volume);
 const stl2 = await page.evaluate(() => JSON.stringify(window.__app.ws3d.last?.status));
 R.check("STL: weiterbearbeitbar (Bohrung gebohrt)", v2 < st.vol - 300, String(v2) + " " + st.vol + " " + stl2);
