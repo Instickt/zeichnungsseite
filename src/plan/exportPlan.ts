@@ -17,6 +17,8 @@ import { drawElement, type DrawCtx } from "./draw";
 import { handlesOf, legendEntries, type LegendEntry } from "./elements";
 import { layerOf, type PlanElement, type PlanPage, type PlanProject } from "./model";
 import { formatPlanLength, formatPlanNumber } from "./units";
+import { activeLevel, hasLevels, levelLabel, levelsOf, levelView } from "./levels";
+import { drawLevelMarks } from "./levelDraw";
 
 export type PaperFormat = "A4" | "A3" | "A2" | "A1";
 export const PAPER: Record<PaperFormat, [number, number]> = { A4: [297, 210], A3: [420, 297], A2: [594, 420], A1: [841, 594] };
@@ -38,6 +40,14 @@ export interface PlanExportOptions {
   bom: boolean;
   /** Montageplan als weitere Seite(n) im PDF */
   assembly?: boolean;
+  /** ab zwei Ebenen: 3D-Gesamtansicht als erste Seite (Standard: ja) */
+  view3d?: boolean;
+  /** Text hinter „Blatt:“ im Schriftfeld (Standard: Name des Blatts) */
+  sheetTitle?: string;
+  /** fertiges 3D-Bild statt des Plans (3D-Gesamtansicht) */
+  image3d?: { url: string; width: number; height: number };
+  /** Ebenen-Zeichen (senkrechte Stücke) aus dem ganzen Blatt */
+  marksFrom?: { page: PlanPage; levelId: string };
 }
 
 export interface PlanSheet {
@@ -149,11 +159,22 @@ export function buildPlanSheet(p: PlanProject, page: PlanPage, assets: Record<st
     const tl = vp.toScreen({ x: bgr.minX, y: bgr.maxY });
     root.append(svgEl("image", { x: tl.x, y: tl.y, width: (bgr.maxX - bgr.minX) * vp.scale, height: (bgr.maxY - bgr.minY) * vp.scale, href: assets[page.background.assetId], opacity: page.background.opacity, preserveAspectRatio: "none" }));
   }
+  if (o.image3d) {
+    // 3D-Ansicht einpassen (statt Grundriss und Plan)
+    root.querySelector("image")?.remove();
+    const r = Math.min(uw / o.image3d.width, uh / o.image3d.height);
+    const iw = o.image3d.width * r, ih = o.image3d.height * r;
+    root.append(svgEl("image", { x: (uw - iw) / 2, y: (uh - ih) / 2, width: iw, height: ih, href: o.image3d.url, preserveAspectRatio: "xMidYMid meet" }));
+    scaleText = "ohne Maßstab (3D-Ansicht)";
+    ratio = null;
+    warnings.length = 0;
+    clipped = false;
+  }
   const g = svgEl("g", {});
   const dctx: DrawCtx = { vp, page, isSelected: () => false, len: (l) => formatPlanLength(l, page, p.unit), fmt: (mm) => formatPlanNumber(mm, "mm") };
   const ORDER: Record<PlanElement["type"], number> = { duct: 0, pipe: 1, fitting: 2, device: 3, measure: 4, note: 5 };
   const els = visibleElements(page).map((e, i) => ({ e, i })).sort((x, y) => ORDER[x.e.type] - ORDER[y.e.type] || x.i - y.i).map((x) => x.e);
-  for (const e of els) {
+  for (const e of o.image3d ? [] : els) {
     if (e.type !== "measure") { drawElement(g, e, dctx); continue; }
     const A = vp.toScreen(e.a), B = vp.toScreen(e.b);
     g.append(svgEl("line", { x1: A.x, y1: A.y, x2: B.x, y2: B.y, stroke: "#0b5cad", "stroke-width": 2 }));
@@ -161,6 +182,7 @@ export function buildPlanSheet(p: PlanProject, page: PlanPage, assets: Record<st
     t.textContent = formatPlanLength(Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y), page, p.unit);
     g.append(t);
   }
+  if (o.marksFrom && !o.image3d) drawLevelMarks(g, o.marksFrom.page, o.marksFrom.levelId, vp, { highlight: false });
   root.append(g);
 
   // Legende oben rechts im Planbereich
@@ -187,7 +209,7 @@ export function buildPlanSheet(p: PlanProject, page: PlanPage, assets: Record<st
   const fit = (t: string, maxMm: number, size: number) => (t.length * size * 0.55 > maxMm ? t.slice(0, Math.max(3, Math.floor(maxMm / (size * 0.55)) - 1)) + "…" : t);
   parts.push(txt(tx + 2, sy + 5.5, fit(m.name || "Projektname fehlt", col1 - 4, 4.2), 4.2, 700, m.name ? "#000" : "#8c1d18"));
   parts.push(txt(tx + 2, sy + 11, fit(`Objekt: ${m.object || "–"}`, col1 - 4, 3), 3));
-  parts.push(txt(tx + 2, sy + 16, fit(`Blatt: ${page.name}`, col1 - 4, 3), 3));
+  parts.push(txt(tx + 2, sy + 16, fit(`Blatt: ${o.sheetTitle ?? page.name}`, col1 - 4, 3), 3));
   parts.push(txt(tx + 2, sy + 21, fit(`Planstand ${m.revision || "–"} · Datum ${formatDate(m.date)}${m.author ? ` · ${m.author}` : ""}`, col1 - 4, 3), 3));
   parts.push(txt(tx + 2, sy + 26.5, `Gedruckt am ${formatDate(today)}`, 2.4, 400, "#444"));
   if (revRows.length) {
@@ -295,8 +317,40 @@ function safeBase(p: PlanProject, page: PlanPage): string {
 
 export interface PlanExportResult { blob: Blob; filename: string; bytes?: Uint8Array; warnings: string[] }
 
+export interface SheetSpec { title: string; page: PlanPage; o: PlanExportOptions }
+
+/**
+ * Seiten des Plans: ohne Ebenen ein Blatt wie bisher. Ab zwei Ebenen zuerst die 3D-Gesamtansicht
+ * (abschaltbar), danach je Ebene eine Seite mit ihren Bauteilen, Maßen und Hinweisen.
+ */
+export function planSheetSpecs(page: PlanPage, o: PlanExportOptions): SheetSpec[] {
+  if (!hasLevels(page)) return [{ title: page.name, page, o }];
+  const out: SheetSpec[] = [];
+  if (o.view3d !== false) out.push({ title: `${page.name} · 3D-Gesamtansicht`, page, o: { ...o, sheetTitle: `${page.name} · 3D-Gesamtansicht` } });
+  for (const l of levelsOf(page)) {
+    const t = `${page.name} · ${levelLabel(l)}`;
+    out.push({ title: t, page: levelView(page, l.id), o: { ...o, sheetTitle: t, marksFrom: { page, levelId: l.id } } });
+  }
+  return out;
+}
+
+/** Ein Blatt bauen; die 3D-Ansicht wird dafür auf diesem Gerät berechnet. */
+export async function buildSheet(p: PlanProject, spec: SheetSpec, assets: Record<string, string>, today: string): Promise<PlanSheet> {
+  if (spec.o.sheetTitle?.endsWith("3D-Gesamtansicht") && hasLevels(spec.page)) {
+    const { renderLevels3d } = await import("./render3d");
+    const [a, b] = PAPER[spec.o.format];
+    const landscape = spec.o.orientation === "landscape";
+    const W = (landscape ? a : b) - 30, H = (landscape ? b : a) - 50;
+    const img = await renderLevels3d(spec.page, assets, Math.round(2400 * Math.min(1, W / H)), Math.round(2400 * Math.min(1, H / W)));
+    return buildPlanSheet(p, spec.page, assets, { ...spec.o, image3d: img }, today);
+  }
+  return buildPlanSheet(p, spec.page, assets, spec.o, today);
+}
+
 export async function exportPlanPng(p: PlanProject, page: PlanPage, assets: Record<string, string>, o: PlanExportOptions, today: string): Promise<PlanExportResult> {
-  const sheet = buildPlanSheet(p, page, assets, o, today);
+  // Bild: nur die aktuelle Ebene
+  const lv = hasLevels(page) ? activeLevel(page) : null;
+  const sheet = lv ? buildPlanSheet(p, levelView(page, lv.id), assets, { ...o, sheetTitle: `${page.name} · ${levelLabel(lv)}`, marksFrom: { page, levelId: lv.id } }, today) : buildPlanSheet(p, page, assets, o, today);
   const c = await rasterize(sheet, DPI[o.format]);
   const blob = await new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("Bild konnte nicht erzeugt werden"))), "image/png"));
   return { blob, filename: `${safeBase(p, page)}.png`, warnings: sheet.warnings };
@@ -304,11 +358,21 @@ export async function exportPlanPng(p: PlanProject, page: PlanPage, assets: Reco
 
 export async function exportPlanPdf(p: PlanProject, page: PlanPage, assets: Record<string, string>, o: PlanExportOptions, today: string): Promise<PlanExportResult> {
   const brand = loadBrand();
-  const sheet = buildPlanSheet(p, page, assets, o, today);
-  const c = await rasterize(sheet, DPI[o.format]);
-  const doc = new jsPDF({ orientation: sheet.width > sheet.height ? "landscape" : "portrait", unit: "mm", format: [sheet.width, sheet.height], compress: false });
-  doc.setProperties({ title: `${p.meta.name || "Planung"} – ${page.name}`, creator: brand.name, subject: "Planungsunterlage, nicht geprüft und nicht verbindlich" });
-  doc.addImage(c.toDataURL("image/jpeg", 0.92), "JPEG", 0, 0, sheet.width, sheet.height, undefined, "FAST");
+  const specs = planSheetSpecs(page, o);
+  let doc: jsPDF | null = null;
+  const warnings: string[] = [];
+  for (const spec of specs) {
+    const sheet = await buildSheet(p, spec, assets, today);
+    warnings.push(...sheet.warnings);
+    const c = await rasterize(sheet, DPI[o.format]);
+    if (!doc) {
+      doc = new jsPDF({ orientation: sheet.width > sheet.height ? "landscape" : "portrait", unit: "mm", format: [sheet.width, sheet.height], compress: false });
+      doc.setProperties({ title: `${p.meta.name || "Planung"} – ${page.name}`, creator: brand.name, subject: "Planungsunterlage, nicht geprüft und nicht verbindlich" });
+    } else doc.addPage([sheet.width, sheet.height], sheet.width > sheet.height ? "landscape" : "portrait");
+    doc.addImage(c.toDataURL("image/jpeg", 0.92), "JPEG", 0, 0, sheet.width, sheet.height, undefined, "FAST");
+  }
+  if (!doc) throw new Error("Keine Seite zum Exportieren.");
+  const sheet = { warnings: [...new Set(warnings)] };
   if (o.assembly && p.assembly.steps.length) assemblyPages(doc, p, brand, today);
   if (o.bom) bomPages(doc, p, brand, today);
   const bytes = new Uint8Array(doc.output("arraybuffer"));

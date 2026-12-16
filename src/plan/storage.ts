@@ -6,7 +6,7 @@
 import { PLAN_FORMAT, PLAN_VERSION, emptyPlanProject, type PlanElement, type PlanPage, type PlanProject, type PlanUnit } from "./model";
 import type { Point } from "../viewport";
 import { DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND } from "./elements";
-import { LAYER_IDS, defaultLayers, type Flow, type Heights } from "./model";
+import { LAYER_IDS, defaultLayers, type Flow, type Heights, type PlanLevel } from "./model";
 
 export interface PlanFile {
   project: PlanProject;
@@ -64,34 +64,68 @@ function parseElement(e: unknown, where: string): PlanElement | null {
   return null; // unbekannte (neuere) Elementtypen werden übersprungen
 }
 
+function parseBackground(v: unknown, assets: Record<string, string>): PlanPage["background"] {
+  if (!isObj(v) || typeof v.assetId !== "string" || !assets[v.assetId]) return null;
+  const b = v;
+  const background: NonNullable<PlanPage["background"]> = {
+    assetId: b.assetId as string, name: str(b.name), source: b.source === "pdf" ? "pdf" : "image",
+    widthPx: isNum(b.widthPx) ? b.widthPx : 1000, heightPx: isNum(b.heightPx) ? b.heightPx : 1000,
+    pdfPage: isNum(b.pdfPage) ? b.pdfPage : undefined, pdfPtPerPx: isNum(b.pdfPtPerPx) ? b.pdfPtPerPx : undefined,
+    locked: b.locked !== false, x: isNum(b.x) ? b.x : 0, y: isNum(b.y) ? b.y : 0, opacity: isNum(b.opacity) ? Math.min(1, Math.max(0.1, b.opacity)) : 1,
+  };
+  if (typeof b.originalAssetId === "string" && assets[b.originalAssetId]) {
+    background.originalAssetId = b.originalAssetId;
+    background.originalWidthPx = isNum(b.originalWidthPx) ? b.originalWidthPx : undefined;
+    background.originalHeightPx = isNum(b.originalHeightPx) ? b.originalHeightPx : undefined;
+    background.photoSteps = Array.isArray(b.photoSteps) ? b.photoSteps.filter((x): x is string => typeof x === "string").slice(0, 50).map((x) => x.slice(0, 200)) : [];
+    background.fromOriginal = Array.isArray(b.fromOriginal) && b.fromOriginal.length === 9 && b.fromOriginal.every(isNum) ? (b.fromOriginal as number[]) : undefined;
+    background.plane = isObj(b.plane) && isNum(b.plane.widthMm) && isNum(b.plane.heightMm) ? { widthMm: b.plane.widthMm, heightMm: b.plane.heightMm } : b.plane === null ? null : undefined;
+  }
+  return background;
+}
+
+function parseLevels(v: unknown, assets: Record<string, string>): PlanLevel[] | undefined {
+  if (!Array.isArray(v) || !v.length) return undefined;
+  const out: PlanLevel[] = [];
+  for (const l of v.slice(0, 100)) {
+    if (!isObj(l) || typeof l.id !== "string" || !isNum(l.height)) continue;
+    if (out.some((x) => x.id === l.id)) continue;
+    out.push({ id: l.id.slice(0, 80), name: str(l.name, 80) || `Ebene ${out.length + 1}`, height: l.height, color: color(l.color, "#8d6e63"), background: parseBackground(l.background, assets), mmPerPx: posNum(l.mmPerPx) });
+  }
+  return out.length ? out : undefined;
+}
+
+/** Ebenen-Angaben eines Bauteils übernehmen (nur wenn vorhanden). */
+function levelExtras<T extends PlanElement>(el: T, e: Record<string, unknown>): T {
+  if (typeof e.level === "string") el.level = e.level.slice(0, 80);
+  if (el.type === "pipe" || el.type === "duct") {
+    if (isObj(e.join) && typeof e.join.id === "string") el.join = { id: e.join.id, atStart: e.join.atStart === true };
+    if (typeof e.bundle === "string") el.bundle = e.bundle.slice(0, 80);
+    if (isNum(e.lane)) el.lane = Math.max(-6, Math.min(6, Math.round(e.lane)));
+  }
+  if (el.type === "device" && (e.mount === "boden" || e.mount === "wand")) el.mount = e.mount;
+  if (el.type === "fitting" && (e.side === "links" || e.side === "rechts")) el.side = e.side;
+  return el;
+}
+
 function parsePages(arr: unknown[], assets: Record<string, string>, prefix = ""): PlanPage[] {
   return arr.map((pg, i): PlanPage => {
     const where = `${prefix}Blatt ${i + 1}`;
     if (!isObj(pg) || typeof pg.id !== "string") throw new PlanFileError(`${where} ist beschädigt.`);
-    let background: PlanPage["background"] = null;
-    if (isObj(pg.background) && typeof pg.background.assetId === "string" && assets[pg.background.assetId]) {
-      const b = pg.background;
-      background = {
-        assetId: b.assetId as string, name: str(b.name), source: b.source === "pdf" ? "pdf" : "image",
-        widthPx: isNum(b.widthPx) ? b.widthPx : 1000, heightPx: isNum(b.heightPx) ? b.heightPx : 1000,
-        pdfPage: isNum(b.pdfPage) ? b.pdfPage : undefined, pdfPtPerPx: isNum(b.pdfPtPerPx) ? b.pdfPtPerPx : undefined,
-        locked: b.locked !== false, x: isNum(b.x) ? b.x : 0, y: isNum(b.y) ? b.y : 0, opacity: isNum(b.opacity) ? Math.min(1, Math.max(0.1, b.opacity)) : 1,
-      };
-      if (typeof b.originalAssetId === "string" && assets[b.originalAssetId]) {
-        background.originalAssetId = b.originalAssetId;
-        background.originalWidthPx = isNum(b.originalWidthPx) ? b.originalWidthPx : undefined;
-        background.originalHeightPx = isNum(b.originalHeightPx) ? b.originalHeightPx : undefined;
-        background.photoSteps = Array.isArray(b.photoSteps) ? b.photoSteps.filter((x): x is string => typeof x === "string").slice(0, 50).map((x) => x.slice(0, 200)) : [];
-        background.fromOriginal = Array.isArray(b.fromOriginal) && b.fromOriginal.length === 9 && b.fromOriginal.every(isNum) ? (b.fromOriginal as number[]) : undefined;
-        background.plane = isObj(b.plane) && isNum(b.plane.widthMm) && isNum(b.plane.heightMm) ? { widthMm: b.plane.widthMm, heightMm: b.plane.heightMm } : b.plane === null ? null : undefined;
-      }
-    }
+    const background = parseBackground(pg.background, assets);
     let calibration: PlanPage["calibration"] = null;
     if (isObj(pg.calibration) && isNum(pg.calibration.mmPerPx) && pg.calibration.mmPerPx > 0) {
       const c = pg.calibration;
       calibration = { mmPerPx: c.mmPerPx as number, method: c.method === "pdf-scale" ? "pdf-scale" : c.method === "blank" ? "blank" : c.method === "rectified" ? "rectified" : c.method === "image-size" ? "image-size" : "known-length", note: str(c.note) };
     }
-    const elements = Array.isArray(pg.elements) ? pg.elements.map((e, k) => parseElement(e, `${where}, Element ${k + 1}`)).filter((e): e is PlanElement => e !== null) : [];
+    const elements = Array.isArray(pg.elements) ? pg.elements.map((e, k) => { const el = parseElement(e, `${where}, Element ${k + 1}`); return el && levelExtras(el, e as Record<string, unknown>); }).filter((e): e is PlanElement => e !== null) : [];
+    const levels = parseLevels(pg.levels, assets);
+    if (levels) {
+      const ids = new Set(levels.map((l) => l.id));
+      for (const x of elements) if (x.level && !ids.has(x.level)) delete x.level;
+    } else for (const x of elements) delete x.level;
+    const lineIds = new Set(elements.filter((x) => x.type === "pipe" || x.type === "duct").map((x) => x.id));
+    for (const x of elements) if ((x.type === "pipe" || x.type === "duct") && x.join && !lineIds.has(x.join.id)) x.join = null;
     const devices = new Set(elements.filter((x) => x.type === "device").map((x) => x.id));
     for (const x of elements) if (x.type === "pipe" && x.deviceId && !devices.has(x.deviceId)) x.deviceId = null;
     for (const x of elements) if (x.type === "pipe" && x.endDeviceId && !devices.has(x.endDeviceId)) x.endDeviceId = null;
@@ -100,7 +134,8 @@ function parsePages(arr: unknown[], assets: Record<string, string>, prefix = "")
       const v = pg.layers[l];
       if (isObj(v)) layers[l] = { visible: v.visible !== false, locked: v.locked === true };
     }
-    return { id: pg.id, kind: pg.kind === "photo" ? "photo" : "plan", name: str(pg.name, 120) || where, background, calibration, elements, layers, backgroundVisible: pg.backgroundVisible !== false };
+    return { id: pg.id, kind: pg.kind === "photo" ? "photo" : "plan", name: str(pg.name, 120) || where, background, calibration, elements, layers, backgroundVisible: pg.backgroundVisible !== false,
+      ...(levels ? { levels, activeLevel: typeof pg.activeLevel === "string" && levels.some((l) => l.id === pg.activeLevel) ? pg.activeLevel : levels[0].id } : {}) };
   });
 }
 
@@ -172,7 +207,7 @@ export function parsePlan(text: string): PlanFile {
     activePageId: typeof pr.activePageId === "string" && pages.some((p) => p.id === pr.activePageId) ? pr.activePageId : pages[0].id,
   };
   // nur benutzte Bilder behalten
-  const used = new Set([...pages, ...project.revisions.flatMap((r) => r.pages)].flatMap((p) => (p.background ? [p.background.assetId, ...(p.background.originalAssetId ? [p.background.originalAssetId] : [])] : [])));
+  const used = new Set([...pages, ...project.revisions.flatMap((r) => r.pages)].flatMap((p) => [p.background, ...(p.levels ?? []).map((l) => l.background)].flatMap((b) => (b ? [b.assetId, ...(b.originalAssetId ? [b.originalAssetId] : [])] : []))));
   for (const k of Object.keys(assets)) if (!used.has(k)) delete assets[k];
   return { project, assets };
 }

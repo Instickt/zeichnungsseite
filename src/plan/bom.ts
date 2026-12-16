@@ -5,12 +5,13 @@
  */
 import { DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, bendAngles, polylineLength } from "./elements";
 import type { BomOverride, Duct, Pipe, PlanProject } from "./model";
+import { riserOf } from "./levels";
 
 export type BomStatus = "auto" | "offen" | "manuell" | "geändert";
 
 export interface BomRow {
   key: string;
-  group: "Rohrleitungen" | "Luftkanäle" | "Kabelkanäle" | "Formteile" | "Geräte" | "Ergänzt";
+  group: "Rohrleitungen" | "Elektroleitungen" | "Luftkanäle" | "Kabelkanäle" | "Formteile" | "Geräte" | "Ergänzt";
   text: string;
   spec: string;
   /** Menge, null = offen */
@@ -58,13 +59,13 @@ export function verticalOf(e: Pipe | Duct): { mm: number; parts: string[] } {
   return { mm: v, parts };
 }
 
-interface Acc { text: string; spec: string; group: BomRow["group"]; unit: string; known: number; unknownCount: number; count: number; vertical: boolean; open: boolean; pages: Set<string> }
+interface Acc { text: string; spec: string; group: BomRow["group"]; unit: string; known: number; unknownCount: number; count: number; vertical: boolean; riser: boolean; open: boolean; pages: Set<string> }
 
 export function computeBom(p: PlanProject): BomRow[] {
   const acc = new Map<string, Acc>();
-  const get = (key: string, init: () => Omit<Acc, "known" | "unknownCount" | "count" | "pages" | "vertical">) => {
+  const get = (key: string, init: () => Omit<Acc, "known" | "unknownCount" | "count" | "pages" | "vertical" | "riser">) => {
     let a = acc.get(key);
-    if (!a) { a = { ...init(), known: 0, unknownCount: 0, count: 0, vertical: false, pages: new Set() }; acc.set(key, a); }
+    if (!a) { a = { ...init(), known: 0, unknownCount: 0, count: 0, vertical: false, riser: false, pages: new Set() }; acc.set(key, a); }
     return a;
   };
   for (const page of p.pages) {
@@ -77,15 +78,27 @@ export function computeBom(p: PlanProject): BomRow[] {
         const text = isPipe ? PIPE_KIND[e.kind].label : cable ? "Kabelkanal" : `Luftkanal ${e.shape === "round" ? "rund" : "rechteckig"}, ${MEDIUM[e.medium].label}`;
         const key = isPipe ? `pipe|${e.kind}|${spec}` : `duct|${e.medium}|${e.shape}|${spec}`;
         const dimOpen = isPipe ? !e.dimension && e.diameter === null : ductDim(e) === null;
-        const a = get(key, () => ({ text, spec, group: isPipe ? "Rohrleitungen" : cable ? "Kabelkanäle" : "Luftkanäle", unit: "m", open: false }));
+        const a = get(key, () => ({ text, spec, group: isPipe ? (e.kind === "elektro" ? "Elektroleitungen" : "Rohrleitungen") : cable ? "Kabelkanäle" : "Luftkanäle", unit: "m", open: false }));
         a.count++;
         a.pages.add(page.name);
         if (dimOpen) a.open = true;
         if (scaled) {
           const v = verticalOf(e);
-          a.known += polylineLength(e.points) + v.mm;
+          const r = riserOf(page, e);
+          a.known += polylineLength(e.points) + v.mm + (r?.length ?? 0);
           if (v.mm) a.vertical = true;
+          if (r && r.length) a.riser = true;
         } else a.unknownCount++;
+        // Luftkanal wechselt die Ebene: senkrechtes Stück mit zwei Bögen 90° (unten und oben)
+        if (!isPipe && !cable && riserOf(page, e)?.length) {
+          const d = ductDim(e);
+          const bspec = ["90°", d ? `${d} (${e.basis === "inner" ? "innen" : "außen"})` : "Maß offen"].join(", ");
+          const b = get(`bend|${e.medium}|${bspec}`, () => ({ text: `Bogen (aus Richtungswechsel), ${MEDIUM[e.medium].label}`, spec: bspec, group: "Formteile", unit: "Stk", open: d === null }));
+          b.count += 2;
+          b.known += 2;
+          b.riser = true;
+          b.pages.add(page.name);
+        }
         if (!isPipe) {
           // Richtungswechsel im Kanalzug als Bögen
           for (const ang of bendAngles(e.points)) {
@@ -109,10 +122,18 @@ export function computeBom(p: PlanProject): BomRow[] {
         a.count++;
         a.known++;
         a.pages.add(page.name);
+        if (e.mount) {
+          const text = e.mount === "boden" ? "Bodenkonsole" : "Wandkonsole";
+          const c = get(`mount|${e.mount}`, () => ({ text, spec: "Ausführung offen", group: "Geräte", unit: "Stk", open: true }));
+          c.count++;
+          c.known++;
+          c.spec = c.count > 1 ? "Ausführung offen" : `für ${e.label || DEVICE_KIND[e.kind].label}, Ausführung offen`;
+          c.pages.add(page.name);
+        }
       }
     }
   }
-  const order: BomRow["group"][] = ["Rohrleitungen", "Luftkanäle", "Kabelkanäle", "Formteile", "Geräte", "Ergänzt"];
+  const order: BomRow["group"][] = ["Rohrleitungen", "Elektroleitungen", "Luftkanäle", "Kabelkanäle", "Formteile", "Geräte", "Ergänzt"];
   const rows: BomRow[] = [];
   for (const [key, a] of acc) {
     const lengthUnknown = a.unit === "m" && a.unknownCount > 0;
@@ -121,8 +142,9 @@ export function computeBom(p: PlanProject): BomRow[] {
     if (a.unit === "m") {
       src.push(a.count > 1 ? `${a.count} Leitungszüge` : "1 Leitungszug");
       if (a.vertical) src.push("inkl. eingetragener senkrechter Strecken");
+      if (a.riser) src.push("inkl. senkrechter Stücke zwischen den Ebenen");
       if (lengthUnknown) src.push(`Länge offen: ${a.unknownCount} ohne Maßstab${a.known ? ` (bekannter Teil ${nf(a.known / 1000)} m)` : ""}`);
-    } else if (key.startsWith("bend|")) src.push("gezählt aus Richtungswechseln der Kanalachse");
+    } else if (key.startsWith("bend|")) src.push(a.riser ? "gezählt aus Richtungswechseln der Kanalachse und je 2 bei einem Ebenenwechsel" : "gezählt aus Richtungswechseln der Kanalachse");
     src.push(`Blatt: ${[...a.pages].join(", ")}`);
     rows.push({ key, group: a.group, text: a.text, spec: a.spec, qty: autoQty, autoQty, unit: a.unit, status: autoQty === null || a.open ? "offen" : "auto", source: src.join("; "), note: "", excluded: false });
   }

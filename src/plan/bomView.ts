@@ -127,14 +127,18 @@ export function setupBomDialog(editor: PlanEditor, download: (name: string, text
       if (q === undefined) { err.textContent = "Menge bitte als Zahl eingeben oder leer lassen (= offen)."; fQty.focus(); return; }
       editor.commit("Position ergänzen", (pp) => pp.bom.manual.push({ id: newId("b"), text, spec: fSpec.value.trim(), qty: q, unit: fUnit.value.trim() || "Stk", note: "" }));
     });
+    const flat = h("button", { type: "button", id: "bom-add-flat", text: "+ Montagematerial (Pauschale)", title: "Eine Position „Montagematerial“ als Pauschale. Der Betrag kommt später ins Angebot bzw. in die Rechnung." });
+    flat.disabled = editor.project.bom.manual.some((m) => m.text === "Montagematerial" && m.unit === "pauschal");
+    flat.addEventListener("click", () => editor.commit("Montagematerial als Pauschale ergänzen", (pp) => pp.bom.manual.push({ id: newId("b"), text: "Montagematerial", spec: "Pauschale (Befestigung, Kleinmaterial)", qty: 1, unit: "pauschal", note: "" })));
     const form = h("div", { class: "pl-bom-add" },
       h("h3", { text: "Position von Hand ergänzen" }),
+      h("div", { class: "edge-actions" }, flat),
       h("div", { class: "pl-bom-add-grid" },
         h("label", {}, "Bezeichnung", fText), h("label", {}, "Maß / Ausführung", fSpec), h("label", {}, "Menge", fQty), h("label", {}, "Einheit", fUnit), add),
       err);
 
     body.replaceChildren(
-      h("p", { class: "pl-warn", text: "Neutrale Positionen ohne Preise und ohne Gewähr. Mengen stammen nur aus gezeichneten Strecken und eingetragenen Werten (Längen = Planlänge plus eingetragene senkrechte Strecken). Es werden keine Zuschläge für Verschnitt, Bögen oder Befestigung addiert. Bitte vor der Bestellung prüfen." }),
+      h("p", { class: "pl-warn", text: "Neutrale Positionen ohne Preise und ohne Gewähr. Mengen stammen nur aus gezeichneten Strecken und eingetragenen Werten (Längen = Planlänge plus eingetragene senkrechte Strecken und senkrechte Stücke zwischen den Ebenen). Es werden keine Zuschläge für Verschnitt, Bögen oder Befestigung addiert. Bitte vor der Bestellung prüfen." }),
       h("p", { class: open ? "pl-warn-text" : "help", text: open ? `${open} Position${open > 1 ? "en sind" : " ist"} offen (Maß oder Maßstab fehlt).` : "Alle übernommenen Positionen haben eine Menge." }),
       h("div", { class: "pl-bom-scroll" }, table),
       form,

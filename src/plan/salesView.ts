@@ -251,9 +251,11 @@ export function setupSalesDialog(env: Env): { open: () => void; dialog: HTMLDial
     });
     const addItem = h("button", { type: "button", id: "sl-add-pos", text: "+ Position" });
     addItem.addEventListener("click", () => upd((x) => { x.positions.push(newPos(company.defaultVat)); }, true));
+    const addFlat = h("button", { type: "button", id: "sl-add-flat", text: "+ Montagematerial (Pauschale)", title: "Position „Montagematerial“ als Pauschale; den Betrag trägst du selbst ein" });
+    addFlat.addEventListener("click", () => upd((x) => { const q = newPos(company.defaultVat); q.qty = 1; q.unit = "pauschal"; q.title = "Montagematerial (Pauschale)"; q.detail = "Befestigungs- und Kleinmaterial"; x.positions.push(q); }, true));
     const addText = h("button", { type: "button", id: "sl-add-text", text: "+ Zwischenüberschrift" });
     addText.addEventListener("click", () => upd((x) => { x.positions.push(newPos(company.defaultVat, "text")); }, true));
-    out.push(h("div", { class: "edge-actions" }, fromBom, addItem, addText));
+    out.push(h("div", { class: "edge-actions" }, fromBom, addItem, addFlat, addText));
     out.push(h("p", { class: "help", text: "Preise werden nie geschätzt: Ohne Einzelpreis bleibt die Position „offen“ und das PDF ist gesperrt. Reihenfolge mit ↑ ↓ ändern." }));
     const table = h("table", { class: "sl-pos", id: "sl-pos" });
     table.append(h("thead", {}, h("tr", {}, ...["Nr.", "Menge", "Einh.", "Bezeichnung / Beschreibung", "Einzelpreis €", "USt", "Art", "Gesamt", ""].map((t) => h("th", { text: t })))));

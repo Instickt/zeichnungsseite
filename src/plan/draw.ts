@@ -1,7 +1,7 @@
 /** Zeichnet die Bauteile der Planung auf die Zeichenfläche (Bildschirmkoordinaten). */
 import { svgEl } from "../canvas";
 import type { Point, Viewport } from "../viewport";
-import { PLACEHOLDER_DEVICE_MM, PLACEHOLDER_FITTING_MM, PLACEHOLDER_PIPE_MM, autoLabel, deviceWorldSize, ductPlaceholder, ductPlanWidth } from "./elements";
+import { FITTING_SHORT, PLACEHOLDER_DEVICE_MM, PLACEHOLDER_FITTING_MM, PLACEHOLDER_PIPE_MM, autoLabel, deviceWorldSize, ductPlaceholder, ductPlanWidth } from "./elements";
 import type { Device, Duct, Fitting, Flow, Note, PlanElement, PlanPage, Pipe } from "./model";
 
 export interface DrawCtx {
@@ -16,6 +16,24 @@ export interface DrawCtx {
 }
 
 const pts = (vp: Viewport, p: Point[]) => p.map((q) => vp.toScreen(q));
+
+/** Linienzug seitlich versetzen (Bildschirm-px, links in Zeichenrichtung positiv), mit Gehrung an den Ecken. */
+export function offsetPolyline(S: Point[], d: number): Point[] {
+  if (!d || S.length < 2) return S;
+  const nrm = (a: Point, b: Point) => { const l = Math.hypot(b.x - a.x, b.y - a.y) || 1; return { x: (b.y - a.y) / l, y: -(b.x - a.x) / l }; };
+  return S.map((p, i) => {
+    const n1 = i > 0 ? nrm(S[i - 1], p) : null, n2 = i < S.length - 1 ? nrm(p, S[i + 1]) : null;
+    if (!n1) return { x: p.x + n2!.x * d, y: p.y + n2!.y * d };
+    if (!n2) return { x: p.x + n1.x * d, y: p.y + n1.y * d };
+    const mx = n1.x + n2.x, my = n1.y + n2.y, ml = Math.hypot(mx, my);
+    if (ml < 1e-6) return { x: p.x + n1.x * d, y: p.y + n1.y * d };
+    const cos = (mx / ml) * n1.x + (my / ml) * n1.y;
+    const k = d / Math.max(cos, 0.3);
+    return { x: p.x + (mx / ml) * k, y: p.y + (my / ml) * k };
+  });
+}
+/** Abstand der Spuren eines Bündels in px */
+const LANE_PX = 9;
 const attr = (p: Point[]) => p.map((q) => `${q.x.toFixed(1)},${q.y.toFixed(1)}`).join(" ");
 
 /** Textposition: Mitte des längsten Abschnitts, etwas seitlich versetzt. */
@@ -60,19 +78,20 @@ function label(g: SVGGElement, S: Point[], text: string, color: string, off: num
 }
 
 function drawPipe(g: SVGGElement, e: Pipe, c: DrawCtx): void {
-  const S = pts(c.vp, e.points);
+  const S = offsetPolyline(pts(c.vp, e.points), (e.lane ?? 0) * LANE_PX);
   const sel = c.isSelected(e.id);
   if (sel) g.append(svgEl("polyline", { points: attr(S), class: "pl-sel-halo" }));
   // maßstäblich (eingetragener Durchmesser oder Platzhalter), aber nie dünner als eine Linie
   const base = e.kind === "kondensat" ? 2.5 : 3.5;
   const sw = c.page.calibration ? Math.max(base, (e.diameter ?? PLACEHOLDER_PIPE_MM) * c.vp.scale) : base;
-  g.append(svgEl("polyline", { points: attr(S), stroke: e.color, "stroke-width": sw, fill: "none", "stroke-dasharray": e.kind === "kondensat" ? "10 5" : "none", "stroke-linejoin": "round", "stroke-linecap": "round", class: "pl-pipe", "data-id": e.id }));
+  g.append(svgEl("polyline", { points: attr(S), stroke: e.color, "stroke-width": e.kind === "elektro" ? Math.min(sw, 3) : sw, fill: "none", "stroke-dasharray": e.kind === "kondensat" ? "10 5" : e.kind === "elektro" ? "3 4" : "none", "stroke-linejoin": "round", "stroke-linecap": "round", class: "pl-pipe", "data-id": e.id }));
   flowArrows(g, S, e.flow, e.color);
-  label(g, S, e.label || autoLabel(e, c.fmt), e.color, 12);
+  // Bündel: nur die Leitung in der Mitte bzw. die erste bekommt die Beschriftung, die anderen ihr Kürzel
+  if (!e.bundle || !e.lane) label(g, S, e.label || autoLabel(e, c.fmt), e.color, 12 + Math.abs(e.lane ?? 0) * LANE_PX);
 }
 
 function drawDuct(g: SVGGElement, e: Duct, c: DrawCtx): void {
-  const S = pts(c.vp, e.points);
+  const S = offsetPolyline(pts(c.vp, e.points), (e.lane ?? 0) * LANE_PX);
   const sel = c.isSelected(e.id);
   const w = ductPlanWidth(e);
   // maßstäblich, wenn Maßstab und Breite bekannt; sonst feste Breite mit gestrichelter Kante
@@ -99,13 +118,15 @@ function drawFitting(g: SVGGElement, e: Fitting, c: DrawCtx): void {
   const st = { stroke: e.color, "stroke-width": 3, fill: "#fff", "vector-effect": "non-scaling-stroke" };
   if (sel) grp.append(svgEl("circle", { r: 22, class: "pl-sel-halo-fill" }));
   if (e.kind === "bogen") grp.append(svgEl("path", { d: "M-14 14 V0 A14 14 0 0 1 0 -14 H14", ...st, fill: "none" }));
-  else if (e.kind === "abzweig") grp.append(svgEl("path", { d: "M-16 6 H16 M0 6 V-16", ...st, fill: "none" }));
-  else if (e.kind === "uebergang") grp.append(svgEl("polygon", { points: "-16,-10 16,-5 16,5 -16,10", ...st }));
+  else if (e.kind === "abzweig") grp.append(svgEl("path", { d: e.side === "rechts" ? "M-16 -6 H16 M-2 -6 L12 16" : e.side === "links" ? "M-16 6 H16 M-2 6 L12 -16" : "M-16 6 H16 M0 6 V-16", ...st, fill: "none" }));
+  else if (e.kind === "t-stueck") grp.append(svgEl("path", { d: "M-16 6 H16 M0 6 V-16 M-16 0 V12 M16 0 V12", ...st, fill: "none" }));
+  else if (e.kind === "uebergang" || e.kind === "reduzierung") grp.append(svgEl("polygon", { points: "-16,-10 16,-5 16,5 -16,10", ...st }));
+  else if (e.kind === "erweiterung") grp.append(svgEl("polygon", { points: "-16,-5 16,-10 16,10 -16,5", ...st }));
   else grp.append(svgEl("rect", { x: -16, y: -6, width: 32, height: 12, ...st }));
   grp.append(svgEl("circle", { r: 2.5, fill: e.color }));
   g.append(grp);
   const t = svgEl("text", { x: P.x + 20 * f, y: P.y - 16 * f, class: "pl-label pl-elabel", style: `fill:${e.color}` });
-  t.textContent = e.label || [e.kind === "bogen" ? "Bogen" : e.kind === "abzweig" ? "Abzweig" : e.kind === "uebergang" ? "Übergang" : "Passstück", e.angle, e.dimension].filter(Boolean).join(" ");
+  t.textContent = e.label || [FITTING_SHORT[e.kind] + (e.kind === "abzweig" && e.side ? ` ${e.side}` : ""), e.angle, e.dimension].filter(Boolean).join(" ");
   g.append(t);
 }
 

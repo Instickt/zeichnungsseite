@@ -15,6 +15,16 @@ export interface NewsItem {
 
 export const NEWS: NewsItem[] = [
   {
+    date: "2026-12-16",
+    area: "Leitungsplanung",
+    title: "Ebenen: Leitungen über mehrere Einbauhöhen",
+    text: "Mit „+ Ebene hinzufügen“ legst du weitere Einbauhöhen an, jede in eigener Farbe und auf Wunsch mit eigenem Grundriss. Auf der neuen Ebene leuchtet das freie Ende der Leitung darunter auf: dort weiterzeichnen, das senkrechte Stück kommt automatisch in die Stückliste. Das PDF zeigt ab zwei Ebenen vorne eine 3D-Übersicht und danach jede Ebene einzeln.",
+    image: "./news/ebenen-leitungen.webp",
+    imageAlt: "Leitungsplanung mit zwei Ebenen: Stapel der Ebenen neben dem Grundriss und eine aufleuchtende Leitung aus Ebene 1",
+    href: "./planung.html",
+    linkText: "Zur Leitungsplanung",
+  },
+  {
     date: "2026-12-15",
     area: "3D-CAD",
     title: "Skizze: Kanten hervorheben und daran bemaßen",

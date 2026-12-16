@@ -6,6 +6,7 @@ import { AIR_MEDIA, DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, PLACEHOLDER_DE
 import type { PlanEditor } from "./editor";
 import type { Device, DeviceKind, Duct, Fitting, FittingKind, Flow, Medium, Note, Pipe, PipeKind, PlanElement, PlanPage, PlanUnit } from "./model";
 import { formatPlanLength, formatPlanNumber, parsePlanLength } from "./units";
+import { hasLevels, riserOf, strandLength, strandOf } from "./levels";
 
 type Attrs = Record<string, string>;
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Attrs = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -139,6 +140,10 @@ function heightsBlock(env: PropsEnv, e: Pipe | Duct): HTMLElement[] {
 function lengthInfo(env: PropsEnv, e: Pipe | Duct): HTMLElement {
   const plan = polylineLength(e.points);
   const lines = [h("p", { class: "pl-big", text: `Planlänge: ${formatPlanLength(plan, env.page, env.unit)}` })];
+  const r = riserOf(env.page, e);
+  if (r) lines.push(h("p", { class: "pl-ok", id: "el-riser", text: `Setzt eine Leitung von ${r.fromLevel.name} fort: senkrechtes Stück ${formatPlanLength(r.length, env.page, env.unit)} – zählt zur Länge${e.type === "duct" && e.medium !== "kabel" ? ", dazu 2 Bögen 90° in der Stückliste" : ""}.` }));
+  if (hasLevels(env.page) && strandOf(env.page, e).length > 1) lines.push(h("p", { class: "help", id: "el-strand", text: `Ganzer Strang über alle Ebenen: ${formatPlanLength(strandLength(env.page, e), env.page, env.unit)} (inkl. senkrechter Stücke).` }));
+  if (e.bundle) lines.push(h("p", { class: "help", text: "Liegt mit Begleitleitungen auf derselben Bahn (Kabelkanal, Kondensat, Strom …). Jede Leitung ist einzeln änderbar." }));
   if (e.type === "duct") {
     const b = bendAngles(e.points);
     if (b.length) lines.push(h("p", { class: "help", text: `${b.length} Richtungswechsel im Linienzug (${b.map((a) => `${a}°`).join(", ")}) – erscheinen in der Stückliste als Bögen.` }));
@@ -234,6 +239,7 @@ function deviceSection(env: PropsEnv, e: Device): HTMLElement[] {
     h("h3", { class: "sub-h", text: "Montage" }),
     heightField(env, e, "el-dev-mount", "Montagehöhe über Fußboden", (x) => x.mountHeight, (x, v) => (x.mountHeight = v)),
     textField(env, e, "el-dev-mount-ref", "Bezug der Montagehöhe", e.mountReference, (el, v) => ((el as Device).mountReference = v), "z. B. Unterkante Gerät"),
+    selectField(env, e, "el-dev-console", "Konsole", (e.mount ?? "") as "" | "boden" | "wand", [["", "keine / nicht angegeben"], ["boden", "Bodenkonsole"], ["wand", "Wandkonsole"]], (el, v) => ((el as Device).mount = v || null)),
     textField(env, e, "el-note", "Notiz", e.note, (el, v) => ((el as Device).note = v), "optional"),
     colorField(env, e, DEVICE_KIND[e.kind].color),
   ];

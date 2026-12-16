@@ -3,7 +3,8 @@ import { setupBranding } from "../brandingDialog";
 /** Dialog „Exportieren“: Papierformat, Ausrichtung, Maßstab, Ausschnitt; Vorschau; PDF oder PNG. */
 import type { Point } from "../viewport";
 import type { PlanEditor } from "./editor";
-import { PAPER, SCALES, buildPlanSheet, exportPlanPdf, exportPlanPng, rasterize, type PaperFormat, type PlanExportOptions } from "./exportPlan";
+import { PAPER, SCALES, buildSheet, exportPlanPdf, exportPlanPng, planSheetSpecs, rasterize, type PaperFormat, type PlanExportOptions } from "./exportPlan";
+import { hasLevels } from "./levels";
 import { todayIso } from "./model";
 
 type Attrs = Record<string, string>;
@@ -35,7 +36,8 @@ export function setupExportDialog(env: ExportEnv): { open: () => void } {
   const side = h("div", { class: "sheet-side" });
   dlg.append(h("div", { class: "sheet-head" }, h("h2", { text: "Plan exportieren" }), pdfBtn, pngBtn, close), h("div", { class: "sheet-body" }, preview, side));
 
-  const opts: PlanExportOptions = { format: "A3", orientation: "landscape", scale: "fit", area: "content", background: true, legend: true, bom: false };
+  const opts: PlanExportOptions = { format: "A3", orientation: "landscape", scale: "fit", area: "content", background: true, legend: true, bom: false, view3d: true };
+  let previewIdx = 0;
   const sel = (id: string, label: string, options: [string, string][], value: string, set: (v: string) => void) => {
     const s = h("select", { id });
     for (const [v, t] of options) { const o = h("option", { value: v, text: t }); o.selected = v === value; s.append(o); }
@@ -71,6 +73,11 @@ export function setupExportDialog(env: ExportEnv): { open: () => void } {
       check("pl-exp-bg", "Hallenplan/Foto mitdrucken", opts.background, (v) => (opts.background = v)),
       check("pl-exp-legend", "Legende", opts.legend, (v) => (opts.legend = v)),
       check("pl-exp-bom", "Stückliste als weitere Seite(n) (nur PDF)", opts.bom, (v) => (opts.bom = v)),
+      ...(hasLevels(env.editor.page) ? [
+        check("pl-exp-3d", "3D-Gesamtansicht als erste Seite (nur PDF)", opts.view3d !== false, (v) => { opts.view3d = v; previewIdx = 0; buildSide(); }),
+        sel("pl-exp-page", "Vorschau der Seite", planSheetSpecs(env.editor.page, opts).map((sp, i) => [String(i), `${i + 1}. ${sp.title}`] as [string, string]), String(previewIdx), (v) => (previewIdx = Number(v))),
+        h("p", { class: "help", text: "Ab zwei Ebenen enthält das PDF je Ebene eine eigene Seite. Das Bild (PNG) zeigt die Ebene, auf der du gerade zeichnest." }),
+      ] : []),
       ...(env.editor.project.assembly.steps.length ? [check("pl-exp-asm", "Montageplan als weitere Seite(n) (nur PDF)", !!opts.assembly, (v) => (opts.assembly = v))] : []),
       info,
       h("p", { class: "help", text: "Ausgeblendete Ebenen werden nicht gedruckt. Dein Logo (oben) steht im Plan links neben dem Schriftfeld. Der Export entsteht auf diesem Gerät, nichts wird hochgeladen." }),
@@ -80,9 +87,13 @@ export function setupExportDialog(env: ExportEnv): { open: () => void } {
   async function refresh(): Promise<void> {
     const my = ++token;
     const p = env.editor.project, page = env.editor.page;
-    const sheet = buildPlanSheet(p, page, env.editor.assets, { ...opts, viewCenter: env.viewCenter() }, todayIso());
+    const specs = planSheetSpecs(page, { ...opts, viewCenter: env.viewCenter() });
+    const spec = specs[Math.min(previewIdx, specs.length - 1)];
+    let sheet;
+    try { sheet = await buildSheet(p, spec, env.editor.assets, todayIso()); } catch (e) { if (my === token) preview.replaceChildren(h("p", { text: e instanceof Error ? e.message : "Vorschau nicht verfügbar." })); return; }
+    if (my !== token) return;
     info.replaceChildren(
-      h("p", { class: "pl-ok", text: `${opts.format} ${opts.orientation === "landscape" ? "quer" : "hoch"} · Maßstab ${sheet.scaleText}` }),
+      h("p", { class: "pl-ok", text: `${opts.format} ${opts.orientation === "landscape" ? "quer" : "hoch"} · Maßstab ${sheet.scaleText}${specs.length > 1 ? ` · PDF mit ${specs.length} Seiten` : ""}` }),
       ...sheet.warnings.map((w) => h("p", { class: "pl-warn", text: w })),
     );
     try {

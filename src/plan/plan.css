@@ -126,7 +126,7 @@
 /* Knöpfe direkt an der Maus (Setzen) bzw. am angetippten Element (Löschen/Erweitern) */
 .pl-float { position: absolute; z-index: 6; }
 .pl-float[hidden] { display: none; }
-.pl-float-set { min-height: 30px; padding: 0.15rem 0.7rem; border-radius: 6px; box-shadow: 0 4px 12px rgba(0,0,0,0.35); font-size: 0.85rem; }
+.pl-float-set { z-index: 8; min-height: 30px; padding: 0.15rem 0.7rem; border-radius: 6px; box-shadow: 0 4px 12px rgba(0,0,0,0.35); font-size: 0.85rem; }
 .pl-float-edit { display: flex; gap: 0.3rem; padding: 0.25rem; border-radius: 8px; background: rgba(32, 36, 42, 0.95); border: 1px solid #3a4048; box-shadow: 0 4px 12px rgba(0,0,0,0.35); }
 .pl-float-edit button { min-height: 30px; padding: 0.15rem 0.65rem; font-size: 0.85rem; }
 @media (pointer: coarse) { .pl-float-set, .pl-float-edit button { min-height: 44px; } }
@@ -215,3 +215,73 @@ body.bkb .view-bar.view-bar-docked {
   body.bkb.plan-app .hintbar.has-docked-bar { height: auto; grid-template-columns: minmax(0, 1fr); grid-template-areas: "bar" "hint" "act"; }
   body.bkb .view-bar.view-bar-docked { max-width: 100%; margin-left: 0; }
 }
+
+/* ---------- Ebenen (Einbauhöhen) ---------- */
+.pl-stack { position: absolute; right: 12px; top: 12px; z-index: 3; background: rgba(255,255,255,0.94); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow); padding: 0.35rem 0.4rem 0.2rem; user-select: none; }
+.pl-stack[hidden] { display: none; }
+.pl-stack-head { font: 700 0.72rem system-ui, sans-serif; text-transform: uppercase; letter-spacing: 0.06em; color: #6b7280; padding: 0 0.2rem 0.15rem; }
+.pl-stack svg { display: block; overflow: visible; }
+.pl-stack-level, .pl-stack-add { cursor: pointer; }
+.pl-stack-level:hover polygon { fill-opacity: 0.45; }
+.pl-stack-level:focus-visible polygon, .pl-stack-add:focus-visible polygon { stroke: #f57c00; stroke-width: 3; outline: none; }
+.pl-stack-name { font: 600 11px system-ui, sans-serif; fill: #222; }
+.pl-stack-level.active .pl-stack-name { fill: #e65100; }
+.pl-stack-h { font: 10px system-ui, sans-serif; fill: #555; }
+.pl-stack-addtext { font: 600 10.5px system-ui, sans-serif; fill: #8a9099; }
+.pl-stack-add:hover .pl-stack-addtext { fill: #e65100; }
+.pl-stack-add:hover polygon { stroke: #f57c00; }
+.pl-stack-plus { font: 700 14px system-ui, sans-serif; fill: #8a9099; }
+.pl-level-tag { font-size: 12px; }
+.pl-loose-tag { fill: #e65100; font-weight: 700; font-size: 12.5px; }
+.pl-loose-sub { fill: #6d4c41; font-size: 11px; }
+.pl-loose-end { cursor: pointer; }
+.pl-loose-pulse { animation: pl-pulse 1.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes pl-pulse { 0%, 100% { opacity: 0.25; transform: scale(0.7); } 50% { opacity: 1; transform: scale(1.15); } }
+
+body.bkb .pl-levels-section { border: 2px solid #f57c00; box-shadow: 0 0 0 3px rgba(245,124,0,0.18); }
+body.bkb .pl-levels-section h2 { color: #ffb74d; }
+.pl-level-list { display: grid; gap: 0.25rem; margin: 0.4rem 0; }
+.pl-level { display: grid; grid-template-columns: 14px 1fr auto; align-items: center; gap: 0.5rem; text-align: left; min-height: 32px; padding: 0.2rem 0.55rem; }
+.pl-level.active { outline: 2px solid #f57c00; font-weight: 700; }
+.pl-level-swatch { width: 14px; height: 14px; border-radius: 3px; border: 1px solid rgba(0,0,0,0.25); }
+.pl-level-h { font-size: 0.8rem; opacity: 0.8; }
+.pl-level-add { width: 100%; }
+.pl-level-edit { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; margin-top: 0.4rem; }
+.pl-level-edit .field-error { grid-column: 1 / -1; }
+.pl-level-plan { margin-top: 0.5rem; padding: 0.45rem 0.55rem; border: 1px dashed #5b636d; border-radius: 8px; }
+.pl-guide { margin-top: 0.6rem; }
+.pl-guide > summary { cursor: pointer; font-weight: 700; color: #ffb74d; }
+.pl-guide-steps { list-style: none; margin: 0.4rem 0 0; padding: 0; display: grid; gap: 0.3rem; }
+.pl-guide-step > details > summary { cursor: pointer; display: flex; gap: 0.45rem; align-items: center; padding: 0.3rem 0.4rem; border-radius: 6px; list-style: none; }
+.pl-guide-step > details > summary::-webkit-details-marker { display: none; }
+.pl-guide-mark { flex: 0 0 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 0.75rem; font-weight: 700; background: #4a525c; color: #fff; }
+.pl-guide-step.done .pl-guide-mark { background: #2e7d32; }
+.pl-guide-step.now > details > summary { background: rgba(245,124,0,0.18); outline: 2px solid #f57c00; font-weight: 700; }
+.pl-guide-step.now .pl-guide-mark { background: #f57c00; }
+.pl-guide-step.done > details > summary { color: #a5d6a7; }
+.pl-help-figure { margin: 0.35rem 0 0.2rem; }
+.pl-help-figure svg { width: 100%; height: auto; display: block; border-radius: 8px; }
+.pl-level-dlg { max-width: 30rem; }
+.pl-level-dlg .pl-help-figure { max-width: 22rem; margin: 0 auto 0.5rem; }
+
+/* Menü an der Maus: klein, beim Darüberfahren groß */
+.pl-mm { position: absolute; z-index: 7; background: #fff; color: #222; border: 2px solid #f57c00; border-radius: 14px; box-shadow: 0 6px 18px rgba(0,0,0,0.3); font-size: 0.85rem; max-width: 20rem; transition: box-shadow 0.15s; }
+.pl-mm[hidden] { display: none; }
+.pl-mm-head { display: flex; align-items: center; gap: 0.4rem; padding: 0.3rem 0.65rem; font-weight: 700; color: #e65100; cursor: default; white-space: nowrap; }
+.pl-mm-icon { font-size: 1rem; }
+.pl-mm-more { font-weight: 500; font-size: 0.75rem; color: #8a9099; }
+.pl-mm-body { display: none; padding: 0 0.65rem 0.55rem; }
+.pl-mm:hover .pl-mm-body, .pl-mm:focus-within .pl-mm-body, .pl-mm.pl-mm-open .pl-mm-body { display: grid; gap: 0.35rem; }
+.pl-mm:hover .pl-mm-more, .pl-mm:focus-within .pl-mm-more, .pl-mm.pl-mm-open .pl-mm-more { display: none; }
+.pl-mm:hover { box-shadow: 0 10px 26px rgba(0,0,0,0.4); }
+.pl-mm-row { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.pl-mm button { min-height: 30px; padding: 0.15rem 0.6rem; font-size: 0.82rem; background: #f3f4f6; color: #222; border: 1px solid #c9ced6; }
+.pl-mm button.primary { background: #f57c00; border-color: #f57c00; color: #fff; }
+.pl-mm .toggle { color: #222; }
+.pl-mm-angle select, .pl-mm-angle input { min-height: 30px; width: 6.5rem; color: #222; background: #fff; }
+.pl-mm-note { margin: 0; font-size: 0.75rem; color: #555; }
+.pl-mm-warn { color: #8c4a00; }
+.pl-mm-q { margin: 0; }
+.pl-mm-new { animation: pl-mm-pop 0.5s ease-out 2; }
+@keyframes pl-mm-pop { 50% { transform: scale(1.08); } }
+.pl-mm .toggle { min-height: 0; margin: 0; padding: 0.1rem 0; display: flex; gap: 0.35rem; align-items: center; }

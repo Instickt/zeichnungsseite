@@ -65,7 +65,7 @@ export interface Calibration {
   note: string;
 }
 
-export interface MeasureLine {
+export interface MeasureLine extends OnLevel {
   id: string;
   type: "measure";
   a: Point;
@@ -91,9 +91,30 @@ export interface Heights {
 
 export const emptyHeights = (): Heights => ({ start: null, end: null, vertical: null, reference: "" });
 
-export type PipeKind = "kaelte-saug" | "kaelte-fluessig" | "kondensat" | "heizung-vl" | "heizung-rl" | "kaltwasser-vl" | "kaltwasser-rl" | "trinkwasser" | "abwasser" | "sonstige";
+export type PipeKind = "kaelte-saug" | "kaelte-fluessig" | "kondensat" | "elektro" | "heizung-vl" | "heizung-rl" | "kaltwasser-vl" | "kaltwasser-rl" | "trinkwasser" | "abwasser" | "sonstige";
 
-export interface Pipe {
+/** Gemeinsame Angaben aller Bauteile, die auf einer Ebene (Einbauhöhe) liegen. */
+export interface OnLevel {
+  /** Ebene (Einbauhöhe); fehlt = unterste Ebene */
+  level?: string;
+}
+
+/**
+ * Leitung setzt eine Leitung einer anderen Ebene fort: Ihr Anfang schließt senkrecht an
+ * das Ende (`atStart` = false) bzw. den Anfang (`atStart` = true) der Leitung `id` an.
+ */
+export interface Join { id: string; atStart: boolean }
+
+/** Gemeinsame Angaben von Rohren und Kanälen für Ebenen und Begleitleitungen. */
+export interface LineExtras extends OnLevel {
+  join?: Join | null;
+  /** Begleitleitungen derselben Bahn teilen sich eine Bündel-Kennung */
+  bundle?: string;
+  /** Spur im Bündel (nur Darstellung): 0 = Mitte, ±1, ±2 … nebeneinander */
+  lane?: number;
+}
+
+export interface Pipe extends LineExtras {
   id: string;
   type: "pipe";
   points: Point[];
@@ -117,7 +138,7 @@ export interface Pipe {
 
 export type Medium = "zuluft" | "abluft" | "aussenluft" | "fortluft" | "umluft" | "sonstige" | "kabel";
 
-export interface Duct {
+export interface Duct extends LineExtras {
   id: string;
   type: "duct";
   points: Point[];
@@ -138,10 +159,10 @@ export interface Duct {
   heights: Heights;
 }
 
-export type FittingKind = "bogen" | "abzweig" | "uebergang" | "gerade";
+export type FittingKind = "bogen" | "abzweig" | "t-stueck" | "reduzierung" | "erweiterung" | "uebergang" | "gerade";
 
 /** Formteil eines Luftkanals als Symbol. Maße als Text, weil sie je Formteil verschieden sind. */
-export interface Fitting {
+export interface Fitting extends OnLevel {
   id: string;
   type: "fitting";
   at: Point;
@@ -155,12 +176,16 @@ export interface Fitting {
   /** Maße, z. B. „400×300 auf 300×200“; leer = offen */
   dimension: string;
   label: string;
+  /** Abzweig: Richtung in Zeichenrichtung */
+  side?: "links" | "rechts";
 }
 
 export type DeviceKind = "aussengeraet" | "wandgeraet" | "kassette" | "truhengeraet" | "lueftungsgeraet" | "kondensatpumpe" | "sonstiges";
 
 /** Gerät als Symbol. Größe nur, wenn der Nutzer sie einträgt; sonst Symbol in fester Bildschirmgröße. */
-export interface Device {
+export type DeviceMount = "boden" | "wand";
+
+export interface Device extends OnLevel {
   id: string;
   type: "device";
   at: Point;
@@ -180,10 +205,12 @@ export interface Device {
   mountReference: string;
   color: string;
   note: string;
+  /** Aufstellung auf Boden- oder Wandkonsole; fehlt = nicht angegeben */
+  mount?: DeviceMount | null;
 }
 
 /** Hinweis mit Pfeil: Pfeilspitze zeigt auf `tip`, Text steht bei `at`. */
-export interface Note {
+export interface Note extends OnLevel {
   id: string;
   type: "note";
   tip: Point;
@@ -232,6 +259,26 @@ export interface PlanPage {
   /** Sichtbarkeit und Sperre je Ebene; Hintergrund zusätzlich über `backgroundVisible` */
   layers: Record<LayerId, LayerState>;
   backgroundVisible: boolean;
+  /** Ebenen (Einbauhöhen); fehlt = nur eine Ebene auf Bodenhöhe */
+  levels?: PlanLevel[];
+  /** aktuell bearbeitete Ebene */
+  activeLevel?: string;
+}
+
+/**
+ * Ebene = Einbauhöhe (kein Stockwerk). Die unterste Ebene nutzt den Grundriss des Blatts;
+ * jede weitere Ebene kann einen eigenen Grundriss mit eigenem Maßstab bekommen.
+ */
+export interface PlanLevel {
+  id: string;
+  name: string;
+  /** Höhe über Fußboden in mm */
+  height: number;
+  color: string;
+  /** eigener Grundriss dieser Ebene (nicht für die unterste Ebene) */
+  background?: Background | null;
+  /** Millimeter je Bildpunkt des eigenen Grundrisses; null = noch nicht festgelegt */
+  mmPerPx?: number | null;
 }
 
 /** Von Hand ergänzte Position der Stückliste (z. B. Befestigungsmaterial). */

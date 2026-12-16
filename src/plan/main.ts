@@ -23,6 +23,7 @@ import { planIssues } from "./issues";
 import { AIR_MEDIA, DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, legendEntries, type LegendEntry, makeDevice, makeNote, nextDeviceLabel, distToPolyline, distToSeg, ductPlanWidth, ductPlaceholder, handlesOf, mapElement, makeDuct, makeFitting, makePipe, polylineLength, scaleElement, setHandle, translateElement } from "./elements";
 import { elementSection } from "./props";
 import { setupBomDialog } from "./bomView";
+import { computeBom } from "./bom";
 import { setupSalesDialog } from "./salesView";
 import { applyH, cornersFromEdges, imageDataToUrl, invert, loadImageData, planRectify, rotationPlan, straightenAngle, warpImage, type Mat3 } from "./photo";
 import { diffPages, diffText, freezeRevision, nextRevisionName, projectAtRevision } from "./revisions";
@@ -31,6 +32,10 @@ import { setupAssemblyDialog } from "./assemblyView";
 import { NEEDS_SCALE, buildScaleGuide } from "./scaleGuide";
 import { ASSISTANT_DISCLAIMER, assistantFindings, nextStep, type Finding, type FindingLevel } from "./assistant";
 import { deviceScreenSize, drawElement, drawHandles, fittingScale, type DrawCtx } from "./draw";
+import { activeLevel, groundLevel, hasLevels, levelBackground, levelById, levelsOf, looseEnds, onLevel, sameLineKind, type Line, type LooseEnd } from "./levels";
+import { drawLevelMarks } from "./levelDraw";
+import { setupLevelsUi } from "./levelsUi";
+import { setupMouseMenu } from "./mouseMenu";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -135,6 +140,8 @@ class LineDrawTool implements PlanTool {
 
 class SelectTool implements PlanTool {
   hint = "Antippen wählt aus, Strg + Klick wählt mehrere. Rahmen aufziehen: nach rechts = ganz innen, nach links = berührt. Ausgewählte Elemente ziehen = verschieben. Ansicht verschieben: Umschalt + Ziehen oder mittlere Maustaste. Doppelklick mit dem Mausrad: ganzer Plan.";
+  /** angetipptes freies Ende einer anderen Ebene: beim Loslassen dort weiterzeichnen */
+  private loose: LooseEnd | null = null;
   private drag:
     | { id: string; end: number | null; last: Point; moved: boolean }
     | { ids: string[]; last: Point; moved: boolean }
@@ -155,6 +162,8 @@ class SelectTool implements PlanTool {
         return;
       }
     }
+    const le = !add ? looseEndAt(w) : null;
+    if (le) { this.loose = le; return; }
     const hit = hitTest(w, r);
     if (hit) {
       if (add) { editor.toggle(hit); return; }
@@ -178,7 +187,7 @@ class SelectTool implements PlanTool {
       return;
     }
     editor.select(null);
-    const bg = editor.page.background;
+    const bg = curBg()?.bg;
     if (bg && !bg.locked && insideBackground(w)) {
       editor.beginLive();
       this.drag = { bg: w, moved: false };
@@ -198,7 +207,7 @@ class SelectTool implements PlanTool {
       return;
     }
     if ("bg" in d) {
-      const bg = editor.page.background!;
+      const bg = curBg()!.bg;
       const dx = w.x - d.bg.x, dy = w.y - d.bg.y;
       bg.x = (bg.x ?? 0) + dx;
       bg.y = (bg.y ?? 0) + dy;
@@ -246,6 +255,16 @@ class SelectTool implements PlanTool {
     editor.notify();
   }
   onUp(w: Point): void {
+    if (this.loose) {
+      const le = this.loose;
+      this.loose = null;
+      const tid = lineToolKind(le.line);
+      adoptTemplate(le.line);
+      setTool(tid);
+      (tools[tid] as PolylineTool).startFromEnd(le);
+      toast(`Leitung aus ${le.level.name}: jetzt Punkte antippen und mit „Setzen“ abschließen.`);
+      return;
+    }
     const d = this.drag;
     this.drag = null;
     floatAnchor = w;
@@ -303,12 +322,14 @@ const template = { pipeKind: "kaelte-saug" as PipeKind, medium: "zuluft" as Medi
 /** Linienzug: Punkte antippen, mit „Fertig“, Doppeltipp auf den letzten Punkt oder Enter abschließen. */
 class PolylineTool implements PlanTool {
   pts: Point[] = [];
-  private hover: Point | null = null;
+  hover: Point | null = null;
   private lastRaw: Point | null = null;
   /** Gerät, an dem der Linienzug beginnt (nur Rohrleitungen) */
   deviceId: string | null = null;
   /** „Erweitern“: bestehende Leitung wird weitergezogen (am Ende oder, wenn atStart, am Anfang) */
   extend: { id: string; atStart: boolean } | null = null;
+  /** Fortsetzung einer Leitung von einer anderen Ebene (Anfang liegt auf deren freiem Ende) */
+  join: { id: string; atStart: boolean } | null = null;
   /** Bildschirmposition des Mauszeigers (für den mitfahrenden „Setzen“-Knopf) */
   cursor: Point | null = null;
   /** Bestehende Leitung weiterzeichnen: die vorhandenen Punkte sind schon gesetzt. */
@@ -321,11 +342,20 @@ class PolylineTool implements PlanTool {
     render();
   }
   reset(): void {
-    this.pts = []; this.lastRaw = null; this.deviceId = null; this.hover = null; this.extend = null;
+    this.pts = []; this.lastRaw = null; this.deviceId = null; this.hover = null; this.extend = null; this.join = null;
     updateHintActions();
     render();
   }
-  constructor(public hint: string, private create: (pts: Point[], deviceId: string | null, endDeviceId: string | null) => void, private connects = false) {}
+  constructor(public hint: string, private create: (pts: Point[], deviceId: string | null, endDeviceId: string | null) => void, private connects = false, public kind: "pipe" | "duct" | "cable" = "pipe") {}
+  /** Freies Ende einer Leitung von einer anderen Ebene: hier weiterzeichnen. */
+  startFromEnd(le: LooseEnd): void {
+    this.pts = [{ ...le.point }];
+    this.lastRaw = { ...le.point };
+    this.deviceId = null;
+    this.join = { id: le.id, atStart: le.atStart };
+    updateHintActions();
+    render();
+  }
   /** Linienzug an einem Gerät beginnen (z. B. Kondensat anschließen). */
   startAt(p: Point, deviceId: string): void {
     this.pts = [{ ...p }];
@@ -351,6 +381,11 @@ class PolylineTool implements PlanTool {
     if (last && Math.min(dist(last, p), this.lastRaw ? dist(this.lastRaw, w) : Infinity) * canvas.viewport.scale < 12) {
       this.finish(); // erneutes Antippen des letzten Punkts beendet
       return;
+    }
+    if (!this.pts.length) {
+      // erster Punkt auf dem freien Ende einer Leitung einer anderen Ebene: dort fortsetzen
+      const le = looseEndAt(w, this.kind);
+      if (le) { this.startFromEnd(le); adoptTemplate(le.line); return; }
     }
     if (!this.pts.length && this.connects) {
       // erster Punkt auf einem Gerät: dort anschließen
@@ -387,18 +422,19 @@ class PolylineTool implements PlanTool {
       queueMicrotask(() => { if (currentTool !== "select") setTool("select"); editor.select(ext.id); });
       return;
     }
-    if (this.pts.length >= 2) this.create(this.pts, this.deviceId, endId);
+    if (this.pts.length >= 2) { nextJoin = this.join; this.create(this.pts, this.deviceId, endId); nextJoin = null; }
     this.pts = [];
     this.lastRaw = null;
     this.deviceId = null;
     this.hover = null;
     this.extend = null;
+    this.join = null;
     updateHintActions();
     render();
   }
   removeLast(): void {
     this.pts.pop();
-    if (!this.pts.length) this.deviceId = null;
+    if (!this.pts.length) { this.deviceId = null; this.join = null; }
     updateHintActions();
     render();
   }
@@ -586,6 +622,69 @@ function nearestDuctSegment(w: Point): { a: Point; b: Point; duct: Duct } | null
   return best;
 }
 
+/* ---------------- Ebenen: Fortsetzungen und Begleitleitungen ---------------- */
+/** Fortsetzung, die das nächste neue Rohr / der nächste Kanal bekommt */
+let nextJoin: { id: string; atStart: boolean } | null = null;
+const lineToolKind = (e: Line): "pipe" | "duct" | "cable" => (e.type === "pipe" ? "pipe" : e.medium === "kabel" ? "cable" : "duct");
+/** Freies Leitungsende einer anderen Ebene unter dem Punkt (Bildschirmradius 14 px). */
+function looseEndAt(w: Point, kind?: "pipe" | "duct" | "cable"): LooseEnd | null {
+  const page = editor.page;
+  if (!hasLevels(page)) return null;
+  const r = 14 / canvas.viewport.scale;
+  let best: LooseEnd | null = null, bd = Infinity;
+  for (const le of looseEnds(page, activeLevel(page).id, !kind)) {
+    if (kind && lineToolKind(le.line) !== kind) continue;
+    const d = dist(le.point, w);
+    if (d <= r && d < bd) { bd = d; best = le; }
+  }
+  return best;
+}
+/** Vorlage an die fortgesetzte Leitung anpassen (gleicher Typ, gleiche Luftart). */
+function adoptTemplate(src: Line): void {
+  if (src.type === "pipe") template.pipeKind = src.kind;
+  else if (src.medium !== "kabel") { template.medium = src.medium; template.ductShape = src.shape; }
+}
+/** Neue Fortsetzung übernimmt Maße und Angaben der fortgesetzten Leitung. */
+function adoptFromJoined(e: Line): void {
+  const src = editor.page.elements.find((x) => x.id === e.join?.id);
+  if (!src || (src.type !== "pipe" && src.type !== "duct") || !sameLineKind(src, e)) return;
+  e.color = src.color; e.label = src.label; e.material = src.material; e.insulation = src.insulation; e.flow = src.flow;
+  e.bundle = src.bundle; e.lane = src.lane;
+  if (e.type === "pipe" && src.type === "pipe") { e.kind = src.kind; e.diameter = src.diameter; e.dimension = src.dimension; }
+  if (e.type === "duct" && src.type === "duct") { e.medium = src.medium; e.shape = src.shape; e.width = src.width; e.height = src.height; e.diameter = src.diameter; e.basis = src.basis; }
+}
+/** Begleitleitungen (gleiches Bündel) der fortgesetzten Leitung auf der neuen Bahn weiterführen. */
+function continueBundle(pg: PlanPage, e: Line, join: { id: string; atStart: boolean }): void {
+  const src = pg.elements.find((x) => x.id === join.id);
+  if (!src || (src.type !== "pipe" && src.type !== "duct") || !src.bundle) return;
+  const level = e.level;
+  for (const m of pg.elements.slice()) {
+    if (m.id === src.id || (m.type !== "pipe" && m.type !== "duct") || m.bundle !== src.bundle) continue;
+    if (levelById(pg, m.level).id !== levelById(pg, src.level).id) continue;
+    // nur, wenn das passende Ende noch frei ist
+    if (pg.elements.some((x) => (x.type === "pipe" || x.type === "duct") && x.join?.id === m.id && x.join.atStart === join.atStart)) continue;
+    const copy = structuredClone(m) as Line;
+    copy.id = newId(m.type === "pipe" ? "r" : "k");
+    copy.points = e.points.map((q) => ({ ...q }));
+    copy.join = { id: m.id, atStart: join.atStart };
+    copy.level = level;
+    if (copy.type === "pipe") { copy.deviceId = null; copy.endDeviceId = null; }
+    pg.elements.push(copy);
+  }
+}
+let mouseMenu: ReturnType<typeof setupMouseMenu>;
+function afterLineCreated(e: Line, joined: boolean): void {
+  if (joined) {
+    if (e.bundle) toast("Fortgesetzt: Begleitleitungen wurden mit auf die neue Ebene geführt. Das senkrechte Stück zählt zur Länge.");
+    else toast("Fortgesetzt: Das senkrechte Stück zwischen den Ebenen zählt zur Länge.");
+    return;
+  }
+  if (e.type === "pipe" && (e.kind === "kaelte-saug" || e.kind === "kaelte-fluessig") && !e.bundle) mouseMenu.companions(e.id);
+}
+function afterDevicePlaced(e: Device): void {
+  if (e.kind === "aussengeraet" || e.kind === "wandgeraet" || e.kind === "truhengeraet" || e.kind === "lueftungsgeraet") mouseMenu.mount(e.id);
+}
+
 const tools: Record<ToolId, PlanTool> = {
   select: new SelectTool(),
   measure: new LineDrawTool("Strecke messen: vom Anfangs- zum Endpunkt ziehen. Raster, Endpunkte und Winkelfang (15°) helfen beim genauen Zeichnen.", (a, b) => {
@@ -601,12 +700,12 @@ const tools: Record<ToolId, PlanTool> = {
   duct: new PolylineTool("Luftkanal: Punkte nacheinander antippen (Kanalachse). Zum Abschließen den letzten Punkt erneut antippen oder „Fertig“. Luftart in der Seitenleiste wählen.", (pts) => {
     const e = makeDuct(pts, template.medium, template.ductShape);
     addElement("Luftkanal zeichnen", e);
-  }),
+  }, false, "duct"),
   cable: new PolylineTool("Kabelkanal: Punkte nacheinander antippen (Verlauf). Zum Abschließen den letzten Punkt erneut antippen oder „Fertig“. Breite und Höhe danach in der Seitenleiste.", (pts) => {
     const e = makeDuct(pts, "kabel", "rect");
     e.basis = "outer";
     addElement("Kabelkanal zeichnen", e);
-  }),
+  }, false, "cable"),
   fitting: new FittingTool(),
   device: new DeviceTool(),
   note: new NoteTool(),
@@ -621,8 +720,27 @@ const tools: Record<ToolId, PlanTool> = {
   }),
 };
 let currentTool: ToolId = "select";
+mouseMenu = setupMouseMenu({
+  host: $("pl-canvas-host"), editor, viewport: () => canvas.viewport, toast,
+  ductDrawing: () => { const t = tools[currentTool]; return currentTool === "duct" && t instanceof PolylineTool && t.cursor ? { cursor: t.cursor, pts: t.pts } : null; },
+  addFitting: (kind, angle, side) => {
+    const t = tools.duct as PolylineTool;
+    const at = t.pts[t.pts.length - 1];
+    if (!at) return;
+    const prev = t.pts[t.pts.length - 2];
+    const dir = prev ? { x: at.x - prev.x, y: at.y - prev.y } : t.hover ? { x: t.hover.x - at.x, y: t.hover.y - at.y } : { x: 1, y: 0 };
+    const f = makeFitting({ ...at }, kind, template.medium);
+    f.rotation = Math.round((Math.atan2(dir.y, dir.x) * 180) / Math.PI / 15) * 15;
+    f.angle = angle;
+    if (side) f.side = side;
+    if (hasLevels(editor.page)) f.level = activeLevel(editor.page).id;
+    editor.commit(`${FITTING_KIND[kind]} einfügen`, (pr) => { active(pr).elements.push(f); active(pr).layers.kanaele = { visible: true, locked: false }; });
+  },
+});
 /** Hochgeladener Plan/Foto ohne Maßstab: erst den Maßstab festlegen. */
 function scaleFirst(): boolean {
+  const cb = curBg();
+  if (cb?.own) return !activeLevel(editor.page).mmPerPx;
   return !!editor.page.background && !editor.page.calibration;
 }
 function setTool(t: ToolId): void {
@@ -738,30 +856,43 @@ function hitTest(w: Point, r: number): string | null {
   }
   return null;
 }
-function visible(e: PlanElement): boolean { return editor.page.layers[layerOf(e)].visible; }
+function visible(e: PlanElement): boolean { return editor.page.layers[layerOf(e)].visible && onLevel(editor.page, e, activeLevel(editor.page).id); }
 function locked(e: PlanElement): boolean { return editor.page.layers[layerOf(e)].locked; }
 /** Neues Element: ist seine Ebene ausgeblendet oder gesperrt, wird sie wieder eingeblendet bzw. entsperrt. */
 function addElement(label: string, e: PlanElement): void {
   const l = layerOf(e);
   const st = editor.page.layers[l];
   const wasOff = !st.visible || st.locked;
+  if (hasLevels(editor.page)) e.level = activeLevel(editor.page).id;
+  if ((e.type === "pipe" || e.type === "duct") && nextJoin) { e.join = nextJoin; adoptFromJoined(e); }
+  const join = (e.type === "pipe" || e.type === "duct") ? nextJoin : null;
+  nextJoin = null;
   editor.commit(label, (p) => {
     const pg = active(p);
     pg.elements.push(e);
     pg.layers[l] = { visible: true, locked: false };
+    // Begleitleitungen der fortgesetzten Leitung auf derselben neuen Bahn mitführen
+    if (join && (e.type === "pipe" || e.type === "duct")) continueBundle(pg, e, join);
   });
+  if (e.type === "pipe" || e.type === "duct") afterLineCreated(e, !!join);
+  if (e.type === "device") afterDevicePlaced(e);
   editor.select(e.id);
   // Nach dem Anlegen zurück auf „Auswählen“, damit ein weiterer Klick nichts Neues setzt
   queueMicrotask(() => { if (currentTool !== "select") setTool("select"); editor.select(e.id); });
-  if (wasOff) toast(`Ebene „${LAYER_LABEL[l]}“ war aus- oder gesperrt und ist jetzt wieder eingeblendet und bearbeitbar.`);
+  if (wasOff) toast(`Die Gruppe „${LAYER_LABEL[l]}“ war aus- oder gesperrt und ist jetzt wieder eingeblendet und bearbeitbar.`);
+}
+/** Grundriss, der auf der aktuellen Ebene zu sehen ist (eigener Grundriss der Ebene oder der des Blatts). */
+function curBg(page: PlanPage = editor.page) {
+  return levelBackground(page, activeLevel(page));
 }
 function bgRect(page: PlanPage) {
-  const bg = page.background!;
-  const s = k(page);
+  const cb = curBg(page)!;
+  const bg = cb.bg, s = cb.mmPerPx;
   const x = bg.x ?? 0, y = bg.y ?? 0;
   return { minX: x, maxX: x + bg.widthPx * s, minY: y - bg.heightPx * s, maxY: y };
 }
 function insideBackground(w: Point): boolean {
+  if (!curBg()) return false;
   const r = bgRect(editor.page);
   return w.x >= r.minX && w.x <= r.maxX && w.y >= r.minY && w.y <= r.maxY;
 }
@@ -772,10 +903,11 @@ function render(): void {
   const vp = canvas.viewport;
   renderLegend();
   // Hintergrund
-  if (page.background && page.backgroundVisible && editor.assets[page.background.assetId]) {
-    if (shownAsset !== page.background.assetId) {
-      bgImage.setAttribute("href", editor.assets[page.background.assetId]);
-      shownAsset = page.background.assetId;
+  const cb = curBg(page);
+  if (cb && page.backgroundVisible && editor.assets[cb.bg.assetId]) {
+    if (shownAsset !== cb.bg.assetId) {
+      bgImage.setAttribute("href", editor.assets[cb.bg.assetId]);
+      shownAsset = cb.bg.assetId;
     }
     const r = bgRect(page);
     const tl = vp.toScreen({ x: r.minX, y: r.maxY });
@@ -783,7 +915,7 @@ function render(): void {
     bgImage.setAttribute("y", String(tl.y));
     bgImage.setAttribute("width", String((r.maxX - r.minX) * vp.scale));
     bgImage.setAttribute("height", String((r.maxY - r.minY) * vp.scale));
-    bgImage.setAttribute("opacity", String(page.background.opacity));
+    bgImage.setAttribute("opacity", String(cb.bg.opacity));
     bgImage.style.display = "";
   } else {
     bgImage.style.display = "none";
@@ -796,6 +928,16 @@ function render(): void {
   // Zeichenreihenfolge: Kanäle, Leitungen, Formteile, Geräte, Messstrecken (Symbole über den Leitungen)
   const ORDER: Record<PlanElement["type"], number> = { duct: 0, pipe: 1, fitting: 2, device: 3, measure: 4, note: 5 };
   const ordered = page.elements.map((e, i) => ({ e, i })).sort((a, b) => ORDER[a.e.type] - ORDER[b.e.type] || a.i - b.i).map((x) => x.e);
+  const lvl = activeLevel(page);
+  if (hasLevels(page)) {
+    // Ebene als leicht farbige, durchscheinende Fläche; andere Ebenen nur ganz blass
+    const tint = svgEl("rect", { x: 0, y: 0, width: vp.width, height: vp.height, fill: lvl.color, "fill-opacity": lvl.id === groundLevel(page).id ? 0.04 : 0.1, class: "pl-level-tint", "pointer-events": "none" });
+    g.append(tint);
+    const ghost = svgEl("g", { class: "pl-level-ghost", opacity: 0.16, "pointer-events": "none" });
+    const gctx: DrawCtx = { ...dctx, isSelected: () => false };
+    for (const e of ordered) if (page.layers[layerOf(e)].visible && !onLevel(page, e, lvl.id) && e.type !== "measure" && e.type !== "note") drawElement(ghost, e, gctx);
+    g.append(ghost);
+  }
   for (const e of ordered) {
     if (!visible(e)) continue;
     if (e.type !== "measure") {
@@ -813,6 +955,7 @@ function render(): void {
     g.append(t);
     if (sel && !editor.multi.length) for (const P of [A, B]) g.append(svgEl("circle", { cx: P.x, cy: P.y, r: 7, class: "handle" }));
   }
+  if (hasLevels(page)) drawLevelMarks(g, page, lvl.id, vp, { highlight: currentTool === "select" || currentTool === "pipe" || currentTool === "duct" || currentTool === "cable" });
   const selEl = editor.findElement(editor.selection);
   if (selEl && selEl.type !== "measure") drawHandles(g, vp, handlesOf(selEl));
   if (pendingCalibration) {
@@ -824,6 +967,8 @@ function render(): void {
   tools[currentTool].overlay(o);
   renderStatus();
   updateFloats();
+  mouseMenu.update();
+  levelsUi.renderStack();
   applyGridOpacity();
 }
 canvas.onViewChange = () => render();
@@ -848,7 +993,7 @@ function renderStatus(): void {
 function fitAll(tight = false): void {
   const page = editor.page;
   const pts: Point[] = page.elements.flatMap((e) => handlesOf(e));
-  if (page.background) {
+  if (curBg(page)) {
     const r = bgRect(page);
     pts.push({ x: r.minX, y: r.minY }, { x: r.maxX, y: r.maxY });
   }
@@ -1034,7 +1179,7 @@ function renderPanel(): void {
   const sel = selectionSection();
   // Ausgewähltes bzw. gerade platziertes Element (oder die Vorlage beim Zeichnen) ganz oben
   const top = editor.selection || drawingTool;
-  panel.replaceChildren(...(top ? [sel] : []), pagesSection(), backgroundSection(), scaleSection(), ...(top ? [] : [sel]), layersSection(), issuesSection(), legendSection(), metaSection(), revisionsSection());
+  panel.replaceChildren(...(top ? [sel] : []), pagesSection(), levelsUi.section(), backgroundSection(), scaleSection(), ...(top ? [] : [sel]), layersSection(), issuesSection(), legendSection(), metaSection(), revisionsSection());
   if (fresh) panelHost.scrollTop = 0;
   afterPanel();
   if (focusId) {
@@ -1095,18 +1240,39 @@ function switchPage(id: string): void {
 
 const fileBg = h("input", { type: "file", id: "pl-file-bg", accept: ACCEPT_PLAN, hidden: "" });
 document.body.append(fileBg);
+const fileLevelBg = h("input", { type: "file", id: "pl-file-level-bg", accept: ACCEPT_PLAN, hidden: "" });
+document.body.append(fileLevelBg);
+fileLevelBg.addEventListener("change", () => {
+  const f = fileLevelBg.files?.[0];
+  fileLevelBg.value = "";
+  if (f) void loadBackgroundFile(f, activeLevel(editor.page).id);
+});
 let pdfPageWanted = 1;
 fileBg.addEventListener("change", () => {
   const f = fileBg.files?.[0];
   fileBg.value = "";
   if (f) void loadBackgroundFile(f);
 });
-async function loadBackgroundFile(f: File): Promise<void> {
+async function loadBackgroundFile(f: File, levelId?: string): Promise<void> {
   toast("Datei wird geladen …");
   try {
     const img = await loadPlanFile(f, pdfPageWanted);
     const assetId = newId("bild");
     editor.assets[assetId] = img.dataUrl;
+    if (levelId) {
+      // eigener Grundriss einer Ebene: eigener Maßstab, Lage zunächst wie der Grundriss von Ebene 1
+      editor.commit("Grundriss der Ebene laden", (pr) => {
+        const page = active(pr);
+        const l = levelsOf(page).find((x) => x.id === levelId);
+        if (!l) return;
+        l.background = { assetId, name: f.name, source: img.source, widthPx: img.widthPx, heightPx: img.heightPx, pdfPage: img.pdfPage, pdfPtPerPx: img.pdfPtPerPx, locked: true, opacity: 1, x: page.background?.x ?? 0, y: page.background?.y ?? 0 };
+        l.mmPerPx = null;
+      });
+      requestAnimationFrame(() => { canvas.resize(); fitAll(true); });
+      setTool("calibrate");
+      toast("Grundriss für diese Ebene geladen. Lege jetzt seinen Maßstab fest: eine bekannte Strecke nachziehen.");
+      return;
+    }
     const photo = editor.page.kind === "photo";
     editor.commit(photo ? "Foto laden" : "Plan laden", (pr) => {
       const page = active(pr);
@@ -1257,6 +1423,8 @@ function pickBackground(): void {
 function scaleSection(): HTMLElement {
   const page = editor.page;
   const c = page.calibration;
+  const own = curBg()?.own ? activeLevel(page) : null;
+  if (own) return levelScaleSection(own.id);
   const sec = section("Maßstab");
   if (c) {
     sec.append(h("p", { class: "pl-ok", text: `Festgelegt: ${c.note}` }));
@@ -1310,6 +1478,61 @@ function scaleSection(): HTMLElement {
     sec.append(h("div", { class: "field" }, h("label", { for: "pl-pdf-scale", text: "Oder Planmaßstab des PDF (nur wenn maßstäblich gedruckt), 1:" }), inp), err, h("div", { class: "edge-actions" }, ok));
   }
   return sec;
+}
+
+/** Maßstab für den eigenen Grundriss einer Ebene (Bauteile bleiben, wo sie sind). */
+function levelScaleSection(levelId: string): HTMLElement {
+  const page = editor.page;
+  const l = levelsOf(page).find((x) => x.id === levelId)!;
+  const sec = section(`Maßstab – Grundriss von ${l.name}`);
+  sec.append(h("p", { class: l.mmPerPx ? "pl-ok" : "pl-warn", text: l.mmPerPx ? "Festgelegt. Der Grundriss dieser Ebene passt zu den Maßen des Blatts." : "Der eigene Grundriss dieser Ebene hat noch keinen Maßstab. Zieh eine Strecke nach, deren echte Länge du kennst." }));
+  const b = h("button", { type: "button", id: "pl-start-cal", text: l.mmPerPx ? "Maßstab neu festlegen" : "Maßstab über bekanntes Maß festlegen" });
+  b.addEventListener("click", () => setTool("calibrate"));
+  sec.append(h("div", { class: "edge-actions" }, b));
+  if (pendingCalibration) {
+    const cur = dist(pendingCalibration.a, pendingCalibration.b);
+    const inp = h("input", { id: "pl-cal-len", type: "text", inputmode: "decimal", autocomplete: "off", placeholder: `z. B. 12,5 ${unit()}` });
+    const err = h("div", { class: "field-error", role: "alert" });
+    const ok = h("button", { type: "button", id: "pl-cal-ok", class: "primary", text: "Maßstab übernehmen" });
+    const apply = () => {
+      const r = parsePlanLength(inp.value, unit());
+      if (!r.ok) return void (err.textContent = r.error);
+      const pxLen = cur / curBg()!.mmPerPx;
+      const mmPerPx = r.mm / pxLen;
+      pendingCalibration = null;
+      editor.commit("Maßstab des Grundrisses festlegen", (pr) => { const x = levelsOf(active(pr)).find((q) => q.id === levelId); if (x) x.mmPerPx = mmPerPx; });
+      fitAll();
+      setTool("select");
+      toast("Maßstab festgelegt. Zum Ausrichten an Ebene 1: rechts „gesperrt“ abhaken und das Bild ziehen.");
+    };
+    inp.addEventListener("keydown", (e) => e.key === "Enter" && apply());
+    ok.addEventListener("click", apply);
+    sec.append(h("div", { class: "pl-cal" }, h("label", { for: "pl-cal-len", text: "Wie lang ist die markierte Strecke in Wirklichkeit?" }), inp, err, h("div", { class: "edge-actions" }, ok)));
+  }
+  return sec;
+}
+
+const levelsUi = setupLevelsUi({
+  host: $("pl-canvas-host"), editor, toast,
+  switchLevel: (id) => switchLevel(id),
+  pickLevelPlan: () => fileLevelBg.click(),
+  startCalibrate: () => setTool("calibrate"),
+});
+/** In eine Ebene springen (kein Rückgängig-Schritt, wie der Blattwechsel). */
+function switchLevel(id: string): void {
+  const page = editor.page;
+  if (activeLevel(page).id === id) return;
+  const t = tools[currentTool];
+  if (t instanceof PolylineTool && t.pts.length) t.finish();
+  page.activeLevel = id;
+  editor.selection = null;
+  pendingCalibration = null;
+  shownAsset = "";
+  mouseMenu.hide();
+  editor.notify();
+  const lv = activeLevel(page);
+  const n = looseEnds(page, id).length;
+  toast(`${lv.name} (${(lv.height / 1000).toLocaleString("de-DE", { minimumFractionDigits: 2 })} m)${n ? ` – ${n === 1 ? "ein leuchtendes Leitungsende" : `${n} leuchtende Leitungsenden`} aus anderen Ebenen: antippen zum Weiterzeichnen.` : ""}`);
 }
 
 function propsEnv() {
@@ -1373,9 +1596,9 @@ function templateSection(): HTMLElement {
 /* ---------------- Ebenen ---------------- */
 function layersSection(): HTMLElement {
   const page = editor.page;
-  const sec = section("Ebenen");
+  const sec = section("Sichtbarkeit der Bauteile");
   const table = h("table", { class: "pl-layers" });
-  table.append(h("thead", {}, h("tr", {}, h("th", { text: "Ebene" }), h("th", { text: "sichtbar" }), h("th", { text: "gesperrt" }))));
+  table.append(h("thead", {}, h("tr", {}, h("th", { text: "Bauteile" }), h("th", { text: "sichtbar" }), h("th", { text: "gesperrt" }))));
   const tb = h("tbody");
   const row = (id: string, label: string, count: number, vis: boolean, lock: boolean | null, setVis: (v: boolean) => void, setLock: ((v: boolean) => void) | null) => {
     const v = h("input", { type: "checkbox", id: `pl-layer-vis-${id}`, "aria-label": `${label} sichtbar` }) as HTMLInputElement;
@@ -1401,7 +1624,7 @@ function layersSection(): HTMLElement {
       (v) => { editor.commit(`${LAYER_LABEL[l]} ${v ? "sperren" : "entsperren"}`, (p) => { active(p).layers[l].locked = v; }); dropHiddenSelection(); });
   }
   table.append(tb);
-  sec.append(table, h("p", { class: "help", text: "Gesperrte Ebenen bleiben sichtbar, lassen sich aber nicht auswählen oder verschieben. Ausgeblendete Ebenen erscheinen auch nicht in der Legende." }));
+  sec.append(table, h("p", { class: "help", text: "Gesperrte Bauteilgruppen bleiben sichtbar, lassen sich aber nicht auswählen oder verschieben. Ausgeblendete erscheinen auch nicht in der Legende." }));
   return sec;
 }
 
@@ -1568,6 +1791,7 @@ function deleteSelected(): void {
     const pg = active(pr);
     pg.elements = pg.elements.filter((e) => !ids.has(e.id));
     // Leitungen bleiben erhalten, nur die Verbindung zum gelöschten Gerät entfällt
+    for (const e of pg.elements) if ((e.type === "pipe" || e.type === "duct") && e.join && ids.has(e.join.id)) e.join = null;
     for (const e of pg.elements) if (e.type === "pipe") {
       if (e.deviceId && ids.has(e.deviceId)) e.deviceId = null;
       if (e.endDeviceId && ids.has(e.endDeviceId)) e.endDeviceId = null;
@@ -1848,4 +2072,4 @@ loadAutosavePlan().then((pf) => {
 declare global {
   interface Window { __plan?: unknown }
 }
-window.__plan = { editor, canvas, setTool, fitAll };
+window.__plan = { editor, canvas, setTool, fitAll, tools, computeBom, get tool() { return currentTool; } };

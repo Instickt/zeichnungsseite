@@ -10,8 +10,9 @@ export const PIPE_KIND: Record<PipeKind, { label: string; short: string; color: 
   "kaelte-saug": { label: "Kältemittel Saugleitung", short: "KM-S", color: "#1565c0" },
   "kaelte-fluessig": { label: "Kältemittel Flüssigkeitsleitung", short: "KM-F", color: "#6a1b9a" },
   kondensat: { label: "Kondensatleitung", short: "KON", color: "#00838f" },
+  elektro: { label: "Strom- und Kommunikationsleitung", short: "EL", color: "#ef6c00" },
   "heizung-vl": { label: "Heizung Vorlauf", short: "HZ-VL", color: "#c62828" },
-  "heizung-rl": { label: "Heizung Rücklauf", short: "HZ-RL", color: "#ef6c00" },
+  "heizung-rl": { label: "Heizung Rücklauf", short: "HZ-RL", color: "#d84315" },
   "kaltwasser-vl": { label: "Kaltwasser Vorlauf", short: "KW-VL", color: "#0277bd" },
   "kaltwasser-rl": { label: "Kaltwasser Rücklauf", short: "KW-RL", color: "#4fc3f7" },
   trinkwasser: { label: "Trinkwasser", short: "TW", color: "#2e7d32" },
@@ -37,9 +38,14 @@ export const isCableDuct = (e: { type: string; medium?: Medium }): boolean => e.
 export const FITTING_KIND: Record<FittingKind, string> = {
   bogen: "Bogen / Richtungswechsel",
   abzweig: "Abzweig",
-  uebergang: "Übergang / Reduzierung",
+  "t-stueck": "T-Stück",
+  reduzierung: "Reduzierung",
+  erweiterung: "Erweiterung",
+  uebergang: "Übergang",
   gerade: "Gerades Passstück",
 };
+/** Kurzname im Plan */
+export const FITTING_SHORT: Record<FittingKind, string> = { bogen: "Bogen", abzweig: "Abzweig", "t-stueck": "T-Stück", reduzierung: "Reduzierung", erweiterung: "Erweiterung", uebergang: "Übergang", gerade: "Passstück" };
 
 export const DEVICE_KIND: Record<DeviceKind, { label: string; short: string; color: string; condensate: boolean }> = {
   aussengeraet: { label: "Außengerät", short: "AG", color: "#37474f", condensate: false },
