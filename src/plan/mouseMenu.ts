@@ -171,11 +171,11 @@ export function setupMouseMenu(env: MouseMenuEnv) {
     const other = pairOf(e.kind);
     const have = existingCompanions(env.editor.project, id);
     const later = !!e.bundle;
+    // Vorhandene Begleitleitungen sind angehakt und bleiben bedienbar: Haken weg = auf dem ganzen Strang entfernen
     const cb = (cid: string, text: string, on: boolean, k: "second" | "duct" | "cond" | "elec") => {
       const c = h("input", { type: "checkbox", id: cid }) as HTMLInputElement;
       c.checked = have.has(k) || on;
-      c.disabled = have.has(k);
-      return { c, el: h("label", { class: "toggle" + (have.has(k) ? " pl-mm-have" : "") }, c, ` ${text}${have.has(k) ? " (schon vorhanden)" : ""}`) };
+      return { c, el: h("label", { class: "toggle" + (have.has(k) ? " pl-mm-have" : ""), title: have.has(k) ? "Ist schon da. Haken wegnehmen entfernt sie auf allen Ebenen dieses Strangs." : "" }, c, ` ${text}${have.has(k) ? " (vorhanden)" : ""}`) };
     };
     const second = other ? cb("pl-mm-second", `${PIPE_KIND[other].label} gleich mitzeichnen`, !later, "second") : null;
     const duct = cb("pl-mm-duct", "Läuft im Kabelkanal", false, "duct");
@@ -185,12 +185,20 @@ export function setupMouseMenu(env: MouseMenuEnv) {
     const no = h("button", { type: "button", id: "pl-mm-none", text: later ? "Abbrechen" : "Nur diese Leitung" });
     ok.addEventListener("click", () => {
       const on = (x: { c: HTMLInputElement } | null, k: CompKind) => !!x && x.c.checked && !have.has(k);
+      const off = (x: { c: HTMLInputElement } | null, k: CompKind) => !!x && !x.c.checked && have.has(k);
       const pick = { second: on(second, "second"), duct: on(duct, "duct"), cond: on(cond, "cond"), elec: on(elec, "elec") };
-      if (!pick.second && !pick.duct && !pick.cond && !pick.elec) { hide(); return; }
+      const drop = (["second", "duct", "cond", "elec"] as CompKind[]).filter((k) => off({ second, duct, cond, elec }[k], k));
+      const adds = pick.second || pick.duct || pick.cond || pick.elec;
+      if (!adds && !drop.length) { hide(); return; }
       const before = env.editor.page.elements.length;
-      env.editor.commit("Begleitleitungen anlegen", (p) => addCompanions(p, id, other, pick));
-      const n = env.editor.page.elements.length - before;
-      env.toast(`${n} ${n === 1 ? "Begleitleitung" : "Begleitleitungen"} angelegt – auf allen Ebenen dieses Strangs. Alles steht in der Stückliste.`);
+      let removed = 0;
+      env.editor.commit(drop.length && !adds ? "Begleitleitungen entfernen" : "Begleitleitungen ändern", (p) => {
+        if (drop.length) removed = removeCompanions(p, id, other, drop);
+        if (adds) addCompanions(p, id, other, pick);
+      });
+      const n = env.editor.page.elements.length - before + removed;
+      const parts = [n ? `${n} ${n === 1 ? "Begleitleitung" : "Begleitleitungen"} angelegt` : "", removed ? `${removed} entfernt` : ""].filter(Boolean);
+      env.toast(`${parts.join(", ")} – auf allen Ebenen dieses Strangs. Die Stückliste ist angepasst.`);
       hide();
     });
     no.addEventListener("click", hide);
@@ -286,9 +294,11 @@ export function setupMouseMenu(env: MouseMenuEnv) {
     dismissFixed: () => { if (mode === "companions" || mode === "mount") hide(); },
     isOpen: () => !box.hidden,
     companions: (id: string, open = false) => {
-      const e = env.editor.findElement(id);
+      // Begleitleitung (z. B. Strom oder Kabelkanal) angetippt: das Menü gilt für die Hauptleitung ihres Pakets
+      const mid = mainOfBundle(env.editor.project, id) ?? id;
+      const e = env.editor.findElement(mid);
       if (!e || e.type !== "pipe") return;
-      showFixed("companions", id, e.points[e.points.length - 1]);
+      showFixed("companions", mid, e.points[e.points.length - 1]);
       if (open) { pinned = true; box.classList.add("pl-mm-open"); }
     },
     mount: (id: string) => {
@@ -331,6 +341,41 @@ export function existingCompanions(p: PlanProject, id: string): Set<CompKind> {
   return out;
 }
 
+/** Hauptleitung (Spur 0) des Pakets, in dem die Leitung liegt; ohne Paket die Leitung selbst bzw. null. */
+export function mainOfBundle(p: PlanProject, id: string): string | null {
+  const pg = p.pages.find((x) => x.id === p.activePageId)!;
+  const e = pg.elements.find((x) => x.id === id);
+  if (!e || (e.type !== "pipe" && e.type !== "duct")) return null;
+  if (!e.bundle) return e.type === "pipe" ? e.id : null;
+  const main = pg.elements.find((x): x is Pipe => x.type === "pipe" && x.bundle === e.bundle && (x.lane ?? 0) === 0);
+  return main?.id ?? (e.type === "pipe" ? e.id : null);
+}
+
+/** Alle gleichartigen Leitungen, die sich über Ebenen hinweg fortsetzen (Strang). */
+function strandPipes(lines: Line[], start: Pipe): Set<Pipe> {
+  const strand = new Set<Pipe>([start]);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const x of lines) {
+      if (x.type !== "pipe" || x.kind !== start.kind || strand.has(x)) continue;
+      if ([...strand].some((y) => x.join?.id === y.id || y.join?.id === x.id)) { strand.add(x); grew = true; }
+    }
+  }
+  return strand;
+}
+
+/** Begleitleitungen einer Art auf dem ganzen Strang entfernen. Gibt die Anzahl entfernter Leitungen zurück. */
+export function removeCompanions(p: PlanProject, id: string, other: PipeKind | null, kinds: CompKind[]): number {
+  const pg = p.pages.find((x) => x.id === p.activePageId)!;
+  const start = pg.elements.find((x) => x.id === id);
+  if (!start || start.type !== "pipe") return 0;
+  const lines = pg.elements.filter((x): x is Line => x.type === "pipe" || x.type === "duct");
+  const bundles = new Set([...strandPipes(lines, start)].map((x) => x.bundle).filter((b): b is string => !!b));
+  const gone = new Set(lines.filter((x) => x.bundle && bundles.has(x.bundle) && kinds.includes(compKindOf(x, start, other) as CompKind) && x.id !== start.id).map((x) => x.id));
+  pg.elements = pg.elements.filter((x) => !gone.has(x.id));
+  return gone.size;
+}
+
 /**
  * Begleitleitungen anlegen – auch nachträglich und für den ganzen Strang über alle Ebenen: Jede Teilstrecke
  * bekommt die fehlenden Begleitleitungen; auf Fortsetzungen hängen sie an der passenden Begleitleitung darunter
@@ -341,15 +386,8 @@ export function addCompanions(p: PlanProject, id: string, other: PipeKind | null
   const start = pg.elements.find((x) => x.id === id);
   if (!start || start.type !== "pipe") return;
   const lines = pg.elements.filter((x): x is Line => x.type === "pipe" || x.type === "duct");
-  // Strang: alle gleichartigen Kältemittelleitungen, die sich über join gegenseitig fortsetzen
-  const strand = new Set<Pipe>([start]);
-  for (let grew = true; grew; ) {
-    grew = false;
-    for (const x of lines) {
-      if (x.type !== "pipe" || x.kind !== start.kind || strand.has(x)) continue;
-      if ([...strand].some((y) => x.join?.id === y.id || y.join?.id === x.id)) { strand.add(x); grew = true; }
-    }
-  }
+  // Strang: alle gleichartigen Leitungen, die sich über join gegenseitig fortsetzen
+  const strand = strandPipes(lines, start);
   const want = (Object.keys(pick) as CompKind[]).filter((k) => pick[k]);
   /** Begleitleitung je Teilstrecke und Art (vorhanden oder neu) */
   const comp = new Map<string, Map<CompKind, Line>>();

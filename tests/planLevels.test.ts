@@ -4,7 +4,7 @@ import { makeDevice, makeDuct, makeFitting, makePipe } from "../src/plan/element
 import { addLevel, freePorts, levelsOf, looseEnds, removeLevel, riserOf, strandLength, levelView, formatHeight } from "../src/plan/levels";
 import { computeBom } from "../src/plan/bom";
 import { parsePlan, serializePlan } from "../src/plan/storage";
-import { addCompanions, existingCompanions, pairOf } from "../src/plan/mouseMenu";
+import { addCompanions, existingCompanions, mainOfBundle, pairOf, removeCompanions } from "../src/plan/mouseMenu";
 
 function twoLevels() {
   const p = emptyPlanProject();
@@ -163,6 +163,17 @@ describe("Ebenen der Leitungsplanung", () => {
     expect(page.elements.filter((e) => e.type === "pipe" && e.kind === "kondensat")).toHaveLength(2);
     expect(page.elements.filter((e) => e.type === "duct" && e.medium === "kabel")).toHaveLength(2);
     expect(computeBom(p).find((r) => r.text === "Kondensatleitung")?.qty).toBeCloseTo(22.6, 6);
+  });
+
+  it("findet zur angetippten Begleitleitung die Hauptleitung und entfernt abgewählte Begleitleitungen auf dem ganzen Strang", () => {
+    const { p, page, a, b } = twoLevels();
+    addCompanions(p, a.id, "kaelte-fluessig", { second: false, duct: true, cond: true, elec: true });
+    const elec = page.elements.find((e) => e.type === "pipe" && e.kind === "elektro" && e.level !== b.level)!;
+    expect(mainOfBundle(p, elec.id)).toBe(a.id);
+    expect(removeCompanions(p, a.id, "kaelte-fluessig", ["cond"])).toBe(2);
+    expect(page.elements.filter((e) => e.type === "pipe" && e.kind === "kondensat")).toHaveLength(0);
+    expect(page.elements.filter((e) => e.type === "pipe" && e.kind === "elektro")).toHaveLength(2);
+    expect(page.elements.filter((e) => e.type === "pipe" && e.kind === "kaelte-saug")).toHaveLength(2);
   });
 
   it("fragt bei jeder Leitung nach Begleitleitungen: Heizung Vorlauf bekommt den Rücklauf, Trinkwasser keine zweite Leitung", () => {

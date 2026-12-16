@@ -432,11 +432,19 @@ class PolylineTool implements PlanTool {
       const pts = atStart ? [...this.pts].reverse() : [...this.pts];
       if (pts.length >= 2 && JSON.stringify(pts) !== JSON.stringify(ext.points)) {
         const id = ext.id;
-        editor.commit(ext.type === "pipe" ? "Rohrleitung erweitern" : "Kanal erweitern", (pr) => {
-          const el = active(pr).elements.find((x) => x.id === id);
+        const before = JSON.stringify(ext.points);
+        const bundle = ext.bundle;
+        editor.commit(bundle ? "Leitungspaket erweitern" : ext.type === "pipe" ? "Rohrleitung erweitern" : "Kanal erweitern", (pr) => {
+          const els = active(pr).elements;
+          const el = els.find((x) => x.id === id);
           if (!el || (el.type !== "pipe" && el.type !== "duct")) return;
           el.points = pts;
           if (el.type === "pipe" && endId) { if (atStart) el.deviceId = endId; else el.endDeviceId = endId; }
+          // Leitungspaket: alle Leitungen derselben Bahn laufen mit
+          if (bundle) for (const o of els) {
+            if (o.id === id || (o.type !== "pipe" && o.type !== "duct") || o.bundle !== bundle) continue;
+            if (JSON.stringify(o.points) === before) o.points = pts.map((q) => ({ ...q }));
+          }
         });
       }
       this.reset();
@@ -848,6 +856,11 @@ function updateFloats(): void {
       const ext = h("button", { type: "button", id: "pl-fe-ext", class: "primary", text: "Erweitern", title: "Leitung am näheren Ende weiterzeichnen" });
       ext.addEventListener("click", () => extendSelected());
       floatEdit.append(ext);
+      if (e.type === "pipe" || e.bundle) {
+        const comp = h("button", { type: "button", id: "pl-fe-comp", class: "pl-fe-comp", text: "Was läuft mit?", title: "Begleitleitungen (Kabelkanal, Kondensat, Strom, zweite Leitung) ergänzen oder entfernen" });
+        comp.addEventListener("click", () => mouseMenu.companions(e.id, true));
+        floatEdit.append(comp);
+      }
     }
   }
   const hs = handlesOf(e);

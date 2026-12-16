@@ -146,8 +146,8 @@ function lengthInfo(env: PropsEnv, e: Pipe | Duct): HTMLElement {
   if (r) lines.push(h("p", { class: "pl-ok", id: "el-riser", text: `Setzt eine Leitung von ${r.fromLevel.name} fort: senkrechtes Stück ${formatPlanLength(r.length, env.page, env.unit)} – zählt zur Länge${e.type === "duct" && e.medium !== "kabel" ? ", dazu 2 Bögen 90° in der Stückliste" : ""}.` }));
   if (hasLevels(env.page) && strandOf(env.page, e).length > 1) lines.push(h("p", { class: "help", id: "el-strand", text: `Ganzer Strang über alle Ebenen: ${formatPlanLength(strandLength(env.page, e), env.page, env.unit)} (inkl. senkrechter Stücke).` }));
   if (e.bundle) lines.push(h("p", { class: "help", text: "Liegt mit Begleitleitungen auf derselben Bahn (Kabelkanal, Kondensat, Strom …). Jede Leitung ist einzeln änderbar." }));
-  if (e.type === "pipe" && env.onCompanions) {
-    const b = h("button", { type: "button", id: "el-companions", text: e.bundle ? "Begleitleitungen ergänzen …" : "Was läuft mit? Begleitleitungen ergänzen …" });
+  if ((e.type === "pipe" || e.bundle) && env.onCompanions) {
+    const b = h("button", { type: "button", id: "el-companions", class: "primary pl-comp-btn", text: e.bundle ? "Was läuft mit? Begleitleitungen ändern …" : "Was läuft mit? Begleitleitungen ergänzen …" });
     b.addEventListener("click", () => env.onCompanions!(e.id));
     lines.push(h("div", { class: "edge-actions" }, b), h("p", { class: "help", text: "Ergänzt Kabelkanal, Kondensat-, Strom- oder die zweite Leitung (z. B. Rücklauf) nachträglich – auf allen Ebenen dieses Strangs." }));
   }

@@ -132,7 +132,7 @@ await page.evaluate((id) => window.__plan.editor.select(id), saug1.id);
 await page.click("#el-companions");
 await page.waitForSelector("#pl-mm-apply");
 R.check("Beim zweiten Mal: Überschrift „Begleitleitungen ergänzen“", (await page.textContent("#pl-mm")).includes("Begleitleitungen ergänzen"));
-R.check("Vorhandene Begleitleitungen sind angehakt und gesperrt „(schon vorhanden)“", await page.isChecked("#pl-mm-cond") && await page.isDisabled("#pl-mm-cond") && await page.isDisabled("#pl-mm-duct") && (await page.textContent("#pl-mm")).includes("schon vorhanden"));
+R.check("Vorhandene Begleitleitungen sind angehakt und bleiben bedienbar „(vorhanden)“", await page.isChecked("#pl-mm-cond") && await page.isEnabled("#pl-mm-cond") && await page.isEnabled("#pl-mm-duct") && (await page.textContent("#pl-mm")).includes("(vorhanden)"));
 await page.check("#pl-mm-second"); await page.check("#pl-mm-elec");
 await shot("begleit-03-schon-vorhanden");
 await page.click("#pl-mm-apply");
@@ -143,6 +143,42 @@ R.check("Zweiter Durchgang: Flüssigkeitsleitung und Strom dazu, nichts doppelt"
 await page.keyboard.press("Control+z");
 R.check("Rückgängig nimmt den zweiten Durchgang in einem Schritt zurück", (await pg()).elements.length === 6);
 await page.keyboard.press("Control+y");
+
+// ---------- Begleitleitung (Strom) angetippt: alles bleibt bedienbar ----------
+const elec1 = (await pg()).elements.find((e) => e.kind === "elektro" && lv(e) === lvl1);
+await page.evaluate((id) => window.__plan.editor.select(id), elec1.id);
+await page.waitForSelector("#pl-fe-comp");
+R.check("Angetippte Strom-Leitung: orangefarbener Knopf „Was läuft mit?“ direkt am Element", (await page.textContent("#pl-fe-comp")).includes("Was läuft mit") && await page.evaluate(() => getComputedStyle(document.querySelector("#pl-fe-comp")).backgroundColor) === "rgb(245, 124, 0)");
+R.check("Rechts ebenfalls der Knopf „Was läuft mit?“ (auch bei Begleitleitungen)", await page.isVisible("#el-companions"));
+await shot("paket-01-strom-angetippt");
+await page.click("#pl-fe-comp");
+await page.waitForSelector("#pl-mm-apply");
+const enabled = await page.evaluate(() => [...document.querySelectorAll("#pl-mm input[type=checkbox]")].map((c) => [c.id, c.disabled]));
+R.check("Menü gilt fürs ganze Paket: alle Haken bedienbar, keiner ausgegraut", enabled.length >= 4 && enabled.every(([, d]) => !d), JSON.stringify(enabled));
+await shot("paket-02-alles-bedienbar");
+await page.uncheck("#pl-mm-cond");
+await page.click("#pl-mm-apply");
+R.check("Haken weg bei Kondensat: auf beiden Ebenen entfernt", (await pg()).elements.filter((e) => e.kind === "kondensat").length === 0 && (await pg()).elements.length === 8);
+R.check("Meldung nennt das Entfernen", (await page.textContent("#toast")).includes("entfernt"));
+await page.keyboard.press("Control+z");
+R.check("Rückgängig holt das Kondensat zurück", (await pg()).elements.filter((e) => e.kind === "kondensat").length === 2);
+
+// ---------- Paket weiterzeichnen: alle Leitungen laufen mit ----------
+let q = await pg();
+const main1 = q.elements.find((e) => e.id === saug1.id);
+const pack = q.elements.filter((e) => e.bundle === main1.bundle);
+await page.evaluate((id) => window.__plan.editor.select(id), main1.id);
+await page.waitForSelector("#pl-fe-ext");
+await page.click("#pl-fe-ext");
+await clickPx(1250, 700); // Strang endet bei (1500, 700): nach links weiter
+await page.click("#pl-poly-done");
+await page.waitForTimeout(200);
+q = await pg();
+const pack2 = q.elements.filter((e) => e.bundle === main1.bundle);
+R.check("Erweitern einer Paketleitung verlängert das ganze Paket", pack2.length === pack.length && pack2.every((e) => e.points.length === main1.points.length + 1 && JSON.stringify(e.points) === JSON.stringify(pack2[0].points)), JSON.stringify(pack2.map((e) => e.points.length)));
+await shot("paket-03-weitergezeichnet");
+await page.keyboard.press("Control+z");
+R.check("Rückgängig nimmt das Paket-Erweitern in einem Schritt zurück", (await pg()).elements.filter((e) => e.bundle === main1.bundle).every((e) => e.points.length === main1.points.length));
 await page.click("#pl-stack-level-1");
 await page.waitForTimeout(200);
 await shot("begleit-04-ebene2");
