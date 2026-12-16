@@ -101,7 +101,7 @@ export class AsmViewer {
     el.addEventListener("pointerup", (e) => this.pointerUp(e));
     el.addEventListener("pointerleave", () => { if (!this.drag) this.setHover(null); });
     el.addEventListener("contextmenu", (e) => e.preventDefault());
-    const loop = () => { if (this.needs) { this.needs = false; this.renderer.render(this.scene, this.camera); } requestAnimationFrame(loop); };
+    const loop = () => { if (this.needs) { this.needs = false; this.renderer.render(this.scene, this.camera); this.placeMeasureLabel(); } requestAnimationFrame(loop); };
     requestAnimationFrame(loop);
   }
   request(): void { this.needs = true; }
@@ -146,6 +146,35 @@ export class AsmViewer {
     this.applyAxes(pv);
     this.setPose(id, pose);
   }
+  /* ---------- Messen: Maßlinie mit Wert ---------- */
+  private measureObj: THREE.Group | null = null;
+  private measureLabel: HTMLElement | null = null;
+  private measureMid: V3 | null = null;
+  setMeasure(m: { a: V3; b: V3; text: string } | null): void {
+    if (this.measureObj) { this.scene.remove(this.measureObj); this.measureObj.traverse((o) => disposeObj(o)); this.measureObj = null; }
+    this.measureLabel?.remove(); this.measureLabel = null; this.measureMid = null;
+    if (m) {
+      const g = new THREE.Group();
+      const geo = new LineSegmentsGeometry(); geo.setPositions([...m.a, ...m.b]);
+      const l = new LineSegments2(geo, this.lineMat("#ffd54a", 2.5)); l.renderOrder = 7; g.add(l);
+      const pg = new THREE.BufferGeometry(); pg.setAttribute("position", new THREE.Float32BufferAttribute([...m.a, ...m.b], 3));
+      const pts = new THREE.Points(pg, new THREE.PointsMaterial({ color: 0xffd54a, size: 9, sizeAttenuation: false, depthTest: false }));
+      pts.renderOrder = 7; g.add(pts);
+      this.scene.add(g); this.measureObj = g;
+      const lab = document.createElement("div"); lab.className = "asm-measure-label"; lab.id = "asm-measure-label"; lab.textContent = m.text;
+      this.host.append(lab); this.measureLabel = lab;
+      this.measureMid = [(m.a[0] + m.b[0]) / 2, (m.a[1] + m.b[1]) / 2, (m.a[2] + m.b[2]) / 2];
+    }
+    this.request();
+  }
+  private placeMeasureLabel(): void {
+    if (!this.measureLabel || !this.measureMid) return;
+    const r = this.renderer.domElement.getBoundingClientRect(), hr = this.host.getBoundingClientRect();
+    const s = this.screenOf(this.measureMid);
+    this.measureLabel.style.left = `${s.x - hr.left}px`; this.measureLabel.style.top = `${s.y - hr.top}px`;
+    this.measureLabel.hidden = s.x < r.left || s.x > r.right || s.y < r.top || s.y > r.bottom;
+  }
+
   /** Mittellinien einblenden (gestrichelt, immer sichtbar) – sie lassen sich dann direkt antippen */
   axesOn = false;
   showAxes(on: boolean): void {

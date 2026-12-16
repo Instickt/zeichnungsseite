@@ -164,3 +164,13 @@ body.bkb .bkb-bar button.rb.asm-load-cta:hover { background: linear-gradient(135
 body.bkb .bkb-bar button.rb.asm-load-cta:focus:not(:focus-visible) { outline: none; }
 @keyframes asmCta { 0% { box-shadow: 0 0 0 0 rgba(245,124,0,.55); } 70% { box-shadow: 0 0 0 10px rgba(245,124,0,0); } 100% { box-shadow: 0 0 0 0 rgba(245,124,0,0); } }
 @media (prefers-reduced-motion: reduce) { body.bkb .bkb-bar button.rb.asm-load-cta { animation: none; } }
+
+/* Messen */
+.asm-measure-label { position: absolute; transform: translate(-50%, -130%); z-index: 3; pointer-events: none; padding: .15rem .5rem; border-radius: 6px; background: #ffd54a; color: #1d1f23; font: 700 .8rem system-ui, sans-serif; box-shadow: 0 2px 8px rgba(0,0,0,.4); white-space: nowrap; }
+.asm-measure-item, .asm-measure-pair { margin: .5rem 0; padding: .5rem .6rem; border: 1px solid #353b44; border-radius: 8px; background: #22272d; }
+.asm-measure-pair { border-color: #ffd54a; }
+.asm-measure-item h3, .asm-measure-pair h3 { margin: 0 0 .35rem; font-size: .85rem; display: flex; align-items: center; gap: .3rem; }
+.asm-measure-item dl, .asm-measure-pair dl { display: grid; grid-template-columns: auto 1fr; gap: .15rem .6rem; margin: 0; font-size: .8rem; }
+.asm-measure-item dt, .asm-measure-pair dt { color: #9aa4b0; }
+.asm-measure-item dd, .asm-measure-pair dd { margin: 0; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.asm-mdot { display: inline-block; width: .65rem; height: .65rem; border-radius: 50%; }

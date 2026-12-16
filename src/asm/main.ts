@@ -21,6 +21,7 @@ import { allowedTypes, angleBetween, freedoms, movingPartFor, refLabel, snapPose
 import { findJoints, placements, stdFaces, worldHoles, type Joint } from "./holes";
 import { DATA, KIND_INFO, LENGTHS, SIZES, classifyHole, stdKey, stdName, stdNorm, type Size, type StdKind, type StdSpec } from "./normteile";
 import type { PartGeom } from "./topo";
+import { measure } from "./measure";
 import { writeSTL } from "../cad/mesh";
 import { QI, cross, fmt, len, sub, tdir, type Pose, type Q, type V3 } from "./vec";
 
@@ -39,6 +40,9 @@ const geoms = new Map<string, PartGeom>();
 const client = new AsmClient();
 let picks: Ref[] = [];
 let pendingType: CType | null = null;
+/** Messen: an/aus und die (höchstens zwei) angetippten Elemente */
+let measureOn = false;
+let mPicks: Ref[] = [];
 let selPart: string | null = null;
 let selCon: string | null = null;
 let hoverCon: string | null = null;
@@ -210,6 +214,11 @@ function updateMarks(): void {
   if (sc && !failed.has(sc.id)) m.push({ ref: sc.a, color: "#7ee2a0" }, { ref: sc.b, color: "#7ee2a0" });
   if (picks[0]) m.push({ ref: picks[0], color: "#f57c00" });
   if (picks[1]) m.push({ ref: picks[1], color: "#5aa6ff" });
+  if (measureOn) {
+    if (mPicks[0]) m.push({ ref: mPicks[0], color: "#f57c00" });
+    if (mPicks[1]) m.push({ ref: mPicks[1], color: "#5aa6ff" });
+  }
+  viewer.setMeasure(measureOn && mPicks.length === 2 ? measure(ctx(), mPicks).line : null);
   viewer.partTint.clear();
   if (selPart && !picks.length) viewer.partTint.set(selPart, "#5aa6ff");
   for (const c of collisions ?? []) if (!c.expected) { viewer.partTint.set(c.a, "#ff5b4f"); viewer.partTint.set(c.b, "#ff5b4f"); }
@@ -231,7 +240,30 @@ function suits(type: CType, ref: Ref): boolean {
     case "winkel": return k === "face:plane" || k === "edge:line" || k === "face:cyl" || k === "edge:circle";
   }
 }
+function setMeasureMode(on: boolean): void {
+  measureOn = on; mPicks = [];
+  if (on) { if (pendingType) setPending(null); picks = []; selCon = null; selPart = null; toast("Messen: Fläche, Kante, Bohrung oder Kreis antippen – zwei Elemente zeigen Abstand und Winkel. Esc oder M beendet."); }
+  $("asm-measure").setAttribute("aria-pressed", String(on));
+  updateMarks(); render();
+}
+function measureSection(): HTMLElement {
+  const s = h("section", { class: "panel-section", id: "asm-measure-props" }, h("h2", {}, icon("measure", 16), document.createTextNode(" Messen")));
+  s.append(h("p", { class: "help", text: "Ebene Fläche, Bohrung, Zylinder, Kreis- oder gerade Kante antippen. Ein Element zeigt seine Werte, zwei Elemente zusätzlich Abstand und Winkel – auch über verschiedene Teile. Ein drittes Element beginnt eine neue Messung." }));
+  if (!mPicks.length) { s.append(h("p", { class: "help", id: "asm-measure-empty", text: "Noch nichts gewählt." })); return s; }
+  const r = measure(ctx(), mPicks);
+  r.items.forEach((it, i) => {
+    const part = partById(mPicks[i].part);
+    s.append(h("div", { class: "asm-measure-item", "data-testid": `asm-measure-item-${i}` },
+      h("h3", {}, h("span", { class: "asm-mdot", style: `background:${i ? "#5aa6ff" : "#f57c00"}` }), document.createTextNode(` ${i + 1}. ${it.title}${part ? " – " + part.name : ""}`)),
+      h("dl", {}, ...it.lines.flatMap(([k, v]) => [h("dt", { text: k }), h("dd", { text: v })]))));
+  });
+  if (r.pair.length) s.append(h("div", { class: "asm-measure-pair", id: "asm-measure-pair" }, h("h3", { text: "Zwischen 1 und 2" }), h("dl", {}, ...r.pair.flatMap(([k, v]) => [h("dt", { text: k }), h("dd", { text: v })]))));
+  const c = h("button", { type: "button", id: "asm-measure-clear", text: "Neu messen" }); c.addEventListener("click", () => { mPicks = []; updateMarks(); render(); });
+  s.append(h("div", { class: "asm-btns" }, c));
+  return s;
+}
 function setPending(t: CType | null): void {
+  if (t && measureOn) setMeasureMode(false);
   pendingType = t;
   viewer.filter = t ? (ref) => suits(t, ref) : null;
   viewer.showAxes(t === "konzentrisch");
@@ -288,6 +320,15 @@ function setFixed(id: string, on: boolean): void {
 /* ---------- Klicks in der Ansicht ---------- */
 viewer.onClick = (ref, part, ev) => {
   collisionsSeen();
+  if (measureOn) {
+    if (ref) {
+      const i = mPicks.findIndex((r) => sameRef(r, ref));
+      if (i >= 0) mPicks.splice(i, 1);
+      else { if (mPicks.length >= 2) mPicks = []; mPicks.push(ref); }
+    }
+    updateMarks(); render();
+    return;
+  }
   if (ref) {
     if (picks.length === 1 && sameRef(picks[0], ref)) picks = [];
     else if (picks.length === 1 && picks[0].part === ref.part && !ev.shiftKey) picks = [ref]; // gleiches Teil: neu beginnen
@@ -391,6 +432,7 @@ function renderTree(): void {
 
 function guideStep(): string {
   if (!doc.parts.length) return "load";
+  if (measureOn) return "measure";
   if (doc.parts.length === 1) return "fixed";
   if (!doc.constraints.length) return "mate";
   if (problems.some((p) => p.role === "culprit")) return "error";
@@ -442,7 +484,8 @@ function renderPanel(): void {
     panel.append(s);
   }
   panel.append(guide());
-  if (picks.length) panel.append(pickSection());
+  if (measureOn) panel.append(measureSection());
+  else if (picks.length) panel.append(pickSection());
   else if (selCon) { const c = doc.constraints.find((x) => x.id === selCon); if (c) panel.append(conSection(c)); }
   else if (selPart) { const p = partById(selPart); if (p) panel.append(partSection(p)); }
   else panel.append(overviewSection());
@@ -453,7 +496,12 @@ function renderPanel(): void {
   const conKey = selCon && !culprits.length ? selCon : "";
   if (conKey && conKey !== lastConShown) { const sec = document.getElementById("asm-con-props"); if (sec) panel.scrollTop += sec.getBoundingClientRect().top - panel.getBoundingClientRect().top - 6; }
   lastConShown = conKey;
+  // Messen: Ergebnis nach oben holen, sobald sich die Auswahl ändert
+  const mKey = measureOn ? "m" + mPicks.map((r) => `${r.part}:${r.kind}:${r.id}`).join() : "";
+  if (mKey && mKey !== lastMeasureShown) { const sec = document.getElementById("asm-measure-props"); if (sec) panel.scrollTop += sec.getBoundingClientRect().top - panel.getBoundingClientRect().top - 6; }
+  lastMeasureShown = mKey;
 }
+let lastMeasureShown = "";
 /** Während in einem Eingabefeld getippt wird, nur die Anzeige-Texte erneuern. */
 function refreshPanelSoft(): void { /* Felder bleiben stehen, Baum und Ansicht sind aktuell */ }
 
@@ -1024,6 +1072,7 @@ $("asm-auto-dialog").addEventListener("close", () => {
   void insertScrews(sel, ($("asm-auto-kind") as HTMLSelectElement).value as StdKind, ($("asm-auto-washers") as HTMLInputElement).checked);
 });
 $("asm-collide").addEventListener("click", () => void checkCollisions());
+$("asm-measure").addEventListener("click", (e) => { (e.currentTarget as HTMLElement).blur(); setMeasureMode(!measureOn); });
 $("asm-bom").addEventListener("click", openBom);
 $("asm-bom-csv").addEventListener("click", () => void exportAs("csv"));
 $("asm-export").addEventListener("click", () => ($("asm-export-dialog") as HTMLDialogElement).showModal());
@@ -1053,6 +1102,8 @@ window.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); undo(); return; }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") { e.preventDefault(); redo(); return; }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); void exportAs("json"); return; }
+  if (e.key === "Escape" && measureOn) { setMeasureMode(false); return; }
+  if (e.key.toLowerCase() === "m" && !e.ctrlKey && !e.metaKey && !e.altKey) { setMeasureMode(!measureOn); return; }
   if (e.key === "Escape") { picks = []; selCon = null; selPart = null; if (pendingType) setPending(null); updateMarks(); render(); return; }
   if (e.key === "Delete") { if (selCon) deleteConstraint(selCon); else if (selPart) deletePart(selPart); return; }
   if (e.key === "0") viewer.fit();
@@ -1068,7 +1119,7 @@ idbGet().then(async (s) => {
 /* ---------- Test-Zugang (nur Lesen und Bedienen wie per Maus) ---------- */
 (window as unknown as { __asm: unknown }).__asm = {
   get doc() { return doc; }, get picks() { return picks; }, get problems() { return problems; }, get failed() { return [...failed]; }, get dof() { return Object.fromEntries(dof); },
-  get collisions() { return collisions; }, get undoDepth() { return undoStack.length; }, get busy() { return busyCount > 0 || client.busy; },
+  get collisions() { return collisions; }, get measureOn() { return measureOn; }, get mPicks() { return mPicks; }, measure: (refs: Ref[]) => measure(ctx(), refs), get undoDepth() { return undoStack.length; }, get busy() { return busyCount > 0 || client.busy; },
   geom: (k: string) => geoms.get(k), viewer, loadDemo, addConstraint, insertStd, openAuto, checkCollisions, exportAs, bomRows, bomCsv,
   pick: (ref: Ref) => viewer.onClick(ref, ref.part, new PointerEvent("pointerup")),
   clear: () => { picks = []; selPart = null; selCon = null; updateMarks(); render(); },

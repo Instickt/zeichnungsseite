@@ -40,6 +40,17 @@ function sMove(): string {
     ${cur("80 86;80 86;140 86;140 86;80 86", "0;.2;.55;.75;1")}
     ${txt(150, 40, "gleitet nur dort,", 9, "#d7dde4")}${txt(150, 51, "wo es noch frei ist", 9, "#d7dde4")}`, "Teile bewegen und drehen", BG);
 }
+function sMeasure(): string {
+  const hole = (x: number, y: number, at: number, c: string) => `<ellipse cx="${x}" cy="${y}" rx="8" ry="4" fill="#2a3038" stroke="#15181c"/><ellipse cx="${x}" cy="${y}" rx="8" ry="4" fill="${c}" opacity="0">${anim("opacity", "0;0;.95;.95;0", `0;${at};${at + 0.03};.92;1`)}</ellipse>`;
+  return svgFrame(`
+    ${plate(30, 92, 180, 18)}
+    ${hole(62, 86, 0.2, "#f57c00")}${hole(172, 86, 0.42, "#5aa6ff")}
+    ${ripple(62, 86, 0.2)}${ripple(172, 86, 0.42, "#5aa6ff")}
+    <g opacity="0">${anim("opacity", "0;0;1;1;0", "0;.5;.55;.92;1")}<path d="M62 86 L172 86" stroke="#ffd54a" stroke-width="2.5"/><circle cx="62" cy="86" r="2.5" fill="#ffd54a"/><circle cx="172" cy="86" r="2.5" fill="#ffd54a"/>
+      <rect x="92" y="62" width="50" height="17" rx="5" fill="#ffd54a"/>${txt(99, 74, "120 mm", 10, "#1d1f23", 700)}</g>
+    ${cur("120 40;62 86;62 86;172 86;172 86;220 40", "0;.18;.24;.4;.5;1")}
+    <g opacity="0">${anim("opacity", "0;0;1;1;0", "0;.55;.6;.92;1")}${txt(30, 30, "Achsabstand 120 mm", 9, "#ffd54a", 600)}${txt(30, 42, "Ø 9 mm · Winkel · Abstand", 9, "#d7dde4")}</g>`, "Messen", BG);
+}
 function sScrews(): string {
   const screw = (x: number, at: number) => `<g opacity="0">${anim("opacity", `0;0;1;1`, `0;${at};${at + 0.05};1`)}${move(`0 -40;0 -40;0 0;0 0`, `0;${at};${at + 0.12};1`)}<rect x="${x - 9}" y="52" width="18" height="10" rx="2" fill="#c9ced4"/><rect x="${x - 4}" y="62" width="8" height="42" fill="#aeb5bd"/></g>`;
   return svgFrame(`
@@ -73,5 +84,6 @@ export const STEPS_ASM: HelpStep[] = [
   { id: "error", title: "Fehler verstehen", text: "Widersprechen sich Abhängigkeiten, wird die Abhängigkeit rot, die nicht mehr passt, und die beteiligten orange. Oben steht klar, woran es liegt – z. B. unterschiedliche Lochabstände.", why: "Sinnlose oder doppelte Abhängigkeiten werden so sofort sichtbar.", important: "Die übrigen Abhängigkeiten bleiben erfüllt. Rote Abhängigkeit löschen, unterdrücken oder den Abstand ändern.", svg: sError },
   { id: "move", title: "Teile bewegen und drehen", text: "Ein bewegliches Teil mit der linken Maustaste ziehen. Oben unter „Ziehen“ zwischen Verschieben und Drehen wählen. Das Teil bewegt sich nur so, wie es die Abhängigkeiten erlauben.", why: "So prüfst du, ob Gelenke, Schlitten oder Klappen sich richtig bewegen.", important: "Ansicht drehen: Mausrad gedrückt halten (auch mit Strg). Links im Baum steht bei jedem Teil, wie viele Freiheitsgrade noch offen sind.", svg: sMove },
   { id: "screws", title: "Schrauben automatisch setzen", text: "„Schrauben automatisch“ sucht Bohrungen, die über mehrere Teile genau fluchten, erkennt die Größe (Durchgangsloch oder Kernloch) und schlägt Schraube, Scheiben und Mutter mit passender Länge vor. Du bestätigst, was eingesetzt wird.", why: "Spart das Heraussuchen von Normteilen und das Anlegen vieler Abhängigkeiten.", important: "Die Länge wird nach einer offen angezeigten Faustregel bestimmt. Passt eine Bohrung zu keiner Norm-Größe, wird dort nichts gesetzt.", svg: sScrews },
+  { id: "measure", title: "Messen", text: "Oben „Messen“ (oder Taste M) drücken, dann Flächen, Kanten, Bohrungen oder Kreise antippen – auch an verschiedenen Teilen. Ein Element zeigt Ø, Länge oder Fläche, zwei Elemente zusätzlich Abstand, Achsabstand und Winkel. Im Bild erscheint eine Maßlinie mit dem Wert.", why: "So prüfst du Abstände und Lochbilder in der fertigen Baugruppe, ohne etwas zu verändern.", important: "Gemessen wird an der genauen Form aus dem CAD-Kern. Esc oder M beendet das Messen. Messen ändert keine Abhängigkeit.", svg: sMeasure },
   { id: "out", title: "Stückliste und Export", text: "„Stückliste“ zählt Teile und Normteile (auch als CSV). „Export“ speichert die ganze Baugruppe als STEP mit Farben, als Bild oder als Datei zum Weiterarbeiten.", why: "Damit geht die Baugruppe direkt an Einkauf, Fertigung oder Kunden.", important: "Kollisionsprüfung und Explosionsansicht helfen vor dem Export, Fehler zu finden.", svg: sOut },
 ];

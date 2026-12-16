@@ -16,6 +16,16 @@ export interface NewsItem {
 export const NEWS: NewsItem[] = [
   {
     date: "2026-12-16",
+    area: "Baugruppen",
+    title: "Messen in der Baugruppe",
+    text: "Neuer Knopf „Messen“: Flächen, Kanten, Bohrungen oder Kreise antippen – auch über verschiedene Teile. Angezeigt werden Ø, Länge, Abstand der Flächen, Achsabstand von Bohrungen, Mittelpunkt zu Mittelpunkt und Winkel, dazu eine Maßlinie mit Wert im Bild.",
+    image: "./news/baugruppe-messen.webp",
+    imageAlt: "Baugruppe mit gelber Maßlinie 120 mm zwischen zwei Bohrungen der Grundplatte",
+    href: "./baugruppe.html",
+    linkText: "Zu den Baugruppen",
+  },
+  {
+    date: "2026-12-16",
     area: "3D-CAD",
     title: "Fremde Dateien öffnen: STEP, STL und DXF",
     text: "Teile aus anderen CAD-Programmen weiterbearbeiten: STEP- oder STL-Datei im 3D-CAD öffnen und direkt Bohrungen, Skizzen, Radien oder Fasen ergänzen. DXF-Zeichnungen öffnen sich im 2D als bearbeitbare Platte – Konturen, Eckenradien, Bohrungen, Langlöcher und Mittellinien werden übernommen. Alles wird nur im Browser gelesen.",
