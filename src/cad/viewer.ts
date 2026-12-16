@@ -195,9 +195,13 @@ export class Viewer3D {
     this.render();
   }
 
+  /** Zusätzlicher Bereich, der beim Einpassen mit sichtbar sein soll (z. B. Grundskizze ohne Körper) */
+  extraBounds: THREE.Box3 | null = null;
+  setExtraBounds(b: [[number, number, number], [number, number, number]] | null): void { this.extraBounds = b ? new THREE.Box3(new THREE.Vector3(...b[0]), new THREE.Vector3(...b[1])) : null; }
   bounds(): THREE.Box3 | null {
-    if (!this.meshObj) return null;
-    return new THREE.Box3().setFromObject(this.meshObj);
+    const b = this.meshObj ? new THREE.Box3().setFromObject(this.meshObj) : null;
+    if (this.extraBounds) return b ? b.union(this.extraBounds) : this.extraBounds.clone();
+    return b;
   }
 
   setMode(m: DisplayMode): void { this.mode = m; this.applyMode(); this.render(); }

@@ -33,13 +33,13 @@ await page.waitForSelector("#w3-create");
 await idle();
 R.check("3D-CAD: „Neues 3D-Teil“ mit leerer Grundskizze, nichts aus der 2D-Zeichnung übernommen",
   (await page.textContent("#w3-props")).includes("Neues 3D-Teil") && (await model()) === null && (await page.locator("#w3-sk0-x").count()) === 0);
-R.check("Grundebene mit Raster sichtbar, Rechteck-Werkzeug aktiv", await page.isVisible("#w3-sksvg") && (await page.locator("#w3-sksvg .w3-skgrid").count()) > 0 && (await page.getAttribute("#w3-sk-rect", "aria-pressed")) === "true");
-await page.click("#w3-create");
+R.check("Grundebene mit Raster direkt in der 3D-Ansicht, Rechteck-Werkzeug aktiv", await page.isVisible("#w3-view #w3-sksvg") && (await page.locator("#w3-sksvg .w3-skgrid-part").count()) > 0 && (await page.getAttribute("#w3-sk-rect", "aria-pressed")) === "true");
+if (await page.isVisible("#w3-create")) await page.click("#w3-create");
 await idle();
 R.check("Erstellen ohne Skizze/Höhe: nichts erfunden, kein 3D-Teil angelegt", (await model()) === null && await page.isVisible("#w3-missing"));
 
 // Rechteck auf der Grundebene ziehen, Maße danach genau eintragen
-const toScreen = (u, v) => page.evaluate(([u, v]) => { const s = document.querySelector("#w3-sksvg"); const p = new DOMPoint(u, -v).matrixTransform(s.getScreenCTM()); return { x: p.x, y: p.y }; }, [u, v]);
+const toScreen = (u, v) => page.evaluate(([u, v]) => { const s = document.querySelector("#w3-skg") ?? document.querySelector("#w3-sksvg"); const p = new DOMPoint(u, -v).matrixTransform(s.getScreenCTM()); return { x: p.x, y: p.y }; }, [u, v]);
 const a = await toScreen(10, 10), b = await toScreen(60, 40);
 await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(b.x, b.y, { steps: 6 }); await page.mouse.up();
 await idle();
@@ -47,11 +47,11 @@ R.check("Rechteck gezogen: Felder für Lage und Größe gefüllt", (await page.i
 for (const [k, val] of [["x", "60"], ["y", "40"], ["w", "120"], ["h", "80"], ["r", "0"]]) await setField(`#w3-sk0-${k}`, val);
 const st = await page.evaluate(() => window.__app.ws3d.last?.status ?? []);
 R.check("Höhe fehlt: Hinweis statt erfundener Höhe", st[0]?.ok === false && /Höhe/.test(st[0].message) && await page.isVisible("#w3-missing"), st[0]?.message);
-await setField("#w3-height", "20");
+await page.fill("#w3-height", "20"); await page.press("#w3-height", "Tab"); await idle(); // nur eintragen (Enter würde das Teil erstellen)
 let P = await props();
 R.check("Vorschau: Quader 120 × 80 × 20 exakt", P && close(P.volume, 120 * 80 * 20, 1e-6) && close(P.bbox[1][2] - P.bbox[0][2], 20, 1e-6), P && P.volume.toFixed(3));
 R.check("Noch nichts gespeichert, solange nicht bestätigt", (await model()) === null);
-await page.click("#w3-create");
+if (await page.isVisible("#w3-create")) await page.click("#w3-create");
 await idle();
 const m = await model();
 R.check("3D-Teil erstellt: Grundkörper aus eigener Skizze (nicht aus 2D)", m?.source?.spec?.kind === "solid" && m.features[0].mode === "sketch" && m.features[0].shapes.length === 1);
@@ -146,7 +146,7 @@ await page.click("#btn-3d-new");
 await page.waitForSelector("#w3-create");
 await idle();
 R.check("„Neues Teil“: 3D-Teil verworfen, Assistent leer", (await model()) === null && (await page.inputValue("#w3-height")) === "");
-await page.click("#w3-create");
+if (await page.isVisible("#w3-create")) await page.click("#w3-create");
 await idle();
 R.check("Sofort „Erstellen“ ohne Angaben: kein Teil aus altem Stand", (await model()) === null);
 R.check("2D-Zeichnung bleibt unberührt", (await twoD()) === before2d);

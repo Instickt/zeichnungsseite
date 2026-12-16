@@ -20,7 +20,7 @@ import { STL_QUALITY } from "./mesh";
 import { loadTextFont, textFont, textPathData } from "./textFont";
 import { ISO_COARSE, axisEndNames, formatAxis, parseAxis, suggestThread, threadProfile, threadSize } from "./threads";
 import { polygonSizes, radiusFromFlats, regularPolygon } from "../polygon";
-import { applyDim, cornerOutline, edgeDims, geoOf, hitShape, liveDims, moveShape, segmentDims, shapeDims, type DimField, type DimItem, type RefLine, type UV } from "./sketchDims";
+import { applyDim, cornerOutline, defaultRef, fmtMm, geoOf, hitShape, liveDims, moveShape, refChoices, refDim, refDistance, segmentDims, shapeDims, type DimField, type DimItem, type Geo, type RefLine, type UV } from "./sketchDims";
 import { openDimInput, renderDimItems } from "../dimsSvg";
 import { DEFAULT_PART_COLOR, VIEW_LABEL, Viewer3D, type DisplayMode, type EdgeData, type MeshData, type ViewName } from "./viewer";
 import { guidePanel } from "../guide";
@@ -87,6 +87,8 @@ export class Workspace3D {
   private again = false;
   private timer = 0;
   private preview: Model3D | null = null;
+  /** Assistent: Grundskizze mit „Fertig“ verlassen (Ansicht wieder drehbar, Vorschau sichtbar) */
+  private wizardSketchDone = false;
   private fitNext = true;
   /** Messen: bis zu zwei angetippte Elemente (Kante/Fläche) und das Ergebnis aus dem CAD-Kern */
   private measure: { on: boolean; ents: { kind: "edge" | "face"; id: number; group?: number }[]; result: MeasureResult | null } = { on: false, ents: [], result: null };
@@ -245,8 +247,13 @@ export class Workspace3D {
 
   /** Für Tests und den Export: wartet, bis keine Berechnung mehr läuft. */
   async idle(): Promise<void> {
+    while (this.building || this.timer !== 0 || this.again || this.pendingCommit) await new Promise((r) => setTimeout(r, 50));
+  }
+  private async buildDone(): Promise<void> {
     while (this.building || this.timer !== 0 || this.again) await new Promise((r) => setTimeout(r, 50));
   }
+  /** Teil wird nach Enter in der Höhe gleich erstellt (für idle()) */
+  private pendingCommit = false;
 
   /* ---------------- Fremdes 3D-Teil öffnen (STEP/STL) ---------------- */
 
@@ -287,17 +294,38 @@ export class Workspace3D {
     this.preview = emptySolidModel();
     this.selected = "wizard";
     this.sketchTool = "rect";
+    this.wizardSketchDone = false;
   }
 
   private commitWizard(): void {
     if (!this.preview) return;
     const m = this.preview;
     if (!this.last?.mesh) { this.env.toast("Es gibt noch keinen gültigen Körper – bitte die fehlenden Angaben eintragen."); return; }
+    const fromSketch = !this.wizardSketchDone && (m.features[0] as Extract<Feature3D, { type: "base" }> | undefined)?.mode === "sketch";
     this.preview = null;
     this.selected = m.features[0].id;
     this.sketchTool = null;
+    this.wizardSketchDone = false;
+    this.viewer?.setExtraBounds(null);
     this.env.editor.commit("3D-Teil erstellen", (p) => { p.model3d = m; });
+    // direkt aus der Grundskizze erstellt: von oben zurück in die Schrägansicht, damit das Teil räumlich zu sehen ist
+    if (fromSketch) { this.viewer?.setSketchMode(false); this.viewer?.setView("iso"); }
     this.env.toast("3D-Teil erstellt. Weitere Schritte über das Menüband: Skizze auf einer Fläche, Bohrung, Radius, Fase …");
+  }
+
+  /** Neues Teil: Höhe eintragen und mit Enter bestätigen = Teil erstellen (wenn der Körper dann gültig ist). */
+  private wizardHeightEnter(raw: string): void {
+    if (!this.preview) return;
+    const base = this.preview.features[0] as Extract<Feature3D, { type: "base" }>;
+    if ((base.height ?? "") !== raw) this.change(`Höhe = ${raw}`, (mm) => { (mm.features[0] as typeof base).height = raw; });
+    this.pendingCommit = true;
+    void this.buildDone().then(() => {
+      this.pendingCommit = false;
+      if (!this.preview || this.preview.features[0] !== base) return;
+      const st = this.statusOf(base.id);
+      if (this.last?.mesh && (!st || st.ok)) this.commitWizard();
+      else this.env.toast(st?.message ? `Noch nicht vollständig: ${st.message}` : "Zuerst die Grundform im Raster zeichnen.");
+    });
   }
 
   /* ---------------- Änderungen am Modell ---------------- */
@@ -396,6 +424,7 @@ export class Workspace3D {
 
   /** Senkrecht auf die Ebene einer Skizze schauen (Hauptfläche oder freie Ebene). */
   lookAtSketch(f: { face: SketchFace; plane?: string; planeRef?: string }): void {
+    if ((f as unknown as Feature3D).type === "base") { this.viewer?.setView("top"); this.viewer?.clearHover(); return; }
     if (f.planeRef) { const fr = this.last?.planes?.[f.planeRef]; if (fr) { this.viewer?.lookAlong(fr.normal, fr.yDir); this.viewer?.clearHover(); } return; }
     const fr = parsePlane(f.plane);
     if (!fr) { this.lookAtFace(f.face); return; }
@@ -525,6 +554,7 @@ export class Workspace3D {
   }
 
   private frameOf(f0: { face: SketchFace; level: string; plane?: string; planeRef?: string }) {
+    if ((f0 as unknown as Feature3D).type === "base") return { origin: [0, 0, 0], xDir: [1, 0, 0], yDir: [0, 1, 0], normal: [0, 0, 1] } as FaceFrame;
     const box = this.last?.baseBox;
     if (!box) return null;
     if (f0.planeRef && !this.last?.planes?.[f0.planeRef]) return null;
@@ -578,7 +608,18 @@ export class Workspace3D {
   /** Bereich der Skizzenfläche (Hüllquader des Grundkörpers) in Flächenkoordinaten. */
   private faceExtent(f: SketchFeature): { u0: number; u1: number; v0: number; v1: number } | null {
     // Grundskizze des 3D-Teils: Grundebene ab dem Nullpunkt
-    if ((f as unknown as Feature3D).type === "base") return { u0: 0, u1: 150, v0: 0, v1: 100 };
+    if ((f as unknown as Feature3D).type === "base") {
+      let u0 = 0, u1 = 150, v0 = 0, v1 = 100;
+      const vals = this.last?.paramValues ?? {};
+      const val = (e: string) => { try { return evalExpr(e, vals); } catch { return NaN; } };
+      for (const sh of f.shapes ?? []) {
+        const g = geoOf(sh, val);
+        if (!g) continue;
+        u0 = Math.min(u0, Math.floor((g.x0 - 10) / 10) * 10); u1 = Math.max(u1, Math.ceil((g.x1 + 10) / 10) * 10);
+        v0 = Math.min(v0, Math.floor((g.y0 - 10) / 10) * 10); v1 = Math.max(v1, Math.ceil((g.y1 + 10) / 10) * 10);
+      }
+      return { u0, u1, v0, v1 };
+    }
     const fr = this.frameOf(f), box = this.last?.baseBox;
     if (!fr || !box) return null;
     let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
@@ -656,7 +697,15 @@ export class Workspace3D {
     const out: Node[] = [];
     const isBase = (f as unknown as Feature3D).type === "base";
     out.push(h("h2", { text: isBase ? "Grundskizze" : "Skizze" }));
-    if (isBase) out.push(this.sketchCanvas(f));
+    if (isBase && !this.preview) out.push(this.sketchCanvas(f));
+    else if (isBase) {
+      out.push(h("p", { class: "help", id: "w3-sk-onpart", text: this.activeSketch() ? "Gezeichnet wird direkt im Raster der 3D-Ansicht: Werkzeug oben links wählen und ziehen – Maße und Abstände zum Nullpunkt stehen an der Form und lassen sich per Doppelklick ändern. Zoomen mit dem Mausrad, Verschieben mit der rechten Maustaste. „Fertig“ gibt das Drehen frei." : "Grundskizze fertig – die Vorschau zeigt den Körper. Zum Weiterzeichnen „Grundskizze bearbeiten“." }));
+      if (!this.activeSketch()) {
+        const ed = h("button", { type: "button", id: "w3-sk-edit", text: "Grundskizze bearbeiten" });
+        ed.addEventListener("click", () => { this.wizardSketchDone = false; this.skActiveId = null; this.render(); });
+        out.push(h("div", { class: "edge-actions" }, ed));
+      }
+    }
     else out.push(h("p", { class: "help", id: "w3-sk-onpart", text: "Gezeichnet wird direkt auf dem Bauteil: Werkzeug oben links in der 3D-Ansicht wählen und auf der Fläche ziehen. Zoomen mit dem Mausrad, Verschieben mit der rechten Maustaste. Drehen ist erst nach „Fertig“ wieder möglich." }));
     // Elemente mit Maßen
     const counts = { rect: 0, circle: 0, poly: 0, text: 0 };
@@ -1243,7 +1292,12 @@ export class Workspace3D {
 
   /** Gewählte Flächenskizze (nur fertiges Teil, nicht beim Messen) – dann wird auf dem Bauteil gezeichnet. */
   activeSketch(): SketchFeature | null {
-    if (this.preview || this.measure.on || !this.isOpen) return null;
+    if (this.measure.on || !this.isOpen) return null;
+    if (this.preview) {
+      // neues Teil: Grundskizze direkt im Raster der 3D-Ansicht (wie jede andere Skizze)
+      const b = this.preview.features[0] as Extract<Feature3D, { type: "base" }> | undefined;
+      return this.selected === "wizard" && !this.wizardSketchDone && b?.mode === "sketch" ? (b as unknown as SketchFeature) : null;
+    }
     const f = this.env.editor.project.model3d?.features.find((x) => x.id === this.selected);
     return f && f.type === "sketch" && !f.suppressed ? f : null;
   }
@@ -1253,6 +1307,8 @@ export class Workspace3D {
     const f = this.activeSketch();
     const fr = f ? this.frameOf(f) : null;
     const ext = f ? this.faceExtent(f) : null;
+    const isBase = (f as unknown as Feature3D | null)?.type === "base";
+    this.viewer?.setExtraBounds(isBase && ext ? [[ext.u0, ext.v0, 0], [ext.u1, ext.v1, 0]] : null);
     if (!f || !fr || !ext) {
       this.skLayer.hidden = true; this.skLayer.replaceChildren(); this.skActiveId = null; this.skMatrix = null;
       this.viewer?.setSketchMode(false);
@@ -1269,7 +1325,7 @@ export class Workspace3D {
     svg.append(g, el("g", { id: "w3-skdims", class: "w3-skdims" }));
     const ns = { "vector-effect": "non-scaling-stroke" };
     // Zeichenfeld = Fläche des Teils, mit 10-mm-Raster
-    g.append(el("rect", { x: ext.u0, y: -ext.v1, width: ext.u1 - ext.u0, height: ext.v1 - ext.v0, class: "w3-skface-part", ...ns }));
+    g.append(el("rect", { x: ext.u0, y: -ext.v1, width: ext.u1 - ext.u0, height: ext.v1 - ext.v0, class: isBase ? "w3-skface-part w3-skbase-part" : "w3-skface-part", ...ns }));
     const gr: string[] = [];
     for (let x = Math.ceil(ext.u0 / 10) * 10; x <= ext.u1 + 1e-9; x += 10) gr.push(`M${x} ${-ext.v1}V${-ext.v0}`);
     for (let y = Math.ceil(ext.v0 / 10) * 10; y <= ext.v1 + 1e-9; y += 10) gr.push(`M${ext.u0} ${-y}H${ext.u1}`);
@@ -1291,10 +1347,30 @@ export class Workspace3D {
       b.addEventListener("click", () => { this.skShowEdges = !this.skShowEdges; this.render(); });
       return b;
     };
-    bar.append(refBtn("w3-sk-refs", "Kanten hervorheben"));
+    if (!isBase) bar.append(refBtn("w3-sk-refs", "Kanten hervorheben"));
     const done = h("button", { type: "button", class: "btn-create", id: "w3-sk-done", text: "Fertig", title: "Skizze verlassen – danach kann das Teil wieder gedreht werden" });
     done.addEventListener("click", () => this.leaveSketch());
     bar.append(done, h("span", { class: "w3-skbar-help", id: "w3-sk-help", text: `${this.toolHelp(f)} · Mausrad = Zoomen · rechte Maustaste = Verschieben` }));
+    // Maß-Leiste: gewähltes Element mit seinen aktuellen Maßen (vorbelegt, änderbar)
+    const selSh = this.skSel?.fid === f.id ? f.shapes.find((x) => x.id === this.skSel!.sid) : undefined;
+    const vals0 = this.last?.paramValues ?? {};
+    const selG = selSh ? geoOf(selSh, (e: string) => { try { return evalExpr(e, vals0); } catch { return NaN; } }) : null;
+    if (selSh && selG) {
+      const kindName = { rect: "Rechteck", circle: "Kreis", poly: selSh.closed ? "Kontur" : "Linienzug", text: "Text", ngon: "Vieleck" } as Record<string, string>;
+      bar.append(this.dimBar({ key: `${f.id}|${selSh.id}`, title: `Maße ${kindName[selSh.kind] ?? "Element"}:`, sh: selSh, g: selG, refs: isBase ? [] : this.skRefLines(f),
+        apply: (q, label) => this.change(`${f.name}: ${label}`, (mm) => { const ff = mm.features.find((x) => x.id === f.id) as unknown as SketchFeature; ff.shapes = ff.shapes.map((x) => (x.id === q.id ? q : x)); }) }));
+    } else if (f.shapes.length) {
+      bar.append(h("div", { class: "w3-dimbar w3-dimbar-hint", id: "w3-dimbar-hint", text: "Element antippen: oben erscheinen seine Maße zum Ändern (Größe und Abstand zu Kante oder Nullpunkt)." }));
+    }
+    if (isBase && this.preview) {
+      // Neues Teil: Höhe eintippen, Enter = Teil erstellen
+      const base = this.preview.features[0] as Extract<Feature3D, { type: "base" }>;
+      const hi = h("input", { id: "w3-bar-height", type: "text", inputmode: "decimal", autocomplete: "off", value: base.height ?? "", placeholder: "fehlt", "aria-label": "Höhe des Teils in mm" });
+      hi.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); this.wizardHeightEnter(hi.value.trim()); } });
+      hi.addEventListener("change", () => { const v = hi.value.trim(); if (v !== (base.height ?? "")) this.change(`Höhe = ${v}`, (mm) => { (mm.features[0] as typeof base).height = v; }); });
+      bar.append(h("div", { class: "w3-dimbar w3-hbar" }, h("label", { class: "w3-dimf" }, h("span", { text: "Höhe des Teils" }), hi, h("span", { class: "w3-dimu", text: "mm" })),
+        h("span", { class: "w3-dimbar-help", text: "Grundform zeichnen, Höhe eintippen, Enter – fertig ist das Teil." })));
+    }
     // kleine Leiste an der Maus (gleiche Werkzeuge, folgt dem Zeiger)
     const mini = h("div", { class: "w3-skmini", id: "w3-skmini", role: "toolbar", "aria-label": "Skizzenwerkzeuge an der Maus" });
     const icon: Record<string, string> = { rect: "▭", circle: "○", poly: "⬠", ngon: "⬡", text: "T" };
@@ -1308,12 +1384,12 @@ export class Workspace3D {
       cl.addEventListener("click", () => this.closeDraft());
       mini.append(cl);
     }
-    mini.append(refBtn("w3-mini-refs", "Kanten"));
+    if (!isBase) mini.append(refBtn("w3-mini-refs", "Kanten"));
     const md = h("button", { type: "button", class: "btn-create", id: "w3-mini-done", text: "Fertig", title: "Skizze verlassen" });
     md.addEventListener("click", () => this.leaveSketch());
     mini.append(md);
     if (this.miniPos) { mini.style.left = `${this.miniPos.x}px`; mini.style.top = `${this.miniPos.y}px`; } else mini.hidden = true;
-    this.skLayer.replaceChildren(svg, bar, mini);
+    this.keepFocus(this.skLayer, () => this.skLayer.replaceChildren(svg, bar, mini));
     this.skLayer.hidden = false;
     this.placeSketch();
   }
@@ -1407,11 +1483,33 @@ export class Workspace3D {
     shapeEl.addEventListener("pointerup", end);
     shapeEl.addEventListener("pointercancel", end);
     const bar = h("div", { class: "w3-skbar w3-plbar", id: "w3-plbar" }, h("strong", { text: f.name }),
-      h("span", { class: "w3-skbar-help", text: `${f.type === "hole" ? "Bohrung" : "Tasche"} setzen: auf der Fläche antippen oder ziehen · Maß doppelt antippen und ändern · Werte rechts` }));
+      h("span", { class: "w3-skbar-help", text: `${f.type === "hole" ? "Bohrung" : "Tasche"} setzen: auf der Fläche antippen oder ziehen · Maße unten in dieser Leiste ändern (Bezug wählbar)` }));
     const done = h("button", { type: "button", class: "btn-create", id: "w3-pl-done", text: "Fertig" });
     done.addEventListener("click", () => { this.selected = null; this.render(); });
     bar.append(done);
-    this.plLayer.replaceChildren(svg, bar);
+    // Maß-Leiste: Größe und Abstände zu Kante oder Nullpunkt der Fläche, vorbelegt mit der aktuellen Lage
+    const pg = geoOf(sh, (e: string) => Number(e));
+    if (pg) {
+      const ok = this.placedShape(f).ok;
+      bar.append(this.dimBar({ key: f.id, title: f.type === "hole" ? "Maße Bohrung:" : "Maße Tasche:", sh, g: pg, refs, sizeOk: ok,
+        apply: (q, label) => {
+          const qg = geoOf(q, (e: string) => Number(e));
+          if (!qg) return;
+          const r3 = (n: number) => String(Math.round(n * 1000) / 1000);
+          this.change(`${f.name}: ${label}`, (mm) => {
+            const x = mm.features.find((qq) => qq.id === f.id) as typeof f;
+            if (x.type === "hole") {
+              x.x = r3(qg.cx); x.y = r3(qg.cy);
+              if (Math.abs(qg.d - pg.d) > 1e-9) x.diameter = r3(qg.d);
+            } else {
+              x.x = r3(qg.x0); x.y = r3(qg.y0);
+              if (Math.abs((qg.x1 - qg.x0) - (pg.x1 - pg.x0)) > 1e-9) x.width = r3(qg.x1 - qg.x0);
+              if (Math.abs((qg.y1 - qg.y0) - (pg.y1 - pg.y0)) > 1e-9) x.length = r3(qg.y1 - qg.y0);
+            }
+          });
+        } }));
+    }
+    this.keepFocus(this.plLayer, () => this.plLayer.replaceChildren(svg, bar));
     this.plLayer.hidden = false;
     this.placePlaceLayer();
   }
@@ -1450,7 +1548,8 @@ export class Workspace3D {
     if (dr) { sh.x = String(Number(sh.x) + dr.du); sh.y = String(Number(sh.y) + dr.dv); }
     const geo = geoOf(sh, (e: string) => Number(e));
     if (!geo) { dimsEl.replaceChildren(); return; }
-    const items = edgeDims(sh, geo, this.placeRefs(f, ps));
+    const prefs = this.placeRefs(f, ps);
+    const items = (["x", "y"] as const).map((axis) => refDim(sh, geo, axis, this.refFor(f.id, sh, geo, prefs, axis))).filter((d): d is DimItem => !!d);
     renderDimItems(dimsEl, items, (q) => { const r = m.transformPoint(new DOMPoint(q.u, -q.v)); return { x: r.x, y: r.y }; }, 1, (it, anchor) => {
       if (!it.edit) return;
       openDimInput(anchor, it.value, (v, raw) => {
@@ -1466,10 +1565,96 @@ export class Workspace3D {
     });
   }
 
+  /** gewählter Bezug je Element und Richtung („fid|sid|x“ → Lage der Kante, 0 = Nullpunkt) */
+  private dimRefs = new Map<string, number>();
+  private refFor(key: string, sh: SketchShape, g: Geo, refs: RefLine[], axis: "x" | "y"): number {
+    const k = `${key}|${axis}`;
+    const r = this.dimRefs.get(k);
+    if (r !== undefined && (r === 0 || refChoices(refs, axis).some((c) => Math.abs(c.ref - r) < 1e-3))) return r;
+    return defaultRef(sh, g, refs, axis);
+  }
+
+  /**
+   * Maß-Leiste oben in der Ansicht: Größe und Abstände des gewählten Elements, mit den aktuellen Werten vorbelegt.
+   * Bezug je Richtung wählbar (Nullpunkt oder eine Kante des Bauteils). Enter oder Verlassen des Felds übernimmt.
+   */
+  private dimBar(o: { key: string; title: string; sh: SketchShape; g: Geo; refs: RefLine[]; apply: (q: SketchShape, label: string) => void; sizeOk?: boolean }): HTMLElement {
+    const { sh, g, refs } = o;
+    const bar = h("div", { class: "w3-dimbar", id: "w3-dimbar", role: "group", "aria-label": "Maße des gewählten Elements" });
+    bar.append(h("span", { class: "w3-dimbar-t", text: o.title }));
+    const vals = this.last?.paramValues ?? {};
+    const parse = (raw: string): number => {
+      const t = raw.trim().replace(",", ".");
+      if (t === "") return NaN;
+      const n = Number(t);
+      if (Number.isFinite(n)) return n;
+      try { return evalExpr(raw, vals); } catch { return NaN; }
+    };
+    const field = (id: string, label: string, value: number | null, onSet: (v: number, raw: string) => void) => {
+      const inp = h("input", { id, type: "text", inputmode: "decimal", autocomplete: "off", value: value === null ? "" : fmtMm(value).replace(/\./g, ""), placeholder: "fehlt", "aria-label": `${label} in mm` });
+      let last = inp.value;
+      const commit = () => {
+        if (inp.value === last) return;
+        const v = parse(inp.value);
+        if (!Number.isFinite(v)) { this.env.toast("Bitte eine Zahl eingeben."); inp.value = last; return; }
+        last = inp.value;
+        onSet(v, inp.value.trim());
+      };
+      inp.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); commit(); } else if (e.key === "Escape") { inp.value = last; inp.blur(); } });
+      inp.addEventListener("change", commit);
+      return h("label", { class: "w3-dimf" }, h("span", { text: label }), inp, h("span", { class: "w3-dimu", text: "mm" }));
+    };
+    const size = (f: DimField, v: number, raw: string, label: string) => {
+      try { o.apply(applyDim(sh, g, f, v), `${label} = ${raw}`); } catch (e) { this.env.toast(e instanceof Error ? e.message : String(e)); }
+    };
+    const ok = o.sizeOk !== false;
+    if (g.kind === "circle") bar.append(field("w3-dim-d", "Ø", ok ? g.d : null, (v, raw) => size("d", v, raw, "Durchmesser")));
+    else if (g.kind === "text") bar.append(field("w3-dim-h", "Schrifthöhe", g.y1 - g.y0, (v, raw) => size("h", v, raw, "Schrifthöhe")));
+    else {
+      bar.append(field("w3-dim-w", "Breite", ok ? g.x1 - g.x0 : null, (v, raw) => size("w", v, raw, "Breite")));
+      bar.append(field("w3-dim-h", "Höhe", ok ? g.y1 - g.y0 : null, (v, raw) => size("h", v, raw, "Höhe")));
+    }
+    for (const axis of ["x", "y"] as const) {
+      const choices = refChoices(refs, axis);
+      const ref = this.refFor(o.key, sh, g, refs, axis);
+      const sel = h("select", { id: `w3-dim-${axis}ref`, "aria-label": `Bezug ${axis === "x" ? "waagrecht" : "senkrecht"}`, title: "Von wo aus gemessen wird" });
+      for (const c of choices) {
+        sel.append(h("option", { value: String(c.ref), text: `ab ${c.label}` }));
+      }
+      sel.value = String(choices.find((c) => Math.abs(c.ref - ref) < 1e-3)?.ref ?? 0);
+      sel.addEventListener("change", () => { this.dimRefs.set(`${o.key}|${axis}`, Number(sel.value)); this.render(); });
+      const what = g.kind === "circle" ? "Mitte" : "Seite";
+      const lab = axis === "x" ? `${what} waagrecht` : `${what} senkrecht`;
+      const fld = field(`w3-dim-${axis}`, lab, refDistance(g, axis, ref), (v, raw) => {
+        try { o.apply(applyDim(sh, g, axis === "x" ? "rx" : "ry", v, ref), `Abstand ${axis === "x" ? "waagrecht" : "senkrecht"} = ${raw}`); } catch (e) { this.env.toast(e instanceof Error ? e.message : String(e)); }
+      });
+      fld.append(sel);
+      bar.append(fld);
+    }
+    return bar;
+  }
+
+  /** Fokus und Markierung eines Felds der Leiste über ein Neuzeichnen retten. */
+  private keepFocus(root: HTMLElement, rebuild: () => void): void {
+    const a = document.activeElement as HTMLInputElement | null;
+    const id = a && root.contains(a) && a.id ? a.id : null;
+    rebuild();
+    if (!id) return;
+    const n = root.querySelector<HTMLInputElement>(`#${id}`);
+    if (n) { n.focus(); if (n.select) n.select(); }
+  }
+
   /** Skizze verlassen: Werkzeug aus, Drehen wieder frei. */
   leaveSketch(): void {
     if (!this.activeSketch()) return;
     if (this.polyDraft) { this.guardDraft(() => this.leaveSketch()); return; }
+    if (this.preview) {
+      // Assistent bleibt offen: Drehen frei, schräg auf die Vorschau schauen
+      this.sketchTool = null; this.wizardSketchDone = true;
+      this.render();
+      this.viewer?.setView("iso");
+      return;
+    }
     this.sketchTool = null;
     this.selected = null;
     this.render();
@@ -1511,8 +1696,10 @@ export class Workspace3D {
     if (!g) return [];
     const ms = this.skMoveSt;
     if (ms && ms.sid === sh.id && (ms.du || ms.dv)) { const moved = moveShape(sh, g, ms.du, ms.dv); g = geoOf(moved, val) ?? g; }
-    const out = shapeDims(sh, g, 22 * this.skUnitPx);
-    if (this.skShowEdges && (f as unknown as Feature3D).type !== "base") out.push(...edgeDims(sh, g, this.skRefLines(f)));
+    // Größe am Element, Abstände zum gewählten Bezug (wie in der Maß-Leiste oben)
+    const out = shapeDims(sh, g, 22 * this.skUnitPx).filter((d) => d.edit?.field !== "dx" && d.edit?.field !== "dy");
+    const refs = (f as unknown as Feature3D).type !== "base" ? this.skRefLines(f) : [];
+    for (const axis of ["x", "y"] as const) { const d = refDim(sh, g, axis, this.refFor(`${f.id}|${sh.id}`, sh, g, refs, axis)); if (d) out.push(d); }
     return out;
   }
 
@@ -2117,7 +2304,12 @@ export class Workspace3D {
       inp.addEventListener("keydown", (e) => e.key === "Enter" && inp.dispatchEvent(new Event("change")));
       return field(`${label}${unit ? ` (${unit})` : ""}`, inp);
     };
-    out.push(ex("height", "Höhe", base.height ?? "", (x, v) => (x.height = v)));
+    const hf = ex("height", "Höhe", base.height ?? "", (x, v) => (x.height = v));
+    const hin = hf.querySelector("input");
+    // Enter in der Höhe = Teil erstellen (Bestätigung), Verlassen des Felds übernimmt nur den Wert
+    hin?.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); e.stopImmediatePropagation(); this.wizardHeightEnter(hin.value.trim()); } }, { capture: true });
+    if (hin) hin.title = "Höhe eintragen und mit Enter bestätigen – damit ist das Teil erstellt";
+    out.push(hf);
     const dir = h("select", { id: "w3-direction" });
     for (const [v, l] of [["up", "nach oben"], ["down", "nach unten"], ["symmetric", "symmetrisch zur Grundebene"]]) dir.append(new Option(l, v));
     dir.value = base.direction;

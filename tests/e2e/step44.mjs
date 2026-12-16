@@ -14,7 +14,7 @@ const status = async () => { await idle(); return page.evaluate(() => window.__a
 const close = (a, b, t) => Math.abs(a - b) <= t;
 const preview = () => page.evaluate(() => JSON.parse(JSON.stringify(window.__app.ws3d.preview ?? window.__app.editor.project.model3d)));
 // Skizzenpunkt (u, v) -> Bildschirm; sel = SVG-Element (Grundskizze) bzw. Gruppe auf dem Bauteil
-const scr = (sel, u, v) => page.evaluate(([sel, u, v]) => { const s = document.querySelector(sel); const p = new DOMPoint(u, -v).matrixTransform(s.getScreenCTM()); return { x: p.x, y: p.y }; }, [sel, u, v]);
+const scr = (sel, u, v) => page.evaluate(([sel, u, v]) => { const s = (sel === "#w3-sksvg" && document.querySelector("#w3-skg")) || document.querySelector(sel); const p = new DOMPoint(u, -v).matrixTransform(s.getScreenCTM()); return { x: p.x, y: p.y }; }, [sel, u, v]);
 const clickAt = async (sel, u, v) => { const p = await scr(sel, u, v); await page.mouse.click(p.x, p.y); await page.waitForTimeout(60); };
 
 await page.click("#area-3d");
@@ -60,7 +60,7 @@ R.check("Offene Kontur: kein Körper, Meldung „nicht geschlossen“", st[0].ok
 await page.click("#w3-sk0-close");
 st = await status();
 R.check("„Kontur schließen“: wieder gültig", st[0].ok === true);
-await page.click("#w3-create");
+if (await page.isVisible("#w3-create")) await page.click("#w3-create");
 await idle();
 R.check("3D-Teil aus der Kontur erstellt", (await page.evaluate(() => window.__app.editor.project.model3d?.features[0].shapes[0].kind)) === "poly");
 await page.screenshot({ path: "test-results/step44-kontur-grund.png" });

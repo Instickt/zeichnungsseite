@@ -37,7 +37,7 @@ await page.click("#w3-sk-add-rect");
 await idle();
 for (const [k, val] of [["x", "75"], ["y", "50"], ["w", "150"], ["h", "100"]]) await setField(`#w3-sk0-${k}`, val);
 await setField("#w3-height", "60");
-await page.click("#w3-create");
+if (await page.isVisible("#w3-create")) await page.click("#w3-create");
 await idle();
 void FIX;
 await page.click("[data-view3d=iso]");

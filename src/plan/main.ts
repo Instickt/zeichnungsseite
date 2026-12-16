@@ -499,7 +499,7 @@ class FittingTool implements PlanTool {
   overlay(): void {}
 }
 class DeviceTool implements PlanTool {
-  hint = "Gerät in der Seitenleiste wählen und an die Einbaustelle tippen. Maße, Hersteller/Typ und Montagehöhe trägst du danach ein, wenn du sie kennst.";
+  hint = "Gerät in der Seitenleiste wählen und an die Einbaustelle tippen. Gleich danach fragt ein Menü am Gerät: drehen (90° oder Winkel), Breite und Tiefe, Konsole. Später wieder per Doppelklick aufs Gerät.";
   onDown(): void {}
   onMove(): void {}
   onUp(w: Point): void {
@@ -732,7 +732,8 @@ function afterLineCreated(e: Line, joined: boolean): void {
   if (e.type === "pipe" && !e.bundle) mouseMenu.companions(e.id, true);
 }
 function afterDevicePlaced(e: Device): void {
-  if (e.kind === "aussengeraet" || e.kind === "wandgeraet" || e.kind === "truhengeraet" || e.kind === "lueftungsgeraet") mouseMenu.mount(e.id);
+  // gleich nach dem Setzen fragen: Wie soll es stehen (Drehung), welche Größe, welche Konsole
+  mouseMenu.device(e.id);
 }
 
 const tools: Record<ToolId, PlanTool> = {
@@ -861,6 +862,15 @@ function updateFloats(): void {
         comp.addEventListener("click", () => mouseMenu.companions(e.id, true));
         floatEdit.append(comp);
       }
+    }
+  }
+  if (e.type === "device") {
+    // Gerät: Einstellen-Menü offen → keine zweite Leiste daneben
+    if (mouseMenu.deviceOpenFor() === e.id) { floatEdit.hidden = true; return; }
+    if (!floatEdit.querySelector("#pl-fe-dev")) {
+      const dv = h("button", { type: "button", id: "pl-fe-dev", class: "primary", text: "Drehen / Größe", title: "Gerät drehen und Größe einstellen (auch per Doppelklick aufs Gerät)" });
+      dv.addEventListener("click", () => mouseMenu.device(e.id));
+      floatEdit.append(dv);
     }
   }
   const hs = handlesOf(e);
@@ -1596,7 +1606,7 @@ function switchLevel(id: string): void {
 }
 
 function propsEnv() {
-  return { editor, page: editor.page, unit: unit(), onDelete: deleteSelected, onConnectCondensate: connectCondensate, onCompanions: (id: string) => mouseMenu.companions(id, true) };
+  return { editor, page: editor.page, unit: unit(), onDelete: deleteSelected, onConnectCondensate: connectCondensate, onCompanions: (id: string) => mouseMenu.companions(id, true), onDeviceEdit: (id: string) => mouseMenu.device(id) };
 }
 function connectCondensate(deviceId: string): void {
   const d = editor.findElement(deviceId);
@@ -1873,6 +1883,34 @@ $("pl-fit").addEventListener("click", () => fitAll());
   const bar = document.querySelector<HTMLElement>("#pl-canvas-host .view-bar"), tabs = document.querySelector<HTMLElement>(".bkb-tabs");
   if (bar && tabs) { bar.classList.add("view-bar-tabs"); tabs.append(bar); }
   new MutationObserver(() => { hint.title = hint.textContent ?? ""; }).observe(hint, { childList: true, characterData: true, subtree: true });
+}
+/* Doppelklick aufs Gerät: direkt drehen und Größe einstellen.
+   Eigene Erkennung (zwei Klicks kurz hintereinander an derselben Stelle), weil das Symbol beim ersten Klick
+   (Auswahl) neu gezeichnet wird und der Browser dann kein „dblclick“ meldet. */
+{
+  const host = $("pl-canvas-host");
+  let last = { t: 0, x: 0, y: 0 }, armed: string | null = null;
+  const devUnder = (ev: PointerEvent) => {
+    const r = canvas.svg.getBoundingClientRect();
+    return deviceAt(canvas.viewport.toWorld({ x: ev.clientX - r.left, y: ev.clientY - r.top }), 4);
+  };
+  host.addEventListener("pointerdown", (ev) => {
+    armed = null;
+    if (ev.button !== 0 || currentTool !== "select" || (ev.target as Element).closest?.(".pl-mm, .pl-float")) { last.t = 0; return; }
+    const now = performance.now();
+    const dbl = now - last.t < 450 && Math.hypot(ev.clientX - last.x, ev.clientY - last.y) < 8;
+    last = dbl ? { t: 0, x: 0, y: 0 } : { t: now, x: ev.clientX, y: ev.clientY };
+    if (!dbl) return;
+    const dev = devUnder(ev);
+    if (dev && !locked(dev)) armed = dev.id;
+  }, true);
+  host.addEventListener("pointerup", (ev) => {
+    if (!armed || ev.button !== 0) return;
+    const id = armed;
+    armed = null;
+    editor.select(id);
+    mouseMenu.device(id);
+  });
 }
 /* Doppelklick mit dem Mausrad: ganzen Plan groß einpassen (auch mitten im Zeichnen, Werkzeug bleibt) */
 {

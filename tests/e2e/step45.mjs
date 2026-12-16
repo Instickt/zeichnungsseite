@@ -9,10 +9,12 @@ await page.evaluate(() => localStorage.clear());
 await page.reload();
 await page.waitForSelector("svg.drawing-svg");
 const idle = () => page.evaluate(() => window.__app.ws3d.idle());
-const scr = (sel, u, v) => page.evaluate(([sel, u, v]) => { const s = document.querySelector(sel); const p = new DOMPoint(u, -v).matrixTransform(s.getScreenCTM()); return { x: p.x, y: p.y }; }, [sel, u, v]);
+const scr = (sel, u, v) => page.evaluate(([sel, u, v]) => { const s = (sel === "#w3-sksvg" && document.querySelector("#w3-skg")) || document.querySelector(sel); const p = new DOMPoint(u, -v).matrixTransform(s.getScreenCTM()); return { x: p.x, y: p.y }; }, [sel, u, v]);
 const shapes = () => page.evaluate(() => { const m = window.__app.ws3d.preview ?? window.__app.editor.project.model3d; const f = m.features.find((x) => x.id === window.__app.ws3d.selected) ?? m.features[0]; return JSON.parse(JSON.stringify(f.shapes)); });
 const dimsText = (sel) => page.evaluate((sel) => [...document.querySelectorAll(`${sel} .dimx-txt`)].map((t) => t.textContent), sel);
 const editDim = async (sel, field, value) => {
+  // Abstände stehen jetzt ab dem gewählten Bezug (Nullpunkt oder Kante, Maß-Leiste oben)
+  field = { dx: "rx", dy: "ry" }[field] ?? field;
   await page.locator(`${sel} .dimx[data-field=${field}]`).dblclick();
   await page.waitForSelector("#dim-edit");
   await page.fill("#dim-edit", value);
@@ -59,6 +61,7 @@ R.check("Abstand x 30 → 7: Rechteck rutscht (linke Kante bei 7)", num(s[0].x) 
 await editDim("#w3-skdims", "w", "50");
 s = await shapes();
 R.check("Breite 40 → 50: breiter, linke Kante bleibt bei 7", num(s[0].w) === 50 && num(s[0].x) - 25 === 7, JSON.stringify(s[0]));
+await page.selectOption("#w3-dim-yref", "0"); await idle(); // Bezug unten (Nullpunkt) statt nächster Kante
 await editDim("#w3-skdims", "dy", "12,5");
 await editDim("#w3-skdims", "h", "15");
 s = await shapes();
@@ -78,8 +81,9 @@ R.check("Kreis aufziehen: Ø20 am Teil", t.includes("Ø20"), t.join(" | "));
 await page.mouse.up();
 await idle();
 t = await dimsText("#w3-skdims");
-R.check("Kreis abgelegt: Ø20 und Abstände zum Mittelpunkt (120 / 50)", t.includes("Ø20") && t.includes("120") && t.includes("50"), t.join(" | "));
+R.check("Kreis abgelegt: Ø20 und Abstände zum Mittelpunkt (zur nächsten Kante 80 / 50)", t.includes("Ø20") && t.includes("80") && t.includes("50"), t.join(" | "));
 await editDim("#w3-skdims", "d", "16");
+await page.selectOption("#w3-dim-xref", "0"); await idle(); // Bezug: linke Kante / Nullpunkt
 await editDim("#w3-skdims", "dx", "100");
 s = await shapes();
 R.check("Kreis: Ø 16 und Mittelpunkt x 100 per Doppelklick", num(s[1].d) === 16 && num(s[1].x) === 100 && num(s[1].y) === 50, JSON.stringify(s[1]));
@@ -109,10 +113,10 @@ await idle();
 a = await scr("#w3-sksvg", 10, 10); b = await scr("#w3-sksvg", 50, 40);
 await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(b.x, b.y, { steps: 6 }); await page.mouse.up();
 await idle();
-await page.waitForFunction(() => document.querySelectorAll("#w3-skdims-p .dimx").length > 0);
-t = await dimsText("#w3-skdims-p");
+await page.waitForFunction(() => document.querySelectorAll("#w3-skdims .dimx").length > 0);
+t = await dimsText("#w3-skdims");
 R.check("Grundskizze: Maße 40 × 30 und Abstände 10 / 10 am Rechteck", t.includes("40") && t.includes("30") && t.filter((x) => x === "10").length === 2, t.join(" | "));
-await editDim("#w3-skdims-p", "h", "33");
+await editDim("#w3-skdims", "h", "33");
 s = await shapes();
 R.check("Grundskizze: Höhe per Doppelklick 30 → 33", num(s[0].h) === 33, JSON.stringify(s[0]));
 await page.locator("#w3-props").screenshot({ path: "test-results/step45-grundskizze.png" });

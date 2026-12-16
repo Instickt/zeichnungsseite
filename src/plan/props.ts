@@ -28,6 +28,8 @@ export interface PropsEnv {
   onConnectCondensate: (deviceId: string) => void;
   /** Begleitleitungen (Kabelkanal, Kondensat, Strom …) nachträglich ergänzen */
   onCompanions?: (pipeId: string) => void;
+  /** Gerät direkt am Plan einstellen (Drehung, Größe, Konsole) */
+  onDeviceEdit?: (deviceId: string) => void;
 }
 
 const badge = (open: boolean) => h("span", { class: open ? "badge badge-missing" : "badge badge-ok", text: open ? "offen" : "eingetragen" });
@@ -230,7 +232,16 @@ function rotationField(env: PropsEnv, e: Fitting | Device): HTMLElement {
 }
 
 function deviceSection(env: PropsEnv, e: Device): HTMLElement[] {
+  const quick: HTMLElement[] = [];
+  if (env.onDeviceEdit) {
+    const b = h("button", { type: "button", id: "el-device-edit", class: "primary", text: "Am Gerät drehen / Größe einstellen" });
+    b.addEventListener("click", () => env.onDeviceEdit!(e.id));
+    quick.push(h("div", { class: "pl-dev-tip", id: "el-device-tip" },
+      h("p", { class: "help", text: "Tipp: Doppelklick auf das Gerät im Plan öffnet das Einstellen direkt am Gerät – drehen (90° oder beliebiger Winkel), Breite und Tiefe ändern, Konsole wählen. Nach dem Setzen erscheint es von selbst." }),
+      h("div", { class: "edge-actions" }, b)));
+  }
   const out: HTMLElement[] = [
+    ...quick,
     selectField(env, e, "el-device-kind", "Gerät", e.kind, Object.entries(DEVICE_KIND).map(([k, v]) => [k as DeviceKind, v.label]), (el, v) => {
       const d = el as Device;
       if (d.color === DEVICE_KIND[d.kind].color) d.color = DEVICE_KIND[v].color;
@@ -258,7 +269,7 @@ function deviceSection(env: PropsEnv, e: Device): HTMLElement[] {
   const btn = h("button", { type: "button", id: "el-connect-condensate", class: DEVICE_KIND[e.kind].condensate && !conn.some((c) => c.kind === "kondensat") ? "primary" : "", text: "Kondensatleitung anschließen" });
   btn.addEventListener("click", () => env.onConnectCondensate(e.id));
   box.append(h("div", { class: "edge-actions" }, btn), h("p", { class: "help", text: "Eine Rohrleitung, deren erster oder letzter Punkt auf dem Gerät liegt, ist angeschlossen und wandert beim Verschieben des Geräts mit." }));
-  out.splice(3, 0, box);
+  out.splice(3 + quick.length, 0, box);
   return out;
 }
 

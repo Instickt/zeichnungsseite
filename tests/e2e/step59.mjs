@@ -14,7 +14,7 @@ await page.click("#area-3d");
 await page.waitForFunction(() => window.__app.ws3d?.isOpen);
 await page.waitForSelector("#w3-create");
 await idle();
-const toScreen = (u, v) => page.evaluate(([u, v]) => { const s = document.querySelector("#w3-sksvg"); const p = new DOMPoint(u, -v).matrixTransform(s.getScreenCTM()); return { x: p.x, y: p.y }; }, [u, v]);
+const toScreen = (u, v) => page.evaluate(([u, v]) => { const s = document.querySelector("#w3-skg") ?? document.querySelector("#w3-sksvg"); const p = new DOMPoint(u, -v).matrixTransform(s.getScreenCTM()); return { x: p.x, y: p.y }; }, [u, v]);
 await page.click("#w3-sk-ngon");
 R.check("Vieleck-Werkzeug: Eckenzahl 6 voreingestellt", (await page.inputValue("#w3-ngon-n")) === "6");
 // Sechseck aufziehen: Mitte (40|40), Zug bis (40+11.547|40) → SW = round(2·11.547·cos30°) = 20
@@ -59,7 +59,7 @@ await page.mouse.click(c3.x, c3.y);
 await idle();
 m = await page.evaluate(() => JSON.parse(JSON.stringify(window.__app.ws3d.model)));
 R.check("Nur Klick ohne Maß: nichts angelegt", m.features[0].shapes.length === n0);
-await page.click("#w3-create");
+if (await page.isVisible("#w3-create")) await page.click("#w3-create");
 await idle();
 await page.screenshot({ path: "test-results/step59-3d-vielecke.png" });
 R.check("Keine JS-Fehler", errors.length === 0, errors.join(" | "));

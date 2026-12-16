@@ -10,7 +10,7 @@ await page.reload();
 await page.waitForSelector("svg.drawing-svg");
 const idle = () => page.evaluate(() => window.__app.ws3d.idle());
 const setField = async (sel, value) => { await page.fill(sel, value); await page.press(sel, "Enter"); await idle(); };
-const toScreen = (u, v) => page.evaluate(([u, v]) => { const s = document.querySelector("#w3-sksvg"); const p = new DOMPoint(u, -v).matrixTransform(s.getScreenCTM()); return { x: p.x, y: p.y }; }, [u, v]);
+const toScreen = (u, v) => page.evaluate(([u, v]) => { const s = document.querySelector("#w3-skg") ?? document.querySelector("#w3-sksvg"); const p = new DOMPoint(u, -v).matrixTransform(s.getScreenCTM()); return { x: p.x, y: p.y }; }, [u, v]);
 const sc = (u, v) => page.evaluate(([u, v]) => { const s = document.querySelector("#w3-skg"); const q = new DOMPoint(u, -v).matrixTransform(s.getScreenCTM()); return { x: q.x, y: q.y }; }, [u, v]);
 const drag = async (a, b) => { await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(b.x, b.y, { steps: 6 }); await page.mouse.up(); await idle(); };
 const shapes = () => page.evaluate(() => JSON.parse(JSON.stringify(window.__app.ws3d.model.features.at(-1).shapes)));
@@ -29,7 +29,7 @@ await idle();
 await page.click("#w3-sk-rect");
 await drag(await toScreen(0, 0), await toScreen(60, 40));
 await setField("#w3-height", "20");
-await page.click("#w3-create"); await idle();
+if (await page.isVisible("#w3-create")) await page.click("#w3-create"); await idle();
 // Oberseite antippen → Skizze erstellen
 await page.evaluate(() => { const ws = window.__app.ws3d, m = ws.last.mesh; for (const g of m.faceGroups) { const i = m.triangles[g.start] * 3; if (m.normals[i + 2] > 0.99) { ws.onPick(g.faceId, { x: 30, y: 20, z: 20 }, { x: 0, y: 0, z: 1 }); return; } } });
 await page.waitForSelector("#w3-fp-sketch");
@@ -52,7 +52,7 @@ s = await shapes();
 const b = num(s[0].y) - num(s[0].h) / 2, tp = num(s[0].y) + num(s[0].h) / 2;
 R.check("Abstand senkrecht → 3", Math.abs(b - 3) < 1e-9 || Math.abs(tp - 37) < 1e-9, JSON.stringify(s[0]));
 await page.click("#w3-sk-refs"); await idle();
-R.check("Ausschalten: keine Bezugslinien, keine Kantenmaße", (await page.locator("#w3-skrefs").count()) === 0 && (await page.locator("#w3-skdims .dimx[data-field=rx]").count()) === 0);
+R.check("Ausschalten: keine Bezugslinien, Abstände zur Kante bleiben (Maß-Leiste)", (await page.locator("#w3-skrefs").count()) === 0 && (await page.locator("#w3-skdims .dimx[data-field=rx]").count()) === 1);
 await page.click("#w3-sk-done").catch(() => {}); await idle();
 // Ebene 5 mm im Teil: Schnittlinien des Teils als Bezug
 await page.evaluate(() => { const ws = window.__app.ws3d, m = ws.last.mesh; for (const g of m.faceGroups) { const i = m.triangles[g.start] * 3; if (m.normals[i + 2] > 0.99) { ws.onPick(g.faceId, { x: 1, y: 1, z: 20 }, { x: 0, y: 0, z: 1 }); return; } } });

@@ -9,13 +9,13 @@ await page.evaluate(() => localStorage.clear()); await page.reload(); await page
 const idle = () => page.evaluate(() => window.__app.ws3d.idle());
 const props = async () => { await idle(); return page.evaluate(() => window.__app.ws3d.last?.props ?? null); };
 await page.click("#area-3d"); await page.waitForFunction(() => window.__app.ws3d?.isOpen); await page.waitForSelector("#w3-create"); await idle();
-const toScreen = (u, v) => page.evaluate(([u, v]) => { const s = document.querySelector("#w3-sksvg"); const p = new DOMPoint(u, -v).matrixTransform(s.getScreenCTM()); return { x: p.x, y: p.y }; }, [u, v]);
+const toScreen = (u, v) => page.evaluate(([u, v]) => { const s = document.querySelector("#w3-skg") ?? document.querySelector("#w3-sksvg"); const p = new DOMPoint(u, -v).matrixTransform(s.getScreenCTM()); return { x: p.x, y: p.y }; }, [u, v]);
 // Sechseck SW 40 (Seite 23,09), 10 hoch
 await page.click("#w3-sk-ngon");
 await page.fill("#w3-ngon-sw", "40");
 let p = await toScreen(50, 50); await page.mouse.click(p.x, p.y); await idle();
 await page.fill("#w3-height", "10"); await page.press("#w3-height", "Enter"); await idle();
-await page.click("#w3-create"); await idle();
+if (await page.isVisible("#w3-create")) await page.click("#w3-create"); await idle();
 const V0 = (await props()).volume;
 R.check("Sechskant SW 40 × 10", Math.abs(V0 - Math.sqrt(3) / 2 * 1600 * 10) < 1, String(V0));
 // schräge Seite antippen (Normale x>0, y>0)

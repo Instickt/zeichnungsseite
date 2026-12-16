@@ -242,3 +242,56 @@ export function cornerOutline(pts: [number, number][], corners: ({ type: "radius
   }
   return out;
 }
+
+/** Bezug für einen Abstand: Nullpunkt (ref 0) oder eine Bauteilkante quer zur Messrichtung. */
+export interface RefChoice { ref: number; label: string; edge: boolean }
+
+/** Seite des Elements, von der aus gemessen wird: Kreis = Mitte, sonst die dem Bezug zugewandte Seite. */
+export function measuredSide(g: Geo, axis: "x" | "y", ref: number): number {
+  if (g.kind === "circle") return axis === "x" ? g.cx : g.cy;
+  const lo = axis === "x" ? g.x0 : g.y0, hi = axis === "x" ? g.x1 : g.y1;
+  return Math.abs(lo - ref) <= Math.abs(hi - ref) ? lo : hi;
+}
+
+/** Abstand des Elements zum Bezug (ohne Vorzeichen). */
+export function refDistance(g: Geo, axis: "x" | "y", ref: number): number {
+  return Math.abs(measuredSide(g, axis, ref) - ref);
+}
+
+/**
+ * Mögliche Bezüge für eine Richtung: Nullpunkt und alle Kanten quer zur Messrichtung (gleiche Lage nur einmal).
+ * Beschriftung: äußerste Kanten als „linke/rechte“ bzw. „untere/obere Kante“, sonst mit Lage.
+ */
+export function refChoices(refs: RefLine[], axis: "x" | "y"): RefChoice[] {
+  const pos: number[] = [];
+  for (const r of refs) {
+    const [p, q] = axis === "x" ? [r.a.u, r.b.u] : [r.a.v, r.b.v];
+    if (Math.abs(p - q) > 1e-6) continue;
+    const c = Math.round(p * 1000) / 1000;
+    if (!pos.some((x) => Math.abs(x - c) < 1e-3)) pos.push(c);
+  }
+  pos.sort((a, b) => a - b);
+  const out: RefChoice[] = pos.some((c) => Math.abs(c) < 1e-3) ? [] : [{ ref: 0, label: "Nullpunkt (Kreuz)", edge: false }];
+  pos.forEach((c, i) => {
+    const name = i === 0 && pos.length > 1 ? (axis === "x" ? "linke Kante" : "untere Kante")
+      : i === pos.length - 1 && pos.length > 1 ? (axis === "x" ? "rechte Kante" : "obere Kante") : "Kante";
+    out.push({ ref: c, label: `${name} (${Math.abs(c) < 1e-3 ? "Nullpunkt" : `${axis} = ${fmtMm(c)}`})`, edge: true });
+  });
+  return out.sort((a, b) => a.ref - b.ref);
+}
+
+/** Vorgabe-Bezug: die nächste Kante auf Höhe des Elements (wie bei den Kantenmaßen), sonst der Nullpunkt. */
+export function defaultRef(sh: SketchShape, g: Geo, refs: RefLine[], axis: "x" | "y"): number {
+  const d = edgeDims(sh, g, refs).find((x) => x.axis === axis);
+  return d?.edit?.ref ?? 0;
+}
+
+/** Maßlinie vom Bezug zum Element (änderbar wie ein Kantenmaß). */
+export function refDim(sh: SketchShape, g: Geo, axis: "x" | "y", ref: number): DimItem | null {
+  const side = measuredSide(g, axis, ref), dist = Math.abs(side - ref);
+  if (dist < 1e-6) return null;
+  const mid = axis === "x" ? g.cy : g.cx;
+  const a = axis === "x" ? { u: ref, v: mid } : { u: mid, v: ref };
+  const b = axis === "x" ? { u: side, v: mid } : { u: mid, v: side };
+  return { axis, a, b, level: mid, value: dist, text: fmtMm(dist), edit: { sid: sh.id, field: axis === "x" ? "rx" : "ry", ref } };
+}

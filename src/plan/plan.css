@@ -254,7 +254,7 @@ body.bkb .pl-levels-section h2 { color: #ffb74d; }
 .pl-level-dlg .pl-help-figure { max-width: 22rem; margin: 0 auto 0.5rem; }
 
 /* Menü an der Maus: klein, beim Darüberfahren groß */
-.pl-mm { position: absolute; z-index: 7; overflow-y: auto; background: rgba(255,255,255,0.82); color: #222; border: 1px solid rgba(245,124,0,0.7); border-radius: 12px; font-size: 0.85rem; max-width: 20rem; opacity: 0.75; transition: opacity 0.15s, box-shadow 0.15s; }
+.pl-mm { position: absolute; z-index: 7; overflow-y: auto; background: rgba(255,255,255,0.82); color: #222; border: 1px solid rgba(245,124,0,0.7); border-radius: 12px; font-size: 0.85rem; max-width: 20rem; opacity: 0.75; }
 .pl-mm[hidden] { display: none; }
 .pl-mm-head { display: flex; align-items: center; gap: 0.3rem; padding: 0.1rem 0.15rem 0.1rem 0.5rem; font-weight: 700; font-size: 0.78rem; color: #e65100; cursor: move; touch-action: none; user-select: none; white-space: nowrap; }
 .pl-mm-icon { font-size: 0.9rem; }
@@ -273,8 +273,6 @@ body.bkb .pl-levels-section h2 { color: #ffb74d; }
 .pl-mm-note { margin: 0; font-size: 0.75rem; color: #555; }
 .pl-mm-warn { color: #8c4a00; }
 .pl-mm-q { margin: 0; }
-.pl-mm-new { animation: pl-mm-pop 0.5s ease-out 2; }
-@keyframes pl-mm-pop { 50% { transform: scale(1.08); } }
 .pl-mm .toggle { min-height: 0; margin: 0; padding: 0.1rem 0; display: flex; gap: 0.35rem; align-items: center; }
 
 /* Leitungsplanung: Seitenleisten etwas schmaler (mehr Platz für die Zeichnung) */
@@ -306,3 +304,11 @@ body.bkb.plan-app #pl-canvas-host #pl-hint { position: absolute; left: 10px; bot
 /* „Was läuft mit?“ – gut sichtbar in Orange wie das Begleitleitungs-Fenster */
 .pl-float-edit .pl-fe-comp, #el-companions.pl-comp-btn { background: #f57c00; border-color: #f57c00; color: #fff; font-weight: 600; }
 .pl-float-edit .pl-fe-comp:hover, #el-companions.pl-comp-btn:hover { background: #ff8f1f; border-color: #ff8f1f; }
+/* Gerät einstellen (nach dem Setzen und per Doppelklick) */
+.pl-mm-num { display: inline-flex; align-items: center; gap: 0.25rem; font-size: 0.78rem; }
+.pl-mm-num input { width: 4.8rem; min-height: 30px; padding: 0.1rem 0.35rem; text-align: right; color: #222; background: #fff; border: 1px solid #f57c00; border-radius: 6px; }
+.pl-mm-unit { color: #6b7280; }
+.pl-mm-sub { margin: 0.15rem 0 0; font-size: 0.75rem; font-weight: 700; color: #8c4a00; }
+.pl-mm-end { justify-content: flex-end; }
+.pl-dev-tip { border: 2px solid #f57c00; border-radius: 8px; padding: 0.35rem 0.5rem; margin-bottom: 0.4rem; background: rgba(245,124,0,0.08); }
+.pl-dev-tip .help { margin: 0 0 0.3rem; }

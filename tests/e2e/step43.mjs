@@ -23,7 +23,7 @@ await page.click("#w3-sk-add-rect");
 await idle();
 for (const [k, val] of [["x", "50"], ["y", "30"], ["w", "100"], ["h", "60"]]) await setField(`#w3-sk0-${k}`, val);
 await setField("#w3-height", "20");
-await page.click("#w3-create");
+if (await page.isVisible("#w3-create")) await page.click("#w3-create");
 await idle();
 await page.click("[data-add3d=hole]");
 await idle();

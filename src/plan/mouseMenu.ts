@@ -2,7 +2,7 @@
  * Kleines Menü an der Maus: erst klein (Überschrift), beim Darüberfahren groß.
  * - beim Zeichnen eines Luftkanals: Formteile (Bogen, Reduzierung, Erweiterung, T-Stück, Abzweig)
  * - nach dem Zeichnen einer Kältemittelleitung: was läuft mit (zweite Leitung, Kabelkanal, Kondensat, Strom)
- * - nach dem Setzen eines Geräts: Boden- oder Wandkonsole
+ * - nach dem Setzen eines Geräts (und per Doppelklick): Drehung, Größe und Konsole
  * Es wird nichts geschätzt: Formteile und Begleitleitungen haben „Maß offen“, bis der Nutzer es einträgt.
  */
 import type { Point, Viewport } from "../viewport";
@@ -211,28 +211,81 @@ export function setupMouseMenu(env: MouseMenuEnv) {
         h("p", { class: "pl-mm-note pl-mm-warn", id: "pl-mm-wall", text: WALL_HINT })));
   }
 
-  /* ---------- Gerät: Konsole ---------- */
-  function buildMount(id: string): void {
+  /* ---------- Gerät: Ausrichtung, Größe, Konsole ---------- */
+  function buildDevice(id: string): void {
     const d = env.editor.findElement(id) as Device | undefined;
     if (!d) return hide();
-    const pick = (bid: string, text: string, m: DeviceMount | null) => {
-      const b = h("button", { type: "button", id: bid, text, class: d.mount === m ? "primary" : "" });
-      b.addEventListener("click", () => {
-        env.editor.commit(m ? `${text} wählen` : "Ohne Konsole", (p) => {
-          const pg = p.pages.find((x) => x.id === p.activePageId)!;
-          const el = pg.elements.find((x) => x.id === id);
-          if (el && el.type === "device") el.mount = m;
-        });
-        if (m) env.toast(`${text} für ${d.label || "das Gerät"} eingetragen – steht in der Stückliste.`);
-        hide();
+    const name = d.label || "das Gerät";
+    const set = (label: string, fn: (el: Device) => void) => {
+      env.editor.commit(label, (p) => {
+        const pg = p.pages.find((x) => x.id === p.activePageId)!;
+        const el = pg.elements.find((x) => x.id === id);
+        if (el && el.type === "device") fn(el);
       });
-      return b;
+      // Inhalt mit den neuen Werten neu aufbauen, Eingabefeld behält den Fokus
+      const a = document.activeElement as HTMLInputElement | null;
+      const fid = a && box.contains(a) ? a.id : "";
+      buildDevice(id);
+      if (fid) { const n = box.querySelector<HTMLInputElement>(`#${fid}`); if (n) { n.focus(); n.select?.(); } }
     };
-    box.replaceChildren(
-      head("▤", "Konsole?"),
-      h("div", { class: "pl-mm-body" },
-        h("p", { class: "pl-mm-q", text: `Wie wird ${d.label || "das Gerät"} montiert?` }),
-        h("div", { class: "pl-mm-row" }, pick("pl-mm-floor", "Bodenkonsole", "boden"), pick("pl-mm-wall", "Wandkonsole", "wand"), pick("pl-mm-nomount", "Ohne Konsole", null))));
+    const num = (bid: string, label: string, value: number | null, unit: string, apply: (v: number | null, raw: string) => void, allowEmpty: boolean) => {
+      const inp = h("input", { id: bid, type: "text", inputmode: "decimal", autocomplete: "off", placeholder: "offen", value: value === null ? "" : String(Math.round(value * 100) / 100).replace(".", ","), "aria-label": `${label} in ${unit}` });
+      let last = inp.value;
+      const commit = () => {
+        const raw = inp.value.trim();
+        if (raw === last) return;
+        if (raw === "" && allowEmpty) { last = raw; apply(null, raw); return; }
+        const v = Number(raw.replace(",", "."));
+        if (!Number.isFinite(v)) { env.toast("Bitte eine Zahl eingeben."); inp.value = last; return; }
+        last = raw;
+        apply(v, raw);
+      };
+      inp.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); commit(); } else if (e.key === "Escape") { inp.value = last; inp.blur(); } });
+      inp.addEventListener("change", commit);
+      return h("label", { class: "pl-mm-num" }, h("span", { text: label }), inp, h("span", { class: "pl-mm-unit", text: unit }));
+    };
+    const rotBy = (deg: number) => set(`${name} drehen`, (el) => (el.rotation = (((el.rotation + deg) % 360) + 360) % 360));
+    const left = h("button", { type: "button", id: "pl-mm-rotl", text: "↺ 90°", title: "90° gegen den Uhrzeigersinn" });
+    left.addEventListener("click", () => rotBy(90));
+    const right = h("button", { type: "button", id: "pl-mm-rotr", text: "↻ 90°", title: "90° im Uhrzeigersinn" });
+    right.addEventListener("click", () => rotBy(-90));
+    const rot = num("pl-mm-rot", "Winkel", d.rotation, "°", (v) => set(`${name} drehen`, (el) => (el.rotation = ((((v ?? 0) % 360) + 360) % 360))), false);
+    const mm = (v: number | null) => (v === null ? null : v > 0 ? v : NaN);
+    const size = (field: "width" | "depth", label: string) => num(`pl-mm-${field === "width" ? "w" : "d"}`, label, d[field], "mm", (v, raw) => {
+      const x = mm(v);
+      if (Number.isNaN(x)) { env.toast("Das Maß muss größer als 0 sein."); buildDevice(id); return; }
+      set(x === null ? `${label} offen` : `${label} = ${raw} mm`, (el) => (el[field] = x));
+    }, true);
+    const rows: HTMLElement[] = [
+      h("p", { class: "pl-mm-q", text: `${name}: Wie soll es stehen?` }),
+      h("div", { class: "pl-mm-row pl-mm-rotrow" }, left, right, rot),
+      h("p", { class: "pl-mm-sub", text: "Größe in der Draufsicht" }),
+      h("div", { class: "pl-mm-row" }, size("width", "Breite"), size("depth", "Tiefe")),
+    ];
+    // Vorbelegung: Größe eines gleichartigen Geräts in diesem Plan (vom Nutzer eingetragen) übernehmen
+    const same = env.editor.page.elements.find((x): x is Device => x.type === "device" && x.id !== id && x.kind === d.kind && x.width !== null && x.depth !== null);
+    if (same && (d.width === null || d.depth === null)) {
+      const b = h("button", { type: "button", id: "pl-mm-same", class: "primary", text: `Wie ${same.label || "anderes Gerät"}: ${String(same.width).replace(".", ",")} × ${String(same.depth).replace(".", ",")} mm` });
+      b.addEventListener("click", () => set(`Größe wie ${same.label}`, (el) => { el.width = same.width; el.depth = same.depth; }));
+      rows.push(h("div", { class: "pl-mm-row" }, b));
+    }
+    rows.push(h("p", { class: "pl-mm-note", text: d.width === null || d.depth === null ? "Ohne Maße zeigt der Plan ein gestricheltes Platzhalter-Symbol. Maße aus dem Datenblatt eintragen." : "Die Größe ist im Plan maßstäblich gezeichnet." }));
+    if (d.kind === "aussengeraet" || d.kind === "wandgeraet" || d.kind === "truhengeraet" || d.kind === "lueftungsgeraet") {
+      const pick = (bid: string, text: string, m: DeviceMount | null) => {
+        const b = h("button", { type: "button", id: bid, text, class: (d.mount ?? null) === m && d.mount !== undefined ? "primary" : "" });
+        b.addEventListener("click", () => {
+          set(m ? `${text} wählen` : "Ohne Konsole", (el) => (el.mount = m));
+          if (m) env.toast(`${text} für ${name} eingetragen – steht in der Stückliste.`);
+        });
+        return b;
+      };
+      rows.push(h("p", { class: "pl-mm-sub", text: "Konsole?" }),
+        h("div", { class: "pl-mm-row" }, pick("pl-mm-floor", "Bodenkonsole", "boden"), pick("pl-mm-wall", "Wandkonsole", "wand"), pick("pl-mm-nomount", "Ohne Konsole", null)));
+    }
+    const done = h("button", { type: "button", id: "pl-mm-done", class: "primary", text: "Fertig" });
+    done.addEventListener("click", hide);
+    rows.push(h("div", { class: "pl-mm-row pl-mm-end" }, done), h("p", { class: "pl-mm-note", text: "Später wieder: Doppelklick auf das Gerät." }));
+    box.replaceChildren(head("▣", "Gerät einstellen"), h("div", { class: "pl-mm-body" }, ...rows));
   }
 
   function showFixed(kind: "companions" | "mount", id: string, at: Point): void {
@@ -240,10 +293,9 @@ export function setupMouseMenu(env: MouseMenuEnv) {
     if (mode !== kind) { pinned = false; manual = null; box.classList.remove("pl-mm-open"); }
     mode = kind;
     box.classList.toggle("pl-mm-comp", kind === "companions");
-    if (kind === "companions") buildCompanions(id); else buildMount(id);
+    if (kind === "companions") buildCompanions(id); else buildDevice(id);
     box.hidden = false;
-    box.classList.add("pl-mm-new");
-    setTimeout(() => box.classList.remove("pl-mm-new"), 1600);
+    // erscheint ruhig an seinem Platz (kein Wackeln/Aufspringen, Wunsch 16.12.2026)
     update();
   }
 
@@ -301,11 +353,14 @@ export function setupMouseMenu(env: MouseMenuEnv) {
       showFixed("companions", mid, e.points[e.points.length - 1]);
       if (open) { pinned = true; box.classList.add("pl-mm-open"); }
     },
-    mount: (id: string) => {
+    /** Gerät einstellen (nach dem Setzen und per Doppelklick): gleich aufgeklappt */
+    device: (id: string) => {
       const e = env.editor.findElement(id);
       if (!e || e.type !== "device") return;
       showFixed("mount", id, e.at);
+      pinned = true; box.classList.add("pl-mm-open");
     },
+    deviceOpenFor: () => (mode === "mount" && fixed ? fixed.id : null),
   };
 }
 

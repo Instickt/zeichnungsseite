@@ -36,7 +36,7 @@ await page.click("#area-3d");
 await page.waitForFunction(() => window.__app.ws3d?.isOpen);
 await page.waitForSelector("#w3-create");
 await page.click("#w3-sk-poly");
-const toScreen = (u, v) => page.evaluate(([u, v]) => { const s = document.querySelector("#w3-sksvg"); const p = new DOMPoint(u, -v).matrixTransform(s.getScreenCTM()); return { x: p.x, y: p.y }; }, [u, v]);
+const toScreen = (u, v) => page.evaluate(([u, v]) => { const s = document.querySelector("#w3-skg") ?? document.querySelector("#w3-sksvg"); const p = new DOMPoint(u, -v).matrixTransform(s.getScreenCTM()); return { x: p.x, y: p.y }; }, [u, v]);
 const a = await toScreen(10, 10);
 await page.mouse.click(a.x, a.y);
 await page.waitForSelector("#w3-poly-len");

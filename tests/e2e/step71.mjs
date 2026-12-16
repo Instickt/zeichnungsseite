@@ -14,7 +14,7 @@ await page.waitForSelector("svg.drawing-svg");
 const shot = (n) => page.screenshot({ path: `${OUT}/${n}.png` });
 const idle = () => page.evaluate(() => window.__app.ws3d.idle());
 const setField = async (sel, value) => { await page.fill(sel, value); await page.press(sel, "Enter"); await idle(); };
-const toScreen = (u, v) => page.evaluate(([u, v]) => { const s = document.querySelector("#w3-sksvg"); const p = new DOMPoint(u, -v).matrixTransform(s.getScreenCTM()); return { x: p.x, y: p.y }; }, [u, v]);
+const toScreen = (u, v) => page.evaluate(([u, v]) => { const s = document.querySelector("#w3-skg") ?? document.querySelector("#w3-sksvg"); const p = new DOMPoint(u, -v).matrixTransform(s.getScreenCTM()); return { x: p.x, y: p.y }; }, [u, v]);
 const drag = async (a, b) => { await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(b.x, b.y, { steps: 8 }); await page.mouse.up(); await idle(); };
 const look = () => page.evaluate(() => JSON.parse(JSON.stringify(window.__app.editor.project.model3d?.look ?? null)));
 const pixel = (x, y) => page.evaluate(([x, y]) => {
@@ -40,8 +40,8 @@ await page.waitForSelector("#w3-create");
 await idle();
 const rib = await page.locator(".bkb-ribbon").boundingBox();
 R.check("Menüband im 3D schlank (wie Leitungsplanung, unter 100 px)", rib.height < 100, String(rib.height));
-R.check("Start: „Schritt für Schritt“ ganz oben (eingeklappt mit aktuellem Schritt), Skizzenfeld direkt darunter sichtbar",
-  await page.evaluate(() => { const g = document.querySelector("#w3-guide"), k = document.querySelector("#w3-sksvg"); return !!g && !!k && (g.compareDocumentPosition(k) & Node.DOCUMENT_POSITION_FOLLOWING) > 0 && k.getBoundingClientRect().bottom < innerHeight && /Grundform skizzieren/.test(g.textContent); }));
+R.check("Start: „Schritt für Schritt“ ganz oben (eingeklappt mit aktuellem Schritt), Skizzenfeld direkt im Raster der 3D-Ansicht",
+  await page.evaluate(() => { const g = document.querySelector("#w3-guide"), k = document.querySelector("#w3-view #w3-sksvg"); return !!g && !!k && k.getBoundingClientRect().height > 100 && /Grundform skizzieren/.test(g.textContent); }));
 await page.click("#w3-guide-toggle");
 R.check("Aufgeklappt: Schritt 1 „Grundform skizzieren“ hervorgehoben mit bewegtem Bild",
   (await page.textContent("#w3-guide .pl-guide-step.now")).includes("Grundform skizzieren") && await page.locator("#w3-guide .pl-guide-step.now svg animate").count() > 0);
@@ -51,7 +51,7 @@ await page.click("#w3-sk-rect");
 await drag(await toScreen(0, 0), await toScreen(60, 40));
 R.check("Nach der Skizze: Schritt 2 „Höhe eintragen …“", (await page.textContent("#w3-guide")).includes("Höhe eintragen"));
 await setField("#w3-height", "20");
-await page.click("#w3-create"); await idle();
+if (await page.isVisible("#w3-create")) await page.click("#w3-create"); await idle();
 R.check("Nach dem Erstellen: Schritt 3 „Fläche antippen“", (await page.textContent("#w3-guide .pl-guide-step.now")).includes("Fläche antippen"));
 R.check("Markieren und Farbe oben freigegeben", !(await page.isDisabled("#btn-3d-selall")) && !(await page.isDisabled("#btn-3d-color")));
 

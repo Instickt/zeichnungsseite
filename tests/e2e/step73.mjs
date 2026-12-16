@@ -256,6 +256,8 @@ await p2.waitForSelector("#w3-mousehint", { timeout: 60000 });
 R.check("3D-CAD: Maus-Hinweis sichtbar", /Mausrad gedrückt halten/.test(await p2.textContent("#w3-mousehint")));
 // Mausrad gedrückt + Strg dreht die Ansicht (Kamera bewegt sich, kein Verschieben)
 await p2.waitForTimeout(1500);
+// Neues Teil beginnt mit der Grundskizze im Raster (dort ist Drehen gesperrt): erst „Fertig“
+if (await p2.isVisible("#w3-sk-done")) { await p2.click("#w3-sk-done"); await p2.waitForTimeout(800); }
 const vbox = await p2.locator("#w3-view canvas").first().boundingBox();
 const cam = () => p2.evaluate(() => { const v = window.__app.ws3d.viewer; return { p: v.camera.position.toArray(), t: v.controls.target.toArray() }; });
 const before = await cam();

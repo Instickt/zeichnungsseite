@@ -253,13 +253,15 @@ export const NEWS: NewsItem[] = [
 export interface HotfixItem { date: string; area: NewsItem["area"]; title: string; points: string[]; href: string; linkText: string }
 export const HOTFIX: HotfixItem = {
   date: "2026-12-16",
-  area: "Leitungsplanung",
-  title: "„Grundriss / Hallenplan einfügen“ sofort erkennbar",
+  area: "3D-CAD",
+  title: "Zeichnen im Raster, Enter erstellt das Teil, Maß-Leiste, Gerät drehen",
   points: [
-    "Der Knopf heißt jetzt „Grundriss / Hallenplan einfügen“ statt „Bild einfügen“",
-    "Immer in Orange hervorgehoben – kein Blau mehr nach dem Klick",
+    "Die Grundform eines neuen Teils wird direkt im Raster der 3D-Ansicht gezeichnet – Höhe oben eintippen, Enter, fertig ist das Teil",
+    "Neue orange Maß-Leiste oben: Jedes Element (Rechteck, Kreis, Kontur, Bohrung, Tasche) zeigt seine aktuellen Maße zum Überschreiben",
+    "Abstände wahlweise ab Nullpunkt oder ab einer Kante des Teils (links/rechts, unten/oben) – auch auf jeder Fläche",
+    "Leitungsplanung: Gerät nach dem Setzen gleich drehen (90° oder Winkel) und Breite/Tiefe eintragen – Doppelklick aufs Gerät öffnet das wieder; das Menü „Was läuft mit?“ erscheint ruhig ohne Wackeln",
   ],
-  href: "./planung.html",
+  href: "./zeichnen.html#3d",
   linkText: "Ausprobieren",
 };
 

@@ -1,0 +1,93 @@
+// Browser-Prüfung Schritt 80: Gerät in der Leitungsplanung – nach dem Setzen direkt drehen und Größe einstellen,
+// Vorbelegung aus gleichartigem Gerät, Doppelklick öffnet das Einstellen wieder, Hinweis rechts in der Leiste.
+import { launch, reporter, URL } from "./helpers.mjs";
+import { mkdirSync } from "node:fs";
+const OUT = process.env.SHOTS ?? "test-results/plan";
+mkdirSync(OUT, { recursive: true });
+const browser = await launch();
+const R = reporter();
+const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, deviceScaleFactor: process.env.SHOTS ? 2 : 1 });
+const page = await ctx.newPage();
+const errors = [];
+page.on("pageerror", (e) => errors.push(e.message));
+page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+await page.goto(new globalThis.URL("planung.html", URL).href);
+await page.waitForSelector("#pl-panel section");
+await page.evaluate(() => indexedDB.deleteDatabase("zeichnungsseite-planung"));
+await page.reload();
+await page.waitForSelector("#pl-panel section");
+const shot = (name) => page.screenshot({ path: `${OUT}/${name}.png` });
+const devs = () => page.evaluate(() => { const p = window.__plan.editor.project; return JSON.parse(JSON.stringify(p.pages.find((x) => x.id === p.activePageId).elements.filter((e) => e.type === "device"))); });
+const devScreen = (id) => page.evaluate((id) => {
+  const c = window.__plan.canvas, r = document.getElementById("pl-canvas-host").querySelector("svg").getBoundingClientRect();
+  const p = window.__plan.editor.project, e = p.pages.find((x) => x.id === p.activePageId).elements.find((x) => x.id === id);
+  const s = c.viewport.toScreen(e.at);
+  return { x: r.left + s.x, y: r.top + s.y };
+}, id);
+const box = await page.evaluate(() => { const r = document.getElementById("pl-canvas-host").getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
+const setNum = async (sel, v) => { await page.fill(sel, v); await page.press(sel, "Enter"); await page.waitForTimeout(80); };
+
+await page.click('[data-ptool="device"]');
+await page.selectOption("#tpl-device-kind", "wandgeraet");
+await page.mouse.click(box.x + box.w * 0.4, box.y + box.h * 0.45);
+await page.waitForSelector("#pl-mm:not([hidden])");
+R.check("Nach dem Setzen: Menü am Gerät sofort offen (ohne Darüberfahren)", await page.isVisible("#pl-mm-rot") && await page.isVisible("#pl-mm-w") && (await page.textContent("#pl-mm")).includes("Wie soll es stehen"));
+R.check("Größe ohne Angabe: Felder leer („offen“), nichts geschätzt", (await page.inputValue("#pl-mm-w")) === "" && (await page.inputValue("#pl-mm-d")) === "" && (await page.textContent("#pl-mm")).includes("Platzhalter"));
+await shot("geraet-01-nach-dem-setzen");
+let d = (await devs())[0];
+await page.click("#pl-mm-rotl");
+d = (await devs())[0];
+R.check("↺ 90°: Drehung 90", d.rotation === 90, String(d.rotation));
+R.check("Winkelfeld zeigt danach 90", (await page.inputValue("#pl-mm-rot")) === "90");
+await page.click("#pl-mm-rotr"); await page.click("#pl-mm-rotr");
+d = (await devs())[0];
+R.check("↻ 90° zweimal: Drehung 270", d.rotation === 270, String(d.rotation));
+await setNum("#pl-mm-rot", "45");
+d = (await devs())[0];
+R.check("Winkel 45 eingetippt: Drehung 45", d.rotation === 45, String(d.rotation));
+await setNum("#pl-mm-w", "800");
+await setNum("#pl-mm-d", "200");
+d = (await devs())[0];
+R.check("Breite 800 und Tiefe 200 direkt am Gerät eingetragen", d.width === 800 && d.depth === 200, JSON.stringify([d.width, d.depth]));
+R.check("Menü bleibt nach dem Eintragen offen, Fokus im Feld", await page.isVisible("#pl-mm-d") && (await page.evaluate(() => document.activeElement?.id)) === "pl-mm-d");
+R.check("Konsole im selben Menü wählbar", await page.isVisible("#pl-mm-wall"));
+await page.click("#pl-mm-wall");
+d = (await devs())[0];
+R.check("Wandkonsole eingetragen, Menü bleibt offen", d.mount === "wand" && await page.isVisible("#pl-mm-done"));
+await shot("geraet-02-gedreht-mit-groesse");
+await page.click("#pl-mm-done");
+R.check("„Fertig“ schließt das Menü", !(await page.isVisible("#pl-mm")));
+R.check("Rechts in der Leiste: Hinweis auf Doppelklick und Knopf", await page.isVisible("#el-device-tip") && (await page.textContent("#el-device-tip")).includes("Doppelklick") && await page.isVisible("#el-device-edit"));
+await page.locator("#pl-panel").screenshot({ path: `${OUT}/geraet-03-hinweis-rechts.png` });
+
+// zweites Wandgerät: Vorbelegung aus WG 1
+await page.click('[data-ptool="device"]');
+await page.selectOption("#tpl-device-kind", "wandgeraet");
+await page.mouse.click(box.x + box.w * 0.65, box.y + box.h * 0.45);
+await page.waitForSelector("#pl-mm:not([hidden])");
+R.check("Zweites Wandgerät: Vorschlag „Wie WG 1: 800 × 200 mm“", await page.isVisible("#pl-mm-same") && (await page.textContent("#pl-mm-same")).includes("800 × 200"), await page.textContent("#pl-mm-same").catch(() => "-"));
+await page.click("#pl-mm-same");
+let all = await devs();
+R.check("Vorschlag übernommen: WG 2 ist 800 × 200", all[1].width === 800 && all[1].depth === 200, JSON.stringify(all.map((x) => [x.label, x.width, x.depth])));
+await setNum("#pl-mm-w", "");
+all = await devs();
+R.check("Breite gelöscht = wieder offen", all[1].width === null, String(all[1].width));
+await page.keyboard.press("Escape");
+await page.mouse.click(box.x + box.w * 0.5, box.y + box.h * 0.85);
+R.check("Klick daneben schließt das Menü", !(await page.isVisible("#pl-mm")));
+
+// Doppelklick auf WG 1 öffnet das Einstellen wieder
+const s1 = await devScreen(all[0].id);
+await page.mouse.dblclick(s1.x, s1.y);
+await page.waitForSelector("#pl-mm:not([hidden])");
+R.check("Doppelklick aufs Gerät: Einstellen offen mit aktuellen Werten (45°, 800, 200)", (await page.inputValue("#pl-mm-rot")) === "45" && (await page.inputValue("#pl-mm-w")) === "800" && (await page.inputValue("#pl-mm-d")) === "200" && (await page.textContent("#pl-mm")).includes(all[0].label));
+await shot("geraet-04-doppelklick");
+await setNum("#pl-mm-rot", "0");
+all = await devs();
+R.check("Per Doppelklick geändert: Drehung 0", all[0].rotation === 0);
+await page.click("#pl-mm-done");
+await page.click("#el-device-edit");
+R.check("Knopf rechts öffnet das Einstellen ebenso", await page.isVisible("#pl-mm-rot"));
+R.check("Keine JavaScript-Fehler", errors.length === 0, errors.join(" | "));
+await browser.close();
+process.exit(R.finish());

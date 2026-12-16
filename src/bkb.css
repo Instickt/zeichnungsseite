@@ -446,7 +446,7 @@ body.bkb .w3-sksvg-part .w3-skshape-svg { fill: rgba(74, 144, 217, 0.35); stroke
 body.bkb .w3-sksvg-part .w3-skpreview { stroke-width: 2px; }
 body.bkb .w3-sksvg-part .w3-skorigin { stroke-width: 2px; }
 body.bkb .w3-skbar { position: absolute; left: 8px; top: 8px; right: 140px; display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; pointer-events: auto;
-  background: rgba(31, 35, 41, 0.92); border: 1px solid #3d6a99; border-radius: 6px; padding: 0.22rem 0.4rem; max-width: 40rem; }
+  background: rgba(31, 35, 41, 0.92); border: 1px solid #3d6a99; border-radius: 6px; padding: 0.22rem 0.4rem; max-width: 54rem; }
 body.bkb .w3-skbar strong { font-size: 0.72rem; margin-right: 0.2rem; }
 body.bkb .w3-skbar button { min-height: 1.6rem; padding: 0.1rem 0.5rem; font-size: 0.72rem; }
 body.bkb .w3-skbar button[aria-pressed="true"] { background: #2d4a6b; border-color: #3d6a99; color: #fff; }
@@ -643,3 +643,17 @@ body.bkb .w3-plface { fill: rgba(30, 60, 95, 0.18); stroke: #8fc1ff; stroke-widt
 body.bkb .w3-plshape { fill: rgba(245, 124, 0, 0.35); stroke: #ffb066; stroke-width: 2.5px; pointer-events: auto; cursor: move; }
 body.bkb .w3-plcross { stroke: #ffd166; stroke-width: 1.5px; pointer-events: none; }
 body.bkb .w3-plbar { pointer-events: auto; }
+/* Grundskizze eines neuen 3D-Teils im Raster der Ansicht */
+body.bkb .w3-skface-part.w3-skbase-part { fill: rgba(30, 60, 95, 0.25); stroke: #5d7894; stroke-dasharray: 2 4; }
+/* Maß-Leiste oben in der 3D-Ansicht (Skizze, Bohrung, Tasche, neues Teil) */
+body.bkb .w3-dimbar { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.6rem; margin-top: 0.15rem; padding: 0.3rem 0.35rem; border-top: 1px solid #3d6a99; background: rgba(255, 159, 28, 0.08); border-radius: 4px; }
+body.bkb .w3-dimbar-t { font-size: 0.72rem; font-weight: 600; color: #ffb066; }
+body.bkb .w3-dimf { display: inline-flex; align-items: center; gap: 0.25rem; font-size: 0.7rem; color: #c9d1da; }
+body.bkb .w3-dimf input { width: 4.6rem; min-height: 1.6rem; padding: 0.1rem 0.35rem; font-size: 0.78rem; text-align: right; background: #14171b; color: #fff; border: 1px solid #ff9f1c; border-radius: 4px; }
+body.bkb .w3-dimf input:focus { outline: 2px solid #ffb066; outline-offset: 0; }
+body.bkb .w3-dimf select { min-height: 1.6rem; font-size: 0.68rem; max-width: 11rem; padding: 0 0.2rem; }
+body.bkb .w3-dimu { color: #9aa3ae; }
+body.bkb .w3-dimbar-hint { font-size: 0.68rem; color: #ffd8a8; }
+body.bkb .w3-dimbar-help { font-size: 0.66rem; color: #9aa3ae; }
+body.bkb .w3-hbar { background: rgba(74, 144, 217, 0.12); }
+body.bkb .w3-hbar .w3-dimf input { width: 5.5rem; font-size: 0.85rem; }
