@@ -122,6 +122,7 @@ R.check("Beim Kanalzeichnen fährt das Formteil-Menü an der Maus mit", (await p
 {
   { const a = await scr(1300, 470), b = await scr(1100, 300); await page.mouse.move(b.x, b.y, { steps: 8 }); await page.waitForTimeout(100); await page.mouse.move(a.x, a.y, { steps: 8 }); }
   const bb = await page.locator("#pl-mm").boundingBox();
+  await shot("ebenen-05b-menue-zugeklappt");
   R.check("Formteil-Menü ist zugeklappt klein und unaufdringlich", bb.width < 140 && bb.height < 34, JSON.stringify(bb));
 }
 await page.hover("#pl-mm .pl-mm-head"); await page.waitForTimeout(400);
