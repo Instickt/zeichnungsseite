@@ -720,7 +720,8 @@ function afterLineCreated(e: Line, joined: boolean): void {
     else toast("Fortgesetzt: Das senkrechte Stück zwischen den Ebenen zählt zur Länge.");
     return;
   }
-  if (e.type === "pipe" && (e.kind === "kaelte-saug" || e.kind === "kaelte-fluessig") && !e.bundle) mouseMenu.companions(e.id);
+  // bei jeder Leitung fragen, was mitläuft (gleich aufgeklappt, damit man es nicht übersieht)
+  if (e.type === "pipe" && !e.bundle) mouseMenu.companions(e.id, true);
 }
 function afterDevicePlaced(e: Device): void {
   if (e.kind === "aussengeraet" || e.kind === "wandgeraet" || e.kind === "truhengeraet" || e.kind === "lueftungsgeraet") mouseMenu.mount(e.id);
@@ -876,7 +877,8 @@ function updateHintActions(): void {
 }
 $("pl-poly-done").addEventListener("click", () => { const t = tools[currentTool]; if (t instanceof PolylineTool) t.finish(); });
 $("pl-poly-back").addEventListener("click", () => { const t = tools[currentTool]; if (t instanceof PolylineTool) t.removeLast(); });
-for (const b of document.querySelectorAll<HTMLButtonElement>("[data-ptool]")) b.addEventListener("click", () => setTool(b.dataset.ptool as ToolId));
+// Werkzeug im Menüband gewählt: offene Frage an der Maus (Was läuft mit?/Konsole) schließen, sie steht nicht im Weg
+for (const b of document.querySelectorAll<HTMLButtonElement>("[data-ptool]")) b.addEventListener("click", () => { mouseMenu.dismissFixed(); setTool(b.dataset.ptool as ToolId); });
 
 const active = (p: PlanProject) => p.pages.find((x) => x.id === p.activePageId)!;
 
@@ -1849,11 +1851,15 @@ $("pl-delete").addEventListener("click", deleteSelected);
 $("pl-zoom-in").addEventListener("click", () => canvas.zoomBy(1.4));
 $("pl-zoom-out").addEventListener("click", () => canvas.zoomBy(1 / 1.4));
 $("pl-fit").addEventListener("click", () => fitAll());
-/* Ansichtsleiste aus der Zeichenfläche holen und als Lasche unter das Menüband heften */
+/* Keine graue Hinweisleiste mehr (mehr Zeichenfläche): der Hinweis steht als dezente Schrift unten links
+   auf der Zeichenfläche, „Fertig“/„Letzten Punkt entfernen“ schweben beim Zeichnen unten in der Mitte. */
 {
-  const bar = document.querySelector<HTMLElement>("#pl-canvas-host .view-bar");
-  const hint = document.querySelector<HTMLElement>(".hintbar");
-  if (bar && hint) { bar.classList.add("view-bar-docked"); hint.classList.add("has-docked-bar"); hint.append(bar); }
+  const hint = $("pl-hint");
+  $("pl-canvas-host").append(hint);
+  // Ansichtsleiste (Zoom, Raster, Einheit …) rechts in die Reiterzeile des Menübands: belegt keine Zeichenfläche
+  const bar = document.querySelector<HTMLElement>("#pl-canvas-host .view-bar"), tabs = document.querySelector<HTMLElement>(".bkb-tabs");
+  if (bar && tabs) { bar.classList.add("view-bar-tabs"); tabs.append(bar); }
+  new MutationObserver(() => { hint.title = hint.textContent ?? ""; }).observe(hint, { childList: true, characterData: true, subtree: true });
 }
 /* Doppelklick mit dem Mausrad: ganzen Plan groß einpassen (auch mitten im Zeichnen, Werkzeug bleibt) */
 {

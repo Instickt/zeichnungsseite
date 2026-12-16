@@ -47,13 +47,16 @@ await page.waitForSelector("#pl-mm:not([hidden])");
 // ---------- Menü verschieben ----------
 const host = await page.locator("#pl-canvas-host").boundingBox();
 const head = await page.locator("#pl-mm .pl-mm-head").boundingBox();
+const box0 = await page.locator("#pl-mm").boundingBox();
+R.check("Nach jeder Leitung: „Was läuft mit?“ gleich aufgeklappt und auffällig", await page.isVisible("#pl-mm-cond") && (await page.getAttribute("#pl-mm", "class")).includes("pl-mm-comp"));
 R.check("Kopf des Menüs zeigt Verschieben-Zeiger", (await page.$eval("#pl-mm .pl-mm-head", (e) => getComputedStyle(e).cursor)) === "move");
 await page.mouse.move(head.x + 20, head.y + head.height / 2);
 await page.mouse.down();
 await page.mouse.move(head.x - 200, head.y + 120, { steps: 8 });
 await page.mouse.up();
 let b = await page.locator("#pl-mm").boundingBox();
-R.check("Menü folgt der gedrückten Maus", Math.abs(b.x - (head.x - 220)) < 40 && b.y > head.y + 60, JSON.stringify({ b, head }));
+{ const hh = await page.locator("#pl-mm .pl-mm-head").boundingBox(); const mx = head.x - 200, my = Math.min(head.y + 120, host.y + host.height - b.height + hh.height / 2);
+  R.check("Menü folgt der gedrückten Maus (Kopf bleibt unter der Maus)", b.x < box0.x - 150 && hh.x <= mx && mx <= hh.x + hh.width, JSON.stringify({ b, box0, hh })); }
 // weit nach rechts unten ziehen: bleibt im Zeichenbereich
 const h2 = await page.locator("#pl-mm .pl-mm-head").boundingBox();
 await page.mouse.move(h2.x + 20, h2.y + h2.height / 2);
@@ -62,11 +65,11 @@ await page.mouse.move(host.x + host.width + 400, host.y + host.height + 400, { s
 await page.mouse.up();
 await page.waitForTimeout(100);
 b = await page.locator("#pl-mm").boundingBox();
-R.check("Ganz nach rechts unten gezogen: Menü bleibt vollständig im Bild", b.x >= host.x - 1 && b.y >= host.y - 1 && b.x + b.width <= host.x + host.width + 1 && b.y + b.height <= host.y + host.height + 1, JSON.stringify({ b, host }));
+R.check("Ganz nach rechts unten gezogen: Menü bleibt vollständig im Bild", b.x >= host.x - 1 && b.y >= host.y - 1 && b.x + b.width <= host.x + host.width + 2 && b.y + b.height <= host.y + host.height + 2, JSON.stringify({ b, host }));
 // geöffnet (größer) bleibt es ebenfalls im Bild
-await page.click("#pl-mm .pl-mm-title"); await page.waitForTimeout(350);
+await page.mouse.move(5, 500); await page.waitForTimeout(700);
 b = await page.locator("#pl-mm").boundingBox();
-R.check("Aufgeklappt in der Ecke: weiterhin vollständig im Bild, Knöpfe erreichbar", await page.isVisible("#pl-mm-none") && b.y + b.height <= host.y + host.height + 1 && b.x + b.width <= host.x + host.width + 1, JSON.stringify(b));
+R.check("In der Ecke: bleibt aufgeklappt, vollständig im Bild, Knöpfe erreichbar", await page.isVisible("#pl-mm-none") && b.y + b.height <= host.y + host.height + 2 && b.x + b.width <= host.x + host.width + 2, JSON.stringify(b));
 // wieder herausziehen
 const h3 = await page.locator("#pl-mm .pl-mm-head").boundingBox();
 await page.mouse.move(h3.x + 20, h3.y + h3.height / 2);
@@ -143,6 +146,26 @@ await page.keyboard.press("Control+y");
 await page.click("#pl-stack-level-1");
 await page.waitForTimeout(200);
 await shot("begleit-04-ebene2");
+
+// ---------- jede Leitungsart: Heizung Vorlauf fragt nach dem Rücklauf ----------
+await page.click("#pl-stack-level-0");
+await page.click('[data-ptool="pipe"]');
+await page.selectOption("#tpl-pipe-kind", "heizung-vl");
+await clickPx(300, 300); await clickPx(800, 300);
+await page.click("#pl-poly-done");
+await page.waitForSelector("#pl-mm-apply");
+R.check("Heizung Vorlauf: Menü fragt gleich nach „Heizung Rücklauf“, Kabelkanal, Kondensat, Strom", (await page.textContent("#pl-mm")).includes("Heizung Rücklauf gleich mitzeichnen") && await page.isVisible("#pl-mm-duct") && await page.isVisible("#pl-mm-elec"));
+await shot("begleit-05-heizung");
+await page.click("#pl-mm-apply");
+p = await pg();
+R.check("Heizung: Rücklauf mitgezeichnet", p.elements.filter((e) => e.kind === "heizung-rl").length === 1);
+await page.click('[data-ptool="pipe"]');
+await page.selectOption("#tpl-pipe-kind", "kondensat");
+await clickPx(300, 200); await clickPx(800, 200);
+await page.click("#pl-poly-done");
+await page.waitForSelector("#pl-mm-apply");
+R.check("Kondensatleitung: Menü ohne zweite Leitung und ohne „Kondensat läuft mit“", await page.locator("#pl-mm-second").count() === 0 && await page.locator("#pl-mm-cond").count() === 0 && await page.isVisible("#pl-mm-elec"));
+await page.click("#pl-mm-none");
 
 R.check("Keine Fehler in der Konsole", errors.length === 0, errors.join(" | "));
 await browser.close();

@@ -18,7 +18,7 @@ export const NEWS: NewsItem[] = [
     date: "2026-12-16",
     area: "Leitungsplanung",
     title: "Begleitleitungen nachträglich ergänzen",
-    text: "Wähle eine Kältemittelleitung aus und tippe rechts auf „Begleitleitungen ergänzen …“: Kabelkanal, Kondensat, Strom oder die zweite Kältemittelleitung kommen dann auf allen Ebenen dieses Strangs dazu, Vorhandenes bleibt unverändert. Das Menü an der Maus lässt sich jetzt an seiner Kopfzeile mit gedrückter Maus verschieben und bleibt immer im Bild.",
+    text: "Nach jeder Leitung fragt das Menü „Was läuft mit?“: Kabelkanal, Kondensat, Strom oder die zweite Leitung (z. B. Rücklauf). Auch später geht das: Leitung auswählen, rechts „Begleitleitungen ergänzen …“ – auf allen Ebenen des Strangs. Das Menü lässt sich mit gedrückter Maus verschieben, und ohne graue Hinweisleiste gibt es mehr Platz zum Zeichnen.",
     image: "./news/begleitleitungen-ergaenzen.webp",
     imageAlt: "Menü „Begleitleitungen ergänzen“ mit bereits vorhandenen und neu wählbaren Begleitleitungen neben einer Kältemittelleitung",
     href: "./planung.html",

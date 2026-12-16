@@ -1,5 +1,5 @@
-// Browser-Prüfung Schritt 53: Leitungsplan – Ansichtsleiste hängt als Lasche unter dem Menüband
-// (nicht mehr auf der Zeichenfläche); Doppelklick mit dem Mausrad passt den ganzen Plan ein,
+// Browser-Prüfung Schritt 53: Leitungsplan – Ansichtsleiste steht rechts in der Reiterzeile des Menübands
+// (nicht auf der Zeichenfläche, keine graue Hinweisleiste mehr); Doppelklick mit dem Mausrad passt den ganzen Plan ein,
 // auch mitten im Zeichnen (Werkzeug bleibt aktiv).
 import { launch, reporter, URL } from "./helpers.mjs";
 import { mkdirSync } from "node:fs";
@@ -14,14 +14,14 @@ await page.waitForSelector("#pl-panel section");
 await page.evaluate(() => indexedDB.deleteDatabase("zeichnungsseite-planung"));
 await page.reload();
 await page.waitForSelector("#pl-panel section");
-R.check("Ansichtsleiste nicht mehr auf der Zeichenfläche", (await page.locator("#pl-canvas-host .view-bar").count()) === 0 && (await page.locator(".hintbar .view-bar").count()) === 1);
+R.check("Ansichtsleiste nicht mehr auf der Zeichenfläche", (await page.locator("#pl-canvas-host .view-bar").count()) === 0 && (await page.locator(".bkb-tabs .view-bar").count()) === 1);
 const bar = await page.locator(".view-bar").boundingBox();
 const ribbon = await page.locator(".bkb-ribbon").boundingBox();
 const canvas = await page.locator("#pl-canvas-host").boundingBox();
-R.check("Lasche hängt direkt am Menüband", Math.abs(bar.y - (ribbon.y + ribbon.height)) < 3, `${bar.y} vs ${ribbon.y + ribbon.height}`);
-R.check("Zeichenfläche frei (Lasche überdeckt sie nicht)", bar.y + bar.height <= canvas.y + 1, `${bar.y + bar.height} vs ${canvas.y}`);
+R.check("Ansichtsleiste liegt im Menüband (Reiterzeile)", bar.y >= ribbon.y && bar.y + bar.height <= ribbon.y + 32, `${bar.y} vs ${ribbon.y}`);
+R.check("Keine graue Hinweisleiste: Zeichenfläche beginnt direkt unter dem Menüband", Math.abs(canvas.y - (ribbon.y + ribbon.height)) < 2, `${canvas.y} vs ${ribbon.y + ribbon.height}`);
 for (const id of ["pl-zoom-in", "pl-zoom-out", "pl-fit", "pl-grid", "pl-snap", "pl-angle", "pl-unit"]) R.check(`#${id} sichtbar`, await page.isVisible(`#${id}`));
-await page.screenshot({ path: "test-results/plan/ansichtsleiste-lasche.png" });
+await page.screenshot({ path: "test-results/plan/ansichtsleiste-reiterzeile.png" });
 
 // Rohr zeichnen begonnen, dann weg-zoomen und mit Mausrad-Doppelklick zurück
 await page.click('[data-ptool="pipe"]');

@@ -4,7 +4,7 @@ import { makeDevice, makeDuct, makeFitting, makePipe } from "../src/plan/element
 import { addLevel, freePorts, levelsOf, looseEnds, removeLevel, riserOf, strandLength, levelView, formatHeight } from "../src/plan/levels";
 import { computeBom } from "../src/plan/bom";
 import { parsePlan, serializePlan } from "../src/plan/storage";
-import { addCompanions, existingCompanions } from "../src/plan/mouseMenu";
+import { addCompanions, existingCompanions, pairOf } from "../src/plan/mouseMenu";
 
 function twoLevels() {
   const p = emptyPlanProject();
@@ -163,6 +163,22 @@ describe("Ebenen der Leitungsplanung", () => {
     expect(page.elements.filter((e) => e.type === "pipe" && e.kind === "kondensat")).toHaveLength(2);
     expect(page.elements.filter((e) => e.type === "duct" && e.medium === "kabel")).toHaveLength(2);
     expect(computeBom(p).find((r) => r.text === "Kondensatleitung")?.qty).toBeCloseTo(22.6, 6);
+  });
+
+  it("fragt bei jeder Leitung nach Begleitleitungen: Heizung Vorlauf bekommt den Rücklauf, Trinkwasser keine zweite Leitung", () => {
+    expect(pairOf("heizung-vl")).toBe("heizung-rl");
+    expect(pairOf("kaltwasser-rl")).toBe("kaltwasser-vl");
+    expect(pairOf("trinkwasser")).toBeNull();
+    const p = emptyPlanProject();
+    const page = p.pages[0];
+    const hz = makePipe([{ x: 0, y: 0 }, { x: 3000, y: 0 }], "heizung-vl");
+    const tw = makePipe([{ x: 0, y: 1000 }, { x: 3000, y: 1000 }], "trinkwasser");
+    page.elements.push(hz, tw);
+    addCompanions(p, hz.id, pairOf(hz.kind), { second: true, duct: false, cond: false, elec: true });
+    addCompanions(p, tw.id, pairOf(tw.kind), { second: true, duct: true, cond: false, elec: false });
+    const kinds = page.elements.map((e) => (e.type === "pipe" ? e.kind : e.type === "duct" ? e.medium : e.type)).sort();
+    expect(kinds).toEqual(["elektro", "heizung-rl", "heizung-vl", "kabel", "trinkwasser"]);
+    expect([...existingCompanions(p, hz.id)].sort()).toEqual(["elec", "second"]);
   });
 
   it("schreibt Höhen lesbar", () => {

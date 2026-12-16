@@ -6,7 +6,7 @@
  * Es wird nichts geschätzt: Formteile und Begleitleitungen haben „Maß offen“, bis der Nutzer es einträgt.
  */
 import type { Point, Viewport } from "../viewport";
-import { makeDuct, makePipe } from "./elements";
+import { makeDuct, makePipe, PIPE_KIND } from "./elements";
 import type { PlanEditor } from "./editor";
 import { newId, type Device, type DeviceMount, type FittingKind, type Pipe, type PipeKind, type PlanProject } from "./model";
 
@@ -60,7 +60,7 @@ export function setupMouseMenu(env: MouseMenuEnv) {
     box.style.left = `${nx}px`; box.style.top = `${ny}px`;
     if (manual) manual = { x: nx, y: ny };
   }
-  new ResizeObserver(() => clampBox()).observe(box);
+  new ResizeObserver(() => clampBox()).observe(box, { box: "border-box" });
   // an der Kopfzeile mit gedrückter Maus verschieben
   box.addEventListener("pointerdown", (ev) => {
     const t = ev.target as Element;
@@ -79,7 +79,7 @@ export function setupMouseMenu(env: MouseMenuEnv) {
       box.style.left = `${manual.x}px`; box.style.top = `${manual.y}px`;
       clampBox();
     };
-    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); box.classList.remove("pl-mm-drag"); };
+    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); box.classList.remove("pl-mm-drag"); clampBox(); requestAnimationFrame(clampBox); };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
   });
@@ -164,11 +164,11 @@ export function setupMouseMenu(env: MouseMenuEnv) {
         h("p", { class: "pl-mm-note", text: "Wird am zuletzt gesetzten Punkt eingefügt. " + WALL_HINT })));
   }
 
-  /* ---------- Kältemittelleitung: was läuft mit? ---------- */
+  /* ---------- Jede Leitung: was läuft mit? ---------- */
   function buildCompanions(id: string): void {
     const e = env.editor.findElement(id) as Pipe | undefined;
     if (!e) return hide();
-    const other: PipeKind = e.kind === "kaelte-saug" ? "kaelte-fluessig" : "kaelte-saug";
+    const other = pairOf(e.kind);
     const have = existingCompanions(env.editor.project, id);
     const later = !!e.bundle;
     const cb = (cid: string, text: string, on: boolean, k: "second" | "duct" | "cond" | "elec") => {
@@ -177,14 +177,15 @@ export function setupMouseMenu(env: MouseMenuEnv) {
       c.disabled = have.has(k);
       return { c, el: h("label", { class: "toggle" + (have.has(k) ? " pl-mm-have" : "") }, c, ` ${text}${have.has(k) ? " (schon vorhanden)" : ""}`) };
     };
-    const second = cb("pl-mm-second", other === "kaelte-fluessig" ? "Flüssigkeitsleitung gleich mitzeichnen" : "Saugleitung gleich mitzeichnen", !later, "second");
+    const second = other ? cb("pl-mm-second", `${PIPE_KIND[other].label} gleich mitzeichnen`, !later, "second") : null;
     const duct = cb("pl-mm-duct", "Läuft im Kabelkanal", false, "duct");
-    const cond = cb("pl-mm-cond", "Kondensatleitung läuft mit", false, "cond");
-    const elec = cb("pl-mm-elec", "Strom- und Kommunikationsleitung läuft mit", false, "elec");
+    const cond = e.kind !== "kondensat" ? cb("pl-mm-cond", "Kondensatleitung läuft mit", false, "cond") : null;
+    const elec = e.kind !== "elektro" ? cb("pl-mm-elec", "Strom- und Kommunikationsleitung läuft mit", false, "elec") : null;
     const ok = h("button", { type: "button", id: "pl-mm-apply", class: "primary", text: "Übernehmen" });
     const no = h("button", { type: "button", id: "pl-mm-none", text: later ? "Abbrechen" : "Nur diese Leitung" });
     ok.addEventListener("click", () => {
-      const pick = { second: second.c.checked && !have.has("second"), duct: duct.c.checked && !have.has("duct"), cond: cond.c.checked && !have.has("cond"), elec: elec.c.checked && !have.has("elec") };
+      const on = (x: { c: HTMLInputElement } | null, k: CompKind) => !!x && x.c.checked && !have.has(k);
+      const pick = { second: on(second, "second"), duct: on(duct, "duct"), cond: on(cond, "cond"), elec: on(elec, "elec") };
       if (!pick.second && !pick.duct && !pick.cond && !pick.elec) { hide(); return; }
       const before = env.editor.page.elements.length;
       env.editor.commit("Begleitleitungen anlegen", (p) => addCompanions(p, id, other, pick));
@@ -195,7 +196,9 @@ export function setupMouseMenu(env: MouseMenuEnv) {
     no.addEventListener("click", hide);
     box.replaceChildren(
       head("≡", later ? "Begleitleitungen ergänzen" : "Was läuft mit?"),
-      h("div", { class: "pl-mm-body" }, second.el, duct.el, cond.el, elec.el,
+      h("div", { class: "pl-mm-body" },
+        h("p", { class: "pl-mm-note pl-mm-for", text: `zur ${PIPE_KIND[e.kind].label}` }),
+        ...[second, duct, cond, elec].filter((x): x is NonNullable<typeof x> => !!x).map((x) => x.el),
         h("div", { class: "pl-mm-row" }, ok, no),
         h("p", { class: "pl-mm-note pl-mm-warn", id: "pl-mm-wall", text: WALL_HINT })));
   }
@@ -228,6 +231,7 @@ export function setupMouseMenu(env: MouseMenuEnv) {
     fixed = { kind, id, at };
     if (mode !== kind) { pinned = false; manual = null; box.classList.remove("pl-mm-open"); }
     mode = kind;
+    box.classList.toggle("pl-mm-comp", kind === "companions");
     if (kind === "companions") buildCompanions(id); else buildMount(id);
     box.hidden = false;
     box.classList.add("pl-mm-new");
@@ -241,7 +245,7 @@ export function setupMouseMenu(env: MouseMenuEnv) {
     if (!dd || !dd.pts.length) dismissed = false;
     if (dd && dd.pts.length >= 1 && !dismissed) {
       if (fixed) { fixed = null; }
-      if (mode !== "duct") { mode = "duct"; pinned = false; manual = null; box.classList.remove("pl-mm-open"); buildDuct(); box.hidden = false; pos = null; }
+      if (mode !== "duct") { mode = "duct"; box.classList.remove("pl-mm-comp"); pinned = false; manual = null; box.classList.remove("pl-mm-open"); buildDuct(); box.hidden = false; pos = null; }
       // fährt an der Maus mit, bleibt aber stehen, wenn man darauf zufährt
       // rechts unterhalb der Maus; am Rand auf die andere Seite klappen. Das Menü wächst beim Aufklappen
       // immer von der Maus weg (Anker an der der Maus zugewandten Ecke), damit es nie die Maus überdeckt.
@@ -278,6 +282,8 @@ export function setupMouseMenu(env: MouseMenuEnv) {
   return {
     update,
     hide,
+    /** Werkzeug gewechselt: offene Fragen nach dem Zeichnen/Setzen schließen (später rechts ergänzbar) */
+    dismissFixed: () => { if (mode === "companions" || mode === "mount") hide(); },
     isOpen: () => !box.hidden,
     companions: (id: string, open = false) => {
       const e = env.editor.findElement(id);
@@ -298,11 +304,17 @@ type Pick = { second: boolean; duct: boolean; cond: boolean; elec: boolean };
 type Line = Pipe | ReturnType<typeof makeDuct>;
 type CompKind = "second" | "duct" | "cond" | "elec";
 
-/** Welche Begleitleitung ist das (bezogen auf die Kältemittelleitung)? */
-function compKindOf(x: Line, main: Pipe, other: PipeKind): CompKind | null {
+/** Leitungen, die paarweise verlegt werden (Saug/Flüssigkeit, Vorlauf/Rücklauf); sonst null. */
+export function pairOf(k: PipeKind): PipeKind | null {
+  const pairs: Partial<Record<PipeKind, PipeKind>> = { "kaelte-saug": "kaelte-fluessig", "kaelte-fluessig": "kaelte-saug", "heizung-vl": "heizung-rl", "heizung-rl": "heizung-vl", "kaltwasser-vl": "kaltwasser-rl", "kaltwasser-rl": "kaltwasser-vl" };
+  return pairs[k] ?? null;
+}
+
+/** Welche Begleitleitung ist das (bezogen auf die gewählte Leitung)? */
+function compKindOf(x: Line, main: Pipe, other: PipeKind | null): CompKind | null {
   if (x.type === "duct") return x.medium === "kabel" ? "duct" : null;
   if (x.id === main.id) return null;
-  if (x.kind === other) return "second";
+  if (other && x.kind === other) return "second";
   if (x.kind === "kondensat") return "cond";
   if (x.kind === "elektro") return "elec";
   return null;
@@ -314,7 +326,7 @@ export function existingCompanions(p: PlanProject, id: string): Set<CompKind> {
   const e = pg.elements.find((x) => x.id === id);
   const out = new Set<CompKind>();
   if (!e || e.type !== "pipe" || !e.bundle) return out;
-  const other: PipeKind = e.kind === "kaelte-saug" ? "kaelte-fluessig" : "kaelte-saug";
+  const other = pairOf(e.kind);
   for (const x of pg.elements) if ((x.type === "pipe" || x.type === "duct") && x.bundle === e.bundle) { const k = compKindOf(x as Line, e, other); if (k) out.add(k); }
   return out;
 }
@@ -324,7 +336,7 @@ export function existingCompanions(p: PlanProject, id: string): Set<CompKind> {
  * bekommt die fehlenden Begleitleitungen; auf Fortsetzungen hängen sie an der passenden Begleitleitung darunter
  * bzw. darüber, damit die senkrechten Stücke mitzählen. Vorhandene Begleitleitungen bleiben, wie sie sind.
  */
-export function addCompanions(p: PlanProject, id: string, other: PipeKind, pick: Pick): void {
+export function addCompanions(p: PlanProject, id: string, other: PipeKind | null, pick: Pick): void {
   const pg = p.pages.find((x) => x.id === p.activePageId)!;
   const start = pg.elements.find((x) => x.id === id);
   if (!start || start.type !== "pipe") return;
@@ -363,7 +375,7 @@ export function addCompanions(p: PlanProject, id: string, other: PipeKind, pick:
       if (have.has(k)) continue;
       let x: Line;
       if (k === "duct") { const d = makeDuct(pts(), "kabel", "rect"); d.basis = "outer"; Object.assign(d, base, { lane: 0 }); x = d; }
-      else if (k === "second") { const q = makePipe(pts(), other); q.deviceId = e.deviceId ?? null; q.endDeviceId = e.endDeviceId ?? null; Object.assign(q, base, { lane: 1 }); x = q; }
+      else if (k === "second") { if (!other) continue; const q = makePipe(pts(), other); q.deviceId = e.deviceId ?? null; q.endDeviceId = e.endDeviceId ?? null; Object.assign(q, base, { lane: 1 }); x = q; }
       else if (k === "cond") { const q = makePipe(pts(), "kondensat"); Object.assign(q, base, { lane: hasSecond ? 2 : 1 }); x = q; }
       else { const q = makePipe(pts(), "elektro"); Object.assign(q, base, { lane: -1 }); x = q; }
       if (!x.level) delete x.level;
