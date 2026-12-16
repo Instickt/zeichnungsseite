@@ -214,13 +214,10 @@ export interface HotfixItem { date: string; area: NewsItem["area"]; title: strin
 export const HOTFIX: HotfixItem = {
   date: "2026-12-16",
   area: "Baugruppen",
-  title: "Abhängigkeiten mit mehr Einstellungen",
+  title: "„Teile laden“ sofort erkennbar",
   points: [
-    "Bohrung auf Bohrung legt Teile außen an – nicht mehr ineinander",
-    "Teile lassen sich entlang der freien Richtung herausziehen",
-    "Versatz für Fläche, Kante, Bohrung und Mittelpunkt",
-    "Flächen gegeneinander oder in gleiche Richtung umschalten, Teil umdrehen",
-    "Neu: Winkel zwischen Flächen, Kanten, Achsen – auch um X, Y oder Z",
+    "Knopf „Teile laden“ jetzt in Orange – so sieht man gleich, wo die STEP-Teile hineinkommen",
+    "Keine Dauer-Hervorhebung mehr nach dem Klick",
   ],
   href: "./baugruppe.html",
   linkText: "Ausprobieren",

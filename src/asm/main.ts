@@ -906,7 +906,7 @@ $("asm-file").addEventListener("change", async () => {
   try { await loadDoc(parse(await f.text())); toast(`„${f.name}“ geöffnet.`); } catch (e) { toast((e as Error).message, true); }
 });
 $("asm-save").addEventListener("click", () => void exportAs("json"));
-$("asm-load").addEventListener("click", () => $("asm-step").click());
+$("asm-load").addEventListener("click", () => { ($("asm-load") as HTMLButtonElement).blur(); $("asm-step").click(); });
 $("asm-empty-load").addEventListener("click", () => $("asm-step").click());
 $("asm-empty-demo").addEventListener("click", () => void loadDemo());
 $("asm-demo").addEventListener("click", () => void loadDemo());

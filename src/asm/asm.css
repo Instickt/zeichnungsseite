@@ -157,3 +157,10 @@ body.asm-app .toast { top: auto !important; bottom: 3.2rem; }
 .asm-seg button:first-child { border-radius: 5px 0 0 5px; }
 .asm-seg button:last-child { border-radius: 0 5px 5px 0; }
 .asm-seg button[aria-pressed="true"] { background: #f57c00; border-color: #f57c00; color: #fff; }
+/* „Teile laden“ immer gut sichtbar in Orange (kein Modus – nach dem Klick keine blaue Hervorhebung) */
+body.bkb .bkb-bar button.rb.asm-load-cta { background: linear-gradient(135deg, #ffb74d, #f57c00); border-color: #f57c00; color: #1d1f23; font-weight: 700; box-shadow: 0 0 0 0 rgba(245,124,0,.55); animation: asmCta 2.6s ease-out 3; }
+body.bkb .bkb-bar button.rb.asm-load-cta .icon { color: #1d1f23; }
+body.bkb .bkb-bar button.rb.asm-load-cta:hover { background: linear-gradient(135deg, #ffc46b, #ff8a1a) !important; border-color: #ff8a1a !important; color: #1d1f23 !important; }
+body.bkb .bkb-bar button.rb.asm-load-cta:focus:not(:focus-visible) { outline: none; }
+@keyframes asmCta { 0% { box-shadow: 0 0 0 0 rgba(245,124,0,.55); } 70% { box-shadow: 0 0 0 10px rgba(245,124,0,0); } 100% { box-shadow: 0 0 0 0 rgba(245,124,0,0); } }
+@media (prefers-reduced-motion: reduce) { body.bkb .bkb-bar button.rb.asm-load-cta { animation: none; } }
