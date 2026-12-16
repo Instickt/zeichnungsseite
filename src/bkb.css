@@ -550,3 +550,13 @@ body.bkb .w3-sktools button.rb-hot, body.bkb .w3-skbar button.rb-hot { backgroun
   body.bkb.mode-3d .w3-section-ctl input[type="range"] { width: 4.2rem; }
 }
 body.bkb .w3-skref { fill: none; stroke: #ff9f1c; stroke-width: 2.5; stroke-linecap: round; pointer-events: none; }
+
+/* ---------- Rechte Leiste schlanker (Wunsch 16.12.2026): schmaler, etwas kleinere Schrift, kompaktere Felder ---------- */
+body.bkb .panel { font-size: 0.86rem; padding: 0 0.4rem 1rem; }
+body.bkb .panel-section { padding: 0.6rem 0.65rem; margin-bottom: 0.45rem; }
+body.bkb .panel-section h2 { font-size: 0.7rem; margin-bottom: 0.45rem; }
+body.bkb .panel button, body.bkb .panel select { min-height: 2.05rem; font-size: 0.84rem; padding: 0 0.6rem; }
+body.bkb .panel input:not([type=checkbox]):not([type=range]) { min-height: 2rem; font-size: 0.86rem; }
+body.bkb .panel .help, body.bkb .panel p { font-size: 0.8rem; line-height: 1.4; }
+body.bkb .panel .field { margin-bottom: 0.45rem; }
+body.bkb .panel label { font-size: 0.8rem; }

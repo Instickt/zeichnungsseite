@@ -296,8 +296,8 @@ body.bkb .pl-levels-section h2 { color: #ffb74d; }
 .pl-mm .toggle { min-height: 0; margin: 0; padding: 0.1rem 0; display: flex; gap: 0.35rem; align-items: center; }
 
 /* Leitungsplanung: Seitenleisten etwas schmaler (mehr Platz für die Zeichnung) */
-body.plan-app.bkb:not(.scale-first) .workspace { grid-template-columns: 210px minmax(0, 1fr) 296px; }
-body.plan-app.bkb.browser-hidden:not(.scale-first) .workspace { grid-template-columns: 0 minmax(0, 1fr) 296px; }
-body.plan-app.bkb.panel-hidden:not(.scale-first) .workspace { grid-template-columns: 210px minmax(0, 1fr) 0; }
+body.plan-app.bkb:not(.scale-first) .workspace { grid-template-columns: 200px minmax(0, 1fr) 262px; }
+body.plan-app.bkb.browser-hidden:not(.scale-first) .workspace { grid-template-columns: 0 minmax(0, 1fr) 262px; }
+body.plan-app.bkb.panel-hidden:not(.scale-first) .workspace { grid-template-columns: 200px minmax(0, 1fr) 0; }
 body.plan-app.bkb.browser-hidden.panel-hidden:not(.scale-first) .workspace { grid-template-columns: 0 minmax(0, 1fr) 0; }
 .pl-bend-tag { font-size: 10.5px; }
