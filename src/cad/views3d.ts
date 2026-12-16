@@ -68,7 +68,7 @@ export function featureLines(p: Project): string[] {
       case "base": return f.mode === "sketch" ? `Grundskizze ${shapesText(f.shapes ?? [])}, Höhe ${v(f.height ?? "")}${f.direction === "down" ? " nach unten" : f.direction === "symmetric" ? " symmetrisch" : ""}` : null;
       case "fillet": return `Verrundung R${v(f.radius)}: ${EDGE_SET_LABEL[f.edges]}`;
       case "chamfer": return `Fase ${v(f.size)} × 45°: ${EDGE_SET_LABEL[f.edges]}`;
-      case "hole": return `Bohrung Ø${v(f.diameter)}${f.thread ? ` (${f.thread})` : ""} ${f.depthType === "through" ? "durch" : `tief ${v(f.depth)}`}${f.counterbore ? `, Senkung Ø${v(f.counterbore.diameter)} × ${v(f.counterbore.depth)}` : ""}, ${HOLE_FACE_LABEL[f.face ?? "top"]}, x ${v(f.x)} / y ${v(f.y)}`;
+      case "hole": return `Bohrung Ø${v(f.diameter)}${f.thread ? ` (${f.thread}${f.threadDepth?.trim() ? ` × ${v(f.threadDepth)}` : ""})` : ""} ${f.depthType === "through" ? "durch" : `tief ${v(f.depth)}${f.tipAngle?.trim() ? `, Spitze ${v(f.tipAngle)}°` : ""}`}${f.counterbore ? `, Senkung Ø${v(f.counterbore.diameter)} × ${v(f.counterbore.depth)}` : ""}${f.countersink ? `, Kegelsenkung Ø${v(f.countersink.diameter)} × ${v(f.countersink.angle)}°` : ""}${f.edgeChamfer != null ? `, Fase ${v(f.edgeChamfer)} × 45°` : ""}, ${f.at ? sketchPlaneLabel(f.at) : HOLE_FACE_LABEL[f.face ?? "top"]}, x ${v(f.x)} / y ${v(f.y)}`;
       case "pocket": return `Tasche ${v(f.width)} × ${v(f.length)}, tief ${v(f.depth)}, R${v(f.radius || "0")}, Ecke x ${v(f.x)} / y ${v(f.y)}`;
       case "pattern": {
         const src = m.features.find((x) => x.id === f.source)?.name ?? "?";

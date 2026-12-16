@@ -16,6 +16,16 @@ export interface NewsItem {
 export const NEWS: NewsItem[] = [
   {
     date: "2026-12-16",
+    area: "3D-CAD",
+    title: "Bohrung und Tasche direkt auf der Fläche setzen",
+    text: "Fläche antippen, „Bohrung“ oder „Tasche“ wählen: Die Ansicht dreht sich auf die Fläche, die Bohrung sitzt an der angetippten Stelle und lässt sich ziehen. Die Maße zu den Kanten stehen am Teil und lassen sich dort ändern. Neu: Kegelsenkung mit Winkel, Fase, Spitzenwinkel, Gewinde mit Kernloch nach ISO und Gewindetiefe.",
+    image: "./news/bohrung-auf-flaeche.webp",
+    imageAlt: "Bohrung auf der Oberseite eines Teils mit Maßen 20 und 25 zu den Kanten",
+    href: "./zeichnen.html#3d",
+    linkText: "Zum 3D-CAD",
+  },
+  {
+    date: "2026-12-16",
     area: "Baugruppen",
     title: "Messen in der Baugruppe",
     text: "Neuer Knopf „Messen“: Flächen, Kanten, Bohrungen oder Kreise antippen – auch über verschiedene Teile. Angezeigt werden Ø, Länge, Abstand der Flächen, Achsabstand von Bohrungen, Mittelpunkt zu Mittelpunkt und Winkel, dazu eine Maßlinie mit Wert im Bild.",

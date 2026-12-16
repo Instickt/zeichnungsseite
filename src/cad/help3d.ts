@@ -55,6 +55,28 @@ export function help3dExtrude(): string {
 }
 
 /** 3. Fläche antippen: Menü an der Maus (Skizze erstellen, Bohrung). */
+export function help3dPlace(): string {
+  // Draufsicht auf die Fläche: antippen → Bohrung erscheint mit Maßen zu den Kanten, dann ziehen
+  return svgFrame(`
+  <rect x="40" y="24" width="200" height="104" fill="#7f8b98" stroke="#ff9f1c" stroke-width="2"/>
+  ${txt(44, 18, "Blick senkrecht auf die Fläche", 8.5, "#aab2bb", 700)}
+  <g opacity="0">${anim("opacity", "0;0;1;1;0", "0;0.2;0.23;0.95;1")}
+    <g>${move("0 0;0 0;0 0;50 -20;50 -20;0 0", "0;0.2;0.5;0.72;0.95;1")}
+      <circle cx="100" cy="90" r="10" fill="rgba(245,124,0,.45)" stroke="#ffb066" stroke-width="2"/>
+      <path d="M94 90h12M100 84v12" stroke="#ffd166" stroke-width="1.2"/>
+    </g>
+    <path d="M40 90H90" stroke="#ffd166" stroke-width="1.2">${anim("d", "M40 90H90;M40 90H90;M40 90H90;M40 70H140;M40 70H140;M40 90H90", "0;0.2;0.5;0.72;0.95;1")}</path>
+    <g>${move("0 0;0 0;0 0;50 -20;50 -20;0 0", "0;0.2;0.5;0.72;0.95;1")}
+      <rect x="54" y="80" width="22" height="13" rx="3" fill="#1b1e23" stroke="#ffd166"/>
+      <text x="65" y="90" font-size="9" fill="#ffd166" text-anchor="middle" font-weight="700">${anim("opacity", "1;1;1;0;0;1", "0;0.5;0.55;0.6;0.95;1")}30</text>
+      <text x="65" y="90" font-size="9" fill="#ffd166" text-anchor="middle" font-weight="700" opacity="0">${anim("opacity", "0;0;0;1;1;0", "0;0.5;0.6;0.65;0.95;1")}80</text>
+    </g>
+  </g>
+  ${ripple(100, 90, 0.2, "#5aa6ff")}
+  <g>${move("230 150;100 90;100 90;150 70;150 70;230 150", "0;0.18;0.5;0.72;0.9;1")}${CURSOR}</g>
+  ${beispiel}`, "Animation: Fläche antippen, Bohrung erscheint mit Maßen zu den Kanten und lässt sich verschieben", BG);
+}
+
 export function help3dFace(): string {
   return svgFrame(`${box()}
   <polygon points="${TOP}" fill="#3d8bfd" opacity="0">${anim("opacity", "0;0;0.55;0.55;0", "0;0.25;0.28;0.95;1")}</polygon>
@@ -136,6 +158,7 @@ export const STEPS_3D: HelpStep[] = [
   { id: "sketch", title: "Grundform skizzieren", text: "Rechts unter „Grundskizze“ z. B. „Rechteck ziehen“ wählen und im Raster von Ecke zu Ecke ziehen – oder „Rechteck mit Maßen“ und die Maße eintippen. Kreis, Vieleck und freie Kontur gehen genauso.", why: "Aus dieser Fläche entsteht der Grundkörper. Alles Weitere (Bohrungen, Taschen, Radien) baut darauf auf.", important: "Die Maße kannst du danach jederzeit genau eintragen. Es wird nichts geschätzt oder vorgegeben.", svg: help3dSketch },
   { id: "height", title: "Höhe eintragen und 3D-Teil erstellen", text: "Höhe in mm eintragen, Richtung wählen und „3D-Teil erstellen“ antippen.", why: "Die Skizze wird um die Höhe zum Körper hochgezogen. Die Vorschau zeigt sofort, wie er aussieht.", important: "Ohne Höhe bleibt der Knopf wirkungslos – rechts steht dann rot, was noch fehlt.", svg: help3dExtrude },
   { id: "face", title: "Fläche antippen: Skizze oder Bohrung", text: "Eine Fläche am Teil antippen. An der Maus erscheint ein kleines Menü: „Skizze erstellen“ (aufsetzen oder ausschneiden), „Bohrung“ oder bei runden Flächen „Gewinde“.", why: "So arbeitest du direkt am Teil, ohne Ebenen oder Koordinaten zu suchen.", important: "Ansicht drehen: Mausrad gedrückt halten und ziehen (auch mit Strg), links auf dem Teil ziehen oder am Laptop: Doppelklick ins Leere, beim zweiten Mal gedrückt halten und ziehen. Rechte Maustaste verschiebt, Mausrad drehen zoomt. Esc hebt die Auswahl auf.", svg: help3dFace },
+  { id: "place", title: "Bohrung oder Tasche auf der Fläche setzen", text: "Fläche antippen und „Bohrung“ oder „Tasche“ wählen: Die Ansicht dreht sich senkrecht auf die Fläche, die Bohrung sitzt an der angetippten Stelle. Woanders auf die Fläche tippen oder den Kreis ziehen verschiebt sie. Die Maße zu den nächsten Kanten stehen am Teil – doppelt antippen und genau eintragen.", why: "So setzt du Bohrungen wie in einer Skizze oder im 2D – direkt an der richtigen Stelle, mit Maß zur Kante.", important: "Rechts: Durchmesser, Durchgang oder Sackloch (Tiefe, Spitzenwinkel), Senkung (zylindrisch, Kegel mit Winkel, Fase), Gewinde mit Kernloch nach ISO und Gewindetiefe. „Diese Bohrung vervielfachen“ legt ein Muster an.", svg: help3dPlace },
   { id: "edges", title: "Kanten verrunden oder anfasen", text: "Eine Kante antippen (Strg/Umschalt + Klick für mehrere). Direkt an der Kante „Radius“ oder „Fase“ wählen, Wert eintragen, Enter.", why: "Radius und Fase gehören genau an die Kante, die du meinst – so gibt es keine Verwechslung.", important: "Die Knöpfe „Verrundung“ und „Fase“ oben zeigen diese Erklärung. Für alle Kanten auf einmal gibt es darunter einen eigenen Knopf.", svg: help3dEdge },
   { id: "look", title: "Markieren und einfärben", text: "Neben dem Teil mit der linken Maustaste drücken und über das Teil ziehen: Das ganze Bauteil ist markiert. Oder oben „Markieren“. Dann oben „Farbe“ wählen oder durchsichtig machen. Eine einzelne Fläche färbst du, indem du sie antippst und im Menü an der Maus eine Farbe wählst.", why: "Farben helfen beim Zeigen und Erklären, z. B. Funktionsflächen hervorheben.", important: "Farbe ist nur Darstellung: Maße, Zeichnung und STEP/STL ändern sich dadurch nicht.", svg: help3dLook },
   { id: "drawing", title: "Zeichnung und Export", text: "„Zeichnung“ erstellt die technische Zeichnung mit den Ansichten aus dem 3D-Teil. „STEP / STL“ speichert das Teil für andere CAD-Programme oder den 3D-Druck.", why: "Zeichnung und 3D-Teil bleiben verbunden: Änderst du das Teil, ändert sich die Zeichnung mit.", important: ".bkbcadx speichert alles (2D, 3D, Verlauf) zum späteren Weiterarbeiten.", svg: help3dDrawing },

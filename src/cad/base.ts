@@ -21,6 +21,8 @@ export interface HoleSpec {
   /** Kegelsenkung: Durchmesser an der Oberfläche und ganzer Senkwinkel */
   cs: { d: number; angle: number } | null;
   thread: string;
+  /** Spitzenwinkel bei Sacklochbohrung (Standard 118°) */
+  tip?: number;
   /** von welcher Seite gebohrt wird (Scheibe/Platte: Oberseite) */
   label: string;
 }

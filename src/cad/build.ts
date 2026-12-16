@@ -236,7 +236,8 @@ export function isValidSolid(s: Shape3D): boolean {
 }
 
 /** Werkzeugkörper einer Bohrung (Halbprofil um die Bohrachse gedreht), Oberseite bei zTop. */
-export function holeTool(h: HoleSpec, zTop: number, zBottom: number): Shape3D {
+/** Querschnitt der Bohrung (Radius, Höhe) – Achse z, Fläche bei zTop, Körper darunter */
+function holeProfile(h: HoleSpec, zTop: number, zBottom: number): [number, number][] {
   const r = h.d / 2;
   const top = zTop + BIG;
   const pts: [number, number][] = [];
@@ -244,7 +245,7 @@ export function holeTool(h: HoleSpec, zTop: number, zBottom: number): Shape3D {
   else {
     const depth = h.depth as number;
     const zb = zTop - depth;
-    const tip = r / Math.tan((TIP_HALF_ANGLE * Math.PI) / 180);
+    const tip = r / Math.tan((((h.tip ?? 2 * TIP_HALF_ANGLE) / 2) * Math.PI) / 180);
     pts.push([0, zb - tip], [r, zb]);
   }
   if (h.cb) {
@@ -256,10 +257,25 @@ export function holeTool(h: HoleSpec, zTop: number, zBottom: number): Shape3D {
     pts.push([r, zc], [rs, zTop], [rs, top]);
   } else pts.push([r, top]);
   pts.push([0, top]);
+  return pts;
+}
+export function holeTool(h: HoleSpec, zTop: number, zBottom: number): Shape3D {
+  const pts = holeProfile(h, zTop, zBottom);
   let d = draw(pts[0]);
   for (const q of pts.slice(1)) d = d.lineTo(q);
   const solid = d.close().sketchOnPlane("XZ").revolve([0, 0, 1]) as Shape3D;
   return solid.translate(h.x, h.y, 0);
+}
+/** Bohrung auf einer beliebigen Fläche: Mitte bei (u, v) der Fläche, gebohrt gegen die Flächennormale */
+function holeToolOn(h: HoleSpec, fr: FaceFrame, span: number): Shape3D {
+  const pts = holeProfile({ ...h, x: 0, y: 0 }, 0, -span);
+  const c: [number, number, number] = [0, 1, 2].map((i) => fr.origin[i] + h.x * fr.xDir[i] + h.y * fr.yDir[i]) as [number, number, number];
+  const n = fr.normal, x = fr.xDir;
+  // Zeichenebene durch die Achse: 2D-x = xDir, 2D-y = Flächennormale
+  const N: [number, number, number] = [x[1] * n[2] - x[2] * n[1], x[2] * n[0] - x[0] * n[2], x[0] * n[1] - x[1] * n[0]];
+  let d = draw(pts[0]);
+  for (const q of pts.slice(1)) d = d.lineTo(q);
+  return (d.close().sketchOnPlane(new Plane(c, x, N)) as unknown as { revolve(a: [number, number, number], o: { origin: [number, number, number] }): Shape3D }).revolve(n, { origin: c });
 }
 
 function boxTool(x0: number, y0: number, x1: number, y1: number, z0: number, z1: number): Shape3D {
@@ -422,7 +438,7 @@ function kernelMessage(e: unknown, f: Feature3D): string {
 }
 
 /** Werkzeugkörper eines Schritts (für Bohrung/Tasche und Muster). */
-function toolOf(f: Feature3D, v: (e: string) => number, ref: { x: number; y: number }, zTop: number, zBottom: number, box: Box3): Shape3D | null {
+function toolOf(f: Feature3D, v: (e: string) => number, ref: { x: number; y: number }, zTop: number, zBottom: number, box: Box3, at: FaceFrame | null = null): Shape3D | null {
   if (f.type === "hole") {
     const d = v(f.diameter);
     if (!(d > 0)) throw new ExprError("Durchmesser muss größer als 0 sein");
@@ -430,12 +446,35 @@ function toolOf(f: Feature3D, v: (e: string) => number, ref: { x: number; y: num
     if (cb && !(cb.d > d)) throw new ExprError("Senkungs-Ø muss größer als der Bohrungs-Ø sein");
     const depth = f.depthType === "blind" ? v(f.depth) : null;
     if (depth !== null && !(depth > 0)) throw new ExprError("Tiefe muss größer als 0 sein");
+    let cs: { d: number; angle: number } | null = null;
+    if (f.countersink) {
+      cs = { d: v(f.countersink.diameter), angle: v(f.countersink.angle) };
+      if (!(cs.d > d)) throw new ExprError("Senkungs-Ø muss größer als der Bohrungs-Ø sein");
+      if (!(cs.angle > 0 && cs.angle < 180)) throw new ExprError("Senkwinkel zwischen 0° und 180°");
+    } else if (f.edgeChamfer !== undefined && f.edgeChamfer !== null) {
+      if (!f.edgeChamfer.trim()) throw new ExprError("Fasenbreite fehlt");
+      const c = v(f.edgeChamfer);
+      if (!(c > 0)) throw new ExprError("Fase muss größer als 0 sein");
+      cs = { d: d + 2 * c, angle: 90 };
+    }
+    if ((cs && cb)) throw new ExprError("Nur eine Senkung je Bohrung (zylindrisch, Kegel oder Fase)");
+    const tip = f.tipAngle && f.tipAngle.trim() ? v(f.tipAngle) : undefined;
+    if (tip !== undefined && !(tip > 0 && tip < 180)) throw new ExprError("Spitzenwinkel zwischen 0° und 180°");
+    if (f.threadDepth && f.threadDepth.trim()) {
+      const td = v(f.threadDepth);
+      if (!(td > 0)) throw new ExprError("Gewindetiefe muss größer als 0 sein");
+      if (depth !== null && td > depth + 1e-9) throw new ExprError("Gewinde tiefer als die Bohrung");
+    }
+    if (f.at && at) {
+      const [[a0, b0, c0], [a1, b1, c1]] = box;
+      return holeToolOn({ x: v(f.x), y: v(f.y), d, through: depth === null, depth, cb, cs, thread: f.thread, tip, label: f.name }, at, 2 * Math.hypot(a1 - a0, b1 - b0, c1 - c0) + 2);
+    }
     const face = f.face ?? "top";
-    if (face === "top") return holeTool({ x: ref.x + v(f.x), y: ref.y + v(f.y), d, through: depth === null, depth, cb, cs: null, thread: f.thread, label: f.name }, zTop, zBottom);
+    if (face === "top") return holeTool({ x: ref.x + v(f.x), y: ref.y + v(f.y), d, through: depth === null, depth, cb, cs, thread: f.thread, tip, label: f.name }, zTop, zBottom);
     // Seitenflächen: Bohrung zuerst senkrecht (Fläche bei z = 0, Körper darunter) aufbauen, dann drehen
     const [[x0, y0, z0], [x1, y1]] = box;
     const span = face === "front" || face === "back" ? y1 - y0 : x1 - x0;
-    const tool = holeTool({ x: 0, y: 0, d, through: depth === null, depth, cb, cs: null, thread: f.thread, label: f.name }, 0, -span);
+    const tool = holeTool({ x: 0, y: 0, d, through: depth === null, depth, cb, cs, thread: f.thread, tip, label: f.name }, 0, -span);
     // x = waagrecht von links (aus Sicht vor der Fläche), y = Höhe ab Unterseite
     const u = v(f.x), h = z0 + v(f.y);
     if (face === "front") return tool.rotate(90, [0, 0, 0], [1, 0, 0]).translate(x0 + u, y0, h);
@@ -447,6 +486,11 @@ function toolOf(f: Feature3D, v: (e: string) => number, ref: { x: number; y: num
     const w = v(f.width), l = v(f.length), dep = v(f.depth), r = f.radius.trim() ? v(f.radius) : 0;
     if (!(w > 0 && l > 0 && dep > 0)) throw new ExprError("Breite, Länge und Tiefe müssen größer als 0 sein");
     if (r < 0 || r * 2 > Math.min(w, l) + 1e-9) throw new ExprError("Eckenradius zu groß");
+    if (f.at && at) {
+      const o: [number, number, number] = [0, 1, 2].map((i) => at.origin[i] - dep * at.normal[i]) as [number, number, number];
+      const sk = drawRoundedRectangle(w, l, r > 0 ? r : 0).translate(v(f.x) + w / 2, v(f.y) + l / 2).sketchOnPlane(new Plane(o, at.xDir, at.normal)) as { extrude(h: number): Shape3D };
+      return sk.extrude(dep + BIG);
+    }
     const x = ref.x + v(f.x), y = ref.y + v(f.y);
     const sk = drawRoundedRectangle(w, l, r > 0 ? r : 0).translate(x + w / 2, y + l / 2).sketchOnPlane("XY", zTop - dep) as { extrude(h: number): Shape3D };
     return sk.extrude(dep + BIG);
@@ -464,6 +508,8 @@ interface StepState {
   sig: { id: string; sigs: Set<string> } | null;
   tool: Shape3D | null;
   plane: FaceFrame | null;
+  /** Bohrung/Tasche auf einer Fläche: deren Lage (für Muster) */
+  frame?: FaceFrame | null;
 }
 /** Je Rechenkette (Modell, Zeichnungsansichten) die Zwischenstände des letzten Aufbaus. */
 const stepCache = new Map<string, { ctx: string; steps: StepState[] }>();
@@ -496,6 +542,7 @@ export function buildModel(m: Model3D, spec: BaseSpec, builtin: Record<string, n
   let baseBox: Box3 | null = null;
   const ref = spec.kind === "plate" ? spec.ref : { x: 0, y: 0 };
   const tools = new Map<string, Shape3D>();
+  const toolFrames = new Map<string, FaceFrame>();
   const stepSigs: { id: string; sigs: Set<string> }[] = [];
   const planes: Record<string, FaceFrame> = {};
   let oc: any = null;
@@ -511,6 +558,7 @@ export function buildModel(m: Model3D, spec: BaseSpec, builtin: Record<string, n
       if (old.sig) stepSigs.push(old.sig);
       if (old.tool) tools.set(f.id, old.tool);
       if (old.plane) planes[f.id] = old.plane;
+      if (old.frame) toolFrames.set(f.id, old.frame);
       newSteps.push(old);
       reused++;
       continue;
@@ -518,7 +566,7 @@ export function buildModel(m: Model3D, spec: BaseSpec, builtin: Record<string, n
     reuse = false;
     const nStatus = status.length, nSigs = stepSigs.length;
     computeStep(f);
-    newSteps.push({ key, prevKey: newSteps[i - 1] ?? null, shape, zTop, zBottom, baseBox, status: status[nStatus], sig: stepSigs.length > nSigs ? stepSigs[stepSigs.length - 1] : null, tool: tools.get(f.id) ?? null, plane: planes[f.id] ?? null });
+    newSteps.push({ key, prevKey: newSteps[i - 1] ?? null, shape, zTop, zBottom, baseBox, status: status[nStatus], sig: stepSigs.length > nSigs ? stepSigs[stepSigs.length - 1] : null, tool: tools.get(f.id) ?? null, plane: planes[f.id] ?? null, frame: toolFrames.get(f.id) ?? null });
   }
   stepCache.set(chain, { ctx, steps: newSteps });
 
@@ -554,8 +602,15 @@ export function buildModel(m: Model3D, spec: BaseSpec, builtin: Record<string, n
           next = f.type === "fillet" ? shape.fillet(val, finder) : shape.chamfer(val, finder);
         } else if (f.type === "hole" || f.type === "pocket") {
           if (spec.kind === "shaft") throw new Error("Bohrungen/Taschen von oben gibt es bei Wellen in dieser Stufe nicht");
-          const tool = toolOf(f, v, ref, zTop, zBottom, shape.boundingBox.bounds as Box3)!;
+          let at: FaceFrame | null = null;
+          if (f.at) {
+            if (!baseBox) throw new Error("Kein Grundkörper vorhanden");
+            const lv = f.at.level.trim() ? v(f.at.level) : 0;
+            at = sketchFrame(f.at, lv, baseBox, kindOf(spec), ref);
+          }
+          const tool = toolOf(f, v, ref, zTop, zBottom, shape.boundingBox.bounds as Box3, at)!;
           tools.set(f.id, tool);
+          if (at) toolFrames.set(f.id, at);
           next = shape.cut(tool);
         } else if (f.type === "pattern") {
           const src = m.features.find((x) => x.id === f.source);
@@ -567,12 +622,18 @@ export function buildModel(m: Model3D, spec: BaseSpec, builtin: Record<string, n
             const nx = Math.round(v(f.countX)), ny = Math.round(v(f.countY));
             if (!(nx >= 1 && ny >= 1) || nx * ny < 2 || nx * ny > 400) throw new ExprError("Anzahl: 2 bis 400 Elemente");
             const dx = nx > 1 ? v(f.dx) : 0, dy = ny > 1 ? v(f.dy) : 0;
-            for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) if (i || j) copies.push(tool.clone().translate(i * dx, j * dy, 0));
+            const fr = toolFrames.get(src.id);
+            const ux: [number, number, number] = fr ? fr.xDir : [1, 0, 0], uy: [number, number, number] = fr ? fr.yDir : [0, 1, 0];
+            for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) if (i || j) copies.push(tool.clone().translate(i * dx * ux[0] + j * dy * uy[0], i * dx * ux[1] + j * dy * uy[1], i * dx * ux[2] + j * dy * uy[2]));
           } else {
-            const n = Math.round(v(f.count)), cx = ref.x + v(f.cx), cy = ref.y + v(f.cy), ang = v(f.angle || "360");
+            const fr = toolFrames.get(src.id);
+            const n = Math.round(v(f.count)), ang = v(f.angle || "360");
+            const cu = v(f.cx), cv = v(f.cy);
+            const C: [number, number, number] = fr ? [0, 1, 2].map((i) => fr.origin[i] + cu * fr.xDir[i] + cv * fr.yDir[i]) as [number, number, number] : [ref.x + cu, ref.y + cv, 0];
+            const A: [number, number, number] = fr ? fr.normal : [0, 0, 1];
             if (!(n >= 2 && n <= 400)) throw new ExprError("Anzahl: 2 bis 400 Elemente");
             const step = Math.abs(ang - 360) < 1e-9 ? 360 / n : ang / (n - 1);
-            for (let k = 1; k < n; k++) copies.push(tool.clone().rotate(step * k, [cx, cy, 0], [0, 0, 1]));
+            for (let k = 1; k < n; k++) copies.push(tool.clone().rotate(step * k, C, A));
           }
           for (let k = 0; k < copies.length; k++) next = next.cut(copies[k]);
         } else if (f.type === "groove") {

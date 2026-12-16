@@ -82,10 +82,24 @@ export interface HoleFeature extends FeatureBase {
   counterbore: { diameter: Expr; depth: Expr } | null;
   /** Gewindebezeichnung (z. B. M10); im Volumenkörper vereinfacht (Kernloch), nicht ausmodelliert */
   thread: string;
+  /** Auf einer angetippten Fläche gesetzt (wie eine Skizze): x/y sind dann Flächenkoordinaten dieser Fläche */
+  at?: PlaceAt;
+  /** Kegelsenkung: Ø oben und Senkwinkel (z. B. 90°) */
+  countersink?: { diameter: Expr; angle: Expr } | null;
+  /** Fase an der Bohrungskante (45°), Breite in mm; null/fehlt = keine Fase */
+  edgeChamfer?: Expr | null;
+  /** Spitzenwinkel des Bohrers bei Sacklochbohrung (leer = 118°) */
+  tipAngle?: Expr;
+  /** Gewindetiefe (Angabe für Zeichnung und Liste; leer = ganze Bohrung) */
+  threadDepth?: Expr;
 }
+/** Lage auf einer Fläche – wie bei einer Flächenskizze */
+export interface PlaceAt { face: SketchFace; level: string; plane?: string; planeLabel?: string }
 /** Rechteckige Tasche von der Oberseite. */
 export interface PocketFeature extends FeatureBase {
   type: "pocket";
+  /** Auf einer angetippten Fläche gesetzt: x/y = linke untere Ecke in Flächenkoordinaten */
+  at?: PlaceAt;
   x: Expr; y: Expr; width: Expr; length: Expr; depth: Expr;
   /** Eckenradius der Tasche (0 = scharf) */
   radius: Expr;
@@ -416,6 +430,7 @@ export function evalParameters(params: Parameter[], builtin: Record<string, numb
 export function dependencies(m: Model3D, f: Feature3D): { features: string[]; params: string[] } {
   const exprs = Object.values(f).filter((v): v is string => typeof v === "string");
   if (f.type === "hole" && f.counterbore) exprs.push(f.counterbore.diameter, f.counterbore.depth);
+  if (f.type === "hole" && f.countersink) exprs.push(f.countersink.diameter, f.countersink.angle);
   if (f.type === "sketch") for (const sh of f.shapes) exprs.push(sh.x, sh.y, sh.w, sh.h, sh.r, sh.d);
   const params = [...new Set(exprs.flatMap(exprRefs).filter((n) => m.parameters.some((p) => p.name === n) || n === "dicke"))];
   const features = [m.features[0]?.id].filter((x): x is string => !!x && x !== f.id);

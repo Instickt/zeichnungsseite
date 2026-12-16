@@ -638,3 +638,8 @@ body.bkb .bkb-search input { min-width: 0; width: 100%; }
 .w3-open-alt { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; margin: .2rem 0 .7rem; padding: .5rem .6rem; border: 1px dashed #4a5260; border-radius: 6px; font-size: .85rem; color: #c3c9d1; }
 .w3-open-alt button { font-size: .82rem; }
 .w3-warn-list { margin: .3rem 0; padding-left: 1.1rem; font-size: .82rem; color: #f0c674; }
+/* Bohrung/Tasche auf der Fläche setzen */
+body.bkb .w3-plface { fill: rgba(30, 60, 95, 0.18); stroke: #8fc1ff; stroke-width: 1.2px; stroke-dasharray: 6 3; pointer-events: none; }
+body.bkb .w3-plshape { fill: rgba(245, 124, 0, 0.35); stroke: #ffb066; stroke-width: 2.5px; pointer-events: auto; cursor: move; }
+body.bkb .w3-plcross { stroke: #ffd166; stroke-width: 1.5px; pointer-events: none; }
+body.bkb .w3-plbar { pointer-events: auto; }

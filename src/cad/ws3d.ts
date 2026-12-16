@@ -112,6 +112,10 @@ export class Workspace3D {
   private sketchHint: { face: SketchFace; plane?: string; u: number; v: number } | null = null;
   /** Skizze direkt auf dem Bauteil (Ebene über der 3D-Ansicht) */
   private skLayer = Object.assign(h("div", { class: "w3-sklayer", id: "w3-sklayer" }), { hidden: true });
+  /** Bohrung/Tasche auf einer Fläche: Lage, Maße zu den Kanten, Ziehen */
+  private plLayer = Object.assign(h("div", { class: "w3-sklayer", id: "w3-pllayer" }), { hidden: true });
+  private plMatrix: DOMMatrix | null = null;
+  private plDrag: { fid: string; id: number; start: { u: number; v: number }; du: number; dv: number } | null = null;
   private skActiveId: string | null = null;
   private skMatrix: DOMMatrix | null = null;
   /** Lage der kleinen Werkzeugleiste an der Maus (Pixel in der Ansicht) */
@@ -134,7 +138,7 @@ export class Workspace3D {
       h("div", { class: "mb-head" }, h("span", { text: "Konstruktionsbaum" })), this.tree,
       h("div", { class: "mb-head" }, h("span", { text: "Parameter und Formeln" })), this.params);
     const right = h("aside", { class: "w3-right", "aria-label": "Eigenschaften 3D" }, this.props);
-    this.viewHost.append(this.busy, this.info, this.skLayer, this.edgePop, this.facePop, this.polyAsk);
+    this.viewHost.append(this.busy, this.info, this.skLayer, this.plLayer, this.edgePop, this.facePop, this.polyAsk);
     this.bindSketchLayer();
     this.root.append(left, this.viewHost, right);
     document.body.append(this.colorPop);
@@ -172,7 +176,7 @@ export class Workspace3D {
       this.viewer.onPickFace = (id, p, n) => this.onPick(id, p, n);
       this.viewer.onPickEdge = (g, p, add) => this.onPickEdge(g, [p.x, p.y, p.z], add);
       this.viewer.onViewChange = () => { this.placeEdgePop(); this.placeFacePop(); };
-      this.viewer.onRender = () => this.placeSketch();
+      this.viewer.onRender = () => { this.placeSketch(); this.placePlaceLayer(); };
       this.viewer.onBoxSelect = (hit) => { if (this.selected === "wizard") return; this.selectPart(hit); if (!hit) this.env.toast("Im Rahmen lag kein Teil. Den Rahmen über das Teil ziehen."); };
     }
     if (!this.env.editor.project.model3d) this.startWizard();
@@ -317,15 +321,20 @@ export class Workspace3D {
     const n = m.features.filter((f) => f.type === type).length + 1;
     const f = makeFeature(type, n);
     if (f.type === "pattern") {
-      const src = [...m.features].reverse().find((x) => x.type === "hole" || x.type === "pocket");
+      const cur = m.features.find((x) => x.id === this.selected && (x.type === "hole" || x.type === "pocket"));
+      const src = cur ?? [...m.features].reverse().find((x) => x.type === "hole" || x.type === "pocket");
       if (!src) { this.env.toast("Ein Muster braucht zuerst eine Bohrung oder Tasche."); return; }
       f.source = src.id;
     }
-    if (f.type === "hole" && this.pickedFace) {
-      // angetippte Fläche vorschlagen (nur wenn sie eindeutig eine Hauptrichtung hat)
-      const [nx, ny, nz] = this.pickedFace.normal;
-      const face: HoleFace | null = nz > 0.99 ? "top" : ny < -0.99 ? "front" : ny > 0.99 ? "back" : nx < -0.99 ? "left" : nx > 0.99 ? "right" : null;
-      if (face) f.face = face;
+    let placed = false;
+    if ((f.type === "hole" || f.type === "pocket") && this.pickedFace && this.selected === "face") {
+      // wie eine Skizze: auf der angetippten Fläche, an der angetippten Stelle (1-mm-Raster)
+      const pl = this.pickedPlane();
+      if (pl) {
+        f.at = { face: pl.face, level: pl.level, ...(pl.plane ? { plane: pl.plane, planeLabel: pl.label } : {}) };
+        f.x = String(Math.round(pl.u)); f.y = String(Math.round(pl.v));
+        placed = true;
+      }
     }
     if (f.type === "thread") {
       const c = this.pickedCyl;
@@ -370,6 +379,10 @@ export class Workspace3D {
     this.env.editor.commit(`${FEATURE_LABEL[type]} hinzufügen`, (p) => { p.model3d!.features.push(f); });
     // Skizze: Teil so drehen, dass man senkrecht auf die Fläche schaut
     if (f.type === "sketch") this.lookAtSketch(f);
+    if (placed && (f.type === "hole" || f.type === "pocket") && f.at) {
+      this.lookAtSketch(f.at);
+      this.env.toast(f.type === "hole" ? "Bohrung an der angetippten Stelle gesetzt – Durchmesser rechts eintragen. Verschieben: auf der Fläche antippen oder ziehen; Maße am Teil doppelt antippen und ändern." : "Tasche an der angetippten Stelle (linke untere Ecke) – Breite, Länge und Tiefe rechts eintragen.");
+    }
     if (f.type === "plane") this.pendingPlaneLook = f.id;
     setTimeout(() => (this.props.querySelector("input, select") as HTMLElement | null)?.focus(), 0);
   }
@@ -393,6 +406,9 @@ export class Workspace3D {
   /* ---------------- Auswahl auf der 3D-Fläche ---------------- */
 
   private onPick(id: number | null, p: { x: number; y: number; z: number } | null, n: { x: number; y: number; z: number } | null): void {
+    // Bohrung/Tasche gewählt: Antippen derselben Fläche setzt sie an diese Stelle
+    const pf0 = this.activePlaced();
+    if (pf0 && p && n && this.placeAt(pf0, [p.x, p.y, p.z], [n.x, n.y, n.z])) return;
     this.clearPartSel();
     this.helpFocus = null;
     this.pickedFace = id !== null && p && n ? { id, point: [p.x, p.y, p.z], normal: [n.x, n.y, n.z] } : null;
@@ -1302,6 +1318,154 @@ export class Workspace3D {
     this.placeSketch();
   }
 
+  /* ---------------- Bohrung/Tasche auf der Fläche setzen ---------------- */
+
+  /** Gewählte Bohrung oder Tasche, die auf einer Fläche sitzt */
+  activePlaced(): Extract<Feature3D, { type: "hole" | "pocket" }> | null {
+    if (this.preview || this.measure.on || !this.isOpen) return null;
+    const f = this.env.editor.project.model3d?.features.find((x) => x.id === this.selected);
+    return f && (f.type === "hole" || f.type === "pocket") && f.at && !f.suppressed ? f : null;
+  }
+  /** Fläche als Skizze ausgedrückt (für Lage, Bereich und Kanten) */
+  private placeSketchOf(f: Extract<Feature3D, { type: "hole" | "pocket" }>): SketchFeature {
+    return { id: `pl-${f.id}`, name: f.name, type: "sketch", face: f.at!.face, level: f.at!.level, plane: f.at!.plane, planeLabel: f.at!.planeLabel, shapes: [], operation: "cut", height: "", through: false } as SketchFeature;
+  }
+  /** Bohrung als Kreis, Tasche als Rechteck (Mitte) – für Maße zu den Kanten */
+  private placedShape(f: Extract<Feature3D, { type: "hole" | "pocket" }>): { sh: SketchShape; ok: boolean } {
+    const vals = this.last?.paramValues ?? {};
+    const val = (e: string) => { try { return evalExpr(e, vals); } catch { return NaN; } };
+    const x = val(f.x), y = val(f.y);
+    const sh = makeSketchShape(f.type === "hole" ? "circle" : "rect");
+    sh.id = f.id;
+    if (f.type === "hole") { const d = val(f.diameter); sh.x = String(x); sh.y = String(y); sh.d = String(d > 0 ? d : 2); return { sh, ok: d > 0 }; }
+    const w = val(f.width), l = val(f.length);
+    const ww = w > 0 ? w : 0.001, ll = l > 0 ? l : 0.001;
+    sh.x = String(x + ww / 2); sh.y = String(y + ll / 2); sh.w = String(ww); sh.h = String(ll);
+    return { sh, ok: w > 0 && l > 0 };
+  }
+  /** Angetippten Punkt übernehmen, wenn er auf der Fläche der Bohrung/Tasche liegt */
+  private placeAt(f: Extract<Feature3D, { type: "hole" | "pocket" }>, p: [number, number, number], n: [number, number, number]): boolean {
+    const fr = this.frameOf(this.placeSketchOf(f));
+    if (!fr) return false;
+    const N = fr.normal, d = [p[0] - fr.origin[0], p[1] - fr.origin[1], p[2] - fr.origin[2]];
+    if (Math.abs(d[0] * N[0] + d[1] * N[1] + d[2] * N[2]) > 0.05 || n[0] * N[0] + n[1] * N[1] + n[2] * N[2] < 0.999) return false;
+    const u = d[0] * fr.xDir[0] + d[1] * fr.xDir[1] + d[2] * fr.xDir[2], v = d[0] * fr.yDir[0] + d[1] * fr.yDir[1] + d[2] * fr.yDir[2];
+    const ru = Math.round(u), rv = Math.round(v);
+    this.change(`${f.name}: an x ${ru} / y ${rv} gesetzt`, (mm) => { const x = mm.features.find((q) => q.id === f.id) as typeof f; x.x = String(ru); x.y = String(rv); });
+    return true;
+  }
+  private updatePlaceLayer(): void {
+    const f = this.activePlaced();
+    const ps = f ? this.placeSketchOf(f) : null;
+    const ext = ps ? this.faceExtent(ps) : null;
+    if (!f || !ps || !ext || this.activeSketch()) { this.plLayer.hidden = true; this.plLayer.replaceChildren(); this.plMatrix = null; return; }
+    const NS = "http://www.w3.org/2000/svg";
+    const el = (tag: string, a: Record<string, string | number>) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(a)) e.setAttribute(k, String(v)); return e; };
+    const svg = el("svg", { class: "w3-sksvg-part", id: "w3-plsvg" }) as SVGSVGElement;
+    const g = el("g", { id: "w3-plg" });
+    const ns = { "vector-effect": "non-scaling-stroke" };
+    g.append(el("rect", { x: ext.u0, y: -ext.v1, width: ext.u1 - ext.u0, height: ext.v1 - ext.v0, class: "w3-plface", ...ns }));
+    const refs = this.placeRefs(f, ps);
+    g.append(el("path", { d: refs.map((q) => `M${q.a.u} ${-q.a.v}L${q.b.u} ${-q.b.v}`).join(""), class: "w3-skref", id: "w3-plrefs", "data-count": refs.length, ...ns }));
+    const { sh } = this.placedShape(f);
+    const shapeEl = f.type === "hole"
+      ? el("circle", { cx: Number(sh.x), cy: -Number(sh.y), r: Number(sh.d) / 2, class: "w3-plshape", id: "w3-plshape", ...ns })
+      : el("rect", { x: Number(sh.x) - Number(sh.w) / 2, y: -Number(sh.y) - Number(sh.h) / 2, width: Number(sh.w), height: Number(sh.h), class: "w3-plshape", id: "w3-plshape", ...ns });
+    const mark = el("g", { id: "w3-plmove" });
+    const span = Math.max(ext.u1 - ext.u0, ext.v1 - ext.v0);
+    const c = span * 0.03;
+    mark.append(shapeEl, el("path", { d: `M${Number(sh.x) - c} ${-Number(sh.y)}H${Number(sh.x) + c}M${Number(sh.x)} ${-Number(sh.y) - c}V${-Number(sh.y) + c}`, class: "w3-plcross", ...ns }));
+    g.append(mark);
+    svg.append(g, el("g", { id: "w3-pldims", class: "w3-skdims" }));
+    shapeEl.addEventListener("pointerdown", (ev) => {
+      const e = ev as PointerEvent;
+      if (e.button !== 0 || !this.plMatrix) return;
+      e.preventDefault(); e.stopPropagation();
+      const q = this.plMatrix.inverse().transformPoint(new DOMPoint(e.clientX - this.viewHost.getBoundingClientRect().left, e.clientY - this.viewHost.getBoundingClientRect().top));
+      this.plDrag = { fid: f.id, id: e.pointerId, start: { u: q.x, v: -q.y }, du: 0, dv: 0 };
+      (shapeEl as Element).setPointerCapture(e.pointerId);
+    });
+    shapeEl.addEventListener("pointermove", (ev) => {
+      const e = ev as PointerEvent, dr = this.plDrag;
+      if (!dr || dr.id !== e.pointerId || !this.plMatrix) return;
+      const q = this.plMatrix.inverse().transformPoint(new DOMPoint(e.clientX - this.viewHost.getBoundingClientRect().left, e.clientY - this.viewHost.getBoundingClientRect().top));
+      dr.du = Math.round(q.x - dr.start.u); dr.dv = Math.round(-q.y - dr.start.v);
+      mark.setAttribute("transform", `translate(${dr.du} ${-dr.dv})`);
+      this.placePlaceLayer();
+    });
+    const end = (ev: Event) => {
+      const e = ev as PointerEvent, dr = this.plDrag;
+      if (!dr || dr.id !== e.pointerId) return;
+      this.plDrag = null;
+      if (!dr.du && !dr.dv) return;
+      const vals = this.last?.paramValues ?? {};
+      const val = (x: string) => { try { return evalExpr(x, vals); } catch { return NaN; } };
+      const nx = val(f.x) + dr.du, ny = val(f.y) + dr.dv;
+      if (!Number.isFinite(nx) || !Number.isFinite(ny)) return;
+      this.change(`${f.name}: verschoben`, (mm) => { const x = mm.features.find((q) => q.id === f.id) as typeof f; x.x = String(Math.round(nx * 1000) / 1000); x.y = String(Math.round(ny * 1000) / 1000); });
+    };
+    shapeEl.addEventListener("pointerup", end);
+    shapeEl.addEventListener("pointercancel", end);
+    const bar = h("div", { class: "w3-skbar w3-plbar", id: "w3-plbar" }, h("strong", { text: f.name }),
+      h("span", { class: "w3-skbar-help", text: `${f.type === "hole" ? "Bohrung" : "Tasche"} setzen: auf der Fläche antippen oder ziehen · Maß doppelt antippen und ändern · Werte rechts` }));
+    const done = h("button", { type: "button", class: "btn-create", id: "w3-pl-done", text: "Fertig" });
+    done.addEventListener("click", () => { this.selected = null; this.render(); });
+    bar.append(done);
+    this.plLayer.replaceChildren(svg, bar);
+    this.plLayer.hidden = false;
+    this.placePlaceLayer();
+  }
+  /** Kanten der Fläche ohne die Kanten der Bohrung/Tasche selbst */
+  private placeRefs(f: Extract<Feature3D, { type: "hole" | "pocket" }>, ps: SketchFeature): RefLine[] {
+    const { sh } = this.placedShape(f);
+    const g = geoOf(sh, (e: string) => Number(e));
+    const all = this.skRefLines(ps);
+    if (!g) return all;
+    const tol = 0.05;
+    // Bohrung: auch Senkung und Fase gehören zur Bohrung
+    let rOut = g.d / 2;
+    if (f.type === "hole") {
+      const vals = this.last?.paramValues ?? {};
+      const val = (e: string | undefined | null) => { try { return e && e.trim() ? evalExpr(e, vals) : NaN; } catch { return NaN; } };
+      for (const d of [val(f.counterbore?.diameter), val(f.countersink?.diameter), g.d + 2 * val(f.edgeChamfer)]) if (Number.isFinite(d)) rOut = Math.max(rOut, d / 2);
+    }
+    const inside = (q: UV) => f.type === "hole" ? Math.hypot(q.u - g.cx, q.v - g.cy) <= rOut + tol : q.u >= g.x0 - tol && q.u <= g.x1 + tol && q.v >= g.y0 - tol && q.v <= g.y1 + tol;
+    return all.filter((r) => !(inside(r.a) && inside(r.b)));
+  }
+  private placePlaceLayer(): void {
+    const f = this.activePlaced();
+    const g = this.plLayer.querySelector("#w3-plg"), dimsEl = this.plLayer.querySelector("#w3-pldims");
+    if (!f || !g || !dimsEl || !this.viewer) return;
+    const ps = this.placeSketchOf(f);
+    const fr = this.frameOf(ps);
+    if (!fr) return;
+    const o = fr.origin;
+    const at = (d: number[], k: number) => this.viewer!.toScreen([o[0] + d[0] * k, o[1] + d[1] * k, o[2] + d[2] * k]);
+    const s0 = at(fr.xDir, 0), su = at(fr.xDir, 1), sv = at(fr.yDir, 1);
+    const m = new DOMMatrix([su.x - s0.x, su.y - s0.y, -(sv.x - s0.x), -(sv.y - s0.y), s0.x, s0.y]);
+    this.plMatrix = m;
+    g.setAttribute("transform", `matrix(${m.a} ${m.b} ${m.c} ${m.d} ${m.e} ${m.f})`);
+    const { sh } = this.placedShape(f);
+    const dr = this.plDrag;
+    if (dr) { sh.x = String(Number(sh.x) + dr.du); sh.y = String(Number(sh.y) + dr.dv); }
+    const geo = geoOf(sh, (e: string) => Number(e));
+    if (!geo) { dimsEl.replaceChildren(); return; }
+    const items = edgeDims(sh, geo, this.placeRefs(f, ps));
+    renderDimItems(dimsEl, items, (q) => { const r = m.transformPoint(new DOMPoint(q.u, -q.v)); return { x: r.x, y: r.y }; }, 1, (it, anchor) => {
+      if (!it.edit) return;
+      openDimInput(anchor, it.value, (v, raw) => {
+        try {
+          const q = applyDim(sh, geo, it.edit!.field, v, it.edit!.ref);
+          const du = Number(q.x) - Number(sh.x), dv = Number(q.y) - Number(sh.y);
+          const vals = this.last?.paramValues ?? {};
+          const val = (x: string) => { try { return evalExpr(x, vals); } catch { return NaN; } };
+          const nx = Math.round((val(f.x) + du) * 1000) / 1000, ny = Math.round((val(f.y) + dv) * 1000) / 1000;
+          this.change(`${f.name}: Abstand zur Kante = ${raw}`, (mm) => { const x = mm.features.find((qq) => qq.id === f.id) as typeof f; x.x = String(nx); x.y = String(ny); });
+        } catch (e) { this.env.toast(e instanceof Error ? e.message : String(e)); }
+      });
+    });
+  }
+
   /** Skizze verlassen: Werkzeug aus, Drehen wieder frei. */
   leaveSketch(): void {
     if (!this.activeSketch()) return;
@@ -1677,6 +1841,7 @@ export class Workspace3D {
   /** Aktueller Schritt der Erklärung (aus dem Zustand des Modells). */
   private guideStep(): string {
     if (this.helpFocus) return this.helpFocus.step;
+    if (this.activePlaced()) return "place";
     const m = this.model;
     if (!m || this.selected === "wizard" || this.preview) {
       const base = m?.features[0] as { shapes?: unknown[] } | undefined;
@@ -1720,6 +1885,7 @@ export class Workspace3D {
   render(): void {
     this.renderTree();
     this.updateSketchLayer();
+    this.updatePlaceLayer();
     // gewählter Schritt im Konstruktionsbaum: seine Flächen am Teil leicht hervorheben
     const fid = this.model && !this.measure.on && this.model.features.some((f) => f.id === this.selected) ? this.selected as string : null;
     this.viewer?.markFeature(fid ? this.last?.featureFaces?.[fid] ?? [] : []);
@@ -1766,6 +1932,7 @@ export class Workspace3D {
       items.push(btn("w3-fp-sketch", "Skizze erstellen", () => this.addFeature("sketch"), !c));
       items.push(btn("w3-fp-plane", "Ebene erstellen von Fläche", () => this.addFeature("plane")));
       items.push(btn("w3-fp-hole", "Bohrung", () => this.addFeature("hole")));
+      items.push(btn("w3-fp-pocket", "Tasche", () => this.addFeature("pocket")));
     }
     if (!items.length && !this.last?.mesh) { this.facePop.hidden = true; this.facePop.replaceChildren(); return; }
     const x = h("button", { type: "button", class: "w3-pop-close", id: "w3-fp-close", text: "×", title: "Schließen (Esc)" });
@@ -1854,7 +2021,7 @@ export class Workspace3D {
       case "base": return f.mode === "import" && this.lastBase ? baseSummary(this.lastBase.spec) : f.mode === "sketch" ? `Grundskizze · ${(f.shapes ?? []).length} El. · Höhe ${f.height ? v(f.height) : "fehlt"}` : this.lastBase ? `${f.mode === "revolve" ? "Rotation" : "Extrusion"} · ${baseSummary(this.lastBase.spec)}` : "";
       case "fillet": return `R ${v(f.radius)} · ${EDGE_SET_LABEL[f.edges]}`;
       case "chamfer": return `${v(f.size)} × 45° · ${EDGE_SET_LABEL[f.edges]}`;
-      case "hole": return `Ø ${v(f.diameter)} · ${f.depthType === "through" ? "durch" : `tief ${v(f.depth)}`}${f.thread ? ` · ${f.thread}` : ""} · ${HOLE_FACE_LABEL[f.face ?? "top"]}`;
+      case "hole": return `Ø ${v(f.diameter)} · ${f.depthType === "through" ? "durch" : `tief ${v(f.depth)}`}${f.thread ? ` · ${f.thread}${f.threadDepth?.trim() ? ` × ${v(f.threadDepth)}` : ""}` : ""}${f.countersink ? " · Kegelsenkung" : f.counterbore ? " · Flachsenkung" : f.edgeChamfer != null ? " · Fase" : ""} · ${f.at ? sketchPlaneLabel(f.at) : HOLE_FACE_LABEL[f.face ?? "top"]}`;
       case "pocket": return `${v(f.width)} × ${v(f.length)} × ${v(f.depth)}`;
       case "pattern": return f.kind === "rect" ? `${v(f.countX)} × ${v(f.countY)} Stück` : `${v(f.count)} Stück auf Kreis`;
       case "shell": return `Wand ${v(f.thickness)}`;
@@ -2017,31 +2184,85 @@ export class Workspace3D {
       case "chamfer":
         out.push(ex("size", "Fase (45°)", f.size, (x, v) => (x.size = v)), sel("edges", "Kanten", f.edges, edgeOpts, (x, v) => (x.edges = v)));
         break;
-      case "hole":
-        out.push(sel("face", "Fläche", f.face ?? "top", Object.entries(HOLE_FACE_LABEL) as [HoleFace, string][], (x, v) => (x.face = v)));
-        out.push(h("p", { class: "help", text: (f.face ?? "top") === "top" ? (() => { const sp = this.lastBase?.spec; return sp?.kind === "import" ? "Lage ab dem Nullpunkt der Datei – x und y wie im Ursprungsprogramm (Nullpunkt: rote X- und grüne Y-Achse in der Ansicht)." : sp?.kind === "solid" ? "Lage ab dem Nullpunkt der Grundskizze." : "Lage ab der linken unteren Ecke des Teils (Scheibe: ab der Mitte)."; })() : "x = waagrecht auf der Fläche von links (aus Sicht vor der Fläche), y = Höhe ab der Unterseite." }));
-        out.push(ex("x", "x", f.x, (x, v) => (x.x = v)), ex("y", "y", f.y, (x, v) => (x.y = v)), ex("diameter", "Durchmesser (bei Gewinde: Kernloch)", f.diameter, (x, v) => (x.diameter = v)));
-        out.push(sel("depthType", "Art", f.depthType, [["through", "Durchgangsbohrung"], ["blind", "Sacklochbohrung (Bohrspitze 118°)"]], (x, v) => (x.depthType = v)));
-        if (f.depthType === "blind") out.push(ex("depth", "Tiefe", f.depth, (x, v) => (x.depth = v)));
+      case "hole": {
+        if (f.at) {
+          out.push(h("p", { class: "help", id: "w3-hole-at", text: `Sitzt auf: ${sketchPlaneLabel(f.at)}. Verschieben: auf der Fläche an die gewünschte Stelle tippen oder den Kreis ziehen (1-mm-Raster). Die Maße zu den Kanten stehen direkt am Teil – doppelt antippen und ändern.` }));
+          const look = h("button", { type: "button", id: "w3-hole-look", text: "Senkrecht auf die Fläche schauen" });
+          look.addEventListener("click", () => this.lookAtSketch(f.at!));
+          out.push(h("div", { class: "edge-actions" }, look));
+          out.push(ex("x", "x auf der Fläche", f.x, (x, v) => (x.x = v)), ex("y", "y auf der Fläche", f.y, (x, v) => (x.y = v)));
+        } else {
+          out.push(sel("face", "Fläche", f.face ?? "top", Object.entries(HOLE_FACE_LABEL) as [HoleFace, string][], (x, v) => (x.face = v)));
+          out.push(h("p", { class: "help", text: (f.face ?? "top") === "top" ? (() => { const sp = this.lastBase?.spec; return sp?.kind === "import" ? "Lage ab dem Nullpunkt der Datei – x und y wie im Ursprungsprogramm (Nullpunkt: rote X- und grüne Y-Achse in der Ansicht)." : sp?.kind === "solid" ? "Lage ab dem Nullpunkt der Grundskizze." : "Lage ab der linken unteren Ecke des Teils (Scheibe: ab der Mitte)."; })() : "x = waagrecht auf der Fläche von links (aus Sicht vor der Fläche), y = Höhe ab der Unterseite." }));
+          out.push(ex("x", "x", f.x, (x, v) => (x.x = v)), ex("y", "y", f.y, (x, v) => (x.y = v)));
+          out.push(h("p", { class: "help", text: "Tipp: Fläche am Teil antippen und dort „Bohrung“ wählen – dann dreht sich die Ansicht auf die Fläche und die Bohrung lässt sich mit der Maus setzen." }));
+        }
+        out.push(ex("diameter", "Durchmesser (bei Gewinde: Kernloch)", f.diameter, (x, v) => (x.diameter = v)));
+        out.push(sel("depthType", "Art", f.depthType, [["through", "Durchgangsbohrung"], ["blind", "Sacklochbohrung"]], (x, v) => (x.depthType = v)));
+        if (f.depthType === "blind") {
+          const ta = ex("tipAngle", "Spitzenwinkel des Bohrers", f.tipAngle ?? "", (x, v) => (x.tipAngle = v), "°");
+          ta.querySelector("input")?.setAttribute("placeholder", "leer = 118");
+          out.push(ex("depth", "Tiefe (ohne Spitze)", f.depth, (x, v) => (x.depth = v)), ta);
+        }
         {
-          const cb = h("input", { type: "checkbox", id: "w3-cb-on" }) as HTMLInputElement;
-          cb.checked = !!f.counterbore;
-          cb.addEventListener("change", () => this.change(`${f.name}: Senkung`, (mm) => { (mm.features.find((x) => x.id === f.id) as typeof f).counterbore = cb.checked ? { diameter: "", depth: "" } : null; }));
-          out.push(h("label", { class: "check" }, cb, " Zylindersenkung"));
+          type Sink = "none" | "cb" | "cs" | "chamfer";
+          const cur: Sink = f.counterbore ? "cb" : f.countersink ? "cs" : f.edgeChamfer != null ? "chamfer" : "none";
+          out.push(sel<Sink>("sink", "Senkung an der Oberfläche", cur, [["none", "keine"], ["cb", "Zylindrische Senkung (Flachsenkung)"], ["cs", "Kegelsenkung"], ["chamfer", "Fase 45° an der Kante"]], (x, v) => {
+            x.counterbore = v === "cb" ? { diameter: "", depth: "" } : null;
+            x.countersink = v === "cs" ? { diameter: "", angle: "" } : null;
+            x.edgeChamfer = v === "chamfer" ? (x.edgeChamfer ?? "") : null;
+          }));
           if (f.counterbore) out.push(ex("cbd", "Senkungs-Ø", f.counterbore.diameter, (x, v) => (x.counterbore.diameter = v)), ex("cbt", "Senkungstiefe", f.counterbore.depth, (x, v) => (x.counterbore.depth = v)));
-          const th = h("input", { id: "w3-thread", value: f.thread, placeholder: "z. B. M10", autocomplete: "off" });
-          th.addEventListener("change", () => this.change(`${f.name}: Gewinde`, (mm) => { (mm.features.find((x) => x.id === f.id) as typeof f).thread = th.value.trim(); }));
-          out.push(field("Gewinde (vereinfacht dargestellt)", th), h("p", { class: "help", text: "Gewinde werden vereinfacht modelliert (Kernloch, Bezeichnung als Angabe). Ausmodellierte Gewinde gibt es in dieser Stufe nicht – der Export weist darauf hin." }));
+          if (f.countersink) out.push(ex("csd", "Senkungs-Ø oben", f.countersink.diameter, (x, v) => (x.countersink.diameter = v)), ex("csa", "Senkwinkel (z. B. 90)", f.countersink.angle, (x, v) => (x.countersink.angle = v), "°"));
+          if (cur === "chamfer") out.push(ex("hchamfer", "Fasenbreite", f.edgeChamfer ?? "", (x, v) => (x.edgeChamfer = v)));
+          if (cur !== "none") out.push(h("p", { class: "help", text: "Maße der Senkung bitte z. B. aus der Schraubentabelle übernehmen – die App schlägt keine Werte vor." }));
+          const th = h("input", { id: "w3-thread", value: f.thread, placeholder: "kein Gewinde – z. B. M8", autocomplete: "off", list: "w3-thread-list" });
+          const dl = h("datalist", { id: "w3-thread-list" }, ...ISO_COARSE.map((t) => h("option", { value: t.name })));
+          th.addEventListener("change", () => {
+            const name = th.value.trim(), t = threadSize(name);
+            this.change(`${f.name}: Gewinde ${name || "entfernt"}`, (mm) => {
+              const x = mm.features.find((q) => q.id === f.id) as typeof f;
+              x.thread = name;
+              if (t) x.diameter = String(Math.round(threadProfile(t).tapDrill * 100) / 100);
+            });
+            if (t) this.env.toast(`${t.name}: Kernloch Ø ${fmt(threadProfile(t).tapDrill, 2)} mm nach ISO-Regelgewinde eingetragen.`);
+          });
+          out.push(field("Gewinde (Kernloch im Körper, Gewinde als Angabe)", th), dl);
+          if (f.thread) {
+            const td = ex("threadDepth", "Gewindetiefe", f.threadDepth ?? "", (x, v) => (x.threadDepth = v));
+            td.querySelector("input")?.setAttribute("placeholder", "leer = ganze Bohrung");
+            out.push(td);
+          }
+          out.push(h("p", { class: "help", text: "Im Körper wird bei Gewinde das Kernloch gebohrt; das Gewinde steht als Angabe in Zeichnung und Liste. Ein ausmodelliertes Gewinde gibt es über „Gewinde“ auf der Bohrungsfläche." }));
+          const pat = h("button", { type: "button", id: "w3-hole-pattern", text: "Diese Bohrung vervielfachen (Muster)" });
+          pat.addEventListener("click", () => this.addFeature("pattern"));
+          out.push(h("div", { class: "edge-actions" }, pat));
         }
         break;
+      }
       case "pocket":
-        out.push(h("p", { class: "help", text: "Tasche von der Oberseite. x/y = linke untere Ecke der Tasche ab der linken unteren Ecke des Teils." }));
+        if (f.at) {
+          out.push(h("p", { class: "help", id: "w3-pocket-at", text: `Sitzt auf: ${sketchPlaneLabel(f.at)}. x/y = linke untere Ecke der Tasche auf der Fläche. Verschieben: auf der Fläche antippen oder die Tasche ziehen. Die Maße zu den Kanten stehen am Teil – doppelt antippen und ändern.` }));
+          const look = h("button", { type: "button", id: "w3-pocket-look", text: "Senkrecht auf die Fläche schauen" });
+          look.addEventListener("click", () => this.lookAtSketch(f.at!));
+          out.push(h("div", { class: "edge-actions" }, look));
+        } else out.push(h("p", { class: "help", text: "Tasche von der Oberseite. x/y = linke untere Ecke der Tasche ab der linken unteren Ecke des Teils." }));
         out.push(ex("x", "x", f.x, (x, v) => (x.x = v)), ex("y", "y", f.y, (x, v) => (x.y = v)), ex("width", "Breite (x)", f.width, (x, v) => (x.width = v)), ex("length", "Länge (y)", f.length, (x, v) => (x.length = v)), ex("depth", "Tiefe", f.depth, (x, v) => (x.depth = v)), ex("radius", "Eckenradius", f.radius, (x, v) => (x.radius = v)));
+        {
+          const pat = h("button", { type: "button", id: "w3-pocket-pattern", text: "Diese Tasche vervielfachen (Muster)" });
+          pat.addEventListener("click", () => this.addFeature("pattern"));
+          out.push(h("div", { class: "edge-actions" }, pat));
+        }
         break;
       case "pattern": {
         const sources = m.features.filter((x) => (x.type === "hole" || x.type === "pocket") && m.features.indexOf(x) < m.features.indexOf(f));
         out.push(sel("source", "Muster von", f.source, sources.map((x) => [x.id, x.name] as [string, string]), (x, v) => (x.source = v)));
         out.push(sel("kind", "Art", f.kind, [["rect", "Rechteckmuster"], ["circular", "Kreismuster"]], (x, v) => (x.kind = v)));
+        {
+          const src = m.features.find((x) => x.id === f.source);
+          const onFace = src && (src.type === "hole" || src.type === "pocket") && src.at;
+          out.push(h("p", { class: "help", id: "w3-pattern-help", text: onFace ? `Vervielfacht „${src!.name}“ auf ${sketchPlaneLabel(src!.at!)}: x und y wie bei der Bohrung auf dieser Fläche. Rechteckmuster: Anzahl und Abstand je Richtung (Abstand von Mitte zu Mitte). Kreismuster: Mitte des Lochkreises auf der Fläche und Anzahl.` : "Rechteckmuster: Anzahl und Abstand je Richtung (Mitte zu Mitte). Kreismuster: Mitte des Lochkreises und Anzahl, Gesamtwinkel 360° = gleichmäßig rundum." }));
+        }
         if (f.kind === "rect") out.push(ex("countX", "Anzahl in x", f.countX, (x, v) => (x.countX = v), ""), ex("dx", "Abstand x", f.dx, (x, v) => (x.dx = v)), ex("countY", "Anzahl in y", f.countY, (x, v) => (x.countY = v), ""), ex("dy", "Abstand y", f.dy, (x, v) => (x.dy = v)));
         else out.push(ex("count", "Anzahl gesamt", f.count, (x, v) => (x.count = v), ""), ex("cx", "Mitte x", f.cx, (x, v) => (x.cx = v)), ex("cy", "Mitte y", f.cy, (x, v) => (x.cy = v)), ex("angle", "Gesamtwinkel", f.angle, (x, v) => (x.angle = v), "°"));
         break;
