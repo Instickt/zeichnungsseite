@@ -233,14 +233,13 @@ export const NEWS: NewsItem[] = [
 export interface HotfixItem { date: string; area: NewsItem["area"]; title: string; points: string[]; href: string; linkText: string }
 export const HOTFIX: HotfixItem = {
   date: "2026-12-16",
-  area: "Baugruppen",
-  title: "Mittellinie auf Mittellinie und Drehen am Laptop",
+  area: "Leitungsplanung",
+  title: "„Grundriss / Hallenplan einfügen“ sofort erkennbar",
   points: [
-    "Neue Abhängigkeit „Mittellinie“: z. B. Schraube in Bohrung – die Mittellinien werden eingeblendet und lassen sich direkt antippen",
-    "Nach dem Setzen einer Abhängigkeit ist der Knopf oben wieder normal – für die nächste Abhängigkeit neu wählen",
-    "3D: Doppelklick ins Leere, gedrückt halten und ziehen dreht die Ansicht – praktisch mit Touchpad",
+    "Der Knopf heißt jetzt „Grundriss / Hallenplan einfügen“ statt „Bild einfügen“",
+    "Immer in Orange hervorgehoben – kein Blau mehr nach dem Klick",
   ],
-  href: "./baugruppe.html",
+  href: "./planung.html",
   linkText: "Ausprobieren",
 };
 

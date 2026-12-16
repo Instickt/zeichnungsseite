@@ -1390,7 +1390,7 @@ function offerBackground(f: File): void {
 function backgroundSection(): HTMLElement {
   const page = editor.page;
   const bg = page.background;
-  const load = h("button", { type: "button", id: "pl-load-bg", class: "primary", text: bg ? "Anderes Bild einfügen" : "Plan oder Bild einfügen" });
+  const load = h("button", { type: "button", id: "pl-load-bg", class: "primary", text: bg ? "Anderen Grundriss / Hallenplan einfügen" : "Grundriss / Hallenplan einfügen" });
   load.addEventListener("click", () => pickBackground());
   const pdfPage = h("input", { id: "pl-pdf-page", type: "number", min: "1", value: String(pdfPageWanted), inputmode: "numeric" });
   pdfPage.addEventListener("change", () => (pdfPageWanted = Math.max(1, parseInt(pdfPage.value, 10) || 1)));
@@ -1992,7 +1992,7 @@ function openAssistant(): void {
   asDlg.showModal();
 }
 $("pl-assist-open").addEventListener("click", openAssistant);
-$("pl-insert-bg").addEventListener("click", () => pickBackground());
+$("pl-insert-bg").addEventListener("click", (e) => { (e.currentTarget as HTMLElement).blur(); pickBackground(); });
 setupPanelToggle($<HTMLButtonElement>("pl-panel-toggle"));
 setupViewBar();
 $("pl-open").addEventListener("click", () => $("pl-file-open").click());

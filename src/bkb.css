@@ -249,6 +249,13 @@ body.bkb.plan-app .issue-info .issue-level { background: #3a4048; color: #d7dce2
 body.bkb.plan-app .canvas-host.pl-drop::after { background: rgba(26, 29, 33, 0.85); color: #fff; border-color: var(--accent); }
 body.bkb .bkb-bar button.rb.primary { background: #2d4a6b; border-color: #3d6a99; color: #fff; font-weight: 600; }
 body.bkb .bkb-bar button.rb.primary .icon { color: #9ccaff; }
+/* Wichtigster Knopf einer Seite: immer Orange (kein Modus, nach dem Klick keine blaue Hervorhebung) */
+body.bkb .bkb-bar button.rb.rb-cta { background: linear-gradient(135deg, #ffb74d, #f57c00); border-color: #f57c00; color: #1d1f23; font-weight: 700; animation: rbCta 2.6s ease-out 3; max-width: 9.5rem; white-space: normal; line-height: 1.15; }
+body.bkb .bkb-bar button.rb.rb-cta .icon { color: #1d1f23; }
+body.bkb .bkb-bar button.rb.rb-cta:hover { background: linear-gradient(135deg, #ffc46b, #ff8a1a) !important; border-color: #ff8a1a !important; color: #1d1f23 !important; }
+body.bkb .bkb-bar button.rb.rb-cta:focus:not(:focus-visible) { outline: none; }
+@keyframes rbCta { 0% { box-shadow: 0 0 0 0 rgba(245,124,0,.55); } 70% { box-shadow: 0 0 0 10px rgba(245,124,0,0); } 100% { box-shadow: 0 0 0 0 rgba(245,124,0,0); } }
+@media (prefers-reduced-motion: reduce) { body.bkb .bkb-bar button.rb.rb-cta { animation: none; } }
 @media (pointer: coarse) { body.bkb.plan-app .bkb-bar button.rb { min-height: 48px; } }
 
 /* =================== Kühllast im bkbCAD-X-Design =================== */
