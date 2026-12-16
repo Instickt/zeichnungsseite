@@ -132,6 +132,24 @@ export function polylineLength(pts: Point[]): number {
 }
 
 /** Richtungswechsel (Winkel in Grad, gerundet) an den inneren Punkten eines Linienzugs. */
+/** Ecken eines Linienzugs mit Richtungswechsel (Index, Punkt, Winkel in ganzen Grad). */
+export function bendCorners(pts: Point[]): { i: number; at: Point; angle: number }[] {
+  const out: { i: number; at: Point; angle: number }[] = [];
+  for (let i = 1; i < pts.length - 1; i++) {
+    const a = Math.atan2(pts[i].y - pts[i - 1].y, pts[i].x - pts[i - 1].x);
+    const b = Math.atan2(pts[i + 1].y - pts[i].y, pts[i + 1].x - pts[i].x);
+    let d = Math.abs(((b - a) * 180) / Math.PI);
+    if (d > 180) d = 360 - d;
+    if (d > 1) out.push({ i, at: pts[i], angle: Math.round(d) });
+  }
+  return out;
+}
+
+/** Sitzt an diesem Punkt schon ein von Hand gesetzter Bogen? Dann zählt die Ecke nicht doppelt. */
+export function manualBendAt(elements: PlanElement[], at: Point, level: string | undefined): boolean {
+  return elements.some((f) => f.type === "fitting" && f.kind === "bogen" && f.level === level && Math.hypot(f.at.x - at.x, f.at.y - at.y) < 1);
+}
+
 export function bendAngles(pts: Point[]): number[] {
   const out: number[] = [];
   for (let i = 1; i < pts.length - 1; i++) {

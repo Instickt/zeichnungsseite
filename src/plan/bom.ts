@@ -3,7 +3,7 @@
  * berechnet – nichts wird geschätzt, keine Verschnitt-Zuschläge, keine Preise, keine Marken.
  * Fehlt etwas (Maß, Maßstab), bleibt die Menge offen und die Position ist als „offen“ markiert.
  */
-import { DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, bendAngles, polylineLength } from "./elements";
+import { DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, bendCorners, manualBendAt, polylineLength } from "./elements";
 import type { BomOverride, Duct, Pipe, PlanProject } from "./model";
 import { riserOf } from "./levels";
 
@@ -101,7 +101,8 @@ export function computeBom(p: PlanProject): BomRow[] {
         }
         if (!isPipe) {
           // Richtungswechsel im Kanalzug als Bögen
-          for (const ang of bendAngles(e.points)) {
+          for (const { angle: ang, at } of bendCorners(e.points)) {
+            if (manualBendAt(page.elements, at, e.level)) continue;
             const d = ductDim(e);
             const bspec = [`${ang}°`, d ? `${d} (${e.basis === "inner" ? "innen" : "außen"})` : "Maß offen"].join(", ");
             const b = get(`bend|${e.medium}|${bspec}`, () => ({ text: cable ? "Ecke/Bogen Kabelkanal (aus Richtungswechsel)" : `Bogen (aus Richtungswechsel), ${MEDIUM[e.medium].label}`, spec: bspec, group: "Formteile", unit: "Stk", open: d === null }));

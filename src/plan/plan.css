@@ -300,3 +300,4 @@ body.plan-app.bkb:not(.scale-first) .workspace { grid-template-columns: 210px mi
 body.plan-app.bkb.browser-hidden:not(.scale-first) .workspace { grid-template-columns: 0 minmax(0, 1fr) 296px; }
 body.plan-app.bkb.panel-hidden:not(.scale-first) .workspace { grid-template-columns: 210px minmax(0, 1fr) 0; }
 body.plan-app.bkb.browser-hidden.panel-hidden:not(.scale-first) .workspace { grid-template-columns: 0 minmax(0, 1fr) 0; }
+.pl-bend-tag { font-size: 10.5px; }

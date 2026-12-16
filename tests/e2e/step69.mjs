@@ -189,6 +189,23 @@ await page.click("#pl-poly-done");
 R.check("Kreuzstück: Kanal läuft durch, zwei seitliche Abgänge", (await page.locator(".pl-port").count()) === portsBefore + 2);
 await page.click('[data-ptool="select"]');
 
+// ---------- Luftkanal mit Richtungswechsel: Bogen entsteht automatisch ----------
+{
+  const before = await page.locator(".pl-auto-bend").count();
+  await page.click('[data-ptool="duct"]');
+  await clickPx(1300, 1050); await clickPx(1000, 1050); await clickPx(1000, 850);
+  await page.click("#pl-poly-done");
+  await page.click('[data-ptool="select"]');
+  R.check("Luftkanal: an der Ecke entsteht automatisch ein Bogen", (await page.locator(".pl-auto-bend").count()) === before + 1 && (await page.textContent("#pl-canvas-host")).includes("Bogen 90°"));
+  const zoomTo = async (px, py, f) => { await page.evaluate(([x, y, f]) => { const v = window.__plan.canvas.viewport; v.center = { x, y }; v.scale *= f; window.__plan.editor.select(null); window.__plan.editor.notify(); }, [px * 10, -py * 10, f]); await page.mouse.move(5, 500); await page.waitForTimeout(200); };
+  await zoomTo(1050, 1000, 3);
+  await shot("ebenen-07c-auto-bogen");
+  await page.evaluate(() => window.__plan.fitAll());
+  await zoomTo(1300, 560, 3);
+  await shot("ebenen-07d-buendel-schmal");
+  await page.evaluate(() => window.__plan.fitAll());
+}
+
 // ---------- Erklärung rechts ----------
 R.check("Rechts: Schritt-für-Schritt-Erklärung mit bewegten Bildern, Warum und Wichtig", await page.isVisible("#pl-level-guide") && (await page.locator("#pl-level-guide .pl-help-figure svg animate, #pl-level-guide .pl-help-figure svg animateTransform").count()) > 0 && (await page.textContent("#pl-level-guide")).includes("Warum?") && (await page.textContent("#pl-level-guide")).includes("Wichtig:"));
 await page.$eval("#pl-level-guide", (el) => el.scrollIntoView({ block: "start" }));
@@ -251,12 +268,16 @@ R.check("Stückliste: Montagematerial als Pauschale ergänzt", (await proj()).bo
 await shot("ebenen-09-stueckliste");
 await page.click("#pl-bom-close");
 
-// ---------- Angebot: Pauschale ----------
+// ---------- Angebot: Positionen aus der Stückliste (inkl. Konsole) und Pauschale ----------
 await page.click("#pl-sales-open");
-await page.click("#sl-new-angebot").catch(() => {});
-if (await page.isVisible("#sl-add-flat")) {
-  await page.click("#sl-add-flat");
-  R.check("Angebot: Position „Montagematerial (Pauschale)“, Preis offen", (await page.inputValue("#sl-pos tbody tr:last-child input[type=text]")).length >= 0 && (await page.textContent("#sl-pos")).length > 0);
+await page.click("#sl-new-angebot");
+await page.click("#sl-tab-positionen");
+await page.click("#sl-from-bom");
+await page.click("#sl-add-flat");
+{
+  const vals = await page.$$eval("#sl-pos input, #sl-pos textarea", (els) => els.map((x) => x.value).join(" | "));
+  R.check("Angebot: Wandkonsole, senkrechte Stücke und Bögen aus der Stückliste übernommen", vals.includes("Wandkonsole") && vals.includes("Kältemittel Saugleitung") && vals.includes("Bogen"), vals.slice(0, 300));
+  R.check("Angebot: Position „Montagematerial“ als Pauschale ergänzt", vals.includes("Montagematerial") && vals.includes("pauschal"));
 }
 await page.keyboard.press("Escape");
 

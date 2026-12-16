@@ -137,6 +137,18 @@ describe("Ebenen der Leitungsplanung", () => {
     expect(freePorts(page, g)).toHaveLength(1);
   });
 
+  it("zählt Ecken im Luftkanal als Bogen, aber nicht doppelt, wenn dort schon ein Bogen von Hand sitzt", () => {
+    const p = emptyPlanProject();
+    const page = p.pages[0];
+    page.elements.push(makeDuct([{ x: 0, y: 0 }, { x: 3000, y: 0 }, { x: 3000, y: 2000 }, { x: 0, y: 2000 }], "zuluft", "rect"));
+    const bends = () => computeBom(p).filter((r) => r.key.startsWith("bend|")).reduce((s, r) => s + (r.qty ?? 0), 0);
+    expect(bends()).toBe(2);
+    const f = makeFitting({ x: 3000, y: 0 }, "bogen", "zuluft");
+    f.angle = "90°";
+    page.elements.push(f);
+    expect(bends()).toBe(1);
+  });
+
   it("schreibt Höhen lesbar", () => {
     expect(formatHeight(2500)).toBe("+2,50 m");
     expect(formatHeight(0)).toBe("±0,00 m");

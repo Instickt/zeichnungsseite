@@ -1,7 +1,7 @@
 /** Zeichnet die Bauteile der Planung auf die Zeichenfläche (Bildschirmkoordinaten). */
 import { svgEl } from "../canvas";
 import type { Point, Viewport } from "../viewport";
-import { FITTING_SHORT, PLACEHOLDER_DEVICE_MM, PLACEHOLDER_FITTING_MM, PLACEHOLDER_PIPE_MM, autoLabel, deviceWorldSize, ductPlaceholder, ductPlanWidth } from "./elements";
+import { FITTING_SHORT, bendCorners, manualBendAt, PLACEHOLDER_DEVICE_MM, PLACEHOLDER_FITTING_MM, PLACEHOLDER_PIPE_MM, autoLabel, deviceWorldSize, ductPlaceholder, ductPlanWidth } from "./elements";
 import type { Device, Duct, Fitting, Flow, Note, PlanElement, PlanPage, Pipe } from "./model";
 
 export interface DrawCtx {
@@ -33,7 +33,8 @@ export function offsetPolyline(S: Point[], d: number): Point[] {
   });
 }
 /** Abstand der Spuren eines Bündels in px */
-const LANE_PX = 9;
+/** Abstand der Leitungen im Bündel (Bildschirmpunkte): eng, aber noch unterscheidbar */
+const LANE_PX = 5;
 const attr = (p: Point[]) => p.map((q) => `${q.x.toFixed(1)},${q.y.toFixed(1)}`).join(" ");
 
 /** Textposition: Mitte des längsten Abschnitts, etwas seitlich versetzt. */
@@ -83,7 +84,8 @@ function drawPipe(g: SVGGElement, e: Pipe, c: DrawCtx): void {
   if (sel) g.append(svgEl("polyline", { points: attr(S), class: "pl-sel-halo" }));
   // maßstäblich (eingetragener Durchmesser oder Platzhalter), aber nie dünner als eine Linie
   const base = e.kind === "kondensat" ? 2.5 : 3.5;
-  const sw = c.page.calibration ? Math.max(base, (e.diameter ?? PLACEHOLDER_PIPE_MM) * c.vp.scale) : base;
+  // im Bündel schlank zeichnen, damit die Leitungen eng nebeneinander passen
+  const sw = e.bundle ? Math.min(base, 3) : c.page.calibration ? Math.max(base, (e.diameter ?? PLACEHOLDER_PIPE_MM) * c.vp.scale) : base;
   g.append(svgEl("polyline", { points: attr(S), stroke: e.color, "stroke-width": e.kind === "elektro" ? Math.min(sw, 3) : sw, fill: "none", "stroke-dasharray": e.kind === "kondensat" ? "10 5" : e.kind === "elektro" ? "3 4" : "none", "stroke-linejoin": "round", "stroke-linecap": "round", class: "pl-pipe", "data-id": e.id }));
   flowArrows(g, S, e.flow, e.color);
   // Bündel: nur die Leitung in der Mitte bzw. die erste bekommt die Beschriftung, die anderen ihr Kürzel
@@ -91,22 +93,52 @@ function drawPipe(g: SVGGElement, e: Pipe, c: DrawCtx): void {
 }
 
 function drawDuct(g: SVGGElement, e: Duct, c: DrawCtx): void {
-  const S = offsetPolyline(pts(c.vp, e.points), (e.lane ?? 0) * LANE_PX);
-  const sel = c.isSelected(e.id);
   const w = ductPlanWidth(e);
   // maßstäblich, wenn Maßstab und Breite bekannt; sonst feste Breite mit gestrichelter Kante
   const known = w !== null && c.page.calibration !== null;
+  // Kabelkanal im Bündel ohne eingetragene Breite: umschließt die Leitungen eng
+  let lanes: number[] | null = null;
+  if (e.medium === "kabel" && e.bundle && !known) {
+    lanes = c.page.elements.filter((x) => (x.type === "pipe" || x.type === "duct") && x.bundle === e.bundle && x.id !== e.id && x.level === e.level).map((x) => (x as Pipe).lane ?? 0);
+    if (!lanes.length) lanes = null;
+  }
+  const mid = lanes ? ((Math.min(...lanes) + Math.max(...lanes)) / 2) * LANE_PX : (e.lane ?? 0) * LANE_PX;
+  const S = offsetPolyline(pts(c.vp, e.points), mid);
+  const sel = c.isSelected(e.id);
+  // Luftkanäle: Ecken rund wie ein Bogen, Kabelkanal eckig
+  const join = e.medium === "kabel" ? "miter" : "round";
   // ohne eingetragene Breite: Platzhalterbreite maßstäblich (gestrichelt), damit der Kanal beim Zoomen mitwächst
-  const px = known ? Math.max(w! * c.vp.scale, 3) : c.page.calibration ? Math.max(ductPlaceholder(e) * c.vp.scale, 3) : 12;
+  const px = lanes ? (Math.max(...lanes) - Math.min(...lanes)) * LANE_PX + 9 : known ? Math.max(w! * c.vp.scale, 3) : c.page.calibration ? Math.max(ductPlaceholder(e) * c.vp.scale, 3) : 12;
   if (sel) g.append(svgEl("polyline", { points: attr(S), class: "pl-sel-halo", "stroke-width": px + 10 }));
-  g.append(svgEl("polyline", { points: attr(S), stroke: e.color, "stroke-opacity": 0.28, "stroke-width": px, fill: "none", "stroke-linejoin": "miter", "stroke-linecap": "butt", class: "pl-duct", "data-id": e.id }));
+  g.append(svgEl("polyline", { points: attr(S), stroke: e.color, "stroke-opacity": 0.28, "stroke-width": px, fill: "none", "stroke-linejoin": join, "stroke-linecap": "butt", class: "pl-duct", "data-id": e.id }));
   // Kanten als dünne Linien: zweite, schmalere Linie in Weiß ergibt die Kontur
   if (px > 6) {
-    g.append(svgEl("polyline", { points: attr(S), stroke: e.color, "stroke-width": px, fill: "none", "stroke-linejoin": "miter", "stroke-linecap": "butt", "stroke-opacity": 0.9, class: "pl-duct-edge" }));
-    g.append(svgEl("polyline", { points: attr(S), stroke: "#ffffff", "stroke-opacity": 0.75, "stroke-width": px - 3, fill: "none", "stroke-linejoin": "miter", "stroke-linecap": "butt", "stroke-dasharray": known ? "none" : "6 4" }));
+    g.append(svgEl("polyline", { points: attr(S), stroke: e.color, "stroke-width": px, fill: "none", "stroke-linejoin": join, "stroke-linecap": "butt", "stroke-opacity": 0.9, class: "pl-duct-edge" }));
+    g.append(svgEl("polyline", { points: attr(S), stroke: "#ffffff", "stroke-opacity": 0.75, "stroke-width": px - 3, fill: "none", "stroke-linejoin": join, "stroke-linecap": "butt", "stroke-dasharray": known || lanes ? "none" : "6 4" }));
   }
-  g.append(svgEl("polyline", { points: attr(S), stroke: e.color, "stroke-width": 1, "stroke-dasharray": e.medium === "kabel" ? "3 3" : "14 4 3 4", fill: "none" }));
+  if (!lanes) g.append(svgEl("polyline", { points: attr(S), stroke: e.color, "stroke-width": 1, "stroke-dasharray": e.medium === "kabel" ? "3 3" : "14 4 3 4", fill: "none" }));
   if (e.medium !== "kabel") flowArrows(g, S, e.flow, e.color);
+  // Richtungswechsel: automatisch ein Bogen (zählt auch in der Stückliste), außer dort sitzt schon ein Bogen von Hand
+  if (e.medium !== "kabel") for (const k of bendCorners(e.points)) {
+    if (manualBendAt(c.page.elements, k.at, e.level)) continue;
+    const A = S[k.i - 1], B = S[k.i], C = S[k.i + 1];
+    if (!A || !B || !C) continue;
+    const r = Math.min(Math.max(px * 1.2, 14), Math.hypot(A.x - B.x, A.y - B.y) / 2, Math.hypot(C.x - B.x, C.y - B.y) / 2);
+    const u = (P: Point) => { const l = Math.hypot(P.x - B.x, P.y - B.y) || 1; return { x: B.x + ((P.x - B.x) / l) * r, y: B.y + ((P.y - B.y) / l) * r }; };
+    const P1 = u(A), P2 = u(C);
+    const d = `M${P1.x.toFixed(1)} ${P1.y.toFixed(1)} Q${B.x.toFixed(1)} ${B.y.toFixed(1)} ${P2.x.toFixed(1)} ${P2.y.toFixed(1)}`;
+    g.append(svgEl("path", { d, stroke: "#fff", "stroke-width": 7, fill: "none" }));
+    g.append(svgEl("path", { d, stroke: e.color, "stroke-width": 3.5, fill: "none", class: "pl-auto-bend", "data-bend": `${e.id}|${k.i}` }));
+    for (const P of [P1, P2]) g.append(svgEl("circle", { cx: P.x, cy: P.y, r: 3, fill: e.color, stroke: "#fff", "stroke-width": 1.2 }));
+    // Beschriftung außen an der Ecke
+    const n1 = { x: (A.x - B.x) / (Math.hypot(A.x - B.x, A.y - B.y) || 1), y: (A.y - B.y) / (Math.hypot(A.x - B.x, A.y - B.y) || 1) };
+    const n2 = { x: (C.x - B.x) / (Math.hypot(C.x - B.x, C.y - B.y) || 1), y: (C.y - B.y) / (Math.hypot(C.x - B.x, C.y - B.y) || 1) };
+    const o = { x: -(n1.x + n2.x), y: -(n1.y + n2.y) }, ol = Math.hypot(o.x, o.y) || 1;
+    const T = { x: B.x + (o.x / ol) * (px / 2 + 16), y: B.y + (o.y / ol) * (px / 2 + 16) };
+    const t = svgEl("text", { x: T.x, y: T.y, class: "pl-label pl-bend-tag", style: `fill:${e.color}`, "text-anchor": o.x < -0.2 ? "end" : o.x > 0.2 ? "start" : "middle", "dominant-baseline": "middle" });
+    t.textContent = `Bogen ${k.angle}°`;
+    g.append(t);
+  }
   label(g, S, e.label || autoLabel(e, c.fmt), e.color, px / 2 + 10);
 }
 
