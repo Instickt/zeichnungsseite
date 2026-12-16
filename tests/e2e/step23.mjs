@@ -15,7 +15,7 @@ await page.reload();
 await page.waitForFunction(() => window.__plan?.editor);
 const pg = () => page.evaluate(() => JSON.parse(JSON.stringify(window.__plan.editor.page)));
 
-R.check("Bereiche: Home, 2D-Zeichnung, 3D-CAD, Leitungsplanung, Mindmap & Struktur, Kühllast (kein Foto-Bereich)", (await page.locator(".areas .area").count()) === 6 && (await page.locator("#area-photo").count()) === 0);
+R.check("Bereiche: Home, 2D-Zeichnung, 3D-CAD, Baugruppen, Leitungsplanung, Mindmap & Struktur, Kühllast (kein Foto-Bereich)", (await page.locator(".areas .area").count()) === 7 && (await page.locator("#area-photo").count()) === 0);
 R.check("Knopf „Plan / Bild einfügen“ in der Werkzeugleiste", await page.isVisible("#pl-insert-bg"));
 const tbH = await page.evaluate(() => document.querySelector(".toolbar").getBoundingClientRect().height);
 R.check("Werkzeugleiste bei 1400 px höchstens 2 Zeilen", tbH < 110, `${Math.round(tbH)} px`);

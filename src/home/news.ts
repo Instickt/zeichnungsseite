@@ -4,7 +4,7 @@
  */
 export interface NewsItem {
   date: string; // JJJJ-MM-TT
-  area: "2D-Zeichnung" | "3D-CAD" | "Leitungsplanung" | "Kühllast" | "Mindmap & Struktur";
+  area: "2D-Zeichnung" | "3D-CAD" | "Baugruppen" | "Leitungsplanung" | "Kühllast" | "Mindmap & Struktur";
   title: string;
   text: string;
   image: string; // relativ zur Seite
@@ -14,6 +14,26 @@ export interface NewsItem {
 }
 
 export const NEWS: NewsItem[] = [
+  {
+    date: "2026-12-16",
+    area: "Baugruppen",
+    title: "Neuer Bereich: Baugruppen",
+    text: "Gespeicherte 3D-Teile als STEP laden und zusammensetzen: zwei Elemente antippen, und es erscheinen nur die Abhängigkeiten, die passen – Fläche auf Fläche, Konzentrisch, Kante auf Kante. Das erste Teil ist fixiert, Widersprüche werden mit klarem Grund gemeldet. „Schrauben automatisch“ füllt fluchtende Bohrungen mit Schraube, Scheiben und Mutter.",
+    image: "./news/baugruppen.webp",
+    imageAlt: "Explosionsansicht einer Baugruppe aus Platte, Winkel und Lasche mit Schrauben, Scheiben und Muttern",
+    href: "./baugruppe.html",
+    linkText: "Zu den Baugruppen",
+  },
+  {
+    date: "2026-12-16",
+    area: "3D-CAD",
+    title: "3D-Ansicht drehen wie in CAD-Programmen",
+    text: "Mausrad gedrückt halten und ziehen dreht die Ansicht – auch mit gedrückter Strg-Taste. Die rechte Maustaste verschiebt, das Mausrad zoomt. Der Hinweis steht immer unten in der 3D-Ansicht, und „Schritt für Schritt“ steht jetzt in allen Bereichen rechts ganz oben.",
+    image: "./news/3d-mausrad-drehen.webp",
+    imageAlt: "3D-Ansicht mit Hinweis zur Mausbedienung am unteren Rand",
+    href: "./zeichnen.html#3d",
+    linkText: "Zum 3D-CAD",
+  },
   {
     date: "2026-12-16",
     area: "Mindmap & Struktur",
@@ -197,7 +217,7 @@ export function formatNewsDate(iso: string): string {
 }
 
 export function renderNews(host: HTMLElement, items = latestNews()): void {
-  host.replaceChildren(...items.map((it) => {
+  host.replaceChildren(...items.map((it, i) => {
     const a = document.createElement("a");
     a.className = "news-card";
     a.href = it.href;
@@ -217,7 +237,11 @@ export function renderNews(host: HTMLElement, items = latestNews()): void {
     go.className = "news-go";
     go.textContent = `${it.linkText} →`;
     body.append(meta, h, p, go);
-    a.append(img, body);
+    const pic = document.createElement("div");
+    pic.className = "news-img";
+    if (i === 0) { const flag = document.createElement("span"); flag.className = "news-flag"; flag.textContent = "Neuestes"; pic.append(flag); }
+    pic.append(img);
+    a.append(pic, body);
     return a;
   }));
 }

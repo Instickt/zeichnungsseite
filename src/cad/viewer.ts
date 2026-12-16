@@ -1,7 +1,7 @@
 /**
  * 3D-Arbeitsfläche (Darstellung mit three.js). Zeigt nur das Netz, das der CAD-Kern liefert –
- * die exakte Geometrie bleibt im Kern. Bedienung: linke Maustaste drehen, rechte/mittlere
- * verschieben, Mausrad zoomen; am Handy ein Finger drehen, zwei Finger zoomen/verschieben.
+ * die exakte Geometrie bleibt im Kern. Bedienung: linke Maustaste (auf dem Teil) oder Mausrad gedrückt
+ * (auch mit Strg) drehen, rechte verschieben, Mausrad zoomen; am Handy ein Finger drehen, zwei Finger zoomen/verschieben.
  */
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -9,6 +9,7 @@ import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
 import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 import type { Look3D } from "./model3d";
+import { cadMouse } from "./mouseNav";
 
 export type DisplayMode = "shaded-edges" | "shaded" | "wire" | "transparent" | "hidden";
 export type ViewName = "front" | "back" | "top" | "bottom" | "left" | "right" | "iso";
@@ -96,7 +97,8 @@ export class Viewer3D {
     this.camera.up.set(0, 0, 1);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = false;
-    this.controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN };
+    this.controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.ROTATE, RIGHT: THREE.MOUSE.PAN };
+    cadMouse(this.renderer.domElement, this.controls);
     this.controls.addEventListener("change", () => { this.render(); this.onViewChange(); });
     // Licht: dezent, von oben vorn links
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0x3a3f46, 1.1));

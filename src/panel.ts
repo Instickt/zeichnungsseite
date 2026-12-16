@@ -71,7 +71,7 @@ export class Panel {
   private discPanel: DiscPanel;
   constructor(private root: HTMLElement, private env: PanelEnv) {
     this.discPanel = new DiscPanel(env.editor, env.getUnit);
-    root.append(this.shaftHost, this.selectionHost, this.guideHost, this.issuesHost, this.metaHost);
+    root.append(this.guideHost, this.shaftHost, this.selectionHost, this.issuesHost, this.metaHost);
   }
 
   /** Komplett neu aufbauen (bei Auswahl- oder Projektänderung). Fokus bleibt erhalten. */

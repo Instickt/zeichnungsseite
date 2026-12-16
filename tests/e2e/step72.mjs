@@ -19,9 +19,9 @@ const nodePos = (s) => page.evaluate((s) => window.__sm.screenOf(window.__sm.fin
 
 // ---------- Startseite und Reiter ----------
 await page.goto(new globalThis.URL("index.html", URL).href);
-R.check("Startseite: fünf Bereichskarten, die fünfte ist „Mindmap & Struktur“", await page.locator(".pillar").count() === 5 && (await page.textContent("#pillar-struktur h2")).includes("Mindmap"));
+R.check("Startseite: sechs Bereichskarten, darunter „Mindmap & Struktur“", await page.locator(".pillar").count() === 6 && (await page.textContent("#pillar-struktur h2")).includes("Mindmap"));
 const cards = await page.evaluate(() => [...document.querySelectorAll(".pillar")].map((p) => p.getBoundingClientRect().top));
-R.check("Alle fünf Karten in einer Reihe (1400 px)", cards.every((t) => Math.abs(t - cards[0]) < 2));
+R.check("Karten in zwei Reihen zu je drei (1400 px)", cards.slice(0, 3).every((t) => Math.abs(t - cards[0]) < 2) && cards.slice(3).every((t) => Math.abs(t - cards[3]) < 2) && cards[3] > cards[0] + 50);
 await page.locator("#pillar-struktur").scrollIntoViewIfNeeded();
 await shot("01-startseite");
 for (const f of ["zeichnen.html", "planung.html", "kuehllast.html", "index.html"]) {

@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1400" />
+    <meta name="description" content="Baugruppen aus STEP-Teilen zusammenstellen: Abhängigkeiten, Normteile, Schrauben automatisch, Stückliste – kostenlos im Browser, Daten bleiben auf deinem Gerät." />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <title>bkbCAD X – Baugruppen</title>
+    <script>
+      // Fehleranzeige: statt einer leeren Seite einen verständlichen Hinweis zeigen (nur lokal, nichts wird gesendet)
+      (function () {
+        var shown = {};
+        function show(msg) {
+          if (!msg || /ResizeObserver loop/.test(msg) || shown[msg]) return;
+          shown[msg] = 1;
+          var add = function () {
+            var box = document.getElementById("app-error");
+            if (!box) {
+              box = document.createElement("div");
+              box.id = "app-error";
+              box.setAttribute("role", "alert");
+              box.style.cssText = "position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:9999;max-width:min(94vw,40rem);background:#8c1d18;color:#fff;padding:12px 14px;border-radius:10px;font:14px/1.4 system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.3)";
+              box.innerHTML = "<strong>Es ist ein Fehler aufgetreten.</strong> Bitte Seite neu laden (Strg+F5). Bleibt der Fehler, diesen Text an den Betreiber schicken:<pre style=\"white-space:pre-wrap;margin:6px 0;font-size:12px\"></pre><button type=\"button\" style=\"min-height:36px\">Neu laden</button>";
+              box.querySelector("button").onclick = function () { location.reload(); };
+              document.body.appendChild(box);
+            }
+            box.querySelector("pre").textContent += msg + "\n";
+          };
+          if (document.body) add(); else document.addEventListener("DOMContentLoaded", add);
+        }
+        window.addEventListener("error", function (e) {
+          var t = e.target;
+          if (t && t !== window && (t.src || t.href)) show("Datei konnte nicht geladen werden: " + (t.src || t.href));
+          else show((e.message || "Unbekannter Fehler") + (e.filename ? " (" + e.filename.split("/").pop() + ":" + e.lineno + ")" : ""));
+        }, true);
+        window.addEventListener("unhandledrejection", function (e) { var r = e.reason; show("Unbehandelter Fehler: " + (r && r.message ? r.message : String(r))); });
+      })();
+    </script>
+  </head>
+  <body class="asm-app bkb">
+    <nav class="areas bkb-titlebar" aria-label="Bereiche">
+      <span class="brand bkb-brand" data-icon="logo" data-icon-size="20"><span class="brand-name">bkbCAD X</span></span>
+      <div class="bkb-qa" role="group" aria-label="Schnellzugriff">
+        <button type="button" id="asm-undo" data-icon="undo" data-icon-size="18" title="Rückgängig (Strg+Z)" aria-label="Rückgängig"></button>
+        <button type="button" id="asm-redo" data-icon="redo" data-icon-size="18" title="Wiederholen (Strg+Y)" aria-label="Wiederholen"></button>
+      </div>
+      <a href="./index.html" class="area area-home" id="area-home" title="Startseite mit allen Bereichen">Home</a>
+      <a href="./zeichnen.html#2d" class="area" id="area-2d" title="2D-Zeichnung: Skizze, Konstruktion und Werkstattzeichnung">2D-Zeichnung</a>
+      <a href="./zeichnen.html#3d" class="area" id="area-3d" title="3D-CAD: Volumenmodell, Radien/Fasen an Kanten, STEP/STL">3D-CAD</a>
+      <a href="./baugruppe.html" class="area area-asm" id="area-asm" aria-current="page" title="Baugruppen: STEP-Teile zusammenstellen, Abhängigkeiten, Normteile">Baugruppen</a>
+      <a href="./planung.html" class="area" id="area-plan">Leitungsplanung</a>
+      <a href="./struktur.html" class="area area-struktur" id="area-struktur" title="Mindmap, Strukturplan, Roadmap und Fischgräte">Mindmap &amp; Struktur</a>
+      <span class="area-sep" aria-hidden="true"></span>
+      <a href="./kuehllast.html" class="area area-cooling" id="area-cooling">Kühllast</a>
+      <span class="bkb-doc" id="doc-title">Baugruppe</span>
+      <div class="bkb-search" role="search">
+        <span data-icon="search" data-icon-size="16"></span>
+        <input id="cmd-search" type="search" placeholder="Befehl suchen … (Strg+Q)" autocomplete="off" aria-label="Befehl suchen" aria-controls="cmd-results" />
+        <ul id="cmd-results" class="bkb-results" role="listbox" hidden></ul>
+      </div>
+    </nav>
+        <div class="bkb-ribbon">
+      <div class="bkb-tabs" role="tablist" aria-label="Menüband">
+        <button type="button" role="tab" class="bkb-tab" id="tab-start" aria-selected="true" data-ribbon="start">Start</button>
+        <button type="button" role="tab" class="bkb-tab" id="tab-view" aria-selected="false" data-ribbon="view">Ansicht</button>
+      </div>
+      <header class="toolbar bkb-bar" role="toolbar" aria-label="Werkzeuge">
+        <div class="bkb-group" data-ribbon-panel="start" role="group" aria-label="Datei">
+          <div class="group">
+            <button type="button" class="rb" id="asm-new" data-icon="new" title="Neue, leere Baugruppe">Neu</button>
+            <button type="button" class="rb" id="asm-open" data-icon="open" title="Gespeicherte Baugruppe (.baugruppe.json) öffnen">Öffnen</button>
+            <button type="button" class="rb" id="asm-save" data-icon="save" title="Baugruppe mit allen Teilen als Datei auf diesem Gerät speichern (Strg+S)">Speichern</button>
+            <input type="file" id="asm-file" accept=".json,application/json" hidden />
+          </div>
+          <span class="bkb-label">Datei</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="start" role="group" aria-label="Einfügen">
+          <div class="group">
+            <button type="button" class="rb primary" id="asm-load" data-icon="step" title="STEP-Dateien (.step/.stp) laden – auch mehrere auf einmal oder per Ziehen in die Ansicht">Teile laden</button>
+            <button type="button" class="rb" id="asm-lib" data-icon="library" title="Schraube, Mutter oder Scheibe aus der Normteil-Bibliothek einsetzen">Normteil</button>
+            <button type="button" class="rb" id="asm-demo" data-icon="assembly" title="Drei Beispielteile zum Ausprobieren laden (klar als Beispiel benannt)">Beispiel</button>
+            <input type="file" id="asm-step" accept=".step,.stp,.STEP,.STP" multiple hidden />
+          </div>
+          <span class="bkb-label">Einfügen</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="start" role="group" aria-label="Abhängigkeit">
+          <div class="group">
+            <button type="button" class="rb" data-mate="anlage" data-icon="mate-face" aria-pressed="false" title="Fläche auf Fläche: zwei ebene Flächen liegen gegeneinander">Fläche auf Fläche</button>
+            <button type="button" class="rb" data-mate="buendig" data-icon="mate-flush" aria-pressed="false" title="Flächen bündig: in derselben Ebene, gleiche Richtung">Bündig</button>
+            <button type="button" class="rb" data-mate="konzentrisch" data-icon="mate-concentric" aria-pressed="false" title="Konzentrisch: Achsen von Bohrungen, Bolzen oder Kreiskanten fallen zusammen">Konzentrisch</button>
+            <button type="button" class="rb" data-mate="mittelpunkt" data-icon="mate-center" aria-pressed="false" title="Mittelpunkt auf Mittelpunkt: zwei Kreiskanten, Mitten aufeinander">Mittelpunkt</button>
+            <button type="button" class="rb" data-mate="kante" data-icon="mate-edge" aria-pressed="false" title="Kante auf Kante: ganze gerade Kante auf ganze Kante">Kante auf Kante</button>
+          </div>
+          <span class="bkb-label">Abhängigkeit</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="start" role="group" aria-label="Automatisch">
+          <div class="group">
+            <button type="button" class="rb btn-create" id="asm-auto" data-icon="auto-screw" title="Fluchtende Bohrungen finden und mit passenden Schrauben, Scheiben und Muttern füllen">Schrauben automatisch</button>
+            <button type="button" class="rb" id="asm-collide" data-icon="collide" title="Prüfen, ob sich Teile überschneiden (rechnet mit dem CAD-Kern)">Kollision prüfen</button>
+          </div>
+          <span class="bkb-label">Automatisch</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="start" role="group" aria-label="Ziehen">
+          <div class="group">
+            <button type="button" class="rb" data-drag="move" data-icon="move" aria-pressed="true" title="Bewegliche Teile mit der linken Maustaste verschieben">Verschieben</button>
+            <button type="button" class="rb" data-drag="rotate" data-icon="rotate" aria-pressed="false" title="Bewegliche Teile mit der linken Maustaste drehen">Drehen</button>
+            <label class="asm-explode" title="Explosionsansicht: Teile auseinanderziehen (nur Anzeige)"><span data-icon="explode" data-icon-size="18"></span><span>Explosion</span><input type="range" id="asm-explode" min="0" max="100" value="0" aria-label="Explosionsansicht" /></label>
+          </div>
+          <span class="bkb-label">Ziehen</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="start" role="group" aria-label="Ausgabe">
+          <div class="group">
+            <button type="button" class="rb" id="asm-bom" data-icon="bom" title="Stückliste mit Mengen ansehen und als CSV speichern">Stückliste</button>
+            <button type="button" class="rb btn-create" id="asm-export" data-icon="export" title="Baugruppe als STEP (mit Farben) oder Bild speichern">Export</button>
+          </div>
+          <span class="bkb-label">Ausgabe</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="view" role="group" aria-label="Ansicht" hidden>
+          <div class="group">
+            <button type="button" class="rb" id="asm-fit" data-icon="fit" title="Alles anzeigen (0)">Einpassen</button>
+            <button type="button" class="rb" id="asm-v-iso" data-icon="cube" title="Schräg von vorne oben">Isometrie</button>
+            <button type="button" class="rb" id="asm-v-front" data-icon="view-front" title="Vorderansicht">Vorne</button>
+            <button type="button" class="rb" id="asm-v-top" data-icon="view-top" title="Draufsicht">Oben</button>
+            <button type="button" class="rb" id="asm-v-right" data-icon="view-right" title="Rechtsansicht">Rechts</button>
+          </div>
+          <span class="bkb-label">Ansicht</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="view" role="group" aria-label="Fenster" hidden>
+          <div class="group">
+            <button type="button" class="rb" id="asm-browser-toggle" aria-pressed="true" data-icon="tree" title="Baugruppenbaum links ein/aus">Baum</button>
+            <button type="button" class="rb" id="asm-panel-toggle" aria-pressed="true" data-icon="panel" title="Eigenschaften rechts ein/aus">Eigenschaften</button>
+          </div>
+          <span class="bkb-label">Fenster</span>
+        </div>
+      </header>
+    </div>
+    <main class="workspace asm-workspace">
+      <aside id="asm-tree" class="bkb-browser" aria-label="Baugruppenbaum"></aside>
+      <div id="asm-host" class="canvas-host asm-host" tabindex="-1">
+        <div class="asm-banner" id="asm-banner" role="alert" hidden></div>
+        <div class="asm-pickbar" id="asm-pickbar" hidden></div>
+        <div class="asm-empty" id="asm-empty">
+          <div class="asm-empty-card">
+            <span data-icon="assembly" data-icon-size="40"></span>
+            <h2>Baugruppe zusammenstellen</h2>
+            <p>STEP-Dateien hierher ziehen oder laden. Das erste Teil wird fixiert, alle anderen richtest du mit Abhängigkeiten daran aus.</p>
+            <div class="asm-empty-actions"><button type="button" class="primary" id="asm-empty-load">Teile laden (STEP)</button><button type="button" id="asm-empty-demo">Beispiel ausprobieren</button></div>
+            <p class="asm-empty-note">Die Dateien bleiben auf deinem Gerät – sie werden nur in deinem Browser gelesen.</p>
+          </div>
+        </div>
+        <div class="asm-drop" id="asm-drop" hidden><span>STEP-Dateien loslassen zum Laden</span></div>
+        <div class="w3-busy" id="asm-busy" hidden></div>
+      </div>
+      <aside id="asm-panel" class="panel" aria-label="Eigenschaften und Hilfe"></aside>
+      <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+    </main>
+
+<footer class="statusbar">
+      <span class="bkb-ready" id="status-ready"><span class="dot"></span> Bereit</span>
+      <span id="asm-status"></span>
+      <span class="privacy">Daten bleiben auf diesem Gerät · Keine Cookies · <a href="./THIRD-PARTY-NOTICES.txt">Lizenzhinweise</a> · <a href="https://www.shop-bkb.de/impressum" target="_blank" rel="noopener" data-legal="impressum">Impressum</a> · <a href="https://www.shop-bkb.de/impressum" target="_blank" rel="noopener" data-legal="datenschutz">Datenschutz</a> · <a href="https://www.shop-bkb.de/impressum" target="_blank" rel="noopener" data-legal="widerruf">Widerrufsbelehrung</a></span>
+    </footer>
+
+    <dialog id="asm-lib-dialog" class="sm-dialog asm-dialog">
+      <form method="dialog">
+        <h2>Normteil einsetzen</h2>
+        <p class="sm-dialog-sub">Vereinfacht dargestellt (ohne Gewinde). Maße: Nennmaße nach Norm.</p>
+        <div class="asm-lib-kinds" id="asm-lib-kinds"></div>
+        <div class="asm-lib-row">
+          <label>Größe <select id="asm-lib-size"></select></label>
+          <label id="asm-lib-len-wrap">Länge <select id="asm-lib-len"></select> mm</label>
+        </div>
+        <p class="asm-lib-dims" id="asm-lib-dims"></p>
+        <div class="dialog-actions"><button value="cancel">Abbrechen</button><button value="ok" class="primary" id="asm-lib-ok">Einsetzen</button></div>
+      </form>
+    </dialog>
+    <dialog id="asm-auto-dialog" class="sm-dialog sm-dialog-wide asm-dialog">
+      <form method="dialog">
+        <h2>Schrauben automatisch setzen</h2>
+        <p class="sm-dialog-sub">Gefunden wurden Bohrungen, die über mehrere Teile genau fluchten. Hake an, was eingesetzt werden soll.</p>
+        <div class="asm-auto-opts">
+          <label>Schraube <select id="asm-auto-kind"><option value="ISO4762">Zylinderschraube ISO 4762 (Innensechskant)</option><option value="ISO4017">Sechskantschraube ISO 4017</option></select></label>
+          <label class="toggle"><input type="checkbox" id="asm-auto-washers" checked /> Scheiben ISO 7089 unter Kopf und Mutter</label>
+        </div>
+        <div id="asm-auto-body"></div>
+        <div class="dialog-actions"><button value="cancel">Abbrechen</button><button value="ok" class="primary" id="asm-auto-ok">Einsetzen</button></div>
+      </form>
+    </dialog>
+    <dialog id="asm-bom-dialog" class="sm-dialog sm-dialog-wide asm-dialog">
+      <form method="dialog">
+        <h2>Stückliste</h2>
+        <div id="asm-bom-body"></div>
+        <div class="dialog-actions"><button type="button" id="asm-bom-csv">Als CSV speichern</button><button value="cancel" class="primary">Schließen</button></div>
+      </form>
+    </dialog>
+    <dialog id="asm-export-dialog" class="sm-dialog asm-dialog">
+      <form method="dialog">
+        <h2>Export</h2>
+        <div class="sm-export-grid">
+          <button type="button" class="sm-exp" data-exp="step"><b>STEP</b><span>ganze Baugruppe mit Farben und Namen</span></button>
+          <button type="button" class="sm-exp" data-exp="png"><b>PNG</b><span>Bild der aktuellen Ansicht</span></button>
+          <button type="button" class="sm-exp" data-exp="json"><b>Baugruppe</b><span>Datei zum Weiterarbeiten (.baugruppe.json)</span></button>
+          <button type="button" class="sm-exp" data-exp="csv"><b>Stückliste</b><span>als CSV für Excel</span></button>
+        </div>
+        <div class="dialog-actions"><button value="cancel">Schließen</button></div>
+      </form>
+    </dialog>
+    <script type="module" src="/src/asm/main.ts"></script>
+  </body>
+</html>

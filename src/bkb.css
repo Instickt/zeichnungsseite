@@ -612,3 +612,15 @@ body.bkb .w3-swatches .w3-sw:hover { transform: scale(1.12); box-shadow: 0 0 0 2
 /* Darstellung kompakt: fünf kleine Symbolknöpfe in zwei Reihen (Name im Hinweis beim Darüberfahren) */
 body.bkb .w3-disp-ctl { display: grid !important; grid-template-columns: repeat(3, auto); gap: 2px; align-content: center; }
 body.bkb .bkb-bar .w3-disp-ctl button.rb { min-width: 0 !important; min-height: 0; width: 30px; height: 22px; padding: 0 !important; font-size: 0 !important; gap: 0; }
+
+/* Mausbedienung in 3D: immer sichtbarer Hinweis unten in der Mitte */
+.cad-mousehint { position: absolute; left: 50%; bottom: 0.55rem; transform: translateX(-50%); z-index: 2; display: flex; gap: .2rem; align-items: center; white-space: nowrap; pointer-events: none;
+  padding: .3rem .8rem; border-radius: 999px; background: rgba(20, 23, 27, 0.82); border: 1px solid #f57c00; color: #d7dde4; font-size: .76rem; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+.cad-mousehint b { color: #ffb066; font-weight: 600; }
+.cad-mousehint kbd { display: inline-block; padding: 0 .3rem; border: 1px solid #4a515b; border-bottom-width: 2px; border-radius: 4px; background: #262a30; color: #e3e6ea; font: 600 .7rem system-ui, sans-serif; }
+body.bkb .w3-info { bottom: 2.6rem; }
+
+/* Titelleiste mit sieben Bereichen: passt in 1400 px (Suche darf schmaler werden) */
+body.bkb .areas .area { padding: 0.15rem 0.6rem; }
+body.bkb .bkb-search { min-width: 9rem; flex: 0 1 15rem; }
+body.bkb .bkb-search input { min-width: 0; width: 100%; }

@@ -1,0 +1,376 @@
+/**
+ * 3D-Ansicht der Baugruppe (three.js). Zeigt die Netze aller Teile in ihrer Lage, hebt Flächen und ganze Kanten
+ * unter dem Mauszeiger hervor und meldet Klicks und Ziehen. Rechnen tut sie nichts – das macht der Löser.
+ * Bedienung: links ziehen auf leerer Fläche = drehen, rechts/mittel = verschieben, Rad = zoomen,
+ * links ziehen auf einem beweglichen Teil = Teil verschieben bzw. drehen.
+ */
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
+import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
+import { LineMaterial } from "three/addons/lines/LineMaterial.js";
+import type { PartGeom } from "./topo";
+import { cadMouse } from "../cad/mouseNav";
+import type { Ref } from "./model";
+import { poseMatrix, type Pose, type V3 } from "./vec";
+
+export interface PartView { id: string; group: THREE.Group; mesh: THREE.Mesh; edges: THREE.LineSegments; geom: PartGeom; mat: THREE.MeshStandardMaterial; pose: Pose; offset: THREE.Vector3 }
+export type Filter = (ref: Ref) => boolean;
+export type Mark = { ref: Ref; color: string };
+
+export class AsmViewer {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly scene = new THREE.Scene();
+  readonly camera: THREE.PerspectiveCamera;
+  readonly controls: OrbitControls;
+  readonly parts = new Map<string, PartView>();
+  private root = new THREE.Group();
+  private marks = new THREE.Group();
+  private hover = new THREE.Group();
+  private grid: THREE.GridHelper;
+  private ray = new THREE.Raycaster();
+  hoverRef: Ref | null = null;
+  /** Nur passende Elemente hervorheben (z. B. bei gewählter Abhängigkeitsart) */
+  filter: Filter | null = null;
+  /** zusätzliche Hervorhebung: ganze Teile (Auswahl, Kollision) */
+  partTint = new Map<string, string>();
+  dragMode: "move" | "rotate" = "move";
+  canDrag: (part: string) => boolean = () => true;
+  onHover: (ref: Ref | null) => void = () => {};
+  onClick: (ref: Ref | null, part: string | null, ev: PointerEvent) => void = () => {};
+  onDragStart: (part: string, grabLocal: V3) => void = () => {};
+  onDrag: (part: string, target: V3, dq: THREE.Quaternion | null) => void = () => {};
+  onDragEnd: (part: string) => void = () => {};
+  private needs = true;
+  private drag: { part: string; plane: THREE.Plane; start: { x: number; y: number }; moved: boolean; active: boolean; grabLocal: V3; ev: PointerEvent } | null = null;
+
+  constructor(private host: HTMLElement) {
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: false });
+    this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    this.renderer.setClearColor(0x1d2126);
+    this.renderer.domElement.className = "asm-canvas";
+    host.prepend(this.renderer.domElement);
+    this.camera = new THREE.PerspectiveCamera(32, 1, 1, 1e5);
+    this.camera.up.set(0, 0, 1);
+    this.camera.position.set(-320, -420, 300);
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls.enableDamping = false;
+    this.controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.ROTATE, RIGHT: THREE.MOUSE.PAN };
+    cadMouse(this.renderer.domElement, this.controls);
+    this.controls.addEventListener("change", () => this.request());
+    this.scene.add(new THREE.HemisphereLight(0xdfe8f2, 0x2a2f36, 1.15));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(-1, -1.4, 2.2); this.camera.add(sun); this.scene.add(this.camera);
+    const fill = new THREE.DirectionalLight(0xbfd4ff, 0.45); fill.position.set(1.5, 1, -0.5); this.scene.add(fill);
+    this.grid = new THREE.GridHelper(2000, 80, 0x3a414a, 0x2a3037);
+    this.grid.rotation.x = Math.PI / 2;
+    (this.grid.material as THREE.Material).transparent = true; (this.grid.material as THREE.Material).opacity = 0.55;
+    this.scene.add(this.grid, this.root, this.marks, this.hover);
+    new ResizeObserver(() => this.resize()).observe(host);
+    this.resize();
+    const el = this.renderer.domElement;
+    el.addEventListener("pointermove", (e) => this.pointerMove(e));
+    el.addEventListener("pointerdown", (e) => this.pointerDown(e), { capture: true });
+    el.addEventListener("pointerup", (e) => this.pointerUp(e));
+    el.addEventListener("pointerleave", () => { if (!this.drag) this.setHover(null); });
+    el.addEventListener("contextmenu", (e) => e.preventDefault());
+    const loop = () => { if (this.needs) { this.needs = false; this.renderer.render(this.scene, this.camera); } requestAnimationFrame(loop); };
+    requestAnimationFrame(loop);
+  }
+  request(): void { this.needs = true; }
+  renderNow(): void { this.renderer.render(this.scene, this.camera); }
+  private resize(): void {
+    const w = Math.max(1, this.host.clientWidth), h = Math.max(1, this.host.clientHeight);
+    this.renderer.setSize(w, h, false);
+    this.renderer.domElement.style.width = w + "px"; this.renderer.domElement.style.height = h + "px";
+    this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+    this.refreshLineRes();
+    this.request();
+  }
+  private refreshLineRes(): void {
+    const r = new THREE.Vector2(); this.renderer.getDrawingBufferSize(r);
+    for (const g of [this.marks, this.hover]) g.traverse((o) => { const m = (o as LineSegments2).material as LineMaterial | undefined; if (m && "resolution" in m) m.resolution.copy(r); });
+  }
+
+  /* ---------- Teile ---------- */
+  setPart(id: string, geom: PartGeom, color: string, pose: Pose): void {
+    this.removePart(id);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(geom.mesh.vertices, 3));
+    g.setAttribute("normal", new THREE.BufferAttribute(geom.mesh.normals, 3));
+    g.setIndex(new THREE.BufferAttribute(geom.mesh.triangles, 1));
+    g.computeBoundingSphere(); g.computeBoundingBox();
+    const mat = new THREE.MeshStandardMaterial({ color, metalness: 0.15, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+    const mesh = new THREE.Mesh(g, mat);
+    mesh.userData.part = id;
+    const eg = new THREE.BufferGeometry();
+    eg.setAttribute("position", new THREE.BufferAttribute(geom.mesh.lines, 3));
+    const idx: number[] = [];
+    for (const grp of geom.mesh.edgeGroups) for (let i = grp.start; i < grp.start + grp.count - 1; i++) idx.push(i, i + 1);
+    eg.setIndex(idx);
+    const edges = new THREE.LineSegments(eg, new THREE.LineBasicMaterial({ color: 0x15181c, transparent: true, opacity: 0.85 }));
+    const group = new THREE.Group();
+    group.matrixAutoUpdate = false;
+    group.add(mesh, edges);
+    this.root.add(group);
+    const pv: PartView = { id, group, mesh, edges, geom, mat, pose, offset: new THREE.Vector3() };
+    this.parts.set(id, pv);
+    this.setPose(id, pose);
+  }
+  removePart(id: string): void {
+    const p = this.parts.get(id);
+    if (!p) return;
+    this.root.remove(p.group);
+    p.mesh.geometry.dispose(); p.edges.geometry.dispose(); p.mat.dispose();
+    this.parts.delete(id);
+    this.request();
+  }
+  setPose(id: string, pose: Pose): void {
+    const p = this.parts.get(id);
+    if (!p) return;
+    p.pose = pose;
+    const m = new THREE.Matrix4().fromArray(poseMatrix(pose));
+    m.premultiply(new THREE.Matrix4().makeTranslation(p.offset.x, p.offset.y, p.offset.z));
+    p.group.matrix.copy(m);
+    p.group.matrixWorldNeedsUpdate = true;
+    this.request();
+  }
+  setLook(id: string, color: string, hidden: boolean, ghost = false): void {
+    const p = this.parts.get(id);
+    if (!p) return;
+    p.mat.color.set(color);
+    p.mat.transparent = ghost; p.mat.opacity = ghost ? 0.25 : 1; p.mat.depthWrite = !ghost;
+    p.group.visible = !hidden;
+    this.request();
+  }
+  /** Explosionsansicht: Teile von der Mitte weg schieben (nur Anzeige) */
+  /** Normteile fahren entlang ihrer Achse heraus (Schraube/Mutter weiter als Scheibe), Teile von der Mitte weg */
+  axial = new Map<string, number>();
+  setExplode(f: number): void {
+    const c = this.center();
+    for (const p of this.parts.values()) {
+      const k = this.axial.get(p.id);
+      if (k !== undefined) {
+        const ax = new THREE.Vector3(0, 0, 1).applyQuaternion(new THREE.Quaternion(...p.pose.q));
+        p.offset.copy(ax.multiplyScalar(f * k));
+      } else {
+        const pc = this.partCenter(p);
+        p.offset.copy(pc.sub(c).multiplyScalar(f * 0.9));
+      }
+      this.setPose(p.id, p.pose);
+    }
+    this.refreshMarks();
+  }
+  private partCenter(p: PartView): THREE.Vector3 {
+    const bb = p.mesh.geometry.boundingBox!;
+    const c = bb.getCenter(new THREE.Vector3());
+    return c.applyMatrix4(new THREE.Matrix4().fromArray(poseMatrix(p.pose)));
+  }
+  private center(): THREE.Vector3 {
+    const box = new THREE.Box3();
+    for (const p of this.parts.values()) if (p.group.visible) box.expandByPoint(this.partCenter(p));
+    return box.isEmpty() ? new THREE.Vector3() : box.getCenter(new THREE.Vector3());
+  }
+  bounds(): THREE.Box3 {
+    const box = new THREE.Box3();
+    for (const p of this.parts.values()) if (p.group.visible) { p.group.updateMatrixWorld(true); box.expandByObject(p.mesh); }
+    return box;
+  }
+  fit(dir?: V3): void {
+    const box = this.bounds();
+    if (box.isEmpty()) { box.set(new THREE.Vector3(-100, -100, 0), new THREE.Vector3(100, 100, 60)); }
+    const c = box.getCenter(new THREE.Vector3()), r = Math.max(20, box.getSize(new THREE.Vector3()).length() / 2);
+    const d = dir ? new THREE.Vector3(...dir).normalize() : this.camera.position.clone().sub(this.controls.target).normalize();
+    const dist = r / Math.sin((this.camera.fov * Math.PI) / 360) * 0.82;
+    this.controls.target.copy(c);
+    this.camera.position.copy(c).addScaledVector(d, dist);
+    this.camera.near = Math.max(0.5, dist / 200); this.camera.far = dist * 50; this.camera.updateProjectionMatrix();
+    if (dir && Math.abs(d.z) > 0.999) this.camera.up.set(0, 1, 0); else this.camera.up.set(0, 0, 1);
+    this.camera.lookAt(c);
+    this.grid.position.set(Math.round(c.x / 25) * 25, Math.round(c.y / 25) * 25, box.min.z - 0.05);
+    this.controls.update();
+    this.request();
+  }
+
+  /* ---------- Hervorheben ---------- */
+  private lineMat(color: string, width: number, depth = false): LineMaterial {
+    const r = new THREE.Vector2(); this.renderer.getDrawingBufferSize(r);
+    const m = new LineMaterial({ color: new THREE.Color(color).getHex(), linewidth: width, depthTest: depth, transparent: true });
+    m.resolution.copy(r);
+    return m;
+  }
+  /** Objekt (Fläche oder Kante) als eigenes Hervorhebungs-Objekt bauen */
+  private refObject(ref: Ref, color: string, strong: boolean): THREE.Object3D | null {
+    const p = this.parts.get(ref.part);
+    if (!p || !p.group.visible) return null;
+    const M = p.group.matrix;
+    if (ref.kind === "face") {
+      const grp = p.geom.mesh.faceGroups[ref.id];
+      if (!grp) return null;
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", p.mesh.geometry.getAttribute("position"));
+      g.setAttribute("normal", p.mesh.geometry.getAttribute("normal"));
+      g.setIndex(Array.from(p.geom.mesh.triangles.subarray(grp.start, grp.start + grp.count)));
+      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: strong ? 0.62 : 0.4, depthTest: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide }));
+      m.matrixAutoUpdate = false; m.matrix.copy(M);
+      m.renderOrder = 5;
+      return m;
+    }
+    const grp = p.geom.mesh.edgeGroups[ref.id];
+    if (!grp) return null;
+    const pts: number[] = [];
+    const L = p.geom.mesh.lines, v = new THREE.Vector3();
+    for (let i = grp.start; i < grp.start + grp.count - 1; i++) for (const k of [i, i + 1]) { v.set(L[3 * k], L[3 * k + 1], L[3 * k + 2]).applyMatrix4(M); pts.push(v.x, v.y, v.z); }
+    const g = new LineSegmentsGeometry(); g.setPositions(pts);
+    const l = new LineSegments2(g, this.lineMat(color, strong ? 5 : 4));
+    l.renderOrder = 6;
+    return l;
+  }
+  private markList: Mark[] = [];
+  setMarks(m: Mark[]): void { this.markList = m; this.refreshMarks(); }
+  private refreshMarks(): void {
+    for (const o of [...this.marks.children]) { this.marks.remove(o); disposeObj(o); }
+    for (const m of this.markList) { const o = this.refObject(m.ref, m.color, true); if (o) this.marks.add(o); }
+    for (const [id, color] of this.partTint) {
+      const p = this.parts.get(id);
+      if (!p || !p.group.visible) continue;
+      const e = new THREE.LineSegments(p.edges.geometry, new THREE.LineBasicMaterial({ color, transparent: true, opacity: 1, depthTest: false }));
+      e.matrixAutoUpdate = false; e.matrix.copy(p.group.matrix); e.renderOrder = 4;
+      this.marks.add(e);
+    }
+    this.request();
+  }
+  refresh(): void { this.refreshMarks(); this.setHover(this.hoverRef, true); }
+  private setHover(ref: Ref | null, force = false): void {
+    const same = ref && this.hoverRef && ref.part === this.hoverRef.part && ref.kind === this.hoverRef.kind && ref.id === this.hoverRef.id;
+    if (same && !force) return;
+    if (!ref && !this.hoverRef && !force) return;
+    this.hoverRef = ref;
+    for (const o of [...this.hover.children]) { this.hover.remove(o); if (!(o as THREE.LineSegments).geometry || o.userData.shared !== true) disposeObj(o); }
+    if (ref) { const o = this.refObject(ref, "#ffd54a", false); if (o) this.hover.add(o); }
+    this.renderer.domElement.style.cursor = ref ? "pointer" : "";
+    this.onHover(ref);
+    this.request();
+  }
+
+  /* ---------- Picken ---------- */
+  private ndc(e: PointerEvent | MouseEvent): THREE.Vector2 {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    return new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  }
+  /** Was liegt unter dem Punkt? Kante (wenn nah genug, ganze Kante) vor Fläche. */
+  pick(e: { clientX: number; clientY: number }): { ref: Ref | null; part: string | null; point: THREE.Vector3 | null } {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    const n = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    this.ray.setFromCamera(n, this.camera);
+    const meshes = [...this.parts.values()].filter((p) => p.group.visible).map((p) => p.mesh);
+    for (const p of this.parts.values()) p.group.updateMatrixWorld(true);
+    const hits = this.ray.intersectObjects(meshes, false);
+    const hit = hits[0];
+    const sx = e.clientX - r.left, sy = e.clientY - r.top;
+    // Kanten in Bildschirmnähe (6 px) – nur am getroffenen Teil oder, ohne Treffer, an allen
+    let bestEdge: { ref: Ref; d: number; depth: number } | null = null;
+    const cand = hit ? [this.parts.get(hit.object.userData.part as string)!] : [...this.parts.values()].filter((p) => p.group.visible);
+    const a = new THREE.Vector3(), b = new THREE.Vector3();
+    for (const p of cand) {
+      const L = p.geom.mesh.lines, M = p.group.matrixWorld;
+      p.geom.mesh.edgeGroups.forEach((grp, ei) => {
+        const ref: Ref = { part: p.id, kind: "edge", id: ei };
+        if (this.filter && !this.filter(ref)) return;
+        for (let i = grp.start; i < grp.start + grp.count - 1; i++) {
+          a.set(L[3 * i], L[3 * i + 1], L[3 * i + 2]).applyMatrix4(M);
+          b.set(L[3 * i + 3], L[3 * i + 4], L[3 * i + 5]).applyMatrix4(M);
+          const depth = a.distanceTo(this.camera.position);
+          a.project(this.camera); b.project(this.camera);
+          const ax = (a.x + 1) / 2 * r.width, ay = (1 - a.y) / 2 * r.height, bx = (b.x + 1) / 2 * r.width, by = (1 - b.y) / 2 * r.height;
+          const d = segDist2(sx, sy, ax, ay, bx, by);
+          if (d < 6 && (!bestEdge || d < bestEdge.d - 0.5)) bestEdge = { ref, d, depth };
+        }
+      });
+    }
+    if (bestEdge && (!hit || (bestEdge as { depth: number }).depth <= hit.distance + 2)) return { ref: (bestEdge as { ref: Ref }).ref, part: (bestEdge as { ref: Ref }).ref.part, point: hit?.point ?? null };
+    if (!hit) return { ref: null, part: null, point: null };
+    const pid = hit.object.userData.part as string;
+    const p = this.parts.get(pid)!;
+    const tri = (hit.faceIndex ?? 0) * 3;
+    const fi = p.geom.mesh.faceGroups.findIndex((g) => tri >= g.start && tri < g.start + g.count);
+    const ref: Ref | null = fi >= 0 ? { part: pid, kind: "face", id: fi } : null;
+    if (ref && this.filter && !this.filter(ref)) return { ref: null, part: pid, point: hit.point };
+    return { ref, part: pid, point: hit.point };
+  }
+  /** Bildschirmposition eines Weltpunkts (für Tests und Beschriftungen) */
+  screenOf(p: V3): { x: number; y: number } {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    const v = new THREE.Vector3(...p).project(this.camera);
+    return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height };
+  }
+
+  private pointerMove(e: PointerEvent): void {
+    if (this.drag) {
+      const d = this.drag;
+      if (!d.active && Math.hypot(e.clientX - d.start.x, e.clientY - d.start.y) > 4) {
+        d.active = true; d.moved = true;
+        this.onDragStart(d.part, d.grabLocal);
+      }
+      if (d.active) {
+        this.ray.setFromCamera(this.ndc(e), this.camera);
+        if (this.dragMode === "move") {
+          const t = new THREE.Vector3();
+          if (this.ray.ray.intersectPlane(d.plane, t)) this.onDrag(d.part, [t.x, t.y, t.z], null);
+        } else {
+          const dx = e.clientX - d.start.x, dy = e.clientY - d.start.y;
+          const up = this.camera.up.clone().applyQuaternion(this.camera.quaternion).normalize();
+          const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion).normalize();
+          const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion), dx * 0.01).multiply(new THREE.Quaternion().setFromAxisAngle(right, dy * 0.01));
+          void up;
+          this.onDrag(d.part, [0, 0, 0], q);
+        }
+      }
+      return;
+    }
+    if (e.buttons) return;
+    this.setHover(this.pick(e).ref);
+  }
+  private pointerDown(e: PointerEvent): void {
+    if (e.button !== 0) return;
+    const pk = this.pick(e);
+    if (pk.part && pk.point && this.canDrag(pk.part)) {
+      const p = this.parts.get(pk.part)!;
+      const n = this.camera.getWorldDirection(new THREE.Vector3());
+      const inv = new THREE.Matrix4().fromArray(poseMatrix(p.pose)).invert();
+      const loc = pk.point.clone().sub(p.offset).applyMatrix4(inv);
+      this.drag = { part: pk.part, plane: new THREE.Plane().setFromNormalAndCoplanarPoint(n, pk.point), start: { x: e.clientX, y: e.clientY }, moved: false, active: false, grabLocal: [loc.x, loc.y, loc.z], ev: e };
+      this.controls.enabled = false;
+      this.renderer.domElement.setPointerCapture(e.pointerId);
+      e.stopPropagation();
+    } else {
+      this.downAt = { x: e.clientX, y: e.clientY };
+    }
+  }
+  private downAt: { x: number; y: number } | null = null;
+  private pointerUp(e: PointerEvent): void {
+    if (e.button !== 0) return;
+    if (this.drag) {
+      const d = this.drag;
+      this.drag = null;
+      this.controls.enabled = true;
+      if (d.active) this.onDragEnd(d.part);
+      else { const pk = this.pick(e); this.onClick(pk.ref, pk.part, e); }
+      return;
+    }
+    if (this.downAt && Math.hypot(e.clientX - this.downAt.x, e.clientY - this.downAt.y) < 4) { const pk = this.pick(e); this.onClick(pk.ref, pk.part, e); }
+    this.downAt = null;
+  }
+  toPng(): string { this.renderNow(); return this.renderer.domElement.toDataURL("image/png"); }
+}
+
+function segDist2(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+  const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+  const t = l2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l2)) : 0;
+  return Math.hypot(px - ax - t * dx, py - ay - t * dy);
+}
+function disposeObj(o: THREE.Object3D): void {
+  const m = o as THREE.Mesh;
+  if (m.geometry && !(o instanceof THREE.LineSegments && !(o instanceof LineSegments2))) m.geometry.dispose?.();
+  const mat = m.material as THREE.Material | THREE.Material[] | undefined;
+  if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose?.();
+}

@@ -1238,7 +1238,7 @@ function renderPanel(): void {
   const sel = selectionSection();
   // Ausgewähltes bzw. gerade platziertes Element (oder die Vorlage beim Zeichnen) ganz oben
   const top = editor.selection || drawingTool;
-  panel.replaceChildren(...(top ? [sel] : []), pagesSection(), ...(editor.page.kind === "photo" ? [] : [levelsUi.guideSection()]), levelsUi.section(), backgroundSection(), scaleSection(), ...(top ? [] : [sel]), layersSection(), issuesSection(), legendSection(), metaSection(), revisionsSection());
+  panel.replaceChildren(...(editor.page.kind === "photo" ? [] : [levelsUi.guideSection()]), ...(top ? [sel] : []), pagesSection(), levelsUi.section(), backgroundSection(), scaleSection(), ...(top ? [] : [sel]), layersSection(), issuesSection(), legendSection(), metaSection(), revisionsSection());
   if (fresh) panelHost.scrollTop = 0;
   afterPanel();
   if (focusId) {

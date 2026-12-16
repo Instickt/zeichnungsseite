@@ -20,6 +20,24 @@ if (g) g.textContent = greeting(new Date().getHours());
 const newsHost = document.getElementById("news-list");
 if (newsHost) renderNews(newsHost);
 
+/** Zahlen in „Auf einen Blick“ hochzählen lassen (Endwert steht schon im HTML) */
+function countUp(root: HTMLElement): void {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  for (const el of root.querySelectorAll<HTMLElement>("[data-count]")) {
+    const end = Number(el.dataset.count), suf = el.dataset.suffix ?? "", t0 = performance.now();
+    const step = (t: number) => { const k = Math.min(1, (t - t0) / 1200); el.textContent = `${Math.round(end * (1 - (1 - k) ** 3))}${suf}`; if (k < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  }
+}
+// Abschnitte unter den Karten sanft einblenden, sobald sie ins Bild kommen
+{
+  const els = [...document.querySelectorAll<HTMLElement>(".reveal")];
+  if ("IntersectionObserver" in window) {
+    const io = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { e.target.classList.add("in"); countUp(e.target as HTMLElement); io.unobserve(e.target); } }, { rootMargin: "0px 0px -8% 0px" });
+    els.forEach((el) => io.observe(el));
+  } else els.forEach((el) => el.classList.add("in"));
+}
+
 // CAD-Kern (größte Datei der Anwendung) im Leerlauf schon in den Browser-Zwischenspeicher holen,
 // damit „3D-CAD“ danach schneller startet. Nicht bei aktivem Datensparmodus.
 {

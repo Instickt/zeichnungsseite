@@ -329,7 +329,7 @@ function renderPanel(): void {
   }
   panel.append(more);
   // Hilfe oben, wenn noch am Anfang; sonst unter den Eigenschaften
-  if (step === "name" || step === "branches") panel.prepend(guide); else panel.append(guide);
+  panel.prepend(guide);
   panel.scrollTop = scroll;
 }
 /** Tippen im Feld: sofort zeichnen, aber erst beim Verlassen einen Rückgängig-Schritt anlegen */

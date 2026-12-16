@@ -5,6 +5,7 @@
  * Alle Änderungen laufen über den Editor (Rückgängig/Wiederholen, automatische Sicherung).
  * Der Grundkörper hängt live an der 2D-Konstruktion.
  */
+import { mouseHint } from "./mouseNav";
 import type { Editor } from "../editor";
 import type { Project } from "../model";
 import { baseFromProject, baseOf, baseSummary, thicknessOf, type BaseResult } from "./base";
@@ -164,6 +165,7 @@ export class Workspace3D {
     this.root.hidden = false;
     if (!this.viewer) {
       this.viewer = new Viewer3D(this.viewHost);
+      mouseHint(this.viewHost, "w3-mousehint");
       this.viewer.onPickFace = (id, p, n) => this.onPick(id, p, n);
       this.viewer.onPickEdge = (g, p, add) => this.onPickEdge(g, [p.x, p.y, p.z], add);
       this.viewer.onViewChange = () => { this.placeEdgePop(); this.placeFacePop(); };
@@ -1893,11 +1895,9 @@ export class Workspace3D {
       else sec.append(...this.bodyFields());
     }
     const focus = document.activeElement?.id;
-    // Erklärung oben (gezielt geöffnet oder nichts gewählt), sonst unter den Eingaben –
-    // beim Start bleibt das Skizzenfeld oben, damit man gleich zeichnen kann
-    const top = !!this.helpFocus || this.selected === null;
+    // Erklärung immer oben (Wunsch des Betreibers: schneller und deutlicher erkennbar)
     const g = this.guideKeyed();
-    this.props.replaceChildren(...(top ? [g, sec] : [sec, g]));
+    this.props.replaceChildren(g, sec);
     if (focus && this.props.querySelector(`#${CSS.escape(focus)}`)) (document.getElementById(focus) as HTMLElement).focus();
   }
 
