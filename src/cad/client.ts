@@ -3,6 +3,19 @@ import type { WorkerRequest } from "./worker";
 
 type Req = WorkerRequest extends infer R ? (R extends { id: number } ? Omit<R, "id"> : never) : never;
 
+/** Vorab gestarteter Hintergrund-Thread (lädt den CAD-Kern schon, während noch 2D gezeichnet wird). */
+let warm: Worker | null = null;
+let started = false;
+function makeWorker(): Worker {
+  return new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
+}
+/** CAD-Kern im Hintergrund schon laden, damit 3D beim ersten Öffnen sofort bereit ist. Ändert sonst nichts. */
+export function prewarmCad(): void {
+  if (warm || started) return;
+  warm = makeWorker();
+  warm.postMessage({ id: 0, type: "ping" });
+}
+
 export class CadClient {
   private worker: Worker | null = null;
   private next = 1;
@@ -10,7 +23,8 @@ export class CadClient {
 
   private ensure(): Worker {
     if (this.worker) return this.worker;
-    this.worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
+    this.worker = warm ?? makeWorker();
+    warm = null; started = true;
     this.worker.onmessage = (ev) => {
       const p = this.pending.get(ev.data.id);
       if (!p) return;

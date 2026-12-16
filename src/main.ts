@@ -588,7 +588,17 @@ function saveBkbcadx() {
     toast("Speichern fehlgeschlagen. Bitte erneut versuchen.", "error");
   }
 }
-// Der 3D-Teil (three.js, CAD-Kern) wird erst beim ersten Öffnen geladen – die 2D-Seite bleibt schlank.
+// Der 3D-Teil (three.js, CAD-Kern) wird erst nach dem Start der Seite geladen – die 2D-Seite bleibt schlank.
+// Sobald die Seite in Ruhe ist, werden 3D-Programmteil und CAD-Kern im Hintergrund vorgeladen,
+// damit „3D-CAD“ beim ersten Klick sofort bereit ist (nicht bei aktivem Datensparmodus).
+{
+  const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
+  const idle = (fn: () => void) => ("requestIdleCallback" in window ? (window as Window & { requestIdleCallback: (f: () => void, o?: { timeout: number }) => void }).requestIdleCallback(fn, { timeout: 4000 }) : setTimeout(fn, 1500));
+  if (!saveData) window.addEventListener("load", () => setTimeout(() => idle(() => {
+    void import("./cad/client").then((c) => c.prewarmCad()).catch(() => { /* lädt dann beim Öffnen */ });
+    void import("./cad/ws3d").catch(() => { /* lädt dann beim Öffnen */ });
+  }), 800));
+}
 let ws3d: Workspace3D | null = null;
 let ws3dLoading: Promise<Workspace3D> | null = null;
 function get3D(): Promise<Workspace3D> {

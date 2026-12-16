@@ -34,6 +34,7 @@ function init(): Promise<void> {
 
 export type WorkerRequest =
   | { id: number; type: "build"; model: Model3D; spec: BaseSpec; builtin: Record<string, number>; warnings: string[]; missing: string[]; quality: { tolerance: number; angular: number } }
+  | { id: number; type: "ping" }
   | { id: number; type: "step" }
   | { id: number; type: "views" }
   | { id: number; type: "edges"; points: [number, number, number][] }
@@ -44,6 +45,7 @@ self.onmessage = async (ev: MessageEvent<WorkerRequest>) => {
   const msg = ev.data;
   try {
     await init();
+    if (msg.type === "ping") { (self as DedicatedWorkerGlobalScope).postMessage({ id: msg.id, ok: true }); return; }
     if (msg.type === "build") {
       // Schrift nur laden, wenn eine Skizze Text enthält (Datei liegt bei der Anwendung, kein Internet)
       if (msg.model.features.some((f) => (f.type === "sketch" || f.type === "base") && ((f as { shapes?: { kind: string }[] }).shapes ?? []).some((s) => s.kind === "text"))) await loadFont(TEXT_FONT_URL);
@@ -64,7 +66,7 @@ self.onmessage = async (ev: MessageEvent<WorkerRequest>) => {
         vp.delete?.(); sp.delete?.();
       }
       const transfer: Transferable[] = mesh ? [mesh.vertices.buffer, mesh.normals.buffer, mesh.triangles.buffer, edges!.lines.buffer] : [];
-      (self as DedicatedWorkerGlobalScope).postMessage({ id: msg.id, ok: true, status: r.status, paramValues: r.paramValues, paramErrors: r.paramErrors, mesh, edges, props, zTop: r.zTop, zBottom: r.zBottom, baseBox: r.baseBox, featureFaces: r.featureFaces, planes: r.planes, ms: performance.now() - t0 }, transfer);
+      (self as DedicatedWorkerGlobalScope).postMessage({ id: msg.id, ok: true, status: r.status, paramValues: r.paramValues, paramErrors: r.paramErrors, mesh, edges, props, zTop: r.zTop, zBottom: r.zBottom, baseBox: r.baseBox, featureFaces: r.featureFaces, planes: r.planes, reused: r.reused, ms: performance.now() - t0 }, transfer);
     } else if (msg.type === "step") {
       if (!current) throw new Error("Kein Körper vorhanden");
       const blob = current.blobSTEP();
@@ -105,7 +107,7 @@ self.onmessage = async (ev: MessageEvent<WorkerRequest>) => {
         viewsShape = current;
         if (m && lastBuild && m.features.some((f) => f.type === "thread" && !f.suppressed)) {
           const plain = { ...m, features: m.features.map((f) => (f.type === "thread" ? { ...f, suppressed: true } : f)) };
-          const r2 = buildModel(plain, lastBuild.spec, lastBuild.builtin, lastBuild.warnings, lastBuild.missing);
+          const r2 = buildModel(plain, lastBuild.spec, lastBuild.builtin, lastBuild.warnings, lastBuild.missing, "views");
           if (r2.shape) viewsShape = r2.shape;
         }
       }

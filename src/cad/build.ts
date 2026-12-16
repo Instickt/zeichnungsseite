@@ -27,6 +27,8 @@ export interface BuildResult {
   featureFaces: Record<string, number[]>;
   /** Hilfsebenen (Schritt „Ebene“): Koordinatensystem je Schritt-ID */
   planes: Record<string, FaceFrame>;
+  /** Anzahl der aus dem Zwischenspeicher übernommenen Schritte (nur zur Kontrolle) */
+  reused: number;
 }
 
 /**
@@ -443,12 +445,42 @@ function toolOf(f: Feature3D, v: (e: string) => number, ref: { x: number; y: num
   return null;
 }
 
+/** Zwischenstand nach einem Schritt (für das Wiederverwenden unveränderter Schritte). */
+interface StepState {
+  key: string;
+  /** Zwischenstand davor (nur gleiche Vorgeschichte darf übernommen werden) */
+  prevKey: StepState | null;
+  shape: Shape3D | null; zTop: number; zBottom: number; baseBox: Box3 | null;
+  status: FeatureStatus;
+  sig: { id: string; sigs: Set<string> } | null;
+  tool: Shape3D | null;
+  plane: FaceFrame | null;
+}
+/** Je Rechenkette (Modell, Zeichnungsansichten) die Zwischenstände des letzten Aufbaus. */
+const stepCache = new Map<string, { ctx: string; steps: StepState[] }>();
+
 /**
- * Konstruktionsbaum von vorn berechnen. Fehlerhafte Schritte werden übersprungen und gemeldet;
- * der zuletzt gültige Körper bleibt erhalten.
+ * Kennung eines Schritts für den Zwischenspeicher: alle Eingaben ohne den Namen (der ändert die Geometrie nicht).
+ * Wo ein Name in einer Meldung erscheint (Ebene einer Skizze, Quelle eines Musters), zählt er mit.
  */
-export function buildModel(m: Model3D, spec: BaseSpec, builtin: Record<string, number>, baseWarnings: string[] = [], baseMissing: string[] = []): BuildResult {
+function stepKey(f: Feature3D, m: Model3D): string {
+  const { name: _name, ...rest } = f;
+  const extra = f.type === "sketch" && f.planeRef ? m.features.find((x) => x.id === f.planeRef)?.name ?? "" : f.type === "pattern" ? m.features.find((x) => x.id === f.source)?.name ?? "" : "";
+  return JSON.stringify([rest, extra]);
+}
+
+/**
+ * Konstruktionsbaum berechnen. Fehlerhafte Schritte werden übersprungen und gemeldet;
+ * der zuletzt gültige Körper bleibt erhalten. Schritte, deren Eingaben (und alle davor) seit dem letzten Aufbau
+ * gleich geblieben sind, werden aus dem Zwischenspeicher übernommen – das Ergebnis ist dasselbe, nur schneller.
+ */
+export function buildModel(m: Model3D, spec: BaseSpec, builtin: Record<string, number>, baseWarnings: string[] = [], baseMissing: string[] = [], chain = "model"): BuildResult {
   const pr = evalParameters(m.parameters, builtin);
+  const ctx = JSON.stringify([spec, builtin, pr.values, pr.errors, baseWarnings, baseMissing]);
+  // eigene Kette zuerst; die Zeichnungsansichten können auch die Zwischenstände des Modells nutzen
+  const chains = [stepCache.get(chain), chain !== "model" ? stepCache.get("model") : undefined].filter((c): c is { ctx: string; steps: StepState[] } => !!c && c.ctx === ctx);
+  const newSteps: StepState[] = [];
+  let reuse = true, reused = 0;
   const status: FeatureStatus[] = [];
   let shape: Shape3D | null = null;
   let zTop = 0, zBottom = 0;
@@ -460,10 +492,31 @@ export function buildModel(m: Model3D, spec: BaseSpec, builtin: Record<string, n
   let oc: any = null;
   try { oc = getOC(); } catch { oc = null; }
   const sigsOf = (sh: Shape3D) => new Set<string>((sh as any).faces.map((x: any) => faceSig(x, oc)));
-  for (const f of m.features) {
+  for (const [i, f] of m.features.entries()) {
+    const key = stepKey(f, m);
+    const old = reuse ? chains.map((c) => c.steps[i]).find((st) => st && st.key === key && (i === 0 || st.prevKey === newSteps[i - 1])) : undefined;
+    if (old) {
+      // unverändert: Zwischenstand übernehmen
+      shape = old.shape; zTop = old.zTop; zBottom = old.zBottom; baseBox = old.baseBox;
+      status.push(old.status);
+      if (old.sig) stepSigs.push(old.sig);
+      if (old.tool) tools.set(f.id, old.tool);
+      if (old.plane) planes[f.id] = old.plane;
+      newSteps.push(old);
+      reused++;
+      continue;
+    }
+    reuse = false;
+    const nStatus = status.length, nSigs = stepSigs.length;
+    computeStep(f);
+    newSteps.push({ key, prevKey: newSteps[i - 1] ?? null, shape, zTop, zBottom, baseBox, status: status[nStatus], sig: stepSigs.length > nSigs ? stepSigs[stepSigs.length - 1] : null, tool: tools.get(f.id) ?? null, plane: planes[f.id] ?? null });
+  }
+  stepCache.set(chain, { ctx, steps: newSteps });
+
+  function computeStep(f: Feature3D): void {
     const warnings: string[] = [];
     let info = "";
-    if (f.suppressed) { status.push({ id: f.id, ok: true, message: "unterdrückt", warnings }); continue; }
+    if (f.suppressed) { status.push({ id: f.id, ok: true, message: "unterdrückt", warnings }); return; }
     const v = (e: string) => evalExpr(e, pr.values);
     try {
       if (f.type === "base") {
@@ -582,7 +635,7 @@ export function buildModel(m: Model3D, spec: BaseSpec, builtin: Record<string, n
       }
     } catch { /* nur Anzeige */ }
   }
-  return { shape, status, paramValues: pr.values, paramErrors: pr.errors, zTop, zBottom, baseBox, featureFaces, planes };
+  return { shape, status, paramValues: pr.values, paramErrors: pr.errors, zTop, zBottom, baseBox, featureFaces, planes, reused };
 }
 
 /** Radius der Welle über dem Bereich [x, x+w], wenn dort ein einziger Absatz liegt (sonst null). */

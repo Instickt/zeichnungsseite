@@ -513,3 +513,44 @@ describe("Kontur (freie Linienzüge) in der Skizze", () => {
     expect(s0.pts.length).toBe(6);
   });
 });
+
+describe("Zwischenspeicher der Schritte", () => {
+  const model = (): Model3D => {
+    const m = emptyModel3D("extrude");
+    const h = makeFeature("hole", 1) as Extract<Model3D["features"][number], { type: "hole" }>;
+    Object.assign(h, { id: "zh", x: "100", y: "50", diameter: "20", depthType: "through" });
+    const f = makeFeature("fillet", 1) as Extract<Model3D["features"][number], { type: "fillet" }>;
+    Object.assign(f, { id: "zf", radius: "2", edges: "top" });
+    m.features.push(h, f);
+    return m;
+  };
+  const runC = (m: Model3D, chain: string) => { const p = grundplatte(); const b = baseFromProject(p); return buildModel(m, b.spec, { dicke: 15 }, b.warnings, b.missing, chain); };
+  it("Name geändert: gleiches Ergebnis ohne Neuberechnung", () => {
+    const m = model();
+    const r1 = runC(m, "t1");
+    m.features[1].name = "Umbenannt";
+    const r2 = runC(m, "t1");
+    expect(r2.shape).toBe(r1.shape);
+    expect(r2.status).toEqual(r1.status);
+  });
+  it("späterer Schritt geändert: Ergebnis wie ganz neu berechnet, frühere Schritte übernommen", () => {
+    const m = model();
+    runC(m, "t2");
+    (m.features[2] as { radius: string }).radius = "3";
+    const r2 = runC(m, "t2");
+    const fresh = runC(JSON.parse(JSON.stringify(m)), "t2-neu");
+    expect(vol(r2)).toBeCloseTo(vol(fresh), 6);
+    expect(r2.status).toEqual(fresh.status);
+    expect(Object.values(r2.featureFaces).flat().length).toBe(Object.values(fresh.featureFaces).flat().length);
+  });
+  it("früherer Schritt geändert: alles danach neu", () => {
+    const m = model();
+    const r1 = runC(m, "t3");
+    (m.features[1] as { diameter: string }).diameter = "30";
+    const r2 = runC(m, "t3");
+    const fresh = runC(JSON.parse(JSON.stringify(m)), "t3-neu");
+    expect(r2.shape).not.toBe(r1.shape);
+    expect(vol(r2)).toBeCloseTo(vol(fresh), 6);
+    expect(vol(r1) - vol(r2)).toBeGreaterThan(5000);
+  });
+});
