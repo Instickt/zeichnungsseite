@@ -26,6 +26,8 @@ export interface PropsEnv {
   onDelete: () => void;
   /** Kondensatleitung an einem Gerät beginnen */
   onConnectCondensate: (deviceId: string) => void;
+  /** Begleitleitungen (Kabelkanal, Kondensat, Strom …) nachträglich ergänzen */
+  onCompanions?: (pipeId: string) => void;
 }
 
 const badge = (open: boolean) => h("span", { class: open ? "badge badge-missing" : "badge badge-ok", text: open ? "offen" : "eingetragen" });
@@ -144,6 +146,11 @@ function lengthInfo(env: PropsEnv, e: Pipe | Duct): HTMLElement {
   if (r) lines.push(h("p", { class: "pl-ok", id: "el-riser", text: `Setzt eine Leitung von ${r.fromLevel.name} fort: senkrechtes Stück ${formatPlanLength(r.length, env.page, env.unit)} – zählt zur Länge${e.type === "duct" && e.medium !== "kabel" ? ", dazu 2 Bögen 90° in der Stückliste" : ""}.` }));
   if (hasLevels(env.page) && strandOf(env.page, e).length > 1) lines.push(h("p", { class: "help", id: "el-strand", text: `Ganzer Strang über alle Ebenen: ${formatPlanLength(strandLength(env.page, e), env.page, env.unit)} (inkl. senkrechter Stücke).` }));
   if (e.bundle) lines.push(h("p", { class: "help", text: "Liegt mit Begleitleitungen auf derselben Bahn (Kabelkanal, Kondensat, Strom …). Jede Leitung ist einzeln änderbar." }));
+  if (e.type === "pipe" && (e.kind === "kaelte-saug" || e.kind === "kaelte-fluessig") && env.onCompanions) {
+    const b = h("button", { type: "button", id: "el-companions", text: e.bundle ? "Begleitleitungen ergänzen …" : "Was läuft mit? Begleitleitungen ergänzen …" });
+    b.addEventListener("click", () => env.onCompanions!(e.id));
+    lines.push(h("div", { class: "edge-actions" }, b), h("p", { class: "help", text: "Ergänzt Kabelkanal, Kondensat-, Strom- oder zweite Kältemittelleitung nachträglich – auf allen Ebenen dieses Strangs." }));
+  }
   if (e.type === "duct") {
     const b = bendAngles(e.points);
     if (b.length) lines.push(h("p", { class: "help", text: `${b.length} Richtungswechsel im Linienzug (${b.map((a) => `${a}°`).join(", ")}) – erscheinen in der Stückliste als Bögen.` }));

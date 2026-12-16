@@ -4,7 +4,7 @@ import { makeDevice, makeDuct, makeFitting, makePipe } from "../src/plan/element
 import { addLevel, freePorts, levelsOf, looseEnds, removeLevel, riserOf, strandLength, levelView, formatHeight } from "../src/plan/levels";
 import { computeBom } from "../src/plan/bom";
 import { parsePlan, serializePlan } from "../src/plan/storage";
-import { addCompanions } from "../src/plan/mouseMenu";
+import { addCompanions, existingCompanions } from "../src/plan/mouseMenu";
 
 function twoLevels() {
   const p = emptyPlanProject();
@@ -147,6 +147,22 @@ describe("Ebenen der Leitungsplanung", () => {
     f.angle = "90°";
     page.elements.push(f);
     expect(bends()).toBe(1);
+  });
+
+  it("ergänzt Begleitleitungen nachträglich auf allen Ebenen des Strangs, mit Anschluss nach unten", () => {
+    const { p, page, a, b, upper } = twoLevels();
+    addCompanions(p, b.id, "kaelte-fluessig", { second: false, duct: false, cond: true, elec: false });
+    const cond = page.elements.filter((e) => e.type === "pipe" && e.kind === "kondensat");
+    expect(cond).toHaveLength(2);
+    const lower = cond.find((e) => e.level !== upper.id)!, up = cond.find((e) => e.level === upper.id)!;
+    expect(up.type === "pipe" && up.join).toEqual({ id: lower.id, atStart: false });
+    expect(lower.type === "pipe" && lower.bundle).toBe(a.bundle);
+    // zweiter Durchgang: Vorhandenes bleibt, nur Fehlendes kommt dazu
+    expect([...existingCompanions(p, a.id)]).toEqual(["cond"]);
+    addCompanions(p, a.id, "kaelte-fluessig", { second: false, duct: true, cond: true, elec: false });
+    expect(page.elements.filter((e) => e.type === "pipe" && e.kind === "kondensat")).toHaveLength(2);
+    expect(page.elements.filter((e) => e.type === "duct" && e.medium === "kabel")).toHaveLength(2);
+    expect(computeBom(p).find((r) => r.text === "Kondensatleitung")?.qty).toBeCloseTo(22.6, 6);
   });
 
   it("schreibt Höhen lesbar", () => {

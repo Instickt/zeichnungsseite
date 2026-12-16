@@ -274,7 +274,7 @@ body.bkb .pl-levels-section h2 { color: #ffb74d; }
 /* Menü an der Maus: klein, beim Darüberfahren groß */
 .pl-mm { position: absolute; z-index: 7; overflow-y: auto; background: rgba(255,255,255,0.82); color: #222; border: 1px solid rgba(245,124,0,0.7); border-radius: 12px; font-size: 0.85rem; max-width: 20rem; opacity: 0.75; transition: opacity 0.15s, box-shadow 0.15s; }
 .pl-mm[hidden] { display: none; }
-.pl-mm-head { display: flex; align-items: center; gap: 0.3rem; padding: 0.1rem 0.15rem 0.1rem 0.5rem; font-weight: 700; font-size: 0.78rem; color: #e65100; cursor: default; white-space: nowrap; }
+.pl-mm-head { display: flex; align-items: center; gap: 0.3rem; padding: 0.1rem 0.15rem 0.1rem 0.5rem; font-weight: 700; font-size: 0.78rem; color: #e65100; cursor: move; touch-action: none; user-select: none; white-space: nowrap; }
 .pl-mm-icon { font-size: 0.9rem; }
 .pl-mm .pl-mm-x { min-height: 0; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #8a9099; font-size: 0.95rem; line-height: 1; margin-left: 0.1rem; }
 .pl-mm .pl-mm-x:hover { background: #fde3cc; color: #e65100; }
@@ -301,3 +301,5 @@ body.plan-app.bkb.browser-hidden:not(.scale-first) .workspace { grid-template-co
 body.plan-app.bkb.panel-hidden:not(.scale-first) .workspace { grid-template-columns: 200px minmax(0, 1fr) 0; }
 body.plan-app.bkb.browser-hidden.panel-hidden:not(.scale-first) .workspace { grid-template-columns: 0 minmax(0, 1fr) 0; }
 .pl-bend-tag { font-size: 10.5px; }
+.pl-mm-drag { box-shadow: 0 12px 28px rgba(0,0,0,0.45); }
+.pl-mm .pl-mm-have { color: #6b7280; }

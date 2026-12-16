@@ -1581,7 +1581,7 @@ function switchLevel(id: string): void {
 }
 
 function propsEnv() {
-  return { editor, page: editor.page, unit: unit(), onDelete: deleteSelected, onConnectCondensate: connectCondensate };
+  return { editor, page: editor.page, unit: unit(), onDelete: deleteSelected, onConnectCondensate: connectCondensate, onCompanions: (id: string) => mouseMenu.companions(id, true) };
 }
 function connectCondensate(deviceId: string): void {
   const d = editor.findElement(deviceId);
