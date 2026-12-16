@@ -410,3 +410,6 @@ body:not(.part-shaft) .shaft-only { display: none !important; }
 .group-frame { fill: none; stroke: #8250df; stroke-width: 1; stroke-dasharray: 4 3; pointer-events: none; }
 .group-label { fill: #8250df; font-size: 11px; font-weight: 600; pointer-events: none; }
 .item-flags.is-locked { border-left: 3px solid #c98a00; padding-left: 0.5rem; }
+.canvas-host.dxf-drop, #ws3d.dxf-drop { outline: 3px dashed var(--accent, #f57c00); outline-offset: -6px; }
+.dxf-dialog ul { margin: 0.4rem 0 0.8rem; padding-left: 1.2rem; }
+.dxf-dialog li { margin: 0.25rem 0; }

@@ -6,8 +6,9 @@
  * erst für Anzeige und STL-Export.
  */
 import { EdgeFinder, Plane, draw, measureShapeSurfaceProperties, measureShapeVolumeProperties, getOC, getFont, drawText, makeHelix, genericSweep, assembleWire, makeLine, drawCircle, drawRoundedRectangle, makeBox, makeCylinder, type Drawing, type Shape3D } from "replicad";
-import type { BaseSpec, HoleSpec } from "./base";
+import { kindOf, type BaseSpec, type HoleSpec } from "./base";
 import { fontSizeFor, missingChars } from "./textFont";
+import { cachedImport, importKey } from "./importBody";
 import { axisEndNames, parseAxis, threadProfile, threadSize } from "./threads";
 import type { Font } from "opentype.js";
 import { planeFeatureLabel, planeFrame, resolveSketchPlane, sketchFrame, sketchPlaneLabel, type FaceFrame, EDGE_SET_LABEL, ExprError, evalExpr, evalParameters, resolveEdgeRef, type Feature3D, type Model3D, type SketchFeature } from "./model3d";
@@ -302,6 +303,14 @@ export function buildBase(spec: BaseSpec, f: Extract<Feature3D, { type: "base" }
     if (solidCount(shape) > 1) warnings.push("Die Elemente der Grundskizze berühren sich nicht – es entstehen getrennte Körper.");
     return { shape, zTop: zBottom + t, zBottom };
   }
+  if (spec.kind === "import") {
+    const b = cachedImport(importKey(spec.name, spec.data));
+    if (!b) throw new Error("Die Datei des Grundkörpers ist noch nicht geladen");
+    warnings.push(...b.warnings);
+    const shape = b.shape.clone() as Shape3D;
+    const bb = shape.boundingBox.bounds as Box3;
+    return { shape, zTop: bb[1][2], zBottom: bb[0][2] };
+  }
   if (spec.kind === "plate") {
     const t = spec.t;
     const zBottom = f.direction === "up" ? 0 : f.direction === "down" ? -t : -t / 2;
@@ -578,8 +587,8 @@ export function buildModel(m: Model3D, spec: BaseSpec, builtin: Record<string, n
           next = shape.cut(ring);
         } else if (f.type === "sketch") {
           if (!baseBox) throw new Error("Kein Grundkörper vorhanden");
-          const fs = resolveSketchPlane(f, m, v, baseBox, spec.kind, ref);
-          const tool = sketchSolid(fs, v, baseBox, spec.kind, ref, shape.boundingBox.bounds as Box3);
+          const fs = resolveSketchPlane(f, m, v, baseBox, kindOf(spec), ref);
+          const tool = sketchSolid(fs, v, baseBox, kindOf(spec), ref, shape.boundingBox.bounds as Box3);
           next = f.operation === "add" ? shape.fuse(tool) : shape.cut(tool);
           if (f.operation === "add" && solidCount(next) > solidCount(shape)) throw new Error("Der aufgesetzte Körper berührt das Teil nicht (schwebt) – Abstand zur Fläche oder Lage prüfen.");
           info = `${f.operation === "add" ? "Aufsetzen" : "Ausschneiden"} · ${sketchPlaneLabel(fs)} · ${f.shapes.length} ${f.shapes.length === 1 ? "Element" : "Elemente"}`;
@@ -608,7 +617,7 @@ export function buildModel(m: Model3D, spec: BaseSpec, builtin: Record<string, n
           info = `${t.name} × ${fmtN(b - a)} · ${internal ? "Innengewinde" : "Außengewinde"} · ${f.lengthMode === "full" ? "ganze Fläche" : `ab ${f.lengthMode === "start" ? names.start : names.end}`}`;
         } else if (f.type === "plane") {
           if (!baseBox) throw new Error("Kein Grundkörper vorhanden");
-          planes[f.id] = planeFrame(f, v, baseBox, spec.kind, ref);
+          planes[f.id] = planeFrame(f, v, baseBox, kindOf(spec), ref);
           info = `Hilfsebene · ${planeFeatureLabel(f)}`;
         } else if (f.type === "shell") {
           const th = v(f.thickness);

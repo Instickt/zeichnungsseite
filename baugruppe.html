@@ -112,7 +112,7 @@
         <div class="bkb-group" data-ribbon-panel="start" role="group" aria-label="Ausgabe">
           <div class="group">
             <button type="button" class="rb" id="asm-bom" data-icon="bom" title="Stückliste mit Mengen ansehen und als CSV speichern">Stückliste</button>
-            <button type="button" class="rb btn-create" id="asm-export" data-icon="export" title="Baugruppe als STEP (mit Farben) oder Bild speichern">Export</button>
+            <button type="button" class="rb btn-create" id="asm-export" data-icon="export" title="Baugruppe als STEP, PDF, STL oder Bild speichern">Export</button>
           </div>
           <span class="bkb-label">Ausgabe</span>
         </div>
@@ -199,6 +199,8 @@
         <h2>Export</h2>
         <div class="sm-export-grid">
           <button type="button" class="sm-exp" data-exp="step"><b>STEP</b><span>ganze Baugruppe mit Farben und Namen</span></button>
+          <button type="button" class="sm-exp" data-exp="pdf"><b>PDF</b><span>Zeichnung A3: vier Ansichten, Positionsnummern, Stückliste</span></button>
+          <button type="button" class="sm-exp" data-exp="stl"><b>STL</b><span>alle sichtbaren Teile als ein Netz, z. B. für 3D-Druck</span></button>
           <button type="button" class="sm-exp" data-exp="png"><b>PNG</b><span>Bild der aktuellen Ansicht</span></button>
           <button type="button" class="sm-exp" data-exp="json"><b>Baugruppe</b><span>Datei zum Weiterarbeiten (.baugruppe.json)</span></button>
           <button type="button" class="sm-exp" data-exp="csv"><b>Stückliste</b><span>als CSV für Excel</span></button>

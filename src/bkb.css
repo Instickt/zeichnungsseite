@@ -628,3 +628,6 @@ body.bkb .bkb-search input { min-width: 0; width: 100%; }
   body.bkb .areas .area { padding: 0.15rem 0.45rem; }
   body.bkb .bkb-search { min-width: 6rem; }
 }
+.w3-open-alt { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; margin: .2rem 0 .7rem; padding: .5rem .6rem; border: 1px dashed #4a5260; border-radius: 6px; font-size: .85rem; color: #c3c9d1; }
+.w3-open-alt button { font-size: .82rem; }
+.w3-warn-list { margin: .3rem 0; padding-left: 1.1rem; font-size: .82rem; color: #f0c674; }

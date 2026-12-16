@@ -363,6 +363,58 @@ export class AsmViewer {
     if (this.downAt && Math.hypot(e.clientX - this.downAt.x, e.clientY - this.downAt.y) < 4) { const pk = this.pick(e); this.onClick(pk.ref, pk.part, e); }
     this.downAt = null;
   }
+  /** Ansicht für Zeichnung/PDF: parallele Projektion, heller Hintergrund, ohne Raster und Markierungen.
+   *  `project` rechnet Weltpunkte in Bildpixel (für Positionsnummern). */
+  snapshot(dir: V3, up: V3, w: number, h: number): { url: string; project: (p: V3) => { x: number; y: number } } {
+    const box = this.bounds();
+    if (box.isEmpty()) box.set(new THREE.Vector3(-50, -50, 0), new THREE.Vector3(50, 50, 30));
+    const c = box.getCenter(new THREE.Vector3());
+    const d = new THREE.Vector3(...dir).normalize();
+    const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 1e6);
+    cam.up.set(...up);
+    const r = box.getSize(new THREE.Vector3()).length();
+    cam.position.copy(c).addScaledVector(d, r * 2 + 10); cam.lookAt(c); cam.updateMatrixWorld(true);
+    // Ausdehnung im Kamerasystem bestimmen
+    const inv = cam.matrixWorldInverse; let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (let i = 0; i < 8; i++) {
+      const q = new THREE.Vector3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).applyMatrix4(inv);
+      x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y);
+    }
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    let hw = Math.max(1, (x1 - x0) / 2) * 1.08, hh = Math.max(1, (y1 - y0) / 2) * 1.08;
+    if (hw / hh > w / h) hh = hw * h / w; else hw = hh * w / h;
+    cam.left = cx - hw; cam.right = cx + hw; cam.top = cy + hh; cam.bottom = cy - hh; cam.far = r * 6 + 100; cam.updateProjectionMatrix();
+    const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(-1, -1.4, 2.2); cam.add(sun); this.scene.add(cam);
+    const old = { size: this.renderer.getSize(new THREE.Vector2()), ratio: this.renderer.getPixelRatio(), grid: this.grid.visible, marks: this.marks.visible, hover: this.hover.visible };
+    this.grid.visible = false; this.marks.visible = false; this.hover.visible = false;
+    this.renderer.setPixelRatio(1); this.renderer.setSize(w, h, false); this.renderer.setClearColor(0xffffff);
+    this.renderer.render(this.scene, cam);
+    const url = this.renderer.domElement.toDataURL("image/png");
+    this.scene.remove(cam);
+    this.renderer.setClearColor(0x1d2126); this.renderer.setPixelRatio(old.ratio); this.renderer.setSize(old.size.x, old.size.y, false);
+    this.grid.visible = old.grid; this.marks.visible = old.marks; this.hover.visible = old.hover;
+    this.renderNow();
+    const project = (p: V3) => { const v = new THREE.Vector3(...p).project(cam); return { x: (v.x + 1) / 2 * w, y: (1 - v.y) / 2 * h }; };
+    return { url, project };
+  }
+  /** Mittelpunkt eines Teils in Weltkoordinaten (sichtbare Lage, auch bei Explosion) */
+  centerOf(id: string): V3 | null {
+    const p = this.parts.get(id); if (!p || !p.group.visible) return null;
+    p.group.updateMatrixWorld(true); const c = new THREE.Box3().setFromObject(p.mesh).getCenter(new THREE.Vector3()); return [c.x, c.y, c.z];
+  }
+  /** Weltlage aller sichtbaren Dreiecke (für STL, sichtbare Lage auch bei Explosion) */
+  worldTriangles(): { vertices: number[]; triangles: number[] } {
+    const vertices: number[] = [], triangles: number[] = [];
+    for (const p of this.parts.values()) {
+      if (!p.group.visible) continue;
+      p.group.updateMatrixWorld(true);
+      const g = p.mesh.geometry as THREE.BufferGeometry, pos = g.getAttribute("position"), idx = g.getIndex();
+      const off = vertices.length / 3, v = new THREE.Vector3();
+      for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(p.mesh.matrixWorld); vertices.push(v.x, v.y, v.z); }
+      if (idx) for (let i = 0; i < idx.count; i++) triangles.push(off + idx.getX(i)); else for (let i = 0; i < pos.count; i++) triangles.push(off + i);
+    }
+    return { vertices, triangles };
+  }
   toPng(): string { this.renderNow(); return this.renderer.domElement.toDataURL("image/png"); }
 }
 

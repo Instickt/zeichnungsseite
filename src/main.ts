@@ -516,6 +516,33 @@ fileInput.addEventListener("change", async () => {
     toast(`Öffnen fehlgeschlagen: ${e instanceof ProjectFileError ? e.message : "Die Datei konnte nicht gelesen werden."}`, "error");
   }
 });
+// DXF öffnen (nur im Browser gelesen, nichts wird hochgeladen)
+const dxfInput = $<HTMLInputElement>("dxf-open");
+$("btn-dxf").addEventListener("click", () => dxfInput.click());
+dxfInput.addEventListener("change", async () => {
+  const f = dxfInput.files?.[0];
+  dxfInput.value = "";
+  if (f) await openDxf(f);
+});
+async function openDxf(f: File): Promise<void> {
+  if (/\.dwg$/i.test(f.name)) return toast("DWG ist ein geschlossenes Autodesk-Format und lässt sich hier nicht direkt lesen. Bitte im CAD-Programm „Speichern unter → DXF“ wählen und die DXF-Datei öffnen.", "error");
+  if (f.size > 40 * 1024 * 1024) return toast("Die DXF-Datei ist zu groß (über 40 MB).", "error");
+  try {
+    const { parseDxf, summaryText } = await import("./dxfImport");
+    const r = parseDxf(await f.text(), f.name.replace(/\.dxf$/i, ""));
+    editor.load(r.project);
+    savedSnapshot = "";
+    updateSavedStatus();
+    fitAll();
+    $("dxf-h").textContent = `„${f.name}“ geöffnet`;
+    $("dxf-summary").textContent = summaryText(r.summary);
+    $("dxf-notes").replaceChildren(...r.summary.notes.map((n) => Object.assign(document.createElement("li"), { textContent: n })));
+    $<HTMLDialogElement>("dxf-dialog").showModal();
+  } catch (e) {
+    toast(`DXF öffnen fehlgeschlagen: ${(e as Error).message}`, "error");
+  }
+}
+$("dxf-ok").addEventListener("click", () => $<HTMLDialogElement>("dxf-dialog").close());
 const confirmNew = $<HTMLDialogElement>("confirm-new");
 $("btn-new").addEventListener("click", () => confirmNew.showModal());
 $("btn-new-no").addEventListener("click", () => confirmNew.close());
@@ -627,6 +654,14 @@ $("area-3d").addEventListener("click", (e) => { e.preventDefault(); if ($("tab-3
 // Aufruf mit #3d (z. B. aus der Leitungsplanung): nach dem Aufbau der Oberfläche ins 3D-CAD
 if (START_3D) setTimeout(() => { $("tab-3d").click(); startDone = true; }, 0);
 $("btn-3d-new").addEventListener("click", () => { if (editor.project.model3d) editor.commit("Neues 3D-Teil", (p) => { delete p.model3d; }); });
+{
+  const inp = $<HTMLInputElement>("w3-file-open");
+  $("btn-3d-open").addEventListener("click", () => inp.click());
+  inp.addEventListener("change", () => {
+    const f = inp.files?.[0]; inp.value = "";
+    if (f) void get3D().then((w) => { if (!w.isOpen) $("tab-3d").click(); return w.openFile(f); });
+  });
+}
 $("btn-3d-body").addEventListener("click", with3D((w) => w.showBody()));
 $("btn-3d-measure").addEventListener("click", with3D((w) => w.toggleMeasure()));
 $("btn-3d-fit").addEventListener("click", with3D((w) => w.fit()));
@@ -684,3 +719,32 @@ window.addEventListener("keydown", (ev) => {
 
 // Für automatische Tests zugänglich (nur Zustand im Browser, nichts wird gesendet)
 (window as unknown as { __app: unknown }).__app = { canvas, editor, setTool, tools, panel, sheetDialog, get ws3d() { return ws3d; } };
+
+// DXF per Ziehen und Ablegen auf die Zeichenfläche
+{
+  const host = $("canvas-host");
+  const isCad = (e: DragEvent) => [...(e.dataTransfer?.items ?? [])].some((i) => i.kind === "file");
+  host.addEventListener("dragover", (e) => { if (isCad(e)) { e.preventDefault(); host.classList.add("dxf-drop"); } });
+  host.addEventListener("dragleave", () => host.classList.remove("dxf-drop"));
+  host.addEventListener("drop", (e) => {
+    host.classList.remove("dxf-drop");
+    const f = [...(e.dataTransfer?.files ?? [])].find((x) => /\.(dxf|dwg)$/i.test(x.name));
+    if (!f) return;
+    e.preventDefault();
+    void openDxf(f);
+  });
+}
+
+// STEP/STL per Ziehen und Ablegen auf die 3D-Fläche
+{
+  const host = $("ws3d");
+  host.addEventListener("dragover", (e) => { if ([...(e.dataTransfer?.items ?? [])].some((i) => i.kind === "file")) { e.preventDefault(); host.classList.add("dxf-drop"); } });
+  host.addEventListener("dragleave", () => host.classList.remove("dxf-drop"));
+  host.addEventListener("drop", (e) => {
+    host.classList.remove("dxf-drop");
+    const f = [...(e.dataTransfer?.files ?? [])].find((x) => /\.(step|stp|stl)$/i.test(x.name));
+    if (!f) return;
+    e.preventDefault();
+    void get3D().then((w) => w.openFile(f));
+  });
+}

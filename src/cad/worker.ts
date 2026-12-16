@@ -10,6 +10,7 @@ import { measureInfo, type MeasureEntity } from "./measure3d";
 import type { Poly, ViewLines } from "./views3d";
 import { buildModel, isValidSolid, setBuildOC } from "./build";
 import { checkMesh, writeSTL } from "./mesh";
+import { loadImport } from "./importBody";
 import type { BaseSpec } from "./base";
 import type { Model3D } from "./model3d";
 import { TEXT_FONT_URL } from "./textFont";
@@ -49,6 +50,7 @@ self.onmessage = async (ev: MessageEvent<WorkerRequest>) => {
     if (msg.type === "build") {
       // Schrift nur laden, wenn eine Skizze Text enthält (Datei liegt bei der Anwendung, kein Internet)
       if (msg.model.features.some((f) => (f.type === "sketch" || f.type === "base") && ((f as { shapes?: { kind: string }[] }).shapes ?? []).some((s) => s.kind === "text"))) await loadFont(TEXT_FONT_URL);
+      if (msg.spec.kind === "import") await loadImport(ocRef, msg.spec);
       const t0 = performance.now();
       const r = buildModel(msg.model, msg.spec, msg.builtin, msg.warnings, msg.missing);
       current = r.shape;

@@ -48,6 +48,8 @@ export type BaseSpec =
     }
   /** eigenständiges 3D-Teil: Grundkörper aus der Grundskizze des 3D-CAD (nichts aus 2D) */
   | { kind: "solid" }
+  /** fremdes 3D-Teil (STEP: Text, STL: Base64) als Grundkörper */
+  | { kind: "import"; name: string; format: "step" | "stl"; data: string }
   | { kind: "missing" };
 
 export type CornerSpec = { type: "chamfer" | "radius"; size: number } | null;
@@ -218,6 +220,15 @@ function discBase(p: Project): BaseResult {
 }
 
 /** Kurzbeschreibung des Grundkörpers für den Konstruktionsbaum. */
+/** kurzer Schlüssel für die Datei (Name, Länge, einfacher Hash) */
+export function importKey(name: string, data: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < data.length; i += Math.max(1, Math.floor(data.length / 20000))) h = Math.imul(h ^ data.charCodeAt(i), 16777619);
+  return `${name}|${data.length}|${(h >>> 0).toString(36)}`;
+}
+/** Art des Grundkörpers für Flächen/Ebenen: fremde Teile verhalten sich wie eigenständige 3D-Teile */
+export function kindOf(spec: BaseSpec): "plate" | "disc" | "shaft" | "solid" | "missing" { return spec.kind === "import" ? "solid" : spec.kind; }
+
 export function baseSummary(spec: BaseSpec): string {
   if (spec.kind === "plate") {
     const xs = spec.points.map((q) => q.x), ys = spec.points.map((q) => q.y);
@@ -226,6 +237,7 @@ export function baseSummary(spec: BaseSpec): string {
   if (spec.kind === "shaft") return `Welle L ${f(spec.length)} mm, größter Ø ${f(spec.maxR * 2)} mm`;
   if (spec.kind === "disc") return `Scheibe Ø ${f(spec.R * 2)} × ${f(spec.t)} mm, ${spec.holes.length} Bohrung(en)`;
   if (spec.kind === "solid") return "Grundskizze im 3D-CAD";
+  if (spec.kind === "import") return `${spec.format.toUpperCase()}-Datei „${spec.name}“`;
   return "Angaben fehlen";
 }
 export { threadNominal };
@@ -253,7 +265,7 @@ export function thicknessOf(p: Project): number | null {
 /** Wurde die 2D-Konstruktion seit der Übernahme geändert? */
 export function sourceOutdated(p: Project): boolean {
   const s = p.model3d?.source;
-  if (!s) return false;
+  if (!s || s.spec.kind === "import" || s.spec.kind === "solid") return false;
   const now = takeSource(p, s.at);
   return JSON.stringify([now.spec, now.thickness]) !== JSON.stringify([s.spec, s.thickness]);
 }

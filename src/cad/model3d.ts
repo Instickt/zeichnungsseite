@@ -57,7 +57,7 @@ interface FeatureBase {
 export interface BaseFeature extends FeatureBase {
   type: "base";
   /** Platte/Scheibe: Extrusion; Welle: Rotation um die Mittellinie; sketch = eigenständiges 3D-Teil aus der Grundskizze */
-  mode: "extrude" | "revolve" | "sketch";
+  mode: "extrude" | "revolve" | "sketch" | "import";
   /** nur mode "sketch": Elemente der Grundskizze (Ebene XY) und Höhe */
   shapes?: SketchShape[];
   height?: Expr;

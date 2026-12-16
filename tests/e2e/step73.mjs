@@ -227,6 +227,19 @@ R.check("Baugruppen-Datei enthält die STEP-Teile", JSON.parse(jsonTxt).parts.le
 const csvD = await dl("csv");
 R.check("Stückliste als CSV", /Pos;Menge;Benennung/.test((await import("node:fs")).readFileSync(await csvD.path(), "utf8")));
 
+const pdfD = await dl("pdf");
+const fs = await import("node:fs"), { execFileSync } = await import("node:child_process");
+const pdfPath = await pdfD.path(), pdfBuf = fs.readFileSync(pdfPath);
+R.check("PDF-Export: A3-Zeichnung", pdfBuf.subarray(0, 5).toString() === "%PDF-" && pdfBuf.length > 50000, String(pdfBuf.length));
+const pdfTxt = execFileSync("pdftotext", [pdfPath, "-"]).toString();
+const missing = ["Isometrie", "Vorderansicht", "Draufsicht", "Rechtsansicht", "Stückliste", "ISO 4762 – M8 × 35", "nicht maßstäblich"].filter((t) => !pdfTxt.includes(t));
+R.check("PDF enthält Ansichten, Stückliste und Schriftfeld", missing.length === 0, missing.join(", ") + " :: " + JSON.stringify(pdfTxt.match(/ISO 4762[^\n]*/g)));
+execFileSync("pdftoppm", ["-png", "-r", "60", "-singlefile", pdfPath, `${OUT}/16-pdf-zeichnung`]);
+const stlD = await dl("stl");
+const stlBuf = fs.readFileSync(await stlD.path());
+const nTri = stlBuf.readUInt32LE(80);
+R.check("STL-Export: binär, alle Teile als Netz", nTri > 1000 && stlBuf.length === 84 + nTri * 50, String(nTri));
+
 // Neu laden: Autospeicher stellt alles wieder her
 await page.waitForTimeout(700);
 await page.reload();

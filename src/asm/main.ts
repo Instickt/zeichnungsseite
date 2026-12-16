@@ -21,6 +21,7 @@ import { allowedTypes, angleBetween, freedoms, movingPartFor, refLabel, snapPose
 import { findJoints, placements, stdFaces, worldHoles, type Joint } from "./holes";
 import { DATA, KIND_INFO, LENGTHS, SIZES, classifyHole, stdKey, stdName, stdNorm, type Size, type StdKind, type StdSpec } from "./normteile";
 import type { PartGeom } from "./topo";
+import { writeSTL } from "../cad/mesh";
 import { QI, cross, fmt, len, sub, tdir, type Pose, type Q, type V3 } from "./vec";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -845,11 +846,105 @@ function download(name: string, data: Blob): void {
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
+/** Baugruppen-Zeichnung als PDF (A3 quer): vier Ansichten, Positionsnummern, Stückliste, Schriftfeld.
+ *  Ansichten sind Bilder in Parallelprojektion, ohne Maße und nicht maßstäblich. */
+async function assemblyPdf(): Promise<Blob> {
+  const { jsPDF } = await import("jspdf");
+  const pdf = new jsPDF({ orientation: "landscape", unit: "mm", format: "a3" });
+  const W = 420, H = 297, m = 10;
+  const rows = bomRows();
+  const keyOf = (p: AsmPart) => (p.std ? stdKey(p.std) : `${p.file ?? ""}|${p.geom}|${p.name}`);
+  const posOf = new Map<string, number>();
+  for (const p of doc.parts) { const r = rows.find((x) => x.name === (p.std ? KIND_INFO[p.std.kind].name : p.name) && x.norm === (p.std ? stdNorm(p.std) : (p.file ?? ""))); if (r && !posOf.has(keyOf(p))) posOf.set(keyOf(p), r.pos); }
+  pdf.setDrawColor(40); pdf.setLineWidth(0.5); pdf.rect(m, m, W - 2 * m, H - 2 * m);
+  // Ansichten 2 × 2 links
+  const vx = m + 4, vy = m + 4, vw = 272, vh = H - 2 * m - 8, cw = vw / 2, ch = vh / 2;
+  const views: { label: string; dir: V3; up: V3; balloons: boolean }[] = [
+    { label: "Isometrie", dir: [-1, -1.2, 0.9], up: [0, 0, 1], balloons: true },
+    { label: "Vorderansicht", dir: [0, -1, 0], up: [0, 0, 1], balloons: false },
+    { label: "Draufsicht", dir: [0, 0, 1], up: [0, 1, 0], balloons: false },
+    { label: "Rechtsansicht", dir: [1, 0, 0], up: [0, 0, 1], balloons: false },
+  ];
+  const px = 4; // Bildpunkte je mm
+  views.forEach((v, i) => {
+    const x = vx + (i % 2) * cw, y = vy + Math.floor(i / 2) * ch;
+    const iw = cw - 6, ih = ch - 12;
+    const snap = viewer.snapshot(v.dir, v.up, Math.round(iw * px), Math.round(ih * px));
+    pdf.addImage(snap.url, "PNG", x + 3, y + 8, iw, ih);
+    pdf.setFont("helvetica", "bold"); pdf.setFontSize(10); pdf.setTextColor(30); pdf.text(v.label, x + 3, y + 5);
+    pdf.setDrawColor(200); pdf.setLineWidth(0.2); pdf.rect(x + 1, y + 1, cw - 2, ch - 2);
+    if (!v.balloons) return;
+    // Positionsnummern: links und rechts in Spalten, nach Höhe sortiert, ohne Überlappung
+    const done = new Set<number>();
+    const ccx = x + 3 + iw / 2;
+    const marks: { pos: number; tx: number; ty: number }[] = [];
+    for (const p of doc.parts) {
+      if (p.hidden) continue;
+      const pos = posOf.get(keyOf(p)); if (!pos || done.has(pos)) continue;
+      const c = viewer.centerOf(p.id); if (!c) continue;
+      done.add(pos);
+      const s = snap.project(c);
+      marks.push({ pos, tx: x + 3 + s.x / px, ty: y + 8 + s.y / px });
+    }
+    pdf.setFont("helvetica", "bold"); pdf.setFontSize(8);
+    for (const left of [true, false]) {
+      const col = marks.filter((k) => (k.tx < ccx) === left).sort((p1, p2) => p1.ty - p2.ty);
+      const top = y + 14, bottom = y + ch - 6, gap = 8.5;
+      const ys = col.map((k) => Math.min(bottom, Math.max(top, k.ty)));
+      for (let k = 1; k < ys.length; k++) ys[k] = Math.max(ys[k], ys[k - 1] + gap);
+      const over = ys.length ? ys[ys.length - 1] - bottom : 0;
+      if (over > 0) for (let k = ys.length - 1; k >= 0; k--) ys[k] = Math.min(ys[k] - over, k < ys.length - 1 ? ys[k + 1] - gap : Infinity);
+      const bx = left ? x + 7 : x + cw - 7;
+      col.forEach((k, j) => {
+        const by = ys[j];
+        pdf.setDrawColor(30); pdf.setLineWidth(0.25); pdf.line(bx + (left ? 3.4 : -3.4), by, k.tx, k.ty); pdf.setFillColor(30, 30, 30); pdf.circle(k.tx, k.ty, 0.6, "F");
+        pdf.setFillColor(255, 255, 255); pdf.circle(bx, by, 3.4, "FD");
+        pdf.text(String(k.pos), bx, by + 1.1, { align: "center" });
+      });
+    }
+  });
+  // Stückliste rechts
+  const tx = vx + vw + 4, tw = W - m - 4 - tx; let ty = m + 4;
+  pdf.setFont("helvetica", "bold"); pdf.setFontSize(11); pdf.setTextColor(30); pdf.text("Stückliste", tx, ty + 4); ty += 8;
+  const cols = [10, 12, 58, tw - 80];
+  const head = ["Pos", "Menge", "Benennung", "Norm / Datei"];
+  const rowH = 6;
+  const drawRow = (cells: string[], bold: boolean) => {
+    pdf.setFont("helvetica", bold ? "bold" : "normal"); pdf.setFontSize(7.5);
+    let cx = tx; cells.forEach((t, k) => { pdf.setDrawColor(150); pdf.setLineWidth(0.2); pdf.rect(cx, ty, cols[k], rowH); const fit = pdf.splitTextToSize(t, cols[k] - 2)[0] ?? ""; pdf.text(fit, cx + 1, ty + 4); cx += cols[k]; });
+    ty += rowH;
+  };
+  drawRow(head, true);
+  const maxRows = Math.floor((H - m - 48 - ty) / rowH);
+  rows.slice(0, maxRows).forEach((r) => drawRow([String(r.pos), String(r.qty), r.name, r.norm], false));
+  if (rows.length > maxRows) { pdf.setFont("helvetica", "italic"); pdf.setFontSize(7); pdf.text(`… ${rows.length - maxRows} weitere Positionen – vollständig in der CSV-Stückliste`, tx, ty + 4); }
+  // Schriftfeld
+  const sy = H - m - 40, sw = tw;
+  pdf.setDrawColor(40); pdf.setLineWidth(0.4); pdf.rect(tx, sy, sw, 36);
+  pdf.setFont("helvetica", "bold"); pdf.setFontSize(12); pdf.text(doc.title || "Baugruppe", tx + 3, sy + 8);
+  pdf.setFont("helvetica", "normal"); pdf.setFontSize(8);
+  const nParts = doc.parts.filter((p) => !p.hidden).length;
+  pdf.text(`Baugruppe · ${nParts} Teile · ${rows.length} Positionen`, tx + 3, sy + 14);
+  pdf.text(`Stand ${new Date().toLocaleDateString("de-DE")}`, tx + 3, sy + 19);
+  pdf.text("Ansichten ohne Maße, nicht maßstäblich", tx + 3, sy + 24);
+  pdf.setTextColor(110); pdf.text("Erstellt mit bkbCAD X", tx + 3, sy + 32);
+  return pdf.output("blob");
+}
 async function exportAs(kind: string): Promise<void> {
   const base = fileName(doc.title);
   if (kind === "json") download(`${base}.baugruppe.json`, new Blob([serialize(doc)], { type: "application/json" }));
   else if (kind === "csv") download(`${base}-stueckliste.csv`, new Blob([bomCsv()], { type: "text/csv" }));
   else if (kind === "png") { const url = viewer.toPng(); const b = await (await fetch(url)).blob(); download(`${base}.png`, b); }
+  else if (kind === "stl") {
+    const m = viewer.worldTriangles();
+    if (!m.triangles.length) { toast("Keine sichtbaren Teile.", true); return; }
+    const data = writeSTL(m, { binary: true, scale: 1, name: doc.title || "Baugruppe" });
+    download(`${base}.stl`, new Blob([data as BlobPart], { type: "model/stl" }));
+  }
+  else if (kind === "pdf") {
+    if (!doc.parts.some((p) => !p.hidden)) { toast("Keine sichtbaren Teile.", true); return; }
+    await busy("PDF wird erstellt …", async () => download(`${base}.pdf`, await assemblyPdf()));
+  }
   else if (kind === "step") {
     const vis = doc.parts.filter((p) => !p.hidden);
     if (!vis.length) { toast("Keine sichtbaren Teile.", true); return; }

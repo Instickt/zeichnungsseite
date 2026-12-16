@@ -7,8 +7,8 @@
  */
 import { mouseHint } from "./mouseNav";
 import type { Editor } from "../editor";
-import type { Project } from "../model";
-import { baseFromProject, baseOf, baseSummary, thicknessOf, type BaseResult } from "./base";
+import { newId, type Project } from "../model";
+import { baseFromProject, baseOf, baseSummary, kindOf, thicknessOf, type BaseResult } from "./base";
 import { CadClient } from "./client";
 import {
   formatPlane, parsePlane, sketchFrame, sketchPlaneLabel, EDGE_SET_LABEL, FEATURE_LABEL, HOLE_FACE_LABEL, MATERIALS, SKETCH_FACE_LABEL, dependencies, emptySolidModel, evalExpr, faceFrame, makeEdgeRef, faceFromNormal, makeFeature, makeSketchShape,
@@ -26,7 +26,7 @@ import { DEFAULT_PART_COLOR, VIEW_LABEL, Viewer3D, type DisplayMode, type EdgeDa
 import { guidePanel } from "../guide";
 import { STEPS_3D } from "./help3d";
 import { loadBrand } from "../branding";
-import { views3dStore, viewsKey, wants3DViews, type Views3D } from "./views3d";
+import { views3dStore, specKey, viewsKey, wants3DViews, type Views3D } from "./views3d";
 import type { MeasureResult } from "./measure3d";
 
 export interface Ws3DEnv {
@@ -159,7 +159,7 @@ export class Workspace3D {
   private get model(): Model3D | null { return this.preview ?? this.env.editor.project.model3d ?? null; }
   /** zuletzt berechnete Geometrie (ohne Aussehen) */
   private builtKey = "";
-  private geomKey(): string { return `${this.preview ? "p" : "m"}|${viewsKey(this.env.editor.project)}|${JSON.stringify(this.model ? { ...this.model, look: undefined } : null)}`; }
+  private geomKey(): string { return `${this.preview ? "p" : "m"}|${viewsKey(this.env.editor.project)}|${JSON.stringify(this.model ? { ...this.model, look: undefined, source: this.model.source ? specKey(this.model.source.spec) : undefined } : null)}`; }
 
   /** 3D-Bereich öffnen; ohne Modell startet der Assistent. */
   open(): void {
@@ -242,6 +242,39 @@ export class Workspace3D {
   /** Für Tests und den Export: wartet, bis keine Berechnung mehr läuft. */
   async idle(): Promise<void> {
     while (this.building || this.timer !== 0 || this.again) await new Promise((r) => setTimeout(r, 50));
+  }
+
+  /* ---------------- Fremdes 3D-Teil öffnen (STEP/STL) ---------------- */
+
+  /** STEP- oder STL-Datei als Grundkörper öffnen. Danach lassen sich alle Schritte (Skizze, Bohrung, Fase …) anwenden. */
+  async openFile(file: File): Promise<void> {
+    const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+    const format = ext === "step" || ext === "stp" ? "step" : ext === "stl" ? "stl" : null;
+    if (!format) { this.env.toast("Bitte eine STEP- (.step, .stp) oder STL-Datei wählen.", "error"); return; }
+    const max = format === "step" ? 8 : 3.5;
+    if (file.size > max * 1024 * 1024) { this.env.toast(`Die Datei ist zu groß (über ${String(max).replace(".", ",")} MB). Bitte gröber oder als ${format === "stl" ? "STEP" : "einzelnes Teil"} exportieren.`, "error"); return; }
+    let data: string;
+    if (format === "step") {
+      data = await file.text();
+      if (!/ISO-10303-21/.test(data.slice(0, 2000))) { this.env.toast(`„${file.name}“ ist keine STEP-Datei.`, "error"); return; }
+    } else {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let bin = ""; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      data = btoa(bin);
+    }
+    const m: Model3D = {
+      source: { spec: { kind: "import", name: file.name, format, data }, warnings: [], missing: [], thickness: null, at: new Date().toISOString() },
+      features: [{ id: newId("f"), type: "base", name: file.name.replace(/\.(step|stp|stl)$/i, ""), mode: "import", direction: "up", angle: "360" }],
+      parameters: [],
+      material: { name: "", density: null },
+    };
+    this.preview = null;
+    this.selected = m.features[0].id;
+    this.sketchTool = null;
+    this.fitNext = true;
+    this.env.editor.commit(`${format.toUpperCase()} öffnen`, (p) => { p.model3d = m; });
+    await this.idle();
+    if (this.last?.mesh) this.env.toast(`„${file.name}“ geöffnet. Jetzt weiterbearbeiten: Fläche antippen → Skizze, Bohrung, Radius, Fase …`);
   }
 
   /* ---------------- Assistent „3D-Modell erstellen“ ---------------- */
@@ -482,7 +515,7 @@ export class Workspace3D {
     const f = this.effSketch(f0);
     let lv = 0;
     try { lv = f.level.trim() ? evalExpr(f.level, this.last?.paramValues ?? {}) : 0; } catch { /* Fehler zeigt der Baum */ }
-    return sketchFrame(f, lv, box, this.lastBase?.spec.kind ?? "missing", this.refPoint());
+    return sketchFrame(f, lv, box, (this.lastBase ? kindOf(this.lastBase.spec) : "missing"), this.refPoint());
   }
 
   /** Angetippte Fläche als Skizzenebene: jede ebene Fläche. Achsparallele werden zur Hauptfläche (wandert mit dem
@@ -505,7 +538,7 @@ export class Workspace3D {
       const [[x0, y0, z0], [x1, y1, z1]] = box, [px, py, pz] = pf.point;
       const lv = { top: pz - z1, bottom: z0 - pz, front: y0 - py, back: py - y1, left: x0 - px, right: px - x1 }[face];
       const level = String(Math.round(lv * 1000) / 1000).replace(".", ",");
-      const fr = faceFrame(face, lv, box, this.lastBase?.spec.kind ?? "missing", this.refPoint());
+      const fr = faceFrame(face, lv, box, (this.lastBase ? kindOf(this.lastBase.spec) : "missing"), this.refPoint());
       const d = [px - fr.origin[0], py - fr.origin[1], pz - fr.origin[2]];
       return { face, level: level === "-0" ? "0" : level, u: dot(d, fr.xDir), v: dot(d, fr.yDir) };
     }
@@ -1818,7 +1851,7 @@ export class Workspace3D {
   private summary(f: Feature3D): string {
     const v = (e: string) => { try { return fmt(evalExpr(e, this.last?.paramValues ?? {})); } catch { return e.trim() ? e : "?"; } };
     switch (f.type) {
-      case "base": return f.mode === "sketch" ? `Grundskizze · ${(f.shapes ?? []).length} El. · Höhe ${f.height ? v(f.height) : "fehlt"}` : this.lastBase ? `${f.mode === "revolve" ? "Rotation" : "Extrusion"} · ${baseSummary(this.lastBase.spec)}` : "";
+      case "base": return f.mode === "import" && this.lastBase ? baseSummary(this.lastBase.spec) : f.mode === "sketch" ? `Grundskizze · ${(f.shapes ?? []).length} El. · Höhe ${f.height ? v(f.height) : "fehlt"}` : this.lastBase ? `${f.mode === "revolve" ? "Rotation" : "Extrusion"} · ${baseSummary(this.lastBase.spec)}` : "";
       case "fillet": return `R ${v(f.radius)} · ${EDGE_SET_LABEL[f.edges]}`;
       case "chamfer": return `${v(f.size)} × 45° · ${EDGE_SET_LABEL[f.edges]}`;
       case "hole": return `Ø ${v(f.diameter)} · ${f.depthType === "through" ? "durch" : `tief ${v(f.depth)}`}${f.thread ? ` · ${f.thread}` : ""} · ${HOLE_FACE_LABEL[f.face ?? "top"]}`;
@@ -1917,6 +1950,9 @@ export class Workspace3D {
       inp.addEventListener("keydown", (e) => e.key === "Enter" && inp.dispatchEvent(new Event("change")));
       return field(`${label}${unit ? ` (${unit})` : ""}`, inp);
     };
+    const openBtn = h("button", { type: "button", id: "w3-open-file", text: "STEP/STL-Datei öffnen …" });
+    openBtn.addEventListener("click", () => document.getElementById("btn-3d-open")?.click());
+    out.push(h("div", { class: "w3-open-alt" }, h("span", { text: "Teil schon in einem anderen CAD-Programm gezeichnet?" }), openBtn));
     out.push(ex("height", "Höhe", base.height ?? "", (x, v) => (x.height = v)));
     const dir = h("select", { id: "w3-direction" });
     for (const [v, l] of [["up", "nach oben"], ["down", "nach unten"], ["symmetric", "symmetrisch zur Grundebene"]]) dir.append(new Option(l, v));
@@ -1959,7 +1995,12 @@ export class Workspace3D {
     const edgeOpts: [EdgeSet, string][] = (f.type === "fillet" || f.type === "chamfer") && f.edges === "picked" ? [["picked", `angetippte Kanten (${f.picked?.length ?? 0})`], ...baseOpts] : baseOpts;
     switch (f.type) {
       case "base":
-        if (f.mode === "sketch") {
+        if (f.mode === "import") {
+          const sp = this.lastBase?.spec;
+          out.push(h("p", { class: "help", id: "w3-import-info", text: sp?.kind === "import" ? `Grundkörper aus der ${sp.format.toUpperCase()}-Datei „${sp.name}“. Die Form selbst ist fest – alles Weitere geht wie gewohnt: Fläche antippen, dann Skizze, Bohrung, Tasche, Radius, Fase, Schale, Muster.${sp.format === "stl" ? " STL ist ein Dreiecksnetz: ebene Flächen sind ganze Flächen, Rundungen bleiben facettiert. Für runde Flächen besser STEP verwenden." : ""}` : "" }));
+          const w = this.last?.status.find((x) => x.id === f.id)?.warnings ?? [];
+          if (w.length) out.push(h("ul", { class: "w3-warn-list" }, ...w.map((t) => h("li", { text: t }))));
+        } else if (f.mode === "sketch") {
           out.push(h("p", { class: "help", text: "Grundform des 3D-Teils. Maße hier ändern – alle weiteren Schritte und die Zeichnung passen sich an." }));
           out.push(ex("height", "Höhe", f.height ?? "", (x, v) => (x.height = v)));
           out.push(sel("direction", "Richtung", f.direction, [["up", "nach oben"], ["down", "nach unten"], ["symmetric", "symmetrisch"]], (x, v) => (x.direction = v)));

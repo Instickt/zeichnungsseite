@@ -4,7 +4,7 @@
  * ob es noch zum aktuellen Projekt passt (sonst wird es nicht verwendet – nie veraltete Ansichten).
  */
 import type { Project } from "../model";
-import { baseOf, thicknessOf } from "./base";
+import { baseOf, importKey, thicknessOf } from "./base";
 import { sketchPlaneLabel, EDGE_SET_LABEL, HOLE_FACE_LABEL, evalExpr, evalParameters, type Box3, type Feature3D, type Model3D, type SketchShape } from "./model3d";
 
 /** Polylinie als flache Liste x0, y0, x1, y1, … (Ansichtskoordinaten in mm, y nach oben). */
@@ -34,7 +34,11 @@ export function sheetFrom3D(): boolean { return sheetSource === "3d"; }
 /** Schlüssel: Modell + Grundform. Ändert sich eines davon, gelten alte Ansichten nicht mehr. */
 export function viewsKey(p: Project): string {
   // Aussehen (Farben) ändert keine Geometrie: nicht neu rechnen
-  return JSON.stringify([p.model3d ? { ...p.model3d, look: undefined } : null, baseOf(p).spec, thicknessOf(p)]);
+  return JSON.stringify([p.model3d ? { ...p.model3d, look: undefined, source: undefined } : null, specKey(baseOf(p).spec), thicknessOf(p)]);
+}
+/** Grundform als Schlüssel; eingelesene Dateien nur über ihren Kurzschlüssel (nicht den ganzen Inhalt) */
+export function specKey(s: ReturnType<typeof baseOf>["spec"]): unknown {
+  return s.kind === "import" ? { kind: s.kind, format: s.format, key: importKey(s.name, s.data) } : s;
 }
 
 let current: Views3D | null = null;
