@@ -206,6 +206,7 @@ function syncViewer(): void {
   $("asm-empty").hidden = doc.parts.length > 0;
 }
 function updateMarks(): void {
+  updateGizmo();
   const m: Mark[] = [];
   const culprits = problems.filter((p) => p.role === "culprit").map((p) => doc.constraints.find((c) => c.id === p.id)).filter((c): c is Constraint => !!c);
   for (const c of culprits) m.push({ ref: c.a, color: "#ff5b4f" }, { ref: c.b, color: "#ff5b4f" });
@@ -339,16 +340,30 @@ viewer.onClick = (ref, part, ev) => {
       if (al.types.includes(pendingType)) { addConstraint(pendingType); return; }
     }
   } else if (part) { picks = []; selPart = part; selCon = null; }
-  else { picks = []; selPart = null; selCon = null; }
+  else { picks = []; selPart = null; selCon = null; if (viewer.dragMode !== "none") setDrag("none"); }
   updateMarks(); render();
 };
 viewer.canDrag = (id) => { const p = partById(id); return !!p && !p.fixed && explode === 0; };
 let dragBefore = "";
-let dragInfo: { part: string; grab: V3; q0: Q } | null = null;
-viewer.onDragStart = (id, grab) => { dragBefore = snap(); const p = partById(id)!; dragInfo = { part: id, grab, q0: p.pose.q }; };
+let dragInfo: { part: string; grab: V3; q0: Q; p0: V3 } | null = null;
+viewer.onDragStart = (id, grab) => { dragBefore = snap(); const p = partById(id)!; dragInfo = { part: id, grab, q0: p.pose.q, p0: [...p.pose.p] as V3 }; };
 viewer.onDrag = (id, target, dq) => {
   if (!dragInfo) return;
   const cons = doc.constraints.filter((c) => !c.suppressed && !failed.has(c.id));
+  if (viewer.dragMode === "axis") {
+    // auf Achse: reine Verschiebung (keine Drehung), Abhängigkeiten danach erfüllen
+    const q = new THREE.Quaternion(...dragInfo.q0);
+    const gw = new THREE.Vector3(...dragInfo.grab).applyQuaternion(q).add(new THREE.Vector3(...dragInfo.p0));
+    const pose: Pose = { p: [dragInfo.p0[0] + target[0] - gw.x, dragInfo.p0[1] + target[1] - gw.y, dragInfo.p0[2] + target[2] - gw.z], q: dragInfo.q0 };
+    const p = partById(id)!;
+    p.pose = pose;
+    if (cons.some((c) => c.a.part === id || c.b.part === id)) {
+      const r = solve(ctx(), cons, { maxIter: 25 });
+      for (const [pid, ps] of r.poses) { const pp = partById(pid); if (pp && !pp.fixed) { pp.pose = ps; viewer.setPose(pid, ps); } }
+    } else viewer.setPose(id, pose);
+    updateMarks();
+    return;
+  }
   const extra = dq ? { part: id, q: qmulT(dq, dragInfo.q0), w: 0.02 } : { part: id, grab: dragInfo.grab, target, w: 0.02 };
   const r1 = solve(ctx(), cons, { extra, maxIter: 25 });
   const r2 = cons.length ? solve(ctx(), cons, { start: r1.poses, maxIter: 25 }) : r1;
@@ -404,7 +419,10 @@ function renderTree(): void {
     eye.addEventListener("click", (e) => { e.stopPropagation(); change(() => { p.hidden = !p.hidden; }); });
     const badge = h("span", { class: `asm-dof ${dt.cls}`, text: dt.text });
     if (p.fixed) badge.prepend(icon("pin", 12));
-    li.append(sw, h("span", { class: "asm-pname", text: p.name }), badge, eye);
+    const rc = h("button", { type: "button", class: "asm-eye asm-recall-row", title: "Zurückholen: zum Nullpunkt holen und gerade ausrichten", "aria-label": `${p.name} zurückholen` });
+    rc.append(icon("recall", 14));
+    rc.addEventListener("click", (e) => { e.stopPropagation(); recallPart(p.id); });
+    li.append(sw, h("span", { class: "asm-pname", text: p.name }), badge, rc, eye);
     li.addEventListener("click", () => { selPart = p.id; selCon = null; picks = []; updateMarks(); render(); });
     return li;
   };
@@ -669,6 +687,9 @@ function partSection(p: AsmPart): HTMLElement {
   hide.addEventListener("click", () => change(() => { p.hidden = !p.hidden; }));
   const del = h("button", { type: "button", class: "danger", id: "asm-part-del", text: "Aus Baugruppe entfernen" });
   del.addEventListener("click", () => deletePart(p.id));
+  const rc = h("button", { type: "button", id: "asm-part-recall", class: "primary", text: "Zurückholen (zum Nullpunkt)" });
+  rc.addEventListener("click", () => recallPart(p.id));
+  s.append(h("div", { class: "asm-btns" }, rc), h("p", { class: "help", text: "Weit weggeflogen? „Zurückholen“ setzt das Teil an den Nullpunkt und richtet es gerade aus. Auch links in der Teileliste über das Fadenkreuz-Symbol." }));
   s.append(h("div", { class: "asm-btns" }, hide, del));
   s.append(h("p", { class: "help", text: "Form und Maße des Teils lassen sich hier nicht ändern – dafür das Teil im 3D-CAD bearbeiten und neu laden." }));
   return s;
@@ -1078,10 +1099,37 @@ $("asm-bom-csv").addEventListener("click", () => void exportAs("csv"));
 $("asm-export").addEventListener("click", () => ($("asm-export-dialog") as HTMLDialogElement).showModal());
 for (const b of document.querySelectorAll<HTMLButtonElement>("#asm-export-dialog [data-exp]")) b.addEventListener("click", () => { ($("asm-export-dialog") as HTMLDialogElement).close(); void exportAs(b.dataset.exp!); });
 for (const b of document.querySelectorAll<HTMLButtonElement>("[data-mate]")) b.addEventListener("click", () => setPending(pendingType === b.dataset.mate ? null : (b.dataset.mate as CType)));
+/** Verschieben/Drehen ist nur aktiv, solange es bewusst eingeschaltet ist (erneuter Klick, Esc oder Klick ins Leere beendet) */
+function setDrag(mode: "none" | "move" | "axis" | "rotate"): void {
+  viewer.dragMode = mode;
+  for (const x of document.querySelectorAll<HTMLButtonElement>("[data-drag]")) x.setAttribute("aria-pressed", String(x.dataset.drag === mode));
+  updateGizmo();
+  if (mode === "axis" && !selPart) toast("Auf Achse: Teil antippen – dann an einem Pfeil ziehen (X rot, Y grün, Z blau).");
+}
+function updateGizmo(): void {
+  const p = selPart ? partById(selPart) : null;
+  viewer.showGizmo(viewer.dragMode === "axis" && p && !p.fixed && !p.hidden ? p.id : null);
+}
 for (const b of document.querySelectorAll<HTMLButtonElement>("[data-drag]")) b.addEventListener("click", () => {
-  viewer.dragMode = b.dataset.drag as "move" | "rotate";
-  for (const x of document.querySelectorAll<HTMLButtonElement>("[data-drag]")) x.setAttribute("aria-pressed", String(x === b));
+  b.blur();
+  const m = b.dataset.drag as "move" | "axis" | "rotate";
+  setDrag(viewer.dragMode === m ? "none" : m);
 });
+/** Teil zum Nullpunkt zurückholen und gerade ausrichten (ecke des umgebenden Quaders auf 0/0/0) */
+function recallPart(id: string): void {
+  const p = partById(id);
+  if (!p) return;
+  const before = snap();
+  p.pose = { p: [0, 0, 0], q: [0, 0, 0, 1] };
+  viewer.setPose(id, p.pose);
+  const b = viewer.partBox(id);
+  if (b && !b.isEmpty()) { p.pose = { p: [-Math.round(b.min.x * 1000) / 1000, -Math.round(b.min.y * 1000) / 1000, -Math.round(b.min.z * 1000) / 1000], q: [0, 0, 0, 1] }; viewer.setPose(id, p.pose); }
+  pushUndo(before);
+  afterChange();
+  viewer.fit();
+  toast(`„${p.name}“ zum Nullpunkt geholt und gerade ausgerichtet.${doc.constraints.some((c) => !c.suppressed && (c.a.part === id || c.b.part === id)) ? " Abhängigkeiten ziehen es ggf. wieder an ihren Platz." : ""}`);
+}
+
 $("asm-explode").addEventListener("input", () => { explode = Number(($("asm-explode") as HTMLInputElement).value) / 100; viewer.setExplode(explode); });
 $("asm-fit").addEventListener("click", () => viewer.fit());
 $("asm-v-iso").addEventListener("click", () => viewer.fit([-1, -1.2, 0.9]));
@@ -1104,6 +1152,7 @@ window.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); void exportAs("json"); return; }
   if (e.key === "Escape" && measureOn) { setMeasureMode(false); return; }
   if (e.key.toLowerCase() === "m" && !e.ctrlKey && !e.metaKey && !e.altKey) { setMeasureMode(!measureOn); return; }
+  if (e.key === "Escape" && viewer.dragMode !== "none") { setDrag("none"); return; }
   if (e.key === "Escape") { picks = []; selCon = null; selPart = null; if (pendingType) setPending(null); updateMarks(); render(); return; }
   if (e.key === "Delete") { if (selCon) deleteConstraint(selCon); else if (selPart) deletePart(selPart); return; }
   if (e.key === "0") viewer.fit();
@@ -1119,7 +1168,7 @@ idbGet().then(async (s) => {
 /* ---------- Test-Zugang (nur Lesen und Bedienen wie per Maus) ---------- */
 (window as unknown as { __asm: unknown }).__asm = {
   get doc() { return doc; }, get picks() { return picks; }, get problems() { return problems; }, get failed() { return [...failed]; }, get dof() { return Object.fromEntries(dof); },
-  get collisions() { return collisions; }, get measureOn() { return measureOn; }, get mPicks() { return mPicks; }, measure: (refs: Ref[]) => measure(ctx(), refs), get undoDepth() { return undoStack.length; }, get busy() { return busyCount > 0 || client.busy; },
+  get collisions() { return collisions; }, get dragMode() { return viewer.dragMode; }, gizmoTip: (i: 0 | 1 | 2) => viewer.gizmoTip(i), recall: (id: string) => recallPart(id), get measureOn() { return measureOn; }, get mPicks() { return mPicks; }, measure: (refs: Ref[]) => measure(ctx(), refs), get undoDepth() { return undoStack.length; }, get busy() { return busyCount > 0 || client.busy; },
   geom: (k: string) => geoms.get(k), viewer, loadDemo, addConstraint, insertStd, openAuto, checkCollisions, exportAs, bomRows, bomCsv,
   pick: (ref: Ref) => viewer.onClick(ref, ref.part, new PointerEvent("pointerup")),
   clear: () => { picks = []; selPart = null; selCon = null; updateMarks(); render(); },

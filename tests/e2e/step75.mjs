@@ -45,6 +45,7 @@ await shot("01-bohrung-auf-bohrung-aussen");
 await page.evaluate(() => window.__asm.viewer.fit([0, -1, 0.15]));
 await page.waitForTimeout(200);
 const c0 = await page.evaluate(() => { const p = window.__asm.doc.parts[2]; const g = window.__asm.geom(p.geom); const c = tp(p.pose, [(g.bbox[0][0] + g.bbox[1][0]) / 2, (g.bbox[0][1] + g.bbox[1][1]) / 2, (g.bbox[0][2] + g.bbox[1][2]) / 2]); return window.__asm.viewer.screenOf(c); });
+if ((await page.evaluate(() => window.__asm.dragMode)) !== "move") await page.click('[data-drag="move"]'); // Verschieben bewusst einschalten
 await page.mouse.move(c0.x, c0.y);
 await page.mouse.down();
 for (let k = 1; k <= 12; k++) await page.mouse.move(c0.x + k, c0.y - k * 8);

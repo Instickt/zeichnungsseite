@@ -100,6 +100,8 @@ export const ICONS: Record<string, string> = {
   collide: '<rect x="3" y="7" width="10" height="10" rx="1"/><rect x="11" y="4" width="10" height="10" rx="1"/><path d="M11 7h2v7h-2z" fill="currentColor"/>',
   explode: '<rect x="9" y="9" width="6" height="6" rx="1"/><path d="M4 4l3 3M20 4l-3 3M4 20l3-3M20 20l-3-3"/><path d="M4 4h3M4 4v3M20 4h-3M20 4v3M4 20h3M4 20v-3M20 20h-3M20 20v-3"/>',
   move: '<path d="M12 3v18M3 12h18"/><path d="M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/>',
+  axis: '<path d="M6 18V5M6 18h13M6 18l-3.5 3.5"/><path d="M3.5 7.5L6 5l2.5 2.5M16.5 15.5L19 18l-2.5 2.5"/>',
+  recall: '<circle cx="12" cy="12" r="3"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/><path d="M19 5l-4.5 4.5M17 5h2v2"/>',
   rotate: '<path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v4h-4"/>',
   pin: '<path d="M9 3h6l-1 6 3 3H7l3-3z"/><path d="M12 12v9"/>',
   bom: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/><path d="M6 8h.5M6 12h.5M6 16h.5"/>',

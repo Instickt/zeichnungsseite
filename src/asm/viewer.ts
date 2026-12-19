@@ -59,7 +59,11 @@ export class AsmViewer {
   filter: Filter | null = null;
   /** zusätzliche Hervorhebung: ganze Teile (Auswahl, Kollision) */
   partTint = new Map<string, string>();
-  dragMode: "move" | "rotate" = "move";
+  /** Ziehen mit der linken Taste: aus (Standard), frei im Raum, entlang einer Achse (Pfeile) oder drehen */
+  dragMode: "none" | "move" | "axis" | "rotate" = "none";
+  /** Teil mit Achsen-Pfeilen (Verschieben auf Achse) */
+  private gizmo: THREE.Group | null = null;
+  private gizmoPart: string | null = null;
   canDrag: (part: string) => boolean = () => true;
   onHover: (ref: Ref | null) => void = () => {};
   onClick: (ref: Ref | null, part: string | null, ev: PointerEvent) => void = () => {};
@@ -67,7 +71,7 @@ export class AsmViewer {
   onDrag: (part: string, target: V3, dq: THREE.Quaternion | null) => void = () => {};
   onDragEnd: (part: string) => void = () => {};
   private needs = true;
-  private drag: { part: string; plane: THREE.Plane; start: { x: number; y: number }; moved: boolean; active: boolean; grabLocal: V3; ev: PointerEvent } | null = null;
+  private drag: { part: string; plane: THREE.Plane; start: { x: number; y: number }; moved: boolean; active: boolean; grabLocal: V3; ev: PointerEvent; axis?: { o: THREE.Vector3; d: THREE.Vector3; t0: number } } | null = null;
 
   constructor(private host: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: false });
@@ -213,6 +217,7 @@ export class AsmViewer {
     m.premultiply(new THREE.Matrix4().makeTranslation(p.offset.x, p.offset.y, p.offset.z));
     p.group.matrix.copy(m);
     p.group.matrixWorldNeedsUpdate = true;
+    if (this.gizmoPart === id) this.followGizmo();
     if (this.hoverRef?.part === id) this.setHover(this.hoverRef, true); // Vorschau mitnehmen, kein Rest an der alten Stelle
     this.request();
   }
@@ -412,7 +417,10 @@ export class AsmViewer {
       }
       if (d.active) {
         this.ray.setFromCamera(this.ndc(e), this.camera);
-        if (this.dragMode === "move") {
+        if (d.axis) {
+          const t = this.axisParam(d.axis.o, d.axis.d);
+          if (t !== null) { const w = d.axis.o.clone().addScaledVector(d.axis.d, Math.round(t - d.axis.t0)); this.onDrag(d.part, [w.x, w.y, w.z], null); }
+        } else if (this.dragMode === "move") {
           const t = new THREE.Vector3();
           if (this.ray.ray.intersectPlane(d.plane, t)) this.onDrag(d.part, [t.x, t.y, t.z], null);
         } else {
@@ -431,8 +439,26 @@ export class AsmViewer {
   }
   private pointerDown(e: PointerEvent): void {
     if (e.button !== 0) return;
+    // Achsen-Pfeil angefasst: Teil nur entlang dieser Achse ziehen
+    if (this.dragMode === "axis" && this.gizmo && this.gizmoPart && this.canDrag(this.gizmoPart)) {
+      this.ray.setFromCamera(this.ndc(e), this.camera);
+      const hit = this.ray.intersectObjects(this.gizmo.children, true)[0];
+      const ax = hit?.object.userData.axis as V3 | undefined;
+      if (ax) {
+        const p = this.parts.get(this.gizmoPart)!;
+        const o = this.gizmo.position.clone(), dvec = new THREE.Vector3(...ax);
+        const t0 = this.axisParam(o, dvec) ?? 0;
+        const inv = new THREE.Matrix4().fromArray(poseMatrix(p.pose)).invert();
+        const loc = o.clone().sub(p.offset).applyMatrix4(inv);
+        this.drag = { part: this.gizmoPart, plane: new THREE.Plane(), start: { x: e.clientX, y: e.clientY }, moved: false, active: false, grabLocal: [loc.x, loc.y, loc.z], ev: e, axis: { o, d: dvec, t0 } };
+        this.controls.enabled = false;
+        this.renderer.domElement.setPointerCapture(e.pointerId);
+        e.stopPropagation();
+        return;
+      }
+    }
     const pk = this.pick(e);
-    if (pk.part && pk.point && this.canDrag(pk.part)) {
+    if (this.dragMode !== "none" && this.dragMode !== "axis" && pk.part && pk.point && this.canDrag(pk.part)) {
       const p = this.parts.get(pk.part)!;
       const n = this.camera.getWorldDirection(new THREE.Vector3());
       const inv = new THREE.Matrix4().fromArray(poseMatrix(p.pose)).invert();
@@ -452,13 +478,68 @@ export class AsmViewer {
       const d = this.drag;
       this.drag = null;
       this.controls.enabled = true;
-      if (d.active) this.onDragEnd(d.part);
-      else { const pk = this.pick(e); this.onClick(pk.ref, pk.part, e); }
+      if (d.active) { this.onDragEnd(d.part); this.followGizmo(); }
+      else if (!d.axis) { const pk = this.pick(e); this.onClick(pk.ref, pk.part, e); }
       return;
     }
     if (this.downAt && Math.hypot(e.clientX - this.downAt.x, e.clientY - this.downAt.y) < 4) { const pk = this.pick(e); this.onClick(pk.ref, pk.part, e); }
     this.downAt = null;
   }
+  /** Lage auf der Achse (o + t·d), die dem Mausstrahl am nächsten liegt */
+  private axisParam(o: THREE.Vector3, d: THREE.Vector3): number | null {
+    const r = this.ray.ray, w0 = o.clone().sub(r.origin);
+    const b = d.dot(r.direction), dd = d.dot(w0), e = r.direction.dot(w0);
+    const den = 1 - b * b;
+    if (den < 1e-6) return null;
+    return (b * e - dd) / den;
+  }
+  /** Umgebender Quader eines Teils in Weltkoordinaten */
+  partBox(id: string): THREE.Box3 | null {
+    const p = this.parts.get(id);
+    return p ? new THREE.Box3().setFromObject(p.group) : null;
+  }
+  /** Achsen-Pfeile (X rot, Y grün, Z blau) an einem Teil zeigen oder ausblenden */
+  showGizmo(part: string | null): void {
+    if (this.gizmo) { this.scene.remove(this.gizmo); this.gizmo = null; }
+    this.gizmoPart = part;
+    const p = part ? this.parts.get(part) : null;
+    if (p) {
+      const box = new THREE.Box3().setFromObject(p.group);
+      const c = box.getCenter(new THREE.Vector3());
+      const L = Math.max(20, box.getSize(new THREE.Vector3()).length() * 0.6);
+      const g = new THREE.Group();
+      g.name = "asm-gizmo";
+      for (const [ax, col] of [[[1, 0, 0], 0xe53935], [[0, 1, 0], 0x43a047], [[0, 0, 1], 0x1e88e5]] as [V3, number][]) {
+        const m = new THREE.MeshBasicMaterial({ color: col, depthTest: false, transparent: true, opacity: 0.95 });
+        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(L * 0.025, L * 0.025, L, 10), m);
+        const tip = new THREE.Mesh(new THREE.ConeGeometry(L * 0.07, L * 0.2, 16), m);
+        shaft.position.y = L / 2; tip.position.y = L + L * 0.1;
+        // dicker, unsichtbarer Griff zum leichteren Anfassen
+        const grip = new THREE.Mesh(new THREE.CylinderGeometry(L * 0.09, L * 0.09, L * 1.2, 8), new THREE.MeshBasicMaterial({ visible: false }));
+        grip.position.y = L * 0.6;
+        const arm = new THREE.Group();
+        arm.add(shaft, tip, grip);
+        for (const o of [shaft, tip, grip]) { o.userData.axis = ax; o.renderOrder = 999; }
+        arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(...ax));
+        g.add(arm);
+      }
+      g.position.copy(c);
+      this.gizmo = g;
+      this.scene.add(g);
+    }
+    this.needs = true;
+  }
+  /** Pfeile dem Teil nachführen (nach dem Verschieben) */
+  private followGizmo(): void { if (this.gizmoPart) this.showGizmo(this.gizmoPart); }
+  /** Bildschirmposition der Pfeilspitze einer Achse (für Tests) */
+  gizmoTip(i: 0 | 1 | 2): { x: number; y: number } | null {
+    const arm = this.gizmo?.children[i] as THREE.Group | undefined;
+    const grip = arm?.children[2];
+    if (!grip) return null;
+    const w = grip.getWorldPosition(new THREE.Vector3());
+    return this.screenOf([w.x, w.y, w.z]);
+  }
+
   /** Ansicht für Zeichnung/PDF: parallele Projektion, heller Hintergrund, ohne Raster und Markierungen.
    *  `project` rechnet Weltpunkte in Bildpixel (für Positionsnummern). */
   snapshot(dir: V3, up: V3, w: number, h: number): { url: string; project: (p: V3) => { x: number; y: number } } {

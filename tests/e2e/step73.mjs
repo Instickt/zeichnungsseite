@@ -127,12 +127,14 @@ await idle();
 const nutId = await page.evaluate(() => window.__asm.doc.parts[3].id);
 const p0 = await page.evaluate(() => window.__asm.doc.parts[3].pose.p);
 s = await scr([p0[0] + 4, p0[1], p0[2] + 5.2]);
+if ((await page.evaluate(() => window.__asm.dragMode)) !== "move") await page.click('[data-drag="move"]'); // Verschieben bewusst einschalten
 await page.mouse.move(s.x, s.y); await page.mouse.down(); await page.mouse.move(s.x + 30, s.y + 10, { steps: 5 }); await page.mouse.move(s.x + 60, s.y + 20, { steps: 5 }); await page.mouse.up();
 const p1 = await page.evaluate(() => window.__asm.doc.parts[3].pose.p);
 R.check("Freies Teil lässt sich ziehen", Math.hypot(p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]) > 5, JSON.stringify([p0, p1]));
 // fixiertes Teil lässt sich nicht ziehen
 const pp = await page.evaluate(() => window.__asm.doc.parts[0].pose.p);
 s = await scr([130, 50, 12]);
+if ((await page.evaluate(() => window.__asm.dragMode)) !== "move") await page.click('[data-drag="move"]'); // Verschieben bewusst einschalten
 await page.mouse.move(s.x, s.y); await page.mouse.down(); await page.mouse.move(s.x + 40, s.y, { steps: 4 }); await page.mouse.up();
 R.check("Fixiertes Teil bleibt stehen", JSON.stringify(pp) === JSON.stringify(await page.evaluate(() => window.__asm.doc.parts[0].pose.p)));
 await page.evaluate((id) => window.__asm.selectPart(id), nutId);
@@ -140,6 +142,7 @@ await page.click("#asm-part-del");
 // bestimmtes Teil (Lasche) lässt sich nicht wegziehen
 const ls0 = await page.evaluate(() => window.__asm.doc.parts[2].pose.p);
 s = await scr([-4, 50, 60]);
+if ((await page.evaluate(() => window.__asm.dragMode)) !== "move") await page.click('[data-drag="move"]'); // Verschieben bewusst einschalten
 await page.mouse.move(s.x, s.y); await page.mouse.down(); await page.mouse.move(s.x + 50, s.y + 30, { steps: 5 }); await page.mouse.up();
 await idle();
 const ls1 = await page.evaluate(() => window.__asm.doc.parts[2].pose.p);

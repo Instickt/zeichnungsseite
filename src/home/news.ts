@@ -15,6 +15,16 @@ export interface NewsItem {
 
 export const NEWS: NewsItem[] = [
   {
+    date: "2026-12-19",
+    area: "Baugruppen",
+    title: "Teile gezielt verschieben – im Raum, auf einer Achse, zurückholen",
+    text: "Verschieben ist jetzt aus, bis du es einschaltest: „Im Raum“ zieht ein Teil frei, „Auf Achse“ zeigt drei Pfeile (X rot, Y grün, Z blau), an denen du das Teil genau in eine Richtung ziehst. Nochmal klicken, Esc oder ein Klick ins Leere schaltet es wieder aus. Ist ein Teil weit weggeflogen, holt „Zurückholen“ in der Teileliste es gerade ausgerichtet zum Nullpunkt.",
+    image: "./news/baugruppe-achse.webp",
+    imageAlt: "Baugruppe mit einem Teil, an dem drei farbige Pfeile zum Verschieben entlang X, Y und Z zu sehen sind",
+    href: "./baugruppe.html",
+    linkText: "Zu den Baugruppen",
+  },
+  {
     date: "2026-12-16",
     area: "3D-CAD",
     title: "Muster Schritt für Schritt – mit goldener Vorschau",
@@ -263,14 +273,14 @@ export const NEWS: NewsItem[] = [
 export interface HotfixItem { date: string; area: NewsItem["area"]; title: string; points: string[]; href: string; linkText: string }
 export const HOTFIX: HotfixItem = {
   date: "2026-12-19",
-  area: "2D-Zeichnung",
-  title: "Angebaute Konturen in der Zeichnung, 3D-Teil bleibt gespeichert",
+  area: "Baugruppen",
+  title: "Verschieben nur noch, wenn du es einschaltest",
   points: [
-    "Ein weiteres Rechteck oder eine Kontur, die an die Platte gezeichnet wird, gehört jetzt zum Teil",
-    "Zeichnung, Maße und 3D-Ansicht zeigen den gemeinsamen Umriss – auch wenn die Zeichnung vorher schon erstellt war",
-    "3D-CAD: Ein neu angelegtes Teil bleibt erhalten, wenn du zwischen den Bereichen wechselst oder die Seite neu lädst",
+    "Teile lassen sich erst verschieben, nachdem „Im Raum“ oder „Auf Achse“ angeklickt wurde",
+    "Nochmal klicken, Esc oder ein Klick ins Leere schaltet das Verschieben wieder aus",
+    "Neu: „Auf Achse“ mit Pfeilen für X, Y, Z und „Zurückholen“ für weggeflogene Teile",
   ],
-  href: "./zeichnen.html",
+  href: "./baugruppe.html",
   linkText: "Ausprobieren",
 };
 
