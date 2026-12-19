@@ -27,8 +27,8 @@ R.check("Status bleibt „Angaben fehlen“", t.includes("ANGABEN FEHLEN"));
 await page.locator("#sheet-preview").screenshot({ path: "test-results/step49-rechteck.png" });
 await page.click("#btn-sheet-close");
 
-// Beispiel 2: neue Zeichnung mit Kontur und Bohrung
-await page.evaluate(() => localStorage.clear());
+// Beispiel 2: neue Zeichnung mit Kontur und Bohrung (die Seite sichert beim Verlassen – danach leeren)
+await page.evaluate(() => { localStorage.clear(); window.addEventListener("pagehide", () => localStorage.clear()); });
 await page.reload();
 await page.waitForSelector("svg.drawing-svg");
 await tool("contour");
@@ -39,7 +39,7 @@ await dragMm(page, [30, 20], [35, 20]);
 await page.waitForTimeout(200);
 await openSheet();
 t = await sheetText();
-R.check("Kontur: Kantenmaße ≈100 und ≈60 übernommen", t.includes("≈100") && t.includes("≈60"));
+R.check("Kontur: Kantenmaße ≈100 und ≈60 übernommen", t.includes("≈100") && t.includes("≈60"), t.slice(0, 400));
 R.check("Bohrung: ≈Ø10 und Lagemaße ≈30 / ≈20", t.includes("≈Ø10") && t.includes("≈30") && t.includes("≈20"));
 await page.locator("#sheet-preview").screenshot({ path: "test-results/step49-kontur-bohrung.png" });
 await page.click("#btn-sheet-close");

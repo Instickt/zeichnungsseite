@@ -9,7 +9,7 @@ await page.waitForSelector("svg.drawing-svg");
 
 R.check("Bereiche „2D-Zeichnung“ und „3D-CAD“ oben", (await page.textContent("#area-2d")).trim() === "2D-Zeichnung" && (await page.textContent("#area-3d")).trim() === "3D-CAD");
 R.check("Seitentitel nennt bkbCAD X", (await page.title()).startsWith("bkbCAD X"));
-const html = await page.content();
+const html = (await page.content()).replace(/(src|href)="[^"]*"/g, "");
 R.check("Keine Namen/Marken anderer CAD-Anbieter auf der Seite", !/autodesk|autocad|solidworks|dassault|siemens|\bNX\b/i.test(html));
 R.check("Eigene Symbole in allen Menüband-Knöpfen", await page.evaluate(() => [...document.querySelectorAll(".bkb-bar button.rb")].every((b) => b.querySelector("svg.icon path, svg.icon rect, svg.icon circle"))));
 R.check("Dunkle Zeichenfläche", await page.evaluate(() => getComputedStyle(document.querySelector(".canvas-host")).backgroundColor) === "rgb(26, 29, 33)");

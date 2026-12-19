@@ -8,7 +8,7 @@
 import type { Point, Viewport } from "../viewport";
 import { makeDuct, makePipe, PIPE_KIND } from "./elements";
 import type { PlanEditor } from "./editor";
-import { newId, type Device, type DeviceMount, type FittingKind, type Pipe, type PipeKind, type PlanProject } from "./model";
+import { newId, type Device, type DeviceMount, type Duct, type FittingKind, type Pipe, type PipeKind, type PlanProject } from "./model";
 
 type Attrs = Record<string, string>;
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Attrs = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -166,29 +166,40 @@ export function setupMouseMenu(env: MouseMenuEnv) {
 
   /* ---------- Jede Leitung: was läuft mit? ---------- */
   function buildCompanions(id: string): void {
-    const e = env.editor.findElement(id) as Pipe | undefined;
-    if (!e) return hide();
+    const el = env.editor.findElement(id) as Pipe | Duct | undefined;
+    if (!el) return hide();
+    // Kabelkanal ohne Leitungen: fragen, welche Leitungen darin liegen
+    if (el.type === "duct") return buildDuctContents(el);
+    const e = el;
     const other = pairOf(e.kind);
     const have = existingCompanions(env.editor.project, id);
     const later = !!e.bundle;
     // Vorhandene Begleitleitungen sind angehakt und bleiben bedienbar: Haken weg = auf dem ganzen Strang entfernen
-    const cb = (cid: string, text: string, on: boolean, k: "second" | "duct" | "cond" | "elec") => {
+    const cb = (cid: string, text: string, on: boolean, k: CompKind) => {
       const c = h("input", { type: "checkbox", id: cid }) as HTMLInputElement;
       c.checked = have.has(k) || on;
       return { c, el: h("label", { class: "toggle" + (have.has(k) ? " pl-mm-have" : ""), title: have.has(k) ? "Ist schon da. Haken wegnehmen entfernt sie auf allen Ebenen dieses Strangs." : "" }, c, ` ${text}${have.has(k) ? " (vorhanden)" : ""}`) };
     };
-    const second = other ? cb("pl-mm-second", `${PIPE_KIND[other].label} gleich mitzeichnen`, !later, "second") : null;
-    const duct = cb("pl-mm-duct", "Läuft im Kabelkanal", false, "duct");
-    const cond = e.kind !== "kondensat" ? cb("pl-mm-cond", "Kondensatleitung läuft mit", false, "cond") : null;
-    const elec = e.kind !== "elektro" ? cb("pl-mm-elec", "Strom- und Kommunikationsleitung läuft mit", false, "elec") : null;
+    const offer = companionKinds(e.kind);
+    const rows: Partial<Record<CompKind, { c: HTMLInputElement; el: HTMLElement }>> = {};
+    for (const k of offer) {
+      if (k === "second") rows.second = cb("pl-mm-second", `${PIPE_KIND[other!].label} gleich mitzeichnen`, !later, "second");
+      else if (k === "refr") rows.refr = cb("pl-mm-refr", "Kältemittelleitungen laufen mit (Saug- und Flüssigkeitsleitung)", false, "refr");
+      else if (k === "duct") rows.duct = cb("pl-mm-duct", "Läuft im Kabelkanal", false, "duct");
+      else if (k === "cond") rows.cond = cb("pl-mm-cond", "Kondensatleitung läuft mit", false, "cond");
+      else rows.elec = cb("pl-mm-elec", "Strom- und Kommunikationsleitung läuft mit", false, "elec");
+    }
     const ok = h("button", { type: "button", id: "pl-mm-apply", class: "primary", text: "Übernehmen" });
     const no = h("button", { type: "button", id: "pl-mm-none", text: later ? "Abbrechen" : "Nur diese Leitung" });
     ok.addEventListener("click", () => {
-      const on = (x: { c: HTMLInputElement } | null, k: CompKind) => !!x && x.c.checked && !have.has(k);
-      const off = (x: { c: HTMLInputElement } | null, k: CompKind) => !!x && !x.c.checked && have.has(k);
-      const pick = { second: on(second, "second"), duct: on(duct, "duct"), cond: on(cond, "cond"), elec: on(elec, "elec") };
-      const drop = (["second", "duct", "cond", "elec"] as CompKind[]).filter((k) => off({ second, duct, cond, elec }[k], k));
-      const adds = pick.second || pick.duct || pick.cond || pick.elec;
+      const pick: Pick = { second: false, refr: false, duct: false, cond: false, elec: false };
+      const drop: CompKind[] = [];
+      for (const k of offer) {
+        const r = rows[k]!;
+        if (r.c.checked && !have.has(k)) pick[k] = true;
+        if (!r.c.checked && have.has(k)) drop.push(k);
+      }
+      const adds = offer.some((k) => pick[k]);
       if (!adds && !drop.length) { hide(); return; }
       const before = env.editor.page.elements.length;
       let removed = 0;
@@ -206,7 +217,37 @@ export function setupMouseMenu(env: MouseMenuEnv) {
       head("≡", later ? "Begleitleitungen ergänzen" : "Was läuft mit?"),
       h("div", { class: "pl-mm-body" },
         h("p", { class: "pl-mm-note pl-mm-for", text: `zur ${PIPE_KIND[e.kind].label}` }),
-        ...[second, duct, cond, elec].filter((x): x is NonNullable<typeof x> => !!x).map((x) => x.el),
+        ...offer.map((k) => rows[k]!.el),
+        h("div", { class: "pl-mm-row" }, ok, no),
+        h("p", { class: "pl-mm-note pl-mm-warn", id: "pl-mm-wall", text: WALL_HINT })));
+  }
+
+  /** Kabelkanal: Welche Leitungen liegen darin? */
+  function buildDuctContents(d: Duct): void {
+    const cb = (cid: string, text: string) => {
+      const c = h("input", { type: "checkbox", id: cid }) as HTMLInputElement;
+      return { c, el: h("label", { class: "toggle" }, c, ` ${text}`) };
+    };
+    const refr = cb("pl-mm-in-refr", "Kältemittelleitungen (Saug- und Flüssigkeitsleitung)");
+    const cond = cb("pl-mm-in-cond", "Kondensatleitung");
+    const elec = cb("pl-mm-in-elec", "Strom- und Kommunikationsleitung");
+    const ok = h("button", { type: "button", id: "pl-mm-apply", class: "primary", text: "Übernehmen" });
+    const no = h("button", { type: "button", id: "pl-mm-none", text: "Leerer Kanal" });
+    ok.addEventListener("click", () => {
+      const want = { refr: refr.c.checked, cond: cond.c.checked, elec: elec.c.checked };
+      if (!want.refr && !want.cond && !want.elec) { hide(); return; }
+      const before = env.editor.page.elements.length;
+      env.editor.commit("Leitungen in den Kabelkanal legen", (p) => fillDuct(p, d.id, want));
+      const n = env.editor.page.elements.length - before;
+      env.toast(`${n} ${n === 1 ? "Leitung" : "Leitungen"} in den Kabelkanal gelegt. Die Stückliste ist angepasst.`);
+      hide();
+    });
+    no.addEventListener("click", hide);
+    box.replaceChildren(
+      head("≡", "Was liegt im Kanal?"),
+      h("div", { class: "pl-mm-body" },
+        h("p", { class: "pl-mm-note pl-mm-for", text: "im Kabelkanal" }),
+        refr.el, cond.el, elec.el,
         h("div", { class: "pl-mm-row" }, ok, no),
         h("p", { class: "pl-mm-note pl-mm-warn", id: "pl-mm-wall", text: WALL_HINT })));
   }
@@ -349,7 +390,7 @@ export function setupMouseMenu(env: MouseMenuEnv) {
       // Begleitleitung (z. B. Strom oder Kabelkanal) angetippt: das Menü gilt für die Hauptleitung ihres Pakets
       const mid = mainOfBundle(env.editor.project, id) ?? id;
       const e = env.editor.findElement(mid);
-      if (!e || e.type !== "pipe") return;
+      if (!e || (e.type !== "pipe" && !(e.type === "duct" && e.medium === "kabel"))) return;
       showFixed("companions", mid, e.points[e.points.length - 1]);
       if (open) { pinned = true; box.classList.add("pl-mm-open"); }
     },
@@ -365,9 +406,25 @@ export function setupMouseMenu(env: MouseMenuEnv) {
 }
 
 /** Begleitleitungen auf derselben Bahn anlegen (eine Spur je Leitung, nur für die Darstellung nebeneinander). */
-type Pick = { second: boolean; duct: boolean; cond: boolean; elec: boolean };
+type Pick = Partial<Record<CompKind, boolean>>;
 type Line = Pipe | ReturnType<typeof makeDuct>;
-type CompKind = "second" | "duct" | "cond" | "elec";
+type CompKind = "second" | "refr" | "duct" | "cond" | "elec";
+
+const isRefr = (k: PipeKind) => k === "kaelte-saug" || k === "kaelte-fluessig";
+
+/**
+ * Welche Begleitleitungen werden zu einer Leitungsart abgefragt? Für die Klimamontage immer alle, die mitlaufen
+ * können: Kältemittel, Kondensat, Strom/Kommunikation und Kabelkanal – jeweils ohne die Leitung selbst.
+ */
+export function companionKinds(k: PipeKind): CompKind[] {
+  const out: CompKind[] = [];
+  if (pairOf(k)) out.push("second");
+  if (k === "kondensat" || k === "elektro") out.push("refr");
+  out.push("duct");
+  if (k !== "kondensat") out.push("cond");
+  if (k !== "elektro") out.push("elec");
+  return out;
+}
 
 /** Leitungen, die paarweise verlegt werden (Saug/Flüssigkeit, Vorlauf/Rücklauf); sonst null. */
 export function pairOf(k: PipeKind): PipeKind | null {
@@ -380,6 +437,7 @@ function compKindOf(x: Line, main: Pipe, other: PipeKind | null): CompKind | nul
   if (x.type === "duct") return x.medium === "kabel" ? "duct" : null;
   if (x.id === main.id) return null;
   if (other && x.kind === other) return "second";
+  if (isRefr(x.kind) && !isRefr(main.kind)) return "refr";
   if (x.kind === "kondensat") return "cond";
   if (x.kind === "elektro") return "elec";
   return null;
@@ -446,6 +504,7 @@ export function addCompanions(p: PlanProject, id: string, other: PipeKind | null
   const want = (Object.keys(pick) as CompKind[]).filter((k) => pick[k]);
   /** Begleitleitung je Teilstrecke und Art (vorhanden oder neu) */
   const comp = new Map<string, Map<CompKind, Line>>();
+  const compAll = new Map<string, Map<CompKind, Line[]>>();
   const done = new Set<string>();
   const order: Pipe[] = [];
   // erst die Teilstrecken, auf die sich andere beziehen
@@ -460,27 +519,61 @@ export function addCompanions(p: PlanProject, id: string, other: PipeKind | null
     e.lane = 0;
     const have = new Map<CompKind, Line>();
     for (const x of lines) if (x.bundle === bundle) { const k = compKindOf(x, e, other); if (k && !have.has(k)) have.set(k, x); }
-    const hasSecond = have.has("second") || want.includes("second");
     const base = { level: e.level, bundle };
     const pts = () => e.points.map((q) => ({ ...q }));
+    // Spuren nebeneinander: Strom links (-1), alles andere rechts der Hauptleitung der Reihe nach
+    let lane = Math.max(0, ...lines.filter((x) => x.bundle === bundle && x.type === "pipe").map((x) => x.lane ?? 0));
+    const nextLane = () => ++lane;
     const add: Line[] = [];
-    for (const k of want) {
+    const extra = new Map<CompKind, Line[]>();
+    for (const k of (["second", "refr", "cond", "elec", "duct"] as CompKind[]).filter((k) => want.includes(k))) {
       if (have.has(k)) continue;
-      let x: Line;
-      if (k === "duct") { const d = makeDuct(pts(), "kabel", "rect"); d.basis = "outer"; Object.assign(d, base, { lane: 0 }); x = d; }
-      else if (k === "second") { if (!other) continue; const q = makePipe(pts(), other); q.deviceId = e.deviceId ?? null; q.endDeviceId = e.endDeviceId ?? null; Object.assign(q, base, { lane: 1 }); x = q; }
-      else if (k === "cond") { const q = makePipe(pts(), "kondensat"); Object.assign(q, base, { lane: hasSecond ? 2 : 1 }); x = q; }
-      else { const q = makePipe(pts(), "elektro"); Object.assign(q, base, { lane: -1 }); x = q; }
-      if (!x.level) delete x.level;
+      let xs: Line[];
+      if (k === "duct") { const d = makeDuct(pts(), "kabel", "rect"); d.basis = "outer"; Object.assign(d, base, { lane: 0 }); xs = [d]; }
+      else if (k === "second") { if (!other) continue; const q = makePipe(pts(), other); q.deviceId = e.deviceId ?? null; q.endDeviceId = e.endDeviceId ?? null; Object.assign(q, base, { lane: nextLane() }); xs = [q]; }
+      else if (k === "refr") {
+        xs = (["kaelte-saug", "kaelte-fluessig"] as PipeKind[]).map((kk) => { const q = makePipe(pts(), kk); q.deviceId = e.deviceId ?? null; q.endDeviceId = e.endDeviceId ?? null; Object.assign(q, base, { lane: nextLane() }); return q; });
+      }
+      else if (k === "cond") { const q = makePipe(pts(), "kondensat"); Object.assign(q, base, { lane: nextLane() }); xs = [q]; }
+      else { const q = makePipe(pts(), "elektro"); Object.assign(q, base, { lane: -1 }); xs = [q]; }
       // Fortsetzung: an die gleiche Begleitleitung der vorigen Teilstrecke anhängen
-      if (e.join) { const prev = comp.get(e.join.id)?.get(k); if (prev) x.join = { id: prev.id, atStart: e.join.atStart }; }
-      have.set(k, x);
-      add.push(x);
+      const prevs = e.join ? comp.get(e.join.id)?.get(k) : undefined;
+      const prevList = e.join ? compAll.get(e.join.id)?.get(k) ?? (prevs ? [prevs] : []) : [];
+      xs.forEach((x, i) => {
+        if (!x.level) delete x.level;
+        const prev = prevList.find((y) => y.type === x.type && (y.type !== "pipe" || x.type !== "pipe" || y.kind === x.kind)) ?? (i === 0 ? prevs : undefined);
+        if (prev && e.join) x.join = { id: prev.id, atStart: e.join.atStart };
+      });
+      have.set(k, xs[0]);
+      extra.set(k, xs);
+      add.push(...xs);
     }
+    compAll.set(e.id, extra);
     comp.set(e.id, have);
     // Kabelkanal liegt unter den Rohren
     const i = pg.elements.indexOf(e);
     pg.elements.splice(i, 0, ...add.filter((x) => x.type === "duct"));
     pg.elements.push(...add.filter((x) => x.type === "pipe"));
   }
+}
+
+/**
+ * Leitungen in einen leeren Kabelkanal legen: die erste gewählte Leitung wird Hauptleitung des Pakets, der Kanal
+ * gehört dazu, die übrigen laufen als Begleitleitungen mit.
+ */
+export function fillDuct(p: PlanProject, ductId: string, want: { refr: boolean; cond: boolean; elec: boolean }): void {
+  const pg = p.pages.find((x) => x.id === p.activePageId)!;
+  const d = pg.elements.find((x) => x.id === ductId);
+  if (!d || d.type !== "duct" || d.medium !== "kabel" || d.bundle) return;
+  const mainKind: PipeKind | null = want.refr ? "kaelte-saug" : want.cond ? "kondensat" : want.elec ? "elektro" : null;
+  if (!mainKind) return;
+  const bundle = newId("b");
+  const main = makePipe(d.points.map((q) => ({ ...q })), mainKind);
+  Object.assign(main, { bundle, lane: 0 });
+  if (d.level) main.level = d.level;
+  d.bundle = bundle;
+  d.lane = 0;
+  pg.elements.push(main);
+  const pick: Pick = { second: mainKind === "kaelte-saug", refr: false, duct: false, cond: want.cond && mainKind !== "kondensat", elec: want.elec && mainKind !== "elektro" };
+  addCompanions(p, main.id, pairOf(mainKind), pick);
 }

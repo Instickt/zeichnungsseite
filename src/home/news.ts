@@ -273,14 +273,14 @@ export const NEWS: NewsItem[] = [
 export interface HotfixItem { date: string; area: NewsItem["area"]; title: string; points: string[]; href: string; linkText: string }
 export const HOTFIX: HotfixItem = {
   date: "2026-12-19",
-  area: "Baugruppen",
-  title: "Verschieben nur noch, wenn du es einschaltest",
+  area: "Leitungsplanung",
+  title: "„Was läuft mit?“ fragt jetzt alle Begleiter ab",
   points: [
-    "Teile lassen sich erst verschieben, nachdem „Im Raum“ oder „Auf Achse“ angeklickt wurde",
-    "Nochmal klicken, Esc oder ein Klick ins Leere schaltet das Verschieben wieder aus",
-    "Neu: „Auf Achse“ mit Pfeilen für X, Y, Z und „Zurückholen“ für weggeflogene Teile",
+    "Kondensatleitung: fragt nach Kältemittelleitungen, Kabelkanal und Strom",
+    "Strom- und Kommunikationsleitung: fragt nach Kältemittel, Kondensat und Kabelkanal",
+    "Kabelkanal: fragt nach dem Zeichnen, welche Leitungen darin liegen",
   ],
-  href: "./baugruppe.html",
+  href: "./planung.html",
   linkText: "Ausprobieren",
 };
 

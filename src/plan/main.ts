@@ -730,6 +730,8 @@ function afterLineCreated(e: Line, joined: boolean): void {
   }
   // bei jeder Leitung fragen, was mitläuft (gleich aufgeklappt, damit man es nicht übersieht)
   if (e.type === "pipe" && !e.bundle) mouseMenu.companions(e.id, true);
+  // Kabelkanal: fragen, welche Leitungen darin liegen
+  else if (e.type === "duct" && e.medium === "kabel" && !e.bundle) mouseMenu.companions(e.id, true);
 }
 function afterDevicePlaced(e: Device): void {
   // gleich nach dem Setzen fragen: Wie soll es stehen (Drehung), welche Größe, welche Konsole
@@ -857,8 +859,8 @@ function updateFloats(): void {
       const ext = h("button", { type: "button", id: "pl-fe-ext", class: "primary", text: "Erweitern", title: "Leitung am näheren Ende weiterzeichnen" });
       ext.addEventListener("click", () => extendSelected());
       floatEdit.append(ext);
-      if (e.type === "pipe" || e.bundle) {
-        const comp = h("button", { type: "button", id: "pl-fe-comp", class: "pl-fe-comp", text: "Was läuft mit?", title: "Begleitleitungen (Kabelkanal, Kondensat, Strom, zweite Leitung) ergänzen oder entfernen" });
+      if (e.type === "pipe" || e.bundle || (e.type === "duct" && e.medium === "kabel")) {
+        const comp = h("button", { type: "button", id: "pl-fe-comp", class: "pl-fe-comp", text: e.type === "duct" && !e.bundle ? "Was liegt im Kanal?" : "Was läuft mit?", title: "Begleitleitungen (Kältemittel, Kabelkanal, Kondensat, Strom, zweite Leitung) ergänzen oder entfernen" });
         comp.addEventListener("click", () => mouseMenu.companions(e.id, true));
         floatEdit.append(comp);
       }
