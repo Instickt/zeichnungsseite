@@ -11,7 +11,7 @@ import "./asm.css";
 import * as THREE from "three";
 import { applyIcons, icon } from "../icons";
 import { setupCommandSearch, setupRibbon } from "../ribbon";
-import { guidePanel } from "../guide";
+import { guidePanel, resetHelp } from "../guide";
 import { mouseHint } from "../cad/mouseNav";
 import { AsmViewer, type Mark } from "./viewer";
 import { AsmClient } from "./client";
@@ -1060,6 +1060,7 @@ $("asm-new").addEventListener("click", () => {
   if (doc.parts.length && !confirmInline()) return;
   const before = snap();
   doc = { ...emptyDoc(), files: {} }; pushUndo(before);
+  resetHelp();
   picks = []; selPart = null; selCon = null; collisions = null;
   afterChange();
   toast("Neue Baugruppe. (Rückgängig holt die alte zurück.)");

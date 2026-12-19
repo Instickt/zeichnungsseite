@@ -1,3 +1,4 @@
+import { resetHelp } from "./guide";
 import "./style.css";
 import { dims2dHooks } from "./dims2d";
 import "./bkb.css";
@@ -546,6 +547,7 @@ $("btn-new-no").addEventListener("click", () => confirmNew.close());
 $("btn-new-save").addEventListener("click", () => saveFile());
 $("btn-new-yes").addEventListener("click", () => {
   confirmNew.close();
+  resetHelp();
   editor.load(emptyProject());
   clearAutosave();
   savedSnapshot = serializeProject(editor.project);
@@ -655,7 +657,7 @@ for (const [sel, cmd] of [...[...document.querySelectorAll<HTMLButtonElement>("[
   ...(["new", "import", "body", "measure", "selall", "color", "sheet", "export"] as const).map((k) => [document.getElementById(`btn-3d-${k}`), k] as const)]) {
   sel?.addEventListener("click", () => { void get3D().then((w) => w.showCommandHelp(cmd)); });
 }
-$("btn-3d-new").addEventListener("click", () => { if (editor.project.model3d) editor.commit("Neues 3D-Teil", (p) => { delete p.model3d; }); });
+$("btn-3d-new").addEventListener("click", () => { resetHelp(); if (editor.project.model3d) editor.commit("Neues 3D-Teil", (p) => { delete p.model3d; }); });
 {
   const inp = $<HTMLInputElement>("w3-file-open");
   $("btn-3d-import").addEventListener("click", () => inp.click());

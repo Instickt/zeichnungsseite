@@ -3,6 +3,7 @@
  * Schritt 1/2: Bereiche, Projektdaten, Blätter, Hallenplan/Foto als Hintergrund,
  * Maßstab über bekanntes Maß oder Planmaßstab (PDF), Messen, Raster, Rückgängig.
  */
+import { resetHelp } from "../guide";
 import "../style.css";
 import "./plan.css";
 import "../bkb.css";
@@ -2054,6 +2055,7 @@ const dlgNew = $<HTMLDialogElement>("pl-confirm-new");
 $("pl-new").addEventListener("click", () => dlgNew.showModal());
 dlgNew.addEventListener("close", () => {
   if (dlgNew.returnValue !== "ok") return;
+  resetHelp();
   const p = emptyPlanProject();
   editor.load(p, {});
   fitAll();

@@ -31,6 +31,42 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Attrs = {}, ...
   return el;
 }
 
+/* ---------- Hilfe an/aus (orangener Schalter oben rechts in „Schritt für Schritt“) ---------- */
+// Gilt für alle Bereiche (bleibt beim Wechsel zwischen den Bereichen), springt beim Neuladen der Seite und bei einem
+// neuen Teil wieder auf „an“.
+const K_HELP = "bkbcadx-hilfe-aus";
+function readHelpOn(): boolean {
+  try {
+    const nav = performance.getEntriesByType?.("navigation")[0] as PerformanceNavigationTiming | undefined;
+    if (nav?.type === "reload") sessionStorage.removeItem(K_HELP);
+    return sessionStorage.getItem(K_HELP) !== "1";
+  } catch { return true; }
+}
+const switches = new Set<HTMLInputElement>();
+let helpIsOn = typeof window === "undefined" ? true : readHelpOn();
+function applyHelp(): void {
+  if (typeof document === "undefined") return;
+  document.documentElement.classList.toggle("help-off", !helpIsOn);
+  for (const c of switches) c.checked = helpIsOn;
+}
+applyHelp();
+export const helpOn = (): boolean => helpIsOn;
+export function setHelpOn(on: boolean): void {
+  helpIsOn = on;
+  try { if (on) sessionStorage.removeItem(K_HELP); else sessionStorage.setItem(K_HELP, "1"); } catch { /* ohne Speicher nur für diese Seite */ }
+  applyHelp();
+}
+/** Neues Teil: Hilfe wieder einschalten. */
+export const resetHelp = (): void => setHelpOn(true);
+/** Kleiner orangener Schiebeschalter: Hilfe-Bilder und Beschreibungen an/aus. */
+export function helpSwitch(id: string): HTMLElement {
+  const c = h("input", { type: "checkbox", role: "switch", id, "aria-label": "Hilfe-Bilder und Beschreibungen anzeigen" }) as HTMLInputElement;
+  c.checked = helpIsOn;
+  switches.add(c);
+  c.addEventListener("change", () => setHelpOn(c.checked));
+  return h("label", { class: "help-switch", title: "Hilfe-Bilder und Beschreibungen an/aus (beim Neuladen oder einem neuen Teil wieder an)" }, c, h("span", { class: "help-switch-track", "aria-hidden": "true" }), h("span", { class: "help-switch-label", text: "Hilfe" }));
+}
+
 export interface GuideOptions {
   /** id des Abschnitts (z. B. "pl-level-guide") */
   id: string;
@@ -52,7 +88,7 @@ export function guidePanel(o: GuideOptions): HTMLElement {
   const det = h("section", { class: "panel-section pl-guide", id: o.id });
   const toggle = h("button", { type: "button", class: "pl-guide-toggle", id: o.toggleId ?? `${o.id}-toggle`, "aria-expanded": String(o.open), text: o.open ? "einklappen" : "aufklappen" });
   toggle.addEventListener("click", o.onToggle);
-  det.append(h("div", { class: "pl-guide-head" }, h("h2", { text: o.title ?? "Schritt für Schritt" }), toggle));
+  det.append(h("div", { class: "pl-guide-head" }, h("h2", { text: o.title ?? "Schritt für Schritt" }), h("div", { class: "pl-guide-tools" }, helpSwitch(`${o.id}-help`), toggle)));
   if (!o.open) {
     // eingeklappt: wenigstens den aktuellen Schritt nennen
     const st = o.steps[idx];

@@ -683,3 +683,18 @@ body.bkb .w3-cmdhelp { border: 2px solid #ff9f1c; border-radius: 8px; background
 body.bkb .w3-cmdhelp-head { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; }
 body.bkb .w3-cmdhelp-head h2 { color: #ffb066; margin: 0; }
 body.bkb .w3-cmdhelp-x { min-height: 0; width: 24px; height: 24px; padding: 0; border: 0; background: transparent; color: #9aa3ae; font-size: 1rem; }
+
+/* ---------- Hilfe an/aus: kleiner orangener Schiebeschalter (Wunsch 18.12.2026) ---------- */
+.pl-guide-tools { display: inline-flex; align-items: center; gap: 0.45rem; }
+.help-switch { display: inline-flex; align-items: center; gap: 0.3rem; cursor: pointer; font-size: 0.72rem; color: #b8c0ca; user-select: none; min-height: 0; margin: 0; padding: 0; }
+.help-switch input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; pointer-events: none; }
+.help-switch-track { position: relative; width: 28px; height: 16px; border-radius: 8px; background: #4a525c; transition: background 0.15s; flex: none; }
+.help-switch-track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
+.help-switch input:checked + .help-switch-track { background: #f57c00; }
+.help-switch input:checked + .help-switch-track::after { transform: translateX(12px); }
+.help-switch input:focus-visible + .help-switch-track { outline: 2px solid #ffb74d; outline-offset: 2px; }
+html.help-off .pl-guide .pl-guide-steps,
+html.help-off .pl-guide .pl-guide-now,
+html.help-off .pl-guide .pl-guide-toggle,
+html.help-off .w3-cmdhelp { display: none !important; }
+html.help-off .pl-guide::after { content: "Hilfe ausgeblendet – mit dem Schalter wieder einblenden."; display: block; margin-top: 0.3rem; font-size: 0.75rem; color: #8b949e; }
