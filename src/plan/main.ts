@@ -502,7 +502,7 @@ class FittingTool implements PlanTool {
   overlay(): void {}
 }
 class DeviceTool implements PlanTool {
-  hint = "Gerät in der Seitenleiste wählen und an die Einbaustelle tippen. Gleich danach fragt ein Menü am Gerät: drehen (90° oder Winkel), Breite und Tiefe, Konsole. Später wieder per Doppelklick aufs Gerät.";
+  hint = "Gerät in der Übersicht (oder rechts in der Leiste) wählen und an die Einbaustelle tippen. Gleich danach fragt ein Menü am Gerät: drehen (90° oder Winkel), Breite und Tiefe, Konsole. Später wieder per Doppelklick aufs Gerät.";
   onDown(): void {}
   onMove(): void {}
   onUp(w: Point): void {
