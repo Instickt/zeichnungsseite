@@ -87,7 +87,7 @@
             <button type="button" class="rb" data-ptool="duct" data-icon="duct" title="Luftkanal zeichnen (K)">Kanal</button>
             <button type="button" class="rb" data-ptool="cable" data-icon="cable" title="Kabelkanal zeichnen (Verlauf, Breite und Höhe einstellbar)">Kabelkanal</button>
             <button type="button" class="rb" data-ptool="fitting" data-icon="fitting" title="Formteil setzen">Formteil</button>
-            <button type="button" class="rb" data-ptool="device" data-icon="device" title="Gerät setzen (G)">Gerät</button>
+            <button type="button" class="rb" data-ptool="device" data-icon="device" id="pl-devices" title="Geräte: Übersicht aller Gerätearten, dann im Plan setzen (G)">Geräte</button>
             <button type="button" class="rb" data-ptool="note" data-icon="note" title="Hinweis mit Pfeil setzen (H)">Hinweis</button>
           </div>
           <span class="bkb-label">Zeichnen</span>
@@ -98,6 +98,12 @@
             <button type="button" class="rb" data-ptool="calibrate" data-icon="scale" title="Maßstab über ein bekanntes Maß festlegen">Maßstab</button>
           </div>
           <span class="bkb-label">Messen</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="start" role="group" aria-label="Prüfen">
+          <div class="group">
+            <button type="button" class="rb" id="pl-connect" data-icon="connect" aria-pressed="false" title="Verbinden: Geräte ohne Leitung und offene Leitungsenden zeigen">Verbinden</button>
+          </div>
+          <span class="bkb-label">Prüfen</span>
         </div>
         <div class="bkb-group" data-ribbon-panel="start" role="group" aria-label="Bearbeiten">
           <div class="group">

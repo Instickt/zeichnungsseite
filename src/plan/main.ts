@@ -32,9 +32,11 @@ import { setupExportDialog } from "./exportView";
 import { setupAssemblyDialog } from "./assemblyView";
 import { NEEDS_SCALE, buildScaleGuide } from "./scaleGuide";
 import { ASSISTANT_DISCLAIMER, assistantFindings, nextStep, type Finding, type FindingLevel } from "./assistant";
-import { deviceScreenSize, drawElement, drawHandles, fittingScale, type DrawCtx } from "./draw";
+import { deviceGlyph, deviceScreenSize, drawElement, drawHandles, fittingScale, type DrawCtx } from "./draw";
 import { activeLevel, freePorts, portMarker, groundLevel, hasLevels, levelBackground, levelById, levelsOf, looseEnds, onLevel, sameLineKind, type FreePort, type Line, type LooseEnd } from "./levels";
 import { drawFittingPorts, drawLevelMarks } from "./levelDraw";
+import { connectMessage, connectReport } from "./connect";
+import { CMD_HELP_PLAN } from "./cmdHelp";
 import { setupLevelsUi } from "./levelsUi";
 import { setupMouseMenu } from "./mouseMenu";
 
@@ -807,6 +809,7 @@ function setTool(t: ToolId): void {
   tools[currentTool].onCancel();
   const cur = tools[currentTool];
   if (cur instanceof PolylineTool && t !== currentTool) cur.finish();
+  if (t !== "device") closeDevList();
   currentTool = t;
   canvas.tool = tools[t];
   for (const b of document.querySelectorAll<HTMLButtonElement>("[data-ptool]")) b.setAttribute("aria-pressed", String(b.dataset.ptool === t));
@@ -1028,6 +1031,7 @@ function render(): void {
   }
   if (hasLevels(page)) drawLevelMarks(g, page, lvl.id, vp, { highlight: currentTool === "select" || currentTool === "pipe" || currentTool === "duct" || currentTool === "cable" });
   if (currentTool === "select" || currentTool === "duct") drawFittingPorts(g, page, lvl.id, vp);
+  drawConnectMarks(g);
   const selEl = editor.findElement(editor.selection);
   if (selEl && selEl.type !== "measure") drawHandles(g, vp, handlesOf(selEl));
   if (pendingCalibration) {
@@ -1251,7 +1255,7 @@ function renderPanel(): void {
   const sel = selectionSection();
   // Ausgewähltes bzw. gerade platziertes Element (oder die Vorlage beim Zeichnen) ganz oben
   const top = editor.selection || drawingTool;
-  panel.replaceChildren(...(editor.page.kind === "photo" ? [] : [levelsUi.guideSection()]), ...(top ? [sel] : []), pagesSection(), levelsUi.section(), backgroundSection(), scaleSection(), ...(top ? [] : [sel]), layersSection(), issuesSection(), legendSection(), metaSection(), revisionsSection());
+  panel.replaceChildren(...planCmdHelpSection(), ...(editor.page.kind === "photo" ? [] : [levelsUi.guideSection()]), ...(top ? [sel] : []), pagesSection(), levelsUi.section(), backgroundSection(), scaleSection(), ...(top ? [] : [sel]), layersSection(), issuesSection(), legendSection(), metaSection(), revisionsSection());
   if (fresh) panelHost.scrollTop = 0;
   afterPanel();
   if (focusId) {
@@ -2072,12 +2076,14 @@ window.addEventListener("keydown", (ev) => {
   else if (mod && key === "s") { ev.preventDefault(); save(); }
   else if (key === "delete" || key === "backspace") { ev.preventDefault(); deleteSelected(); }
   else if (key === "enter") { const t = tools[currentTool]; if (t instanceof PolylineTool) t.finish(); }
+  else if (key === "escape" && !devList.hidden) closeDevList();
+  else if (key === "escape" && connectOn) setConnect(false);
   else if (key === "escape") { pendingCalibration = null; editor.select(null); const t = tools[currentTool]; if (t instanceof PolylineTool) t.reset(); else setTool("select"); }
   else if (!mod && key === "v") setTool("select");
   else if (!mod && key === "m") setTool("measure");
   else if (!mod && key === "r") setTool("pipe");
   else if (!mod && key === "k") setTool("duct");
-  else if (!mod && key === "g") setTool("device");
+  else if (!mod && key === "g") { setTool("device"); openDevList(); }
   else if (!mod && key === "h") setTool("note");
 });
 
@@ -2090,6 +2096,133 @@ function applyLegacyHash(): void {
   if (page) switchPage(page.id);
 }
 window.addEventListener("hashchange", applyLegacyHash);
+
+
+/* ---------------- Verbinden: Geräte ohne Leitung, offene Enden (Wunsch 18.12.2026) ---------------- */
+let connectOn = false;
+/** „So geht’s“-Hinweis rechts zum zuletzt angetippten Knopf */
+let planCmdHelp: string | null = null;
+const connectBar = h("div", { id: "pl-connect-bar", class: "pl-connect-bar", role: "status", hidden: "" });
+$("pl-canvas-host").append(connectBar);
+function setConnect(on: boolean): void {
+  connectOn = on;
+  $("pl-connect").setAttribute("aria-pressed", String(on));
+  if (on) planCmdHelp = "connect";
+  else if (planCmdHelp === "connect") planCmdHelp = null;
+  if (on) {
+    const r = connectReport(editor.page);
+    if (!r.devices.length && !r.ends.length) { toast(connectMessage(r, editor.page)); connectOn = false; $("pl-connect").setAttribute("aria-pressed", "false"); }
+  }
+  if (!connectOn) connectBar.hidden = true;
+  render();
+  renderPanel();
+  if (connectOn) panelHost.scrollTop = 0;
+}
+$("pl-connect").addEventListener("click", () => setConnect(!connectOn));
+/** Blinkende Markierungen auf der sichtbaren Ebene und die Liste oben. */
+function drawConnectMarks(g: SVGGElement): void {
+  if (!connectOn) return;
+  const page = editor.page, vp = canvas.viewport, lvl = activeLevel(page).id;
+  const r = connectReport(page);
+  if (!r.devices.length && !r.ends.length) {
+    connectOn = false;
+    $("pl-connect").setAttribute("aria-pressed", "false");
+    connectBar.hidden = true;
+    if (planCmdHelp === "connect") planCmdHelp = null;
+    toast(connectMessage(r, page));
+    queueMicrotask(() => renderPanel());
+    return;
+  }
+  for (const { device: d, level } of r.devices) {
+    if (level.id !== lvl || !visible(d)) continue;
+    const P = vp.toScreen(d.at);
+    const { w, h: hh } = deviceScreenSize(d, { vp, page });
+    const grp = svgEl("g", { class: "pl-connect-dev", "data-connect-dev": d.id, transform: `translate(${P.x.toFixed(1)} ${P.y.toFixed(1)}) rotate(${-d.rotation})`, "pointer-events": "none" });
+    grp.append(svgEl("rect", { x: -w / 2 - 8, y: -hh / 2 - 8, width: w + 16, height: hh + 16, rx: 6, fill: "none", stroke: "#c62828", "stroke-width": 3, class: "pl-connect-pulse" }));
+    g.append(grp);
+  }
+  for (const e of r.ends) {
+    if (e.level.id !== lvl) continue;
+    const P = vp.toScreen(e.point);
+    const c = svgEl("circle", { cx: P.x, cy: P.y, r: 14, fill: "none", stroke: "#f57c00", "stroke-width": 3, class: "pl-loose-pulse pl-connect-end", "data-connect-end": `${e.line.id}|${e.atStart ? "a" : "e"}`, "pointer-events": "none" });
+    g.append(c);
+  }
+  // Liste oben: Meldung, Geräte zum Antippen, Schließen
+  const key = JSON.stringify([r.devices.map((x) => x.device.id + x.device.label), r.ends.length, lvl]);
+  if (connectBar.dataset.key !== key) {
+    connectBar.dataset.key = key;
+    const close = h("button", { type: "button", id: "pl-connect-close", class: "pl-connect-x", text: "×", title: "Prüfung beenden (Esc)", "aria-label": "Prüfung beenden" });
+    close.addEventListener("click", () => setConnect(false));
+    const devs = r.devices.map(({ device: d, level }) => {
+      const b = h("button", { type: "button", class: "pl-connect-goto", "data-id": d.id, text: d.label || DEVICE_KIND[d.kind].label, title: "Zum Gerät" });
+      b.addEventListener("click", () => {
+        if (level.id !== activeLevel(page).id) editor.commit("Ebene wechseln", (p) => { const pg = p.pages.find((x) => x.id === p.activePageId)!; pg.activeLevel = level.id; });
+        editor.select(d.id);
+        canvas.viewport.center = { ...d.at };
+        render();
+      });
+      return b;
+    });
+    const nd = r.devices.length, ne = r.ends.length, here = r.ends.filter((e) => e.level.id === lvl).length;
+    const devText = nd ? h("span", { class: "pl-connect-msg", text: `${nd === 1 ? "1 Gerät" : `${nd} Geräte`} ohne Leitung:` }) : null;
+    const endText = ne ? h("span", { class: "pl-connect-ends", text: `${nd ? "· " : ""}${ne === 1 ? "1 offenes Leitungsende" : `${ne} offene Leitungsenden`}${here ? " (blinken orange)" : " (auf anderen Ebenen)"}` }) : null;
+    connectBar.replaceChildren(h("strong", { text: "Verbinden" }), ...(devText ? [devText, h("span", { class: "pl-connect-list" }, ...devs)] : []), ...(endText ? [endText] : []), close);
+  }
+  connectBar.hidden = false;
+}
+
+/* ---------------- Geräte: Übersicht aller Gerätearten ---------------- */
+const devList = h("div", { id: "pl-devlist", class: "pl-devlist", role: "dialog", "aria-label": "Geräte", hidden: "" });
+$("pl-canvas-host").append(devList);
+function openDevList(): void {
+  const counts = new Map<string, number>();
+  for (const e of editor.page.elements) if (e.type === "device") counts.set(e.kind, (counts.get(e.kind) ?? 0) + 1);
+  const tiles = (Object.keys(DEVICE_KIND) as DeviceKind[]).map((k) => {
+    const v = DEVICE_KIND[k];
+    const svg = svgEl("svg", { viewBox: "-30 -20 60 40", width: "60", height: "40", "aria-hidden": "true" });
+    svg.append(...deviceGlyph(makeDevice({ x: 0, y: 0 }, k, ""), 50, 30, true));
+    const b = h("button", { type: "button", class: "pl-devtile" + (k === template.deviceKind ? " active" : ""), id: `pl-dev-${k}`, "data-kind": k, title: `${v.label} setzen` });
+    b.append(svg, h("span", { class: "pl-devtile-name", text: v.label.replace(/ \(Innengerät\)/, "") }), h("span", { class: "pl-devtile-sub", text: (/Innengerät/.test(v.label) ? "Innengerät · " : "") + (counts.get(k) ? `${counts.get(k)} im Plan` : "noch keins") }));
+    b.addEventListener("click", () => {
+      template.deviceKind = k;
+      const sel = document.getElementById("tpl-device-kind") as HTMLSelectElement | null;
+      if (sel) sel.value = k;
+      closeDevList();
+      if (currentTool !== "device") setTool("device");
+      renderPanel();
+      toast(`${v.label}: im Plan an die richtige Stelle tippen.`);
+    });
+    return b;
+  });
+  const close = h("button", { type: "button", id: "pl-devlist-close", class: "pl-connect-x", text: "×", title: "Schließen (Esc)", "aria-label": "Schließen" });
+  close.addEventListener("click", closeDevList);
+  devList.replaceChildren(h("div", { class: "pl-devlist-head" }, h("strong", { text: "Geräte – Art antippen, dann im Plan setzen" }), close), h("div", { class: "pl-devlist-grid" }, ...tiles));
+  devList.hidden = false;
+  planCmdHelp = "devices";
+  renderPanel();
+  panelHost.scrollTop = 0;
+}
+function closeDevList(): void {
+  if (devList.hidden) return;
+  devList.hidden = true;
+  if (planCmdHelp === "devices") { planCmdHelp = null; renderPanel(); }
+}
+$("pl-devices").addEventListener("click", () => openDevList());
+$("pl-canvas-host").addEventListener("pointerdown", (e) => { if (!devList.contains(e.target as Node)) closeDevList(); }, true);
+/** Hinweisbild zum Knopf oben (rechts ganz oben) */
+function planCmdHelpSection(): HTMLElement[] {
+  const ch = planCmdHelp ? CMD_HELP_PLAN[planCmdHelp] : null;
+  if (!ch) return [];
+  const x = h("button", { type: "button", class: "w3-cmdhelp-x", id: "pl-cmdhelp-close", text: "×", title: "Hinweis ausblenden", "aria-label": "Hinweis ausblenden" });
+  x.addEventListener("click", () => { planCmdHelp = null; renderPanel(); });
+  const fig = h("div", { class: "pl-help-figure" });
+  fig.innerHTML = ch.svg();
+  return [h("section", { class: "panel-section w3-cmdhelp", id: "pl-cmdhelp", "data-cmd": ch.id },
+    h("div", { class: "w3-cmdhelp-head" }, h("h2", { text: `So geht’s: ${ch.title}` }), x), fig,
+    h("p", { class: "pl-guide-text", text: ch.text }),
+    h("p", { class: "pl-guide-why" }, h("strong", { text: "Warum? " }), ch.why),
+    h("p", { class: "pl-guide-imp" }, h("strong", { text: "Wichtig: " }), ch.important))];
+}
 
 /* ---------------- Start ---------------- */
 let saveTimer = 0;

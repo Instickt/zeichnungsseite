@@ -115,7 +115,7 @@ export interface LooseEnd {
 }
 
 /** Ist dieses Leitungsende schon belegt (Gerät, Fortsetzung oder selbst eine Fortsetzung)? */
-function endTaken(page: PlanPage, e: Line, atStart: boolean): boolean {
+export function endTaken(page: PlanPage, e: Line, atStart: boolean): boolean {
   if (e.type === "pipe" && (atStart ? e.deviceId : e.endDeviceId)) return true;
   if (atStart && e.join) return true; // Anfang einer Fortsetzung hängt schon an der Leitung darunter/darüber
   return page.elements.some((x) => isLine(x) && x.join?.id === e.id && x.join.atStart === atStart);

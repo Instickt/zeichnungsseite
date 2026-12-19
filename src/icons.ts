@@ -40,6 +40,7 @@ export const ICONS: Record<string, string> = {
   duct: '<path d="M3 7h18v10H3z"/><path d="M7 7v10M17 7v10"/><path d="M10 12h4"/>',
   cable: '<rect x="3" y="8" width="18" height="8" rx="1"/><path d="M5 12c2-2 3 2 5 0s3 2 5 0 3 2 4 0"/>',
   fitting: '<path d="M4 8h7a5 5 0 0 1 5 5v7"/><path d="M4 14h3a3 3 0 0 1 3 3v3"/><path d="M4 6v10M14 20h8"/>',
+  connect: '<rect x="2.5" y="4" width="6" height="5" rx="1"/><rect x="15.5" y="15" width="6" height="5" rx="1"/><path d="M8.5 6.5H12v11h3.5"/><circle cx="12" cy="12" r="1.4"/>',
   device: '<rect x="3" y="6" width="18" height="12" rx="1.5"/><path d="M6 14h12M6 10h4"/><circle cx="16" cy="10" r="1.6"/>',
   note: '<path d="M4 4h16v11H11l-4 4v-4H4z"/><path d="M8 8h8M8 11h5"/>',
   measure: '<path d="M3 16 16 3l5 5L8 21z"/><path d="m7 12 2 2M10 9l2 2M13 6l2 2"/>',
