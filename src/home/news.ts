@@ -264,10 +264,11 @@ export interface HotfixItem { date: string; area: NewsItem["area"]; title: strin
 export const HOTFIX: HotfixItem = {
   date: "2026-12-19",
   area: "2D-Zeichnung",
-  title: "Angebaute Konturen erscheinen in der Zeichnung",
+  title: "Angebaute Konturen in der Zeichnung, 3D-Teil bleibt gespeichert",
   points: [
     "Ein weiteres Rechteck oder eine Kontur, die an die Platte gezeichnet wird, gehört jetzt zum Teil",
     "Zeichnung, Maße und 3D-Ansicht zeigen den gemeinsamen Umriss – auch wenn die Zeichnung vorher schon erstellt war",
+    "3D-CAD: Ein neu angelegtes Teil bleibt erhalten, wenn du zwischen den Bereichen wechselst oder die Seite neu lädst",
   ],
   href: "./zeichnen.html",
   linkText: "Ausprobieren",

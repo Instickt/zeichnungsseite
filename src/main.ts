@@ -475,6 +475,9 @@ editor.subscribe(() => {
   }, 400);
 });
 
+// Seite verlassen (anderer Bereich, Neuladen): letzten Stand sofort sichern, nicht erst nach der Wartezeit
+window.addEventListener("pagehide", () => { clearTimeout(autosaveTimer); autosave(editor.project); });
+
 function download(name: string, blob: Blob) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -558,7 +561,7 @@ window.addEventListener("keydown", (ev) => {
 
 // Letzten Stand aus dem Browser wiederherstellen
 const restored = loadAutosave();
-if (restored && (restored.project.shapes.length || restored.project.sketch.length || restored.project.meta.title || restored.project.part !== "plate")) {
+if (restored && (restored.project.shapes.length || restored.project.sketch.length || restored.project.meta.title || restored.project.part !== "plate" || restored.project.model3d)) {
   editor.load(restored.project);
   savedSnapshot = "";
   toast("Dein letzter Stand wurde aus dem Browser-Speicher wiederhergestellt. Für eine dauerhafte Sicherung bitte „Speichern“ nutzen.");
