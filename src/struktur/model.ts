@@ -51,6 +51,7 @@ export const MARK_LABEL: Record<Exclude<Mark, "">, string> = { star: "Wichtig", 
 export const AREA_LINKS: { id: string; label: string; href: string }[] = [
   { id: "area:2d", label: "2D-Zeichnung", href: "./zeichnen.html#2d" },
   { id: "area:3d", label: "3D-CAD", href: "./zeichnen.html#3d" },
+  { id: "area:asm", label: "Baugruppen", href: "./baugruppe.html" },
   { id: "area:plan", label: "Leitungsplanung", href: "./planung.html" },
   { id: "area:cool", label: "Kühllast", href: "./kuehllast.html" },
 ];

@@ -5,6 +5,7 @@ import "../bkb.css";
 import "./home.css";
 import { applyIcons } from "../icons";
 import { renderHotfix, renderNews } from "./news";
+import { renderHomeRoadmap } from "./roadmap";
 
 applyIcons(document);
 
@@ -19,6 +20,8 @@ if (g) g.textContent = greeting(new Date().getHours());
 
 const newsHost = document.getElementById("news-list");
 if (newsHost) renderNews(newsHost);
+const roadHost = document.getElementById("home-roadmap");
+if (roadHost) renderHomeRoadmap(roadHost);
 const hotfixHost = document.getElementById("hotfix");
 if (hotfixHost) renderHotfix(hotfixHost);
 

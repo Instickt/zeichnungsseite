@@ -789,6 +789,11 @@ selected = doc.root.id;
 render(false);
 requestAnimationFrame(() => fit(false));
 if (!restored) openNewDialog(true);
+// in einem anderen Bereich abgehakt (anderer Tab): Stand übernehmen
+window.addEventListener("storage", (e) => {
+  if (e.key !== AUTOSAVE_KEY || !e.newValue) return;
+  try { doc = parse(e.newValue); render(false); } catch { /* ignorieren */ }
+});
 
 // Testzugang (nur lesend/steuernd, keine Daten nach außen)
 (window as unknown as { __sm: unknown }).__sm = {

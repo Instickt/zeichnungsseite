@@ -228,3 +228,19 @@ body.bkb.home { background: radial-gradient(1200px 600px at 80% -10%, rgba(74, 1
 .hotfix-points li { font-size: .82rem; color: #d3d9df; padding: .22rem .6rem; border-radius: 6px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08); }
 .hotfix-points li::before { content: "✓ "; color: #66bb6a; font-weight: 700; }
 @media (max-width: 900px) { .hotfix { grid-template-columns: 1fr; grid-template-areas: "head" "title" "pts" "go"; } }
+
+/* Roadmap aus der Mindmap */
+.home-roadmap { margin: 0 0 1.8rem; padding: 1.1rem 1.2rem 1rem; border-radius: 18px; background: #15181d; border: 1px solid #2a3038; }
+.home-roadmap[hidden] { display: none; }
+.home-road-head { display: flex; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
+.home-road-head h2 { margin: 0; font-size: 1.25rem; }
+.home-road-head p { margin: 0; color: #9aa4b0; font-size: 0.85rem; }
+.home-road-head a { color: #8ab4ff; }
+.home-road-svg { width: 100%; height: auto; display: block; margin-top: 0.5rem; }
+.home-road-grid { stroke: #2a3038; stroke-width: 1; }
+.home-road-month { fill: #9aa4b0; font-size: 12px; }
+.home-road-label { fill: #e6e9ed; font-size: 13px; }
+.home-road-area { fill: #8d96a1; font-size: 11px; }
+.home-road-bar.busy { stroke: #fff; stroke-width: 1.5; stroke-dasharray: 4 3; }
+.home-road-today { stroke: #ff9f1c; stroke-width: 2; }
+.home-road-today-t { fill: #ff9f1c; font-size: 11px; font-weight: 700; }

@@ -707,3 +707,18 @@ body.bkb .w3-tiltwin input#w3-tilt-angle { width: 6.5rem; min-height: 1.8rem; pa
 body.bkb .w3-tiltwin .w3-pw-row { align-items: center; }
 body.bkb .w3-tiltwin .w3-tilt-msg { color: #ffb4a8; }
 body.bkb .w3-tiltwin .w3-tilt-on { font-weight: 700; }
+
+/* ---------- Aufgaben/Termine aus der Mindmap unter „Befehl suchen“ ---------- */
+body.bkb .area-todos { position: absolute; top: calc(100% + 4px); right: 0; z-index: 30; display: grid; justify-items: end; }
+body.bkb .area-todos[hidden] { display: none; }
+body.bkb .area-todos-chip { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 0; height: 22px; padding: 0 0.55rem; font-size: 0.72rem; color: #c9d1da; background: #23272d; border: 1px solid #3b424b; border-radius: 999px; }
+body.bkb .area-todos-chip:hover, body.bkb .area-todos-chip[aria-expanded="true"] { border-color: #ff9f1c; color: #fff; }
+body.bkb .area-todos-dot { width: 7px; height: 7px; border-radius: 50%; background: #ff9f1c; }
+body.bkb .area-todos-pop { margin-top: 4px; width: 19rem; padding: 0.45rem; background: #1f2329; border: 1px solid #3b424b; border-radius: 8px; box-shadow: 0 10px 24px rgba(0,0,0,0.45); }
+body.bkb .area-todos-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; max-height: 16rem; overflow-y: auto; }
+body.bkb .area-todo { display: grid; gap: 0.1rem; padding: 0.3rem 0.4rem 0.3rem 0.5rem; border-left: 3px solid var(--c); background: #262b32; border-radius: 4px; font-size: 0.78rem; color: #e3e7ec; }
+body.bkb .area-todo label { display: flex; align-items: center; gap: 0.4rem; cursor: pointer; min-height: 0; margin: 0; }
+body.bkb .area-todo input { width: 14px; height: 14px; min-height: 0; margin: 0; accent-color: #ff9f1c; }
+body.bkb .area-todo-when { margin-left: 1.3rem; font-size: 0.68rem; color: #9fb0c0; }
+body.bkb .area-todo.dated .area-todo-when { color: #ffd166; }
+body.bkb .area-todos-more { display: block; margin-top: 0.35rem; font-size: 0.72rem; color: #8ab4ff; text-align: right; }

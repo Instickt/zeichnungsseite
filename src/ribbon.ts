@@ -1,3 +1,4 @@
+import { currentArea, mountAreaTodos } from "./areaTodos";
 /**
  * bkbCAD X: Menüband (Register „Start“/„Ansicht“), Befehlssuche (Strg+Q)
  * und Sprungregister in der Eigenschaften-Leiste. Alles läuft nur im Browser.
@@ -48,6 +49,9 @@ interface Command { label: string; hint: string; run: () => void; el: HTMLElemen
 
 /** Befehlssuche: findet Knöpfe im Menüband nach Name oder Tooltip. */
 export function setupCommandSearch(input: HTMLInputElement, list: HTMLUListElement): void {
+  // Aufgaben/Termine aus der Mindmap klein unter „Befehl suchen“ (nur in den Arbeitsbereichen)
+  const sb = input.closest<HTMLElement>(".bkb-search");
+  if (sb && currentArea()) mountAreaTodos(sb);
   const commands = (): Command[] => {
     const out: Command[] = [];
     for (const b of document.querySelectorAll<HTMLButtonElement>(".bkb-bar button.rb, .bkb-qa button")) {
