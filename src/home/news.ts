@@ -17,6 +17,16 @@ export const NEWS: NewsItem[] = [
   {
     date: "2026-12-16",
     area: "3D-CAD",
+    title: "Muster Schritt für Schritt – mit goldener Vorschau",
+    text: "Oben „Muster“ antippen: Ein Fenster an der Maus führt durch drei Schritte – Vorlage am Teil antippen, rechteckig oder rund wählen, Anzahl und Abstand eintragen. Goldene Umrisse zeigen vorher, wo die Kopien hinkommen. Jede Kopie übernimmt Gewinde, Senkung und Fase; Muster gehen jetzt auch mit Nuten, Absätzen und Einstichen.",
+    image: "./news/muster-assistent.webp",
+    imageAlt: "Muster-Fenster mit Anzahl und Abstand, auf dem Teil goldene Kreise als Vorschau der Kopien",
+    href: "./zeichnen.html#3d",
+    linkText: "Zum 3D-CAD",
+  },
+  {
+    date: "2026-12-16",
+    area: "3D-CAD",
     title: "Bohrung und Tasche direkt auf der Fläche setzen",
     text: "Fläche antippen, „Bohrung“ oder „Tasche“ wählen: Die Ansicht dreht sich auf die Fläche, die Bohrung sitzt an der angetippten Stelle und lässt sich ziehen. Die Maße zu den Kanten stehen am Teil und lassen sich dort ändern. Neu: Kegelsenkung mit Winkel, Fase, Spitzenwinkel, Gewinde mit Kernloch nach ISO und Gewindetiefe.",
     image: "./news/bohrung-auf-flaeche.webp",

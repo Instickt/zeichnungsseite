@@ -96,9 +96,12 @@ R.check("Sackloch: Tiefe und Spitzenwinkel einstellbar", await page.isVisible("#
 await shot("02-bohrung-optionen");
 // Muster aus dieser Bohrung
 await page.click("#w3-hole-pattern"); await idle();
+const hid = await page.evaluate(() => window.__app.ws3d.model.features.at(-1).id);
+await page.click("#w3-pw-rect");
+await page.fill("#w3-pw-nx", "2"); await page.fill("#w3-pw-dx", "20");
+await page.click("#w3-pw-ok"); await idle();
 f = await page.evaluate(() => JSON.parse(JSON.stringify(window.__app.ws3d.model.features.at(-1))));
-const hid = await page.evaluate(() => window.__app.ws3d.model.features.at(-2).id);
-R.check("„Diese Bohrung vervielfachen“ legt ein Muster dieser Bohrung an", f.type === "pattern" && f.source === hid);
+R.check("„Diese Bohrung vervielfachen“ legt über den Assistenten ein Muster dieser Bohrung an", f.type === "pattern" && f.source === hid, JSON.stringify(f));
 await page.keyboard.press("Escape");
 // Tasche auf der Vorderseite
 await page.evaluate(() => window.__app.ws3d.viewer.setView("iso"));

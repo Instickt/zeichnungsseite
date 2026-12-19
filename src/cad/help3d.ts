@@ -77,6 +77,30 @@ export function help3dPlace(): string {
   ${beispiel}`, "Animation: Fläche antippen, Bohrung erscheint mit Maßen zu den Kanten und lässt sich verschieben", BG);
 }
 
+/** Muster: Vorlage antippen (wird hervorgehoben), Art wählen, Anzahl/Abstand – goldene Umrisse zeigen die Kopien. */
+export function help3dPattern(): string {
+  const gold = (cx: number, cy: number, t0: number) => `<circle cx="${cx}" cy="${cy}" r="9" fill="rgba(255,209,102,0.2)" stroke="#ffd166" stroke-width="1.8" stroke-dasharray="4 2" opacity="0">${anim("opacity", "0;0;1;1;0", `0;${t0};${t0 + 0.04};0.95;1`)}</circle>`;
+  return svgFrame(`
+  <rect x="20" y="30" width="150" height="100" fill="#7f8b98" stroke="#5d6772" stroke-width="1.5"/>
+  <circle cx="50" cy="60" r="9" fill="#2b3036" stroke="#111418" stroke-width="1.2"/>
+  <circle cx="50" cy="60" r="11" fill="none" stroke="#ff9f1c" stroke-width="3" opacity="0">${anim("opacity", "0;0;1;1;0", "0;0.18;0.2;0.95;1")}</circle>
+  ${gold(90, 60, 0.6)}${gold(130, 60, 0.66)}${gold(50, 100, 0.72)}${gold(90, 100, 0.78)}${gold(130, 100, 0.84)}
+  <g opacity="0">${anim("opacity", "0;0;1;1;0", "0;0.24;0.27;0.95;1")}
+    <rect x="178" y="14" width="76" height="118" rx="6" fill="#1f2329" stroke="#ff9f1c" stroke-width="1.5"/>
+    <rect x="178" y="14" width="76" height="14" rx="6" fill="#ff9f1c"/>
+    ${txt(183, 24, "Muster 2/3", 8, "#1b1e23", 700)}
+    <g>${anim("opacity", "1;1;0.5;1", "0;0.4;0.43;1")}${button(183, 34, 66, "▦ Rechteckig", "#3a414a")}</g>
+    ${button(183, 56, 66, "◌ Rund", "#3a414a")}
+    <g opacity="0">${anim("opacity", "0;0;1;1;0", "0;0.5;0.53;0.95;1")}
+      ${txt(183, 88, "Anzahl x  3", 8, "#e3e7ec", 600)}${txt(183, 100, "Abstand x 40", 8, "#e3e7ec", 600)}
+      ${txt(183, 112, "Anzahl y  2", 8, "#e3e7ec", 600)}${txt(183, 124, "Abstand y 40", 8, "#e3e7ec", 600)}
+    </g>
+  </g>
+  ${ripple(50, 60, 0.18)}${ripple(215, 43, 0.4)}
+  <g>${move("240 150;50 60;50 60;215 43;215 43;215 100;240 150", "0;0.15;0.25;0.38;0.48;0.6;1")}${CURSOR}</g>
+  ${beispiel}`, "Animation: Bohrung antippen, Rechteckmuster wählen, Anzahl und Abstand eintragen – goldene Kreise zeigen die Kopien", BG);
+}
+
 export function help3dFace(): string {
   return svgFrame(`${box()}
   <polygon points="${TOP}" fill="#3d8bfd" opacity="0">${anim("opacity", "0;0;0.55;0.55;0", "0;0.25;0.28;0.95;1")}</polygon>
@@ -158,8 +182,98 @@ export const STEPS_3D: HelpStep[] = [
   { id: "sketch", title: "Grundform skizzieren", text: "Gezeichnet wird direkt im Raster der 3D-Ansicht: oben links z. B. „Rechteck“ wählen und von Ecke zu Ecke ziehen. Kreis, Vieleck, Kontur und Text gehen genauso. Die gezeichnete oder angetippte Form zeigt ihre Maße oben in der orangen Maß-Leiste (Breite, Höhe bzw. Ø und Abstand zum Nullpunkt) – mit den gezogenen Werten vorbelegt, einfach überschreiben und Enter.", why: "Aus dieser Fläche entsteht der Grundkörper. Alles Weitere (Bohrungen, Taschen, Radien) baut darauf auf.", important: "Die Maße kannst du danach jederzeit genau eintragen. Es wird nichts geschätzt oder vorgegeben.", svg: help3dSketch },
   { id: "height", title: "Höhe eintragen und 3D-Teil erstellen", text: "Höhe oben in der Leiste (oder rechts) eintippen und Enter drücken – damit ist das 3D-Teil erstellt. Der Knopf „3D-Teil erstellen“ geht weiterhin.", why: "Die Skizze wird um die Höhe zum Körper hochgezogen. Die Vorschau zeigt sofort, wie er aussieht.", important: "Fehlt noch etwas (z. B. die Grundform), erstellt Enter nichts – rechts steht dann rot, was noch fehlt.", svg: help3dExtrude },
   { id: "face", title: "Fläche antippen: Skizze oder Bohrung", text: "Eine Fläche am Teil antippen. An der Maus erscheint ein kleines Menü: „Skizze erstellen“ (aufsetzen oder ausschneiden), „Bohrung“ oder bei runden Flächen „Gewinde“. In der Skizze auf der Fläche zeigt jedes Element (Rechteck, Kreis, Kontur, Text) seine Maße oben in der orangen Maß-Leiste: Größe und Abstand zu einer Kante des Teils, die du daneben auswählst.", why: "So arbeitest du direkt am Teil, ohne Ebenen oder Koordinaten zu suchen.", important: "Ansicht drehen: Mausrad gedrückt halten und ziehen (auch mit Strg), links auf dem Teil ziehen oder am Laptop: Doppelklick ins Leere, beim zweiten Mal gedrückt halten und ziehen. Rechte Maustaste verschiebt, Mausrad drehen zoomt. Esc hebt die Auswahl auf.", svg: help3dFace },
-  { id: "place", title: "Bohrung oder Tasche auf der Fläche setzen", text: "Fläche antippen und „Bohrung“ oder „Tasche“ wählen: Die Ansicht dreht sich senkrecht auf die Fläche, die Bohrung sitzt an der angetippten Stelle. Woanders auf die Fläche tippen oder den Kreis ziehen verschiebt sie. Oben in der orangen Maß-Leiste stehen Ø (bzw. Breite und Höhe) und die Abstände zur nächsten Kante – vorbelegt, überschreiben und Enter. Den Bezug (Nullpunkt, linke/rechte, untere/obere Kante) wählst du daneben.", why: "So setzt du Bohrungen wie in einer Skizze oder im 2D – direkt an der richtigen Stelle, mit Maß zur Kante.", important: "Rechts: Durchmesser, Durchgang oder Sackloch (Tiefe, Spitzenwinkel), Senkung (zylindrisch, Kegel mit Winkel, Fase), Gewinde mit Kernloch nach ISO und Gewindetiefe. „Diese Bohrung vervielfachen“ legt ein Muster an.", svg: help3dPlace },
+  { id: "place", title: "Bohrung oder Tasche auf der Fläche setzen", text: "Fläche antippen und „Bohrung“ oder „Tasche“ wählen: Die Ansicht dreht sich senkrecht auf die Fläche, die Bohrung sitzt an der angetippten Stelle. Woanders auf die Fläche tippen oder den Kreis ziehen verschiebt sie. Oben in der orangen Maß-Leiste stehen Ø (bzw. Breite und Höhe) und die Abstände zur nächsten Kante – vorbelegt, überschreiben und Enter. Den Bezug (Nullpunkt, linke/rechte, untere/obere Kante) wählst du daneben.", why: "So setzt du Bohrungen wie in einer Skizze oder im 2D – direkt an der richtigen Stelle, mit Maß zur Kante.", important: "Rechts: Durchmesser, Durchgang oder Sackloch (Tiefe, Spitzenwinkel), Senkung (zylindrisch, Kegel mit Winkel, Fase), Gewinde mit Kernloch nach ISO und Gewindetiefe. „Diese Bohrung vervielfachen“ öffnet den Muster-Assistenten an der Maus.", svg: help3dPlace },
+  { id: "pattern", title: "Muster: Bohrung, Nut oder Absatz vervielfachen", text: "Oben „Muster“ antippen: An der Maus öffnet sich ein Fenster und führt in drei Schritten. 1. Vorlage am Teil antippen (oder im Fenster wählen) – sie wird hervorgehoben. 2. Rechteckig oder rund wählen. 3. Anzahl und Abstand (bzw. Kreismitte) eintragen: goldene Umrisse zeigen sofort, wo die Kopien hinkommen. „Muster erstellen“ (oder Enter) legt es an.", why: "So siehst du vor dem Anlegen, ob das Muster passt – ohne zu rechnen oder zu raten.", important: "Jede Kopie übernimmt alles von der Vorlage: Gewinde, Senkung, Fase, Tiefe. Danach stehen die Werte rechts und lassen sich dort ändern. Klappt auch mit Taschen, Nuten, Absätzen und Einstichen.", svg: help3dPattern },
   { id: "edges", title: "Kanten verrunden oder anfasen", text: "Eine Kante antippen (Strg/Umschalt + Klick für mehrere). Direkt an der Kante „Radius“ oder „Fase“ wählen, Wert eintragen, Enter.", why: "Radius und Fase gehören genau an die Kante, die du meinst – so gibt es keine Verwechslung.", important: "Die Knöpfe „Verrundung“ und „Fase“ oben zeigen diese Erklärung. Für alle Kanten auf einmal gibt es darunter einen eigenen Knopf.", svg: help3dEdge },
   { id: "look", title: "Markieren und einfärben", text: "Neben dem Teil mit der linken Maustaste drücken und über das Teil ziehen: Das ganze Bauteil ist markiert. Oder oben „Markieren“. Dann oben „Farbe“ wählen oder durchsichtig machen. Eine einzelne Fläche färbst du, indem du sie antippst und im Menü an der Maus eine Farbe wählst.", why: "Farben helfen beim Zeigen und Erklären, z. B. Funktionsflächen hervorheben.", important: "Farbe ist nur Darstellung: Maße, Zeichnung und STEP/STL ändern sich dadurch nicht.", svg: help3dLook },
   { id: "drawing", title: "Zeichnung und Export", text: "„Zeichnung“ erstellt die technische Zeichnung mit den Ansichten aus dem 3D-Teil. „STEP / STL“ speichert das Teil für andere CAD-Programme oder den 3D-Druck.", why: "Zeichnung und 3D-Teil bleiben verbunden: Änderst du das Teil, ändert sich die Zeichnung mit.", important: ".bkbcadx speichert alles (2D, 3D, Verlauf) zum späteren Weiterarbeiten.", svg: help3dDrawing },
 ];
+
+/* ---------- Hinweisbild zu jedem Befehl oben im Menüband (Regel des Betreibers: immer mit Animation) ---------- */
+
+/** Einstich an der Welle: Ring wird eingestochen. */
+export function help3dGroove(): string {
+  return svgFrame(`
+  <rect x="30" y="55" width="200" height="40" rx="4" fill="#b8c2cc" stroke="#111418" stroke-width="1.3"/>
+  <ellipse cx="30" cy="75" rx="6" ry="20" fill="#9aa5b0" stroke="#111418" stroke-width="1.3"/>
+  <rect x="120" y="55" width="16" height="40" fill="#2b3036" opacity="0">${anim("opacity", "0;0;1;1;0", "0;0.45;0.55;0.95;1")}</rect>
+  <rect x="120" y="61" width="16" height="28" fill="#b8c2cc" stroke="#111418" stroke-width="1" opacity="0">${anim("opacity", "0;0;1;1;0", "0;0.45;0.55;0.95;1")}</rect>
+  <g opacity="0">${anim("opacity", "0;0;1;1;0", "0;0.55;0.6;0.95;1")}
+    <path d="M30 112H120" stroke="#ffd166" stroke-width="1.2"/>${txt(62, 124, "Lage 45", 8.5, "#ffd166", 700)}
+    <path d="M120 40H136" stroke="#ffd166" stroke-width="1.2"/>${txt(116, 36, "B 8", 8.5, "#ffd166", 700)}
+  </g>
+  ${ripple(128, 70, 0.3)}
+  <g>${move("235 140;128 70;128 70;235 140", "0;0.28;0.5;1")}${CURSOR}</g>
+  ${beispiel}`, "Animation: Einstich an der Welle mit Lage, Breite und Tiefe", BG);
+}
+
+/** Ebene: parallel zur angetippten Fläche mit Abstand. */
+export function help3dPlane(): string {
+  return svgFrame(`${box()}
+  <polygon points="${TOP}" fill="rgba(90,166,255,0.25)" stroke="#5aa6ff" stroke-width="1.5" stroke-dasharray="4 3">${anim("points", `${TOP};${TOP};70,42 140,18 210,42 140,66;70,42 140,18 210,42 140,66;${TOP}`, "0;0.35;0.6;0.95;1")}</polygon>
+  <g opacity="0">${anim("opacity", "0;0;1;1;0", "0;0.6;0.65;0.95;1")}<path d="M214 42V62" stroke="#ffd166" stroke-width="1.2"/>${txt(218, 55, "+20", 9, "#ffd166", 700)}</g>
+  ${ripple(140, 62, 0.25, "#5aa6ff")}
+  <g>${move("235 140;140 62;140 62;235 140", "0;0.22;0.4;1")}${CURSOR}</g>
+  ${beispiel}`, "Animation: Fläche antippen, Ebene mit Abstand dazu anlegen", BG);
+}
+
+/** Aushöhlen: Körper wird zum Gehäuse mit Wandstärke. */
+export function help3dShell(): string {
+  return svgFrame(`${box()}
+  <polygon points="92,62 140,46 188,62 140,78" fill="#2b3036" stroke="#111418" opacity="0">${anim("opacity", "0;0;1;1;0", "0;0.4;0.5;0.95;1")}</polygon>
+  <g opacity="0">${anim("opacity", "0;0;1;1;0", "0;0.55;0.6;0.95;1")}<path d="M80 62H92" stroke="#ffd166" stroke-width="1.5"/>${txt(40, 58, "Wand 2", 9, "#ffd166", 700)}</g>
+  ${txt(178, 20, "Oben offen", 8.5, "#aab2bb", 700)}
+  ${beispiel}`, "Animation: Körper aushöhlen, Wandstärke bleibt stehen", BG);
+}
+
+/** Gewinde: runde Fläche antippen, Gewinde erscheint. */
+export function help3dThread(): string {
+  const turns = Array.from({ length: 8 }, (_, i) => `<path d="M${90 + i * 12} 50 l6 50" stroke="#111418" stroke-width="1.2"/>`).join("");
+  return svgFrame(`
+  <rect x="40" y="58" width="50" height="34" fill="#b8c2cc" stroke="#111418" stroke-width="1.3"/>
+  <rect x="90" y="50" width="100" height="50" fill="#c9d1da" stroke="#111418" stroke-width="1.3"/>
+  <g opacity="0">${anim("opacity", "0;0;1;1;0", "0;0.5;0.58;0.95;1")}${turns}${txt(150, 118, "M20", 10, "#ffd166", 700)}</g>
+  <g opacity="0">${anim("opacity", "0;0;1;1;0", "0;0.28;0.3;0.5;0.52")}
+    <rect x="160" y="16" width="80" height="26" rx="5" fill="#2a2e35" stroke="#5aa6ff"/>${button(166, 20, 68, "Gewinde", "#f57c00", "#fff")}
+  </g>
+  ${ripple(140, 75, 0.25, "#5aa6ff")}${ripple(200, 29, 0.45)}
+  <g>${move("235 140;140 75;140 75;200 29;200 29;235 140", "0;0.2;0.3;0.42;0.6;1")}${CURSOR}</g>
+  ${beispiel}`, "Animation: runde Fläche antippen, Gewinde wählen", BG);
+}
+
+/** Messen: zwei Flächen antippen, Abstand erscheint. */
+export function help3dMeasure(): string {
+  return svgFrame(`${box()}
+  <polygon points="${LEFT}" fill="#5aa6ff" opacity="0">${anim("opacity", "0;0;0.5;0.5;0", "0;0.2;0.23;0.95;1")}</polygon>
+  <polygon points="${RIGHT}" fill="#5aa6ff" opacity="0">${anim("opacity", "0;0;0.5;0.5;0", "0;0.45;0.48;0.95;1")}</polygon>
+  <g opacity="0">${anim("opacity", "0;0;1;1;0", "0;0.55;0.6;0.95;1")}
+    <path d="M110 92L170 92" stroke="#ffd166" stroke-width="1.5"/>
+    <rect x="114" y="122" width="62" height="16" rx="3" fill="#1b1e23" stroke="#ffd166"/>${txt(120, 133, "Abstand 60", 8.5, "#ffd166", 700)}
+  </g>
+  ${ripple(110, 92, 0.2, "#5aa6ff")}${ripple(170, 92, 0.45, "#5aa6ff")}
+  <g>${move("235 140;110 92;110 92;170 92;170 92;235 140", "0;0.18;0.3;0.43;0.6;1")}${CURSOR}</g>
+  ${beispiel}`, "Animation: zwei Flächen antippen, Abstand erscheint", BG);
+}
+
+const cmd = (id: string, title: string, text: string, why: string, important: string, svg: () => string): HelpStep => ({ id, title, text, why, important, svg });
+/** Erklärung zu jedem Knopf oben im 3D-Menüband (erscheint rechts, sobald er angeklickt wird). */
+export const CMD_HELP_3D: Record<string, HelpStep> = {
+  new: cmd("new", "Neues Teil", "Grundform direkt im Raster zeichnen (Rechteck, Kreis, Kontur …), oben die Höhe eintippen und Enter – fertig ist das Teil.", "Alles Weitere baut auf dieser Grundform auf.", "Maße stehen oben in der orangen Maß-Leiste und lassen sich überschreiben.", help3dSketch),
+  import: cmd("import", "STEP / STL öffnen", "Eine STEP- oder STL-Datei wählen: Sie wird der Grundkörper. Danach gehen Skizze, Bohrung, Fase … wie gewohnt.", "So arbeitest du an Teilen aus anderen Programmen weiter.", "Die Datei bleibt auf deinem Gerät, es wird nichts hochgeladen.", help3dDrawing),
+  body: cmd("body", "Körper", "Grundkörper wählen und seine Werte rechts ändern.", "Der Grundkörper ist der erste Schritt im Konstruktionsbaum.", "Änderungen wirken auf alle folgenden Schritte.", help3dExtrude),
+  measure: cmd("measure", "Messen", "Zwei Flächen, Kanten oder Punkte nacheinander antippen: Abstand, Winkel oder Durchmesser erscheinen am Teil und rechts.", "So prüfst du Maße direkt am 3D-Teil.", "Esc oder erneut „Messen“ beendet das Messen.", help3dMeasure),
+  sketch: cmd("sketch", "Skizze auf einer Fläche", "Fläche antippen, dann „Skizze“: Die Ansicht dreht sich auf die Fläche. Rechteck, Kreis oder Kontur ziehen; oben in der Maß-Leiste Größe und Abstand zur Kante eintragen. Danach aufsetzen (Absatz) oder ausschneiden (Nut).", "So entstehen Absätze, Aufsätze und Nuten direkt am Teil.", "Den Bezug für die Abstände (Nullpunkt oder eine Kante) wählst du in der Maß-Leiste.", help3dFace),
+  hole: cmd("hole", "Bohrung", "Fläche antippen, dann „Bohrung“: Sie sitzt an der angetippten Stelle. Ziehen oder oben in der Maß-Leiste Ø und Abstand zur Kante eintragen.", "So setzt du Bohrungen wie im 2D – mit Maß zur Kante.", "Rechts: Sackloch, Senkung, Fase, Gewinde mit Kernloch.", help3dPlace),
+  pocket: cmd("pocket", "Tasche", "Fläche antippen, dann „Tasche“: Rechteckige Vertiefung an der angetippten Stelle. Breite, Höhe und Abstand zur Kante oben in der Maß-Leiste.", "Für Ausfräsungen und Aussparungen.", "Die Tiefe trägst du rechts ein.", help3dPlace),
+  pattern: cmd("pattern", "Muster", "Fenster an der Maus: 1. Vorlage am Teil antippen, 2. rechteckig oder rund, 3. Anzahl und Abstand – goldene Umrisse zeigen die Kopien vorher.", "So vervielfachst du Bohrungen, Taschen, Nuten und Absätze ohne Rechnen.", "Jede Kopie übernimmt Gewinde, Senkung, Fase und Tiefe der Vorlage.", help3dPattern),
+  fillet: cmd("fillet", "Verrundung", "Eine Kante antippen (Strg/Umschalt + Klick für mehrere), an der Kante „Radius“ wählen, Wert eintragen, Enter.", "Der Radius gehört genau an die Kante, die du meinst.", "Für alle Kanten auf einmal gibt es darunter einen eigenen Knopf.", help3dEdge),
+  chamfer: cmd("chamfer", "Fase", "Eine Kante antippen, an der Kante „Fase“ wählen, Breite eintragen, Enter.", "Die Fase gehört genau an die Kante, die du meinst.", "Fase 45°: eine Breite reicht.", help3dEdge),
+  groove: cmd("groove", "Einstich (Welle)", "Lage ab der linken Stirnseite, Breite und Tiefe rechts eintragen: Der Einstich läuft rundum.", "Für Sicherungsringe und Freistiche an Wellen.", "Nur bei Wellen. Mit „Muster“ lässt er sich als Reihe vervielfachen.", help3dGroove),
+  plane: cmd("plane", "Ebene", "Fläche antippen, dann „Ebene“: Abstand eintragen (+ nach außen, − ins Teil). Danach „Skizze auf dieser Ebene“.", "Für Aufsätze mit Abstand oder Hohlräume im Teil.", "Die Ebene ist nur sichtbar, solange sie gewählt ist.", help3dPlane),
+  thread: cmd("thread", "Gewinde", "Runde Fläche (Bolzen oder Bohrung) antippen, dann „Gewinde“: Größe nach ISO wählen, Länge eintragen.", "Echte Gewinde für Zeichnung und 3D-Druck.", "Der Vorschlag richtet sich nach dem Durchmesser – du entscheidest.", help3dThread),
+  shell: cmd("shell", "Aushöhlen", "Wandstärke rechts eintragen: Der Körper wird zum Gehäuse, oben offen.", "Für Gehäuse und Schalen aus einem Vollkörper.", "Zu große Wandstärke meldet einen Fehler statt etwas zu raten.", help3dShell),
+  selall: cmd("selall", "Markieren", "Das ganze Teil markieren – oder neben dem Teil drücken und über das Teil ziehen.", "Zum Einfärben oder Durchsichtig-Machen.", "Esc hebt die Markierung auf.", help3dLook),
+  color: cmd("color", "Farbe", "Teil markieren, dann Farbe wählen oder durchsichtig machen. Einzelne Fläche: antippen und im Menü an der Maus färben.", "Farben helfen beim Zeigen und Erklären.", "Nur Darstellung – Maße und Export ändern sich nicht.", help3dLook),
+  sheet: cmd("sheet", "Zeichnung", "Erstellt die technische Zeichnung mit den Ansichten aus dem 3D-Teil.", "Zeichnung und Teil bleiben verbunden.", "Änderst du das Teil, ändert sich die Zeichnung mit.", help3dDrawing),
+  export: cmd("export", "STEP / STL speichern", "Speichert das Teil als STEP (für CAD) oder STL (für 3D-Druck).", "So geht das Teil an andere Programme oder die Fertigung.", "Die Datei entsteht auf deinem Gerät.", help3dDrawing),
+};

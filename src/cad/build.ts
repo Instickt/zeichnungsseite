@@ -618,6 +618,7 @@ export function buildModel(m: Model3D, spec: BaseSpec, builtin: Record<string, n
           const tool = tools.get(src.id);
           if (!tool) throw new Error(`Bezugsschritt „${src.name}“ ist fehlerhaft oder unterdrückt`);
           const copies: Shape3D[] = [];
+          if (src.type === "groove" && (f.kind !== "rect" || Math.round(v(f.countY || "1")) !== 1)) throw new ExprError("Einstiche lassen sich nur als Reihe entlang der Welle vervielfachen (Anzahl in y = 1)");
           if (f.kind === "rect") {
             const nx = Math.round(v(f.countX)), ny = Math.round(v(f.countY));
             if (!(nx >= 1 && ny >= 1) || nx * ny < 2 || nx * ny > 400) throw new ExprError("Anzahl: 2 bis 400 Elemente");
@@ -635,7 +636,10 @@ export function buildModel(m: Model3D, spec: BaseSpec, builtin: Record<string, n
             const step = Math.abs(ang - 360) < 1e-9 ? 360 / n : ang / (n - 1);
             for (let k = 1; k < n; k++) copies.push(tool.clone().rotate(step * k, C, A));
           }
-          for (let k = 0; k < copies.length; k++) next = next.cut(copies[k]);
+          // aufgesetzte Skizze (Absatz/Aufsatz) wird angefügt, alles andere ausgeschnitten
+          const add = src.type === "sketch" && src.operation === "add";
+          for (let k = 0; k < copies.length; k++) next = add ? next.fuse(copies[k]) : next.cut(copies[k]);
+          info = `${copies.length + 1} Stück (mit allen Angaben von „${src.name}“)`;
         } else if (f.type === "groove") {
           if (spec.kind !== "shaft") throw new Error("Einstiche gibt es nur bei Wellen (Rotationskörpern)");
           const x = v(f.x), w = v(f.width), dep = v(f.depth);
@@ -645,11 +649,17 @@ export function buildModel(m: Model3D, spec: BaseSpec, builtin: Record<string, n
           if (rOut === null) throw new Error("Einstich muss auf einem zylindrischen Absatz liegen");
           if (!(dep < rOut)) throw new ExprError("Einstich tiefer als der Radius");
           const ring = (draw([x, rOut - dep]).lineTo([x + w, rOut - dep]).lineTo([x + w, spec.maxR + BIG]).lineTo([x, spec.maxR + BIG]).close().sketchOnPlane("XY") as { revolve(a: [number, number, number]): Shape3D }).revolve([1, 0, 0]);
+          // für Muster: Einstich entlang der Wellenachse vervielfachen
+          tools.set(f.id, ring);
+          toolFrames.set(f.id, { origin: [0, 0, 0], xDir: [1, 0, 0], yDir: [0, 1, 0], normal: [0, 0, 1] });
           next = shape.cut(ring);
         } else if (f.type === "sketch") {
           if (!baseBox) throw new Error("Kein Grundkörper vorhanden");
           const fs = resolveSketchPlane(f, m, v, baseBox, kindOf(spec), ref);
           const tool = sketchSolid(fs, v, baseBox, kindOf(spec), ref, shape.boundingBox.bounds as Box3);
+          // für Muster: Nut, Absatz oder Aufsatz aus der Skizze vervielfachen (in der Skizzenebene)
+          tools.set(f.id, tool);
+          toolFrames.set(f.id, sketchFrame(fs, v(fs.level || "0"), baseBox, kindOf(spec), ref));
           next = f.operation === "add" ? shape.fuse(tool) : shape.cut(tool);
           if (f.operation === "add" && solidCount(next) > solidCount(shape)) throw new Error("Der aufgesetzte Körper berührt das Teil nicht (schwebt) – Abstand zur Fläche oder Lage prüfen.");
           info = `${f.operation === "add" ? "Aufsetzen" : "Ausschneiden"} · ${sketchPlaneLabel(fs)} · ${f.shapes.length} ${f.shapes.length === 1 ? "Element" : "Elemente"}`;

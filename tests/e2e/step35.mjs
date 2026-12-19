@@ -82,8 +82,12 @@ R.check("Parameter ändern: Modell rechnet neu (rand = 60)", holeX === 60 && clo
 // Muster
 await page.click("[data-add3d=pattern]");
 await idle();
-await setField("#w3-countX", "3");
-await setField("#w3-dx", "30");
+// Muster-Assistent an der Maus: Vorlage, Art, Anzahl/Abstand
+if (await page.isVisible(".w3-pw-list button")) await page.click(".w3-pw-list button");
+await page.click("#w3-pw-rect");
+await page.fill("#w3-pw-nx", "3"); await page.fill("#w3-pw-dx", "30"); await page.fill("#w3-pw-ny", "1");
+await page.click("#w3-pw-ok"); await idle();
+await setField("#w3-countY", "2");
 st = await status();
 R.check("Muster mit 3 × 2 ohne Abstand y: Fehler „fehlt“, kein erfundener Abstand", st.at(-1).ok === false && await page.isVisible("#w3-feature-error"), st.at(-1).message);
 await setField("#w3-countY", "1");

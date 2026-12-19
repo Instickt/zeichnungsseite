@@ -22,7 +22,7 @@ const PI = Math.PI;
 // Name oben links auf allen Seiten
 for (const pg of ["", "planung.html", "kuehllast.html"]) {
   const p2 = await browser.newPage();
-  await p2.goto(APP + pg);
+  await p2.goto(new URL(pg || "index.html", APP).href);
   const t = (await p2.textContent(".bkb-brand")).trim();
   R.check(`Name oben links „bkbCAD X“ (${pg || "index.html"})`, t === "bkbCAD X", t);
   await p2.close();

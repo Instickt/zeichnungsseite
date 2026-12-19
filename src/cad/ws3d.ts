@@ -24,7 +24,7 @@ import { applyDim, cornerOutline, defaultRef, fmtMm, geoOf, hitShape, liveDims, 
 import { openDimInput, renderDimItems } from "../dimsSvg";
 import { DEFAULT_PART_COLOR, VIEW_LABEL, Viewer3D, type DisplayMode, type EdgeData, type MeshData, type ViewName } from "./viewer";
 import { guidePanel } from "../guide";
-import { STEPS_3D } from "./help3d";
+import { CMD_HELP_3D, STEPS_3D } from "./help3d";
 import { loadBrand } from "../branding";
 import { views3dStore, specKey, viewsKey, wants3DViews, type Views3D } from "./views3d";
 import type { MeasureResult } from "./measure3d";
@@ -116,6 +116,11 @@ export class Workspace3D {
   private skLayer = Object.assign(h("div", { class: "w3-sklayer", id: "w3-sklayer" }), { hidden: true });
   /** Bohrung/Tasche auf einer Fläche: Lage, Maße zu den Kanten, Ziehen */
   private plLayer = Object.assign(h("div", { class: "w3-sklayer", id: "w3-pllayer" }), { hidden: true });
+  /** Muster-Assistent: Fenster an der Maus und Vorschau (goldene Umrisse) auf dem Teil */
+  private patLayer = Object.assign(h("div", { class: "w3-sklayer", id: "w3-patlayer" }), { hidden: true });
+  private patWin = Object.assign(h("div", { class: "w3-patwiz", id: "w3-patwiz", role: "dialog", "aria-label": "Muster anlegen" }), { hidden: true });
+  private patWiz: { step: 1 | 2 | 3; source: string | null; kind: "rect" | "circular"; countX: string; dx: string; countY: string; dy: string; count: string; cx: string; cy: string; angle: string; pos: { x: number; y: number } } | null = null;
+  private lastPtr = { x: 0, y: 0 };
   private plMatrix: DOMMatrix | null = null;
   private plDrag: { fid: string; id: number; start: { u: number; v: number }; du: number; dv: number } | null = null;
   private skActiveId: string | null = null;
@@ -127,6 +132,15 @@ export class Workspace3D {
   private partSel = false;
   /** Erklärung gezielt geöffnet (z. B. „Verrundung“ oben angetippt) */
   private helpFocus: { step: string; type?: "fillet" | "chamfer" } | null = null;
+  /** zuletzt oben angeklickter Befehl: rechts sein Hinweisbild (bis zum nächsten Befehl oder ×) */
+  private cmdHelp: string | null = null;
+  /** Hinweisbild zu einem Knopf oben im Menüband zeigen */
+  showCommandHelp(cmd: string): void {
+    if (!CMD_HELP_3D[cmd]) return;
+    this.cmdHelp = cmd;
+    this.render();
+    requestAnimationFrame(() => this.props.querySelector("#w3-cmdhelp")?.scrollIntoView({ block: "nearest" }));
+  }
   private guideOpen = true;
   /** im Assistenten (Grundskizze) startet die Erklärung eingeklappt, damit das Skizzenfeld darunter sichtbar bleibt */
   private guideOpenWizard = false;
@@ -140,7 +154,10 @@ export class Workspace3D {
       h("div", { class: "mb-head" }, h("span", { text: "Konstruktionsbaum" })), this.tree,
       h("div", { class: "mb-head" }, h("span", { text: "Parameter und Formeln" })), this.params);
     const right = h("aside", { class: "w3-right", "aria-label": "Eigenschaften 3D" }, this.props);
-    this.viewHost.append(this.busy, this.info, this.skLayer, this.plLayer, this.edgePop, this.facePop, this.polyAsk);
+    this.viewHost.append(this.busy, this.info, this.skLayer, this.plLayer, this.patLayer, this.patWin, this.edgePop, this.facePop, this.polyAsk);
+    document.addEventListener("pointerdown", (e) => { this.lastPtr = { x: e.clientX, y: e.clientY }; }, true);
+    this.patWin.addEventListener("pointerdown", (e) => e.stopPropagation());
+    this.patWin.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Escape") this.closePatternWizard(); });
     this.bindSketchLayer();
     this.root.append(left, this.viewHost, right);
     document.body.append(this.colorPop);
@@ -178,7 +195,7 @@ export class Workspace3D {
       this.viewer.onPickFace = (id, p, n) => this.onPick(id, p, n);
       this.viewer.onPickEdge = (g, p, add) => this.onPickEdge(g, [p.x, p.y, p.z], add);
       this.viewer.onViewChange = () => { this.placeEdgePop(); this.placeFacePop(); };
-      this.viewer.onRender = () => { this.placeSketch(); this.placePlaceLayer(); };
+      this.viewer.onRender = () => { this.placeSketch(); this.placePlaceLayer(); this.placePatternLayer(); };
       this.viewer.onBoxSelect = (hit) => { if (this.selected === "wizard") return; this.selectPart(hit); if (!hit) this.env.toast("Im Rahmen lag kein Teil. Den Rahmen über das Teil ziehen."); };
     }
     if (!this.env.editor.project.model3d) this.startWizard();
@@ -349,10 +366,10 @@ export class Workspace3D {
     const n = m.features.filter((f) => f.type === type).length + 1;
     const f = makeFeature(type, n);
     if (f.type === "pattern") {
-      const cur = m.features.find((x) => x.id === this.selected && (x.type === "hole" || x.type === "pocket"));
-      const src = cur ?? [...m.features].reverse().find((x) => x.type === "hole" || x.type === "pocket");
-      if (!src) { this.env.toast("Ein Muster braucht zuerst eine Bohrung oder Tasche."); return; }
-      f.source = src.id;
+      // Muster: Schritt für Schritt im Fenster an der Maus (Vorlage wählen, Art, Anzahl/Abstand mit Vorschau)
+      const cur = this.patternSources().find((x) => x.id === this.selected);
+      this.openPatternWizard(cur?.id ?? null);
+      return;
     }
     let placed = false;
     if ((f.type === "hole" || f.type === "pocket") && this.pickedFace && this.selected === "face") {
@@ -436,6 +453,15 @@ export class Workspace3D {
 
   private onPick(id: number | null, p: { x: number; y: number; z: number } | null, n: { x: number; y: number; z: number } | null): void {
     // Bohrung/Tasche gewählt: Antippen derselben Fläche setzt sie an diese Stelle
+    if (this.patWiz) {
+      // Muster-Assistent: angetippte Fläche gehört zu welcher Bohrung, Tasche, Nut …?
+      if (this.patWiz.step === 1 && id !== null) {
+        const ff = this.last?.featureFaces ?? {};
+        const hit = this.patternSources().find((x) => (ff[x.id] ?? []).includes(id)) ?? (p ? this.patternSourceAt([p.x, p.y, p.z]) : null);
+        this.pickPatternSource(hit ?? null);
+      }
+      return;
+    }
     const pf0 = this.activePlaced();
     if (pf0 && p && n && this.placeAt(pf0, [p.x, p.y, p.z], [n.x, n.y, n.z])) return;
     this.clearPartSel();
@@ -462,6 +488,8 @@ export class Workspace3D {
   }
 
   private onPickEdge(group: number, point: [number, number, number], add: boolean): void {
+    // Muster-Assistent: Kante am Rand der Bohrung/Nut angetippt → diese Vorlage
+    if (this.patWiz) { if (this.patWiz.step === 1) this.pickPatternSource(this.patternSourceAt(point)); return; }
     this.clearPartSel();
     if (this.helpFocus?.step === "edges" && this.helpFocus.type) this.edgePopType = this.helpFocus.type;
     this.helpFocus = null;
@@ -1644,6 +1672,276 @@ export class Workspace3D {
     if (n) { n.focus(); if (n.select) n.select(); }
   }
 
+
+  /* ---------------- Muster: Schritt für Schritt an der Maus ---------------- */
+
+  /** Schritte, die sich vervielfachen lassen: Bohrung, Tasche, Skizze (Nut, Absatz, Aufsatz), Einstich */
+  private patternSources(): Feature3D[] {
+    const m = this.env.editor.project.model3d;
+    if (!m) return [];
+    return m.features.filter((x) => !x.suppressed && (x.type === "hole" || x.type === "pocket" || x.type === "groove" || (x.type === "sketch" && x.shapes.length > 0)) && (this.statusOf(x.id)?.ok ?? true));
+  }
+  private patternKindName(f: Feature3D): string {
+    if (f.type === "hole") return "Bohrung";
+    if (f.type === "pocket") return "Tasche";
+    if (f.type === "groove") return "Einstich";
+    if (f.type === "sketch") return f.operation === "add" ? "Absatz / Aufsatz" : "Nut / Ausschnitt";
+    return "Element";
+  }
+  private pickPatternSource(f: Feature3D | null): void {
+    if (!this.patWiz) return;
+    if (!f) { this.env.toast("Das ist keine Bohrung, Tasche, Nut oder kein Absatz – bitte die Vorlage antippen oder im Fenster wählen."); return; }
+    this.patWiz.source = f.id; this.patWiz.step = 2;
+    this.render();
+  }
+  /** Vorlage an einem Punkt am Teil (Umriss in ihrer Fläche, 1 mm Spielraum) */
+  private patternSourceAt(pt: [number, number, number]): Feature3D | null {
+    const w = this.patWiz;
+    if (!w) return null;
+    const keep = w.source;
+    try {
+      for (const f of this.patternSources()) {
+        w.source = f.id;
+        const g = this.patternGeo();
+        const fr = g ? this.frameOf(g.sk) : null;
+        if (!g || !fr) continue;
+        const d = [pt[0] - fr.origin[0], pt[1] - fr.origin[1], pt[2] - fr.origin[2]];
+        const u = d[0] * fr.xDir[0] + d[1] * fr.xDir[1] + d[2] * fr.xDir[2], v = d[0] * fr.yDir[0] + d[1] * fr.yDir[1] + d[2] * fr.yDir[2];
+        for (const o of g.outlines) {
+          if ("c" in o) { if (Math.hypot(u - o.c.u, v - o.c.v) <= o.r + 1) return f; continue; }
+          const us = o.pts.map((q) => q.u), vs = o.pts.map((q) => q.v);
+          if (u >= Math.min(...us) - 1 && u <= Math.max(...us) + 1 && v >= Math.min(...vs) - 1 && v <= Math.max(...vs) + 1) return f;
+        }
+      }
+      return null;
+    } finally { w.source = keep; }
+  }
+  openPatternWizard(source: string | null): void {
+    if (!this.patternSources().length) { this.env.toast("Ein Muster braucht zuerst eine Bohrung, Tasche, Nut oder einen Absatz."); return; }
+    const r = this.viewHost.getBoundingClientRect();
+    const pos = { x: Math.max(8, Math.min(r.width - 330, this.lastPtr.x - r.left + 14)), y: Math.max(8, Math.min(r.height - 260, this.lastPtr.y - r.top + 14)) };
+    this.patWiz = { step: source ? 2 : 1, source, kind: "rect", countX: "2", dx: "", countY: "1", dy: "", count: "", cx: "", cy: "", angle: "360", pos };
+    this.pickedFace = null;
+    if (this.selected === "face") this.selected = null;
+    this.render();
+    if (source) this.lookAtPatternSource();
+  }
+  closePatternWizard(): void {
+    if (!this.patWiz) return;
+    this.patWiz = null;
+    this.render();
+  }
+  /** Senkrecht auf die Fläche der Vorlage schauen (wie beim Setzen der Bohrung) */
+  private lookAtPatternSource(): void {
+    const g = this.patternGeo();
+    if (g?.sk) this.lookAtSketch(g.sk);
+  }
+  /** Lage der Vorlage in ihrer Fläche: Umrisse in Flächenkoordinaten (für die Vorschau) */
+  private patternGeo(): { sk: SketchFeature; outlines: ({ c: UV; r: number } | { pts: UV[] })[]; center: UV } | null {
+    const m = this.env.editor.project.model3d, w = this.patWiz;
+    const f = w?.source ? m?.features.find((x) => x.id === w.source) : null;
+    if (!f) return null;
+    const vals = this.last?.paramValues ?? {};
+    const val = (e: string | null | undefined) => { try { return e && String(e).trim() ? evalExpr(String(e), vals) : NaN; } catch { return NaN; } };
+    if (f.type === "hole" || f.type === "pocket") {
+      const sk: SketchFeature = f.at ? this.placeSketchOf(f) : { id: `pl-${f.id}`, name: f.name, type: "sketch", face: "top", level: "0", shapes: [], operation: "cut", height: "", through: false } as unknown as SketchFeature;
+      if (!f.at && f.type === "hole" && f.face && f.face !== "top") return null;
+      const x = val(f.x), y = val(f.y);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+      if (f.type === "hole") {
+        let r = val(f.diameter) / 2;
+        for (const d of [val(f.counterbore?.diameter), val(f.countersink?.diameter), 2 * r + 2 * val(f.edgeChamfer)]) if (Number.isFinite(d)) r = Math.max(r, d / 2);
+        if (!(r > 0)) return null;
+        return { sk, outlines: [{ c: { u: x, v: y }, r }], center: { u: x, v: y } };
+      }
+      const w0 = val(f.width), l0 = val(f.length);
+      if (!(w0 > 0 && l0 > 0)) return null;
+      return { sk, outlines: [{ pts: [{ u: x, v: y }, { u: x + w0, v: y }, { u: x + w0, v: y + l0 }, { u: x, v: y + l0 }] }], center: { u: x + w0 / 2, v: y + l0 / 2 } };
+    }
+    if (f.type === "sketch") {
+      const out: ({ c: UV; r: number } | { pts: UV[] })[] = [];
+      let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+      for (const sh of f.shapes) {
+        const g = geoOf(sh, (e: string) => val(e));
+        if (!g) continue;
+        u0 = Math.min(u0, g.x0); u1 = Math.max(u1, g.x1); v0 = Math.min(v0, g.y0); v1 = Math.max(v1, g.y1);
+        if (g.kind === "circle") out.push({ c: { u: g.cx, v: g.cy }, r: g.d / 2 });
+        else if (g.kind === "poly") out.push({ pts: g.pts });
+        else out.push({ pts: [{ u: g.x0, v: g.y0 }, { u: g.x1, v: g.y0 }, { u: g.x1, v: g.y1 }, { u: g.x0, v: g.y1 }] });
+      }
+      if (!out.length) return null;
+      return { sk: f as unknown as SketchFeature, outlines: out, center: { u: (u0 + u1) / 2, v: (v0 + v1) / 2 } };
+    }
+    return null;
+  }
+  /** Verschiebungen/Drehungen der Kopien in Flächenkoordinaten (ohne die Vorlage selbst) */
+  private patternCopies(): ({ du: number; dv: number } | { ang: number; c: UV })[] {
+    const w = this.patWiz;
+    if (!w) return [];
+    const num = (e: string) => { const t = e.trim().replace(",", "."); if (!t) return NaN; const n = Number(t); if (Number.isFinite(n)) return n; try { return evalExpr(e, this.last?.paramValues ?? {}); } catch { return NaN; } };
+    const out: ({ du: number; dv: number } | { ang: number; c: UV })[] = [];
+    if (w.kind === "rect") {
+      const nx = Math.round(num(w.countX)), ny = Math.round(num(w.countY || "1"));
+      if (!(nx >= 1 && ny >= 1) || nx * ny > 400) return [];
+      const dx = nx > 1 ? num(w.dx) : 0, dy = ny > 1 ? num(w.dy) : 0;
+      if (!Number.isFinite(dx) || !Number.isFinite(dy)) return [];
+      for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) if (i || j) out.push({ du: i * dx, dv: j * dy });
+    } else {
+      const n = Math.round(num(w.count)), ang = num(w.angle || "360"), cu = num(w.cx), cv = num(w.cy);
+      if (!(n >= 2 && n <= 400) || !Number.isFinite(ang) || !Number.isFinite(cu) || !Number.isFinite(cv)) return [];
+      const step = Math.abs(ang - 360) < 1e-9 ? 360 / n : ang / (n - 1);
+      for (let k = 1; k < n; k++) out.push({ ang: step * k, c: { u: cu, v: cv } });
+    }
+    return out;
+  }
+  private updatePatternWizard(): void {
+    const w = this.patWiz;
+    if (w && (!this.env.editor.project.model3d || this.preview)) this.patWiz = null;
+    if (!this.patWiz || !w) { this.patWin.hidden = true; this.patLayer.hidden = true; this.patLayer.replaceChildren(); return; }
+    const m = this.env.editor.project.model3d!;
+    const src = w.source ? m.features.find((x) => x.id === w.source) : undefined;
+    const head = h("div", { class: "w3-pw-head" }, h("strong", { text: `Muster – Schritt ${w.step} von 3` }));
+    head.title = "Zum Verschieben hier gedrückt halten und ziehen";
+    head.addEventListener("pointerdown", (ev) => {
+      if ((ev.target as Element).closest("button")) return;
+      ev.preventDefault();
+      const sx = ev.clientX, sy = ev.clientY, p0 = { ...w.pos };
+      const r = this.viewHost.getBoundingClientRect();
+      const mv = (e: PointerEvent) => {
+        w.pos = { x: Math.max(0, Math.min(r.width - 120, p0.x + e.clientX - sx)), y: Math.max(0, Math.min(r.height - 40, p0.y + e.clientY - sy)) };
+        this.patWin.style.left = `${w.pos.x}px`; this.patWin.style.top = `${w.pos.y}px`;
+      };
+      const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); };
+      window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
+    });
+    const x = h("button", { type: "button", class: "w3-pw-x", id: "w3-pw-close", text: "×", title: "Abbrechen", "aria-label": "Abbrechen" });
+    x.addEventListener("click", () => this.closePatternWizard());
+    head.append(x);
+    const body = h("div", { class: "w3-pw-body" });
+    const btn = (id: string, text: string, cls = "") => h("button", { type: "button", id, class: cls, text });
+    const nav = h("div", { class: "w3-pw-nav" });
+    if (w.step === 1) {
+      body.append(h("p", { class: "w3-pw-q", text: "Welche Bohrung, Tasche, Nut oder welcher Absatz soll vervielfacht werden?" }),
+        h("p", { class: "help", text: "Am Teil antippen – oder hier wählen:" }));
+      const list = h("div", { class: "w3-pw-list" });
+      for (const f of this.patternSources()) {
+        const b = btn(`w3-pw-src-${f.id}`, `${f.name} · ${this.patternKindName(f)}`, f.id === w.source ? "is-on" : "");
+        b.addEventListener("click", () => { w.source = f.id; w.step = 2; this.render(); this.lookAtPatternSource(); });
+        list.append(b);
+      }
+      body.append(list);
+    } else if (w.step === 2) {
+      body.append(h("p", { class: "w3-pw-sel", id: "w3-pw-sel", text: `Vorlage: ${src?.name ?? "?"} (${src ? this.patternKindName(src) : ""}) – am Teil hervorgehoben` }),
+        h("p", { class: "w3-pw-q", text: "Wie soll das Muster laufen?" }));
+      const r = btn("w3-pw-rect", "▦ Rechteckig (Reihen)", w.kind === "rect" ? "is-on" : "");
+      r.addEventListener("click", () => { w.kind = "rect"; w.step = 3; this.render(); });
+      const c = btn("w3-pw-circ", "◌ Rund (Lochkreis)", w.kind === "circular" ? "is-on" : "");
+      c.addEventListener("click", () => { w.kind = "circular"; w.step = 3; this.render(); });
+      if (src?.type === "groove") { c.setAttribute("disabled", ""); c.title = "Einstiche nur als Reihe entlang der Welle"; }
+      body.append(h("div", { class: "w3-pw-row" }, r, c));
+      const back = btn("w3-pw-back", "Zurück");
+      back.addEventListener("click", () => { w.step = 1; this.render(); });
+      nav.append(back);
+    } else {
+      body.append(h("p", { class: "w3-pw-sel", id: "w3-pw-sel", text: `Vorlage: ${src?.name ?? "?"} · ${w.kind === "rect" ? "rechteckig" : "rund"}` }));
+      const fld = (id: string, label: string, key: "countX" | "dx" | "countY" | "dy" | "count" | "cx" | "cy" | "angle", unit: string, ph = "fehlt") => {
+        const inp = h("input", { id, type: "text", inputmode: "decimal", autocomplete: "off", value: w[key], placeholder: ph });
+        // Vorschau sofort beim Tippen (nur Bild, das Teil ändert sich erst mit „Muster erstellen“)
+        inp.addEventListener("input", () => { w[key] = inp.value; this.drawPatternPreview(); this.updatePatternInfo(); });
+        inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); this.commitPattern(); } });
+        return h("label", { class: "w3-pw-f" }, h("span", { text: label }), inp, h("span", { class: "w3-dimu", text: unit }));
+      };
+      if (w.kind === "rect") {
+        body.append(h("div", { class: "w3-pw-grid" },
+          fld("w3-pw-nx", "Anzahl in x", "countX", "Stk"), fld("w3-pw-dx", "Abstand x", "dx", "mm"),
+          ...(src?.type === "groove" ? [] : [fld("w3-pw-ny", "Anzahl in y", "countY", "Stk"), fld("w3-pw-dy", "Abstand y", "dy", "mm")])),
+          h("p", { class: "help", text: "Abstand von Mitte zu Mitte, negativ = in die andere Richtung." }));
+      } else {
+        body.append(h("div", { class: "w3-pw-grid" },
+          fld("w3-pw-n", "Anzahl gesamt", "count", "Stk"), fld("w3-pw-ang", "Gesamtwinkel", "angle", "°", "360"),
+          fld("w3-pw-cx", "Kreismitte x", "cx", "mm"), fld("w3-pw-cy", "Kreismitte y", "cy", "mm")),
+          h("p", { class: "help", text: "Kreismitte auf der Fläche (wie x/y der Bohrung). 360° = gleichmäßig rundum." }));
+      }
+      body.append(h("p", { class: "w3-pw-info", id: "w3-pw-info" }),
+        h("p", { class: "help", text: "Die goldenen Umrisse zeigen, wo die Kopien hinkommen. Jede Kopie übernimmt alles von der Vorlage: Gewinde, Senkung, Fase, Tiefe." }));
+      const back = btn("w3-pw-back", "Zurück");
+      back.addEventListener("click", () => { w.step = 2; this.render(); });
+      const ok = btn("w3-pw-ok", "Muster erstellen", "btn-create");
+      ok.addEventListener("click", () => this.commitPattern());
+      nav.append(back, ok);
+    }
+    if (nav.childElementCount) body.append(nav);
+    const a = document.activeElement as HTMLElement | null;
+    const fid = a && this.patWin.contains(a) ? a.id : "";
+    this.patWin.replaceChildren(head, body);
+    this.patWin.style.left = `${w.pos.x}px`; this.patWin.style.top = `${w.pos.y}px`;
+    this.patWin.hidden = false;
+    if (fid) { const n = this.patWin.querySelector<HTMLInputElement>(`#${fid}`); if (n) { n.focus(); n.setSelectionRange?.(n.value.length, n.value.length); } }
+    this.updatePatternInfo();
+    this.drawPatternPreview();
+  }
+  private updatePatternInfo(): void {
+    const el = this.patWin.querySelector("#w3-pw-info");
+    if (!el || !this.patWiz) return;
+    const n = this.patternCopies().length;
+    el.textContent = n ? `${n + 1} Stück insgesamt (Vorlage + ${n} ${n === 1 ? "Kopie" : "Kopien"})` : "Noch nicht vollständig: Anzahl und Abstand bzw. Kreismitte eintragen.";
+    el.classList.toggle("is-missing", !n);
+    this.patWin.querySelector("#w3-pw-ok")?.toggleAttribute("disabled", !n);
+  }
+  /** Vorschau auf dem Teil: Vorlage orange, Kopien als goldene Umrisse (nur Bild, keine Bohrungen) */
+  private drawPatternPreview(): void {
+    const w = this.patWiz, g = w && w.step >= 2 ? this.patternGeo() : null;
+    if (!w || !g) { this.patLayer.hidden = true; this.patLayer.replaceChildren(); return; }
+    const NS = "http://www.w3.org/2000/svg";
+    const el = (tag: string, a: Record<string, string | number>) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(a)) e.setAttribute(k, String(v)); return e; };
+    const svg = el("svg", { class: "w3-sksvg-part", id: "w3-patsvg" });
+    const grp = el("g", { id: "w3-patg" });
+    const ns = { "vector-effect": "non-scaling-stroke" };
+    const draw = (cls: string, tr: string) => {
+      const gg = el("g", tr ? { transform: tr } : {});
+      for (const o of g.outlines) {
+        if ("c" in o) gg.append(el("circle", { cx: o.c.u, cy: -o.c.v, r: o.r, class: cls, ...ns }));
+        else gg.append(el("polygon", { points: o.pts.map((p) => `${p.u},${-p.v}`).join(" "), class: cls, ...ns }));
+      }
+      return gg;
+    };
+    grp.append(draw("w3-pat-src", ""));
+    const copies = this.patternCopies();
+    for (const c of copies) grp.append(draw("w3-pat-copy", "du" in c ? `translate(${c.du} ${-c.dv})` : `rotate(${-c.ang} ${c.c.u} ${-c.c.v})`));
+    svg.append(grp);
+    svg.setAttribute("data-copies", String(copies.length));
+    this.patLayer.replaceChildren(svg);
+    this.patLayer.hidden = false;
+    this.placePatternLayer();
+  }
+  private placePatternLayer(): void {
+    const g = this.patLayer.querySelector("#w3-patg");
+    const geo = g && this.patWiz ? this.patternGeo() : null;
+    const fr = geo ? this.frameOf(geo.sk) : null;
+    if (!g || !fr || !this.viewer) return;
+    const o = fr.origin;
+    const at = (d: number[], k: number) => this.viewer!.toScreen([o[0] + d[0] * k, o[1] + d[1] * k, o[2] + d[2] * k]);
+    const s0 = at(fr.xDir, 0), su = at(fr.xDir, 1), sv = at(fr.yDir, 1);
+    const m = new DOMMatrix([su.x - s0.x, su.y - s0.y, -(sv.x - s0.x), -(sv.y - s0.y), s0.x, s0.y]);
+    g.setAttribute("transform", `matrix(${m.a} ${m.b} ${m.c} ${m.d} ${m.e} ${m.f})`);
+  }
+  private commitPattern(): void {
+    const w = this.patWiz, m = this.env.editor.project.model3d;
+    if (!w || !m || !w.source) return;
+    if (!this.patternCopies().length) { this.env.toast("Bitte Anzahl und Abstand (bzw. Kreismitte) eintragen."); return; }
+    const n = m.features.filter((f) => f.type === "pattern").length + 1;
+    const f = makeFeature("pattern", n) as Extract<Feature3D, { type: "pattern" }>;
+    f.source = w.source; f.kind = w.kind;
+    f.countX = w.countX.trim(); f.dx = w.dx.trim(); f.countY = (w.countY.trim() || "1"); f.dy = w.dy.trim();
+    f.count = w.count.trim(); f.cx = w.cx.trim(); f.cy = w.cy.trim(); f.angle = w.angle.trim() || "360";
+    const src = m.features.find((x) => x.id === w.source);
+    f.name = `Muster ${n}${src ? ` (${src.name})` : ""}`;
+    this.patWiz = null;
+    this.selected = f.id;
+    this.change(`${f.name} anlegen`, (mm) => { mm.features.push(f); });
+    this.env.toast(`${f.name} angelegt – die Werte stehen rechts und lassen sich dort weiter ändern.`);
+  }
+
   /** Skizze verlassen: Werkzeug aus, Drehen wieder frei. */
   leaveSketch(): void {
     if (!this.activeSketch()) return;
@@ -2028,6 +2326,7 @@ export class Workspace3D {
   /** Aktueller Schritt der Erklärung (aus dem Zustand des Modells). */
   private guideStep(): string {
     if (this.helpFocus) return this.helpFocus.step;
+    if (this.patWiz) return "pattern";
     if (this.activePlaced()) return "place";
     const m = this.model;
     if (!m || this.selected === "wizard" || this.preview) {
@@ -2052,7 +2351,20 @@ export class Workspace3D {
     const sec = guidePanel({ id: "w3-guide", toggleId: "w3-guide-toggle", steps: STEPS_3D, current: this.guideStep(), open: this.guideShown, extra,
       onToggle: () => { if (this.selected === "wizard" && !this.helpFocus) this.guideOpenWizard = !this.guideOpenWizard; else this.guideOpen = !this.guideOpen; this.render(); } });
     if (hf) sec.classList.add("pl-guide-focus");
-    return sec;
+    const ch = this.cmdHelp ? CMD_HELP_3D[this.cmdHelp] : null;
+    if (!ch) return sec;
+    // Hinweisbild zum angeklickten Befehl oben (immer, unabhängig vom Schritt-für-Schritt)
+    const x = h("button", { type: "button", class: "w3-cmdhelp-x", id: "w3-cmdhelp-close", text: "×", title: "Hinweis ausblenden", "aria-label": "Hinweis ausblenden" });
+    x.addEventListener("click", () => { this.cmdHelp = null; this.render(); });
+    const fig = h("div", { class: "pl-help-figure" });
+    fig.innerHTML = ch.svg();
+    const card = h("section", { class: "panel-section w3-cmdhelp", id: "w3-cmdhelp", "data-cmd": ch.id },
+      h("div", { class: "w3-cmdhelp-head" }, h("h2", { text: `So geht’s: ${ch.title}` }), x), fig,
+      h("p", { class: "pl-guide-text", text: ch.text }),
+      h("p", { class: "pl-guide-why" }, h("strong", { text: "Warum? " }), ch.why),
+      h("p", { class: "pl-guide-imp" }, h("strong", { text: "Wichtig: " }), ch.important));
+    const wrap = h("div", { class: "w3-guidewrap" }, card, sec);
+    return wrap;
   }
 
   setView(v: ViewName): void {
@@ -2073,8 +2385,9 @@ export class Workspace3D {
     this.renderTree();
     this.updateSketchLayer();
     this.updatePlaceLayer();
+    this.updatePatternWizard();
     // gewählter Schritt im Konstruktionsbaum: seine Flächen am Teil leicht hervorheben
-    const fid = this.model && !this.measure.on && this.model.features.some((f) => f.id === this.selected) ? this.selected as string : null;
+    const fid = this.patWiz?.source ?? (this.model && !this.measure.on && this.model.features.some((f) => f.id === this.selected) ? this.selected as string : null);
     this.viewer?.markFeature(fid ? this.last?.featureFaces?.[fid] ?? [] : []);
     this.renderParams();
     this.renderProps();
@@ -2267,7 +2580,7 @@ export class Workspace3D {
   private guideCache: { key: string; el: HTMLElement } | null = null;
   /** Erklärung nur neu bauen, wenn sich etwas daran ändert (die Animationen laufen sonst weiter) */
   private guideKeyed(): HTMLElement {
-    const key = `${this.guideStep()}|${this.guideShown}|${this.helpFocus?.step ?? ""}${this.helpFocus?.type ?? ""}`;
+    const key = `${this.guideStep()}|${this.guideShown}|${this.helpFocus?.step ?? ""}${this.helpFocus?.type ?? ""}|${this.cmdHelp ?? ""}`;
     if (this.guideCache?.key !== key) this.guideCache = { key, el: this.guide3d() };
     return this.guideCache.el;
   }
@@ -2447,7 +2760,7 @@ export class Workspace3D {
         }
         break;
       case "pattern": {
-        const sources = m.features.filter((x) => (x.type === "hole" || x.type === "pocket") && m.features.indexOf(x) < m.features.indexOf(f));
+        const sources = m.features.filter((x) => (x.type === "hole" || x.type === "pocket" || x.type === "groove" || x.type === "sketch") && m.features.indexOf(x) < m.features.indexOf(f));
         out.push(sel("source", "Muster von", f.source, sources.map((x) => [x.id, x.name] as [string, string]), (x, v) => (x.source = v)));
         out.push(sel("kind", "Art", f.kind, [["rect", "Rechteckmuster"], ["circular", "Kreismuster"]], (x, v) => (x.kind = v)));
         {

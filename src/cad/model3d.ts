@@ -104,7 +104,7 @@ export interface PocketFeature extends FeatureBase {
   /** Eckenradius der Tasche (0 = scharf) */
   radius: Expr;
 }
-/** Muster eines vorhandenen Schritts (Bohrung oder Tasche). */
+/** Muster eines vorhandenen Schritts (Bohrung, Tasche, Skizze als Nut/Absatz/Aufsatz oder Einstich). Kopien übernehmen alle Angaben der Vorlage (Senkung, Fase, Gewinde …). */
 export interface PatternFeature extends FeatureBase {
   type: "pattern";
   source: string;

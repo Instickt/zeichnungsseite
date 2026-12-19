@@ -647,6 +647,11 @@ $("area-2d").addEventListener("click", (e) => { e.preventDefault(); if (ws3d?.is
 $("area-3d").addEventListener("click", (e) => { e.preventDefault(); if ($("tab-3d").getAttribute("aria-selected") !== "true") $("tab-3d").click(); });
 // Aufruf mit #3d (z. B. aus der Leitungsplanung): nach dem Aufbau der Oberfläche ins 3D-CAD
 if (START_3D) setTimeout(() => { $("tab-3d").click(); startDone = true; }, 0);
+// Regel: Jeder Knopf oben im 3D-Menüband zeigt rechts ein bewegtes Hinweisbild, wie man damit vorgeht
+for (const [sel, cmd] of [...[...document.querySelectorAll<HTMLButtonElement>("[data-add3d]")].map((b) => [b, b.dataset.add3d!] as const),
+  ...(["new", "import", "body", "measure", "selall", "color", "sheet", "export"] as const).map((k) => [document.getElementById(`btn-3d-${k}`), k] as const)]) {
+  sel?.addEventListener("click", () => { void get3D().then((w) => w.showCommandHelp(cmd)); });
+}
 $("btn-3d-new").addEventListener("click", () => { if (editor.project.model3d) editor.commit("Neues 3D-Teil", (p) => { delete p.model3d; }); });
 {
   const inp = $<HTMLInputElement>("w3-file-open");
@@ -687,9 +692,9 @@ function update3DButtons() {
   for (const b of document.querySelectorAll<HTMLButtonElement>("[data-add3d]")) {
     const t = b.dataset.add3d!;
     let off = !has ? "Zuerst „3D-Modell erstellen“." : "";
-    if (!off && p.part === "shaft" && ["hole", "pocket", "pattern", "shell"].includes(t)) off = "Bei Wellen in dieser Stufe nicht verfügbar.";
+    if (!off && p.part === "shaft" && ["hole", "pocket", "shell"].includes(t)) off = "Bei Wellen in dieser Stufe nicht verfügbar.";
     if (!off && p.part !== "shaft" && t === "groove") off = "Einstiche gibt es nur bei Wellen.";
-    if (!off && t === "pattern" && !p.model3d!.features.some((f) => f.type === "hole" || f.type === "pocket")) off = "Ein Muster braucht zuerst eine Bohrung oder Tasche.";
+    if (!off && t === "pattern" && !p.model3d!.features.some((f) => f.type === "hole" || f.type === "pocket" || f.type === "groove" || (f.type === "sketch" && f.shapes.length > 0))) off = "Ein Muster braucht zuerst eine Bohrung, Tasche, Nut oder einen Absatz.";
     b.dataset.title ??= b.title;
     b.disabled = !!off;
     b.title = off ? `${b.dataset.title} – ${off}` : b.dataset.title;

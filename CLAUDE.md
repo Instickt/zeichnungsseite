@@ -16,3 +16,9 @@
 
 - Es wird nur noch die Desktop-Ansicht gepflegt. Alle Seiten haben `<meta name="viewport" content="width=1400" />`,
   damit Handy und Tablet die Desktop-Ansicht (verkleinert) zeigen. Keine eigenen Handy-Layouts mehr bauen oder testen.
+
+## Hinweisbild bei jedem Befehl (Wunsch des Betreibers, 16.12.2026 – immer einhalten)
+
+- Jeder Knopf oben im Menüband (z. B. Muster, Nut, Bohrung, Tasche …) zeigt beim Anklicken rechts in der Leiste
+  „Schritt für Schritt“ ein bewegtes Hinweisbild (eigene SVG-Animation, GIF-artig) mit kurzer Beschreibung, wie man
+  damit vorgeht. Neue Befehle bekommen das immer gleich mit – ohne Nachfrage.
