@@ -10,6 +10,7 @@ import type { Editor } from "../editor";
 import { newId, type Project } from "../model";
 import { baseFromProject, baseOf, baseSummary, kindOf, thicknessOf, type BaseResult } from "./base";
 import { CadClient } from "./client";
+import { tiltedDrillDir } from "./tilt";
 import {
   formatPlane, parsePlane, sketchFrame, sketchPlaneLabel, EDGE_SET_LABEL, FEATURE_LABEL, HOLE_FACE_LABEL, MATERIALS, SKETCH_FACE_LABEL, dependencies, emptySolidModel, evalExpr, faceFrame, makeEdgeRef, faceFromNormal, makeFeature, makeSketchShape,
   type Box3, type EdgeSet, type FaceFrame, type PlaneFeature, type Feature3D, type HoleFace, type Model3D, type SketchFace, type SketchFeature, type SketchShape,
@@ -121,6 +122,13 @@ export class Workspace3D {
   private patWin = Object.assign(h("div", { class: "w3-patwiz", id: "w3-patwiz", role: "dialog", "aria-label": "Muster anlegen" }), { hidden: true });
   private patWiz: { step: 1 | 2 | 3; source: string | null; kind: "rect" | "circular"; countX: string; dx: string; countY: string; dy: string; count: string; cx: string; cy: string; angle: string; pos: { x: number; y: number } } | null = null;
   private lastPtr = { x: 0, y: 0 };
+  /** Bohrung im Winkel: Fenster im linken Drittel (verschiebbar, etwas größer ziehbar) */
+  private tiltWin = Object.assign(h("div", { class: "w3-patwiz w3-tiltwin", id: "w3-tilt", role: "dialog", "aria-label": "Bohrung im Winkel" }), { hidden: true });
+  private tiltPos: { x: number; y: number } | null = null;
+  private tiltPick: "edge" | "face" | null = null;
+  private tiltDraft: { fid: string; on: boolean; ref: "edge" | "face" | null; dir: [number, number, number] | null; label: string; angle: string; flip: boolean; msg: string } | null = null;
+  private tiltClosed = new Set<string>();
+  private tiltKey = "";
   private plMatrix: DOMMatrix | null = null;
   private plDrag: { fid: string; id: number; start: { u: number; v: number }; du: number; dv: number } | null = null;
   private skActiveId: string | null = null;
@@ -154,9 +162,11 @@ export class Workspace3D {
       h("div", { class: "mb-head" }, h("span", { text: "Konstruktionsbaum" })), this.tree,
       h("div", { class: "mb-head" }, h("span", { text: "Parameter und Formeln" })), this.params);
     const right = h("aside", { class: "w3-right", "aria-label": "Eigenschaften 3D" }, this.props);
-    this.viewHost.append(this.busy, this.info, this.skLayer, this.plLayer, this.patLayer, this.patWin, this.edgePop, this.facePop, this.polyAsk);
+    this.viewHost.append(this.busy, this.info, this.skLayer, this.plLayer, this.patLayer, this.patWin, this.tiltWin, this.edgePop, this.facePop, this.polyAsk);
     document.addEventListener("pointerdown", (e) => { this.lastPtr = { x: e.clientX, y: e.clientY }; }, true);
     this.patWin.addEventListener("pointerdown", (e) => e.stopPropagation());
+    this.tiltWin.addEventListener("pointerdown", (e) => e.stopPropagation());
+    this.tiltWin.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Escape") { this.tiltPick = null; this.render(); } });
     this.patWin.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Escape") this.closePatternWizard(); });
     this.bindSketchLayer();
     this.root.append(left, this.viewHost, right);
@@ -462,6 +472,11 @@ export class Workspace3D {
       }
       return;
     }
+    // Bohrung im Winkel: Bezugsfläche antippen
+    if (this.tiltPick === "face" && this.tiltDraft) {
+      if (n) { Object.assign(this.tiltDraft, { ref: "face", dir: [n.x, n.y, n.z], label: "angetippte Fläche", msg: "" }); this.tiltPick = null; this.render(); }
+      return;
+    }
     const pf0 = this.activePlaced();
     if (pf0 && p && n && this.placeAt(pf0, [p.x, p.y, p.z], [n.x, n.y, n.z])) return;
     this.clearPartSel();
@@ -490,6 +505,19 @@ export class Workspace3D {
   private onPickEdge(group: number, point: [number, number, number], add: boolean): void {
     // Muster-Assistent: Kante am Rand der Bohrung/Nut angetippt → diese Vorlage
     if (this.patWiz) { if (this.patWiz.step === 1) this.pickPatternSource(this.patternSourceAt(point)); return; }
+    // Bohrung im Winkel: Bezugskante antippen (Richtung exakt aus dem CAD-Kern)
+    if (this.tiltPick === "edge" && this.tiltDraft) {
+      const d = this.tiltDraft;
+      this.tiltPick = null;
+      void this.client.request<{ edges: ({ mid: [number, number, number]; dir: [number, number, number]; kind: string } | null)[] }>({ type: "edges", points: [point] }).then((r) => {
+        const e = r.edges[0];
+        if (!e || e.kind.toUpperCase() !== "LINE") { d.msg = "Bitte eine gerade Kante antippen."; this.render(); return; }
+        Object.assign(d, { ref: "edge", dir: e.dir, label: "angetippte Kante", msg: "" });
+        this.render();
+      }).catch(() => { d.msg = "Kante nicht gefunden – bitte erneut antippen."; this.render(); });
+      this.render();
+      return;
+    }
     this.clearPartSel();
     if (this.helpFocus?.step === "edges" && this.helpFocus.type) this.edgePopType = this.helpFocus.type;
     this.helpFocus = null;
@@ -1458,6 +1486,97 @@ export class Workspace3D {
     this.change(`${f.name}: an x ${ru} / y ${rv} gesetzt`, (mm) => { const x = mm.features.find((q) => q.id === f.id) as typeof f; x.x = String(ru); x.y = String(rv); });
     return true;
   }
+  /* ---------------- Bohrung im Winkel ---------------- */
+  private updateTiltWin(): void {
+    const f = this.activePlaced();
+    if (!f || f.type !== "hole" || this.activeSketch() || this.patWiz || this.tiltClosed.has(f.id)) {
+      this.tiltWin.hidden = true; this.tiltPick = null; this.tiltKey = ""; return;
+    }
+    if (!this.tiltDraft || this.tiltDraft.fid !== f.id) {
+      const t = f.tilt;
+      this.tiltDraft = { fid: f.id, on: !!t, ref: t?.ref ?? null, dir: t?.dir ?? null, label: t ? (t.ref === "edge" ? "gespeicherte Kante" : "gespeicherte Fläche") : "", angle: t?.angle ?? "", flip: !!t?.flip, msg: "" };
+      this.tiltPick = null;
+    }
+    const d = this.tiltDraft;
+    const key = JSON.stringify([d, this.tiltPick, f.tilt ?? null]);
+    if (!this.tiltPos) {
+      // links im Drittel, unter der Leiste „Bohrung setzen“ (damit ihre Maße frei bleiben)
+      const r = this.viewHost.getBoundingClientRect();
+      const bar = this.viewHost.querySelector("#w3-plbar")?.getBoundingClientRect();
+      this.tiltPos = { x: Math.max(8, Math.round(r.width * 0.03)), y: bar && bar.height ? Math.round(bar.bottom - r.top + 12) : 64 };
+    }
+    this.tiltWin.style.left = `${this.tiltPos.x}px`; this.tiltWin.style.top = `${this.tiltPos.y}px`;
+    this.tiltWin.hidden = false;
+    if (key === this.tiltKey) return;
+    this.tiltKey = key;
+    const a = document.activeElement as HTMLInputElement | null;
+    const fid = a && this.tiltWin.contains(a) ? a.id : "";
+    const head = h("div", { class: "w3-pw-head" }, h("strong", { text: `Bohrung im Winkel – ${f.name}` }));
+    head.title = "Zum Verschieben hier gedrückt halten und ziehen";
+    head.addEventListener("pointerdown", (ev) => {
+      if ((ev.target as Element).closest("button")) return;
+      ev.preventDefault();
+      const sx = ev.clientX, sy = ev.clientY, p0 = { ...this.tiltPos! };
+      const r = this.viewHost.getBoundingClientRect();
+      const mv = (e: PointerEvent) => {
+        this.tiltPos = { x: Math.max(0, Math.min(r.width - 120, p0.x + e.clientX - sx)), y: Math.max(0, Math.min(r.height - 40, p0.y + e.clientY - sy)) };
+        this.tiltWin.style.left = `${this.tiltPos.x}px`; this.tiltWin.style.top = `${this.tiltPos.y}px`;
+      };
+      const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); };
+      window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
+    });
+    const x = h("button", { type: "button", class: "w3-pw-x", id: "w3-tilt-close", text: "×", title: "Fenster schließen (Bohrung bleibt, wie sie ist)", "aria-label": "Schließen" });
+    x.addEventListener("click", () => { this.tiltClosed.add(f.id); this.tiltPick = null; this.render(); });
+    head.append(x);
+    const on = h("input", { type: "checkbox", id: "w3-tilt-on" }) as HTMLInputElement;
+    on.checked = d.on;
+    on.addEventListener("change", () => {
+      d.on = on.checked; d.msg = "";
+      if (!on.checked) { this.tiltPick = null; if (f.tilt) this.change(`${f.name}: wieder senkrecht`, (m) => { const q = m.features.find((y) => y.id === f.id) as typeof f; q.tilt = null; }); }
+      this.render();
+    });
+    const body = h("div", { class: "w3-pw-body" }, h("label", { class: "toggle w3-tilt-on" }, on, " Bohrung in Winkel"));
+    if (!d.on) body.append(h("p", { class: "w3-pw-note", text: "Haken setzen, dann eine Kante oder Fläche als Bezug antippen und den Winkel eintragen. Die Bohrung beginnt an ihrem gesetzten Punkt." }));
+    else {
+      const pickBtn = (id: string, kind: "edge" | "face", text: string) => {
+        const b = h("button", { type: "button", id, class: this.tiltPick === kind || (!this.tiltPick && d.ref === kind) ? "is-on" : "", text });
+        b.addEventListener("click", () => { this.tiltPick = this.tiltPick === kind ? null : kind; d.msg = ""; this.render(); });
+        return b;
+      };
+      body.append(h("div", { class: "w3-pw-label", text: "1. Bezug wählen" }),
+        h("div", { class: "w3-pw-row" }, pickBtn("w3-tilt-edge", "edge", "Kante"), pickBtn("w3-tilt-face", "face", "Fläche")),
+        h("p", { class: "w3-pw-note", id: "w3-tilt-ref", text: this.tiltPick ? `Jetzt eine ${this.tiltPick === "edge" ? "gerade Kante" : "Fläche"} am Teil antippen …` : d.ref ? `Bezug: ${d.label}` : "Noch kein Bezug gewählt." }));
+      const ang = h("input", { id: "w3-tilt-angle", inputmode: "decimal", autocomplete: "off", value: d.angle, placeholder: d.ref === "face" ? "0 = senkrecht" : "90 = senkrecht", "aria-label": "Winkel in Grad" }) as HTMLInputElement;
+      ang.addEventListener("input", () => { d.angle = ang.value; });
+      const flip = h("input", { type: "checkbox", id: "w3-tilt-flip" }) as HTMLInputElement;
+      flip.checked = d.flip;
+      flip.addEventListener("change", () => { d.flip = flip.checked; });
+      const ok = h("button", { type: "button", id: "w3-tilt-ok", class: "btn-create", text: "Übernehmen" });
+      const apply = () => {
+        const fr = this.frameOf(this.placeSketchOf(f));
+        if (!d.ref || !d.dir) { d.msg = "Bitte zuerst eine Kante oder Fläche als Bezug antippen."; this.render(); return; }
+        let av = NaN;
+        try { av = evalExpr(d.angle.trim(), this.last?.paramValues ?? {}); } catch { av = NaN; }
+        if (!d.angle.trim() || !Number.isFinite(av)) { d.msg = "Bitte den Winkel in Grad eintragen."; this.render(); return; }
+        const r = fr ? tiltedDrillDir(fr.normal, { ref: d.ref, dir: d.dir, flip: d.flip }, av) : "Fläche der Bohrung nicht gefunden.";
+        if (typeof r === "string") { d.msg = r; this.render(); return; }
+        d.msg = "";
+        const t = { angle: d.angle.trim(), ref: d.ref, dir: d.dir, label: d.ref === "edge" ? "Kante" : "Fläche", ...(d.flip ? { flip: true } : {}) };
+        this.change(`${f.name}: im Winkel ${d.angle.trim()}° zur ${t.label}`, (m) => { const q = m.features.find((y) => y.id === f.id) as typeof f; q.tilt = t; });
+        this.env.toast(`Bohrung im Winkel ${d.angle.trim()}° zur ${t.label} – sie beginnt am gesetzten Punkt.`);
+      };
+      ok.addEventListener("click", apply);
+      ang.addEventListener("keydown", (e) => { if (e.key === "Enter") apply(); });
+      body.append(h("div", { class: "w3-pw-label", text: `2. Winkel zur ${d.ref === "face" ? "Fläche" : "Kante"} (°)` }),
+        h("div", { class: "w3-pw-row" }, ang, h("label", { class: "toggle" }, flip, " andere Richtung")),
+        h("p", { class: "w3-pw-note", text: d.ref === "face" ? "0° = senkrecht in die Fläche (bei einer Seitenfläche als Bezug)." : "90° = senkrecht in die Fläche, kleiner kippt zur Kante hin." }));
+      if (d.msg) body.append(h("p", { class: "w3-pw-info w3-tilt-msg", id: "w3-tilt-msg", text: d.msg }));
+      body.append(h("div", { class: "w3-pw-row w3-pw-nav" }, ok));
+    }
+    this.tiltWin.replaceChildren(head, body);
+    if (fid) { const n = this.tiltWin.querySelector<HTMLInputElement>(`#${fid}`); if (n) { n.focus(); if (n.type !== "checkbox") n.setSelectionRange?.(n.value.length, n.value.length); } }
+  }
+
   private updatePlaceLayer(): void {
     const f = this.activePlaced();
     const ps = f ? this.placeSketchOf(f) : null;
@@ -1554,6 +1673,10 @@ export class Workspace3D {
       const vals = this.last?.paramValues ?? {};
       const val = (e: string | undefined | null) => { try { return e && e.trim() ? evalExpr(e, vals) : NaN; } catch { return NaN; } };
       for (const d of [val(f.counterbore?.diameter), val(f.countersink?.diameter), g.d + 2 * val(f.edgeChamfer)]) if (Number.isFinite(d)) rOut = Math.max(rOut, d / 2);
+      // schräge Bohrung: Öffnung auf der Fläche ist eine Ellipse (länger in Kipprichtung)
+      const fr = f.tilt ? this.frameOf(ps) : null;
+      const dd = fr && f.tilt ? tiltedDrillDir(fr.normal, f.tilt, val(f.tilt.angle)) : null;
+      if (dd && typeof dd !== "string") { const c = Math.abs(dd[0] * fr!.normal[0] + dd[1] * fr!.normal[1] + dd[2] * fr!.normal[2]); if (c > 1e-3) rOut /= c; }
     }
     const inside = (q: UV) => f.type === "hole" ? Math.hypot(q.u - g.cx, q.v - g.cy) <= rOut + tol : q.u >= g.x0 - tol && q.u <= g.x1 + tol && q.v >= g.y0 - tol && q.v <= g.y1 + tol;
     return all.filter((r) => !(inside(r.a) && inside(r.b)));
@@ -2385,6 +2508,7 @@ export class Workspace3D {
     this.renderTree();
     this.updateSketchLayer();
     this.updatePlaceLayer();
+    this.updateTiltWin();
     this.updatePatternWizard();
     // gewählter Schritt im Konstruktionsbaum: seine Flächen am Teil leicht hervorheben
     const fid = this.patWiz?.source ?? (this.model && !this.measure.on && this.model.features.some((f) => f.id === this.selected) ? this.selected as string : null);
@@ -2521,7 +2645,7 @@ export class Workspace3D {
       case "base": return f.mode === "import" && this.lastBase ? baseSummary(this.lastBase.spec) : f.mode === "sketch" ? `Grundskizze · ${(f.shapes ?? []).length} El. · Höhe ${f.height ? v(f.height) : "fehlt"}` : this.lastBase ? `${f.mode === "revolve" ? "Rotation" : "Extrusion"} · ${baseSummary(this.lastBase.spec)}` : "";
       case "fillet": return `R ${v(f.radius)} · ${EDGE_SET_LABEL[f.edges]}`;
       case "chamfer": return `${v(f.size)} × 45° · ${EDGE_SET_LABEL[f.edges]}`;
-      case "hole": return `Ø ${v(f.diameter)} · ${f.depthType === "through" ? "durch" : `tief ${v(f.depth)}`}${f.thread ? ` · ${f.thread}${f.threadDepth?.trim() ? ` × ${v(f.threadDepth)}` : ""}` : ""}${f.countersink ? " · Kegelsenkung" : f.counterbore ? " · Flachsenkung" : f.edgeChamfer != null ? " · Fase" : ""} · ${f.at ? sketchPlaneLabel(f.at) : HOLE_FACE_LABEL[f.face ?? "top"]}`;
+      case "hole": return `Ø ${v(f.diameter)} · ${f.depthType === "through" ? "durch" : `tief ${v(f.depth)}`}${f.thread ? ` · ${f.thread}${f.threadDepth?.trim() ? ` × ${v(f.threadDepth)}` : ""}` : ""}${f.countersink ? " · Kegelsenkung" : f.counterbore ? " · Flachsenkung" : f.edgeChamfer != null ? " · Fase" : ""}${f.tilt ? ` · schräg ${f.tilt.angle}° zur ${f.tilt.label}` : ""} · ${f.at ? sketchPlaneLabel(f.at) : HOLE_FACE_LABEL[f.face ?? "top"]}`;
       case "pocket": return `${v(f.width)} × ${v(f.length)} × ${v(f.depth)}`;
       case "pattern": return f.kind === "rect" ? `${v(f.countX)} × ${v(f.countY)} Stück` : `${v(f.count)} Stück auf Kreis`;
       case "shell": return `Wand ${v(f.thickness)}`;

@@ -7,6 +7,7 @@
  */
 import { EdgeFinder, Plane, draw, measureShapeSurfaceProperties, measureShapeVolumeProperties, getOC, getFont, drawText, makeHelix, genericSweep, assembleWire, makeLine, drawCircle, drawRoundedRectangle, makeBox, makeCylinder, type Drawing, type Shape3D } from "replicad";
 import { kindOf, type BaseSpec, type HoleSpec } from "./base";
+import { tiltedDrillDir } from "./tilt";
 import { fontSizeFor, missingChars } from "./textFont";
 import { cachedImport, importKey } from "./importBody";
 import { axisEndNames, parseAxis, threadProfile, threadSize } from "./threads";
@@ -267,10 +268,19 @@ export function holeTool(h: HoleSpec, zTop: number, zBottom: number): Shape3D {
   return solid.translate(h.x, h.y, 0);
 }
 /** Bohrung auf einer beliebigen Fläche: Mitte bei (u, v) der Fläche, gebohrt gegen die Flächennormale */
-function holeToolOn(h: HoleSpec, fr: FaceFrame, span: number): Shape3D {
+function holeToolOn(h: HoleSpec, fr: FaceFrame, span: number, drill: [number, number, number] | null = null): Shape3D {
   const pts = holeProfile({ ...h, x: 0, y: 0 }, 0, -span);
   const c: [number, number, number] = [0, 1, 2].map((i) => fr.origin[i] + h.x * fr.xDir[i] + h.y * fr.yDir[i]) as [number, number, number];
-  const n = fr.normal, x = fr.xDir;
+  // Achse: gegen die Flächennormale bzw. schräg (Bohrung im Winkel); x = eine Richtung senkrecht zur Achse
+  const n: [number, number, number] = drill ? [-drill[0], -drill[1], -drill[2]] : fr.normal;
+  let x: [number, number, number] = fr.xDir;
+  if (drill) {
+    const k = x[0] * n[0] + x[1] * n[1] + x[2] * n[2];
+    let q: [number, number, number] = [x[0] - k * n[0], x[1] - k * n[1], x[2] - k * n[2]];
+    if (Math.hypot(...q) < 1e-6) { const y = fr.yDir, k2 = y[0] * n[0] + y[1] * n[1] + y[2] * n[2]; q = [y[0] - k2 * n[0], y[1] - k2 * n[1], y[2] - k2 * n[2]]; }
+    const l = Math.hypot(...q);
+    x = [q[0] / l, q[1] / l, q[2] / l];
+  }
   // Zeichenebene durch die Achse: 2D-x = xDir, 2D-y = Flächennormale
   const N: [number, number, number] = [x[1] * n[2] - x[2] * n[1], x[2] * n[0] - x[0] * n[2], x[0] * n[1] - x[1] * n[0]];
   let d = draw(pts[0]);
@@ -467,7 +477,14 @@ function toolOf(f: Feature3D, v: (e: string) => number, ref: { x: number; y: num
     }
     if (f.at && at) {
       const [[a0, b0, c0], [a1, b1, c1]] = box;
-      return holeToolOn({ x: v(f.x), y: v(f.y), d, through: depth === null, depth, cb, cs, thread: f.thread, tip, label: f.name }, at, 2 * Math.hypot(a1 - a0, b1 - b0, c1 - c0) + 2);
+      let drill: [number, number, number] | null = null;
+      if (f.tilt) {
+        if (!f.tilt.angle.trim()) throw new ExprError("Winkel der schrägen Bohrung fehlt");
+        const r = tiltedDrillDir(at.normal, f.tilt, v(f.tilt.angle));
+        if (typeof r === "string") throw new ExprError(r);
+        drill = r;
+      }
+      return holeToolOn({ x: v(f.x), y: v(f.y), d, through: depth === null, depth, cb, cs, thread: f.thread, tip, label: f.name }, at, 2 * Math.hypot(a1 - a0, b1 - b0, c1 - c0) + 2, drill);
     }
     const face = f.face ?? "top";
     if (face === "top") return holeTool({ x: ref.x + v(f.x), y: ref.y + v(f.y), d, through: depth === null, depth, cb, cs, thread: f.thread, tip, label: f.name }, zTop, zBottom);

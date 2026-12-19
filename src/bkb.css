@@ -698,3 +698,12 @@ html.help-off .pl-guide .pl-guide-now,
 html.help-off .pl-guide .pl-guide-toggle,
 html.help-off .w3-cmdhelp { display: none !important; }
 html.help-off .pl-guide::after { content: "Hilfe ausgeblendet – mit dem Schalter wieder einblenden."; display: block; margin-top: 0.3rem; font-size: 0.75rem; color: #8b949e; }
+
+/* ---------- Bohrung im Winkel: Fenster links (verschiebbar, etwas größer ziehbar) ---------- */
+body.bkb .w3-tiltwin { width: 300px; min-width: 260px; max-width: 440px; min-height: 120px; max-height: 80%; resize: both; overflow: auto; }
+body.bkb .w3-pw-note { margin: 0; font-size: 0.74rem; color: #b8c0ca; line-height: 1.35; }
+body.bkb .w3-pw-label { font-size: 0.74rem; font-weight: 700; color: #ffd166; margin-top: 0.15rem; }
+body.bkb .w3-tiltwin input#w3-tilt-angle { width: 6.5rem; min-height: 1.8rem; padding: 0.1rem 0.35rem; text-align: right; background: #14171b; color: #fff; border: 1px solid #ff9f1c; border-radius: 4px; }
+body.bkb .w3-tiltwin .w3-pw-row { align-items: center; }
+body.bkb .w3-tiltwin .w3-tilt-msg { color: #ffb4a8; }
+body.bkb .w3-tiltwin .w3-tilt-on { font-weight: 700; }

@@ -12,6 +12,7 @@
  */
 import { newId } from "../model";
 
+import type { HoleTilt } from "./tilt";
 export type Expr = string;
 
 export type EdgeSet = "vertical" | "top" | "bottom" | "all" | "picked";
@@ -92,6 +93,8 @@ export interface HoleFeature extends FeatureBase {
   tipAngle?: Expr;
   /** Gewindetiefe (Angabe für Zeichnung und Liste; leer = ganze Bohrung) */
   threadDepth?: Expr;
+  /** Bohrung im Winkel: Achse gekippt gegen Bezugskante bzw. Bezugsfläche (nur auf einer angetippten Fläche) */
+  tilt?: HoleTilt | null;
 }
 /** Lage auf einer Fläche – wie bei einer Flächenskizze */
 export interface PlaceAt { face: SketchFace; level: string; plane?: string; planeLabel?: string }
@@ -431,6 +434,7 @@ export function dependencies(m: Model3D, f: Feature3D): { features: string[]; pa
   const exprs = Object.values(f).filter((v): v is string => typeof v === "string");
   if (f.type === "hole" && f.counterbore) exprs.push(f.counterbore.diameter, f.counterbore.depth);
   if (f.type === "hole" && f.countersink) exprs.push(f.countersink.diameter, f.countersink.angle);
+  if (f.type === "hole" && f.tilt) exprs.push(f.tilt.angle);
   if (f.type === "sketch") for (const sh of f.shapes) exprs.push(sh.x, sh.y, sh.w, sh.h, sh.r, sh.d);
   const params = [...new Set(exprs.flatMap(exprRefs).filter((n) => m.parameters.some((p) => p.name === n) || n === "dicke"))];
   const features = [m.features[0]?.id].filter((x): x is string => !!x && x !== f.id);
