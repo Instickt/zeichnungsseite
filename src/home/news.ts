@@ -16,6 +16,16 @@ export interface NewsItem {
 export const NEWS: NewsItem[] = [
   {
     date: "2026-12-19",
+    area: "2D-Zeichnung",
+    title: "Hilfe-Bilder mit einem Schalter ausblenden",
+    text: "Rechts in „Schritt für Schritt“ sitzt ein kleiner orangener Schalter „Hilfe“. Ausgeschaltet verschwinden die bewegten Bilder und Beschreibungen – auch beim Wechsel zwischen 2D, 3D, Baugruppen und Leitungsplanung. Nach dem Neuladen der Seite oder bei einem neuen Teil ist die Hilfe wieder an.",
+    image: "./news/hilfe-schalter.webp",
+    imageAlt: "Rechte Leiste links mit Hilfe-Bild und eingeschaltetem orangenem Schalter, rechts ausgeschaltet ohne Bilder",
+    href: "./zeichnen.html",
+    linkText: "Ausprobieren",
+  },
+  {
+    date: "2026-12-19",
     area: "Baugruppen",
     title: "Teile gezielt verschieben – im Raum, auf einer Achse, zurückholen",
     text: "Verschieben ist jetzt aus, bis du es einschaltest: „Im Raum“ zieht ein Teil frei, „Auf Achse“ zeigt drei Pfeile (X rot, Y grün, Z blau), an denen du das Teil genau in eine Richtung ziehst. Nochmal klicken, Esc oder ein Klick ins Leere schaltet es wieder aus. Ist ein Teil weit weggeflogen, holt „Zurückholen“ in der Teileliste es gerade ausgerichtet zum Nullpunkt.",

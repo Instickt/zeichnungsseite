@@ -39,6 +39,8 @@ for (const tool of ["pipe", "duct", "cable"]) {
   const e = (await els()).at(-1);
   R.check(`${tool}: „Setzen“ = Fertig (Leitung mit 2 Punkten angelegt)`, (await els()).length === n0 + 1 && e.points.length === 2, e?.type);
 }
+// Kabelkanal fragt danach, was darin liegt – hier „Leerer Kanal“
+if (await vis("#pl-mm-none")) await page.click("#pl-mm-none");
 R.check("Nach dem Setzen: Auswahl aktiv, „Löschen“ und „Erweitern“ am Element", await vis("#pl-fe-del") && await vis("#pl-fe-ext"));
 await page.screenshot({ path: "test-results/plan/loeschen-erweitern.png" });
 // Erweitern am Ende

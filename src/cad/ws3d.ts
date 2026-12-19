@@ -429,7 +429,7 @@ export class Workspace3D {
       this.env.toast(f.type === "hole" ? "Bohrung an der angetippten Stelle gesetzt – Durchmesser rechts eintragen. Verschieben: auf der Fläche antippen oder ziehen; Maße am Teil doppelt antippen und ändern." : "Tasche an der angetippten Stelle (linke untere Ecke) – Breite, Länge und Tiefe rechts eintragen.");
     }
     if (f.type === "plane") this.pendingPlaneLook = f.id;
-    setTimeout(() => (this.props.querySelector("input, select") as HTMLElement | null)?.focus(), 0);
+    setTimeout(() => (this.props.querySelector("input:not([role=switch]), select") as HTMLElement | null)?.focus(), 0);
   }
 
   /** Senkrecht auf eine Skizzenfläche schauen (Teil wird entsprechend gedreht). */
@@ -2508,7 +2508,7 @@ export class Workspace3D {
       const dot = h("span", { class: `mb-dot ${state === "error" ? "missing" : state === "warn" ? "warning" : "ok"}`, title: state === "error" ? st?.message ?? "" : state === "warn" ? st!.warnings.join(" ") : "in Ordnung" });
       b.append(dot, nr, name, det);
       b.addEventListener("click", () => this.guardDraft(() => { this.selected = f.id; this.render(); }));
-      b.addEventListener("dblclick", () => { this.selected = f.id; this.render(); (this.props.querySelector("input, select") as HTMLElement | null)?.focus(); });
+      b.addEventListener("dblclick", () => { this.selected = f.id; this.render(); (this.props.querySelector("input:not([role=switch]), select") as HTMLElement | null)?.focus(); });
       out.push(b);
       if (st && !st.ok) out.push(h("div", { class: "w3-err", text: st.message }));
     });

@@ -63,7 +63,8 @@ export function helpSwitch(id: string): HTMLElement {
   const c = h("input", { type: "checkbox", role: "switch", id, "aria-label": "Hilfe-Bilder und Beschreibungen anzeigen" }) as HTMLInputElement;
   c.checked = helpIsOn;
   switches.add(c);
-  c.addEventListener("change", () => setHelpOn(c.checked));
+  // danach Fokus abgeben, damit Tastenkürzel (Strg+Z …) weiter wirken
+  c.addEventListener("change", () => { setHelpOn(c.checked); c.blur(); });
   return h("label", { class: "help-switch", title: "Hilfe-Bilder und Beschreibungen an/aus (beim Neuladen oder einem neuen Teil wieder an)" }, c, h("span", { class: "help-switch-track", "aria-hidden": "true" }), h("span", { class: "help-switch-label", text: "Hilfe" }));
 }
 
