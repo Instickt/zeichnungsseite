@@ -3,7 +3,7 @@
  * des Grundkörpers (serialisierbar, für den Hintergrund-Thread). Fehlende Angaben werden gemeldet
  * und NICHT ergänzt: dann entsteht kein Körper bzw. das betroffene Element fehlt mit Hinweis.
  */
-import { outerContour, pointInPolygon, referencePoint, threadNominal } from "../measure";
+import { partContour as outerContour, pointInPolygon, referencePoint, threadNominal } from "../measure";
 import { notchRect, partBox, stepRect } from "../notch";
 import { placeSegments, shaftComplete } from "../shaft";
 import { holeCenters, flatX } from "../disc";

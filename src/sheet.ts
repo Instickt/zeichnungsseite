@@ -11,7 +11,7 @@
  */
 import { cornerGeometry, cornerLabel, outline } from "./corners";
 import { bounds, signedArea } from "./geometry";
-import { edgeLength, holeOffset, slotOffset, isAxisAligned, outerContour, referencePoint, threadNominal } from "./measure";
+import { edgeLength, holeOffset, slotOffset, isAxisAligned, partContour as outerContour, referencePoint, threadNominal } from "./measure";
 import { edgeCount, edgeEnds, type PlateStep, type Hole, type Project, type Notch, type SheetFormat, type Slot, type SheetNote, type SheetFont } from "./model";
 import { slotCalloutLines, slotOutline } from "./slot";
 import { stepCalloutLines, stepInnerLine, stepRect, type Rect, cutOutline, notchCalloutLines, notchInnerEdges, notchInnerMid, notchOffsetVec, notchRect, partBox, rectPts } from "./notch";

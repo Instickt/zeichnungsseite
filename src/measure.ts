@@ -10,6 +10,7 @@ import { shaftIssues } from "./shaft";
 import { discIssues } from "./disc";
 import { isSlotAxisAligned, slotOutline, slotName } from "./slot";
 import type { Point } from "./viewport";
+import polygonClipping, { type Polygon } from "polygon-clipping";
 
 const EPS = 1e-6;
 
@@ -87,13 +88,75 @@ export function outerContour(p: Project): Contour | null {
   return best;
 }
 
+const ringArea = (r: [number, number][]) => { let a = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += (r[j][0] + r[i][0]) * (r[j][1] - r[i][1]); return Math.abs(a / 2); };
+const polyOf = (c: Contour): Polygon => [c.points.map((q) => [q.x, q.y] as [number, number])];
+
+/** Geschlossene Konturen, die mit der Außenkontur zu einem Teil verschmelzen (angebaut, überlappend oder anliegend). */
+export function attachedContours(p: Project): Contour[] {
+  const outer = outerContour(p);
+  if (!outer) return [];
+  const rest = p.shapes.filter((s): s is Contour => s.kind === "contour" && s.closed && s.origin === "user" && s !== outer && s.points.length >= 3);
+  const used: Contour[] = [];
+  let cur: Polygon[] = [polyOf(outer)];
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const c of rest) {
+      if (used.includes(c)) continue;
+      let u;
+      try { u = polygonClipping.union(cur as never, polyOf(c) as never); } catch { continue; }
+      const before = cur.reduce((n, pg) => n + ringArea(pg[0]), 0), after = u.reduce((n, pg) => n + ringArea(pg[0]), 0);
+      // muss am Teil hängen (ein Stück) und darf nicht ganz innen liegen (das wäre ein Ausschnitt)
+      if (u.length !== 1 || after - before < 1e-6) continue;
+      cur = [u[0] as Polygon];
+      used.push(c);
+      grew = true;
+    }
+  }
+  return used;
+}
+
+/**
+ * Umriss des ganzen Teils für Zeichnung und 3D: Außenkontur vereint mit allen angebauten Konturen
+ * (z. B. ein zweites Rechteck an die Platte gezogen). Ohne Anbauten ist es die Außenkontur selbst.
+ */
+export function partContour(p: Project): Contour | null {
+  const outer = outerContour(p);
+  if (!outer) return null;
+  const add = attachedContours(p);
+  if (!add.length) return outer;
+  let u;
+  try { u = polygonClipping.union(polyOf(outer) as never, ...add.map(polyOf) as never[]); } catch { return outer; }
+  if (u.length !== 1) return outer;
+  let ring = (u[0][0] as [number, number][]).slice(0, -1);
+  // Punkte auf gerader Linie weglassen (Stoßstelle zweier Rechtecke)
+  let changed = true;
+  while (changed && ring.length > 3) {
+    changed = false;
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[(i - 1 + ring.length) % ring.length], b = ring[i], c = ring[(i + 1) % ring.length];
+      if (Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) < 1e-6) { ring.splice(i, 1); changed = true; break; }
+    }
+  }
+  // gleiche Drehrichtung wie die Außenkontur
+  const pts = ring.map(([x, y]) => ({ x, y }));
+  if (Math.sign(signedArea(pts)) !== Math.sign(signedArea(outer.points))) pts.reverse();
+  const srcs = [outer, ...add];
+  const allConfirmed = srcs.every((c) => c.edgeStatus.every((st) => st === "confirmed"));
+  const corners = pts.map((q) => {
+    for (const c of srcs) { const i = c.points.findIndex((r) => Math.abs(r.x - q.x) < 1e-6 && Math.abs(r.y - q.y) < 1e-6); if (i >= 0 && c.corners?.[i]) return c.corners[i]; }
+    return null;
+  });
+  return { ...outer, points: pts, edgeStatus: pts.map(() => (allConfirmed ? "confirmed" : "estimated") as Contour["edgeStatus"][number]), corners };
+}
+
 /**
  * Bezugspunkt für Bohrungspositionen: linke untere Ecke des umschreibenden
  * Rechtecks der Außenkontur (bei Rechteckplatten = linke untere Ecke).
  * Ohne Außenkontur: Nullpunkt (0|0).
  */
 export function referencePoint(p: Project): Point {
-  const c = outerContour(p);
+  const c = partContour(p);
   if (!c) return { x: 0, y: 0 };
   return {
     x: Math.min(...c.points.map((q) => q.x)),
@@ -210,13 +273,16 @@ export function findIssues(p: Project, fmt: (mm: number) => string): Issue[] {
   if (m.thickness === null) issues.push({ level: "missing", text: "Dicke der Platte fehlt", field: "meta-thickness" });
 
   const contours = p.shapes.filter((s): s is Contour => s.kind === "contour" && s.origin === "user");
-  const outer = outerContour(p);
-  if (!outer) {
+  const outer0 = outerContour(p);
+  if (!outer0) {
     issues.push({ level: "missing", text: "Keine geschlossene Außenkontur vorhanden – zeichne sie mit „Kontur“ oder „Rechteck“" });
   }
-  if (contours.length > 1) {
-    issues.push({ level: "limit", text: `${contours.length} Konturen vorhanden. Das MVP unterstützt genau eine Außenkontur; weitere Konturen werden nicht bemaßt.` });
+  // angebaute Konturen gehören zum Teil (werden vereint gezeichnet und bemaßt)
+  const loose = contours.length - (outer0 ? 1 + attachedContours(p).length : 0);
+  if (loose > 0 && outer0) {
+    issues.push({ level: "limit", text: `${loose} ${loose === 1 ? "Kontur liegt" : "Konturen liegen"} nicht am Teil an und ${loose === 1 ? "wird" : "werden"} nicht bemaßt.` });
   }
+  const outer = outer0;
   if (outer) {
     if (signedArea(outer.points) === 0) issues.push({ level: "warning", text: "Die Außenkontur hat keine Fläche", target: outer.id });
     for (let i = 0; i < edgeCount(outer); i++) {

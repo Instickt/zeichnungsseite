@@ -262,16 +262,14 @@ export const NEWS: NewsItem[] = [
  */
 export interface HotfixItem { date: string; area: NewsItem["area"]; title: string; points: string[]; href: string; linkText: string }
 export const HOTFIX: HotfixItem = {
-  date: "2026-12-16",
-  area: "3D-CAD",
-  title: "Zeichnen im Raster, Enter erstellt das Teil, Maß-Leiste, Gerät drehen",
+  date: "2026-12-19",
+  area: "2D-Zeichnung",
+  title: "Angebaute Konturen erscheinen in der Zeichnung",
   points: [
-    "Die Grundform eines neuen Teils wird direkt im Raster der 3D-Ansicht gezeichnet – Höhe oben eintippen, Enter, fertig ist das Teil",
-    "Neue orange Maß-Leiste oben: Jedes Element (Rechteck, Kreis, Kontur, Bohrung, Tasche) zeigt seine aktuellen Maße zum Überschreiben",
-    "Abstände wahlweise ab Nullpunkt oder ab einer Kante des Teils (links/rechts, unten/oben) – auch auf jeder Fläche",
-    "Leitungsplanung: Gerät nach dem Setzen gleich drehen (90° oder Winkel) und Breite/Tiefe eintragen – Doppelklick aufs Gerät öffnet das wieder; das Menü „Was läuft mit?“ erscheint ruhig ohne Wackeln",
+    "Ein weiteres Rechteck oder eine Kontur, die an die Platte gezeichnet wird, gehört jetzt zum Teil",
+    "Zeichnung, Maße und 3D-Ansicht zeigen den gemeinsamen Umriss – auch wenn die Zeichnung vorher schon erstellt war",
   ],
-  href: "./zeichnen.html#3d",
+  href: "./zeichnen.html",
   linkText: "Ausprobieren",
 };
 
