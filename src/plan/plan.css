@@ -355,3 +355,15 @@ body.bkb.plan-app #pl-canvas-host #pl-hint { position: absolute; left: 10px; bot
 .eu-win strong { color: #3fb950; } .eu-loss strong { color: #ff7b72; }
 .eu-privacy { margin-top: 0.8rem; font-size: 0.8rem; }
 .eu-docdate { display: block; font-size: 0.72rem; margin-top: 0.15rem; }
+.pl-euer-dialog .eu-explain-btn { border-color: #f0a030; color: #ffb347; }
+.eu-explain { border: 1px solid #3a4048; border-radius: 10px; padding: 0.7rem 0.8rem 0.5rem; margin-bottom: 0.8rem; background: linear-gradient(180deg, rgba(240,160,48,0.07), transparent 60%); }
+.eu-explain > h2 { margin: 0 0 0.6rem; font-size: 1.05rem; }
+.eu-ex-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.7rem; }
+.eu-ex-card { border: 1px solid #343a42; border-radius: 8px; padding: 0.5rem; background: #1c2026; }
+.eu-ex-card h3 { display: flex; align-items: center; gap: 0.4rem; margin: 0.45rem 0 0.2rem; font-size: 0.95rem; }
+.eu-ex-card p { margin: 0; font-size: 0.85rem; line-height: 1.4; opacity: 0.9; }
+.eu-ex-num { display: inline-grid; place-items: center; width: 1.3rem; height: 1.3rem; border-radius: 50%; background: #f0a030; color: #1b1406; font-size: 0.75rem; font-weight: 700; }
+.eu-ex-anim svg { display: block; width: 100%; height: auto; max-height: 150px; }
+.eu-ex-tips { margin: 0.6rem 0 0.2rem; font-size: 0.85rem; }
+.eu-ex-tips summary { cursor: pointer; font-weight: 600; }
+.eu-ex-tips ul { margin: 0.3rem 0 0; padding-left: 1.1rem; line-height: 1.45; }

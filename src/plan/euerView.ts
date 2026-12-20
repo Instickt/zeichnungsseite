@@ -9,6 +9,7 @@ import {
   EXPENSE_CATS, INCOME_CATS, checkEuer, compute, entriesFromInvoices, entryFromPdf, entryGross, euerPdf, guessFromText, loadEuer, newEntry, pdfText, saveEuer,
   type EntryKind, type EuerData, type EuerEntry, type EuerVat,
 } from "./euer";
+import { EUER_HELP, EUER_TIPS } from "./euerHelp";
 
 type Attrs = Record<string, string>;
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Attrs = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -45,12 +46,21 @@ export function setupEuerDialog(env: Env): { open: () => void; dialog: HTMLDialo
   const btnPdfOut = h("button", { type: "button", id: "eu-read-out", text: "Eingangsrechnungen lesen (PDF)" });
   const btnPdf = h("button", { type: "button", id: "eu-pdf", class: "primary", text: "PDF speichern" });
   const close = h("button", { type: "button", id: "eu-close", text: "Schließen" });
+  const K_EXPLAIN = "bkbcadx-euer-erklaerung";
+  let explainOpen = localStorage.getItem(K_EXPLAIN) !== "zu";
+  const btnExplain = h("button", { type: "button", id: "eu-explain-toggle", class: "eu-explain-btn" });
+  btnExplain.addEventListener("click", () => {
+    explainOpen = !explainOpen;
+    try { localStorage.setItem(K_EXPLAIN, explainOpen ? "auf" : "zu"); } catch { /* privates Fenster */ }
+    render();
+    if (explainOpen) left.scrollTop = 0;
+  });
   const left = h("div", { class: "sl-left", id: "eu-left" });
   const sum = h("div", { class: "sl-sum eu-sum", id: "eu-sum" });
   const checks = h("div", { class: "sl-checks", id: "eu-checks" });
   const frame = h("iframe", { id: "eu-preview", class: "sl-preview", title: "Vorschau" });
   dlg.append(
-    h("div", { class: "sheet-head" }, h("h2", { text: "Einnahmenüberschussrechnung" }), h("label", { class: "eu-year" }, "Jahr ", year), addIn, addOut, fromInv, btnPdfIn, btnPdfOut, pdfIn, pdfOut, btnPdf, close),
+    h("div", { class: "sheet-head" }, h("h2", { text: "Einnahmenüberschussrechnung" }), h("label", { class: "eu-year" }, "Jahr ", year), btnExplain, addIn, addOut, fromInv, btnPdfIn, btnPdfOut, pdfIn, pdfOut, btnPdf, close),
     h("div", { class: "sl-body" }, left, h("div", { class: "sl-right" }, sum, checks, frame)),
   );
   close.addEventListener("click", () => dlg.close());
@@ -179,11 +189,28 @@ export function setupEuerDialog(env: Env): { open: () => void; dialog: HTMLDialo
     for (const { e, i } of shown) tb.append(row(e, i));
     table.append(tb);
     const other = data.entries.length - shown.length;
-    left.replaceChildren(head, h("div", { class: "sl-pos-wrap" }, table),
+    btnExplain.textContent = explainOpen ? "Erklärung ausblenden" : "So funktioniert's";
+    btnExplain.setAttribute("aria-expanded", String(explainOpen));
+    left.replaceChildren(...(explainOpen ? [explain()] : []), head, h("div", { class: "sl-pos-wrap" }, table),
       ...(shown.length ? [] : [h("p", { class: "help", text: "Noch keine Einträge. Mit „+ Einnahme“ / „+ Ausgabe“ von Hand, mit „Meine Rechnungen übernehmen“ aus deinen Rechnungen oder mit „… lesen (PDF)“ aus Belegen." })]),
       ...(other ? [h("p", { class: "help", text: `${other} Eintrag/Einträge aus anderen Jahren ausgeblendet (Jahr oben umstellen).` })] : []),
       h("p", { class: "help eu-privacy", text: "Datenschutz: PDF-Belege werden nur hier im Browser gelesen. Die Dateien werden weder hochgeladen noch gespeichert, übernommen werden nur die erkannten Zahlen. Bewahre die Original-Belege selbst auf (10 Jahre bzw. 8 Jahre für Buchungsbelege)." }));
     refreshSide();
+  }
+
+  /** Erklärung oben auf der Seite: vier Karten mit kleinen Animationen, darunter Merkpunkte */
+  function explain(): HTMLElement {
+    const cards = EUER_HELP.map((c, i) => {
+      const fig = h("div", { class: "eu-ex-anim" });
+      fig.innerHTML = c.svg();
+      return h("article", { class: "eu-ex-card", id: `eu-ex-${c.id}` }, fig,
+        h("h3", {}, h("span", { class: "eu-ex-num", text: String(i + 1) }), c.title), h("p", { text: c.text }));
+    });
+    return h("section", { id: "eu-explain", class: "eu-explain", "aria-label": "So funktioniert die EÜR" },
+      h("h2", { text: "So funktioniert die EÜR" }),
+      h("div", { class: "eu-ex-grid" }, ...cards),
+      h("details", { class: "eu-ex-tips" }, h("summary", { text: "Gut zu wissen" }), h("ul", {}, ...EUER_TIPS.map((t) => h("li", { text: t })))),
+      h("p", { class: "help", text: "Eine Hilfe für deine Unterlagen, keine Steuerberatung. Bei Unsicherheiten frag deine Steuerberatung." }));
   }
 
   let pvTimer = 0;
@@ -197,7 +224,7 @@ export function setupEuerDialog(env: Env): { open: () => void; dialog: HTMLDialo
     const cs = checkEuer(data, company);
     const miss = cs.filter((c) => c.level === "fehlt");
     checks.replaceChildren(
-      h("h3", { class: "sub-h", text: miss.length ? `Es fehlen ${miss.length} Angaben` : "Angaben vollständig" }),
+      h("h3", { class: "sub-h", text: miss.length === 1 ? "Es fehlt 1 Angabe" : miss.length ? `Es fehlen ${miss.length} Angaben` : "Angaben vollständig" }),
       ...(cs.length ? [h("ul", {}, ...cs.map((c) => h("li", { class: c.level === "fehlt" ? "sl-miss" : "sl-hint", text: c.text })))] : []),
       h("p", { class: "help", text: "Beim Finanzamt wird die amtliche Anlage EÜR elektronisch über ELSTER übermittelt. Diese Übersicht ist die Grundlage dafür und deine Beleg-Aufstellung – keine Steuerberatung." }),
     );
