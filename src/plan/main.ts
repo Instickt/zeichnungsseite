@@ -810,6 +810,8 @@ const building = setupBuildingUi({
   switchLevel: (id) => switchLevel(id),
   isActive: () => currentTool === "building",
   isSelectTool: () => currentTool === "select",
+  // Wunsch Betreiber: nach dem Platzieren nicht im Modus bleiben, sondern zur Auswahl – Wand gleich verschiebbar
+  placed: (id) => { setTool("select"); editor.select(id); },
 });
 tools.building = building.tool;
 /* ---------- 3D-Ansicht (nur ansehen) ---------- */

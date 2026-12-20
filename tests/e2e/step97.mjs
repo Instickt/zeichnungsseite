@@ -63,19 +63,34 @@ await shot("gebaeude-01-wand-hoehe");
 await page.keyboard.press("Enter");
 let walls = (await pg()).elements.filter((e) => e.type === "wall");
 R.check("Wand angelegt: Rechteck mit 4 Ecken, Höhe 2,80 m", walls.length === 1 && walls[0].shape === "rect" && walls[0].points.length === 4 && walls[0].height === 2800, JSON.stringify(walls[0]));
-R.check("Werkzeug bleibt aktiv (nächste Wand gleich zeichnen)", (await page.evaluate(() => window.__plan.tool)) === "building");
+R.check("Nach dem Platzieren: zurück zu „Auswahl“, Gebäudeelemente nicht mehr hervorgehoben, Leiste weg, neue Wand ausgewählt",
+  (await page.evaluate(() => window.__plan.tool)) === "select" && (await page.getAttribute("#pl-building", "aria-pressed")) !== "true" && !(await page.isVisible("#pl-bld-bar")) && (await page.evaluate(() => window.__plan.editor.selection)) === walls[0].id);
+// Wand gleich anklicken und im Raum verschieben
+{
+  const a = await scr(1000, 104), b = await scr(1000, 144);
+  await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(b.x, b.y, { steps: 5 }); await page.mouse.up();
+  const w = (await pg()).elements.find((e) => e.id === walls[0].id);
+  R.check("Wand anklicken und verschieben (ohne Gebäudeelemente-Modus)", Math.abs((w.points[0].y - walls[0].points[0].y) + 400) < 20, JSON.stringify(w.points[0]));
+  await page.keyboard.press("Control+z");
+  const w2 = (await pg()).elements.find((e) => e.id === walls[0].id);
+  R.check("Rückgängig: Wand wieder an alter Stelle", Math.abs(w2.points[0].y - walls[0].points[0].y) < 1);
+}
 // zweite Wand mit zwei Klicks
+await page.click("#pl-building");
+R.check("Gebäudeelemente erneut: wieder hervorgehoben, Wand gewählt", (await page.getAttribute("#pl-building", "aria-pressed")) === "true" && (await page.getAttribute("#pl-bld-wall", "aria-pressed")) === "true");
 await clickPx(92, 92);
 await clickPx(116, 1008);
 R.check("Zwei Klicks: Fenster „Wie hoch?“, letzte Höhe schon eingetragen", await page.isVisible("#pl-bld-pop") && (await page.inputValue("#pl-bld-height")) === "2,80");
 await page.keyboard.press("Enter");
 for (const [a, b] of [[[92, 984], [1908, 1008]], [[1884, 92], [1908, 1008]], [[1095, 620], [1107, 1000]]]) {
+  await page.click("#pl-building");
   await dragPx(a, b);
   await page.keyboard.press("Enter");
 }
 walls = (await pg()).elements.filter((e) => e.type === "wall");
 R.check("Fünf Wände gezeichnet", walls.length === 5, String(walls.length));
 // Esc während des Aufziehens verwirft
+await page.click("#pl-building");
 await clickPx(300, 300);
 await page.keyboard.press("Escape");
 R.check("Esc verwirft die angefangene Wand, Werkzeug bleibt", (await pg()).elements.filter((e) => e.type === "wall").length === 5 && (await page.evaluate(() => window.__plan.tool)) === "building");
@@ -100,6 +115,9 @@ let ops = (await pg()).elements.filter((e) => e.type === "opening");
 const bottomWall = walls.find((w) => Math.abs(w.points[0].y + 9840) < 1 || Math.abs(w.points[2].y + 9840) < 1);
 R.check("Tür gesetzt: in der unteren Wand, 900 × 2200 mm, Leertaste hat gedreht", ops.length === 1 && ops[0].kind === "door" && ops[0].width === 900 && ops[0].height === 2200 && ops[0].flip === 1 && ops[0].wallId === bottomWall?.id, JSON.stringify(ops[0]));
 R.check("Tür liegt genau auf der Wandkante", ops[0] && (Math.abs(ops[0].at.y + 9840) < 1 || Math.abs(ops[0].at.y + 10080) < 1), JSON.stringify(ops[0]?.at));
+R.check("Tür gesetzt: zurück zu „Auswahl“", (await page.evaluate(() => window.__plan.tool)) === "select");
+await page.click("#pl-building");
+await page.click("#pl-bld-door");
 await clickPx(700, 500);
 R.check("Klick neben jede Wand: Hinweis, keine Tür", (await page.textContent("#toast")).includes("Wand") && (await pg()).elements.filter((e) => e.type === "opening").length === 1);
 // ---------- Fenster ----------
@@ -112,7 +130,7 @@ await shot("gebaeude-02-tuer-fenster");
 
 // ---------- Bearbeiten per Doppelklick ----------
 await page.keyboard.press("Escape");
-R.check("Esc: zurück zu „Auswahl“, Leiste weg", (await page.evaluate(() => window.__plan.tool)) === "select" && !(await page.isVisible("#pl-bld-bar")));
+R.check("Fenster gesetzt: zurück zu „Auswahl“, Leiste weg", (await page.evaluate(() => window.__plan.tool)) === "select" && !(await page.isVisible("#pl-bld-bar")));
 { const p = await scr(700, 996); await page.mouse.click(p.x, p.y); await page.waitForTimeout(80); await page.mouse.click(p.x, p.y); }
 await page.waitForSelector("#pl-bld-pop:not([hidden])");
 R.check("Doppelklick auf die Tür: „Tür ändern“ mit Breite 90", (await page.textContent("#pl-bld-pop")).includes("Tür ändern") && (await page.inputValue("#pl-bld-pop-w")) === "90");

@@ -35,6 +35,8 @@ export interface BuildingEnv {
   isActive: () => boolean;
   /** ist „Auswahl“ aktiv? */
   isSelectTool: () => boolean;
+  /** Element fertig platziert: zurück zu „Auswahl“, das neue Element bleibt ausgewählt */
+  placed: (id: string) => void;
 }
 
 const h = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...children: (Node | string)[]) => {
@@ -201,6 +203,7 @@ export function setupBuildingUi(env: BuildingEnv) {
       pg.layers.gebaeude = { visible: true, locked: false };
     });
     editor.select(e.id);
+    env.placed(e.id);
   }
 
   function askWallHeight(w: Wall, at: Point): void {
