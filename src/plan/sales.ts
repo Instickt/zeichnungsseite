@@ -259,6 +259,32 @@ export function saveDocs(docs: SalesDoc[], s: Storage = localStorage): string | 
   try { s.setItem(K_DOCS, JSON.stringify(docs)); return null; } catch { return "Dokumente konnten nicht gespeichert werden (Speicher des Browsers voll?)."; }
 }
 
+/* ---------------- Datei (zum Weiterarbeiten auf einem anderen Gerät oder später) ---------------- */
+const FILE_FORMAT = "bkbcadx-angebote-rechnungen";
+
+export function serializeSales(c: Company, docs: SalesDoc[], savedAt = new Date().toISOString()): string {
+  return JSON.stringify({ format: FILE_FORMAT, version: 1, savedAt, company: c, docs }, null, 1);
+}
+
+/** Datei lesen: Firmendaten und Dokumente. Wirft eine verständliche Meldung bei falscher Datei. */
+export function parseSales(text: string): { company: Company; docs: SalesDoc[] } {
+  let raw: unknown;
+  try { raw = JSON.parse(text); } catch { throw new Error("Die Datei ist keine gültige Angebots-/Rechnungsdatei."); }
+  const r = raw as { format?: string; company?: unknown; docs?: unknown };
+  if (!r || r.format !== FILE_FORMAT) throw new Error("Das ist keine Datei mit Angeboten und Rechnungen aus bkbCAD X.");
+  const mem = new Map<string, string>();
+  const s = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) } as unknown as Storage;
+  s.setItem(K_COMPANY, JSON.stringify(r.company ?? {}));
+  s.setItem(K_DOCS, JSON.stringify(r.docs ?? []));
+  return { company: loadCompany(s), docs: loadDocs(s) };
+}
+
+/** Dokumente zusammenführen: gleiche Dokumente (gleiche Kennung) kommen aus der Datei, alle anderen bleiben. */
+export function mergeDocs(local: SalesDoc[], fromFile: SalesDoc[]): SalesDoc[] {
+  const ids = new Set(fromFile.map((d) => d.id));
+  return [...local.filter((d) => !ids.has(d.id)), ...fromFile];
+}
+
 /* ---------------- PDF ---------------- */
 const hex = (c: string): [number, number, number] => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
 

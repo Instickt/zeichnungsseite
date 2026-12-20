@@ -6,8 +6,9 @@ import type { PlanEditor } from "./editor";
 import { parseQty } from "./bomView";
 import {
   DOC_LABEL, KIND_LABEL, checkDoc, dateDe, emptyCustomer, euro, lineNet, loadCompany, loadDocs, newDoc, newPos, num, offerToInvoice,
-  positionsFromBom, prepareLogo, salesPdf, saveCompany, saveDocs, totals, type Company, type DocPos, type DocType, type SalesDoc, type VatRate,
+  mergeDocs, parseSales, positionsFromBom, prepareLogo, salesPdf, saveCompany, saveDocs, serializeSales, totals, type Company, type DocPos, type DocType, type SalesDoc, type VatRate,
 } from "./sales";
+import { setupSaveReminder } from "../saveReminder";
 
 type Attrs = Record<string, string>;
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Attrs = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -50,19 +51,49 @@ export function setupSalesDialog(env: Env): { open: () => void; dialog: HTMLDial
   const btnDel = h("button", { type: "button", id: "sl-delete", text: "Dokument löschen" });
   const btnPdf = h("button", { type: "button", id: "sl-pdf", class: "primary", text: "PDF speichern" });
   const close = h("button", { type: "button", id: "sl-close", text: "Schließen" });
+  const fileSave = h("button", { type: "button", id: "sl-file-save", text: "Als Datei speichern", title: "Firmendaten, alle Angebote und Rechnungen als Datei speichern – später über „Datei öffnen“ weiterarbeiten" });
+  const fileOpen = h("button", { type: "button", id: "sl-file-open", text: "Datei öffnen", title: "Gespeicherte Datei mit Angeboten und Rechnungen laden" });
+  const fileIn = h("input", { type: "file", id: "sl-file", accept: ".json,application/json", hidden: "" }) as HTMLInputElement;
   const tabs = h("div", { class: "sl-tabs", role: "tablist" });
   const form = h("div", { class: "sl-form", id: "sl-form" });
   const checks = h("div", { class: "sl-checks", id: "sl-checks" });
   const sum = h("div", { class: "sl-sum", id: "sl-sum" });
   const frame = h("iframe", { id: "sl-preview", class: "sl-preview", title: "Vorschau" });
   dlg.append(
-    h("div", { class: "sheet-head" }, h("h2", { text: "Angebot / Rechnung" }), docSel, btnNewOffer, btnNewInv, btnToInv, btnDel, btnPdf, close),
+    h("div", { class: "sheet-head" }, h("h2", { text: "Angebot / Rechnung" }), docSel, btnNewOffer, btnNewInv, fileSave, fileOpen, fileIn, btnToInv, btnDel, btnPdf, close),
     h("div", { class: "sl-body" }, h("div", { class: "sl-left" }, tabs, form), h("div", { class: "sl-right" }, sum, checks, frame)),
   );
   close.addEventListener("click", () => dlg.close());
 
-  const persistDocs = () => { const e = saveDocs(docs); if (e) env.toast(e, "error"); };
-  const persistCompany = () => { const e = saveCompany(company); if (e) env.toast(e, "error"); };
+  const salesFileName = () => `angebote-rechnungen-${env.today()}.json`;
+  const saveSalesFile = () => {
+    const url = URL.createObjectURL(new Blob([serializeSales(company, docs)], { type: "application/json" }));
+    const a = h("a", { href: url, download: salesFileName() });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    reminder.saved();
+    env.toast(`Angebote und Rechnungen als „${salesFileName()}“ gespeichert (Download-Ordner).`);
+  };
+  const reminder = setupSaveReminder(saveSalesFile, "„Angebot / Rechnung“ → „Datei öffnen“", { name: "angebote", what: "Angebote und Rechnungen" });
+  fileSave.addEventListener("click", saveSalesFile);
+  fileOpen.addEventListener("click", () => fileIn.click());
+  fileIn.addEventListener("change", async () => {
+    const f = fileIn.files?.[0];
+    fileIn.value = "";
+    if (!f) return;
+    try {
+      const r = parseSales(await f.text());
+      docs = mergeDocs(docs, r.docs);
+      if (r.company.name || r.company.owner) company = r.company;
+      persistDocs(); persistCompany();
+      reminder.saved();
+      cur = docs.at(-1) ?? null;
+      render();
+      env.toast(`${r.docs.length} Dokument(e) aus „${f.name}“ geladen.`);
+    } catch (e) { env.toast((e as Error).message, "error"); }
+  });
+  const persistDocs = () => { const e = saveDocs(docs); if (e) env.toast(e, "error"); reminder.changed(); };
+  const persistCompany = () => { const e = saveCompany(company); if (e) env.toast(e, "error"); reminder.changed(); };
   const upd = (fn: (d: SalesDoc) => void, rerender = false) => {
     if (!cur) return;
     fn(cur);

@@ -34,6 +34,24 @@ for (const [name, file, change] of areas) {
   R.check(`${name}: „Jetzt speichern“ lädt Datei (${dl.suggestedFilename()})`, /\.json$/.test(dl.suggestedFilename()));
   R.check(`${name}: danach keine Erinnerung mehr`, !(await page.isVisible("#save-reminder")) && (await later(31)) === false);
 }
+// Angebote / Rechnungen: eigene Datei und eigene Erinnerung (im offenen Fenster bedienbar)
+await page.goto(new globalThis.URL("planung.html", URL).href);
+await page.waitForSelector("#pl-panel section");
+await page.waitForTimeout(2600);
+await page.click("#pl-sales-open");
+await page.click("#sl-new-angebot");
+const laterS = (m) => page.evaluate((x) => window.__saveReminders.angebote.check(Date.now() + x * 60000), m);
+R.check("Angebote: nach 31 Minuten Erinnerung im Fenster", (await laterS(31)) === true && await page.isVisible("#pl-sales #save-reminder-angebote"));
+const [dlS] = await Promise.all([page.waitForEvent("download"), page.click("#save-reminder-angebote-save")]);
+R.check(`Angebote: Datei gespeichert (${dlS.suggestedFilename()})`, /^angebote-rechnungen-.*\.json$/.test(dlS.suggestedFilename()));
+const pS = "test-results/" + dlS.suggestedFilename(); await dlS.saveAs(pS);
+R.check("Angebote: danach keine Erinnerung", (await laterS(31)) === false);
+await page.evaluate(() => localStorage.removeItem("bkbcadx-sales-docs-v1"));
+await page.click("#sl-close"); await page.reload(); await page.waitForSelector("#pl-panel section");
+await page.click("#pl-sales-open");
+await page.setInputFiles("#sl-file", pS);
+await page.waitForTimeout(300);
+R.check("Angebote: Datei öffnen stellt das Angebot wieder her", (await page.evaluate(() => JSON.parse(localStorage.getItem("bkbcadx-sales-docs-v1") ?? "[]").length)) === 1);
 R.check("Keine JavaScript-Fehler", errors.length === 0, errors.join(" | "));
 await browser.close();
 process.exit(R.finish());

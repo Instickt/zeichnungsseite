@@ -33,24 +33,27 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, 
  * @param save  speichert den Stand des Bereichs als Datei (wie der Knopf „Speichern“)
  * @param openHint  wo man die Datei wieder öffnet, z. B. „Öffnen“
  */
-export function setupSaveReminder(save: () => void, openHint = "„Öffnen“"): SaveReminder {
+export function setupSaveReminder(save: () => void, openHint = "„Öffnen“", opt: { name?: string; what?: string } = {}): SaveReminder {
+  const sfx = opt.name ? `-${opt.name}` : "";
   const st: ReminderState = { dirty: false, since: Date.now() };
   // Laden beim Öffnen der Seite (Sicherung aus dem Browser) zählt nicht als Änderung
   const ready = Date.now() + 2500;
   let bar: HTMLElement | null = null;
   const hide = () => { bar?.remove(); bar = null; };
   const show = () => {
-    if (bar) return;
-    const later = h("button", { type: "button", id: "save-reminder-later", text: "In 30 Min. erinnern" });
-    const now = h("button", { type: "button", id: "save-reminder-save", class: "primary", text: "Jetzt als Datei speichern" });
-    bar = h("div", { id: "save-reminder", class: "save-reminder", role: "status" },
+    if (bar && bar.isConnected && !bar.closest("dialog:not([open])")) return;
+    hide();
+    const later = h("button", { type: "button", id: `save-reminder${sfx}-later`, text: "In 30 Min. erinnern" });
+    const now = h("button", { type: "button", id: `save-reminder${sfx}-save`, class: "primary", text: "Jetzt als Datei speichern" });
+    bar = h("div", { id: `save-reminder${sfx}`, class: "save-reminder", role: "status" },
       h("div", { class: "save-reminder-text" },
-        h("strong", { text: "Zeit zum Speichern" }),
+        h("strong", { text: opt.what ? `Zeit zum Speichern: ${opt.what}` : "Zeit zum Speichern" }),
         h("span", { text: ` Seit über 30 Minuten gibt es Änderungen, die nur im Browser gesichert sind. Speichere eine Datei – später lädst du sie über ${openHint} wieder und arbeitest weiter.` })),
       now, later);
     later.addEventListener("click", () => { st.since = Date.now(); hide(); });
     now.addEventListener("click", () => { hide(); save(); api.saved(); });
-    document.body.append(bar);
+    // in einem offenen Fenster (Dialog) muss der Hinweis darin liegen, sonst ist er nicht bedienbar
+    (document.querySelector("dialog[open]") ?? document.body).append(bar);
   };
   const api: SaveReminder = {
     changed() { if (!st.dirty && Date.now() >= ready) { st.dirty = true; st.since = Date.now(); } },
@@ -58,6 +61,8 @@ export function setupSaveReminder(save: () => void, openHint = "„Öffnen“"):
     check(now = Date.now()) { const d = due(st, now); if (d) show(); return d; },
   };
   window.setInterval(() => api.check(), 60_000);
-  (window as unknown as { __saveReminder?: SaveReminder }).__saveReminder = api;
+  const w = window as unknown as { __saveReminder?: SaveReminder; __saveReminders?: Record<string, SaveReminder> };
+  if (!opt.name) w.__saveReminder = api;
+  (w.__saveReminders ??= {})[opt.name ?? "main"] = api;
   return api;
 }
