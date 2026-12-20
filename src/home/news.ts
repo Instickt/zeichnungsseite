@@ -16,6 +16,16 @@ export interface NewsItem {
 export const NEWS: NewsItem[] = [
   {
     date: "2026-12-20",
+    area: "3D-CAD",
+    title: "Vorschau bei Radius, Fase und allen Werten",
+    text: "Wer einen Wert eintippt, der die Form ändert – Radius oder Fase an der Kante, Bohrung, Tasche, Nut, Schale … –, sieht das Ergebnis sofort golden am Teil. Übernommen wird erst mit Enter oder OK; Esc oder Weiterklicken lässt das Teil unverändert.",
+    image: "./news/vorschau-radius.webp",
+    imageAlt: "Goldene Vorschau eines Quaders mit gerundeter Kante, daneben das Eingabefeld Radius 8 mm",
+    href: "./zeichnen.html",
+    linkText: "Ausprobieren",
+  },
+  {
+    date: "2026-12-20",
     area: "2D-Zeichnung",
     title: "Höhe des Teils im eigenen Fenster",
     text: "Sobald die Außenkontur geschlossen ist, fragt ein kleines Fenster „Wie hoch ist das Teil?“ – bei einem angebauten Stück entsprechend dessen Höhe. Ändern geht jederzeit über das Schild „Höhe“ oben links auf der Zeichenfläche; rechts in der Leiste steht dafür kein Feld mehr.",
@@ -343,12 +353,12 @@ export const NEWS: NewsItem[] = [
 export interface HotfixItem { date: string; area: NewsItem["area"]; title: string; points: string[]; href: string; linkText: string }
 export const HOTFIX: HotfixItem = {
   date: "2026-12-20",
-  area: "2D-Zeichnung",
-  title: "Angebaute Teile mit eigener Dicke",
+  area: "3D-CAD",
+  title: "Drehen um die richtige Mitte (auch in Baugruppen)",
   points: [
-    "Angebautes Teil anklicken und unter „Dicke dieses Teils“ z. B. 8 mm eintragen – leer heißt so dick wie die Platte",
-    "Die Zeichnung zeigt die Stufe in Vorder-, Seiten-, Drauf- und 3D-Ansicht, mit Dickenmaß je Stufe",
-    "Auch das 3D-Teil bekommt die richtige Dicke an jeder Stelle; Bohrungen gehen dort ganz durch",
+    "Ohne Auswahl wird immer um die Mitte des Teils bzw. der Baugruppe gedreht",
+    "Fläche oder Kante angeklickt: gedreht wird um deren Mitte – in der Baugruppe um das angeklickte Bauteil",
+    "Auswahl aufheben (Esc oder daneben klicken): wieder die Mitte des Ganzen",
   ],
   href: "./zeichnen.html",
   linkText: "Ausprobieren",

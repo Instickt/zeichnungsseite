@@ -74,6 +74,9 @@ const s3 = await p3.evaluate(() => { const v = window.__app.ws3d.viewer; const q
 await p3.mouse.click(s3.x, s3.y);
 await idle();
 R.check("Kante angetippt: Eingabe erscheint direkt an der Kante", await p3.isVisible("#w3-edgepop"));
+// die gewählte Kante rückt als Drehpunkt in die Bildmitte – Lage danach neu bestimmen
+const s3n = await p3.evaluate(() => { const v = window.__app.ws3d.viewer; const q = v.toScreen([0, 0, 30]); const r = v.renderer.domElement.getBoundingClientRect(); return { x: r.left + q.x, y: r.top + q.y }; });
+Object.assign(s3, s3n);
 const box = await p3.locator("#w3-edgepop").boundingBox();
 R.check("Eingabe liegt nahe der Kante", Math.abs(box.x - s3.x) < 260 && Math.abs(box.y - s3.y) < 200, JSON.stringify({ box, s3 }));
 R.check("Eingabefeld hat gleich den Fokus", (await p3.evaluate(() => document.activeElement?.id)) === "w3-pop-val");

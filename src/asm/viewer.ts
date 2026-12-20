@@ -6,6 +6,7 @@
  */
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { Pivot } from "../cad/pivot";
 import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
 import { LineMaterial } from "three/addons/lines/LineMaterial.js";
@@ -86,6 +87,7 @@ export class AsmViewer {
     this.controls.enableDamping = false;
     this.controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.ROTATE, RIGHT: THREE.MOUSE.PAN };
     cadMouse(this.renderer.domElement, this.controls);
+    this.pivot = new Pivot(this.camera, this.controls, () => this.request());
     this.controls.addEventListener("change", () => this.request());
     this.scene.add(new THREE.HemisphereLight(0xdfe8f2, 0x2a2f36, 1.15));
     const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(-1, -1.4, 2.2); this.camera.add(sun); this.scene.add(this.camera);
@@ -109,6 +111,8 @@ export class AsmViewer {
     requestAnimationFrame(loop);
   }
   request(): void { this.needs = true; }
+  /** Drehpunkt (Mitte der Baugruppe bzw. des gewählten Bauteils) */
+  pivot!: Pivot;
   renderNow(): void { this.renderer.render(this.scene, this.camera); }
   private resize(): void {
     const w = Math.max(1, this.host.clientWidth), h = Math.max(1, this.host.clientHeight);

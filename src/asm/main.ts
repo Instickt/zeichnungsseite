@@ -379,7 +379,15 @@ function qmulT(a: THREE.Quaternion, b: Q): Q {
 }
 
 /* ---------- Seitenleisten ---------- */
-function render(): void { renderTree(); renderPanel(); renderBanner(); renderPickbar(); renderStatus(); }
+function render(): void { renderTree(); renderPanel(); renderBanner(); renderPickbar(); renderStatus(); updatePivot(); }
+/** Drehpunkt: gewähltes Bauteil, sonst Mitte der Baugruppe (beim Verschieben/Drehen eines Teils nicht nachführen) */
+function updatePivot(): void {
+  if (viewer.dragMode !== "none") return;
+  const c = selPart ? viewer.centerOf(selPart) : null;
+  if (selPart && c) { viewer.pivot.set(`p${selPart}`, new THREE.Vector3(...c)); return; }
+  const b = viewer.bounds();
+  viewer.pivot.set("gruppe", b.isEmpty() ? null : b.getCenter(new THREE.Vector3()));
+}
 
 function dofText(p: AsmPart): { text: string; cls: string } {
   if (p.fixed) return { text: "fixiert", cls: "fixed" };
@@ -1171,7 +1179,7 @@ idbGet().then(async (s) => {
 /* ---------- Test-Zugang (nur Lesen und Bedienen wie per Maus) ---------- */
 (window as unknown as { __asm: unknown }).__asm = {
   get doc() { return doc; }, get picks() { return picks; }, get problems() { return problems; }, get failed() { return [...failed]; }, get dof() { return Object.fromEntries(dof); },
-  get collisions() { return collisions; }, get dragMode() { return viewer.dragMode; }, gizmoTip: (i: 0 | 1 | 2) => viewer.gizmoTip(i), recall: (id: string) => recallPart(id), get measureOn() { return measureOn; }, get mPicks() { return mPicks; }, measure: (refs: Ref[]) => measure(ctx(), refs), get undoDepth() { return undoStack.length; }, get busy() { return busyCount > 0 || client.busy; },
+  get collisions() { return collisions; }, get dragMode() { return viewer.dragMode; }, gizmoTip: (i: 0 | 1 | 2) => viewer.gizmoTip(i), recall: (id: string) => recallPart(id), get measureOn() { return measureOn; }, get mPicks() { return mPicks; }, measure: (refs: Ref[]) => measure(ctx(), refs), get undoDepth() { return undoStack.length; }, get busy() { return busyCount > 0 || client.busy || viewer.pivot.animating; },
   geom: (k: string) => geoms.get(k), viewer, loadDemo, addConstraint, insertStd, openAuto, checkCollisions, exportAs, bomRows, bomCsv,
   pick: (ref: Ref) => viewer.onClick(ref, ref.part, new PointerEvent("pointerup")),
   clear: () => { picks = []; selPart = null; selCon = null; updateMarks(); render(); },

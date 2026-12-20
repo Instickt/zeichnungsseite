@@ -52,6 +52,7 @@ const axisPoint = (name, x, y) => page.evaluate(([n, x, y]) => {
 }, [name, x, y]);
 const ap = await axisPoint("Grundplatte (Beispiel)", 20, 20);
 await page.mouse.click(ap.x, ap.y);
+await idle(); // gewähltes Teil rückt als Drehpunkt in die Mitte – danach weitermessen
 const pk = await page.evaluate(() => window.__asm.picks);
 R.check("Mittellinie der Bohrung antippen wählt die Bohrung", pk.length === 1 && pk[0].part === ap.part && pk[0].kind === "face" && pk[0].id === ap.face, JSON.stringify({ pk, ap }));
 const bp = await axisPoint("Lasche (Beispiel)", 20, 20);

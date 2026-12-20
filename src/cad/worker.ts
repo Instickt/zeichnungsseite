@@ -34,7 +34,7 @@ function init(): Promise<void> {
 }
 
 export type WorkerRequest =
-  | { id: number; type: "build"; model: Model3D; spec: BaseSpec; builtin: Record<string, number>; warnings: string[]; missing: string[]; quality: { tolerance: number; angular: number } }
+  | { id: number; type: "build"; model: Model3D; spec: BaseSpec; builtin: Record<string, number>; warnings: string[]; missing: string[]; quality: { tolerance: number; angular: number }; trial?: boolean }
   | { id: number; type: "ping" }
   | { id: number; type: "step" }
   | { id: number; type: "views" }
@@ -53,9 +53,12 @@ self.onmessage = async (ev: MessageEvent<WorkerRequest>) => {
       if (msg.spec.kind === "import") await loadImport(ocRef, msg.spec);
       const t0 = performance.now();
       const r = buildModel(msg.model, msg.spec, msg.builtin, msg.warnings, msg.missing);
-      current = r.shape;
-      viewsShape = null;
-      lastBuild = msg;
+      // Vorschau (trial): nur Netz liefern, das gültige Teil im Kern bleibt unverändert
+      if (!msg.trial) {
+        current = r.shape;
+        viewsShape = null;
+        lastBuild = msg;
+      }
       let mesh = null, edges = null, props = null;
       if (r.shape) {
         const m = r.shape.mesh({ tolerance: msg.quality.tolerance, angularTolerance: msg.quality.angular });

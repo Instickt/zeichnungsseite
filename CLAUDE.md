@@ -28,3 +28,9 @@
 - Neue Eingaben (Maße, Höhe, Optionen …) kommen nicht mehr rechts in die Leiste, sondern in ein kleines Fenster an
   der Stelle, wo man gerade arbeitet (wie „Wie hoch?“ oder das Muster-Fenster).
 - Rechts steht künftig nur noch Hilfe („Schritt für Schritt“, Hinweisbilder), ein- und ausklappbar.
+
+## Vorschau am 3D-Teil (Grundeinstellung, Wunsch des Betreibers, 20.12.2026 – immer einhalten)
+
+- Alles, was die Form des 3D-Teils verändert (Höhe/Extrudieren, Radius, Fase, Bohrung, Tasche, Nut, Schale, Muster …),
+  zeigt beim Eintippen sofort eine Vorschau am Teil. Übernommen wird erst beim Bestätigen (Enter / Knopf).
+- Neue Befehle bekommen die Vorschau immer gleich mit – ohne Nachfrage.

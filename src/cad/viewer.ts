@@ -5,6 +5,7 @@
  */
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { Pivot } from "./pivot";
 import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
 import { LineMaterial } from "three/addons/lines/LineMaterial.js";
@@ -99,6 +100,7 @@ export class Viewer3D {
     this.controls.enableDamping = false;
     this.controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.ROTATE, RIGHT: THREE.MOUSE.PAN };
     cadMouse(this.renderer.domElement, this.controls);
+    this.pivot = new Pivot(this.camera, this.controls, () => this.render());
     this.controls.addEventListener("change", () => { this.render(); this.onViewChange(); });
     // Licht: dezent, von oben vorn links
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0x3a3f46, 1.1));
@@ -194,6 +196,57 @@ export class Viewer3D {
     if (this.selectedFace !== null) this.selectFace(this.selectedFace);
     this.render();
   }
+
+  /** Vorschau eines geänderten Teils (golden), solange ein Wert eingetippt wird; null = wieder das echte Teil */
+  private ghost: THREE.Group | null = null;
+  setGhost(mesh: MeshData | null, edges: EdgeData | null): void {
+    if (this.ghost) {
+      this.scene.remove(this.ghost);
+      this.ghost.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); (m.material as THREE.Material | undefined)?.dispose?.(); });
+      this.ghost = null;
+    }
+    this.model.visible = !mesh;
+    if (mesh) {
+      const grp = new THREE.Group();
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.BufferAttribute(mesh.vertices, 3));
+      g.setAttribute("normal", new THREE.BufferAttribute(mesh.normals, 3));
+      g.setIndex(new THREE.BufferAttribute(mesh.triangles, 1));
+      grp.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0xffd166, metalness: 0.1, roughness: 0.5, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, clippingPlanes: [this.clip] })));
+      if (edges) {
+        const eg = new THREE.BufferGeometry();
+        eg.setAttribute("position", new THREE.BufferAttribute(edges.lines, 3));
+        grp.add(new THREE.LineSegments(eg, new THREE.LineBasicMaterial({ color: 0x5c4200, clippingPlanes: [this.clip] })));
+      }
+      grp.name = "vorschau";
+      this.ghost = grp;
+      this.scene.add(grp);
+    }
+    this.render();
+  }
+  get ghostOn(): boolean { return !!this.ghost; }
+
+  /** Drehpunkt: Mitte des Teils bzw. der gewählten Fläche/Kante */
+  pivot!: Pivot;
+  /** Mitte einer Fläche (Index im Netz) */
+  faceCenter(faceId: number): THREE.Vector3 | null {
+    const g = this.faceGroups.find((x) => x.faceId === faceId), geo = this.meshObj?.geometry;
+    if (!g || !geo) return null;
+    const pos = geo.getAttribute("position"), idx = geo.getIndex()!;
+    const b = new THREE.Box3();
+    for (let k = g.start; k < g.start + g.count; k++) b.expandByPoint(new THREE.Vector3().fromBufferAttribute(pos, idx.getX(k)));
+    return b.isEmpty() ? null : b.getCenter(new THREE.Vector3());
+  }
+  /** Mitte einer Kante (Index in edgeGroups) */
+  edgeCenter(group: number): THREE.Vector3 | null {
+    const g = this.edgeGroups[group], L = this.edgeLines;
+    if (!g || !L) return null;
+    const b = new THREE.Box3();
+    for (let k = g.start; k < g.start + g.count; k++) b.expandByPoint(new THREE.Vector3(L[k * 3], L[k * 3 + 1], L[k * 3 + 2]));
+    return b.isEmpty() ? null : b.getCenter(new THREE.Vector3());
+  }
+  /** Mitte des ganzen Teils */
+  partCenter(): THREE.Vector3 | null { const b = this.meshObj ? new THREE.Box3().setFromObject(this.meshObj) : null; return b && !b.isEmpty() ? b.getCenter(new THREE.Vector3()) : null; }
 
   /** Zusätzlicher Bereich, der beim Einpassen mit sichtbar sein soll (z. B. Grundskizze ohne Körper) */
   extraBounds: THREE.Box3 | null = null;

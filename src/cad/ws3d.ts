@@ -286,7 +286,7 @@ export class Workspace3D {
 
   /** Für Tests und den Export: wartet, bis keine Berechnung mehr läuft. */
   async idle(): Promise<void> {
-    while (this.building || this.timer !== 0 || this.again || this.pendingCommit) await new Promise((r) => setTimeout(r, 50));
+    while (this.building || this.timer !== 0 || this.again || this.pendingCommit || this.viewer?.pivot.animating) await new Promise((r) => setTimeout(r, 50));
   }
   private async buildDone(): Promise<void> {
     while (this.building || this.timer !== 0 || this.again) await new Promise((r) => setTimeout(r, 50));
@@ -371,6 +371,7 @@ export class Workspace3D {
   /* ---------------- Änderungen am Modell ---------------- */
 
   private change(label: string, fn: (m: Model3D, p: Project) => void): void {
+    this.clearTrial();
     if (this.preview) { fn(this.preview, this.env.editor.project); this.render(); this.schedule(); return; }
     // gleicher Wert noch einmal bestätigt (Enter + Verlassen des Felds): kein zusätzlicher Rückgängig-Schritt
     const p0 = this.env.editor.project;
@@ -547,6 +548,7 @@ export class Workspace3D {
   }
 
   clearEdges(): void {
+    this.clearTrial();
     this.pickedEdges = [];
     this.viewer?.setSelectedEdges([]);
     if (this.selected === "edges") this.selected = null;
@@ -578,9 +580,11 @@ export class Workspace3D {
     const mk = (id: string, label: string, btnText: string, type: "fillet" | "chamfer") => {
       const inp = h("input", { id, inputmode: "decimal", autocomplete: "off", placeholder: "fehlt" });
       const b = h("button", { type: "button", class: "btn-create", id: `${id}-go`, text: btnText });
-      const go = () => void this.edgeFeature(type, inp.value.trim());
+      const go = () => { this.clearTrial(); void this.edgeFeature(type, inp.value.trim()); };
       b.addEventListener("click", go);
-      inp.addEventListener("keydown", (e) => e.key === "Enter" && go());
+      inp.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); else if (e.key === "Escape") this.clearTrial(); });
+      inp.addEventListener("input", () => this.trialEdge(type, inp.value.trim()));
+      inp.addEventListener("blur", () => { if (!inp.value.trim()) this.clearTrial(); });
       return h("div", { class: "w3-edgerow" }, field(label, inp), b);
     };
     out.push(mk("w3-edge-r", "Radius (mm)", "Verrunden", "fillet"), mk("w3-edge-c", "Fase 45° (mm)", "Anfasen", "chamfer"));
@@ -2088,6 +2092,92 @@ export class Workspace3D {
 
 
 
+
+  /* ---------------- Vorschau am Teil beim Eintippen (Grundeinstellung) ---------------- */
+
+  private trialTok = 0;
+  private trialTimer = 0;
+  /** Für Tests: läuft gerade eine Vorschau-Berechnung bzw. ist eine Vorschau sichtbar? */
+  trialBusy = false;
+  trialInfo: { ok: boolean; message?: string; volume?: number } | null = null;
+  /** Geänderte Kopie des Modells probehalber berechnen und golden zeigen; das Teil selbst bleibt unverändert. */
+  trialPreview(mutate: (m: Model3D) => void, fid: string | null, delay = 220): void {
+    const m0 = this.env.editor.project.model3d;
+    if (!m0 || this.preview || !this.lastBase || !this.viewer) return;
+    const tok = ++this.trialTok;
+    clearTimeout(this.trialTimer);
+    this.trialBusy = true;
+    this.trialTimer = window.setTimeout(async () => {
+      const m = JSON.parse(JSON.stringify(m0)) as Model3D;
+      try { mutate(m); } catch { this.trialBusy = false; return; }
+      const builtin: Record<string, number> = {};
+      const th = thicknessOf(this.env.editor.project);
+      if (th) builtin.dicke = th;
+      try {
+        const r = await this.client.request<BuildReply>({ type: "build", trial: true, model: m, spec: this.lastBase!.spec, builtin, warnings: this.lastBase!.warnings, missing: this.lastBase!.missing, quality: { tolerance: 0.05, angular: 0.3 } });
+        if (tok !== this.trialTok) return;
+        const st = fid ? r.status.find((x) => x.id === fid) : null;
+        this.trialInfo = { ok: !st || st.ok, message: st?.message, volume: r.props?.volume };
+        if (r.mesh && (!st || st.ok)) this.viewer?.setGhost(r.mesh, r.edges);
+        else this.viewer?.setGhost(null, null);
+      } catch { if (tok === this.trialTok) this.viewer?.setGhost(null, null); }
+      finally { if (tok === this.trialTok) this.trialBusy = false; }
+    }, delay);
+  }
+  clearTrial(): void {
+    this.trialTok++;
+    clearTimeout(this.trialTimer);
+    this.trialBusy = false;
+    this.trialInfo = null;
+    if (this.viewer?.ghostOn) this.viewer.setGhost(null, null);
+  }
+  /** Feld rechts mit Vorschau verbinden: Tippen = Vorschau, Enter/Verlassen = übernehmen bzw. verwerfen */
+  private trialField(inp: HTMLInputElement, fid: string, apply: (x: any, v: string) => void): void {
+    inp.addEventListener("input", () => this.trialPreview((m) => { const ff = m.features.find((x) => x.id === fid); if (ff) apply(ff, inp.value); }, fid));
+    inp.addEventListener("change", () => this.clearTrial());
+    inp.addEventListener("blur", () => this.clearTrial());
+    inp.addEventListener("keydown", (e) => { if (e.key === "Escape") this.clearTrial(); });
+  }
+  /** Angetippte Kanten: Radius/Fase probehalber */
+  private edgeRefsCache: { key: string; refs: ReturnType<typeof makeEdgeRef>[] } | null = null;
+  private trialEdge(type: "fillet" | "chamfer", value: string): void {
+    const box = this.last?.baseBox;
+    if (!box || !this.pickedEdges.length) return;
+    let ok = false;
+    try { ok = evalExpr(value, this.last?.paramValues ?? {}) > 0; } catch { ok = false; }
+    if (!ok) { this.clearTrial(); return; }
+    const key = this.pickedEdges.map((e) => e.point.join(",")).join(";");
+    const tok = this.trialTok + 1;
+    this.trialBusy = true;
+    const go = (refs: ReturnType<typeof makeEdgeRef>[]) => {
+      if (this.trialTok >= tok + 1) { return; }
+      const fid = "vorschau-kante";
+      this.trialPreview((m) => {
+        const f = makeFeature(type, 1) as Extract<Feature3D, { type: "fillet" | "chamfer" }>;
+        f.id = fid; f.edges = "picked"; f.picked = refs;
+        if (f.type === "fillet") f.radius = value; else f.size = value;
+        m.features.push(f);
+      }, fid);
+    };
+    if (this.edgeRefsCache?.key === key) { go(this.edgeRefsCache.refs); return; }
+    void this.client.request<{ edges: ({ mid: [number, number, number]; dir: [number, number, number]; kind: string } | null)[] }>({ type: "edges", points: this.pickedEdges.map((e) => e.point) }).then((r) => {
+      if (r.edges.some((e) => !e)) { this.trialBusy = false; return; }
+      const refs = r.edges.map((e) => makeEdgeRef(e!.mid, e!.dir, e!.kind, box));
+      this.edgeRefsCache = { key, refs };
+      go(refs);
+    });
+  }
+
+  /** Drehpunkt: gewählte Kante bzw. Fläche, sonst Mitte des Teils (nicht während Skizze, Vorschau oder Assistent) */
+  private updatePivot(): void {
+    const v = this.viewer;
+    if (!v || !this.last?.mesh || this.preview || this.activeSketch() || this.exPeek || this.hp) return;
+    const e = this.selected === "edges" ? this.pickedEdges.at(-1) : undefined, f = this.selected === "face" ? this.pickedFace : null;
+    if (e) v.pivot.set(`e${e.group}|${this.last.ms}`, v.edgeCenter(e.group));
+    else if (f) v.pivot.set(`f${f.id}|${this.last.ms}`, v.faceCenter(f.id));
+    else v.pivot.set("teil", v.partCenter());
+  }
+
   /* ---------------- Fenster „Wie hoch?“ ---------------- */
 
   /** Neues Teil: sobald eine Grundform da ist und die Höhe fehlt, kommt das Fenster von selbst. */
@@ -2832,6 +2922,7 @@ export class Workspace3D {
     this.updateTiltWin();
     this.updatePatternWizard();
     this.autoHeightPopup();
+    this.updatePivot();
     // gewählter Schritt im Konstruktionsbaum: seine Flächen am Teil leicht hervorheben
     const fid = this.patWiz?.source ?? (this.model && !this.measure.on && this.model.features.some((f) => f.id === this.selected) ? this.selected as string : null);
     this.viewer?.markFeature(fid ? this.last?.featureFaces?.[fid] ?? [] : []);
@@ -2909,14 +3000,16 @@ export class Workspace3D {
     const keep = this.edgePop.querySelector<HTMLInputElement>("#w3-pop-val")?.value ?? "";
     const typeBtn = (t: "fillet" | "chamfer", text: string) => {
       const b = h("button", { type: "button", id: `w3-pop-${t}`, text, "aria-pressed": String(this.edgePopType === t) });
-      b.addEventListener("click", () => { this.edgePopType = t; this.renderEdgePop(); (this.edgePop.querySelector("#w3-pop-val") as HTMLInputElement | null)?.focus(); });
+      b.addEventListener("click", () => { this.edgePopType = t; this.renderEdgePop(); const v = this.edgePop.querySelector("#w3-pop-val") as HTMLInputElement | null; v?.focus(); if (v?.value.trim()) this.trialEdge(t, v.value.trim()); });
       return b;
     };
     const inp = h("input", { id: "w3-pop-val", value: keep, inputmode: "decimal", autocomplete: "off", placeholder: this.edgePopType === "fillet" ? "Radius mm" : "Fase mm", "aria-label": this.edgePopType === "fillet" ? "Radius in mm" : "Fasenbreite in mm" });
     const ok = h("button", { type: "button", class: "btn-create", id: "w3-pop-ok", text: "OK" });
-    const go = () => void this.edgeFeature(this.edgePopType, inp.value.trim());
+    const go = () => { this.clearTrial(); void this.edgeFeature(this.edgePopType, inp.value.trim()); };
     ok.addEventListener("click", go);
-    inp.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); if (e.key === "Escape") this.clearEdges(); e.stopPropagation(); });
+    inp.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); if (e.key === "Escape") { this.clearTrial(); this.clearEdges(); } e.stopPropagation(); });
+    // Vorschau am Teil beim Tippen
+    inp.addEventListener("input", () => this.trialEdge(this.edgePopType, inp.value.trim()));
     const x = h("button", { type: "button", class: "w3-pop-close", id: "w3-pop-close", text: "×", title: "Auswahl aufheben (Esc)" });
     x.addEventListener("click", () => this.clearEdges());
     this.edgePop.replaceChildren(
@@ -3096,6 +3189,8 @@ export class Workspace3D {
     out.push(field("Name", name));
     const ex = (key: string, label: string, val: string, apply: (x: any, v: string) => void, unit = "mm") => {
       const inp = h("input", { id: `w3-${key}`, value: val, inputmode: "decimal", autocomplete: "off", placeholder: "fehlt" });
+      // Vorschau am Teil beim Tippen (übernommen wird erst mit Enter bzw. beim Verlassen des Felds)
+      if (key !== "height") this.trialField(inp, f.id, apply);
       inp.addEventListener("change", () => this.change(`${f.name}: ${label} = ${inp.value}`, (mm) => apply(mm.features.find((x) => x.id === f.id)!, inp.value)));
       inp.addEventListener("keydown", (e) => e.key === "Enter" && inp.dispatchEvent(new Event("change")));
       let shown = "";
