@@ -166,7 +166,7 @@ export function setupCustomerShare(env: { editor: PlanEditor; toast: (t: string,
       // Kurzer Link (verschlüsselt beim Speicherdienst) – lässt sich in WhatsApp & Co. ganz normal antippen
       const shortBox = el("div", { class: "cs-short", id: "cs-short-box" });
       const mkShort = el("button", { type: "button", class: "primary", id: "cs-short", text: "Kurzen Link erstellen" });
-      shortBox.append(mkShort, el("p", { class: "share-note", id: "cs-short-note", text: `Kurzer Link: Der Plan wird auf deinem Gerät verschlüsselt und nur verschlüsselt bei ${STORE.name} (kostenloser Speicherdienst) abgelegt. Der Schlüssel steht allein im Link – ${STORE.name} sieht nur Datensalat. Kostenlose Dienste können alte Daten irgendwann löschen; dann einfach neu teilen.` }));
+      shortBox.append(mkShort, el("p", { class: "share-note", id: "cs-short-note", text: `Kurzer Link: Der Plan wird auf deinem Gerät verschlüsselt und nur verschlüsselt auf ${STORE.name} abgelegt. Der Schlüssel steht allein im Link – auf dem Server liegt nur Datensalat.` }));
       mkShort.addEventListener("click", async () => {
         mkShort.disabled = true; mkShort.textContent = "Wird erstellt …";
         try {

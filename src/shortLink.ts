@@ -8,9 +8,9 @@ import { fromB64Url, toB64Url } from "./share";
 
 /**
  * Speicher für Kurzlinks; im Teilen-Fenster offen genannt. Leer = Kurzlinks aus (Knopf wird nicht gezeigt).
- * jsonblob.com ließ den Zugriff aus dem Browser nicht zu (20.12.2026) – vorgesehen ist ein eigener kleiner Server.
+ * Eigener Cloudflare Worker (Code: server/kurzlink-worker.js). jsonblob.com ließ den Browserzugriff nicht zu.
  */
-export const STORE: { name: string; api: string } = { name: "", api: "" };
+export const STORE: { name: string; api: string } = { name: "deinem eigenen Cloudflare-Server", api: "https://bkb-kurzlink.marcel-baumann1.workers.dev/s" };
 export const shortLinksOn = (): boolean => !!STORE.api;
 
 const cryptoKey = (raw: Uint8Array, use: KeyUsage[]) => crypto.subtle.importKey("raw", raw as BufferSource, "AES-GCM", false, use);
@@ -24,7 +24,6 @@ export async function storeShort(code: string, fetchFn: typeof fetch = fetch): P
   if (!res.ok) throw new Error(`Speicherdienst antwortet nicht (${res.status}).`);
   let id = "";
   try { const j = await res.clone().json() as { id?: unknown }; if (typeof j?.id === "string") id = j.id; } catch { /* kein JSON */ }
-  if (!id) id = (res.headers.get("x-jsonblob") || res.headers.get("location") || "").split("/").pop() ?? "";
   if (!/^[A-Za-z0-9_-]{4,80}$/.test(id)) throw new Error("Speicherdienst hat keine Kennung zurückgegeben.");
   return `${id}.${toB64Url(keyRaw)}`;
 }

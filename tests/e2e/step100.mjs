@@ -138,10 +138,10 @@ async function addStd(page, kind, size) {
   // ---- kurzer Link: Speicherdienst nachgestellt (der echte ist von hier nicht erreichbar) ----
   const blobs = new Map();
   const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET,POST,OPTIONS", "Access-Control-Allow-Headers": "content-type,accept", "Access-Control-Expose-Headers": "Location, X-jsonblob" };
-  const mockStore = async (ctx) => ctx.route("https://jsonblob.com/api/jsonBlob**", async (r) => {
+  const mockStore = async (ctx) => ctx.route("https://bkb-kurzlink.marcel-baumann1.workers.dev/s**", async (r) => {
     const req = r.request();
     if (req.method() === "OPTIONS") return r.fulfill({ status: 204, headers: cors });
-    if (req.method() === "POST") { const id = "1234567890" + blobs.size; blobs.set(id, req.postData()); return r.fulfill({ status: 201, headers: { ...cors, "Content-Type": "application/json", Location: `https://jsonblob.com/api/jsonBlob/${id}`, "X-jsonblob": id }, body: req.postData() }); }
+    if (req.method() === "POST") { const id = "AbCdEfGh" + blobs.size; blobs.set(id, req.postData()); return r.fulfill({ status: 201, headers: { ...cors, "Content-Type": "application/json", }, body: JSON.stringify({ id }) }); }
     const id = req.url().split("/").pop();
     return blobs.has(id) ? r.fulfill({ status: 200, headers: { ...cors, "Content-Type": "application/json" }, body: blobs.get(id) }) : r.fulfill({ status: 404, headers: cors, body: "" });
   });
@@ -149,13 +149,13 @@ async function addStd(page, kind, size) {
     console.log("SKIP Kurzer Link: abgeschaltet, bis ein eigener Speicher eingerichtet ist");
     R.check("Ohne Kurzlink: Mini-Datei ist der Hauptknopf", (await a.page.getAttribute("#cs-mini", "class")).includes("primary"));
   } else {
-  await a.ctx.route("https://jsonblob.com/api/jsonBlob**", (r) => r.abort());
+  await a.ctx.route("https://bkb-kurzlink.marcel-baumann1.workers.dev/s**", (r) => r.abort());
   await a.page.click("#cs-short");
   await a.page.waitForSelector("#cs-short-err");
   R.check("Kurzer Link geht nicht: Grund steht sichtbar im Fenster, Knopf „Nochmal versuchen“", await a.page.isVisible("#cs-short-err") && (await a.page.textContent("#cs-short")) === "Nochmal versuchen", await a.page.textContent("#cs-short-err"));
-  await a.ctx.unroute("https://jsonblob.com/api/jsonBlob**");
+  await a.ctx.unroute("https://bkb-kurzlink.marcel-baumann1.workers.dev/s**");
   await mockStore(a.ctx);
-  R.check("Kurzer Link: Hauptknopf mit offener Erklärung (verschlüsselt, Dienst genannt)", await a.page.isVisible("#cs-short") && (await a.page.textContent("#cs-short-note")).includes("verschlüsselt") && (await a.page.textContent("#cs-short-note")).includes("jsonblob.com"));
+  R.check("Kurzer Link: Hauptknopf mit offener Erklärung (verschlüsselt, Dienst genannt)", await a.page.isVisible("#cs-short") && (await a.page.textContent("#cs-short-note")).includes("verschlüsselt") && (await a.page.textContent("#cs-short-note")).includes("Cloudflare"));
   await a.page.click("#cs-short");
   await a.page.waitForSelector("#cs-short-link");
   const shortLink = await a.page.inputValue("#cs-short-link");
@@ -169,7 +169,7 @@ async function addStd(page, kind, size) {
     await k.page.waitForFunction(() => window.__ansicht?.view3d.info().open && !window.__ansicht.view3d.info().busy, null, { timeout: 30000 });
     R.check("Kurzer Link öffnet beim Kunden die 3D-Ansicht", (await k.page.evaluate(() => window.__ansicht.view3d.info().walls)) === 4 && (await k.page.textContent("#pl-3d-sub")).includes("Halle 3"));
     await k.page.goto("about:blank");
-    await k.page.goto(shortLink.replace(/#k=\w+/, "#k=9999999999"));
+    await k.page.goto(shortLink.replace(/#k=\w+/, "#k=ZZZZZZZZZZ"));
     await k.page.waitForSelector(".ansicht-msg");
     R.check("Gelöschter Kurzlink: verständliche Meldung", (await k.page.textContent(".ansicht-msg")).includes("nicht mehr vorhanden"));
     await k.ctx.close();
