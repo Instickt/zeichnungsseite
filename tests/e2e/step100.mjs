@@ -145,6 +145,11 @@ async function addStd(page, kind, size) {
     const id = req.url().split("/").pop();
     return blobs.has(id) ? r.fulfill({ status: 200, headers: { ...cors, "Content-Type": "application/json" }, body: blobs.get(id) }) : r.fulfill({ status: 404, headers: cors, body: "" });
   });
+  await a.ctx.route("https://jsonblob.com/api/jsonBlob**", (r) => r.abort());
+  await a.page.click("#cs-short");
+  await a.page.waitForSelector("#cs-short-err");
+  R.check("Kurzer Link geht nicht: Grund steht sichtbar im Fenster, Knopf „Nochmal versuchen“", await a.page.isVisible("#cs-short-err") && (await a.page.textContent("#cs-short")) === "Nochmal versuchen", await a.page.textContent("#cs-short-err"));
+  await a.ctx.unroute("https://jsonblob.com/api/jsonBlob**");
   await mockStore(a.ctx);
   R.check("Kurzer Link: Hauptknopf mit offener Erklärung (verschlüsselt, Dienst genannt)", await a.page.isVisible("#cs-short") && (await a.page.textContent("#cs-short-note")).includes("verschlüsselt") && (await a.page.textContent("#cs-short-note")).includes("jsonblob.com"));
   await a.page.click("#cs-short");

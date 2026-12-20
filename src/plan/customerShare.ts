@@ -190,7 +190,11 @@ export function setupCustomerShare(env: { editor: PlanEditor; toast: (t: string,
           mkShort.replaceWith(sf, row);
         } catch (e) {
           mkShort.disabled = false; mkShort.textContent = "Nochmal versuchen";
-          env.toast(`Kurzer Link ging nicht: ${(e as Error).message} Nimm solange die Mini-Datei.`, "error");
+          // im Fenster zeigen (eine Meldung unten wäre hinter dem Fenster verdeckt)
+          let er = dlg.querySelector<HTMLElement>("#cs-short-err");
+          if (!er) { er = el("p", { class: "share-warn", id: "cs-short-err" }); mkShort.after(er); }
+          const m = (e as Error).message || String(e);
+          er.textContent = `Kurzer Link ging nicht. Grund: ${/fetch|network|Load failed/i.test(m) ? "Der Speicherdienst lässt den Zugriff nicht zu oder ist nicht erreichbar" : m} (${m}). Nimm solange die Mini-Datei oder den langen Link.`;
         }
       });
       const mini = el("button", { type: "button", id: "cs-mini", text: "Als Mini-Datei senden", title: "Kleine Datei (wenige KB) statt langem Link – z. B. per WhatsApp oder Mail als Anhang. Der Kunde tippt darauf und kommt zur 3D-Ansicht." });
