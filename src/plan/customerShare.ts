@@ -120,7 +120,7 @@ export function setupCustomerShare(env: { editor: PlanEditor; toast: (t: string,
       el("h3", { id: "cs-title", text: "3D-Ansicht für Kunden teilen" }),
       el("p", { class: "share-lead", text: "Dein Kunde sieht nur die 3D-Ansicht: drehen, zoomen, Ebenen und Umgebung ein/aus. Er kommt nicht ins Programm und kann nichts ändern." }),
       el("p", { class: "share-note", text: "Was soll oben in der Ansicht stehen? Schon Hinterlegtes ist eingetragen." }),
-      fProject.row, fCompany.row, fContact.row, logoBox, bgRow,
+      fProject.row, fCompany.row, fContact.row, logoBox, ...(shortLinksOn() ? [] : [bgRow]),
       el("p", { class: "share-note", text: "Nicht mitgeschickt: Notizen, Hinweise, Messlinien, Preise, Stückliste, Angebote." }),
       err, el("div", { class: "share-actions" }, go, cancel),
     );
@@ -132,7 +132,7 @@ export function setupCustomerShare(env: { editor: PlanEditor; toast: (t: string,
       if (name !== editor.project.meta.name) editor.commit("Projektname", (p) => { p.meta.name = name; });
       const company = fCompany.inp.value.trim();
       if ((!brand.name && company) || (!brand.logo && logo)) saveBrand({ name: brand.name || company, logo: brand.logo || logo, logoFormat: brand.logo ? brand.logoFormat : logoFormat, logoAspect: brand.logo ? brand.logoAspect : logoAspect });
-      const withBg = bgOn.checked && hasBg;
+      const withBg = bgOn.checked && hasBg && !shortLinksOn();
       const payload: ViewPayload = {
         kind: VIEW_KIND, plan: customerPlan(editor.project, page, editor.assets, withBg, name), project: name, company, contact: fContact.inp.value.trim(),
         logo: logoOn.checked && logo ? (withBg ? logo : await smallLogo(logo).catch(() => "")) : "",
@@ -150,13 +150,13 @@ export function setupCustomerShare(env: { editor: PlanEditor; toast: (t: string,
     if (!asFile) {
       const code = await encodeShare(`${fname}.json`, JSON.stringify(small));
       url = `${new URL("./ansicht.html", location.href).href.split("#")[0]}#teilen=${code}`;
-      if (url.length > MAX_LINK && payload.logo) {
+      if (url.length > MAX_LINK && payload.logo && !shortLinksOn()) {
         // Logo weglassen, wenn es den Link sprengt
         const code2 = await encodeShare(`${fname}.json`, JSON.stringify({ ...small, logo: "" }));
         url = `${new URL("./ansicht.html", location.href).href.split("#")[0]}#teilen=${code2}`;
         if (url.length <= MAX_LINK) env.toast("Das Logo war für den Link zu groß und wurde weggelassen. Mit Grundriss als Datei ist es dabei.");
       }
-      if (url.length > MAX_LINK) asFile = true;
+      if (url.length > MAX_LINK && !shortLinksOn()) asFile = true;
     }
     dlg.replaceChildren(el("h3", { id: "cs-title", text: "3D-Ansicht für Kunden teilen" }));
     const actions = el("div", { class: "share-actions" });
@@ -187,6 +187,7 @@ export function setupCustomerShare(env: { editor: PlanEditor; toast: (t: string,
             sd.addEventListener("click", async () => { try { await navigator.share({ title: payload.project, text: `${payload.project} – 3D-Ansicht`, url: shortUrl }); close(); } catch { /* abgebrochen */ } });
             row.append(sd);
           }
+          dlg.querySelector("#cs-short-err")?.remove();
           mkShort.replaceWith(sf, row);
         } catch (e) {
           mkShort.disabled = false; mkShort.textContent = "Nochmal versuchen";
@@ -194,7 +195,7 @@ export function setupCustomerShare(env: { editor: PlanEditor; toast: (t: string,
           let er = dlg.querySelector<HTMLElement>("#cs-short-err");
           if (!er) { er = el("p", { class: "share-warn", id: "cs-short-err" }); mkShort.after(er); }
           const m = (e as Error).message || String(e);
-          er.textContent = `Kurzer Link ging nicht. Grund: ${/fetch|network|Load failed/i.test(m) ? "Der Speicherdienst lässt den Zugriff nicht zu oder ist nicht erreichbar" : m} (${m}). Nimm solange die Mini-Datei oder den langen Link.`;
+          er.textContent = `Kurzer Link ging nicht. Grund: ${/fetch|network|Load failed/i.test(m) ? "Der Speicherdienst lässt den Zugriff nicht zu oder ist nicht erreichbar" : m} (${m}). Bitte gleich nochmal versuchen.`;
         }
       });
       const mini = el("button", { type: "button", id: "cs-mini", text: "Als Mini-Datei senden", title: "Kleine Datei (wenige KB) statt langem Link – z. B. per WhatsApp oder Mail als Anhang. Der Kunde tippt darauf und kommt zur 3D-Ansicht." });
@@ -211,9 +212,14 @@ export function setupCustomerShare(env: { editor: PlanEditor; toast: (t: string,
         sh.addEventListener("click", async () => { try { await navigator.share({ title: payload.project, url }); close(); } catch { /* abgebrochen */ } });
         actions.append(sh);
       }
-      if (shortLinksOn()) dlg.append(el("p", { class: "share-lead", text: "Fertig. Am einfachsten: kurzen Link erstellen und per WhatsApp oder Mail schicken – der Kunde tippt darauf und sieht nur die 3D-Ansicht." }), shortBox,
-        el("p", { class: "share-note", text: "Andere Wege: Mini-Datei (wenige KB, als Anhang) oder der lange Link – beide ohne fremden Dienst." }));
-      else { mini.classList.add("primary"); dlg.append(el("p", { class: "share-lead", text: "Fertig. Schick dem Kunden die Mini-Datei (wenige KB) – er tippt darauf und sieht nur die 3D-Ansicht. Den Plan trägt die Datei selbst; sie geht über keinen fremden Server." })); }
+      if (shortLinksOn()) {
+        // nur noch der kurze Link – keine anderen Wege anbieten
+        dlg.append(el("p", { class: "share-lead", text: "Fertig. Kurzen Link erstellen und per WhatsApp oder Mail schicken – der Kunde tippt darauf und sieht nur die 3D-Ansicht." }), shortBox);
+        const x = el("button", { type: "button", id: "share-close", text: "Schließen" });
+        x.addEventListener("click", close);
+        dlg.append(el("div", { class: "share-actions" }, x));
+        return;
+      } else { mini.classList.add("primary"); dlg.append(el("p", { class: "share-lead", text: "Fertig. Schick dem Kunden die Mini-Datei (wenige KB) – er tippt darauf und sieht nur die 3D-Ansicht. Den Plan trägt die Datei selbst; sie geht über keinen fremden Server." })); }
       dlg.append(
         el("details", { class: "share-linkbox" }, el("summary", { text: "Stattdessen den Link anzeigen" }), field,
           el("p", { class: "share-note", text: "Der Link enthält den Plan selbst und ist deshalb lang. Nur der Dienst, mit dem du ihn verschickst (z. B. Mail), bekommt ihn zu sehen." })));

@@ -133,8 +133,9 @@ async function addStd(page, kind, size) {
   await a.page.waitForFunction(() => document.querySelector("#cs-logo-on")?.checked);
   await a.page.screenshot({ path: `${OUT}/kunde-2-abfrage.png` });
   await a.page.click("#cs-go");
-  await a.page.waitForSelector("#share-link", { state: "attached" });
-  const link = await a.page.inputValue("#share-link");
+  await a.page.waitForSelector("#cs-short");
+  R.check("Kunden teilen: nur noch „Kurzen Link erstellen“ – keine Mini-Datei, kein langer Link", (await a.page.locator("#cs-mini, #share-link, #share-copy, #share-send, .share-linkbox, #cs-download").count()) === 0);
+  let link = "";
   // ---- kurzer Link: Speicherdienst nachgestellt (der echte ist von hier nicht erreichbar) ----
   const blobs = new Map();
   const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET,POST,OPTIONS", "Access-Control-Allow-Headers": "content-type,accept", "Access-Control-Expose-Headers": "Location, X-jsonblob" };
@@ -145,10 +146,7 @@ async function addStd(page, kind, size) {
     const id = req.url().split("/").pop();
     return blobs.has(id) ? r.fulfill({ status: 200, headers: { ...cors, "Content-Type": "application/json" }, body: blobs.get(id) }) : r.fulfill({ status: 404, headers: cors, body: "" });
   });
-  if (!(await a.page.isVisible("#cs-short"))) {
-    console.log("SKIP Kurzer Link: abgeschaltet, bis ein eigener Speicher eingerichtet ist");
-    R.check("Ohne Kurzlink: Mini-Datei ist der Hauptknopf", (await a.page.getAttribute("#cs-mini", "class")).includes("primary"));
-  } else {
+  {
   await a.ctx.route("https://bkb-kurzlink.marcel-baumann1.workers.dev/s**", (r) => r.abort());
   await a.page.click("#cs-short");
   await a.page.waitForSelector("#cs-short-err");
@@ -158,7 +156,9 @@ async function addStd(page, kind, size) {
   R.check("Kurzer Link: Hauptknopf mit offener Erklärung (verschlüsselt, Dienst genannt)", await a.page.isVisible("#cs-short") && (await a.page.textContent("#cs-short-note")).includes("verschlüsselt") && (await a.page.textContent("#cs-short-note")).includes("Cloudflare"));
   await a.page.click("#cs-short");
   await a.page.waitForSelector("#cs-short-link");
-  const shortLink = await a.page.inputValue("#cs-short-link");
+  const shortLink = link = await a.page.inputValue("#cs-short-link");
+  await a.page.screenshot({ path: `${OUT}/kunde-7-nur-kurzlink.png` });
+  R.check("Kurzer Link geklappt: alte Fehlermeldung verschwindet", (await a.page.locator("#cs-short-err").count()) === 0);
   const stored = [...blobs.values()][0] ?? "";
   R.check("Kurzer Link: unter 120 Zeichen", shortLink.length < 120 && shortLink.includes("ansicht.html#k="), `${shortLink.length}: ${shortLink}`);
   R.check("Kurzer Link: Dienst bekommt nur verschlüsselte Daten (kein Projektname, kein Schlüssel)", stored.length > 50 && !stored.includes("Halle") && !stored.includes(shortLink.split(".").pop()), stored.slice(0, 80));
@@ -175,27 +175,10 @@ async function addStd(page, kind, size) {
     await k.ctx.close();
   }
   }
-  R.check("Kunden-Link zeigt auf ansicht.html", link.includes("ansicht.html#teilen="), link.slice(0, 90));
-  // Mini-Datei statt langem Link
-  const mdl = a.page.waitForEvent("download");
-  await a.page.click("#cs-mini");
-  const md = await mdl;
-  const miniPath = `${OUT}/mini-${md.suggestedFilename()}`;
-  (await import("node:fs")).copyFileSync(await md.path(), miniPath);
-  const miniTxt = readFileSync(miniPath, "utf8");
-  R.check("Mini-Datei: klein (unter 20 KB), enthält den Link", miniTxt.length < 20000 && miniTxt.includes(link.replace(/&/g, "&amp;")), String(miniTxt.length));
-  const mo = await device();
-  // wie in WhatsApp: Sprünge auf eine andere Seite sind nicht möglich – nur Nachladen von Skripten
-  await mo.ctx.route("**/*", (r) => (r.request().resourceType() === "document" && !r.request().url().startsWith("file:") ? r.abort() : r.continue()));
-  await mo.page.goto("file://" + (await import("node:path")).resolve(miniPath));
-  await mo.page.screenshot({ path: `${OUT}/kunde-6-mini-datei.png` });
-  R.check("Mini-Datei: zeigt Projekt und Knopf", (await mo.page.textContent("h1")) === "Halle 3" && await mo.page.isVisible("#go"));
-  await mo.page.waitForFunction(() => window.__ansicht?.view3d.info().open && !window.__ansicht.view3d.info().busy, null, { timeout: 30000 });
-  R.check("Mini-Datei: 3D-Ansicht startet direkt in der Datei (ohne Seitenwechsel)", (await mo.page.evaluate(() => window.__ansicht.view3d.info().walls)) === 4 && mo.page.url().startsWith("file:") && !(await mo.page.isVisible("#mini")));
-  await mo.ctx.close();
   if (await a.page.isVisible("#share-close")) await a.page.click("#share-close");
   // Kunde
   const c = await device();
+  await mockStore(c.ctx);
   await c.page.goto(link);
   await c.page.waitForFunction(() => window.__ansicht?.view3d.info().open && !window.__ansicht.view3d.info().busy, null, { timeout: 30000 });
   const ci = await c.page.evaluate(() => window.__ansicht.view3d.info());
@@ -215,7 +198,6 @@ async function addStd(page, kind, size) {
   R.check("Kunde: Esc schließt die Ansicht nicht", await c.page.evaluate(() => window.__ansicht.view3d.info().open));
   R.check("Kunde: Logo kommt verkleinert an und wird gezeigt", await c.page.evaluate(() => { const i = document.querySelector("#ansicht-company img"); return !!i && i.complete && i.naturalWidth > 0 && i.naturalWidth <= 160; }));
   R.check("Kunde: Plan im Link verkleinert (kurze Kennungen)", await c.page.evaluate(() => window.__ansicht.page.elements.every((e) => e.id.length <= 3)));
-  R.check("Kunden teilen: Link bleibt kurz", link.length < 12000, String(link.length));
   R.check("Kunde: Projekt und Firma oben", (await c.page.textContent("#pl-3d-sub")).includes("Halle 3") && (await c.page.textContent("#ansicht-company")).includes("Muster Kälte GmbH"));
   R.check("Kunde: unten links dezent „erstellt mit bkbCAD X“", (await c.page.textContent("#ansicht-made")).includes("erstellt mit") && (await c.page.textContent("#ansicht-made")).includes("bkbCAD X"));
   R.check("Kunde: Notiz nicht mitgeschickt", !(await c.page.evaluate(() => JSON.stringify(window.__ansicht.page))).includes("Geheime Notiz"));
@@ -233,27 +215,8 @@ async function addStd(page, kind, size) {
   await a.page.waitForFunction(() => window.__plan.view3d.info().open && !window.__plan.view3d.info().busy);
   await a.page.click("#pl-3d-share");
   await a.page.waitForSelector("#cs-dlg[open]");
-  R.check("Mit Grundriss: Häkchen möglich", !(await a.page.isDisabled("#cs-bg")));
-  await a.page.check("#cs-bg");
-  await a.page.click("#cs-go");
-  await a.page.waitForSelector("#cs-download");
-  const dl = a.page.waitForEvent("download");
-  await a.page.click("#cs-download");
-  const d = await dl;
-  const path = await d.path();
-  R.check("Datei „…-3D-Ansicht.html“", d.suggestedFilename().endsWith("-3D-Ansicht.html"), d.suggestedFilename());
-  const html = readFileSync(path, "utf8");
-  const htmlPath = `${OUT}/${d.suggestedFilename()}`;
-  (await import("node:fs")).copyFileSync(path, htmlPath);
-  R.check("Datei enthält alles (kein Nachladen von außen)", !/<script[^>]+src=/.test(html) && !/<link[^>]+href=/.test(html), String(html.length));
-  // ohne Internet öffnen
-  const o = await device();
-  await o.ctx.route("**/*", (r) => (r.request().url().startsWith("file:") || r.request().url().startsWith("data:") || r.request().url().startsWith("blob:") ? r.continue() : r.abort()));
-  await o.page.goto("file://" + (await import("node:path")).resolve(htmlPath));
-  await o.page.waitForFunction(() => window.__ansicht?.view3d.info().open && !window.__ansicht.view3d.info().busy, null, { timeout: 30000 });
-  R.check("Datei öffnet ohne Internet die 3D-Ansicht", (await o.page.evaluate(() => window.__ansicht.view3d.info().walls)) === 4);
-  await o.page.screenshot({ path: `${OUT}/kunde-4-datei.png` });
-  await Promise.all([a.ctx.close(), c.ctx.close(), o.ctx.close()]);
+  R.check("Mit Grundriss: keine Datei-Möglichkeit mehr (nur kurzer Link)", (await a.page.locator("#cs-bg").count()) === 0 || !(await a.page.isVisible("#cs-bg")));
+  await Promise.all([a.ctx.close(), c.ctx.close()]);
   }
 }
 R.check("Keine Fehler in der Konsole", errors.length === 0, errors.join(" | "));

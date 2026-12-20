@@ -16,6 +16,16 @@ export interface NewsItem {
 export const NEWS: NewsItem[] = [
   {
     date: "2026-12-20",
+    area: "Leitungsplanung",
+    title: "Kurzer Link für die Kunden-3D-Ansicht",
+    text: "„Für Kunden teilen“ macht jetzt einen kurzen Link, der sich in WhatsApp und Mail ganz normal antippen lässt. Der Plan wird vorher auf deinem Gerät verschlüsselt und nur verschlüsselt auf deinem eigenen Server abgelegt – der Schlüssel steht allein im Link.",
+    image: "./news/kurzer-kundenlink.webp",
+    imageAlt: "Fenster „3D-Ansicht für Kunden teilen“ mit kurzem Link und dem Knopf „Kurzen Link kopieren“",
+    href: "./planung.html",
+    linkText: "Ausprobieren",
+  },
+  {
+    date: "2026-12-20",
     area: "Alle Bereiche",
     title: "Eigene Ansicht für Handy und Tablet",
     text: "Auf Handy und Tablet hat bkbCAD X jetzt eine eigene Bedienung für Finger: Die Werkzeuge liegen unten in einer wischbaren Leiste, Baum und Hilfe kommen per Knopf von unten (Tablet: seitlich) herein, und Zahlen oder Auswahllisten stellst du mit einem Drehrad wie beim iPhone ein – die Vorschau am Teil läuft beim Drehen mit. Zwei Finger verschieben und zoomen, in 3D dreht ein Finger. Wer lieber die gewohnte Ansicht will, wählt im Menü „Desktop-Ansicht“.",
