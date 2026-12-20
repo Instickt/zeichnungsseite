@@ -130,9 +130,12 @@ function makeSheet(title: string, onDone: (ok: boolean) => void): Sheet {
     if (done) return;
     done = true;
     if (openSheet?.root === root) openSheet = null;
-    onDone(ok);
-    root.classList.remove("is-open");
-    setTimeout(() => root.remove(), 260);
+    try { onDone(ok); } finally {
+      // das Fenster verschwindet in jedem Fall – es darf nie unsichtbar über der Seite liegen bleiben
+      root.classList.remove("is-open");
+      root.style.pointerEvents = "none";
+      setTimeout(() => root.remove(), 260);
+    }
   };
   root.querySelector(".m-picker-back")!.addEventListener("click", () => close(true));
   root.querySelector(".m-pk-cancel")!.addEventListener("click", () => close(false));
@@ -145,6 +148,8 @@ function makeSheet(title: string, onDone: (ok: boolean) => void): Sheet {
 }
 
 function show(s: Sheet, wheels: Wheel[]): void {
+  // Sicherheitsnetz: ging beim Aufbau etwas schief, bleibt kein unsichtbares Fenster zurück
+  setTimeout(() => { if (s.root.isConnected && !s.root.classList.contains("is-open")) s.close(false); }, 1200);
   for (const w of wheels) s.body.append(w.el);
   for (const w of wheels) w.mount();
   requestAnimationFrame(() => { s.root.classList.add("is-open"); (wheels[wheels.length > 1 ? wheels.length - 2 : 0]?.el.firstElementChild as HTMLElement | null)?.focus({ preventScroll: true }); });
@@ -173,6 +178,10 @@ export function fieldLabel(el: HTMLInputElement | HTMLSelectElement): string {
 /* ---------------- Auswahlliste ---------------- */
 
 export function openSelectWheel(sel: HTMLSelectElement): void {
+  try { buildSelectWheel(sel); } catch (e) { openSheet?.close(false); throw e; }
+}
+
+function buildSelectWheel(sel: HTMLSelectElement): void {
   const opts = [...sel.options];
   const old = sel.selectedIndex;
   const off = new Set<number>();
@@ -215,6 +224,10 @@ function decimalsFor(inp: HTMLInputElement, frac: string): number {
 }
 
 export function openNumberWheel(inp: HTMLInputElement, typeInstead: () => void): void {
+  try { buildNumberWheel(inp, typeInstead); } catch (e) { openSheet?.close(false); throw e; }
+}
+
+function buildNumberWheel(inp: HTMLInputElement, typeInstead: () => void): void {
   const parsed = numericValue(inp)!;
   const oldValue = inp.value;
   const minA = inp.getAttribute("min"), maxA = inp.getAttribute("max");
