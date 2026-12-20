@@ -776,3 +776,6 @@ body.bkb .rp-toggle:hover { background: #2b3036; color: #fff; border-color: var(
 body.bkb.panel-hidden .rp-toggle { color: #fff; border-color: #3d6a99; background: #2d4a6b; }
 body.bkb.panel-hidden .ws3d { grid-template-columns: 250px minmax(0, 1fr) 0; }
 body.bkb.panel-hidden .ws3d > .w3-right { display: none; }
+.share-dlg .share-linkbox { margin: 0.4rem 0 0.2rem; }
+.share-dlg .share-linkbox summary { cursor: pointer; color: #9aa6b8; font-size: 0.85rem; }
+.share-dlg .share-linkbox[open] summary { margin-bottom: 0.4rem; }

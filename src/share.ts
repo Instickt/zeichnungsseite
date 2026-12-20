@@ -102,6 +102,47 @@ export interface ShareEnv {
   };
 }
 
+/** Mini-Datei (wenige KB): öffnet einen Link. Zum Verschicken als Anhang, z. B. per WhatsApp – lange Links lassen sich am Handy oft nicht teilen. */
+export interface MiniText {
+  /** kleine Zeile oben, z. B. „Ihre 3D-Ansicht“ */
+  kicker: string;
+  /** groß: Projekt bzw. Name */
+  title: string;
+  /** darunter, z. B. „von Muster Kälte GmbH“ */
+  sub: string;
+  /** Knopftext */
+  button: string;
+  /** optional: Firmenlogo als data:-URL */
+  logo?: string;
+}
+const MINI_ART = `<svg viewBox="0 0 220 120" width="220" height="120" aria-hidden="true"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#cfe6ff"/><stop offset="1" stop-color="#eef6ff"/></linearGradient></defs><rect width="220" height="120" rx="14" fill="url(#g)"/><ellipse cx="110" cy="100" rx="92" ry="14" fill="#a5d68a"/><path d="M60 86 110 62l50 24-50 24z" fill="#8fc46f"/><path d="M60 86V56l50-24v30z" fill="#e8ecf1" stroke="#9aa6b5"/><path d="M110 62V32l50 24v30z" fill="#c9d1db" stroke="#9aa6b5"/><path d="M74 66h20M74 74h20" stroke="#1565c0" stroke-width="3" stroke-linecap="round"/><path d="M118 52l30 14" stroke="#f57c00" stroke-width="3" stroke-linecap="round"/><g fill="#5a9a46"><path d="M28 92l8-26 8 26z"/><path d="M186 94l7-22 7 22z"/></g><g><animateTransform attributeName="transform" type="rotate" values="-6 110 70;6 110 70;-6 110 70" dur="5s" repeatCount="indefinite"/><path d="M168 30a46 30 0 0 1 10 22" fill="none" stroke="#f57c00" stroke-width="2.5" stroke-linecap="round"/><path d="m174 50 4 4 3-6" fill="none" stroke="#f57c00" stroke-width="2.5" stroke-linecap="round"/></g></svg>`;
+export function miniHtml(url: string, t: MiniText): string {
+  const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+  const logo = t.logo && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(t.logo) ? `<img class="logo" src="${t.logo}" alt="">` : "";
+  return `<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<title>${esc(t.kicker)}: ${esc(t.title)}</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:linear-gradient(180deg,#f4f8fc,#e6eef7);color:#1f2933;text-align:center}main{margin:1rem;padding:1.6rem 1.4rem 1.3rem;max-width:26rem;background:#fff;border-radius:20px;box-shadow:0 10px 40px rgba(30,60,100,.12)}.logo{max-width:150px;max-height:56px;display:block;margin:0 auto .8rem}svg{max-width:100%;height:auto;margin:.2rem 0 .8rem}.k{font-size:.85rem;letter-spacing:.06em;text-transform:uppercase;color:#f57c00;font-weight:700}h1{font-size:1.6rem;margin:.25rem 0 .3rem}p{color:#5b6775;margin:.2rem 0 1.3rem}a.go{display:inline-block;padding:.95rem 2rem;border-radius:999px;background:linear-gradient(135deg,#ffb74d,#f57c00);color:#1d1f23;font-weight:700;font-size:1.1rem;text-decoration:none;box-shadow:0 4px 14px rgba(245,124,0,.35)}small{display:block;margin-top:1.2rem;color:#8a95a3;font-size:.75rem}</style></head>
+<body><main>${logo}${MINI_ART}<div class="k">${esc(t.kicker)}</div><h1>${esc(t.title)}</h1><p>${esc(t.sub)}</p>
+<a class="go" id="go" href="${esc(url)}">${esc(t.button)}</a><small>erstellt mit bkbCAD X</small></main>
+<script>setTimeout(function(){location.href=document.getElementById("go").href},1500)</script></body></html>
+`;
+}
+
+/** Mini-Datei verschicken (Teilen-Menü am Handy) oder speichern. true = erledigt. */
+export async function sendMiniFile(o: { url: string; text: MiniText; fileName: string; toast: (t: string) => void }): Promise<boolean> {
+  const file = new File([miniHtml(o.url, o.text)], o.fileName, { type: "text/html" });
+  try {
+    if (typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: o.text.title }); return true; }
+  } catch (e) { if ((e as Error).name === "AbortError") return false; }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(file); a.download = file.name;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+  o.toast(`„${file.name}“ gespeichert (${Math.max(1, Math.round(file.size / 1024))} KB) – als Anhang verschicken, z. B. per WhatsApp oder Mail.`);
+  return true;
+}
+
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] => {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) if (k === "text") e.textContent = v; else e.setAttribute(k, v);
@@ -125,13 +166,17 @@ export function setupShare(env: ShareEnv): { open: () => Promise<void> } {
     const art = el("div");
     art.innerHTML = ANIM;
     dlg.append(art.firstElementChild!);
-    dlg.append(el("p", { class: "share-lead", text: `Wer den Link öffnet, bekommt eine Kopie vom aktuellen Stand – ihr arbeitet nicht gleichzeitig darin. Änderungen danach schickt ihr euch wieder per Link.` }));
+    dlg.append(el("p", { class: "share-lead", text: `Schick die Mini-Datei (wenige KB) z. B. per WhatsApp – wer sie antippt, bekommt eine Kopie vom aktuellen Stand – ihr arbeitet nicht gleichzeitig darin. Änderungen danach schickt ihr euch wieder per Link.` }));
     const actions = el("div", { class: "share-actions" });
     if (url.length <= MAX_LINK) {
       const field = el("input", { id: "share-link", type: "text", readonly: "", value: url, "aria-label": "Link" });
       field.value = url;
       field.addEventListener("focus", () => field.select());
-      const copy = el("button", { type: "button", class: "primary", id: "share-copy", text: "Link kopieren" });
+      const base = f.name.replace(/\.[^.]*$/, "").replace(/\.(zeichnung|planung|baugruppe|mindmap|kuehllast)$/i, "") || "Geteilt";
+      const mini = el("button", { type: "button", class: "primary", id: "share-mini", text: "Als Mini-Datei senden", title: "Kleine Datei (wenige KB) statt langem Link – z. B. per WhatsApp oder Mail als Anhang. Antippen öffnet den Stand in bkbCAD X." });
+      mini.addEventListener("click", async () => { if (await sendMiniFile({ url, text: { kicker: "Für dich geteilt", title: base, sub: "Antippen – du bekommst eine eigene Kopie zum Weiterarbeiten.", button: "Jetzt öffnen" }, fileName: `${base.replace(/[^\wäöüÄÖÜß -]+/g, "").trim().replace(/\s+/g, "-").slice(0, 60) || "Geteilt"}-oeffnen.html`, toast: (t) => env.toast(t) })) close(); });
+      actions.append(mini);
+      const copy = el("button", { type: "button", id: "share-copy", text: "Link kopieren" });
       copy.addEventListener("click", async () => {
         try { await navigator.clipboard.writeText(url); env.toast("Link kopiert – jetzt z. B. in WhatsApp oder eine Mail einfügen."); close(); }
         catch { field.focus(); field.select(); env.toast("Kopieren ging nicht automatisch – der Link ist markiert, bitte mit Strg+C kopieren.", true); }
@@ -142,8 +187,8 @@ export function setupShare(env: ShareEnv): { open: () => Promise<void> } {
         sh.addEventListener("click", async () => { try { await navigator.share({ title: f.name, url }); close(); } catch { /* abgebrochen */ } });
         actions.append(sh);
       }
-      dlg.append(field);
-      dlg.append(el("p", { class: "share-note", text: `Der Link enthält ${env.what} selbst. Er geht über keinen Server dieser Seite – nur der Dienst, mit dem du ihn verschickst (z. B. WhatsApp oder Mail), bekommt ihn zu sehen.` }));
+      dlg.append(el("details", { class: "share-linkbox" }, el("summary", { text: "Stattdessen den Link anzeigen" }), field,
+        el("p", { class: "share-note", text: `Der Link enthält ${env.what} selbst und ist deshalb lang. Er geht über keinen Server dieser Seite – nur der Dienst, mit dem du ihn verschickst (z. B. WhatsApp oder Mail), bekommt ihn zu sehen.` })));
     } else {
       // zu groß (z. B. Grundriss-Bild oder viele Teile): als Datei verschicken
       dlg.append(el("p", { class: "share-warn", id: "share-too-big", text: `Für einen Link ist ${env.what} zu groß (meist wegen eingefügter Bilder oder Teile). Schick den Stand stattdessen als Datei – der Empfänger öffnet sie mit „Öffnen“.` }));

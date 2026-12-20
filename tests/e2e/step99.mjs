@@ -10,7 +10,7 @@ const R = reporter();
 process.on("uncaughtException", (e) => { console.log("Error " + e.message.split("\n")[0]); R.finish(); process.exit(1); });
 const errors = [];
 async function device() {
-  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, deviceScaleFactor: process.env.SHOTS ? 2 : 1 });
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, deviceScaleFactor: process.env.SHOTS ? 2 : 1, acceptDownloads: true });
   const page = await ctx.newPage();
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => m.type() === "error" && !/favicon|Failed to load resource/.test(m.text()) && errors.push(m.text()));
@@ -46,6 +46,22 @@ async function receive(link, ready, open = true) {
   R.check("Mindmap: „Teilen“ zeigt Link mit #teilen=", !!link && link.includes("struktur.html#teilen="), link?.slice(0, 80));
   R.check("Mindmap: Fenster erklärt „Kopie vom aktuellen Stand“ und zeigt Hinweisbild", (await a.page.textContent("#share-dlg")).includes("Kopie vom aktuellen Stand") && (await a.page.locator("#share-dlg svg animateTransform").count()) > 0);
   await a.page.screenshot({ path: `${OUT}/teilen-1-link.png` });
+  R.check("Mindmap: Mini-Datei ist der Hauptknopf, Link nur aufklappbar", await a.page.isVisible("#share-mini") && (await a.page.getAttribute("#share-mini", "class")).includes("primary") && !(await a.page.isVisible("#share-link")));
+  const mdl = a.page.waitForEvent("download");
+  await a.page.click("#share-mini");
+  const md = await mdl;
+  const miniPath = `${OUT}/${md.suggestedFilename()}`;
+  (await import("node:fs")).copyFileSync(await md.path(), miniPath);
+  const miniTxt = (await import("node:fs")).readFileSync(miniPath, "utf8");
+  R.check("Mini-Datei: wenige KB, freundlich („Für dich geteilt“, „Jetzt öffnen“)", miniTxt.length < 20000 && miniTxt.includes("Für dich geteilt") && miniTxt.includes("Jetzt öffnen"), `${md.suggestedFilename()} ${miniTxt.length}`);
+  {
+    const m = await device();
+    await m.page.goto("file://" + (await import("node:path")).resolve(miniPath));
+    await m.page.waitForURL(/struktur\.html/, { timeout: 15000 });
+    await m.page.waitForSelector("#share-in[open]");
+    R.check("Mini-Datei antippen: öffnet die Seite mit der Rückfrage zur Kopie", await m.page.isVisible("#share-in-open"));
+    await m.ctx.close();
+  }
   // anderes Gerät: erst „Nicht öffnen“
   const b0 = await receive(link, "#sm-share", false);
   R.check("Empfänger: Rückfrage mit Dateiname", (await b0.page.textContent("#share-in-name")).includes(".json"));
