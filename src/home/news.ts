@@ -16,6 +16,16 @@ export interface NewsItem {
 export const NEWS: NewsItem[] = [
   {
     date: "2026-12-20",
+    area: "Alle Bereiche",
+    title: "Eigene Ansicht für Handy und Tablet",
+    text: "Auf Handy und Tablet hat bkbCAD X jetzt eine eigene Bedienung für Finger: Die Werkzeuge liegen unten in einer wischbaren Leiste, Baum und Hilfe kommen per Knopf von unten (Tablet: seitlich) herein, und Zahlen oder Auswahllisten stellst du mit einem Drehrad wie beim iPhone ein – die Vorschau am Teil läuft beim Drehen mit. Zwei Finger verschieben und zoomen, in 3D dreht ein Finger. Wer lieber die gewohnte Ansicht will, wählt im Menü „Desktop-Ansicht“.",
+    image: "./news/handy-tablet.webp",
+    imageAlt: "Drei Handy-Bildschirme: Startseite mit App-Symbolen, 2D-Zeichnung mit Werkzeugleiste unten und 3D-Teil mit Drehrad für die Höhe",
+    href: "./zeichnen.html#3d",
+    linkText: "Am Handy ausprobieren",
+  },
+  {
+    date: "2026-12-20",
     area: "Leitungsplanung",
     title: "3D-Ansicht für Kunden, Umgebung und Zusammenführen",
     text: "In der 3D-Ansicht gibt es jetzt „Für Kunden teilen“: Der Kunde sieht nur den Plan zum Drehen, ohne Notizen, Preise oder Stückliste, und kann nichts ändern. Vorher fragt das Programm Projektname, Firma und Logo ab. Neu sind auch der Knopf „Umgebung“ (Wiese, Bäume, Himmel, Berge) und Maße an jedem Wanddurchgang: Höhe ab Boden und Abstand zur Kante. Mindmaps und Baugruppen aus einem Link lassen sich jetzt mit dem eigenen Stand zusammenführen. Die rechte Leiste klappt oben mit einem Knopf ganz ein und aus.",

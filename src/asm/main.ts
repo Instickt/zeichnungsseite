@@ -27,6 +27,7 @@ import { measure } from "./measure";
 import { writeSTL } from "../cad/mesh";
 import { QI, cross, fmt, len, sub, tdir, type Pose, type Q, type V3 } from "./vec";
 import { setupSaveReminder } from "../saveReminder";
+import "../mobile/shell";
 const reminder = setupSaveReminder(() => void exportAs("json"), "„Öffnen“");
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;

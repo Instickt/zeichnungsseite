@@ -136,7 +136,7 @@ R.check("Schnittverlauf folgt der geänderten Kontur", ends.length === 1 && Math
 
 // Handy: Finger zieht auf leerer Fläche weiterhin die Ansicht (kein Rahmen)
 const m = await openApp(browser, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-R.check("Handy: Anordnen-Register erreichbar", await m.page.isVisible("#tab-arrange"));
+R.check("Handy: Anordnen-Register erreichbar (Register-Drehrad im Dock)", (await m.page.locator(".m-tabsel option[value=arrange]").count()) === 1);
 R.check("Keine JavaScript-Fehler", errors.length === 0 && m.errors.length === 0, [...errors, ...m.errors].join(" | "));
 await browser.close();
 process.exit(R.finish());

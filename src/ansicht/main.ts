@@ -4,6 +4,7 @@ import "../plan/plan.css";
 import "./ansicht.css";
 import { codeFromHash, decodeShare } from "../share";
 import { startViewer, viewerMessage } from "./start";
+import "../mobile/shell";
 
 void (async () => {
   const code = codeFromHash(location.hash);

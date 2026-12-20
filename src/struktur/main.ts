@@ -21,6 +21,7 @@ import { layout, type Layout, type TextWidth } from "./layout";
 import { DARK, LIGHT, contentSvg, defs, standaloneSvg } from "./render";
 import { STEPS_SM } from "./help";
 import { setupSaveReminder } from "../saveReminder";
+import "../mobile/shell";
 const reminder = setupSaveReminder(() => save(), "„Öffnen“");
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -482,6 +483,38 @@ function positionFloat(): void {
 let dragging: { id: string; sx: number; sy: number; ghost: SVGGElement | null; target: string | null } | null = null;
 let panning: { sx: number; sy: number; x: number; y: number; moved: boolean } | null = null;
 const nodeAt = (el: EventTarget | null) => (el as Element | null)?.closest?.<SVGGElement>(".sm-node") ?? null;
+/* Zwei Finger (Handy/Tablet): verschieben und zoomen; bricht Ziehen/Verschieben mit einem Finger ab */
+const touchPts = new Map<number, { x: number; y: number }>();
+let pinch: { d: number; mx: number; my: number } | null = null;
+const pinchInfo = () => { const [a, b] = [...touchPts.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; };
+svg.addEventListener("pointerdown", (e) => {
+  if (e.pointerType !== "touch") return;
+  touchPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (touchPts.size < 2) return;
+  if (dragging?.ghost) { dragging.ghost.remove(); vp.querySelector(".sm-dragsrc")?.classList.remove("sm-dragsrc"); }
+  dragging = null; panning = null;
+  svg.classList.remove("sm-panning");
+  pinch = pinchInfo();
+  svg.setPointerCapture(e.pointerId);
+  e.stopImmediatePropagation();
+}, true);
+svg.addEventListener("pointermove", (e) => {
+  if (!touchPts.has(e.pointerId)) return;
+  touchPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (!pinch || touchPts.size < 2) return;
+  e.stopImmediatePropagation();
+  const now = pinchInfo();
+  const r = host.getBoundingClientRect();
+  vpState.x += now.mx - pinch.mx; vpState.y += now.my - pinch.my;
+  if (pinch.d > 0) zoomAt(now.d / pinch.d, now.mx - r.left, now.my - r.top); else applyVp(false);
+  pinch = now;
+}, true);
+const touchEnd = (e: PointerEvent) => {
+  if (!touchPts.delete(e.pointerId)) return;
+  if (pinch) { e.stopImmediatePropagation(); if (touchPts.size < 2) pinch = null; }
+};
+svg.addEventListener("pointerup", touchEnd, true);
+svg.addEventListener("pointercancel", touchEnd, true);
 svg.addEventListener("pointerdown", (e) => {
   if (e.button !== 0) return;
   host.focus({ preventScroll: true });
