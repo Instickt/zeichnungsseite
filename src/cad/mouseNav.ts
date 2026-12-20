@@ -6,6 +6,7 @@
 import * as THREE from "three";
 import type { OrbitControls } from "three/addons/controls/OrbitControls.js";
 
+export const TOUCH_HINT_HTML = "<b>Drehen:</b> 1 Finger · <b>Verschieben und Zoomen:</b> 2 Finger";
 export const MOUSE_HINT_HTML = "<b>Drehen:</b> Mausrad gedrückt halten (auch <kbd>Strg</kbd>) oder Doppelklick ins Leere und halten · <b>Verschieben:</b> rechte Taste · <b>Zoomen:</b> Rad";
 
 export function cadMouse(el: HTMLElement, controls: OrbitControls): void {
@@ -26,7 +27,7 @@ export function mouseHint(host: HTMLElement, id: string): HTMLElement {
   const d = document.createElement("div");
   d.className = "cad-mousehint";
   d.id = id;
-  d.innerHTML = MOUSE_HINT_HTML;
+  d.innerHTML = document.documentElement.classList.contains("m") ? TOUCH_HINT_HTML : MOUSE_HINT_HTML;
   host.append(d);
   return d;
 }

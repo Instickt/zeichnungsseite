@@ -95,7 +95,9 @@ await mobile.waitForSelector("svg.drawing-svg");
 const small = await mobile.evaluate(() => [...document.querySelectorAll(".bkb-bar button.rb, .bkb-qa button, .bkb-tab")]
   .filter((b) => b.offsetParent).filter((b) => b.getBoundingClientRect().height < 44).map((b) => b.textContent.trim() || b.id));
 R.check("Handy: alle Menüband-Knöpfe mindestens 44 px hoch", small.length === 0, small.join(", "));
-R.check("Handy: Desktop-Ansicht mit Modellbrowser, Zeichenfläche frei", (await mobile.isVisible("#model-browser")) && (await mobile.evaluate(() => document.querySelector(".canvas-host").getBoundingClientRect().height)) > 200);
+await mobile.tap(".m-tree-btn");
+await mobile.waitForTimeout(400);
+R.check("Handy: Modellbrowser über den Baum-Knopf, Zeichenfläche frei", (await mobile.isVisible("#model-browser.m-sheet-open")) && (await mobile.evaluate(() => document.querySelector(".canvas-host").getBoundingClientRect().height)) > 200);
 R.check("Handy: keine JavaScript-Fehler", merr.length === 0, merr.join(" | "));
 
 // Andere Bereiche bleiben unverändert hell

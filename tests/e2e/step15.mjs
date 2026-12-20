@@ -143,7 +143,8 @@ await m.waitForSelector("#pl-panel section");
 await m.evaluate(() => { const ed = window.__plan.editor; ed.commit("leer", (p) => { p.pages[0].elements = []; }); });
 await m.click('[data-ptool="device"]');
 const hb = await m.locator("#pl-canvas-host").boundingBox();
-await m.touchscreen.tap(hb.x + hb.width * 0.5, hb.y + hb.height * 0.4);
+// unterhalb der Geräteliste antippen (die liegt auf dem Handy oben über der Fläche)
+await m.touchscreen.tap(hb.x + hb.width * 0.5, hb.y + hb.height * 0.75);
 R.check("Mobil: Gerät per Antippen", await m.evaluate(() => window.__plan.editor.page.elements.some((x) => x.type === "device")));
 await m.screenshot({ path: "test-results/plan/geraete-mobil.png" });
 

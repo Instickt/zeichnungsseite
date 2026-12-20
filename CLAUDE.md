@@ -12,10 +12,20 @@
   gelöscht** (samt Bild). Kein Hinweis auf die Rücknahme; der vorherige Eintrag rückt nach.
 - Reine Fehlerbehebungen ohne neue Funktion bekommen keinen Eintrag.
 
-## Nur Desktop (Wunsch des Betreibers, 15.12.2026)
+## Handy und Tablet (Wunsch des Betreibers, 20.12.2026 – ersetzt „Nur Desktop“, immer einhalten)
 
-- Es wird nur noch die Desktop-Ansicht gepflegt. Alle Seiten haben `<meta name="viewport" content="width=1400" />`,
-  damit Handy und Tablet die Desktop-Ansicht (verkleinert) zeigen. Keine eigenen Handy-Layouts mehr bauen oder testen.
+- Es gibt zwei Ansichten, die **immer gemeinsam** gepflegt werden: Desktop und die Touch-Ansicht für Handy und Tablet
+  (beides die gleiche Ansicht). Jede Änderung wird in beiden geprüft – ohne Nachfrage.
+- Touch-Ansicht = `html.m` (wird im `<head>` gesetzt bei Breite ≤ 900 px oder Finger-Bedienung bis 1400 px;
+  `?mobil` / `?desktop` erzwingen sie zum Testen). Code und Gestaltung in `src/mobile/` (`shell.ts`, `wheel.ts`, `mobile.css`).
+- Aufbau: Kopfleiste (Menü ☰ mit Bereichen, Suche, Rechtlichem und „Desktop-Ansicht“; Titel; Rückgängig/Wiederholen;
+  Baum; ?/Infos), unten das Werkzeug-Dock (Menüband als wischbare Leiste, Gruppen als Sprungmarken, Register per
+  Drehrad), Baum und rechte Leiste als Leisten von unten (ab 760 px Breite seitlich als Karte).
+- Auswahllisten und Zahlenfelder öffnen auf Touch-Geräten das Drehrad (mit Vorschau beim Drehen, „Fertig“ übernimmt,
+  „Eintippen“ für Formeln). Neue Felder brauchen dafür nur `inputmode="decimal"` bzw. ein `<select>`.
+- Kleine Fenster an der Arbeitsstelle erscheinen auf dem Handy unten über dem Dock. Neue Befehle im Menüband landen
+  automatisch im Dock. Ziele für Finger mindestens 44 px.
+- Wer die Desktop-Ansicht wählt, bekommt `width=1400` (wird auf dem Gerät gemerkt) und einen Knopf „Handy-Ansicht“ zurück.
 
 ## Hinweisbild bei jedem Befehl (Wunsch des Betreibers, 16.12.2026 – immer einhalten)
 

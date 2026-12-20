@@ -45,6 +45,7 @@ import { setupMouseMenu } from "./mouseMenu";
 import { setupBuildingUi } from "./buildingUi";
 import { setupView3d } from "./view3d";
 import { dragRectCorner, reattachOpening } from "./building";
+import "../mobile/shell";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -1963,7 +1964,8 @@ $("pl-fit").addEventListener("click", () => fitAll());
   $("pl-canvas-host").append(hint);
   // Ansichtsleiste (Zoom, Raster, Einheit …) rechts in die Reiterzeile des Menübands: belegt keine Zeichenfläche
   const bar = document.querySelector<HTMLElement>("#pl-canvas-host .view-bar"), tabs = document.querySelector<HTMLElement>(".bkb-tabs");
-  if (bar && tabs) { bar.classList.add("view-bar-tabs"); tabs.append(bar); }
+  // (auf Handy/Tablet bleibt sie auf der Zeichenfläche – die Reiterzeile gibt es dort nicht)
+  if (bar && tabs && !document.documentElement.classList.contains("m")) { bar.classList.add("view-bar-tabs"); tabs.append(bar); }
   new MutationObserver(() => { hint.title = hint.textContent ?? ""; }).observe(hint, { childList: true, characterData: true, subtree: true });
 }
 /* Doppelklick aufs Gerät: direkt drehen und Größe einstellen.

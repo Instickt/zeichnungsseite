@@ -31,6 +31,7 @@ import type { Point } from "./viewport";
 import { applyIcons } from "./icons";
 import { setupCommandSearch, setupRibbon, propertiesHeader } from "./ribbon";
 import { ModelBrowser } from "./modelBrowser";
+import "./mobile/shell";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 // bkbCAD X: eigene Symbole in Menüband und Titelleiste

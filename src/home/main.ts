@@ -6,6 +6,7 @@ import "./home.css";
 import { applyIcons } from "../icons";
 import { renderHotfix, renderNews } from "./news";
 import { renderHomeRoadmap } from "./roadmap";
+import "../mobile/shell";
 
 applyIcons(document);
 

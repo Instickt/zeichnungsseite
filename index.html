@@ -2,7 +2,19 @@
 <html lang="de">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=1400" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <script>
+      // Handy/Tablet: eigene Touch-Ansicht (html.m). „Desktop-Ansicht“ wird auf dem Gerät gemerkt.
+      (function () {
+        try {
+          var q = location.search, f = localStorage.getItem("bkb-ansicht");
+          var touch = matchMedia("(max-width: 900px), (pointer: coarse) and (max-width: 1400px)").matches;
+          var mob = /[?&]mobil\b/.test(q) || (touch && f !== "desktop" && !/[?&]desktop\b/.test(q));
+          if (mob) document.documentElement.classList.add("m");
+          else if (touch) document.querySelector('meta[name="viewport"]').setAttribute("content", "width=1400");
+        } catch (e) { /* ohne Speicher: Standard */ }
+      })();
+    </script>
     <meta name="description" content="bkbCAD X – 2D-Zeichnung, 3D-CAD, Baugruppen, Leitungsplanung, Kühllast-Abschätzung und Mindmap im Browser. Ohne Konto, Daten bleiben auf deinem Gerät." />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <title>bkbCAD X – Home</title>
@@ -297,8 +309,8 @@
           <details><summary>Wie drehe ich die 3D-Ansicht?</summary><p>Mausrad gedrückt halten und ziehen – auch mit gedrückter Strg-Taste, wie in vielen CAD-Programmen. Rechte Maustaste verschiebt, Mausrad drehen zoomt. Der Hinweis steht immer unten in der 3D-Ansicht.</p></details>
           <details><summary>Wie entsteht eine Baugruppe?</summary><p>3D-Teile als STEP speichern, in „Baugruppen“ laden und mit Abhängigkeiten ausrichten (Fläche auf Fläche, Mittellinie, Kante auf Kante). Das erste Teil ist fixiert. Passen Bohrungen zusammen, setzt „Schrauben automatisch“ passende Normteile ein.</p></details>
           <details><summary>Ist die Kühllast eine Berechnung nach VDI 2078?</summary><p>Nein. Sie ist eine Abschätzung als erste Orientierung. Quellen und Annahmen stehen offen im Bericht.</p></details>
-          <details><summary>Funktioniert das auf Handy und Tablet?</summary><p>Die Seiten öffnen sich dort in der Desktop-Ansicht (verkleinert). Am besten arbeitet es sich am PC oder Laptop mit Maus.</p></details>
-          <details><summary>Wo finde ich Hilfe beim Bedienen?</summary><p>In jedem Bereich steht rechts ganz oben „Schritt für Schritt“ mit bewegten Bildern. Der aktuelle Schritt ist aufgeklappt und orange markiert.</p></details>
+          <details><summary>Funktioniert das auf Handy und Tablet?</summary><p>Ja. Auf Handy und Tablet bekommst du eine eigene Bedienung für Finger: Werkzeuge unten in einer wischbaren Leiste, Baum und Hilfe kommen von unten bzw. seitlich herein, Zahlen und Auswahllisten stellst du mit einem Drehrad ein. Zwei Finger verschieben und zoomen, in 3D dreht ein Finger. Im Menü (☰) kannst du jederzeit zur Desktop-Ansicht wechseln.</p></details>
+          <details><summary>Wo finde ich Hilfe beim Bedienen?</summary><p>In jedem Bereich steht rechts ganz oben „Schritt für Schritt“ mit bewegten Bildern (auf Handy und Tablet hinter dem ?-Knopf oben rechts). Der aktuelle Schritt ist aufgeklappt und orange markiert.</p></details>
         </div>
       </section>
     </main>

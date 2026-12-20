@@ -2,7 +2,19 @@
 <html lang="de">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=1400" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <script>
+      // Handy/Tablet: eigene Touch-Ansicht (html.m). „Desktop-Ansicht“ wird auf dem Gerät gemerkt.
+      (function () {
+        try {
+          var q = location.search, f = localStorage.getItem("bkb-ansicht");
+          var touch = matchMedia("(max-width: 900px), (pointer: coarse) and (max-width: 1400px)").matches;
+          var mob = /[?&]mobil\b/.test(q) || (touch && f !== "desktop" && !/[?&]desktop\b/.test(q));
+          if (mob) document.documentElement.classList.add("m");
+          else if (touch) document.querySelector('meta[name="viewport"]').setAttribute("content", "width=1400");
+        } catch (e) { /* ohne Speicher: Standard */ }
+      })();
+    </script>
     <meta name="robots" content="noindex" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <title>3D-Ansicht – bkbCAD X</title>

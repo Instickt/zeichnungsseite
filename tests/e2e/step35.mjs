@@ -267,7 +267,9 @@ mob.on("pageerror", (e) => mErr.push(e.message));
 await mob.goto(new globalThis.URL("zeichnen.html", process.env.APP_URL ?? "http://localhost:5173/").href);
 await mob.waitForSelector("svg.drawing-svg");
 await mob.setInputFiles("#file-open", FIX + "grundplatte-3d.zeichnung.json");
-await mob.click("#area-3d");
+// Handy: Bereich über das Menü (☰) wechseln
+await mob.tap(".m-top .m-icon-btn");
+await mob.tap(".m-area:has-text('3D-CAD')");
 await mob.waitForSelector(".w3-node");
 await mob.evaluate(() => window.__app.ws3d.idle());
 const mv = await mob.locator("#w3-view").boundingBox();
