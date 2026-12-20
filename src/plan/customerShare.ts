@@ -59,6 +59,20 @@ async function smallLogo(dataUrl: string): Promise<string> {
   return cv.toDataURL(dataUrl.startsWith("data:image/jpeg") ? "image/jpeg" : "image/png", 0.85);
 }
 
+/** Mini-Datei (wenige KB): öffnet den Link zur 3D-Ansicht. Zum Verschicken als Anhang, z. B. per WhatsApp. */
+export function miniHtml(url: string, project: string, company: string): string {
+  const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+  const u = esc(url);
+  return `<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<title>${esc(project)} – 3D-Ansicht</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#1a1d21;color:#e3e6ea;text-align:center}main{padding:2rem 1.2rem;max-width:30rem}h1{font-size:1.5rem;margin:.2rem 0 .4rem}p{color:#9aa3ae;margin:.3rem 0 1.4rem}a.go{display:inline-block;padding:1rem 1.8rem;border-radius:12px;background:linear-gradient(135deg,#ffb74d,#f57c00);color:#1d1f23;font-weight:700;font-size:1.15rem;text-decoration:none}small{display:block;margin-top:1.6rem;color:#6b7480}</style></head>
+<body><main><div aria-hidden="true" style="font-size:2.6rem">▲</div><h1>${esc(project)}</h1><p>${company ? esc(company) + " · " : ""}3D-Ansicht zum Drehen und Ansehen</p>
+<a class="go" id="go" href="${u}">3D-Ansicht öffnen</a><small>erstellt mit bkbCAD X · braucht Internet</small></main>
+<script>setTimeout(function(){location.href=document.getElementById("go").href},600)</script></body></html>
+`;
+}
+
 /** eigenständige HTML-Datei (öffnet sich per Doppelklick, ohne Internet) */
 export async function standaloneHtml(payload: ViewPayload, title: string): Promise<string> {
   const res = await fetch(new URL("./ansicht-standalone.js", location.href));
@@ -173,8 +187,21 @@ export function setupCustomerShare(env: { editor: PlanEditor; toast: (t: string,
         sh.addEventListener("click", async () => { try { await navigator.share({ title: payload.project, url }); close(); } catch { /* abgebrochen */ } });
         actions.append(sh);
       }
+      const mini = el("button", { type: "button", id: "cs-mini", text: "Als Mini-Datei", title: "Kleine Datei (wenige KB) statt langem Link – z. B. per WhatsApp als Anhang schicken. Der Kunde tippt darauf und kommt zur 3D-Ansicht." });
+      mini.addEventListener("click", async () => {
+        const file = new File([miniHtml(url, payload.project, payload.company)], `${fname}.html`, { type: "text/html" });
+        try {
+          if (typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: payload.project }); close(); return; }
+        } catch (e) { if ((e as Error).name === "AbortError") return; }
+        const a = el("a", { href: URL.createObjectURL(file), download: file.name });
+        document.body.append(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+        env.toast(`„${file.name}“ gespeichert (${Math.max(1, Math.round(file.size / 1024))} KB) – als Anhang an den Kunden schicken.`);
+        close();
+      });
+      actions.append(mini);
       dlg.append(el("p", { class: "share-lead", text: "Fertig. Wer den Link öffnet, sieht nur die 3D-Ansicht." }), field,
-        el("p", { class: "share-note", text: "Der Link enthält den Plan selbst. Er geht über keinen Server dieser Seite – nur der Dienst, mit dem du ihn verschickst (z. B. Mail), bekommt ihn zu sehen." }));
+        el("p", { class: "share-note", text: "Der Link enthält den Plan selbst. Er geht über keinen Server dieser Seite – nur der Dienst, mit dem du ihn verschickst (z. B. Mail), bekommt ihn zu sehen. Zu lang fürs Handy? „Als Mini-Datei“ macht daraus eine kleine Datei zum Anhängen." }));
     } else {
       dlg.append(el("p", { class: "share-lead", id: "cs-file-note", text: "Mit Grundriss-Bild ist die Ansicht zu groß für einen Link. Du bekommst eine Datei – der Kunde öffnet sie per Doppelklick im Browser, auch ohne Internet." }));
       const dl = el("button", { type: "button", class: "primary", id: "cs-download", text: "Datei speichern" });

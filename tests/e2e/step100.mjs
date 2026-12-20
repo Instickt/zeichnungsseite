@@ -136,7 +136,22 @@ async function addStd(page, kind, size) {
   await a.page.waitForSelector("#share-link");
   const link = await a.page.inputValue("#share-link");
   R.check("Kunden-Link zeigt auf ansicht.html", link.includes("ansicht.html#teilen="), link.slice(0, 90));
-  await a.page.click("#share-close");
+  // Mini-Datei statt langem Link
+  const mdl = a.page.waitForEvent("download");
+  await a.page.click("#cs-mini");
+  const md = await mdl;
+  const miniPath = `${OUT}/mini-${md.suggestedFilename()}`;
+  (await import("node:fs")).copyFileSync(await md.path(), miniPath);
+  const miniTxt = readFileSync(miniPath, "utf8");
+  R.check("Mini-Datei: klein (unter 20 KB), enthält den Link", miniTxt.length < 20000 && miniTxt.includes(link.replace(/&/g, "&amp;")), String(miniTxt.length));
+  const mo = await device();
+  await mo.page.goto("file://" + (await import("node:path")).resolve(miniPath));
+  await mo.page.screenshot({ path: `${OUT}/kunde-6-mini-datei.png` });
+  R.check("Mini-Datei: zeigt Projekt und Knopf", (await mo.page.textContent("h1")) === "Halle 3" && await mo.page.isVisible("#go"));
+  await mo.page.waitForURL(/ansicht\.html#teilen=/, { timeout: 15000 });
+  await mo.page.waitForFunction(() => window.__ansicht?.view3d.info().open && !window.__ansicht.view3d.info().busy, null, { timeout: 30000 });
+  R.check("Mini-Datei: springt von selbst in die 3D-Ansicht", (await mo.page.evaluate(() => window.__ansicht.view3d.info().walls)) === 4);
+  if (await a.page.isVisible("#share-close")) await a.page.click("#share-close");
   // Kunde
   const c = await device();
   await c.page.goto(link);
