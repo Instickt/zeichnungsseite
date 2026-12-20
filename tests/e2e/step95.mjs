@@ -41,7 +41,9 @@ R.check("Umschalten auf Fase: Vorschau zeigt die Fase", await ghost() && tc < v0
 await p.keyboard.press("Escape");
 R.check("Esc: Vorschau weg, nichts angelegt", !(await ghost()) && (await nFeat()) === n0);
 // 2) Erneut: Enter übernimmt
-await p.mouse.click(s.x, s.y); await idle();
+// Drehpunkt-Hotfix: das Antippen der Kante verschiebt die Ansicht – Bildschirmpunkt neu bestimmen
+const s2 = await scr([0, 0, 30]);
+await p.mouse.click(s2.x, s2.y); await idle();
 await p.waitForSelector("#w3-edgepop:not([hidden])");
 await p.click("#w3-pop-fillet");
 await p.keyboard.type("5");

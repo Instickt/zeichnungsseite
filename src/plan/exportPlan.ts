@@ -172,7 +172,7 @@ export function buildPlanSheet(p: PlanProject, page: PlanPage, assets: Record<st
   }
   const g = svgEl("g", {});
   const dctx: DrawCtx = { vp, page, isSelected: () => false, len: (l) => formatPlanLength(l, page, p.unit), fmt: (mm) => formatPlanNumber(mm, "mm") };
-  const ORDER: Record<PlanElement["type"], number> = { duct: 0, pipe: 1, fitting: 2, device: 3, measure: 4, note: 5 };
+  const ORDER: Record<PlanElement["type"], number> = { ceiling: -3, wall: -2, opening: -1, duct: 0, pipe: 1, fitting: 2, device: 3, measure: 4, note: 5 };
   const els = visibleElements(page).map((e, i) => ({ e, i })).sort((x, y) => ORDER[x.e.type] - ORDER[y.e.type] || x.i - y.i).map((x) => x.e);
   for (const e of o.image3d ? [] : els) {
     if (e.type !== "measure") { drawElement(g, e, dctx); continue; }

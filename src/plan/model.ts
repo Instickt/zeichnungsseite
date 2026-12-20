@@ -219,12 +219,57 @@ export interface Note extends OnLevel {
   color: string;
 }
 
-export type PlanElement = MeasureLine | Pipe | Duct | Fitting | Device | Note;
+/** Grundform eines Gebäudeelements: Rechteck (4 Ecken), rund (Mitte + Punkt am Rand) oder Kontur (Punkte). */
+export type BuildingShape = "rect" | "round" | "contour";
+
+/** Wand (Grundfläche in der Draufsicht, senkrecht hochgezogen). */
+export interface Wall extends OnLevel {
+  id: string;
+  type: "wall";
+  shape: BuildingShape;
+  /** rect: 4 Ecken · round: [Mitte, Punkt am Rand] · contour: Umriss */
+  points: Point[];
+  /** Höhe der Wand in mm (vom Nutzer); null = offen */
+  height: number | null;
+}
+
+/** Tür oder Fenster in einer Wand. Liegt auf einer Außenkante der Wand und geht ganz durch. */
+export interface Opening extends OnLevel {
+  id: string;
+  type: "opening";
+  kind: "door" | "window";
+  wallId: string;
+  /** Mitte der Öffnung auf der Wandkante */
+  at: Point;
+  /** Richtung der Wandkante in Grad */
+  angle: number;
+  /** Breite und Höhe in mm; null = offen (Fenster) */
+  width: number | null;
+  height: number | null;
+  /** Fenster: Brüstungshöhe in mm; null = offen */
+  sill: number | null;
+  /** Tür: Bit 1 = Anschlag auf der anderen Seite, Bit 2 = öffnet zur anderen Seite */
+  flip: number;
+}
+
+/** Decke als Fläche auf einer Decken-Ebene (liegt oben drauf). */
+export interface Ceiling extends OnLevel {
+  id: string;
+  type: "ceiling";
+  shape: BuildingShape;
+  points: Point[];
+  /** Dicke in mm; null = offen */
+  thickness: number | null;
+}
+
+export type BuildingElement = Wall | Opening | Ceiling;
+
+export type PlanElement = MeasureLine | Pipe | Duct | Fitting | Device | Note | Wall | Opening | Ceiling;
 
 /** Ebenen nach Art der Bauteile. */
-export type LayerId = "kanaele" | "rohre" | "kondensat" | "geraete" | "hinweise" | "messen";
+export type LayerId = "kanaele" | "rohre" | "kondensat" | "geraete" | "hinweise" | "messen" | "gebaeude";
 export interface LayerState { visible: boolean; locked: boolean }
-export const LAYER_IDS: LayerId[] = ["kanaele", "rohre", "kondensat", "geraete", "hinweise", "messen"];
+export const LAYER_IDS: LayerId[] = ["gebaeude", "kanaele", "rohre", "kondensat", "geraete", "hinweise", "messen"];
 export const LAYER_LABEL: Record<LayerId, string> = {
   kanaele: "Luftkanäle und Formteile",
   rohre: "Rohrleitungen",
@@ -232,6 +277,7 @@ export const LAYER_LABEL: Record<LayerId, string> = {
   geraete: "Geräte",
   hinweise: "Hinweise",
   messen: "Messstrecken",
+  gebaeude: "Gebäude (Wände, Türen, Fenster, Decken)",
 };
 export function defaultLayers(): Record<LayerId, LayerState> {
   return Object.fromEntries(LAYER_IDS.map((l) => [l, { visible: true, locked: false }])) as Record<LayerId, LayerState>;
@@ -242,6 +288,7 @@ export function layerOf(e: PlanElement): LayerId {
     case "pipe": return e.kind === "kondensat" ? "kondensat" : "rohre";
     case "device": return "geraete";
     case "note": return "hinweise";
+    case "wall": case "opening": case "ceiling": return "gebaeude";
     default: return "messen";
   }
 }
@@ -279,6 +326,10 @@ export interface PlanLevel {
   background?: Background | null;
   /** Millimeter je Bildpunkt des eigenen Grundrisses; null = noch nicht festgelegt */
   mmPerPx?: number | null;
+  /** Decken-Ebene (Gebäudeelemente): liegt oben drauf, im Ebenen-Stapel grün */
+  ceiling?: boolean;
+  /** Vorgabe für die Dicke neuer Decken auf dieser Ebene (mm) */
+  ceilingThickness?: number | null;
 }
 
 /** Von Hand ergänzte Position der Stückliste (z. B. Befestigungsmaterial). */

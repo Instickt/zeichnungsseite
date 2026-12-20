@@ -1,0 +1,58 @@
+/**
+ * Bewegte Hinweisbilder (eigene SVG-Animationen) zu Gebäudeelementen und 3D-Ansicht der Leitungsplanung.
+ * Reine Grafik; Zahlen darin sind Beispiele.
+ */
+import { CURSOR, anim, move, ripple, svgFrame, txt } from "../guide";
+
+const HATCH = `<defs><pattern id="hb-h" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#9aa1ad"/><line x1="0" y1="0" x2="0" y2="6" stroke="#646c79" stroke-width="2"/></pattern></defs>`;
+
+/** Wand aufziehen, „Wie hoch?“ eintragen, dann Tür setzen und drehen. */
+export function helpBuilding(): string {
+  return svgFrame(HATCH +
+    `<rect x="14" y="14" width="232" height="122" rx="4" fill="#fff" stroke="#d0d4da"/>` +
+    // fertige Wand oben
+    `<rect x="30" y="30" width="200" height="10" fill="url(#hb-h)" stroke="#3d4450"/>` +
+    // neue Wand wird aufgezogen (gold), danach schraffiert
+    `<rect x="30" y="30" width="10" height="0" fill="rgba(242,169,28,.35)" stroke="#f2a91c" stroke-width="2" stroke-dasharray="4 3">${anim("height", "0;0;90;90;90", "0;0.08;0.3;0.9;1")}</rect>` +
+    `<rect x="30" y="30" width="10" height="90" fill="url(#hb-h)" stroke="#3d4450" opacity="0">${anim("opacity", "0;0;1;1", "0;0.48;0.5;1")}</rect>` +
+    // Fenster „Wie hoch?“
+    `<g opacity="0">${anim("opacity", "0;0;1;1;0;0", "0;0.3;0.32;0.46;0.48;1")}<rect x="60" y="62" width="118" height="44" rx="6" fill="#232833" stroke="#f2a91c" stroke-width="2"/>${txt(68, 77, "Wie hoch soll die Wand sein?", 8, "#ffcf4a", 700)}<rect x="68" y="84" width="60" height="14" rx="3" fill="#12151b" stroke="#f2a91c"/>${txt(72, 95, "2,80 m", 9, "#fff")}</g>` +
+    // Tür wird gesetzt und gedreht
+    `<g opacity="0">${anim("opacity", "0;0;1;1", "0;0.6;0.62;1")}<rect x="120" y="29" width="30" height="12" fill="#fff" stroke="#555"/>` +
+    `<g><path d="M120 41 L120 71 A30 30 0 0 0 150 41" fill="rgba(242,169,28,.15)" stroke="#f2a91c" stroke-width="2" stroke-dasharray="4 3"/>${anim("opacity", "1;1;1;0;0", "0;0.6;0.8;0.81;1")}</g>` +
+    `<g opacity="0">${anim("opacity", "0;0;1;1", "0;0.81;0.82;1")}<path d="M150 41 L150 71 A30 30 0 0 1 120 41" fill="rgba(242,169,28,.15)" stroke="#f2a91c" stroke-width="2" stroke-dasharray="4 3"/></g></g>` +
+    `<g opacity="0">${anim("opacity", "0;0;1;1;0", "0;0.75;0.77;0.95;1")}<rect x="160" y="96" width="78" height="16" rx="3" fill="#2f3541"/>${txt(165, 107, "Leertaste: drehen", 8.5, "#fff", 600)}</g>` +
+    `<g>${move("220 140;40 30;35 120;35 120;100 84;100 84;135 55;135 55", "0;0.08;0.3;0.32;0.4;0.5;0.6;1")}${CURSOR}</g>` +
+    ripple(36, 31, 0.08) + ripple(100, 85, 0.42) + ripple(135, 55, 0.6),
+    "Gebäudeelemente: Wand aufziehen, Höhe eingeben, Tür setzen und drehen");
+}
+
+/** Decke: liegt oben drauf, eigene (grüne) Ebene. */
+export function helpCeilingLevel(): string {
+  const plane = (y: number, color: string, op: number) => `<polygon points="50,${y} 180,${y} 160,${y + 24} 30,${y + 24}" fill="${color}" fill-opacity="${op}" stroke="${color}" stroke-width="2"/>`;
+  return svgFrame(
+    plane(102, "#8d6e63", 0.45) + txt(186, 118, "Ebene 1 mit Wänden", 9, "#5d4037", 600) +
+    // Wände angedeutet
+    `<path d="M40 102 V70 M170 102 V70 M155 126 V94 M45 126 V94" stroke="#7b8494" stroke-width="3" opacity="0.7"/>` +
+    `<g>${move("0 -40;0 -40;0 0;0 0", "0;0.25;0.5;1")}${plane(46, "#43a047", 0.5)}${txt(186, 62, "Decke", 10, "#2e7d32", 700)}</g>` +
+    `<g opacity="0">${anim("opacity", "0;0;1;1", "0;0.55;0.6;1")}${txt(186, 76, "liegt oben drauf", 8.5, "#2e7d32")}${txt(186, 88, "= eigene Ebene", 8.5, "#2e7d32")}</g>` +
+    `<path d="M105 70 V100" stroke="#9aa1aa" stroke-dasharray="3 3"/>` + txt(10, 16, "Beispiel", 8, "#9aa1aa"),
+    "Die Decke liegt oben drauf und bekommt eine eigene, grüne Ebene");
+}
+
+/** 3D-Ansicht: Knopf leuchtet ab zwei Ebenen, dann drehen und zoomen. */
+export function help3d(): string {
+  return svgFrame(
+    `<rect x="84" y="8" width="92" height="22" rx="4" fill="#2b3139"/>` +
+    `<rect x="84" y="8" width="92" height="22" rx="4" fill="#f2a91c" opacity="0">${anim("opacity", "0;0;1;1", "0;0.15;0.2;1")}</rect>` +
+    txt(102, 23, "3D-Ansicht", 10, "#fff", 700) +
+    `<g opacity="0">${anim("opacity", "0;0;1;1", "0;0.35;0.4;1")}` +
+    `<g>${anim("opacity", "1;1;1", "0;0.5;1")}<animateTransform attributeName="transform" type="rotate" values="0 130 95;0 130 95;-12 130 95;8 130 95;0 130 95" keyTimes="0;0.45;0.65;0.85;1" dur="7s" repeatCount="indefinite"/>` +
+    `<polygon points="60,110 180,110 200,92 80,92" fill="#8d6e63" fill-opacity="0.35" stroke="#8d6e63"/>` +
+    `<polygon points="60,80 180,80 200,62 80,62" fill="#1e88e5" fill-opacity="0.25" stroke="#1e88e5"/>` +
+    `<path d="M70 108 V86 M190 108 V86" stroke="#9aa1ad" stroke-width="5" opacity="0.35"/>` +
+    `<path d="M95 102 H150 V74 H175" stroke="#1565c0" stroke-width="4" fill="none"/>` +
+    `<rect x="120" y="94" width="40" height="13" rx="3" fill="#d9480f"/>${txt(123, 104, "Wand", 8, "#fff", 700)}</g></g>` +
+    `<g>${move("220 140;130 19;130 19;160 100;110 100;160 100", "0;0.15;0.35;0.55;0.75;1")}${CURSOR}</g>` + ripple(132, 21, 0.18),
+    "3D-Ansicht: ab zwei Ebenen anklicken, dann drehen und zoomen");
+}

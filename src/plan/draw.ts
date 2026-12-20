@@ -2,7 +2,8 @@
 import { svgEl } from "../canvas";
 import type { Point, Viewport } from "../viewport";
 import { FITTING_SHORT, bendCorners, manualBendAt, PLACEHOLDER_DEVICE_MM, PLACEHOLDER_FITTING_MM, PLACEHOLDER_PIPE_MM, autoLabel, deviceWorldSize, ductPlaceholder, ductPlanWidth } from "./elements";
-import type { Device, Duct, Fitting, Flow, Note, PlanElement, PlanPage, Pipe } from "./model";
+import type { Ceiling, Device, Duct, Fitting, Flow, Note, Opening, PlanElement, PlanPage, Pipe, Wall } from "./model";
+import { CEILING_COLOR, doorLeaf, openingGeo, openingSize, outlineOf } from "./building";
 
 export interface DrawCtx {
   vp: Viewport;
@@ -263,12 +264,73 @@ function drawNote(g: SVGGElement, e: Note, c: DrawCtx): void {
   g.append(grp);
 }
 
+/** Schraffur der Wände (einmal je Zeichenfläche angelegt) */
+function hatch(g: SVGGElement): string {
+  const svg = g.ownerSVGElement;
+  const id = "pl-wall-hatch";
+  if (svg && !svg.querySelector(`#${id}`)) {
+    let defs = svg.querySelector("defs");
+    if (!defs) { defs = svgEl("defs", {}) as SVGDefsElement; svg.prepend(defs); }
+    const pat = svgEl("pattern", { id, width: 8, height: 8, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" });
+    pat.append(svgEl("rect", { width: 8, height: 8, fill: "#9aa1ad" }), svgEl("line", { x1: 0, y1: 0, x2: 0, y2: 8, stroke: "#646c79", "stroke-width": 3 }));
+    defs.append(pat);
+  }
+  return svg ? `url(#${id})` : "#9aa1ad";
+}
+
+function drawWall(g: SVGGElement, e: Wall, c: DrawCtx): void {
+  const S = pts(c.vp, outlineOf(e));
+  const sel = c.isSelected(e.id);
+  if (sel) g.append(svgEl("polygon", { points: attr(S), class: "pl-sel-halo" }));
+  g.append(svgEl("polygon", { points: attr(S), fill: hatch(g), stroke: "#3d4450", "stroke-width": 1.5, "stroke-dasharray": e.height ? "none" : "6 4", class: "pl-wall", "data-id": e.id }));
+}
+
+function drawOpening(g: SVGGElement, e: Opening, c: DrawCtx): void {
+  const wall = c.page.elements.find((x): x is Wall => x.type === "wall" && x.id === e.wallId);
+  if (!wall) return;
+  const geo = openingGeo(e, wall);
+  if (!geo) return;
+  const sel = c.isSelected(e.id);
+  // Öffnung genau in Wandstärke (ohne den Überstand für die 3D-Ansicht)
+  const hw = geo.width / 2, a = geo.at, n = geo.n, u = geo.u, d = geo.depth;
+  const R = [{ x: a.x - u.x * hw, y: a.y - u.y * hw }, { x: a.x + u.x * hw, y: a.y + u.y * hw }, { x: a.x + u.x * hw + n.x * d, y: a.y + u.y * hw + n.y * d }, { x: a.x - u.x * hw + n.x * d, y: a.y - u.y * hw + n.y * d }];
+  const S = pts(c.vp, R);
+  const grp = svgEl("g", { class: `pl-opening pl-${e.kind}`, "data-id": e.id });
+  if (sel) grp.append(svgEl("polygon", { points: attr(S), class: "pl-sel-halo" }));
+  const placeholder = openingSize(e).placeholder;
+  if (e.kind === "window") {
+    grp.append(svgEl("polygon", { points: attr(S), fill: "#e3f1ff", stroke: "#1e6fd0", "stroke-width": 1.5, "stroke-dasharray": placeholder ? "5 3" : "none" }));
+    const m1 = c.vp.toScreen({ x: a.x - u.x * hw + n.x * d / 2, y: a.y - u.y * hw + n.y * d / 2 }), m2 = c.vp.toScreen({ x: a.x + u.x * hw + n.x * d / 2, y: a.y + u.y * hw + n.y * d / 2 });
+    grp.append(svgEl("line", { x1: m1.x, y1: m1.y, x2: m2.x, y2: m2.y, stroke: "#1e6fd0", "stroke-width": 1.5 }));
+  } else {
+    grp.append(svgEl("polygon", { points: attr(S), fill: "#ffffff", stroke: "#555", "stroke-width": 1 }));
+    const L = doorLeaf(e, geo);
+    const H = c.vp.toScreen(L.hinge), O = c.vp.toScreen(L.open), C = c.vp.toScreen(L.closed);
+    const r = Math.hypot(O.x - H.x, O.y - H.y);
+    // Bogen vom offenen Flügel zur Schließkante
+    const cross = (O.x - H.x) * (C.y - H.y) - (O.y - H.y) * (C.x - H.x);
+    grp.append(svgEl("line", { x1: H.x, y1: H.y, x2: O.x, y2: O.y, stroke: "#333", "stroke-width": 2, class: "pl-door-leaf" }));
+    grp.append(svgEl("path", { d: `M${O.x.toFixed(1)} ${O.y.toFixed(1)} A${r.toFixed(1)} ${r.toFixed(1)} 0 0 ${cross > 0 ? 1 : 0} ${C.x.toFixed(1)} ${C.y.toFixed(1)}`, fill: "none", stroke: "#555", "stroke-width": 1.2, "stroke-dasharray": "4 3", class: "pl-door-swing" }));
+  }
+  g.append(grp);
+}
+
+function drawCeiling(g: SVGGElement, e: Ceiling, c: DrawCtx): void {
+  const S = pts(c.vp, outlineOf(e));
+  const sel = c.isSelected(e.id);
+  if (sel) g.append(svgEl("polygon", { points: attr(S), class: "pl-sel-halo" }));
+  g.append(svgEl("polygon", { points: attr(S), fill: CEILING_COLOR, "fill-opacity": 0.18, stroke: CEILING_COLOR, "stroke-width": 2.5, "stroke-dasharray": "9 5", class: "pl-ceiling", "data-id": e.id }));
+}
+
 export function drawElement(g: SVGGElement, e: PlanElement, c: DrawCtx): void {
   if (e.type === "pipe") drawPipe(g, e, c);
   else if (e.type === "duct") drawDuct(g, e, c);
   else if (e.type === "fitting") drawFitting(g, e, c);
   else if (e.type === "device") drawDevice(g, e, c);
   else if (e.type === "note") drawNote(g, e, c);
+  else if (e.type === "wall") drawWall(g, e, c);
+  else if (e.type === "opening") drawOpening(g, e, c);
+  else if (e.type === "ceiling") drawCeiling(g, e, c);
 }
 
 export function drawHandles(g: SVGGElement, vp: Viewport, handles: Point[]): void {

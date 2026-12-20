@@ -16,6 +16,16 @@ export interface NewsItem {
 export const NEWS: NewsItem[] = [
   {
     date: "2026-12-20",
+    area: "Leitungsplanung",
+    title: "Gebäudeelemente und 3D-Ansicht",
+    text: "Mit „Gebäudeelemente“ zeichnest du Wände (Rechteck, rund oder Kontur), Türen (Standard 90 × 220 cm, Öffnungsrichtung mit der Leertaste drehbar), Fenster und Decken. Ab der zweiten Ebene leuchtet der Knopf „3D-Ansicht“ goldgelb: Dort drehst du den Plan von allen Seiten, auch von unten, und siehst, wo Leitungen durch Wände und Decken gehen.",
+    image: "./news/gebaeude-3d.webp",
+    imageAlt: "3D-Ansicht eines Grundrisses mit grauen Wänden, grüner Decke und den Hinweisen Wanddurchgang und Deckendurchgang",
+    href: "./planung.html",
+    linkText: "Ausprobieren",
+  },
+  {
+    date: "2026-12-20",
     area: "3D-CAD",
     title: "Vorschau bei Radius, Fase und allen Werten",
     text: "Wer einen Wert eintippt, der die Form ändert – Radius oder Fase an der Kante, Bohrung, Tasche, Nut, Schale … –, sieht das Ergebnis sofort golden am Teil. Übernommen wird erst mit Enter oder OK; Esc oder Weiterklicken lässt das Teil unverändert.",

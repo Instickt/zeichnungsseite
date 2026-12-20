@@ -5,7 +5,7 @@
  */
 
 /** Werkzeuge, die erst nach dem Maßstab benutzt werden dürfen. */
-export const NEEDS_SCALE = new Set(["pipe", "duct", "cable", "fitting", "device", "note"]);
+export const NEEDS_SCALE = new Set(["pipe", "duct", "cable", "fitting", "device", "note", "building"]);
 
 /** Kleine Endlos-Animation (6 s): Plan → Strecke nachziehen → „30 m“ eintragen → Rohr mit richtiger Länge. */
 export const SCALE_ANIMATION_SVG = `

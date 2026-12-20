@@ -1,0 +1,323 @@
+/**
+ * Gebäudeelemente der Leitungsplanung: Wände, Türen, Fenster und Decken.
+ *
+ * Reine Geometrie (ohne Bildschirm), damit sie in Plan, 3D-Ansicht und Tests gleich gerechnet wird.
+ * - Wände und Decken sind Flächen in der Draufsicht (Rechteck, rund oder Kontur).
+ * - Türen und Fenster sitzen auf einer Außenkante einer Wand und gehen quer ganz durch die Wand.
+ * - Maße kommen vom Nutzer. Einzige Vorgabe ist die Standardtür 90 × 220 cm (Wunsch des Betreibers);
+ *   ein Fenster ohne Maße wird nur als Platzhalter gezeigt und zählt nicht als Maß.
+ */
+import polygonClipping, { type MultiPolygon, type Polygon } from "polygon-clipping";
+import type { Point } from "../viewport";
+import { levelOfElement, levelsOf, riserOf } from "./levels";
+import type { Ceiling, Opening, PlanElement, PlanPage, Wall } from "./model";
+import { lineRuns } from "./runs3d";
+
+/** Standardtür (Vorgabe des Betreibers, 20.12.2026): 90 cm breit, 2,20 m hoch. */
+export const DOOR_DEFAULT = { width: 900, height: 2200 } as const;
+/** Fenster ohne eingetragene Maße: nur Darstellung (gestrichelt), kein Maß. */
+export const WINDOW_PLACEHOLDER = { width: 1000, height: 1000, sill: 1000 } as const;
+/** Grüne Farbe der Decken-Ebene */
+export const CEILING_COLOR = "#43a047";
+
+const ROUND_SEGMENTS = 48;
+
+export function rectFromCorners(a: Point, b: Point): Point[] {
+  return [{ x: a.x, y: a.y }, { x: b.x, y: a.y }, { x: b.x, y: b.y }, { x: a.x, y: b.y }];
+}
+
+/** Umriss eines Gebäudeelements als geschlossener Linienzug (ohne doppelten Endpunkt). */
+export function outlineOf(e: Wall | Ceiling): Point[] {
+  if (e.shape === "round") {
+    const c = e.points[0], r = Math.hypot(e.points[1].x - c.x, e.points[1].y - c.y);
+    return Array.from({ length: ROUND_SEGMENTS }, (_, i) => {
+      const a = (i / ROUND_SEGMENTS) * Math.PI * 2;
+      return { x: c.x + Math.cos(a) * r, y: c.y + Math.sin(a) * r };
+    });
+  }
+  return e.points;
+}
+
+export function polygonArea(P: Point[]): number {
+  let s = 0;
+  for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; s += a.x * b.y - b.x * a.y; }
+  return s / 2;
+}
+
+export function pointInPolygon(p: Point, P: Point[]): boolean {
+  let inside = false;
+  for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+    const a = P[i], b = P[j];
+    if ((a.y > p.y) !== (b.y > p.y) && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
+}
+
+export interface EdgeHit {
+  /** Index der Kante (von P[i] nach P[i+1]) */
+  i: number;
+  /** nächster Punkt auf der Kante */
+  q: Point;
+  dist: number;
+  /** Einheitsrichtung der Kante */
+  u: Point;
+  /** Einheitsnormale ins Innere der Fläche */
+  n: Point;
+  length: number;
+}
+
+/** Nächste Kante eines Umrisses. */
+export function nearestEdge(P: Point[], p: Point, minLength = 0): EdgeHit | null {
+  const ccw = polygonArea(P) > 0;
+  let best: EdgeHit | null = null;
+  for (let i = 0; i < P.length; i++) {
+    const a = P[i], b = P[(i + 1) % P.length];
+    const dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy);
+    if (L < 1e-9 || L < minLength) continue;
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (L * L)));
+    const q = { x: a.x + dx * t, y: a.y + dy * t };
+    const d = Math.hypot(p.x - q.x, p.y - q.y);
+    if (best && d >= best.dist) continue;
+    const u = { x: dx / L, y: dy / L };
+    // bei Umlauf gegen den Uhrzeigersinn liegt das Innere links der Kante
+    const n = ccw ? { x: -u.y, y: u.x } : { x: u.y, y: -u.x };
+    best = { i, q, dist: d, u, n, length: L };
+  }
+  return best;
+}
+
+/** Abstand von p (auf dem Rand) in Richtung n quer durch die Fläche bis zum nächsten Rand. */
+export function depthThrough(P: Point[], p: Point, n: Point): number {
+  let best = Infinity;
+  for (let i = 0; i < P.length; i++) {
+    const a = P[i], b = P[(i + 1) % P.length];
+    const ex = b.x - a.x, ey = b.y - a.y;
+    const den = n.x * ey - n.y * ex;
+    if (Math.abs(den) < 1e-12) continue;
+    const wx = a.x - p.x, wy = a.y - p.y;
+    const t = (wx * ey - wy * ex) / den;
+    const s = (wx * n.y - wy * n.x) / den;
+    if (t > 1e-6 && s >= -1e-9 && s <= 1 + 1e-9) best = Math.min(best, t);
+  }
+  return Number.isFinite(best) ? best : 0;
+}
+
+/** Tatsächliche Maße einer Öffnung (Fenster ohne Angaben: Platzhalter). */
+export function openingSize(o: Opening): { width: number; height: number; sill: number; placeholder: boolean } {
+  if (o.kind === "door") return { width: o.width ?? DOOR_DEFAULT.width, height: o.height ?? DOOR_DEFAULT.height, sill: 0, placeholder: false };
+  return { width: o.width ?? WINDOW_PLACEHOLDER.width, height: o.height ?? WINDOW_PLACEHOLDER.height, sill: o.sill ?? WINDOW_PLACEHOLDER.sill, placeholder: o.width === null || o.height === null || o.sill === null };
+}
+
+export interface OpeningGeo {
+  /** Rechteck der Öffnung in der Draufsicht (quer etwas über die Wand hinaus, damit sie sicher ganz durchgeht) */
+  rect: Point[];
+  /** Wandstärke an dieser Stelle */
+  depth: number;
+  u: Point;
+  n: Point;
+  /** Mitte auf der Kante */
+  at: Point;
+  width: number;
+}
+
+/** Lage einer Öffnung in ihrer Wand (null, wenn die Wand fehlt). */
+export function openingGeo(o: Opening, wall: Wall): OpeningGeo | null {
+  const P = outlineOf(wall);
+  const hit = nearestEdge(P, o.at);
+  if (!hit) return null;
+  const u = hit.u, n = hit.n;
+  const depth = depthThrough(P, { x: hit.q.x + n.x * 1e-3, y: hit.q.y + n.y * 1e-3 }, n);
+  const { width } = openingSize(o);
+  const m = Math.max(depth * 0.05, 5);
+  const c0 = { x: hit.q.x - n.x * m, y: hit.q.y - n.y * m }, c1 = { x: hit.q.x + n.x * (depth + m), y: hit.q.y + n.y * (depth + m) };
+  const hw = width / 2;
+  const rect = [
+    { x: c0.x - u.x * hw, y: c0.y - u.y * hw }, { x: c0.x + u.x * hw, y: c0.y + u.y * hw },
+    { x: c1.x + u.x * hw, y: c1.y + u.y * hw }, { x: c1.x - u.x * hw, y: c1.y - u.y * hw },
+  ];
+  return { rect, depth, u, n, at: hit.q, width };
+}
+
+export interface WallSnap {
+  wall: Wall;
+  at: Point;
+  angle: number;
+  dist: number;
+}
+
+/** Nächste Wandkante zum Punkt (für Tür/Fenster), nur auf der gegebenen Ebene. */
+export function snapToWall(page: PlanPage, levelId: string, p: Point, maxDist: number, width: number): WallSnap | null {
+  let best: WallSnap | null = null;
+  for (const w of page.elements) {
+    if (w.type !== "wall" || levelOfElement(page, w).id !== levelId) continue;
+    const P = outlineOf(w);
+    // bevorzugt Kanten, auf die die Öffnung passt
+    const hit = nearestEdge(P, p, width * 0.9) ?? nearestEdge(P, p);
+    if (!hit || hit.dist > maxDist || (best && hit.dist >= best.dist)) continue;
+    // Öffnung bleibt ganz auf der Kante, sofern sie passt
+    const a = P[hit.i];
+    let t = (hit.q.x - a.x) * hit.u.x + (hit.q.y - a.y) * hit.u.y;
+    if (hit.length >= width) t = Math.max(width / 2, Math.min(hit.length - width / 2, t));
+    const at = { x: a.x + hit.u.x * t, y: a.y + hit.u.y * t };
+    best = { wall: w, at, angle: (Math.atan2(hit.u.y, hit.u.x) * 180) / Math.PI, dist: hit.dist };
+  }
+  return best;
+}
+
+/** Öffnung nach dem Verschieben oder Ändern der Wand wieder auf die Wandkante setzen. */
+export function reattachOpening(o: Opening, wall: Wall): void {
+  const s = nearestEdge(outlineOf(wall), o.at);
+  if (!s) return;
+  o.at = s.q;
+  o.angle = (Math.atan2(s.u.y, s.u.x) * 180) / Math.PI;
+}
+
+/** Türblatt: Drehpunkt (Band), Endpunkt des offenen Flügels und das andere Ende der Öffnung. */
+export function doorLeaf(o: Opening, g: OpeningGeo): { hinge: Point; open: Point; closed: Point } {
+  const hw = g.width / 2;
+  const side = o.flip & 1 ? 1 : -1;
+  // Bit 2: öffnet zur anderen Wandseite (in die Fläche hinein bzw. heraus)
+  const inward = (o.flip & 2) !== 0;
+  const face = inward ? { x: g.at.x + g.n.x * g.depth, y: g.at.y + g.n.y * g.depth } : g.at;
+  const out = inward ? g.n : { x: -g.n.x, y: -g.n.y };
+  const hinge = { x: face.x + g.u.x * hw * side, y: face.y + g.u.y * hw * side };
+  const closed = { x: face.x - g.u.x * hw * side, y: face.y - g.u.y * hw * side };
+  const open = { x: hinge.x + out.x * g.width, y: hinge.y + out.y * g.width };
+  return { hinge, open, closed };
+}
+
+const toRing = (P: Point[]): [number, number][] => {
+  const r = P.map((q) => [q.x, q.y] as [number, number]);
+  r.push(r[0]);
+  return r;
+};
+
+/** Grundfläche einer Wand in einem Höhenband ohne die Öffnungen, die dort liegen. */
+export function wallFootprint(wall: Wall, cut: Point[][]): MultiPolygon {
+  const base: Polygon = [toRing(outlineOf(wall))];
+  if (!cut.length) return [base];
+  return polygonClipping.difference(base, ...cut.map((c): Polygon => [toRing(c)]));
+}
+
+export interface WallBand { z0: number; z1: number; shape: MultiPolygon }
+
+/**
+ * Wand in waagrechte Bänder zerlegt: In jedem Band ist die Grundfläche um die Öffnungen gekürzt,
+ * die in dieser Höhe liegen. Höhen relativ zur Unterkante der Wand.
+ */
+export function wallBands(page: PlanPage, wall: Wall): WallBand[] {
+  const H = wall.height;
+  if (!H) return [];
+  const ops = page.elements.filter((x): x is Opening => x.type === "opening" && x.wallId === wall.id)
+    .map((o) => { const g = openingGeo(o, wall); const s = openingSize(o); return g ? { rect: g.rect, z0: Math.max(0, s.sill), z1: Math.min(H, s.sill + s.height) } : null; })
+    .filter((x): x is { rect: Point[]; z0: number; z1: number } => x !== null && x.z1 > x.z0);
+  const cuts = [...new Set([0, H, ...ops.flatMap((o) => [o.z0, o.z1])])].filter((z) => z >= 0 && z <= H).sort((a, b) => a - b);
+  const out: WallBand[] = [];
+  for (let k = 1; k < cuts.length; k++) {
+    const z0 = cuts[k - 1], z1 = cuts[k];
+    if (z1 - z0 < 1e-6) continue;
+    const mid = (z0 + z1) / 2;
+    const active = ops.filter((o) => o.z0 < mid && o.z1 > mid).map((o) => o.rect);
+    const shape = wallFootprint(wall, active);
+    if (shape.length) out.push({ z0, z1, shape });
+  }
+  return out;
+}
+
+export interface PassThrough {
+  kind: "wand" | "decke";
+  x: number;
+  y: number;
+  z: number;
+  /** Leitung, die hindurchgeht */
+  lineId: string;
+  /** Wand bzw. Decke */
+  elementId: string;
+}
+
+/**
+ * Stellen, an denen Leitungen durch Wände oder Decken gehen. Wanddurchgang: waagrechtes Stück
+ * schneidet eine Wand in ihrer Höhe (nicht in einer Tür- oder Fensteröffnung). Deckendurchgang:
+ * senkrechtes Stück zwischen zwei Ebenen geht durch eine gezeichnete Decke.
+ */
+export function passThroughs(page: PlanPage): PassThrough[] {
+  const out: PassThrough[] = [];
+  const walls = page.elements.filter((x): x is Wall => x.type === "wall" && !!x.height);
+  const ceilings = page.elements.filter((x): x is Ceiling => x.type === "ceiling");
+  const openings = page.elements.filter((x): x is Opening => x.type === "opening");
+  const wallInfo = walls.map((w) => {
+    const base = levelOfElement(page, w).height;
+    const P = outlineOf(w);
+    const ops = openings.filter((o) => o.wallId === w.id).map((o) => { const g = openingGeo(o, w); const s = openingSize(o); return g ? { rect: g.rect, z0: base + s.sill, z1: base + s.sill + s.height } : null; }).filter((x) => x !== null);
+    return { w, P, z0: base, z1: base + w.height!, ops };
+  });
+  const push = (m: PassThrough) => {
+    // Begleitleitungen im Bündel: nur ein Hinweis je Stelle
+    if (out.some((x) => x.kind === m.kind && x.elementId === m.elementId && Math.hypot(x.x - m.x, x.y - m.y) < 400 && Math.abs(x.z - m.z) < 400)) return;
+    out.push(m);
+  };
+  for (const run of lineRuns(page)) {
+    const pts = run.points;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i];
+      if (Math.abs(a.z - b.z) > 1) continue; // nur waagrechte Stücke
+      const z = a.z;
+      for (const wi of wallInfo) {
+        if (z < wi.z0 || z > wi.z1) continue;
+        for (const t of insideIntervals(wi.P, a, b)) {
+          const m = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+          if (wi.ops.some((o) => z >= o!.z0 && z <= o!.z1 && pointInPolygon(m, o!.rect))) continue;
+          push({ kind: "wand", x: m.x, y: m.y, z, lineId: run.line.id, elementId: wi.w.id });
+        }
+      }
+    }
+  }
+  // senkrechte Stücke (Fortsetzung auf einer anderen Ebene) durch Decken
+  for (const e of page.elements) {
+    const r = riserOf(page, e);
+    if (!r) continue;
+    const run = lineRuns(page).find((x) => x.line.id === e.id);
+    const z0 = Math.min(r.fromLevel.height, r.toLevel.height), z1 = Math.max(r.fromLevel.height, r.toLevel.height);
+    const p = run?.points[0] ?? { ...r.point, z: 0 };
+    for (const c of ceilings) {
+      const lv = levelOfElement(page, c);
+      const t = c.thickness ?? 0;
+      const c0 = lv.height, c1 = lv.height + t;
+      if (c1 < z0 || c0 > z1) continue;
+      if (!pointInPolygon(p, outlineOf(c))) continue;
+      push({ kind: "decke", x: p.x, y: p.y, z: Math.min(Math.max(lv.height + t / 2, z0), z1), lineId: e.id, elementId: c.id });
+    }
+  }
+  return out;
+}
+
+/** Abschnitte (Mitte als Anteil 0..1) einer Strecke, die innerhalb des Umrisses liegen. */
+function insideIntervals(P: Point[], a: Point, b: Point): number[] {
+  const ts = [0, 1];
+  const dx = b.x - a.x, dy = b.y - a.y;
+  for (let i = 0; i < P.length; i++) {
+    const c = P[i], d = P[(i + 1) % P.length];
+    const ex = d.x - c.x, ey = d.y - c.y;
+    const den = dx * ey - dy * ex;
+    if (Math.abs(den) < 1e-12) continue;
+    const wx = c.x - a.x, wy = c.y - a.y;
+    const t = (wx * ey - wy * ex) / den, s = (wx * dy - wy * dx) / den;
+    if (t > 0 && t < 1 && s >= 0 && s <= 1) ts.push(t);
+  }
+  ts.sort((x, y) => x - y);
+  const mids: number[] = [];
+  for (let k = 1; k < ts.length; k++) {
+    if (ts[k] - ts[k - 1] < 1e-9) continue;
+    const t = (ts[k] + ts[k - 1]) / 2;
+    if (pointInPolygon({ x: a.x + dx * t, y: a.y + dy * t }, P)) mids.push(t);
+  }
+  return mids;
+}
+
+/** Gibt es auf dem Blatt Gebäudeelemente? */
+export const hasWalls = (page: PlanPage) => page.elements.some((e) => e.type === "wall");
+export const hasCeilings = (page: PlanPage) => page.elements.some((e) => e.type === "ceiling");
+export const isBuilding = (e: PlanElement): e is Wall | Opening | Ceiling => e.type === "wall" || e.type === "opening" || e.type === "ceiling";
+
+/** Decken-Ebenen des Blatts (unterste zuerst). */
+export const ceilingLevels = (page: PlanPage) => levelsOf(page).filter((l) => l.ceiling);

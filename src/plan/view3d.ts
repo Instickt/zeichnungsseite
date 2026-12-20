@@ -1,0 +1,263 @@
+/**
+ * 3D-Ansicht der Leitungsplanung (nur ansehen, nichts verändern).
+ * Ab zwei Ebenen verfügbar: Grundriss, alle Ebenen, Leitungen, Geräte sowie Wände, Türen, Fenster und Decken.
+ * Drehen (auch von unten), zoomen, verschieben; Ebenen, Wände und Decken ein- und ausblenden.
+ * Liegt eine Wand oder Decke zwischen Betrachter und Leitung, wird sie fast durchsichtig.
+ * Wo eine Leitung durch eine Wand oder Decke geht, steht ein Hinweis.
+ * Alles wird auf diesem Gerät gerechnet, nichts wird gesendet.
+ */
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { cadMouse } from "../cad/mouseNav";
+import { formatHeight, levelOfElement } from "./levels";
+import type { PlanPage } from "./model";
+import { buildPlanScene, type PlanScene } from "./scene3d";
+import { passThroughs, type PassThrough } from "./building";
+
+const h = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...children: (Node | string)[]) => {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) if (k === "text") el.textContent = v; else el.setAttribute(k, v);
+  el.append(...children);
+  return el;
+};
+
+const OPAQUE_WALL = 1, GHOST_WALL = 0.13, CEILING_OPACITY = 0.3, GHOST_CEILING = 0.07;
+
+export interface View3dInfo {
+  open: boolean;
+  walls: number;
+  ceilings: number;
+  markers: { kind: string; text: string; visible: boolean }[];
+  /** Wände/Decken, die gerade durchsichtig sind (stehen vor einer Leitung) */
+  ghosted: string[];
+  wallsShown: boolean;
+  ceilingsShown: boolean;
+  hiddenLevels: string[];
+  busy: boolean;
+}
+
+export function setupView3d(getPage: () => PlanPage, getAssets: () => Record<string, string>, toast: (t: string, k?: "info" | "error") => void) {
+  const dlg = h("dialog", { id: "pl-3d", class: "pl-3d", "aria-label": "3D-Ansicht" });
+  const fit = h("button", { type: "button", id: "pl-3d-fit", text: "Einpassen" });
+  const top = h("button", { type: "button", id: "pl-3d-top", text: "Von oben" });
+  const bottom = h("button", { type: "button", id: "pl-3d-bottom", text: "Von unten" });
+  const wallsBtn = h("button", { type: "button", id: "pl-3d-walls", "aria-pressed": "false", text: "Wände ausblenden" });
+  const ceilBtn = h("button", { type: "button", id: "pl-3d-ceilings", "aria-pressed": "false", text: "Decke ausblenden" });
+  const close = h("button", { type: "button", id: "pl-3d-close", text: "Schließen" });
+  const bar = h("div", { class: "pl-3d-bar" }, h("strong", { text: "3D-Ansicht" }), fit, top, bottom, wallsBtn, ceilBtn,
+    h("span", { class: "pl-3d-ro", title: "In der 3D-Ansicht kann man nichts verändern", text: "Nur ansehen" }), close);
+  const host = h("div", { class: "pl-3d-host", id: "pl-3d-host" });
+  const marks = h("div", { class: "pl-3d-marks", id: "pl-3d-marks" });
+  const levelBox = h("div", { class: "pl-3d-levels", id: "pl-3d-levels" });
+  const hint = h("div", { class: "pl-3d-hint", id: "pl-3d-hint" });
+  hint.innerHTML = "<b>Drehen:</b> linke Maustaste oder Mausrad gedrückt ziehen (auch von unten) · <b>Zoomen:</b> Mausrad · <b>Verschieben:</b> rechte Maustaste · <b>Esc</b> schließt";
+  const legend = h("div", { class: "pl-3d-legend", id: "pl-3d-legend" });
+  host.append(marks, levelBox, hint, legend);
+  dlg.append(bar, host);
+  document.body.append(dlg);
+
+  let renderer: THREE.WebGLRenderer | null = null;
+  let camera: THREE.PerspectiveCamera | null = null;
+  let controls: OrbitControls | null = null;
+  let S: PlanScene | null = null;
+  let markers: { m: PassThrough; el: HTMLElement; levelId: string | null }[] = [];
+  const hiddenLevels = new Set<string>();
+  let wallsShown = true, ceilingsShown = true;
+  let ghosted = new Set<string>();
+  let busy = false;
+  let occTimer = 0;
+  const raycaster = new THREE.Raycaster();
+
+  function render(): void {
+    if (!renderer || !camera || !S) return;
+    renderer.render(S.scene, camera);
+    placeMarkers();
+  }
+
+  function placeMarkers(): void {
+    if (!camera) return;
+    const r = host.getBoundingClientRect();
+    for (const mk of markers) {
+      const v = new THREE.Vector3(mk.m.x, mk.m.y, mk.m.z).project(camera);
+      const hiddenByToggle = (mk.m.kind === "wand" && !wallsShown) || (mk.m.kind === "decke" && !ceilingsShown) || (mk.levelId !== null && hiddenLevels.has(mk.levelId));
+      const off = v.z > 1 || v.z < -1 || Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.05 || hiddenByToggle;
+      mk.el.hidden = off;
+      if (off) continue;
+      mk.el.style.left = `${((v.x + 1) / 2) * r.width}px`;
+      mk.el.style.top = `${((1 - v.y) / 2) * r.height}px`;
+    }
+  }
+
+  /** Wände und Decken, die zwischen Betrachter und einer Leitung liegen, fast durchsichtig machen. */
+  function updateOcclusion(): void {
+    if (!camera || !S) return;
+    const targets: THREE.Object3D[] = [];
+    for (const g of [...S.walls, ...S.ceilings]) if (g.visible) for (const c of g.children) if (c instanceof THREE.Mesh && !c.userData.glass) targets.push(c);
+    const next = new Set<string>();
+    if (targets.length) {
+      const samples = S.samples.filter((s) => !hiddenLevels.has(s.levelId));
+      const stride = Math.max(1, Math.ceil(samples.length / 700));
+      const cam = camera.position;
+      for (let i = 0; i < samples.length; i += stride) {
+        const p = samples[i].p;
+        const dir = p.clone().sub(cam);
+        const dist = dir.length();
+        if (dist < 1) continue;
+        raycaster.set(cam, dir.normalize());
+        raycaster.near = 0;
+        raycaster.far = dist - 40;
+        for (const hit of raycaster.intersectObjects(targets, false)) next.add(hit.object.userData.wallId ?? hit.object.userData.ceilingId);
+      }
+    }
+    ghosted = next;
+    for (const g of S.walls) setOpacity(g, ghosted.has(g.userData.wallId) ? GHOST_WALL : OPAQUE_WALL, !ghosted.has(g.userData.wallId));
+    for (const g of S.ceilings) setOpacity(g, ghosted.has(g.userData.ceilingId) ? GHOST_CEILING : CEILING_OPACITY, false);
+  }
+  function setOpacity(g: THREE.Group, o: number, depthWrite: boolean): void {
+    for (const c of g.children) {
+      if (!(c instanceof THREE.Mesh) || c.userData.glass) continue;
+      const m = c.material as THREE.MeshStandardMaterial;
+      m.opacity = o;
+      m.depthWrite = depthWrite;
+      m.needsUpdate = true;
+    }
+  }
+  function scheduleOcclusion(): void {
+    if (occTimer) return;
+    occTimer = window.setTimeout(() => { occTimer = 0; updateOcclusion(); render(); }, 90);
+  }
+
+  function view(dir: THREE.Vector3): void {
+    if (!camera || !controls || !S) return;
+    const box = S.box.clone();
+    const visibleBox = new THREE.Box3();
+    S.scene.traverse((o) => { if ((o as THREE.Mesh).isMesh && isShown(o)) visibleBox.expandByObject(o); });
+    const b = visibleBox.isEmpty() ? box : visibleBox;
+    const center = b.getCenter(new THREE.Vector3());
+    const radius = Math.max(b.getSize(new THREE.Vector3()).length() / 2, 500);
+    const fov = (camera.fov * Math.PI) / 180;
+    const aspect = camera.aspect || 1;
+    const dist = radius / Math.sin(Math.min(fov, fov * aspect) / 2) * 1.02;
+    camera.near = Math.max(dist / 1000, 1);
+    camera.far = dist * 20;
+    camera.updateProjectionMatrix();
+    controls.target.copy(center);
+    camera.position.copy(center).add(dir.clone().normalize().multiplyScalar(dist));
+    camera.lookAt(center);
+    controls.update();
+    updateOcclusion();
+    render();
+  }
+  const isShown = (o: THREE.Object3D): boolean => { for (let x: THREE.Object3D | null = o; x; x = x.parent) if (!x.visible) return false; return true; };
+  const DIR_FRONT = new THREE.Vector3(0.75, -1.1, 1.05);
+
+  function applyVisibility(): void {
+    if (!S) return;
+    for (const [lid, objs] of S.byLevel) for (const o of objs) o.visible = !hiddenLevels.has(lid);
+    for (const g of S.walls) g.visible = wallsShown && !hiddenLevels.has(g.userData.levelId);
+    for (const g of S.ceilings) g.visible = ceilingsShown && !hiddenLevels.has(g.userData.levelId);
+    wallsBtn.textContent = wallsShown ? "Wände ausblenden" : "Wände einblenden";
+    wallsBtn.setAttribute("aria-pressed", String(!wallsShown));
+    ceilBtn.textContent = ceilingsShown ? "Decke ausblenden" : "Decke einblenden";
+    ceilBtn.setAttribute("aria-pressed", String(!ceilingsShown));
+    updateOcclusion();
+    render();
+  }
+
+  function levelList(page: PlanPage): void {
+    levelBox.replaceChildren(h("strong", { text: "Ebenen" }));
+    if (!S) return;
+    S.levels.slice().reverse().forEach((l) => {
+      const i = S!.levels.indexOf(l);
+      const cb = h("input", { type: "checkbox", id: `pl-3d-lv-${i}` }) as HTMLInputElement;
+      cb.checked = !hiddenLevels.has(l.id);
+      cb.addEventListener("change", () => { if (cb.checked) hiddenLevels.delete(l.id); else hiddenLevels.add(l.id); applyVisibility(); });
+      const sw = h("span", { class: "pl-3d-swatch" });
+      sw.style.background = l.color;
+      levelBox.append(h("label", { for: `pl-3d-lv-${i}` }, cb, sw, `${l.name} (${formatHeight(l.height)})`));
+    });
+    void page;
+  }
+
+  async function open(): Promise<void> {
+    const page = getPage();
+    busy = true;
+    dlg.showModal();
+    hiddenLevels.clear();
+    wallsShown = true;
+    ceilingsShown = true;
+    try {
+      if (!renderer) {
+        renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.domElement.id = "pl-3d-canvas";
+        host.prepend(renderer.domElement);
+        camera = new THREE.PerspectiveCamera(35, 1, 1, 1e7);
+        camera.up.set(0, 0, 1);
+        controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = false;
+        controls.minPolarAngle = 0;
+        controls.maxPolarAngle = Math.PI; // auch von unten
+        controls.screenSpacePanning = true;
+        cadMouse(renderer.domElement, controls);
+        controls.addEventListener("change", () => { render(); scheduleOcclusion(); });
+        new ResizeObserver(() => resize()).observe(host);
+      }
+      S?.dispose();
+      S = await buildPlanScene(page, getAssets());
+      markers = [];
+      marks.replaceChildren();
+      for (const m of passThroughs(page)) {
+        const el = h("div", { class: `pl-3d-mark pl-3d-mark-${m.kind}`, "data-kind": m.kind, text: m.kind === "wand" ? "Wanddurchgang" : "Deckendurchgang" });
+        el.title = m.kind === "wand" ? "Hier geht die Leitung durch die Wand: Bohrung bzw. Wanddurchführung einplanen." : "Hier geht die Leitung durch die Decke: Deckendurchbruch einplanen.";
+        marks.append(el);
+        const owner = page.elements.find((x) => x.id === m.elementId);
+        markers.push({ m, el, levelId: owner ? levelOfElement(page, owner).id : null });
+      }
+      const nW = S.walls.length, nC = S.ceilings.length;
+      wallsBtn.disabled = !nW;
+      wallsBtn.title = nW ? "Alle Wände aus- bzw. einblenden" : "Noch keine Wände gezeichnet (Gebäudeelemente → Wand)";
+      ceilBtn.disabled = !nC;
+      ceilBtn.title = nC ? "Alle Decken aus- bzw. einblenden" : "Noch keine Decke gezeichnet (Gebäudeelemente → Decke)";
+      legend.textContent = markers.length ? `${markers.filter((x) => x.m.kind === "wand").length} Wanddurchgänge · ${markers.filter((x) => x.m.kind === "decke").length} Deckendurchgänge` : "";
+      legend.hidden = !markers.length;
+      levelList(page);
+      resize();
+      applyVisibility();
+      view(DIR_FRONT);
+    } catch (e) {
+      dlg.close();
+      toast(`Die 3D-Ansicht konnte nicht geöffnet werden: ${(e as Error).message}`, "error");
+    } finally {
+      busy = false;
+    }
+  }
+  function resize(): void {
+    if (!renderer || !camera) return;
+    const r = host.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2) return;
+    renderer.setSize(r.width, r.height, false);
+    renderer.domElement.style.width = "100%";
+    renderer.domElement.style.height = "100%";
+    camera.aspect = r.width / r.height;
+    camera.updateProjectionMatrix();
+    render();
+  }
+
+  fit.addEventListener("click", () => view(DIR_FRONT));
+  top.addEventListener("click", () => view(new THREE.Vector3(0, -0.001, 1)));
+  bottom.addEventListener("click", () => view(new THREE.Vector3(0.0, -0.35, -1)));
+  wallsBtn.addEventListener("click", () => { wallsShown = !wallsShown; applyVisibility(); });
+  ceilBtn.addEventListener("click", () => { ceilingsShown = !ceilingsShown; applyVisibility(); });
+  close.addEventListener("click", () => dlg.close());
+  dlg.addEventListener("close", () => { S?.dispose(); S = null; });
+
+  const info = (): View3dInfo => ({
+    open: dlg.open, walls: S?.walls.length ?? 0, ceilings: S?.ceilings.length ?? 0,
+    markers: markers.map((x) => ({ kind: x.m.kind, text: x.el.textContent ?? "", visible: !x.el.hidden })),
+    ghosted: [...ghosted], wallsShown, ceilingsShown, hiddenLevels: [...hiddenLevels], busy,
+  });
+  /** Für Tests: Kamera in eine Richtung stellen */
+  const look = (x: number, y: number, z: number) => view(new THREE.Vector3(x, y, z));
+  return { open, info, look, get camera() { return camera; } };
+}

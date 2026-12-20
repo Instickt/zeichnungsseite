@@ -61,6 +61,18 @@ function parseElement(e: unknown, where: string): PlanElement | null {
     return { id: e.id, type: "device", at: point(e.at, where), rotation: isNum(e.rotation) ? e.rotation : 0, kind, label: str(e.label, 100), model: str(e.model, 200), width: posNum(e.width), depth: posNum(e.depth), mountHeight: anyNum(e.mountHeight), mountReference: str(e.mountReference, 100), color: color(e.color, DEVICE_KIND[kind].color), note: str(e.note, 2000) };
   }
   if (e.type === "note") return { id: e.id, type: "note", tip: point(e.tip, where), at: point(e.at, where), text: str(e.text, 2000), color: color(e.color, "#c62828") };
+  if (e.type === "wall" || e.type === "ceiling") {
+    const shape = e.shape === "round" || e.shape === "contour" ? e.shape : "rect";
+    if (!Array.isArray(e.points)) throw new PlanFileError(`${where}: ${e.type === "wall" ? "Wand" : "Decke"} ohne Punkte.`);
+    const points = e.points.slice(0, 2000).map((q) => point(q, where));
+    if (points.length < (shape === "round" ? 2 : 3)) throw new PlanFileError(`${where}: ${e.type === "wall" ? "Wand" : "Decke"} mit zu wenigen Punkten.`);
+    if (e.type === "wall") return { id: e.id, type: "wall", shape, points, height: posNum(e.height) };
+    return { id: e.id, type: "ceiling", shape, points, thickness: posNum(e.thickness) };
+  }
+  if (e.type === "opening") {
+    if (typeof e.wallId !== "string") throw new PlanFileError(`${where}: Öffnung ohne Wand.`);
+    return { id: e.id, type: "opening", kind: e.kind === "window" ? "window" : "door", wallId: e.wallId, at: point(e.at, where), angle: isNum(e.angle) ? e.angle : 0, width: posNum(e.width), height: posNum(e.height), sill: isNum(e.sill) && e.sill >= 0 ? e.sill : null, flip: isNum(e.flip) ? Math.max(0, Math.min(3, Math.round(e.flip))) : 0 };
+  }
   return null; // unbekannte (neuere) Elementtypen werden übersprungen
 }
 
@@ -90,7 +102,7 @@ function parseLevels(v: unknown, assets: Record<string, string>): PlanLevel[] | 
   for (const l of v.slice(0, 100)) {
     if (!isObj(l) || typeof l.id !== "string" || !isNum(l.height)) continue;
     if (out.some((x) => x.id === l.id)) continue;
-    out.push({ id: l.id.slice(0, 80), name: str(l.name, 80) || `Ebene ${out.length + 1}`, height: l.height, color: color(l.color, "#8d6e63"), background: parseBackground(l.background, assets), mmPerPx: posNum(l.mmPerPx) });
+    out.push({ id: l.id.slice(0, 80), name: str(l.name, 80) || `Ebene ${out.length + 1}`, height: l.height, color: color(l.color, "#8d6e63"), background: parseBackground(l.background, assets), mmPerPx: posNum(l.mmPerPx), ...(l.ceiling === true ? { ceiling: true, ceilingThickness: posNum(l.ceilingThickness) } : {}) });
   }
   return out.length ? out : undefined;
 }
@@ -126,6 +138,9 @@ function parsePages(arr: unknown[], assets: Record<string, string>, prefix = "")
     } else for (const x of elements) delete x.level;
     const lineIds = new Set(elements.filter((x) => x.type === "pipe" || x.type === "duct").map((x) => x.id));
     for (const x of elements) if ((x.type === "pipe" || x.type === "duct") && x.join && !lineIds.has(x.join.id)) x.join = null;
+    // Türen und Fenster ohne ihre Wand fallen weg
+    const walls = new Set(elements.filter((x) => x.type === "wall").map((x) => x.id));
+    for (let k = elements.length - 1; k >= 0; k--) { const x = elements[k]; if (x.type === "opening" && !walls.has(x.wallId)) elements.splice(k, 1); }
     const devices = new Set(elements.filter((x) => x.type === "device").map((x) => x.id));
     for (const x of elements) if (x.type === "pipe" && x.deviceId && !devices.has(x.deviceId)) x.deviceId = null;
     for (const x of elements) if (x.type === "pipe" && x.endDeviceId && !devices.has(x.endDeviceId)) x.endDeviceId = null;

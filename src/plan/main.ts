@@ -40,6 +40,9 @@ import { connectMessage, connectReport } from "./connect";
 import { CMD_HELP_PLAN } from "./cmdHelp";
 import { setupLevelsUi } from "./levelsUi";
 import { setupMouseMenu } from "./mouseMenu";
+import { setupBuildingUi } from "./buildingUi";
+import { setupView3d } from "./view3d";
+import { reattachOpening } from "./building";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -106,7 +109,7 @@ function snapAngle(from: Point, p: Point): Point {
 }
 
 /* ---------------- Werkzeuge ---------------- */
-type ToolId = "select" | "measure" | "calibrate" | "pipe" | "duct" | "cable" | "fitting" | "device" | "note" | "straighten" | "rect4" | "rectEdges";
+type ToolId = "select" | "measure" | "calibrate" | "pipe" | "duct" | "cable" | "fitting" | "device" | "note" | "straighten" | "rect4" | "rectEdges" | "building";
 interface PlanTool extends ToolHandler { hint: string; overlay(g: SVGGElement): void }
 
 let pendingCalibration: { a: Point; b: Point } | null = null;
@@ -234,6 +237,7 @@ class SelectTool implements PlanTool {
         translateElement(el, dx, dy);
         // Geräte: angeschlossene Leitungen mitnehmen, sofern sie nicht selbst mit verschoben werden
         if (el.type === "device") moveDeviceConnections(editor.page, el.id, dx, dy, set);
+        if (el.type === "wall") moveWallOpenings(editor.page, el.id, dx, dy, set);
       }
       d.last = p;
       d.moved = true;
@@ -249,13 +253,22 @@ class SelectTool implements PlanTool {
       let p = snapPoint(w, cur);
       if (opts.angle && nb && (el.type === "pipe" || el.type === "duct" || el.type === "measure")) p = snapAngle(nb, p);
       if (el.type === "device") moveDeviceConnections(editor.page, el.id, p.x - el.at.x, p.y - el.at.y);
-      setHandle(el, d.end, p);
+      if ((el.type === "wall" || el.type === "ceiling") && el.shape === "round" && d.end === 0) {
+        // runde Form: Mitte verschiebt das Ganze, Randpunkt ändert die Größe
+        const dx = p.x - el.points[0].x, dy = p.y - el.points[0].y;
+        translateElement(el, dx, dy);
+        if (el.type === "wall") moveWallOpenings(editor.page, el.id, dx, dy);
+      } else setHandle(el, d.end, p);
+      if (el.type === "wall") refitOpenings(editor.page, el.id);
+      if (el.type === "opening") { const wl = editor.page.elements.find((x) => x.type === "wall" && x.id === el.wallId); if (wl?.type === "wall") reattachOpening(el, wl); }
     } else {
       const p = snapPoint(w);
       const dx = p.x - d.last.x, dy = p.y - d.last.y;
       if (dx === 0 && dy === 0) return;
       translateElement(el, dx, dy);
       if (el.type === "device") moveDeviceConnections(editor.page, el.id, dx, dy);
+      if (el.type === "wall") moveWallOpenings(editor.page, el.id, dx, dy);
+      if (el.type === "opening") { const wl = editor.page.elements.find((x) => x.type === "wall" && x.id === el.wallId); if (wl?.type === "wall") reattachOpening(el, wl); }
       d.last = p;
     }
     d.moved = true;
@@ -637,6 +650,16 @@ function moveDeviceConnections(page: PlanPage, deviceId: string, dx: number, dy:
     if (e.endDeviceId === deviceId) e.points[n] = { x: e.points[n].x + dx, y: e.points[n].y + dy };
   }
 }
+/** Türen und Fenster wandern mit ihrer Wand. */
+function moveWallOpenings(page: PlanPage, wallId: string, dx: number, dy: number, skip?: Set<string>): void {
+  for (const o of page.elements) if (o.type === "opening" && o.wallId === wallId && !skip?.has(o.id)) translateElement(o, dx, dy);
+}
+/** Nach dem Ändern der Wandecken: Türen und Fenster wieder auf die Wandkante setzen. */
+function refitOpenings(page: PlanPage, wallId: string): void {
+  const w = page.elements.find((x) => x.id === wallId);
+  if (w?.type !== "wall") return;
+  for (const o of page.elements) if (o.type === "opening" && o.wallId === wallId) reattachOpening(o, w);
+}
 function projectOnSeg(p: Point, a: Point, b: Point): Point {
   const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
   const t = l2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)) : 0;
@@ -769,6 +792,7 @@ const tools: Record<ToolId, PlanTool> = {
   straighten: new LineDrawTool("Ausrichten: eine Kante nachziehen, die in Wirklichkeit waagrecht oder senkrecht ist (z. B. Wandkante, Fensterbank). Das Foto wird so gedreht, dass sie gerade liegt.", (a, b) => void straightenPhoto(a, b)),
   rect4: new CornerPickTool(),
   rectEdges: new EdgePickTool(),
+  building: null as unknown as PlanTool, // wird unten mit dem Werkzeug „Gebäudeelemente“ belegt
   calibrate: new LineDrawTool("Maßstab festlegen: eine Strecke nachziehen, deren echte Länge du kennst (z. B. ein bemaßtes Hallenmaß). Danach in der Seitenleiste die Länge eintragen.", (a, b) => {
     pendingCalibration = { a, b };
     renderPanel();
@@ -777,6 +801,36 @@ const tools: Record<ToolId, PlanTool> = {
   }),
 };
 let currentTool: ToolId = "select";
+/* ---------- Gebäudeelemente (Wände, Türen, Fenster, Decken) ---------- */
+const building = setupBuildingUi({
+  host: $("pl-canvas-host"), editor, viewport: () => canvas.viewport, toast,
+  snap: (p) => snapPoint(p), angleSnap: (a, p) => (opts.angle ? snapAngle(a, p) : p),
+  render: () => render(),
+  drawPreview: (g, e) => drawElement(g, e, { vp: canvas.viewport, page: editor.page, isSelected: () => false, len: (l) => formatPlanLength(l, editor.page, unit()), fmt: (mm) => formatPlanNumber(mm, "mm") }),
+  switchLevel: (id) => switchLevel(id),
+  isActive: () => currentTool === "building",
+  isSelectTool: () => currentTool === "select",
+});
+tools.building = building.tool;
+/* ---------- 3D-Ansicht (nur ansehen) ---------- */
+const view3d = setupView3d(() => editor.page, () => editor.assets, toast);
+{
+  const btn = $("pl-3d-open");
+  btn.addEventListener("click", () => {
+    if (!hasLevels(editor.page)) { toast("Die 3D-Ansicht gibt es ab zwei Ebenen. Lege zuerst rechts unter „Ebenen“ eine zweite Ebene an.", "error"); return; }
+    planCmdHelp = "view3d";
+    renderPanel();
+    void view3d.open();
+  });
+}
+function update3dButton(): void {
+  const btn = document.getElementById("pl-3d-open");
+  if (!btn) return;
+  const on = hasLevels(editor.page) && editor.page.kind !== "photo";
+  btn.classList.toggle("pl-3d-ready", on);
+  btn.setAttribute("aria-disabled", String(!on));
+  btn.title = on ? "3D-Ansicht: den ganzen Plan in 3D ansehen (drehen, von unten, zoomen) – nur ansehen" : "3D-Ansicht: erst ab zwei Ebenen verfügbar";
+}
 mouseMenu = setupMouseMenu({
   host: $("pl-canvas-host"), editor, viewport: () => canvas.viewport, toast,
   ductDrawing: () => { const t = tools[currentTool]; return currentTool === "duct" && t instanceof PolylineTool && t.cursor ? { cursor: t.cursor, pts: t.pts } : null; },
@@ -811,8 +865,11 @@ function setTool(t: ToolId): void {
   const cur = tools[currentTool];
   if (cur instanceof PolylineTool && t !== currentTool) cur.finish();
   if (t !== "device") closeDevList();
+  if (currentTool === "building" && t !== "building") building.deactivate();
   currentTool = t;
   canvas.tool = tools[t];
+  if (t === "building") { building.activate(); planCmdHelp = "building"; }
+  else if (planCmdHelp === "building") planCmdHelp = null;
   for (const b of document.querySelectorAll<HTMLButtonElement>("[data-ptool]")) b.setAttribute("aria-pressed", String(b.dataset.ptool === t));
   $("pl-hint").textContent = tools[t].hint;
   if (t !== "calibrate") pendingCalibration = null;
@@ -929,6 +986,9 @@ function hitTest(w: Point, r: number): string | null {
       if (distToPolyline(w, e.points) <= r + extra) return e.id;
     }
   }
+  // Gebäudeelemente liegen unter allem anderen
+  const b = building.buildingAt(w);
+  if (b && !locked(b)) return b.id;
   return null;
 }
 function visible(e: PlanElement): boolean { return editor.page.layers[layerOf(e)].visible && onLevel(editor.page, e, activeLevel(editor.page).id); }
@@ -1001,7 +1061,7 @@ function render(): void {
   g.replaceChildren();
   const dctx: DrawCtx = { vp, page, isSelected: (id) => editor.isSelected(id), len: (l) => formatPlanLength(l, page, unit()), fmt: (mm) => formatPlanNumber(mm, "mm") };
   // Zeichenreihenfolge: Kanäle, Leitungen, Formteile, Geräte, Messstrecken (Symbole über den Leitungen)
-  const ORDER: Record<PlanElement["type"], number> = { duct: 0, pipe: 1, fitting: 2, device: 3, measure: 4, note: 5 };
+  const ORDER: Record<PlanElement["type"], number> = { ceiling: -3, wall: -2, opening: -1, duct: 0, pipe: 1, fitting: 2, device: 3, measure: 4, note: 5 };
   const ordered = page.elements.map((e, i) => ({ e, i })).sort((a, b) => ORDER[a.e.type] - ORDER[b.e.type] || a.i - b.i).map((x) => x.e);
   const lvl = activeLevel(page);
   if (hasLevels(page)) {
@@ -1047,6 +1107,7 @@ function render(): void {
   mouseMenu.update();
   levelsUi.renderStack();
   applyGridOpacity();
+  update3dButton();
 }
 canvas.onViewChange = () => render();
 canvas.onCursor = (w) => {
@@ -1614,7 +1675,7 @@ function switchLevel(id: string): void {
 }
 
 function propsEnv() {
-  return { editor, page: editor.page, unit: unit(), onDelete: deleteSelected, onConnectCondensate: connectCondensate, onCompanions: (id: string) => mouseMenu.companions(id, true), onDeviceEdit: (id: string) => mouseMenu.device(id) };
+  return { editor, page: editor.page, unit: unit(), onDelete: deleteSelected, onConnectCondensate: connectCondensate, onCompanions: (id: string) => mouseMenu.companions(id, true), onDeviceEdit: (id: string) => mouseMenu.device(id), onBuildingEdit: (id: string) => building.edit(id) };
 }
 function connectCondensate(deviceId: string): void {
   const d = editor.findElement(deviceId);
@@ -1868,6 +1929,8 @@ function deleteSelected(): void {
   editor.commit(ids.size > 1 ? `${ids.size} Elemente löschen` : "Löschen", (pr) => {
     const pg = active(pr);
     pg.elements = pg.elements.filter((e) => !ids.has(e.id));
+    // Türen und Fenster gehören zu ihrer Wand
+    pg.elements = pg.elements.filter((e) => e.type !== "opening" || !ids.has(e.wallId));
     // Leitungen bleiben erhalten, nur die Verbindung zum gelöschten Gerät entfällt
     for (const e of pg.elements) if ((e.type === "pipe" || e.type === "duct") && e.join && ids.has(e.join.id)) e.join = null;
     for (const e of pg.elements) if (e.type === "pipe") {
@@ -2077,9 +2140,10 @@ window.addEventListener("keydown", (ev) => {
   else if (mod && (key === "y" || (key === "z" && ev.shiftKey))) { ev.preventDefault(); editor.redo(); }
   else if (mod && key === "s") { ev.preventDefault(); save(); }
   else if (key === "delete" || key === "backspace") { ev.preventDefault(); deleteSelected(); }
-  else if (key === "enter") { const t = tools[currentTool]; if (t instanceof PolylineTool) t.finish(); }
+  else if (key === "enter") { const t = tools[currentTool]; if (t instanceof PolylineTool) t.finish(); else building.enter(); }
   else if (key === "escape" && !devList.hidden) closeDevList();
   else if (key === "escape" && connectOn) setConnect(false);
+  else if (key === "escape" && currentTool === "building" && building.escape()) { /* laufende Form verworfen */ }
   else if (key === "escape") { pendingCalibration = null; editor.select(null); const t = tools[currentTool]; if (t instanceof PolylineTool) t.reset(); else setTool("select"); }
   else if (!mod && key === "v") setTool("select");
   else if (!mod && key === "m") setTool("measure");
@@ -2317,4 +2381,4 @@ loadAutosavePlan().then((pf) => {
 declare global {
   interface Window { __plan?: unknown }
 }
-window.__plan = { editor, canvas, setTool, fitAll, tools, computeBom, get tool() { return currentTool; } };
+window.__plan = { editor, canvas, setTool, fitAll, tools, computeBom, get tool() { return currentTool; }, view3d, building };

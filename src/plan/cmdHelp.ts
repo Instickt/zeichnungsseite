@@ -3,6 +3,7 @@
  * Eigene SVG-Animationen; Zahlen und Namen darin sind Beispiele.
  */
 import { CURSOR, anim, move, ripple, svgFrame, txt, type HelpStep } from "../guide";
+import { help3d, helpBuilding } from "./buildingHelp";
 
 const dev = (x: number, y: number, label: string, color = "#1565c0") =>
   `<rect x="${x - 22}" y="${y - 13}" width="44" height="26" rx="3" fill="#fff" stroke="${color}" stroke-width="2"/>${txt(x - 10, y + 4, label, 9, color, 700)}`;
@@ -53,5 +54,19 @@ export const CMD_HELP_PLAN: Record<string, HelpStep> = {
     why: "So findest du jedes Gerät auf einen Blick, ohne in einer Liste zu suchen.",
     important: "Nach dem Setzen fragt das Menü an der Maus nach Drehung, Größe und Konsole.",
     svg: helpDevices,
+  },
+  building: {
+    id: "building", title: "Gebäudeelemente",
+    text: "Oben auf der Zeichenfläche Wand, Tür, Fenster oder Decke wählen. Wand: Rechteck, rund oder Kontur aufziehen, danach fragt ein kleines Fenster „Wie hoch soll die Wand sein?“. Tür und Fenster rasten an der Wand ein; die Leertaste dreht die Öffnungsrichtung der Tür.",
+    why: "Mit Wänden, Türen und Decken siehst du in der 3D-Ansicht, wo Leitungen durch Wände und Decken gehen – dort sind Bohrungen bzw. Durchbrüche einzuplanen.",
+    important: "Tür: Standard 90 × 220 cm, änderbar. Fenstermaße sind freiwillig (sonst gestrichelter Platzhalter). Die Decke bekommt eine eigene, grüne Ebene. Doppelklick auf ein Element: Maße ändern.",
+    svg: helpBuilding,
+  },
+  view3d: {
+    id: "view3d", title: "3D-Ansicht",
+    text: "Ab zwei Ebenen leuchtet „3D-Ansicht“ gold-gelb. Anklicken zeigt den ganzen Plan räumlich: drehen (auch von unten), zoomen, verschieben. Ebenen, Wände und Decken lassen sich aus- und einblenden.",
+    why: "So siehst du auf einen Blick, wie die Leitungen über die Ebenen laufen und wo sie durch Wände oder Decken gehen.",
+    important: "Hier kann man nichts verändern – nur ansehen. Wände vor einer Leitung werden fast durchsichtig. Esc oder „Schließen“ führt zurück.",
+    svg: help3d,
   },
 };

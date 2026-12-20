@@ -30,6 +30,8 @@ export interface PropsEnv {
   onCompanions?: (pipeId: string) => void;
   /** Gerät direkt am Plan einstellen (Drehung, Größe, Konsole) */
   onDeviceEdit?: (deviceId: string) => void;
+  /** Gebäudeelement im kleinen Fenster bearbeiten (Höhe, Maße, Öffnungsrichtung) */
+  onBuildingEdit?: (id: string) => void;
 }
 
 const badge = (open: boolean) => h("span", { class: open ? "badge badge-missing" : "badge badge-ok", text: open ? "offen" : "eingetragen" });
@@ -316,8 +318,8 @@ function fittingSection(env: PropsEnv, e: Fitting): HTMLElement[] {
   ];
 }
 
-export const ELEMENT_TITLE: Record<PlanElement["type"], string> = { measure: "Messstrecke", pipe: "Rohrleitung", duct: "Luftkanal", fitting: "Formteil", device: "Gerät", note: "Hinweis" };
-export const elementTitle = (e: PlanElement): string => (e.type === "duct" && e.medium === "kabel" ? "Kabelkanal" : ELEMENT_TITLE[e.type]);
+export const ELEMENT_TITLE: Record<PlanElement["type"], string> = { measure: "Messstrecke", pipe: "Rohrleitung", duct: "Luftkanal", fitting: "Formteil", device: "Gerät", note: "Hinweis", wall: "Wand", opening: "Öffnung", ceiling: "Decke" };
+export const elementTitle = (e: PlanElement): string => (e.type === "duct" && e.medium === "kabel" ? "Kabelkanal" : e.type === "opening" ? (e.kind === "door" ? "Tür" : "Fenster") : ELEMENT_TITLE[e.type]);
 
 export function elementSection(env: PropsEnv, e: PlanElement): HTMLElement {
   const sec = h("section", { class: "panel-section" }, h("h2", { text: elementTitle(e) }));
@@ -329,6 +331,15 @@ export function elementSection(env: PropsEnv, e: PlanElement): HTMLElement {
   else if (e.type === "fitting") sec.append(...fittingSection(env, e));
   else if (e.type === "device") sec.append(...deviceSection(env, e));
   else if (e.type === "note") sec.append(...noteSection(env, e));
+  else if (e.type === "wall" || e.type === "opening" || e.type === "ceiling") {
+    sec.append(h("p", { class: "help", text: "Maße ändern: doppelt auf das Element klicken. Eckpunkte verschieben: Punkt anfassen und ziehen." }));
+    if (env.onBuildingEdit) {
+      const ed = h("button", { type: "button", id: "el-building-edit", class: "primary", text: "Maße ändern" });
+      ed.addEventListener("click", () => env.onBuildingEdit!(e.id));
+      sec.append(h("div", { class: "edge-actions" }, ed, del));
+      return sec;
+    }
+  }
   sec.append(h("div", { class: "edge-actions" }, del));
   return sec;
 }

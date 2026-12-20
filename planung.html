@@ -89,8 +89,15 @@
             <button type="button" class="rb" data-ptool="fitting" data-icon="fitting" title="Formteil setzen">Formteil</button>
             <button type="button" class="rb" data-ptool="device" data-icon="device" id="pl-devices" title="Geräte: Übersicht aller Gerätearten, dann im Plan setzen (G)">Geräte</button>
             <button type="button" class="rb" data-ptool="note" data-icon="note" title="Hinweis mit Pfeil setzen (H)">Hinweis</button>
+            <button type="button" class="rb rb-2line" data-ptool="building" data-icon="building" id="pl-building" title="Gebäudeelemente: Wände, Türen, Fenster und Decken zeichnen">Gebäude-<br />elemente</button>
           </div>
           <span class="bkb-label">Zeichnen</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="start" role="group" aria-label="Ansehen">
+          <div class="group">
+            <button type="button" class="rb" id="pl-3d-open" data-icon="cube" aria-disabled="true" title="3D-Ansicht: erst ab zwei Ebenen verfügbar">3D-Ansicht</button>
+          </div>
+          <span class="bkb-label">Ansehen</span>
         </div>
         <div class="bkb-group" data-ribbon-panel="start" role="group" aria-label="Messen">
           <div class="group">
@@ -114,7 +121,7 @@
         <div class="bkb-group" data-ribbon-panel="start" role="group" aria-label="Listen und Ausgabe">
           <div class="group">
             <button type="button" class="rb" id="pl-bom-open" data-icon="list" title="Stückliste ansehen, ergänzen und als CSV speichern">Stückliste</button>
-            <button type="button" class="rb" id="pl-sales-open" data-icon="sheet" title="Angebot oder Rechnung mit eigenem Logo und Firmendaten, Positionen aus der Stückliste">Angebot / Rechnung</button>
+            <button type="button" class="rb rb-2line" id="pl-sales-open" data-icon="sheet" title="Angebot oder Rechnung mit eigenem Logo und Firmendaten, Positionen aus der Stückliste">Angebot /<br />Rechnung</button>
             <button type="button" class="rb" id="pl-asm-open" data-icon="calendar" title="Montageplanung: Schritte, Termine, Personal">Montage</button>
             <button type="button" class="rb" id="pl-assist-open" data-icon="assistant" title="Assistent: offene Punkte und nächster Schritt (lokal, ohne Internet)">Assistent</button>
             <button type="button" class="rb btn-create" id="pl-export-open" data-icon="export" title="Plan als PDF oder Bild exportieren (mit deinem Logo, falls über „Dein Logo“ hinterlegt)">Export</button>
