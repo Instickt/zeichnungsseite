@@ -15,6 +15,16 @@ export interface NewsItem {
 
 export const NEWS: NewsItem[] = [
   {
+    date: "2026-12-20",
+    area: "Mindmap & Struktur",
+    title: "Roadmap auf der Startseite, Aufgaben in jedem Bereich",
+    text: "Themen der Mindmap mit Termin erscheinen auf der Startseite als Roadmap. Ist ein Thema mit einem Bereich verknüpft (z. B. 2D-Zeichnung), steht es dort klein unter „Befehl suchen“ – mit Termin als Zeitraum, sonst als Aufgabe. Abhaken setzt es in der Mindmap auf „erledigt“, dann verschwindet es.",
+    image: "./news/mindmap-roadmap.webp",
+    imageAlt: "Roadmap mit farbigen Balken und Linie für heute, darunter die kleine Liste „Punkte aus der Mindmap“ im Bereich 2D",
+    href: "./struktur.html",
+    linkText: "Zur Mindmap",
+  },
+  {
     date: "2026-12-19",
     area: "3D-CAD",
     title: "Bohrung im Winkel",
