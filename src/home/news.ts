@@ -16,6 +16,26 @@ export interface NewsItem {
 export const NEWS: NewsItem[] = [
   {
     date: "2026-12-19",
+    area: "3D-CAD",
+    title: "Bohrung im Winkel",
+    text: "Nach dem Setzen einer Bohrung erscheint links das Fenster „Bohrung im Winkel“. Haken setzen, eine Kante oder Fläche als Bezug antippen und den Winkel eintragen – die Bohrung beginnt am gesetzten Punkt und läuft schräg ins Teil. „andere Richtung“ kippt sie zur anderen Seite.",
+    image: "./news/bohrung-im-winkel.webp",
+    imageAlt: "Durchsichtiges Teil mit schräg verlaufender Bohrung, links das Fenster Bohrung im Winkel mit Bezug Kante und 60 Grad",
+    href: "./zeichnen.html#3d",
+    linkText: "Zum 3D-CAD",
+  },
+  {
+    date: "2026-12-19",
+    area: "Leitungsplanung",
+    title: "Verbinden prüft Geräte und Leitungsenden",
+    text: "„Verbinden“ zeigt alle Geräte ohne Leitung rot umrandet und oben als Liste – ein Name führt direkt zum Gerät. Offene Leitungsenden blinken orange; die Kondensatpumpe braucht keine Leitung. „Geräte“ öffnet eine Übersicht aller Gerätearten zum Antippen.",
+    image: "./news/verbinden.webp",
+    imageAlt: "Hallenplan mit Meldung „1 Gerät ohne Leitung“, rot umrandetem Wandgerät und orange blinkendem Leitungsende",
+    href: "./planung.html",
+    linkText: "Zur Leitungsplanung",
+  },
+  {
+    date: "2026-12-19",
     area: "2D-Zeichnung",
     title: "Hilfe-Bilder mit einem Schalter ausblenden",
     text: "Rechts in „Schritt für Schritt“ sitzt ein kleiner orangener Schalter „Hilfe“. Ausgeschaltet verschwinden die bewegten Bilder und Beschreibungen – auch beim Wechsel zwischen 2D, 3D, Baugruppen und Leitungsplanung. Nach dem Neuladen der Seite oder bei einem neuen Teil ist die Hilfe wieder an.",

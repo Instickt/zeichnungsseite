@@ -2208,6 +2208,8 @@ function closeDevList(): void {
   if (planCmdHelp === "devices") { planCmdHelp = null; renderPanel(); }
 }
 $("pl-devices").addEventListener("click", () => openDevList());
+// Gerät rechts in der Leiste gewählt: Übersicht ist nicht mehr nötig
+document.addEventListener("change", (e) => { if ((e.target as HTMLElement).id === "tpl-device-kind") closeDevList(); });
 $("pl-canvas-host").addEventListener("pointerdown", (e) => { if (!devList.contains(e.target as Node)) closeDevList(); }, true);
 /** Hinweisbild zum Knopf oben (rechts ganz oben) */
 function planCmdHelpSection(): HTMLElement[] {

@@ -27,6 +27,7 @@ await p.reload();
 await p.waitForFunction(() => window.__plan?.editor);
 const box = await p.evaluate(() => { const r = window.__plan.canvas.svg.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
 await p.click('[data-ptool="device"]');
+await p.click("#pl-dev-wandgeraet"); // „Geräte“ öffnet die Übersicht: Art wählen
 await p.mouse.click(box.x + box.w * 0.4, box.y + box.h * 0.4);
 await p.waitForTimeout(50);
 const plFirst = () => p.evaluate(() => document.querySelector("#pl-panel-body > *:not(:empty):not(#pl-level-guide)")?.textContent ?? "");
