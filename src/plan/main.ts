@@ -18,6 +18,7 @@ import type { Point } from "../viewport";
 import { ACCEPT_PLAN, loadPlanFile } from "./background";
 import { PlanEditor } from "./editor";
 import { PLAN_UNIT_MM, emptyPlanProject, makePage, newId, todayIso, LAYER_IDS, LAYER_LABEL, layerOf, type Device, type DeviceKind, type Duct, type Note, type Pipe, type FittingKind, type Medium, type MeasureLine, type PipeKind, type PlanElement, type PlanPage, type PlanProject, type PlanUnit } from "./model";
+import { setupSaveReminder } from "../saveReminder";
 import { autosavePlan, loadAutosavePlan, parsePlan, planFilename, serializePlan } from "./storage";
 import { formatPlanLength, formatPlanNumber, parsePlanLength } from "./units";
 import { planIssues } from "./issues";
@@ -1952,6 +1953,7 @@ function download(name: string, text: string, type: string): void {
 }
 function save(): void {
   download(planFilename(editor.project), serializePlan({ project: editor.project, assets: editor.assets }), "application/json");
+  reminder.saved();
   toast("Projekt als Datei gespeichert (inklusive Pläne und Fotos).");
 }
 $("pl-save").addEventListener("click", save);
@@ -2228,7 +2230,9 @@ function planCmdHelpSection(): HTMLElement[] {
 
 /* ---------------- Start ---------------- */
 let saveTimer = 0;
+const reminder = setupSaveReminder(() => save(), "„Öffnen“");
 editor.onChange(() => {
+  reminder.changed();
   selUnit.value = editor.project.unit;
   render();
   renderPanel();

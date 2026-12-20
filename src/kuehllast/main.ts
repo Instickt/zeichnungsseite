@@ -14,6 +14,7 @@ import { ASSUMED, DISCLAIMER, G_VALUE, QUELLEN, SHADING, calculate, formatSolarH
 import { COMPONENT_LABEL, ORIENTATIONS, WINDOW_ORIENTATION_LABEL, emptyInput, makeComponent, makeWindow, type ComponentKind, type CoolingInput, type Orientation, type WindowOrientation } from "./model";
 import { DEVICE_NOTE, VDI_NOTE, exportReport } from "./report";
 import { AUTOSAVE_KEY, coolingFilename, parseCooling, serializeCooling } from "./storage";
+import { setupSaveReminder } from "../saveReminder";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -54,7 +55,9 @@ function autosave(): void {
   try { localStorage.setItem(AUTOSAVE_KEY, serializeCooling(input, result)); } catch { /* privates Fenster */ }
 }
 
+const reminder = setupSaveReminder(() => $("kl-save").click(), "„Öffnen“");
 function changed(): void {
+  reminder.changed();
   if (result) stale = true;
   autosave();
   renderStatus();
@@ -508,6 +511,7 @@ function setup(): void {
   });
   $("kl-save").addEventListener("click", () => {
     download(new Blob([serializeCooling(input, stale ? null : result)], { type: "application/json" }), coolingFilename(input, "kuehllast.json", todayIso()));
+    reminder.saved();
     toast(stale ? "Eingaben gespeichert (ohne veraltetes Ergebnis)." : "Eingaben und Ergebnis gespeichert.");
   });
   const file = $("kl-file") as HTMLInputElement;
