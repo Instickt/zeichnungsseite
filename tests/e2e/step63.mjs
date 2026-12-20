@@ -43,6 +43,17 @@ const st = await page.evaluate(() => JSON.parse(JSON.stringify(window.__app.ws3d
 const V1 = (await props()).volume;
 R.check("Gewinde M20 vorgeschlagen und als Bild über die ganze Fläche", (await page.inputValue("#w3-size")) === "M20" && st.ok && Math.abs(V0 - V1) < 1e-6 && (await page.evaluate(() => window.__app.ws3d.viewer.model.children.filter((o) => o.userData.thread).length)) === 1, `${st.message} · ΔV ${(V0 - V1).toFixed(1)}`);
 await page.screenshot({ path: "test-results/step63-rund-gewinde.png" });
+const thr = () => page.evaluate(() => window.__app.ws3d.viewer.model.children.filter((o) => o.userData.thread).map((o) => Math.round(o.geometry.parameters.height * 1000) / 1000));
+R.check("Gewindebild so lang wie der Zylinder (30)", JSON.stringify(await thr()) === "[30]", JSON.stringify(await thr()));
+// danach Radius an die Kanten: das Gewindebild endet an der Unterkante des Radius
+await page.click("[data-add3d=fillet]"); await page.click("#w3-edge-all");
+await idle();
+await setField("#w3-radius", "3");
+await page.selectOption("#w3-edges", "all");
+await idle();
+const st2 = await page.evaluate(() => JSON.parse(JSON.stringify(window.__app.ws3d.last.status.at(-1))));
+R.check("Radius 3 oben und unten nach dem Gewinde: Gewindebild wird 24 lang", st2.ok && JSON.stringify(await thr()) === "[24]", `${st2.message} ${JSON.stringify(await thr())}`);
+await page.screenshot({ path: "test-results/step63-gewinde-radius.png" });
 R.check("Keine JS-Fehler", errors.length === 0, errors.join(" | "));
 await browser.close();
 process.exit(R.finish());

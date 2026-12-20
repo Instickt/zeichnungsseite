@@ -762,7 +762,17 @@ export function buildModel(m: Model3D, spec: BaseSpec, builtin: Record<string, n
       }
     } catch { /* nur Anzeige */ }
   }
-  return { shape, status, paramValues: pr.values, paramErrors: pr.errors, zTop, zBottom, baseBox, featureFaces, planes, reused, cosmetics };
+  // Gewindebilder auf die Fläche kürzen, wie sie am Ende ist (z. B. später Radius oder Fase an der Kante)
+  const shown: ThreadCosmetic[] = [];
+  for (const c of cosmetics) {
+    if (!shape || !oc) { shown.push(c); continue; }
+    let cyl: { t0: number; t1: number } | null = null;
+    try { cyl = findCylinder(shape, { p: c.p, dir: c.dir }, c.R, oc); } catch { cyl = null; }
+    if (!cyl) continue; // Fläche gibt es nicht mehr
+    const a2 = Math.max(c.a, cyl.t0), b2 = Math.min(c.b, cyl.t1);
+    if (b2 - a2 > 1e-6) shown.push({ ...c, a: a2, b: b2 });
+  }
+  return { shape, status, paramValues: pr.values, paramErrors: pr.errors, zTop, zBottom, baseBox, featureFaces, planes, reused, cosmetics: shown };
 }
 
 /** Radius der Welle über dem Bereich [x, x+w], wenn dort ein einziger Absatz liegt (sonst null). */
