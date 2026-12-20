@@ -141,6 +141,15 @@ async function addStd(page, kind, size) {
   await c.page.waitForFunction(() => window.__ansicht?.view3d.info().open && !window.__ansicht.view3d.info().busy, null, { timeout: 30000 });
   const ci = await c.page.evaluate(() => window.__ansicht.view3d.info());
   R.check("Kunde: 3D-Ansicht offen mit Wänden und Wanddurchgang samt Maßen", ci.walls === 4 && ci.markers.some((m) => /2,4\d m ab Boden/.test(m.text)));
+  R.check("Kunde: links Schalter „Beschriftung“ (aus) und „Bemaßung“ (an)", await c.page.isVisible("#pl-3d-show") && !(await c.page.isChecked("#pl-3d-labels")) && await c.page.isChecked("#pl-3d-dims") && ci.labelsOn === false && ci.dimsOn === true);
+  R.check("Kunde: oranges Schild aus, Maße sichtbar", ci.markers.every((m) => !m.visible) && ci.dims.some((d) => d.visible), JSON.stringify([ci.markers, ci.dims]));
+  await c.page.screenshot({ path: `${OUT}/kunde-5-schalter.png` });
+  await c.page.click("#pl-3d-labels");
+  await c.page.click("#pl-3d-dims");
+  const ci2 = await c.page.evaluate(() => window.__ansicht.view3d.info());
+  R.check("Kunde: Beschriftung einschaltbar, Bemaßung ausschaltbar", ci2.markers.some((m) => m.visible) && ci2.dims.every((d) => !d.visible), JSON.stringify([ci2.markers, ci2.dims]));
+  await c.page.click("#pl-3d-labels");
+  await c.page.click("#pl-3d-dims");
   R.check("Kunde: Umgebung beim Öffnen an, abschaltbar", ci.envOn === true && await c.page.isVisible("#pl-3d-env"));
   R.check("Kunde: kein Schließen, kein Teilen, kein Menüband (nur ansehen)", !(await c.page.isVisible("#pl-3d-close")) && !(await c.page.isVisible("#pl-3d-share")) && (await c.page.locator(".bkb-bar").count()) === 0);
   await c.page.keyboard.press("Escape");

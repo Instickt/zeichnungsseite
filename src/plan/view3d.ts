@@ -44,6 +44,8 @@ export interface View3dInfo {
   ghosted: string[];
   envOn?: boolean;
   dims?: { kind: string; text: string; visible: boolean }[];
+  labelsOn?: boolean;
+  dimsOn?: boolean;
   wallsShown: boolean;
   ceilingsShown: boolean;
   hiddenLevels: string[];
@@ -70,7 +72,13 @@ export function setupView3d(getPage: () => PlanPage, getAssets: () => Record<str
   const hint = h("div", { class: "pl-3d-hint", id: "pl-3d-hint" });
   hint.innerHTML = "<b>Drehen:</b> linke Maustaste oder Mausrad gedrückt ziehen (auch von unten; am Handy ein Finger) · <b>Zoomen:</b> Mausrad (zwei Finger) · <b>Verschieben:</b> rechte Maustaste" + (opts.viewer ? "" : " · <b>Esc</b> schließt");
   const legend = h("div", { class: "pl-3d-legend", id: "pl-3d-legend" });
-  host.append(marks, levelBox, hint, legend);
+  const labelsCb = h("input", { type: "checkbox", id: "pl-3d-labels" }) as HTMLInputElement;
+  const dimsCb = h("input", { type: "checkbox", id: "pl-3d-dims" }) as HTMLInputElement;
+  dimsCb.checked = true;
+  const showBox = h("div", { class: "pl-3d-show", id: "pl-3d-show" }, h("strong", { text: "Anzeigen" }),
+    h("label", { title: "Orange Schilder „Wanddurchgang“ / „Deckendurchgang“" }, labelsCb, h("span", { text: "Beschriftung" })),
+    h("label", { title: "Maße an den Wanddurchgängen: Höhe ab Boden und Abstand zur Kante" }, dimsCb, h("span", { text: "Bemaßung" })));
+  host.append(marks, levelBox, hint, legend, showBox);
   dlg.append(bar, host);
   document.body.append(dlg);
 
@@ -84,6 +92,7 @@ export function setupView3d(getPage: () => PlanPage, getAssets: () => Record<str
   let dims: THREE.Group | null = null;
   const hiddenLevels = new Set<string>();
   let wallsShown = true, ceilingsShown = true;
+  let labelsOn = false, dimsOn = true;
   let ghosted = new Set<string>();
   let busy = false;
   let occTimer = 0;
@@ -100,7 +109,7 @@ export function setupView3d(getPage: () => PlanPage, getAssets: () => Record<str
     const r = host.getBoundingClientRect();
     for (const mk of markers) {
       const v = (mk.at ? mk.at.clone() : new THREE.Vector3(mk.m.x, mk.m.y, mk.m.z)).project(camera);
-      const hiddenByToggle = (mk.m.kind === "wand" && !wallsShown) || (mk.m.kind === "decke" && !ceilingsShown) || (mk.levelId !== null && hiddenLevels.has(mk.levelId));
+      const hiddenByToggle = (mk.at ? !dimsOn : !labelsOn) || (mk.m.kind === "wand" && !wallsShown) || (mk.m.kind === "decke" && !ceilingsShown) || (mk.levelId !== null && hiddenLevels.has(mk.levelId));
       const off = v.z > 1 || v.z < -1 || Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.05 || hiddenByToggle;
       mk.el.hidden = off;
       if (off) continue;
@@ -179,7 +188,9 @@ export function setupView3d(getPage: () => PlanPage, getAssets: () => Record<str
     if (env) { env.group.visible = envOn; S.scene.background = envOn ? env.background : new THREE.Color("#ffffff"); }
     envBtn.textContent = envOn ? "Umgebung ausblenden" : "Umgebung einblenden";
     envBtn.setAttribute("aria-pressed", String(envOn));
-    if (dims) dims.visible = wallsShown;
+    if (dims) dims.visible = wallsShown && dimsOn;
+    labelsCb.checked = labelsOn;
+    dimsCb.checked = dimsOn;
     for (const [lid, objs] of S.byLevel) for (const o of objs) o.visible = !hiddenLevels.has(lid);
     for (const g of S.walls) g.visible = wallsShown && !hiddenLevels.has(g.userData.levelId);
     for (const g of S.ceilings) g.visible = ceilingsShown && !hiddenLevels.has(g.userData.levelId);
@@ -315,6 +326,8 @@ export function setupView3d(getPage: () => PlanPage, getAssets: () => Record<str
   wallsBtn.addEventListener("click", () => { wallsShown = !wallsShown; applyVisibility(); });
   ceilBtn.addEventListener("click", () => { ceilingsShown = !ceilingsShown; applyVisibility(); });
   envBtn.addEventListener("click", () => { envOn = !envOn; applyVisibility(); });
+  labelsCb.addEventListener("change", () => { labelsOn = labelsCb.checked; applyVisibility(); });
+  dimsCb.addEventListener("change", () => { dimsOn = dimsCb.checked; applyVisibility(); });
   if (opts.viewer) dlg.addEventListener("cancel", (e) => e.preventDefault()); // Kundenansicht: Esc schließt nicht
   close.addEventListener("click", () => dlg.close());
   dlg.addEventListener("close", () => { env?.dispose(); env = null; S?.dispose(); S = null; });
@@ -322,7 +335,7 @@ export function setupView3d(getPage: () => PlanPage, getAssets: () => Record<str
   const info = (): View3dInfo => ({
     open: dlg.open, walls: S?.walls.length ?? 0, ceilings: S?.ceilings.length ?? 0,
     markers: markers.filter((x) => !x.at).map((x) => ({ kind: x.m.kind, text: x.el.textContent ?? "", visible: !x.el.hidden })),
-    ghosted: [...ghosted], wallsShown, ceilingsShown, hiddenLevels: [...hiddenLevels], busy, envOn,
+    ghosted: [...ghosted], wallsShown, ceilingsShown, hiddenLevels: [...hiddenLevels], busy, envOn, labelsOn, dimsOn,
     dims: [...marks.querySelectorAll<HTMLElement>(".pl-3d-dim")].map((x) => ({ kind: x.dataset.dim ?? "", text: x.textContent ?? "", visible: !x.hidden })),
   });
   /** Für Tests: Kamera in eine Richtung stellen */
