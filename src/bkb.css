@@ -731,3 +731,9 @@ body.bkb .area-todos-more { display: block; margin-top: 0.35rem; font-size: 0.72
 .save-reminder-text strong { color: #ffb347; }
 .save-reminder button { white-space: nowrap; }
 .save-reminder button.primary { background: #f0a030 !important; border-color: #f0a030 !important; color: #1b1406 !important; font-weight: 600; }
+/* Extrudieren: goldene Schrägvorschau, solange die Höhe eingetippt wird */
+body.bkb .w3-expeek .w3-ex-side { fill: rgba(255, 209, 102, 0.16); stroke: #ffd166; stroke-width: 1.5px; stroke-dasharray: 5 3; stroke-linejoin: round; }
+body.bkb .w3-expeek .w3-ex-side.w3-ex-smooth { stroke: none; }
+body.bkb .w3-expeek .w3-ex-cap { fill: rgba(255, 209, 102, 0.1); stroke: #ffd166; stroke-width: 2px; stroke-dasharray: 5 3; }
+body.bkb .w3-expeek .w3-ex-top { fill: rgba(255, 209, 102, 0.28); stroke-width: 2.5px; stroke-dasharray: none; }
+body.bkb .w3-expeek .w3-ex-label { fill: #ffd166; font: 700 14px system-ui, sans-serif; paint-order: stroke; stroke: #14171b; stroke-width: 4px; }

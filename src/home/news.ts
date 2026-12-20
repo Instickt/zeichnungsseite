@@ -16,6 +16,16 @@ export interface NewsItem {
 export const NEWS: NewsItem[] = [
   {
     date: "2026-12-20",
+    area: "3D-CAD",
+    title: "Extrudieren mit Vorschau von schräg",
+    text: "Beim Eintippen der Höhe dreht sich die Ansicht kurz schräg auf die Fläche. Goldene Umrisse zeigen den Körper mit der eingetippten Höhe, beim Ausschneiden nach innen. Mit Enter bestätigen oder woanders hinklicken – dann steht die Ansicht wieder genau wie vorher. Gilt für das neue Teil und für jede Skizze auf einer Fläche.",
+    image: "./news/extrudieren-vorschau.webp",
+    imageAlt: "Rechteck im 3D-CAD, schräg von oben gesehen, mit goldenem Körper und der Höhe 20 mm",
+    href: "./zeichnen.html",
+    linkText: "Ausprobieren",
+  },
+  {
+    date: "2026-12-20",
     area: "Alle Bereiche",
     title: "Erinnerung: Stand als Datei speichern",
     text: "Der Browser sichert deine Arbeit nur auf diesem Gerät. Gibt es seit 30 Minuten Änderungen ohne gespeicherte Datei, erscheint unten ein Hinweis mit „Jetzt als Datei speichern“. Die Datei öffnest du später über „Öffnen“ und arbeitest einfach weiter – in 2D/3D, Baugruppen, Leitungsplanung, Kühllast und Mindmap. Angebote und Rechnungen haben jetzt ebenfalls „Als Datei speichern“ und „Datei öffnen“.",

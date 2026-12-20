@@ -119,6 +119,9 @@ export class Workspace3D {
   private plLayer = Object.assign(h("div", { class: "w3-sklayer", id: "w3-pllayer" }), { hidden: true });
   /** Muster-Assistent: Fenster an der Maus und Vorschau (goldene Umrisse) auf dem Teil */
   private patLayer = Object.assign(h("div", { class: "w3-sklayer", id: "w3-patlayer" }), { hidden: true });
+  /** Extrudieren: kurze Schrägansicht mit goldener Vorschau, solange die Höhe eingetippt wird */
+  private exLayer = Object.assign(h("div", { class: "w3-sklayer", id: "w3-exlayer" }), { hidden: true });
+  exPeek: { fid: string; cam: ReturnType<Viewer3D["getCam"]>; height: string; input: HTMLInputElement } | null = null;
   private patWin = Object.assign(h("div", { class: "w3-patwiz", id: "w3-patwiz", role: "dialog", "aria-label": "Muster anlegen" }), { hidden: true });
   private patWiz: { step: 1 | 2 | 3; source: string | null; kind: "rect" | "circular"; countX: string; dx: string; countY: string; dy: string; count: string; cx: string; cy: string; angle: string; pos: { x: number; y: number } } | null = null;
   private lastPtr = { x: 0, y: 0 };
@@ -162,7 +165,7 @@ export class Workspace3D {
       h("div", { class: "mb-head" }, h("span", { text: "Konstruktionsbaum" })), this.tree,
       h("div", { class: "mb-head" }, h("span", { text: "Parameter und Formeln" })), this.params);
     const right = h("aside", { class: "w3-right", "aria-label": "Eigenschaften 3D" }, this.props);
-    this.viewHost.append(this.busy, this.info, this.skLayer, this.plLayer, this.patLayer, this.patWin, this.tiltWin, this.edgePop, this.facePop, this.polyAsk);
+    this.viewHost.append(this.busy, this.info, this.skLayer, this.plLayer, this.patLayer, this.exLayer, this.patWin, this.tiltWin, this.edgePop, this.facePop, this.polyAsk);
     document.addEventListener("pointerdown", (e) => { this.lastPtr = { x: e.clientX, y: e.clientY }; }, true);
     this.patWin.addEventListener("pointerdown", (e) => e.stopPropagation());
     this.tiltWin.addEventListener("pointerdown", (e) => e.stopPropagation());
@@ -205,7 +208,7 @@ export class Workspace3D {
       this.viewer.onPickFace = (id, p, n) => this.onPick(id, p, n);
       this.viewer.onPickEdge = (g, p, add) => this.onPickEdge(g, [p.x, p.y, p.z], add);
       this.viewer.onViewChange = () => { this.placeEdgePop(); this.placeFacePop(); };
-      this.viewer.onRender = () => { this.placeSketch(); this.placePlaceLayer(); this.placePatternLayer(); };
+      this.viewer.onRender = () => { this.placeSketch(); this.placePlaceLayer(); this.placePatternLayer(); this.placeExtrudePeek(); };
       this.viewer.onBoxSelect = (hit) => { if (this.selected === "wizard") return; this.selectPart(hit); if (!hit) this.env.toast("Im Rahmen lag kein Teil. Den Rahmen über das Teil ziehen."); };
     }
     if (!this.env.editor.project.model3d) this.startWizard();
@@ -723,7 +726,7 @@ export class Workspace3D {
         th.addEventListener("change", () => this.change(`${f.name}: durchgehend`, (mm) => { (mm.features.find((x) => x.id === f.id) as SketchFeature).through = th.checked; }));
         out.push(h("label", { class: "check" }, th, " durch den ganzen Körper"));
       }
-      if (!(f.operation === "cut" && f.through)) out.push(ex("height", f.operation === "add" ? "Höhe" : "Tiefe", f.height, (x, v) => (x.height = v)));
+      if (!(f.operation === "cut" && f.through)) out.push(this.withPeek(ex("height", f.operation === "add" ? "Höhe" : "Tiefe", f.height, (x, v) => (x.height = v)), f.id));
       out.push(...this.shapeEditor(f));
       return out;
     }
@@ -743,7 +746,7 @@ export class Workspace3D {
       th.addEventListener("change", () => this.change(`${f.name}: durchgehend`, (mm) => { (mm.features.find((x) => x.id === f.id) as SketchFeature).through = th.checked; }));
       out.push(h("label", { class: "check" }, th, " durch den ganzen Körper"));
     }
-    if (!(f.operation === "cut" && f.through)) out.push(ex("height", f.operation === "add" ? "Höhe" : "Tiefe", f.height, (x, v) => (x.height = v)));
+    if (!(f.operation === "cut" && f.through)) out.push(this.withPeek(ex("height", f.operation === "add" ? "Höhe" : "Tiefe", f.height, (x, v) => (x.height = v)), f.id));
     out.push(...this.shapeEditor(f));
     return out;
   }
@@ -1422,6 +1425,7 @@ export class Workspace3D {
       // Neues Teil: Höhe eintippen, Enter = Teil erstellen
       const base = this.preview.features[0] as Extract<Feature3D, { type: "base" }>;
       const hi = h("input", { id: "w3-bar-height", type: "text", inputmode: "decimal", autocomplete: "off", value: base.height ?? "", placeholder: "fehlt", "aria-label": "Höhe des Teils in mm" });
+      this.extrudePeek(hi, base.id);
       hi.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); this.wizardHeightEnter(hi.value.trim()); } });
       hi.addEventListener("change", () => { const v = hi.value.trim(); if (v !== (base.height ?? "")) this.change(`Höhe = ${v}`, (mm) => { (mm.features[0] as typeof base).height = v; }); });
       bar.append(h("div", { class: "w3-dimbar w3-hbar" }, h("label", { class: "w3-dimf" }, h("span", { text: "Höhe des Teils" }), hi, h("span", { class: "w3-dimu", text: "mm" })),
@@ -2063,6 +2067,129 @@ export class Workspace3D {
     this.selected = f.id;
     this.change(`${f.name} anlegen`, (mm) => { mm.features.push(f); });
     this.env.toast(`${f.name} angelegt – die Werte stehen rechts und lassen sich dort weiter ändern.`);
+  }
+
+
+  /* ---------------- Extrudieren: Schrägansicht mit Vorschau ---------------- */
+
+  private withPeek(fieldEl: HTMLElement, fid: string): HTMLElement {
+    const inp = fieldEl.querySelector("input");
+    if (inp) this.extrudePeek(inp, fid);
+    return fieldEl;
+  }
+  /** Höhenfeld: beim Hineintippen dreht die Ansicht kurz schräg und zeigt goldene Umrisse des Körpers mit der
+   * eingetippten Höhe. Bestätigen (Enter) oder etwas anderes anklicken → Ansicht wie vorher. */
+  private extrudePeek(inp: HTMLInputElement, fid: string): void {
+    const start = () => {
+      if (this.exPeek?.input === inp || !this.viewer || !this.isOpen) return;
+      this.endExtrudePeek();
+      this.exPeek = { fid, cam: this.viewer.getCam(), height: inp.value, input: inp };
+      if (!this.drawExtrudePeek(true)) this.exPeek = null;
+    };
+    inp.addEventListener("input", () => {
+      if (this.exPeek?.input !== inp) start();
+      if (this.exPeek?.input !== inp) return;
+      this.exPeek.height = inp.value;
+      this.drawExtrudePeek(false);
+    });
+    // Enter = bestätigt: zuerst zurückdrehen, dann übernimmt das Feld wie gewohnt
+    inp.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === "Escape") this.endExtrudePeek(); }, { capture: true });
+    inp.addEventListener("change", () => { if (this.exPeek?.input === inp) this.endExtrudePeek(); });
+    inp.addEventListener("blur", () => { if (this.exPeek?.input === inp) this.endExtrudePeek(); });
+  }
+  endExtrudePeek(): void {
+    const p = this.exPeek;
+    if (!p) return;
+    this.exPeek = null;
+    this.exLayer.hidden = true;
+    this.exLayer.replaceChildren();
+    this.viewer?.setCam(p.cam);
+  }
+  /** Fußfläche, Richtung und Höhenbereich des zu extrudierenden Körpers (Flächenkoordinaten). */
+  private extrudeGeo(): { fr: FaceFrame; outlines: UV[][]; a: number; b: number } | null {
+    const p = this.exPeek;
+    const f = p ? this.model?.features.find((x) => x.id === p.fid) : null;
+    if (!p || !f || (f.type !== "base" && f.type !== "sketch")) return null;
+    const vals = this.last?.paramValues ?? {};
+    const val = (e: string | null | undefined) => { try { return e && String(e).trim() ? evalExpr(String(e).replace(",", "."), vals) : NaN; } catch { return NaN; } };
+    const hgt = val(p.height);
+    if (!(hgt > 0)) return null;
+    const sk = f as unknown as SketchFeature;
+    const fr = this.frameOf(sk);
+    if (!fr) return null;
+    const outlines: UV[][] = [];
+    for (const sh of sk.shapes ?? []) {
+      const g = geoOf(sh, (e: string) => val(e));
+      if (!g) continue;
+      if (g.kind === "circle") outlines.push(Array.from({ length: 48 }, (_, i) => ({ u: g.cx + (g.d / 2) * Math.cos((i / 48) * 2 * Math.PI), v: g.cy + (g.d / 2) * Math.sin((i / 48) * 2 * Math.PI) })));
+      else if (g.kind === "poly") { if (g.closed && g.pts.length >= 3) outlines.push(g.pts); }
+      else outlines.push([{ u: g.x0, v: g.y0 }, { u: g.x1, v: g.y0 }, { u: g.x1, v: g.y1 }, { u: g.x0, v: g.y1 }]);
+    }
+    if (!outlines.length) return null;
+    let a = 0, b = hgt;
+    if (f.type === "base") { if (f.direction === "down") { a = -hgt; b = 0; } else if (f.direction === "symmetric") { a = -hgt / 2; b = hgt / 2; } }
+    else if (sk.planeRef) { const side = sk.side ?? (sk.operation === "add" ? "out" : "in"); if (side === "in") { a = -hgt; b = 0; } else if (side === "both") { a = -hgt / 2; b = hgt / 2; } }
+    else if (sk.operation === "cut") { a = -hgt; b = 0; }
+    return { fr, outlines, a, b };
+  }
+  /** Vorschau zeichnen; beim ersten Mal schräg auf die Fläche schauen. false = (noch) nichts zu zeigen. */
+  private drawExtrudePeek(turn: boolean): boolean {
+    const g = this.extrudeGeo();
+    if (!g || !this.viewer) { this.exLayer.hidden = true; this.exLayer.replaceChildren(); return !!this.exPeek && !turn; }
+    const { fr, outlines, a, b } = g;
+    const P = (q: UV, k: number): [number, number, number] => [0, 1, 2].map((i) => fr.origin[i] + fr.xDir[i] * q.u + fr.yDir[i] * q.v + fr.normal[i] * k) as [number, number, number];
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (const o of outlines) for (const q of o) for (const k of [a, b]) { const x = P(q, k); for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], x[i]); hi[i] = Math.max(hi[i], x[i]); } }
+    const box = this.viewer.bounds();
+    const all: [[number, number, number], [number, number, number]] = box ? [[Math.min(lo[0], box.min.x), Math.min(lo[1], box.min.y), Math.min(lo[2], box.min.z)], [Math.max(hi[0], box.max.x), Math.max(hi[1], box.max.y), Math.max(hi[2], box.max.z)]] : [lo as [number, number, number], hi as [number, number, number]];
+    this.viewer.setExtraBounds(all);
+    if (turn) {
+      // schräg von vorne oben auf die Fläche: Fläche + Höhe gut zu sehen
+      const n = fr.normal, z = [0, 0, 1];
+      const dz = n[0] * z[0] + n[1] * z[1] + n[2] * z[2];
+      let w = [z[0] - dz * n[0], z[1] - dz * n[1], z[2] - dz * n[2]];
+      const wl = Math.hypot(w[0], w[1], w[2]);
+      w = wl > 1e-6 ? w.map((x) => x / wl) : [0, -1, 0];
+      let s = [n[1] * w[2] - n[2] * w[1], n[2] * w[0] - n[0] * w[2], n[0] * w[1] - n[1] * w[0]];
+      if (wl <= 1e-6) s = [1, 0, 0];
+      const d = [0, 1, 2].map((i) => n[i] * 1.0 + w[i] * 0.75 + s[i] * 0.55) as [number, number, number];
+      this.viewer.lookAlong(d, wl > 1e-6 && Math.abs(dz) < 0.9 ? [0, 0, 1] : (n as [number, number, number]));
+    } else this.viewer.fit(true);
+    const NS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("class", "w3-sksvg-part w3-expeek");
+    svg.setAttribute("id", "w3-exsvg");
+    svg.setAttribute("data-height", String(b - a));
+    this.exLayer.replaceChildren(svg);
+    this.exLayer.hidden = false;
+    this.placeExtrudePeek();
+    return true;
+  }
+  /** Umrisse nach jedem Bild neu auf den Bildschirm rechnen */
+  private placeExtrudePeek(): void {
+    if (this.exPeek && !this.exPeek.input.isConnected) { queueMicrotask(() => { if (this.exPeek && !this.exPeek.input.isConnected) this.endExtrudePeek(); }); return; }
+    const svg = this.exLayer.querySelector("#w3-exsvg");
+    if (!svg || !this.viewer) return;
+    const g = this.extrudeGeo();
+    if (!g) { svg.replaceChildren(); return; }
+    const { fr, outlines, a, b } = g;
+    const sc = (q: UV, k: number) => { const s = this.viewer!.toScreen([0, 1, 2].map((i) => fr.origin[i] + fr.xDir[i] * q.u + fr.yDir[i] * q.v + fr.normal[i] * k) as [number, number, number]); return `${s.x.toFixed(1)},${s.y.toFixed(1)}`; };
+    const NS = "http://www.w3.org/2000/svg";
+    const poly = (pts: string[], cls: string) => { const e = document.createElementNS(NS, "polygon"); e.setAttribute("points", pts.join(" ")); e.setAttribute("class", cls); return e; };
+    const kids: Element[] = [];
+    for (const o of outlines) {
+      const n = o.length, round = n > 12;
+      for (let i = 0; i < n; i++) { const p0 = o[i], p1 = o[(i + 1) % n]; kids.push(poly([sc(p0, a), sc(p1, a), sc(p1, b), sc(p0, b)], round ? "w3-ex-side w3-ex-smooth" : "w3-ex-side")); }
+      kids.push(poly(o.map((q) => sc(q, a)), "w3-ex-cap"), poly(o.map((q) => sc(q, b)), "w3-ex-cap w3-ex-top"));
+    }
+    // Maß: Höhe an der ersten Ecke
+    const q0 = outlines[0][0], s0 = sc(q0, a).split(",").map(Number), s1 = sc(q0, b).split(",").map(Number);
+    const t = document.createElementNS(NS, "text");
+    t.setAttribute("x", String((s0[0] + s1[0]) / 2 + 10)); t.setAttribute("y", String((s0[1] + s1[1]) / 2));
+    t.setAttribute("class", "w3-ex-label"); t.setAttribute("id", "w3-ex-label");
+    t.textContent = `${fmtMm(b - a)} mm`;
+    kids.push(t);
+    svg.replaceChildren(...kids);
   }
 
   /** Skizze verlassen: Werkzeug aus, Drehen wieder frei. */
@@ -2743,6 +2870,7 @@ export class Workspace3D {
     };
     const hf = ex("height", "Höhe", base.height ?? "", (x, v) => (x.height = v));
     const hin = hf.querySelector("input");
+    if (hin) this.extrudePeek(hin, base.id);
     // Enter in der Höhe = Teil erstellen (Bestätigung), Verlassen des Felds übernimmt nur den Wert
     hin?.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); e.stopImmediatePropagation(); this.wizardHeightEnter(hin.value.trim()); } }, { capture: true });
     if (hin) hin.title = "Höhe eintragen und mit Enter bestätigen – damit ist das Teil erstellt";
@@ -2798,7 +2926,7 @@ export class Workspace3D {
           if (w.length) out.push(h("ul", { class: "w3-warn-list" }, ...w.map((t) => h("li", { text: t }))));
         } else if (f.mode === "sketch") {
           out.push(h("p", { class: "help", text: "Grundform des 3D-Teils. Maße hier ändern – alle weiteren Schritte und die Zeichnung passen sich an." }));
-          out.push(ex("height", "Höhe", f.height ?? "", (x, v) => (x.height = v)));
+          out.push(this.withPeek(ex("height", "Höhe", f.height ?? "", (x, v) => (x.height = v)), f.id));
           out.push(sel("direction", "Richtung", f.direction, [["up", "nach oben"], ["down", "nach unten"], ["symmetric", "symmetrisch"]], (x, v) => (x.direction = v)));
           out.push(...this.shapeEditor(f as unknown as SketchFeature));
         } else {

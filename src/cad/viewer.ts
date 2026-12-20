@@ -391,6 +391,26 @@ export class Viewer3D {
     this.fit(false);
   }
 
+  /** Kamera merken/zurücksetzen (z. B. kurze Schrägansicht beim Extrudieren) */
+  getCam(): { pos: number[]; target: number[]; up: number[]; zoom: number; half: number; extra: THREE.Box3 | null } {
+    return { pos: this.camera.position.toArray(), target: this.controls.target.toArray(), up: this.camera.up.toArray(), zoom: this.camera.zoom, half: this.camera.top, extra: this.extraBounds?.clone() ?? null };
+  }
+  setCam(c: { pos: number[]; target: number[]; up: number[]; zoom: number; half: number; extra: THREE.Box3 | null }): void {
+    this.extraBounds = c.extra;
+    this.camera.position.fromArray(c.pos);
+    this.controls.target.fromArray(c.target);
+    this.camera.up.fromArray(c.up);
+    this.camera.lookAt(this.controls.target);
+    const host = this.host.getBoundingClientRect();
+    const aspect = Math.max(host.width, 1) / Math.max(host.height, 1);
+    this.camera.top = c.half; this.camera.bottom = -c.half;
+    this.camera.left = -c.half * aspect; this.camera.right = c.half * aspect;
+    this.camera.zoom = c.zoom;
+    this.camera.updateProjectionMatrix();
+    this.controls.update();
+    this.render();
+  }
+
   setView(v: ViewName): void {
     const d = new THREE.Vector3(...VIEW_DIR[v]).normalize();
     const bb = this.bounds();
