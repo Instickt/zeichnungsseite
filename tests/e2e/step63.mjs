@@ -54,6 +54,18 @@ await idle();
 const st2 = await page.evaluate(() => JSON.parse(JSON.stringify(window.__app.ws3d.last.status.at(-1))));
 R.check("Radius 3 oben und unten nach dem Gewinde: Gewindebild wird 24 lang", st2.ok && JSON.stringify(await thr()) === "[24]", `${st2.message} ${JSON.stringify(await thr())}`);
 await page.screenshot({ path: "test-results/step63-gewinde-radius.png" });
+// statt Radius eine Fase 2: Gewindebild endet an der Fase
+await page.click("#w3-delete");
+await idle();
+R.check("Radius gelöscht: Gewindebild wieder 30 lang", JSON.stringify(await thr()) === "[30]", JSON.stringify(await thr()));
+await page.click("[data-add3d=chamfer]"); await page.click("#w3-edge-all");
+await idle();
+await setField("#w3-size", "2");
+await page.selectOption("#w3-edges", "all");
+await idle();
+const st3 = await page.evaluate(() => JSON.parse(JSON.stringify(window.__app.ws3d.last.status.at(-1))));
+R.check("Fase 2 oben und unten: Gewindebild wird 26 lang", st3.ok && JSON.stringify(await thr()) === "[26]", `${st3.message} ${JSON.stringify(await thr())}`);
+await page.screenshot({ path: "test-results/step63-gewinde-fase.png" });
 R.check("Keine JS-Fehler", errors.length === 0, errors.join(" | "));
 await browser.close();
 process.exit(R.finish());
