@@ -1,3 +1,4 @@
+import { setupHeightPop2D } from "./heightPop2d";
 import { resetHelp } from "./guide";
 import "./style.css";
 import { dims2dHooks } from "./dims2d";
@@ -120,6 +121,7 @@ const panel = new Panel(panelBody, {
   setSlotDepthType: (t) => (ctx.slotDepthType = t),
 });
 panelRef = panel;
+setupHeightPop2D({ editor, host: $("canvas-host"), getUnit: () => unit, toast });
 
 function renderAll() {
   renderProject(canvas, editor, (mm) => formatLength(mm, unit));

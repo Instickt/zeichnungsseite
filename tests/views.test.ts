@@ -33,7 +33,7 @@ describe("Ansichten", () => {
     p.shapes.push(makeContour(L, true));
     const texts = () => buildSheet(p, "x").primitives.flatMap((q) => (q.t === "text" ? [q.text] : []));
     expect(texts()).not.toContain("Vorderansicht");
-    expect(texts().some((t) => t.includes("sobald die Dicke eingetragen ist"))).toBe(true);
+    expect(texts().some((t) => t.includes("sobald die Höhe eingetragen ist"))).toBe(true);
     p.meta.thickness = 8;
     expect(texts()).toContain("Vorderansicht");
     expect(texts()).toContain("Seitenansicht von links");

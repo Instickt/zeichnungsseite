@@ -1,6 +1,6 @@
 // Browser-Prüfung Schritt 35: 3D-Modell (CAD-Kern im Browser) – Testbauteile 1–4, Konstruktionsbaum,
 // Parameter, Maßänderung, Rückgängig, Darstellung, Schnitt, Messen, STEP/STL-Export, .bkbcadx
-import { launch, openApp, reporter } from "./helpers.mjs";
+import { launch, openApp, reporter, setHeight2D } from "./helpers.mjs";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 mkdirSync("test-results/exports", { recursive: true });
 const FIX = new URL("./fixtures3d/", import.meta.url).pathname;
@@ -51,8 +51,7 @@ R.check("Menüband: Bohrung/Tasche freigegeben, Einstich (nur Welle) gesperrt", 
 // 2D und 3D laufen getrennt: Maß in 2D ändern -> 3D bleibt
 await page.click("#area-2d");
 R.check("Zurück in 2D: 3D-Bereich ausgeblendet", !(await page.isVisible("#ws3d")));
-await page.fill("#meta-thickness", "20");
-await page.press("#meta-thickness", "Enter");
+await setHeight2D(page, "20");
 await page.click("#area-3d");
 P = await props();
 R.check("Dicke 15 → 20 in 2D: 3D-Teil bleibt unabhängig bei 15", P && close(P.bbox[1][2], 15, 1e-4));

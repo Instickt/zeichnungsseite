@@ -1,7 +1,7 @@
 // Browser-Prüfung Schritt 39: ältere Projekte, deren 3D-Teil aus mehreren 2D-Konturen entstand, öffnen
 // weiterhin richtig (innen = Durchbruch, daneben = eigener Körper mit Hinweis). Seit der Trennung wirkt
 // eine spätere Änderung in 2D nicht mehr aufs 3D-Teil.
-import { launch, openApp, reporter } from "./helpers.mjs";
+import { launch, openApp, reporter, setHeight2D } from "./helpers.mjs";
 import { readFileSync } from "node:fs";
 const FIX = new URL("./fixtures3d/", import.meta.url).pathname;
 const browser = await launch();
@@ -44,8 +44,7 @@ await page.screenshot({ path: "test-results/step39-zwei-koerper.png" });
 
 // Dicke in 2D ändern: 3D-Teil bleibt unabhängig
 await page.click("#area-2d");
-await page.fill("#meta-thickness", "20");
-await page.press("#meta-thickness", "Enter");
+await setHeight2D(page, "20");
 await page.click("#area-3d");
 P = await props();
 R.check("Dicke 20 in 2D: 3D-Teil bleibt unverändert (getrennte Bereiche)", close(P.volume, v1 - 40 * 20 * 15 + 30 * 30 * 15, 0.02), P.volume.toFixed(3));

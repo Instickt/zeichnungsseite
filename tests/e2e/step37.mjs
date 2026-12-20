@@ -1,7 +1,7 @@
 // Browser-Prüfung Schritt 37: 2D und 3D laufen getrennt. Ein 3D-Teil entsteht nur im 3D-CAD
 // (Grundskizze + Höhe), die Zeichnung des 3D-Teils kommt immer aus dem 3D-Teil und wird automatisch
 // ergänzt. Gemeinsam sind nur Blatt- und Schriftfeld-Einstellungen.
-import { launch, openApp, reporter } from "./helpers.mjs";
+import { launch, openApp, reporter, setHeight2D } from "./helpers.mjs";
 import { readFileSync, mkdirSync } from "node:fs";
 mkdirSync("test-results/exports", { recursive: true });
 const FIX = new URL("./fixtures3d/", import.meta.url).pathname;
@@ -79,8 +79,7 @@ R.check("Grundhöhe 20 → 25: Bolzen sitzt weiter oben auf (Höhe 55)", close(P
 
 // 2D ändern beeinflusst das 3D-Teil nicht
 await page.click("#area-2d");
-await page.fill("#meta-thickness", "40");
-await page.press("#meta-thickness", "Enter");
+await setHeight2D(page, "40");
 await page.click("#area-3d");
 await page.waitForFunction(() => window.__app.ws3d?.isOpen);
 P = await props();

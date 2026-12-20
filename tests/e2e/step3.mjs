@@ -1,5 +1,5 @@
 // Browser-Prüfung Schritt 3: Maßeingabe, Einheiten, fehlende Angaben
-import { launch, openApp, reporter, clickMm, dragMm, project } from "./helpers.mjs";
+import { launch, openApp, reporter, clickMm, dragMm, project, setHeight2D } from "./helpers.mjs";
 const browser = await launch();
 const R = reporter();
 const { page, errors } = await openApp(browser, { viewport: { width: 1300, height: 850 } });
@@ -74,8 +74,7 @@ R.check("Bohrung: Lage 20 / 25,4 mm ab linker unterer Ecke", hole.center.x === 2
 await page.keyboard.press("Escape");
 await page.fill("#meta-title", "Halteplatte");
 await page.fill("#meta-material", "S235JR");
-await page.fill("#meta-thickness", "5");
-await page.press("#meta-thickness", "Tab");
+await setHeight2D(page, "5");
 await page.waitForTimeout(100);
 p = await project(page);
 R.check("Teiledaten werden übernommen", p.meta.title === "Halteplatte" && p.meta.material === "S235JR" && p.meta.thickness === 5, JSON.stringify(p.meta));

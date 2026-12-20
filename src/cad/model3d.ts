@@ -159,6 +159,8 @@ export interface SketchShape {
   w: Expr; h: Expr; r: Expr;
   /** Kreis: Durchmesser */
   d: Expr;
+  /** Aus den Kanten des Bauteils übernommen („Kanten übernehmen“): Rand der Fläche, nur zum Bilden von Bereichen */
+  ref?: boolean;
 }
 /**
  * Skizze auf einer Fläche mit anschließendem Aufsetzen (Extrusion nach außen) oder Ausschneiden (nach innen).
@@ -186,6 +188,8 @@ export interface SketchFeature extends FeatureBase {
   planeRef?: string;
   /** Nur auf eigener Ebene: Richtung der Extrusion – nach außen (Normale), nach innen oder beidseitig. */
   side?: "out" | "in" | "both";
+  /** Gewählte Bereiche (Schlüssel aus regions.ts); leer = alle eigenen Elemente wie gezeichnet */
+  regions?: string[];
 }
 
 /**

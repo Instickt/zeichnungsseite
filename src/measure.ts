@@ -326,7 +326,7 @@ export function findIssues(p: Project, fmt: (mm: number) => string): Issue[] {
     if (p.shapes.some((x) => x.origin === "user")) issues.push({ level: "warning", text: "Platten-Elemente (Kontur, Bohrungen, Nuten) werden bei einer Scheibe nicht gezeichnet. Sie bleiben erhalten, wenn du zurück auf „Platte“ wechselst." });
     return issues;
   }
-  if (m.thickness === null) issues.push({ level: "missing", text: "Dicke der Platte fehlt", field: "meta-thickness" });
+  if (m.thickness === null) issues.push({ level: "missing", text: "Höhe der Platte fehlt", field: "meta-thickness" });
 
   const contours = p.shapes.filter((s): s is Contour => s.kind === "contour" && s.origin === "user");
   const outer0 = outerContour(p);

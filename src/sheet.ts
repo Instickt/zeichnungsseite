@@ -464,7 +464,7 @@ function plateViews(prim: Primitive[], p: Project, area: Area): { scale: number;
     prim.push({ t: "text", p: { x: area.x, y: area.y + area.h + 2 }, text: `Dicke t = ${fmtNum(p.meta.thickness)}`, size: TEXT_H, anchor: "start" });
   }
   if (outer && p.meta.thickness === null) {
-    prim.push({ t: "text", p: { x: area.x, y: area.y + area.h + 2 }, text: "Vorder-, Seiten- und 3D-Ansicht erscheinen, sobald die Dicke eingetragen ist.", size: 2.8, anchor: "start", color: "#b3261e" });
+    prim.push({ t: "text", p: { x: area.x, y: area.y + area.h + 2 }, text: "Vorder-, Seiten- und 3D-Ansicht erscheinen, sobald die Höhe eingetragen ist.", size: 2.8, anchor: "start", color: "#b3261e" });
   }
 
   return { scale, scaleFits };

@@ -17,7 +17,7 @@ await idle();
 const toSk = (u, v) => page.evaluate(([u, v]) => { const s = document.querySelector("#w3-skg"); const p = new DOMPoint(u, -v).matrixTransform(s.getScreenCTM()); return { x: p.x, y: p.y }; }, [u, v]);
 await page.click("#w3-sk-rect");
 { const a = await toSk(0, 0), b = await toSk(100, 60); await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(b.x, b.y, { steps: 8 }); await page.mouse.up(); await idle(); }
-await page.fill("#w3-bar-height", "20"); await page.press("#w3-bar-height", "Enter"); await idle();
+await page.fill("#w3-hp-height", "20"); await page.press("#w3-hp-height", "Enter"); await idle();
 const card = async (cmd) => page.evaluate((cmd) => { const c = document.querySelector("#w3-cmdhelp"); return !!c && c.dataset.cmd === cmd && c.querySelectorAll("svg animate, svg animateTransform").length > 0 && c.textContent.length > 60; }, cmd);
 const missing = [];
 for (const cmd of ["sketch", "hole", "pocket", "pattern", "fillet", "chamfer", "plane", "thread", "shell"]) {

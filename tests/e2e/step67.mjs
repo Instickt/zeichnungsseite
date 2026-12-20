@@ -13,7 +13,7 @@ const setField = async (sel, value) => { await page.fill(sel, value); await page
 const toScreen = (u, v) => page.evaluate(([u, v]) => { const s = document.querySelector("#w3-skg") ?? document.querySelector("#w3-sksvg"); const p = new DOMPoint(u, -v).matrixTransform(s.getScreenCTM()); return { x: p.x, y: p.y }; }, [u, v]);
 const sc = (u, v) => page.evaluate(([u, v]) => { const s = document.querySelector("#w3-skg"); const q = new DOMPoint(u, -v).matrixTransform(s.getScreenCTM()); return { x: q.x, y: q.y }; }, [u, v]);
 const drag = async (a, b) => { await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(b.x, b.y, { steps: 6 }); await page.mouse.up(); await idle(); };
-const shapes = () => page.evaluate(() => JSON.parse(JSON.stringify(window.__app.ws3d.model.features.at(-1).shapes)));
+const shapes = () => page.evaluate(() => JSON.parse(JSON.stringify(window.__app.ws3d.model.features.at(-1).shapes.filter((x) => !x.ref))));
 const num = (s) => Number(String(s).replace(",", "."));
 const editDim = async (field, value) => {
   await page.locator(`#w3-skdims .dimx[data-field=${field}]`).dblclick();
@@ -35,10 +35,12 @@ await page.evaluate(() => { const ws = window.__app.ws3d, m = ws.last.mesh; for 
 await page.waitForSelector("#w3-fp-sketch");
 await page.click("#w3-fp-sketch"); await idle();
 await page.waitForSelector("#w3-sk-refs");
-R.check("„Kanten hervorheben“ oben und an der Maus vorhanden", (await page.locator("#w3-sk-refs").count()) === 1 && (await page.locator("#w3-mini-refs").count()) === 1);
+R.check("„Kanten übernehmen“ oben und an der Maus vorhanden", (await page.locator("#w3-sk-refs").count()) === 1 && (await page.locator("#w3-mini-refs").count()) === 1);
 await page.click("#w3-sk-refs"); await idle();
 const n1 = await page.evaluate(() => Number(document.querySelector("#w3-skrefs")?.dataset.count ?? 0));
 R.check("Oberseite: die 4 Außenkanten werden als Bezugslinien gezeigt", n1 === 4, String(n1));
+R.check("„Kanten übernehmen“: danach ist „Bereich wählen“ aktiv", (await page.getAttribute("#w3-sk-region", "aria-pressed")) === "true");
+await page.click("#w3-sk-rect");
 await drag(await sc(20, 15), await sc(40, 25));
 let t = await page.evaluate(() => [...document.querySelectorAll("#w3-skdims .dimx")].map((d) => d.dataset.field + "=" + d.querySelector(".dimx-txt")?.textContent));
 R.check("Rechteck gewählt: Abstände zu den Bauteilkanten (20 und 15)", t.includes("rx=20") && t.includes("ry=15"), t.join(" | "));

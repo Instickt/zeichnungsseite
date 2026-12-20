@@ -23,7 +23,7 @@ const toSk = (u, v) => page.evaluate(([u, v]) => { const s = document.querySelec
 const drag = async (a, b) => { await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(b.x, b.y, { steps: 8 }); await page.mouse.up(); await idle(); };
 
 // ---------- Neues Teil: Grundform, Maß-Leiste, Höhe + Enter ----------
-R.check("Neues Teil: Höhe-Feld oben in der Leiste", await page.isVisible("#w3-bar-height"));
+R.check("Neues Teil: kein Höhenfeld mehr oben in der Leiste", !(await page.isVisible("#w3-bar-height")));
 await page.click("#w3-sk-rect");
 await drag(await toSk(0, 0), await toSk(100, 60));
 R.check("Gezeichnetes Rechteck: Maß-Leiste oben mit Breite 100 und Höhe 60 vorbelegt", await page.isVisible("#w3-dimbar") && (await page.inputValue("#w3-dim-w")) === "100" && (await page.inputValue("#w3-dim-h")) === "60", `${await page.inputValue("#w3-dim-w").catch(() => "-")} ${await page.inputValue("#w3-dim-h").catch(() => "-")}`);
@@ -31,9 +31,10 @@ await setField("#w3-dim-w", "120");
 let sh = await page.evaluate(() => JSON.parse(JSON.stringify(window.__app.ws3d.model.features[0].shapes[0])));
 R.check("Breite oben auf 120 geändert: Rechteck ist 120 breit, Ecke bleibt am Nullpunkt", Number(sh.w) === 120 && Math.abs(Number(sh.x) - 60) < 1e-6, JSON.stringify(sh));
 R.check("Feld zeigt danach den neuen Wert", (await page.inputValue("#w3-dim-w")) === "120");
-await page.fill("#w3-bar-height", "20");
+R.check("Nach dem Zeichnen: Fenster „Neues Teil – wie hoch?“", await page.isVisible("#w3-hpop") && (await page.textContent("#w3-hpop")).includes("wie hoch?"));
+await page.fill("#w3-hp-height", "20");
 await shot("01-neues-teil-hoehe");
-await page.press("#w3-bar-height", "Enter");
+await page.press("#w3-hp-height", "Enter");
 await idle();
 const st = await page.evaluate(() => ({ preview: !!window.__app.ws3d.preview, model: !!window.__app.editor?.project?.model3d || !!window.__app.ws3d.model, h: window.__app.ws3d.model?.features[0].height }));
 R.check("Höhe 20 + Enter: Teil ist erstellt (kein extra Knopf nötig)", !st.preview && st.h === "20" && !(await page.isVisible("#w3-create")), JSON.stringify(st));

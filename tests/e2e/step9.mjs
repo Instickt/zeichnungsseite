@@ -1,5 +1,5 @@
 // Browser-Prüfung Schritt 9: Vorderansicht, Seitenansicht und 3D-Ansicht auf dem Blatt
-import { launch, openApp, reporter } from "./helpers.mjs";
+import { launch, openApp, reporter, setHeight2D } from "./helpers.mjs";
 import { buildPlate } from "./fixtures.mjs";
 import { mkdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -10,14 +10,14 @@ const { page, errors } = await openApp(browser, { viewport: { width: 1400, heigh
 
 // 1. Ohne Dicke: keine Seitenansichten, stattdessen Hinweis
 await buildPlate(page);
-await page.fill("#meta-thickness", ""); await page.press("#meta-thickness", "Tab");
+await setHeight2D(page, "");
 await page.click("#btn-sheet");
 let txt = await page.textContent("#sheet-preview");
-R.check("Ohne Dicke: Hinweis statt erfundener Seitenansichten", txt.includes("sobald die Dicke eingetragen ist") && !txt.includes("Vorderansicht"));
+R.check("Ohne Dicke: Hinweis statt erfundener Seitenansichten", txt.includes("sobald die Höhe eingetragen ist") && !txt.includes("Vorderansicht"));
 await page.keyboard.press("Escape");
 
 // 2. Mit Dicke: alle Ansichten
-await page.fill("#meta-thickness", "5"); await page.press("#meta-thickness", "Tab");
+await setHeight2D(page, "5");
 await page.click("#btn-sheet");
 txt = await page.textContent("#sheet-preview");
 R.check("Vorschau zeigt Draufsicht, Vorderansicht und Seitenansicht", ["Draufsicht", "Vorderansicht", "Seitenansicht von links"].every((s) => txt.includes(s)));

@@ -8,13 +8,15 @@ const { page, errors } = await openApp(browser, { viewport: { width: 1400, heigh
 await buildPlate(page);
 await page.click('[data-tool="rect"]');
 await dragMm(page, [120, 0], [160, 30]);
-// neue Kontur ist gewählt: Feld „Dicke dieses Teils“
-R.check("Feld „Dicke dieses Teils“ beim angebauten Teil", await page.isVisible("#contour-thickness"));
-R.check("Platzhalter zeigt Plattendicke", (await page.getAttribute("#contour-thickness", "placeholder")).includes("5"));
-await page.fill("#contour-thickness", "8"); await page.press("#contour-thickness", "Enter");
+// angebautes Teil: Fenster „Angebautes Teil – wie hoch?“ kommt von selbst
+await page.waitForSelector("#h2d-pop");
+R.check("Fenster „Angebautes Teil – wie hoch?“ beim Anbauen", (await page.textContent("#h2d-pop")).includes("Angebautes Teil – wie hoch?"));
+R.check("Platzhalter zeigt Plattenhöhe", (await page.getAttribute("#h2d-height", "placeholder")).includes("5"));
+R.check("Keine Felder für die Höhe mehr rechts in der Leiste", !(await page.isVisible("#meta-thickness")) && !(await page.isVisible("#contour-thickness")));
+await page.fill("#h2d-height", "8"); await page.press("#h2d-height", "Enter");
 const th = await page.evaluate(() => window.__app.editor.project.shapes.filter((s) => s.kind === "contour").map((s) => s.thickness ?? null));
 R.check("Dicke 8 am Anbau gespeichert, Platte ohne eigene Dicke", JSON.stringify(th) === "[null,8]", JSON.stringify(th));
-R.check("Zeichenfläche zeigt „Dicke 8“", (await page.locator("text.contour-thick").allTextContents()).some((t) => t.includes("Dicke 8")));
+R.check("Zeichenfläche zeigt „Höhe 8“", (await page.locator("text.contour-thick").allTextContents()).some((t) => t.includes("Höhe 8")));
 await page.screenshot({ path: "test-results/step91-zeichnen.png" });
 // Rückgängig nimmt die Dicke wieder weg
 await page.click('[data-tool="select"]'); await page.keyboard.press("Escape");
@@ -26,7 +28,10 @@ const th3 = await page.evaluate(() => window.__app.editor.project.shapes.filter(
 R.check("Strg+Y stellt sie wieder her", JSON.stringify(th3) === "[null,8]", JSON.stringify(th3));
 // Außenkontur gewählt: Feld ebenfalls da (leer = wie Platte)
 await clickMm(page, 60, 0.2);
-R.check("Auch bei der Platte selbst einstellbar (leer)", await page.isVisible("#contour-thickness") && (await page.inputValue("#contour-thickness")) === "");
+R.check("Außenkontur gewählt: Schild „Höhe dieses Teils: wie Platte“", await page.isVisible("#h2d-chip-part") && (await page.textContent("#h2d-chip-part")).includes("wie Platte"));
+await page.click("#h2d-chip-part");
+R.check("Auch bei der Platte selbst einstellbar (leer)", await page.isVisible("#h2d-height") && (await page.inputValue("#h2d-height")) === "");
+await page.keyboard.press("Escape");
 await page.keyboard.press("Escape");
 await page.click("#btn-sheet");
 const txt = await page.textContent("#sheet-preview");

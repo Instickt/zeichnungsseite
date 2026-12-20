@@ -74,7 +74,7 @@ describe("Fehlende Angaben", () => {
     const texts = findIssues(emptyProject(), fmt).map((i) => i.text);
     expect(texts.some((t) => t.includes("Außenkontur"))).toBe(true);
     expect(texts).toContain("Werkstoff fehlt");
-    expect(texts).toContain("Dicke der Platte fehlt");
+    expect(texts).toContain("Höhe der Platte fehlt");
   });
 
   it("geschätzte Maße werden als fehlend gemeldet, bestätigte nicht", () => {

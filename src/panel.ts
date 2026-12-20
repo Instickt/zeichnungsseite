@@ -16,6 +16,7 @@ import { cornerAt } from "./corners";
 import { formatLength, fromMm, parseLength, type Unit } from "./units";
 import { RecentList } from "./recent";
 import { DiscPanel } from "./discPanel";
+import { HEIGHT_POP_EVENT } from "./heightPop2d";
 
 export interface PanelEnv {
   editor: Editor;
@@ -174,6 +175,8 @@ export class Panel {
   }
 
   focusField(field: string): void {
+    // Höhe wird im Fenster „Wie hoch?“ abgefragt (nicht mehr hier in der Leiste)
+    if (field === "meta-thickness") { window.dispatchEvent(new CustomEvent(HEIGHT_POP_EVENT, { detail: "plate" })); return; }
     const el = document.getElementById(field) as HTMLInputElement | null;
     el?.focus();
     el?.scrollIntoView({ block: "nearest" });
@@ -230,52 +233,17 @@ export class Panel {
       list.append(h("div", { class: "edge-item" + (confirmed ? " is-confirmed" : "") }, row, actions, err));
     }
     sec.append(list);
-    const th = this.thicknessField(c);
-    if (th) sec.append(th);
+    const pj = this.env.editor.project;
+    if (c.closed && c.origin === "user" && pj.part === "plate" && (attachedContours(pj).some((a) => a.id === c.id) || (outerContour(pj)?.id === c.id && attachedContours(pj).length))) {
+      const b = h("button", { type: "button", id: "contour-height-open", text: `Höhe dieses Teils: ${c.thickness != null ? formatLength(c.thickness, unit) : "wie Platte"} – ändern …` });
+      b.addEventListener("click", () => window.dispatchEvent(new CustomEvent(HEIGHT_POP_EVENT, { detail: c.id })));
+      sec.append(h("div", { class: "edge-actions" }, b));
+    }
     if (c.closed && c.origin === "user") sec.append(this.cornerSection(c));
     return sec;
   }
 
-  /* ---------------- eigene Dicke eines angebauten Konturteils ---------------- */
-  private thicknessField(c: Contour): HTMLElement | null {
-    const { editor } = this.env;
-    const p = editor.project;
-    if (!c.closed || c.origin !== "user" || p.part !== "plate") return null;
-    const add = attachedContours(p);
-    const isOuter = outerContour(p)?.id === c.id;
-    if (!add.some((a) => a.id === c.id) && !(isOuter && add.length)) return null;
-    const unit = this.env.getUnit();
-    const plate = p.meta.thickness;
-    const inp = h("input", { id: "contour-thickness", inputmode: "decimal", autocomplete: "off", placeholder: plate !== null ? `wie Platte: ${num(plate, unit)}` : "Dicke der Platte fehlt", "aria-describedby": "contour-thickness-err" });
-    if (c.thickness != null) inp.value = num(c.thickness, unit);
-    const err = h("div", { id: "contour-thickness-err", class: "field-error", role: "alert" });
-    const commit = () => {
-      err.textContent = "";
-      const live = editor.findItem(c.id) as Contour | undefined;
-      if (!live) return;
-      const set = (v: number | null, label: string) => editor.commit(label, (pp) => {
-        const cc = pp.shapes.find((s) => s.id === c.id) as Contour;
-        if (v === null) delete cc.thickness; else cc.thickness = v;
-      });
-      if (inp.value.trim() === "") {
-        if (live.thickness != null) set(null, "Kontur: Dicke wie Platte");
-        return;
-      }
-      const r = parseLength(inp.value, unit);
-      if (!r.ok) return void (err.textContent = r.error);
-      if (!(r.mm > 0)) return void (err.textContent = "Die Dicke muss größer als 0 sein.");
-      if (live.thickness != null && Math.abs(r.mm - live.thickness) < 1e-9) return;
-      set(r.mm, `Kontur: Dicke ${formatLength(r.mm, unit)}`);
-    };
-    inp.addEventListener("change", commit);
-    inp.addEventListener("keydown", (e) => e.key === "Enter" && commit());
-    return h("div", { class: "corner-list contour-thickness" },
-      h("h3", { class: "sub-h", text: "Dicke dieses Teils" }),
-      h("p", { class: "help", text: "Leer lassen = so dick wie die Platte. Ein anderer Wert macht dieses Teil dicker oder dünner; Zeichnung und 3D zeigen dann eine Stufe." }),
-      h("div", { class: "edge-row" }, h("label", { for: "contour-thickness", text: "Dicke" }), inp, h("span", { class: "unit", text: unit }),
-        c.thickness != null ? h("span", { class: "badge badge-ok", text: "eigene Dicke" }) : h("span", { class: "badge", text: "wie Platte" })),
-      err);
-  }
+
 
   /* ---------------- Ecken: Fase / Radius ---------------- */
   private cornerSection(c: Contour): HTMLElement {
@@ -856,7 +824,6 @@ export class Panel {
 
   private syncMeta(): void {
     const m = this.env.editor.project.meta;
-    const unit = this.env.getUnit();
     const set = (id: string, v: string) => {
       const el = document.getElementById(id) as HTMLInputElement | null;
       if (el && document.activeElement !== el) el.value = v;
@@ -865,7 +832,6 @@ export class Panel {
     set("meta-material", m.material);
     set("meta-author", m.author);
     set("meta-tolerance", m.generalTolerance);
-    set("meta-thickness", m.thickness === null ? "" : num(m.thickness, unit));
   }
 
   /* ---------------- Welle ---------------- */
@@ -1140,7 +1106,6 @@ export class Panel {
   /* ---------------- Teiledaten ---------------- */
   private metaSection(): HTMLElement {
     const { editor } = this.env;
-    const unit = this.env.getUnit();
     const m = editor.project.meta;
     const sec = h("section", { class: "panel-section" }, h("h2", { text: "Angaben zum Teil" }));
     const text = (id: string, label: string, value: string, key: "title" | "material" | "author" | "generalTolerance", hint: string) => {
@@ -1155,23 +1120,6 @@ export class Panel {
     };
     text("meta-title", "Benennung", m.title, "title", "z. B. Halteplatte");
     text("meta-material", "Werkstoff", m.material, "material", "Bezeichnung wie vom Lieferanten/Normblatt, z. B. S235JR oder EN AW-5754. Wird nicht geprüft.");
-    // Dicke
-    const tIn = h("input", { id: "meta-thickness", inputmode: "decimal", autocomplete: "off", "aria-describedby": "meta-thickness-err" });
-    if (m.thickness !== null) tIn.value = num(m.thickness, unit);
-    const tErr = h("div", { id: "meta-thickness-err", class: "field-error", role: "alert" });
-    tIn.addEventListener("change", () => {
-      if (tIn.value.trim() === "") {
-        if (editor.project.meta.thickness !== null) editor.commit("Dicke entfernen", (p) => (p.meta.thickness = null));
-        return;
-      }
-      const r = parseLength(tIn.value, unit);
-      if (!r.ok) return void (tErr.textContent = r.error);
-      if (!(r.mm > 0)) return void (tErr.textContent = "Die Dicke muss größer als 0 sein.");
-      tErr.textContent = "";
-      editor.commit(`Dicke = ${formatLength(r.mm, unit)}`, (p) => (p.meta.thickness = r.mm));
-    });
-    sec.append(h("div", { class: "field plate-only" }, h("label", { for: "meta-thickness", text: `Dicke (${unit})` }),
-      h("div", { class: "edge-row" }, tIn, h("span", { class: "unit", text: unit })), tErr));
     text("meta-tolerance", "Allgemeintoleranz", m.generalTolerance, "generalTolerance", "optional, z. B. Verweis auf die vereinbarte Toleranznorm und -klasse. Leer = „nicht angegeben“; die App schlägt nichts vor.");
     text("meta-author", "Erstellt von", m.author, "author", "optional");
     return sec;

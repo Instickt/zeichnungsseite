@@ -52,3 +52,10 @@ export async function setBrand(ctxOrPage, { name = "Muster Kälte GmbH", logo = 
     localStorage.setItem("bkbcadx-company-v1", JSON.stringify({ name, logo: logo || "", logoFormat: logo ? "PNG" : "", logoAspect: 0.4 }));
   }, [name, logo ? TEST_LOGO : ""]);
 }
+
+/** 2D: Höhe des Teils im Fenster „Wie hoch?“ eintragen (öffnet es über das Schild oben links, falls nötig). */
+export async function setHeight2D(page, v) {
+  if (!(await page.isVisible("#h2d-pop"))) await page.click("#h2d-chip");
+  await page.fill("#h2d-height", v);
+  await page.press("#h2d-height", "Enter");
+}

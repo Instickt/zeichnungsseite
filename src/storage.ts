@@ -51,8 +51,10 @@ export function parseModel3D(raw: unknown): Model3D | null {
       else if (k === "shapes" && Array.isArray(v)) out[k] = v.filter(isObj).slice(0, 200).map((q) => ({
         id: str(q.id) || newId("s"), kind: q.kind === "circle" ? "circle" : q.kind === "poly" ? "poly" : q.kind === "text" ? "text" : "rect", x: str(q.x), y: str(q.y), w: str(q.w), h: str(q.h), r: str(q.r, "0"), d: str(q.d),
         ...(q.kind === "text" ? { text: str(q.text).slice(0, 200) } : {}),
+        ...(q.ref === true ? { ref: true } : {}),
         ...(q.kind === "poly" ? { pts: (Array.isArray(q.pts) ? q.pts : []).filter(isObj).slice(0, 500).map((p) => ({ x: str(p.x), y: str(p.y) })), closed: q.closed === true, ...(Array.isArray(q.corners) ? { corners: q.corners.slice(0, 500).map((k: unknown) => (isObj(k) && (k.type === "radius" || k.type === "chamfer") ? { type: k.type as "radius" | "chamfer", size: str(k.size) } : null)) } : {}) } : {}),
       }));
+      else if (k === "regions" && Array.isArray(v)) out[k] = v.filter((x) => typeof x === "string").slice(0, 100).map((x) => (x as string).slice(0, 2000));
     }
     return out as unknown as Feature3D;
   });

@@ -320,7 +320,7 @@ export function parseDxf(text: string, title = ""): { project: Project; summary:
     const tops = closedC.filter((c, i) => !closedC.slice(0, i).some((o) => inPoly(c.points[0], o.points)));
     if (tops.length > 1) notes.push(`${tops.length} getrennte Außenkonturen gefunden – vermutlich mehrere Ansichten oder ein Rahmen. Für die Platte bitte nur die Draufsicht behalten und den Rest löschen.`);
   }
-  notes.push("Die Materialstärke steht nicht in der DXF – bitte rechts unter „Dicke“ eintragen.");
+  notes.push("Die Materialstärke steht nicht in der DXF – bitte oben links bei „Höhe“ eintragen.");
 
   const project = emptyProject();
   project.part = "plate";

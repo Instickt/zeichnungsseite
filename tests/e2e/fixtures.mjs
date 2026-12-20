@@ -1,5 +1,5 @@
 /** Baut im Browser ein vollständig bemaßtes Beispielteil auf (über die normale Oberfläche). */
-import { dragMm } from "./helpers.mjs";
+import { dragMm, setHeight2D } from "./helpers.mjs";
 export async function buildPlate(page) {
   await page.evaluate(() => { const c = window.__app.canvas; c.viewport.scale = 3.5; c.viewport.center = { x: 60, y: 30 }; c.render(); });
   await page.click('[data-tool="rect"]');
@@ -22,6 +22,5 @@ export async function buildPlate(page) {
   await page.keyboard.press("Escape");
   await page.fill("#meta-title", "Halteplatte");
   await page.fill("#meta-material", "S235JR");
-  await page.fill("#meta-thickness", "5");
-  await page.press("#meta-thickness", "Tab");
+  await setHeight2D(page, "5");
 }

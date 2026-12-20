@@ -22,3 +22,9 @@
 - Jeder Knopf oben im Menüband (z. B. Muster, Nut, Bohrung, Tasche …) zeigt beim Anklicken rechts in der Leiste
   „Schritt für Schritt“ ein bewegtes Hinweisbild (eigene SVG-Animation, GIF-artig) mit kurzer Beschreibung, wie man
   damit vorgeht. Neue Befehle bekommen das immer gleich mit – ohne Nachfrage.
+
+## Rechte Leiste nur noch für Hilfe (Wunsch des Betreibers, 20.12.2026 – für alle künftigen Themen)
+
+- Neue Eingaben (Maße, Höhe, Optionen …) kommen nicht mehr rechts in die Leiste, sondern in ein kleines Fenster an
+  der Stelle, wo man gerade arbeitet (wie „Wie hoch?“ oder das Muster-Fenster).
+- Rechts steht künftig nur noch Hilfe („Schritt für Schritt“, Hinweisbilder), ein- und ausklappbar.

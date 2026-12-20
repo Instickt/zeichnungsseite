@@ -12,6 +12,7 @@ import { fontSizeFor, missingChars } from "./textFont";
 import { cachedImport, importKey } from "./importBody";
 import { axisEndNames, parseAxis, threadProfile, threadSize } from "./threads";
 import type { Font } from "opentype.js";
+import { activeRegions, closedShapes, regionIds } from "./regions";
 import { planeFeatureLabel, planeFrame, resolveSketchPlane, sketchFrame, sketchPlaneLabel, type FaceFrame, EDGE_SET_LABEL, ExprError, evalExpr, evalParameters, resolveEdgeRef, type Feature3D, type Model3D, type SketchFeature } from "./model3d";
 
 type Box3 = [[number, number, number], [number, number, number]];
@@ -193,7 +194,10 @@ export function polySelfIntersects(p: [number, number][]): [number, number] | nu
 }
 
 function sketchSolid(f: SketchFeature, v: (e: string) => number, box: Box3, kind: "plate" | "disc" | "shaft" | "solid" | "missing", ref: { x: number; y: number }, bodyBox: Box3): Shape3D {
-  const dr = shapesDrawing(f.shapes, v);
+  if (!f.shapes.length) throw new Error("Die Skizze ist leer – Rechteck oder Kreis hinzufügen.");
+  const regions = activeRegions(f);
+  const own = f.shapes.filter((s) => !s.ref);
+  if (!regions.length && !own.length && f.shapes.length) throw new ExprError("Bereich wählen: auf die Fläche oder in ein Element klicken, das extrudiert werden soll.");
   const fr = sketchFrame(f, v(f.level || "0"), box, kind, ref);
   const [[a0, b0, c0], [a1, b1, c1]] = bodyBox;
   const span = Math.hypot(a1 - a0, b1 - b0, c1 - c0) + 2 * BIG;
@@ -216,8 +220,22 @@ function sketchSolid(f: SketchFeature, v: (e: string) => number, box: Box3, kind
     len = -(dep + BIG); shift = BIG;
   }
   const o = fr.origin.map((c, k) => c + fr.normal[k] * shift) as [number, number, number];
-  const sk = (dr as unknown as Drawing).sketchOnPlane(new Plane(o, fr.xDir, fr.normal)) as unknown as { extrude(h: number): Shape3D };
-  return sk.extrude(len);
+  const prism = (shapes: SketchFeature["shapes"]) => ((shapesDrawing(shapes, v) as unknown as Drawing).sketchOnPlane(new Plane(o, fr.xDir, fr.normal)) as unknown as { extrude(h: number): Shape3D }).extrude(len);
+  if (!regions.length) return prism(own);
+  // Bereiche exakt: Schnitt der Elemente, in denen der Bereich liegt, minus alle anderen geschlossenen Elemente
+  const closed = closedShapes(f.shapes);
+  const one = new Map<string, Shape3D>();
+  const get = (sh: SketchFeature["shapes"][number]) => { let p = one.get(sh.id); if (!p) { p = prism([sh]); one.set(sh.id, p); } return p; };
+  let out: Shape3D | null = null;
+  for (const key of regions) {
+    const ids = new Set(regionIds(key));
+    const ins = closed.filter((s) => ids.has(s.id));
+    let r: Shape3D = get(ins[0]);
+    for (const sh of ins.slice(1)) r = r.intersect(get(sh)) as Shape3D;
+    for (const sh of closed) if (!ids.has(sh.id)) r = r.cut(get(sh)) as Shape3D;
+    out = out ? (out.fuse(r) as Shape3D) : r;
+  }
+  return out!;
 }
 
 const BIG = 1; // Überstand der Werkzeugkörper (mm), damit Schnitte sauber durchgehen

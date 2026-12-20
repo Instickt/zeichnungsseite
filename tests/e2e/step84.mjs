@@ -9,7 +9,7 @@ await page.click("#area-3d"); await page.waitForFunction(() => window.__app.ws3d
 const toSk = (u, v) => page.evaluate(([u, v]) => { const s = document.querySelector("#w3-skg"); const p = new DOMPoint(u, -v).matrixTransform(s.getScreenCTM()); return { x: p.x, y: p.y }; }, [u, v]);
 await page.click("#w3-sk-rect");
 { const a = await toSk(0, 0), b = await toSk(100, 60); await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(b.x, b.y, { steps: 8 }); await page.mouse.up(); await idle(); }
-await page.fill("#w3-bar-height", "20"); await page.press("#w3-bar-height", "Enter"); await idle();
+await page.fill("#w3-hp-height", "20"); await page.press("#w3-hp-height", "Enter"); await idle();
 const st = () => page.evaluate(() => ({ m: !!window.__app.editor.project.model3d, n: window.__app.editor.project.model3d?.features.length, prev: !!window.__app.ws3d.preview, ls: Object.keys(localStorage).map((k) => k + ":" + (localStorage.getItem(k) || "").includes("model3d")) }));
 R.check("Teil erstellt", (await st()).m);
 for (const sel of ["#area-2d", "#area-3d"]) { await page.click(sel); await page.waitForTimeout(800); R.check(`Nach Reiter ${sel}: Teil noch da`, (await st()).m); }

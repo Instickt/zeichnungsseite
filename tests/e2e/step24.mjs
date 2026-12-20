@@ -38,7 +38,7 @@ await page.click("#btn-sheet-close");
 
 // Welle
 await page.click("#btn-part-shaft");
-R.check("Welle: Plattenwerkzeuge ausgeblendet", !(await page.isVisible('[data-tool="contour"]')) && !(await page.isVisible('[data-tool="langloch"]')) && !(await page.isVisible("#meta-thickness")));
+R.check("Welle: Plattenwerkzeuge ausgeblendet", !(await page.isVisible('[data-tool="contour"]')) && !(await page.isVisible('[data-tool="langloch"]')) && !(await page.isVisible("#h2d-chip")));
 R.check("Welle: erster Absatz angelegt, Werte fehlen", (await page.textContent("#panel")).includes("Absatz 1: Durchmesser fehlt") && (await page.textContent("#panel")).includes("Absatz 1: Länge fehlt"));
 const fill = async (id, v) => { await page.fill(id, v); await page.press(id, "Enter"); };
 await fill("#sh-0-d", "30"); await fill("#sh-0-l", "40"); await fill("#sh-0-cl", "1");

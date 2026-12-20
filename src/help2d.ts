@@ -71,7 +71,7 @@ export function help2dData(): string {
     ${txt(62, y + 13.5, label, 9, W)}`;
   return svgFrame(`
   ${txt(16, 18, "Fehlende Angaben", 9, "#aab2bb", 700)}
-  ${row(26, "Benennung des Teils", 0.3)}${row(50, "Werkstoff", 0.55)}${row(74, "Dicke der Platte", 0.78)}
+  ${row(26, "Benennung des Teils", 0.3)}${row(50, "Werkstoff", 0.55)}${row(74, "Höhe der Platte", 0.78)}
   <g transform="translate(178 26)">
     ${txt(0, 8, "Werkstoff", 8.5, "#aab2bb", 600)}
     <rect x="0" y="12" width="70" height="17" rx="3" fill="#1f2328" stroke="#f57c00"/>

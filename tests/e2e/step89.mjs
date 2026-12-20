@@ -23,7 +23,7 @@ const toSk = (u, v) => page.evaluate(([u, v]) => { const s = document.querySelec
 const drag = async (a, b) => { await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(b.x, b.y, { steps: 8 }); await page.mouse.up(); await idle(); };
 await page.click("#w3-sk-rect");
 await drag(await toSk(0, 0), await toSk(100, 60));
-await page.fill("#w3-bar-height", "20"); await page.press("#w3-bar-height", "Enter"); await idle();
+await page.fill("#w3-hp-height", "20"); await page.press("#w3-hp-height", "Enter"); await idle();
 const host = await page.evaluate(() => { const r = window.__app.ws3d.viewHost.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width }; });
 const scr = async (p) => { const s = await page.evaluate((p) => window.__app.ws3d.viewer.toScreen(p), p); return { x: host.x + s.x, y: host.y + s.y }; };
 const bb = await page.evaluate(() => window.__app.ws3d.last.props.bbox);
