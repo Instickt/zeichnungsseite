@@ -212,7 +212,7 @@ function setupDock(ribbon: HTMLElement): void {
   // Rückgängig / Wiederholen ganz vorn in der Leiste (immer da)
   const ut = firstEl(UNDO_IDS), rt = firstEl(REDO_IDS);
   if (ut) {
-    const grp = h("div", { class: "bkb-group m-undogroup", role: "group", "aria-label": "Zurückholen" });
+    const grp = h("div", { class: "bkb-group m-undogroup", role: "group", "aria-label": "Rückgängig" });
     const row = h("div", { class: "group" });
     const mk = (target: HTMLButtonElement, ic: string, label: string, id: string) => {
       const b = h("button", { type: "button", class: "rb", id, title: label }, icon(ic, 22), h("span", { text: label }));
@@ -221,7 +221,7 @@ function setupDock(ribbon: HTMLElement): void {
     };
     mk(ut, "undo", "Rückgängig", "m-dock-undo");
     if (rt) mk(rt, "redo", "Wiederholen", "m-dock-redo");
-    grp.append(row, h("span", { class: "bkb-label", text: "Zurückholen" }));
+    grp.append(row, h("span", { class: "bkb-label", text: "Rückgängig" }));
     bar.prepend(grp);
   }
   const chips = h("div", { class: "m-chips", role: "tablist", "aria-label": "Gruppen" });

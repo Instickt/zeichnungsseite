@@ -27,7 +27,7 @@
   automatisch im Dock. Ziele für Finger mindestens 44 px.
 - Kein Umschalten zwischen den Ansichten (Wunsch des Betreibers, 20.12.2026): Handy/Tablet bekommt immer die Touch-Ansicht,
   der PC immer die Desktop-Ansicht. `?mobil` / `?desktop` nur zum Testen.
-- Rückgängig/Wiederholen stehen in der Touch-Ansicht oben und ganz vorn in der unteren Leiste („Zurückholen“).
+- Rückgängig/Wiederholen stehen in der Touch-Ansicht oben und ganz vorn in der unteren Leiste (Gruppe „Rückgängig“).
 
 ## Hinweisbild bei jedem Befehl (Wunsch des Betreibers, 16.12.2026 – immer einhalten)
 

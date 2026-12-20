@@ -61,6 +61,42 @@ await page.click(`[data-part="${free}"] .asm-recall-row`); await idle();
 p1 = await pose();
 const box = await page.evaluate((id) => { const b = window.__asm.viewer.partBox(id); return [b.min.x, b.min.y, b.min.z]; }, free);
 R.check("Zurückholen: gerade ausgerichtet, Ecke am Nullpunkt (bzw. von Abhängigkeiten gehalten)", JSON.stringify(p1.q) === "[0,0,0,1]" && box.every((v) => Math.abs(v) < 0.01) || (await page.textContent("#toast")).includes("Abhängigkeiten"), JSON.stringify({ q: p1.q, box }));
+// Zurückholen über das Menüband (am Handy unten in der Leiste)
+await page.evaluate((id) => window.__asm.setPose(id, { p: [0, 250, 0], q: [0, 0, 0, 1] }), free);
+await idle();
+await page.click(`[data-part="${free}"]`); await idle();
+R.check("Menüband: „Zurückholen“ aktiv, wenn ein Teil gewählt ist", !(await page.isDisabled("#asm-recall")));
+await page.click("#asm-recall"); await idle();
+{
+  const p2 = await pose();
+  const bx = await page.evaluate((id) => { const b = window.__asm.viewer.partBox(id); return [b.min.x, b.min.y, b.min.z]; }, free);
+  R.check("Menüband-Knopf holt das gewählte Teil zum Nullpunkt", JSON.stringify(p2.q) === "[0,0,0,1]" && bx.every((v) => Math.abs(v) < 0.01) || (await page.textContent("#toast")).includes("Abhängigkeiten"), JSON.stringify({ p: p2.p, bx }));
+}
+// Handy: Knopf steht unten in der Leiste
+{
+  const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const m = await ctx.newPage();
+  await m.goto(new URL("baugruppe.html", BASE).href);
+  await m.waitForSelector("#asm-empty-demo", { state: "attached" });
+  await m.evaluate(() => document.getElementById("asm-empty-demo").click());
+  await m.waitForFunction(() => window.__asm?.doc.parts.length === 3, null, { timeout: 90000 });
+  await m.waitForFunction(() => !window.__asm.busy, null, { timeout: 90000 });
+  R.check("Handy: „Zurückholen“ in der unteren Leiste", await m.evaluate(() => { const x = document.getElementById("asm-recall"); return !!x && !!x.closest(".bkb-bar") && document.documentElement.classList.contains("m"); }));
+  const id2 = await m.evaluate(() => window.__asm.doc.parts.find((p) => !p.fixed).id);
+  await m.evaluate((id) => window.__asm.setPose(id, { p: [0, 250, 0], q: [0, 0, 0, 1] }), id2);
+  await m.waitForFunction(() => !window.__asm.busy);
+  await m.evaluate((id) => { const li = document.querySelector(`[data-part="${id}"]`); li.click(); }, id2);
+  await m.waitForFunction(() => !window.__asm.busy);
+  await m.evaluate(() => { const x = document.getElementById("asm-recall"); x.closest(".bkb-bar").scrollLeft = x.closest(".bkb-group").offsetLeft - 10; });
+  await m.waitForTimeout(400);
+  R.check("Handy: Knopf aktiv nach Antippen eines Teils", await m.evaluate(() => !document.getElementById("asm-recall").disabled));
+  await m.screenshot({ path: `${OUT}/handy-zurueckholen.png` });
+  await m.tap("#asm-recall");
+  await m.waitForFunction(() => !window.__asm.busy);
+  const q = await m.evaluate((id) => window.__asm.doc.parts.find((p) => p.id === id).pose.p, id2);
+  R.check("Handy: Antippen holt das Teil zurück", Math.abs(q[1] - 250) > 1, JSON.stringify(q));
+  await ctx.close();
+}
 R.check("Keine Fehler in der Konsole", errs.length === 0, errs.join(" | "));
 await b.close();
 process.exit(R.finish());

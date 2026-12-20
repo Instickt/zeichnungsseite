@@ -382,7 +382,16 @@ function qmulT(a: THREE.Quaternion, b: Q): Q {
 }
 
 /* ---------- Seitenleisten ---------- */
-function render(): void { renderTree(); renderPanel(); renderBanner(); renderPickbar(); renderStatus(); updatePivot(); }
+function render(): void { renderTree(); renderPanel(); renderBanner(); renderPickbar(); renderStatus(); updatePivot(); syncRecall(); }
+/** Menüband „Zurückholen“: nur mit ausgewähltem Teil */
+const recallBtn = document.getElementById("asm-recall") as HTMLButtonElement | null;
+recallBtn?.addEventListener("click", () => { if (selPart) recallPart(selPart); });
+function syncRecall(): void {
+  if (!recallBtn) return;
+  const on = !!(selPart && partById(selPart));
+  recallBtn.disabled = !on;
+  recallBtn.title = on ? "Zurückholen: das ausgewählte Teil zum Nullpunkt holen und gerade ausrichten" : "Zurückholen: erst ein Teil antippen, dann holt dieser Knopf es zum Nullpunkt";
+}
 /** Drehpunkt: gewähltes Bauteil, sonst Mitte der Baugruppe (beim Verschieben/Drehen eines Teils nicht nachführen) */
 function updatePivot(): void {
   if (viewer.dragMode !== "none") return;
