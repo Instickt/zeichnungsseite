@@ -1,0 +1,192 @@
+/**
+ * „Teilen“ per Link – für alle Bereiche gleich.
+ *
+ * Der Link enthält die Datei selbst (komprimiert) hinter „#teilen=“. Was hinter dem # steht, schickt der
+ * Browser nie an einen Server: Die Seite liest es nur auf dem Gerät, das den Link öffnet. Wer den Link
+ * öffnet, bekommt eine Kopie vom aktuellen Stand – kein gemeinsames Arbeiten.
+ */
+
+export const SHARE_KEY = "teilen";
+/** Längere Links schneiden Messenger und Mailprogramme oft ab → dann als Datei teilen */
+export const MAX_LINK = 60_000;
+
+interface Payload { v: 1; name: string; text: string }
+
+const toB64Url = (bytes: Uint8Array): string => {
+  let s = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+};
+const fromB64Url = (s: string): Uint8Array => {
+  const b = atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4));
+  const out = new Uint8Array(b.length);
+  for (let i = 0; i < b.length; i++) out[i] = b.charCodeAt(i);
+  return out;
+};
+async function pipe(data: Uint8Array, stream: CompressionStream | DecompressionStream): Promise<Uint8Array> {
+  const res = new Response(new Blob([data as BlobPart]).stream().pipeThrough(stream));
+  return new Uint8Array(await res.arrayBuffer());
+}
+
+/** Datei → Text für den Link (ohne Adresse). */
+export async function encodeShare(name: string, text: string): Promise<string> {
+  const json = new TextEncoder().encode(JSON.stringify({ v: 1, name, text } satisfies Payload));
+  return toB64Url(await pipe(json, new CompressionStream("deflate-raw")));
+}
+
+/** Text aus dem Link → Datei; null, wenn er beschädigt ist (z. B. abgeschnitten). */
+export async function decodeShare(code: string): Promise<{ name: string; text: string } | null> {
+  try {
+    const raw = await pipe(fromB64Url(code), new DecompressionStream("deflate-raw"));
+    const p = JSON.parse(new TextDecoder().decode(raw)) as Payload;
+    if (p?.v !== 1 || typeof p.name !== "string" || typeof p.text !== "string") return null;
+    return { name: p.name, text: p.text };
+  } catch {
+    return null;
+  }
+}
+
+/** Vollständiger Link auf diese Seite. */
+export function shareUrl(code: string, loc: { origin: string; pathname: string } = location): string {
+  return `${loc.origin}${loc.pathname}#${SHARE_KEY}=${code}`;
+}
+
+/** Teil hinter „#teilen=“ der aktuellen Adresse (oder null). */
+export function codeFromHash(hash: string): string | null {
+  const m = new RegExp(`^#${SHARE_KEY}=([A-Za-z0-9_-]+)$`).exec(hash);
+  return m ? m[1] : null;
+}
+
+
+/** Hinweisbild: Stand wandert als Link vom PC aufs Handy (eigene SVG-Animation). */
+const ANIM = `<svg class="share-anim" viewBox="0 0 460 130" aria-hidden="true">
+  <rect x="20" y="22" width="130" height="80" rx="6" fill="#232833" stroke="#6b7586" stroke-width="2"/>
+  <rect x="30" y="32" width="110" height="56" rx="3" fill="#1b2029"/>
+  <path d="M46 76 70 52l18 14 22-22 20 18" fill="none" stroke="#f2a91c" stroke-width="3"/>
+  <rect x="340" y="14" width="64" height="98" rx="10" fill="#232833" stroke="#6b7586" stroke-width="2"/>
+  <rect x="348" y="26" width="48" height="74" rx="3" fill="#1b2029"/>
+  <g opacity="0"><animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.55;0.7;0.95;1" dur="4s" repeatCount="indefinite"/>
+    <path d="M354 80 364 64l8 6 10-12 8 8" fill="none" stroke="#f2a91c" stroke-width="2.5"/>
+    <text x="372" y="94" text-anchor="middle" font-size="9" fill="#9aa6b8">Kopie</text></g>
+  <g><animateTransform attributeName="transform" type="translate" values="0 0;0 0;180 0;180 0" keyTimes="0;0.15;0.55;1" dur="4s" repeatCount="indefinite"/>
+    <animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;0.15;0.5;0.6;1" dur="4s" repeatCount="indefinite"/>
+    <rect x="150" y="48" width="44" height="26" rx="13" fill="#f2a91c"/>
+    <path d="M164 61h16M168 56l-5 5 5 5M176 56l5 5-5 5" fill="none" stroke="#1b1400" stroke-width="2.2"/></g>
+  <text x="85" y="116" text-anchor="middle" font-size="11" fill="#9aa6b8">Teilen → Link</text>
+  <text x="372" y="124" text-anchor="middle" font-size="11" fill="#9aa6b8">Link antippen</text>
+</svg>`;
+
+export interface ShareEnv {
+  /** Name des Bereichs im Satz, z. B. „die Mindmap“ */
+  what: string;
+  /** „Teilen“-Knopf */
+  button: HTMLElement;
+  /** Datei-Eingabe des Bereichs („Öffnen“) – darüber wird ein empfangener Link geöffnet wie eine Datei */
+  fileInput: HTMLInputElement;
+  /** aktuelle Arbeit als Datei */
+  getFile: () => { name: string; text: string };
+  /** eigene Arbeit vorher speichern (wie „Speichern“) */
+  save: () => void;
+  toast: (text: string, error?: boolean) => void;
+}
+
+const el = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) if (k === "text") e.textContent = v; else e.setAttribute(k, v);
+  e.append(...kids);
+  return e;
+};
+
+export function setupShare(env: ShareEnv): { open: () => Promise<void> } {
+  /* ---------- Teilen ---------- */
+  const dlg = el("dialog", { class: "share-dlg", id: "share-dlg", "aria-labelledby": "share-title" });
+  document.body.append(dlg);
+  const close = () => dlg.close();
+  dlg.addEventListener("click", (e) => { if (e.target === dlg) close(); });
+
+  async function open(): Promise<void> {
+    const f = env.getFile();
+    const code = await encodeShare(f.name, f.text);
+    const url = shareUrl(code);
+    dlg.replaceChildren();
+    dlg.append(el("h3", { id: "share-title", text: "Teilen" }));
+    const art = el("div");
+    art.innerHTML = ANIM;
+    dlg.append(art.firstElementChild!);
+    dlg.append(el("p", { class: "share-lead", text: `Wer den Link öffnet, bekommt eine Kopie vom aktuellen Stand – ihr arbeitet nicht gleichzeitig darin. Änderungen danach schickt ihr euch wieder per Link.` }));
+    const actions = el("div", { class: "share-actions" });
+    if (url.length <= MAX_LINK) {
+      const field = el("input", { id: "share-link", type: "text", readonly: "", value: url, "aria-label": "Link" });
+      field.value = url;
+      field.addEventListener("focus", () => field.select());
+      const copy = el("button", { type: "button", class: "primary", id: "share-copy", text: "Link kopieren" });
+      copy.addEventListener("click", async () => {
+        try { await navigator.clipboard.writeText(url); env.toast("Link kopiert – jetzt z. B. in WhatsApp oder eine Mail einfügen."); close(); }
+        catch { field.focus(); field.select(); env.toast("Kopieren ging nicht automatisch – der Link ist markiert, bitte mit Strg+C kopieren.", true); }
+      });
+      actions.append(copy);
+      if (typeof navigator.share === "function") {
+        const sh = el("button", { type: "button", id: "share-send", text: "Senden an …" });
+        sh.addEventListener("click", async () => { try { await navigator.share({ title: f.name, url }); close(); } catch { /* abgebrochen */ } });
+        actions.append(sh);
+      }
+      dlg.append(field);
+      dlg.append(el("p", { class: "share-note", text: `Der Link enthält ${env.what} selbst. Er geht über keinen Server dieser Seite – nur der Dienst, mit dem du ihn verschickst (z. B. WhatsApp oder Mail), bekommt ihn zu sehen.` }));
+    } else {
+      // zu groß (z. B. Grundriss-Bild oder viele Teile): als Datei verschicken
+      dlg.append(el("p", { class: "share-warn", id: "share-too-big", text: `Für einen Link ist ${env.what} zu groß (meist wegen eingefügter Bilder oder Teile). Schick den Stand stattdessen als Datei – der Empfänger öffnet sie mit „Öffnen“.` }));
+      const file = new File([f.text], f.name, { type: "application/json" });
+      if (typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) {
+        const sh = el("button", { type: "button", class: "primary", id: "share-file", text: "Als Datei senden …" });
+        sh.addEventListener("click", async () => { try { await navigator.share({ files: [file], title: f.name }); close(); } catch { /* abgebrochen */ } });
+        actions.append(sh);
+      }
+      const dl = el("button", { type: "button", id: "share-download", text: "Als Datei speichern" });
+      dl.addEventListener("click", () => { env.save(); close(); });
+      actions.append(dl);
+    }
+    const x = el("button", { type: "button", id: "share-close", text: "Schließen" });
+    x.addEventListener("click", close);
+    actions.append(x);
+    dlg.append(actions);
+    if (!dlg.open) dlg.showModal();
+  }
+  env.button.addEventListener("click", () => void open());
+
+  /* ---------- Empfangen ---------- */
+  void (async () => {
+    const code = codeFromHash(location.hash);
+    if (!code) return;
+    // Adresse gleich aufräumen: Neuladen soll nicht nochmal fragen
+    history.replaceState(null, "", location.pathname + location.search);
+    const f = await decodeShare(code);
+    if (!f) { env.toast("Der geteilte Link ist unvollständig oder beschädigt (vielleicht beim Kopieren abgeschnitten). Bitte nochmal schicken lassen.", true); return; }
+    const rd = el("dialog", { class: "share-dlg", id: "share-in", "aria-labelledby": "share-in-title" });
+    rd.append(
+      el("h3", { id: "share-in-title", text: "Geteilten Stand öffnen?" }),
+      el("p", { class: "share-lead" }, "Dir wurde eine Kopie geschickt: ", el("b", { id: "share-in-name", text: `„${f.name}“` }), "."),
+      el("p", { class: "share-warn", text: `Beim Öffnen ersetzt sie, was hier gerade offen ist. Willst du deine aktuelle Arbeit behalten, speichere sie vorher.` }),
+    );
+    const actions = el("div", { class: "share-actions" });
+    const ok = el("button", { type: "button", class: "primary", id: "share-in-open", text: "Öffnen" });
+    const keep = el("button", { type: "button", id: "share-in-save", text: "Erst meine speichern" });
+    const no = el("button", { type: "button", id: "share-in-cancel", text: "Nicht öffnen" });
+    actions.append(ok, keep, no);
+    rd.append(actions);
+    document.body.append(rd);
+    keep.addEventListener("click", () => { env.save(); keep.disabled = true; keep.textContent = "Gespeichert ✓"; });
+    no.addEventListener("click", () => { rd.close(); rd.remove(); });
+    ok.addEventListener("click", () => {
+      rd.close(); rd.remove();
+      // wie „Öffnen“ mit einer Datei – gleicher Weg, gleiche Prüfungen
+      const dt = new DataTransfer();
+      dt.items.add(new File([f.text], f.name, { type: "application/json" }));
+      env.fileInput.files = dt.files;
+      env.fileInput.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    // Startfenster beim ersten Besuch (z. B. „Womit möchtest du starten?“) tritt hinter die Rückfrage zurück
+    for (const d of document.querySelectorAll<HTMLDialogElement>("dialog[open]")) d.close();
+    rd.showModal();
+  })();
+  return { open };
+}

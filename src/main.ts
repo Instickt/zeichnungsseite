@@ -1,4 +1,5 @@
 import { setupHeightPop2D } from "./heightPop2d";
+import { setupShare } from "./share";
 import { resetHelp } from "./guide";
 import "./style.css";
 import { dims2dHooks } from "./dims2d";
@@ -507,6 +508,11 @@ function saveFile() {
   }
 }
 $("btn-save").addEventListener("click", saveFile);
+setupShare({
+  what: "die Zeichnung", button: $("btn-share"), fileInput: $<HTMLInputElement>("file-open"),
+  getFile: () => ({ name: projectFilename(editor.project), text: serializeProject(editor.project) }),
+  save: saveFile, toast: (t, e) => toast(t, e ? "error" : "info"),
+});
 const fileInput = $<HTMLInputElement>("file-open");
 $("btn-open").addEventListener("click", () => fileInput.click());
 fileInput.addEventListener("change", async () => {

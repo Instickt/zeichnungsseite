@@ -3,6 +3,7 @@
  * Ein Baum aus Themen, vier Ansichten (Mindmap, Strukturplan, Roadmap, Fischgräte).
  * Alle Daten bleiben im Browser (Autospeicher im lokalen Speicher, Dateien nur auf Wunsch).
  */
+import { setupShare } from "../share";
 import "../style.css";
 import "../bkb.css";
 import "./struktur.css";
@@ -751,6 +752,11 @@ $("sm-file").addEventListener("change", async () => {
   try { load(parse(await file.text()), `„${file.name}“ geöffnet.`); } catch (err) { toast(`Datei konnte nicht geöffnet werden: ${(err as Error).message}`, true); }
 });
 $("sm-save").addEventListener("click", save);
+setupShare({
+  what: "die Mindmap", button: $("sm-share"), fileInput: $("sm-file") as HTMLInputElement,
+  getFile: () => ({ name: fileName(doc, "mindmap.json"), text: serialize(doc) }),
+  save, toast,
+});
 $("sm-add-child").addEventListener("click", () => addChildTo(selected ?? doc.root.id));
 $("sm-add-sibling").addEventListener("click", () => selected && addSiblingTo(selected));
 $("sm-delete").addEventListener("click", deleteSelected);

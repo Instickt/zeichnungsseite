@@ -392,7 +392,6 @@ body.bkb.plan-app #pl-canvas-host #pl-hint { position: absolute; left: 10px; bot
 .pl-bld-preview .pl-opening polygon { stroke: #f2a91c !important; stroke-width: 2.5; }
 
 /* Menüband: zweizeilige Beschriftung, 3D-Ansicht grau bzw. gold */
-body.bkb .bkb-bar button.rb.rb-2line { white-space: normal; text-align: center; line-height: 1.05; }
 body.bkb .bkb-bar button#pl-3d-open[aria-disabled="true"] { opacity: 0.42; cursor: not-allowed; }
 body.bkb .bkb-bar button#pl-3d-open.pl-3d-ready { background: linear-gradient(#ffd45a, #f2a91c); border-color: #ffcf4a; color: #1b1400; font-weight: 700; box-shadow: 0 0 12px 2px rgba(255, 190, 40, 0.6); }
 body.bkb .bkb-bar button#pl-3d-open.pl-3d-ready .icon { color: #1b1400; }

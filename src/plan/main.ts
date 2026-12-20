@@ -3,6 +3,7 @@
  * Schritt 1/2: Bereiche, Projektdaten, Blätter, Hallenplan/Foto als Hintergrund,
  * Maßstab über bekanntes Maß oder Planmaßstab (PDF), Messen, Raster, Rückgängig.
  */
+import { setupShare } from "../share";
 import { resetHelp } from "../guide";
 import "../style.css";
 import "./plan.css";
@@ -2028,6 +2029,11 @@ function save(): void {
   toast("Projekt als Datei gespeichert (inklusive Pläne und Fotos).");
 }
 $("pl-save").addEventListener("click", save);
+setupShare({
+  what: "der Plan", button: $("pl-share"), fileInput: $<HTMLInputElement>("pl-file-open"),
+  getFile: () => ({ name: planFilename(editor.project), text: serializePlan({ project: editor.project, assets: editor.assets }) }),
+  save, toast: (t, e) => toast(t, e ? "error" : "info"),
+});
 const bomDialog = setupBomDialog(editor, download, () => planFilename(editor.project).replace(/\.planung\.json$/, ""));
 $("pl-bom-open").addEventListener("click", () => bomDialog.open());
 const exportDialog = setupExportDialog({

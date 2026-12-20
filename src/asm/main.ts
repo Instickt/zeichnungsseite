@@ -4,6 +4,7 @@
  * Schrauben automatisch setzen, Kollisionen prüfen, Stückliste und Export.
  * Bauteile werden nie verändert – nur Lage und Farbe.
  */
+import { setupShare } from "../share";
 import "../style.css";
 import "../bkb.css";
 import "../struktur/struktur.css";
@@ -1084,6 +1085,11 @@ $("asm-file").addEventListener("change", async () => {
   try { await loadDoc(parse(await f.text())); toast(`„${f.name}“ geöffnet.`); } catch (e) { toast((e as Error).message, true); }
 });
 $("asm-save").addEventListener("click", () => void exportAs("json"));
+setupShare({
+  what: "die Baugruppe", button: $("asm-share"), fileInput: $("asm-file") as HTMLInputElement,
+  getFile: () => ({ name: `${fileName(doc.title)}.baugruppe.json`, text: serialize(doc) }),
+  save: () => void exportAs("json"), toast,
+});
 $("asm-load").addEventListener("click", () => { ($("asm-load") as HTMLButtonElement).blur(); $("asm-step").click(); });
 $("asm-empty-load").addEventListener("click", () => $("asm-step").click());
 $("asm-empty-demo").addEventListener("click", () => void loadDemo());

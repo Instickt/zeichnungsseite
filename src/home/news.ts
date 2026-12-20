@@ -16,6 +16,16 @@ export interface NewsItem {
 export const NEWS: NewsItem[] = [
   {
     date: "2026-12-20",
+    area: "Alle Bereiche",
+    title: "Teilen per Link",
+    text: "Neuer Knopf „Teilen“ neben „Speichern“ in jedem Bereich: Er macht aus dem aktuellen Stand einen Link – zum Beispiel vom PC aufs Handy oder an einen Kollegen. Wer ihn öffnet, bekommt nach einer Rückfrage eine Kopie; der Link geht über keinen Server dieser Seite. Ist der Stand für einen Link zu groß (etwa mit Grundriss-Foto), geht er als Datei.",
+    image: "./news/teilen-link.webp",
+    imageAlt: "Fenster „Teilen“ mit Hinweisbild PC zu Handy, Erklärung und Knopf „Link kopieren“",
+    href: "./struktur.html",
+    linkText: "Ausprobieren",
+  },
+  {
+    date: "2026-12-20",
     area: "Leitungsplanung",
     title: "Gebäudeelemente und 3D-Ansicht",
     text: "Mit „Gebäudeelemente“ zeichnest du Wände (Rechteck, rund oder Kontur), Türen (Standard 90 × 220 cm, Öffnungsrichtung mit der Leertaste drehbar), Fenster und Decken. Ab der zweiten Ebene leuchtet der Knopf „3D-Ansicht“ goldgelb: Dort drehst du den Plan von allen Seiten, auch von unten, und siehst, wo Leitungen durch Wände und Decken gehen.",

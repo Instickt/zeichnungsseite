@@ -3,6 +3,7 @@
  * Alle Daten bleiben im Browser (Autospeicher im lokalen Speicher, Dateien nur
  * auf Wunsch zum Herunterladen). Es wird nichts an Server gesendet.
  */
+import { setupShare } from "../share";
 import "../style.css";
 import "./kuehllast.css";
 import "../bkb.css";
@@ -531,6 +532,11 @@ function setup(): void {
     } catch (e) {
       toast((e as Error).message, true);
     }
+  });
+  setupShare({
+    what: "die Berechnung", button: $("kl-share"), fileInput: file,
+    getFile: () => ({ name: coolingFilename(input, "kuehllast.json", todayIso()), text: serializeCooling(input, stale ? null : result) }),
+    save: () => $("kl-save").click(), toast,
   });
   $("kl-pdf").addEventListener("click", () => exportAs("pdf"));
   $("kl-html").addEventListener("click", () => exportAs("html"));
