@@ -57,6 +57,11 @@ export interface Contour extends SuggestionInfo {
   edgeStatus: ValueStatus[];
   /** Eckenbearbeitung je Eckpunkt i (nur geschlossene Kontur); fehlt/null = scharfe Ecke. */
   corners?: (Corner | null)[];
+  /**
+   * Eigene Dicke (mm) dieses Konturteils, z. B. ein angebautes Stück, das dicker ist als die Platte.
+   * Fehlt/null = Dicke der Platte. Wird nur vom Nutzer eingetragen.
+   */
+  thickness?: number | null;
 }
 
 /**

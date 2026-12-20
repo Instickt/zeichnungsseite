@@ -125,29 +125,85 @@ export function partContour(p: Project): Contour | null {
   if (!outer) return null;
   const add = attachedContours(p);
   if (!add.length) return outer;
+  const m = mergeContours([outer, ...add], outer);
+  return m && m.length === 1 ? m[0] : outer;
+}
+
+/**
+ * Vereinigt geschlossene Konturen zu Umrissen (je zusammenhängendem Stück einer). Ecken (Fase/Radius)
+ * werden von den Quellkonturen übernommen, Punkte auf gerader Linie entfallen. null = Fehler.
+ */
+function mergeContours(srcs: Contour[], ref: Contour): Contour[] | null {
+  if (srcs.length === 1) return [{ ...srcs[0] }];
   let u;
-  try { u = polygonClipping.union(polyOf(outer) as never, ...add.map(polyOf) as never[]); } catch { return outer; }
-  if (u.length !== 1) return outer;
-  let ring = (u[0][0] as [number, number][]).slice(0, -1);
-  // Punkte auf gerader Linie weglassen (Stoßstelle zweier Rechtecke)
-  let changed = true;
-  while (changed && ring.length > 3) {
-    changed = false;
-    for (let i = 0; i < ring.length; i++) {
-      const a = ring[(i - 1 + ring.length) % ring.length], b = ring[i], c = ring[(i + 1) % ring.length];
-      if (Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) < 1e-6) { ring.splice(i, 1); changed = true; break; }
-    }
-  }
-  // gleiche Drehrichtung wie die Außenkontur
-  const pts = ring.map(([x, y]) => ({ x, y }));
-  if (Math.sign(signedArea(pts)) !== Math.sign(signedArea(outer.points))) pts.reverse();
-  const srcs = [outer, ...add];
+  try { u = polygonClipping.union(polyOf(srcs[0]) as never, ...srcs.slice(1).map(polyOf) as never[]); } catch { return null; }
   const allConfirmed = srcs.every((c) => c.edgeStatus.every((st) => st === "confirmed"));
-  const corners = pts.map((q) => {
-    for (const c of srcs) { const i = c.points.findIndex((r) => Math.abs(r.x - q.x) < 1e-6 && Math.abs(r.y - q.y) < 1e-6); if (i >= 0 && c.corners?.[i]) return c.corners[i]; }
-    return null;
+  return u.map((pg) => {
+    const ring = (pg[0] as [number, number][]).slice(0, -1);
+    // Punkte auf gerader Linie weglassen (Stoßstelle zweier Rechtecke)
+    let changed = true;
+    while (changed && ring.length > 3) {
+      changed = false;
+      for (let i = 0; i < ring.length; i++) {
+        const a = ring[(i - 1 + ring.length) % ring.length], b = ring[i], c = ring[(i + 1) % ring.length];
+        if (Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) < 1e-6) { ring.splice(i, 1); changed = true; break; }
+      }
+    }
+    // gleiche Drehrichtung wie die Bezugskontur
+    const pts = ring.map(([x, y]) => ({ x, y }));
+    if (Math.sign(signedArea(pts)) !== Math.sign(signedArea(ref.points))) pts.reverse();
+    const corners = pts.map((q) => {
+      for (const c of srcs) { const i = c.points.findIndex((r) => Math.abs(r.x - q.x) < 1e-6 && Math.abs(r.y - q.y) < 1e-6); if (i >= 0 && c.corners?.[i]) return c.corners[i]; }
+      return null;
+    });
+    return { ...ref, points: pts, edgeStatus: pts.map(() => (allConfirmed ? "confirmed" : "estimated") as Contour["edgeStatus"][number]), corners };
   });
-  return { ...outer, points: pts, edgeStatus: pts.map(() => (allConfirmed ? "confirmed" : "estimated") as Contour["edgeStatus"][number]), corners };
+}
+
+/** Dicke eines Konturteils: eigene Angabe, sonst die Dicke der Platte. */
+export function contourThickness(p: Project, c: Contour): number | null {
+  return c.thickness != null && c.thickness > 0 ? c.thickness : p.meta.thickness;
+}
+
+/** Höhenstufe eines Teils mit verschieden dicken Konturen: von z0 bis z1 ist der Querschnitt `pieces`. */
+export interface ThicknessLayer { z0: number; z1: number; pieces: Contour[] }
+
+/**
+ * Stufen, wenn Außenkontur und angebaute Konturen verschieden dick sind (sonst null).
+ * Stufe k reicht von der vorigen Dicke bis zur k-ten Dicke; ihr Querschnitt sind alle Konturen,
+ * die mindestens so dick sind. Die unterste Stufe ist der ganze Umriss.
+ */
+export function thicknessLayers(p: Project): ThicknessLayer[] | null {
+  const outer = outerContour(p);
+  if (!outer || !(p.meta.thickness !== null && p.meta.thickness > 0)) return null;
+  const add = attachedContours(p);
+  if (!add.length) return null;
+  const srcs = [outer, ...add].map((c) => ({ c, h: contourThickness(p, c) as number }));
+  const levels = [...new Set(srcs.map((s) => Math.round(s.h * 1e6) / 1e6))].sort((a, b) => a - b);
+  if (levels.length < 2) return null;
+  const out: ThicknessLayer[] = [];
+  let z0 = 0;
+  for (const h of levels) {
+    const pieces = mergeContours(srcs.filter((s) => s.h >= h - 1e-9).map((s) => s.c), outer);
+    if (!pieces || !pieces.length) return null;
+    out.push({ z0, z1: h, pieces });
+    z0 = h;
+  }
+  return out;
+}
+
+/** Größte Dicke des Teils (bei Stufen die dickste Stelle). */
+export function maxThickness(p: Project): number | null {
+  const L = thicknessLayers(p);
+  return L ? L[L.length - 1].z1 : p.meta.thickness;
+}
+
+/** Dicke an einer Stelle (oberste Stufe, deren Querschnitt den Punkt enthält). */
+export function thicknessAt(layers: ThicknessLayer[] | null, t: number, q: Point): number {
+  if (!layers) return t;
+  let top = layers[0].z1;
+  for (const L of layers) if (L.pieces.some((c) => pointInPolygon(q, c.points))) top = L.z1;
+  return top;
 }
 
 /**

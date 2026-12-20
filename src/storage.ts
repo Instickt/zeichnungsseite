@@ -168,6 +168,7 @@ export function parseProject(text: string): Project {
         : [];
       const contour: Contour = { id: id(s.id, where), kind: "contour", origin, points, closed, edgeStatus: Array.from({ length: n }, (_, k) => status(es[k])), ...extra };
       if (corners.some((c) => c !== null)) contour.corners = corners;
+      if (closed && isNum(s.thickness) && s.thickness > 0) contour.thickness = s.thickness;
       return contour;
     }
     if (s.kind === "hole") {

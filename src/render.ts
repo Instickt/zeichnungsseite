@@ -74,6 +74,14 @@ export function renderProject(canvas: DrawingCanvas, editor: Editor, fmt: (mm: n
           }
         }
       }
+      if (s.closed && s.origin === "user" && s.thickness != null && editor.project.part === "plate") {
+        // eigene Dicke dieses Teils mittig anschreiben
+        const cx = s.points.reduce((a, q) => a + q.x, 0) / s.points.length, cy = s.points.reduce((a, q) => a + q.y, 0) / s.points.length;
+        const c = sp({ x: cx, y: cy });
+        const t = svgEl("text", { x: c.x, y: c.y, class: "dim-label dim-ok contour-thick", "text-anchor": "middle", "dominant-baseline": "middle" });
+        t.textContent = `Dicke ${fmt(s.thickness)}`;
+        g.append(t);
+      }
       if (s.closed && s.origin === "user") {
         // Fasen/Radien: gedachte scharfe Ecke gestrichelt, Beschriftung daneben
         const cx = s.points.reduce((a, q) => a + q.x, 0) / s.points.length, cy = s.points.reduce((a, q) => a + q.y, 0) / s.points.length;

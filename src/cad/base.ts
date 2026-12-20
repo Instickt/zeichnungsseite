@@ -3,7 +3,7 @@
  * des Grundkörpers (serialisierbar, für den Hintergrund-Thread). Fehlende Angaben werden gemeldet
  * und NICHT ergänzt: dann entsteht kein Körper bzw. das betroffene Element fehlt mit Hinweis.
  */
-import { partContour as outerContour, pointInPolygon, referencePoint, threadNominal } from "../measure";
+import { attachedContours, contourThickness, outerContour as mainContour, partContour as outerContour, pointInPolygon, referencePoint, thicknessAt, thicknessLayers, threadNominal } from "../measure";
 import { notchRect, partBox, stepRect } from "../notch";
 import { placeSegments, shaftComplete } from "../shaft";
 import { holeCenters, flatX } from "../disc";
@@ -25,6 +25,8 @@ export interface HoleSpec {
   tip?: number;
   /** von welcher Seite gebohrt wird (Scheibe/Platte: Oberseite) */
   label: string;
+  /** Platte mit Stufen: Dicke an der Bohrstelle (fehlt = Plattendicke) */
+  top?: number;
 }
 export type ProfileSeg = { k: "line"; x: number; y: number } | { k: "arc"; x: number; y: number; mx: number; my: number };
 export interface BoreSpec { side: "left" | "right"; d: number; depth: number | null; through: boolean; sinkFlat: { d: number; depth: number } | null; sinkCone: { d: number; angle: number } | null; thread: string }
@@ -32,10 +34,12 @@ export interface BoreSpec { side: "left" | "right"; d: number; depth: number | n
 export type BaseSpec =
   | {
       kind: "plate"; t: number; ref: Point;
+      /** größte Dicke, wenn angebaute Konturen dicker sind (fehlt = t) */
+      tMax?: number;
       points: Point[]; corners: ({ type: "chamfer" | "radius"; size: number } | null)[];
       holes: HoleSpec[];
-      slots: { start: Point; end: Point; width: number; depth: number | null }[];
-      cuts: { x0: number; y0: number; x1: number; y1: number; depth: number | null; label: string }[];
+      slots: { start: Point; end: Point; width: number; depth: number | null; top?: number }[];
+      cuts: { x0: number; y0: number; x1: number; y1: number; depth: number | null; label: string; top?: number }[];
       /** weitere geschlossene 2D-Konturen: innen liegend = Durchbruch, sonst zusätzlicher Körper */
       extra?: ExtraContour[];
     }
@@ -55,7 +59,7 @@ export type BaseSpec =
   | { kind: "missing" };
 
 export type CornerSpec = { type: "chamfer" | "radius"; size: number } | null;
-export interface ExtraContour { points: Point[]; corners: CornerSpec[]; mode: "add" | "cut"; label: string; separate: boolean }
+export interface ExtraContour { points: Point[]; corners: CornerSpec[]; mode: "add" | "cut"; label: string; separate: boolean; /** eigene Höhe (dickeres angebautes Teil); fehlt = Plattendicke */ h?: number }
 
 export interface BaseResult { spec: BaseSpec; missing: string[]; warnings: string[] }
 
@@ -82,17 +86,31 @@ function plateBase(p: Project): BaseResult {
   });
   const corners = cornerSpecs(oc, "");
   const extra = extraContours(p, oc, cornerSpecs, warnings);
+  // verschieden dicke Teile: Umriss in der kleinsten Dicke, dickere Teile als eigene Prismen dazu
+  const layers = thicknessLayers(p);
+  const tBase = layers ? layers[0].z1 : t;
+  if (layers) {
+    const all = p.shapes.filter((s): s is Contour => s.kind === "contour" && s.closed && s.origin === "user");
+    const own = [mainContour(p)!, ...attachedContours(p)];
+    for (const c of own) {
+      const h = contourThickness(p, c) as number;
+      if (h <= tBase + 1e-9) continue;
+      const label = `Kontur ${all.indexOf(c) + 1}`;
+      extra.unshift({ points: c.points, corners: cornerSpecs(c, `${label}, `), mode: "add", label, separate: false, h });
+    }
+  }
+  const topAt = (x: number, y: number) => (layers ? { top: thicknessAt(layers, t, { x, y }) } : {});
   const box = partBox(oc);
   const holes: HoleSpec[] = [];
   p.shapes.filter((s): s is Hole => s.kind === "hole" && s.origin === "user").forEach((h, i) => {
     if (h.depthType === "blind" && h.depth === null) { warnings.push(`Bohrung ${i + 1}: Tiefe fehlt – im 3D-Modell nicht gebohrt.`); return; }
     const cb = h.counterbore && h.counterbore.diameter && h.counterbore.depth ? { d: h.counterbore.diameter, depth: h.counterbore.depth } : null;
     if (h.counterbore && !cb) warnings.push(`Bohrung ${i + 1}: Senkung ohne vollständige Maße – nicht modelliert.`);
-    holes.push({ x: h.center.x, y: h.center.y, d: h.diameter, through: h.depthType === "through", depth: h.depth, cb, cs: null, thread: h.thread?.designation ?? "", label: `Bohrung ${i + 1}` });
+    holes.push({ x: h.center.x, y: h.center.y, d: h.diameter, through: h.depthType === "through", depth: h.depth, cb, cs: null, thread: h.thread?.designation ?? "", label: `Bohrung ${i + 1}`, ...topAt(h.center.x, h.center.y) });
   });
   const slots = p.shapes.filter((s): s is Slot => s.kind === "slot" && s.origin === "user").flatMap((s, i) => {
     if (s.depthType === "blind" && s.depth === null) { warnings.push(`Nut ${i + 1}: Tiefe fehlt – im 3D-Modell nicht ausgeschnitten.`); return []; }
-    return [{ start: s.start, end: s.end, width: s.width, depth: s.depthType === "blind" ? s.depth : null }];
+    return [{ start: s.start, end: s.end, width: s.width, depth: s.depthType === "blind" ? s.depth : null, ...topAt((s.start.x + s.end.x) / 2, (s.start.y + s.end.y) / 2) }];
   });
   const cuts: Extract<BaseSpec, { kind: "plate" }>["cuts"] = [];
   p.shapes.filter((s): s is Notch => s.kind === "notch").forEach((n, i) => {
@@ -108,7 +126,10 @@ function plateBase(p: Project): BaseResult {
     if (st.side === "bottom") c.y1 = r.y1; if (st.side === "top") c.y0 = r.y0;
     if (st.side === "left") c.x1 = r.x1; if (st.side === "right") c.x0 = r.x0;
   });
-  return { spec: { kind: "plate", t, ref: referencePoint(p), points: oc.points, corners, holes, slots, cuts, extra }, missing, warnings };
+  if (layers) for (const c of cuts) Object.assign(c, topAt((c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2));
+  const spec: BaseSpec = { kind: "plate", t: tBase, ref: referencePoint(p), points: oc.points, corners, holes, slots, cuts, extra };
+  if (layers) spec.tMax = layers[layers.length - 1].z1;
+  return { spec, missing, warnings };
 }
 
 /** Liegt Kontur a (überwiegend) innerhalb von b? */
@@ -125,8 +146,10 @@ function inside(a: Contour, b: Contour): boolean {
 function extraContours(p: Project, oc: Contour, cornerSpecs: (c: Contour, prefix: string) => CornerSpec[], warnings: string[]): ExtraContour[] {
   const all = p.shapes.filter((s): s is Contour => s.kind === "contour" && s.closed && s.origin === "user" && s.points.length >= 3);
   const out: (ExtraContour & { depth: number })[] = [];
+  // Außenkontur und angebaute Konturen stecken schon im Umriss oc
+  const merged = new Set([mainContour(p)?.id, ...attachedContours(p).map((c) => c.id)]);
   all.forEach((c, i) => {
-    if (c === oc) return;
+    if (c === oc || merged.has(c.id)) return;
     const label = `Kontur ${i + 1}`;
     const depth = all.filter((o) => o !== c && inside(c, o)).length;
     const separate = depth === 0;

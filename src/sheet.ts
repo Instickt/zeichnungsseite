@@ -11,14 +11,15 @@
  */
 import { cornerGeometry, cornerLabel, outline } from "./corners";
 import { bounds, signedArea } from "./geometry";
-import { edgeLength, holeOffset, slotOffset, isAxisAligned, partContour as outerContour, referencePoint, threadNominal } from "./measure";
+import { edgeLength, holeOffset, slotOffset, isAxisAligned, partContour as outerContour, referencePoint, thicknessAt, thicknessLayers, threadNominal } from "./measure";
 import { edgeCount, edgeEnds, type PlateStep, type Hole, type Project, type Notch, type SheetFormat, type Slot, type SheetNote, type SheetFont } from "./model";
 import { slotCalloutLines, slotOutline } from "./slot";
 import { stepCalloutLines, stepInnerLine, stepRect, type Rect, cutOutline, notchCalloutLines, notchInnerEdges, notchInnerMid, notchOffsetVec, notchRect, partBox, rectPts } from "./notch";
 import { STATUS_LABEL, drawingStatus, type DrawingStatus } from "./status";
 import type { Point } from "./viewport";
-import { edgeView, isoView } from "./views";
+import { edgeView, isoView, steppedView, type ViewLayer } from "./views";
 import { plateSection } from "./plateSection";
+import polygonClipping from "polygon-clipping";
 import { isHorizontal, isVertical, sectionLetter, symmetryMarks, viewDir } from "./refline";
 import { discIssues, discSection, discTopView, edgeText, holeCenters, holeCircleCallout, flatX, type DShape } from "./disc";
 import { sheetFrom3D, views3dStore, type Views3D } from "./cad/views3d";
@@ -199,8 +200,10 @@ function plateViews(prim: Primitive[], p: Project, area: Area): { scale: number;
   const bb = bounds(allPts) ?? { minX: 0, minY: 0, maxX: 10, maxY: 10 };
   const partW = Math.max(bb.maxX - bb.minX, 1), partH = Math.max(bb.maxY - bb.minY, 1);
 
-  // Weitere Ansichten nur mit eingetragener Dicke (wird nie geschätzt)
-  const t = p.meta.thickness;
+  // Weitere Ansichten nur mit eingetragener Dicke (wird nie geschätzt).
+  // Verschieden dicke Teile: Stufen; maßgeblich für Platz und Ansichten ist die größte Dicke.
+  const layers = outer ? thicknessLayers(p) : null;
+  const t = layers ? layers[layers.length - 1].z1 : p.meta.thickness;
   const views = outer !== null && t !== null && t > 0;
   const tt = views ? (t as number) : 0;
   const gap = views ? VIEW_GAP : 0;
@@ -209,7 +212,7 @@ function plateViews(prim: Primitive[], p: Project, area: Area): { scale: number;
   // (je verschiedener Lage eine Maßlinie, dazu eine für die Kontur)
   const uniq = (vals: number[]) => new Set(vals.map((v) => v.toFixed(3))).size;
   const dimBottom = DIM_GAP + DIM_STEP * (uniq([...holes.map((h) => h.center.x), ...slots.map((s) => s.start.x)]) + 1) + 6;
-  const dimLeft = DIM_GAP + DIM_STEP * (uniq([...holes.map((h) => h.center.y), ...slots.map((s) => s.start.y)]) + 1) + 6;
+  const dimLeft = DIM_GAP + DIM_STEP * (uniq([...holes.map((h) => h.center.y), ...slots.map((s) => s.start.y)]) + 1 + (layers ? layers.length - 1 : 0)) + 6;
   const topSpace = views ? 8 : dimBottom, rightSpace = views ? 8 : dimLeft;
   const isoBox = { x: area.x + area.w - ISO_W, y: area.y + area.h - ISO_H, w: ISO_W, h: ISO_H };
   /**
@@ -255,6 +258,8 @@ function plateViews(prim: Primitive[], p: Project, area: Area): { scale: number;
       if (!g) return;
       prim.push({ t: "line", a: T(g.t1), b: T(q), kind: "thin" }, { t: "line", a: T(g.t2), b: T(q), kind: "thin" });
     });
+    // Stufenkanten (dickere Teile) in der Draufsicht
+    for (const L of layers?.slice(1) ?? []) for (const c of L.pieces) prim.push({ t: "polygon", pts: outline(c).pts.map(T), kind: "thick" });
     dimensionContour(prim, outer, T);
     refLinesTop(prim, p, T, bounds(ol!.pts.map(T))!);
   }
@@ -276,6 +281,8 @@ function plateViews(prim: Primitive[], p: Project, area: Area): { scale: number;
   if (views && outer) {
     const th = t as number;
     const ob = bounds(outer.points)!;
+    const vLayers: ViewLayer[] | null = layers ? layers.map((L, i) => ({ z0: L.z0, z1: L.z1, pieces: i === 0 ? [{ pts: ol!.pts, smooth: ol!.smooth }] : L.pieces.map((c) => { const o = outline(c); return { pts: o.pts, smooth: o.smooth }; }) })) : null;
+    const tAt = (q: Point) => thicknessAt(layers, th, q);
     const TA = (u: number, z: number): Point => ({ x: T({ x: u, y: 0 }).x, y: mainTop - gap - z * scale });
     const TR = (u: number, z: number): Point => ({ x: mainRight + gap + z * scale, y: T({ x: 0, y: u }).y });
     // Schnittverlauf waagrecht -> ersetzt die Vorderansicht, senkrecht -> ersetzt die Seitenansicht
@@ -283,7 +290,7 @@ function plateViews(prim: Primitive[], p: Project, area: Area): { scale: number;
     const secV = (p.lines ?? []).find((l) => l.type === "section" && isVertical(l)) ?? null;
     const drawView = (axis: "x" | "y", map: (u: number, z: number) => Point, sec: typeof secH): string | null => {
       if (sec) {
-        const s = plateSection({ contour: ol!.pts, smooth: ol!.smooth, holes, slots, grooves, t: th, line: sec });
+        const s = vLayers ? layeredSection(vLayers, holes, slots, grooves, tAt, sec) : plateSection({ contour: ol!.pts, smooth: ol!.smooth, holes, slots, grooves, t: th, line: sec });
         if (s.hit && s.material.length) {
           // 1. sichtbare Kanten hinter der Schnittebene, 2. Schnittfläche deckend darüber, 3. Schraffur
           for (const [u0, z0, u1, z1] of s.visible) prim.push({ t: "line", a: map(u0, z0), b: map(u1, z1), kind: "thick" });
@@ -301,7 +308,8 @@ function plateViews(prim: Primitive[], p: Project, area: Area): { scale: number;
           return `Schnitt ${sectionLetter(p, sec)}–${sectionLetter(p, sec)}`;
         }
       }
-      prim.push(...edgeView({ contour: ol!.pts, smooth: ol!.smooth, holes, slots, grooves, t: th, axis, map }));
+      const ev = { contour: ol!.pts, smooth: ol!.smooth, holes, slots, grooves, t: th, axis, map };
+      prim.push(...(vLayers ? steppedView(ev, vLayers, tAt) : edgeView(ev)));
       return null;
     };
     const nameA = drawView("x", TA, secH);
@@ -317,10 +325,14 @@ function plateViews(prim: Primitive[], p: Project, area: Area): { scale: number;
     labelBoxes.push({ x0: a0.x - 1, y0: a0.y - 1, x1: a1.x + 1, y1: a1.y + 1 });
     const r0 = TR(ob.maxY, -2), r1 = TR(ob.minY, th + 2);
     labelBoxes.push({ x0: r0.x - 1, y0: r0.y - 1, x1: r1.x + 1, y1: r1.y + 1 });
-    // Dickenmaß links neben der Vorderansicht
-    const p1 = TA(ob.minX, 0), p2 = TA(ob.minX, th);
-    const xd = p1.x - DIM_GAP;
-    linearDim(prim, p1, p2, { x: xd, y: p1.y }, { x: xd, y: p2.y }, th, "v");
+    // Dickenmaß links neben der Vorderansicht (bei Stufen je Dicke eines, von innen nach außen)
+    const p1 = TA(ob.minX, 0);
+    (vLayers ?? [{ z0: 0, z1: th, pieces: [{ pts: ol!.pts }] }]).forEach((L, i) => {
+      const u = Math.min(...L.pieces.flatMap((pc) => pc.pts.map((q) => q.x)));
+      const p2 = TA(u, L.z1);
+      const xd = p1.x - DIM_GAP - i * DIM_STEP;
+      linearDim(prim, p1, p2, { x: xd, y: p1.y }, { x: xd, y: p2.y }, L.z1, "v");
+    });
     // Ansichtsnamen
     const label = (pt: Point, text: string) => {
       prim.push({ t: "text", p: pt, text, size: LABEL_H, anchor: "start", color: "#555555" });
@@ -332,7 +344,7 @@ function plateViews(prim: Primitive[], p: Project, area: Area): { scale: number;
     // Kleine 3D-Ansicht unten rechts über dem Schriftfeld
     const box = { ...isoBox, h: ISO_H - 5 };
     labelBoxes.push({ x0: isoBox.x, y0: isoBox.y, x1: isoBox.x + isoBox.w, y1: isoBox.y + isoBox.h });
-    prim.push(...isoView(ol!.pts, holes, th, box, ol!.smooth, slots, grooves.map((g) => rectPts(g.rect))));
+    prim.push(...isoView(ol!.pts, holes, th, box, ol!.smooth, slots, grooves.map((g) => rectPts(g.rect)), vLayers ?? undefined, tAt));
     prim.push({ t: "text", p: { x: box.x + box.w / 2, y: area.y + area.h - 1 }, text: "3D-Ansicht (nur zur Veranschaulichung, nicht bemaßt)", size: 2, anchor: "middle", color: "#555555" });
   }
   // Bereits gezeichnete Maßzahlen und Maßlinien sind ebenfalls Hindernisse
@@ -652,6 +664,54 @@ function refLinesTop(prim: Primitive[], p: Project, T: (q: Point) => Point, bb: 
 }
 
 /** Schraffur (45°, schmale Linien) innerhalb von Polygonen in Blattkoordinaten. */
+/**
+ * Schnitt durch eine Platte mit Stufen: je Stufe geschnitten und die Flächen vereint.
+ * Bohrungen zählen in jeder Stufe nur mit dem Stück, das dort liegt (von ihrer Oberseite aus).
+ */
+function layeredSection(layers: ViewLayer[], holes: Hole[], slots: Slot[], grooves: { rect: Rect; depth: number | null }[], tAt: (q: Point) => number, line: Parameters<typeof plateSection>[0]["line"]): ReturnType<typeof plateSection> {
+  const mats: [number, number][][][] = [];
+  const out: ReturnType<typeof plateSection> = { material: [], thin: [], axes: [], visible: [], uMin: Infinity, uMax: -Infinity, hit: false };
+  layers.forEach((L, i) => {
+    const bh = L.z1 - L.z0;
+    const bandHoles: Hole[] = [];
+    for (const h of holes) {
+      const T = tAt(h.center);
+      if (T < L.z1 - 1e-9) continue;
+      const D = h.depthType === "through" ? T : h.depth;
+      if (D === null) continue;
+      const lo = Math.max(T - D, L.z0);
+      if (L.z1 - lo <= 1e-9) continue;
+      const thr = h.thread ? (() => {
+        const td = h.depthType === "through" ? T : h.thread!.depth;
+        if (td === null) return null;
+        const lt = Math.max(T - td, L.z0);
+        return L.z1 - lt > 1e-9 ? { ...h.thread!, depth: L.z1 - lt } : null;
+      })() : null;
+      bandHoles.push({ ...h, depthType: lo <= L.z0 + 1e-9 ? "through" : "blind", depth: lo <= L.z0 + 1e-9 ? null : L.z1 - lo,
+        counterbore: Math.abs(T - L.z1) < 1e-9 ? h.counterbore : null, thread: thr });
+    }
+    for (const pc of L.pieces) {
+      const s = plateSection({ contour: pc.pts, smooth: pc.smooth, holes: bandHoles, slots: i === 0 ? slots : [], grooves: i === 0 ? grooves : [], t: bh, line });
+      if (!s.hit) continue;
+      out.hit = true;
+      out.uMin = Math.min(out.uMin, s.uMin); out.uMax = Math.max(out.uMax, s.uMax);
+      for (const pg of s.material) mats.push(pg.map((ring) => ring.map(([u, z]) => [u, z + L.z0] as [number, number])));
+      for (const [u0, z0, u1, z1] of s.thin) out.thin.push([u0, z0 + L.z0, u1, z1 + L.z0]);
+      for (const u of s.axes) if (!out.axes.includes(u)) out.axes.push(u);
+      for (const [u0, z0, u1, z1] of s.visible) {
+        // Trennfugen zwischen den Stufen gibt es am Teil nicht
+        const flat = Math.abs(z0 - z1) < 1e-9;
+        if (flat && ((i > 0 && Math.abs(z0) < 1e-9) || (i < layers.length - 1 && Math.abs(z0 - bh) < 1e-9))) continue;
+        out.visible.push([u0, z0 + L.z0, u1, z1 + L.z0]);
+      }
+    }
+  });
+  if (mats.length) {
+    try { out.material = polygonClipping.union(mats[0] as never, ...mats.slice(1) as never[]) as never; } catch { out.material = mats as never; }
+  }
+  return out;
+}
+
 function hatch(prim: Primitive[], rings: Point[][], spacing = 2): void {
   const ys = rings.flat();
   if (!ys.length) return;
@@ -1096,7 +1156,11 @@ function titleBlock(prim: Primitive[], p: Project, o: Point, scale: number, stat
     field(1, 1, "Gesamtlänge", L !== null ? `${fmtNum(L)} mm` : missing, L === null);
   } else if (p.part === "disc") {
     field(1, 1, "Außen-Ø / Dicke", p.disc.outerDiameter !== null && m.thickness !== null ? `Ø${fmtNum(p.disc.outerDiameter)} × ${fmtNum(m.thickness)} mm` : missing, p.disc.outerDiameter === null || m.thickness === null);
-  } else field(1, 1, "Dicke", m.thickness !== null ? `${fmtNum(m.thickness)} mm` : missing, m.thickness === null);
+  } else {
+    // Stufen: alle Dicken nennen (z. B. „5 / 8 mm“)
+    const L = p.part === "plate" ? thicknessLayers(p) : null;
+    field(1, 1, "Dicke", m.thickness !== null ? `${L ? L.map((l) => fmtNum(l.z1)).join(" / ") : fmtNum(m.thickness)} mm` : missing, m.thickness === null);
+  }
   field(2, 1, "Maßstab", scaleLabel(scale));
   field(0, 2, "Allgemeintoleranz", m.generalTolerance || "nicht angegeben", !m.generalTolerance);
   field(1, 2, "Maße", "in mm, Projektionsmethode 1");

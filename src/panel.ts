@@ -5,7 +5,7 @@
 import { guidePanel } from "./guide";
 import { STEPS_2D, step2d } from "./help2d";
 import type { Editor } from "./editor";
-import { referencePoint } from "./measure";
+import { attachedContours, outerContour, referencePoint } from "./measure";
 import { REFLINE_LABEL, type RefLine } from "./model";
 import { isVertical, sectionLetter } from "./refline";
 import { edgeLength, findIssues, holeOffset, setSlotPosition, slotOffset, holeTemplateOf, setEdgeLength, setHoleDiameter, setHolePosition, setHoleType, threadNominal, type Issue } from "./measure";
@@ -230,8 +230,51 @@ export class Panel {
       list.append(h("div", { class: "edge-item" + (confirmed ? " is-confirmed" : "") }, row, actions, err));
     }
     sec.append(list);
+    const th = this.thicknessField(c);
+    if (th) sec.append(th);
     if (c.closed && c.origin === "user") sec.append(this.cornerSection(c));
     return sec;
+  }
+
+  /* ---------------- eigene Dicke eines angebauten Konturteils ---------------- */
+  private thicknessField(c: Contour): HTMLElement | null {
+    const { editor } = this.env;
+    const p = editor.project;
+    if (!c.closed || c.origin !== "user" || p.part !== "plate") return null;
+    const add = attachedContours(p);
+    const isOuter = outerContour(p)?.id === c.id;
+    if (!add.some((a) => a.id === c.id) && !(isOuter && add.length)) return null;
+    const unit = this.env.getUnit();
+    const plate = p.meta.thickness;
+    const inp = h("input", { id: "contour-thickness", inputmode: "decimal", autocomplete: "off", placeholder: plate !== null ? `wie Platte: ${num(plate, unit)}` : "Dicke der Platte fehlt", "aria-describedby": "contour-thickness-err" });
+    if (c.thickness != null) inp.value = num(c.thickness, unit);
+    const err = h("div", { id: "contour-thickness-err", class: "field-error", role: "alert" });
+    const commit = () => {
+      err.textContent = "";
+      const live = editor.findItem(c.id) as Contour | undefined;
+      if (!live) return;
+      const set = (v: number | null, label: string) => editor.commit(label, (pp) => {
+        const cc = pp.shapes.find((s) => s.id === c.id) as Contour;
+        if (v === null) delete cc.thickness; else cc.thickness = v;
+      });
+      if (inp.value.trim() === "") {
+        if (live.thickness != null) set(null, "Kontur: Dicke wie Platte");
+        return;
+      }
+      const r = parseLength(inp.value, unit);
+      if (!r.ok) return void (err.textContent = r.error);
+      if (!(r.mm > 0)) return void (err.textContent = "Die Dicke muss größer als 0 sein.");
+      if (live.thickness != null && Math.abs(r.mm - live.thickness) < 1e-9) return;
+      set(r.mm, `Kontur: Dicke ${formatLength(r.mm, unit)}`);
+    };
+    inp.addEventListener("change", commit);
+    inp.addEventListener("keydown", (e) => e.key === "Enter" && commit());
+    return h("div", { class: "corner-list contour-thickness" },
+      h("h3", { class: "sub-h", text: "Dicke dieses Teils" }),
+      h("p", { class: "help", text: "Leer lassen = so dick wie die Platte. Ein anderer Wert macht dieses Teil dicker oder dünner; Zeichnung und 3D zeigen dann eine Stufe." }),
+      h("div", { class: "edge-row" }, h("label", { for: "contour-thickness", text: "Dicke" }), inp, h("span", { class: "unit", text: unit }),
+        c.thickness != null ? h("span", { class: "badge badge-ok", text: "eigene Dicke" }) : h("span", { class: "badge", text: "wie Platte" })),
+      err);
   }
 
   /* ---------------- Ecken: Fase / Radius ---------------- */

@@ -339,25 +339,28 @@ export function buildBase(spec: BaseSpec, f: Extract<Feature3D, { type: "base" }
   }
   if (spec.kind === "plate") {
     const t = spec.t;
-    const zBottom = f.direction === "up" ? 0 : f.direction === "down" ? -t : -t / 2;
-    const zTop = zBottom + t;
+    const tMax = spec.tMax ?? t;
+    const zBottom = f.direction === "up" ? 0 : f.direction === "down" ? -tMax : -tMax / 2;
+    const zTop = zBottom + tMax;
+    // Platte mit Stufen: Oberseite an der jeweiligen Stelle
+    const topOf = (x: { top?: number }) => zBottom + (x.top ?? t);
     let shape = prism(spec.points, spec.corners, zBottom, t, "", warnings);
     for (const x of spec.extra ?? []) {
       try {
-        if (x.mode === "add") shape = shape.fuse(prism(x.points, x.corners, zBottom, t, `${x.label}, `, warnings));
-        else shape = shape.cut(prism(x.points, x.corners, zBottom - BIG, t + 2 * BIG, `${x.label}, `, warnings));
+        if (x.mode === "add") shape = shape.fuse(prism(x.points, x.corners, zBottom, x.h ?? t, `${x.label}, `, warnings));
+        else shape = shape.cut(prism(x.points, x.corners, zBottom - BIG, tMax + 2 * BIG, `${x.label}, `, warnings));
       } catch { warnings.push(`${x.label}: ${x.mode === "add" ? "Hinzufügen" : "Durchbruch"} fehlgeschlagen.`); }
     }
     for (const c of spec.cuts) {
-      const z0 = c.depth === null ? zBottom - BIG : zTop - c.depth;
+      const z0 = c.depth === null ? zBottom - BIG : topOf(c) - c.depth;
       try { shape = shape.cut(boxTool(c.x0, c.y0, c.x1, c.y1, z0, zTop + BIG)); } catch { warnings.push(`${c.label}: Ausschnitt fehlgeschlagen.`); }
     }
     for (const s of spec.slots) {
-      const z0 = s.depth === null ? zBottom - BIG : zTop - s.depth;
+      const z0 = s.depth === null ? zBottom - BIG : topOf(s) - s.depth;
       try { shape = shape.cut(slotTool(s, z0, zTop + BIG - z0)); } catch { warnings.push("Nut: Ausschnitt fehlgeschlagen."); }
     }
     for (const h of spec.holes) {
-      try { shape = shape.cut(holeTool(h, zTop, zBottom)); } catch { warnings.push(`${h.label}: Bohrung fehlgeschlagen.`); }
+      try { shape = shape.cut(holeTool(h, topOf(h), zBottom)); } catch { warnings.push(`${h.label}: Bohrung fehlgeschlagen.`); }
     }
     return { shape, zTop, zBottom };
   }

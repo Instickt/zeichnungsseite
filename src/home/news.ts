@@ -312,15 +312,15 @@ export const NEWS: NewsItem[] = [
  */
 export interface HotfixItem { date: string; area: NewsItem["area"]; title: string; points: string[]; href: string; linkText: string }
 export const HOTFIX: HotfixItem = {
-  date: "2026-12-19",
-  area: "Leitungsplanung",
-  title: "„Was läuft mit?“ fragt jetzt alle Begleiter ab",
+  date: "2026-12-20",
+  area: "2D-Zeichnung",
+  title: "Angebaute Teile mit eigener Dicke",
   points: [
-    "Kondensatleitung: fragt nach Kältemittelleitungen, Kabelkanal und Strom",
-    "Strom- und Kommunikationsleitung: fragt nach Kältemittel, Kondensat und Kabelkanal",
-    "Kabelkanal: fragt nach dem Zeichnen, welche Leitungen darin liegen",
+    "Angebautes Teil anklicken und unter „Dicke dieses Teils“ z. B. 8 mm eintragen – leer heißt so dick wie die Platte",
+    "Die Zeichnung zeigt die Stufe in Vorder-, Seiten-, Drauf- und 3D-Ansicht, mit Dickenmaß je Stufe",
+    "Auch das 3D-Teil bekommt die richtige Dicke an jeder Stelle; Bohrungen gehen dort ganz durch",
   ],
-  href: "./planung.html",
+  href: "./zeichnen.html",
   linkText: "Ausprobieren",
 };
 

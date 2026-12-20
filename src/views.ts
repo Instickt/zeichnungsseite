@@ -9,6 +9,7 @@
  *   verdeckten Kanten (nur aus vorhandenen Angaben, nichts wird ergänzt).
  * - `isoView`: kleine isometrische 3D-Ansicht, nur zur Veranschaulichung.
  */
+import polygonClipping, { type Polygon } from "polygon-clipping";
 import { signedArea } from "./geometry";
 import { threadNominal } from "./measure";
 import type { Hole, Slot } from "./model";
@@ -98,10 +99,23 @@ export function edgeView(v: EdgeViewInput): Primitive[] {
   }
   for (const g of groups.values()) line(g.u, 0, g.u, t, g.visible ? "thick" : "hidden");
 
+  featureLines(v, line, (u) => nearestDepth(contour, axis, u), () => t, (g) => !!(g.full && (axis === "x" ? g.rect.y0 : g.rect.x0) <= wLo + EPS && (axis === "x" ? g.rect.y1 : g.rect.x1) >= wHi - EPS));
+  return prim;
+}
+
+type LineFn = (u0: number, z0: number, u1: number, z1: number, kind: "thick" | "hidden" | "center") => void;
+type Groove = NonNullable<EdgeViewInput["grooves"]>[number];
+
+/** Bohrungen, Nuten und offene Nuten in einer Ansicht; tAt = Oberseite (Dicke) an der Stelle. */
+function featureLines(v: EdgeViewInput, line: LineFn, front: (u: number) => number, tAt: (q: Point) => number, inOutline: (g: Groove) => boolean): void {
+  const { axis } = v;
+  const us = v.contour.map((q) => q[axis]);
+  const uMin = Math.min(...us), uMax = Math.max(...us);
   // Bohrungen: immer verdeckt (liegen im Inneren der Platte)
   for (const h of v.holes) {
     const u0 = h.center[axis];
     const r = h.diameter / 2;
+    const t = tAt(h.center);
     const depth = h.depthType === "through" ? t : h.depth !== null ? Math.min(h.depth, t) : null;
     const cb = h.counterbore && h.counterbore.diameter !== null && h.counterbore.depth !== null ? { R: h.counterbore.diameter / 2, d: Math.min(h.counterbore.depth, t) } : null;
     const holeTop = cb ? t - cb.d : t;
@@ -131,6 +145,7 @@ export function edgeView(v: EdgeViewInput): Primitive[] {
   // Nuten: äußere Begrenzung in Blickrichtung verdeckt, Boden bei nicht durchgehender Nut
   for (const s of v.slots ?? []) {
     const r = s.width / 2;
+    const t = tAt({ x: (s.start.x + s.end.x) / 2, y: (s.start.y + s.end.y) / 2 });
     const a = Math.min(s.start[axis], s.end[axis]) - r, b = Math.max(s.start[axis], s.end[axis]) + r;
     const depth = s.depthType === "through" ? t : s.depth !== null ? Math.min(s.depth, t) : null;
     if (depth !== null) {
@@ -145,17 +160,98 @@ export function edgeView(v: EdgeViewInput): Primitive[] {
   // offene Nuten mit Tiefe: sichtbar, wenn die Nut zum Betrachter hin offen ist
   for (const g of v.grooves ?? []) {
     if (g.depth === null) continue;
-    if (g.full && (axis === "x" ? g.rect.y0 : g.rect.x0) <= wLo + EPS && (axis === "x" ? g.rect.y1 : g.rect.x1) >= wHi - EPS) continue; // schon im Umriss
+    if (inOutline(g)) continue; // schon im Umriss
+    const t = tAt({ x: (g.rect.x0 + g.rect.x1) / 2, y: (g.rect.y0 + g.rect.y1) / 2 });
     const d = Math.min(g.depth, t);
     const a = Math.max(axis === "x" ? g.rect.x0 : g.rect.y0, uMin), b = Math.min(axis === "x" ? g.rect.x1 : g.rect.y1, uMax);
     if (b - a < EPS) continue;
     const wMin = axis === "x" ? g.rect.y0 : g.rect.x0;
-    const visible = wMin <= nearestDepth(contour, axis, (a + b) / 2) + 1e-3;
+    const visible = wMin <= front((a + b) / 2) + 1e-3;
     const kind = visible ? "thick" : "hidden";
     line(a, t, a, t - d, kind);
     line(b, t, b, t - d, kind);
     line(a, t - d, b, t - d, kind);
   }
+}
+
+/** Höhenstufe für Ansichten: Querschnitt (Umrisse mit Bogenmarken) zwischen z0 und z1. */
+export interface ViewLayer { pieces: { pts: Point[]; smooth?: boolean[] }[]; z0: number; z1: number }
+
+const ringPoly = (pts: Point[]): Polygon => [[...pts.map((q) => [q.x, q.y] as [number, number]), [pts[0].x, pts[0].y]]];
+
+/**
+ * Vorder- bzw. Seitenansicht einer Platte mit verschieden dicken Teilen (Stufen).
+ * Je Stufe die senkrechten Kanten, an jeder Stufe die Oberkanten der freien Flächen –
+ * verdeckt, wenn ein höheres Teil davor steht. Bohrungen beginnen an der Oberseite ihrer Stelle.
+ */
+export function steppedView(v: EdgeViewInput, layers: ViewLayer[], tAt: (q: Point) => number): Primitive[] {
+  const prim: Primitive[] = [];
+  const { axis, map } = v;
+  const other = axis === "x" ? "y" : "x";
+  const line: LineFn = (u0, z0, u1, z1, kind) => prim.push({ t: "line", a: map(u0, z0), b: map(u1, z1), kind });
+  const depthOf = (l: ViewLayer, u: number) => Math.min(...l.pieces.map((pc) => nearestDepth(pc.pts, axis, u)));
+  const span = (l: ViewLayer) => { const us = l.pieces.flatMap((pc) => pc.pts.map((q) => q[axis])); return [Math.min(...us), Math.max(...us)]; };
+
+  // Unterseite
+  const [b0, b1] = span(layers[0]);
+  line(b0, 0, b1, 0, "thick");
+
+  // senkrechte Kanten je Stufe
+  for (const l of layers) {
+    const groups = new Map<string, { u: number; visible: boolean }>();
+    for (const pc of l.pieces) {
+      const us = pc.pts.map((q) => q[axis]);
+      const lo = Math.min(...us), hi = Math.max(...us);
+      pc.pts.forEach((q, k) => {
+        const u = q[axis];
+        const extreme = u - lo < EPS || hi - u < EPS;
+        if (pc.smooth?.[k] && !extreme) return;
+        const front = Math.max(depthOf(l, u - 1e-4), depthOf(l, u + 1e-4));
+        const visible = q[other] <= front + 1e-3;
+        const key = u.toFixed(5);
+        const g = groups.get(key);
+        if (g) g.visible ||= visible;
+        else groups.set(key, { u, visible });
+      });
+    }
+    for (const g of groups.values()) line(g.u, l.z0, g.u, l.z1, g.visible ? "thick" : "hidden");
+  }
+
+  // Oberkanten: freie Fläche jeder Stufe = Querschnitt ohne den der nächsthöheren Stufe
+  layers.forEach((l, k) => {
+    const up = layers[k + 1];
+    let free: [number, number][][][];
+    try {
+      const mine = l.pieces.map((pc) => ringPoly(pc.pts));
+      const u = polygonClipping.union(mine[0] as never, ...mine.slice(1) as never[]);
+      free = up ? polygonClipping.difference(u as never, ...up.pieces.map((pc) => ringPoly(pc.pts)) as never[]) as never : u as never;
+    } catch { return; }
+    const edges: { a: number; b: number; wa: number; wb: number }[] = [];
+    const brk = new Set<number>();
+    for (const pg of free) for (const ring of pg) for (let i = 0; i + 1 < ring.length; i++) {
+      const A = { x: ring[i][0], y: ring[i][1] }, B = { x: ring[i + 1][0], y: ring[i + 1][1] };
+      if (Math.abs(A[axis] - B[axis]) < EPS) continue;
+      const e = A[axis] < B[axis] ? { a: A[axis], b: B[axis], wa: A[other], wb: B[other] } : { a: B[axis], b: A[axis], wa: B[other], wb: A[other] };
+      edges.push(e);
+      brk.add(+e.a.toFixed(6)); brk.add(+e.b.toFixed(6));
+    }
+    if (up) for (const pc of up.pieces) for (const q of pc.pts) brk.add(+q[axis].toFixed(6));
+    const xs = [...brk].sort((p, q) => p - q);
+    let run: { u0: number; u1: number; kind: "thick" | "hidden" } | null = null;
+    const flush = () => { if (run) line(run.u0, l.z1, run.u1, l.z1, run.kind); run = null; };
+    for (let i = 0; i + 1 < xs.length; i++) {
+      const u0 = xs[i], u1 = xs[i + 1], um = (u0 + u1) / 2;
+      const cover = edges.filter((e) => e.a <= um && e.b >= um);
+      if (!cover.length) { flush(); continue; }
+      const blocker = up ? depthOf(up, um) : Infinity;
+      const kind = cover.some((e) => e.wa + ((um - e.a) / (e.b - e.a)) * (e.wb - e.wa) <= blocker + 1e-3) ? "thick" : "hidden";
+      if (run && run.kind === kind && Math.abs(run.u1 - u0) < EPS) run.u1 = u1;
+      else { flush(); run = { u0, u1, kind }; }
+    }
+    flush();
+  });
+
+  featureLines(v, line, (u) => depthOf(layers[0], u), tAt, () => false);
   return prim;
 }
 
@@ -175,13 +271,10 @@ function iso(x: number, y: number, z: number): { sx: number; sy: number } {
 
 export const ISO_COLORS = { top: "#e8ecf1", front: "#c5ccd6", side: "#a9b3c1", hole: "#3d4652", counterbore: "#6b7684" };
 
-export function isoView(contourIn: Point[], holes: Hole[], t: number, box: IsoBox, smoothIn: boolean[] = [], slots: Slot[] = [], grooves: Point[][] = []): Primitive[] {
+export function isoView(contourIn: Point[], holes: Hole[], t: number, box: IsoBox, smoothIn: boolean[] = [], slots: Slot[] = [], grooves: Point[][] = [], layers?: ViewLayer[], tAt?: (q: Point) => number): Primitive[] {
   const prim: Primitive[] = [];
-  const ccw = signedArea(contourIn) >= 0;
-  const contour = ccw ? contourIn : [...contourIn].reverse(); // gegen den Uhrzeigersinn
-  const smoothArr = ccw ? smoothIn : [...smoothIn].reverse();
-  const smooth = (k: number) => smoothArr[k] === true;
-  const all = contour.flatMap((q) => [iso(q.x, q.y, 0), iso(q.x, q.y, t)]);
+  const L: ViewLayer[] = layers ?? [{ pieces: [{ pts: contourIn, smooth: smoothIn }], z0: 0, z1: t }];
+  const all = L.flatMap((l) => l.pieces.flatMap((pc) => pc.pts.flatMap((q) => [iso(q.x, q.y, l.z0), iso(q.x, q.y, l.z1)])));
   const minX = Math.min(...all.map((p) => p.sx)), maxX = Math.max(...all.map((p) => p.sx));
   const minY = Math.min(...all.map((p) => p.sy)), maxY = Math.max(...all.map((p) => p.sy));
   const k = 0.9 * Math.min(box.w / Math.max(maxX - minX, EPS), box.h / Math.max(maxY - minY, EPS));
@@ -190,7 +283,36 @@ export function isoView(contourIn: Point[], holes: Hole[], t: number, box: IsoBo
     const s = iso(x, y, z);
     return { x: box.x + box.w / 2 + (s.sx - mx) * k, y: box.y + box.h / 2 - (s.sy - my) * k };
   };
+  const topOf = tAt ?? (() => t);
+  const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+  // von unten nach oben: jede Stufe mit Seitenflächen und Oberseite, darauf die Elemente, die dort beginnen
+  L.forEach((l, li) => {
+    for (const pc of l.pieces) prism(prim, pc.pts, pc.smooth ?? [], l.z0, l.z1, P);
+    const here = (q: Point) => (layers ? near(topOf(q), l.z1) : true);
+    const z = l.z1;
+    const ellipse = (c: Point, r: number) =>
+      Array.from({ length: 36 }, (_, i) => {
+        const a = (i / 36) * Math.PI * 2;
+        return P(c.x + r * Math.cos(a), c.y + r * Math.sin(a), z);
+      });
+    const mid = (pts: Point[]) => ({ x: pts.reduce((s, q) => s + q.x, 0) / pts.length, y: pts.reduce((s, q) => s + q.y, 0) / pts.length });
+    for (const g of grooves) if (here(mid(g)) || (!layers && li === 0)) prim.push({ t: "polygon", pts: g.map((q) => P(q.x, q.y, z)), kind: "thin", fill: ISO_COLORS.counterbore });
+    for (const s of slots) if (here({ x: (s.start.x + s.end.x) / 2, y: (s.start.y + s.end.y) / 2 })) prim.push({ t: "polygon", pts: slotOutline(s).map((q) => P(q.x, q.y, z)), kind: "thin", fill: ISO_COLORS.hole });
+    for (const h of holes) {
+      if (!here(h.center)) continue;
+      if (h.counterbore?.diameter) prim.push({ t: "polygon", pts: ellipse(h.center, h.counterbore.diameter / 2), kind: "thin", fill: ISO_COLORS.counterbore });
+      prim.push({ t: "polygon", pts: ellipse(h.center, h.diameter / 2), kind: "thin", fill: ISO_COLORS.hole });
+    }
+  });
+  return prim;
+}
 
+/** Ein Prisma (Seitenflächen von hinten nach vorne, dann die Oberseite) in die 3D-Ansicht zeichnen. */
+function prism(prim: Primitive[], contourIn: Point[], smoothIn: boolean[], z0: number, t: number, P: (x: number, y: number, z: number) => Point): void {
+  const ccw = signedArea(contourIn) >= 0;
+  const contour = ccw ? contourIn : [...contourIn].reverse(); // gegen den Uhrzeigersinn
+  const smoothArr = ccw ? smoothIn : [...smoothIn].reverse();
+  const smooth = (k: number) => smoothArr[k] === true;
   // Sichtbare Seitenflächen (Außennormale zeigt zum Betrachter), von hinten nach vorne.
   // Aufeinanderfolgende Abschnitte eines Bogens werden zu einer Fläche zusammengefasst.
   const n = contour.length;
@@ -221,25 +343,12 @@ export function isoView(contourIn: Point[], holes: Hole[], t: number, box: IsoBo
     const dx = b.x - a.x, dy = b.y - a.y;
     faces.push({
       depth: pts.reduce((sum, q) => sum + q.x + q.y, 0) / pts.length,
-      pts: [...pts.map((q) => P(q.x, q.y, 0)), ...[...pts].reverse().map((q) => P(q.x, q.y, t))],
+      pts: [...pts.map((q) => P(q.x, q.y, z0)), ...[...pts].reverse().map((q) => P(q.x, q.y, t))],
       fill: dx >= -dy ? ISO_COLORS.front : ISO_COLORS.side,
     });
   }
   faces.sort((f1, f2) => f2.depth - f1.depth);
   for (const f of faces) prim.push({ t: "polygon", pts: f.pts, kind: "thin", fill: f.fill });
 
-  // Oberseite mit Bohrungen
   prim.push({ t: "polygon", pts: contour.map((q) => P(q.x, q.y, t)), kind: "thin", fill: ISO_COLORS.top });
-  const ellipse = (c: Point, r: number) =>
-    Array.from({ length: 36 }, (_, i) => {
-      const a = (i / 36) * Math.PI * 2;
-      return P(c.x + r * Math.cos(a), c.y + r * Math.sin(a), t);
-    });
-  for (const g of grooves) prim.push({ t: "polygon", pts: g.map((q) => P(q.x, q.y, t)), kind: "thin", fill: ISO_COLORS.counterbore });
-  for (const s of slots) prim.push({ t: "polygon", pts: slotOutline(s).map((q) => P(q.x, q.y, t)), kind: "thin", fill: ISO_COLORS.hole });
-  for (const h of holes) {
-    if (h.counterbore?.diameter) prim.push({ t: "polygon", pts: ellipse(h.center, h.counterbore.diameter / 2), kind: "thin", fill: ISO_COLORS.counterbore });
-    prim.push({ t: "polygon", pts: ellipse(h.center, h.diameter / 2), kind: "thin", fill: ISO_COLORS.hole });
-  }
-  return prim;
 }

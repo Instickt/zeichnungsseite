@@ -554,3 +554,21 @@ describe("Zwischenspeicher der Schritte", () => {
     expect(vol(r1) - vol(r2)).toBeGreaterThan(5000);
   });
 });
+
+describe("Platte mit verschieden dicken Teilen (eigene Dicke)", () => {
+  it("5 mm Platte + 8 mm angebautes Stück: Volumen und Höhe exakt, Bohrung im dicken Teil durch", () => {
+    const p = emptyProject();
+    p.meta.thickness = 5;
+    p.shapes.push(makeContour([{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 40 }, { x: 0, y: 40 }], true));
+    const add = makeContour([{ x: 100, y: 0 }, { x: 130, y: 0 }, { x: 130, y: 40 }, { x: 100, y: 40 }], true);
+    add.thickness = 8;
+    p.shapes.push(add);
+    const h = makeHole({ x: 115, y: 20 }, 6); h.depthType = "through"; p.shapes.push(h);
+    const r = run(p, emptyModel3D("extrude"));
+    expect(r.shape).toBeTruthy();
+    const v = 100 * 40 * 5 + 30 * 40 * 8 - Math.PI * 9 * 8;
+    expect(Math.abs(vol(r) - v)).toBeLessThan(0.05);
+    const bb = r.shape!.boundingBox.bounds;
+    expect(bb[1][2] - bb[0][2]).toBeCloseTo(8, 6);
+  });
+});
