@@ -62,7 +62,7 @@ async function smallLogo(dataUrl: string): Promise<string> {
 /** eigenständige HTML-Datei (öffnet sich per Doppelklick, ohne Internet) */
 export async function standaloneHtml(payload: ViewPayload, title: string): Promise<string> {
   const res = await fetch(new URL("./ansicht-standalone.js", location.href));
-  if (!res.ok) throw new Error("Die Kundenansicht als Datei gibt es nur in der veröffentlichten Seite.");
+  if (!res.ok || !/javascript/.test(res.headers.get("content-type") ?? "")) throw new Error("Die Kundenansicht als Datei gibt es nur in der veröffentlichten Seite.");
   const js = (await res.text()).replace(/<\/script/gi, "<\\/script");
   const data = JSON.stringify(payload).replace(/</g, "\\u003c");
   const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);

@@ -180,7 +180,10 @@ async function addStd(page, kind, size) {
   await c.page.screenshot({ path: `${OUT}/kunde-3-ansicht.png` });
   await c.page.click("#pl-3d-env");
   R.check("Kunde: Umgebung ausgeschaltet", (await c.page.evaluate(() => window.__ansicht.view3d.info().envOn)) === false);
-  // Datei (mit Grundriss)
+  // Datei (mit Grundriss) – die Offline-Datei gibt es nur im gebauten Stand (npm run build), nicht im Entwicklungsserver
+  const built = await a.page.request.get(new globalThis.URL("ansicht-standalone.js", BASE).href).then((r) => r.ok() && /javascript/.test(r.headers()["content-type"] ?? "")).catch(() => false);
+  if (!built) { console.log("SKIP Datei mit Grundriss (offline): nur im gebauten Stand prüfbar – mit APP_URL auf den Build starten"); await Promise.all([a.ctx.close(), c.ctx.close()]); }
+  else {
   await a.page.click("#pl-3d-close").catch(() => {});
   await a.page.setInputFiles("#pl-file-bg", "tests/e2e/assets/grundriss-eg.png");
   await a.page.waitForFunction(() => window.__plan.editor.page.background !== null);
@@ -209,6 +212,7 @@ async function addStd(page, kind, size) {
   R.check("Datei öffnet ohne Internet die 3D-Ansicht", (await o.page.evaluate(() => window.__ansicht.view3d.info().walls)) === 4);
   await o.page.screenshot({ path: `${OUT}/kunde-4-datei.png` });
   await Promise.all([a.ctx.close(), c.ctx.close(), o.ctx.close()]);
+  }
 }
 R.check("Keine Fehler in der Konsole", errors.length === 0, errors.join(" | "));
 await browser.close();
