@@ -145,12 +145,14 @@ async function addStd(page, kind, size) {
   const miniTxt = readFileSync(miniPath, "utf8");
   R.check("Mini-Datei: klein (unter 20 KB), enthält den Link", miniTxt.length < 20000 && miniTxt.includes(link.replace(/&/g, "&amp;")), String(miniTxt.length));
   const mo = await device();
+  // wie in WhatsApp: Sprünge auf eine andere Seite sind nicht möglich – nur Nachladen von Skripten
+  await mo.ctx.route("**/*", (r) => (r.request().resourceType() === "document" && !r.request().url().startsWith("file:") ? r.abort() : r.continue()));
   await mo.page.goto("file://" + (await import("node:path")).resolve(miniPath));
   await mo.page.screenshot({ path: `${OUT}/kunde-6-mini-datei.png` });
   R.check("Mini-Datei: zeigt Projekt und Knopf", (await mo.page.textContent("h1")) === "Halle 3" && await mo.page.isVisible("#go"));
-  await mo.page.waitForURL(/ansicht\.html#teilen=/, { timeout: 15000 });
   await mo.page.waitForFunction(() => window.__ansicht?.view3d.info().open && !window.__ansicht.view3d.info().busy, null, { timeout: 30000 });
-  R.check("Mini-Datei: springt von selbst in die 3D-Ansicht", (await mo.page.evaluate(() => window.__ansicht.view3d.info().walls)) === 4);
+  R.check("Mini-Datei: 3D-Ansicht startet direkt in der Datei (ohne Seitenwechsel)", (await mo.page.evaluate(() => window.__ansicht.view3d.info().walls)) === 4 && mo.page.url().startsWith("file:") && !(await mo.page.isVisible("#mini")));
+  await mo.ctx.close();
   if (await a.page.isVisible("#share-close")) await a.page.click("#share-close");
   // Kunde
   const c = await device();

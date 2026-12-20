@@ -105,11 +105,12 @@ export function buildEnvironment(box: THREE.Box3): Environment {
   const cloudMat = keep(new THREE.SpriteMaterial({ map: keep(cloudTexture()), depthWrite: false, transparent: true }));
   for (let i = 0; i < 10; i++) {
     const a = rand() * Math.PI * 2;
-    const d = R * (4 + rand() * 6);
-    const s = R * (1.6 + rand() * 1.6);
+    // weit genug weg und hoch genug, dass die Kamera auch im Hochformat (Handy) nicht in einer Wolke steht
+    const d = R * (8 + rand() * 5);
+    const s = R * (2.2 + rand() * 2);
     const sp = new THREE.Sprite(cloudMat);
     sp.scale.set(s, s / 2, 1);
-    sp.position.set(c.x + Math.cos(a) * d, c.y + Math.sin(a) * d, z0 + R * (2.2 + rand() * 1.8));
+    sp.position.set(c.x + Math.cos(a) * d, c.y + Math.sin(a) * d, z0 + R * (4 + rand() * 2.5));
     group.add(sp);
   }
 

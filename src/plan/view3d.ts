@@ -71,6 +71,7 @@ export function setupView3d(getPage: () => PlanPage, getAssets: () => Record<str
   const levelBox = h("div", { class: "pl-3d-levels", id: "pl-3d-levels" });
   const hint = h("div", { class: "pl-3d-hint", id: "pl-3d-hint" });
   hint.innerHTML = "<b>Drehen:</b> linke Maustaste oder Mausrad gedrückt ziehen (auch von unten; am Handy ein Finger) · <b>Zoomen:</b> Mausrad (zwei Finger) · <b>Verschieben:</b> rechte Maustaste" + (opts.viewer ? "" : " · <b>Esc</b> schließt");
+  if (document.documentElement.classList.contains("m")) hint.innerHTML = "<b>Ein Finger:</b> drehen · <b>Zwei Finger:</b> zoomen und verschieben";
   const legend = h("div", { class: "pl-3d-legend", id: "pl-3d-legend" });
   const labelsCb = h("input", { type: "checkbox", id: "pl-3d-labels" }) as HTMLInputElement;
   const dimsCb = h("input", { type: "checkbox", id: "pl-3d-dims" }) as HTMLInputElement;

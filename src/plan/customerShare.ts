@@ -145,8 +145,8 @@ export function setupCustomerShare(env: { editor: PlanEditor; toast: (t: string,
   async function result(payload: ViewPayload, asFile: boolean): Promise<void> {
     const fname = `${payload.project.replace(/[^\wäöüÄÖÜß -]+/g, "").trim().replace(/\s+/g, "-").slice(0, 60) || "Plan"}-3D-Ansicht`;
     let url = "";
+    const small = { ...payload, plan: typeof payload.plan === "string" ? compactPlan(JSON.parse(payload.plan)) as object : payload.plan };
     if (!asFile) {
-      const small = { ...payload, plan: typeof payload.plan === "string" ? compactPlan(JSON.parse(payload.plan)) as object : payload.plan };
       const code = await encodeShare(`${fname}.json`, JSON.stringify(small));
       url = `${new URL("./ansicht.html", location.href).href.split("#")[0]}#teilen=${code}`;
       if (url.length > MAX_LINK && payload.logo) {
@@ -163,7 +163,7 @@ export function setupCustomerShare(env: { editor: PlanEditor; toast: (t: string,
       const field = el("input", { id: "share-link", type: "text", readonly: "" });
       field.value = url;
       const mini = el("button", { type: "button", class: "primary", id: "cs-mini", text: "Als Mini-Datei senden", title: "Kleine Datei (wenige KB) statt langem Link – z. B. per WhatsApp oder Mail als Anhang. Der Kunde tippt darauf und kommt zur 3D-Ansicht." });
-      mini.addEventListener("click", async () => { if (await sendMiniFile({ url, text: { kicker: "Ihre 3D-Ansicht", title: payload.project, sub: payload.company ? `von ${payload.company} – zum Drehen und Ansehen` : "zum Drehen und Ansehen, ganz ohne Programm", button: "Jetzt ansehen", logo: payload.logo }, fileName: `${fname}.html`, toast: (t) => env.toast(t) })) close(); });
+      mini.addEventListener("click", async () => { if (await sendMiniFile({ url, text: { kicker: "Ihre 3D-Ansicht", title: payload.project, sub: payload.company ? `von ${payload.company} – zum Drehen und Ansehen` : "zum Drehen und Ansehen, ganz ohne Programm", button: "Jetzt ansehen", logo: payload.logo }, viewer: { data: JSON.stringify(small), script: new URL("./ansicht-standalone.js", location.href).href }, fileName: `${fname}.html`, toast: (t) => env.toast(t) })) close(); });
       actions.append(mini);
       const copy = el("button", { type: "button", id: "share-copy", text: "Link kopieren" });
       copy.addEventListener("click", async () => {

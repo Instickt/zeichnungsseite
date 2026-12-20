@@ -116,22 +116,45 @@ export interface MiniText {
   logo?: string;
 }
 const MINI_ART = `<svg viewBox="0 0 220 120" width="220" height="120" aria-hidden="true"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#cfe6ff"/><stop offset="1" stop-color="#eef6ff"/></linearGradient></defs><rect width="220" height="120" rx="14" fill="url(#g)"/><ellipse cx="110" cy="100" rx="92" ry="14" fill="#a5d68a"/><path d="M60 86 110 62l50 24-50 24z" fill="#8fc46f"/><path d="M60 86V56l50-24v30z" fill="#e8ecf1" stroke="#9aa6b5"/><path d="M110 62V32l50 24v30z" fill="#c9d1db" stroke="#9aa6b5"/><path d="M74 66h20M74 74h20" stroke="#1565c0" stroke-width="3" stroke-linecap="round"/><path d="M118 52l30 14" stroke="#f57c00" stroke-width="3" stroke-linecap="round"/><g fill="#5a9a46"><path d="M28 92l8-26 8 26z"/><path d="M186 94l7-22 7 22z"/></g><g><animateTransform attributeName="transform" type="rotate" values="-6 110 70;6 110 70;-6 110 70" dur="5s" repeatCount="indefinite"/><path d="M168 30a46 30 0 0 1 10 22" fill="none" stroke="#f57c00" stroke-width="2.5" stroke-linecap="round"/><path d="m174 50 4 4 3-6" fill="none" stroke="#f57c00" stroke-width="2.5" stroke-linecap="round"/></g></svg>`;
-export function miniHtml(url: string, t: MiniText): string {
+/**
+ * viewer gesetzt (Kundenansicht): Die 3D-Ansicht startet direkt in der Datei – das Programm wird von der
+ * Webseite nachgeladen, der Plan steckt in der Datei. Kein Sprung auf eine andere Adresse nötig
+ * (WhatsApp & Co. öffnen Anhänge in einem eigenen Fenster, das keine Links aufruft).
+ */
+export function miniHtml(url: string, t: MiniText, viewer?: { data: string; script: string }): string {
   const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
   const logo = t.logo && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(t.logo) ? `<img class="logo" src="${t.logo}" alt="">` : "";
-  return `<!doctype html>
+  const css = `body.mini{margin:0;min-height:100vh;display:grid;place-items:center;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:linear-gradient(180deg,#f4f8fc,#e6eef7);color:#1f2933;text-align:center}#mini{margin:1rem;padding:1.6rem 1.4rem 1.3rem;max-width:26rem;background:#fff;border-radius:20px;box-shadow:0 10px 40px rgba(30,60,100,.12)}#mini .logo{max-width:150px;max-height:56px;display:block;margin:0 auto .8rem}#mini svg{max-width:100%;height:auto;margin:.2rem 0 .8rem}#mini .k{font-size:.85rem;letter-spacing:.06em;text-transform:uppercase;color:#f57c00;font-weight:700}#mini h1{font-size:1.6rem;margin:.25rem 0 .3rem}#mini p{color:#5b6775;margin:.2rem 0 1.3rem}#mini .go{display:inline-block;padding:.95rem 2rem;border:0;border-radius:999px;background:linear-gradient(135deg,#ffb74d,#f57c00);color:#1d1f23;font:700 1.1rem system-ui,sans-serif;text-decoration:none;box-shadow:0 4px 14px rgba(245,124,0,.35);cursor:pointer}#mini small{display:block;margin-top:1.2rem;color:#8a95a3;font-size:.75rem}#mini .alt{margin-top:1rem;font-size:.8rem;color:#6b7480}#mini .alt a{color:#1565c0}#mini textarea{width:100%;height:3.2rem;font-size:.7rem;margin-top:.4rem;border:1px solid #cfd6de;border-radius:8px}#mini .wait{display:none;color:#5b6775;margin-top:1rem}`;
+  const head = `<!doctype html>
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
-<title>${esc(t.kicker)}: ${esc(t.title)}</title>
-<style>body{margin:0;min-height:100vh;display:grid;place-items:center;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:linear-gradient(180deg,#f4f8fc,#e6eef7);color:#1f2933;text-align:center}main{margin:1rem;padding:1.6rem 1.4rem 1.3rem;max-width:26rem;background:#fff;border-radius:20px;box-shadow:0 10px 40px rgba(30,60,100,.12)}.logo{max-width:150px;max-height:56px;display:block;margin:0 auto .8rem}svg{max-width:100%;height:auto;margin:.2rem 0 .8rem}.k{font-size:.85rem;letter-spacing:.06em;text-transform:uppercase;color:#f57c00;font-weight:700}h1{font-size:1.6rem;margin:.25rem 0 .3rem}p{color:#5b6775;margin:.2rem 0 1.3rem}a.go{display:inline-block;padding:.95rem 2rem;border-radius:999px;background:linear-gradient(135deg,#ffb74d,#f57c00);color:#1d1f23;font-weight:700;font-size:1.1rem;text-decoration:none;box-shadow:0 4px 14px rgba(245,124,0,.35)}small{display:block;margin-top:1.2rem;color:#8a95a3;font-size:.75rem}</style></head>
-<body><main>${logo}${MINI_ART}<div class="k">${esc(t.kicker)}</div><h1>${esc(t.title)}</h1><p>${esc(t.sub)}</p>
-<a class="go" id="go" href="${esc(url)}">${esc(t.button)}</a><small>erstellt mit bkbCAD X</small></main>
+<title>${esc(t.kicker)}: ${esc(t.title)}</title><style>${css}</style></head>
+<body class="mini"><main id="mini">${logo}${MINI_ART}<div class="k">${esc(t.kicker)}</div><h1>${esc(t.title)}</h1><p>${esc(t.sub)}</p>`;
+  if (viewer) {
+    const data = viewer.data.replace(/</g, "\\u003c");
+    return `${head}
+<button type="button" class="go" id="go">${esc(t.button)}</button><div class="wait" id="wait">3D-Ansicht wird geladen …</div>
+<div class="alt" id="alt" hidden>Die Ansicht braucht eine Internetverbindung. <a href="${esc(url)}">Im Browser öffnen</a></div><small>erstellt mit bkbCAD X</small></main>
+<script type="application/json" id="ansicht-data">${data}</script>
+<script>(function(){var started=false;function go(){if(started)return;started=true;document.getElementById("go").style.display="none";document.getElementById("wait").style.display="block";
+var s=document.createElement("script");s.src=${JSON.stringify(viewer.script).replace(/</g, "\\u003c")};
+s.onload=function(){var m=document.getElementById("mini");if(m)m.remove();document.body.classList.remove("mini");};
+s.onerror=function(){started=false;document.getElementById("wait").style.display="none";document.getElementById("go").style.display="";document.getElementById("alt").hidden=false;};
+try{if(matchMedia("(max-width: 900px), (pointer: coarse) and (max-width: 1400px)").matches)document.documentElement.classList.add("m");}catch(e){}
+document.body.append(s);}
+document.getElementById("go").addEventListener("click",go);setTimeout(go,1500);})();</script></body></html>
+`;
+  }
+  return `${head}
+<a class="go" id="go" href="${esc(url)}">${esc(t.button)}</a>
+<div class="alt">Öffnet sich nichts (z. B. in WhatsApp)? Oben rechts über ⋮ „Im Browser öffnen“ wählen – oder diesen Link kopieren und im Browser einfügen:<textarea readonly onclick="this.select()">${esc(url)}</textarea></div>
+<small>erstellt mit bkbCAD X</small></main>
 <script>setTimeout(function(){location.href=document.getElementById("go").href},1500)</script></body></html>
 `;
 }
 
 /** Mini-Datei verschicken (Teilen-Menü am Handy) oder speichern. true = erledigt. */
-export async function sendMiniFile(o: { url: string; text: MiniText; fileName: string; toast: (t: string) => void }): Promise<boolean> {
-  const file = new File([miniHtml(o.url, o.text)], o.fileName, { type: "text/html" });
+export async function sendMiniFile(o: { url: string; text: MiniText; viewer?: { data: string; script: string }; fileName: string; toast: (t: string) => void }): Promise<boolean> {
+  const file = new File([miniHtml(o.url, o.text, o.viewer)], o.fileName, { type: "text/html" });
   try {
     if (typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: o.text.title }); return true; }
   } catch (e) { if ((e as Error).name === "AbortError") return false; }
