@@ -354,3 +354,4 @@ body.bkb.plan-app #pl-canvas-host #pl-hint { position: absolute; left: 10px; bot
 .eu-check td:first-child { box-shadow: inset 3px 0 0 #f0b428; }
 .eu-win strong { color: #3fb950; } .eu-loss strong { color: #ff7b72; }
 .eu-privacy { margin-top: 0.8rem; font-size: 0.8rem; }
+.eu-docdate { display: block; font-size: 0.72rem; margin-top: 0.15rem; }

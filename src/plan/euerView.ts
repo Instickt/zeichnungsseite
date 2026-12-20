@@ -117,6 +117,7 @@ export function setupEuerDialog(env: Env): { open: () => void; dialog: HTMLDialo
     };
     const paid = inp("paid", e.paid, (v) => set((x) => { x.paid = v; }, true), { type: "date", "aria-label": "Zahlungsdatum" });
     const paidCell = h("td", {}, paid);
+    if (e.docDate) paidCell.append(h("small", { class: "help eu-docdate", text: `Rechnung vom ${e.docDate.split("-").reverse().join(".")}` }));
     if (!e.paid && e.docDate) {
       const b = h("button", { type: "button", class: "sl-mini", id: id("paid-doc"), text: "= Belegdatum", title: `Zahlungsdatum = Belegdatum ${e.docDate.split("-").reverse().join(".")} (nur wenn am selben Tag bezahlt)` });
       b.addEventListener("click", () => set((x) => { x.paid = x.docDate; }, true));
@@ -173,7 +174,7 @@ export function setupEuerDialog(env: Env): { open: () => void; dialog: HTMLDialo
     const shown = data.entries.map((e, i) => ({ e, i })).filter(({ e }) => !e.paid || e.paid.startsWith(`${data.year}-`))
       .sort((a, b) => (a.e.paid || "9999").localeCompare(b.e.paid || "9999"));
     const table = h("table", { class: "sl-pos eu-table" },
-      h("thead", {}, h("tr", {}, ...["", "Bezahlt am", "Beleg", "Kunde/Lieferant · Text", small() ? "Betrag" : "Netto", "USt", "Kategorie", "Brutto", ""].map((t) => h("th", { text: t })))));
+      h("thead", {}, h("tr", {}, ...["", "Zahlungsdatum", "Beleg", "Kunde/Lieferant · Text", small() ? "Betrag" : "Netto", "USt", "Kategorie", "Brutto", ""].map((t) => h("th", { text: t })))));
     const tb = h("tbody");
     for (const { e, i } of shown) tb.append(row(e, i));
     table.append(tb);

@@ -392,7 +392,7 @@ export function euerPdf(data: EuerData, c: Company, today: string, strict = true
     if (y > bottom - 25) newPage();
     doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(...acc);
     doc.text(title, L, y); y += 5;
-    const cols = [{ t: "Bezahlt", w: 19 }, { t: "Beleg", w: 25 }, { t: "Kunde / Lieferant · Text", w: 0 }, { t: "Netto", w: 22, r: true }, { t: "USt", w: 18, r: true }, { t: "Brutto", w: 22, r: true }];
+    const cols = [{ t: "Zahlung", w: 19 }, { t: "Beleg", w: 25 }, { t: "Kunde / Lieferant · Text", w: 0 }, { t: "Netto", w: 22, r: true }, { t: "USt", w: 18, r: true }, { t: "Brutto", w: 22, r: true }];
     cols[2].w = R - L - cols.reduce((s, x) => s + x.w, 0);
     const head = () => {
       doc.setFillColor(...soft); doc.rect(L, y - 3.8, R - L, 5.6, "F");
