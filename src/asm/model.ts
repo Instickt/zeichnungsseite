@@ -97,3 +97,57 @@ export function parse(text: string): AsmDoc {
 export function fileName(title: string): string {
   return (title.trim() || "Baugruppe").replace(/[\\/:*?"<>|]+/g, "_").slice(0, 80);
 }
+
+/* ---------- Zusammenführen (geteilter Link) ---------- */
+export interface AsmMerge {
+  doc: AsmDoc;
+  /** neu hinzugekommene Teile */
+  added: string[];
+  /** Teile, die es schon gab (gleiche Baugruppe) – Lage aus dem Link übernommen */
+  updated: string[];
+  /** gleiche Baugruppe (mindestens ein Teil gleich) → nicht verschieben, Koordinaten passen schon */
+  same: boolean;
+}
+
+/**
+ * Geteilte Baugruppe in die eigene übernehmen. Gleiche Teile (gleiche Kennung, also dieselbe Baugruppe
+ * hin und her geschickt) werden nicht doppelt angelegt, nur ihre Lage übernommen. Neue Teile kommen mit
+ * ihren Dateien und Abhängigkeiten dazu; doppelte Kennungen und Namen werden umbenannt.
+ */
+export function mergeAsm(mine: AsmDoc, theirs: AsmDoc): AsmMerge {
+  const doc: AsmDoc = JSON.parse(JSON.stringify(mine));
+  const mineIds = new Set(doc.parts.map((p) => p.id));
+  const same = theirs.parts.some((p) => mineIds.has(p.id));
+  // Dateien: gleicher Inhalt → wiederverwenden, sonst eigener Schlüssel
+  const fileMap = new Map<string, string>();
+  for (const [k, f] of Object.entries(theirs.files)) {
+    const hit = Object.entries(doc.files).find(([, g]) => g.text === f.text);
+    if (hit) { fileMap.set(k, hit[0]); continue; }
+    const nk = k in doc.files ? uid("file:") : k;
+    doc.files[nk] = { name: f.name, text: f.text };
+    fileMap.set(k, nk);
+  }
+  const mapGeom = (g: string) => { const [base, rest] = g.split("#"); const nb = fileMap.get(base); return nb ? (rest !== undefined ? `${nb}#${rest}` : nb) : g; };
+  const names = new Set(doc.parts.map((p) => p.name));
+  const uniq = (n: string) => { if (!names.has(n)) { names.add(n); return n; } let i = 2; while (names.has(`${n} (${i})`)) i++; names.add(`${n} (${i})`); return `${n} (${i})`; };
+  const idMap = new Map<string, string>();
+  const added: string[] = [], updated: string[] = [];
+  for (const p of theirs.parts) {
+    const mine = same ? doc.parts.find((m) => m.id === p.id) : undefined;
+    if (mine) { mine.pose = JSON.parse(JSON.stringify(p.pose)); idMap.set(p.id, p.id); updated.push(p.id); continue; }
+    const id = mineIds.has(p.id) ? uid("p") : p.id;
+    idMap.set(p.id, id);
+    doc.parts.push({ ...JSON.parse(JSON.stringify(p)), id, name: uniq(p.name), geom: mapGeom(p.geom), fixed: doc.parts.length === 0 ? p.fixed : false });
+    added.push(id);
+  }
+  const conIds = new Set(doc.constraints.map((c) => c.id));
+  for (const c of theirs.constraints) {
+    const a = idMap.get(c.a.part), b = idMap.get(c.b.part);
+    if (!a || !b) continue;
+    if (same && conIds.has(c.id)) continue; // gibt es schon
+    const nc: Constraint = { ...JSON.parse(JSON.stringify(c)), id: conIds.has(c.id) ? uid("c") : c.id, a: { ...c.a, part: a }, b: { ...c.b, part: b } };
+    doc.constraints.push(nc);
+    conIds.add(nc.id);
+  }
+  return { doc, added, updated, same };
+}

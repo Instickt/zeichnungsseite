@@ -118,7 +118,9 @@ function nodeSvg(n: LNode, t: Topic, th: Theme, selected: boolean, num?: string)
   }
   if (t.note && n.kind !== "bar" && n.kind !== "milestone") extra += `<circle cx="${f(L + n.w - 3)}" cy="${f(T + 3)}" r="3.5" fill="#ffd75e" stroke="${th.bg}" stroke-width="1"><title>Notiz</title></circle>`;
   const label = textLines({ ...n, x: tx }, tx, anchor, textFill, weight);
-  return `<g class="sm-node sm-${n.kind}${selected ? " selected" : ""}" data-id="${esc(n.id)}">${sel}${body}${label}${extra}</g>`;
+  // neu aus geteiltem Link: grüner Rahmen, bis „Gesehen“
+  const fresh = t.fresh ? `<rect class="sm-fresh-ring" x="${f(L - 4)}" y="${f(T - 4)}" width="${f(n.w + 8)}" height="${f(n.h + 8)}" rx="10" fill="none" stroke="#43a047" stroke-width="2.5"/>` : "";
+  return `<g class="sm-node sm-${n.kind}${selected ? " selected" : ""}${t.fresh ? " sm-fresh" : ""}" data-id="${esc(n.id)}">${fresh}${sel}${body}${label}${extra}</g>`;
 }
 
 export function defs(): string {

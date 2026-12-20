@@ -124,3 +124,7 @@ body.sm-app .areas .area-struktur[aria-current="page"] { box-shadow: inset 0 -2p
 .sm-chip.st-offen { background: #3a414a; color: #e3e6ea; }
 .sm-chip.st-arbeit { background: #f57c00; color: #fff; }
 .sm-chip.st-erledigt { background: #3fa65f; color: #fff; }
+
+/* neu aus geteiltem Link */
+.sm-fresh-seen { position: fixed; left: 50%; bottom: 3.4rem; transform: translateX(-50%); z-index: 40; padding: 0.45rem 0.9rem; border-radius: 999px; border: 2px solid #43a047; background: #1f3a22; color: #c8f0c9; font-weight: 600; box-shadow: 0 6px 18px rgba(0,0,0,0.4); cursor: pointer; }
+.sm-fresh-seen[hidden] { display: none; }

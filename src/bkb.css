@@ -768,3 +768,13 @@ body.bkb dialog.share-dlg::backdrop { background: rgba(0,0,0,0.45); }
 .share-dlg input#share-link { width: 100%; box-sizing: border-box; margin: 0.3rem 0; padding: 0.35rem 0.5rem; font: 0.8rem ui-monospace, monospace; background: #12151b; color: #c9d1da; border: 1px solid #556; border-radius: 6px; }
 .share-dlg .share-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.7rem; }
 body.bkb .bkb-bar button.rb.rb-2line { white-space: normal; text-align: center; line-height: 1.05; }
+
+/* Rechte Leiste: Knopf oben zum Ein- und Ausklappen */
+body.bkb .workspace.rp-host { position: relative; }
+body.bkb .rp-panel { padding-top: 34px !important; }
+body.bkb .rp-toggle { position: absolute; top: 6px; right: 8px; z-index: 30; padding: 0.2rem 0.6rem; font-size: 0.78rem; background: #2b3036; color: #e3e6ea; border: 1px solid #454c55; border-radius: 6px; cursor: pointer; }
+body.bkb .rp-toggle:hover { background: #353b42; color: #fff; border-color: var(--accent); }
+body.bkb.panel-hidden .rp-toggle { right: 0; top: 50%; transform: translateY(-50%); writing-mode: vertical-rl; padding: 0.7rem 0.25rem; border-radius: 6px 0 0 6px; border-right: 0; background: #2d4a6b; color: #fff; }
+body.bkb .ws3d > .w3-right { padding-top: 38px !important; }
+body.bkb.panel-hidden .ws3d { grid-template-columns: 250px minmax(0, 1fr) 0; }
+body.bkb.panel-hidden .ws3d > .w3-right { display: none; }

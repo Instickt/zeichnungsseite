@@ -13,6 +13,18 @@ import { formatHeight, levelOfElement } from "./levels";
 import type { PlanPage } from "./model";
 import { buildPlanScene, type PlanScene } from "./scene3d";
 import { passThroughs, type PassThrough } from "./building";
+import { buildEnvironment, type Environment } from "./env3d";
+
+export interface View3dOptions {
+  /** eigene Seite für Kunden: kein „Schließen“, Esc schließt nicht, Titel mit Projekt */
+  viewer?: { title: string; sub: string };
+  /** Knopf „Für Kunden teilen“ */
+  onShare?: () => void;
+  /** Umgebung beim Öffnen an */
+  envOn?: boolean;
+}
+/** Meter mit zwei Nachkommastellen, deutsch */
+const fmtM = (mm: number) => `${(mm / 1000).toFixed(2).replace(".", ",")} m`;
 
 const h = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...children: (Node | string)[]) => {
   const el = document.createElement(tag);
@@ -30,27 +42,33 @@ export interface View3dInfo {
   markers: { kind: string; text: string; visible: boolean }[];
   /** Wände/Decken, die gerade durchsichtig sind (stehen vor einer Leitung) */
   ghosted: string[];
+  envOn?: boolean;
+  dims?: { kind: string; text: string; visible: boolean }[];
   wallsShown: boolean;
   ceilingsShown: boolean;
   hiddenLevels: string[];
   busy: boolean;
 }
 
-export function setupView3d(getPage: () => PlanPage, getAssets: () => Record<string, string>, toast: (t: string, k?: "info" | "error") => void) {
-  const dlg = h("dialog", { id: "pl-3d", class: "pl-3d", "aria-label": "3D-Ansicht" });
+export function setupView3d(getPage: () => PlanPage, getAssets: () => Record<string, string>, toast: (t: string, k?: "info" | "error") => void, opts: View3dOptions = {}) {
+  const dlg = h("dialog", { id: "pl-3d", class: `pl-3d${opts.viewer ? " pl-3d-viewer" : ""}`, "aria-label": "3D-Ansicht" });
   const fit = h("button", { type: "button", id: "pl-3d-fit", text: "Einpassen" });
   const top = h("button", { type: "button", id: "pl-3d-top", text: "Von oben" });
   const bottom = h("button", { type: "button", id: "pl-3d-bottom", text: "Von unten" });
   const wallsBtn = h("button", { type: "button", id: "pl-3d-walls", "aria-pressed": "false", text: "Wände ausblenden" });
   const ceilBtn = h("button", { type: "button", id: "pl-3d-ceilings", "aria-pressed": "false", text: "Decke ausblenden" });
+  const envBtn = h("button", { type: "button", id: "pl-3d-env", "aria-pressed": "false", text: "Umgebung einblenden", title: "Wiese, Bäume, Himmel und Berge – nur zur Anschauung" });
   const close = h("button", { type: "button", id: "pl-3d-close", text: "Schließen" });
-  const bar = h("div", { class: "pl-3d-bar" }, h("strong", { text: "3D-Ansicht" }), fit, top, bottom, wallsBtn, ceilBtn,
-    h("span", { class: "pl-3d-ro", title: "In der 3D-Ansicht kann man nichts verändern", text: "Nur ansehen" }), close);
+  const shareBtn = h("button", { type: "button", id: "pl-3d-share", class: "primary", text: "Für Kunden teilen", title: "Nur-Ansehen-Link bzw. -Datei für Kunden: drehen, zoomen, nichts ändern" });
+  const title = opts.viewer ? h("span", { class: "pl-3d-title" }, h("strong", { text: "3D-Ansicht" }), h("span", { id: "pl-3d-sub", text: ` ${opts.viewer.title}${opts.viewer.sub ? " · " + opts.viewer.sub : ""}` })) : h("strong", { text: "3D-Ansicht" });
+  const bar = h("div", { class: "pl-3d-bar" }, title, fit, top, bottom, wallsBtn, ceilBtn, envBtn,
+    h("span", { class: "pl-3d-ro", title: "In der 3D-Ansicht kann man nichts verändern", text: "Nur ansehen" }), ...(opts.onShare ? [shareBtn] : []), ...(opts.viewer ? [] : [close]));
+  if (opts.onShare) shareBtn.addEventListener("click", () => opts.onShare!());
   const host = h("div", { class: "pl-3d-host", id: "pl-3d-host" });
   const marks = h("div", { class: "pl-3d-marks", id: "pl-3d-marks" });
   const levelBox = h("div", { class: "pl-3d-levels", id: "pl-3d-levels" });
   const hint = h("div", { class: "pl-3d-hint", id: "pl-3d-hint" });
-  hint.innerHTML = "<b>Drehen:</b> linke Maustaste oder Mausrad gedrückt ziehen (auch von unten) · <b>Zoomen:</b> Mausrad · <b>Verschieben:</b> rechte Maustaste · <b>Esc</b> schließt";
+  hint.innerHTML = "<b>Drehen:</b> linke Maustaste oder Mausrad gedrückt ziehen (auch von unten; am Handy ein Finger) · <b>Zoomen:</b> Mausrad (zwei Finger) · <b>Verschieben:</b> rechte Maustaste" + (opts.viewer ? "" : " · <b>Esc</b> schließt");
   const legend = h("div", { class: "pl-3d-legend", id: "pl-3d-legend" });
   host.append(marks, levelBox, hint, legend);
   dlg.append(bar, host);
@@ -60,7 +78,10 @@ export function setupView3d(getPage: () => PlanPage, getAssets: () => Record<str
   let camera: THREE.PerspectiveCamera | null = null;
   let controls: OrbitControls | null = null;
   let S: PlanScene | null = null;
-  let markers: { m: PassThrough; el: HTMLElement; levelId: string | null }[] = [];
+  let markers: { m: PassThrough; el: HTMLElement; levelId: string | null; at?: THREE.Vector3 }[] = [];
+  let env: Environment | null = null;
+  let envOn = !!opts.envOn;
+  let dims: THREE.Group | null = null;
   const hiddenLevels = new Set<string>();
   let wallsShown = true, ceilingsShown = true;
   let ghosted = new Set<string>();
@@ -78,7 +99,7 @@ export function setupView3d(getPage: () => PlanPage, getAssets: () => Record<str
     if (!camera) return;
     const r = host.getBoundingClientRect();
     for (const mk of markers) {
-      const v = new THREE.Vector3(mk.m.x, mk.m.y, mk.m.z).project(camera);
+      const v = (mk.at ? mk.at.clone() : new THREE.Vector3(mk.m.x, mk.m.y, mk.m.z)).project(camera);
       const hiddenByToggle = (mk.m.kind === "wand" && !wallsShown) || (mk.m.kind === "decke" && !ceilingsShown) || (mk.levelId !== null && hiddenLevels.has(mk.levelId));
       const off = v.z > 1 || v.z < -1 || Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.05 || hiddenByToggle;
       mk.el.hidden = off;
@@ -131,7 +152,8 @@ export function setupView3d(getPage: () => PlanPage, getAssets: () => Record<str
     if (!camera || !controls || !S) return;
     const box = S.box.clone();
     const visibleBox = new THREE.Box3();
-    S.scene.traverse((o) => { if ((o as THREE.Mesh).isMesh && isShown(o)) visibleBox.expandByObject(o); });
+    // nur der Plan zählt fürs Einpassen – nicht die Umgebung
+    S.scene.traverse((o) => { if ((o as THREE.Mesh).isMesh && isShown(o) && !inEnv(o)) visibleBox.expandByObject(o); });
     const b = visibleBox.isEmpty() ? box : visibleBox;
     const center = b.getCenter(new THREE.Vector3());
     const radius = Math.max(b.getSize(new THREE.Vector3()).length() / 2, 500);
@@ -148,11 +170,16 @@ export function setupView3d(getPage: () => PlanPage, getAssets: () => Record<str
     updateOcclusion();
     render();
   }
+  const inEnv = (o: THREE.Object3D): boolean => { for (let x: THREE.Object3D | null = o; x; x = x.parent) if (x === env?.group) return true; return false; };
   const isShown = (o: THREE.Object3D): boolean => { for (let x: THREE.Object3D | null = o; x; x = x.parent) if (!x.visible) return false; return true; };
   const DIR_FRONT = new THREE.Vector3(0.75, -1.1, 1.05);
 
   function applyVisibility(): void {
     if (!S) return;
+    if (env) { env.group.visible = envOn; S.scene.background = envOn ? env.background : new THREE.Color("#ffffff"); }
+    envBtn.textContent = envOn ? "Umgebung ausblenden" : "Umgebung einblenden";
+    envBtn.setAttribute("aria-pressed", String(envOn));
+    if (dims) dims.visible = wallsShown;
     for (const [lid, objs] of S.byLevel) for (const o of objs) o.visible = !hiddenLevels.has(lid);
     for (const g of S.walls) g.visible = wallsShown && !hiddenLevels.has(g.userData.levelId);
     for (const g of S.ceilings) g.visible = ceilingsShown && !hiddenLevels.has(g.userData.levelId);
@@ -184,6 +211,7 @@ export function setupView3d(getPage: () => PlanPage, getAssets: () => Record<str
     busy = true;
     dlg.showModal();
     hiddenLevels.clear();
+    envOn = !!opts.envOn;
     wallsShown = true;
     ceilingsShown = true;
     try {
@@ -214,13 +242,50 @@ export function setupView3d(getPage: () => PlanPage, getAssets: () => Record<str
         const owner = page.elements.find((x) => x.id === m.elementId);
         markers.push({ m, el, levelId: owner ? levelOfElement(page, owner).id : null });
       }
+      // Bemaßung am Wanddurchbruch: Höhe ab Boden (senkrecht) und Abstand von der Wandecke (waagrecht)
+      dims = new THREE.Group();
+      dims.name = "bemassung";
+      const dimMat = new THREE.LineBasicMaterial({ color: "#d9480f", depthTest: false, transparent: true });
+      const tickMat = dimMat;
+      const line = (a: THREE.Vector3, b: THREE.Vector3) => { const g = new THREE.BufferGeometry().setFromPoints([a, b]); const l = new THREE.Line(g, dimMat); l.renderOrder = 10; dims!.add(l); };
+      for (const mk of [...markers]) {
+        const m = mk.m;
+        if (m.kind !== "wand" || m.floorZ === undefined) continue;
+        const p = new THREE.Vector3(m.x, m.y, m.z), f = new THREE.Vector3(m.x, m.y, m.floorZ);
+        const hMm = m.z - m.floorZ;
+        mk.el.append(h("span", { class: "pl-3d-mark-dims", text: ` · ${fmtM(hMm)} ab Boden${m.edgeDist !== undefined ? ` · ${fmtM(m.edgeDist)} ab Kante` : ""}` }));
+        mk.el.dataset.height = String(Math.round(hMm));
+        if (m.edgeDist !== undefined) mk.el.dataset.edge = String(Math.round(m.edgeDist));
+        if (hMm > 1) {
+          line(f, p);
+          const lab = h("div", { class: "pl-3d-dim", "data-dim": "hoehe", text: `↕ ${fmtM(hMm)}` });
+          marks.append(lab);
+          markers.push({ m, el: lab, levelId: mk.levelId, at: f.clone().lerp(p, 0.5) });
+        }
+        if (m.corner && m.edgeDist !== undefined && m.edgeDist > 1) {
+          const c = new THREE.Vector3(m.corner.x, m.corner.y, m.z);
+          line(c, p);
+          line(new THREE.Vector3(c.x, c.y, m.z - 120), new THREE.Vector3(c.x, c.y, m.z + 120));
+          const lab = h("div", { class: "pl-3d-dim", "data-dim": "kante", text: `↔ ${fmtM(m.edgeDist)}` });
+          marks.append(lab);
+          markers.push({ m, el: lab, levelId: mk.levelId, at: c.clone().lerp(p, 0.5) });
+        }
+        void tickMat;
+      }
+      S.scene.add(dims);
+      // Umgebung
+      env?.dispose();
+      env = buildEnvironment(S.box);
+      env.group.visible = envOn;
+      S.scene.add(env.group);
       const nW = S.walls.length, nC = S.ceilings.length;
       wallsBtn.disabled = !nW;
       wallsBtn.title = nW ? "Alle Wände aus- bzw. einblenden" : "Noch keine Wände gezeichnet (Gebäudeelemente → Wand)";
       ceilBtn.disabled = !nC;
       ceilBtn.title = nC ? "Alle Decken aus- bzw. einblenden" : "Noch keine Decke gezeichnet (Gebäudeelemente → Decke)";
-      legend.textContent = markers.length ? `${markers.filter((x) => x.m.kind === "wand").length} Wanddurchgänge · ${markers.filter((x) => x.m.kind === "decke").length} Deckendurchgänge` : "";
-      legend.hidden = !markers.length;
+      const pts = markers.filter((x) => !x.at);
+      legend.textContent = pts.length ? `${pts.filter((x) => x.m.kind === "wand").length} Wanddurchgänge · ${pts.filter((x) => x.m.kind === "decke").length} Deckendurchgänge` : "";
+      legend.hidden = !pts.length;
       levelList(page);
       resize();
       applyVisibility();
@@ -249,13 +314,16 @@ export function setupView3d(getPage: () => PlanPage, getAssets: () => Record<str
   bottom.addEventListener("click", () => view(new THREE.Vector3(0.0, -0.35, -1)));
   wallsBtn.addEventListener("click", () => { wallsShown = !wallsShown; applyVisibility(); });
   ceilBtn.addEventListener("click", () => { ceilingsShown = !ceilingsShown; applyVisibility(); });
+  envBtn.addEventListener("click", () => { envOn = !envOn; applyVisibility(); });
+  if (opts.viewer) dlg.addEventListener("cancel", (e) => e.preventDefault()); // Kundenansicht: Esc schließt nicht
   close.addEventListener("click", () => dlg.close());
-  dlg.addEventListener("close", () => { S?.dispose(); S = null; });
+  dlg.addEventListener("close", () => { env?.dispose(); env = null; S?.dispose(); S = null; });
 
   const info = (): View3dInfo => ({
     open: dlg.open, walls: S?.walls.length ?? 0, ceilings: S?.ceilings.length ?? 0,
-    markers: markers.map((x) => ({ kind: x.m.kind, text: x.el.textContent ?? "", visible: !x.el.hidden })),
-    ghosted: [...ghosted], wallsShown, ceilingsShown, hiddenLevels: [...hiddenLevels], busy,
+    markers: markers.filter((x) => !x.at).map((x) => ({ kind: x.m.kind, text: x.el.textContent ?? "", visible: !x.el.hidden })),
+    ghosted: [...ghosted], wallsShown, ceilingsShown, hiddenLevels: [...hiddenLevels], busy, envOn,
+    dims: [...marks.querySelectorAll<HTMLElement>(".pl-3d-dim")].map((x) => ({ kind: x.dataset.dim ?? "", text: x.textContent ?? "", visible: !x.hidden })),
   });
   /** Für Tests: Kamera in eine Richtung stellen */
   const look = (x: number, y: number, z: number) => view(new THREE.Vector3(x, y, z));

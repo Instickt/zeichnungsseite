@@ -88,6 +88,18 @@ export interface ShareEnv {
   /** eigene Arbeit vorher speichern (wie „Speichern“) */
   save: () => void;
   toast: (text: string, error?: boolean) => void;
+  /** erst nach dem Laden der eigenen Arbeit (z. B. aus dem Browser-Speicher) nachfragen */
+  ready?: Promise<unknown>;
+  /** Zusammenführen statt ersetzen (Mindmap, Baugruppe) – nur angeboten, wenn schon etwas offen ist */
+  merge?: {
+    /** ist schon eigene Arbeit offen? */
+    has: () => boolean;
+    /** Knopftext, z. B. „Zusammenführen“ */
+    label: string;
+    /** ein Satz, was dabei passiert */
+    note: string;
+    run: (text: string, name: string) => void | Promise<void>;
+  };
 }
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] => {
@@ -161,23 +173,36 @@ export function setupShare(env: ShareEnv): { open: () => Promise<void> } {
     history.replaceState(null, "", location.pathname + location.search);
     const f = await decodeShare(code);
     if (!f) { env.toast("Der geteilte Link ist unvollständig oder beschädigt (vielleicht beim Kopieren abgeschnitten). Bitte nochmal schicken lassen.", true); return; }
+    await env.ready?.catch(() => {});
+    const canMerge = !!env.merge && env.merge.has();
     const rd = el("dialog", { class: "share-dlg", id: "share-in", "aria-labelledby": "share-in-title" });
     rd.append(
       el("h3", { id: "share-in-title", text: "Geteilten Stand öffnen?" }),
       el("p", { class: "share-lead" }, "Dir wurde eine Kopie geschickt: ", el("b", { id: "share-in-name", text: `„${f.name}“` }), "."),
-      el("p", { class: "share-warn", text: `Beim Öffnen ersetzt sie, was hier gerade offen ist. Willst du deine aktuelle Arbeit behalten, speichere sie vorher.` }),
     );
+    if (canMerge) rd.append(el("p", { class: "share-note", id: "share-in-merge-note", text: env.merge!.note }));
+    rd.append(el("p", { class: "share-warn", text: canMerge ? "„Ersetzen“ wirft weg, was hier gerade offen ist – willst du es behalten, speichere es vorher." : "Beim Öffnen ersetzt sie, was hier gerade offen ist. Willst du deine aktuelle Arbeit behalten, speichere sie vorher." }));
     const actions = el("div", { class: "share-actions" });
-    const ok = el("button", { type: "button", class: "primary", id: "share-in-open", text: "Öffnen" });
+    const close = () => { rd.close(); rd.remove(); };
+    if (canMerge) {
+      const mg = el("button", { type: "button", class: "primary", id: "share-in-merge", text: `${env.merge!.label} (empfohlen)` });
+      mg.addEventListener("click", async () => {
+        close();
+        try { await env.merge!.run(f.text, f.name); }
+        catch (e) { env.toast(`Zusammenführen ging nicht: ${(e as Error).message}`, true); }
+      });
+      actions.append(mg);
+    }
+    const ok = el("button", { type: "button", class: canMerge ? "" : "primary", id: "share-in-open", text: canMerge ? "Ersetzen" : "Öffnen" });
     const keep = el("button", { type: "button", id: "share-in-save", text: "Erst meine speichern" });
     const no = el("button", { type: "button", id: "share-in-cancel", text: "Nicht öffnen" });
     actions.append(ok, keep, no);
     rd.append(actions);
     document.body.append(rd);
     keep.addEventListener("click", () => { env.save(); keep.disabled = true; keep.textContent = "Gespeichert ✓"; });
-    no.addEventListener("click", () => { rd.close(); rd.remove(); });
+    no.addEventListener("click", close);
     ok.addEventListener("click", () => {
-      rd.close(); rd.remove();
+      close();
       // wie „Öffnen“ mit einer Datei – gleicher Weg, gleiche Prüfungen
       const dt = new DataTransfer();
       dt.items.add(new File([f.text], f.name, { type: "application/json" }));

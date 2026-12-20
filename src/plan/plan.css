@@ -423,3 +423,11 @@ dialog.pl-3d::backdrop { background: rgba(10, 12, 16, 0.6); }
 .pl-3d-legend { position: absolute; left: 12px; top: 12px; padding: 0.35rem 0.6rem; border-radius: 6px; background: rgba(20, 24, 30, 0.88); font-size: 0.82rem; }
 .pl-3d-legend[hidden] { display: none; }
 body.bkb.plan-app:has(#pl-bld-bar:not([hidden])) .toast { top: auto !important; bottom: 4.5rem; }
+.pl-3d-mark-dims { font-weight: 500; }
+.pl-3d-dim { position: absolute; transform: translate(-50%, -50%); padding: 0.05rem 0.35rem; border-radius: 4px; background: rgba(255,255,255,0.92); border: 1px solid #d9480f; color: #b33a08; font-size: 0.74rem; font-weight: 700; white-space: nowrap; }
+.pl-3d-dim[hidden] { display: none; }
+/* Kundenansicht (eigene Seite): ganzer Bildschirm */
+dialog.pl-3d.pl-3d-viewer { width: 100vw; height: 100vh; max-width: 100vw; max-height: 100vh; margin: 0; border: 0; border-radius: 0; }
+.pl-3d-title { display: inline-flex; gap: 0.35rem; align-items: baseline; }
+.pl-3d-title #pl-3d-sub { color: #c9d1da; }
+.pl-3d-dim[data-dim="kante"] { transform: translate(-50%, 6px); }

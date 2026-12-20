@@ -1,0 +1,197 @@
+/**
+ * 3D-Ansicht für Kunden teilen: erst kurz fragen (Projekt, Firma, Logo, Grundriss), dann Link bzw.
+ * eigenständige Datei. Der Kunde sieht nur die 3D-Ansicht (ansicht.html), kann nichts ändern.
+ * Nicht mitgeschickt: Notizen, Hinweise, Messlinien, Preise, Stückliste, Angebote.
+ */
+import { loadBrand, prepareLogo, saveBrand } from "../branding";
+import { MAX_LINK, encodeShare } from "../share";
+import type { PlanEditor } from "./editor";
+import type { PlanPage, PlanProject } from "./model";
+import { serializePlan } from "./storage";
+
+export const VIEW_KIND = "bkbcadx-ansicht";
+export interface ViewPayload {
+  kind: typeof VIEW_KIND;
+  /** Plan-Datei mit genau einem Blatt (bereinigt) */
+  plan: string;
+  project: string;
+  company: string;
+  contact: string;
+  /** data:-URL (PNG/JPEG) oder leer */
+  logo: string;
+}
+
+const el = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) if (k === "text") e.textContent = v; else e.setAttribute(k, v);
+  e.append(...kids);
+  return e;
+};
+
+/** Blatt für Kunden: ohne Notizen, Hinweise und Messlinien; Grundriss-Bilder nur auf Wunsch. */
+export function customerPlan(project: PlanProject, page: PlanPage, assets: Record<string, string>, withBg: boolean, name: string): string {
+  const pg: PlanPage = JSON.parse(JSON.stringify(page));
+  pg.elements = pg.elements.filter((e) => e.type !== "note" && e.type !== "measure");
+  for (const e of pg.elements) if ("note" in e && typeof (e as { note?: unknown }).note === "string") (e as { note: string }).note = "";
+  const used = new Set<string>();
+  if (withBg) {
+    if (pg.background) used.add(pg.background.assetId);
+    for (const l of pg.levels ?? []) if (l.background) used.add(l.background.assetId);
+  }
+  const pr: PlanProject = { ...JSON.parse(JSON.stringify(project)), pages: [pg], activePageId: pg.id, revisions: [] };
+  pr.meta = { ...pr.meta, name, author: "", note: "" };
+  for (const k of Object.keys(pr) as (keyof PlanProject)[]) if (!["format", "version", "meta", "unit", "pages", "activePageId", "revisions"].includes(k as string)) delete (pr as unknown as Record<string, unknown>)[k];
+  return serializePlan({ project: pr, assets: Object.fromEntries(Object.entries(assets).filter(([k]) => used.has(k))) });
+}
+
+/** Logo für den Link klein rechnen (max. 240 px breit). */
+async function smallLogo(dataUrl: string): Promise<string> {
+  if (!dataUrl) return "";
+  const img = new Image();
+  await new Promise<void>((res, rej) => { img.onload = () => res(); img.onerror = () => rej(new Error("Logo")); img.src = dataUrl; });
+  const k = Math.min(1, 240 / (img.naturalWidth || 240));
+  const cv = document.createElement("canvas");
+  cv.width = Math.max(1, Math.round((img.naturalWidth || 240) * k)); cv.height = Math.max(1, Math.round((img.naturalHeight || 96) * k));
+  cv.getContext("2d")!.drawImage(img, 0, 0, cv.width, cv.height);
+  return cv.toDataURL(dataUrl.startsWith("data:image/jpeg") ? "image/jpeg" : "image/png", 0.85);
+}
+
+/** eigenständige HTML-Datei (öffnet sich per Doppelklick, ohne Internet) */
+export async function standaloneHtml(payload: ViewPayload, title: string): Promise<string> {
+  const res = await fetch(new URL("./ansicht-standalone.js", location.href));
+  if (!res.ok) throw new Error("Die Kundenansicht als Datei gibt es nur in der veröffentlichten Seite.");
+  const js = (await res.text()).replace(/<\/script/gi, "<\\/script");
+  const data = JSON.stringify(payload).replace(/</g, "\\u003c");
+  const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+  return `<!doctype html>\n<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=1400"><meta name="robots" content="noindex"><title>${esc(title)} – 3D-Ansicht</title></head>\n<body class="bkb ansicht-app"><div id="toast" class="toast" role="status" hidden></div>\n<script type="application/json" id="ansicht-data">${data}</script>\n<script>${js}</script></body></html>\n`;
+}
+
+export function setupCustomerShare(env: { editor: PlanEditor; toast: (t: string, k?: "info" | "error") => void }) {
+  const dlg = el("dialog", { class: "share-dlg", id: "cs-dlg", "aria-labelledby": "cs-title" });
+  document.body.append(dlg);
+  const close = () => dlg.close();
+
+  function open(): void {
+    const { editor } = env;
+    const page = editor.page;
+    const brand = loadBrand();
+    let logo = brand.logo, logoFormat = brand.logoFormat, logoAspect = brand.logoAspect;
+    const hasBg = !!(page.background && editor.assets[page.background.assetId]) || (page.levels ?? []).some((l) => l.background && editor.assets[l.background.assetId]);
+    dlg.replaceChildren();
+    const field = (id: string, label: string, value: string, ph: string) => {
+      const inp = el("input", { id, type: "text", autocomplete: "off", placeholder: ph });
+      inp.value = value;
+      return { inp, row: el("label", { class: "cs-field", for: id }, el("span", { text: label }), inp) };
+    };
+    const fProject = field("cs-project", "Projektname", editor.project.meta.name || page.name || "", "z. B. Halle 3 – Kälteanlage");
+    const fCompany = field("cs-company", "Deine Firma", brand.name, "freiwillig");
+    const fContact = field("cs-contact", "Ansprechpartner / Telefon", "", "freiwillig");
+    const logoImg = el("img", { id: "cs-logo-img", alt: "Logo" });
+    const logoBox = el("div", { class: "cs-logo" });
+    const logoFile = el("input", { type: "file", accept: "image/png,image/jpeg,image/svg+xml", id: "cs-logo-file" });
+    logoFile.hidden = true;
+    const logoPick = el("button", { type: "button", id: "cs-logo-pick", text: logo ? "Anderes Logo …" : "Logo wählen …" });
+    const logoOn = el("input", { type: "checkbox", id: "cs-logo-on" });
+    logoOn.checked = !!logo;
+    const showLogo = () => { logoImg.hidden = !logo; if (logo) logoImg.src = logo; logoOn.disabled = !logo; logoPick.textContent = logo ? "Anderes Logo …" : "Logo wählen …"; };
+    logoPick.addEventListener("click", () => logoFile.click());
+    logoFile.addEventListener("change", async () => {
+      const f = logoFile.files?.[0];
+      logoFile.value = "";
+      if (!f) return;
+      try { const r = await prepareLogo(f); logo = r.dataUrl; logoFormat = r.format; logoAspect = r.aspect; logoOn.checked = true; showLogo(); }
+      catch (e) { env.toast((e as Error).message, "error"); }
+    });
+    logoBox.append(el("label", { for: "cs-logo-on", class: "cs-check" }, logoOn, " Logo zeigen"), logoImg, logoPick, logoFile);
+    showLogo();
+    const bgOn = el("input", { type: "checkbox", id: "cs-bg" });
+    const bgRow = el("label", { for: "cs-bg", class: "cs-check" }, bgOn, " Grundriss-Bild mitschicken (dann als Datei statt Link)");
+    bgOn.disabled = !hasBg;
+    if (!hasBg) bgRow.title = "Dieser Plan hat kein Grundriss-Bild.";
+    const err = el("div", { class: "field-error", id: "cs-err", role: "alert" });
+    const go = el("button", { type: "button", class: "primary", id: "cs-go", text: "Weiter" });
+    const cancel = el("button", { type: "button", id: "cs-cancel", text: "Abbrechen" });
+    cancel.addEventListener("click", close);
+    dlg.append(
+      el("h3", { id: "cs-title", text: "3D-Ansicht für Kunden teilen" }),
+      el("p", { class: "share-lead", text: "Dein Kunde sieht nur die 3D-Ansicht: drehen, zoomen, Ebenen und Umgebung ein/aus. Er kommt nicht ins Programm und kann nichts ändern." }),
+      el("p", { class: "share-note", text: "Was soll oben in der Ansicht stehen? Schon Hinterlegtes ist eingetragen." }),
+      fProject.row, fCompany.row, fContact.row, logoBox, bgRow,
+      el("p", { class: "share-note", text: "Nicht mitgeschickt: Notizen, Hinweise, Messlinien, Preise, Stückliste, Angebote." }),
+      err, el("div", { class: "share-actions" }, go, cancel),
+    );
+    go.addEventListener("click", async () => {
+      const name = fProject.inp.value.trim();
+      if (!name) { err.textContent = "Bitte einen Projektnamen eintragen – er steht oben in der Ansicht."; fProject.inp.focus(); return; }
+      err.textContent = "";
+      // Eingaben merken: Projektname im Plan, Firma/Logo, falls noch nichts hinterlegt war
+      if (name !== editor.project.meta.name) editor.commit("Projektname", (p) => { p.meta.name = name; });
+      const company = fCompany.inp.value.trim();
+      if ((!brand.name && company) || (!brand.logo && logo)) saveBrand({ name: brand.name || company, logo: brand.logo || logo, logoFormat: brand.logo ? brand.logoFormat : logoFormat, logoAspect: brand.logo ? brand.logoAspect : logoAspect });
+      const withBg = bgOn.checked && hasBg;
+      const payload: ViewPayload = {
+        kind: VIEW_KIND, plan: customerPlan(editor.project, page, editor.assets, withBg, name), project: name, company, contact: fContact.inp.value.trim(),
+        logo: logoOn.checked && logo ? (withBg ? logo : await smallLogo(logo).catch(() => "")) : "",
+      };
+      await result(payload, withBg);
+    });
+    if (!dlg.open) dlg.showModal();
+    fProject.inp.focus();
+  }
+
+  async function result(payload: ViewPayload, asFile: boolean): Promise<void> {
+    const fname = `${payload.project.replace(/[^\wäöüÄÖÜß -]+/g, "").trim().replace(/\s+/g, "-").slice(0, 60) || "Plan"}-3D-Ansicht`;
+    let url = "";
+    if (!asFile) {
+      const code = await encodeShare(`${fname}.json`, JSON.stringify(payload));
+      url = `${new URL("./ansicht.html", location.href).href.split("#")[0]}#teilen=${code}`;
+      if (url.length > MAX_LINK && payload.logo) {
+        // Logo weglassen, wenn es den Link sprengt
+        const code2 = await encodeShare(`${fname}.json`, JSON.stringify({ ...payload, logo: "" }));
+        url = `${new URL("./ansicht.html", location.href).href.split("#")[0]}#teilen=${code2}`;
+        if (url.length <= MAX_LINK) env.toast("Das Logo war für den Link zu groß und wurde weggelassen. Mit Grundriss als Datei ist es dabei.");
+      }
+      if (url.length > MAX_LINK) asFile = true;
+    }
+    dlg.replaceChildren(el("h3", { id: "cs-title", text: "3D-Ansicht für Kunden teilen" }));
+    const actions = el("div", { class: "share-actions" });
+    if (!asFile) {
+      const field = el("input", { id: "share-link", type: "text", readonly: "" });
+      field.value = url;
+      const copy = el("button", { type: "button", class: "primary", id: "share-copy", text: "Link kopieren" });
+      copy.addEventListener("click", async () => {
+        try { await navigator.clipboard.writeText(url); env.toast("Link kopiert – jetzt z. B. in eine Mail an den Kunden einfügen."); close(); }
+        catch { field.focus(); field.select(); env.toast("Kopieren ging nicht automatisch – der Link ist markiert, bitte mit Strg+C kopieren.", "error"); }
+      });
+      actions.append(copy);
+      if (typeof navigator.share === "function") {
+        const sh = el("button", { type: "button", id: "share-send", text: "Senden an …" });
+        sh.addEventListener("click", async () => { try { await navigator.share({ title: payload.project, url }); close(); } catch { /* abgebrochen */ } });
+        actions.append(sh);
+      }
+      dlg.append(el("p", { class: "share-lead", text: "Fertig. Wer den Link öffnet, sieht nur die 3D-Ansicht." }), field,
+        el("p", { class: "share-note", text: "Der Link enthält den Plan selbst. Er geht über keinen Server dieser Seite – nur der Dienst, mit dem du ihn verschickst (z. B. Mail), bekommt ihn zu sehen." }));
+    } else {
+      dlg.append(el("p", { class: "share-lead", id: "cs-file-note", text: "Mit Grundriss-Bild ist die Ansicht zu groß für einen Link. Du bekommst eine Datei – der Kunde öffnet sie per Doppelklick im Browser, auch ohne Internet." }));
+      const dl = el("button", { type: "button", class: "primary", id: "cs-download", text: "Datei speichern" });
+      dl.addEventListener("click", async () => {
+        try {
+          const html = await standaloneHtml(payload, payload.project);
+          const blob = new Blob([html], { type: "text/html" });
+          const file = new File([blob], `${fname}.html`, { type: "text/html" });
+          const a = el("a", { href: URL.createObjectURL(blob), download: file.name });
+          document.body.append(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+          env.toast(`„${file.name}“ gespeichert – diese Datei an den Kunden schicken.`);
+          close();
+        } catch (e) { env.toast((e as Error).message, "error"); }
+      });
+      actions.append(dl);
+    }
+    const x = el("button", { type: "button", id: "share-close", text: "Schließen" });
+    x.addEventListener("click", close);
+    actions.append(x);
+    dlg.append(actions);
+  }
+  return { open };
+}

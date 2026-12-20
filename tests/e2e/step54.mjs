@@ -42,6 +42,7 @@ await page.mouse.click(a.x, a.y);
 await page.waitForSelector("#w3-poly-len");
 R.check("3D: Felder Länge und Winkel in der Skizze", await page.isVisible("#w3-poly-len") && await page.isVisible("#w3-poly-ang"));
 let n = 1;
+await page.waitForTimeout(400); // verzögerter Neuaufbau nach dem ersten Punkt abwarten
 for (const [l, an] of [["80", "0"], ["40", "90"], ["80", "180"]]) {
   await page.fill("#w3-poly-len", l); await page.fill("#w3-poly-ang", an); await page.press("#w3-poly-ang", "Enter");
   n++;

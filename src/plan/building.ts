@@ -271,6 +271,11 @@ export interface PassThrough {
   lineId: string;
   /** Wand bzw. Decke */
   elementId: string;
+  /** Fußboden der Ebene, auf der die Wand steht (mm) – Höhe ab Boden = z − floorZ */
+  floorZ?: number;
+  /** nur Wand: nächste Wandecke auf derselben Wandseite und Abstand dorthin entlang der Wand (mm) */
+  corner?: Point;
+  edgeDist?: number;
 }
 
 /**
@@ -305,7 +310,18 @@ export function passThroughs(page: PlanPage): PassThrough[] {
         for (const t of insideIntervals(wi.P, a, b)) {
           const m = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
           if (wi.ops.some((o) => z >= o!.z0 && z <= o!.z1 && pointInPolygon(m, o!.rect))) continue;
-          push({ kind: "wand", x: m.x, y: m.y, z, lineId: run.line.id, elementId: wi.w.id });
+          // Bemaßung: Abstand zur nächsten Ecke der Wandseite, durch die die Leitung eintritt
+          const t0 = Math.max(0, t - 1e-3);
+          const entry = { x: a.x + (b.x - a.x) * t0, y: a.y + (b.y - a.y) * t0 };
+          const e = nearestEdge(wi.P, entry);
+          let corner: Point | undefined, edgeDist: number | undefined;
+          if (e) {
+            const p0 = wi.P[e.i], p1 = wi.P[(e.i + 1) % wi.P.length];
+            const d0 = Math.hypot(e.q.x - p0.x, e.q.y - p0.y), d1 = Math.hypot(e.q.x - p1.x, e.q.y - p1.y);
+            corner = d0 <= d1 ? p0 : p1;
+            edgeDist = Math.min(d0, d1);
+          }
+          push({ kind: "wand", x: m.x, y: m.y, z, lineId: run.line.id, elementId: wi.w.id, floorZ: wi.z0, corner, edgeDist });
         }
       }
     }

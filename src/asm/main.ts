@@ -4,6 +4,7 @@
  * Schrauben automatisch setzen, Kollisionen prüfen, Stückliste und Export.
  * Bauteile werden nie verändert – nur Lage und Farbe.
  */
+import { setupPanelToggle } from "../layout";
 import { setupShare } from "../share";
 import "../style.css";
 import "../bkb.css";
@@ -17,7 +18,7 @@ import { mouseHint } from "../cad/mouseNav";
 import { AsmViewer, type Mark } from "./viewer";
 import { AsmClient } from "./client";
 import { STEPS_ASM } from "./help";
-import { AUTOSAVE_DB, CTYPE, PART_COLORS, STD_COLOR, emptyDoc, ensureFixed, fileName, parse, serialize, uid, type AsmDoc, type AsmPart, type Constraint, type CType, type Ref } from "./model";
+import { AUTOSAVE_DB, CTYPE, mergeAsm, PART_COLORS, STD_COLOR, emptyDoc, ensureFixed, fileName, parse, serialize, uid, type AsmDoc, type AsmPart, type Constraint, type CType, type Ref } from "./model";
 import { allowedTypes, angleBetween, freedoms, movingPartFor, refLabel, snapPose, solve, solveWithDiagnosis, topoLabel, topoOf, worldGeo, type Ctx, type Problem } from "./solver";
 import { findJoints, placements, stdFaces, worldHoles, type Joint } from "./holes";
 import { DATA, KIND_INFO, LENGTHS, SIZES, classifyHole, stdKey, stdName, stdNorm, type Size, type StdKind, type StdSpec } from "./normteile";
@@ -1085,11 +1086,54 @@ $("asm-file").addEventListener("change", async () => {
   try { await loadDoc(parse(await f.text())); toast(`„${f.name}“ geöffnet.`); } catch (e) { toast((e as Error).message, true); }
 });
 $("asm-save").addEventListener("click", () => void exportAs("json"));
+let markRestored: () => void = () => {};
+const restored = new Promise<void>((res) => (markRestored = res));
 setupShare({
-  what: "die Baugruppe", button: $("asm-share"), fileInput: $("asm-file") as HTMLInputElement,
+  what: "die Baugruppe", ready: restored, button: $("asm-share"), fileInput: $("asm-file") as HTMLInputElement,
   getFile: () => ({ name: `${fileName(doc.title)}.baugruppe.json`, text: serialize(doc) }),
   save: () => void exportAs("json"), toast,
+  merge: {
+    has: () => doc.parts.length > 0,
+    label: "Zu meiner Baugruppe hinzufügen",
+    note: "Hinzufügen: Die geschickten Teile kommen als Block neben deine Baugruppe – mit ihren Abhängigkeiten, ohne Überschneidung. Ist es dieselbe Baugruppe, werden gleiche Teile erkannt und nicht doppelt angelegt.",
+    run: (text) => mergeShared(parse(text)),
+  },
 });
+/** Geteilte Baugruppe hinzufügen: neue Teile als Block neben die eigene Baugruppe (gleiche Bodenhöhe, Abstand, keine Überschneidung). */
+async function mergeShared(theirs: AsmDoc): Promise<void> {
+  await busy("Baugruppe wird hinzugefügt …", async () => {
+    const before = snap();
+    const old = viewer.bounds().clone();
+    const m = mergeAsm(doc, theirs);
+    const fresh = new Set(m.added);
+    for (const p of m.doc.parts.filter((x) => fresh.has(x.id))) {
+      try { doc.files = m.doc.files; await ensureGeom(p); } catch (e) { toast(`„${p.name}“ konnte nicht geladen werden: ${(e as Error).message}`, true); }
+    }
+    m.doc.parts = m.doc.parts.filter((p) => !fresh.has(p.id) || geoms.has(p.geom));
+    const added = m.doc.parts.filter((p) => fresh.has(p.id));
+    doc = { ...m.doc, title: doc.title };
+    doc.constraints = doc.constraints.filter((c) => partById(c.a.part) && partById(c.b.part));
+    syncViewer();
+    if (!m.same && added.length && !old.isEmpty()) {
+      // Block der neuen Teile rechts daneben: gleiche Bodenhöhe, Abstand, vorne bündig
+      const nb = new THREE.Box3();
+      for (const p of added) { const b = viewer.partBox(p.id); if (b) nb.union(b); }
+      const size = Math.max(...old.getSize(new THREE.Vector3()).toArray(), ...nb.getSize(new THREE.Vector3()).toArray());
+      const gap = Math.max(40, size * 0.15);
+      const off: V3 = [old.max.x + gap - nb.min.x, old.min.y - nb.min.y, old.min.z - nb.min.z];
+      for (const p of added) p.pose = { ...p.pose, p: [p.pose.p[0] + off[0], p.pose.p[1] + off[1], p.pose.p[2] + off[2]] };
+    }
+    pushUndo(before);
+    afterChange();
+    viewer.fit();
+    // neue Teile kurz grün
+    for (const p of added) viewer.setLook(p.id, "#43a047", !!p.hidden);
+    setTimeout(() => syncViewer(), 2500);
+    toast(m.same
+      ? `Zusammengeführt: ${m.updated.length} Teile aktualisiert${added.length ? `, ${added.length} neu (grün)` : ""}. Rückgängig mit Strg+Z.`
+      : `${added.length} ${added.length === 1 ? "Teil" : "Teile"} als Block neben deine Baugruppe gesetzt (grün). Zum Verschieben anklicken und ziehen. Rückgängig mit Strg+Z.`);
+  });
+}
 $("asm-load").addEventListener("click", () => { ($("asm-load") as HTMLButtonElement).blur(); $("asm-step").click(); });
 $("asm-empty-load").addEventListener("click", () => $("asm-step").click());
 $("asm-empty-demo").addEventListener("click", () => void loadDemo());
@@ -1154,7 +1198,7 @@ $("asm-v-front").addEventListener("click", () => viewer.fit([0, -1, 0]));
 $("asm-v-top").addEventListener("click", () => viewer.fit([0, 0, 1]));
 $("asm-v-right").addEventListener("click", () => viewer.fit([1, 0, 0]));
 $("asm-browser-toggle").addEventListener("click", () => { const on = document.body.classList.toggle("browser-hidden"); $("asm-browser-toggle").setAttribute("aria-pressed", String(!on)); });
-$("asm-panel-toggle").addEventListener("click", () => { const on = document.body.classList.toggle("panel-hidden"); $("asm-panel-toggle").setAttribute("aria-pressed", String(!on)); });
+setupPanelToggle($("asm-panel-toggle") as HTMLButtonElement);
 
 // STEP-Dateien in die Ansicht ziehen
 host.addEventListener("dragover", (e) => { if (e.dataTransfer?.types.includes("Files")) { e.preventDefault(); $("asm-drop").hidden = false; } });
@@ -1180,7 +1224,7 @@ render();
 idbGet().then(async (s) => {
   if (!s) { viewer.fit(); return; }
   try { const d = parse(s); if (d.parts.length) await loadDoc(d, "Letzte Baugruppe wird geladen …"); else viewer.fit(); } catch { viewer.fit(); }
-}).catch(() => viewer.fit());
+}).catch(() => viewer.fit()).finally(() => markRestored());
 
 /* ---------- Test-Zugang (nur Lesen und Bedienen wie per Maus) ---------- */
 (window as unknown as { __asm: unknown }).__asm = {

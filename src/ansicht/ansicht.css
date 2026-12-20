@@ -1,0 +1,10 @@
+body.ansicht-app { margin: 0; background: #1f232b; color: #e6e8ec; font-family: system-ui, "Segoe UI", sans-serif; }
+.ansicht-msg { max-width: 34rem; margin: 18vh auto 0; padding: 1.2rem 1.4rem; border: 2px solid #f2a91c; border-radius: 12px; background: #232833; }
+.ansicht-msg h1 { margin: 0 0 0.5rem; font-size: 1.2rem; color: #ffcf4a; }
+.ansicht-made { position: absolute; left: 12px; bottom: 8px; z-index: 5; display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.72rem; color: #3c424c !important; text-decoration: none; background: rgba(255,255,255,0.82); padding: 0.1rem 0.45rem; border-radius: 6px; }
+.ansicht-made:hover { color: #1f232b; }
+.ansicht-legal { position: absolute; right: 12px; bottom: 8px; z-index: 5; font-size: 0.72rem; background: rgba(255,255,255,0.82); padding: 0.1rem 0.45rem; border-radius: 6px; }
+.ansicht-legal a { color: #3c424c !important; }
+.ansicht-company { margin-left: auto; display: inline-flex; align-items: center; gap: 0.5rem; color: #e6e8ec; font-weight: 600; }
+.ansicht-company img { max-height: 30px; max-width: 160px; background: #fff; border-radius: 4px; padding: 2px 4px; }
+.pl-3d-viewer .pl-3d-hint { bottom: 40px; }

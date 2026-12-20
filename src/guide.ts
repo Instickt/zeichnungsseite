@@ -85,11 +85,15 @@ export interface GuideOptions {
 
 /** Abschnitt „Schritt für Schritt“ (alle Schritte, aktueller aufgeklappt). */
 export function guidePanel(o: GuideOptions): HTMLElement {
+  // Wunsch Betreiber (20.12.2026): ein- und ausgeklappt wird die ganze rechte Leiste (Knopf oben);
+  // „Schritt für Schritt“ selbst ist immer offen.
+  o = { ...o, open: true };
   const idx = Math.max(0, o.steps.findIndex((st) => st.id === o.current));
   const det = h("section", { class: "panel-section pl-guide", id: o.id });
   const toggle = h("button", { type: "button", class: "pl-guide-toggle", id: o.toggleId ?? `${o.id}-toggle`, "aria-expanded": String(o.open), text: o.open ? "einklappen" : "aufklappen" });
   toggle.addEventListener("click", o.onToggle);
-  det.append(h("div", { class: "pl-guide-head" }, h("h2", { text: o.title ?? "Schritt für Schritt" }), h("div", { class: "pl-guide-tools" }, helpSwitch(`${o.id}-help`), toggle)));
+  void toggle;
+  det.append(h("div", { class: "pl-guide-head" }, h("h2", { text: o.title ?? "Schritt für Schritt" }), h("div", { class: "pl-guide-tools" }, helpSwitch(`${o.id}-help`))));
   if (!o.open) {
     // eingeklappt: wenigstens den aktuellen Schritt nennen
     const st = o.steps[idx];

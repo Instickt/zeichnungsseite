@@ -26,6 +26,8 @@ export interface Topic {
   /** Verknüpfung: Bereich der Anwendung oder Webadresse */
   link?: string;
   collapsed?: boolean;
+  /** neu aus einem geteilten Link zusammengeführt – grün markiert, bis „Gesehen“ */
+  fresh?: boolean;
 }
 
 export interface StrukturDoc {
@@ -270,6 +272,7 @@ function cleanTopic(x: unknown, depth = 0): Topic | null {
   if (typeof o.owner === "string") t.owner = o.owner.slice(0, 200);
   if (typeof o.link === "string" && (o.link.startsWith("area:") || /^https?:\/\//.test(o.link))) t.link = o.link;
   if (o.collapsed === true) t.collapsed = true;
+  if (o.fresh === true) t.fresh = true;
   if (Array.isArray(o.children)) for (const c of o.children) { const ct = cleanTopic(c, depth + 1); if (ct) t.children.push(ct); }
   return t;
 }
@@ -284,3 +287,60 @@ export function parse(json: string): StrukturDoc {
   return { version: 1, title: typeof o.title === "string" ? o.title : root.text, view, root };
 }
 export const fileName = (d: StrukturDoc, ext: string) => `${(d.root.text || "mindmap").replace(/[^\wäöüÄÖÜß -]+/g, "").trim().replace(/\s+/g, "-").slice(0, 60) || "mindmap"}.${ext}`;
+
+/* ---------- Zusammenführen (geteilter Link) ---------- */
+/** Vergleichsschlüssel eines Asts: Groß-/Kleinschreibung und Leerzeichen egal */
+export const topicKey = (s: string) => s.normalize("NFC").toLocaleLowerCase("de").replace(/\s+/g, " ").trim();
+
+export interface MergeResult { doc: StrukturDoc; added: number; merged: number; notes: number }
+
+/**
+ * Geteilte Mindmap in die eigene einarbeiten: Äste mit gleichem Pfad (vom Hauptthema aus) werden
+ * zusammengelegt, unbekannte Äste unter den tiefsten passenden Ast gehängt (grün markiert).
+ * Von der eigenen Mindmap wird nichts gelöscht oder überschrieben; abweichende Angaben kommen
+ * als Notiz „aus dem Link: …“ dazu.
+ */
+export function mergeDocs(mine: StrukturDoc, theirs: StrukturDoc): MergeResult {
+  const doc: StrukturDoc = JSON.parse(JSON.stringify(mine));
+  const res = { added: 0, merged: 0, notes: 0 };
+  const used = new Set<string>();
+  walk(doc.root, (t) => used.add(t.id));
+  const cloneNew = (t: Topic): Topic => {
+    const c: Topic = JSON.parse(JSON.stringify(t));
+    walk(c, (x) => { if (used.has(x.id)) x.id = newId(); used.add(x.id); delete x.fresh; res.added++; });
+    c.fresh = true;
+    return c;
+  };
+  const FIELDS = ["note", "status", "start", "end", "owner", "link", "mark", "color", "shape"] as const;
+  const LABEL: Record<string, string> = { note: "Notiz", status: "Status", start: "Beginn", end: "Ende", owner: "Wer", link: "Verknüpfung", mark: "Zeichen" };
+  const mergeInto = (m: Topic, t: Topic) => {
+    res.merged++;
+    const diffs: string[] = [];
+    for (const f of FIELDS) {
+      const a = m[f], b = t[f];
+      if (b === undefined || b === "") continue;
+      if (a === undefined || a === "") (m as unknown as Record<string, unknown>)[f] = b;
+      else if (a !== b && f in LABEL && !(f === "note" && (a as string).includes(b as string))) diffs.push(`${LABEL[f]}: ${b}`);
+    }
+    if (diffs.length) {
+      m.note = `${m.note ? m.note + "\n" : ""}aus dem Link: ${diffs.join(" · ")}`.slice(0, 5000);
+      res.notes++;
+    }
+    for (const tc of t.children) {
+      const k = topicKey(tc.text);
+      const mc = k ? m.children.find((x) => topicKey(x.text) === k) : undefined;
+      if (mc) mergeInto(mc, tc);
+      else { m.children.push(cloneNew(tc)); if (m.collapsed) m.collapsed = false; }
+    }
+  };
+  if (topicKey(doc.root.text) === topicKey(theirs.root.text)) mergeInto(doc.root, theirs.root);
+  else doc.root.children.push(cloneNew(theirs.root)); // anderes Hauptthema: als eigener Ast dazu
+  return { doc, ...res };
+}
+
+/** grüne Markierung „neu aus dem Link“ entfernen */
+export function clearFresh(root: Topic): number {
+  let n = 0;
+  walk(root, (t) => { if (t.fresh) { delete t.fresh; n++; } });
+  return n;
+}

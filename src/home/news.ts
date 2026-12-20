@@ -16,6 +16,16 @@ export interface NewsItem {
 export const NEWS: NewsItem[] = [
   {
     date: "2026-12-20",
+    area: "Leitungsplanung",
+    title: "3D-Ansicht für Kunden, Umgebung und Zusammenführen",
+    text: "In der 3D-Ansicht gibt es jetzt „Für Kunden teilen“: Der Kunde sieht nur den Plan zum Drehen, ohne Notizen, Preise oder Stückliste, und kann nichts ändern. Vorher fragt das Programm Projektname, Firma und Logo ab. Neu sind auch der Knopf „Umgebung“ (Wiese, Bäume, Himmel, Berge) und Maße an jedem Wanddurchgang: Höhe ab Boden und Abstand zur Kante. Mindmaps und Baugruppen aus einem Link lassen sich jetzt mit dem eigenen Stand zusammenführen. Die rechte Leiste klappt oben mit einem Knopf ganz ein und aus.",
+    image: "./news/kunde-3d-umgebung.webp",
+    imageAlt: "Kundenansicht in 3D mit Wänden auf grüner Wiese, Bäumen und dem Maß „2,42 m ab Boden · 2,00 m ab Kante“ am Wanddurchgang",
+    href: "./planung.html",
+    linkText: "Ausprobieren",
+  },
+  {
+    date: "2026-12-20",
     area: "Alle Bereiche",
     title: "Teilen per Link",
     text: "Neuer Knopf „Teilen“ neben „Speichern“ in jedem Bereich: Er macht aus dem aktuellen Stand einen Link – zum Beispiel vom PC aufs Handy oder an einen Kollegen. Wer ihn öffnet, bekommt nach einer Rückfrage eine Kopie; der Link geht über keinen Server dieser Seite. Ist der Stand für einen Link zu groß (etwa mit Grundriss-Foto), geht er als Datei.",

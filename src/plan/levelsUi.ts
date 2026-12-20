@@ -159,13 +159,14 @@ export function setupLevelsUi(env: LevelsUiEnv) {
   let guideOpen = true;
   function guide(page: PlanPage): HTMLElement {
     const cur = levelStep(page);
+    guideOpen = true; // ein-/ausklappen jetzt für die ganze rechte Leiste (Knopf oben)
     const key = `${cur}|${guideOpen}`;
     if (guideCache?.key === key) return guideCache.el;
     const idx = LEVEL_STEPS.findIndex((st) => st.id === cur);
     const det = h("section", { class: "panel-section pl-guide", id: "pl-level-guide" });
     const toggle = h("button", { type: "button", class: "pl-guide-toggle", id: "pl-guide-toggle", "aria-expanded": String(guideOpen), text: guideOpen ? "einklappen" : "aufklappen" });
     toggle.addEventListener("click", () => { guideOpen = !guideOpen; guideCache = null; env.refresh(); });
-    det.append(h("div", { class: "pl-guide-head" }, h("h2", { text: "Schritt für Schritt" }), h("div", { class: "pl-guide-tools" }, helpSwitch("pl-level-guide-help"), toggle)));
+    det.append(h("div", { class: "pl-guide-head" }, h("h2", { text: "Schritt für Schritt" }), h("div", { class: "pl-guide-tools" }, helpSwitch("pl-level-guide-help"))));
     if (!guideOpen) { guideCache = { key, el: det }; return det; }
     const ol = h("ol", { class: "pl-guide-steps" });
     LEVEL_STEPS.forEach((st, i) => {

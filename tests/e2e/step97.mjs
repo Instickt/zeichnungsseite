@@ -240,7 +240,7 @@ await page.waitForFunction(() => window.__plan.view3d.info().open && !window.__p
 await page.waitForTimeout(400);
 let info = await page.evaluate(() => window.__plan.view3d.info());
 R.check("3D-Ansicht offen: 5 Wände, 1 Decke", info.walls === 5 && info.ceilings === 1, JSON.stringify(info));
-R.check("Hinweis „Wanddurchgang“ an der Innenwand", info.markers.filter((m) => m.kind === "wand").length === 1 && info.markers.some((m) => m.text === "Wanddurchgang"), JSON.stringify(info.markers));
+R.check("Hinweis „Wanddurchgang“ an der Innenwand", info.markers.filter((m) => m.kind === "wand").length === 1 && info.markers.some((m) => m.text.startsWith("Wanddurchgang")), JSON.stringify(info.markers));
 R.check("Hinweis „Deckendurchgang“ (Decke gezeichnet)", info.markers.filter((m) => m.kind === "decke").length === 1, JSON.stringify(info.markers));
 R.check("Wand vor der Leitung und Decke darüber sind durchsichtig", info.ghosted.includes(ceil.id) && info.ghosted.some((id) => id !== ceil.id), JSON.stringify(info.ghosted));
 R.check("Nur ansehen: Hinweis sichtbar", (await page.textContent("#pl-3d .pl-3d-ro")).includes("Nur ansehen"));

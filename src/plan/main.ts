@@ -3,6 +3,7 @@
  * Schritt 1/2: Bereiche, Projektdaten, Blätter, Hallenplan/Foto als Hintergrund,
  * Maßstab über bekanntes Maß oder Planmaßstab (PDF), Messen, Raster, Rückgängig.
  */
+import { setupCustomerShare } from "./customerShare";
 import { setupShare } from "../share";
 import { resetHelp } from "../guide";
 import "../style.css";
@@ -822,7 +823,8 @@ const building = setupBuildingUi({
 });
 tools.building = building.tool;
 /* ---------- 3D-Ansicht (nur ansehen) ---------- */
-const view3d = setupView3d(() => editor.page, () => editor.assets, toast);
+const customerShare = setupCustomerShare({ editor, toast });
+const view3d = setupView3d(() => editor.page, () => editor.assets, toast, { onShare: () => customerShare.open() });
 {
   const btn = $("pl-3d-open");
   btn.addEventListener("click", () => {

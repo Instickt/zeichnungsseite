@@ -30,9 +30,7 @@ R.check("2D: „Schritt für Schritt“ mit bewegtem Bild, aktueller Schritt „
   await page.isVisible("#guide-2d") && (await page.textContent("#guide-2d .pl-guide-step.now")).includes("Außenform zeichnen") && await page.locator("#guide-2d .pl-guide-step.now svg animate").count() > 0);
 R.check("2D: fünf Schritte vom Teil bis zur PDF", await page.locator("#guide-2d .pl-guide-step").count() === 5);
 await shot("2d-01-erklaerung");
-await page.click("#guide-2d-toggle");
-R.check("2D: einklappbar, aktueller Schritt bleibt genannt", await page.locator("#guide-2d .pl-guide-step").count() === 0 && (await page.textContent("#guide-2d")).includes("Außenform"));
-await page.click("#guide-2d-toggle");
+R.check("2D: rechte Leiste klappt oben als Ganzes ein und wieder aus", await (async () => { await page.click("#rp-toggle"); const zu = await page.evaluate(() => document.body.classList.contains("panel-hidden")); await page.click("#rp-toggle"); return zu && !(await page.evaluate(() => document.body.classList.contains("panel-hidden"))) && await page.isVisible("#guide-2d"); })());
 
 await page.click("#area-3d");
 await page.waitForFunction(() => window.__app.ws3d?.isOpen);
@@ -40,12 +38,10 @@ await page.waitForSelector("#w3-create");
 await idle();
 const rib = await page.locator(".bkb-ribbon").boundingBox();
 R.check("Menüband im 3D schlank (wie Leitungsplanung, unter 100 px)", rib.height < 100, String(rib.height));
-R.check("Start: „Schritt für Schritt“ ganz oben (eingeklappt mit aktuellem Schritt), Skizzenfeld direkt im Raster der 3D-Ansicht",
+R.check("Start: „Schritt für Schritt“ ganz oben (immer aufgeklappt, rechte Leiste klappt als Ganzes), Skizzenfeld direkt im Raster der 3D-Ansicht",
   await page.evaluate(() => { const g = document.querySelector("#w3-guide"), k = document.querySelector("#w3-view #w3-sksvg"); return !!g && !!k && k.getBoundingClientRect().height > 100 && /Grundform skizzieren/.test(g.textContent); }));
-await page.click("#w3-guide-toggle");
 R.check("Aufgeklappt: Schritt 1 „Grundform skizzieren“ hervorgehoben mit bewegtem Bild",
   (await page.textContent("#w3-guide .pl-guide-step.now")).includes("Grundform skizzieren") && await page.locator("#w3-guide .pl-guide-step.now svg animate").count() > 0);
-await page.click("#w3-guide-toggle");
 await shot("3d-01-start-erklaerung");
 await page.click("#w3-sk-rect");
 await drag(await toScreen(0, 0), await toScreen(60, 40));

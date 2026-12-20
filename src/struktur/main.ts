@@ -3,6 +3,7 @@
  * Ein Baum aus Themen, vier Ansichten (Mindmap, Strukturplan, Roadmap, Fischgräte).
  * Alle Daten bleiben im Browser (Autospeicher im lokalen Speicher, Dateien nur auf Wunsch).
  */
+import { setupPanelToggle } from "../layout";
 import { setupShare } from "../share";
 import "../style.css";
 import "../bkb.css";
@@ -12,7 +13,7 @@ import { applyIcons } from "../icons";
 import { setupCommandSearch, setupRibbon } from "../ribbon";
 import { guidePanel } from "../guide";
 import {
-  AREA_LINKS, AUTOSAVE_KEY, BRANCH_COLORS, MARK_LABEL, STATUS_LABEL, TEMPLATES, VIEWS, addChild, addSibling, count, emptyDoc, fileName, find, fmtDate,
+  AREA_LINKS, clearFresh, mergeDocs, AUTOSAVE_KEY, BRANCH_COLORS, MARK_LABEL, STATUS_LABEL, TEMPLATES, VIEWS, addChild, addSibling, count, emptyDoc, fileName, find, fmtDate,
   fromTemplate, move, numbering, parentOf, parse, parseOutline, pathTo, progress, remove, serialize, shift, tasks, tasksCsv, toOutline, walk,
   type Mark, type Shape, type Status, type StrukturDoc, type TemplateId, type Topic, type ViewKind,
 } from "./model";
@@ -175,7 +176,20 @@ function renderRibbon(): void {
 }
 function renderStatus(): void {
   const all = tasks(doc.root), done = all.filter((x) => x.t.status === "erledigt").length;
+  updateFreshBtn();
   $("sm-status").textContent = `${count(doc.root)} Themen · ${all.length} ${all.length === 1 ? "Aufgabe" : "Aufgaben"}${all.length ? ` (${done} erledigt)` : ""}${focusId ? " · Ast im Fokus" : ""}`;
+}
+
+/* ---------- „Neu aus dem Link“ (grün) gesehen ---------- */
+const freshBtn = h("button", { type: "button", id: "sm-fresh-seen", class: "sm-fresh-seen", text: "" });
+freshBtn.hidden = true;
+freshBtn.addEventListener("click", () => commit(() => { clearFresh(doc.root); }, { animate: false }));
+document.body.append(freshBtn);
+function updateFreshBtn(): void {
+  let n = 0;
+  walk(doc.root, (t) => { if (t.fresh) n++; });
+  freshBtn.hidden = n === 0;
+  freshBtn.textContent = `✓ ${n} neue ${n === 1 ? "Ast" : "Äste"} aus dem Link gesehen`;
 }
 
 /* ---------- Gliederung links ---------- */
@@ -756,6 +770,18 @@ setupShare({
   what: "die Mindmap", button: $("sm-share"), fileInput: $("sm-file") as HTMLInputElement,
   getFile: () => ({ name: fileName(doc, "mindmap.json"), text: serialize(doc) }),
   save, toast,
+  merge: {
+    has: () => count(doc.root) > 1,
+    label: "Zusammenführen",
+    note: "Zusammenführen: Gleiche Äste werden erkannt und nicht doppelt angelegt, Neues hängt sich an die passende Stelle (grün markiert). Von deiner Mindmap wird nichts gelöscht.",
+    run: (text) => {
+      const r = mergeDocs(doc, parse(text));
+      undoStack.push(snapshot());
+      doc = r.doc;
+      autosave(); render(false); fit(false);
+      toast(r.added ? `Zusammengeführt: ${r.added} ${r.added === 1 ? "neuer Ast" : "neue Äste"} (grün)${r.notes ? `, ${r.notes} abweichende Angaben als Notiz` : ""}. Rückgängig geht mit Strg+Z.` : "Nichts Neues – alle Äste aus dem Link gab es schon.");
+    },
+  },
 });
 $("sm-add-child").addEventListener("click", () => addChildTo(selected ?? doc.root.id));
 $("sm-add-sibling").addEventListener("click", () => selected && addSiblingTo(selected));
@@ -783,7 +809,7 @@ $("sm-export").addEventListener("click", () => {
 for (const b of document.querySelectorAll<HTMLButtonElement>("[data-exp]")) b.addEventListener("click", () => doExport(b.dataset.exp!));
 for (const [id, fn] of [["sm-zoom-in", () => zoomAt(1.2)], ["sm-z-in", () => zoomAt(1.2)], ["sm-zoom-out", () => zoomAt(1 / 1.2)], ["sm-z-out", () => zoomAt(1 / 1.2)], ["sm-fit", () => fit(true)], ["sm-z-fit", () => fit(true)]] as const) $(id).addEventListener("click", fn);
 $("sm-browser-toggle").addEventListener("click", () => { const on = document.body.classList.toggle("browser-hidden"); $("sm-browser-toggle").setAttribute("aria-pressed", String(!on)); });
-$("sm-panel-toggle").addEventListener("click", () => { const on = document.body.classList.toggle("panel-hidden"); $("sm-panel-toggle").setAttribute("aria-pressed", String(!on)); });
+setupPanelToggle($("sm-panel-toggle") as HTMLButtonElement);
 
 // Nach einem Klick im Menüband zurück zur Zeichenfläche, damit Tab/Enter sofort wirken
 document.querySelector(".bkb-bar")!.addEventListener("click", (e) => { const b = (e.target as Element).closest("button.rb"); if (b && !document.querySelector("dialog[open]")) setTimeout(() => { if (document.activeElement === b) host.focus({ preventScroll: true }); }, 0); });
