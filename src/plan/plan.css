@@ -333,3 +333,24 @@ body.bkb.plan-app #pl-canvas-host #pl-hint { position: absolute; left: 10px; bot
 .pl-devtile.active { border-color: #f57c00; box-shadow: 0 0 0 2px rgba(245,124,0,0.35); }
 .pl-devtile-name { font-size: 0.78rem; font-weight: 600; text-align: center; line-height: 1.15; }
 .pl-devtile-sub { font-size: 0.68rem; color: #9fb0c0; }
+
+/* EÜR: Knopf bewusst unauffällig */
+.pl-sales-dialog .sheet-head .sl-euer-link { background: transparent; border: none; color: inherit; opacity: 0.45; font-size: 0.75rem; min-height: 0; padding: 0 0.3rem; text-decoration: underline dotted; }
+.pl-sales-dialog .sheet-head .sl-euer-link:hover, .pl-sales-dialog .sheet-head .sl-euer-link:focus-visible { opacity: 0.9; }
+.pl-euer-dialog .eu-year input { width: 5.5rem; }
+.eu-headinfo { margin-bottom: 0.5rem; }
+.eu-who { display: flex; align-items: center; gap: 0.6rem; justify-content: space-between; font-size: 0.85rem; padding: 0.35rem 0.5rem; border: 1px solid #3a4048; border-radius: 6px; margin: 0.3rem 0; }
+.eu-table td:nth-child(1) { width: 1.4rem; text-align: center; font-weight: 700; }
+.pl-euer-dialog .sl-body { grid-template-columns: minmax(0, 1.7fr) minmax(320px, 1fr); }
+.eu-table th:nth-child(1) { width: 1.4rem; } .eu-table th:nth-child(2) { min-width: 8.8rem; } .eu-table th:nth-child(3) { min-width: 7.5rem; } .eu-table th:nth-child(4) { min-width: 10rem; }
+.eu-table th:nth-child(5) { min-width: 7rem; } .eu-table th:nth-child(6) { min-width: 5rem; } .eu-table th:nth-child(7) { min-width: 11rem; } .eu-table th:nth-child(8) { min-width: 6.4rem; } .eu-table th:nth-child(9) { min-width: 4.4rem; }
+.eu-table td { width: auto !important; }
+.eu-table td:nth-child(4) small { display: block; }
+.eu-table td:nth-child(8) { white-space: nowrap; }
+.eu-table td:nth-child(2) .sl-mini { margin-top: 0.2rem; font-size: 0.72rem; }
+.eu-table input + input { margin-top: 0.2rem; }
+.eu-einnahme .eu-kind { color: #3fb950; } .eu-ausgabe .eu-kind { color: #ff7b72; }
+.eu-check td { background: rgba(240, 180, 40, 0.12); }
+.eu-check td:first-child { box-shadow: inset 3px 0 0 #f0b428; }
+.eu-win strong { color: #3fb950; } .eu-loss strong { color: #ff7b72; }
+.eu-privacy { margin-top: 0.8rem; font-size: 0.8rem; }

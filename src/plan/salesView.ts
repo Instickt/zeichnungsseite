@@ -8,6 +8,7 @@ import {
   DOC_LABEL, KIND_LABEL, checkDoc, dateDe, emptyCustomer, euro, lineNet, loadCompany, loadDocs, newDoc, newPos, num, offerToInvoice,
   positionsFromBom, prepareLogo, salesPdf, saveCompany, saveDocs, totals, type Company, type DocPos, type DocType, type SalesDoc, type VatRate,
 } from "./sales";
+import { setupEuerDialog } from "./euerView";
 
 type Attrs = Record<string, string>;
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Attrs = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -47,6 +48,8 @@ export function setupSalesDialog(env: Env): { open: () => void; dialog: HTMLDial
   const btnNewOffer = h("button", { type: "button", id: "sl-new-angebot", text: "+ Angebot" });
   const btnNewInv = h("button", { type: "button", id: "sl-new-rechnung", text: "+ Rechnung", title: "Neue Rechnung – übernimmt automatisch alle Daten aus dem Angebot" });
   const btnToInv = h("button", { type: "button", id: "sl-to-invoice", text: "Angebot → Rechnung" });
+  // bewusst unauffällig: Einnahmenüberschussrechnung, nur bei einer Rechnung sichtbar
+  const btnEuer = h("button", { type: "button", id: "sl-euer", class: "sl-euer-link", text: "EÜR", title: "Einnahmenüberschussrechnung" });
   const btnDel = h("button", { type: "button", id: "sl-delete", text: "Dokument löschen" });
   const btnPdf = h("button", { type: "button", id: "sl-pdf", class: "primary", text: "PDF speichern" });
   const close = h("button", { type: "button", id: "sl-close", text: "Schließen" });
@@ -56,10 +59,12 @@ export function setupSalesDialog(env: Env): { open: () => void; dialog: HTMLDial
   const sum = h("div", { class: "sl-sum", id: "sl-sum" });
   const frame = h("iframe", { id: "sl-preview", class: "sl-preview", title: "Vorschau" });
   dlg.append(
-    h("div", { class: "sheet-head" }, h("h2", { text: "Angebot / Rechnung" }), docSel, btnNewOffer, btnNewInv, btnToInv, btnDel, btnPdf, close),
+    h("div", { class: "sheet-head" }, h("h2", { text: "Angebot / Rechnung" }), docSel, btnNewOffer, btnNewInv, btnEuer, btnToInv, btnDel, btnPdf, close),
     h("div", { class: "sl-body" }, h("div", { class: "sl-left" }, tabs, form), h("div", { class: "sl-right" }, sum, checks, frame)),
   );
   close.addEventListener("click", () => dlg.close());
+  const euer = setupEuerDialog({ toast: env.toast, today: env.today, openCompany: () => { tab = "firma"; api.open(); } });
+  btnEuer.addEventListener("click", () => { dlg.close(); euer.open(); });
 
   const persistDocs = () => { const e = saveDocs(docs); if (e) env.toast(e, "error"); };
   const persistCompany = () => { const e = saveCompany(company); if (e) env.toast(e, "error"); };
@@ -344,6 +349,7 @@ export function setupSalesDialog(env: Env): { open: () => void; dialog: HTMLDial
     for (const d of [...docs].reverse()) docSel.append(new Option(`${DOC_LABEL[d.type]} ${d.number} · ${d.customer.name || "ohne Kunde"} · ${dateDe(d.date)}`, d.id));
     docSel.value = cur?.id ?? "";
     btnToInv.hidden = !cur || cur.type !== "angebot";
+    btnEuer.hidden = !cur || cur.type !== "rechnung";
     btnDel.hidden = !cur;
     const tabBtn = (id: typeof tab, label: string) => {
       const b = h("button", { type: "button", role: "tab", id: `sl-tab-${id}`, "aria-selected": String(tab === id), text: label });
@@ -358,7 +364,7 @@ export function setupSalesDialog(env: Env): { open: () => void; dialog: HTMLDial
     refreshSide();
   }
 
-  return {
+  const api = {
     dialog: dlg,
     open(): void {
       company = loadCompany();
@@ -369,6 +375,7 @@ export function setupSalesDialog(env: Env): { open: () => void; dialog: HTMLDial
       if (!dlg.open) dlg.showModal();
     },
   };
+  return api;
 }
 
 export { emptyCustomer };
