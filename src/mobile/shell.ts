@@ -208,6 +208,16 @@ function setupSheets(treeBtn: HTMLButtonElement, infoBtn: HTMLButtonElement): (k
 function setupDock(ribbon: HTMLElement): void {
   const bar = ribbon.querySelector<HTMLElement>(".bkb-bar");
   if (!bar) return;
+  // Zoom, Einpassen, Raster, Einrasten, Einheit: nicht auf der Fläche, sondern als Gruppe „Ansicht“ im Dock
+  // (immer da, egal welches Register gewählt ist)
+  const vb = document.querySelector<HTMLElement>(".canvas-host > .view-bar, .bkb-tabs > .view-bar");
+  if (vb) {
+    const grp = h("div", { class: "bkb-group m-viewgroup", role: "group", "aria-label": "Zoom und Raster" });
+    for (const g of vb.querySelectorAll<HTMLElement>(":scope > .group")) grp.append(g);
+    grp.append(h("span", { class: "bkb-label", text: "Zoom & Raster" }));
+    bar.append(grp);
+    vb.remove();
+  }
   const chips = h("div", { class: "m-chips", role: "tablist", "aria-label": "Gruppen" });
   ribbon.prepend(chips);
   const visible = (el: HTMLElement) => !el.hidden && getComputedStyle(el).display !== "none";

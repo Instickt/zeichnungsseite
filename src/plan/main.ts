@@ -805,10 +805,36 @@ const tools: Record<ToolId, PlanTool> = {
     pendingCalibration = { a, b };
     renderPanel();
     render();
-    setTimeout(() => $<HTMLInputElement>("pl-cal-len")?.focus(), 0);
+    // Handy/Tablet: die Seitenleiste ist zu – die Länge kommt in ein kleines Fenster über dem Dock
+    if (document.documentElement.classList.contains("m")) calPop();
+    else setTimeout(() => $<HTMLInputElement>("pl-cal-len")?.focus(), 0);
   }),
 };
 let currentTool: ToolId = "select";
+/** Handy: Fenster „Wie lang ist die Strecke?“ – füllt das Feld in der Leiste und löst dort „Maßstab übernehmen“ aus. */
+function calPop(): void {
+  document.getElementById("pl-cal-pop")?.remove();
+  const pop = h("div", { class: "pl-cal-pop", id: "pl-cal-pop", role: "dialog", "aria-label": "Länge der Strecke" });
+  const inp = h("input", { id: "pl-cal-pop-len", type: "text", inputmode: "decimal", autocomplete: "off", placeholder: `z. B. 12,5 ${unit()}`, "aria-label": `Echte Länge der Strecke in ${unit()}` }) as HTMLInputElement;
+  const err = h("div", { class: "pl-cal-err", role: "alert" });
+  const ok = h("button", { type: "button", class: "primary", id: "pl-cal-pop-ok", text: "Maßstab übernehmen" });
+  const cancel = h("button", { type: "button", text: "Abbrechen" });
+  const close = () => pop.remove();
+  const apply = () => {
+    const field = document.getElementById("pl-cal-len") as HTMLInputElement | null;
+    if (!field) return close();
+    field.value = inp.value;
+    document.getElementById("pl-cal-ok")?.click();
+    if (!pendingCalibration) { close(); return; }
+    err.textContent = (document.getElementById("pl-cal-len")?.parentElement?.querySelector(".field-error")?.textContent || document.querySelector("#pl-panel .field-error:not(:empty)")?.textContent || "Bitte eine Länge eintragen, z. B. 12,5").trim();
+  };
+  ok.addEventListener("click", apply);
+  inp.addEventListener("keydown", (e) => { if (e.key === "Enter") apply(); });
+  cancel.addEventListener("click", () => { pendingCalibration = null; renderPanel(); render(); close(); });
+  pop.append(h("strong", { text: "Wie lang ist die Strecke in Wirklichkeit?" }), h("p", { text: `Die eben gezogene Linie – Länge in ${unit()} eintragen (z. B. ein bemaßtes Hallenmaß).` }), inp, err, h("div", { class: "pl-cal-act" }, cancel, ok));
+  for (const t of ["pointerdown", "mousedown", "click", "wheel"]) pop.addEventListener(t, (e) => e.stopPropagation());
+  document.body.append(pop);
+}
 /* ---------- Gebäudeelemente (Wände, Türen, Fenster, Decken) ---------- */
 const building = setupBuildingUi({
   host: $("pl-canvas-host"), editor, viewport: () => canvas.viewport, toast,

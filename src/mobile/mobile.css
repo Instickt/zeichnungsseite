@@ -94,10 +94,10 @@ html.m .m-tabchip .m-caret { font-size: 0.7rem; opacity: 0.7; }
 html.m .m-tabchip select { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; min-height: 0; padding: 0; border: 0; }
 html.m body.m-ui .bkb-bar {
   display: flex; gap: 0; padding: 4px 4px 6px; overflow-x: auto; overflow-y: hidden;
-  background: transparent; scroll-snap-type: x proximity; scrollbar-width: none; overscroll-behavior-x: contain;
+  background: transparent; scrollbar-width: none; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch;
 }
 html.m body.m-ui .bkb-bar::-webkit-scrollbar { display: none; }
-html.m body.m-ui .bkb-group { padding: 0 4px; border-right: 1px solid #2f343b; scroll-snap-align: start; scroll-margin-left: 4px; }
+html.m body.m-ui .bkb-group { padding: 0 4px; border-right: 1px solid #2f343b; }
 html.m body.m-ui .bkb-group:last-child { border-right: 0; padding-right: 10px; }
 html.m body.m-ui .bkb-label { display: none; }
 html.m body.m-ui .bkb-bar .group { flex-wrap: nowrap !important; gap: 2px; align-items: center; }
@@ -360,3 +360,25 @@ html.m .m-app-icon .icon { stroke-width: 1.8; }
 }
 html.m body.m-ui .cad-mousehint { animation: mFadeHint 0.8s ease 9s forwards; }
 @keyframes mFadeHint { to { opacity: 0; visibility: hidden; } }
+
+/* Gruppe „Zoom & Raster“ im Dock */
+html.m body.m-ui .bkb-bar > .m-viewgroup { flex-direction: row; flex-wrap: nowrap; align-items: center; gap: 4px; } html.m body.m-ui .m-viewgroup > .group { flex: 0 0 auto; }
+html.m body.m-ui .m-viewgroup .group { display: flex; align-items: center; gap: 6px; height: 58px; padding: 0 4px; background: transparent; }
+html.m body.m-ui .m-viewgroup button { min-width: 48px; min-height: 48px; border-radius: 12px; font-size: 0.85rem; }
+html.m body.m-ui .m-viewgroup .toggle { display: inline-flex !important; align-items: center; gap: 6px; min-height: 48px; padding: 0 8px; white-space: nowrap; font-size: 0.85rem; }
+html.m body.m-ui .m-viewgroup .toggle input { width: 22px; height: 22px; }
+html.m body.m-ui .m-viewgroup select { display: inline-block !important; min-height: 44px; }
+html.m body.m-ui .m-viewgroup label[for] { font-size: 0.8rem; color: #9aa3ae; }
+@media (max-height: 500px) { html.m body.m-ui .m-viewgroup .group { height: 46px; } html.m body.m-ui .m-viewgroup button, html.m body.m-ui .m-viewgroup .toggle { min-height: 42px; } }
+
+/* Leitungsplanung: Länge der Maßstab-Strecke im kleinen Fenster über dem Dock */
+.pl-cal-pop { position: fixed; left: 8px; right: 8px; bottom: calc(var(--m-dock-h) + 8px + var(--m-kb)); z-index: 70; display: grid; gap: 8px;
+  padding: 12px 14px 14px; border-radius: 16px; background: #262a30; border: 2px solid #f57c00; color: #e3e6ea; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5); }
+.pl-cal-pop[hidden] { display: none; }
+.pl-cal-pop strong { font-size: 1rem; color: #ffb066; }
+.pl-cal-pop p { margin: 0; font-size: 0.82rem; color: #c9ced5; }
+.pl-cal-pop input { min-height: 46px; font-size: 18px; width: 100%; }
+.pl-cal-pop .pl-cal-err { color: #ff8a80; font-size: 0.82rem; min-height: 0; }
+.pl-cal-pop .pl-cal-act { display: flex; gap: 8px; justify-content: flex-end; }
+.pl-cal-pop .pl-cal-act button { min-height: 46px; padding: 0 16px; border-radius: 12px; }
+@media (min-width: 760px) { .pl-cal-pop { left: auto; width: 380px; } }
