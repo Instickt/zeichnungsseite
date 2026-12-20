@@ -9,6 +9,7 @@
  */
 import { icon } from "../icons";
 import { numericValue, openNumberWheel, openSelectWheel } from "./wheel";
+import { setupDiag } from "./diag";
 import "./mobile.css";
 
 const PREF = "bkb-ansicht";
@@ -421,6 +422,7 @@ function homeShell(): void {
 }
 
 function init(): void {
+  try { setupDiag(); } catch { /* nur Fehlersuche */ }
   if (!isMobileUI()) {
     // auf einem Touch-Gerät mit gewählter Desktop-Ansicht: Weg zurück zur Handy-Ansicht
     let forced = false;
