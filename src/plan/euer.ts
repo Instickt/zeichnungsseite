@@ -280,6 +280,21 @@ export function saveEuer(d: EuerData, s: Storage = localStorage): string | null 
   try { s.setItem(K, JSON.stringify(d)); return null; } catch { return "EÜR konnte nicht gespeichert werden (Speicher des Browsers voll?)."; }
 }
 
+const EUER_FORMAT = "bkbcadx-euer";
+export function serializeEuer(d: EuerData, savedAt = new Date().toISOString()): string {
+  return JSON.stringify({ format: EUER_FORMAT, version: 1, savedAt, data: d }, null, 1);
+}
+/** EÜR-Datei lesen; einzelne Einträge mit gleicher Kennung kommen aus der Datei, alle anderen bleiben. */
+export function parseEuer(text: string, local: EuerData): EuerData {
+  let raw: { format?: string; data?: unknown };
+  try { raw = JSON.parse(text); } catch { throw new Error("Die Datei ist keine gültige EÜR-Datei."); }
+  if (!raw || raw.format !== EUER_FORMAT) throw new Error("Das ist keine EÜR-Datei aus bkbCAD X.");
+  const mem = new Map<string, string>([[K, JSON.stringify(raw.data ?? {})]]);
+  const d = loadEuer(local.year, { getItem: (k: string) => mem.get(k) ?? null } as unknown as Storage);
+  const ids = new Set(d.entries.map((e) => e.id));
+  return { year: d.year, activity: d.activity || local.activity, entries: [...local.entries.filter((e) => !ids.has(e.id)), ...d.entries] };
+}
+
 /* ---------------- PDF-Ausgabe ---------------- */
 
 const hex = (c: string): [number, number, number] => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];

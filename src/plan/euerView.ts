@@ -6,10 +6,11 @@
 import { parseMoney } from "./salesView";
 import { euro, loadCompany, loadDocs, type Company } from "./sales";
 import {
-  EXPENSE_CATS, INCOME_CATS, checkEuer, compute, entriesFromInvoices, entryFromPdf, entryGross, euerPdf, guessFromText, loadEuer, newEntry, pdfText, saveEuer,
+  EXPENSE_CATS, INCOME_CATS, checkEuer, compute, entriesFromInvoices, entryFromPdf, entryGross, euerPdf, guessFromText, loadEuer, newEntry, parseEuer, pdfText, saveEuer, serializeEuer,
   type EntryKind, type EuerData, type EuerEntry, type EuerVat,
 } from "./euer";
 import { EUER_HELP, EUER_TIPS } from "./euerHelp";
+import { setupSaveReminder } from "../saveReminder";
 
 type Attrs = Record<string, string>;
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Attrs = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -46,6 +47,9 @@ export function setupEuerDialog(env: Env): { open: () => void; dialog: HTMLDialo
   const btnPdfOut = h("button", { type: "button", id: "eu-read-out", text: "Eingangsrechnungen lesen (PDF)" });
   const btnPdf = h("button", { type: "button", id: "eu-pdf", class: "primary", text: "PDF speichern" });
   const close = h("button", { type: "button", id: "eu-close", text: "Schließen" });
+  const fileSave = h("button", { type: "button", id: "eu-file-save", text: "Als Datei speichern", title: "Alle Einträge als Datei speichern – später über „Datei öffnen“ weiterarbeiten" });
+  const fileOpen = h("button", { type: "button", id: "eu-file-open", text: "Datei öffnen" });
+  const fileIn = h("input", { type: "file", id: "eu-file", accept: ".json,application/json", hidden: "" }) as HTMLInputElement;
   const K_EXPLAIN = "bkbcadx-euer-erklaerung";
   let explainOpen = localStorage.getItem(K_EXPLAIN) !== "zu";
   const btnExplain = h("button", { type: "button", id: "eu-explain-toggle", class: "eu-explain-btn" });
@@ -60,12 +64,36 @@ export function setupEuerDialog(env: Env): { open: () => void; dialog: HTMLDialo
   const checks = h("div", { class: "sl-checks", id: "eu-checks" });
   const frame = h("iframe", { id: "eu-preview", class: "sl-preview", title: "Vorschau" });
   dlg.append(
-    h("div", { class: "sheet-head" }, h("h2", { text: "Einnahmenüberschussrechnung" }), h("label", { class: "eu-year" }, "Jahr ", year), btnExplain, addIn, addOut, fromInv, btnPdfIn, btnPdfOut, pdfIn, pdfOut, btnPdf, close),
+    h("div", { class: "sheet-head" }, h("h2", { text: "Einnahmenüberschussrechnung" }), h("label", { class: "eu-year" }, "Jahr ", year), btnExplain, addIn, addOut, fromInv, btnPdfIn, btnPdfOut, pdfIn, pdfOut, fileSave, fileOpen, fileIn, btnPdf, close),
     h("div", { class: "sl-body" }, left, h("div", { class: "sl-right" }, sum, checks, frame)),
   );
   close.addEventListener("click", () => dlg.close());
 
-  const persist = () => { const e = saveEuer(data); if (e) env.toast(e, "error"); };
+  const fileName = () => `euer-${data.year}-${env.today()}.json`;
+  const saveFile = () => {
+    const url = URL.createObjectURL(new Blob([serializeEuer(data)], { type: "application/json" }));
+    const a = h("a", { href: url, download: fileName() });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    reminder.saved();
+    env.toast(`EÜR als „${fileName()}“ gespeichert (Download-Ordner).`);
+  };
+  const reminder = setupSaveReminder(saveFile, "„EÜR“ → „Datei öffnen“", { name: "euer", what: "EÜR" });
+  fileSave.addEventListener("click", saveFile);
+  fileOpen.addEventListener("click", () => fileIn.click());
+  fileIn.addEventListener("change", async () => {
+    const f = fileIn.files?.[0];
+    fileIn.value = "";
+    if (!f) return;
+    try {
+      data = parseEuer(await f.text(), data);
+      persist();
+      reminder.saved();
+      render();
+      env.toast(`EÜR aus „${f.name}“ geladen.`);
+    } catch (e) { env.toast((e as Error).message, "error"); }
+  });
+  const persist = () => { const e = saveEuer(data); if (e) env.toast(e, "error"); reminder.changed(); };
   const small = () => company.smallBusiness;
   year.addEventListener("change", () => {
     const y = Number(year.value);

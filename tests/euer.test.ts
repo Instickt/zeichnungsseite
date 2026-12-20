@@ -86,3 +86,17 @@ describe("Übernahme", () => {
     expect(guessFromText("").found).toBe(false);
   });
 });
+
+import { parseEuer, serializeEuer } from "../src/plan/euer";
+describe("EÜR als Datei", () => {
+  it("speichern und öffnen, Einträge zusammengeführt", () => {
+    const a = e("einnahme", 100, "umsatz"), b = e("ausgabe", 20, "buero");
+    const file = serializeEuer(data(a));
+    const back = parseEuer(file, data(b));
+    expect(back.entries.map((x) => x.id).sort()).toEqual([a.id, b.id].sort());
+    expect(back.activity).toBe("Klimatechnik");
+  });
+  it("falsche Datei abgelehnt", () => {
+    expect(() => parseEuer("{}", data())).toThrow(/keine EÜR-Datei/);
+  });
+});
