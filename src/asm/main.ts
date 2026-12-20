@@ -24,6 +24,8 @@ import type { PartGeom } from "./topo";
 import { measure } from "./measure";
 import { writeSTL } from "../cad/mesh";
 import { QI, cross, fmt, len, sub, tdir, type Pose, type Q, type V3 } from "./vec";
+import { setupSaveReminder } from "../saveReminder";
+const reminder = setupSaveReminder(() => void exportAs("json"), "„Öffnen“");
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 type Attrs = Record<string, string>;
@@ -1004,7 +1006,7 @@ async function assemblyPdf(): Promise<Blob> {
 }
 async function exportAs(kind: string): Promise<void> {
   const base = fileName(doc.title);
-  if (kind === "json") download(`${base}.baugruppe.json`, new Blob([serialize(doc)], { type: "application/json" }));
+  if (kind === "json") { download(`${base}.baugruppe.json`, new Blob([serialize(doc)], { type: "application/json" })); reminder.saved(); }
   else if (kind === "csv") download(`${base}-stueckliste.csv`, new Blob([bomCsv()], { type: "text/csv" }));
   else if (kind === "png") { const url = viewer.toPng(); const b = await (await fetch(url)).blob(); download(`${base}.png`, b); }
   else if (kind === "stl") {
@@ -1038,7 +1040,7 @@ function idb(): Promise<IDBDatabase> {
 async function idbPut(v: string): Promise<void> { const db = await idb(); await new Promise<void>((res, rej) => { const t = db.transaction("kv", "readwrite"); t.objectStore("kv").put(v, "current"); t.oncomplete = () => res(); t.onerror = () => rej(t.error); }); db.close(); }
 async function idbGet(): Promise<string | null> { const db = await idb(); const v = await new Promise<string | null>((res) => { const r = db.transaction("kv").objectStore("kv").get("current"); r.onsuccess = () => res((r.result as string) ?? null); r.onerror = () => res(null); }); db.close(); return v; }
 let saveTimer = 0;
-function scheduleSave(): void { clearTimeout(saveTimer); saveTimer = window.setTimeout(() => { idbPut(serialize(doc)).catch(() => {}); }, 400); }
+function scheduleSave(): void { reminder.changed(); clearTimeout(saveTimer); saveTimer = window.setTimeout(() => { idbPut(serialize(doc)).catch(() => {}); }, 400); }
 async function loadDoc(d: AsmDoc, label = "Baugruppe wird geladen …"): Promise<void> {
   await busy(label, async () => {
     doc = d; picks = []; selPart = null; selCon = null; collisions = null;

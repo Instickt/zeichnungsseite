@@ -4,7 +4,7 @@
  */
 export interface NewsItem {
   date: string; // JJJJ-MM-TT
-  area: "2D-Zeichnung" | "3D-CAD" | "Baugruppen" | "Leitungsplanung" | "Kühllast" | "Mindmap & Struktur";
+  area: "2D-Zeichnung" | "3D-CAD" | "Baugruppen" | "Leitungsplanung" | "Kühllast" | "Mindmap & Struktur" | "Alle Bereiche";
   title: string;
   text: string;
   image: string; // relativ zur Seite
@@ -14,6 +14,16 @@ export interface NewsItem {
 }
 
 export const NEWS: NewsItem[] = [
+  {
+    date: "2026-12-20",
+    area: "Alle Bereiche",
+    title: "Erinnerung: Stand als Datei speichern",
+    text: "Der Browser sichert deine Arbeit nur auf diesem Gerät. Gibt es seit 30 Minuten Änderungen ohne gespeicherte Datei, erscheint unten ein Hinweis mit „Jetzt als Datei speichern“. Die Datei öffnest du später über „Öffnen“ und arbeitest einfach weiter – in 2D/3D, Baugruppen, Leitungsplanung, Kühllast und Mindmap.",
+    image: "./news/speichern-erinnerung.webp",
+    imageAlt: "Orangefarbener Hinweis unten im Bild: Zeit zum Speichern, mit den Knöpfen Jetzt als Datei speichern und In 30 Minuten erinnern",
+    href: "./zeichnen.html",
+    linkText: "Ausprobieren",
+  },
   {
     date: "2026-12-20",
     area: "Mindmap & Struktur",

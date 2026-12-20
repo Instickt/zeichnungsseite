@@ -13,6 +13,7 @@ import { exportDrawing } from "./exporter";
 import { loadBrand } from "./branding";
 import { setupBranding } from "./brandingDialog";
 import { sheetBrandSvg } from "./exporter";
+import { setupSaveReminder } from "./saveReminder";
 import { autosave, clearAutosave, loadAutosave, parseHistory, parseProject, projectFilename, serializeBkbcadx, serializeProject, ProjectFileError } from "./storage";
 import type { Workspace3D } from "./cad/ws3d";
 import type { DisplayMode, ViewName } from "./cad/viewer";
@@ -463,8 +464,10 @@ function updateSavedStatus() {
   statusSaved.textContent = dirty ? "● Ungespeicherte Änderungen (im Browser gesichert)" : "Gespeichert";
   statusSaved.className = dirty ? "unsaved" : "";
 }
+const reminder = setupSaveReminder(() => saveFile(), "„Öffnen“");
 editor.subscribe(() => {
   updateSavedStatus();
+  if (serializeProject(editor.project) !== savedSnapshot) reminder.changed();
   clearTimeout(autosaveTimer);
   autosaveTimer = window.setTimeout(() => {
     const r = autosave(editor.project);
@@ -495,6 +498,7 @@ function saveFile() {
     download(projectFilename(editor.project), new Blob([text], { type: "application/json" }));
     savedSnapshot = text;
     updateSavedStatus();
+    reminder.saved();
     toast(`Projekt als „${projectFilename(editor.project)}“ gespeichert (Download-Ordner).`);
   } catch {
     toast("Speichern fehlgeschlagen. Bitte erneut versuchen oder Speicherplatz prüfen.", "error");

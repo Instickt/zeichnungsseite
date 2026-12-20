@@ -18,6 +18,8 @@ import {
 import { layout, type Layout, type TextWidth } from "./layout";
 import { DARK, LIGHT, contentSvg, defs, standaloneSvg } from "./render";
 import { STEPS_SM } from "./help";
+import { setupSaveReminder } from "../saveReminder";
+const reminder = setupSaveReminder(() => save(), "„Öffnen“");
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 type Attrs = Record<string, string>;
@@ -69,6 +71,7 @@ function commit(fn: () => void, opts: { animate?: boolean } = {}): void {
   redoStack.length = 0;
   doc.title = doc.root.text;
   autosave();
+  reminder.changed();
   render(opts.animate ?? true);
 }
 function restore(s: string): void {
@@ -618,6 +621,7 @@ function download(name: string, data: Blob): void {
 }
 function save(): void {
   download(fileName(doc, "mindmap.json"), new Blob([serialize(doc)], { type: "application/json" }));
+  reminder.saved();
   toast("Datei gespeichert – sie liegt jetzt in deinem Download-Ordner.");
 }
 function load(d: StrukturDoc, msg?: string): void {

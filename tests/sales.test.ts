@@ -95,3 +95,26 @@ describe("Angebot/Rechnung: Pflichtangaben und Nummern", () => {
     expect(checkDoc(d, c, []).some((x) => x.level === "fehlt" && x.text.includes("Privatkunden"))).toBe(true);
   });
 });
+
+import { mergeDocs, parseSales, serializeSales } from "../src/plan/sales";
+describe("Angebote/Rechnungen als Datei", () => {
+  it("speichern und wieder öffnen", () => {
+    const c: Company = { ...emptyCompany(), name: "Muster Klima" };
+    const d = newDoc("angebot", c, [], "2026-12-20");
+    const back = parseSales(serializeSales(c, [d]));
+    expect(back.company.name).toBe("Muster Klima");
+    expect(back.docs.map((x) => x.number)).toEqual([d.number]);
+  });
+  it("falsche Datei wird verständlich abgelehnt", () => {
+    expect(() => parseSales("{}")).toThrow(/keine Datei mit Angeboten/);
+    expect(() => parseSales("kein json")).toThrow(/keine gültige/);
+  });
+  it("zusammenführen: Datei gewinnt bei gleicher Kennung", () => {
+    const c = emptyCompany();
+    const a = newDoc("angebot", c, [], "2026-12-20"), b = newDoc("rechnung", c, [], "2026-12-20");
+    const a2 = { ...a, subject: "neu" };
+    const m = mergeDocs([a, b], [a2]);
+    expect(m).toHaveLength(2);
+    expect(m.find((x) => x.id === a.id)!.subject).toBe("neu");
+  });
+});

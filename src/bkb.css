@@ -722,3 +722,12 @@ body.bkb .area-todo input { width: 14px; height: 14px; min-height: 0; margin: 0;
 body.bkb .area-todo-when { margin-left: 1.3rem; font-size: 0.68rem; color: #9fb0c0; }
 body.bkb .area-todo.dated .area-todo-when { color: #ffd166; }
 body.bkb .area-todos-more { display: block; margin-top: 0.35rem; font-size: 0.72rem; color: #8ab4ff; text-align: right; }
+
+/* Erinnerung „Als Datei speichern“ (alle Bereiche) */
+.save-reminder { position: fixed; left: 50%; bottom: 44px; transform: translateX(-50%); z-index: 3000; display: flex; align-items: center; gap: 0.7rem;
+  max-width: min(980px, calc(100vw - 2rem)); padding: 0.7rem 0.9rem; border-radius: 10px; background: #2a2418; color: #fbe7c2;
+  border: 1px solid #f0a030; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45); font-size: 0.9rem; }
+.save-reminder-text { flex: 1; min-width: 26rem; line-height: 1.35; }
+.save-reminder-text strong { color: #ffb347; }
+.save-reminder button { white-space: nowrap; }
+#save-reminder button.primary { background: #f0a030; border-color: #f0a030; color: #1b1406; font-weight: 600; }
