@@ -133,7 +133,7 @@ async function addStd(page, kind, size) {
   await a.page.waitForFunction(() => document.querySelector("#cs-logo-on")?.checked);
   await a.page.screenshot({ path: `${OUT}/kunde-2-abfrage.png` });
   await a.page.click("#cs-go");
-  await a.page.waitForSelector("#share-link");
+  await a.page.waitForSelector("#share-link", { state: "attached" });
   const link = await a.page.inputValue("#share-link");
   R.check("Kunden-Link zeigt auf ansicht.html", link.includes("ansicht.html#teilen="), link.slice(0, 90));
   // Mini-Datei statt langem Link
