@@ -4,12 +4,13 @@ import "../plan/plan.css";
 import "./ansicht.css";
 import { codeFromHash, decodeShare } from "../share";
 import { startViewer, viewerMessage } from "./start";
-import { loadShort, shortFromHash } from "../shortLink";
+import { loadShort, shortFromHash, shortLinksOn } from "../shortLink";
 import "../mobile/shell";
 
 void (async () => {
   let code = codeFromHash(location.hash);
   const short = shortFromHash(location.hash);
+  if (!code && short && !shortLinksOn()) { viewerMessage("Ansicht nicht verfügbar", "Kurze Links sind gerade abgeschaltet. Bitte beim Absender einen neuen Link oder die Datei anfordern."); return; }
   if (!code && short) {
     try { code = await loadShort(short); }
     catch (e) {

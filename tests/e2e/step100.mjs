@@ -145,6 +145,10 @@ async function addStd(page, kind, size) {
     const id = req.url().split("/").pop();
     return blobs.has(id) ? r.fulfill({ status: 200, headers: { ...cors, "Content-Type": "application/json" }, body: blobs.get(id) }) : r.fulfill({ status: 404, headers: cors, body: "" });
   });
+  if (!(await a.page.isVisible("#cs-short"))) {
+    console.log("SKIP Kurzer Link: abgeschaltet, bis ein eigener Speicher eingerichtet ist");
+    R.check("Ohne Kurzlink: Mini-Datei ist der Hauptknopf", (await a.page.getAttribute("#cs-mini", "class")).includes("primary"));
+  } else {
   await a.ctx.route("https://jsonblob.com/api/jsonBlob**", (r) => r.abort());
   await a.page.click("#cs-short");
   await a.page.waitForSelector("#cs-short-err");
@@ -169,6 +173,7 @@ async function addStd(page, kind, size) {
     await k.page.waitForSelector(".ansicht-msg");
     R.check("Gelöschter Kurzlink: verständliche Meldung", (await k.page.textContent(".ansicht-msg")).includes("nicht mehr vorhanden"));
     await k.ctx.close();
+  }
   }
   R.check("Kunden-Link zeigt auf ansicht.html", link.includes("ansicht.html#teilen="), link.slice(0, 90));
   // Mini-Datei statt langem Link

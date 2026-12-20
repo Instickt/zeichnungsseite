@@ -5,7 +5,7 @@
  */
 import { loadBrand, prepareLogo, saveBrand } from "../branding";
 import { MAX_LINK, encodeShare, sendMiniFile } from "../share";
-import { STORE, storeShort } from "../shortLink";
+import { STORE, shortLinksOn, storeShort } from "../shortLink";
 import { compactPlan } from "./compactPlan";
 import type { PlanEditor } from "./editor";
 import type { PlanPage, PlanProject } from "./model";
@@ -211,8 +211,10 @@ export function setupCustomerShare(env: { editor: PlanEditor; toast: (t: string,
         sh.addEventListener("click", async () => { try { await navigator.share({ title: payload.project, url }); close(); } catch { /* abgebrochen */ } });
         actions.append(sh);
       }
-      dlg.append(el("p", { class: "share-lead", text: "Fertig. Am einfachsten: kurzen Link erstellen und per WhatsApp oder Mail schicken – der Kunde tippt darauf und sieht nur die 3D-Ansicht." }), shortBox,
-        el("p", { class: "share-note", text: "Andere Wege: Mini-Datei (wenige KB, als Anhang) oder der lange Link – beide ohne fremden Dienst." }),
+      if (shortLinksOn()) dlg.append(el("p", { class: "share-lead", text: "Fertig. Am einfachsten: kurzen Link erstellen und per WhatsApp oder Mail schicken – der Kunde tippt darauf und sieht nur die 3D-Ansicht." }), shortBox,
+        el("p", { class: "share-note", text: "Andere Wege: Mini-Datei (wenige KB, als Anhang) oder der lange Link – beide ohne fremden Dienst." }));
+      else { mini.classList.add("primary"); dlg.append(el("p", { class: "share-lead", text: "Fertig. Schick dem Kunden die Mini-Datei (wenige KB) – er tippt darauf und sieht nur die 3D-Ansicht. Den Plan trägt die Datei selbst; sie geht über keinen fremden Server." })); }
+      dlg.append(
         el("details", { class: "share-linkbox" }, el("summary", { text: "Stattdessen den Link anzeigen" }), field,
           el("p", { class: "share-note", text: "Der Link enthält den Plan selbst und ist deshalb lang. Nur der Dienst, mit dem du ihn verschickst (z. B. Mail), bekommt ihn zu sehen." })));
     } else {
