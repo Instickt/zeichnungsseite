@@ -5,6 +5,7 @@
  */
 import { loadBrand, prepareLogo, saveBrand } from "../branding";
 import { MAX_LINK, encodeShare } from "../share";
+import { compactPlan } from "./compactPlan";
 import type { PlanEditor } from "./editor";
 import type { PlanPage, PlanProject } from "./model";
 import { serializePlan } from "./storage";
@@ -12,8 +13,8 @@ import { serializePlan } from "./storage";
 export const VIEW_KIND = "bkbcadx-ansicht";
 export interface ViewPayload {
   kind: typeof VIEW_KIND;
-  /** Plan-Datei mit genau einem Blatt (bereinigt) */
-  plan: string;
+  /** Plan-Datei mit genau einem Blatt (bereinigt); im Link verkleinert als Objekt */
+  plan: string | object;
   project: string;
   company: string;
   contact: string;
@@ -44,16 +45,32 @@ export function customerPlan(project: PlanProject, page: PlanPage, assets: Recor
   return serializePlan({ project: pr, assets: Object.fromEntries(Object.entries(assets).filter(([k]) => used.has(k))) });
 }
 
-/** Logo für den Link klein rechnen (max. 240 px breit). */
+/** Logo für den Link klein rechnen (max. 160 px breit, WebP wenn möglich). */
 async function smallLogo(dataUrl: string): Promise<string> {
   if (!dataUrl) return "";
   const img = new Image();
   await new Promise<void>((res, rej) => { img.onload = () => res(); img.onerror = () => rej(new Error("Logo")); img.src = dataUrl; });
-  const k = Math.min(1, 240 / (img.naturalWidth || 240));
+  const k = Math.min(1, 160 / (img.naturalWidth || 160));
   const cv = document.createElement("canvas");
   cv.width = Math.max(1, Math.round((img.naturalWidth || 240) * k)); cv.height = Math.max(1, Math.round((img.naturalHeight || 96) * k));
   cv.getContext("2d")!.drawImage(img, 0, 0, cv.width, cv.height);
+  const webp = cv.toDataURL("image/webp", 0.8);
+  if (webp.startsWith("data:image/webp")) return webp;
   return cv.toDataURL(dataUrl.startsWith("data:image/jpeg") ? "image/jpeg" : "image/png", 0.85);
+}
+
+/** Mini-Datei (wenige KB): öffnet den Link zur 3D-Ansicht. Zum Verschicken als Anhang, z. B. per WhatsApp. */
+export function miniHtml(url: string, project: string, company: string): string {
+  const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+  const u = esc(url);
+  return `<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<title>${esc(project)} – 3D-Ansicht</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#1a1d21;color:#e3e6ea;text-align:center}main{padding:2rem 1.2rem;max-width:30rem}h1{font-size:1.5rem;margin:.2rem 0 .4rem}p{color:#9aa3ae;margin:.3rem 0 1.4rem}a.go{display:inline-block;padding:1rem 1.8rem;border-radius:12px;background:linear-gradient(135deg,#ffb74d,#f57c00);color:#1d1f23;font-weight:700;font-size:1.15rem;text-decoration:none}small{display:block;margin-top:1.6rem;color:#6b7480}</style></head>
+<body><main><div aria-hidden="true" style="font-size:2.6rem">▲</div><h1>${esc(project)}</h1><p>${company ? esc(company) + " · " : ""}3D-Ansicht zum Drehen und Ansehen</p>
+<a class="go" id="go" href="${u}">3D-Ansicht öffnen</a><small>erstellt mit bkbCAD X · braucht Internet</small></main>
+<script>setTimeout(function(){location.href=document.getElementById("go").href},600)</script></body></html>
+`;
 }
 
 /** eigenständige HTML-Datei (öffnet sich per Doppelklick, ohne Internet) */
@@ -143,11 +160,12 @@ export function setupCustomerShare(env: { editor: PlanEditor; toast: (t: string,
     const fname = `${payload.project.replace(/[^\wäöüÄÖÜß -]+/g, "").trim().replace(/\s+/g, "-").slice(0, 60) || "Plan"}-3D-Ansicht`;
     let url = "";
     if (!asFile) {
-      const code = await encodeShare(`${fname}.json`, JSON.stringify(payload));
+      const small = { ...payload, plan: typeof payload.plan === "string" ? compactPlan(JSON.parse(payload.plan)) as object : payload.plan };
+      const code = await encodeShare(`${fname}.json`, JSON.stringify(small));
       url = `${new URL("./ansicht.html", location.href).href.split("#")[0]}#teilen=${code}`;
       if (url.length > MAX_LINK && payload.logo) {
         // Logo weglassen, wenn es den Link sprengt
-        const code2 = await encodeShare(`${fname}.json`, JSON.stringify({ ...payload, logo: "" }));
+        const code2 = await encodeShare(`${fname}.json`, JSON.stringify({ ...small, logo: "" }));
         url = `${new URL("./ansicht.html", location.href).href.split("#")[0]}#teilen=${code2}`;
         if (url.length <= MAX_LINK) env.toast("Das Logo war für den Link zu groß und wurde weggelassen. Mit Grundriss als Datei ist es dabei.");
       }
@@ -169,8 +187,21 @@ export function setupCustomerShare(env: { editor: PlanEditor; toast: (t: string,
         sh.addEventListener("click", async () => { try { await navigator.share({ title: payload.project, url }); close(); } catch { /* abgebrochen */ } });
         actions.append(sh);
       }
+      const mini = el("button", { type: "button", id: "cs-mini", text: "Als Mini-Datei", title: "Kleine Datei (wenige KB) statt langem Link – z. B. per WhatsApp als Anhang schicken. Der Kunde tippt darauf und kommt zur 3D-Ansicht." });
+      mini.addEventListener("click", async () => {
+        const file = new File([miniHtml(url, payload.project, payload.company)], `${fname}.html`, { type: "text/html" });
+        try {
+          if (typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: payload.project }); close(); return; }
+        } catch (e) { if ((e as Error).name === "AbortError") return; }
+        const a = el("a", { href: URL.createObjectURL(file), download: file.name });
+        document.body.append(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+        env.toast(`„${file.name}“ gespeichert (${Math.max(1, Math.round(file.size / 1024))} KB) – als Anhang an den Kunden schicken.`);
+        close();
+      });
+      actions.append(mini);
       dlg.append(el("p", { class: "share-lead", text: "Fertig. Wer den Link öffnet, sieht nur die 3D-Ansicht." }), field,
-        el("p", { class: "share-note", text: "Der Link enthält den Plan selbst. Er geht über keinen Server dieser Seite – nur der Dienst, mit dem du ihn verschickst (z. B. Mail), bekommt ihn zu sehen." }));
+        el("p", { class: "share-note", text: "Der Link enthält den Plan selbst. Er geht über keinen Server dieser Seite – nur der Dienst, mit dem du ihn verschickst (z. B. Mail), bekommt ihn zu sehen. Zu lang fürs Handy? „Als Mini-Datei“ macht daraus eine kleine Datei zum Anhängen." }));
     } else {
       dlg.append(el("p", { class: "share-lead", id: "cs-file-note", text: "Mit Grundriss-Bild ist die Ansicht zu groß für einen Link. Du bekommst eine Datei – der Kunde öffnet sie per Doppelklick im Browser, auch ohne Internet." }));
       const dl = el("button", { type: "button", class: "primary", id: "cs-download", text: "Datei speichern" });

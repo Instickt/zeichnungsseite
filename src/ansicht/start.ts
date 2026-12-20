@@ -30,8 +30,8 @@ export async function startViewer(text: string): Promise<void> {
   let file;
   try {
     payload = JSON.parse(text);
-    if (payload?.kind !== "bkbcadx-ansicht" || typeof payload.plan !== "string") throw new Error();
-    file = parsePlan(payload.plan);
+    if (payload?.kind !== "bkbcadx-ansicht" || !payload.plan || (typeof payload.plan !== "string" && typeof payload.plan !== "object")) throw new Error();
+    file = parsePlan(typeof payload.plan === "string" ? payload.plan : JSON.stringify(payload.plan));
   } catch { viewerMessage("Ansicht kann nicht geöffnet werden", "Die Daten sind beschädigt oder unvollständig. Bitte den Link bzw. die Datei nochmal schicken lassen."); return; }
   const str = (k: string, max = 200) => (typeof payload[k] === "string" ? (payload[k] as string).slice(0, max) : "");
   const page = file.project.pages[0];
@@ -48,7 +48,7 @@ export async function startViewer(text: string): Promise<void> {
     const box = document.createElement("span");
     box.className = "ansicht-company";
     box.id = "ansicht-company";
-    if (/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(logo)) { const img = document.createElement("img"); img.src = logo; img.alt = company || "Logo"; box.append(img); }
+    if (/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(logo)) { const img = document.createElement("img"); img.src = logo; img.alt = company || "Logo"; box.append(img); }
     const t = document.createElement("span");
     t.textContent = [company, contact].filter(Boolean).join(" · ");
     box.append(t);

@@ -16,25 +16,25 @@ function setHidden(hidden: boolean, remember: boolean): void {
 
 /**
  * Knopf oben an der rechten Leiste: klappt die ganze Leiste ein und aus.
- * Eingeklappt bleibt am rechten Rand ein schmaler Reiter zum Ausklappen.
+ * Sitzt oben rechts in der Titelleiste neben der Suche.
  */
 function setupRightPanel(): void {
   if (document.getElementById("rp-toggle")) return;
   const panel = document.querySelector<HTMLElement>(".workspace > aside.panel");
-  const ws = panel?.parentElement;
-  if (!panel || !ws) return;
-  ws.classList.add("rp-host");
-  panel.classList.add("rp-panel");
+  const bar = document.querySelector<HTMLElement>(".bkb-titlebar");
+  if (!panel || !bar) return;
   const btn = document.createElement("button");
   btn.type = "button";
   btn.id = "rp-toggle";
   btn.className = "rp-toggle";
-  ws.appendChild(btn);
+  const search = bar.querySelector(".bkb-search");
+  if (search) search.after(btn); else bar.append(btn);
   const sync = () => {
     const hidden = isHidden();
     btn.setAttribute("aria-expanded", String(!hidden));
-    btn.textContent = hidden ? "‹ Leiste" : "Leiste einklappen ›";
+    btn.innerHTML = `<svg viewBox="0 0 20 16" width="18" height="14" aria-hidden="true"><rect x="1" y="1" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="${hidden ? 17 : 12}" y="2" width="${hidden ? 1 : 6}" height="12" fill="currentColor" opacity=".55"/></svg><span>Leiste</span>`;
     btn.title = hidden ? "Rechte Leiste ausklappen" : "Rechte Leiste einklappen (mehr Platz)";
+    btn.setAttribute("aria-label", btn.title);
   };
   btn.addEventListener("click", () => setHidden(!isHidden(), true));
   document.addEventListener(EVT, sync);
