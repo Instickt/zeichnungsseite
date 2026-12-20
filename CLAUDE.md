@@ -18,14 +18,16 @@
   (beides die gleiche Ansicht). Jede Änderung wird in beiden geprüft – ohne Nachfrage.
 - Touch-Ansicht = `html.m` (wird im `<head>` gesetzt bei Breite ≤ 900 px oder Finger-Bedienung bis 1400 px;
   `?mobil` / `?desktop` erzwingen sie zum Testen). Code und Gestaltung in `src/mobile/` (`shell.ts`, `wheel.ts`, `mobile.css`).
-- Aufbau: Kopfleiste (Menü ☰ mit Bereichen, Suche, Rechtlichem und „Desktop-Ansicht“; Titel; Rückgängig/Wiederholen;
+- Aufbau: Kopfleiste (Menü ☰ mit Bereichen, Suche und Rechtlichem; Titel; Rückgängig/Wiederholen;
   Baum; ?/Infos), unten das Werkzeug-Dock (Menüband als wischbare Leiste, Gruppen als Sprungmarken, Register per
   Drehrad), Baum und rechte Leiste als Leisten von unten (ab 760 px Breite seitlich als Karte).
 - Auswahllisten und Zahlenfelder öffnen auf Touch-Geräten das Drehrad (mit Vorschau beim Drehen, „Fertig“ übernimmt,
   „Eintippen“ für Formeln). Neue Felder brauchen dafür nur `inputmode="decimal"` bzw. ein `<select>`.
 - Kleine Fenster an der Arbeitsstelle erscheinen auf dem Handy unten über dem Dock. Neue Befehle im Menüband landen
   automatisch im Dock. Ziele für Finger mindestens 44 px.
-- Wer die Desktop-Ansicht wählt, bekommt `width=1400` (wird auf dem Gerät gemerkt) und einen Knopf „Handy-Ansicht“ zurück.
+- Kein Umschalten zwischen den Ansichten (Wunsch des Betreibers, 20.12.2026): Handy/Tablet bekommt immer die Touch-Ansicht,
+  der PC immer die Desktop-Ansicht. `?mobil` / `?desktop` nur zum Testen.
+- Rückgängig/Wiederholen stehen in der Touch-Ansicht oben und ganz vorn in der unteren Leiste („Zurückholen“).
 
 ## Hinweisbild bei jedem Befehl (Wunsch des Betreibers, 16.12.2026 – immer einhalten)
 

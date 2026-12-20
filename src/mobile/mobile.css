@@ -265,7 +265,6 @@ html.m body.m-ui .ws3d[hidden] { display: none; }
 html.m body.m-ui .cad-mousehint { font-size: 0.72rem; left: 8px; right: 8px; transform: none; text-align: center; bottom: 8px; }
 
 /* Rückweg aus der Desktop-Ansicht auf Touch-Geräten */
-.m-back-mobile { position: fixed; left: 50%; bottom: 46px; z-index: 300; transform: translateX(-50%); min-height: 64px; padding: 0 2rem; border-radius: 32px; background: #2d4a6b; color: #fff; border: 2px solid #5a8fc4; font-size: 1.6rem; font-weight: 700; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); }
 
 /* ---------- Startseite ---------- */
 html.m body.home .bkb-titlebar { display: none !important; }

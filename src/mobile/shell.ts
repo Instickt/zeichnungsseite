@@ -5,14 +5,17 @@
  *  - Werkzeug-Dock unten: alle Befehle des Menübands als wischbare Leiste, Gruppen als Sprungmarken
  *  - Baum und Eigenschaften/Hilfe als Leisten, die von unten hereinkommen (Tablet: seitlich)
  *  - Auswahllisten und Zahlenfelder mit Drehrad
- * Die Desktop-Ansicht bleibt unverändert; „Desktop-Ansicht“ im Menü wird auf dem Gerät gemerkt.
+ * Die Desktop-Ansicht bleibt unverändert. Kein Umschalten: Handy/Tablet bekommt immer diese Ansicht, der PC immer die Desktop-Ansicht.
  */
 import { icon } from "../icons";
 import { numericValue, openNumberWheel, openSelectWheel } from "./wheel";
 import { setupDiag } from "./diag";
 import "./mobile.css";
 
-const PREF = "bkb-ansicht";
+/** Rückgängig/Wiederholen der jeweiligen Seite (2D/3D, Leitungsplanung, Baugruppen, Mindmap) */
+const UNDO_IDS = ["btn-undo", "pl-undo", "asm-undo", "sm-undo"];
+const REDO_IDS = ["btn-redo", "pl-redo", "asm-redo", "sm-redo"];
+const firstEl = (ids: string[]) => ids.map((i) => document.getElementById(i) as HTMLButtonElement | null).find((x) => !!x) ?? null;
 
 export const isMobileUI = (): boolean => document.documentElement.classList.contains("m");
 
@@ -30,13 +33,6 @@ const h = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, 
 const MENU_SVG = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
 const CLOSE_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
 const AREA_ICONS: Record<string, string> = { "area-home": "logo", "area-2d": "sheet", "area-3d": "cube", "area-asm": "assembly", "area-plan": "pipe", "area-struktur": "mindmap", "area-cooling": "snow" };
-
-function setPref(v: "desktop" | "mobil"): void {
-  try { localStorage.setItem(PREF, v); } catch { /* privates Fenster */ }
-  const u = new URL(location.href);
-  u.searchParams.delete("mobil"); u.searchParams.delete("desktop");
-  location.replace(u.toString());
-}
 
 /* ---------------- Kopfleiste und Menü ---------------- */
 
@@ -66,11 +62,6 @@ function buildDrawer(): { open: () => void } {
     new MutationObserver(() => item.classList.toggle("is-on", a.getAttribute("aria-current") === "page")).observe(a, { attributes: true, attributeFilter: ["aria-current"] });
   }
   panel.append(list);
-  panel.append(h("p", { class: "m-drawer-cap", text: "Darstellung" }));
-  const desk = h("button", { type: "button", class: "m-area m-desktop" });
-  desk.append(icon("panel", 22), h("span", { text: "Desktop-Ansicht verwenden" }), h("small", { text: "wie am PC, verkleinert" }));
-  desk.addEventListener("click", () => setPref("desktop"));
-  panel.append(desk);
   // Rechtliches und Datenschutz aus der Statusleiste
   const legal = h("div", { class: "m-drawer-legal" });
   const priv = document.querySelector(".statusbar .privacy, .home-foot");
@@ -217,6 +208,21 @@ function setupDock(ribbon: HTMLElement): void {
     grp.append(h("span", { class: "bkb-label", text: "Zoom & Raster" }));
     bar.append(grp);
     vb.remove();
+  }
+  // Rückgängig / Wiederholen ganz vorn in der Leiste (immer da)
+  const ut = firstEl(UNDO_IDS), rt = firstEl(REDO_IDS);
+  if (ut) {
+    const grp = h("div", { class: "bkb-group m-undogroup", role: "group", "aria-label": "Zurückholen" });
+    const row = h("div", { class: "group" });
+    const mk = (target: HTMLButtonElement, ic: string, label: string, id: string) => {
+      const b = h("button", { type: "button", class: "rb", id, title: label }, icon(ic, 22), h("span", { text: label }));
+      forward(b, target);
+      row.append(b);
+    };
+    mk(ut, "undo", "Rückgängig", "m-dock-undo");
+    if (rt) mk(rt, "redo", "Wiederholen", "m-dock-redo");
+    grp.append(row, h("span", { class: "bkb-label", text: "Zurückholen" }));
+    bar.prepend(grp);
   }
   const chips = h("div", { class: "m-chips", role: "tablist", "aria-label": "Gruppen" });
   ribbon.prepend(chips);
@@ -379,8 +385,8 @@ function appShell(): void {
   title.append(tArea, tDoc);
   const undo = h("button", { type: "button", class: "m-icon-btn", "aria-label": "Rückgängig" }, icon("undo", 20));
   const redo = h("button", { type: "button", class: "m-icon-btn", "aria-label": "Wiederholen" }, icon("redo", 20));
-  forward(undo, document.getElementById("btn-undo") as HTMLButtonElement | null);
-  forward(redo, document.getElementById("btn-redo") as HTMLButtonElement | null);
+  forward(undo, firstEl(UNDO_IDS));
+  forward(redo, firstEl(REDO_IDS));
   const treeBtn = h("button", { type: "button", class: "m-icon-btn m-tree-btn", "aria-label": "Baum / Übersicht", "aria-pressed": "false" }, icon("tree", 21));
   const infoBtn = h("button", { type: "button", class: "m-icon-btn m-info-btn", "aria-label": "Eigenschaften und Hilfe", "aria-pressed": "false" }, icon("help", 21));
   top.append(menu, title, undo, redo, treeBtn, infoBtn);
@@ -445,14 +451,6 @@ function homeShell(): void {
 function init(): void {
   try { setupDiag(); } catch { /* nur Fehlersuche */ }
   if (!isMobileUI()) {
-    // auf einem Touch-Gerät mit gewählter Desktop-Ansicht: Weg zurück zur Handy-Ansicht
-    let forced = false;
-    try { forced = localStorage.getItem(PREF) === "desktop"; } catch { /* egal */ }
-    if (forced && matchMedia("(pointer: coarse)").matches) {
-      const b = h("button", { type: "button", class: "m-back-mobile", text: "Handy-Ansicht" });
-      b.addEventListener("click", () => setPref("mobil"));
-      document.body.append(b);
-    }
     return;
   }
   document.body.classList.add("m-ui");

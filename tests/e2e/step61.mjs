@@ -60,26 +60,31 @@ for (const [name, vp] of [["Handy", { width: 390, height: 844 }], ["Tablet", { w
   await ctx.close();
 }
 
-// Desktop-Ansicht wählbar und gemerkt
+// Kein Umschalten: Handy bleibt Handy (auch wenn früher „Desktop“ gemerkt war); Rückgängig unten in der Leiste
 {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const page = await ctx.newPage();
   await page.goto(new URL("zeichnen.html", BASE).href);
-  await page.tap(".m-top .m-icon-btn");
-  await page.tap(".m-desktop");
-  await page.waitForLoadState("load");
-  await page.waitForTimeout(400);
-  R.check("Desktop-Ansicht: feste Breite 1400 px", (await page.evaluate(() => window.innerWidth)) === 1400);
+  await page.evaluate(() => localStorage.setItem("bkb-ansicht", "desktop"));
   await page.goto(new URL("planung.html", BASE).href);
+  await page.waitForTimeout(400);
+  R.check("Früher gemerkte Desktop-Ansicht wird ignoriert: Handy-Ansicht", await page.evaluate(() => document.documentElement.classList.contains("m") && window.innerWidth === 390 && localStorage.getItem("bkb-ansicht") === null));
+  await page.tap(".m-top .m-icon-btn");
   await page.waitForTimeout(300);
-  R.check("Desktop-Ansicht bleibt gemerkt", (await page.evaluate(() => window.innerWidth)) === 1400 && (await page.isVisible(".m-back-mobile")));
-  await page.tap(".m-back-mobile");
-  await page.waitForLoadState("load");
-  await page.waitForTimeout(300);
-  R.check("Zurück zur Handy-Ansicht", await page.evaluate(() => document.documentElement.classList.contains("m") && window.innerWidth === 390));
+  R.check("Menü: kein Umschalter auf Desktop", (await page.locator(".m-desktop, .m-back-mobile").count()) === 0 && !(await page.textContent(".m-drawer")).includes("Desktop"));
+  await page.keyboard.press("Escape").catch(() => {});
+  for (const [file, id] of [["zeichnen.html", "btn-undo"], ["planung.html", "pl-undo"], ["baugruppe.html", "asm-undo"], ["struktur.html", "sm-undo"]]) {
+    await page.goto(new URL(file, BASE).href);
+    await page.waitForSelector("#m-dock-undo", { state: "attached", timeout: 10000 }).catch(() => {});
+    const ok = await page.evaluate((id) => { const d = document.getElementById("m-dock-undo"), t = document.getElementById(id); return !!d && !!t && d.disabled === t.disabled && d.closest(".bkb-bar") && d.closest(".bkb-group") === d.closest(".bkb-bar").firstElementChild; }, id);
+    const top = await page.evaluate(() => { const b = document.querySelector('.m-top [aria-label="Rückgängig"]'); return !!b && !b.hidden; });
+    R.check(`${file}: Rückgängig/Wiederholen vorn in der unteren Leiste und oben`, ok && top && (await page.isVisible("#m-dock-redo")));
+    if (file === "struktur.html") await page.screenshot({ path: "test-results/step61-zurueckholen.png" });
+  }
   await ctx.close();
 }
 
+// Desktop-PC: bleibt Desktop, auch mit ?mobil nur zum Testen
 // Desktop bleibt unverändert
 {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });

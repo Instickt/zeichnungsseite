@@ -28,7 +28,7 @@ export const NEWS: NewsItem[] = [
     date: "2026-12-20",
     area: "Alle Bereiche",
     title: "Eigene Ansicht für Handy und Tablet",
-    text: "Auf Handy und Tablet hat bkbCAD X jetzt eine eigene Bedienung für Finger: Die Werkzeuge liegen unten in einer wischbaren Leiste, Baum und Hilfe kommen per Knopf von unten (Tablet: seitlich) herein, und Zahlen oder Auswahllisten stellst du mit einem Drehrad wie beim iPhone ein – die Vorschau am Teil läuft beim Drehen mit. Zwei Finger verschieben und zoomen, in 3D dreht ein Finger. Wer lieber die gewohnte Ansicht will, wählt im Menü „Desktop-Ansicht“.",
+    text: "Auf Handy und Tablet hat bkbCAD X jetzt eine eigene Bedienung für Finger: Die Werkzeuge liegen unten in einer wischbaren Leiste, Baum und Hilfe kommen per Knopf von unten (Tablet: seitlich) herein, und Zahlen oder Auswahllisten stellst du mit einem Drehrad wie beim iPhone ein – die Vorschau am Teil läuft beim Drehen mit. Zwei Finger verschieben und zoomen, in 3D dreht ein Finger.",
     image: "./news/handy-tablet.webp",
     imageAlt: "Drei Handy-Bildschirme: Startseite mit App-Symbolen, 2D-Zeichnung mit Werkzeugleiste unten und 3D-Teil mit Drehrad für die Höhe",
     href: "./zeichnen.html#3d",
