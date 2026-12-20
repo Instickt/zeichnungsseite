@@ -5,6 +5,7 @@
  */
 import { loadBrand, prepareLogo, saveBrand } from "../branding";
 import { MAX_LINK, encodeShare, sendMiniFile } from "../share";
+import { STORE, storeShort } from "../shortLink";
 import { compactPlan } from "./compactPlan";
 import type { PlanEditor } from "./editor";
 import type { PlanPage, PlanProject } from "./model";
@@ -162,7 +163,37 @@ export function setupCustomerShare(env: { editor: PlanEditor; toast: (t: string,
     if (!asFile) {
       const field = el("input", { id: "share-link", type: "text", readonly: "" });
       field.value = url;
-      const mini = el("button", { type: "button", class: "primary", id: "cs-mini", text: "Als Mini-Datei senden", title: "Kleine Datei (wenige KB) statt langem Link – z. B. per WhatsApp oder Mail als Anhang. Der Kunde tippt darauf und kommt zur 3D-Ansicht." });
+      // Kurzer Link (verschlüsselt beim Speicherdienst) – lässt sich in WhatsApp & Co. ganz normal antippen
+      const shortBox = el("div", { class: "cs-short", id: "cs-short-box" });
+      const mkShort = el("button", { type: "button", class: "primary", id: "cs-short", text: "Kurzen Link erstellen" });
+      shortBox.append(mkShort, el("p", { class: "share-note", id: "cs-short-note", text: `Kurzer Link: Der Plan wird auf deinem Gerät verschlüsselt und nur verschlüsselt bei ${STORE.name} (kostenloser Speicherdienst) abgelegt. Der Schlüssel steht allein im Link – ${STORE.name} sieht nur Datensalat. Kostenlose Dienste können alte Daten irgendwann löschen; dann einfach neu teilen.` }));
+      mkShort.addEventListener("click", async () => {
+        mkShort.disabled = true; mkShort.textContent = "Wird erstellt …";
+        try {
+          const code = new URL(url).hash.replace(/^#teilen=/, "");
+          const s = await storeShort(code);
+          const shortUrl = `${new URL("./ansicht.html", location.href).href.split("#")[0]}#k=${s}`;
+          const sf = el("input", { id: "cs-short-link", type: "text", readonly: "" }); sf.value = shortUrl;
+          sf.addEventListener("focus", () => sf.select());
+          const row = el("div", { class: "share-actions" });
+          const cp = el("button", { type: "button", class: "primary", id: "cs-short-copy", text: "Kurzen Link kopieren" });
+          cp.addEventListener("click", async () => {
+            try { await navigator.clipboard.writeText(shortUrl); env.toast("Kurzer Link kopiert – jetzt in WhatsApp oder eine Mail einfügen."); close(); }
+            catch { sf.focus(); sf.select(); env.toast("Kopieren ging nicht automatisch – der Link ist markiert.", "error"); }
+          });
+          row.append(cp);
+          if (typeof navigator.share === "function") {
+            const sd = el("button", { type: "button", id: "cs-short-send", text: "Senden an …" });
+            sd.addEventListener("click", async () => { try { await navigator.share({ title: payload.project, text: `${payload.project} – 3D-Ansicht`, url: shortUrl }); close(); } catch { /* abgebrochen */ } });
+            row.append(sd);
+          }
+          mkShort.replaceWith(sf, row);
+        } catch (e) {
+          mkShort.disabled = false; mkShort.textContent = "Nochmal versuchen";
+          env.toast(`Kurzer Link ging nicht: ${(e as Error).message} Nimm solange die Mini-Datei.`, "error");
+        }
+      });
+      const mini = el("button", { type: "button", id: "cs-mini", text: "Als Mini-Datei senden", title: "Kleine Datei (wenige KB) statt langem Link – z. B. per WhatsApp oder Mail als Anhang. Der Kunde tippt darauf und kommt zur 3D-Ansicht." });
       mini.addEventListener("click", async () => { if (await sendMiniFile({ url, text: { kicker: "Ihre 3D-Ansicht", title: payload.project, sub: payload.company ? `von ${payload.company} – zum Drehen und Ansehen` : "zum Drehen und Ansehen, ganz ohne Programm", button: "Jetzt ansehen", logo: payload.logo }, viewer: { data: JSON.stringify(small), script: new URL("./ansicht-standalone.js", location.href).href }, fileName: `${fname}.html`, toast: (t) => env.toast(t) })) close(); });
       actions.append(mini);
       const copy = el("button", { type: "button", id: "share-copy", text: "Link kopieren" });
@@ -176,7 +207,8 @@ export function setupCustomerShare(env: { editor: PlanEditor; toast: (t: string,
         sh.addEventListener("click", async () => { try { await navigator.share({ title: payload.project, url }); close(); } catch { /* abgebrochen */ } });
         actions.append(sh);
       }
-      dlg.append(el("p", { class: "share-lead", text: "Fertig. Schick dem Kunden die Mini-Datei (wenige KB) – er tippt darauf und sieht nur die 3D-Ansicht. Den Plan trägt die Datei selbst; sie geht über keinen Server dieser Seite." }),
+      dlg.append(el("p", { class: "share-lead", text: "Fertig. Am einfachsten: kurzen Link erstellen und per WhatsApp oder Mail schicken – der Kunde tippt darauf und sieht nur die 3D-Ansicht." }), shortBox,
+        el("p", { class: "share-note", text: "Andere Wege: Mini-Datei (wenige KB, als Anhang) oder der lange Link – beide ohne fremden Dienst." }),
         el("details", { class: "share-linkbox" }, el("summary", { text: "Stattdessen den Link anzeigen" }), field,
           el("p", { class: "share-note", text: "Der Link enthält den Plan selbst und ist deshalb lang. Nur der Dienst, mit dem du ihn verschickst (z. B. Mail), bekommt ihn zu sehen." })));
     } else {

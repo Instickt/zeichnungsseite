@@ -12,12 +12,12 @@ export const MAX_LINK = 60_000;
 
 interface Payload { v: 1; name: string; text: string }
 
-const toB64Url = (bytes: Uint8Array): string => {
+export const toB64Url = (bytes: Uint8Array): string => {
   let s = "";
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 };
-const fromB64Url = (s: string): Uint8Array => {
+export const fromB64Url = (s: string): Uint8Array => {
   const b = atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4));
   const out = new Uint8Array(b.length);
   for (let i = 0; i < b.length; i++) out[i] = b.charCodeAt(i);

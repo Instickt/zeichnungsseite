@@ -135,6 +135,36 @@ async function addStd(page, kind, size) {
   await a.page.click("#cs-go");
   await a.page.waitForSelector("#share-link", { state: "attached" });
   const link = await a.page.inputValue("#share-link");
+  // ---- kurzer Link: Speicherdienst nachgestellt (der echte ist von hier nicht erreichbar) ----
+  const blobs = new Map();
+  const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET,POST,OPTIONS", "Access-Control-Allow-Headers": "content-type,accept", "Access-Control-Expose-Headers": "Location, X-jsonblob" };
+  const mockStore = async (ctx) => ctx.route("https://jsonblob.com/api/jsonBlob**", async (r) => {
+    const req = r.request();
+    if (req.method() === "OPTIONS") return r.fulfill({ status: 204, headers: cors });
+    if (req.method() === "POST") { const id = "1234567890" + blobs.size; blobs.set(id, req.postData()); return r.fulfill({ status: 201, headers: { ...cors, "Content-Type": "application/json", Location: `https://jsonblob.com/api/jsonBlob/${id}`, "X-jsonblob": id }, body: req.postData() }); }
+    const id = req.url().split("/").pop();
+    return blobs.has(id) ? r.fulfill({ status: 200, headers: { ...cors, "Content-Type": "application/json" }, body: blobs.get(id) }) : r.fulfill({ status: 404, headers: cors, body: "" });
+  });
+  await mockStore(a.ctx);
+  R.check("Kurzer Link: Hauptknopf mit offener Erklärung (verschlüsselt, Dienst genannt)", await a.page.isVisible("#cs-short") && (await a.page.textContent("#cs-short-note")).includes("verschlüsselt") && (await a.page.textContent("#cs-short-note")).includes("jsonblob.com"));
+  await a.page.click("#cs-short");
+  await a.page.waitForSelector("#cs-short-link");
+  const shortLink = await a.page.inputValue("#cs-short-link");
+  const stored = [...blobs.values()][0] ?? "";
+  R.check("Kurzer Link: unter 120 Zeichen", shortLink.length < 120 && shortLink.includes("ansicht.html#k="), `${shortLink.length}: ${shortLink}`);
+  R.check("Kurzer Link: Dienst bekommt nur verschlüsselte Daten (kein Projektname, kein Schlüssel)", stored.length > 50 && !stored.includes("Halle") && !stored.includes(shortLink.split(".").pop()), stored.slice(0, 80));
+  {
+    const k = await device();
+    await mockStore(k.ctx);
+    await k.page.goto(shortLink);
+    await k.page.waitForFunction(() => window.__ansicht?.view3d.info().open && !window.__ansicht.view3d.info().busy, null, { timeout: 30000 });
+    R.check("Kurzer Link öffnet beim Kunden die 3D-Ansicht", (await k.page.evaluate(() => window.__ansicht.view3d.info().walls)) === 4 && (await k.page.textContent("#pl-3d-sub")).includes("Halle 3"));
+    await k.page.goto("about:blank");
+    await k.page.goto(shortLink.replace(/#k=\w+/, "#k=9999999999"));
+    await k.page.waitForSelector(".ansicht-msg");
+    R.check("Gelöschter Kurzlink: verständliche Meldung", (await k.page.textContent(".ansicht-msg")).includes("nicht mehr vorhanden"));
+    await k.ctx.close();
+  }
   R.check("Kunden-Link zeigt auf ansicht.html", link.includes("ansicht.html#teilen="), link.slice(0, 90));
   // Mini-Datei statt langem Link
   const mdl = a.page.waitForEvent("download");
