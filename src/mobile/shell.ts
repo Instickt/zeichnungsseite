@@ -259,12 +259,20 @@ function setupDock(ribbon: HTMLElement): void {
     if (bar.scrollLeft + bar.clientWidth >= bar.scrollWidth - 4) best = [...chipFor.keys()].pop() ?? best;
     for (const [g, c] of chipFor) {
       const on = g === best;
-      if (on !== c.classList.contains("on")) { c.classList.toggle("on", on); c.setAttribute("aria-selected", String(on)); if (on) c.scrollIntoView({ inline: "nearest", block: "nearest" }); }
+      if (on !== c.classList.contains("on")) { c.classList.toggle("on", on); c.setAttribute("aria-selected", String(on)); if (on) showChip(c); }
     }
   };
-  bar.addEventListener("scroll", () => requestAnimationFrame(mark), { passive: true });
+  // Nur die Chip-Zeile selbst nachführen – kein scrollIntoView, das würde den Schwung der Leiste abbrechen
+  const showChip = (c: HTMLElement) => {
+    const l = c.offsetLeft - chips.offsetLeft, r = l + c.offsetWidth;
+    if (l < chips.scrollLeft) chips.scrollLeft = Math.max(0, l - 8);
+    else if (r > chips.scrollLeft + chips.clientWidth) chips.scrollLeft = r - chips.clientWidth + 8;
+  };
+  let raf = 0;
+  bar.addEventListener("scroll", () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; mark(); }); }, { passive: true });
   let t = 0;
-  new MutationObserver(() => { clearTimeout(t); t = window.setTimeout(render, 30); }).observe(ribbon, { subtree: true, attributes: true, attributeFilter: ["hidden", "aria-selected", "class"] });
+  // Änderungen an den Chips selbst (z. B. Markierung beim Schieben) dürfen das Dock nicht neu aufbauen
+  new MutationObserver((ms) => { if (ms.every((m) => chips.contains(m.target))) return; clearTimeout(t); t = window.setTimeout(render, 30); }).observe(ribbon, { subtree: true, attributes: true, attributeFilter: ["hidden", "aria-selected", "class"] });
   const bodyObs = new MutationObserver(() => { clearTimeout(t); t = window.setTimeout(render, 30); });
   bodyObs.observe(document.body, { attributes: true, attributeFilter: ["class"] });
   render();
@@ -321,6 +329,9 @@ function setupPickers(): void {
     else quiet(el as HTMLInputElement);
   }, true);
   document.addEventListener("pointermove", (e) => { if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 10) down = null; }, true);
+  // Wischen (z. B. über die Leiste) ist kein Antippen: der Browser bricht den Zeiger dann ab
+  document.addEventListener("pointercancel", () => { down = null; }, true);
+  document.addEventListener("touchmove", (e) => { const t = e.touches[0]; if (down && t && Math.hypot(t.clientX - down.x, t.clientY - down.y) > 10) down = null; }, { capture: true, passive: true });
   document.addEventListener("mousedown", (e) => { if (isMobileUI() && eligibleInput(e.target) instanceof HTMLSelectElement) e.preventDefault(); }, true);
   document.addEventListener("touchend", (e) => {
     if (!down || !isMobileUI()) return;
