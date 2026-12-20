@@ -1,4 +1,4 @@
-// Browser-Prüfung Schritt 62: Gewinde auf Zylinderflächen – Bohrung (innen) und Welle (außen), echte Schraubenlinie.
+// Browser-Prüfung Schritt 62: Gewinde auf Zylinderflächen – Bohrung (innen) und Welle (außen), als Bild auf der Fläche.
 import { launch, openApp, reporter } from "./helpers.mjs";
 import { mkdirSync } from "node:fs";
 mkdirSync("test-results", { recursive: true });
@@ -11,6 +11,7 @@ await page.reload();
 await page.waitForSelector("svg.drawing-svg");
 const idle = () => page.evaluate(() => window.__app.ws3d.idle());
 const props = async () => { await idle(); return page.evaluate(() => window.__app.ws3d.last?.props ?? null); };
+const threads = () => page.evaluate(() => window.__app.ws3d.viewer.model.children.filter((o) => o.userData.thread).map((o) => ({ r: Math.round(o.geometry.parameters.radiusTop * 1000) / 1000, h: Math.round(o.geometry.parameters.height * 1000) / 1000 })));
 const status = () => page.evaluate(() => JSON.parse(JSON.stringify(window.__app.ws3d.last?.status ?? [])));
 /** Zylinderfläche mit Radius r suchen und „antippen“ (Punkt und Normale aus dem Netz). */
 const pickCylinder = (r) => page.evaluate(async (r) => {
@@ -33,6 +34,7 @@ const timed = async (fn) => { const t = Date.now(); await fn(); await idle(); re
 await page.setInputFiles("#file-open", FIX + "grundplatte-3d.zeichnung.json");
 await page.click("#area-3d");
 await page.waitForFunction(() => window.__app.ws3d?.isOpen);
+await page.waitForFunction(() => window.__app.ws3d.last?.props, null, { timeout: 30000 });
 const V0 = (await props()).volume;
 R.check("Bohrung Ø10 gefunden und angetippt", await pickCylinder(5));
 await page.waitForSelector("#w3-thread-here");
@@ -45,7 +47,8 @@ R.check("Ohne Größe: klare Meldung", st.at(-1).message.includes("Gewindegröß
 let ms = await timed(() => page.selectOption("#w3-size", "M12"));
 st = await status();
 let V1 = (await props()).volume;
-R.check("M12 in Bohrung Ø10: berechnet, Volumen nimmt ab", st.at(-1).ok && V1 < V0 && V0 - V1 < 400, `${st.at(-1).message} · ΔV ${(V0 - V1).toFixed(1)} · ${ms} ms`);
+R.check("M12 in Bohrung Ø10: berechnet, als Bild (Volumen unverändert, schnell)", st.at(-1).ok && Math.abs(V1 - V0) < 1e-6 && ms < 3000, `${st.at(-1).message} · ΔV ${(V0 - V1).toFixed(1)} · ${ms} ms`);
+R.check("Innengewinde-Bild in der Bohrung (Ø10, Länge 15)", JSON.stringify(await threads()) === JSON.stringify([{ r: 5, h: 15 }]), JSON.stringify(await threads()));
 console.log(`   Rechenzeit Innengewinde M12 × 15: ${ms} ms`);
 await page.screenshot({ path: "test-results/step62-innengewinde.png" });
 R.check("Baum zeigt „Gewinde 1 (M12)“", (await page.textContent("#model-tree, .w3-tree, body")).includes("Gewinde 1 (M12)"));
@@ -53,6 +56,7 @@ R.check("Baum zeigt „Gewinde 1 (M12)“", (await page.textContent("#model-tree
 // ---------- Außengewinde auf Welle Ø20 ----------
 await page.setInputFiles("#file-open", FIX + "welle-3d.zeichnung.json");
 await page.waitForFunction(() => window.__app.ws3d?.isOpen);
+await page.waitForFunction(() => window.__app.ws3d.last?.props, null, { timeout: 30000 });
 await idle();
 const W0 = (await props()).volume;
 R.check("Wellenabsatz Ø20 angetippt", await pickCylinder(10));
@@ -62,18 +66,13 @@ ms = await timed(async () => {});
 R.check("Ø20 außen: Vorschlag M20 vorausgewählt", (await page.inputValue("#w3-size")) === "M20" && (await page.textContent("#w3-thread-face")).includes("Vorschlag nach Durchmesser: M20"));
 st = await status();
 const W1 = (await props()).volume;
-R.check("M20 auf ganzer Fläche berechnet, Volumen nimmt ab", st.at(-1).ok && W1 < W0, `${st.at(-1).message} · ΔV ${(W0 - W1).toFixed(1)}`);
+R.check("M20 auf ganzer Fläche berechnet, als Bild (Volumen unverändert)", st.at(-1).ok && Math.abs(W1 - W0) < 1e-6, `${st.at(-1).message} · ΔV ${(W0 - W1).toFixed(1)}`);
 await page.selectOption("#w3-lengthMode", "start");
 await page.fill("#w3-length", "20"); await page.press("#w3-length", "Enter");
 ms = await timed(async () => {});
 st = await status();
 const W2 = (await props()).volume;
-// Sollwert nach Pappus: Rille zwischen Kern d3 und d, je mm Länge 2π ∫ r · Breite(r) dr / P
-const P = 2.5, H = Math.sqrt(3) / 2 * P, rMaj = 10, rIn = rMaj - 17 / 24 * H;
-let perMm = 0; for (let k = 0; k < 2000; k++) { const rr = rIn + (k + 0.5) * (rMaj - rIn) / 2000; perMm += 2 * Math.PI * rr * 2 * (7 * P / 16 - (rMaj - rr) * Math.tan(Math.PI / 6)) * (rMaj - rIn) / 2000; }
-perMm /= P;
-R.check("Abgetragenes Volumen M20 × 20 stimmt mit dem ISO-Grundprofil überein (±1 %)", Math.abs((W0 - W2) - 20 * perMm) < 0.01 * 20 * perMm, `${(W0 - W2).toFixed(1)} vs ${(20 * perMm).toFixed(1)} mm³`);
-R.check("Länge 20 ab Anfang: weniger abgetragen als ganze Fläche", st.at(-1).ok && W2 < W0 && W2 > W1 && st.at(-1).message.includes("× 20"), `${st.at(-1).message}`);
+R.check("Länge 20 ab Anfang: Gewindebild 20 lang, Teil unverändert", st.at(-1).ok && Math.abs(W2 - W0) < 1e-6 && st.at(-1).message.includes("× 20") && (await threads()).length === 1 && Math.abs((await threads())[0].h - 20) < 1e-6, `${st.at(-1).message} ${JSON.stringify(await threads())}`);
 await page.fill("#w3-length", "80"); await page.press("#w3-length", "Enter");
 await idle();
 st = await status();

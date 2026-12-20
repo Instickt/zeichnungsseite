@@ -41,7 +41,7 @@ await page.click("#w3-thread-here");
 await idle();
 const st = await page.evaluate(() => JSON.parse(JSON.stringify(window.__app.ws3d.last.status.at(-1))));
 const V1 = (await props()).volume;
-R.check("Gewinde M20 vorgeschlagen und über den ganzen Umfang berechnet", (await page.inputValue("#w3-size")) === "M20" && st.ok && V0 - V1 > 1300 && V0 - V1 < 1450, `${st.message} · ΔV ${(V0 - V1).toFixed(1)}`);
+R.check("Gewinde M20 vorgeschlagen und als Bild über die ganze Fläche", (await page.inputValue("#w3-size")) === "M20" && st.ok && Math.abs(V0 - V1) < 1e-6 && (await page.evaluate(() => window.__app.ws3d.viewer.model.children.filter((o) => o.userData.thread).length)) === 1, `${st.message} · ΔV ${(V0 - V1).toFixed(1)}`);
 await page.screenshot({ path: "test-results/step63-rund-gewinde.png" });
 R.check("Keine JS-Fehler", errors.length === 0, errors.join(" | "));
 await browser.close();

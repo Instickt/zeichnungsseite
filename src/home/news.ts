@@ -297,10 +297,10 @@ export const NEWS: NewsItem[] = [
   {
     date: "2026-12-15",
     area: "3D-CAD",
-    title: "Echte Gewinde auf runden Flächen",
-    text: "Eine runde Fläche antippen, zum Beispiel einen Wellenabsatz oder eine Bohrung, dann auf „Gewinde“ klicken. Passt der Durchmesser zu einem ISO-Regelgewinde, wird es vorgeschlagen (Ø8 → M8, Bohrung Ø6,8 → M8). Wählbar sind die ganze Fläche oder eine Länge ab einem Ende. Das Gewinde wird mit echter Schraubenlinie gerechnet.",
+    title: "Gewinde auf runden Flächen",
+    text: "Eine runde Fläche antippen, zum Beispiel einen Wellenabsatz oder eine Bohrung, dann auf „Gewinde“ klicken. Passt der Durchmesser zu einem ISO-Regelgewinde, wird es vorgeschlagen (Ø8 → M8, Bohrung Ø6,8 → M8). Wählbar sind die ganze Fläche oder eine Länge ab einem Ende. Das Gewinde erscheint sofort als Bild auf der Fläche.",
     image: "./news/gewinde.webp",
-    imageAlt: "Welle mit ausmodelliertem Außengewinde M20",
+    imageAlt: "Welle mit Außengewinde M20",
     href: "./zeichnen.html#3d",
     linkText: "Zum 3D-CAD",
   },

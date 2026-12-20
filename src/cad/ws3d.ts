@@ -15,7 +15,7 @@ import {
   formatPlane, parsePlane, sketchFrame, sketchPlaneLabel, EDGE_SET_LABEL, FEATURE_LABEL, HOLE_FACE_LABEL, MATERIALS, SKETCH_FACE_LABEL, dependencies, emptySolidModel, evalExpr, faceFrame, makeEdgeRef, faceFromNormal, makeFeature, makeSketchShape,
   type Box3, type EdgeSet, type FaceFrame, type PlaneFeature, type Feature3D, type HoleFace, type Model3D, type SketchFace, type SketchFeature, type SketchShape,
 } from "./model3d";
-import type { FeatureStatus } from "./build";
+import type { FeatureStatus, ThreadCosmetic } from "./build";
 import type { MeshCheck } from "./mesh";
 import { STL_QUALITY } from "./mesh";
 import { loadTextFont, textFont, textPathData } from "./textFont";
@@ -42,7 +42,7 @@ export interface Ws3DEnv {
 }
 
 interface Props { volume: number; area: number; center: [number, number, number]; bbox: [[number, number, number], [number, number, number]]; valid: boolean; faces: number; edgesCount: number }
-interface BuildReply { featureFaces?: Record<string, number[]>; planes?: Record<string, FaceFrame>; baseBox: Box3 | null; status: FeatureStatus[]; paramValues: Record<string, number>; paramErrors: Record<string, string>; mesh: MeshData | null; edges: EdgeData | null; props: Props | null; ms: number }
+interface BuildReply { cosmetics?: ThreadCosmetic[]; featureFaces?: Record<string, number[]>; planes?: Record<string, FaceFrame>; baseBox: Box3 | null; status: FeatureStatus[]; paramValues: Record<string, number>; paramErrors: Record<string, string>; mesh: MeshData | null; edges: EdgeData | null; props: Props | null; ms: number }
 
 const fmt = (n: number, d = 2) => (Math.round(n * 10 ** d) / 10 ** d).toLocaleString("de-DE", { maximumFractionDigits: d });
 export const DISPLAY_MODES: { id: DisplayMode; label: string }[] = [
@@ -260,7 +260,7 @@ export class Workspace3D {
       this.last = r; this.skRefCache = null;
       this.builtKey = gk;
       this.viewer?.setLook(m.look);
-      if (r.mesh) this.viewer?.setModel(r.mesh, r.edges, this.fitNext);
+      if (r.mesh) { this.viewer?.setModel(r.mesh, r.edges, this.fitNext); this.viewer?.setThreads(r.cosmetics ?? []); }
       else this.viewer?.setModel(null, null, false);
       // neue Geometrie: angetippte Kanten gelten nicht mehr
       this.pickedEdges = [];
@@ -3345,7 +3345,7 @@ export class Workspace3D {
         out.push(sel("size", "Gewinde (ISO-Regelgewinde)", f.size, [["", "– bitte wählen –"], ...ISO_COARSE.map((x) => [x.name, `${x.name} × ${String(x.P).replace(".", ",")}`] as [string, string])], (x, v) => { x.size = v; x.name = x.name.replace(/\s*\(M[\d,]+\)$/, "") + (v ? ` (${v})` : ""); }));
         out.push(sel("lengthMode", "Länge", f.lengthMode, [["full", "ganze Fläche"], ["start", `ab ${names.start}, mit Länge`], ["end", `ab ${names.end}, mit Länge`]], (x, v) => (x.lengthMode = v)));
         if (f.lengthMode !== "full") out.push(ex("length", "Gewindelänge", f.length, (x, v) => (x.length = v)));
-        out.push(h("p", { class: "help", text: `Echtes Gewinde mit Schraubenlinie${t ? ` (Steigung ${String(t.P).replace(".", ",")} mm)` : ""}. Die Berechnung dauert dabei einige Sekunden.` }));
+        out.push(h("p", { class: "help", text: `Das Gewinde wird als Bild auf der Fläche gezeigt${t ? ` (Gänge mit Steigung ${String(t.P).replace(".", ",")} mm)` : ""} – wie in der technischen Zeichnung nach Norm. Das geht sofort; Körper, Volumen und STEP-Datei bleiben ohne ausmodellierte Gänge.` }));
         break;
       }
       case "groove":

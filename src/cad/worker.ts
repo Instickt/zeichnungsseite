@@ -17,10 +17,8 @@ import { TEXT_FONT_URL } from "./textFont";
 
 let ready: Promise<void> | null = null;
 let current: Shape3D | null = null;
-/** Körper für die Zeichnungsansichten: ohne ausmodellierte Gewinde (Zeichnung nach Norm vereinfacht; Schraubenlinien
- * würden das Berechnen der verdeckten Kanten sehr langsam machen). Wird erst bei Bedarf berechnet. */
+/** Körper für die Zeichnungsansichten (Gewinde sind nur als Bild dargestellt, nicht ausmodelliert). */
 let viewsShape: Shape3D | null = null;
-let lastBuild: Extract<WorkerRequest, { type: "build" }> | null = null;
 let ocRef: any = null;
 
 function init(): Promise<void> {
@@ -57,7 +55,7 @@ self.onmessage = async (ev: MessageEvent<WorkerRequest>) => {
       if (!msg.trial) {
         current = r.shape;
         viewsShape = null;
-        lastBuild = msg;
+
       }
       let mesh = null, edges = null, props = null;
       if (r.shape) {
@@ -71,7 +69,7 @@ self.onmessage = async (ev: MessageEvent<WorkerRequest>) => {
         vp.delete?.(); sp.delete?.();
       }
       const transfer: Transferable[] = mesh ? [mesh.vertices.buffer, mesh.normals.buffer, mesh.triangles.buffer, edges!.lines.buffer] : [];
-      (self as DedicatedWorkerGlobalScope).postMessage({ id: msg.id, ok: true, status: r.status, paramValues: r.paramValues, paramErrors: r.paramErrors, mesh, edges, props, zTop: r.zTop, zBottom: r.zBottom, baseBox: r.baseBox, featureFaces: r.featureFaces, planes: r.planes, reused: r.reused, ms: performance.now() - t0 }, transfer);
+      (self as DedicatedWorkerGlobalScope).postMessage({ id: msg.id, ok: true, status: r.status, paramValues: r.paramValues, paramErrors: r.paramErrors, mesh, edges, props, zTop: r.zTop, zBottom: r.zBottom, baseBox: r.baseBox, featureFaces: r.featureFaces, planes: r.planes, reused: r.reused, cosmetics: r.cosmetics, ms: performance.now() - t0 }, transfer);
     } else if (msg.type === "step") {
       if (!current) throw new Error("Kein Körper vorhanden");
       const blob = current.blobSTEP();
@@ -107,15 +105,7 @@ self.onmessage = async (ev: MessageEvent<WorkerRequest>) => {
       (self as DedicatedWorkerGlobalScope).postMessage({ id: msg.id, ok: true, ...res });
     } else if (msg.type === "views") {
       if (!current) throw new Error("Kein Körper vorhanden");
-      if (!viewsShape) {
-        const m = lastBuild?.model;
-        viewsShape = current;
-        if (m && lastBuild && m.features.some((f) => f.type === "thread" && !f.suppressed)) {
-          const plain = { ...m, features: m.features.map((f) => (f.type === "thread" ? { ...f, suppressed: true } : f)) };
-          const r2 = buildModel(plain, lastBuild.spec, lastBuild.builtin, lastBuild.warnings, lastBuild.missing, "views");
-          if (r2.shape) viewsShape = r2.shape;
-        }
-      }
+      viewsShape ??= current;
       const shape = viewsShape;
       // Blickrichtung zum Betrachter (dir) und x-Achse der Ansicht; y wird für die Draufsicht gespiegelt (−Y)
       const view = (dir: [number, number, number], x: [number, number, number], flipY: boolean): ViewLines => {

@@ -121,7 +121,7 @@ export interface GrooveFeature extends FeatureBase { type: "groove"; x: Expr; wi
 /** Aushöhlen: Wandstärke, Oberseite offen. */
 export interface ShellFeature extends FeatureBase { type: "shell"; thickness: Expr }
 /**
- * Gewinde auf einer angetippten Zylinderfläche (ISO-Regelgewinde, echte Schraubenlinie).
+ * Gewinde auf einer angetippten Zylinderfläche (ISO-Regelgewinde, als Bild auf der Fläche dargestellt).
  * Die Fläche wird beim Berechnen über Achse und Radius wiedergefunden.
  */
 export interface ThreadFeature extends FeatureBase {

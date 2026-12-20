@@ -5,7 +5,7 @@
  * Alle Körper sind exakte B-Rep-Volumen (Ebenen, Zylinder, Kegel, Tori); Dreiecksnetze entstehen
  * erst für Anzeige und STL-Export.
  */
-import { EdgeFinder, Plane, draw, measureShapeSurfaceProperties, measureShapeVolumeProperties, getOC, getFont, drawText, makeHelix, genericSweep, assembleWire, makeLine, drawCircle, drawRoundedRectangle, makeBox, makeCylinder, type Drawing, type Shape3D } from "replicad";
+import { EdgeFinder, Plane, draw, measureShapeSurfaceProperties, getOC, getFont, drawText, drawCircle, drawRoundedRectangle, makeBox, makeCylinder, type Drawing, type Shape3D } from "replicad";
 import { kindOf, type BaseSpec, type HoleSpec } from "./base";
 import { tiltedDrillDir } from "./tilt";
 import { fontSizeFor, missingChars } from "./textFont";
@@ -32,7 +32,12 @@ export interface BuildResult {
   planes: Record<string, FaceFrame>;
   /** Anzahl der aus dem Zwischenspeicher übernommenen Schritte (nur zur Kontrolle) */
   reused: number;
+  /** Gewinde als Bild (Oberflächenmuster) statt ausmodellierter Schraubenlinie – schnell, wie in der Zeichnung nach Norm */
+  cosmetics: ThreadCosmetic[];
 }
+
+/** Lage eines Gewindes für die Darstellung: Achse (Punkt + Richtung), Bereich [a, b] entlang der Achse, Fläche Radius R */
+export interface ThreadCosmetic { id: string; p: [number, number, number]; dir: [number, number, number]; a: number; b: number; R: number; P: number; d: number; internal: boolean }
 
 /**
  * Geometrische Kennung einer Fläche: Ebene = Normale + Abstand, Zylinder = Achse + Radius.
@@ -544,6 +549,7 @@ interface StepState {
   shape: Shape3D | null; zTop: number; zBottom: number; baseBox: Box3 | null;
   status: FeatureStatus;
   sig: { id: string; sigs: Set<string> } | null;
+  cosmetic?: ThreadCosmetic | null;
   tool: Shape3D | null;
   plane: FaceFrame | null;
   /** Bohrung/Tasche auf einer Fläche: deren Lage (für Muster) */
@@ -583,6 +589,7 @@ export function buildModel(m: Model3D, spec: BaseSpec, builtin: Record<string, n
   const toolFrames = new Map<string, FaceFrame>();
   const stepSigs: { id: string; sigs: Set<string> }[] = [];
   const planes: Record<string, FaceFrame> = {};
+  const cosmetics: ThreadCosmetic[] = [];
   let oc: any = null;
   try { oc = getOC(); } catch { oc = null; }
   const sigsOf = (sh: Shape3D) => new Set<string>((sh as any).faces.map((x: any) => faceSig(x, oc)));
@@ -597,14 +604,15 @@ export function buildModel(m: Model3D, spec: BaseSpec, builtin: Record<string, n
       if (old.tool) tools.set(f.id, old.tool);
       if (old.plane) planes[f.id] = old.plane;
       if (old.frame) toolFrames.set(f.id, old.frame);
+      if (old.cosmetic) cosmetics.push(old.cosmetic);
       newSteps.push(old);
       reused++;
       continue;
     }
     reuse = false;
-    const nStatus = status.length, nSigs = stepSigs.length;
+    const nStatus = status.length, nSigs = stepSigs.length, nCos = cosmetics.length;
     computeStep(f);
-    newSteps.push({ key, prevKey: newSteps[i - 1] ?? null, shape, zTop, zBottom, baseBox, status: status[nStatus], sig: stepSigs.length > nSigs ? stepSigs[stepSigs.length - 1] : null, tool: tools.get(f.id) ?? null, plane: planes[f.id] ?? null, frame: toolFrames.get(f.id) ?? null });
+    newSteps.push({ cosmetic: cosmetics.length > nCos ? cosmetics[cosmetics.length - 1] : null, key, prevKey: newSteps[i - 1] ?? null, shape, zTop, zBottom, baseBox, status: status[nStatus], sig: stepSigs.length > nSigs ? stepSigs[stepSigs.length - 1] : null, tool: tools.get(f.id) ?? null, plane: planes[f.id] ?? null, frame: toolFrames.get(f.id) ?? null });
   }
   stepCache.set(chain, { ctx, steps: newSteps });
 
@@ -722,7 +730,8 @@ export function buildModel(m: Model3D, spec: BaseSpec, builtin: Record<string, n
             if (L > b - a + 1e-6) throw new ExprError(`Gewindelänge ist länger als die Fläche (${fmtN(b - a)} mm)`);
             if (f.lengthMode === "start") b = a + L; else a = b - L;
           }
-          next = threadOn(shape, t.d, t.P, R, internal, ax.p, ax.dir, a, b);
+          // Gewinde nur als Bild auf der Fläche (kein Ausmodellieren der Schraubenlinie: das dauerte sehr lange)
+          cosmetics.push({ id: f.id, p: ax.p, dir: ax.dir, a, b, R, P: t.P, d: t.d, internal });
           info = `${t.name} × ${fmtN(b - a)} · ${internal ? "Innengewinde" : "Außengewinde"} · ${f.lengthMode === "full" ? "ganze Fläche" : `ab ${f.lengthMode === "start" ? names.start : names.end}`}`;
         } else if (f.type === "plane") {
           if (!baseBox) throw new Error("Kein Grundkörper vorhanden");
@@ -753,7 +762,7 @@ export function buildModel(m: Model3D, spec: BaseSpec, builtin: Record<string, n
       }
     } catch { /* nur Anzeige */ }
   }
-  return { shape, status, paramValues: pr.values, paramErrors: pr.errors, zTop, zBottom, baseBox, featureFaces, planes, reused };
+  return { shape, status, paramValues: pr.values, paramErrors: pr.errors, zTop, zBottom, baseBox, featureFaces, planes, reused, cosmetics };
 }
 
 /** Radius der Welle über dem Bereich [x, x+w], wenn dort ein einziger Absatz liegt (sonst null). */
@@ -798,59 +807,3 @@ function findCylinder(shape: Shape3D, ax: { p: [number, number, number]; dir: [n
   return t1 - t0 > 1e-6 && area >= 0.99 * 2 * Math.PI * R * (t1 - t0) ? { t0, t1 } : null;
 }
 
-/**
- * Gewinde als echte Schraubenlinie (Grundprofil ISO 68-1, 60°): die Gewinderille wird als Profil entlang einer
- * Schraubenlinie gezogen, auf den Bereich [a, b] gekürzt und aus dem Körper geschnitten.
- * Außen: Rille zwischen den Zähnen (Kern d3, Zahnspitze P/8 breit). Innen: Rille in der Bohrungswand bis zum Nenndurchmesser.
- */
-function threadOn(shape0: Shape3D, d: number, P: number, R: number, internal: boolean, p: [number, number, number], dir: [number, number, number], a: number, b: number): Shape3D {
-  const len = b - a;
-  // geteilte Flächen (z. B. zwei halbe Mantelflächen eines Kreises) zusammenfassen – sonst scheitert der Schnitt
-  let shape = shape0;
-  try { shape = shape0.simplify(); } catch { shape = shape0; }
-  const H = (Math.sqrt(3) / 2) * P, tan30 = Math.tan(Math.PI / 6);
-  const rMaj = d / 2;
-  let rIn: number, rOut: number, half: (rx: number) => number;
-  if (internal) {
-    // Rille = Raum eines Bolzenzahns: am Nenndurchmesser P/8 breit, nach innen breiter
-    rIn = R - 0.02 * P; rOut = rMaj;
-    half = (rx) => P / 16 + (rMaj - rx) * tan30;
-  } else {
-    // Rille zwischen zwei Zähnen: am Nenndurchmesser 7P/8 breit, zum Kern d3 schmaler
-    rIn = rMaj - (17 / 24) * H; rOut = Math.max(R, rMaj) + 0.05 * P;
-    half = (rx) => (7 * P) / 16 - (rMaj - rx) * tan30;
-  }
-  if (!(2 * half(rIn) > 0 && 2 * half(rOut) < P)) throw new Error("Gewinde passt nicht zu diesem Durchmesser");
-  // Sollwert des abgetragenen Volumens (Pappus): je mm Länge 2π ∫ r · Rillenbreite(r) dr / P über den Werkstoff
-  const lo = internal ? R : rIn, hi = internal ? rMaj : Math.min(R, rMaj);
-  let perMm = 0;
-  for (let k = 0, n = 400; k < n; k++) { const rr = lo + ((k + 0.5) * (hi - lo)) / n; perMm += 2 * Math.PI * rr * 2 * half(rr) * ((hi - lo) / n); }
-  const expected = (perMm / P) * len;
-  const v0 = measureShapeVolumeProperties(shape).volume;
-  // lokale z-Achse auf die Zylinderachse drehen und an den Anfang des Bereichs schieben
-  const place = (s0: Shape3D): Shape3D => {
-    let g = s0;
-    const c = dir[2];
-    if (c < 1 - 1e-12) {
-      if (c < -1 + 1e-12) g = g.rotate(180, [0, 0, 0], [1, 0, 0]);
-      else g = g.rotate((Math.acos(c) * 180) / Math.PI, [0, 0, 0], [-dir[1], dir[0], 0]);
-    }
-    return g.translate(p[0] + dir[0] * a, p[1] + dir[1] * a, p[2] + dir[2] * a);
-  };
-  // Der Boolesche Schnitt mit Schraubenflächen scheitert im CAD-Kern manchmal still – je nach Lage des Anfangs der
-  // Schraubenlinie. Darum mehrere Lagen versuchen und das Ergebnis am Sollvolumen prüfen.
-  for (const phi of [0, 0.3, 0.5, 0.7, 0.15]) {
-    const z0 = -P * (1 + phi);
-    const pts: [number, number, number][] = [[rIn, 0, z0 - half(rIn)], [rOut, 0, z0 - half(rOut)], [rOut, 0, z0 + half(rOut)], [rIn, 0, z0 + half(rIn)]];
-    const wire = assembleWire(pts.map((q, i) => makeLine(q, pts[(i + 1) % pts.length])));
-    const helix = makeHelix(P, len - z0 + P, rIn, [0, 0, z0], [0, 0, 1]);
-    let groove = genericSweep(wire, helix, { frenet: true }) as Shape3D;
-    groove = place(groove.intersect(makeCylinder(rOut + 1, len, [0, 0, 0], [0, 0, 1])));
-    try {
-      const out = shape.cut(groove);
-      const removed = v0 - measureShapeVolumeProperties(out).volume;
-      if (Math.abs(removed - expected) <= 0.02 * expected && isValidSolid(out)) return out;
-    } catch { /* nächste Lage versuchen */ }
-  }
-  throw new Error("Das Gewinde konnte an dieser Fläche nicht sauber berechnet werden (CAD-Kern). Bitte Länge oder Fläche ändern.");
-}

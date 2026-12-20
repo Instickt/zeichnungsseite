@@ -197,6 +197,36 @@ export class Viewer3D {
     this.render();
   }
 
+  /**
+   * Gewinde als Bild: ein Streifenmuster (Schraubenlinie mit der Steigung P) auf der Zylinderfläche. Kein
+   * ausmodelliertes Gewinde – das rechnete im CAD-Kern sehr lange. Klicks gehen durch das Bild auf das Teil.
+   */
+  setThreads(list: { p: [number, number, number]; dir: [number, number, number]; a: number; b: number; R: number; P: number; internal: boolean }[]): void {
+    this.model.children.filter((o) => o.userData.thread).forEach((o) => { this.model.remove(o); (o as THREE.Mesh).geometry.dispose(); });
+    for (const t of list) {
+      const L = t.b - t.a;
+      if (!(L > 0) || !(t.R > 0) || !(t.P > 0)) continue;
+      const seg = Math.min(128, Math.max(32, Math.round(t.R * 6)));
+      const g = new THREE.CylinderGeometry(t.R, t.R, L, seg, 1, true);
+      const mat = new THREE.MeshStandardMaterial({
+        map: threadTexture(), color: 0xffffff, metalness: 0.2, roughness: 0.5, side: THREE.DoubleSide,
+        polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, clippingPlanes: [this.clip],
+      });
+      // eine Kachel = eine Umdrehung und eine Steigung: die diagonale Linie steigt je Umdrehung um P
+      mat.map = mat.map!.clone();
+      mat.map.repeat.set(1, L / t.P);
+      mat.map.needsUpdate = true;
+      const m = new THREE.Mesh(g, mat);
+      m.userData.thread = true;
+      m.raycast = () => {};
+      const d = new THREE.Vector3(...t.dir).normalize();
+      m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d);
+      m.position.set(t.p[0], t.p[1], t.p[2]).addScaledVector(d, (t.a + t.b) / 2);
+      this.model.add(m);
+    }
+    this.render();
+  }
+
   /** Vorschau eines geänderten Teils (golden), solange ein Wert eingetippt wird; null = wieder das echte Teil */
   private ghost: THREE.Group | null = null;
   setGhost(mesh: MeshData | null, edges: EdgeData | null): void {
@@ -821,4 +851,29 @@ function makeViewCube(): THREE.Mesh {
   // BoxGeometry-Reihenfolge: +x, −x, +y, −y, +z, −z; Beschriftung der Ober-/Unterseite passend drehen
   const geo = new THREE.BoxGeometry(1.6, 1.6, 1.6);
   return new THREE.Mesh(geo, mats);
+}
+
+let threadTex: THREE.CanvasTexture | null = null;
+/** Kachel für das Gewindebild: Gänge als helle Flanken und dunkle Rillen, diagonal (nahtlos kachelbar). */
+function threadTexture(): THREE.CanvasTexture {
+  if (threadTex) return threadTex;
+  const n = 128;
+  const c = document.createElement("canvas");
+  c.width = c.height = n;
+  const ctx = c.getContext("2d")!;
+  const img = ctx.createImageData(n, n);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    // Lage im Gang (0…1): steigt mit x und y – eine Diagonale je Kachel
+    const ph = (((x + y) / n) % 1 + 1) % 1;
+    const tri = 1 - Math.abs(ph * 2 - 1); // 0 in der Rille, 1 auf der Spitze
+    const v = Math.round(95 + 150 * Math.pow(tri, 0.7) * (ph < 0.5 ? 1 : 0.8));
+    const i = (y * n + x) * 4;
+    img.data[i] = v; img.data[i + 1] = v + 6; img.data[i + 2] = v + 12; img.data[i + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  threadTex = new THREE.CanvasTexture(c);
+  threadTex.wrapS = threadTex.wrapT = THREE.RepeatWrapping;
+  threadTex.colorSpace = THREE.SRGBColorSpace;
+  threadTex.anisotropy = 4;
+  return threadTex;
 }
