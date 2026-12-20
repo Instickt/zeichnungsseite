@@ -42,7 +42,7 @@ import { setupLevelsUi } from "./levelsUi";
 import { setupMouseMenu } from "./mouseMenu";
 import { setupBuildingUi } from "./buildingUi";
 import { setupView3d } from "./view3d";
-import { reattachOpening } from "./building";
+import { dragRectCorner, reattachOpening } from "./building";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -146,7 +146,7 @@ class LineDrawTool implements PlanTool {
 }
 
 class SelectTool implements PlanTool {
-  hint = "Antippen wählt aus, Strg + Klick wählt mehrere. Rahmen aufziehen: nach rechts = ganz innen, nach links = berührt. Ausgewählte Elemente ziehen = verschieben. Ansicht verschieben: Umschalt + Ziehen oder mittlere Maustaste. Doppelklick mit dem Mausrad: ganzer Plan.";
+  hint = "Antippen wählt aus, Strg + Klick wählt mehrere. Rahmen aufziehen: nach rechts = ganz innen, nach links = berührt. Ausgewählte Elemente ziehen = verschieben. Ansicht verschieben: Strg + Ziehen, Umschalt + Ziehen oder mittlere Maustaste. Doppelklick mit dem Mausrad: ganzer Plan.";
   /** angetipptes freies Ende einer anderen Ebene: beim Loslassen dort weiterzeichnen */
   private loose: LooseEnd | null = null;
   private port: FreePort | null = null;
@@ -163,7 +163,9 @@ class SelectTool implements PlanTool {
     const sel = editor.findElement(editor.selection);
     if (!add && sel && !locked(sel) && !editor.multi.length) {
       const hs = handlesOf(sel);
-      const end = hs.findIndex((q) => dist(q, w) <= r);
+      // nächstgelegener Griff (bei schmalen Wänden liegen zwei Ecken dicht beieinander)
+      let end = -1;
+      hs.forEach((q, i) => { if (dist(q, w) <= r && (end < 0 || dist(q, w) < dist(hs[end], w))) end = i; });
       if (end >= 0) {
         editor.beginLive();
         this.drag = { id: sel.id, end, last: w, moved: false };
@@ -258,6 +260,9 @@ class SelectTool implements PlanTool {
         const dx = p.x - el.points[0].x, dy = p.y - el.points[0].y;
         translateElement(el, dx, dy);
         if (el.type === "wall") moveWallOpenings(editor.page, el.id, dx, dy);
+      } else if ((el.type === "wall" || el.type === "ceiling") && el.shape === "rect" && el.points.length === 4) {
+        // Rechteck bleibt rechteckig: Ecke ziehen ändert Breite und Länge
+        el.points = dragRectCorner(el.points, d.end, p);
       } else setHandle(el, d.end, p);
       if (el.type === "wall") refitOpenings(editor.page, el.id);
       if (el.type === "opening") { const wl = editor.page.elements.find((x) => x.type === "wall" && x.id === el.wallId); if (wl?.type === "wall") reattachOpening(el, wl); }
@@ -812,6 +817,7 @@ const building = setupBuildingUi({
   isSelectTool: () => currentTool === "select",
   // Wunsch Betreiber: nach dem Platzieren nicht im Modus bleiben, sondern zur Auswahl – Wand gleich verschiebbar
   placed: (id) => { setTool("select"); editor.select(id); },
+  pick: (w, ev) => { setTool("select"); tools.select.onDown(w, ev); },
 });
 tools.building = building.tool;
 /* ---------- 3D-Ansicht (nur ansehen) ---------- */

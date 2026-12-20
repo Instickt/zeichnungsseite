@@ -4,7 +4,7 @@ import { makePipe } from "../src/plan/elements";
 import { addLevel, levelsOf } from "../src/plan/levels";
 import {
   rectFromCorners, outlineOf, polygonArea, nearestEdge, depthThrough, openingSize, openingGeo,
-  snapToWall, reattachOpening, wallBands, passThroughs, DOOR_DEFAULT, WINDOW_PLACEHOLDER,
+  snapToWall, reattachOpening, rectThickness, setRectThickness, dragRectCorner, wallBands, passThroughs, DOOR_DEFAULT, WINDOW_PLACEHOLDER,
 } from "../src/plan/building";
 import { parsePlan, serializePlan } from "../src/plan/storage";
 
@@ -76,6 +76,25 @@ describe("Gebäudeelemente – Geometrie", () => {
     expect(bands[0].shape.length).toBe(2); // links und rechts der Tür
     expect(bands[1].shape.length).toBe(1); // Sturz durchgehend
     expect(wallBands(page, wall(undefined, null))).toEqual([]);
+  });
+});
+
+describe("Gebäudeelemente – Wandstärke", () => {
+  it("Wandstärke eingeben: Mittellinie und Länge bleiben", () => {
+    const P = rectFromCorners({ x: 0, y: 0 }, { x: 5000, y: 240 });
+    expect(rectThickness(P)).toBeCloseTo(240);
+    const Q = setRectThickness(P, 300);
+    expect(rectThickness(Q)).toBeCloseTo(300);
+    expect(Math.abs(polygonArea(Q))).toBeCloseTo(5000 * 300);
+    expect(Q.reduce((s, q) => s + q.y, 0) / 4).toBeCloseTo(120);
+  });
+  it("Ecke ziehen: Rechteck bleibt rechteckig, Gegenecke bleibt", () => {
+    const P = [{ x: 0, y: 0 }, { x: 200, y: 0 }, { x: 200, y: -3000 }, { x: 0, y: -3000 }];
+    const Q = dragRectCorner(P, 1, { x: 350, y: 40 });
+    expect(Q[3]).toEqual(P[3]);
+    expect(Q[1]).toEqual({ x: 350, y: 40 });
+    expect(Q[0].x).toBeCloseTo(0);
+    expect(Q[2].y).toBeCloseTo(-3000);
   });
 });
 

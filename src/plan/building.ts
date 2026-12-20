@@ -102,6 +102,44 @@ export function depthThrough(P: Point[], p: Point, n: Point): number {
   return Number.isFinite(best) ? best : 0;
 }
 
+/** Stärke (kürzere Seite) einer rechteckigen Wand. */
+export function rectThickness(P: Point[]): number {
+  return Math.min(Math.hypot(P[1].x - P[0].x, P[1].y - P[0].y), Math.hypot(P[2].x - P[1].x, P[2].y - P[1].y));
+}
+
+/** Rechteckige Wand auf neue Stärke bringen; die Mittellinie bleibt, die Länge auch. */
+export function setRectThickness(P: Point[], t: number): Point[] {
+  const l01 = Math.hypot(P[1].x - P[0].x, P[1].y - P[0].y), l12 = Math.hypot(P[2].x - P[1].x, P[2].y - P[1].y);
+  // kurze Seiten: 0–1 und 3–2 bzw. 1–2 und 0–3
+  const pairs: [number, number][] = l01 <= l12 ? [[0, 1], [3, 2]] : [[1, 2], [0, 3]];
+  const out = P.map((q) => ({ ...q }));
+  for (const [i, j] of pairs) {
+    const a = P[i], b = P[j];
+    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const u = { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
+    const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    out[i] = { x: m.x - (u.x * t) / 2, y: m.y - (u.y * t) / 2 };
+    out[j] = { x: m.x + (u.x * t) / 2, y: m.y + (u.y * t) / 2 };
+  }
+  return out;
+}
+
+/** Eckpunkt i einer rechteckigen Form ziehen: gegenüberliegende Ecke bleibt, Form bleibt rechteckig. */
+export function dragRectCorner(P: Point[], i: number, p: Point): Point[] {
+  const o = P[(i + 2) % 4], n1 = P[(i + 1) % 4], n3 = P[(i + 3) % 4];
+  const unit = (q: Point) => { const l = Math.hypot(q.x - o.x, q.y - o.y); return l > 1e-9 ? { x: (q.x - o.x) / l, y: (q.y - o.y) / l } : null; };
+  const d1 = unit(n1), d3 = unit(n3);
+  if (!d1 || !d3) { const out = P.map((q) => ({ ...q })); out[i] = p; return out; }
+  const a = (p.x - o.x) * d1.x + (p.y - o.y) * d1.y, b = (p.x - o.x) * d3.x + (p.y - o.y) * d3.y;
+  // nicht durch die gegenüberliegende Ecke klappen
+  const A = Math.max(a, 1), B = Math.max(b, 1);
+  const out = P.map((q) => ({ ...q }));
+  out[(i + 1) % 4] = { x: o.x + d1.x * A, y: o.y + d1.y * A };
+  out[(i + 3) % 4] = { x: o.x + d3.x * B, y: o.y + d3.y * B };
+  out[i] = { x: o.x + d1.x * A + d3.x * B, y: o.y + d1.y * A + d3.y * B };
+  return out;
+}
+
 /** Tatsächliche Maße einer Öffnung (Fenster ohne Angaben: Platzhalter). */
 export function openingSize(o: Opening): { width: number; height: number; sill: number; placeholder: boolean } {
   if (o.kind === "door") return { width: o.width ?? DOOR_DEFAULT.width, height: o.height ?? DOOR_DEFAULT.height, sill: 0, placeholder: false };

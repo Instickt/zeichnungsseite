@@ -11,7 +11,7 @@
  */
 import { svgEl } from "../canvas";
 import type { Point, Viewport } from "../viewport";
-import { CEILING_COLOR, DOOR_DEFAULT, ceilingLevels, isBuilding, nearestEdge, openingGeo, outlineOf, pointInPolygon, reattachOpening, rectFromCorners, snapToWall } from "./building";
+import { CEILING_COLOR, DOOR_DEFAULT, ceilingLevels, isBuilding, nearestEdge, openingGeo, outlineOf, pointInPolygon, reattachOpening, rectFromCorners, rectThickness, setRectThickness, snapToWall } from "./building";
 import { helpCeilingLevel } from "./buildingHelp";
 import type { PlanEditor } from "./editor";
 import { activeLevel, addLevel, formatHeight, hasLevels, levelOfElement, levelsOf } from "./levels";
@@ -37,6 +37,8 @@ export interface BuildingEnv {
   isSelectTool: () => boolean;
   /** Element fertig platziert: zurück zu „Auswahl“, das neue Element bleibt ausgewählt */
   placed: (id: string) => void;
+  /** im Modus Gebäudeelemente auf ein vorhandenes Element getippt: zur Auswahl, Element greifen (ziehen = verschieben) */
+  pick: (w: Point, ev: PointerEvent) => void;
 }
 
 const h = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...children: (Node | string)[]) => {
@@ -292,7 +294,7 @@ export function setupBuildingUi(env: BuildingEnv) {
   /* ---------- Werkzeug ---------- */
   let pending: Wall | Ceiling | null = null;
   class BuildingTool {
-    hint = "Gebäudeelemente: oben Wand, Tür, Fenster oder Decke wählen. Wand und Decke: Form aufziehen (Kontur: Punkte antippen, Enter schließt). Tür und Fenster rasten an der Wand ein, Leertaste dreht die Tür. Doppelklick auf ein Element: Maße ändern.";
+    hint = "Gebäudeelemente: oben Wand, Tür, Fenster oder Decke wählen. Wand und Decke: Form aufziehen (Kontur: Punkte antippen, Enter schließt). Tür und Fenster rasten an der Wand ein, Leertaste dreht die Tür. Vorhandenes Element antippen: Maße ändern, ziehen: verschieben.";
     a: Point | null = null;
     b: Point | null = null;
     pts: Point[] = [];
@@ -300,8 +302,15 @@ export function setupBuildingUi(env: BuildingEnv) {
     private moved = false;
     reset(): void { this.a = this.b = null; this.pts = []; this.moved = false; renderBar(); env.render(); }
     busy(): boolean { return !!this.a || this.pts.length > 0; }
-    onDown(w: Point): void {
+    onDown(w: Point, ev?: PointerEvent): void {
       if (!pop.hidden) return;
+      // vorhandenes Element antippen: greifen und verschieben bzw. Maße ändern (Wunsch Betreiber)
+      if (!this.busy() && ev) {
+        const hit = buildingAt(w);
+        // an Ecken vorhandener Wände/Decken beginnt weiterhin eine neue Form (Wände setzen aneinander an)
+        const nearCorner = (kind === "wall" || kind === "ceiling") && editor.page.elements.some((x) => (x.type === "wall" || x.type === "ceiling") && outlineOf(x).length <= 8 && outlineOf(x).some((q) => Math.hypot(q.x - w.x, q.y - w.y) * env.viewport().scale < 14));
+        if (hit && !nearCorner && (kind === "wall" || kind === "ceiling" || hit.type === "opening")) { pickedAt = performance.now(); env.pick(w, ev); return; }
+      }
       if (kind === "ceiling" && !activeLevel(editor.page).ceiling) { ensureCeilingLevel(); return; }
       const p = env.snap(w);
       if (kind === "door" || kind === "window") return;
@@ -394,9 +403,11 @@ export function setupBuildingUi(env: BuildingEnv) {
     }
     flip(): void { flip = (flip + 1) % 4; env.render(); }
   }
+  /** Zeitpunkt, zu dem das Werkzeug zuletzt ein vorhandenes Element gegriffen hat */
+  let pickedAt = -1;
   const tool = new BuildingTool();
 
-  /* ---------- Bearbeiten per Doppelklick ---------- */
+  /* ---------- Bearbeiten per Antippen ---------- */
   function edit(id: string): void {
     const page = editor.page;
     const e = page.elements.find((x) => x.id === id);
@@ -405,9 +416,17 @@ export function setupBuildingUi(env: BuildingEnv) {
     const at = e.type === "opening" ? e.at : outlineOf(e)[0];
     const set = (label: string, fn: (x: PlanElement) => void) => editor.commit(label, (p) => { const x = active(p).elements.find((y) => y.id === id); if (x) fn(x); });
     if (e.type === "wall") {
-      openPop(at, "Wand ändern", [{ id: "pl-bld-height", label: "Höhe der Wand", unit: "m", value: e.height, required: true }],
-        [h("p", { class: "pl-bld-pop-help", text: "Eckpunkte verschieben: Wand anklicken und an den runden Punkten ziehen." })],
-        ([v]) => { set("Wandhöhe ändern", (x) => ((x as Wall).height = v)); lastWallHeight = v; return null; });
+      const rect = e.shape === "rect" && e.points.length === 4;
+      const fields: { id: string; label: string; unit: "m" | "cm"; value: number | null; required: boolean }[] = [{ id: "pl-bld-height", label: "Höhe der Wand", unit: "m", value: e.height, required: true }];
+      if (rect) fields.push({ id: "pl-bld-thick", label: "Wandstärke (Breite)", unit: "cm", value: Math.round(rectThickness(e.points)), required: true });
+      openPop(at, "Wand ändern", fields,
+        [h("p", { class: "pl-bld-pop-help", text: rect ? "Breite auch ziehen: an den runden Eckpunkten ziehen, die Wand bleibt rechteckig. Ganze Wand ziehen = verschieben." : "Eckpunkte verschieben: an den runden Punkten ziehen. Ganze Wand ziehen = verschieben." })],
+        ([v, t]) => {
+          if (rect && t !== null && t !== undefined && t < 10) return "Bitte eine Wandstärke ab 1 cm eingeben.";
+          set("Wand ändern", (x) => { (x as Wall).height = v; if (rect && t) (x as Wall).points = setRectThickness((x as Wall).points, t); fitAllOpenings(active(editor.project), x.id); });
+          lastWallHeight = v;
+          return null;
+        });
     } else if (e.type === "ceiling") {
       openPop(at, "Decke ändern", [{ id: "pl-bld-thick", label: "Dicke der Decke", unit: "cm", value: e.thickness, required: true }], [],
         ([v]) => { set("Deckendicke ändern", (x) => ((x as Ceiling).thickness = v)); return null; });
@@ -426,6 +445,9 @@ export function setupBuildingUi(env: BuildingEnv) {
         [h("p", { class: "pl-bld-pop-help", text: "Leer gelassen zeigt der Plan einen gestrichelten Platzhalter (kein echtes Maß)." })],
         ([w, hh, s]) => { set("Fenster ändern", (x) => { (x as Opening).width = w; (x as Opening).height = hh; (x as Opening).sill = s; fitOpening(active(editor.project), x as Opening); }); return null; });
     }
+  }
+  function fitAllOpenings(page: PlanPage, wallId: string): void {
+    for (const o of page.elements) if (o.type === "opening" && o.wallId === wallId) fitOpening(page, o);
   }
   function fitOpening(page: PlanPage, o: Opening): void {
     const w = page.elements.find((x): x is Wall => x.type === "wall" && x.id === o.wallId);
@@ -453,22 +475,27 @@ export function setupBuildingUi(env: BuildingEnv) {
     return null;
   }
 
-  // Doppelklick (zwei Klicks kurz hintereinander) mit „Auswahl“: Maße ändern
+  // Antippen (ohne Ziehen) eines Gebäudeelements mit „Auswahl“: Fenster „… ändern“ (Eigenschaften)
   {
-    let last = { t: 0, x: 0, y: 0 };
+    let down: { x: number; y: number; id: string; select: boolean; t: number } | null = null;
     env.host.addEventListener("pointerdown", (ev) => {
-      if (ev.button !== 0 || !env.isSelectTool() || (ev.target as Element).closest?.(".pl-bld-pop, .pl-bld-bar, .pl-mm, .pl-float")) { last.t = 0; return; }
-      const now = performance.now();
-      const dbl = now - last.t < 450 && Math.hypot(ev.clientX - last.x, ev.clientY - last.y) < 8;
-      last = dbl ? { t: 0, x: 0, y: 0 } : { t: now, x: ev.clientX, y: ev.clientY };
-      if (!dbl) return;
+      down = null;
+      if (ev.button !== 0 || ev.ctrlKey || ev.metaKey || ev.shiftKey || (ev.target as Element).closest?.(".pl-bld-pop, .pl-bld-bar, .pl-mm, .pl-float")) return;
       const svg = env.host.querySelector("svg");
       if (!svg) return;
       const r = svg.getBoundingClientRect();
-      const w = env.viewport().toWorld({ x: ev.clientX - r.left, y: ev.clientY - r.top });
-      const e = buildingAt(w);
-      if (e) setTimeout(() => edit(e.id), 0);
+      const e = buildingAt(env.viewport().toWorld({ x: ev.clientX - r.left, y: ev.clientY - r.top }));
+      if (!e) return;
+      // läuft vor dem Werkzeug: im Modus Gebäudeelemente zählt es nur, wenn das Werkzeug das Element gegriffen hat
+      down = { x: ev.clientX, y: ev.clientY, id: e.id, select: env.isSelectTool(), t: performance.now() };
     }, true);
+    window.addEventListener("pointerup", (ev) => {
+      const d = down;
+      down = null;
+      if (!d || !(d.select || pickedAt >= d.t) || !env.isSelectTool() || Math.hypot(ev.clientX - d.x, ev.clientY - d.y) > 5) return;
+      if (editor.selection !== d.id) return;
+      setTimeout(() => edit(d.id), 0);
+    });
   }
 
   // Leertaste: Tür beim Setzen drehen bzw. ausgewählte Tür drehen; Enter schließt die Kontur

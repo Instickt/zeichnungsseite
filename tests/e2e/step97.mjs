@@ -82,7 +82,7 @@ await clickPx(92, 92);
 await clickPx(116, 1008);
 R.check("Zwei Klicks: Fenster „Wie hoch?“, letzte Höhe schon eingetragen", await page.isVisible("#pl-bld-pop") && (await page.inputValue("#pl-bld-height")) === "2,80");
 await page.keyboard.press("Enter");
-for (const [a, b] of [[[92, 984], [1908, 1008]], [[1884, 92], [1908, 1008]], [[1095, 620], [1107, 1000]]]) {
+for (const [a, b] of [[[92, 1008], [1908, 984]], [[1908, 92], [1884, 1008]], [[1095, 620], [1107, 1000]]]) {
   await page.click("#pl-building");
   await dragPx(a, b);
   await page.keyboard.press("Enter");
@@ -131,17 +131,17 @@ await shot("gebaeude-02-tuer-fenster");
 // ---------- Bearbeiten per Doppelklick ----------
 await page.keyboard.press("Escape");
 R.check("Fenster gesetzt: zurück zu „Auswahl“, Leiste weg", (await page.evaluate(() => window.__plan.tool)) === "select" && !(await page.isVisible("#pl-bld-bar")));
-{ const p = await scr(700, 996); await page.mouse.click(p.x, p.y); await page.waitForTimeout(80); await page.mouse.click(p.x, p.y); }
+{ const p = await scr(700, 996); await page.mouse.click(p.x, p.y); }
 await page.waitForSelector("#pl-bld-pop:not([hidden])");
-R.check("Doppelklick auf die Tür: „Tür ändern“ mit Breite 90", (await page.textContent("#pl-bld-pop")).includes("Tür ändern") && (await page.inputValue("#pl-bld-pop-w")) === "90");
+R.check("Antippen der Tür: „Tür ändern“ mit Breite 90", (await page.textContent("#pl-bld-pop")).includes("Tür ändern") && (await page.inputValue("#pl-bld-pop-w")) === "90");
 await page.click("#pl-bld-pop-flip");
 await page.fill("#pl-bld-pop-w", "100");
 await page.keyboard.press("Enter");
 ops = (await pg()).elements.filter((e) => e.type === "opening");
 R.check("Tür geändert: 100 cm breit, Öffnung nochmal gedreht", ops[0].width === 1000 && ops[0].flip === 2, JSON.stringify(ops[0]));
-{ const p = await scr(1101, 800); await page.mouse.click(p.x, p.y); await page.waitForTimeout(80); await page.mouse.click(p.x, p.y); }
+{ const p = await scr(1101, 800); await page.mouse.click(p.x, p.y); }
 await page.waitForSelector("#pl-bld-pop:not([hidden])");
-R.check("Doppelklick auf die Wand: „Wand ändern“ mit Höhe 2,80", (await page.textContent("#pl-bld-pop")).includes("Wand ändern") && (await page.inputValue("#pl-bld-height")) === "2,80");
+R.check("Antippen der Wand: „Wand ändern“ mit Höhe 2,80 und Wandstärke 12 cm", (await page.textContent("#pl-bld-pop")).includes("Wand ändern") && (await page.inputValue("#pl-bld-height")) === "2,80" && (await page.inputValue("#pl-bld-thick")) === "12", await page.inputValue("#pl-bld-thick"));
 await page.keyboard.press("Escape");
 R.check("Esc schließt das Fenster ohne Änderung", !(await page.isVisible("#pl-bld-pop")));
 // Wand verschieben nimmt Tür mit
@@ -153,6 +153,52 @@ R.check("Esc schließt das Fenster ohne Änderung", !(await page.isVisible("#pl-
   const after = (await pg()).elements.find((e) => e.type === "opening" && e.kind === "door").at;
   R.check("Wand verschieben: Tür wandert mit", Math.abs((after.y - before.y) - 200) < 15 && Math.abs(after.x - before.x) < 15, JSON.stringify({ before, after }));
   await page.keyboard.press("Control+z");
+}
+
+// ---------- Im Modus Gebäudeelemente: vorhandene Elemente anklicken, ändern, verschieben ----------
+{
+  await page.click("#pl-building");
+  await page.click("#pl-bld-wall");
+  const w0 = (await pg()).elements.find((e) => e.type === "wall" && Math.abs(e.points[0].x - 10950) < 300);
+  const midWall = () => pg().then((P) => P.elements.find((e) => e.id === w0.id));
+  { const p = await scr(1101, 800); await page.mouse.click(p.x, p.y); }
+  await page.waitForSelector("#pl-bld-pop:not([hidden])");
+  R.check("Modus Gebäudeelemente: Wand antippen öffnet „Wand ändern“, keine neue Wand, Modus beendet",
+    (await page.textContent("#pl-bld-pop")).includes("Wand ändern") && (await pg()).elements.filter((e) => e.type === "wall").length === 5 && (await page.evaluate(() => window.__plan.tool)) === "select");
+  await page.fill("#pl-bld-thick", "20");
+  await page.fill("#pl-bld-height", "2,5");
+  await page.keyboard.press("Enter");
+  const w1 = await midWall();
+  const th = (P) => Math.min(Math.hypot(P[1].x - P[0].x, P[1].y - P[0].y), Math.hypot(P[2].x - P[1].x, P[2].y - P[1].y));
+  const cx = (P) => P.reduce((s, q) => s + q.x, 0) / 4;
+  R.check("Wandstärke 20 cm und Höhe 2,50 m eingegeben, Mitte bleibt", Math.abs(th(w1.points) - 200) < 1 && w1.height === 2500 && Math.abs(cx(w1.points) - cx(w0.points)) < 1, JSON.stringify(w1));
+  // Ecke ziehen: bleibt rechteckig
+  { const P = w1.points; const i = 1; const a = await page.evaluate(([x, y]) => { const c = window.__plan.canvas, r = document.getElementById("pl-canvas-host").querySelector("svg").getBoundingClientRect(); const s = c.viewport.toScreen({ x, y }); return { x: r.left + s.x, y: r.top + s.y }; }, [P[i].x, P[i].y]);
+    await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(a.x + 15, a.y + 3, { steps: 4 }); await page.mouse.up(); }
+  const w2 = await midWall();
+  const P2 = w2.points;
+  const dot = (P2[1].x - P2[0].x) * (P2[2].x - P2[1].x) + (P2[1].y - P2[0].y) * (P2[2].y - P2[1].y);
+  R.check("Eckpunkt ziehen: Wand wird breiter und bleibt rechteckig", th(P2) > 250 && Math.abs(dot) < 1e-3 * th(P2) * 1e4, JSON.stringify(P2));
+  await page.keyboard.press("Escape");
+  // im Modus ziehen = verschieben
+  await page.click("#pl-building");
+  const before = await midWall();
+  { const a = await scr(1101, 700), b = await scr(1141, 700); await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(b.x, b.y, { steps: 5 }); await page.mouse.up(); }
+  const after = await midWall();
+  R.check("Modus Gebäudeelemente: Wand ziehen verschiebt sie, keine neue Wand", Math.abs(cx(after.points) - cx(before.points) - 400) < 20 && (await pg()).elements.filter((e) => e.type === "wall").length === 5, `${cx(before.points)} → ${cx(after.points)}`);
+  // Tür-Modus: vorhandene Tür antippen = Eigenschaften, keine zweite Tür
+  await page.click("#pl-building");
+  await page.click("#pl-bld-door");
+  { const p = await scr(700, 996); await page.mouse.click(p.x, p.y); }
+  await page.waitForSelector("#pl-bld-pop:not([hidden])");
+  R.check("Modus Tür: vorhandene Tür antippen öffnet „Tür ändern“, keine zweite Tür", (await page.textContent("#pl-bld-pop")).includes("Tür ändern") && (await pg()).elements.filter((e) => e.type === "opening").length === 2);
+  await page.keyboard.press("Escape");
+  // Fenster antippen: Breite, Höhe, Brüstung
+  { const p = await scr(350, 92); await page.mouse.click(p.x, p.y); }
+  await page.waitForSelector("#pl-bld-pop:not([hidden])");
+  R.check("Fenster antippen: Breite, Höhe und Brüstung", (await page.textContent("#pl-bld-pop")).includes("Fenster ändern") && await page.isVisible("#pl-bld-pop-sill"));
+  await page.keyboard.press("Escape");
+  for (let k = 0; k < 3; k++) await page.keyboard.press("Control+z");
 }
 
 // ---------- Decke: eigene Ebene ----------

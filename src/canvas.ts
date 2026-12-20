@@ -43,7 +43,9 @@ export class DrawingCanvas {
   onCursor: (world: Point | null) => void = () => {};
 
   private pointers = new Map<number, Point>();
-  private mode: "none" | "tool" | "pan" | "gesture" = "none";
+  private mode: "none" | "tool" | "pan" | "gesture" | "ctrl" = "none";
+  /** Strg + linke Taste: Ziehen verschiebt die Ansicht (Laptop ohne mittlere Maustaste); ohne Ziehen bleibt es ein Strg + Klick */
+  private ctrlDown: { p: Point; ev: PointerEvent } | null = null;
   private lastPan: Point | null = null;
   private gestureStart: { dist: number; mid: Point } | null = null;
 
@@ -156,6 +158,11 @@ export class DrawingCanvas {
         return;
       }
       if (ev.button !== 0) return;
+      if ((ev.ctrlKey || ev.metaKey) && ev.pointerType === "mouse") {
+        this.mode = "ctrl";
+        this.ctrlDown = { p, ev };
+        return;
+      }
       this.mode = "tool";
       this.tool?.onDown(this.viewport.toWorld(p), ev);
     });
@@ -175,6 +182,15 @@ export class DrawingCanvas {
         if (this.gestureStart.dist > 0) this.viewport.zoomAt(now.mid, now.dist / this.gestureStart.dist);
         this.gestureStart = now;
         this.render();
+      } else if (this.mode === "ctrl" && this.ctrlDown) {
+        if (Math.hypot(p.x - this.ctrlDown.p.x, p.y - this.ctrlDown.p.y) > 4) {
+          this.mode = "pan";
+          this.viewport.panBy(p.x - this.ctrlDown.p.x, p.y - this.ctrlDown.p.y);
+          this.lastPan = p;
+          this.ctrlDown = null;
+          svg.classList.add("panning");
+          this.render();
+        }
       } else if (this.mode === "pan" && this.lastPan) {
         this.viewport.panBy(p.x - this.lastPan.x, p.y - this.lastPan.y);
         this.lastPan = p;
@@ -188,7 +204,12 @@ export class DrawingCanvas {
       if (!this.pointers.has(ev.pointerId)) return;
       const p = this.localPoint(ev);
       this.pointers.delete(ev.pointerId);
-      if (this.mode === "tool" && ev.type === "pointerup") {
+      if (this.mode === "ctrl" && this.ctrlDown && ev.type === "pointerup" && this.tool) {
+        // nicht gezogen: normaler Strg + Klick (z. B. mehrere auswählen)
+        const w = this.viewport.toWorld(this.ctrlDown.p);
+        this.tool.onDown(w, this.ctrlDown.ev);
+        this.tool.onUp(this.viewport.toWorld(p), ev);
+      } else if (this.mode === "tool" && ev.type === "pointerup") {
         this.tool?.onUp(this.viewport.toWorld(p), ev);
       } else if (this.mode === "tool") {
         this.tool?.onCancel();
@@ -196,6 +217,7 @@ export class DrawingCanvas {
       if (this.pointers.size === 0) {
         this.mode = "none";
         this.lastPan = null;
+        this.ctrlDown = null;
         this.gestureStart = null;
         svg.classList.remove("panning");
       } else if (this.mode === "gesture" && this.pointers.size === 1) {
