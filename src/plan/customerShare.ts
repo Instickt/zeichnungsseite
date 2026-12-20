@@ -5,6 +5,7 @@
  */
 import { loadBrand, prepareLogo, saveBrand } from "../branding";
 import { MAX_LINK, encodeShare } from "../share";
+import { compactPlan } from "./compactPlan";
 import type { PlanEditor } from "./editor";
 import type { PlanPage, PlanProject } from "./model";
 import { serializePlan } from "./storage";
@@ -12,8 +13,8 @@ import { serializePlan } from "./storage";
 export const VIEW_KIND = "bkbcadx-ansicht";
 export interface ViewPayload {
   kind: typeof VIEW_KIND;
-  /** Plan-Datei mit genau einem Blatt (bereinigt) */
-  plan: string;
+  /** Plan-Datei mit genau einem Blatt (bereinigt); im Link verkleinert als Objekt */
+  plan: string | object;
   project: string;
   company: string;
   contact: string;
@@ -44,15 +45,17 @@ export function customerPlan(project: PlanProject, page: PlanPage, assets: Recor
   return serializePlan({ project: pr, assets: Object.fromEntries(Object.entries(assets).filter(([k]) => used.has(k))) });
 }
 
-/** Logo für den Link klein rechnen (max. 240 px breit). */
+/** Logo für den Link klein rechnen (max. 160 px breit, WebP wenn möglich). */
 async function smallLogo(dataUrl: string): Promise<string> {
   if (!dataUrl) return "";
   const img = new Image();
   await new Promise<void>((res, rej) => { img.onload = () => res(); img.onerror = () => rej(new Error("Logo")); img.src = dataUrl; });
-  const k = Math.min(1, 240 / (img.naturalWidth || 240));
+  const k = Math.min(1, 160 / (img.naturalWidth || 160));
   const cv = document.createElement("canvas");
   cv.width = Math.max(1, Math.round((img.naturalWidth || 240) * k)); cv.height = Math.max(1, Math.round((img.naturalHeight || 96) * k));
   cv.getContext("2d")!.drawImage(img, 0, 0, cv.width, cv.height);
+  const webp = cv.toDataURL("image/webp", 0.8);
+  if (webp.startsWith("data:image/webp")) return webp;
   return cv.toDataURL(dataUrl.startsWith("data:image/jpeg") ? "image/jpeg" : "image/png", 0.85);
 }
 
@@ -143,11 +146,12 @@ export function setupCustomerShare(env: { editor: PlanEditor; toast: (t: string,
     const fname = `${payload.project.replace(/[^\wäöüÄÖÜß -]+/g, "").trim().replace(/\s+/g, "-").slice(0, 60) || "Plan"}-3D-Ansicht`;
     let url = "";
     if (!asFile) {
-      const code = await encodeShare(`${fname}.json`, JSON.stringify(payload));
+      const small = { ...payload, plan: typeof payload.plan === "string" ? compactPlan(JSON.parse(payload.plan)) as object : payload.plan };
+      const code = await encodeShare(`${fname}.json`, JSON.stringify(small));
       url = `${new URL("./ansicht.html", location.href).href.split("#")[0]}#teilen=${code}`;
       if (url.length > MAX_LINK && payload.logo) {
         // Logo weglassen, wenn es den Link sprengt
-        const code2 = await encodeShare(`${fname}.json`, JSON.stringify({ ...payload, logo: "" }));
+        const code2 = await encodeShare(`${fname}.json`, JSON.stringify({ ...small, logo: "" }));
         url = `${new URL("./ansicht.html", location.href).href.split("#")[0]}#teilen=${code2}`;
         if (url.length <= MAX_LINK) env.toast("Das Logo war für den Link zu groß und wurde weggelassen. Mit Grundriss als Datei ist es dabei.");
       }

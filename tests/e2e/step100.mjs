@@ -129,6 +129,8 @@ async function addStd(page, kind, size) {
   R.check("Kunden teilen: erst Abfrage, Projektname vorausgefüllt", (await a.page.inputValue("#cs-project")) === "Halle 3" && await a.page.isVisible("#cs-company") && await a.page.isVisible("#cs-logo-pick"));
   await a.page.fill("#cs-company", "Muster Kälte GmbH");
   await a.page.fill("#cs-contact", "Herr Beispiel, 0123 456");
+  await a.page.setInputFiles("#cs-logo-file", "tests/e2e/assets/hallenplan.png");
+  await a.page.waitForFunction(() => document.querySelector("#cs-logo-on")?.checked);
   await a.page.screenshot({ path: `${OUT}/kunde-2-abfrage.png` });
   await a.page.click("#cs-go");
   await a.page.waitForSelector("#share-link");
@@ -154,6 +156,9 @@ async function addStd(page, kind, size) {
   R.check("Kunde: kein Schließen, kein Teilen, kein Menüband (nur ansehen)", !(await c.page.isVisible("#pl-3d-close")) && !(await c.page.isVisible("#pl-3d-share")) && (await c.page.locator(".bkb-bar").count()) === 0);
   await c.page.keyboard.press("Escape");
   R.check("Kunde: Esc schließt die Ansicht nicht", await c.page.evaluate(() => window.__ansicht.view3d.info().open));
+  R.check("Kunde: Logo kommt verkleinert an und wird gezeigt", await c.page.evaluate(() => { const i = document.querySelector("#ansicht-company img"); return !!i && i.complete && i.naturalWidth > 0 && i.naturalWidth <= 160; }));
+  R.check("Kunde: Plan im Link verkleinert (kurze Kennungen)", await c.page.evaluate(() => window.__ansicht.page.elements.every((e) => e.id.length <= 3)));
+  R.check("Kunden teilen: Link bleibt kurz", link.length < 12000, String(link.length));
   R.check("Kunde: Projekt und Firma oben", (await c.page.textContent("#pl-3d-sub")).includes("Halle 3") && (await c.page.textContent("#ansicht-company")).includes("Muster Kälte GmbH"));
   R.check("Kunde: unten links dezent „erstellt mit bkbCAD X“", (await c.page.textContent("#ansicht-made")).includes("erstellt mit") && (await c.page.textContent("#ansicht-made")).includes("bkbCAD X"));
   R.check("Kunde: Notiz nicht mitgeschickt", !(await c.page.evaluate(() => JSON.stringify(window.__ansicht.page))).includes("Geheime Notiz"));
