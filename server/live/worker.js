@@ -1,7 +1,7 @@
 /**
  * bkbCAD X – Live-Räume (gemeinsam bearbeiten).
  *
- * Ein Raum = ein Durable Object. Höchstens 3 Personen gleichzeitig.
+ * Ein Raum = ein Durable Object. 2 bis 15 Personen gleichzeitig (Grundeinstellung 3).
  * Der Server sieht keine Inhalte: Mindmap, Chat, Namen und Sprach-Verbindungsdaten
  * kommen verschlüsselt an (der Schlüssel steht nur im Link hinter dem #).
  * Er prüft nur, WER etwas darf (Besitzer / Bearbeiten / Ansehen) und hält die Spielregeln ein.
