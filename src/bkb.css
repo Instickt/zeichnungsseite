@@ -966,9 +966,12 @@ body.bkb .bkb-titlebar .live-rooms-btn .live-rooms-n:not(:empty) { min-width: 16
 .live-notice-x { flex: none; min-width: 30px; min-height: 30px; padding: 0; background: none; border: 0; color: inherit; font-size: 1.2rem; cursor: pointer; }
 html.m .live-notice { bottom: auto; top: calc(var(--m-top-h, 52px) + 8px); width: calc(100vw - 16px); box-sizing: border-box; }
 html.m .live-notice-x { min-width: 44px; min-height: 44px; }
-body.live-operator .live-bar { border-color: #8a6fd6; background: #221d2e; }
-body.live-operator .live-word { color: #c3aef0; }
-.live-role.op { background: #3a2d5a; color: #d7c6ff; }
+/* Betreiber-Modus: rötliche Fläche statt grün, damit man sofort sieht, dass man als Aufsicht im Raum ist */
+body.live-operator .live-bar { border-color: #d6705f; background: #2e1d1d; }
+body.live-operator .live-word { color: #f0b5ae; }
+body.bkb.live-operator.live-on .sm-host, body.bkb.plan-app.live-operator.live-on .canvas-host { background: radial-gradient(circle at 50% 45%, #2f2021 0%, #221819 70%); }
+body.bkb.live-operator.live-on .sm-host::before { background-image: radial-gradient(circle, #4a3032 1.1px, transparent 1.3px); }
+.live-role.op { background: #5a2d2d; color: #ffd0c9; }
 .live-op-list .live-room { background: rgba(138,111,214,0.12); border-color: #5a4a8f; }
 #live-op-dlg h2 { color: #c3aef0; }
 #live-op-link, #live-op-hash, #live-op-pub { font-size: 0.78rem; }

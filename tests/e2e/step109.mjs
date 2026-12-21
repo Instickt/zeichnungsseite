@@ -107,15 +107,17 @@ await A.page.click(".live-chat-x");
 
 // ---------- ohne Verbindung ----------
 const cut = (x, on) => x.page.evaluate((on) => { const c = window.__plan.live.session.client; if (on) { window.__c = c.connect; c.connect = () => {}; c.ws.close(); } else { c.connect = window.__c; c.connect(); } }, on);
+// länger als eine Minute weg: erst dann wird gefragt (kurze Aussetzer: Schritt 112)
+const longAgo = (x) => x.page.evaluate(() => { window.__plan.live.session.offlineAt -= 120000; });
 await cut(B, true); await until(() => B.page.evaluate(() => !window.__plan.live.session.online));
-await addPipe(B.page, "offline", 4500); await B.page.waitForTimeout(400); await cut(B, false);
+await addPipe(B.page, "offline", 4500); await B.page.waitForTimeout(400); await longAgo(B); await cut(B, false);
 r.check("nach Funkloch: gelbe Vorschau mit Anzahl", await until(() => B.page.isVisible("#live-preview")) && /1 Teil \(gelb\)/.test(await B.page.textContent("#live-preview-text")));
 r.check("nur das neue Teil ist gelb", (await B.page.$$eval("[data-fresh]", (l) => l.map((x) => x.dataset.fresh).join())) === "t-offline");
 await shot(B.page, "plan-handy-vorschau");
 r.check("die anderen sehen es noch nicht", !(await labels(A.page)).includes("offline"));
 await B.page.tap("#live-preview-ok");
 r.check("Übernehmen: jetzt sehen es alle", await has(A.page, "offline") && (await B.page.$$("[data-fresh]")).length === 0);
-await cut(B, true); await until(() => B.page.evaluate(() => !window.__plan.live.session.online)); await addPipe(B.page, "weg", 4800); await B.page.waitForTimeout(400); await cut(B, false);
+await cut(B, true); await until(() => B.page.evaluate(() => !window.__plan.live.session.online)); await addPipe(B.page, "weg", 4800); await B.page.waitForTimeout(400); await longAgo(B); await cut(B, false);
 await until(() => B.page.isVisible("#live-preview")); await B.page.tap("#live-preview-drop");
 r.check("Verwerfen: Stand des Raums bleibt", await until(async () => !(await labels(B.page)).includes("weg")) && !(await labels(A.page)).includes("weg"));
 

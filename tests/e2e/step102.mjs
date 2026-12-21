@@ -225,8 +225,10 @@ const kId = await K.page.evaluate(() => window.__sm.live.you);
 await A.page.click(`#live-people-panel [data-person="${kId}"]`);
 await A.page.click(`#live-pctl-${kId} [data-kick]`);
 r.check("Rausgeworfen: Person ist draußen", await until(() => K.page.isHidden("#live-bar")));
-await K.page.goto(editLink); await K.page.waitForSelector("#live-join[open]"); await K.page.click("#live-join-go");
-r.check("… und kommt mit dem Gerät nicht wieder herein", await until(async () => /aus dem Raum genommen/.test((await K.page.textContent("#toast")) ?? "")));
+for (const nr of [1, 2, 3]) {
+  await K.page.goto(editLink); await K.page.reload(); await K.page.waitForSelector("#live-join[open]"); await K.page.click("#live-join-go");
+  r.check(`… und kommt mit dem Gerät nicht wieder herein (Versuch ${nr})`, await until(async () => /aus diesem Raum genommen/.test((await K.page.textContent("#toast")) ?? "")) && !(await K.page.evaluate(() => window.__sm.live?.online)));
+}
 
 // ---------- Raum löschen ----------
 const B2 = await person(DESK, "Kollege", editLink);
