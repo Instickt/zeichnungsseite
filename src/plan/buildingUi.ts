@@ -463,13 +463,14 @@ export function setupBuildingUi(env: BuildingEnv) {
     const page = editor.page;
     const lv = activeLevel(page).id;
     const on = (e: PlanElement) => levelOfElement(page, e).id === lv && page.layers.gebaeude?.visible !== false;
+    const tol = 6 / env.viewport().scale;
     for (const e of page.elements) {
       if (e.type !== "opening" || !on(e)) continue;
       const wall = page.elements.find((x): x is Wall => x.type === "wall" && x.id === e.wallId);
       const g = wall && openingGeo(e, wall);
-      if (g && pointInPolygon(w, g.rect)) return e;
+      // auch knapp neben der schmalen Wand: sonst käme eine zweite Tür auf die erste
+      if (g && (pointInPolygon(w, g.rect) || (nearestEdge(g.rect, w)?.dist ?? Infinity) <= tol)) return e;
     }
-    const tol = 6 / env.viewport().scale;
     for (const t of ["wall", "ceiling"] as const) for (let i = page.elements.length - 1; i >= 0; i--) {
       const e = page.elements[i];
       if (e.type !== t || !on(e)) continue;

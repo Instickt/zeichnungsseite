@@ -128,27 +128,41 @@ let pendingCalibration: { a: Point; b: Point } | null = null;
 class LineDrawTool implements PlanTool {
   private a: Point | null = null;
   private b: Point | null = null;
+  /** wo Maus oder Finger gerade gedrückt sind */
+  private down: Point | null = null;
+  /** Anfang nur angetippt: das nächste Antippen setzt das Ende */
+  private waiting = false;
   constructor(public hint: string, private done: (a: Point, b: Point) => void) {}
-  onDown(w: Point): void { this.a = snapPoint(w); this.b = this.a; }
+  onDown(w: Point): void {
+    this.down = snapPoint(w);
+    if (this.waiting) this.onMove(w);
+    else { this.a = this.down; this.b = this.a; }
+  }
   onMove(w: Point): void {
     if (!this.a) return;
     let p = snapPoint(w);
+    // nach einem Antippen doch gezogen: dann gilt die gezogene Strecke
+    if (this.waiting && this.down && dist(this.down, p) * canvas.viewport.scale >= 6) { this.a = this.down; this.waiting = false; }
     if (opts.angle) p = snapAngle(this.a, p);
     this.b = p;
     render();
   }
   onUp(w: Point): void {
-    if (!this.a) return;
+    if (!this.a || !this.down) return;
     this.onMove(w);
+    this.down = null;
     const a = this.a, b = this.b!;
-    this.a = this.b = null;
-    if (dist(a, b) * canvas.viewport.scale < 6) { render(); return; }
+    if (dist(a, b) * canvas.viewport.scale < 6) { this.waiting = true; this.b = a; render(); return; }
+    this.reset();
     this.done(a, b);
   }
-  onCancel(): void { this.a = this.b = null; render(); }
+  reset(): void { this.a = this.b = this.down = null; this.waiting = false; }
+  onCancel(): void { this.reset(); render(); }
   overlay(g: SVGGElement): void {
     if (!this.a || !this.b) return;
     const A = canvas.viewport.toScreen(this.a), B = canvas.viewport.toScreen(this.b);
+    if (this.waiting) g.append(svgEl("circle", { cx: A.x, cy: A.y, r: 4, class: "preview-line" }));
+    if (Math.hypot(B.x - A.x, B.y - A.y) < 1) return;
     g.append(svgEl("line", { x1: A.x, y1: A.y, x2: B.x, y2: B.y, class: "preview-line" }));
     const t = svgEl("text", { x: (A.x + B.x) / 2 + 8, y: (A.y + B.y) / 2 - 8, class: "pl-live-label" });
     t.textContent = formatPlanLength(dist(this.a, this.b), editor.page, unit());
@@ -810,17 +824,16 @@ const tools: Record<ToolId, PlanTool> = {
   rectEdges: new EdgePickTool(),
   building: null as unknown as PlanTool, // wird unten mit dem Werkzeug „Gebäudeelemente“ belegt
   detect: null as unknown as PlanTool, // … und mit der Vorschau von „Aus Grundriss zeichnen“
-  calibrate: new LineDrawTool("Maßstab festlegen: eine Strecke nachziehen, deren echte Länge du kennst (z. B. ein bemaßtes Hallenmaß). Danach in der Seitenleiste die Länge eintragen.", (a, b) => {
+  calibrate: new LineDrawTool("Maßstab festlegen: eine Strecke nachziehen, deren echte Länge du kennst (z. B. ein bemaßtes Hallenmaß). Danach im Fenster die Länge eintragen.", (a, b) => {
     pendingCalibration = { a, b };
     renderPanel();
     render();
-    // Handy/Tablet: die Seitenleiste ist zu – die Länge kommt in ein kleines Fenster über dem Dock
-    if (document.documentElement.classList.contains("m")) calPop();
-    else setTimeout(() => $<HTMLInputElement>("pl-cal-len")?.focus(), 0);
+    // immer als Fenster: die Seitenleiste ist am Handy zu und kann auch am PC ausgeblendet sein
+    calPop();
   }),
 };
 let currentTool: ToolId = "select";
-/** Handy: Fenster „Wie lang ist die Strecke?“ – füllt das Feld in der Leiste und löst dort „Maßstab übernehmen“ aus. */
+/** Fenster „Wie lang ist die Strecke?“ – füllt das Feld in der Leiste und löst dort „Maßstab übernehmen“ aus. */
 function calPop(): void {
   document.getElementById("pl-cal-pop")?.remove();
   const pop = h("div", { class: "pl-cal-pop", id: "pl-cal-pop", role: "dialog", "aria-label": "Länge der Strecke" });
@@ -838,11 +851,21 @@ function calPop(): void {
     err.textContent = (document.getElementById("pl-cal-len")?.parentElement?.querySelector(".field-error")?.textContent || document.querySelector("#pl-panel .field-error:not(:empty)")?.textContent || "Bitte eine Länge eintragen, z. B. 12,5").trim();
   };
   ok.addEventListener("click", apply);
-  inp.addEventListener("keydown", (e) => { if (e.key === "Enter") apply(); });
+  inp.addEventListener("keydown", (e) => { if (e.key === "Enter") apply(); else if (e.key === "Escape") { e.stopPropagation(); cancel.click(); } });
   cancel.addEventListener("click", () => { pendingCalibration = null; renderPanel(); render(); close(); });
   pop.append(h("strong", { text: "Wie lang ist die Strecke in Wirklichkeit?" }), h("p", { text: `Die eben gezogene Linie – Länge in ${unit()} eintragen (z. B. ein bemaßtes Hallenmaß).` }), inp, err, h("div", { class: "pl-cal-act" }, cancel, ok));
   for (const t of ["pointerdown", "mousedown", "click", "wheel"]) pop.addEventListener(t, (e) => e.stopPropagation());
   document.body.append(pop);
+  if (document.documentElement.classList.contains("m")) return; // Handy: fester Platz über dem Dock
+  // PC: direkt unter die Strecke (kein Platz: darüber), innerhalb der Zeichenfläche
+  const box = $("pl-canvas-host").getBoundingClientRect(), r = pop.getBoundingClientRect();
+  const A = canvas.viewport.toScreen(pendingCalibration!.a), B = canvas.viewport.toScreen(pendingCalibration!.b);
+  const inside = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+  const below = box.top + Math.max(A.y, B.y) + 24;
+  const y = below + r.height + 8 <= box.bottom ? below : box.top + Math.min(A.y, B.y) - r.height - 24;
+  pop.style.left = `${inside(box.left + (A.x + B.x) / 2 - r.width / 2, box.left + 8, box.right - r.width - 8)}px`;
+  pop.style.top = `${inside(y, box.top + 8, box.bottom - r.height - 8)}px`;
+  setTimeout(() => inp.focus({ preventScroll: true }), 0);
 }
 /* ---------- Gebäudeelemente (Wände, Türen, Fenster, Decken) ---------- */
 const building = setupBuildingUi({
@@ -940,6 +963,7 @@ function setTool(t: ToolId): void {
   else if (planCmdHelp === "building" || planCmdHelp === "detect") planCmdHelp = null;
   for (const b of document.querySelectorAll<HTMLButtonElement>("[data-ptool]")) b.setAttribute("aria-pressed", String(b.dataset.ptool === t));
   $("pl-hint").textContent = tools[t].hint;
+  if (cur instanceof LineDrawTool) cur.reset();
   if (t !== "calibrate") pendingCalibration = null;
   if (t === "rect4") (tools.rect4 as CornerPickTool).pts = [];
   if (t === "rectEdges") (tools.rectEdges as EdgePickTool).edges = [];
@@ -1165,6 +1189,7 @@ function render(): void {
   drawConnectMarks(g);
   const selEl = editor.findElement(editor.selection);
   if (selEl && selEl.type !== "measure") drawHandles(g, vp, handlesOf(selEl));
+  if (!pendingCalibration) document.getElementById("pl-cal-pop")?.remove();
   if (pendingCalibration) {
     const A = vp.toScreen(pendingCalibration.a), B = vp.toScreen(pendingCalibration.b);
     g.append(svgEl("line", { x1: A.x, y1: A.y, x2: B.x, y2: B.y, class: "pl-calibration" }));

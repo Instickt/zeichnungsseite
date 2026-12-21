@@ -843,6 +843,14 @@ button.danger { border-color: #a33; color: #ffb3b3; }
 body.live-readonly .sm-float { display: none !important; }
 .live-only-m { display: none; }
 /* Handy: Raum-Leiste steckt hinter dem kleinen grünen Knopf oben und klappt als Menü auf */
+/* PC: schmale Leiste (Wunsch des Betreibers, 22.12.2026) – so wenig Platz wie möglich */
+html:not(.m) body .live-bar { bottom: 8px; gap: 0.3rem; padding: 2px 3px 2px 0.5rem; font-size: 0.74rem; line-height: 1; box-shadow: 0 3px 10px rgba(0,0,0,0.4); }
+html:not(.m) body .live-bar .live-dot { width: 7px; height: 7px; }
+html:not(.m) body .live-bar .live-face { width: 18px; height: 18px; font-size: 0.58rem; border-width: 1px; margin-left: -4px; }
+html:not(.m) body .live-bar .live-face:first-child { margin-left: 0; }
+html:not(.m) body .live-bar .live-role { font-size: 0.68rem; padding: 0.12rem 0.4rem; }
+html:not(.m) body .live-bar .live-btn { min-height: 0; height: 22px; padding: 0 0.5rem; font-size: 0.72rem; line-height: 1; }
+html:not(.m) body .live-bar .live-badge { top: -7px; right: -4px; min-width: 14px; height: 14px; font-size: 0.6rem; padding: 0 3px; }
 html.m .live-bar { display: none; }
 html.m .live-bar.open:not([hidden]) { display: grid; grid-template-columns: auto auto 1fr auto; bottom: auto; top: calc(var(--m-top-h, 52px) + 6px); left: auto; right: 8px; transform: none; width: min(300px, calc(100vw - 16px)); box-sizing: border-box; gap: 0.5rem; padding: 0.7rem; border-radius: 14px; }
 html.m .live-bar .live-faces { justify-self: end; }
