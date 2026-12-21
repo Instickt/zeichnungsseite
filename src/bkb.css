@@ -841,7 +841,20 @@ html.m .share-preview { flex-wrap: wrap; }
 .live-actions { flex-wrap: wrap; }
 button.danger { border-color: #a33; color: #ffb3b3; }
 body.live-readonly .sm-float { display: none !important; }
-html.m .live-bar { bottom: auto; top: calc(var(--m-top-h, 52px) + 6px); border-radius: 12px; flex-wrap: wrap; justify-content: center; width: calc(100vw - 16px); }
+.live-only-m { display: none; }
+/* Handy: Raum-Leiste steckt hinter dem kleinen grünen Knopf oben und klappt als Menü auf */
+html.m .live-bar { display: none; }
+html.m .live-bar.open:not([hidden]) { display: grid; grid-template-columns: auto auto 1fr auto; bottom: auto; top: calc(var(--m-top-h, 52px) + 6px); left: auto; right: 8px; transform: none; width: min(300px, calc(100vw - 16px)); box-sizing: border-box; gap: 0.5rem; padding: 0.7rem; border-radius: 14px; }
+html.m .live-bar .live-faces { justify-self: end; }
+html.m .live-bar .live-role { grid-column: 1 / -1; justify-self: start; }
+html.m .live-bar .live-btn { grid-column: 1 / -1; border-radius: 10px; text-align: left; padding: 0 0.9rem; }
+html.m .live-bar .live-only-m { display: block; }
+html.m .live-bar .live-badge { top: 50%; right: 12px; transform: translateY(-50%); }
+html.m .m-icon-btn.live-chip-btn { width: auto; min-width: 58px; display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; padding: 0 0.6rem; border-radius: 999px; border: 1px solid #43c46a; background: #17301f; color: #e6fbe9; font-weight: 700; font-size: 0.85rem; }
+html.m .m-icon-btn.live-chip-btn.off { border-color: #f2a91c; background: #33280f; }
+html.m .live-chip-btn .live-m-n { position: static; min-width: 0; height: auto; background: none; color: inherit; font-size: inherit; padding: 0; display: inline; }
+html.m .live-chip-btn .live-badge { top: -4px; right: -4px; }
+.live-chip-mic { font-size: 0.68rem; font-weight: 600; color: #8fe0a5; }
 html.m .live-btn { min-height: 44px; }
 html.m .live-chat { left: 8px; right: 8px; width: auto; bottom: calc(var(--m-dock-h, 120px) + 8px); max-height: 55vh; }
 html.m .live-chat-form input, html.m .live-chat-form button { min-height: 44px; }
@@ -925,7 +938,7 @@ body.bkb .bkb-titlebar button.live-rooms-btn { width: auto; min-width: 0; height
 .live-notice { display: flex; align-items: center; gap: 0.5rem; position: fixed; bottom: calc(20px + var(--live-bar-h, 44px)); left: 50%; transform: translateX(-50%); z-index: 1140; max-width: calc(100vw - 24px); padding: 0.3rem 0.7rem; border-radius: 8px; background: rgba(31,36,44,0.95); border: 1px solid #3c4652; color: #aeb8c2; font-size: 0.78rem; box-shadow: 0 6px 18px rgba(0,0,0,0.4); }
 .live-notice[hidden] { display: none; }
 .live-notice-x { flex: none; min-width: 30px; min-height: 30px; padding: 0; background: none; border: 0; color: inherit; font-size: 1.2rem; cursor: pointer; }
-html.m .live-notice { bottom: auto; top: calc(var(--m-top-h, 52px) + 12px + var(--live-bar-h, 44px)); width: calc(100vw - 16px); box-sizing: border-box; }
+html.m .live-notice { bottom: auto; top: calc(var(--m-top-h, 52px) + 8px); width: calc(100vw - 16px); box-sizing: border-box; }
 html.m .live-notice-x { min-width: 44px; min-height: 44px; }
 body.live-operator .live-bar { border-color: #8a6fd6; background: #221d2e; }
 body.live-operator .live-word { color: #c3aef0; }

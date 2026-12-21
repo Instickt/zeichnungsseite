@@ -9,6 +9,7 @@ import { DOOR_DEFAULT, openingGeo, outlineOf, pointInPolygon } from "./building"
 import { buildDetected, type DetectedPlan } from "./detectBuild";
 import type { PlanEditor } from "./editor";
 import { activeLevel, formatHeight, hasLevels, levelBackground, levelOfElement } from "./levels";
+import { openDetect3d, type Detect3d } from "./detect3d";
 import { newId, type Opening, type PlanElement, type PlanPage, type Wall } from "./model";
 import { loadImageData } from "./photo";
 import type { DetectInput, DetectResult } from "./planDetect";
@@ -61,6 +62,9 @@ export function setupDetectUi(env: DetectEnv) {
   let off = new Set<string>();
   let source = { page: "", level: "", asset: "" };
   let runNo = 0, busy = false;
+  /** schräge Vorschau (null = Ansicht von oben) */
+  let tilted: Detect3d | null = null;
+  let tiltNo = 0;
 
   const pop = h("div", { class: "pl-bld-pop pl-detect-pop", id: "pl-detect-pop", role: "dialog", "aria-label": "Aus Grundriss zeichnen" });
   pop.hidden = true;
@@ -124,6 +128,7 @@ export function setupDetectUi(env: DetectEnv) {
       showResult();
       fitBeside();
       env.render();
+      void showTilted();
     } catch (e) {
       if (no !== runNo) return;
       busy = false;
@@ -132,11 +137,43 @@ export function setupDetectUi(env: DetectEnv) {
     }
   }
 
+  function freeRoom(): { l: number; r: number; t: number; b: number } {
+    const c = env.host.getBoundingClientRect();
+    // Ausgangslage des Fensters (auch wenn es verschoben wurde)
+    const w = pop.offsetWidth, top = c.height - pop.offsetHeight - 8;
+    return env.isTouch() ? { l: 14, r: c.width - 14, t: 78, b: top - 14 } : { l: w + 34, r: c.width - 24, t: 84, b: c.height - 24 };
+  }
+  /** Ansicht schräg kippen (oder zurück nach oben) */
+  async function showTilted(): Promise<void> {
+    const f = found, cb = bgNow(), url = cb && editor.assets[cb.bg.assetId];
+    if (!f || !cb || !url || tilted) return;
+    const no = ++tiltNo;
+    const x = cb.bg.x ?? 0, y = cb.bg.y ?? 0;
+    try {
+      const v = await openDetect3d({ host: env.host, plan: f, off, room: freeRoom, onTap: tapId,
+        image: { url, minX: x, maxX: x + cb.bg.widthPx * cb.mmPerPx, minY: y - cb.bg.heightPx * cb.mmPerPx, maxY: y } });
+      if (no !== tiltNo || found !== f) { v.close(); return; }
+      tilted = v;
+      v.setHeight(typedHeight());
+    } catch { /* kein 3D auf diesem Gerät: es bleibt bei der Ansicht von oben */ }
+    viewButton();
+  }
+  function flat(): void { tiltNo++; tilted?.close(); tilted = null; viewButton(); }
+  function viewButton(): void {
+    const b = document.getElementById("pl-detect-view");
+    if (b) b.textContent = tilted ? "Von oben ansehen" : "Schräg ansehen";
+  }
+  /** gerade eingetippte Höhe in mm (null = leer oder noch nicht lesbar) */
+  function typedHeight(): number | null {
+    const t = (document.getElementById("pl-detect-height") as HTMLInputElement | null)?.value ?? "";
+    const r = t.trim() ? parsePlanLength(t, "m") : null;
+    return r?.ok ? r.mm : null;
+  }
+
   /** Vorschau neben (PC) bzw. über (Handy) dem Fenster ganz zeigen */
   function fitBeside(): void {
     const P = found!.walls.flatMap((w) => w.points), xs = P.map((q) => q.x), ys = P.map((q) => q.y), vp = env.viewport();
-    const b = pop.getBoundingClientRect(), c = env.host.getBoundingClientRect();
-    const room = env.isTouch() ? { l: 14, r: vp.width - 14, t: 78, b: b.top - c.top - 14 } : { l: b.right - c.left + 24, r: vp.width - 24, t: 84, b: vp.height - 24 };
+    const room = freeRoom();
     if (room.r - room.l < 120 || room.b - room.t < 80) return;
     const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
     vp.scale = Math.max(vp.minScale, Math.min(vp.maxScale, (room.r - room.l) / (x1 - x0), (room.b - room.t) / (y1 - y0)));
@@ -159,6 +196,8 @@ export function setupDetectUi(env: DetectEnv) {
       apply(r.mm);
     };
     inp.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); ok(); } else if (e.key === "Escape") { e.preventDefault(); cancel(); } });
+    inp.addEventListener("input", () => { err.textContent = ""; tilted?.setHeight(typedHeight()); });
+    inp.addEventListener("change", () => tilted?.setHeight(typedHeight()));
     const unsure = found!.unsure.size;
     pop.replaceChildren(h("h4", { text: "Vorschau – noch nicht gezeichnet" }),
       h("p", { class: "pl-detect-sum", id: "pl-detect-sum", text: summary() }),
@@ -166,7 +205,8 @@ export function setupDetectUi(env: DetectEnv) {
       ...(found!.skipped ? [h("p", { class: "pl-bld-pop-help", text: `${count(found!.skipped, "Wand war", "Wände waren")} schon gezeichnet.` })] : []),
       h("p", { class: "pl-bld-pop-help", text: "Stimmt etwas nicht? Im Plan antippen: Tür → Fenster → weglassen, Wand → weglassen." }),
       h("label", { class: "pl-bld-pop-field", for: "pl-detect-height" }, h("span", { text: "Wie hoch sind die Wände? (in m)" }), inp),
-      err, h("div", { class: "pl-bld-pop-actions" }, button("pl-detect-ok", "Übernehmen", ok, true), button("pl-detect-cancel", "Verwerfen", cancel)));
+      err, h("div", { class: "pl-bld-pop-actions" }, button("pl-detect-ok", "Übernehmen", ok, true), button("pl-detect-cancel", "Verwerfen", cancel)),
+      button("pl-detect-view", "Von oben ansehen", () => { if (tilted) flat(); else void showTilted(); }));
     pop.dataset.state = "result";
     pop.hidden = false;
     // am Handy nicht gleich die Tastatur über die Vorschau legen
@@ -189,6 +229,7 @@ export function setupDetectUi(env: DetectEnv) {
   function finish(): void {
     runNo++;
     busy = false;
+    flat();
     found = null;
     pop.hidden = true;
     env.stop();
@@ -207,16 +248,24 @@ export function setupDetectUi(env: DetectEnv) {
       const r = Math.max(g.width / 2, 16 / env.viewport().scale), mid = { x: g.at.x + (g.n.x * g.depth) / 2, y: g.at.y + (g.n.y * g.depth) / 2 };
       const along = Math.abs((w.x - mid.x) * g.u.x + (w.y - mid.y) * g.u.y), across = Math.abs((w.x - mid.x) * g.n.x + (w.y - mid.y) * g.n.y);
       if (along > r || across > Math.max(g.depth / 2, 14 / env.viewport().scale)) continue;
-      found.unsure.delete(o.id);
-      if (off.has(o.id)) { off.delete(o.id); setKind(o, "door"); } else if (o.kind === "door") setKind(o, "window"); else off.add(o.id);
-      refresh();
+      tapId(o.id);
       return;
     }
     // die dünnste getroffene Wand (an Ecken liegen zwei übereinander)
     const tol = 8 / env.viewport().scale;
     const near = (P: Point[]) => { const u = { x: P[1].x - P[0].x, y: P[1].y - P[0].y }, v = { x: P[3].x - P[0].x, y: P[3].y - P[0].y }, U = Math.hypot(u.x, u.y), V = Math.hypot(v.x, v.y); const a = ((w.x - P[0].x) * u.x + (w.y - P[0].y) * u.y) / U, b = ((w.x - P[0].x) * v.x + (w.y - P[0].y) * v.y) / V; return a >= -tol && a <= U + tol && b >= -tol && b <= V + tol; };
     const hit = found.walls.find((x) => pointInPolygon(w, outlineOf(x))) ?? found.walls.find((x) => near(x.points));
-    if (hit) { if (off.has(hit.id)) off.delete(hit.id); else off.add(hit.id); refresh(); }
+    if (hit) tapId(hit.id);
+  }
+  /** Tür → Fenster → weglassen → Tür; Wand: weglassen und zurück */
+  function tapId(id: string): void {
+    const o = found?.openings.find((x) => x.id === id);
+    if (o) {
+      found!.unsure.delete(id);
+      if (off.has(id)) { off.delete(id); setKind(o, "door"); } else if (o.kind === "door") setKind(o, "window"); else off.add(id);
+    } else if (off.has(id)) off.delete(id); else off.add(id);
+    tilted?.refresh();
+    refresh();
   }
   function setKind(o: Opening, k: "door" | "window"): void {
     o.kind = k;
@@ -262,10 +311,11 @@ export function setupDetectUi(env: DetectEnv) {
   return {
     tool, run, offer, hideOffer,
     /** Werkzeug wurde gewechselt: Vorschau verwerfen */
-    leave(): void { if (busy || found) { runNo++; busy = false; const had = !!found; found = null; pop.hidden = true; if (had) env.toast("Vorschau verworfen – es wurde nichts gezeichnet."); } },
+    leave(): void { if (busy || found) { runNo++; busy = false; const had = !!found; flat(); found = null; pop.hidden = true; if (had) env.toast("Vorschau verworfen – es wurde nichts gezeichnet."); } },
     escape(): boolean { if (busy || found) { cancel(); return true; } if (!pop.hidden) { pop.hidden = true; return true; } return false; },
     /** Ebene oder Blatt gewechselt */
     check(): void { if ((busy || found) && !same()) cancel(); },
     get preview() { return found; },
+    get view() { return tilted; },
   };
 }

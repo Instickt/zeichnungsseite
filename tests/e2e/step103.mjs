@@ -33,7 +33,7 @@ await until(async () => (await A.textContent("#live-count")) === "2 von 3");
 await A.click("#live-voice-btn");
 r.check("Hinweis vor dem Mikrofon (direkt von Gerät zu Gerät, STUN von Cloudflare)", await until(async () => dialogs.some((m) => /direkt zu den anderen Geräten/.test(m) && /STUN/.test(m) && /Cloudflare/.test(m))));
 r.check("Mikrofon an: Knopf heißt „Auflegen“, „Stumm“ erscheint", await until(async () => (await A.textContent("#live-voice-btn")) === "Auflegen" && await A.isVisible("#live-mute")));
-await B.click("#live-voice-btn");
+if (!(await B.isVisible("#live-voice-btn"))) await B.click("#live-m-people"); await B.click("#live-voice-btn");
 const connected = (p) => p.evaluate(() => [...document.querySelectorAll("audio.live-audio")].some((a) => a.srcObject && a.srcObject.getAudioTracks().length > 0));
 r.check("Besitzer empfängt Ton vom Handy", await until(() => connected(A)));
 r.check("Handy empfängt Ton vom Besitzer", await until(() => connected(B)));

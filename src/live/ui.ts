@@ -81,7 +81,9 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
   const leaveBtn = h("button", { type: "button", id: "live-leave", class: "live-btn live-leave", title: `Raum verlassen – ${host.words.own} ist dann wieder da` }, "Verlassen");
   // nur Betreiber-Aufsicht
   const closeBtn = h("button", { type: "button", id: "live-op-close", class: "live-btn live-leave", title: "Raum für alle beenden (eingreifen)" }, "Raum beenden"); closeBtn.hidden = true;
-  bar.append(dot, h("span", { class: "live-word", text: "Live" }), count, faces, roleChip, chatBtn, voiceBtn, muteBtn, closeBtn, roomBtn, leaveBtn);
+  // nur Handy: dort steckt die ganze Leiste hinter dem kleinen grünen Knopf oben (Wunsch des Betreibers, 21.12.2026)
+  const partBtn = h("button", { type: "button", id: "live-people-btn", class: "live-btn live-only-m", title: "Wer ist im Raum?" }, "Teilnehmer");
+  bar.append(dot, h("span", { class: "live-word", text: "Live" }), count, faces, roleChip, partBtn, chatBtn, voiceBtn, muteBtn, closeBtn, roomBtn, leaveBtn);
   document.body.append(bar);
   // Hinweis am Raum (für normale Teilnehmer): der Betreiber ist als „Betreiber“ sichtbar, wenn er beitritt
   const notice = h("div", { id: "live-notice", class: "live-notice" }, h("span", { text: "ⓘ Der Betreiber kann bei Missbrauch eingreifen (Inhalte entfernen, Teilnehmer ausschließen, den Raum beenden). Er tritt sichtbar als „Betreiber“ bei." }));
@@ -215,7 +217,23 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
   mBtn.hidden = true;
   const peopleDlg = h("dialog", { id: "live-people-dlg", class: "live-dlg sm-dialog" });
   document.body.append(peopleDlg);
-  mBtn.addEventListener("click", () => { if (!s) { openRooms(); return; } renderPeople(); peopleDlg.showModal(); });
+  const openBar = (on: boolean): void => { bar.classList.toggle("open", on); mBtn.setAttribute("aria-expanded", String(on)); };
+  mBtn.addEventListener("click", () => { if (!s) openRooms(); else openBar(!bar.classList.contains("open")); });
+  partBtn.addEventListener("click", () => { renderPeople(); peopleDlg.showModal(); });
+  // „Sprechen“ und „Stumm“ lassen das kleine Menü offen, alles andere schließt es
+  for (const b of [partBtn, chatBtn, roomBtn, leaveBtn, closeBtn]) b.addEventListener("click", () => openBar(false));
+  document.addEventListener("pointerdown", (e) => { const t = e.target as Node; if (bar.classList.contains("open") && !bar.contains(t) && !mBtn.contains(t)) openBar(false); }, true);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && bar.classList.contains("open")) openBar(false); });
+  /** Inhalt des kleinen Knopfs oben am Handy: Punkt (Verbindung), Personen, Mikrofon, neue Nachrichten */
+  function renderChip(): void {
+    if (!s) return;
+    mBtn.classList.add("live-chip-btn");
+    mBtn.classList.toggle("off", !s.online);
+    mBtn.replaceChildren(h("span", { class: `live-dot${s.online ? "" : " off"}` }), h("span", { class: "live-chip-n" }, h("span", { class: "live-m-n", text: String(s.peers.length) }), ...(s.operator ? [] : [`/${s.rules.max}`])),
+      ...(voice?.on ? [h("span", { class: "live-chip-mic", text: voice.muted ? "stumm" : "spricht" })] : []),
+      ...(unread ? [h("span", { class: "live-badge", text: String(unread) })] : []));
+    mBtn.setAttribute("aria-label", `Raum: ${s.online ? `${s.peers.length} Personen online` : "ohne Verbindung"}${unread ? `, ${unread} neue Nachrichten` : ""}. Antippen für Chat, Sprechen, Raum und Verlassen`);
+  }
   let openPerson: string | null = null;
   const LABEL: Record<"edit" | "chat" | "voice", string> = { edit: "darf bearbeiten", chat: "darf schreiben", voice: "darf sprechen" };
   /** Liste der gespeicherten Räume mit Lösch-Frist (rot ab 3 Tagen vorher) */
@@ -328,6 +346,7 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
       const list = roomList("live-side-rooms");
       people.replaceChildren(...(list ? [h("header", {}, h("b", { text: "Meine Räume" }), h("span", { text: `${savedRooms().length}` })), list, h("p", { class: "help", text: "Ein Raum, den 30 Tage niemand betritt, wird gelöscht." })] : []));
       people.classList.add("rooms");
+      mBtn.classList.remove("live-chip-btn", "off");
       mBtn.replaceChildren(icon("people", 21), h("span", { class: "live-m-n", text: String(savedRooms().length || "") }));
       mBtn.setAttribute("aria-label", "Meine Räume");
       host.peopleChanged?.(people);
@@ -371,8 +390,7 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
     const head = h("header", {}, h("b", { text: "Im Raum" }), h("span", { text: `${s.peers.length} von ${s.rules.max}` }));
     const hint = owner ? h("p", { class: "help", text: "Tippe auf eine Person, um ihre Rechte zu ändern, sie stumm zu schalten oder hinauszuwerfen." }) : h("p", { class: "help", text: "Die Rechte legt der Besitzer fest." });
     people.replaceChildren(head, list, hint);
-    mBtn.replaceChildren(icon("people", 21), h("span", { class: "live-m-n", text: String(s.peers.length) }));
-    mBtn.setAttribute("aria-label", "Teilnehmer im Raum");
+    renderChip();
     if (document.documentElement.classList.contains("m") && people.parentElement?.parentElement !== peopleDlg) peopleDlg.replaceChildren(h("form", { method: "dialog" }, people, h("div", { class: "dialog-actions" }, h("button", { value: "cancel" }, "Schließen"))));
     host.peopleChanged?.(people);
   }
@@ -403,8 +421,7 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
       h("header", {}, h("b", { text: "Im Raum (Betreiber)" }), h("span", { text: String(s.peers.length) })),
       list,
       h("p", { class: "help", text: "Du bist als „Betreiber“ sichtbar. Tippe eine Person an, um sie bei Missbrauch hinauszuwerfen." }));
-    mBtn.replaceChildren(icon("people", 21), h("span", { class: "live-m-n", text: String(s.peers.length) }));
-    mBtn.setAttribute("aria-label", "Teilnehmer im Raum (Betreiber)");
+    renderChip();
     if (document.documentElement.classList.contains("m") && people.parentElement?.parentElement !== peopleDlg) peopleDlg.replaceChildren(h("form", { method: "dialog" }, people, h("div", { class: "dialog-actions" }, h("button", { value: "cancel" }, "Schließen"))));
     host.peopleChanged?.(people);
   }
@@ -605,6 +622,7 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
     voice?.stop(); voice = null;
     vote = null; vbar.hidden = true;
     s?.leave(); s = null;
+    openBar(false);
     bar.hidden = true; chat.hidden = true; prev.hidden = true; notice.hidden = true;
     document.body.classList.remove("live-on", "share-previewing", "live-operator"); setPrivacy(false);
     if (peopleDlg.open) peopleDlg.close(); renderPeople(); void checkRooms();
@@ -721,6 +739,7 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
   function updateBar(): void {
     if (!s) return;
     dot.classList.toggle("off", !s.online);
+    renderChip();
     if (s.operator) return updateOpBar();
     closeBtn.hidden = true;
     count.textContent = s.online ? `${s.peers.length} von ${s.rules.max}` : "ohne Verbindung";
