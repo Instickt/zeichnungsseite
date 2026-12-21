@@ -397,13 +397,30 @@ function allowed(): { mic: boolean; cam: boolean; screen: boolean } {
 async function getTrack(kind: "mic" | "cam" | "screen"): Promise<MediaStreamTrack | null> {
   try {
     if (kind === "mic") return (await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } })).getAudioTracks()[0] ?? null;
-    if (kind === "cam") return (await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, frameRate: 24 } })).getVideoTracks()[0] ?? null;
+    if (kind === "cam") return (await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, frameRate: 24, facingMode: facing } })).getVideoTracks()[0] ?? null;
     const t = (await navigator.mediaDevices.getDisplayMedia({ video: true })).getVideoTracks()[0] ?? null;
     if (t) t.onended = () => { if (S) { S.want.screen = false; void applyMedia(); } };
     return t;
   } catch {
     toast(kind === "mic" ? "Mikrofon nicht verfügbar oder nicht erlaubt." : kind === "cam" ? "Kamera nicht verfügbar oder nicht erlaubt." : "Bildschirm zeigen wurde abgebrochen.");
     return null;
+  }
+}
+/** Handy: vordere oder hintere Kamera */
+let facing: "user" | "environment" = "user";
+async function flipCamera(): Promise<void> {
+  const s = S;
+  if (!s?.cam) return;
+  const before = facing;
+  facing = facing === "user" ? "environment" : "user";
+  s.cam.stop(); // viele Handys können nicht zwei Kameras gleichzeitig öffnen
+  s.cam = null;
+  await applyMedia();
+  if (!s.cam && S === s) { // andere Kamera ging nicht: zurück zur bisherigen
+    facing = before;
+    s.want.cam = true;
+    await applyMedia();
+    toast("Die andere Kamera lässt sich auf diesem Gerät nicht öffnen.");
   }
 }
 let applying = false;
@@ -604,6 +621,7 @@ function paintTile(id: string): void {
   tile.classList.toggle("has-video", showVideo);
   tile.classList.toggle("screen", p.screen);
   tile.classList.toggle("me", me);
+  tile.classList.toggle("rear", me && facing === "environment" && !s.scr); // Rückkamera nicht spiegeln
   // Ton anderer: nur hörbar, wenn sie sprechen dürfen und nicht stumm sind (hält jedes Gerät selbst ein)
   if (!me) {
     if (a.srcObject !== stream) a.srcObject = stream;
@@ -719,6 +737,9 @@ function paintBar(): void {
     if (!ok.cam) { toast("Die Kamera ist für dich gerade nicht erlaubt."); return; }
     s.want.cam = !camOn; void applyMedia();
   }));
+  if (camOn && !s.scr && document.documentElement.classList.contains("m")) {
+    items.push(ctl("mt-flip", "Drehen", "rotate", "", () => { void flipCamera(); }, false, facing === "user" ? "Zur Rückkamera wechseln" : "Zur Frontkamera wechseln"));
+  }
   if (navigator.mediaDevices && "getDisplayMedia" in navigator.mediaDevices && !document.documentElement.classList.contains("m")) {
     items.push(ctl("mt-screen", "Bildschirm", "screen", s.scr ? "on" : "", () => {
       if (!ok.screen) { toast("Bildschirm zeigen ist für dich gerade nicht erlaubt."); return; }
