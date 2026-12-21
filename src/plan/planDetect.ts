@@ -1,0 +1,633 @@
+/**
+ * Wände, Türen und Fenster in einem Grundriss-Bild erkennen – rein rechnerisch und nur auf diesem Gerät
+ * (keine KI, kein Server). Ergebnis in Bildpunkten des Bildes (y nach unten); die Maße entstehen erst durch
+ * den vom Nutzer festgelegten Maßstab.
+ *
+ * Ablauf: Papierhelligkeit ausgleichen → Striche → Schieflage bestimmen → Wandflächen (gefüllt, schraffiert oder als
+ * Doppellinie) → waagrechte/senkrechte Wandzüge → Lücken und Abschnitte darin als Tür oder Fenster einordnen.
+ * Was nicht eindeutig ist, wird als „unsicher“ gemeldet oder weggelassen – nie geraten.
+ */
+import type { Point } from "../viewport";
+
+export interface DetectInput {
+  width: number;
+  height: number;
+  /** RGBA, 4 Werte je Bildpunkt */
+  data: Uint8ClampedArray;
+  /** Maßstab: mm in Wirklichkeit je Bildpunkt */
+  mmPerPx: number;
+}
+export interface FoundWall {
+  /** 4 Ecken, Bildpunkte */
+  points: Point[];
+}
+export interface FoundOpening {
+  kind: "door" | "window";
+  /** Index in walls */
+  wall: number;
+  /** Mitte der Öffnung auf der Wandseite, zu der die Tür aufgeht (sonst: eine der beiden Wandseiten) */
+  at: Point;
+  /** Breite in Bildpunkten */
+  width: number;
+  /** Türband (Drehpunkt), wenn der Türbogen erkannt wurde */
+  hinge: Point | null;
+  /** false = Lücke in der Wand ohne Türzeichen */
+  sure: boolean;
+}
+export interface DetectResult {
+  walls: FoundWall[];
+  openings: FoundOpening[];
+  /** Schieflage des Plans in Grad (0 = gerade) */
+  skew: number;
+}
+
+type Mask = Uint8Array;
+interface Img { w: number; h: number; s: number; ink: Mask; blue: Mask }
+interface Seg { a: number; b: number; y0: number; y1: number }
+interface LineOpening { kind: "door" | "window"; a: number; b: number; hinge: "a" | "b" | null; side: -1 | 1; sure: boolean }
+interface LineWall extends Seg { openings: LineOpening[] }
+
+/* Grenzen in mm – nur zum Aussortieren, sie werden nie als Maß eingetragen */
+const MIN_THICK = 55, MAX_THICK = 650, MAX_HOLLOW = 540, MIN_WALL = 500, MIN_OPEN = 400, MAX_OPEN = 5000;
+const EMPTY_DOOR: [number, number] = [600, 1350];
+const MAX_SIDE = 2200;
+
+const median = (v: number[]): number => { const s = [...v].sort((a, b) => a - b); return s[s.length >> 1] ?? 0; };
+
+/* ---------- Bild vorbereiten ---------- */
+
+interface Work { w: number; h: number; lum: Uint8Array; blue: Mask; f: number; inside?: Mask }
+
+/** Verkleinern; dünne Striche bleiben dabei dunkel genug (halb Mittelwert, halb dunkelster Punkt). */
+function prepare(inp: DetectInput): Work {
+  const f = Math.max(1, Math.max(inp.width, inp.height) / MAX_SIDE, 8 / inp.mmPerPx > 1 ? Math.min(8 / inp.mmPerPx, 4) : 1);
+  const w = Math.max(1, Math.floor(inp.width / f)), h = Math.max(1, Math.floor(inp.height / f));
+  const lum = new Uint8Array(w * h), blue = new Uint8Array(w * h), d = inp.data;
+  for (let y = 0; y < h; y++) {
+    const ya = Math.floor(y * f), yb = Math.max(ya + 1, Math.min(inp.height, Math.floor((y + 1) * f)));
+    for (let x = 0; x < w; x++) {
+      const xa = Math.floor(x * f), xb = Math.max(xa + 1, Math.min(inp.width, Math.floor((x + 1) * f)));
+      let sum = 0, min = 255, n = 0, bl = 0;
+      for (let yy = ya; yy < yb; yy++) for (let xx = xa; xx < xb; xx++) {
+        const i = (yy * inp.width + xx) * 4, a = d[i + 3] / 255;
+        const r = d[i] * a + 255 * (1 - a), g = d[i + 1] * a + 255 * (1 - a), b = d[i + 2] * a + 255 * (1 - a);
+        const isBlue = b - r > 35 && b > g + 8 && b > 90;
+        // kräftige Farben (rote Maßlinien, blaue Fenster) sind keine Wand
+        const l = isBlue || Math.max(r, g, b) - Math.min(r, g, b) > 110 ? 255 : 0.3 * r + 0.59 * g + 0.11 * b;
+        sum += l; n++;
+        if (l < min) min = l;
+        if (isBlue) bl++;
+      }
+      lum[y * w + x] = f > 1 ? (sum / n + min) / 2 : min;
+      blue[y * w + x] = bl * 2 >= n ? 1 : 0;
+    }
+  }
+  return { w, h, lum: denoise(lum, w, h), blue, f };
+}
+
+/** Fotos rauschen: ist die Papierfläche körnig, leicht glätten. Saubere Pläne bleiben unverändert. */
+function denoise(lum: Uint8Array, w: number, h: number): Uint8Array {
+  const diff: number[] = [];
+  for (let i = 0; i + 1 < lum.length; i += 97) diff.push(Math.abs(lum[i] - lum[i + 1]));
+  let cur = lum;
+  for (let n = median(diff); n >= 4; n /= 3) {
+    const src = cur, out = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let s = 0, c = 0;
+      for (let yy = Math.max(0, y - 1); yy <= Math.min(h - 1, y + 1); yy++) for (let xx = Math.max(0, x - 1); xx <= Math.min(w - 1, x + 1); xx++) { const g = xx === x && yy === y ? 2 : 1; s += src[yy * w + xx] * g; c += g; }
+      out[y * w + x] = s / c;
+    }
+    cur = out;
+  }
+  return cur;
+}
+
+/** Papierhelligkeit je Kachel (gleicht Schatten auf Fotos aus), dann Striche = deutlich dunkler als das Papier. */
+function inkMask(k: Work, level: number): Mask {
+  const { w, h, lum } = k, T = 64, gw = Math.ceil(w / T), gh = Math.ceil(h / T);
+  const pct = (hist: Uint32Array, n: number, q: number) => { let c = 0; for (let v = 0; v < 256; v++) { c += hist[v]; if (c >= n * q) return v; } return 255; };
+  const all = new Uint32Array(256);
+  for (let i = 0; i < lum.length; i++) all[lum[i]]++;
+  const global = pct(all, lum.length, 0.85);
+  const raw = new Float32Array(gw * gh), grid = new Float32Array(gw * gh);
+  for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) {
+    const hist = new Uint32Array(256);
+    let n = 0;
+    for (let y = gy * T; y < Math.min(h, (gy + 1) * T); y++) for (let x = gx * T; x < Math.min(w, (gx + 1) * T); x++) { hist[lum[y * w + x]]++; n++; }
+    raw[gy * gw + gx] = pct(hist, n, 0.9);
+  }
+  // Kachel ganz in einer dunklen Fläche: am hellsten Nachbarn orientieren
+  for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) {
+    let m = 0;
+    for (let y = Math.max(0, gy - 1); y <= Math.min(gh - 1, gy + 1); y++) for (let x = Math.max(0, gx - 1); x <= Math.min(gw - 1, gx + 1); x++) m = Math.max(m, raw[y * gw + x]);
+    grid[gy * gw + gx] = Math.max(raw[gy * gw + gx], m * 0.85, global * 0.35);
+  }
+  const out = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const fy = Math.max(0, Math.min(gh - 1, y / T - 0.5)), y0 = Math.floor(fy), y1 = Math.min(gh - 1, y0 + 1), ty = fy - y0;
+    for (let x = 0; x < w; x++) {
+      const fx = Math.max(0, Math.min(gw - 1, x / T - 0.5)), x0 = Math.floor(fx), x1 = Math.min(gw - 1, x0 + 1), tx = fx - x0;
+      const p = (grid[y0 * gw + x0] * (1 - tx) + grid[y0 * gw + x1] * tx) * (1 - ty) + (grid[y1 * gw + x0] * (1 - tx) + grid[y1 * gw + x1] * tx) * ty;
+      out[y * w + x] = lum[y * w + x] < p * level && (!k.inside || k.inside[y * w + x]) ? 1 : 0;
+    }
+  }
+  return out;
+}
+
+/** Hauptrichtung der Striche in Grad (−45 … 45): die Richtung, in der sich die Striche am stärksten sammeln. */
+function mainAngle(m: Mask, w: number, h: number): { angle: number; count: number } {
+  const xs: number[] = [], ys: number[] = [];
+  let count = 0;
+  for (let i = 0; i < m.length; i++) count += m[i];
+  // nur Randpunkte, sonst überwiegen große Flächen
+  const step = Math.max(1, Math.floor(count / 60000));
+  let c = 0;
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x;
+    if (!m[i] || (m[i - 1] && m[i + 1] && m[i - w] && m[i + w])) continue;
+    if (c++ % step === 0) { xs.push(x); ys.push(y); }
+  }
+  if (xs.length < 50) return { angle: 0, count };
+  const R = Math.ceil(Math.hypot(w, h)) + 2;
+  const score = (deg: number) => {
+    const a = (deg * Math.PI) / 180, co = Math.cos(a), si = Math.sin(a);
+    const H = new Uint32Array(R * 2), V = new Uint32Array(R * 2);
+    for (let i = 0; i < xs.length; i++) { H[Math.round(-xs[i] * si + ys[i] * co) + R]++; V[Math.round(xs[i] * co + ys[i] * si) + R]++; }
+    let t = 0;
+    for (let i = 0; i < R * 2; i++) t += H[i] * H[i] + V[i] * V[i];
+    return t;
+  };
+  let best = 0, bs = score(0) * 1.02;
+  for (let d = -45; d < 45; d += 0.5) { const s = score(d); if (s > bs) { bs = s; best = d; } }
+  for (const st of [0.2, 0.1, 0.05]) for (const d of [best - 2 * st, best - st, best + st, best + 2 * st]) { const s = score(d); if (s > bs) { bs = s; best = d; } }
+  return { angle: Math.abs(best) < 0.12 ? 0 : best, count };
+}
+
+interface Turn { fwd: (x: number, y: number) => [number, number]; back: (x: number, y: number) => [number, number]; w: number; h: number }
+function turnBy(w: number, h: number, deg: number): Turn {
+  const a = (deg * Math.PI) / 180, co = Math.cos(a), si = Math.sin(a);
+  const W = Math.ceil(Math.abs(w * co) + Math.abs(h * si)) + 4, H = Math.ceil(Math.abs(w * si) + Math.abs(h * co)) + 4;
+  return {
+    w: W, h: H,
+    fwd: (x, y) => { const dx = x - w / 2, dy = y - h / 2; return [dx * co + dy * si + W / 2, -dx * si + dy * co + H / 2]; },
+    back: (x, y) => { const dx = x - W / 2, dy = y - H / 2; return [dx * co - dy * si + w / 2, dx * si + dy * co + h / 2]; },
+  };
+}
+function turnGray(src: Uint8Array, w: number, h: number, t: Turn, edge: boolean): Uint8Array {
+  // edge: über den Bildrand hinaus gilt die Helligkeit des Randes (Schatten auf Fotos), sonst 0
+  const out = new Uint8Array(t.w * t.h);
+  for (let y = 0; y < t.h; y++) for (let x = 0; x < t.w; x++) {
+    const [sx, sy] = t.back(x + 0.5, y + 0.5);
+    let fx = sx - 0.5, fy = sy - 0.5;
+    if (fx < 0 || fy < 0 || fx >= w - 1 || fy >= h - 1) {
+      if (!edge) continue;
+      fx = Math.max(0, Math.min(w - 1.001, fx)); fy = Math.max(0, Math.min(h - 1.001, fy));
+    }
+    const x0 = Math.floor(fx), y0 = Math.floor(fy);
+    const tx = fx - x0, ty = fy - y0, i = y0 * w + x0;
+    out[y * t.w + x] = (src[i] * (1 - tx) + src[i + 1] * tx) * (1 - ty) + (src[i + w] * (1 - tx) + src[i + w + 1] * tx) * ty;
+  }
+  return out;
+}
+
+/* ---------- Flächen ---------- */
+
+function integral(m: Mask, w: number, h: number): Int32Array {
+  const I = new Int32Array((w + 1) * (h + 1));
+  for (let y = 0; y < h; y++) { let r = 0; for (let x = 0; x < w; x++) { r += m[y * w + x]; I[(y + 1) * (w + 1) + x + 1] = I[y * (w + 1) + x + 1] + r; } }
+  return I;
+}
+/** Summe im Rechteck [x0,x1) × [y0,y1), am Bildrand abgeschnitten */
+function boxSum(I: Int32Array, w: number, h: number, x0: number, y0: number, x1: number, y1: number): number {
+  x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(w, x1); y1 = Math.min(h, y1);
+  if (x1 <= x0 || y1 <= y0) return 0;
+  const W = w + 1;
+  return I[y1 * W + x1] - I[y0 * W + x1] - I[y1 * W + x0] + I[y0 * W + x0];
+}
+/** Öffnen mit einem k×k-Quadrat: dünne Striche (Maßlinien, Text, Möbel) fallen weg, dicke Flächen bleiben. */
+function openSquare(m: Mask, w: number, h: number, k: number): Mask {
+  if (k <= 1) return m.slice();
+  const I = integral(m, w, h), D = new Int32Array((w + 1) * (h + 1)), out = new Uint8Array(w * h), W = w + 1;
+  for (let y = 0; y + k <= h; y++) for (let x = 0; x + k <= w; x++) {
+    if (boxSum(I, w, h, x, y, x + k, y + k) === k * k) { D[y * W + x]++; D[y * W + x + k]--; D[(y + k) * W + x]--; D[(y + k) * W + x + k]++; }
+  }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (x) D[y * W + x] += D[y * W + x - 1];
+  }
+  for (let y = 1; y < h; y++) for (let x = 0; x < w; x++) D[y * W + x] += D[(y - 1) * W + x];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) out[y * w + x] = D[y * W + x] > 0 ? 1 : 0;
+  return out;
+}
+/** kleine Unterbrechungen (1–2 Punkte) in Linien schließen */
+function seal(m: Mask, w: number, h: number): Mask {
+  const I = integral(m, w, h), d = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) d[y * w + x] = boxSum(I, w, h, x - 1, y - 1, x + 2, y + 2) > 0 ? 1 : 0;
+  const J = integral(d, w, h), out = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) out[y * w + x] = m[y * w + x] || (x > 0 && y > 0 && x < w - 1 && y < h - 1 && boxSum(J, w, h, x - 1, y - 1, x + 2, y + 2) === 9) ? 1 : 0;
+  return out;
+}
+
+/** Striche plus alle schmalen, ringsum geschlossenen Flächen: Doppellinien-, schraffierte und graue Wände (und Fenster darin). */
+function fillNarrow(ink: Mask, w: number, h: number, s: number): Mask {
+  const m = seal(ink, w, h), N = w * h;
+  // Abstand zur nächsten Linie (Schachbrett-Näherung 3/4)
+  const D = new Uint16Array(N);
+  for (let i = 0; i < N; i++) D[i] = m[i] ? 0 : 60000;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x;
+    if (!D[i]) continue;
+    let v = Math.min(x ? D[i - 1] : 0, y ? D[i - w] : 0) + 3;
+    if (x && y) v = Math.min(v, D[i - w - 1] + 4);
+    if (y && x < w - 1) v = Math.min(v, D[i - w + 1] + 4);
+    D[i] = Math.min(D[i], v);
+  }
+  for (let y = h - 1; y >= 0; y--) for (let x = w - 1; x >= 0; x--) {
+    const i = y * w + x;
+    if (!D[i]) continue;
+    let v = Math.min(x < w - 1 ? D[i + 1] : 0, y < h - 1 ? D[i + w] : 0) + 3;
+    if (x < w - 1 && y < h - 1) v = Math.min(v, D[i + w + 1] + 4);
+    if (y < h - 1 && x) v = Math.min(v, D[i + w - 1] + 4);
+    D[i] = Math.min(D[i], v);
+  }
+  const lab = new Int32Array(N), stack = new Int32Array(N);
+  interface Comp { id: number; max: number; x0: number; x1: number; y0: number; y1: number; edge: boolean }
+  const comps: Comp[] = [];
+  for (let i0 = 0; i0 < N; i0++) {
+    if (m[i0] || lab[i0]) continue;
+    const c: Comp = { id: comps.length + 1, max: 0, x0: w, x1: 0, y0: h, y1: 0, edge: false };
+    let sp = 0;
+    stack[sp++] = i0; lab[i0] = c.id;
+    while (sp) {
+      const i = stack[--sp], x = i % w, y = (i / w) | 0;
+      if (D[i] > c.max) c.max = D[i];
+      if (x < c.x0) c.x0 = x; if (x > c.x1) c.x1 = x; if (y < c.y0) c.y0 = y; if (y > c.y1) c.y1 = y;
+      if (!x || !y || x === w - 1 || y === h - 1) c.edge = true;
+      if (x && !m[i - 1] && !lab[i - 1]) { lab[i - 1] = c.id; stack[sp++] = i - 1; }
+      if (x < w - 1 && !m[i + 1] && !lab[i + 1]) { lab[i + 1] = c.id; stack[sp++] = i + 1; }
+      if (y && !m[i - w] && !lab[i - w]) { lab[i - w] = c.id; stack[sp++] = i - w; }
+      if (y < h - 1 && !m[i + w] && !lab[i + w]) { lab[i + w] = c.id; stack[sp++] = i + w; }
+    }
+    comps.push(c);
+  }
+  const ok = new Uint8Array(comps.length + 1);
+  const narrow = comps.filter((c) => !c.edge && ((c.max / 3) * 2) * s <= MAX_HOLLOW);
+  for (const c of narrow) ok[c.id] = 1;
+  // Treppen, Fliesen, Regale: viele gleich große Felder nebeneinander sind keine Wand
+  const big = narrow.filter((c) => Math.min(c.x1 - c.x0, c.y1 - c.y0) * s >= 140 && Math.max(c.x1 - c.x0, c.y1 - c.y0) * s <= 2500);
+  const same = (a: number, b: number) => Math.abs(a - b) <= Math.max(2, 0.12 * Math.max(a, b));
+  const next = (c: Comp, d: Comp): boolean => {
+    const cw = c.x1 - c.x0, ch = c.y1 - c.y0, gap = Math.max(4, 60 / s);
+    if (!same(cw, d.x1 - d.x0) || !same(ch, d.y1 - d.y0)) return false;
+    return (Math.abs(c.y0 - d.y0) <= 3 && d.x0 > c.x1 && d.x0 - c.x1 <= gap) || (Math.abs(c.x0 - d.x0) <= 3 && d.y0 > c.y1 && d.y0 - c.y1 <= gap);
+  };
+  const links = big.map((c) => big.filter((d) => d !== c && (next(c, d) || next(d, c))));
+  const ladder: Comp[] = [];
+  const drop = (c: Comp) => { if (ok[c.id]) { ok[c.id] = 0; ladder.push(c); } };
+  big.forEach((c, i) => { if (links[i].length >= 2) { drop(c); links[i].forEach(drop); } });
+  // angeschnittene Felder daneben (z. B. eine Stufe unter einem Türbogen) gehören dazu
+  for (let i = 0; i < ladder.length && i < 400; i++) {
+    const c = ladder[i], g = Math.max(4, 60 / s);
+    for (const d of narrow) {
+      if (!ok[d.id] || d.x1 - d.x0 > (c.x1 - c.x0) * 1.1 || d.y1 - d.y0 > (c.y1 - c.y0) * 1.1) continue;
+      const side = d.y0 >= c.y0 - 3 && d.y1 <= c.y1 + 3 && d.x0 <= c.x1 + g && d.x1 >= c.x0 - g, over = d.x0 >= c.x0 - 3 && d.x1 <= c.x1 + 3 && d.y0 <= c.y1 + g && d.y1 >= c.y0 - g;
+      if (side || over) drop(d);
+    }
+  }
+  const out = new Uint8Array(N);
+  for (let i = 0; i < N; i++) out[i] = m[i] || ok[lab[i]] ? 1 : 0;
+  // reine Striche ohne Fläche fallen weg
+  return openSquare(out, w, h, Math.max(2, Math.round(MIN_THICK / s)));
+}
+
+/* ---------- Wandzüge in einer Richtung (waagrecht; senkrecht über das gespiegelte Bild) ---------- */
+
+function segments(M: Mask, w: number, h: number, s: number): Seg[] {
+  const L = Math.max(10, Math.round(MIN_WALL / s)), maxT = MAX_THICK / s, minT = Math.max(2, Math.floor(MIN_THICK / s));
+  const H = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w;) {
+    if (!M[y * w + x]) { x++; continue; }
+    let e = x;
+    while (e < w && M[y * w + e]) e++;
+    if (e - x >= L) H.fill(1, y * w + x, y * w + e);
+    x = e;
+  }
+  interface Open { a: number; last: number; Y0: number[]; Y1: number[] }
+  let open: Open[] = [];
+  const done: Seg[] = [], tol = Math.max(1.5, 15 / s);
+  const close = (o: Open) => { done.push({ a: o.a, b: o.last + 1, y0: median(o.Y0), y1: median(o.Y1) }); };
+  for (let x = 0; x < w; x++) {
+    const cur: [number, number][] = [];
+    for (let y = 0; y < h;) {
+      if (!H[y * w + x]) { y++; continue; }
+      let e = y;
+      while (e < h && H[e * w + x]) e++;
+      if (e - y >= minT && e - y <= maxT) cur.push([y, e]);
+      y = e;
+    }
+    const keep: Open[] = [];
+    for (const [y0, y1] of cur) {
+      const o = open.find((q) => q.last === x - 1 && Math.abs(q.Y0[q.Y0.length - 1] - y0) <= tol && Math.abs(q.Y1[q.Y1.length - 1] - y1) <= tol);
+      if (o) { o.last = x; o.Y0.push(y0); o.Y1.push(y1); keep.push(o); } else keep.push({ a: x, last: x, Y0: [y0], Y1: [y1] });
+    }
+    for (const o of open) if (o.last !== x) close(o);
+    open = keep;
+  }
+  open.forEach(close);
+  // Stücke, die nur durch Bildrauschen getrennt sind, wieder verbinden
+  const alike = (p: Seg, q: Seg) => { const t = Math.min(p.y1 - p.y0, q.y1 - q.y0), T = Math.max(p.y1 - p.y0, q.y1 - q.y0); return Math.min(p.y1, q.y1) - Math.max(p.y0, q.y0) >= t * 0.75 && T <= t * 1.35 + 1; };
+  done.sort((p, q) => p.a - q.a);
+  for (let i = 0; i < done.length; i++) for (let j = i + 1; j < done.length; j++) {
+    const p = done[i], q = done[j];
+    if (q.a - p.b > 60 / s) break;
+    if (q.a < p.b - 2 || !alike(p, q)) continue;
+    const lp = p.b - p.a, lq = q.b - q.a;
+    done[i] = { a: p.a, b: Math.max(p.b, q.b), y0: lp >= lq ? p.y0 : q.y0, y1: lp >= lq ? p.y1 : q.y1 };
+    done.splice(j, 1);
+    j = i;
+  }
+  return done.filter((g) => g.b - g.a >= L && g.b - g.a >= (g.y1 - g.y0) * 1.15);
+}
+
+/** Türbogen oder offenes Türblatt an einer Öffnung [a,b] in der Wand y0..y1 suchen. */
+function findSwing(im: Img, a: number, b: number, y0: number, y1: number, leaf: boolean): { hinge: "a" | "b" | null; side: -1 | 1 } | null {
+  const { ink, w, h, s } = im, W = b - a, tol = Math.max(1, Math.round(22 / s));
+  const at = (x: number, y: number) => { const X = Math.round(x), Y = Math.round(y); return X >= 0 && Y >= 0 && X < w && Y < h && ink[Y * w + X] === 1; };
+  const arc = (cx: number, cy: number, dir: number, side: number, R: number): number => {
+    let hit = 0, clear = 0;
+    const n = 26;
+    for (let i = 0; i < n; i++) {
+      const t = ((12 + (66 * i) / (n - 1)) * Math.PI) / 180, co = Math.cos(t) * dir, si = Math.sin(t) * side;
+      let on = false;
+      for (let d = -tol; d <= tol && !on; d++) on = at(cx + co * (R + d), cy + si * (R + d));
+      if (on) hit++;
+      if (!at(cx + co * (R - 3 * tol - 2), cy + si * (R - 3 * tol - 2)) || !at(cx + co * (R + 3 * tol + 2), cy + si * (R + 3 * tol + 2))) clear++;
+    }
+    return clear >= n * 0.7 ? hit / n : 0;
+  };
+  let best: { hinge: "a" | "b" | null; side: -1 | 1; q: number } | null = null;
+  const T = y1 - y0;
+  for (const side of [-1, 1] as const) for (const cy of [side < 0 ? y0 : y1, (y0 + y1) / 2, side < 0 ? y1 : y0]) {
+    for (let r = 0.82; r <= 1.12; r += 0.02) for (const hinge of ["a", "b"] as const) for (const off of [0, 0.06]) {
+      const cx = hinge === "a" ? a + W * off : b - W * off, q = arc(cx, cy, hinge === "a" ? 1 : -1, side, W * r);
+      if (q > (best?.q ?? 0.74)) best = { hinge, side, q };
+    }
+    // zweiflügelig: zwei Bögen mit halber Breite
+    if (W * s >= 1100) for (let r = 0.42; r <= 0.54; r += 0.02) {
+      const q = Math.min(arc(a, cy, 1, side, W * r), arc(b, cy, -1, side, W * r));
+      if (q > (best?.q ?? 0.74)) best = { hinge: null, side, q };
+    }
+  }
+  if (best || !leaf) return best;
+  // nur ein Türblatt: gerader Strich vom Rand der Öffnung in den Raum, etwa so lang wie die Öffnung breit ist
+  for (const side of [-1, 1] as const) for (const hinge of ["a", "b"] as const) {
+    const x = hinge === "a" ? a : b, y = side < 0 ? y0 : y1;
+    for (let d = -tol * 2; d <= tol * 2; d++) {
+      let n = 0, len = 0;
+      const from = Math.max(2, T * 0.15), to = W * 0.85;
+      for (let t = from; t < to; t++) { len++; if (at(x + d, y + side * t)) n++; }
+      if (len > 6 && n / len > 0.9 && !at(x + d, y + side * W * 1.3) && !at(x + d - tol * 3 - 2, y + side * W * 0.5) && !at(x + d + tol * 3 + 2, y + side * W * 0.5)) return { hinge, side };
+    }
+  }
+  return null;
+}
+
+/** Alle Wände einer Richtung mit ihren Öffnungen. */
+function scanLines(im: Img, M: Mask, solid: boolean): LineWall[] {
+  const { w, h, s, ink, blue } = im;
+  const segs = segments(M, w, h, s).sort((p, q) => q.b - q.a - (p.b - p.a));
+  const IM = integral(M, w, h), II = integral(ink, w, h), IB = integral(blue, w, h);
+  const tracks: { y0: number; y1: number; segs: Seg[] }[] = [];
+  for (const g of segs) {
+    const t = tracks.find((q) => { const a = g.y1 - g.y0, b = q.y1 - q.y0; return Math.min(g.y1, q.y1) - Math.max(g.y0, q.y0) >= Math.min(a, b) * 0.65 && Math.max(a, b) <= Math.min(a, b) * 1.4 + 1; });
+    if (t) t.segs.push(g); else tracks.push({ y0: g.y0, y1: g.y1, segs: [g] });
+  }
+  const out: LineWall[] = [];
+  const small = Math.max(2, Math.round(60 / s));
+  for (const t of tracks) {
+    const y0 = Math.round(t.y0), y1 = Math.max(y0 + 1, Math.round(t.y1)), T = y1 - y0;
+    const full = new Uint8Array(w), fill = new Float32Array(w);
+    for (let x = 0; x < w; x++) {
+      full[x] = boxSum(II, w, h, x, y0, x + 1, y1) >= T * 0.85 ? 1 : 0;
+      fill[x] = boxSum(IM, w, h, x, y0, x + 1, y1) / T;
+    }
+    type Item = { a: number; b: number; type: "wall" | "break" | "open"; mid?: number; faces?: boolean; o?: LineOpening };
+    const items: Item[] = [];
+    for (let x = 0; x < w;) {
+      let e = x;
+      if (full[x]) { while (e < w && full[e]) e++; items.push({ a: x, b: e, type: fill.subarray(x, e).reduce((p, v) => p + v, 0) / (e - x) >= 0.6 ? "wall" : "break" }); x = e; continue; }
+      while (e < w && !full[e]) e++;
+      // ohne Strich dazwischen kann die Fläche trotzdem aufhören (Doppellinie, die offen endet): dort teilen
+      let q = x;
+      while (q < e) { const on = fill[q] >= 0.8; let z = q; while (z < e && fill[z] >= 0.8 === on) z++; items.push(classify(q, z, on)); q = z; }
+      x = e;
+    }
+    function classify(a: number, b: number, on: boolean): Item {
+      const W = b - a, mm = W * s;
+      if (mm < MIN_OPEN) return { a, b, type: on || W <= 2 ? "wall" : "break" };
+      const e = Math.max(1, Math.round(W * 0.06));
+      const m = Math.max(1, Math.round(T * 0.12));
+      let blank = 0, dark = 0, lines = 0, mid = 0, faces = 0, inLine = false;
+      for (let y = y0 - m; y < y1 + m; y++) {
+        const c = boxSum(II, w, h, a + e, y, b - e, y + 1) / (W - 2 * e);
+        const inside = y >= y0 && y < y1;
+        if (inside && c <= 0.15) blank++;
+        if (inside && c >= 0.85) dark++;
+        const line = c >= 0.85;
+        if (line && !inLine) { lines++; if (y > y0 + T * 0.2 && y < y1 - T * 0.2 - 1) mid++; else faces++; }
+        inLine = line;
+      }
+      const bl = boxSum(IB, w, h, a + e, y0 - m, b - e, y1 + m) / ((W - 2 * e) * T);
+      const base = { a, b };
+      if (mm > MAX_OPEN) return { ...base, type: on ? "wall" : "break" };
+      const win = (sure = true): Item => ({ ...base, type: "open", mid, o: { kind: "window", a, b, hinge: null, side: 1, sure } });
+      if (bl >= 0.3) return win();
+      if (on) {
+        // geschlossene Fläche: Tür mit Schwelle, Fenster (Linien in der Mitte) oder einfach Wand
+        const sw = blank >= T * 0.35 && mm <= 2600 ? findSwing(im, a, b, y0, y1, false) : null;
+        if (sw) return { ...base, type: "open", o: { kind: "door", a, b, ...sw, sure: true } };
+        if (blank >= T * 0.25 && mid >= 1 && dark <= T * 0.5) return win();
+        if (solid && blank >= T * 0.4 && faces >= 2) return win();
+        return { ...base, type: "wall" };
+      }
+      const sw = mm <= 2600 ? findSwing(im, a, b, y0, y1, true) : null;
+      if (sw) return { ...base, type: "open", o: { kind: "door", a, b, ...sw, sure: true } };
+      if (lines >= 1 && dark <= Math.max(2, T * 0.4) && blank >= T * 0.2) return win();
+      if (blank >= T * 0.85 && mm >= EMPTY_DOOR[0] && mm <= EMPTY_DOOR[1]) return { ...base, type: "open", o: { kind: "door", a, b, hinge: null, side: 1, sure: false } };
+      return { ...base, type: "break" };
+    }
+    // mehrschalige Wand (Linie läuft überall durch): nur Abschnitte mit mehr Linien sind Fenster
+    const len = (f: (i: Item) => boolean) => items.filter(f).reduce((p, i) => p + i.b - i.a, 0);
+    const winLen = len((i) => i.o?.kind === "window" && !!i.mid), body = len((i) => i.type === "wall") + winLen;
+    if (!solid && winLen > body * 0.6) {
+      const byMid = new Map<number, number>();
+      for (const i of items) if (i.o?.kind === "window") byMid.set(i.mid!, (byMid.get(i.mid!) ?? 0) + i.b - i.a);
+      const usual = [...byMid].sort((p, q) => q[1] - p[1])[0]?.[0] ?? 0;
+      for (const i of items) if (i.o?.kind === "window" && i.mid! <= usual && fill[(i.a + i.b) >> 1] >= 0.8) { i.type = "wall"; i.o = undefined; }
+    }
+    // Öffnungen gelten nur, wenn auf beiden Seiten wirklich Wand (Fläche) weitergeht
+    const solidAt = (a: number, b: number) => { const v = boxSum(IM, w, h, a, y0, b, y1); return v >= (b - a) * T * 0.7; };
+    for (const i of items) if (i.type === "open" && !(solidAt(i.a - small, i.a) && solidAt(i.b, i.b + small))) i.type = "break";
+    // Züge ohne Unterbrechung
+    let run: Item[] = [];
+    const flush = () => {
+      while (run.length && run[run.length - 1].type === "open") run.pop();
+      while (run.length && run[0].type === "open") run.shift();
+      if (run.length) {
+        const a = run[0].a, b = run[run.length - 1].b;
+        const own = t.segs.filter((g) => g.b > a && g.a < b);
+        if (own.length) {
+          const lead = own.reduce((p, q) => (q.b - q.a > p.b - p.a ? q : p));
+          out.push({ a, b, y0: lead.y0, y1: lead.y1, openings: run.filter((i) => i.type === "open").map((i) => i.o!) });
+        }
+      }
+      run = [];
+    };
+    for (const i of items) if (i.type === "break") flush(); else run.push(i);
+    flush();
+  }
+  // Überlappen sich zwei Züge (dünne Wand läuft in eine dicke), behält die dickere den Platz
+  out.sort((p, q) => q.y1 - q.y0 - (p.y1 - p.y0));
+  const res: LineWall[] = [];
+  for (const c of out) {
+    let parts = [c];
+    for (const k of res) parts = parts.flatMap((p) => {
+      const ov = Math.min(p.y1, k.y1) - Math.max(p.y0, k.y0);
+      if (ov < (p.y1 - p.y0) * 0.4 || k.b <= p.a || k.a >= p.b) return [p];
+      const cut = (a: number, b: number): LineWall => ({ ...p, a, b, openings: p.openings.filter((o) => o.a >= a && o.b <= b) });
+      return [cut(p.a, k.a), cut(k.b, p.b)].filter((q) => q.b - q.a >= MIN_WALL / s / 2);
+    });
+    res.push(...parts);
+  }
+  return res;
+}
+
+const flipXY = (m: Uint8Array, w: number, h: number): Uint8Array => { const o = new Uint8Array(w * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) o[x * h + y] = m[y * w + x]; return o; };
+
+interface Rect extends LineWall { vertical: boolean }
+
+function scanBoth(im: Img, M: Mask, solid: boolean): Rect[] {
+  const V: Img = { w: im.h, h: im.w, s: im.s, ink: flipXY(im.ink, im.w, im.h), blue: flipXY(im.blue, im.w, im.h) };
+  return [...scanLines(im, M, solid).map((l) => ({ ...l, vertical: false })), ...scanLines(V, flipXY(M, im.w, im.h), solid).map((l) => ({ ...l, vertical: true }))];
+}
+const box = (r: Rect) => (r.vertical ? { x0: r.y0, x1: r.y1, y0: r.a, y1: r.b } : { x0: r.a, x1: r.b, y0: r.y0, y1: r.y1 });
+const lenSum = (R: Rect[]) => R.reduce((p, r) => p + r.b - r.a, 0);
+
+/** Blattrahmen: zusammenhängende dünne Fläche fast so groß wie das Bild, in der noch deutlich mehr liegt → weg damit. */
+function dropFrame(M: Mask, w: number, h: number): Mask {
+  const seen = new Uint8Array(w * h), stack = new Int32Array(w * h);
+  const total = M.reduce((p, v) => p + v, 0);
+  const out = M.slice();
+  for (let i0 = 0; i0 < M.length; i0++) {
+    if (!M[i0] || seen[i0]) continue;
+    let sp = 0, top = 0, x0 = w, x1 = 0, y0 = h, y1 = 0;
+    stack[sp++] = i0; seen[i0] = 1;
+    const list: number[] = [];
+    while (sp) {
+      const i = stack[--sp], x = i % w, y = (i / w) | 0;
+      list.push(i); top++;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      for (const j of [x ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y ? i - w : -1, y < h - 1 ? i + w : -1]) if (j >= 0 && M[j] && !seen[j]) { seen[j] = 1; stack[sp++] = j; }
+    }
+    if (x1 - x0 > w * 0.85 && y1 - y0 > h * 0.8 && total - top > top * 0.4) {
+      // nur wenn die Fläche wirklich außen am Rand läuft
+      const m = 0.12, edge = list.filter((i) => { const x = i % w, y = (i / w) | 0; return x < x0 + w * m || x > x1 - w * m || y < y0 + h * m || y > y1 - h * m; }).length;
+      if (edge > top * 0.85) for (const i of list) out[i] = 0;
+    }
+  }
+  return out;
+}
+
+/** Nur zusammenhängende Gebäude behalten: Überschriften, Legenden, Maßstabsleisten und Blattrahmen fallen weg. */
+function keepBuilding(R: Rect[], w: number, h: number, s: number, solid: boolean): Rect[] {
+  const near = 150 / s, id = R.map((_, i) => i);
+  const root = (i: number): number => (id[i] === i ? i : (id[i] = root(id[i])));
+  const B = R.map(box);
+  for (let i = 0; i < R.length; i++) for (let j = i + 1; j < R.length; j++) {
+    const p = B[i], q = B[j];
+    if (p.x0 - near < q.x1 && q.x0 - near < p.x1 && p.y0 - near < q.y1 && q.y0 - near < p.y1) id[root(i)] = root(j);
+  }
+  const groups = new Map<number, number[]>();
+  R.forEach((_, i) => { const k = root(i); groups.set(k, [...(groups.get(k) ?? []), i]); });
+  let G = [...groups.values()].map((ix) => ({ ix, len: ix.reduce((p, i) => p + R[i].b - R[i].a, 0),
+    x0: Math.min(...ix.map((i) => B[i].x0)), x1: Math.max(...ix.map((i) => B[i].x1)), y0: Math.min(...ix.map((i) => B[i].y0)), y1: Math.max(...ix.map((i) => B[i].y1)) }));
+  // Blattrahmen: Rechteck fast so groß wie das Bild, ohne Öffnungen, mit einem Gebäude darin
+  G = G.filter((g) => !(g.ix.length <= 6 && g.x1 - g.x0 > w * 0.85 && g.y1 - g.y0 > h * 0.8 && g.ix.every((i) => !R[i].openings.length)
+    && G.some((o) => o !== g && o.ix.length >= 3 && o.x0 > g.x0 && o.x1 < g.x1 && o.y0 > g.y0 && o.y1 < g.y1)));
+  if (!G.length) return [];
+  const main = G.reduce((p, q) => (q.len > p.len ? q : p));
+  return G.filter((g) => g === main || g.len >= main.len * 0.3 || ((solid || g.ix.length >= 3) && g.len * s >= 1000 && g.x0 >= main.x0 && g.x1 <= main.x1 && g.y0 >= main.y0 && g.y1 <= main.y1)).flatMap((g) => g.ix.map((i) => R[i]));
+}
+
+/** Sind die „gefüllten Wände“ in Wahrheit nur dick gezeichnete Doppellinien? */
+function pairedLines(R: Rect[], s: number): boolean {
+  let paired = 0;
+  for (const r of R) {
+    const t = r.y1 - r.y0;
+    if (t * s > 140) continue;
+    if (R.some((q) => q !== r && q.vertical === r.vertical && (q.y1 - q.y0) * s <= 140 && Math.min(q.b, r.b) - Math.max(q.a, r.a) > (r.b - r.a) * 0.6
+      && (() => { const g = Math.max(q.y0 - r.y1, r.y0 - q.y1) * s; return g > 20 && g < MAX_HOLLOW; })())) paired += r.b - r.a;
+  }
+  return paired > lenSum(R) * 0.55;
+}
+
+function detectAt(k: Work, s: number, level: number): { rects: Rect[]; im: Img; solid: boolean } {
+  const im: Img = { w: k.w, h: k.h, s, ink: inkMask(k, level), blue: k.blue };
+  const A = keepBuilding(scanBoth(im, dropFrame(openSquare(im.ink, k.w, k.h, Math.max(2, Math.round(MIN_THICK / s))), k.w, k.h), true), k.w, k.h, s, true);
+  const B = keepBuilding(scanBoth(im, dropFrame(fillNarrow(im.ink, k.w, k.h, s), k.w, k.h), false), k.w, k.h, s, false);
+  const solid = lenSum(A) >= lenSum(B) * 0.45 && !pairedLines(A, s);
+  return { rects: solid ? A : B, im, solid };
+}
+
+export function detectPlan(inp: DetectInput): DetectResult {
+  const k0 = prepare(inp), s = inp.mmPerPx * k0.f;
+  const { angle } = mainAngle(inkMask(k0, 0.72), k0.w, k0.h);
+  const turn = turnBy(k0.w, k0.h, angle);
+  const turned = (k: Work, t: Turn): Work => {
+    const bl = turnGray(k.blue.map((v) => v * 255), k.w, k.h, t, false);
+    const inside = turnGray(new Uint8Array(k.w * k.h).fill(255), k.w, k.h, t, false).map((v) => (v ? 1 : 0));
+    return { w: t.w, h: t.h, inside, lum: turnGray(k.lum, k.w, k.h, t, true), blue: bl.map((v) => (v > 127 ? 1 : 0)), f: k.f };
+  };
+  const k = angle ? turned(k0, turn) : k0;
+  let best = detectAt(k, s, 0.72);
+  // hellgraue Wände ohne Umriss: mit feinerer Schwelle noch einmal
+  const pale = detectAt(k, s, 0.88);
+  // … aber nicht, wenn dabei nur Bildrauschen oder Schatten dazukommen (viele kurze Stücke)
+  const mean = (R: Rect[]) => lenSum(R) / Math.max(1, R.length);
+  const inkShare = pale.im.ink.reduce((p, v) => p + v, 0) / pale.im.ink.length;
+  if (inkShare < 0.3 && lenSum(pale.rects) > lenSum(best.rects) * 1.3 && mean(pale.rects) > mean(best.rects) * 0.9 && (!best.rects.length || pale.rects.length < best.rects.length * 2)) best = pale;
+
+  const walls: FoundWall[] = [], openings: FoundOpening[] = [];
+  const add = (R: Rect[], toImage: (x: number, y: number) => [number, number]) => {
+    for (const r of R) {
+      const P = (along: number, across: number): Point => { const [x, y] = r.vertical ? toImage(across, along) : toImage(along, across); return { x: x * k0.f, y: y * k0.f }; };
+      walls.push({ points: [P(r.a, r.y0), P(r.b, r.y0), P(r.b, r.y1), P(r.a, r.y1)] });
+      for (const o of r.openings) {
+        const face = o.side < 0 ? r.y0 : r.y1;
+        openings.push({ kind: o.kind, wall: walls.length - 1, at: P((o.a + o.b) / 2, face), width: (o.b - o.a) * k0.f, hinge: o.hinge ? P(o.hinge === "a" ? o.a : o.b, face) : null, sure: o.sure });
+      }
+    }
+  };
+  const back = (x: number, y: number): [number, number] => (angle ? turn.back(x, y) : [x, y]);
+  add(best.rects, back);
+
+  // schräge Wände (z. B. 45°): gefundene Wände entfernen und die übrigen dicken Flächen in ihrer eigenen Richtung suchen
+  if (best.solid && best.rects.length) {
+    const { im } = best, rest = openSquare(im.ink, im.w, im.h, Math.max(2, Math.round(MIN_THICK / s)));
+    const m = Math.ceil(80 / s);
+    for (const r of best.rects) { const b = box(r); for (let y = Math.max(0, Math.floor(b.y0) - m); y < Math.min(im.h, b.y1 + m); y++) rest.fill(0, y * im.w + Math.max(0, Math.floor(b.x0) - m), y * im.w + Math.min(im.w, Math.ceil(b.x1) + m)); }
+    const g = mainAngle(rest, im.w, im.h);
+    if (Math.abs(g.angle) > 4 && g.count * s * s > 1000 * 150) {
+      const t2 = turnBy(im.w, im.h, g.angle);
+      const bin = (q: Mask) => turnGray(q.map((v) => v * 255), im.w, im.h, t2, false).map((v) => (v > 127 ? 1 : 0));
+      const im2: Img = { w: t2.w, h: t2.h, s, ink: bin(im.ink), blue: bin(im.blue) };
+      const bb = best.rects.map(box), X0 = Math.min(...bb.map((b) => b.x0)), X1 = Math.max(...bb.map((b) => b.x1)), Y0 = Math.min(...bb.map((b) => b.y0)), Y1 = Math.max(...bb.map((b) => b.y1));
+      const S = scanBoth(im2, bin(rest), true).filter((r) => {
+        if ((r.b - r.a) * s < 1000) return false;
+        const b = box(r), [cx, cy] = t2.back((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2), z = 3000 / s;
+        return cx > X0 - z && cx < X1 + z && cy > Y0 - z && cy < Y1 + z;
+      });
+      add(S, (x, y) => back(...t2.back(x, y)));
+    }
+  }
+  return { walls, openings, skew: angle };
+}

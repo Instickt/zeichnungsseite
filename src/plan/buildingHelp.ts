@@ -27,6 +27,21 @@ export function helpBuilding(): string {
     "Gebäudeelemente: Wand aufziehen, Höhe eingeben, Tür setzen und drehen");
 }
 
+/** Grundriss → gelbe Vorschau → Wandhöhe eintragen → gezeichnet. */
+export function helpDetect(): string {
+  const walls = (fill: string, stroke: string) => `<g fill="${fill}" stroke="${stroke}"><rect x="22" y="22" width="150" height="9"/><rect x="22" y="119" width="150" height="9"/><rect x="22" y="22" width="9" height="106"/><rect x="163" y="22" width="9" height="106"/><rect x="92" y="31" width="6" height="88"/></g>`;
+  const open = `<rect x="46" y="21" width="30" height="11" fill="#e3f1ff" stroke="#1e6fd0"/><path d="M46 26.5H76" stroke="#1e6fd0"/><rect x="91" y="78" width="8" height="24" fill="#fff" stroke="#555"/><path d="M99 102H123A24 24 0 0 0 99 78" fill="none" stroke="#555"/>`;
+  return svgFrame(HATCH +
+    `<rect x="12" y="12" width="170" height="126" rx="4" fill="#fff" stroke="#d0d4da"/>` + walls("#3a3f47", "#3a3f47") + open +
+    // Suchstreifen läuft über den Plan
+    `<rect x="12" y="12" width="10" height="126" fill="#f2a91c" opacity="0.35">${anim("x", "12;12;172;172", "0;0.12;0.32;1")}${anim("opacity", "0;0.35;0.35;0;0", "0;0.12;0.31;0.33;1")}</rect>` +
+    `<g opacity="0">${anim("opacity", "0;0;1;1;0;0", "0;0.33;0.36;0.76;0.78;1")}${walls("#ffd23f", "#e08a00")}${open}</g>` +
+    `<g opacity="0">${anim("opacity", "0;0;1;1", "0;0.77;0.79;1")}${walls("url(#hb-h)", "#3d4450")}${open}</g>` +
+    `<g opacity="0">${anim("opacity", "0;0;1;1;0;0", "0;0.42;0.45;0.76;0.78;1")}<rect x="136" y="56" width="118" height="58" rx="6" fill="#232833" stroke="#f2a91c" stroke-width="2"/>${txt(143, 70, "Wie hoch sind die Wände?", 8, "#ffcf4a", 700)}<rect x="143" y="76" width="52" height="13" rx="3" fill="#12151b" stroke="#f2a91c"/>${txt(147, 86, "2,80 m", 8.5, "#fff")}<rect x="143" y="94" width="62" height="14" rx="3" fill="#f2a91c"/>${txt(149, 104, "Übernehmen", 8.5, "#1b1400", 700)}</g>` +
+    `<g>${move("225 135;225 135;170 83;170 83;172 102;172 102;225 135", "0;0.45;0.55;0.62;0.7;0.78;1")}${CURSOR}</g>` + ripple(172, 101, 0.73),
+    "Aus Grundriss zeichnen: Plan wird gelesen, Wände, Türen und Fenster erscheinen gelb, Höhe eingeben, übernehmen");
+}
+
 /** Decke: liegt oben drauf, eigene (grüne) Ebene. */
 export function helpCeilingLevel(): string {
   const plane = (y: number, color: string, op: number) => `<polygon points="50,${y} 180,${y} 160,${y + 24} 30,${y + 24}" fill="${color}" fill-opacity="${op}" stroke="${color}" stroke-width="2"/>`;

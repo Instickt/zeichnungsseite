@@ -485,3 +485,22 @@ body.plan-app.live-readonly #pl-insert-bg, body.plan-app.live-readonly #pl-delet
   html:not(.m) body.bkb.plan-app .bkb-bar button.rb { font-size: 0.72rem; min-width: 2.4rem; letter-spacing: -0.01em; }
   html:not(.m) body.bkb.plan-app .bkb-bar button.rb.rb-cta { max-width: 8.6rem; padding-inline: 0.15rem; letter-spacing: -0.02em; }
 }
+/* Live-Raum: Fläche leicht grünlich wie in der Mindmap – grün heißt „gemeinsam/online“ */
+body.bkb.plan-app.live-on .canvas-host { background: radial-gradient(circle at 50% 45%, #1d2b24 0%, #17211c 70%); }
+
+/* Aus Grundriss zeichnen: Knopf, Fenster und gelbe Vorschau */
+.pl-bld-bar > button.pl-bld-auto { background: linear-gradient(#ffd45a, #f2a91c); border-color: #ffcf4a; color: #1b1400; font-weight: 700; }
+.pl-bld-bar > button.pl-bld-auto:hover { background: linear-gradient(#ffe07a, #f6b434); }
+.pl-detect-pop { left: 10px; bottom: 10px; width: 300px; }
+.pl-detect-sum { margin: 0; font-weight: 700; }
+.pl-detect-pop .pl-detect-unsure { color: #ffb48a; }
+.pl-detect-bar { height: 6px; border-radius: 3px; background: linear-gradient(90deg, #3a4150 0 35%, #f2a91c 50%, #3a4150 65% 100%); background-size: 200% 100%; animation: pl-detect-run 1.2s linear infinite; }
+@keyframes pl-detect-run { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.pl-detect-open { opacity: 1; }
+html.m .pl-detect-pop { left: 8px; right: 8px; bottom: 8px; width: auto; }
+html.m .pl-detect-pop button, html.m .pl-detect-pop input { min-height: 44px; }
+html.m .pl-bld-bar > button.pl-bld-auto { min-height: 46px; }
+.pl-detect-3d { position: absolute; inset: 0; z-index: 6; background: var(--canvas, #1b1e24); }
+body.live-on .pl-detect-3d { background: radial-gradient(circle at 50% 45%, #1d2b24 0%, #17211c 70%); }
+.pl-detect-3d canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.pl-detect-q { position: absolute; transform: translate(-50%, -50%); width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: #d9480f; color: #fff; font-weight: 700; font-size: 0.8rem; }

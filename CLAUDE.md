@@ -52,3 +52,9 @@
 - Jedes Pop-up lässt sich mit Maus und Finger zur Seite schieben (`src/dragPopups.ts`). Neue Fenster bekommen das automatisch,
   wenn sie ein `<dialog>` sind, `role="dialog"` haben oder `data-drag-popup` tragen. Neue Seiten binden `dragPopups` ein.
 - Prüfen mit `tests/e2e/step107.mjs` (echte Finger-Gesten, nicht nachgemachte Ereignisse).
+
+## Online-Farbe: leicht grün (Wunsch des Betreibers, 21.12.2026 – immer einhalten)
+
+- Grün ist die Farbe für „gemeinsam/online“. Sobald man in einem gemeinsamen Raum ist (`body.live-on`), ist die Arbeitsfläche
+  leicht grünlich, in jedem Bereich gleich (`radial-gradient(circle at 50% 45%, #1d2b24 0%, #17211c 70%)`), am PC und am Handy.
+- Neue Bereiche, die gemeinsames Arbeiten bekommen (z. B. Baugruppen), bekommen das immer gleich mit – ohne Nachfrage.

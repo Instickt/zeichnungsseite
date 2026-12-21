@@ -39,6 +39,8 @@ export interface BuildingEnv {
   placed: (id: string) => void;
   /** im Modus Gebäudeelemente auf ein vorhandenes Element getippt: zur Auswahl, Element greifen (ziehen = verschieben) */
   pick: (w: Point, ev: PointerEvent) => void;
+  /** Wände, Türen und Fenster aus dem Grundriss erkennen */
+  fromPlan: () => void;
 }
 
 const h = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...children: (Node | string)[]) => {
@@ -116,7 +118,9 @@ export function setupBuildingUi(env: BuildingEnv) {
         numField("pl-bld-sill", "Brüstung", winSize.sill, "cm", (v) => (winSize.sill = v)),
         h("span", { class: "pl-bld-note", text: "freiwillig – leer = gestrichelter Platzhalter" }));
     }
-    bar.replaceChildren(...parts);
+    const auto = h("button", { type: "button", id: "pl-bld-auto", class: "pl-bld-auto", title: "Wände, Türen und Fenster im Grundriss erkennen und als Vorschau zeigen", text: "Aus Grundriss zeichnen" });
+    auto.addEventListener("click", () => env.fromPlan());
+    bar.replaceChildren(auto, ...parts);
   }
   function pickKind(k: Kind): void {
     kind = k;

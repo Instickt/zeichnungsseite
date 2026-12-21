@@ -1,0 +1,321 @@
+/**
+ * „Aus Grundriss zeichnen“: erkennt Wände, Türen und Fenster im Grundriss der aktuellen Ebene und zeigt sie
+ * zuerst als gelbe Vorschau. Gefragt wird nur nach der Wandhöhe; gezeichnet wird erst nach „Übernehmen“
+ * (ein Rückgängig-Schritt). Die Erkennung läuft nur auf diesem Gerät.
+ */
+import { svgEl } from "../canvas";
+import type { Point, Viewport } from "../viewport";
+import { DOOR_DEFAULT, openingGeo, outlineOf, pointInPolygon } from "./building";
+import { buildDetected, type DetectedPlan } from "./detectBuild";
+import type { PlanEditor } from "./editor";
+import { activeLevel, formatHeight, hasLevels, levelBackground, levelOfElement } from "./levels";
+import { openDetect3d, type Detect3d } from "./detect3d";
+import { newId, type Opening, type PlanElement, type PlanPage, type Wall } from "./model";
+import { loadImageData } from "./photo";
+import type { DetectInput, DetectResult } from "./planDetect";
+import { parsePlanLength } from "./units";
+
+export interface DetectEnv {
+  host: HTMLElement;
+  editor: PlanEditor;
+  viewport: () => Viewport;
+  toast: (t: string, k?: "info" | "error") => void;
+  render: () => void;
+  draw: (g: SVGGElement, e: PlanElement, page: PlanPage) => void;
+  /** Hochgeladener Grundriss ohne Maßstab? */
+  scaleMissing: () => boolean;
+  /** Dateiauswahl für den Grundriss öffnen */
+  pickPlan: () => void;
+  startScale: () => void;
+  /** Vorschau-Werkzeug an bzw. zurück zur Auswahl; false = gerade nicht erlaubt (nur ansehen) */
+  start: () => boolean;
+  stop: () => void;
+  /** ganzen Grundriss zeigen */
+  fit: () => void;
+  /** laufende Meldung wegnehmen (sie läge sonst über der Vorschau) */
+  quiet: () => void;
+  isTouch: () => boolean;
+}
+
+const h = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...children: (Node | string)[]) => {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) if (k === "text") el.textContent = v; else el.setAttribute(k, v);
+  el.append(...children);
+  return el;
+};
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+function runDetect(inp: DetectInput): Promise<DetectResult> {
+  return new Promise((resolve, reject) => {
+    const w = new Worker(new URL("./planDetectWorker.ts", import.meta.url), { type: "module" });
+    const end = () => w.terminate();
+    w.onmessage = (ev) => { end(); if (ev.data.ok) resolve(ev.data.result); else reject(new Error(ev.data.error)); };
+    w.onerror = () => { end(); reject(new Error("Die Erkennung konnte nicht gestartet werden.")); };
+    w.postMessage(inp, [inp.data.buffer]);
+  });
+}
+
+export function setupDetectUi(env: DetectEnv) {
+  const { editor } = env;
+  let found: DetectedPlan | null = null;
+  let height: number | null = null;
+  let off = new Set<string>();
+  let source = { page: "", level: "", asset: "" };
+  let runNo = 0, busy = false;
+  /** schräge Vorschau (null = Ansicht von oben) */
+  let tilted: Detect3d | null = null;
+  let tiltNo = 0;
+
+  const pop = h("div", { class: "pl-bld-pop pl-detect-pop", id: "pl-detect-pop", role: "dialog", "aria-label": "Aus Grundriss zeichnen" });
+  pop.hidden = true;
+  env.host.append(pop);
+
+  const bgNow = () => levelBackground(editor.page, activeLevel(editor.page));
+  const same = () => source.page === editor.page.id && source.level === activeLevel(editor.page).id && source.asset === bgNow()?.bg.assetId;
+  const button = (id: string, text: string, fn: () => void, primary = false) => { const b = h("button", { type: "button", id, text, ...(primary ? { class: "primary" } : {}) }); b.addEventListener("click", fn); return b; };
+
+  /** Nach dem Festlegen des Maßstabs: einmal anbieten, nie von selbst loslegen. */
+  function offer(): void {
+    if (busy || found || editor.page.kind === "photo" || !bgNow()) return;
+    pop.replaceChildren(h("h4", { text: "Wände, Türen und Fenster zeichnen lassen?" }),
+      h("p", { class: "pl-bld-pop-help", text: "Das Programm sucht sie im Grundriss und zeigt sie dir zuerst gelb. Alles bleibt auf deinem Gerät." }),
+      h("div", { class: "pl-bld-pop-actions" }, button("pl-detect-yes", "Ja, erkennen", () => void run(), true), button("pl-detect-no", "Nein", () => (pop.hidden = true))));
+    pop.style.translate = "";
+    pop.dataset.state = "offer";
+    pop.hidden = false;
+  }
+  function hideOffer(): void { if (pop.dataset.state === "offer") pop.hidden = true; }
+
+  async function run(): Promise<void> {
+    if (busy) return;
+    const page = editor.page;
+    if (page.kind === "photo") { env.toast("Das geht nur mit einem Grundriss, nicht mit einem Foto des Raums.", "error"); return; }
+    const cb = bgNow();
+    if (!cb) { env.toast("Bitte zuerst den Grundriss auswählen. Danach den Maßstab festlegen, dann geht es los."); env.pickPlan(); return; }
+    if (env.scaleMissing()) { env.toast("Bitte zuerst den Maßstab festlegen. Sonst stimmen die Längen nicht.", "error"); env.startScale(); return; }
+    const url = editor.assets[cb.bg.assetId];
+    if (!url) { env.toast("Der Grundriss ist noch nicht ganz geladen. Bitte gleich noch einmal versuchen.", "error"); return; }
+    if (!env.start()) return;
+    env.fit();
+    busy = true;
+    const no = ++runNo;
+    source = { page: page.id, level: activeLevel(page).id, asset: cb.bg.assetId };
+    pop.style.translate = "";
+    pop.dataset.state = "busy";
+    pop.replaceChildren(h("h4", { text: "Grundriss wird gelesen …" }), h("div", { class: "pl-detect-bar", "aria-hidden": "true" }),
+      h("p", { class: "pl-bld-pop-help", text: "Das dauert ein paar Sekunden und läuft nur auf deinem Gerät." }),
+      h("div", { class: "pl-bld-pop-actions" }, button("pl-detect-cancel", "Abbrechen", cancel)));
+    pop.hidden = false;
+    try {
+      const img = await loadImageData(url);
+      // Maßstab gilt für die eingetragene Bildgröße
+      const mmPerPx = (cb.mmPerPx * cb.bg.widthPx) / img.width;
+      const r = await runDetect({ width: img.width, height: img.height, data: img.data, mmPerPx });
+      if (no !== runNo) return;
+      busy = false;
+      if (!same()) { cancel(); return; }
+      const lv = activeLevel(editor.page).id;
+      const here = editor.page.elements.filter((e): e is Wall => e.type === "wall" && levelOfElement(editor.page, e).id === lv);
+      const d = buildDetected(r, cb.bg, mmPerPx, here, newId);
+      if (!d.walls.length) {
+        cancel();
+        env.toast(d.skipped ? "Alle erkannten Wände sind auf dieser Ebene schon gezeichnet." : "In diesem Bild wurden keine Wände sicher erkannt. Am besten klappt es mit einem scharfen Plan (PDF oder Bild) und richtigem Maßstab.", "error");
+        return;
+      }
+      found = d;
+      off = new Set();
+      env.quiet();
+      showResult();
+      fitBeside();
+      env.render();
+      void showTilted();
+    } catch (e) {
+      if (no !== runNo) return;
+      busy = false;
+      cancel();
+      env.toast((e as Error).message || "Der Grundriss konnte nicht gelesen werden.", "error");
+    }
+  }
+
+  function freeRoom(): { l: number; r: number; t: number; b: number } {
+    const c = env.host.getBoundingClientRect();
+    // Ausgangslage des Fensters (auch wenn es verschoben wurde)
+    const w = pop.offsetWidth, top = c.height - pop.offsetHeight - 8;
+    return env.isTouch() ? { l: 14, r: c.width - 14, t: 78, b: top - 14 } : { l: w + 34, r: c.width - 24, t: 84, b: c.height - 24 };
+  }
+  /** Ansicht schräg kippen (oder zurück nach oben) */
+  async function showTilted(): Promise<void> {
+    const f = found, cb = bgNow(), url = cb && editor.assets[cb.bg.assetId];
+    if (!f || !cb || !url || tilted) return;
+    const no = ++tiltNo;
+    const x = cb.bg.x ?? 0, y = cb.bg.y ?? 0;
+    try {
+      const v = await openDetect3d({ host: env.host, plan: f, off, room: freeRoom, onTap: tapId,
+        image: { url, minX: x, maxX: x + cb.bg.widthPx * cb.mmPerPx, minY: y - cb.bg.heightPx * cb.mmPerPx, maxY: y } });
+      if (no !== tiltNo || found !== f) { v.close(); return; }
+      tilted = v;
+      v.setHeight(typedHeight());
+    } catch { /* kein 3D auf diesem Gerät: es bleibt bei der Ansicht von oben */ }
+    viewButton();
+  }
+  function flat(): void { tiltNo++; tilted?.close(); tilted = null; viewButton(); }
+  function viewButton(): void {
+    const b = document.getElementById("pl-detect-view");
+    if (b) b.textContent = tilted ? "Von oben ansehen" : "Schräg ansehen";
+  }
+  /** gerade eingetippte Höhe in mm (null = leer oder noch nicht lesbar) */
+  function typedHeight(): number | null {
+    const t = (document.getElementById("pl-detect-height") as HTMLInputElement | null)?.value ?? "";
+    const r = t.trim() ? parsePlanLength(t, "m") : null;
+    return r?.ok ? r.mm : null;
+  }
+
+  /** Vorschau neben (PC) bzw. über (Handy) dem Fenster ganz zeigen */
+  function fitBeside(): void {
+    const P = found!.walls.flatMap((w) => w.points), xs = P.map((q) => q.x), ys = P.map((q) => q.y), vp = env.viewport();
+    const room = freeRoom();
+    if (room.r - room.l < 120 || room.b - room.t < 80) return;
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    vp.scale = Math.max(vp.minScale, Math.min(vp.maxScale, (room.r - room.l) / (x1 - x0), (room.b - room.t) / (y1 - y0)));
+    vp.center = { x: (x0 + x1) / 2 - ((room.l + room.r) / 2 - vp.width / 2) / vp.scale, y: (y0 + y1) / 2 + ((room.t + room.b) / 2 - vp.height / 2) / vp.scale };
+  }
+
+  const activeWalls = () => found!.walls.filter((w) => !off.has(w.id));
+  const activeOpenings = () => found!.openings.filter((o) => !off.has(o.id) && !off.has(o.wallId));
+  const summary = () => { const O = activeOpenings(), d = O.filter((o) => o.kind === "door").length; return `${count(activeWalls().length, "Wand", "Wände")}, ${count(d, "Tür", "Türen")}, ${count(O.length - d, "Fenster", "Fenster")}`; };
+
+  function showResult(): void {
+    const inp = h("input", { id: "pl-detect-height", type: "text", inputmode: "decimal", autocomplete: "off", placeholder: "z. B. 2,80" });
+    if (height !== null) inp.value = (height / 1000).toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 3 });
+    const err = h("div", { class: "field-error", role: "alert", id: "pl-detect-err" });
+    const ok = () => {
+      if (!inp.value.trim()) { err.textContent = "Bitte die Höhe der Wände eingeben."; inp.focus(); return; }
+      const r = parsePlanLength(inp.value, "m");
+      if (!r.ok) { err.textContent = r.error; inp.focus(); return; }
+      if (!activeWalls().length) { err.textContent = "Es ist keine Wand mehr ausgewählt."; return; }
+      apply(r.mm);
+    };
+    inp.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); ok(); } else if (e.key === "Escape") { e.preventDefault(); cancel(); } });
+    inp.addEventListener("input", () => { err.textContent = ""; tilted?.setHeight(typedHeight()); });
+    inp.addEventListener("change", () => tilted?.setHeight(typedHeight()));
+    const unsure = found!.unsure.size;
+    pop.replaceChildren(h("h4", { text: "Vorschau – noch nicht gezeichnet" }),
+      h("p", { class: "pl-detect-sum", id: "pl-detect-sum", text: summary() }),
+      ...(unsure ? [h("p", { class: "pl-bld-pop-help pl-detect-unsure", text: `${count(unsure, "Lücke", "Lücken")} mit „?“: im Plan ist kein Türzeichen zu sehen. Bitte prüfen.` })] : []),
+      ...(found!.skipped ? [h("p", { class: "pl-bld-pop-help", text: `${count(found!.skipped, "Wand war", "Wände waren")} schon gezeichnet.` })] : []),
+      h("p", { class: "pl-bld-pop-help", text: "Stimmt etwas nicht? Im Plan antippen: Tür → Fenster → weglassen, Wand → weglassen." }),
+      h("label", { class: "pl-bld-pop-field", for: "pl-detect-height" }, h("span", { text: "Wie hoch sind die Wände? (in m)" }), inp),
+      err, h("div", { class: "pl-bld-pop-actions" }, button("pl-detect-ok", "Übernehmen", ok, true), button("pl-detect-cancel", "Verwerfen", cancel)),
+      button("pl-detect-view", "Von oben ansehen", () => { if (tilted) flat(); else void showTilted(); }));
+    pop.dataset.state = "result";
+    pop.hidden = false;
+    // am Handy nicht gleich die Tastatur über die Vorschau legen
+    if (!env.isTouch()) inp.focus();
+  }
+
+  function apply(mm: number): void {
+    if (!found || !same()) { cancel(); env.toast("Der Grundriss hat sich geändert. Bitte noch einmal erkennen lassen.", "error"); return; }
+    const walls = activeWalls(), opens = activeOpenings(), text = summary();
+    height = mm;
+    const level = hasLevels(editor.page) ? activeLevel(editor.page).id : null;
+    editor.commit("Aus Grundriss zeichnen", (p) => {
+      const pg = p.pages.find((x) => x.id === p.activePageId)!;
+      for (const e of [...walls.map((w) => ({ ...w, height: mm })), ...opens]) pg.elements.push(level ? { ...e, level } : e);
+      pg.layers.gebaeude = { visible: true, locked: false };
+    });
+    finish();
+    env.toast(`${text} gezeichnet, Wandhöhe ${formatHeight(mm).replace("+", "")}. Maße aus dem Bild – bitte an einem Maß prüfen.`);
+  }
+  function finish(): void {
+    runNo++;
+    busy = false;
+    flat();
+    found = null;
+    pop.hidden = true;
+    env.stop();
+    env.render();
+  }
+  function cancel(): void { finish(); }
+
+  function tap(w: Point): void {
+    if (!found) return;
+    for (const o of found.openings) {
+      const wall = found.walls.find((x) => x.id === o.wallId)!;
+      if (off.has(wall.id)) continue;
+      const g = openingGeo(o, wall);
+      if (!g) continue;
+      // mit dem Finger etwas großzügiger
+      const r = Math.max(g.width / 2, 16 / env.viewport().scale), mid = { x: g.at.x + (g.n.x * g.depth) / 2, y: g.at.y + (g.n.y * g.depth) / 2 };
+      const along = Math.abs((w.x - mid.x) * g.u.x + (w.y - mid.y) * g.u.y), across = Math.abs((w.x - mid.x) * g.n.x + (w.y - mid.y) * g.n.y);
+      if (along > r || across > Math.max(g.depth / 2, 14 / env.viewport().scale)) continue;
+      tapId(o.id);
+      return;
+    }
+    // die dünnste getroffene Wand (an Ecken liegen zwei übereinander)
+    const tol = 8 / env.viewport().scale;
+    const near = (P: Point[]) => { const u = { x: P[1].x - P[0].x, y: P[1].y - P[0].y }, v = { x: P[3].x - P[0].x, y: P[3].y - P[0].y }, U = Math.hypot(u.x, u.y), V = Math.hypot(v.x, v.y); const a = ((w.x - P[0].x) * u.x + (w.y - P[0].y) * u.y) / U, b = ((w.x - P[0].x) * v.x + (w.y - P[0].y) * v.y) / V; return a >= -tol && a <= U + tol && b >= -tol && b <= V + tol; };
+    const hit = found.walls.find((x) => pointInPolygon(w, outlineOf(x))) ?? found.walls.find((x) => near(x.points));
+    if (hit) tapId(hit.id);
+  }
+  /** Tür → Fenster → weglassen → Tür; Wand: weglassen und zurück */
+  function tapId(id: string): void {
+    const o = found?.openings.find((x) => x.id === id);
+    if (o) {
+      found!.unsure.delete(id);
+      if (off.has(id)) { off.delete(id); setKind(o, "door"); } else if (o.kind === "door") setKind(o, "window"); else off.add(id);
+    } else if (off.has(id)) off.delete(id); else off.add(id);
+    tilted?.refresh();
+    refresh();
+  }
+  function setKind(o: Opening, k: "door" | "window"): void {
+    o.kind = k;
+    o.height = k === "door" ? DOOR_DEFAULT.height : null;
+    o.sill = k === "door" ? 0 : null;
+  }
+  function refresh(): void {
+    const s = document.getElementById("pl-detect-sum");
+    if (s) s.textContent = summary();
+    const u = pop.querySelector(".pl-detect-unsure");
+    if (u && !found!.unsure.size) u.remove();
+    env.render();
+  }
+
+  let down: Point | null = null;
+  const tool = {
+    hint: "Gelbe Vorschau: Falsch erkanntes im Plan antippen (Tür → Fenster → weglassen, Wand → weglassen). Dann Wandhöhe eintragen und „Übernehmen“.",
+    onDown(w: Point): void { down = w; },
+    onMove(): void {},
+    onUp(w: Point): void { if (down && Math.hypot(w.x - down.x, w.y - down.y) * env.viewport().scale < 10) tap(w); down = null; },
+    onCancel(): void { down = null; },
+    overlay(g: SVGGElement): void {
+      if (!found) return;
+      const vp = env.viewport(), page: PlanPage = { ...editor.page, elements: [...found.walls, ...found.openings] };
+      const poly = (P: Point[], a: Record<string, string | number>) => g.append(svgEl("polygon", { points: P.map((q) => { const s = vp.toScreen(q); return `${s.x.toFixed(1)},${s.y.toFixed(1)}`; }).join(" "), ...a }));
+      for (const w of found.walls) poly(w.points, off.has(w.id)
+        ? { fill: "none", stroke: "#8a8f98", "stroke-width": 1.2, "stroke-dasharray": "3 4", class: "pl-detect-off" }
+        : { fill: "rgba(255,205,30,0.92)", stroke: "#e08a00", "stroke-width": 2, class: "pl-detect-wall" });
+      const grp = svgEl("g", { class: "pl-bld-preview pl-detect-open" });
+      for (const o of activeOpenings()) env.draw(grp, o, page);
+      g.append(grp);
+      for (const o of activeOpenings()) if (found.unsure.has(o.id)) {
+        const geo = openingGeo(o, found.walls.find((x) => x.id === o.wallId)!)!;
+        const s = vp.toScreen({ x: geo.at.x + (geo.n.x * geo.depth) / 2, y: geo.at.y + (geo.n.y * geo.depth) / 2 });
+        g.append(svgEl("circle", { cx: s.x, cy: s.y, r: 9, fill: "#d9480f" }));
+        const t = svgEl("text", { x: s.x, y: s.y + 4.5, "text-anchor": "middle", "font-size": 13, "font-weight": 700, fill: "#fff" });
+        t.textContent = "?";
+        g.append(t);
+      }
+    },
+  };
+
+  return {
+    tool, run, offer, hideOffer,
+    /** Werkzeug wurde gewechselt: Vorschau verwerfen */
+    leave(): void { if (busy || found) { runNo++; busy = false; const had = !!found; flat(); found = null; pop.hidden = true; if (had) env.toast("Vorschau verworfen – es wurde nichts gezeichnet."); } },
+    escape(): boolean { if (busy || found) { cancel(); return true; } if (!pop.hidden) { pop.hidden = true; return true; } return false; },
+    /** Ebene oder Blatt gewechselt */
+    check(): void { if ((busy || found) && !same()) cancel(); },
+    get preview() { return found; },
+    get view() { return tilted; },
+  };
+}
