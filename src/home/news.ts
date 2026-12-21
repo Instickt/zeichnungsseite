@@ -17,6 +17,16 @@ export const NEWS: NewsItem[] = [
   {
     date: "2026-12-21",
     area: "Besprechung",
+    title: "Besprechung schließt sich, wenn alle weg sind",
+    text: "Haben alle die Besprechung verlassen, schließt sie sich nach 2 Minuten von selbst. Kurzes Neuladen oder ein Funkloch schadet also nicht. Für ein neues Treffen startest du einfach eine neue Besprechung. Gehst du als Leitung, fragt die Seite: „Für alle beenden“ oder „Nur ich gehe“, dann bleiben die anderen drin.",
+    image: "./news/besprechung-verlassen.webp",
+    imageAlt: "Besprechung mit drei Personen und dem Fenster „Besprechung verlassen?“ mit „Für alle beenden“ und „Nur ich gehe – die anderen bleiben“",
+    href: "./besprechung.html",
+    linkText: "Besprechung starten",
+  },
+  {
+    date: "2026-12-21",
+    area: "Besprechung",
     title: "Besprechung: Regeln im Raum ändern, Leitung am Handy",
     text: "Als Leitung änderst du die Spielregeln jetzt auch während der Besprechung, unten über „Regeln“. Mit „Leitung aufs andere Gerät“ bekommst du einen Link nur für dich, damit du die Besprechung auch am Handy mit allen Rechten leitest. Ton und Bild kommen jetzt auch im Handy-Netz an, und an jeder Person siehst du, ob die Verbindung steht.",
     image: "./news/besprechung-regeln.webp",

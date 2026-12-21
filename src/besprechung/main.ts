@@ -170,7 +170,7 @@ async function renderLobby(room: string, leitFromLink?: string): Promise<void> {
     m.replaceChildren(endCard("Server nicht erreichbar", `Der Besprechungs-Server antwortet gerade nicht (${(e as Error).message}). Bitte später noch einmal versuchen.`));
     return;
   }
-  if (!info) { m.replaceChildren(endCard("Diese Besprechung gibt es nicht mehr", "Sie wurde beendet oder der Link ist falsch.")); return; }
+  if (!info) { m.replaceChildren(endCard("Diese Besprechung gibt es nicht mehr", "Sie wurde beendet, alle hatten sie verlassen, oder der Link ist falsch. Für ein neues Treffen einfach eine neue Besprechung starten.")); return; }
   const leit = leitFromLink ?? leitFor(room);
   if (leitFromLink) merke({ room, title: info.title, leit: leitFromLink, at: Date.now() });
   const op = sessionStorage.getItem(OP_KEY) && /[#&]op=1/.test(location.hash) ? sessionStorage.getItem(OP_KEY)! : undefined;
@@ -330,7 +330,10 @@ async function onMessage(m: Record<string, unknown> & { t: string }): Promise<vo
       return;
     }
     case "ended":
-      showEnd("Die Besprechung ist beendet", m.by === "betreiber" ? "Der Betreiber hat die Besprechung beendet." : "Die Leitung hat die Besprechung für alle beendet.");
+      showEnd("Die Besprechung ist beendet", m.by === "betreiber" ? "Der Betreiber hat die Besprechung beendet."
+        : m.by === "leer" ? "Alle hatten die Besprechung verlassen, darum hat sie sich geschlossen. Für ein neues Treffen einfach eine neue Besprechung starten."
+        : m.by === "zeit" ? "Die Besprechung wurde lange nicht benutzt und hat sich geschlossen."
+        : "Die Leitung hat die Besprechung für alle beendet.");
       return;
     case "wait": renderWait(); return;
     case "welcome": {
@@ -723,7 +726,11 @@ function paintBar(): void {
   if (waiting && isMod(s.role)) leuteB.append(h("span", { class: "mt-dot-n", text: String(waiting) }));
   items.push(leuteB);
   if (s.role === "leitung") items.push(ctl("mt-rules-b", "Regeln", "lock", "", () => openRulesPop(document.getElementById("mt-rules-b") ?? bar), false, "Spielregeln der Besprechung ändern"));
-  const leave = ctl("mt-leave", "Verlassen", "leave", "", () => leaveRoom());
+  const leave = ctl("mt-leave", "Verlassen", "leave", "", () => {
+    const others = s.peers.filter((x) => x.id !== s.me && !x.wartet && x.role !== "betreiber").length;
+    if (s.role === "leitung" && others > 0) openLeavePop(document.getElementById("mt-leave") ?? bar);
+    else leaveRoom();
+  });
   leave.classList.add("leave");
   items.push(leave);
   const right = h("span", { class: "mt-bar-r" });
@@ -826,6 +833,33 @@ function placePop(pop: HTMLElement, anchor: HTMLElement): void {
   y = Math.max(8, Math.min(window.innerHeight - hh - 8, y));
   pop.style.left = `${x}px`;
   pop.style.top = `${y}px`;
+}
+
+/* ---------- Leitung geht: für alle beenden oder nur selbst gehen ---------- */
+
+function openLeavePop(anchor: HTMLElement): void {
+  const s = S;
+  if (!s) return;
+  closePop();
+  const pop = h("div", { class: "mt-pop mt-leave-pop", role: "dialog", "aria-label": "Besprechung verlassen" });
+  const all = btn("Für alle beenden", "mt-act r", "power");
+  all.id = "mt-leave-all";
+  all.addEventListener("click", () => { closePop(); send({ t: "end" }); });
+  const me = btn("Nur ich gehe – die anderen bleiben", "mt-act", "leave");
+  me.id = "mt-leave-me";
+  me.addEventListener("click", () => { closePop(); leaveRoom(); });
+  const admins = s.peers.filter((x) => x.role === "admin" && !x.wartet).length;
+  pop.append(
+    h("div", { class: "mt-pop-h" }, h("span", {}, h("b", { text: "Besprechung verlassen?" }), h("small", { text: "Du bist Sitzungsleitung" }))),
+    all, me,
+    h("p", { class: "mt-pop-foot", text: admins
+      ? "Gehst nur du, leiten die Sitzungsadmins weiter. Du kannst mit deinem Link jederzeit zurückkommen."
+      : "Gehst nur du, bleibt die Besprechung ohne Leitung offen; du kannst mit deinem Link jederzeit zurückkommen. Haben alle den Raum verlassen, schließt er sich nach 2 Minuten von selbst." }));
+  const back = h("div", { class: "mt-pop-back" });
+  back.addEventListener("click", closePop);
+  document.body.append(back, pop);
+  placePop(pop, anchor);
+  applyIcons(pop);
 }
 
 /* ---------- Spielregeln im laufenden Raum (nur Leitung) ---------- */

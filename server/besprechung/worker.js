@@ -25,6 +25,9 @@ const MAX_LIMIT = 6;           // mehr geht von Gerät zu Gerät nicht zuverläs
 const MAX_CHAT = 150;
 const MAX_TEXT = 2000;
 const KEEP_MS = 30 * 24 * 3600 * 1000; // unbenutzte Räume verschwinden nach 30 Tagen
+// Haben alle den Raum verlassen, schließt er sich nach dieser Zeit von selbst (kurzes Neuladen schadet so nicht)
+const LEER_MS = 2 * 60 * 1000;
+export const leerMs = (env) => Math.max(1000, Number(env?.LEER_MS) || LEER_MS);
 const ID_RE = /^[A-Za-z0-9]{10,24}$/;
 const HASH_RE = /^[a-f0-9]{64}$/;
 const DEV_RE = /^[A-Za-z0-9_-]{8,64}$/;
@@ -174,9 +177,12 @@ export class Besprechung {
     this.sendPeers();
     if (me.role === "betreiber") this.info("Der Betreiber ist der Besprechung beigetreten.");
     await this.ctx.storage.put("used", Date.now());
+    await this.ctx.storage.delete("leerSeit");
     await this.ctx.storage.setAlarm(Date.now() + KEEP_MS);
     await this.register();
   }
+  /** niemand mehr im Raum (Wartende und der Betreiber zählen nicht) */
+  leer() { return this.inRoom().filter((x) => x.p.role !== "betreiber").length === 0; }
 
   async webSocketMessage(ws, raw) {
     if (typeof raw !== "string" || raw.length > 64000) return;
@@ -333,11 +339,23 @@ export class Besprechung {
     this.sendPeers();
     if (!p.wartet) this.broadcast({ t: "left", id: p.id });
     if (this.inRoom().length === 0) await this.ctx.storage.put("chat", []); // leerer Raum: Chat weg
+    if (this.leer()) {
+      // alle weg: gleich schließen, wenn nach kurzer Zeit niemand zurück ist
+      const now = Date.now();
+      await this.ctx.storage.put("leerSeit", now);
+      await this.ctx.storage.setAlarm(now + leerMs(this.env));
+    }
     await this.register();
   }
   async webSocketError(ws) { await this.webSocketClose(ws); }
 
   async alarm() {
+    const leerSeit = await this.ctx.storage.get("leerSeit");
+    if (leerSeit && this.leer()) {
+      if (Date.now() - leerSeit >= leerMs(this.env) - 2000) { await this.end("leer"); return; }
+      await this.ctx.storage.setAlarm(leerSeit + leerMs(this.env));
+      return;
+    }
     const used = (await this.ctx.storage.get("used")) || 0;
     if (Date.now() - used >= KEEP_MS - 60000) await this.end("zeit");
     else await this.ctx.storage.setAlarm(used + KEEP_MS);
