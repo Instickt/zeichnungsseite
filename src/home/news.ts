@@ -17,6 +17,16 @@ export const NEWS: NewsItem[] = [
   {
     date: "2026-12-21",
     area: "Besprechung",
+    title: "Handy: Kamera drehen",
+    text: "In der Besprechung wechselst du am Handy mit „Drehen“ unten in der Leiste zwischen Front- und Rückkamera, zum Beispiel um den anderen etwas auf der Baustelle zu zeigen. Die Rückkamera wird dabei nicht gespiegelt. Der Knopf erscheint, sobald deine Kamera an ist.",
+    image: "./news/besprechung-drehen.webp",
+    imageAlt: "Besprechung am Handy mit eingeschalteter Kamera, unten in der Leiste der Knopf „Drehen“ neben „Kamera“",
+    href: "./besprechung.html",
+    linkText: "Besprechung starten",
+  },
+  {
+    date: "2026-12-21",
+    area: "Besprechung",
     title: "Besprechung läuft weiter, während du arbeitest",
     text: "Tippst du während einer Besprechung oben auf einen anderen Bereich, etwa die Leitungsplanung, öffnet er sich in einem neuen Tab. Die Besprechung läuft weiter. In jedem Bereich zeigt dann eine grüne Anzeige „Besprechung läuft“, und ein Tipp darauf bringt dich zurück. Am Handy steht jetzt auch das bkbCAD-X-Logo oben rechts.",
     image: "./news/besprechung-weiter.webp",

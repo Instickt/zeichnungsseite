@@ -161,6 +161,23 @@ if (hasSet) {
     r.check("Handy: Spielregeln im laufenden Raum ändern wirkt", (await guest.evaluate(() => window.__meet().rules.chat)) !== v0);
   } else r.check("Handy: Spielregeln im laufenden Raum ändern wirkt", false);
 }
+// 5b) Kamera drehen (Front-/Rückkamera)
+await lead.keyboard.press("Escape");
+await lead.locator("#mt-cam").scrollIntoViewIfNeeded();
+await lead.tapEl("#mt-cam");
+await lead.waitForSelector("#mt-flip", { timeout: 5000 }).catch(() => {});
+await shot(lead, "h5-drehen");
+r.check("Handy: mit Kamera an gibt es „Drehen“", (await lead.locator("#mt-flip").count()) === 1);
+if (await lead.locator("#mt-flip").count()) {
+  await lead.tapEl("#mt-flip");
+  await lead.waitForTimeout(1200);
+  const st = await lead.evaluate(() => ({ rear: document.querySelector(".mt-tile.me")?.classList.contains("rear"), cam: !!window.__meet().cam && window.__meet().cam.readyState === "live" }));
+  r.check("Handy: „Drehen“ wechselt zur Rückkamera (Kamera bleibt an, Bild nicht gespiegelt)", st.rear && st.cam);
+  await lead.tapEl("#mt-flip");
+  await lead.waitForTimeout(1200);
+  r.check("Handy: noch einmal „Drehen“ → wieder Frontkamera", await lead.evaluate(() => !document.querySelector(".mt-tile.me")?.classList.contains("rear") && window.__meet().cam?.readyState === "live"));
+}
+
 // 6) Leitung verlässt: Auswahl „Für alle beenden“ oder „Nur ich gehe“
 await lead.keyboard.press("Escape");
 await lead.locator("#mt-leave").scrollIntoViewIfNeeded();
