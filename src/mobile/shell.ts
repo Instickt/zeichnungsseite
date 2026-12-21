@@ -32,7 +32,7 @@ const h = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, 
 
 const MENU_SVG = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
 const CLOSE_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
-const AREA_ICONS: Record<string, string> = { "area-home": "logo", "area-2d": "sheet", "area-3d": "cube", "area-asm": "assembly", "area-plan": "pipe", "area-struktur": "mindmap", "area-cooling": "snow" };
+const AREA_ICONS: Record<string, string> = { "area-home": "logo", "area-2d": "sheet", "area-3d": "cube", "area-asm": "assembly", "area-plan": "pipe", "area-struktur": "mindmap", "area-cooling": "snow", "area-meet": "meet" };
 
 /* ---------------- Kopfleiste und Menü ---------------- */
 
@@ -432,7 +432,7 @@ function homeShell(): void {
   menu.addEventListener("click", () => drawer.open());
   // Alle Bereiche als App-Symbole direkt unter der Begrüßung – ein Tipp und man ist drin
   const hero = document.querySelector(".hero");
-  const APPS: [string, string, string][] = [["pillar-2d", "sheet", "#4a90d9"], ["pillar-3d", "cube", "#7c6cf2"], ["pillar-asm", "assembly", "#d9a520"], ["pillar-plan", "pipe", "#36a873"], ["pillar-struktur", "mindmap", "#e0609f"], ["pillar-cool", "snow", "#3fb4e6"]];
+  const APPS: [string, string, string][] = [["pillar-2d", "sheet", "#4a90d9"], ["pillar-3d", "cube", "#7c6cf2"], ["pillar-asm", "assembly", "#d9a520"], ["pillar-plan", "pipe", "#36a873"], ["pillar-struktur", "mindmap", "#e0609f"], ["pillar-cool", "snow", "#3fb4e6"], ["pillar-meet", "meet", "#22c55e"]];
   if (hero) {
     const grid = h("nav", { class: "m-apps", "aria-label": "Bereiche öffnen" });
     for (const [id, ic, color] of APPS) {
@@ -448,6 +448,26 @@ function homeShell(): void {
   }
 }
 
+/** Besprechung: nur Menü und Titel oben (keine Werkzeuge, kein Rückgängig) */
+function meetShell(): void {
+  const top = h("header", { class: "m-top m-top-meet" });
+  const menu = h("button", { type: "button", class: "m-icon-btn", "aria-label": "Menü: Bereiche, Suche, Rechtliches", html: MENU_SVG });
+  const title = h("div", { class: "m-title" });
+  const tArea = h("b", { text: areaName() });
+  const tDoc = h("small");
+  title.append(tArea, tDoc);
+  top.append(menu, title);
+  document.body.prepend(top);
+  const doc = document.getElementById("doc-title");
+  const sync = () => { tDoc.textContent = (doc?.textContent ?? "").trim() === "Besprechung" ? "" : (doc?.textContent ?? "").trim(); };
+  if (doc) new MutationObserver(sync).observe(doc, { childList: true, characterData: true, subtree: true });
+  sync();
+  const drawer = buildDrawer();
+  menu.addEventListener("click", () => drawer.open());
+  new ResizeObserver(() => document.documentElement.style.setProperty("--m-top-h", `${top.offsetHeight}px`)).observe(top);
+  document.getElementById("cmd-results")?.addEventListener("click", () => document.documentElement.classList.remove("m-drawer-open"));
+}
+
 function init(): void {
   try { setupDiag(); } catch { /* nur Fehlersuche */ }
   if (!isMobileUI()) {
@@ -457,6 +477,7 @@ function init(): void {
   if (!document.body.classList.contains("home")) document.documentElement.classList.add("m-app");
   if (document.body.classList.contains("home")) homeShell();
   else if (document.querySelector(".bkb-ribbon")) appShell();
+  else if (document.body.classList.contains("meet-app")) meetShell();
   setupPickers();
   keepFloatsVisible();
 }
