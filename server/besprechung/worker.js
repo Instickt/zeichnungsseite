@@ -173,13 +173,22 @@ export class Besprechung {
 
   async welcome(ws, me, meta) {
     const chat = (await this.ctx.storage.get("chat")) || [];
-    this.send(ws, { t: "welcome", you: me.id, role: me.role, title: meta.title, rules: meta.rules, max: meta.max, chat });
+    this.send(ws, { t: "welcome", you: me.id, role: me.role, title: meta.title, rules: meta.rules, max: meta.max, chat, ice: await this.ice(me) });
     this.sendPeers();
     if (me.role === "betreiber") this.info("Der Betreiber ist der Besprechung beigetreten.");
     await this.ctx.storage.put("used", Date.now());
     await this.ctx.storage.delete("leerSeit");
     await this.ctx.storage.setAlarm(Date.now() + KEEP_MS);
     await this.register();
+  }
+  /** Wege für diese Person: TURN nur für Eingelassene und nur, solange der Freibetrag sicher reicht */
+  async ice(me) {
+    if (!me || me.wartet || !this.env.TURN_KEY_ID) return STUN_ONLY;
+    let ok = false;
+    try { ok = !!(await zcall(this.env, "/turnok", {})).ok; } catch { ok = false; }
+    if (!ok) return STUN_ONLY;
+    const meta = await this.ctx.storage.get("meta");
+    return iceServers(this.env, fetch, meta?.id || "");
   }
   /** niemand mehr im Raum (Wartende und der Betreiber zählen nicht) */
   leer() { return this.inRoom().filter((x) => x.p.role !== "betreiber").length === 0; }
@@ -197,6 +206,14 @@ export class Besprechung {
     const no = (what) => this.send(ws, { t: "no", what });
     if (me.wartet) return; // im Warteraum darf man nichts
     switch (m.t) {
+      case "ice": {
+        // Erneuerung vor Ablauf; höchstens alle 20 Minuten je Person
+        const now = Date.now();
+        if (now - (me.iceAt || 0) < 20 * 60 * 1000) return;
+        me.iceAt = now; save();
+        this.send(ws, { t: "ice", iceServers: await this.ice(me) });
+        return;
+      }
       case "me": {
         me.mic = !!m.mic && me.r.sprechen && !me.stumm;
         me.cam = !!m.cam && me.r.kamera;
@@ -405,13 +422,14 @@ export class Zentrale {
         return json({ ok: true });
       }
       case "/opcheck": return json({ ok: await this.codeOk(d.code, d.ip) });
+      case "/turnok": return json(await this.turnCheck(now));
       case "/overview": {
         const reports = await this.get("reports", []);
         const flagged = new Set(reports.filter((r) => r.offen).map((r) => r.room));
         // leere Räume nur zeigen, wenn es dazu offene Meldungen gibt
         const rooms = Object.values(await this.get("rooms", {})).filter((r) => now - r.seen < 6 * 3600 * 1000 && (r.count > 0 || flagged.has(r.id)));
         const bans = (await this.get("bans", [])).filter((b) => sperreAktiv(b, now)).map(({ ip, dev, ...b }) => ({ ...b, geraet: !!dev, anschluss: !!ip }));
-        return json({ rooms, reports: reports.map(({ about, ...r }) => ({ ...r, about: about ? { id: about.id, name: about.name } : null })), bans, log: (await this.get("log", [])).slice(0, 50) });
+        return json({ turn: await this.turnCheck(now), rooms, reports: reports.map(({ about, ...r }) => ({ ...r, about: about ? { id: about.id, name: about.name } : null })), bans, log: (await this.get("log", [])).slice(0, 50) });
       }
       case "/unban": {
         const bans = await this.get("bans", []);
@@ -444,6 +462,15 @@ export class Zentrale {
   }
 
   /** Betreiber-Code prüfen, mit Sperre nach 5 Fehlversuchen je Anschluss */
+  /** Darf gerade TURN ausgegeben werden? Höchstens alle 10 Minuten bei Cloudflare nachfragen. */
+  async turnCheck(now = Date.now()) {
+    const c = await this.get("turnCheck", null);
+    if (c && now - c.at < 10 * 60 * 1000 && c.month === monthStart(now)) return c;
+    const u = await turnUsage(this.env, fetch, now);
+    const res = { ...u, at: now, month: monthStart(now) };
+    await this.ctx.storage.put("turnCheck", res);
+    return res;
+  }
   async codeOk(code, ip) {
     const soll = this.env.BETREIBER_CODE;
     if (!soll || typeof code !== "string") return false;
@@ -464,24 +491,57 @@ export class Zentrale {
  * Zugangsdaten sind kurzlebig und werden hier aus dem TURN-Schlüssel erzeugt (Secrets TURN_KEY_ID, TURN_KEY_TOKEN).
  */
 export const STUN_ONLY = [{ urls: ["stun:stun.cloudflare.com:3478"] }];
-let iceCache = null; // { at, list }
-export async function iceServers(env, fetchFn = fetch, now = Date.now()) {
+// (Zahlen nicht direkt exportieren – Cloudflare hält benannte Exporte für Einstiegspunkte)
+export const TURN_CONF = { ttl: 3 * 3600, limitGb: 700 }; // ttl in Sekunden; der Raum erneuert rechtzeitig
+const TURN_TTL = TURN_CONF.ttl;
+/** TURN-Zugang für genau eine Person in einem Raum erzeugen (nur aus dem Raum heraus aufgerufen) */
+export async function iceServers(env, fetchFn = fetch, room = "") {
   if (!env.TURN_KEY_ID || !env.TURN_KEY_TOKEN) return STUN_ONLY;
-  if (iceCache && now - iceCache.at < 6 * 3600e3) return iceCache.list;
   try {
     const r = await fetchFn(`https://rtc.live.cloudflare.com/v1/turn/keys/${env.TURN_KEY_ID}/credentials/generate-ice-servers`, {
-      method: "POST", headers: { Authorization: `Bearer ${env.TURN_KEY_TOKEN}`, "Content-Type": "application/json" }, body: JSON.stringify({ ttl: 86400 }),
+      method: "POST", headers: { Authorization: `Bearer ${env.TURN_KEY_TOKEN}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ ttl: TURN_TTL, ...(room ? { customIdentifier: `raum-${room}`.slice(0, 64) } : {}) }),
     });
     if (!r.ok) return STUN_ONLY;
     const j = await r.json();
     if (!Array.isArray(j.iceServers) || !j.iceServers.length) return STUN_ONLY;
     // Port 53 blockieren manche Browser – diese Adressen weglassen
-    const list = j.iceServers.map((x) => ({ ...x, urls: (Array.isArray(x.urls) ? x.urls : [x.urls]).filter((u) => !/:53(\?|$)/.test(u)) })).filter((x) => x.urls.length);
-    iceCache = { at: now, list };
-    return list;
+    return j.iceServers.map((x) => ({ ...x, urls: (Array.isArray(x.urls) ? x.urls : [x.urls]).filter((u) => !/:53(\?|$)/.test(u)) })).filter((x) => x.urls.length);
   } catch { return STUN_ONLY; }
 }
-export function resetIceCache() { iceCache = null; }
+
+/* ---------- Kostensicherung: TURN nur, solange der Freibetrag sicher reicht ---------- */
+/**
+ * Cloudflare schenkt 1.000 GB im Monat (TURN und SFU zusammen), danach kostet es.
+ * Der Verbrauch wird über die Analytics-Schnittstelle gelesen (Secrets CF_ACCOUNT_ID, CF_ANALYTICS_TOKEN,
+ * Recht „Account Analytics: Read“). Ab TURN_LIMIT_GB (Standard 700) gibt es bis Monatsende nur noch STUN.
+ * Lässt sich der Verbrauch nicht lesen, gibt es im Zweifel kein TURN.
+ */
+const TURN_LIMIT_GB = TURN_CONF.limitGb;
+export const limitGb = (env) => { const n = Number(env?.TURN_LIMIT_GB); return n > 0 && n <= 950 ? n : TURN_LIMIT_GB; };
+export const monthStart = (now = Date.now()) => { const d = new Date(now); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-01`; };
+export async function turnUsage(env, fetchFn = fetch, now = Date.now()) {
+  if (!env.TURN_KEY_ID || !env.TURN_KEY_TOKEN) return { ok: false, reason: "kein TURN-Schlüssel" };
+  if (!env.CF_ACCOUNT_ID || !env.CF_ANALYTICS_TOKEN) return { ok: false, reason: "Verbrauch nicht abfragbar (CF_ACCOUNT_ID / CF_ANALYTICS_TOKEN fehlen)" };
+  const query = `query($a: String!, $from: Date!, $to: Date!) { viewer { accounts(filter: { accountTag: $a }) {
+    callsTurnUsageAdaptiveGroups(filter: { date_geq: $from, date_leq: $to }, limit: 10000) { sum { egressBytes ingressBytes } } } } }`;
+  try {
+    const to = new Date(now).toISOString().slice(0, 10);
+    const r = await fetchFn("https://api.cloudflare.com/client/v4/graphql", {
+      method: "POST", headers: { Authorization: `Bearer ${env.CF_ANALYTICS_TOKEN}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ query, variables: { a: env.CF_ACCOUNT_ID, from: monthStart(now), to } }),
+    });
+    if (!r.ok) return { ok: false, reason: `Analytics antwortet ${r.status}` };
+    const j = await r.json();
+    const groups = j?.data?.viewer?.accounts?.[0]?.callsTurnUsageAdaptiveGroups;
+    if (j?.errors?.length || !Array.isArray(groups)) return { ok: false, reason: `Analytics: ${j?.errors?.[0]?.message ?? "keine Daten"}` };
+    // vorsichtig: hinein und hinaus zusammen zählen (berechnet wird nur hinaus)
+    const bytes = groups.reduce((a, g) => a + (Number(g?.sum?.egressBytes) || 0) + (Number(g?.sum?.ingressBytes) || 0), 0);
+    const usedGb = Math.round((bytes / 1e9) * 10) / 10;
+    const limit = limitGb(env);
+    return { ok: usedGb < limit, usedGb, limitGb: limit, reason: usedGb < limit ? "" : "Monatsgrenze erreicht" };
+  } catch (e) { return { ok: false, reason: `Analytics nicht erreichbar` }; }
+}
 
 /* ======================================================================= */
 
@@ -502,7 +562,8 @@ export default {
       if (!r.ok) return json({ error: "Raum nicht angelegt" }, 500, h);
       return json({ id }, 201, h);
     }
-    if (url.pathname === "/ice" && request.method === "GET") return json({ iceServers: await iceServers(env) }, 200, { ...h, "Cache-Control": "no-store" });
+    // offen abrufbar nur STUN; TURN-Zugänge gibt es nur für eingelassene Teilnehmer über die Raumverbindung
+    if (url.pathname === "/ice" && request.method === "GET") return json({ iceServers: STUN_ONLY }, 200, { ...h, "Cache-Control": "no-store" });
     const m = /^\/b\/([A-Za-z0-9]+)(\/ws)?$/.exec(url.pathname);
     if (m && request.method === "GET") {
       if (!ID_RE.test(m[1])) return json({ error: "Raum" }, 404, h);
