@@ -514,6 +514,7 @@ export default {
 
     const o = /^\/op\/([a-z]+)$/.exec(url.pathname);
     if (o && request.method === "POST") {
+      if (!env.BETREIBER_CODE) return json({ error: "nocode" }, 503, h); // Secret fehlt in Cloudflare
       const ok = await zcall(env, "/opcheck", { code: request.headers.get("X-Betreiber") || "", ip: await ipHash(request) });
       if (!ok.ok) return json({ error: "code" }, 401, h);
       let d = {}; try { d = JSON.parse(await request.text() || "{}"); } catch { /* leer */ }
