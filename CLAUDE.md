@@ -57,4 +57,5 @@
 
 - Grün ist die Farbe für „gemeinsam/online“. Sobald man in einem gemeinsamen Raum ist (`body.live-on`), ist die Arbeitsfläche
   leicht grünlich, in jedem Bereich gleich (`radial-gradient(circle at 50% 45%, #1d2b24 0%, #17211c 70%)`), am PC und am Handy.
+  Ausnahme: Ist man selbst als Betreiber (Aufsicht) im Raum, ist die Fläche leicht rötlich (`body.live-operator`).
 - Neue Bereiche, die gemeinsames Arbeiten bekommen (z. B. Baugruppen), bekommen das immer gleich mit – ohne Nachfrage.

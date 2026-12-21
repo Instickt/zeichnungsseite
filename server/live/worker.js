@@ -70,6 +70,12 @@ export function allowed(role, what, rules, perm) {
   return true;
 }
 
+/** gesperrt? vom Besitzer (gilt bis zu neuen Links) oder vom Betreiber (gilt immer, auch für den Besitzer) */
+function isBanned(meta, role, pid) {
+  if (role === "owner") return !!meta.opBanned?.["*owner"];
+  return !!pid && !!(meta.banned?.[pid] || meta.opBanned?.[pid]);
+}
+
 /**
  * Verzeichnis aller Räume – nur für die Betreiber-Aufsicht.
  * Gespeichert wird je Raum: wann angelegt, der Titel und der Raumschlüssel – beides allein mit dem
@@ -108,6 +114,8 @@ export class LiveRoom {
   constructor(ctx, env) {
     this.ctx = ctx;
     this.env = env;
+    // Lebenszeichen: antwortet Cloudflare selbst, der Raum muss dafür nicht aufwachen (kostet keine Laufzeit)
+    if (typeof WebSocketRequestResponsePair !== "undefined") ctx.setWebSocketAutoResponse?.(new WebSocketRequestResponsePair("ping", "pong"));
   }
 
   async fetch(request) {
@@ -174,7 +182,7 @@ export class LiveRoom {
     const op = !!this.env?.OPERATOR_TOKEN_HASH && h === this.env.OPERATOR_TOKEN_HASH;
     const role = h === meta.owner ? "owner" : h === meta.edit ? "edit" : h === meta.view ? "view" : null;
     const pid = (url.searchParams.get("p") || "").slice(0, 24);
-    if (!op && (!role || (role !== "owner" && pid && meta.banned?.[pid]))) return json({ error: "link" }, 403, {});
+    if (!op && (!role || isBanned(meta, role, pid))) return json({ error: "link" }, 403, {});
     const list = (await this.ctx.storage.get("images")) || {};
     if (!aid) return json({ images: Object.keys(list).filter((k) => list[k].done) }, 200, {});
     const cur = list[aid];
@@ -220,27 +228,43 @@ export class LiveRoom {
       const me = { op: true, visible: true, id: newId(8), role: "op", name: null };
       server.serializeAttachment(me);
       const [snap, ops, chat] = await Promise.all(["snap", "ops", "chat"].map((k) => this.ctx.storage.get(k)));
-      server.send(JSON.stringify({ t: "hello", op: true, you: me.id, rules: meta.rules, max: meta.rules.max || DEFAULT_PEOPLE, snap, ops, chat, peers: this.peers() }));
+      server.send(JSON.stringify({ t: "hello", op: true, hb: 1, you: me.id, rules: meta.rules, max: meta.rules.max || DEFAULT_PEOPLE, snap, ops, chat, peers: this.peers() }));
       this.broadcast({ t: "peers", peers: this.peers() }, server);
       return new Response(null, { status: 101, webSocket: client });
     }
     const role = h === meta.owner ? "owner" : h === meta.edit ? "edit" : h === meta.view ? "view" : null;
     if (!role) return bye({ t: "denied", what: "link" });
     const pid = (url.searchParams.get("p") || "").slice(0, 24);
-    if (role !== "owner" && pid && meta.banned?.[pid]) return bye({ t: "kicked" });
+    if (isBanned(meta, role, pid)) return bye({ t: "kicked" });
+    // dieselbe geöffnete Seite verbindet sich neu, die alte Verbindung hängt noch (Handy-Netz): alte ersetzen
+    const cid = (url.searchParams.get("c") || "").slice(0, 24);
+    if (cid) for (const w of this.ctx.getWebSockets()) {
+      const a = w !== server && w.deserializeAttachment();
+      if (a && !a.op && a.cid === cid && a.role === role) { w.serializeAttachment(null); try { w.close(4002, "ersetzt"); } catch { /* weg */ } }
+    }
     const others = this.ctx.getWebSockets().filter((w) => { const a = w.deserializeAttachment(); return w !== server && a && !a.op; });
     const max = meta.rules.max || DEFAULT_PEOPLE;
     if (others.length >= max) return bye({ t: "full", max });
-    const me = { id: newId(8), role, name: null, pid, perm: (pid && meta.perms?.[pid]) || null, muted: false };
+    const me = { id: newId(8), role, name: null, pid, cid, perm: (pid && meta.perms?.[pid]) || null, muted: false };
     server.serializeAttachment(me);
-    const [snap, ops, chat] = await Promise.all(["snap", "ops", "chat"].map((k) => this.ctx.storage.get(k)));
-    server.send(JSON.stringify({ t: "hello", expires: Date.now() + KEEP_MS, you: me.id, role, rules: meta.rules, max, snap, ops, chat, peers: this.peers() }));
+    const [snap, ops, chat, base] = await Promise.all(["snap", "ops", "chat", "base"].map((k) => this.ctx.storage.get(k)));
+    server.send(JSON.stringify({ t: "hello", hb: 1, seq: (base || 0) + (ops || []).length, expires: Date.now() + KEEP_MS, you: me.id, role, rules: meta.rules, max, snap, ops, chat, peers: this.peers() }));
     this.broadcast({ t: "peers", peers: this.peers() }, server);
     await this.touch();
     await this.register(meta);
     return new Response(null, { status: 101, webSocket: client });
   }
 
+  /** Person hinauswerfen – mit allen Verbindungen desselben Geräts (zweites Fenster, hängende alte Verbindung) */
+  throwOut(who) {
+    for (const w of this.ctx.getWebSockets()) {
+      const a = w.deserializeAttachment();
+      if (!a || a.op || !(a.id === who.id || (who.pid && a.pid === who.pid))) continue;
+      w.serializeAttachment(null);
+      try { w.send(JSON.stringify({ t: "kicked" })); w.close(4001, "kicked"); } catch { /* weg */ }
+    }
+    this.broadcast({ t: "peers", peers: this.peers() });
+  }
   peers() {
     // die Geräte-Kennung (pid) bleibt beim Server; die Aufsicht ist als „Betreiber" sichtbar
     return this.ctx.getWebSockets().map((w) => w.deserializeAttachment()).filter((a) => a && (!a.op || a.visible)).map((a) => ({ id: a.id, role: a.role, name: a.name, perm: a.perm || null, muted: !!a.muted }));
@@ -270,9 +294,15 @@ export class LiveRoom {
           if (encOk(m.m) && typeof m.to === "string") relay(m.to, { t: "rtc", from: me.id, m: m.m });
           return;
         case "kick": {
-          const target = this.ctx.getWebSockets().find((w) => w.deserializeAttachment()?.id === m.who);
-          const gone = target?.deserializeAttachment();
-          if (gone && !gone.op) { if (gone.pid) { meta.banned = meta.banned || {}; meta.banned[gone.pid] = true; await this.ctx.storage.put("meta", meta); } target.serializeAttachment(null); try { target.send(JSON.stringify({ t: "kicked" })); target.close(4001, "kicked"); } catch { /* weg */ } this.broadcast({ t: "peers", peers: this.peers() }); }
+          const gone = this.ctx.getWebSockets().map((w) => w.deserializeAttachment()).find((a) => a && a.id === m.who);
+          if (!gone || gone.op) return;
+          // die Sperre des Betreibers gilt für alle, auch für den Besitzer, und übersteht neue Links
+          meta.opBanned = meta.opBanned || {};
+          if (gone.role === "owner") meta.opBanned["*owner"] = true;
+          if (gone.pid) meta.opBanned[gone.pid] = true;
+          await this.ctx.storage.put("meta", meta);
+          this.throwOut(gone);
+          ws.send(JSON.stringify({ t: "kickOk", who: m.who }));
           return;
         }
         case "close":
@@ -296,17 +326,23 @@ export class LiveRoom {
         const size = listSize(ops, (e) => e);
         if (size > MAX_LIST + MAX_MSG) { ws.send(JSON.stringify({ t: "snapPlease" })); return no("size"); }
         await this.ctx.storage.put("ops", ops);
-        this.broadcast({ t: "op", m: m.m, from: me.id }, ws);
-        ws.send(JSON.stringify({ t: "ack", ref: m.ref }));
+        const seq = ((await this.ctx.storage.get("base")) || 0) + ops.length;
+        this.broadcast({ t: "op", m: m.m, from: me.id, seq }, ws);
+        ws.send(JSON.stringify({ t: "ack", ref: m.ref, seq }));
         if (ops.length >= MAX_OPS || size > MAX_LIST) ws.send(JSON.stringify({ t: "snapPlease" }));
         await this.touch();
         return;
       }
-      case "snap":
-        // ein Gesamtstand ersetzt alle Einzeländerungen (hält den Raum klein)
+      case "snap": {
+        // ein Gesamtstand ersetzt die Einzeländerungen, die er schon enthält (hält den Raum klein)
         if (!allowed(me.role, "edit", meta.rules, me.perm) || !encOk(m.m)) return;
-        await this.ctx.storage.put({ snap: m.m, ops: [] });
+        const ops = (await this.ctx.storage.get("ops")) || [], base = (await this.ctx.storage.get("base")) || 0;
+        // seq = letzte Änderung, die der Absender kannte. Was inzwischen dazukam, bleibt stehen.
+        const upTo = Number.isInteger(m.seq) ? m.seq : base + ops.length;
+        if (upTo < base || upTo > base + ops.length) return;
+        await this.ctx.storage.put({ snap: m.m, ops: ops.slice(upTo - base), base: upTo });
         return;
+      }
       case "chat": {
         if (!allowed(me.role, "chat", meta.rules, me.perm)) return no("chat");
         if (!encOk(m.m) || m.m.ct.length > 20000) return;
@@ -362,11 +398,10 @@ export class LiveRoom {
         return;
       case "kick": {
         if (me.role !== "owner") return no("kick");
-        const target = this.ctx.getWebSockets().find((w) => w.deserializeAttachment()?.id === m.who);
-        const gone = target?.deserializeAttachment();
-        if (gone?.pid && gone.role !== "owner") { meta.banned = meta.banned || {}; meta.banned[gone.pid] = true; await this.ctx.storage.put("meta", meta); }
-        if (target && target !== ws) { target.serializeAttachment(null); try { target.send(JSON.stringify({ t: "kicked" })); target.close(4001, "kicked"); } catch { /* weg */ } }
-        this.broadcast({ t: "peers", peers: this.peers() });
+        const gone = this.ctx.getWebSockets().map((w) => w.deserializeAttachment()).find((a) => a && a.id === m.who);
+        if (!gone || gone.op || gone.role === "owner") return;
+        if (gone.pid) { meta.banned = meta.banned || {}; meta.banned[gone.pid] = true; await this.ctx.storage.put("meta", meta); }
+        this.throwOut(gone);
         return;
       }
       case "relink":

@@ -30,7 +30,11 @@ export interface RoomInfo { kind: RoomKind; room: string; title: string; role?: 
 export const KEEP_DAYS = 30;
 
 const KEY = (room: string) => `bkbcadx.live.v1.${room}`;
+/** Geräte-Kennung bleibt nach dem Rauswurf erhalten, sonst käme die gesperrte Person einfach wieder herein */
+const PID = (room: string) => `bkbcadx.live.pid.${room}`;
 const LIST = "bkbcadx.live.rooms";
+/** so lange ohne Verbindung Geändertes geht still in den Raum; danach erst die gelbe Vorschau */
+const SHORT_GAP = 60_000;
 export function savedRooms(): RoomInfo[] {
   const out: RoomInfo[] = [];
   for (let i = 0; i < localStorage.length; i++) {
@@ -40,6 +44,7 @@ export function savedRooms(): RoomInfo[] {
   }
   return out.sort((a, b) => b.at - a.at);
 }
+function keptPid(room: string): string | null { try { return localStorage.getItem(PID(room)); } catch { return null; } }
 export function loadSaved(room: string): Saved | null {
   try { const s = localStorage.getItem(KEY(room)); return s ? JSON.parse(s) as Saved : null; } catch { return null; }
 }
@@ -69,6 +74,8 @@ export class LiveSession {
   client: RoomClient;
   private state: SyncState;
   private offline: Change[];
+  /** seit wann ohne Verbindung geändert wird (0 = aus einer früheren Sitzung → immer Vorschau) */
+  offlineAt = 0;
   private unacked = new Map<number, Change[]>();
   private carry: Change[];
   private timer = 0;
@@ -87,7 +94,7 @@ export class LiveSession {
   constructor(api: string, link: RoomLink, private adapter: Adapter, readonly name: () => string, extra: Partial<Saved> = {}, operator = false) {
     this.operator = operator;
     const old = operator ? null : loadSaved(link.room);
-    this.saved = { v: 1, link, me: old?.me ?? randomCode(6), title: old?.title ?? adapter.title(), at: Date.now(), role: old?.role, state: old?.state ?? packState(emptyState()), offline: old?.offline ?? [], unacked: old?.unacked ?? [], owner: old?.owner, links: old?.links, ...extra };
+    this.saved = { v: 1, link, me: old?.me ?? (operator ? null : keptPid(link.room)) ?? randomCode(6), title: old?.title ?? adapter.title(), at: Date.now(), role: old?.role, state: old?.state ?? packState(emptyState()), offline: old?.offline ?? [], unacked: old?.unacked ?? [], owner: old?.owner, links: old?.links, ...extra };
     if (link.token !== old?.link.token && old) this.saved.link = link;
     this.state = unpackState(this.saved.state);
     this.offline = this.saved.offline;
@@ -107,7 +114,13 @@ export class LiveSession {
       snapPlease: () => void this.client.snap(packState(this.state)),
       denied: (w) => this.onUi("denied", w),
       status: (s) => { this.online = s === "online"; this.onUi("status"); },
-      end: (why) => { this.ended = why; this.online = false; if (why === "gone") noteRoom(this.saved.link.room, this.client.deleted ? { deleted: this.client.deleted } : "gone"); this.onUi("end", why); },
+      kicked: () => this.onUi("kicked"),
+      end: (why) => {
+        this.ended = why; this.online = false;
+        if (why === "kicked" && !operator) try { localStorage.setItem(PID(link.room), this.saved.me); } catch { /* voll */ }
+        if (why === "gone") noteRoom(this.saved.link.room, this.client.deleted ? { deleted: this.client.deleted } : "gone");
+        this.onUi("end", why);
+      },
       muted: () => this.onUi("muted"),
     }, name, this.saved.me, operator);
   }
@@ -135,8 +148,12 @@ export class LiveSession {
     const ch = diffLocal(this.state, this.adapter.flatten(), this.me);
     if (!ch.length) return;
     if (this.client.online) void this.sendOp(ch);
-    else this.offline.push(...ch);
+    else this.keepOffline(ch);
     this.persist();
+  }
+  private keepOffline(ch: Change[]): void {
+    if (!this.offline.length) this.offlineAt = Date.now();
+    this.offline.push(...ch);
   }
   private async sendOp(ch: Change[]): Promise<void> {
     // viel auf einmal (z. B. eine eingefügte Datei): in mehreren Nachrichten schicken
@@ -150,7 +167,7 @@ export class LiveSession {
   }
   private async sendPart(ch: Change[]): Promise<void> {
     const ref = await this.client.op({ ch });
-    if (ref === null) { this.offline.push(...ch); this.persist(); return; }
+    if (ref === null) { this.keepOffline(ch); this.persist(); return; }
     this.unacked.set(ref, ch);
   }
 
@@ -165,10 +182,13 @@ export class LiveSession {
     const resend = [...this.carry, ...[...this.unacked.values()].flat()];
     this.unacked.clear(); this.carry = [];
     if (resend.length && this.can("edit")) { applyChanges(server, resend); void this.sendOp(resend); }
-    // ohne Verbindung Geändertes: als gelbe Vorschau zeigen
-    const latest = new Map<string, Entry | null>();
-    for (const [id, e] of this.offline) latest.set(id, e);
-    this.offline = [];
+    // ohne Verbindung Geändertes: nach kurzem Aussetzer still in den Raum, sonst als gelbe Vorschau zeigen.
+    // Hat inzwischen jemand dasselbe geändert, wird immer gefragt.
+    const latest = new Map<string, Entry | null>(), clocks = new Map<string, number>();
+    for (const [id, e, c] of this.offline) { latest.set(id, e); clocks.set(id, c); }
+    const quick = this.offlineAt > 0 && Date.now() - this.offlineAt < SHORT_GAP
+      && [...clocks].every(([id, c]) => { const x = server.items.get(id); return !x || x.by === this.me || x.c < c; });
+    this.offline = []; this.offlineAt = 0;
     const cand = cloneState(server);
     const ids = new Set<string>(); let changed = 0, removed = 0;
     const restamped: Change[] = [];
@@ -181,7 +201,11 @@ export class LiveSession {
     }
     applyChanges(cand, restamped);
     this.state = server;
-    if (restamped.length && this.can("edit")) {
+    if (restamped.length && quick && this.can("edit")) {
+      this.state = cand; this.preview = null;
+      void this.sendOp(restamped);
+      this.adapter.show(liveEntries(cand));
+    } else if (restamped.length && this.can("edit")) {
       this.preview = { candidate: cand, ids, changed, removed };
       this.adapter.show(liveEntries(cand), ids);
     } else {

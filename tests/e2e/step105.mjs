@@ -37,6 +37,7 @@ await setup.context().close();
 const U = await mk("Nutzer", null);
 await U.evaluate(() => window.__sm.load(JSON.stringify({ app: "bkbcadx-struktur", version: 1, title: "Interner Raum", view: "mindmap", root: { id: "r", text: "Interner Raum", children: [{ id: "a", text: "Thema A", children: [] }] } })));
 await U.click("#sm-live"); await U.click("#live-create"); await U.waitForSelector("#live-link-edit");
+const roomLink = await U.evaluate(() => location.href);
 await U.click("#live-dlg button[value=cancel]");
 await until(() => U.evaluate(() => window.__sm.live?.online));
 // etwas Inhalt + Chat
@@ -78,6 +79,12 @@ const uid = await U.evaluate(() => window.__sm.live.you);
 await OP.click(`#live-people-panel [data-person="${uid}"]`);
 await OP.click(`#live-pctl-${uid} [data-kick]`);
 r.check("Betreiber wirft einen Teilnehmer raus", await until(() => U.isHidden("#live-bar")));
+r.check("Betreiber bekommt eine Rückmeldung", await until(async () => /ist draußen/.test((await OP.textContent("#toast")) ?? "")));
+for (const nr of [1, 2]) {
+  await U.goto(roomLink); await U.reload();
+  await U.waitForSelector("#live-join[open]", { timeout: 4000 }).then(() => U.click("#live-join-go")).catch(() => {});
+  r.check(`Gesperrte Person kommt nicht wieder herein (Versuch ${nr}, auch als Besitzer)`, await until(async () => /aus diesem Raum genommen/.test((await U.textContent("#toast")) ?? "")) && !(await U.evaluate(() => window.__sm.live?.online)));
+}
 await OP.click("#live-op-close");
 r.check("Betreiber beendet den Raum; Betreiber-Leiste verschwindet", await until(() => OP.isHidden("#live-bar")));
 r.check("keine Fehler", errors.length === 0, errors.join(" | "));

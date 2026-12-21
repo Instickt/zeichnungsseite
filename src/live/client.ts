@@ -31,6 +31,8 @@ export interface RoomEvents {
   rtc(from: string, data: unknown): void;
   prop(from: string, data: unknown): void;
   snapPlease(): void;
+  /** Betreiber: die Person ist draußen und gesperrt */
+  kicked?(): void;
   /** der Besitzer hat mich stumm geschaltet */
   muted(): void;
   denied(what: string): void;
@@ -41,7 +43,7 @@ export interface RoomEvents {
   end(why: "full" | "gone" | "kicked" | "relink" | "link"): void;
 }
 
-const wsUrl = (api: string, l: RoomLink, pid: string, op: boolean) => `${api.replace(/^http/, "ws")}/r/${l.room}/ws?t=${encodeURIComponent(l.token)}&${op ? "op=1" : `p=${encodeURIComponent(pid)}`}`;
+const wsUrl = (api: string, l: RoomLink, pid: string, op: boolean, cid: string) => `${api.replace(/^http/, "ws")}/r/${l.room}/ws?t=${encodeURIComponent(l.token)}&${op ? "op=1" : `p=${encodeURIComponent(pid)}`}&c=${cid}`;
 
 export class RoomClient {
   key!: CryptoKey;
@@ -56,34 +58,86 @@ export class RoomClient {
   private ref = 0;
   /** Nachrichten strikt der Reihe nach verarbeiten (Entschlüsseln ist asynchron) */
   private chain: Promise<void> = Promise.resolve();
-  /** true = Betreiber-Aufsicht (unsichtbar) */
+  /** diese geöffnete Seite – beim Neuverbinden ersetzt der Server damit die alte, hängende Verbindung */
+  private readonly cid = randomCode(8);
+  /** wann zuletzt irgendetwas vom Server kam */
+  private lastSeen = 0;
+  /** Server beantwortet Lebenszeichen */
+  private hb = false;
+  private beat: ReturnType<typeof setInterval> | undefined;
+  private probeTimer: ReturnType<typeof setTimeout> | undefined;
+  private waitTimer: ReturnType<typeof setTimeout> | undefined;
+  /** laufende Nummer der letzten Änderung, die hier angekommen ist */
+  private seq = 0;
+  private readonly onWake = () => { if (typeof document === "undefined" || document.visibilityState !== "hidden") this.wake(); };
+  /** true = Betreiber-Aufsicht (sichtbar im Raum) */
   operator = false;
   constructor(readonly api: string, readonly link: RoomLink, private ev: RoomEvents, private myName: () => string, private pid = "", operator = false) { this.operator = operator; }
 
   async start(): Promise<void> {
     this.key = await importKey(this.link.key);
+    if (typeof window !== "undefined") {
+      for (const e of ["online", "pageshow", "focus"]) window.addEventListener(e, this.onWake);
+      document.addEventListener("visibilitychange", this.onWake);
+    }
+    this.beat = setInterval(() => this.probe(), 10_000);
     this.connect();
   }
-  private connect(): void {
+  /** Seite wieder im Blick oder Netz wieder da: nicht warten, sofort prüfen bzw. verbinden */
+  private wake(): void {
     if (this.stopped) return;
-    const ws = new WebSocket(wsUrl(this.api, this.link, this.pid, this.operator));
+    if (!this.ws) { this.retry = 0; this.connect(); } else this.probe(3000);
+  }
+  /**
+   * Lebt die Verbindung noch? Handy-Netze kappen sie oft unbemerkt: sie sieht offen aus, es kommt aber nichts
+   * mehr durch. Kommt auf das Lebenszeichen nichts zurück, wird neu verbunden und Fehlendes nachgeschickt.
+   */
+  private probe(ms = 6000): void {
+    const ws = this.ws;
+    if (!this.hb || !this.online || !ws || ws.readyState !== WebSocket.OPEN || this.probeTimer) return;
+    const at = Date.now();
+    ws.send("ping");
+    this.probeTimer = setTimeout(() => { this.probeTimer = undefined; if (this.ws === ws && this.lastSeen < at) this.reconnect(ws); }, ms);
+  }
+  private reconnect(ws: WebSocket): void {
+    if (this.ws !== ws || this.stopped) return;
+    this.lost();
+    try { ws.close(); } catch { /* egal */ }
+    this.retry = 0; this.connect();
+  }
+  private lost(): void {
+    const was = this.online;
+    this.online = false; this.ws = null; this.hb = false;
+    clearTimeout(this.probeTimer); this.probeTimer = undefined;
+    if (was || this.retry === 0) this.ev.status("offline");
+  }
+  private connect(): void {
+    if (this.stopped || this.ws) return;
+    clearTimeout(this.waitTimer);
+    const ws = new WebSocket(wsUrl(this.api, this.link, this.pid, this.operator, this.cid));
     this.ws = ws;
-    ws.onmessage = (e) => { const d = String(e.data); this.chain = this.chain.then(() => this.onMessage(d)).catch(() => {}); };
+    ws.onmessage = (e) => {
+      if (this.ws !== ws) return;
+      this.lastSeen = Date.now();
+      const d = String(e.data);
+      if (d === "pong") return;
+      this.chain = this.chain.then(() => { if (this.ws === ws) return this.onMessage(d); }).catch(() => {});
+    };
     ws.onclose = () => {
       if (this.ws !== ws) return;
-      const was = this.online; this.online = false; this.ws = null;
-      if (this.stopped) return;
-      if (was || this.retry === 0) this.ev.status("offline");
-      const wait = Math.min(15000, 800 * 2 ** this.retry++);
-      setTimeout(() => this.connect(), wait);
+      if (this.stopped) { this.online = false; this.ws = null; return; }
+      this.lost();
+      this.waitTimer = setTimeout(() => this.connect(), Math.min(15000, 800 * 2 ** this.retry++));
     };
+    // hängt schon beim Verbinden: abbrechen (onclose versucht es dann erneut)
+    setTimeout(() => { if (this.ws === ws && ws.readyState === WebSocket.CONNECTING) try { ws.close(); } catch { /* egal */ } }, 10_000);
   }
   private async onMessage(raw: string): Promise<void> {
     let m: Record<string, unknown>;
     try { m = JSON.parse(raw); } catch { return; }
     switch (m.t) {
       case "hello": {
-        this.online = true; this.retry = 0;
+        this.online = true; this.retry = 0; this.hb = !!m.hb; this.seq = Number(m.seq) || 0;
         const h = m as unknown as Hello & { chat: { m: Enc; from: string; at: number }[]; peers: (Peer & { name: Enc | null })[] };
         const chat: ChatLine[] = [];
         for (const c of h.chat ?? []) { const d = await this.dec<{ n: string; x: string }>(c.m as unknown as Enc); if (d) chat.push({ from: c.from, at: c.at, name: d.n, text: d.x }); }
@@ -93,8 +147,9 @@ export class RoomClient {
         this.ev.hello({ expires: Number((m as { expires?: number }).expires) || undefined, you: h.you, role: h.role, rules: h.rules, snap: h.snap ? await this.dec(h.snap as Enc) : null, ops: await Promise.all((h.ops as Enc[] ?? []).map((o) => this.dec(o))), chat, peers });
         return;
       }
-      case "op": { const d = await this.dec(m.m as Enc); if (d) this.ev.op(d, String(m.from)); return; }
-      case "ack": this.ev.ack(Number(m.ref)); return;
+      case "op": { const d = await this.dec(m.m as Enc); if (d) this.ev.op(d, String(m.from)); if (m.seq) this.seq = Number(m.seq); return; }
+      case "ack": this.ev.ack(Number(m.ref)); if (m.seq) this.seq = Number(m.seq); return;
+      case "kickOk": this.ev.kicked?.(); return;
       case "peers": this.ev.peers(await this.decPeers(m.peers as (Peer & { name: Enc | null })[])); return;
       case "rules": this.ev.rules(m.rules as Rules); return;
       case "chat": { const d = await this.dec<{ n: string; x: string }>(m.m as Enc); if (d) this.ev.chat({ from: String(m.from), at: Number(m.at), name: d.n, text: d.x }); return; }
@@ -123,8 +178,14 @@ export class RoomClient {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return false;
     this.ws.send(JSON.stringify(m)); return true;
   }
-  async op(data: unknown): Promise<number | null> { const ref = ++this.ref; return this.send({ t: "op", ref, m: await seal(this.key, data) }) ? ref : null; }
-  async snap(data: unknown): Promise<void> { this.send({ t: "snap", m: await seal(this.key, data) }); }
+  async op(data: unknown): Promise<number | null> {
+    const ref = ++this.ref; const m = await seal(this.key, data);
+    if (!this.send({ t: "op", ref, m })) return null;
+    // kommt die Änderung an? langsame Netze brauchen für Großes länger
+    this.probe(6000 + m.ct.length / 20);
+    return ref;
+  }
+  async snap(data: unknown): Promise<void> { const seq = this.seq; this.send({ t: "snap", seq, m: await seal(this.key, data) }); }
   async chat(text: string): Promise<void> { this.send({ t: "chat", m: await seal(this.key, { n: this.myName(), x: text }) }); }
   async rename(): Promise<void> { this.send({ t: "name", m: await seal(this.key, { n: this.myName() }) }); }
   /** false = zu groß oder keine Verbindung */
@@ -137,7 +198,15 @@ export class RoomClient {
   unmuted(): void { this.send({ t: "unmuted" }); }
   async closeRoom(): Promise<void> { this.send({ t: "close", by: await seal(this.key, { n: this.myName() }) }); }
   relink(edit: string, view: string): void { this.send({ t: "relink", edit, view }); }
-  stop(): void { this.stopped = true; const ws = this.ws; this.ws = null; this.online = false; try { ws?.close(); } catch { /* egal */ } }
+  stop(): void {
+    this.stopped = true;
+    clearInterval(this.beat); clearTimeout(this.probeTimer); clearTimeout(this.waitTimer);
+    if (typeof window !== "undefined") {
+      for (const e of ["online", "pageshow", "focus"]) window.removeEventListener(e, this.onWake);
+      document.removeEventListener("visibilitychange", this.onWake);
+    }
+    const ws = this.ws; this.ws = null; this.online = false; try { ws?.close(); } catch { /* egal */ }
+  }
 }
 
 /** neuen Raum anlegen → Zugangs-Codes (der Besitzer-Code bleibt nur auf diesem Gerät) */
