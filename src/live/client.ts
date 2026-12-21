@@ -5,8 +5,8 @@ import { importKey, open, randomCode, seal, sha256hex, type Enc, type RoomLink }
 
 export type Role = "owner" | "edit" | "view";
 export type Choice = "alle" | "bearbeiter" | "aus";
-export interface Rules { editing: boolean; chat: Choice; voice: Choice }
-export const DEFAULT_RULES: Rules = { editing: true, chat: "alle", voice: "alle" };
+export interface Rules { editing: boolean; chat: Choice; voice: Choice; max: number }
+export const DEFAULT_RULES: Rules = { editing: true, chat: "alle", voice: "alle", max: 3 };
 export interface Perm { edit?: boolean; chat?: boolean; voice?: boolean }
 export interface Peer { id: string; role: Role; name: string; perm: Perm | null; muted: boolean }
 export interface ChatLine { from: string; at: number; name: string; text: string }
@@ -19,7 +19,7 @@ export function allowed(role: Role, what: "edit" | "chat" | "voice", r: Rules, p
   return v === "alle" || (v === "bearbeiter" && role === "edit");
 }
 
-export interface Hello { you: string; role: Role; rules: Rules; snap: unknown; ops: unknown[]; chat: ChatLine[]; peers: Peer[] }
+export interface Hello { expires?: number; you: string; role: Role; rules: Rules; snap: unknown; ops: unknown[]; chat: ChatLine[]; peers: Peer[] }
 export interface RoomEvents {
   hello(h: Hello): void;
   op(data: unknown, from: string): void;
@@ -44,6 +44,10 @@ export class RoomClient {
   key!: CryptoKey;
   ws: WebSocket | null = null;
   online = false;
+  /** bei „voll“: so viele Plätze hat der Raum */
+  fullMax = 0;
+  /** bei „gelöscht“: wann und von wem */
+  deleted: Deleted | null = null;
   private stopped = false;
   private retry = 0;
   private ref = 0;
@@ -81,7 +85,7 @@ export class RoomClient {
         const peers = await this.decPeers(h.peers);
         void this.send({ t: "name", m: await seal(this.key, { n: this.myName() }) });
         this.ev.status("online");
-        this.ev.hello({ you: h.you, role: h.role, rules: h.rules, snap: h.snap ? await this.dec(h.snap as Enc) : null, ops: await Promise.all((h.ops as Enc[] ?? []).map((o) => this.dec(o))), chat, peers });
+        this.ev.hello({ expires: Number((m as { expires?: number }).expires) || undefined, you: h.you, role: h.role, rules: h.rules, snap: h.snap ? await this.dec(h.snap as Enc) : null, ops: await Promise.all((h.ops as Enc[] ?? []).map((o) => this.dec(o))), chat, peers });
         return;
       }
       case "op": { const d = await this.dec(m.m as Enc); if (d) this.ev.op(d, String(m.from)); return; }
@@ -95,6 +99,8 @@ export class RoomClient {
       case "muted": this.ev.muted(); return;
       case "denied": if (m.what === "link") { this.stop(); this.ev.end("link"); } else this.ev.denied(String(m.what)); return;
       case "full": case "gone": case "kicked":
+        if (m.t === "full") this.fullMax = Number(m.max) || 0;
+        if (m.t === "gone" && m.deleted) this.deleted = await decDeleted(this.key, m.deleted as RawDeleted);
         this.stop(); this.ev.end(m.t === "kicked" && m.why === "relink" ? "relink" : m.t as "full" | "gone" | "kicked"); return;
     }
   }
@@ -120,7 +126,7 @@ export class RoomClient {
   setPerm(id: string, perm: Perm | null): void { this.send({ t: "perm", who: id, perm }); }
   mute(id: string): void { this.send({ t: "mute", who: id }); }
   unmuted(): void { this.send({ t: "unmuted" }); }
-  closeRoom(): void { this.send({ t: "close" }); }
+  async closeRoom(): Promise<void> { this.send({ t: "close", by: await seal(this.key, { n: this.myName() }) }); }
   relink(edit: string, view: string): void { this.send({ t: "relink", edit, view }); }
   stop(): void { this.stopped = true; const ws = this.ws; this.ws = null; this.online = false; try { ws?.close(); } catch { /* egal */ } }
 }
@@ -136,6 +142,31 @@ export async function createRoom(api: string, snapshot: unknown, rules: Rules, f
   const j = await res.json() as { id?: string };
   if (!j.id) throw new Error("keine Raum-Kennung");
   return { room: j.id, key: keyCode, owner, edit, view };
+}
+/** gelöscht: wann, von wem (Name entschlüsselt), warum */
+export interface Deleted { at: number; by: string; why: "besitzer" | "abgelaufen" }
+type RawDeleted = { at: number; by: Enc | null; why?: string };
+async function decDeleted(key: CryptoKey, d: RawDeleted): Promise<Deleted> {
+  let by = "";
+  if (d.by) { try { by = (await open<{ n: string }>(key, d.by)).n; } catch { /* falscher Schlüssel */ } }
+  return { at: Number(d.at) || Date.now(), by, why: d.why === "abgelaufen" ? "abgelaufen" : "besitzer" };
+}
+export type RoomState = { expires: number; rules?: Rules } | { deleted: Deleted } | "gone";
+/** Wann löscht sich der Raum? (für die Raumliste, ohne den Raum zu betreten) */
+export async function roomInfo(api: string, l: RoomLink, fetchFn: typeof fetch = fetch): Promise<RoomState | null> {
+  try {
+    const r = await fetchFn(`${api}/r/${l.room}/info?t=${encodeURIComponent(l.token)}`, { cache: "no-store" });
+    if (r.status === 404) return "gone";
+    if (r.status === 410) { const j = await r.json() as { deleted: RawDeleted }; return { deleted: await decDeleted(await importKey(l.key), j.deleted) }; }
+    if (!r.ok) return null;
+    const j = await r.json() as { expires?: number; rules?: Rules };
+    return typeof j.expires === "number" ? { expires: j.expires, rules: j.rules } : null;
+  } catch { return null; }
+}
+/** Besitzer: Spielregeln ändern oder Raum löschen, ohne hineinzugehen */
+export async function roomAdmin(api: string, l: RoomLink, body: { action: "rules"; rules: Rules } | { action: "close"; name: string }, fetchFn: typeof fetch = fetch): Promise<boolean> {
+  const payload = body.action === "close" ? { action: "close", by: await seal(await importKey(l.key), { n: body.name }) } : body;
+  try { const r = await fetchFn(`${api}/r/${l.room}/admin?t=${encodeURIComponent(l.token)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }); return r.ok; } catch { return false; }
 }
 export async function newLinkCodes(): Promise<{ edit: string; view: string; editHash: string; viewHash: string }> {
   const edit = randomCode(18), view = randomCode(18);

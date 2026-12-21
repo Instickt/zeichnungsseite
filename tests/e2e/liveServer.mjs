@@ -7,11 +7,18 @@ let ok = 0, bad = 0; const check = (n, v) => { v ? ok++ : bad++; console.log(v ?
 const r = await fetch(`${API}/r`, { method: "POST", headers: { ...O, "Content-Type": "application/json" }, body: JSON.stringify({ owner: await hex("own"), edit: await hex("edi"), view: await hex("vie"), rules: {}, snap: E }) });
 const { id } = await r.json(); check("Raum angelegt " + id, r.status === 201 && id);
 check("fremde Herkunft abgelehnt", (await fetch(`${API}/r`, { method: "POST", headers: { Origin: "https://boese.example" }, body: "{}" })).status === 403);
+function conn2(room, tok) { const ws = new WebSocket(`ws://127.0.0.1:8787/r/${room}/ws?t=${tok}`, { headers: O }); const msgs = []; ws.onmessage = (e) => msgs.push(JSON.parse(e.data)); return { ws, msgs, wait: async (t) => { for (let i = 0; i < 60; i++) { const f = msgs.find((m) => m.t === t); if (f) return f; await new Promise((r) => setTimeout(r, 50)); } return null; } }; }
 function conn(tok, p = "") {
   const ws = new WebSocket(`ws://127.0.0.1:8787/r/${id}/ws?t=${tok}&p=${p}`, { headers: O });
   const msgs = []; ws.onmessage = (e) => msgs.push(JSON.parse(e.data));
   return { ws, msgs, wait: async (t, n = 1) => { for (let i = 0; i < 60; i++) { if (msgs.filter((m) => m.t === t).length >= n) return msgs.filter((m) => m.t === t).at(-1); await new Promise((r) => setTimeout(r, 50)); } return null; }, send: (m) => ws.send(JSON.stringify(m)) };
 }
+const inf = await (await fetch(`${API}/r/${id}/info?t=vie`, { headers: O })).json();
+check("Restzeit abfragbar: rund 30 Tage", Math.abs(inf.expires - Date.now() - 30 * 864e5) < 120000);
+check("Restzeit nur mit gültigem Link", (await fetch(`${API}/r/${id}/info?t=falsch`, { headers: O })).status === 403);
+const adm = (t, body) => fetch(`${API}/r/${id}/admin?t=${t}`, { method: "POST", headers: { ...O, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+check("Einstellungen von außen nur mit Besitzer-Link", (await adm("edi", { action: "rules", rules: { max: 2 } })).status === 403);
+check("Besitzer stellt Personenzahl ein (2–15, Grundeinstellung 3)", (await (await adm("own", { action: "rules", rules: { max: 99 } })).json()).rules.max === 15 && (await (await adm("own", { action: "rules", rules: {} })).json()).rules.max === 3);
 const o = conn("own", "ownerdev"), e = conn("edi", "kollegedev"), v = conn("vie", "kundedev");
 const ho = await o.wait("hello"), he = await e.wait("hello"), hv = await v.wait("hello");
 check("Rollen", ho?.role === "owner" && he?.role === "edit" && hv?.role === "view");
@@ -45,6 +52,15 @@ const h2 = await v2.wait("hello"); check("Neuer sieht gespeicherte Änderungen +
 o.send({ t: "relink", edit: await hex("edi2"), view: await hex("vie2") }); check("Neue Links: alle anderen raus", !!(await e.wait("kicked")) && !!(await v2.wait("kicked")));
 const old = conn("edi"); check("alter Link gilt nicht mehr", (await old.wait("denied"))?.what === "link");
 const e2 = conn("edi2"); check("neuer Link geht", (await e2.wait("hello"))?.role === "edit");
-o.send({ t: "close" }); check("Raum löschen: alle bekommen „gone“", !!(await e2.wait("gone")));
+o.send({ t: "close", by: E }); const gn = await e2.wait("gone"); check("Raum löschen: alle bekommen „gone“ mit Datum und (verschlüsseltem) Namen", !!gn && gn.deleted?.by?.ct === E.ct && gn.deleted.at > 0);
 const after = conn("own"); check("gelöschter Raum ist weg", !!(await after.wait("gone")));
+const gi = await fetch(`${API}/r/${id}/info?t=own`, { headers: O }); check("gelöschter Raum: Hinweis „gelöscht am … von …“ (410)", gi.status === 410 && (await gi.json()).deleted?.why === "besitzer");
+// Raum löschen von außen (ohne hineinzugehen)
+const r2 = await (await fetch(`${API}/r`, { method: "POST", headers: { ...O, "Content-Type": "application/json" }, body: JSON.stringify({ owner: await hex("o2"), edit: await hex("e2"), view: await hex("v2"), rules: { max: 2 }, snap: E }) })).json();
+const a1 = new WebSocket(`ws://127.0.0.1:8787/r/${r2.id}/ws?t=e2`, { headers: O }), a2 = new WebSocket(`ws://127.0.0.1:8787/r/${r2.id}/ws?t=e2`, { headers: O });
+await new Promise((r) => setTimeout(r, 400));
+const a3 = conn2(r2.id, "v2"); check("Personenzahl 2: dritter bekommt „voll (2)“", (await a3.wait("full"))?.max === 2);
+check("Löschen von außen nur Besitzer", (await fetch(`${API}/r/${r2.id}/admin?t=e2`, { method: "POST", headers: { ...O, "Content-Type": "application/json" }, body: JSON.stringify({ action: "close" }) })).status === 403);
+check("Besitzer löscht von außen", (await fetch(`${API}/r/${r2.id}/admin?t=o2`, { method: "POST", headers: { ...O, "Content-Type": "application/json" }, body: JSON.stringify({ action: "close", by: E }) })).ok);
+check("… danach: gelöscht (410)", (await fetch(`${API}/r/${r2.id}/info?t=e2`, { headers: O })).status === 410);
 console.log(`${ok} OK, ${bad} FAIL`); process.exit(bad ? 1 : 0);

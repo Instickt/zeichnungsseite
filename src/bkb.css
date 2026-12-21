@@ -884,3 +884,39 @@ html.m .live-pctl label { min-height: 44px; }
 html.m .live-pbtns button { min-height: 44px; }
 .live-vote[hidden] { display: none; }
 html.m .live-vote { top: auto; bottom: calc(var(--m-dock-h, 112px) + 10px); }
+/* Meine Räume (Liste links / Übersicht am Handy) */
+.live-rooms { gap: 0.45rem; }
+.live-rooms .live-room { display: flex; flex-direction: column; align-items: stretch; gap: 0.25rem; padding: 0.45rem 0.55rem; border-radius: 8px; border: 1px solid #2c6a43; background: rgba(46,158,87,0.08); }
+.live-room-head { display: flex; flex-direction: column; }
+.live-room-head small { color: #9fb0c0; font-size: 0.72rem; }
+.live-room-when { margin: 0; font-size: 0.76rem; color: #9fb0c0; }
+.live-room-btns { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.live-room-btns button { min-height: 30px; padding: 0 0.6rem; font-size: 0.8rem; }
+.live-room.warn { border: 2px solid #e5484d; background: rgba(229,72,77,0.14); animation: live-warn 2.4s ease-in-out infinite; }
+.live-room.warn .live-room-when { color: #ffb3b3; font-weight: 700; }
+@keyframes live-warn { 50% { box-shadow: 0 0 0 3px rgba(229,72,77,0.25); } }
+.live-room.gone { border-color: #555; background: rgba(120,120,120,0.1); opacity: 0.9; }
+.live-people-panel.rooms header { color: #8fe0a5; }
+html.m .live-room-btns button { min-height: 44px; flex: 1 1 auto; }
+/* Knopf „Räume“ oben in der Menüleiste – grün = online */
+body.bkb .bkb-titlebar .live-rooms-btn, .live-rooms-btn { display: inline-flex; align-items: center; gap: 0.35rem; height: 30px; padding: 0 0.7rem; margin: 0 0.4rem; border-radius: 999px; border: 1px solid #43c46a; background: linear-gradient(180deg, #24603c, #1d4f31); color: #e6fbe9; font-weight: 600; cursor: pointer; white-space: nowrap; position: relative; }
+body.bkb .bkb-titlebar .live-rooms-btn:hover, .live-rooms-btn:hover { background: linear-gradient(180deg, #2b7247, #225c39); }
+.live-rooms-btn[hidden] { display: none; }
+.live-rooms-btn .live-rooms-n:not(:empty) { min-width: 18px; height: 18px; border-radius: 9px; background: #e6fbe9; color: #1d4f31; font-size: 0.7rem; display: inline-grid; place-items: center; padding: 0 4px; }
+.live-rooms-btn.warn::after, .live-m-people.warn::after { content: ""; position: absolute; top: -2px; right: -2px; width: 10px; height: 10px; border-radius: 50%; background: #e5484d; box-shadow: 0 0 0 2px #1a1d21; }
+html.m .live-rooms-btn { display: none; }
+/* Raumliste: grünlich hinterlegt = online */
+.live-people-panel.rooms { background: linear-gradient(180deg, rgba(46,158,87,0.20), rgba(46,158,87,0.10)); border-bottom-color: #43c46a; }
+.live-rooms .live-room { background: rgba(46,158,87,0.16); border-color: #3a8f5a; }
+#live-rooms-dlg { min-width: min(520px, calc(100vw - 24px)); }
+.live-rooms .live-room { position: relative; }
+.live-room-more { position: absolute; top: 4px; right: 4px; width: 32px; height: 28px; border-radius: 6px; border: 1px solid #3a8f5a; background: #1d3a29; color: #e6fbe9; font-weight: 700; cursor: pointer; line-height: 1; }
+.live-room-menu { position: absolute; top: 34px; right: 4px; z-index: 20; display: flex; flex-direction: column; min-width: 180px; padding: 0.3rem; border-radius: 8px; background: #1f242c; border: 1px solid #43c46a; box-shadow: 0 10px 28px rgba(0,0,0,0.5); }
+.live-room-menu button { text-align: left; min-height: 36px; padding: 0 0.7rem; border: 0; background: none; color: #e8edf3; border-radius: 6px; cursor: pointer; }
+.live-room-menu button:hover { background: #2a313a; }
+.live-room-menu button.danger { color: #ff9b9b; }
+.live-room-head { padding-right: 36px; }
+html.m .live-room-more { width: 44px; height: 40px; }
+html.m .live-room-menu button { min-height: 48px; }
+.live-rooms .live-room.warn { border: 2px solid #e5484d; background: rgba(229,72,77,0.16); }
+body.bkb .bkb-titlebar button.live-rooms-btn { width: auto; min-width: 0; height: 30px; border-radius: 999px; padding: 0 0.75rem; flex: 0 0 auto; }

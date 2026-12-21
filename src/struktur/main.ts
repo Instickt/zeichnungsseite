@@ -218,7 +218,8 @@ function renderOutline(): void {
   const scroll = box.scrollTop;
   box.replaceChildren();
   // im Live-Raum: Teilnehmer oben links (am Handy über das Personen-Symbol oben)
-  if (livePeople?.childElementCount && !document.documentElement.classList.contains("m")) box.append(livePeople);
+  // nicht im Raum: „Meine Räume“ (auch am Handy in der Übersicht); im Raum am Handy über das Personen-Symbol oben
+  if (livePeople?.childElementCount && !(live.session && document.documentElement.classList.contains("m"))) box.append(livePeople);
   const head = h("div", { class: "mb-head" }, h("span", { class: "mb-title", text: "Gliederung" }));
   box.append(head);
   const nums = numbering(doc.root);
@@ -898,6 +899,26 @@ const live = setupLive({
     },
   },
   peopleChanged: () => renderOutline(),
+  mergeOwn: (entries, title) => {
+    const room = buildDoc(entries, doc.view);
+    if (!room) return;
+    const before = snapshot();
+    const r = mergeDocs(doc, room);
+    if (!r.added && !r.notes) { toast(`Nichts Neues – alles aus „${title}“ steht schon in deiner Mindmap.`); return; }
+    doc = r.doc; readOnly = true; document.body.classList.add("share-previewing", "live-readonly");
+    render(false); fit(false);
+    const bar = h("div", { class: "share-preview", id: "live-take-bar", role: "alert" });
+    const done = (take: boolean) => {
+      bar.remove(); readOnly = false; document.body.classList.remove("share-previewing", "live-readonly");
+      if (take) { undoStack.push(before); redoStack.length = 0; autosave(); toast(`Übernommen: ${r.added} ${r.added === 1 ? "neuer Ast" : "neue Äste"} aus „${title}“. Rückgängig geht mit Strg+Z.`); }
+      else { doc = parse(before); toast("Abgebrochen – deine Mindmap ist wie vorher."); }
+      render(false);
+    };
+    const ok = h("button", { type: "button", class: "primary", id: "live-take-ok", text: "Übernehmen" }), no = h("button", { type: "button", id: "live-take-no", text: "Abbrechen" });
+    ok.addEventListener("click", () => done(true)); no.addEventListener("click", () => done(false));
+    const t = h("span", {}); t.innerHTML = `Aus dem Raum „${title.replace(/[<>&]/g, "")}“ kämen <b>${r.added} ${r.added === 1 ? "neuer Ast" : "neue Äste"} (gelb)</b> in deine Mindmap.`;
+    bar.append(t, ok, no); document.body.append(bar);
+  },
   saveCopy: (entries) => {
     const d = buildDoc(entries, doc.view);
     if (!d) return;

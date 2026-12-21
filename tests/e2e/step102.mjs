@@ -38,7 +38,7 @@ await A.page.evaluate(() => document.querySelector("#sm-new-dialog")?.close());
 await A.page.evaluate((j) => window.__sm.load(j), EXAMPLE);
 r.check("Knopf „Gemeinsam“ sichtbar", await A.page.isVisible("#sm-live"));
 await A.page.click("#sm-live");
-r.check("Fenster erklärt Verschlüsselung und 90 Tage", /verschlüsselt.*90 Tage/s.test(await A.page.textContent("#live-privacy")));
+r.check("Fenster erklärt Verschlüsselung und 30 Tage", /verschlüsselt.*30 Tage/s.test(await A.page.textContent("#live-privacy")));
 await shot(A.page, "live-1-raum-anlegen.png");
 await A.page.click("#live-create");
 await A.page.waitForSelector("#live-link-edit");
@@ -233,7 +233,7 @@ r.check("Raum gelöscht: Leiste weg beim Besitzer", await until(() => A.page.isH
 r.check("anderer wird informiert", await until(() => B2.page.isHidden("#live-bar")));
 const E = await person(DESK, "Später", editLink);
 await E.page.waitForSelector("#live-join[open]"); await E.page.click("#live-join-go");
-r.check("gelöschter Raum: „gibt es nicht mehr“", await until(async () => /nicht mehr/.test((await E.page.textContent("#toast")) ?? "")));
+r.check("gelöschter Raum: „von Marcel gelöscht“", await until(async () => /von Marcel gelöscht/.test((await E.page.textContent("#toast")) ?? "")));
 
 r.check("keine Fehler", errors.length === 0, errors.join(" | "));
 await browser.close();

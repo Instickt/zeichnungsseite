@@ -8,4 +8,6 @@ export const LIVE: { name: string; api: string } = {
   api: (import.meta.env.VITE_LIVE_URL as string | undefined) ?? "",
 };
 export const liveOn = (): boolean => !!LIVE.api;
-export const MAX_PEOPLE = 3;
+/** Personen gleichzeitig: Grundeinstellung und höchstens möglich (wie auf dem Server) */
+export const DEFAULT_PEOPLE = 3;
+export const MAX_PEOPLE = 15;

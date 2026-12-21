@@ -9,15 +9,18 @@
  * Wege:
  *   POST /r            → neuen Raum anlegen  { owner, edit, view (SHA-256 der Zugangs-Codes), rules, snap }
  *   GET  /r/<id>/ws?t=  → WebSocket in den Raum (t = Zugangs-Code aus dem Link)
- * Ein Raum, den 90 Tage niemand geöffnet hat, löscht sich selbst.
+ * Ein Raum, den 30 Tage niemand betreten hat, löscht sich selbst.
+ *   GET  /r/<id>/info?t= → { expires } (wann er sich löscht – für die Raumliste); gelöscht: 410 { deleted }
+ *   POST /r/<id>/admin?t=<Besitzer> → { action: "rules" | "close" } ohne den Raum zu betreten
  */
 
 const ORIGINS = ["https://instickt.github.io"];
-const MAX_PEOPLE = 3;
+const MAX_PEOPLE = 15;          // höchstens – der Besitzer stellt 2 bis 15 ein, Grundeinstellung 3
+const DEFAULT_PEOPLE = 3;
 const MAX_MSG = 400000;          // ein verschlüsselter Stand darf höchstens so lang sein
 const MAX_OPS = 400;             // danach muss ein Teilnehmer einen neuen Gesamtstand schicken
 const MAX_CHAT = 200;            // so viele Chat-Nachrichten bleiben im Raum
-const KEEP_MS = 90 * 24 * 3600 * 1000;
+const KEEP_MS = 30 * 24 * 3600 * 1000;   // 30 Tage ohne Besuch → Raum wird gelöscht
 const ID_RE = /^[A-Za-z0-9]{10,24}$/;
 const HASH_RE = /^[a-f0-9]{64}$/;
 const ENC_RE = /^[A-Za-z0-9_-]+$/;
@@ -44,6 +47,7 @@ export function cleanRules(r) {
     editing: r.editing !== false,
     chat: CHOICES.includes(r.chat) ? r.chat : "alle",
     voice: CHOICES.includes(r.voice) ? r.voice : "alle",
+    max: Number.isInteger(r.max) ? Math.min(MAX_PEOPLE, Math.max(2, r.max)) : DEFAULT_PEOPLE,
   };
 }
 /** darf diese Rolle das nach den Spielregeln? `perm` = vom Besitzer für diese Person einzeln gesetzt (true/false) */
@@ -66,6 +70,8 @@ export class LiveRoom {
   async fetch(request) {
     const url = new URL(request.url);
     if (url.pathname === "/init") return this.init(await request.json());
+    if (url.pathname.endsWith("/info")) return this.info(url);
+    if (url.pathname.endsWith("/admin")) return this.admin(url, await request.text());
     return this.join(request, url);
   }
 
@@ -77,6 +83,33 @@ export class LiveRoom {
     return json({ ok: true }, 201, {});
   }
 
+  async info(url) {
+    const meta = await this.ctx.storage.get("meta");
+    if (!meta) {
+      const deleted = await this.ctx.storage.get("deleted");
+      return deleted ? json({ deleted }, 410, {}) : json({ error: "gone" }, 404, {});
+    }
+    const h = await sha256(url.searchParams.get("t") || "");
+    if (h !== meta.owner && h !== meta.edit && h !== meta.view) return json({ error: "link" }, 403, {});
+    const used = (await this.ctx.storage.get("used")) || meta.created;
+    return json({ expires: used + KEEP_MS, people: this.peers().length, ...(h === meta.owner ? { rules: meta.rules } : {}) }, 200, {});
+  }
+  /** Besitzer verwaltet den Raum, ohne hineinzugehen: Spielregeln ändern oder Raum löschen */
+  async admin(url, body) {
+    const meta = await this.ctx.storage.get("meta");
+    if (!meta) return json({ error: "gone" }, 404, {});
+    if (await sha256(url.searchParams.get("t") || "") !== meta.owner) return json({ error: "nur Besitzer" }, 403, {});
+    let d; try { d = JSON.parse(body); } catch { return json({ error: "kein JSON" }, 400, {}); }
+    if (d.action === "rules") {
+      meta.rules = cleanRules(d.rules);
+      await this.ctx.storage.put("meta", meta);
+      this.broadcast({ t: "rules", rules: meta.rules });
+      return json({ ok: true, rules: meta.rules }, 200, {});
+    }
+    if (d.action === "close") { await this.wipe(encOk(d.by) ? d.by : null); return json({ ok: true }, 200, {}); }
+    return json({ error: "action" }, 400, {});
+  }
+
   async join(request, url) {
     if (request.headers.get("Upgrade") !== "websocket") return json({ error: "WebSocket erwartet" }, 426, {});
     const meta = await this.ctx.storage.get("meta");
@@ -84,18 +117,19 @@ export class LiveRoom {
     const [client, server] = Object.values(pair);
     this.ctx.acceptWebSocket(server);
     const bye = (msg) => { server.send(JSON.stringify(msg)); server.close(4000, msg.t); return new Response(null, { status: 101, webSocket: client }); };
-    if (!meta) return bye({ t: "gone" });
+    if (!meta) return bye({ t: "gone", deleted: (await this.ctx.storage.get("deleted")) || null });
     const h = await sha256(url.searchParams.get("t") || "");
     const role = h === meta.owner ? "owner" : h === meta.edit ? "edit" : h === meta.view ? "view" : null;
     if (!role) return bye({ t: "denied", what: "link" });
     const pid = (url.searchParams.get("p") || "").slice(0, 24);
     if (role !== "owner" && pid && meta.banned?.[pid]) return bye({ t: "kicked" });
     const others = this.ctx.getWebSockets().filter((w) => w !== server && w.deserializeAttachment());
-    if (others.length >= MAX_PEOPLE) return bye({ t: "full", max: MAX_PEOPLE });
+    const max = meta.rules.max || DEFAULT_PEOPLE;
+    if (others.length >= max) return bye({ t: "full", max });
     const me = { id: newId(8), role, name: null, pid, perm: (pid && meta.perms?.[pid]) || null, muted: false };
     server.serializeAttachment(me);
     const [snap, ops, chat] = await Promise.all(["snap", "ops", "chat"].map((k) => this.ctx.storage.get(k)));
-    server.send(JSON.stringify({ t: "hello", you: me.id, role, rules: meta.rules, max: MAX_PEOPLE, snap, ops, chat, peers: this.peers() }));
+    server.send(JSON.stringify({ t: "hello", expires: Date.now() + KEEP_MS, you: me.id, role, rules: meta.rules, max, snap, ops, chat, peers: this.peers() }));
     this.broadcast({ t: "peers", peers: this.peers() }, server);
     await this.touch();
     return new Response(null, { status: 101, webSocket: client });
@@ -216,7 +250,7 @@ export class LiveRoom {
         return;
       case "close":
         if (me.role !== "owner") return no("close");
-        await this.wipe();
+        await this.wipe(encOk(m.by) ? m.by : null);
         return;
     }
   }
@@ -228,14 +262,20 @@ export class LiveRoom {
   async webSocketError(ws) { await this.webSocketClose(ws); }
 
   async alarm() {
+    // Hinweis „gelöscht“ nach 30 Tagen ebenfalls entfernen
+    if (!(await this.ctx.storage.get("meta"))) { await this.ctx.storage.deleteAll(); return; }
     const used = (await this.ctx.storage.get("used")) || 0;
-    if (Date.now() - used >= KEEP_MS - 60000) await this.wipe();
+    if (Date.now() - used >= KEEP_MS - 60000) await this.wipe(null, "abgelaufen");
     else await this.ctx.storage.setAlarm(used + KEEP_MS);
   }
-  async wipe() {
-    for (const w of this.ctx.getWebSockets()) { try { w.send(JSON.stringify({ t: "gone" })); w.close(4000, "gone"); } catch { /* weg */ } }
+  /** Raum löschen. Übrig bleibt nur ein kleiner Hinweis (wann, verschlüsselter Name des Besitzers), 30 Tage lang */
+  async wipe(by = null, why = "besitzer") {
+    const deleted = { at: Date.now(), by, why };
+    for (const w of this.ctx.getWebSockets()) { try { w.send(JSON.stringify({ t: "gone", deleted })); w.close(4000, "gone"); } catch { /* weg */ } }
     await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
+    await this.ctx.storage.put("deleted", deleted);
+    await this.ctx.storage.setAlarm(Date.now() + KEEP_MS);
   }
 }
 
@@ -256,6 +296,21 @@ export default {
       const r = await stub.fetch("https://room/init", { method: "POST", body: JSON.stringify({ owner: d.owner, edit: d.edit, view: d.view, rules: d.rules, snap: d.snap }) });
       if (!r.ok) return json({ error: "Raum nicht angelegt" }, 500, h);
       return json({ id }, 201, h);
+    }
+    const inf = /^\/r\/([A-Za-z0-9]+)\/info$/.exec(url.pathname);
+    if (inf && request.method === "GET") {
+      if (!ID_RE.test(inf[1])) return json({ error: "gone" }, 404, h);
+      const r = await env.ROOMS.get(env.ROOMS.idFromName(inf[1])).fetch(`https://room/info?t=${encodeURIComponent(url.searchParams.get("t") || "")}`);
+      return new Response(r.body, { status: r.status, headers: { ...h, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+    }
+    const adm = /^\/r\/([A-Za-z0-9]+)\/admin$/.exec(url.pathname);
+    if (adm && request.method === "POST") {
+      if (!originOk(origin)) return json({ error: "Herkunft" }, 403, h);
+      if (!ID_RE.test(adm[1])) return json({ error: "gone" }, 404, h);
+      const body = await request.text();
+      if (body.length > 5000) return json({ error: "zu gross" }, 413, h);
+      const r = await env.ROOMS.get(env.ROOMS.idFromName(adm[1])).fetch(`https://room/admin?t=${encodeURIComponent(url.searchParams.get("t") || "")}`, { method: "POST", body });
+      return new Response(r.body, { status: r.status, headers: { ...h, "Content-Type": "application/json; charset=utf-8" } });
     }
     const m = /^\/r\/([A-Za-z0-9]+)\/ws$/.exec(url.pathname);
     if (m && request.method === "GET") {
