@@ -218,7 +218,14 @@ npx wrangler secret put TURN_KEY_TOKEN   # „API Token“ des TURN-Schlüssels
 ```
 
 Ohne TURN-Schlüssel nutzt die Seite nur STUN; dann klappt Ton/Bild zwischen manchen Netzen nicht (Chat geht trotzdem).
-Der Server gibt unter `/ice` nur kurzlebige TURN-Zugangsdaten aus (24 Stunden).
+TURN-Zugänge gibt es nur für eingelassene Teilnehmer über die Raumverbindung (3 Stunden gültig, alle 2 Stunden erneuert);
+das offene `/ice` liefert nur STUN.
+
+**Kostensicherung:** TURN wird nur ausgegeben, solange der Monatsverbrauch (laut Cloudflare-Analytics, hinein + hinaus)
+unter `TURN_LIMIT_GB` liegt (Standard 700 GB, höchstens 950; der Freibetrag sind 1.000 GB für TURN und SFU zusammen).
+Dafür braucht der Worker zwei weitere Secrets: `CF_ACCOUNT_ID` (Konto-ID) und `CF_ANALYTICS_TOKEN` (API-Token mit
+„Account Analytics: Read“). Fehlen sie oder antwortet die Abfrage nicht, gibt es **kein** TURN (im Zweifel aus).
+Im neuen Monat geht es von selbst wieder an. Die Betreiber-Übersicht zeigt „Umweg an: … von … GB“ bzw. „Umweg aus: Grund“.
 Haben alle den Raum verlassen, schließt er sich nach 2 Minuten von selbst (`LEER_MS`, lokal zum Testen z. B. `LEER_MS=3000` in `.dev.vars`).
 Geht nur die Leitung, bleiben die anderen im Raum; „Für alle beenden“ schließt ihn sofort.
 Während einer Besprechung öffnen sich andere Bereiche in einem neuen Tab (`src/besprechung/aktiv.ts`); dort zeigt „Besprechung läuft“ den Weg zurück.

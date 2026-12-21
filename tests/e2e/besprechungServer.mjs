@@ -35,6 +35,13 @@ r.check("Einladungs-Info", info.title === "Testrunde" && info.max === 3, JSON.st
 const leit = person(room, { name: "Leitung", dev: "dev-leitung-1", leit: leitCode });
 const w = await leit.wait("welcome");
 r.check("Leitung kommt direkt herein", w?.role === "leitung");
+r.check("Wege kommen mit dem Einlass (ohne Freigabe nur STUN)", Array.isArray(w?.ice) && w.ice.length > 0 && !JSON.stringify(w.ice).includes("turn:"));
+const openIce = await (await fetch(`${API}/ice`, { headers: { Origin: ORIGIN } })).json();
+r.check("Offenes /ice gibt keine TURN-Zugänge heraus", !JSON.stringify(openIce).includes("turn:"));
+leit.send({ t: "ice" });
+r.check("Erneuern über die Raumverbindung", !!(await leit.wait("ice")));
+leit.fresh("ice"); leit.send({ t: "ice" });
+r.check("…höchstens alle 20 Minuten", !(await leit.wait("ice", 800)));
 
 const anna = person(room, { name: "Anna", dev: "dev-anna-0001" });
 r.check("Teilnehmerin landet im Warteraum", !!(await anna.wait("wait")));

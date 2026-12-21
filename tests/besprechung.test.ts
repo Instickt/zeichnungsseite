@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseHash, restZeit, roomLink, opLink, dauerText, grundText } from "../src/besprechung/api";
 // @ts-expect-error – reines JavaScript für Cloudflare
-import { cleanRules, cleanMax, startRechte, sperrEnde, sperreAktiv, DAUER, iceServers, resetIceCache } from "../server/besprechung/worker.js";
+import { cleanRules, cleanMax, startRechte, sperrEnde, sperreAktiv, DAUER, iceServers, TURN_CONF, turnUsage, monthStart, limitGb } from "../server/besprechung/worker.js";
 
 describe("Besprechung – Adresse", () => {
   it("liest Raum, Leitungs-Code und Betreiber-Code", () => {
@@ -54,28 +54,55 @@ describe("Besprechung – Server-Regeln", () => {
 
 describe("Wege zwischen den Geräten (TURN)", () => {
   it("ohne TURN-Schlüssel nur STUN", async () => {
-    resetIceCache();
     const list = await iceServers({}, () => { throw new Error("darf nicht gerufen werden"); });
     expect(JSON.stringify(list)).toContain("stun:stun.cloudflare.com:3478");
     expect(JSON.stringify(list)).not.toContain("turn:");
   });
-  it("mit Schlüssel: kurzlebige TURN-Zugänge, Port 53 fällt weg, Fehler fällt auf STUN zurück", async () => {
-    resetIceCache();
-    let called = "";
+  it("mit Schlüssel: kurzlebige Zugänge je Raum, Port 53 fällt weg, Fehler fällt auf STUN zurück", async () => {
+    let called = ""; let body = "";
     const fake = (async (url: string, init: RequestInit) => {
-      called = `${url} ${(init.headers as Record<string, string>).Authorization}`;
+      called = `${url} ${(init.headers as Record<string, string>).Authorization}`; body = String(init.body);
       return new Response(JSON.stringify({ iceServers: [
         { urls: ["stun:stun.cloudflare.com:3478", "stun:stun.cloudflare.com:53"] },
         { urls: ["turn:turn.cloudflare.com:3478?transport=udp", "turn:turn.cloudflare.com:53?transport=udp", "turns:turn.cloudflare.com:443?transport=tcp"], username: "u", credential: "c" },
       ] }), { status: 201 });
     }) as unknown as typeof fetch;
-    const list = await iceServers({ TURN_KEY_ID: "kid", TURN_KEY_TOKEN: "tok" }, fake);
+    const list = await iceServers({ TURN_KEY_ID: "kid", TURN_KEY_TOKEN: "tok" }, fake, "AbCdEf123456");
     expect(called).toBe("https://rtc.live.cloudflare.com/v1/turn/keys/kid/credentials/generate-ice-servers Bearer tok");
+    expect(JSON.parse(body)).toEqual({ ttl: TURN_CONF["ttl"], customIdentifier: "raum-AbCdEf123456" });
+    expect(TURN_CONF.ttl).toBeLessThanOrEqual(4 * 3600);
     const urls = list.flatMap((x: { urls: string[] }) => x.urls);
     expect(urls).toContain("turns:turn.cloudflare.com:443?transport=tcp");
     expect(urls.some((u: string) => u.includes(":53"))).toBe(false);
-    resetIceCache();
     const bad = await iceServers({ TURN_KEY_ID: "kid", TURN_KEY_TOKEN: "tok" }, (async () => new Response("x", { status: 401 })) as unknown as typeof fetch);
     expect(JSON.stringify(bad)).not.toContain("turn:");
+  });
+});
+
+describe("Kostensicherung TURN", () => {
+  const env = { TURN_KEY_ID: "kid", TURN_KEY_TOKEN: "tok", CF_ACCOUNT_ID: "acc", CF_ANALYTICS_TOKEN: "ana" };
+  const answer = (groups: unknown, status = 200) => (async () => new Response(JSON.stringify({ data: { viewer: { accounts: [{ callsTurnUsageAdaptiveGroups: groups }] } } }), { status })) as unknown as typeof fetch;
+  const now = Date.UTC(2026, 11, 21, 12);
+  it("Monatsanfang in UTC", () => { expect(monthStart(now)).toBe("2026-12-01"); expect(monthStart(Date.UTC(2027, 0, 1, 0, 5))).toBe("2027-01-01"); });
+  it("ohne Analytics-Zugang: im Zweifel aus", async () => {
+    expect((await turnUsage({ TURN_KEY_ID: "kid", TURN_KEY_TOKEN: "tok" }, answer([]), now)).ok).toBe(false);
+    expect((await turnUsage({}, answer([]), now)).ok).toBe(false);
+  });
+  it("unter der Grenze an, darüber aus (hinein + hinaus gezählt)", async () => {
+    let sent = "";
+    const f = (async (_u: string, init: RequestInit) => { sent = String(init.body); return answer([{ sum: { egressBytes: 300e9, ingressBytes: 100e9 } }, { sum: { egressBytes: 50e9, ingressBytes: 0 } }])("", {}); }) as unknown as typeof fetch;
+    const u = await turnUsage(env, f, now);
+    expect(u).toMatchObject({ ok: true, usedGb: 450, limitGb: TURN_CONF.limitGb });
+    expect(JSON.parse(sent).variables).toEqual({ a: "acc", from: "2026-12-01", to: "2026-12-21" });
+    const over = await turnUsage(env, answer([{ sum: { egressBytes: 500e9, ingressBytes: 250e9 } }]), now);
+    expect(over.ok).toBe(false);
+    expect((await turnUsage({ ...env, TURN_LIMIT_GB: "100" }, answer([{ sum: { egressBytes: 150e9, ingressBytes: 0 } }]), now)).ok).toBe(false);
+    expect(limitGb({ TURN_LIMIT_GB: "5000" })).toBe(TURN_CONF.limitGb); // nie über den Freibetrag hinaus einstellbar
+  });
+  it("Fehler der Schnittstelle: aus", async () => {
+    expect((await turnUsage(env, answer(null), now)).ok).toBe(false);
+    expect((await turnUsage(env, answer([], 403), now)).ok).toBe(false);
+    expect((await turnUsage(env, (async () => new Response(JSON.stringify({ errors: [{ message: "not authorized" }], data: null }))) as unknown as typeof fetch, now)).reason).toContain("not authorized");
+    expect((await turnUsage(env, (async () => { throw new Error("netz"); }) as unknown as typeof fetch, now)).ok).toBe(false);
   });
 });
