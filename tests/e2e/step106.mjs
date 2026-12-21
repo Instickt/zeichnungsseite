@@ -16,7 +16,7 @@ await page.goto(PAGE); await page.waitForFunction(() => window.__sm);
 await page.waitForSelector("#sm-new-dialog[open]");
 
 const box = async (sel) => page.$eval(sel, (el) => { const b = el.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height }; });
-const transform = (sel) => page.$eval(sel, (el) => el.style.transform || "");
+const transform = (sel) => page.$eval(sel, (el) => el.style.translate || "");
 
 // ---------- Maus: an der Kopfzeile ziehen ----------
 const before = await box("#sm-new-dialog");
@@ -28,11 +28,11 @@ await page.mouse.up();
 const after = await box("#sm-new-dialog");
 r.check("Pop-up folgt der Maus (nach rechts)", Math.abs((after.x - before.x) - 180) < 12, `dx=${(after.x - before.x).toFixed(0)}`);
 r.check("Pop-up folgt der Maus (nach unten)", Math.abs((after.y - before.y) - 110) < 12, `dy=${(after.y - before.y).toFixed(0)}`);
-r.check("Versatz wird als transform gesetzt", /translate/.test(await transform("#sm-new-dialog")));
+r.check("Versatz ist gesetzt", /px/.test(await transform("#sm-new-dialog")));
 if (SHOT) await page.screenshot({ path: `${SHOT}/popups-verschieben.png` });
 
 // ---------- Knopf ziehen verschiebt NICHT (Bedienen bleibt heil) ----------
-await page.evaluate(() => { const d = document.getElementById("sm-new-dialog"); d.style.transform = ""; });
+await page.evaluate(() => { const d = document.getElementById("sm-new-dialog"); d.style.translate = ""; });
 const b2 = await box("#sm-new-dialog");
 const btn = await page.$eval("#sm-new-cancel", (el) => { const b = el.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; });
 await page.mouse.move(btn.x, btn.y); await page.mouse.down(); await page.mouse.move(btn.x + 120, btn.y + 80, { steps: 6 }); await page.mouse.up();
@@ -40,7 +40,7 @@ const b3 = await box("#sm-new-dialog");
 r.check("Ziehen an einem Knopf verschiebt das Fenster NICHT", Math.abs(b3.x - b2.x) < 6 && Math.abs(b3.y - b2.y) < 6);
 
 // ---------- Finger (Touch) verschiebt genauso ----------
-await page.evaluate(() => { const d = document.getElementById("sm-new-dialog"); d.style.transform = ""; });
+await page.evaluate(() => { const d = document.getElementById("sm-new-dialog"); d.style.translate = ""; });
 const t0 = await box("#sm-new-dialog");
 const moved = await page.evaluate(() => {
   const d = document.getElementById("sm-new-dialog");
@@ -48,10 +48,10 @@ const moved = await page.evaluate(() => {
   const x = h.x + h.width / 2, y = h.y + h.height / 2;
   const ev = (type, cx, cy) => d.dispatchEvent(new PointerEvent(type, { pointerId: 7, pointerType: "touch", clientX: cx, clientY: cy, bubbles: true, cancelable: true, button: 0 }));
   ev("pointerdown", x, y); ev("pointermove", x + 90, y + 60); ev("pointerup", x + 90, y + 60);
-  return d.style.transform;
+  return d.style.translate;
 });
 const t1 = await box("#sm-new-dialog");
-r.check("Finger verschiebt das Fenster", /translate/.test(moved) && Math.abs((t1.x - t0.x) - 90) < 14, `dx=${(t1.x - t0.x).toFixed(0)}`);
+r.check("Finger verschiebt das Fenster", /px/.test(moved) && Math.abs((t1.x - t0.x) - 90) < 14, `dx=${(t1.x - t0.x).toFixed(0)}`);
 
 // ---------- Beim Wiederöffnen steht das Fenster wieder mittig ----------
 await page.evaluate(() => { const d = document.getElementById("sm-new-dialog"); d.close(); d.showModal(); });

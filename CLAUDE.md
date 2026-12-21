@@ -46,3 +46,9 @@
 - Alles, was die Form des 3D-Teils verändert (Höhe/Extrudieren, Radius, Fase, Bohrung, Tasche, Nut, Schale, Muster …),
   zeigt beim Eintippen sofort eine Vorschau am Teil. Übernommen wird erst beim Bestätigen (Enter / Knopf).
 - Neue Befehle bekommen die Vorschau immer gleich mit – ohne Nachfrage.
+
+## Pop-ups verschiebbar (Wunsch des Betreibers, 21.12.2026 – immer einhalten)
+
+- Jedes Pop-up lässt sich mit Maus und Finger zur Seite schieben (`src/dragPopups.ts`). Neue Fenster bekommen das automatisch,
+  wenn sie ein `<dialog>` sind, `role="dialog"` haben oder `data-drag-popup` tragen. Neue Seiten binden `dragPopups` ein.
+- Prüfen mit `tests/e2e/step107.mjs` (echte Finger-Gesten, nicht nachgemachte Ereignisse).
