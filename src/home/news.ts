@@ -17,6 +17,16 @@ export const NEWS: NewsItem[] = [
   {
     date: "2026-12-21",
     area: "Alle Bereiche",
+    title: "Pop-up-Fenster verschieben",
+    text: "Jedes Pop-up-Fenster lässt sich jetzt ein Stück zur Seite schieben, falls es gerade etwas verdeckt – mit der Maus oder am Handy mit dem Finger. Du ziehst es einfach an der Kopfzeile oder am Rand; Felder, Knöpfe und Listen im Fenster bleiben ganz normal bedienbar. Das gilt überall und für alle Fenster.",
+    image: "./news/popups-verschieben.webp",
+    imageAlt: "Das Pop-up-Fenster „Womit möchtest du starten?“ ist mit dem Mauszeiger nach rechts zur Seite geschoben, sodass der Bereich dahinter frei wird",
+    href: "./struktur.html",
+    linkText: "Ausprobieren",
+  },
+  {
+    date: "2026-12-21",
+    area: "Alle Bereiche",
     title: "Teilen mit kurzem Link und Vorschau",
     text: "„Teilen“ macht jetzt in jedem Bereich einen kurzen Link, der sich in WhatsApp und Mail ganz normal antippen lässt. Der Stand wird vorher auf deinem Gerät verschlüsselt. Wer den Link öffnet, sieht zuerst eine Vorschau und entscheidet dann: „Übernehmen“ oder „Abbrechen“ – was dazukommt, ist gelb markiert, und beim Abbrechen bleibt alles wie gehabt.",
     image: "./news/teilen-vorschau.webp",

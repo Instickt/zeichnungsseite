@@ -1,3 +1,4 @@
+import "../dragPopups";
 import "../style.css";
 import "../bkb.css";
 import "../plan/plan.css";

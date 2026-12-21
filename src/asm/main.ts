@@ -1,3 +1,4 @@
+import "../dragPopups";
 /**
  * Bereich „Baugruppen“ – Einstieg.
  * STEP-Teile laden (nur lokal), mit Abhängigkeiten ausrichten, bewegen, Normteile einsetzen,
