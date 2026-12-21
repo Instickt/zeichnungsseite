@@ -406,8 +406,6 @@ function appShell(): void {
   if (!candidate("tree") && !document.getElementById("ws3d")) treeBtn.hidden = true;
   if (ribbon) setupDock(ribbon);
   new ResizeObserver(() => document.documentElement.style.setProperty("--m-top-h", `${top.offsetHeight}px`)).observe(top);
-  // ein Befehl aus der Suche schließt das Menü
-  document.getElementById("cmd-results")?.addEventListener("click", () => document.documentElement.classList.remove("m-drawer-open"));
   // Hilfe-Leiste beim ersten Besuch einmal kurz zeigen? Nein – Platz zum Arbeiten geht vor. Der „?“-Knopf pulsiert einmal.
   infoBtn.classList.add("m-hello");
   setTimeout(() => infoBtn.classList.remove("m-hello"), 4200);
@@ -468,7 +466,6 @@ function meetShell(): void {
   const drawer = buildDrawer();
   menu.addEventListener("click", () => drawer.open());
   new ResizeObserver(() => document.documentElement.style.setProperty("--m-top-h", `${top.offsetHeight}px`)).observe(top);
-  document.getElementById("cmd-results")?.addEventListener("click", () => document.documentElement.classList.remove("m-drawer-open"));
 }
 
 function init(): void {

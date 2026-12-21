@@ -48,6 +48,23 @@ body.bkb .bkb-results li { display: flex; gap: 0.6rem; align-items: center; padd
 body.bkb .bkb-results li[aria-selected="true"], body.bkb .bkb-results li:hover { background: #36557a; }
 body.bkb .bkb-results li span { display: grid; min-width: 0; }
 body.bkb .bkb-results small { color: #a9b1bb; font-size: 0.76rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.bkb .bkb-results { max-height: calc(100vh - 80px); overflow-y: auto; overscroll-behavior: contain; }
+body.bkb .bkb-results ul { list-style: none; margin: 0; padding: 0; }
+body.bkb .bkb-results li.bkb-result-wrap, body.bkb .bkb-results li.bkb-result-wrap:hover { display: block; padding: 0; background: none; cursor: default; }
+body.bkb .bkb-results li .icon { flex: none; }
+body.bkb .bkb-results li.bkb-result-area, body.bkb .bkb-results li.bkb-result-area:hover { min-height: 0; padding: 0.45rem 0.5rem 0.3rem; background: none; color: #9ccaff; font-size: 0.76rem; font-weight: 700; letter-spacing: 0.03em; cursor: default; break-after: avoid; }
+body.bkb .bkb-results li.bkb-result-chips { display: none; }
+/* ohne Suchwort am PC: alle Bereiche auf einen Blick, in Spalten */
+html:not(.m) body.bkb .bkb-results.is-all { width: min(74rem, calc(100vw - 9rem)); }
+html:not(.m) body.bkb .bkb-results.is-all ul { columns: 11.5rem; column-gap: 0.75rem; }
+html:not(.m) body.bkb .bkb-results.is-all li[role="option"] { padding: 0.16rem 0.5rem; gap: 0.5rem; break-inside: avoid; }
+html:not(.m) body.bkb .bkb-results.is-all li[role="option"] strong { font-size: 0.82rem; font-weight: 500; }
+html:not(.m) body.bkb .bkb-results.is-all li[role="option"] small { display: none; }
+html:not(.m) body.bkb .bkb-results.is-all li[role="option"] .icon { width: 16px; height: 16px; }
+/* Befehl aus einem anderen Bereich: Knopf nach dem Wechsel kurz hervorheben */
+body.bkb .bkb-bar .rb.cmd-found { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 6px; animation: cmdFound 0.65s ease-in-out 4 alternate; }
+@keyframes cmdFound { to { outline-color: transparent; } }
+.cmd-tip { position: fixed; z-index: 901; max-width: min(320px, calc(100vw - 16px)); padding: 9px 13px; border-radius: 9px; background: #111418; color: #e6e9ed; border: 1px solid var(--accent, #4a90d9); font-size: 0.86rem; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); }
 body.bkb .bkb-noresult { color: var(--muted) !important; cursor: default !important; }
 
 /* ---------- Menüband ---------- */

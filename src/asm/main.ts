@@ -1075,7 +1075,7 @@ async function loadDoc(d: AsmDoc, label = "Baugruppe wird geladen …"): Promise
 
 /* ---------- Bedienelemente ---------- */
 setupRibbon();
-setupCommandSearch($("cmd-search") as HTMLInputElement, $("cmd-results"));
+setupCommandSearch($("cmd-search") as HTMLInputElement, $("cmd-results"), () => restored);
 applyIcons(document);
 $("asm-undo").addEventListener("click", undo);
 $("asm-redo").addEventListener("click", redo);
