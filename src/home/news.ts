@@ -16,6 +16,16 @@ export interface NewsItem {
 export const NEWS: NewsItem[] = [
   {
     date: "2026-12-21",
+    area: "Mindmap & Struktur",
+    title: "Gemeinsam an einer Mindmap arbeiten",
+    text: "Mit dem Knopf „Gemeinsam“ arbeitest du mit anderen gleichzeitig an derselben Mindmap, egal ob am Handy oder am PC. Du verschickst einfach einen Link, ein Konto braucht niemand. Im Raum könnt ihr chatten und sprechen, und du legst fest, wer bearbeiten oder nur ansehen darf. Der Inhalt wird vorher auf deinem Gerät verschlüsselt.",
+    image: "./news/mindmap-gemeinsam.webp",
+    imageAlt: "Mindmap „Umbau Kühlraum“ im gemeinsamen Raum: links die Teilnehmer, in der Mitte die Mindmap, daneben der Chat",
+    href: "./struktur.html",
+    linkText: "Mindmap öffnen",
+  },
+  {
+    date: "2026-12-21",
     area: "Besprechung",
     title: "Neu: Besprechung mit bis zu 6 Personen",
     text: "Der neue grüne Bereich „Besprechung“: starten, Link verschicken, und bis zu 6 Personen sprechen, sehen sich per Kamera und chatten – ohne Konto. Du legst die Spielregeln fest, lässt Gäste aus dem Warteraum herein und bestimmst per Klick auf eine Person, wer sprechen und chatten darf, wer stumm ist und wer Sitzungsadmin wird.",
@@ -23,16 +33,6 @@ export const NEWS: NewsItem[] = [
     imageAlt: "Besprechung mit vier Personen, rechts der Chat, an einer Person das Fenster mit „Darf sprechen“, „Darf chatten“ und „Zum Sitzungsadmin machen“",
     href: "./besprechung.html",
     linkText: "Besprechung starten",
-  },
-  {
-    date: "2026-12-21",
-    area: "Alle Bereiche",
-    title: "Pop-up-Fenster verschieben",
-    text: "Jedes Pop-up-Fenster lässt sich jetzt ein Stück zur Seite schieben, falls es gerade etwas verdeckt – mit der Maus oder am Handy mit dem Finger. Du ziehst es einfach an der Kopfzeile oder am Rand; Felder, Knöpfe und Listen im Fenster bleiben ganz normal bedienbar. Das gilt überall und für alle Fenster.",
-    image: "./news/popups-verschieben.webp",
-    imageAlt: "Das Pop-up-Fenster „Womit möchtest du starten?“ ist mit dem Mauszeiger nach rechts zur Seite geschoben, sodass der Bereich dahinter frei wird",
-    href: "./struktur.html",
-    linkText: "Ausprobieren",
   },
   {
     date: "2026-12-21",

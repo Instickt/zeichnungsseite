@@ -7,6 +7,7 @@ import { allowed, createRoom, DEFAULT_RULES, newLinkCodes, roomAdmin, roomInfo, 
 import { DEFAULT_PEOPLE, LIVE, MAX_PEOPLE } from "./config";
 import { linkFromHash, linkHash, type RoomLink } from "./crypto";
 import { forgetRoom, LiveSession, loadSaved, noteRoom, savedEntries, savedRooms, type Adapter } from "./session";
+import { openWhatsapp, WA_HINT } from "../whatsapp";
 import { emptyState, diffLocal, packState, type Entry } from "./sync";
 import { Voice } from "./voice";
 import { clearCreds, listAllRooms, loadCreds, makeCreds, OPERATOR_CODE, operatorPubKey, ownerLink, parseOwnerHash, saveCreds, tokenHash, type OpRoom } from "./operator";
@@ -73,8 +74,13 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
   document.body.append(bar);
   // Hinweis am Raum (für normale Teilnehmer): der Betreiber ist als „Betreiber“ sichtbar, wenn er beitritt
   const notice = h("div", { id: "live-notice", class: "live-notice" }, h("span", { text: "ⓘ Der Betreiber kann bei Missbrauch eingreifen (Inhalte entfernen, Teilnehmer ausschließen, den Raum beenden). Er tritt sichtbar als „Betreiber“ bei." }));
+  const noticeX = h("button", { type: "button", class: "live-notice-x", "aria-label": "Hinweis schließen", title: "Hinweis schließen" }, "×");
+  noticeX.addEventListener("click", () => { notice.hidden = true; });
+  notice.append(noticeX);
   notice.hidden = true;
   document.body.append(notice);
+  // Hinweis immer neben der Leiste halten, auch wenn sie am Handy zwei Zeilen hoch ist
+  new ResizeObserver(() => document.documentElement.style.setProperty("--live-bar-h", `${bar.offsetHeight}px`)).observe(bar);
 
   /* ---------- Chat ---------- */
   const chat = h("section", { id: "live-chat", class: "live-chat", "aria-label": "Chat im Raum" });
@@ -425,7 +431,9 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
     const inp = h("input", { type: "text", readonly: "", id, value: url }) as HTMLInputElement;
     const copy = h("button", { type: "button", class: "primary", "data-copy": id }, "Kopieren");
     copy.addEventListener("click", async () => { inp.select(); try { await navigator.clipboard.writeText(url); copy.textContent = "Kopiert ✓"; } catch { document.execCommand("copy"); copy.textContent = "Kopiert ✓"; } setTimeout(() => (copy.textContent = "Kopieren"), 1800); });
-    return h("div", { class: "live-link" }, h("b", { text: label }), h("span", { class: "help", text: hint }), h("div", { class: "live-link-row" }, inp, copy));
+    const wa = h("button", { type: "button", "data-wa": id }, "WhatsApp");
+    wa.addEventListener("click", () => { openWhatsapp(`Einladung zur gemeinsamen Mindmap: ${url}`, true); host.toast(WA_HINT); });
+    return h("div", { class: "live-link" }, h("b", { text: label }), h("span", { class: "help", text: hint }), h("div", { class: "live-link-row" }, inp, copy, wa));
   }
 
   function openDialog(): void {
@@ -436,7 +444,7 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
       form.append(
         h("h2", { text: "Gemeinsam bearbeiten" }),
         h("p", { class: "sm-dialog-sub", text: `Bis zu ${MAX_PEOPLE} Personen (du legst die Zahl fest) arbeiten gleichzeitig an ${host.what} – jeder auf seinem eigenen Gerät. Was einer ändert, sehen die anderen sofort.` }),
-        h("p", { class: "live-privacy", id: "live-privacy", text: `Der Stand liegt dafür verschlüsselt auf ${LIVE.name}. Der Schlüssel steht nur im Link – der Server sieht nur Datensalat. Ein Raum, den 30 Tage niemand betritt, wird gelöscht – 3 Tage vorher siehst du ihn rot in deiner Raumliste.` }),
+        h("p", { class: "live-privacy", id: "live-privacy", text: `Der Stand liegt dafür verschlüsselt auf ${LIVE.name}. Der Schlüssel steht im Link, der Server sieht nur Datensalat. Bei Missbrauch kann der Betreiber den Raum öffnen und sichtbar beitreten. Ein Raum, den 30 Tage niemand betritt, wird gelöscht – 3 Tage vorher siehst du ihn rot in deiner Raumliste.` }),
         h("label", { class: "live-namerow" }, h("span", { text: "Dein Name im Raum" }), nameField()),
       );
       let rules: Rules = { ...DEFAULT_RULES };
@@ -514,7 +522,7 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
   /* ---------- Hinweis unten („Daten bleiben auf diesem Gerät“ stimmt im Raum nicht) ---------- */
   const privacyText = document.querySelector(".privacy")?.firstChild;
   const privacyOrig = privacyText?.textContent ?? "";
-  const setPrivacy = (on: boolean) => { if (privacyText) privacyText.textContent = on ? "Live-Raum: verschlüsselt auf deinem Cloudflare-Server · Keine Cookies · " : privacyOrig; };
+  const setPrivacy = (on: boolean) => { if (privacyText) privacyText.textContent = on ? "Live-Raum: verschlüsselt auf dem bkbCAD-X-Server (Cloudflare) · Keine Cookies · " : privacyOrig; };
 
   /* ---------- Raum betreten / verlassen ---------- */
   async function enterRoom(link: RoomLink, extra: Parameters<typeof makeSession>[1] = {}, operator = false): Promise<void> {
@@ -548,7 +556,7 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
       }
       if (!ses.operator && what === "muted" && voice?.on) { voice.mute(true); host.toast("Der Besitzer hat dich stumm geschaltet. Mit „Laut“ sprichst du wieder."); }
       if (what === "peers" || what === "rules" || what === "hello") renderPeople();
-      if (what === "denied") host.toast(data === "edit" ? "Du darfst in diesem Raum gerade nichts ändern." : data === "chat" ? "Chatten ist in diesem Raum gerade aus." : "Das darf in diesem Raum nur der Besitzer.", true);
+      if (what === "denied") host.toast(data === "size" ? "Zu viele Änderungen auf einmal. Sie werden beim nächsten Verbinden noch einmal geschickt." : data === "edit" ? "Du darfst in diesem Raum gerade nichts ändern." : data === "chat" ? "Chatten ist in diesem Raum gerade aus." : "Das darf in diesem Raum nur der Besitzer.", true);
       if (what === "end") ended(String(data));
       updateBar();
       if (!ses.operator && dlg.open && (what === "peers" || what === "rules" || what === "hello")) openDialog();
@@ -617,7 +625,7 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
         h("p", { class: "sm-dialog-sub", text: "Einmalig. Bewahre den Betreiber-Link sicher auf – nur damit siehst du alle Räume und kannst eingreifen." }),
         copyField("Dein Betreiber-Link", "Öffnest du diesen Link (oder gibst den Code ein), kommst du in die Aufsicht. Gut aufbewahren!", ownerLink(creds), "live-op-link"),
         h("h3", { text: "Einmal bei Cloudflare hinterlegen" }),
-        h("p", { class: "help", text: "Trage diese zwei Werte beim bkb-live-Worker als Variablen ein (Settings → Variables). Ohne sie kennt der Server keinen Betreiber." }),
+        h("p", { class: "help", text: "Trage diese zwei Werte beim bkb-live-Worker ein (Settings → Add variable, bei beiden das Häkchen „Secret“ setzen). Ohne sie kennt der Server keinen Betreiber." }),
         copyField("OPERATOR_TOKEN_HASH", "Prüfsumme deines Codes.", hash, "live-op-hash"),
         copyField("OPERATOR_PUBKEY", "Dein öffentlicher Schlüssel.", creds.pub, "live-op-pub"),
         h("div", { class: "dialog-actions" }, h("button", { value: "cancel", class: "primary" }, "Fertig – weiter zur Raumliste")),
@@ -762,7 +770,7 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
     f.append(
       h("h2", { text: "Gemeinsamer Raum" }),
       h("p", { class: "sm-dialog-sub", text: `Du wurdest eingeladen, gemeinsam an ${host.what} zu arbeiten (der Raum hat eine feste Zahl an Plätzen).` }),
-      h("p", { class: "live-privacy", text: `Deine eigene Arbeit auf diesem Gerät bleibt unverändert gespeichert und ist nach „Verlassen“ wieder da. Der Raum liegt verschlüsselt auf ${LIVE.name}.` }),
+      h("p", { class: "live-privacy", text: `Deine eigene Arbeit auf diesem Gerät bleibt unverändert gespeichert und ist nach „Verlassen“ wieder da. Der Raum liegt verschlüsselt auf ${LIVE.name}. Bei Missbrauch kann der Betreiber den Raum öffnen und sichtbar beitreten.` }),
       h("label", { class: "live-namerow" }, h("span", { text: "Dein Name im Raum" }), nameField()),
       h("div", { class: "dialog-actions" }, no, go),
     );

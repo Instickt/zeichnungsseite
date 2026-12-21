@@ -90,6 +90,8 @@ body.meet-app .mt-ctl-row .mt-ctl { flex: 1; flex-direction: row; justify-conten
 body.meet-app .mt-badge-lead { display: inline-flex; align-items: center; gap: .4rem; margin: 0; color: var(--g); font-weight: 700; }
 body.meet-app .mt-invite { margin-top: .5rem; }
 body.meet-app .mt-linkbox { display: flex; align-items: center; gap: .5rem; padding: .45rem .6rem; border: 1px dashed var(--gline); border-radius: 10px; background: #1d2025; color: var(--g); }
+body.meet-app .mt-linkbox { flex-wrap: wrap; }
+body.meet-app .mt-linkbtns { display: flex; flex-wrap: wrap; gap: .4rem; }
 body.meet-app .mt-linkbox code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 .9rem system-ui, sans-serif; }
 body.meet-app .mt-notice { display: flex; gap: .4rem; align-items: flex-start; margin: .4rem 0 0; font-size: .8rem; color: var(--muted); }
 body.meet-app .mt-notice svg { flex: none; margin-top: 2px; }

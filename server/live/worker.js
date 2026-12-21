@@ -20,6 +20,7 @@ const DEFAULT_PEOPLE = 3;
 const MAX_MSG = 400000;          // ein verschlüsselter Stand darf höchstens so lang sein
 const MAX_OPS = 400;             // danach muss ein Teilnehmer einen neuen Gesamtstand schicken
 const MAX_CHAT = 200;            // so viele Chat-Nachrichten bleiben im Raum
+const MAX_LIST = 1200000;        // Zeichen je gespeicherter Liste (ein Eintrag darf bei Cloudflare höchstens 2 MB haben)
 const KEEP_MS = 30 * 24 * 3600 * 1000;   // 30 Tage ohne Besuch → Raum wird gelöscht
 const ID_RE = /^[A-Za-z0-9]{10,24}$/;
 const HASH_RE = /^[a-f0-9]{64}$/;
@@ -39,6 +40,8 @@ async function sha256(s) {
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
   return Array.from(new Uint8Array(d), (b) => b.toString(16).padStart(2, "0")).join("");
 }
+/** Größe einer Liste verschlüsselter Blöcke in Zeichen */
+const listSize = (list, get) => list.reduce((n, e) => n + get(e).ct.length + 60, 0);
 /** verschlüsselter Block { iv, ct } */
 function encOk(e) { return !!e && typeof e.iv === "string" && typeof e.ct === "string" && ENC_RE.test(e.iv + e.ct) && e.ct.length < MAX_MSG; }
 const CHOICES = ["alle", "bearbeiter", "aus"];
@@ -75,10 +78,10 @@ export class Registry {
     if (url.pathname === "/add") {
       const d = await request.json();
       const all = (await this.ctx.storage.get("rooms")) || {};
-      all[d.id] = { id: d.id, op: d.op, created: Date.now() };
-      // Alteinträge (über 30 Tage) wegräumen
+      all[d.id] = { id: d.id, op: d.op, created: all[d.id]?.created || d.created || Date.now(), seen: Date.now() };
+      // Räume, die 30 Tage niemand betreten hat, wegräumen
       const cut = Date.now() - 30 * 24 * 3600 * 1000;
-      for (const k of Object.keys(all)) if (all[k].created < cut) delete all[k];
+      for (const k of Object.keys(all)) if ((all[k].seen || all[k].created) < cut) delete all[k];
       await this.ctx.storage.put("rooms", all);
       return json({ ok: true }, 200, {});
     }
@@ -112,14 +115,18 @@ export class LiveRoom {
 
   async init(d) {
     if (await this.ctx.storage.get("meta")) return json({ error: "gibt es schon" }, 409, {});
-    const meta = { owner: d.owner, edit: d.edit, view: d.view, rules: cleanRules(d.rules), created: Date.now(), id: d.id };
+    const meta = { owner: d.owner, edit: d.edit, view: d.view, rules: cleanRules(d.rules), created: Date.now(), id: d.id, ...(opBlobOk(d.op) ? { op: d.op } : {}) };
     await this.ctx.storage.put({ meta, snap: d.snap, ops: [], chat: [], used: Date.now() });
     await this.ctx.storage.setAlarm(Date.now() + KEEP_MS);
     // für die Betreiber-Aufsicht eintragen (nur wenn ein Betreiber eingerichtet ist und der Client den Schlüssel mitschickt)
-    if (this.env?.REG && opBlobOk(d.op)) {
-      try { await this.env.REG.get(this.env.REG.idFromName("registry")).fetch("https://reg/add", { method: "POST", body: JSON.stringify({ id: d.id, op: d.op }) }); } catch { /* egal */ }
-    }
+    await this.register(meta);
     return json({ ok: true }, 201, {});
+  }
+
+  /** im Verzeichnis der Betreiber-Aufsicht eintragen bzw. als „noch benutzt“ auffrischen */
+  async register(meta) {
+    if (!this.env?.REG || !meta.op) return;
+    try { await this.env.REG.get(this.env.REG.idFromName("registry")).fetch("https://reg/add", { method: "POST", body: JSON.stringify({ id: meta.id, op: meta.op, created: meta.created }) }); } catch { /* egal */ }
   }
 
   async info(url) {
@@ -183,6 +190,7 @@ export class LiveRoom {
     server.send(JSON.stringify({ t: "hello", expires: Date.now() + KEEP_MS, you: me.id, role, rules: meta.rules, max, snap, ops, chat, peers: this.peers() }));
     this.broadcast({ t: "peers", peers: this.peers() }, server);
     await this.touch();
+    await this.register(meta);
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -237,10 +245,13 @@ export class LiveRoom {
         if (!encOk(m.m)) return;
         const ops = (await this.ctx.storage.get("ops")) || [];
         ops.push(m.m);
+        // zu viel auf einmal, bevor ein Gesamtstand kam → diese Änderung ablehnen statt den Raum zu beschädigen
+        const size = listSize(ops, (e) => e);
+        if (size > MAX_LIST + MAX_MSG) { ws.send(JSON.stringify({ t: "snapPlease" })); return no("size"); }
         await this.ctx.storage.put("ops", ops);
         this.broadcast({ t: "op", m: m.m, from: me.id }, ws);
         ws.send(JSON.stringify({ t: "ack", ref: m.ref }));
-        if (ops.length >= MAX_OPS) ws.send(JSON.stringify({ t: "snapPlease" }));
+        if (ops.length >= MAX_OPS || size > MAX_LIST) ws.send(JSON.stringify({ t: "snapPlease" }));
         await this.touch();
         return;
       }
@@ -254,7 +265,7 @@ export class LiveRoom {
         if (!encOk(m.m) || m.m.ct.length > 20000) return;
         const entry = { m: m.m, from: me.id, at: Date.now() };
         const chat = (await this.ctx.storage.get("chat")) || [];
-        chat.push(entry); while (chat.length > MAX_CHAT) chat.shift();
+        chat.push(entry); while (chat.length > MAX_CHAT || listSize(chat, (e) => e.m) > MAX_LIST) chat.shift();
         await this.ctx.storage.put("chat", chat);
         this.broadcast({ t: "chat", ...entry });
         return;

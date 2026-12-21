@@ -10,7 +10,7 @@ import { fromB64Url, toB64Url } from "./share";
  * Speicher für Kurzlinks; im Teilen-Fenster offen genannt. Leer = Kurzlinks aus (Knopf wird nicht gezeigt).
  * Eigener Cloudflare Worker (Code: server/kurzlink-worker.js). jsonblob.com ließ den Browserzugriff nicht zu.
  */
-export const STORE: { name: string; api: string } = { name: "deinem eigenen Cloudflare-Server", api: "https://bkb-kurzlink.marcel-baumann1.workers.dev/s" };
+export const STORE: { name: string; api: string } = { name: "dem bkbCAD-X-Server (bei Cloudflare)", api: "https://bkb-kurzlink.marcel-baumann1.workers.dev/s" };
 export const shortLinksOn = (): boolean => !!STORE.api;
 
 const cryptoKey = (raw: Uint8Array, use: KeyUsage[]) => crypto.subtle.importKey("raw", raw as BufferSource, "AES-GCM", false, use);

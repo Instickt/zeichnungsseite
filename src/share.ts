@@ -6,6 +6,7 @@
  * öffnet, bekommt eine Kopie vom aktuellen Stand – kein gemeinsames Arbeiten.
  */
 
+import { openWhatsapp, WA_HINT } from "./whatsapp";
 import { STORE, loadShort, shortFromHash, shortLinksOn, storeShort } from "./shortLink";
 
 export const SHARE_KEY = "teilen";
@@ -214,7 +215,9 @@ export function setupShare(env: ShareEnv): { open: () => Promise<void> } {
             try { await navigator.clipboard.writeText(url); env.toast("Kurzer Link kopiert – jetzt z. B. in WhatsApp oder eine Mail einfügen."); close(); }
             catch { field.focus(); field.select(); env.toast("Kopieren ging nicht automatisch – der Link ist markiert, bitte mit Strg+C kopieren.", true); }
           });
-          row.append(copy);
+          const wa = el("button", { type: "button", id: "share-wa", text: "WhatsApp" });
+          wa.addEventListener("click", () => { openWhatsapp(url, true); env.toast(WA_HINT); });
+          row.append(copy, wa);
           if (typeof navigator.share === "function") {
             const sh = el("button", { type: "button", id: "share-send", text: "Senden an …" });
             sh.addEventListener("click", async () => { try { await navigator.share({ title: f.name, url }); close(); } catch { /* abgebrochen */ } });
