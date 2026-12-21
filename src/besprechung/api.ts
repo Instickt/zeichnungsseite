@@ -116,19 +116,8 @@ export async function opCall<T = unknown>(code: string, action: string, body: un
   return res.json() as Promise<T>;
 }
 
-/** Wege zwischen den Geräten (STUN + kurzlebiger TURN-Zugang vom Raum-Server); klappt das nicht, nur STUN */
+/** Wege zwischen den Geräten: STUN immer; kurzlebige TURN-Zugänge schickt der Raum beim Einlass (siehe worker.js) */
 export const STUN_ONLY: RTCIceServer[] = [{ urls: "stun:stun.cloudflare.com:3478" }];
-export async function fetchIce(fetchFn: typeof fetch = fetch, ms = 4000): Promise<RTCIceServer[]> {
-  const ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
-  const timer = setTimeout(() => ctl?.abort(), ms);
-  try {
-    const res = await fetchFn(`${apiBase()}/ice`, { signal: ctl?.signal });
-    if (!res.ok) return STUN_ONLY;
-    const j = await res.json() as { iceServers?: RTCIceServer[] };
-    return Array.isArray(j.iceServers) && j.iceServers.length ? j.iceServers : STUN_ONLY;
-  } catch { return STUN_ONLY; } finally { clearTimeout(timer); }
-}
-
 /** WebSocket in den Raum */
 export function openSocket(room: string): WebSocket {
   return new WebSocket(`${apiBase().replace(/^http/, "ws")}/b/${room}/ws`);

@@ -14,7 +14,8 @@ export const OP_KEY = "bkb-besprechung-betreiber";
 interface Room { id: string; title: string; max: number; created: number; count: number; names?: string[]; seen: number }
 interface Report { id: string; at: number; offen: boolean; room: string; title: string; reason: string; note: string; by: string; about: { id?: string; name: string } | null; msg: { name: string; text: string; at: number } | null; lines: { name: string; text: string; at: number }[] }
 interface Ban { id: string; name: string; reason: string; room: string; at: number; until: number; dauer: string; geraet: boolean; anschluss: boolean }
-interface Overview { rooms: Room[]; reports: Report[]; bans: Ban[]; log: { at: number; a: string; name: string; dauer?: string }[] }
+interface TurnStand { ok: boolean; usedGb?: number; limitGb?: number; reason?: string }
+interface Overview { turn?: TurnStand; rooms: Room[]; reports: Report[]; bans: Ban[]; log: { at: number; a: string; name: string; dauer?: string }[] }
 
 const MELDESTELLE = "https://www.internet-beschwerdestelle.de/";
 const fmt = (at: number) => new Date(at).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
@@ -89,7 +90,11 @@ function shell(m: HTMLElement, code: string): void {
     paintTabs();
     const people = data.rooms.reduce((a, r) => a + r.count, 0);
     const flagged = new Set(data.reports.filter((r) => r.offen).map((r) => r.room));
-    sum.replaceChildren(`${data.rooms.length} ${data.rooms.length === 1 ? "Raum" : "Räume"} offen · ${people} Personen`, flagged.size ? h("span", { class: "mt-red-t", text: ` · ${flagged.size} mit Meldungen` }) : "");
+    const t = data.turn;
+    const turn = !t ? null
+      : t.ok ? h("span", { class: "mt-turn ok", title: "Umweg für Ton/Bild über Cloudflare (TURN) – schaltet sich vor der Freigrenze selbst ab", text: ` · Umweg an: ${t.usedGb ?? 0} von ${t.limitGb} GB diesen Monat` })
+      : h("span", { class: "mt-turn off", title: "Ohne Umweg klappen Ton/Bild zwischen manchen Netzen nicht; Chat geht immer", text: ` · Umweg aus: ${t.reason || "?"}${t.usedGb != null ? ` (${t.usedGb} GB)` : ""}` });
+    sum.replaceChildren(`${data.rooms.length} ${data.rooms.length === 1 ? "Raum" : "Räume"} offen · ${people} Personen`, flagged.size ? h("span", { class: "mt-red-t", text: ` · ${flagged.size} mit Meldungen` }) : "", turn ?? "");
     if (tab === "raeume") void paintRooms(body, data, code, load);
     else if (tab === "meldungen") paintReports(body, data, code, load);
     else paintBans(body, data, code, load);

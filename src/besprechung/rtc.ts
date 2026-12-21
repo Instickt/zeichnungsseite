@@ -105,6 +105,12 @@ export class Mesh {
     } catch { /* fehlerhafte Daten ignorieren */ }
   }
 
+  /** neue Zugangsdaten für den Umweg (TURN) – für bestehende und künftige Verbindungen */
+  setIce(list: RTCIceServer[]): void {
+    this.ice = list;
+    for (const l of this.links.values()) { try { l.pc.setConfiguration({ ...l.pc.getConfiguration(), iceServers: list }); } catch { /* ältere Browser */ } }
+  }
+
   /** eigenes Mikrofon / eigenes Bild (Kamera oder Bildschirm) einhängen – null = aus */
   async setAudio(t: MediaStreamTrack | null): Promise<void> { this.audioTrack = t; await Promise.all([...this.links.values()].map((l) => this.attach(l))); }
   async setVideo(t: MediaStreamTrack | null): Promise<void> { this.videoTrack = t; await Promise.all([...this.links.values()].map((l) => this.attach(l))); }

@@ -112,6 +112,8 @@ const op = await page();
 await op.goto(url("", `#betreiber=${CODE}`));
 await op.waitForSelector(`.mt-op-ri[data-room="${room}"]`);
 r.check("Code steht nicht mehr in der Adresse", !op.url().includes(CODE));
+await op.waitForSelector(".mt-turn", { timeout: 5000 }).catch(() => {});
+r.check("Betreiber sieht, ob der Umweg (TURN) an ist – ohne Verbrauchsabfrage aus", /Umweg aus/.test((await op.textContent(".mt-turn").catch(() => "")) ?? ""));
 r.check("Betreiber sieht den Raum mit Meldung", (await op.textContent(`.mt-op-ri[data-room="${room}"]`)).includes("Meldung"));
 await op.click(`.mt-op-ri[data-room="${room}"]`);
 await op.waitForSelector(".mt-chip");

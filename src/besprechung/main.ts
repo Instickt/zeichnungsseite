@@ -17,7 +17,7 @@ import { btn, copy, h, sw, toast } from "./ui";
 import "../mobile/shell";
 import {
   GRUENDE, MAX_PERSONEN, ROLLE, STANDARD_REGELN, createRoom, deviceId, isMod, leitFor, meine, merke, openSocket, parseHash,
-  roomInfo, roomLink, saveName, savedName, vergiss, opCall, fetchIce, STUN_ONLY,
+  roomInfo, roomLink, saveName, savedName, vergiss, opCall, STUN_ONLY,
   type ChatZeile, type Person, type Rechte, type Spielregeln,
 } from "./api";
 import { Mesh, Pegel } from "./rtc";
@@ -281,9 +281,7 @@ async function enterRoom(room: string, name: string, o: { leit?: string; op?: st
   };
   main().className = "meet-main mt-lobby";
   main().replaceChildren(h("p", { class: "mt-muted mt-center", text: "Verbinde …" }));
-  const s = S;
-  s.ice = await fetchIce();
-  if (S === s) connect(o.leit);
+  connect(o.leit);
 }
 
 function connect(leit?: string): void {
@@ -354,6 +352,10 @@ async function onMessage(m: Record<string, unknown> & { t: string }): Promise<vo
       setDoc(s.title);
       markActive(s.room, s.title);
       s.mesh?.close();
+      // Wege kommen mit dem Einlass: TURN nur für eingelassene Teilnehmer (sonst nur STUN)
+      s.ice = Array.isArray(m.ice) && (m.ice as RTCIceServer[]).length ? m.ice as RTCIceServer[] : STUN_ONLY;
+      clearInterval(iceTimer);
+      iceTimer = window.setInterval(() => { if (S === s && !s.ended) send({ t: "ice" }); else clearInterval(iceTimer); }, 2 * 3600 * 1000);
       s.conn.clear();
       s.mesh = new Mesh(s.me, (to, data) => send({ t: "rtc", to, data }), (id, stream) => { s.streams.set(id, stream); paintTile(id); },
         (id, state) => { s.conn.set(id, state); paintTile(id); }, s.ice);
@@ -378,6 +380,7 @@ async function onMessage(m: Record<string, unknown> & { t: string }): Promise<vo
     }
     case "chat": s.chat.push(m as unknown as ChatZeile); if (s.tab !== "chat" || isNarrow()) s.unread++; paintChat(); paintBar(); return;
     case "info": s.chat.push({ info: m.text as string, at: m.at as number }); paintChat(); return;
+    case "ice": if (Array.isArray(m.iceServers) && m.iceServers.length) { s.ice = m.iceServers as RTCIceServer[]; s.mesh?.setIce(s.ice); } return;
     case "rtc": await s.mesh?.signal(m.from as string, m.data as never); return;
     case "left": s.mesh?.drop(m.id as string); s.streams.delete(m.id as string); s.conn.delete(m.id as string); return;
     case "rules": s.rules = m.rules as Spielregeln; s.title = m.title as string; setDoc(s.title); paintBar(); return;
@@ -445,6 +448,9 @@ function pickImage(): void {
   inp.click();
 }
 
+/** TURN-Zugänge gelten 3 Stunden; alle 2 Stunden neue holen */
+let iceTimer = 0;
+
 /** Handy: vordere oder hintere Kamera */
 let facing: "user" | "environment" = "user";
 async function flipCamera(): Promise<void> {
@@ -498,6 +504,7 @@ async function applyMedia(): Promise<void> {
   } finally { applying = false; }
 }
 function stopMedia(): void {
+  clearInterval(iceTimer);
   clearActive();
   soundAsk?.remove();
   for (const t of [S?.mic, S?.cam, S?.scr]) t?.stop();
