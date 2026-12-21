@@ -485,3 +485,5 @@ body.plan-app.live-readonly #pl-insert-bg, body.plan-app.live-readonly #pl-delet
   html:not(.m) body.bkb.plan-app .bkb-bar button.rb { font-size: 0.72rem; min-width: 2.4rem; letter-spacing: -0.01em; }
   html:not(.m) body.bkb.plan-app .bkb-bar button.rb.rb-cta { max-width: 8.6rem; padding-inline: 0.15rem; letter-spacing: -0.02em; }
 }
+/* Live-Raum: Fläche leicht grünlich wie in der Mindmap – grün heißt „gemeinsam/online“ */
+body.bkb.plan-app.live-on .canvas-host { background: radial-gradient(circle at 50% 45%, #1d2b24 0%, #17211c 70%); }
