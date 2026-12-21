@@ -9,6 +9,7 @@ import { linkFromHash, linkHash, type RoomLink } from "./crypto";
 import { forgetRoom, LiveSession, loadSaved, savedEntries, savedRooms, type Adapter } from "./session";
 import { emptyState, diffLocal, packState, type Entry } from "./sync";
 import { Voice } from "./voice";
+import { icon } from "../icons";
 
 type Attrs = Record<string, string>;
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Attrs = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -35,10 +36,16 @@ export interface LiveHost {
   lock(readOnly: boolean): void;
   /** Stand als eigene Datei speichern */
   saveCopy(entries: Map<string, Entry>): void;
+  /** Datei in den Raum einbringen (nach Abstimmung): Vorschau zeigen bzw. wirklich einfügen → Anzahl neuer Teile, null = passt nicht */
+  merge?: { preview(text: string): number | null; apply(text: string): number | null; unit: [string, string] };
   toast(msg: string, error?: boolean): void;
+  /** Teilnehmerliste neu (am PC links anzeigen); leer = nicht im Raum */
+  peopleChanged?(panel: HTMLElement): void;
 }
 
-export function setupLive(host: LiveHost): { get session(): LiveSession | null } {
+interface Vote { pid: string; by: string; byName: string; fname: string; text: string; voters: string[]; yes: Set<string>; no: Set<string>; stage: "mine" | "ask" | "preview" | "voted" | "watch"; added?: number }
+
+export function setupLive(host: LiveHost): { get session(): LiveSession | null; propose(fname: string, text: string): void; people: HTMLElement } {
   let s: LiveSession | null = null;
   let voice: Voice | null = null;
   let unread = 0;
@@ -80,6 +87,152 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null }
   const prevDrop = h("button", { type: "button", id: "live-preview-drop" }, "Verwerfen");
   prev.append(prevText, prevOk, prevDrop);
   document.body.append(prev);
+
+  /* ---------- Abstimmung: Datei einbringen ---------- */
+  const vbar = h("div", { id: "live-vote", class: "share-preview live-vote", role: "alert" });
+  vbar.hidden = true;
+  document.body.append(vbar);
+  let vote: Vote | null = null;
+  const need = (v: Vote) => Math.floor(v.voters.length / 2) + 1;
+  const unit = (n: number) => `${n} ${n === 1 ? host.merge?.unit[0] ?? "Teil" : host.merge?.unit[1] ?? "Teile"}`;
+  const btn = (id: string, label: string, primary: boolean, fn: () => void) => { const b = h("button", { type: "button", id, ...(primary ? { class: "primary" } : {}) }, label); b.addEventListener("click", fn); return b; };
+  const tally = (v: Vote) => `${v.yes.size} dafür · ${v.no.size} dagegen · nötig: ${need(v)} von ${v.voters.length}`;
+  function renderVote(): void {
+    const v = vote;
+    vbar.hidden = !v;
+    if (!v || !s) { if (s) s.voting = false; document.body.classList.toggle("share-previewing", !!s?.preview); updateBar(); return; }
+    s.voting = v.stage === "preview";
+    document.body.classList.toggle("share-previewing", v.stage === "preview" || !!s.preview);
+    vbar.replaceChildren();
+    const t = h("span", { id: "live-vote-text" });
+    const f = `„${v.fname}“`;
+    if (v.stage === "mine") { t.innerHTML = ""; t.append(`Du möchtest ${f} einfügen. Warte auf Zustimmung: `, h("b", { text: tally(v) })); vbar.append(t, btn("live-vote-withdraw", "Zurückziehen", false, () => finish(false, "Zurückgezogen."))); }
+    else if (v.stage === "ask") { t.append(h("b", { text: v.byName }), ` möchte ${f} in ${host.what} einfügen.`); vbar.append(t, btn("live-vote-look", "Vorschau ansehen", true, () => { v.stage = "preview"; showPreview(); renderVote(); }), btn("live-vote-cancel", "Abbrechen", false, () => cast(false))); }
+    else if (v.stage === "preview") { t.append("Vorschau: so käme ", h("b", { text: `${f} – ${unit(v.added ?? 0)} (gelb)` }), " dazu. Einfügen? ", h("small", { text: `(${tally(v)})` })); vbar.append(t, btn("live-vote-yes", "Integrieren", true, () => cast(true)), btn("live-vote-no", "Nicht integrieren", false, () => cast(false))); }
+    else if (v.stage === "voted") { t.append(`Deine Stimme ist abgegeben. Warte auf die anderen: `, h("b", { text: tally(v) })); vbar.append(t); }
+    else { vbar.hidden = true; }
+    updateBar();
+  }
+  function showPreview(): void {
+    if (!vote || !host.merge) return;
+    const n = host.merge.preview(vote.text);
+    if (n === null) { host.toast("Diese Datei passt nicht hierher.", true); cast(false); return; }
+    vote.added = n;
+  }
+  function endPreview(): void { if (s) { s.voting = false; host.adapter.show(s.entries()); } }
+  function cast(yes: boolean): void {
+    const v = vote; if (!v || !s) return;
+    if (v.stage === "preview") endPreview();
+    v.stage = "voted";
+    (yes ? v.yes : v.no).add(s.you);
+    void s.client.prop({ k: "vote", pid: v.pid, yes });
+    renderVote();
+  }
+  /** nur beim Vorschlagenden: Ergebnis prüfen */
+  function check(): void {
+    const v = vote; if (!v || v.stage !== "mine") return;
+    if (v.yes.size >= need(v)) finish(true);
+    else if (v.voters.length - v.no.size < need(v)) finish(false, "Abgelehnt – nicht genug Zustimmung.");
+  }
+  function finish(ok: boolean, why = ""): void {
+    const v = vote; if (!v || !s) return;
+    let added = 0;
+    if (ok && host.merge) added = host.merge.apply(v.text) ?? 0;
+    void s.client.prop({ k: "end", pid: v.pid, ok, yes: v.yes.size, of: v.voters.length });
+    vote = null; renderVote();
+    host.toast(ok ? `Eingefügt: ${unit(added)} aus „${v.fname}“ (${v.yes.size} von ${v.voters.length} dafür).` : why, !ok);
+  }
+  function propose(fname: string, text: string): void {
+    if (!s || !host.merge) return;
+    if (vote) { host.toast("Erst die laufende Abstimmung abwarten.", true); return; }
+    if (!s.canEdit) { host.toast("Du darfst in diesem Raum gerade nichts ändern.", true); return; }
+    if (host.merge.preview(text) === null) { host.adapter.show(s.entries()); host.toast("Diese Datei passt nicht hierher.", true); return; }
+    host.adapter.show(s.entries());
+    const voters = s.peers.filter((p) => p.id !== s!.you && allowed(p.role, "edit", s!.rules, p.perm)).map((p) => p.id);
+    if (!voters.length) { const n = host.merge.apply(text) ?? 0; host.toast(`Eingefügt: ${unit(n)} aus „${fname}“ (sonst ist niemand zum Abstimmen im Raum).`); return; }
+    vote = { pid: Math.random().toString(36).slice(2), by: s.you, byName: myName(), fname, text, voters, yes: new Set(), no: new Set(), stage: "mine" };
+    void s.client.prop({ k: "new", pid: vote.pid, fname, text, voters, byName: myName() });
+    renderVote();
+  }
+  function onProp(from: string, d: { k: string; pid: string; fname?: string; text?: string; voters?: string[]; byName?: string; yes?: boolean; ok?: boolean }): void {
+    if (!s) return;
+    if (d.k === "new" && typeof d.text === "string" && Array.isArray(d.voters)) {
+      if (vote?.stage === "preview") endPreview();
+      vote = { pid: d.pid, by: from, byName: d.byName || "Jemand", fname: d.fname || "Datei", text: d.text, voters: d.voters, yes: new Set(), no: new Set(), stage: d.voters.includes(s.you) ? "ask" : "watch" };
+      if (vote.stage === "watch") host.toast(`${vote.byName} möchte „${vote.fname}“ einfügen – die anderen stimmen ab.`);
+      renderVote(); return;
+    }
+    if (!vote || vote.pid !== d.pid) return;
+    if (d.k === "vote" && vote.voters.includes(from)) { (d.yes ? vote.yes : vote.no).add(from); (d.yes ? vote.no : vote.yes).delete(from); check(); renderVote(); return; }
+    if (d.k === "end" && from === vote.by) {
+      const v = vote;
+      if (v.stage === "preview") endPreview();
+      vote = null; renderVote();
+      host.toast(d.ok ? `„${v.fname}“ wurde eingefügt – die Mehrheit war dafür.` : `„${v.fname}“ wird nicht eingefügt.`, !d.ok);
+    }
+  }
+  /** jemand ist gegangen: Abstimmung anpassen */
+  function votePeers(): void {
+    const v = vote; if (!v || !s) return;
+    const ids = new Set(s.peers.map((p) => p.id));
+    if (!ids.has(v.by)) { if (v.stage === "preview") endPreview(); vote = null; renderVote(); host.toast("Die Abstimmung ist beendet – wer sie gestartet hat, ist gegangen."); return; }
+    v.voters = v.voters.filter((id) => ids.has(id));
+    for (const id of [...v.yes, ...v.no]) if (!ids.has(id)) { v.yes.delete(id); v.no.delete(id); }
+    if (v.stage === "mine" && !v.voters.length) finish(true); else { check(); renderVote(); }
+  }
+
+  /* ---------- Teilnehmer: am PC links, am Handy über das Personen-Symbol oben ---------- */
+  const people = h("section", { id: "live-people-panel", class: "live-people-panel", "aria-label": "Teilnehmer im Raum" });
+  const mBtn = h("button", { type: "button", id: "live-m-people", class: "m-icon-btn live-m-people", "aria-label": "Teilnehmer im Raum" });
+  mBtn.hidden = true;
+  const peopleDlg = h("dialog", { id: "live-people-dlg", class: "live-dlg sm-dialog" });
+  document.body.append(peopleDlg);
+  mBtn.addEventListener("click", () => { renderPeople(); peopleDlg.showModal(); });
+  let openPerson: string | null = null;
+  const LABEL: Record<"edit" | "chat" | "voice", string> = { edit: "darf bearbeiten", chat: "darf schreiben", voice: "darf sprechen" };
+  function renderPeople(): void {
+    if (!s) { people.replaceChildren(); return; }
+    const owner = s.role === "owner";
+    const list = h("ul", { class: "live-plist" });
+    s.peers.forEach((p, i) => {
+      const me = p.id === s!.you;
+      const talking = voice?.talking.has(p.id) || (me && voice?.on);
+      const can = (w: "edit" | "chat" | "voice") => allowed(p.role, w, s!.rules, p.perm);
+      const chips = [can("edit") ? "bearbeitet" : "sieht zu", can("chat") ? "schreibt" : "", talking ? (p.muted || (me && voice?.muted) ? "stumm" : "spricht") : ""].filter(Boolean);
+      const row = h("button", { type: "button", class: "live-prow", "data-person": p.id, ...(owner && !me ? {} : { disabled: "" }) },
+        h("span", { class: `live-face${talking ? " talk" : ""}`, style: `background:${COLORS[i % COLORS.length]}`, text: initials(p.name) }),
+        h("span", { class: "live-pname" }, h("b", { text: `${p.name}${me ? " (du)" : ""}` }), h("small", { text: `${ROLE[p.role]}${p.perm ? " · angepasst" : ""}` })),
+        h("span", { class: "live-picons" }, ...chips.map((c) => h("i", { class: `live-chip live-chip-${c}`, text: c }))));
+      const li = h("li", {}, row);
+      if (owner && !me) {
+        row.addEventListener("click", () => { openPerson = openPerson === p.id ? null : p.id; renderPeople(); });
+        if (openPerson === p.id) {
+          const box = h("div", { class: "live-pctl", id: `live-pctl-${p.id}` });
+          for (const w of ["edit", "chat", "voice"] as const) {
+            const cb = h("input", { type: "checkbox", "data-perm": w }) as HTMLInputElement; cb.checked = can(w);
+            cb.addEventListener("change", () => { const perm = { ...(p.perm ?? {}), [w]: cb.checked }; s?.client.setPerm(p.id, perm); });
+            box.append(h("label", {}, cb, ` ${LABEL[w]}`));
+          }
+          const reset = h("button", { type: "button", "data-perm-reset": "" }, "Wie Spielregeln");
+          reset.addEventListener("click", () => s?.client.setPerm(p.id, null));
+          const mute = h("button", { type: "button", "data-mute": "" }, "Stumm schalten");
+          mute.disabled = !talking || p.muted;
+          mute.addEventListener("click", () => s?.client.mute(p.id));
+          const kick = h("button", { type: "button", class: "danger", "data-kick": p.id }, "Rauswerfen");
+          kick.addEventListener("click", () => { if (confirm(`${p.name} aus dem Raum werfen? Mit diesem Gerät kommt die Person nicht mehr herein (bis du neue Links erzeugst).`)) s?.client.kick(p.id); });
+          box.append(h("div", { class: "live-pbtns" }, reset, mute, kick));
+          li.append(box);
+        }
+      }
+      list.append(li);
+    });
+    const head = h("header", {}, h("b", { text: "Im Raum" }), h("span", { text: `${s.peers.length} von ${MAX_PEOPLE}` }));
+    const hint = owner ? h("p", { class: "help", text: "Tippe auf eine Person, um ihre Rechte zu ändern, sie stumm zu schalten oder hinauszuwerfen." }) : h("p", { class: "help", text: "Die Rechte legt der Besitzer fest." });
+    people.replaceChildren(head, list, hint);
+    mBtn.replaceChildren(icon("people", 21), h("span", { class: "live-m-n", text: String(s.peers.length) }));
+    if (document.documentElement.classList.contains("m") && people.parentElement?.parentElement !== peopleDlg) peopleDlg.replaceChildren(h("form", { method: "dialog" }, people, h("div", { class: "dialog-actions" }, h("button", { value: "cancel" }, "Schließen"))));
+    host.peopleChanged?.(people);
+  }
 
   /* ---------- Raum-Fenster ---------- */
   const dlg = h("dialog", { id: "live-dlg", class: "live-dlg sm-dialog" });
@@ -214,23 +367,31 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null }
     host.enter();
     s = makeSession(link, extra);
     voice = new Voice(s);
-    voice.onUi = updateBar;
+    voice.onUi = () => { updateBar(); renderPeople(); };
     unread = 0; chatList.replaceChildren();
     history.replaceState(null, "", `${location.pathname}${location.search}${linkHash(link)}`);
     bar.hidden = false; document.body.classList.add("live-on"); setPrivacy(true);
+    const top = document.querySelector(".m-top"), tree = top?.querySelector(".m-tree-btn");
+    if (top && !mBtn.isConnected) top.insertBefore(mBtn, tree ?? null);
+    mBtn.hidden = !top; renderPeople();
     updateBar();
     await s.start();
   }
   function makeSession(link: RoomLink, extra: { owner?: string; links?: { edit: string; view: string }; title?: string } = {}): LiveSession {
     const ses = new LiveSession(LIVE.api, link, host.adapter, myName, extra);
+    ses.propHandler = (from, d) => onProp(from, d as Parameters<typeof onProp>[1]);
     ses.onUi = (what, data) => {
+      if (what === "remote" && vote?.stage === "preview") { showPreview(); renderVote(); }
+      if (what === "peers") votePeers();
       if (what === "chat") { addChat(data as { from: string; at: number; name: string; text: string }); if (chat.hidden) { unread++; } }
       if (what === "hello") { chatList.replaceChildren(); ses.chat.forEach(addChat); }
       if (what === "peers") voice?.peersChanged();
-      if (what === "rules" && voice) {
-        if (voice.on && !allowed(ses.role, "voice", ses.rules)) { voice.stop(); host.toast("Sprechen wurde vom Besitzer abgeschaltet."); }
-        else voice.dropWhere((id) => { const p = ses.peers.find((x) => x.id === id); return !p || !allowed(p.role, "voice", ses.rules); });
+      if ((what === "rules" || what === "peers") && voice) {
+        if (voice.on && !ses.can("voice")) { voice.stop(); host.toast("Sprechen wurde vom Besitzer abgeschaltet."); }
+        else voice.dropWhere((id) => { const p = ses.peers.find((x) => x.id === id); return !p || !allowed(p.role, "voice", ses.rules, p.perm); });
       }
+      if (what === "muted" && voice?.on) { voice.mute(true); host.toast("Der Besitzer hat dich stumm geschaltet. Mit „Laut“ sprichst du wieder."); }
+      if (what === "peers" || what === "rules" || what === "hello") renderPeople();
       if (what === "denied") host.toast(data === "edit" ? "Du darfst in diesem Raum gerade nichts ändern." : data === "chat" ? "Chatten ist in diesem Raum gerade aus." : "Das darf in diesem Raum nur der Besitzer.", true);
       if (what === "end") ended(String(data));
       updateBar();
@@ -255,9 +416,11 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null }
   }
   function leave(silent = false): void {
     voice?.stop(); voice = null;
+    vote = null; vbar.hidden = true;
     s?.leave(); s = null;
     bar.hidden = true; chat.hidden = true; prev.hidden = true;
     document.body.classList.remove("live-on", "share-previewing"); setPrivacy(false);
+    mBtn.hidden = true; if (peopleDlg.open) peopleDlg.close(); people.replaceChildren(); host.peopleChanged?.(people);
     if (linkFromHash(location.hash)) history.replaceState(null, "", `${location.pathname}${location.search}`);
     host.leave(); host.lock(false);
     if (!silent) host.toast("Raum verlassen. Dein Stand bleibt auf diesem Gerät, über „Gemeinsam“ kommst du wieder hinein.");
@@ -274,10 +437,10 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null }
       if (voice?.talking.has(p.id) || (p.id === s!.you && voice?.on)) f.classList.add("talk");
       return f;
     }));
-    const canEdit = allowed(s.role, "edit", s.rules);
-    roleChip.textContent = s.role === "view" ? "Nur ansehen" : !canEdit ? "Gesperrt – nur ansehen" : s.role === "owner" ? "Besitzer" : "Bearbeiten";
+    const canEdit = s.can("edit");
+    roleChip.textContent = s.role === "owner" ? "Besitzer" : canEdit ? "Bearbeiten" : s.role === "view" && !s.myPerm ? "Nur ansehen" : "Gesperrt – nur ansehen";
     roleChip.classList.toggle("ro", !canEdit);
-    const canChat = allowed(s.role, "chat", s.rules), canTalk = allowed(s.role, "voice", s.rules);
+    const canChat = s.can("chat"), canTalk = s.can("voice");
     chatBtn.hidden = s.rules.chat === "aus" && s.role !== "owner";
     chatIn.disabled = chatSend.disabled = !canChat || !s.online;
     chatNote.textContent = !canChat ? "Du darfst hier nur mitlesen." : !s.online ? "Ohne Verbindung – Nachrichten gehen gerade nicht." : "";
@@ -292,7 +455,7 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null }
     // gelbe Vorschau
     const p = s.preview;
     prev.hidden = !p;
-    document.body.classList.toggle("share-previewing", !!p);
+    document.body.classList.toggle("share-previewing", !!p || vote?.stage === "preview");
     if (p) prevText.innerHTML = `Ohne Verbindung geändert: <b>${p.changed} ${p.changed === 1 ? "Thema" : "Themen"} (gelb)</b>${p.removed ? `, ${p.removed} gelöscht` : ""}. Übernehmen?`;
     host.lock(!s.canEdit);
   }
@@ -326,7 +489,7 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null }
     try { await voice.start(); host.toast("Mikrofon an – die anderen hören dich, sobald sie auch „Sprechen“ drücken."); }
     catch { host.toast("Kein Mikrofon erlaubt. Im Browser oben links beim Schloss das Mikrofon erlauben.", true); }
   });
-  muteBtn.addEventListener("click", () => voice?.mute(!voice.muted));
+  muteBtn.addEventListener("click", () => { if (!voice) return; voice.mute(!voice.muted); if (!voice.muted) s?.client.unmuted(); });
 
   /* ---------- Link geöffnet ---------- */
   function fromLink(): void {
@@ -355,7 +518,7 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null }
   window.addEventListener("hashchange", fromLink);
   window.addEventListener("pagehide", () => s?.persistNow());
 
-  return { get session() { return s; } };
+  return { get session() { return s; }, propose, people };
 }
 
 function initials(n: string): string {

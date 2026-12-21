@@ -60,6 +60,9 @@ export class LiveSession {
   /** Oberfläche aktualisieren (Leiste, Chat …) */
   onUi: (what: string, data?: unknown) => void = () => {};
   rtcHandler: (from: string, data: unknown) => void = () => {};
+  propHandler: (from: string, data: unknown) => void = () => {};
+  /** Abstimmungs-Vorschau offen: nichts ändern */
+  voting = false;
 
   constructor(api: string, link: RoomLink, private adapter: Adapter, readonly name: () => string, extra: Partial<Saved> = {}) {
     const old = loadSaved(link.room);
@@ -77,19 +80,24 @@ export class LiveSession {
       rules: (r) => { this.rules = r; this.onUi("rules"); },
       chat: (c) => { this.chat.push(c); this.onUi("chat", c); },
       rtc: (f, d) => this.rtcHandler(f, d),
+      prop: (f, d) => this.propHandler(f, d),
       snapPlease: () => void this.client.snap(packState(this.state)),
       denied: (w) => this.onUi("denied", w),
       status: (s) => { this.online = s === "online"; this.onUi("status"); },
       end: (why) => { this.ended = why; this.online = false; this.onUi("end", why); },
-    }, name);
+      muted: () => this.onUi("muted"),
+    }, name, this.saved.me);
   }
+  /** meine eigenen Einzelrechte (vom Besitzer gesetzt) */
+  get myPerm() { return this.peers.find((p) => p.id === this.you)?.perm ?? null; }
+  can(what: "edit" | "chat" | "voice"): boolean { return allowed(this.role, what, this.rules, this.myPerm); }
   start(): Promise<void> {
     // sofort den zuletzt bekannten Stand zeigen (auch ohne Verbindung)
     const e = liveEntries(this.state);
     if (e.size) this.adapter.show(e);
     return this.client.start();
   }
-  get canEdit(): boolean { return !this.ended && !this.preview && allowed(this.role, "edit", this.rules); }
+  get canEdit(): boolean { return !this.ended && !this.preview && !this.voting && this.can("edit"); }
   get me(): string { return this.saved.me; }
 
   /** vom Dokument: es wurde etwas geändert (gesammelt, höchstens alle 0,2 s verschickt) */
@@ -122,7 +130,7 @@ export class LiveSession {
     // unterwegs verlorene, schon verschickte Änderungen still nachreichen
     const resend = [...this.carry, ...[...this.unacked.values()].flat()];
     this.unacked.clear(); this.carry = [];
-    if (resend.length && allowed(h.role, "edit", h.rules)) { applyChanges(server, resend); void this.sendOp(resend); }
+    if (resend.length && this.can("edit")) { applyChanges(server, resend); void this.sendOp(resend); }
     // ohne Verbindung Geändertes: als gelbe Vorschau zeigen
     const latest = new Map<string, Entry | null>();
     for (const [id, e] of this.offline) latest.set(id, e);
@@ -139,14 +147,14 @@ export class LiveSession {
     }
     applyChanges(cand, restamped);
     this.state = server;
-    if (restamped.length && allowed(h.role, "edit", h.rules)) {
+    if (restamped.length && this.can("edit")) {
       this.preview = { candidate: cand, ids, changed, removed };
       this.adapter.show(liveEntries(cand), ids);
     } else {
       this.preview = null;
       this.adapter.show(liveEntries(server));
     }
-    if (h.ops.length > 150 && allowed(h.role, "edit", h.rules)) void this.client.snap(packState(this.state));
+    if (h.ops.length > 150 && this.can("edit")) void this.client.snap(packState(this.state));
     this.persist();
     this.onUi("hello");
   }

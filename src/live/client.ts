@@ -7,11 +7,13 @@ export type Role = "owner" | "edit" | "view";
 export type Choice = "alle" | "bearbeiter" | "aus";
 export interface Rules { editing: boolean; chat: Choice; voice: Choice }
 export const DEFAULT_RULES: Rules = { editing: true, chat: "alle", voice: "alle" };
-export interface Peer { id: string; role: Role; name: string }
+export interface Perm { edit?: boolean; chat?: boolean; voice?: boolean }
+export interface Peer { id: string; role: Role; name: string; perm: Perm | null; muted: boolean }
 export interface ChatLine { from: string; at: number; name: string; text: string }
 
-export function allowed(role: Role, what: "edit" | "chat" | "voice", r: Rules): boolean {
+export function allowed(role: Role, what: "edit" | "chat" | "voice", r: Rules, perm?: Perm | null): boolean {
   if (role === "owner") return true;
+  if (perm && typeof perm[what] === "boolean") return perm[what]!;
   if (what === "edit") return role === "edit" && r.editing;
   const v = r[what];
   return v === "alle" || (v === "bearbeiter" && role === "edit");
@@ -26,14 +28,17 @@ export interface RoomEvents {
   rules(r: Rules): void;
   chat(c: ChatLine): void;
   rtc(from: string, data: unknown): void;
+  prop(from: string, data: unknown): void;
   snapPlease(): void;
+  /** der Besitzer hat mich stumm geschaltet */
+  muted(): void;
   denied(what: string): void;
   /** Verbindung: verbunden, getrennt (versucht es weiter), oder Schluss mit Grund */
   status(s: "online" | "offline"): void;
   end(why: "full" | "gone" | "kicked" | "relink" | "link"): void;
 }
 
-const wsUrl = (api: string, l: RoomLink) => `${api.replace(/^http/, "ws")}/r/${l.room}/ws?t=${encodeURIComponent(l.token)}`;
+const wsUrl = (api: string, l: RoomLink, pid: string) => `${api.replace(/^http/, "ws")}/r/${l.room}/ws?t=${encodeURIComponent(l.token)}&p=${encodeURIComponent(pid)}`;
 
 export class RoomClient {
   key!: CryptoKey;
@@ -44,7 +49,7 @@ export class RoomClient {
   private ref = 0;
   /** Nachrichten strikt der Reihe nach verarbeiten (Entschlüsseln ist asynchron) */
   private chain: Promise<void> = Promise.resolve();
-  constructor(readonly api: string, readonly link: RoomLink, private ev: RoomEvents, private myName: () => string) {}
+  constructor(readonly api: string, readonly link: RoomLink, private ev: RoomEvents, private myName: () => string, private pid = "") {}
 
   async start(): Promise<void> {
     this.key = await importKey(this.link.key);
@@ -52,7 +57,7 @@ export class RoomClient {
   }
   private connect(): void {
     if (this.stopped) return;
-    const ws = new WebSocket(wsUrl(this.api, this.link));
+    const ws = new WebSocket(wsUrl(this.api, this.link, this.pid));
     this.ws = ws;
     ws.onmessage = (e) => { const d = String(e.data); this.chain = this.chain.then(() => this.onMessage(d)).catch(() => {}); };
     ws.onclose = () => {
@@ -84,15 +89,17 @@ export class RoomClient {
       case "peers": this.ev.peers(await this.decPeers(m.peers as (Peer & { name: Enc | null })[])); return;
       case "rules": this.ev.rules(m.rules as Rules); return;
       case "chat": { const d = await this.dec<{ n: string; x: string }>(m.m as Enc); if (d) this.ev.chat({ from: String(m.from), at: Number(m.at), name: d.n, text: d.x }); return; }
+      case "prop": { const d = await this.dec(m.m as Enc); if (d) this.ev.prop(String(m.from), d); return; }
       case "rtc": { const d = await this.dec(m.m as Enc); if (d) this.ev.rtc(String(m.from), d); return; }
       case "snapPlease": this.ev.snapPlease(); return;
+      case "muted": this.ev.muted(); return;
       case "denied": if (m.what === "link") { this.stop(); this.ev.end("link"); } else this.ev.denied(String(m.what)); return;
       case "full": case "gone": case "kicked":
         this.stop(); this.ev.end(m.t === "kicked" && m.why === "relink" ? "relink" : m.t as "full" | "gone" | "kicked"); return;
     }
   }
   private async decPeers(list: (Peer & { name: Enc | null })[]): Promise<Peer[]> {
-    return Promise.all((list ?? []).map(async (p) => ({ id: p.id, role: p.role, name: (p.name ? (await this.dec<{ n: string }>(p.name))?.n : "") || "Gast" })));
+    return Promise.all((list ?? []).map(async (p) => ({ id: p.id, role: p.role, name: (p.name ? (await this.dec<{ n: string }>(p.name))?.n : "") || "Gast", perm: p.perm ?? null, muted: !!p.muted })));
   }
   private async dec<T = unknown>(e: Enc | null | undefined): Promise<T | null> {
     if (!e) return null;
@@ -106,9 +113,13 @@ export class RoomClient {
   async snap(data: unknown): Promise<void> { this.send({ t: "snap", m: await seal(this.key, data) }); }
   async chat(text: string): Promise<void> { this.send({ t: "chat", m: await seal(this.key, { n: this.myName(), x: text }) }); }
   async rename(): Promise<void> { this.send({ t: "name", m: await seal(this.key, { n: this.myName() }) }); }
+  async prop(data: unknown): Promise<void> { this.send({ t: "prop", m: await seal(this.key, data) }); }
   async rtc(to: string, data: unknown): Promise<void> { this.send({ t: "rtc", to, m: await seal(this.key, data) }); }
   rules(r: Rules): void { this.send({ t: "rules", rules: r }); }
   kick(id: string): void { this.send({ t: "kick", who: id }); }
+  setPerm(id: string, perm: Perm | null): void { this.send({ t: "perm", who: id, perm }); }
+  mute(id: string): void { this.send({ t: "mute", who: id }); }
+  unmuted(): void { this.send({ t: "unmuted" }); }
   closeRoom(): void { this.send({ t: "close" }); }
   relink(edit: string, view: string): void { this.send({ t: "relink", edit, view }); }
   stop(): void { this.stopped = true; const ws = this.ws; this.ws = null; this.online = false; try { ws?.close(); } catch { /* egal */ } }

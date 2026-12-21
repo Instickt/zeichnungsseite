@@ -52,6 +52,13 @@ if (SHOT) { await A.screenshot({ path: `${SHOT}/live-12-sprechen-pc.png` }); awa
 await A.click("#live-mute");
 r.check("Stumm: Mikrofonspur aus", await A.evaluate(() => document.querySelector("#live-mute").textContent === "Laut"));
 await A.click("#live-mute");
+// Besitzer schaltet den Kollegen stumm (Teilnehmerliste links)
+const bId = await B.evaluate(() => window.__sm.live.you);
+await A.click(`#live-people-panel [data-person="${bId}"]`);
+await A.click(`#live-pctl-${bId} [data-mute]`);
+r.check("Besitzer schaltet Kollegen stumm", await until(async () => (await B.textContent("#live-mute")) === "Laut"));
+r.check("Liste zeigt „stumm“", await until(async () => (await A.locator(`#live-people-panel [data-person="${bId}"] .live-chip-stumm`).count()) === 1));
+await A.click(`#live-people-panel [data-person="${bId}"]`);
 // Besitzer schaltet Sprechen für andere ab
 await A.click("#live-room-btn"); await A.selectOption("#live-r-voice", "aus"); await A.click("#live-dlg button[value=cancel]");
 r.check("Regel „Sprechen aus“: Handy legt auf", await until(async () => !(await B.isVisible("#live-voice-btn")) || (await B.textContent("#live-voice-btn")) === "Sprechen"));

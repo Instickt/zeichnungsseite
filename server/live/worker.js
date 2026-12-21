@@ -46,9 +46,10 @@ export function cleanRules(r) {
     voice: CHOICES.includes(r.voice) ? r.voice : "alle",
   };
 }
-/** darf diese Rolle das nach den Spielregeln? */
-export function allowed(role, what, rules) {
+/** darf diese Rolle das nach den Spielregeln? `perm` = vom Besitzer für diese Person einzeln gesetzt (true/false) */
+export function allowed(role, what, rules, perm) {
   if (role === "owner") return true;
+  if (perm && typeof perm[what] === "boolean") return perm[what];
   if (what === "edit") return role === "edit" && rules.editing;
   const v = rules[what];
   if (v === "aus") return false;
@@ -87,9 +88,11 @@ export class LiveRoom {
     const h = await sha256(url.searchParams.get("t") || "");
     const role = h === meta.owner ? "owner" : h === meta.edit ? "edit" : h === meta.view ? "view" : null;
     if (!role) return bye({ t: "denied", what: "link" });
+    const pid = (url.searchParams.get("p") || "").slice(0, 24);
+    if (role !== "owner" && pid && meta.banned?.[pid]) return bye({ t: "kicked" });
     const others = this.ctx.getWebSockets().filter((w) => w !== server && w.deserializeAttachment());
     if (others.length >= MAX_PEOPLE) return bye({ t: "full", max: MAX_PEOPLE });
-    const me = { id: newId(8), role, name: null };
+    const me = { id: newId(8), role, name: null, pid, perm: (pid && meta.perms?.[pid]) || null, muted: false };
     server.serializeAttachment(me);
     const [snap, ops, chat] = await Promise.all(["snap", "ops", "chat"].map((k) => this.ctx.storage.get(k)));
     server.send(JSON.stringify({ t: "hello", you: me.id, role, rules: meta.rules, max: MAX_PEOPLE, snap, ops, chat, peers: this.peers() }));
@@ -99,7 +102,8 @@ export class LiveRoom {
   }
 
   peers() {
-    return this.ctx.getWebSockets().map((w) => w.deserializeAttachment()).filter(Boolean);
+    // die Geräte-Kennung (pid) bleibt beim Server
+    return this.ctx.getWebSockets().map((w) => w.deserializeAttachment()).filter(Boolean).map((a) => ({ id: a.id, role: a.role, name: a.name, perm: a.perm || null, muted: !!a.muted }));
   }
   broadcast(msg, except) {
     const s = JSON.stringify(msg);
@@ -124,7 +128,7 @@ export class LiveRoom {
         this.broadcast({ t: "peers", peers: this.peers() });
         return;
       case "op": {
-        if (!allowed(me.role, "edit", meta.rules)) return no("edit");
+        if (!allowed(me.role, "edit", meta.rules, me.perm)) return no("edit");
         if (!encOk(m.m)) return;
         const ops = (await this.ctx.storage.get("ops")) || [];
         ops.push(m.m);
@@ -137,11 +141,11 @@ export class LiveRoom {
       }
       case "snap":
         // ein Gesamtstand ersetzt alle Einzeländerungen (hält den Raum klein)
-        if (!allowed(me.role, "edit", meta.rules) || !encOk(m.m)) return;
+        if (!allowed(me.role, "edit", meta.rules, me.perm) || !encOk(m.m)) return;
         await this.ctx.storage.put({ snap: m.m, ops: [] });
         return;
       case "chat": {
-        if (!allowed(me.role, "chat", meta.rules)) return no("chat");
+        if (!allowed(me.role, "chat", meta.rules, me.perm)) return no("chat");
         if (!encOk(m.m) || m.m.ct.length > 20000) return;
         const entry = { m: m.m, from: me.id, at: Date.now() };
         const chat = (await this.ctx.storage.get("chat")) || [];
@@ -150,13 +154,19 @@ export class LiveRoom {
         this.broadcast({ t: "chat", ...entry });
         return;
       }
+      case "prop":
+        // Datei einbringen: Vorschlag, Stimmen und Ergebnis an alle (nur wer bearbeiten darf)
+        if (!allowed(me.role, "edit", meta.rules, me.perm)) return no("edit");
+        if (!encOk(m.m)) return;
+        this.broadcast({ t: "prop", m: m.m, from: me.id }, ws);
+        return;
       case "rtc": {
         // Sprache: nur Verbindungsdaten weiterreichen, der Ton selbst läuft direkt zwischen den Geräten
-        if (!allowed(me.role, "voice", meta.rules)) return no("voice");
+        if (!allowed(me.role, "voice", meta.rules, me.perm)) return no("voice");
         if (!encOk(m.m) || typeof m.to !== "string") return;
         const target = this.ctx.getWebSockets().find((w) => w.deserializeAttachment()?.id === m.to);
         const them = target?.deserializeAttachment();
-        if (!target || !allowed(them.role, "voice", meta.rules)) return;
+        if (!target || !allowed(them.role, "voice", meta.rules, them.perm)) return;
         target.send(JSON.stringify({ t: "rtc", from: me.id, m: m.m }));
         return;
       }
@@ -166,9 +176,32 @@ export class LiveRoom {
         await this.ctx.storage.put("meta", meta);
         this.broadcast({ t: "rules", rules: meta.rules });
         return;
+      case "perm": case "mute": {
+        // Besitzer stellt Rechte einer Person einzeln ein (gilt auch, wenn sie wiederkommt) / schaltet sie stumm
+        if (me.role !== "owner") return no(m.t);
+        const target = this.ctx.getWebSockets().find((w) => w.deserializeAttachment()?.id === m.who);
+        const them = target?.deserializeAttachment();
+        if (!target || !them || them.role === "owner") return;
+        if (m.t === "mute") { them.muted = true; target.serializeAttachment(them); target.send(JSON.stringify({ t: "muted" })); }
+        else {
+          const perm = {};
+          for (const k of ["edit", "chat", "voice"]) if (typeof m.perm?.[k] === "boolean") perm[k] = m.perm[k];
+          them.perm = Object.keys(perm).length ? perm : null; target.serializeAttachment(them);
+          if (them.pid) { meta.perms = meta.perms || {}; if (them.perm) meta.perms[them.pid] = them.perm; else delete meta.perms[them.pid]; await this.ctx.storage.put("meta", meta); }
+        }
+        this.broadcast({ t: "peers", peers: this.peers() });
+        return;
+      }
+      case "unmuted":
+        // Person schaltet sich selbst wieder laut
+        me.muted = false; ws.serializeAttachment(me);
+        this.broadcast({ t: "peers", peers: this.peers() });
+        return;
       case "kick": {
         if (me.role !== "owner") return no("kick");
         const target = this.ctx.getWebSockets().find((w) => w.deserializeAttachment()?.id === m.who);
+        const gone = target?.deserializeAttachment();
+        if (gone?.pid && gone.role !== "owner") { meta.banned = meta.banned || {}; meta.banned[gone.pid] = true; await this.ctx.storage.put("meta", meta); }
         if (target && target !== ws) { target.serializeAttachment(null); try { target.send(JSON.stringify({ t: "kicked" })); target.close(4001, "kicked"); } catch { /* weg */ } }
         this.broadcast({ t: "peers", peers: this.peers() });
         return;
@@ -176,7 +209,7 @@ export class LiveRoom {
       case "relink":
         // Besitzer erzeugt neue Links: alte gelten nicht mehr, alle anderen fliegen raus
         if (me.role !== "owner" || !HASH_RE.test(m.edit) || !HASH_RE.test(m.view)) return;
-        meta.edit = m.edit; meta.view = m.view;
+        meta.edit = m.edit; meta.view = m.view; meta.banned = {};
         await this.ctx.storage.put("meta", meta);
         for (const w of this.ctx.getWebSockets()) if (w !== ws && w.deserializeAttachment()) { w.serializeAttachment(null); try { w.send(JSON.stringify({ t: "kicked", why: "relink" })); w.close(4001, "relink"); } catch { /* weg */ } }
         this.broadcast({ t: "peers", peers: this.peers() });

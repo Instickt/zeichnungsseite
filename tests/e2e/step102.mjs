@@ -123,6 +123,58 @@ r.check("wieder freigegeben", await until(async () => (await B.page.textContent(
 await A.page.click("#live-dlg button[value=cancel]");
 await C.page.click(".live-chat-x");
 
+// ---------- grün, Teilnehmer links / am Handy oben ----------
+r.check("Knopf „Gemeinsam“ grün hinterlegt", await A.page.evaluate(() => getComputedStyle(document.querySelector("#sm-live")).backgroundImage.includes("36, 96, 60")));
+r.check("Fläche im Raum leicht grünlich", await A.page.evaluate(() => getComputedStyle(document.querySelector("#sm-host")).backgroundImage.includes("29, 43, 36")));
+r.check("PC: Teilnehmer links (3 Personen)", (await A.page.locator("#sm-outline #live-people-panel .live-prow").count()) === 3);
+r.check("Handy: Personen-Symbol oben mit Zahl 3", await B.page.isVisible("#live-m-people") && (await B.page.textContent("#live-m-people .live-m-n")) === "3");
+await B.page.click("#live-m-people");
+r.check("Handy: Liste der Teilnehmer", (await B.page.locator("#live-people-dlg .live-prow").count()) === 3);
+await shot(B.page, "live-14-handy-teilnehmer.png");
+await B.page.click("#live-people-dlg button[value=cancel]");
+
+// ---------- Rechte pro Person ----------
+const kundeId = await C.page.evaluate(() => window.__sm.live.you), kollegeId = await B.page.evaluate(() => window.__sm.live.you);
+await A.page.click(`#live-people-panel [data-person="${kundeId}"]`);
+await A.page.check(`#live-pctl-${kundeId} [data-perm=edit]`);
+r.check("Besitzer gibt dem Kunden Bearbeiten-Recht", await until(async () => (await C.page.textContent("#live-role")) === "Bearbeiten" && !(await C.page.isDisabled("#sm-add-child"))));
+await A.page.click(`#live-people-panel [data-person="${kundeId}"]`);
+await A.page.click(`#live-people-panel [data-person="${kollegeId}"]`);
+await A.page.uncheck(`#live-pctl-${kollegeId} [data-perm=chat]`);
+await B.page.click("#live-chat-btn");
+r.check("Kollege darf nicht mehr schreiben", await until(() => B.page.isDisabled("#live-chat-in")));
+await shot(A.page, "live-15-rechte-pro-person.png");
+await A.page.check(`#live-pctl-${kollegeId} [data-perm=chat]`);
+r.check("… und wieder schreiben", await until(async () => !(await B.page.isDisabled("#live-chat-in"))));
+await B.page.click(".live-chat-x");
+await A.page.click(`#live-people-panel [data-person="${kollegeId}"]`);
+
+// ---------- Datei einbringen: Abstimmung ----------
+const FILE = (t) => ({ name: "Ergaenzung.mindmap.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ app: "bkbcadx-struktur", version: 1, title: "Umbau Kühlraum", view: "mindmap", root: { id: "x", text: "Umbau Kühlraum", children: [{ id: "x1", text: t, children: [] }] } })) });
+await A.page.setInputFiles("#sm-file", FILE("Inbetriebnahme"));
+r.check("Vorschlagender wartet auf Zustimmung (2 nötig)", await until(async () => /nötig: 2 von 2/.test((await A.page.textContent("#live-vote")) ?? "")));
+r.check("Kollege: „… möchte … einfügen“ mit Vorschau/Abbrechen", await until(async () => /Marcel.*möchte/.test((await B.page.textContent("#live-vote")) ?? "") && await B.page.isVisible("#live-vote-look")));
+r.check("noch nichts eingefügt", !(await texts(A.page)).includes("Inbetriebnahme"));
+await shot(B.page, "live-16-handy-abstimmung.png");
+await B.page.click("#live-vote-look");
+r.check("Vorschau beim Kollegen: neues Thema gelb", await until(() => B.page.evaluate(() => { const n = document.querySelector(".sm-fresh-ring"); return !!n && getComputedStyle(n).stroke.includes("255, 209, 102"); })));
+await B.page.evaluate(() => window.__sm.fit());
+await shot(B.page, "live-17-handy-abstimmung-vorschau.png");
+await B.page.click("#live-vote-yes");
+r.check("nach 1 Stimme: noch nicht eingefügt", await until(async () => /1 dafür/.test(await A.page.textContent("#live-vote"))) && !(await texts(A.page)).includes("Inbetriebnahme"));
+await C.page.click("#live-vote-look");
+await C.page.click("#live-vote-no");
+r.check("2. sagt nein: abgelehnt, nichts eingefügt", await until(async () => /nicht eingefügt/.test((await C.page.textContent("#toast")) ?? "")) && !(await texts(B.page)).includes("Inbetriebnahme"));
+await A.page.setInputFiles("#sm-file", FILE("Inbetriebnahme"));
+await until(() => B.page.isVisible("#live-vote-look"));
+await B.page.click("#live-vote-look"); await B.page.click("#live-vote-yes");
+await C.page.click("#live-vote-look"); await C.page.click("#live-vote-yes");
+r.check("beide dafür: bei allen eingefügt", await until(async () => (await texts(A.page)).includes("Inbetriebnahme") && (await texts(B.page)).includes("Inbetriebnahme") && (await texts(C.page)).includes("Inbetriebnahme")));
+await A.page.click(`#live-people-panel [data-person="${kundeId}"]`);
+await A.page.click(`#live-pctl-${kundeId} [data-perm-reset]`);
+r.check("Kunde wieder „Nur ansehen“", await until(async () => (await C.page.textContent("#live-role")) === "Nur ansehen"));
+await A.page.click(`#live-people-panel [data-person="${kundeId}"]`);
+
 // ---------- ohne Verbindung weitergearbeitet → gelbe Vorschau ----------
 await B.page.evaluate(() => window.__sm.live.client.stop());
 await B.page.evaluate(() => { window.__sm.addChildTo(window.__sm.findText("Übergabe")); });
@@ -159,6 +211,17 @@ r.check("„Deine Räume auf diesem Gerät“", /Umbau Kühlraum/.test(await A.p
 await shot(A.page, "live-11-deine-raeume.png");
 await A.page.click("#live-rooms button.primary");
 r.check("Wieder betreten: neuester Stand inkl. Änderung, die in der Abwesenheit kam", await until(async () => (await texts(A.page)).includes("Termin abstimmen")));
+
+// ---------- Rauswerfen (kommt mit dem Gerät nicht wieder herein) ----------
+const K = await person(DESK, "Stoerer", editLink);
+await K.page.waitForSelector("#live-join[open]"); await K.page.click("#live-join-go");
+await until(() => K.page.evaluate(() => window.__sm.live?.online));
+const kId = await K.page.evaluate(() => window.__sm.live.you);
+await A.page.click(`#live-people-panel [data-person="${kId}"]`);
+await A.page.click(`#live-pctl-${kId} [data-kick]`);
+r.check("Rausgeworfen: Person ist draußen", await until(() => K.page.isHidden("#live-bar")));
+await K.page.goto(editLink); await K.page.waitForSelector("#live-join[open]"); await K.page.click("#live-join-go");
+r.check("… und kommt mit dem Gerät nicht wieder herein", await until(async () => /aus dem Raum genommen/.test((await K.page.textContent("#toast")) ?? "")));
 
 // ---------- Raum löschen ----------
 const B2 = await person(DESK, "Kollege", editLink);

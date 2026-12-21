@@ -212,10 +212,13 @@ function updateFreshBtn(): void {
 }
 
 /* ---------- Gliederung links ---------- */
+let livePeople: HTMLElement | null = null;
 function renderOutline(): void {
   const box = $("sm-outline");
   const scroll = box.scrollTop;
   box.replaceChildren();
+  // im Live-Raum: Teilnehmer oben links (am Handy über das Personen-Symbol oben)
+  if (livePeople?.childElementCount && !document.documentElement.classList.contains("m")) box.append(livePeople);
   const head = h("div", { class: "mb-head" }, h("span", { class: "mb-title", text: "Gliederung" }));
   box.append(head);
   const nums = numbering(doc.root);
@@ -819,6 +822,8 @@ $("sm-file").addEventListener("change", async () => {
   const inp = $("sm-file") as HTMLInputElement;
   const file = inp.files?.[0]; inp.value = "";
   if (!file) return;
+  // im Raum: nicht ersetzen, sondern zum Einfügen vorschlagen – die anderen stimmen ab
+  if (live.session) { try { const t = await file.text(); parse(t); live.propose(file.name, t); } catch (err) { toast(`Datei konnte nicht geöffnet werden: ${(err as Error).message}`, true); } return; }
   try { load(parse(await file.text()), `„${file.name}“ geöffnet.`); } catch (err) { toast(`Datei konnte nicht geöffnet werden: ${(err as Error).message}`, true); }
 });
 $("sm-save").addEventListener("click", save);
@@ -881,6 +886,18 @@ const live = setupLive({
     if (ro) stopEdit(false);
     renderRibbon();
   },
+  merge: {
+    unit: ["neuer Ast", "neue Äste"],
+    preview: (text) => {
+      let r; try { r = mergeDocs(doc, parse(text)); } catch { return null; }
+      doc = r.doc; render(false); return r.added;
+    },
+    apply: (text) => {
+      let r; try { r = mergeDocs(doc, parse(text)); } catch { return null; }
+      doc = r.doc; autosave(); render(false); return r.added;
+    },
+  },
+  peopleChanged: () => renderOutline(),
   saveCopy: (entries) => {
     const d = buildDoc(entries, doc.view);
     if (!d) return;
@@ -888,6 +905,7 @@ const live = setupLive({
     toast("Kopie gespeichert – sie liegt in deinem Download-Ordner. Mit „Öffnen“ machst du sie zu deiner eigenen Mindmap.");
   },
 });
+livePeople = live.people;
 $("sm-add-child").addEventListener("click", () => addChildTo(selected ?? doc.root.id));
 $("sm-add-sibling").addEventListener("click", () => selected && addSiblingTo(selected));
 $("sm-delete").addEventListener("click", deleteSelected);
