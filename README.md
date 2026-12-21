@@ -12,6 +12,7 @@ technische Zeichnung als PDF oder SVG.
 
 1. [Was die Anwendung kann (MVP)](#was-die-anwendung-kann-mvp)
 2. [Leitungsplanung (auch auf Fotos)](#leitungsplanung-auch-auf-fotos)
+3. [Besprechung (bis 6 Personen)](#besprechung-bis-6-personen)
 3. [Einrichten und starten](#einrichten-und-starten)
 4. [Lokal testen](#lokal-testen)
 5. [Veröffentlichen](#veröffentlichen)
@@ -182,6 +183,40 @@ Eigener Bereich **Kühllast** (`kuehllast.html`), erreichbar über die Kopfleist
 - **Speichern/Export**: Eingaben und Ergebnis als `.kuehllast.json`, Bericht als HTML und als PDF – ohne Wasserzeichen; das eigene Firmenlogo (Kasten „Dein Logo im Bericht“ oben im Formular) steht oben rechts. Autospeicher nur im Browser.
 
 **Verfahren und VDI 2078:** Aktuell ist VDI 2078:2015-06. Sie verlangt ein dynamisches Verfahren (Rechenkern VDI 6007 Blatt 1) und für Software ein Validierungsverfahren. Dieses Werkzeug ist **nicht** danach geprüft oder validiert und behauptet keine Normkonformität. Es rechnet vereinfacht: Sonne bei klarem Himmel (Meinel-Formel, Luftmasse nach Kasten & Young, Diffusanteil 10 %, Bodenreflexion 0,2 als Annahme), stundenweise über den 21. Mai bis 21. September; keine Speicherwirkung der Bauteile; Wärmedurchgang mit fester Temperaturdifferenz ohne Sonnenerwärmung der Außenflächen; Lüftung nur trocken. Alle Quellen stehen im Ergebnis und im Bericht.
+
+## Besprechung (bis 6 Personen)
+
+Eigener Bereich `besprechung.html` (grüner Reiter, grün = online gemeinsam). Die Leitung startet eine Besprechung,
+legt die Spielregeln fest (Warteraum, neue zuerst stumm, Chat, Kamera, Bildschirm, höchstens 2–6 Personen) und schickt
+den Link. Gäste brauchen kein Konto. Leitung und Sitzungsadmins stellen per Klick auf eine Person ein, wer sprechen,
+chatten, die Kamera oder den Bildschirm zeigen darf, schalten stumm, erteilen das Wort, machen jemanden zum
+Sitzungsadmin oder entfernen ihn. Jede Person kann Nachrichten oder Personen beim Betreiber melden.
+
+- **Ton und Bild** laufen direkt von Gerät zu Gerät (WebRTC). Bis 6 Personen geht das ohne Medien-Server.
+  Zum Finden des Weges wird der STUN-Dienst von Cloudflare gefragt. In sehr strengen Firmennetzen kann eine
+  Verbindung ohne TURN-Server scheitern.
+- **Raum-Server** (`server/besprechung/worker.js`, Cloudflare Worker mit Durable Objects): reicht nur
+  Verbindungsdaten weiter, verteilt den Chat und achtet auf die Spielregeln. Der Chat wird gelöscht, wenn der Raum
+  leer ist oder beendet wird. Unbenutzte Räume verschwinden nach 30 Tagen.
+- **Betreiber-Übersicht:** In „Befehl suchen“ den Betreiber-Code eintippen → „Betreiber-Zugang öffnen“. Zeigt offene
+  Räume, Meldungen und die Sperrliste. Der Betreiber kann Räume beenden, Personen ausschließen und sperren
+  (24 Stunden, 1 Woche, 1 Monat, für immer), Sperren aufheben und einem Raum **sichtbar** beitreten (alle sehen
+  „Der Betreiber ist beigetreten“). Gesperrt werden Gerät und Internet-Anschluss (als Prüfsumme).
+  Der Code wird nur auf dem Server geprüft (Geheimnis `BETREIBER_CODE`); nach 5 Fehlversuchen ist ein Anschluss
+  15 Minuten gesperrt.
+
+**Server einrichten (einmalig, auf dem eigenen PC):**
+
+```bash
+cd server/besprechung
+npx wrangler login
+npx wrangler deploy                      # legt bkb-besprechung.<konto>.workers.dev an
+npx wrangler secret put BETREIBER_CODE   # Betreiber-Code eingeben (wird nicht angezeigt)
+```
+
+Die Adresse steht in `src/besprechung/api.ts` (`DEFAULT_API`). Lokal testen: `wrangler dev --port 8787` mit einer
+Datei `.dev.vars` (`BETREIBER_CODE="test-code"`), dann `besprechung.html?server=http://127.0.0.1:8787`.
+Prüfungen: `node tests/e2e/besprechungServer.mjs` und `node tests/e2e/besprechung.mjs`.
 
 ## Einrichten und starten
 

@@ -1,3 +1,4 @@
+import { icon } from "./icons";
 import { currentArea, mountAreaTodos } from "./areaTodos";
 /**
  * bkbCAD X: Menüband (Register „Start“/„Ansicht“), Befehlssuche (Strg+Q)
@@ -77,7 +78,12 @@ export function setupCommandSearch(input: HTMLInputElement, list: HTMLUListEleme
   const render = () => {
     const q = input.value.trim().toLowerCase();
     if (!q) return close();
-    matches = commands().filter((c) => `${c.label} ${c.hint}`.toLowerCase().includes(q))
+    // Betreiber-Zugang: Code (nur Ziffern, mind. 6) eintippen → Übersicht der Besprechungen
+    if (/^\d{6,12}$/.test(q)) {
+      const b = document.createElement("button");
+      b.append(icon("shield", 18));
+      matches = [{ label: "Betreiber-Zugang öffnen", hint: "Besprechungen: Übersicht, Meldungen, Sperren – mit diesem Code", el: b, run: () => { location.href = `./besprechung.html#betreiber=${q}`; } }];
+    } else matches = commands().filter((c) => `${c.label} ${c.hint}`.toLowerCase().includes(q))
       .sort((a, b) => Number(!a.label.toLowerCase().startsWith(q)) - Number(!b.label.toLowerCase().startsWith(q)))
       .slice(0, 8);
     active = 0;

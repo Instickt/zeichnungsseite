@@ -244,3 +244,21 @@ body.bkb.home { background: radial-gradient(1200px 600px at 80% -10%, rgba(74, 1
 .home-road-bar.busy { stroke: #fff; stroke-width: 1.5; stroke-dasharray: 4 3; }
 .home-road-today { stroke: #ff9f1c; stroke-width: 2; }
 .home-road-today-t { fill: #ff9f1c; font-size: 11px; font-weight: 700; }
+
+/* ---------- Besprechung: eigene Säule, grün = online gemeinsam ---------- */
+.p-meet { --c: #22c55e; grid-column: 1 / -1; flex-direction: row; background: linear-gradient(100deg, rgba(34,197,94,.12), var(--panel) 55%); border-color: rgba(34,197,94,.45); }
+.p-meet .pillar-art { flex: 0 0 340px; height: auto; min-height: 170px; border-bottom: 0; border-right: 1px solid rgba(34,197,94,.3); }
+.p-meet .pillar-body { justify-content: center; }
+.p-meet ul { grid-template-columns: repeat(3, auto); justify-content: start; gap: .3rem 1.4rem; }
+@media (max-width: 900px) { .p-meet { flex-direction: column; } .p-meet .pillar-art { flex: none; height: 150px; border-right: 0; border-bottom: 1px solid rgba(34,197,94,.3); } .p-meet ul { grid-template-columns: 1fr; } }
+.pillar-art .mt-tile { fill: #262b32; stroke: #3a414a; stroke-width: 1.5; }
+.pillar-art .mt-talk { stroke: #22c55e; stroke-width: 2.5; animation: mt-talk 3.6s ease-in-out infinite; }
+.pillar-art .mt-head { fill: #8fa2bd; } .pillar-art .mt-head.b { fill: #b89c86; } .pillar-art .mt-head.c { fill: #9a9aac; }
+.pillar-art .mt-av { fill: #e0913c; } .pillar-art .mt-av.c { fill: #7c6cf0; }
+.pillar-art .mt-free { fill: rgba(34,197,94,.07); stroke: #22c55e; stroke-dasharray: 5 4; stroke-width: 1.5; }
+.pillar-art .mt-plus { stroke: #22c55e; stroke-width: 2.5; stroke-linecap: round; }
+.pillar-art .mt-bubble rect { fill: #22c55e; } .pillar-art .mt-bubble path { stroke: #0b2416; stroke-width: 2.5; stroke-linecap: round; }
+.pillar-art .mt-bubble { animation: mt-bubble 3.6s ease-in-out infinite; }
+@keyframes mt-talk { 0%, 100% { stroke-opacity: 1; } 50% { stroke-opacity: .25; } }
+@keyframes mt-bubble { 0%, 30% { opacity: 0; transform: translateY(6px); } 45%, 85% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .pillar-art .mt-talk, .pillar-art .mt-bubble { animation: none; } }
