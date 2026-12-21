@@ -24,6 +24,7 @@ const KEEP_MS = 30 * 24 * 3600 * 1000;   // 30 Tage ohne Besuch → Raum wird ge
 const ID_RE = /^[A-Za-z0-9]{10,24}$/;
 const HASH_RE = /^[a-f0-9]{64}$/;
 const ENC_RE = /^[A-Za-z0-9_-]+$/;
+const opBlobOk = (b) => typeof b === "string" && ENC_RE.test(b) && b.length < 2000;
 
 function originOk(o) { return ORIGINS.includes(o) || o === "null" || /^http:\/\/localhost(:\d+)?$/.test(o); }
 function cors(o) {
@@ -61,6 +62,40 @@ export function allowed(role, what, rules, perm) {
   return true;
 }
 
+/**
+ * Verzeichnis aller Räume – nur für die Betreiber-Aufsicht.
+ * Gespeichert wird je Raum: wann angelegt, der Titel und der Raumschlüssel – beides allein mit dem
+ * Betreiber-Hauptschlüssel entschlüsselbar (zum Betreiber-Public-Key verschlüsselt). Der Server selbst
+ * (Cloudflare) kann damit nichts anfangen; nur der Betreiber mit seinem privaten Schlüssel.
+ */
+export class Registry {
+  constructor(ctx) { this.ctx = ctx; }
+  async fetch(request) {
+    const url = new URL(request.url);
+    if (url.pathname === "/add") {
+      const d = await request.json();
+      const all = (await this.ctx.storage.get("rooms")) || {};
+      all[d.id] = { id: d.id, op: d.op, created: Date.now() };
+      // Alteinträge (über 30 Tage) wegräumen
+      const cut = Date.now() - 30 * 24 * 3600 * 1000;
+      for (const k of Object.keys(all)) if (all[k].created < cut) delete all[k];
+      await this.ctx.storage.put("rooms", all);
+      return json({ ok: true }, 200, {});
+    }
+    if (url.pathname === "/remove") {
+      const d = await request.json();
+      const all = (await this.ctx.storage.get("rooms")) || {};
+      delete all[d.id]; await this.ctx.storage.put("rooms", all);
+      return json({ ok: true }, 200, {});
+    }
+    if (url.pathname === "/list") {
+      const all = (await this.ctx.storage.get("rooms")) || {};
+      return json({ rooms: Object.values(all).sort((a, b) => b.created - a.created) }, 200, {});
+    }
+    return json({ error: "?" }, 404, {});
+  }
+}
+
 export class LiveRoom {
   constructor(ctx, env) {
     this.ctx = ctx;
@@ -77,9 +112,13 @@ export class LiveRoom {
 
   async init(d) {
     if (await this.ctx.storage.get("meta")) return json({ error: "gibt es schon" }, 409, {});
-    const meta = { owner: d.owner, edit: d.edit, view: d.view, rules: cleanRules(d.rules), created: Date.now() };
+    const meta = { owner: d.owner, edit: d.edit, view: d.view, rules: cleanRules(d.rules), created: Date.now(), id: d.id };
     await this.ctx.storage.put({ meta, snap: d.snap, ops: [], chat: [], used: Date.now() });
     await this.ctx.storage.setAlarm(Date.now() + KEEP_MS);
+    // für die Betreiber-Aufsicht eintragen (nur wenn ein Betreiber eingerichtet ist und der Client den Schlüssel mitschickt)
+    if (this.env?.REG && opBlobOk(d.op)) {
+      try { await this.env.REG.get(this.env.REG.idFromName("registry")).fetch("https://reg/add", { method: "POST", body: JSON.stringify({ id: d.id, op: d.op }) }); } catch { /* egal */ }
+    }
     return json({ ok: true }, 201, {});
   }
 
@@ -119,11 +158,23 @@ export class LiveRoom {
     const bye = (msg) => { server.send(JSON.stringify(msg)); server.close(4000, msg.t); return new Response(null, { status: 101, webSocket: client }); };
     if (!meta) return bye({ t: "gone", deleted: (await this.ctx.storage.get("deleted")) || null });
     const h = await sha256(url.searchParams.get("t") || "");
+    // Betreiber-Aufsicht: tritt SICHTBAR als „Betreiber" bei (kein heimliches Mithören),
+    // zählt nicht zur Höchstzahl, damit die Aufsicht auch in einen vollen Raum kann.
+    if (url.searchParams.get("op") === "1") {
+      const opHash = this.env?.OPERATOR_TOKEN_HASH || "";
+      if (!opHash || h !== opHash) return bye({ t: "denied", what: "op" });
+      const me = { op: true, visible: true, id: newId(8), role: "op", name: null };
+      server.serializeAttachment(me);
+      const [snap, ops, chat] = await Promise.all(["snap", "ops", "chat"].map((k) => this.ctx.storage.get(k)));
+      server.send(JSON.stringify({ t: "hello", op: true, you: me.id, rules: meta.rules, max: meta.rules.max || DEFAULT_PEOPLE, snap, ops, chat, peers: this.peers() }));
+      this.broadcast({ t: "peers", peers: this.peers() }, server);
+      return new Response(null, { status: 101, webSocket: client });
+    }
     const role = h === meta.owner ? "owner" : h === meta.edit ? "edit" : h === meta.view ? "view" : null;
     if (!role) return bye({ t: "denied", what: "link" });
     const pid = (url.searchParams.get("p") || "").slice(0, 24);
     if (role !== "owner" && pid && meta.banned?.[pid]) return bye({ t: "kicked" });
-    const others = this.ctx.getWebSockets().filter((w) => w !== server && w.deserializeAttachment());
+    const others = this.ctx.getWebSockets().filter((w) => { const a = w.deserializeAttachment(); return w !== server && a && !a.op; });
     const max = meta.rules.max || DEFAULT_PEOPLE;
     if (others.length >= max) return bye({ t: "full", max });
     const me = { id: newId(8), role, name: null, pid, perm: (pid && meta.perms?.[pid]) || null, muted: false };
@@ -136,8 +187,8 @@ export class LiveRoom {
   }
 
   peers() {
-    // die Geräte-Kennung (pid) bleibt beim Server
-    return this.ctx.getWebSockets().map((w) => w.deserializeAttachment()).filter(Boolean).map((a) => ({ id: a.id, role: a.role, name: a.name, perm: a.perm || null, muted: !!a.muted }));
+    // die Geräte-Kennung (pid) bleibt beim Server; die Aufsicht ist als „Betreiber" sichtbar
+    return this.ctx.getWebSockets().map((w) => w.deserializeAttachment()).filter((a) => a && (!a.op || a.visible)).map((a) => ({ id: a.id, role: a.role, name: a.name, perm: a.perm || null, muted: !!a.muted }));
   }
   broadcast(msg, except) {
     const s = JSON.stringify(msg);
@@ -155,6 +206,26 @@ export class LiveRoom {
     const meta = await this.ctx.storage.get("meta");
     if (!meta) { ws.send(JSON.stringify({ t: "gone" })); ws.close(4000, "gone"); return; }
     const no = (what) => ws.send(JSON.stringify({ t: "denied", what, ref: m.ref }));
+    const relay = (toId, payload) => { const tgt = this.ctx.getWebSockets().find((w) => w.deserializeAttachment()?.id === toId); if (tgt) try { tgt.send(JSON.stringify(payload)); } catch { /* weg */ } };
+    if (me.op) {
+      // Betreiber-Aufsicht: SICHTBAR mitsehen/-lesen und offen eingreifen (kein heimliches Mithören)
+      switch (m.t) {
+        case "rtc":
+          // offene Sprache wie bei allen anderen – nur Verbindungsdaten weiterreichen
+          if (encOk(m.m) && typeof m.to === "string") relay(m.to, { t: "rtc", from: me.id, m: m.m });
+          return;
+        case "kick": {
+          const target = this.ctx.getWebSockets().find((w) => w.deserializeAttachment()?.id === m.who);
+          const gone = target?.deserializeAttachment();
+          if (gone && !gone.op) { if (gone.pid) { meta.banned = meta.banned || {}; meta.banned[gone.pid] = true; await this.ctx.storage.put("meta", meta); } target.serializeAttachment(null); try { target.send(JSON.stringify({ t: "kicked" })); target.close(4001, "kicked"); } catch { /* weg */ } this.broadcast({ t: "peers", peers: this.peers() }); }
+          return;
+        }
+        case "close":
+          await this.wipe(encOk(m.by) ? m.by : null, "aufsicht");
+          return;
+      }
+      return;
+    }
     switch (m.t) {
       case "name":
         if (!encOk(m.m)) return;
@@ -200,7 +271,7 @@ export class LiveRoom {
         if (!encOk(m.m) || typeof m.to !== "string") return;
         const target = this.ctx.getWebSockets().find((w) => w.deserializeAttachment()?.id === m.to);
         const them = target?.deserializeAttachment();
-        if (!target || !allowed(them.role, "voice", meta.rules, them.perm)) return;
+        if (!target || !them || (!them.op && !allowed(them.role, "voice", meta.rules, them.perm))) return;
         target.send(JSON.stringify({ t: "rtc", from: me.id, m: m.m }));
         return;
       }
@@ -271,11 +342,13 @@ export class LiveRoom {
   /** Raum löschen. Übrig bleibt nur ein kleiner Hinweis (wann, verschlüsselter Name des Besitzers), 30 Tage lang */
   async wipe(by = null, why = "besitzer") {
     const deleted = { at: Date.now(), by, why };
+    const id = (await this.ctx.storage.get("meta"))?.id;
     for (const w of this.ctx.getWebSockets()) { try { w.send(JSON.stringify({ t: "gone", deleted })); w.close(4000, "gone"); } catch { /* weg */ } }
     await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
     await this.ctx.storage.put("deleted", deleted);
     await this.ctx.storage.setAlarm(Date.now() + KEEP_MS);
+    if (id && this.env?.REG) try { await this.env.REG.get(this.env.REG.idFromName("registry")).fetch("https://reg/remove", { method: "POST", body: JSON.stringify({ id }) }); } catch { /* egal */ }
   }
 }
 
@@ -293,9 +366,19 @@ export default {
       if (!d || !HASH_RE.test(d.owner) || !HASH_RE.test(d.edit) || !HASH_RE.test(d.view) || !encOk(d.snap)) return json({ error: "Format" }, 400, h);
       const id = newId(14);
       const stub = env.ROOMS.get(env.ROOMS.idFromName(id));
-      const r = await stub.fetch("https://room/init", { method: "POST", body: JSON.stringify({ owner: d.owner, edit: d.edit, view: d.view, rules: d.rules, snap: d.snap }) });
+      const r = await stub.fetch("https://room/init", { method: "POST", body: JSON.stringify({ id, owner: d.owner, edit: d.edit, view: d.view, rules: d.rules, snap: d.snap, op: d.op }) });
       if (!r.ok) return json({ error: "Raum nicht angelegt" }, 500, h);
       return json({ id }, 201, h);
+    }
+    // Betreiber-Aufsicht: öffentlichen Schlüssel holen (zum Verschlüsseln des Raumschlüssels beim Anlegen)
+    if (request.method === "GET" && url.pathname === "/op/pubkey") return json({ pub: env.OPERATOR_PUBKEY || null }, 200, h);
+    // Betreiber-Aufsicht: alle Räume auflisten (nur mit gültigem Betreiber-Code)
+    if (request.method === "GET" && url.pathname === "/op/rooms") {
+      if (!originOk(origin)) return json({ error: "Herkunft" }, 403, h);
+      if (!env.OPERATOR_TOKEN_HASH || await sha256(url.searchParams.get("t") || "") !== env.OPERATOR_TOKEN_HASH) return json({ error: "kein Betreiber" }, 403, h);
+      if (!env.REG) return json({ rooms: [] }, 200, { ...h, "Cache-Control": "no-store" });
+      const r = await env.REG.get(env.REG.idFromName("registry")).fetch("https://reg/list");
+      return new Response(r.body, { status: 200, headers: { ...h, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
     }
     const inf = /^\/r\/([A-Za-z0-9]+)\/info$/.exec(url.pathname);
     if (inf && request.method === "GET") {

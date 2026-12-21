@@ -920,3 +920,13 @@ html.m .live-room-more { width: 44px; height: 40px; }
 html.m .live-room-menu button { min-height: 48px; }
 .live-rooms .live-room.warn { border: 2px solid #e5484d; background: rgba(229,72,77,0.16); }
 body.bkb .bkb-titlebar button.live-rooms-btn { width: auto; min-width: 0; height: 30px; border-radius: 999px; padding: 0 0.75rem; flex: 0 0 auto; }
+/* Betreiber-Aufsicht */
+.live-notice { position: fixed; bottom: 54px; left: 50%; transform: translateX(-50%); z-index: 1140; max-width: calc(100vw - 24px); padding: 0.3rem 0.7rem; border-radius: 8px; background: rgba(31,36,44,0.95); border: 1px solid #3c4652; color: #aeb8c2; font-size: 0.78rem; box-shadow: 0 6px 18px rgba(0,0,0,0.4); }
+.live-notice[hidden] { display: none; }
+html.m .live-notice { bottom: auto; top: calc(var(--m-top-h, 52px) + 54px); }
+body.live-operator .live-bar { border-color: #8a6fd6; background: #221d2e; }
+body.live-operator .live-word { color: #c3aef0; }
+.live-role.op { background: #3a2d5a; color: #d7c6ff; }
+.live-op-list .live-room { background: rgba(138,111,214,0.12); border-color: #5a4a8f; }
+#live-op-dlg h2 { color: #c3aef0; }
+#live-op-link, #live-op-hash, #live-op-pub { font-size: 0.78rem; }

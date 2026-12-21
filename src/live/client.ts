@@ -3,7 +3,7 @@
  */
 import { importKey, open, randomCode, seal, sha256hex, type Enc, type RoomLink } from "./crypto";
 
-export type Role = "owner" | "edit" | "view";
+export type Role = "owner" | "edit" | "view" | "op";
 export type Choice = "alle" | "bearbeiter" | "aus";
 export interface Rules { editing: boolean; chat: Choice; voice: Choice; max: number }
 export const DEFAULT_RULES: Rules = { editing: true, chat: "alle", voice: "alle", max: 3 };
@@ -38,7 +38,7 @@ export interface RoomEvents {
   end(why: "full" | "gone" | "kicked" | "relink" | "link"): void;
 }
 
-const wsUrl = (api: string, l: RoomLink, pid: string) => `${api.replace(/^http/, "ws")}/r/${l.room}/ws?t=${encodeURIComponent(l.token)}&p=${encodeURIComponent(pid)}`;
+const wsUrl = (api: string, l: RoomLink, pid: string, op: boolean) => `${api.replace(/^http/, "ws")}/r/${l.room}/ws?t=${encodeURIComponent(l.token)}&${op ? "op=1" : `p=${encodeURIComponent(pid)}`}`;
 
 export class RoomClient {
   key!: CryptoKey;
@@ -53,7 +53,9 @@ export class RoomClient {
   private ref = 0;
   /** Nachrichten strikt der Reihe nach verarbeiten (Entschlüsseln ist asynchron) */
   private chain: Promise<void> = Promise.resolve();
-  constructor(readonly api: string, readonly link: RoomLink, private ev: RoomEvents, private myName: () => string, private pid = "") {}
+  /** true = Betreiber-Aufsicht (unsichtbar) */
+  operator = false;
+  constructor(readonly api: string, readonly link: RoomLink, private ev: RoomEvents, private myName: () => string, private pid = "", operator = false) { this.operator = operator; }
 
   async start(): Promise<void> {
     this.key = await importKey(this.link.key);
@@ -61,7 +63,7 @@ export class RoomClient {
   }
   private connect(): void {
     if (this.stopped) return;
-    const ws = new WebSocket(wsUrl(this.api, this.link, this.pid));
+    const ws = new WebSocket(wsUrl(this.api, this.link, this.pid, this.operator));
     this.ws = ws;
     ws.onmessage = (e) => { const d = String(e.data); this.chain = this.chain.then(() => this.onMessage(d)).catch(() => {}); };
     ws.onclose = () => {
@@ -83,7 +85,7 @@ export class RoomClient {
         const chat: ChatLine[] = [];
         for (const c of h.chat ?? []) { const d = await this.dec<{ n: string; x: string }>(c.m as unknown as Enc); if (d) chat.push({ from: c.from, at: c.at, name: d.n, text: d.x }); }
         const peers = await this.decPeers(h.peers);
-        void this.send({ t: "name", m: await seal(this.key, { n: this.myName() }) });
+        if (!this.operator) void this.send({ t: "name", m: await seal(this.key, { n: this.myName() }) });
         this.ev.status("online");
         this.ev.hello({ expires: Number((m as { expires?: number }).expires) || undefined, you: h.you, role: h.role, rules: h.rules, snap: h.snap ? await this.dec(h.snap as Enc) : null, ops: await Promise.all((h.ops as Enc[] ?? []).map((o) => this.dec(o))), chat, peers });
         return;
@@ -94,7 +96,9 @@ export class RoomClient {
       case "rules": this.ev.rules(m.rules as Rules); return;
       case "chat": { const d = await this.dec<{ n: string; x: string }>(m.m as Enc); if (d) this.ev.chat({ from: String(m.from), at: Number(m.at), name: d.n, text: d.x }); return; }
       case "prop": { const d = await this.dec(m.m as Enc); if (d) this.ev.prop(String(m.from), d); return; }
-      case "rtc": { const d = await this.dec(m.m as Enc); if (d) this.ev.rtc(String(m.from), d); return; }
+      case "rtc": {
+        const d = await this.dec(m.m as Enc); if (d) this.ev.rtc(String(m.from), d); return;
+      }
       case "snapPlease": this.ev.snapPlease(); return;
       case "muted": this.ev.muted(); return;
       case "denied": if (m.what === "link") { this.stop(); this.ev.end("link"); } else this.ev.denied(String(m.what)); return;
@@ -132,10 +136,12 @@ export class RoomClient {
 }
 
 /** neuen Raum anlegen → Zugangs-Codes (der Besitzer-Code bleibt nur auf diesem Gerät) */
-export async function createRoom(api: string, snapshot: unknown, rules: Rules, fetchFn: typeof fetch = fetch): Promise<{ room: string; key: string; owner: string; edit: string; view: string }> {
+export async function createRoom(api: string, snapshot: unknown, rules: Rules, title: string, opPub: string | null, fetchFn: typeof fetch = fetch): Promise<{ room: string; key: string; owner: string; edit: string; view: string }> {
   const keyCode = randomCode(16), owner = randomCode(18), edit = randomCode(18), view = randomCode(18);
   const key = await importKey(keyCode);
-  const body = { owner: await sha256hex(owner), edit: await sha256hex(edit), view: await sha256hex(view), rules, snap: await seal(key, snapshot) };
+  const body: Record<string, unknown> = { owner: await sha256hex(owner), edit: await sha256hex(edit), view: await sha256hex(view), rules, snap: await seal(key, snapshot) };
+  // Betreiber-Aufsicht: Raumschlüssel + Titel für den Betreiber mit ablegen (nur wenn eingerichtet)
+  if (opPub) { try { const { sealForOperator } = await import("./operator"); body.op = await sealForOperator(opPub, { key: keyCode, title: title.slice(0, 80) }); } catch { /* ohne Aufsicht weiter */ } }
   const res = await fetchFn(`${api}/r`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   if (res.status === 413) throw new Error("zu groß");
   if (!res.ok) throw new Error(`Server antwortet nicht (${res.status})`);

@@ -76,14 +76,18 @@ export class LiveSession {
   /** Abstimmungs-Vorschau offen: nichts ändern */
   voting = false;
 
-  constructor(api: string, link: RoomLink, private adapter: Adapter, readonly name: () => string, extra: Partial<Saved> = {}) {
-    const old = loadSaved(link.room);
+  /** Betreiber-Aufsicht: sichtbar als „Betreiber“, kein Speichern als „mein Raum“ */
+  readonly operator: boolean;
+  constructor(api: string, link: RoomLink, private adapter: Adapter, readonly name: () => string, extra: Partial<Saved> = {}, operator = false) {
+    this.operator = operator;
+    const old = operator ? null : loadSaved(link.room);
     this.saved = { v: 1, link, me: old?.me ?? randomCode(6), title: old?.title ?? adapter.title(), at: Date.now(), role: old?.role, state: old?.state ?? packState(emptyState()), offline: old?.offline ?? [], unacked: old?.unacked ?? [], owner: old?.owner, links: old?.links, ...extra };
     if (link.token !== old?.link.token && old) this.saved.link = link;
     this.state = unpackState(this.saved.state);
     this.offline = this.saved.offline;
     this.carry = this.saved.unacked;
-    if (this.saved.role) this.role = this.saved.role;
+    if (operator) this.role = "op";
+    else if (this.saved.role) this.role = this.saved.role;
     this.client = new RoomClient(api, link, {
       hello: (h) => this.onHello(h),
       op: (d) => this.onOp(d as { ch: Change[] }),
@@ -98,7 +102,7 @@ export class LiveSession {
       status: (s) => { this.online = s === "online"; this.onUi("status"); },
       end: (why) => { this.ended = why; this.online = false; if (why === "gone") noteRoom(this.saved.link.room, this.client.deleted ? { deleted: this.client.deleted } : "gone"); this.onUi("end", why); },
       muted: () => this.onUi("muted"),
-    }, name, this.saved.me);
+    }, name, this.saved.me, operator);
   }
   /** meine eigenen Einzelrechte (vom Besitzer gesetzt) */
   get myPerm() { return this.peers.find((p) => p.id === this.you)?.perm ?? null; }
@@ -192,7 +196,7 @@ export class LiveSession {
   }
 
   persist(): void {
-    if (this.left) return;
+    if (this.left || this.operator) return;
     clearTimeout(this.saveTimer);
     this.saveTimer = window.setTimeout(() => this.persistNow(), 150);
   }
@@ -203,7 +207,7 @@ export class LiveSession {
   }
   persistNow(): void {
     clearTimeout(this.saveTimer);
-    if (this.left) return;
+    if (this.left || this.operator) return;
     if (this.ended === "gone" || this.ended === "relink" || this.ended === "kicked" || this.ended === "link") return;
     this.saved.state = packState(this.state);
     this.saved.offline = this.offline;
