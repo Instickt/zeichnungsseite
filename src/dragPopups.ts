@@ -9,27 +9,34 @@
  * Bereichen, damit Tippen, Scrollen und Bedienen wie gewohnt bleiben.
  */
 
-const POPUP_SEL = 'dialog, [role="dialog"], .w3-patwiz, [data-drag-popup]';
+const POPUP_SEL = 'dialog, [role="dialog"], [role="alertdialog"], .w3-patwiz, .w3-edgepop, .area-todos-pop, [data-drag-popup]';
 // hier wird NICHT gezogen (sonst klemmt das Bedienen): Eingaben, Knöpfe, Links, Zeichenflächen …
-const NO_DRAG_SEL = "input, textarea, select, button, a, label, [contenteditable], canvas, svg, [data-no-drag]";
+// Das Maus-Menü der Leitungsplanung (.pl-mm) hat sein eigenes Verschieben.
+const NO_DRAG_SEL = "input, textarea, select, button, a, label, [contenteditable], canvas, svg, .pl-mm, [data-no-drag]";
+// Kopfzeile: daran geht das Ziehen auch dann, wenn das Fenster selbst scrollt
+const HEAD_SEL = "h1, h2, h3, h4, header, .sheet-head, .w3-pw-head, .w3-pop-head, .mt-pop-h, [data-drag-handle]";
 
-type Drag = { el: HTMLElement; id: number; sx: number; sy: number; ox: number; oy: number; baseL: number; baseT: number; w: number; h: number };
+type Drag = { el: HTMLElement; id: number; sx: number; sy: number; ox: number; oy: number; baseL: number; baseT: number; w: number };
 let drag: Drag | null = null;
 
+// „translate“ statt „transform“: verträgt sich mit Fenstern, die transform selbst benutzen oder am Handy abschalten
 function offsetOf(el: HTMLElement): { x: number; y: number } {
-  const m = /translate\(\s*(-?[\d.]+)px\s*,\s*(-?[\d.]+)px/.exec(el.style.transform);
-  return m ? { x: parseFloat(m[1]), y: parseFloat(m[2]) } : { x: 0, y: 0 };
+  const [x, y] = (el.style.translate || "").split(" ").map(parseFloat);
+  return { x: x || 0, y: y || 0 };
 }
 function setOffset(el: HTMLElement, x: number, y: number): void {
-  el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+  el.style.translate = `${Math.round(x)}px ${Math.round(y)}px`;
 }
-// steckt der Griff in einem scrollbaren Inhalt? Dann soll gescrollt werden, nicht geschoben.
-function inScrollable(from: HTMLElement, stop: HTMLElement): boolean {
-  let n: HTMLElement | null = from;
-  while (n && n !== stop) {
-    const s = getComputedStyle(n);
-    if (/(auto|scroll)/.test(s.overflowY + s.overflowX) && (n.scrollHeight > n.clientHeight + 2 || n.scrollWidth > n.clientWidth + 2)) return true;
-    n = n.parentElement;
+const scrolls = (n: HTMLElement): boolean => {
+  const s = getComputedStyle(n);
+  return (/(auto|scroll)/.test(s.overflowY) && n.scrollHeight > n.clientHeight + 2) || (/(auto|scroll)/.test(s.overflowX) && n.scrollWidth > n.clientWidth + 2);
+};
+// steckt der Griff in einem scrollbaren Inhalt (auch im Fenster selbst)? Dann soll gescrollt werden, nicht geschoben.
+function inScrollable(from: HTMLElement, popup: HTMLElement): boolean {
+  if (from.closest(HEAD_SEL)) return false;
+  for (let n: HTMLElement | null = from; n; n = n.parentElement) {
+    if (scrolls(n)) return true;
+    if (n === popup) return false;
   }
   return false;
 }
@@ -46,10 +53,11 @@ function down(e: PointerEvent): void {
   if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return;
   if (inScrollable(target, el)) return;
   const o = offsetOf(el);
-  drag = { el, id: e.pointerId, sx: e.clientX, sy: e.clientY, ox: o.x, oy: o.y, baseL: r.left - o.x, baseT: r.top - o.y, w: r.width, h: r.height };
+  drag = { el, id: e.pointerId, sx: e.clientX, sy: e.clientY, ox: o.x, oy: o.y, baseL: r.left - o.x, baseT: r.top - o.y, w: r.width };
   el.classList.add("popup-dragging");
   try { el.setPointerCapture(e.pointerId); } catch { /* egal */ }
   e.preventDefault();
+  e.stopPropagation(); // Fenster mit eigenem Ziehen sollen nicht doppelt wandern
 }
 function move(e: PointerEvent): void {
   if (!drag || e.pointerId !== drag.id) return;
@@ -76,20 +84,23 @@ export function installPopupDrag(): void {
   document.addEventListener("pointermove", move, true);
   document.addEventListener("pointerup", up, true);
   document.addEventListener("pointercancel", up, true);
+  // Finger: ohne das übernimmt der Browser die Geste nach wenigen Pixeln zum Scrollen und das Fenster bleibt hängen
+  document.addEventListener("touchmove", (e) => { if (drag && e.cancelable) e.preventDefault(); }, { capture: true, passive: false });
   // kleine Gestaltung: Zeiger als Verschiebe-Symbol an der Kopfzeile; beim Ziehen keine Auswahl/Scrollen
   const style = document.createElement("style");
   style.textContent =
-    ".popup-dragging{touch-action:none;user-select:none;cursor:move;}" +
+    ".popup-dragging{user-select:none;cursor:move;}" +
     'dialog>h2,dialog>header,.sheet-head,.w3-pw-head,.pl-bld-head,[data-drag-handle]{cursor:move;}';
   (document.head || document.documentElement).append(style);
-  // Ein wieder geöffneter Dialog erscheint zentriert – alten Versatz zurücksetzen
+  // Ein wieder geöffnetes Fenster erscheint an seinem normalen Platz – alten Versatz zurücksetzen
   const obs = new MutationObserver((muts) => {
     for (const m of muts) {
       const t = m.target as HTMLElement;
-      if (t.tagName === "DIALOG" && (t as HTMLDialogElement).open && t.style.transform) t.style.transform = "";
+      const opened = m.attributeName === "open" ? (t as HTMLDialogElement).open : m.oldValue !== null && !t.hidden;
+      if (opened && t.style?.translate && t.matches(POPUP_SEL)) t.style.translate = "";
     }
   });
-  obs.observe(document.documentElement, { attributes: true, attributeFilter: ["open"], subtree: true });
+  obs.observe(document.documentElement, { attributes: true, attributeOldValue: true, attributeFilter: ["open", "hidden"], subtree: true });
 }
 
 installPopupDrag();
