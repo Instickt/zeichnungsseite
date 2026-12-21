@@ -221,6 +221,8 @@ Ohne TURN-Schlüssel nutzt die Seite nur STUN; dann klappt Ton/Bild zwischen man
 Der Server gibt unter `/ice` nur kurzlebige TURN-Zugangsdaten aus (24 Stunden).
 Haben alle den Raum verlassen, schließt er sich nach 2 Minuten von selbst (`LEER_MS`, lokal zum Testen z. B. `LEER_MS=3000` in `.dev.vars`).
 Geht nur die Leitung, bleiben die anderen im Raum; „Für alle beenden“ schließt ihn sofort.
+Während einer Besprechung öffnen sich andere Bereiche in einem neuen Tab (`src/besprechung/aktiv.ts`); dort zeigt „Besprechung läuft“ den Weg zurück.
+Prüfung: `node tests/e2e/besprechungTabs.mjs`.
 
 Die Adresse steht in `src/besprechung/api.ts` (`DEFAULT_API`). Lokal testen: `wrangler dev --port 8787` mit einer
 Datei `.dev.vars` (`BETREIBER_CODE="testcode123"`, nur Buchstaben und Ziffern), dann `besprechung.html?server=http://127.0.0.1:8787`.

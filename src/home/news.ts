@@ -16,6 +16,16 @@ export interface NewsItem {
 export const NEWS: NewsItem[] = [
   {
     date: "2026-12-21",
+    area: "Besprechung",
+    title: "Besprechung läuft weiter, während du arbeitest",
+    text: "Tippst du während einer Besprechung oben auf einen anderen Bereich, etwa die Leitungsplanung, öffnet er sich in einem neuen Tab. Die Besprechung läuft weiter. In jedem Bereich zeigt dann eine grüne Anzeige „Besprechung läuft“, und ein Tipp darauf bringt dich zurück. Am Handy steht jetzt auch das bkbCAD-X-Logo oben rechts.",
+    image: "./news/besprechung-weiter.webp",
+    imageAlt: "Leitungsplanung mit grünem Punkt am Reiter „Besprechung“ und unten links der Anzeige „Besprechung läuft: Montage-Runde“",
+    href: "./besprechung.html",
+    linkText: "Besprechung starten",
+  },
+  {
+    date: "2026-12-21",
     area: "Leitungsplanung",
     title: "Gemeinsam am Leitungsplan arbeiten",
     text: "Der Knopf „Gemeinsam“ ist jetzt auch in der Leitungsplanung: Büro und Baustelle zeichnen gleichzeitig am selben Plan, mit Grundriss, Chat und Sprechen. Du verschickst einen Link zum Mitarbeiten oder nur zum Ansehen. Was dazukommt, wird erst gelb gezeigt und dann übernommen oder verworfen. Alles wird vorher auf deinem Gerät verschlüsselt.",
