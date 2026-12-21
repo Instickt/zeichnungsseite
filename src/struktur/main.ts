@@ -860,6 +860,14 @@ const live = setupLive({
       const old = new Map<string, Topic>(); walk(doc.root, (t) => old.set(t.id, t));
       const d = buildDoc(entries, doc.view, (id) => ({ ...(old.get(id)?.collapsed ? { collapsed: true } : {}), ...(mark?.has(id) ? { fresh: true } : {}) }));
       if (!d) return;
+      // vorhandene Themen weiterverwenden: offene Eingabefelder hängen an ihnen, sonst ginge gerade Getipptes verloren
+      const adopt = (n: Topic): Topic => {
+        const kids = n.children.map(adopt), o = old.get(n.id) as Record<string, unknown> | undefined;
+        if (!o) { n.children = kids; return n; }
+        for (const k of Object.keys(o)) delete o[k];
+        return Object.assign(o, n, { children: kids }) as unknown as Topic;
+      };
+      d.root = adopt(d.root);
       doc = d;
       // fremde Änderungen: alte Rückgängig-Schritte passen nicht mehr
       undoStack.length = 0; redoStack.length = 0; pendingBefore = null;

@@ -410,8 +410,8 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
       if (!me) {
         row.addEventListener("click", () => { openPerson = openPerson === p.id ? null : p.id; renderOpPeople(); });
         if (openPerson === p.id) {
-          const kick = h("button", { type: "button", class: "danger", "data-kick": p.id }, "Rauswerfen");
-          kick.addEventListener("click", () => { if (confirm(`${p.name} aus dem Raum werfen?`)) s?.client.kick(p.id); });
+          const kick = h("button", { type: "button", class: "danger", "data-kick": p.id }, "Rauswerfen und sperren");
+          kick.addEventListener("click", () => { if (confirm(`${p.name} aus dem Raum werfen und sperren? Mit diesem Gerät kommt die Person nicht mehr in diesen Raum.`)) s?.client.kick(p.id); });
           li.append(h("div", { class: "live-pctl", id: `live-pctl-${p.id}` }, h("div", { class: "live-pbtns" }, kick)));
         }
       }
@@ -591,6 +591,7 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
       if (!ses.operator && what === "muted" && voice?.on) { voice.mute(true); host.toast("Der Besitzer hat dich stumm geschaltet. Mit „Laut“ sprichst du wieder."); }
       if (what === "peers" || what === "rules" || what === "hello") renderPeople();
       if (what === "denied") host.toast(data === "size" ? "Zu viele Änderungen auf einmal. Sie werden beim nächsten Verbinden noch einmal geschickt." : data === "edit" ? "Du darfst in diesem Raum gerade nichts ändern." : data === "chat" ? "Chatten ist in diesem Raum gerade aus." : "Das darf in diesem Raum nur der Besitzer.", true);
+      if (what === "kicked") host.toast("Die Person ist draußen und kommt mit diesem Gerät nicht mehr in den Raum.");
       if (what === "end") ended(String(data));
       updateBar();
       if (!ses.operator && dlg.open && (what === "peers" || what === "rules" || what === "hello")) openDialog();
@@ -603,7 +604,7 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
     const msg: Record<string, string> = {
       full: `Der Raum ist voll (${fullMax} von ${fullMax}). Versuche es später noch einmal.`,
       gone: `Diesen Raum gibt es nicht mehr. Dein letzter Stand liegt noch auf diesem Gerät. Unter „Räume“ kannst du ihn herunterladen oder in ${host.words.intoOwn} übernehmen.`,
-      kicked: "Der Besitzer hat dich aus dem Raum genommen.",
+      kicked: "Du wurdest aus diesem Raum genommen und kannst ihn nicht mehr betreten.",
       relink: "Der Besitzer hat neue Links erzeugt. Lass dir den neuen Link schicken.",
       link: "Dieser Link gilt nicht (mehr). Lass dir vom Besitzer einen neuen schicken.",
     };
