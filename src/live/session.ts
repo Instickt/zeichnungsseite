@@ -88,6 +88,8 @@ export class LiveSession {
   rtcHandler: (from: string, data: unknown) => void = () => {};
   imageHandler: (id: string) => void = () => {};
   propHandler: (from: string, data: unknown) => void = () => {};
+  /** der Raum-Stand ist einmal gezeigt – vorher steht noch die eigene Datei da, die gehört nicht in den Raum */
+  private ready = false;
   /** Abstimmungs-Vorschau offen: nichts ändern */
   voting = false;
 
@@ -133,10 +135,10 @@ export class LiveSession {
   start(): Promise<void> {
     // sofort den zuletzt bekannten Stand zeigen (auch ohne Verbindung)
     const e = liveEntries(this.state);
-    if (e.size) this.adapter.show(e);
+    if (e.size) { this.adapter.show(e); this.ready = true; }
     return this.client.start();
   }
-  get canEdit(): boolean { return !this.ended && !this.preview && !this.voting && this.can("edit"); }
+  get canEdit(): boolean { return this.ready && !this.ended && !this.preview && !this.voting && this.can("edit"); }
   get me(): string { return this.saved.me; }
 
   /** vom Dokument: es wurde etwas geändert (gesammelt, höchstens alle 0,2 s verschickt) */
@@ -180,7 +182,7 @@ export class LiveSession {
 
   private onHello(h: { expires?: number; you: string; role: Role; rules: Rules; snap: unknown; ops: unknown[]; chat: ChatLine[]; peers: Peer[] }): void {
     this.flush();
-    this.you = h.you; this.role = h.role; this.rules = h.rules; this.peers = h.peers; this.chat = h.chat;
+    this.you = h.you; this.role = this.operator ? "op" : h.role; this.rules = h.rules; this.peers = h.peers; this.chat = h.chat;
     this.saved.role = h.role;
     if (h.expires) { this.saved.expires = h.expires; this.saved.gone = false; }
     const server = unpackState(h.snap as ReturnType<typeof packState>);
@@ -193,7 +195,7 @@ export class LiveSession {
     // Hat inzwischen jemand dasselbe geändert, wird immer gefragt.
     const latest = new Map<string, Entry | null>(), clocks = new Map<string, number>();
     for (const [id, e, c] of this.offline) { latest.set(id, e); clocks.set(id, c); }
-    const quick = this.offlineAt > 0 && Date.now() - this.offlineAt < SHORT_GAP
+    const quick = this.operator || this.offlineAt > 0 && Date.now() - this.offlineAt < SHORT_GAP
       && [...clocks].every(([id, c]) => { const x = server.items.get(id); return !x || x.by === this.me || x.c < c; });
     this.offline = []; this.offlineAt = 0;
     const cand = cloneState(server);
@@ -219,6 +221,7 @@ export class LiveSession {
       this.preview = null;
       this.adapter.show(liveEntries(server));
     }
+    this.ready = true;
     if (h.ops.length > 150 && this.can("edit")) void this.client.snap(packState(this.state));
     this.persist();
     this.onUi("hello");
