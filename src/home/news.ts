@@ -16,6 +16,16 @@ export interface NewsItem {
 export const NEWS: NewsItem[] = [
   {
     date: "2026-12-21",
+    area: "Besprechung",
+    title: "Besprechung: Regeln im Raum ändern, Leitung am Handy",
+    text: "Als Leitung änderst du die Spielregeln jetzt auch während der Besprechung, unten über „Regeln“. Mit „Leitung aufs andere Gerät“ bekommst du einen Link nur für dich, damit du die Besprechung auch am Handy mit allen Rechten leitest. Ton und Bild kommen jetzt auch im Handy-Netz an, und an jeder Person siehst du, ob die Verbindung steht.",
+    image: "./news/besprechung-regeln.webp",
+    imageAlt: "Besprechung mit dem Fenster „Spielregeln“: Titel, Schalter für Warteraum, Stummschaltung, Chat, Kamera und Bildschirm, darunter „Übernehmen“ und „Leitung aufs andere Gerät“",
+    href: "./besprechung.html",
+    linkText: "Besprechung starten",
+  },
+  {
+    date: "2026-12-21",
     area: "Mindmap & Struktur",
     title: "Gemeinsam an einer Mindmap arbeiten",
     text: "Mit dem Knopf „Gemeinsam“ arbeitest du mit anderen gleichzeitig an derselben Mindmap, egal ob am Handy oder am PC. Du verschickst einfach einen Link, ein Konto braucht niemand. Im Raum könnt ihr chatten und sprechen, und du legst fest, wer bearbeiten oder nur ansehen darf. Der Inhalt wird vorher auf deinem Gerät verschlüsselt.",

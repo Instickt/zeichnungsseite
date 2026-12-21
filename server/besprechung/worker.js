@@ -439,6 +439,32 @@ export class Zentrale {
   }
 }
 
+/* ---------- Weg zwischen den Geräten (STUN/TURN) ---------- */
+/**
+ * Nur STUN reicht oft nicht: Handy-Netze und viele Router lassen keine direkte Verbindung zu.
+ * Dann läuft Ton/Bild verschlüsselt über den TURN-Dienst von Cloudflare (sieht nichts vom Inhalt).
+ * Zugangsdaten sind kurzlebig und werden hier aus dem TURN-Schlüssel erzeugt (Secrets TURN_KEY_ID, TURN_KEY_TOKEN).
+ */
+export const STUN_ONLY = [{ urls: ["stun:stun.cloudflare.com:3478"] }];
+let iceCache = null; // { at, list }
+export async function iceServers(env, fetchFn = fetch, now = Date.now()) {
+  if (!env.TURN_KEY_ID || !env.TURN_KEY_TOKEN) return STUN_ONLY;
+  if (iceCache && now - iceCache.at < 6 * 3600e3) return iceCache.list;
+  try {
+    const r = await fetchFn(`https://rtc.live.cloudflare.com/v1/turn/keys/${env.TURN_KEY_ID}/credentials/generate-ice-servers`, {
+      method: "POST", headers: { Authorization: `Bearer ${env.TURN_KEY_TOKEN}`, "Content-Type": "application/json" }, body: JSON.stringify({ ttl: 86400 }),
+    });
+    if (!r.ok) return STUN_ONLY;
+    const j = await r.json();
+    if (!Array.isArray(j.iceServers) || !j.iceServers.length) return STUN_ONLY;
+    // Port 53 blockieren manche Browser – diese Adressen weglassen
+    const list = j.iceServers.map((x) => ({ ...x, urls: (Array.isArray(x.urls) ? x.urls : [x.urls]).filter((u) => !/:53(\?|$)/.test(u)) })).filter((x) => x.urls.length);
+    iceCache = { at: now, list };
+    return list;
+  } catch { return STUN_ONLY; }
+}
+export function resetIceCache() { iceCache = null; }
+
 /* ======================================================================= */
 
 export default {
@@ -458,6 +484,7 @@ export default {
       if (!r.ok) return json({ error: "Raum nicht angelegt" }, 500, h);
       return json({ id }, 201, h);
     }
+    if (url.pathname === "/ice" && request.method === "GET") return json({ iceServers: await iceServers(env) }, 200, { ...h, "Cache-Control": "no-store" });
     const m = /^\/b\/([A-Za-z0-9]+)(\/ws)?$/.exec(url.pathname);
     if (m && request.method === "GET") {
       if (!ID_RE.test(m[1])) return json({ error: "Raum" }, 404, h);

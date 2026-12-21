@@ -6,7 +6,7 @@
 import { chromium } from "playwright-core";
 import { BASE, reporter } from "./helpers.mjs";
 const API = process.env.BESPRECHUNG_API ?? "http://127.0.0.1:8787";
-const CODE = process.env.BETREIBER_CODE ?? "test-code";
+const CODE = process.env.BETREIBER_CODE ?? "testcode123";
 const SHOTS = process.env.SHOTS ?? "";
 const r = reporter();
 const url = (q = "", hash = "") => new URL(`besprechung.html?server=${encodeURIComponent(API)}${q}${hash}`, BASE).href;

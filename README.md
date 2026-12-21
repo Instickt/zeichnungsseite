@@ -212,11 +212,18 @@ cd server/besprechung
 npx wrangler login
 npx wrangler deploy                      # legt bkb-besprechung.<konto>.workers.dev an
 npx wrangler secret put BETREIBER_CODE   # Betreiber-Code eingeben (wird nicht angezeigt)
+# Ton/Bild auch im Handy-Netz: im Cloudflare-Dashboard unter Realtime → TURN Server einen Schlüssel anlegen, dann
+npx wrangler secret put TURN_KEY_ID      # „Turn Token ID“
+npx wrangler secret put TURN_KEY_TOKEN   # „API Token“ des TURN-Schlüssels
 ```
 
+Ohne TURN-Schlüssel nutzt die Seite nur STUN; dann klappt Ton/Bild zwischen manchen Netzen nicht (Chat geht trotzdem).
+Der Server gibt unter `/ice` nur kurzlebige TURN-Zugangsdaten aus (24 Stunden).
+
 Die Adresse steht in `src/besprechung/api.ts` (`DEFAULT_API`). Lokal testen: `wrangler dev --port 8787` mit einer
-Datei `.dev.vars` (`BETREIBER_CODE="test-code"`), dann `besprechung.html?server=http://127.0.0.1:8787`.
-Prüfungen: `node tests/e2e/besprechungServer.mjs` und `node tests/e2e/besprechung.mjs`.
+Datei `.dev.vars` (`BETREIBER_CODE="testcode123"`, nur Buchstaben und Ziffern), dann `besprechung.html?server=http://127.0.0.1:8787`.
+Prüfungen: `node tests/e2e/besprechungServer.mjs`, `node tests/e2e/besprechung.mjs` und am Handy mit echten
+Fingertipps `node tests/e2e/besprechungHandy.mjs`.
 
 ## Einrichten und starten
 

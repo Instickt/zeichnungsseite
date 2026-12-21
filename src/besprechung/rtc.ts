@@ -5,8 +5,11 @@
  * werden nur ein- und ausgehängt (replaceTrack) – so muss nichts neu ausgehandelt werden.
  */
 
-/** öffentlicher STUN-Dienst von Cloudflare (hilft nur beim Finden des Weges, sieht keinen Ton) */
-export const ICE: RTCIceServer[] = [{ urls: "stun:stun.cloudflare.com:3478" }];
+/**
+ * Wege: STUN von Cloudflare findet die direkte Verbindung. Geht das nicht (Handy-Netz, strenger Router),
+ * läuft Ton/Bild verschlüsselt über TURN von Cloudflare – die Zugangsdaten kommen vom Raum-Server (fetchIce).
+ */
+import { STUN_ONLY } from "./api";
 
 type Signal = { desc?: RTCSessionDescriptionInit; cand?: RTCIceCandidateInit | null };
 
@@ -29,6 +32,7 @@ export class Mesh {
     private send: (to: string, data: Signal) => void,
     private onStream: (id: string, stream: MediaStream) => void,
     private onState: (id: string, state: string) => void = () => {},
+    private ice: RTCIceServer[] = STUN_ONLY,
   ) {}
 
   /** gewünschte Gegenüber (alle im Raum außer mir) */
@@ -38,7 +42,7 @@ export class Mesh {
   }
 
   private open(id: string): Link {
-    const pc = new RTCPeerConnection({ iceServers: ICE });
+    const pc = new RTCPeerConnection({ iceServers: this.ice });
     const link: Link = { pc, polite: this.me > id, making: false, ignore: false, stream: new MediaStream() };
     this.links.set(id, link);
     pc.onicecandidate = (e) => this.send(id, { cand: e.candidate ? e.candidate.toJSON() : null });
@@ -48,7 +52,7 @@ export class Mesh {
     };
     pc.onconnectionstatechange = () => {
       this.onState(id, pc.connectionState);
-      if (pc.connectionState === "failed") pc.restartIce();
+      if (pc.connectionState === "failed" && !link.polite) pc.restartIce();
     };
     pc.onnegotiationneeded = async () => {
       try {
