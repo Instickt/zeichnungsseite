@@ -1,11 +1,11 @@
 /**
  * Prüft den Besprechungs-Server (server/besprechung/worker.js) direkt über HTTP/WebSocket.
- * Vorher starten:  cd server/besprechung && echo 'BETREIBER_CODE="test-code"' > .dev.vars && npx wrangler dev --port 8787
- * Aufruf:          BESPRECHUNG_API=http://127.0.0.1:8787 BETREIBER_CODE=test-code node tests/e2e/besprechungServer.mjs
+ * Vorher starten:  cd server/besprechung && echo 'BETREIBER_CODE="testcode123"' > .dev.vars && npx wrangler dev --port 8787
+ * Aufruf:          BESPRECHUNG_API=http://127.0.0.1:8787 BETREIBER_CODE=testcode123 node tests/e2e/besprechungServer.mjs
  */
 import { reporter } from "./helpers.mjs";
 const API = process.env.BESPRECHUNG_API ?? "http://127.0.0.1:8787";
-const CODE = process.env.BETREIBER_CODE ?? "test-code";
+const CODE = process.env.BETREIBER_CODE ?? "testcode123";
 const ORIGIN = "http://localhost:5173";
 const r = reporter();
 const sha = async (s) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s))), (b) => b.toString(16).padStart(2, "0")).join("");

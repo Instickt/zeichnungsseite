@@ -17,7 +17,7 @@ import { btn, copy, h, sw, toast } from "./ui";
 import "../mobile/shell";
 import {
   GRUENDE, MAX_PERSONEN, ROLLE, STANDARD_REGELN, createRoom, deviceId, isMod, leitFor, meine, merke, openSocket, parseHash,
-  roomInfo, roomLink, saveName, savedName, vergiss, opCall,
+  roomInfo, roomLink, saveName, savedName, vergiss, opCall, fetchIce, STUN_ONLY,
   type ChatZeile, type Person, type Rechte, type Spielregeln,
 } from "./api";
 import { Mesh, Pegel } from "./rtc";
@@ -52,6 +52,9 @@ interface S {
   scr: MediaStreamTrack | null;
   streams: Map<string, MediaStream>;
   mesh: Mesh | null;
+  ice: RTCIceServer[];
+  /** Verbindungsstand je Gegenüber (new, connecting, connected, failed …) */
+  conn: Map<string, string>;
   started: number;
   ended: boolean;
   retries: number;
@@ -148,7 +151,7 @@ function renderStart(): void {
         h("li", { text: "Gäste geben nur ihren Namen ein – ohne Konto. Du lässt sie herein." }),
         h("li", { text: "Klick auf eine Person: sprechen, chatten, Kamera erlauben, stumm schalten, Sitzungsadmin machen oder entfernen." })),
       h("h3", { text: "Was wohin geht" }),
-      h("p", { class: "mt-muted", text: "Ton und Bild gehen direkt von Gerät zu Gerät. Der Raum-Server (Cloudflare, im Auftrag des Betreibers) sieht nur Namen, Chat-Nachrichten und wer im Raum ist. Der Chat wird gelöscht, wenn der Raum leer ist oder beendet wird. Um den Weg zwischen den Geräten zu finden, wird der STUN-Dienst von Cloudflare gefragt." }),
+      h("p", { class: "mt-muted", text: "Ton und Bild gehen verschlüsselt von Gerät zu Gerät. Klappt die direkte Verbindung nicht (z. B. im Handy-Netz), laufen sie verschlüsselt über den Weiterleitungsdienst (TURN) von Cloudflare, der den Inhalt nicht entschlüsseln kann. Der Raum-Server (Cloudflare, im Auftrag des Betreibers) sieht nur Namen, Chat-Nachrichten und wer im Raum ist. Der Chat wird gelöscht, wenn der Raum leer ist oder beendet wird." }),
       h("p", { class: "mt-muted", text: NOTICE })));
   m.replaceChildren(h("div", { class: "mt-start-grid" }, start, side, info));
   applyIcons(m);
@@ -219,13 +222,25 @@ async function renderLobby(room: string, leitFromLink?: string): Promise<void> {
     leit ? h("p", { class: "mt-badge-lead" }, icon("shield", 16), "Du bist Sitzungsleitung") : null,
     op ? null : h("label", { class: "mt-f", for: "mt-lobby-name", text: "Dein Name" }), op ? null : nameIn,
     join,
-    leit ? inviteBox(room) : h("p", { class: "mt-muted mt-small", text: "Ohne Konto. Je nach Spielregeln lässt dich die Leitung gleich herein – und du kommst stumm in den Raum." }),
+    leit ? inviteBox(room, leit) : h("p", { class: "mt-muted mt-small", text: "Ohne Konto. Je nach Spielregeln lässt dich die Leitung gleich herein – und du kommst stumm in den Raum." }),
     h("p", { class: "mt-notice" }, icon("shield", 15), NOTICE));
   m.replaceChildren(h("div", { class: "mt-lobby-grid" }, left, right));
   if (!op && !nameIn.value) setTimeout(() => nameIn.focus(), 50);
 }
 
-function inviteBox(room: string): HTMLElement {
+/** Link, mit dem die Leitung auf einem anderen eigenen Gerät (z. B. Handy) mit allen Rechten hineinkommt – nicht weitergeben */
+function leitButton(room: string, leit: string): HTMLButtonElement {
+  const b = btn("Leitung aufs andere Gerät", "mt-btn mt-sm", "shield", "Link für dich selbst: damit bist du auch am Handy oder PC Sitzungsleitung. Nicht weitergeben.");
+  b.id = "mt-leit-link";
+  const url = `${roomLink(room)}&l=${leit}`;
+  b.addEventListener("click", () => {
+    if (navigator.share && document.documentElement.classList.contains("m")) void navigator.share({ text: `Mein Leitungs-Link (nicht weitergeben): ${url}` }).catch(() => {});
+    else void copy(url, "Leitungs-Link kopiert – nur für deine eigenen Geräte, nicht weitergeben.");
+  });
+  return b;
+}
+
+function inviteBox(room: string, leit?: string): HTMLElement {
   const url = roomLink(room);
   const cp = btn("Kopieren", "mt-btn mt-sm", "link");
   cp.id = "mt-copy-link";
@@ -236,7 +251,8 @@ function inviteBox(room: string): HTMLElement {
   const wa = btn("WhatsApp", "mt-btn mt-sm", "chat", "Einladung in WhatsApp öffnen");
   wa.id = "mt-wa";
   wa.addEventListener("click", () => openWhatsapp(`Einladung zur Besprechung: ${url}`, false));
-  return h("div", { class: "mt-invite" }, h("span", { class: "mt-f", text: "Einladungslink" }), h("div", { class: "mt-linkbox" }, icon("link", 18), h("code", { text: url.replace(/^https?:\/\//, "") }), h("div", { class: "mt-linkbtns" }, cp, wa, share)));
+  return h("div", { class: "mt-invite" }, h("span", { class: "mt-f", text: "Einladungslink" }), h("div", { class: "mt-linkbox" }, icon("link", 18), h("code", { text: url.replace(/^https?:\/\//, "") }), h("div", { class: "mt-linkbtns" }, cp, wa, share)),
+    leit ? h("p", { class: "mt-muted mt-small mt-leit-hint" }, leitButton(room, leit), " Willst du die Besprechung am Handy leiten? Diesen Link nur an dich selbst schicken – wer ihn hat, ist Leitung.") : null);
 }
 
 function endCard(title: string, text: string, again?: () => void): HTMLElement {
@@ -254,12 +270,14 @@ async function enterRoom(room: string, name: string, o: { leit?: string; op?: st
   leaveRoom(false);
   S = {
     room, ws: null, me: "", role: "teil", title: "", rules: STANDARD_REGELN, max: MAX_PERSONEN, peers: [], chat: [],
-    want: { mic: o.mic, cam: o.cam, screen: false, hand: false }, mic: null, cam: null, scr: null, streams: new Map(), mesh: null,
+    want: { mic: o.mic, cam: o.cam, screen: false, hand: false }, mic: null, cam: null, scr: null, streams: new Map(), mesh: null, ice: STUN_ONLY, conn: new Map(),
     started: Date.now(), ended: false, retries: 0, op: o.op, name, tab: "chat", unread: 0,
   };
   main().className = "meet-main mt-lobby";
   main().replaceChildren(h("p", { class: "mt-muted mt-center", text: "Verbinde …" }));
-  connect(o.leit);
+  const s = S;
+  s.ice = await fetchIce();
+  if (S === s) connect(o.leit);
 }
 
 function connect(leit?: string): void {
@@ -326,7 +344,9 @@ async function onMessage(m: Record<string, unknown> & { t: string }): Promise<vo
       s.started = Date.now();
       setDoc(s.title);
       s.mesh?.close();
-      s.mesh = new Mesh(s.me, (to, data) => send({ t: "rtc", to, data }), (id, stream) => { s.streams.set(id, stream); paintTile(id); });
+      s.conn.clear();
+      s.mesh = new Mesh(s.me, (to, data) => send({ t: "rtc", to, data }), (id, stream) => { s.streams.set(id, stream); paintTile(id); },
+        (id, state) => { s.conn.set(id, state); paintTile(id); }, s.ice);
       renderRoom();
       await applyMedia();
       return;
@@ -349,8 +369,8 @@ async function onMessage(m: Record<string, unknown> & { t: string }): Promise<vo
     case "chat": s.chat.push(m as unknown as ChatZeile); if (s.tab !== "chat" || isNarrow()) s.unread++; paintChat(); paintBar(); return;
     case "info": s.chat.push({ info: m.text as string, at: m.at as number }); paintChat(); return;
     case "rtc": await s.mesh?.signal(m.from as string, m.data as never); return;
-    case "left": s.mesh?.drop(m.id as string); s.streams.delete(m.id as string); return;
-    case "rules": s.rules = m.rules as Spielregeln; s.title = m.title as string; setDoc(s.title); return;
+    case "left": s.mesh?.drop(m.id as string); s.streams.delete(m.id as string); s.conn.delete(m.id as string); return;
+    case "rules": s.rules = m.rules as Spielregeln; s.title = m.title as string; setDoc(s.title); paintBar(); return;
     case "no": toast(m.what === "chat" ? "Du darfst gerade nicht chatten." : "Dafür fehlen dir die Rechte."); return;
     case "reported": toast("Danke. Die Meldung ist beim Betreiber angekommen."); return;
   }
@@ -412,6 +432,7 @@ async function applyMedia(): Promise<void> {
   } finally { applying = false; }
 }
 function stopMedia(): void {
+  soundAsk?.remove();
   for (const t of [S?.mic, S?.cam, S?.scr]) t?.stop();
 }
 function leaveRoom(render = true): void {
@@ -540,6 +561,21 @@ function makeTile(id: string): HTMLElement {
   return tile;
 }
 
+/** Blockiert der Browser das Abspielen (z. B. iPhone ohne eigenes Mikrofon), einmal antippen lassen */
+let soundAsk: HTMLElement | null = null;
+function askForSound(): void {
+  if (soundAsk?.isConnected) return;
+  const b = btn("Ton einschalten", "mt-btn mt-green mt-sound", "mic");
+  b.id = "mt-sound";
+  b.addEventListener("click", () => {
+    for (const el of document.querySelectorAll<HTMLMediaElement>(".mt-tile audio, .mt-tile video")) if (el.srcObject) void el.play().catch(() => {});
+    b.remove();
+  });
+  soundAsk = b;
+  document.body.append(b);
+  applyIcons(b);
+}
+
 function paintTile(id: string): void {
   const s = S;
   if (!s) return;
@@ -553,6 +589,7 @@ function paintTile(id: string): void {
   const showVideo = (p.cam || p.screen) && !!stream?.getVideoTracks().some((t) => t.readyState === "live");
   if (v.srcObject !== stream) v.srcObject = stream;
   v.muted = true;
+  if (stream && v.paused) void v.play().catch(() => { /* Bild kommt mit dem nächsten Antippen */ });
   tile.classList.toggle("has-video", showVideo);
   tile.classList.toggle("screen", p.screen);
   tile.classList.toggle("me", me);
@@ -560,12 +597,19 @@ function paintTile(id: string): void {
   if (!me) {
     if (a.srcObject !== stream) a.srcObject = stream;
     a.muted = !(p.r.sprechen && !p.stumm && p.mic);
+    if (stream && a.paused) void a.play().catch(() => askForSound());
   }
+  const c = me ? "connected" : s.conn.get(id) ?? "new";
+  tile.classList.toggle("mt-conn-wait", !me && c !== "connected" && c !== "failed");
+  tile.classList.toggle("mt-conn-fail", !me && c === "failed");
+  tile.dataset.conn = c;
   const av = tile.querySelector<HTMLElement>(".mt-av")!;
   av.textContent = initials(p.name);
   av.style.setProperty("--ac", colorOf(p.id));
   const st = tile.querySelector<HTMLElement>(".mt-st")!;
   st.replaceChildren();
+  if (!me && c === "failed") st.append(h("span", { class: "conn fail", title: "Keine Verbindung zu diesem Gerät – Ton und Bild kommen nicht an" }, h("b", { text: "Keine Verbindung" })));
+  else if (!me && c !== "connected") st.append(h("span", { class: "conn", title: "Ton und Bild werden verbunden" }, h("b", { text: "Verbinde …" })));
   if (p.hand) st.append(h("span", { class: "hand", title: "Meldet sich" }, icon("hand", 16)));
   if (!p.mic || p.stumm || !p.r.sprechen) st.append(h("span", { class: "off", title: p.stumm ? "Stumm geschaltet" : "Mikro aus" }, icon("mic-off", 16)));
   const nm = tile.querySelector<HTMLElement>(".mt-name")!;
@@ -678,6 +722,7 @@ function paintBar(): void {
   const leuteB = ctl("mt-leute-b", "Teilnehmer", "people", "", () => openSide("leute"));
   if (waiting && isMod(s.role)) leuteB.append(h("span", { class: "mt-dot-n", text: String(waiting) }));
   items.push(leuteB);
+  if (s.role === "leitung") items.push(ctl("mt-rules-b", "Regeln", "lock", "", () => openRulesPop(document.getElementById("mt-rules-b") ?? bar), false, "Spielregeln der Besprechung ändern"));
   const leave = ctl("mt-leave", "Verlassen", "leave", "", () => leaveRoom());
   leave.classList.add("leave");
   items.push(leave);
@@ -781,6 +826,37 @@ function placePop(pop: HTMLElement, anchor: HTMLElement): void {
   y = Math.max(8, Math.min(window.innerHeight - hh - 8, y));
   pop.style.left = `${x}px`;
   pop.style.top = `${y}px`;
+}
+
+/* ---------- Spielregeln im laufenden Raum (nur Leitung) ---------- */
+
+function openRulesPop(anchor: HTMLElement): void {
+  const s = S;
+  if (!s || s.role !== "leitung") return;
+  closePop();
+  const r = { ...s.rules };
+  const pop = h("div", { class: "mt-pop mt-rules-pop", role: "dialog", "aria-label": "Spielregeln" });
+  const title = h("input", { type: "text", id: "mt-rules-title", value: s.title, maxlength: "80", "aria-label": "Titel der Besprechung" });
+  const ok = btn("Übernehmen", "mt-act g", "check");
+  ok.id = "mt-rules-ok";
+  ok.addEventListener("click", () => { send({ t: "rules", rules: r, title: title.value.trim() || s.title }); closePop(); toast("Spielregeln übernommen."); });
+  pop.append(
+    h("div", { class: "mt-pop-h" }, h("span", {}, h("b", { text: "Spielregeln" }), h("small", { text: "Gelten ab sofort für alle Neuen und den Raum" }))),
+    h("label", { class: "mt-pad mt-rules-t" }, h("span", { class: "mt-small mt-muted", text: "Titel" }), title),
+    sw("Neue kommen erst in den Warteraum", r.warteraum, (v) => { r.warteraum = v; }, "people"),
+    sw("Neue sind zuerst stumm", r.neuStumm, (v) => { r.neuStumm = v; }, "mic-off"),
+    sw("Alle dürfen chatten", r.chat, (v) => { r.chat = v; }, "chat"),
+    sw("Alle dürfen die Kamera einschalten", r.kamera, (v) => { r.kamera = v; }, "cam"),
+    sw("Alle dürfen den Bildschirm zeigen", r.bildschirm, (v) => { r.bildschirm = v; }, "screen"),
+    h("div", { class: "mt-sep" }), ok);
+  const leit = leitFor(s.room);
+  if (leit) { const lb = leitButton(s.room, leit); lb.className = "mt-act"; pop.append(lb); }
+  pop.append(h("p", { class: "mt-pop-foot", text: "Einzelne Personen stellst du ein, indem du ihre Kachel oder ihren Namen unter „Teilnehmer“ antippst." }));
+  const back = h("div", { class: "mt-pop-back" });
+  back.addEventListener("click", closePop);
+  document.body.append(back, pop);
+  placePop(pop, anchor);
+  applyIcons(pop);
 }
 
 /* ---------- Melden ---------- */

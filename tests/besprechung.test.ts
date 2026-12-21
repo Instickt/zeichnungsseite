@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseHash, restZeit, roomLink, opLink, dauerText, grundText } from "../src/besprechung/api";
 // @ts-expect-error – reines JavaScript für Cloudflare
-import { cleanRules, cleanMax, startRechte, sperrEnde, sperreAktiv, DAUER } from "../server/besprechung/worker.js";
+import { cleanRules, cleanMax, startRechte, sperrEnde, sperreAktiv, DAUER, iceServers, resetIceCache } from "../server/besprechung/worker.js";
 
 describe("Besprechung – Adresse", () => {
   it("liest Raum, Leitungs-Code und Betreiber-Code", () => {
@@ -49,5 +49,33 @@ describe("Besprechung – Server-Regeln", () => {
     expect(sperrEnde("immer", now)).toBe(0);
     expect(sperreAktiv({ until: 0 }, now)).toBe(true);
     expect(sperreAktiv({ until: now - 1 }, now)).toBe(false);
+  });
+});
+
+describe("Wege zwischen den Geräten (TURN)", () => {
+  it("ohne TURN-Schlüssel nur STUN", async () => {
+    resetIceCache();
+    const list = await iceServers({}, () => { throw new Error("darf nicht gerufen werden"); });
+    expect(JSON.stringify(list)).toContain("stun:stun.cloudflare.com:3478");
+    expect(JSON.stringify(list)).not.toContain("turn:");
+  });
+  it("mit Schlüssel: kurzlebige TURN-Zugänge, Port 53 fällt weg, Fehler fällt auf STUN zurück", async () => {
+    resetIceCache();
+    let called = "";
+    const fake = (async (url: string, init: RequestInit) => {
+      called = `${url} ${(init.headers as Record<string, string>).Authorization}`;
+      return new Response(JSON.stringify({ iceServers: [
+        { urls: ["stun:stun.cloudflare.com:3478", "stun:stun.cloudflare.com:53"] },
+        { urls: ["turn:turn.cloudflare.com:3478?transport=udp", "turn:turn.cloudflare.com:53?transport=udp", "turns:turn.cloudflare.com:443?transport=tcp"], username: "u", credential: "c" },
+      ] }), { status: 201 });
+    }) as unknown as typeof fetch;
+    const list = await iceServers({ TURN_KEY_ID: "kid", TURN_KEY_TOKEN: "tok" }, fake);
+    expect(called).toBe("https://rtc.live.cloudflare.com/v1/turn/keys/kid/credentials/generate-ice-servers Bearer tok");
+    const urls = list.flatMap((x: { urls: string[] }) => x.urls);
+    expect(urls).toContain("turns:turn.cloudflare.com:443?transport=tcp");
+    expect(urls.some((u: string) => u.includes(":53"))).toBe(false);
+    resetIceCache();
+    const bad = await iceServers({ TURN_KEY_ID: "kid", TURN_KEY_TOKEN: "tok" }, (async () => new Response("x", { status: 401 })) as unknown as typeof fetch);
+    expect(JSON.stringify(bad)).not.toContain("turn:");
   });
 });
