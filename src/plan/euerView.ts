@@ -3,6 +3,7 @@
  * Erfassung von Einnahmen und Ausgaben, Übernahme der eigenen Rechnungen, PDF-Belege im Browser lesen,
  * Prüfliste, Ergebnis und PDF. Alles bleibt auf diesem Gerät.
  */
+import { headRow, labelCells } from "./cardTable";
 import { parseMoney } from "./salesView";
 import { euro, loadCompany, loadDocs, type Company } from "./sales";
 import {
@@ -216,6 +217,7 @@ export function setupEuerDialog(env: Env): { open: () => void; dialog: HTMLDialo
     const tb = h("tbody");
     for (const { e, i } of shown) tb.append(row(e, i));
     table.append(tb);
+    labelCells(table);
     const other = data.entries.length - shown.length;
     btnExplain.textContent = explainOpen ? "Erklärung ausblenden" : "So funktioniert's";
     btnExplain.setAttribute("aria-expanded", String(explainOpen));
@@ -276,6 +278,7 @@ export function setupEuerDialog(env: Env): { open: () => void; dialog: HTMLDialo
       company = loadCompany();
       data = loadEuer(data.year);
       render();
+      headRow(dlg.querySelector<HTMLElement>(".sheet-head")!);
       if (!dlg.open) dlg.showModal();
     },
   };

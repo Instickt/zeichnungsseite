@@ -2,6 +2,7 @@
  * Dialog „Angebot / Rechnung“: Firmendaten mit Logo, Kunde, Positionen (aus der Stückliste oder von Hand),
  * Prüfung der Pflichtangaben, Vorschau und PDF. Alles bleibt auf diesem Gerät.
  */
+import { headRow, labelCells } from "./cardTable";
 import type { PlanEditor } from "./editor";
 import { parseQty } from "./bomView";
 import {
@@ -339,6 +340,7 @@ export function setupSalesDialog(env: Env): { open: () => void; dialog: HTMLDial
         h("td", { class: "sl-acts" }, up, dn, del)));
     });
     table.append(tb);
+    labelCells(table);
     out.push(h("div", { class: "sl-pos-wrap" }, table));
     if (!d.positions.length) out.push(h("p", { class: "help", text: "Noch keine Positionen." }));
     return out;
@@ -403,6 +405,7 @@ export function setupSalesDialog(env: Env): { open: () => void; dialog: HTMLDial
       if (cur && !docs.some((d) => d.id === cur!.id)) cur = null;
       if (!company.name) tab = "firma";
       render();
+      headRow(dlg.querySelector<HTMLElement>(".sheet-head")!);
       if (!dlg.open) dlg.showModal();
     },
   };

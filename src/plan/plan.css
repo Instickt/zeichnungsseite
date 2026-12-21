@@ -433,3 +433,45 @@ dialog.pl-3d.pl-3d-viewer { width: 100vw; height: 100vh; max-width: 100vw; max-h
 .pl-3d-title { display: inline-flex; gap: 0.35rem; align-items: baseline; }
 .pl-3d-title #pl-3d-sub { color: #c9d1da; }
 .pl-3d-dim[data-dim="kante"] { transform: translate(-50%, 6px); }
+
+/* ---------- Handy/Tablet (html.m): Angebot / Rechnung / EÜR lesbar ---------- */
+html.m .pl-sales-dialog .sheet-head { gap: 6px; padding: 10px 12px; }
+html.m .pl-sales-dialog .sheet-head h2 { flex: 1 0 100%; margin: 0; font-size: 1.15rem; }
+html.m .pl-sales-dialog .sheet-head button, html.m .pl-sales-dialog .sheet-head select { min-height: 44px; font-size: 0.9rem; padding: 0 0.7rem; }
+html.m .pl-sales-dialog .sheet-head select { flex: 1 0 100%; max-width: none; }
+/* eine Spalte: erst Eingaben, dann Summe/Prüfung, dann die Vorschau – alles scrollt gemeinsam */
+html.m .pl-sales-dialog .sl-body { display: block; overflow: auto; -webkit-overflow-scrolling: touch; padding: 10px 12px 24px; }
+html.m .pl-sales-dialog .sl-left { overflow: visible; padding: 0; }
+html.m .pl-sales-dialog .sl-right { margin-top: 14px; display: flex; flex-direction: column; gap: 10px; }
+html.m .pl-sales-dialog .sl-preview { flex: none; height: 70vh; min-height: 420px; }
+html.m .pl-sales-dialog .sl-grid { grid-template-columns: 1fr; }
+html.m .pl-sales-dialog .sl-field > span { font-size: 0.9rem; }
+html.m .pl-sales-dialog .sl-checks ul { max-height: none; font-size: 0.95rem; }
+html.m .pl-sales-dialog .sl-sum { font-size: 1rem; }
+/* Positionen und Buchungen als Karten statt breiter Tabelle */
+html.m .pl-sales-dialog .sl-pos-wrap { overflow: visible; }
+html.m .pl-sales-dialog .sl-pos, html.m .pl-sales-dialog .sl-pos tbody { display: block; width: 100%; }
+html.m .pl-sales-dialog .sl-pos thead { display: none; }
+html.m .pl-sales-dialog .sl-pos tr { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; margin: 0 0 10px; padding: 10px; border: 1px solid #3a4048; border-radius: 10px; background: rgba(255,255,255,0.02); }
+html.m .pl-sales-dialog .sl-pos td { display: block; width: auto !important; min-width: 0; padding: 0; border: 0; font-size: 0.95rem; }
+html.m .pl-sales-dialog .sl-pos td[data-label]::before { content: attr(data-label); display: block; font-size: 0.75rem; opacity: 0.7; margin-bottom: 2px; }
+html.m .pl-sales-dialog .sl-pos td:nth-child(4) { grid-column: 1 / -1; }
+html.m .pl-sales-dialog .sl-pos td.sl-acts { grid-column: 1 / -1; display: flex; gap: 8px; justify-content: flex-end; }
+html.m .pl-sales-dialog .sl-pos td.sl-acts::before { display: none; }
+html.m .pl-sales-dialog .sl-pos .sl-mini { min-height: 44px; min-width: 44px; }
+html.m .pl-sales-dialog .sl-pos input, html.m .pl-sales-dialog .sl-pos select, html.m .pl-sales-dialog .sl-pos textarea { font-size: 1rem; min-height: 44px; }
+html.m .pl-sales-dialog .sl-pos td.num { font-weight: 700; text-align: left; }
+html.m .pl-sales-dialog .sl-textrow td:nth-child(2) { grid-column: 1 / -1; }
+html.m .pl-sales-dialog .eu-table td:nth-child(1) { width: auto; text-align: left; font-size: 1.3rem; }
+html.m .pl-euer-dialog .eu-table td:nth-child(4) { grid-column: 1 / -1; }
+/* EÜR-Erklärung: Karten untereinander */
+html.m .pl-euer-dialog .eu-ex-grid { grid-template-columns: 1fr !important; }
+html.m .pl-euer-dialog .eu-who { flex-wrap: wrap; }
+/* Knopfleiste oben: eine wischbare Zeile statt vieler Zeilen; Reiter mit festem Hintergrund */
+html.m .pl-sales-dialog .sheet-head { flex-wrap: wrap; }
+html.m .pl-sales-dialog .sheet-head .m-headrow { display: flex; gap: 6px; overflow-x: auto; flex: 1 0 100%; padding-bottom: 2px; scrollbar-width: none; }
+html.m .pl-sales-dialog .sheet-head .m-headrow > * { flex: 0 0 auto; white-space: nowrap; }
+html.m .pl-sales-dialog .sl-tabs { background: var(--surface, #23272e); top: -10px; padding-top: 10px; flex-wrap: wrap; }
+html.m .pl-sales-dialog .sl-tabs button { min-height: 44px; }
+html.m .pl-sales-dialog .sheet-head .m-headrow { outline: none; padding-left: 2px; -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); padding-right: 40px; }
+html.m .pl-sales-dialog .sheet-head .m-headrow:focus-visible { outline: none; }
