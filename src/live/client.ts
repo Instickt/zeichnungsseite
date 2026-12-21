@@ -1,7 +1,8 @@
 /**
  * Verbindung zu einem Live-Raum (WebSocket). Alles, was Inhalt ist, wird vorher verschlüsselt.
  */
-import { importKey, open, randomCode, seal, sha256hex, type Enc, type RoomLink } from "./crypto";
+import { MAX_SEALED, importKey, open, randomCode, seal, sha256hex, type Enc, type RoomLink } from "./crypto";
+import type { RoomKind } from "./config";
 
 export type Role = "owner" | "edit" | "view" | "op";
 export type Choice = "alle" | "bearbeiter" | "aus";
@@ -33,6 +34,8 @@ export interface RoomEvents {
   /** der Besitzer hat mich stumm geschaltet */
   muted(): void;
   denied(what: string): void;
+  /** ein Bild (Grundriss, Foto) liegt jetzt vollständig auf dem Server */
+  image?(id: string): void;
   /** Verbindung: verbunden, getrennt (versucht es weiter), oder Schluss mit Grund */
   status(s: "online" | "offline"): void;
   end(why: "full" | "gone" | "kicked" | "relink" | "link"): void;
@@ -100,6 +103,7 @@ export class RoomClient {
         const d = await this.dec(m.m as Enc); if (d) this.ev.rtc(String(m.from), d); return;
       }
       case "snapPlease": this.ev.snapPlease(); return;
+      case "image": this.ev.image?.(String(m.id)); return;
       case "muted": this.ev.muted(); return;
       case "denied": if (m.what === "link") { this.stop(); this.ev.end("link"); } else this.ev.denied(String(m.what)); return;
       case "full": case "gone": case "kicked":
@@ -123,7 +127,8 @@ export class RoomClient {
   async snap(data: unknown): Promise<void> { this.send({ t: "snap", m: await seal(this.key, data) }); }
   async chat(text: string): Promise<void> { this.send({ t: "chat", m: await seal(this.key, { n: this.myName(), x: text }) }); }
   async rename(): Promise<void> { this.send({ t: "name", m: await seal(this.key, { n: this.myName() }) }); }
-  async prop(data: unknown): Promise<void> { this.send({ t: "prop", m: await seal(this.key, data) }); }
+  /** false = zu groß oder keine Verbindung */
+  async prop(data: unknown): Promise<boolean> { const m = await seal(this.key, data); return m.ct.length <= MAX_SEALED && this.send({ t: "prop", m }); }
   async rtc(to: string, data: unknown): Promise<void> { this.send({ t: "rtc", to, m: await seal(this.key, data) }); }
   rules(r: Rules): void { this.send({ t: "rules", rules: r }); }
   kick(id: string): void { this.send({ t: "kick", who: id }); }
@@ -136,12 +141,13 @@ export class RoomClient {
 }
 
 /** neuen Raum anlegen → Zugangs-Codes (der Besitzer-Code bleibt nur auf diesem Gerät) */
-export async function createRoom(api: string, snapshot: unknown, rules: Rules, title: string, opPub: string | null, fetchFn: typeof fetch = fetch): Promise<{ room: string; key: string; owner: string; edit: string; view: string }> {
+export async function createRoom(api: string, snapshot: unknown, rules: Rules, title: string, kind: RoomKind, opPub: string | null, fetchFn: typeof fetch = fetch): Promise<{ room: string; key: string; owner: string; edit: string; view: string }> {
   const keyCode = randomCode(16), owner = randomCode(18), edit = randomCode(18), view = randomCode(18);
   const key = await importKey(keyCode);
   const body: Record<string, unknown> = { owner: await sha256hex(owner), edit: await sha256hex(edit), view: await sha256hex(view), rules, snap: await seal(key, snapshot) };
+  if ((body.snap as Enc).ct.length > MAX_SEALED) throw new Error("zu groß");
   // Betreiber-Aufsicht: Raumschlüssel + Titel für den Betreiber mit ablegen (nur wenn eingerichtet)
-  if (opPub) { try { const { sealForOperator } = await import("./operator"); body.op = await sealForOperator(opPub, { key: keyCode, title: title.slice(0, 80) }); } catch { /* ohne Aufsicht weiter */ } }
+  if (opPub) { try { const { sealForOperator } = await import("./operator"); body.op = await sealForOperator(opPub, { key: keyCode, title: title.slice(0, 80), ...(kind === "mindmap" ? {} : { a: kind }) }); } catch { /* ohne Aufsicht weiter */ } }
   const res = await fetchFn(`${api}/r`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   if (res.status === 413) throw new Error("zu groß");
   if (!res.ok) throw new Error(`Server antwortet nicht (${res.status})`);

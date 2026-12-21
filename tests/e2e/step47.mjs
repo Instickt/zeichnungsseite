@@ -13,8 +13,8 @@ R.check("Logo und Programmname sichtbar", await page.isVisible(".hero-logo svg")
 const greet = (await page.textContent("#hero-greet")).trim();
 R.check("Herzliche Begrüßung", /willkommen/.test(greet), greet);
 const titles = await page.locator(".pillar h2").allTextContents();
-R.check("Sechs Bereiche: 2D, 3D, Baugruppen, Leitungsplanung, Kühllast, Mindmap & Struktur", titles.join("|") === "2D-Zeichnung|3D-CAD|Baugruppen|Leitungsplanung|Kühllast|Mindmap & Struktur", titles.join("|"));
-R.check("Jeder Bereich hat Bild und Beschreibung", (await page.locator(".pillar .pillar-art svg").count()) === 6 && (await page.locator(".pillar p").count()) === 6);
+R.check("Sieben Bereiche: 2D, 3D, Baugruppen, Leitungsplanung, Kühllast, Mindmap & Struktur, Besprechung", titles.join("|") === "2D-Zeichnung|3D-CAD|Baugruppen|Leitungsplanung|Kühllast|Mindmap & Struktur|Besprechung", titles.join("|"));
+R.check("Jeder Bereich hat Bild und Beschreibung", (await page.locator(".pillar .pillar-art svg").count()) === 7 && (await page.locator(".pillar p").count()) === 7);
 const partner = await page.evaluate(() => { const i = document.querySelector(".hero-partner img"); const r = i.getBoundingClientRect(); const h = document.querySelector(".hero").getBoundingClientRect(); return { ok: i.complete && i.naturalWidth > 0, right: h.right - r.right, top: r.top - h.top, x: r.left - h.left, hw: h.width }; });
 R.check("Shop-BKB-Logo oben rechts in der Begrüßung, geladen", partner.ok && partner.x > partner.hw / 2 && partner.top < 80, JSON.stringify(partner));
 R.check("Reiter „Home“ ist aktiv", (await page.getAttribute("#area-home", "aria-current")) === "page");

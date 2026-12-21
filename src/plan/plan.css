@@ -475,3 +475,13 @@ html.m .pl-sales-dialog .sl-tabs { background: var(--surface, #23272e); top: -10
 html.m .pl-sales-dialog .sl-tabs button { min-height: 44px; }
 html.m .pl-sales-dialog .sheet-head .m-headrow { outline: none; padding-left: 2px; -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); padding-right: 40px; }
 html.m .pl-sales-dialog .sheet-head .m-headrow:focus-visible { outline: none; }
+
+/* Gemeinsam bearbeiten (Live-Raum) */
+.pl-page.pl-page-fresh { box-shadow: 0 0 0 2px #ffd166; }
+body.plan-app.live-readonly .bkb-bar [data-ptool]:not([data-ptool="select"]),
+body.plan-app.live-readonly #pl-insert-bg, body.plan-app.live-readonly #pl-delete { opacity: 0.4; }
+/* „Gemeinsam“ braucht Platz: auf schmaleren PC-Bildschirmen rücken die Knöpfe zusammen, damit „Export“ sichtbar bleibt */
+@media (max-width: 1500px) {
+  html:not(.m) body.bkb.plan-app .bkb-bar button.rb { font-size: 0.72rem; min-width: 2.4rem; letter-spacing: -0.01em; }
+  html:not(.m) body.bkb.plan-app .bkb-bar button.rb.rb-cta { max-width: 8.6rem; padding-inline: 0.15rem; letter-spacing: -0.02em; }
+}

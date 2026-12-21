@@ -942,3 +942,4 @@ html.m .live-link-row input { flex: 1 1 100%; }
 
 .live-link-row button { flex: none; width: auto; white-space: nowrap; padding-inline: 0.8rem; }
 html.m .live-link-row button { flex: 1 1 auto; }
+body.bkb .bkb-bar button.rb[hidden] { display: none; }

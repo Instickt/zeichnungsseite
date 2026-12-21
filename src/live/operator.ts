@@ -12,6 +12,7 @@
  * Server selbst (Cloudflare) kann es nicht.
  */
 import { fromB64Url, toB64Url } from "../share";
+import type { RoomKind } from "./config";
 
 /** Der Code öffnet nur das Fenster – die eigentliche Sicherheit ist der Betreiber-Link bzw. der Code auf dem Server. */
 export const OPERATOR_CODE = "240712";
@@ -54,16 +55,19 @@ async function importPub(pub: string): Promise<CryptoKey> {
   return crypto.subtle.importKey("spki", fromB64Url(pub) as BufferSource, rsa, false, ["encrypt"]);
 }
 /** vom Raum-Ersteller: Raumschlüssel + Titel für den Betreiber verschlüsseln */
-export async function sealForOperator(pub: string, data: { key: string; title: string }): Promise<string> {
-  const ct = new Uint8Array(await crypto.subtle.encrypt(rsa, await importPub(pub), new TextEncoder().encode(JSON.stringify(data))));
+export async function sealForOperator(pub: string, data: { key: string; title: string; a?: string }): Promise<string> {
+  // RSA-OAEP fasst höchstens 190 Bytes: langen Titel kürzen, damit der Raum immer im Verzeichnis steht
+  const d = { ...data }, bytes = () => new TextEncoder().encode(JSON.stringify(d));
+  while (d.title && bytes().length > 190) d.title = [...d.title].slice(0, -1).join("");
+  const ct = new Uint8Array(await crypto.subtle.encrypt(rsa, await importPub(pub), bytes() as BufferSource));
   return toB64Url(ct);
 }
-async function openForOperator(key: CryptoKey, blob: string): Promise<{ key: string; title: string } | null> {
-  try { const pt = await crypto.subtle.decrypt(rsa, key, fromB64Url(blob) as BufferSource); return JSON.parse(new TextDecoder().decode(pt)) as { key: string; title: string }; }
+async function openForOperator(key: CryptoKey, blob: string): Promise<{ key: string; title: string; a?: string } | null> {
+  try { const pt = await crypto.subtle.decrypt(rsa, key, fromB64Url(blob) as BufferSource); return JSON.parse(new TextDecoder().decode(pt)) as { key: string; title: string; a?: string }; }
   catch { return null; }
 }
 
-export interface OpRoom { id: string; title: string; key: string; created: number }
+export interface OpRoom { id: string; title: string; key: string; created: number; kind: RoomKind }
 
 /** öffentlichen Betreiber-Schlüssel vom Server holen (leer = keine Aufsicht eingerichtet) */
 export async function operatorPubKey(api: string, fetchFn: typeof fetch = fetch): Promise<string | null> {
@@ -79,7 +83,7 @@ export async function listAllRooms(api: string, token: string, priv: string, fet
   const out: OpRoom[] = [];
   for (const e of j.rooms ?? []) {
     const d = await openForOperator(key, e.op);
-    if (d) out.push({ id: e.id, title: d.title, key: d.key, created: e.created });
+    if (d) out.push({ id: e.id, title: d.title, key: d.key, created: e.created, kind: d.a === "plan" ? "plan" : "mindmap" });
   }
   return out;
 }

@@ -4,6 +4,8 @@ import type { PlanElement, PlanPage, PlanProject } from "./model";
 interface Snapshot {
   project: PlanProject;
   label: string;
+  /** Stand der fremden Änderungen (gemeinsamer Raum) zu diesem Zeitpunkt */
+  rev: number;
 }
 
 const LIMIT = 200;
@@ -18,6 +20,16 @@ export class PlanEditor {
   private undoStack: Snapshot[] = [];
   private redoStack: Snapshot[] = [];
   private live: PlanProject | null = null;
+  private liveRev = 0;
+  /** gemeinsamer Raum: zählt fremde Änderungen */
+  private rev = 0;
+  /**
+   * gemeinsamer Raum: alten Stand um die seither gekommenen fremden Änderungen ergänzen. So nimmt
+   * „Rückgängig“ nur die eigenen Schritte zurück und nie die Arbeit der anderen.
+   */
+  rebase: ((old: PlanProject, fromRev: number) => PlanProject) | null = null;
+  /** nur ansehen: liefert true, wenn eine Änderung den gemeinsamen Inhalt betrifft und verworfen werden soll */
+  guard: ((before: PlanProject, after: PlanProject) => boolean) | null = null;
   private listeners: (() => void)[] = [];
 
   constructor(project: PlanProject, assets: Record<string, string> = {}) {
@@ -42,10 +54,12 @@ export class PlanEditor {
 
   /** Ändert das Projekt als ein Rückgängig-Schritt. */
   commit(label: string, fn: (p: PlanProject) => void): void {
-    this.undoStack.push({ project: structuredClone(this.project), label });
+    const before = structuredClone(this.project);
+    fn(this.project);
+    if (this.guard?.(before, this.project)) { this.project = before; this.validateSelection(); this.notify(); return; }
+    this.undoStack.push({ project: before, label, rev: this.rev });
     if (this.undoStack.length > LIMIT) this.undoStack.shift();
     this.redoStack = [];
-    fn(this.project);
     this.validateSelection();
     this.notify();
   }
@@ -53,17 +67,19 @@ export class PlanEditor {
   /** Für Ziehen: Zustand vorher merken, am Ende einen Schritt anlegen. */
   beginLive(): void {
     this.live = structuredClone(this.project);
+    this.liveRev = this.rev;
   }
   endLive(label: string, changed: boolean): void {
-    if (this.live && changed) {
-      this.undoStack.push({ project: this.live, label });
+    if (this.live && changed && this.guard?.(this.live, this.project)) this.project = this.live;
+    else if (this.live && changed) {
+      this.undoStack.push({ project: this.live, label, rev: this.liveRev });
       this.redoStack = [];
     }
     this.live = null;
     this.notify();
   }
   cancelLive(): void {
-    if (this.live) this.project = this.live;
+    if (this.live) this.project = this.current(this.live, this.liveRev);
     this.live = null;
     this.notify();
   }
@@ -73,19 +89,32 @@ export class PlanEditor {
   undoLabel(): string { return this.undoStack[this.undoStack.length - 1]?.label ?? ""; }
   redoLabel(): string { return this.redoStack[this.redoStack.length - 1]?.label ?? ""; }
 
+  private current(p: PlanProject, rev: number): PlanProject {
+    return rev === this.rev || !this.rebase ? p : this.rebase(p, rev);
+  }
+  /** Stand von außen (gemeinsamer Raum): Rückgängig-Schritte bleiben und werden beim Benutzen ergänzt */
+  replace(project: PlanProject, foreign: boolean): void {
+    this.project = project;
+    if (foreign) this.rev++;
+    this.validateSelection();
+    this.notify();
+  }
+
   undo(): void {
+    if (this.guard) return;
     const e = this.undoStack.pop();
     if (!e) return;
-    this.redoStack.push({ project: structuredClone(this.project), label: e.label });
-    this.project = e.project;
+    this.redoStack.push({ project: structuredClone(this.project), label: e.label, rev: this.rev });
+    this.project = this.current(e.project, e.rev);
     this.validateSelection();
     this.notify();
   }
   redo(): void {
+    if (this.guard) return;
     const e = this.redoStack.pop();
     if (!e) return;
-    this.undoStack.push({ project: structuredClone(this.project), label: e.label });
-    this.project = e.project;
+    this.undoStack.push({ project: structuredClone(this.project), label: e.label, rev: this.rev });
+    this.project = this.current(e.project, e.rev);
     this.validateSelection();
     this.notify();
   }
@@ -96,6 +125,8 @@ export class PlanEditor {
     this.assets = assets;
     this.undoStack = [];
     this.redoStack = [];
+    this.live = null;
+    this.rev = 0;
     this.selection = null;
     this.multi = [];
     this.notify();
