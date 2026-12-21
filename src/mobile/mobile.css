@@ -381,3 +381,8 @@ html.m body.m-ui .m-viewgroup label[for] { font-size: 0.8rem; color: #9aa3ae; }
 .pl-cal-pop .pl-cal-act { display: flex; gap: 8px; justify-content: flex-end; }
 .pl-cal-pop .pl-cal-act button { min-height: 46px; padding: 0 16px; border-radius: 12px; }
 @media (min-width: 760px) { .pl-cal-pop { left: auto; width: 380px; } }
+
+/* Besprechung: Logo rechts oben */
+html.m .m-meet-brand { flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 10px 0 6px; color: inherit; text-decoration: none; font-size: .98rem; }
+html.m .m-meet-brand .icon { color: var(--m-accent); }
+@media (max-width: 340px) { html.m .m-meet-brand b { display: none; } }

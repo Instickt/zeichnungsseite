@@ -21,6 +21,7 @@ import {
   type ChatZeile, type Person, type Rechte, type Spielregeln,
 } from "./api";
 import { Mesh, Pegel } from "./rtc";
+import { clearActive, keepMeetingOnNavigate, markActive } from "./aktiv";
 import { renderBetreiber, OP_KEY } from "./betreiber";
 import { openWhatsapp } from "../whatsapp";
 
@@ -29,7 +30,12 @@ const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((
 const COLORS = ["#3d7fc4", "#7c6cf0", "#e0913c", "#e0609f", "#2fb38a", "#d6b14a", "#4a90d9", "#b065e0"];
 const colorOf = (id: string) => COLORS[[...id].reduce((a, c) => a + c.charCodeAt(0), 0) % COLORS.length];
 const time = (at: number) => new Date(at).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
-const setDoc = (t: string) => { $("doc-title").textContent = t; document.title = t === "Besprechung" ? "bkbCAD X – Besprechung" : `${t} – Besprechung`; };
+const setDoc = (t: string) => {
+  $("doc-title").textContent = t;
+  const live = !!S?.me && !S.ended;
+  document.title = t === "Besprechung" ? "bkbCAD X – Besprechung" : `${live ? "● " : ""}${t} – Besprechung`;
+  if (live && S) markActive(S.room, t);
+};
 const main = () => $("meet");
 const NOTICE = "Der Betreiber kann bei Missbrauch eingreifen (Inhalte entfernen, Teilnehmer ausschließen, den Raum beenden).";
 
@@ -346,6 +352,7 @@ async function onMessage(m: Record<string, unknown> & { t: string }): Promise<vo
       s.chat = (m.chat as ChatZeile[]) ?? [];
       s.started = Date.now();
       setDoc(s.title);
+      markActive(s.room, s.title);
       s.mesh?.close();
       s.conn.clear();
       s.mesh = new Mesh(s.me, (to, data) => send({ t: "rtc", to, data }), (id, stream) => { s.streams.set(id, stream); paintTile(id); },
@@ -435,6 +442,7 @@ async function applyMedia(): Promise<void> {
   } finally { applying = false; }
 }
 function stopMedia(): void {
+  clearActive();
   soundAsk?.remove();
   for (const t of [S?.mic, S?.cam, S?.scr]) t?.stop();
 }
@@ -951,3 +959,9 @@ route();
 
 /** nur für Tests */
 (window as unknown as { __meet: () => S | null }).__meet = () => S;
+
+// Andere Bereiche während der Besprechung in einem neuen Tab öffnen – sonst wäre man draußen
+const inMeeting = () => !!S && !S.ended && !!S.ws;
+keepMeetingOnNavigate(inMeeting, () => toast("Neuer Tab geöffnet – die Besprechung läuft hier weiter. Oben in jedem Bereich siehst du „Besprechung läuft“."));
+window.addEventListener("beforeunload", (e) => { if (S?.me && !S.ended) { e.preventDefault(); e.returnValue = ""; } });
+window.addEventListener("pagehide", () => { if (S?.me) clearActive(); });

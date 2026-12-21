@@ -11,6 +11,7 @@ import { icon } from "../icons";
 import { numericValue, openNumberWheel, openSelectWheel } from "./wheel";
 import { setupDiag } from "./diag";
 import "./mobile.css";
+import { installMeetBadge } from "../besprechung/aktiv";
 
 /** Rückgängig/Wiederholen der jeweiligen Seite (2D/3D, Leitungsplanung, Baugruppen, Mindmap) */
 const UNDO_IDS = ["btn-undo", "pl-undo", "asm-undo", "sm-undo"];
@@ -456,7 +457,9 @@ function meetShell(): void {
   const tArea = h("b", { text: areaName() });
   const tDoc = h("small");
   title.append(tArea, tDoc);
-  top.append(menu, title);
+  // rechts oben das Logo (führt zur Startseite; während einer Besprechung in einem neuen Tab)
+  const brand = h("a", { class: "m-meet-brand", href: "./index.html", "aria-label": "bkbCAD X – zur Startseite" }, icon("logo", 22), h("b", { text: "bkbCAD X" }));
+  top.append(menu, title, brand);
   document.body.prepend(top);
   const doc = document.getElementById("doc-title");
   const sync = () => { tDoc.textContent = (doc?.textContent ?? "").trim() === "Besprechung" ? "" : (doc?.textContent ?? "").trim(); };
@@ -469,6 +472,7 @@ function meetShell(): void {
 }
 
 function init(): void {
+  installMeetBadge(); // „Besprechung läuft“ in allen Bereichen (Desktop und Touch)
   try { setupDiag(); } catch { /* nur Fehlersuche */ }
   if (!isMobileUI()) {
     return;
