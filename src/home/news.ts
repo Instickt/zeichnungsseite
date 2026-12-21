@@ -17,6 +17,16 @@ export const NEWS: NewsItem[] = [
   {
     date: "2026-12-21",
     area: "Besprechung",
+    title: "Am Handy den Bildschirm oder ein Bild zeigen",
+    text: "Kann der Browser am Handy den Bildschirm teilen, etwa auf neueren iPhones, gibt es in der Besprechung jetzt auch dort den Knopf „Bildschirm“. Android-Browser können das noch nicht. Dort zeigst du mit „Bild zeigen“ ein Bildschirmfoto oder Foto, und alle sehen es groß. Mit „Bild aus“ ist es wieder weg.",
+    image: "./news/besprechung-bild-zeigen.webp",
+    imageAlt: "Besprechung am Handy: in der eigenen Kachel ein gezeigtes Bildschirmfoto, unten in der Leiste der Knopf „Bild aus“",
+    href: "./besprechung.html",
+    linkText: "Besprechung starten",
+  },
+  {
+    date: "2026-12-21",
+    area: "Besprechung",
     title: "Handy: Kamera drehen",
     text: "In der Besprechung wechselst du am Handy mit „Drehen“ unten in der Leiste zwischen Front- und Rückkamera, zum Beispiel um den anderen etwas auf der Baustelle zu zeigen. Die Rückkamera wird dabei nicht gespiegelt. Der Knopf erscheint, sobald deine Kamera an ist.",
     image: "./news/besprechung-drehen.webp",

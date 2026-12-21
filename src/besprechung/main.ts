@@ -398,6 +398,7 @@ async function getTrack(kind: "mic" | "cam" | "screen"): Promise<MediaStreamTrac
   try {
     if (kind === "mic") return (await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } })).getAudioTracks()[0] ?? null;
     if (kind === "cam") return (await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, frameRate: 24, facingMode: facing } })).getVideoTracks()[0] ?? null;
+    if (pendingImage) { const img = pendingImage; pendingImage = null; return imageTrack(img); }
     const t = (await navigator.mediaDevices.getDisplayMedia({ video: true })).getVideoTracks()[0] ?? null;
     if (t) t.onended = () => { if (S) { S.want.screen = false; void applyMedia(); } };
     return t;
@@ -406,6 +407,44 @@ async function getTrack(kind: "mic" | "cam" | "screen"): Promise<MediaStreamTrac
     return null;
   }
 }
+/* ---------- „Bild zeigen“: Ersatz fürs Bildschirm-Teilen, wo der Browser es nicht kann (Android) ---------- */
+const canShareScreen = (): boolean => !!navigator.mediaDevices && "getDisplayMedia" in navigator.mediaDevices;
+let pendingImage: HTMLImageElement | null = null;
+/** Bild (Foto, Bildschirmfoto) als Videobild für die anderen – wie ein geteilter Bildschirm */
+function imageTrack(img: HTMLImageElement): MediaStreamTrack | null {
+  const c = document.createElement("canvas");
+  // Handy-Bildschirmfotos sind hochkant: dann auch das Bild hochkant, sonst wird es winzig
+  const tall = img.naturalHeight > img.naturalWidth;
+  const W = tall ? 720 : 1280, H = tall ? 1280 : 720;
+  c.width = W; c.height = H;
+  const g = c.getContext("2d");
+  if (!g || !("captureStream" in c)) return null;
+  const draw = () => {
+    g.fillStyle = "#111418"; g.fillRect(0, 0, W, H);
+    const k = Math.min(W / img.naturalWidth, H / img.naturalHeight);
+    const w = img.naturalWidth * k, hh = img.naturalHeight * k;
+    g.drawImage(img, (W - w) / 2, (H - hh) / 2, w, hh);
+  };
+  draw();
+  const t = c.captureStream(2).getVideoTracks()[0] ?? null;
+  if (!t) return null;
+  // regelmäßig neu zeichnen, damit auch später Dazukommende sofort ein Bild bekommen
+  const iv = window.setInterval(() => { if (t.readyState === "ended") clearInterval(iv); else draw(); }, 1000);
+  return t;
+}
+function pickImage(): void {
+  const inp = h("input", { type: "file", accept: "image/*" }) as HTMLInputElement;
+  inp.addEventListener("change", () => {
+    const f = inp.files?.[0];
+    if (!f) return;
+    const img = new Image();
+    img.onload = () => { pendingImage = img; if (S) { S.want.screen = true; void applyMedia(); } };
+    img.onerror = () => toast("Das Bild ließ sich nicht öffnen.");
+    img.src = URL.createObjectURL(f);
+  });
+  inp.click();
+}
+
 /** Handy: vordere oder hintere Kamera */
 let facing: "user" | "environment" = "user";
 async function flipCamera(): Promise<void> {
@@ -740,11 +779,20 @@ function paintBar(): void {
   if (camOn && !s.scr && document.documentElement.classList.contains("m")) {
     items.push(ctl("mt-flip", "Drehen", "rotate", "", () => { void flipCamera(); }, false, facing === "user" ? "Zur Rückkamera wechseln" : "Zur Frontkamera wechseln"));
   }
-  if (navigator.mediaDevices && "getDisplayMedia" in navigator.mediaDevices && !document.documentElement.classList.contains("m")) {
+  if (canShareScreen()) {
+    // PC und neuere iPhones/iPads: echter Bildschirm
     items.push(ctl("mt-screen", "Bildschirm", "screen", s.scr ? "on" : "", () => {
       if (!ok.screen) { toast("Bildschirm zeigen ist für dich gerade nicht erlaubt."); return; }
       s.want.screen = !s.scr; void applyMedia();
     }, false, ok.screen ? "Bildschirm zeigen" : "Bildschirm zeigen ist nicht erlaubt"));
+  } else if (document.documentElement.classList.contains("m")) {
+    // Android-Browser können den Bildschirm nicht teilen: stattdessen Bildschirmfoto oder Foto zeigen
+    items.push(ctl("mt-screen", s.scr ? "Bild aus" : "Bild zeigen", "image", s.scr ? "on" : "", () => {
+      if (!ok.screen) { toast("Bildschirm oder Bilder zeigen ist für dich gerade nicht erlaubt."); return; }
+      if (s.scr) { s.want.screen = false; void applyMedia(); return; }
+      toast("Dieser Browser kann den Bildschirm nicht teilen. Wähle ein Bildschirmfoto oder Foto – alle sehen es groß.");
+      pickImage();
+    }, false, "Bildschirmfoto oder Foto für alle zeigen"));
   }
   items.push(ctl("mt-hand", s.want.hand ? "Hand runter" : "Melden", "hand", s.want.hand ? "on" : "", () => { s.want.hand = !s.want.hand; void applyMedia(); }, false, "Sich melden (Hand heben)"));
   const chatB = ctl("mt-chat-b", "Chat", "chat", s.tab === "chat" && main().classList.contains("side-open") ? "on" : "", () => openSide("chat"));

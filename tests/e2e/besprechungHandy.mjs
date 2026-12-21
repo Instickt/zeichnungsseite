@@ -178,6 +178,38 @@ if (await lead.locator("#mt-flip").count()) {
   r.check("Handy: noch einmal „Drehen“ → wieder Frontkamera", await lead.evaluate(() => !document.querySelector(".mt-tile.me")?.classList.contains("rear") && window.__meet().cam?.readyState === "live"));
 }
 
+// 5c) Android: Bildschirm teilen geht im Browser nicht → „Bild zeigen“ (Bildschirmfoto/Foto)
+{
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2, permissions: ["camera", "microphone"] });
+  await ctx.addInitScript(() => { delete MediaDevices.prototype.getDisplayMedia; });
+  const andro = await ctx.newPage();
+  andro.on("pageerror", (e) => errors.push(e.message));
+  await andro.goto(url());
+  await andro.waitForSelector("#mt-create");
+  await andro.fill("#mt-title", "Android-Runde");
+  await andro.fill("#mt-name", "Marcel");
+  await andro.click("#mt-create");
+  await andro.waitForSelector("#mt-join");
+  await andro.click("#mt-join");
+  await andro.waitForSelector("#mt-screen");
+  r.check("Android: statt „Bildschirm“ gibt es „Bild zeigen“", (await andro.textContent("#mt-screen")).includes("Bild zeigen"));
+  const chooser = andro.waitForEvent("filechooser", { timeout: 4000 }).catch(() => null);
+  await andro.click("#mt-screen");
+  const fc = await chooser;
+  r.check("Android: „Bild zeigen“ öffnet die Bildauswahl", !!fc);
+  if (fc) {
+    await fc.setFiles(new URL("../../public/news/teilen-vorschau.webp", import.meta.url).pathname);
+    await andro.waitForFunction(() => window.__meet()?.scr?.readyState === "live", null, { timeout: 4000 }).catch(() => {});
+    await andro.waitForTimeout(800);
+    await shot(andro, "h6-bild-zeigen");
+    r.check("Android: das Bild wird wie ein geteilter Bildschirm gezeigt", await andro.evaluate(() => window.__meet().scr?.readyState === "live" && document.querySelector(".mt-tile.me")?.classList.contains("screen")));
+    await andro.click("#mt-screen");
+    await andro.waitForTimeout(500);
+    r.check("Android: „Bild aus“ beendet das Zeigen", await andro.evaluate(() => !window.__meet().scr));
+  }
+  await ctx.close();
+}
+
 // 6) Leitung verlässt: Auswahl „Für alle beenden“ oder „Nur ich gehe“
 await lead.keyboard.press("Escape");
 await lead.locator("#mt-leave").scrollIntoViewIfNeeded();

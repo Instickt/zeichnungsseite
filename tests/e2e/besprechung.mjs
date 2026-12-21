@@ -104,8 +104,8 @@ await guest.check('input[value="belaestigung"]');
 await guest.fill("#mt-rep-note", "Test");
 await shot(guest, "04-melden");
 await guest.click("#mt-rep-send");
-await guest.waitForSelector("#meet-toast:not([hidden])");
-r.check("Meldung abgeschickt", /Betreiber/.test(await guest.textContent("#meet-toast")));
+await guest.waitForFunction(() => /Betreiber/.test(document.getElementById("meet-toast")?.textContent ?? ""), null, { timeout: 5000 }).catch(() => {});
+{ const tt = await guest.textContent("#meet-toast"); r.check("Meldung abgeschickt", /Betreiber/.test(tt), tt); }
 
 // 3) Betreiber
 const op = await page();
