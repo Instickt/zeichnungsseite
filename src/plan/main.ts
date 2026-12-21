@@ -44,6 +44,7 @@ import { CMD_HELP_PLAN } from "./cmdHelp";
 import { setupLevelsUi } from "./levelsUi";
 import { setupMouseMenu } from "./mouseMenu";
 import { setupBuildingUi } from "./buildingUi";
+import { setupDetectUi } from "./detectUi";
 import { liveOn } from "../live/config";
 import { setupLivePlan, type LivePlan } from "./livePlan";
 import { drawMark } from "./liveMark";
@@ -119,7 +120,7 @@ function snapAngle(from: Point, p: Point): Point {
 }
 
 /* ---------------- Werkzeuge ---------------- */
-type ToolId = "select" | "measure" | "calibrate" | "pipe" | "duct" | "cable" | "fitting" | "device" | "note" | "straighten" | "rect4" | "rectEdges" | "building";
+type ToolId = "select" | "measure" | "calibrate" | "pipe" | "duct" | "cable" | "fitting" | "device" | "note" | "straighten" | "rect4" | "rectEdges" | "building" | "detect";
 interface PlanTool extends ToolHandler { hint: string; overlay(g: SVGGElement): void }
 
 let pendingCalibration: { a: Point; b: Point } | null = null;
@@ -808,6 +809,7 @@ const tools: Record<ToolId, PlanTool> = {
   rect4: new CornerPickTool(),
   rectEdges: new EdgePickTool(),
   building: null as unknown as PlanTool, // wird unten mit dem Werkzeug „Gebäudeelemente“ belegt
+  detect: null as unknown as PlanTool, // … und mit der Vorschau von „Aus Grundriss zeichnen“
   calibrate: new LineDrawTool("Maßstab festlegen: eine Strecke nachziehen, deren echte Länge du kennst (z. B. ein bemaßtes Hallenmaß). Danach in der Seitenleiste die Länge eintragen.", (a, b) => {
     pendingCalibration = { a, b };
     renderPanel();
@@ -854,8 +856,25 @@ const building = setupBuildingUi({
   // Wunsch Betreiber: nach dem Platzieren nicht im Modus bleiben, sondern zur Auswahl – Wand gleich verschiebbar
   placed: (id) => { setTool("select"); editor.select(id); },
   pick: (w, ev) => { setTool("select"); tools.select.onDown(w, ev); },
+  fromPlan: () => void detect.run(),
 });
 tools.building = building.tool;
+/* ---------- Aus Grundriss zeichnen (Wände, Türen, Fenster erkennen) ---------- */
+const detect = setupDetectUi({
+  host: $("pl-canvas-host"), editor, viewport: () => canvas.viewport, toast,
+  render: () => render(),
+  draw: (g, e, page) => drawElement(g, e, { vp: canvas.viewport, page, isSelected: () => false, len: (l) => formatPlanLength(l, page, unit()), fmt: (mm) => formatPlanNumber(mm, "mm") }),
+  scaleMissing: () => scaleFirst(),
+  // auf einer oberen Ebene gehört der Grundriss zu dieser Ebene
+  pickPlan: () => { if (activeLevel(editor.page).id !== groundLevel(editor.page).id) fileLevelBg.click(); else pickBackground(); },
+  startScale: () => setTool("calibrate"),
+  start: () => { if (viewOnly()) { toast("Du kannst hier gerade nur ansehen.", "error"); return false; } setTool("detect"); return true; },
+  stop: () => { if (currentTool === "detect") setTool("select"); },
+  fit: () => fitAll(true),
+  quiet: () => { $("toast").hidden = true; },
+  isTouch: () => document.documentElement.classList.contains("m"),
+});
+tools.detect = detect.tool;
 /* ---------- 3D-Ansicht (nur ansehen) ---------- */
 const customerShare = setupCustomerShare({ editor, toast });
 const view3d = setupView3d(() => editor.page, () => editor.assets, toast, { onShare: () => customerShare.open() });
@@ -912,10 +931,13 @@ function setTool(t: ToolId): void {
   if (cur instanceof PolylineTool && t !== currentTool) cur.finish();
   if (t !== "device") closeDevList();
   if (currentTool === "building" && t !== "building") building.deactivate();
+  if (currentTool === "detect" && t !== "detect") detect.leave();
+  if (t !== "select" && t !== "detect") detect.hideOffer();
   currentTool = t;
   canvas.tool = tools[t];
   if (t === "building") { building.activate(); planCmdHelp = "building"; }
-  else if (planCmdHelp === "building") planCmdHelp = null;
+  else if (t === "detect") planCmdHelp = "detect";
+  else if (planCmdHelp === "building" || planCmdHelp === "detect") planCmdHelp = null;
   for (const b of document.querySelectorAll<HTMLButtonElement>("[data-ptool]")) b.setAttribute("aria-pressed", String(b.dataset.ptool === t));
   $("pl-hint").textContent = tools[t].hint;
   if (t !== "calibrate") pendingCalibration = null;
@@ -2209,6 +2231,7 @@ window.addEventListener("keydown", (ev) => {
   else if (key === "enter") { const t = tools[currentTool]; if (t instanceof PolylineTool) t.finish(); else building.enter(); }
   else if (key === "escape" && !devList.hidden) closeDevList();
   else if (key === "escape" && connectOn) setConnect(false);
+  else if (key === "escape" && detect.escape()) { /* Vorschau „Aus Grundriss zeichnen“ verworfen */ }
   else if (key === "escape" && currentTool === "building" && building.escape()) { /* laufende Form verworfen */ }
   else if (key === "escape") { pendingCalibration = null; editor.select(null); const t = tools[currentTool]; if (t instanceof PolylineTool) t.reset(); else setTool("select"); }
   else if (!mod && key === "v") setTool("select");
@@ -2419,8 +2442,15 @@ const docTitle = $("doc-title");
 const statusAids = $("status-aids");
 const scaleGuide = buildScaleGuide({ startCalibrate: () => setTool("calibrate") });
 $("model-browser").after(scaleGuide);
+/** Grundriss, der noch auf seinen Maßstab wartet */
+let scaleWaiting: string | null = null;
 function updateScaleGuide(): void {
   const on = scaleFirst();
+  // Maßstab gerade festgelegt: anbieten, Wände, Türen und Fenster aus dem Grundriss zu zeichnen
+  const asset = curBg()?.bg.assetId ?? null;
+  if (on) scaleWaiting = asset;
+  else if (asset && asset === scaleWaiting) { scaleWaiting = null; setTimeout(() => { if (!viewOnly()) detect.offer(); }, 0); }
+  detect.check();
   if (scaleGuide.hidden === !on) return;
   scaleGuide.hidden = !on;
   document.body.classList.toggle("scale-first", on);
@@ -2477,4 +2507,4 @@ loadAutosavePlan().then((pf) => {
 declare global {
   interface Window { __plan?: unknown }
 }
-window.__plan = { editor, canvas, setTool, fitAll, tools, computeBom, get tool() { return currentTool; }, view3d, building, get live() { return live; } };
+window.__plan = { editor, canvas, setTool, fitAll, tools, computeBom, get tool() { return currentTool; }, view3d, building, detect, get live() { return live; } };

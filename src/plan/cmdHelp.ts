@@ -3,7 +3,7 @@
  * Eigene SVG-Animationen; Zahlen und Namen darin sind Beispiele.
  */
 import { CURSOR, anim, move, ripple, svgFrame, txt, type HelpStep } from "../guide";
-import { help3d, helpBuilding } from "./buildingHelp";
+import { help3d, helpBuilding, helpDetect } from "./buildingHelp";
 
 const dev = (x: number, y: number, label: string, color = "#1565c0") =>
   `<rect x="${x - 22}" y="${y - 13}" width="44" height="26" rx="3" fill="#fff" stroke="${color}" stroke-width="2"/>${txt(x - 10, y + 4, label, 9, color, 700)}`;
@@ -84,6 +84,13 @@ export const CMD_HELP_PLAN: Record<string, HelpStep> = {
     why: "Mit Wänden, Türen und Decken siehst du in der 3D-Ansicht, wo Leitungen durch Wände und Decken gehen – dort sind Bohrungen bzw. Durchbrüche einzuplanen.",
     important: "Tür: Standard 90 × 220 cm, änderbar. Fenstermaße sind freiwillig (sonst gestrichelter Platzhalter). Die Decke bekommt eine eigene, grüne Ebene. Doppelklick auf ein Element: Maße ändern.",
     svg: helpBuilding,
+  },
+  detect: {
+    id: "detect", title: "Aus Grundriss zeichnen",
+    text: "Grundriss einfügen (PDF oder Bild) und den Maßstab festlegen. Dann „Aus Grundriss zeichnen“ antippen: Wände, Türen und Fenster erscheinen gelb. Falsches im Plan antippen: Tür → Fenster → weglassen, Wand → weglassen. Wandhöhe eintragen, „Übernehmen“.",
+    why: "Du musst den Grundriss nicht mehr von Hand nachzeichnen.",
+    important: "Die Erkennung läuft nur auf deinem Gerät. Längen und Breiten sind aus dem Bild gemessen, bitte an einem Maß prüfen. Türhöhe: Standard 220 cm. Fensterhöhe und Brüstung bleiben offen.",
+    svg: helpDetect,
   },
   view3d: {
     id: "view3d", title: "3D-Ansicht",

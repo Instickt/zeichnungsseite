@@ -17,6 +17,16 @@ export const NEWS: NewsItem[] = [
   {
     date: "2026-12-21",
     area: "Leitungsplanung",
+    title: "Wände, Türen und Fenster aus dem Grundriss zeichnen",
+    text: "Grundriss einfügen, Maßstab festlegen und „Aus Grundriss zeichnen“ antippen: Das Programm sucht Wände, Türen und Fenster und zeigt sie zuerst gelb. Falsches tippst du einfach an, dann gibst du nur noch die Wandhöhe ein und übernimmst. Alles läuft auf deinem Gerät, der Plan wird nirgendwohin geschickt.",
+    image: "./news/aus-grundriss-zeichnen.webp",
+    imageAlt: "Grundriss mit gelb vorgeschlagenen Wänden, Türen und Fenstern, daneben das Fenster mit der Frage nach der Wandhöhe",
+    href: "./planung.html",
+    linkText: "Leitungsplanung öffnen",
+  },
+  {
+    date: "2026-12-21",
+    area: "Leitungsplanung",
     title: "Gemeinsam am Leitungsplan arbeiten",
     text: "Der Knopf „Gemeinsam“ ist jetzt auch in der Leitungsplanung: Büro und Baustelle zeichnen gleichzeitig am selben Plan, mit Grundriss, Chat und Sprechen. Du verschickst einen Link zum Mitarbeiten oder nur zum Ansehen. Was dazukommt, wird erst gelb gezeigt und dann übernommen oder verworfen. Alles wird vorher auf deinem Gerät verschlüsselt.",
     image: "./news/leitungsplan-gemeinsam.webp",
