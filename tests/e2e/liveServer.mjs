@@ -63,4 +63,24 @@ const a3 = conn2(r2.id, "v2"); check("Personenzahl 2: dritter bekommt „voll (2
 check("Löschen von außen nur Besitzer", (await fetch(`${API}/r/${r2.id}/admin?t=e2`, { method: "POST", headers: { ...O, "Content-Type": "application/json" }, body: JSON.stringify({ action: "close" }) })).status === 403);
 check("Besitzer löscht von außen", (await fetch(`${API}/r/${r2.id}/admin?t=o2`, { method: "POST", headers: { ...O, "Content-Type": "application/json" }, body: JSON.stringify({ action: "close", by: E }) })).ok);
 check("… danach: gelöscht (410)", (await fetch(`${API}/r/${r2.id}/info?t=e2`, { headers: O })).status === 410);
+// Bilder (Grundrisse, Fotos): verschlüsselt in Teilen
+{
+  const mk = async (rules = {}) => (await (await fetch(`${API}/r`, { method: "POST", headers: { ...O, "Content-Type": "application/json" }, body: JSON.stringify({ owner: await hex("io"), edit: await hex("ie"), view: await hex("iv"), rules, snap: E }) })).json()).id;
+  const room = await mk();
+  const img = (t, path = "", opt = {}) => fetch(`${API}/r/${room}/a${path}${path.includes("?") ? "&" : "?"}t=${t}`, { headers: O, ...opt });
+  const up = (t, path, m = E) => img(t, path, { method: "POST", headers: { ...O, "Content-Type": "application/json" }, body: JSON.stringify(m) });
+  const w = new WebSocket(`ws://127.0.0.1:8787/r/${room}/ws?t=iv`, { headers: O }), seen = []; w.onmessage = (e) => seen.push(JSON.parse(e.data)); await new Promise((r) => (w.onopen = r));
+  check("Bild: Zuschauer darf nichts ablegen", (await up("iv", "/b1/0?of=2")).status === 403);
+  check("Bild: ohne gültigen Link kein Zugriff", (await img("falsch")).status === 403 && (await up("falsch", "/b1/0?of=2")).status === 403);
+  check("Bild: erster Teil angenommen, noch nicht fertig", (await (await up("ie", "/b1/0?of=2")).json()).done === false && (await img("iv", "/b1/0")).status === 404);
+  check("Bild: letzter Teil macht es fertig", (await (await up("ie", "/b1/1?of=2", { ...E, ct: "Zm9vMg" })).json()).done === true);
+  const g = await (await img("iv", "/b1/1")).json(); check("Bild: Zuschauer kann es laden", g.of === 2 && g.m.ct === "Zm9vMg" && (await (await img("iv")).json()).images.join() === "b1");
+  await new Promise((r) => setTimeout(r, 200)); check("Bild: alle im Raum bekommen Bescheid", seen.some((m) => m.t === "image" && m.id === "b1"));
+  await up("ie", "/b1/1?of=2", { ...E, ct: "AAAA" }); check("Bild: fertiges Bild wird nicht überschrieben", (await (await img("iv", "/b1/1")).json()).m.ct === "Zm9vMg");
+  check("Bild: falsches Format und zu große Teile abgelehnt", (await up("ie", "/b2/0?of=1", { iv: "AA", ct: "<x>" })).status === 400 && (await up("ie", "/b2/0?of=1", { ...E, ct: "A".repeat(1000500) })).status === 413);
+  const part = "A".repeat(1000000); let last = 0; for (let n = 0; n < 32 && last !== 413; n++) last = (await up("ie", `/b3/${n}?of=40`, { ...E, ct: part })).status; check("Bild: Obergrenze je Bild greift", last === 413);
+  check("Bild: fremde Herkunft abgelehnt", (await fetch(`${API}/r/${room}/a?t=iv`, { headers: { Origin: "https://boese.example" } })).status === 403);
+  await fetch(`${API}/r/${room}/admin?t=io`, { method: "POST", headers: { ...O, "Content-Type": "application/json" }, body: JSON.stringify({ action: "close" }) });
+  check("Bild: mit dem Raum gelöscht", (await img("iv", "/b1/0")).status === 404); w.close();
+}
 console.log(`${ok} OK, ${bad} FAIL`); process.exit(bad ? 1 : 0);

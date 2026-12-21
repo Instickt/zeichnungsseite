@@ -11,16 +11,21 @@
  *   GET  /r/<id>/ws?t=  → WebSocket in den Raum (t = Zugangs-Code aus dem Link)
  * Ein Raum, den 30 Tage niemand betreten hat, löscht sich selbst.
  *   GET  /r/<id>/info?t= → { expires } (wann er sich löscht – für die Raumliste); gelöscht: 410 { deleted }
+ *   GET/POST /r/<id>/a/<Bild>/<Teil>?t= → Grundrisse und Fotos (verschlüsselt, in Teilen); GET /r/<id>/a?t= → Liste
  *   POST /r/<id>/admin?t=<Besitzer> → { action: "rules" | "close" } ohne den Raum zu betreten
  */
 
 const ORIGINS = ["https://instickt.github.io"];
 const MAX_PEOPLE = 15;          // höchstens – der Besitzer stellt 2 bis 15 ein, Grundeinstellung 3
 const DEFAULT_PEOPLE = 3;
-const MAX_MSG = 400000;          // ein verschlüsselter Stand darf höchstens so lang sein
+const MAX_MSG = 900000;          // ein verschlüsselter Stand darf höchstens so lang sein
 const MAX_OPS = 400;             // danach muss ein Teilnehmer einen neuen Gesamtstand schicken
 const MAX_CHAT = 200;            // so viele Chat-Nachrichten bleiben im Raum
-const MAX_LIST = 1200000;        // Zeichen je gespeicherter Liste (ein Eintrag darf bei Cloudflare höchstens 2 MB haben)
+const MAX_LIST = 1000000;        // Zeichen je gespeicherter Liste (ein Eintrag darf bei Cloudflare höchstens 2 MB haben)
+const MAX_PART = 1000000;        // ein Teil eines verschlüsselten Bildes
+const MAX_IMAGE = 30000000;      // ein Bild (rund 22 MB)
+const MAX_IMAGES = 80000000;     // alle Bilder eines Raums zusammen
+const MAX_IMAGE_COUNT = 60;
 const KEEP_MS = 30 * 24 * 3600 * 1000;   // 30 Tage ohne Besuch → Raum wird gelöscht
 const ID_RE = /^[A-Za-z0-9]{10,24}$/;
 const HASH_RE = /^[a-f0-9]{64}$/;
@@ -109,6 +114,8 @@ export class LiveRoom {
     const url = new URL(request.url);
     if (url.pathname === "/init") return this.init(await request.json());
     if (url.pathname.endsWith("/info")) return this.info(url);
+    const img = /\/a(?:\/([A-Za-z0-9_-]{1,60})\/(\d{1,3}))?$/.exec(url.pathname);
+    if (img) return this.image(request, url, img[1], Number(img[2]));
     if (url.pathname.endsWith("/admin")) return this.admin(url, await request.text());
     return this.join(request, url);
   }
@@ -154,6 +161,46 @@ export class LiveRoom {
     }
     if (d.action === "close") { await this.wipe(encOk(d.by) ? d.by : null); return json({ ok: true }, 200, {}); }
     return json({ error: "action" }, 400, {});
+  }
+
+  /**
+   * Grundrisse und Fotos: zu groß für eine Nachricht, deshalb verschlüsselt in Teilen.
+   * Lesen darf jeder mit gültigem Link, ablegen nur wer bearbeiten darf. Ein fertiges Bild wird nie überschrieben.
+   */
+  async image(request, url, aid, n) {
+    const meta = await this.ctx.storage.get("meta");
+    if (!meta) return json({ error: "gone" }, 404, {});
+    const h = await sha256(url.searchParams.get("t") || "");
+    const op = !!this.env?.OPERATOR_TOKEN_HASH && h === this.env.OPERATOR_TOKEN_HASH;
+    const role = h === meta.owner ? "owner" : h === meta.edit ? "edit" : h === meta.view ? "view" : null;
+    const pid = (url.searchParams.get("p") || "").slice(0, 24);
+    if (!op && (!role || (role !== "owner" && pid && meta.banned?.[pid]))) return json({ error: "link" }, 403, {});
+    const list = (await this.ctx.storage.get("images")) || {};
+    if (!aid) return json({ images: Object.keys(list).filter((k) => list[k].done) }, 200, {});
+    const cur = list[aid];
+    if (request.method === "GET") {
+      const part = cur?.done ? await this.ctx.storage.get(`img:${aid}:${n}`) : null;
+      return part ? json({ of: cur.of, m: part }, 200, {}) : json({ error: "noch nicht da" }, 404, {});
+    }
+    if (op || !allowed(role, "edit", meta.rules, (pid && meta.perms?.[pid]) || null)) return json({ error: "nur wer bearbeiten darf" }, 403, {});
+    if (cur?.done) return json({ ok: true, done: true }, 200, {});
+    let m; try { m = JSON.parse(await request.text()); } catch { return json({ error: "kein JSON" }, 400, {}); }
+    const of = Number(url.searchParams.get("of"));
+    if (!Number.isInteger(of) || of < 1 || of > 60 || n >= of || typeof m?.iv !== "string" || typeof m?.ct !== "string" || !ENC_RE.test(m.iv + m.ct) || m.iv.length > 40) return json({ error: "Format" }, 400, {});
+    if (m.ct.length > MAX_PART) return json({ error: "zu gross" }, 413, {});
+    // nach dem Lesen der Anfrage noch einmal nachsehen (andere Teile können gleichzeitig ankommen)
+    const now = (await this.ctx.storage.get("images")) || {};
+    const e = now[aid] && now[aid].of === of ? now[aid] : { of, sizes: {} };
+    if (e.done) return json({ ok: true, done: true }, 200, {});
+    e.sizes[n] = m.ct.length;
+    now[aid] = e;
+    const size = (x) => Object.values(x.sizes).reduce((a, b) => a + b, 0);
+    if (Object.keys(now).length > MAX_IMAGE_COUNT || size(e) > MAX_IMAGE || Object.values(now).reduce((a, x) => a + size(x), 0) > MAX_IMAGES) return json({ error: "Raum voll" }, 413, {});
+    e.done = Object.keys(e.sizes).length === of;
+    await this.ctx.storage.put({ [`img:${aid}:${n}`]: { iv: m.iv, ct: m.ct }, images: now });
+    await this.touch();
+    if (e.done) this.broadcast({ t: "image", id: aid });
+    return json({ ok: true, done: e.done }, 200, {});
   }
 
   async join(request, url) {
@@ -405,6 +452,14 @@ export default {
       if (body.length > 5000) return json({ error: "zu gross" }, 413, h);
       const r = await env.ROOMS.get(env.ROOMS.idFromName(adm[1])).fetch(`https://room/admin?t=${encodeURIComponent(url.searchParams.get("t") || "")}`, { method: "POST", body });
       return new Response(r.body, { status: r.status, headers: { ...h, "Content-Type": "application/json; charset=utf-8" } });
+    }
+    const img = /^\/r\/([A-Za-z0-9]+)\/a(?:\/[A-Za-z0-9_-]{1,60}\/\d{1,3})?$/.exec(url.pathname);
+    if (img && (request.method === "GET" || request.method === "POST")) {
+      if (!originOk(origin)) return json({ error: "Herkunft" }, 403, h);
+      if (!ID_RE.test(img[1])) return json({ error: "gone" }, 404, h);
+      let body; if (request.method === "POST") { body = await request.text(); if (body.length > MAX_PART + 2000) return json({ error: "zu gross" }, 413, h); }
+      const r = await env.ROOMS.get(env.ROOMS.idFromName(img[1])).fetch(`https://room${url.pathname}${url.search}`, { method: request.method, body });
+      return new Response(r.body, { status: r.status, headers: { ...h, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
     }
     const m = /^\/r\/([A-Za-z0-9]+)\/ws$/.exec(url.pathname);
     if (m && request.method === "GET") {

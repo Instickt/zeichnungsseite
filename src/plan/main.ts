@@ -44,6 +44,9 @@ import { CMD_HELP_PLAN } from "./cmdHelp";
 import { setupLevelsUi } from "./levelsUi";
 import { setupMouseMenu } from "./mouseMenu";
 import { setupBuildingUi } from "./buildingUi";
+import { liveOn } from "../live/config";
+import { setupLivePlan, type LivePlan } from "./livePlan";
+import { drawMark } from "./liveMark";
 import { setupView3d } from "./view3d";
 import { dragRectCorner, reattachOpening } from "./building";
 import "../mobile/shell";
@@ -61,6 +64,9 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, 
 
 /* ---------------- Grundaufbau ---------------- */
 const editor = new PlanEditor(emptyPlanProject());
+/** Gemeinsam bearbeiten (Live-Raum), wird am Ende eingerichtet */
+let live: LivePlan | null = null;
+const viewOnly = (): boolean => !!live?.readOnly;
 const canvas = new DrawingCanvas($("pl-canvas-host"));
 canvas.viewport.minScale = 0.0005;
 canvas.viewport.maxScale = 400;
@@ -165,7 +171,7 @@ class SelectTool implements PlanTool {
     const r = (ev.pointerType === "touch" ? 20 : 10) / canvas.viewport.scale;
     const add = ev.ctrlKey || ev.metaKey;
     const sel = editor.findElement(editor.selection);
-    if (!add && sel && !locked(sel) && !editor.multi.length) {
+    if (!add && sel && !locked(sel) && !editor.multi.length && !viewOnly()) {
       const hs = handlesOf(sel);
       // nächstgelegener Griff (bei schmalen Wänden liegen zwei Ecken dicht beieinander)
       let end = -1;
@@ -176,22 +182,22 @@ class SelectTool implements PlanTool {
         return;
       }
     }
-    const le = !add ? looseEndAt(w) : null;
+    const le = !add && !viewOnly() ? looseEndAt(w) : null;
     if (le) { this.loose = le; return; }
-    const fp = !add ? portAt(w) : null;
+    const fp = !add && !viewOnly() ? portAt(w) : null;
     if (fp) { this.port = fp; return; }
     const hit = hitTest(w, r);
     if (hit) {
       if (add) { editor.toggle(hit); return; }
       // Mehrfachauswahl: Ziehen an einem ausgewählten Element verschiebt alle
-      if (editor.multi.length && editor.multi.includes(hit)) {
+      if (!viewOnly() && editor.multi.length && editor.multi.includes(hit)) {
         const ids = editor.multi.filter((id) => { const e = editor.findElement(id); return e && !locked(e); });
         editor.beginLive();
         this.drag = { ids, last: snapPoint(w), moved: false };
         return;
       }
       editor.select(hit);
-      if (locked(editor.findElement(hit)!)) { this.drag = { pan: canvas.viewport.toScreen(w) }; return; }
+      if (viewOnly() || locked(editor.findElement(hit)!)) { this.drag = { pan: canvas.viewport.toScreen(w) }; return; }
       editor.beginLive();
       this.drag = { id: hit, end: null, last: snapPoint(w), moved: false };
       return;
@@ -204,7 +210,7 @@ class SelectTool implements PlanTool {
     }
     editor.select(null);
     const bg = curBg()?.bg;
-    if (bg && !bg.locked && insideBackground(w)) {
+    if (bg && !bg.locked && !viewOnly() && insideBackground(w)) {
       editor.beginLive();
       this.drag = { bg: w, moved: false };
       return;
@@ -900,6 +906,7 @@ function setTool(t: ToolId): void {
     toast("Bitte zuerst den Maßstab festlegen. Links steht, wie es geht.", "error");
     t = "calibrate";
   }
+  if (viewOnly() && t !== "select") { toast("Du kannst hier gerade nur ansehen.", "error"); t = "select"; }
   tools[currentTool].onCancel();
   const cur = tools[currentTool];
   if (cur instanceof PolylineTool && t !== currentTool) cur.finish();
@@ -948,7 +955,7 @@ function updateFloats(): void {
   } else { floatSet.hidden = true; floatSetPos = null; }
   // 2. Angetipptes Element (Auswahl-Werkzeug): „Löschen“ und bei Leitungen „Erweitern“
   const e = currentTool === "select" && !editor.multi.length ? editor.findElement(editor.selection) : undefined;
-  if (!e || locked(e)) { floatEdit.hidden = true; floatEdit.replaceChildren(); delete floatEdit.dataset.key; return; }
+  if (!e || locked(e) || viewOnly()) { floatEdit.hidden = true; floatEdit.replaceChildren(); delete floatEdit.dataset.key; return; }
   const line = e.type === "pipe" || e.type === "duct";
   const key = `${e.id}|${line}`;
   if (floatEdit.dataset.key !== key) {
@@ -1114,6 +1121,8 @@ function render(): void {
   }
   for (const e of ordered) {
     if (!visible(e)) continue;
+    // Vorschau (gemeinsamer Raum): neue und geänderte Bauteile gelb hinterlegen
+    if (live?.marked.has(e.id)) drawMark(g, e, vp, page);
     if (e.type !== "measure") {
       drawElement(g, e, dctx);
       continue;
@@ -1349,7 +1358,16 @@ panelHost.append(propertiesHeader(panelHost, [
 let afterPanel: () => void = () => {};
 /** zuletzt angeklickte/platzierte Elemente – stehen in der rechten Leiste ganz oben */
 const recent = new RecentList();
+let panelLater = false;
+panel.addEventListener("focusout", () => { if (panelLater) setTimeout(() => { if (panelLater) renderPanel(); }, 0); });
+/** Eingabe der eigenen Person nicht unterbrechen, wenn gerade Änderungen der anderen ankommen */
+function renderPanelRemote(): void {
+  const a = document.activeElement;
+  if (a && panel.contains(a) && a.matches("input[type=text], input[type=number], textarea, select")) { panelLater = true; afterPanel(); return; }
+  renderPanel();
+}
 function renderPanel(): void {
+  panelLater = false;
   const focusId = document.activeElement && panel.contains(document.activeElement) ? document.activeElement.id : null;
   const fresh = recent.touch(editor.selection);
   const drawingTool = currentTool === "pipe" || currentTool === "duct" || currentTool === "cable" || currentTool === "fitting" || currentTool === "device" || currentTool === "note";
@@ -1374,6 +1392,7 @@ function pagesSection(): HTMLElement {
   const list = h("div", { class: "pl-pages" });
   for (const p of pages) {
     const b = h("button", { type: "button", class: "pl-page" + (p.id === editor.project.activePageId ? " active" : ""), text: p.name, title: p.kind === "photo" ? "Foto-Blatt" : "Plan-Blatt" });
+    if (live?.marked.size && p.elements.some((e) => live!.marked.has(e.id))) b.classList.add("pl-page-fresh");
     if (p.kind === "photo") b.prepend(h("span", { class: "pl-page-tag", text: "Foto" }));
     b.addEventListener("click", () => switchPage(p.id));
     list.append(b);
@@ -1513,7 +1532,7 @@ function backgroundSection(): HTMLElement {
   const pdfPage = h("input", { id: "pl-pdf-page", type: "number", min: "1", value: String(pdfPageWanted), inputmode: "numeric" });
   pdfPage.addEventListener("change", () => (pdfPageWanted = Math.max(1, parseInt(pdfPage.value, 10) || 1)));
   const sec = section("Hallenplan, Grundriss oder Foto",
-    h("p", { class: "help", text: "PDF oder Bild (PNG, JPG, WebP, GIF, BMP, SVG). Du kannst die Datei auch auf die Zeichenfläche ziehen oder mit Strg+V einfügen. Sie wird nur auf diesem Gerät geöffnet, nichts wird hochgeladen." }),
+    h("p", { class: "help", text: `PDF oder Bild (PNG, JPG, WebP, GIF, BMP, SVG). Du kannst die Datei auch auf die Zeichenfläche ziehen oder mit Strg+V einfügen. ${live?.session ? "Im gemeinsamen Raum wird sie verschlüsselt auf den Raum-Server gelegt, damit die anderen sie sehen." : "Sie wird nur auf diesem Gerät geöffnet, nichts wird hochgeladen."}` }),
     h("div", { class: "edge-actions" }, load),
     h("div", { class: "field" }, h("label", { for: "pl-pdf-page", text: "PDF-Seite (bei mehrseitigen PDFs)" }), pdfPage));
   if (bg) {
@@ -2156,6 +2175,8 @@ $<HTMLInputElement>("pl-file-open").addEventListener("change", async (ev) => {
   const f = input.files?.[0];
   input.value = "";
   if (!f) return;
+  // im gemeinsamen Raum: Datei einbringen (gelbe Vorschau, die anderen stimmen ab)
+  if (live?.session) { live.propose(f.name, await f.text()); return; }
   try {
     const pf = parsePlan(await f.text());
     editor.load(pf.project, pf.assets);
@@ -2166,7 +2187,7 @@ $<HTMLInputElement>("pl-file-open").addEventListener("change", async (ev) => {
   }
 });
 const dlgNew = $<HTMLDialogElement>("pl-confirm-new");
-$("pl-new").addEventListener("click", () => dlgNew.showModal());
+$("pl-new").addEventListener("click", () => { if (live?.session) { toast("Du bist in einem gemeinsamen Raum. Verlasse ihn zuerst, dann kannst du ein neues Projekt beginnen.", "error"); return; } dlgNew.showModal(); });
 dlgNew.addEventListener("close", () => {
   if (dlgNew.returnValue !== "ok") return;
   resetHelp();
@@ -2341,15 +2362,20 @@ function planCmdHelpSection(): HTMLElement[] {
 let saveTimer = 0;
 const reminder = setupSaveReminder(() => save(), "„Öffnen“");
 editor.onChange(() => {
-  reminder.changed();
+  const shared = live?.changed() ?? false;
+  if (!shared) reminder.changed();
   selUnit.value = editor.project.unit;
   render();
-  renderPanel();
+  if (live?.remote) renderPanelRemote(); else renderPanel();
+  if (shared) return;
   clearTimeout(saveTimer);
   saveTimer = window.setTimeout(saveLocal, 300);
 });
 function saveLocal(): void {
   clearTimeout(saveTimer);
+  // im gemeinsamen Raum und während einer Vorschau bleibt der eigene gespeicherte Plan unberührt
+  if (live?.session) { live.session.persistNow(); return; }
+  if (live?.previewing) return;
   void autosavePlan({ project: editor.project, assets: editor.assets }).catch(() => toast("Lokale Sicherung fehlgeschlagen (Speicher voll?). Bitte das Projekt als Datei speichern.", "error"));
 }
 document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && saveLocal());
@@ -2412,6 +2438,30 @@ afterPanel = () => {
 for (const id of ["pl-grid", "pl-snap", "pl-angle", "pl-unit"]) $(id).addEventListener("change", () => afterPanel());
 afterPanel();
 
+/* ---------------- Gemeinsam bearbeiten (Live-Raum) ---------------- */
+const liveBtn = $("pl-live");
+liveBtn.hidden = !liveOn();
+liveBtn.addEventListener("click", () => { planCmdHelp = "live"; renderPanel(); panelHost.scrollTop = 0; });
+const peopleSlot = h("div", { id: "pl-people" });
+$("model-browser").prepend(peopleSlot);
+/** erst nach dem Laden des eigenen Plans, sonst würde der den Raum überschreiben */
+function setupTogether(): void {
+  live = setupLivePlan({
+    editor, button: liveBtn, toast: (t, e) => toast(t, e ? "error" : "info"),
+    download: (name, text) => download(name, text, "application/json"),
+    saveOwn: saveLocal, fit: () => fitAll(), redraw: () => { shownAsset = ""; render(); },
+    stopWork: () => {
+      pendingCalibration = null; closeDevList(); mouseMenu.dismissFixed();
+      const t = tools[currentTool];
+      if (t instanceof PolylineTool) t.reset();
+      if (connectOn) setConnect(false);
+      setTool("select");
+    },
+    // am Handy steht die Teilnehmerliste hinter dem Personen-Symbol oben
+    people: (el, inRoom) => { if (inRoom && document.documentElement.classList.contains("m")) peopleSlot.replaceChildren(); else if (el.childElementCount) peopleSlot.replaceChildren(el); else peopleSlot.replaceChildren(); },
+  });
+}
+
 setTool("select");
 loadAutosavePlan().then((pf) => {
   if (pf) {
@@ -2421,9 +2471,10 @@ loadAutosavePlan().then((pf) => {
   applyLegacyHash();
   editor.notify();
   fitAll();
+  setupTogether();
 });
 
 declare global {
   interface Window { __plan?: unknown }
 }
-window.__plan = { editor, canvas, setTool, fitAll, tools, computeBom, get tool() { return currentTool; }, view3d, building };
+window.__plan = { editor, canvas, setTool, fitAll, tools, computeBom, get tool() { return currentTool; }, view3d, building, get live() { return live; } };

@@ -4,7 +4,7 @@
  * für Änderungen ohne Verbindung.
  */
 import { allowed, createRoom, DEFAULT_RULES, newLinkCodes, roomAdmin, roomInfo, type Choice, type Role, type Rules } from "./client";
-import { DEFAULT_PEOPLE, LIVE, MAX_PEOPLE } from "./config";
+import { DEFAULT_PEOPLE, LIVE, MAX_PEOPLE, ROOM_KIND, type RoomKind } from "./config";
 import { linkFromHash, linkHash, type RoomLink } from "./crypto";
 import { forgetRoom, LiveSession, loadSaved, noteRoom, savedEntries, savedRooms, type Adapter } from "./session";
 import { openWhatsapp, WA_HINT } from "../whatsapp";
@@ -26,8 +26,17 @@ const COLORS = ["#4aa3ff", "#ffa630", "#5cc46a", "#b065e0", "#f2575b"];
 const NAME_KEY = "bkbcadx.live.name";
 
 export interface LiveHost {
-  /** z. B. „die Mindmap“ */
+  kind: RoomKind;
+  /** Wem-Fall, z. B. „dieser Mindmap“ */
   what: string;
+  /** Wortformen des Bereichs für die Texte */
+  words: {
+    /** „Die Mindmap“ */ the: string;
+    /** „deine eigene Mindmap“ (Wer-Fall) */ own: string;
+    /** „deine eigene Mindmap“ (Wen-Fall) */ intoOwn: string;
+    /** „zur gemeinsamen Mindmap“ */ invite: string;
+    /** gezählte Teile, z. B. [„Thema“, „Themen“] */ unit: [string, string];
+  };
   button: HTMLElement;
   adapter: Adapter;
   /** Raum betreten: eigenen Stand beiseitelegen (bleibt gespeichert) */
@@ -37,19 +46,21 @@ export interface LiveHost {
   /** Bearbeiten an/aus (Ansehen-Link, Spielregeln, Vorschau) */
   lock(readOnly: boolean): void;
   /** Stand als eigene Datei speichern */
-  saveCopy(entries: Map<string, Entry>): void;
+  saveCopy(entries: Map<string, Entry>, link: RoomLink): void;
   /** Datei in den Raum einbringen (nach Abstimmung): Vorschau zeigen bzw. wirklich einfügen → Anzahl neuer Teile, null = passt nicht */
-  merge?: { preview(text: string): number | null; apply(text: string): number | null; unit: [string, string] };
+  merge?: { preview(text: string): number | null; apply(text: string): number | null; unit: [string, string]; /** Datei vor der Abstimmung leichter machen (Bilder getrennt hochladen) */ pack?(text: string): Promise<string> };
   toast(msg: string, error?: boolean): void;
   /** Stand eines Raums in die eigene Arbeit übernehmen (mit gelber Vorschau, Übernehmen/Abbrechen) */
-  mergeOwn?(entries: Map<string, Entry>, title: string): void;
+  mergeOwn?(entries: Map<string, Entry>, title: string, link: RoomLink): void;
+  /** Sitzung beginnt (für Bilder, die getrennt übertragen werden) */
+  joined?(s: LiveSession): void;
   /** Teilnehmerliste neu (am PC links anzeigen); leer = nicht im Raum */
   peopleChanged?(panel: HTMLElement): void;
 }
 
 interface Vote { pid: string; by: string; byName: string; fname: string; text: string; voters: string[]; yes: Set<string>; no: Set<string>; stage: "mine" | "ask" | "preview" | "voted" | "watch"; added?: number }
 
-export function setupLive(host: LiveHost): { get session(): LiveSession | null; propose(fname: string, text: string): void; people: HTMLElement } {
+export function setupLive(host: LiveHost): { get session(): LiveSession | null; propose(fname: string, text: string): Promise<void>; people: HTMLElement } {
   let s: LiveSession | null = null;
   let voice: Voice | null = null;
   let unread = 0;
@@ -67,7 +78,7 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
   const voiceBtn = h("button", { type: "button", id: "live-voice-btn", class: "live-btn", title: "Sprechen: Mikrofon ein, die anderen im Raum hören dich" }, "Sprechen");
   const muteBtn = h("button", { type: "button", id: "live-mute", class: "live-btn", title: "Mikrofon stumm/laut" }, "Stumm"); muteBtn.hidden = true;
   const roomBtn = h("button", { type: "button", id: "live-room-btn", class: "live-btn", title: "Links, Teilnehmer und Spielregeln" }, "Raum");
-  const leaveBtn = h("button", { type: "button", id: "live-leave", class: "live-btn live-leave", title: "Raum verlassen – deine eigene Mindmap ist dann wieder da" }, "Verlassen");
+  const leaveBtn = h("button", { type: "button", id: "live-leave", class: "live-btn live-leave", title: `Raum verlassen – ${host.words.own} ist dann wieder da` }, "Verlassen");
   // nur Betreiber-Aufsicht
   const closeBtn = h("button", { type: "button", id: "live-op-close", class: "live-btn live-leave", title: "Raum für alle beenden (eingreifen)" }, "Raum beenden"); closeBtn.hidden = true;
   bar.append(dot, h("span", { class: "live-word", text: "Live" }), count, faces, roleChip, chatBtn, voiceBtn, muteBtn, closeBtn, roomBtn, leaveBtn);
@@ -157,17 +168,19 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
     vote = null; renderVote();
     host.toast(ok ? `Eingefügt: ${unit(added)} aus „${v.fname}“ (${v.yes.size} von ${v.voters.length} dafür).` : why, !ok);
   }
-  function propose(fname: string, text: string): void {
+  async function propose(fname: string, text: string): Promise<void> {
     if (!s || !host.merge) return;
     if (vote) { host.toast("Erst die laufende Abstimmung abwarten.", true); return; }
     if (!s.canEdit) { host.toast("Du darfst in diesem Raum gerade nichts ändern.", true); return; }
     if (host.merge.preview(text) === null) { host.adapter.show(s.entries()); host.toast("Diese Datei passt nicht hierher.", true); return; }
     host.adapter.show(s.entries());
+    if (host.merge.pack) { try { text = await host.merge.pack(text); } catch (e) { host.toast((e as Error).message, true); return; } if (!s || vote) return; }
     const voters = s.peers.filter((p) => p.id !== s!.you && allowed(p.role, "edit", s!.rules, p.perm)).map((p) => p.id);
     if (!voters.length) { const n = host.merge.apply(text) ?? 0; host.toast(`Eingefügt: ${unit(n)} aus „${fname}“ (sonst ist niemand zum Abstimmen im Raum).`); return; }
     vote = { pid: Math.random().toString(36).slice(2), by: s.you, byName: myName(), fname, text, voters, yes: new Set(), no: new Set(), stage: "mine" };
-    void s.client.prop({ k: "new", pid: vote.pid, fname, text, voters, byName: myName() });
     renderVote();
+    const sent = await s.client.prop({ k: "new", pid: vote.pid, fname, text, voters, byName: myName() });
+    if (!sent && vote?.stage === "mine") { vote = null; renderVote(); host.toast("Die Datei konnte nicht in den Raum geschickt werden (zu groß oder keine Verbindung).", true); }
   }
   function onProp(from: string, d: { k: string; pid: string; fname?: string; text?: string; voters?: string[]; byName?: string; yes?: boolean; ok?: boolean }): void {
     if (!s) return;
@@ -211,32 +224,34 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
     if (!rooms.length) return null;
     const list = h("ul", { class: "live-rooms", id });
     for (const r of rooms) {
+      // Räume eines anderen Bereichs stehen mit in der Liste; „Betreten“ öffnet dann die passende Seite
+      const here = r.kind === host.kind;
       const days = Math.max(0, Math.ceil((r.expires - Date.now()) / 864e5));
       const warn = !r.gone && days <= 3;
       const go = h("button", { type: "button", class: "primary", "data-room-go": r.room }, "Betreten");
-      go.addEventListener("click", () => { if (dlg.open) dlg.close(); if (roomsDlg.open) roomsDlg.close(); const l = linkFromHash(r.hash); if (l) void enterRoom(l); });
+      go.addEventListener("click", () => { if (dlg.open) dlg.close(); if (roomsDlg.open) roomsDlg.close(); if (!here) { location.href = `./${ROOM_KIND[r.kind].page}${r.hash}`; return; } const l = linkFromHash(r.hash); if (l) void enterRoom(l); });
       const copy = h("button", { type: "button", "data-room-copy": r.room }, "Kopie speichern");
-      copy.addEventListener("click", () => { const sv = loadSaved(r.room); if (sv) host.saveCopy(savedEntries(sv)); });
+      copy.addEventListener("click", () => { const sv = loadSaved(r.room); if (sv) host.saveCopy(savedEntries(sv), sv.link); });
       copy.textContent = "Herunterladen"; copy.title = "Stand des Raums als Datei speichern";
-      const take = h("button", { type: "button", "data-room-take": r.room, title: "Stand des Raums in deine eigene Mindmap einarbeiten – mit gelber Vorschau" }, "In meine übernehmen");
+      const take = h("button", { type: "button", "data-room-take": r.room, title: `Stand des Raums in ${host.words.intoOwn} einarbeiten – mit gelber Vorschau` }, "In meine übernehmen");
       take.addEventListener("click", () => {
         const sv = loadSaved(r.room); if (!sv || !host.mergeOwn) return;
         if (dlg.open) dlg.close(); if (roomsDlg.open) roomsDlg.close();
         if (s) leave(true);
-        host.mergeOwn(savedEntries(sv), r.title);
+        host.mergeOwn(savedEntries(sv), r.title, sv.link);
       });
       const del = h("button", { type: "button", "data-room-forget": r.room, title: "Nur von diesem Gerät entfernen" }, r.gone ? "Entfernen" : "Vergessen");
       del.addEventListener("click", () => { if (confirm(r.gone ? `„${r.title}“ aus der Liste entfernen? Deine Kopie auf diesem Gerät ist dann auch weg.` : `„${r.title}“ von diesem Gerät entfernen? Der Raum selbst bleibt für die anderen bestehen.`)) { forgetRoom(r.room); refreshRooms(); } });
       const dd = r.deleted ? new Date(r.deleted.at).toLocaleDateString("de-DE") : "";
-      const when = r.gone ? (r.deleted?.why === "abgelaufen" ? `Am ${dd} gelöscht – 30 Tage war niemand drin. Deine letzte Kopie liegt noch hier.` : r.deleted ? `Gelöscht von ${r.deleted.by || "dem Besitzer"} (Besitzer) am ${dd}. Deine letzte Kopie liegt noch hier.` : "Auf dem Server gelöscht – deine letzte Kopie liegt noch hier.") : warn ? `Wird ${days === 0 ? "heute" : days === 1 ? "morgen" : `in ${days} Tagen`} gelöscht! Betreten setzt die Frist zurück – oder herunterladen bzw. in deine Mindmap übernehmen.` : `Wird in ${days} Tagen gelöscht, wenn niemand hineingeht.`;
+      const when = r.gone ? (r.deleted?.why === "abgelaufen" ? `Am ${dd} gelöscht – 30 Tage war niemand drin. Deine letzte Kopie liegt noch hier.` : r.deleted ? `Gelöscht von ${r.deleted.by || "dem Besitzer"} (Besitzer) am ${dd}. Deine letzte Kopie liegt noch hier.` : "Auf dem Server gelöscht – deine letzte Kopie liegt noch hier.") : warn ? `Wird ${days === 0 ? "heute" : days === 1 ? "morgen" : `in ${days} Tagen`} gelöscht! Betreten setzt die Frist zurück – oder herunterladen bzw. in ${host.words.intoOwn} übernehmen.` : `Wird in ${days} Tagen gelöscht, wenn niemand hineingeht.`;
       // Besitzer: „⋯“ → Einstellungen / Raum löschen, ohne hineinzugehen
       const more = h("button", { type: "button", class: "live-room-more", "data-room-more": r.room, title: "Raum verwalten", "aria-label": "Raum verwalten" }, "⋯");
       more.addEventListener("click", (e) => { e.stopPropagation(); roomMenu(more, r.room, r.title); });
       list.append(h("li", { class: `live-room${warn ? " warn" : ""}${r.gone ? " gone" : ""}`, "data-room": r.room },
         ...(r.owner && !r.gone ? [more] : []),
-        h("div", { class: "live-room-head" }, h("b", { text: r.title || "Ohne Titel" }), h("small", { text: `${r.owner ? "dein Raum" : ROLE[r.role ?? "view"]} · zuletzt ${new Date(r.at).toLocaleDateString("de-DE")}` })),
+        h("div", { class: "live-room-head" }, h("b", { text: r.title || "Ohne Titel" }), h("small", { text: `${ROOM_KIND[r.kind].label} · ${r.owner ? "dein Raum" : ROLE[r.role ?? "view"]} · zuletzt ${new Date(r.at).toLocaleDateString("de-DE")}` })),
         h("p", { class: "live-room-when", text: when }),
-        h("div", { class: "live-room-btns" }, ...(r.gone ? [take, copy, del] : [go, ...(host.mergeOwn ? [take] : []), copy, del]))));
+        h("div", { class: "live-room-btns" }, ...(r.gone ? [] : [go]), ...(here ? [...(host.mergeOwn ? [take] : []), copy] : []), del)));
     }
     return list;
   }
@@ -250,7 +265,7 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
     const list = roomList("live-rooms-dlg-list");
     const f = h("form", { method: "dialog" }, h("h2", { text: "Meine Räume" }),
       list ?? h("p", { class: "sm-dialog-sub", text: "Noch keine Räume auf diesem Gerät. Mit „Gemeinsam“ legst du einen an oder du öffnest einen Link, den du bekommen hast." }),
-      h("p", { class: "help", text: "Ein Raum, den 30 Tage niemand betritt, wird gelöscht – 3 Tage vorher ist er rot. „In meine übernehmen“ arbeitet den Stand mit gelber Vorschau in deine eigene Mindmap ein." }),
+      h("p", { class: "help", text: `Ein Raum, den 30 Tage niemand betritt, wird gelöscht – 3 Tage vorher ist er rot. „In meine übernehmen“ arbeitet den Stand mit gelber Vorschau in ${host.words.intoOwn} ein.` }),
       h("div", { class: "dialog-actions" }, h("button", { value: "cancel" }, "Schließen")));
     roomsDlg.replaceChildren(f);
     if (!roomsDlg.open) roomsDlg.showModal();
@@ -432,7 +447,7 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
     const copy = h("button", { type: "button", class: "primary", "data-copy": id }, "Kopieren");
     copy.addEventListener("click", async () => { inp.select(); try { await navigator.clipboard.writeText(url); copy.textContent = "Kopiert ✓"; } catch { document.execCommand("copy"); copy.textContent = "Kopiert ✓"; } setTimeout(() => (copy.textContent = "Kopieren"), 1800); });
     const wa = h("button", { type: "button", "data-wa": id }, "WhatsApp");
-    wa.addEventListener("click", () => { openWhatsapp(`Einladung zur gemeinsamen Mindmap: ${url}`, true); host.toast(WA_HINT); });
+    wa.addEventListener("click", () => { openWhatsapp(`Einladung ${host.words.invite}: ${url}`, true); host.toast(WA_HINT); });
     return h("div", { class: "live-link" }, h("b", { text: label }), h("span", { class: "help", text: hint }), h("div", { class: "live-link-row" }, inp, copy, wa));
   }
 
@@ -456,13 +471,13 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
         try {
           const st = emptyState();
           diffLocal(st, host.adapter.flatten(), "owner");
-          const r = await createRoom(LIVE.api, packState(st), rules, host.adapter.title(), await operatorPubKey(LIVE.api));
+          const r = await createRoom(LIVE.api, packState(st), rules, host.adapter.title(), host.kind, await operatorPubKey(LIVE.api));
           const link: RoomLink = { room: r.room, key: r.key, token: r.owner };
           const links = { edit: linkUrl({ ...link, token: r.edit }), view: linkUrl({ ...link, token: r.view }) };
           await enterRoom(link, { owner: r.owner, links, title: host.adapter.title() });
           openDialog();
         } catch (e) {
-          err.textContent = (e as Error).message === "zu groß" ? "Die Mindmap ist zu groß für einen Raum." : `Raum konnte nicht angelegt werden: ${(e as Error).message}. Ist der Server eingerichtet?`;
+          err.textContent = (e as Error).message === "zu groß" ? `${host.words.the} ist zu groß für einen Raum.` : `Raum konnte nicht angelegt werden: ${(e as Error).message}. Ist der Server eingerichtet?`;
           err.hidden = false; create.disabled = false; create.textContent = "Raum anlegen";
         }
       });
@@ -490,12 +505,12 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
       form.append(rulesBox(s.rules, owner, (r) => s?.client.rules(r)));
       const actions = h("div", { class: "dialog-actions live-actions" });
       const copy = h("button", { type: "button", id: "live-copy" }, "Herunterladen");
-      copy.addEventListener("click", () => { if (s) host.saveCopy(s.entries()); });
+      copy.addEventListener("click", () => { if (s) host.saveCopy(s.entries(), s.saved.link); });
       actions.append(copy);
       if (host.mergeOwn) {
         const take = h("button", { type: "button", id: "live-take" }, "In meine übernehmen");
-        take.title = "Raum verlassen und den Stand mit gelber Vorschau in deine eigene Mindmap einarbeiten";
-        take.addEventListener("click", () => { if (!s) return; const e = s.entries(), t = host.adapter.title(); dlg.close(); leave(true); host.mergeOwn!(e, t); });
+        take.title = `Raum verlassen und den Stand mit gelber Vorschau in ${host.words.intoOwn} einarbeiten`;
+        take.addEventListener("click", () => { if (!s) return; const e = s.entries(), t = host.adapter.title(), l = s.saved.link; dlg.close(); leave(true); host.mergeOwn!(e, t, l); });
         actions.append(take);
       }
       if (owner) {
@@ -529,6 +544,7 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
     if (s) leave(true);
     host.enter();
     s = makeSession(link, extra, operator);
+    host.joined?.(s);
     voice = new Voice(s);
     voice.onUi = () => { updateBar(); renderPeople(); };
     unread = 0; chatList.replaceChildren();
@@ -541,7 +557,8 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
     updateBar();
     await s.start();
   }
-  function makeSession(link: RoomLink, extra: { owner?: string; links?: { edit: string; view: string }; title?: string } = {}, operator = false): LiveSession {
+  function makeSession(link: RoomLink, given: { owner?: string; links?: { edit: string; view: string }; title?: string } = {}, operator = false): LiveSession {
+    const extra = { ...given, kind: host.kind };
     const ses = new LiveSession(LIVE.api, link, host.adapter, myName, extra, operator);
     ses.propHandler = (from, d) => onProp(from, d as Parameters<typeof onProp>[1]);
     ses.onUi = (what, data) => {
@@ -568,19 +585,20 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
     const fullMax = s?.client.fullMax || DEFAULT_PEOPLE;
     const msg: Record<string, string> = {
       full: `Der Raum ist voll (${fullMax} von ${fullMax}). Versuche es später noch einmal.`,
-      gone: "Diesen Raum gibt es nicht mehr. Dein letzter Stand liegt noch auf diesem Gerät. Unter „Räume“ kannst du ihn herunterladen oder in deine Mindmap übernehmen.",
+      gone: `Diesen Raum gibt es nicht mehr. Dein letzter Stand liegt noch auf diesem Gerät. Unter „Räume“ kannst du ihn herunterladen oder in ${host.words.intoOwn} übernehmen.`,
       kicked: "Der Besitzer hat dich aus dem Raum genommen.",
       relink: "Der Besitzer hat neue Links erzeugt. Lass dir den neuen Link schicken.",
       link: "Dieser Link gilt nicht (mehr). Lass dir vom Besitzer einen neuen schicken.",
     };
     voice?.stop();
     const byMe = why === "gone" && s?.role === "owner" && s.client.deleted?.by === myName();
+    const link = s?.saved.link;
     const keep = why === "gone" && s && !byMe ? savedEntries(s.saved) : null;
     if (s && why === "gone" && s.client.deleted) msg.gone = `Der Raum wurde von ${s.client.deleted.by || "dem Besitzer"} gelöscht. Deine letzte Kopie liegt noch auf diesem Gerät.`;
     if (byMe) msg.gone = "Raum gelöscht. Deine Kopie liegt noch in „Räume“.";
     if (why === "full" || why === "link" || why === "relink" || why === "kicked") { const room = s?.saved.link.room; leave(true); if (room && why !== "full") forgetRoom(room); }
     else leave(true);
-    if (keep?.size) { if (confirm(`${msg.gone}\n\nJetzt als eigene Kopie speichern?`)) host.saveCopy(keep); }
+    if (keep?.size) { if (confirm(`${msg.gone}\n\nJetzt als eigene Kopie speichern?`) && link) host.saveCopy(keep, link); }
     else host.toast(msg[why] ?? "Raum beendet.", true);
   }
   function leave(silent = false): void {
@@ -603,6 +621,7 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
     const creds = loadCreds();
     if (!creds) return;
     if (opDlg.open) opDlg.close();
+    if (room.kind !== host.kind) { location.href = `./${ROOM_KIND[room.kind].page}#opraum=${room.id}`; return; }
     await enterRoom({ room: room.id, key: room.key, token: creds.token }, {}, true);
   }
   function copyField(label: string, hint: string, value: string, id: string): HTMLElement {
@@ -645,7 +664,7 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
       for (const r of rooms) {
         const go = h("button", { type: "button", class: "primary", "data-op-join": r.id }, "Als Betreiber beitreten");
         go.addEventListener("click", () => void enterOperator(r));
-        ul.append(h("li", { class: "live-room" }, h("div", { class: "live-room-head" }, h("b", { text: r.title || "Ohne Titel" }), h("small", { text: `angelegt ${new Date(r.created).toLocaleString("de-DE")}` })), h("div", { class: "live-room-btns" }, go)));
+        ul.append(h("li", { class: "live-room" }, h("div", { class: "live-room-head" }, h("b", { text: r.title || "Ohne Titel" }), h("small", { text: `${ROOM_KIND[r.kind].label} · angelegt ${new Date(r.created).toLocaleString("de-DE")}` })), h("div", { class: "live-room-btns" }, go)));
       }
       listBox.append(ul);
     } catch (e) {
@@ -662,6 +681,13 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
     if (cmd.value.trim() === OPERATOR_CODE) { cmd.value = ""; cmd.blur(); void openOperator(); }
   });
   function operatorFromHash(): void {
+    // Raum eines anderen Bereichs aus der Betreiber-Liste: hier sichtbar beitreten
+    const other = /[#&]opraum=([A-Za-z0-9]{10,24})/.exec(location.hash), creds = other && LIVE.api ? loadCreds() : null;
+    if (other && creds) {
+      history.replaceState(null, "", `${location.pathname}${location.search}`);
+      void listAllRooms(LIVE.api, creds.token, creds.priv).then((l) => { const x = l.find((q) => q.id === other[1]); if (x) void enterOperator(x); else host.toast("Diesen Raum gibt es nicht mehr.", true); }).catch((e) => host.toast((e as Error).message, true));
+      return;
+    }
     const o = parseOwnerHash(location.hash);
     if (!o || !LIVE.api) return;
     saveCreds({ ...(loadCreds() ?? { pub: "" }), token: o.token, priv: o.priv });
@@ -722,7 +748,7 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
     const p = s.preview;
     prev.hidden = !p;
     document.body.classList.toggle("share-previewing", !!p || vote?.stage === "preview");
-    if (p) prevText.innerHTML = `Ohne Verbindung geändert: <b>${p.changed} ${p.changed === 1 ? "Thema" : "Themen"} (gelb)</b>${p.removed ? `, ${p.removed} gelöscht` : ""}. Übernehmen?`;
+    if (p) prevText.innerHTML = `Ohne Verbindung geändert: <b>${p.changed} ${p.changed === 1 ? host.words.unit[0] : host.words.unit[1]} (gelb)</b>${p.removed ? `, ${p.removed} gelöscht` : ""}. Übernehmen?`;
     host.lock(!s.canEdit);
   }
   prevOk.addEventListener("click", () => { s?.settlePreview(true); host.toast("Deine Änderungen sind jetzt im Raum."); });

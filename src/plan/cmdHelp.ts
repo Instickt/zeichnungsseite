@@ -40,6 +40,22 @@ function helpDevices(): string {
   return svgFrame(t, "Geräte: Übersicht öffnet sich, Gerät antippen, dann im Plan setzen");
 }
 
+function helpLive(): string {
+  const screen = (x: number, w: number, name: string) => `<rect x="${x}" y="34" width="${w}" height="84" rx="6" fill="#fff" stroke="#6b7480" stroke-width="2"/>${txt(x + w / 2, 132, name, 9, "#4a5562", 600, 'text-anchor="middle"')}`;
+  const pipe = "M0 60 H46 V26 H72", at = "0;0.35;1";
+  return svgFrame(
+    `<rect x="92" y="6" width="76" height="20" rx="4" fill="#24603c" stroke="#43c46a"/>${txt(130, 20, "Gemeinsam", 10, "#fff", 700, 'text-anchor="middle"')}` +
+    screen(18, 104, "du am PC") + screen(166, 62, "Kollege am Handy") +
+    // Leitung entsteht links und erscheint gleich darauf rechts
+    `<path d="${pipe}" transform="translate(32 42)" fill="none" stroke="#1565c0" stroke-width="3.5" stroke-dasharray="140" stroke-dashoffset="140">${anim("stroke-dashoffset", "140;0;0", at)}</path>` +
+    `<path d="${pipe}" transform="translate(174 50) scale(0.62)" fill="none" stroke="#1565c0" stroke-width="5" stroke-dasharray="140" stroke-dashoffset="140">${anim("stroke-dashoffset", "140;140;0;0", "0;0.08;0.43;1")}</path>` +
+    // Gerät vom Handy erscheint am PC
+    `<g opacity="0">${anim("opacity", "0;0;1;1", "0;0.6;0.63;1")}<rect x="190" y="92" width="24" height="14" rx="2" fill="#fff" stroke="#2e9e57" stroke-width="2"/></g>` +
+    `<g opacity="0">${anim("opacity", "0;0;1;1", "0;0.7;0.73;1")}<rect x="66" y="92" width="36" height="16" rx="2" fill="#fff" stroke="#2e9e57" stroke-width="2"/></g>` +
+    `<g>${move("20 104;66 68;92 68;92 68;20 104", "0;0.2;0.35;0.6;1")}${CURSOR}</g>` + ripple(202, 99, 0.6),
+    "Gemeinsam: eine am PC gezeichnete Leitung erscheint sofort am Handy, ein am Handy gesetztes Gerät am PC");
+}
+
 export const CMD_HELP_PLAN: Record<string, HelpStep> = {
   connect: {
     id: "connect", title: "Verbinden",
@@ -54,6 +70,13 @@ export const CMD_HELP_PLAN: Record<string, HelpStep> = {
     why: "So findest du jedes Gerät auf einen Blick, ohne in einer Liste zu suchen.",
     important: "Nach dem Setzen fragt das Menü an der Maus nach Drehung, Größe und Konsole.",
     svg: helpDevices,
+  },
+  live: {
+    id: "live", title: "Gemeinsam",
+    text: "„Gemeinsam“ antippen und einen Raum anlegen. Du bekommst zwei Links: einen zum Mitarbeiten und einen nur zum Ansehen. Alle zeichnen gleichzeitig am selben Plan, mit Chat und Sprechen. Jeder sucht sich Blatt und Ebene selbst aus. „Rückgängig“ nimmt nur deine eigenen Schritte zurück.",
+    why: "Büro und Baustelle sehen sofort denselben Stand – kein Hin- und Herschicken von Dateien.",
+    important: "Plan, Grundrisse und Fotos liegen dafür verschlüsselt auf dem bkbCAD-X-Server (Cloudflare), der Schlüssel steht im Link. Angebote, Rechnungen und deine Firmendaten werden nicht geteilt. Dein eigener Plan bleibt unberührt und ist nach „Verlassen“ wieder da.",
+    svg: helpLive,
   },
   building: {
     id: "building", title: "Gebäudeelemente",

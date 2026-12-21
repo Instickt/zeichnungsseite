@@ -16,6 +16,16 @@ export interface NewsItem {
 export const NEWS: NewsItem[] = [
   {
     date: "2026-12-21",
+    area: "Leitungsplanung",
+    title: "Gemeinsam am Leitungsplan arbeiten",
+    text: "Der Knopf „Gemeinsam“ ist jetzt auch in der Leitungsplanung: Büro und Baustelle zeichnen gleichzeitig am selben Plan, mit Grundriss, Chat und Sprechen. Du verschickst einen Link zum Mitarbeiten oder nur zum Ansehen. Was dazukommt, wird erst gelb gezeigt und dann übernommen oder verworfen. Alles wird vorher auf deinem Gerät verschlüsselt.",
+    image: "./news/leitungsplan-gemeinsam.webp",
+    imageAlt: "Leitungsplan im gemeinsamen Raum: links die Teilnehmer, in der Mitte der Grundriss mit Leitungen, daneben der Chat",
+    href: "./planung.html",
+    linkText: "Leitungsplanung öffnen",
+  },
+  {
+    date: "2026-12-21",
     area: "Besprechung",
     title: "Besprechung schließt sich, wenn alle weg sind",
     text: "Haben alle die Besprechung verlassen, schließt sie sich nach 2 Minuten von selbst. Kurzes Neuladen oder ein Funkloch schadet also nicht. Für ein neues Treffen startest du einfach eine neue Besprechung. Gehst du als Leitung, fragt die Seite: „Für alle beenden“ oder „Nur ich gehe“, dann bleiben die anderen drin.",

@@ -825,7 +825,7 @@ $("sm-file").addEventListener("change", async () => {
   const file = inp.files?.[0]; inp.value = "";
   if (!file) return;
   // im Raum: nicht ersetzen, sondern zum Einfügen vorschlagen – die anderen stimmen ab
-  if (live.session) { try { const t = await file.text(); parse(t); live.propose(file.name, t); } catch (err) { toast(`Datei konnte nicht geöffnet werden: ${(err as Error).message}`, true); } return; }
+  if (live.session) { try { const t = await file.text(); parse(t); void live.propose(file.name, t); } catch (err) { toast(`Datei konnte nicht geöffnet werden: ${(err as Error).message}`, true); } return; }
   try { load(parse(await file.text()), `„${file.name}“ geöffnet.`); } catch (err) { toast(`Datei konnte nicht geöffnet werden: ${(err as Error).message}`, true); }
 });
 $("sm-save").addEventListener("click", save);
@@ -851,7 +851,8 @@ const liveBtn = $("sm-live");
 liveBtn.hidden = !liveOn();
 liveBtn.addEventListener("click", () => { liveHelp = true; panelKey = ""; renderPanel(); });
 const live = setupLive({
-  what: "dieser Mindmap", button: liveBtn, toast,
+  kind: "mindmap", what: "dieser Mindmap", button: liveBtn, toast,
+  words: { the: "Die Mindmap", own: "deine eigene Mindmap", intoOwn: "deine eigene Mindmap", invite: "zur gemeinsamen Mindmap", unit: ["Thema", "Themen"] },
   adapter: {
     flatten: () => flattenDoc(doc),
     title: () => doc.root.text,

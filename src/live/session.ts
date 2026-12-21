@@ -5,6 +5,7 @@
  */
 import { RoomClient, allowed, DEFAULT_RULES, type ChatLine, type Deleted, type Peer, type Role, type RoomState, type Rules } from "./client";
 import { linkHash, randomCode, type RoomLink } from "./crypto";
+import type { RoomKind } from "./config";
 import { applyChanges, cloneState, diffLocal, emptyState, liveEntries, packState, unpackState, type Change, type Entry, type SyncState } from "./sync";
 
 export interface Adapter {
@@ -12,15 +13,19 @@ export interface Adapter {
   /** Stand zeigen; `mark` = Einträge, die gelb als Vorschau erscheinen */
   show(entries: Map<string, Entry>, mark?: Set<string>): void;
   title(): string;
+  /** Titel aus dem Raum-Stand (ohne Angabe: Text des Hauptthemas) */
+  titleOf?(entries: Map<string, Entry>): string;
 }
 export interface Saved {
+  /** Bereich; fehlt = Mindmap (erste Räume) */
+  kind?: RoomKind;
   v: 1; link: RoomLink; me: string; title: string; at: number; role?: Role;
   state: ReturnType<typeof packState>; offline: Change[]; unacked: Change[];
   owner?: string; links?: { edit: string; view: string };
   /** wann sich der Raum auf dem Server löscht (zuletzt bekannt); gone = schon gelöscht */
   expires?: number; gone?: boolean; deleted?: Deleted;
 }
-export interface RoomInfo { room: string; title: string; role?: Role; hash: string; at: number; owner: boolean; expires: number; gone: boolean; deleted?: Deleted }
+export interface RoomInfo { kind: RoomKind; room: string; title: string; role?: Role; hash: string; at: number; owner: boolean; expires: number; gone: boolean; deleted?: Deleted }
 /** so lange bleibt ein Raum ohne Besuch (wie auf dem Server) */
 export const KEEP_DAYS = 30;
 
@@ -31,7 +36,7 @@ export function savedRooms(): RoomInfo[] {
   for (let i = 0; i < localStorage.length; i++) {
     const k = localStorage.key(i)!;
     if (!k.startsWith("bkbcadx.live.v1.")) continue;
-    try { const s = JSON.parse(localStorage.getItem(k)!) as Saved; out.push({ room: s.link.room, title: s.title, role: s.role, hash: linkHash(s.link), at: s.at, owner: !!s.owner, expires: s.expires ?? s.at + KEEP_DAYS * 864e5, gone: !!s.gone, deleted: s.deleted }); } catch { /* defekt */ }
+    try { const s = JSON.parse(localStorage.getItem(k)!) as Saved; out.push({ kind: s.kind ?? "mindmap", room: s.link.room, title: s.title, role: s.role, hash: linkHash(s.link), at: s.at, owner: !!s.owner, expires: s.expires ?? s.at + KEEP_DAYS * 864e5, gone: !!s.gone, deleted: s.deleted }); } catch { /* defekt */ }
   }
   return out.sort((a, b) => b.at - a.at);
 }
@@ -46,7 +51,7 @@ export function noteRoom(room: string, info: RoomState): void {
   else { s.expires = info.expires; s.gone = false; }
   try { localStorage.setItem(KEY(room), JSON.stringify(s)); } catch { /* voll */ }
 }
-export function forgetRoom(room: string): void { localStorage.removeItem(KEY(room)); }
+export function forgetRoom(room: string): void { localStorage.removeItem(KEY(room)); window.dispatchEvent(new CustomEvent("live-room-forgotten", { detail: room })); }
 /** Stand des Raums, wie er zuletzt auf diesem Gerät war (für „Als eigene Kopie speichern“) */
 export const savedEntries = (s: Saved) => liveEntries(unpackState(s.state));
 void LIST;
@@ -72,6 +77,7 @@ export class LiveSession {
   /** Oberfläche aktualisieren (Leiste, Chat …) */
   onUi: (what: string, data?: unknown) => void = () => {};
   rtcHandler: (from: string, data: unknown) => void = () => {};
+  imageHandler: (id: string) => void = () => {};
   propHandler: (from: string, data: unknown) => void = () => {};
   /** Abstimmungs-Vorschau offen: nichts ändern */
   voting = false;
@@ -96,6 +102,7 @@ export class LiveSession {
       rules: (r) => { this.rules = r; this.onUi("rules"); },
       chat: (c) => { this.chat.push(c); this.onUi("chat", c); },
       rtc: (f, d) => this.rtcHandler(f, d),
+      image: (id) => this.imageHandler(id),
       prop: (f, d) => this.propHandler(f, d),
       snapPlease: () => void this.client.snap(packState(this.state)),
       denied: (w) => this.onUi("denied", w),
@@ -132,6 +139,16 @@ export class LiveSession {
     this.persist();
   }
   private async sendOp(ch: Change[]): Promise<void> {
+    // viel auf einmal (z. B. eine eingefügte Datei): in mehreren Nachrichten schicken
+    let part: Change[] = [], size = 0;
+    for (const c of ch) {
+      const n = JSON.stringify(c).length;
+      if (part.length && size + n > 250_000) { await this.sendPart(part); part = []; size = 0; }
+      part.push(c); size += n;
+    }
+    if (part.length) await this.sendPart(part);
+  }
+  private async sendPart(ch: Change[]): Promise<void> {
     const ref = await this.client.op({ ch });
     if (ref === null) { this.offline.push(...ch); this.persist(); return; }
     this.unacked.set(ref, ch);
@@ -202,6 +219,7 @@ export class LiveSession {
   }
   /** Titel des Raums = Text des Hauptthemas im Raum-Stand (nicht der gerade gezeigten Datei) */
   private roomTitle(): string {
+    if (this.adapter.titleOf) return this.adapter.titleOf(liveEntries(this.state)) || this.saved.title;
     for (const v of this.state.items.values()) if (v.e && v.e.p === null) { const t = (v.e.f as { text?: unknown } | undefined)?.text; if (typeof t === "string" && t) return t; }
     return this.saved.title;
   }
