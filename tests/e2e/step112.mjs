@@ -72,6 +72,18 @@ await PC.page.keyboard.press("End"); await PC.page.keyboard.type(" neu");
 r.check("PC tippt danach weiter: Text kommt am Handy an", await until(async () => (await texts(H)).includes("Ast-F neu")));
 await until(async () => JSON.stringify(await texts(PC)) === JSON.stringify(await texts(H)));
 r.check("beide Geräte zeigen am Ende dasselbe", JSON.stringify(await texts(PC)) === JSON.stringify(await texts(H)), `${(await texts(PC)).join()} | ${(await texts(H)).join()}`);
+// Neuer Punkt am Handy: Text kommt schon beim Tippen am PC an, ohne Enter
+await H.page.locator('.sm-node[data-id="Test"]').tap();
+await H.page.locator("#sm-f-child").tap();
+await H.page.locator("#sm-edit").pressSequentially("Pumpe prüfen", { delay: 40 });
+r.check("Handy tippt neuen Punkt: schon ohne Enter am PC", await until(async () => (await texts(PC)).includes("Pumpe prüfen")) && await H.page.isVisible("#sm-edit"));
+// am PC kommt gleichzeitig ein Punkt dazu – beide bleiben
+await PC.page.evaluate(() => window.__sm.addChildTo(window.__sm.findText("Test"))); await PC.page.fill("#sm-edit", "Ventil"); await PC.page.keyboard.press("Enter");
+await H.page.locator("#sm-edit").pressSequentially(" heute");
+r.check("gleichzeitig am PC und am Handy: beide Punkte bei beiden", await until(async () => { const a = await texts(PC), b = await texts(H); return ["Ventil", "Pumpe prüfen heute"].every((x) => a.includes(x) && b.includes(x)); }));
+// genau beim Neuverbinden getippt
+H.net.cut(); await H.page.locator("#sm-edit").pressSequentially(" oder morgen früh", { delay: 90 });
+r.check("Verbindung bricht beim Tippen ab: Text kommt vollständig an", await until(async () => (await texts(PC)).includes("Pumpe prüfen heute oder morgen früh"), 15000) && (await texts(H)).includes("Pumpe prüfen heute oder morgen früh"));
 r.check("keine Skriptfehler", errors.length === 0, errors.join(" | "));
 await browser.close();
 process.exit(r.finish());

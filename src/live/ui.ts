@@ -340,6 +340,19 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
     roomsBtn.classList.toggle("warn", warn > 0);
     mBtn.classList.toggle("warn", !s && warn > 0);
   }
+  /** Sperrliste unter den Teilnehmern: wer ist gesperrt, seit wann, von wem – mit „Entsperren“ */
+  function banList(): HTMLElement[] {
+    if (!s || !(s.operator || (s.role === "owner" && s.bans.length))) return [];
+    const list = h("ul", { class: "live-plist", id: "live-bans" });
+    for (const b of s.bans) {
+      const un = h("button", { type: "button", "data-unban": b.id }, "Entsperren");
+      un.addEventListener("click", () => { if (confirm(`${b.name} wieder in diesen Raum lassen?`)) { s?.client.unban(b.id); host.toast(`${b.name} kann den Raum wieder betreten.`); } });
+      const when = b.at ? ` · ${new Date(b.at).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}` : "";
+      list.append(h("li", { class: "live-ban" }, h("span", { class: "live-pname" }, h("b", { text: b.name }), h("small", { text: `${s.operator ? (b.by === "op" ? "vom Betreiber" : "vom Besitzer") : "gesperrt"}${when}` })), un));
+    }
+    return [h("header", { class: "live-banhead" }, h("b", { text: "Gesperrt" }), h("span", { text: String(s.bans.length) })),
+      s.bans.length ? list : h("p", { class: "help", id: "live-bans-none", text: "In diesem Raum ist niemand gesperrt." })];
+  }
   function renderPeople(): void {
     if (s?.operator) return renderOpPeople();
     if (!s) {
@@ -380,7 +393,7 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
           mute.disabled = !talking || p.muted;
           mute.addEventListener("click", () => s?.client.mute(p.id));
           const kick = h("button", { type: "button", class: "danger", "data-kick": p.id }, "Rauswerfen");
-          kick.addEventListener("click", () => { if (confirm(`${p.name} aus dem Raum werfen? Mit diesem Gerät kommt die Person nicht mehr herein (bis du neue Links erzeugst).`)) s?.client.kick(p.id); });
+          kick.addEventListener("click", () => { if (confirm(`${p.name} aus dem Raum werfen? Mit diesem Gerät kommt die Person nicht mehr herein, bis du sie unter „Gesperrt“ wieder entsperrst oder neue Links erzeugst.`)) s?.client.kick(p.id); });
           box.append(h("div", { class: "live-pbtns" }, reset, mute, kick));
           li.append(box);
         }
@@ -389,7 +402,7 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
     });
     const head = h("header", {}, h("b", { text: "Im Raum" }), h("span", { text: `${s.peers.length} von ${s.rules.max}` }));
     const hint = owner ? h("p", { class: "help", text: "Tippe auf eine Person, um ihre Rechte zu ändern, sie stumm zu schalten oder hinauszuwerfen." }) : h("p", { class: "help", text: "Die Rechte legt der Besitzer fest." });
-    people.replaceChildren(head, list, hint);
+    people.replaceChildren(head, list, hint, ...banList());
     renderChip();
     if (document.documentElement.classList.contains("m") && people.parentElement?.parentElement !== peopleDlg) peopleDlg.replaceChildren(h("form", { method: "dialog" }, people, h("div", { class: "dialog-actions" }, h("button", { value: "cancel" }, "Schließen"))));
     host.peopleChanged?.(people);
@@ -420,7 +433,7 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
     people.replaceChildren(
       h("header", {}, h("b", { text: "Im Raum (Betreiber)" }), h("span", { text: String(s.peers.length) })),
       list,
-      h("p", { class: "help", text: "Du bist als „Betreiber“ sichtbar. Tippe eine Person an, um sie bei Missbrauch hinauszuwerfen." }));
+      h("p", { class: "help", text: "Du bist als „Betreiber“ sichtbar. Tippe eine Person an, um sie bei Missbrauch hinauszuwerfen und zu sperren." }), ...banList());
     renderChip();
     if (document.documentElement.classList.contains("m") && people.parentElement?.parentElement !== peopleDlg) peopleDlg.replaceChildren(h("form", { method: "dialog" }, people, h("div", { class: "dialog-actions" }, h("button", { value: "cancel" }, "Schließen"))));
     host.peopleChanged?.(people);
@@ -589,9 +602,9 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
         else voice.dropWhere((id) => { const p = ses.peers.find((x) => x.id === id); return !p || !allowed(p.role, "voice", ses.rules, p.perm); });
       }
       if (!ses.operator && what === "muted" && voice?.on) { voice.mute(true); host.toast("Der Besitzer hat dich stumm geschaltet. Mit „Laut“ sprichst du wieder."); }
-      if (what === "peers" || what === "rules" || what === "hello") renderPeople();
+      if (what === "peers" || what === "rules" || what === "hello" || what === "bans") renderPeople();
       if (what === "denied") host.toast(data === "size" ? "Zu viele Änderungen auf einmal. Sie werden beim nächsten Verbinden noch einmal geschickt." : data === "edit" ? "Du darfst in diesem Raum gerade nichts ändern." : data === "chat" ? "Chatten ist in diesem Raum gerade aus." : "Das darf in diesem Raum nur der Besitzer.", true);
-      if (what === "kicked") host.toast("Die Person ist draußen und kommt mit diesem Gerät nicht mehr in den Raum.");
+      if (what === "kicked") host.toast("Die Person ist draußen und gesperrt. Sie steht jetzt unter „Gesperrt“.");
       if (what === "end") ended(String(data));
       updateBar();
       if (!ses.operator && dlg.open && (what === "peers" || what === "rules" || what === "hello")) openDialog();

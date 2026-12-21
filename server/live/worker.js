@@ -228,7 +228,7 @@ export class LiveRoom {
       const me = { op: true, visible: true, id: newId(8), role: "op", name: null };
       server.serializeAttachment(me);
       const [snap, ops, chat] = await Promise.all(["snap", "ops", "chat"].map((k) => this.ctx.storage.get(k)));
-      server.send(JSON.stringify({ t: "hello", op: true, hb: 1, you: me.id, rules: meta.rules, max: meta.rules.max || DEFAULT_PEOPLE, snap, ops, chat, peers: this.peers() }));
+      server.send(JSON.stringify({ t: "hello", op: true, hb: 1, bans: this.bans(meta, true), you: me.id, rules: meta.rules, max: meta.rules.max || DEFAULT_PEOPLE, snap, ops, chat, peers: this.peers() }));
       this.broadcast({ t: "peers", peers: this.peers() }, server);
       return new Response(null, { status: 101, webSocket: client });
     }
@@ -248,7 +248,7 @@ export class LiveRoom {
     const me = { id: newId(8), role, name: null, pid, cid, perm: (pid && meta.perms?.[pid]) || null, muted: false };
     server.serializeAttachment(me);
     const [snap, ops, chat, base] = await Promise.all(["snap", "ops", "chat", "base"].map((k) => this.ctx.storage.get(k)));
-    server.send(JSON.stringify({ t: "hello", hb: 1, seq: (base || 0) + (ops || []).length, expires: Date.now() + KEEP_MS, you: me.id, role, rules: meta.rules, max, snap, ops, chat, peers: this.peers() }));
+    server.send(JSON.stringify({ t: "hello", hb: 1, ...(role === "owner" ? { bans: this.bans(meta, false) } : {}), seq: (base || 0) + (ops || []).length, expires: Date.now() + KEEP_MS, you: me.id, role, rules: meta.rules, max, snap, ops, chat, peers: this.peers() }));
     this.broadcast({ t: "peers", peers: this.peers() }, server);
     await this.touch();
     await this.register(meta);
@@ -264,6 +264,17 @@ export class LiveRoom {
       try { w.send(JSON.stringify({ t: "kicked" })); w.close(4001, "kicked"); } catch { /* weg */ }
     }
     this.broadcast({ t: "peers", peers: this.peers() });
+  }
+  /** Sperrliste: der Betreiber sieht alle Sperren, der Besitzer nur seine eigenen */
+  bans(meta, op) {
+    const one = (list, by) => Object.entries(list || {}).filter(([, v]) => !v?.with).map(([id, v]) => ({ id, by, name: v?.name || null, role: v?.role || null, at: v?.at || 0 }));
+    return [...(op ? one(meta.opBanned, "op") : []), ...one(meta.banned, "owner")].sort((a, b) => b.at - a.at);
+  }
+  sendBans(meta) {
+    for (const w of this.ctx.getWebSockets()) {
+      const a = w.deserializeAttachment();
+      if (a && (a.op || a.role === "owner")) try { w.send(JSON.stringify({ t: "bans", bans: this.bans(meta, !!a.op) })); } catch { /* weg */ }
+    }
   }
   peers() {
     // die Geräte-Kennung (pid) bleibt beim Server; die Aufsicht ist als „Betreiber" sichtbar
@@ -298,13 +309,21 @@ export class LiveRoom {
           if (!gone || gone.op) return;
           // die Sperre des Betreibers gilt für alle, auch für den Besitzer, und übersteht neue Links
           meta.opBanned = meta.opBanned || {};
-          if (gone.role === "owner") meta.opBanned["*owner"] = true;
-          if (gone.pid) meta.opBanned[gone.pid] = true;
+          const note = { name: gone.name || null, role: gone.role, at: Date.now() };
+          if (gone.role === "owner") meta.opBanned["*owner"] = note;
+          // Gerät des Besitzers: gehört zum selben Eintrag, steht nicht doppelt in der Liste
+          if (gone.pid) meta.opBanned[gone.pid] = gone.role === "owner" ? { ...note, with: "*owner" } : note;
           await this.ctx.storage.put("meta", meta);
           this.throwOut(gone);
+          this.sendBans(meta);
           ws.send(JSON.stringify({ t: "kickOk", who: m.who }));
           return;
         }
+        case "unban":
+          for (const list of [meta.opBanned, meta.banned]) if (list) for (const k of Object.keys(list)) if (k === m.who || list[k]?.with === m.who) delete list[k];
+          await this.ctx.storage.put("meta", meta);
+          this.sendBans(meta);
+          return;
         case "close":
           await this.wipe(encOk(m.by) ? m.by : null, "aufsicht");
           return;
@@ -400,8 +419,16 @@ export class LiveRoom {
         if (me.role !== "owner") return no("kick");
         const gone = this.ctx.getWebSockets().map((w) => w.deserializeAttachment()).find((a) => a && a.id === m.who);
         if (!gone || gone.op || gone.role === "owner") return;
-        if (gone.pid) { meta.banned = meta.banned || {}; meta.banned[gone.pid] = true; await this.ctx.storage.put("meta", meta); }
+        if (gone.pid) { meta.banned = meta.banned || {}; meta.banned[gone.pid] = { name: gone.name || null, role: gone.role, at: Date.now() }; await this.ctx.storage.put("meta", meta); }
         this.throwOut(gone);
+        this.sendBans(meta);
+        return;
+      }
+      case "unban": {
+        // der Besitzer hebt nur seine eigenen Sperren auf, nicht die des Betreibers
+        if (me.role !== "owner") return no("kick");
+        if (typeof m.who === "string" && meta.banned?.[m.who]) { delete meta.banned[m.who]; await this.ctx.storage.put("meta", meta); }
+        this.sendBans(meta);
         return;
       }
       case "relink":
@@ -409,6 +436,7 @@ export class LiveRoom {
         if (me.role !== "owner" || !HASH_RE.test(m.edit) || !HASH_RE.test(m.view)) return;
         meta.edit = m.edit; meta.view = m.view; meta.banned = {};
         await this.ctx.storage.put("meta", meta);
+        this.sendBans(meta);
         for (const w of this.ctx.getWebSockets()) if (w !== ws && w.deserializeAttachment()) { w.serializeAttachment(null); try { w.send(JSON.stringify({ t: "kicked", why: "relink" })); w.close(4001, "relink"); } catch { /* weg */ } }
         this.broadcast({ t: "peers", peers: this.peers() });
         return;
