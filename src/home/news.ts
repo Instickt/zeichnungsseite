@@ -18,7 +18,7 @@ export const NEWS: NewsItem[] = [
     date: "2026-12-21",
     area: "Alle Bereiche",
     title: "Teilen mit kurzem Link und Vorschau",
-    text: "„Teilen“ macht jetzt in jedem Bereich einen kurzen Link, der sich in WhatsApp und Mail ganz normal antippen lässt. Der Stand wird vorher auf deinem Gerät verschlüsselt. Wer den Link öffnet, sieht zuerst eine Vorschau und entscheidet dann: „Übernehmen“ oder „Verwerfen“ – beim Verwerfen ist der eigene Stand sofort wieder da.",
+    text: "„Teilen“ macht jetzt in jedem Bereich einen kurzen Link, der sich in WhatsApp und Mail ganz normal antippen lässt. Der Stand wird vorher auf deinem Gerät verschlüsselt. Wer den Link öffnet, sieht zuerst eine Vorschau und entscheidet dann: „Übernehmen“ oder „Abbrechen“ – was dazukommt, ist gelb markiert, und beim Abbrechen bleibt alles wie gehabt.",
     image: "./news/teilen-vorschau.webp",
     imageAlt: "Mindmap mit der Leiste „Vorschau – Übernehmen? Übernehmen / Verwerfen“ oben",
     href: "./struktur.html",

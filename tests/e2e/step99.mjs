@@ -87,10 +87,11 @@ async function receive(link, ready, take = true) {
   await b.page.waitForSelector("#share-preview");
   await b.page.waitForFunction(() => window.__sm.doc.root.text === "Teiltest Mindmap");
   R.check("Vorschau: geteilter Stand sichtbar, Leiste „Übernehmen / Verwerfen“", await b.page.isVisible("#share-preview-ok") && await b.page.isVisible("#share-preview-drop"));
+  R.check("Vorschau gelblich: Arbeitsfläche gelb eingefärbt", await b.page.evaluate(() => { const t = document.getElementById("share-preview-tint"); const r = t?.getBoundingClientRect(); return !!t && r.width > 300 && r.height > 300 && getComputedStyle(t).backgroundColor.includes("255, 209, 102"); }));
   await b.page.screenshot({ path: `${OUT}/teilen-3-vorschau.png` });
   await b.page.click("#share-preview-drop");
   await b.page.waitForFunction(() => window.__sm.doc.root.text === "Meine eigene");
-  R.check("„Verwerfen“: eigene Mindmap wieder da, Leiste weg", (await b.page.evaluate(() => window.__sm.doc.root.children.map((c) => c.text).join())) === "Mein Ast" && !(await b.page.isVisible("#share-preview")));
+  R.check("„Abbrechen“: eigene Mindmap wieder da, Leiste und Gelb weg", (await b.page.evaluate(() => window.__sm.doc.root.children.map((c) => c.text).join())) === "Mein Ast" && !(await b.page.isVisible("#share-preview")) && !(await b.page.$("#share-preview-tint")));
   // nochmal: übernehmen
   await b.page.goto("about:blank"); await b.page.goto(link);
   await b.page.waitForSelector("#share-in[open]");

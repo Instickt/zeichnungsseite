@@ -812,7 +812,7 @@ setupShare({
       undoStack.push(snapshot());
       doc = r.doc;
       autosave(); render(false); fit(false);
-      toast(r.added ? `Zusammengeführt: ${r.added} ${r.added === 1 ? "neuer Ast" : "neue Äste"} (grün)${r.notes ? `, ${r.notes} abweichende Angaben als Notiz` : ""}. Rückgängig geht mit Strg+Z.` : "Nichts Neues – alle Äste aus dem Link gab es schon.");
+      toast(r.added ? `Zusammengeführt: ${r.added} ${r.added === 1 ? "neuer Ast" : "neue Äste"} (${document.body.classList.contains("share-previewing") ? "gelb" : "grün"})${r.notes ? `, ${r.notes} abweichende Angaben als Notiz` : ""}. Rückgängig geht mit Strg+Z.` : "Nichts Neues – alle Äste aus dem Link gab es schon.");
     },
   },
 });

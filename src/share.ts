@@ -263,7 +263,7 @@ export function setupShare(env: ShareEnv): { open: () => Promise<void> } {
     rd.append(
       el("h3", { id: "share-in-title", text: "Geteilten Stand ansehen?" }),
       el("p", { class: "share-lead" }, "Dir wurde eine Kopie geschickt: ", el("b", { id: "share-in-name", text: `„${f.name}“` }), "."),
-      el("p", { class: "share-note", text: "Du siehst zuerst eine Vorschau. Erst mit „Übernehmen“ wird sie wirklich gesetzt – „Verwerfen“ stellt deinen bisherigen Stand wieder her." }),
+      el("p", { class: "share-note", text: "Du siehst zuerst eine Vorschau. Erst mit „Übernehmen“ wird sie wirklich gesetzt – bei „Abbrechen“ bleibt alles wie gehabt." }),
     );
     if (canMerge) rd.append(el("p", { class: "share-note", id: "share-in-merge-note", text: env.merge!.note }));
     const actions = el("div", { class: "share-actions" });
@@ -296,21 +296,40 @@ export function setupShare(env: ShareEnv): { open: () => Promise<void> } {
   /** geteilten Stand zur Probe setzen; Leiste oben: Übernehmen oder Verwerfen (bisheriger Stand zurück) */
   async function preview(f: { name: string; text: string }, how: "merge" | "replace"): Promise<void> {
     const before = env.getFile();
+    // Vorschau-Zustand: Neues wird (wie überall im Programm) gelb gezeigt, bis übernommen oder verworfen
+    document.body.classList.add("share-previewing");
+    const finish = () => { document.body.classList.remove("share-previewing"); window.dispatchEvent(new Event("share-preview-end")); };
     try {
       if (how === "merge") await env.merge!.run(f.text, f.name);
       else openText(f.name, f.text);
-    } catch (e) { env.toast(`Vorschau ging nicht: ${(e as Error).message}`, true); return; }
+    } catch (e) { finish(); env.toast(`Vorschau ging nicht: ${(e as Error).message}`, true); return; }
     document.getElementById("share-preview")?.remove();
+    document.getElementById("share-preview-tint")?.remove();
     const bar = el("div", { class: "share-preview", id: "share-preview", role: "region", "aria-label": "Vorschau" });
     const take = el("button", { type: "button", class: "primary", id: "share-preview-ok", text: "Übernehmen" });
-    const drop = el("button", { type: "button", id: "share-preview-drop", text: "Verwerfen" });
+    const drop = el("button", { type: "button", id: "share-preview-drop", text: "Abbrechen" });
     bar.append(
-      el("span", { class: "share-preview-txt" }, el("b", { text: "Vorschau" }), ` – ${how === "merge" ? `so sieht es mit „${f.name}“ zusammengeführt aus (Neues grün)` : `„${f.name}“`}. Übernehmen?`),
+      el("span", { class: "share-preview-txt" }, el("b", { text: "Vorschau" }), ` – ${how === "merge" ? `das Gelbe kommt aus „${f.name}“ dazu` : `„${f.name}“`}. Übernehmen?`),
       take, drop,
     );
     document.body.append(bar);
-    take.addEventListener("click", () => { bar.remove(); env.toast(how === "merge" ? "Zusammengeführt und übernommen." : `„${f.name}“ übernommen.`); });
-    drop.addEventListener("click", () => { bar.remove(); openText(before.name, before.text); env.toast("Verworfen – dein bisheriger Stand ist wieder da."); });
+    // Ersetzen: alles ist neu → ganze Arbeitsfläche gelblich. Zusammenführen: nur das Neue ist gelb (im Bereich selbst).
+    const tint = el("div", { class: "share-preview-tint", id: "share-preview-tint", "aria-hidden": "true" });
+    if (how === "replace") document.body.append(tint);
+    const place = () => {
+      const ws = document.getElementById("ws3d");
+      const t = ws && !ws.hidden && ws.offsetParent ? ws : document.querySelector("main") ?? document.body;
+      const r = t.getBoundingClientRect();
+      Object.assign(tint.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${Math.min(r.height, innerHeight - r.top)}px` });
+    };
+    place();
+    const ro = new ResizeObserver(place);
+    ro.observe(document.body);
+    window.addEventListener("resize", place);
+    const timer = window.setInterval(place, 500);
+    const endTint = () => { finish(); ro.disconnect(); window.removeEventListener("resize", place); clearInterval(timer); tint.remove(); };
+    take.addEventListener("click", () => { endTint(); bar.remove(); env.toast(how === "merge" ? "Zusammengeführt und übernommen." : `„${f.name}“ übernommen.`); });
+    drop.addEventListener("click", () => { endTint(); bar.remove(); openText(before.name, before.text); env.toast("Abgebrochen – alles ist wie vorher."); });
   }
   return { open };
 }

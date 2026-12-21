@@ -1136,12 +1136,14 @@ async function mergeShared(theirs: AsmDoc): Promise<void> {
     pushUndo(before);
     afterChange();
     viewer.fit();
-    // neue Teile kurz grün
-    for (const p of added) viewer.setLook(p.id, "#43a047", !!p.hidden);
-    setTimeout(() => syncViewer(), 2500);
+    // neue Teile: in der Vorschau gelb, bis übernommen oder verworfen – sonst kurz grün
+    const previewing = document.body.classList.contains("share-previewing");
+    for (const p of added) viewer.setLook(p.id, previewing ? "#ffd166" : "#43a047", !!p.hidden);
+    if (previewing) window.addEventListener("share-preview-end", () => syncViewer(), { once: true });
+    else setTimeout(() => syncViewer(), 2500);
     toast(m.same
-      ? `Zusammengeführt: ${m.updated.length} Teile aktualisiert${added.length ? `, ${added.length} neu (grün)` : ""}. Rückgängig mit Strg+Z.`
-      : `${added.length} ${added.length === 1 ? "Teil" : "Teile"} als Block neben deine Baugruppe gesetzt (grün). Zum Verschieben anklicken und ziehen. Rückgängig mit Strg+Z.`);
+      ? `Zusammengeführt: ${m.updated.length} Teile aktualisiert${added.length ? `, ${added.length} neu (${previewing ? "gelb" : "grün"})` : ""}. Rückgängig mit Strg+Z.`
+      : `${added.length} ${added.length === 1 ? "Teil" : "Teile"} als Block neben deine Baugruppe gesetzt (${previewing ? "gelb" : "grün"}). Zum Verschieben anklicken und ziehen. Rückgängig mit Strg+Z.`);
   });
 }
 $("asm-load").addEventListener("click", () => { ($("asm-load") as HTMLButtonElement).blur(); $("asm-step").click(); });

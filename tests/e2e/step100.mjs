@@ -57,7 +57,9 @@ async function shareLink(page, btn) {
   await b.page.screenshot({ path: `${OUT}/zusammen-1-mindmap-frage.png` });
   await b.page.click("#share-in-merge");
   await b.page.waitForFunction(() => window.__sm.doc.root.children.length === 4);
-  R.check("Mindmap: Zusammenführen erst als Vorschau (Übernehmen/Verwerfen)", await b.page.isVisible("#share-preview-ok"));
+  R.check("Mindmap: Zusammenführen erst als Vorschau (Übernehmen/Abbrechen), ohne gelbe Fläche", await b.page.isVisible("#share-preview-ok") && (await b.page.textContent("#share-preview-drop")) === "Abbrechen" && !(await b.page.$("#share-preview-tint")));
+  R.check("Mindmap-Vorschau: was dazukommt, ist gelb", await b.page.evaluate(() => { const r = [...document.querySelectorAll(".sm-fresh-ring")]; return r.length === 2 && r.every((x) => getComputedStyle(x).stroke === "rgb(255, 209, 102)"); }));
+  await b.page.screenshot({ path: `${OUT}/zusammen-vorschau-gelb.png` });
   await b.page.click("#share-preview-ok");
   const tree = await b.page.evaluate(() => { const out = []; const w = (t, d) => { out.push("-".repeat(d) + t.text + (t.fresh ? "*" : "")); t.children.forEach((c) => w(c, d + 1)); }; w(window.__sm.doc.root, 0); return out; });
   R.check("Mindmap: gleiche Pfade zusammengelegt, Neues an passender Stelle", JSON.stringify(tree) === JSON.stringify(["Projekt Halle 3", "-Kälte", "--Verdampfer", "--Rohre", "--Verflüssiger*", "-Elektrik", "-Termine", "-Kunde*", "--Angebot"]), JSON.stringify(tree));
@@ -99,6 +101,17 @@ async function addStd(page, kind, size) {
   await b.page.waitForFunction(() => window.__asm?.doc);
   await b.page.waitForSelector("#share-in[open]");
   R.check("Baugruppe: „Zu meiner Baugruppe hinzufügen (empfohlen)“ angeboten", (await b.page.textContent("#share-in-merge")).includes("hinzufügen"));
+  await b.page.click("#share-in-merge");
+  await b.page.waitForFunction(() => window.__asm.doc.parts.length === 3 && !window.__asm.busy, null, { timeout: 60000 });
+  R.check("Baugruppe-Vorschau: neue Teile gelb", (await b.page.textContent("#toast")).includes("gelb"), await b.page.textContent("#toast"));
+  await b.page.screenshot({ path: `${OUT}/zusammen-baugruppe-gelb.png` });
+  // Abbrechen: alles wie vorher
+  await b.page.click("#share-preview-drop");
+  await b.page.waitForFunction(() => window.__asm.doc.parts.length === 1 && !window.__asm.busy, null, { timeout: 60000 });
+  R.check("Baugruppe: Abbrechen – nur das eigene Teil bleibt", true);
+  await b.page.goto("about:blank"); await b.page.goto(link);
+  await b.page.waitForFunction(() => window.__asm?.doc);
+  await b.page.waitForSelector("#share-in[open]");
   await b.page.click("#share-in-merge");
   await b.page.waitForFunction(() => window.__asm.doc.parts.length === 3 && !window.__asm.busy, null, { timeout: 60000 });
   await b.page.click("#share-preview-ok");
