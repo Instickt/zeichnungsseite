@@ -2,3 +2,7 @@ node_modules/
 dist/
 test-results/
 *.log
+
+# Cloudflare: lokale Geheimnisse
+.dev.vars
+.wrangler/

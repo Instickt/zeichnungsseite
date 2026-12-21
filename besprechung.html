@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content" />
+    <script>
+      // Handy/Tablet: immer die Touch-Ansicht (html.m), PC immer Desktop – kein Umschalten (?mobil/?desktop nur zum Testen)
+      (function () {
+        try {
+          var q = location.search;
+          try { localStorage.removeItem("bkb-ansicht"); } catch (e) { /* früher gemerkte Umschaltung vergessen */ }
+          var touch = matchMedia("(max-width: 900px), (pointer: coarse) and (max-width: 1400px)").matches;
+          var mob = /[?&]mobil\b/.test(q) || (touch && !/[?&]desktop\b/.test(q));
+          if (mob) document.documentElement.classList.add("m");
+          else if (touch) document.querySelector('meta[name="viewport"]').setAttribute("content", "width=1400");
+        } catch (e) { /* ohne Speicher: Standard */ }
+      })();
+    </script>
+    <meta name="description" content="Besprechung im Browser: mit bis zu 6 Personen sprechen, Kamera und Chat – Einladung per Link, ohne Konto." />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <title>bkbCAD X – Besprechung</title>
+    <script>
+      // Fehleranzeige: statt einer leeren Seite einen verständlichen Hinweis zeigen (nur lokal, nichts wird gesendet)
+      (function () {
+        var shown = {};
+        function show(msg) {
+          if (!msg || /ResizeObserver loop/.test(msg) || shown[msg]) return;
+          shown[msg] = 1;
+          var add = function () {
+            var box = document.getElementById("app-error");
+            if (!box) {
+              box = document.createElement("div");
+              box.id = "app-error";
+              box.setAttribute("role", "alert");
+              box.style.cssText = "position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:9999;max-width:min(94vw,40rem);background:#8c1d18;color:#fff;padding:12px 14px;border-radius:10px;font:14px/1.4 system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.3)";
+              box.innerHTML = "<strong>Es ist ein Fehler aufgetreten.</strong> Bitte Seite neu laden (Strg+F5). Bleibt der Fehler, diesen Text an den Betreiber schicken:<pre style=\"white-space:pre-wrap;margin:6px 0;font-size:12px\"></pre><button type=\"button\" style=\"min-height:36px\">Neu laden</button>";
+              box.querySelector("button").onclick = function () { location.reload(); };
+              document.body.appendChild(box);
+            }
+            box.querySelector("pre").textContent += msg + "\n";
+          };
+          if (document.body) add(); else document.addEventListener("DOMContentLoaded", add);
+        }
+        window.addEventListener("error", function (e) {
+          var t = e.target;
+          if (t && t !== window && (t.src || t.href)) show("Datei konnte nicht geladen werden: " + (t.src || t.href));
+          else show((e.message || "Unbekannter Fehler") + (e.filename ? " (" + e.filename.split("/").pop() + ":" + e.lineno + ")" : ""));
+        }, true);
+        window.addEventListener("unhandledrejection", function (e) { var r = e.reason; show("Unbehandelter Fehler: " + (r && r.message ? r.message : String(r))); });
+      })();
+    </script>
+  </head>
+    <body class="bkb meet-app">
+    <nav class="areas bkb-titlebar" aria-label="Bereiche">
+      <span class="brand bkb-brand" data-icon="logo" data-icon-size="20"><span class="brand-name">bkbCAD X</span></span>
+      <a href="./index.html" class="area area-home" id="area-home" title="Startseite mit allen Bereichen">Home</a>
+      <a href="./zeichnen.html#2d" class="area" id="area-2d" title="2D-Zeichnung: Skizze, Konstruktion und Werkstattzeichnung">2D-Zeichnung</a>
+      <a href="./zeichnen.html#3d" class="area" id="area-3d" title="3D-CAD: Volumenmodell, Radien/Fasen an Kanten, STEP/STL">3D-CAD</a>
+      <a href="./baugruppe.html" class="area area-asm" id="area-asm" title="Baugruppen: STEP-Teile zusammenstellen, Abhängigkeiten, Normteile">Baugruppen</a>
+      <a href="./planung.html" class="area" id="area-plan">Leitungsplanung</a>
+      <a href="./struktur.html" class="area area-struktur" id="area-struktur" title="Mindmap, Strukturplan, Roadmap und Fischgräte">Mindmap &amp; Struktur</a>
+      <a href="./besprechung.html" class="area area-meet" id="area-meet" aria-current="page" title="Besprechung: sprechen, Kamera und Chat mit bis zu 6 Personen">Besprechung</a>
+      <span class="area-sep" aria-hidden="true"></span>
+      <a href="./kuehllast.html" class="area area-cooling" id="area-cooling">Kühllast</a>
+      <span class="bkb-doc" id="doc-title">Besprechung</span>
+      <div class="bkb-search" role="search">
+        <span data-icon="search" data-icon-size="16"></span>
+        <input id="cmd-search" type="search" placeholder="Befehl suchen … (Strg+Q)" autocomplete="off" aria-label="Befehl suchen" aria-controls="cmd-results" />
+        <ul id="cmd-results" class="bkb-results" role="listbox" hidden></ul>
+      </div>
+    </nav>
+    <main class="meet-main" id="meet" aria-live="polite"></main>
+    <footer class="statusbar">
+      <span class="bkb-ready" id="status-ready"><span class="dot"></span> Bereit</span>
+      <span class="privacy">Ohne Anmeldung · Ton und Bild direkt von Gerät zu Gerät · Keine Cookies · <a href="./THIRD-PARTY-NOTICES.txt" target="_blank" rel="noopener">Lizenzhinweise</a> · <a href="https://www.shop-bkb.de/impressum" target="_blank" rel="noopener" data-legal="impressum">Impressum</a> · <a href="https://www.shop-bkb.de/impressum" target="_blank" rel="noopener" data-legal="datenschutz">Datenschutz</a> · <a href="https://www.shop-bkb.de/impressum" target="_blank" rel="noopener" data-legal="widerruf">Widerrufsbelehrung</a></span>
+    </footer>
+    <div id="meet-toast" class="toast" role="status" aria-live="polite" hidden></div>
+    <script type="module" src="/src/besprechung/main.ts"></script>
+  </body>
+</html>
