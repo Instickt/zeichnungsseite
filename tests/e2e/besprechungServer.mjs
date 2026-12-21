@@ -117,4 +117,24 @@ const after = await (await fetch(`${API}/b/${room}`, { headers: { Origin: ORIGIN
 r.check("Raum ist danach weg", after.error === "weg");
 const ov3 = await op("overview");
 r.check("…auch aus der Übersicht", !ov3.rooms.some((x) => x.id === room));
+
+// Haben alle den Raum verlassen, schließt er sich nach kurzer Zeit (lokal: LEER_MS=3000 in .dev.vars)
+const LEER = Number(process.env.LEER_MS ?? 3000);
+const leit2 = "leit-" + Math.random();
+const { id: room2 } = await (await fetch(`${API}/b`, { method: "POST", headers: { Origin: ORIGIN, "Content-Type": "application/json" }, body: JSON.stringify({ title: "Leer", max: 3, leit: await sha(leit2), rules: { warteraum: false } }) })).json();
+const l2 = person(room2, { name: "Leitung", dev: "dev-leitung-2", leit: leit2 });
+await l2.wait("welcome");
+const c2 = person(room2, { name: "Carla", dev: "dev-carla-0001" });
+await c2.wait("welcome");
+l2.ws.close();
+await sleep(LEER + 2500);
+r.check("Leitung geht: die anderen bleiben im Raum", c2.closed === null && !c2.last.ended);
+c2.ws.close();
+await sleep(LEER / 2);
+const c3 = person(room2, { name: "Carla", dev: "dev-carla-0001" });
+r.check("Kurz neu laden schadet nicht (Raum noch da)", !!(await c3.wait("welcome")));
+c3.ws.close();
+await sleep(LEER + 3000);
+const gone2 = await (await fetch(`${API}/b/${room2}`, { headers: { Origin: ORIGIN } })).json();
+r.check("Alle weg: Raum schließt sich von selbst", gone2.error === "weg", JSON.stringify(gone2));
 process.exit(r.finish());

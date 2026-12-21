@@ -161,6 +161,16 @@ if (hasSet) {
     r.check("Handy: Spielregeln im laufenden Raum ändern wirkt", (await guest.evaluate(() => window.__meet().rules.chat)) !== v0);
   } else r.check("Handy: Spielregeln im laufenden Raum ändern wirkt", false);
 }
+// 6) Leitung verlässt: Auswahl „Für alle beenden“ oder „Nur ich gehe“
+await lead.keyboard.press("Escape");
+await lead.locator("#mt-leave").scrollIntoViewIfNeeded();
+await lead.tapEl("#mt-leave");
+const leavePop = await lead.waitForSelector("#mt-leave-me", { timeout: 3000 }).then(() => true).catch(() => false);
+await shot(lead, "h4-verlassen");
+r.check("Handy: Leitung verlässt → Auswahl „Für alle beenden“ / „Nur ich gehe“", leavePop && (await lead.locator("#mt-leave-all").count()) === 1);
+if (leavePop) await lead.tapEl("#mt-leave-me");
+await lead.waitForTimeout(1500);
+r.check("Nur die Leitung geht: Gast bleibt im Raum", (await guest.locator(".mt-tile").count()) >= 1 && (await guest.evaluate(() => !!window.__meet())));
 r.check("Keine Fehler auf den Seiten", errors.length === 0);
 if (errors.length) console.log(errors);
 await browser.close();
