@@ -1,0 +1,408 @@
+/**
+ * bkbCAD X – Live-Räume (gemeinsam bearbeiten).
+ *
+ * Ein Raum = ein Durable Object. 2 bis 15 Personen gleichzeitig (Grundeinstellung 3).
+ * Der Server sieht keine Inhalte: Mindmap, Chat, Namen und Sprach-Verbindungsdaten
+ * kommen verschlüsselt an (der Schlüssel steht nur im Link hinter dem #).
+ * Er prüft nur, WER etwas darf (Besitzer / Bearbeiten / Ansehen) und hält die Spielregeln ein.
+ *
+ * Wege:
+ *   POST /r            → neuen Raum anlegen  { owner, edit, view (SHA-256 der Zugangs-Codes), rules, snap }
+ *   GET  /r/<id>/ws?t=  → WebSocket in den Raum (t = Zugangs-Code aus dem Link)
+ * Ein Raum, den 30 Tage niemand betreten hat, löscht sich selbst.
+ *   GET  /r/<id>/info?t= → { expires } (wann er sich löscht – für die Raumliste); gelöscht: 410 { deleted }
+ *   POST /r/<id>/admin?t=<Besitzer> → { action: "rules" | "close" } ohne den Raum zu betreten
+ */
+
+const ORIGINS = ["https://instickt.github.io"];
+const MAX_PEOPLE = 15;          // höchstens – der Besitzer stellt 2 bis 15 ein, Grundeinstellung 3
+const DEFAULT_PEOPLE = 3;
+const MAX_MSG = 400000;          // ein verschlüsselter Stand darf höchstens so lang sein
+const MAX_OPS = 400;             // danach muss ein Teilnehmer einen neuen Gesamtstand schicken
+const MAX_CHAT = 200;            // so viele Chat-Nachrichten bleiben im Raum
+const KEEP_MS = 30 * 24 * 3600 * 1000;   // 30 Tage ohne Besuch → Raum wird gelöscht
+const ID_RE = /^[A-Za-z0-9]{10,24}$/;
+const HASH_RE = /^[a-f0-9]{64}$/;
+const ENC_RE = /^[A-Za-z0-9_-]+$/;
+const opBlobOk = (b) => typeof b === "string" && ENC_RE.test(b) && b.length < 2000;
+
+function originOk(o) { return ORIGINS.includes(o) || o === "null" || /^http:\/\/localhost(:\d+)?$/.test(o); }
+function cors(o) {
+  return { "Access-Control-Allow-Origin": originOk(o) ? o : ORIGINS[0], "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type", "Access-Control-Max-Age": "86400", "Vary": "Origin" };
+}
+function json(b, s, h) { return new Response(JSON.stringify(b), { status: s, headers: { ...h, "Content-Type": "application/json; charset=utf-8" } }); }
+function newId(n = 14) {
+  const a = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+  return Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => a[b % a.length]).join("");
+}
+async function sha256(s) {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+  return Array.from(new Uint8Array(d), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+/** verschlüsselter Block { iv, ct } */
+function encOk(e) { return !!e && typeof e.iv === "string" && typeof e.ct === "string" && ENC_RE.test(e.iv + e.ct) && e.ct.length < MAX_MSG; }
+const CHOICES = ["alle", "bearbeiter", "aus"];
+export function cleanRules(r) {
+  r = r || {};
+  return {
+    editing: r.editing !== false,
+    chat: CHOICES.includes(r.chat) ? r.chat : "alle",
+    voice: CHOICES.includes(r.voice) ? r.voice : "alle",
+    max: Number.isInteger(r.max) ? Math.min(MAX_PEOPLE, Math.max(2, r.max)) : DEFAULT_PEOPLE,
+  };
+}
+/** darf diese Rolle das nach den Spielregeln? `perm` = vom Besitzer für diese Person einzeln gesetzt (true/false) */
+export function allowed(role, what, rules, perm) {
+  if (role === "owner") return true;
+  if (perm && typeof perm[what] === "boolean") return perm[what];
+  if (what === "edit") return role === "edit" && rules.editing;
+  const v = rules[what];
+  if (v === "aus") return false;
+  if (v === "bearbeiter") return role === "edit";
+  return true;
+}
+
+/**
+ * Verzeichnis aller Räume – nur für die Betreiber-Aufsicht.
+ * Gespeichert wird je Raum: wann angelegt, der Titel und der Raumschlüssel – beides allein mit dem
+ * Betreiber-Hauptschlüssel entschlüsselbar (zum Betreiber-Public-Key verschlüsselt). Der Server selbst
+ * (Cloudflare) kann damit nichts anfangen; nur der Betreiber mit seinem privaten Schlüssel.
+ */
+export class Registry {
+  constructor(ctx) { this.ctx = ctx; }
+  async fetch(request) {
+    const url = new URL(request.url);
+    if (url.pathname === "/add") {
+      const d = await request.json();
+      const all = (await this.ctx.storage.get("rooms")) || {};
+      all[d.id] = { id: d.id, op: d.op, created: Date.now() };
+      // Alteinträge (über 30 Tage) wegräumen
+      const cut = Date.now() - 30 * 24 * 3600 * 1000;
+      for (const k of Object.keys(all)) if (all[k].created < cut) delete all[k];
+      await this.ctx.storage.put("rooms", all);
+      return json({ ok: true }, 200, {});
+    }
+    if (url.pathname === "/remove") {
+      const d = await request.json();
+      const all = (await this.ctx.storage.get("rooms")) || {};
+      delete all[d.id]; await this.ctx.storage.put("rooms", all);
+      return json({ ok: true }, 200, {});
+    }
+    if (url.pathname === "/list") {
+      const all = (await this.ctx.storage.get("rooms")) || {};
+      return json({ rooms: Object.values(all).sort((a, b) => b.created - a.created) }, 200, {});
+    }
+    return json({ error: "?" }, 404, {});
+  }
+}
+
+export class LiveRoom {
+  constructor(ctx, env) {
+    this.ctx = ctx;
+    this.env = env;
+  }
+
+  async fetch(request) {
+    const url = new URL(request.url);
+    if (url.pathname === "/init") return this.init(await request.json());
+    if (url.pathname.endsWith("/info")) return this.info(url);
+    if (url.pathname.endsWith("/admin")) return this.admin(url, await request.text());
+    return this.join(request, url);
+  }
+
+  async init(d) {
+    if (await this.ctx.storage.get("meta")) return json({ error: "gibt es schon" }, 409, {});
+    const meta = { owner: d.owner, edit: d.edit, view: d.view, rules: cleanRules(d.rules), created: Date.now(), id: d.id };
+    await this.ctx.storage.put({ meta, snap: d.snap, ops: [], chat: [], used: Date.now() });
+    await this.ctx.storage.setAlarm(Date.now() + KEEP_MS);
+    // für die Betreiber-Aufsicht eintragen (nur wenn ein Betreiber eingerichtet ist und der Client den Schlüssel mitschickt)
+    if (this.env?.REG && opBlobOk(d.op)) {
+      try { await this.env.REG.get(this.env.REG.idFromName("registry")).fetch("https://reg/add", { method: "POST", body: JSON.stringify({ id: d.id, op: d.op }) }); } catch { /* egal */ }
+    }
+    return json({ ok: true }, 201, {});
+  }
+
+  async info(url) {
+    const meta = await this.ctx.storage.get("meta");
+    if (!meta) {
+      const deleted = await this.ctx.storage.get("deleted");
+      return deleted ? json({ deleted }, 410, {}) : json({ error: "gone" }, 404, {});
+    }
+    const h = await sha256(url.searchParams.get("t") || "");
+    if (h !== meta.owner && h !== meta.edit && h !== meta.view) return json({ error: "link" }, 403, {});
+    const used = (await this.ctx.storage.get("used")) || meta.created;
+    return json({ expires: used + KEEP_MS, people: this.peers().length, ...(h === meta.owner ? { rules: meta.rules } : {}) }, 200, {});
+  }
+  /** Besitzer verwaltet den Raum, ohne hineinzugehen: Spielregeln ändern oder Raum löschen */
+  async admin(url, body) {
+    const meta = await this.ctx.storage.get("meta");
+    if (!meta) return json({ error: "gone" }, 404, {});
+    if (await sha256(url.searchParams.get("t") || "") !== meta.owner) return json({ error: "nur Besitzer" }, 403, {});
+    let d; try { d = JSON.parse(body); } catch { return json({ error: "kein JSON" }, 400, {}); }
+    if (d.action === "rules") {
+      meta.rules = cleanRules(d.rules);
+      await this.ctx.storage.put("meta", meta);
+      this.broadcast({ t: "rules", rules: meta.rules });
+      return json({ ok: true, rules: meta.rules }, 200, {});
+    }
+    if (d.action === "close") { await this.wipe(encOk(d.by) ? d.by : null); return json({ ok: true }, 200, {}); }
+    return json({ error: "action" }, 400, {});
+  }
+
+  async join(request, url) {
+    if (request.headers.get("Upgrade") !== "websocket") return json({ error: "WebSocket erwartet" }, 426, {});
+    const meta = await this.ctx.storage.get("meta");
+    const pair = new WebSocketPair();
+    const [client, server] = Object.values(pair);
+    this.ctx.acceptWebSocket(server);
+    const bye = (msg) => { server.send(JSON.stringify(msg)); server.close(4000, msg.t); return new Response(null, { status: 101, webSocket: client }); };
+    if (!meta) return bye({ t: "gone", deleted: (await this.ctx.storage.get("deleted")) || null });
+    const h = await sha256(url.searchParams.get("t") || "");
+    // Betreiber-Aufsicht: tritt SICHTBAR als „Betreiber" bei (kein heimliches Mithören),
+    // zählt nicht zur Höchstzahl, damit die Aufsicht auch in einen vollen Raum kann.
+    if (url.searchParams.get("op") === "1") {
+      const opHash = this.env?.OPERATOR_TOKEN_HASH || "";
+      if (!opHash || h !== opHash) return bye({ t: "denied", what: "op" });
+      const me = { op: true, visible: true, id: newId(8), role: "op", name: null };
+      server.serializeAttachment(me);
+      const [snap, ops, chat] = await Promise.all(["snap", "ops", "chat"].map((k) => this.ctx.storage.get(k)));
+      server.send(JSON.stringify({ t: "hello", op: true, you: me.id, rules: meta.rules, max: meta.rules.max || DEFAULT_PEOPLE, snap, ops, chat, peers: this.peers() }));
+      this.broadcast({ t: "peers", peers: this.peers() }, server);
+      return new Response(null, { status: 101, webSocket: client });
+    }
+    const role = h === meta.owner ? "owner" : h === meta.edit ? "edit" : h === meta.view ? "view" : null;
+    if (!role) return bye({ t: "denied", what: "link" });
+    const pid = (url.searchParams.get("p") || "").slice(0, 24);
+    if (role !== "owner" && pid && meta.banned?.[pid]) return bye({ t: "kicked" });
+    const others = this.ctx.getWebSockets().filter((w) => { const a = w.deserializeAttachment(); return w !== server && a && !a.op; });
+    const max = meta.rules.max || DEFAULT_PEOPLE;
+    if (others.length >= max) return bye({ t: "full", max });
+    const me = { id: newId(8), role, name: null, pid, perm: (pid && meta.perms?.[pid]) || null, muted: false };
+    server.serializeAttachment(me);
+    const [snap, ops, chat] = await Promise.all(["snap", "ops", "chat"].map((k) => this.ctx.storage.get(k)));
+    server.send(JSON.stringify({ t: "hello", expires: Date.now() + KEEP_MS, you: me.id, role, rules: meta.rules, max, snap, ops, chat, peers: this.peers() }));
+    this.broadcast({ t: "peers", peers: this.peers() }, server);
+    await this.touch();
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  peers() {
+    // die Geräte-Kennung (pid) bleibt beim Server; die Aufsicht ist als „Betreiber" sichtbar
+    return this.ctx.getWebSockets().map((w) => w.deserializeAttachment()).filter((a) => a && (!a.op || a.visible)).map((a) => ({ id: a.id, role: a.role, name: a.name, perm: a.perm || null, muted: !!a.muted }));
+  }
+  broadcast(msg, except) {
+    const s = JSON.stringify(msg);
+    for (const w of this.ctx.getWebSockets()) if (w !== except && w.deserializeAttachment()) { try { w.send(s); } catch { /* weg */ } }
+  }
+  async touch() {
+    await this.ctx.storage.put("used", Date.now());
+    await this.ctx.storage.setAlarm(Date.now() + KEEP_MS);
+  }
+
+  async webSocketMessage(ws, raw) {
+    const me = ws.deserializeAttachment();
+    if (!me || typeof raw !== "string" || raw.length > MAX_MSG + 2000) return;
+    let m; try { m = JSON.parse(raw); } catch { return; }
+    const meta = await this.ctx.storage.get("meta");
+    if (!meta) { ws.send(JSON.stringify({ t: "gone" })); ws.close(4000, "gone"); return; }
+    const no = (what) => ws.send(JSON.stringify({ t: "denied", what, ref: m.ref }));
+    const relay = (toId, payload) => { const tgt = this.ctx.getWebSockets().find((w) => w.deserializeAttachment()?.id === toId); if (tgt) try { tgt.send(JSON.stringify(payload)); } catch { /* weg */ } };
+    if (me.op) {
+      // Betreiber-Aufsicht: SICHTBAR mitsehen/-lesen und offen eingreifen (kein heimliches Mithören)
+      switch (m.t) {
+        case "rtc":
+          // offene Sprache wie bei allen anderen – nur Verbindungsdaten weiterreichen
+          if (encOk(m.m) && typeof m.to === "string") relay(m.to, { t: "rtc", from: me.id, m: m.m });
+          return;
+        case "kick": {
+          const target = this.ctx.getWebSockets().find((w) => w.deserializeAttachment()?.id === m.who);
+          const gone = target?.deserializeAttachment();
+          if (gone && !gone.op) { if (gone.pid) { meta.banned = meta.banned || {}; meta.banned[gone.pid] = true; await this.ctx.storage.put("meta", meta); } target.serializeAttachment(null); try { target.send(JSON.stringify({ t: "kicked" })); target.close(4001, "kicked"); } catch { /* weg */ } this.broadcast({ t: "peers", peers: this.peers() }); }
+          return;
+        }
+        case "close":
+          await this.wipe(encOk(m.by) ? m.by : null, "aufsicht");
+          return;
+      }
+      return;
+    }
+    switch (m.t) {
+      case "name":
+        if (!encOk(m.m)) return;
+        me.name = m.m; ws.serializeAttachment(me);
+        this.broadcast({ t: "peers", peers: this.peers() });
+        return;
+      case "op": {
+        if (!allowed(me.role, "edit", meta.rules, me.perm)) return no("edit");
+        if (!encOk(m.m)) return;
+        const ops = (await this.ctx.storage.get("ops")) || [];
+        ops.push(m.m);
+        await this.ctx.storage.put("ops", ops);
+        this.broadcast({ t: "op", m: m.m, from: me.id }, ws);
+        ws.send(JSON.stringify({ t: "ack", ref: m.ref }));
+        if (ops.length >= MAX_OPS) ws.send(JSON.stringify({ t: "snapPlease" }));
+        await this.touch();
+        return;
+      }
+      case "snap":
+        // ein Gesamtstand ersetzt alle Einzeländerungen (hält den Raum klein)
+        if (!allowed(me.role, "edit", meta.rules, me.perm) || !encOk(m.m)) return;
+        await this.ctx.storage.put({ snap: m.m, ops: [] });
+        return;
+      case "chat": {
+        if (!allowed(me.role, "chat", meta.rules, me.perm)) return no("chat");
+        if (!encOk(m.m) || m.m.ct.length > 20000) return;
+        const entry = { m: m.m, from: me.id, at: Date.now() };
+        const chat = (await this.ctx.storage.get("chat")) || [];
+        chat.push(entry); while (chat.length > MAX_CHAT) chat.shift();
+        await this.ctx.storage.put("chat", chat);
+        this.broadcast({ t: "chat", ...entry });
+        return;
+      }
+      case "prop":
+        // Datei einbringen: Vorschlag, Stimmen und Ergebnis an alle (nur wer bearbeiten darf)
+        if (!allowed(me.role, "edit", meta.rules, me.perm)) return no("edit");
+        if (!encOk(m.m)) return;
+        this.broadcast({ t: "prop", m: m.m, from: me.id }, ws);
+        return;
+      case "rtc": {
+        // Sprache: nur Verbindungsdaten weiterreichen, der Ton selbst läuft direkt zwischen den Geräten
+        if (!allowed(me.role, "voice", meta.rules, me.perm)) return no("voice");
+        if (!encOk(m.m) || typeof m.to !== "string") return;
+        const target = this.ctx.getWebSockets().find((w) => w.deserializeAttachment()?.id === m.to);
+        const them = target?.deserializeAttachment();
+        if (!target || !them || (!them.op && !allowed(them.role, "voice", meta.rules, them.perm))) return;
+        target.send(JSON.stringify({ t: "rtc", from: me.id, m: m.m }));
+        return;
+      }
+      case "rules":
+        if (me.role !== "owner") return no("rules");
+        meta.rules = cleanRules(m.rules);
+        await this.ctx.storage.put("meta", meta);
+        this.broadcast({ t: "rules", rules: meta.rules });
+        return;
+      case "perm": case "mute": {
+        // Besitzer stellt Rechte einer Person einzeln ein (gilt auch, wenn sie wiederkommt) / schaltet sie stumm
+        if (me.role !== "owner") return no(m.t);
+        const target = this.ctx.getWebSockets().find((w) => w.deserializeAttachment()?.id === m.who);
+        const them = target?.deserializeAttachment();
+        if (!target || !them || them.role === "owner") return;
+        if (m.t === "mute") { them.muted = true; target.serializeAttachment(them); target.send(JSON.stringify({ t: "muted" })); }
+        else {
+          const perm = {};
+          for (const k of ["edit", "chat", "voice"]) if (typeof m.perm?.[k] === "boolean") perm[k] = m.perm[k];
+          them.perm = Object.keys(perm).length ? perm : null; target.serializeAttachment(them);
+          if (them.pid) { meta.perms = meta.perms || {}; if (them.perm) meta.perms[them.pid] = them.perm; else delete meta.perms[them.pid]; await this.ctx.storage.put("meta", meta); }
+        }
+        this.broadcast({ t: "peers", peers: this.peers() });
+        return;
+      }
+      case "unmuted":
+        // Person schaltet sich selbst wieder laut
+        me.muted = false; ws.serializeAttachment(me);
+        this.broadcast({ t: "peers", peers: this.peers() });
+        return;
+      case "kick": {
+        if (me.role !== "owner") return no("kick");
+        const target = this.ctx.getWebSockets().find((w) => w.deserializeAttachment()?.id === m.who);
+        const gone = target?.deserializeAttachment();
+        if (gone?.pid && gone.role !== "owner") { meta.banned = meta.banned || {}; meta.banned[gone.pid] = true; await this.ctx.storage.put("meta", meta); }
+        if (target && target !== ws) { target.serializeAttachment(null); try { target.send(JSON.stringify({ t: "kicked" })); target.close(4001, "kicked"); } catch { /* weg */ } }
+        this.broadcast({ t: "peers", peers: this.peers() });
+        return;
+      }
+      case "relink":
+        // Besitzer erzeugt neue Links: alte gelten nicht mehr, alle anderen fliegen raus
+        if (me.role !== "owner" || !HASH_RE.test(m.edit) || !HASH_RE.test(m.view)) return;
+        meta.edit = m.edit; meta.view = m.view; meta.banned = {};
+        await this.ctx.storage.put("meta", meta);
+        for (const w of this.ctx.getWebSockets()) if (w !== ws && w.deserializeAttachment()) { w.serializeAttachment(null); try { w.send(JSON.stringify({ t: "kicked", why: "relink" })); w.close(4001, "relink"); } catch { /* weg */ } }
+        this.broadcast({ t: "peers", peers: this.peers() });
+        return;
+      case "close":
+        if (me.role !== "owner") return no("close");
+        await this.wipe(encOk(m.by) ? m.by : null);
+        return;
+    }
+  }
+
+  async webSocketClose(ws) {
+    ws.serializeAttachment(null);
+    this.broadcast({ t: "peers", peers: this.peers() }, ws);
+  }
+  async webSocketError(ws) { await this.webSocketClose(ws); }
+
+  async alarm() {
+    // Hinweis „gelöscht“ nach 30 Tagen ebenfalls entfernen
+    if (!(await this.ctx.storage.get("meta"))) { await this.ctx.storage.deleteAll(); return; }
+    const used = (await this.ctx.storage.get("used")) || 0;
+    if (Date.now() - used >= KEEP_MS - 60000) await this.wipe(null, "abgelaufen");
+    else await this.ctx.storage.setAlarm(used + KEEP_MS);
+  }
+  /** Raum löschen. Übrig bleibt nur ein kleiner Hinweis (wann, verschlüsselter Name des Besitzers), 30 Tage lang */
+  async wipe(by = null, why = "besitzer") {
+    const deleted = { at: Date.now(), by, why };
+    const id = (await this.ctx.storage.get("meta"))?.id;
+    for (const w of this.ctx.getWebSockets()) { try { w.send(JSON.stringify({ t: "gone", deleted })); w.close(4000, "gone"); } catch { /* weg */ } }
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
+    await this.ctx.storage.put("deleted", deleted);
+    await this.ctx.storage.setAlarm(Date.now() + KEEP_MS);
+    if (id && this.env?.REG) try { await this.env.REG.get(this.env.REG.idFromName("registry")).fetch("https://reg/remove", { method: "POST", body: JSON.stringify({ id }) }); } catch { /* egal */ }
+  }
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const origin = request.headers.get("Origin") || "";
+    const h = cors(origin);
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: h });
+    if (request.method === "POST" && url.pathname === "/r") {
+      if (!originOk(origin)) return json({ error: "Herkunft" }, 403, h);
+      const t = await request.text();
+      if (t.length > MAX_MSG + 2000) return json({ error: "zu gross" }, 413, h);
+      let d; try { d = JSON.parse(t); } catch { return json({ error: "kein JSON" }, 400, h); }
+      if (!d || !HASH_RE.test(d.owner) || !HASH_RE.test(d.edit) || !HASH_RE.test(d.view) || !encOk(d.snap)) return json({ error: "Format" }, 400, h);
+      const id = newId(14);
+      const stub = env.ROOMS.get(env.ROOMS.idFromName(id));
+      const r = await stub.fetch("https://room/init", { method: "POST", body: JSON.stringify({ id, owner: d.owner, edit: d.edit, view: d.view, rules: d.rules, snap: d.snap, op: d.op }) });
+      if (!r.ok) return json({ error: "Raum nicht angelegt" }, 500, h);
+      return json({ id }, 201, h);
+    }
+    // Betreiber-Aufsicht: öffentlichen Schlüssel holen (zum Verschlüsseln des Raumschlüssels beim Anlegen)
+    if (request.method === "GET" && url.pathname === "/op/pubkey") return json({ pub: env.OPERATOR_PUBKEY || null }, 200, h);
+    // Betreiber-Aufsicht: alle Räume auflisten (nur mit gültigem Betreiber-Code)
+    if (request.method === "GET" && url.pathname === "/op/rooms") {
+      if (!originOk(origin)) return json({ error: "Herkunft" }, 403, h);
+      if (!env.OPERATOR_TOKEN_HASH || await sha256(url.searchParams.get("t") || "") !== env.OPERATOR_TOKEN_HASH) return json({ error: "kein Betreiber" }, 403, h);
+      if (!env.REG) return json({ rooms: [] }, 200, { ...h, "Cache-Control": "no-store" });
+      const r = await env.REG.get(env.REG.idFromName("registry")).fetch("https://reg/list");
+      return new Response(r.body, { status: 200, headers: { ...h, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+    }
+    const inf = /^\/r\/([A-Za-z0-9]+)\/info$/.exec(url.pathname);
+    if (inf && request.method === "GET") {
+      if (!ID_RE.test(inf[1])) return json({ error: "gone" }, 404, h);
+      const r = await env.ROOMS.get(env.ROOMS.idFromName(inf[1])).fetch(`https://room/info?t=${encodeURIComponent(url.searchParams.get("t") || "")}`);
+      return new Response(r.body, { status: r.status, headers: { ...h, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+    }
+    const adm = /^\/r\/([A-Za-z0-9]+)\/admin$/.exec(url.pathname);
+    if (adm && request.method === "POST") {
+      if (!originOk(origin)) return json({ error: "Herkunft" }, 403, h);
+      if (!ID_RE.test(adm[1])) return json({ error: "gone" }, 404, h);
+      const body = await request.text();
+      if (body.length > 5000) return json({ error: "zu gross" }, 413, h);
+      const r = await env.ROOMS.get(env.ROOMS.idFromName(adm[1])).fetch(`https://room/admin?t=${encodeURIComponent(url.searchParams.get("t") || "")}`, { method: "POST", body });
+      return new Response(r.body, { status: r.status, headers: { ...h, "Content-Type": "application/json; charset=utf-8" } });
+    }
+    const m = /^\/r\/([A-Za-z0-9]+)\/ws$/.exec(url.pathname);
+    if (m && request.method === "GET") {
+      if (!originOk(origin)) return json({ error: "Herkunft" }, 403, h);
+      if (!ID_RE.test(m[1])) return json({ error: "Raum" }, 404, h);
+      const stub = env.ROOMS.get(env.ROOMS.idFromName(m[1]));
+      return stub.fetch(request);
+    }
+    if (request.method === "GET" && url.pathname === "/") return new Response("bkbCAD X Live-Räume laufen.", { headers: { ...h, "Content-Type": "text/plain; charset=utf-8" } });
+    return json({ error: "nicht gefunden" }, 404, h);
+  },
+};

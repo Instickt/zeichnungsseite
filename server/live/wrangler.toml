@@ -1,0 +1,22 @@
+name = "bkb-live"
+main = "worker.js"
+compatibility_date = "2025-04-01"
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "LiveRoom"
+
+[[durable_objects.bindings]]
+name = "REG"
+class_name = "Registry"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["LiveRoom"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Registry"]
+
+# Betreiber-Aufsicht: OPERATOR_TOKEN_HASH und OPERATOR_PUBKEY NICHT hier eintragen (jedes Hochladen würde sie
+# überschreiben), sondern in Cloudflare unter Worker → Einstellungen → Variablen und Geheimnisse (Typ: Geheimnis).
