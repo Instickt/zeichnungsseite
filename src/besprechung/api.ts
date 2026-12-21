@@ -111,6 +111,7 @@ export async function roomInfo(room: string): Promise<{ title: string; count: nu
 export async function opCall<T = unknown>(code: string, action: string, body: unknown = {}): Promise<T> {
   const res = await fetch(`${apiBase()}/op/${action}`, { method: "POST", headers: { "Content-Type": "application/json", "X-Betreiber": code }, body: JSON.stringify(body) });
   if (res.status === 401) throw new Error("code");
+  if (res.status === 503 && ((await res.clone().json().catch(() => ({}))) as { error?: string }).error === "nocode") throw new Error("nocode");
   if (!res.ok) throw new Error(`Server antwortet nicht (${res.status}).`);
   return res.json() as Promise<T>;
 }

@@ -39,7 +39,9 @@ export function renderBetreiber(m: HTMLElement, codeFromLink?: string): void {
   m.replaceChildren(h("p", { class: "mt-muted mt-center", text: "Prüfe Betreiber-Code …" }));
   void opCall(code, "check").then(() => shell(m, code)).catch((e: Error) => {
     sessionStorage.removeItem(OP_KEY);
-    askCode(m, e.message === "code" ? "Der Code stimmt nicht (nach 5 Fehlversuchen 15 Minuten Pause)." : `Server nicht erreichbar: ${e.message}`);
+    askCode(m, e.message === "code" ? "Der Code stimmt nicht (nach 5 Fehlversuchen 15 Minuten Pause)."
+      : e.message === "nocode" ? "Auf dem Server ist noch kein Betreiber-Code hinterlegt. In Cloudflare bei bkb-besprechung → Settings → Variables and Secrets „BETREIBER_CODE“ als Secret anlegen."
+      : `Server nicht erreichbar: ${e.message}`);
   });
 }
 

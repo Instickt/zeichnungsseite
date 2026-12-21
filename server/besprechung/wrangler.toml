@@ -1,6 +1,8 @@
 name = "bkb-besprechung"
 main = "worker.js"
 compatibility_date = "2025-04-01"
+# im Dashboard angelegte Variablen beim Aktualisieren nicht löschen
+keep_vars = true
 
 # Geheimer Betreiber-Code: NICHT hier eintragen, sondern in Cloudflare unter
 # Worker → Einstellungen → Variablen und Geheimnisse → „BETREIBER_CODE“ (Typ: Geheimnis).
