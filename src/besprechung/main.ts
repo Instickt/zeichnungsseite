@@ -22,6 +22,7 @@ import {
 } from "./api";
 import { Mesh, Pegel } from "./rtc";
 import { renderBetreiber, OP_KEY } from "./betreiber";
+import { openWhatsapp } from "../whatsapp";
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
@@ -231,8 +232,11 @@ function inviteBox(room: string): HTMLElement {
   cp.addEventListener("click", () => void copy(url));
   const share = btn("Teilen", "mt-btn mt-sm", "share");
   share.hidden = !navigator.share;
-  share.addEventListener("click", () => { void navigator.share?.({ title: "Einladung zur Besprechung", url }).catch(() => {}); });
-  return h("div", { class: "mt-invite" }, h("span", { class: "mt-f", text: "Einladungslink" }), h("div", { class: "mt-linkbox" }, icon("link", 18), h("code", { text: url.replace(/^https?:\/\//, "") }), cp, share));
+  share.addEventListener("click", () => { void navigator.share?.({ text: `Einladung zur Besprechung: ${url}` }).catch(() => {}); });
+  const wa = btn("WhatsApp", "mt-btn mt-sm", "chat", "Einladung in WhatsApp öffnen");
+  wa.id = "mt-wa";
+  wa.addEventListener("click", () => openWhatsapp(`Einladung zur Besprechung: ${url}`, false));
+  return h("div", { class: "mt-invite" }, h("span", { class: "mt-f", text: "Einladungslink" }), h("div", { class: "mt-linkbox" }, icon("link", 18), h("code", { text: url.replace(/^https?:\/\//, "") }), h("div", { class: "mt-linkbtns" }, cp, wa, share)));
 }
 
 function endCard(title: string, text: string, again?: () => void): HTMLElement {

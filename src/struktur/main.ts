@@ -6,6 +6,9 @@ import "../dragPopups";
  */
 import { setupPanelToggle } from "../layout";
 import { setupShare } from "../share";
+import { setupLive } from "../live/ui";
+import { liveOn } from "../live/config";
+import { buildDoc, flattenDoc } from "./liveDoc";
 import "../style.css";
 import "../bkb.css";
 import "./struktur.css";
@@ -67,7 +70,15 @@ function toast(msg: string, error = false): void {
 
 /* ---------- Ändern, Rückgängig, Autospeicher ---------- */
 function snapshot(): string { return JSON.stringify(doc); }
+/** Live-Raum: nur ansehen (Ansehen-Link, Spielregel oder gelbe Vorschau offen) */
+let readOnly = false;
+function locked(): boolean {
+  if (!readOnly) return false;
+  toast(document.body.classList.contains("share-previewing") ? "Erst die gelbe Vorschau übernehmen oder verwerfen." : "Du siehst in diesem Raum nur zu – ändern geht nicht.", true);
+  return true;
+}
 function commit(fn: () => void, opts: { animate?: boolean } = {}): void {
+  if (locked()) { render(false); return; }
   const before = snapshot();
   fn();
   if (snapshot() === before) { render(opts.animate ?? true); return; }
@@ -79,6 +90,7 @@ function commit(fn: () => void, opts: { animate?: boolean } = {}): void {
   render(opts.animate ?? true);
 }
 function restore(s: string): void {
+  if (locked()) return;
   doc = JSON.parse(s) as StrukturDoc;
   if (selected && !find(doc.root, selected)) selected = doc.root.id;
   if (focusId && !find(doc.root, focusId)) focusId = null;
@@ -86,7 +98,11 @@ function restore(s: string): void {
 }
 function undo(): void { const s = undoStack.pop(); if (!s) return; redoStack.push(snapshot()); restore(s); toast("Rückgängig"); }
 function redo(): void { const s = redoStack.pop(); if (!s) return; undoStack.push(snapshot()); restore(s); toast("Wiederholt"); }
-function autosave(): void { try { localStorage.setItem(AUTOSAVE_KEY, serialize(doc)); } catch { /* privates Fenster */ } }
+function autosave(): void {
+  // im Live-Raum: in den Raum (und dessen Kopie auf diesem Gerät), die eigene Mindmap bleibt unberührt
+  if (live.session) { live.session.changed(); return; }
+  try { localStorage.setItem(AUTOSAVE_KEY, serialize(doc)); } catch { /* privates Fenster */ }
+}
 
 /* ---------- Ansicht (Verschieben/Zoomen) ---------- */
 function applyVp(smooth = false): void {
@@ -175,6 +191,8 @@ function renderRibbon(): void {
   ($("sm-add-child") as HTMLButtonElement).disabled = !sel;
   ($("sm-task") as HTMLButtonElement).disabled = !sel;
   $("sm-task").setAttribute("aria-pressed", String(!!sel?.status));
+  if (readOnly) for (const id of ["sm-delete", "sm-add-sibling", "sm-add-child", "sm-task", "sm-paste", "sm-expand", "sm-new", "sm-open", "sm-undo", "sm-redo"]) ($(id) as HTMLButtonElement).disabled = true;
+  else for (const id of ["sm-paste", "sm-expand", "sm-new", "sm-open"]) ($(id) as HTMLButtonElement).disabled = false;
 }
 function renderStatus(): void {
   const all = tasks(doc.root), done = all.filter((x) => x.t.status === "erledigt").length;
@@ -195,10 +213,14 @@ function updateFreshBtn(): void {
 }
 
 /* ---------- Gliederung links ---------- */
+let livePeople: HTMLElement | null = null;
 function renderOutline(): void {
   const box = $("sm-outline");
   const scroll = box.scrollTop;
   box.replaceChildren();
+  // im Live-Raum: Teilnehmer oben links (am Handy über das Personen-Symbol oben)
+  // nicht im Raum: „Meine Räume“ (auch am Handy in der Übersicht); im Raum am Handy über das Personen-Symbol oben
+  if (livePeople?.childElementCount && !(live.session && document.documentElement.classList.contains("m"))) box.append(livePeople);
   const head = h("div", { class: "mb-head" }, h("span", { class: "mb-title", text: "Gliederung" }));
   box.append(head);
   const nums = numbering(doc.root);
@@ -231,7 +253,9 @@ function renderOutline(): void {
 
 /* ---------- Eigenschaften rechts ---------- */
 let panelKey = "";
+let liveHelp = false;
 function guideStep(): string {
+  if (liveHelp) return "live";
   const r = doc.root;
   const defaultNames = new Set(["Hauptthema", ...TEMPLATES.map((t) => fromTemplate(t.id).root.text)]);
   if (defaultNames.has(r.text)) return "name";
@@ -254,7 +278,7 @@ function renderPanel(): void {
   const scroll = panel.scrollTop;
   panel.replaceChildren();
   const step = guideStep();
-  const guide = guidePanel({ id: "sm-guide", steps: STEPS_SM, current: step === "done" ? "" : step, open: guideOpen, onToggle: () => { guideOpen = !guideOpen; panelKey = ""; renderPanel(); } });
+  const guide = guidePanel({ id: "sm-guide", steps: liveOn() ? STEPS_SM : STEPS_SM.filter((x) => x.id !== "live"), current: step === "done" ? "" : step, open: guideOpen, onToggle: () => { guideOpen = !guideOpen; panelKey = ""; renderPanel(); } });
   if (step === "done") guide.querySelectorAll(".pl-guide-step").forEach((li) => { li.classList.remove("now", "next"); li.classList.add("done"); const m = li.querySelector(".pl-guide-mark"); if (m) m.textContent = "✓"; li.querySelector("details")?.removeAttribute("open"); });
   if (!t) { panel.append(guide, h("section", { class: "panel-section" }, h("h2", { text: "Eigenschaften" }), h("p", { class: "help", text: "Tippe ein Thema an, um es zu bearbeiten." }))); panel.scrollTop = scroll; return; }
   const sec = h("section", { class: "panel-section sm-props", id: "sm-props" });
@@ -355,6 +379,7 @@ function renderPanel(): void {
 /** Tippen im Feld: sofort zeichnen, aber erst beim Verlassen einen Rückgängig-Schritt anlegen */
 let pendingBefore: string | null = null;
 function commitQuiet(fn: () => void): void {
+  if (locked()) { panelKey = ""; renderPanel(); return; }
   if (pendingBefore === null) pendingBefore = snapshot();
   fn(); doc.title = doc.root.text; autosave();
   render(false);
@@ -380,6 +405,7 @@ function select(id: string | null): void {
 let editing: { id: string; el: HTMLTextAreaElement } | null = null;
 function startEdit(id: string, initial?: string): void {
   stopEdit(true);
+  if (locked()) return;
   const n = L?.nodes.get(id), t = find(doc.root, id);
   if (!n || !t) return;
   const r = host.getBoundingClientRect();
@@ -674,6 +700,7 @@ function save(): void {
   toast("Datei gespeichert – sie liegt jetzt in deinem Download-Ordner.");
 }
 function load(d: StrukturDoc, msg?: string): void {
+  if (locked()) return;
   if (count(doc.root) > 1 || doc.root.children.length) undoStack.push(snapshot());
   doc = d; selected = d.root.id; focusId = null; L = null;
   autosave(); render(false); fit(false);
@@ -797,6 +824,8 @@ $("sm-file").addEventListener("change", async () => {
   const inp = $("sm-file") as HTMLInputElement;
   const file = inp.files?.[0]; inp.value = "";
   if (!file) return;
+  // im Raum: nicht ersetzen, sondern zum Einfügen vorschlagen – die anderen stimmen ab
+  if (live.session) { try { const t = await file.text(); parse(t); live.propose(file.name, t); } catch (err) { toast(`Datei konnte nicht geöffnet werden: ${(err as Error).message}`, true); } return; }
   try { load(parse(await file.text()), `„${file.name}“ geöffnet.`); } catch (err) { toast(`Datei konnte nicht geöffnet werden: ${(err as Error).message}`, true); }
 });
 $("sm-save").addEventListener("click", save);
@@ -817,6 +846,88 @@ setupShare({
     },
   },
 });
+/* ---------- Gemeinsam bearbeiten (Live-Raum) ---------- */
+const liveBtn = $("sm-live");
+liveBtn.hidden = !liveOn();
+liveBtn.addEventListener("click", () => { liveHelp = true; panelKey = ""; renderPanel(); });
+const live = setupLive({
+  what: "dieser Mindmap", button: liveBtn, toast,
+  adapter: {
+    flatten: () => flattenDoc(doc),
+    title: () => doc.root.text,
+    show: (entries, mark) => {
+      const old = new Map<string, Topic>(); walk(doc.root, (t) => old.set(t.id, t));
+      const d = buildDoc(entries, doc.view, (id) => ({ ...(old.get(id)?.collapsed ? { collapsed: true } : {}), ...(mark?.has(id) ? { fresh: true } : {}) }));
+      if (!d) return;
+      doc = d;
+      // fremde Änderungen: alte Rückgängig-Schritte passen nicht mehr
+      undoStack.length = 0; redoStack.length = 0; pendingBefore = null;
+      if (!selected || !find(doc.root, selected)) selected = doc.root.id;
+      if (focusId && !find(doc.root, focusId)) focusId = null;
+      render(false);
+    },
+  },
+  enter: () => {
+    stopEdit(true); liveHelp = true; panelKey = "";
+    try { localStorage.setItem(AUTOSAVE_KEY, serialize(doc)); } catch { /* egal */ }
+    undoStack.length = 0; redoStack.length = 0;
+    ($("sm-new-dialog") as HTMLDialogElement).close();
+    requestAnimationFrame(() => fit(false));
+  },
+  leave: () => {
+    stopEdit(false); liveHelp = false;
+    let own: StrukturDoc | null = null;
+    try { const t = localStorage.getItem(AUTOSAVE_KEY); if (t) own = parse(t); } catch { /* defekt */ }
+    doc = own ?? emptyDoc(); selected = doc.root.id; focusId = null;
+    undoStack.length = 0; redoStack.length = 0;
+    render(false); fit(false);
+  },
+  lock: (ro) => {
+    if (readOnly === ro) return;
+    readOnly = ro; document.body.classList.toggle("live-readonly", ro);
+    if (ro) stopEdit(false);
+    renderRibbon();
+  },
+  merge: {
+    unit: ["neuer Ast", "neue Äste"],
+    preview: (text) => {
+      let r; try { r = mergeDocs(doc, parse(text)); } catch { return null; }
+      doc = r.doc; render(false); return r.added;
+    },
+    apply: (text) => {
+      let r; try { r = mergeDocs(doc, parse(text)); } catch { return null; }
+      doc = r.doc; autosave(); render(false); return r.added;
+    },
+  },
+  peopleChanged: () => renderOutline(),
+  mergeOwn: (entries, title) => {
+    const room = buildDoc(entries, doc.view);
+    if (!room) return;
+    const before = snapshot();
+    const r = mergeDocs(doc, room);
+    if (!r.added && !r.notes) { toast(`Nichts Neues – alles aus „${title}“ steht schon in deiner Mindmap.`); return; }
+    doc = r.doc; readOnly = true; document.body.classList.add("share-previewing", "live-readonly");
+    render(false); fit(false);
+    const bar = h("div", { class: "share-preview", id: "live-take-bar", role: "alert" });
+    const done = (take: boolean) => {
+      bar.remove(); readOnly = false; document.body.classList.remove("share-previewing", "live-readonly");
+      if (take) { undoStack.push(before); redoStack.length = 0; autosave(); toast(`Übernommen: ${r.added} ${r.added === 1 ? "neuer Ast" : "neue Äste"} aus „${title}“. Rückgängig geht mit Strg+Z.`); }
+      else { doc = parse(before); toast("Abgebrochen – deine Mindmap ist wie vorher."); }
+      render(false);
+    };
+    const ok = h("button", { type: "button", class: "primary", id: "live-take-ok", text: "Übernehmen" }), no = h("button", { type: "button", id: "live-take-no", text: "Abbrechen" });
+    ok.addEventListener("click", () => done(true)); no.addEventListener("click", () => done(false));
+    const t = h("span", {}); t.innerHTML = `Aus dem Raum „${title.replace(/[<>&]/g, "")}“ kämen <b>${r.added} ${r.added === 1 ? "neuer Ast" : "neue Äste"} (gelb)</b> in deine Mindmap.`;
+    bar.append(t, ok, no); document.body.append(bar);
+  },
+  saveCopy: (entries) => {
+    const d = buildDoc(entries, doc.view);
+    if (!d) return;
+    download(fileName(d, "mindmap.json"), new Blob([serialize(d)], { type: "application/json" }));
+    toast("Kopie gespeichert – sie liegt in deinem Download-Ordner. Mit „Öffnen“ machst du sie zu deiner eigenen Mindmap.");
+  },
+});
+livePeople = live.people;
 $("sm-add-child").addEventListener("click", () => addChildTo(selected ?? doc.root.id));
 $("sm-add-sibling").addEventListener("click", () => selected && addSiblingTo(selected));
 $("sm-delete").addEventListener("click", deleteSelected);
@@ -858,17 +969,17 @@ try {
 selected = doc.root.id;
 render(false);
 requestAnimationFrame(() => fit(false));
-if (!restored) openNewDialog(true);
+if (!restored && !(liveOn() && /[#&]live=/.test(location.hash))) openNewDialog(true);
 // in einem anderen Bereich abgehakt (anderer Tab): Stand übernehmen
 window.addEventListener("storage", (e) => {
-  if (e.key !== AUTOSAVE_KEY || !e.newValue) return;
+  if (e.key !== AUTOSAVE_KEY || !e.newValue || live.session) return;
   try { doc = parse(e.newValue); render(false); } catch { /* ignorieren */ }
 });
 
 // Testzugang (nur lesend/steuernd, keine Daten nach außen)
 (window as unknown as { __sm: unknown }).__sm = {
   get doc() { return doc; }, get layout() { return L; }, get selected() { return selected; }, get vp() { return { ...vpState }; },
-  get undoDepth() { return undoStack.length; }, select, setView, undo, redo, fit, load: (json: string) => load(parse(json)), insertList, addChildTo,
+  get undoDepth() { return undoStack.length; }, get live() { return live.session; }, get readOnly() { return readOnly; }, select, setView, undo, redo, fit, load: (json: string) => load(parse(json)), insertList, addChildTo,
   findText: (s: string) => { let id: string | null = null; walk(doc.root, (t) => { if (!id && t.text === s) id = t.id; }); return id; },
   screenOf: (id: string) => { const n = L?.nodes.get(id); if (!n) return null; const r = host.getBoundingClientRect(); const p = toScreen(n.x, n.y); return { x: r.left + p.x, y: r.top + p.y }; },
 };

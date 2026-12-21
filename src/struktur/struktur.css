@@ -131,3 +131,6 @@ body.sm-app .areas .area-struktur[aria-current="page"] { box-shadow: inset 0 -2p
 /* Vorschau eines geteilten Stands: was dazukommt, ist gelb (wie jede Vorschau im Programm) */
 body.share-previewing .sm-fresh-ring { stroke: #ffd166; stroke-width: 3.5; fill: rgba(255, 209, 102, 0.22); }
 body.share-previewing .sm-fresh-seen { display: none; }
+/* Live-Raum: Fläche leicht grünlich – grün heißt „gemeinsam/online“ */
+body.live-on .sm-host { background: radial-gradient(circle at 50% 45%, #1d2b24 0%, #17211c 70%); }
+body.live-on .sm-host::before { background-image: radial-gradient(circle, #2c4436 1.1px, transparent 1.3px); }

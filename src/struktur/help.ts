@@ -96,11 +96,28 @@ function helpExport(): string {
   ${txt(130, 125, "Bild, PDF, Gliederung oder Aufgabenliste", 8.5, "#8d96a1", 400, 'text-anchor="middle"')}`, "Animation: Export als PDF, Bild, Gliederung oder Aufgabenliste", BG);
 }
 
+function helpLive(): string {
+  // links PC, rechts Handy: auf dem Handy entsteht ein Thema – es erscheint gleich auch am PC; dann eine Chat-Nachricht
+  const screen = (x: number, y: number, w: number, hh: number) => `<rect x="${x}" y="${y}" width="${w}" height="${hh}" rx="6" fill="#262b32" stroke="#5a6470" stroke-width="1.5"/>`;
+  return svgFrame(`
+  ${screen(8, 14, 150, 104)}<rect x="68" y="118" width="30" height="8" fill="#5a6470"/>
+  ${screen(186, 10, 66, 118)}
+  ${txt(83, 10, "PC (Besitzer)", 7.5, "#8d96a1", 400, 'text-anchor="middle"')}${txt(219, 140, "Handy (Kollege)", 7.5, "#8d96a1", 400, 'text-anchor="middle"')}
+  ${rootPill(60, 62, 70, "Kühlraum")}${curve(95, 62, 112, 42, "#4aa3ff", 1.8)}${pill(132, 42, 40, "Plan", "#4aa3ff")}
+  ${rootPill(219, 46, 56, "Kühlraum")}${curve(219, 59, 219, 74, "#4aa3ff", 1.6)}${pill(219, 82, 46, "Plan", "#4aa3ff")}
+  ${appear(0.18, curve(219, 92, 219, 102, "#ffa630", 1.6) + pill(219, 110, 54, "Montage", "#ffa630"))}
+  ${appear(0.38, curve(95, 62, 112, 84, "#ffa630", 1.8) + pill(134, 84, 44, "Montage", "#ffa630") + `<rect x="111" y="73" width="46" height="22" rx="11" fill="none" stroke="#43c46a" stroke-width="1.6"/>`)}
+  ${appear(0.6, `<rect x="16" y="92" width="82" height="20" rx="6" fill="#1f4a6e"/>${txt(22, 105, "Kollege: Ich mach das!", 7.5, "#eef1f4")}`)}
+  <circle cx="20" cy="24" r="3.5" fill="#43c46a">${anim("opacity", "1;0.3;1", "0;0.5;1", 'dur="1.4s"')}</circle>${txt(28, 27, "Live · 2 von 3", 8, "#8fe0a5", 700)}
+  ${ripple(219, 110, 0.14)}`, "Animation: auf dem Handy angelegt – erscheint sofort auch am PC, dazu eine Chat-Nachricht", BG);
+}
+
 export const STEPS_SM: HelpStep[] = [
   { id: "name", title: "Hauptthema benennen", text: "Klicke das orange Hauptthema doppelt an (oder drücke F2) und schreibe, worum es geht. Du kannst auch einfach lostippen, wenn ein Thema markiert ist.", why: "Das Hauptthema ist der Kopf von allem – in der Mindmap die Mitte, in der Fischgräte die Wirkung.", important: "Enter übernimmt den Text, Esc bricht ab.", svg: helpName },
   { id: "branches", title: "Äste anlegen", text: "Tab legt ein Unterthema an, Enter ein Nachbarthema. Oder du nutzt die Knöpfe am markierten Thema. Eine ganze Liste aus Word oder E-Mail fügst du mit „Liste einfügen“ (oder Strg+V) ein.", why: "Mit der Tastatur bist du so schnell, wie du denkst.", important: "Jeder Hauptast bekommt automatisch eine eigene Farbe. Die Anordnung macht das Programm.", svg: helpBranches },
   { id: "move", title: "Umhängen und ordnen", text: "Ziehe ein Thema auf ein anderes, dann hängt es dort darunter. Mit Alt+↑/↓ änderst du die Reihenfolge, Leertaste klappt einen Ast ein oder aus.", why: "Gedanken ordnen sich beim Arbeiten – nichts muss gleich am richtigen Platz stehen.", important: "Ein Thema kann nicht in seinen eigenen Ast gezogen werden.", svg: helpMove },
   { id: "view", title: "Ansicht wählen", text: "Oben unter „Darstellung“ schaltest du zwischen Mindmap, Strukturplan, Roadmap und Fischgräte um. Die Themen gleiten an ihren neuen Platz.", why: "Für Ideen passt die Mindmap, für Projekte der Strukturplan, für Termine die Roadmap und für Fehlersuche die Fischgräte.", important: "Es bleibt eine Datei – Änderungen in einer Ansicht gelten in allen.", svg: helpViews },
   { id: "tasks", title: "Aufgaben und Termine", text: "Rechts unter „Als Aufgabe“ gibst du Status, Beginn, Ende und Verantwortliche ein. In der Roadmap wird daraus ein Balken, mit nur einem Datum ein Meilenstein.", why: "So wird aus der Sammlung ein Plan, den alle verstehen.", important: "Was du nicht einträgst, bleibt leer und erscheint als „ohne Termin“. Es wird nichts erfunden.", svg: helpTasks },
+  { id: "live", title: "Gemeinsam bearbeiten", text: "„Gemeinsam“ legt einen Raum an. Du bekommst zwei Links: einen zum Mitarbeiten und einen nur zum Ansehen. 2 bis 15 Personen sind gleichzeitig drin (voreingestellt 3) – mit Chat und Sprechen. Du legst als Besitzer die Spielregeln fest.", why: "Alle sehen sofort denselben Stand – kein Hin- und Herschicken von Dateien.", important: "Der Raum liegt verschlüsselt auf dem bkbCAD-X-Server (Cloudflare), der Schlüssel steht im Link. Nur bei Missbrauch greift der Betreiber sichtbar ein. Deine eigene Mindmap bleibt unberührt; nach „Verlassen“ ist sie wieder da.", svg: helpLive },
   { id: "export", title: "Exportieren", text: "„Export“ speichert die aktuelle Ansicht als PDF, PNG oder SVG, die Gliederung als Text oder die Aufgaben als CSV für Excel.", why: "Zum Ausdrucken, Weiterschicken oder fürs Angebot.", important: "Mit „Speichern“ legst du die Datei auf deinem Gerät ab – sie wird nirgendwohin gesendet.", svg: helpExport },
 ];
