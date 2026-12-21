@@ -15,7 +15,7 @@ export interface Ban { id: string; by: "op" | "owner"; name: string; role: Role 
 export interface ChatLine { from: string; at: number; name: string; text: string }
 
 export function allowed(role: Role, what: "edit" | "chat" | "voice", r: Rules, perm?: Perm | null): boolean {
-  if (role === "owner") return true;
+  if (role === "owner" || role === "op") return true;
   if (perm && typeof perm[what] === "boolean") return perm[what]!;
   if (what === "edit") return role === "edit" && r.editing;
   const v = r[what];
@@ -196,7 +196,7 @@ export class RoomClient {
     return true;
   }
   async snap(data: unknown): Promise<void> { const seq = this.seq; this.send({ t: "snap", seq, m: await seal(this.key, data) }); }
-  async chat(text: string): Promise<void> { this.send({ t: "chat", m: await seal(this.key, { n: this.myName(), x: text }) }); }
+  async chat(text: string): Promise<void> { this.send({ t: "chat", m: await seal(this.key, { n: this.operator ? "Betreiber" : this.myName(), x: text }) }); }
   async rename(): Promise<void> { this.send({ t: "name", m: await seal(this.key, { n: this.myName() }) }); }
   /** false = zu groß oder keine Verbindung */
   async prop(data: unknown): Promise<boolean> { const m = await seal(this.key, data); return m.ct.length <= MAX_SEALED && this.send({ t: "prop", m }); }

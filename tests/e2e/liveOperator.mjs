@@ -44,12 +44,12 @@ a.send({ t:"op", ref:1, m:E });
 check("Betreiber sieht Änderungen mit", !!(await spy.wait("op")));
 a.send({ t:"chat", m:E });
 check("Betreiber liest den Chat mit", !!(await spy.wait("chat")));
-// Betreiber selbst schreibt nicht/kann nicht editieren
+// Betreiber arbeitet sichtbar mit: Änderung und Chat kommen bei den anderen an
 const bOps = b.msgs.filter((m)=>m.t==="op").length, bChat = b.msgs.filter((m)=>m.t==="chat").length;
 spy.send({ t:"op", ref:9, m:E });
 spy.send({ t:"chat", m:E });
 await new Promise((r) => setTimeout(r, 300));
-check("Betreiber-Schreibversuch wird ignoriert (keine neue Änderung/Chat bei den Teilnehmern)", b.msgs.filter((m)=>m.t==="op").length === bOps && b.msgs.filter((m)=>m.t==="chat").length === bChat);
+check("Betreiber ändert und schreibt: kommt bei den Teilnehmern an", b.msgs.filter((m)=>m.t==="op").length === bOps + 1 && b.msgs.filter((m)=>m.t==="chat").length === bChat + 1);
 
 // kein heimliches Mithören mehr: der Server kennt kein „spy"
 const bRtc = a.msgs.filter((m)=>m.t==="rtc").length;

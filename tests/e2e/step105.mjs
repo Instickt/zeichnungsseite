@@ -60,7 +60,9 @@ if (SHOT) await U.screenshot({ path: `${SHOT}/live-26-nutzer-sieht-betreiber.png
 // mitlesen
 await OP.click("#live-chat-btn");
 r.check("Betreiber liest den internen Chat mit", await until(async () => /Nur für uns intern/.test(await OP.textContent("#live-chat-list"))));
-r.check("Betreiber kann selbst nicht schreiben", await OP.isDisabled("#live-chat-in"));
+await OP.fill("#live-chat-in", "Hallo vom Betreiber"); await OP.click("#live-chat-send");
+r.check("Betreiber schreibt im Chat, beim Nutzer steht „Betreiber“", await until(async () => /Betreiber.*Hallo vom Betreiber/s.test(await U.textContent("#live-chat-list"))));
+r.check("eigene Mindmap des Betreibers landet nicht im Raum", !(await texts(U)).includes("Hauptthema"));
 await OP.click(".live-chat-x");
 
 // live mitsehen
@@ -68,6 +70,14 @@ await U.evaluate(() => { window.__sm.addChildTo(window.__sm.findText("Interner R
 await U.waitForSelector("#sm-edit"); await U.fill("#sm-edit", "Neu dazu"); await U.keyboard.press("Enter");
 r.check("Betreiber sieht Änderungen live", await until(async () => (await texts(OP)).includes("Neu dazu")));
 if (SHOT) { await OP.evaluate(() => window.__sm.fit()); await OP.screenshot({ path: `${SHOT}/live-27-betreiber-im-raum.png` }); }
+
+// Betreiber arbeitet mit: anlegen, umbenennen, löschen kommt beim Nutzer an
+await OP.evaluate(() => { window.__sm.addChildTo(window.__sm.findText("Interner Raum")); });
+await OP.waitForSelector("#sm-edit"); await OP.fill("#sm-edit", "Vom Betreiber"); await OP.keyboard.press("Enter");
+r.check("Betreiber legt einen Punkt an: Nutzer sieht ihn", await until(async () => (await texts(U)).includes("Vom Betreiber")));
+await OP.locator(".sm-node", { hasText: "Neu dazu" }).first().click(); await OP.click("#sm-delete");
+r.check("Betreiber löscht einen Punkt: beim Nutzer weg", await until(async () => !(await texts(U)).includes("Neu dazu")));
+r.check("beide zeigen dasselbe", JSON.stringify(await texts(U)) === JSON.stringify(await texts(OP)));
 
 // ---------- Offen sprechen (kein heimliches Mithören) ----------
 await OP.click("#live-voice-btn"); // Betreiber spricht offen, war von Anfang an sichtbar

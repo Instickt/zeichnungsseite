@@ -61,7 +61,8 @@ export function cleanRules(r) {
 }
 /** darf diese Rolle das nach den Spielregeln? `perm` = vom Besitzer für diese Person einzeln gesetzt (true/false) */
 export function allowed(role, what, rules, perm) {
-  if (role === "owner") return true;
+  // Betreiber: sichtbar im Raum und darf mitarbeiten
+  if (role === "owner" || role === "op") return true;
   if (perm && typeof perm[what] === "boolean") return perm[what];
   if (what === "edit") return role === "edit" && rules.editing;
   const v = rules[what];
@@ -190,7 +191,7 @@ export class LiveRoom {
       const part = cur?.done ? await this.ctx.storage.get(`img:${aid}:${n}`) : null;
       return part ? json({ of: cur.of, m: part }, 200, {}) : json({ error: "noch nicht da" }, 404, {});
     }
-    if (op || !allowed(role, "edit", meta.rules, (pid && meta.perms?.[pid]) || null)) return json({ error: "nur wer bearbeiten darf" }, 403, {});
+    if (!op && !allowed(role, "edit", meta.rules, (pid && meta.perms?.[pid]) || null)) return json({ error: "nur wer bearbeiten darf" }, 403, {});
     if (cur?.done) return json({ ok: true, done: true }, 200, {});
     let m; try { m = JSON.parse(await request.text()); } catch { return json({ error: "kein JSON" }, 400, {}); }
     const of = Number(url.searchParams.get("of"));
@@ -227,8 +228,8 @@ export class LiveRoom {
       if (!opHash || h !== opHash) return bye({ t: "denied", what: "op" });
       const me = { op: true, visible: true, id: newId(8), role: "op", name: null };
       server.serializeAttachment(me);
-      const [snap, ops, chat] = await Promise.all(["snap", "ops", "chat"].map((k) => this.ctx.storage.get(k)));
-      server.send(JSON.stringify({ t: "hello", op: true, hb: 1, bans: this.bans(meta, true), you: me.id, rules: meta.rules, max: meta.rules.max || DEFAULT_PEOPLE, snap, ops, chat, peers: this.peers() }));
+      const [snap, ops, chat, base] = await Promise.all(["snap", "ops", "chat", "base"].map((k) => this.ctx.storage.get(k)));
+      server.send(JSON.stringify({ t: "hello", op: true, hb: 1, seq: (base || 0) + (ops || []).length, bans: this.bans(meta, true), you: me.id, rules: meta.rules, max: meta.rules.max || DEFAULT_PEOPLE, snap, ops, chat, peers: this.peers() }));
       this.broadcast({ t: "peers", peers: this.peers() }, server);
       return new Response(null, { status: 101, webSocket: client });
     }
@@ -297,8 +298,9 @@ export class LiveRoom {
     if (!meta) { ws.send(JSON.stringify({ t: "gone" })); ws.close(4000, "gone"); return; }
     const no = (what) => ws.send(JSON.stringify({ t: "denied", what, ref: m.ref }));
     const relay = (toId, payload) => { const tgt = this.ctx.getWebSockets().find((w) => w.deserializeAttachment()?.id === toId); if (tgt) try { tgt.send(JSON.stringify(payload)); } catch { /* weg */ } };
-    if (me.op) {
-      // Betreiber-Aufsicht: SICHTBAR mitsehen/-lesen und offen eingreifen (kein heimliches Mithören)
+    // Ändern, Chat und Dateien einbringen: für den Betreiber wie für alle anderen (weiter unten)
+    if (me.op && !["op", "snap", "chat", "prop"].includes(m.t)) {
+      // Betreiber-Aufsicht: SICHTBAR im Raum und offen eingreifen (kein heimliches Mithören)
       switch (m.t) {
         case "rtc":
           // offene Sprache wie bei allen anderen – nur Verbindungsdaten weiterreichen

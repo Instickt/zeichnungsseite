@@ -86,7 +86,7 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
   bar.append(dot, h("span", { class: "live-word", text: "Live" }), count, faces, roleChip, partBtn, chatBtn, voiceBtn, muteBtn, closeBtn, roomBtn, leaveBtn);
   document.body.append(bar);
   // Hinweis am Raum (für normale Teilnehmer): der Betreiber ist als „Betreiber“ sichtbar, wenn er beitritt
-  const notice = h("div", { id: "live-notice", class: "live-notice" }, h("span", { text: "ⓘ Der Betreiber kann bei Missbrauch eingreifen (Inhalte entfernen, Teilnehmer ausschließen, den Raum beenden). Er tritt sichtbar als „Betreiber“ bei." }));
+  const notice = h("div", { id: "live-notice", class: "live-notice" }, h("span", { text: "ⓘ Der Betreiber kann bei Missbrauch eingreifen (Inhalte ändern oder entfernen, Teilnehmer ausschließen, den Raum beenden). Er tritt sichtbar als „Betreiber“ bei." }));
   const noticeX = h("button", { type: "button", class: "live-notice-x", "aria-label": "Hinweis schließen", title: "Hinweis schließen" }, "×");
   noticeX.addEventListener("click", () => { notice.hidden = true; });
   notice.append(noticeX);
@@ -177,11 +177,11 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
     if (host.merge.preview(text) === null) { host.adapter.show(s.entries()); host.toast("Diese Datei passt nicht hierher.", true); return; }
     host.adapter.show(s.entries());
     if (host.merge.pack) { try { text = await host.merge.pack(text); } catch (e) { host.toast((e as Error).message, true); return; } if (!s || vote) return; }
-    const voters = s.peers.filter((p) => p.id !== s!.you && allowed(p.role, "edit", s!.rules, p.perm)).map((p) => p.id);
+    const voters = s.peers.filter((p) => p.id !== s!.you && p.role !== "op" && allowed(p.role, "edit", s!.rules, p.perm)).map((p) => p.id);
     if (!voters.length) { const n = host.merge.apply(text) ?? 0; host.toast(`Eingefügt: ${unit(n)} aus „${fname}“ (sonst ist niemand zum Abstimmen im Raum).`); return; }
-    vote = { pid: Math.random().toString(36).slice(2), by: s.you, byName: myName(), fname, text, voters, yes: new Set(), no: new Set(), stage: "mine" };
+    vote = { pid: Math.random().toString(36).slice(2), by: s.you, byName: s.operator ? "Betreiber" : myName(), fname, text, voters, yes: new Set(), no: new Set(), stage: "mine" };
     renderVote();
-    const sent = await s.client.prop({ k: "new", pid: vote.pid, fname, text, voters, byName: myName() });
+    const sent = await s.client.prop({ k: "new", pid: vote.pid, fname, text, voters, byName: vote.byName });
     if (!sent && vote?.stage === "mine") { vote = null; renderVote(); host.toast("Die Datei konnte nicht in den Raum geschickt werden (zu groß oder keine Verbindung).", true); }
   }
   function onProp(from: string, d: { k: string; pid: string; fname?: string; text?: string; voters?: string[]; byName?: string; yes?: boolean; ok?: boolean }): void {
@@ -433,7 +433,7 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
     people.replaceChildren(
       h("header", {}, h("b", { text: "Im Raum (Betreiber)" }), h("span", { text: String(s.peers.length) })),
       list,
-      h("p", { class: "help", text: "Du bist als „Betreiber“ sichtbar. Tippe eine Person an, um sie bei Missbrauch hinauszuwerfen und zu sperren." }), ...banList());
+      h("p", { class: "help", text: "Du bist als „Betreiber“ sichtbar und kannst mitarbeiten. Tippe eine Person an, um sie bei Missbrauch hinauszuwerfen und zu sperren." }), ...banList());
     renderChip();
     if (document.documentElement.classList.contains("m") && people.parentElement?.parentElement !== peopleDlg) peopleDlg.replaceChildren(h("form", { method: "dialog" }, people, h("div", { class: "dialog-actions" }, h("button", { value: "cancel" }, "Schließen"))));
     host.peopleChanged?.(people);
@@ -740,12 +740,13 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
     roleChip.classList.add("op");
     roleChip.classList.toggle("ro", !voice?.on);
     chatBtn.hidden = false; badge.hidden = unread === 0; badge.textContent = String(unread);
-    chatIn.disabled = chatSend.disabled = true;
-    chatNote.textContent = "Du liest als Betreiber mit."; chatNote.hidden = false;
+    chatIn.disabled = chatSend.disabled = !s.online;
+    chatNote.textContent = s.online ? "Du schreibst als „Betreiber“." : "Ohne Verbindung – Nachrichten gehen gerade nicht."; chatNote.hidden = false;
     voiceBtn.hidden = false; voiceBtn.textContent = voice?.on ? "Nicht mehr sprechen" : "Sprechen"; voiceBtn.classList.toggle("on", !!voice?.on);
     muteBtn.hidden = !voice?.on; muteBtn.textContent = voice?.muted ? "Laut" : "Stumm"; muteBtn.classList.toggle("on", !!voice?.muted);
     closeBtn.hidden = false; roomBtn.hidden = true;
-    prev.hidden = true; vbar.hidden = true;
+    prev.hidden = true;
+    host.lock(!s.canEdit);
   }
   closeBtn.addEventListener("click", () => { if (s && confirm("Diesen Raum für alle beenden? Alle Teilnehmer fliegen raus und der Rauminhalt wird gelöscht.")) void s.client.closeRoom(); });
 
