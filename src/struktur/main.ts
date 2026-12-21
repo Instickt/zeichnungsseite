@@ -402,7 +402,7 @@ function select(id: string | null): void {
   for (const g of vp.querySelectorAll<SVGGElement>(".sm-node")) g.classList.toggle("selected", g.dataset.id === id);
   render(false);
 }
-let editing: { id: string; el: HTMLTextAreaElement } | null = null;
+let editing: { id: string; el: HTMLTextAreaElement; was: string } | null = null;
 function startEdit(id: string, initial?: string): void {
   stopEdit(true);
   if (locked()) return;
@@ -417,7 +417,14 @@ function startEdit(id: string, initial?: string): void {
   host.append(ta);
   ta.focus({ preventScroll: true });
   if (initial === undefined) ta.select(); else ta.setSelectionRange(ta.value.length, ta.value.length);
-  editing = { id, el: ta };
+  editing = { id, el: ta, was: t.text };
+  // im gemeinsamen Raum sehen die anderen den Text schon beim Tippen (nicht erst nach Enter)
+  ta.addEventListener("input", () => {
+    const v = ta.value.replace(/\s+/g, " ").trim(), cur = find(doc.root, id);
+    if (live.session && editing?.el === ta && v && cur && cur.text !== v) commitQuiet(() => { cur.text = v; });
+  });
+  // Handy-Tastaturen melden die Eingabetaste oft nur als „Zeilenumbruch“
+  ta.addEventListener("beforeinput", (e) => { if (e.inputType === "insertLineBreak" || e.inputType === "insertParagraph") { e.preventDefault(); stopEdit(true); } });
   ta.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); stopEdit(true); }
     else if (e.key === "Escape") { e.preventDefault(); stopEdit(false); }
@@ -428,11 +435,13 @@ function startEdit(id: string, initial?: string): void {
 }
 function stopEdit(save: boolean): void {
   if (!editing) return;
-  const { id, el } = editing;
+  const { id, el, was } = editing;
   editing = null;
   const v = el.value.replace(/\s+/g, " ").trim();
   el.remove();
   const t = find(doc.root, id);
+  if (!save && t && t.text !== was && pendingBefore !== null) commitQuiet(() => { t.text = was; });
+  if (pendingBefore !== null) checkpoint();
   if (save && t && v && v !== t.text) commit(() => { t.text = v; }, { animate: true });
   host.focus({ preventScroll: true });
 }

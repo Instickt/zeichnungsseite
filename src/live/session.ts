@@ -3,7 +3,7 @@
  * damit man auch ohne Verbindung weiterarbeiten kann. Was ohne Verbindung geändert wurde, wird beim
  * Wiederverbinden erst gelb als Vorschau gezeigt („Übernehmen“ / „Verwerfen“).
  */
-import { RoomClient, allowed, DEFAULT_RULES, type ChatLine, type Deleted, type Peer, type Role, type RoomState, type Rules } from "./client";
+import { RoomClient, allowed, DEFAULT_RULES, type Ban, type ChatLine, type Deleted, type Peer, type Role, type RoomState, type Rules } from "./client";
 import { linkHash, randomCode, type RoomLink } from "./crypto";
 import type { RoomKind } from "./config";
 import { applyChanges, cloneState, diffLocal, emptyState, liveEntries, packState, unpackState, type Change, type Entry, type SyncState } from "./sync";
@@ -65,6 +65,8 @@ export class LiveSession {
   role: Role = "view";
   rules: Rules = { ...DEFAULT_RULES };
   peers: Peer[] = [];
+  /** Sperrliste (nur Betreiber und Besitzer bekommen sie) */
+  bans: Ban[] = [];
   you = "";
   chat: ChatLine[] = [];
   online = false;
@@ -114,6 +116,7 @@ export class LiveSession {
       snapPlease: () => void this.client.snap(packState(this.state)),
       denied: (w) => this.onUi("denied", w),
       status: (s) => { this.online = s === "online"; this.onUi("status"); },
+      bans: (b) => { this.bans = b; this.onUi("bans"); },
       kicked: () => this.onUi("kicked"),
       end: (why) => {
         this.ended = why; this.online = false;
@@ -166,9 +169,13 @@ export class LiveSession {
     if (part.length) await this.sendPart(part);
   }
   private async sendPart(ch: Change[]): Promise<void> {
-    const ref = await this.client.op({ ch });
-    if (ref === null) { this.keepOffline(ch); this.persist(); return; }
+    // schon vor dem Verschicken vormerken: kommt genau jetzt ein neuer Gesamtstand, geht die Änderung nicht verloren
+    const ref = this.client.nextRef();
     this.unacked.set(ref, ch);
+    if (await this.client.op(ref, { ch })) return;
+    // inzwischen mit einem Gesamtstand schon nachgereicht? dann ist nichts mehr zu tun
+    if (this.unacked.delete(ref)) this.keepOffline(ch);
+    this.persist();
   }
 
   private onHello(h: { expires?: number; you: string; role: Role; rules: Rules; snap: unknown; ops: unknown[]; chat: ChatLine[]; peers: Peer[] }): void {

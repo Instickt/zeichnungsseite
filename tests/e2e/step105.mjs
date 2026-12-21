@@ -80,11 +80,18 @@ await OP.click(`#live-people-panel [data-person="${uid}"]`);
 await OP.click(`#live-pctl-${uid} [data-kick]`);
 r.check("Betreiber wirft einen Teilnehmer raus", await until(() => U.isHidden("#live-bar")));
 r.check("Betreiber bekommt eine Rückmeldung", await until(async () => /ist draußen/.test((await OP.textContent("#toast")) ?? "")));
+r.check("Sperrliste beim Betreiber zeigt die Person mit Namen", await until(async () => /Nutzer.*vom Betreiber/.test((await OP.textContent("#live-bans").catch(() => "")) ?? "")) && (await OP.$$("#live-bans [data-unban]")).length === 1);
+if (SHOT) await OP.screenshot({ path: `${SHOT}/live-28-sperrliste.png` });
 for (const nr of [1, 2]) {
   await U.goto(roomLink); await U.reload();
   await U.waitForSelector("#live-join[open]", { timeout: 4000 }).then(() => U.click("#live-join-go")).catch(() => {});
   r.check(`Gesperrte Person kommt nicht wieder herein (Versuch ${nr}, auch als Besitzer)`, await until(async () => /aus diesem Raum genommen/.test((await U.textContent("#toast")) ?? "")) && !(await U.evaluate(() => window.__sm.live?.online)));
 }
+await OP.click("#live-bans [data-unban]");
+r.check("Entsperren: Liste ist leer", await until(() => OP.isVisible("#live-bans-none")));
+await U.goto(roomLink); await U.reload();
+await U.waitForSelector("#live-join[open]", { timeout: 4000 }).then(() => U.click("#live-join-go")).catch(() => {});
+r.check("Entsperrte Person kommt wieder herein", await until(() => U.evaluate(() => !!window.__sm.live?.online)));
 await OP.click("#live-op-close");
 r.check("Betreiber beendet den Raum; Betreiber-Leiste verschwindet", await until(() => OP.isHidden("#live-bar")));
 r.check("keine Fehler", errors.length === 0, errors.join(" | "));

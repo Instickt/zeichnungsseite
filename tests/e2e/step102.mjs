@@ -230,6 +230,13 @@ for (const nr of [1, 2, 3]) {
   r.check(`… und kommt mit dem Gerät nicht wieder herein (Versuch ${nr})`, await until(async () => /aus diesem Raum genommen/.test((await K.page.textContent("#toast")) ?? "")) && !(await K.page.evaluate(() => window.__sm.live?.online)));
 }
 
+r.check("Besitzer sieht die Sperrliste", /Stoerer/.test(await A.page.textContent("#live-bans")));
+await A.page.click("#live-bans [data-unban]");
+r.check("Besitzer entsperrt: Eintrag weg", await until(async () => (await A.page.$$("#live-bans")).length === 0));
+await K.page.goto(editLink); await K.page.reload(); await K.page.waitForSelector("#live-join[open]"); await K.page.click("#live-join-go");
+r.check("… und die Person kommt wieder herein", await until(() => K.page.evaluate(() => !!window.__sm.live?.online)));
+await K.page.click("#live-leave").catch(() => {}); await K.ctx.close();
+
 // ---------- Raum löschen ----------
 const B2 = await person(DESK, "Kollege", editLink);
 await B2.page.waitForSelector("#live-join[open]"); await B2.page.click("#live-join-go");

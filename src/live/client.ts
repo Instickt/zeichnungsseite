@@ -10,6 +10,8 @@ export interface Rules { editing: boolean; chat: Choice; voice: Choice; max: num
 export const DEFAULT_RULES: Rules = { editing: true, chat: "alle", voice: "alle", max: 3 };
 export interface Perm { edit?: boolean; chat?: boolean; voice?: boolean }
 export interface Peer { id: string; role: Role; name: string; perm: Perm | null; muted: boolean }
+/** gesperrt: id = Kennung zum Entsperren, by = von wem */
+export interface Ban { id: string; by: "op" | "owner"; name: string; role: Role | null; at: number }
 export interface ChatLine { from: string; at: number; name: string; text: string }
 
 export function allowed(role: Role, what: "edit" | "chat" | "voice", r: Rules, perm?: Perm | null): boolean {
@@ -31,6 +33,8 @@ export interface RoomEvents {
   rtc(from: string, data: unknown): void;
   prop(from: string, data: unknown): void;
   snapPlease(): void;
+  /** Sperrliste (nur Betreiber und Besitzer) */
+  bans?(b: Ban[]): void;
   /** Betreiber: die Person ist draußen und gesperrt */
   kicked?(): void;
   /** der Besitzer hat mich stumm geschaltet */
@@ -144,11 +148,13 @@ export class RoomClient {
         const peers = await this.decPeers(h.peers);
         if (!this.operator) void this.send({ t: "name", m: await seal(this.key, { n: this.myName() }) });
         this.ev.status("online");
+        this.ev.bans?.(await this.decBans(m.bans));
         this.ev.hello({ expires: Number((m as { expires?: number }).expires) || undefined, you: h.you, role: h.role, rules: h.rules, snap: h.snap ? await this.dec(h.snap as Enc) : null, ops: await Promise.all((h.ops as Enc[] ?? []).map((o) => this.dec(o))), chat, peers });
         return;
       }
       case "op": { const d = await this.dec(m.m as Enc); if (d) this.ev.op(d, String(m.from)); if (m.seq) this.seq = Number(m.seq); return; }
       case "ack": this.ev.ack(Number(m.ref)); if (m.seq) this.seq = Number(m.seq); return;
+      case "bans": this.ev.bans?.(await this.decBans(m.bans)); return;
       case "kickOk": this.ev.kicked?.(); return;
       case "peers": this.ev.peers(await this.decPeers(m.peers as (Peer & { name: Enc | null })[])); return;
       case "rules": this.ev.rules(m.rules as Rules); return;
@@ -170,6 +176,9 @@ export class RoomClient {
   private async decPeers(list: (Peer & { name: Enc | null })[]): Promise<Peer[]> {
     return Promise.all((list ?? []).map(async (p) => ({ id: p.id, role: p.role, name: (p.name ? (await this.dec<{ n: string }>(p.name))?.n : "") || "Gast", perm: p.perm ?? null, muted: !!p.muted })));
   }
+  private async decBans(list: unknown): Promise<Ban[]> {
+    return Promise.all(((list ?? []) as (Omit<Ban, "name"> & { name: Enc | null })[]).map(async (b) => ({ ...b, name: (b.name ? (await this.dec<{ n: string }>(b.name))?.n : "") || "Unbekannt" })));
+  }
   private async dec<T = unknown>(e: Enc | null | undefined): Promise<T | null> {
     if (!e) return null;
     try { return await open<T>(this.key, e); } catch { return null; }
@@ -178,12 +187,13 @@ export class RoomClient {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return false;
     this.ws.send(JSON.stringify(m)); return true;
   }
-  async op(data: unknown): Promise<number | null> {
-    const ref = ++this.ref; const m = await seal(this.key, data);
-    if (!this.send({ t: "op", ref, m })) return null;
+  nextRef(): number { return ++this.ref; }
+  /** false = keine Verbindung, nichts verschickt */
+  async op(ref: number, data: unknown): Promise<boolean> { const m = await seal(this.key, data);
+    if (!this.send({ t: "op", ref, m })) return false;
     // kommt die Änderung an? langsame Netze brauchen für Großes länger
     this.probe(6000 + m.ct.length / 20);
-    return ref;
+    return true;
   }
   async snap(data: unknown): Promise<void> { const seq = this.seq; this.send({ t: "snap", seq, m: await seal(this.key, data) }); }
   async chat(text: string): Promise<void> { this.send({ t: "chat", m: await seal(this.key, { n: this.myName(), x: text }) }); }
@@ -193,6 +203,7 @@ export class RoomClient {
   async rtc(to: string, data: unknown): Promise<void> { this.send({ t: "rtc", to, m: await seal(this.key, data) }); }
   rules(r: Rules): void { this.send({ t: "rules", rules: r }); }
   kick(id: string): void { this.send({ t: "kick", who: id }); }
+  unban(id: string): void { this.send({ t: "unban", who: id }); }
   setPerm(id: string, perm: Perm | null): void { this.send({ t: "perm", who: id, perm }); }
   mute(id: string): void { this.send({ t: "mute", who: id }); }
   unmuted(): void { this.send({ t: "unmuted" }); }
