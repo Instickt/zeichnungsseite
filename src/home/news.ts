@@ -4,7 +4,7 @@
  */
 export interface NewsItem {
   date: string; // JJJJ-MM-TT
-  area: "2D-Zeichnung" | "3D-CAD" | "Baugruppen" | "Leitungsplanung" | "Kühllast" | "Mindmap & Struktur" | "Alle Bereiche";
+  area: "2D-Zeichnung" | "3D-CAD" | "Baugruppen" | "Leitungsplanung" | "Kühllast" | "Mindmap & Struktur" | "Besprechung" | "Alle Bereiche";
   title: string;
   text: string;
   image: string; // relativ zur Seite
@@ -14,6 +14,16 @@ export interface NewsItem {
 }
 
 export const NEWS: NewsItem[] = [
+  {
+    date: "2026-12-21",
+    area: "Besprechung",
+    title: "Neu: Besprechung mit bis zu 6 Personen",
+    text: "Der neue grüne Bereich „Besprechung“: starten, Link verschicken, und bis zu 6 Personen sprechen, sehen sich per Kamera und chatten – ohne Konto. Du legst die Spielregeln fest, lässt Gäste aus dem Warteraum herein und bestimmst per Klick auf eine Person, wer sprechen und chatten darf, wer stumm ist und wer Sitzungsadmin wird.",
+    image: "./news/besprechung.webp",
+    imageAlt: "Besprechung mit vier Personen, rechts der Chat, an einer Person das Fenster mit „Darf sprechen“, „Darf chatten“ und „Zum Sitzungsadmin machen“",
+    href: "./besprechung.html",
+    linkText: "Besprechung starten",
+  },
   {
     date: "2026-12-21",
     area: "Alle Bereiche",

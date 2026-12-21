@@ -388,8 +388,10 @@ export class Zentrale {
       }
       case "/opcheck": return json({ ok: await this.codeOk(d.code, d.ip) });
       case "/overview": {
-        const rooms = Object.values(await this.get("rooms", {})).filter((r) => now - r.seen < 6 * 3600 * 1000);
         const reports = await this.get("reports", []);
+        const flagged = new Set(reports.filter((r) => r.offen).map((r) => r.room));
+        // leere Räume nur zeigen, wenn es dazu offene Meldungen gibt
+        const rooms = Object.values(await this.get("rooms", {})).filter((r) => now - r.seen < 6 * 3600 * 1000 && (r.count > 0 || flagged.has(r.id)));
         const bans = (await this.get("bans", [])).filter((b) => sperreAktiv(b, now)).map(({ ip, dev, ...b }) => ({ ...b, geraet: !!dev, anschluss: !!ip }));
         return json({ rooms, reports: reports.map(({ about, ...r }) => ({ ...r, about: about ? { id: about.id, name: about.name } : null })), bans, log: (await this.get("log", [])).slice(0, 50) });
       }
