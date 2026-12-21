@@ -9,8 +9,17 @@ const browser = await launch();
 const R = reporter();
 process.on("uncaughtException", (e) => { console.log("Error " + e.message.split("\n")[0]); R.finish(); process.exit(1); });
 const errors = [];
+const shareStore = new Map();
 async function device(perm = false) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, deviceScaleFactor: process.env.SHOTS ? 2 : 1, acceptDownloads: true });
+  // Kurzlink-Server nachgestellt (für „Teilen“ in Mindmap/Baugruppe)
+  await ctx.route("https://bkb-kurzlink.marcel-baumann1.workers.dev/s**", async (r) => {
+    const req = r.request(), h = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET,POST,OPTIONS", "Access-Control-Allow-Headers": "content-type,accept" };
+    if (req.method() === "OPTIONS") return r.fulfill({ status: 204, headers: h });
+    if (req.method() === "POST") { const id = "Sh" + String(shareStore.size).padStart(6, "0"); shareStore.set(id, req.postData()); return r.fulfill({ status: 201, headers: { ...h, "Content-Type": "application/json" }, body: JSON.stringify({ id }) }); }
+    const id = req.url().split("/").pop();
+    return shareStore.has(id) ? r.fulfill({ status: 200, headers: { ...h, "Content-Type": "application/json" }, body: shareStore.get(id) }) : r.fulfill({ status: 404, headers: h, body: "" });
+  });
   if (perm) await ctx.grantPermissions(["clipboard-read", "clipboard-write"]);
   const page = await ctx.newPage();
   page.on("pageerror", (e) => errors.push(e.message));
@@ -21,7 +30,8 @@ const url = (f) => new globalThis.URL(f, BASE).href;
 async function shareLink(page, btn) {
   await page.click(btn);
   await page.waitForSelector("#share-dlg[open]");
-  if (await page.isVisible("#share-too-big")) return null;
+  await page.click("#share-short");
+  await page.waitForSelector("#share-link");
   const l = await page.inputValue("#share-link");
   await page.click("#share-close");
   return l;
@@ -43,10 +53,12 @@ async function shareLink(page, btn) {
   await b.page.evaluate((d) => window.__sm.load(JSON.stringify({ version: 1, title: "x", view: "mindmap", root: d })), mk("Projekt Halle 3", [["Kälte", ["Verdampfer", "Rohre"]], ["Elektrik"], ["Termine"]]));
   await b.page.goto("about:blank"); await b.page.goto(link);
   await b.page.waitForSelector("#share-in[open]");
-  R.check("Mindmap: bei vorhandener Mindmap „Zusammenführen (empfohlen)“ angeboten", (await b.page.textContent("#share-in-merge")).includes("Zusammenführen") && (await b.page.textContent("#share-in-open")) === "Ersetzen");
+  R.check("Mindmap: bei vorhandener Mindmap „Zusammenführen (empfohlen)“ angeboten", (await b.page.textContent("#share-in-merge")).includes("Zusammenführen") && (await b.page.textContent("#share-in-open")) === "Vorschau: Ersetzen");
   await b.page.screenshot({ path: `${OUT}/zusammen-1-mindmap-frage.png` });
   await b.page.click("#share-in-merge");
   await b.page.waitForFunction(() => window.__sm.doc.root.children.length === 4);
+  R.check("Mindmap: Zusammenführen erst als Vorschau (Übernehmen/Verwerfen)", await b.page.isVisible("#share-preview-ok"));
+  await b.page.click("#share-preview-ok");
   const tree = await b.page.evaluate(() => { const out = []; const w = (t, d) => { out.push("-".repeat(d) + t.text + (t.fresh ? "*" : "")); t.children.forEach((c) => w(c, d + 1)); }; w(window.__sm.doc.root, 0); return out; });
   R.check("Mindmap: gleiche Pfade zusammengelegt, Neues an passender Stelle", JSON.stringify(tree) === JSON.stringify(["Projekt Halle 3", "-Kälte", "--Verdampfer", "--Rohre", "--Verflüssiger*", "-Elektrik", "-Termine", "-Kunde*", "--Angebot"]), JSON.stringify(tree));
   R.check("Mindmap: neue Äste grün umrandet", (await b.page.locator(".sm-node.sm-fresh").count()) === 2);
@@ -89,6 +101,7 @@ async function addStd(page, kind, size) {
   R.check("Baugruppe: „Zu meiner Baugruppe hinzufügen (empfohlen)“ angeboten", (await b.page.textContent("#share-in-merge")).includes("hinzufügen"));
   await b.page.click("#share-in-merge");
   await b.page.waitForFunction(() => window.__asm.doc.parts.length === 3 && !window.__asm.busy, null, { timeout: 60000 });
+  await b.page.click("#share-preview-ok");
   await b.page.waitForTimeout(300);
   const boxes = await b.page.evaluate(() => window.__asm.doc.parts.map((p) => { const bx = window.__asm.viewer.partBox(p.id); return { name: p.name, minX: bx.min.x, maxX: bx.max.x, minZ: bx.min.z }; }));
   const newer = boxes.slice(1);
@@ -102,6 +115,7 @@ async function addStd(page, kind, size) {
   await a.page.waitForSelector("#share-in[open]");
   await a.page.click("#share-in-merge");
   await a.page.waitForFunction(() => window.__asm.doc.parts.length >= 3 && !window.__asm.busy, null, { timeout: 60000 });
+  await a.page.click("#share-preview-ok");
   await a.page.waitForTimeout(300);
   R.check("Baugruppe zurück an den Absender: gleiche Teile nicht doppelt (2 eigene + 1 neue)", (await a.page.evaluate(() => window.__asm.doc.parts.length)) === 3);
   await Promise.all([a.ctx.close(), b.ctx.close()]);

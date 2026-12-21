@@ -6,6 +6,8 @@
  * öffnet, bekommt eine Kopie vom aktuellen Stand – kein gemeinsames Arbeiten.
  */
 
+import { STORE, loadShort, shortFromHash, shortLinksOn, storeShort } from "./shortLink";
+
 export const SHARE_KEY = "teilen";
 /** Längere Links schneiden Messenger und Mailprogramme oft ab → dann als Datei teilen */
 export const MAX_LINK = 60_000;
@@ -174,7 +176,7 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string,
 };
 
 export function setupShare(env: ShareEnv): { open: () => Promise<void> } {
-  /* ---------- Teilen ---------- */
+  /* ---------- Teilen: nur noch kurzer Link ---------- */
   const dlg = el("dialog", { class: "share-dlg", id: "share-dlg", "aria-labelledby": "share-title" });
   document.body.append(dlg);
   const close = () => dlg.close();
@@ -182,104 +184,133 @@ export function setupShare(env: ShareEnv): { open: () => Promise<void> } {
 
   async function open(): Promise<void> {
     const f = env.getFile();
-    const code = await encodeShare(f.name, f.text);
-    const url = shareUrl(code);
     dlg.replaceChildren();
     dlg.append(el("h3", { id: "share-title", text: "Teilen" }));
     const art = el("div");
     art.innerHTML = ANIM;
     dlg.append(art.firstElementChild!);
-    dlg.append(el("p", { class: "share-lead", text: `Schick die Mini-Datei (wenige KB) z. B. per WhatsApp – wer sie antippt, bekommt eine Kopie vom aktuellen Stand – ihr arbeitet nicht gleichzeitig darin. Änderungen danach schickt ihr euch wieder per Link.` }));
+    dlg.append(el("p", { class: "share-lead", text: "Erstelle einen kurzen Link und schick ihn z. B. per WhatsApp oder Mail. Wer ihn antippt, sieht erst eine Vorschau und bekommt nach dem Bestätigen eine eigene Kopie vom aktuellen Stand – ihr arbeitet nicht gleichzeitig darin." }));
     const actions = el("div", { class: "share-actions" });
-    if (url.length <= MAX_LINK) {
-      const field = el("input", { id: "share-link", type: "text", readonly: "", value: url, "aria-label": "Link" });
-      field.value = url;
-      field.addEventListener("focus", () => field.select());
-      const base = f.name.replace(/\.[^.]*$/, "").replace(/\.(zeichnung|planung|baugruppe|mindmap|kuehllast)$/i, "") || "Geteilt";
-      const mini = el("button", { type: "button", class: "primary", id: "share-mini", text: "Als Mini-Datei senden", title: "Kleine Datei (wenige KB) statt langem Link – z. B. per WhatsApp oder Mail als Anhang. Antippen öffnet den Stand in bkbCAD X." });
-      mini.addEventListener("click", async () => { if (await sendMiniFile({ url, text: { kicker: "Für dich geteilt", title: base, sub: "Antippen – du bekommst eine eigene Kopie zum Weiterarbeiten.", button: "Jetzt öffnen" }, fileName: `${base.replace(/[^\wäöüÄÖÜß -]+/g, "").trim().replace(/\s+/g, "-").slice(0, 60) || "Geteilt"}-oeffnen.html`, toast: (t) => env.toast(t) })) close(); });
-      actions.append(mini);
-      const copy = el("button", { type: "button", id: "share-copy", text: "Link kopieren" });
-      copy.addEventListener("click", async () => {
-        try { await navigator.clipboard.writeText(url); env.toast("Link kopiert – jetzt z. B. in WhatsApp oder eine Mail einfügen."); close(); }
-        catch { field.focus(); field.select(); env.toast("Kopieren ging nicht automatisch – der Link ist markiert, bitte mit Strg+C kopieren.", true); }
-      });
-      actions.append(copy);
-      if (typeof navigator.share === "function") {
-        const sh = el("button", { type: "button", id: "share-send", text: "Senden an …" });
-        sh.addEventListener("click", async () => { try { await navigator.share({ title: f.name, url }); close(); } catch { /* abgebrochen */ } });
-        actions.append(sh);
-      }
-      dlg.append(el("details", { class: "share-linkbox" }, el("summary", { text: "Stattdessen den Link anzeigen" }), field,
-        el("p", { class: "share-note", text: `Der Link enthält ${env.what} selbst und ist deshalb lang. Er geht über keinen Server dieser Seite – nur der Dienst, mit dem du ihn verschickst (z. B. WhatsApp oder Mail), bekommt ihn zu sehen.` })));
-    } else {
-      // zu groß (z. B. Grundriss-Bild oder viele Teile): als Datei verschicken
-      dlg.append(el("p", { class: "share-warn", id: "share-too-big", text: `Für einen Link ist ${env.what} zu groß (meist wegen eingefügter Bilder oder Teile). Schick den Stand stattdessen als Datei – der Empfänger öffnet sie mit „Öffnen“.` }));
-      const file = new File([f.text], f.name, { type: "application/json" });
-      if (typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) {
-        const sh = el("button", { type: "button", class: "primary", id: "share-file", text: "Als Datei senden …" });
-        sh.addEventListener("click", async () => { try { await navigator.share({ files: [file], title: f.name }); close(); } catch { /* abgebrochen */ } });
-        actions.append(sh);
-      }
-      const dl = el("button", { type: "button", id: "share-download", text: "Als Datei speichern" });
-      dl.addEventListener("click", () => { env.save(); close(); });
-      actions.append(dl);
-    }
     const x = el("button", { type: "button", id: "share-close", text: "Schließen" });
     x.addEventListener("click", close);
+    if (!shortLinksOn()) {
+      dlg.append(el("p", { class: "share-warn", id: "share-off", text: "Kurze Links sind gerade abgeschaltet." }));
+    } else {
+      const mk = el("button", { type: "button", class: "primary", id: "share-short", text: "Kurzen Link erstellen" });
+      const note = el("p", { class: "share-note", id: "share-short-note", text: `Der Stand wird auf deinem Gerät verschlüsselt und nur verschlüsselt auf ${STORE.name} abgelegt. Der Schlüssel steht allein im Link – auf dem Server liegt nur Datensalat.` });
+      mk.addEventListener("click", async () => {
+        mk.disabled = true; mk.textContent = "Wird erstellt …";
+        try {
+          const code = await encodeShare(f.name, f.text);
+          const s = await storeShort(code);
+          const url = `${location.origin}${location.pathname}#k=${s}`;
+          dlg.querySelector("#share-short-err")?.remove();
+          const field = el("input", { id: "share-link", type: "text", readonly: "", "aria-label": "Kurzer Link" });
+          field.value = url;
+          field.addEventListener("focus", () => field.select());
+          const row = el("div", { class: "share-actions" });
+          const copy = el("button", { type: "button", class: "primary", id: "share-copy", text: "Kurzen Link kopieren" });
+          copy.addEventListener("click", async () => {
+            try { await navigator.clipboard.writeText(url); env.toast("Kurzer Link kopiert – jetzt z. B. in WhatsApp oder eine Mail einfügen."); close(); }
+            catch { field.focus(); field.select(); env.toast("Kopieren ging nicht automatisch – der Link ist markiert, bitte mit Strg+C kopieren.", true); }
+          });
+          row.append(copy);
+          if (typeof navigator.share === "function") {
+            const sh = el("button", { type: "button", id: "share-send", text: "Senden an …" });
+            sh.addEventListener("click", async () => { try { await navigator.share({ title: f.name, url }); close(); } catch { /* abgebrochen */ } });
+            row.append(sh);
+          }
+          mk.replaceWith(field, row);
+        } catch (e) {
+          mk.disabled = false; mk.textContent = "Nochmal versuchen";
+          let er = dlg.querySelector<HTMLElement>("#share-short-err");
+          if (!er) { er = el("p", { class: "share-warn", id: "share-short-err" }); mk.after(er); }
+          const m = (e as Error).message || String(e);
+          er.textContent = /\(413\)/.test(m)
+            ? `Für einen Link ist ${env.what} zu groß (meist wegen eingefügter Bilder oder Teile).`
+            : `Kurzer Link ging nicht. Grund: ${/fetch|network|Load failed/i.test(m) ? "Der Server ist gerade nicht erreichbar" : m}. Bitte gleich nochmal versuchen.`;
+        }
+      });
+      dlg.append(mk, note);
+    }
     actions.append(x);
     dlg.append(actions);
     if (!dlg.open) dlg.showModal();
   }
   env.button.addEventListener("click", () => void open());
 
-  /* ---------- Empfangen ---------- */
+  /* ---------- Empfangen: erst Vorschau, dann bestätigen ---------- */
   void (async () => {
-    const code = codeFromHash(location.hash);
-    if (!code) return;
+    const long = codeFromHash(location.hash);
+    const short = shortFromHash(location.hash);
+    if (!long && !short) return;
     // Adresse gleich aufräumen: Neuladen soll nicht nochmal fragen
     history.replaceState(null, "", location.pathname + location.search);
-    const f = await decodeShare(code);
+    let code = long;
+    if (!code && short) {
+      try { code = await loadShort(short); }
+      catch (e) {
+        await env.ready?.catch(() => {});
+        env.toast((e as Error).message === "gone" ? "Dieser geteilte Link ist nicht mehr vorhanden. Bitte einen neuen schicken lassen." : "Der geteilte Link kann gerade nicht geladen werden (keine Verbindung?). Bitte später nochmal antippen.", true);
+        return;
+      }
+    }
+    const f = code ? await decodeShare(code) : null;
     if (!f) { env.toast("Der geteilte Link ist unvollständig oder beschädigt (vielleicht beim Kopieren abgeschnitten). Bitte nochmal schicken lassen.", true); return; }
     await env.ready?.catch(() => {});
     const canMerge = !!env.merge && env.merge.has();
     const rd = el("dialog", { class: "share-dlg", id: "share-in", "aria-labelledby": "share-in-title" });
     rd.append(
-      el("h3", { id: "share-in-title", text: "Geteilten Stand öffnen?" }),
+      el("h3", { id: "share-in-title", text: "Geteilten Stand ansehen?" }),
       el("p", { class: "share-lead" }, "Dir wurde eine Kopie geschickt: ", el("b", { id: "share-in-name", text: `„${f.name}“` }), "."),
+      el("p", { class: "share-note", text: "Du siehst zuerst eine Vorschau. Erst mit „Übernehmen“ wird sie wirklich gesetzt – „Verwerfen“ stellt deinen bisherigen Stand wieder her." }),
     );
     if (canMerge) rd.append(el("p", { class: "share-note", id: "share-in-merge-note", text: env.merge!.note }));
-    rd.append(el("p", { class: "share-warn", text: canMerge ? "„Ersetzen“ wirft weg, was hier gerade offen ist – willst du es behalten, speichere es vorher." : "Beim Öffnen ersetzt sie, was hier gerade offen ist. Willst du deine aktuelle Arbeit behalten, speichere sie vorher." }));
     const actions = el("div", { class: "share-actions" });
-    const close = () => { rd.close(); rd.remove(); };
+    const closeIn = () => { rd.close(); rd.remove(); };
     if (canMerge) {
-      const mg = el("button", { type: "button", class: "primary", id: "share-in-merge", text: `${env.merge!.label} (empfohlen)` });
-      mg.addEventListener("click", async () => {
-        close();
-        try { await env.merge!.run(f.text, f.name); }
-        catch (e) { env.toast(`Zusammenführen ging nicht: ${(e as Error).message}`, true); }
-      });
+      const mg = el("button", { type: "button", class: "primary", id: "share-in-merge", text: `Vorschau: ${env.merge!.label} (empfohlen)` });
+      mg.addEventListener("click", () => { closeIn(); void preview(f, "merge"); });
       actions.append(mg);
     }
-    const ok = el("button", { type: "button", class: canMerge ? "" : "primary", id: "share-in-open", text: canMerge ? "Ersetzen" : "Öffnen" });
-    const keep = el("button", { type: "button", id: "share-in-save", text: "Erst meine speichern" });
+    const ok = el("button", { type: "button", class: canMerge ? "" : "primary", id: "share-in-open", text: canMerge ? "Vorschau: Ersetzen" : "Vorschau ansehen" });
     const no = el("button", { type: "button", id: "share-in-cancel", text: "Nicht öffnen" });
-    actions.append(ok, keep, no);
+    actions.append(ok, no);
     rd.append(actions);
     document.body.append(rd);
-    keep.addEventListener("click", () => { env.save(); keep.disabled = true; keep.textContent = "Gespeichert ✓"; });
-    no.addEventListener("click", close);
-    ok.addEventListener("click", () => {
-      close();
-      // wie „Öffnen“ mit einer Datei – gleicher Weg, gleiche Prüfungen
-      const dt = new DataTransfer();
-      dt.items.add(new File([f.text], f.name, { type: "application/json" }));
-      env.fileInput.files = dt.files;
-      env.fileInput.dispatchEvent(new Event("change", { bubbles: true }));
-    });
+    no.addEventListener("click", closeIn);
+    ok.addEventListener("click", () => { closeIn(); void preview(f, "replace"); });
     // Startfenster beim ersten Besuch (z. B. „Womit möchtest du starten?“) tritt hinter die Rückfrage zurück
     for (const d of document.querySelectorAll<HTMLDialogElement>("dialog[open]")) d.close();
     rd.showModal();
   })();
+
+  /** wie „Öffnen“ mit einer Datei – gleicher Weg, gleiche Prüfungen */
+  function openText(name: string, text: string): void {
+    const dt = new DataTransfer();
+    dt.items.add(new File([text], name, { type: "application/json" }));
+    env.fileInput.files = dt.files;
+    env.fileInput.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+
+  /** geteilten Stand zur Probe setzen; Leiste oben: Übernehmen oder Verwerfen (bisheriger Stand zurück) */
+  async function preview(f: { name: string; text: string }, how: "merge" | "replace"): Promise<void> {
+    const before = env.getFile();
+    try {
+      if (how === "merge") await env.merge!.run(f.text, f.name);
+      else openText(f.name, f.text);
+    } catch (e) { env.toast(`Vorschau ging nicht: ${(e as Error).message}`, true); return; }
+    document.getElementById("share-preview")?.remove();
+    const bar = el("div", { class: "share-preview", id: "share-preview", role: "region", "aria-label": "Vorschau" });
+    const take = el("button", { type: "button", class: "primary", id: "share-preview-ok", text: "Übernehmen" });
+    const drop = el("button", { type: "button", id: "share-preview-drop", text: "Verwerfen" });
+    bar.append(
+      el("span", { class: "share-preview-txt" }, el("b", { text: "Vorschau" }), ` – ${how === "merge" ? `so sieht es mit „${f.name}“ zusammengeführt aus (Neues grün)` : `„${f.name}“`}. Übernehmen?`),
+      take, drop,
+    );
+    document.body.append(bar);
+    take.addEventListener("click", () => { bar.remove(); env.toast(how === "merge" ? "Zusammengeführt und übernommen." : `„${f.name}“ übernommen.`); });
+    drop.addEventListener("click", () => { bar.remove(); openText(before.name, before.text); env.toast("Verworfen – dein bisheriger Stand ist wieder da."); });
+  }
   return { open };
 }
