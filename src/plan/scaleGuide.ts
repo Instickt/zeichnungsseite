@@ -61,7 +61,7 @@ export function buildScaleGuide(env: ScaleGuideEnv): HTMLElement {
       Rohr- und Kanallängen, Gerätegrößen, Stückliste und Angebot.</p>
     <ol class="pl-sg-steps">
       <li>Eine Strecke im Plan nachziehen, deren echte Länge du kennst, z. B. eine bemaßte Hallenwand.</li>
-      <li>Rechts unter „Maßstab“ die echte Länge eintragen und übernehmen.</li>
+      <li>Im Fenster an der Strecke die echte Länge eintragen und übernehmen.</li>
       <li>Fertig: Danach sind alle Zeichenwerkzeuge frei.</li>
     </ol>
     <button type="button" class="primary" id="pl-sg-start">Strecke jetzt nachziehen</button>

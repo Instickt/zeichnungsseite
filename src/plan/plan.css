@@ -11,6 +11,11 @@
 .pl-cal label { display: block; font-weight: 600; margin-bottom: 0.3rem; }
 .pl-measure { stroke: #0b5cad; stroke-width: 2; }
 .pl-measure.selected { stroke: #c62828; stroke-width: 3; }
+/* PC: Fenster „Wie lang ist die Strecke?“ direkt an der Strecke (Handy: mobile.css) */
+html:not(.m) .pl-cal-pop { right: auto; bottom: auto; width: 350px; gap: 6px; padding: 10px 12px 12px; border-radius: 12px; }
+html:not(.m) .pl-cal-pop strong { font-size: 0.92rem; }
+html:not(.m) .pl-cal-pop input { min-height: 34px; font-size: 1rem; }
+html:not(.m) .pl-cal-pop .pl-cal-act button { min-height: 32px; padding: 0 12px; border-radius: 8px; }
 .pl-calibration { stroke: #c62828; stroke-width: 3; stroke-dasharray: 8 4; }
 .pl-label, .pl-live-label { font: 600 13px system-ui, sans-serif; fill: #0b3d75; paint-order: stroke; stroke: #fff; stroke-width: 4px; }
 .pl-label.pl-unknown { fill: #8c4a00; font-style: italic; }
