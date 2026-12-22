@@ -20,6 +20,12 @@ const screen = (name) => {
   const file = join(shots, `${name}.png`).replaceAll("'", "''");
   execFileSync("powershell", ["-NoProfile", "-Command", `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object System.Drawing.Bitmap $b.Width,$b.Height; [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$b.Size); $i.Save('${file}')`]);
 };
+process.on("uncaughtException", async (e) => {
+  console.log(`FEHL Abbruch auf ${page?.url()}: ${e.message}`);
+  console.log(await Promise.race([page.evaluate(() => `${document.readyState}, ${document.querySelectorAll("*").length} Elemente, Fehler: ${document.querySelector("#app-error")?.textContent ?? "keine"}`).catch((x) => x.message), new Promise((r) => setTimeout(() => r("Seite antwortet nicht"), 5000))]));
+  screen("abbruch");
+  process.exit(1);
+});
 const data = mkdtempSync(join(tmpdir(), "bkbliste-"));
 const start = () => _electron.launch({
   executablePath: program ?? createRequire(import.meta.url)("electron"),
@@ -28,14 +34,21 @@ const start = () => _electron.launch({
 screen("1-desktop");
 let app = await start(), page = await app.firstWindow();
 const errors = [];
-page.setDefaultTimeout(8000);
+page.setDefaultTimeout(30_000);
 page.on("pageerror", (e) => errors.push(`${page.url()}: ${e.message}`));
 await page.waitForSelector("#recent:not([hidden])");
 await page.waitForTimeout(800);
 check("Erster Start: Hinweis statt Liste", await page.isVisible(".recent-empty"));
 screen("2-erster-start"); await shot(page, "erster-start");
 
-const go = async (f) => { await page.goto(`${ONLINE}${f}.html`); await page.waitForTimeout(1500); };
+/** Bereich laden; braucht er auf dem Prüfrechner auffällig lange, steht die Zeit im Protokoll */
+const go = async (f) => {
+  const t = Date.now();
+  await page.goto(`${ONLINE}${f}.html`); const loaded = Date.now() - t;
+  await page.evaluate(() => new Promise((r) => setTimeout(r, 0))); const answers = Date.now() - t;
+  console.log(`     ${f}: geladen nach ${loaded} ms, bedienbar nach ${answers} ms`);
+  await page.waitForTimeout(1500);
+};
 const settle = async () => { await page.mouse.move(400, 500); await page.keyboard.press("Shift"); await page.waitForTimeout(2600); };
 
 await go("kuehllast");
@@ -81,7 +94,7 @@ for (const [title, [shape, height, holes]] of Object.entries(parts)) {
 // neu starten: So sieht das Programm am nächsten Tag aus
 await app.close();
 app = await start(); page = await app.firstWindow();
-page.setDefaultTimeout(8000);
+page.setDefaultTimeout(30_000);
 page.on("pageerror", (e) => errors.push(`${page.url()}: ${e.message}`));
 await page.waitForSelector(".recent-card"); await page.waitForTimeout(1200);
 const list = await page.$$eval(".recent-card", (cs) => cs.map((c) => ({ kind: c.querySelector(".recent-kind").textContent, name: c.querySelector("b").textContent, image: !!c.querySelector("img") })));
