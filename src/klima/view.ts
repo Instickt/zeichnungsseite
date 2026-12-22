@@ -9,6 +9,7 @@ import { chips, dateDe, field, h, keepFocus, numField, sources, svg } from "./do
 import { STEP_HELP } from "./help";
 import { protocolPdf } from "./pdf";
 import { CHECKS, REFRIGERANTS, RULE_SOURCES, failures, fromPlan, leakDuty, newProtocol, openPoints, plants, signed, type Answer, type KlimaProtocol, type Run, type Sign, type Step } from "./protocol";
+import { privacyLink } from "./privacy";
 import { OPEN, leakText, parts } from "./rows";
 import { askSignature, shrinkPhoto } from "./sign";
 
@@ -70,7 +71,7 @@ export function setupProtocol(env: ProtocolEnv): { open: (id?: string) => void }
         const b = h("button", { type: "button", class: "kp-card", "data-plant": x.id }, h("strong", { text: x.label }), h("small", { text: `${inner ? `${inner} ${inner === 1 ? "Innengerät" : "Innengeräte"} angeschlossen` : "noch kein Innengerät angeschlossen"} · ${x.page.name}` }));
         b.addEventListener("click", () => create(x)); return b;
       }),
-      (() => { const b = h("button", { type: "button", class: list.length ? "" : "primary", id: "kp-blank", text: list.length ? "Ohne Plan ausfüllen" : "Protokoll anfangen" }); b.addEventListener("click", () => create()); return b; })()));
+      (() => { const b = h("button", { type: "button", class: list.length ? "" : "primary", id: "kp-blank", text: list.length ? "Ohne Plan ausfüllen" : "Protokoll anfangen" }); b.addEventListener("click", () => create()); return b; })(), privacyLink()));
   }
 
   function render(force = false): void {
@@ -99,7 +100,7 @@ export function setupProtocol(env: ProtocolEnv): { open: (id?: string) => void }
     const unlock = h("button", { type: "button", id: "kp-unlock", text: "Zum Blatt" }); unlock.addEventListener("click", () => go("blatt"));
     body.replaceChildren(
       h("div", { class: "kp-work" }, h("h3", { text: `${i + 1}. ${help.title}` }), locked ? h("div", { class: "kp-lock" }, h("span", { text: "Schon unterschrieben, deshalb gesperrt. Zum Ändern entferne auf dem Blatt die Unterschrift." }), unlock) : null, main,
-        open.length && step !== "checks" && step !== "blatt" ? h("p", { class: "kp-open", id: "kp-open", text: `Noch offen: ${open.join(", ")}` }) : null, h("div", { class: "kp-row kp-foot" }, back, next)),
+        open.length && step !== "checks" && step !== "blatt" ? h("p", { class: "kp-open", id: "kp-open", text: `Noch offen: ${open.join(", ")}` }) : null, step === "anlage" || step === "blatt" ? privacyLink() : null, h("div", { class: "kp-row kp-foot" }, back, next)),
       h("aside", { class: "kp-help", "aria-label": "Hilfe" }, ...(helpOn() ? [svg(help.pic(), "kp-pic"), h("p", { text: help.text }), h("p", { class: "kp-tip", text: help.tip })] : [])));
   }
 

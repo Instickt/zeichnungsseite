@@ -48,3 +48,9 @@ html.m .kp-help { font-size: 1rem; }
   .kp-body { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 14px 14px calc(18px + env(safe-area-inset-bottom)); } .kp-help { position: static; order: -1; grid-template-columns: 132px minmax(0, 1fr); column-gap: 12px; align-items: center; } .kp-help .kp-pic { grid-row: span 1; } .kp-help .kp-tip { grid-column: 1 / -1; } .kp.ks .kp-help { order: 0; }
   .kp-grid:not(.kp-three) { grid-template-columns: 1fr 1fr; } .kp-ask .kp-chips { grid-template-columns: minmax(0, 1fr); } .kp-ask .kp-chips > div { display: grid; grid-template-columns: 1fr 1fr 1fr; } .kp-foot { position: sticky; bottom: calc(-18px - env(safe-area-inset-bottom)); margin: 0 -14px calc(-18px - env(safe-area-inset-bottom)); padding: 10px 14px calc(14px + env(safe-area-inset-bottom)); background: #252a31; border-top: 1px solid #3b434d; } .kp-foot:has(#kp-next[hidden]) { position: static; } .kp-foot button { flex: 1; }
 }
+/* Datenschutz-Hinweis im Protokoll */
+body.bkb .kp-privacy { justify-self: start; min-height: 44px; padding: 0 4px; background: none; border: 0; color: #8cc4ff; font-size: 0.88rem; text-align: left; text-decoration: underline; }
+.kp-start .kp-privacy { justify-self: center; }
+.kp-privacy-dlg { width: min(34rem, 94vw); max-height: 90dvh; overflow: auto; }
+.kp-privacy-dlg h3 { outline: none; margin: 0 0 0.4rem; } .kp-privacy-dlg h4 { margin: 0.7rem 0 0.1rem; font-size: 0.95rem; } .kp-privacy-dlg p { margin: 0; line-height: 1.45; } .kp-privacy-dlg p:last-of-type { margin: 0.8rem 0; }
+.kp-privacy-dlg button { min-height: 44px; width: 100%; }

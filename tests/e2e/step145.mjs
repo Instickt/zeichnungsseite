@@ -24,6 +24,8 @@ for (const [tag, width, height, m] of [["pc", 1440, 860, false], ["handy", 412, 
   // ---- Protokoll ----
   await press("#kp-open-btn"); await p.waitForSelector("#kp-dlg[open]"); await shot("1-start");
   r.check(`${tag}: Anlage aus dem Plan wird angeboten`, /AG 1/.test(await p.textContent("#kp-dlg")) && /1 Innengerät/.test(await p.textContent("#kp-dlg")), (await p.textContent("#kp-body")).slice(0, 200));
+  await p.click("#kp-body .kp-privacy"); r.check(`${tag}: Datenschutz-Hinweis lesbar, Fenster passt`, /Unterschriften/.test(await p.textContent("#kp-privacy")) && await fits("#kp-privacy"), (await p.textContent("#kp-privacy")).slice(0, 90)); await shot("1-datenschutz");
+  await p.click("#kp-privacy-close"); await p.waitForSelector("#kp-privacy", { state: "detached" }); r.check(`${tag}: Hinweis zu, Protokoll noch offen`, !(await p.$("#kp-privacy")) && await p.isVisible("#kp-dlg"));
   await p.click('[data-plant="ag"]'); let x = (await proto())[0];
   r.check(`${tag}: Geräte, Länge und Größe übernommen, nichts erfunden`, x.units.length === 2 && x.units[1].place === "KG 1" && x.length === 6 && /3\/8/.test(x.size) && x.charge === null && x.pressure.bar === null && !x.refrigerant, JSON.stringify([x.units, x.length, x.size]));
   r.check(`${tag}: Fenster passt`, await fits("#kp-dlg")); if (m) { const s = await small("#kp-dlg"); r.check(`${tag}: Fingerziele`, !s.length, s.join(", ")); }
