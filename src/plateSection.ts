@@ -9,7 +9,7 @@ import { threadNominal } from "./measure";
 import type { Hole, RefLine, Slot } from "./model";
 import { slotOutline } from "./slot";
 import { isVertical, viewDir } from "./refline";
-import { edgeView } from "./views";
+import { edgeView, type Cutout } from "./views";
 import type { Point } from "./viewport";
 
 const EPS = 1e-9;
@@ -21,6 +21,8 @@ export interface PlateSectionInput {
   holes: Hole[];
   slots: Slot[];
   grooves: { rect: { x0: number; y0: number; x1: number; y1: number }; depth: number | null }[];
+  /** Durchbrüche durch die ganze Dicke */
+  cutouts?: Cutout[];
   t: number;
   line: RefLine;
 }
@@ -136,6 +138,15 @@ export function plateSection(v: PlateSectionInput): PlateSection {
     if (s.depthType === "blind" && s.depth === null) continue;
     const z0 = s.depthType === "blind" ? t - Math.min(s.depth as number, t) : -1;
     for (const [a, b] of chords(slotOutline(s, 16), axis, w0)) cuts.push(rect(a, z0, b, t + 1));
+  }
+  for (const c of v.cutouts ?? []) {
+    const open = chords(c.pts, axis, w0);
+    for (const [a, b] of open) cuts.push(rect(a, -1, b, t + 1));
+    // Ecken der Öffnung hinter der Schnittebene sind durch sie hindurch zu sehen
+    c.pts.forEach((q, i) => {
+      const u = along(q);
+      if (!c.smooth[i] && (across(q) - w0) * sgn > 1e-6 && open.some(([a, b]) => u > a + 1e-6 && u < b - 1e-6)) visible.push([u, 0, u, t]);
+    });
   }
   for (const g of v.grooves) {
     if (g.depth === null) continue;

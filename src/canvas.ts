@@ -13,6 +13,8 @@ export interface ToolHandler {
   onUp(world: Point, ev: PointerEvent): void;
   /** Wird aufgerufen, wenn eine Geste (z. B. Zwei-Finger-Zoom) die Aktion abbricht. */
   onCancel(): void;
+  /** Nur die laufende Fingerbewegung verwerfen (Zoom beginnt), schon gesetzte Punkte bleiben. Fehlt = `onCancel`. */
+  onAbort?(): void;
 }
 
 export function svgEl<K extends keyof SVGElementTagNameMap>(
@@ -134,6 +136,11 @@ export class DrawingCanvas {
     return { x: ev.clientX - r.left, y: ev.clientY - r.top };
   }
 
+  private abortTool(): void {
+    if (this.tool?.onAbort) this.tool.onAbort();
+    else this.tool?.onCancel();
+  }
+
   private bindEvents(): void {
     const svg = this.svg;
     svg.addEventListener("pointerdown", (ev) => {
@@ -145,7 +152,7 @@ export class DrawingCanvas {
 
       if (this.pointers.size >= 2) {
         // Zwei Finger: laufende Werkzeug-Aktion abbrechen, Zoom/Verschieben starten
-        if (this.mode === "tool") this.tool?.onCancel();
+        if (this.mode === "tool") this.abortTool();
         this.mode = "gesture";
         this.gestureStart = this.gestureInfo();
         return;
@@ -212,7 +219,7 @@ export class DrawingCanvas {
       } else if (this.mode === "tool" && ev.type === "pointerup") {
         this.tool?.onUp(this.viewport.toWorld(p), ev);
       } else if (this.mode === "tool") {
-        this.tool?.onCancel();
+        this.abortTool();
       }
       if (this.pointers.size === 0) {
         this.mode = "none";

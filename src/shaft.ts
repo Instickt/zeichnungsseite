@@ -3,6 +3,7 @@
  * Achse = Welt-x ab 0 nach rechts, Mitte bei y = 0. Nichts wird ergänzt oder geschätzt.
  */
 import { threadNominal } from "./measure";
+import { shaftCutIssues, type PlacedGroove } from "./shaftCuts";
 import type { Project, Shaft, ShaftBore, ShaftSegment } from "./model";
 import type { Point } from "./viewport";
 
@@ -92,7 +93,7 @@ function validChamfer(sh: Shaft, i: number, side: "left" | "right"): boolean {
 }
 
 /** Oberer Umriss (y ≥ 0) von links nach rechts, inklusive Fasen. */
-export function upperProfile(placed: PlacedSegment[]): Point[] {
+export function upperProfile(placed: PlacedSegment[], grooves: PlacedGroove[] = []): Point[] {
   const pts: Point[] = [];
   if (!placed.length) return pts;
   pts.push({ x: placed[0].x0, y: 0 });
@@ -107,6 +108,7 @@ export function upperProfile(placed: PlacedSegment[]): Point[] {
     if (s.cl > 0 && s.tl === "radius") arc(s.x0 + s.cl, s.r - s.cl, s.cl, Math.PI, Math.PI / 2);
     else if (s.cl > 0) pts.push({ x: s.x0, y: s.r - s.cl }, { x: s.x0 + s.cl, y: s.r });
     else pts.push({ x: s.x0, y: s.r });
+    for (const g of grooves) if (g.index === s.index) pts.push({ x: g.x0, y: s.r }, { x: g.x0, y: g.rg }, { x: g.x1, y: g.rg }, { x: g.x1, y: s.r });
     if (s.cr > 0 && s.tr === "radius") arc(s.x1 - s.cr, s.r - s.cr, s.cr, Math.PI / 2, 0);
     else if (s.cr > 0) pts.push({ x: s.x1 - s.cr, y: s.r }, { x: s.x1, y: s.r - s.cr });
     else pts.push({ x: s.x1, y: s.r });
@@ -116,8 +118,8 @@ export function upperProfile(placed: PlacedSegment[]): Point[] {
 }
 
 /** Geschlossener Umriss der ganzen Welle (oben und gespiegelt unten). */
-export function shaftOutline(placed: PlacedSegment[]): Point[] {
-  const up = upperProfile(placed);
+export function shaftOutline(placed: PlacedSegment[], grooves: PlacedGroove[] = []): Point[] {
+  const up = upperProfile(placed, grooves);
   if (!up.length) return [];
   const top = up.slice(1, -1);
   const bottom = top.map((q) => ({ x: q.x, y: -q.y })).reverse();
@@ -125,8 +127,9 @@ export function shaftOutline(placed: PlacedSegment[]): Point[] {
 }
 
 /** Senkrechte Kanten bzw. Fasenkanten, die quer über die Welle laufen (für die Darstellung). */
-export function crossEdges(placed: PlacedSegment[]): { x: number; r: number }[] {
-  const out: { x: number; r: number }[] = [];
+export function crossEdges(placed: PlacedSegment[], grooves: PlacedGroove[] = []): { x: number; r: number }[] {
+  // Einstich: beide Flanken laufen quer über den Nutgrund durch
+  const out: { x: number; r: number }[] = grooves.flatMap((g) => [{ x: g.x0, r: g.rg }, { x: g.x1, r: g.rg }]);
   for (const s of placed) {
     // Fasenkanten sind echte Kanten; Radien gehen tangential über (keine Linie)
     if (s.cl > 0 && s.tl === "chamfer") out.push({ x: s.x0 + s.cl, r: s.r });
@@ -152,7 +155,7 @@ export function shaftIssues(p: Project, fmt: (mm: number) => string): ShaftIssue
     out.push({ level: "missing", text: "Die Welle hat noch keinen Absatz – „+ Absatz anhängen“ wählen", field: "sh-add" });
     return out;
   }
-  out.push(...boreIssues(sh, fmt));
+  out.push(...boreIssues(sh, fmt), ...shaftCutIssues(sh, placeSegments(sh)));
   sh.segments.forEach((s, i) => {
     const name = `Absatz ${i + 1}`;
     if (s.diameter === null) out.push({ level: "missing", text: `${name}: Durchmesser fehlt`, field: `sh-${i}-d` });

@@ -9,15 +9,18 @@
  * Darstellung angelehnt an gängige Konventionen (ISO 128 Linienarten,
  * ISO 129-1 Bemaßung, ISO 5455 Maßstäbe, ISO 5457 Blatt). NICHT normgeprüft.
  */
+import { arcRuns, circleOf, exactBounds, flatPoints, hasArcs, isArcEdge } from "./arcs";
 import { cornerGeometry, cornerLabel, outline } from "./corners";
 import { bounds, signedArea } from "./geometry";
-import { edgeLength, holeOffset, slotOffset, isAxisAligned, partContour as outerContour, referencePoint, thicknessAt, thicknessLayers, threadNominal } from "./measure";
-import { edgeCount, edgeEnds, type PlateStep, type Hole, type Project, type Notch, type SheetFormat, type Slot, type SheetNote, type SheetFont } from "./model";
+import { cutoutContours, edgeLength, holeOffset, slotOffset, isAxisAligned, partContour as outerContour, referencePoint, thicknessAt, thicknessLayers, threadNominal } from "./measure";
+import { edgeCount, edgeEnds, type PlateStep, type Hole, type Project, type Notch, type SheetFormat, type Slot, type SheetNote, type SheetFont, type Contour } from "./model";
+import { isRect } from "./dims2d";
+import { keywayLetter, placedGrooves, placedKeyways } from "./shaftCuts";
 import { slotCalloutLines, slotOutline } from "./slot";
 import { stepCalloutLines, stepInnerLine, stepRect, type Rect, cutOutline, notchCalloutLines, notchInnerEdges, notchInnerMid, notchOffsetVec, notchRect, partBox, rectPts } from "./notch";
 import { STATUS_LABEL, drawingStatus, type DrawingStatus } from "./status";
 import type { Point } from "./viewport";
-import { edgeView, isoView, steppedView, type ViewLayer } from "./views";
+import { edgeView, isoView, steppedView, type Cutout, type ViewLayer } from "./views";
 import { plateSection } from "./plateSection";
 import polygonClipping from "polygon-clipping";
 import { isHorizontal, isVertical, sectionLetter, symmetryMarks, viewDir } from "./refline";
@@ -73,6 +76,7 @@ const TEXT_H = 3.5; // Maßzahlhöhe in mm
 const DIM_GAP = 8; // Abstand Maßlinie <-> Kante
 const DIM_STEP = 7; // Abstand gestapelter Maßlinien
 const VIEW_GAP = 22; // Abstand zwischen den Ansichten
+const SEC_GAP = 20; // Abstand vor jedem Querschnitt der Welle
 const ISO_W = 65; // Feld für die 3D-Ansicht
 const ISO_H = 50;
 const LABEL_H = 2.5; // Schrifthöhe der Ansichtsnamen
@@ -194,7 +198,9 @@ function plateViews(prim: Primitive[], p: Project, area: Area): { scale: number;
   const holes = p.shapes.filter((s): s is Hole => s.kind === "hole" && s.origin === "user");
   const slots = p.shapes.filter((s): s is Slot => s.kind === "slot" && s.origin === "user");
   const allPts: Point[] = [];
-  if (outer) allPts.push(...outer.points);
+  const cutouts = outer ? cutoutContours(p) : [];
+  const cutShapes: Cutout[] = cutouts.map((c) => { const o = outline(c); return { pts: o.pts, smooth: o.smooth }; });
+  if (outer) { const b = exactBounds(outer); allPts.push({ x: b.minX, y: b.minY }, { x: b.maxX, y: b.maxY }); }
   for (const h of holes) allPts.push({ x: h.center.x - h.diameter / 2, y: h.center.y - h.diameter / 2 }, { x: h.center.x + h.diameter / 2, y: h.center.y + h.diameter / 2 });
   for (const s of slots) allPts.push(...slotOutline(s, 8));
   const bb = bounds(allPts) ?? { minX: 0, minY: 0, maxX: 10, maxY: 10 };
@@ -211,8 +217,8 @@ function plateViews(prim: Primitive[], p: Project, area: Area): { scale: number;
   // Platz für Maßketten: unten/links je nach Anzahl Bohrungsmaße
   // (je verschiedener Lage eine Maßlinie, dazu eine für die Kontur)
   const uniq = (vals: number[]) => new Set(vals.map((v) => v.toFixed(3))).size;
-  const dimBottom = DIM_GAP + DIM_STEP * (uniq([...holes.map((h) => h.center.x), ...slots.map((s) => s.start.x)]) + 1) + 6;
-  const dimLeft = DIM_GAP + DIM_STEP * (uniq([...holes.map((h) => h.center.y), ...slots.map((s) => s.start.y)]) + 1 + (layers ? layers.length - 1 : 0)) + 6;
+  const dimBottom = DIM_GAP + DIM_STEP * (uniq([...holes.map((h) => h.center.x), ...slots.map((s) => s.start.x), ...cutouts.map((c) => cutAnchor(c).x)]) + 1 + (outer && hasArcs(outer) ? 1 : 0)) + 6;
+  const dimLeft = DIM_GAP + DIM_STEP * (uniq([...holes.map((h) => h.center.y), ...slots.map((s) => s.start.y), ...cutouts.map((c) => cutAnchor(c).y)]) + 1 + (outer && hasArcs(outer) ? 1 : 0) + (layers ? layers.length - 1 : 0)) + 6;
   const topSpace = views ? 8 : dimBottom, rightSpace = views ? 8 : dimLeft;
   const isoBox = { x: area.x + area.w - ISO_W, y: area.y + area.h - ISO_H, w: ISO_W, h: ISO_H };
   /**
@@ -280,7 +286,7 @@ function plateViews(prim: Primitive[], p: Project, area: Area): { scale: number;
   if (pbox) for (const st of steps) grooves.push({ rect: stepRect(pbox, st), depth: st.depth, full: true });
   if (views && outer) {
     const th = t as number;
-    const ob = bounds(outer.points)!;
+    const ob = exactBounds(outer);
     const vLayers: ViewLayer[] | null = layers ? layers.map((L, i) => ({ z0: L.z0, z1: L.z1, pieces: i === 0 ? [{ pts: ol!.pts, smooth: ol!.smooth }] : L.pieces.map((c) => { const o = outline(c); return { pts: o.pts, smooth: o.smooth }; }) })) : null;
     const tAt = (q: Point) => thicknessAt(layers, th, q);
     const TA = (u: number, z: number): Point => ({ x: T({ x: u, y: 0 }).x, y: mainTop - gap - z * scale });
@@ -290,7 +296,7 @@ function plateViews(prim: Primitive[], p: Project, area: Area): { scale: number;
     const secV = (p.lines ?? []).find((l) => l.type === "section" && isVertical(l)) ?? null;
     const drawView = (axis: "x" | "y", map: (u: number, z: number) => Point, sec: typeof secH): string | null => {
       if (sec) {
-        const s = vLayers ? layeredSection(vLayers, holes, slots, grooves, tAt, sec) : plateSection({ contour: ol!.pts, smooth: ol!.smooth, holes, slots, grooves, t: th, line: sec });
+        const s = vLayers ? layeredSection(vLayers, holes, slots, grooves, tAt, sec, cutShapes) : plateSection({ contour: ol!.pts, smooth: ol!.smooth, holes, slots, grooves, cutouts: cutShapes, t: th, line: sec });
         if (s.hit && s.material.length) {
           // 1. sichtbare Kanten hinter der Schnittebene, 2. Schnittfläche deckend darüber, 3. Schraffur
           for (const [u0, z0, u1, z1] of s.visible) prim.push({ t: "line", a: map(u0, z0), b: map(u1, z1), kind: "thick" });
@@ -308,7 +314,7 @@ function plateViews(prim: Primitive[], p: Project, area: Area): { scale: number;
           return `Schnitt ${sectionLetter(p, sec)}–${sectionLetter(p, sec)}`;
         }
       }
-      const ev = { contour: ol!.pts, smooth: ol!.smooth, holes, slots, grooves, t: th, axis, map };
+      const ev = { contour: ol!.pts, smooth: ol!.smooth, holes, slots, grooves, cutouts: cutShapes, t: th, axis, map };
       prim.push(...(vLayers ? steppedView(ev, vLayers, tAt) : edgeView(ev)));
       return null;
     };
@@ -344,7 +350,7 @@ function plateViews(prim: Primitive[], p: Project, area: Area): { scale: number;
     // Kleine 3D-Ansicht unten rechts über dem Schriftfeld
     const box = { ...isoBox, h: ISO_H - 5 };
     labelBoxes.push({ x0: isoBox.x, y0: isoBox.y, x1: isoBox.x + isoBox.w, y1: isoBox.y + isoBox.h });
-    prim.push(...isoView(ol!.pts, holes, th, box, ol!.smooth, slots, grooves.map((g) => rectPts(g.rect)), vLayers ?? undefined, tAt));
+    prim.push(...isoView(ol!.pts, holes, th, box, ol!.smooth, slots, grooves.map((g) => rectPts(g.rect)), vLayers ?? undefined, tAt, cutShapes));
     prim.push({ t: "text", p: { x: box.x + box.w / 2, y: area.y + area.h - 1 }, text: "3D-Ansicht (nur zur Veranschaulichung, nicht bemaßt)", size: 2, anchor: "middle", color: "#555555" });
   }
   // Bereits gezeichnete Maßzahlen und Maßlinien sind ebenfalls Hindernisse
@@ -378,6 +384,38 @@ function plateViews(prim: Primitive[], p: Project, area: Area): { scale: number;
       linearDim(prim, { x: partLeft, y: R.y }, { x: c.x - r, y: c.y }, { x: xDim, y: R.y }, { x: xDim, y: c.y }, off.y, "v", "", false, 0, est ? "≈" + fmtNum(off.y) : "");
     }
   };
+  // Außenform mit Bögen: Gesamtmaße (die Bögen selbst bekommen Radien)
+  if (outer && hasArcs(outer) && !circleOf(outer) && !outer.ellipse) {
+    const b = exactBounds(outer), est = outer.edgeStatus.some((s) => s !== "confirmed");
+    const lo = T({ x: b.minX, y: b.minY }), hi = T({ x: b.maxX, y: b.maxY });
+    const text = (v: number) => (est ? `(≈${fmtNum(v)})` : `(${fmtNum(v)})`);
+    // Läuft schon eine gerade Kante über die ganze Breite bzw. Höhe, steht das Maß bereits dort
+    const spans = (k: "x" | "y", full: number) => outer.edgeStatus.some((_, i) => {
+      const p = outer.points[i], q = outer.points[(i + 1) % outer.points.length], o = k === "x" ? "y" : "x";
+      return !isArcEdge(outer, i) && Math.abs(p[o] - q[o]) < 1e-6 && Math.abs(Math.abs(p[k] - q[k]) - full) < 1e-6;
+    });
+    const W = b.maxX - b.minX, H = b.maxY - b.minY;
+    if (!spans("x", W)) { doneX.set("gesamt", 1); linearDim(prim, lo, { x: hi.x, y: lo.y }, { x: lo.x, y: lo.y + DIM_GAP + DIM_STEP }, { x: hi.x, y: lo.y + DIM_GAP + DIM_STEP }, W, "h", "", false, 0, text(W)); }
+    if (!spans("y", H)) { doneY.set("gesamt", 1); linearDim(prim, lo, { x: lo.x, y: hi.y }, { x: lo.x - DIM_GAP - DIM_STEP, y: lo.y }, { x: lo.x - DIM_GAP - DIM_STEP, y: hi.y }, H, "v", "", false, 0, text(H)); }
+    labelBoxes.push(...obstaclesOf(prim.slice(-20)));
+  }
+  // Ausschnitte (Durchbrüche): Umriss, Mittellinien, Maße, Lage
+  cutouts.forEach((_, i) => {
+    prim.push({ t: "polygon", pts: cutShapes[i].pts.map(T), kind: "thick" });
+    const b = bounds(cutShapes[i].pts.map(T))!;
+    labelBoxes.push({ x0: b.minX - 0.8, y0: b.minY - 0.8, x1: b.maxX + 0.8, y1: b.maxY + 0.8, edge: true });
+  });
+  for (const c of cutouts) {
+    const a = T(cutAnchor(c)), b = exactBounds(c);
+    if (circleOf(c) || c.ellipse) centerCross(prim, c, T, scale);
+    const at = circleOf(c) || c.ellipse ? roundTip(c, T) : T({ x: (b.minX + b.maxX) / 2, y: b.maxY });
+    const lines = shapeCalloutLines(c, fmtNum);
+    if (lines.length) holeCallout(prim, at, 0, lines, labelBoxes);
+    else dimensionContour(prim, c, T);
+    arcCallouts(prim, c, T, labelBoxes);
+    c.points.forEach((_, i) => { const g = cornerGeometry(c, i), text = cornerLabel(c, i, fmtNum); if (g && text) holeCallout(prim, T(g.mid), 0, [text], labelBoxes); });
+    positionDims(a, 0, { x: cutAnchor(c).x - ref.x, y: cutAnchor(c).y - ref.y }, c.positionStatus !== "confirmed");
+  }
   // Offene Nuten: Flanken (bei nicht durchgehender Nut; durchgehende sind Teil der Kontur), Beschriftung, Lage
   if (outer) {
     const before = prim.length;
@@ -448,6 +486,8 @@ function plateViews(prim: Primitive[], p: Project, area: Area): { scale: number;
   });
   // Fasen und Radien beschriften
   if (outer) {
+    if (circleOf(outer) || outer.ellipse) { centerCross(prim, outer, T, scale); holeCallout(prim, roundTip(outer, T), 0, shapeCalloutLines(outer, fmtNum), labelBoxes); }
+    arcCallouts(prim, outer, T, labelBoxes);
     outer.points.forEach((_, i) => {
       const g = cornerGeometry(outer, i);
       const text = cornerLabel(outer, i, fmtNum);
@@ -486,21 +526,25 @@ function shaftViews(prim: Primitive[], p: Project, area: Area): { scale: number;
   }
   const placed = placeSegments(sh);
   const L = shaftLength(sh)!, D = shaftMaxDiameter(sh)!;
-  const gap = VIEW_GAP, left = 10, right = 8, top = 12;
+  const grooves = placedGrooves(sh, placed), keyways = placedKeyways(sh, placed);
+  // Querschnitt je Passfedernut rechts neben der Seitenansicht (gleiche Nuten auf gleichem Ø nur einmal)
+  const sections = keyways.filter((k, i) => keyways.findIndex((q) => q.w === k.w && q.depth === k.depth && q.r === k.r) === i).slice(0, 3);
+  const secW = sections.reduce((a, k) => a + 2 * k.r, 0), secGap = sections.length * SEC_GAP;
+  const gap = VIEW_GAP, left = 10, right = 8 + (sections.length ? 8 : 0), top = 12 + (keyways.length ? DIM_GAP + 6 : 0);
   const dimBottom = DIM_GAP + DIM_STEP * (placed.length > 1 ? 2 : 1) + 6;
-  const availW = area.w - left - right - gap, availH = area.h - top - dimBottom;
-  const fitScale = Math.min(availW / (L + D), availH / D);
+  const availW = area.w - left - right - gap - secGap, availH = area.h - top - dimBottom;
+  const fitScale = Math.min(availW / (L + D + secW), availH / D);
   const autoScale = SCALES.find((q) => q.value <= fitScale)?.value ?? SCALES[SCALES.length - 1].value;
   const scale = p.sheet.scale ?? autoScale;
-  const groupW = (L + D) * scale + gap;
+  const groupW = (L + D + secW) * scale + gap;
   const gx0 = area.x + left + Math.max(0, (availW + gap - groupW) / 2);
   const cy = area.y + top + Math.max(0, (availH - D * scale) / 2) + (D * scale) / 2;
   const T = (q: Point): Point => ({ x: gx0 + q.x * scale, y: cy - q.y * scale });
 
   // Vorderansicht
-  const outlinePts = shaftOutline(placed).map(T);
+  const outlinePts = shaftOutline(placed, grooves).map(T);
   prim.push({ t: "polygon", pts: outlinePts, kind: "thick" });
-  for (const e of crossEdges(placed)) prim.push({ t: "line", a: T({ x: e.x, y: e.r }), b: T({ x: e.x, y: -e.r }), kind: "thick" });
+  for (const e of crossEdges(placed, grooves)) prim.push({ t: "line", a: T({ x: e.x, y: e.r }), b: T({ x: e.x, y: -e.r }), kind: "thick" });
   prim.push({ t: "line", a: { x: T({ x: 0, y: 0 }).x - 4, y: cy }, b: { x: T({ x: L, y: 0 }).x + 4, y: cy }, kind: "center" });
   prim.push({ t: "text", p: { x: gx0, y: cy - (D * scale) / 2 - 4 }, text: "Vorderansicht", size: LABEL_H, anchor: "start", color: "#555555" });
   // Durchmesser je Absatz (Maßlinie quer über den Absatz)
@@ -526,6 +570,22 @@ function shaftViews(prim: Primitive[], p: Project, area: Area): { scale: number;
           threadDims = true;
         }
       }
+    }
+  }
+  // Passfedernuten: Umriss, Länge und Abstand über der Welle, Schnittverlauf mit Kennbuchstabe
+  const yTop = cy - (D * scale) / 2 - DIM_GAP;
+  for (const k of keyways) {
+    prim.push({ t: "polygon", pts: slotOutline({ start: { x: k.x0 + k.w / 2, y: 0 }, end: { x: k.x1 - k.w / 2, y: 0 }, width: k.w } as Slot).map(T), kind: "thick" });
+    const s = placed[k.index], a = T({ x: k.x0, y: 0 }), b = T({ x: k.x1, y: 0 }), e = T({ x: s.x0, y: s.r });
+    linearDim(prim, { x: a.x, y: a.y - 1 }, { x: b.x, y: b.y - 1 }, { x: a.x, y: yTop }, { x: b.x, y: yTop }, k.x1 - k.x0, "h");
+    if (k.x0 - s.x0 > 1e-6) linearDim(prim, e, { x: a.x, y: a.y - 1 }, { x: e.x, y: yTop }, { x: a.x, y: yTop }, k.x0 - s.x0, "h");
+    threadDims = true;
+    const i = sections.findIndex((q) => q.w === k.w && q.depth === k.depth && q.r === k.r);
+    if (i < 0) continue;
+    const x = b.x - Math.min((k.w / 2) * scale + 1.5, (b.x - a.x) / 3), y0 = T({ x: 0, y: k.r }).y - 2, y1 = T({ x: 0, y: -k.r }).y + 2;
+    for (const [y, d] of [[y0, -1], [y1, 1]] as const) {
+      prim.push({ t: "line", a: { x, y }, b: { x, y: y + d * 3 }, kind: "thick" }, { t: "line", a: { x, y: y + d * 3 }, b: { x: x + 5, y: y + d * 3 }, kind: "thin" }, { t: "arrow", tip: { x: x + 5, y: y + d * 3 }, dir: { x: 1, y: 0 } });
+      prim.push({ t: "text", p: { x: x - 2.2, y: y + d * 3 + (d > 0 ? 1.5 : 1) }, text: keywayLetter(i), size: TEXT_H, anchor: "middle", bold: true });
     }
   }
   if (threadDims) {
@@ -585,12 +645,15 @@ function shaftViews(prim: Primitive[], p: Project, area: Area): { scale: number;
   });
   { // Platz der Seitenansicht freihalten (wird erst danach gezeichnet)
     const sx = gx0 + L * scale + gap, half = (D * scale) / 2 + 4;
-    taken.push({ x0: sx - 4, y0: cy - half - 6, x1: sx + D * scale + 4, y1: cy + half });
+    taken.push({ x0: sx - 4, y0: cy - half - 6, x1: sx + (D + secW) * scale + secGap + 4, y1: cy + half });
   }
   const K = 1 - Math.SQRT1_2;
   for (const s of placed) {
     if (s.cl > 0) holeCallout(prim, s.tl === "radius" ? T({ x: s.x0 + s.cl * K, y: s.r - s.cl * K }) : T({ x: s.x0 + s.cl / 2, y: s.r - s.cl / 2 }), 0, [s.tl === "radius" ? `R${fmtNum(s.cl)}` : `Fase ${fmtNum(s.cl)} × 45°`], taken);
     if (s.cr > 0) holeCallout(prim, s.tr === "radius" ? T({ x: s.x1 - s.cr * K, y: s.r - s.cr * K }) : T({ x: s.x1 - s.cr / 2, y: s.r - s.cr / 2 }), 0, [s.tr === "radius" ? `R${fmtNum(s.cr)}` : `Fase ${fmtNum(s.cr)} × 45°`], taken);
+  }
+  for (const g of grooves) {
+    holeCallout(prim, T({ x: (g.x0 + g.x1) / 2, y: -g.rg }), 0, [`Einstich ${fmtNum(g.x1 - g.x0)} × Ø${fmtNum(g.rg * 2)}`, `Abstand ${fmtNum(g.x0 - placed[g.index].x0)}`], taken);
   }
   for (const { b, tip } of boreEntries) {
     const lines = boreCalloutLines(b, fmtNum);
@@ -628,6 +691,31 @@ function shaftViews(prim: Primitive[], p: Project, area: Area): { scale: number;
   const e = (D * scale) / 2 + 3;
   prim.push({ t: "line", a: { x: C.x - e, y: C.y }, b: { x: C.x + e, y: C.y }, kind: "center" }, { t: "line", a: { x: C.x, y: C.y - e }, b: { x: C.x, y: C.y + e }, kind: "center" });
   prim.push({ t: "text", p: { x: C.x - (D * scale) / 2, y: cy - (D * scale) / 2 - 4 }, text: "Seitenansicht von links", size: LABEL_H, anchor: "start", color: "#555555" });
+  // Querschnitte durch die Passfedernuten (Blick nach rechts: die vorn liegende Nut steht rechts)
+  let sx = gx0 + (L + D) * scale + gap;
+  sections.forEach((k, i) => {
+    sx += SEC_GAP + k.r * scale;
+    const Q = (q: Point): Point => ({ x: sx + q.x * scale, y: cy - q.y * scale });
+    const hw = k.w / 2, w = Math.asin(hw / k.r), floor = k.r - k.depth, n = 72;
+    const ring = Array.from({ length: n + 1 }, (_, j) => { const a = w + ((2 * Math.PI - 2 * w) * j) / n; return Q({ x: k.r * Math.cos(a), y: k.r * Math.sin(a) }); });
+    ring.push(Q({ x: floor, y: -hw }), Q({ x: floor, y: hw }));
+    const rings = [ring];
+    prim.push({ t: "polygon", pts: ring, kind: "thick" });
+    // Innenbohrung, die bis hierher reicht
+    const xm = (k.x0 + k.x1) / 2;
+    const rb = Math.max(0, ...bores.filter((b) => b.through || (b.side === "left" ? xm < (b.depth as number) : L - xm < (b.depth as number))).map((b) => (b.diameter as number) / 2));
+    if (rb > 0 && rb < floor) { rings.push(arcPoints(Q({ x: 0, y: 0 }), rb * scale, 0, 360).slice(0, -1)); prim.push({ t: "circle", c: Q({ x: 0, y: 0 }), r: rb * scale, kind: "thick" }); }
+    hatch(prim, rings, Math.max(1, Math.min(2.5, (k.r * scale) / 6)));
+    const m = Q({ x: 0, y: 0 }), ea = k.r * scale + 3;
+    prim.push({ t: "line", a: { x: m.x - ea, y: m.y }, b: { x: m.x + ea, y: m.y }, kind: "center" }, { t: "line", a: { x: m.x, y: m.y - ea }, b: { x: m.x, y: m.y + ea }, kind: "center" });
+    // Nutbreite rechts, Restmaß d − t unten
+    const b1 = Q({ x: k.r * Math.cos(w), y: -hw }), b2 = Q({ x: k.r * Math.cos(w), y: hw }), xd = Q({ x: k.r, y: 0 }).x + DIM_GAP;
+    linearDim(prim, b1, b2, { x: xd, y: b1.y }, { x: xd, y: b2.y }, k.w, "v");
+    const l = Q({ x: -k.r, y: 0 }), f = Q({ x: floor, y: -hw }), yd = Q({ x: 0, y: -k.r }).y + DIM_GAP;
+    linearDim(prim, l, f, { x: l.x, y: yd }, { x: f.x, y: yd }, k.r + floor, "h");
+    prim.push({ t: "text", p: { x: m.x, y: cy - k.r * scale - 6 }, text: `${keywayLetter(i)}–${keywayLetter(i)}`, size: TEXT_H, anchor: "middle", bold: true });
+    sx += k.r * scale;
+  });
   return { scale, scaleFits: scale <= fitScale + 1e-9 };
 }
 
@@ -668,7 +756,7 @@ function refLinesTop(prim: Primitive[], p: Project, T: (q: Point) => Point, bb: 
  * Schnitt durch eine Platte mit Stufen: je Stufe geschnitten und die Flächen vereint.
  * Bohrungen zählen in jeder Stufe nur mit dem Stück, das dort liegt (von ihrer Oberseite aus).
  */
-function layeredSection(layers: ViewLayer[], holes: Hole[], slots: Slot[], grooves: { rect: Rect; depth: number | null }[], tAt: (q: Point) => number, line: Parameters<typeof plateSection>[0]["line"]): ReturnType<typeof plateSection> {
+function layeredSection(layers: ViewLayer[], holes: Hole[], slots: Slot[], grooves: { rect: Rect; depth: number | null }[], tAt: (q: Point) => number, line: Parameters<typeof plateSection>[0]["line"], cutouts: Cutout[] = []): ReturnType<typeof plateSection> {
   const mats: [number, number][][][] = [];
   const out: ReturnType<typeof plateSection> = { material: [], thin: [], axes: [], visible: [], uMin: Infinity, uMax: -Infinity, hit: false };
   layers.forEach((L, i) => {
@@ -691,7 +779,7 @@ function layeredSection(layers: ViewLayer[], holes: Hole[], slots: Slot[], groov
         counterbore: Math.abs(T - L.z1) < 1e-9 ? h.counterbore : null, thread: thr });
     }
     for (const pc of L.pieces) {
-      const s = plateSection({ contour: pc.pts, smooth: pc.smooth, holes: bandHoles, slots: i === 0 ? slots : [], grooves: i === 0 ? grooves : [], t: bh, line });
+      const s = plateSection({ contour: pc.pts, smooth: pc.smooth, holes: bandHoles, slots: i === 0 ? slots : [], grooves: i === 0 ? grooves : [], cutouts, t: bh, line });
       if (!s.hit) continue;
       out.hit = true;
       out.uMin = Math.min(out.uMin, s.uMin); out.uMax = Math.max(out.uMax, s.uMax);
@@ -894,6 +982,53 @@ function discViews(prim: Primitive[], p: Project, area: Area): { scale: number; 
   return { scale, scaleFits: scale <= fitScale + 1e-9 };
 }
 
+/* ---------- Kreise, Ellipsen, Bögen und Ausschnitte ---------- */
+/** Punkt, dessen Lage bemaßt wird: Mitte bei Kreis/Ellipse, sonst linke untere Ecke. */
+function cutAnchor(c: Contour): Point {
+  const k = circleOf(c);
+  if (k) return k.c;
+  if (c.ellipse) return c.ellipse.center;
+  const b = exactBounds(c);
+  return { x: b.minX, y: b.minY };
+}
+/** Punkt schräg oben rechts auf dem Umriss (Ansatz der Hinweislinie) */
+function roundTip(c: Contour, T: (q: Point) => Point): Point {
+  const m = cutAnchor(c), pts = flatPoints(c);
+  const best = pts.reduce((q, r) => { const s = (v: Point) => { const l = Math.hypot(v.x - m.x, v.y - m.y) || 1; return (v.x - m.x + v.y - m.y) / l; }; return s(r) > s(q) ? r : q; });
+  return T(best);
+}
+function centerCross(prim: Primitive[], c: Contour, T: (q: Point) => Point, scale: number): void {
+  const m = cutAnchor(c), M = T(m), k = circleOf(c), e = c.ellipse;
+  const arm = (len: number, deg: number) => {
+    const l = (len / 2) * scale + 3, w = (deg * Math.PI) / 180, d = { x: Math.cos(w) * l, y: -Math.sin(w) * l };
+    prim.push({ t: "line", a: { x: M.x - d.x, y: M.y - d.y }, b: { x: M.x + d.x, y: M.y + d.y }, kind: "center" });
+  };
+  if (k) { arm(2 * k.r, 0); arm(2 * k.r, 90); }
+  else if (e) { arm(e.w, e.rot); arm(e.h, e.rot + 90); }
+}
+/** Maße einer Form als Hinweistext (Kreis, Ellipse, Rechteck); leer = Kanten einzeln bemaßen. */
+export function shapeCalloutLines(c: Contour, f: (mm: number) => string): string[] {
+  const est = c.edgeStatus.every((s) => s === "confirmed") ? "" : "≈";
+  const k = circleOf(c);
+  if (k) return [`${est}Ø${f(2 * k.r)}`];
+  if (c.ellipse) return [`Ellipse ${est}${f(c.ellipse.w)} × ${f(c.ellipse.h)}`, ...(Math.abs(c.ellipse.rot % 180) > 1e-6 ? [`um ${f(c.ellipse.rot)}° gedreht`] : [])].reverse();
+  if (isRect(c)) { const b = exactBounds(c); return [`${est}${f(b.maxX - b.minX)} × ${f(b.maxY - b.minY)}`]; }
+  return [];
+}
+/** Radien der Bögen; gleiche Radien nur einmal mit Anzahl („2× R20“). */
+function arcCallouts(prim: Primitive[], c: Contour, T: (q: Point) => Point, taken: Box[]): void {
+  if (circleOf(c) || c.ellipse) return;
+  const groups = new Map<string, { mid: Point; n: number }>();
+  const runs = arcRuns(c);
+  if (runs.length > 12) return; // viele kleine Bögen (z. B. versetzte Ellipse): Form nicht mit Radien überladen
+  for (const r of runs) {
+    const est = r.edges.every((i) => c.edgeStatus[i] === "confirmed") ? "" : "≈";
+    const key = `${est}R${fmtNum(r.geo.r)}`, g = groups.get(key);
+    if (g) g.n++; else groups.set(key, { mid: r.mid, n: 1 });
+  }
+  for (const [text, g] of groups) holeCallout(prim, T(g.mid), 0, [g.n > 1 ? `${g.n}× ${text}` : text], taken);
+}
+
 /**
  * Bemaßt die bestätigten Kanten der Außenkontur. Bei vollständig bestätigten
  * waagrechten (bzw. senkrechten) Kanten wird je Richtung eine Kante weggelassen,
@@ -913,9 +1048,9 @@ function dimensionContour(prim: Primitive[], c: NonNullable<ReturnType<typeof ou
   if (allConfirmed(horiz)) skip.add(horiz.reduce((best, i) => (edgeEnds(c, i)[0].y > edgeEnds(c, best)[0].y ? i : best))); // oberste weglassen
   if (allConfirmed(vert)) skip.add(vert.reduce((best, i) => (edgeEnds(c, i)[0].x < edgeEnds(c, best)[0].x ? i : best))); // linkeste weglassen
 
-  const ccw = signedArea(c.points) > 0;
+  const ccw = signedArea(flatPoints(c)) > 0;
   for (let i = 0; i < n; i++) {
-    if (skip.has(i)) continue;
+    if (skip.has(i) || isArcEdge(c, i)) continue;
     const est = c.edgeStatus[i] !== "confirmed";
     const [a, b] = edgeEnds(c, i);
     const A = T(a), B = T(b);

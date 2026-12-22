@@ -3,6 +3,8 @@
  * (Breite/Höhe bzw. Ø und Abstände vom Nullpunkt) und Ändern per Doppelklick.
  * Eigene Umsetzung für den 2D-Bereich – unabhängig vom 3D-CAD.
  */
+import { circleOf, exactBounds, flatPoints, hasArcs, setCircle, setEllipse } from "./arcs";
+import { translateItem } from "./tools";
 import type { Editor } from "./editor";
 import type { Contour, Hole } from "./model";
 import { boxDims, refEdge, type DimField, type DimItem, type Geo, type UV } from "./cad/sketchDims";
@@ -16,7 +18,7 @@ export const dims2dHooks: { toast: (m: string) => void; unit: () => Unit } = { t
 
 /** Achsparalleles Rechteck (4 Punkte)? */
 export function isRect(c: Contour): boolean {
-  if (!c.closed || c.points.length !== 4) return false;
+  if (!c.closed || c.points.length !== 4 || hasArcs(c)) return false;
   const p = c.points;
   for (let i = 0; i < 4; i++) {
     const a = p[i], b = p[(i + 1) % 4];
@@ -30,9 +32,10 @@ function geo2d(it: Contour | Hole): Geo {
     const r = it.diameter / 2;
     return { kind: "circle", x0: it.center.x - r, x1: it.center.x + r, y0: it.center.y - r, y1: it.center.y + r, cx: it.center.x, cy: it.center.y, d: it.diameter, pts: [], closed: true };
   }
-  const xs = it.points.map((p) => p.x), ys = it.points.map((p) => p.y);
-  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-  return { kind: "rect", x0, x1, y0, y1, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, d: 0, pts: it.points.map((p) => ({ u: p.x, v: p.y })), closed: it.closed };
+  const { minX: x0, maxX: x1, minY: y0, maxY: y1 } = exactBounds(it);
+  const k = circleOf(it);
+  if (k) return { kind: "circle", x0, x1, y0, y1, cx: k.c.x, cy: k.c.y, d: 2 * k.r, pts: [], closed: true };
+  return { kind: "rect", x0, x1, y0, y1, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, d: 0, pts: flatPoints(it).map((p) => ({ u: p.x, v: p.y })), closed: it.closed };
 }
 
 /** Maße des allein ausgewählten Elements (geschlossene Kontur oder Bohrung) einer Platte. */
@@ -45,6 +48,7 @@ export function selectedDims(editor: Editor, gap: number): DimItem[] {
   // Text in der eingestellten Einheit; noch nicht bestätigte Größen mit „≈“ wie bei den Kantenmaßen
   const est = (field: DimField): boolean => {
     if (it.kind === "hole") return field === "d" && it.diameterStatus !== "confirmed";
+    if (field === "d" || ((field === "w" || field === "h") && hasArcs(it))) return it.edgeStatus.some((s) => s !== "confirmed");
     if (field !== "w" && field !== "h") return false;
     const n = it.points.length;
     return it.points.some((a, i) => {
@@ -53,7 +57,9 @@ export function selectedDims(editor: Editor, gap: number): DimItem[] {
       return along && it.edgeStatus[i] !== "confirmed";
     });
   };
-  return boxDims(it.id, geo2d(it), gap).map((d) => {
+  // gedrehte Ellipse: Breite und Höhe des umschließenden Rechtecks wären irreführend (die Achsmaße stehen an der Form)
+  const turned = it.kind === "contour" && !!it.ellipse && Math.abs(it.ellipse.rot % 180) > 1e-9;
+  return boxDims(it.id, geo2d(it), gap).filter((d) => !(turned && (d.edit?.field === "w" || d.edit?.field === "h"))).map((d) => {
     const f = d.edit?.field;
     const core = (f === "d" ? "Ø " : "") + fmt(d.value);
     return { ...d, text: (f && est(f) ? "≈ " : "") + core };
@@ -76,16 +82,28 @@ export function apply2d(editor: Editor, id: string, field: DimField, value: numb
     editor.commit(`${label} = ${value}`, () => {
       const t = editor.findItem(id);
       if (t?.kind === "hole") t.center = { x: roundTo(t.center.x + dx), y: roundTo(t.center.y + dy) };
-      else if (t?.kind === "contour") t.points = t.points.map((p) => ({ x: roundTo(p.x + dx), y: roundTo(p.y + dy) }));
+      else if (t?.kind === "contour") translateItem(t, dx, dy);
     });
     return null;
   }
   if (!(value > 0)) return "Das Maß muss größer als 0 sein.";
   if (field === "d") {
-    editor.commit(`Durchmesser = ${value}`, () => { const t = editor.findItem(id); if (t?.kind === "hole") { t.diameter = roundTo(value); t.diameterStatus = "confirmed"; } });
+    editor.commit(`Durchmesser = ${value}`, () => { const t = editor.findItem(id); 
+      const k = t?.kind === "contour" ? circleOf(t) : null;
+      if (t?.kind === "hole") { t.diameter = roundTo(value); t.diameterStatus = "confirmed"; }
+      else if (t?.kind === "contour" && k) { setCircle(t, k.c, value / 2); t.edgeStatus = t.points.map(() => "confirmed"); }
+    });
     return null;
   }
   if (it.kind !== "contour") return "Maß gibt es hier nicht.";
+  if (it.ellipse) {
+    const e = it.ellipse;
+    const turned = Math.abs(e.rot % 180) > 1e-9;
+    if (turned) return "Die Ellipse ist gedreht. Breite, Höhe und Winkel stehen im Fenster „Maße“.";
+    editor.commit(`${label} = ${value}`, () => { const t = editor.findItem(id); if (t?.kind === "contour") setEllipse(t, field === "w" ? { ...e, w: value } : { ...e, h: value }); });
+    return null;
+  }
+  if (hasArcs(it)) return "Diese Form hat Bögen und lässt sich nicht einfach strecken. Radius und Längen stehen im Fenster „Maße“.";
   const axis = field === "w" ? "x" : "y";
   const lo = axis === "x" ? g.x0 : g.y0, hi = axis === "x" ? g.x1 : g.y1;
   if (!(hi - lo > 0)) return "Die Kontur hat in dieser Richtung keine Ausdehnung.";

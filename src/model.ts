@@ -62,7 +62,21 @@ export interface Contour extends SuggestionInfo {
    * Fehlt/null = Dicke der Platte. Wird nur vom Nutzer eingetragen.
    */
   thickness?: number | null;
+  /**
+   * Bögen: je Kante tan(Öffnungswinkel / 4), positiv = gegen den Uhrzeigersinn vom Kantenanfang zum Kantenende.
+   * 0 bzw. fehlend = gerade Kante. Bei Bogenkanten bezieht sich `edgeStatus` auf den Radius.
+   */
+  bulges?: number[];
+  /** Kontur ist eine Ellipse (aus Bögen angenähert); Maße als ganze Achslängen, `rot` in Grad. */
+  ellipse?: EllipseSpec;
+  /** Hilfsgeometrie: nur zum Konstruieren, erscheint nicht auf der Zeichnung und nicht im 3D-Teil. */
+  construction?: boolean;
+  /** Lage (Kreis, Ellipse, Ausschnitt) vom Nutzer eingetragen? Fehlt = nur gezeichnet. */
+  positionStatus?: ValueStatus;
 }
+
+/** Ellipse: Mitte, ganze Achslängen (Breite/Höhe vor dem Drehen) und Drehung in Grad. */
+export interface EllipseSpec { center: Point; w: number; h: number; rot: number }
 
 /**
  * Fase (gleichschenklig, Schenkellänge `size`) oder Radius (`size` = Radius) an einer Ecke.
@@ -333,6 +347,34 @@ export interface Shaft {
   segments: ShaftSegment[];
   /** höchstens eine Innenbohrung je Ende */
   bores?: ShaftBore[];
+  /** Passfedernuten (Form A, runde Enden) */
+  keyways?: ShaftKeyway[];
+  /** Einstiche (umlaufende Nuten, z. B. für Sicherungsringe) */
+  grooves?: ShaftGroove[];
+}
+
+/** Passfedernut auf einem Absatz. Werte nur vom Nutzer; null = fehlt. */
+export interface ShaftKeyway {
+  id: string;
+  /** Absatz (Kennung), auf dem die Nut liegt */
+  seg: string;
+  /** Abstand vom linken Ende des Absatzes bis zum Nutanfang */
+  from: number | null;
+  /** Gesamtlänge einschließlich der runden Enden */
+  length: number | null;
+  width: number | null;
+  /** Nuttiefe t1 ab Wellenoberfläche */
+  depth: number | null;
+}
+
+/** Einstich: umlaufende Nut mit Breite und Durchmesser am Nutgrund. Werte nur vom Nutzer; null = fehlt. */
+export interface ShaftGroove {
+  id: string;
+  seg: string;
+  from: number | null;
+  width: number | null;
+  /** Durchmesser am Nutgrund */
+  diameter: number | null;
 }
 
 export function makeShaftSegment(): ShaftSegment {

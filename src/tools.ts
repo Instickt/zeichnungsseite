@@ -2,9 +2,11 @@
  * Zeichenwerkzeuge. Jedes Werkzeug bekommt Zeiger-Ereignisse in mm-Koordinaten
  * und ändert das Projekt ausschließlich über den Editor (damit Rückgängig funktioniert).
  */
+import { circleOf, exactBounds, flatPoints, setCircle, setEllipse } from "./arcs";
 import type { DrawingCanvas, ToolHandler } from "./canvas";
 import { svgEl } from "./canvas";
-import type { Editor } from "./editor";
+import type { Editor, Item } from "./editor";
+import type { ToolPop } from "./toolPop";
 import { dist, distToPolyline, distToSegment, roundTo, snapToGrid } from "./geometry";
 import { DEFAULT_HOLE_TEMPLATE, makeContour, makeHole, makeNotch, makeSlot, newId, type NotchSide, type Contour, type Hole, type HoleDepthType, type HoleTemplate, type Slot, makePlateStep, makeRefLine, type RefLineType, edgeCount, edgeEnds } from "./model";
 import { hitSlot, slotOutline } from "./slot";
@@ -14,7 +16,7 @@ import { liveDims, segmentDims } from "./cad/sketchDims";
 import { outerContour } from "./measure";
 import type { Point } from "./viewport";
 
-export type ToolId = "select" | "edges" | "polygon" | "sketch" | "contour" | "rect" | "hole" | "slot" | "langloch" | "notch" | "step" | "center" | "symmetry" | "section";
+export type ToolId = "line" | "polyline" | "arc" | "circle" | "ellipse" | "trim" | "extend" | "split" | "join" | "offset" | "move" | "copy" | "rotate" | "mirror" | "rowpattern" | "ringpattern" | "select" | "edges" | "polygon" | "sketch" | "contour" | "rect" | "hole" | "slot" | "langloch" | "notch" | "step" | "center" | "symmetry" | "section";
 
 export interface SnapResult {
   point: Point;
@@ -26,6 +28,18 @@ export class ToolContext {
   snapEnabled = true;
   /** Bohrungsart für neu gezeichnete Bohrungen (Auswahl in der Seitenleiste) */
   holeTemplate: HoleTemplate = { ...DEFAULT_HOLE_TEMPLATE };
+  /** Neue Linien und Formen als Hilfsgeometrie zeichnen (Schalter „Hilfslinie“) */
+  construction = false;
+  /** Vorschau: Elemente, die noch nicht im Projekt liegen (Verschieben, Drehen, Muster …) */
+  ghost: Item[] = [];
+  /** kleines Eingabefenster der Werkzeuge; setzt die Seite */
+  pop!: ToolPop;
+  /** Fenster „Maße“ für ein Element öffnen; setzt die Seite */
+  openDims: (id: string) => void = () => {};
+  /** Länge in der eingestellten Einheit; setzt die Seite */
+  fmt: (mm: number) => string = (mm) => String(mm);
+  /** Meldung für den Nutzer; setzt die Seite */
+  toast: (text: string, kind?: "info" | "error") => void = () => {};
   /** Art für neu gezeichnete Nuten */
   slotDepthType: HoleDepthType = "through";
   constructor(
@@ -92,7 +106,7 @@ export class SelectTool implements ToolHandler {
     // 1. Eckpunkt der allein ausgewählten Kontur?
     const sel = editor.findItem(editor.selection);
     if (!add && sel && sel.kind === "contour" && editor.selected.length === 1) {
-      const idx = sel.points.findIndex((p) => dist(p, world) <= r);
+      const idx = handleIndices(sel).find((i) => dist(sel.points[i], world) <= r) ?? -1;
       if (idx >= 0) {
         if (sel.locked) { this.ctx.setHint(LOCKED_HINT); return; }
         editor.beginLive();
@@ -146,6 +160,7 @@ export class SelectTool implements ToolHandler {
     if (d.type === "vertex") {
       const item = editor.findItem(d.id);
       if (!item || item.kind !== "contour") return;
+      if (resizeRound(item, d.index, this.ctx.snap(world, (q) => item.points.includes(q)).point)) { d.moved = true; editor.notify(); return; }
       const original = item.points[d.index];
       const p = this.ctx.snap(world, (q) => q === original).point;
       if (p.x === original.x && p.y === original.y) return;
@@ -214,7 +229,8 @@ export const LOCKED_HINT = "Fixiert: Die Auswahl enthält fixierte Elemente und 
 
 /** Punkte, die die Lage eines Elements beschreiben (für Auswahlrahmen und „Inhalt“). */
 export function itemPoints(editor: Editor, it: NonNullable<ReturnType<Editor["findItem"]>>): Point[] {
-  if (it.kind === "contour" || it.kind === "stroke") return it.points;
+  if (it.kind === "contour") return flatPoints(it, 10);
+  if (it.kind === "stroke") return it.points;
   if (it.kind === "refline") return [it.a, it.b];
   if (it.kind === "hole") {
     const r = it.diameter / 2;
@@ -250,7 +266,7 @@ export function boxSelect(editor: Editor, from: Point, to: Point): string[] {
 export function contourWithContent(editor: Editor, contourId: string): string[] {
   const c = editor.findItem(contourId);
   if (!c || c.kind !== "contour" || !c.closed) return [];
-  const poly = c.points;
+  const poly = flatPoints(c);
   const inPoly = (q: Point) => {
     let inside = false;
     for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -269,10 +285,35 @@ export function contourWithContent(editor: Editor, contourId: string): string[] 
   return out;
 }
 
-function translateItem(item: ReturnType<Editor["findItem"]>, dx: number, dy: number): void {
+/** Griffe einer Kontur: Kreis und Ellipse zeigen nur die vier Achspunkte. */
+export function handleIndices(c: Contour): number[] {
+  if (c.ellipse) { const q = c.points.length / 4; return [0, q, 2 * q, 3 * q]; }
+  return c.points.map((_, i) => i);
+}
+
+/** Kreis/Ellipse am Griff größer oder kleiner ziehen (Mitte bleibt). false = andere Kontur. */
+function resizeRound(c: Contour, index: number, p: Point): boolean {
+  if (c.ellipse) {
+    const e = c.ellipse, w = (e.rot * Math.PI) / 180, dx = p.x - e.center.x, dy = p.y - e.center.y;
+    const alongW = index % (c.points.length / 2) === 0;
+    const size = roundTo(2 * Math.abs(alongW ? dx * Math.cos(w) + dy * Math.sin(w) : -dx * Math.sin(w) + dy * Math.cos(w)));
+    if (size > 0) { setEllipse(c, alongW ? { ...e, w: size } : { ...e, h: size }); c.edgeStatus = c.points.map(() => "estimated"); }
+    return true;
+  }
+  const k = circleOf(c);
+  if (!k) return false;
+  const r = roundTo(dist(p, k.c));
+  if (r > 0) { setCircle(c, k.c, r); c.edgeStatus = c.points.map(() => "estimated"); }
+  return true;
+}
+
+export function translateItem(item: ReturnType<Editor["findItem"]>, dx: number, dy: number): void {
   if (!item) return;
   const mv = (p: Point) => ({ x: roundTo(p.x + dx), y: roundTo(p.y + dy) });
-  if (item.kind === "contour" || item.kind === "stroke") item.points = item.points.map(mv);
+  if (item.kind === "contour" || item.kind === "stroke") {
+    item.points = item.points.map(mv);
+    if (item.kind === "contour") { if (item.ellipse) item.ellipse.center = mv(item.ellipse.center); delete item.positionStatus; }
+  }
   else if (item.kind === "refline") {
     // Schnittverlauf bleibt waagrecht/senkrecht: nur quer zur Linie verschieben
     const horiz = Math.abs(item.b.y - item.a.y) < 1e-9, vert = Math.abs(item.b.x - item.a.x) < 1e-9;
@@ -312,7 +353,7 @@ export function hitTest(ctx: ToolContext, p: Point, r: number): string | null {
       if (!oc) continue;
       const q = s.kind === "step" ? stepRect(partBox(oc), s) : notchRect(partBox(oc), s);
       if (p.x >= q.x0 - r && p.x <= q.x1 + r && p.y >= q.y0 - r && p.y <= q.y1 + r) return s.id;
-    } else if (distToPolyline(p, s.points, s.closed) <= r) return s.id;
+    } else if (distToPolyline(p, flatPoints(s), s.closed) <= r) return s.id;
   }
   for (let i = sketch.length - 1; i >= 0; i--) {
     if (distToPolyline(p, sketch[i].points, false) <= r) return sketch[i].id;
@@ -429,6 +470,7 @@ export class ContourTool implements ToolHandler {
     this.points = [];
     const c = makeContour(pts, true);
     for (const i of this.typed) if (i < c.edgeStatus.length) c.edgeStatus[i] = "confirmed";
+    if (this.ctx.construction) c.construction = true;
     this.typed.clear();
     this.ctx.editor.commit("Kontur zeichnen", (p) => p.shapes.push(c));
     this.ctx.editor.select(c.id); this.ctx.afterCreate();
@@ -504,6 +546,7 @@ export class RectTool implements ToolHandler {
     const minX = Math.min(a.x, b.x), maxX = Math.max(a.x, b.x);
     const minY = Math.min(a.y, b.y), maxY = Math.max(a.y, b.y);
     const c: Contour = makeContour([{ x: minX, y: minY }, { x: maxX, y: minY }, { x: maxX, y: maxY }, { x: minX, y: maxY }], true);
+    if (this.ctx.construction) c.construction = true;
     this.ctx.editor.commit("Rechteck zeichnen", (p) => p.shapes.push(c));
     this.ctx.editor.select(c.id); this.ctx.afterCreate();
   }
@@ -732,14 +775,14 @@ export class NotchTool implements ToolHandler {
   }
 }
 
-function drawSnapMarker(g: SVGGElement, ctx: ToolContext, s: SnapResult | null): void {
+export function drawSnapMarker(g: SVGGElement, ctx: ToolContext, s: SnapResult | null): void {
   if (!s || s.kind === "none") return;
   const p = ctx.canvas.viewport.toScreen(s.point);
   if (s.kind === "vertex") g.append(svgEl("rect", { x: p.x - 6, y: p.y - 6, width: 12, height: 12, class: "snap-vertex" }));
   else g.append(svgEl("path", { d: `M${p.x - 5} ${p.y}H${p.x + 5}M${p.x} ${p.y - 5}V${p.y + 5}`, class: "snap-grid" }));
 }
 
-export type AnyTool = (SelectTool | SketchTool | ContourTool | RectTool | HoleTool | SlotTool | NotchTool | RefLineTool | EdgeCornerTool | PolygonTool) & { activate(): void; drawOverlay(g: SVGGElement): void };
+export interface AnyTool extends ToolHandler { activate(): void; drawOverlay(g: SVGGElement): void }
 
 /* ------------------------------------------------------------------ */
 /* Mittellinie, Symmetrielinie, Schnittverlauf                          */
@@ -792,7 +835,7 @@ export class RefLineTool implements ToolHandler {
     if (this.type === "section") {
       const oc = outerContour(this.ctx.editor.project);
       if (oc) {
-        const xs = oc.points.map((q) => q.x), ys = oc.points.map((q) => q.y);
+        const eb = exactBounds(oc), xs = [eb.minX, eb.maxX], ys = [eb.minY, eb.maxY];
         const m = 5;
         if (Math.abs(a.y - b.y) < 1e-9) { a = { x: Math.min(...xs) - m, y: a.y }; b = { x: Math.max(...xs) + m, y: a.y }; }
         else { a = { x: a.x, y: Math.min(...ys) - m }; b = { x: a.x, y: Math.max(...ys) + m }; }
@@ -946,6 +989,7 @@ export class PolygonTool implements ToolHandler {
     const c = makeContour(pts, true);
     // eingetippte Schlüsselweite = exakter Wert; aufgezogen = gezeichneter Wert (≈)
     if (typed) c.edgeStatus = c.edgeStatus.map(() => "confirmed");
+    if (this.ctx.construction) c.construction = true;
     this.ctx.editor.commit(`Vieleck (${this.n} Ecken) zeichnen`, (p) => p.shapes.push(c));
     this.center = null; this.cur = null;
     this.ctx.editor.select(c.id); this.ctx.afterCreate();

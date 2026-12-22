@@ -171,6 +171,15 @@ export function parseProject(text: string): Project {
       const contour: Contour = { id: id(s.id, where), kind: "contour", origin, points, closed, edgeStatus: Array.from({ length: n }, (_, k) => status(es[k])), ...extra };
       if (corners.some((c) => c !== null)) contour.corners = corners;
       if (closed && isNum(s.thickness) && s.thickness > 0) contour.thickness = s.thickness;
+      if (Array.isArray(s.bulges)) {
+        const raws = s.bulges;
+        const bulges = Array.from({ length: n }, (_, k) => (isNum(raws[k]) && Math.abs(raws[k]) < 1e4 ? raws[k] : 0));
+        if (bulges.some((b) => b !== 0)) contour.bulges = bulges;
+      }
+      const el = s.ellipse;
+      if (closed && contour.bulges && isObj(el) && isNum(el.w) && isNum(el.h) && el.w > 0 && el.h > 0) contour.ellipse = { center: point(el.center, where), w: el.w, h: el.h, rot: isNum(el.rot) ? el.rot : 0 };
+      if (s.construction === true) contour.construction = true;
+      if (s.positionStatus === "confirmed") contour.positionStatus = "confirmed";
       return contour;
     }
     if (s.kind === "hole") {
@@ -252,6 +261,15 @@ export function parseProject(text: string): Project {
       };
     }).filter((b, k, arr) => arr.findIndex((x) => x.side === b.side) === k),
   };
+  // Passfedernuten und Einstiche: nur auf vorhandenen Absätzen
+  const segIds = new Set(p.shaft.segments.map((s) => s.id));
+  const zeroOrPos = (v: unknown) => (isNum(v) && v >= 0 ? v : null);
+  const onSegs = (list: unknown) => (Array.isArray(list) ? list : []).filter(isObj).slice(0, 50).filter((k) => typeof k.seg === "string" && segIds.has(k.seg));
+  const rawShaft = isObj(raw.shaft) ? raw.shaft : {};
+  const keyways = onSegs(rawShaft.keyways).map((k, i) => ({ id: id(k.id, `Passfedernut ${i + 1}`), seg: k.seg as string, from: zeroOrPos(k.from), length: posOrNull(k.length), width: posOrNull(k.width), depth: posOrNull(k.depth) }));
+  const grooves = onSegs(rawShaft.grooves).map((k, i) => ({ id: id(k.id, `Einstich ${i + 1}`), seg: k.seg as string, from: zeroOrPos(k.from), width: posOrNull(k.width), diameter: posOrNull(k.diameter) }));
+  if (keyways.length) p.shaft.keyways = keyways;
+  if (grooves.length) p.shaft.grooves = grooves;
   const sheet = isObj(raw.sheet) ? raw.sheet : {};
   p.sheet = {
     format: sheet.format === "A3" ? "A3" : "A4",

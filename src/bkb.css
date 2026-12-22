@@ -442,7 +442,7 @@ body.bkb .w3-fp-list button { text-align: left; }
 
 /* 2D-Zeichnung und 3D-CAD sind getrennte Bereiche: jeweils nur die eigenen Reiter */
 body.bkb:not(.mode-3d) #tab-3d { display: none; }
-body.bkb.mode-3d #tab-start, body.bkb.mode-3d #tab-arrange, body.bkb.mode-3d #tab-view { display: none; }
+body.bkb.mode-3d #tab-start, body.bkb.mode-3d #tab-arrange, body.bkb.mode-3d #tab-modify, body.bkb.mode-3d #tab-view { display: none; }
 body.bkb .w3-skgrid { stroke: rgba(160, 175, 195, 0.25); fill: none; }
 
 /* Messen im 3D-CAD */
@@ -988,3 +988,27 @@ html.m .live-link-row input { flex: 1 1 100%; }
 .live-link-row button { flex: none; width: auto; white-space: nowrap; padding-inline: 0.8rem; }
 html.m .live-link-row button { flex: 1 1 auto; }
 body.bkb .bkb-bar button.rb[hidden] { display: none; }
+
+/* ---------- 2D „Zeichnen & Ändern“: Vorschau, Hilfslinien, Eingabefenster ---------- */
+body.bkb .canvas-host .shape.construction { stroke: #7fa8d6; stroke-width: 1.4; stroke-dasharray: 9 4 2 4; }
+body.bkb .canvas-host .shape.construction.selected { stroke: #5aa6ff; stroke-width: 2.4; }
+.canvas-host .ghost { fill: rgba(255, 159, 28, 0.07); stroke: #ffb03b; stroke-width: 2; stroke-dasharray: 6 4; pointer-events: none; }
+.canvas-host polyline.ghost { fill: none; }
+.canvas-host .ghost-remove { fill: none; stroke: #ff5a4d; stroke-width: 5; stroke-linecap: round; opacity: 0.85; pointer-events: none; }
+.canvas-host .ghost-point { fill: #ff9f1c; stroke: #1b1e23; pointer-events: none; }
+.canvas-host .pivot { fill: none; stroke: #ff9f1c; stroke-width: 1.8; pointer-events: none; }
+.canvas-host .mirror-axis { fill: none; stroke: #ff9f1c; stroke-width: 1.8; stroke-dasharray: 14 4 3 4; pointer-events: none; }
+.canvas-host .snap-label { font: 600 11px system-ui, sans-serif; fill: #ffb066; paint-order: stroke; stroke: var(--canvas, #1f2328); stroke-width: 3px; pointer-events: none; }
+body.bkb .toolpop { width: 300px; }
+body.bkb .toolpop #tp-status:empty, body.bkb .toolpop .field-error:empty { display: none; }
+body.bkb .toolpop .tp-wide { grid-column: 1 / -1; }
+body.bkb .toolpop .tp-long { max-height: 15rem; overflow-y: auto; padding-right: 0.2rem; }
+body.bkb .toolpop select { min-height: 2.2rem; background: #14171b; color: #fff; border: 1px solid #ff9f1c; border-radius: 4px; grid-column: 1 / -1; width: 100%; }
+body.bkb .toolpop .w3-pw-check { display: flex; align-items: center; gap: 0.45rem; min-height: 1.9rem; }
+body.bkb .toolpop .w3-pw-check input { width: 18px; height: 18px; }
+html.m body.m-ui .toolpop button:not(.w3-pw-x), html.m body.m-ui .toolpop input[type="text"], html.m body.m-ui .toolpop select, html.m body.m-ui .toolpop .w3-pw-check { min-height: 44px; }
+html.m body.m-ui .toolpop .w3-pw-x { width: 44px; height: 36px; }
+@media (max-width: 759px) {
+  html.m body.m-ui .toolpop .w3-pw-body { padding: 0.45rem 0.6rem 0.5rem; gap: 0.35rem; }
+  html.m body.m-ui .toolpop .w3-pw-note { display: none; }
+}

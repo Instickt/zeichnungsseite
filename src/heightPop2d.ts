@@ -5,6 +5,7 @@
  * Die Werte trägt nur der Nutzer ein; die App schlägt keine Höhe vor.
  */
 import type { Editor } from "./editor";
+import { autoPopsHeld } from "./toolPop";
 import { attachedContours, outerContour } from "./measure";
 import type { Contour } from "./model";
 import { formatLength, fromMm, parseLength, type Unit } from "./units";
@@ -22,6 +23,12 @@ const num = (mm: number, unit: Unit) => String(Math.round(fromMm(mm, unit) * 1e6
 
 /** Ereignis, mit dem andere Stellen (z. B. „Fehlende Angaben“) das Fenster öffnen */
 export const HEIGHT_POP_EVENT = "bkb-height-pop";
+
+/** Ereignis, mit dem das Fenster „Maße“ für ein Element geöffnet wird (detail = Kennung) */
+export const DIMS_POP_EVENT = "bkb-dims-pop";
+
+/** Ereignis für Passfedernut/Einstich der Welle (detail = „kw-Kennung“ bzw. „gr-Kennung“) */
+export const SHAFT_CUT_EVENT = "bkb-shaft-cut";
 
 export function setupHeightPop2D(o: { editor: Editor; host: HTMLElement; getUnit: () => Unit; toast: (t: string) => void }): { open(target?: string | null): void; close(): void } {
   const { editor, host } = o;
@@ -120,17 +127,41 @@ export function setupHeightPop2D(o: { editor: Editor; host: HTMLElement; getUnit
     inp.focus(); inp.select();
   };
 
+  /** Welle: vorhandene Passfedernuten und Einstiche zum Ändern */
+  const shaftChips = () => {
+    const sh = editor.project.shaft;
+    const list = [...(sh.keyways ?? []).map((k, i) => [`kw-${k.id}`, `Passfedernut ${i + 1}`, Object.values(k).some((v) => v === null)] as const), ...(sh.grooves ?? []).map((g, i) => [`gr-${g.id}`, `Einstich ${i + 1}`, Object.values(g).some((v) => v === null)] as const)];
+    const sig = "shaft§" + JSON.stringify(list);
+    if (chips.dataset.sig === sig) return;
+    chips.dataset.sig = sig;
+    chips.hidden = !list.length;
+    chips.replaceChildren(...list.map(([id, name, miss]) => {
+      const b = h("button", { type: "button", class: `h2d-chip${miss ? " is-missing" : ""}`, "data-cut": id, title: `${name} ändern oder entfernen` }, h("span", { class: "h2d-k", text: name }), h("span", { class: "h2d-pen", text: "✎" }));
+      b.addEventListener("click", () => window.dispatchEvent(new CustomEvent(SHAFT_CUT_EVENT, { detail: id })));
+      return b;
+    }));
+  };
+
   const updateChips = () => {
     const p = editor.project;
+    if (p.part === "shaft") { shaftChips(); return; }
     const outer = outerContour(p);
-    if (!isPlate() || !outer) { chips.replaceChildren(); chips.dataset.sig = ""; chips.hidden = true; return; }
+    // „Maße“ der gewählten Form (Linie, Bogen, Kreis, Ellipse, Ausschnitt …)
+    const cur = isPlate() && editor.selected.length === 1 ? editor.findItem(editor.selection) : undefined;
+    const dims = cur?.kind === "contour" && cur.origin === "user" && !cur.locked && (cur.edgeStatus.length <= 16 || !!cur.ellipse) ? cur : null;
+    if (!isPlate() || (!outer && !dims)) { chips.replaceChildren(); chips.dataset.sig = ""; chips.hidden = true; return; }
     chips.hidden = false;
     const unit = o.getUnit();
     const t = p.meta.thickness;
     const plate = h("button", { type: "button", id: "h2d-chip", class: `h2d-chip${t === null ? " is-missing" : ""}`, title: "Höhe des Teils (Materialstärke) eintragen oder ändern" },
       h("span", { class: "h2d-k", text: "Höhe" }), h("strong", { text: t === null ? "fehlt" : formatLength(t, unit) }), h("span", { class: "h2d-pen", text: "✎" }));
     plate.addEventListener("click", () => open("plate"));
-    const kids: HTMLElement[] = [plate];
+    const kids: HTMLElement[] = outer ? [plate] : [];
+    if (dims) {
+      const b = h("button", { type: "button", id: "h2d-chip-dims", class: `h2d-chip${dims.edgeStatus.every((s) => s === "confirmed") ? "" : " is-missing"}`, title: "Maße der gewählten Form eintragen" }, h("span", { class: "h2d-k", text: "Maße" }), h("span", { class: "h2d-pen", text: "✎" }));
+      b.addEventListener("click", () => window.dispatchEvent(new CustomEvent(DIMS_POP_EVENT, { detail: editor.selection })));
+      kids.push(b);
+    }
     const sel = partContour(editor.selection);
     if (sel) {
       const b = h("button", { type: "button", id: "h2d-chip-part", class: "h2d-chip", title: "Höhe des gewählten Teils" },
@@ -156,11 +187,13 @@ export function setupHeightPop2D(o: { editor: Editor; host: HTMLElement; getUnit
       return;
     }
     const fresh = first ? [] : add.filter((a) => !known.has(a.id) && a.thickness == null);
+    // solange ein anderes Eingabefenster offen ist, später fragen (dann erneut geprüft)
+    if (autoPopsHeld() && !first) return;
     known = ids;
     const wasFirst = first;
     first = false;
-    if (p.meta.thickness === null && !dismissedPlate && !wasFirst) { queueMicrotask(() => { if (!win) open("plate"); }); return; }
-    if (fresh.length) queueMicrotask(() => { if (!win) open(fresh[fresh.length - 1].id); });
+    if (p.meta.thickness === null && !dismissedPlate && !wasFirst) { queueMicrotask(() => { if (!win && !autoPopsHeld()) open("plate"); }); return; }
+    if (fresh.length) queueMicrotask(() => { if (!win && !autoPopsHeld()) open(fresh[fresh.length - 1].id); });
   };
 
   editor.subscribe(() => { updateChips(); auto(); });

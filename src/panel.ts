@@ -8,15 +8,17 @@ import type { Editor } from "./editor";
 import { attachedContours, outerContour, referencePoint } from "./measure";
 import { REFLINE_LABEL, type RefLine } from "./model";
 import { isVertical, sectionLetter } from "./refline";
-import { edgeLength, findIssues, holeOffset, setSlotPosition, slotOffset, holeTemplateOf, setEdgeLength, setHoleDiameter, setHolePosition, setHoleType, threadNominal, type Issue } from "./measure";
+import { edgeLength, findIssues, holeOffset, setSlotPosition, slotOffset, holeTemplateOf, setEdgeLength, setEdgeRadius, setHoleDiameter, setHolePosition, setHoleType, threadNominal, type Issue } from "./measure";
 import { makeBore } from "./shaft";
 import { makeShaftSegment, type PlateStep, CORNER_LABEL, NOTCH_SIDE_LABEL, edgeCount, type Notch, type NotchSide, holeKindLabel, slotLength, type Contour, type Corner, type Hole, type HoleDepthType, type HoleTemplate, type Slot } from "./model";
 import { SLOT_DEPTH_LABEL, isSlotAxisAligned, setSlotLength, setSlotWidth } from "./slot";
-import { cornerAt } from "./corners";
+import { cornerAt, touchesArc } from "./corners";
 import { formatLength, fromMm, parseLength, type Unit } from "./units";
 import { RecentList } from "./recent";
 import { DiscPanel } from "./discPanel";
-import { HEIGHT_POP_EVENT } from "./heightPop2d";
+import { CONTOUR_KIND_LABEL, circleOf, contourKind, edgeArc, isArcEdge } from "./arcs";
+import { CMD_HELP_2D } from "./help2dCmd";
+import { DIMS_POP_EVENT, HEIGHT_POP_EVENT, SHAFT_CUT_EVENT } from "./heightPop2d";
 
 export interface PanelEnv {
   editor: Editor;
@@ -83,7 +85,8 @@ export class Panel {
     const item = editor.findItem(editor.selection);
     const fresh = this.recent.touch(item?.id);
     // Ausgewähltes bzw. gerade platziertes Element steht immer ganz oben in der Leiste
-    if (item && this.root.firstElementChild !== this.selectionHost) this.root.prepend(this.selectionHost);
+    if (this.cmdHelp) { if (this.root.firstElementChild !== this.guideHost) this.root.prepend(this.guideHost); }
+    else if (item && this.root.firstElementChild !== this.selectionHost) this.root.prepend(this.selectionHost);
     else if (!item && this.root.firstElementChild !== this.shaftHost) this.root.prepend(this.shaftHost);
     if (fresh) this.root.scrollTop = 0;
     this.selectionHost.replaceChildren();
@@ -119,11 +122,35 @@ export class Panel {
   /** Erklärung nur neu bauen, wenn sich der Schritt ändert (die Animationen laufen sonst weiter). */
   private renderGuide(): void {
     const cur = step2d(this.env.editor.project);
-    const key = `${cur}|${this.guideOpen}`;
+    const key = `${cur}|${this.guideOpen}|${this.cmdHelp}`;
     if (key === this.guideKey) return;
     this.guideKey = key;
-    this.guideHost.replaceChildren(guidePanel({ id: "guide-2d", toggleId: "guide-2d-toggle", steps: STEPS_2D, current: cur, open: this.guideOpen,
+    this.guideHost.replaceChildren(...this.cmdCard(), guidePanel({ id: "guide-2d", toggleId: "guide-2d-toggle", steps: STEPS_2D, current: cur, open: this.guideOpen,
       onToggle: () => { this.guideOpen = !this.guideOpen; this.render(); } }));
+  }
+
+  private cmdHelp: string | null = null;
+  /** Hinweisbild zu einem Befehl aus dem Menüband zeigen (steht ganz oben in „Schritt für Schritt“). */
+  showCommandHelp(cmd: string | null): void {
+    const id = cmd && CMD_HELP_2D[cmd] ? cmd : null;
+    if (id === this.cmdHelp) return;
+    this.cmdHelp = id;
+    this.renderGuide();
+    if (id) { this.root.prepend(this.guideHost); this.root.scrollTop = 0; }
+    else if (this.root.firstElementChild === this.guideHost) this.render();
+  }
+  private cmdCard(): HTMLElement[] {
+    const c = this.cmdHelp ? CMD_HELP_2D[this.cmdHelp] : null;
+    if (!c) return [];
+    const x = h("button", { type: "button", class: "w3-cmdhelp-x", id: "cmdhelp-2d-close", text: "×", title: "Hinweis ausblenden", "aria-label": "Hinweis ausblenden" });
+    x.addEventListener("click", () => this.showCommandHelp(null));
+    const fig = h("div", { class: "pl-help-figure" });
+    fig.innerHTML = c.svg();
+    return [h("section", { class: "panel-section w3-cmdhelp", id: "cmdhelp-2d", "data-cmd": c.id },
+      h("div", { class: "w3-cmdhelp-head" }, h("h2", { text: `So geht’s: ${c.title}` }), x), fig,
+      h("p", { class: "pl-guide-text", text: c.text }),
+      h("p", { class: "pl-guide-why" }, h("strong", { text: "Warum? " }), c.why),
+      h("p", { class: "pl-guide-imp" }, h("strong", { text: "Wichtig: " }), c.important))];
   }
 
   /** Knopf, der einen Befehl aus dem Menüband auslöst (gleiche Logik, keine Doppelung). */
@@ -177,6 +204,9 @@ export class Panel {
   focusField(field: string): void {
     // Höhe wird im Fenster „Wie hoch?“ abgefragt (nicht mehr hier in der Leiste)
     if (field === "meta-thickness") { window.dispatchEvent(new CustomEvent(HEIGHT_POP_EVENT, { detail: "plate" })); return; }
+    // Maße gezeichneter Formen sowie Nuten der Welle stehen im Fenster an der Arbeitsstelle
+    if (field === "shape-dims") { window.dispatchEvent(new CustomEvent(DIMS_POP_EVENT, { detail: this.env.editor.selection })); return; }
+    if (/^(kw|gr)-/.test(field)) { window.dispatchEvent(new CustomEvent(SHAFT_CUT_EVENT, { detail: field })); return; }
     const el = document.getElementById(field) as HTMLInputElement | null;
     el?.focus();
     el?.scrollIntoView({ block: "nearest" });
@@ -205,11 +235,19 @@ export class Panel {
   /* ---------------- Kontur ---------------- */
   private contourSection(c: Contour): HTMLElement {
     const unit = this.env.getUnit();
-    const sec = h("section", { class: "panel-section" }, h("h2", { text: "Kontur" }),
+    const kind = contourKind(c), round = circleOf(c);
+    if (round || c.ellipse || c.construction || c.edgeStatus.length > 40) {
+      const text = round ? `Durchmesser ${formatLength(2 * round.r, unit)}` : c.ellipse ? `Breite ${formatLength(c.ellipse.w, unit)}, Höhe ${formatLength(c.ellipse.h, unit)}` : c.construction ? "Nur zum Konstruieren – erscheint nicht auf der Zeichnung und nicht im 3D-Teil." : `${c.edgeStatus.length} Kanten`;
+      const b = h("button", { type: "button", id: "panel-dims", text: "Maße eintragen …" });
+      b.addEventListener("click", () => window.dispatchEvent(new CustomEvent(DIMS_POP_EVENT, { detail: c.id })));
+      return h("section", { class: "panel-section" }, h("h2", { text: `${c.construction ? "Hilfslinie: " : ""}${CONTOUR_KIND_LABEL[kind]}` }), h("p", { class: "help", text }), h("div", { class: "edge-actions" }, b));
+    }
+    const sec = h("section", { class: "panel-section" }, h("h2", { text: CONTOUR_KIND_LABEL[kind] }),
       h("p", { class: "help", text: `Länge eingeben (in ${unit}) und mit Enter oder „Setzen“ bestätigen. „≈ übernehmen“ bestätigt den abgelesenen Wert unverändert.` }));
     const list = h("div", { class: "edge-list" });
     for (let i = 0; i < edgeCount(c); i++) {
-      const len = edgeLength(c, i);
+      const arc = isArcEdge(c, i) ? edgeArc(c, i) : null;
+      const len = arc ? arc.r : edgeLength(c, i);
       const confirmed = c.edgeStatus[i] === "confirmed";
       const id = `edge-${i}`;
       const input = h("input", { id, inputmode: "decimal", autocomplete: "off", placeholder: `≈ ${num(len, unit)}`, "aria-describedby": `${id}-err` });
@@ -218,7 +256,7 @@ export class Panel {
       const apply = () => this.applyEdge(c.id, i, input.value, err);
       input.addEventListener("keydown", (e) => e.key === "Enter" && apply());
       const row = h("div", { class: "edge-row" },
-        h("label", { for: id, text: `Kante ${i + 1}` }),
+        h("label", { for: id, text: arc ? `Kante ${i + 1}: R` : `Kante ${i + 1}` }),
         input,
         h("span", { class: "unit", text: unit }),
         statusBadge(c.edgeStatus[i]));
@@ -261,6 +299,7 @@ export class Panel {
         else delete cc.corners;
       });
     c.points.forEach((_, i) => {
+      if (touchesArc(c, i)) return; // an Bögen gibt es keine Ecke
       const k = cornerAt(c, i);
       const sel = h("select", { id: `corner-type-${i}`, "aria-label": `Ecke ${i + 1}: Art` });
       for (const [v, t] of [["none", "scharf"], ["chamfer", "Fase"], ["radius", "Radius"]]) {
@@ -316,6 +355,12 @@ export class Panel {
     let result: ReturnType<typeof setEdgeLength> | null = null;
     // erst auf einer Kopie prüfen, damit ungültige Eingaben keinen Rückgängig-Schritt erzeugen
     const probe = structuredClone(editor.findItem(id) as Contour);
+    if (isArcEdge(probe, i)) {
+      const e = setEdgeRadius(probe, i, mm);
+      if (e) { err.textContent = e; return; }
+      editor.commit(`Kante ${i + 1}: Radius ${formatLength(mm, this.env.getUnit())}`, (p) => { setEdgeRadius(p.shapes.find((s) => s.id === id) as Contour, i, mm); });
+      return;
+    }
     const test = setEdgeLength(probe, i, mm);
     if (!test.ok) {
       err.textContent = test.error ?? "Ungültige Länge.";
@@ -923,7 +968,14 @@ export class Panel {
     };
     segs.forEach((_seg, i) => {
       const del = h("button", { type: "button", id: `sh-${i}-del`, title: `Absatz ${i + 1} entfernen`, "aria-label": `Absatz ${i + 1} entfernen`, text: "✕" });
-      del.addEventListener("click", () => editor.commit(`Absatz ${i + 1} entfernen`, (pp) => pp.shaft.segments.splice(i, 1)));
+      del.addEventListener("click", () => editor.commit(`Absatz ${i + 1} entfernen`, (pp) => {
+        const [gone] = pp.shaft.segments.splice(i, 1);
+        // Nuten auf diesem Absatz gehen mit
+        for (const key of ["keyways", "grooves"] as const) {
+          const list = (pp.shaft[key] as { seg: string }[] | undefined)?.filter((c) => c.seg !== gone.id);
+          if (list?.length) (pp.shaft[key] as { seg: string }[]) = list; else delete pp.shaft[key];
+        }
+      }));
       const ins = h("button", { type: "button", id: `sh-${i}-ins`, title: `Neuen Absatz links von Absatz ${i + 1} einfügen`, text: "+ davor" });
       ins.addEventListener("click", () => editor.commit("Absatz einfügen", (pp) => pp.shaft.segments.splice(i, 0, makeShaftSegment())));
       const where = segs.length === 1 ? "" : i === 0 ? " (links)" : i === segs.length - 1 ? " (rechts)" : "";

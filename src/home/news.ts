@@ -16,6 +16,16 @@ export interface NewsItem {
 export const NEWS: NewsItem[] = [
   {
     date: "2026-12-22",
+    area: "2D-Zeichnung",
+    title: "Zeichnen & Ändern: Linie, Bogen, Kreis, Trimmen, Muster",
+    text: "Ein neuer Reiter bringt Linie, Polylinie, Bogen, Kreis, Ellipse und Hilfslinien. Dazu kommen Trimmen, Verlängern, Teilen, Verbinden, Versetzen, Verschieben, Kopieren, Drehen, Spiegeln, Reihe und Kreismuster, alles mit Vorschau und genauen Werten im Fenster an der Arbeitsstelle. Wellen bekommen Passfedernut und Einstich, auf dem Blatt mit Schnitt A–A.",
+    image: "./news/zeichnen-aendern.webp",
+    imageAlt: "2D-Zeichnung einer Platte: Ein Kreismuster aus sechs Bohrungen erscheint als Vorschau, daneben das Fenster mit Anzahl und Winkel",
+    href: "./zeichnen.html#2d",
+    linkText: "Ausprobieren",
+  },
+  {
+    date: "2026-12-22",
     area: "Alle Bereiche",
     title: "Eine Betreiber-Übersicht für alles",
     text: "Die Betreiber-Übersicht zeigt jetzt neben den Besprechungen auch alle gemeinsamen Räume aus Mindmap und Leitungsplan. Du trittst von dort aus sichtbar bei, beendest Räume und hebst Sperren aus allen Bereichen in einer gemeinsamen Sperrliste auf. Im Raum bringt dich der Knopf „Übersicht“ zurück.",

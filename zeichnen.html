@@ -76,6 +76,7 @@
     <div class="bkb-ribbon">
       <div class="bkb-tabs" role="tablist" aria-label="Menüband">
         <button type="button" role="tab" class="bkb-tab" id="tab-start" aria-selected="true" data-ribbon="start">Start</button>
+        <button type="button" role="tab" class="bkb-tab plate-only" id="tab-modify" aria-selected="false" data-ribbon="modify">Zeichnen &amp; Ändern</button>
         <button type="button" role="tab" class="bkb-tab plate-only" id="tab-arrange" aria-selected="false" data-ribbon="arrange">Anordnen</button>
         <button type="button" role="tab" class="bkb-tab" id="tab-view" aria-selected="false" data-ribbon="view">Ansicht</button>
         <button type="button" role="tab" class="bkb-tab bkb-tab-3d" id="tab-3d" aria-selected="false" data-ribbon="model3d">3D-CAD</button>
@@ -136,11 +137,55 @@
           </div>
           <span class="bkb-label">Linien</span>
         </div>
+        <div class="bkb-group shaft-only" data-ribbon-panel="start" role="group" aria-label="Welle bearbeiten">
+          <div class="group">
+            <button type="button" class="rb shaft-only" id="btn-keyway" data-icon="keyway" title="Passfedernut mit runden Enden auf einem Absatz der Welle">Passfedernut</button>
+            <button type="button" class="rb shaft-only" id="btn-ringgroove" data-icon="ringgroove" title="Einstich: umlaufende Nut, z. B. für einen Sicherungsring">Einstich</button>
+          </div>
+          <span class="bkb-label">Welle bearbeiten</span>
+        </div>
         <div class="bkb-group" data-ribbon-panel="start" role="group" aria-label="Bearbeiten">
           <div class="group">
             <button type="button" class="rb" id="btn-delete" data-icon="delete" title="Ausgewähltes löschen (Entf)">Löschen</button>
           </div>
           <span class="bkb-label">Bearbeiten</span>
+        </div>
+        <div class="bkb-group plate-only" data-ribbon-panel="modify" role="group" aria-label="Zeichnen" hidden>
+          <div class="group">
+            <button type="button" class="rb plate-only" data-tool="line" data-icon="line" title="Linie: Anfang und Ende antippen">Linie</button>
+            <button type="button" class="rb plate-only" data-tool="polyline" data-icon="polyline" title="Polylinie: gerade Stücke und Bögen hintereinander (P)">Polylinie</button>
+            <button type="button" class="rb plate-only" data-tool="arc" data-icon="arc" title="Bogen: Anfang, Ende und Wölbung antippen">Bogen</button>
+            <button type="button" class="rb plate-only" data-tool="circle" data-icon="circle" title="Kreis als Form oder Ausschnitt: Mitte antippen und nach außen ziehen (C)">Kreis</button>
+            <button type="button" class="rb plate-only" data-tool="ellipse" data-icon="ellipse" title="Ellipse: Mitte antippen und nach außen ziehen">Ellipse</button>
+            <button type="button" class="rb plate-only" id="btn-construction" data-icon="construction" aria-pressed="false" title="Hilfslinie: neue Linien nur zum Konstruieren zeichnen – oder die Auswahl umwandeln">Hilfslinie</button>
+          </div>
+          <span class="bkb-label">Zeichnen</span>
+        </div>
+        <div class="bkb-group plate-only" data-ribbon-panel="modify" role="group" aria-label="Linien ändern" hidden>
+          <div class="group">
+            <button type="button" class="rb plate-only" data-tool="trim" data-icon="trim" title="Trimmen: überstehendes Stück bis zum nächsten Schnittpunkt entfernen (T)">Trimmen</button>
+            <button type="button" class="rb plate-only" data-tool="extend" data-icon="extend" title="Verlängern: Linie bis zur nächsten Linie wachsen lassen">Verlängern</button>
+            <button type="button" class="rb plate-only" data-tool="split" data-icon="split" title="Teilen: Linie an einer Stelle trennen">Teilen</button>
+            <button type="button" class="rb plate-only" data-tool="join" data-icon="join" title="Verbinden: Linien zu einem Zug oder einer geschlossenen Form zusammenfügen">Verbinden</button>
+            <button type="button" class="rb plate-only" data-tool="offset" data-icon="offset" title="Versetzen: Parallele im gleichen Abstand">Versetzen</button>
+          </div>
+          <span class="bkb-label">Linien ändern</span>
+        </div>
+        <div class="bkb-group plate-only" data-ribbon-panel="modify" role="group" aria-label="Bewegen" hidden>
+          <div class="group">
+            <button type="button" class="rb plate-only" data-tool="move" data-icon="move" title="Verschieben um eine genaue Strecke (M)">Verschieben</button>
+            <button type="button" class="rb plate-only" data-tool="copy" data-icon="copy" title="Kopieren: Kopie an eine andere Stelle setzen">Kopieren</button>
+            <button type="button" class="rb plate-only" data-tool="rotate" data-icon="rotate" title="Drehen um einen Punkt (D)">Drehen</button>
+            <button type="button" class="rb plate-only" data-tool="mirror" data-icon="mirror" title="Spiegeln an einer Linie oder Kante">Spiegeln</button>
+          </div>
+          <span class="bkb-label">Bewegen</span>
+        </div>
+        <div class="bkb-group plate-only" data-ribbon-panel="modify" role="group" aria-label="Muster" hidden>
+          <div class="group">
+            <button type="button" class="rb plate-only" data-tool="rowpattern" data-icon="rowpattern" title="Reihe: mehrere Stück in gleichem Abstand, auch als Raster">Reihe</button>
+            <button type="button" class="rb plate-only" data-tool="ringpattern" data-icon="ringpattern" title="Kreismuster: mehrere Stück gleichmäßig um eine Mitte">Kreismuster</button>
+          </div>
+          <span class="bkb-label">Muster</span>
         </div>
         <div class="bkb-group plate-only" data-ribbon-panel="arrange" role="group" aria-label="Auswahl" hidden>
           <div class="group">
