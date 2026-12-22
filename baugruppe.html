@@ -76,6 +76,7 @@
         <div class="bkb-ribbon">
       <div class="bkb-tabs" role="tablist" aria-label="Menüband">
         <button type="button" role="tab" class="bkb-tab" id="tab-start" aria-selected="true" data-ribbon="start">Start</button>
+        <button type="button" role="tab" class="bkb-tab" id="tab-mount" aria-selected="false" data-ribbon="mount">Montage</button>
         <button type="button" role="tab" class="bkb-tab" id="tab-view" aria-selected="false" data-ribbon="view">Ansicht</button>
       </div>
       <header class="toolbar bkb-bar" role="toolbar" aria-label="Werkzeuge">
@@ -112,7 +113,7 @@
         </div>
         <div class="bkb-group" data-ribbon-panel="start" role="group" aria-label="Prüfen">
           <div class="group">
-            <button type="button" class="rb btn-create" id="asm-auto" data-icon="auto-screw" title="Fluchtende Bohrungen finden und mit passenden Schrauben, Scheiben und Muttern füllen">Schrauben automatisch</button>
+            <button type="button" class="rb rb-2line btn-create" id="asm-auto" data-icon="auto-screw" title="Fluchtende Bohrungen finden und mit passenden Schrauben, Scheiben und Muttern füllen">Schrauben<br />automatisch</button>
             <button type="button" class="rb" id="asm-collide" data-icon="collide" title="Kollision prüfen: überschneiden sich Teile? (rechnet mit dem CAD-Kern)">Kollision</button>
             <button type="button" class="rb" id="asm-measure" data-icon="measure" aria-pressed="false" title="Messen (M): Flächen, Kanten, Bohrungen, Kreise antippen – Länge, Ø, Abstand, Achsabstand, Winkel">Messen</button>
           </div>
@@ -122,7 +123,7 @@
           <div class="group">
             <button type="button" class="rb" data-drag="move" data-icon="move" aria-pressed="false" title="Verschieben im Raum: Teil frei mit der linken Maustaste ziehen. Erneut klicken, Esc oder Klick ins Leere beendet.">Im Raum</button>
             <button type="button" class="rb" data-drag="axis" data-icon="axis" aria-pressed="false" title="Verschieben auf Achse: Teil antippen, dann an einem Pfeil (X rot, Y grün, Z blau) ziehen. Erneut klicken, Esc oder Klick ins Leere beendet.">Auf Achse</button>
-            <button type="button" class="rb" data-drag="rotate" data-icon="rotate" aria-pressed="false" title="Drehen: Teil mit der linken Maustaste drehen. Erneut klicken, Esc oder Klick ins Leere beendet.">Drehen</button>
+            <button type="button" class="rb" data-drag="rotate" data-icon="rotate" aria-pressed="false" title="Drehen: Teil antippen und am farbigen Ring ziehen, oder den Winkel eintippen. Erneut klicken, Esc oder Klick ins Leere beendet.">Drehen</button>
             <button type="button" class="rb" id="asm-recall" data-icon="recall" disabled title="Zurückholen: das ausgewählte Teil zum Nullpunkt holen und gerade ausrichten (erst ein Teil antippen)">Zurückholen</button>
             <label class="asm-explode" title="Explosionsansicht: Teile auseinanderziehen (nur Anzeige)"><span data-icon="explode" data-icon-size="18"></span><span>Explosion</span><input type="range" id="asm-explode" min="0" max="100" value="0" aria-label="Explosionsansicht" /></label>
           </div>
@@ -130,10 +131,33 @@
         </div>
         <div class="bkb-group" data-ribbon-panel="start" role="group" aria-label="Ausgabe">
           <div class="group">
-            <button type="button" class="rb" id="asm-bom" data-icon="bom" title="Stückliste mit Mengen ansehen und als CSV speichern">Stückliste</button>
+            <button type="button" class="rb" id="asm-bom" data-icon="bom" title="Stückliste mit Mengen, Werkstoff und Gewicht ansehen, als CSV, Excel oder PDF speichern">Stückliste</button>
             <button type="button" class="rb btn-create" id="asm-export" data-icon="export" title="Baugruppe als STEP, PDF, STL oder Bild speichern">Export</button>
           </div>
           <span class="bkb-label">Ausgabe</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="mount" role="group" aria-label="Teile ordnen" hidden>
+          <div class="group">
+            <button type="button" class="rb" id="asm-group" data-icon="subasm" disabled title="Gewählte Teile zu einer Unterbaugruppe zusammenfassen (mehrere: Strg + Klick oder „Mehrere“ im Baum)">Unterbaugruppe</button>
+            <button type="button" class="rb rb-2line" id="asm-instance" data-icon="copy" disabled title="Das gewählte Teil noch einmal einfügen – die Stückliste zählt die Menge mit">Weitere<br />Instanz</button>
+            <button type="button" class="rb" id="asm-replace" data-icon="swap" disabled title="Gewähltes Teil ersetzen: Einbaulage und passende Abhängigkeiten bleiben">Ersetzen</button>
+            <button type="button" class="rb" id="asm-isolate" data-icon="isolate" aria-pressed="false" disabled title="Nur die gewählten Teile zeigen; noch einmal klicken zeigt wieder alles">Isolieren</button>
+          </div>
+          <span class="bkb-label">Teile ordnen</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="mount" role="group" aria-label="Abstand und Bewegung" hidden>
+          <div class="group">
+            <button type="button" class="rb" id="asm-distances" data-icon="gap" title="Abstände prüfen: Wo kommen sich Teile näher als der Mindestabstand?">Abstände</button>
+            <button type="button" class="rb" id="asm-motion" data-icon="motion" disabled title="Freigang prüfen: gewähltes Teil durch seinen Bewegungsbereich fahren und sehen, wo es anstößt">Freigang</button>
+          </div>
+          <span class="bkb-label">Abstand und Bewegung</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="mount" role="group" aria-label="Montage" hidden>
+          <div class="group">
+            <button type="button" class="rb rb-2line" id="asm-ex-open" data-icon="explode" title="Explosionsansicht mit gespeicherten Schritten, Positionsnummern und Verbindungslinien">Explosions-<br />ansicht</button>
+            <button type="button" class="rb rb-2line btn-create" id="asm-mount" data-icon="report" title="Montageanleitung als PDF: Übersicht, Stückliste und ein Bild je Schritt">Montage-<br />anleitung</button>
+          </div>
+          <span class="bkb-label">Montage</span>
         </div>
         <div class="bkb-group" data-ribbon-panel="view" role="group" aria-label="Ansicht" hidden>
           <div class="group">
@@ -188,29 +212,36 @@
         <div class="asm-lib-kinds" id="asm-lib-kinds"></div>
         <div class="asm-lib-row">
           <label>Größe <select id="asm-lib-size"></select></label>
-          <label id="asm-lib-len-wrap">Länge <select id="asm-lib-len"></select> mm</label>
+          <label id="asm-lib-len-wrap">Länge (mm) <select id="asm-lib-len"></select></label>
+          <label>Ausführung <select id="asm-lib-grade"></select></label>
+          <label id="asm-lib-finish-wrap">Oberfläche <select id="asm-lib-finish"></select></label>
         </div>
         <p class="asm-lib-dims" id="asm-lib-dims"></p>
         <div class="dialog-actions"><button value="cancel">Abbrechen</button><button value="ok" class="primary" id="asm-lib-ok">Einsetzen</button></div>
       </form>
     </dialog>
-    <dialog id="asm-auto-dialog" class="sm-dialog sm-dialog-wide asm-dialog">
+    <dialog id="asm-auto-dialog" class="sm-dialog asm-dialog asm-side">
       <form method="dialog">
         <h2>Schrauben automatisch setzen</h2>
-        <p class="sm-dialog-sub">Gefunden wurden Bohrungen, die über mehrere Teile genau fluchten. Hake an, was eingesetzt werden soll.</p>
+        <p class="sm-dialog-sub">Die nummerierten Bohrungen im Bild fluchten genau. Hake an, was eingesetzt werden soll.</p>
+        <details id="asm-auto-more" open><summary id="asm-auto-sum">Schraube und Ausführung</summary>
         <div class="asm-auto-opts">
-          <label>Schraube <select id="asm-auto-kind"><option value="ISO4762">Zylinderschraube ISO 4762 (Innensechskant)</option><option value="ISO4017">Sechskantschraube ISO 4017</option></select></label>
-          <label class="toggle"><input type="checkbox" id="asm-auto-washers" checked /> Scheiben ISO 7089 unter Kopf und Mutter</label>
-        </div>
+          <label class="wide">Schraube <select id="asm-auto-kind"></select></label>
+          <label>Mutter <select id="asm-auto-nut"></select></label>
+          <label>Ausführung <select id="asm-auto-grade"></select></label>
+          <label>Oberfläche <select id="asm-auto-finish"></select></label>
+          <label>Scheiben <select id="asm-auto-washer"></select></label>
+          <label class="toggle wide"><input type="checkbox" id="asm-auto-washers" checked /> Scheiben unter Kopf und Mutter</label>
+        </div></details>
         <div id="asm-auto-body"></div>
         <div class="dialog-actions"><button value="cancel">Abbrechen</button><button value="ok" class="primary" id="asm-auto-ok">Einsetzen</button></div>
       </form>
     </dialog>
-    <dialog id="asm-bom-dialog" class="sm-dialog sm-dialog-wide asm-dialog">
+    <dialog id="asm-bom-dialog" class="sm-dialog sm-dialog-wide asm-dialog asm-bom-dialog">
       <form method="dialog">
         <h2>Stückliste</h2>
         <div id="asm-bom-body"></div>
-        <div class="dialog-actions"><button type="button" id="asm-bom-csv">Als CSV speichern</button><button value="cancel" class="primary">Schließen</button></div>
+        <div class="dialog-actions"><button type="button" id="asm-bom-csv">CSV</button><button type="button" id="asm-bom-xlsx">Excel</button><button type="button" id="asm-bom-pdf">PDF</button><button value="cancel" class="primary">Schließen</button></div>
       </form>
     </dialog>
     <dialog id="asm-export-dialog" class="sm-dialog asm-dialog">
@@ -222,7 +253,9 @@
           <button type="button" class="sm-exp" data-exp="stl"><b>STL</b><span>alle sichtbaren Teile als ein Netz, z. B. für 3D-Druck</span></button>
           <button type="button" class="sm-exp" data-exp="png"><b>PNG</b><span>Bild der aktuellen Ansicht</span></button>
           <button type="button" class="sm-exp" data-exp="json"><b>Baugruppe</b><span>Datei zum Weiterarbeiten (.baugruppe.json)</span></button>
-          <button type="button" class="sm-exp" data-exp="csv"><b>Stückliste</b><span>als CSV für Excel</span></button>
+          <button type="button" class="sm-exp" data-exp="xlsx"><b>Stückliste (Excel)</b><span>Gesamtliste und Liste nach Unterbaugruppen</span></button>
+          <button type="button" class="sm-exp" data-exp="csv"><b>Stückliste (CSV)</b><span>einfache Tabelle für andere Programme</span></button>
+          <button type="button" class="sm-exp" data-exp="mount"><b>Montageanleitung</b><span>PDF aus den Explosionsschritten</span></button>
         </div>
         <div class="dialog-actions"><button value="cancel">Schließen</button></div>
       </form>
