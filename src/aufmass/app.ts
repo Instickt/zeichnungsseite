@@ -716,6 +716,8 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
     ui.classList.add("au-off"); root.classList.add("au-intro"); scene?.dispose(); tags.replaceChildren(); sheet.hidden = true;
     const old = onward ? s : begunAny(s) ? s : readSurvey(localStorage.getItem(KEY)), from = host.resume;
     const eye = num("au-eye", localStorage.getItem(K_EYE) ?? "", "cm", "So hoch hältst du das Handy");
+    // Beispiel im leeren Feld: Dort fängt auch das Drehrad an, sonst dreht man von 10 cm hoch
+    eye.i.placeholder = "z. B. 140"; eye.i.min = "50"; eye.i.max = "250";
     const mode = h("p", { class: "au-p au-mode", id: "au-mode", role: "status" }); mode.hidden = true;
     const go = h("button", { type: "button", class: "au-b primary", id: "au-go" }), cont = h("button", { type: "button", class: "au-b", id: "au-resume" }, "Angefangenes Aufmaß fortsetzen");
     const pick = h("div", { class: "au-pick", role: "group", "aria-label": "Wo fängst du an?" }), hang = h("label", { class: "au-check" });

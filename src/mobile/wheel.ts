@@ -141,8 +141,9 @@ function makeSheet(title: string, onDone: (ok: boolean) => void): Sheet {
   root.querySelector(".m-pk-cancel")!.addEventListener("click", () => close(false));
   root.querySelector(".m-pk-ok")!.addEventListener("click", () => close(true));
   root.addEventListener("keydown", (e) => { if (e.key === "Escape") close(false); if (e.key === "Enter") close(true); });
-  // Kamera-Aufmaß: In der AR-Ansicht ist nur dessen Oberfläche zu sehen
-  const au = document.querySelector(".au-ui:not(.au-off)"), modal = [...document.querySelectorAll<HTMLDialogElement>("dialog:modal")].pop();
+  // Kamera-Aufmaß: In der AR-Ansicht ist nur dessen Oberfläche zu sehen. Auf den Seiten davor (Handyhöhe)
+  // ist sie aus, die Kamera-Seite deckt aber alles ab: Das Drehrad gehört dann direkt hinein.
+  const au = document.querySelector(".au-ui:not(.au-off)") ?? document.querySelector(".au-root"), modal = [...document.querySelectorAll<HTMLDialogElement>("dialog:modal")].pop();
   if (!au && modal) {
     // Über einem offenen Fenster läge das Drehrad sonst dahinter und ließe sich nicht bedienen
     root.popover = "manual"; modal.append(root); root.showPopover();
