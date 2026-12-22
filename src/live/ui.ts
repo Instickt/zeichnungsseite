@@ -5,6 +5,7 @@
  */
 import { allowed, createRoom, DEFAULT_RULES, newLinkCodes, roomAdmin, roomInfo, type Choice, type Role, type Rules } from "./client";
 import { DEFAULT_PEOPLE, LIVE, MAX_PEOPLE, ROOM_KIND, type RoomKind } from "./config";
+import { codeBox, codeButton, stopCodes } from "./code";
 import { linkFromHash, linkHash, type RoomLink } from "./crypto";
 import { forgetRoom, LiveSession, loadSaved, noteRoom, savedEntries, savedRooms, type Adapter } from "./session";
 import { openWhatsapp, WA_HINT } from "../whatsapp";
@@ -65,7 +66,7 @@ export interface LiveHost {
 
 interface Vote { pid: string; by: string; byName: string; fname: string; text: string; voters: string[]; yes: Set<string>; no: Set<string>; stage: "mine" | "ask" | "preview" | "voted" | "watch"; added?: number }
 
-export function setupLive(host: LiveHost): { get session(): LiveSession | null; propose(fname: string, text: string): Promise<void>; people: HTMLElement; /** Raum mit den üblichen Spielregeln anlegen und betreten */ create(): Promise<void>; leave(): void; rename(n: string): void; linkRow(label: string, hint: string, url: string, id: string): HTMLElement; linkUrl(l: RoomLink): string; name(): string; openDialog(): void; guestsChanged(): void } {
+export function setupLive(host: LiveHost): { get session(): LiveSession | null; propose(fname: string, text: string): Promise<void>; people: HTMLElement; /** Raum mit den üblichen Spielregeln anlegen und betreten */ create(): Promise<void>; /** Kasten mit dem Raum-Code (null = hier nicht möglich) */ roomCode(): HTMLElement | null; leave(): void; rename(n: string): void; linkRow(label: string, hint: string, url: string, id: string): HTMLElement; linkUrl(l: RoomLink): string; name(): string; openDialog(): void; guestsChanged(): void } {
   let s: LiveSession | null = null;
   let voice: Voice | null = null;
   let unread = 0;
@@ -304,8 +305,8 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
   document.querySelector(".bkb-titlebar .bkb-search")?.before(roomsBtn);
   function openRooms(): void {
     const list = roomList("live-rooms-dlg-list");
-    const f = h("form", { method: "dialog" }, h("h2", { text: "Meine Räume" }),
-      list ?? h("p", { class: "sm-dialog-sub", text: "Noch keine Räume auf diesem Gerät. Mit „Gemeinsam“ legst du einen an oder du öffnest einen Link, den du bekommen hast." }),
+    const f = h("form", { method: "dialog" }, h("h2", { text: "Meine Räume" }), codeButton(() => roomsDlg.close()),
+      list ?? h("p", { class: "sm-dialog-sub", text: "Noch keine Räume auf diesem Gerät. Mit „Gemeinsam“ legst du einen an oder du öffnest einen Link oder Code, den du bekommen hast." }),
       h("p", { class: "help", text: `Ein Raum, den 30 Tage niemand betritt, wird gelöscht – 3 Tage vorher ist er rot. „In meine übernehmen“ arbeitet den Stand mit gelber Vorschau in ${host.words.intoOwn} ein.` }),
       h("div", { class: "dialog-actions" }, h("button", { value: "cancel" }, "Schließen")));
     roomsDlg.replaceChildren(f);
@@ -513,6 +514,13 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
     return h("div", { class: "live-link" }, h("b", { text: label }), h("span", { class: "help", text: hint }), h("div", { class: "live-link-row" }, inp, copy, wa));
   }
 
+  /** Kasten mit dem Raum-Code: wie der Link zum Bearbeiten bzw. der eigene Link; nie mit Besitzer- oder Betreiber-Rechten */
+  function roomCode(): HTMLElement | null {
+    if (!s || s.operator || s.rules.guest) return null;
+    const hash = s.role === "owner" ? (s.saved.links ? new URL(s.saved.links.edit).hash : null) : linkHash(s.saved.link);
+    return hash ? codeBox({ page: ROOM_KIND[host.kind].page, hash }) : null;
+  }
+
   /** eigenen Stand als neuen Raum anlegen und hineingehen */
   async function createOwn(rules: Rules): Promise<void> {
     const st = emptyState();
@@ -531,6 +539,7 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
       form.append(
         h("h2", { text: "Gemeinsam bearbeiten" }),
         h("p", { class: "sm-dialog-sub", text: `Bis zu ${MAX_PEOPLE} Personen (du legst die Zahl fest) arbeiten gleichzeitig an ${host.what} – jeder auf seinem eigenen Gerät. Was einer ändert, sehen die anderen sofort.` }),
+        h("div", { class: "code-join" }, h("span", { text: "Es gibt schon einen Raum?" }), codeButton(() => dlg.close())),
         h("p", { class: "live-privacy", id: "live-privacy", text: `Der Stand liegt dafür verschlüsselt auf ${LIVE.name}. Der Schlüssel steht im Link, der Server sieht nur Datensalat. Bei Missbrauch kann der Betreiber den Raum öffnen und sichtbar beitreten. Ein Raum, den 30 Tage niemand betritt, wird gelöscht – 3 Tage vorher siehst du ihn rot in deiner Raumliste.` }),
         h("label", { class: "live-namerow" }, h("span", { text: "Dein Name im Raum" }), nameField()),
       );
@@ -542,7 +551,7 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
         create.disabled = true; create.textContent = "Lege Raum an …"; err.hidden = true;
         try {
           await createOwn(rules);
-          openDialog();
+          openDialog(); dlg.scrollTop = 0;
         } catch (e) {
           err.textContent = (e as Error).message === "zu groß" ? `${host.words.the} ist zu groß für einen Raum.` : `Raum konnte nicht angelegt werden: ${(e as Error).message}. Ist der Server eingerichtet?`;
           err.hidden = false; create.disabled = false; create.textContent = "Raum anlegen";
@@ -554,6 +563,7 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
     } else {
       const owner = s.role === "owner";
       form.append(h("h2", { text: `Raum: ${host.adapter.title() || "Ohne Titel"}` }));
+      const box = roomCode(); if (box) form.append(box);
       if (owner && s.saved.links) {
         form.append(
           linkRow("Link zum Bearbeiten", "Wer diesen Link hat, darf mitarbeiten.", s.saved.links.edit, "live-link-edit"),
@@ -586,7 +596,7 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
         re.addEventListener("click", async () => {
           if (!s || !confirm("Neue Links erzeugen? Die alten Links gelten dann nicht mehr und alle anderen müssen mit dem neuen Link wieder herein.")) return;
           const c = await newLinkCodes();
-          s.client.relink(c.editHash, c.viewHash);
+          stopCodes(); s.client.relink(c.editHash, c.viewHash);
           s.saved.links = { edit: linkUrl({ ...s.saved.link, token: c.edit }), view: linkUrl({ ...s.saved.link, token: c.view }) };
           s.persistNow(); openDialog();
         });
@@ -670,7 +680,7 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
     else host.toast(msg[why] ?? "Raum beendet.", true);
   }
   function leave(silent = false): void {
-    voice?.stop(); voice = null;
+    stopCodes(); voice?.stop(); voice = null;
     vote = null; vbar.hidden = true;
     s?.leave(); s = null;
     openBar(false);
@@ -894,7 +904,7 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
   window.addEventListener("hashchange", fromLink);
   window.addEventListener("pagehide", () => s?.persistNow());
 
-  return { get session() { return s; }, propose, people, create: () => createOwn({ ...DEFAULT_RULES }), linkRow, linkUrl, name: myName, openDialog, leave: () => leave(),
+  return { get session() { return s; }, propose, people, create: () => createOwn({ ...DEFAULT_RULES }), linkRow, roomCode, linkUrl, name: myName, openDialog, leave: () => leave(),
     rename: (n: string) => { localStorage.setItem(NAME_KEY, n.trim().slice(0, 40)); void s?.client.rename(); },
     /** Gäste sind gekommen oder gegangen */
     guestsChanged: () => { if (s) { renderPeople(); updateBar(); if (!s.operator && dlg.open && !dlg.contains(document.activeElement?.closest("input") ?? null)) openDialog(); } } };

@@ -14,6 +14,7 @@
  *   GET/POST /r/<id>/a/<Bild>/<Teil>?t= → Grundrisse und Fotos (verschlüsselt, in Teilen); GET /r/<id>/a?t= → Liste
  *   Betreiber (nur mit gültigem Betreiber-Code): GET /op/rooms?t= · GET /op/bans?t= → { bans: [{ room, who, by, name, role, at }] }
  *   POST /op/unban { t, room, who } · POST /op/close { t, room, by? } → Raum ohne Beitritt beenden
+ *   POST /code/<new|poll|answer|stop|ask|get> → Raum-Code (6 Ziffern): vermittelt nur, siehe class Registry → codes()
  *   POST /r/<id>/admin?t=<Besitzer> → { action: "rules" | "close" } ohne den Raum zu betreten
  */
 
@@ -32,6 +33,10 @@ const KEEP_MS = 30 * 24 * 3600 * 1000;   // 30 Tage ohne Besuch → Raum wird ge
 const ID_RE = /^[A-Za-z0-9]{10,24}$/;
 const HASH_RE = /^[a-f0-9]{64}$/;
 const ENC_RE = /^[A-Za-z0-9_-]+$/;
+const CODE_MS = 10 * 60 * 1000;   // so lange gilt ein Raum-Code
+const CODE_TRIES = 10;            // so viele falsche Codes je Anschluss in 10 Minuten
+const CODE_ASKS = 20;             // so viele Geräte je Code
+const CODE_MAX = 2000;            // so viele Codes gleichzeitig
 const opBlobOk = (b) => typeof b === "string" && ENC_RE.test(b) && b.length < 2000;
 
 function originOk(o) { return ORIGINS.includes(o) || o === "null" || /^http:\/\/localhost(:\d+)?$/.test(o); }
@@ -88,9 +93,51 @@ function isBanned(meta, role, pid) {
  * (Cloudflare) kann damit nichts anfangen; nur der Betreiber mit seinem privaten Schlüssel.
  */
 export class Registry {
-  constructor(ctx) { this.ctx = ctx; }
+  constructor(ctx) { this.ctx = ctx; this.list = new Map(); this.tries = new Map(); }
+  /**
+   * Raum-Codes (eigene Instanz „codes“, nur im Arbeitsspeicher, nichts wird gespeichert).
+   * Wer den Code eintippt, schickt einen Einmal-Schlüssel; das Gerät mit dem Code antwortet mit dem dafür verschlüsselten Link.
+   * Gegen Durchprobieren: wenige Fehlversuche je Anschluss, kurze Gültigkeit.
+   */
+  codes(what, d, ip) {
+    const now = Date.now();
+    for (const [k, c] of this.list) if (c.until <= now) this.list.delete(k);
+    for (const [k, t] of this.tries) if (t.until <= now) this.tries.delete(k);
+    const over = (kind, max) => { const k = `${kind} ${ip}`, t = this.tries.get(k) || { n: 0, until: now + CODE_MS }; return { full: t.n >= max, add: () => { t.n++; this.tries.set(k, t); } }; };
+    const no = (s) => json({ error: s === 429 ? "zu oft" : "code" }, s, {});
+    const code = typeof d.code === "string" && /^\d{6}$/.test(d.code) ? d.code : null;
+    const c = code && this.list.get(code);
+    if (what === "new") {
+      if (typeof d.secret !== "string" || !/^[A-Za-z0-9_-]{16,64}$/.test(d.secret)) return no(400);
+      const lim = over("neu", 40); if (lim.full || this.list.size >= CODE_MAX) return no(429);
+      if (c && c.secret !== d.secret) return no(409);
+      let n = code; while (!n || (!code && this.list.has(n))) n = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
+      const ms = code && Number.isFinite(d.ms) ? Math.min(CODE_MS, Math.max(1000, d.ms)) : CODE_MS;
+      lim.add(); this.list.set(n, { secret: d.secret, until: now + ms, asks: new Map() });
+      return json({ code: n, ms }, 200, {});
+    }
+    if (what === "ask") {
+      const lim = over("falsch", CODE_TRIES); if (lim.full) return no(429);
+      if (!c) { lim.add(); return no(404); }
+      if (typeof d.pub !== "string" || !/^[A-Za-z0-9_-]{80,100}$/.test(d.pub)) return no(400);
+      if (c.asks.size >= CODE_ASKS) return no(429);
+      const id = newId(20); c.asks.set(id, { pub: d.pub }); return json({ id }, 200, {});
+    }
+    if (!c) return no(404);
+    if (what === "get") { const a = c.asks.get(d.id); return !a ? no(404) : a.m ? json({ pub: a.back, m: a.m }, 200, {}) : json({ wait: true }, 200, {}); }
+    if (c.secret !== d.secret) return no(404);
+    if (what === "poll") return json({ asks: [...c.asks].filter(([, a]) => !a.m).map(([id, a]) => ({ id, pub: a.pub })) }, 200, {});
+    if (what === "stop") { this.list.delete(code); return json({ ok: true }, 200, {}); }
+    if (what === "answer") {
+      const a = c.asks.get(d.id);
+      if (!a || a.m || typeof d.pub !== "string" || !/^[A-Za-z0-9_-]{80,100}$/.test(d.pub) || !encOk(d.m) || d.m.ct.length > 2000) return no(400);
+      a.back = d.pub; a.m = { iv: d.m.iv, ct: d.m.ct }; return json({ ok: true }, 200, {});
+    }
+    return no(404);
+  }
   async fetch(request) {
     const url = new URL(request.url);
+    if (url.pathname.startsWith("/code/")) return this.codes(url.pathname.slice(6), await request.json(), request.headers.get("X-Von") || "");
     if (url.pathname === "/add") {
       const d = await request.json();
       const all = (await this.ctx.storage.get("rooms")) || {};
@@ -537,6 +584,18 @@ export default {
       const r = await stub.fetch("https://room/init", { method: "POST", body: JSON.stringify({ id, owner: d.owner, edit: d.edit, view: d.view, rules: d.rules, snap: d.snap, op: d.op }) });
       if (!r.ok) return json({ error: "Raum nicht angelegt" }, 500, h);
       return json({ id }, 201, h);
+    }
+    const cd = /^\/code\/(new|poll|answer|stop|ask|get)$/.exec(url.pathname);
+    if (cd && request.method === "POST") {
+      if (!originOk(origin)) return json({ error: "Herkunft" }, 403, h);
+      const t = await request.text();
+      if (t.length > 4000) return json({ error: "zu gross" }, 413, h);
+      let d; try { d = JSON.parse(t); } catch { d = null; }
+      if (!d || typeof d !== "object") return json({ error: "kein JSON" }, 400, h);
+      // IPv6: ein Anschluss hat ein ganzes /64-Netz
+      const ip = request.headers.get("CF-Connecting-IP") || "", net = ip.includes(":") ? ip.split(":").slice(0, 4).join(":") : ip;
+      const r = await env.REG.get(env.REG.idFromName("codes")).fetch(`https://reg/code/${cd[1]}`, { method: "POST", body: JSON.stringify(d), headers: { "X-Von": net } });
+      return new Response(r.body, { status: r.status, headers: { ...h, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
     }
     // Betreiber-Aufsicht: öffentlichen Schlüssel holen (zum Verschlüsseln des Raumschlüssels beim Anlegen)
     if (request.method === "GET" && url.pathname === "/op/pubkey") return json({ pub: env.OPERATOR_PUBKEY || null }, 200, h);

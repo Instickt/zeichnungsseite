@@ -51,11 +51,14 @@ export class SimTracker implements Tracker {
     const r = this.r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setPixelRatio(Math.min(2, devicePixelRatio)); r.autoClear = false; stage.append(r.domElement);
     if (this.cam.position.lengthSq() === 0) this.look(v3(1500, -2600, 1500), v3(1360, -260, 500));
     const size = () => { r.setSize(stage.clientWidth, stage.clientHeight); this.cam.aspect = stage.clientWidth / stage.clientHeight; this.cam.updateProjectionMatrix(); this.eye.aspect = this.cam.aspect; this.eye.updateProjectionMatrix(); }; size(); addEventListener("resize", size);
-    r.setAnimationLoop(() => {
+    this.loop = () => {
       this.onSight(this.lost ? null : rayOf(this.eye.position, this.eye.quaternion));
       r.clear(); r.render(this.house, this.cam); r.clearDepth(); r.render(scene, this.eye);
-    });
+    };
+    r.setAnimationLoop(this.loop);
   }
   camera(): THREE.Camera { return this.eye; }
+  private loop: (() => void) | null = null;
+  pause(on: boolean): void { this.r?.setAnimationLoop(on ? null : this.loop); }
   stop(): void { this.onEnd = () => {}; this.r?.setAnimationLoop(null); this.r?.domElement.remove(); this.r?.dispose(); this.r = null; }
 }

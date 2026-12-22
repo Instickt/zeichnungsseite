@@ -16,6 +16,26 @@ export interface NewsItem {
 export const NEWS: NewsItem[] = [
   {
     date: "2026-12-22",
+    area: "Alle Bereiche",
+    title: "Mit sechs Ziffern in den Raum",
+    text: "Statt eines Links reicht jetzt ein Raum-Code. Im Raum auf „Code anzeigen“ tippen und die sechs Ziffern am anderen Gerät eingeben: auf der Startseite, unter „Räume“ oder direkt in „Befehl suchen“. Das geht bei Mindmap, Leitungsplan, Baugruppe und Besprechung. Der Code gilt zehn Minuten.",
+    image: "./news/raum-code.webp",
+    imageAlt: "Handy mit angezeigtem Raum-Code, daneben die Startseite am PC mit dem Knopf „Raum-Code eingeben“",
+    href: "./index.html",
+    linkText: "Zur Startseite",
+  },
+  {
+    date: "2026-12-22",
+    area: "Leitungsplanung",
+    title: "Zwischendurch in 2D und 3D schauen",
+    text: "Beim Messen mit der Kamera zeigt dir „2D / 3D“ den bisherigen Stand im Plan oder als 3D-Ansicht. Mit „Zurück zur Kamera“ misst du genau dort weiter. Die Kamera wartet bis zu drei Minuten und nimmt solange kein Bild auf. Danach geht es über „Weiter messen“ am selben Aufmaß weiter.",
+    image: "./news/zurueck-kamera.webp",
+    imageAlt: "Drei Handys: das Messen mit dem Knopf „2D / 3D“, der Plan und die 3D-Ansicht mit „Zurück zur Kamera“",
+    href: "./planung.html",
+    linkText: "Leitungsplanung öffnen",
+  },
+  {
+    date: "2026-12-22",
     area: "Leitungsplanung",
     title: "Einzeln oder gemeinsam messen",
     text: "Bei „Maß nehmen mit Kamera“ wählst du jetzt gleich am Anfang: einzeln nur für dich oder gemeinsam. Bei „Gemeinsam“ wird die Oberfläche grün, ein Raum entsteht und du schickst den Link weiter. Wer ihn öffnet, sieht live in 3D zu oder arbeitet im normalen Plan mit, während du misst.",

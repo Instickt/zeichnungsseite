@@ -133,3 +133,7 @@ body .au-root.au-shared .au-start .primary { background: #2e9e57; border-color: 
 body .au-root :is(.au-namerow, .live-link) input { width: 100%; min-height: 48px; padding: 0 12px; border-radius: 12px; border: 1px solid #4a7a5b; background: #0d1a12; color: #fff; font: inherit; user-select: text; }
 .au-start .live-link { margin: 0; padding: 12px 14px; border-radius: 14px; background: #15341f; } .au-start .live-link b { font-size: 17px; } .au-start .live-link .help { color: #cfe9d7; font-size: 14px; margin: 0; } body .au-root .live-link button { min-height: 48px; border-radius: 12px; border: 1px solid #43c46a; background: #1d5a35; }
 .au-people { margin: 0; padding: 10px 14px; border-radius: 12px; background: #10291a; font-weight: 700; } .au-people::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 9px; border-radius: 50%; background: #4be38a; }
+
+/* Kurz in Plan oder 3D schauen */
+body .au-root .au-peek { position: absolute; left: 164px; top: calc(78px + env(safe-area-inset-top)); width: 66px; height: 58px; padding: 0; display: grid; justify-items: center; align-content: center; gap: 1px; border-radius: 14px; border: 1px solid rgba(255, 255, 255, .35); background: rgba(12, 15, 19, .86); font-size: 12.5px; font-weight: 700; } .au-sheeted .au-peek { visibility: hidden; }
+@media (orientation: landscape) and (max-height: 520px) { body .au-root .au-peek { left: 134px; top: 70px; } }
