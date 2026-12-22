@@ -12,8 +12,9 @@ export const liveOn = (): boolean => !!LIVE.api;
 export const DEFAULT_PEOPLE = 3;
 export const MAX_PEOPLE = 15;
 /** Bereiche mit gemeinsamen Räumen: Seite und Name */
-export type RoomKind = "mindmap" | "plan";
+export type RoomKind = "mindmap" | "plan" | "asm";
 export const ROOM_KIND: Record<RoomKind, { page: string; label: string }> = {
   mindmap: { page: "struktur.html", label: "Mindmap" },
   plan: { page: "planung.html", label: "Leitungsplan" },
+  asm: { page: "baugruppe.html", label: "Baugruppe" },
 };

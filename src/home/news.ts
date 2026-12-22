@@ -16,6 +16,16 @@ export interface NewsItem {
 export const NEWS: NewsItem[] = [
   {
     date: "2026-12-22",
+    area: "Baugruppen",
+    title: "Baugruppen gemeinsam bearbeiten",
+    text: "„Gemeinsam“ gibt es jetzt auch bei Baugruppen: Link schicken, und alle sehen Teile, Lage, Abhängigkeiten und Schrauben sofort – am PC und am Handy, mit Chat und Sprechen. Deine STEP-Dateien werden verschlüsselt an die anderen im Raum übertragen.",
+    image: "./news/baugruppe-gemeinsam.webp",
+    imageAlt: "Baugruppe im gemeinsamen Raum mit zwei Teilnehmern links und grün getönter Ansicht",
+    href: "./baugruppe.html",
+    linkText: "Baugruppen öffnen",
+  },
+  {
+    date: "2026-12-22",
     area: "Mindmap & Struktur",
     title: "Einen Ast für Gäste freigeben",
     text: "Markiere einen Ast, drücke „Für Gast freigeben“ und schicke den Link. Der Gast sieht nur diesen Ast, legt eigene Punkte an und löscht nur seine eigenen. Sein Name steht an jedem Beitrag. Bis zu 3 Gäste kommen zusätzlich zu den Personen im Raum.",
