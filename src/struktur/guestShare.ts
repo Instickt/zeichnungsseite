@@ -1,17 +1,20 @@
 /**
- * „Für Gast freigeben“ auf dem Gerät des Besitzers: hält je freigegebenem Ast die Verbindung zum Gast-Raum
- * und gleicht ihn mit dem gemeinsamen Raum ab (Regeln dafür in guest.ts). Die Zugangs-Codes der Gast-Räume
- * bleiben auf diesem Gerät und stehen nicht im gemeinsamen Raum.
+ * „Für Gast freigeben“: hält je freigegebenem Ast die Verbindung zum Gast-Raum und gleicht ihn mit dem
+ * gemeinsamen Raum ab (Regeln dafür in guest.ts).
+ *  - Gerät des Besitzers: gleicht in beide Richtungen ab. Seine Zugangs-Codes bleiben auf diesem Gerät.
+ *  - alle anderen im Raum: sehen nur zu (Code zum Ansehen steht am Ast). So sieht jeder, welche Gäste da sind,
+ *    und ihre Beiträge kommen auch an, wenn der Besitzer gerade nicht da ist.
  */
 import { RoomClient, createRoom, roomAdmin, roomInfo, type Peer, type Rules } from "../live/client";
 import { LIVE } from "../live/config";
-import type { RoomLink } from "../live/crypto";
+import { randomCode, sha256hex, type RoomLink } from "../live/crypto";
 import { operatorPubKey } from "../live/operator";
 import { loadSaved, type LiveSession } from "../live/session";
 import { applyChanges, diffLocal, emptyState, packState, unpackState, type Change, type Entry, type SyncState } from "../live/sync";
-import { BRIDGE, MAX_GUESTS, acceptGuest, branchForGuests, pushToGuests, type Gone } from "./guest";
+import { BRIDGE, MAX_GUESTS, acceptGuest, branchForGuests, carrier, doorOf, pushToGuests, type Gone } from "./guest";
+import type { GuestDoor } from "./model";
 
-export interface Share { room: string; key: string; owner: string; edit: string; title: string }
+export interface Share { room: string; key: string; owner: string; edit: string; /** fehlt bei Freigaben aus der ersten Fassung */ view?: string; title: string }
 type Shares = Record<string, Share>;
 const PRE = "bkbcadx.live.guests.";
 const RULES: Rules = { editing: true, chat: "aus", voice: "aus", max: MAX_GUESTS, guest: true };
@@ -22,6 +25,8 @@ function load(room: string): Shares { try { return JSON.parse(localStorage.getIt
 function store(room: string, s: Shares): void {
   try { if (Object.keys(s).length) localStorage.setItem(PRE + room, JSON.stringify(s)); else localStorage.removeItem(PRE + room); } catch { /* voll */ }
 }
+/** Namen der stillen Verbindungen im Gast-Raum (stehen dort nicht in der Liste) */
+export const MAIN_NAME = "Haupt-Mindmap", WATCH_NAME = "Zuschauer";
 const ownerLink = (s: Share): RoomLink => ({ room: s.room, key: s.key, token: s.owner });
 /** Gast-Raum auf dem Server löschen; true = er ist weg */
 async function closeRoom(s: Share, by: string): Promise<boolean> {
@@ -49,13 +54,13 @@ class Bridge {
   private ready = false;
   peers: Peer[] = [];
   rules: Rules = RULES;
-  constructor(readonly topic: string, share: Share, hub: GuestShares) {
-    this.client = new RoomClient(LIVE.api, ownerLink(share), {
+  constructor(readonly topic: string, readonly link: RoomLink, private hub: GuestShares) {
+    this.client = new RoomClient(LIVE.api, link, {
       hello: (h) => {
         this.g = unpackState(h.snap as ReturnType<typeof packState>);
         for (const o of h.ops) if (o) applyChanges(this.g, (o as { ch: Change[] }).ch ?? []);
         this.rules = h.rules; this.peers = h.peers; this.ready = true;
-        if (h.ops.length > 150) void this.client.snap(packState(this.g));
+        if (hub.own && h.ops.length > 150) void this.client.snap(packState(this.g));
         hub.peersChanged(); hub.schedule();
       },
       op: (d) => { applyChanges(this.g, (d as { ch: Change[] }).ch ?? []); hub.schedule(); },
@@ -63,19 +68,28 @@ class Bridge {
       peers: (p) => { this.peers = p; hub.peersChanged(); },
       rules: (r) => { this.rules = r; },
       chat: () => {}, rtc: () => {}, prop: () => {}, muted: () => {}, denied: () => {}, status: () => {},
-      snapPlease: () => void this.client.snap(packState(this.g)),
-      end: (why) => { this.ready = false; if (why === "gone") hub.lost(this.topic); },
-    }, () => "Haupt-Mindmap", "haupt");
+      snapPlease: () => { if (hub.own) void this.client.snap(packState(this.g)); },
+      end: (why) => { this.ready = false; this.peers = []; if (!hub.own) hub.shut(this.topic); else if (why === "gone") hub.lost(this.topic); },
+    }, () => (hub.own || hub.session.can("edit") ? MAIN_NAME : WATCH_NAME), hub.own ? "haupt" : hub.session.me);
   }
   start(): void { void this.client.start(); }
   stop(): void { this.client.stop(); }
-  get guests(): Peer[] { return this.peers.filter((p) => p.role !== "owner" && p.role !== "op"); }
+  get guests(): Peer[] { return this.peers.filter((p) => p.role === "edit"); }
+  /** neuer Code nur zum Ansehen; der Gast-Link bleibt gültig */
+  async viewCode(edit: string): Promise<string | null> {
+    if (!this.ready || !this.client.online) return null;
+    const view = randomCode(18), a = await sha256hex(edit), b = await sha256hex(view);
+    if (!this.client.online) return null;
+    this.client.relink(a, b); return view;
+  }
   limit(max: number): void { if (this.ready && this.rules.max !== max) { this.rules = { ...this.rules, max }; this.client.rules(this.rules); } }
   sync(s: LiveSession): void {
-    if (!this.ready) return;
+    // gehört der Gast-Raum wirklich zu diesem Ast (und nicht zu einer Kopie davon)?
+    if (!this.ready || !this.g.items.get(this.topic)?.e) return;
     let main = s.entries();
     const take = acceptGuest(main, (id) => s.isDeleted(id), this.topic, this.g, this.gone);
     if (take.size) { if (!s.inject(take)) return; main = s.entries(); }
+    if (!this.hub.own) return;
     const ch: Change[] = [];
     for (const [id, e] of pushToGuests(branchForGuests(main, this.topic), this.g)) ch.push([id, e, this.g.clock + 1 + ch.length, BRIDGE]);
     if (!ch.length || !this.client.online) return;
@@ -96,9 +110,16 @@ export class GuestShares {
   private release: () => void = () => {};
   /** Anzeige aktualisieren (Dialog, Markierung) */
   onUi: () => void = () => {};
+  /** Gerät des Besitzers */
+  readonly own: boolean;
+  /** beendete Gast-Räume: nicht noch einmal versuchen */
+  private closed = new Set<string>();
+  private renewing = new Set<string>();
   constructor(readonly session: LiveSession, private toast: (m: string, error?: boolean) => void) {
-    this.shares = load(this.room);
+    this.own = !session.operator && !!session.saved.owner;
     session.onState = () => this.schedule();
+    if (!this.own) { this.schedule(); return; }
+    this.shares = load(this.room);
     // Raum in zwei Fenstern offen: nur eines gleicht ab
     const go = () => { if (this.stopped) return; for (const id of Object.keys(this.shares)) this.connect(id); this.schedule(); };
     if (navigator.locks) void navigator.locks.request(PRE + this.room, () => { go(); return this.stopped ? undefined : new Promise<void>((r) => (this.release = r)); }); else go();
@@ -107,11 +128,14 @@ export class GuestShares {
   get list(): [string, Share][] { return Object.entries(this.shares); }
   get(id: string): Share | undefined { return this.shares[id]; }
   guests(id: string): Peer[] { return this.bridges.get(id)?.guests ?? []; }
+  /** alle Gäste, die gerade da sind, mit ihrem Ast */
+  get all(): (Peer & { topic: string })[] { return [...this.bridges.values()].flatMap((b) => b.guests.map((p) => ({ ...p, topic: b.topic }))); }
   get total(): number { let n = 0; for (const b of this.bridges.values()) n += b.guests.length; return n; }
 
-  private connect(id: string): void { if (this.bridges.has(id)) return; const b = new Bridge(id, this.shares[id], this); this.bridges.set(id, b); b.start(); }
+  private connect(id: string, link = ownerLink(this.shares[id])): void { if (this.bridges.has(id)) return; const b = new Bridge(id, link, this); this.bridges.set(id, b); b.start(); }
   peersChanged(): void {
     // zusammen höchstens MAX_GUESTS, egal in welchem Ast
+    if (!this.own) { this.onUi(); return; }
     const free = Math.max(0, MAX_GUESTS - this.total);
     for (const b of this.bridges.values()) b.limit(b.guests.length + free);
     this.onUi();
@@ -119,15 +143,19 @@ export class GuestShares {
   schedule(): void { if (!this.timer && !this.stopped) this.timer = window.setTimeout(() => { this.timer = 0; this.run(); }, 40); }
   private run(): void {
     const s = this.session;
-    if (this.stopped || !s.loaded || !s.online || !s.canEdit) return;
+    if (this.stopped || !s.loaded || !s.online) return;
+    if (!this.own) { this.watch(); return; }
+    if (!s.canEdit) return;
     s.flush();
     const main = s.entries();
     // Markierung „für Gast freigegeben“ passend halten
     const flags = new Map<string, Entry | null>();
     for (const [id, e] of main) {
       const f = (e.f ?? {}) as Record<string, unknown>;
-      if (this.shares[id] && !f.gs) flags.set(id, { ...e, f: { ...f, gs: 1 } });
-      else if (!this.shares[id] && f.gs) { const { gs: _gs, ...rest } = f; flags.set(id, { ...e, f: rest }); }
+      const share = this.shares[id], gs: 1 | GuestDoor = share?.view ? { r: share.room, k: share.key, v: share.view } : 1;
+      if (share && !share.view) void this.renew(id);
+      if (share) { if (JSON.stringify(f.gs) !== JSON.stringify(gs)) flags.set(id, { ...e, f: { ...f, gs } }); }
+      else if (f.gs) { const { gs: _gs, ...rest } = f; flags.set(id, { ...e, f: rest }); }
     }
     if (flags.size) s.inject(flags);
     for (const [id, b] of this.bridges) {
@@ -138,6 +166,33 @@ export class GuestShares {
       else window.setTimeout(() => this.schedule(), GRACE + 100);
     }
   }
+  /** Freigabe aus der ersten Fassung: den Code zum Ansehen nachholen */
+  private async renew(id: string): Promise<void> {
+    const s = this.shares[id], b = this.bridges.get(id);
+    if (!s || !b || this.renewing.has(id)) return;
+    this.renewing.add(id);
+    const view = await b.viewCode(s.edit);
+    this.renewing.delete(id);
+    if (view && this.shares[id] === s) { s.view = view; store(this.room, this.shares); this.schedule(); }
+  }
+  /** Nicht der Besitzer: Gast-Räume mitlesen; ist er nicht da, trägt einer von uns die Beiträge ein */
+  private watch(): void {
+    const s = this.session, main = s.entries(), doors = new Map<string, GuestDoor>();
+    for (const [id, e] of main) { const d = doorOf(e); if (d && !this.closed.has(id + d.r + d.v)) doors.set(id, d); }
+    let less = false;
+    for (const [id, b] of this.bridges) { const d = doors.get(id); if (!d || d.r !== b.link.room || d.v !== b.link.token) { b.stop(); this.bridges.delete(id); less = true; } }
+    for (const [id, d] of doors) this.connect(id, { room: d.r, key: d.k, token: d.v });
+    if (less) this.onUi();
+    if (!s.canEdit || carrier(s.peers, s.rules) !== s.you) return;
+    s.flush();
+    for (const b of this.bridges.values()) b.sync(s);
+  }
+  /** mitgelesener Gast-Raum ist beendet */
+  shut(id: string): void {
+    const b = this.bridges.get(id); if (!b) return;
+    this.closed.add(id + b.link.room + b.link.token);
+    b.stop(); this.bridges.delete(id); this.onUi();
+  }
   /** Ast freigeben → Gast-Raum anlegen */
   async share(id: string): Promise<Share> {
     const have = this.shares[id]; if (have) return have;
@@ -147,7 +202,7 @@ export class GuestShares {
     const st = emptyState(); diffLocal(st, flat, BRIDGE);
     const title = String((root.f as { text?: string }).text ?? "Ast");
     const r = await createRoom(LIVE.api, packState(st), RULES, `Gast: ${title}`, "mindmap", await operatorPubKey(LIVE.api));
-    this.shares[id] = { room: r.room, key: r.key, owner: r.owner, edit: r.edit, title };
+    this.shares[id] = { room: r.room, key: r.key, owner: r.owner, edit: r.edit, view: r.view, title };
     store(this.room, this.shares);
     if (!this.stopped) { this.connect(id); this.schedule(); }
     return this.shares[id];
