@@ -16,6 +16,26 @@ export interface NewsItem {
 export const NEWS: NewsItem[] = [
   {
     date: "2026-12-22",
+    area: "3D-CAD",
+    title: "Drehkörper, Rohre, Übergänge und Rippen",
+    text: "In der neuen Gruppe „Körper“ entstehen Wellen und Flansche durch Drehen, Rohre und Griffe entlang einer Linie, Übergänge von eckig auf rund, Rippen, Stege und Formschrägen. Außerdem spiegelst du Schritte oder ganze Körper, setzt Muster entlang einer Linie und verrechnest mehrere Körper miteinander. Die goldene Vorschau zeigt das Ergebnis schon beim Eintippen.",
+    image: "./news/koerperarten.webp",
+    imageAlt: "Vier Teile im 3D-CAD: Zylinder mit gedrehter Rille, Platte mit gebogenem Rohr, Übergang von eckig auf rund und Winkel mit Rippe",
+    href: "./zeichnen.html#3d",
+    linkText: "3D-CAD öffnen",
+  },
+  {
+    date: "2026-12-22",
+    area: "3D-CAD",
+    title: "Skizzen mit Bedingungen, Baum mit Zusammenhängen",
+    text: "Linien und Kreise in der Skizze antippen und festlegen: waagrecht, parallel, rechtwinklig, gleich groß oder mit festem Maß. Die Form bleibt dann beim Ändern erhalten. Im Konstruktionsbaum benennst du Schritte über „⋯“ um oder schaltest sie ab, und du siehst vorher, welche späteren Schritte davon abhängen.",
+    image: "./news/bedingungen.webp",
+    imageAlt: "Skizze auf einer Platte: Rechteck mit den Bedingungen waagrecht, parallel, rechtwinklig und den Längen 60 und 30",
+    href: "./zeichnen.html#3d",
+    linkText: "3D-CAD öffnen",
+  },
+  {
+    date: "2026-12-22",
     area: "Baugruppen",
     title: "Baugruppen gemeinsam bearbeiten",
     text: "„Gemeinsam“ gibt es jetzt auch bei Baugruppen: Link schicken, und alle sehen Teile, Lage, Abhängigkeiten und Schrauben sofort – am PC und am Handy, mit Chat und Sprechen. Deine STEP-Dateien werden verschlüsselt an die anderen im Raum übertragen.",

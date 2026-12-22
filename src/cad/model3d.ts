@@ -13,6 +13,8 @@
 import { newId } from "../model";
 
 import type { HoleTilt } from "./tilt";
+import type { SkConstraint } from "./constraints";
+export type { SkConstraint };
 export type Expr = string;
 
 export type EdgeSet = "vertical" | "top" | "bottom" | "all" | "picked";
@@ -47,12 +49,23 @@ export function resolveEdgeRef(r: EdgeRef, box: Box3): [number, number, number] 
   return r.at.map((a, i) => ("frac" in a ? box[0][i] + a.frac * (box[1][i] - box[0][i]) : a.from === "min" ? box[0][i] + a.off : box[1][i] - a.off)) as [number, number, number];
 }
 
+/** Angetippte Fläche merken: quer zur Fläche als Abstand zur nächsten Seite, in der Fläche als Anteil (wächst mit). */
+export function makeFaceRef(p: [number, number, number], n: [number, number, number], box: Box3): FaceRef {
+  const flat: [number, number, number] = [0, 1, 2].map((i) => (Math.abs(n[i]) > 0.3 ? 0 : 1)) as [number, number, number];
+  return { at: makeEdgeRef(p, flat, "", box).at, n: n.map((x) => Math.round(x * 1e6) / 1e6) as [number, number, number] };
+}
+
 interface FeatureBase {
   id: string;
   name: string;
   /** unterdrückt = wird bei der Berechnung übersprungen */
   suppressed?: boolean;
+  /** Körper, an dem der Schritt arbeitet (ID des Schritts, der ihn erzeugt hat); fehlt = Hauptkörper */
+  body?: string;
 }
+
+/** Was ein neu erzeugter Körper mit dem Teil macht (newBody: bleibt als eigener, benannter Körper stehen). */
+export interface BodyUse { operation: "add" | "cut"; newBody?: boolean }
 
 /** Grundkörper aus der 2D-Konstruktion. */
 export interface BaseFeature extends FeatureBase {
@@ -66,6 +79,10 @@ export interface BaseFeature extends FeatureBase {
   direction: "up" | "down" | "symmetric";
   /** Rotation: Winkel in Grad (Standard 360) */
   angle: Expr;
+  /** nur mode "sketch": Grundskizze um eine Achse drehen statt hochziehen */
+  turn?: TurnAxis;
+  /** nur mode "sketch": geometrische Bedingungen der Grundskizze */
+  constraints?: SkConstraint[];
 }
 export interface FilletFeature extends FeatureBase { type: "fillet"; radius: Expr; edges: EdgeSet; picked?: EdgeRef[] }
 export interface ChamferFeature extends FeatureBase { type: "chamfer"; size: Expr; edges: EdgeSet; picked?: EdgeRef[] }
@@ -111,7 +128,9 @@ export interface PocketFeature extends FeatureBase {
 export interface PatternFeature extends FeatureBase {
   type: "pattern";
   source: string;
-  kind: "rect" | "circular";
+  kind: "rect" | "circular" | "path";
+  /** Pfadmuster: Skizze mit der Linie oder Kurve; Kopien drehen sich auf Wunsch mit */
+  path?: string; align?: boolean;
   countX: Expr; countY: Expr; dx: Expr; dy: Expr;
   /** Kreismuster: Anzahl, Mittelpunkt, Gesamtwinkel */
   count: Expr; cx: Expr; cy: Expr; angle: Expr;
@@ -159,6 +178,10 @@ export interface SketchShape {
   w: Expr; h: Expr; r: Expr;
   /** Kreis: Durchmesser */
   d: Expr;
+  /** Kontur: glatte Kurve durch die Punkte statt gerader Linien */
+  curve?: boolean;
+  /** Hilfslinie (Konstruktionsgeometrie): gibt keinen Körper, dient als Achse oder Bezug */
+  aux?: boolean;
   /** Aus den Kanten des Bauteils übernommen („Kanten übernehmen“): Rand der Fläche, nur zum Bilden von Bereichen */
   ref?: boolean;
 }
@@ -190,7 +213,66 @@ export interface SketchFeature extends FeatureBase {
   side?: "out" | "in" | "both";
   /** Gewählte Bereiche (Schlüssel aus regions.ts); leer = alle eigenen Elemente wie gezeichnet */
   regions?: string[];
+  /** nur Vorlage (Profil, Bahn oder Linie) für Drehkörper, Bahnkörper, Übergang, Rippe – ergibt selbst keinen Körper */
+  profileOnly?: boolean;
+  /** Aufsetzen als eigener Körper statt mit dem Teil zu verbinden */
+  newBody?: boolean;
+  /** geometrische Bedingungen und Maße zwischen Elementen (siehe constraints.ts) */
+  constraints?: SkConstraint[];
 }
+
+/* ---------------- Körper aus Skizzen: Drehen, Bahn, Übergang, Rippe ---------------- */
+
+/** Drehachse in der Skizzenebene: Rand des Profils, Achse durch den Nullpunkt oder eine gezeichnete Linie. */
+export interface TurnAxis {
+  at: "left" | "right" | "bottom" | "top" | "v0" | "u0" | "line";
+  /** Abstand vom Profil nach außen bzw. vom Nullpunkt (leer = 0) */
+  offset: Expr;
+  /** at "line": Element der Skizze (gerade Linie) */
+  line?: string;
+}
+export const TURN_AXIS_LABEL: Record<TurnAxis["at"], string> = {
+  left: "linke Kante des Profils", right: "rechte Kante des Profils", bottom: "untere Kante des Profils", top: "obere Kante des Profils",
+  v0: "senkrecht durch den Nullpunkt", u0: "waagrecht durch den Nullpunkt", line: "gezeichnete Linie",
+};
+/** Drehkörper: Profil um eine Achse gedreht. */
+export interface RevolveFeature extends FeatureBase, BodyUse { type: "revolve"; profile: string; axis: TurnAxis; angle: Expr; symmetric?: boolean }
+/** Bahnkörper: Profil entlang einer Linie oder Kurve. Rund/Rohr/Rechteck brauchen keine eigene Profilskizze. */
+export interface SweepFeature extends FeatureBase, BodyUse {
+  type: "sweep";
+  shape: "round" | "tube" | "rect" | "sketch";
+  /** shape "sketch": Profilskizze (wird mit ihrer Mitte an den Anfang der Bahn gesetzt) */
+  profile: string;
+  path: string;
+  d: Expr; wall: Expr; w: Expr; h: Expr;
+}
+/** Übergang: mehrere Profile auf verschiedenen Ebenen verbinden. */
+export interface LoftFeature extends FeatureBase, BodyUse { type: "loft"; profiles: string[]; ruled: boolean }
+/**
+ * Rippe: Linie in der Skizze, Material in der Skizzenebene bis zum Teil, Dicke quer dazu.
+ * Steg: Linie(n) von oben gesehen, Dicke in der Skizzenebene, Material senkrecht nach unten bis zum Teil.
+ */
+export interface RibFeature extends FeatureBase { type: "rib"; kind: "rib" | "web"; line: string; thickness: Expr; flip?: boolean; /** Steg: Enden bis an die Wände verlängern */ extend?: boolean }
+/** Fläche, wiedergefunden über Punkt (bezogen auf den Grundkörper) und Richtung. */
+export interface FaceRef { at: [AxisRef, AxisRef, AxisRef]; n: [number, number, number] }
+/** Formschräge: Seitenflächen neigen; die neutrale Seite behält ihr Maß. */
+export interface DraftFeature extends FeatureBase { type: "draft"; angle: Expr; neutral: "bottom" | "top"; faces: "sides" | "picked"; picked?: FaceRef[]; outward?: boolean }
+/** Spiegeln einzelner Schritte oder des ganzen Körpers. */
+export interface MirrorFeature extends FeatureBase {
+  type: "mirror";
+  scope: "features" | "body";
+  sources: string[];
+  /** Mittelebene des Grundkörpers (x = links/rechts, y = vorn/hinten, z = oben/unten), Fläche oder Hilfsebene */
+  plane: "x" | "y" | "z" | "face" | "ref";
+  at?: PlaceAt; planeRef?: string;
+  newBody?: boolean;
+}
+/** Körper verrechnen: vereinigen, abziehen, Schnittmenge. */
+export interface CombineFeature extends FeatureBase { type: "combine"; op: "union" | "subtract" | "intersect"; target: string; tools: string[]; keep?: boolean }
+export const COMBINE_LABEL: Record<CombineFeature["op"], string> = { union: "Vereinigen", subtract: "Abziehen", intersect: "Schnittmenge" };
+
+/** Angaben zu einem Körper (Schlüssel = ID des erzeugenden Schritts). */
+export interface BodyInfo { name?: string; hidden?: boolean }
 
 /**
  * Hilfsebene zum Skizzieren, z. B. im Inneren des Teils (Hohlraum) oder außerhalb (zusätzlicher Körper).
@@ -210,7 +292,7 @@ export interface PlaneFeature extends FeatureBase {
   angle: Expr;
 }
 
-export type Feature3D = BaseFeature | FilletFeature | ChamferFeature | HoleFeature | PocketFeature | PatternFeature | ShellFeature | GrooveFeature | SketchFeature | ThreadFeature | PlaneFeature;
+export type Feature3D = BaseFeature | FilletFeature | ChamferFeature | HoleFeature | PocketFeature | PatternFeature | ShellFeature | GrooveFeature | SketchFeature | ThreadFeature | PlaneFeature | RevolveFeature | SweepFeature | LoftFeature | RibFeature | DraftFeature | MirrorFeature | CombineFeature;
 
 /** Koordinatensystem einer Skizzenfläche: Ursprung, x-Richtung, Normale (nach außen); y = Normale × x. */
 export interface FaceFrame { origin: [number, number, number]; xDir: [number, number, number]; normal: [number, number, number]; yDir: [number, number, number] }
@@ -255,6 +337,13 @@ export const FEATURE_LABEL: Record<Feature3D["type"], string> = {
   sketch: "Skizze",
   thread: "Gewinde",
   plane: "Ebene",
+  revolve: "Drehkörper",
+  sweep: "Bahnkörper",
+  loft: "Übergang",
+  rib: "Rippe",
+  draft: "Formschräge",
+  mirror: "Spiegeln",
+  combine: "Körper verrechnen",
 };
 
 export interface Parameter { name: string; expr: Expr; note?: string }
@@ -300,6 +389,8 @@ export interface Model3D {
   features: Feature3D[];
   parameters: Parameter[];
   material: Material;
+  /** Namen und Sichtbarkeit der Körper (nur nötig, wenn vom Standard abgewichen wird) */
+  bodies?: Record<string, BodyInfo>;
 }
 
 /** Neues eigenständiges 3D-Teil: Grundskizze leer, Höhe fehlt – nichts wird vorgegeben. */
@@ -340,6 +431,13 @@ export function makeFeature(type: Exclude<Feature3D["type"], "base">, n: number)
     case "thread": return { id, name, type, size: "", kind: "external", axis: "", cylR: "", lengthMode: "full", length: "" };
     case "sketch": return { id, name, type, face: "top", level: "0", shapes: [], operation: "add", height: "", through: false };
     case "plane": return { id, name, type, mode: "face", face: "top", level: "0", offset: "", angle: "0" };
+    case "revolve": return { id, name, type, profile: "", axis: { at: "left", offset: "" }, angle: "360", operation: "add" };
+    case "sweep": return { id, name, type, shape: "round", profile: "", path: "", d: "", wall: "", w: "", h: "", operation: "add" };
+    case "loft": return { id, name, type, profiles: [], ruled: false, operation: "add" };
+    case "rib": return { id, name, type, kind: "rib", line: "", thickness: "" };
+    case "draft": return { id, name, type, angle: "", neutral: "bottom", faces: "sides" };
+    case "mirror": return { id, name, type, scope: "features", sources: [], plane: "x" };
+    case "combine": return { id, name, type, op: "union", target: "", tools: [] };
   }
 }
 
@@ -433,18 +531,97 @@ export function evalParameters(params: Parameter[], builtin: Record<string, numb
   return { values, errors, order };
 }
 
+/** Alle Formeln eines Schritts (auch in Unterangaben wie Senkung, Achse, Skizzenelementen und Bedingungen). */
+function exprsOf(f: Feature3D): string[] {
+  const out = Object.entries(f).filter(([k, v]) => typeof v === "string" && !NOT_EXPR.has(k)).map(([, v]) => v as string);
+  if (f.type === "hole" && f.counterbore) out.push(f.counterbore.diameter, f.counterbore.depth);
+  if (f.type === "hole" && f.countersink) out.push(f.countersink.diameter, f.countersink.angle);
+  if (f.type === "hole" && f.tilt) out.push(f.tilt.angle);
+  if (f.type === "revolve") out.push(f.axis.offset);
+  if (f.type === "base" && f.turn) out.push(f.turn.offset);
+  for (const sh of (f.type === "sketch" || f.type === "base" ? f.shapes : undefined) ?? []) {
+    out.push(sh.x, sh.y, sh.w, sh.h, sh.r, sh.d);
+    for (const p of sh.pts ?? []) out.push(p.x, p.y);
+    for (const c of sh.corners ?? []) if (c) out.push(c.size);
+  }
+  if (f.type === "sketch" || f.type === "base") for (const c of f.constraints ?? []) if (c.value) out.push(c.value);
+  return out;
+}
+/** Textfelder eines Schritts, die keine Formeln sind */
+export const NOT_EXPR = new Set(["id", "name", "type", "mode", "direction", "edges", "depthType", "kind", "face", "thread", "source", "size", "axis", "cylR", "lengthMode", "plane", "planeLabel", "planeRef", "side", "body", "profile", "path", "line", "shape", "operation", "scope", "op", "target", "neutral", "faces"]);
+
+/** Parameternamen in allen Formeln eines Schritts umbenennen (auch in Unterangaben). */
+export function renameParam(f: Feature3D, rename: (e: string) => string): void {
+  const rec = f as unknown as Record<string, unknown>;
+  // „size“ ist bei der Fase eine Formel, beim Gewinde eine Bezeichnung
+  for (const [k, v] of Object.entries(rec)) if (typeof v === "string" && (!NOT_EXPR.has(k) || (k === "size" && f.type === "chamfer"))) rec[k] = rename(v);
+  const sub = (o: object | null | undefined, keys: string[]) => { if (!o) return; const q = o as Record<string, unknown>; for (const k of keys) if (typeof q[k] === "string") q[k] = rename(q[k] as string); };
+  if (f.type === "hole") { sub(f.counterbore, ["diameter", "depth"]); sub(f.countersink, ["diameter", "angle"]); sub(f.tilt, ["angle"]); }
+  if (f.type === "revolve") sub(f.axis, ["offset"]);
+  if (f.type === "base") sub(f.turn, ["offset"]);
+  if (f.type === "sketch" || f.type === "base") for (const sh of f.shapes ?? []) {
+    sub(sh, ["x", "y", "w", "h", "r", "d"]);
+    for (const p of sh.pts ?? []) sub(p, ["x", "y"]);
+    for (const c of sh.corners ?? []) sub(c, ["size"]);
+  }
+  if (f.type === "sketch" || f.type === "base") for (const c of f.constraints ?? []) sub(c, ["value"]);
+}
+
+/** Schritte, die ein Schritt ausdrücklich verwendet (Profil, Bahn, Vorlage, Ebene, Körper). */
+export function refsOf(f: Feature3D): string[] {
+  const out: string[] = [];
+  if (f.body) out.push(f.body);
+  switch (f.type) {
+    case "pattern": out.push(f.source); if (f.kind === "path" && f.path) out.push(f.path); break;
+    case "sketch": if (f.planeRef) out.push(f.planeRef); break;
+    case "revolve": out.push(f.profile); break;
+    case "sweep": if (f.shape === "sketch") out.push(f.profile); out.push(f.path); break;
+    case "loft": out.push(...f.profiles); break;
+    case "rib": out.push(f.line); break;
+    case "mirror": if (f.scope === "features") out.push(...f.sources); if (f.plane === "ref" && f.planeRef) out.push(f.planeRef); break;
+    case "combine": out.push(f.target, ...f.tools); break;
+  }
+  return [...new Set(out.filter(Boolean))];
+}
+
 /** Schritte, von denen ein Schritt abhängt (für Abhängigkeitsprüfung und Anzeige). */
 export function dependencies(m: Model3D, f: Feature3D): { features: string[]; params: string[] } {
-  const exprs = Object.values(f).filter((v): v is string => typeof v === "string");
-  if (f.type === "hole" && f.counterbore) exprs.push(f.counterbore.diameter, f.counterbore.depth);
-  if (f.type === "hole" && f.countersink) exprs.push(f.countersink.diameter, f.countersink.angle);
-  if (f.type === "hole" && f.tilt) exprs.push(f.tilt.angle);
-  if (f.type === "sketch") for (const sh of f.shapes) exprs.push(sh.x, sh.y, sh.w, sh.h, sh.r, sh.d);
+  const exprs = [...exprsOf(f), ...(f.type === "chamfer" ? [f.size] : [])];
   const params = [...new Set(exprs.flatMap(exprRefs).filter((n) => m.parameters.some((p) => p.name === n) || n === "dicke"))];
   const features = [m.features[0]?.id].filter((x): x is string => !!x && x !== f.id);
-  if (f.type === "pattern" && f.source) features.push(f.source);
-  if (f.type === "sketch" && f.planeRef) features.push(f.planeRef);
+  features.push(...refsOf(f));
   return { features: [...new Set(features)], params };
+}
+
+/** Spätere Schritte, die (auch über Zwischenschritte) auf diesen Schritt aufbauen – in Baumreihenfolge. */
+export function dependents(m: Model3D, id: string): Feature3D[] {
+  const hit = new Set([id]);
+  let grew = true;
+  while (grew) { grew = false; for (const f of m.features) if (!hit.has(f.id) && refsOf(f).some((r) => hit.has(r))) { hit.add(f.id); grew = true; } }
+  return m.features.filter((f) => f.id !== id && hit.has(f.id));
+}
+
+/** Darf der Schritt an diese Stelle? Alles, was er verwendet, muss davor stehen, alles, was ihn verwendet, danach. */
+export function canMoveTo(m: Model3D, id: string, to: number): boolean {
+  const i = m.features.findIndex((f) => f.id === id);
+  if (i < 1 || to < 1 || to >= m.features.length) return false;
+  const arr = [...m.features];
+  const [f] = arr.splice(i, 1);
+  arr.splice(to, 0, f);
+  const pos = new Map(arr.map((x, k) => [x.id, k]));
+  return arr.every((x, k) => refsOf(x).every((r) => !pos.has(r) || pos.get(r)! < k));
+}
+
+/** Erzeugt der Schritt einen eigenen Körper? */
+export function makesBody(f: Feature3D): boolean {
+  if (f.type === "base") return true;
+  if (f.type === "sketch") return !f.profileOnly && f.operation === "add" && !!f.newBody;
+  if (f.type === "mirror") return f.scope === "body" && !!f.newBody;
+  return (f.type === "revolve" || f.type === "sweep" || f.type === "loft") && f.operation === "add" && !!f.newBody;
+}
+/** Name eines Körpers: eigener Name oder der des erzeugenden Schritts. */
+export function bodyName(m: Model3D, id: string): string {
+  return m.bodies?.[id]?.name?.trim() || (m.features[0]?.id === id ? "Hauptkörper" : m.features.find((f) => f.id === id)?.name ?? "Körper");
 }
 
 type V3 = [number, number, number];

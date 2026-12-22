@@ -30,7 +30,7 @@ export function parseHistory(text: string): HistoryEntry[] {
   } catch { return []; }
 }
 
-const FEATURE_TYPES = ["base", "fillet", "chamfer", "hole", "pocket", "pattern", "shell", "groove", "sketch", "thread"];
+const FEATURE_TYPES = ["base", "fillet", "chamfer", "hole", "pocket", "pattern", "shell", "groove", "sketch", "thread", "plane", "revolve", "sweep", "loft", "rib", "draft", "mirror", "combine"];
 /** 3D-Modell prüfen und nur bekannte Felder übernehmen. */
 export function parseModel3D(raw: unknown): Model3D | null {
   if (!isObj(raw) || !Array.isArray(raw.features)) return null;
@@ -41,20 +41,22 @@ export function parseModel3D(raw: unknown): Model3D | null {
     for (const [k, v] of Object.entries(f)) {
       if (k in out || k === "suppressed") continue;
       if (typeof v === "string" || typeof v === "number") out[k] = str(v);
+      else if (v === null) out[k] = null;
       else if (k === "counterbore" && isObj(v)) out[k] = { diameter: str(v.diameter), depth: str(v.depth) };
-      else if (k === "counterbore" && v === null) out[k] = null;
       else if (typeof v === "boolean") out[k] = v;
       else if (k === "picked" && Array.isArray(v)) out[k] = v.filter(isObj).slice(0, 500).filter((r) => Array.isArray(r.at) && r.at.length === 3).map((r) => ({
-        kind: str(r.kind),
+        ...(typeof r.kind === "string" ? { kind: str(r.kind) } : {}), ...(Array.isArray(r.n) ? { n: cleanData(r.n) } : {}),
         at: (r.at as unknown[]).map((a) => isObj(a) && isNum(a.frac) ? { frac: a.frac } : isObj(a) && isNum(a.off) ? { from: a.from === "max" ? "max" : "min", off: a.off } : { frac: 0 }),
       }));
       else if (k === "shapes" && Array.isArray(v)) out[k] = v.filter(isObj).slice(0, 200).map((q) => ({
         id: str(q.id) || newId("s"), kind: q.kind === "circle" ? "circle" : q.kind === "poly" ? "poly" : q.kind === "text" ? "text" : "rect", x: str(q.x), y: str(q.y), w: str(q.w), h: str(q.h), r: str(q.r, "0"), d: str(q.d),
         ...(q.kind === "text" ? { text: str(q.text).slice(0, 200) } : {}),
-        ...(q.ref === true ? { ref: true } : {}),
+        ...(q.ref === true ? { ref: true } : {}), ...(q.aux === true ? { aux: true } : {}), ...(q.curve === true ? { curve: true } : {}),
         ...(q.kind === "poly" ? { pts: (Array.isArray(q.pts) ? q.pts : []).filter(isObj).slice(0, 500).map((p) => ({ x: str(p.x), y: str(p.y) })), closed: q.closed === true, ...(Array.isArray(q.corners) ? { corners: q.corners.slice(0, 500).map((k: unknown) => (isObj(k) && (k.type === "radius" || k.type === "chamfer") ? { type: k.type as "radius" | "chamfer", size: str(k.size) } : null)) } : {}) } : {}),
       }));
       else if (k === "regions" && Array.isArray(v)) out[k] = v.filter((x) => typeof x === "string").slice(0, 100).map((x) => (x as string).slice(0, 2000));
+      // übrige Unterangaben (Lage auf der Fläche, Senkung, Winkel, Achse, Quellen, Bedingungen …) unverändert übernehmen
+      else if (Array.isArray(v) || isObj(v)) out[k] = cleanData(v);
     }
     return out as unknown as Feature3D;
   });
@@ -62,25 +64,32 @@ export function parseModel3D(raw: unknown): Model3D | null {
   const parameters = (Array.isArray(raw.parameters) ? raw.parameters : []).filter(isObj).slice(0, 200).map((q) => ({ name: str(q.name), expr: str(q.expr), ...(typeof q.note === "string" ? { note: q.note.slice(0, 200) } : {}) }));
   const mat = isObj(raw.material) ? raw.material : {};
   const src = parseSource(raw.source);
-  return { ...(src ? { source: src } : {}), features, parameters, material: { name: str(mat.name), density: isNum(mat.density) && mat.density > 0 ? mat.density : null } };
+  const more: Partial<Model3D> = {};
+  if (isObj(raw.look)) more.look = cleanData(raw.look) as Model3D["look"];
+  if (isObj(raw.bodies)) more.bodies = Object.fromEntries(Object.entries(raw.bodies).slice(0, 200).filter((e): e is [string, Record<string, unknown>] => isObj(e[1])).map(([k, b]) => [k, { ...(typeof b.name === "string" ? { name: b.name.slice(0, 200) } : {}), ...(b.hidden === true ? { hidden: true } : {}) }]));
+  return { ...(src ? { source: src } : {}), ...more, features, parameters, material: { name: str(mat.name), density: isNum(mat.density) && mat.density > 0 ? mat.density : null } };
 }
 
-const BASE_KINDS = ["plate", "shaft", "disc", "solid", "missing"];
+/** Daten aus einer Datei: nur Zahlen, Zeichenketten, Listen und Objekte daraus (keine Funktionen, begrenzte Größe). */
+function cleanData(v: unknown, depth = 0): unknown {
+  if (depth > 8) return null;
+  if (typeof v === "number") return Number.isFinite(v) ? v : null;
+  if (typeof v === "string") return v.slice(0, 200);
+  if (typeof v === "boolean" || v === null) return v;
+  if (Array.isArray(v)) return v.slice(0, 5000).map((x) => cleanData(x, depth + 1));
+  if (isObj(v)) return Object.fromEntries(Object.entries(v).slice(0, 50).map(([k, x]) => [k, cleanData(x, depth + 1)]));
+  return null;
+}
+const BASE_KINDS = ["plate", "shaft", "disc", "solid", "import", "missing"];
 /** Übernommene 2D-Grundform: nur Zahlen, Zeichenketten und Listen/Objekte daraus (keine Funktionen, begrenzte Größe). */
 function parseSource(raw: unknown): BaseSource | null {
   if (!isObj(raw) || !isObj(raw.spec) || !BASE_KINDS.includes(raw.spec.kind as string)) return null;
-  const clean = (v: unknown, depth: number): unknown => {
-    if (depth > 8) return null;
-    if (typeof v === "number") return Number.isFinite(v) ? v : null;
-    if (typeof v === "string") return v.slice(0, 200);
-    if (typeof v === "boolean" || v === null) return v;
-    if (Array.isArray(v)) return v.slice(0, 5000).map((x) => clean(x, depth + 1));
-    if (isObj(v)) return Object.fromEntries(Object.entries(v).slice(0, 50).map(([k, x]) => [k, clean(x, depth + 1)]));
-    return null;
-  };
+  // eingelesene Datei (STEP/STL): Inhalt vollständig behalten, sonst fehlt nach dem Öffnen der Grundkörper
+  const sp = raw.spec, imp = sp.kind === "import";
+  if (imp && (typeof sp.data !== "string" || typeof sp.name !== "string" || (sp.format !== "step" && sp.format !== "stl"))) return null;
   const list = (v: unknown) => (Array.isArray(v) ? v.filter((x) => typeof x === "string").slice(0, 100).map((x) => (x as string).slice(0, 300)) : []);
   return {
-    spec: clean(raw.spec, 0) as BaseSpec,
+    spec: (imp ? { kind: "import", name: (sp.name as string).slice(0, 200), format: sp.format, data: sp.data } : cleanData(sp)) as BaseSpec,
     warnings: list(raw.warnings), missing: list(raw.missing),
     thickness: isNum(raw.thickness) && raw.thickness > 0 ? raw.thickness : null,
     at: typeof raw.at === "string" ? raw.at.slice(0, 40) : "",
