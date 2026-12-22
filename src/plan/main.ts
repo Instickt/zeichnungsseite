@@ -38,6 +38,8 @@ import { setupExportDialog } from "./exportView";
 import { setupAssemblyDialog } from "./assemblyView";
 import { NEEDS_SCALE, buildScaleGuide } from "./scaleGuide";
 import { ASSISTANT_DISCLAIMER, assistantFindings, nextStep, type Finding, type FindingLevel } from "./assistant";
+import { DEVICE_AREAS, PIPE_AREAS, TOOL_AREAS, area, belongs, elementAreas, inArea } from "./areas";
+import { mountAreas } from "./areaUi";
 import { deviceGlyph, deviceScreenSize, drawElement, drawHandles, fittingScale, type DrawCtx } from "./draw";
 import { activeLevel, freePorts, portMarker, groundLevel, hasLevels, levelBackground, levelById, levelsOf, looseEnds, onLevel, sameLineKind, type FreePort, type Line, type LooseEnd } from "./levels";
 import { drawFittingPorts, drawLevelMarks } from "./levelDraw";
@@ -1178,7 +1180,10 @@ function render(): void {
     // Vorschau (gemeinsamer Raum): neue und geänderte Bauteile gelb hinterlegen
     if (live?.marked.has(e.id)) drawMark(g, e, vp, page);
     if (e.type !== "measure") {
-      drawElement(g, e, dctx);
+      // Bauteile anderer Bereiche bleiben zu sehen, treten aber zurück
+      const other = !belongs(elementAreas(e), area()) && !editor.isSelected(e.id), at = other ? svgEl("g", { class: "pl-other", opacity: 0.35 }) : g;
+      if (other) g.append(at);
+      drawElement(at, e, dctx);
       continue;
     }
     const A = vp.toScreen(e.a), B = vp.toScreen(e.b);
@@ -1832,7 +1837,7 @@ function templateSection(): HTMLElement {
     return h("div", { class: "field" }, h("label", { for: id, text: label }), s);
   };
   if (currentTool === "pipe") return section("Neue Rohrleitung",
-    sel("tpl-pipe-kind", "Leitungstyp", template.pipeKind, Object.entries(PIPE_KIND).map(([k, v]) => [k as PipeKind, v.label]), (v) => (template.pipeKind = v)),
+    sel("tpl-pipe-kind", "Leitungstyp", template.pipeKind, inArea(PIPE_KIND, PIPE_AREAS, template.pipeKind).map((k) => [k, PIPE_KIND[k].label] as [PipeKind, string]), (v) => (template.pipeKind = v)),
     h("p", { class: "help", text: "Durchmesser, Material, Dämmung und Höhen trägst du nach dem Zeichnen ein. Bis dahin sind sie offen." }));
   if (currentTool === "duct") return section("Neuer Luftkanal",
     sel("tpl-medium", "Luftart", template.medium, AIR_MEDIA.map((k) => [k, MEDIUM[k].label] as [Medium, string]), (v) => (template.medium = v)),
@@ -1841,7 +1846,7 @@ function templateSection(): HTMLElement {
   if (currentTool === "cable") return section("Neuer Kabelkanal",
     h("p", { class: "help", text: "Zeichne den Verlauf des Kabelkanals. Danach lassen sich Eckpunkte verschieben sowie Breite, Höhe und Montagehöhe eintragen. Maße werden nicht geschätzt." }));
   if (currentTool === "device") return section("Neues Gerät",
-    sel("tpl-device-kind", "Gerät", template.deviceKind, Object.entries(DEVICE_KIND).map(([k, v]) => [k as DeviceKind, v.label]), (v) => (template.deviceKind = v)),
+    sel("tpl-device-kind", "Gerät", template.deviceKind, inArea(DEVICE_KIND, DEVICE_AREAS, template.deviceKind).map((k) => [k, DEVICE_KIND[k].label] as [DeviceKind, string]), (v) => (template.deviceKind = v)),
     h("p", { class: "help", text: "Die Bezeichnung (z. B. „WG 1“) wird fortlaufend vergeben und ist änderbar. Technische Daten ergänzt die App nicht." }));
   return section("Neues Formteil",
     sel("tpl-fitting", "Formteil", template.fittingKind, Object.entries(FITTING_KIND).map(([k, v]) => [k as FittingKind, v]), (v) => (template.fittingKind = v)),
@@ -2369,7 +2374,7 @@ $("pl-canvas-host").append(devList);
 function openDevList(): void {
   const counts = new Map<string, number>();
   for (const e of editor.page.elements) if (e.type === "device") counts.set(e.kind, (counts.get(e.kind) ?? 0) + 1);
-  const tiles = (Object.keys(DEVICE_KIND) as DeviceKind[]).map((k) => {
+  const tiles = inArea(DEVICE_KIND, DEVICE_AREAS).map((k) => {
     const v = DEVICE_KIND[k];
     const svg = svgEl("svg", { viewBox: "-30 -20 60 40", width: "60", height: "40", "aria-hidden": "true" });
     svg.append(...deviceGlyph(makeDevice({ x: 0, y: 0 }, k, ""), 50, 30, true));
@@ -2697,3 +2702,20 @@ declare global {
   interface Window { __plan?: unknown }
 }
 window.__plan = { editor, canvas, setTool, fitAll, tools, computeBom, get tool() { return currentTool; }, view3d, building, detect, get live() { return live; } };
+
+/* ---------------- Bereiche: Klima, Heizung, Elektro, Lüftung ---------------- */
+function applyArea(): void {
+  // eigene Klasse statt `hidden`: das setzt schon die Umschaltung Start/Ansicht
+  for (const b of document.querySelectorAll<HTMLElement>(".bkb-bar [data-ptool]")) { const to = TOOL_AREAS[b.dataset.ptool!]; b.classList.toggle("pl-not-here", !!to && !belongs(to, area())); }
+  // Gruppen, die nur zu einem Bereich gehören: data-trade="heizung" usw.
+  for (const g of document.querySelectorAll<HTMLElement>(".bkb-bar > [data-trade]")) g.classList.toggle("pl-not-here", g.dataset.trade !== area());
+  if (!belongs(PIPE_AREAS[template.pipeKind], area())) template.pipeKind = inArea(PIPE_KIND, PIPE_AREAS)[0];
+  if (!belongs(DEVICE_AREAS[template.deviceKind], area())) template.deviceKind = inArea(DEVICE_KIND, DEVICE_AREAS)[0];
+}
+mountAreas(() => {
+  applyArea(); closeDevList();
+  const to = TOOL_AREAS[currentTool];
+  if (to && !belongs(to, area())) setTool("select");
+  renderPanel(); render();
+});
+applyArea();

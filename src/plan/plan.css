@@ -553,3 +553,23 @@ html.m .pl-survey-edit { left: 8px; right: 8px; bottom: 8px; width: auto; max-he
 @media (prefers-reduced-motion: reduce) { .pl-watch-dot { animation: none; } }
 .pl-3d-live { display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.25rem 0.6rem; border-radius: 999px; background: #17402a; color: #c9f5da; font-size: 0.85rem; }
 .pl-3d-live[hidden] { display: none; }
+
+/* Bereiche: Klima, Heizung, Elektro, Lüftung */
+.pl-areas { display: flex; align-self: center; gap: 3px; margin: 1px 0 3px 14px; padding: 2px; border-radius: 10px; background: #12151a; }
+body.bkb .pl-areas .pl-area { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: #dfe5ec; font-size: 0.84rem; white-space: nowrap; }
+body.bkb .pl-areas .pl-area:hover:not(:disabled):not(.on) { background: rgba(255, 255, 255, 0.08); }
+.pl-area b { font-weight: 600; } .pl-area em, .pl-area-tile em { font-style: normal; font-weight: 700; font-size: 0.64rem; padding: 2px 7px; border-radius: 99px; background: #3a424c; color: #d7dde4; }
+.pl-areas .au-trade-icon, .pl-area-chip .au-trade-icon { width: 18px; height: 18px; stroke-width: 5; flex: none; } .au-trade-icon { fill: none; stroke: currentColor; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; } .au-trade-icon .t-fill, .au-trade-icon .t-hub { fill: currentColor; stroke: none; }
+body.bkb .pl-areas .pl-area:disabled, body.bkb .pl-area-tile:disabled { opacity: 1; color: #8f99a5; cursor: not-allowed; }
+[data-area="klima"] { --area: #1f6fc4; --area-l: #7cc4ff; } [data-area="heizung"] { --area: #b83a2b; --area-l: #ff9a86; } [data-area="elektro"] { --area: #a66a00; --area-l: #ffcc4d; } [data-area="lueftung"] { --area: #1d7f5f; --area-l: #6fe0b8; }
+body.bkb .pl-areas .pl-area.on { background: var(--area); color: #fff; } .pl-area:not(.on):not(:disabled) .au-trade-icon, .pl-area-tile:not(:disabled) .au-trade-icon, .pl-area-chip .au-trade-icon { color: var(--area-l); }
+@media (max-width: 1180px) { .pl-areas .pl-area em { display: none; } }
+html.m .pl-areas { display: none; }
+.pl-area-dlg { width: min(30rem, calc(100vw - 24px)); } .pl-area-tiles { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: 10px; padding: 12px; }
+body.bkb .pl-area-tile { display: grid; justify-items: center; align-content: start; gap: 4px; padding: 14px 8px; border-radius: 14px; border: 2px solid #46505c; background: #1d252e; color: #fff; text-align: center; font-size: 0.82rem; } .pl-area-tile .au-trade-icon { width: 52px; height: 52px; } .pl-area-tile b { font-size: 1.1rem; } .pl-area-tile em { margin-top: 4px; font-size: 0.74rem; }
+body.bkb .pl-area-tile.on { border-color: var(--area-l); background: color-mix(in srgb, var(--area) 45%, #11161c); }
+html.m .bkb-ribbon:has(.pl-area-chip) { display: grid; grid-template-columns: auto minmax(0, 1fr); } html.m .bkb-ribbon:has(.pl-area-chip) > :not(.pl-area-chip):not(.m-chips) { grid-column: 1 / -1; }
+html.m .pl-area-chip { align-self: center; display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; }
+.bkb-bar .pl-not-here { display: none !important; }
+dialog.pl-area-dlg[open] { height: auto; min-height: 0; } .pl-area-dlg .sheet-head h2 { flex: 1; } .pl-area-dlg .sheet-head button { margin-left: auto; }
+html.m dialog.pl-area-dlg[open] { inset: auto 0 0; margin: 0; width: 100%; max-width: none; padding-bottom: env(safe-area-inset-bottom); }

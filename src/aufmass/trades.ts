@@ -1,11 +1,13 @@
 /** Bereiche, für die mit der Kamera gemessen wird. Nur Klima ist fertig; die anderen sind schon zu sehen, aber gesperrt. */
 export type TradeId = "klima" | "heizung" | "elektro" | "lueftung";
 export interface Trade { id: TradeId; name: string; text: string; ready: boolean }
+/** Nur für Beispielbilder auf dem eigenen Rechner: alle Bereiche offen. In der veröffentlichten Seite nie gesetzt. */
+const ALL = !!import.meta.env.VITE_ALLE_BEREICHE;
 export const TRADES: Trade[] = [
   { id: "klima", name: "Klima", text: "Klimaanlagen und ihre Leitungen", ready: true },
-  { id: "heizung", name: "Heizung", text: "Wärmepumpe und Fußbodenheizung", ready: false },
-  { id: "elektro", name: "Elektro", text: "Kabel und Anschlüsse", ready: false },
-  { id: "lueftung", name: "Lüftung", text: "Kanäle und Ventilatoren", ready: false },
+  { id: "heizung", name: "Heizung", text: "Wärmepumpe und Fußbodenheizung", ready: ALL },
+  { id: "elektro", name: "Elektro", text: "Kabel und Anschlüsse", ready: ALL },
+  { id: "lueftung", name: "Lüftung", text: "Kanäle und Ventilatoren", ready: ALL },
 ];
 
 const flake = Array.from({ length: 6 }, (_, i) => `<path d="M32 32V7M32 15l-6 -5M32 15l6 -5M32 23l-5 -4M32 23l5 -4" transform="rotate(${i * 60} 32 32)"/>`).join("");

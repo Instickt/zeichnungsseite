@@ -203,6 +203,7 @@ html.m .m-drawer-note { margin: 12px 4px 0; color: #8d96a1; font-size: 0.75rem; 
 
 /* ---------- Drehrad ---------- */
 .m-picker-wrap { position: fixed; inset: 0; z-index: 400; }
+.m-picker-wrap[popover] { width: auto; height: auto; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: none; color: inherit; overflow: visible; }
 .m-picker-back { position: absolute; inset: 0; background: rgba(5, 7, 10, 0.45); opacity: 0; transition: opacity 0.25s; }
 .m-picker {
   position: absolute; left: 0; right: 0; bottom: 0; margin: 0 auto; max-width: 520px;
