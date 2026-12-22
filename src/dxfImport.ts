@@ -6,10 +6,12 @@
  * - Kreise → Durchgangsbohrungen (Tiefe/Gewinde stehen nicht in einer 2D-Draufsicht)
  * - Langlöcher aus zwei Halbkreisen und zwei parallelen Linien → Nut, durchgehend
  * - Bögen, die tangential zwei Linien verbinden → Eckenradius
+ * - andere Bögen und ganze Ellipsen bleiben echte Bögen bzw. Ellipsen
  * - Linien mit Mittellinien-Linientyp oder auf Mittellinien-Layern → Mittellinien
  * Bemaßungen, Texte, Schraffuren, verdeckte Kanten und Rahmen/Schriftfeld werden ausgelassen und gezählt.
  * Die Materialstärke steht in einer DXF-Draufsicht nicht – sie bleibt leer.
  */
+import { flatPoints, makeEllipse } from "./arcs";
 import DxfParser from "dxf-parser";
 import { emptyProject, makeContour, makeHole, makeRefLine, makeSlot, type Contour, type Corner, type Hole, type Project, type RefLine, type Slot } from "./model";
 import type { Point } from "./viewport";
@@ -68,7 +70,7 @@ export function parseDxf(text: string, title = ""): { project: Project; summary:
   if (!UNITS[code]) notes.push("Die Datei nennt keine Einheit – Werte wurden als Millimeter gelesen. Bitte ein bekanntes Maß prüfen.");
   if (code === 1 || code === 2) notes.push(`Die Datei ist in ${unit} angelegt – alle Werte wurden in mm umgerechnet.`);
 
-  const segs: Seg[] = [], circles: Circle[] = [], centerLines: [Point, Point][] = [];
+  const segs: Seg[] = [], circles: Circle[] = [], ellipses: { c: Point; w: number; h: number; rot: number }[] = [], centerLines: [Point, Point][] = [];
   const skipped: Record<string, number> = {};
   const skip = (what: string) => { skipped[what] = (skipped[what] ?? 0) + 1; };
   type Tf = (p: Point) => Point;
@@ -148,7 +150,14 @@ export function parseDxf(text: string, title = ""): { project: Project; summary:
           if (e.shape && vs.length > 2) bulgeSeg(vs[vs.length - 1], vs[0], vs[vs.length - 1].bulge ?? 0);
           break;
         }
-        case "ELLIPSE": skip("Ellipsen"); break;
+        case "ELLIPSE": {
+          const full = Math.abs(Math.abs((e.endAngle ?? 2 * Math.PI) - (e.startAngle ?? 0)) - 2 * Math.PI) < 1e-4;
+          const sc = scaleOf(ocs), m = e.majorAxisEndPoint;
+          if (center || !full || !m || !(e.axisRatio > 0) || Math.abs(sc.sx - sc.sy) > 1e-6 * sc.sx) { skip(full ? "Ellipsen" : "Ellipsenbögen"); break; }
+          const c = tf(e.center), q = tf({ x: e.center.x + m.x, y: e.center.y + m.y }), a = Math.hypot(q.x - c.x, q.y - c.y);
+          ellipses.push({ c, w: 2 * a, h: 2 * a * e.axisRatio, rot: ((Math.atan2(q.y - c.y, q.x - c.x) / DEG) % 180 + 180) % 180 });
+          break;
+        }
         case "SPLINE": skip("Splines (Freiformkurven)"); break;
         default: skip(`sonstige (${e.type})`);
       }
@@ -160,10 +169,11 @@ export function parseDxf(text: string, title = ""): { project: Project; summary:
   const S = (p: Point): Point => ({ x: p.x * k, y: p.y * k });
   for (const s of segs) { if (s.k === "line") { s.a = S(s.a); s.b = S(s.b); } else { s.c = S(s.c); s.r *= k; } }
   for (const c of circles) { c.c = S(c.c); c.r *= k; }
+  for (const e of ellipses) { e.c = S(e.c); e.w *= k; e.h *= k; }
   for (const l of centerLines) { l[0] = S(l[0]); l[1] = S(l[1]); }
 
   // Größe für Toleranzen
-  const all: Point[] = [...segs.flatMap((s) => (s.k === "line" ? [s.a, s.b] : [s.c])), ...circles.map((c) => c.c)];
+  const all: Point[] = [...segs.flatMap((s) => (s.k === "line" ? [s.a, s.b] : [s.c])), ...circles.map((c) => c.c), ...ellipses.map((e) => e.c)];
   if (!all.length) throw new DxfImportError("In der DXF wurden keine Linien, Bögen oder Kreise gefunden, die sich übernehmen lassen.");
   const xs = all.map((p) => p.x), ys = all.map((p) => p.y);
   const diag = Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) || 1;
@@ -247,36 +257,47 @@ export function parseDxf(text: string, title = ""): { project: Project; summary:
       if (!tangent(dirOf(prev, true), dirOf(s, false)) || !tangent(dirOf(s, true), dirOf(next, false))) return null;
       return lineX(prev.a, dirOf(prev, true), next.b, dirOf(next, false));
     });
-    const P: Point[] = [], C: (Corner | null)[] = [];
-    const push = (p: Point, c: Corner | null = null) => { const last = P[P.length - 1]; if (last && close(last, p)) { if (c) C[C.length - 1] = c; return; } P.push(p); C.push(c); };
+    // Krümmung (tan(Winkel/4)) des Stücks, das am jeweiligen Punkt beginnt
+    const P: Point[] = [], C: (Corner | null)[] = [], B: number[] = [];
+    const push = (p: Point, c: Corner | null = null) => { const last = P[P.length - 1]; if (last && close(last, p)) { if (c) C[C.length - 1] = c; return; } P.push(p); C.push(c); B.push(0); };
     for (let i = 0; i < n; i++) {
       const s = ch.segs[i];
       if (s.k === "line") { if (!fillet[(i - 1 + n) % n] || (!ch.closed && i === 0)) push(s.a); continue; }
       const x = fillet[i];
       if (x) { push(x, { type: "radius", size: Math.round(s.r * 1e6) / 1e6 }); radii++; continue; }
-      const steps = Math.max(2, Math.ceil(Math.abs(s.sweep) / (10 * DEG)));
-      for (let t = 0; t < steps; t++) push(arcPt(s, t / steps));
+      // echter Bogen; bei nur zwei Stücken geteilt, damit die Kontur mindestens drei Punkte hat
+      const parts = Math.abs(s.sweep) > Math.PI * 1.01 || (ch.closed && n < 3) ? 2 : 1;
+      for (let t = 0; t < parts; t++) { push(arcPt(s, t / parts)); B[B.length - 1] = Math.tan(s.sweep / parts / 4); }
     }
     if (!ch.closed) { const last = ch.segs[n - 1]; push(last.k === "line" ? last.b : arcPt(last, 1)); }
-    if (ch.closed && P.length > 1 && close(P[0], P[P.length - 1])) { P.pop(); C.pop(); }
+    if (ch.closed && P.length > 1 && close(P[0], P[P.length - 1])) { P.pop(); C.pop(); B.pop(); }
     // kollineare Zwischenpunkte entfernen
-    const Q: Point[] = [], D: (Corner | null)[] = [];
+    const Q: Point[] = [], D: (Corner | null)[] = [], K: number[] = [];
     const m = P.length;
     for (let i = 0; i < m; i++) {
       if (ch.closed || (i > 0 && i < m - 1)) {
         const a = P[(i - 1 + m) % m], b = P[i], c = P[(i + 1) % m];
         const cross = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
         const dotp = (b.x - a.x) * (c.x - b.x) + (b.y - a.y) * (c.y - b.y);
-        if (!C[i] && Math.abs(cross) <= tol * Math.hypot(c.x - a.x, c.y - a.y) && dotp > 0) continue;
+        if (!C[i] && !B[i] && !B[(i - 1 + m) % m] && Math.abs(cross) <= tol * Math.hypot(c.x - a.x, c.y - a.y) && dotp > 0) continue;
       }
-      Q.push(P[i]); D.push(C[i]);
+      Q.push(P[i]); D.push(C[i]); K.push(B[i]);
     }
     if (Q.length < 2 || (ch.closed && Q.length < 3)) continue;
     const ct = makeContour(Q, ch.closed, "user");
     ct.edgeStatus = ct.edgeStatus.map(() => "confirmed");
     if (ch.closed && D.some(Boolean)) ct.corners = D;
+    if (K.some(Boolean)) ct.bulges = K.slice(0, ct.edgeStatus.length);
     contours.push(ct);
   }
+
+  for (const e of ellipses) {
+    const r = (v: number) => Math.round(v * 1e4) / 1e4;
+    const c = makeEllipse({ center: { x: r(e.c.x), y: r(e.c.y) }, w: r(e.w), h: r(e.h), rot: r(e.rot) });
+    c.edgeStatus = c.edgeStatus.map(() => "confirmed");
+    contours.push(c);
+  }
+  for (const c of contours) if (c.closed) c.positionStatus = "confirmed";
 
   // Bohrungen; konzentrische Kreise → eine Bohrung (kleinster Ø) mit Hinweis
   circles.sort((a, b) => a.r - b.r);
@@ -297,7 +318,7 @@ export function parseDxf(text: string, title = ""): { project: Project; summary:
   for (let i = contours.length - 1; i >= 0; i--) {
     const c = contours[i];
     if (c.closed) continue;
-    const hole = holes.find((h) => c.points.every((p) => Math.abs(Math.hypot(p.x - h.center.x, p.y - h.center.y) - Math.hypot(c.points[0].x - h.center.x, c.points[0].y - h.center.y)) <= Math.max(tol, 0.01)));
+    const hole = holes.find((h) => (c.bulges || c.points.length > 2) && flatPoints(c).every((p) => Math.abs(Math.hypot(p.x - h.center.x, p.y - h.center.y) - Math.hypot(c.points[0].x - h.center.x, c.points[0].y - h.center.y)) <= Math.max(tol, 0.01)));
     if (hole) {
       const d = 2 * Math.hypot(c.points[0].x - hole.center.x, c.points[0].y - hole.center.y);
       hole.note = `${hole.note ? hole.note + " " : ""}Teilkreis Ø ${String(round(d)).replace(".", ",")} mm in der DXF (übliche Gewinde-Darstellung) – Gewinde bitte selbst eintragen.`;
@@ -307,17 +328,17 @@ export function parseDxf(text: string, title = ""): { project: Project; summary:
 
   const reflines: RefLine[] = centerLines.map(([a, b]) => makeRefLine("center", { x: round(a.x), y: round(a.y) }, { x: round(b.x), y: round(b.y) }));
   // Werte runden
-  for (const c of contours) c.points = c.points.map((p) => ({ x: round(p.x), y: round(p.y) }));
+  for (const c of contours) if (!c.ellipse) c.points = c.points.map((p) => ({ x: round(p.x), y: round(p.y) }));
   for (const s of slots) { s.start = { x: round(s.start.x), y: round(s.start.y) }; s.end = { x: round(s.end.x), y: round(s.end.y) }; s.width = round(s.width); }
 
   const closedN = contours.filter((c) => c.closed).length, openN = contours.length - closedN;
   if (openN) notes.push(`${openN} offene Linienzüge (nicht geschlossen) – als offene Kontur übernommen. Lücken bitte schließen oder Überflüssiges löschen.`);
   if (closedN > 1) {
     // mehrere Außenkonturen, die nicht ineinander liegen → vermutlich mehrere Ansichten oder Rahmen
-    const area = (c: Contour) => Math.abs(c.points.reduce((s, p, i) => { const q = c.points[(i + 1) % c.points.length]; return s + p.x * q.y - q.x * p.y; }, 0)) / 2;
+    const area = (c: Contour) => Math.abs(flatPoints(c).reduce((s, p, i, f) => { const q = f[(i + 1) % f.length]; return s + p.x * q.y - q.x * p.y; }, 0)) / 2;
     const inPoly = (p: Point, poly: Point[]) => { let r = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[i], b = poly[j]; if ((a.y > p.y) !== (b.y > p.y) && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) r = !r; } return r; };
     const closedC = contours.filter((c) => c.closed).sort((a, b) => area(b) - area(a));
-    const tops = closedC.filter((c, i) => !closedC.slice(0, i).some((o) => inPoly(c.points[0], o.points)));
+    const tops = closedC.filter((c, i) => !closedC.slice(0, i).some((o) => inPoly(c.points[0], flatPoints(o))));
     if (tops.length > 1) notes.push(`${tops.length} getrennte Außenkonturen gefunden – vermutlich mehrere Ansichten oder ein Rahmen. Für die Platte bitte nur die Draufsicht behalten und den Rest löschen.`);
   }
   notes.push("Die Materialstärke steht nicht in der DXF – bitte oben links bei „Höhe“ eintragen.");

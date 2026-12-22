@@ -2,6 +2,7 @@
  * Hilfslinien (Mittellinie, Symmetrielinie, Schnittverlauf): gemeinsame Geometrie
  * für Zeichenfläche und Blatt. Linienarten angelehnt an ISO 128 (nicht normgeprüft).
  */
+import { exactBounds } from "./arcs";
 import type { Project, RefLine } from "./model";
 import { outerContour } from "./measure";
 import type { Point } from "./viewport";
@@ -40,8 +41,8 @@ export function symmetryMarks(a: Point, b: Point, len: number, gap: number): [Po
 export function sectionEnds(p: Project, l: RefLine): [Point, Point] {
   const oc = outerContour(p);
   if (!oc) return [l.a, l.b];
-  const xs = oc.points.map((q) => q.x), ys = oc.points.map((q) => q.y);
+  const b = exactBounds(oc);
   const m = 5;
-  if (isVertical(l)) return [{ x: l.a.x, y: Math.min(...ys) - m }, { x: l.a.x, y: Math.max(...ys) + m }];
-  return [{ x: Math.min(...xs) - m, y: l.a.y }, { x: Math.max(...xs) + m, y: l.a.y }];
+  if (isVertical(l)) return [{ x: l.a.x, y: b.minY - m }, { x: l.a.x, y: b.maxY + m }];
+  return [{ x: b.minX - m, y: l.a.y }, { x: b.maxX + m, y: l.a.y }];
 }

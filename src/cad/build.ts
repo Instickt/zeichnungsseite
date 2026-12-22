@@ -6,6 +6,7 @@
  * erst für Anzeige und STL-Export.
  */
 import { EdgeFinder, Plane, draw, measureShapeSurfaceProperties, measureShapeVolumeProperties, getOC, drawCircle, drawRoundedRectangle, makeBox, makeCylinder, type Drawing, type Shape3D } from "replicad";
+import { arcOf, arcPoint } from "../arcs";
 import { kindOf, type BaseSpec, type HoleSpec } from "./base";
 import { tiltedDrillDir } from "./tilt";
 import { shapesDrawing } from "./sketchGeo";
@@ -217,9 +218,15 @@ function slotTool(s: { start: { x: number; y: number }; end: { x: number; y: num
 }
 
 /** Gerades Prisma aus einer geschlossenen Kontur, Ecken als echte Verrundung/Fase an der senkrechten Kante. */
-function prism(points: { x: number; y: number }[], corners: ({ type: "chamfer" | "radius"; size: number } | null)[], z0: number, h: number, prefix: string, warnings: string[]): Shape3D {
+function prism(points: { x: number; y: number }[], corners: ({ type: "chamfer" | "radius"; size: number } | null)[], z0: number, h: number, prefix: string, warnings: string[], bulges?: number[]): Shape3D {
   let d = draw([points[0].x, points[0].y]);
-  for (const q of points.slice(1)) d = d.lineTo([q.x, q.y]);
+  if (!bulges) for (const q of points.slice(1)) d = d.lineTo([q.x, q.y]);
+  else points.forEach((a, i) => {
+    // Bogenkanten als echte Kreisbögen (Zylinderflächen im Körper)
+    const b = points[(i + 1) % points.length], g = arcOf(a, b, bulges[i] ?? 0);
+    if (g) { const m = arcPoint(g, 0.5); d = d.threePointsArcTo([b.x, b.y], [m.x, m.y]); }
+    else if (i < points.length - 1) d = d.lineTo([b.x, b.y]);
+  });
   let shape = (d.close().sketchOnPlane("XY", z0) as { extrude(h: number): Shape3D }).extrude(h);
   corners.forEach((c, i) => {
     if (!c) return;
@@ -269,11 +276,11 @@ export function buildBase(spec: BaseSpec, f: Extract<Feature3D, { type: "base" }
     const zTop = zBottom + tMax;
     // Platte mit Stufen: Oberseite an der jeweiligen Stelle
     const topOf = (x: { top?: number }) => zBottom + (x.top ?? t);
-    let shape = prism(spec.points, spec.corners, zBottom, t, "", warnings);
+    let shape = prism(spec.points, spec.corners, zBottom, t, "", warnings, spec.bulges);
     for (const x of spec.extra ?? []) {
       try {
-        if (x.mode === "add") shape = shape.fuse(prism(x.points, x.corners, zBottom, x.h ?? t, `${x.label}, `, warnings));
-        else shape = shape.cut(prism(x.points, x.corners, zBottom - BIG, tMax + 2 * BIG, `${x.label}, `, warnings));
+        if (x.mode === "add") shape = shape.fuse(prism(x.points, x.corners, zBottom, x.h ?? t, `${x.label}, `, warnings, x.bulges));
+        else shape = shape.cut(prism(x.points, x.corners, zBottom - BIG, tMax + 2 * BIG, `${x.label}, `, warnings, x.bulges));
       } catch { warnings.push(`${x.label}: ${x.mode === "add" ? "Hinzufügen" : "Durchbruch"} fehlgeschlagen.`); }
     }
     for (const c of spec.cuts) {
@@ -311,6 +318,15 @@ export function buildBase(spec: BaseSpec, f: Extract<Feature3D, { type: "base" }
       let tool = (pd.close().sketchOnPlane("XY") as { revolve(a: [number, number, number]): Shape3D }).revolve([1, 0, 0]);
       if (b.side === "right") tool = tool.mirror("YZ", [0, 0, 0]).translate(L, 0, 0);
       try { shape = shape.cut(tool); } catch { warnings.push(`Innenbohrung (${b.side === "left" ? "links" : "rechts"}): fehlgeschlagen.`); }
+    }
+    for (const g of spec.rings ?? []) {
+      const ring = (makeCylinder(g.r + BIG, g.x1 - g.x0, [g.x0, 0, 0], [1, 0, 0]) as unknown as Shape3D).cut(makeCylinder(g.rg, g.x1 - g.x0, [g.x0, 0, 0], [1, 0, 0]) as unknown as Shape3D);
+      try { shape = shape.cut(ring); } catch { warnings.push("Einstich: fehlgeschlagen."); }
+    }
+    for (const k of spec.keyways ?? []) {
+      // Langloch-Körper in der Ebene XY, dann um die Wellenachse nach vorn (−y) gekippt
+      const tool = slotTool({ start: { x: k.x0 + k.w / 2, y: 0 }, end: { x: k.x1 - k.w / 2, y: 0 }, width: k.w }, k.floor, spec.maxR + BIG - k.floor).rotate(90, [0, 0, 0], [1, 0, 0]);
+      try { shape = shape.cut(tool); } catch { warnings.push("Passfedernut: Ausschnitt fehlgeschlagen."); }
     }
     return { shape, zTop: spec.maxR, zBottom: -spec.maxR };
   }

@@ -1,20 +1,22 @@
 /** Zeichnet das Projekt (Skizze, Konturen, Bohrungen, Auswahl) auf die Zeichenfläche. */
 import { drawDims2d, isRect, selectedDims } from "./dims2d";
+import { arcRuns, circleOf, flatPoints, isArcEdge } from "./arcs";
 import { svgEl, type DrawingCanvas } from "./canvas";
 import type { Editor } from "./editor";
 import { edgeLength, threadNominal } from "./measure";
-import { edgeCount, edgeEnds, slotLength } from "./model";
+import { edgeCount, edgeEnds, slotLength, type Slot } from "./model";
 import { slotDir, slotName, slotOutline } from "./slot";
 import { notchInnerMid, notchRect, partBox, rectPts, stepInnerLine, stepRect } from "./notch";
 import { outerContour } from "./measure";
 import { signedArea } from "./geometry";
-import { cornerAt, outline } from "./corners";
+import { cornerAt, outline, touchesArc } from "./corners";
 import type { Point } from "./viewport";
 import { isVertical, sectionLetter, symmetryMarks, viewDir } from "./refline";
 import { REFLINE_LABEL } from "./model";
-import { itemPoints } from "./tools";
+import { handleIndices, itemPoints } from "./tools";
 import { sectionEnds } from "./refline";
 import { discSection, discTopView, sectionOffset } from "./disc";
+import { placedGrooves, placedKeyways } from "./shaftCuts";
 import { coneLength, crossEdges, placeSegments, shaftOutline, threadSpan } from "./shaft";
 
 export function renderProject(canvas: DrawingCanvas, editor: Editor, fmt: (mm: number) => string): void {
@@ -48,11 +50,32 @@ export function renderProject(canvas: DrawingCanvas, editor: Editor, fmt: (mm: n
     const cls = `shape origin-${s.origin}` + flags(s);
     if (s.kind === "contour") {
       const tag = s.closed ? "polygon" : "polyline";
-      g.append(svgEl(tag, { points: ptsAttr(s.closed ? outline(s).pts : s.points), class: cls, "data-id": s.id }));
-      if (s.origin === "user" && s.closed && !(s.id === sel && editor.selected.length === 1 && isRect(s))) {
+      g.append(svgEl(tag, { points: ptsAttr(outline(s).pts), class: cls + (s.construction ? " construction" : ""), "data-id": s.id }));
+      const flat = flatPoints(s), round = circleOf(s), alone = s.id === sel && editor.selected.length === 1;
+      const okAll = s.edgeStatus.every((e) => e === "confirmed");
+      // offene Züge und Hilfsgeometrie nur beschriften, wenn sie ausgewählt sind
+      const labelled = s.origin === "user" && (s.closed && !s.construction ? true : s.id === sel);
+      const text = (x: number, y: number, ok: boolean, value: string, anchor = "middle") => {
+        const t = svgEl("text", { x, y, class: `dim-label ${ok ? "dim-ok" : "dim-est"}`, "text-anchor": anchor, "dominant-baseline": "middle" });
+        t.textContent = (ok ? "" : "≈ ") + value;
+        g.append(t);
+      };
+      if (labelled && (round || s.ellipse) && (!alone || (s.ellipse && Math.abs(s.ellipse.rot % 180) > 1e-9))) {
+        const m = sp(round ? round.c : s.ellipse!.center);
+        text(m.x, m.y, okAll, round ? `Ø ${fmt(2 * round.r)}` : `Ellipse ${fmt(s.ellipse!.w)} × ${fmt(s.ellipse!.h)}`);
+      }
+      if (labelled && !round && !s.ellipse) for (const run of arcRuns(s)) {
+        // Radius innen neben der Bogenmitte (außen stehen die Maßlinien)
+        const m = sp(run.mid), c = sp(run.geo.c), l = Math.hypot(m.x - c.x, m.y - c.y) || 1;
+        if (run.geo.r * Math.abs(run.geo.sweep) * vp.scale < 14) continue;
+        const ux = (m.x - c.x) / l, uy = (m.y - c.y) / l;
+        text(m.x - ux * 12, m.y - uy * 14, run.edges.every((i) => s.edgeStatus[i] === "confirmed"), `R ${fmt(run.geo.r)}`, ux > 0.4 ? "end" : ux < -0.4 ? "start" : "middle");
+      }
+      if (labelled && !round && !s.ellipse && !(s.id === sel && editor.selected.length === 1 && isRect(s))) {
         // Maßbeschriftung je Kante (beim allein gewählten Rechteck stehen stattdessen Breite/Höhe als Maßlinien), außen neben der Kante
-        const orient = signedArea(s.points) >= 0 ? -1 : 1; // Welt gegen Uhrzeigersinn -> im Bild (y gespiegelt) im Uhrzeigersinn: außen = links der Laufrichtung
+        const orient = !s.closed || signedArea(flat) >= 0 ? -1 : 1; // Welt gegen Uhrzeigersinn -> im Bild (y gespiegelt) im Uhrzeigersinn: außen = links der Laufrichtung
         for (let i = 0; i < edgeCount(s); i++) {
+          if (isArcEdge(s, i)) continue;
           const [a, b] = edgeEnds(s, i);
           const A = sp(a), B = sp(b);
           const len = Math.hypot(B.x - A.x, B.y - A.y);
@@ -83,12 +106,12 @@ export function renderProject(canvas: DrawingCanvas, editor: Editor, fmt: (mm: n
         t.textContent = `Höhe ${fmt(s.thickness)}`;
         g.append(t);
       }
-      if (s.closed && s.origin === "user") {
+      if (s.closed && s.origin === "user" && !round && !s.ellipse) {
         // Fasen/Radien: gedachte scharfe Ecke gestrichelt, Beschriftung daneben
         const cx = s.points.reduce((a, q) => a + q.x, 0) / s.points.length, cy = s.points.reduce((a, q) => a + q.y, 0) / s.points.length;
         s.points.forEach((p, i) => {
           const k = cornerAt(s, i);
-          if (!k && s.id !== sel) return;
+          if ((!k && s.id !== sel) || touchesArc(s, i)) return;
           const q = sp(p);
           const c0 = sp({ x: cx, y: cy });
           const dx = q.x - c0.x, dy = q.y - c0.y, l = Math.hypot(dx, dy) || 1;
@@ -102,8 +125,8 @@ export function renderProject(canvas: DrawingCanvas, editor: Editor, fmt: (mm: n
         });
       }
       if (s.id === sel && editor.selected.length === 1 && !s.locked) {
-        for (const p of s.points) {
-          const q = sp(p);
+        for (const i of handleIndices(s)) {
+          const q = sp(s.points[i]);
           g.append(svgEl("circle", { cx: q.x, cy: q.y, r: 6, class: "handle" }));
         }
       }
@@ -211,11 +234,27 @@ function renderBadges(g: SVGGElement, editor: Editor, sp: (p: Point) => Point): 
 function renderShaft(g: SVGGElement, editor: Editor, sp: (p: Point) => Point, ptsAttr: (pts: Point[]) => string, fmt: (mm: number) => string): void {
   const placed = placeSegments(editor.project.shaft);
   if (!placed.length) return;
-  g.append(svgEl("polygon", { points: ptsAttr(shaftOutline(placed)), class: "shape shaft-outline" }));
-  for (const e of crossEdges(placed)) {
+  const grooves = placedGrooves(editor.project.shaft, placed), keyways = placedKeyways(editor.project.shaft, placed);
+  g.append(svgEl("polygon", { points: ptsAttr(shaftOutline(placed, grooves)), class: "shape shaft-outline" }));
+  for (const e of crossEdges(placed, grooves)) {
     const a = sp({ x: e.x, y: e.r }), b = sp({ x: e.x, y: -e.r });
     g.append(svgEl("line", { x1: a.x, y1: a.y, x2: b.x, y2: b.y, class: "shape" }));
   }
+  // Passfedernut (liegt vorn) und Beschriftung der Einstiche unter der Welle
+  for (const k of keyways) {
+    const pts = slotOutline({ start: { x: k.x0 + k.w / 2, y: 0 }, end: { x: k.x1 - k.w / 2, y: 0 }, width: k.w } as Slot);
+    g.append(svgEl("polygon", { points: ptsAttr(pts), class: "shape shaft-key" }));
+    const m = sp({ x: (k.x0 + k.x1) / 2, y: -k.w / 2 });
+    const t = svgEl("text", { x: m.x, y: m.y + 16, class: "dim-label dim-ok", "text-anchor": "middle" });
+    t.textContent = `Nut ${fmt(k.w)} × ${fmt(k.x1 - k.x0)} · t ${fmt(k.depth)}`;
+    g.append(t);
+  }
+  grooves.forEach((q, i) => {
+    const m = sp({ x: (q.x0 + q.x1) / 2, y: -q.r });
+    const t = svgEl("text", { x: m.x, y: m.y + 18 + (i % 2) * 14, class: "dim-label dim-ok", "text-anchor": "middle" });
+    t.textContent = `Einstich ${fmt(q.x1 - q.x0)} × Ø ${fmt(q.rg * 2)}`;
+    g.append(t);
+  });
   const L = placed[placed.length - 1].x1;
   const c0 = sp({ x: 0, y: 0 }), c1 = sp({ x: L, y: 0 });
   // Innenbohrungen verdeckt (gestrichelt)

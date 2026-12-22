@@ -3,7 +3,10 @@
  * des Grundkörpers (serialisierbar, für den Hintergrund-Thread). Fehlende Angaben werden gemeldet
  * und NICHT ergänzt: dann entsteht kein Körper bzw. das betroffene Element fehlt mit Hinweis.
  */
-import { attachedContours, contourThickness, outerContour as mainContour, partContour as outerContour, pointInPolygon, referencePoint, thicknessAt, thicknessLayers, threadNominal } from "../measure";
+import { exactBounds, flatPoints, hasArcs } from "../arcs";
+import { attachedContours, contourThickness, isPartContour, outerContour as mainContour, partContour as outerContour, pointInPolygon, referencePoint, thicknessAt, thicknessLayers, threadNominal } from "../measure";
+import { cornerAt } from "../corners";
+import { placedGrooves, placedKeyways } from "../shaftCuts";
 import { notchRect, partBox, stepRect } from "../notch";
 import { placeSegments, shaftComplete } from "../shaft";
 import { holeCenters, flatX } from "../disc";
@@ -37,13 +40,20 @@ export type BaseSpec =
       /** größte Dicke, wenn angebaute Konturen dicker sind (fehlt = t) */
       tMax?: number;
       points: Point[]; corners: ({ type: "chamfer" | "radius"; size: number } | null)[];
+      /** Bögen je Kante (tan(Öffnungswinkel/4)); fehlt = nur gerade Kanten */
+      bulges?: number[];
       holes: HoleSpec[];
       slots: { start: Point; end: Point; width: number; depth: number | null; top?: number }[];
       cuts: { x0: number; y0: number; x1: number; y1: number; depth: number | null; label: string; top?: number }[];
       /** weitere geschlossene 2D-Konturen: innen liegend = Durchbruch, sonst zusätzlicher Körper */
       extra?: ExtraContour[];
     }
-  | { kind: "shaft"; start: Point; profile: ProfileSeg[]; length: number; maxR: number; bores: BoreSpec[] }
+  | { kind: "shaft"; start: Point; profile: ProfileSeg[]; length: number; maxR: number; bores: BoreSpec[];
+      /** Passfedernuten (x-Bereich, Breite, Nutgrund als Abstand zur Achse), offen nach vorn (−y) */
+      keyways?: { x0: number; x1: number; w: number; floor: number }[];
+      /** Einstiche (x-Bereich, Radius am Nutgrund) */
+      rings?: { x0: number; x1: number; rg: number; r: number }[];
+    }
   | {
       kind: "disc"; t: number; R: number;
       edgeTop: { type: "chamfer" | "radius"; size: number } | null; edgeBottom: { type: "chamfer" | "radius"; size: number } | null;
@@ -59,7 +69,7 @@ export type BaseSpec =
   | { kind: "missing" };
 
 export type CornerSpec = { type: "chamfer" | "radius"; size: number } | null;
-export interface ExtraContour { points: Point[]; corners: CornerSpec[]; mode: "add" | "cut"; label: string; separate: boolean; /** eigene Höhe (dickeres angebautes Teil); fehlt = Plattendicke */ h?: number }
+export interface ExtraContour { points: Point[]; bulges?: number[]; corners: CornerSpec[]; mode: "add" | "cut"; label: string; separate: boolean; /** eigene Höhe (dickeres angebautes Teil); fehlt = Plattendicke */ h?: number }
 
 export interface BaseResult { spec: BaseSpec; missing: string[]; warnings: string[] }
 
@@ -79,7 +89,7 @@ function plateBase(p: Project): BaseResult {
   if (t === null || !(t > 0)) missing.push("Materialstärke (Dicke) fehlt.");
   if (!oc || t === null || !(t > 0)) return { spec: { kind: "missing" }, missing, warnings };
   const cornerSpecs = (c: Contour, prefix: string): CornerSpec[] => c.points.map((_, i) => {
-    const k = c.corners?.[i];
+    const k = cornerAt(c, i);
     if (!k) return null;
     if (k.size === null) { warnings.push(`${prefix}Ecke E${i + 1}: ${k.type === "radius" ? "Radius" : "Fase"} ohne Maß – im 3D-Modell scharfkantig.`); return null; }
     return { type: k.type, size: k.size };
@@ -90,13 +100,13 @@ function plateBase(p: Project): BaseResult {
   const layers = thicknessLayers(p);
   const tBase = layers ? layers[0].z1 : t;
   if (layers) {
-    const all = p.shapes.filter((s): s is Contour => s.kind === "contour" && s.closed && s.origin === "user");
+    const all = p.shapes.filter(isPartContour);
     const own = [mainContour(p)!, ...attachedContours(p)];
     for (const c of own) {
       const h = contourThickness(p, c) as number;
       if (h <= tBase + 1e-9) continue;
       const label = `Kontur ${all.indexOf(c) + 1}`;
-      extra.unshift({ points: c.points, corners: cornerSpecs(c, `${label}, `), mode: "add", label, separate: false, h });
+      extra.unshift({ points: c.points, ...arcsOf(c), corners: cornerSpecs(c, `${label}, `), mode: "add", label, separate: false, h });
     }
   }
   const topAt = (x: number, y: number) => (layers ? { top: thicknessAt(layers, t, { x, y }) } : {});
@@ -127,16 +137,17 @@ function plateBase(p: Project): BaseResult {
     if (st.side === "left") c.x1 = r.x1; if (st.side === "right") c.x0 = r.x0;
   });
   if (layers) for (const c of cuts) Object.assign(c, topAt((c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2));
-  const spec: BaseSpec = { kind: "plate", t: tBase, ref: referencePoint(p), points: oc.points, corners, holes, slots, cuts, extra };
+  const spec: BaseSpec = { kind: "plate", t: tBase, ref: referencePoint(p), points: oc.points, ...arcsOf(oc), corners, holes, slots, cuts, extra };
   if (layers) spec.tMax = layers[layers.length - 1].z1;
   return { spec, missing, warnings };
 }
 
 /** Liegt Kontur a (überwiegend) innerhalb von b? */
 function inside(a: Contour, b: Contour): boolean {
-  const n = a.points.filter((q) => pointInPolygon(q, b.points)).length;
-  return n * 2 > a.points.length;
+  const pa = flatPoints(a), pb = flatPoints(b);
+  return pa.filter((q) => pointInPolygon(q, pb)).length * 2 > pa.length;
 }
+const arcsOf = (c: Contour): { bulges?: number[] } => (hasArcs(c) ? { bulges: c.points.map((_, i) => c.bulges![i] ?? 0) } : {});
 
 /**
  * Alle übrigen geschlossenen Konturen des Nutzers. Verschachtelungstiefe entscheidet:
@@ -144,7 +155,7 @@ function inside(a: Contour, b: Contour): boolean {
  * Liegt eine Kontur in keiner anderen, wird sie ein eigener Körper (mit Hinweis).
  */
 function extraContours(p: Project, oc: Contour, cornerSpecs: (c: Contour, prefix: string) => CornerSpec[], warnings: string[]): ExtraContour[] {
-  const all = p.shapes.filter((s): s is Contour => s.kind === "contour" && s.closed && s.origin === "user" && s.points.length >= 3);
+  const all = p.shapes.filter(isPartContour);
   const out: (ExtraContour & { depth: number })[] = [];
   // Außenkontur und angebaute Konturen stecken schon im Umriss oc
   const merged = new Set([mainContour(p)?.id, ...attachedContours(p).map((c) => c.id)]);
@@ -154,7 +165,7 @@ function extraContours(p: Project, oc: Contour, cornerSpecs: (c: Contour, prefix
     const depth = all.filter((o) => o !== c && inside(c, o)).length;
     const separate = depth === 0;
     if (separate) warnings.push(`${label} liegt außerhalb der Außenkontur – im 3D-Modell ein eigener Körper.`);
-    out.push({ points: c.points, corners: cornerSpecs(c, `${label}, `), mode: depth % 2 === 1 ? "cut" : "add", label, separate, depth });
+    out.push({ points: c.points, ...arcsOf(c), corners: cornerSpecs(c, `${label}, `), mode: depth % 2 === 1 ? "cut" : "add", label, separate, depth });
   });
   // von außen nach innen: erst Durchbruch, dann die Insel darin
   return out.sort((a, b) => a.depth - b.depth).map(({ depth: _d, ...e }) => e);
@@ -203,7 +214,11 @@ function shaftBase(p: Project): BaseResult {
       thread: b.thread?.designation ?? "",
     });
   });
-  return { spec: { kind: "shaft", start: { x: 0, y: 0 }, profile: clean, length: L, maxR: Math.max(...placed.map((s) => s.r)), bores }, missing, warnings };
+  const keyways = placedKeyways(sh, placed).map((k) => ({ x0: k.x0, x1: k.x1, w: k.w, floor: k.r - k.depth }));
+  const rings = placedGrooves(sh, placed).map((g) => ({ x0: g.x0, x1: g.x1, rg: g.rg, r: g.r }));
+  if (keyways.length < (sh.keyways?.length ?? 0)) warnings.push("Passfedernut: Maße fehlen oder passen nicht – nicht modelliert.");
+  if (rings.length < (sh.grooves?.length ?? 0)) warnings.push("Einstich: Maße fehlen oder passen nicht – nicht modelliert.");
+  return { spec: { kind: "shaft", start: { x: 0, y: 0 }, profile: clean, length: L, maxR: Math.max(...placed.map((s) => s.r)), bores, ...(keyways.length ? { keyways } : {}), ...(rings.length ? { rings } : {}) }, missing, warnings };
 }
 
 function discBase(p: Project): BaseResult {
@@ -256,8 +271,8 @@ export function kindOf(spec: BaseSpec): "plate" | "disc" | "shaft" | "solid" | "
 
 export function baseSummary(spec: BaseSpec): string {
   if (spec.kind === "plate") {
-    const xs = spec.points.map((q) => q.x), ys = spec.points.map((q) => q.y);
-    return `Platte ${f(Math.max(...xs) - Math.min(...xs))} × ${f(Math.max(...ys) - Math.min(...ys))} × ${f(spec.t)} mm, ${spec.holes.length} Bohrung(en)`;
+    const b = exactBounds({ points: spec.points, bulges: spec.bulges, closed: true } as Contour);
+    return `Platte ${f(b.maxX - b.minX)} × ${f(b.maxY - b.minY)} × ${f(spec.t)} mm, ${spec.holes.length} Bohrung(en)`;
   }
   if (spec.kind === "shaft") return `Welle L ${f(spec.length)} mm, größter Ø ${f(spec.maxR * 2)} mm`;
   if (spec.kind === "disc") return `Scheibe Ø ${f(spec.R * 2)} × ${f(spec.t)} mm, ${spec.holes.length} Bohrung(en)`;

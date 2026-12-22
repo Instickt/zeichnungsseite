@@ -19,6 +19,9 @@ import type { Point } from "./viewport";
 
 const EPS = 1e-6;
 
+/** Umrisslinie eines Durchbruchs; smooth = Punkt auf einem Bogen (keine Kante) */
+export interface Cutout { pts: Point[]; smooth: boolean[] }
+
 export interface EdgeViewInput {
   /** Außenkontur in Weltkoordinaten (Umrisslinie inkl. Fasen und Radien) */
   contour: Point[];
@@ -29,6 +32,8 @@ export interface EdgeViewInput {
   /** Nicht durchgehende offene Nuten (Rechteck in Weltkoordinaten, Tiefe) */
   /** full = Absatz über die ganze Kante (ändert in Querrichtung den Umriss) */
   grooves?: { rect: { x0: number; y0: number; x1: number; y1: number }; depth: number | null; full?: boolean }[];
+  /** Durchbrüche (Ausschnitte) durch die ganze Dicke */
+  cutouts?: Cutout[];
   /** Plattendicke (mm) */
   t: number;
   /**
@@ -140,6 +145,15 @@ function featureLines(v: EdgeViewInput, line: LineFn, front: (u: number) => numb
     }
     const zEnd = depth !== null ? t - depth : 0;
     line(u0, t + 2, u0, zEnd - 2, "center");
+  }
+
+  // Ausschnitte: verdeckte Kanten an den Ecken und an den äußersten Stellen
+  for (const c of v.cutouts ?? []) {
+    const cu = c.pts.map((q) => q[axis]), lo = Math.min(...cu), hi = Math.max(...cu);
+    const t = tAt({ x: c.pts.reduce((s, q) => s + q.x, 0) / c.pts.length, y: c.pts.reduce((s, q) => s + q.y, 0) / c.pts.length });
+    const at = new Set([lo, hi, ...cu.filter((_, i) => !c.smooth[i])].map((u) => u.toFixed(5)));
+    for (const u of at) line(Number(u), t, Number(u), 0, "hidden");
+    if (c.smooth.every((s) => s)) line((lo + hi) / 2, t + 2, (lo + hi) / 2, -2, "center");
   }
 
   // Nuten: äußere Begrenzung in Blickrichtung verdeckt, Boden bei nicht durchgehender Nut
@@ -271,7 +285,7 @@ function iso(x: number, y: number, z: number): { sx: number; sy: number } {
 
 export const ISO_COLORS = { top: "#e8ecf1", front: "#c5ccd6", side: "#a9b3c1", hole: "#3d4652", counterbore: "#6b7684" };
 
-export function isoView(contourIn: Point[], holes: Hole[], t: number, box: IsoBox, smoothIn: boolean[] = [], slots: Slot[] = [], grooves: Point[][] = [], layers?: ViewLayer[], tAt?: (q: Point) => number): Primitive[] {
+export function isoView(contourIn: Point[], holes: Hole[], t: number, box: IsoBox, smoothIn: boolean[] = [], slots: Slot[] = [], grooves: Point[][] = [], layers?: ViewLayer[], tAt?: (q: Point) => number, cutouts: Cutout[] = []): Primitive[] {
   const prim: Primitive[] = [];
   const L: ViewLayer[] = layers ?? [{ pieces: [{ pts: contourIn, smooth: smoothIn }], z0: 0, z1: t }];
   const all = L.flatMap((l) => l.pieces.flatMap((pc) => pc.pts.flatMap((q) => [iso(q.x, q.y, l.z0), iso(q.x, q.y, l.z1)])));
@@ -296,6 +310,7 @@ export function isoView(contourIn: Point[], holes: Hole[], t: number, box: IsoBo
         return P(c.x + r * Math.cos(a), c.y + r * Math.sin(a), z);
       });
     const mid = (pts: Point[]) => ({ x: pts.reduce((s, q) => s + q.x, 0) / pts.length, y: pts.reduce((s, q) => s + q.y, 0) / pts.length });
+    for (const c of cutouts) if (here(mid(c.pts))) opening(prim, c.pts, 0, z, P);
     for (const g of grooves) if (here(mid(g)) || (!layers && li === 0)) prim.push({ t: "polygon", pts: g.map((q) => P(q.x, q.y, z)), kind: "thin", fill: ISO_COLORS.counterbore });
     for (const s of slots) if (here({ x: (s.start.x + s.end.x) / 2, y: (s.start.y + s.end.y) / 2 })) prim.push({ t: "polygon", pts: slotOutline(s).map((q) => P(q.x, q.y, z)), kind: "thin", fill: ISO_COLORS.hole });
     for (const h of holes) {
@@ -305,6 +320,26 @@ export function isoView(contourIn: Point[], holes: Hole[], t: number, box: IsoBo
     }
   });
   return prim;
+}
+
+/** Durchbruch in der 3D-Ansicht: freie Öffnung mit den sichtbaren Innenwänden. */
+function opening(prim: Primitive[], ptsIn: Point[], z0: number, z1: number, P: (x: number, y: number, z: number) => Point): void {
+  const pts = signedArea(ptsIn) >= 0 ? ptsIn : [...ptsIn].reverse();
+  const top = pts.map((q) => P(q.x, q.y, z1));
+  prim.push({ t: "polygon", pts: top, kind: "thin", fill: "#ffffff" });
+  const walls: Record<string, Polygon[]> = { front: [], side: [] };
+  pts.forEach((a, i) => {
+    const b = pts[(i + 1) % pts.length], dx = b.x - a.x, dy = b.y - a.y;
+    if (dy - dx <= EPS) return; // Wand zeigt vom Betrachter weg
+    walls[-dx >= dy ? "front" : "side"].push([[P(a.x, a.y, z0), P(b.x, b.y, z0), P(b.x, b.y, z1), P(a.x, a.y, z1), P(a.x, a.y, z0)].map((q) => [q.x, q.y] as [number, number])]);
+  });
+  for (const [k, list] of Object.entries(walls)) {
+    if (!list.length) continue;
+    try {
+      const u = polygonClipping.union(list[0] as never, ...list.slice(1) as never[]);
+      for (const pg of polygonClipping.intersection(u as never, ringPoly(top) as never)) prim.push({ t: "polygon", pts: pg[0].slice(0, -1).map(([x, y]) => ({ x, y })), kind: "thin", fill: k === "front" ? ISO_COLORS.front : ISO_COLORS.side });
+    } catch { /* Wand bleibt weg, die Öffnung ist trotzdem richtig */ }
+  }
 }
 
 /** Ein Prisma (Seitenflächen von hinten nach vorne, dann die Oberseite) in die 3D-Ansicht zeichnen. */

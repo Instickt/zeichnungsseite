@@ -5,6 +5,7 @@
  * Längenmaße und Bohrungslagen wie bisher. Die tatsächliche Umrisslinie mit Fasen
  * und Radien wird daraus berechnet (`outline`).
  */
+import { arcInner, edgeArc, edgeDir, bulgeAt, isArcEdge } from "./arcs";
 import { dist } from "./geometry";
 import type { Contour, Corner } from "./model";
 import type { Point } from "./viewport";
@@ -12,7 +13,25 @@ import type { Point } from "./viewport";
 const EPS = 1e-6;
 
 export function cornerAt(c: Contour, i: number): Corner | null {
-  return (c.closed && c.corners?.[i]) || null;
+  // Fase/Radius gibt es nur zwischen zwei geraden Kanten
+  return (c.closed && !touchesArc(c, i) && c.corners?.[i]) || null;
+}
+
+/** Grenzt an Ecke i ein Bogen? Dann sind dort weder Fase noch Eckenradius möglich. */
+export function touchesArc(c: Contour, i: number): boolean {
+  if (!c.bulges) return false;
+  const n = c.points.length;
+  return isArcEdge(c, i) || isArcEdge(c, (i - 1 + n) % n);
+}
+
+/** Geht die Kontur an Punkt i ohne Knick durch (Bogen tangential an Linie oder Bogen)? */
+function isSmoothVertex(c: Contour, i: number): boolean {
+  const n = c.points.length;
+  if (!c.closed && (i === 0 || i === n - 1)) return false;
+  if (!touchesArc(c, i)) return false;
+  const a = (i - 1 + n) % n, b = (i + 1) % n;
+  const u = edgeDir(c.points[a], c.points[i], bulgeAt(c, a), true), v = edgeDir(c.points[i], c.points[b], bulgeAt(c, i), false);
+  return u.x * v.x + u.y * v.y > Math.cos((1.5 * Math.PI) / 180);
 }
 
 /** Einheitsvektoren von Ecke i zu den Nachbarpunkten und der Innenwinkel (rad). */
@@ -93,13 +112,16 @@ export function outline(c: Contour, segments = 12): Outline {
     const g = c.closed ? cornerGeometry(c, i, segments) : null;
     if (!g) {
       pts.push(p);
-      smooth.push(false);
+      smooth.push(c.bulges ? isSmoothVertex(c, i) : false);
     } else if (g.arc) {
       g.arc.forEach((q) => { pts.push(q); smooth.push(true); });
     } else {
       pts.push(g.t1, g.t2);
       smooth.push(false, false);
     }
+    // Bogenkante auflösen
+    const arc = c.bulges && (c.closed || i < c.points.length - 1) ? edgeArc(c, i) : null;
+    if (arc) for (const q of arcInner(arc)) { pts.push(q); smooth.push(true); }
   });
   return { pts, smooth };
 }

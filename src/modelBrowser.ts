@@ -4,15 +4,35 @@
  * ob zu dem Element noch Angaben fehlen (aus der Prüfung „Fehlende Angaben“).
  * Es werden keine Werte erfunden – angezeigt wird nur, was der Nutzer eingetragen hat.
  */
+import { CONTOUR_KIND_LABEL, circleOf, contourKind, edgeArc } from "./arcs";
 import type { Editor } from "./editor";
-import { findIssues } from "./measure";
-import { REFLINE_LABEL, holeKindLabel, type Shape } from "./model";
+import { cutoutContours, edgeLength, findIssues, outerContour } from "./measure";
+import { REFLINE_LABEL, holeKindLabel, type Contour, type Project, type Shape } from "./model";
 import { isHorizontal, isVertical, sectionLetter } from "./refline";
 import { SLOT_DEPTH_LABEL } from "./slot";
 import { icon } from "./icons";
 
 interface Leaf { id: string; label: string; detail: string; issue: "missing" | "warning" | null; suggestion: boolean; focus?: string }
 interface Folder { key: string; label: string; icon: string; items: Leaf[] }
+
+/** Name einer Kontur im Baum: Außenkontur, Ausschnitt oder ihre Art (Linie, Bogen, Kreis …). */
+function contourName(p: Project, c: Contour, i: number): string {
+  if (c.construction) return `Hilfslinie (${CONTOUR_KIND_LABEL[contourKind(c)]})`;
+  if (outerContour(p)?.id === c.id) return "Außenkontur";
+  if (cutoutContours(p).some((x) => x.id === c.id)) return `Ausschnitt ${i + 1}`;
+  const kind = contourKind(c);
+  return `${kind === "contour" ? "Kontur" : CONTOUR_KIND_LABEL[kind]} ${i + 1}`;
+}
+function contourDetail(c: Contour, fmt: (mm: number) => string): string {
+  const est = c.edgeStatus.every((s) => s === "confirmed") ? "" : "≈ ";
+  const k = circleOf(c);
+  if (k) return `Ø ${est}${fmt(2 * k.r)}`;
+  if (c.ellipse) return `Ellipse ${est}${fmt(c.ellipse.w)} × ${fmt(c.ellipse.h)}`;
+  const kind = contourKind(c);
+  if (kind === "line") return `L ${est}${fmt(edgeLength(c, 0))}`;
+  if (kind === "arc") return `R ${est}${fmt(edgeArc(c, 0)!.r)}`;
+  return `${c.points.length} Eckpunkte${c.closed ? "" : " · offen"}`;
+}
 
 const KEY = "zeichnungsseite:modellbrowser";
 
@@ -91,12 +111,16 @@ export class ModelBrowser {
         id: s.id, label: `Absatz ${i + 1}`, detail: `Ø ${num(s.diameter)} · L ${num(s.length)}`,
         issue: s.diameter == null || s.length == null ? "missing" : null, suggestion: false, focus: `sh-${i}-d`,
       }));
-      return [{ key: "shaft", label: "Welle – Absätze", icon: "shaft", items: segs }];
+      const cuts: Leaf[] = [
+        ...(p.shaft.keyways ?? []).map((k, i) => ({ id: k.id, label: `Passfedernut ${i + 1}`, detail: `${num(k.width)} × ${num(k.length)}`, issue: Object.values(k).some((v) => v === null) ? "missing" as const : null, suggestion: false, focus: `kw-${k.id}` })),
+        ...(p.shaft.grooves ?? []).map((g, i) => ({ id: g.id, label: `Einstich ${i + 1}`, detail: `${num(g.width)} × Ø ${num(g.diameter)}`, issue: Object.values(g).some((v) => v === null) ? "missing" as const : null, suggestion: false, focus: `gr-${g.id}` })),
+      ];
+      return [{ key: "shaft", label: "Welle – Absätze", icon: "shaft", items: segs }, ...(cuts.length ? [{ key: "shaftcuts", label: "Nuten und Einstiche", icon: "keyway", items: cuts }] : [])];
     }
     const by = (k: Shape["kind"]) => p.shapes.filter((s) => s.kind === k);
     const leaf = (s: Shape, label: string, detail: string): Leaf => ({ id: s.id, label, detail, issue: issueOf(s.id), suggestion: s.origin === "suggestion" });
     const contours = by("contour").map((s, i) => s.kind === "contour"
-      ? leaf(s, i === 0 ? "Außenkontur" : `Kontur ${i + 1}`, `${s.points.length} Eckpunkte${s.closed ? "" : " · offen"}`) : null!);
+      ? leaf(s, contourName(p, s, i), contourDetail(s, fmt)) : null!);
     const holes = by("hole").map((s, i) => s.kind === "hole" ? leaf(s, `Bohrung ${i + 1}`, `Ø ${val(s.diameter, s.diameterStatus)} · ${holeKindLabel(s)}`) : null!);
     const slots = by("slot").map((s, i) => s.kind === "slot"
       ? leaf(s, s.depthType === "through" ? `Langloch ${i + 1}` : `Nut ${i + 1}`, `B ${val(s.width, s.widthStatus)} · ${SLOT_DEPTH_LABEL[s.depthType]}`) : null!);

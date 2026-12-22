@@ -6,6 +6,7 @@ import "./style.css";
 import { dims2dHooks } from "./dims2d";
 import "./bkb.css";
 import { setupPanelToggle, setupViewBar } from "./layout";
+import { flatPoints } from "./arcs";
 import { DrawingCanvas } from "./canvas";
 import { Editor } from "./editor";
 import { bounds } from "./geometry";
@@ -26,6 +27,10 @@ import { emptyProject, makeShaftSegment } from "./model";
 import { placeSegments } from "./shaft";
 import { discSection, sectionOffset } from "./disc";
 import { contourWithContent, ContourTool, EdgeCornerTool, HoleTool, PolygonTool, radiusFromFlats, NotchTool, RectTool, RefLineTool, SelectTool, SketchTool, SlotTool, ToolContext, type AnyTool, type ToolId } from "./tools";
+import { ArcTool, LineTool, PolylineTool, RoundTool } from "./drawTools";
+import { ExtendTool, JoinTool, MirrorTool, MoveTool, OffsetTool, RingPatternTool, RotateTool, RowPatternTool, SplitTool, TrimTool } from "./editTools";
+import { setupDimsPop } from "./dimsPop";
+import { ToolPop } from "./toolPop";
 import { slotOutline } from "./slot";
 import { UNITS, formatLength, mmPerUnit, parseLength, type Unit } from "./units";
 import type { Point } from "./viewport";
@@ -62,6 +67,23 @@ const tools: Record<ToolId, AnyTool> = {
   center: new RefLineTool(ctx, "center"),
   symmetry: new RefLineTool(ctx, "symmetry"),
   section: new RefLineTool(ctx, "section"),
+  // Zeichnen & Ändern
+  line: new LineTool(ctx),
+  polyline: new PolylineTool(ctx),
+  arc: new ArcTool(ctx),
+  circle: new RoundTool(ctx, false),
+  ellipse: new RoundTool(ctx, true),
+  trim: new TrimTool(ctx),
+  extend: new ExtendTool(ctx),
+  split: new SplitTool(ctx),
+  join: new JoinTool(ctx),
+  offset: new OffsetTool(ctx),
+  move: new MoveTool(ctx, false),
+  copy: new MoveTool(ctx, true),
+  rotate: new RotateTool(ctx),
+  mirror: new MirrorTool(ctx),
+  rowpattern: new RowPatternTool(ctx),
+  ringpattern: new RingPatternTool(ctx),
 };
 let currentTool: ToolId = "select";
 let edgeType: "radius" | "chamfer" | null = null;
@@ -77,13 +99,15 @@ function setTool(id: ToolId) {
   $("contour-actions").hidden = id !== "contour";
   $("polygon-actions").hidden = id !== "polygon";
   document.body.dataset.activeTool = id;
+  // Hinweisbild zum Befehl; beim Zurückspringen auf „Auswahl“ bleibt es stehen, bis ein anderer Befehl kommt
+  if (id !== "select") panelRef?.showCommandHelp(id);
   edgeType = null;
   updateEdgeOps();
   renderAll();
   panelRef?.render();
 }
 for (const b of document.querySelectorAll<HTMLButtonElement>("[data-tool]")) {
-  b.addEventListener("click", () => setTool(b.dataset.tool as ToolId));
+  b.addEventListener("click", () => { setTool(b.dataset.tool as ToolId); if (b.dataset.tool === "select") panelRef?.showCommandHelp(null); });
 }
 
 // Hinweis-Meldungen (verschwinden nach einigen Sekunden)
@@ -124,6 +148,32 @@ const panel = new Panel(panelBody, {
   setSlotDepthType: (t) => (ctx.slotDepthType = t),
 });
 panelRef = panel;
+const toolPop = new ToolPop($("canvas-host"), () => unit);
+toolPop.onClosed = () => { if (!toolPop.isOpen) editor.notify(); };
+const dimsPop = setupDimsPop({ editor, pop: toolPop, toScreen: (p) => canvas.viewport.toScreen(p), toast });
+ctx.pop = toolPop;
+ctx.openDims = dimsPop.open;
+ctx.fmt = (mm) => formatLength(mm, unit);
+ctx.toast = toast;
+$("btn-keyway").addEventListener("click", () => { panel.showCommandHelp("keyway"); dimsPop.keyway(); });
+// Bereich oder Teileart wechseln: offenes Eingabefenster ohne Änderung schließen
+for (const id of ["area-3d", "tab-3d", "btn-part-plate", "btn-part-shaft", "btn-part-disc"]) $(id).addEventListener("click", () => { if (toolPop.isOpen) toolPop.cancel(); }, { capture: true });
+$("btn-ringgroove").addEventListener("click", () => { panel.showCommandHelp("ringgroove"); dimsPop.groove(); });
+// Hilfslinie: Auswahl umwandeln oder den Zeichenmodus umschalten
+$("btn-construction").addEventListener("click", () => {
+  panel.showCommandHelp("construction");
+  // ist der Modus an, schaltet der Knopf ihn immer zuerst wieder aus
+  const sel = !ctx.construction && currentTool === "select" ? editor.selectedItems().filter((x) => x.kind === "contour" && !x.locked) : [];
+  if (sel.length) {
+    const on = !sel.every((x) => x.kind === "contour" && x.construction), ids = new Set(sel.map((x) => x.id));
+    editor.commit(on ? "In Hilfslinie umwandeln" : "In normale Linie umwandeln", (p) => { for (const s of p.shapes) if (s.kind === "contour" && ids.has(s.id)) { if (on) s.construction = true; else delete s.construction; } });
+    toast(on ? "Jetzt Hilfslinie: erscheint nicht auf der Zeichnung und nicht im 3D-Teil." : "Jetzt wieder eine normale Linie.");
+    return;
+  }
+  ctx.construction = !ctx.construction;
+  $("btn-construction").setAttribute("aria-pressed", String(ctx.construction));
+  toast(ctx.construction ? "Hilfslinien an: Alles, was du jetzt zeichnest, dient nur zum Konstruieren." : "Hilfslinien aus: Es wird wieder normal gezeichnet.");
+});
 setupHeightPop2D({ editor, host: $("canvas-host"), getUnit: () => unit, toast });
 
 function renderAll() {
@@ -167,7 +217,7 @@ function updatePart() {
   $("btn-part-plate").setAttribute("aria-pressed", String(part === "plate"));
   $("btn-part-shaft").setAttribute("aria-pressed", String(part === "shaft"));
   $("btn-part-disc").setAttribute("aria-pressed", String(part === "disc"));
-  if (part !== "plate" && $("tab-arrange").getAttribute("aria-selected") === "true") $("tab-start").click();
+  if (part !== "plate" && ["tab-arrange", "tab-modify"].some((t) => $(t).getAttribute("aria-selected") === "true")) $("tab-start").click();
   if (part === "shaft" && currentTool === "select") hint.textContent = "Welle: Durchmesser, Länge und Fasen der Absätze rechts eintragen. Ziehen auf der Fläche verschiebt die Ansicht.";
   if (part === "disc" && currentTool === "select") hint.textContent = "Scheibe: Außendurchmesser, Dicke, Bohrung, Lochkreise und Absätze rechts eintragen. Links die Draufsicht, rechts der Schnitt A–A.";
 }
@@ -216,7 +266,7 @@ function fitAll() {
     return;
   }
   for (const s of editor.project.shapes) {
-    if (s.kind === "contour") pts.push(...s.points);
+    if (s.kind === "contour") pts.push(...flatPoints(s));
     else if (s.kind === "slot") pts.push(...slotOutline(s));
     else if (s.kind === "notch" || s.kind === "step") continue; // liegt immer im umschreibenden Rechteck der Kontur
     else pts.push({ x: s.center.x - s.diameter / 2, y: s.center.y - s.diameter / 2 }, { x: s.center.x + s.diameter / 2, y: s.center.y + s.diameter / 2 });
@@ -430,7 +480,7 @@ selUnit.addEventListener("change", () => {
 });
 
 // Tastatur
-const keyTools: Record<string, ToolId> = { v: "select", s: "sketch", k: "contour", r: "rect", b: "hole", n: "slot", l: "langloch", o: "notch", a: "step" };
+const keyTools: Record<string, ToolId> = { v: "select", s: "sketch", k: "contour", r: "rect", b: "hole", n: "slot", l: "langloch", o: "notch", a: "step", t: "trim", c: "circle", p: "polyline", m: "move", d: "rotate" };
 window.addEventListener("keydown", (ev) => {
   const target = ev.target as HTMLElement;
   if (target.matches("input, select, textarea")) return;
@@ -442,8 +492,11 @@ window.addEventListener("keydown", (ev) => {
   else if (mod && (key === "y" || (key === "z" && ev.shiftKey))) { ev.preventDefault(); editor.redo(); }
   else if (mod && key === "g" && editor.project.part === "plate") { ev.preventDefault(); if (ev.shiftKey) ungroupSelection(); else groupSelection(); }
   else if (mod && key === "a" && editor.project.part === "plate") { ev.preventDefault(); selectAll(); }
+  else if (key === "backspace" && currentTool === "polyline") { ev.preventDefault(); (tools.polyline as PolylineTool).removeLast(); }
   else if (key === "delete" || (key === "backspace" && currentTool !== "contour")) { ev.preventDefault(); deleteSelection(); }
   else if (key === "backspace" && currentTool === "contour") { ev.preventDefault(); (tools.contour as ContourTool).removeLast(); }
+  else if (key === "escape" && toolPop.isOpen) { ev.preventDefault(); toolPop.cancel(); }
+  else if (key === "enter" && toolPop.isOpen) { ev.preventDefault(); toolPop.ok(); }
   else if (key === "escape") { canvas.tool?.onCancel(); editor.select(null); }
   else if (key === "enter" && currentTool === "contour") (tools.contour as ContourTool).finish();
   else if (!mod && keyTools[key] && (editor.project.part === "plate" || keyTools[key] === "select")) setTool(keyTools[key]);
@@ -736,7 +789,7 @@ window.addEventListener("keydown", (ev) => {
 }, true);
 
 // Für automatische Tests zugänglich (nur Zustand im Browser, nichts wird gesendet)
-(window as unknown as { __app: unknown }).__app = { canvas, editor, setTool, tools, panel, sheetDialog, get ws3d() { return ws3d; } };
+(window as unknown as { __app: unknown }).__app = { canvas, editor, setTool, tools, ctx, panel, sheetDialog, get ws3d() { return ws3d; } };
 
 // DXF per Ziehen und Ablegen auf die Zeichenfläche
 {

@@ -2,7 +2,8 @@
  * Offene Nut vom Rand: Lage, Umriss, Ausschnitt aus der Kontur, Beschriftung.
  */
 import polygonClipping, { type Polygon } from "polygon-clipping";
-import { bounds, signedArea } from "./geometry";
+import { exactBounds } from "./arcs";
+import { signedArea } from "./geometry";
 import type { Outline } from "./corners";
 import type { Contour, Notch, NotchSide, PlateStep } from "./model";
 import type { Point } from "./viewport";
@@ -16,7 +17,7 @@ export interface Rect {
 
 /** Umschreibendes Rechteck der Außenkontur (gedachte scharfe Ecken). */
 export function partBox(c: Contour): Rect {
-  const b = bounds(c.points)!;
+  const b = exactBounds(c);
   return { x0: b.minX, y0: b.minY, x1: b.maxX, y1: b.maxY };
 }
 

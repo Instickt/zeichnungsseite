@@ -2,6 +2,7 @@
  * Maße: Ablesen, exakt setzen und Prüfen auf fehlende Angaben.
  * Alle Werte in mm. Reine Logik ohne Oberfläche – dadurch automatisch testbar.
  */
+import { arcRuns, bulgeForRadius, circleOf, edgeArc, exactBounds, flatPoints, hasArcs, isArcEdge, type ArcGeo } from "./arcs";
 import { cornerIssues } from "./corners";
 import { dist, roundTo, signedArea } from "./geometry";
 import { edgeCount, edgeEnds, slotLength, type PlateStep, type Contour, type Hole, type HoleTemplate, type Notch, type Project, type Slot } from "./model";
@@ -21,6 +22,7 @@ export function edgeLength(c: Contour, i: number): number {
 
 /** Kante ist waagrecht oder senkrecht (dann reicht ihre Länge zur Beschreibung). */
 export function isAxisAligned(c: Contour, i: number): boolean {
+  if (isArcEdge(c, i)) return false;
   const [a, b] = edgeEnds(c, i);
   return Math.abs(a.x - b.x) < EPS || Math.abs(a.y - b.y) < EPS;
 }
@@ -59,6 +61,7 @@ export function setEdgeLength(c: Contour, i: number, newLength: number): EdgeCha
     if (proj >= threshold) return { x: roundTo(v.x + delta * u.x), y: roundTo(v.y + delta * u.y) };
     return v;
   });
+  delete c.ellipse;
   c.edgeStatus[i] = "confirmed";
   const affected: number[] = [];
   const unconfirmed: number[] = [];
@@ -73,13 +76,28 @@ export function setEdgeLength(c: Contour, i: number, newLength: number): EdgeCha
   return { ok: true, affected, unconfirmed };
 }
 
+/** Setzt den Radius der Bogenkante i exakt (Endpunkte bleiben) und bestätigt ihn. */
+export function setEdgeRadius(c: Contour, i: number, r: number): string | null {
+  const [a, b] = edgeEnds(c, i);
+  const k = bulgeForRadius(a, b, r, c.bulges?.[i] ?? 0);
+  if (k === null) return `Der Radius ist zu klein: Die Endpunkte liegen ${String(roundTo(dist(a, b), 3)).replace(".", ",")} mm auseinander, der Radius muss mindestens halb so groß sein.`;
+  c.bulges = Array.from({ length: edgeCount(c) }, (_, j) => (j === i ? k : c.bulges?.[j] ?? 0));
+  c.edgeStatus[i] = "confirmed";
+  return null;
+}
+
+/** Zählt die Kontur zum Teil (geschlossen, übernommen, keine Hilfsgeometrie)? */
+export function isPartContour(s: Project["shapes"][number]): s is Contour {
+  return s.kind === "contour" && s.closed && s.origin === "user" && !s.construction && (s.points.length >= 3 || hasArcs(s));
+}
+
 /** Die äußere Kontur = die geschlossene Kontur mit der größten Fläche. */
 export function outerContour(p: Project): Contour | null {
   let best: Contour | null = null;
   let bestA = 0;
   for (const s of p.shapes) {
-    if (s.kind !== "contour" || !s.closed || s.origin !== "user") continue;
-    const a = Math.abs(signedArea(s.points));
+    if (s.kind !== "contour" || !s.closed || s.origin !== "user" || s.construction) continue;
+    const a = Math.abs(signedArea(flatPoints(s)));
     if (a > bestA) {
       bestA = a;
       best = s;
@@ -89,13 +107,15 @@ export function outerContour(p: Project): Contour | null {
 }
 
 const ringArea = (r: [number, number][]) => { let a = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += (r[j][0] + r[i][0]) * (r[j][1] - r[i][1]); return Math.abs(a / 2); };
-const polyOf = (c: Contour): Polygon => [c.points.map((q) => [q.x, q.y] as [number, number])];
+const polyOf = (c: Contour): Polygon => [flatPoints(c, UNION_STEP).map((q) => [q.x, q.y] as [number, number])];
+/** Schrittweite (Grad), mit der Bögen zum Vereinigen aufgelöst werden */
+const UNION_STEP = 1;
 
 /** Geschlossene Konturen, die mit der Außenkontur zu einem Teil verschmelzen (angebaut, überlappend oder anliegend). */
 export function attachedContours(p: Project): Contour[] {
   const outer = outerContour(p);
   if (!outer) return [];
-  const rest = p.shapes.filter((s): s is Contour => s.kind === "contour" && s.closed && s.origin === "user" && s !== outer && s.points.length >= 3);
+  const rest = p.shapes.filter((s): s is Contour => isPartContour(s) && s !== outer);
   const used: Contour[] = [];
   let cur: Polygon[] = [polyOf(outer)];
   let grew = true;
@@ -138,8 +158,10 @@ function mergeContours(srcs: Contour[], ref: Contour): Contour[] | null {
   let u;
   try { u = polygonClipping.union(polyOf(srcs[0]) as never, ...srcs.slice(1).map(polyOf) as never[]); } catch { return null; }
   const allConfirmed = srcs.every((c) => c.edgeStatus.every((st) => st === "confirmed"));
+  const arcs = srcs.flatMap((c) => (hasArcs(c) ? arcRuns(c).map((r) => r.geo) : []));
   return u.map((pg) => {
     const ring = (pg[0] as [number, number][]).slice(0, -1);
+    if (arcs.length) return mergedWithArcs(ring, arcs, srcs, ref, allConfirmed);
     // Punkte auf gerader Linie weglassen (Stoßstelle zweier Rechtecke)
     let changed = true;
     while (changed && ring.length > 3) {
@@ -158,6 +180,74 @@ function mergeContours(srcs: Contour[], ref: Contour): Contour[] | null {
     });
     return { ...ref, points: pts, edgeStatus: pts.map(() => (allConfirmed ? "confirmed" : "estimated") as Contour["edgeStatus"][number]), corners };
   });
+}
+
+/** Vereinigter Umriss, bei dem die aufgelösten Bögen der Quellkonturen wieder zu echten Bögen zusammengefasst werden. */
+function mergedWithArcs(ringIn: [number, number][], arcs: ArcGeo[], srcs: Contour[], ref: Contour, allConfirmed: boolean): Contour {
+  let pts = ringIn.map(([x, y]) => ({ x, y }));
+  if (Math.sign(signedArea(pts)) !== Math.sign(signedArea(flatPoints(ref)))) pts.reverse();
+  const step = (UNION_STEP * Math.PI) / 180;
+  const on = (g: ArcGeo, q: Point) => Math.abs(dist(q, g.c) - g.r) <= g.r * 5e-5 + 1e-6;
+  const arcFor = (a: Point, b: Point): number => {
+    const ch = dist(a, b);
+    return arcs.findIndex((g) => {
+      if (ch > 2 * g.r * Math.sin(step / 2) * 1.02 + 1e-9 || !on(g, a) || !on(g, b)) return false;
+      // Kantenmitte muss im Winkelbereich des Bogens liegen
+      const w = Math.atan2((a.y + b.y) / 2 - g.c.y, (a.x + b.x) / 2 - g.c.x);
+      const d = ((((w - g.a0) * Math.sign(g.sweep)) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+      return d <= Math.abs(g.sweep) + 1e-6;
+    });
+  };
+  // an einem Punkt beginnen, der kein Bogeninneres ist
+  const n0 = pts.length;
+  let start = pts.findIndex((_, i) => arcFor(pts[(i - 1 + n0) % n0], pts[i]) !== arcFor(pts[i], pts[(i + 1) % n0]));
+  if (start < 0) start = 0;
+  pts = [...pts.slice(start), ...pts.slice(0, start)];
+  const out: { p: Point; k: number }[] = [];
+  for (let i = 0; i < pts.length;) {
+    const g = arcFor(pts[i], pts[(i + 1) % pts.length]);
+    if (g < 0) { out.push({ p: pts[i], k: 0 }); i++; continue; }
+    let j = i, sweep = 0;
+    const c = arcs[g].c;
+    while (j < pts.length && arcFor(pts[j], pts[(j + 1) % pts.length]) === g) {
+      const a = pts[j], b = pts[(j + 1) % pts.length];
+      sweep += Math.atan2((a.x - c.x) * (b.y - c.y) - (a.y - c.y) * (b.x - c.x), (a.x - c.x) * (b.x - c.x) + (a.y - c.y) * (b.y - c.y));
+      j++;
+    }
+    // sehr weite Bögen teilen, damit Anfang und Ende nie zusammenfallen
+    if (Math.abs(sweep) > Math.PI * 1.5) {
+      const m = Math.floor((i + j) / 2);
+      const part = (sweep * (m - i)) / (j - i);
+      out.push({ p: pts[i], k: Math.tan(part / 4) }, { p: pts[m], k: Math.tan((sweep - part) / 4) });
+    } else out.push({ p: pts[i], k: Math.tan(sweep / 4) });
+    i = j;
+  }
+  // Punkte auf gerader Linie weglassen
+  for (let i = 0; i < out.length && out.length > 3;) {
+    const a = out[(i - 1 + out.length) % out.length], b = out[i], c = out[(i + 1) % out.length];
+    if (!a.k && !b.k && Math.abs((b.p.x - a.p.x) * (c.p.y - a.p.y) - (b.p.y - a.p.y) * (c.p.x - a.p.x)) < 1e-6) { out.splice(i, 1); i = Math.max(0, i - 1); } else i++;
+  }
+  const points = out.map((q) => ({ x: roundTo(q.p.x), y: roundTo(q.p.y) }));
+  const corners = points.map((q) => {
+    for (const c of srcs) { const i = c.points.findIndex((r) => Math.abs(r.x - q.x) < 1e-6 && Math.abs(r.y - q.y) < 1e-6); if (i >= 0 && c.corners?.[i]) return c.corners[i]; }
+    return null;
+  });
+  const { ellipse: _e, ...rest } = ref;
+  return { ...rest, points, bulges: out.map((q) => q.k), edgeStatus: points.map(() => (allConfirmed ? "confirmed" : "estimated") as Contour["edgeStatus"][number]), corners };
+}
+
+/**
+ * Geschlossene Konturen, die innerhalb der Außenkontur liegen (Verschachtelung ungerade): Durchbrüche im Teil.
+ * Inseln darin (gerade Verschachtelung) gehören nicht dazu.
+ */
+export function cutoutContours(p: Project): Contour[] {
+  const outer = outerContour(p);
+  if (!outer) return [];
+  const skip = new Set([outer, ...attachedContours(p)]);
+  const all = p.shapes.filter(isPartContour);
+  const flat = new Map(all.map((c) => [c, flatPoints(c)]));
+  const inside = (a: Contour, b: Contour) => flat.get(a)!.filter((q) => pointInPolygon(q, flat.get(b)!)).length * 2 > flat.get(a)!.length;
+  return all.filter((c) => !skip.has(c) && all.filter((o) => o !== c && inside(c, o)).length % 2 === 1);
 }
 
 /** Dicke eines Konturteils: eigene Angabe, sonst die Dicke der Platte. */
@@ -202,7 +292,7 @@ export function maxThickness(p: Project): number | null {
 export function thicknessAt(layers: ThicknessLayer[] | null, t: number, q: Point): number {
   if (!layers) return t;
   let top = layers[0].z1;
-  for (const L of layers) if (L.pieces.some((c) => pointInPolygon(q, c.points))) top = L.z1;
+  for (const L of layers) if (L.pieces.some((c) => pointInPolygon(q, flatPoints(c)))) top = L.z1;
   return top;
 }
 
@@ -214,10 +304,8 @@ export function thicknessAt(layers: ThicknessLayer[] | null, t: number, q: Point
 export function referencePoint(p: Project): Point {
   const c = partContour(p);
   if (!c) return { x: 0, y: 0 };
-  return {
-    x: Math.min(...c.points.map((q) => q.x)),
-    y: Math.min(...c.points.map((q) => q.y)),
-  };
+  const b = exactBounds(c);
+  return { x: b.minX, y: b.minY };
 }
 
 export function holeOffset(p: Project, h: Hole): Point {
@@ -300,14 +388,23 @@ export function pointInPolygon(p: Point, poly: Point[]): boolean {
 
 function minDistToContour(p: Point, c: Contour): number {
   let best = Infinity;
-  for (let i = 0; i < edgeCount(c); i++) {
-    const [a, b] = edgeEnds(c, i);
+  const pts = flatPoints(c, 1);
+  for (let i = 0; i < pts.length - (c.closed ? 0 : 1); i++) {
+    const a = pts[i], b = pts[(i + 1) % pts.length];
     const dx = b.x - a.x, dy = b.y - a.y;
     const l2 = dx * dx + dy * dy;
     const t = l2 === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2));
     best = Math.min(best, Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy)));
   }
   return best;
+}
+
+/** Kreis und Ellipse haben je ein Maß statt vieler Kanten. true = es fehlte eine Bestätigung. */
+function shapeSizeIssue(c: Contour, target: string, name: string, fmt: (mm: number) => string, issues: Issue[]): boolean {
+  const k = circleOf(c);
+  if ((!k && !c.ellipse) || c.edgeStatus.every((st) => st === "confirmed")) return false;
+  issues.push({ level: "missing", text: k ? `${name}: Durchmesser nur geschätzt (≈ Ø ${fmt(2 * k.r)})` : `${name}: Ellipse nur geschätzt (≈ ${fmt(c.ellipse!.w)} × ${fmt(c.ellipse!.h)})`, target, field: "shape-dims" });
+  return true;
 }
 
 /** Ermittelt alle fehlenden Angaben und Warnungen. Erfindet keine Werte. */
@@ -328,20 +425,26 @@ export function findIssues(p: Project, fmt: (mm: number) => string): Issue[] {
   }
   if (m.thickness === null) issues.push({ level: "missing", text: "Höhe der Platte fehlt", field: "meta-thickness" });
 
-  const contours = p.shapes.filter((s): s is Contour => s.kind === "contour" && s.origin === "user");
+  const contours = p.shapes.filter((s): s is Contour => s.kind === "contour" && s.origin === "user" && !s.construction);
   const outer0 = outerContour(p);
   if (!outer0) {
     issues.push({ level: "missing", text: "Keine geschlossene Außenkontur vorhanden – zeichne sie mit „Kontur“ oder „Rechteck“" });
   }
   // angebaute Konturen gehören zum Teil (werden vereint gezeichnet und bemaßt)
-  const loose = contours.length - (outer0 ? 1 + attachedContours(p).length : 0);
+  const loose = contours.length - (outer0 ? 1 + attachedContours(p).length + cutoutContours(p).length : 0);
   if (loose > 0 && outer0) {
     issues.push({ level: "limit", text: `${loose} ${loose === 1 ? "Kontur liegt" : "Konturen liegen"} nicht am Teil an und ${loose === 1 ? "wird" : "werden"} nicht bemaßt.` });
   }
   const outer = outer0;
   if (outer) {
-    if (signedArea(outer.points) === 0) issues.push({ level: "warning", text: "Die Außenkontur hat keine Fläche", target: outer.id });
-    for (let i = 0; i < edgeCount(outer); i++) {
+    const outerPts = flatPoints(outer);
+    if (signedArea(outerPts) === 0) issues.push({ level: "warning", text: "Die Außenkontur hat keine Fläche", target: outer.id });
+    shapeSizeIssue(outer, outer.id, "Außenform", fmt, issues);
+    if (!circleOf(outer) && !outer.ellipse) for (let i = 0; i < edgeCount(outer); i++) {
+      if (isArcEdge(outer, i)) {
+        if (outer.edgeStatus[i] !== "confirmed") issues.push({ level: "missing", text: `Kante ${i + 1}: Radius nur geschätzt (≈ R ${fmt(edgeArc(outer, i)!.r)})`, target: outer.id, field: `edge-${i}` });
+        continue;
+      }
       if (outer.edgeStatus[i] !== "confirmed") {
         issues.push({ level: "missing", text: `Kante ${i + 1}: Länge nur geschätzt (≈ ${fmt(edgeLength(outer, i))})`, target: outer.id, field: `edge-${i}` });
       }
@@ -351,6 +454,16 @@ export function findIssues(p: Project, fmt: (mm: number) => string): Issue[] {
     }
     for (const ci of cornerIssues(outer)) issues.push({ level: ci.level, text: ci.text, target: outer.id, field: `corner-${ci.index}` });
   }
+
+  cutoutContours(p).forEach((c, n) => {
+    const name = `Ausschnitt ${n + 1}`;
+    if (!shapeSizeIssue(c, c.id, name, fmt, issues)) {
+      const k = c.edgeStatus.findIndex((st) => st !== "confirmed");
+      if (!circleOf(c) && !c.ellipse && k >= 0) issues.push({ level: "missing", text: `${name}: Maße nur geschätzt`, target: c.id, field: `edge-${k}` });
+    }
+    if (c.positionStatus !== "confirmed") issues.push({ level: "missing", text: `${name}: Lage nur geschätzt`, target: c.id, field: "shape-dims" });
+    for (const ci of cornerIssues(c)) issues.push({ level: ci.level, text: `${name}, ${ci.text}`, target: c.id, field: `corner-${ci.index}` });
+  });
 
   const holes = p.shapes.filter((s): s is Hole => s.kind === "hole" && s.origin === "user");
   holes.forEach((h, n) => {
@@ -382,7 +495,7 @@ export function findIssues(p: Project, fmt: (mm: number) => string): Issue[] {
       }
     }
     if (outer) {
-      if (!pointInPolygon(h.center, outer.points)) issues.push({ level: "warning", text: `${name} liegt außerhalb der Außenkontur`, target: h.id });
+      if (!pointInPolygon(h.center, flatPoints(outer))) issues.push({ level: "warning", text: `${name} liegt außerhalb der Außenkontur`, target: h.id });
       else if (minDistToContour(h.center, outer) < h.diameter / 2 - EPS) issues.push({ level: "warning", text: `${name} schneidet die Außenkontur`, target: h.id });
     }
   });
@@ -405,7 +518,7 @@ export function findIssues(p: Project, fmt: (mm: number) => string): Issue[] {
       else if (m.thickness !== null && s.depth >= m.thickness - EPS) issues.push({ level: "warning", text: `${name}: Nuttiefe ist nicht kleiner als die Plattendicke – ist eine durchgehende Nut gemeint?`, target: s.id, field: "slot-depth" });
     }
     if (!isSlotAxisAligned(s)) issues.push({ level: "limit", text: `${name} liegt schräg. Ihr Winkel lässt sich noch nicht bemaßen.`, target: s.id });
-    if (outer && slotOutline(s, 8).some((q) => !pointInPolygon(q, outer.points))) issues.push({ level: "warning", text: `${name} ragt über die Außenkontur hinaus`, target: s.id });
+    if (outer && slotOutline(s, 8).some((q) => !pointInPolygon(q, flatPoints(outer)))) issues.push({ level: "warning", text: `${name} ragt über die Außenkontur hinaus`, target: s.id });
   });
 
   const steps = p.shapes.filter((s): s is PlateStep => s.kind === "step");

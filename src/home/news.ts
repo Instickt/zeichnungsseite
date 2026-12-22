@@ -16,6 +16,16 @@ export interface NewsItem {
 export const NEWS: NewsItem[] = [
   {
     date: "2026-12-22",
+    area: "2D-Zeichnung",
+    title: "Zeichnen & Ändern: Linie, Bogen, Kreis, Trimmen, Muster",
+    text: "Ein neuer Reiter bringt Linie, Polylinie, Bogen, Kreis, Ellipse und Hilfslinien. Dazu kommen Trimmen, Verlängern, Teilen, Verbinden, Versetzen, Verschieben, Kopieren, Drehen, Spiegeln, Reihe und Kreismuster, alles mit Vorschau und genauen Werten im Fenster an der Arbeitsstelle. Wellen bekommen Passfedernut und Einstich, auf dem Blatt mit Schnitt A–A.",
+    image: "./news/zeichnen-aendern.webp",
+    imageAlt: "2D-Zeichnung einer Platte: Ein Kreismuster aus sechs Bohrungen erscheint als Vorschau, daneben das Fenster mit Anzahl und Winkel",
+    href: "./zeichnen.html#2d",
+    linkText: "Ausprobieren",
+  },
+  {
+    date: "2026-12-22",
     area: "3D-CAD",
     title: "Drehkörper, Rohre, Übergänge und Rippen",
     text: "In der neuen Gruppe „Körper“ entstehen Wellen und Flansche durch Drehen, Rohre und Griffe entlang einer Linie, Übergänge von eckig auf rund, Rippen, Stege und Formschrägen. Außerdem spiegelst du Schritte oder ganze Körper, setzt Muster entlang einer Linie und verrechnest mehrere Körper miteinander. Die goldene Vorschau zeigt das Ergebnis schon beim Eintippen.",
