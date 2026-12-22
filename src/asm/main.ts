@@ -3,6 +3,7 @@ import "../dragPopups";
  * Bereich „Baugruppen“ – Einstieg.
  * STEP-Teile laden (nur lokal), mit Abhängigkeiten ausrichten, bewegen, Normteile einsetzen,
  * Schrauben automatisch setzen, Kollisionen prüfen, Stückliste und Export.
+ * Baum, Drehen, Abstände, Ersetzen, Explosion und Stückliste stehen in eigenen Dateien (…Ui.ts) und greifen über `app` zu.
  * Bauteile werden nie verändert – nur Lage und Farbe.
  */
 import { setupPanelToggle } from "../layout";
@@ -19,14 +20,26 @@ import { mouseHint } from "../cad/mouseNav";
 import { AsmViewer, type Mark } from "./viewer";
 import { AsmClient } from "./client";
 import { STEPS_ASM } from "./help";
-import { AUTOSAVE_DB, CTYPE, mergeAsm, PART_COLORS, STD_COLOR, emptyDoc, ensureFixed, fileName, parse, serialize, uid, type AsmDoc, type AsmPart, type Constraint, type CType, type Ref } from "./model";
-import { allowedTypes, angleBetween, freedoms, movingPartFor, refLabel, snapPose, solve, solveWithDiagnosis, topoLabel, topoOf, worldGeo, type Ctx, type Problem } from "./solver";
-import { findJoints, placements, stdFaces, worldHoles, type Joint } from "./holes";
-import { DATA, KIND_INFO, LENGTHS, SIZES, classifyHole, stdKey, stdName, stdNorm, type Size, type StdKind, type StdSpec } from "./normteile";
+import { AUTOSAVE_DB, CTYPE, mergeAsm, PART_COLORS, STD_COLOR, emptyDoc, ensureFixed, fileName, groupChain, isLocked, parse, rigidOf, serialize, sortedSteps, uid, type AsmDoc, type AsmPart, type Constraint, type CType, type Ref } from "./model";
+import { allowedTypes, angleBetween, freedoms, innerCon, movingPartFor, refLabel, snapPose, solve, solveWithDiagnosis, topoLabel, topoOf, unitsOf, worldGeo, type Ctx, type Freedom, type Problem } from "./solver";
+import { placements, stdFaces, worldHoles } from "./holes";
+import { DATA, FINISHES, GRADES, KIND_INFO, classifyHole, classifyHoleAll, isStainless, lengthsOf, matchGrade, nutHeight, sizesOf, stdExec, stdKey, stdName, stdNorm, washerHeight, type Size, type StdKind, type StdSpec } from "./normteile";
 import type { PartGeom } from "./topo";
 import { measure } from "./measure";
 import { writeSTL } from "../cad/mesh";
-import { QI, cross, fmt, len, sub, tdir, type Pose, type Q, type V3 } from "./vec";
+import { QI, add as vadd, cross, fmt, len, qconj, qmul, rot, sub, tdir, tp, type Pose, type Q, type V3 } from "./vec";
+import { Pop, type App } from "./app";
+import { setupTree } from "./treeUi";
+import { setupRotate } from "./rotateUi";
+import { setupClear } from "./clearUi";
+import { setupReplace } from "./replaceUi";
+import { setupAuto, type AutoChoice } from "./autoUi";
+import { setupBom } from "./bomUi";
+import { setupExplode } from "./explodeUi";
+import { stepOffsets, stepPaths } from "./explode";
+import { assemblyPdf, mountPdf } from "./pdf";
+import { bomCsv, centroid, kg, massOf, totalMass } from "./bom";
+import { CMD_HELP_ASM } from "./cmdHelp";
 import { setupSaveReminder } from "../saveReminder";
 import { liveOn } from "../live/config";
 import { setupLiveAsm, type LiveAsm } from "./live";
@@ -56,9 +69,16 @@ let selCon: string | null = null;
 let hoverCon: string | null = null;
 let problems: Problem[] = [];
 let failed = new Set<string>();
-let dof = new Map<string, { dof: number; move: number; turn: number }>();
+let dof = new Map<string, Freedom>();
 let collisions: { a: string; b: string; volume: number; expected: boolean }[] | null = null;
-let explode = 0;
+/** im Baum mehrfach gewählte Teile */
+const marked = new Set<string>();
+/** isolierte Teile (nur Ansicht, wird nicht gespeichert) */
+let isolated: Set<string> | null = null;
+/** Anzeige der Prüf-Fenster: Maßlinie und eingefärbte Teile */
+let probe: { a: V3; b: V3; text: string } | null = null;
+let probeTint: Map<string, string> | null = null;
+let autoMarks: Mark[] = [];
 const undoStack: string[] = [], redoStack: string[] = [];
 let live: LiveAsm | null = null;
 const session = { dragged: false, exported: false };
@@ -67,7 +87,23 @@ let guideOpen = true;
 const host = $("asm-host");
 const viewer = new AsmViewer(host);
 mouseHint(host, "asm-mousehint");
-const ctx = (): Ctx => ({ parts: doc.parts, geom: (k) => geoms.get(k) });
+/** Sicht des Lösers: gesperrte Teile stehen fest, starre Unterbaugruppen sind ein Körper */
+function ctx(): Ctx {
+  const parts = doc.parts.map((p) => (!p.fixed && isLocked(doc, p) ? { ...p, fixed: true } : p));
+  const body = doc.groups.some((g) => g.rigid) ? new Map(doc.parts.map((p) => [p.id, rigidOf(doc, p)])) : null;
+  return { parts, geom: (k) => geoms.get(k), body: body ? (id) => body.get(id) ?? null : undefined };
+}
+/** wirksame Abhängigkeiten: nicht aus, nicht gescheitert, nicht innerhalb einer starren Unterbaugruppe */
+const activeCons = (): Constraint[] => { const c = ctx(); return doc.constraints.filter((x) => !x.suppressed && !failed.has(x.id) && !innerCon(c, x)); };
+const visible = (p: AsmPart): boolean => !p.hidden && !groupChain(doc, p.group).some((g) => g.hidden) && (!isolated || isolated.has(p.id));
+/** Teile, die sich mit diesem zusammen bewegen (einzeln oder ganze starre Unterbaugruppe) */
+const unitOf = (id: string): AsmPart[] => unitsOf(ctx()).find((u) => u.some((p) => p.id === id)) ?? [];
+const unitFixed = (id: string): boolean => unitOf(id).some((p) => p.fixed);
+/** Teil auf eine neue Lage setzen; eine starre Unterbaugruppe geht mit */
+function moveTo(id: string, to: Pose): void {
+  const from = partById(id)!.pose, dq = qmul(to.q, qconj(from.q));
+  for (const u of unitOf(id)) { const p = partById(u.id)!; p.pose = u.id === id ? to : { q: qmul(dq, p.pose.q), p: vadd(rot(dq, sub(p.pose.p, from.p)), to.p) }; }
+}
 const partById = (id: string) => doc.parts.find((p) => p.id === id);
 const sameRef = (a: Ref, b: Ref) => a.part === b.part && a.kind === b.kind && a.id === b.id;
 
@@ -109,6 +145,19 @@ async function stdGeom(spec: StdSpec): Promise<{ key: string; geom: PartGeom }> 
   return { key, geom: geoms.get(key)! };
 }
 
+/** gleiche STEP-Datei noch einmal: dieselbe Geometrie benutzen, damit die Stückliste richtig zählt (Datum im Kopf zählt nicht) */
+const stepBody = (t: string) => t.slice(Math.max(0, t.indexOf("ENDSEC")));
+async function stepKeys(name: string, text: string): Promise<string[]> {
+  const body = stepBody(text), hit = Object.keys(doc.files).find((k) => stepBody(doc.files[k].text) === body), known = hit ? [...geoms.keys()].filter((k) => k.split("#")[0] === hit) : [];
+  if (known.length) return known;
+  const key = hit ?? uid("file:");
+  doc.files[key] ??= { name, text };
+  let keys: string[];
+  try { keys = await importFile(key); } catch (e) { if (!hit) delete doc.files[key]; throw e; }
+  // im gemeinsamen Raum kann inzwischen ein neuer Stand gekommen sein
+  doc.files[key] ??= { name, text };
+  return keys;
+}
 /** freier Platz rechts neben der Baugruppe */
 function freeSpot(g: PartGeom): V3 {
   const box = viewer.bounds();
@@ -124,13 +173,9 @@ async function loadStepFiles(files: File[]): Promise<void> {
     for (const f of ok) {
       const text = await f.text();
       if (!/ISO-10303-21/.test(text.slice(0, 2000))) { toast(`„${f.name}“ ist keine STEP-Datei.`, true); continue; }
-      const key = uid("file:");
       const before = snap();
-      doc.files[key] = { name: f.name, text };
       let keys: string[];
-      try { keys = await importFile(key); } catch (e) { delete doc.files[key]; toast(`„${f.name}“ konnte nicht gelesen werden: ${(e as Error).message}`, true); continue; }
-      // im gemeinsamen Raum kann inzwischen ein neuer Stand gekommen sein
-      doc.files[key] ??= { name: f.name, text };
+      try { keys = await stepKeys(f.name, text); } catch (e) { toast(`„${f.name}“ konnte nicht gelesen werden: ${(e as Error).message}`, true); continue; }
       const base = f.name.replace(/\.(step|stp)$/i, "");
       for (const [i, k] of keys.entries()) addPartFromGeom(k, keys.length > 1 ? `${base} – Körper ${i + 1}` : base, f.name);
       pushUndo(before);
@@ -159,10 +204,7 @@ async function loadDemo(): Promise<void> {
     const r = await client.request<{ parts: { name: string; text: string }[] }>({ type: "demo" });
     const before = snap();
     for (const p of r.parts) {
-      const key = uid("file:");
-      doc.files[key] = { name: `${p.name}.step`, text: p.text };
-      const keys = await importFile(key);
-      doc.files[key] ??= { name: `${p.name}.step`, text: p.text };
+      const keys = await stepKeys(`${p.name}.step`, p.text);
       addPartFromGeom(keys[0], p.name, `${p.name}.step`);
     }
     pushUndo(before);
@@ -173,28 +215,41 @@ async function loadDemo(): Promise<void> {
 }
 
 /* ---------- Rückgängig ---------- */
-const snap = () => JSON.stringify({ title: doc.title, parts: doc.parts, constraints: doc.constraints, r: live?.mark ?? 0 });
+const snap = () => JSON.stringify({ title: doc.title, parts: doc.parts, constraints: doc.constraints, groups: doc.groups, items: doc.items, steps: doc.steps, r: live?.mark ?? 0 });
 function pushUndo(before: string): void { undoStack.push(before); if (undoStack.length > 80) undoStack.shift(); redoStack.length = 0; }
 function restore(s: string): void {
-  const raw = JSON.parse(s), o = live?.session ? live.rebase({ ...doc, title: raw.title, parts: raw.parts, constraints: raw.constraints }, raw.r ?? 0) : raw;
-  doc.title = o.title; doc.parts = o.parts; doc.constraints = o.constraints;
+  const raw = JSON.parse(s), o = live?.session ? live.rebase({ ...doc, title: raw.title, parts: raw.parts, constraints: raw.constraints, groups: raw.groups, items: raw.items, steps: raw.steps }, raw.r ?? 0) : raw;
+  doc.title = o.title; doc.parts = o.parts; doc.constraints = o.constraints; doc.groups = o.groups; doc.items = o.items; doc.steps = o.steps;
   picks = []; selCon = null; if (selPart && !partById(selPart)) selPart = null;
   afterChange(false);
 }
-function undo(): void { const s = undoStack.pop(); if (!s) { toast("Nichts zum Rückgängigmachen."); return; } redoStack.push(snap()); restore(s); }
-function redo(): void { const s = redoStack.pop(); if (!s) return; undoStack.push(snap()); restore(s); }
-function change(fn: () => void): void { const before = snap(); fn(); pushUndo(before); afterChange(); }
+/** laufende Vorschau (Drehen, Freigang) beenden, damit sie nicht mit gespeichert wird */
+function endPreview(): void { rotate.cancel(); if (clear.motionOpen) Pop.closeAny(); }
+function undo(): void { endPreview(); const s = undoStack.pop(); if (!s) { toast("Nichts zum Rückgängigmachen."); return; } redoStack.push(snap()); restore(s); }
+function redo(): void { endPreview(); const s = redoStack.pop(); if (!s) return; undoStack.push(snap()); restore(s); }
+function change(fn: () => void): void { endPreview(); const before = snap(); fn(); pushUndo(before); afterChange(); }
 
 /* ---------- Lösen ---------- */
 function resolveAll(move = true): void {
-  const c = ctx();
   // im gemeinsamen Raum: Teile, deren Datei noch unterwegs ist, bleiben beim Lösen außen vor
   const cons = live?.session ? doc.constraints.filter((x) => [x.a, x.b].every((r) => { const p = partById(r.part); return !!p && geoms.has(p.geom); })) : doc.constraints;
-  if (!cons.length) { problems = []; failed = new Set(); dof = freedoms(c, []); return; }
-  const r = solveWithDiagnosis(c, cons);
-  if (move) for (const [id, pose] of r.result.poses) { const p = partById(id); if (p && !p.fixed) p.pose = pose; }
-  problems = r.problems; failed = r.failed;
-  dof = freedoms(ctx(), cons.filter((x) => !failed.has(x.id)));
+  problems = []; failed = new Set();
+  if (!cons.length) { dof = freedoms(ctx(), []); return; }
+  const run = (c: Ctx, list: Constraint[]) => {
+    if (!list.length) return;
+    const r = solveWithDiagnosis(c, list);
+    if (move) for (const [id, pose] of r.result.poses) { const p = partById(id); if (p && !p.fixed && !isLocked(doc, p)) p.pose = pose; }
+    problems.push(...r.problems); for (const id of r.failed) failed.add(id);
+  };
+  // erst innerhalb jeder starren Unterbaugruppe, dann die Unterbaugruppen als Ganzes
+  const c = ctx(), inner = cons.filter((x) => innerCon(c, x));
+  for (const g of new Set(inner.map((x) => c.body!(x.a.part)!))) {
+    const parts = c.parts.filter((p) => c.body!(p.id) === g);
+    run({ parts: parts.some((p) => p.fixed) ? parts : parts.map((p, i) => (i ? p : { ...p, fixed: true })), geom: c.geom }, inner.filter((x) => c.body!(x.a.part) === g));
+  }
+  const outer = cons.filter((x) => !inner.includes(x));
+  run(ctx(), outer);
+  dof = freedoms(ctx(), outer.filter((x) => !failed.has(x.id)));
 }
 function afterChange(solveIt = true): void {
   ensureFixed(doc);
@@ -209,6 +264,7 @@ function afterChange(solveIt = true): void {
 /** Stand von außen (gemeinsamer Raum, Vorschau) zeigen: genau so, ohne neu zu lösen und ohne ihn zu speichern */
 function showDoc(d: AsmDoc): void {
   doc = d; collisions = null;
+  for (const id of marked) if (!partById(id)) marked.delete(id);
   const known = (r: Ref) => !!partById(r.part);
   picks = picks.filter(known); mPicks = mPicks.filter(known);
   if (selPart && !partById(selPart)) selPart = null;
@@ -224,11 +280,11 @@ function syncViewer(): void {
     const pv = viewer.parts.get(p.id);
     if (!pv || pv.geom !== g) viewer.setPart(p.id, g, p.color, p.pose);
     viewer.setPose(p.id, p.pose);
-    viewer.setLook(p.id, p.color, !!p.hidden);
+    viewer.setLook(p.id, p.color, !visible(p));
   }
   viewer.axial.clear();
-  for (const p of doc.parts) if (p.std) viewer.axial.set(p.id, (p.std.kind === "ISO7089" ? 25 : 55) + 6 * DATA[p.std.size].d);
-  if (explode) viewer.setExplode(explode);
+  for (const p of doc.parts) if (p.std) viewer.axial.set(p.id, (KIND_INFO[p.std.kind].type === "washer" ? 25 : 55) + 6 * DATA[p.std.size].d);
+  ex.apply();
   updateMarks();
   $("asm-empty").hidden = doc.parts.length > 0;
 }
@@ -246,13 +302,15 @@ function updateMarks(): void {
     if (mPicks[0]) m.push({ ref: mPicks[0], color: "#f57c00" });
     if (mPicks[1]) m.push({ ref: mPicks[1], color: "#5aa6ff" });
   }
-  viewer.setMeasure(measureOn && mPicks.length === 2 ? measure(ctx(), mPicks).line : null);
+  viewer.setMeasure(measureOn && mPicks.length === 2 ? measure(ctx(), mPicks).line : probe);
   viewer.partTint.clear();
   if (selPart && !picks.length) viewer.partTint.set(selPart, "#5aa6ff");
+  for (const id of marked) viewer.partTint.set(id, "#5aa6ff");
   for (const c of collisions ?? []) if (!c.expected) { viewer.partTint.set(c.a, "#ff5b4f"); viewer.partTint.set(c.b, "#ff5b4f"); }
   // gelb: neu oder geändert in der Vorschau
   for (const id of live?.marked ?? []) if (!viewer.partTint.has(id)) viewer.partTint.set(id, "#ffd166");
-  viewer.setMarks(m);
+  for (const [id, c] of probeTint ?? []) viewer.partTint.set(id, c);
+  viewer.setMarks([...m, ...autoMarks]);
 }
 
 /* ---------- Abhängigkeiten ---------- */
@@ -311,9 +369,9 @@ function addConstraint(type: CType, value?: number): Constraint | null {
   if (type === "winkel") { const w = angleBetween(worldGeo(ctx(), a), worldGeo(ctx(), b)); c.angle = w === null ? 0 : Math.round(w * 10) / 10; }
   change(() => {
     const mv = movingPartFor(ctx(), c);
-    if (mv && !doc.constraints.some((o) => !o.suppressed && !failed.has(o.id) && (o.a.part === mv || o.b.part === mv))) {
+    if (mv && !activeCons().some((o) => unitOf(mv).some((u) => o.a.part === u.id || o.b.part === u.id))) {
       const p = snapPose(ctx(), c, mv);
-      if (p) partById(mv)!.pose = p;
+      if (p) moveTo(mv, p);
     }
     doc.constraints.push(c);
     picks = []; selCon = c.id; selPart = null;
@@ -327,19 +385,25 @@ function addConstraint(type: CType, value?: number): Constraint | null {
 function deleteConstraint(id: string): void {
   change(() => { doc.constraints = doc.constraints.filter((c) => c.id !== id); if (selCon === id) selCon = null; });
 }
-function deletePart(id: string): void {
-  const p = partById(id);
-  if (!p) return;
+/** Teile entfernen; ihre STEP-Dateien bleiben für „Rückgängig“ im Speicher und fallen erst beim Speichern weg */
+function removeParts(ids: string[]): void {
+  const list = ids.map(partById).filter((p): p is AsmPart => !!p), locked = list.filter((p) => isLocked(doc, p)), out = list.filter((p) => !locked.includes(p));
+  if (!out.length) { if (locked.length) toast(`„${locked[0].name}“ ist gesperrt. Zum Entfernen erst entsperren.`, true); return; }
+  const gone = new Set(out.map((p) => p.id)), hadFixed = out.some((p) => p.fixed);
   change(() => {
-    doc.parts = doc.parts.filter((x) => x.id !== id);
-    doc.constraints = doc.constraints.filter((c) => c.a.part !== id && c.b.part !== id);
-    const fileKey = p.geom.split("#")[0];
-    if (fileKey.startsWith("file:") && !doc.parts.some((x) => x.geom.split("#")[0] === fileKey)) delete doc.files[fileKey];
-    if (selPart === id) selPart = null;
-    picks = picks.filter((r) => r.part !== id);
+    const full = new Set(doc.groups.filter((g) => doc.parts.some((p) => groupChain(doc, p.group).includes(g))).map((g) => g.id));
+    doc.parts = doc.parts.filter((x) => !gone.has(x.id));
+    doc.constraints = doc.constraints.filter((c) => !gone.has(c.a.part) && !gone.has(c.b.part));
+    // Unterbaugruppen, die dadurch leer geworden sind
+    doc.groups = doc.groups.filter((g) => !full.has(g.id) || doc.parts.some((p) => groupChain(doc, p.group).includes(g)));
+    ex.prune();
+    if (selPart && gone.has(selPart)) selPart = null;
+    for (const id of gone) marked.delete(id);
+    picks = picks.filter((r) => !gone.has(r.part));
   });
-  toast(`„${p.name}“ entfernt${p.fixed && doc.parts.length ? ` – jetzt ist „${doc.parts.find((x) => x.fixed)?.name}“ fixiert` : ""}.`);
+  toast(`${out.length === 1 ? `„${out[0].name}“` : `${out.length} Teile`} entfernt${locked.length ? `, ${locked.length} gesperrte bleiben` : ""}${hadFixed && doc.parts.length ? ` – jetzt ist „${doc.parts.find((x) => x.fixed)?.name}“ fixiert` : ""}.`);
 }
+const deletePart = (id: string): void => removeParts([id]);
 function setFixed(id: string, on: boolean): void {
   const p = partById(id);
   if (!p) return;
@@ -347,9 +411,64 @@ function setFixed(id: string, on: boolean): void {
   change(() => { p.fixed = on; });
 }
 
+/* ---------- Fenster und Baum (eigene Dateien) ---------- */
+const app: App = {
+  get doc() { return doc; }, host, viewer, client, geoms, ctx, cons: activeCons, dof: (id) => dof.get(id), part: partById, change,
+  begin: () => { const before = snap(); return () => { pushUndo(before); session.dragged = true; afterChange(); }; },
+  visible, fixed: (p) => p.fixed || isLocked(doc, p),
+  get selected() { return selPart; }, marked, select: (id) => selectPart(id), render: () => { updateMarks(); render(); },
+  setPoses: (m) => { for (const [id, pose] of m) { const p = partById(id); if (p) { p.pose = pose; viewer.setPose(id, pose); } } updateMarks(); },
+  setProbe: (line, tint) => { probe = line; probeTint = tint ?? null; updateMarks(); },
+  uncover: (ids) => {
+    const pad = viewer.pad(), W = host.clientWidth, H = host.clientHeight;
+    const list = (ids ?? doc.parts.filter(visible).map((p) => p.id)).map((id) => viewer.centerOf(id)).filter((c): c is V3 => !!c);
+    const r = host.getBoundingClientRect(), covered = (c: V3) => { const s = viewer.screenOf(c), x = s.x - r.left, y = s.y - r.top; const m = ids && W > 200 ? 80 : 20; return x < pad.left + m || x > W - pad.right - m || y < m || y > H - pad.bottom - m; };
+    if (list.some(covered)) viewer.fit();
+  },
+  ensureGeom, stdGeom, toast, busy, download,
+};
+/** Rand, den ein offenes Fenster gerade verdeckt: links (PC), rechts (Schrauben) oder unten (Handy) */
+viewer.pad = () => {
+  const el = Pop.any?.el ?? (auto.isOpen ? $("asm-auto-dialog") : document.querySelector<HTMLElement>("html.m #asm-tree.m-sheet-open")), h0 = host.getBoundingClientRect(), r = el?.getBoundingClientRect(), out = { left: 0, right: 0, bottom: 0 };
+  if (!r?.width) return out;
+  if (r.width > h0.width * 0.6) out.bottom = Math.max(0, h0.bottom - r.top);
+  else if (r.left - h0.left < h0.right - r.right) out.left = Math.max(0, r.right - h0.left);
+  else out.right = Math.max(0, h0.right - r.left);
+  return out;
+};
+/* Fenster wächst (Schrauben-Liste) oder der Baum geht am Handy auf: Verdecktes wieder ins freie Bild holen */
+Pop.closed = () => viewer.request();
+const reveal = () => { if (doc.parts.length) app.uncover(); };
+new ResizeObserver(reveal).observe($("asm-auto-dialog"));
+if (document.documentElement.classList.contains("m")) new MutationObserver(() => { if ($("asm-tree").classList.contains("m-sheet-open")) setTimeout(reveal, 320); else viewer.request(); }).observe($("asm-tree"), { attributes: true, attributeFilter: ["class"] });
+function isolate(ids: string[] | null): void { isolated = ids ? new Set(ids) : null; syncViewer(); render(); if (ids) viewer.fit(undefined, new Set(ids)); }
+const bom = setupBom(app, () => { session.exported = true; render(); toast("Gespeichert."); });
+const rotate = setupRotate(app, () => viewer.dragMode === "rotate", () => setDrag("none"));
+const clear = setupClear(app);
+const replace = setupReplace(app, async (f) => {
+  const text = await f.text();
+  if (!/ISO-10303-21/.test(text.slice(0, 2000))) { toast(`„${f.name}“ ist keine STEP-Datei.`, true); return null; }
+  try {
+    const keys = await busy("STEP wird gelesen …", () => stepKeys(f.name, text));
+    if (keys.length > 1) toast(`„${f.name}“ enthält ${keys.length} Körper – benutzt wird der erste.`);
+    return { key: keys[0], name: f.name.replace(/\.(step|stp)$/i, ""), file: f.name };
+  } catch (e) { toast(`„${f.name}“ konnte nicht gelesen werden: ${(e as Error).message}`, true); return null; }
+});
+const auto = setupAuto(app, insertScrews, (m) => { autoMarks = m; updateMarks(); });
+const ex = setupExplode(app, () => bom.posOf(), $("asm-explode") as HTMLInputElement, () => exportMount());
+const tree = setupTree(app, {
+  dofText, dofLong, remove: removeParts, recall: (id) => recallPart(id), setFixed, replace: (id) => replace.open(id), info: (id) => bom.openInfo(id),
+  focus: (ids) => viewer.fit(undefined, new Set(ids)), uniqueName, isolated: () => isolated, isolate,
+});
+
 /* ---------- Klicks in der Ansicht ---------- */
 viewer.onClick = (ref, part, ev) => {
   collisionsSeen();
+  const hit = ref?.part ?? part;
+  if (auto.isOpen || clear.motionOpen) return; // Bild dient hier nur zum Ansehen
+  if (tree.multi || ex.isOpen || (hit && (ev.ctrlKey || ev.metaKey))) { if (hit) tree.toggleMark([hit]); else if (ex.isOpen) { marked.clear(); render(); } updateMarks(); return; }
+  if (marked.size) marked.clear();
+  if (Pop.any) { if (hit) selectPart(hit); else if (viewer.dragMode !== "none") { selectPart(null); setDrag("none"); } return; } // Fenster offen: ganze Teile wählen
   if (measureOn) {
     if (ref) {
       const i = mPicks.findIndex((r) => sameRef(r, ref));
@@ -372,41 +491,30 @@ viewer.onClick = (ref, part, ev) => {
   else { picks = []; selPart = null; selCon = null; if (viewer.dragMode !== "none") setDrag("none"); }
   updateMarks(); render();
 };
-viewer.canDrag = (id) => { const p = partById(id); return !!p && !p.fixed && explode === 0 && !live?.readOnly; };
+viewer.canDrag = (id) => { const p = partById(id); return !!p && !unitFixed(id) && !ex.on && !auto.isOpen && !clear.motionOpen && !live?.readOnly; };
 let dragBefore = "";
-let dragInfo: { part: string; grab: V3; q0: Q; p0: V3 } | null = null;
-viewer.onDragStart = (id, grab) => { dragBefore = snap(); const p = partById(id)!; dragInfo = { part: id, grab, q0: p.pose.q, p0: [...p.pose.p] as V3 }; };
-viewer.onDrag = (id, target, dq) => {
+let dragInfo: { part: string; grab: V3; base: Map<string, Pose> } | null = null;
+viewer.onDragStart = (id, grab) => { dragBefore = snap(); dragInfo = { part: id, grab, base: new Map(unitOf(id).map((u) => [u.id, u.pose])) }; };
+const put = (m: Map<string, Pose>) => { for (const [pid, pose] of m) { const p = partById(pid); if (p && !p.fixed && !isLocked(doc, p)) { p.pose = pose; viewer.setPose(pid, pose); } } };
+viewer.onDrag = (id, target) => {
   if (!dragInfo) return;
-  const cons = doc.constraints.filter((c) => !c.suppressed && !failed.has(c.id));
+  const cons = activeCons();
   if (viewer.dragMode === "axis") {
     // auf Achse: reine Verschiebung (keine Drehung), Abhängigkeiten danach erfüllen
-    const q = new THREE.Quaternion(...dragInfo.q0);
-    const gw = new THREE.Vector3(...dragInfo.grab).applyQuaternion(q).add(new THREE.Vector3(...dragInfo.p0));
-    const pose: Pose = { p: [dragInfo.p0[0] + target[0] - gw.x, dragInfo.p0[1] + target[1] - gw.y, dragInfo.p0[2] + target[2] - gw.z], q: dragInfo.q0 };
-    const p = partById(id)!;
-    p.pose = pose;
-    if (cons.some((c) => c.a.part === id || c.b.part === id)) {
-      const r = solve(ctx(), cons, { maxIter: 25 });
-      for (const [pid, ps] of r.poses) { const pp = partById(pid); if (pp && !pp.fixed) { pp.pose = ps; viewer.setPose(pid, ps); } }
-    } else viewer.setPose(id, pose);
+    const d = sub(target, tp(dragInfo.base.get(id)!, dragInfo.grab)), ids = new Set(dragInfo.base.keys());
+    put(new Map([...dragInfo.base].map(([k, b]) => [k, { q: b.q, p: vadd(b.p, d) }])));
+    if (cons.some((c) => ids.has(c.a.part) || ids.has(c.b.part))) put(solve(ctx(), cons, { maxIter: 25 }).poses);
     updateMarks();
     return;
   }
-  const extra = dq ? { part: id, q: qmulT(dq, dragInfo.q0), w: 0.02 } : { part: id, grab: dragInfo.grab, target, w: 0.02 };
-  const r1 = solve(ctx(), cons, { extra, maxIter: 25 });
-  const r2 = cons.length ? solve(ctx(), cons, { start: r1.poses, maxIter: 25 }) : r1;
-  for (const [pid, pose] of r2.poses) { const p = partById(pid); if (p && !p.fixed) { p.pose = pose; viewer.setPose(pid, pose); } }
+  const r1 = solve(ctx(), cons, { extra: { part: id, grab: dragInfo.grab, target, w: 0.02 }, maxIter: 25 });
+  put((cons.length ? solve(ctx(), cons, { start: r1.poses, maxIter: 25 }) : r1).poses);
   updateMarks();
 };
 viewer.onDragEnd = () => { pushUndo(dragBefore); dragInfo = null; session.dragged = true; afterChange(); };
-function qmulT(a: THREE.Quaternion, b: Q): Q {
-  const q = new THREE.Quaternion(b[0], b[1], b[2], b[3]).premultiply(a);
-  return [q.x, q.y, q.z, q.w];
-}
-
 /* ---------- Seitenleisten ---------- */
-function render(): void { renderTree(); renderPanel(); renderBanner(); renderPickbar(); renderStatus(); updatePivot(); syncRecall(); }
+function render(): void { renderTree(); renderPanel(); renderBanner(); renderPickbar(); renderStatus(); updatePivot(); syncRecall(); syncButtons(); rotate.sync(); bom.refresh(); }
+function selectPart(id: string | null): void { selPart = id; selCon = null; picks = []; updateMarks(); render(); }
 /** Menüband „Zurückholen“: nur mit ausgewähltem Teil */
 const recallBtn = document.getElementById("asm-recall") as HTMLButtonElement | null;
 recallBtn?.addEventListener("click", () => { if (selPart) recallPart(selPart); });
@@ -415,6 +523,12 @@ function syncRecall(): void {
   const on = !!(selPart && partById(selPart));
   recallBtn.disabled = !on;
   recallBtn.title = on ? "Zurückholen: das ausgewählte Teil zum Nullpunkt holen und gerade ausrichten" : "Zurückholen: erst ein Teil antippen, dann holt dieser Knopf es zum Nullpunkt";
+}
+/** Knöpfe im Register „Montage“, die ein gewähltes Teil brauchen */
+function syncButtons(): void {
+  const one = !!(selPart && partById(selPart)), some = one || marked.size > 0;
+  for (const [id, on] of [["asm-replace", one], ["asm-instance", one], ["asm-motion", one], ["asm-group", some], ["asm-isolate", some || !!isolated]] as const) ($(id) as HTMLButtonElement).disabled = !on;
+  $("asm-isolate").setAttribute("aria-pressed", String(!!isolated));
 }
 /** Drehpunkt: gewähltes Bauteil, sonst Mitte der Baugruppe (beim Verschieben/Drehen eines Teils nicht nachführen) */
 function updatePivot(): void {
@@ -427,8 +541,11 @@ function updatePivot(): void {
 
 function dofText(p: AsmPart): { text: string; cls: string } {
   if (p.fixed) return { text: "fixiert", cls: "fixed" };
-  const hasC = doc.constraints.some((c) => !c.suppressed && !failed.has(c.id) && (c.a.part === p.id || c.b.part === p.id));
-  if (!hasC) return { text: "frei", cls: "free" };
+  if (isLocked(doc, p)) return { text: "fest", cls: "fixed" };
+  const unit = unitOf(p.id);
+  if (unit.some((u) => u.fixed)) return { text: "fest", cls: "fixed" };
+  const cons = activeCons();
+  if (!cons.some((c) => unit.some((u) => u.id === c.a.part || u.id === c.b.part))) return { text: "frei", cls: "free" };
   const d = dof.get(p.id);
   if (!d) return { text: "", cls: "" };
   if (d.dof === 0) return { text: "bestimmt", cls: "ok" };
@@ -438,6 +555,7 @@ function dofText(p: AsmPart): { text: string; cls: string } {
 function dofLong(p: AsmPart): string {
   if (p.fixed) return "Fixiert: bleibt immer an seinem Platz. Alle anderen Teile richten sich danach.";
   const t = dofText(p);
+  if (t.cls === "fixed") return isLocked(doc, p) ? "Gesperrt: bleibt stehen und ist vor Änderungen geschützt, bis du es entsperrst." : "Hängt starr an einem festen Teil derselben Unterbaugruppe.";
   if (t.cls === "free") return "Noch ohne Abhängigkeit: lässt sich frei verschieben und drehen (6 Freiheitsgrade).";
   const d = dof.get(p.id)!;
   if (d.dof === 0) return "Voll bestimmt: Die Abhängigkeiten legen die Lage eindeutig fest.";
@@ -450,34 +568,13 @@ function dofLong(p: AsmPart): string {
 
 function renderTree(): void {
   const t = $("asm-tree");
+  if (tree.editing) return;
   const scroll = t.scrollTop;
   t.replaceChildren();
   // im Raum: Teilnehmer oben (am Handy über das Personen-Symbol), sonst „Meine Räume“
   if (live?.people.childElementCount && !(live.session && document.documentElement.classList.contains("m"))) t.append(live.people);
-  const head = h("div", { class: "asm-tree-head" }, h("span", { "data-icon": "assembly", "data-icon-size": "16" }), h("strong", { text: doc.title }));
-  t.append(head);
+  tree.render(t);
   const sec = (title: string, n: number, id: string) => { const s = h("section", { class: "asm-tree-sec", id }); s.append(h("h3", { text: `${title} (${n})` })); t.append(s); return s; };
-  const own = doc.parts.filter((p) => !p.std), std = doc.parts.filter((p) => p.std);
-  const partRow = (p: AsmPart) => {
-    const dt = dofText(p);
-    const li = h("li", { class: `asm-part${selPart === p.id ? " sel" : ""}${p.hidden ? " hid" : ""}`, "data-part": p.id, title: dofLong(p) });
-    const sw = h("span", { class: "asm-swatch" }); sw.style.background = p.color;
-    const eye = h("button", { type: "button", class: "asm-eye", title: p.hidden ? "Einblenden" : "Ausblenden", "aria-label": p.hidden ? "Einblenden" : "Ausblenden" });
-    eye.append(icon("eye", 14));
-    eye.addEventListener("click", (e) => { e.stopPropagation(); change(() => { p.hidden = !p.hidden; }); });
-    const badge = h("span", { class: `asm-dof ${dt.cls}`, text: dt.text });
-    if (p.fixed) badge.prepend(icon("pin", 12));
-    const rc = h("button", { type: "button", class: "asm-eye asm-recall-row", title: "Zurückholen: zum Nullpunkt holen und gerade ausrichten", "aria-label": `${p.name} zurückholen` });
-    rc.append(icon("recall", 14));
-    rc.addEventListener("click", (e) => { e.stopPropagation(); recallPart(p.id); });
-    li.append(sw, h("span", { class: "asm-pname", text: p.name }), badge, rc, eye);
-    li.addEventListener("click", () => { selPart = p.id; selCon = null; picks = []; updateMarks(); render(); });
-    return li;
-  };
-  const s1 = sec("Teile", own.length, "asm-tree-parts");
-  const ul1 = h("ul"); own.forEach((p) => ul1.append(partRow(p))); s1.append(ul1);
-  if (!own.length) s1.append(h("p", { class: "help", text: "Noch keine Teile. „Teile laden“ oder „Beispiel“." }));
-  if (std.length) { const s2 = sec("Normteile", std.length, "asm-tree-std"); const ul2 = h("ul"); std.forEach((p) => ul2.append(partRow(p))); s2.append(ul2); }
   const s3 = sec("Abhängigkeiten", doc.constraints.length, "asm-tree-cons");
   const ul3 = h("ul");
   for (const c of doc.constraints) {
@@ -518,11 +615,32 @@ function guide(): HTMLElement {
     const b = h("button", { type: "button", id: "asm-g-demo", text: "Beispiel ausprobieren" }); b.addEventListener("click", () => void loadDemo());
     extra.push(a, b);
   }
-  if (step === "screws") { const a = h("button", { type: "button", class: "primary", id: "asm-g-auto", text: "Schrauben automatisch setzen" }); a.addEventListener("click", () => openAuto()); extra.push(a); }
+  if (step === "screws") { const a = h("button", { type: "button", class: "primary", id: "asm-g-auto", text: "Schrauben automatisch setzen" }); a.addEventListener("click", () => auto.open()); extra.push(a); }
   const el = guidePanel({ id: "asm-guide", steps: liveOn() ? STEPS_ASM : STEPS_ASM.filter((x) => x.id !== "live"), current: step, open: guideOpen, extra, onToggle: () => { guideOpen = !guideOpen; renderPanel(); } });
   guideCache = { key, el };
   return el;
 }
+
+/* ---------- „So geht's“ zu den Knöpfen oben ---------- */
+let cmdHelp: string | null = null;
+function cmdHelpSection(): HTMLElement | null {
+  const ch = cmdHelp ? CMD_HELP_ASM[cmdHelp] : null;
+  if (!ch) return null;
+  const x = h("button", { type: "button", class: "w3-cmdhelp-x", id: "asm-cmdhelp-close", text: "×", title: "Hinweis ausblenden", "aria-label": "Hinweis ausblenden" });
+  x.addEventListener("click", () => { cmdHelp = null; renderPanel(); });
+  const fig = h("div", { class: "pl-help-figure" });
+  fig.innerHTML = ch.svg();
+  return h("section", { class: "panel-section w3-cmdhelp", id: "asm-cmdhelp", "data-cmd": ch.id },
+    h("div", { class: "w3-cmdhelp-head" }, h("h2", { text: `So geht’s: ${ch.title}` }), x), fig,
+    h("p", { class: "pl-guide-text", text: ch.text }),
+    h("p", { class: "pl-guide-why" }, h("strong", { text: "Warum? " }), ch.why),
+    h("p", { class: "pl-guide-imp" }, h("strong", { text: "Wichtig: " }), ch.important));
+}
+for (const b of document.querySelectorAll<HTMLButtonElement>(".bkb-bar button.rb")) b.addEventListener("click", () => {
+  const id = b.dataset.mate ?? b.dataset.drag ?? b.id;
+  if (!CMD_HELP_ASM[id]) return;
+  cmdHelp = id; renderPanel(); $("asm-panel").scrollTop = 0;
+}, true);
 
 let lastProblemKey = "";
 let lastConShown = "";
@@ -549,6 +667,8 @@ function renderPanel(): void {
     s.append(h("p", { class: "help", text: "Rot markiert: die Elemente der Abhängigkeit, die nicht passt. Orange im Baum: die beteiligten Abhängigkeiten. Alle anderen bleiben erfüllt." }));
     panel.append(s);
   }
+  const ch = cmdHelpSection();
+  if (ch) panel.append(ch);
   panel.append(guide());
   if (measureOn) panel.append(measureSection());
   else if (picks.length) panel.append(pickSection());
@@ -692,13 +812,14 @@ function flipPart(c: Constraint): void {
   change(() => {
     const rel = sub(p.pose.p, piv);
     const v = new THREE.Vector3(...rel).applyQuaternion(q);
-    p.pose = { p: [piv[0] + v.x, piv[1] + v.y, piv[2] + v.z], q: qmulT(q, p.pose.q) };
+    moveTo(p.id, { p: [piv[0] + v.x, piv[1] + v.y, piv[2] + v.z], q: qmul([q.x, q.y, q.z, q.w], p.pose.q) });
   });
   toast(`„${p.name}“ umgedreht.`);
 }
 function partSection(p: AsmPart): HTMLElement {
   const s = h("section", { class: "panel-section", id: "asm-part-props" }, h("h2", { text: p.std ? "Normteil" : "Teil" }));
   const name = h("input", { type: "text", id: "asm-part-name", value: p.name, maxlength: "120" }) as HTMLInputElement;
+  name.disabled = isLocked(doc, p);
   name.addEventListener("change", () => { const v = name.value.trim(); if (v) change(() => { p.name = v; }); });
   s.append(h("label", { class: "field" }, h("span", { text: "Name" }), name));
   const colors = h("div", { class: "asm-colors", id: "asm-colors" });
@@ -718,11 +839,16 @@ function partSection(p: AsmPart): HTMLElement {
   const g = geoms.get(p.geom);
   const info = h("dl", { class: "asm-info" });
   const add = (k: string, v: string) => info.append(h("dt", { text: k }), h("dd", { text: v }));
-  if (p.std) { add("Norm", stdNorm(p.std)); add("Benennung", KIND_INFO[p.std.kind].name); add("Darstellung", "vereinfacht, ohne Gewinde"); }
+  if (p.std) { add("Norm", stdNorm(p.std)); add("Benennung", KIND_INFO[p.std.kind].name); if (stdExec(p.std)) add("Ausführung", stdExec(p.std)); add("Darstellung", "vereinfacht, ohne Gewinde"); }
   else if (p.file) add("Datei", p.file);
   if (g) {
     add("Abmessungen", `${fmt(g.bbox[1][0] - g.bbox[0][0])} × ${fmt(g.bbox[1][1] - g.bbox[0][1])} × ${fmt(g.bbox[1][2] - g.bbox[0][2])} mm`);
-    add("Volumen", `${fmt(g.volume / 1000, 2)} cm³`);
+    const m = massOf(doc, p, (k) => geoms.get(k)), c = tp(p.pose, centroid(g)), n = doc.parts.filter((x) => x.geom === p.geom).length;
+    add("Volumen", `${fmt(g.volume / 1000, 2)} cm³ (berechnet)`);
+    add("Werkstoff", m.material || "nicht angegeben");
+    add("Masse", m.mass === null ? "– (Dichte fehlt)" : `${kg(m.mass)} (${m.src})`);
+    add("Schwerpunkt", `X ${fmt(c[0], 1)} · Y ${fmt(c[1], 1)} · Z ${fmt(c[2], 1)} mm (berechnet)`);
+    if (n > 1) add("Instanzen", `${n}× in der Baugruppe`);
     const holes = g.faces.filter((f) => f.kind === "cyl" && f.internal);
     if (holes.length && !p.std) {
       const byD = new Map<string, number>();
@@ -733,12 +859,14 @@ function partSection(p: AsmPart): HTMLElement {
   s.append(info);
   const hide = h("button", { type: "button", id: "asm-part-hide", text: p.hidden ? "Einblenden" : "Ausblenden" });
   hide.addEventListener("click", () => change(() => { p.hidden = !p.hidden; }));
+  const info2 = h("button", { type: "button", id: "asm-part-info", text: "Stücklisten-Angaben …" });
+  info2.addEventListener("click", () => bom.openInfo(p.id));
   const del = h("button", { type: "button", class: "danger", id: "asm-part-del", text: "Aus Baugruppe entfernen" });
   del.addEventListener("click", () => deletePart(p.id));
   const rc = h("button", { type: "button", id: "asm-part-recall", class: "primary", text: "Zurückholen (zum Nullpunkt)" });
   rc.addEventListener("click", () => recallPart(p.id));
   s.append(h("div", { class: "asm-btns" }, rc), h("p", { class: "help", text: "Weit weggeflogen? „Zurückholen“ setzt das Teil an den Nullpunkt und richtet es gerade aus. Auch links in der Teileliste über das Fadenkreuz-Symbol." }));
-  s.append(h("div", { class: "asm-btns" }, hide, del));
+  s.append(h("div", { class: "asm-btns" }, info2, hide, del));
   s.append(h("p", { class: "help", text: "Form und Maße des Teils lassen sich hier nicht ändern – dafür das Teil im 3D-CAD bearbeiten und neu laden." }));
   return s;
 }
@@ -748,11 +876,14 @@ function overviewSection(): HTMLElement {
   title.addEventListener("change", () => { const v = title.value.trim(); if (v) change(() => { doc.title = v; }); });
   s.append(h("label", { class: "field" }, h("span", { text: "Name der Baugruppe" }), title));
   const open = doc.parts.filter((p) => dofText(p).cls === "part" || dofText(p).cls === "free").length;
+  const mass = totalMass(doc, (k) => geoms.get(k));
   s.append(h("dl", { class: "asm-info" },
     h("dt", { text: "Teile" }), h("dd", { text: String(doc.parts.filter((p) => !p.std).length) }),
     h("dt", { text: "Normteile" }), h("dd", { text: String(doc.parts.filter((p) => p.std).length) }),
     h("dt", { text: "Abhängigkeiten" }), h("dd", { text: String(doc.constraints.length) }),
-    h("dt", { text: "noch beweglich" }), h("dd", { text: open ? `${open} Teil${open === 1 ? "" : "e"}` : "keins" })));
+    h("dt", { text: "noch beweglich" }), h("dd", { text: open ? `${open} Teil${open === 1 ? "" : "e"}` : "keins" }),
+    ...(mass.mass ? [h("dt", { text: "Masse" }), h("dd", { id: "asm-mass", text: `${kg(mass.mass)} (${mass.src}${mass.missing ? `, ${mass.missing} ohne Gewicht` : ""})` })] : []),
+    ...(mass.center ? [h("dt", { text: "Schwerpunkt" }), h("dd", { text: `X ${fmt(mass.center[0], 1)} · Y ${fmt(mass.center[1], 1)} · Z ${fmt(mass.center[2], 1)} mm` })] : [])));
   s.append(h("p", { class: "help", text: "Ein Teil antippen zeigt Farbe, Fixierung und Freiheitsgrade. Zwei Elemente an verschiedenen Teilen antippen vergibt eine Abhängigkeit." }));
   return s;
 }
@@ -812,31 +943,46 @@ let libKind: StdKind = "ISO4762";
 function openLib(): void {
   const kinds = $("asm-lib-kinds"); kinds.replaceChildren();
   for (const k of Object.keys(KIND_INFO) as StdKind[]) {
-    const b = h("button", { type: "button", class: `asm-lib-kind${k === libKind ? " on" : ""}`, "data-kind": k }, icon(KIND_INFO[k].screw ? "screw" : "disc", 20), h("span", {}, h("b", { text: KIND_INFO[k].short }), h("small", { text: `ISO ${k.slice(3)}` })));
+    const b = h("button", { type: "button", class: "asm-lib-kind", "data-kind": k }, icon(KIND_INFO[k].screw ? "screw" : "disc", 20), h("span", {}, h("b", { text: KIND_INFO[k].short }), h("small", { text: KIND_INFO[k].norm })));
     b.addEventListener("click", () => { libKind = k; openLibRefresh(); });
     kinds.append(b);
   }
-  const size = $("asm-lib-size") as HTMLSelectElement;
-  size.replaceChildren(...SIZES.map((s) => h("option", { value: s, text: s })));
-  size.value = "M8";
-  const L = $("asm-lib-len") as HTMLSelectElement;
-  L.replaceChildren(...LENGTHS.map((l) => h("option", { value: String(l), text: String(l) })));
-  L.value = "30";
-  size.onchange = openLibRefresh; L.onchange = openLibRefresh;
+  for (const id of ["asm-lib-size", "asm-lib-len", "asm-lib-grade", "asm-lib-finish"]) $(id).onchange = openLibRefresh;
   openLibRefresh();
   ($("asm-lib-dialog") as HTMLDialogElement).showModal();
 }
+/** Auswahl neu füllen und den bisherigen Wert behalten, wenn es ihn dort noch gibt */
+function refill(id: string, list: string[], fallback: string): string {
+  const s = $(id) as HTMLSelectElement, old = s.value;
+  s.replaceChildren(...list.map((x) => new Option(x, x)));
+  s.value = list.includes(old) ? old : list.includes(fallback) ? fallback : list[0];
+  return s.value;
+}
+function libSpec(): StdSpec {
+  const v = (id: string) => ($(id) as HTMLSelectElement).value, screw = KIND_INFO[libKind].screw, grade = v("asm-lib-grade");
+  return { kind: libKind, size: v("asm-lib-size") as Size, length: screw ? Number(v("asm-lib-len")) : undefined, grade, finish: isStainless(grade) ? undefined : v("asm-lib-finish") };
+}
 function openLibRefresh(): void {
-  for (const b of document.querySelectorAll<HTMLElement>(".asm-lib-kind")) b.classList.toggle("on", b.dataset.kind === libKind);
-  const s = ($("asm-lib-size") as HTMLSelectElement).value as Size, D = DATA[s];
-  $("asm-lib-len-wrap").hidden = !KIND_INFO[libKind].screw;
+  for (const b of document.querySelectorAll<HTMLElement>(".asm-lib-kind")) { b.classList.toggle("on", b.dataset.kind === libKind); b.setAttribute("aria-pressed", String(b.dataset.kind === libKind)); }
+  const info = KIND_INFO[libKind], s = refill("asm-lib-size", sizesOf(libKind), "M8") as Size, D = DATA[s];
+  $("asm-lib-len-wrap").hidden = !info.screw;
+  if (info.screw) refill("asm-lib-len", lengthsOf(libKind, s).map(String), "30");
+  const grade = refill("asm-lib-grade", GRADES[info.type], matchGrade("8.8", info.type));
+  refill("asm-lib-finish", FINISHES, "verzinkt");
+  $("asm-lib-finish-wrap").hidden = isStainless(grade);
+  const th = `Gewinde ${s} × ${fmt(D.pitch, 2)}`, hex = `Sechskant SW ${fmt(D.s4017)}, Kopfhöhe ${fmt(D.k4017)} mm, ${th}`;
   const dims: Record<StdKind, string> = {
-    ISO4762: `Kopf Ø ${fmt(D.dk)} × ${fmt(D.k)} mm, Innensechskant SW ${fmt(D.sw)}, Gewinde ${s} × ${fmt(D.pitch, 2)}`,
-    ISO4017: `Sechskant SW ${fmt(D.s4017)}, Kopfhöhe ${fmt(D.k4017)} mm, Gewinde ${s} × ${fmt(D.pitch, 2)}`,
-    ISO4032: `Schlüsselweite ${fmt(D.sNut)}, Höhe ${fmt(D.m)} mm`,
-    ISO7089: `innen Ø ${fmt(D.d1)}, außen Ø ${fmt(D.d2)}, Dicke ${fmt(D.h)} mm`,
+    ISO4762: `Kopf Ø ${fmt(D.dk)} × ${fmt(D.k)} mm, Innensechskant SW ${fmt(D.sw)}, ${th}`,
+    ISO4017: hex, ISO4014: hex,
+    ISO7380: D.btn ? `Kopf Ø ${fmt(D.btn[0])} × ${fmt(D.btn[1])} mm, Innensechskant SW ${fmt(D.btn[2])}, ${th}` : "",
+    ISO10642: `Senkkopf 90°, theoretisch Ø ${fmt(D.csk[0])} × ${fmt(D.csk[1])} mm, Innensechskant SW ${fmt(D.csk[2])}, ${th}`,
+    ISO4032: `Schlüsselweite ${fmt(D.sNut)}, Höhe ${fmt(nutHeight(libKind, s))} mm`,
+    ISO4035: `Schlüsselweite ${fmt(D.sNut)}, Höhe ${fmt(nutHeight(libKind, s))} mm`,
+    DIN985: `Schlüsselweite ${fmt(D.lock[0])}, Höhe ${fmt(nutHeight(libKind, s))} mm`,
+    ISO7089: `innen Ø ${fmt(D.d1)}, außen Ø ${fmt(D.d2)}, Dicke ${fmt(washerHeight(libKind, s))} mm`,
+    ISO7093: `innen Ø ${fmt(D.d1)}, außen Ø ${fmt(D.big[0])}, Dicke ${fmt(washerHeight(libKind, s))} mm`,
   };
-  $("asm-lib-dims").textContent = `${KIND_INFO[libKind].name}: ${dims[libKind]}. ${KIND_INFO[libKind].text} Passendes Durchgangsloch (ISO 273): fein Ø ${fmt(D.hole[0])} · mittel Ø ${fmt(D.hole[1])} · grob Ø ${fmt(D.hole[2])}.`;
+  $("asm-lib-dims").textContent = `${info.name}: ${dims[libKind]}. ${info.text} Passendes Durchgangsloch (ISO 273): fein Ø ${fmt(D.hole[0])} · mittel Ø ${fmt(D.hole[1])} · grob Ø ${fmt(D.hole[2])}.`;
 }
 async function insertStd(spec: StdSpec): Promise<void> {
   await busy("Normteil wird erzeugt …", async () => {
@@ -851,46 +997,12 @@ async function insertStd(spec: StdSpec): Promise<void> {
 }
 
 /* ---------- Schrauben automatisch ---------- */
-let autoJoints: Joint[] = [];
-function openAuto(): void {
-  if (doc.parts.filter((p) => !p.std).length < 2) { toast("Dafür braucht es mindestens zwei Teile mit Bohrungen.", true); return; }
-  refreshAuto();
-  ($("asm-auto-dialog") as HTMLDialogElement).showModal();
-}
-function refreshAuto(): void {
-  const kind = ($("asm-auto-kind") as HTMLSelectElement).value as StdKind, washers = ($("asm-auto-washers") as HTMLInputElement).checked;
-  autoJoints = findJoints(ctx(), kind, washers);
-  const body = $("asm-auto-body"); body.replaceChildren();
-  if (!autoJoints.length) {
-    const holes = worldHoles(ctx()).length;
-    body.append(h("p", { class: "asm-nogo", text: holes ? `Es gibt ${holes} Bohrungen, aber keine fluchtet mit einer Bohrung in einem anderen Teil. Richte die Teile zuerst mit Abhängigkeiten aus (z. B. Mittellinie).` : "In den Teilen wurden keine Bohrungen gefunden." }));
-    ($("asm-auto-ok") as HTMLButtonElement).disabled = true;
-    return;
-  }
-  const ul = h("ul", { class: "asm-auto-list" });
-  autoJoints.forEach((j, i) => {
-    const cb = h("input", { type: "checkbox", "data-joint": String(i) }) as HTMLInputElement;
-    cb.checked = !j.problem && !j.already; cb.disabled = !!j.problem;
-    const names = [...new Set(j.layers.map((l) => partById(l.part)?.name ?? "?"))].join(" + ");
-    const what = j.size && j.length ? `${KIND_INFO[kind].short} ${j.size} × ${j.length}${washers ? `, ${j.tapped ? 1 : 2} Scheibe${j.tapped ? "" : "n"}` : ""}${j.tapped ? ", ins Gewinde" : ", Mutter"}` : "nicht automatisch";
-    const li = h("li", { class: j.problem ? "bad" : j.already ? "done" : "" },
-      h("label", {}, cb, h("b", { text: `Stelle ${i + 1}: ${what}` })),
-      h("small", { text: `durch ${names}${j.size ? ` · Klemmlänge ${fmt(j.grip, 2)} mm` : ""}` }),
-      ...(j.rule ? [h("small", { class: "asm-rule", text: `Länge: ${j.rule}` })] : []),
-      ...(j.problem ? [h("small", { class: "asm-why", text: j.problem })] : []),
-      ...(j.already ? [h("small", { class: "asm-why", text: "Hier sitzt schon eine Schraube." })] : []));
-    ul.append(li);
-  });
-  body.append(ul, h("p", { class: "help", text: "Faustregeln: Mutter – mindestens 2 Gewindegänge Überstand. Gewindeloch – Einschraubtiefe mindestens 1 × d (Stahl). Gewählt wird die nächste übliche Handelslänge. Bitte für deinen Werkstoff prüfen." }));
-  ($("asm-auto-ok") as HTMLButtonElement).disabled = false;
-}
-async function insertScrews(sel: Joint[], kind: StdKind, washers: boolean): Promise<void> {
-  if (!sel.length) return;
+async function insertScrews({ joints: sel, kind, washers, opts }: AutoChoice): Promise<void> {
   await busy("Schrauben werden eingesetzt …", async () => {
     const before = snap();
     let n = { screw: 0, washer: 0, nut: 0 };
     for (const j of sel) {
-      const pl = placements(j, kind, washers);
+      const pl = placements(j, kind, washers, opts);
       const group = uid("g");
       const made: Record<string, AsmPart> = {};
       for (const p of pl) {
@@ -917,7 +1029,7 @@ async function insertScrews(sel: Joint[], kind: StdKind, washers: boolean): Prom
 
 /* ---------- Kollision ---------- */
 async function checkCollisions(): Promise<void> {
-  const vis = doc.parts.filter((p) => !p.hidden);
+  const vis = doc.parts.filter(visible);
   if (vis.length < 2) { toast("Dafür braucht es mindestens zwei sichtbare Teile.", true); return; }
   await busy("Kollisionen werden geprüft …", async () => {
     for (const p of vis) await ensureGeom(p);
@@ -931,130 +1043,43 @@ async function checkCollisions(): Promise<void> {
 /** Schraube im Kernloch: Überschneidung erwartet (Gewinde vereinfacht) */
 function threadExpected(a: string, b: string): boolean {
   const pa = partById(a), pb = partById(b);
-  const [scr, other] = pa?.std && (pa.std.kind === "ISO4762" || pa.std.kind === "ISO4017") ? [pa, pb] : pb?.std && (pb.std.kind === "ISO4762" || pb.std.kind === "ISO4017") ? [pb, pa] : [null, null];
+  const isScrew = (p?: AsmPart) => !!p?.std && KIND_INFO[p.std.kind].screw;
+  const [scr, other] = isScrew(pa) ? [pa, pb] : isScrew(pb) ? [pb, pa] : [null, null];
   if (!scr || !other || other.std) return false;
   const axis = tdir(scr.pose, [0, 0, 1]);
-  return worldHoles(ctx()).some((h0) => h0.part === other.id && classifyHole(2 * h0.r)?.type === "core" && len(cross(axis, h0.d)) < 1e-3 && len(cross(sub(h0.p, scr.pose.p), axis)) < 0.1);
+  return worldHoles(ctx()).some((h0) => h0.part === other.id && classifyHoleAll(2 * h0.r).some((c) => c.type === "core") && len(cross(axis, h0.d)) < 1e-3 && len(cross(sub(h0.p, scr.pose.p), axis)) < 0.1);
 }
 
 /* ---------- Stückliste und Export ---------- */
-function bomRows(): { pos: number; qty: number; name: string; norm: string; color: string }[] {
-  const map = new Map<string, { qty: number; name: string; norm: string; color: string }>();
-  for (const p of doc.parts) {
-    const key = p.std ? stdKey(p.std) : `${p.file ?? ""}|${p.geom}|${p.name}`;
-    const e = map.get(key);
-    if (e) e.qty++;
-    else map.set(key, { qty: 1, name: p.std ? KIND_INFO[p.std.kind].name : p.name, norm: p.std ? stdNorm(p.std) : (p.file ?? ""), color: p.color });
-  }
-  return [...map.values()].sort((a, b) => Number(a.norm.startsWith("ISO")) - Number(b.norm.startsWith("ISO"))).map((r, i) => ({ pos: i + 1, ...r }));
-}
-function bomCsv(): string {
-  const q = (s: string) => (/[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
-  return "﻿" + ["Pos;Menge;Benennung;Norm / Datei;Farbe", ...bomRows().map((r) => [r.pos, r.qty, q(r.name), q(r.norm), r.color].join(";"))].join("\r\n");
-}
-function openBom(): void {
-  const rows = bomRows();
-  const t = h("table", { class: "asm-bom" }, h("thead", {}, h("tr", {}, ...["Pos", "Menge", "Benennung", "Norm / Datei", ""].map((x) => h("th", { text: x })))));
-  const tb = h("tbody");
-  for (const r of rows) { const sw = h("span", { class: "asm-swatch" }); sw.style.background = r.color; tb.append(h("tr", {}, h("td", { text: String(r.pos) }), h("td", { text: String(r.qty) }), h("td", { text: r.name }), h("td", { text: r.norm }), h("td", {}, sw))); }
-  t.append(tb);
-  $("asm-bom-body").replaceChildren(rows.length ? t : h("p", { class: "help", text: "Noch keine Teile." }));
-  ($("asm-bom-dialog") as HTMLDialogElement).showModal();
-}
 function download(name: string, data: Blob): void {
   const a = h("a", { download: name, href: URL.createObjectURL(data) });
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
-/** Baugruppen-Zeichnung als PDF (A3 quer): vier Ansichten, Positionsnummern, Stückliste, Schriftfeld.
- *  Ansichten sind Bilder in Parallelprojektion, ohne Maße und nicht maßstäblich. */
-async function assemblyPdf(): Promise<Blob> {
-  const { jsPDF } = await import("jspdf");
-  const pdf = new jsPDF({ orientation: "landscape", unit: "mm", format: "a3" });
-  const W = 420, H = 297, m = 10;
-  const rows = bomRows();
-  const keyOf = (p: AsmPart) => (p.std ? stdKey(p.std) : `${p.file ?? ""}|${p.geom}|${p.name}`);
-  const posOf = new Map<string, number>();
-  for (const p of doc.parts) { const r = rows.find((x) => x.name === (p.std ? KIND_INFO[p.std.kind].name : p.name) && x.norm === (p.std ? stdNorm(p.std) : (p.file ?? ""))); if (r && !posOf.has(keyOf(p))) posOf.set(keyOf(p), r.pos); }
-  pdf.setDrawColor(40); pdf.setLineWidth(0.5); pdf.rect(m, m, W - 2 * m, H - 2 * m);
-  // Ansichten 2 × 2 links
-  const vx = m + 4, vy = m + 4, vw = 272, vh = H - 2 * m - 8, cw = vw / 2, ch = vh / 2;
-  const views: { label: string; dir: V3; up: V3; balloons: boolean }[] = [
-    { label: "Isometrie", dir: [-1, -1.2, 0.9], up: [0, 0, 1], balloons: true },
-    { label: "Vorderansicht", dir: [0, -1, 0], up: [0, 0, 1], balloons: false },
-    { label: "Draufsicht", dir: [0, 0, 1], up: [0, 1, 0], balloons: false },
-    { label: "Rechtsansicht", dir: [1, 0, 0], up: [0, 0, 1], balloons: false },
-  ];
-  const px = 4; // Bildpunkte je mm
-  views.forEach((v, i) => {
-    const x = vx + (i % 2) * cw, y = vy + Math.floor(i / 2) * ch;
-    const iw = cw - 6, ih = ch - 12;
-    const snap = viewer.snapshot(v.dir, v.up, Math.round(iw * px), Math.round(ih * px));
-    pdf.addImage(snap.url, "PNG", x + 3, y + 8, iw, ih);
-    pdf.setFont("helvetica", "bold"); pdf.setFontSize(10); pdf.setTextColor(30); pdf.text(v.label, x + 3, y + 5);
-    pdf.setDrawColor(200); pdf.setLineWidth(0.2); pdf.rect(x + 1, y + 1, cw - 2, ch - 2);
-    if (!v.balloons) return;
-    // Positionsnummern: links und rechts in Spalten, nach Höhe sortiert, ohne Überlappung
-    const done = new Set<number>();
-    const ccx = x + 3 + iw / 2;
-    const marks: { pos: number; tx: number; ty: number }[] = [];
-    for (const p of doc.parts) {
-      if (p.hidden) continue;
-      const pos = posOf.get(keyOf(p)); if (!pos || done.has(pos)) continue;
-      const c = viewer.centerOf(p.id); if (!c) continue;
-      done.add(pos);
-      const s = snap.project(c);
-      marks.push({ pos, tx: x + 3 + s.x / px, ty: y + 8 + s.y / px });
-    }
-    pdf.setFont("helvetica", "bold"); pdf.setFontSize(8);
-    for (const left of [true, false]) {
-      const col = marks.filter((k) => (k.tx < ccx) === left).sort((p1, p2) => p1.ty - p2.ty);
-      const top = y + 14, bottom = y + ch - 6, gap = 8.5;
-      const ys = col.map((k) => Math.min(bottom, Math.max(top, k.ty)));
-      for (let k = 1; k < ys.length; k++) ys[k] = Math.max(ys[k], ys[k - 1] + gap);
-      const over = ys.length ? ys[ys.length - 1] - bottom : 0;
-      if (over > 0) for (let k = ys.length - 1; k >= 0; k--) ys[k] = Math.min(ys[k] - over, k < ys.length - 1 ? ys[k + 1] - gap : Infinity);
-      const bx = left ? x + 7 : x + cw - 7;
-      col.forEach((k, j) => {
-        const by = ys[j];
-        pdf.setDrawColor(30); pdf.setLineWidth(0.25); pdf.line(bx + (left ? 3.4 : -3.4), by, k.tx, k.ty); pdf.setFillColor(30, 30, 30); pdf.circle(k.tx, k.ty, 0.6, "F");
-        pdf.setFillColor(255, 255, 255); pdf.circle(bx, by, 3.4, "FD");
-        pdf.text(String(k.pos), bx, by + 1.1, { align: "center" });
-      });
-    }
+/** Explosion mit allen gespeicherten Schritten (für die Montageanleitung) */
+function explosion(t: number): { off: Map<string, V3>; paths: V3[][] } {
+  const st = sortedSteps(doc), paths: V3[][] = [];
+  for (const [id, l] of stepPaths(st, t)) { const c = viewer.homeCenter(id), p = partById(id); if (c && p && visible(p)) paths.push(l.map((x) => vadd(c, x))); }
+  return { off: stepOffsets(st, t), paths };
+}
+async function exportMount(): Promise<void> {
+  const vis = doc.parts.filter(visible);
+  if (!vis.length) { toast("Keine sichtbaren Teile.", true); return; }
+  if (!doc.steps.length) { toast("Die Anleitung entsteht aus den Explosionsschritten. Lege sie zuerst an oder lass sie vorschlagen."); ex.open(); return; }
+  ex.halt();
+  await busy("Montageanleitung wird erstellt …", async () => {
+    try { download(`${fileName(doc.title)}-montageanleitung.pdf`, await mountPdf(doc, viewer, vis, bom.total(), bom.posOf(), bom.sum(), explosion)); }
+    finally { syncViewer(); }
   });
-  // Stückliste rechts
-  const tx = vx + vw + 4, tw = W - m - 4 - tx; let ty = m + 4;
-  pdf.setFont("helvetica", "bold"); pdf.setFontSize(11); pdf.setTextColor(30); pdf.text("Stückliste", tx, ty + 4); ty += 8;
-  const cols = [10, 12, 58, tw - 80];
-  const head = ["Pos", "Menge", "Benennung", "Norm / Datei"];
-  const rowH = 6;
-  const drawRow = (cells: string[], bold: boolean) => {
-    pdf.setFont("helvetica", bold ? "bold" : "normal"); pdf.setFontSize(7.5);
-    let cx = tx; cells.forEach((t, k) => { pdf.setDrawColor(150); pdf.setLineWidth(0.2); pdf.rect(cx, ty, cols[k], rowH); const fit = pdf.splitTextToSize(t, cols[k] - 2)[0] ?? ""; pdf.text(fit, cx + 1, ty + 4); cx += cols[k]; });
-    ty += rowH;
-  };
-  drawRow(head, true);
-  const maxRows = Math.floor((H - m - 48 - ty) / rowH);
-  rows.slice(0, maxRows).forEach((r) => drawRow([String(r.pos), String(r.qty), r.name, r.norm], false));
-  if (rows.length > maxRows) { pdf.setFont("helvetica", "italic"); pdf.setFontSize(7); pdf.text(`… ${rows.length - maxRows} weitere Positionen – vollständig in der CSV-Stückliste`, tx, ty + 4); }
-  // Schriftfeld
-  const sy = H - m - 40, sw = tw;
-  pdf.setDrawColor(40); pdf.setLineWidth(0.4); pdf.rect(tx, sy, sw, 36);
-  pdf.setFont("helvetica", "bold"); pdf.setFontSize(12); pdf.text(doc.title || "Baugruppe", tx + 3, sy + 8);
-  pdf.setFont("helvetica", "normal"); pdf.setFontSize(8);
-  const nParts = doc.parts.filter((p) => !p.hidden).length;
-  pdf.text(`Baugruppe · ${nParts} Teile · ${rows.length} Positionen`, tx + 3, sy + 14);
-  pdf.text(`Stand ${new Date().toLocaleDateString("de-DE")}`, tx + 3, sy + 19);
-  pdf.text("Ansichten ohne Maße, nicht maßstäblich", tx + 3, sy + 24);
-  pdf.setTextColor(110); pdf.text("Erstellt mit bkbCAD X", tx + 3, sy + 32);
-  return pdf.output("blob");
+  session.exported = true; render(); toast("Montageanleitung gespeichert.");
 }
 async function exportAs(kind: string): Promise<void> {
   const base = fileName(doc.title);
   if (kind === "json") { download(`${base}.baugruppe.json`, new Blob([serialize(doc)], { type: "application/json" })); reminder.saved(); }
-  else if (kind === "csv") download(`${base}-stueckliste.csv`, new Blob([bomCsv()], { type: "text/csv" }));
-  else if (kind === "png") { const url = viewer.toPng(); const b = await (await fetch(url)).blob(); download(`${base}.png`, b); }
+  else if (kind === "csv") download(`${base}-stueckliste.csv`, new Blob([bomCsv(bom.total())], { type: "text/csv" }));
+  else if (kind === "xlsx") { bom.tree = false; await bom.save("xlsx"); }
+  else if (kind === "mount") { await exportMount(); return; }
+  else if (kind === "png") { const url = await viewer.toPngLabeled(); const b = await (await fetch(url)).blob(); download(`${base}.png`, b); }
   else if (kind === "stl") {
     const m = viewer.worldTriangles();
     if (!m.triangles.length) { toast("Keine sichtbaren Teile.", true); return; }
@@ -1062,11 +1087,12 @@ async function exportAs(kind: string): Promise<void> {
     download(`${base}.stl`, new Blob([data as BlobPart], { type: "model/stl" }));
   }
   else if (kind === "pdf") {
-    if (!doc.parts.some((p) => !p.hidden)) { toast("Keine sichtbaren Teile.", true); return; }
-    await busy("PDF wird erstellt …", async () => download(`${base}.pdf`, await assemblyPdf()));
+    const vis = doc.parts.filter(visible);
+    if (!vis.length) { toast("Keine sichtbaren Teile.", true); return; }
+    await busy("PDF wird erstellt …", async () => download(`${base}.pdf`, await assemblyPdf(doc, viewer, vis, bom.total(), bom.posOf(), bom.sum())));
   }
   else if (kind === "step") {
-    const vis = doc.parts.filter((p) => !p.hidden);
+    const vis = doc.parts.filter(visible);
     if (!vis.length) { toast("Keine sichtbaren Teile.", true); return; }
     await busy("STEP wird geschrieben …", async () => {
       for (const p of vis) await ensureGeom(p);
@@ -1089,9 +1115,12 @@ let saveTimer = 0;
 /** die gespeicherte eigene Baugruppe ist gelesen – vorher nichts überschreiben */
 let ownLoaded = false;
 function scheduleSave(): void { reminder.changed(); clearTimeout(saveTimer); saveTimer = window.setTimeout(() => { idbPut(serialize(doc)).catch(() => {}); }, 400); }
+/** Auswahl, Fenster und Ansicht zurücksetzen, wenn eine andere Baugruppe gezeigt wird */
+function resetView(): void { Pop.closeAny(); auto.close(); picks = []; selPart = null; selCon = null; collisions = null; isolated = null; marked.clear(); ex.set(0); }
 async function loadDoc(d: AsmDoc, label = "Baugruppe wird geladen …"): Promise<void> {
   await busy(label, async () => {
-    doc = d; picks = []; selPart = null; selCon = null; collisions = null;
+    // bisherige Dateien bleiben für „Rückgängig“ im Speicher
+    doc = { ...d, files: { ...doc.files, ...d.files } }; resetView();
     for (const id of [...viewer.parts.keys()]) viewer.removePart(id);
     for (const p of doc.parts) { try { await ensureGeom(p); } catch (e) { toast(`„${p.name}“ konnte nicht geladen werden: ${(e as Error).message}`, true); } }
     doc.parts = doc.parts.filter((p) => geoms.has(p.geom));
@@ -1110,9 +1139,8 @@ $("asm-new").addEventListener("click", () => {
   if (live?.session) { toast("Im gemeinsamen Raum geht „Neu“ nicht. Erst den Raum verlassen.", true); return; }
   if (doc.parts.length && !confirmInline()) return;
   const before = snap();
-  doc = { ...emptyDoc(), files: {} }; pushUndo(before);
-  resetHelp();
-  picks = []; selPart = null; selCon = null; collisions = null;
+  doc = { ...emptyDoc(), files: doc.files }; pushUndo(before);
+  resetHelp(); resetView();
   afterChange();
   toast("Neue Baugruppe. (Rückgängig holt die alte zurück.)");
 });
@@ -1173,7 +1201,7 @@ async function mergeShared(theirs: AsmDoc): Promise<void> {
     viewer.fit();
     // neue Teile: in der Vorschau gelb, bis übernommen oder verworfen – sonst kurz grün
     const previewing = document.body.classList.contains("share-previewing");
-    for (const p of added) viewer.setLook(p.id, previewing ? "#ffd166" : "#43a047", !!p.hidden);
+    for (const p of added) viewer.setLook(p.id, previewing ? "#ffd166" : "#43a047", !visible(p));
     if (previewing) window.addEventListener("share-preview-end", () => syncViewer(), { once: true });
     else setTimeout(() => syncViewer(), 2500);
     toast(m.same
@@ -1189,34 +1217,34 @@ $("asm-step").addEventListener("change", () => { const fs = [...(($("asm-step") 
 $("asm-lib").addEventListener("click", openLib);
 $("asm-lib-dialog").addEventListener("close", () => {
   if (($("asm-lib-dialog") as HTMLDialogElement).returnValue !== "ok") return;
-  const size = ($("asm-lib-size") as HTMLSelectElement).value as Size;
-  void insertStd({ kind: libKind, size, length: KIND_INFO[libKind].screw ? Number(($("asm-lib-len") as HTMLSelectElement).value) : undefined });
+  void insertStd(libSpec());
 });
-$("asm-auto").addEventListener("click", openAuto);
-$("asm-auto-kind").addEventListener("change", refreshAuto);
-$("asm-auto-washers").addEventListener("change", refreshAuto);
-$("asm-auto-dialog").addEventListener("close", () => {
-  if (($("asm-auto-dialog") as HTMLDialogElement).returnValue !== "ok") return;
-  const sel = [...document.querySelectorAll<HTMLInputElement>("#asm-auto-body input[data-joint]")].filter((c) => c.checked).map((c) => autoJoints[Number(c.dataset.joint)]);
-  void insertScrews(sel, ($("asm-auto-kind") as HTMLSelectElement).value as StdKind, ($("asm-auto-washers") as HTMLInputElement).checked);
-});
+$("asm-auto").addEventListener("click", () => auto.open());
+$("asm-distances").addEventListener("click", () => clear.openDistances());
+$("asm-motion").addEventListener("click", () => { if (viewer.dragMode !== "none") setDrag("none"); clear.openMotion(); });
+$("asm-replace").addEventListener("click", () => { if (selPart) replace.open(selPart); });
+$("asm-instance").addEventListener("click", () => { const p = selPart && partById(selPart); if (p) tree.instance(p); });
+$("asm-group").addEventListener("click", () => tree.makeGroup(marked.size ? [...marked] : selPart ? [selPart] : []));
+$("asm-isolate").addEventListener("click", () => isolate(isolated ? null : marked.size ? [...marked] : selPart ? [selPart] : null));
+$("asm-ex-open").addEventListener("click", () => ex.open());
+$("asm-mount").addEventListener("click", () => void exportMount());
 $("asm-collide").addEventListener("click", () => void checkCollisions());
 $("asm-measure").addEventListener("click", (e) => { (e.currentTarget as HTMLElement).blur(); setMeasureMode(!measureOn); });
-$("asm-bom").addEventListener("click", openBom);
-$("asm-bom-csv").addEventListener("click", () => void exportAs("csv"));
+$("asm-bom").addEventListener("click", () => bom.open());
 $("asm-export").addEventListener("click", () => ($("asm-export-dialog") as HTMLDialogElement).showModal());
 for (const b of document.querySelectorAll<HTMLButtonElement>("#asm-export-dialog [data-exp]")) b.addEventListener("click", () => { ($("asm-export-dialog") as HTMLDialogElement).close(); void exportAs(b.dataset.exp!); });
 for (const b of document.querySelectorAll<HTMLButtonElement>("[data-mate]")) b.addEventListener("click", () => setPending(pendingType === b.dataset.mate ? null : (b.dataset.mate as CType)));
 /** Verschieben/Drehen ist nur aktiv, solange es bewusst eingeschaltet ist (erneuter Klick, Esc oder Klick ins Leere beendet) */
 function setDrag(mode: "none" | "move" | "axis" | "rotate"): void {
+  if (mode !== "rotate") rotate.cancel();
   viewer.dragMode = mode;
   for (const x of document.querySelectorAll<HTMLButtonElement>("[data-drag]")) x.setAttribute("aria-pressed", String(x.dataset.drag === mode));
-  updateGizmo();
+  updateGizmo(); rotate.sync();
   if (mode === "axis" && !selPart) toast("Auf Achse: Teil antippen – dann an einem Pfeil ziehen (X rot, Y grün, Z blau).");
 }
 function updateGizmo(): void {
   const p = selPart ? partById(selPart) : null;
-  viewer.showGizmo(viewer.dragMode === "axis" && p && !p.fixed && !p.hidden ? p.id : null);
+  viewer.showGizmo(viewer.dragMode === "axis" && p && !unitFixed(p.id) && visible(p) && !ex.on ? p.id : null);
 }
 for (const b of document.querySelectorAll<HTMLButtonElement>("[data-drag]")) b.addEventListener("click", () => {
   b.blur();
@@ -1227,18 +1255,19 @@ for (const b of document.querySelectorAll<HTMLButtonElement>("[data-drag]")) b.a
 function recallPart(id: string): void {
   const p = partById(id);
   if (!p) return;
+  if (isLocked(doc, p)) { toast(`„${p.name}“ ist gesperrt. Zum Zurückholen erst entsperren.`, true); return; }
+  endPreview();
   const before = snap();
-  p.pose = { p: [0, 0, 0], q: [0, 0, 0, 1] };
+  moveTo(id, { p: [0, 0, 0], q: [0, 0, 0, 1] });
   viewer.setPose(id, p.pose);
   const b = viewer.partBox(id);
-  if (b && !b.isEmpty()) { p.pose = { p: [-Math.round(b.min.x * 1000) / 1000, -Math.round(b.min.y * 1000) / 1000, -Math.round(b.min.z * 1000) / 1000], q: [0, 0, 0, 1] }; viewer.setPose(id, p.pose); }
+  if (b && !b.isEmpty()) moveTo(id, { p: [-Math.round(b.min.x * 1000) / 1000, -Math.round(b.min.y * 1000) / 1000, -Math.round(b.min.z * 1000) / 1000], q: [0, 0, 0, 1] });
   pushUndo(before);
   afterChange();
   viewer.fit();
   toast(`„${p.name}“ zum Nullpunkt geholt und gerade ausgerichtet.${doc.constraints.some((c) => !c.suppressed && (c.a.part === id || c.b.part === id)) ? " Abhängigkeiten ziehen es ggf. wieder an ihren Platz." : ""}`);
 }
 
-$("asm-explode").addEventListener("input", () => { explode = Number(($("asm-explode") as HTMLInputElement).value) / 100; viewer.setExplode(explode); });
 $("asm-fit").addEventListener("click", () => viewer.fit());
 $("asm-v-iso").addEventListener("click", () => viewer.fit([-1, -1.2, 0.9]));
 $("asm-v-front").addEventListener("click", () => viewer.fit([0, -1, 0]));
@@ -1258,11 +1287,15 @@ window.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); undo(); return; }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") { e.preventDefault(); redo(); return; }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); void exportAs("json"); return; }
+  if (e.key === "Escape" && auto.isOpen) { auto.close(); return; }
+  if (e.key === "Escape" && Pop.closeAny()) return;
+  if (e.key === "Escape" && tree.endMulti()) { updateMarks(); render(); return; }
+  if (e.key === "F2" && selPart) { e.preventDefault(); tree.rename(selPart); return; }
   if (e.key === "Escape" && measureOn) { setMeasureMode(false); return; }
   if (e.key.toLowerCase() === "m" && !e.ctrlKey && !e.metaKey && !e.altKey) { setMeasureMode(!measureOn); return; }
   if (e.key === "Escape" && viewer.dragMode !== "none") { setDrag("none"); return; }
   if (e.key === "Escape") { picks = []; selCon = null; selPart = null; if (pendingType) setPending(null); updateMarks(); render(); return; }
-  if (e.key === "Delete") { if (selCon) deleteConstraint(selCon); else if (selPart) deletePart(selPart); return; }
+  if (e.key === "Delete") { if (auto.isOpen) return; if (marked.size) removeParts([...marked]); else if (selCon) deleteConstraint(selCon); else if (selPart) deletePart(selPart); return; }
   if (e.key === "0") viewer.fit();
 });
 
@@ -1280,8 +1313,8 @@ if (liveOn()) live = setupLiveAsm({
   },
   saveOwn: () => { clearTimeout(saveTimer); if (ownLoaded) idbPut(serialize(doc)).catch(() => {}); },
   fit: () => viewer.fit(),
-  stopWork: () => { dragInfo = null; if (viewer.dragMode !== "none") setDrag("none"); if (pendingType) setPending(null); picks = []; mPicks = []; updateMarks(); },
-  dragged: () => dragInfo?.part ?? null,
+  stopWork: () => { dragInfo = null; rotate.cancel(); Pop.closeAny(); auto.close(); isolated = null; marked.clear(); if (viewer.dragMode !== "none") setDrag("none"); if (pendingType) setPending(null); picks = []; mPicks = []; updateMarks(); },
+  dragged: () => dragInfo?.part ?? (rotate.busy ? selPart : null),
   takeUndo: () => { const u = [[...undoStack], [...redoStack]]; undoStack.length = 0; redoStack.length = 0; return u; },
   putUndo: (u) => { undoStack.length = 0; redoStack.length = 0; if (u) { const [a, b] = u as [string[], string[]]; undoStack.push(...a); redoStack.push(...b); } },
   people: () => {
@@ -1303,7 +1336,8 @@ idbGet().then(async (s) => {
 (window as unknown as { __asm: unknown }).__asm = {
   get doc() { return doc; }, get live() { return live; }, undo, redo, get picks() { return picks; }, get problems() { return problems; }, get failed() { return [...failed]; }, get dof() { return Object.fromEntries(dof); },
   get collisions() { return collisions; }, get dragMode() { return viewer.dragMode; }, gizmoTip: (i: 0 | 1 | 2) => viewer.gizmoTip(i), recall: (id: string) => recallPart(id), get measureOn() { return measureOn; }, get mPicks() { return mPicks; }, measure: (refs: Ref[]) => measure(ctx(), refs), get undoDepth() { return undoStack.length; }, get busy() { return busyCount > 0 || client.busy || viewer.pivot.animating; },
-  geom: (k: string) => geoms.get(k), viewer, loadDemo, addConstraint, insertStd, openAuto, checkCollisions, exportAs, bomRows, bomCsv,
+  geom: (k: string) => geoms.get(k), viewer, loadDemo, addConstraint, insertStd, openAuto: () => auto.open(), checkCollisions, exportAs, bomRows: () => bom.total(), bomCsv: () => bomCsv(bom.total()),
+  app, tree, clearance: clear, ex, auto, bom, get isolated() { return isolated; }, get rotating() { return rotate.busy; },
   pick: (ref: Ref) => viewer.onClick(ref, ref.part, new PointerEvent("pointerup")),
   clear: () => { picks = []; selPart = null; selCon = null; updateMarks(); render(); },
   selectPart: (id: string) => { selPart = id; picks = []; selCon = null; updateMarks(); render(); },

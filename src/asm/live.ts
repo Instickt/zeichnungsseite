@@ -72,7 +72,7 @@ export function setupLiveAsm(env: LiveAsmEnv): LiveAsm {
   let lastBlocked = 0;
 
   const flat = (d: AsmDoc, o: Order = new Map(ord)) => flattenAsm(d, o);
-  const hiddenOf = (d: AsmDoc) => new Set(d.parts.filter((p) => p.hidden).map((p) => p.id));
+  const hiddenOf = (d: AsmDoc) => new Set([...d.parts, ...d.groups].filter((x) => x.hidden).map((x) => x.id));
   const store = (d: AsmDoc) => { for (const [k, f] of Object.entries(d.files)) if (f.text) text[k] = f.text; };
   const put = (d: AsmDoc) => { env.show(d); loadGeoms(); };
   const lock = (ro: boolean) => {

@@ -43,6 +43,29 @@ export function axisSegments(geom: PartGeom): AxisSeg[] {
 }
 export type Filter = (ref: Ref) => boolean;
 export type Mark = { ref: Ref; color: string };
+export interface RotAxis { d: V3; color: string; label: string }
+export interface Tag { p: V3; text: string; color: string }
+/** Positionsnummern links und rechts neben dem Bild anordnen, nach Höhe sortiert, ohne Überlappung */
+export function layoutBalloons<T extends { x: number; y: number }>(pts: T[], box: { x0: number; x1: number; y0: number; y1: number }, gap: number): { p: T; bx: number; by: number }[] {
+  const cx = (box.x0 + box.x1) / 2, out: { p: T; bx: number; by: number }[] = [];
+  const side = pts.map((p) => p.x < cx);
+  // eine Seite überfüllt: die mittleren Punkte auf die andere Seite geben
+  const cap = Math.max(1, Math.floor((box.y1 - box.y0) / gap) + 1);
+  for (const left of [true, false]) {
+    const over = pts.map((p, i) => ({ i, d: Math.abs(p.x - cx) })).filter((x) => side[x.i] === left).sort((a, b) => a.d - b.d);
+    const need = Math.max(over.length - cap, Math.floor((over.length * 2 - pts.length) / 2) - 2);
+    for (const x of over.slice(0, Math.max(0, need))) side[x.i] = !left;
+  }
+  for (const left of [true, false]) {
+    const col = pts.filter((_, i) => side[i] === left).sort((a, b) => a.y - b.y);
+    const ys = col.map((k) => Math.min(box.y1, Math.max(box.y0, k.y)));
+    for (let k = 1; k < ys.length; k++) ys[k] = Math.max(ys[k], ys[k - 1] + gap);
+    const over = ys.length ? ys[ys.length - 1] - box.y1 : 0;
+    if (over > 0) for (let k = ys.length - 1; k >= 0; k--) ys[k] = Math.min(ys[k], k < ys.length - 1 ? ys[k + 1] - gap : box.y1);
+    col.forEach((p, k) => out.push({ p, bx: left ? box.x0 : box.x1, by: ys[k] }));
+  }
+  return out;
+}
 
 export class AsmViewer {
   readonly renderer: THREE.WebGLRenderer;
@@ -69,8 +92,14 @@ export class AsmViewer {
   onHover: (ref: Ref | null) => void = () => {};
   onClick: (ref: Ref | null, part: string | null, ev: PointerEvent) => void = () => {};
   onDragStart: (part: string, grabLocal: V3) => void = () => {};
-  onDrag: (part: string, target: V3, dq: THREE.Quaternion | null) => void = () => {};
+  onDrag: (part: string, target: V3) => void = () => {};
   onDragEnd: (part: string) => void = () => {};
+  /** Drehen: Teil angefasst – Ringe dafür zeigen; false = lässt sich nicht drehen */
+  onRotatePick: (part: string) => boolean = () => false;
+  onRotateStart: (axis: number) => void = () => {};
+  /** Winkel seit dem Anfassen (rad); fine = ohne Einrasten (Umschalt-Taste) */
+  onRotate: (axis: number, angle: number, fine: boolean) => void = () => {};
+  onRotateEnd: (axis: number, moved: boolean) => void = () => {};
   private needs = true;
   private drag: { part: string; plane: THREE.Plane; start: { x: number; y: number }; moved: boolean; active: boolean; grabLocal: V3; ev: PointerEvent; axis?: { o: THREE.Vector3; d: THREE.Vector3; t0: number } } | null = null;
 
@@ -99,7 +128,7 @@ export class AsmViewer {
     this.grid.rotation.x = Math.PI / 2;
     (this.grid.material as THREE.Material).transparent = true; (this.grid.material as THREE.Material).opacity = 0.55;
     // Achsen am Nullpunkt (rot = X, grün = Y, blau = Z) – Bezug für „Winkel um X/Y/Z“
-    const axes = new THREE.AxesHelper(45);
+    const axes = this.axesHelper = new THREE.AxesHelper(45);
     (axes.material as THREE.LineBasicMaterial).depthTest = false; axes.renderOrder = 5;
     this.scene.add(this.grid, this.root, this.marks, this.hover, axes);
     new ResizeObserver(() => this.resize()).observe(host);
@@ -108,11 +137,13 @@ export class AsmViewer {
     el.addEventListener("pointermove", (e) => this.pointerMove(e));
     el.addEventListener("pointerdown", (e) => this.pointerDown(e), { capture: true });
     el.addEventListener("pointerup", (e) => this.pointerUp(e));
+    el.addEventListener("pointercancel", (e) => { if (this.rdrag) this.pointerUp(e); });
     el.addEventListener("pointerleave", () => { if (!this.drag) this.setHover(null); });
     el.addEventListener("contextmenu", (e) => e.preventDefault());
-    const loop = () => { if (this.needs) { this.needs = false; this.renderer.render(this.scene, this.camera); this.placeMeasureLabel(); } requestAnimationFrame(loop); };
+    const loop = () => { if (this.needs) { this.needs = false; this.unshift(); this.renderer.render(this.scene, this.camera); this.placeMeasureLabel(); this.placeOverlay(); } requestAnimationFrame(loop); };
     requestAnimationFrame(loop);
   }
+  private axesHelper!: THREE.AxesHelper;
   request(): void { this.needs = true; }
   /** Drehpunkt (Mitte der Baugruppe bzw. des gewählten Bauteils) */
   pivot!: Pivot;
@@ -121,14 +152,14 @@ export class AsmViewer {
     const w = Math.max(1, this.host.clientWidth), h = Math.max(1, this.host.clientHeight);
     this.renderer.setSize(w, h, false);
     this.renderer.domElement.style.width = w + "px"; this.renderer.domElement.style.height = h + "px";
-    this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+    this.camera.aspect = w / h; this.setShift(this.shift.x, this.shift.y); this.camera.updateProjectionMatrix();
     this.refreshLineRes();
     this.request();
   }
   private refreshLineRes(): void {
     const r = new THREE.Vector2(); this.renderer.getDrawingBufferSize(r);
     this.axisMat?.resolution.copy(r);
-    for (const g of [this.marks, this.hover]) g.traverse((o) => { const m = (o as LineSegments2).material as LineMaterial | undefined; if (m && "resolution" in m) m.resolution.copy(r); });
+    for (const g of [this.marks, this.hover, this.pathObj, this.rotObj]) g?.traverse((o) => { const m = (o as LineSegments2).material as LineMaterial | undefined; if (m && "resolution" in m) m.resolution.copy(r); });
   }
 
   /* ---------- Teile ---------- */
@@ -254,6 +285,205 @@ export class AsmViewer {
     }
     this.refreshMarks();
   }
+  /** Verschiebung je Teil setzen (gespeicherte Explosionsschritte); fehlt ein Teil, bleibt es an seinem Platz */
+  setOffsets(m: Map<string, V3>): void {
+    for (const p of this.parts.values()) { p.offset.set(...(m.get(p.id) ?? [0, 0, 0] as V3)); this.setPose(p.id, p.pose); }
+    this.refreshMarks();
+  }
+  offsetOf(id: string): V3 { const o = this.parts.get(id)?.offset; return o ? [o.x, o.y, o.z] : [0, 0, 0]; }
+  /** Mitte eines Teils in eingebauter Lage (ohne Explosion) */
+  homeCenter(id: string): V3 | null { const p = this.parts.get(id); return p ? this.partCenter(p).toArray() as V3 : null; }
+
+  /* ---------- Verbindungslinien der Explosion ---------- */
+  private pathObj: THREE.Group | null = null;
+  setPaths(paths: V3[][]): void {
+    if (this.pathObj) { this.scene.remove(this.pathObj); this.pathObj.traverse((o) => disposeObj(o)); this.pathObj = null; }
+    const pts = paths.flatMap((l) => l.slice(1).flatMap((b, i) => [...l[i], ...b]));
+    if (pts.length) {
+      const g = new LineSegmentsGeometry(); g.setPositions(pts);
+      const m = this.lineMat("#ff9f1c", 1.6, true); m.dashed = true; m.dashSize = 5; m.gapSize = 3; m.needsUpdate = true;
+      const l = new LineSegments2(g, m); l.computeLineDistances(); l.renderOrder = 3;
+      this.pathObj = new THREE.Group(); this.pathObj.add(l); this.scene.add(this.pathObj);
+    }
+    this.request();
+  }
+
+  /* ---------- Vorschau-Teile (durchscheinend) ---------- */
+  private ghostObj: THREE.Group | null = null;
+  setGhosts(list: { geom: PartGeom; pose: Pose; color: string }[]): void {
+    if (this.ghostObj) { this.scene.remove(this.ghostObj); this.ghostObj.traverse((o) => { const m = o as THREE.Mesh; if (m.geometry) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } }); this.ghostObj = null; }
+    if (list.length) {
+      const g = new THREE.Group();
+      for (const x of list) {
+        const bg = new THREE.BufferGeometry();
+        bg.setAttribute("position", new THREE.BufferAttribute(x.geom.mesh.vertices, 3)); bg.setAttribute("normal", new THREE.BufferAttribute(x.geom.mesh.normals, 3)); bg.setIndex(new THREE.BufferAttribute(x.geom.mesh.triangles, 1));
+        const eg = new THREE.BufferGeometry(); eg.setAttribute("position", new THREE.BufferAttribute(x.geom.mesh.lines, 3));
+        const idx: number[] = []; for (const e of x.geom.mesh.edgeGroups) for (let i = e.start; i < e.start + e.count - 1; i++) idx.push(i, i + 1);
+        eg.setIndex(idx);
+        const o = new THREE.Group();
+        const m = new THREE.Mesh(bg, new THREE.MeshStandardMaterial({ color: x.color, transparent: true, opacity: 0.6, depthTest: false, depthWrite: false })); m.renderOrder = 8;
+        const e = new THREE.LineSegments(eg, new THREE.LineBasicMaterial({ color: x.color, depthTest: false, transparent: true })); e.renderOrder = 9;
+        o.add(m, e); o.matrixAutoUpdate = false; o.matrix.fromArray(poseMatrix(x.pose)); g.add(o);
+      }
+      this.ghostObj = g; this.scene.add(g);
+    }
+    this.request();
+  }
+
+  /* ---------- Beschriftung über dem Bild: Positionsnummern und Marken ---------- */
+  private overlay: SVGSVGElement | null = null;
+  private balloons: { part: string; text: string }[] = [];
+  private tags: Tag[] = [];
+  setBalloons(b: { part: string; text: string }[]): void { this.balloons = b; this.request(); }
+  setTags(t: Tag[]): void { this.tags = t; this.request(); }
+  private overlaySvg(w: number, h: number): string {
+    const at = (p: V3) => { const v = new THREE.Vector3(...p).project(this.camera); return { x: (v.x + 1) / 2 * w, y: (1 - v.y) / 2 * h }; };
+    let s = "";
+    const pts = this.balloons.flatMap((b) => { const c = this.centerOf(b.part); return c ? [{ ...at(c), text: b.text }] : []; });
+    if (pts.length) {
+      const box = this.bounds(); let x0 = w, x1 = 0, y0 = h, y1 = 0;
+      for (let i = 0; i < 8; i++) { const q = at([i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z]); x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); }
+      const pad = this.pad(), low = h - pad.bottom - (pad.bottom ? 20 : 62);
+      x0 = Math.max(pad.left + 20, x0 - 34); x1 = Math.min(w - pad.right - 20, x1 + 34); y0 = Math.max(20, y0); y1 = Math.min(low, y1);
+      const need = 32 * Math.ceil(pts.length / 2);
+      if (y1 - y0 < need) { const m = (y0 + y1) / 2; y0 = Math.max(20, m - need / 2); y1 = Math.min(low, m + need / 2); }
+      for (const b of layoutBalloons(pts, { x0, x1, y0, y1 }, 30)) {
+        const dx = b.p.x - b.bx, dy = b.p.y - b.by, l = Math.hypot(dx, dy) || 1;
+        s += `<g class="asm-balloon"><path d="M${b.bx + dx / l * 13} ${b.by + dy / l * 13} L${b.p.x} ${b.p.y}" stroke="#ffd166" stroke-width="1.4"/><circle cx="${b.p.x}" cy="${b.p.y}" r="2.6" fill="#ffd166"/><circle cx="${b.bx}" cy="${b.by}" r="13" fill="#14171b" stroke="#ffd166" stroke-width="1.8"/><text x="${b.bx}" y="${b.by + 4.5}" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#fff">${esc(b.p.text)}</text></g>`;
+      }
+    }
+    for (const t of this.tags) { const p = at(t.p); s += `<g class="asm-tag"><path d="M${p.x} ${p.y} V${p.y - 24}" stroke="${t.color}" stroke-width="2"/><circle cx="${p.x}" cy="${p.y - 34}" r="12" fill="${t.color}"/><text x="${p.x}" y="${p.y - 29.5}" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="800" fill="#14171b">${esc(t.text)}</text></g>`; }
+    return s;
+  }
+  private placeOverlay(): void {
+    if (!this.balloons.length && !this.tags.length) { if (this.overlay?.childNodes.length) this.overlay.replaceChildren(); return; }
+    if (!this.overlay) { this.overlay = document.createElementNS("http://www.w3.org/2000/svg", "svg"); this.overlay.setAttribute("class", "asm-overlay"); this.renderer.domElement.after(this.overlay); }
+    this.overlay.innerHTML = this.overlaySvg(this.host.clientWidth, this.host.clientHeight);
+  }
+
+  /* ---------- Drehen mit Ringen ---------- */
+  private rotObj: THREE.Group | null = null;
+  private rot: { part: string; c: THREE.Vector3; r: number; axes: RotAxis[] } | null = null;
+  private rotFan: THREE.Object3D | null = null;
+  private rotFrom = new THREE.Vector3(1, 0, 0);
+  private rdrag: { i: number; ring: boolean; sum: number; last: number; start: { x: number; y: number }; lin: { x: number; y: number } | null; active: boolean; pick: PointerEvent } | null = null;
+  /** Ringe um die möglichen Drehachsen zeigen; null = weg */
+  showRotate(o: { part: string; c: V3; axes: RotAxis[] } | null): void {
+    if (this.rotObj) { this.scene.remove(this.rotObj); this.rotObj.traverse((x) => disposeObj(x)); this.rotObj = null; }
+    this.rot = null; this.rotFan = null;
+    this.setRotateLabel("");
+    const box = o && this.partBox(o.part);
+    if (o && box && !box.isEmpty()) {
+      const c = new THREE.Vector3(...o.c);
+      // Ring so groß wie das Teil, aber nie kleiner als mit dem Finger greifbar und nie größer als das Bild
+      const px = 2 * this.camera.position.distanceTo(c) * Math.tan((this.camera.fov * Math.PI) / 360) / Math.max(1, this.host.clientHeight);
+      const half = Math.min(this.host.clientHeight, this.host.clientWidth) / 2;
+      const r = Math.max(70 * px, Math.min(box.getSize(new THREE.Vector3()).length() * 0.55, half * 0.8 * px));
+      this.rot = { part: o.part, c, r, axes: o.axes };
+      this.rotObj = new THREE.Group(); this.rotObj.name = "asm-rings";
+      o.axes.forEach((a) => {
+        const { u, v } = basisOf(a.d), pts: number[] = [], P = (t: number) => c.clone().addScaledVector(u, r * Math.cos(t)).addScaledVector(v, r * Math.sin(t));
+        for (let k = 0; k < 96; k++) pts.push(...P((k * Math.PI) / 48).toArray(), ...P(((k + 1) * Math.PI) / 48).toArray());
+        const g = new LineSegmentsGeometry(); g.setPositions(pts);
+        const l = new LineSegments2(g, this.lineMat(a.color, 4)); l.renderOrder = 20; this.rotObj!.add(l);
+      });
+      const dot = new THREE.Points(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(c.toArray(), 3)), new THREE.PointsMaterial({ color: 0xffffff, size: 7, sizeAttenuation: false, depthTest: false }));
+      dot.renderOrder = 21; this.rotObj.add(dot);
+      this.scene.add(this.rotObj);
+    }
+    this.request();
+  }
+  get rotating(): boolean { return !!this.rdrag?.active; }
+  /** gedrehten Winkel als Fächer im Ring zeigen */
+  showAngle(i: number, rad: number, text: string, blocked = false): void {
+    if (this.rotFan) { this.rotObj?.remove(this.rotFan); disposeObj(this.rotFan); this.rotFan = null; }
+    if (!this.rot || !this.rotObj) return;
+    this.rotObj.children.forEach((o, k) => { const m = (o as LineSegments2).material as LineMaterial; if (k < this.rot!.axes.length) { m.opacity = k === i ? 1 : 0.18; m.linewidth = k === i ? 5 : 3; } });
+    const a = this.rot.axes[i], d = new THREE.Vector3(...a.d), n = Math.max(2, Math.ceil(Math.abs(rad) / 0.08)), pos: number[] = [], full = Math.max(-2 * Math.PI, Math.min(2 * Math.PI, rad));
+    const at = (t: number) => this.rot!.c.clone().add(this.rotFrom.clone().applyAxisAngle(d, t).multiplyScalar(this.rot!.r * 0.97));
+    for (let k = 0; k < n; k++) pos.push(...this.rot.c.toArray(), ...at((full * k) / n).toArray(), ...at((full * (k + 1)) / n).toArray());
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    this.rotFan = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: blocked ? "#ff5b4f" : a.color, transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthTest: false }));
+    this.rotFan.renderOrder = 19; this.rotObj.add(this.rotFan);
+    this.setRotateLabel(text, at(full), blocked);
+    this.request();
+  }
+  private rotLabel: HTMLElement | null = null;
+  private setRotateLabel(text: string, at?: THREE.Vector3, blocked = false): void {
+    if (!text || !at) { this.rotLabel?.remove(); this.rotLabel = null; return; }
+    if (!this.rotLabel) { this.rotLabel = document.createElement("div"); this.rotLabel.id = "asm-rot-label"; this.host.append(this.rotLabel); }
+    const s = this.screenOf([at.x, at.y, at.z]), hr = this.host.getBoundingClientRect();
+    this.rotLabel.className = `asm-measure-label asm-rot-label${blocked ? " blocked" : ""}`;
+    this.rotLabel.textContent = text;
+    this.rotLabel.style.left = `${Math.min(hr.width - 60, Math.max(60, s.x - hr.left))}px`; this.rotLabel.style.top = `${Math.min(hr.height - 10, Math.max(50, s.y - hr.top))}px`;
+  }
+  /** Winkel eines Mausstrahls in der Ringebene; null = Ring steht fast auf der Kante */
+  private ringAngle(i: number, e: PointerEvent): number | null {
+    const { c, axes } = this.rot!, d = new THREE.Vector3(...axes[i].d), { u, v } = basisOf(axes[i].d);
+    this.ray.setFromCamera(this.ndc(e), this.camera);
+    if (Math.abs(this.ray.ray.direction.dot(d)) < 0.25) return null;
+    const q = this.ray.ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(d, c), new THREE.Vector3());
+    if (!q) return null;
+    q.sub(c);
+    return Math.atan2(q.dot(v), q.dot(u));
+  }
+  /** Punkt auf einem Ring in Bildschirmnähe */
+  private ringHit(e: PointerEvent): { i: number; t: number } | null {
+    if (!this.rot) return null;
+    let best: { i: number; t: number; d: number } | null = null;
+    const tol = e.pointerType === "touch" ? 24 : 10;
+    this.rot.axes.forEach((_, i) => { for (let k = 0; k < 120; k++) { const t = (k * Math.PI) / 60, s = this.ringPoint(i, t), d = Math.hypot(s.x - e.clientX, s.y - e.clientY); if (d < tol && (!best || d < best.d)) best = { i, t, d }; } });
+    return best;
+  }
+  /** Bildschirmlage eines Punkts auf dem Ring (auch für Tests) */
+  ringPoint(i: number, t: number): { x: number; y: number } {
+    const { u, v } = basisOf(this.rot!.axes[i].d), p = this.rot!.c.clone().addScaledVector(u, this.rot!.r * Math.cos(t)).addScaledVector(v, this.rot!.r * Math.sin(t));
+    return this.screenOf([p.x, p.y, p.z]);
+  }
+  private startRotate(e: PointerEvent, i: number, ring: boolean, t = 0): void {
+    const a = this.rot!.axes[i], { u, v } = basisOf(a.d);
+    this.rotFrom = u.clone().multiplyScalar(Math.cos(t)).addScaledVector(v, Math.sin(t));
+    let lin: { x: number; y: number } | null = null;
+    const last = ring ? this.ringAngle(i, e) : null;
+    if (ring && last === null) {
+      // Ring von der Seite gesehen: entlang der sichtbaren Linie ziehen, ein Ringradius = 1 rad
+      const p0 = this.ringPoint(i, t), p1 = this.ringPoint(i, t + 0.02), dx = (p1.x - p0.x) / 0.02, dy = (p1.y - p0.y) / 0.02, l2 = Math.max(dx * dx + dy * dy, 50 * 50);
+      lin = { x: dx / l2, y: dy / l2 };
+    }
+    this.rdrag = { i, ring, sum: 0, last: last ?? 0, start: { x: e.clientX, y: e.clientY }, lin, active: false, pick: e };
+    this.controls.enabled = false;
+    this.renderer.domElement.setPointerCapture(e.pointerId);
+    e.stopPropagation();
+  }
+  private moveRotate(e: PointerEvent): void {
+    const d = this.rdrag!, dx = e.clientX - d.start.x, dy = e.clientY - d.start.y;
+    if (!d.active) {
+      if (Math.hypot(dx, dy) < (d.ring ? 3 : 8)) return;
+      if (!d.ring) {
+        // am Teil gezogen: genau eine Achse, passend zur Zugrichtung – bleibt bis zum Loslassen
+        const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion), up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion);
+        const flat = Math.abs(dx) >= Math.abs(dy), want = flat ? up : right;
+        const rate = (0.35 * Math.PI) / 180; // ruhig: 0,35° je Bildpunkt
+        const dots = this.rot!.axes.map((a) => new THREE.Vector3(...a.d).dot(want));
+        d.i = dots.reduce((m, x, k) => (Math.abs(x) > Math.abs(dots[m]) ? k : m), 0);
+        const s = dots[d.i] < 0 ? -rate : rate;
+        d.lin = flat ? { x: s, y: 0 } : { x: 0, y: s };
+        const { u, v } = basisOf(this.rot!.axes[d.i].d), toCam = this.camera.position.clone().sub(this.rot!.c);
+        this.rotFrom = u.clone().multiplyScalar(toCam.dot(u)).addScaledVector(v, toCam.dot(v));
+        if (this.rotFrom.lengthSq() < 1e-9) this.rotFrom = u; this.rotFrom.normalize();
+        d.start = { x: e.clientX, y: e.clientY };
+      }
+      d.active = true;
+      this.onRotateStart(d.i);
+    }
+    if (d.lin) d.sum = (e.clientX - d.start.x) * d.lin.x + (e.clientY - d.start.y) * d.lin.y;
+    else {
+      const a = this.ringAngle(d.i, e);
+      if (a !== null) { let w = a - d.last; if (w > Math.PI) w -= 2 * Math.PI; if (w < -Math.PI) w += 2 * Math.PI; d.sum += w; d.last = a; }
+    }
+    this.onRotate(d.i, d.sum, e.shiftKey);
+  }
+
   private partCenter(p: PartView): THREE.Vector3 {
     const bb = p.mesh.geometry.boundingBox!;
     const c = bb.getCenter(new THREE.Vector3());
@@ -264,25 +494,56 @@ export class AsmViewer {
     for (const p of this.parts.values()) if (p.group.visible) box.expandByPoint(this.partCenter(p));
     return box.isEmpty() ? new THREE.Vector3() : box.getCenter(new THREE.Vector3());
   }
-  bounds(): THREE.Box3 {
+  bounds(only?: Set<string>): THREE.Box3 {
     const box = new THREE.Box3();
-    for (const p of this.parts.values()) if (p.group.visible) { p.group.updateMatrixWorld(true); box.expandByObject(p.mesh); }
+    for (const p of this.parts.values()) if (p.group.visible && (!only || only.has(p.id))) { p.group.updateMatrixWorld(true); box.expandByObject(p.mesh); }
     return box;
   }
-  fit(dir?: V3): void {
-    const box = this.bounds();
+  /** von offenen Fenstern verdeckter Rand (Bildpunkte) – beim Einpassen bleibt der Rest frei */
+  pad: () => { left: number; right: number; bottom: number } = () => ({ left: 0, right: 0, bottom: 0 });
+  /** einpassen; mit `only` nur auf diese Teile */
+  fit(dir?: V3, only?: Set<string>): void {
+    const box = this.bounds(only);
     if (box.isEmpty()) { box.set(new THREE.Vector3(-100, -100, 0), new THREE.Vector3(100, 100, 60)); }
     const c = box.getCenter(new THREE.Vector3()), r = Math.max(20, box.getSize(new THREE.Vector3()).length() / 2);
     const d = dir ? new THREE.Vector3(...dir).normalize() : this.camera.position.clone().sub(this.controls.target).normalize();
-    const dist = r / Math.sin((this.camera.fov * Math.PI) / 360) * 0.82;
+    const dist = r / Math.sin((this.camera.fov * Math.PI) / 360) * (only ? 1.05 : 0.82) * this.padZoom();
     this.controls.target.copy(c);
     this.camera.position.copy(c).addScaledVector(d, dist);
     this.camera.near = Math.max(0.5, dist / 200); this.camera.far = dist * 50; this.camera.updateProjectionMatrix();
     if (dir && Math.abs(d.z) > 0.999) this.camera.up.set(0, 1, 0); else this.camera.up.set(0, 0, 1);
     this.camera.lookAt(c);
-    this.grid.position.set(Math.round(c.x / 25) * 25, Math.round(c.y / 25) * 25, box.min.z - 0.05);
+    this.camera.updateMatrixWorld();
+    const pad = this.pad();
+    this.setShift((pad.left - pad.right) / 2, -pad.bottom / 2);
+    if (!only) this.grid.position.set(Math.round(c.x / 25) * 25, Math.round(c.y / 25) * 25, box.min.z - 0.05);
     this.controls.update();
     this.request();
+  }
+
+  /**
+   * Bild um offene Fenster herumschieben (Bildpunkte nach rechts/unten). Der Drehpunkt bleibt dabei die Mitte des Teils,
+   * nur der Ausschnitt wandert – sonst zöge der Drehpunkt das Teil gleich wieder unter das Fenster.
+   */
+  private shift = { x: 0, y: 0 };
+  private setShift(x: number, y: number): void {
+    this.shift = { x, y };
+    const w = Math.max(1, this.host.clientWidth), h = Math.max(1, this.host.clientHeight);
+    if (x || y) this.camera.setViewOffset(w, h, -x, -y, w, h); else this.camera.clearViewOffset();
+  }
+  /** kein Fenster mehr offen: wieder mittig */
+  private unshift(): void {
+    if (!this.shift.x && !this.shift.y) return;
+    const p = this.pad();
+    if (!p.left && !p.right && !p.bottom) this.setShift(0, 0);
+  }
+
+  private padZoom(): number {
+    const p = this.pad(), W = this.host.clientWidth, H = this.host.clientHeight;
+    if (!W || !H) return 1;
+    // hochkant (Handy) begrenzt die Breite
+    if (!p.left && !p.right && !p.bottom) return Math.max(1, (H / W) * 0.85);
+    return 1.1 * Math.max(1, H / Math.max(80, H - p.bottom), (H / Math.max(80, W - p.left - p.right)) * 0.92);
   }
 
   /* ---------- Hervorheben ---------- */
@@ -416,6 +677,7 @@ export class AsmViewer {
   }
 
   private pointerMove(e: PointerEvent): void {
+    if (this.rdrag) { this.moveRotate(e); return; }
     if (this.drag) {
       const d = this.drag;
       if (!d.active && Math.hypot(e.clientX - d.start.x, e.clientY - d.start.y) > 4) {
@@ -426,17 +688,10 @@ export class AsmViewer {
         this.ray.setFromCamera(this.ndc(e), this.camera);
         if (d.axis) {
           const t = this.axisParam(d.axis.o, d.axis.d);
-          if (t !== null) { const w = d.axis.o.clone().addScaledVector(d.axis.d, Math.round(t - d.axis.t0)); this.onDrag(d.part, [w.x, w.y, w.z], null); }
-        } else if (this.dragMode === "move") {
-          const t = new THREE.Vector3();
-          if (this.ray.ray.intersectPlane(d.plane, t)) this.onDrag(d.part, [t.x, t.y, t.z], null);
+          if (t !== null) { const w = d.axis.o.clone().addScaledVector(d.axis.d, Math.round(t - d.axis.t0)); this.onDrag(d.part, [w.x, w.y, w.z]); }
         } else {
-          const dx = e.clientX - d.start.x, dy = e.clientY - d.start.y;
-          const up = this.camera.up.clone().applyQuaternion(this.camera.quaternion).normalize();
-          const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion).normalize();
-          const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion), dx * 0.01).multiply(new THREE.Quaternion().setFromAxisAngle(right, dy * 0.01));
-          void up;
-          this.onDrag(d.part, [0, 0, 0], q);
+          const t = new THREE.Vector3();
+          if (this.ray.ray.intersectPlane(d.plane, t)) this.onDrag(d.part, [t.x, t.y, t.z]);
         }
       }
       return;
@@ -464,8 +719,13 @@ export class AsmViewer {
         return;
       }
     }
+    if (this.dragMode === "rotate") {
+      const hit = this.ringHit(e);
+      if (hit) { this.startRotate(e, hit.i, true, hit.t); return; }
+    }
     const pk = this.pick(e);
-    if (this.dragMode !== "none" && this.dragMode !== "axis" && pk.part && pk.point && this.canDrag(pk.part)) {
+    if (this.dragMode === "rotate" && pk.part && this.canDrag(pk.part) && this.onRotatePick(pk.part) && this.rot) { this.startRotate(e, 0, false); return; }
+    if (this.dragMode === "move" && pk.part && pk.point && this.canDrag(pk.part)) {
       const p = this.parts.get(pk.part)!;
       const n = this.camera.getWorldDirection(new THREE.Vector3());
       const inv = new THREE.Matrix4().fromArray(poseMatrix(p.pose)).invert();
@@ -480,6 +740,13 @@ export class AsmViewer {
   }
   private downAt: { x: number; y: number } | null = null;
   private pointerUp(e: PointerEvent): void {
+    if (this.rdrag && e.type !== "pointermove") {
+      const d = this.rdrag;
+      this.rdrag = null; this.controls.enabled = true;
+      this.onRotateEnd(d.i, d.active);
+      if (!d.active && !d.ring) { const pk = this.pick(e); this.onClick(pk.ref, pk.part, e); }
+      return;
+    }
     if (e.button !== 0) return;
     if (this.drag) {
       const d = this.drag;
@@ -569,14 +836,20 @@ export class AsmViewer {
     if (hw / hh > w / h) hh = hw * h / w; else hw = hh * w / h;
     cam.left = cx - hw; cam.right = cx + hw; cam.top = cy + hh; cam.bottom = cy - hh; cam.far = r * 6 + 100; cam.updateProjectionMatrix();
     const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(-1, -1.4, 2.2); cam.add(sun); this.scene.add(cam);
-    const old = { size: this.renderer.getSize(new THREE.Vector2()), ratio: this.renderer.getPixelRatio(), grid: this.grid.visible, marks: this.marks.visible, hover: this.hover.visible };
-    this.grid.visible = false; this.marks.visible = false; this.hover.visible = false;
+    const old = { size: this.renderer.getSize(new THREE.Vector2()), ratio: this.renderer.getPixelRatio(), grid: this.grid.visible, marks: this.marks.visible, hover: this.hover.visible, axes: this.axesHelper.visible };
+    const extra = [this.rotObj, this.ghostObj, this.gizmo, this.measureObj].filter((o): o is THREE.Group => !!o && o.visible);
+    for (const o of extra) o.visible = false;
+    const pathMat = this.pathObj && ((this.pathObj.children[0] as LineSegments2).material as LineMaterial);
+    if (pathMat) { pathMat.resolution.set(w, h); pathMat.linewidth = 3; pathMat.color.set("#d9730d"); }
+    this.axesHelper.visible = false; this.grid.visible = false; this.marks.visible = false; this.hover.visible = false;
     this.renderer.setPixelRatio(1); this.renderer.setSize(w, h, false); this.renderer.setClearColor(0xffffff);
     this.renderer.render(this.scene, cam);
     const url = this.renderer.domElement.toDataURL("image/png");
     this.scene.remove(cam);
     this.renderer.setClearColor(this.bg); this.renderer.setPixelRatio(old.ratio); this.renderer.setSize(old.size.x, old.size.y, false);
-    this.grid.visible = old.grid; this.marks.visible = old.marks; this.hover.visible = old.hover;
+    this.grid.visible = old.grid; this.marks.visible = old.marks; this.hover.visible = old.hover; this.axesHelper.visible = old.axes;
+    for (const o of extra) o.visible = true;
+    if (pathMat) { pathMat.linewidth = 1.6; pathMat.color.set("#ff9f1c"); this.refreshLineRes(); }
     this.renderNow();
     const project = (p: V3) => { const v = new THREE.Vector3(...p).project(cam); return { x: (v.x + 1) / 2 * w, y: (1 - v.y) / 2 * h }; };
     return { url, project };
@@ -600,8 +873,27 @@ export class AsmViewer {
     return { vertices, triangles };
   }
   toPng(): string { this.renderNow(); return this.renderer.domElement.toDataURL("image/png"); }
+  /** Bild der Ansicht samt Positionsnummern */
+  async toPngLabeled(): Promise<string> {
+    const url = this.toPng();
+    if (!this.balloons.length && !this.tags.length) return url;
+    const load = (src: string) => new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error("Bild konnte nicht erstellt werden")); i.src = src; });
+    const w = this.host.clientWidth, h = this.host.clientHeight, base = await load(url);
+    const svg = await load(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${base.width}" height="${base.height}" viewBox="0 0 ${w} ${h}" fill="none">${this.overlaySvg(w, h)}</svg>`)}`);
+    const c = document.createElement("canvas"); c.width = base.width; c.height = base.height;
+    const g = c.getContext("2d")!; g.drawImage(base, 0, 0); g.drawImage(svg, 0, 0);
+    return c.toDataURL("image/png");
+  }
 }
 
+const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+/** zwei Richtungen quer zur Achse (rechtshändig) */
+function basisOf(axis: V3): { u: THREE.Vector3; v: THREE.Vector3 } {
+  const d = new THREE.Vector3(...axis).normalize();
+  const u = Math.abs(d.x) < 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+  u.addScaledVector(d, -u.dot(d)).normalize();
+  return { u, v: d.clone().cross(u) };
+}
 function segDist2(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
   const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
   const t = l2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l2)) : 0;
