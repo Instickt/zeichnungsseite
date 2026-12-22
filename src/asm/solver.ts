@@ -14,7 +14,21 @@ export type Geo =
   | { t: "line"; a: V3; b: V3; m: V3; d: V3; len: number; label: string }
   | { t: "other"; label: string };
 
-export interface Ctx { parts: AsmPart[]; geom: (geomKey: string) => PartGeom | undefined }
+export interface Ctx {
+  parts: AsmPart[];
+  geom: (geomKey: string) => PartGeom | undefined;
+  /** starre Unterbaugruppe, zu der ein Teil gehört – deren Teile bewegen sich wie ein Körper */
+  body?: (part: string) => string | null;
+}
+/** Teile, die sich gemeinsam bewegen: einzeln oder als starre Unterbaugruppe */
+export function unitsOf(ctx: Ctx): AsmPart[][] {
+  if (!ctx.body) return ctx.parts.map((p) => [p]);
+  const m = new Map<string, AsmPart[]>();
+  for (const p of ctx.parts) { const k = ctx.body(p.id) ?? `=${p.id}`; const l = m.get(k); if (l) l.push(p); else m.set(k, [p]); }
+  return [...m.values()];
+}
+/** Abhängigkeit zwischen zwei Teilen derselben starren Unterbaugruppe (wirkt beim Bewegen nicht) */
+export function innerCon(ctx: Ctx, c: Constraint): boolean { const b = ctx.body?.(c.a.part); return !!b && b === ctx.body!(c.b.part); }
 
 export function topoOf(ctx: Ctx, ref: Ref): FaceTopo | EdgeTopo | undefined {
   const part = ctx.parts.find((p) => p.id === ref.part);
@@ -69,7 +83,7 @@ export function allowedTypes(ctx: Ctx, a: Ref, b: Ref): { types: CType[]; reason
   const pa = ctx.parts.find((p) => p.id === a.part), pb = ctx.parts.find((p) => p.id === b.part);
   if (!pa || !pb) return { types: [], reason: "Element nicht gefunden." };
   if (a.part === b.part) return { types: [], reason: "Beide Elemente gehören zum selben Teil. Eine Abhängigkeit verbindet immer zwei verschiedene Teile." };
-  if (pa.fixed && pb.fixed) return { types: [], reason: `„${pa.name}“ und „${pb.name}“ sind beide fixiert – keins davon darf sich bewegen. Löse bei einem Teil „Fixieren“.` };
+  if (pa.fixed && pb.fixed) return { types: [], reason: `„${pa.name}“ und „${pb.name}“ sind beide fixiert oder gesperrt – keins davon darf sich bewegen. Löse bei einem Teil „Fixieren“ bzw. „Sperren“.` };
   const ga = worldGeo(ctx, a), gb = worldGeo(ctx, b);
   const k = (g: Geo) => g.t;
   const pair = [k(ga), k(gb)].sort().join("+");
@@ -139,12 +153,18 @@ const center = (ctx: Ctx, part: AsmPart, pose: Pose): V3 => {
   const c: V3 = scale(add(g.bbox[0], g.bbox[1]), 0.5);
   return tp(pose, c);
 };
-/** kleine Bewegung anwenden: verschieben um t, drehen um w (rad) um die Teilmitte */
-function applyDelta(ctx: Ctx, part: AsmPart, pose: Pose, t: V3, w: V3): Pose {
-  const c = center(ctx, part, pose);
-  const dq = qexp(w);
-  const p = add(add(c, rot(dq, sub(pose.p, c))), t);
-  return { p, q: qnorm(qmul(dq, pose.q)) };
+/** Lage um den Punkt c drehen (dq) und um t verschieben */
+export function moveAbout(pose: Pose, c: V3, dq: Q, t: V3 = [0, 0, 0]): Pose {
+  return { p: add(add(c, rot(dq, sub(pose.p, c))), t), q: qnorm(qmul(dq, pose.q)) };
+}
+/** Mitte einer Bewegungseinheit */
+export function unitCenter(ctx: Ctx, unit: AsmPart[], poses?: Map<string, Pose>): V3 {
+  return scale(unit.reduce<V3>((s, p) => add(s, center(ctx, p, poses?.get(p.id) ?? p.pose)), [0, 0, 0]), 1 / unit.length);
+}
+/** kleine Bewegung anwenden: verschieben um t, drehen um w (rad) um die Mitte der Einheit */
+function applyDelta(ctx: Ctx, unit: AsmPart[], poses: Map<string, Pose>, t: V3, w: V3, out = poses): void {
+  const c = unitCenter(ctx, unit, poses), dq = qexp(w);
+  for (const p of unit) out.set(p.id, moveAbout(poses.get(p.id)!, c, dq, t));
 }
 
 export interface Extra { part: string; grab?: V3; target?: V3; q?: Q; w: number }
@@ -163,7 +183,7 @@ const errSize = (r: number[]) => Math.hypot(...r);
 export function solve(ctx: Ctx, cons: Constraint[], opts: { start?: Map<string, Pose>; extra?: Extra; maxIter?: number } = {}): SolveResult {
   const poses = new Map<string, Pose>(ctx.parts.map((p) => [p.id, opts.start?.get(p.id) ?? p.pose]));
   const active = cons.filter((c) => !c.suppressed);
-  const free = ctx.parts.filter((p) => !p.fixed && (active.some((c) => c.a.part === p.id || c.b.part === p.id) || opts.extra?.part === p.id));
+  const free = unitsOf(ctx).filter((u) => !u.some((p) => p.fixed) && u.some((p) => active.some((c) => c.a.part === p.id || c.b.part === p.id) || opts.extra?.part === p.id));
   const n = free.length * 6;
   const resAll = (P: Map<string, Pose>): number[] => {
     const out: number[] = [];
@@ -195,17 +215,18 @@ export function solve(ctx: Ctx, cons: Constraint[], opts: { start?: Map<string, 
       // numerische Jacobi-Matrix
       const m = r.length;
       const J: Float64Array[] = Array.from({ length: n }, () => new Float64Array(m));
-      free.forEach((part, k) => {
-        const base = poses.get(part.id)!;
+      free.forEach((unit, k) => {
+        const base = unit.map((p) => poses.get(p.id)!);
+        const back = () => unit.forEach((p, i) => poses.set(p.id, base[i]));
         for (let j = 0; j < 6; j++) {
           const t: V3 = [0, 0, 0], w: V3 = [0, 0, 0];
           if (j < 3) t[j] = eps; else w[j - 3] = eps;
-          poses.set(part.id, applyDelta(ctx, part, base, t, w));
+          applyDelta(ctx, unit, poses, t, w);
           const r2 = resAll(poses);
+          back();
           const col = J[k * 6 + j];
           for (let i = 0; i < m; i++) col[i] = (r2[i] - r[i]) / eps;
         }
-        poses.set(part.id, base);
       });
       // Normalgleichungen
       const A = Array.from({ length: n }, () => new Float64Array(n));
@@ -220,12 +241,12 @@ export function solve(ctx: Ctx, cons: Constraint[], opts: { start?: Map<string, 
         const d = solveLinear(M, Float64Array.from(g));
         if (!d) { lambda *= 10; continue; }
         const trial = new Map(poses);
-        free.forEach((part, k) => {
+        free.forEach((unit, k) => {
           // Schrittweite begrenzen (große Sprünge machen das Verfahren instabil)
           let t: V3 = [d[k * 6], d[k * 6 + 1], d[k * 6 + 2]], w: V3 = [d[k * 6 + 3], d[k * 6 + 4], d[k * 6 + 5]];
           if (len(w) > 0.5) w = scale(w, 0.5 / len(w));
           if (len(t) > 1e4) t = scale(t, 1e4 / len(t));
-          trial.set(part.id, applyDelta(ctx, part, poses.get(part.id)!, t, w));
+          applyDelta(ctx, unit, poses, t, w, trial);
         });
         const r2 = resAll(trial);
         const c2 = r2.reduce((s, x) => s + x * x, 0);
@@ -453,12 +474,14 @@ export function solveWithDiagnosis(ctx: Ctx, cons: Constraint[], start?: Map<str
   return { result, problems, failed };
 }
 
+/** rot = Richtungen, in die sich das Teil noch drehen kann; axis = Drehachse in Weltlage, wenn es genau eine ist */
+export interface Freedom { dof: number; move: number; turn: number; rot: number; axis?: { p: V3; d: V3 } }
 /** Freiheitsgrade je Teil (0 = voll bestimmt). Aus dem Nullraum der Jacobi-Matrix. */
-export function freedoms(ctx: Ctx, cons: Constraint[]): Map<string, { dof: number; move: number; turn: number }> {
+export function freedoms(ctx: Ctx, cons: Constraint[]): Map<string, Freedom> {
   const active = cons.filter((c) => !c.suppressed);
-  const out = new Map<string, { dof: number; move: number; turn: number }>();
-  const free = ctx.parts.filter((p) => !p.fixed);
-  for (const p of ctx.parts) out.set(p.id, p.fixed ? { dof: 0, move: 0, turn: 0 } : { dof: 6, move: 3, turn: 3 });
+  const out = new Map<string, Freedom>();
+  const units = unitsOf(ctx), free = units.filter((u) => !u.some((p) => p.fixed));
+  for (const u of units) for (const p of u) out.set(p.id, free.includes(u) ? { dof: 6, move: 3, turn: 3, rot: 3 } : { dof: 0, move: 0, turn: 0, rot: 0 });
   const n = free.length * 6;
   if (!n || !active.length) return out;
   const poses = new Map(ctx.parts.map((p) => [p.id, p.pose]));
@@ -466,18 +489,20 @@ export function freedoms(ctx: Ctx, cons: Constraint[]): Map<string, { dof: numbe
   // zentrale Differenzen: genauer als einseitige, damit doppelt festgelegte Richtungen sauber als abhängig erkannt werden
   const m = resAll(poses).length, eps = 1e-5;
   const J: Float64Array[] = Array.from({ length: n }, () => new Float64Array(m));
-  free.forEach((part, k) => {
-    const base = poses.get(part.id)!;
+  free.forEach((unit, k) => {
+    const base = unit.map((p) => poses.get(p.id)!);
+    const back = () => unit.forEach((p, i) => poses.set(p.id, base[i]));
     for (let j = 0; j < 6; j++) {
       const t: V3 = [0, 0, 0], w: V3 = [0, 0, 0];
       if (j < 3) t[j] = eps; else w[j - 3] = eps;
-      poses.set(part.id, applyDelta(ctx, part, base, t, w));
+      applyDelta(ctx, unit, poses, t, w);
       const rp = resAll(poses);
-      poses.set(part.id, applyDelta(ctx, part, base, scale(t, -1), scale(w, -1)));
+      back();
+      applyDelta(ctx, unit, poses, scale(t, -1), scale(w, -1));
       const rm = resAll(poses);
+      back();
       for (let i = 0; i < m; i++) J[k * 6 + j][i] = (rp[i] - rm[i]) / (2 * eps);
     }
-    poses.set(part.id, base);
   });
   // Nullraum über die Stufenform der Jacobi-Matrix; Zeilen vorher auf Länge 1 bringen (ändert den Nullraum nicht,
   // macht aber Millimeter- und Richtungs-Zeilen vergleichbar – wichtig bei vielen Teilen)
@@ -488,10 +513,21 @@ export function freedoms(ctx: Ctx, cons: Constraint[]): Map<string, { dof: numbe
     if (l > 1e-9) rows.push(row.map((x) => x / l));
   }
   const basis = nullspace(rows, n);
-  free.forEach((part, k) => {
+  free.forEach((unit, k) => {
     const sub6 = (from: number, to: number) => basis.map((v) => v.slice(k * 6 + from, k * 6 + to));
-    const dof = rank(sub6(0, 6), 1e-6), move = rank(sub6(0, 3), 1e-6);
-    out.set(part.id, { dof, move, turn: Math.max(0, dof - move) });
+    const dof = rank(sub6(0, 6), 1e-6), move = rank(sub6(0, 3), 1e-6), turns = sub6(3, 6), rotN = rank(turns, 1e-6);
+    let axis: Freedom["axis"];
+    if (rotN === 1) {
+      // Drehachse: Punkt, dessen Geschwindigkeit nur noch entlang der Achse zeigt (Scharnier); in der Ebene frei → Teilmitte
+      const v = basis.map((x) => x.slice(k * 6, k * 6 + 6)).sort((a, b2) => len(b2.slice(3) as V3) - len(a.slice(3) as V3))[0];
+      const w = v.slice(3) as V3, c = unitCenter(ctx, unit);
+      const p = dof <= 2 ? add(c, scale(cross(w, v.slice(0, 3) as V3), 1 / dot(w, w))) : c;
+      let d = norm(w);
+      const main = d.reduce((m2, x, i2) => (Math.abs(x) > Math.abs(d[m2]) + 1e-6 ? i2 : m2), 0);
+      if (d[main] < 0) d = scale(d, -1);
+      axis = { p, d };
+    }
+    for (const part of unit) out.set(part.id, { dof, move, turn: Math.max(0, dof - move), rot: rotN, axis });
   });
   return out;
 }

@@ -1,7 +1,7 @@
 /* Bereich Baugruppen */
-body.asm-app .workspace { grid-template-areas: "browser canvas panel"; grid-template-rows: minmax(0, 1fr); grid-template-columns: 250px minmax(0, 1fr) 340px; }
+body.asm-app .workspace { grid-template-areas: "browser canvas panel"; grid-template-rows: minmax(0, 1fr); grid-template-columns: 284px minmax(0, 1fr) 340px; }
 body.asm-app.browser-hidden .workspace { grid-template-columns: 0 minmax(0, 1fr) 340px; }
-body.asm-app.panel-hidden .workspace { grid-template-columns: 250px minmax(0, 1fr) 0; }
+body.asm-app.panel-hidden .workspace { grid-template-columns: 284px minmax(0, 1fr) 0; }
 body.asm-app.browser-hidden.panel-hidden .workspace { grid-template-columns: 0 minmax(0, 1fr) 0; }
 body.bkb .areas .area-asm[aria-current="page"] { box-shadow: inset 0 -2px 0 #f57c00; }
 
@@ -40,6 +40,15 @@ body.bkb .areas .area-asm[aria-current="page"] { box-shadow: inset 0 -2px 0 #f57
 /* Explosions-Regler im Menüband */
 .asm-explode { display: inline-flex; flex-direction: column; align-items: center; gap: 1px; font-size: .72rem; color: #d7dde4; padding: 0 .4rem; }
 .asm-explode input { width: 64px; accent-color: #f57c00; }
+/* schmale PC-Bildschirme (ab 1280 px): alles etwas enger, damit die ganze Leiste ohne Wischen hineinpasst */
+@media (max-width: 1420px) {
+  html:not(.m) body.bkb .bkb-bar { padding-inline: 2px; }
+  html:not(.m) body.bkb .bkb-bar button.rb { font-size: .66rem; padding-inline: 1px; min-width: 2.2rem; letter-spacing: -.01em; }
+  html:not(.m) body.bkb .bkb-bar .group { gap: 0; }
+  html:not(.m) .asm-explode { padding: 0 2px; justify-content: center; }
+  html:not(.m) .asm-explode span:not([data-icon]) { display: none; }
+  html:not(.m) .asm-explode input { width: 40px; }
+}
 
 /* Baum links */
 #asm-tree { overflow: auto; padding: .4rem 0 1rem; }
@@ -174,3 +183,174 @@ body.bkb .bkb-bar button.rb.asm-load-cta:focus:not(:focus-visible) { outline: no
 .asm-measure-item dt, .asm-measure-pair dt { color: #9aa4b0; }
 .asm-measure-item dd, .asm-measure-pair dd { margin: 0; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .asm-mdot { display: inline-block; width: .65rem; height: .65rem; border-radius: 50%; }
+
+/* ---------- Baugruppenbaum: Unterbaugruppen, Menü, Mehrfachauswahl ---------- */
+.asm-tree-head strong { flex: 1; min-width: 0; }
+.asm-multi { min-height: 26px; padding: 0 .5rem; font-size: .72rem; }
+.asm-multi[aria-pressed="true"] { background: #2d4a6b; border-color: #5aa6ff; color: #fff; }
+.asm-part { padding-left: calc(.55rem + var(--d, 0) * .9rem); padding-right: .35rem; gap: .35rem; }
+.asm-part .asm-pname { user-select: none; }
+.asm-part.marked { background: #22344a; box-shadow: inset 0 0 0 1px #3d6a99; }
+.asm-group { font-weight: 600; }
+.asm-group > svg { flex: none; color: #ffd166; }
+.asm-group .asm-dof { font-weight: 400; }
+.asm-twist { margin-left: -.25rem; }
+.asm-tick { flex: none; display: grid; place-items: center; width: 17px; height: 17px; border-radius: 4px; border: 1.5px solid #6b7580; color: #fff; }
+.asm-part.marked .asm-tick { background: #2f7bd6; border-color: #5aa6ff; }
+.asm-lock { flex: none; display: grid; color: #ffb066; }
+.asm-rename { flex: 1; min-width: 0; height: 24px; min-height: 24px; padding: 0 .3rem; font-size: .82rem; }
+.asm-part.drop-before { box-shadow: inset 0 2px 0 #f57c00; }
+.asm-part.drop-after { box-shadow: inset 0 -2px 0 #f57c00; }
+.asm-part.drop-into { box-shadow: inset 0 0 0 2px #f57c00; }
+.asm-isobar, .asm-markbar { position: sticky; top: -.4rem; z-index: 2; display: flex; align-items: center; gap: .3rem; padding: .35rem .6rem; background: #2b2f36; border-bottom: 1px solid #3a4048; font-size: .78rem; color: #ffd166; }
+.asm-isobar span, .asm-markbar b { flex: 1; }
+.asm-isobar button { min-height: 26px; font-size: .74rem; padding: 0 .55rem; }
+.asm-markbar { background: #22344a; color: #cfe0ff; }
+.asm-markbar button { min-height: 28px; min-width: 28px; padding: 0; display: grid; place-items: center; }
+.asm-menu { position: fixed; z-index: 90; min-width: 214px; max-height: calc(100dvh - 12px); overflow: auto; display: flex; flex-direction: column; padding: .3rem; border-radius: 10px; background: #23282f; border: 1px solid #454d57; box-shadow: 0 14px 36px rgba(0,0,0,.55); }
+.asm-menu strong { padding: .25rem .5rem .35rem; font-size: .76rem; color: #9aa4ae; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.asm-menu hr { width: 100%; margin: .2rem 0; border: 0; border-top: 1px solid #39414b; }
+.asm-menu > * { flex: none; }
+.asm-menu button { display: flex; align-items: center; gap: .5rem; min-height: 30px; padding: 0 .55rem; border: 0; background: transparent; color: #e3e6ea; font-size: .84rem; text-align: left; border-radius: 6px; box-shadow: none; }
+.asm-menu button:hover, .asm-menu button:focus-visible { background: #2d4a6b; }
+.asm-menu button svg { flex: none; color: #9fc0ff; }
+.asm-menu button.danger svg { color: #ff7b70; }
+
+/* ---------- Kleine Fenster an der Arbeitsstelle ---------- */
+.asm-pop { position: absolute; left: 12px; bottom: 46px; z-index: 6; width: 312px; max-width: calc(100% - 24px); max-height: calc(100% - 66px); display: flex; flex-direction: column; border-radius: 12px; background: rgba(31, 36, 43, .97); border: 1px solid #454d57; box-shadow: 0 16px 40px rgba(0,0,0,.5); color: #d7dde4; font-size: .82rem; }
+.asm-pop[hidden] { display: none; }
+.asm-pop-head { display: flex; align-items: center; gap: .5rem; padding: .5rem .5rem .45rem .8rem; border-bottom: 1px solid #39414b; cursor: move; }
+.asm-pop-head strong { flex: 1; min-width: 0; font-size: .88rem; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.asm-pop-x { width: 28px; min-height: 28px; padding: 0; border: 0; background: transparent; color: #9aa4ae; font-size: 1.15rem; box-shadow: none; }
+.asm-pop-body { overflow: auto; padding: .65rem .8rem .75rem; display: grid; gap: .55rem; }
+.asm-pop-body p { margin: 0; line-height: 1.4; }
+.asm-f { display: flex; align-items: center; gap: .45rem; min-width: 0; }
+.asm-f > span:first-child { flex: none; min-width: 6.4rem; color: #aab2bb; }
+.asm-f select, .asm-f input { flex: 1; min-width: 0; width: 100%; }
+.asm-pop-row { display: flex; gap: .45rem; align-items: center; flex-wrap: wrap; }
+.asm-pop-row > button { flex: 1; min-height: 32px; display: inline-flex; align-items: center; justify-content: center; gap: .2rem; padding: 0 .6rem; font-size: .8rem; }
+.asm-pop-row > .asm-f { flex: 1; }
+.asm-pop-row > .asm-f > span:first-child { min-width: 0; }
+.asm-pop-row > .asm-f:first-child > span:first-child { min-width: 0; }
+.asm-pop .asm-seg { margin: 0; }
+.asm-pop .asm-seg button { min-height: 32px; }
+.asm-rot-axes button[aria-pressed="true"] { background: var(--c, #f57c00); border-color: var(--c, #f57c00); color: #10141a; font-weight: 700; }
+.asm-rot-axes button { border-bottom: 3px solid var(--c, transparent); }
+.asm-pop-note { font-size: .75rem; color: #9aa4ae; }
+.asm-pop-warn { padding: .4rem .55rem; border-radius: 8px; background: rgba(255, 209, 102, .12); border-left: 3px solid #ffd166; color: #ffe3a3; }
+.asm-pop-warn[hidden] { display: none; }
+.asm-pop .asm-ok { padding: .4rem .55rem; border-radius: 8px; background: rgba(126, 226, 160, .1); border-left: 3px solid #7ee2a0; }
+.asm-mini { display: grid; place-items: center; min-height: 28px; min-width: 28px; padding: 0; border: 0; background: transparent; color: #aab2bb; box-shadow: none; }
+.asm-mini:hover:not(:disabled) { background: #333a43; color: #fff; }
+.asm-mini:disabled { opacity: .3; }
+.asm-pairs { list-style: none; margin: 0; padding: 0; display: grid; gap: .3rem; max-height: 210px; overflow: auto; }
+.asm-pair { width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: .35rem .55rem; border-radius: 8px; border-left: 3px solid #ff5b4f; text-align: left; min-height: 0; background: #262b32; }
+.asm-pair.near { border-left-color: #ffd166; } .asm-pair.touch { border-left-color: #7ee2a0; }
+.asm-pair span { font-size: .76rem; color: #aab2bb; }
+.asm-strip { display: flex; height: 16px; border-radius: 5px; overflow: hidden; background: #39414b; }
+.asm-strip i { display: block; min-width: 1px; }
+.asm-motion-now { font-weight: 600; color: #fff; }
+.asm-motion-res { color: #c9d1da; }
+#asm-motion-at, #asm-ex-at { width: 100%; accent-color: #f57c00; }
+.asm-rep-lost { margin: 0; padding-left: 1.1rem; font-size: .76rem; color: #ffe3a3; }
+
+/* Explosionsschritte */
+.asm-ex-play { flex-wrap: nowrap; }
+.asm-ex-play > button { flex: none; width: 38px; padding: 0; }
+.asm-ex-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .3rem; max-height: 250px; overflow: auto; }
+.asm-ex-list li { border-radius: 8px; background: #262b32; border: 1px solid transparent; }
+.asm-ex-list li.on { border-color: #f57c00; }
+.asm-ex-row { display: flex; align-items: center; }
+.asm-ex-name { flex: 1; min-width: 0; display: grid; grid-template-columns: 22px 1fr; column-gap: .4rem; text-align: left; border: 0; background: transparent; box-shadow: none; padding: .35rem .4rem; min-height: 0; font-size: .8rem; }
+.asm-ex-name b { grid-row: 1 / 3; align-self: center; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #f57c00; color: #14171b; font-size: .74rem; }
+.asm-ex-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.asm-ex-name small { color: #9aa4ae; font-size: .72rem; }
+.asm-ex-form { display: grid; gap: .45rem; padding: .3rem .55rem .6rem; }
+
+/* Nummern, Positionsnummern und Winkel im Bild */
+.asm-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
+.asm-rot-label { position: absolute; transform: translate(-50%, -150%); z-index: 4; pointer-events: none; padding: .18rem .55rem; border-radius: 7px; background: #fff; color: #14171b; font: 700 .85rem system-ui, sans-serif; box-shadow: 0 2px 10px rgba(0,0,0,.45); white-space: nowrap; }
+.asm-rot-label.blocked { background: #ff5b4f; color: #fff; }
+
+/* Schrauben automatisch: neben dem Bild, damit man sieht, was eingesetzt wird */
+dialog.asm-side[open] { position: fixed; inset: auto; top: 148px; right: 12px; margin: 0; width: 356px; max-width: calc(100vw - 24px); max-height: calc(100dvh - 190px); overflow: auto; z-index: 60; }
+.asm-side .asm-auto-opts { display: grid; grid-template-columns: 1fr 1fr; gap: .45rem .6rem; }
+.asm-side .asm-auto-opts label { flex-direction: column; align-items: stretch; gap: .15rem; font-size: .76rem; color: #aab2bb; min-width: 0; }
+.asm-side .asm-auto-opts label.toggle { flex-direction: row; align-items: center; color: #d7dde4; }
+.asm-side .asm-auto-opts .wide { grid-column: 1 / -1; }
+.asm-side .asm-auto-opts select { width: 100%; min-width: 0; }
+.asm-side .asm-auto-list { max-height: none; }
+.asm-dialog .dialog-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.asm-pop input[type="range"], .asm-explode input { padding: 0; }
+.asm-side details { margin: 0 0 .5rem; }
+.asm-side summary { padding: .35rem 0; cursor: pointer; font-size: .82rem; color: #9fc0ff; }
+.asm-side .dialog-actions { position: sticky; bottom: -1.2rem; margin: 0 -1.4rem -1.2rem; padding: .6rem 1.4rem .8rem; background: #25282f; border-top: 1px solid #39414b; }
+.asm-auto-no { flex: none; display: grid; place-items: center; width: 21px; height: 21px; border-radius: 50%; background: #7ee2a0; color: #14171b; font-weight: 700; font-size: .74rem; }
+.asm-auto-list li.tight { border-color: #b08a2e; } .asm-auto-list li.tight .asm-auto-no { background: #ffd166; }
+.asm-auto-list li.misfit { border-color: #ff5b4f; } .asm-auto-list li.misfit .asm-auto-no, .asm-auto-list li.bad .asm-auto-no { background: #ff5b4f; color: #fff; }
+.asm-auto-list li:hover { background: #2a323c; }
+.asm-auto-list li .asm-auto-len { padding-left: 1.6rem; font-size: .78rem; color: #aab2bb; }
+.asm-fit { margin: .15rem 0; padding: 0 0 0 1.6rem; display: grid; gap: 2px; }
+.asm-auto-list .asm-fit p { margin: 0; display: flex; flex-direction: row; gap: .3rem; align-items: flex-start; padding: 0; border: 0; background: none; font-size: .76rem; line-height: 1.35; color: #b9e8c8; }
+.asm-auto-list .asm-fit p svg { flex: none; margin-top: 1px; }
+.asm-auto-list .asm-fit p.warn { color: #ffd166; } .asm-auto-list .asm-fit p.bad { color: #ff9d95; opacity: 1; }
+
+/* Normteil-Auswahl */
+.asm-lib-kinds { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.asm-lib-row { flex-wrap: wrap; }
+
+/* Stückliste */
+.asm-bom-dialog { max-width: min(74rem, 96vw); }
+.asm-bom-mode { max-width: 26rem; }
+.asm-bom-wrap { overflow: auto; max-height: 56vh; }
+.asm-bom thead th { position: sticky; top: 0; background: #23282f; z-index: 1; }
+.asm-bom .asm-bom-name { padding-left: calc(.5rem + var(--d, 0) * 1.1rem); font-weight: 600; }
+.asm-bom .asm-bom-name .asm-swatch { margin-right: .4rem; vertical-align: -2px; }
+.asm-bom .asm-num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.asm-bom .asm-bom-group td { background: #262b32; }
+.asm-src { display: inline-block; margin-left: .35rem; padding: 0 .35rem; border-radius: 999px; font-size: .68rem; font-weight: 600; background: #1e3a28; color: #7ee2a0; }
+.asm-src.geschätzt { background: #3a3320; color: #ffd166; } .asm-src.eingegeben { background: #22344a; color: #9fc0ff; }
+.asm-bom-edit > td { background: #1f242b; }
+.asm-bom-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: .5rem 1rem; padding: .3rem 0; }
+.asm-bom-sum { margin: .6rem 0 .2rem; font-size: .92rem; }
+
+/* ---------- Handy und Tablet ---------- */
+html.m .asm-part, html.m .asm-con { min-height: 48px; }
+html.m .asm-part { padding-top: 0; padding-bottom: 0; }
+html.m .asm-eye { min-width: 44px; min-height: 44px; }
+html.m .asm-part .asm-recall-row { display: none; } /* steht im Menü „⋯“ */
+html.m .asm-rename { height: 40px; font-size: 16px; }
+html.m .asm-multi, html.m body.m-ui .asm-isobar button, html.m body.m-ui .m-sheet .asm-markbar button:not(.m-icon-btn), html.m body.m-ui .m-sheet .asm-isobar button:not(.m-icon-btn) { min-height: 44px; min-width: 44px; font-size: .84rem; }
+html.m .asm-menu { left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); max-height: 76dvh; border-radius: 16px; }
+html.m .asm-menu button { min-height: 46px; font-size: .95rem; }
+html.m .asm-pop { font-size: .88rem; }
+html.m .asm-pop-x { width: 44px; min-height: 44px; }
+html.m .asm-pop-head { padding: .1rem .2rem .1rem .8rem; }
+html.m .asm-pop-row > button, html.m .asm-pop .asm-seg button, html.m .asm-pop .asm-f input, html.m .asm-pop .asm-f select, html.m .asm-pair, html.m .asm-ex-form > button { min-height: 44px; }
+html.m .asm-pop .toggle { min-height: 44px; }
+html.m .asm-mini { min-width: 44px; min-height: 44px; }
+html.m #asm-motion-at, html.m #asm-ex-at { height: 44px; }
+html.m .asm-ex-play > button { width: 48px; }
+html.m .asm-side .asm-auto-opts select, html.m .asm-auto-len select, html.m .asm-lib-row select { min-height: 44px; }
+html.m .asm-auto-list li > label { min-height: 44px; }
+@media (max-width: 759px) {
+  html.m body.m-ui .asm-pop:not([hidden]) { position: fixed; left: 8px; right: 8px; bottom: calc(var(--m-dock-h) + 8px + var(--m-kb)); width: auto; max-width: none; max-height: min(52dvh, calc(100dvh - var(--m-top-h) - var(--m-dock-h) - 24px - var(--m-kb))); z-index: 45; border-radius: 16px; }
+  /* Schrauben-Vorschau: untere Hälfte, oben bleibt das Bild frei */
+  html.m #asm-auto-dialog[open] { inset: auto 0 0 0; max-height: 58dvh !important; padding-top: .8rem; }
+  html.m .asm-side .sm-dialog-sub { display: none; }
+  html.m .asm-side summary { min-height: 44px; display: list-item; line-height: 34px; }
+  /* Stückliste als Karten */
+  html.m .asm-bom, html.m .asm-bom tbody, html.m .asm-bom tr, html.m .asm-bom td { display: block; }
+  html.m .asm-bom thead { display: none; }
+  html.m .asm-bom tr { position: relative; padding: .5rem .2rem; border-bottom: 1px solid #343a42; }
+  html.m .asm-bom td { border: 0; padding: .1rem .3rem; text-align: left; }
+  html.m .asm-bom td:empty { display: none; }
+  html.m .asm-bom td[data-l]::before { content: attr(data-l) ": "; color: #8a939e; font-weight: 400; }
+  html.m .asm-bom .asm-bom-name { font-size: 1rem; padding-right: 48px; }
+  html.m .asm-bom td.asm-bom-name[data-l]::before { content: none; }
+  html.m .asm-bom td[data-l="Pos"], html.m .asm-bom td.asm-qty { display: inline-block; }
+  html.m .asm-bom .asm-bom-act { position: absolute; top: .3rem; right: 0; }
+  html.m .asm-bom-wrap { max-height: 46dvh; }
+}
+/* Chrome lässt das 3D-Bild sonst leer, solange der deckende, scrollbare Baum darüber liegt; unsichtbar durchscheinend hilft */
+html.m body.asm-app #asm-tree { background-color: rgb(38 42 48 / .995); }

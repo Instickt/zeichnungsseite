@@ -37,6 +37,16 @@ export const NEWS: NewsItem[] = [
   {
     date: "2026-12-22",
     area: "Baugruppen",
+    title: "Von der Baugruppe zur Montageanleitung",
+    text: "Explosionsschritte speichern, Positionsnummern zeigen und daraus eine Montageanleitung als PDF machen. Dazu Unterbaugruppen, Teile ersetzen, Abstände und Freigang prüfen und eine Stückliste mit Werkstoff und Gewicht für Excel. Beim Drehen folgt das Teil jetzt genau der Maus oder dem Finger, auch mit eingetipptem Winkel.",
+    image: "./news/baugruppe-montage.webp",
+    imageAlt: "Auseinandergezogene Baugruppe mit Positionsnummern und Verbindungslinien, links das Fenster mit den Schritten",
+    href: "./baugruppe.html",
+    linkText: "Baugruppen öffnen",
+  },
+  {
+    date: "2026-12-22",
+    area: "Baugruppen",
     title: "Baugruppen gemeinsam bearbeiten",
     text: "„Gemeinsam“ gibt es jetzt auch bei Baugruppen: Link schicken, und alle sehen Teile, Lage, Abhängigkeiten und Schrauben sofort – am PC und am Handy, mit Chat und Sprechen. Deine STEP-Dateien werden verschlüsselt an die anderen im Raum übertragen.",
     image: "./news/baugruppe-gemeinsam.webp",

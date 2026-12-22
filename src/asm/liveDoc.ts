@@ -3,7 +3,7 @@
  * Je Bauteil zwei Einträge (Angaben und Lage – so kann einer umbenennen, während ein anderer schiebt), je
  * Abhängigkeit, Datei, Unterbaugruppe, Stücklisten-Angabe und Montageschritt einer.
  *
- * Persönlich bleibt, was man ausgeblendet hat. STEP-Dateien stehen hier nur mit Kennung und Namen, ihr Inhalt
+ * Persönlich bleibt, was man ausgeblendet hat (Teile und Unterbaugruppen). STEP-Dateien stehen hier nur mit Kennung und Namen, ihr Inhalt
  * wird getrennt übertragen (src/live/blobs.ts).
  */
 import type { Entry } from "../live/sync";
@@ -12,7 +12,6 @@ import { parse, serialize, type AsmDoc } from "./model";
 
 /** Listen und Tabellen, die eine Baugruppe zusätzlich haben kann: Kürzel → Feld */
 const LISTS = { g: "groups", s: "steps" } as const;
-type Extra = { groups?: Fields[]; steps?: Fields[]; items?: Record<string, Fields> };
 
 /** Datei, zu der eine Geometrie gehört (null = Normteil) */
 export const fileKeyOf = (geom: string): string | null => (geom.startsWith("file:") ? geom.split("#")[0] : null);
@@ -30,7 +29,7 @@ export function flattenAsm(doc: AsmDoc, ord: Order): Map<string, Entry> {
   const used = usedFiles(doc);
   // einheitliche Form wie nach Speichern und Öffnen: gleicher Inhalt ergibt immer gleiche Einträge
   const files = Object.fromEntries([...used].map((k) => [k, { name: doc.files[k]?.name ?? k, text: "" }]));
-  const d = parse(serialize({ ...doc, files })), x = d as AsmDoc & Extra;
+  const d = parse(serialize({ ...doc, files })), x = d;
   const out = new Map<string, Entry>();
   const list = <T extends { id?: unknown }>(kind: string, items: T[], fields: (t: T) => Fields) => {
     const seen = new Set<string>(), uniq = items.filter((t) => typeof t.id === "string" && !seen.has(t.id) && !!seen.add(t.id));
@@ -42,7 +41,7 @@ export function flattenAsm(doc: AsmDoc, ord: Order): Map<string, Entry> {
   for (const p of d.parts) out.set(`x:${p.id}`, { v: [...p.pose.p.map((n) => round(n, 1e6)), ...p.pose.q.map((n) => round(n, 1e9))] });
   list("c", d.constraints, (c) => without(c, "id"));
   for (const k of used) out.set(k, { f: { name: d.files[k].name } });
-  for (const [kind, field] of Object.entries(LISTS)) list(kind, x[field] ?? [], (g) => without(g, "id"));
+  for (const [kind, field] of Object.entries(LISTS)) list(kind, x[field] ?? [], (g) => without(g, "id", "hidden"));
   for (const [k, i] of Object.entries(x.items ?? {})) out.set(`i:${k}`, { f: without(i) });
   return out;
 }
@@ -62,7 +61,7 @@ export function buildAsm(entries: Map<string, Entry>, text: Record<string, strin
   };
   const files: AsmDoc["files"] = {};
   for (const [k, e] of entries) if (k.startsWith("file:")) files[k] = { name: String((e.f as Fields | undefined)?.name ?? k), text: text[k] ?? "" };
-  const groups = of("g"), steps = of("s"), items = [...entries].filter(([k]) => k.startsWith("i:"));
+  const groups = of("g").map((g) => ({ ...g, hidden: hidden.has(g.id as string) })), steps = of("s"), items = [...entries].filter(([k]) => k.startsWith("i:"));
   const raw = {
     version: 1, title: title.v, files,
     parts: of("p").map((p) => { const v = entries.get(`x:${p.id as string}`)?.v, a = Array.isArray(v) ? v : [0, 0, 0, 0, 0, 0, 1]; return { ...p, hidden: hidden.has(p.id as string), pose: { p: a.slice(0, 3), q: a.slice(3, 7) } }; }),
