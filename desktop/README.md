@@ -13,5 +13,7 @@ Online-Adresse aus, deshalb gehen Einladungslinks auch auf dem Handy und im Brow
 | `npm test` | Programm prüfen, Einzelheiten in `test.mjs` |
 
 - Änderungen an der Webseite kommen erst mit einer neuen Setup-Datei ins Programm (Version in `package.json` erhöhen).
+- „Zuletzt geöffnet“ auf der Startseite: Stand und Vorschaubild jedes Projekts liegen in den Benutzerdaten unter `projekte/`
+  (`projekte.cjs`, Gegenstück in `src/desktop.ts` und `src/home/recentFiles.ts`). Gespeichert wird in „Dokumente\bkbCAD X“.
 - Zeichnungen aus dem Browser erscheinen nicht von selbst im Programm: dort als Datei speichern, hier öffnen.
 - Die Setup-Datei ist nicht signiert, Windows warnt deshalb beim ersten Start.

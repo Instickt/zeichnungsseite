@@ -2,7 +2,7 @@
 // Ohne Pfad läuft die Fassung aus diesem Ordner. Vorher: npm run web.
 // Mit LOKALE_SERVER=1 auch das gemeinsame Arbeiten (Räume 8787, Besprechung 8788, Kurzlinks 8789, jeweils
 // `npx wrangler dev --local-protocol https`). Die echten Server werden beim Prüfen nie angesprochen.
-import { mkdtempSync, readFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, extname, join } from "node:path";
@@ -76,9 +76,61 @@ check("3D-Teil 150 × 100 × 60 wird berechnet", Math.abs(volume - 900000) < 1, 
 await shot(page, "programm-3d.png");
 await page.evaluate(() => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["Inhalt"])); a.download = "Probe.bkbcadx"; document.body.append(a); a.click(); a.remove(); });
 await until(() => app.evaluate(() => globalThis.saved.length > 0));
-const saved = await app.evaluate(() => globalThis.saved[0]);
-check("Datei speichern", saved?.state === "completed" && readFileSync(saved.path, "utf8") === "Inhalt", saved?.path);
+const probe = await app.evaluate(() => globalThis.saved[0]);
+check("Datei speichern", probe?.state === "completed" && readFileSync(probe.path, "utf8") === "Inhalt", probe?.path);
 check("Kopieren in die Zwischenablage", await page.evaluate(() => navigator.clipboard.writeText("Probe").then(() => true, () => false)));
+
+/* ---------- Zuletzt geöffnet ---------- */
+const home = async () => { await page.goto(`${ONLINE}index.html`); await page.waitForSelector("#recent:not([hidden])"); };
+const cards = () => page.$$eval(".recent-card", (cs) => cs.map((c) => ({ kind: c.querySelector(".recent-kind").textContent, name: c.querySelector("b").textContent, note: c.querySelector("small").textContent, image: !!c.querySelector("img") })));
+const has = (list, kind, name) => list.some((c) => c.kind === kind && c.name.includes(name));
+await page.click("#btn-3d-save"); // als .bkbcadx speichern
+await until(() => app.evaluate(() => globalThis.saved.some((s) => /\.bkbcadx$/.test(s.path) && !/Probe/.test(s.path))));
+await page.waitForTimeout(800);
+const mindmap = async (name) => { // neue Mindmap, nie als Datei gespeichert
+  await page.goto(`${ONLINE}struktur.html`);
+  await page.waitForFunction(() => window.__sm); await page.waitForTimeout(900);
+  if (!(await page.isVisible("#sm-new-dialog"))) await page.click("#sm-new");
+  await page.waitForTimeout(500);
+  await page.locator("#sm-new-dialog button:not(#sm-new-cancel)").first().click();
+  await page.waitForTimeout(600);
+  await page.evaluate(() => window.__sm.select(window.__sm.doc.root.id));
+  await page.click("#sm-add-child"); await page.keyboard.type(name); await page.keyboard.press("Enter");
+  await page.waitForTimeout(2000);
+};
+await mindmap("Erste Idee");
+await mindmap("Zweite Idee");
+await home();
+await until(async () => (await cards()).length >= 3 && (await cards()).every((c) => c.image), 5000);
+let list = await cards();
+check("3D-Teil steht mit Bild und als Datei in der Liste", list.some((c) => c.kind === "3D-CAD" && c.image && /als Datei/.test(c.note)), JSON.stringify(list));
+check("Jedes Projekt hat ein Vorschaubild, leere Bereiche fehlen", list.length === 3 && list.every((c) => c.image));
+check("Beide Mindmaps bleiben erhalten, auch ohne Speichern", list.filter((c) => c.kind === "Mindmap").length === 2);
+await shot(page, "zuletzt.png");
+await page.locator(".recent-card", { hasText: "3D-CAD" }).locator(".recent-open").click();
+await page.waitForFunction(() => window.__app?.editor.project.model3d);
+await page.waitForTimeout(1500);
+check("3D-Teil öffnet aus der Liste im 3D-CAD", await page.evaluate(() => document.body.classList.contains("mode-3d") || !document.querySelector("#ws3d").hidden));
+await home();
+await page.locator(".recent-card", { hasText: "Mindmap" }).nth(1).locator(".recent-open").click();
+await page.waitForFunction(() => window.__sm);
+check("Ältere Mindmap öffnet mit ihrem Inhalt", await until(() => page.evaluate(() => JSON.stringify(window.__sm.doc.root).includes("Erste Idee"))));
+await page.waitForTimeout(800);
+await home();
+check("Öffnen legt keine doppelten Einträge an", (await cards()).length === list.length, `${(await cards()).length} statt ${list.length}`);
+// eine Datei von der Festplatte über „Öffnen“ im Bereich
+const file = (await app.evaluate(() => globalThis.saved)).find((s) => /\.bkbcadx$/.test(s.path) && !/Probe/.test(s.path)).path;
+copyFileSync(file, join(data, "Halter_links.bkbcadx"));
+await page.goto(`${ONLINE}zeichnen.html`); await page.waitForTimeout(1200);
+await page.click("#btn-new"); await page.waitForTimeout(200); await page.click("#btn-new-yes"); await page.waitForTimeout(700);
+await page.setInputFiles("#file-open", join(data, "Halter_links.bkbcadx"));
+await page.waitForTimeout(1500);
+await home();
+check("Geöffnete Datei steht mit ihrem Namen in der Liste", has(await cards(), "3D-CAD", "Halter links"), JSON.stringify(await cards()));
+const before = (await cards()).length;
+await page.locator(".recent-card").last().locator(".recent-acts button").last().click();
+await page.click(".recent-dlg .recent-yes");
+check("Eintrag entfernen", await until(async () => (await cards()).length === before - 1));
 
 /* ---------- Links nach draußen ---------- */
 await page.evaluate(() => { window.open("https://wa.me/?text=Hallo", "_blank", "noopener"); window.open("file:///etc/passwd"); });
@@ -115,8 +167,8 @@ if (servers) {
   await page.evaluate(() => { const sm = window.__sm; sm.select(sm.doc.root.id); });
   await page.click("#sm-add-child");
   await page.keyboard.type("Vom Programm"); await page.keyboard.press("Enter");
-  const has = (p, t) => p.evaluate((t) => JSON.stringify(window.__sm.doc.root).includes(t), t);
-  check("Änderung im Programm erscheint auf dem Handy", await until(() => has(guest, "Vom Programm")));
+  const shows = (p, t) => p.evaluate((t) => JSON.stringify(window.__sm.doc.root).includes(t), t);
+  check("Änderung im Programm erscheint auf dem Handy", await until(() => shows(guest, "Vom Programm")));
   await shot(page, "programm-gemeinsam.png"); await shot(guest, "handy-gemeinsam.png");
 
   // Menü „Kopierten Link öffnen“

@@ -6,6 +6,7 @@
  * öffnet, bekommt eine Kopie vom aktuellen Stand – kein gemeinsames Arbeiten.
  */
 
+import { keepInProgram } from "./desktop";
 import { openWhatsapp, WA_HINT } from "./whatsapp";
 import { STORE, loadShort, shortFromHash, shortLinksOn, storeShort } from "./shortLink";
 
@@ -241,6 +242,7 @@ export function setupShare(env: ShareEnv): { open: () => Promise<void> } {
     if (!dlg.open) dlg.showModal();
   }
   env.button.addEventListener("click", () => void open());
+  keepInProgram(env);
 
   /* ---------- Empfangen: erst Vorschau, dann bestätigen ---------- */
   void (async () => {

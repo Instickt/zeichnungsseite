@@ -557,7 +557,7 @@ function saveFile() {
     savedSnapshot = text;
     updateSavedStatus();
     reminder.saved();
-    toast(`Projekt als „${projectFilename(editor.project)}“ gespeichert (Download-Ordner).`);
+    toast(`Projekt als „${projectFilename(editor.project)}“ gespeichert${window.bkbDesktop ? "" : " (Download-Ordner)"}.`);
   } catch {
     toast("Speichern fehlgeschlagen. Bitte erneut versuchen oder Speicherplatz prüfen.", "error");
   }
@@ -676,7 +676,7 @@ function saveBkbcadx() {
     download(name, new Blob([text], { type: "application/json" }));
     savedSnapshot = serializeProject(editor.project);
     updateSavedStatus();
-    toast(`Projekt als „${name}“ gespeichert (Download-Ordner).`);
+    toast(`Projekt als „${name}“ gespeichert${window.bkbDesktop ? "" : " (Download-Ordner)"}.`);
   } catch {
     toast("Speichern fehlgeschlagen. Bitte erneut versuchen.", "error");
   }

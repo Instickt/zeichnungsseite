@@ -7,6 +7,7 @@ import "./home.css";
 import { applyIcons } from "../icons";
 import { renderHotfix, renderNews } from "./news";
 import { renderHomeRoadmap } from "./roadmap";
+import { renderRecent } from "./recentFiles";
 import "../mobile/shell";
 
 applyIcons(document);
@@ -19,6 +20,9 @@ export function greeting(hour: number): string {
 
 const g = document.getElementById("hero-greet");
 if (g) g.textContent = greeting(new Date().getHours());
+
+const recentHost = document.getElementById("recent");
+if (recentHost) renderRecent(recentHost);
 
 const newsHost = document.getElementById("news-list");
 if (newsHost) renderNews(newsHost);

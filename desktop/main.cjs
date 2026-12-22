@@ -7,6 +7,7 @@
 const { app, BrowserWindow, Menu, clipboard, desktopCapturer, dialog, net, protocol, session, shell } = require("electron");
 const { readFile } = require("node:fs/promises");
 const path = require("node:path");
+const { setupProjects } = require("./projekte.cjs");
 
 const ORIGIN = "https://instickt.github.io";
 const BASE = "/zeichnungsseite/";
@@ -51,7 +52,7 @@ function passOn(request) {
 const windowOptions = () => ({
   width: 1440, height: 900, minWidth: 1024, minHeight: 640,
   title: "bkbCAD X", backgroundColor: "#17211c",
-  webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, plugins: true, spellcheck: false },
+  webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, plugins: true, spellcheck: false, preload: path.join(__dirname, "preload.cjs") },
 });
 
 function createWindow(url = START) {
@@ -154,7 +155,10 @@ else {
       chooseScreen(parent).then((s) => done(s ? { video: s } : {}), () => done({}));
     });
 
+    const projects = setupProjects({ base: `${ORIGIN}${BASE}`, isOwn });
+    ses.on("will-download", (_e, item, contents) => projects.onDownload(item, contents));
+
     buildMenu();
-    createWindow();
+    createWindow().maximize();
   });
 }

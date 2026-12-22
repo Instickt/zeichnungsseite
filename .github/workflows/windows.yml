@@ -39,6 +39,24 @@ jobs:
         shell: pwsh
         working-directory: desktop
         run: node test.mjs "$env:PROGRAMM"
+      - name: „Zuletzt geöffnet“ prüfen und Bildschirmfotos machen
+        shell: pwsh
+        working-directory: desktop
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction SilentlyContinue
+          (New-Object -ComObject Shell.Application).MinimizeAll()
+          Start-Sleep 2
+          New-Item -ItemType Directory bilder | Out-Null
+          $env:SHOT_DIR = (Resolve-Path bilder).Path
+          node test-liste.mjs "$env:PROGRAMM"
+      # nur die Bilder mit Beispielprojekten, nie die Setup-Datei
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bildschirmfotos
+          path: desktop/bilder/*.png
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Deinstallieren
         shell: pwsh
         run: |
