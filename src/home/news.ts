@@ -17,6 +17,16 @@ export const NEWS: NewsItem[] = [
   {
     date: "2026-12-22",
     area: "Leitungsplanung",
+    title: "Raum aufnehmen und live zusehen",
+    text: "Ziele mit dem Handy auf die Ecken unten und einmal auf eine Ecke oben, schon steht der ganze Raum mit Maßen im Plan. Arbeitet ihr gemeinsam, sehen die anderen am PC oder auf einem zweiten Handy in der 3D-Ansicht zu, wie Wände, Leitungen und Geräte mitwachsen. Kameramaße sind ungefähr, nachgemessene Längen tippst du einfach ein.",
+    image: "./news/raum-live.webp",
+    imageAlt: "Links das Handy beim Anzielen einer Raumecke, rechts der PC mit dem Raum in 3D, der gerade mitwächst",
+    href: "./planung.html",
+    linkText: "Leitungsplanung öffnen",
+  },
+  {
+    date: "2026-12-22",
+    area: "Leitungsplanung",
     title: "Geräte und Wände in 3D",
     text: "Außengerät, Wandgerät, Truhengerät und Deckenkassette sehen in der 3D-Ansicht jetzt aus wie echte Geräte, auch in der Ansicht für deine Kunden. Beim Maß nehmen mit Kamera entstehen die Wände von selbst: an jedem Durchbruch und um jede Ecke. Ihre Länge und Höhe dienen nur der Anschauung.",
     image: "./news/geraete-3d.webp",

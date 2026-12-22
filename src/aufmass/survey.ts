@@ -7,6 +7,8 @@
  * Nichts wird erfunden: Wanddicke, Durchmesser und Raumhöhe bleiben offen, bis sie gemessen oder eingetippt sind.
  */
 import type { DeviceKind } from "../plan/model";
+import type { Shape } from "./shape";
+export type { Shape };
 import { UP, add, cross, dist, dot, flat, len, mul, sub, turn, unit, v3, yawOf, type Ray, type V3 } from "./geo";
 
 /** Fläche, auf der gezeichnet wird; n zeigt zum Betrachter */
@@ -51,6 +53,10 @@ export interface Survey {
   rough: boolean;
   /** Kameramaße im Verhältnis zu den eingetippten mitrechnen */
   fit?: boolean;
+  /** Räume, deren Ecken aufgenommen sind */
+  shapes?: Shape[];
+  /** Blatt im Plan, auf dem dieses Aufmaß liegt */
+  sheet?: string;
   /** Wände dazu sind im Plan angelegt */
   walls?: boolean;
   /** Drehung im Plan, bleibt nach dem ersten Einfügen gleich */
@@ -66,6 +72,9 @@ export const endOf = (r: Run): V3 => (r.legs.length ? r.legs[r.legs.length - 1].
 export const endSurf = (r: Run): Surface => (r.legs.length ? r.legs[r.legs.length - 1].surf : r.surf);
 export const legLength = (r: Run, i: number): number => dist(i ? r.legs[i - 1].to : r.start, r.legs[i].to);
 export const runLength = (r: Run): number => r.legs.reduce((s, _l, i) => s + legLength(r, i), 0);
+export const shapes = (s: Survey): Shape[] => (s.shapes ?? []).filter((x) => x.pts.length > 1);
+/** gibt es schon etwas Gemessenes? */
+export const begunAny = (s: Survey): boolean => s.runs.length > 0 || shapes(s).length > 0;
 export const totalLength = (s: Survey): number => s.runs.reduce((n, r) => n + runLength(r), 0);
 /** Richtung der letzten Strecke (null = noch keine) */
 export function lastDir(s: Survey, r: Run): V3 | null {
@@ -74,6 +83,13 @@ export function lastDir(s: Survey, r: Run): V3 | null {
   return p && p.end?.kind !== "hole" ? lastDir(s, p) : null;
 }
 export const room = (s: Survey, id: string): Room => s.rooms.find((r) => r.id === id) ?? s.rooms[0];
+
+/** neuer Raum zum Aufnehmen; ein angefangener ohne Ecken wird ersetzt */
+export function startShape(s: Survey, roomId: string, at: V3): Shape {
+  const x: Shape = { id: newId("e"), room: roomId, pts: [], height: null, open: true, at };
+  s.shapes = [...(s.shapes ?? []).filter((y) => y.pts.length > 2 && !y.open), x];
+  return x;
+}
 
 /* ---------- Zielen ---------- */
 /** Schnitt des Blickstrahls mit der Fläche durch `p` (null = Fläche nicht getroffen oder zu weit weg) */
@@ -306,6 +322,6 @@ export function readSurvey(text: string | null): Survey | null {
     const s = JSON.parse(text) as Survey;
     if (s?.v !== 1 || ![s.rooms, s.runs, s.holes, s.devices].every(Array.isArray) || !s.rooms.length) return null;
     const ok = (p: V3) => p && [p.x, p.y, p.z].every(Number.isFinite);
-    return s.runs.every((r) => ok(r.start) && ok(r.surf?.n) && r.legs.every((l) => ok(l.to) && ok(l.surf?.n))) && s.holes.every((h) => ok(h.p)) && s.devices.every((d) => ok(d.p)) ? s : null;
+    return s.runs.every((r) => ok(r.start) && ok(r.surf?.n) && r.legs.every((l) => ok(l.to) && ok(l.surf?.n))) && s.holes.every((h) => ok(h.p)) && s.devices.every((d) => ok(d.p)) && (s.shapes === undefined || (Array.isArray(s.shapes) && s.shapes.every((x) => Array.isArray(x.pts) && x.pts.every(ok) && ok(x.at)))) ? s : null;
   } catch { return null; }
 }

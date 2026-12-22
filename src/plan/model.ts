@@ -238,7 +238,7 @@ export interface Wall extends OnLevel {
   /** Höhe der Wand in mm (vom Nutzer); null = offen */
   height: number | null;
   /** automatisch zum Kamera-Aufmaß erzeugt: Länge und Höhe sind nur Anschauung, kein Maß; dazu die Mitte der Durchbrüche (mm) */
-  auto?: { holes: { x: number; y: number; z: number }[] };
+  auto?: { holes: { x: number; y: number; z: number }[]; /** Wand eines aufgenommenen Raums: Richtung nach außen, Länge aus der Kamera (mm) */ room?: { x: number; y: number; len: number } };
 }
 
 /** Tür oder Fenster in einer Wand. Liegt auf einer Außenkante der Wand und geht ganz durch. */

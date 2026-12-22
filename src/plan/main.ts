@@ -69,6 +69,10 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, 
 const editor = new PlanEditor(emptyPlanProject());
 /** Gemeinsam bearbeiten (Live-Raum), wird am Ende eingerichtet */
 let live: LivePlan | null = null;
+/** Kamera offen: Der Plan darunter ist verdeckt und wird erst beim Schließen neu gezeichnet, sonst ruckelt das Kamerabild */
+let measuring = false;
+/** zuletzt gesehene Aufmaße im gemeinsamen Raum (für den Hinweis „wird gerade gemessen“) */
+let seenRoom: unknown = null, seenSurveys = new Map<string, string>(), watchTimer = 0, watchOff = "";
 const viewOnly = (): boolean => !!live?.readOnly;
 const canvas = new DrawingCanvas($("pl-canvas-host"));
 canvas.viewport.minScale = 0.0005;
@@ -906,16 +910,18 @@ const view3d = setupView3d(() => editor.page, () => editor.assets, toast, { onSh
 {
   const btn = $("pl-3d-open");
   btn.addEventListener("click", () => {
-    if (!hasLevels(editor.page)) { toast("Die 3D-Ansicht gibt es ab zwei Ebenen. Lege zuerst rechts unter „Ebenen“ eine zweite Ebene an.", "error"); return; }
+    if (!can3d(editor.page)) { toast("Die 3D-Ansicht gibt es ab zwei Ebenen. Lege zuerst rechts unter „Ebenen“ eine zweite Ebene an.", "error"); return; }
     planCmdHelp = "view3d";
     renderPanel();
     void view3d.open();
   });
 }
+/** ab zwei Ebenen; ein mit der Kamera aufgenommener Raum hat Wände und zählt auch */
+function can3d(g: PlanPage): boolean { return hasLevels(g) || (!!g.survey && g.elements.some((e) => e.type === "wall")); }
 function update3dButton(): void {
   const btn = document.getElementById("pl-3d-open");
   if (!btn) return;
-  const on = hasLevels(editor.page) && editor.page.kind !== "photo";
+  const on = can3d(editor.page) && editor.page.kind !== "photo";
   btn.classList.toggle("pl-3d-ready", on);
   btn.setAttribute("aria-disabled", String(!on));
   btn.title = on ? "3D-Ansicht: den ganzen Plan in 3D ansehen (drehen, von unten, zoomen) – nur ansehen" : "3D-Ansicht: erst ab zwei Ebenen verfügbar";
@@ -2418,9 +2424,13 @@ const reminder = setupSaveReminder(() => save(), "„Öffnen“");
 editor.onChange(() => {
   const shared = live?.changed() ?? false;
   if (!shared) reminder.changed();
-  selUnit.value = editor.project.unit;
-  render();
-  if (live?.remote) renderPanelRemote(); else renderPanel();
+  if (!measuring) {
+    selUnit.value = editor.project.unit;
+    render();
+    if (live?.remote) renderPanelRemote(); else renderPanel();
+    view3d.sync();
+    watchSurvey();
+  }
   if (shared) return;
   clearTimeout(saveTimer);
   saveTimer = window.setTimeout(saveLocal, 300);
@@ -2450,22 +2460,39 @@ function openCamera(straight: boolean): void {
     setTool("select"); fitAll();
     if (then === "3d") void view3d.open(); else if (then === "bom") bomDialog.open(); else if (then === "sales") salesDialog.open(); else toast(text);
   };
-  void loadAufmass().then((m) => m.start({
-    toast: (t, e) => toast(t, e ? "error" : "info"),
-    closed: () => setTimeout(offerStart, 0),
-    resume: survey ? { survey: structuredClone(survey), name: page.name, straight } : undefined,
-    finish: (s, then) => {
-      if (viewOnly()) { toast("Hier kannst du nur ansehen.", "error"); return; }
-      editor.commit("Maß nehmen mit Kamera", (p) => { m.insertSurvey(p, s); });
-      show(then, "Aufmaß als neues Blatt eingefügt. „Rückgängig“ nimmt es wieder heraus.");
-    },
-    update: (s, then) => {
-      if (viewOnly()) { toast("Hier kannst du nur ansehen.", "error"); return; }
-      let ok = false;
-      editor.commit("Weiter gemessen", (p) => { ok = m.updateSurvey(p, page.id, s); if (!ok) m.insertSurvey(p, s); });
-      show(then, ok ? `„${page.name}“ ist ergänzt.` : "Das alte Blatt gibt es nicht mehr. Das Aufmaß liegt auf einem neuen Blatt.");
-    },
-  })).catch(noAufmass);
+  void loadAufmass().then((m) => {
+    /** im gemeinsamen Raum liegt das Aufmaß schon beim Messen im Plan; alles zusammen ist ein Rückgängig-Schritt */
+    let draft = false;
+    const label = straight ? "Weiter gemessen" : "Maß nehmen mit Kamera";
+    const place = (p: typeof editor.project, s: Parameters<typeof m.insertSurvey>[1]): PlanPage => {
+      const have = s.sheet && p.pages.find((g) => g.id === s.sheet && g.survey);
+      return have && m.updateSurvey(p, have.id, s) ? have : m.insertSurvey(p, s);
+    };
+    const settle = () => { if (draft) { draft = false; editor.endLive(label, true); } };
+    const done = (s: Parameters<typeof m.insertSurvey>[1], then: "plan" | "3d" | "bom" | "sales", text: (had: boolean) => string) => {
+      if (viewOnly()) { settle(); toast("Hier kannst du nur ansehen.", "error"); return; }
+      const had = draft || editor.project.pages.some((g) => g.id === s.sheet && g.survey);
+      if (draft) { place(editor.project, s); settle(); } else editor.commit(label, (p) => { place(p, s); });
+      show(then, text(had));
+    };
+    return m.start({
+      toast: (t, e) => toast(t, e ? "error" : "info"),
+      // „Fertig“ kommt direkt danach und gehört noch zum selben Rückgängig-Schritt
+      closed: () => { measuring = false; setTimeout(() => { settle(); editor.notify(); offerStart(); }, 0); },
+      resume: survey ? { survey: { ...structuredClone(survey), sheet: page.id }, name: page.name, straight } : undefined,
+      shared: () => !!live?.session && !viewOnly(),
+      progress: (s) => {
+        if (!live?.session || viewOnly()) return null;
+        if (!draft) { editor.beginLive(); draft = true; }
+        const g = place(editor.project, s);
+        editor.notify();
+        return { sheet: g.id, yaw: s.yaw };
+      },
+      drop: () => { if (draft) { draft = false; editor.cancelLive(); } },
+      finish: (s, then) => done(s, then, () => "Aufmaß als neues Blatt eingefügt. „Rückgängig“ nimmt es wieder heraus."),
+      update: (s, then) => done(s, then, (had) => (had ? `„${editor.page.name}“ ist ergänzt.` : "Das alte Blatt gibt es nicht mehr. Das Aufmaß liegt auf einem neuen Blatt.")),
+    }).then(() => { measuring = true; });
+  }).catch(noAufmass);
 }
 $("pl-camera").addEventListener("click", () => openCamera(false));
 $("pl-survey-more").addEventListener("click", () => openCamera(true));
@@ -2496,6 +2523,31 @@ function drawSurveyMarks(g: SVGGElement): void {
     const t = svgEl("text", { x: p.x, y: p.y + 5, class: "pl-leg-no" }); t.textContent = String(m.n);
     g.append(svgEl("circle", { cx: p.x, cy: p.y, r: 12, class: "pl-leg-dot" }), t);
   }
+}
+/* ---------- Jemand misst gerade: live in 3D zusehen ---------- */
+const watchBar = h("div", { class: "pl-watch", id: "pl-watch", role: "status" });
+watchBar.hidden = true;
+$("pl-canvas-host").append(watchBar);
+function watchSurvey(): void {
+  const room = live?.session ?? null;
+  const now = new Map(editor.project.pages.filter((g) => g.survey).map((g) => [g.id, JSON.stringify(g.survey)]));
+  const fresh = room && room === seenRoom && live?.remote ? editor.project.pages.find((g) => g.survey && seenSurveys.get(g.id) !== now.get(g.id)) : undefined;
+  // der Stand beim Beitreten zählt nicht als „misst gerade“
+  if (room !== seenRoom) { watchBar.hidden = true; watchOff = ""; }
+  seenRoom = room;
+  seenSurveys = now;
+  if (!room) return;
+  if (!fresh) return;
+  view3d.pulse();
+  clearTimeout(watchTimer);
+  watchTimer = window.setTimeout(() => { watchBar.hidden = true; watchOff = ""; }, 60_000);
+  if (watchOff === fresh.id) return;
+  const go = h("button", { type: "button", id: "pl-watch-3d", class: "primary", text: "Live in 3D zusehen" }), no = h("button", { type: "button", id: "pl-watch-no", "aria-label": "Hinweis schließen", text: "✕" });
+  const id = fresh.id;
+  go.addEventListener("click", () => { watchBar.hidden = true; watchOff = id; if (!editor.project.pages.some((g) => g.id === id)) return; editor.project.activePageId = id; editor.notify(); fitAll(); void view3d.open(); });
+  no.addEventListener("click", () => { watchBar.hidden = true; watchOff = id; });
+  watchBar.replaceChildren(h("span", { class: "pl-watch-dot" }), h("span", { text: `„${fresh.name}“ wird gerade gemessen` }), go, no);
+  watchBar.hidden = false;
 }
 /* ---------- Auswahl beim Start auf Handy und Tablet ---------- */
 const startChoice = setupStartChoice({

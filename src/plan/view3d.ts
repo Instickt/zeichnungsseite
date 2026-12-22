@@ -33,7 +33,7 @@ const h = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, 
   return el;
 };
 
-const OPAQUE_WALL = 1, GHOST_WALL = 0.13, /** Wände aus dem Kamera-Aufmaß tragen die Leitung und bleiben deutlicher stehen */ GHOST_AUTO = 0.42, CEILING_OPACITY = 0.3, GHOST_CEILING = 0.07;
+const OPAQUE_WALL = 1, GHOST_WALL = 0.13, /** Wände aus dem Kamera-Aufmaß tragen die Leitung und bleiben deutlicher stehen */ GHOST_AUTO = 0.42, GHOST_ROOM = 0.2, CEILING_OPACITY = 0.3, GHOST_CEILING = 0.07;
 
 export interface View3dInfo {
   open: boolean;
@@ -66,6 +66,9 @@ export function setupView3d(getPage: () => PlanPage, getAssets: () => Record<str
   const bar = h("div", { class: "pl-3d-bar" }, title, fit, top, bottom, wallsBtn, ceilBtn, envBtn,
     h("span", { class: "pl-3d-ro", title: "In der 3D-Ansicht kann man nichts verändern", text: "Nur ansehen" }), ...(opts.onShare ? [shareBtn] : []), ...(opts.viewer ? [] : [close]));
   if (opts.onShare) shareBtn.addEventListener("click", () => opts.onShare!());
+  const liveTag = h("span", { class: "pl-3d-live", id: "pl-3d-live" }, h("span", { class: "pl-watch-dot" }), "wächst live mit");
+  liveTag.hidden = true;
+  title.after(liveTag);
   const host = h("div", { class: "pl-3d-host", id: "pl-3d-host" });
   const marks = h("div", { class: "pl-3d-marks", id: "pl-3d-marks" });
   const levelBox = h("div", { class: "pl-3d-levels", id: "pl-3d-levels" });
@@ -140,8 +143,10 @@ export function setupView3d(getPage: () => PlanPage, getAssets: () => Record<str
         for (const hit of raycaster.intersectObjects(targets, false)) if (!hit.object.parent?.userData.auto || dist - hit.distance > WALL_BACK + 40) next.add(hit.object.userData.wallId ?? hit.object.userData.ceilingId);
       }
     }
+    // Aufgenommener Raum: Wände auf der Seite des Betrachters durchsichtig, so sieht man immer hinein
+    for (const g of S.walls) { const r = g.userData.room as { x: number; y: number; at: THREE.Vector3 } | undefined; if (r && (camera.position.x - r.at.x) * r.x + (camera.position.y - r.at.y) * r.y > 0) next.add(g.userData.wallId); }
     ghosted = next;
-    for (const g of S.walls) setOpacity(g, ghosted.has(g.userData.wallId) ? (g.userData.auto ? GHOST_AUTO : GHOST_WALL) : OPAQUE_WALL, !ghosted.has(g.userData.wallId));
+    for (const g of S.walls) setOpacity(g, ghosted.has(g.userData.wallId) ? (g.userData.room ? GHOST_ROOM : g.userData.auto ? GHOST_AUTO : GHOST_WALL) : OPAQUE_WALL, !ghosted.has(g.userData.wallId));
     for (const g of S.ceilings) setOpacity(g, ghosted.has(g.userData.ceilingId) ? GHOST_CEILING : CEILING_OPACITY, false);
   }
   function setOpacity(g: THREE.Group, o: number, depthWrite: boolean): void {
@@ -158,7 +163,8 @@ export function setupView3d(getPage: () => PlanPage, getAssets: () => Record<str
     occTimer = window.setTimeout(() => { occTimer = 0; updateOcclusion(); render(); }, 90);
   }
 
-  function view(dir: THREE.Vector3): void {
+  /** Blick so, dass alles im Bild ist; `smooth` = sanft dorthin gleiten */
+  function view(dir: THREE.Vector3, smooth = false): void {
     if (!camera || !controls || !S) return;
     const box = S.box.clone();
     const visibleBox = new THREE.Box3();
@@ -173,13 +179,28 @@ export function setupView3d(getPage: () => PlanPage, getAssets: () => Record<str
     camera.near = Math.max(dist / 1000, 1);
     camera.far = dist * 20;
     camera.updateProjectionMatrix();
+    const to = center.clone().add(dir.clone().normalize().multiplyScalar(dist));
+    cancelAnimationFrame(glide);
+    if (!smooth || still()) { place3d(center, to); return; }
+    const c0 = controls.target.clone(), p0 = camera.position.clone(), t0 = performance.now();
+    const go = (now: number) => { const k = Math.min(1, (now - t0) / 600), e = 1 - (1 - k) ** 3; place3d(c0.clone().lerp(center, e), p0.clone().lerp(to, e), k < 1); if (k < 1 && dlg.open) glide = requestAnimationFrame(go); };
+    glide = requestAnimationFrame(go);
+  }
+  let glide = 0;
+  const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function place3d(center: THREE.Vector3, pos: THREE.Vector3, moving = false): void {
+    if (!camera || !controls) return;
     controls.target.copy(center);
-    camera.position.copy(center).add(dir.clone().normalize().multiplyScalar(dist));
+    camera.position.copy(pos);
     camera.lookAt(center);
-    controls.update();
-    updateOcclusion();
+    self = true; controls.update(); self = false;
+    if (!moving) updateOcclusion();
     render();
   }
+  /** true, während das Programm selbst die Kamera bewegt */
+  let self = false;
+  /** der Betrachter hat noch nicht selbst gedreht: Ansicht darf beim Mitwachsen neu einpassen */
+  let follow = true;
   const inEnv = (o: THREE.Object3D): boolean => { for (let x: THREE.Object3D | null = o; x; x = x.parent) if (x === env?.group) return true; return false; };
   const isShown = (o: THREE.Object3D): boolean => { for (let x: THREE.Object3D | null = o; x; x = x.parent) if (!x.visible) return false; return true; };
   const DIR_FRONT = new THREE.Vector3(0.75, -1.1, 1.05);
@@ -218,6 +239,110 @@ export function setupView3d(getPage: () => PlanPage, getAssets: () => Record<str
     void page;
   }
 
+  /** Inhalt, von dem die 3D-Ansicht abhängt */
+  const signature = (p: PlanPage) => JSON.stringify([p.id, p.elements, p.levels, p.layers, p.background, p.backgroundVisible]);
+  let shown = "", syncTimer = 0, liveTimer = 0;
+  async function build(page: PlanPage): Promise<void> {
+    const next = await buildPlanScene(page, getAssets());
+    S?.dispose();
+    S = next;
+    shown = signature(page);
+    markers = [];
+    marks.replaceChildren();
+    for (const m of passThroughs(page)) {
+      const el = h("div", { class: `pl-3d-mark pl-3d-mark-${m.kind}`, "data-kind": m.kind, text: m.kind === "wand" ? "Wanddurchgang" : "Deckendurchgang" });
+      el.title = m.kind === "wand" ? "Hier geht die Leitung durch die Wand: Bohrung bzw. Wanddurchführung einplanen." : "Hier geht die Leitung durch die Decke: Deckendurchbruch einplanen.";
+      marks.append(el);
+      const owner = page.elements.find((x) => x.id === m.elementId);
+      markers.push({ m, el, levelId: owner ? levelOfElement(page, owner).id : null });
+    }
+    // Bemaßung am Wanddurchbruch: Höhe ab Boden (senkrecht) und Abstand von der Wandecke (waagrecht)
+    dims = new THREE.Group();
+    dims.name = "bemassung";
+    const dimMat = new THREE.LineBasicMaterial({ color: "#d9480f", depthTest: false, transparent: true });
+    const tickMat = dimMat;
+    const line = (a: THREE.Vector3, b: THREE.Vector3) => { const g = new THREE.BufferGeometry().setFromPoints([a, b]); const l = new THREE.Line(g, dimMat); l.renderOrder = 10; dims!.add(l); };
+    for (const mk of [...markers]) {
+      const m = mk.m;
+      if (m.kind !== "wand" || m.floorZ === undefined) continue;
+      const p = new THREE.Vector3(m.x, m.y, m.z), f = new THREE.Vector3(m.x, m.y, m.floorZ);
+      const hMm = m.z - m.floorZ;
+      mk.el.append(h("span", { class: "pl-3d-mark-dims", text: ` · ${fmtM(hMm)} ab Boden${m.edgeDist !== undefined ? ` · ${fmtM(m.edgeDist)} ab Kante` : ""}` }));
+      mk.el.dataset.height = String(Math.round(hMm));
+      if (m.edgeDist !== undefined) mk.el.dataset.edge = String(Math.round(m.edgeDist));
+      if (hMm > 1) {
+        line(f, p);
+        const lab = h("div", { class: "pl-3d-dim", "data-dim": "hoehe", text: `↕ ${fmtM(hMm)}` });
+        marks.append(lab);
+        markers.push({ m, el: lab, levelId: mk.levelId, at: f.clone().lerp(p, 0.5) });
+      }
+      if (m.corner && m.edgeDist !== undefined && m.edgeDist > 1) {
+        const c = new THREE.Vector3(m.corner.x, m.corner.y, m.z);
+        line(c, p);
+        line(new THREE.Vector3(c.x, c.y, m.z - 120), new THREE.Vector3(c.x, c.y, m.z + 120));
+        const lab = h("div", { class: "pl-3d-dim", "data-dim": "kante", text: `↔ ${fmtM(m.edgeDist)}` });
+        marks.append(lab);
+        markers.push({ m, el: lab, levelId: mk.levelId, at: c.clone().lerp(p, 0.5) });
+      }
+      void tickMat;
+    }
+    for (const w of page.elements) if (w.type === "wall" && w.auto?.room && w.height) {
+      const P = w.points, z = levelOfElement(page, w).height + w.height, lab = h("div", { class: "pl-3d-dim", "data-dim": "wand", text: `≈ ${fmtM(w.auto.room.len)}` }), x = P.reduce((n, q) => n + q.x, 0) / P.length, y = P.reduce((n, q) => n + q.y, 0) / P.length;
+      marks.append(lab);
+      markers.push({ m: { kind: "wand", x, y, z, lineId: "", elementId: w.id }, el: lab, levelId: levelOfElement(page, w).id, at: new THREE.Vector3(x, y, z + 60) });
+    }
+    S.scene.add(dims);
+    // Umgebung
+    env?.dispose();
+    env = buildEnvironment(S.box);
+    env.group.visible = envOn;
+    S.scene.add(env.group);
+    const nW = S.walls.length, nC = S.ceilings.length;
+    wallsBtn.disabled = !nW;
+    wallsBtn.title = nW ? "Alle Wände aus- bzw. einblenden" : "Noch keine Wände gezeichnet (Gebäudeelemente → Wand)";
+    ceilBtn.disabled = !nC;
+    ceilBtn.title = nC ? "Alle Decken aus- bzw. einblenden" : "Noch keine Decke gezeichnet (Gebäudeelemente → Decke)";
+    const pts = markers.filter((x) => !x.at);
+    const count = (kind: string, one: string, many: string) => { const n = pts.filter((x) => x.m.kind === kind).length; return `${n} ${n === 1 ? one : many}`; };
+    legend.textContent = pts.length ? `${count("wand", "Wanddurchgang", "Wanddurchgänge")} · ${count("decke", "Deckendurchgang", "Deckendurchgänge")}` : "";
+    legend.hidden = !pts.length;
+    levelList(page);
+  }
+  /** Plan hat sich geändert (z. B. jemand misst gerade): offene Ansicht nachziehen, Blickrichtung behalten */
+  function sync(): void {
+    if (!dlg.open || busy || opts.viewer) return;
+    clearTimeout(syncTimer);
+    syncTimer = window.setTimeout(() => void refresh(), 120);
+  }
+  async function refresh(): Promise<void> {
+    if (!dlg.open || !camera || !controls || !S) return;
+    if (busy) { sync(); return; }
+    const page = getPage();
+    if (signature(page) === shown) return;
+    const old = new Set(S.walls.map((g) => String(g.userData.wallId)));
+    busy = true;
+    try { await build(page); } catch { return; } finally { busy = false; }
+    if (!dlg.open) return;
+    applyVisibility();
+    if (follow) view(camera.position.clone().sub(controls.target), true);
+    rise(S.walls.filter((g) => !old.has(String(g.userData.wallId))));
+    if (signature(getPage()) !== shown) sync();
+  }
+  /** neue Wände wachsen aus dem Boden */
+  function rise(list: THREE.Group[]): void {
+    if (!list.length || still()) return;
+    const t0 = performance.now(), base = list.map((g) => new THREE.Box3().setFromObject(g).min.z);
+    const go = (now: number) => {
+      const k = Math.min(1, (now - t0) / 700), e = Math.max(0.01, 1 - (1 - k) ** 3);
+      list.forEach((g, i) => { g.scale.z = e; g.position.z = base[i] * (1 - e); });
+      render();
+      if (k < 1 && dlg.open) requestAnimationFrame(go);
+    };
+    go(t0);
+  }
+  /** gerade kommt etwas Gemessenes an */
+  function pulse(): void { liveTag.hidden = false; clearTimeout(liveTimer); liveTimer = window.setTimeout(() => (liveTag.hidden = true), 60_000); }
+
   async function open(): Promise<void> {
     const page = getPage();
     busy = true;
@@ -240,66 +365,12 @@ export function setupView3d(getPage: () => PlanPage, getAssets: () => Record<str
         controls.maxPolarAngle = Math.PI; // auch von unten
         controls.screenSpacePanning = true;
         cadMouse(renderer.domElement, controls);
-        controls.addEventListener("change", () => { render(); scheduleOcclusion(); });
+        controls.addEventListener("change", () => { if (self) return; render(); scheduleOcclusion(); });
+        controls.addEventListener("start", () => { follow = false; cancelAnimationFrame(glide); });
         new ResizeObserver(() => resize()).observe(host);
       }
-      S?.dispose();
-      S = await buildPlanScene(page, getAssets());
-      markers = [];
-      marks.replaceChildren();
-      for (const m of passThroughs(page)) {
-        const el = h("div", { class: `pl-3d-mark pl-3d-mark-${m.kind}`, "data-kind": m.kind, text: m.kind === "wand" ? "Wanddurchgang" : "Deckendurchgang" });
-        el.title = m.kind === "wand" ? "Hier geht die Leitung durch die Wand: Bohrung bzw. Wanddurchführung einplanen." : "Hier geht die Leitung durch die Decke: Deckendurchbruch einplanen.";
-        marks.append(el);
-        const owner = page.elements.find((x) => x.id === m.elementId);
-        markers.push({ m, el, levelId: owner ? levelOfElement(page, owner).id : null });
-      }
-      // Bemaßung am Wanddurchbruch: Höhe ab Boden (senkrecht) und Abstand von der Wandecke (waagrecht)
-      dims = new THREE.Group();
-      dims.name = "bemassung";
-      const dimMat = new THREE.LineBasicMaterial({ color: "#d9480f", depthTest: false, transparent: true });
-      const tickMat = dimMat;
-      const line = (a: THREE.Vector3, b: THREE.Vector3) => { const g = new THREE.BufferGeometry().setFromPoints([a, b]); const l = new THREE.Line(g, dimMat); l.renderOrder = 10; dims!.add(l); };
-      for (const mk of [...markers]) {
-        const m = mk.m;
-        if (m.kind !== "wand" || m.floorZ === undefined) continue;
-        const p = new THREE.Vector3(m.x, m.y, m.z), f = new THREE.Vector3(m.x, m.y, m.floorZ);
-        const hMm = m.z - m.floorZ;
-        mk.el.append(h("span", { class: "pl-3d-mark-dims", text: ` · ${fmtM(hMm)} ab Boden${m.edgeDist !== undefined ? ` · ${fmtM(m.edgeDist)} ab Kante` : ""}` }));
-        mk.el.dataset.height = String(Math.round(hMm));
-        if (m.edgeDist !== undefined) mk.el.dataset.edge = String(Math.round(m.edgeDist));
-        if (hMm > 1) {
-          line(f, p);
-          const lab = h("div", { class: "pl-3d-dim", "data-dim": "hoehe", text: `↕ ${fmtM(hMm)}` });
-          marks.append(lab);
-          markers.push({ m, el: lab, levelId: mk.levelId, at: f.clone().lerp(p, 0.5) });
-        }
-        if (m.corner && m.edgeDist !== undefined && m.edgeDist > 1) {
-          const c = new THREE.Vector3(m.corner.x, m.corner.y, m.z);
-          line(c, p);
-          line(new THREE.Vector3(c.x, c.y, m.z - 120), new THREE.Vector3(c.x, c.y, m.z + 120));
-          const lab = h("div", { class: "pl-3d-dim", "data-dim": "kante", text: `↔ ${fmtM(m.edgeDist)}` });
-          marks.append(lab);
-          markers.push({ m, el: lab, levelId: mk.levelId, at: c.clone().lerp(p, 0.5) });
-        }
-        void tickMat;
-      }
-      S.scene.add(dims);
-      // Umgebung
-      env?.dispose();
-      env = buildEnvironment(S.box);
-      env.group.visible = envOn;
-      S.scene.add(env.group);
-      const nW = S.walls.length, nC = S.ceilings.length;
-      wallsBtn.disabled = !nW;
-      wallsBtn.title = nW ? "Alle Wände aus- bzw. einblenden" : "Noch keine Wände gezeichnet (Gebäudeelemente → Wand)";
-      ceilBtn.disabled = !nC;
-      ceilBtn.title = nC ? "Alle Decken aus- bzw. einblenden" : "Noch keine Decke gezeichnet (Gebäudeelemente → Decke)";
-      const pts = markers.filter((x) => !x.at);
-      const count = (kind: string, one: string, many: string) => { const n = pts.filter((x) => x.m.kind === kind).length; return `${n} ${n === 1 ? one : many}`; };
-      legend.textContent = pts.length ? `${count("wand", "Wanddurchgang", "Wanddurchgänge")} · ${count("decke", "Deckendurchgang", "Deckendurchgänge")}` : "";
-      legend.hidden = !pts.length;
-      levelList(page);
+      await build(page);
+      follow = true;
       resize();
       applyVisibility();
       view(DIR_FRONT);
@@ -322,7 +393,7 @@ export function setupView3d(getPage: () => PlanPage, getAssets: () => Record<str
     render();
   }
 
-  fit.addEventListener("click", () => view(DIR_FRONT));
+  fit.addEventListener("click", () => { follow = true; view(DIR_FRONT); });
   top.addEventListener("click", () => view(new THREE.Vector3(0, -0.001, 1)));
   bottom.addEventListener("click", () => view(new THREE.Vector3(0.0, -0.35, -1)));
   wallsBtn.addEventListener("click", () => { wallsShown = !wallsShown; applyVisibility(); });
@@ -342,5 +413,5 @@ export function setupView3d(getPage: () => PlanPage, getAssets: () => Record<str
   });
   /** Für Tests: Kamera in eine Richtung stellen */
   const look = (x: number, y: number, z: number) => view(new THREE.Vector3(x, y, z));
-  return { open, info, look, get camera() { return camera; } };
+  return { open, sync, pulse, info, look, get camera() { return camera; } };
 }

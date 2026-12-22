@@ -7,8 +7,9 @@ import { PLACEHOLDER_DEVICE_MM, makeDevice, makeNote, makePipe, nextDeviceLabel 
 import { GROUND_ID, LEVEL_COLORS, formatHeight } from "../plan/levels";
 import { makePage, type Pipe, type PlanElement, type PlanLevel, type PlanPage, type PlanProject } from "../plan/model";
 import { addCompanions, companionKind, pairOf } from "../plan/mouseMenu";
-import { dist, turn, yawOf, sub, type V3 } from "./geo";
-import { facing, heightIn, legList, points, room, type Survey } from "./survey";
+import { add, dist, turn, yawOf, sub, type V3 } from "./geo";
+import { areaOf, edgesOf } from "./shape";
+import { facing, heightIn, legList, points, room, shapes, type Survey } from "./survey";
 
 /** gleiche Höhe (mm) */
 const SAME = 5;
@@ -18,6 +19,8 @@ const meters = (mm: number) => (mm / 1000).toLocaleString("de-DE", { minimumFrac
 function straighten(s: Survey): number {
   let best = 0, yaw = 0;
   for (const r of s.runs) { const P = points(r); for (let i = 1; i < P.length; i++) { const d = sub(P[i], P[i - 1]), l = Math.hypot(d.x, d.y); if (l > best) { best = l; yaw = yawOf(d); } } }
+  // ohne waagrechte Leitung liegt die erste Raumwand gerade, höchstens 45° gedreht
+  if (!best && shapes(s)[0]) { const [a, b] = shapes(s)[0].pts; yaw = yawOf(sub(b, a)); yaw -= Math.round(yaw / 90) * 90; }
   return -yaw;
 }
 
@@ -94,7 +97,17 @@ export function planPage(s: Survey, name: string): { page: PlanPage; roots: stri
     // Kleine Unterschiede im gemessenen Fußboden ergeben keine eigene Ebene
     const near = levels.reduce((a, b) => (Math.abs(b.height - w.base) < Math.abs(a.height - w.base) ? b : a)), lv = Math.abs(near.height - w.base) <= 300 ? near : levelAt(Math.round(w.base), w.id);
     const Q = (q: { x: number; y: number }) => { const p = P({ ...q, z: 0 }); return { x: p.x, y: p.y }; };
-    page.elements.push({ id: w.id, type: "wall", shape: "rect", points: w.points.map(Q), height: Math.round(w.top - lv.height), auto: { holes: w.holes.map((h) => ({ ...P(h) })) }, level: lv.id });
+    page.elements.push({ id: w.id, type: "wall", shape: "rect", points: w.points.map(Q), height: Math.round(w.top - lv.height), auto: { holes: w.holes.map((h) => ({ ...P(h) })), ...(w.room ? { room: { x: turn(w.room.out, yaw).x, y: turn(w.room.out, yaw).y, len: Math.round(w.room.len) } } : {}) }, level: lv.id });
+  }
+  for (const x of shapes(s)) {
+    const flo = levels.reduce((a, b) => (Math.abs(b.height - x.pts[0].z) < Math.abs(a.height - x.pts[0].z) ? b : a)).id, E = edgesOf(x);
+    // Maße innen an den Wänden, dazu ein Schild mit Fläche und Höhe
+    E.forEach((e, i) => { const a = P(add(e.a, e.out, -160)), b = P(add(e.b, e.out, -160)); page.elements.push({ id: `mass-${x.id}-${i}`, type: "measure", a: { x: a.x, y: a.y }, b: { x: b.x, y: b.y }, level: flo }); });
+    if (x.open) continue;
+    const c = P({ x: x.pts.reduce((n, p) => n + p.x, 0) / x.pts.length, y: x.pts.reduce((n, p) => n + p.y, 0) / x.pts.length, z: 0 }), e = makeNote({ x: c.x - 600, y: c.y }, { x: c.x - 599, y: c.y });
+    e.id = `raum-${x.id}`; e.level = flo; e.color = "#2f8fe0";
+    e.text = `${room(s, x.room).name}\n≈ ${(areaOf(x) / 1e6).toLocaleString("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} m² · Höhe ${x.height === null ? "offen" : `${meters(x.height)} m`}`;
+    page.elements.push(e);
   }
   page.levels = levels.sort((a, b) => a.height - b.height);
   // Zuerst die Ebene zeigen, auf der die meiste Leitung liegt (der Boden ist meist leer)
@@ -111,7 +124,7 @@ export function insertSurvey(p: PlanProject, s: Survey): PlanPage {
   for (const e of page.elements) if (e.type === "device") { const all = p.pages.flatMap((x) => x.elements); if (all.some((x) => x.type === "device" && x.label === e.label)) e.label = nextDeviceLabel([...all, ...page.elements.filter((x) => x !== e)], e.kind); }
   const i = p.pages.findIndex((x) => x.id === p.activePageId), old = p.pages[i];
   if (old && !old.elements.length && !old.background && old.kind === "plan" && !(old.levels && old.levels.length > 1)) p.pages[i] = page; else p.pages.push(page);
-  p.activePageId = page.id;
+  p.activePageId = page.id; page.survey!.sheet = s.sheet = page.id;
   const a = s.along;
   if (a && (a.second || a.duct || a.cond || a.elec)) for (const id of roots) addCompanions(p, id, pairOf("kaelte-saug"), a);
   countHoles(p, page, s);
@@ -143,7 +156,6 @@ const KEEP = ["label", "color", "diameter", "dimension", "material", "insulation
  */
 export function updateSurvey(p: PlanProject, pageId: string, s: Survey): boolean {
   const page = p.pages.find((x) => x.id === pageId), was = page?.survey; if (!page || !was) return false;
-  s.yaw = was.yaw;
   const before = planPage(structuredClone(was), page.name).page, { page: now, roots } = planPage(s, page.name);
   const old = new Map(page.elements.map((e) => [e.id, e])), gen0 = new Map(before.elements.map((e) => [e.id, e])), lines = page.elements.filter((e): e is Extract<PlanElement, { type: "pipe" | "duct" }> => e.type === "pipe" || e.type === "duct");
   // Begleitleitungen werden neu daneben gelegt; ihre Angaben merken
