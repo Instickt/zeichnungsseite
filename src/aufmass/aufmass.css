@@ -137,3 +137,13 @@ body .au-root :is(.au-namerow, .live-link) input { width: 100%; min-height: 48px
 /* Kurz in Plan oder 3D schauen */
 body .au-root .au-peek { position: absolute; left: 164px; top: calc(78px + env(safe-area-inset-top)); width: 66px; height: 58px; padding: 0; display: grid; justify-items: center; align-content: center; gap: 1px; border-radius: 14px; border: 1px solid rgba(255, 255, 255, .35); background: rgba(12, 15, 19, .86); font-size: 12.5px; font-weight: 700; } .au-sheeted .au-peek { visibility: hidden; }
 @media (orientation: landscape) and (max-height: 520px) { body .au-root .au-peek { left: 134px; top: 70px; } }
+
+/* Karte von oben im Kamerabild, Auswahlbilder für Ecken und Durchbrüche */
+body .au-root .au-map { position: absolute; left: 8px; top: calc(196px + env(safe-area-inset-top)); width: 104px; height: 104px; padding: 0; border-radius: 14px; border: 1px solid rgba(255, 255, 255, .35); background: rgba(12, 15, 19, .86); overflow: hidden; } body.bkb .au-root .au-map:is(:hover, :focus, :active) { background: rgba(12, 15, 19, .86); }
+body .au-root .au-map.big { width: min(280px, calc(100% - 116px)); height: auto; aspect-ratio: 1; } .au-guide.big + .au-map { visibility: hidden; } .au-root .au-map[hidden] { display: none; } .au-sheeted .au-map { visibility: hidden; }
+.au-map-svg, .au-pic { display: block; width: 100%; height: 100%; pointer-events: none; } .au-pic { height: 92px; }
+.m-way { fill: none; stroke: #3d9bff; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; } .m-live { fill: none; stroke: #ffd166; stroke-width: 5; stroke-linecap: round; } .m-go { fill: none; stroke: #3ddc84; stroke-width: 6; stroke-linecap: round; } .m-tip { fill: #ffd166; } .m-head { fill: #3ddc84; }
+.m-now { fill: #fff; } .m-hole { fill: #14181d; stroke: #ff5a4f; stroke-width: 4; } .m-wall { fill: none; stroke: #6b7682; stroke-width: 5; } .m-block { fill: none; stroke: #7d8894; stroke-width: 11; } .m-man { fill: #d5dce3; stroke: none; } .m-man path { fill: none; stroke: #d5dce3; stroke-width: 4; stroke-linecap: round; }
+.au-pad.au-corners { grid-template-columns: repeat(6, 1fr); grid-template-areas: "l l l r r r" "h h h u u u"; } .au-pad.au-ways { grid-template-columns: 1fr 1fr; grid-template-areas: none; } .au-pad.au-corners:not(:has([data-jump])) { grid-template-columns: 1fr 1fr; grid-template-areas: none; }
+.au-pad :is([data-corner], [data-way], [data-behind]) { padding: 8px 6px; text-align: center; }
+@media (orientation: landscape) and (max-height: 520px) { body .au-root .au-map { top: 166px; width: 88px; height: 88px; } body .au-root .au-map.big { width: 180px; } }

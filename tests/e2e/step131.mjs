@@ -38,7 +38,7 @@ await p.click("#au-redo"); r.check("Wiederholen setzt ihn wieder", at(await last
 await live(); const calm = await p.evaluate(async () => { const el = document.querySelector("#au-live"); let n = 0; const o = new MutationObserver(() => n++); o.observe(el, { childList: true, characterData: true, subtree: true }); const v = (x, y, z) => ({ x, y, z }), t = performance.now(); let i = 0; while (performance.now() - t < 1500) { window.__sim.look(v(1360, -2600, 1500), v(1360, 0, 300 + (i++ % 60) * 25)); await new Promise(requestAnimationFrame); } o.disconnect(); return n; });
 r.check("Länge ändert sich höchstens zweimal pro Sekunde", calm >= 1 && calm <= 4, String(calm));
 await look(G, [1360, 0, 2150]); await p.click("#au-jump"); await shot("abbiegen"); await p.click('[data-jump="rechts"]');
-await look(G, [2600, 0, 2150]); r.check("rechts an der Wand entlang", (await pic()) === "rechts" && (await live()) === "≈ 1,24 m", await text("#au-live")); await go("rechts", "#au-hole");
+await look(G, [2600, 0, 2150]); r.check("rechts an der Wand entlang", (await pic()) === "rechts" && (await live()) === "≈ 1,24 m", await text("#au-live")); await go("rechts", "#au-hole"); await p.click('[data-way="wand"]');
 let s = await survey(); r.check("Durchbruch 1 am Ende der Leitung", s.holes[0]?.n === 1 && at(s.holes[0].p, 1240, 2600, 2150), JSON.stringify(s.holes[0]?.p)); await shot("durchbruch");
 // Raum 1: gerade vor die Wand, Kante, dann die Stelle
 const A = [2200, 2400, 1500], O = [1360, -2600];
@@ -50,7 +50,7 @@ r.check("innen geht es genau hinter dem Durchbruch weiter", at(await last(), 124
 await look(A, [1200, 300, 2150]); r.check("innen gerade weiter: 1,40 m", (await live()) === "≈ 1,40 m", await text("#au-live")); await shot("raum1-leitung"); await p.click("#au-device"); await shot("geraet"); await p.click('[data-device="wandgeraet"]');
 s = await survey(); r.check("Wandgerät am Leitungsende", s.devices[1]?.kind === "wandgeraet" && at(s.devices[1].p, 1200 - O[0], 2900, 2150), JSON.stringify(s.devices[1]?.p));
 await p.click("#au-continue"); r.check("Leitung fortführen beginnt am Gerät", (await phase()) === "draw");
-await look(A, [0, 300, 2150]); await p.click("#au-jump"); const corner = await p.locator(".au-pad-b small").allTextContents(); r.check("Innenecke benannt", corner.includes("Innenecke") && corner.includes("Außenecke"), corner.join("|"));
+await look(A, [0, 300, 2150]); await p.click("#au-jump"); const corner = await p.locator(".au-pad-b b").allTextContents(); r.check("Innenecke benannt", corner.includes("Innenecke") && corner.includes("Außenecke"), corner.join("|"));
 await p.click('[data-jump="rechts"]'); await look(A, [0, 1800, 2150]); r.check("um die Ecke auf die nächste Wand: 1,50 m", (await live()) === "≈ 1,50 m", await text("#au-live")); await go("ecke");
 // Standort wechseln und dort weiter
 await look(A, [0, 2400, 2150]); await p.click("#au-move"); await shot("standort"); await p.click("#au-moved"); const B = [2000, 2600, 1500];
