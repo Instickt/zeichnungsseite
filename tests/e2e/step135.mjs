@@ -17,13 +17,13 @@ const live = async () => parseFloat((await p.textContent("#au-live")).replace("�
 const survey = () => p.evaluate(() => JSON.parse(JSON.stringify(window.__plan.editor.page.survey ?? null)));
 const lens = (s) => s.runs.flatMap((x) => x.legs.map((l, i) => { const a = i ? x.legs[i - 1].to : x.start; return +(Math.hypot(a.x - l.to.x, a.y - l.to.y, a.z - l.to.z) / 1000).toFixed(2); }));
 const bom = () => p.evaluate(() => window.__plan.computeBom(window.__plan.editor.project).filter((b) => b.unit === "m" && b.key.includes("saug")).reduce((m, b) => m + b.qty, 0));
-await start(); await p.waitForSelector("#au-go"); await p.evaluate(() => { document.querySelector("#au-eye").value = "150"; }); await shot("start");
+await start(); await p.click('[data-trade="klima"]'); await p.waitForSelector("#au-go"); await p.evaluate(() => { document.querySelector("#au-eye").value = "150"; }); await shot("start");
 r.check("vor dem ersten Messen steht der Abgleich an", !(await p.locator("#au-cal").count()) && /Zollstock/.test(await p.textContent(".au-cal")));
 await p.click("#au-go"); await p.waitForSelector("#au-cal-go"); await shot("abgleich-zuerst"); await p.click("#au-cal-skip"); await p.waitForFunction(() => window.__aufmass.phase === "draw"); await aim(0, 5000, 0);
 const wrong = await live(); r.check("ohne Abgleich: 2° Fehler machen aus 5 m deutlich mehr", wrong > 5.5, String(wrong));
 await p.click("#au-close"); await p.evaluate(() => [...document.querySelectorAll(".au-sheet button")].find((b) => b.textContent === "Unterbrechen").click());
 // Abgleich an 3 m Maßband
-await start(); await p.evaluate(() => localStorage.removeItem("bkbcadx.aufmass.v1")); await p.click("#au-go"); await p.waitForSelector("#au-cal-go"); r.check("ohne Abgleich wird beim nächsten Mal wieder gefragt", await p.isVisible("#au-cal-go"));
+await start(); await p.evaluate(() => localStorage.removeItem("bkbcadx.aufmass.v1")); await p.click('[data-trade="klima"]'); await p.click("#au-go"); await p.waitForSelector("#au-cal-go"); r.check("ohne Abgleich wird beim nächsten Mal wieder gefragt", await p.isVisible("#au-cal-go"));
 await p.click("#au-cal-go"); await aim(0, 2000, 0); await shot("abgleich");
 r.check("Abgleich: ein Knopf, Figur mit Maßband", (await p.getAttribute("#au-guide svg", "data-guide")) === "band" && !(await p.isVisible("#au-done")) && /Ende/.test(await p.textContent("#au-main")));
 await p.click("#au-main"); await p.fill("#au-cal-len", "0,5"); await p.click("#au-cal-ok"); r.check("unsinniges Maß wird abgelehnt", await p.isVisible("#au-cal-len"));

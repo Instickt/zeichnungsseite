@@ -109,3 +109,14 @@ body .au-root .au-card.on { border-color: #4a9bff; background: #1b3350; }
 /* Raum aufnehmen */
 body .au-root .au-card-wide { grid-column: 1 / -1; grid-template-columns: 112px 1fr; column-gap: 12px; justify-items: start; align-content: center; align-items: center; text-align: left; } .au-card-wide svg { grid-row: 1 / 3; width: 112px; } .au-card-wide b { align-self: end; } .au-card-wide span { align-self: start; }
 body .au-root .au-shut { font-size: 16px; background: #2b7a46; color: #fff; }
+
+/* Bereich wählen */
+.au-trades { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: 12px; }
+@media (orientation: landscape) and (max-height: 520px) { .au-start:has(.au-trades) { max-width: 54rem; } .au-trades { grid-template-columns: repeat(4, 1fr); } }
+body .au-root .au-trade { display: grid; gap: 4px; justify-items: center; align-content: start; min-height: 188px; padding: 20px 10px 16px; border-radius: 18px; border: 2px solid #4a9bff; background: #1b3350; color: #fff; text-align: center; font-size: 14px; }
+.au-trade b { font-size: 20px; } .au-trade em { margin-top: 6px; padding: 4px 12px; border-radius: 99px; background: #46505c; color: #fff; font-style: normal; font-weight: 700; font-size: 13px; }
+body .au-root .au-trade:disabled { opacity: 1; border-color: #353e48; background: #181e25; color: #97a2ae; cursor: not-allowed; }
+.au-trade-icon { width: 72px; height: 72px; margin-bottom: 6px; fill: none; stroke: currentColor; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; } .au-trade-icon .t-fill, .au-trade-icon .t-hub { fill: currentColor; stroke: none; } .au-trade-icon .t-hub { stroke: #181e25; stroke-width: 2.5; }
+[data-trade="klima"] .au-trade-icon, .au-area .au-trade-icon, .au-where .au-trade-icon { color: #7cc4ff; }
+body .au-root .au-area { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 14px; border-radius: 14px; border: 0; background: #1b3350; color: #fff; text-align: left; } .au-area b { font-size: 17px; } .au-area span { margin-left: auto; font-size: 14px; color: #a9d4ff; }
+.au-area .au-trade-icon { width: 30px; height: 30px; margin: 0; stroke-width: 4.5; } .au-where { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; } .au-where .au-trade-icon { flex: none; width: 18px; height: 18px; margin: 0; stroke-width: 5; }

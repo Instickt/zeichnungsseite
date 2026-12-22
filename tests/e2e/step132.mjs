@@ -16,7 +16,7 @@ async function run(name, err) {
   const tag = `${name}${err.pitch ? " mit Messfehlern" : ""}`;
   r.check(`${tag}: Knopf „Maß nehmen mit Kamera“ ist da`, await p.evaluate(() => getComputedStyle(document.querySelector("#pl-camera")).display !== "none"));
   await p.evaluate(() => { document.querySelectorAll("dialog[open]").forEach((d) => d.close()); document.querySelector("#pl-camera").click(); });
-  await p.waitForSelector("#au-go"); await p.evaluate(() => { document.querySelector("#au-eye").value = "150"; localStorage.setItem("bkbcadx.aufmass.tilt", "0"); });
+  await p.click('[data-trade="klima"]'); await p.waitForSelector("#au-go"); await p.evaluate(() => { document.querySelector("#au-eye").value = "150"; localStorage.setItem("bkbcadx.aufmass.tilt", "0"); });
   await p.click("#au-go"); await p.waitForFunction(() => window.__aufmass.phase === "draw");
   const quer = await p.evaluate(() => screen.orientation.angle === 90);
   let me = [0, 0], seed = 5; const eye = 1500 + err.eye, rnd = () => { seed = (seed * 16807) % 2147483647; return (seed / 2147483647) * 2 - 1; };
