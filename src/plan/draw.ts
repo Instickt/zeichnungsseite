@@ -282,7 +282,7 @@ function drawWall(g: SVGGElement, e: Wall, c: DrawCtx): void {
   const S = pts(c.vp, outlineOf(e));
   const sel = c.isSelected(e.id);
   if (sel) g.append(svgEl("polygon", { points: attr(S), class: "pl-sel-halo" }));
-  g.append(svgEl("polygon", { points: attr(S), fill: hatch(g), stroke: "#3d4450", "stroke-width": 1.5, "stroke-dasharray": e.height ? "none" : "6 4", class: "pl-wall", "data-id": e.id }));
+  g.append(svgEl("polygon", { points: attr(S), fill: hatch(g), stroke: "#3d4450", "stroke-width": 1.5, "stroke-dasharray": e.height && !e.auto ? "none" : "6 4", ...(e.auto ? { opacity: 0.55 } : {}), class: "pl-wall", "data-id": e.id }));
 }
 
 function drawOpening(g: SVGGElement, e: Opening, c: DrawCtx): void {

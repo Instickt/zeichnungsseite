@@ -12,6 +12,8 @@ export interface Tracker {
   /** Kamera kann nicht weiter (vom System beendet) */
   onEnd: () => void;
   start(stage: HTMLElement, scene: THREE.Scene): Promise<void>;
+  /** Neigungsfehler nach dem Abgleich (Grad) */
+  adjust?(tilt: number): void;
   /** Kamera für die Beschriftungen */
   camera(): THREE.Camera;
   stop(): void;
@@ -89,6 +91,7 @@ export class TiltTracker implements Tracker {
     });
   }
   camera(): THREE.Camera { return this.cam; }
+  adjust(tilt: number): void { this.tilt = tilt; }
   stop(): void {
     this.onEnd = () => {}; this.off.forEach((f) => f()); this.stream?.getTracks().forEach((t) => t.stop());
     this.video?.remove(); const r = this.renderer; if (r) { r.setAnimationLoop(null); r.domElement.remove(); r.dispose(); } this.renderer = null;

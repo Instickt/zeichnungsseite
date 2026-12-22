@@ -94,7 +94,7 @@ export const CMD_HELP_PLAN: Record<string, HelpStep> = {
     id: "camera", title: "Maß nehmen mit Kamera",
     text: "Am Außengerät oder vor der Wand hinstellen, bis zur Bodenkante der Wand zielen und „Wand“ antippen. Dann das Handy einfach hochziehen, die Länge läuft mit. „Abbiegen“ für Ecken, „Durch die Wand“ für den nächsten Raum, am Ende „Gerät setzen“ und „Fertig“. Im Plan berichtigt „Maße anpassen“ einzelne Längen, „Weiter messen“ führt zurück in die Kamera.",
     why: "Aus dem Aufmaß entstehen Plan, 3D-Ansicht und Stückliste, Angebot und Rechnung rechnen damit weiter.",
-    important: "Kameramaße sind ungefähr, wichtige Längen bitte nachmessen und eintippen. Genauer wird es, wenn du das Handy einmal am Maßband abgleichst. Das Kamerabild bleibt auf deinem Gerät. Zahlen im Bild sind Beispiele.",
+    important: "Kameramaße sind ungefähr, wichtige Längen bitte nachmessen und eintippen. Vor dem ersten Messen gleichst du das Handy einmal am Zollstock ab. Die Wände in der 3D-Ansicht sind nur Anschauung, ihre Länge und Höhe sind nicht gemessen. Das Kamerabild bleibt auf deinem Gerät. Zahlen im Bild sind Beispiele.",
     svg: helpCamera,
   },
   live: {

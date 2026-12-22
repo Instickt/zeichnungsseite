@@ -51,7 +51,7 @@ const DRAW: Record<Guide, () => string> = {
   standort: () => `${floor}${wall}<circle class="g-dot" cx="${WALL}" cy="40" r="4.5"/><g>${person(20)}<rect class="g-phone" x="35" y="43" width="5" height="16" rx="1.5"/>${slide(56)}</g>`,
   // Schritt 2 im nächsten Raum: von der Kante hoch zum Loch, aus dem die Leitung kommt
   loch: () => `${floor}${wall}<circle class="g-hole" cx="${WALL}" cy="34" r="8"/>${person(40)}${sweep(phoneAt(40), [[WALL, GROUND], [WALL, 34]], false)}`,
-  band: () => `${floor}<path class="g-dim" d="M57 ${GROUND - 4}H146M57 ${GROUND - 9}v10M87 ${GROUND - 8}v8M117 ${GROUND - 8}v8M146 ${GROUND - 9}v10"/>${person(40)}${sweep(phoneAt(40), [[70, GROUND - 4], [146, GROUND - 4]], false)}<text class="g-text" x="112" y="84">3 m</text>`,
+  band: () => `${floor}<path class="g-dim" d="M57 ${GROUND - 4}H146M57 ${GROUND - 9}v10M87 ${GROUND - 8}v8M117 ${GROUND - 8}v8M146 ${GROUND - 9}v10"/>${person(40)}${sweep(phoneAt(40), [[70, GROUND - 4], [146, GROUND - 4]], false)}<text class="g-text" x="112" y="84">2 m</text>`,
   hoehe: () => `${floor}${person(60)}<rect class="g-phone" x="75" y="43" width="5" height="16" rx="1.5"/><path class="g-dim" d="M98 51V${GROUND}M92 51h12M92 ${GROUND}h12" pathLength="1" stroke-dasharray="1">${anim("stroke-dashoffset", Array.from({ length: STEPS + 1 }, (_, i) => (1 - i / STEPS).toFixed(3)))}</path><text class="g-text" x="124" y="82">? cm</text>`,
 };
 /** Das Bild für einen Schritt. Wer Bewegung abgestellt hat, sieht das fertige Bild. */

@@ -9,7 +9,8 @@ import { groundLevel, levelOfElement, levelsOf } from "./levels";
 import type { Ceiling, Duct, Opening, PlanLevel, PlanPage, Pipe, Wall } from "./model";
 import { pageBgRect } from "./exportPlan";
 import { lineRuns, lineShape, type LineShape, type Pt3 } from "./runs3d";
-import { openingGeo, openingSize, outlineOf, wallBands } from "./building";
+import { buildDevice } from "./device3d";
+import { autoHoles, openingGeo, openingSize, outlineOf, rectThickness, wallBands } from "./building";
 
 function loadTexture(url: string): Promise<THREE.Texture> {
   return new Promise((res, rej) => {
@@ -41,6 +42,19 @@ export interface PlanScene {
 export interface SceneOptions {
   /** Export: Wände fest halbdurchsichtig (keine Bewegung) */
   forExport?: boolean;
+}
+
+/**
+ * Leitungen aus dem Kamera-Aufmaß liegen genau auf der Wandfläche und stecken deshalb halb in der Wand. Solche Wände
+ * rechnen ihre Bildtiefe um diesen Abstand (mm) nach hinten, so bleiben Leitung und Begleitleitungen von beiden Seiten sichtbar.
+ */
+export const WALL_BACK = 260;
+function setBack(m: THREE.Material): void {
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vBack;").replace("#include <project_vertex>", `#include <project_vertex>\nvBack = (projectionMatrix * vec4(mvPosition.xy, mvPosition.z - ${WALL_BACK}.0, 1.0)).zw;`);
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vBack;").replace("void main() {", "void main() {\ngl_FragDepth = clamp(vBack.x / vBack.y * 0.5 + 0.5, 0.0, 1.0);");
+  };
+  m.customProgramCacheKey = () => "wand-hinten";
 }
 
 export const WALL_COLOR = "#b9bec8";
@@ -202,19 +216,19 @@ export async function buildPlanScene(page: PlanPage, assets: Record<string, stri
     c.position.set(f.at.x, f.at.y, z);
     add(c, lv.id);
   }
-  // Geräte als Quader (Maße oder Platzhalter)
+  // Geräte (Maße oder Platzhalter aus dem Plan)
   for (const e of page.elements) {
     if (e.type !== "device" || page.layers.geraete?.visible === false) continue;
     const lv = levelOfElement(page, e);
     const ph = PLACEHOLDER_DEVICE_MM[e.kind] ?? PLACEHOLDER_DEVICE_MM.sonstiges;
-    const w = e.width ?? ph.w, d = e.depth ?? ph.h, hh = Math.min(w, d) * 0.8;
-    const g = new THREE.BoxGeometry(w, d, hh);
-    disposables.push(g);
-    const m = new THREE.Mesh(g, mat(e.color, { transparent: true, opacity: 0.9 }));
-    m.position.set(e.at.x, e.at.y, lv.height + hh / 2);
-    m.rotation.z = (e.rotation * Math.PI) / 180;
-    add(m, lv.id);
-    extend(e.at.x - w / 2, e.at.y - d / 2, lv.height); extend(e.at.x + w / 2, e.at.y + d / 2, lv.height + hh);
+    const w = e.width ?? ph.w, d = e.depth ?? ph.h;
+    const body = buildDevice({ kind: e.kind, w, d, color: e.color, mount: e.mount });
+    disposables.push(body);
+    body.group.userData.deviceId = e.id;
+    body.group.position.set(e.at.x, e.at.y, lv.height);
+    body.group.rotation.z = (e.rotation * Math.PI) / 180;
+    add(body.group, lv.id);
+    extend(e.at.x - w / 2, e.at.y - d / 2, lv.height); extend(e.at.x + w / 2, e.at.y + d / 2, lv.height + body.height);
   }
 
   // Gebäudeelemente
@@ -234,6 +248,20 @@ export async function buildPlanScene(page: PlanPage, assets: Record<string, stri
     const grp = new THREE.Group();
     grp.userData.wallId = w.id;
     const m = mat(WALL_COLOR, { roughness: 0.85, transparent: true, opacity: opts.forExport ? 0.45 : 1, depthWrite: !opts.forExport, side: THREE.DoubleSide });
+    if (w.auto) {
+      setBack(m); grp.userData.auto = true;
+      // Durchbruch: Rosette auf beiden Seiten (Größe nur zur Anschauung)
+      const t = rectThickness(w.points), a = w.points[0], b = w.points[3], l = Math.hypot(a.x - b.x, a.y - b.y) || 1, n = new THREE.Vector3((a.x - b.x) / l, (a.y - b.y) / l, 0);
+      for (const q of autoHoles(w)) for (const s of [-1, 1]) {
+        const ring = new THREE.TorusGeometry(62, 13, 10, 40), core = new THREE.CircleGeometry(60, 40);
+        disposables.push(ring, core);
+        for (const [geo, color] of [[ring, "#eceff1"], [core, "#23272b"]] as const) {
+          const x = new THREE.Mesh(geo, mat(color));
+          x.position.set(q.x, q.y, q.z).addScaledVector(n, s * (t / 2 + 2)); x.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n.clone().multiplyScalar(s));
+          x.userData.glass = true; grp.add(x);
+        }
+      }
+    }
     for (const band of wallBands(page, w as Wall)) {
       for (const poly of band.shape) {
         const geo = new THREE.ExtrudeGeometry(shapeOf(poly), { depth: band.z1 - band.z0, bevelEnabled: false });

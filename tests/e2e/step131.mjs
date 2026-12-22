@@ -5,7 +5,7 @@ const r = reporter(), SHOT = process.env.SHOT_DIR, errors = [];
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? "/usr/bin/google-chrome", args: ["--no-sandbox", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist", "--use-fake-device-for-media-stream"] });
 skipStartChoice(browser);
 const ctx = await browser.newContext({ viewport: { width: 412, height: 860 }, hasTouch: true, isMobile: true, deviceScaleFactor: SHOT ? 2 : 1 });
-await ctx.addInitScript(() => localStorage.setItem("aufmass.sim", "1"));
+await ctx.addInitScript(() => (localStorage.setItem("aufmass.sim", "1"), localStorage.setItem("bkbcadx.aufmass.tilt", "0")));
 const p = await ctx.newPage(); p.setDefaultTimeout(8000); p.on("pageerror", (e) => errors.push(e.message));
 await p.goto(new URL("planung.html?mobil", BASE).href);
 await p.waitForSelector("#pl-camera", { state: "attached" }); await p.waitForTimeout(500);
@@ -66,6 +66,10 @@ await p.click("#au-end-plan"); await p.waitForFunction(() => !document.querySele
 const plan = await p.evaluate(() => { const e = window.__plan.editor, g = e.page; return { name: g.name, levels: g.levels?.length, pipes: g.elements.filter((x) => x.type === "pipe").map((x) => x.medium ?? x.kind), dev: g.elements.filter((x) => x.type === "device").map((x) => x.label), man: e.project.bom.manual.map((m) => `${m.qty} ${m.text}`), bom: window.__plan.computeBom(e.project).slice(0, 30) }; });
 r.check("Plan hat Geräte, Ebenen und Durchbruch", plan.name === "Aufmaß 1" && plan.dev.length === 2 && plan.levels >= 2 && plan.man.some((x) => /^1 Wanddurchbruch/.test(x)), JSON.stringify(plan).slice(0, 500));
 await p.evaluate(() => document.querySelector("#pl-3d-open").click()); await p.waitForTimeout(2500); await shot("plan-3d");
+const W = await p.evaluate(() => window.__plan.editor.page.elements.filter((x) => x.type === "wall").map((w) => ({ h: w.height, t: Math.round(Math.hypot(w.points[0].x - w.points[3].x, w.points[0].y - w.points[3].y)), holes: w.auto?.holes.length })));
+r.check("Wände: Außenwand mit Durchbruch in echter Dicke, dazu die Wand um die Ecke", W.length === 2 && W[0].t === 300 && W[0].holes === 1 && W[1].holes === 0, JSON.stringify(W));
+const v3 = await p.evaluate(() => window.__plan.view3d?.info?.() ?? null); if (v3) r.check("3D zeigt die Wände und den Wanddurchgang", v3.walls === 2 && v3.markers.filter((m) => m.kind === "wand").length === 1, JSON.stringify(v3.markers));
+if (SHOT && v3) for (const [i, d] of [[0, [-0.6, -1, 0.5]], [1, [0.7, 1, 0.6]]]) { await p.evaluate(([x, y, z]) => window.__plan.view3d.look(x, y, z), d); await p.waitForTimeout(500); await shot(`plan-3d-seite${i}`); }
 await p.keyboard.press("Escape"); await p.evaluate(() => document.querySelectorAll("dialog[open]").forEach((d) => d.close()));
 await p.evaluate(() => document.querySelector("#pl-bom-open").click()); await p.waitForTimeout(500); await shot("stueckliste");
 await p.evaluate(() => document.querySelectorAll("dialog[open]").forEach((d) => d.close()));
@@ -85,7 +89,7 @@ await p.click("#au-close"); await p.click(".au-sheet .primary"); await p.evaluat
 r.check("angefangenes Aufmaß lässt sich fortsetzen", await p.isVisible("[data-spot]"));
 // echte Kamera und Neigungssensor: Höhe des Handys wird verlangt
 await ctx.grantPermissions(["camera", "accelerometer", "gyroscope", "magnetometer"]); const q = await ctx.newPage(); q.setDefaultTimeout(8000); q.on("pageerror", (e) => errors.push(e.message));
-await q.addInitScript(() => { localStorage.removeItem("aufmass.sim"); localStorage.removeItem("bkbcadx.aufmass.v1"); });
+await q.addInitScript(() => { localStorage.removeItem("aufmass.sim"); localStorage.setItem("bkbcadx.aufmass.tilt", "0"); localStorage.removeItem("bkbcadx.aufmass.v1"); });
 await q.goto(new URL("planung.html?mobil", BASE).href); await q.waitForTimeout(500);
 await q.evaluate(() => { document.querySelectorAll("dialog[open]").forEach((d) => d.close()); document.querySelector("#pl-camera").click(); }); await q.click("#au-go");
 r.check("Höhe des Handys wird verlangt", (await q.isVisible("#au-eye")) && /Bitte eintragen/.test(await q.textContent("#au-mode")));
