@@ -28,7 +28,15 @@ export interface Topic {
   collapsed?: boolean;
   /** neu aus einem geteilten Link zusammengeführt – grün markiert, bis „Gesehen“ */
   fresh?: boolean;
+  /** nur im gemeinsamen Raum: Ast ist für Gäste freigegeben (1) */
+  gs?: 1;
+  /** nur im Gast-Raum, am Hauptthema: hier ist man als Gast (1) */
+  gr?: 1;
+  /** Beitrag eines Gasts: Kennung seines Geräts, Name; c = Uhr des übernommenen Stands (nur im Hauptraum) */
+  gast?: { id: string; n: string; c?: number };
 }
+/** Angaben, die nur im gemeinsamen Raum gelten – nicht in Dateien und eigenen Mindmaps */
+export const ROOM_ONLY = ["gs", "gr", "gast"] as const;
 
 export interface StrukturDoc {
   version: 1;
@@ -255,10 +263,10 @@ export function tasksCsv(root: Topic): string {
 
 /* ---------- Speichern / Laden ---------- */
 export const AUTOSAVE_KEY = "bkbcadx.struktur.v1";
-export function serialize(d: StrukturDoc): string { return JSON.stringify({ app: "bkbcadx-struktur", ...d }, null, 1); }
+export function serialize(d: StrukturDoc): string { return JSON.stringify({ app: "bkbcadx-struktur", ...d }, (k, v) => ((ROOM_ONLY as readonly string[]).includes(k) ? undefined : v), 1); }
 
 const isIso = (s: unknown): s is string => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s);
-function cleanTopic(x: unknown, depth = 0): Topic | null {
+export function cleanTopic(x: unknown, depth = 0): Topic | null {
   if (!x || typeof x !== "object" || depth > 60) return null;
   const o = x as Record<string, unknown>;
   const t: Topic = { id: typeof o.id === "string" && o.id ? o.id : newId(), text: typeof o.text === "string" ? o.text.slice(0, 500) : "", children: [] };
@@ -307,7 +315,7 @@ export function mergeDocs(mine: StrukturDoc, theirs: StrukturDoc): MergeResult {
   walk(doc.root, (t) => used.add(t.id));
   const cloneNew = (t: Topic): Topic => {
     const c: Topic = JSON.parse(JSON.stringify(t));
-    walk(c, (x) => { if (used.has(x.id)) x.id = newId(); used.add(x.id); delete x.fresh; res.added++; });
+    walk(c, (x) => { if (used.has(x.id)) x.id = newId(); used.add(x.id); delete x.fresh; for (const k of ROOM_ONLY) delete x[k]; res.added++; });
     c.fresh = true;
     return c;
   };

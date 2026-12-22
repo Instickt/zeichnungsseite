@@ -16,6 +16,16 @@ export interface NewsItem {
 export const NEWS: NewsItem[] = [
   {
     date: "2026-12-22",
+    area: "Mindmap & Struktur",
+    title: "Einen Ast für Gäste freigeben",
+    text: "Markiere einen Ast, drücke „Für Gast freigeben“ und schicke den Link. Der Gast sieht nur diesen Ast, legt eigene Punkte an und löscht nur seine eigenen. Sein Name steht an jedem Beitrag. Bis zu 3 Gäste kommen zusätzlich zu den Personen im Raum.",
+    image: "./news/mindmap-gast.webp",
+    imageAlt: "Mindmap mit dem grün markierten Ast „Farben – für Gast offen“ und einem Punkt von Gast Anna",
+    href: "./struktur.html",
+    linkText: "Mindmap öffnen",
+  },
+  {
+    date: "2026-12-22",
     area: "Alle Bereiche",
     title: "Eine Betreiber-Übersicht für alles",
     text: "Die Betreiber-Übersicht zeigt jetzt neben den Besprechungen auch alle gemeinsamen Räume aus Mindmap und Leitungsplan. Du trittst von dort aus sichtbar bei, beendest Räume und hebst Sperren aus allen Bereichen in einer gemeinsamen Sperrliste auf. Im Raum bringt dich der Knopf „Übersicht“ zurück.",

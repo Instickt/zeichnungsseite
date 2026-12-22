@@ -55,6 +55,7 @@ export function noteRoom(room: string, info: RoomState): void {
   else if ("deleted" in info) { s.gone = true; s.deleted = info.deleted; }
   else { s.expires = info.expires; s.gone = false; }
   try { localStorage.setItem(KEY(room), JSON.stringify(s)); } catch { /* voll */ }
+  if (s.gone) window.dispatchEvent(new CustomEvent("live-room-gone", { detail: room }));
 }
 export function forgetRoom(room: string): void { localStorage.removeItem(KEY(room)); window.dispatchEvent(new CustomEvent("live-room-forgotten", { detail: room })); }
 /** Stand des Raums, wie er zuletzt auf diesem Gerät war (für „Als eigene Kopie speichern“) */
@@ -90,6 +91,8 @@ export class LiveSession {
   propHandler: (from: string, data: unknown) => void = () => {};
   /** der Raum-Stand ist einmal gezeigt – vorher steht noch die eigene Datei da, die gehört nicht in den Raum */
   private ready = false;
+  /** der Raum-Stand hat sich geändert (für freigegebene Äste) */
+  onState: () => void = () => {};
   /** Abstimmungs-Vorschau offen: nichts ändern */
   voting = false;
 
@@ -155,6 +158,24 @@ export class LiveSession {
     if (this.client.online) void this.sendOp(ch);
     else this.keepOffline(ch);
     this.persist();
+    this.onState();
+  }
+  /** Änderungen von außen (Beiträge der Gäste) in den Raum geben; false = geht gerade nicht, später noch einmal */
+  inject(items: Map<string, Entry | null>): boolean {
+    this.flush();
+    if (!this.canEdit || !this.client.online) return false;
+    const ch: Change[] = [];
+    for (const [id, e] of items) {
+      if (JSON.stringify(this.state.items.get(id)?.e ?? null) === JSON.stringify(e)) continue;
+      ch.push([id, e, this.state.clock + 1 + ch.length, this.me]);
+    }
+    if (!ch.length) return true;
+    applyChanges(this.state, ch);
+    void this.sendOp(ch);
+    this.adapter.show(liveEntries(this.state));
+    this.persist(); this.onUi("remote");
+    this.changed();
+    return true;
   }
   private keepOffline(ch: Change[]): void {
     if (!this.offline.length) this.offlineAt = Date.now();
@@ -224,7 +245,7 @@ export class LiveSession {
     this.ready = true;
     if (h.ops.length > 150 && this.can("edit")) void this.client.snap(packState(this.state));
     this.persist();
-    this.onUi("hello");
+    this.onUi("hello"); this.onState();
   }
   /** Vorschau übernehmen (true) oder verwerfen (false) */
   settlePreview(take: boolean): void {
@@ -238,12 +259,12 @@ export class LiveSession {
     }
     this.adapter.show(liveEntries(this.state));
     this.persist();
-    this.onUi("preview");
+    this.onUi("preview"); this.onState();
   }
   private onOp(d: { ch: Change[] }): void {
     this.flush();
     if (this.preview) { applyChanges(this.preview.candidate, d.ch ?? []); applyChanges(this.state, d.ch ?? []); this.adapter.show(liveEntries(this.preview.candidate), this.preview.ids); this.persist(); return; }
-    if (applyChanges(this.state, d.ch ?? [])) { this.adapter.show(liveEntries(this.state)); this.persist(); this.onUi("remote"); }
+    if (applyChanges(this.state, d.ch ?? [])) { this.adapter.show(liveEntries(this.state)); this.persist(); this.onUi("remote"); this.onState(); }
   }
 
   persist(): void {
@@ -269,6 +290,12 @@ export class LiveSession {
     try { localStorage.setItem(KEY(this.saved.link.room), JSON.stringify(this.saved)); } catch { /* voll/privat */ }
   }
   entries(): Map<string, Entry> { return liveEntries(this.state); }
+  /** im Raum gelöscht (Grabstein)? */
+  isDeleted(id: string): boolean { const v = this.state.items.get(id); return !!v && !v.e; }
+  /** Personen im Raum; im Gast-Raum ohne die Verbindung zur Haupt-Mindmap */
+  get people(): Peer[] { return this.rules.guest ? this.peers.filter((p) => p.role !== "owner") : this.peers; }
+  /** steht der Raum-Stand schon da (und nicht noch die eigene Datei)? */
+  get loaded(): boolean { return this.ready; }
   private left = false;
   leave(): void { this.flush(); this.persistNow(); this.left = true; clearTimeout(this.timer); this.client.stop(); }
 }
