@@ -31,9 +31,9 @@ await shot(p, "knopf");
 const btn = await p.locator("#pl-camera").boundingBox(), blue = await p.evaluate(() => getComputedStyle(document.querySelector("#pl-camera")).backgroundImage);
 r.check("Kamera-Knopf ohne Wischen zu sehen und blau", btn.x >= 0 && btn.x + btn.width <= 412 && blue.includes("63, 143, 240"), JSON.stringify(btn));
 await p.reload(); await p.waitForSelector(D); const fc = p.waitForEvent("filechooser"); await p.click("#pl-start-plan"); r.check("Grundriss hochladen öffnet die Dateiauswahl", !!(await fc));
-await p.reload(); await p.waitForSelector(D); await p.click("#pl-start-camera"); await p.waitForSelector("#au-go:not([disabled])"); r.check("Maß nehmen öffnet die Kamera-Ansicht", true);
+await p.reload(); await p.waitForSelector(D); await p.click("#pl-start-camera"); await p.click('[data-trade="klima"]'); await p.waitForSelector("#au-go:not([disabled])"); r.check("Maß nehmen öffnet die Kamera-Ansicht", true);
 await p.click(".au-start .au-x"); await p.waitForSelector(D); r.check("Kamera abgebrochen: Auswahl kommt wieder", true);
-await p.click("#pl-start-camera"); await p.waitForSelector("#au-go:not([disabled])"); await measure(p); await p.waitForTimeout(300);
+await p.click("#pl-start-camera"); await p.click('[data-trade="klima"]'); await p.waitForSelector("#au-go:not([disabled])"); await measure(p); await p.waitForTimeout(300);
 r.check("nach dem Aufmaß keine Auswahl mehr", !(await p.isVisible(D)));
 const own = await plan(p); r.check("Aufmaß liegt im Plan", !!own && JSON.parse(own).camera === true, own?.slice(0, 160));
 // Grundriss dazu: eigenes Blatt, Aufmaß bleibt unverändert
@@ -53,7 +53,7 @@ const g = await open(M, link.replace(/^.*planung\.html/, "planung.html")); r.che
 await g.click("#live-join-go"); await g.waitForFunction(() => window.__plan.editor.project.pages.some((x) => x.name.startsWith("Aufmaß")));
 await g.waitForTimeout(500); r.check("Gemeinsam: der andere sieht dasselbe Aufmaß", (await plan(g)) === own, (await plan(g))?.slice(0, 200)); await shot(g, "gemeinsam");
 // im Raum noch einmal messen: kommt als zweites Blatt bei allen an
-await g.evaluate(() => { document.querySelectorAll("dialog[open]").forEach((d) => d.close()); document.querySelector("#pl-camera").click(); }); await g.waitForSelector("#au-go:not([disabled])"); await measure(g);
+await g.evaluate(() => { document.querySelectorAll("dialog[open]").forEach((d) => d.close()); document.querySelector("#pl-camera").click(); }); await g.click('[data-trade="klima"]'); await g.waitForSelector("#au-go:not([disabled])"); await measure(g);
 r.check("Gemeinsam: im Raum gemessenes Aufmaß kommt an", await p.waitForFunction(() => window.__plan.editor.project.pages.filter((x) => x.name.startsWith("Aufmaß") && x.elements.length > 3).length === 2).then(() => true, () => false));
 r.check("Gemeinsam: Stückliste zählt beide", await p.waitForFunction((n) => Math.abs(window.__plan.computeBom(window.__plan.editor.project).find((b) => b.unit === "m").qty - 2 * n) < 0.05, JSON.parse(own).len[0]).then(() => true, () => false));
 r.check("keine Fehler auf der Seite", !errors.length, errors.join(" | "));

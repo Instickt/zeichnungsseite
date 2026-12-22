@@ -23,7 +23,7 @@ const pc = await open(PC, to(links[0]), "Büro"); await pc.click("#live-join-go"
 const h2 = await open(M, to(links[1] ?? links[0]), "Kunde"); await h2.click("#live-join-go"); await h2.waitForFunction(() => window.__plan.live.session); await h2.waitForTimeout(500);
 r.check("noch misst niemand: kein Hinweis", !(await pc.isVisible("#pl-watch")));
 
-await h.evaluate(() => document.querySelector("#pl-camera").click()); await h.waitForSelector("#au-go:not([disabled])"); await h.click('[data-from="raum"]'); await shot(h, "start");
+await h.evaluate(() => document.querySelector("#pl-camera").click()); await h.click('[data-trade="klima"]'); await h.waitForSelector("#au-go:not([disabled])"); await h.click('[data-from="raum"]'); await shot(h, "start");
 r.check("Extra-Knopf „Raum aufnehmen“ ist freiwillig", (await h.textContent("#au-go")) === "Ich stehe im Raum" && /Freiwillig/.test(await h.textContent('[data-from="raum"]')));
 await h.click("#au-go"); await h.waitForFunction(() => window.__aufmass.phase === "room");
 const E = [1900, 1900, 1500], look = (at, from = E) => h.evaluate(async ([a, b]) => { const v = ([x, y, z]) => ({ x, y, z }); window.__sim.look(v(a), v(b)); for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame); }, [from, at]);

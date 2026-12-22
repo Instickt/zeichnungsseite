@@ -10,6 +10,7 @@ import { SurveyScene } from "./draw3d";
 import { FRAME0, UP, add, dist, flat, mul, rayToWorld, reanchor, toWorld, dirToWorld, dot, unit, v3, type Frame, type Ray, type V3 } from "./geo";
 import { begunAny, shapes, startShape, type Shape, MIN_LEG, addLeg, aim, anotherFromStart, connectHole, continueFrom, emptySurvey, endOf, endSurf, endWithDevice, endWithHole, farSide, farSurf, heightIn, jump, lastDir, nextRoomName, onPlane, openHoles, points, readSurvey, rightOf, room, setLength, legList, ratios, refit, spots, startRun, totalLength, type Along, type Heading, type Hole, type Jump, type Spot, type Surface, type Survey } from "./survey";
 import { fmt, parseM } from "./text";
+import { TRADES, tradeIcon, type Trade } from "./trades";
 import { guide, type Guide } from "./guide";
 import { areaOf, cornerTop, hitWall, setWall, squareUp } from "./shape";
 import { TiltTracker, tiltFix, type Tracker } from "./tracker";
@@ -97,7 +98,7 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
   const show = h("button", { type: "button", class: "au-guide", id: "au-guide", "aria-label": "Anleitung größer oder kleiner" }); show.addEventListener("click", () => show.classList.toggle("big"));
   const note = h("p", { class: "au-note", role: "alert" }); note.hidden = true;
   const ui = h("div", { class: "au-ui" }, tags,
-    h("header", { class: "au-top" }, close, h("div", { class: "au-head" }, place, total), undoB, redoB),
+    h("header", { class: "au-top" }, close, h("div", { class: "au-head" }, h("div", { class: "au-where" }, tradeIcon("klima"), place), total), undoB, redoB),
     cross, crossTag, live, show, side, note, h("footer", { class: "au-foot" }, hint, h("div", { class: "au-foot-row" }, more, main, shut_, done)), sheet);
   const root = h("div", { class: "au-root", id: "aufmass" }, stage, ui);
   document.body.append(root); document.documentElement.classList.add("au-open");
@@ -570,6 +571,17 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
   const failText = (e: unknown): string => { const n = (e as Error)?.name; return /Bewegungssensor/.test((e as Error)?.message ?? "") ? "Der Bewegungssensor wurde nicht freigegeben. Ohne ihn weiß die Seite nicht, wohin das Handy zeigt. Erlaube ihn im Browser für diese Seite und versuche es noch einmal." : n === "NotAllowedError" ? "Die Kamera wurde nicht freigegeben. Erlaube sie im Browser für diese Seite und versuche es noch einmal." : n === "NotFoundError" ? "Auf diesem Gerät wurde keine Kamera gefunden." : "Die Kamera lässt sich gerade nicht starten. Schließe andere Apps, die sie benutzen, und versuche es noch einmal."; };
 
   const introBox = h("div", { class: "au-start", id: "au-start" });
+  /** Erste Frage: Für welchen Bereich wird gemessen? Gesperrte Bereiche sind zu sehen, aber nicht wählbar. */
+  function chooseTrade(): void {
+    ui.classList.add("au-off"); root.classList.add("au-intro");
+    const tile = (t: Trade) => {
+      const b = h("button", { type: "button", class: "au-trade", "data-trade": t.id }, tradeIcon(t.id), h("b", { text: t.name }), h("span", { text: t.text }), ...(t.ready ? [] : [h("em", { text: "Coming Soon" })]));
+      b.disabled = !t.ready; b.addEventListener("click", () => { intro(); introBox.scrollTop = 0; }); return b;
+    };
+    const x = h("button", { type: "button", class: "au-x", "aria-label": "Schließen" }, "✕"); x.addEventListener("click", shut);
+    introBox.replaceChildren(h("header", {}, h("h2", { text: "Maß nehmen mit Kamera" }), x), h("p", { class: "au-q", text: "Für welchen Bereich misst du?" }), h("div", { class: "au-trades", role: "group", "aria-label": "Bereich" }, ...TRADES.map(tile)));
+    if (!introBox.isConnected) root.append(introBox);
+  }
   function intro(problem = ""): void {
     ui.classList.add("au-off"); root.classList.add("au-intro"); scene?.dispose(); tags.replaceChildren(); sheet.hidden = true;
     const old = onward ? s : begunAny(s) ? s : readSurvey(localStorage.getItem(KEY)), from = host.resume;
@@ -588,7 +600,8 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
     const more_ = from && !begunAny(s) ? h("button", { type: "button", class: `au-b${from.straight ? " primary" : ""}`, id: "au-onward" }, `An „${from.name}“ weitermessen`) : null;
     const set = calibrated(), cal = h("div", { class: "au-cal" }, guide("band"), h("div", {}, h("b", { text: set ? "Handy ist abgeglichen ✓" : "Leg einen Zollstock bereit" }), h("p", { class: "au-p", text: set ? "Das gilt für dieses Handy. Neu abgleichen nur, wenn du es anders hoch hältst oder die Maße nicht passen." : "Vor dem ersten Messen gleichst du dein Handy einmal damit ab. Das dauert nur kurz und macht die Maße genauer." }), ...(set ? [h("button", { type: "button", class: "au-b", id: "au-cal" }, "Neu abgleichen")] : [])));
     const x = h("button", { type: "button", class: "au-x", "aria-label": "Schließen" }, "✕"); x.addEventListener("click", shut);
-    introBox.replaceChildren(h("header", {}, h("h2", { text: "Maß nehmen mit Kamera" }), x), ...(problem ? [h("p", { class: "au-warn", id: "au-problem", text: problem })] : []),
+    const area = h("button", { type: "button", class: "au-area", id: "au-area", "aria-label": "Bereich Klima, ändern" }, tradeIcon("klima"), h("b", { text: "Klima" }), h("span", { text: "Bereich ändern" })); area.addEventListener("click", chooseTrade);
+    introBox.replaceChildren(h("header", {}, h("h2", { text: "Maß nehmen mit Kamera" }), x), ...(host.resume?.straight ? [] : [area]), ...(problem ? [h("p", { class: "au-warn", id: "au-problem", text: problem })] : []),
       ...(more_ && from!.straight ? [h("p", { class: "au-p", text: "Du zeigst der Kamera zuerst eine Stelle, die schon im Plan ist. Von dort geht es weiter." })] : [h("p", { class: "au-q", text: "Wo fängst du an?" }), pick, hang]),
       h("div", { class: "au-height" }, guide("hoehe"), h("div", {}, eye.el, h("p", { class: "au-p", text: "Einmal vom Boden bis zum Handy messen. Danach merkt es sich das Handy. Beim Messen immer so halten." }))), mode,
       ...(more_ && from!.straight ? [row(more_)] : [row(go), ...(more_ ? [row(more_)] : []), ...(old ? [row(cont)] : [])]), cal, h("p", { class: "au-p", text: "Du bleibst stehen und bewegst nur das Handy. Das Kamerabild bleibt auf deinem Handy. Es wird nicht gespeichert und nicht verschickt." }));
@@ -606,6 +619,7 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
     cont.addEventListener("click", () => { const t = make(); if (!t || !old) return; void begin(t, true, () => { s = old; undoStack = []; frame = FRAME0; }); });
     if (!given && !navigator.mediaDevices?.getUserMedia) { tell("Hier ist keine Kamera verfügbar."); go.disabled = cont.disabled = true; }
   }
-  intro();
+  // Wer im Plan auf „Weiter messen“ tippt, hat den Bereich schon
+  if (host.resume?.straight) intro(); else chooseTrade();
   return { get survey() { return s; }, get phase() { return phase.k; }, close: shut, root } as AufmassHandle;
 }

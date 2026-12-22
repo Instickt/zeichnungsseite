@@ -20,7 +20,7 @@ const last = async () => { const s = await survey(), x = s.runs.at(-1); return x
 const at = (q, x, y, z, tol = 4) => near(q.x, x, tol) && near(q.y, y, tol) && near(q.z, z, tol);
 await p.evaluate(() => document.querySelectorAll("dialog[open]").forEach((d) => d.close()));
 await p.evaluate(() => document.querySelector("#pl-camera").scrollIntoView({ inline: "center" })); await shot("knopf");
-await p.click("#pl-camera"); await p.waitForSelector("#au-go"); await p.waitForTimeout(300); await shot("start");
+await p.click("#pl-camera"); await p.click('[data-trade="klima"]'); await p.waitForSelector("#au-go"); await p.waitForTimeout(300); await shot("start");
 r.check("Startseite: zwei Wege mit bewegtem Bild", (await p.locator(".au-card svg animate").count()) > 4 && /Außengerät/.test(await text("#au-go")));
 const go = async (name, id = "#au-main") => { await shot(name); await p.click(id); }, live = async () => { await p.waitForTimeout(600); return text("#au-live"); }, pic = () => p.getAttribute("#au-guide svg", "data-guide");
 // 2,6 m vor der Hauswand am Außengerät stehen
@@ -79,19 +79,19 @@ r.check("Stückliste zählt den gemessenen Weg", near(plan.bom.find((b) => b.key
 await p.evaluate(() => window.__plan.editor.undo()); r.check("Rückgängig nimmt das ganze Aufmaß heraus", await p.evaluate(() => window.__plan.editor.page.name !== "Aufmaß 1"));
 // Start direkt an der Wand
 await p.evaluate(() => { document.querySelectorAll("dialog[open]").forEach((d) => d.close()); document.querySelector("#pl-camera").click(); });
-await p.click('[data-from="wand"]'); await shot("start-wand"); await p.click("#au-go"); await p.waitForFunction(() => window.__aufmass.phase === "start");
+await p.click('[data-trade="klima"]'); await p.click('[data-from="wand"]'); await shot("start-wand"); await p.click("#au-go"); await p.waitForFunction(() => window.__aufmass.phase === "start");
 await look(G, [1360, 0, 0]); await p.click("#au-main"); await look(G, [1000, 0, 1000]); await go("wand-anfang"); s = await survey();
 r.check("Start an der Wand: Punkt sitzt, kein Gerät", near(s.runs[0].start.z, 1000) && s.runs[0].surf.kind === "wand" && !s.devices.length, JSON.stringify(s.runs[0]));
 await look(G, [1000, 0, 2400]); r.check("von dort gerade hoch: 1,40 m", (await live()) === "≈ 1,40 m", await text("#au-live")); await p.click("#au-main");
 await p.click("#au-guide"); await shot("figur-gross"); r.check("Figur lässt sich vergrößern", (await p.locator("#au-guide").boundingBox()).width > 200);
 await p.evaluate(() => window.__sim.lost = true); await p.waitForFunction(() => /Sensor/.test(document.querySelector("#au-main").textContent)); await p.evaluate(() => window.__sim.lost = false);
-await p.click("#au-close"); await p.click(".au-sheet .primary"); await p.evaluate(() => document.querySelector("#pl-camera").click()); await p.waitForSelector("#au-resume"); await p.click("#au-resume");
+await p.click("#au-close"); await p.click(".au-sheet .primary"); await p.evaluate(() => document.querySelector("#pl-camera").click()); await p.click('[data-trade="klima"]'); await p.waitForSelector("#au-resume"); await p.click("#au-resume");
 r.check("angefangenes Aufmaß lässt sich fortsetzen", await p.isVisible("[data-spot]"));
 // echte Kamera und Neigungssensor: Höhe des Handys wird verlangt
 await ctx.grantPermissions(["camera", "accelerometer", "gyroscope", "magnetometer"]); const q = await ctx.newPage(); q.setDefaultTimeout(8000); q.on("pageerror", (e) => errors.push(e.message));
 await q.addInitScript(() => { localStorage.removeItem("aufmass.sim"); localStorage.setItem("bkbcadx.aufmass.tilt", "0"); localStorage.removeItem("bkbcadx.aufmass.v1"); });
 await q.goto(new URL("planung.html?mobil", BASE).href); await q.waitForTimeout(500);
-await q.evaluate(() => { document.querySelectorAll("dialog[open]").forEach((d) => d.close()); document.querySelector("#pl-camera").click(); }); await q.click("#au-go");
+await q.evaluate(() => { document.querySelectorAll("dialog[open]").forEach((d) => d.close()); document.querySelector("#pl-camera").click(); }); await q.click('[data-trade="klima"]'); await q.click("#au-go");
 r.check("Höhe des Handys wird verlangt", (await q.isVisible("#au-eye")) && /Bitte eintragen/.test(await q.textContent("#au-mode")));
 await q.keyboard.press("Escape").catch(() => {}); await q.evaluate(() => { document.querySelector(".m-pk-cancel")?.click(); document.querySelector("#au-eye").value = "150"; });
 await q.click("#au-go"); await q.waitForFunction(() => window.__aufmass.phase === "draw");
