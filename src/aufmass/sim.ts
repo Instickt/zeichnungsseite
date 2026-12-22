@@ -19,6 +19,8 @@ export class SimTracker implements Tracker {
   onSight: Tracker["onSight"] = () => {};
   onEnd = (): void => {};
   lost = false;
+  /** glatte Wände: nur waagrechte Flächen werden erkannt; „nichts“ = gar keine Fläche */
+  sees: "alles" | "boden" | "nichts" = "alles";
   private cam = new THREE.PerspectiveCamera(66, 1, 0.02, 60);
   private house = new THREE.Scene();
   private solid: THREE.Mesh[] = [];
@@ -53,8 +55,8 @@ export class SimTracker implements Tracker {
     const size = () => { r.setSize(stage.clientWidth, stage.clientHeight); this.cam.aspect = stage.clientWidth / stage.clientHeight; this.cam.updateProjectionMatrix(); }; size(); addEventListener("resize", size);
     r.setAnimationLoop(() => {
       const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(this.cam.quaternion); c.set(this.cam.position, dir);
-      const h = c.intersectObjects(this.solid, false)[0];
-      this.onSight(this.lost ? null : { ray: { o: fromThree(this.cam.position), d: fromThree(dir, 1) }, hit: h ? { p: fromThree(h.point), n: unit(fromThree(h.face!.normal, 1)) } : null });
+      const h = c.intersectObjects(this.solid, false)[0], ok = h && this.sees !== "nichts" && (this.sees === "alles" || h.face!.normal.y > 0.9);
+      this.onSight(this.lost ? null : { ray: { o: fromThree(this.cam.position), d: fromThree(dir, 1) }, hit: ok ? { p: fromThree(h.point), n: unit(fromThree(h.face!.normal, 1)) } : null });
       r.clear(); r.render(this.house, this.cam); r.clearDepth(); r.render(scene, this.cam);
     });
   }

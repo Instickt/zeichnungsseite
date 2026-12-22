@@ -52,7 +52,7 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
   let sight: Sight | null = null, target: V3 | null = null, snapped = false;
   /** Fußpunkt der Wand beim zweistufigen Suchen */
   let base: { p: V3; n: V3 } | null = null, foot: V3 | null = null;
-  let useBase = false, floorCam: number | null = null, lostAt = 0;
+  let useBase = false, floorCam: number | null = null, lostAt = 0, emptyAt = 0;
   /** tiefster waagrechter Treffer seit dem Betreten des Raums */
   let lastBig = "";
 
@@ -69,10 +69,11 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
   const more = h("button", { type: "button", class: "au-foot-b", id: "au-more" }, svg(I.go), h("span", { text: "Weiter ab" }));
   const done = h("button", { type: "button", class: "au-foot-b au-done", id: "au-done" }, h("span", { text: "Fertig" }));
   const sheet = h("div", { class: "au-sheet", id: "au-sheet", role: "dialog", "aria-modal": "false" });
+  const help = h("button", { type: "button", class: "au-b au-help", id: "au-help" }); help.hidden = true;
   const note = h("p", { class: "au-note", role: "alert" }); note.hidden = true;
   const ui = h("div", { class: "au-ui" }, tags,
     h("header", { class: "au-top" }, close, h("div", { class: "au-head" }, place, total), undoB),
-    cross, crossTag, live, side, note, h("footer", { class: "au-foot" }, hint, h("div", { class: "au-foot-row" }, more, main, done)), sheet);
+    cross, crossTag, live, side, note, h("footer", { class: "au-foot" }, help, hint, h("div", { class: "au-foot-row" }, more, main, done)), sheet);
   const root = h("div", { class: "au-root", id: "aufmass" }, stage, ui);
   document.body.append(root); document.documentElement.classList.add("au-open");
   sheet.hidden = true; ui.classList.add("au-off");
@@ -98,7 +99,7 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
   const here = (): string | null => (phase.k === "draw" ? run()?.room ?? null : phase.k === "find" ? phase.room ?? null : null);
   const run = () => (phase.k === "draw" ? s.runs.find((r) => r.id === (phase as { run: string }).run) ?? null : null);
   const free = (surf: Surface, ref: V3 | null = null): Heading => ({ surf, lock: null, ref });
-  const drawOn = (id: string) => { const r = s.runs.find((x) => x.id === id)!; phase = { k: "draw", run: id, heading: free(endSurf(r), lastDir(s, r)) }; hideSheet(); redraw(); };
+  const drawOn = (id: string) => { const r = s.runs.find((x) => x.id === id)!; phase = { k: "draw", run: id, heading: free(endSurf(r), lastDir(s, r)) }; base = foot = null; useBase = false; hideSheet(); redraw(); };
   undoB.addEventListener("click", () => {
     const u = undoStack.pop(); if (!u) return;
     const o = JSON.parse(u) as { s: Survey; phase: Phase | null };
@@ -118,6 +119,7 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
       const r = run()!, a = aim(ray, endOf(r), phase.heading.surf, phase.heading.lock, phase.heading.ref);
       target = a?.p ?? null; snapped = !!a?.snapped;
     } else if (ray && (phase.k === "start" || phase.k === "find")) target = seek(ray, hit ?? null);
+    if (x && !target && (phase.k === "start" || phase.k === "find")) { if (!emptyAt) emptyAt = performance.now(); } else emptyAt = 0;
     scene?.drawLive(phase.k === "draw" ? { from: endOf(run()!), to: target, heading: phase.heading, snapped } : null, s.along);
     if (scene && tracker) scene.place(tracker.camera(), ui.clientWidth, ui.clientHeight);
     aimText();
@@ -162,16 +164,37 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
   }
   function tapFoot(p: V3): void { if (!foot) { foot = p; return; } const n = wallFrom(foot, p); if (n) base = { p: foot, n }; }
 
+  /** Kommt das Handy nicht weiter (glatte Wand, wenig Licht), gibt es immer einen Ausweg */
+  type Help = "boden" | "direkt" | "einfach";
+  const HELP: Record<Help, string> = { boden: "Wand wird nicht erkannt? Über den Boden zeigen", direkt: "Doch direkt auf die Wand zielen", einfach: "Ohne Raumerkennung messen" };
+  let helpKind: Help | null = null;
+  function helpFor(): Help | null {
+    const now = performance.now(), aiming = phase.k === "start" || phase.k === "find";
+    if (!tracker || tracker.kind === "tilt" || !sheet.hidden) return null;
+    if (lostAt && now - lostAt > 6000) return "einfach";
+    if (aiming && useBase) return "direkt";
+    if (!emptyAt) return null;
+    if (floorCam === null) return now - emptyAt > 10_000 ? "einfach" : null;
+    return now - emptyAt > 2500 && (phase.k === "start" || (phase.k === "find" && phase.surf.kind === "wand")) ? "boden" : null;
+  }
+  help.addEventListener("click", () => {
+    if (helpKind === "einfach") { save(); tracker?.stop(); tracker = null; simple = true; intro(); return; }
+    useBase = helpKind === "boden"; base = foot = null; emptyAt = 0; aimText();
+  });
+
   function aimText(): void {
     const lost = lostAt > 0 && performance.now() - lostAt > 400;
+    helpKind = helpFor(); help.hidden = !helpKind; if (helpKind && help.textContent !== HELP[helpKind]) help.textContent = HELP[helpKind];
     const len = phase.k === "draw" && target ? dist(endOf(run()!), target) : null;
     const t = len !== null ? `${tracker?.kind === "tilt" ? "≈ " : ""}${fmt(len)}` : "";
     if (live.textContent !== t) live.textContent = t;
     live.hidden = !t;
     cross.classList.toggle("ok", !!target); cross.classList.toggle("snap", !!target && snapped);
     let text = "", big = "";
-    if (lost) text = tracker?.kind === "tilt" ? "Der Neigungssensor meldet nichts. Bewege das Handy. Bleibt es dabei, erlaube im Browser „Bewegung und Ausrichtung“ und starte neu." : "Die Kamera sucht den Raum. Bewege das Handy langsam und zeige auf Boden, Kanten oder Möbel.";
-    else if (phase.k === "start") {
+    if (lost) text = tracker?.kind === "tilt" ? "Der Neigungssensor meldet nichts. Bewege das Handy. Bleibt es dabei, erlaube im Browser „Bewegung und Ausrichtung“ und starte neu." : performance.now() - lostAt > 6000 ? "Ich erkenne den Raum noch nicht. Mach mehr Licht an, zeig auf den Boden oder auf Möbel und geh dabei einen Schritt zur Seite." : "Zeig auf den Boden vor dir und bewege das Handy langsam nach links und rechts.";
+    else if (tracker?.kind !== "tilt" && floorCam === null && !target && (phase.k === "start" || phase.k === "find")) {
+      text = "Zeig zuerst kurz auf den Boden und bewege das Handy langsam nach links und rechts."; big = "Suche Boden …";
+    } else if (phase.k === "start") {
       if (useBase && !base) { text = footText(); big = footBig(); }
       else { text = useBase ? "Jetzt auf den Punkt an der Wand zielen." : phase.device ? `Ziele auf den Leitungsanschluss vom ${phase.device === "aussengeraet" ? "Außengerät" : "Gerät"}.` : "Ziele auf den Anfang der Leitung."; big = "Start"; }
       if (!target) text = tracker?.kind === "tilt" ? "Ziele auf den Boden vor dir." : `${text} Bewege das Handy langsam, bis der Kreis grün wird.`;
@@ -187,6 +210,7 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
       else if (tracker!.kind === "tilt" && sight && dist(toWorld(frame, sight.ray.o), target) > FAR) text = "Das ist weit weg und wird ungenau. Besser: „Standort“ antippen und näher herangehen.";
       big = "Punkt setzen";
     }
+    if (lost) big = tracker?.kind === "tilt" ? "Warte auf den Sensor …" : "Suche Raum …";
     if (hint.textContent !== text) hint.textContent = text;
     if (lastBig !== big) { main.textContent = big; lastBig = big; }
     main.disabled = !target || (len !== null && len < MIN_LEG);
@@ -212,7 +236,7 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
     return r.legs.length > 0;
   }
   function tap(): void {
-    if (!target) { say("Der Punkt liegt noch auf keiner erkannten Fläche."); return; }
+    if (!target) { say(lostAt ? "Der Raum wird noch gesucht. Zeig auf den Boden und bewege das Handy langsam zur Seite." : "Hier ist noch keine Fläche erkannt. Der Kreis muss erst grün werden."); return; }
     if (phase.k === "start") {
       if (useBase && !base) { tapFoot(target); return; }
       const f = found!; step();
@@ -377,7 +401,7 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
     const go = () => { step(); drawOn((x.atStart ? anotherFromStart(s, x.run) : continueFrom(s, x.run)).id); };
     // Kamera neu gestartet oder an einer anderen Stelle: erst den bekannten Punkt zeigen
     if (!mustFind && tracker?.kind !== "tilt") { go(); return; }
-    base = foot = null; hideSheet();
+    base = foot = null; useBase = false; hideSheet();
     const rm = s.runs.find((r) => r.id === x.run)!.room, what = x.text.replace(/ \(.*/, "");
     const set = (from: V3, nFrom: V3 | null, nTo: V3 | null) => { frame = reanchor(frame, from, x.p, nFrom, nTo); scene?.setFrame(frame); mustFind = false; base = foot = null; go(); };
     phase = { k: "find", what, p: x.p, surf: x.surf, room: rm, done: (f) => {
@@ -428,12 +452,14 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
     try { await t.start(ui, stage, scene.scene); }
     catch (e) { t.stop(); tracker = null; intro(failText(e)); return; }
     root.classList.toggle("au-ar", t.kind === "ar"); moveB.hidden = t.kind !== "tilt";
-    floorCam = null; lostAt = 0; base = foot = null;
-    if (resume) { mustFind = true; phase = { k: "idle" }; redraw(); spotSheet(); } else { phase = { k: "start", device: startDevice, room: s.rooms[0].id }; useBase = startWall && t.kind === "tilt"; redraw(); }
+    floorCam = null; lostAt = emptyAt = 0; base = foot = null; useBase = false;
+    if (resume) { s.rough ||= t.kind === "tilt"; mustFind = true; phase = { k: "idle" }; redraw(); spotSheet(); } else { phase = { k: "start", device: startDevice, room: s.rooms[0].id }; useBase = startWall && t.kind === "tilt"; redraw(); }
   }
   const failText = (e: unknown): string => { const n = (e as Error)?.name; return /Bewegungssensor/.test((e as Error)?.message ?? "") ? "Der Bewegungssensor wurde nicht freigegeben. Ohne ihn weiß die Seite nicht, wohin das Handy zeigt. Erlaube ihn im Browser für diese Seite und versuche es noch einmal." : n === "NotAllowedError" ? "Die Kamera wurde nicht freigegeben. Erlaube sie im Browser für diese Seite und versuche es noch einmal." : n === "NotFoundError" ? "Auf diesem Gerät wurde keine Kamera gefunden." : "Die Kamera lässt sich gerade nicht starten. Schließe andere Apps, die sie benutzen, und versuche es noch einmal."; };
 
   let startDevice: DeviceKind | null = "aussengeraet", startWall = false;
+  /** auf Wunsch ohne Raumerkennung, auch wenn das Handy sie kann */
+  let simple = false;
   const introBox = h("div", { class: "au-start", id: "au-start" });
   function intro(problem = ""): void {
     ui.classList.add("au-off"); root.classList.add("au-intro"); scene?.dispose(); tags.replaceChildren(); sheet.hidden = true;
@@ -441,6 +467,7 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
     const eye = num("au-eye", localStorage.getItem(K_EYE) ?? "", "cm", "So hoch hältst du das Handy"), eyeBox = h("div", {}, eye.el, h("p", { class: "au-p", text: "Miss einmal vom Boden bis zum Handy vor deinen Augen und halte es dann immer etwa so hoch. Bleib beim Messen stehen und dreh dich nur. Zum Weitergehen gibt es den Knopf „Standort“." })); eyeBox.hidden = true;
     const mode = h("p", { class: "au-p au-mode", id: "au-mode", text: "Kamera wird geprüft …" });
     const go = h("button", { type: "button", class: "au-b primary", id: "au-go", disabled: "" }, "Kamera starten"), cont = h("button", { type: "button", class: "au-b", id: "au-resume", disabled: "" }, "Angefangenes Aufmaß fortsetzen");
+    const swap = h("button", { type: "button", class: "au-b", id: "au-swap" }); swap.hidden = true; swap.addEventListener("click", () => { simple = !simple; intro(); });
     const pick = h("div", { class: "au-chips", role: "group", "aria-label": "Womit beginnt die Leitung?" });
     const where = h("div", { class: "au-chips", role: "group", "aria-label": "Wo ist der Anfang?" });
     const paint = () => {
@@ -452,11 +479,11 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
     introBox.replaceChildren(h("header", {}, h("h2", { text: "Maß nehmen mit Kamera" }), x), ...(problem ? [h("p", { class: "au-warn", id: "au-problem", text: problem })] : []),
       h("ol", { class: "au-steps" }, h("li", { text: "Außengerät anzielen und „Start“ antippen." }), h("li", { text: "Kamera an der Leitung entlangziehen. Die Länge läuft mit." }), h("li", { text: "An Wand und Ecke „Wandsprung“, durch die Wand „Durchbruch“." })),
       h("p", { class: "au-q", text: "Womit beginnt die Leitung?" }), pick, h("div", { class: "au-where" }, h("p", { class: "au-q", text: "Wo ist der Anfang?" }), where), mode, eyeBox,
-      row(go), ...(old ? [row(cont)] : []), h("p", { class: "au-p", text: "Das Kamerabild bleibt auf deinem Handy. Es wird nicht gespeichert und nicht verschickt." }));
+      row(go), ...(old ? [row(cont)] : []), row(swap), h("p", { class: "au-p", text: "Das Kamerabild bleibt auf deinem Handy. Es wird nicht gespeichert und nicht verschickt." }));
     if (!introBox.isConnected) root.append(introBox);
     let ar = false;
     const make = (): Tracker | null => {
-      if (given) return given;
+      if (given && ar) return given;
       if (ar) return new ArTracker();
       const cm = Number(eye.i.value.replace(",", "."));
       if (!(cm >= 50 && cm <= 250)) { mode.textContent = "Bitte eintragen, wie hoch du das Handy hältst (50 bis 250 cm)."; eye.i.focus(); return null; }
@@ -465,10 +492,10 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
     go.addEventListener("click", () => { const t = make(); if (!t) return; s = emptySurvey(); undoStack = []; frame = FRAME0; void begin(t, false); });
     cont.addEventListener("click", () => { const t = make(); if (!t || !old) return; s = old; undoStack = []; frame = FRAME0; void begin(t, true); });
     void (async () => {
-      ar = !!given || await arAvailable();
+      const can = !!given || await arAvailable(); ar = can && !simple;
       const cam = !!navigator.mediaDevices?.getUserMedia;
-      mode.textContent = ar ? "Dein Handy kann den Raum erkennen. Du darfst beim Messen herumgehen." : cam ? "Dein Browser kann den Raum nicht erkennen. Es geht nur das einfache, ungefähre Messen." : "Hier ist keine Kamera verfügbar.";
-      eyeBox.hidden = ar || !cam; introBox.querySelector<HTMLElement>(".au-where")!.hidden = ar; go.disabled = cont.disabled = !ar && !cam;
+      mode.textContent = ar ? "Dein Handy kann den Raum erkennen. Du darfst beim Messen herumgehen. Mach helles Licht an und zeig am Anfang auf den Boden." : cam && can ? "Ohne Raumerkennung misst du ungefähr und bleibst dabei stehen." : cam ? "Dein Browser kann den Raum nicht erkennen. Es geht nur das einfache, ungefähre Messen." : "Hier ist keine Kamera verfügbar.";
+      swap.hidden = !can || !cam; swap.textContent = simple ? "Doch mit Raumerkennung messen" : "Ohne Raumerkennung messen"; eyeBox.hidden = ar || !cam; introBox.querySelector<HTMLElement>(".au-where")!.hidden = ar; go.disabled = cont.disabled = !ar && !cam;
     })();
   }
   intro();
