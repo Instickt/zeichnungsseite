@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { FRAME0, UP, add, dist, len, reanchor, sub, toWorld, turn, unit, v3, type Ray, type V3 } from "../src/aufmass/geo";
-import { addLeg, aim, anotherFromStart, connectHole, continueFrom, emptySurvey, endOf, endWithDevice, endWithHole, jump, lastDir, legLength, readSurvey, setLength, spots, startRun, totalLength, type Heading, type Surface, type Survey } from "../src/aufmass/survey";
+import { addLeg, aim, anotherFromStart, connectHole, continueFrom, emptySurvey, endOf, endWithDevice, endWithHole, jump, lastDir, legLength, readSurvey, setLength, spots, startRun, startShape, totalLength, type Heading, type Surface, type Survey } from "../src/aufmass/survey";
 import { insertSurvey, updateSurvey } from "../src/aufmass/toPlan";
 import { SHOW, autoWalls } from "../src/aufmass/walls";
+import { areaOf, cornerTop, hitWall, setWall, squareUp } from "../src/aufmass/shape";
 import { passThroughs } from "../src/plan/building";
 import { computeBom } from "../src/plan/bom";
 import { lineRuns } from "../src/plan/runs3d";
@@ -214,5 +215,38 @@ describe("Wände zum Aufmaß", () => {
     const again = parsePlan(serializePlan({ project: p, assets: {} })).project.pages[0].elements.filter((e) => e.type === "wall"); expect(again.length).toBe(2); expect(again[0]).toHaveProperty("auto.holes.0.z", 2200);
     g.elements = g.elements.filter((e) => e.type !== "wall"); updateSurvey(p, g.id, structuredClone(g.survey!)); expect(g.elements.some((e) => e.type === "wall")).toBe(false);
     delete g.survey!.walls; updateSurvey(p, g.id, structuredClone(g.survey!)); expect(g.elements.filter((e) => e.type === "wall").length).toBe(2);
+  });
+});
+
+describe("Raum aus Ecken", () => {
+  const room = (P: V3[]) => { const s = emptySurvey("Raum 1"), x = startShape(s, s.rooms[0].id, v3(1000, 1000, 0)); x.pts = P; x.height = 2500; delete x.open; s.yaw = 0; return { s, x }; };
+  const Q = [v3(0, 0, 0), v3(4000, 60, 0), v3(3960, 3000, 0), v3(-30, 2950, 0)];
+  it("fast rechtwinklig wird rechtwinklig, schiefe Räume bleiben schief", () => {
+    const q = squareUp(Q)!; for (let i = 0; i < 4; i++) { const a = sub(q[(i + 1) % 4], q[i]), b = sub(q[(i + 2) % 4], q[(i + 1) % 4]); expect(Math.abs(a.x * b.x + a.y * b.y)).toBeLessThan(1); expect(dist(q[i], Q[i])).toBeLessThan(60); }
+    expect(squareUp([v3(0, 0, 0), v3(4000, 0, 0), v3(5500, 3000, 0), v3(0, 3000, 0)])).toBeNull(); expect(squareUp([v3(0, 0, 0), v3(4000, 0, 0), v3(0, 3000, 0)])).toBeNull();
+    const L = [v3(0, 0, 0), v3(4000, 0, 0), v3(4000, 2000, 0), v3(2000, 2000, 0), v3(2000, 4000, 0), v3(0, 4000, 0)]; squareUp(L)!.forEach((p, i) => near(p, L[i]));
+    const { x } = room(L.map((p) => ({ ...p }))); expect(areaOf(x)).toBeCloseTo(12e6, 0); setWall(x, 0, 5000); expect(dist(x.pts[0], x.pts[1])).toBeCloseTo(5000); expect(dist(x.pts[1], x.pts[2])).toBeCloseTo(2000); expect(x.pts[3].x).toBe(2000);
+  });
+  it("Wände liegen außen, Reihenfolge der Ecken egal; Ecken sind geschlossen", () => {
+    const P = [v3(0, 0, 0), v3(4000, 0, 0), v3(4000, 3000, 0), v3(0, 3000, 0)];
+    for (const o of [P, [...P].reverse()]) {
+      const w = autoWalls(room(o).s), all = w.flatMap((x) => x.points); expect(w.length).toBe(4);
+      expect([Math.min(...all.map((p) => p.x)), Math.max(...all.map((p) => p.x)), Math.min(...all.map((p) => p.y)), Math.max(...all.map((p) => p.y))]).toEqual([-120, 4120, -120, 3120]); expect(w.every((x) => x.top === 2500)).toBe(true);
+      for (const x of w) { const cx = x.points.reduce((n, p) => n + p.x, 0) / 4 - 2000, cy = x.points.reduce((n, p) => n + p.y, 0) / 4 - 1500; expect(cx * x.room!.out.x + cy * x.room!.out.y).toBeGreaterThan(0); }
+    }
+  });
+  it("Leitung an einer Raumwand und Durchbruch: keine doppelte Wand", () => {
+    const { s } = room([v3(0, 300, 0), v3(4000, 300, 0), v3(4000, 3300, 0), v3(0, 3300, 0)]), out = { kind: "wand" as const, n: v3(0, -1, 0) }, inn = { kind: "wand" as const, n: v3(0, 1, 0) };
+    const r = startRun(s, s.rooms[0].id, v3(1000, 0, 0), out); addLeg(r, v3(1000, 0, 2000), out); const h = endWithHole(s, r), i = connectHole(s, h.id, "Raum 1", 300, false, 0); addLeg(i, v3(2500, 380, 2000), inn);
+    const w = autoWalls(s); expect(w.length).toBe(4); const a = w.find((x) => x.holes.length)!; expect(a.points.map((p) => p.x).sort((x, y) => x - y)).toEqual([-120, -120, 4120, 4120]); expect(a.points.map((p) => p.y).sort((x, y) => x - y)).toEqual([0, 0, 300, 300]);
+  });
+  it("Speichern und Öffnen: Raum, Maße und Schild bleiben gleich", () => {
+    const p = emptyPlanProject(), g = insertSurvey(p, room(Q).s), again = parsePlan(serializePlan({ project: p, assets: {} })).project.pages[0];
+    expect(again.elements).toEqual(parsePlan(serializePlan({ project: { ...p, pages: [again] }, assets: {} })).project.pages[0].elements); expect(again.survey!.shapes).toEqual(g.survey!.shapes);
+    expect(g.elements.filter((e) => e.type === "measure").length).toBe(4); expect(g.elements.some((e) => e.type === "note" && /Raum 1\n≈ 11,\d m² · Höhe 2,50 m/.test(e.text))).toBe(true);
+  });
+  it("Blick trifft Wand und Ecke oben", () => {
+    const { x } = room([v3(0, 0, 0), v3(4000, 0, 0), v3(4000, 3000, 0), v3(0, 3000, 0)]), eye = v3(2000, 1500, 1500);
+    near(hitWall(x, at(eye, v3(4000, 1000, 2000)))!.p, v3(4000, 1000, 2000)); near(cornerTop(x, at(eye, v3(4000, 3000, 2400)))!, v3(4000, 3000, 2400)); expect(cornerTop(x, at(eye, v3(4000, 1500, 2400)))).toBeNull();
   });
 });

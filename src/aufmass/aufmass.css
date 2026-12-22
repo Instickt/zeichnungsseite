@@ -87,7 +87,7 @@ body .au-root .au-pad-b { min-height: 68px; border-radius: 16px; border: 1px sol
 .au-way { margin: 0; padding: 0; list-style: none; counter-reset: w; display: grid; gap: 7px; } .au-way li { counter-increment: w; display: flex; gap: 10px; align-items: center; font-size: 16px; font-weight: 600; }
 .au-way li::before { content: counter(w); flex: none; width: 26px; height: 26px; border-radius: 50%; background: #2f7be0; display: grid; place-items: center; font-size: 14px; font-weight: 800; }
 .au-extra:not(button) { display: grid; gap: 10px; }
-.au-one .au-foot-row { grid-template-columns: 1fr; }
+.au-one .au-foot-row { grid-template-columns: 1fr; } .au-one .au-foot-row:has(.au-shut:not([hidden])) { grid-template-columns: 1fr 1fr; }
 
 /* Startseite */
 .au-start { position: absolute; inset: 0; overflow: auto; padding: calc(12px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom)); display: grid; gap: 14px; align-content: start; max-width: 34rem; margin: 0 auto; }
@@ -105,3 +105,7 @@ body .au-root .au-card.on { border-color: #4a9bff; background: #1b3350; }
   .au-sheet { left: auto; right: 0; top: 0; max-height: none; width: min(26rem, 60%); border-radius: 22px 0 0 22px; }
   .au-foot { padding-top: 8px; } .au-hint { font-size: 14px; } body .au-root .au-main, body .au-root .au-foot-b { min-height: 48px; }
 }
+
+/* Raum aufnehmen */
+body .au-root .au-card-wide { grid-column: 1 / -1; grid-template-columns: 112px 1fr; column-gap: 12px; justify-items: start; align-content: center; align-items: center; text-align: left; } .au-card-wide svg { grid-row: 1 / 3; width: 112px; } .au-card-wide b { align-self: end; } .au-card-wide span { align-self: start; }
+body .au-root .au-shut { font-size: 16px; background: #2b7a46; color: #fff; }

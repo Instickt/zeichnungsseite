@@ -250,6 +250,7 @@ export async function buildPlanScene(page: PlanPage, assets: Record<string, stri
     const m = mat(WALL_COLOR, { roughness: 0.85, transparent: true, opacity: opts.forExport ? 0.45 : 1, depthWrite: !opts.forExport, side: THREE.DoubleSide });
     if (w.auto) {
       setBack(m); grp.userData.auto = true;
+      if (w.auto.room) grp.userData.room = { x: w.auto.room.x, y: w.auto.room.y, at: new THREE.Vector3((w.points[0].x + w.points[2].x) / 2, (w.points[0].y + w.points[2].y) / 2, 0) };
       // Durchbruch: Rosette auf beiden Seiten (Größe nur zur Anschauung)
       const t = rectThickness(w.points), a = w.points[0], b = w.points[3], l = Math.hypot(a.x - b.x, a.y - b.y) || 1, n = new THREE.Vector3((a.x - b.x) / l, (a.y - b.y) / l, 0);
       for (const q of autoHoles(w)) for (const s of [-1, 1]) {

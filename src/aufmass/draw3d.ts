@@ -96,6 +96,7 @@ export class SurveyScene {
       this.bundle(this.fixed, a, l.to, l.surf, s.along, near ? 1 : 0.16);
       if (!l.through && near) tag({ p: mul(add(a, l.to), 0.5), text: fmt(legLength(r, i)), cls: l.typed ? "au-len au-typed" : "au-len" });
     });
+    this.drawShapes(s, here, tag);
     for (const h of s.holes) {
       if (here && h.room !== here && h.toRoom !== here && !(here === "neu" && !h.toRoom)) continue;
       const inside = here !== null && h.toRoom === here, at = inside ? farSide(h, h.thickness) : h.p, n = inside ? farSurf(h).n : h.surf.n;
@@ -110,8 +111,23 @@ export class SurveyScene {
       tag({ p: d.kind === "aussengeraet" ? add(d.p, UP, 130) : add(c, UP, hh + 60), text: `${d.label} · ${DEVICE_KIND[d.kind].label.replace(/ \(.*/, "")}`, cls: "au-dev" });
     }
   }
-  drawLive(l: Live | null, along: Along | null): void {
+  /** Raumkanten; `extra` = laufende Kanten beim Aufnehmen */
+  private drawShapes(s: Survey, here: string | null, tag: (l: Label) => void): void {
+    for (const x of s.shapes ?? []) {
+      if (here && x.room !== here) continue;
+      const n = x.pts.length, up = (p: V3) => add(p, UP, x.height ?? 0);
+      x.pts.forEach((p, i) => {
+        const m = new THREE.Mesh(new THREE.SphereGeometry(0.04, 16, 12), this.mat("#3ddc84")); m.position.copy(toThree(p)); this.fixed.add(m);
+        if (x.height) this.tube(this.fixed, p, up(p), 8, "#ffd166", 0.8);
+        if (i === n - 1 && x.open) return;
+        const q = x.pts[(i + 1) % n]; this.tube(this.fixed, p, q, 10, "#ffd166"); if (x.height) this.tube(this.fixed, up(p), up(q), 8, "#ffd166", 0.8);
+        tag({ p: mul(add(p, q), 0.5), text: fmt(dist(p, q)), cls: "au-len" });
+      });
+    }
+  }
+  drawLive(l: Live | null, along: Along | null, edges: [V3, V3][] = []): void {
     this.used = 0;
+    for (const [a, b] of edges) this.tube(this.moving, a, b, 9, "#ffd166");
     // erlaubte Richtung als dünne gelbe Linie
     if (l?.heading.lock) this.tube(this.moving, l.from, add(l.from, l.heading.lock, 5000), 3, "#ffd166", 0.55);
     if (l?.to) { this.bundle(this.moving, l.from, l.to, l.heading.surf, along, 0.7); this.tube(this.moving, l.from, l.to, 5, "#ffd166"); }
