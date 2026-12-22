@@ -60,7 +60,7 @@ export interface LiveHost {
 
 interface Vote { pid: string; by: string; byName: string; fname: string; text: string; voters: string[]; yes: Set<string>; no: Set<string>; stage: "mine" | "ask" | "preview" | "voted" | "watch"; added?: number }
 
-export function setupLive(host: LiveHost): { get session(): LiveSession | null; propose(fname: string, text: string): Promise<void>; people: HTMLElement } {
+export function setupLive(host: LiveHost): { get session(): LiveSession | null; propose(fname: string, text: string): Promise<void>; people: HTMLElement; /** Raum mit den üblichen Spielregeln anlegen und betreten */ create(): Promise<void>; linkRow(label: string, hint: string, url: string, id: string): HTMLElement; linkUrl(l: RoomLink): string; name(): string; openDialog(): void } {
   let s: LiveSession | null = null;
   let voice: Voice | null = null;
   let unread = 0;
@@ -231,10 +231,10 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
     if (!s) return;
     mBtn.classList.add("live-chip-btn");
     mBtn.classList.toggle("off", !s.online);
-    mBtn.replaceChildren(h("span", { class: `live-dot${s.online ? "" : " off"}` }), h("span", { class: "live-chip-n" }, h("span", { class: "live-m-n", text: String(s.peers.length) }), ...(s.operator ? [] : [`/${s.rules.max}`])),
+    mBtn.replaceChildren(h("span", { class: `live-dot${s.online ? "" : " off"}` }), h("span", { class: "live-chip-n" }, h("span", { class: "live-m-n", text: String(s.people.length) }), ...(s.operator || s.rules.guest ? [] : [`/${s.rules.max}`])),
       ...(voice?.on ? [h("span", { class: "live-chip-mic", text: voice.muted ? "stumm" : "spricht" })] : []),
       ...(unread ? [h("span", { class: "live-badge", text: String(unread) })] : []));
-    mBtn.setAttribute("aria-label", `Raum: ${s.online ? `${s.peers.length} Personen online` : "ohne Verbindung"}${unread ? `, ${unread} neue Nachrichten` : ""}. Antippen für Chat, Sprechen, Raum und Verlassen`);
+    mBtn.setAttribute("aria-label", `Raum: ${s.online ? `${s.people.length} Personen online` : "ohne Verbindung"}${unread ? `, ${unread} neue Nachrichten` : ""}. Antippen für Chat, Sprechen, Raum und Verlassen`);
   }
   let openPerson: string | null = null;
   const LABEL: Record<"edit" | "chat" | "voice", string> = { edit: "darf bearbeiten", chat: "darf schreiben", voice: "darf sprechen" };
@@ -355,11 +355,18 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
     return [h("header", { class: "live-banhead" }, h("b", { text: "Gesperrt" }), h("span", { text: String(s.bans.length) })),
       s.bans.length ? list : h("p", { class: "help", id: "live-bans-none", text: "In diesem Raum ist niemand gesperrt." })];
   }
+  /** „Meine Räume“ links aufgeklappt? */
+  let sideOpen = false;
   function renderPeople(): void {
     if (s?.operator) return renderOpPeople();
     if (!s) {
-      const list = roomList("live-side-rooms");
-      people.replaceChildren(...(list ? [h("header", {}, h("b", { text: "Meine Räume" }), h("span", { text: `${savedRooms().length}` })), list, h("p", { class: "help", text: "Ein Raum, den 30 Tage niemand betritt, wird gelöscht." })] : []));
+      // Liste ist zu, bis man auf den grünen Knopf drückt
+      const list = roomList("live-side-rooms"), rooms = savedRooms();
+      const soon = rooms.some((r) => !r.gone && r.expires - Date.now() <= 3 * 864e5);
+      const head = h("button", { type: "button", id: "live-side-toggle", class: `live-side-toggle${soon ? " warn" : ""}`, "aria-expanded": String(sideOpen), "aria-controls": "live-side-rooms", title: soon ? "Ein Raum wird bald gelöscht" : sideOpen ? "Räume zuklappen" : "Räume aufklappen" },
+        h("span", { class: "live-side-caret", text: "▸" }), h("b", { text: "Meine Räume" }), h("span", { class: "live-side-n", text: String(rooms.length) }));
+      head.addEventListener("click", () => { sideOpen = !sideOpen; renderPeople(); document.getElementById("live-side-toggle")?.focus(); });
+      people.replaceChildren(...(list ? [head, ...(sideOpen ? [list, h("p", { class: "help", text: "Ein Raum, den 30 Tage niemand betritt, wird gelöscht." })] : [])] : []));
       people.classList.add("rooms");
       mBtn.classList.remove("live-chip-btn", "off");
       mBtn.replaceChildren(icon("people", 21), h("span", { class: "live-m-n", text: String(savedRooms().length || "") }));
@@ -370,7 +377,7 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
     people.classList.remove("rooms");
     const owner = s.role === "owner";
     const list = h("ul", { class: "live-plist" });
-    s.peers.forEach((p, i) => {
+    s.people.forEach((p, i) => {
       const me = p.id === s!.you;
       const talking = voice?.talking.has(p.id) || (me && voice?.on);
       const can = (w: "edit" | "chat" | "voice") => allowed(p.role, w, s!.rules, p.perm);
@@ -402,7 +409,7 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
       }
       list.append(li);
     });
-    const head = h("header", {}, h("b", { text: "Im Raum" }), h("span", { text: `${s.peers.length} von ${s.rules.max}` }));
+    const head = h("header", {}, h("b", { text: "Im Raum" }), h("span", { text: s.rules.guest ? String(s.people.length) : `${s.peers.length} von ${s.rules.max}` }));
     const hint = owner ? h("p", { class: "help", text: "Tippe auf eine Person, um ihre Rechte zu ändern, sie stumm zu schalten oder hinauszuwerfen." }) : h("p", { class: "help", text: "Die Rechte legt der Besitzer fest." });
     people.replaceChildren(head, list, hint, ...banList());
     renderChip();
@@ -415,7 +422,7 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
     if (!s) return;
     people.classList.remove("rooms");
     const list = h("ul", { class: "live-plist" });
-    s.peers.forEach((p, i) => {
+    s.people.forEach((p, i) => {
       const me = p.id === s!.you;
       const talking = voice?.talking.has(p.id) || (me && voice?.on);
       const row = h("button", { type: "button", class: "live-prow", "data-person": p.id, ...(me ? { disabled: "" } : {}) },
@@ -483,6 +490,15 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
     return h("div", { class: "live-link" }, h("b", { text: label }), h("span", { class: "help", text: hint }), h("div", { class: "live-link-row" }, inp, copy, wa));
   }
 
+  /** eigenen Stand als neuen Raum anlegen und hineingehen */
+  async function createOwn(rules: Rules): Promise<void> {
+    const st = emptyState();
+    diffLocal(st, host.adapter.flatten(), "owner");
+    const r = await createRoom(LIVE.api, packState(st), rules, host.adapter.title(), host.kind, await operatorPubKey(LIVE.api));
+    const link: RoomLink = { room: r.room, key: r.key, token: r.owner };
+    const links = { edit: linkUrl({ ...link, token: r.edit }), view: linkUrl({ ...link, token: r.view }) };
+    await enterRoom(link, { owner: r.owner, links, title: host.adapter.title() });
+  }
   function openDialog(): void {
     dlg.replaceChildren();
     const form = h("form", { method: "dialog" });
@@ -501,12 +517,7 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
       create.addEventListener("click", async () => {
         create.disabled = true; create.textContent = "Lege Raum an …"; err.hidden = true;
         try {
-          const st = emptyState();
-          diffLocal(st, host.adapter.flatten(), "owner");
-          const r = await createRoom(LIVE.api, packState(st), rules, host.adapter.title(), host.kind, await operatorPubKey(LIVE.api));
-          const link: RoomLink = { room: r.room, key: r.key, token: r.owner };
-          const links = { edit: linkUrl({ ...link, token: r.edit }), view: linkUrl({ ...link, token: r.view }) };
-          await enterRoom(link, { owner: r.owner, links, title: host.adapter.title() });
+          await createOwn(rules);
           openDialog();
         } catch (e) {
           err.textContent = (e as Error).message === "zu groß" ? `${host.words.the} ist zu groß für einen Raum.` : `Raum konnte nicht angelegt werden: ${(e as Error).message}. Ist der Server eingerichtet?`;
@@ -525,16 +536,16 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
           linkRow("Link nur zum Ansehen", "Wer diesen Link hat, sieht nur zu – live.", s.saved.links.view, "live-link-view"),
         );
       } else if (!owner) {
-        form.append(h("p", { class: "sm-dialog-sub", text: `Du bist im Raum mit dem Recht „${ROLE[s.role]}“. Die Links und Spielregeln legt der Besitzer fest.` }));
+        form.append(h("p", { class: "sm-dialog-sub", id: "live-role-text", text: s.rules.guest ? `Du bist Gast und siehst nur diesen Ast. Du kannst eigene Punkte anlegen, ändern und löschen – die der anderen nicht. ${s.peers.some((p) => p.role === "owner") ? "Deine Punkte stehen sofort in der Haupt-Mindmap." : "Der Besitzer ist gerade nicht da: Deine Punkte kommen in die Haupt-Mindmap, sobald er sie öffnet."}` : `Du bist im Raum mit dem Recht „${ROLE[s.role]}“. Die Links und Spielregeln legt der Besitzer fest.` }));
       }
       const people = h("ul", { class: "live-people", id: "live-people" });
-      s.peers.forEach((p, i) => {
+      s.people.forEach((p, i) => {
         const li = h("li", {}, h("span", { class: "live-face", style: `background:${COLORS[i % COLORS.length]}`, text: initials(p.name) }), h("span", { text: `${p.name}${p.id === s!.you ? " (du)" : ""}` }), h("small", { text: ROLE[p.role] }));
         if (owner && p.id !== s!.you) { const k = h("button", { type: "button", "data-kick": p.id }, "Entfernen"); k.addEventListener("click", () => s?.client.kick(p.id)); li.append(k); }
         people.append(li);
       });
-      form.append(h("h3", { text: `Im Raum: ${s.peers.length} von ${s.rules.max}` }), people, h("label", { class: "live-namerow" }, h("span", { text: "Dein Name" }), nameField()));
-      form.append(rulesBox(s.rules, owner, (r) => s?.client.rules(r)));
+      form.append(h("h3", { text: s.rules.guest ? `Im Raum: ${s.people.length}` : `Im Raum: ${s.peers.length} von ${s.rules.max}` }), people, h("label", { class: "live-namerow" }, h("span", { text: "Dein Name" }), nameField()));
+      if (!s.rules.guest) form.append(rulesBox(s.rules, owner, (r) => s?.client.rules(r)));
       const actions = h("div", { class: "dialog-actions live-actions" });
       const copy = h("button", { type: "button", id: "live-copy" }, "Herunterladen");
       copy.addEventListener("click", () => { if (s) host.saveCopy(s.entries(), s.saved.link); });
@@ -617,7 +628,7 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
     if (s?.operator) { const byMe = s.client.deleted?.by === myName(); voice?.stop(); leave(true); host.toast(why === "gone" ? (byMe ? "Raum beendet." : "Der Raum wurde beendet.") : "Betreiber verlassen."); return; }
     const fullMax = s?.client.fullMax || DEFAULT_PEOPLE;
     const msg: Record<string, string> = {
-      full: `Der Raum ist voll (${fullMax} von ${fullMax}). Versuche es später noch einmal.`,
+      full: s?.client.fullGuest ? "Es sind gerade schon genug Gäste da. Versuche es später noch einmal." : `Der Raum ist voll (${fullMax} von ${fullMax}). Versuche es später noch einmal.`,
       gone: `Diesen Raum gibt es nicht mehr. Dein letzter Stand liegt noch auf diesem Gerät. Unter „Räume“ kannst du ihn herunterladen oder in ${host.words.intoOwn} übernehmen.`,
       kicked: "Du wurdest aus diesem Raum genommen und kannst ihn nicht mehr betreten.",
       relink: "Der Besitzer hat neue Links erzeugt. Lass dir den neuen Link schicken.",
@@ -734,7 +745,7 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
   function updateOpBar(): void {
     if (!s) return;
     count.textContent = s.online ? `${s.peers.length} im Raum` : "verbinde …";
-    faces.replaceChildren(...s.peers.map((p, i) => {
+    faces.replaceChildren(...s.people.map((p, i) => {
       const talk = voice?.talking.has(p.id) || (p.id === s!.you && voice?.on);
       const f = h("span", { class: `live-face${talk ? " talk" : ""}`, style: `background:${COLORS[i % COLORS.length]}`, title: `${p.name} – ${ROLE[p.role]}`, text: initials(p.name) });
       return f;
@@ -760,14 +771,14 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
     renderChip();
     if (s.operator) return updateOpBar();
     closeBtn.hidden = overBtn.hidden = true;
-    count.textContent = s.online ? `${s.peers.length} von ${s.rules.max}` : "ohne Verbindung";
-    faces.replaceChildren(...s.peers.map((p, i) => {
+    count.textContent = s.online ? (s.rules.guest ? `${s.people.length} online` : `${s.peers.length} von ${s.rules.max}`) : "ohne Verbindung";
+    faces.replaceChildren(...s.people.map((p, i) => {
       const f = h("span", { class: "live-face", style: `background:${COLORS[i % COLORS.length]}`, title: `${p.name} – ${ROLE[p.role]}${voice?.talking.has(p.id) || (p.id === s!.you && voice?.on) ? " – spricht mit" : ""}`, text: initials(p.name) });
       if (voice?.talking.has(p.id) || (p.id === s!.you && voice?.on)) f.classList.add("talk");
       return f;
     }));
     const canEdit = s.can("edit");
-    roleChip.textContent = s.role === "owner" ? "Besitzer" : canEdit ? "Bearbeiten" : s.role === "view" && !s.myPerm ? "Nur ansehen" : "Gesperrt – nur ansehen";
+    roleChip.textContent = s.role === "owner" ? "Besitzer" : s.rules.guest && canEdit ? "Gast" : canEdit ? "Bearbeiten" : s.role === "view" && !s.myPerm ? "Nur ansehen" : "Gesperrt – nur ansehen";
     roleChip.classList.toggle("ro", !canEdit);
     const canChat = s.can("chat"), canTalk = s.can("voice");
     chatBtn.hidden = s.rules.chat === "aus" && s.role !== "owner";
@@ -856,7 +867,7 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
   window.addEventListener("hashchange", fromLink);
   window.addEventListener("pagehide", () => s?.persistNow());
 
-  return { get session() { return s; }, propose, people };
+  return { get session() { return s; }, propose, people, create: () => createOwn({ ...DEFAULT_RULES }), linkRow, linkUrl, name: myName, openDialog };
 }
 
 function initials(n: string): string {

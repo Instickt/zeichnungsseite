@@ -9,6 +9,9 @@ import { setupShare } from "../share";
 import { setupLive } from "../live/ui";
 import { liveOn } from "../live/config";
 import { buildDoc, flattenDoc } from "./liveDoc";
+import type { LiveSession } from "../live/session";
+import { MAX_GUESTS, guestMay, guestRestore, tagNew } from "./guest";
+import { GuestShares, sweepShares } from "./guestShare";
 import "../style.css";
 import "../bkb.css";
 import "./struktur.css";
@@ -77,10 +80,27 @@ function locked(): boolean {
   toast(document.body.classList.contains("share-previewing") ? "Erst die gelbe Vorschau übernehmen oder verwerfen." : "Du siehst in diesem Raum nur zu – ändern geht nicht.", true);
   return true;
 }
+/* ---------- Als Gast in einem freigegebenen Ast: nur eigene Punkte ändern ---------- */
+/** Kennung, wenn ich hier Gast bin (sonst null) */
+const guestMe = (): string | null => { const s = live.session; return s && doc.root.gr && s.role !== "owner" && !s.operator ? s.me : null; };
+const foreign = (t: Topic | null | undefined): boolean => { const me = guestMe(); return !!me && !!t && t.gast?.id !== me; };
+const GUEST_NO = "Als Gast änderst du nur deine eigenen Punkte. Mit „+ Unterthema“ hängst du etwas dazu.";
+/** Änderung ausführen; als Gast zurücknehmen, wenn sie fremde Punkte trifft */
+function guarded(fn: () => void): boolean {
+  const me = guestMe();
+  if (!me) { fn(); return true; }
+  const was = snapshot(), flat = flattenDoc(doc);
+  fn();
+  tagNew(doc.root, flat, me, live.session!.name());
+  if (guestMay(flat, flattenDoc(doc), me)) return true;
+  doc = JSON.parse(was) as StrukturDoc;
+  toast(GUEST_NO, true);
+  return false;
+}
 function commit(fn: () => void, opts: { animate?: boolean } = {}): void {
   if (locked()) { render(false); return; }
   const before = snapshot();
-  fn();
+  if (!guarded(fn)) { panelKey = ""; render(false); return; }
   if (snapshot() === before) { render(opts.animate ?? true); return; }
   undoStack.push(before); if (undoStack.length > 200) undoStack.shift();
   redoStack.length = 0;
@@ -91,7 +111,8 @@ function commit(fn: () => void, opts: { animate?: boolean } = {}): void {
 }
 function restore(s: string): void {
   if (locked()) return;
-  doc = JSON.parse(s) as StrukturDoc;
+  const me = guestMe(), old = JSON.parse(s) as StrukturDoc;
+  doc = me ? guestRestore(doc, old, me, old.view) : old;
   if (selected && !find(doc.root, selected)) selected = doc.root.id;
   if (focusId && !find(doc.root, focusId)) focusId = null;
   autosave(); render(true);
@@ -154,7 +175,7 @@ function render(animate = false): void {
   const root = shownRoot();
   L = layout(root, doc.view, measure);
   const nums = numbering(root);
-  vp.innerHTML = contentSvg(L, byId(), DARK, selected, nums);
+  vp.innerHTML = contentSvg(L, byId(), DARK, selected, nums, true);
   if (animate) {
     // Themen gleiten von der alten an die neue Stelle; neue Themen wachsen aus ihrem Elternthema
     const groups = vp.querySelectorAll<SVGGElement>(".sm-node");
@@ -191,8 +212,13 @@ function renderRibbon(): void {
   ($("sm-add-child") as HTMLButtonElement).disabled = !sel;
   ($("sm-task") as HTMLButtonElement).disabled = !sel;
   $("sm-task").setAttribute("aria-pressed", String(!!sel?.status));
+  const gb = $("sm-guest") as HTMLButtonElement;
+  gb.hidden = !liveOn() || !!guestMe() || (!!live.session && live.session.role !== "owner");
+  gb.disabled = !sel || !canShare(sel);
+  if (foreign(sel)) for (const id of ["sm-delete", "sm-task"]) ($(id) as HTMLButtonElement).disabled = true;
   if (readOnly) for (const id of ["sm-delete", "sm-add-sibling", "sm-add-child", "sm-task", "sm-paste", "sm-expand", "sm-new", "sm-open", "sm-undo", "sm-redo"]) ($(id) as HTMLButtonElement).disabled = true;
   else for (const id of ["sm-paste", "sm-expand", "sm-new", "sm-open"]) ($(id) as HTMLButtonElement).disabled = false;
+  if (guestMe()) for (const id of ["sm-new", "sm-open"]) ($(id) as HTMLButtonElement).disabled = true;
 }
 function renderStatus(): void {
   const all = tasks(doc.root), done = all.filter((x) => x.t.status === "erledigt").length;
@@ -269,7 +295,7 @@ function guideStep(): string {
 function renderPanel(): void {
   const panel = $("sm-panel");
   const t = selected ? find(doc.root, selected) : null;
-  const key = `${selected}|${JSON.stringify(t ? { ...t, children: t.children.length } : null)}|${guideStep()}|${guideOpen}|${doc.view}|${focusId}`;
+  const key = `${selected}|${JSON.stringify(t ? { ...t, children: t.children.length } : null)}|${guideStep()}|${guideOpen}|${doc.view}|${focusId}|${guestMe()}`;
   if (key === panelKey) return;
   // Eingabe gerade aktiv: nicht neu aufbauen (sonst springt der Cursor)
   const active = document.activeElement as HTMLElement | null;
@@ -278,7 +304,7 @@ function renderPanel(): void {
   const scroll = panel.scrollTop;
   panel.replaceChildren();
   const step = guideStep();
-  const guide = guidePanel({ id: "sm-guide", steps: liveOn() ? STEPS_SM : STEPS_SM.filter((x) => x.id !== "live"), current: step === "done" ? "" : step, open: guideOpen, onToggle: () => { guideOpen = !guideOpen; panelKey = ""; renderPanel(); } });
+  const guide = guidePanel({ id: "sm-guide", steps: liveOn() ? STEPS_SM : STEPS_SM.filter((x) => x.id !== "live" && x.id !== "guest"), current: step === "done" ? "" : step, open: guideOpen, onToggle: () => { guideOpen = !guideOpen; panelKey = ""; renderPanel(); } });
   if (step === "done") guide.querySelectorAll(".pl-guide-step").forEach((li) => { li.classList.remove("now", "next"); li.classList.add("done"); const m = li.querySelector(".pl-guide-mark"); if (m) m.textContent = "✓"; li.querySelector("details")?.removeAttribute("open"); });
   if (!t) { panel.append(guide, h("section", { class: "panel-section" }, h("h2", { text: "Eigenschaften" }), h("p", { class: "help", text: "Tippe ein Thema an, um es zu bearbeiten." }))); panel.scrollTop = scroll; return; }
   const sec = h("section", { class: "panel-section sm-props", id: "sm-props" });
@@ -372,6 +398,11 @@ function renderPanel(): void {
     more.append(go);
   }
   panel.append(more);
+  if (t.gast) sec.append(h("p", { class: "help", id: "sm-p-gast", text: t.gast.id === guestMe() ? "Das ist dein Punkt." : `Beitrag von Gast${t.gast.n === "Gast" ? "" : ` ${t.gast.n}`}.` }));
+  if (foreign(t)) {
+    sec.append(h("p", { class: "help", id: "sm-p-foreign", text: "Dieser Punkt ist nicht von dir – du kannst ihn lesen und mit „+ Unterthema“ etwas dazuhängen." }));
+    for (const x of [sec, task, more]) for (const el of x.querySelectorAll<HTMLInputElement>("input, textarea, select, .sm-sw")) el.disabled = true;
+  }
   // Hilfe oben, wenn noch am Anfang; sonst unter den Eigenschaften
   panel.prepend(guide);
   panel.scrollTop = scroll;
@@ -380,8 +411,10 @@ function renderPanel(): void {
 let pendingBefore: string | null = null;
 function commitQuiet(fn: () => void): void {
   if (locked()) { panelKey = ""; renderPanel(); return; }
-  if (pendingBefore === null) pendingBefore = snapshot();
-  fn(); doc.title = doc.root.text; autosave();
+  const before = snapshot();
+  if (!guarded(fn)) { panelKey = ""; render(false); return; }
+  if (pendingBefore === null) pendingBefore = before;
+  doc.title = doc.root.text; autosave();
   render(false);
 }
 function checkpoint(): void {
@@ -408,6 +441,7 @@ function startEdit(id: string, initial?: string): void {
   if (locked()) return;
   const n = L?.nodes.get(id), t = find(doc.root, id);
   if (!n || !t) return;
+  if (foreign(t)) { toast(GUEST_NO, true); return; }
   const r = host.getBoundingClientRect();
   const s = toScreen(n.x - Math.max(n.w, 140) / 2, n.y - n.h / 2);
   const ta = h("textarea", { class: "sm-edit", id: "sm-edit", rows: "1", "aria-label": "Text des Themas" }) as HTMLTextAreaElement;
@@ -462,7 +496,10 @@ function deleteSelected(): void {
   const n = t ? count(t) : 0;
   let next: string | null = null;
   if (focusId && (focusId === selected || pathTo(doc.root, focusId).some((x) => x.id === selected))) focusId = null;
+  const had = !!t && !!find(doc.root, selected);
   commit(() => { next = remove(doc.root, selected!); });
+  // nicht erlaubt (Gast, nur Ansehen): das Thema steht noch da
+  if (had && find(doc.root, selected)) { render(false); return; }
   selected = next;
   render(false);
   toast(n > 1 ? `Thema mit ${n - 1} Unterthemen gelöscht – Strg+Z holt es zurück.` : "Thema gelöscht – Strg+Z holt es zurück.");
@@ -487,15 +524,17 @@ const float = $("sm-float");
 function renderFloat(): void {
   const t = selected ? find(doc.root, selected) : null;
   if (!t || !L?.nodes.get(t.id) || editing || dragging) { float.hidden = true; return; }
-  const key = `${t.id}|${t.status}|${t === doc.root}`;
+  const alien = foreign(t), shared = guests?.get(t.id);
+  const key = `${t.id}|${t.status}|${t === doc.root}|${alien}|${canShare(t)}|${!!shared}`;
   if (float.dataset.key !== key) {
     float.dataset.key = key;
     float.replaceChildren();
     const b = (id: string, label: string, title: string, fn: () => void, cls = "") => { const x = h("button", { type: "button", id, class: cls, title, text: label }); x.addEventListener("click", (e) => { e.stopPropagation(); fn(); }); return x; };
     float.append(b("sm-f-child", "+ Unterthema", "Unterthema anlegen (Tab)", () => addChildTo(t.id), "primary"));
     if (t !== doc.root) float.append(b("sm-f-sib", "+ Nachbar", "Nachbarthema anlegen (Enter)", () => addSiblingTo(t.id)));
-    float.append(b("sm-f-task", t.status ? "✓ Aufgabe" : "Aufgabe", "Als Aufgabe markieren (Status offen) oder Aufgabe entfernen", toggleTask, t.status ? "on" : ""));
-    if (t !== doc.root) float.append(b("sm-f-del", "✕", "Thema löschen (Entf)", deleteSelected, "danger"));
+    if (canShare(t)) float.append(b("sm-f-guest", shared ? "Gast-Link" : "Für Gast", "Für Gast freigeben: Gäste sehen nur diesen Ast und ändern nur ihre eigenen Punkte", () => void openGuest(t.id), shared ? "on" : ""));
+    if (!alien) float.append(b("sm-f-task", t.status ? "✓ Aufgabe" : "Aufgabe", "Als Aufgabe markieren (Status offen) oder Aufgabe entfernen", toggleTask, t.status ? "on" : ""));
+    if (t !== doc.root && !alien) float.append(b("sm-f-del", "✕", "Thema löschen (Entf)", deleteSelected, "danger"));
   }
   float.hidden = false;
   positionFloat();
@@ -611,6 +650,7 @@ svg.addEventListener("pointerup", (e) => {
       const tgt = find(doc.root, d.target)!;
       session.moved = true;
       commit(() => { move(doc.root, d.id, d.target!); });
+      if (parentOf(doc.root, d.id)?.id !== d.target) { renderFloat(); return; }
       toast(`„${find(doc.root, d.id)?.text}“ hängt jetzt unter „${tgt.text}“.`);
     } else render(true);
   }
@@ -893,6 +933,7 @@ const live = setupLive({
     requestAnimationFrame(() => fit(false));
   },
   leave: () => {
+    guestsFor(null);
     stopEdit(false); liveHelp = false;
     let own: StrukturDoc | null = null;
     try { const t = localStorage.getItem(AUTOSAVE_KEY); if (t) own = parse(t); } catch { /* defekt */ }
@@ -916,6 +957,18 @@ const live = setupLive({
       let r; try { r = mergeDocs(doc, parse(text)); } catch { return null; }
       doc = r.doc; autosave(); render(false); return r.added;
     },
+  },
+  joined: (s) => {
+    guestsFor(s);
+    let told = false;
+    const ui = s.onUi;
+    s.onUi = (what, data) => {
+      ui(what, data);
+      if (what !== "hello" || told || !guestMe()) return;
+      told = true; panelKey = ""; render(false); fit(false);
+      if (localStorage.getItem("bkbcadx.live.name")) toast(`Du siehst nur den Ast „${doc.root.text}“. Eigene Punkte kannst du anlegen und wieder löschen.`);
+      else live.openDialog();
+    };
   },
   peopleChanged: () => renderOutline(),
   mergeOwn: (entries, title) => {
@@ -946,6 +999,66 @@ const live = setupLive({
   },
 });
 livePeople = live.people;
+
+/* ---------- Einen Ast für Gäste freigeben (nur Besitzer des Raums) ---------- */
+let guests: GuestShares | null = null;
+const canShare = (t: Topic): boolean => liveOn() && t !== doc.root && !readOnly && !doc.root.gr && (!live.session || live.session.role === "owner");
+/** zum gerade offenen Raum gehört genau ein Abgleich mit den Gast-Räumen */
+function guestsFor(s: LiveSession | null): void {
+  const own = s && !s.operator && s.saved.owner ? s : null;
+  if (guests?.session === own) return;
+  guests?.stop(); guests = null;
+  if (own) { guests = new GuestShares(own, toast); guests.onUi = () => { if (guestDlg.open) drawGuest(); }; }
+}
+const guestDlg = h("dialog", { id: "sm-guest-dialog", class: "sm-dialog live-dlg" }) as HTMLDialogElement;
+document.body.append(guestDlg);
+let guestTopic = "";
+async function openGuest(id: string): Promise<void> {
+  if (pendingBefore !== null) checkpoint();
+  stopEdit(true);
+  guestTopic = id; drawGuest(); if (!guestDlg.open) guestDlg.showModal();
+}
+function drawGuest(): void {
+  const t = find(doc.root, guestTopic); if (!t) { guestDlg.close(); return; }
+  const share = guests?.get(t.id), err = h("p", { class: "sm-dialog-warn", id: "sm-guest-err" }); err.hidden = true;
+  const actions = h("div", { class: "dialog-actions live-actions" });
+  const f = h("form", { method: "dialog" }, h("h2", { text: `Für Gast freigeben: ${t.text || "Ast"}` }),
+    h("p", { class: "sm-dialog-sub", text: `Ein Gast sieht nur „${t.text}“ mit allem darunter, auch Notizen und Aufgaben – vom Rest der Mindmap nichts. Er legt eigene Punkte an und löscht nur seine eigenen. Bis zu ${MAX_GUESTS} Gäste gleichzeitig, zusätzlich zu den Personen im Raum.` }));
+  if (share) {
+    const n = guests!.guests(t.id);
+    f.append(live.linkRow("Gast-Link", "Nur diesen Link an den Gast schicken.", live.linkUrl({ room: share.room, key: share.key, token: share.edit }), "sm-guest-link"),
+      h("p", { class: "help", id: "sm-guest-who", text: n.length ? `Gerade da: ${n.map((p) => p.name).join(", ")}` : "Gerade ist kein Gast da." }),
+      h("p", { class: "help", text: "Neue Punkte vom Gast erscheinen in deiner Mindmap, solange du sie offen hast. Warst du weg, kommen sie beim nächsten Öffnen dazu." }));
+    const end = h("button", { type: "button", id: "sm-guest-end", class: "danger", text: "Freigabe beenden" });
+    end.addEventListener("click", async () => {
+      if (!confirm("Freigabe beenden? Der Gast-Link gilt dann nicht mehr. Was der Gast beigetragen hat, bleibt in deiner Mindmap.")) return;
+      end.disabled = true;
+      if (await guests?.end(t.id)) { guestDlg.close(); toast("Freigabe beendet. Der Gast-Link gilt nicht mehr."); } else { end.disabled = false; toast("Beenden ging nicht – Server nicht erreichbar.", true); }
+    });
+    actions.append(end);
+  } else {
+    if (!live.session) f.append(h("p", { class: "help", id: "sm-guest-room", text: "Deine Mindmap wird dafür als gemeinsamer Raum angelegt (verschlüsselt auf dem bkbCAD-X-Server). Du bist der Besitzer." }));
+    const go = h("button", { type: "button", id: "sm-guest-go", class: "primary", text: "Freigeben und Link erzeugen" });
+    go.addEventListener("click", async () => {
+      go.disabled = true; go.textContent = "Lege Link an …"; err.hidden = true;
+      try {
+        if (!live.session) await live.create();
+        guestsFor(live.session);
+        if (!guests) throw new Error("nur der Besitzer des Raums kann freigeben");
+        for (let i = 0; i < 80 && !guests.session.online; i++) await new Promise((r) => setTimeout(r, 100));
+        await guests.share(t.id); drawGuest();
+      } catch (e) { err.textContent = `Freigeben ging nicht: ${(e as Error).message}.`; err.hidden = false; go.disabled = false; go.textContent = "Freigeben und Link erzeugen"; }
+    });
+    actions.append(go);
+  }
+  actions.append(h("button", { value: "cancel", text: "Schließen" }));
+  f.append(err, actions);
+  guestDlg.replaceChildren(f);
+}
+$("sm-guest").addEventListener("click", () => { if (selected && canShare(find(doc.root, selected)!)) void openGuest(selected); });
+const sweep = () => void sweepShares(live.name());
+window.addEventListener("live-room-gone", sweep); window.addEventListener("live-room-forgotten", sweep);
+window.setTimeout(sweep, 3000);
 $("sm-add-child").addEventListener("click", () => addChildTo(selected ?? doc.root.id));
 $("sm-add-sibling").addEventListener("click", () => selected && addSiblingTo(selected));
 $("sm-delete").addEventListener("click", deleteSelected);

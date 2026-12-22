@@ -25,6 +25,10 @@ for (const [t, kids] of [["Umbau Kühlraum", ["Planung", "Montage"]], ["Angebot 
   await until(() => A.evaluate(() => window.__sm.live?.online));
   await A.click("#live-leave");
 }
+r.check("PC: „Meine Räume“ links ist am Anfang zu", await until(async () => A.isVisible("#live-side-toggle")) && !(await A.locator("#sm-outline .live-room").count()) && (await A.textContent("#live-side-toggle")).includes("3"));
+if (process.env.SHOT_DIR) await A.screenshot({ path: `${process.env.SHOT_DIR}/104-zu.png` });
+await A.click("#live-side-toggle");
+if (process.env.SHOT_DIR) await A.screenshot({ path: `${process.env.SHOT_DIR}/104-auf.png` });
 r.check("PC: „Meine Räume“ links mit 3 Räumen", await until(async () => (await A.locator("#sm-outline .live-room").count()) === 3));
 r.check("Grüner Knopf „Räume“ oben mit Zahl 3", await until(async () => (await A.textContent("#live-rooms-btn .live-rooms-n")) === "3") && await A.isVisible("#live-rooms-btn") && await A.evaluate(() => getComputedStyle(document.querySelector("#live-rooms-btn")).backgroundImage.includes("36, 96, 60")));
 r.check("Liste grünlich hinterlegt", await A.evaluate(() => getComputedStyle(document.querySelector("#live-people-panel")).backgroundImage.includes("46, 158, 87")));
@@ -32,7 +36,7 @@ r.check("normale Frist: „in 30 Tagen“", /in 30 Tagen gelöscht/.test(await A
 // Server meldet: Bäckerei in 2 Tagen, Wartungsplan schon gelöscht (zum Vorführen nachgestellt)
 await A.route(`**/r/${rooms["Angebot Bäckerei"]}/info**`, (rt) => rt.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ expires: Date.now() + 2 * 864e5 - 60000 }) }));
 await A.route(`**/r/${rooms["Wartungsplan"]}/info**`, (rt) => rt.fulfill({ status: 404, contentType: "application/json", body: "{}" }));
-await A.reload(); await A.waitForFunction(() => window.__sm);
+await A.reload(); await A.waitForFunction(() => window.__sm); await A.click("#live-side-toggle");
 const warn = `[data-room="${rooms["Angebot Bäckerei"]}"]`;
 r.check("3 Tage vorher: Raum rot hervorgehoben", await until(() => A.locator(`${warn}.warn`).count().then((n) => n === 1)));
 r.check("Text „Wird in 2 Tagen gelöscht!“ mit Kopie-Knopf", /Wird in 2 Tagen gelöscht!/.test(await A.textContent(warn)) && await A.isVisible(`${warn} [data-room-copy]`));
@@ -88,7 +92,7 @@ r.check("beim nächsten Öffnen: 5 Personen", (await A.inputValue("#live-r-max")
 await A.click("#live-rooms-dlg button[value=cancel]");
 await A.click(`${kr} [data-room-more]`); await A.click(`[data-room-delete]`);
 r.check("Besitzer löscht den Raum: in seiner Liste „Gelöscht von Marcel“", await until(async () => /Gelöscht von Marcel \(Besitzer\) am \d/.test(await A.textContent(kr))));
-await M.reload(); await M.waitForFunction(() => window.__sm);
+await M.reload(); await M.waitForFunction(() => window.__sm); await M.click("#live-side-toggle");
 r.check("die anderen sehen links: „Gelöscht von Marcel (Besitzer) am …“", await until(async () => /Gelöscht von Marcel \(Besitzer\) am \d+\.\d+\.\d{4}/.test((await M.textContent("#sm-outline")) ?? "")));
 if (SHOT) await M.screenshot({ path: `${SHOT}/live-23-geloescht-hinweis.png` });
 await Mctx.close();
@@ -100,7 +104,7 @@ await B.route(`**/r/${rooms["Angebot Bäckerei"]}/info**`, (rt) => rt.fulfill({ 
 await B.route(`**/r/${rooms["Wartungsplan"]}/info**`, (rt) => rt.fulfill({ status: 404, contentType: "application/json", body: "{}" }));
 await B.goto(PAGE.replace("struktur.html", "struktur.html?mobil")); await B.waitForFunction(() => window.__sm);
 r.check("Handy: Personen-Symbol oben (Räume) mit rotem Punkt", await until(() => B.evaluate(() => { const b = document.querySelector("#live-m-people"); return !!b && !b.hidden && b.classList.contains("warn"); })));
-await B.click(".m-tree-btn");
+await B.click(".m-tree-btn"); await B.click("#live-side-toggle");
 r.check("Handy: Räume in der Übersicht, einer rot", await until(async () => (await B.locator(".live-room").count()) === 3 && (await B.locator(".live-room.warn").count()) === 1));
 if (SHOT) { await B.waitForTimeout(400); await B.screenshot({ path: `${SHOT}/live-19-meine-raeume-handy.png` }); }
 r.check("keine Fehler", errors.length === 0, errors.join(" | "));

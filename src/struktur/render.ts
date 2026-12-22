@@ -43,7 +43,7 @@ function textLines(n: LNode, x: number, anchor: "middle" | "start", fill: string
   return `<text x="${f(x)}" y="${f(y0)}" text-anchor="${anchor}" fill="${fill}" style="font:${n.font}${weight ? `;font-weight:${weight}` : ""}">${n.lines.map((l, i) => `<tspan x="${f(x)}" ${i ? `dy="${f(lh)}"` : ""}>${esc(l)}</tspan>`).join("")}</text>`;
 }
 
-function nodeSvg(n: LNode, t: Topic, th: Theme, selected: boolean, num?: string): string {
+function nodeSvg(n: LNode, t: Topic, th: Theme, selected: boolean, num?: string, tags = false): string {
   const L = n.x - n.w / 2, T = n.y - n.h / 2;
   const shape = t.shape ?? (num !== undefined ? "rect" : n.kind === "leaf" || n.kind === "cause" ? "plain" : "pill");
   const c = n.color;
@@ -118,6 +118,11 @@ function nodeSvg(n: LNode, t: Topic, th: Theme, selected: boolean, num?: string)
   }
   if (t.note && n.kind !== "bar" && n.kind !== "milestone") extra += `<circle cx="${f(L + n.w - 3)}" cy="${f(T + 3)}" r="3.5" fill="#ffd75e" stroke="${th.bg}" stroke-width="1"><title>Notiz</title></circle>`;
   const label = textLines({ ...n, x: tx }, tx, anchor, textFill, weight);
+  // im gemeinsamen Raum: Ast für Gäste freigegeben, Beitrag eines Gasts (nur am Bildschirm, nicht im Export)
+  if (tags && (t.gs || t.gast)) {
+    const s = t.gast ? (t.gast.n === "Gast" ? "Gast" : `Gast: ${t.gast.n}`) : "Für Gast offen", w = s.length * 4.7 + 12;
+    extra += `<g class="${t.gast ? "sm-by-guest" : "sm-shared"}"><rect x="${f(L + 6)}" y="${f(T - 9)}" width="${f(w)}" height="13" rx="6.5" fill="${t.gast ? "#20304a" : "#1f4a2c"}" stroke="${t.gast ? "#7cb8ff" : "#5cc46a"}" stroke-width="1"/><text x="${f(L + 6 + w / 2)}" y="${f(T + 0.6)}" text-anchor="middle" fill="${t.gast ? "#cfe3ff" : "#c9f2d2"}" style="font:600 8.5px system-ui, sans-serif">${esc(s)}</text></g>`;
+  }
   // neu aus geteiltem Link: grüner Rahmen, bis „Gesehen“
   const fresh = t.fresh ? `<rect class="sm-fresh-ring" x="${f(L - 4)}" y="${f(T - 4)}" width="${f(n.w + 8)}" height="${f(n.h + 8)}" rx="10" fill="none" stroke="#43a047" stroke-width="2.5"/>` : "";
   return `<g class="sm-node sm-${n.kind}${selected ? " selected" : ""}${t.fresh ? " sm-fresh" : ""}" data-id="${esc(n.id)}">${fresh}${sel}${body}${label}${extra}</g>`;
@@ -129,10 +134,10 @@ export function defs(): string {
 }
 
 /** Inhalt (ohne äußeres svg): Deko, Kanten, Themen */
-export function contentSvg(L: Layout, byId: Map<string, Topic>, th: Theme, selected: string | null, nums?: Map<string, string>): string {
+export function contentSvg(L: Layout, byId: Map<string, Topic>, th: Theme, selected: string | null, nums?: Map<string, string>, tags = false): string {
   const deco = L.view === "roadmap" ? themeRoadmap(L.deco, th) : L.view === "fishbone" ? L.deco.replace(/class="sm-fb-tail"/, `fill="none" stroke="${th.edgeNeutral}" stroke-width="5" stroke-linejoin="round"`).replace(/class="sm-fb-arrow"/, `fill="none" stroke="${th.edgeNeutral}" stroke-width="5"`) : L.deco;
   const edges = L.edges.map((e) => `<path d="${e.d}" fill="none" stroke="${e.cls?.includes("sm-spine") ? th.edgeNeutral : e.color === "#8a94a0" ? th.edgeNeutral : e.color}" stroke-width="${e.width}" stroke-linecap="round" stroke-linejoin="round" class="${e.cls ?? "sm-edge"}"/>`).join("");
-  const nodes = L.order.map((id) => { const n = L.nodes.get(id)!, t = byId.get(id); return t ? nodeSvg(n, t, th, id === selected, L.view === "struktur" ? nums?.get(id) ?? "" : undefined) : ""; }).join("");
+  const nodes = L.order.map((id) => { const n = L.nodes.get(id)!, t = byId.get(id); return t ? nodeSvg(n, t, th, id === selected, L.view === "struktur" ? nums?.get(id) ?? "" : undefined, tags) : ""; }).join("");
   return `<g class="sm-deco">${deco}</g><g class="sm-edges">${edges}</g><g class="sm-nodes">${nodes}</g>`;
 }
 function themeRoadmap(d: string, th: Theme): string {

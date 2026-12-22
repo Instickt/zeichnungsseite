@@ -58,7 +58,9 @@ export function cleanRules(r) {
     editing: r.editing !== false,
     chat: CHOICES.includes(r.chat) ? r.chat : "alle",
     voice: CHOICES.includes(r.voice) ? r.voice : "alle",
-    max: Number.isInteger(r.max) ? Math.min(MAX_PEOPLE, Math.max(2, r.max)) : DEFAULT_PEOPLE,
+    max: Number.isInteger(r.max) ? Math.min(MAX_PEOPLE, Math.max(r.guest === true ? 0 : 2, r.max)) : DEFAULT_PEOPLE,
+    // Gast-Raum (ein freigegebener Ast): `max` zählt nur die Gäste, der Besitzer kommt immer hinein
+    ...(r.guest === true ? { guest: true } : {}),
   };
 }
 /** darf diese Rolle das nach den Spielregeln? `perm` = vom Besitzer für diese Person einzeln gesetzt (true/false) */
@@ -251,7 +253,7 @@ export class LiveRoom {
       const me = { op: true, visible: true, id: newId(8), role: "op", name: null };
       server.serializeAttachment(me);
       const [snap, ops, chat, base] = await Promise.all(["snap", "ops", "chat", "base"].map((k) => this.ctx.storage.get(k)));
-      server.send(JSON.stringify({ t: "hello", op: true, hb: 1, seq: (base || 0) + (ops || []).length, bans: this.bans(meta, true), you: me.id, rules: meta.rules, max: meta.rules.max || DEFAULT_PEOPLE, snap, ops, chat, peers: this.peers() }));
+      server.send(JSON.stringify({ t: "hello", op: true, hb: 1, seq: (base || 0) + (ops || []).length, bans: this.bans(meta, true), you: me.id, rules: meta.rules, max: meta.rules.max ?? DEFAULT_PEOPLE, snap, ops, chat, peers: this.peers() }));
       this.broadcast({ t: "peers", peers: this.peers() }, server);
       return new Response(null, { status: 101, webSocket: client });
     }
@@ -265,9 +267,10 @@ export class LiveRoom {
       const a = w !== server && w.deserializeAttachment();
       if (a && !a.op && a.cid === cid && a.role === role) { w.serializeAttachment(null); try { w.close(4002, "ersetzt"); } catch { /* weg */ } }
     }
-    const others = this.ctx.getWebSockets().filter((w) => { const a = w.deserializeAttachment(); return w !== server && a && !a.op; });
-    const max = meta.rules.max || DEFAULT_PEOPLE;
-    if (others.length >= max) return bye({ t: "full", max });
+    const guests = !!meta.rules.guest;
+    const others = this.ctx.getWebSockets().filter((w) => { const a = w.deserializeAttachment(); return w !== server && a && !a.op && !(guests && a.role === "owner"); });
+    const max = meta.rules.max ?? DEFAULT_PEOPLE;
+    if (others.length >= max && !(guests && role === "owner")) return bye({ t: "full", max, ...(guests ? { guest: true } : {}) });
     const me = { id: newId(8), role, name: null, pid, cid, perm: (pid && meta.perms?.[pid]) || null, muted: false };
     server.serializeAttachment(me);
     const [snap, ops, chat, base] = await Promise.all(["snap", "ops", "chat", "base"].map((k) => this.ctx.storage.get(k)));
