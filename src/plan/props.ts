@@ -2,6 +2,7 @@
  * Eigenschaften der Bauteile in der Seitenleiste. Jede Eingabe ist ein
  * Rückgängig-Schritt. Leere Felder bedeuten „offen“ – nichts wird ergänzt.
  */
+import { markTwins } from "./mouseMenu";
 import { BOXES, setSize, sizes, sizesFor } from "../klima/presets";
 import { AIR_MEDIA, DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, PLACEHOLDER_DEVICE_MM, PLACEHOLDER_FITTING_MM, PLACEHOLDER_PIPE_MM, autoLabel, bendAngles, ductPlaceholder, sizeOpen } from "./elements";
 import type { PlanEditor } from "./editor";
@@ -171,6 +172,14 @@ function sizeRow(env: PropsEnv, e: Pipe | Duct, list: [string, boolean, (el: Pla
   })));
 }
 
+/** Saug- und Flüssigkeitsleitung liegen zusammen: fertiges Doppelrohr oder zwei einzelne Rohre? */
+function twinRow(env: PropsEnv, e: Pipe): HTMLElement[] {
+  const pair = e.bundle && e.kind.startsWith("kaelte") && env.page.elements.some((x) => x.type === "pipe" && x !== e && x.bundle === e.bundle && x.kind !== e.kind && x.kind.startsWith("kaelte"));
+  if (!pair) return [];
+  const b = (on: boolean, text: string) => { const q = h("button", { type: "button", text, class: !!e.twin === on ? "on" : "", "aria-pressed": String(!!e.twin === on), "data-twin": on ? "doppel" : "einzel" }); q.addEventListener("click", () => env.editor.commit(text, (p) => markTwins(p, e.id, on))); return q; };
+  return [h("div", { class: "field" }, h("label", { text: "Verlegt als" }), h("div", { class: "pl-size-row", role: "group", "aria-label": "Verlegt als" }, b(true, "Doppelleitung"), b(false, "Einzelleitungen")))];
+}
+
 function pipeSection(env: PropsEnv, e: Pipe): HTMLElement[] {
   return [
     lengthInfo(env, e),
@@ -180,6 +189,7 @@ function pipeSection(env: PropsEnv, e: Pipe): HTMLElement[] {
       if (p.color === PIPE_KIND[p.kind].color) p.color = PIPE_KIND[v].color; // Standardfarbe mitführen
       p.kind = v;
     }),
+    ...twinRow(env, e),
     sizeRow(env, e, sizesFor(e.kind).map((s) => [s.text, e.dimension === s.text, (el: PlanElement) => setSize(el as Pipe, s.text)])),
     mmField(env, e, "el-diameter", "Außendurchmesser", (x) => x.diameter, (el, v) => ((el as Pipe).diameter = v)),
     textField(env, e, "el-dimension", "Dimension (Text)", e.dimension, (el, v) => ((el as Pipe).dimension = v), "z. B. Cu 12×1 oder DN 20"),

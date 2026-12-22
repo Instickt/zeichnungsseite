@@ -22,15 +22,15 @@ export function sizesFor(k: PipeKind): Size[] {
 }
 
 const KEY = "bkbcadx.klima.groessen";
-interface Store { pick: Partial<Record<PipeKind, string>>; box: Box | null; own: { pairs: Pair[]; boxes: Box[]; sizes: Partial<Record<PipeKind, string[]>> } }
-const empty = (): Store => ({ pick: {}, box: null, own: { pairs: [], boxes: [], sizes: {} } });
+interface Store { /** Doppelleitung (beide Rohre in einem Zug) oder Einzelleitungen; bleibt gespeichert */ twin: boolean; pick: Partial<Record<PipeKind, string>>; box: Box | null; own: { pairs: Pair[]; boxes: Box[]; sizes: Partial<Record<PipeKind, string[]>> } }
+const empty = (): Store => ({ twin: true, pick: {}, box: null, own: { pairs: [], boxes: [], sizes: {} } });
 let store: Store | null = null;
 export function sizes(): Store {
   if (store) return store;
   const s = empty();
   try {
     const o = JSON.parse(localStorage.getItem(KEY) ?? "null") as Store | null, ok = (b: Box | null): b is Box => !!b && b.w > 0 && b.h > 0;
-    if (o) { for (const [k, v] of Object.entries(o.pick ?? {})) if (typeof v === "string") s.pick[k as PipeKind] = v; s.box = ok(o.box) ? o.box : null; s.own = { pairs: (o.own?.pairs ?? []).filter((p) => p?.saug && p.fluessig), boxes: (o.own?.boxes ?? []).filter(ok), sizes: o.own?.sizes ?? {} }; }
+    if (o) { s.twin = o.twin !== false; for (const [k, v] of Object.entries(o.pick ?? {})) if (typeof v === "string") s.pick[k as PipeKind] = v; s.box = ok(o.box) ? o.box : null; s.own = { pairs: (o.own?.pairs ?? []).filter((p) => p?.saug && p.fluessig), boxes: (o.own?.boxes ?? []).filter(ok), sizes: o.own?.sizes ?? {} }; }
   } catch { /* unlesbar: von vorn */ }
   return (store = s);
 }

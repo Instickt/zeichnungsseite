@@ -6,7 +6,7 @@ import { autoWalls } from "./walls";
 import { PLACEHOLDER_DEVICE_MM, makeDevice, makeNote, makePipe, nextDeviceLabel } from "../plan/elements";
 import { GROUND_ID, LEVEL_COLORS, formatHeight } from "../plan/levels";
 import { makePage, type Pipe, type PlanElement, type PlanLevel, type PlanPage, type PlanProject } from "../plan/model";
-import { addCompanions, companionKind, pairOf } from "../plan/mouseMenu";
+import { addCompanions, companionKind, markTwins, pairOf } from "../plan/mouseMenu";
 import { add, dist, turn, yawOf, sub, type V3 } from "./geo";
 import { areaOf, edgesOf } from "./shape";
 import { facing, heightIn, legList, points, room, shapes, type Survey } from "./survey";
@@ -116,8 +116,8 @@ export function planPage(s: Survey, name: string): { page: PlanPage; roots: stri
   return { page, roots };
 }
 
-/** Blatt in das Projekt legen (ein leeres Blatt wird ersetzt) und Begleitleitungen ergänzen */
-export function insertSurvey(p: PlanProject, s: Survey): PlanPage {
+/** Blatt in das Projekt legen (ein leeres Blatt wird ersetzt) und Begleitleitungen ergänzen; twin = Saug- und Flüssigkeitsleitung als Doppelleitung */
+export function insertSurvey(p: PlanProject, s: Survey, twin = false): PlanPage {
   const n = p.pages.filter((x) => x.name.startsWith("Aufmaß")).length + 1;
   const { page, roots } = planPage(s, `Aufmaß ${n}`);
   // Gerätenamen dürfen im Projekt nur einmal vorkommen
@@ -126,7 +126,7 @@ export function insertSurvey(p: PlanProject, s: Survey): PlanPage {
   if (old && !old.elements.length && !old.background && old.kind === "plan" && !(old.levels && old.levels.length > 1)) p.pages[i] = page; else p.pages.push(page);
   p.activePageId = page.id; page.survey!.sheet = s.sheet = page.id;
   const a = s.along;
-  if (a && (a.second || a.duct || a.cond || a.elec)) for (const id of roots) addCompanions(p, id, pairOf("kaelte-saug"), a);
+  if (a && (a.second || a.duct || a.cond || a.elec)) for (const id of roots) { addCompanions(p, id, pairOf("kaelte-saug"), a); if (a.second && twin) markTwins(p, id, true); }
   countHoles(p, page, s);
   return page;
 }
@@ -154,7 +154,7 @@ const KEEP = ["label", "color", "diameter", "dimension", "material", "insulation
  * Angaben (Material, Durchmesser, Beschriftung …) bleiben; gelöschte Teile kommen nicht wieder.
  * false = Das Blatt gehört nicht mehr zu diesem Aufmaß.
  */
-export function updateSurvey(p: PlanProject, pageId: string, s: Survey): boolean {
+export function updateSurvey(p: PlanProject, pageId: string, s: Survey, twin = false): boolean {
   const page = p.pages.find((x) => x.id === pageId), was = page?.survey; if (!page || !was) return false;
   const before = planPage(structuredClone(was), page.name).page, { page: now, roots } = planPage(s, page.name);
   const old = new Map(page.elements.map((e) => [e.id, e])), gen0 = new Map(before.elements.map((e) => [e.id, e])), lines = page.elements.filter((e): e is Extract<PlanElement, { type: "pipe" | "duct" }> => e.type === "pipe" || e.type === "duct");
@@ -165,6 +165,8 @@ export function updateSurvey(p: PlanProject, pageId: string, s: Survey): boolean
     const k = companionKind(x, m, other); if (!k || k === "refr") continue;
     comp.set(`${m.id} ${k}`, x); gone.add(x.id); pick[k] = true;
   }
+  // schon gezeichnete Rohre behalten ihre Verlegeart, sonst gilt der Standard
+  const double = pick.second ? lines.some((x) => x.type === "pipe" && x.twin) : twin;
   const a = s.along; if (a && !same(a, was.along)) for (const k of ["second", "duct", "cond", "elec"] as const) pick[k] = a[k];
   const fresh: PlanElement[] = [];
   for (const e of now.elements) {
@@ -185,7 +187,7 @@ export function updateSurvey(p: PlanProject, pageId: string, s: Survey): boolean
   for (const e of page.elements) if ((e.type === "pipe" || e.type === "duct") && e.join && !ids.has(e.join.id) && !gone.has(e.join.id)) e.join = null;
   page.survey = now.survey;
   p.activePageId = page.id;
-  if (Object.values(pick).some(Boolean)) for (const id of roots) if (ids.has(id)) addCompanions(p, id, other, pick);
+  if (Object.values(pick).some(Boolean)) for (const id of roots) if (ids.has(id)) { addCompanions(p, id, other, pick); if (pick.second) markTwins(p, id, double); }
   // neue Begleitleitungen bekommen Kennung und Angaben der alten zurück
   const rename = new Map<string, string>(), all = page.elements.filter((e): e is Extract<PlanElement, { type: "pipe" | "duct" }> => e.type === "pipe" || e.type === "duct");
   for (const m of all) if (m.type === "pipe" && m.bundle && fresh.some((e) => e.id === m.id)) for (const x of all) if (x.bundle === m.bundle && x !== m) {

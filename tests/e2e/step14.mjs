@@ -1,9 +1,10 @@
 // Browser-Prüfung Schritt 14: Rohrleitungen, Luftkanäle, Formteile als Bauteile
-import { launch, reporter, URL, skipStartChoice } from "./helpers.mjs";
+import { launch, reporter, URL, singlePipes, skipStartChoice } from "./helpers.mjs";
 import { mkdirSync, readFileSync } from "node:fs";
 mkdirSync("test-results/plan", { recursive: true });
 const browser = await launch();
 skipStartChoice(browser);
+singlePipes(browser);
 const R = reporter();
 const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, acceptDownloads: true });
 const page = await ctx.newPage();

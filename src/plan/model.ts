@@ -140,6 +140,8 @@ export interface Pipe extends LineExtras {
   deviceId?: string | null;
   /** Gerät, an dem die Leitung endet */
   endDeviceId?: string | null;
+  /** Saug- und Flüssigkeitsleitung sind zusammen ein fertiges Doppelrohr: in der Stückliste eine Position */
+  twin?: boolean;
 }
 
 export type Medium = "zuluft" | "abluft" | "aussenluft" | "fortluft" | "umluft" | "sonstige" | "kabel";

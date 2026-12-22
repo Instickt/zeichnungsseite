@@ -11,7 +11,7 @@ import "../style.css";
 import "./plan.css";
 import "../klima/tools.css";
 import { setupToolBox } from "../klima/toolBox";
-import { sized } from "../klima/presets";
+import { sized, sizes } from "../klima/presets";
 import "../bkb.css";
 import { applyIcons, icon } from "../icons";
 import { propertiesHeader, setupCommandSearch, setupRibbon } from "../ribbon";
@@ -30,7 +30,7 @@ import { setupStartChoice } from "./startChoice";
 import { autosavePlan, loadAutosavePlan, parsePlan, planFilename, serializePlan } from "./storage";
 import { formatPlanLength, formatPlanNumber, parsePlanLength } from "./units";
 import { planIssues } from "./issues";
-import { AIR_MEDIA, DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, legendEntries, type LegendEntry, makeDevice, makeNote, nextDeviceLabel, distToPolyline, distToSeg, ductPlanWidth, ductPlaceholder, handlesOf, mapElement, makeDuct, makeFitting, makePipe, polylineLength, scaleElement, setHandle, translateElement } from "./elements";
+import { AIR_MEDIA, DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, legendEntries, type LegendEntry, makeDevice, makeNote, nextDeviceLabel, distToPolyline, distToSeg, ductPlanWidth, ductPlaceholder, handlesOf, mapElement, makeDuct, makeFitting, makePipe, polylineLength, scaleElement, setHandle, translateElement, twinOf } from "./elements";
 import { elementSection } from "./props";
 import { setupBomDialog } from "./bomView";
 import { computeBom } from "./bom";
@@ -49,7 +49,7 @@ import { drawFittingPorts, drawLevelMarks } from "./levelDraw";
 import { connectMessage, connectReport } from "./connect";
 import { CMD_HELP_PLAN } from "./cmdHelp";
 import { setupLevelsUi } from "./levelsUi";
-import { setupMouseMenu } from "./mouseMenu";
+import { addCompanions, markTwins, setupMouseMenu } from "./mouseMenu";
 import { setupBuildingUi } from "./buildingUi";
 import { setupDetectUi } from "./detectUi";
 import { LIVE, liveOn } from "../live/config";
@@ -769,7 +769,7 @@ function adoptFromJoined(e: Line): void {
   if (!src || (src.type !== "pipe" && src.type !== "duct") || !sameLineKind(src, e)) return;
   e.color = src.color; e.label = src.label; e.material = src.material; e.insulation = src.insulation; e.flow = src.flow;
   e.bundle = src.bundle; e.lane = src.lane;
-  if (e.type === "pipe" && src.type === "pipe") { e.kind = src.kind; e.diameter = src.diameter; e.dimension = src.dimension; }
+  if (e.type === "pipe" && src.type === "pipe") { if (src.twin) e.twin = true; e.kind = src.kind; e.diameter = src.diameter; e.dimension = src.dimension; }
   if (e.type === "duct" && src.type === "duct") { e.medium = src.medium; e.shape = src.shape; e.width = src.width; e.height = src.height; e.diameter = src.diameter; e.basis = src.basis; }
 }
 /** Begleitleitungen (gleiches Bündel) der fortgesetzten Leitung auf der neuen Bahn weiterführen. */
@@ -799,7 +799,7 @@ function afterLineCreated(e: Line, joined: boolean): void {
     return;
   }
   // bei jeder Leitung fragen, was mitläuft (gleich aufgeklappt, damit man es nicht übersieht)
-  if (e.type === "pipe" && !e.bundle) mouseMenu.companions(e.id, true);
+  if (e.type === "pipe" && (!e.bundle || e.twin)) mouseMenu.companions(e.id, true);
   // Kabelkanal: fragen, welche Leitungen darin liegen
   else if (e.type === "duct" && e.medium === "kabel" && !e.bundle) mouseMenu.companions(e.id, true);
 }
@@ -934,7 +934,7 @@ function update3dButton(): void {
   btn.title = on ? "3D-Ansicht: den ganzen Plan in 3D ansehen (drehen, von unten, zoomen) – nur ansehen" : "3D-Ansicht: erst ab zwei Ebenen verfügbar";
 }
 mouseMenu = setupMouseMenu({
-  host: $("pl-canvas-host"), editor, viewport: () => canvas.viewport, toast,
+  host: $("pl-canvas-host"), editor, viewport: () => canvas.viewport, toast, twin: () => sizes().twin,
   ductDrawing: () => { const t = tools[currentTool]; return currentTool === "duct" && t instanceof PolylineTool && t.cursor ? { cursor: t.cursor, pts: t.pts } : null; },
   addFitting: (kind, angle, side) => {
     const t = tools.duct as PolylineTool;
@@ -1117,6 +1117,8 @@ function addElement(label: string, e: PlanElement): void {
     pg.layers[l] = { visible: true, locked: false };
     // Begleitleitungen der fortgesetzten Leitung auf derselben neuen Bahn mitführen
     if (join && (e.type === "pipe" || e.type === "duct")) continueBundle(pg, e, join);
+    // Standard „Doppelleitung“: beide Rohre in einem Zug
+    else if (e.type === "pipe" && e.kind === "kaelte-saug" && sizes().twin) { addCompanions(p, e.id, "kaelte-fluessig", { second: true, refr: false, duct: false, cond: false, elec: false }, sized); markTwins(p, e.id, true); }
   });
   if (e.type === "pipe" || e.type === "duct") afterLineCreated(e, !!join);
   if (e.type === "device") afterDevicePlaced(e);
@@ -2055,6 +2057,8 @@ function revisionsSection(): HTMLElement {
 function deleteSelected(): void {
   const ids = new Set(editor.selectedIds().filter((id) => { const e = editor.findElement(id); return e && !locked(e); }));
   if (!ids.size) return;
+  // Doppelleitung ist ein Teil: beide Rohre zusammen löschen
+  for (const id of [...ids]) { const e = editor.findElement(id), t = e?.type === "pipe" ? twinOf(editor.page.elements, e) : null; if (t) ids.add(t.id); }
   editor.commit(ids.size > 1 ? `${ids.size} Elemente löschen` : "Löschen", (pr) => {
     const pg = active(pr);
     pg.elements = pg.elements.filter((e) => !ids.has(e.id));
@@ -2381,7 +2385,7 @@ function drawConnectMarks(g: SVGGElement): void {
 const toolBox = setupToolBox({
   host: $("pl-canvas-host"), toast, kind: () => template.pipeKind,
   setKind: (k) => { template.pipeKind = k; renderPanel(); },
-  others: () => inArea(PIPE_KIND, PIPE_AREAS).filter((k) => k !== "kondensat" && k !== "elektro"),
+  others: () => inArea(PIPE_KIND, PIPE_AREAS).filter((k) => k !== "kondensat" && k !== "elektro" && !k.startsWith("kaelte")),
 });
 
 /* ---------------- Geräte: Übersicht aller Gerätearten ---------------- */
@@ -2491,7 +2495,7 @@ function openCamera(straight: boolean): void {
     const label = straight ? "Weiter gemessen" : "Maß nehmen mit Kamera";
     const place = (p: typeof editor.project, s: Parameters<typeof m.insertSurvey>[1]): PlanPage => {
       const have = s.sheet && p.pages.find((g) => g.id === s.sheet && g.survey);
-      return have && m.updateSurvey(p, have.id, s) ? have : m.insertSurvey(p, s);
+      return have && m.updateSurvey(p, have.id, s, sizes().twin) ? have : m.insertSurvey(p, s, sizes().twin);
     };
     const settle = () => { if (draft) { draft = false; editor.endLive(label, true); } };
     const done = (s: Parameters<typeof m.insertSurvey>[1], then: "plan" | "3d" | "bom" | "sales", text: (had: boolean) => string) => {

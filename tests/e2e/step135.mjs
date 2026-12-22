@@ -16,7 +16,7 @@ const aim = async (x, y, z) => { const dx = x - me[0], dy = y - me[1], pitch = M
 const live = async () => parseFloat((await p.textContent("#au-live")).replace("≈ ", "").replace(",", ".")), near = (a, b, t = 0.03) => Math.abs(a - b) <= t;
 const survey = () => p.evaluate(() => JSON.parse(JSON.stringify(window.__plan.editor.page.survey ?? null)));
 const lens = (s) => s.runs.flatMap((x) => x.legs.map((l, i) => { const a = i ? x.legs[i - 1].to : x.start; return +(Math.hypot(a.x - l.to.x, a.y - l.to.y, a.z - l.to.z) / 1000).toFixed(2); }));
-const bom = () => p.evaluate(() => window.__plan.computeBom(window.__plan.editor.project).filter((b) => b.unit === "m" && b.key.includes("saug")).reduce((m, b) => m + b.qty, 0));
+const bom = () => p.evaluate(() => window.__plan.computeBom(window.__plan.editor.project).filter((b) => b.unit === "m" && /saug|doppel/.test(b.key)).reduce((m, b) => m + b.qty, 0));
 await start(); await p.click('[data-trade="klima"]'); await p.waitForSelector("#au-go"); await p.evaluate(() => { document.querySelector("#au-eye").value = "150"; }); await shot("start");
 r.check("vor dem ersten Messen steht der Abgleich an", !(await p.locator("#au-cal").count()) && /Zollstock/.test(await p.textContent(".au-cal")));
 await p.click("#au-go"); await p.waitForSelector("#au-cal-go"); await shot("abgleich-zuerst"); await p.click("#au-cal-skip"); await p.waitForFunction(() => window.__aufmass.phase === "draw"); await aim(0, 5000, 0);

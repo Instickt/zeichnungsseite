@@ -3,7 +3,7 @@
  * berechnet – nichts wird geschätzt, keine Verschnitt-Zuschläge, keine Preise, keine Marken.
  * Fehlt etwas (Maß, Maßstab), bleibt die Menge offen und die Position ist als „offen“ markiert.
  */
-import { DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, bendCorners, manualBendAt } from "./elements";
+import { DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, bendCorners, manualBendAt, twinOf } from "./elements";
 import type { BomOverride, Duct, Pipe, PlanProject } from "./model";
 import { ownLength, riserOf } from "./levels";
 
@@ -31,8 +31,9 @@ export interface BomRow {
 const nf = (v: number, d = 2) => v.toLocaleString("de-DE", { minimumFractionDigits: 0, maximumFractionDigits: d });
 const mm = (v: number) => nf(v, 1);
 
-function pipeSpec(e: Pipe): string {
-  const dim = e.dimension || (e.diameter !== null ? `Ø ${mm(e.diameter)} mm` : "");
+const pipeDim = (e: Pipe): string => e.dimension || (e.diameter !== null ? `Ø ${mm(e.diameter)} mm` : "");
+function pipeSpec(e: Pipe, twin: Pipe | null = null): string {
+  const dim = twin ? (pipeDim(e) || pipeDim(twin) ? `${pipeDim(twin) || "offen"} + ${pipeDim(e) || "offen"}` : "") : pipeDim(e);
   return [dim || "Maß offen", e.material, e.insulation ? `Dämmung: ${e.insulation}` : ""].filter(Boolean).join(", ");
 }
 function ductDim(e: Duct): string | null {
@@ -73,11 +74,14 @@ export function computeBom(p: PlanProject): BomRow[] {
     for (const e of page.elements) {
       if (e.type === "pipe" || e.type === "duct") {
         const isPipe = e.type === "pipe";
-        const spec = isPipe ? pipeSpec(e) : ductSpec(e);
+        // Doppelleitung: zwei Rohre, aber eine Position mit einfacher Länge – gezählt bei der Saugleitung
+        const twin = isPipe ? twinOf(page.elements, e) : null;
+        if (twin && isPipe && e.kind === "kaelte-fluessig") continue;
+        const spec = isPipe ? pipeSpec(e, twin) : ductSpec(e);
         const cable = !isPipe && e.medium === "kabel";
-        const text = isPipe ? PIPE_KIND[e.kind].label : cable ? "Kabelkanal" : `Luftkanal ${e.shape === "round" ? "rund" : "rechteckig"}, ${MEDIUM[e.medium].label}`;
-        const key = isPipe ? `pipe|${e.kind}|${spec}` : `duct|${e.medium}|${e.shape}|${spec}`;
-        const dimOpen = isPipe ? !e.dimension && e.diameter === null : ductDim(e) === null;
+        const text = twin ? "Doppelleitung Kältemittel (Flüssigkeits- und Saugleitung)" : isPipe ? PIPE_KIND[e.kind].label : cable ? "Kabelkanal" : `Luftkanal ${e.shape === "round" ? "rund" : "rechteckig"}, ${MEDIUM[e.medium].label}`;
+        const key = twin ? `pipe|doppel|${spec}` : isPipe ? `pipe|${e.kind}|${spec}` : `duct|${e.medium}|${e.shape}|${spec}`;
+        const dimOpen = isPipe ? !pipeDim(e) || (!!twin && !pipeDim(twin)) : ductDim(e) === null;
         const a = get(key, () => ({ text, spec, group: isPipe ? (e.kind === "elektro" ? "Elektroleitungen" : "Rohrleitungen") : cable ? "Kabelkanäle" : "Luftkanäle", unit: "m", open: false }));
         a.count++;
         a.pages.add(page.name);

@@ -275,3 +275,11 @@ export function fittingPorts(f: Fitting): FittingPort[] {
     : [];
   return dirs.map((d, index) => ({ index, dir: d, point: { x: f.at.x + d.x * D, y: f.at.y + d.y * D } }));
 }
+
+/** Zweites Rohr der Doppelleitung (Saug- zu Flüssigkeitsleitung und umgekehrt); null = einzelne Leitung */
+export function twinOf(elements: readonly PlanElement[], e: Pipe): Pipe | null {
+  if (!e.twin || !e.bundle || !e.kind.startsWith("kaelte")) return null;
+  const mine = (saug: boolean) => elements.filter((x): x is Pipe => x.type === "pipe" && !!x.twin && x.bundle === e.bundle && x.level === e.level && x.kind === (saug ? "kaelte-saug" : "kaelte-fluessig"));
+  const saug = e.kind === "kaelte-saug";
+  return mine(!saug)[mine(saug).findIndex((x) => x.id === e.id)] ?? null;
+}

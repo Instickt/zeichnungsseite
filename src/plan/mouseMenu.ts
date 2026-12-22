@@ -27,6 +27,8 @@ export interface MouseMenuEnv {
   editor: PlanEditor;
   viewport: () => Viewport;
   toast: (t: string) => void;
+  /** Standard: Klimaleitung als Doppelleitung (true) oder als einzelne Rohre */
+  twin: () => boolean;
   /** Kanal wird gerade gezeichnet: Mausposition (Bildschirm) und gesetzte Punkte; sonst null */
   ductDrawing: () => { cursor: Point; pts: Point[] } | null;
   /** Formteil am letzten gesetzten Punkt des Kanals einfügen (ohne das Zeichnen zu beenden) */
@@ -174,24 +176,26 @@ export function setupMouseMenu(env: MouseMenuEnv) {
     const e = el;
     const other = pairOf(e.kind);
     const have = existingCompanions(env.editor.project, id);
-    const later = !!e.bundle;
+    // eben gezeichnete Doppelleitung: Das zweite Rohr liegt schon da, gefragt wird nur nach dem Rest
+    const twin = !!e.twin && have.size === 1 && have.has("second");
+    const later = !!e.bundle && !twin;
     // Vorhandene Begleitleitungen sind angehakt und bleiben bedienbar: Haken weg = auf dem ganzen Strang entfernen
     const cb = (cid: string, text: string, on: boolean, k: CompKind) => {
       const c = h("input", { type: "checkbox", id: cid }) as HTMLInputElement;
       c.checked = have.has(k) || on;
       return { c, el: h("label", { class: "toggle" + (have.has(k) ? " pl-mm-have" : ""), title: have.has(k) ? "Ist schon da. Haken wegnehmen entfernt sie auf allen Ebenen dieses Strangs." : "" }, c, ` ${text}${have.has(k) ? " (vorhanden)" : ""}`) };
     };
-    const offer = companionKinds(e.kind);
+    const offer = companionKinds(e.kind).filter((k) => !(twin && k === "second"));
     const rows: Partial<Record<CompKind, { c: HTMLInputElement; el: HTMLElement }>> = {};
     for (const k of offer) {
-      if (k === "second") rows.second = cb("pl-mm-second", `${PIPE_KIND[other!].label} gleich mitzeichnen`, !later, "second");
+      if (k === "second") rows.second = cb("pl-mm-second", `${PIPE_KIND[other!].label} gleich mitzeichnen`, !later && (!isRefr(e.kind) || env.twin()), "second");
       else if (k === "refr") rows.refr = cb("pl-mm-refr", "Kältemittelleitungen laufen mit (Saug- und Flüssigkeitsleitung)", false, "refr");
       else if (k === "duct") rows.duct = cb("pl-mm-duct", "Läuft im Kabelkanal", false, "duct");
       else if (k === "cond") rows.cond = cb("pl-mm-cond", "Kondensatleitung läuft mit", false, "cond");
       else rows.elec = cb("pl-mm-elec", "Strom- und Kommunikationsleitung läuft mit", false, "elec");
     }
     const ok = h("button", { type: "button", id: "pl-mm-apply", class: "primary", text: "Übernehmen" });
-    const no = h("button", { type: "button", id: "pl-mm-none", text: later ? "Abbrechen" : "Nur diese Leitung" });
+    const no = h("button", { type: "button", id: "pl-mm-none", text: later ? "Abbrechen" : twin ? "Nur die Doppelleitung" : "Nur diese Leitung" });
     ok.addEventListener("click", () => {
       const pick: Pick = { second: false, refr: false, duct: false, cond: false, elec: false };
       const drop: CompKind[] = [];
@@ -207,6 +211,7 @@ export function setupMouseMenu(env: MouseMenuEnv) {
       env.editor.commit(drop.length && !adds ? "Begleitleitungen entfernen" : "Begleitleitungen ändern", (p) => {
         if (drop.length) removed = removeCompanions(p, id, other, drop);
         if (adds) addCompanions(p, id, other, pick, sized);
+        if (pick.second || pick.refr) markTwins(p, id, env.twin());
       });
       const n = env.editor.page.elements.length - before + removed;
       const parts = [n ? `${n} ${n === 1 ? "Begleitleitung" : "Begleitleitungen"} angelegt` : "", removed ? `${removed} entfernt` : ""].filter(Boolean);
@@ -217,7 +222,7 @@ export function setupMouseMenu(env: MouseMenuEnv) {
     box.replaceChildren(
       head("≡", later ? "Begleitleitungen ergänzen" : "Was läuft mit?"),
       h("div", { class: "pl-mm-body" },
-        h("p", { class: "pl-mm-note pl-mm-for", text: `zur ${PIPE_KIND[e.kind].label}` }),
+        h("p", { class: "pl-mm-note pl-mm-for", text: `zur ${twin ? "Doppelleitung" : PIPE_KIND[e.kind].label}` }),
         ...offer.map((k) => rows[k]!.el),
         h("div", { class: "pl-mm-row" }, ok, no),
         h("p", { class: "pl-mm-note pl-mm-warn", id: "pl-mm-wall", text: WALL_HINT })));
@@ -238,7 +243,7 @@ export function setupMouseMenu(env: MouseMenuEnv) {
       const want = { refr: refr.c.checked, cond: cond.c.checked, elec: elec.c.checked };
       if (!want.refr && !want.cond && !want.elec) { hide(); return; }
       const before = env.editor.page.elements.length;
-      env.editor.commit("Leitungen in den Kabelkanal legen", (p) => fillDuct(p, d.id, want, sized));
+      env.editor.commit("Leitungen in den Kabelkanal legen", (p) => { fillDuct(p, d.id, want, sized); if (want.refr) markTwins(p, d.id, env.twin()); });
       const n = env.editor.page.elements.length - before;
       env.toast(`${n} ${n === 1 ? "Leitung" : "Leitungen"} in den Kabelkanal gelegt. Die Stückliste ist angepasst.`);
       hide();
@@ -476,6 +481,15 @@ function strandPipes(lines: Line[], start: Pipe): Set<Pipe> {
     }
   }
   return strand;
+}
+
+/** Saug- und Flüssigkeitsleitung des ganzen Strangs als Doppelleitung (ein Produkt) oder als zwei Einzelleitungen führen. */
+export function markTwins(p: PlanProject, id: string, on: boolean): void {
+  const pg = p.pages.find((x) => x.id === p.activePageId)!, start = pg.elements.find((x) => x.id === id);
+  if (!start || (start.type !== "pipe" && start.type !== "duct")) return;
+  const lines = pg.elements.filter((x): x is Line => x.type === "pipe" || x.type === "duct");
+  const bundles = new Set((start.type === "pipe" ? [...strandPipes(lines, start)] : [start]).map((x) => x.bundle));
+  for (const x of lines) if (x.type === "pipe" && x.bundle && bundles.has(x.bundle) && isRefr(x.kind)) { if (on) x.twin = true; else delete x.twin; }
 }
 
 /** Begleitleitungen einer Art auf dem ganzen Strang entfernen. Gibt die Anzahl entfernter Leitungen zurück. */

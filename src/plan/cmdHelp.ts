@@ -95,8 +95,8 @@ export const CMD_HELP_PLAN: Record<string, HelpStep> = {
   },
   pipe: {
     id: "pipe", title: "Klimaleitung",
-    text: "„Klimaleitung“ antippen, Art und Größe wählen, dann den Verlauf im Plan Punkt für Punkt antippen. Danach fragt das Menü, was mitläuft: zweite Leitung, Kondensat, Strom oder Kabelkanal.",
-    why: "Die Größe steht gleich an jeder neuen Leitung und in der Stückliste. Du musst sie nicht einzeln eintragen.",
+    text: "„Klimaleitung“ antippen, Doppelleitung oder Einzelleitung und die Größe wählen, dann den Verlauf im Plan Punkt für Punkt antippen. Danach fragt das Menü, was mitläuft, zum Beispiel Kondensat, Strom oder Kabelkanal.",
+    why: "Deine Wahl bleibt als Standard gespeichert. Die Größe steht gleich an jeder neuen Leitung. Eine Doppelleitung ist in der Stückliste eine Position, einzelne Rohre stehen getrennt.",
     important: "Welche Größe richtig ist, steht in der Anleitung vom Gerät. Das Programm rechnet sie nicht aus. Mit „offen lassen“ bleibt das Maß leer.",
     svg: () => helpLine(false),
   },

@@ -1,6 +1,7 @@
 // Browser-Prüfung Schritt 27: nach dem Anlegen automatisch zurück auf „Auswählen“
-import { dragMm, launch, openApp, reporter, URL } from "./helpers.mjs";
+import { dragMm, launch, openApp, reporter, URL, singlePipes } from "./helpers.mjs";
 const browser = await launch();
+singlePipes(browser);
 const R = reporter();
 const { page, errors } = await openApp(browser, { viewport: { width: 1400, height: 900 } });
 await page.evaluate(() => localStorage.clear());

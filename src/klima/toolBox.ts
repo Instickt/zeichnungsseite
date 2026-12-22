@@ -10,7 +10,7 @@ const art = (body: string) => { const s = h("span", { class: "kt-art", "aria-hid
 const pipe = (y: number, r: number, col: string) => `<rect x="-4" y="${y - r}" width="86" height="${r * 2}" fill="#eef1f3"/><rect x="-4" y="${y - r}" width="86" height="${r * 0.55}" fill="#fff"/><rect x="-4" y="${y + r * 0.5}" width="86" height="${r * 0.5}" fill="#cdd4da"/><path d="M12 ${y - r}v${r * 2}" stroke="${col}" stroke-width="7"/><ellipse cx="82" cy="${y}" rx="${r * 0.42}" ry="${r}" fill="#b9c2c9"/><rect x="82" y="${y - r * 0.42}" width="24" height="${r * 0.84}" fill="#d08a4e"/><rect x="82" y="${y - r * 0.42}" width="24" height="${r * 0.26}" fill="#f0b683"/><ellipse cx="106" cy="${y}" rx="${r * 0.18}" ry="${r * 0.42}" fill="#7a4a24"/>`;
 const tube = (col: string, light: string) => `<path d="M-4 40C22 40 30 18 58 20S92 38 124 30" fill="none" stroke="${col}" stroke-width="13"/><path d="M-4 37C22 37 30 15 58 17S92 35 124 27" fill="none" stroke="${light}" stroke-width="3"/>`;
 const ART = {
-  paar: pipe(18, 12, "#1565c0") + pipe(43, 9, "#6a1b9a"), saug: pipe(29, 14, "#1565c0"), fluessig: pipe(29, 10, "#6a1b9a"),
+  paar: pipe(18, 12, "#1565c0") + pipe(43, 9, "#6a1b9a"), /* in der Mitte zusammenhängend */ doppel: `<rect x="-4" y="22" width="86" height="18" fill="#dfe4e8"/>${pipe(19, 12, "#1565c0")}${pipe(40, 9, "#6a1b9a")}`, saug: pipe(29, 14, "#1565c0"), fluessig: pipe(29, 10, "#6a1b9a"),
   kondensat: `${tube("#c3d6da", "#eef7f8")}<path d="M100 40c-5 7 -5 11 0 11s5 -4 0 -11z" fill="#35b6c6"/>`,
   elektro: `<path d="M-4 30H70" stroke="#4b5158" stroke-width="17"/><path d="M-4 25H70" stroke="#7a828a" stroke-width="3"/><path d="M70 24C88 24 92 12 114 12" stroke="#8a5a34" stroke-width="5" fill="none"/><path d="M70 30H116" stroke="#2f7fe0" stroke-width="5"/><path d="M70 36C88 36 92 48 114 48" stroke="#54b43c" stroke-width="5" fill="none"/>`,
   andere: `<path d="M8 44H48V14H112" fill="none" stroke="#7d8894" stroke-width="9" stroke-linejoin="round"/>`,
@@ -19,10 +19,10 @@ const kanal = (b: Box) => { const k = 0.42, w = b.w * k, hh = b.h * k, x = 18, y
 
 /** Kacheln: Saugleitung ist die Hauptleitung des Paars, die Flüssigkeitsleitung kommt nach dem Zeichnen dazu */
 const TILES: { id: keyof typeof ART; kind: PipeKind | null; name: string; sub: string }[] = [
-  { id: "paar", kind: "kaelte-saug", name: "Klimaleitung", sub: "Saug- und Flüssigkeitsleitung" },
+  { id: "paar", kind: "kaelte-saug", name: "Klimaleitung", sub: "Kältemittel zum Gerät" },
   { id: "kondensat", kind: "kondensat", name: "Kondensat", sub: "Wasser vom Innengerät" },
   { id: "elektro", kind: "elektro", name: "Strom, Steuerung", sub: "Kabel zwischen den Geräten" },
-  { id: "andere", kind: null, name: "Andere", sub: "einzeln, Wasser, Heizung …" },
+  { id: "andere", kind: null, name: "Andere", sub: "Wasser, Heizung …" },
 ];
 export interface ToolBoxEnv { host: HTMLElement; kind(): PipeKind; setKind(k: PipeKind): void; /** Arten, die unter „Andere“ stehen */ others(): PipeKind[]; toast(m: string): void }
 
@@ -41,7 +41,7 @@ export function setupToolBox(env: ToolBoxEnv): { open(what: "pipe" | "cable"): v
   const more = () => btn("kt-chip kt-plus", { id: "kt-own", "aria-expanded": String(custom) }, () => { custom = !custom; render(); if (custom) box.querySelector<HTMLElement>(".kt-form :is(input, select)")?.focus(); }, "+ Eigene Größe");
 
   function pipeSizes(k: PipeKind): HTMLElement[] {
-    const s = sizes(), pair = k === "kaelte-saug" && !other;
+    const s = sizes(), pair = k.startsWith("kaelte") && s.twin;
     if (pair) {
       const same = (p: Pair) => s.pick["kaelte-saug"] === p.saug && s.pick["kaelte-fluessig"] === p.fluessig, set = (p: Pair | null) => { if (p) { s.pick["kaelte-saug"] = p.saug; s.pick["kaelte-fluessig"] = p.fluessig; } else { delete s.pick["kaelte-saug"]; delete s.pick["kaelte-fluessig"]; } };
       const c = (p: Pair, own = false) => chip(`${p.fluessig} + ${p.saug}`, same(p), () => set(p), own ? () => { if (same(p)) set(null); s.own.pairs = s.own.pairs.filter((x) => x !== p); } : undefined);
@@ -54,6 +54,14 @@ export function setupToolBox(env: ToolBoxEnv): { open(what: "pipe" | "cable"): v
     return [h("div", { class: "kt-chips", role: "group", "aria-label": "Größe" }, chip("offen lassen", !cur, () => { delete s.pick[k]; }), ...list.map((x) => chip(x.text, cur === x.text, () => { s.pick[k] = x.text; })), ...own.map((x) => chip(x, cur === x, () => { s.pick[k] = x; }, () => { s.own.sizes[k] = own.filter((y) => y !== x); if (cur === x) delete s.pick[k]; })), more()),
       ...(custom ? [h("div", { class: "kt-form" }, t.el, btn("primary", { id: "kt-add" }, () => { const v = t.i.value.trim().slice(0, 40); if (!v) { env.toast("Bitte eine Größe eintragen."); return; } if (!own.includes(v) && !list.some((x) => x.text === v)) s.own.sizes[k] = [...own, v]; s.pick[k] = v; done(); }, "Merken"))] : [])];
   }
+  /** Doppelleitung oder einzelne Rohre: macht jeder anders, deshalb bleibt die Wahl als Standard gespeichert */
+  function layout(k: PipeKind): HTMLElement[] {
+    const s = sizes(), way = (twin: boolean, name: string, sub: string, pic: string) => btn("kt-tile kt-way" + (s.twin === twin ? " on" : ""), { "data-way": twin ? "doppel" : "einzel", "aria-pressed": String(s.twin === twin) }, () => { s.twin = twin; if (twin) env.setKind("kaelte-saug"); done(); }, art(pic), h("span", {}, h("b", { text: name }), h("small", { text: sub })));
+    const one = (kind: PipeKind, text: string) => btn("kt-chip" + (k === kind ? " on" : ""), { "data-pipe": kind, "aria-pressed": String(k === kind) }, () => { custom = false; env.setKind(kind); render(); }, text);
+    return [h("p", { class: "kt-label", text: "Wie verlegst du? Bleibt als dein Standard gespeichert." }),
+      h("div", { class: "kt-ways", role: "group", "aria-label": "Wie verlegst du?" }, way(true, "Doppelleitung", "beide Rohre in einem Zug", ART.doppel), way(false, "Einzelleitung", "jedes Rohr für sich", ART.saug)),
+      ...(s.twin ? [] : [h("p", { class: "kt-label", text: "Welches Rohr?" }), h("div", { class: "kt-chips", role: "group", "aria-label": "Welches Rohr?" }, one("kaelte-saug", "Saugleitung"), one("kaelte-fluessig", "Flüssigkeitsleitung"))])];
+  }
   function render(): void {
     const s = sizes(), k = env.kind(), title = what === "pipe" ? "Was möchtest du zeichnen?" : "Wie groß ist der Kabelkanal?";
     const x = btn("pl-connect-x", { id: "kt-close", "aria-label": "Schließen", title: "Schließen" }, close, "×");
@@ -65,11 +73,11 @@ export function setupToolBox(env: ToolBoxEnv): { open(what: "pipe" | "cable"): v
         h("div", { class: "kt-chips" }, chip("offen lassen", !s.box, () => { s.box = null; }), more()), ...(custom ? [h("div", { class: "kt-form" }, w.el, "×", hh.el, btn("primary", { id: "kt-add" }, () => { const a = num(w.i), b = num(hh.i); if (!a || !b) { env.toast("Bitte Breite und Höhe in Millimetern eintragen."); return; } const n = { w: a, h: b }; if (![...BOXES, ...s.own.boxes].some((y) => y.w === a && y.h === b)) s.own.boxes.push(n); s.box = n; done(); }, "Merken"))] : []), foot);
       return;
     }
-    const isOther = other || !TILES.some((t) => t.kind === k), list = env.others();
+    const refr = k.startsWith("kaelte"), isOther = other || (!refr && !TILES.some((t) => t.kind === k)), list = env.others();
     const sel = h("select", { id: "kt-kind", "aria-label": "Andere Leitung" }); sel.append(...list.map((v) => h("option", { value: v, text: PIPE_KIND[v].label }))); sel.value = k; sel.addEventListener("change", () => { env.setKind(sel.value as PipeKind); render(); });
     other = isOther;
-    box.replaceChildren(head, h("div", { class: "kt-tiles" }, ...TILES.map((t) => { const on = t.kind ? !isOther && t.kind === k : isOther; return btn("kt-tile" + (on ? " on" : ""), { "data-line": t.id, "aria-pressed": String(on) }, () => { other = !t.kind; custom = false; env.setKind(t.kind ?? list[0]); render(); }, art(ART[t.id]), h("b", { text: t.name }), h("small", { text: t.sub })); })),
-      ...(isOther ? [h("div", { class: "kt-form" }, sel)] : []), h("p", { class: "kt-label", text: "Größe" }), ...pipeSizes(k), foot);
+    box.replaceChildren(head, h("div", { class: "kt-tiles" }, ...TILES.map((t) => { const on = t.kind ? !isOther && (t.kind === k || (refr && t.id === "paar")) : isOther; return btn("kt-tile" + (on ? " on" : ""), { "data-line": t.id, "aria-pressed": String(on) }, () => { other = !t.kind; custom = false; env.setKind(t.kind ?? list[0]); render(); }, art(ART[t.id]), h("b", { text: t.name }), h("small", { text: t.sub })); })),
+      ...(isOther ? [h("div", { class: "kt-form" }, sel)] : refr ? layout(k) : []), h("p", { class: "kt-label", text: "Größe" }), ...pipeSizes(k), foot);
   }
-  return { open: (w) => { what = w; custom = false; other = w === "pipe" && !TILES.some((t) => t.kind === env.kind()); box.style.cssText = ""; box.hidden = false; render(); }, close, get shown() { return !box.hidden; } };
+  return { open: (w) => { what = w; custom = false; if (w === "pipe" && sizes().twin && env.kind() === "kaelte-fluessig") env.setKind("kaelte-saug"); other = w === "pipe" && !env.kind().startsWith("kaelte") && !TILES.some((t) => t.kind === env.kind()); box.style.cssText = ""; box.hidden = false; render(); }, close, get shown() { return !box.hidden; } };
 }

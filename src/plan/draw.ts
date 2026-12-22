@@ -1,7 +1,7 @@
 /** Zeichnet die Bauteile der Planung auf die Zeichenfläche (Bildschirmkoordinaten). */
 import { svgEl } from "../canvas";
 import type { Point, Viewport } from "../viewport";
-import { FITTING_SHORT, bendCorners, manualBendAt, PLACEHOLDER_DEVICE_MM, PLACEHOLDER_FITTING_MM, PLACEHOLDER_PIPE_MM, autoLabel, deviceWorldSize, ductPlaceholder, ductPlanWidth } from "./elements";
+import { FITTING_SHORT, bendCorners, manualBendAt, PLACEHOLDER_DEVICE_MM, PLACEHOLDER_FITTING_MM, PLACEHOLDER_PIPE_MM, autoLabel, deviceWorldSize, ductPlaceholder, ductPlanWidth, twinOf } from "./elements";
 import type { Ceiling, Device, Duct, Fitting, Flow, Note, Opening, PlanElement, PlanPage, Pipe, Wall } from "./model";
 import { CEILING_COLOR, doorLeaf, openingGeo, openingSize, outlineOf } from "./building";
 
@@ -79,6 +79,11 @@ function label(g: SVGGElement, S: Point[], text: string, color: string, off: num
   g.append(t);
 }
 
+/** „Doppelleitung 1/4" + 3/8"“, ohne Maße nur der Name */
+function twinLabel(a: Pipe, b: Pipe): string {
+  const [fl, sg] = a.kind === "kaelte-saug" ? [b, a] : [a, b];
+  return fl.dimension && sg.dimension ? `Doppelleitung ${fl.dimension} + ${sg.dimension}` : "Doppelleitung";
+}
 function drawPipe(g: SVGGElement, e: Pipe, c: DrawCtx): void {
   const S = offsetPolyline(pts(c.vp, e.points), (e.lane ?? 0) * LANE_PX);
   const sel = c.isSelected(e.id);
@@ -90,7 +95,8 @@ function drawPipe(g: SVGGElement, e: Pipe, c: DrawCtx): void {
   g.append(svgEl("polyline", { points: attr(S), stroke: e.color, "stroke-width": e.kind === "elektro" ? Math.min(sw, 3) : sw, fill: "none", "stroke-dasharray": e.kind === "kondensat" ? "10 5" : e.kind === "elektro" ? "3 4" : "none", "stroke-linejoin": "round", "stroke-linecap": "round", class: "pl-pipe", "data-id": e.id }));
   flowArrows(g, S, e.flow, e.color);
   // Bündel: nur die Leitung in der Mitte bzw. die erste bekommt die Beschriftung, die anderen ihr Kürzel
-  if (!e.bundle || !e.lane) label(g, S, e.label || autoLabel(e, c.fmt), e.color, 12 + Math.abs(e.lane ?? 0) * LANE_PX);
+  const twin = e.label ? null : twinOf(c.page.elements, e);
+  if (!e.bundle || !e.lane) label(g, S, twin ? twinLabel(e, twin) : e.label || autoLabel(e, c.fmt), e.color, 12 + (twin ? 5 : Math.abs(e.lane ?? 0) * LANE_PX));
 }
 
 function drawDuct(g: SVGGElement, e: Duct, c: DrawCtx): void {

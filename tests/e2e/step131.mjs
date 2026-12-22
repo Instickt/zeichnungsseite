@@ -75,7 +75,7 @@ await p.evaluate(() => document.querySelector("#pl-bom-open").click()); await p.
 await p.evaluate(() => document.querySelectorAll("dialog[open]").forEach((d) => d.close()));
 await p.evaluate(() => document.querySelector("#pl-sales-open").click()); await p.waitForTimeout(700); await shot("angebot");
 await p.evaluate(() => document.querySelectorAll("dialog[open]").forEach((d) => d.close()));
-r.check("Stückliste zählt den gemessenen Weg", near(plan.bom.find((b) => b.key.includes("saug")).qty * 1000, want * 1000, 30), sum);
+r.check("Stückliste zählt den gemessenen Weg", near(plan.bom.find((b) => /saug|doppel/.test(b.key)).qty * 1000, want * 1000, 30), sum);
 await p.evaluate(() => window.__plan.editor.undo()); r.check("Rückgängig nimmt das ganze Aufmaß heraus", await p.evaluate(() => window.__plan.editor.page.name !== "Aufmaß 1"));
 // Start direkt an der Wand
 await p.evaluate(() => { document.querySelectorAll("dialog[open]").forEach((d) => d.close()); document.querySelector("#pl-camera").click(); });
