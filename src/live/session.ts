@@ -292,8 +292,8 @@ export class LiveSession {
   entries(): Map<string, Entry> { return liveEntries(this.state); }
   /** im Raum gelöscht (Grabstein)? */
   isDeleted(id: string): boolean { const v = this.state.items.get(id); return !!v && !v.e; }
-  /** Personen im Raum; im Gast-Raum ohne die Verbindung zur Haupt-Mindmap */
-  get people(): Peer[] { return this.rules.guest ? this.peers.filter((p) => p.role !== "owner") : this.peers; }
+  /** Personen im Raum; im Gast-Raum ohne die Verbindungen zur Haupt-Mindmap */
+  get people(): Peer[] { return this.rules.guest ? this.peers.filter((p) => p.role !== "owner" && p.role !== "view") : this.peers; }
   /** steht der Raum-Stand schon da (und nicht noch die eigene Datei)? */
   get loaded(): boolean { return this.ready; }
   private left = false;

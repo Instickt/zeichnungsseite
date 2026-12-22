@@ -73,6 +73,17 @@ r.check("Mitarbeiter sieht Gast-Beiträge, kann aber nicht freigeben", await has
 await add(K, "Farben", "Decke");
 r.check("Änderung vom Mitarbeiter kommt beim Gast an", await has(G, "Decke"));
 
+// Gäste in der Liste „Im Raum“
+const guestsIn = (p) => p.evaluate(() => [...document.querySelectorAll("#live-people-panel [data-guest]")].map((x) => x.textContent));
+r.check("Besitzer sieht den Gast in „Im Raum“, mit Ast", await until(async () => /Anna.*Gast in „Farben“/.test((await guestsIn(PC)).join())));
+r.check("… und in der Anzahl", /^2 von 3 \+ 1 Gast$/.test((await PC.textContent("#live-count")).trim()));
+r.check("Mitarbeiter sieht den Gast auch", await until(async () => /Anna/.test((await guestsIn(K)).join())));
+const V = await join(M_OPT, "Vera", (await PC.evaluate(() => window.__sm.live.saved.links.view)).replace("struktur.html#", "struktur.html?mobil#"));
+r.check("wer nur ansehen darf (Handy), sieht den Gast und seine Beiträge auch", await has(V, "Lieber hellblau") && await until(async () => (await guestsIn(V)).length === 1));
+await V.evaluate(() => document.getElementById("live-people-btn").click()); await shot(V, "handy-liste"); await shot(PC, "pc-liste");
+await V.close();
+r.check("Gast sieht die Mitlesenden nicht als Personen", await until(async () => G.evaluate(() => window.__sm.live.people.length === 1)));
+
 // höchstens 3 Gäste, auch über zwei Äste
 const G2 = await join(PC_OPT, "Ben", link), g2ok = await has(G2, "Wände");
 await pick(G2, "Lieber hellblau"); r.check("zweiter Gast: Punkte vom ersten sind für ihn fremd", g2ok && !(await G2.locator("#sm-f-del").count()));
@@ -87,8 +98,20 @@ r.check("Gäste zählen nicht zu den Plätzen im Haupt-Raum", await PC.evaluate(
 // Besitzer weg: Beitrag wird nachgeholt
 const mainUrl = PC.url();
 await PC.goto(new URL("index.html", BASE).href); await add(G, "Farben", "Fensterrahmen"); await G.waitForTimeout(500);
+r.check("Besitzer weg: Beitrag kommt trotzdem beim Mitarbeiter an", await has(K, "Fensterrahmen", 9000));
+r.check("… mit dem Namen vom Gast", await until(async () => (await K.locator(".sm-by-guest").allTextContents()).includes("Gast: Anna")));
+r.check("Mitarbeiter sieht die Gäste auch ohne Besitzer", await until(async () => (await guestsIn(K)).length === 3));
+await pick(G, "Fensterrahmen"); await G.click("#sm-f-del");
+r.check("Besitzer weg: Gast löscht eigenen Punkt → beim Mitarbeiter weg", await gone(K, "Fensterrahmen"));
+await K.goto(new URL("index.html", BASE).href); await add(G, "Farben", "Türgriffe"); await G.waitForTimeout(500);
 await PC.goto(mainUrl); await PC.waitForFunction(() => window.__sm?.live);
-r.check("Besitzer war weg: Beitrag kommt beim nächsten Öffnen dazu", await has(PC, "Fensterrahmen", 9000));
+r.check("niemand da: Beitrag kommt beim nächsten Öffnen dazu", await has(PC, "Türgriffe", 9000));
+// Freigabe aus der ersten Fassung (ohne Ansehen-Code): wird nachgeholt, der Gast bleibt drin
+await PC.goto(new URL("index.html", BASE).href);
+await PC.evaluate(() => { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (!k.startsWith("bkbcadx.live.guests.")) continue; const s = JSON.parse(localStorage.getItem(k)); for (const x of Object.values(s)) delete x.view; localStorage.setItem(k, JSON.stringify(s)); } });
+await PC.goto(mainUrl); await PC.waitForFunction(() => window.__sm?.live);
+await K.goto(editLink); await K.waitForFunction(() => window.__sm?.live);
+r.check("alte Freigabe: Gäste bleiben drin und erscheinen beim Mitarbeiter", await until(async () => (await guestsIn(K)).length === 3, 12000) && await G.evaluate(() => !!window.__sm.live));
 
 await pick(PC, "Farben"); await until(() => PC.isVisible("#sm-f-guest")); await PC.click("#sm-f-guest");
 await until(async () => /Anna/.test(await PC.textContent("#sm-guest-who")));

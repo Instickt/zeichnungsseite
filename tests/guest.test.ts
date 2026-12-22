@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BRIDGE, acceptGuest, branchForGuests, guestMay, guestRestore, pushToGuests, tagNew, type Gone } from "../src/struktur/guest";
+import { BRIDGE, acceptGuest, branchForGuests, carrier, doorOf, guestMay, guestRestore, pushToGuests, tagNew, type Gone } from "../src/struktur/guest";
 import { buildDoc, flattenDoc } from "../src/struktur/liveDoc";
 import { serialize, topic, find, addChild, remove, type StrukturDoc } from "../src/struktur/model";
 import { applyChanges, diffLocal, emptyState, liveEntries, type Change, type Entry, type SyncState } from "../src/live/sync";
@@ -96,5 +96,22 @@ describe("Ast für Gäste", () => {
     const u = guestRestore(d, old, "g1", "mindmap");
     expect(find(u.root, "b1")!.children).toHaveLength(0); expect(find(u.root, "c")).toBeTruthy();
     expect(serialize(d)).not.toMatch(/gast|"gr"/);
+  });
+  it("Beiträge trägt immer genau einer ein: der Besitzer, sonst der Erste mit Bearbeiten-Recht", () => {
+    const p = (id: string, role: "owner" | "edit" | "view" | "op", perm: { edit?: boolean } | null = null) => ({ id, role, name: id, perm, muted: false });
+    const R = { editing: true, chat: "alle", voice: "alle", max: 5 } as const;
+    expect(carrier([p("b", "edit"), p("z", "owner"), p("a", "edit")], R)).toBe("z");
+    expect(carrier([p("c", "edit"), p("a", "view"), p("b", "edit")], R)).toBe("b");
+    expect(carrier([p("a", "edit", { edit: false }), p("b", "op")], R)).toBe("b");
+    expect(carrier([p("a", "view")], R)).toBeNull();
+    expect(carrier([p("a", "edit")], { ...R, editing: false })).toBeNull();
+  });
+  it("Zugang zum Mitlesen: nur gültige Angaben, nie beim Gast und nie in Dateien", () => {
+    const gs = { r: "raum1234", k: "schluessel", v: "ansehen1" };
+    expect(doorOf({ p: null, o: 0, f: { gs } })).toEqual(gs);
+    for (const bad of [1, null, { ...gs, r: "../x" }, { r: "raum1234" }]) expect(doorOf({ p: null, o: 0, f: { gs: bad } })).toBeNull();
+    const m = new Map<string, Entry>([["b", { p: null, o: 0, f: { text: "B", gs } }]]);
+    expect(JSON.stringify([...branchForGuests(m, "b")])).not.toMatch(/ansehen1/);
+    expect(serialize(buildDoc(m, "mindmap")!)).not.toMatch(/ansehen1/);
   });
 });

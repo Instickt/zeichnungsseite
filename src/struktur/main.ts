@@ -964,6 +964,7 @@ const live = setupLive({
     const ui = s.onUi;
     s.onUi = (what, data) => {
       ui(what, data);
+      if (what === "peers" || what === "rules") guests?.schedule();
       if (what !== "hello" || told || !guestMe()) return;
       told = true; panelKey = ""; render(false); fit(false);
       if (localStorage.getItem("bkbcadx.live.name")) toast(`Du siehst nur den Ast „${doc.root.text}“. Eigene Punkte kannst du anlegen und wieder löschen.`);
@@ -971,6 +972,7 @@ const live = setupLive({
     };
   },
   peopleChanged: () => renderOutline(),
+  guests: () => (guests?.all ?? []).map((g) => ({ id: g.id, name: g.name, at: find(doc.root, g.topic)?.text || "Ast" })),
   mergeOwn: (entries, title) => {
     const room = buildDoc(entries, doc.view);
     if (!room) return;
@@ -1005,10 +1007,9 @@ let guests: GuestShares | null = null;
 const canShare = (t: Topic): boolean => liveOn() && t !== doc.root && !readOnly && !doc.root.gr && (!live.session || live.session.role === "owner");
 /** zum gerade offenen Raum gehört genau ein Abgleich mit den Gast-Räumen */
 function guestsFor(s: LiveSession | null): void {
-  const own = s && !s.operator && s.saved.owner ? s : null;
-  if (guests?.session === own) return;
+  if ((guests?.session ?? null) === s) return;
   guests?.stop(); guests = null;
-  if (own) { guests = new GuestShares(own, toast); guests.onUi = () => { if (guestDlg.open) drawGuest(); }; }
+  if (s) { guests = new GuestShares(s, toast); guests.onUi = () => { if (guestDlg.open) drawGuest(); live.guestsChanged(); }; }
 }
 const guestDlg = h("dialog", { id: "sm-guest-dialog", class: "sm-dialog live-dlg" }) as HTMLDialogElement;
 document.body.append(guestDlg);
@@ -1044,7 +1045,7 @@ function drawGuest(): void {
       try {
         if (!live.session) await live.create();
         guestsFor(live.session);
-        if (!guests) throw new Error("nur der Besitzer des Raums kann freigeben");
+        if (!guests?.own) throw new Error("nur der Besitzer des Raums kann freigeben");
         for (let i = 0; i < 80 && !guests.session.online; i++) await new Promise((r) => setTimeout(r, 100));
         await guests.share(t.id); drawGuest();
       } catch (e) { err.textContent = `Freigeben ging nicht: ${(e as Error).message}.`; err.hidden = false; go.disabled = false; go.textContent = "Freigeben und Link erzeugen"; }

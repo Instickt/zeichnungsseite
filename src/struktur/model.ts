@@ -28,13 +28,15 @@ export interface Topic {
   collapsed?: boolean;
   /** neu aus einem geteilten Link zusammengeführt – grün markiert, bis „Gesehen“ */
   fresh?: boolean;
-  /** nur im gemeinsamen Raum: Ast ist für Gäste freigegeben (1) */
-  gs?: 1;
+  /** nur im gemeinsamen Raum: Ast ist für Gäste freigegeben; r, k, v = Gast-Raum, Schlüssel, Code nur zum Ansehen */
+  gs?: 1 | GuestDoor;
   /** nur im Gast-Raum, am Hauptthema: hier ist man als Gast (1) */
   gr?: 1;
   /** Beitrag eines Gasts: Kennung seines Geräts, Name; c = Uhr des übernommenen Stands (nur im Hauptraum) */
   gast?: { id: string; n: string; c?: number };
 }
+/** So sehen alle im gemeinsamen Raum, wer als Gast da ist und was er beiträgt. Ändern lässt sich der Gast-Raum damit nicht. */
+export interface GuestDoor { r: string; k: string; v: string }
 /** Angaben, die nur im gemeinsamen Raum gelten – nicht in Dateien und eigenen Mindmaps */
 export const ROOM_ONLY = ["gs", "gr", "gast"] as const;
 

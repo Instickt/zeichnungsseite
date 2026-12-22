@@ -56,11 +56,13 @@ export interface LiveHost {
   joined?(s: LiveSession): void;
   /** Teilnehmerliste neu (am PC links anzeigen); leer = nicht im Raum */
   peopleChanged?(panel: HTMLElement): void;
+  /** Gäste in freigegebenen Teilen: gehören nicht zu den Plätzen im Raum, stehen aber mit in der Liste */
+  guests?(): { id: string; name: string; at: string }[];
 }
 
 interface Vote { pid: string; by: string; byName: string; fname: string; text: string; voters: string[]; yes: Set<string>; no: Set<string>; stage: "mine" | "ask" | "preview" | "voted" | "watch"; added?: number }
 
-export function setupLive(host: LiveHost): { get session(): LiveSession | null; propose(fname: string, text: string): Promise<void>; people: HTMLElement; /** Raum mit den üblichen Spielregeln anlegen und betreten */ create(): Promise<void>; linkRow(label: string, hint: string, url: string, id: string): HTMLElement; linkUrl(l: RoomLink): string; name(): string; openDialog(): void } {
+export function setupLive(host: LiveHost): { get session(): LiveSession | null; propose(fname: string, text: string): Promise<void>; people: HTMLElement; /** Raum mit den üblichen Spielregeln anlegen und betreten */ create(): Promise<void>; linkRow(label: string, hint: string, url: string, id: string): HTMLElement; linkUrl(l: RoomLink): string; name(): string; openDialog(): void; guestsChanged(): void } {
   let s: LiveSession | null = null;
   let voice: Voice | null = null;
   let unread = 0;
@@ -226,15 +228,21 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
   for (const b of [partBtn, chatBtn, roomBtn, leaveBtn, closeBtn]) b.addEventListener("click", () => openBar(false));
   document.addEventListener("pointerdown", (e) => { const t = e.target as Node; if (bar.classList.contains("open") && !bar.contains(t) && !mBtn.contains(t)) openBar(false); }, true);
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && bar.classList.contains("open")) openBar(false); });
+  const guestList = () => (s && !s.rules.guest ? host.guests?.() ?? [] : []);
+  const guestCount = () => { const n = guestList().length; return n ? ` + ${n} ${n === 1 ? "Gast" : "Gäste"}` : ""; };
+  const guestNote = (at: string) => `Gast in „${at.length > 30 ? `${at.slice(0, 29)}…` : at}“`;
+  const guestFace = (name: string) => h("span", { class: "live-face live-face-guest", text: initials(name) });
+  const guestRows = () => guestList().map((g) => h("li", {}, h("div", { class: "live-prow live-prow-guest", "data-guest": g.id }, guestFace(g.name),
+    h("span", { class: "live-pname" }, h("b", { text: g.name }), h("small", { text: guestNote(g.at), title: g.at })))));
   /** Inhalt des kleinen Knopfs oben am Handy: Punkt (Verbindung), Personen, Mikrofon, neue Nachrichten */
   function renderChip(): void {
     if (!s) return;
     mBtn.classList.add("live-chip-btn");
     mBtn.classList.toggle("off", !s.online);
-    mBtn.replaceChildren(h("span", { class: `live-dot${s.online ? "" : " off"}` }), h("span", { class: "live-chip-n" }, h("span", { class: "live-m-n", text: String(s.people.length) }), ...(s.operator || s.rules.guest ? [] : [`/${s.rules.max}`])),
+    mBtn.replaceChildren(h("span", { class: `live-dot${s.online ? "" : " off"}` }), h("span", { class: "live-chip-n" }, h("span", { class: "live-m-n", text: String(s.people.length) }), ...(s.operator || s.rules.guest ? [] : [`/${s.rules.max}`]), ...(guestList().length ? [` +${guestList().length}`] : [])),
       ...(voice?.on ? [h("span", { class: "live-chip-mic", text: voice.muted ? "stumm" : "spricht" })] : []),
       ...(unread ? [h("span", { class: "live-badge", text: String(unread) })] : []));
-    mBtn.setAttribute("aria-label", `Raum: ${s.online ? `${s.people.length} Personen online` : "ohne Verbindung"}${unread ? `, ${unread} neue Nachrichten` : ""}. Antippen für Chat, Sprechen, Raum und Verlassen`);
+    mBtn.setAttribute("aria-label", `Raum: ${s.online ? `${s.people.length} Personen online${guestCount()}` : "ohne Verbindung"}${unread ? `, ${unread} neue Nachrichten` : ""}. Antippen für Chat, Sprechen, Raum und Verlassen`);
   }
   let openPerson: string | null = null;
   const LABEL: Record<"edit" | "chat" | "voice", string> = { edit: "darf bearbeiten", chat: "darf schreiben", voice: "darf sprechen" };
@@ -409,7 +417,8 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
       }
       list.append(li);
     });
-    const head = h("header", {}, h("b", { text: "Im Raum" }), h("span", { text: s.rules.guest ? String(s.people.length) : `${s.peers.length} von ${s.rules.max}` }));
+    const head = h("header", {}, h("b", { text: "Im Raum" }), h("span", { text: s.rules.guest ? String(s.people.length) : `${s.peers.length} von ${s.rules.max}${guestCount()}` }));
+    list.append(...guestRows());
     const hint = owner ? h("p", { class: "help", text: "Tippe auf eine Person, um ihre Rechte zu ändern, sie stumm zu schalten oder hinauszuwerfen." }) : h("p", { class: "help", text: "Die Rechte legt der Besitzer fest." });
     people.replaceChildren(head, list, hint, ...banList());
     renderChip();
@@ -439,8 +448,9 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
       }
       list.append(li);
     });
+    list.append(...guestRows());
     people.replaceChildren(
-      h("header", {}, h("b", { text: "Im Raum (Betreiber)" }), h("span", { text: String(s.peers.length) })),
+      h("header", {}, h("b", { text: "Im Raum (Betreiber)" }), h("span", { text: `${s.people.length}${guestCount()}` })),
       list,
       h("p", { class: "help", text: "Du bist als „Betreiber“ sichtbar und kannst mitarbeiten. Tippe eine Person an, um sie bei Missbrauch hinauszuwerfen und zu sperren." }), ...banList());
     renderChip();
@@ -536,7 +546,7 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
           linkRow("Link nur zum Ansehen", "Wer diesen Link hat, sieht nur zu – live.", s.saved.links.view, "live-link-view"),
         );
       } else if (!owner) {
-        form.append(h("p", { class: "sm-dialog-sub", id: "live-role-text", text: s.rules.guest ? `Du bist Gast und siehst nur diesen Ast. Du kannst eigene Punkte anlegen, ändern und löschen – die der anderen nicht. ${s.peers.some((p) => p.role === "owner") ? "Deine Punkte stehen sofort in der Haupt-Mindmap." : "Der Besitzer ist gerade nicht da: Deine Punkte kommen in die Haupt-Mindmap, sobald er sie öffnet."}` : `Du bist im Raum mit dem Recht „${ROLE[s.role]}“. Die Links und Spielregeln legt der Besitzer fest.` }));
+        form.append(h("p", { class: "sm-dialog-sub", id: "live-role-text", text: s.rules.guest ? `Du bist Gast und siehst nur diesen Ast. Du kannst eigene Punkte anlegen, ändern und löschen – die der anderen nicht. ${s.peers.some((p) => p.role === "owner" || (p.role === "view" && p.name === "Haupt-Mindmap")) ? "Deine Punkte stehen sofort in der Haupt-Mindmap." : "Gerade ist niemand in der Haupt-Mindmap: Deine Punkte kommen dort an, sobald sie jemand öffnet, der sie bearbeiten darf."}` : `Du bist im Raum mit dem Recht „${ROLE[s.role]}“. Die Links und Spielregeln legt der Besitzer fest.` }));
       }
       const people = h("ul", { class: "live-people", id: "live-people" });
       s.people.forEach((p, i) => {
@@ -544,7 +554,8 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
         if (owner && p.id !== s!.you) { const k = h("button", { type: "button", "data-kick": p.id }, "Entfernen"); k.addEventListener("click", () => s?.client.kick(p.id)); li.append(k); }
         people.append(li);
       });
-      form.append(h("h3", { text: s.rules.guest ? `Im Raum: ${s.people.length}` : `Im Raum: ${s.peers.length} von ${s.rules.max}` }), people, h("label", { class: "live-namerow" }, h("span", { text: "Dein Name" }), nameField()));
+      for (const g of guestList()) people.append(h("li", { "data-guest": g.id }, guestFace(g.name), h("span", { text: g.name }), h("small", { text: guestNote(g.at) })));
+      form.append(h("h3", { text: s.rules.guest ? `Im Raum: ${s.people.length}` : `Im Raum: ${s.peers.length} von ${s.rules.max}${guestCount()}` }), people, h("label", { class: "live-namerow" }, h("span", { text: "Dein Name" }), nameField()));
       if (!s.rules.guest) form.append(rulesBox(s.rules, owner, (r) => s?.client.rules(r)));
       const actions = h("div", { class: "dialog-actions live-actions" });
       const copy = h("button", { type: "button", id: "live-copy" }, "Herunterladen");
@@ -744,7 +755,7 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
   /* ---------- Leiste aktualisieren ---------- */
   function updateOpBar(): void {
     if (!s) return;
-    count.textContent = s.online ? `${s.peers.length} im Raum` : "verbinde …";
+    count.textContent = s.online ? `${s.people.length} im Raum${guestCount()}` : "verbinde …";
     faces.replaceChildren(...s.people.map((p, i) => {
       const talk = voice?.talking.has(p.id) || (p.id === s!.you && voice?.on);
       const f = h("span", { class: `live-face${talk ? " talk" : ""}`, style: `background:${COLORS[i % COLORS.length]}`, title: `${p.name} – ${ROLE[p.role]}`, text: initials(p.name) });
@@ -771,7 +782,7 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
     renderChip();
     if (s.operator) return updateOpBar();
     closeBtn.hidden = overBtn.hidden = true;
-    count.textContent = s.online ? (s.rules.guest ? `${s.people.length} online` : `${s.peers.length} von ${s.rules.max}`) : "ohne Verbindung";
+    count.textContent = s.online ? (s.rules.guest ? `${s.people.length} online` : `${s.peers.length} von ${s.rules.max}${guestCount()}`) : "ohne Verbindung";
     faces.replaceChildren(...s.people.map((p, i) => {
       const f = h("span", { class: "live-face", style: `background:${COLORS[i % COLORS.length]}`, title: `${p.name} – ${ROLE[p.role]}${voice?.talking.has(p.id) || (p.id === s!.you && voice?.on) ? " – spricht mit" : ""}`, text: initials(p.name) });
       if (voice?.talking.has(p.id) || (p.id === s!.you && voice?.on)) f.classList.add("talk");
@@ -867,7 +878,9 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
   window.addEventListener("hashchange", fromLink);
   window.addEventListener("pagehide", () => s?.persistNow());
 
-  return { get session() { return s; }, propose, people, create: () => createOwn({ ...DEFAULT_RULES }), linkRow, linkUrl, name: myName, openDialog };
+  return { get session() { return s; }, propose, people, create: () => createOwn({ ...DEFAULT_RULES }), linkRow, linkUrl, name: myName, openDialog,
+    /** Gäste sind gekommen oder gegangen */
+    guestsChanged: () => { if (s) { renderPeople(); updateBar(); if (!s.operator && dlg.open && !dlg.contains(document.activeElement?.closest("input") ?? null)) openDialog(); } } };
 }
 
 function initials(n: string): string {

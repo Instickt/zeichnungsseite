@@ -268,9 +268,12 @@ export class LiveRoom {
       if (a && !a.op && a.cid === cid && a.role === role) { w.serializeAttachment(null); try { w.close(4002, "ersetzt"); } catch { /* weg */ } }
     }
     const guests = !!meta.rules.guest;
-    const others = this.ctx.getWebSockets().filter((w) => { const a = w.deserializeAttachment(); return w !== server && a && !a.op && !(guests && a.role === "owner"); });
+    const others = this.ctx.getWebSockets().filter((w) => { const a = w.deserializeAttachment(); return w !== server && a && !a.op && !(guests && a.role !== "edit"); });
+    // Gast-Raum: wer aus der Haupt-Mindmap mitliest (Besitzer, Ansehen-Code), belegt keinen Gast-Platz
+    const quiet = guests && role !== "edit";
+    if (quiet && role === "view" && this.peers().filter((p) => p.role === "view").length > 2 * MAX_PEOPLE) return bye({ t: "full", max: 2 * MAX_PEOPLE });
     const max = meta.rules.max ?? DEFAULT_PEOPLE;
-    if (others.length >= max && !(guests && role === "owner")) return bye({ t: "full", max, ...(guests ? { guest: true } : {}) });
+    if (others.length >= max && !quiet) return bye({ t: "full", max, ...(guests ? { guest: true } : {}) });
     const me = { id: newId(8), role, name: null, pid, cid, perm: (pid && meta.perms?.[pid]) || null, muted: false };
     server.serializeAttachment(me);
     const [snap, ops, chat, base] = await Promise.all(["snap", "ops", "chat", "base"].map((k) => this.ctx.storage.get(k)));
@@ -456,15 +459,22 @@ export class LiveRoom {
         this.sendBans(meta);
         return;
       }
-      case "relink":
+      case "relink": {
         // Besitzer erzeugt neue Links: alte gelten nicht mehr, alle anderen fliegen raus
+        // (bleibt der Link zum Bearbeiten gleich, dürfen die Bearbeitenden bleiben)
         if (me.role !== "owner" || !HASH_RE.test(m.edit) || !HASH_RE.test(m.view)) return;
-        meta.edit = m.edit; meta.view = m.view; meta.banned = {};
+        const same = m.edit === meta.edit;
+        meta.edit = m.edit; meta.view = m.view; if (!same) meta.banned = {};
         await this.ctx.storage.put("meta", meta);
         this.sendBans(meta);
-        for (const w of this.ctx.getWebSockets()) if (w !== ws && w.deserializeAttachment()) { w.serializeAttachment(null); try { w.send(JSON.stringify({ t: "kicked", why: "relink" })); w.close(4001, "relink"); } catch { /* weg */ } }
+        for (const w of this.ctx.getWebSockets()) {
+          const a = w !== ws && w.deserializeAttachment();
+          if (!a || (same && a.role === "edit")) continue;
+          w.serializeAttachment(null); try { w.send(JSON.stringify({ t: "kicked", why: "relink" })); w.close(4001, "relink"); } catch { /* weg */ }
+        }
         this.broadcast({ t: "peers", peers: this.peers() });
         return;
+      }
       case "close":
         if (me.role !== "owner") return no("close");
         await this.wipe(encOk(m.by) ? m.by : null);
