@@ -1,0 +1,69 @@
+# Windows-Programm (Ordner desktop/): baut die Setup-Datei auf einem echten Windows-Rechner, installiert und prüft sie.
+# Die Datei wird absichtlich NICHT hochgeladen: Das Repository ist öffentlich, jeder könnte sie sonst laden.
+name: Windows-Programm prüfen
+on:
+  pull_request:
+    paths: ["desktop/**", "scripts/programm-liste.mjs", "src/desktop.ts", ".github/workflows/windows.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+      - run: npm ci
+      - run: npm ci
+        working-directory: desktop
+      - run: npm run setup
+        working-directory: desktop
+      - name: Installieren
+        shell: pwsh
+        working-directory: desktop
+        run: |
+          $setup = Get-ChildItem release/*-Setup-*.exe | Select-Object -First 1
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          $exe = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter 'bkbCAD X.exe' | Select-Object -First 1
+          if (-not $exe) { throw 'Programm nach dem Installieren nicht gefunden' }
+          if (-not (Test-Path "$([Environment]::GetFolderPath('Desktop'))/bkbCAD X.lnk")) { throw 'Symbol auf dem Desktop fehlt' }
+          "PROGRAMM=$($exe.FullName)" >> $env:GITHUB_ENV
+      - name: Installiertes Programm prüfen
+        shell: pwsh
+        working-directory: desktop
+        run: |
+          node test.mjs "$env:PROGRAMM"
+          if ($LASTEXITCODE) { exit 1 }
+          node test-update.mjs "$env:PROGRAMM"
+      - name: „Zuletzt geöffnet“ prüfen und Bildschirmfotos machen
+        shell: pwsh
+        working-directory: desktop
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction SilentlyContinue
+          (New-Object -ComObject Shell.Application).MinimizeAll()
+          Start-Sleep 2
+          New-Item -ItemType Directory bilder | Out-Null
+          $env:SHOT_DIR = (Resolve-Path bilder).Path
+          node test-liste.mjs "$env:PROGRAMM"
+      # nur die Bilder mit Beispielprojekten, nie die Setup-Datei
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bildschirmfotos
+          path: desktop/bilder/*.png
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Deinstallieren
+        shell: pwsh
+        run: |
+          $dir = Split-Path $env:PROGRAMM
+          Start-Process "$dir/Uninstall bkbCAD X.exe" -ArgumentList '/S' -Wait
+          Start-Sleep 10
+          if (Test-Path $env:PROGRAMM) { throw 'Programm nach dem Deinstallieren noch da' }

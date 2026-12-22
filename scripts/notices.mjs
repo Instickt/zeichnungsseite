@@ -21,7 +21,7 @@ Quellcode:
   Open CASCADE Technology: https://github.com/Open-Cascade-SAS/OCCT
 Der übrige Code dieser Anwendung ist davon nicht betroffen.
 `;
-const dirs = execFileSync("npm", ["ls", "--omit=dev", "--all", "--parseable"], { encoding: "utf8" }).trim().split("\n").slice(1);
+const dirs = execFileSync("npm", ["ls", "--omit=dev", "--all", "--parseable"], { encoding: "utf8", shell: process.platform === "win32" }).trim().split(/\r?\n/).slice(1);
 const seen = new Set();
 let out = "Lizenzhinweise für Pakete, die in dieser Anwendung enthalten sind\n=================================================================\n";
 const problems = [];

@@ -2154,8 +2154,10 @@ function save(): void {
   toast("Projekt als Datei gespeichert (inklusive Pläne und Fotos).");
 }
 $("pl-save").addEventListener("click", save);
+let markLoaded: () => void = () => {};
+const planLoaded = new Promise<void>((res) => (markLoaded = res));
 setupShare({
-  what: "der Plan", button: $("pl-share"), fileInput: $<HTMLInputElement>("pl-file-open"),
+  what: "der Plan", ready: planLoaded, button: $("pl-share"), fileInput: $<HTMLInputElement>("pl-file-open"),
   getFile: () => ({ name: planFilename(editor.project), text: serializePlan({ project: editor.project, assets: editor.assets }) }),
   save, toast: (t, e) => toast(t, e ? "error" : "info"),
 });
@@ -2652,8 +2654,6 @@ function applyGridOpacity(): void {
 // bkbCAD X: Symbole, Menüband, Befehlssuche, Modellbrowser, Titel, Statusleiste
 applyIcons();
 setupRibbon();
-let markLoaded: () => void = () => {};
-const planLoaded = new Promise<void>((res) => (markLoaded = res));
 setupCommandSearch($<HTMLInputElement>("cmd-search"), $<HTMLUListElement>("cmd-results"), () => planLoaded);
 const browser = new PlanBrowser($("model-browser"), editor, (l) => formatPlanLength(l, editor.page, unit()), (id) => {
   if (currentTool !== "select") setTool("select");

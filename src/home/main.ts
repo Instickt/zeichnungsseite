@@ -7,6 +7,7 @@ import "./home.css";
 import { applyIcons } from "../icons";
 import { renderHotfix, renderNews } from "./news";
 import { renderHomeRoadmap } from "./roadmap";
+import { renderRecent } from "./recentFiles";
 import { enterCode } from "../live/code";
 import { liveOn } from "../live/config";
 import "../mobile/shell";
@@ -24,6 +25,9 @@ if (codeBtn && liveOn()) { codeBtn.hidden = false; codeBtn.addEventListener("cli
 
 const g = document.getElementById("hero-greet");
 if (g) g.textContent = greeting(new Date().getHours());
+
+const recentHost = document.getElementById("recent");
+if (recentHost) renderRecent(recentHost);
 
 const newsHost = document.getElementById("news-list");
 if (newsHost) renderNews(newsHost);
