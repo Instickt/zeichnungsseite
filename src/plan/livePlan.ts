@@ -25,6 +25,8 @@ export interface LivePlanEnv {
   stopWork(): void;
   /** Teilnehmerliste bzw. „Meine Räume“ im Modellbrowser zeigen */
   people(panel: HTMLElement, inRoom: boolean): void;
+  /** Einladung angenommen: gleich in 3D zusehen oder normal in den Plan */
+  entered(view: "3d" | "plan"): void;
 }
 
 export interface LivePlan {
@@ -39,6 +41,13 @@ export interface LivePlan {
   /** im Raum: Änderung weitergeben; true = der eigene Plan darf jetzt nicht überschrieben werden */
   changed(): boolean;
   propose(name: string, text: string): void;
+  /** Raum mit dem eigenen Plan anlegen und betreten */
+  create(name: string): Promise<void>;
+  leave(): void;
+  readonly name: string;
+  rename(n: string): void;
+  /** Links zum Weitergeben (nur Besitzer) mit „Kopieren“ und „WhatsApp“ */
+  links(): HTMLElement[];
 }
 
 export function setupLivePlan(env: LivePlanEnv): LivePlan {
@@ -83,12 +92,15 @@ export function setupLivePlan(env: LivePlanEnv): LivePlan {
     return r.count;
   };
 
+  /** Name für einen neuen Raum, wenn der Plan noch keinen hat; der eigene Plan bleibt namenlos */
+  let newName = "";
+  const named = (p: PlanProject): PlanProject => (newName && !p.meta.name.trim() ? { ...p, meta: { ...p.meta, name: newName } } : p);
   const live = setupLive({
     kind: "plan", what: "diesem Leitungsplan", button: env.button, toast: env.toast,
     words: { the: "Der Leitungsplan", own: "dein eigener Leitungsplan", intoOwn: "deinen eigenen Leitungsplan", invite: "zum gemeinsamen Leitungsplan", unit: ["Teil", "Teile"] },
     adapter: {
-      flatten: () => flattenPlan(before ?? editor.project, ord),
-      title: () => editor.project.meta.name.trim() || "Leitungsplan",
+      flatten: () => flattenPlan(named(before ?? editor.project), ord),
+      title: () => named(editor.project).meta.name.trim() || "Leitungsplan",
       titleOf: (e) => String(e.get("meta:name")?.v ?? "").trim() || "Leitungsplan",
       show: (entries, mark) => {
         if (before) { editor.project = before; before = null; }
@@ -157,6 +169,11 @@ export function setupLivePlan(env: LivePlanEnv): LivePlan {
         return r.count;
       },
     },
+    views: [
+      { id: "3d", label: "Live in 3D zusehen", hint: "Du siehst, wie Raum und Leitungen wachsen." },
+      { id: "plan", label: "Normaler Plan (2D)", hint: "Ansehen und, wenn erlaubt, mitarbeiten." },
+    ],
+    entered: (v) => env.entered(v === "3d" ? "3d" : "plan"),
     peopleChanged: (panel) => env.people(panel, !!live?.session),
     mergeOwn: (entries, title, link) => void takeOver(entries, title, link),
     saveCopy: (entries, link) => void (async () => {
@@ -224,6 +241,11 @@ export function setupLivePlan(env: LivePlanEnv): LivePlan {
       if (!live.session) return showing || ownPreview;
       if (!showing) { live.session.changed(); images?.check(); }
       return true;
+    },
+    create: async (name) => { newName = name; try { await live.create(); } finally { newName = ""; } }, leave: () => live.leave(), get name() { return live.name(); }, rename: (n) => live.rename(n),
+    links: () => {
+      const l = live.session?.saved.links; if (!l) return [];
+      return [live.linkRow("Link zum Mitarbeiten", "Darf zusehen und im Plan mitarbeiten.", l.edit, "together-link-edit"), live.linkRow("Link nur zum Ansehen", "Zum Beispiel für den Kunden.", l.view, "together-link-view")];
     },
     propose: (name, text) => {
       try { parsePlan(text); } catch (e) { env.toast((e as Error).message, true); return; }

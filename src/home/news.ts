@@ -17,6 +17,16 @@ export const NEWS: NewsItem[] = [
   {
     date: "2026-12-22",
     area: "Leitungsplanung",
+    title: "Einzeln oder gemeinsam messen",
+    text: "Bei „Maß nehmen mit Kamera“ wählst du jetzt gleich am Anfang: einzeln nur für dich oder gemeinsam. Bei „Gemeinsam“ wird die Oberfläche grün, ein Raum entsteht und du schickst den Link weiter. Wer ihn öffnet, sieht live in 3D zu oder arbeitet im normalen Plan mit, während du misst.",
+    image: "./news/gemeinsam-messen.webp",
+    imageAlt: "Drei Handys: grüne Auswahl „Gemeinsam“, das Messen mit der Kamera und die 3D-Ansicht beim Zuschauer",
+    href: "./planung.html",
+    linkText: "Leitungsplanung öffnen",
+  },
+  {
+    date: "2026-12-22",
+    area: "Leitungsplanung",
     title: "Raum aufnehmen und live zusehen",
     text: "Ziele mit dem Handy auf die Ecken unten und einmal auf eine Ecke oben, schon steht der ganze Raum mit Maßen im Plan. Arbeitet ihr gemeinsam, sehen die anderen am PC oder auf einem zweiten Handy in der 3D-Ansicht zu, wie Wände, Leitungen und Geräte mitwachsen. Kameramaße sind ungefähr, nachgemessene Längen tippst du einfach ein.",
     image: "./news/raum-live.webp",

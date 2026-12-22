@@ -47,7 +47,7 @@ import { setupLevelsUi } from "./levelsUi";
 import { setupMouseMenu } from "./mouseMenu";
 import { setupBuildingUi } from "./buildingUi";
 import { setupDetectUi } from "./detectUi";
-import { liveOn } from "../live/config";
+import { LIVE, liveOn } from "../live/config";
 import { setupLivePlan, type LivePlan } from "./livePlan";
 import { drawMark } from "./liveMark";
 import { setupView3d } from "./view3d";
@@ -70,7 +70,7 @@ const editor = new PlanEditor(emptyPlanProject());
 /** Gemeinsam bearbeiten (Live-Raum), wird am Ende eingerichtet */
 let live: LivePlan | null = null;
 /** Kamera offen: Der Plan darunter ist verdeckt und wird erst beim Schließen neu gezeichnet, sonst ruckelt das Kamerabild */
-let measuring = false;
+let measuring = false, want3d = false;
 /** zuletzt gesehene Aufmaße im gemeinsamen Raum (für den Hinweis „wird gerade gemessen“) */
 let seenRoom: unknown = null, seenSurveys = new Map<string, string>(), watchTimer = 0, watchOff = "";
 const viewOnly = (): boolean => !!live?.readOnly;
@@ -2424,6 +2424,7 @@ const reminder = setupSaveReminder(() => save(), "„Öffnen“");
 editor.onChange(() => {
   const shared = live?.changed() ?? false;
   if (!shared) reminder.changed();
+  $("pl-3d-close").textContent = live?.session ? "Zum Plan" : "Schließen";
   if (!measuring) {
     selUnit.value = editor.project.unit;
     render();
@@ -2476,6 +2477,7 @@ function openCamera(straight: boolean): void {
       show(then, text(had));
     };
     return m.start({
+      together: liveOn() && live ? together(live) : undefined,
       toast: (t, e) => toast(t, e ? "error" : "info"),
       // „Fertig“ kommt direkt danach und gehört noch zum selben Rückgängig-Schritt
       closed: () => { measuring = false; setTimeout(() => { settle(); editor.notify(); offerStart(); }, 0); },
@@ -2524,6 +2526,20 @@ function drawSurveyMarks(g: SVGGElement): void {
     g.append(svgEl("circle", { cx: p.x, cy: p.y, r: 12, class: "pl-leg-dot" }), t);
   }
 }
+/* ---------- Gemeinsam messen: Raum gleich beim Start der Kamera ---------- */
+let peopleHook: (() => void) | null = null;
+function together(l: LivePlan): import("../aufmass/app").Together {
+  return {
+    get on() { return !!l.session; },
+    get name() { return localStorage.getItem("bkbcadx.live.name") ?? ""; }, set name(n) { l.rename(n); },
+    get people() { return { now: l.session?.people.length ?? 0, max: l.session?.rules.max ?? 0 }; },
+    get bringsPlan() { return editor.project.pages.some((g) => g.elements.length || g.background); },
+    note: `Der Plan liegt dafür verschlüsselt auf ${LIVE.name}. Dein Kamerabild bleibt auf deinem Handy. Bei Missbrauch kann der Betreiber den Raum öffnen und sichtbar beitreten.`,
+    open: (area) => l.create(`${area} ${new Date().toLocaleDateString("de-DE")}`),
+    leave: () => l.leave(), links: () => l.links(),
+    get onPeople() { return peopleHook; }, set onPeople(f) { peopleHook = f; },
+  };
+}
 /* ---------- Jemand misst gerade: live in 3D zusehen ---------- */
 const watchBar = h("div", { class: "pl-watch", id: "pl-watch", role: "status" });
 watchBar.hidden = true;
@@ -2537,6 +2553,7 @@ function watchSurvey(): void {
   seenRoom = room;
   seenSurveys = now;
   if (!room) return;
+  if (want3d) { followIn3d(); return; }
   if (!fresh) return;
   view3d.pulse();
   clearTimeout(watchTimer);
@@ -2547,6 +2564,19 @@ function watchSurvey(): void {
   go.addEventListener("click", () => { watchBar.hidden = true; watchOff = id; if (!editor.project.pages.some((g) => g.id === id)) return; editor.project.activePageId = id; editor.notify(); fitAll(); void view3d.open(); });
   no.addEventListener("click", () => { watchBar.hidden = true; watchOff = id; });
   watchBar.replaceChildren(h("span", { class: "pl-watch-dot" }), h("span", { text: `„${fresh.name}“ wird gerade gemessen` }), go, no);
+  watchBar.hidden = false;
+}
+/** Einladung mit „Live in 3D zusehen“ angenommen: 3D öffnen, sobald es etwas zu sehen gibt */
+function followIn3d(): void {
+  const g = [editor.page, ...editor.project.pages].find((x) => x.survey && can3d(x)) ?? [editor.page, ...editor.project.pages].find(can3d);
+  if (g) {
+    want3d = false; watchBar.hidden = true; watchOff = g.id;
+    if (editor.project.activePageId !== g.id) { editor.project.activePageId = g.id; editor.notify(); }
+    fitAll(); void view3d.open();
+    toast("Mit „Zum Plan“ kommst du in den normalen Plan (2D). Zurück geht es mit „3D-Ansicht“."); return;
+  }
+  const no = h("button", { type: "button", id: "pl-watch-plan", text: "Lieber zum Plan" }); no.addEventListener("click", () => { want3d = false; watchBar.hidden = true; });
+  watchBar.replaceChildren(h("span", { class: "pl-watch-dot" }), h("span", { text: "Die 3D-Ansicht öffnet sich, sobald gemessen wird." }), no);
   watchBar.hidden = false;
 }
 /* ---------- Auswahl beim Start auf Handy und Tablet ---------- */
@@ -2644,8 +2674,9 @@ function setupTogether(): void {
       if (connectOn) setConnect(false);
       setTool("select");
     },
+    entered: (v) => { want3d = v === "3d"; },
     // am Handy steht die Teilnehmerliste hinter dem Personen-Symbol oben
-    people: (el, inRoom) => { if (inRoom && document.documentElement.classList.contains("m")) peopleSlot.replaceChildren(); else if (el.childElementCount) peopleSlot.replaceChildren(el); else peopleSlot.replaceChildren(); },
+    people: (el, inRoom) => { peopleHook?.(); if (inRoom && document.documentElement.classList.contains("m")) peopleSlot.replaceChildren(); else if (el.childElementCount) peopleSlot.replaceChildren(el); else peopleSlot.replaceChildren(); },
   });
 }
 
