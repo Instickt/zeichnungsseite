@@ -7,6 +7,7 @@ import { PLAN_FORMAT, PLAN_VERSION, emptyPlanProject, type PlanElement, type Pla
 import type { Point } from "../viewport";
 import { DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND } from "./elements";
 import { readSurvey, type Survey } from "../aufmass/survey";
+import { parseProtocols, protocolImages } from "../klima/protocol";
 import { LAYER_IDS, defaultLayers, type Flow, type Heights, type PlanLevel } from "./model";
 
 export interface PlanFile {
@@ -50,7 +51,7 @@ function parseElement(e: unknown, where: string): PlanElement | null {
       return { ...common, type: "pipe", kind, color: color(e.color, PIPE_KIND[kind].color), diameter: posNum(e.diameter), dimension: str(e.dimension, 100), deviceId: typeof e.deviceId === "string" ? e.deviceId : null, endDeviceId: typeof e.endDeviceId === "string" ? e.endDeviceId : null };
     }
     const medium = typeof e.medium === "string" && e.medium in MEDIUM ? (e.medium as keyof typeof MEDIUM) : "sonstige";
-    return { ...common, type: "duct", medium, color: color(e.color, MEDIUM[medium].color), shape: e.shape === "round" ? "round" : "rect", width: posNum(e.width), height: posNum(e.height), diameter: posNum(e.diameter), basis: e.basis === "outer" ? "outer" : "inner" };
+    return { ...common, type: "duct", medium, color: color(e.color, MEDIUM[medium].color), shape: e.shape === "round" ? "round" : "rect", width: posNum(e.width), height: posNum(e.height), diameter: posNum(e.diameter), basis: e.basis === "outer" ? "outer" : "inner", ...(typeof e.deviceId === "string" ? { deviceId: e.deviceId } : {}), ...(typeof e.endDeviceId === "string" ? { endDeviceId: e.endDeviceId } : {}) };
   }
   if (e.type === "fitting") {
     const medium = typeof e.medium === "string" && e.medium in MEDIUM ? (e.medium as keyof typeof MEDIUM) : "sonstige";
@@ -121,9 +122,20 @@ function levelExtras<T extends PlanElement>(el: T, e: Record<string, unknown>): 
     if (el.type === "pipe" && e.twin === true && el.bundle) el.twin = true;
     if (e.slope === true && el.points.length === 2 && el.heights.start !== null && el.heights.end !== null) el.slope = true;
     if (isNum(e.lane)) el.lane = Math.max(-6, Math.min(6, Math.round(e.lane)));
+    if (str(e.system).trim()) el.system = str(e.system, 60).trim();
+    if (Array.isArray(e.over)) { const over = e.over.filter((x): x is string => typeof x === "string").slice(0, 200); if (over.length) el.over = over; }
+    if (e.bent === true) el.bent = true;
   }
   if (el.type === "device" && (e.mount === "boden" || e.mount === "wand")) el.mount = e.mount;
+  if (el.type === "device" && isObj(e.sound)) {
+    const s = e.sound, one = <T extends string>(v: unknown, l: readonly T[]): T | null => (l.includes(v as T) ? (v as T) : null), n = (v: unknown, a: number, b: number) => (isNum(v) && v >= a && v <= b ? v : null);
+    el.sound = { lw: n(s.lw, 20, 110), distance: n(s.distance, 1, 500), place: one(s.place, ["frei", "wand", "ecke"] as const), tone: one(s.tone, ["leise", "hoerbar", "deutlich"] as const), zone: one(s.zone, ["WR", "WA", "MI"] as const) };
+  }
   if (el.type === "fitting" && (e.side === "links" || e.side === "rechts")) el.side = e.side;
+  if (el.type === "fitting" && typeof e.pipeKind === "string" && e.pipeKind in PIPE_KIND) {
+    el.pipeKind = e.pipeKind as keyof typeof PIPE_KIND;
+    el.color = color(e.color, PIPE_KIND[el.pipeKind].color);
+  }
   return el;
 }
 
@@ -149,14 +161,17 @@ function parsePages(arr: unknown[], assets: Record<string, string>, prefix = "")
     const walls = new Set(elements.filter((x) => x.type === "wall").map((x) => x.id));
     for (let k = elements.length - 1; k >= 0; k--) { const x = elements[k]; if (x.type === "opening" && !walls.has(x.wallId)) elements.splice(k, 1); }
     const devices = new Set(elements.filter((x) => x.type === "device").map((x) => x.id));
-    for (const x of elements) if (x.type === "pipe" && x.deviceId && !devices.has(x.deviceId)) x.deviceId = null;
-    for (const x of elements) if (x.type === "pipe" && x.endDeviceId && !devices.has(x.endDeviceId)) x.endDeviceId = null;
+    for (const x of elements) if ((x.type === "pipe" || x.type === "duct") && x.deviceId && !devices.has(x.deviceId)) x.deviceId = null;
+    for (const x of elements) if ((x.type === "pipe" || x.type === "duct") && x.endDeviceId && !devices.has(x.endDeviceId)) x.endDeviceId = null;
+    // Kreuzungen mit gelöschten Leitungen vergessen
+    for (const x of elements) if ((x.type === "pipe" || x.type === "duct") && x.over) { x.over = x.over.filter((id) => lineIds.has(id)); if (!x.over.length) delete x.over; }
     const layers = defaultLayers();
     if (isObj(pg.layers)) for (const l of LAYER_IDS) {
       const v = pg.layers[l];
       if (isObj(v)) layers[l] = { visible: v.visible !== false, locked: v.locked === true };
     }
     return { id: pg.id, kind: pg.kind === "photo" ? "photo" : "plan", name: str(pg.name, 120) || where, background, calibration, elements, layers, backgroundVisible: pg.backgroundVisible !== false, ...(pg.camera === true ? { camera: true, ...surveyOf(pg.survey) } : {}),
+      ...(isNum(pg.passGap) && pg.passGap >= 0 ? { passGap: pg.passGap } : {}),
       ...(levels ? { levels, activeLevel: typeof pg.activeLevel === "string" && levels.some((l) => l.id === pg.activeLevel) ? pg.activeLevel : levels[0].id } : {}) };
   });
 }
@@ -231,8 +246,11 @@ export function parsePlan(text: string): PlanFile {
     unit, pages, bom: parseBom(pr.bom), revisions: parseRevisions(pr.revisions, assets), assembly: parseAssembly(pr.assembly),
     activePageId: typeof pr.activePageId === "string" && pages.some((p) => p.id === pr.activePageId) ? pr.activePageId : pages[0].id,
   };
+  const protocols = parseProtocols(pr.protocols, (id) => id in assets);
+  if (protocols.length) project.protocols = protocols;
   // nur benutzte Bilder behalten
   const used = new Set([...pages, ...project.revisions.flatMap((r) => r.pages)].flatMap((p) => [p.background, ...(p.levels ?? []).map((l) => l.background)].flatMap((b) => (b ? [b.assetId, ...(b.originalAssetId ? [b.originalAssetId] : [])] : []))));
+  for (const id of protocols.flatMap(protocolImages)) used.add(id);
   for (const k of Object.keys(assets)) if (!used.has(k)) delete assets[k];
   return { project, assets };
 }

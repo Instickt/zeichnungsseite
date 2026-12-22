@@ -3,9 +3,10 @@
  * berechnet – nichts wird geschätzt, keine Verschnitt-Zuschläge, keine Preise, keine Marken.
  * Fehlt etwas (Maß, Maßstab), bleibt die Menge offen und die Position ist als „offen“ markiert.
  */
-import { DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, bendCorners, manualBendAt, twinOf } from "./elements";
+import { DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, bendCorners, fittingOf, manualBendAt, twinOf } from "./elements";
 import type { BomOverride, Duct, Pipe, PlanProject } from "./model";
 import { ownLength, riserOf } from "./levels";
+import { buildNetwork, familyLabel } from "./network";
 
 export type BomStatus = "auto" | "offen" | "manuell" | "geändert";
 
@@ -117,7 +118,7 @@ export function computeBom(p: PlanProject): BomRow[] {
         }
       } else if (e.type === "fitting") {
         const spec = [e.angle, e.dimension].filter(Boolean).join(", ") || "Maß offen";
-        const a = get(`fit|${e.kind}|${e.medium}|${spec}`, () => ({ text: `${FITTING_KIND[e.kind]}, ${MEDIUM[e.medium].label}`, spec, group: "Formteile", unit: "Stk", open: !e.dimension.trim() }));
+        const a = get(`fit|${e.kind}|${e.pipeKind ? `rohr-${e.pipeKind}` : e.medium}|${spec}`, () => ({ text: `${FITTING_KIND[e.kind]}, ${fittingOf(e).label}`, spec, group: "Formteile", unit: "Stk", open: !e.dimension.trim() }));
         a.count++;
         a.known++;
         a.pages.add(page.name);
@@ -137,6 +138,19 @@ export function computeBom(p: PlanProject): BomRow[] {
         }
       }
     }
+    // Formteile, die sich aus dem Leitungsnetz ergeben (Bögen der Kanäle sind oben schon gezählt)
+    for (const x of buildNetwork(page).parts) {
+      if (x.counted) continue;
+      const known = x.dims.filter((d): d is string => !!d), open = x.kind !== "dose" && known.length < x.dims.length;
+      const dims = !known.length ? "Maß offen" : x.kind === "reduzierung" ? known.join(" auf ") : x.dims.every((d) => d === x.dims[0]) ? known[0] : x.dims.map((d) => d ?? "offen").join(" / ");
+      const spec = x.kind === "dose" ? "Ausführung offen" : [x.angle && x.kind !== "t-stueck" ? `${x.angle}°` : "", dims].filter(Boolean).join(", ");
+      const name = x.kind === "dose" ? "Abzweigdose" : x.kind === "bogen" ? "Bogen (aus Richtungswechsel)" : FITTING_KIND[x.kind];
+      const a = get(`part|${x.kind}|${x.line.type === "pipe" ? x.line.kind : x.line.medium}|${spec}`, () => ({ text: `${name}, ${familyLabel(x.line).label}`, spec, group: "Formteile", unit: "Stk", open: open || x.kind === "dose" }));
+      a.count += x.count;
+      a.known += x.count;
+      if (x.riser) a.riser = true;
+      a.pages.add(page.name);
+    }
   }
   const order: BomRow["group"][] = ["Rohrleitungen", "Elektroleitungen", "Luftkanäle", "Kabelkanäle", "Formteile", "Geräte", "Ergänzt"];
   const rows: BomRow[] = [];
@@ -150,6 +164,8 @@ export function computeBom(p: PlanProject): BomRow[] {
       if (a.riser) src.push("inkl. senkrechter Stücke zwischen den Ebenen");
       if (lengthUnknown) src.push(`Länge offen: ${a.unknownCount} ohne Maßstab${a.known ? ` (bekannter Teil ${nf(a.known / 1000)} m)` : ""}`);
     } else if (key.startsWith("bend|")) src.push(a.riser ? "gezählt aus Richtungswechseln der Kanalachse und je 2 bei einem Ebenenwechsel" : "gezählt aus Richtungswechseln der Kanalachse");
+    else if (key.startsWith("part|bogen|")) src.push(a.riser ? "gezählt aus Richtungswechseln der Leitung und je 2 bei einem Ebenenwechsel" : "gezählt aus Richtungswechseln der Leitung");
+    else if (key.startsWith("part|")) src.push("ermittelt aus den Verbindungen der Leitungen");
     src.push(`Blatt: ${[...a.pages].join(", ")}`);
     rows.push({ key, group: a.group, text: a.text, spec: a.spec, qty: autoQty, autoQty, unit: a.unit, status: autoQty === null || a.open ? "offen" : "auto", source: src.join("; "), note: "", excluded: false });
   }

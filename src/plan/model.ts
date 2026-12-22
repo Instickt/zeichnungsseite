@@ -10,6 +10,7 @@
  */
 import type { Point } from "../viewport";
 import type { Survey } from "../aufmass/survey";
+import type { KlimaProtocol } from "../klima/protocol";
 
 export const PLAN_FORMAT = "zeichnungsseite-planung";
 export const PLAN_VERSION = 1;
@@ -113,6 +114,12 @@ export interface LineExtras extends OnLevel {
   bundle?: string;
   /** Spur im Bündel (nur Darstellung): 0 = Mitte, ±1, ±2 … nebeneinander */
   lane?: number;
+  /** Name des Systems (Kreis, Strang), z. B. „Kälte 1“; fehlt = fortlaufend benannt */
+  system?: string;
+  /** Kreuzungen: Diese Leitung läuft über den genannten Leitungen (vom Nutzer festgelegt) */
+  over?: string[];
+  /** Rohr wird gebogen: Richtungswechsel brauchen kein Formteil */
+  bent?: boolean;
   /**
    * Gerades Stück im Raum, schräg oder senkrecht (Kamera-Aufmaß): läuft gleichmäßig von heights.start nach heights.end.
    * Die Länge ist die wirkliche schräge Länge, nicht Draufsicht plus Höhenunterschied.
@@ -165,11 +172,14 @@ export interface Duct extends LineExtras {
   insulation: string;
   flow: Flow;
   heights: Heights;
+  /** Gerät, an dem der Kanal beginnt bzw. endet */
+  deviceId?: string | null;
+  endDeviceId?: string | null;
 }
 
-export type FittingKind = "bogen" | "abzweig" | "t-stueck" | "kreuz" | "hosenstueck" | "reduzierung" | "erweiterung" | "uebergang" | "gerade";
+export type FittingKind = "bogen" | "abzweig" | "t-stueck" | "kreuz" | "hosenstueck" | "reduzierung" | "erweiterung" | "uebergang" | "gerade" | "verbinder" | "endkappe";
 
-/** Formteil eines Luftkanals als Symbol. Maße als Text, weil sie je Formteil verschieden sind. */
+/** Formteil eines Luftkanals oder Rohrs als Symbol. Maße als Text, weil sie je Formteil verschieden sind. */
 export interface Fitting extends OnLevel {
   id: string;
   type: "fitting";
@@ -186,6 +196,8 @@ export interface Fitting extends OnLevel {
   label: string;
   /** Abzweig: Richtung in Zeichenrichtung */
   side?: "links" | "rechts";
+  /** Formteil einer Rohrleitung (statt eines Luftkanals): Leitungstyp */
+  pipeKind?: PipeKind;
 }
 
 export type DeviceKind = "aussengeraet" | "wandgeraet" | "kassette" | "truhengeraet" | "aussengeraet-gross" | "einweg-kassette" | "deckengeraet" | "kanalgeraet" | "standgeraet" | "verteiler" | "lueftungsgeraet" | "kondensatpumpe" | "sonstiges";
@@ -215,7 +227,12 @@ export interface Device extends OnLevel {
   note: string;
   /** Aufstellung auf Boden- oder Wandkonsole; fehlt = nicht angegeben */
   mount?: DeviceMount | null;
+  /** Schall nachts beim Nachbarn (nur Außengerät, freiwillig) */
+  sound?: SoundPlan;
 }
+
+/** Angaben für die Schall-Abschätzung; null = noch nicht eingetragen */
+export interface SoundPlan { lw: number | null; distance: number | null; place: "frei" | "wand" | "ecke" | null; tone: "leise" | "hoerbar" | "deutlich" | null; zone: "WR" | "WA" | "MI" | null }
 
 /** Hinweis mit Pfeil: Pfeilspitze zeigt auf `tip`, Text steht bei `at`. */
 export interface Note extends OnLevel {
@@ -324,6 +341,8 @@ export interface PlanPage {
   levels?: PlanLevel[];
   /** aktuell bearbeitete Ebene */
   activeLevel?: string;
+  /** Zuschlag je Seite für Durchbrüche in mm (vom Nutzer); fehlt = Größe des Durchbruchs offen */
+  passGap?: number | null;
 }
 
 /**
@@ -423,6 +442,8 @@ export interface PlanProject {
   revisions: PlanRevision[];
   /** Montageplanung (freiwillig) */
   assembly: Assembly;
+  /** Montage- und Inbetriebnahmeprotokolle Klima (freiwillig) */
+  protocols?: KlimaProtocol[];
 }
 
 let counter = 0;

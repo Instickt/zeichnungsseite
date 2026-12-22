@@ -276,6 +276,8 @@ export interface PassThrough {
   /** nur Wand: nächste Wandecke auf derselben Wandseite und Abstand dorthin entlang der Wand (mm) */
   corner?: Point;
   edgeDist?: number;
+  /** weitere Leitungen an derselben Stelle (Leitungspaket) */
+  alsoIds?: string[];
 }
 
 /**
@@ -296,7 +298,8 @@ export function passThroughs(page: PlanPage): PassThrough[] {
   });
   const push = (m: PassThrough) => {
     // Begleitleitungen im Bündel: nur ein Hinweis je Stelle
-    if (out.some((x) => x.kind === m.kind && x.elementId === m.elementId && Math.hypot(x.x - m.x, x.y - m.y) < 400 && Math.abs(x.z - m.z) < 400)) return;
+    const same = out.find((x) => x.kind === m.kind && x.elementId === m.elementId && Math.hypot(x.x - m.x, x.y - m.y) < 400 && Math.abs(x.z - m.z) < 400);
+    if (same) { if (same.lineId !== m.lineId && !same.alsoIds?.includes(m.lineId)) (same.alsoIds ??= []).push(m.lineId); return; }
     out.push(m);
   };
   // Wände aus dem Kamera-Aufmaß: Die Leitung läuft genau auf der Wandfläche, die Durchgänge sind bekannt.
@@ -306,11 +309,11 @@ export function passThroughs(page: PlanPage): PassThrough[] {
     const pts = run.points;
     for (let i = 1; i < pts.length; i++) {
       const a = pts[i - 1], b = pts[i];
-      if (Math.abs(a.z - b.z) > 1) continue; // nur waagrechte Stücke
-      const z = a.z;
       for (const wi of wallInfo) {
-        if (wi.w.auto || z < wi.z0 || z > wi.z1) continue;
+        if (wi.w.auto) continue;
         for (const t of insideIntervals(wi.P, a, b)) {
+          const z = a.z + (b.z - a.z) * t; // Leitungen mit Gefälle: Höhe an der Wand
+          if (z < wi.z0 || z > wi.z1) continue;
           const m = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
           if (wi.ops.some((o) => z >= o!.z0 && z <= o!.z1 && pointInPolygon(m, o!.rect))) continue;
           // Bemaßung: Abstand zur nächsten Ecke der Wandseite, durch die die Leitung eintritt

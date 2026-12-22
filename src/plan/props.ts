@@ -4,7 +4,7 @@
  */
 import { markTwins } from "./mouseMenu";
 import { BOXES, setSize, sizes, sizesFor } from "../klima/presets";
-import { AIR_MEDIA, DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, PLACEHOLDER_DEVICE_MM, PLACEHOLDER_FITTING_MM, PLACEHOLDER_PIPE_MM, autoLabel, bendAngles, ductPlaceholder, sizeOpen } from "./elements";
+import { AIR_MEDIA, DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, PLACEHOLDER_DEVICE_MM, PLACEHOLDER_PIPE_MM, autoLabel, bendAngles, ductPlaceholder, fittingOf, fittingSizeMm, sizeOpen } from "./elements";
 import type { PlanEditor } from "./editor";
 import type { Device, DeviceKind, Duct, Fitting, FittingKind, Flow, Medium, Note, Pipe, PipeKind, PlanElement, PlanPage, PlanUnit } from "./model";
 import { formatPlanLength, formatPlanNumber, parsePlanLength } from "./units";
@@ -285,11 +285,11 @@ function deviceSection(env: PropsEnv, e: Device): HTMLElement[] {
     colorField(env, e, DEVICE_KIND[e.kind].color),
   ];
   // angeschlossene Leitungen
-  const conn = env.page.elements.filter((x): x is Pipe => x.type === "pipe" && (x.deviceId === e.id || x.endDeviceId === e.id));
+  const conn = env.page.elements.filter((x): x is Pipe | Duct => (x.type === "pipe" || x.type === "duct") && (x.deviceId === e.id || x.endDeviceId === e.id));
   const box = h("div", { class: "pl-conn" }, h("h3", { class: "sub-h", text: "Angeschlossene Leitungen" }));
-  if (conn.length) for (const c of conn) box.append(h("p", { class: "help", text: `${PIPE_KIND[c.kind].label}: ${c.label || autoLabel(c, (mm) => formatPlanNumber(mm, "mm"))}` }));
+  if (conn.length) for (const c of conn) box.append(h("p", { class: "help", text: `${c.type === "pipe" ? PIPE_KIND[c.kind].label : MEDIUM[c.medium].label}: ${c.label || autoLabel(c, (mm) => formatPlanNumber(mm, "mm"))}` }));
   else box.append(h("p", { class: "help", text: "Noch keine Leitung angeschlossen." }));
-  const btn = h("button", { type: "button", id: "el-connect-condensate", class: DEVICE_KIND[e.kind].condensate && !conn.some((c) => c.kind === "kondensat") ? "primary" : "", text: "Kondensatleitung anschließen" });
+  const btn = h("button", { type: "button", id: "el-connect-condensate", class: DEVICE_KIND[e.kind].condensate && !conn.some((c) => c.type === "pipe" && c.kind === "kondensat") ? "primary" : "", text: "Kondensatleitung anschließen" });
   btn.addEventListener("click", () => env.onConnectCondensate(e.id));
   box.append(h("div", { class: "edge-actions" }, btn), h("p", { class: "help", text: "Eine Leitung, deren erster oder letzter Punkt auf dem Gerät liegt, ist angeschlossen und wandert beim Verschieben des Geräts mit." }));
   out.splice(3 + quick.length, 0, box);
@@ -326,7 +326,11 @@ function noteSection(env: PropsEnv, e: Note): HTMLElement[] {
 function fittingSection(env: PropsEnv, e: Fitting): HTMLElement[] {
   return [
     selectField(env, e, "el-fitting-kind", "Formteil", e.kind, Object.entries(FITTING_KIND).map(([k, v]) => [k as FittingKind, v]), (el, v) => ((el as Fitting).kind = v)),
-    selectField(env, e, "el-medium", "Luftart", e.medium, AIR_MEDIA.map((k) => [k, MEDIUM[k].label] as [Medium, string]), (el, v) => {
+    e.pipeKind ? selectField(env, e, "el-medium", "Leitungsart", e.pipeKind, Object.entries(PIPE_KIND).map(([k, v]) => [k as PipeKind, v.label]), (el, v) => {
+      const f = el as Fitting;
+      if (f.color === PIPE_KIND[f.pipeKind!].color) f.color = PIPE_KIND[v].color;
+      f.pipeKind = v;
+    }) : selectField(env, e, "el-medium", "Luftart", e.medium, AIR_MEDIA.map((k) => [k, MEDIUM[k].label] as [Medium, string]), (el, v) => {
       const f = el as Fitting;
       if (f.color === MEDIUM[f.medium].color) f.color = MEDIUM[v].color;
       f.medium = v;
@@ -335,7 +339,7 @@ function fittingSection(env: PropsEnv, e: Fitting): HTMLElement[] {
     textField(env, e, "el-dimension", "Maße", e.dimension, (el, v) => ((el as Fitting).dimension = v), "z. B. 400×300 auf 300×200"),
     textField(env, e, "el-label", "Beschriftung", e.label, (el, v) => ((el as Fitting).label = v), "optional"),
     rotationField(env, e),
-    colorField(env, e, MEDIUM[e.medium].color),
+    colorField(env, e, fittingOf(e).color),
   ];
 }
 
@@ -374,6 +378,6 @@ export function sizeHint(e: PlanElement): string {
   }
   if (e.type === "duct") return `Bitte die Größe des ${e.medium === "kabel" ? "Kabelkanals" : "Kanals"} anpassen (${e.shape === "round" ? "Durchmesser" : "Breite und Höhe"} unten eintragen). Platzhalter: ${ductPlaceholder(e)} mm.` + tail;
   if (e.type === "pipe") return `Bitte die Größe der Leitung anpassen (Durchmesser oder Dimension unten eintragen). Platzhalter: Ø ${PLACEHOLDER_PIPE_MM} mm.` + tail;
-  if (e.type === "fitting") return `Bitte die Maße des Formteils anpassen (unten unter „Maße“ eintragen). Platzhalter: ca. ${PLACEHOLDER_FITTING_MM} mm.` + tail;
+  if (e.type === "fitting") return `Bitte die Maße des Formteils anpassen (unten unter „Maße“ eintragen). Platzhalter: ca. ${fittingSizeMm(e)} mm.` + tail;
   return "";
 }

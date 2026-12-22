@@ -4,6 +4,7 @@
  */
 import type { PlanPage, PlanProject } from "./model";
 import { DEVICE_KIND } from "./elements";
+import { networkOf } from "./network";
 
 export interface PlanIssue {
   level: "missing" | "warning" | "info";
@@ -42,6 +43,10 @@ export function planIssues(p: PlanProject, page: PlanPage): PlanIssue[] {
     const has = page.elements.some((x) => x.type === "pipe" && x.kind === "kondensat" && (x.deviceId === d.id || x.endDeviceId === d.id));
     if (!has) out.push({ level: "info", text: `${d.label || DEVICE_KIND[d.kind].label}: noch keine Kondensatleitung angeschlossen (falls nötig: Gerät auswählen, „Kondensatleitung anschließen“).`, target: d.id });
   }
+  const net = networkOf(page);
+  for (const s of net.systems) if (s.conflict) out.push({ level: "warning", text: `System ${s.name}: Die eingetragenen Fließrichtungen passen nicht zusammen.`, target: s.lines[0].id });
+  for (const x of net.crossings) if (x.gap !== null && x.gap < 0) out.push({ level: "warning", text: `Zwei Leitungen stoßen nach den eingetragenen Höhen zusammen (${net.systemOf.get(x.a.id)?.name} und ${net.systemOf.get(x.b.id)?.name}).`, target: x.a.id });
+  for (const c of net.changes) if (c.kind === "sprung") out.push({ level: "warning", text: `An einer Verbindung im System ${net.systemOf.get(c.line.id)?.name} passen die Höhen nicht zusammen.`, target: c.line.id });
   const emptyNotes = page.elements.filter((e) => e.type === "note" && !e.text.trim()).length;
   if (emptyNotes) out.push({ level: "info", text: `${emptyNotes} Hinweis${emptyNotes > 1 ? "e" : ""} ohne Text` });
   if (noDim) out.push({ level: "missing", text: `${noDim} Leitung${noDim > 1 ? "en" : ""} ohne Maß (Durchmesser bzw. Kanalmaß offen)` });
