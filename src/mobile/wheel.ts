@@ -142,7 +142,12 @@ function makeSheet(title: string, onDone: (ok: boolean) => void): Sheet {
   root.querySelector(".m-pk-ok")!.addEventListener("click", () => close(true));
   root.addEventListener("keydown", (e) => { if (e.key === "Escape") close(false); if (e.key === "Enter") close(true); });
   // Kamera-Aufmaß: In der AR-Ansicht ist nur dessen Oberfläche zu sehen
-  (document.querySelector(".au-ui:not(.au-off)") ?? document.body).append(root);
+  const au = document.querySelector(".au-ui:not(.au-off)"), modal = [...document.querySelectorAll<HTMLDialogElement>("dialog:modal")].pop();
+  if (!au && modal) {
+    // Über einem offenen Fenster läge das Drehrad sonst dahinter und ließe sich nicht bedienen
+    root.popover = "manual"; modal.append(root); root.showPopover();
+    root.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); } });
+  } else (au ?? document.body).append(root);
   const s = { root, body, value, foot, close };
   openSheet = s;
   return s;

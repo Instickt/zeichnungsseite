@@ -22,6 +22,13 @@ async function open(name, w, h, mobile) {
   await p.evaluate(() => (document.getElementById("pl-fit") ?? document.querySelector('[id*="fit"]'))?.click()); await p.waitForTimeout(300); return p;
 }
 const shot = async (p, n) => { if (SHOT) { await p.waitForTimeout(300); await p.screenshot({ path: `${SHOT}/138-${ALLE ? "alle-" : ""}${n}.png` }); } };
+/** Drehrad über einem offenen Fenster: muss oben liegen und bedienbar sein */
+async function wheel(p, name) {
+  await p.evaluate(() => { const d = document.createElement("dialog"); d.id = "t-dlg"; d.innerHTML = '<select id="t-sel"><option>A</option><option>B</option></select>'; document.body.append(d); d.showModal(); });
+  await p.tap("#t-sel"); await p.waitForSelector(".m-pk-ok"); await p.waitForTimeout(400);
+  r.check(`${name}: Drehrad liegt über dem offenen Fenster`, await p.evaluate(() => { const b = document.querySelector(".m-pk-ok"), q = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2)); }));
+  await p.tap(".m-pk-ok"); await p.waitForTimeout(400); r.check(`${name}: Fenster bleibt danach offen`, await p.evaluate(() => { const d = document.querySelector("#t-dlg"), o = d.open; d.remove(); return o; }));
+}
 const tools = (p) => p.evaluate(() => [...document.querySelectorAll(".bkb-bar [data-ptool]")].filter((b) => b.offsetParent).map((b) => b.dataset.ptool).join());
 for (const [name, w, h] of [["pc", 1440, 860], ["pc-schmal", 1100, 720]]) {
   const p = await open(name, w, h, false);
@@ -44,7 +51,7 @@ for (const [name, w, h] of [["handy", 412, 860], ["handy-klein", 320, 568]]) {
   const c = await p.evaluate(() => { const q = document.querySelector("#pl-area-chip").getBoundingClientRect(), m = document.querySelector(".m-chips").getBoundingClientRect(); return [q.left >= 0, q.right <= m.left + 1, m.right <= innerWidth + 1, /Klima/.test(document.querySelector("#pl-area-chip").textContent)]; });
   r.check(`${name}: Bereich steht vor den Gruppen`, c.every(Boolean), c.join());
   await p.tap("#pl-area-chip"); r.check(`${name}: vier Kacheln`, (await p.locator(".pl-area-tile:visible").count()) === 4 && (ALLE || (await p.locator(".pl-area-tile:disabled em").count()) === 3)); await shot(p, `${name}-kacheln`);
-  await p.tap('.pl-area-tile[data-area="klima"]'); r.check(`${name}: antippen schließt`, !(await p.isVisible("#pl-area-dlg"))); await p.context().close();
+  await p.tap('.pl-area-tile[data-area="klima"]'); r.check(`${name}: antippen schließt`, !(await p.isVisible("#pl-area-dlg"))); await wheel(p, name); await p.context().close();
 }
 r.check("keine Fehler auf der Seite", !errors.length, errors.join(" | "));
 await browser.close(); process.exit(r.finish());
