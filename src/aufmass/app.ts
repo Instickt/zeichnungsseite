@@ -12,6 +12,7 @@ import { begunAny, shapes, startShape, type Shape, MIN_LEG, addLeg, aim, another
 import { fmt, parseM } from "./text";
 import { TRADES, tradeIcon, type Trade } from "./trades";
 import { guide, type Guide } from "./guide";
+import { icon } from "../icons";
 import { areaOf, cornerTop, hitWall, setWall, squareUp } from "./shape";
 import { TiltTracker, tiltFix, type Tracker } from "./tracker";
 
@@ -47,7 +48,24 @@ type Phase =
   | { k: "room"; id: string; top: boolean; tops: number[] }
   | { k: "idle" };
 
+/** Gemeinsam messen: Raum anlegen, Link weitergeben, andere sehen live zu */
+export interface Together {
+  readonly on: boolean;
+  name: string;
+  /** so viele sind da, z. B. { now: 1, max: 3 } */
+  readonly people: { now: number; max: number };
+  /** im Plan ist schon etwas gezeichnet; es kommt mit in den Raum */
+  readonly bringsPlan: boolean;
+  /** wo der Raum liegt und wer hineinkommt (Datenschutz) */
+  readonly note: string;
+  open(area: string): Promise<void>;
+  leave(): void;
+  links(): HTMLElement[];
+  /** Teilnehmer haben sich geändert */
+  onPeople: (() => void) | null;
+}
 export interface AufmassHost {
+  together?: Together;
   finish(s: Survey, then: "plan" | "3d" | "bom" | "sales"): void;
   toast(m: string, error?: boolean): void;
   /** Aufmaß aus dem Plan weiterführen; `straight` = gleich anbieten statt nur als zweiter Knopf */
@@ -572,15 +590,49 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
 
   const introBox = h("div", { class: "au-start", id: "au-start" });
   /** Erste Frage: Für welchen Bereich wird gemessen? Gesperrte Bereiche sind zu sehen, aber nicht wählbar. */
-  function chooseTrade(): void {
-    ui.classList.add("au-off"); root.classList.add("au-intro");
+  let shared_ = !!host.together?.on;
+  const tint = () => root.classList.toggle("au-shared", shared_);
+  function chooseTrade(problem = ""): void {
+    ui.classList.add("au-off"); root.classList.add("au-intro"); tint();
+    const go = host.together, box = h("div", { class: "au-share-box" });
+    const next = async (t: Trade, b: HTMLButtonElement) => {
+      if (!go || (!shared_ && !go.on) || (shared_ && go.on)) { intro(); introBox.scrollTop = 0; return; }
+      if (!shared_) { go.leave(); intro(); introBox.scrollTop = 0; return; }
+      introBox.querySelectorAll("button").forEach((x) => (x.disabled = true)); b.querySelector("span")!.textContent = "Raum wird angelegt …";
+      try { await go.open(t.name); roomStep(); }
+      catch { chooseTrade("Der gemeinsame Raum ließ sich nicht anlegen. Prüfe die Internetverbindung und versuche es noch einmal, oder miss erst einmal einzeln."); }
+    };
     const tile = (t: Trade) => {
       const b = h("button", { type: "button", class: "au-trade", "data-trade": t.id }, tradeIcon(t.id), h("b", { text: t.name }), h("span", { text: t.text }), ...(t.ready ? [] : [h("em", { text: "Coming Soon" })]));
-      b.disabled = !t.ready; b.addEventListener("click", () => { intro(); introBox.scrollTop = 0; }); return b;
+      b.disabled = !t.ready; b.addEventListener("click", () => void next(t, b)); return b;
     };
+    const mode = (all: boolean, ic: string, title: string, text: string) => {
+      const b = h("button", { type: "button", class: `au-who${all ? " au-who-all" : ""}`, "data-who": all ? "gemeinsam" : "einzeln", "aria-pressed": String(shared_ === all) }, icon(ic, 26), h("b", { text: title }), h("span", { text }));
+      b.addEventListener("click", () => { if (shared_ !== all) { shared_ = all; chooseTrade(); } }); return b;
+    };
+    if (go && shared_ && !go.on) {
+      const name = h("input", { type: "text", id: "au-name", value: go.name, maxlength: "40", placeholder: "z. B. Marcel", autocomplete: "nickname" }); name.addEventListener("input", () => { go.name = name.value; });
+      box.append(h("label", { class: "au-namerow" }, h("span", { text: "Dein Name im Raum" }), name), h("p", { class: "au-p", id: "au-share-note", text: `${go.bringsPlan ? "Dein aktueller Plan kommt mit in den Raum. " : ""}${go.note}` }));
+    } else if (go?.on) box.append(h("p", { class: "au-p", text: shared_ ? "Du bist schon in einem gemeinsamen Raum. Dort misst du weiter." : "Du verlässt dann den gemeinsamen Raum. Er bleibt unter „Räume“ und du kannst wieder hinein." }));
     const x = h("button", { type: "button", class: "au-x", "aria-label": "Schließen" }, "✕"); x.addEventListener("click", shut);
-    introBox.replaceChildren(h("header", {}, h("h2", { text: "Maß nehmen mit Kamera" }), x), h("p", { class: "au-q", text: "Für welchen Bereich misst du?" }), h("div", { class: "au-trades", role: "group", "aria-label": "Bereich" }, ...TRADES.map(tile)));
+    introBox.replaceChildren(h("header", {}, h("h2", { text: "Maß nehmen mit Kamera" }), x), ...(problem ? [h("p", { class: "au-warn", id: "au-problem", text: problem })] : []),
+      ...(go ? [h("div", { class: "au-whos", role: "group", "aria-label": "Einzeln oder gemeinsam" }, mode(false, "person", "Einzeln", "Nur für mich"), mode(true, "people", "Gemeinsam", "Andere sehen live zu")), ...(box.childElementCount ? [box] : [])] : []),
+      h("p", { class: "au-q", text: "Für welchen Bereich misst du?" }), h("div", { class: "au-trades", role: "group", "aria-label": "Bereich" }, ...TRADES.map(tile)));
     if (!introBox.isConnected) root.append(introBox);
+  }
+  /** Raum ist offen: Link weitergeben, dann weiter zum Messen */
+  function roomStep(): void {
+    const go = host.together!; tint();
+    const who = h("p", { class: "au-people", id: "au-people", role: "status" });
+    const count = () => { const { now, max } = go.people; who.textContent = now > 1 ? `Im Raum: ${now} von ${max}. ${now === 2 ? "Eine Person sieht" : `${now - 1} Personen sehen`} schon zu.` : `Im Raum: ${now} von ${max}. Es ist noch niemand dazugekommen.`; };
+    count(); go.onPeople = () => { if (who.isConnected) count(); };
+    const x = h("button", { type: "button", class: "au-x", "aria-label": "Schließen" }, "✕"); x.addEventListener("click", shut);
+    const links = go.links();
+    introBox.replaceChildren(h("header", {}, h("h2", { text: "Gemeinsamer Raum ist offen" }), x),
+      h("p", { class: "au-p", text: links.length ? "Schick den Link weiter. Wer ihn öffnet, sieht live in 3D zu oder arbeitet im Plan mit." : "Links kann nur weitergeben, wer den Raum angelegt hat." }),
+      ...links, who, row(btn("Weiter zum Messen", () => { intro(); introBox.scrollTop = 0; }, "primary", "au-room-go")),
+      h("p", { class: "au-p", text: "Du musst nicht warten. Wer später dazukommt, sieht sofort den aktuellen Stand." }));
+    introBox.scrollTop = 0;
   }
   function intro(problem = ""): void {
     ui.classList.add("au-off"); root.classList.add("au-intro"); scene?.dispose(); tags.replaceChildren(); sheet.hidden = true;
@@ -600,8 +652,10 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
     const more_ = from && !begunAny(s) ? h("button", { type: "button", class: `au-b${from.straight ? " primary" : ""}`, id: "au-onward" }, `An „${from.name}“ weitermessen`) : null;
     const set = calibrated(), cal = h("div", { class: "au-cal" }, guide("band"), h("div", {}, h("b", { text: set ? "Handy ist abgeglichen ✓" : "Leg einen Zollstock bereit" }), h("p", { class: "au-p", text: set ? "Das gilt für dieses Handy. Neu abgleichen nur, wenn du es anders hoch hältst oder die Maße nicht passen." : "Vor dem ersten Messen gleichst du dein Handy einmal damit ab. Das dauert nur kurz und macht die Maße genauer." }), ...(set ? [h("button", { type: "button", class: "au-b", id: "au-cal" }, "Neu abgleichen")] : [])));
     const x = h("button", { type: "button", class: "au-x", "aria-label": "Schließen" }, "✕"); x.addEventListener("click", shut);
-    const area = h("button", { type: "button", class: "au-area", id: "au-area", "aria-label": "Bereich Klima, ändern" }, tradeIcon("klima"), h("b", { text: "Klima" }), h("span", { text: "Bereich ändern" })); area.addEventListener("click", chooseTrade);
-    introBox.replaceChildren(h("header", {}, h("h2", { text: "Maß nehmen mit Kamera" }), x), ...(host.resume?.straight ? [] : [area]), ...(problem ? [h("p", { class: "au-warn", id: "au-problem", text: problem })] : []),
+    const area = h("button", { type: "button", class: "au-area", id: "au-area", "aria-label": "Bereich Klima, ändern" }, tradeIcon("klima"), h("b", { text: "Klima" }), h("span", { text: "Bereich ändern" })); area.addEventListener("click", () => chooseTrade());
+    shared_ = !!host.together?.on; tint();
+    const together = h("button", { type: "button", class: "au-area au-area-all", id: "au-together" }, icon("people", 26), h("b", { text: "Gemeinsam" }), h("span", { text: "Link zeigen" })); together.addEventListener("click", roomStep);
+    introBox.replaceChildren(h("header", {}, h("h2", { text: "Maß nehmen mit Kamera" }), x), ...(host.resume?.straight ? [] : [area]), ...(host.together?.on ? [together] : []), ...(problem ? [h("p", { class: "au-warn", id: "au-problem", text: problem })] : []),
       ...(more_ && from!.straight ? [h("p", { class: "au-p", text: "Du zeigst der Kamera zuerst eine Stelle, die schon im Plan ist. Von dort geht es weiter." })] : [h("p", { class: "au-q", text: "Wo fängst du an?" }), pick, hang]),
       h("div", { class: "au-height" }, guide("hoehe"), h("div", {}, eye.el, h("p", { class: "au-p", text: "Einmal vom Boden bis zum Handy messen. Danach merkt es sich das Handy. Beim Messen immer so halten." }))), mode,
       ...(more_ && from!.straight ? [row(more_)] : [row(go), ...(more_ ? [row(more_)] : []), ...(old ? [row(cont)] : [])]), cal, h("p", { class: "au-p", text: "Du bleibst stehen und bewegst nur das Handy. Das Kamerabild bleibt auf deinem Handy. Es wird nicht gespeichert und nicht verschickt." }));

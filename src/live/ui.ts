@@ -41,6 +41,9 @@ export interface LiveHost {
   adapter: Adapter;
   /** Raum betreten: eigenen Stand beiseitelegen (bleibt gespeichert) */
   enter(): void;
+  /** Link geöffnet: verschiedene Einstiege anbieten (erster = empfohlen); `entered` sagt, welcher gewählt wurde */
+  views?: { id: string; label: string; hint: string }[];
+  entered?(view: string): void;
   /** Raum verlassen: eigenen Stand wieder zeigen */
   leave(): void;
   /** Bearbeiten an/aus (Ansehen-Link, Spielregeln, Vorschau) */
@@ -62,7 +65,7 @@ export interface LiveHost {
 
 interface Vote { pid: string; by: string; byName: string; fname: string; text: string; voters: string[]; yes: Set<string>; no: Set<string>; stage: "mine" | "ask" | "preview" | "voted" | "watch"; added?: number }
 
-export function setupLive(host: LiveHost): { get session(): LiveSession | null; propose(fname: string, text: string): Promise<void>; people: HTMLElement; /** Raum mit den üblichen Spielregeln anlegen und betreten */ create(): Promise<void>; linkRow(label: string, hint: string, url: string, id: string): HTMLElement; linkUrl(l: RoomLink): string; name(): string; openDialog(): void; guestsChanged(): void } {
+export function setupLive(host: LiveHost): { get session(): LiveSession | null; propose(fname: string, text: string): Promise<void>; people: HTMLElement; /** Raum mit den üblichen Spielregeln anlegen und betreten */ create(): Promise<void>; leave(): void; rename(n: string): void; linkRow(label: string, hint: string, url: string, id: string): HTMLElement; linkUrl(l: RoomLink): string; name(): string; openDialog(): void; guestsChanged(): void } {
   let s: LiveSession | null = null;
   let voice: Voice | null = null;
   let unread = 0;
@@ -867,7 +870,10 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
       h("p", { class: "sm-dialog-sub", text: `Du wurdest eingeladen, gemeinsam an ${host.what} zu arbeiten (der Raum hat eine feste Zahl an Plätzen).` }),
       h("p", { class: "live-privacy", text: `Deine eigene Arbeit auf diesem Gerät bleibt unverändert gespeichert und ist nach „Verlassen“ wieder da. Der Raum liegt verschlüsselt auf ${LIVE.name}. Bei Missbrauch kann der Betreiber den Raum öffnen und sichtbar beitreten.` }),
       h("label", { class: "live-namerow" }, h("span", { text: "Dein Name im Raum" }), nameField()),
-      h("div", { class: "dialog-actions" }, no, go),
+      ...(host.views ? [h("div", { class: "live-views" }, ...host.views.map((v, i) => {
+        const b = h("button", { type: "button", class: `live-view${i ? "" : " primary"}`, "data-view": v.id, ...(v.id === "plan" ? { id: "live-join-go" } : {}) }, h("b", { text: v.label }), h("span", { text: v.hint }));
+        b.addEventListener("click", () => { join.close(); host.entered?.(v.id); void enterRoom(l); }); return b;
+      })), h("div", { class: "dialog-actions" }, no)] : [h("div", { class: "dialog-actions" }, no, go)]),
     );
     go.addEventListener("click", () => { join.close(); void enterRoom(l); });
     no.addEventListener("click", () => history.replaceState(null, "", `${location.pathname}${location.search}`));
@@ -888,7 +894,8 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
   window.addEventListener("hashchange", fromLink);
   window.addEventListener("pagehide", () => s?.persistNow());
 
-  return { get session() { return s; }, propose, people, create: () => createOwn({ ...DEFAULT_RULES }), linkRow, linkUrl, name: myName, openDialog,
+  return { get session() { return s; }, propose, people, create: () => createOwn({ ...DEFAULT_RULES }), linkRow, linkUrl, name: myName, openDialog, leave: () => leave(),
+    rename: (n: string) => { localStorage.setItem(NAME_KEY, n.trim().slice(0, 40)); void s?.client.rename(); },
     /** Gäste sind gekommen oder gegangen */
     guestsChanged: () => { if (s) { renderPeople(); updateBar(); if (!s.operator && dlg.open && !dlg.contains(document.activeElement?.closest("input") ?? null)) openDialog(); } } };
 }
