@@ -26,7 +26,6 @@ export const ICONS: Record<string, string> = {
   split: '<path d="M3 12h6.5M14.5 12H21"/><path d="M12 4v16" stroke-dasharray="2.5 2.5"/><circle cx="9.5" cy="12" r="1.3"/><circle cx="14.5" cy="12" r="1.3"/>',
   join: '<path d="M4 19 11 12"/><path d="M13 12h8"/><circle cx="12" cy="12" r="2.4"/>',
   offset: '<path d="M4 20V9a5 5 0 0 1 5-5h11"/><path d="M10 20v-7a3 3 0 0 1 3-3h7" stroke-dasharray="3 2"/>',
-  copy: '<rect x="4" y="4" width="11" height="11"/><path d="M9 18v2h11V9h-2"/>',
   mirror: '<path d="M12 3v18" stroke-dasharray="4 2 1 2"/><path d="M9 7v10H3z"/><path d="M15 7v10h6z" stroke-dasharray="2 2"/>',
   rowpattern: '<rect x="3" y="9.5" width="4.5" height="4.5"/><rect x="9.8" y="9.5" width="4.5" height="4.5"/><rect x="16.5" y="9.5" width="4.5" height="4.5"/><path d="M4 18h15M17 16l2 2-2 2"/>',
   ringpattern: '<circle cx="12" cy="12" r="7" stroke-dasharray="2 2.4"/><circle cx="12" cy="5" r="2"/><circle cx="19" cy="12" r="2"/><circle cx="12" cy="19" r="2"/><circle cx="5" cy="12" r="2"/>',
