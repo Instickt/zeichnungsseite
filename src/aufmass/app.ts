@@ -431,7 +431,7 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
     };
     paint();
     const x = h("button", { type: "button", class: "au-x", "aria-label": "Schließen" }, "✕"); x.addEventListener("click", shut);
-    introBox.replaceChildren(h("header", {}, h("h2", { text: "Aufmaß mit der Kamera" }), x), ...(problem ? [h("p", { class: "au-warn", id: "au-problem", text: problem })] : []),
+    introBox.replaceChildren(h("header", {}, h("h2", { text: "Maß nehmen mit Kamera" }), x), ...(problem ? [h("p", { class: "au-warn", id: "au-problem", text: problem })] : []),
       h("ol", { class: "au-steps" }, h("li", { text: "Außengerät anzielen und „Start“ antippen." }), h("li", { text: "Kamera an der Leitung entlangziehen. Die Länge läuft mit." }), h("li", { text: "An Wand und Ecke „Wandsprung“, durch die Wand „Durchbruch“." })),
       h("p", { class: "au-q", text: "Womit beginnt die Leitung?" }), pick, h("div", { class: "au-where" }, h("p", { class: "au-q", text: "Wo ist der Anfang?" }), where), mode, eyeBox,
       row(go), ...(old ? [row(cont)] : []), h("p", { class: "au-p", text: "Das Kamerabild bleibt auf deinem Handy. Es wird nicht gespeichert und nicht verschickt." }));

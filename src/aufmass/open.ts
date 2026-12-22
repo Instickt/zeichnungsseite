@@ -1,4 +1,4 @@
-/** Einstieg: wird erst beim Antippen von „Mit Kamera messen“ geladen. */
+/** Einstieg: wird erst beim Antippen von „Maß nehmen mit Kamera“ geladen. */
 import { openAufmass, type AufmassHost } from "./app";
 export { insertSurvey } from "./toPlan";
 

@@ -13,7 +13,7 @@ async function run(name, err) {
   const p = await ctx.newPage(); p.setDefaultTimeout(9000); p.on("pageerror", (e) => errors.push(e.message));
   await p.goto(new URL("planung.html", BASE).href); await p.waitForTimeout(700);
   const tag = `${name}${err.pitch ? " mit Messfehlern" : ""}`;
-  r.check(`${tag}: Knopf „Mit Kamera messen“ ist da`, await p.evaluate(() => getComputedStyle(document.querySelector("#pl-camera")).display !== "none"));
+  r.check(`${tag}: Knopf „Maß nehmen mit Kamera“ ist da`, await p.evaluate(() => getComputedStyle(document.querySelector("#pl-camera")).display !== "none"));
   await p.evaluate(() => { document.querySelectorAll("dialog[open]").forEach((d) => d.close()); document.querySelector("#pl-camera").click(); });
   await p.waitForSelector("#au-go:not([disabled])"); await p.evaluate(() => { document.querySelector("#au-eye").value = "150"; });
   await p.click("#au-go"); await p.waitForFunction(() => window.__aufmass.phase === "start");

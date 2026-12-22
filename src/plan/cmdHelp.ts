@@ -91,7 +91,7 @@ export const CMD_HELP_PLAN: Record<string, HelpStep> = {
     svg: helpDevices,
   },
   camera: {
-    id: "camera", title: "Mit Kamera messen",
+    id: "camera", title: "Maß nehmen mit Kamera",
     text: "Anschluss vom Außengerät anzielen und „Start“ antippen. Dann die Kamera an der Leitung entlangziehen, die Länge läuft mit. An Ecken „Wandsprung“, durch die Wand „Durchbruch“ und im nächsten Raum weiter. Am Ende „Gerät“ setzen und „Fertig“.",
     why: "Aus dem Aufmaß entstehen Plan, 3D-Ansicht und Stückliste, Angebot und Rechnung rechnen damit weiter.",
     important: "Kameramaße sind ungefähr, wichtige Längen bitte nachmessen und eintippen. Android-Handys mit Google-AR erkennen den Raum, auf anderen Geräten geht nur das einfache, gröbere Messen. Das Kamerabild bleibt auf deinem Gerät. Zahlen im Bild sind Beispiele.",

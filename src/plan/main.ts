@@ -2438,7 +2438,7 @@ $("pl-camera").addEventListener("click", () => {
     toast: (t, e) => toast(t, e ? "error" : "info"),
     finish: (s, then) => {
       if (viewOnly()) { toast("Hier kannst du nur ansehen.", "error"); return; }
-      editor.commit("Aufmaß mit der Kamera", (p) => { m.insertSurvey(p, s); });
+      editor.commit("Maß nehmen mit Kamera", (p) => { m.insertSurvey(p, s); });
       setTool("select"); fitAll();
       if (then === "3d") void view3d.open(); else if (then === "bom") bomDialog.open(); else if (then === "sales") salesDialog.open();
       else toast("Aufmaß als neues Blatt eingefügt. „Rückgängig“ nimmt es wieder heraus.");
