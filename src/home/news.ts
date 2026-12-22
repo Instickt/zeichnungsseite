@@ -15,6 +15,16 @@ export interface NewsItem {
 
 export const NEWS: NewsItem[] = [
   {
+    date: "2026-12-22",
+    area: "Alle Bereiche",
+    title: "Eine Betreiber-Übersicht für alles",
+    text: "Die Betreiber-Übersicht zeigt jetzt neben den Besprechungen auch alle gemeinsamen Räume aus Mindmap und Leitungsplan. Du trittst von dort aus sichtbar bei, beendest Räume und hebst Sperren aus allen Bereichen in einer gemeinsamen Sperrliste auf. Im Raum bringt dich der Knopf „Übersicht“ zurück.",
+    image: "./news/betreiber-alle-bereiche.webp",
+    imageAlt: "Betreiber-Übersicht mit offenen Räumen, nach Besprechung, Mindmap und Leitungsplan gruppiert, rechts ein Mindmap-Raum mit Knopf „Sichtbar beitreten“",
+    href: "./besprechung.html#betreiber",
+    linkText: "Übersicht öffnen",
+  },
+  {
     date: "2026-12-21",
     area: "Alle Bereiche",
     title: "Befehl suchen: alles auf einen Blick",

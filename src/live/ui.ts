@@ -712,7 +712,8 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
   // Code in „Befehl suchen“ öffnet die Aufsicht; ein Betreiber-Link in der Adresse ebenfalls
   const cmd = document.getElementById("cmd-search") as HTMLInputElement | null;
   cmd?.addEventListener("input", () => {
-    if (cmd.value.trim() === OPERATOR_CODE) { cmd.value = ""; cmd.blur(); void openOperator(); }
+    // eingerichtet: die gemeinsame Betreiber-Übersicht (Befehlssuche) übernimmt; nur die Ersteinrichtung bleibt hier
+    if (cmd.value.trim() === OPERATOR_CODE && !loadCreds()) { cmd.value = ""; cmd.blur(); void openOperator(); }
   });
   function operatorFromHash(): void {
     // Raum eines anderen Bereichs aus der Betreiber-Liste: hier sichtbar beitreten
