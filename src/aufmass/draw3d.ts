@@ -39,12 +39,29 @@ export class SurveyScene {
     const r = (f.yaw * Math.PI) / 180;
     this.root.matrix.makeRotationY(r).setPosition(toThree(f.t)).invert(); this.root.matrixWorldNeedsUpdate = true;
   }
-  private clear(g: THREE.Group): void { g.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } }); g.clear(); }
-  private mat(color: string, opacity = 1): THREE.MeshStandardMaterial { return new THREE.MeshStandardMaterial({ color, roughness: 0.45, emissive: color, emissiveIntensity: 0.25, transparent: opacity < 1, opacity }); }
+  /** Farben und Grundkörper werden wiederverwendet: Beim Ziehen entsteht in jedem Bild sonst alles neu, das ruckelt */
+  private mats = new Map<string, THREE.MeshLambertMaterial>();
+  private rod = new THREE.CylinderGeometry(1, 1, 1, 10);
+  private cube = new THREE.BoxGeometry(1, 1, 1);
+  private spare: THREE.Mesh[] = [];
+  private used = 0;
+  private clear(g: THREE.Group): void { g.traverse((o) => { if (o instanceof THREE.Mesh && o.geometry !== this.rod && o.geometry !== this.cube) o.geometry.dispose(); }); g.clear(); }
+  private mat(color: string, opacity = 1): THREE.MeshLambertMaterial {
+    const k = `${color} ${opacity}`; let m = this.mats.get(k);
+    if (!m) this.mats.set(k, m = new THREE.MeshLambertMaterial({ color, emissive: color, emissiveIntensity: 0.3, transparent: opacity < 1, opacity }));
+    return m;
+  }
+  /** Teil der laufenden Linie: vorhandene Körper weiterbenutzen */
+  private part(g: THREE.Group, geo: THREE.BufferGeometry, mat: THREE.Material): THREE.Mesh {
+    if (g !== this.moving) { const m = new THREE.Mesh(geo, mat); g.add(m); return m; }
+    let m = this.spare[this.used++]; if (!m) { m = new THREE.Mesh(geo, mat); this.spare.push(m); g.add(m); }
+    m.geometry = geo; m.material = mat; m.visible = true; m.scale.set(1, 1, 1); return m;
+  }
   private tube(g: THREE.Group, a: V3, b: V3, r: number, color: string, opacity = 1): void {
     const l = dist(a, b); if (l < 1) return;
-    const m = new THREE.Mesh(new THREE.CapsuleGeometry(r / 1000, l / 1000, 4, 12), this.mat(color, opacity));
-    m.position.copy(toThree(mul(add(a, b), 0.5))); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), toThree(unit(sub(b, a)), 1)); g.add(m);
+    const live = g === this.moving, m = this.part(g, live ? this.rod : new THREE.CapsuleGeometry(r / 1000, l / 1000, 4, 12), this.mat(color, opacity));
+    if (live) m.scale.set(r / 1000, l / 1000, r / 1000);
+    m.position.copy(toThree(mul(add(a, b), 0.5))); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), toThree(unit(sub(b, a)), 1));
   }
   private box(g: THREE.Group, p: V3, surf: Surface, w: number, d: number, h: number, color: string, opacity = 1): void {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w / 1000, h / 1000, d / 1000), this.mat(color, opacity));
@@ -58,10 +75,10 @@ export class SurveyScene {
     if (along?.duct) {
       // Kabelkanal liegt dahinter, durchscheinend
       const L = dist(a, b) / 1000; if (L < 0.001) return;
-      const m = new THREE.Mesh(new THREE.BoxGeometry(0.13, L, 0.05), this.mat(bright(MEDIUM.kabel.color), 0.32));
-      const X = toThree(side, 1), Y = toThree(dir, 1), Z = toThree(surf.n, 1);
+      const m = this.part(g, this.cube, this.mat(bright(MEDIUM.kabel.color), 0.32)); m.scale.set(0.13, L, 0.05);
+      const X = toThree(side, 1), Y = toThree(dir, 1);
       m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, new THREE.Vector3().crossVectors(X, Y)));
-      m.position.copy(toThree(add(add(mul(add(a, b), 0.5), side, 17), surf.n, 25))); void Z; g.add(m);
+      m.position.copy(toThree(add(add(mul(add(a, b), 0.5), side, 17), surf.n, 25)));
     }
   }
   /** here = Raum, in dem gerade gemessen wird; alles andere liegt hinter der Wand und wird blass */
@@ -91,11 +108,11 @@ export class SurveyScene {
     }
   }
   drawLive(l: Live | null, along: Along | null): void {
-    this.clear(this.moving);
-    if (!l) return;
+    this.used = 0;
     // erlaubte Richtung als dünne gelbe Linie
-    if (l.heading.lock) for (let k = 0; k < 24; k++) this.tube(this.moving, add(l.from, l.heading.lock, 60 + k * 200), add(l.from, l.heading.lock, 140 + k * 200), 4, "#ffd166", 0.75);
-    if (l.to) { this.bundle(this.moving, l.from, l.to, l.heading.surf, along, 0.7); this.tube(this.moving, l.from, l.to, 5, "#ffd166"); }
+    if (l?.heading.lock) this.tube(this.moving, l.from, add(l.from, l.heading.lock, 5000), 3, "#ffd166", 0.55);
+    if (l?.to) { this.bundle(this.moving, l.from, l.to, l.heading.surf, along, 0.7); this.tube(this.moving, l.from, l.to, 5, "#ffd166"); }
+    for (let i = this.used; i < this.spare.length; i++) this.spare[i].visible = false;
   }
   /** Beschriftungen an ihre Stelle im Bild rücken */
   place(cam: THREE.Camera, w: number, h: number): void {
@@ -107,8 +124,9 @@ export class SurveyScene {
       const x = ((p.x + 1) / 2) * w; let y = ((1 - p.y) / 2) * h;
       const show = front && x > -20 && x < w + 20 && y > 60 && y < h - 130;
       if (show) { while (used.some((u) => Math.abs(u.x - x) < 74 && Math.abs(u.y - y) < 20)) y += 21; used.push({ x, y }); }
-      t.el.hidden = !show; t.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
+      if (t.el.hidden === show) t.el.hidden = !show;
+      if (show) t.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
     }
   }
-  dispose(): void { this.clear(this.fixed); this.clear(this.moving); }
+  dispose(): void { this.clear(this.fixed); this.clear(this.moving); this.rod.dispose(); this.cube.dispose(); this.mats.forEach((m) => m.dispose()); this.mats.clear(); this.spare = []; }
 }
