@@ -90,11 +90,21 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
   bar.append(dot, h("span", { class: "live-word", text: "Live" }), count, faces, roleChip, partBtn, chatBtn, voiceBtn, muteBtn, overBtn, closeBtn, roomBtn, leaveBtn);
   document.body.append(bar);
   // Hinweis am Raum (für normale Teilnehmer): der Betreiber ist als „Betreiber“ sichtbar, wenn er beitritt
-  const notice = h("div", { id: "live-notice", class: "live-notice" }, h("span", { text: "ⓘ Der Betreiber kann bei Missbrauch eingreifen (Inhalte ändern oder entfernen, Teilnehmer ausschließen, den Raum beenden). Er tritt sichtbar als „Betreiber“ bei." }));
-  const noticeX = h("button", { type: "button", class: "live-notice-x", "aria-label": "Hinweis schließen", title: "Hinweis schließen" }, "×");
-  noticeX.addEventListener("click", () => { notice.hidden = true; });
-  notice.append(noticeX);
+  // Kleiner Hinweis nach dem Anlegen eines Raums. Wer beitritt, liest es im Beitreten-Fenster.
+  const notice = h("button", { type: "button", id: "live-notice", class: "live-notice", title: "Bei Missbrauch kann der Betreiber den Raum öffnen und sichtbar beitreten. Antippen zum Schließen." }, "ⓘ Bei Missbrauch kann der Betreiber sichtbar beitreten.");
+  let noticeTimer = 0;
+  const hideNotice = () => { clearTimeout(noticeTimer); notice.hidden = true; };
+  notice.addEventListener("click", hideNotice);
   notice.hidden = true;
+  /** erst zeigen, wenn kein Fenster mehr davor ist, und nach 6 Sekunden wieder weg */
+  function showNotice(): void {
+    clearTimeout(noticeTimer);
+    noticeTimer = window.setTimeout(() => {
+      if (!s) return;
+      if (document.querySelector("dialog[open]")) { showNotice(); return; }
+      notice.hidden = false; noticeTimer = window.setTimeout(hideNotice, 6000);
+    }, 400);
+  }
   document.body.append(notice);
   // Hinweis immer neben der Leiste halten, auch wenn sie am Handy zwei Zeilen hoch ist
   new ResizeObserver(() => document.documentElement.style.setProperty("--live-bar-h", `${bar.offsetHeight}px`)).observe(bar);
@@ -508,6 +518,7 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
     const link: RoomLink = { room: r.room, key: r.key, token: r.owner };
     const links = { edit: linkUrl({ ...link, token: r.edit }), view: linkUrl({ ...link, token: r.view }) };
     await enterRoom(link, { owner: r.owner, links, title: host.adapter.title() });
+    showNotice();
   }
   function openDialog(): void {
     dlg.replaceChildren();
@@ -604,7 +615,6 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
     unread = 0; chatList.replaceChildren();
     if (!operator) history.replaceState(null, "", `${location.pathname}${location.search}${linkHash(link)}`);
     bar.hidden = false; document.body.classList.add("live-on"); document.body.classList.toggle("live-operator", operator); setPrivacy(true);
-    notice.hidden = operator;
     const top = document.querySelector(".m-top"), tree = top?.querySelector(".m-tree-btn");
     if (top && !mBtn.isConnected) top.insertBefore(mBtn, tree ?? null);
     mBtn.hidden = !top; renderPeople();
@@ -661,7 +671,7 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
     vote = null; vbar.hidden = true;
     s?.leave(); s = null;
     openBar(false);
-    bar.hidden = true; chat.hidden = true; prev.hidden = true; notice.hidden = true;
+    bar.hidden = true; chat.hidden = true; prev.hidden = true; hideNotice();
     document.body.classList.remove("live-on", "share-previewing", "live-operator"); setPrivacy(false);
     if (peopleDlg.open) peopleDlg.close(); renderPeople(); void checkRooms();
     if (linkFromHash(location.hash)) history.replaceState(null, "", `${location.pathname}${location.search}`);

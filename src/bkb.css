@@ -975,11 +975,10 @@ html.m .live-room-menu button { min-height: 48px; }
 body.bkb .bkb-titlebar button.live-rooms-btn { width: auto; min-width: 0; min-height: 0; height: 26px; border-radius: 999px; padding: 0 0.65rem; flex: 0 0 auto; font-size: 0.82rem; line-height: 1; }
 body.bkb .bkb-titlebar .live-rooms-btn .live-rooms-n:not(:empty) { min-width: 16px; height: 16px; font-size: 0.66rem; }
 /* Betreiber-Aufsicht */
-.live-notice { display: flex; align-items: center; gap: 0.5rem; position: fixed; bottom: calc(20px + var(--live-bar-h, 44px)); left: 50%; transform: translateX(-50%); z-index: 1140; max-width: calc(100vw - 24px); padding: 0.3rem 0.7rem; border-radius: 8px; background: rgba(31,36,44,0.95); border: 1px solid #3c4652; color: #aeb8c2; font-size: 0.78rem; box-shadow: 0 6px 18px rgba(0,0,0,0.4); }
-.live-notice[hidden] { display: none; }
-.live-notice-x { flex: none; min-width: 30px; min-height: 30px; padding: 0; background: none; border: 0; color: inherit; font-size: 1.2rem; cursor: pointer; }
-html.m .live-notice { bottom: auto; top: calc(var(--m-top-h, 52px) + 8px); width: calc(100vw - 16px); box-sizing: border-box; }
-html.m .live-notice-x { min-width: 44px; min-height: 44px; }
+/* kleiner Hinweis unten rechts nach dem Anlegen eines Raums, verschwindet von selbst */
+body button.live-notice { position: fixed; right: 8px; bottom: calc(14px + var(--live-bar-h, 44px)); z-index: 1140; width: auto; min-width: 0; min-height: 0; max-width: calc(100vw - 16px); margin: 0; padding: 2px 8px; border-radius: 6px; border: 1px solid #3c4652; background: rgba(31,36,44,0.92); color: #aeb8c2; font-size: 0.68rem; font-weight: 400; line-height: 1.4; box-shadow: none; cursor: pointer; }
+body button.live-notice[hidden] { display: none; }
+html.m body button.live-notice { bottom: calc(var(--m-dock-h, 120px) + 6px); }
 /* Betreiber-Modus: rötliche Fläche statt grün, damit man sofort sieht, dass man als Aufsicht im Raum ist */
 body.live-operator .live-bar { border-color: #d6705f; background: #2e1d1d; }
 body.live-operator .live-word { color: #f0b5ae; }
