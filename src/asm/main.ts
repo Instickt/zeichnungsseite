@@ -557,7 +557,9 @@ function dofLong(p: AsmPart): string {
   const t = dofText(p);
   if (t.cls === "fixed") return isLocked(doc, p) ? "Gesperrt: bleibt stehen und ist vor Änderungen geschützt, bis du es entsperrst." : "Hängt starr an einem festen Teil derselben Unterbaugruppe.";
   if (t.cls === "free") return "Noch ohne Abhängigkeit: lässt sich frei verschieben und drehen (6 Freiheitsgrade).";
-  const d = dof.get(p.id)!;
+  const d = dof.get(p.id);
+  // Baum kann schon gezeichnet werden, während die Baugruppe noch lädt (z. B. wenn sich ein Raum meldet)
+  if (!d) return "Wird noch berechnet.";
   if (d.dof === 0) return "Voll bestimmt: Die Abhängigkeiten legen die Lage eindeutig fest.";
   if (p.std && d.dof === 1 && d.turn === 1) return "Bestimmt bis auf das Drehen um die eigene Achse – bei Schrauben, Scheiben und Muttern normal.";
   const parts: string[] = [];
@@ -1120,9 +1122,13 @@ function resetView(): void { Pop.closeAny(); auto.close(); picks = []; selPart =
 async function loadDoc(d: AsmDoc, label = "Baugruppe wird geladen …"): Promise<void> {
   await busy(label, async () => {
     // bisherige Dateien bleiben für „Rückgängig“ im Speicher
-    doc = { ...d, files: { ...doc.files, ...d.files } }; resetView();
+    const mine = doc = { ...d, files: { ...doc.files, ...d.files } }; resetView();
     for (const id of [...viewer.parts.keys()]) viewer.removePart(id);
-    for (const p of doc.parts) { try { await ensureGeom(p); } catch (e) { toast(`„${p.name}“ konnte nicht geladen werden: ${(e as Error).message}`, true); } }
+    for (const p of mine.parts) {
+      try { await ensureGeom(p); } catch (e) { if (doc === mine) toast(`„${p.name}“ konnte nicht geladen werden: ${(e as Error).message}`, true); }
+      // inzwischen einem Raum beigetreten: dessen Baugruppe nicht anfassen, die eigene ist dort schon beiseitegelegt
+      if (doc !== mine) return;
+    }
     doc.parts = doc.parts.filter((p) => geoms.has(p.geom));
     afterChange();
     viewer.fit();
