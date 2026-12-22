@@ -43,7 +43,7 @@ R.check("Nach dem Eintragen: Hinweis verschwindet", (await page.locator("#el-siz
 { const dw = await devW(), s2 = await page.evaluate(() => window.__plan.canvas.viewport.scale); const d = (await els()).find((x) => x.type === "device"); R.check("Gerät jetzt mit echten 800 mm", d.width === 800 && Math.abs(dw - Math.max(800 * s2, 8)) < 2, `${dw} vs ${800 * s2} ${d.width}`); }
 
 // Kanal
-await page.click('[data-ptool="duct"]');
+await page.evaluate(() => window.__plan.setTool("duct"));
 await click(0.2, 0.7); await click(0.6, 0.7); await page.click("#pl-poly-done");
 e = (await els()).find((x) => x.type === "duct");
 await page.evaluate((id) => window.__plan.editor.select(id), e.id);
@@ -53,7 +53,7 @@ const sc = await page.evaluate(() => window.__plan.canvas.viewport.scale);
 R.check("Kanal: Platzhalter 300 mm maßstäblich", Math.abs(ductPx - Math.max(300 * sc, 3)) < 0.5, `${ductPx} vs ${300 * sc}`);
 
 // Formteil
-await page.click('[data-ptool="fitting"]');
+await page.evaluate(() => window.__plan.setTool("fitting"));
 await click(0.7, 0.3);
 e = (await els()).find((x) => x.type === "fitting");
 R.check("Formteil: Hinweis „Maße des Formteils anpassen“", (await page.textContent("#el-size-hint")).includes("Formteils"));

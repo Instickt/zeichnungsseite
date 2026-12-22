@@ -1,7 +1,7 @@
 /**
  * Die vier Bereiche der Leitungsplanung (Klima, Heizung, Elektro, Lüftung) und was wohin gehört.
- * Alle Bereiche arbeiten im selben Plan. Solange ein Bereich gesperrt ist, bleiben seine schon vorhandenen
- * Werkzeuge bei Klima, damit niemandem etwas fehlt. Beim Freischalten (`ready` in trades.ts) ziehen sie von selbst um.
+ * Alle Bereiche arbeiten im selben Plan. Heizungsleitungen liegen bei Klima, solange Heizung gesperrt ist. Kanäle, Formteile
+ * und Lüftungsgeräte gibt es bei Klima nicht zum Zeichnen; schon gezeichnete bleiben sichtbar und änderbar (`belongs`).
  */
 import { TRADES, type TradeId } from "../aufmass/trades";
 import type { DeviceKind, Medium, PipeKind, PlanElement } from "./model";
@@ -16,13 +16,16 @@ export const PIPE_AREAS: Record<PipeKind, TradeId[]> = {
 };
 export const MEDIUM_AREAS = (m: Medium): TradeId[] => (m === "kabel" ? ["elektro", "klima"] : ["lueftung"]);
 export const DEVICE_AREAS: Record<DeviceKind, TradeId[]> = {
-  aussengeraet: ["klima"], wandgeraet: ["klima"], kassette: ["klima"], truhengeraet: ["klima"], kondensatpumpe: ["klima"], lueftungsgeraet: ["lueftung"], sonstiges: ALL_AREAS,
+  aussengeraet: ["klima"], wandgeraet: ["klima"], kassette: ["klima"], truhengeraet: ["klima"], "aussengeraet-gross": ["klima"], "einweg-kassette": ["klima"], deckengeraet: ["klima"], kanalgeraet: ["klima"], standgeraet: ["klima"], verteiler: ["klima"], kondensatpumpe: ["klima"], lueftungsgeraet: ["lueftung"], sonstiges: ALL_AREAS,
 };
 /** Werkzeuge, die nicht in jedem Bereich gebraucht werden; alle anderen sind immer da */
 export const TOOL_AREAS: Partial<Record<string, TradeId[]>> = { pipe: ["klima", "heizung", "elektro"], duct: ["lueftung"], fitting: ["lueftung"], cable: ["elektro", "klima"] };
 
 /** Gehört das in den Bereich? Sachen eines gesperrten Bereichs liegen solange bei Klima. */
 export const belongs = (to: TradeId[], area: TradeId, ready = isReady): boolean => to.includes(area) || (area === "klima" && !to.some(ready));
+
+/** Wird es in diesem Bereich zum Zeichnen angeboten? Lüftung hat bei Klima nichts zu suchen, auch wenn sie noch gesperrt ist. */
+export const offers = (to: TradeId[], area: TradeId, ready = isReady): boolean => to.includes(area) || (belongs(to, area, ready) && !(to.length === 1 && to[0] === "lueftung"));
 
 export function elementAreas(e: PlanElement): TradeId[] {
   switch (e.type) {
@@ -45,4 +48,4 @@ export function setArea(id: TradeId): boolean {
   current = id; localStorage.setItem(KEY, id); return true;
 }
 /** Auswahlliste auf den Bereich begrenzen; was schon gewählt ist, bleibt immer dabei */
-export const inArea = <K extends string>(all: Record<K, unknown>, to: Record<K, TradeId[]>, keep?: K): K[] => (Object.keys(all) as K[]).filter((k) => k === keep || belongs(to[k], area()));
+export const inArea = <K extends string>(all: Record<K, unknown>, to: Record<K, TradeId[]>, keep?: K): K[] => (Object.keys(all) as K[]).filter((k) => k === keep || offers(to[k], area()));

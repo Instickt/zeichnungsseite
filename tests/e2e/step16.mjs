@@ -1,8 +1,9 @@
 // Browser-Prüfung Schritt 16: Hinweise mit Pfeil, Ebenen
-import { launch, reporter, URL } from "./helpers.mjs";
+import { launch, reporter, URL, singlePipes } from "./helpers.mjs";
 import { mkdirSync } from "node:fs";
 mkdirSync("test-results/plan", { recursive: true });
 const browser = await launch();
+singlePipes(browser);
 const R = reporter();
 const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
 const errors = [];
@@ -24,7 +25,7 @@ await page.uncheck("#pl-snap");
 const canvasText = () => page.textContent("#pl-canvas-host");
 
 // Grundbestand: Rohrleitung und Gerät
-await page.click('[data-ptool="pipe"]');
+await page.click('[data-ptool="pipe"]'); await page.click("#kt-close");
 await click(0.1, 0.7); await click(0.5, 0.7); await page.click("#pl-poly-done");
 await page.click('[data-ptool="device"]');
 await page.selectOption("#tpl-device-kind", "aussengeraet");

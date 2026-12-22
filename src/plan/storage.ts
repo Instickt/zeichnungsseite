@@ -118,6 +118,7 @@ function levelExtras<T extends PlanElement>(el: T, e: Record<string, unknown>): 
   if (el.type === "pipe" || el.type === "duct") {
     if (isObj(e.join) && typeof e.join.id === "string") el.join = { id: e.join.id, atStart: e.join.atStart === true };
     if (typeof e.bundle === "string") el.bundle = e.bundle.slice(0, 80);
+    if (el.type === "pipe" && e.twin === true && el.bundle) el.twin = true;
     if (e.slope === true && el.points.length === 2 && el.heights.start !== null && el.heights.end !== null) el.slope = true;
     if (isNum(e.lane)) el.lane = Math.max(-6, Math.min(6, Math.round(e.lane)));
   }

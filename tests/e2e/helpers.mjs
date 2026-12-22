@@ -65,3 +65,8 @@ export function skipStartChoice(browser) {
   const hook = (c) => c.addInitScript(() => { const show = HTMLDialogElement.prototype.showModal; HTMLDialogElement.prototype.showModal = function () { if (this.id !== "pl-start-choice") show.call(this); }; });
   for (const k of ["newContext", "newPage"]) { const make = browser[k].bind(browser); browser[k] = async (...a) => { const c = await make(...a); await hook(c); return c; }; }
 }
+/** Klimaleitung als Einzelleitung vorgeben: für Prüfungen, die genau ein Rohr je Zug erwarten */
+export function singlePipes(browser) {
+  const hook = (c) => c.addInitScript(() => { if (!localStorage.getItem("bkbcadx.klima.groessen")) localStorage.setItem("bkbcadx.klima.groessen", '{"twin":false}'); });
+  for (const k of ["newContext", "newPage"]) { const make = browser[k].bind(browser); browser[k] = async (...a) => { const c = await make(...a); await hook(c); return c; }; }
+}

@@ -9,6 +9,9 @@ import { setupShare } from "../share";
 import { resetHelp } from "../guide";
 import "../style.css";
 import "./plan.css";
+import "../klima/tools.css";
+import { setupToolBox } from "../klima/toolBox";
+import { sized, sizes } from "../klima/presets";
 import "../bkb.css";
 import { applyIcons, icon } from "../icons";
 import { propertiesHeader, setupCommandSearch, setupRibbon } from "../ribbon";
@@ -27,7 +30,7 @@ import { setupStartChoice } from "./startChoice";
 import { autosavePlan, loadAutosavePlan, parsePlan, planFilename, serializePlan } from "./storage";
 import { formatPlanLength, formatPlanNumber, parsePlanLength } from "./units";
 import { planIssues } from "./issues";
-import { AIR_MEDIA, DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, legendEntries, type LegendEntry, makeDevice, makeNote, nextDeviceLabel, distToPolyline, distToSeg, ductPlanWidth, ductPlaceholder, handlesOf, mapElement, makeDuct, makeFitting, makePipe, polylineLength, scaleElement, setHandle, translateElement } from "./elements";
+import { AIR_MEDIA, DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, legendEntries, type LegendEntry, makeDevice, makeNote, nextDeviceLabel, distToPolyline, distToSeg, ductPlanWidth, ductPlaceholder, handlesOf, mapElement, makeDuct, makeFitting, makePipe, polylineLength, scaleElement, setHandle, translateElement, twinOf } from "./elements";
 import { elementSection } from "./props";
 import { setupBomDialog } from "./bomView";
 import { computeBom } from "./bom";
@@ -38,7 +41,7 @@ import { setupExportDialog } from "./exportView";
 import { setupAssemblyDialog } from "./assemblyView";
 import { NEEDS_SCALE, buildScaleGuide } from "./scaleGuide";
 import { ASSISTANT_DISCLAIMER, assistantFindings, nextStep, type Finding, type FindingLevel } from "./assistant";
-import { DEVICE_AREAS, PIPE_AREAS, TOOL_AREAS, area, belongs, elementAreas, inArea } from "./areas";
+import { DEVICE_AREAS, PIPE_AREAS, TOOL_AREAS, area, belongs, elementAreas, inArea, offers } from "./areas";
 import { mountAreas } from "./areaUi";
 import { deviceGlyph, deviceScreenSize, drawElement, drawHandles, fittingScale, type DrawCtx } from "./draw";
 import { activeLevel, freePorts, portMarker, groundLevel, hasLevels, levelBackground, levelById, levelsOf, looseEnds, onLevel, sameLineKind, type FreePort, type Line, type LooseEnd } from "./levels";
@@ -46,7 +49,7 @@ import { drawFittingPorts, drawLevelMarks } from "./levelDraw";
 import { connectMessage, connectReport } from "./connect";
 import { CMD_HELP_PLAN } from "./cmdHelp";
 import { setupLevelsUi } from "./levelsUi";
-import { setupMouseMenu } from "./mouseMenu";
+import { addCompanions, markTwins, setupMouseMenu } from "./mouseMenu";
 import { setupBuildingUi } from "./buildingUi";
 import { setupDetectUi } from "./detectUi";
 import { LIVE, liveOn } from "../live/config";
@@ -491,7 +494,7 @@ class PolylineTool implements PlanTool {
         const id = ext.id;
         const before = JSON.stringify(ext.points);
         const bundle = ext.bundle;
-        editor.commit(bundle ? "Leitungspaket erweitern" : ext.type === "pipe" ? "Rohrleitung erweitern" : "Kanal erweitern", (pr) => {
+        editor.commit(bundle ? "Leitungspaket erweitern" : ext.type === "pipe" ? "Leitung erweitern" : "Kanal erweitern", (pr) => {
           const els = active(pr).elements;
           const el = els.find((x) => x.id === id);
           if (!el || (el.type !== "pipe" && el.type !== "duct")) return;
@@ -766,7 +769,7 @@ function adoptFromJoined(e: Line): void {
   if (!src || (src.type !== "pipe" && src.type !== "duct") || !sameLineKind(src, e)) return;
   e.color = src.color; e.label = src.label; e.material = src.material; e.insulation = src.insulation; e.flow = src.flow;
   e.bundle = src.bundle; e.lane = src.lane;
-  if (e.type === "pipe" && src.type === "pipe") { e.kind = src.kind; e.diameter = src.diameter; e.dimension = src.dimension; }
+  if (e.type === "pipe" && src.type === "pipe") { if (src.twin) e.twin = true; e.kind = src.kind; e.diameter = src.diameter; e.dimension = src.dimension; }
   if (e.type === "duct" && src.type === "duct") { e.medium = src.medium; e.shape = src.shape; e.width = src.width; e.height = src.height; e.diameter = src.diameter; e.basis = src.basis; }
 }
 /** Begleitleitungen (gleiches Bündel) der fortgesetzten Leitung auf der neuen Bahn weiterführen. */
@@ -796,7 +799,7 @@ function afterLineCreated(e: Line, joined: boolean): void {
     return;
   }
   // bei jeder Leitung fragen, was mitläuft (gleich aufgeklappt, damit man es nicht übersieht)
-  if (e.type === "pipe" && !e.bundle) mouseMenu.companions(e.id, true);
+  if (e.type === "pipe" && (!e.bundle || e.twin)) mouseMenu.companions(e.id, true);
   // Kabelkanal: fragen, welche Leitungen darin liegen
   else if (e.type === "duct" && e.medium === "kabel" && !e.bundle) mouseMenu.companions(e.id, true);
 }
@@ -811,18 +814,18 @@ const tools: Record<ToolId, PlanTool> = {
     const m: MeasureLine = { id: newId("m"), type: "measure", a, b };
     addElement("Strecke messen", m);
   }),
-  pipe: new PolylineTool("Rohrleitung: Punkte nacheinander antippen. Beginnt sie auf einem Gerät, ist sie dort angeschlossen. Zum Abschließen den letzten Punkt erneut antippen oder „Fertig“. Typ in der Seitenleiste wählen.", (pts, deviceId, endDeviceId) => {
-    const e = makePipe(pts, template.pipeKind);
+  pipe: new PolylineTool("Leitung: Punkte nacheinander antippen. Beginnt sie auf einem Gerät, ist sie dort angeschlossen. Zum Abschließen den letzten Punkt erneut antippen oder „Fertig“.", (pts, deviceId, endDeviceId) => {
+    const e = sized(makePipe(pts, template.pipeKind));
     e.deviceId = deviceId;
     e.endDeviceId = endDeviceId;
-    addElement("Rohrleitung zeichnen", e);
+    addElement("Leitung zeichnen", e);
   }, true),
   duct: new PolylineTool("Luftkanal: Punkte nacheinander antippen (Kanalachse). Zum Abschließen den letzten Punkt erneut antippen oder „Fertig“. Luftart in der Seitenleiste wählen.", (pts) => {
     const e = makeDuct(pts, template.medium, template.ductShape);
     addElement("Luftkanal zeichnen", e);
   }, false, "duct"),
   cable: new PolylineTool("Kabelkanal: Punkte nacheinander antippen (Verlauf). Zum Abschließen den letzten Punkt erneut antippen oder „Fertig“. Breite und Höhe danach in der Seitenleiste.", (pts) => {
-    const e = makeDuct(pts, "kabel", "rect");
+    const e = sized(makeDuct(pts, "kabel", "rect"));
     e.basis = "outer";
     addElement("Kabelkanal zeichnen", e);
   }, false, "cable"),
@@ -931,7 +934,7 @@ function update3dButton(): void {
   btn.title = on ? "3D-Ansicht: den ganzen Plan in 3D ansehen (drehen, von unten, zoomen) – nur ansehen" : "3D-Ansicht: erst ab zwei Ebenen verfügbar";
 }
 mouseMenu = setupMouseMenu({
-  host: $("pl-canvas-host"), editor, viewport: () => canvas.viewport, toast,
+  host: $("pl-canvas-host"), editor, viewport: () => canvas.viewport, toast, twin: () => sizes().twin,
   ductDrawing: () => { const t = tools[currentTool]; return currentTool === "duct" && t instanceof PolylineTool && t.cursor ? { cursor: t.cursor, pts: t.pts } : null; },
   addFitting: (kind, angle, side) => {
     const t = tools.duct as PolylineTool;
@@ -965,6 +968,7 @@ function setTool(t: ToolId): void {
   const cur = tools[currentTool];
   if (cur instanceof PolylineTool && t !== currentTool) cur.finish();
   if (t !== "device") closeDevList();
+  if (t !== "pipe" && t !== "cable") toolBox.close();
   if (currentTool === "building" && t !== "building") building.deactivate();
   if (currentTool === "detect" && t !== "detect") detect.leave();
   if (t !== "select" && t !== "detect") detect.hideOffer();
@@ -972,7 +976,8 @@ function setTool(t: ToolId): void {
   canvas.tool = tools[t];
   if (t === "building") { building.activate(); planCmdHelp = "building"; }
   else if (t === "detect") planCmdHelp = "detect";
-  else if (planCmdHelp === "building" || planCmdHelp === "detect") planCmdHelp = null;
+  else if (t === "pipe" || t === "cable") planCmdHelp = t;
+  else if (["building", "detect", "pipe", "cable"].includes(planCmdHelp ?? "")) planCmdHelp = null;
   for (const b of document.querySelectorAll<HTMLButtonElement>("[data-ptool]")) b.setAttribute("aria-pressed", String(b.dataset.ptool === t));
   $("pl-hint").textContent = tools[t].hint;
   if (cur instanceof LineDrawTool) cur.reset();
@@ -1069,7 +1074,7 @@ function updateHintActions(): void {
 $("pl-poly-done").addEventListener("click", () => { const t = tools[currentTool]; if (t instanceof PolylineTool) t.finish(); });
 $("pl-poly-back").addEventListener("click", () => { const t = tools[currentTool]; if (t instanceof PolylineTool) t.removeLast(); });
 // Werkzeug im Menüband gewählt: offene Frage an der Maus (Was läuft mit?/Konsole) schließen, sie steht nicht im Weg
-for (const b of document.querySelectorAll<HTMLButtonElement>("[data-ptool]")) b.addEventListener("click", () => { mouseMenu.dismissFixed(); setTool(b.dataset.ptool as ToolId); });
+for (const b of document.querySelectorAll<HTMLButtonElement>("[data-ptool]")) b.addEventListener("click", () => { mouseMenu.dismissFixed(); setTool(b.dataset.ptool as ToolId); if ((currentTool === "pipe" || currentTool === "cable") && currentTool === b.dataset.ptool) toolBox.open(currentTool); });
 
 const active = (p: PlanProject) => p.pages.find((x) => x.id === p.activePageId)!;
 
@@ -1112,6 +1117,8 @@ function addElement(label: string, e: PlanElement): void {
     pg.layers[l] = { visible: true, locked: false };
     // Begleitleitungen der fortgesetzten Leitung auf derselben neuen Bahn mitführen
     if (join && (e.type === "pipe" || e.type === "duct")) continueBundle(pg, e, join);
+    // Standard „Doppelleitung“: beide Rohre in einem Zug
+    else if (e.type === "pipe" && e.kind === "kaelte-saug" && sizes().twin) { addCompanions(p, e.id, "kaelte-fluessig", { second: true, refr: false, duct: false, cond: false, elec: false }, sized); markTwins(p, e.id, true); }
   });
   if (e.type === "pipe" || e.type === "duct") afterLineCreated(e, !!join);
   if (e.type === "device") afterDevicePlaced(e);
@@ -1838,9 +1845,9 @@ function templateSection(): HTMLElement {
     s.addEventListener("change", () => { set(s.value as V); renderPanel(); });
     return h("div", { class: "field" }, h("label", { for: id, text: label }), s);
   };
-  if (currentTool === "pipe") return section("Neue Rohrleitung",
+  if (currentTool === "pipe") return section("Neue Leitung",
     sel("tpl-pipe-kind", "Leitungstyp", template.pipeKind, inArea(PIPE_KIND, PIPE_AREAS, template.pipeKind).map((k) => [k, PIPE_KIND[k].label] as [PipeKind, string]), (v) => (template.pipeKind = v)),
-    h("p", { class: "help", text: "Durchmesser, Material, Dämmung und Höhen trägst du nach dem Zeichnen ein. Bis dahin sind sie offen." }));
+    h("p", { class: "help", text: "Die Größe wählst du beim Antippen von „Klimaleitung“. Material, Dämmung und Höhen trägst du nach dem Zeichnen ein. Bis dahin sind sie offen." }));
   if (currentTool === "duct") return section("Neuer Luftkanal",
     sel("tpl-medium", "Luftart", template.medium, AIR_MEDIA.map((k) => [k, MEDIUM[k].label] as [Medium, string]), (v) => (template.medium = v)),
     sel("tpl-shape", "Querschnitt", template.ductShape, [["rect", "rechteckig"], ["round", "rund"]], (v) => (template.ductShape = v)),
@@ -1881,6 +1888,7 @@ function layersSection(): HTMLElement {
   for (const l of LAYER_IDS) {
     const n = page.elements.filter((e) => layerOf(e) === l).length;
     const st = page.layers[l];
+    if (l === "kanaele" && !n && !offers(TOOL_AREAS.duct!, area())) continue;
     row(l, LAYER_LABEL[l], n, st.visible, st.locked,
       (v) => { editor.commit(`${LAYER_LABEL[l]} ${v ? "einblenden" : "ausblenden"}`, (p) => { active(p).layers[l].visible = v; }); dropHiddenSelection(); },
       (v) => { editor.commit(`${LAYER_LABEL[l]} ${v ? "sperren" : "entsperren"}`, (p) => { active(p).layers[l].locked = v; }); dropHiddenSelection(); });
@@ -1919,7 +1927,7 @@ function legendSection(): HTMLElement {
   const entries = legendEntries(editor.page.elements.filter(visible));
   const sec = section("Legende");
   if (!entries.length) {
-    sec.append(h("p", { class: "help", text: "Erscheint automatisch, sobald Leitungen, Kanäle, Formteile oder Geräte gezeichnet sind." }));
+    sec.append(h("p", { class: "help", text: "Erscheint automatisch, sobald Leitungen oder Geräte gezeichnet sind." }));
     return sec;
   }
   const cb = h("input", { type: "checkbox", id: "pl-legend-show" }) as HTMLInputElement;
@@ -2049,6 +2057,8 @@ function revisionsSection(): HTMLElement {
 function deleteSelected(): void {
   const ids = new Set(editor.selectedIds().filter((id) => { const e = editor.findElement(id); return e && !locked(e); }));
   if (!ids.size) return;
+  // Doppelleitung ist ein Teil: beide Rohre zusammen löschen
+  for (const id of [...ids]) { const e = editor.findElement(id), t = e?.type === "pipe" ? twinOf(editor.page.elements, e) : null; if (t) ids.add(t.id); }
   editor.commit(ids.size > 1 ? `${ids.size} Elemente löschen` : "Löschen", (pr) => {
     const pg = active(pr);
     pg.elements = pg.elements.filter((e) => !ids.has(e.id));
@@ -2274,14 +2284,15 @@ window.addEventListener("keydown", (ev) => {
   else if (key === "delete" || key === "backspace") { ev.preventDefault(); deleteSelected(); }
   else if (key === "enter") { const t = tools[currentTool]; if (t instanceof PolylineTool) t.finish(); else building.enter(); }
   else if (key === "escape" && !devList.hidden) closeDevList();
+  else if (key === "escape" && toolBox.shown) toolBox.close();
   else if (key === "escape" && connectOn) setConnect(false);
   else if (key === "escape" && detect.escape()) { /* Vorschau „Aus Grundriss zeichnen“ verworfen */ }
   else if (key === "escape" && currentTool === "building" && building.escape()) { /* laufende Form verworfen */ }
   else if (key === "escape") { pendingCalibration = null; editor.select(null); const t = tools[currentTool]; if (t instanceof PolylineTool) t.reset(); else setTool("select"); }
   else if (!mod && key === "v") setTool("select");
   else if (!mod && key === "m") setTool("measure");
-  else if (!mod && key === "r") setTool("pipe");
-  else if (!mod && key === "k") setTool("duct");
+  else if (!mod && key === "r") { setTool("pipe"); toolBox.open("pipe"); }
+  else if (!mod && key === "k") { if (offers(TOOL_AREAS.duct!, area())) setTool("duct"); else { setTool("cable"); toolBox.open("cable"); } }
   else if (!mod && key === "g") { setTool("device"); openDevList(); }
   else if (!mod && key === "h") setTool("note");
 });
@@ -2370,18 +2381,27 @@ function drawConnectMarks(g: SVGGElement): void {
   connectBar.hidden = false;
 }
 
+/* ---------------- Klimaleitung und Kabelkanal: Art und Größe zum Antippen ---------------- */
+const toolBox = setupToolBox({
+  host: $("pl-canvas-host"), toast, kind: () => template.pipeKind,
+  setKind: (k) => { template.pipeKind = k; renderPanel(); },
+  others: () => inArea(PIPE_KIND, PIPE_AREAS).filter((k) => k !== "kondensat" && k !== "elektro" && !k.startsWith("kaelte")),
+});
+
 /* ---------------- Geräte: Übersicht aller Gerätearten ---------------- */
 const devList = h("div", { id: "pl-devlist", class: "pl-devlist", role: "dialog", "aria-label": "Geräte", hidden: "" });
 $("pl-canvas-host").append(devList);
 function openDevList(): void {
   const counts = new Map<string, number>();
   for (const e of editor.page.elements) if (e.type === "device") counts.set(e.kind, (counts.get(e.kind) ?? 0) + 1);
-  const tiles = inArea(DEVICE_KIND, DEVICE_AREAS).map((k) => {
+  const ORDER: DeviceKind[] = ["aussengeraet", "aussengeraet-gross", "wandgeraet", "kassette", "einweg-kassette", "deckengeraet", "truhengeraet", "kanalgeraet", "standgeraet", "verteiler", "kondensatpumpe"], rank = (k: DeviceKind) => { const i = ORDER.indexOf(k); return i < 0 ? 99 : i; };
+  const tiles = inArea(DEVICE_KIND, DEVICE_AREAS).sort((a, b) => rank(a) - rank(b)).map((k) => {
     const v = DEVICE_KIND[k];
-    const svg = svgEl("svg", { viewBox: "-30 -20 60 40", width: "60", height: "40", "aria-hidden": "true" });
-    svg.append(...deviceGlyph(makeDevice({ x: 0, y: 0 }, k, ""), 50, 30, true));
+    let pic: Element;
+    if (k === "sonstiges") { pic = svgEl("svg", { viewBox: "-30 -20 60 40", width: "100", height: "72", "aria-hidden": "true" }); pic.append(...deviceGlyph(makeDevice({ x: 0, y: 0 }, k, ""), 50, 30, true)); }
+    else pic = h("img", { src: `./geraete/${k}.webp`, alt: "", class: "pl-devtile-pic", width: "100", height: "72", loading: "lazy" });
     const b = h("button", { type: "button", class: "pl-devtile" + (k === template.deviceKind ? " active" : ""), id: `pl-dev-${k}`, "data-kind": k, title: `${v.label} setzen` });
-    b.append(svg, h("span", { class: "pl-devtile-name", text: v.label.replace(/ \(Innengerät\)/, "") }), h("span", { class: "pl-devtile-sub", text: (/Innengerät/.test(v.label) ? "Innengerät · " : "") + (counts.get(k) ? `${counts.get(k)} im Plan` : "noch keins") }));
+    b.append(pic, h("span", { class: "pl-devtile-name", text: v.label.replace(/ \(.*\)/, "") }), h("span", { class: "pl-devtile-sub", text: [/\(Innengerät/.test(v.label) ? "Innengerät" : "", counts.get(k) ? `${counts.get(k)} im Plan` : ""].filter(Boolean).join(" · ") || " " }));
     b.addEventListener("click", () => {
       template.deviceKind = k;
       const sel = document.getElementById("tpl-device-kind") as HTMLSelectElement | null;
@@ -2395,7 +2415,7 @@ function openDevList(): void {
   });
   const close = h("button", { type: "button", id: "pl-devlist-close", class: "pl-connect-x", text: "×", title: "Schließen (Esc)", "aria-label": "Schließen" });
   close.addEventListener("click", closeDevList);
-  devList.replaceChildren(h("div", { class: "pl-devlist-head" }, h("strong", { text: "Geräte – Art antippen, dann im Plan setzen" }), close), h("div", { class: "pl-devlist-grid" }, ...tiles));
+  devList.replaceChildren(h("div", { class: "pl-devlist-head" }, h("strong", { text: "Geräte – Art antippen, dann im Plan setzen" }), close), h("div", { class: "pl-devlist-grid kt-devs" }, ...tiles));
   devList.hidden = false;
   planCmdHelp = "devices";
   renderPanel();
@@ -2475,7 +2495,7 @@ function openCamera(straight: boolean): void {
     const label = straight ? "Weiter gemessen" : "Maß nehmen mit Kamera";
     const place = (p: typeof editor.project, s: Parameters<typeof m.insertSurvey>[1]): PlanPage => {
       const have = s.sheet && p.pages.find((g) => g.id === s.sheet && g.survey);
-      return have && m.updateSurvey(p, have.id, s) ? have : m.insertSurvey(p, s);
+      return have && m.updateSurvey(p, have.id, s, sizes().twin) ? have : m.insertSurvey(p, s, sizes().twin);
     };
     const settle = () => { if (draft) { draft = false; editor.endLive(label, true); } };
     const done = (s: Parameters<typeof m.insertSurvey>[1], then: "plan" | "3d" | "bom" | "sales", text: (had: boolean) => string) => {
@@ -2728,16 +2748,18 @@ window.__plan = { editor, canvas, setTool, fitAll, tools, computeBom, get tool()
 /* ---------------- Bereiche: Klima, Heizung, Elektro, Lüftung ---------------- */
 function applyArea(): void {
   // eigene Klasse statt `hidden`: das setzt schon die Umschaltung Start/Ansicht
-  for (const b of document.querySelectorAll<HTMLElement>(".bkb-bar [data-ptool]")) { const to = TOOL_AREAS[b.dataset.ptool!]; b.classList.toggle("pl-not-here", !!to && !belongs(to, area())); }
+  for (const b of document.querySelectorAll<HTMLElement>(".bkb-bar [data-ptool]")) { const to = TOOL_AREAS[b.dataset.ptool!]; b.classList.toggle("pl-not-here", !!to && !offers(to, area())); }
+  const heat = area() === "heizung", line = document.querySelector<HTMLElement>('.bkb-bar [data-ptool="pipe"] span') ?? null;
+  if (line) line.textContent = area() === "klima" ? "Klimaleitung" : heat ? "Heizungsrohr" : "Leitung";
   // Gruppen, die nur zu einem Bereich gehören: data-trade="heizung" usw.
   for (const g of document.querySelectorAll<HTMLElement>(".bkb-bar > [data-trade]")) g.classList.toggle("pl-not-here", g.dataset.trade !== area());
-  if (!belongs(PIPE_AREAS[template.pipeKind], area())) template.pipeKind = inArea(PIPE_KIND, PIPE_AREAS)[0];
-  if (!belongs(DEVICE_AREAS[template.deviceKind], area())) template.deviceKind = inArea(DEVICE_KIND, DEVICE_AREAS)[0];
+  if (!offers(PIPE_AREAS[template.pipeKind], area())) template.pipeKind = inArea(PIPE_KIND, PIPE_AREAS)[0];
+  if (!offers(DEVICE_AREAS[template.deviceKind], area())) template.deviceKind = inArea(DEVICE_KIND, DEVICE_AREAS)[0];
 }
 mountAreas(() => {
   applyArea(); closeDevList();
   const to = TOOL_AREAS[currentTool];
-  if (to && !belongs(to, area())) setTool("select");
+  if (to && !offers(to, area())) setTool("select");
   renderPanel(); render();
 });
 applyArea();

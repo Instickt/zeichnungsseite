@@ -1,6 +1,7 @@
 // Browser-Prüfung Schritt 27: nach dem Anlegen automatisch zurück auf „Auswählen“
-import { dragMm, launch, openApp, reporter, URL } from "./helpers.mjs";
+import { dragMm, launch, openApp, reporter, URL, singlePipes } from "./helpers.mjs";
 const browser = await launch();
+singlePipes(browser);
 const R = reporter();
 const { page, errors } = await openApp(browser, { viewport: { width: 1400, height: 900 } });
 await page.evaluate(() => localStorage.clear());
@@ -31,7 +32,7 @@ await p.reload();
 await p.waitForFunction(() => window.__plan?.editor);
 const box = await p.evaluate(() => { const r = window.__plan.canvas.svg.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
 const at = (fx, fy) => p.mouse.click(box.x + box.w * fx, box.y + box.h * fy);
-await p.click('[data-ptool="pipe"]');
+await p.click('[data-ptool="pipe"]'); await p.click("#kt-close");
 await at(0.2, 0.5); await at(0.5, 0.5);
 await p.click("#pl-poly-done");
 await p.waitForTimeout(50);

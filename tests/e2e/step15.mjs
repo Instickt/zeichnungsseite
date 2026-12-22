@@ -34,7 +34,7 @@ R.check("Wandgerät gesetzt mit Bezeichnung WG 1, Maße offen", wg?.kind === "wa
 R.check("Symbol ohne Maße gestrichelt", await page.evaluate(() => document.querySelector(".pl-device rect:not(.pl-sel-halo-fill)")?.getAttribute("stroke-dasharray") === "5 3"));
 R.check("Hinweis: keine Kondensatleitung", (await panel()).includes("WG 1: noch keine Kondensatleitung"));
 R.check("Nach dem Setzen wieder „Auswahl“", (await page.getAttribute('[data-ptool="select"]', "aria-pressed")) === "true");
-await page.click('[data-ptool="device"]'); // Werkzeug für das zweite Gerät erneut wählen
+await page.click('[data-ptool="device"]'); await page.click("#pl-devlist-close"); // Werkzeug für das zweite Gerät erneut wählen
 await click(0.3, 0.55);
 e = await els();
 R.check("Zweites Wandgerät heißt WG 2", e.filter((x) => x.type === "device").map((d) => d.label).join(",") === "WG 1,WG 2");
@@ -59,7 +59,7 @@ await click(0.75, 0.3);
 e = await els();
 const ag = e.find((x) => x.type === "device" && x.kind === "aussengeraet");
 R.check("Außengerät AG 1 gesetzt", ag?.label === "AG 1");
-await page.click('[data-ptool="pipe"]');
+await page.click('[data-ptool="pipe"]'); await page.click("#kt-close");
 await page.selectOption("#tpl-pipe-kind", "kaelte-saug");
 const agS = at(0.75, 0.3);
 await page.mouse.click(agS.x + 8, agS.y + 5); // nicht genau in der Mitte
@@ -142,7 +142,7 @@ m.on("pageerror", (er) => errors.push(er.message));
 await m.goto(new globalThis.URL("planung.html", URL).href);
 await m.waitForSelector("#pl-panel section");
 await m.evaluate(() => { const ed = window.__plan.editor; ed.commit("leer", (p) => { p.pages[0].elements = []; }); });
-await m.click('[data-ptool="device"]');
+await m.click('[data-ptool="device"]'); await m.click("#pl-devlist-close");
 const hb = await m.locator("#pl-canvas-host").boundingBox();
 // unterhalb der Geräteliste antippen (die liegt auf dem Handy oben über der Fläche)
 await m.touchscreen.tap(hb.x + hb.width * 0.5, hb.y + hb.height * 0.75);

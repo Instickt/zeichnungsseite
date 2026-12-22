@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { computeBom } from "../src/plan/bom";
 import { emptyPlanProject } from "../src/plan/model";
 import { makeDuct, makePipe } from "../src/plan/elements";
-import { addCompanions, companionKinds, existingCompanions, fillDuct, mainOfBundle, removeCompanions } from "../src/plan/mouseMenu";
+import { addCompanions, companionKinds, existingCompanions, fillDuct, mainOfBundle, markTwins, removeCompanions } from "../src/plan/mouseMenu";
 
 const kinds = (p: ReturnType<typeof emptyPlanProject>) => p.pages[0].elements.map((e) => (e.type === "pipe" ? e.kind : e.type === "duct" ? e.medium : e.type)).sort();
 
@@ -53,5 +54,24 @@ describe("Was läuft mit? – alle Begleiter für die Klimamontage", () => {
     p.pages[0].elements.push(d);
     fillDuct(p, d.id, { refr: false, cond: false, elec: true });
     expect(kinds(p)).toEqual(["elektro", "kabel"]);
+  });
+});
+
+describe("Doppelleitung oder Einzelleitung", () => {
+  const pair = () => {
+    const p = emptyPlanProject(), g = p.pages[0], m = makePipe([{ x: 0, y: 0 }, { x: 5000, y: 0 }], "kaelte-saug");
+    g.calibration = { mmPerPx: 1 } as typeof g.calibration; m.dimension = '3/8"'; g.elements.push(m);
+    addCompanions(p, m.id, "kaelte-fluessig", { second: true }, (e) => { if (e.type === "pipe") e.dimension = '1/4"'; return e; });
+    return { p, id: m.id };
+  };
+  const list = (p: ReturnType<typeof emptyPlanProject>) => computeBom(p).map((r) => [r.text, r.spec, r.qty]);
+  it("zählt als Doppelleitung einmal, als Einzelleitungen zweimal", () => {
+    const { p, id } = pair(); expect(list(p)).toHaveLength(2);
+    markTwins(p, id, true); expect(list(p)).toEqual([["Doppelleitung Kältemittel (Flüssigkeits- und Saugleitung)", '1/4" + 3/8"', 5]]);
+    markTwins(p, id, false); expect(list(p)).toHaveLength(2);
+  });
+  it("wird ein Rohr gelöscht, bleibt das andere als einzelne Leitung in der Liste", () => {
+    const { p, id } = pair(); markTwins(p, id, true);
+    p.pages[0].elements = p.pages[0].elements.filter((e) => e.id === id); expect(list(p)).toEqual([["Kältemittel Saugleitung", '3/8"', 5]]);
   });
 });

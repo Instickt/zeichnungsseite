@@ -54,6 +54,12 @@ export const DEVICE_KIND: Record<DeviceKind, { label: string; short: string; col
   wandgeraet: { label: "Wandgerät (Innengerät)", short: "WG", color: "#1565c0", condensate: true },
   kassette: { label: "Deckenkassette (Innengerät)", short: "KS", color: "#1565c0", condensate: true },
   truhengeraet: { label: "Truhengerät (Innengerät)", short: "TG", color: "#1565c0", condensate: true },
+  "aussengeraet-gross": { label: "Außengerät mit zwei Lüftern", short: "AG", color: "#37474f", condensate: false },
+  "einweg-kassette": { label: "Einweg-Kassette (Innengerät)", short: "EK", color: "#1565c0", condensate: true },
+  deckengeraet: { label: "Deckengerät (Innengerät)", short: "DG", color: "#1565c0", condensate: true },
+  kanalgeraet: { label: "Kanalgerät (Innengerät)", short: "KG", color: "#1565c0", condensate: true },
+  standgeraet: { label: "Standgerät (Innengerät)", short: "SG", color: "#1565c0", condensate: true },
+  verteiler: { label: "Verteilerbox (mehrere Innengeräte)", short: "VB", color: "#37474f", condensate: false },
   lueftungsgeraet: { label: "Lüftungsgerät", short: "LG", color: "#2e7d32", condensate: false },
   kondensatpumpe: { label: "Kondensatpumpe", short: "KP", color: "#00838f", condensate: false },
   sonstiges: { label: "Sonstiges Gerät", short: "GER", color: "#546e7a", condensate: false },
@@ -219,6 +225,12 @@ export const PLACEHOLDER_DEVICE_MM: Record<DeviceKind, { w: number; h: number }>
   wandgeraet: { w: 900, h: 250 },
   kassette: { w: 600, h: 600 },
   truhengeraet: { w: 1000, h: 250 },
+  "aussengeraet-gross": { w: 950, h: 370 },
+  "einweg-kassette": { w: 1000, h: 450 },
+  deckengeraet: { w: 1200, h: 650 },
+  kanalgeraet: { w: 1000, h: 700 },
+  standgeraet: { w: 550, h: 350 },
+  verteiler: { w: 400, h: 350 },
   lueftungsgeraet: { w: 1200, h: 600 },
   kondensatpumpe: { w: 150, h: 150 },
   sonstiges: { w: 600, h: 400 },
@@ -262,4 +274,12 @@ export function fittingPorts(f: Fitting): FittingPort[] {
     : f.kind === "hosenstueck" ? [{ x: (u.x + n.x) / Math.SQRT2, y: (u.y + n.y) / Math.SQRT2 }, { x: (u.x - n.x) / Math.SQRT2, y: (u.y - n.y) / Math.SQRT2 }]
     : [];
   return dirs.map((d, index) => ({ index, dir: d, point: { x: f.at.x + d.x * D, y: f.at.y + d.y * D } }));
+}
+
+/** Zweites Rohr der Doppelleitung (Saug- zu Flüssigkeitsleitung und umgekehrt); null = einzelne Leitung */
+export function twinOf(elements: readonly PlanElement[], e: Pipe): Pipe | null {
+  if (!e.twin || !e.bundle || !e.kind.startsWith("kaelte")) return null;
+  const mine = (saug: boolean) => elements.filter((x): x is Pipe => x.type === "pipe" && !!x.twin && x.bundle === e.bundle && x.level === e.level && x.kind === (saug ? "kaelte-saug" : "kaelte-fluessig"));
+  const saug = e.kind === "kaelte-saug";
+  return mine(!saug)[mine(saug).findIndex((x) => x.id === e.id)] ?? null;
 }

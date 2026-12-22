@@ -140,6 +140,8 @@ export interface Pipe extends LineExtras {
   deviceId?: string | null;
   /** Gerät, an dem die Leitung endet */
   endDeviceId?: string | null;
+  /** Saug- und Flüssigkeitsleitung sind zusammen ein fertiges Doppelrohr: in der Stückliste eine Position */
+  twin?: boolean;
 }
 
 export type Medium = "zuluft" | "abluft" | "aussenluft" | "fortluft" | "umluft" | "sonstige" | "kabel";
@@ -186,7 +188,7 @@ export interface Fitting extends OnLevel {
   side?: "links" | "rechts";
 }
 
-export type DeviceKind = "aussengeraet" | "wandgeraet" | "kassette" | "truhengeraet" | "lueftungsgeraet" | "kondensatpumpe" | "sonstiges";
+export type DeviceKind = "aussengeraet" | "wandgeraet" | "kassette" | "truhengeraet" | "aussengeraet-gross" | "einweg-kassette" | "deckengeraet" | "kanalgeraet" | "standgeraet" | "verteiler" | "lueftungsgeraet" | "kondensatpumpe" | "sonstiges";
 
 /** Gerät als Symbol. Größe nur, wenn der Nutzer sie einträgt; sonst Symbol in fester Bildschirmgröße. */
 export type DeviceMount = "boden" | "wand";

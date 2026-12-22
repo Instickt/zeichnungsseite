@@ -113,7 +113,7 @@ R.check("Eigenschaften: senkrechtes Stück 2,8 m, ganzer Strang über alle Ebene
 const L2 = 4.5 + 4.0 + 5.5;
 
 // ---------- Luftkanal mit Formteil-Menü ----------
-await page.click('[data-ptool="duct"]');
+await page.evaluate(() => window.__plan.setTool("duct"));
 await clickPx(1650, 950);
 await clickPx(1650, 450);
 await movePx(1300, 470);
@@ -147,7 +147,7 @@ await page.fill("#el-width", "400"); await page.press("#el-width", "Enter");
 await page.fill("#el-height", "250"); await page.press("#el-height", "Enter");
 
 // ---------- T-Stück: Kanal endet, zwei Abgänge zum Weiterzeichnen ----------
-await page.click('[data-ptool="duct"]');
+await page.evaluate(() => window.__plan.setTool("duct"));
 await clickPx(300, 200);
 await clickPx(700, 200);
 await movePx(760, 260);
@@ -178,7 +178,7 @@ await page.click("#pl-poly-done");
 await page.click('[data-ptool="select"]');
 R.check("Beide Abgänge belegt", (await teePorts()) === 0);
 const portsBefore = await page.locator(".pl-port").count();
-await page.click('[data-ptool="duct"]');
+await page.evaluate(() => window.__plan.setTool("duct"));
 await clickPx(300, 700);
 await clickPx(700, 700);
 await movePx(760, 760);
@@ -192,7 +192,7 @@ await page.click('[data-ptool="select"]');
 // ---------- Luftkanal mit Richtungswechsel: Bogen entsteht automatisch ----------
 {
   const before = await page.locator(".pl-auto-bend").count();
-  await page.click('[data-ptool="duct"]');
+  await page.evaluate(() => window.__plan.setTool("duct"));
   await clickPx(1300, 1050); await clickPx(1000, 1050); await clickPx(1000, 850);
   await page.click("#pl-poly-done");
   await page.click('[data-ptool="select"]');

@@ -5,6 +5,7 @@
  * - nach dem Setzen eines Geräts (und per Doppelklick): Drehung, Größe und Konsole
  * Es wird nichts geschätzt: Formteile und Begleitleitungen haben „Maß offen“, bis der Nutzer es einträgt.
  */
+import { sized } from "../klima/presets";
 import type { Point, Viewport } from "../viewport";
 import { makeDuct, makePipe, PIPE_KIND } from "./elements";
 import type { PlanEditor } from "./editor";
@@ -26,6 +27,8 @@ export interface MouseMenuEnv {
   editor: PlanEditor;
   viewport: () => Viewport;
   toast: (t: string) => void;
+  /** Standard: Klimaleitung als Doppelleitung (true) oder als einzelne Rohre */
+  twin: () => boolean;
   /** Kanal wird gerade gezeichnet: Mausposition (Bildschirm) und gesetzte Punkte; sonst null */
   ductDrawing: () => { cursor: Point; pts: Point[] } | null;
   /** Formteil am letzten gesetzten Punkt des Kanals einfügen (ohne das Zeichnen zu beenden) */
@@ -173,24 +176,26 @@ export function setupMouseMenu(env: MouseMenuEnv) {
     const e = el;
     const other = pairOf(e.kind);
     const have = existingCompanions(env.editor.project, id);
-    const later = !!e.bundle;
+    // eben gezeichnete Doppelleitung: Das zweite Rohr liegt schon da, gefragt wird nur nach dem Rest
+    const twin = !!e.twin && have.size === 1 && have.has("second");
+    const later = !!e.bundle && !twin;
     // Vorhandene Begleitleitungen sind angehakt und bleiben bedienbar: Haken weg = auf dem ganzen Strang entfernen
     const cb = (cid: string, text: string, on: boolean, k: CompKind) => {
       const c = h("input", { type: "checkbox", id: cid }) as HTMLInputElement;
       c.checked = have.has(k) || on;
       return { c, el: h("label", { class: "toggle" + (have.has(k) ? " pl-mm-have" : ""), title: have.has(k) ? "Ist schon da. Haken wegnehmen entfernt sie auf allen Ebenen dieses Strangs." : "" }, c, ` ${text}${have.has(k) ? " (vorhanden)" : ""}`) };
     };
-    const offer = companionKinds(e.kind);
+    const offer = companionKinds(e.kind).filter((k) => !(twin && k === "second"));
     const rows: Partial<Record<CompKind, { c: HTMLInputElement; el: HTMLElement }>> = {};
     for (const k of offer) {
-      if (k === "second") rows.second = cb("pl-mm-second", `${PIPE_KIND[other!].label} gleich mitzeichnen`, !later, "second");
+      if (k === "second") rows.second = cb("pl-mm-second", `${PIPE_KIND[other!].label} gleich mitzeichnen`, !later && (!isRefr(e.kind) || env.twin()), "second");
       else if (k === "refr") rows.refr = cb("pl-mm-refr", "Kältemittelleitungen laufen mit (Saug- und Flüssigkeitsleitung)", false, "refr");
       else if (k === "duct") rows.duct = cb("pl-mm-duct", "Läuft im Kabelkanal", false, "duct");
       else if (k === "cond") rows.cond = cb("pl-mm-cond", "Kondensatleitung läuft mit", false, "cond");
       else rows.elec = cb("pl-mm-elec", "Strom- und Kommunikationsleitung läuft mit", false, "elec");
     }
     const ok = h("button", { type: "button", id: "pl-mm-apply", class: "primary", text: "Übernehmen" });
-    const no = h("button", { type: "button", id: "pl-mm-none", text: later ? "Abbrechen" : "Nur diese Leitung" });
+    const no = h("button", { type: "button", id: "pl-mm-none", text: later ? "Abbrechen" : twin ? "Nur die Doppelleitung" : "Nur diese Leitung" });
     ok.addEventListener("click", () => {
       const pick: Pick = { second: false, refr: false, duct: false, cond: false, elec: false };
       const drop: CompKind[] = [];
@@ -205,7 +210,8 @@ export function setupMouseMenu(env: MouseMenuEnv) {
       let removed = 0;
       env.editor.commit(drop.length && !adds ? "Begleitleitungen entfernen" : "Begleitleitungen ändern", (p) => {
         if (drop.length) removed = removeCompanions(p, id, other, drop);
-        if (adds) addCompanions(p, id, other, pick);
+        if (adds) addCompanions(p, id, other, pick, sized);
+        if (pick.second || pick.refr) markTwins(p, id, env.twin());
       });
       const n = env.editor.page.elements.length - before + removed;
       const parts = [n ? `${n} ${n === 1 ? "Begleitleitung" : "Begleitleitungen"} angelegt` : "", removed ? `${removed} entfernt` : ""].filter(Boolean);
@@ -216,7 +222,7 @@ export function setupMouseMenu(env: MouseMenuEnv) {
     box.replaceChildren(
       head("≡", later ? "Begleitleitungen ergänzen" : "Was läuft mit?"),
       h("div", { class: "pl-mm-body" },
-        h("p", { class: "pl-mm-note pl-mm-for", text: `zur ${PIPE_KIND[e.kind].label}` }),
+        h("p", { class: "pl-mm-note pl-mm-for", text: `zur ${twin ? "Doppelleitung" : PIPE_KIND[e.kind].label}` }),
         ...offer.map((k) => rows[k]!.el),
         h("div", { class: "pl-mm-row" }, ok, no),
         h("p", { class: "pl-mm-note pl-mm-warn", id: "pl-mm-wall", text: WALL_HINT })));
@@ -237,7 +243,7 @@ export function setupMouseMenu(env: MouseMenuEnv) {
       const want = { refr: refr.c.checked, cond: cond.c.checked, elec: elec.c.checked };
       if (!want.refr && !want.cond && !want.elec) { hide(); return; }
       const before = env.editor.page.elements.length;
-      env.editor.commit("Leitungen in den Kabelkanal legen", (p) => fillDuct(p, d.id, want));
+      env.editor.commit("Leitungen in den Kabelkanal legen", (p) => { fillDuct(p, d.id, want, sized); if (want.refr) markTwins(p, d.id, env.twin()); });
       const n = env.editor.page.elements.length - before;
       env.toast(`${n} ${n === 1 ? "Leitung" : "Leitungen"} in den Kabelkanal gelegt. Die Stückliste ist angepasst.`);
       hide();
@@ -311,7 +317,7 @@ export function setupMouseMenu(env: MouseMenuEnv) {
       rows.push(h("div", { class: "pl-mm-row" }, b));
     }
     rows.push(h("p", { class: "pl-mm-note", text: d.width === null || d.depth === null ? "Ohne Maße zeigt der Plan ein gestricheltes Platzhalter-Symbol. Maße aus dem Datenblatt eintragen." : "Die Größe ist im Plan maßstäblich gezeichnet." }));
-    if (d.kind === "aussengeraet" || d.kind === "wandgeraet" || d.kind === "truhengeraet" || d.kind === "lueftungsgeraet") {
+    if (d.kind === "aussengeraet" || d.kind === "aussengeraet-gross" || d.kind === "standgeraet" || d.kind === "verteiler" || d.kind === "wandgeraet" || d.kind === "truhengeraet" || d.kind === "lueftungsgeraet") {
       const pick = (bid: string, text: string, m: DeviceMount | null) => {
         const b = h("button", { type: "button", id: bid, text, class: (d.mount ?? null) === m && d.mount !== undefined ? "primary" : "" });
         b.addEventListener("click", () => {
@@ -477,6 +483,15 @@ function strandPipes(lines: Line[], start: Pipe): Set<Pipe> {
   return strand;
 }
 
+/** Saug- und Flüssigkeitsleitung des ganzen Strangs als Doppelleitung (ein Produkt) oder als zwei Einzelleitungen führen. */
+export function markTwins(p: PlanProject, id: string, on: boolean): void {
+  const pg = p.pages.find((x) => x.id === p.activePageId)!, start = pg.elements.find((x) => x.id === id);
+  if (!start || (start.type !== "pipe" && start.type !== "duct")) return;
+  const lines = pg.elements.filter((x): x is Line => x.type === "pipe" || x.type === "duct");
+  const bundles = new Set((start.type === "pipe" ? [...strandPipes(lines, start)] : [start]).map((x) => x.bundle));
+  for (const x of lines) if (x.type === "pipe" && x.bundle && bundles.has(x.bundle) && isRefr(x.kind)) { if (on) x.twin = true; else delete x.twin; }
+}
+
 /** Begleitleitungen einer Art auf dem ganzen Strang entfernen. Gibt die Anzahl entfernter Leitungen zurück. */
 export function removeCompanions(p: PlanProject, id: string, other: PipeKind | null, kinds: CompKind[]): number {
   const pg = p.pages.find((x) => x.id === p.activePageId)!;
@@ -494,7 +509,7 @@ export function removeCompanions(p: PlanProject, id: string, other: PipeKind | n
  * bekommt die fehlenden Begleitleitungen; auf Fortsetzungen hängen sie an der passenden Begleitleitung darunter
  * bzw. darüber, damit die senkrechten Stücke mitzählen. Vorhandene Begleitleitungen bleiben, wie sie sind.
  */
-export function addCompanions(p: PlanProject, id: string, other: PipeKind | null, pick: Pick): void {
+export function addCompanions(p: PlanProject, id: string, other: PipeKind | null, pick: Pick, sized: <T extends Pipe | Duct>(e: T) => T = (e) => e): void {
   const pg = p.pages.find((x) => x.id === p.activePageId)!;
   const start = pg.elements.find((x) => x.id === id);
   if (!start || start.type !== "pipe") return;
@@ -539,6 +554,7 @@ export function addCompanions(p: PlanProject, id: string, other: PipeKind | null
       else if (k === "cond") { const q = makePipe(pts(), "kondensat"); Object.assign(q, base, { lane: nextLane() }); xs = [q]; }
       else { const q = makePipe(pts(), "elektro"); Object.assign(q, base, { lane: -1 }); xs = [q]; }
       // Fortsetzung: an die gleiche Begleitleitung der vorigen Teilstrecke anhängen
+      xs.forEach(sized);
       const prevs = e.join ? comp.get(e.join.id)?.get(k) : undefined;
       const prevList = e.join ? compAll.get(e.join.id)?.get(k) ?? (prevs ? [prevs] : []) : [];
       xs.forEach((x, i) => {
@@ -564,19 +580,19 @@ export function addCompanions(p: PlanProject, id: string, other: PipeKind | null
  * Leitungen in einen leeren Kabelkanal legen: die erste gewählte Leitung wird Hauptleitung des Pakets, der Kanal
  * gehört dazu, die übrigen laufen als Begleitleitungen mit.
  */
-export function fillDuct(p: PlanProject, ductId: string, want: { refr: boolean; cond: boolean; elec: boolean }): void {
+export function fillDuct(p: PlanProject, ductId: string, want: { refr: boolean; cond: boolean; elec: boolean }, sized: <T extends Pipe | Duct>(e: T) => T = (e) => e): void {
   const pg = p.pages.find((x) => x.id === p.activePageId)!;
   const d = pg.elements.find((x) => x.id === ductId);
   if (!d || d.type !== "duct" || d.medium !== "kabel" || d.bundle) return;
   const mainKind: PipeKind | null = want.refr ? "kaelte-saug" : want.cond ? "kondensat" : want.elec ? "elektro" : null;
   if (!mainKind) return;
   const bundle = newId("b");
-  const main = makePipe(d.points.map((q) => ({ ...q })), mainKind);
+  const main = sized(makePipe(d.points.map((q) => ({ ...q })), mainKind));
   Object.assign(main, { bundle, lane: 0 });
   if (d.level) main.level = d.level;
   d.bundle = bundle;
   d.lane = 0;
   pg.elements.push(main);
   const pick: Pick = { second: mainKind === "kaelte-saug", refr: false, duct: false, cond: want.cond && mainKind !== "kondensat", elec: want.elec && mainKind !== "elektro" };
-  addCompanions(p, main.id, pairOf(mainKind), pick);
+  addCompanions(p, main.id, pairOf(mainKind), pick, sized);
 }

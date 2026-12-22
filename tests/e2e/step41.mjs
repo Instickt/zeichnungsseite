@@ -1,9 +1,10 @@
 // Browser-Prüfung Schritt 41: Leitungsplanung – „Setzen“ fährt beim Zeichnen an der Maus mit,
 // angetippte Leitung: „Löschen“ und „Erweitern“ direkt am Element
-import { launch, reporter, URL } from "./helpers.mjs";
+import { launch, reporter, URL, singlePipes } from "./helpers.mjs";
 import { mkdirSync } from "node:fs";
 mkdirSync("test-results/plan", { recursive: true });
 const browser = await launch();
+singlePipes(browser);
 const R = reporter();
 const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
 const errors = [];
