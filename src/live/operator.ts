@@ -84,7 +84,7 @@ export async function listAllRooms(api: string, token: string, priv: string, fet
   const out: OpRoom[] = [];
   for (const e of j.rooms ?? []) {
     const d = await openForOperator(key, e.op);
-    if (d) out.push({ id: e.id, title: d.title, key: d.key, created: e.created, kind: d.a === "plan" ? "plan" : "mindmap", people: e.people ?? null });
+    if (d) out.push({ id: e.id, title: d.title, key: d.key, created: e.created, kind: d.a === "plan" || d.a === "asm" ? d.a : "mindmap", people: e.people ?? null });
   }
   return out;
 }

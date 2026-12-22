@@ -74,10 +74,13 @@ export class AsmViewer {
   private needs = true;
   private drag: { part: string; plane: THREE.Plane; start: { x: number; y: number }; moved: boolean; active: boolean; grabLocal: V3; ev: PointerEvent; axis?: { o: THREE.Vector3; d: THREE.Vector3; t0: number } } | null = null;
 
+  /** Hintergrund der Ansicht (im gemeinsamen Raum leicht grün) */
+  private bg = 0x1d2126;
+  setBackground(c: number): void { if (c === this.bg) return; this.bg = c; this.renderer.setClearColor(c); this.request(); }
   constructor(private host: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: false });
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
-    this.renderer.setClearColor(0x1d2126);
+    this.renderer.setClearColor(this.bg);
     this.renderer.domElement.className = "asm-canvas";
     host.prepend(this.renderer.domElement);
     this.camera = new THREE.PerspectiveCamera(32, 1, 1, 1e5);
@@ -572,7 +575,7 @@ export class AsmViewer {
     this.renderer.render(this.scene, cam);
     const url = this.renderer.domElement.toDataURL("image/png");
     this.scene.remove(cam);
-    this.renderer.setClearColor(0x1d2126); this.renderer.setPixelRatio(old.ratio); this.renderer.setSize(old.size.x, old.size.y, false);
+    this.renderer.setClearColor(this.bg); this.renderer.setPixelRatio(old.ratio); this.renderer.setSize(old.size.x, old.size.y, false);
     this.grid.visible = old.grid; this.marks.visible = old.marks; this.hover.visible = old.hover;
     this.renderNow();
     const project = (p: V3) => { const v = new THREE.Vector3(...p).project(cam); return { x: (v.x + 1) / 2 * w, y: (1 - v.y) / 2 * h }; };
