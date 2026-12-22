@@ -6,7 +6,7 @@ import type { AsmDoc } from "../src/asm/model";
 const pose = (x = 0) => ({ p: [x, 0, 0], q: [0, 0, 0, 1] }) as AsmDoc["parts"][0]["pose"];
 const doc = (): AsmDoc => ({ version: 1, title: "Halter", files: { "file:a1": { name: "platte.step", text: "GEHEIMER-STEP" }, "file:alt": { name: "alt.step", text: "x" } },
   parts: [{ id: "p1", name: "Platte", geom: "file:a1", color: "#5b8def", fixed: true, pose: pose(), file: "platte.step" }, { id: "p2", name: "Schraube", geom: "std:x", color: "#c9ced4", fixed: false, pose: pose(12.5), hidden: true, std: { kind: "ISO4762", size: "M6", length: 20 } as never }],
-  constraints: [{ id: "c1", type: "anlage", a: { part: "p1", kind: "face", id: 1 }, b: { part: "p2", kind: "face", id: 2 }, value: 0 }] });
+  constraints: [{ id: "c1", type: "anlage", a: { part: "p1", kind: "face", id: 1 }, b: { part: "p2", kind: "face", id: 2 }, value: 0 }], groups: [], items: {}, steps: [] });
 
 describe("Baugruppe gemeinsam", () => {
   it("hin und zurück bleibt gleich, Datei-Inhalt und Ausgeblendetes stehen nicht im Raum", () => {

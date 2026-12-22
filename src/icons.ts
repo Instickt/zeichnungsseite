@@ -153,6 +153,19 @@ export const ICONS: Record<string, string> = {
   flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
   link: '<path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/>',
   power: '<path d="M12 3v8M7 6.5a7 7 0 1 0 10 0"/>',
+  more: '<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>',
+  swap: '<path d="M4 8h13l-3-3M20 16H7l3 3"/>',
+  gap: '<path d="M4 4v16M20 4v16M7 12h10M9 9.5L6.5 12 9 14.5M15 9.5l2.5 2.5-2.5 2.5"/>',
+  motion: '<path d="M5 19L18 6"/><rect x="3" y="17" width="5" height="4" rx="1"/><path d="M12 20a9 9 0 0 0 8-8M20 12l-2.5 1.5M20 12l1 3"/>',
+  play: '<path d="M8 5l11 7-11 7z"/>',
+  pause: '<path d="M8 5v14M16 5v14"/>',
+  up: '<path d="M6 14l6-6 6 6"/>',
+  down: '<path d="M6 10l6 6 6-6"/>',
+  right: '<path d="M10 6l6 6-6 6"/>',
+  edit: '<path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="1.5"/><path d="M16 8V4H4v12h4"/>',
+  isolate: '<rect x="8" y="8" width="8" height="8" rx="1"/><path d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4"/>',
+  subasm: '<path d="M3 7h6l2 2h10v10H3z"/><path d="M8 14h8M12 11v6"/>',
 };
 
 export function icon(name: string, size = 22): SVGSVGElement {
