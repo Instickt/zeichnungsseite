@@ -229,6 +229,11 @@ export class Workspace3D {
       if (!this.isOpen) { if (wants3DViews(env.editor.project)) this.schedule(200); else views3dStore.set(null); return; }
       // „3D-Modell erstellen“ rückgängig gemacht → wieder der Assistent
       if (!this.preview && !env.editor.project.model3d) this.startWizard();
+      // Projekt mit fertigem 3D-Teil geöffnet, während der Assistent für ein neues Teil lief → das Teil zeigen
+      else if (this.preview && this.selected === "wizard" && env.editor.project.model3d) {
+        this.preview = null; this.selected = null; this.sketchTool = null; this.wizardSketchDone = false; this.fitNext = true;
+        this.viewer?.setExtraBounds(null); this.viewer?.setSketchMode(false); this.viewer?.setView("iso");
+      }
       // nur das Aussehen geändert (Farbe, durchsichtig): nichts neu rechnen
       const m = this.model;
       if (m && this.last && !this.building && this.timer === 0 && this.builtKey === this.geomKey()) { this.viewer?.setLook(m.look); this.render(); return; }
