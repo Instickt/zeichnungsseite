@@ -5,20 +5,33 @@
  * Alle Körper sind exakte B-Rep-Volumen (Ebenen, Zylinder, Kegel, Tori); Dreiecksnetze entstehen
  * erst für Anzeige und STL-Export.
  */
-import { EdgeFinder, Plane, draw, measureShapeSurfaceProperties, getOC, getFont, drawText, drawCircle, drawRoundedRectangle, makeBox, makeCylinder, type Drawing, type Shape3D } from "replicad";
+import { EdgeFinder, Plane, draw, measureShapeSurfaceProperties, measureShapeVolumeProperties, getOC, drawCircle, drawRoundedRectangle, makeBox, makeCylinder, type Drawing, type Shape3D } from "replicad";
 import { kindOf, type BaseSpec, type HoleSpec } from "./base";
 import { tiltedDrillDir } from "./tilt";
-import { fontSizeFor, missingChars } from "./textFont";
+import { shapesDrawing } from "./sketchGeo";
+export { polySelfIntersects } from "./sketchGeo";
 import { cachedImport, importKey } from "./importBody";
 import { axisEndNames, parseAxis, threadProfile, threadSize } from "./threads";
-import type { Font } from "opentype.js";
 import { activeRegions, closedShapes, regionIds } from "./regions";
-import { planeFeatureLabel, planeFrame, resolveSketchPlane, sketchFrame, sketchPlaneLabel, type FaceFrame, EDGE_SET_LABEL, ExprError, evalExpr, evalParameters, resolveEdgeRef, type Feature3D, type Model3D, type SketchFeature } from "./model3d";
+import { planeFeatureLabel, planeFrame, resolveSketchPlane, sketchFrame, sketchPlaneLabel, type FaceFrame, EDGE_SET_LABEL, ExprError, evalExpr, evalParameters, resolveEdgeRef, bodyName, makesBody, refsOf, type Feature3D, type Model3D, type SketchFeature } from "./model3d";
+import { compoundOf, draftSolid, loftSolid, revolveSolid, ribSolid, solidsOf, sweepSolid, turnSolid, type SketchIn } from "./solids";
+import { linePoints, pathCopies } from "./sketchDims";
+import { pathShape } from "./regions";
 
 type Box3 = [[number, number, number], [number, number, number]];
-export interface FeatureStatus { id: string; ok: boolean; message: string; warnings: string[] }
+export interface FeatureStatus {
+  id: string; ok: boolean; message: string; warnings: string[];
+  /** Ursache liegt in diesem früheren Schritt (gelöscht, unterdrückt oder selbst fehlerhaft) */
+  cause?: string;
+}
+/** Ein Körper des Teils; id = Schritt, der ihn erzeugt hat */
+export interface BodyShape { id: string; shape: Shape3D }
+/** Ein verwendeter Schritt fehlt, ist unterdrückt oder fehlerhaft */
+class RefError extends ExprError { constructor(message: string, readonly cause: string) { super(message); } }
 export interface BuildResult {
+  /** ganzes Teil; bei mehreren Körpern als Verbund */
   shape: Shape3D | null;
+  bodies: BodyShape[];
   status: FeatureStatus[];
   paramValues: Record<string, number>;
   paramErrors: Record<string, string>;
@@ -79,125 +92,6 @@ function solidCount(s: Shape3D): number {
 }
 
 /** Skizzenkörper: Elemente der Skizze auf der Fläche, als Prisma nach außen (Aufsetzen) oder innen (Ausschneiden). */
-/** Elemente einer Skizze (Rechtecke, Kreise) zu einer gemeinsamen Zeichnung vereinigen. */
-function shapesDrawing(shapes: SketchFeature["shapes"], v: (e: string) => number): Drawing {
-  if (!shapes.length) throw new Error("Die Skizze ist leer – Rechteck oder Kreis hinzufügen.");
-  let dr: Drawing | null = null;
-  shapes.forEach((sh, i) => {
-    const x = sh.kind === "poly" ? 0 : v(sh.x), y = sh.kind === "poly" ? 0 : v(sh.y);
-    let d: Drawing;
-    if (sh.kind === "poly") {
-      const raw = (sh.pts ?? []).map((p, j) => {
-        const px = v(p.x), py = v(p.y);
-        if (!Number.isFinite(px) || !Number.isFinite(py)) throw new ExprError(`Kontur (Element ${i + 1}), Punkt ${j + 1}: Wert fehlt`);
-        return [px, py] as [number, number];
-      });
-      // doppelte Punkte (auch letzter = erster) entfernen
-      const pts = raw.filter((p, j) => { const q = raw[(j + 1) % raw.length]; return j === raw.length - 1 ? Math.hypot(p[0] - raw[0][0], p[1] - raw[0][1]) > 1e-9 : Math.hypot(p[0] - q[0], p[1] - q[1]) > 1e-9; });
-      if (!sh.closed) throw new ExprError(`Element ${i + 1}: Die Kontur ist nicht geschlossen – nur geschlossene Konturen ergeben einen Körper. Bitte „Kontur schließen“.`);
-      if (pts.length < 3) throw new ExprError(`Element ${i + 1}: Eine Kontur braucht mindestens 3 Punkte.`);
-      const si = polySelfIntersects(pts);
-      if (si) throw new ExprError(`Element ${i + 1}: Die Kontur überschneidet sich selbst (Linie ${si[0] + 1} und ${si[1] + 1}).`);
-      // Radien/Fasen an den Ecken (Index wie sh.pts); doppelte Punkte wurden oben entfernt
-      const keep = raw.map((p, j) => pts.includes(p) ? j : -1).filter((j) => j >= 0);
-      const corners = keep.map((j, k) => {
-        const c = sh.corners?.[j];
-        if (!c || !c.size.trim()) return null;
-        const size = v(c.size);
-        if (!(size > 0)) throw new ExprError(`Kontur (Element ${i + 1}), Ecke ${j + 1}: ${c.type === "radius" ? "Radius" : "Fase"} muss größer als 0 sein`);
-        return { type: c.type, size, k };
-      });
-      d = polyWithCorners(pts, corners, i) as unknown as Drawing;
-    } else if (sh.kind === "text") {
-      const txt = (sh.text ?? "").replace(/\s+$/, "");
-      if (!txt.trim()) throw new ExprError(`Element ${i + 1}: Der Text fehlt.`);
-      const hh = v(sh.h);
-      if (!(hh > 0)) throw new ExprError(`Element ${i + 1}: Schrifthöhe muss größer als 0 sein`);
-      if (!Number.isFinite(x) || !Number.isFinite(y)) throw new ExprError(`Element ${i + 1}: Lage des Textes fehlt`);
-      const font = getFont() as unknown as Font | undefined;
-      if (!font) throw new Error("Die Schrift für den Text ist noch nicht geladen.");
-      const miss = missingChars(font, txt);
-      if (miss.length) throw new ExprError(`Element ${i + 1}: Diese Zeichen gibt es in der Schrift nicht: ${miss.join(" ")}`);
-      d = drawText(txt, { fontSize: fontSizeFor(font, hh) }).translate(x, y);
-    } else if (sh.kind === "circle") {
-      const dia = v(sh.d);
-      if (!(dia > 0)) throw new ExprError(`Element ${i + 1}: Durchmesser muss größer als 0 sein`);
-      d = drawCircle(dia / 2).translate(x, y);
-    } else {
-      const w = v(sh.w), h = v(sh.h), r = sh.r.trim() ? v(sh.r) : 0;
-      if (!(w > 0 && h > 0)) throw new ExprError(`Element ${i + 1}: Breite und Höhe müssen größer als 0 sein`);
-      if (r < 0 || r * 2 > Math.min(w, h) + 1e-9) throw new ExprError(`Element ${i + 1}: Eckenradius zu groß`);
-      d = drawRoundedRectangle(w, h, r > 0 ? r : 0).translate(x, y);
-    }
-    dr = dr ? dr.fuse(d) : d;
-  });
-  return dr as unknown as Drawing;
-}
-
-/**
- * Geschlossenes Polygon mit Radien/Fasen an einzelnen Ecken zeichnen. Radius: Kreisbogen tangential an
- * beide Linien (Rückversatz R / tan(θ/2)); Fase: gleiche Schenkellänge auf beiden Linien.
- */
-function polyWithCorners(pts: [number, number][], corners: ({ type: "radius" | "chamfer"; size: number } | null)[], el: number) {
-  const n = pts.length;
-  type C = { inP: [number, number]; outP: [number, number]; mid: [number, number] | null; d: number };
-  const cs: C[] = pts.map((P, i) => {
-    const c = corners[i];
-    const A = pts[(i - 1 + n) % n], B = pts[(i + 1) % n];
-    if (!c) return { inP: P, outP: P, mid: null, d: 0 };
-    const la = Math.hypot(A[0] - P[0], A[1] - P[1]), lb = Math.hypot(B[0] - P[0], B[1] - P[1]);
-    const u1 = [(A[0] - P[0]) / la, (A[1] - P[1]) / la], u2 = [(B[0] - P[0]) / lb, (B[1] - P[1]) / lb];
-    const th = Math.acos(Math.max(-1, Math.min(1, u1[0] * u2[0] + u1[1] * u2[1])));
-    if (th < 1e-3 || Math.PI - th < 1e-3) throw new ExprError(`Kontur (Element ${el + 1}), Ecke ${i + 1}: gerade Linie – dort ist kein ${c.type === "radius" ? "Radius" : "Fase"} möglich`);
-    const d = c.type === "chamfer" ? c.size : c.size / Math.tan(th / 2);
-    const inP: [number, number] = [P[0] + u1[0] * d, P[1] + u1[1] * d];
-    const outP: [number, number] = [P[0] + u2[0] * d, P[1] + u2[1] * d];
-    let mid: [number, number] | null = null;
-    if (c.type === "radius") {
-      const bx = u1[0] + u2[0], by = u1[1] + u2[1], bl = Math.hypot(bx, by);
-      const b = [bx / bl, by / bl];
-      const cd = c.size / Math.sin(th / 2);
-      mid = [P[0] + b[0] * (cd - c.size), P[1] + b[1] * (cd - c.size)];
-    }
-    return { inP, outP, mid, d };
-  });
-  // Platz auf jeder Linie prüfen
-  for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n;
-    const len = Math.hypot(pts[j][0] - pts[i][0], pts[j][1] - pts[i][1]);
-    if (cs[i].d + cs[j].d > len + 1e-9) throw new ExprError(`Kontur (Element ${el + 1}): Radius/Fase an Ecke ${i + 1} oder ${j + 1} ist zu groß für die Linie dazwischen`);
-  }
-  // Start in der Mitte der ersten Linie, dann jede Ecke (1 … n-1, 0), zurück zum Start
-  const s0: [number, number] = [(cs[0].outP[0] + cs[1 % n].inP[0]) / 2, (cs[0].outP[1] + cs[1 % n].inP[1]) / 2];
-  let pen = draw(s0);
-  const same = (a: [number, number], b: [number, number]) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-9;
-  let cur = s0;
-  for (let k = 1; k <= n; k++) {
-    const c = cs[k % n];
-    if (!same(cur, c.inP)) { pen = pen.lineTo(c.inP); cur = c.inP; }
-    if (c.d > 0) {
-      pen = c.mid ? pen.threePointsArcTo(c.outP, c.mid) : pen.lineTo(c.outP);
-      cur = c.outP;
-    }
-  }
-  return pen.close();
-}
-
-/** Schneiden sich zwei nicht benachbarte Linien eines geschlossenen Polygons? Liefert deren Nummern. */
-export function polySelfIntersects(p: [number, number][]): [number, number] | null {
-  const n = p.length;
-  const cr = (a: number[], b: number[], c: number[]) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-  const on = (a: number[], b: number[], c: number[]) => Math.min(a[0], b[0]) - 1e-9 <= c[0] && c[0] <= Math.max(a[0], b[0]) + 1e-9 && Math.min(a[1], b[1]) - 1e-9 <= c[1] && c[1] <= Math.max(a[1], b[1]) + 1e-9;
-  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
-    if (j === i + 1 || (i === 0 && j === n - 1)) continue;
-    const a = p[i], b = p[(i + 1) % n], c = p[j], d = p[(j + 1) % n];
-    const d1 = cr(c, d, a), d2 = cr(c, d, b), d3 = cr(a, b, c), d4 = cr(a, b, d);
-    if (((d1 > 1e-9 && d2 < -1e-9) || (d1 < -1e-9 && d2 > 1e-9)) && ((d3 > 1e-9 && d4 < -1e-9) || (d3 < -1e-9 && d4 > 1e-9))) return [i, j];
-    if ((Math.abs(d1) <= 1e-9 && on(c, d, a)) || (Math.abs(d2) <= 1e-9 && on(c, d, b)) || (Math.abs(d3) <= 1e-9 && on(a, b, c)) || (Math.abs(d4) <= 1e-9 && on(a, b, d))) return [i, j];
-  }
-  return null;
-}
-
 function sketchSolid(f: SketchFeature, v: (e: string) => number, box: Box3, kind: "plate" | "disc" | "shaft" | "solid" | "missing", ref: { x: number; y: number }, bodyBox: Box3): Shape3D {
   if (!f.shapes.length) throw new Error("Die Skizze ist leer – Rechteck oder Kreis hinzufügen.");
   const regions = activeRegions(f);
@@ -343,6 +237,14 @@ export function buildBase(spec: BaseSpec, f: Extract<Feature3D, { type: "base" }
   if (spec.kind === "missing") throw new Error("Angaben für den Grundkörper fehlen");
   if (spec.kind === "solid") {
     const v = (e: string) => evalExpr(e, vars);
+    if (f.turn) {
+      // Drehteil: Grundskizze um eine Achse in der Grundebene gedreht
+      const fr: FaceFrame = { origin: [0, 0, 0], xDir: [1, 0, 0], yDir: [0, 1, 0], normal: [0, 0, 1] };
+      const sk = { f: { ...f, type: "sketch", face: "top", level: "0", operation: "add", through: false } as unknown as SketchFeature, fr };
+      const shape = turnSolid(sk, f.turn, f.angle.trim() ? v(f.angle) : 360, false, v);
+      const bb = shape.boundingBox.bounds as Box3;
+      return { shape, zTop: bb[1][2], zBottom: bb[0][2] };
+    }
     if (!(f.height ?? "").trim()) throw new ExprError("Höhe des Grundkörpers fehlt");
     const t = v(f.height!);
     if (!(t > 0)) throw new ExprError("Höhe muss größer als 0 sein");
@@ -541,16 +443,18 @@ function toolOf(f: Feature3D, v: (e: string) => number, ref: { x: number; y: num
   return null;
 }
 
+/** Was ein Schritt am Teil geändert hat – für Muster und Spiegeln */
+interface ToolUse { shape: Shape3D; add: boolean }
 /** Zwischenstand nach einem Schritt (für das Wiederverwenden unveränderter Schritte). */
 interface StepState {
   key: string;
   /** Zwischenstand davor (nur gleiche Vorgeschichte darf übernommen werden) */
   prevKey: StepState | null;
-  shape: Shape3D | null; zTop: number; zBottom: number; baseBox: Box3 | null;
+  bodies: BodyShape[]; zTop: number; zBottom: number; baseBox: Box3 | null;
   status: FeatureStatus;
   sig: { id: string; sigs: Set<string> } | null;
   cosmetic?: ThreadCosmetic | null;
-  tool: Shape3D | null;
+  tool: ToolUse | null;
   plane: FaceFrame | null;
   /** Bohrung/Tasche auf einer Fläche: deren Lage (für Muster) */
   frame?: FaceFrame | null;
@@ -564,7 +468,8 @@ const stepCache = new Map<string, { ctx: string; steps: StepState[] }>();
  */
 function stepKey(f: Feature3D, m: Model3D): string {
   const { name: _name, ...rest } = f;
-  const extra = f.type === "sketch" && f.planeRef ? m.features.find((x) => x.id === f.planeRef)?.name ?? "" : f.type === "pattern" ? m.features.find((x) => x.id === f.source)?.name ?? "" : "";
+  // Namen verwendeter Schritte stehen in Meldungen, unterdrückt/aktiv entscheidet über das Ergebnis
+  const extra = refsOf(f).map((id) => { const x = m.features.find((q) => q.id === id); return x ? [x.name, !!x.suppressed, m.bodies?.[id]?.name ?? ""] : null; });
   return JSON.stringify([rest, extra]);
 }
 
@@ -581,24 +486,24 @@ export function buildModel(m: Model3D, spec: BaseSpec, builtin: Record<string, n
   const newSteps: StepState[] = [];
   let reuse = true, reused = 0;
   const status: FeatureStatus[] = [];
-  let shape: Shape3D | null = null;
+  let bodies: BodyShape[] = [];
   let zTop = 0, zBottom = 0;
   let baseBox: Box3 | null = null;
   const ref = spec.kind === "plate" ? spec.ref : { x: 0, y: 0 };
-  const tools = new Map<string, Shape3D>();
+  const tools = new Map<string, ToolUse>();
   const toolFrames = new Map<string, FaceFrame>();
   const stepSigs: { id: string; sigs: Set<string> }[] = [];
   const planes: Record<string, FaceFrame> = {};
   const cosmetics: ThreadCosmetic[] = [];
   let oc: any = null;
   try { oc = getOC(); } catch { oc = null; }
-  const sigsOf = (sh: Shape3D) => new Set<string>((sh as any).faces.map((x: any) => faceSig(x, oc)));
+  const sigsOf = (bs: BodyShape[]) => new Set<string>(bs.flatMap((b) => (b.shape as any).faces.map((x: any) => `${b.id}|${faceSig(x, oc)}`)));
   for (const [i, f] of m.features.entries()) {
     const key = stepKey(f, m);
     const old = reuse ? chains.map((c) => c.steps[i]).find((st) => st && st.key === key && (i === 0 || st.prevKey === newSteps[i - 1])) : undefined;
     if (old) {
       // unverändert: Zwischenstand übernehmen
-      shape = old.shape; zTop = old.zTop; zBottom = old.zBottom; baseBox = old.baseBox;
+      bodies = old.bodies; zTop = old.zTop; zBottom = old.zBottom; baseBox = old.baseBox;
       status.push(old.status);
       if (old.sig) stepSigs.push(old.sig);
       if (old.tool) tools.set(f.id, old.tool);
@@ -612,7 +517,7 @@ export function buildModel(m: Model3D, spec: BaseSpec, builtin: Record<string, n
     reuse = false;
     const nStatus = status.length, nSigs = stepSigs.length, nCos = cosmetics.length;
     computeStep(f);
-    newSteps.push({ cosmetic: cosmetics.length > nCos ? cosmetics[cosmetics.length - 1] : null, key, prevKey: newSteps[i - 1] ?? null, shape, zTop, zBottom, baseBox, status: status[nStatus], sig: stepSigs.length > nSigs ? stepSigs[stepSigs.length - 1] : null, tool: tools.get(f.id) ?? null, plane: planes[f.id] ?? null, frame: toolFrames.get(f.id) ?? null });
+    newSteps.push({ cosmetic: cosmetics.length > nCos ? cosmetics[cosmetics.length - 1] : null, key, prevKey: newSteps[i - 1] ?? null, bodies, zTop, zBottom, baseBox, status: status[nStatus], sig: stepSigs.length > nSigs ? stepSigs[stepSigs.length - 1] : null, tool: tools.get(f.id) ?? null, plane: planes[f.id] ?? null, frame: toolFrames.get(f.id) ?? null });
   }
   stepCache.set(chain, { ctx, steps: newSteps });
 
@@ -626,19 +531,37 @@ export function buildModel(m: Model3D, spec: BaseSpec, builtin: Record<string, n
         if (baseMissing.length) throw new Error(baseMissing.join(" "));
         const b = buildBase(spec, f, pr.values, warnings);
         warnings.unshift(...baseWarnings);
-        shape = b.shape; zTop = b.zTop; zBottom = b.zBottom;
+        let shape = b.shape;
+        zTop = b.zTop; zBottom = b.zBottom;
         // geteilte Flächen zusammenfassen (z. B. Kreis: zwei halbe Mantelflächen → eine durchgehende)
         try { const u = shape.simplify(); if (isValidSolid(u)) shape = u; } catch { /* Form bleibt wie sie ist */ }
         baseBox = shape.boundingBox.bounds as Box3;
+        bodies = [{ id: f.id, shape }];
       } else {
-        if (!shape) throw new Error("Kein Grundkörper vorhanden");
+        if (!bodies.length) throw new Error("Kein Grundkörper vorhanden");
+        const own = targetBody(f);
+        const shape = own.shape;
+        // Ober-/Unterseite des bearbeiteten Körpers (Hauptkörper: wie bisher aus dem Grundkörper)
+        const bb = own === bodies[0] ? null : (shape.boundingBox.bounds as Box3);
+        const bTop = bb ? bb[1][2] : zTop, bBottom = bb ? bb[0][2] : zBottom;
         let next: Shape3D = shape;
+        /** neuer Körper statt Änderung am vorhandenen */
+        let fresh: Shape3D | null = null;
+        /** Körper, die nach dem Schritt wegfallen (in einen anderen aufgegangen) */
+        let gone: string[] = [];
+        const place = (tool: Shape3D, use: { operation: "add" | "cut"; newBody?: boolean }): void => {
+          tools.set(f.id, { shape: tool, add: use.operation === "add" });
+          if (use.operation === "add" && use.newBody) { fresh = tool; return; }
+          next = use.operation === "add" ? shape.fuse(tool) : shape.cut(tool);
+          if (use.operation === "add" && solidCount(next) > solidCount(shape)) throw new Error("Der neue Körper berührt das Teil nicht (schwebt) – Lage prüfen oder „als eigener Körper“ wählen.");
+          if (use.operation === "cut") checkCut(shape, next);
+        };
         if (f.type === "fillet" || f.type === "chamfer") {
           const val = v(f.type === "fillet" ? f.radius : f.size);
           if (!(val > 0)) throw new ExprError("Wert muss größer als 0 sein");
           if (spec.kind === "shaft" && f.edges !== "all" && f.edges !== "picked") throw new Error("Bei Rotationskörpern nur „alle Kanten“ möglich");
           const pts = f.edges === "picked" && baseBox ? (f.picked ?? []).map((r) => resolveEdgeRef(r, baseBox!)) : [];
-          const finder = edgeFinder(f.edges, zTop, zBottom, shape, pts);
+          const finder = edgeFinder(f.edges, bTop, bBottom, shape, pts);
           const n = finder(new EdgeFinder()).find(shape).length;
           if (f.edges === "picked") {
             if (!pts.length) throw new Error("Noch keine Kanten gewählt – Kanten auf dem Teil antippen und übernehmen.");
@@ -654,18 +577,34 @@ export function buildModel(m: Model3D, spec: BaseSpec, builtin: Record<string, n
             const lv = f.at.level.trim() ? v(f.at.level) : 0;
             at = sketchFrame(f.at, lv, baseBox, kindOf(spec), ref);
           }
-          const tool = toolOf(f, v, ref, zTop, zBottom, shape.boundingBox.bounds as Box3, at)!;
-          tools.set(f.id, tool);
+          const tool = toolOf(f, v, ref, bTop, bBottom, shape.boundingBox.bounds as Box3, at)!;
+          tools.set(f.id, { shape: tool, add: false });
           if (at) toolFrames.set(f.id, at);
           next = shape.cut(tool);
         } else if (f.type === "pattern") {
           const src = m.features.find((x) => x.id === f.source);
-          if (!src) throw new Error("Bezugsschritt fehlt (gelöscht?)");
-          const tool = tools.get(src.id);
-          if (!tool) throw new Error(`Bezugsschritt „${src.name}“ ist fehlerhaft oder unterdrückt`);
+          if (!src) throw new RefError("Bezugsschritt fehlt (gelöscht?)", f.source);
+          const use = tools.get(src.id);
+          if (!use) throw new RefError(`Bezugsschritt „${src.name}“ ist fehlerhaft oder unterdrückt`, src.id);
+          const tool = use.shape;
           const copies: Shape3D[] = [];
           if (src.type === "groove" && (f.kind !== "rect" || Math.round(v(f.countY || "1")) !== 1)) throw new ExprError("Einstiche lassen sich nur als Reihe entlang der Welle vervielfachen (Anzahl in y = 1)");
-          if (f.kind === "rect") {
+          if (f.kind === "path") {
+            const p = sketchIn(f.path ?? "", "Bahn");
+            const line = linePoints(pathShape(p.f), v);
+            if (!line) throw new ExprError("Die Bahn hat noch keine vollständigen Maße.");
+            const n = Math.round(v(f.count));
+            if (!(n >= 2 && n <= 400)) throw new ExprError("Anzahl: 2 bis 400 Elemente");
+            const gap = f.dx.trim() ? v(f.dx) : null;
+            if (gap !== null && !(gap > 0)) throw new ExprError("Abstand muss größer als 0 sein");
+            for (const k of pathCopies(line, n, gap, !!f.align)) {
+              const fr = p.fr;
+              const C = [0, 1, 2].map((i) => fr.origin[i] + k.c.u * fr.xDir[i] + k.c.v * fr.yDir[i]) as [number, number, number];
+              let t = tool.clone();
+              if (Math.abs(k.ang) > 1e-9) t = t.rotate(k.ang, C, fr.normal);
+              copies.push(t.translate(k.du * fr.xDir[0] + k.dv * fr.yDir[0], k.du * fr.xDir[1] + k.dv * fr.yDir[1], k.du * fr.xDir[2] + k.dv * fr.yDir[2]));
+            }
+          } else if (f.kind === "rect") {
             const nx = Math.round(v(f.countX)), ny = Math.round(v(f.countY));
             if (!(nx >= 1 && ny >= 1) || nx * ny < 2 || nx * ny > 400) throw new ExprError("Anzahl: 2 bis 400 Elemente");
             const dx = nx > 1 ? v(f.dx) : 0, dy = ny > 1 ? v(f.dy) : 0;
@@ -683,8 +622,10 @@ export function buildModel(m: Model3D, spec: BaseSpec, builtin: Record<string, n
             for (let k = 1; k < n; k++) copies.push(tool.clone().rotate(step * k, C, A));
           }
           // aufgesetzte Skizze (Absatz/Aufsatz) wird angefügt, alles andere ausgeschnitten
-          const add = src.type === "sketch" && src.operation === "add";
+          const add = use.add;
           for (let k = 0; k < copies.length; k++) next = add ? next.fuse(copies[k]) : next.cut(copies[k]);
+          if (add && solidCount(next) > solidCount(shape)) throw new Error("Mindestens eine Kopie berührt das Teil nicht (schwebt) – Anzahl oder Abstand prüfen.");
+          tools.set(f.id, { shape: copies.length === 1 ? copies[0] : compoundOf(copies), add });
           info = `${copies.length + 1} Stück (mit allen Angaben von „${src.name}“)`;
         } else if (f.type === "groove") {
           if (spec.kind !== "shaft") throw new Error("Einstiche gibt es nur bei Wellen (Rotationskörpern)");
@@ -696,17 +637,24 @@ export function buildModel(m: Model3D, spec: BaseSpec, builtin: Record<string, n
           if (!(dep < rOut)) throw new ExprError("Einstich tiefer als der Radius");
           const ring = (draw([x, rOut - dep]).lineTo([x + w, rOut - dep]).lineTo([x + w, spec.maxR + BIG]).lineTo([x, spec.maxR + BIG]).close().sketchOnPlane("XY") as { revolve(a: [number, number, number]): Shape3D }).revolve([1, 0, 0]);
           // für Muster: Einstich entlang der Wellenachse vervielfachen
-          tools.set(f.id, ring);
+          tools.set(f.id, { shape: ring, add: false });
           toolFrames.set(f.id, { origin: [0, 0, 0], xDir: [1, 0, 0], yDir: [0, 1, 0], normal: [0, 0, 1] });
           next = shape.cut(ring);
         } else if (f.type === "sketch") {
           if (!baseBox) throw new Error("Kein Grundkörper vorhanden");
           const fs = resolveSketchPlane(f, m, v, baseBox, kindOf(spec), ref);
+          if (f.profileOnly) {
+            // Vorlage: kein eigener Körper, nur prüfen, ob schon etwas gezeichnet ist
+            if (!f.shapes.some((x) => !x.ref)) throw new Error("Die Skizze ist leer – Profil oder Linie zeichnen.");
+            status.push({ id: f.id, ok: true, message: `Vorlage · ${sketchPlaneLabel(fs)} · ${f.shapes.length} ${f.shapes.length === 1 ? "Element" : "Elemente"}`, warnings });
+            return;
+          }
           const tool = sketchSolid(fs, v, baseBox, kindOf(spec), ref, shape.boundingBox.bounds as Box3);
           // für Muster: Nut, Absatz oder Aufsatz aus der Skizze vervielfachen (in der Skizzenebene)
-          tools.set(f.id, tool);
+          tools.set(f.id, { shape: tool, add: f.operation === "add" });
           toolFrames.set(f.id, sketchFrame(fs, v(fs.level || "0"), baseBox, kindOf(spec), ref));
-          next = f.operation === "add" ? shape.fuse(tool) : shape.cut(tool);
+          if (f.operation === "add" && f.newBody) fresh = tool;
+          else next = f.operation === "add" ? shape.fuse(tool) : shape.cut(tool);
           if (f.operation === "add" && solidCount(next) > solidCount(shape)) throw new Error("Der aufgesetzte Körper berührt das Teil nicht (schwebt) – Abstand zur Fläche oder Lage prüfen.");
           info = `${f.operation === "add" ? "Aufsetzen" : "Ausschneiden"} · ${sketchPlaneLabel(fs)} · ${f.shapes.length} ${f.shapes.length === 1 ? "Element" : "Elemente"}`;
         } else if (f.type === "thread") {
@@ -740,23 +688,130 @@ export function buildModel(m: Model3D, spec: BaseSpec, builtin: Record<string, n
         } else if (f.type === "shell") {
           const th = v(f.thickness);
           if (!(th > 0)) throw new ExprError("Wandstärke muss größer als 0 sein");
-          next = shape.shell(th, (x: any) => x.inPlane("XY", zTop));
+          next = shape.shell(th, (x: any) => x.inPlane("XY", bTop));
         }
-        if (!isValidSolid(next)) throw new Error("Ergebnis ist geometrisch ungültig – Schritt verworfen");
-        shape = next;
+        else if (f.type === "revolve") {
+          const p = sketchIn(f.profile, "Profil");
+          place(revolveSolid(f, p, v), f);
+          toolFrames.set(f.id, p.fr);
+          info = `${useLabel(f)} · ${Math.round(Math.min(360, f.angle.trim() ? v(f.angle) : 360) * 100) / 100}° um ${f.axis.at === "line" ? "gezeichnete Linie" : `Achse (${f.axis.at === "u0" || f.axis.at === "bottom" || f.axis.at === "top" ? "waagrecht" : "senkrecht"})`} · „${p.f.name}“`;
+        } else if (f.type === "sweep") {
+          const p = sketchIn(f.path, "Bahn");
+          const pr = f.shape === "sketch" ? sketchIn(f.profile, "Profil") : null;
+          if (pr && pr.f.id === p.f.id) throw new ExprError("Profil und Bahn müssen zwei verschiedene Skizzen sein.");
+          place(sweepSolid(f, p, pr, v), f);
+          toolFrames.set(f.id, p.fr);
+          info = `${useLabel(f)} · entlang „${p.f.name}“`;
+        } else if (f.type === "loft") {
+          const ps = f.profiles.map((id) => sketchIn(id, "Profil"));
+          place(loftSolid(f, ps, v), f);
+          toolFrames.set(f.id, ps[0].fr);
+          info = `${useLabel(f)} · ${ps.length} Profile`;
+        } else if (f.type === "rib") {
+          const p = sketchIn(f.line, "Linie");
+          place(ribSolid(f, p, shape, v), { operation: "add" });
+          toolFrames.set(f.id, p.fr);
+          info = `${f.kind === "rib" ? "Rippe" : "Steg"} · Dicke ${fmtN(v(f.thickness))}`;
+        } else if (f.type === "draft") {
+          if (!baseBox) throw new Error("Kein Grundkörper vorhanden");
+          const r = draftSolid(f, shape, bTop, bBottom, baseBox, v, oc);
+          next = r.shape;
+          info = `${fmtN(v(f.angle))}° · ${r.count} ${r.count === 1 ? "Fläche" : "Flächen"} · ${f.neutral === "bottom" ? "unten" : "oben"} maßhaltig`;
+        } else if (f.type === "mirror") {
+          const pl = mirrorPlane(f, v);
+          const flip = (x: Shape3D) => x.clone().mirror(new Plane(pl.origin, null, pl.normal)) as Shape3D;
+          if (f.scope === "body") {
+            const t = flip(shape);
+            place(t, { operation: "add", newBody: f.newBody });
+            info = `ganzer Körper · ${pl.label}`;
+          } else {
+            if (!f.sources.length) throw new ExprError("Noch nichts zum Spiegeln gewählt.");
+            const add: Shape3D[] = [], cut: Shape3D[] = [];
+            for (const id of f.sources) {
+              const x = m.features.find((q) => q.id === id), t = tools.get(id);
+              if (!x) throw new RefError("Ein gespiegelter Schritt fehlt (gelöscht?)", id);
+              if (!t) throw new RefError(`„${x.name}“ lässt sich nicht spiegeln – der Schritt ist fehlerhaft, unterdrückt oder verändert nur Kanten.`, id);
+              (t.add ? add : cut).push(flip(t.shape));
+            }
+            for (const t of add) next = next.fuse(t);
+            if (add.length && solidCount(next) > solidCount(shape)) throw new Error("Das Spiegelbild berührt das Teil nicht (schwebt) – Spiegelebene prüfen.");
+            for (const t of cut) next = next.cut(t);
+            info = `${f.sources.length} ${f.sources.length === 1 ? "Schritt" : "Schritte"} · ${pl.label}`;
+            const all = [...add, ...cut];
+            if (!add.length || !cut.length) tools.set(f.id, { shape: all.length === 1 ? all[0] : compoundOf(all), add: !!add.length });
+          }
+        } else if (f.type === "combine") {
+          if (!f.tools.length) throw new ExprError("Zweiten Körper wählen.");
+          for (const id of f.tools) {
+            if (id === f.target) throw new ExprError("Ein Körper lässt sich nicht mit sich selbst verrechnen.");
+            const t = bodyOf(id).shape;
+            next = f.op === "union" ? next.fuse(t) : f.op === "subtract" ? next.cut(t) : (next.intersect(t) as Shape3D);
+          }
+          if (!solidCount(next)) throw new Error(f.op === "intersect" ? "Die Körper überschneiden sich nicht – es bliebe nichts übrig." : "Vom Körper bliebe nichts übrig.");
+          if (f.op === "union" && solidCount(next) > 1) warnings.push("Die vereinigten Körper berühren sich nicht überall – sie zählen als ein Körper, bestehen aber aus getrennten Stücken.");
+          if (!f.keep) gone = f.tools;
+          info = `„${bodyName(m, f.target)}“ ${f.op === "union" ? "+" : f.op === "subtract" ? "−" : "∩"} ${f.tools.map((id) => `„${bodyName(m, id)}“`).join(", ")}`;
+        }
+        if (!isValidSolid(fresh ?? next)) throw new Error("Ergebnis ist geometrisch ungültig – Schritt verworfen");
+        bodies = bodies.filter((b) => !gone.includes(b.id)).map((b) => (b === own && next !== shape ? { id: b.id, shape: next } : b));
+        if (fresh) bodies = [...bodies, { id: f.id, shape: fresh }];
       }
       status.push({ id: f.id, ok: true, message: info, warnings });
-      if (oc && shape) { try { stepSigs.push({ id: f.id, sigs: sigsOf(shape) }); } catch { /* nur Anzeige */ } }
+      if (oc && bodies.length) { try { stepSigs.push({ id: f.id, sigs: sigsOf(bodies) }); } catch { /* nur Anzeige */ } }
     } catch (e) {
-      status.push({ id: f.id, ok: false, message: kernelMessage(e, f), warnings });
+      tools.delete(f.id);
+      status.push({ id: f.id, ok: false, message: kernelMessage(e, f), warnings, ...(e instanceof RefError ? { cause: e.cause } : {}) });
     }
   }
+
+  /** Körper, an dem ein Schritt arbeitet */
+  function bodyOf(id: string): BodyShape {
+    const b = bodies.find((x) => x.id === id);
+    if (b) return b;
+    const src = m.features.find((x) => x.id === id);
+    const used = m.features.find((x) => x.type === "combine" && !x.suppressed && !x.keep && x.tools.includes(id));
+    throw new RefError(!src || !makesBody(src) ? "Den Körper für diesen Schritt gibt es nicht mehr." : used ? `Körper „${bodyName(m, id)}“ ist in „${used.name}“ aufgegangen.` : `Körper „${bodyName(m, id)}“ ist nicht vorhanden (Schritt fehlerhaft oder unterdrückt).`, id);
+  }
+  function targetBody(f: Feature3D): BodyShape {
+    if (f.type === "combine") { if (!f.target) throw new ExprError("Ersten Körper wählen."); return bodyOf(f.target); }
+    return f.body ? bodyOf(f.body) : bodies[0];
+  }
+  /** Vorlage-Skizze eines früheren Schritts mit ihrer Lage */
+  function sketchIn(id: string, what: string): SketchIn {
+    if (!id) throw new ExprError(`${what} wählen: eine Skizze dafür angeben.`);
+    const x = m.features.find((q) => q.id === id);
+    if (!x || x.type !== "sketch") throw new RefError(`${what}: Die Skizze gibt es nicht mehr (gelöscht?).`, id);
+    if (x.suppressed) throw new RefError(`${what}: „${x.name}“ ist unterdrückt.`, id);
+    const st = status.find((q) => q.id === id);
+    if (!st) throw new RefError(`${what}: „${x.name}“ steht im Baum erst nach diesem Schritt.`, id);
+    if (!st.ok) throw new RefError(`${what}: „${x.name}“ ist fehlerhaft – ${st.message}`, id);
+    const vv = (e: string) => evalExpr(e, pr.values);
+    const fs = resolveSketchPlane(x, m, vv, baseBox!, kindOf(spec), ref);
+    return { f: fs, fr: sketchFrame(fs, vv(fs.level || "0"), baseBox!, kindOf(spec), ref) };
+  }
+  function mirrorPlane(f: Extract<Feature3D, { type: "mirror" }>, v: (e: string) => number): { origin: [number, number, number]; normal: [number, number, number]; label: string } {
+    const [a, b] = baseBox!;
+    if (f.plane === "ref") {
+      const p = f.planeRef ? planes[f.planeRef] : null;
+      if (!p) throw new RefError("Die Spiegelebene gibt es nicht mehr oder sie ist fehlerhaft.", f.planeRef ?? "");
+      return { origin: p.origin, normal: p.normal, label: `an „${m.features.find((x) => x.id === f.planeRef)?.name}“` };
+    }
+    if (f.plane === "face") {
+      if (!f.at) throw new ExprError("Fläche für die Spiegelebene antippen.");
+      const p = sketchFrame(f.at, f.at.level.trim() ? v(f.at.level) : 0, baseBox!, kindOf(spec), ref);
+      return { origin: p.origin, normal: p.normal, label: `an ${sketchPlaneLabel(f.at)}` };
+    }
+    const k = f.plane === "x" ? 0 : f.plane === "y" ? 1 : 2;
+    return { origin: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], normal: [0, 1, 2].map((i) => (i === k ? 1 : 0)) as [number, number, number], label: `an der Mitte ${["links/rechts", "vorn/hinten", "oben/unten"][k]}` };
+  }
+
+  const shape: Shape3D | null = !bodies.length ? null : bodies.length === 1 ? bodies[0].shape : compoundOf(bodies.map((b) => b.shape));
   // Flächen des fertigen Körpers dem Schritt zuordnen, in dem sie zuerst entstanden sind
   const featureFaces: Record<string, number[]> = {};
   if (oc && shape) {
     try {
-      for (const fc of (shape as any).faces) {
-        const sig = faceSig(fc, oc);
+      for (const b of bodies) for (const fc of (b.shape as any).faces) {
+        const sig = `${b.id}|${faceSig(fc, oc)}`;
         const owner = stepSigs.find((st) => st.sigs.has(sig)) ?? stepSigs.at(-1);
         if (owner) (featureFaces[owner.id] ??= []).push(fc.hashCode);
       }
@@ -772,7 +827,17 @@ export function buildModel(m: Model3D, spec: BaseSpec, builtin: Record<string, n
     const a2 = Math.max(c.a, cyl.t0), b2 = Math.min(c.b, cyl.t1);
     if (b2 - a2 > 1e-6) shown.push({ ...c, a: a2, b: b2 });
   }
-  return { shape, status, paramValues: pr.values, paramErrors: pr.errors, zTop, zBottom, baseBox, featureFaces, planes, reused, cosmetics: shown };
+  return { shape, bodies, status, paramValues: pr.values, paramErrors: pr.errors, zTop, zBottom, baseBox, featureFaces, planes, reused, cosmetics: shown };
+}
+
+const useLabel = (f: { operation: "add" | "cut"; newBody?: boolean }) => (f.operation === "cut" ? "Ausschneiden" : f.newBody ? "eigener Körper" : "Aufsetzen");
+/** Ausschneiden ohne Wirkung melden (Werkzeug liegt neben dem Teil) und nichts übrig lassen verhindern. */
+function checkCut(before: Shape3D, after: Shape3D): void {
+  if (!solidsOf(after).length && !solidCount(after)) throw new Error("Vom Teil bliebe nichts übrig.");
+  const a = measureShapeVolumeProperties(before), b = measureShapeVolumeProperties(after);
+  const same = Math.abs(a.volume - b.volume) < 1e-6 * Math.max(1, a.volume);
+  (a as { delete?: () => void }).delete?.(); (b as { delete?: () => void }).delete?.();
+  if (same) throw new Error("Hier wird nichts ausgeschnitten – der Körper liegt neben dem Teil.");
 }
 
 /** Radius der Welle über dem Bereich [x, x+w], wenn dort ein einziger Absatz liegt (sonst null). */

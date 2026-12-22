@@ -5,10 +5,11 @@
  */
 import opencascade from "replicad-opencascadejs";
 import wasmUrl from "replicad-opencascadejs/wasm?url";
-import { setOC, loadFont, measureShapeVolumeProperties, measureShapeSurfaceProperties, measureDistanceBetween, importSTEP, makeProjectedEdges, ProjectionCamera, type Shape3D } from "replicad";
+import { setOC, loadFont, measureShapeVolumeProperties, measureShapeSurfaceProperties, measureDistanceBetween, importSTEP, exportSTEP, makeProjectedEdges, ProjectionCamera, type Shape3D } from "replicad";
 import { measureInfo, type MeasureEntity } from "./measure3d";
 import type { Poly, ViewLines } from "./views3d";
-import { buildModel, isValidSolid, setBuildOC } from "./build";
+import { buildModel, isValidSolid, setBuildOC, type BodyShape } from "./build";
+import { compoundOf } from "./solids";
 import { checkMesh, writeSTL } from "./mesh";
 import { loadImport } from "./importBody";
 import type { BaseSpec } from "./base";
@@ -19,6 +20,8 @@ let ready: Promise<void> | null = null;
 let current: Shape3D | null = null;
 /** Körper für die Zeichnungsansichten (Gewinde sind nur als Bild dargestellt, nicht ausmodelliert). */
 let viewsShape: Shape3D | null = null;
+/** einzelne Körper des Teils (für Auswahl, Eigenschaften und STEP mit Namen) */
+let bodies: BodyShape[] = [];
 let ocRef: any = null;
 
 function init(): Promise<void> {
@@ -34,7 +37,7 @@ function init(): Promise<void> {
 export type WorkerRequest =
   | { id: number; type: "build"; model: Model3D; spec: BaseSpec; builtin: Record<string, number>; warnings: string[]; missing: string[]; quality: { tolerance: number; angular: number }; trial?: boolean }
   | { id: number; type: "ping" }
-  | { id: number; type: "step" }
+  | { id: number; type: "step"; /** Körpernamen (Schlüssel = Körper) */ names?: Record<string, string> }
   | { id: number; type: "views" }
   | { id: number; type: "edges"; points: [number, number, number][] }
   | { id: number; type: "measure"; entities: MeasureEntity[] }
@@ -54,25 +57,27 @@ self.onmessage = async (ev: MessageEvent<WorkerRequest>) => {
       // Vorschau (trial): nur Netz liefern, das gültige Teil im Kern bleibt unverändert
       if (!msg.trial) {
         current = r.shape;
+        bodies = r.bodies;
         viewsShape = null;
-
       }
-      let mesh = null, edges = null, props = null;
+      let mesh = null, edges = null, props: ReturnType<typeof propsOf> | null = null;
+      let list: (ReturnType<typeof propsOf> & { id: string; faceIds: number[] })[] = [];
       if (r.shape) {
-        const m = r.shape.mesh({ tolerance: msg.quality.tolerance, angularTolerance: msg.quality.angular });
-        const e = r.shape.meshEdges({ tolerance: msg.quality.tolerance, angularTolerance: msg.quality.angular });
+        // ausgeblendete Körper nur in der Anzeige weglassen – berechnet und exportiert werden sie weiter
+        const seen = r.bodies.filter((b) => !msg.model.bodies?.[b.id]?.hidden);
+        const shown = seen.length === r.bodies.length || !seen.length ? r.shape : seen.length === 1 ? seen[0].shape : compoundOf(seen.map((b) => b.shape));
+        const m = shown.mesh({ tolerance: msg.quality.tolerance, angularTolerance: msg.quality.angular });
+        const e = shown.meshEdges({ tolerance: msg.quality.tolerance, angularTolerance: msg.quality.angular });
         mesh = { vertices: new Float32Array(m.vertices), normals: new Float32Array(m.normals), triangles: new Uint32Array(m.triangles), faceGroups: m.faceGroups };
         edges = { lines: new Float32Array(e.lines), edgeGroups: e.edgeGroups };
-        const vp = measureShapeVolumeProperties(r.shape);
-        const sp = measureShapeSurfaceProperties(r.shape);
-        props = { volume: vp.volume, area: sp.area, center: vp.centerOfMass, bbox: r.shape.boundingBox.bounds, valid: isValidSolid(r.shape), faces: r.shape.faces.length, edgesCount: r.shape.edges.length };
-        vp.delete?.(); sp.delete?.();
+        props = propsOf(r.shape);
+        if (!msg.trial) list = r.bodies.map((b) => ({ id: b.id, faceIds: b.shape.faces.map((x) => x.hashCode), ...(r.bodies.length === 1 ? props! : propsOf(b.shape)) }));
       }
       const transfer: Transferable[] = mesh ? [mesh.vertices.buffer, mesh.normals.buffer, mesh.triangles.buffer, edges!.lines.buffer] : [];
-      (self as DedicatedWorkerGlobalScope).postMessage({ id: msg.id, ok: true, status: r.status, paramValues: r.paramValues, paramErrors: r.paramErrors, mesh, edges, props, zTop: r.zTop, zBottom: r.zBottom, baseBox: r.baseBox, featureFaces: r.featureFaces, planes: r.planes, reused: r.reused, cosmetics: r.cosmetics, ms: performance.now() - t0 }, transfer);
+      (self as DedicatedWorkerGlobalScope).postMessage({ id: msg.id, ok: true, status: r.status, paramValues: r.paramValues, paramErrors: r.paramErrors, mesh, edges, props, bodies: list, zTop: r.zTop, zBottom: r.zBottom, baseBox: r.baseBox, featureFaces: r.featureFaces, planes: r.planes, reused: r.reused, cosmetics: r.cosmetics, ms: performance.now() - t0 }, transfer);
     } else if (msg.type === "step") {
       if (!current) throw new Error("Kein Körper vorhanden");
-      const blob = current.blobSTEP();
+      const blob = bodies.length > 1 ? exportSTEP(bodies.map((b) => ({ shape: b.shape, name: msg.names?.[b.id] ?? b.id }))) : current.blobSTEP();
       const text = await blob.text();
       // erneut einlesen und prüfen: gültig und gleiches Volumen
       const back = await importSTEP(new Blob([text]));
@@ -82,21 +87,21 @@ self.onmessage = async (ev: MessageEvent<WorkerRequest>) => {
     } else if (msg.type === "edges") {
       if (!current) throw new Error("Kein Körper vorhanden");
       // je angetipptem Punkt die nächstgelegene Kante: Mitte, Richtung, Art
-      const edges = current.edges.map((e: any) => {
+      const edges = bodies.flatMap((b) => b.shape.edges.map((e: any) => ({ e, body: b.id }))).map(({ e, body }) => {
         const pts: [number, number, number][] = [];
         for (let i = 0; i <= 32; i++) { const q = e.pointAt(i / 32); pts.push([q.x, q.y, q.z]); }
-        return { e, pts };
+        return { e, pts, body };
       });
       const out = msg.points.map((p) => {
-        let best: { e: any; d: number } | null = null;
-        for (const { e, pts } of edges) {
+        let best: { e: any; d: number; body: string } | null = null;
+        for (const { e, pts, body } of edges) {
           let d = Infinity;
           for (let i = 0; i < pts.length - 1; i++) d = Math.min(d, segDist(p, pts[i], pts[i + 1]));
-          if (!best || d < best.d) best = { e, d };
+          if (!best || d < best.d) best = { e, d, body };
         }
         if (!best || best.d > 2) return null;
         const m = best.e.pointAt(0.5), t = best.e.tangentAt(0.5);
-        return { mid: [m.x, m.y, m.z], dir: [t.x, t.y, t.z], kind: best.e.geomType as string, length: best.e.length as number };
+        return { mid: [m.x, m.y, m.z], dir: [t.x, t.y, t.z], kind: best.e.geomType as string, length: best.e.length as number, body: best.body };
       });
       (self as DedicatedWorkerGlobalScope).postMessage({ id: msg.id, ok: true, edges: out });
     } else if (msg.type === "measure") {
@@ -140,6 +145,14 @@ self.onmessage = async (ev: MessageEvent<WorkerRequest>) => {
     (self as DedicatedWorkerGlobalScope).postMessage({ id: msg.id, ok: false, error: e instanceof Error ? e.message : String(e) });
   }
 };
+
+/** Volumen, Oberfläche, Schwerpunkt und Außenmaße eines Körpers. */
+function propsOf(s: Shape3D) {
+  const vp = measureShapeVolumeProperties(s), sp = measureShapeSurfaceProperties(s);
+  const out = { volume: vp.volume, area: sp.area, center: vp.centerOfMass, bbox: s.boundingBox.bounds, valid: isValidSolid(s), faces: s.faces.length, edgesCount: s.edges.length };
+  vp.delete?.(); sp.delete?.();
+  return out;
+}
 
 /** Abstand Punkt–Strecke im Raum. */
 function segDist(p: number[], a: number[], b: number[]): number {

@@ -713,7 +713,7 @@ function update3DButtons() {
     let off = !has ? "Zuerst „3D-Modell erstellen“." : "";
     if (!off && p.part === "shaft" && ["hole", "pocket", "shell"].includes(t)) off = "Bei Wellen in dieser Stufe nicht verfügbar.";
     if (!off && p.part !== "shaft" && t === "groove") off = "Einstiche gibt es nur bei Wellen.";
-    if (!off && t === "pattern" && !p.model3d!.features.some((f) => f.type === "hole" || f.type === "pocket" || f.type === "groove" || (f.type === "sketch" && f.shapes.length > 0))) off = "Ein Muster braucht zuerst eine Bohrung, Tasche, Nut oder einen Absatz.";
+    if (!off && t === "pattern" && !p.model3d!.features.some((f) => f.type === "hole" || f.type === "pocket" || f.type === "groove" || (f.type === "sketch" && f.shapes.length > 0 && !f.profileOnly))) off = "Ein Muster braucht zuerst eine Bohrung, Tasche, Nut oder einen Absatz.";
     b.dataset.title ??= b.title;
     b.disabled = !!off;
     b.title = off ? `${b.dataset.title} – ${off}` : b.dataset.title;

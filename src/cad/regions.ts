@@ -5,12 +5,12 @@
  * Für die Anzeige werden die Bereiche als Vielecke angenähert; der 3D-Kern rechnet sie exakt (Schnitt/Abzug).
  */
 import polygonClipping, { type MultiPolygon, type Polygon } from "polygon-clipping";
-import type { SketchFeature, SketchShape } from "./model3d";
-import { geoOf, type UV } from "./sketchDims";
+import { ExprError, type SketchFeature, type SketchShape, type TurnAxis } from "./model3d";
+import { geoOf, linePoints, type UV } from "./sketchDims";
 
 /** Elemente, die eine Fläche umschließen (offene Linienzüge zählen nicht) */
 export function closedShapes(shapes: SketchShape[]): SketchShape[] {
-  return shapes.filter((s) => s.kind !== "poly" || (s.closed && (s.pts?.length ?? 0) >= 3));
+  return shapes.filter((s) => !s.aux && (s.kind !== "poly" || (s.closed && (s.pts?.length ?? 0) >= 3)));
 }
 
 /** Umriss eines Elements als Vieleck (Kreis angenähert) */
@@ -102,4 +102,45 @@ export function faceOutline(tris: [UV, UV, UV][]): UV[][] {
     if (pts.length >= 3) out.push(pts);
   }
   return out;
+}
+
+/* ---------------- Drehachse und Bahn einer Vorlage (auch für die Anzeige ohne CAD-Kern) ---------------- */
+
+const quiet = (v: (e: string) => number) => (e: string) => { try { return v(e); } catch { return NaN; } };
+/** Drehachse in Skizzenkoordinaten: Punkt und Richtung. */
+export function turnAxis2d(shapes: SketchShape[], a: TurnAxis, v: (e: string) => number): { p: UV; d: UV } {
+  const off = a.offset.trim() ? v(a.offset) : 0;
+  if (a.at === "v0") return { p: { u: off, v: 0 }, d: { u: 0, v: 1 } };
+  if (a.at === "u0") return { p: { u: 0, v: off }, d: { u: 1, v: 0 } };
+  if (a.at === "line") {
+    const l = shapes.find((s) => s.id === a.line);
+    if (!l) throw new ExprError("Die Linie für die Drehachse gibt es nicht mehr – bitte die Achse neu wählen.");
+    const g = geoOf(l, quiet(v));
+    if (!g || g.kind !== "poly" || g.pts.length < 2) throw new ExprError("Die Linie für die Drehachse hat keine vollständigen Maße.");
+    const [p, q] = g.pts, L = Math.hypot(q.u - p.u, q.v - p.v);
+    if (L < 1e-9) throw new ExprError("Die Linie für die Drehachse hat keine Länge.");
+    const d = { u: (q.u - p.u) / L, v: (q.v - p.v) / L };
+    return { p: { u: p.u - d.v * off, v: p.v + d.u * off }, d };
+  }
+  let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+  for (const s of closedShapes(shapes)) {
+    if (s.aux || s.ref) continue;
+    for (const q of linePoints(s, quiet(v))?.pts ?? []) { u0 = Math.min(u0, q.u); u1 = Math.max(u1, q.u); v0 = Math.min(v0, q.v); v1 = Math.max(v1, q.v); }
+  }
+  if (!Number.isFinite(u0)) throw new ExprError("Das Profil hat noch keine vollständigen Maße.");
+  if (off < 0) throw new ExprError("Abstand zur Achse bitte ohne Vorzeichen eintragen (0 = Achse am Profilrand).");
+  if (a.at === "left") return { p: { u: u0 - off, v: 0 }, d: { u: 0, v: 1 } };
+  if (a.at === "right") return { p: { u: u1 + off, v: 0 }, d: { u: 0, v: 1 } };
+  if (a.at === "bottom") return { p: { u: 0, v: v0 - off }, d: { u: 1, v: 0 } };
+  return { p: { u: 0, v: v1 + off }, d: { u: 1, v: 0 } };
+}
+
+/** Bahn einer Skizze: erste passende Linie (offen bevorzugt, sonst geschlossene Form als Ring). */
+export function pathShape(f: SketchFeature): SketchShape {
+  const own = f.shapes.filter((s) => !s.ref && s.kind !== "text");
+  const open = own.filter((s) => s.kind === "poly" && !s.closed && !s.aux);
+  const s = open[0] ?? own.find((x) => !x.aux) ?? own[0];
+  if (!s) throw new ExprError(`„${f.name}“ enthält keine Linie – für die Bahn eine Linie oder Kurve zeichnen.`);
+  if (open.length > 1) throw new ExprError(`„${f.name}“ enthält ${open.length} getrennte Linien – die Bahn muss eine durchgehende Linie sein.`);
+  return s;
 }

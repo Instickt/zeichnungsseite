@@ -12,11 +12,12 @@ import { baseFromProject, baseOf, baseSummary, kindOf, thicknessOf, type BaseRes
 import { CadClient } from "./client";
 import { tiltedDrillDir } from "./tilt";
 import {
-  formatPlane, parsePlane, sketchFrame, sketchPlaneLabel, EDGE_SET_LABEL, FEATURE_LABEL, HOLE_FACE_LABEL, MATERIALS, SKETCH_FACE_LABEL, dependencies, emptySolidModel, evalExpr, faceFrame, makeEdgeRef, faceFromNormal, makeFeature, makeSketchShape,
+  formatPlane, parsePlane, sketchFrame, sketchPlaneLabel, EDGE_SET_LABEL, FEATURE_LABEL, HOLE_FACE_LABEL, MATERIALS, SKETCH_FACE_LABEL, bodyName, canMoveTo, dependencies, dependents, emptySolidModel, evalParameters, renameParam, evalExpr, faceFrame, makeEdgeRef, faceFromNormal, makeFeature, makeSketchShape,
   type Box3, type EdgeSet, type FaceFrame, type PlaneFeature, type Feature3D, type HoleFace, type Model3D, type SketchFace, type SketchFeature, type SketchShape,
 } from "./model3d";
 import type { FeatureStatus, ThreadCosmetic } from "./build";
 import type { MeshCheck } from "./mesh";
+import { bodyFeatureText } from "./featureText";
 import { STL_QUALITY } from "./mesh";
 import { loadTextFont, textFont, textPathData } from "./textFont";
 import { ISO_COARSE, axisEndNames, formatAxis, parseAxis, suggestThread, threadProfile, threadSize } from "./threads";
@@ -28,6 +29,11 @@ import { DEFAULT_PART_COLOR, VIEW_LABEL, Viewer3D, type DisplayMode, type EdgeDa
 import { guidePanel } from "../guide";
 import { CMD_HELP_3D, STEPS_3D } from "./help3d";
 import { loadBrand } from "../branding";
+import { BodyWindow, BODY_TYPES, opensWindow, type BodyFeatureType, type SketchTool } from "./bodyWin";
+import { conBadges, conBar, type ConState } from "./conUi";
+import { affectedDialog, treeMenu } from "./treeUi";
+import { solve, valid, violated, hitRef } from "./constraints";
+import { curvePoints } from "./sketchDims";
 import { views3dStore, specKey, viewsKey, wants3DViews, type Views3D } from "./views3d";
 import type { MeasureResult } from "./measure3d";
 
@@ -42,7 +48,8 @@ export interface Ws3DEnv {
 }
 
 interface Props { volume: number; area: number; center: [number, number, number]; bbox: [[number, number, number], [number, number, number]]; valid: boolean; faces: number; edgesCount: number }
-interface BuildReply { cosmetics?: ThreadCosmetic[]; featureFaces?: Record<string, number[]>; planes?: Record<string, FaceFrame>; baseBox: Box3 | null; status: FeatureStatus[]; paramValues: Record<string, number>; paramErrors: Record<string, string>; mesh: MeshData | null; edges: EdgeData | null; props: Props | null; ms: number }
+interface BodyReply extends Props { id: string; faceIds: number[] }
+interface BuildReply { bodies?: BodyReply[]; cosmetics?: ThreadCosmetic[]; featureFaces?: Record<string, number[]>; planes?: Record<string, FaceFrame>; baseBox: Box3 | null; status: FeatureStatus[]; paramValues: Record<string, number>; paramErrors: Record<string, string>; mesh: MeshData | null; edges: EdgeData | null; props: Props | null; ms: number }
 
 const fmt = (n: number, d = 2) => (Math.round(n * 10 ** d) / 10 ** d).toLocaleString("de-DE", { maximumFractionDigits: d });
 export const DISPLAY_MODES: { id: DisplayMode; label: string }[] = [
@@ -99,7 +106,11 @@ export class Workspace3D {
   /** Angetippte Zylinderfläche (für „Gewinde“): Achse, Radius, innen/außen */
   private pickedCyl: { faceId: number; p: [number, number, number]; dir: [number, number, number]; r: number; internal: boolean } | null = null;
   /** Zeichenwerkzeug in der Flächenskizze */
-  private sketchTool: "rect" | "circle" | "poly" | "ngon" | "text" | "edges" | "region" | null = null;
+  private sketchTool: "rect" | "circle" | "poly" | "line" | "curve" | "ngon" | "text" | "edges" | "region" | "cons" | null = null;
+  /** Werkzeug „Bedingungen“: Auswahl, gerade eingetipptes Maß und Vorschau */
+  private con: ConState = { sel: [], type: null, value: "", edit: null, trial: null, msg: "" };
+  /** Fenster für Drehkörper, Bahnkörper, Übergang, Rippe, Formschräge, Spiegeln, Körper verrechnen */
+  readonly bodyWin: BodyWindow;
   /** Strg/⌘ beim letzten Klick in der Skizze gedrückt (Bereiche dazuwählen) */
   private skCtrl = false;
   /** Text-Werkzeug: Text und Schrifthöhe (mm) für den nächsten Klick. */
@@ -170,11 +181,35 @@ export class Workspace3D {
 
   constructor(host: HTMLElement, private env: Ws3DEnv) {
     this.root = host;
+    this.bodyWin = new BodyWindow({
+      view: this.viewHost,
+      model: () => this.model,
+      wizard: () => !!this.preview,
+      values: () => this.last?.paramValues ?? {},
+      volume: () => this.last?.props?.volume ?? null,
+      frame: (f) => this.frameOf(f),
+      baseBox: () => this.last?.baseBox ?? null,
+      bodies: () => (this.last?.bodies ?? []).map((b) => b.id),
+      bodyOfFace: (id) => this.bodyOfFace(id),
+      statusOf: (id) => this.statusOf(id),
+      pickedPlane: () => this.pickedPlane(),
+      trial: (mutate, fid, done) => this.trialPreview(mutate, fid, 220, done),
+      clearTrial: () => this.clearTrial(),
+      commit: (label, fn) => this.change(label, fn),
+      commitWizard: () => this.commitWizard(),
+      select: (id) => { this.selected = id ?? (this.preview ? "wizard" : null); },
+      drawSketch: (f, before, tool) => this.drawTemplate(f, before, tool),
+      markFaces: (ids) => this.viewer?.markFaces(ids),
+      faceAt: (p, n) => this.viewer?.faceAt(p, n)?.faceId ?? null,
+      toScreen: (p) => this.viewer!.toScreen(p),
+      toast: (t) => this.env.toast(t),
+      render: () => this.render(),
+    });
     const left = h("aside", { class: "w3-left", "aria-label": "Konstruktionsbaum" },
       h("div", { class: "mb-head" }, h("span", { text: "Konstruktionsbaum" })), this.tree,
       h("div", { class: "mb-head" }, h("span", { text: "Parameter und Formeln" })), this.params);
     const right = h("aside", { class: "w3-right", "aria-label": "Eigenschaften 3D" }, this.props);
-    this.viewHost.append(this.busy, this.info, this.skLayer, this.plLayer, this.patLayer, this.exLayer, this.patWin, this.hpWin, this.tiltWin, this.edgePop, this.facePop, this.polyAsk);
+    this.viewHost.append(this.busy, this.info, this.skLayer, this.plLayer, this.patLayer, this.exLayer, this.patWin, this.hpWin, this.tiltWin, this.edgePop, this.facePop, this.polyAsk, this.bodyWin.layer, this.bodyWin.win);
     document.addEventListener("pointerdown", (e) => { this.lastPtr = { x: e.clientX, y: e.clientY }; }, true);
     this.patWin.addEventListener("pointerdown", (e) => e.stopPropagation());
     this.tiltWin.addEventListener("pointerdown", (e) => e.stopPropagation());
@@ -217,8 +252,8 @@ export class Workspace3D {
       this.viewer.onPickFace = (id, p, n) => this.onPick(id, p, n);
       this.viewer.onPickEdge = (g, p, add) => this.onPickEdge(g, [p.x, p.y, p.z], add);
       this.viewer.onViewChange = () => { this.placeEdgePop(); this.placeFacePop(); };
-      this.viewer.onRender = () => { this.placeSketch(); this.placePlaceLayer(); this.placePatternLayer(); this.placeExtrudePeek(); };
-      this.viewer.onBoxSelect = (hit) => { if (this.selected === "wizard") return; this.selectPart(hit); if (!hit) this.env.toast("Im Rahmen lag kein Teil. Den Rahmen über das Teil ziehen."); };
+      this.viewer.onRender = () => { this.placeSketch(); this.placePlaceLayer(); this.placePatternLayer(); this.placeExtrudePeek(); this.bodyWin.place(); };
+      this.viewer.onBoxSelect = (hit) => { if (this.selected === "wizard" || this.bodyWin.open) return; this.selectPart(hit); if (!hit) this.env.toast("Im Rahmen lag kein Teil. Den Rahmen über das Teil ziehen."); };
     }
     if (!this.env.editor.project.model3d) this.startWizard();
     this.fitNext = true;
@@ -227,6 +262,7 @@ export class Workspace3D {
   }
 
   close(): void {
+    if (this.bodyWin.open && !this.preview) this.bodyWin.close();
     this.isOpen = false;
     this.preview = null;
     document.body.classList.remove("mode-3d");
@@ -370,8 +406,9 @@ export class Workspace3D {
 
   /* ---------------- Änderungen am Modell ---------------- */
 
-  private change(label: string, fn: (m: Model3D, p: Project) => void): void {
+  private change(label: string, fn0: (m: Model3D, p: Project) => void): void {
     this.clearTrial();
+    const fn = (m: Model3D, p: Project) => { const before = JSON.stringify(m); fn0(m, p); this.keepConstraints(JSON.parse(before) as Model3D, m); };
     if (this.preview) { fn(this.preview, this.env.editor.project); this.render(); this.schedule(); return; }
     // gleicher Wert noch einmal bestätigt (Enter + Verlassen des Felds): kein zusätzlicher Rückgängig-Schritt
     const p0 = this.env.editor.project;
@@ -384,9 +421,64 @@ export class Workspace3D {
     this.env.editor.commit(label, (p) => { if (p.model3d) fn(p.model3d, p); });
   }
 
+  /** Skizzen mit Bedingungen nach jeder Änderung (Maß, Verschieben, Parameter) wieder passend machen. */
+  private keepConstraints(old: Model3D, m: Model3D): void {
+    if (!m.features.some((f) => (f.type === "sketch" || f.type === "base") && f.constraints?.length)) return;
+    const th = this.preview ? this.preview.source?.thickness ?? null : thicknessOf(this.env.editor.project);
+    const vals = evalParameters(m.parameters, th ? { dicke: th } : {}).values;
+    const num = (e: string) => { try { return evalExpr(e, vals); } catch { return NaN; } };
+    for (const f of m.features) {
+      if ((f.type !== "sketch" && f.type !== "base") || !f.constraints?.length || !f.shapes) continue;
+      const o = old.features.find((x) => x.id === f.id) as SketchFeature | undefined;
+      const oldShape = (id: string) => o?.shapes?.find((x) => x.id === id);
+      const corners = (x: SketchShape) => (x.kind === "poly" ? x.pts?.length ?? 0 : x.kind === "rect" ? 4 : 1);
+      // gelöschte Elemente oder andere Eckenzahl: diese Bedingungen gelten nicht mehr
+      f.constraints = f.constraints.filter((c) => valid(c, f.shapes!) && c.refs.every((q) => { const a = oldShape(q.s), b = f.shapes!.find((x) => x.id === q.s); return q.k === "origin" || !a || !b || corners(a) === corners(b); }));
+      if (!f.constraints.length) { delete f.constraints; continue; }
+      if (!violated(f.shapes, f.constraints, num).length) continue;
+      const moved = f.shapes.filter((x) => JSON.stringify(x) !== JSON.stringify(oldShape(x.id))).map((x) => x.id);
+      const q = solve(f.shapes, f.constraints, num, moved);
+      if (q.ok) f.shapes = q.shapes;
+      else if (o?.shapes && o.constraints && JSON.stringify(o.constraints) === JSON.stringify(f.constraints) && moved.length) {
+        // die Änderung widerspricht den Bedingungen: Skizze bleibt, wie sie war
+        if (!violated(o.shapes, f.constraints, num).length) { f.shapes = o.shapes; queueMicrotask(() => this.env.toast("Das Maß ist durch eine Bedingung festgelegt. Unter „Bedingungen“ in der Skizze lässt es sich ändern oder lösen.")); }
+      }
+    }
+  }
+
+  /** Vorlage (Profil, Bahn, Linie) für das offene Fenster zeichnen; danach geht es dort weiter. */
+  private drawTemplate(f: SketchFeature, before: string | null, tool: SketchTool): void {
+    this.pickedFace = null; this.pickedCyl = null; this.viewer?.selectFace(null);
+    this.selected = f.id;
+    this.sketchTool = tool;
+    this.env.editor.commit(`${f.name} zeichnen`, (p) => {
+      const fs = p.model3d!.features, i = before ? fs.findIndex((x) => x.id === before) : -1;
+      if (i > 0) fs.splice(i, 0, f); else fs.push(f);
+    });
+    this.lookAtSketch(f);
+  }
+  private bodyOfFace(id: number): string | null { return this.last?.bodies?.find((b) => b.faceIds.includes(id))?.id ?? null; }
+  /** Körper der angetippten Fläche, wenn es nicht der Hauptkörper ist */
+  private pickedBody(): string | undefined {
+    const b = this.pickedFace ? this.bodyOfFace(this.pickedFace.id) : null;
+    return b && b !== this.model?.features[0]?.id ? b : undefined;
+  }
+  /** Neuen Körper-Schritt im Fenster anlegen (Vorlage bzw. gewählter Schritt wird gleich eingesetzt) */
+  private openBody(type: BodyFeatureType): void {
+    if (this.preview) { this.env.toast("Zuerst das neue Teil fertig erstellen (Skizze und Höhe), dann geht es hier weiter."); return; }
+    if (this.polyDraft) { this.guardDraft(() => this.openBody(type)); return; }
+    const cur = this.model?.features.find((x) => x.id === this.selected) ?? null;
+    if (this.measure.on) this.toggleMeasure();
+    this.patWiz = null; this.sketchTool = null; this.clearPartSel();
+    const body = this.pickedBody() ?? null;
+    this.bodyWin.create(type, { sketch: cur?.type === "sketch" && cur.shapes.length ? cur : null, feature: cur, body });
+  }
+
   addFeature(type: Exclude<Feature3D["type"], "base">): void {
     const m = this.env.editor.project.model3d;
     if (!m) { this.env.toast("Zuerst „3D-Modell erstellen“."); return; }
+    if (this.bodyWin.open) this.bodyWin.close();
+    if (BODY_TYPES.has(type)) { this.openBody(type as BodyFeatureType); return; }
     const n = m.features.filter((f) => f.type === type).length + 1;
     const f = makeFeature(type, n);
     if (f.type === "pattern") {
@@ -396,6 +488,8 @@ export class Workspace3D {
       return;
     }
     let placed = false;
+    const onBody = this.pickedBody();
+    if (onBody && this.selected === "face" && (f.type === "hole" || f.type === "pocket" || f.type === "sketch" || f.type === "thread")) f.body = onBody;
     if ((f.type === "hole" || f.type === "pocket") && this.pickedFace && this.selected === "face") {
       // wie eine Skizze: auf der angetippten Fläche, an der angetippten Stelle (1-mm-Raster)
       const pl = this.pickedPlane();
@@ -466,16 +560,31 @@ export class Workspace3D {
   /** Senkrecht auf die Ebene einer Skizze schauen (Hauptfläche oder freie Ebene). */
   lookAtSketch(f: { face: SketchFace; plane?: string; planeRef?: string }): void {
     if ((f as unknown as Feature3D).type === "base") { this.viewer?.setView("top"); this.viewer?.clearHover(); return; }
-    if (f.planeRef) { const fr = this.last?.planes?.[f.planeRef]; if (fr) { this.viewer?.lookAlong(fr.normal, fr.yDir); this.viewer?.clearHover(); } return; }
-    const fr = parsePlane(f.plane);
-    if (!fr) { this.lookAtFace(f.face); return; }
-    this.viewer?.lookAlong(fr.normal, fr.yDir);
+    let nz = f.face === "top" || f.face === "bottom" ? 1 : 0;
+    if (f.planeRef) {
+      const fr = this.last?.planes?.[f.planeRef];
+      if (!fr) return;
+      this.viewer?.lookAlong(fr.normal, fr.yDir); nz = Math.abs(fr.normal[2]);
+    } else {
+      const fr = parsePlane(f.plane);
+      if (fr) { this.viewer?.lookAlong(fr.normal, fr.yDir); nz = Math.abs(fr.normal[2]); } else this.lookAtFace(f.face);
+    }
+    // Vorlagen (Bahn, Profil, Linie) entstehen meist über oder neben dem Teil – dort Platz lassen, auch unter der Leiste
+    if ((f as SketchFeature).profileOnly) {
+      const phone = document.documentElement.classList.contains("m");
+      this.viewer?.giveRoom(phone ? 0.85 : 0.75, nz > 0.9 ? 0.06 : phone ? 0.24 : 0.14);
+    }
     this.viewer?.clearHover();
   }
 
   /* ---------------- Auswahl auf der 3D-Fläche ---------------- */
 
   private onPick(id: number | null, p: { x: number; y: number; z: number } | null, n: { x: number; y: number; z: number } | null): void {
+    if (this.bodyWin.active) {
+      if (this.bodyWin.picking && id !== null && p && n) this.pickedFace = { id, point: [p.x, p.y, p.z], normal: [n.x, n.y, n.z] };
+      this.bodyWin.onPick(id, p ? [p.x, p.y, p.z] : null, n ? [n.x, n.y, n.z] : null);
+      return;
+    }
     // Bohrung/Tasche gewählt: Antippen derselben Fläche setzt sie an diese Stelle
     if (this.patWiz) {
       // Muster-Assistent: angetippte Fläche gehört zu welcher Bohrung, Tasche, Nut …?
@@ -517,6 +626,7 @@ export class Workspace3D {
   }
 
   private onPickEdge(group: number, point: [number, number, number], add: boolean): void {
+    if (this.bodyWin.active) return;
     // Muster-Assistent: Kante am Rand der Bohrung/Nut angetippt → diese Vorlage
     if (this.patWiz) { if (this.patWiz.step === 1) this.pickPatternSource(this.patternSourceAt(point)); return; }
     // Bohrung im Winkel: Bezugskante antippen (Richtung exakt aus dem CAD-Kern)
@@ -561,13 +671,16 @@ export class Workspace3D {
     if (!m || !box || !this.pickedEdges.length) return;
     try { if (!(evalExpr(value, this.last?.paramValues ?? {}) > 0)) throw new Error(); }
     catch { this.env.toast(`${type === "fillet" ? "Radius" : "Fasenbreite"}: bitte einen Wert größer 0 eintragen.`, "error"); return; }
-    const r = await this.client.request<{ edges: ({ mid: [number, number, number]; dir: [number, number, number]; kind: string } | null)[] }>({ type: "edges", points: this.pickedEdges.map((e) => e.point) });
+    const r = await this.client.request<{ edges: ({ mid: [number, number, number]; dir: [number, number, number]; kind: string; body: string } | null)[] }>({ type: "edges", points: this.pickedEdges.map((e) => e.point) });
+    const on = [...new Set(r.edges.map((e) => e?.body))];
+    if (on.length > 1 && on.every(Boolean)) { this.env.toast("Die Kanten gehören zu verschiedenen Körpern. Bitte je Körper einen eigenen Schritt anlegen.", "error"); return; }
     if (r.edges.some((e) => !e)) { this.env.toast("Eine angetippte Kante wurde nicht gefunden. Bitte erneut antippen.", "error"); return; }
     const refs = r.edges.map((e) => makeEdgeRef(e!.mid, e!.dir, e!.kind, box));
     const n = m.features.filter((f) => f.type === type).length + 1;
     const f = makeFeature(type, n) as Extract<Feature3D, { type: "fillet" | "chamfer" }>;
     f.edges = "picked";
     f.picked = refs;
+    if (on[0] && on[0] !== m.features[0].id) f.body = on[0];
     if (f.type === "fillet") f.radius = value; else f.size = value;
     this.selected = f.id;
     this.env.editor.commit(`${FEATURE_LABEL[type]} an ${refs.length} ${refs.length === 1 ? "Kante" : "Kanten"}`, (p) => { p.model3d!.features.push(f); });
@@ -830,7 +943,7 @@ export class Workspace3D {
   private polyFields(f: SketchFeature, sh: SketchShape, idx: number, upd: (label: string, fn: (q: SketchShape) => void) => void): Node[] {
     const out: Node[] = [];
     const pts = sh.pts ?? [];
-    out.push(h("p", { class: sh.closed ? "help w3-poly-ok" : "w3-poly-open", id: `w3-sk${idx}-state`, text: sh.closed ? `Geschlossen · ${pts.length} Punkte` : "Offen – ergibt noch keinen Körper. Nur geschlossene Konturen funktionieren." }));
+    out.push(h("p", { class: sh.closed ? "help w3-poly-ok" : "w3-poly-open", id: `w3-sk${idx}-state`, text: sh.closed ? `Geschlossen · ${pts.length} Punkte` : f.profileOnly || sh.aux ? `Offene Linie · ${pts.length} Punkte` : "Offen – ergibt noch keinen Körper. Nur geschlossene Konturen funktionieren." }));
     const list = h("div", { class: "w3-polypts" });
     pts.forEach((pt, j) => {
       const num = (key: "x" | "y") => {
@@ -877,7 +990,9 @@ export class Workspace3D {
   /* ---------------- Zeichnen in der Skizze (Grundskizze und auf dem Bauteil) ---------------- */
 
   /** Kontur, die gerade Punkt für Punkt gezeichnet wird (noch nicht im Modell). */
-  private polyDraft: { fid: string; pts: { u: number; v: number }[] } | null = null;
+  private polyDraft: { fid: string; kind: "poly" | "line" | "curve"; pts: { u: number; v: number }[] } | null = null;
+  /** Werkzeuge, die Punkt für Punkt zeichnen */
+  private get penTool(): "poly" | "line" | "curve" | null { const t = this.sketchTool; return t === "poly" || t === "line" || t === "curve" ? t : null; }
   /** angeklicktes Skizzenelement (Maße + Verschieben) */
   private skSel: { fid: string; sid: string } | null = null;
   /** Verschieben mit gedrückter Maustaste */
@@ -983,13 +1098,13 @@ export class Workspace3D {
         if ([x, y, hh].every(Number.isFinite) && hh > 0 && (sh.text ?? "").trim()) g.append(el("path", { d: textPathData(fo, sh.text ?? "", x, y, hh), class: `w3-skshape-svg w3-sktext${sel}`, ...common }));
         return;
       }
-      if (sh.kind === "circle") { const d = val(sh.d); if ([x, y, d].every(Number.isFinite) && d > 0) g.append(el("circle", { cx: x, cy: -y, r: d / 2, class: `w3-skshape-svg${sel}`, ...common })); }
+      if (sh.kind === "circle") { const d = val(sh.d); if ([x, y, d].every(Number.isFinite) && d > 0) g.append(el("circle", { cx: x, cy: -y, r: d / 2, class: `w3-skshape-svg${sh.aux ? " w3-skaux" : ""}${sel}`, ...common })); }
       else if (sh.kind === "poly") {
         const pts = (sh.pts ?? []).map((q) => [val(q.x), val(q.y)]).filter((q) => q.every(Number.isFinite));
-        const outl = sh.closed && sh.corners?.some(Boolean) && pts.length === (sh.pts ?? []).length ? cornerOutline(pts as [number, number][], (sh.corners ?? []).map((k) => (k ? { type: k.type, size: val(k.size) } : null))) : pts;
-        if (pts.length >= 2) g.append(el(sh.closed ? "polygon" : "polyline", { points: outl.map((q) => `${q[0]},${-q[1]}`).join(" "), class: `${sh.closed ? "w3-skshape-svg" : "w3-skshape-open"}${sel}`, "data-poly": sh.id, ...common }));
+        const outl = sh.curve ? curvePoints(pts.map(([u, w]) => ({ u, v: w })), !!sh.closed).map((q) => [q.u, q.v] as [number, number]) : sh.closed && sh.corners?.some(Boolean) && pts.length === (sh.pts ?? []).length ? cornerOutline(pts as [number, number][], (sh.corners ?? []).map((k) => (k ? { type: k.type, size: val(k.size) } : null))) : pts;
+        if (pts.length >= 2) g.append(el(sh.closed ? "polygon" : "polyline", { points: outl.map((q) => `${q[0]},${-q[1]}`).join(" "), class: `${sh.closed ? "w3-skshape-svg" : "w3-skshape-open"}${sh.aux ? " w3-skaux" : ""}${!sh.closed && f.profileOnly ? " is-line" : ""}${sel}`, "data-poly": sh.id, ...common }));
       }
-      else { const w = val(sh.w), hh = val(sh.h), r = Number.isFinite(val(sh.r)) ? val(sh.r) : 0; if ([x, y, w, hh].every(Number.isFinite) && w > 0 && hh > 0) g.append(el("rect", { x: x - w / 2, y: -y - hh / 2, width: w, height: hh, rx: r, class: `w3-skshape-svg${sel}`, ...common })); }
+      else { const w = val(sh.w), hh = val(sh.h), r = Number.isFinite(val(sh.r)) ? val(sh.r) : 0; if ([x, y, w, hh].every(Number.isFinite) && w > 0 && hh > 0) g.append(el("rect", { x: x - w / 2, y: -y - hh / 2, width: w, height: hh, rx: r, class: `w3-skshape-svg${sh.aux ? " w3-skaux" : ""}${sel}`, ...common })); }
     });
     // gewählte Linien („Linien wählen“) und ihre gemeinsame Ecke
     const se = this.skEdges;
@@ -1002,7 +1117,8 @@ export class Workspace3D {
     }
     const d = this.polyDraft;
     if (d && d.fid === f.id && d.pts.length) {
-      const pts = [...d.pts, ...(this.skIn.cursor ? [this.skIn.cursor] : [])];
+      const raw = [...d.pts, ...(this.skIn.cursor ? [this.skIn.cursor] : [])];
+      const pts = d.kind === "curve" ? curvePoints(raw, false) : raw;
       g.append(el("polyline", { points: pts.map((q) => `${q.u},${-q.v}`).join(" "), class: "w3-skdraft", id: "w3-skdraft", ...extra }));
       g.append(el("circle", { cx: d.pts[0].u, cy: -d.pts[0].v, r: span * 0.012, class: "w3-skfirst", id: "w3-skfirst" }));
     }
@@ -1012,9 +1128,9 @@ export class Workspace3D {
   private toolButtons(f: SketchFeature): HTMLElement[] {
     const out: HTMLElement[] = [];
     const isBase = (f as unknown as Feature3D).type === "base";
-    for (const [t, label] of [["rect", "Rechteck ziehen"], ["circle", "Kreis ziehen"], ["poly", "Kontur"], ["ngon", "Vieleck"], ["text", "Text"], ["edges", "Linien wählen"], ...(isBase ? [] : [["region", "Bereich wählen"] as const])] as const) {
-      const b = h("button", { type: "button", id: `w3-sk-${t}`, "aria-pressed": String(this.sketchTool === t), text: label, title: t === "poly" ? "Kontur Punkt für Punkt anklicken; zum Schließen auf den ersten Punkt klicken" : t === "ngon" ? "Regelmäßiges Vieleck: Eckenzahl wählen, von der Mitte aus aufziehen" : t === "text" ? "Text eintragen, Schrifthöhe wählen, dann auf die Fläche klicken" : t === "edges" ? "Zwei Linien anklicken, die sich in einer Ecke treffen – dann Radius oder Fase" : t === "region" ? "Bereich anklicken, der extrudiert werden soll (z. B. die Fläche um einen Kreis oder den Kreis selbst). Mit gedrückter Strg-Taste mehrere Bereiche." : "" });
-      b.addEventListener("click", () => this.guardDraft(() => { this.sketchTool = t; this.skEdges = null; this.skEdgeOp = null; this.render(); }));
+    for (const [t, label] of [["rect", "Rechteck ziehen"], ["circle", "Kreis ziehen"], ["poly", "Kontur"], ["line", "Linie"], ["curve", "Kurve"], ["ngon", "Vieleck"], ["text", "Text"], ["edges", "Linien wählen"], ["cons", "Bedingungen"], ...(isBase || f.profileOnly ? [] : [["region", "Bereich wählen"] as const])] as const) {
+      const b = h("button", { type: "button", id: `w3-sk-${t}`, "aria-pressed": String(this.sketchTool === t), text: label, title: t === "poly" ? "Kontur Punkt für Punkt anklicken; zum Schließen auf den ersten Punkt klicken" : t === "line" ? "Offene Linie oder Linienzug Punkt für Punkt, z. B. als Bahn, Rippe oder Drehachse; auf den letzten Punkt klicken = fertig" : t === "curve" ? "Weiche Kurve durch die angeklickten Punkte; auf den letzten Punkt klicken = fertig" : t === "cons" ? "Bedingungen und Maße: waagrecht, parallel, gleich, Tangente, Länge, Winkel …" : t === "ngon" ? "Regelmäßiges Vieleck: Eckenzahl wählen, von der Mitte aus aufziehen" : t === "text" ? "Text eintragen, Schrifthöhe wählen, dann auf die Fläche klicken" : t === "edges" ? "Zwei Linien anklicken, die sich in einer Ecke treffen – dann Radius oder Fase" : t === "region" ? "Bereich anklicken, der extrudiert werden soll (z. B. die Fläche um einen Kreis oder den Kreis selbst). Mit gedrückter Strg-Taste mehrere Bereiche." : "" });
+      b.addEventListener("click", () => this.guardDraft(() => { this.sketchTool = t; this.skEdges = null; this.skEdgeOp = null; this.resetCon(); this.render(); }));
       out.push(b);
     }
     if (this.sketchTool === "ngon") {
@@ -1058,8 +1174,13 @@ export class Workspace3D {
     }
     const d = this.polyDraft;
     if (d && d.fid === f.id) {
-      const cl = h("button", { type: "button", class: "btn-create", id: "w3-poly-close", text: "Kontur schließen" });
+      const cl = h("button", { type: "button", class: d.kind === "poly" ? "btn-create" : "", id: "w3-poly-close", text: d.kind === "poly" ? "Kontur schließen" : "Schließen" });
       cl.addEventListener("click", () => this.closeDraft());
+      if (d.kind !== "poly") {
+        const fin = h("button", { type: "button", class: "btn-create", id: "w3-line-done", text: d.kind === "curve" ? "Kurve fertig" : "Linie fertig" });
+        fin.addEventListener("click", () => this.finishLine());
+        out.push(fin);
+      }
       const cx = h("button", { type: "button", id: "w3-poly-cancel", text: "Verwerfen" });
       cx.addEventListener("click", () => { this.polyDraft = null; this.render(); });
       // nächsten Punkt genau setzen: Länge (mm) und Winkel (0° = nach rechts, 90° = nach oben)
@@ -1091,6 +1212,8 @@ export class Workspace3D {
 
   private toolHelp(f: SketchFeature): string {
     const d = this.polyDraft;
+    if (this.sketchTool === "line" || this.sketchTool === "curve") return d && d.fid === f.id ? `${d.kind === "curve" ? "Kurve" : "Linie"}: ${d.pts.length} ${d.pts.length === 1 ? "Punkt" : "Punkte"} – weitere anklicken; auf den letzten Punkt klicken = fertig` : this.sketchTool === "curve" ? "Kurve: Punkte nacheinander anklicken, sie werden weich verbunden." : "Linie: Anfang und Ende anklicken, mit weiteren Punkten wird es ein Linienzug. Gut als Bahn, Rippe oder Drehachse.";
+    if (this.sketchTool === "cons") return "Bedingungen: ein oder zwei Teile der Skizze antippen, dann oben die Bedingung wählen. Die Zeichen an den Linien lassen sich antippen und wieder lösen.";
     if (this.sketchTool === "poly") return d && d.fid === f.id ? `Kontur: ${d.pts.length} ${d.pts.length === 1 ? "Punkt" : "Punkte"} – weitere Punkte anklicken, zum Schließen auf den ersten Punkt (gelb) klicken` : "Kontur: Eckpunkte nacheinander anklicken (Raster 1 mm). Nur geschlossene Konturen ergeben einen Körper.";
     if (this.sketchTool === "edges") {
       const n = this.skEdges?.fid === f.id ? this.skEdges.edges.length : 0;
@@ -1104,22 +1227,31 @@ export class Workspace3D {
     return "Werkzeug wählen (Rechteck, Kreis oder Kontur) – je Wahl wird ein Element gezeichnet. Oder ein Element mit Maßen anlegen.";
   }
 
+  /** Offene Linie bzw. Kurve übernehmen. */
+  private finishLine(): boolean {
+    const d = this.polyDraft;
+    if (!d) return false;
+    if (d.pts.length < 2) { this.env.toast("Eine Linie braucht mindestens 2 Punkte."); return false; }
+    return this.takeDraft(false);
+  }
   /** Entwurf schließen und als Kontur übernehmen. */
-  private closeDraft(): boolean {
+  private closeDraft(): boolean { return this.takeDraft(true); }
+  private takeDraft(closed: boolean): boolean {
     const d = this.polyDraft;
     const f = d && this.model?.features.find((x) => x.id === d.fid) as SketchFeature | undefined;
     if (!d || !f) return false;
-    if (d.pts.length < 3) { this.env.toast("Eine Kontur braucht mindestens 3 Punkte."); return false; }
+    if (closed && d.pts.length < 3) { this.env.toast("Eine Kontur braucht mindestens 3 Punkte."); return false; }
     const str = (n: number) => String(Math.round(n * 1000) / 1000).replace(".", ",");
     this.polyDraft = null; this.skIn.cursor = null;
     // ein Element je Werkzeugwahl: für das nächste Element das Werkzeug neu wählen
     this.sketchTool = null;
     const q = makeSketchShape("poly");
     q.pts = d.pts.map((p) => ({ x: str(p.u), y: str(p.v) }));
-    q.closed = true;
+    q.closed = closed;
+    if (d.kind === "curve" && d.pts.length > 2) q.curve = true;
     this.skSel = { fid: f.id, sid: q.id };
     this.skLive = [];
-    this.change(`${f.name}: Kontur gezeichnet`, (mm) => {
+    this.change(`${f.name}: ${d.kind === "curve" ? "Kurve" : closed ? "Kontur" : "Linie"} gezeichnet`, (mm) => {
       (mm.features.find((x) => x.id === f.id) as SketchFeature).shapes.push(JSON.parse(JSON.stringify(q)));
     });
     return true;
@@ -1129,6 +1261,7 @@ export class Workspace3D {
   guardDraft(next: () => void): void {
     const d = this.polyDraft;
     if (!d || d.pts.length < 2) { this.polyDraft = null; next(); return; }
+    if (d.kind !== "poly") { if (this.finishLine()) next(); return; } // Linie und Kurve dürfen offen bleiben
     const box = this.polyAsk;
     const msg = h("p", { text: d.pts.length >= 3 ? `Die Kontur ist noch offen (${d.pts.length} Punkte). Nur geschlossene Konturen ergeben einen Körper.` : "Die Kontur ist noch offen und hat erst 2 Punkte. Für eine geschlossene Kontur sind mindestens 3 Punkte nötig." });
     const acts = h("div", { class: "edge-actions" });
@@ -1152,6 +1285,7 @@ export class Workspace3D {
   private skDown(f: SketchFeature, p: { u: number; v: number }, px: { x: number; y: number }, root: ParentNode): boolean {
     if (this.sketchTool === "edges") { this.pickSkEdge(f, p); return false; }
     if (this.sketchTool === "region") { this.pickRegion(f, p); return false; }
+    if (this.sketchTool === "cons") { this.pickCon(f, p); return false; }
     if (!this.sketchTool) {
       const vals = this.last?.paramValues ?? {};
       const val = (e: string) => { try { return evalExpr(e, vals); } catch { return NaN; } };
@@ -1176,12 +1310,12 @@ export class Workspace3D {
       this.refreshDims();
       return;
     }
-    if (this.sketchTool === "poly") {
+    if (this.penTool) {
       const d = this.polyDraft;
       if (!d || d.fid !== f.id) return;
       this.skIn.cursor = p;
       const dl = root.querySelector("#w3-skdraft");
-      dl?.setAttribute("points", [...d.pts, p].map((q) => `${q.u},${-q.v}`).join(" "));
+      dl?.setAttribute("points", (d.kind === "curve" ? curvePoints([...d.pts, p], false) : [...d.pts, p]).map((q) => `${q.u},${-q.v}`).join(" "));
       this.skLive = segmentDims([...d.pts, p], false);
       // aktueller Winkel als Text in der Skizze am Mauszeiger (verändert das Layout nicht)
       const lp = d.pts.at(-1);
@@ -1236,12 +1370,14 @@ export class Workspace3D {
     this.skIn.start = null; this.skIn.px = null;
     if (!a || !apx) return;
     const str = (n: number) => String(Math.round(n * 1000) / 1000).replace(".", ",");
-    if (this.sketchTool === "poly") {
+    if (this.penTool) {
       if (Math.hypot(px.x - apx.x, px.y - apx.y) > 6) return; // gezogen = Ansicht, kein Punkt
-      const d = this.polyDraft && this.polyDraft.fid === f.id ? this.polyDraft : (this.polyDraft = { fid: f.id, pts: [] });
+      const d = this.polyDraft && this.polyDraft.fid === f.id ? this.polyDraft : (this.polyDraft = { fid: f.id, kind: this.penTool, pts: [] });
       const first = d.pts[0];
       if (first && d.pts.length >= 3 && Math.hypot(a.u - first.u, a.v - first.v) <= Math.max(1, 8 * unitPx)) { this.closeDraft(); return; }
       const last = d.pts.at(-1);
+      // Linie/Kurve: noch einmal auf den letzten Punkt = fertig
+      if (d.kind !== "poly" && last && d.pts.length >= 2 && Math.hypot(a.u - last.u, a.v - last.v) <= Math.max(0.5, 8 * unitPx)) { this.finishLine(); return; }
       if (last && last.u === a.u && last.v === a.v) return;
       d.pts.push(a);
       this.skIn.cursor = null;
@@ -1298,6 +1434,38 @@ export class Workspace3D {
     this.change(`${f.name}: ${s2.kind === "circle" ? "Kreis" : "Rechteck"} gezeichnet`, (mm) => {
       (mm.features.find((x) => x.id === f.id) as SketchFeature).shapes.push(JSON.parse(JSON.stringify(q)));
     });
+  }
+
+  private numNow = (e: string): number => { try { return evalExpr(e, this.last?.paramValues ?? {}); } catch { return NaN; } };
+  private resetCon(): void { this.con = { sel: [], type: null, value: "", edit: null, trial: null, msg: "" }; }
+  /** Werkzeug „Bedingungen“: Teil der Skizze dazuwählen oder abwählen (höchstens zwei) */
+  private pickCon(f: SketchFeature, p: UV): void {
+    const c = this.con, r = hitRef(f.shapes, this.numNow, p, Math.max(0.6, 11 * this.skUnitPx));
+    c.type = null; c.trial = null; c.msg = ""; c.edit = null;
+    if (!r) c.sel = [];
+    else {
+      const i = c.sel.findIndex((q) => q.s === r.s && q.k === r.k && q.i === r.i);
+      c.sel = i >= 0 ? c.sel.filter((_, k) => k !== i) : c.sel.length >= 2 ? [r] : [...c.sel, r];
+    }
+    this.render();
+  }
+  private conHost(f: SketchFeature) {
+    return {
+      shapes: f.shapes, list: f.constraints ?? [], num: this.numNow, state: this.con, render: () => this.render(), redraw: () => this.redrawShapes(f),
+      apply: (label: string, list: NonNullable<SketchFeature["constraints"]>, shapes: SketchShape[]) => {
+        this.con.trial = null;
+        this.change(`${f.name}: ${label}`, (mm) => { const ff = mm.features.find((x) => x.id === f.id) as SketchFeature; ff.shapes = shapes; if (list.length) ff.constraints = list; else delete ff.constraints; });
+      },
+    };
+  }
+  /** nur die Elemente in der Skizze neu zeichnen (Vorschau einer Bedingung beim Eintippen) */
+  private redrawShapes(f: SketchFeature): void {
+    const g = this.skLayer.querySelector("#w3-skshapes"), ext = this.faceExtent(f);
+    if (!g || !ext) return;
+    g.replaceChildren();
+    const el = (tag: string, a: Record<string, string | number>) => { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const [k, v] of Object.entries(a)) e.setAttribute(k, String(v)); return e; };
+    this.drawShapes(g, this.con.trial ? { ...f, shapes: this.con.trial } : f, el, { "vector-effect": "non-scaling-stroke" }, Math.max(ext.u1 - ext.u0, ext.v1 - ext.v0));
+    this.refreshDims();
   }
 
   /** Schlüsselweite beim Aufziehen: auf ganze mm gerundet (wie das 1-mm-Raster). */
@@ -1373,7 +1541,7 @@ export class Workspace3D {
     svg.addEventListener("pointerup", (ev) => { const p = toLocal(ev); if (p) this.skUp(f, p, { x: ev.clientX, y: ev.clientY }, unitPx(), svg); });
     svg.append(el("g", { id: "w3-skdims-p", class: "w3-skdims" }));
     requestAnimationFrame(() => this.refreshDims());
-    svg.addEventListener("dblclick", () => { if (this.sketchTool === "poly" && this.polyDraft) this.guardDraft(() => this.render()); });
+    svg.addEventListener("dblclick", () => { if (this.penTool && this.polyDraft) this.guardDraft(() => this.render()); });
     wrap.append(svg, h("p", { class: "help", id: "w3-sk-help", text: this.toolHelp(f) }));
     return wrap;
   }
@@ -1407,12 +1575,12 @@ export class Workspace3D {
     const entering = this.skActiveId !== f.id;
     this.skActiveId = f.id;
     this.viewer?.setSketchMode(true);
-    if (entering) { if (!this.sketchTool) this.sketchTool = "rect"; this.skSel = null; this.lookAtSketch(f); }
+    if (entering) { this.resetCon(); if (!this.sketchTool) this.sketchTool = "rect"; this.skSel = null; this.lookAtSketch(f); }
     const NS = "http://www.w3.org/2000/svg";
     const el = (tag: string, a: Record<string, string | number>) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(a)) e.setAttribute(k, String(v)); return e; };
     const svg = el("svg", { class: "w3-sksvg-part", id: "w3-sksvg" }) as SVGSVGElement;
     const g = el("g", { id: "w3-skg" });
-    svg.append(g, el("g", { id: "w3-skdims", class: "w3-skdims" }));
+    svg.append(g, el("g", { id: "w3-skcons", class: "w3-skcons" }), el("g", { id: "w3-skdims", class: "w3-skdims" }));
     const ns = { "vector-effect": "non-scaling-stroke" };
     // Zeichenfeld = Fläche des Teils, mit 10-mm-Raster
     g.append(el("rect", { x: ext.u0, y: -ext.v1, width: ext.u1 - ext.u0, height: ext.v1 - ext.v0, class: isBase ? "w3-skface-part w3-skbase-part" : "w3-skface-part", ...ns }));
@@ -1426,12 +1594,18 @@ export class Workspace3D {
       const refs = this.skRefLines(f);
       g.append(el("path", { d: refs.map((q) => `M${q.a.u} ${-q.a.v}L${q.b.u} ${-q.b.v}`).join(""), class: "w3-skref", id: "w3-skrefs", "data-count": refs.length, ...ns }));
     }
-    this.drawShapes(g, f, el, ns, span);
+    const sg = el("g", { id: "w3-skshapes" });
+    g.append(sg);
+    this.drawShapes(sg, this.con.trial ? { ...f, shapes: this.con.trial } : f, el, ns, span);
     if (this.sketchHint && this.sketchHint.face === f.face && (this.sketchHint.plane ?? "") === (f.plane ?? "")) g.append(el("circle", { cx: this.sketchHint.u, cy: -this.sketchHint.v, r: span * 0.01, class: "w3-skhint" }));
     g.append(el("path", { class: "w3-skpreview", id: "w3-skpreview", d: "", ...ns }));
     // Werkzeugleiste oben links auf der Ansicht
     const bar = h("div", { class: "w3-skbar", role: "toolbar", "aria-label": "Skizze auf dem Bauteil" });
-    bar.append(h("strong", { text: `${f.name}` }), ...this.toolButtons(f));
+    // Werkzeuge in einer eigenen Reihe: am Handy eine wischbare Zeile (sonst verdeckt die Leiste die halbe Ansicht)
+    const parts = this.toolButtons(f), isTool = (x: HTMLElement) => x.matches("button[id^='w3-sk-']");
+    const row = h("span", { class: "w3-skrow" }, ...parts.filter(isTool));
+    const oldRow = this.skLayer.querySelector<HTMLElement>(".w3-skrow"), rowX = oldRow?.scrollLeft ?? 0;
+    bar.append(h("strong", { text: `${f.name}` }), row, ...parts.filter((x) => !isTool(x)));
     const refBtn = (id: string, text: string) => {
       const b = h("button", { type: "button", id, class: this.skShowEdges ? "" : "rb-hot", "aria-pressed": String(this.skShowEdges), text, title: "Rand der Fläche in die Skizze übernehmen: Danach „Bereich wählen“ – z. B. die Fläche um einen Kreis oder den Kreis selbst extrudieren. Die Kanten dienen auch als Bezug für Abstände. Nochmals klicken = wieder entfernen." });
       b.addEventListener("click", () => this.toggleTakeEdges(f));
@@ -1445,18 +1619,20 @@ export class Workspace3D {
     const selSh = this.skSel?.fid === f.id ? f.shapes.find((x) => x.id === this.skSel!.sid) : undefined;
     const vals0 = this.last?.paramValues ?? {};
     const selG = selSh ? geoOf(selSh, (e: string) => { try { return evalExpr(e, vals0); } catch { return NaN; } }) : null;
-    if (selSh && selG) {
+    if (this.sketchTool === "cons") bar.append(conBar(this.conHost(f)));
+    else if (selSh && selG) {
       const kindName = { rect: "Rechteck", circle: "Kreis", poly: selSh.closed ? "Kontur" : "Linienzug", text: "Text", ngon: "Vieleck" } as Record<string, string>;
       bar.append(this.dimBar({ key: `${f.id}|${selSh.id}`, title: `Maße ${kindName[selSh.kind] ?? "Element"}:`, sh: selSh, g: selG, refs: isBase ? [] : this.skRefLines(f),
         apply: (q, label) => this.change(`${f.name}: ${label}`, (mm) => { const ff = mm.features.find((x) => x.id === f.id) as unknown as SketchFeature; ff.shapes = ff.shapes.map((x) => (x.id === q.id ? q : x)); }) }));
+      bar.append(this.shapeOptions(f, selSh));
     } else if (f.shapes.length) {
       bar.append(h("div", { class: "w3-dimbar w3-dimbar-hint", id: "w3-dimbar-hint", text: "Element antippen: oben erscheinen seine Maße zum Ändern (Größe und Abstand zu Kante oder Nullpunkt)." }));
     }
     // kleine Leiste an der Maus (gleiche Werkzeuge, folgt dem Zeiger)
     const mini = h("div", { class: "w3-skmini", id: "w3-skmini", role: "toolbar", "aria-label": "Skizzenwerkzeuge an der Maus" });
-    const icon: Record<string, string> = { rect: "▭", circle: "○", poly: "⬠", ngon: "⬡", text: "T" };
-    for (const [t, label] of [["rect", "Rechteck ziehen"], ["circle", "Kreis ziehen"], ["poly", "Kontur"], ["ngon", "Vieleck"], ["text", "Text"]] as const) {
-      const b = h("button", { type: "button", id: `w3-mini-${t}`, "aria-pressed": String(this.sketchTool === t), title: label, "aria-label": label }, h("span", { class: "w3-mini-ic", text: icon[t] }), h("span", { text: label.replace(" ziehen", "") }));
+    const icon: Record<string, string> = { rect: "▭", circle: "○", poly: "⬠", line: "╱", curve: "∿", ngon: "⬡", text: "T" };
+    for (const [t, label] of [["rect", "Rechteck ziehen"], ["circle", "Kreis ziehen"], ["poly", "Kontur"], ["line", "Linie"], ["curve", "Kurve"], ["ngon", "Vieleck"], ["text", "Text"]] as const) {
+      const b = h("button", { type: "button", id: `w3-mini-${t}`, "aria-pressed": String(this.sketchTool === t), title: label, "aria-label": label }, h("span", { class: "w3-mini-ic", text: icon[t] }), ["line", "curve", "ngon", "text"].includes(t) ? "" : h("span", { text: label.replace(" ziehen", "") }));
       b.addEventListener("click", () => this.guardDraft(() => { this.sketchTool = t; this.render(); }));
       mini.append(b);
     }
@@ -1470,9 +1646,27 @@ export class Workspace3D {
     md.addEventListener("click", () => this.leaveSketch());
     mini.append(md);
     if (this.miniPos) { mini.style.left = `${this.miniPos.x}px`; mini.style.top = `${this.miniPos.y}px`; } else mini.hidden = true;
+    // bei Bedingungen, Linie und Kurve wird direkt nebenan weitergeklickt – die kleine Leiste läge unter dem nächsten Punkt
+    if (this.sketchTool === "cons" || (this.polyDraft?.fid === f.id && this.polyDraft.kind && this.polyDraft.kind !== "poly")) mini.classList.add("is-off");
     this.keepFocus(this.skLayer, () => this.skLayer.replaceChildren(svg, bar, mini));
     this.skLayer.hidden = false;
+    if (row.scrollWidth > row.clientWidth) {
+      row.scrollLeft = rowX;
+      const on = row.querySelector<HTMLElement>("[aria-pressed='true']");
+      if (on && (on.offsetLeft < row.scrollLeft || on.offsetLeft + on.offsetWidth > row.scrollLeft + row.clientWidth)) row.scrollLeft = on.offsetLeft - 24;
+    }
     this.placeSketch();
+  }
+
+  /** Gewähltes Element: Hilfslinie (gibt keinen Körper) und bei Linienzügen gerade/weich */
+  private shapeOptions(f: SketchFeature, sh: SketchShape): HTMLElement {
+    const box = h("span", { class: "w3-skopts" });
+    const set = (label: string, fn: (q: SketchShape) => void) => this.change(`${f.name}: ${label}`, (mm) => { const q = (mm.features.find((x) => x.id === f.id) as SketchFeature).shapes.find((x) => x.id === sh.id); if (q) fn(q); });
+    const btn = (id: string, text: string, on: boolean, title: string, fn: () => void) => { const b = h("button", { type: "button", id, "aria-pressed": String(on), text, title }); b.addEventListener("click", fn); box.append(b); };
+    if (sh.kind !== "text") btn("w3-sk-aux", "Hilfslinie", !!sh.aux, "Hilfslinie: ergibt keinen Körper, dient als Drehachse oder Bezug", () => set(sh.aux ? "keine Hilfslinie" : "Hilfslinie", (q) => { if (q.aux) delete q.aux; else q.aux = true; }));
+    if (sh.kind === "poly" && (sh.pts?.length ?? 0) > 2 && !sh.corners?.some(Boolean)) btn("w3-sk-soft", "Weiche Kurve", !!sh.curve, "Punkte weich statt gerade verbinden", () => set(sh.curve ? "gerade Linien" : "weiche Kurve", (q) => { if (q.curve) delete q.curve; else q.curve = true; }));
+    btn("w3-sk-del", "Löschen", false, "Element löschen", () => { this.skSel = null; this.change(`${f.name}: Element löschen`, (mm) => { const ff = mm.features.find((x) => x.id === f.id) as SketchFeature; ff.shapes = ff.shapes.filter((x) => x.id !== sh.id); }); });
+    return box;
   }
 
   /* ---------------- Bohrung/Tasche auf der Fläche setzen ---------------- */
@@ -1827,7 +2021,7 @@ export class Workspace3D {
   private patternSources(): Feature3D[] {
     const m = this.env.editor.project.model3d;
     if (!m) return [];
-    return m.features.filter((x) => !x.suppressed && (x.type === "hole" || x.type === "pocket" || x.type === "groove" || (x.type === "sketch" && x.shapes.length > 0)) && (this.statusOf(x.id)?.ok ?? true));
+    return m.features.filter((x) => !x.suppressed && (x.type === "hole" || x.type === "pocket" || x.type === "groove" || (x.type === "sketch" && x.shapes.length > 0 && !x.profileOnly && !x.newBody)) && (this.statusOf(x.id)?.ok ?? true));
   }
   private patternKindName(f: Feature3D): string {
     if (f.type === "hole") return "Bohrung";
@@ -1868,6 +2062,7 @@ export class Workspace3D {
     if (!this.patternSources().length) { this.env.toast("Ein Muster braucht zuerst eine Bohrung, Tasche, Nut oder einen Absatz."); return; }
     const r = this.viewHost.getBoundingClientRect();
     const pos = { x: Math.max(8, Math.min(r.width - 330, this.lastPtr.x - r.left + 14)), y: Math.max(8, Math.min(r.height - 260, this.lastPtr.y - r.top + 14)) };
+    if (this.bodyWin.open) this.bodyWin.close();
     this.patWiz = { step: source ? 2 : 1, source, kind: "rect", countX: "2", dx: "", countY: "1", dy: "", count: "", cx: "", cy: "", angle: "360", pos };
     this.pickedFace = null;
     if (this.selected === "face") this.selected = null;
@@ -1986,7 +2181,10 @@ export class Workspace3D {
       const c = btn("w3-pw-circ", "◌ Rund (Lochkreis)", w.kind === "circular" ? "is-on" : "");
       c.addEventListener("click", () => { w.kind = "circular"; w.step = 3; this.render(); });
       if (src?.type === "groove") { c.setAttribute("disabled", ""); c.title = "Einstiche nur als Reihe entlang der Welle"; }
-      body.append(h("div", { class: "w3-pw-row" }, r, c));
+      const pth = btn("w3-pw-path", "〰 Entlang einer Linie");
+      pth.addEventListener("click", () => { const id = w.source!; this.patWiz = null; this.render(); this.bodyWin.createPathPattern(id); });
+      if (src?.type === "groove") pth.setAttribute("disabled", "");
+      body.append(h("div", { class: "w3-pw-row" }, r, c, pth));
       const back = btn("w3-pw-back", "Zurück");
       back.addEventListener("click", () => { w.step = 1; this.render(); });
       nav.append(back);
@@ -2024,7 +2222,7 @@ export class Workspace3D {
     this.patWin.replaceChildren(head, body);
     this.patWin.style.left = `${w.pos.x}px`; this.patWin.style.top = `${w.pos.y}px`;
     this.patWin.hidden = false;
-    if (fid) { const n = this.patWin.querySelector<HTMLInputElement>(`#${fid}`); if (n) { n.focus(); n.setSelectionRange?.(n.value.length, n.value.length); } }
+    if (fid) { const n = this.patWin.querySelector<HTMLInputElement>(`#${fid}`); if (n) { n.focus(); if (n.type === "text") n.setSelectionRange(n.value.length, n.value.length); } }
     this.updatePatternInfo();
     this.drawPatternPreview();
   }
@@ -2101,7 +2299,7 @@ export class Workspace3D {
   trialBusy = false;
   trialInfo: { ok: boolean; message?: string; volume?: number } | null = null;
   /** Geänderte Kopie des Modells probehalber berechnen und golden zeigen; das Teil selbst bleibt unverändert. */
-  trialPreview(mutate: (m: Model3D) => void, fid: string | null, delay = 220): void {
+  trialPreview(mutate: (m: Model3D) => void, fid: string | null, delay = 220, done?: (r: { ok: boolean; message?: string; volume?: number }) => void): void {
     const m0 = this.env.editor.project.model3d;
     if (!m0 || this.preview || !this.lastBase || !this.viewer) return;
     const tok = ++this.trialTok;
@@ -2120,7 +2318,8 @@ export class Workspace3D {
         this.trialInfo = { ok: !st || st.ok, message: st?.message, volume: r.props?.volume };
         if (r.mesh && (!st || st.ok)) this.viewer?.setGhost(r.mesh, r.edges);
         else this.viewer?.setGhost(null, null);
-      } catch { if (tok === this.trialTok) this.viewer?.setGhost(null, null); }
+        done?.(this.trialInfo);
+      } catch (e) { done?.({ ok: false, message: e instanceof Error ? e.message : String(e) }); if (tok === this.trialTok) this.viewer?.setGhost(null, null); }
       finally { if (tok === this.trialTok) this.trialBusy = false; }
     }, delay);
   }
@@ -2139,7 +2338,7 @@ export class Workspace3D {
     inp.addEventListener("keydown", (e) => { if (e.key === "Escape") this.clearTrial(); });
   }
   /** Angetippte Kanten: Radius/Fase probehalber */
-  private edgeRefsCache: { key: string; refs: ReturnType<typeof makeEdgeRef>[] } | null = null;
+  private edgeRefsCache: { key: string; refs: ReturnType<typeof makeEdgeRef>[]; body?: string } | null = null;
   private trialEdge(type: "fillet" | "chamfer", value: string): void {
     const box = this.last?.baseBox;
     if (!box || !this.pickedEdges.length) return;
@@ -2149,29 +2348,30 @@ export class Workspace3D {
     const key = this.pickedEdges.map((e) => e.point.join(",")).join(";");
     const tok = this.trialTok + 1;
     this.trialBusy = true;
-    const go = (refs: ReturnType<typeof makeEdgeRef>[]) => {
+    const go = (refs: ReturnType<typeof makeEdgeRef>[], body?: string) => {
       if (this.trialTok >= tok + 1) { return; }
       const fid = "vorschau-kante";
       this.trialPreview((m) => {
         const f = makeFeature(type, 1) as Extract<Feature3D, { type: "fillet" | "chamfer" }>;
         f.id = fid; f.edges = "picked"; f.picked = refs;
+        if (body && body !== m.features[0].id) f.body = body;
         if (f.type === "fillet") f.radius = value; else f.size = value;
         m.features.push(f);
       }, fid);
     };
-    if (this.edgeRefsCache?.key === key) { go(this.edgeRefsCache.refs); return; }
-    void this.client.request<{ edges: ({ mid: [number, number, number]; dir: [number, number, number]; kind: string } | null)[] }>({ type: "edges", points: this.pickedEdges.map((e) => e.point) }).then((r) => {
+    if (this.edgeRefsCache?.key === key) { go(this.edgeRefsCache.refs, this.edgeRefsCache.body); return; }
+    void this.client.request<{ edges: ({ mid: [number, number, number]; dir: [number, number, number]; kind: string; body: string } | null)[] }>({ type: "edges", points: this.pickedEdges.map((e) => e.point) }).then((r) => {
       if (r.edges.some((e) => !e)) { this.trialBusy = false; return; }
       const refs = r.edges.map((e) => makeEdgeRef(e!.mid, e!.dir, e!.kind, box));
-      this.edgeRefsCache = { key, refs };
-      go(refs);
+      this.edgeRefsCache = { key, refs, body: r.edges[0]?.body };
+      go(refs, r.edges[0]?.body);
     });
   }
 
   /** Drehpunkt: gewählte Kante bzw. Fläche, sonst Mitte des Teils (nicht während Skizze, Vorschau oder Assistent) */
   private updatePivot(): void {
     const v = this.viewer;
-    if (!v || !this.last?.mesh || this.preview || this.activeSketch() || this.exPeek || this.hp) return;
+    if (!v || !this.last?.mesh || this.preview || this.activeSketch() || this.exPeek || this.hp || this.bodyWin.open) return;
     const e = this.selected === "edges" ? this.pickedEdges.at(-1) : undefined, f = this.selected === "face" ? this.pickedFace : null;
     if (e) v.pivot.set(`e${e.group}|${this.last.ms}`, v.edgeCenter(e.group));
     else if (f) v.pivot.set(`f${f.id}|${this.last.ms}`, v.faceCenter(f.id));
@@ -2189,7 +2389,7 @@ export class Workspace3D {
     }
     const m = this.preview;
     const base = m?.features[0] as Extract<Feature3D, { type: "base" }> | undefined;
-    if (!base || this.hpDismissed || this.polyDraft || this.skIn.start || (base.height ?? "").trim() || !(base.shapes ?? []).length) return;
+    if (!base || base.turn || this.bodyWin.open || this.hpDismissed || this.polyDraft || this.skIn.start || (base.height ?? "").trim() || !(base.shapes ?? []).length) return;
     queueMicrotask(() => { if (!this.hp && this.preview?.features[0] === base) this.openHeightPopup(base.id); });
   }
   openHeightPopup(fid: string): void {
@@ -2213,6 +2413,8 @@ export class Workspace3D {
       for (const [id, , , on] of opts) row.querySelector(`#w3-hp-${id}`)?.classList.toggle("is-on", on());
       const thr = f.type === "sketch" && over.operation === "cut" && over.through;
       inp.disabled = !!thr;
+      const or = this.hpWin.querySelector<HTMLElement>("#w3-hp-ownrow");
+      if (or) or.hidden = over.operation === "cut";
       lab.textContent = f.type === "base" ? "Höhe des Teils" : thr ? "Durch den ganzen Körper" : over.operation === "cut" ? "Tiefe (Ausschneiden)" : "Höhe (Aufsetzen)";
       if (this.exPeek) { this.exPeek.height = inp.value; this.exPeek.over = { ...over }; }
       if (!this.exPeek) this.startPopupPeek(fid, inp, over);
@@ -2223,11 +2425,28 @@ export class Workspace3D {
       b.addEventListener("click", () => { set(); sync(); if (!inp.disabled) inp.focus(); });
       row.append(b);
     }
+    // weitere Wege aus derselben Skizze: drehen, nur als Vorlage, eigener Körper
+    const more = h("div", { class: "w3-pw-row w3-hp-more" });
+    const alt = (id: string, text: string, title: string, fn: () => void) => { const b = h("button", { type: "button", id, text, title }); b.addEventListener("click", () => { this.closeHeightPopup(); fn(); }); more.append(b); };
+    alt("w3-hp-turn", "⟳ Drehen statt hochziehen", "Skizze um eine Achse drehen: Welle, Scheibe, Flansch, Hülse", () => {
+      if (f.type === "base") { if (isNew) this.hpDismissed = false; this.bodyWin.turnBase(f); }
+      else { this.selected = f.id; this.openBody("revolve"); }
+    });
+    let ownBody: HTMLInputElement | null = null;
+    if (f.type === "sketch") {
+      if (!f.height.trim()) alt("w3-hp-template", "Nur als Vorlage", "Skizze ohne eigenen Körper – als Profil, Bahn oder Linie für Drehkörper, Bahnkörper, Übergang und Rippe", () => {
+        this.change(`${f.name}: nur Vorlage`, (mm) => { (mm.features.find((q) => q.id === fid) as SketchFeature).profileOnly = true; });
+        this.env.toast("Als Vorlage gemerkt. Jetzt oben Drehkörper, Bahnkörper, Übergang oder Rippe wählen.");
+      });
+      ownBody = h("input", { type: "checkbox", id: "w3-hp-own" }) as HTMLInputElement;
+      ownBody.checked = !!f.newBody;
+    }
+    const ownRow = ownBody ? h("label", { class: "check w3-bw-check", id: "w3-hp-ownrow", title: "Bleibt als eigener, benannter Körper stehen und lässt sich später verrechnen" }, ownBody, " als eigener Körper") : null;
     const cancel = h("button", { type: "button", id: "w3-hp-cancel", text: "Abbrechen" });
     const ok = h("button", { type: "button", id: "w3-hp-ok", class: "btn-create", text: isNew ? "3D-Teil erstellen" : "Übernehmen" });
     const body = h("div", { class: "w3-pw-body" },
       h("label", { class: "w3-pw-f w3-hp-f" }, lab, inp, h("span", { class: "w3-dimu", text: "mm" })),
-      row,
+      row, ...(ownRow ? [ownRow] : []), more,
       h("p", { class: "help", text: "Goldene Umrisse = Vorschau. Enter übernimmt, Esc bricht ab. Rechts in der Leiste lässt sich die Höhe später ändern." }),
       h("div", { class: "w3-pw-nav" }, cancel, ok));
     const doCancel = () => { if (isNew) this.hpDismissed = true; this.closeHeightPopup(); };
@@ -2244,7 +2463,7 @@ export class Workspace3D {
         if (!ff) return;
         if (!(ff.type === "sketch" && over.operation === "cut" && over.through)) ff.height = v;
         if (ff.type === "base" && over.direction) ff.direction = over.direction;
-        if (ff.type === "sketch") { ff.operation = over.operation!; ff.through = !!over.through; }
+        if (ff.type === "sketch") { ff.operation = over.operation!; ff.through = !!over.through; if (ownBody?.checked && ff.operation === "add") ff.newBody = true; else delete ff.newBody; }
       });
     };
     x.addEventListener("click", doCancel);
@@ -2433,14 +2652,16 @@ export class Workspace3D {
       this.sketchTool = null; this.wizardSketchDone = true; this.hpDismissed = false;
       this.render();
       this.viewer?.setView("iso");
-      this.openHeightPopup(this.preview.features[0].id);
+      const b0 = this.preview.features[0];
+      if (b0.type === "base" && b0.turn) this.bodyWin.turnBase(b0); else this.openHeightPopup(b0.id);
       return;
     }
     const f = this.activeSketch();
     this.sketchTool = null;
     this.selected = null;
     this.render();
-    if (f && (f as unknown as Feature3D).type === "sketch") this.openHeightPopup(f.id);
+    if (f && (f as unknown as Feature3D).type === "sketch" && !f.profileOnly) this.openHeightPopup(f.id);
+    else if (f?.profileOnly) this.viewer?.setView("iso");
   }
 
   /** Skizzenebene an die aktuelle Kamera anpassen (zoomt und verschiebt mit dem Bauteil). */
@@ -2593,7 +2814,9 @@ export class Workspace3D {
     const f = this.activeSketch();
     if (onPart && f && this.skMatrix) {
       const m = this.skMatrix;
-      this.renderDims(onPart, this.dimItems(f), (q) => { const r = m.transformPoint(new DOMPoint(q.u, -q.v)); return { x: r.x, y: r.y }; }, 1);
+      this.renderDims(onPart, this.sketchTool === "cons" ? [] : this.dimItems(f), (q) => { const r = m.transformPoint(new DOMPoint(q.u, -q.v)); return { x: r.x, y: r.y }; }, 1);
+      const cg = this.skLayer.querySelector("#w3-skcons");
+      if (cg) conBadges(cg, { shapes: this.con.trial ?? f.shapes, list: f.constraints ?? [], num: this.numNow, state: this.sketchTool === "cons" ? this.con : null }, (q) => { const t = m.transformPoint(new DOMPoint(q.u, -q.v)); return { x: t.x, y: t.y }; }, (id) => { this.sketchTool = "cons"; this.resetCon(); this.con.edit = id; this.render(); });
       return;
     }
     const panel = this.props.querySelector("#w3-skdims-p");
@@ -2603,7 +2826,7 @@ export class Workspace3D {
     const ctm = svg.getScreenCTM();
     if (!ctm) return;
     this.skUnitPx = 1 / (Math.hypot(ctm.a, ctm.b) || 1);
-    this.renderDims(panel, this.dimItems(pf), (q) => ({ x: q.u, y: -q.v }), this.skUnitPx);
+    this.renderDims(panel, this.sketchTool === "cons" ? [] : this.dimItems(pf), (q) => ({ x: q.u, y: -q.v }), this.skUnitPx);
   }
 
   /** Skizze, deren Zeichenfläche rechts im Eigenschaftenfeld steht (Grundskizze). */
@@ -2687,7 +2910,7 @@ export class Workspace3D {
     };
     host.addEventListener("pointerup", finish, { capture: true });
     host.addEventListener("pointercancel", finish, { capture: true });
-    host.addEventListener("dblclick", (ev) => { if (this.activeSketch() && this.sketchTool === "poly" && this.polyDraft) { ev.stopPropagation(); this.guardDraft(() => this.render()); } }, { capture: true });
+    host.addEventListener("dblclick", (ev) => { if (this.activeSketch() && this.penTool && this.polyDraft) { ev.stopPropagation(); this.guardDraft(() => this.render()); } }, { capture: true });
   }
 
   /** Kleine Leiste folgt der Maus; kommt der Zeiger in ihre Nähe, bleibt sie stehen (damit man sie anklicken kann). */
@@ -2921,6 +3144,9 @@ export class Workspace3D {
     this.updatePlaceLayer();
     this.updateTiltWin();
     this.updatePatternWizard();
+    this.bodyWin.sync(!!this.activeSketch());
+    this.bodyWin.extra = this.isOpen && !this.preview ? this.freeTemplates() : [];
+    this.bodyWin.drawLayer();
     this.autoHeightPopup();
     this.updatePivot();
     // gewählter Schritt im Konstruktionsbaum: seine Flächen am Teil leicht hervorheben
@@ -2936,13 +3162,23 @@ export class Workspace3D {
     document.querySelector('[data-add3d="thread"]')?.classList.toggle("rb-hot", !!this.pickedCyl && this.isOpen);
   }
 
+  /** Vorlagen, die am Teil zu sehen sind: noch nirgends verwendet oder gerade gewählt (nicht während des Zeichnens) */
+  private freeTemplates(): SketchFeature[] {
+    const m = this.model, act = this.activeSketch();
+    if (!m || act || this.measure.on) return [];
+    const sel = m.features.find((x) => x.id === this.selected);
+    const show = new Set(sel ? dependencies(m, sel).features : []);
+    return m.features.filter((x): x is SketchFeature => x.type === "sketch" && !!x.profileOnly && !x.suppressed && (x.id === this.selected || show.has(x.id) || !dependents(m, x.id).length));
+  }
   /** Gewählte Hilfsebene (oder die Ebene der aktiven Skizze) zeigen und das Teil dort aufschneiden. */
   private showPlanes(): void {
     if (!this.viewer) return;
     const f = this.model?.features.find((x) => x.id === this.selected);
     const id = f?.type === "plane" ? f.id : f?.type === "sketch" && f.planeRef ? f.planeRef : null;
-    const fr = id && this.isOpen && !this.measure.on ? this.last?.planes?.[id] ?? null : null;
-    const key = fr ? `${id}|${fr.origin.join(",")}|${fr.normal.join(",")}|${fr.xDir.join(",")}` : "";
+    // Vorlage im Inneren des Teils: dort aufschneiden, damit man die Skizze sieht
+    const inner = f?.type === "sketch" && f.profileOnly && !f.planeRef && !f.suppressed && this.isOpen && !this.measure.on && f.level.trim() !== "0" && this.activeSketch() === f ? this.frameOf(f) : null;
+    const fr = inner ?? (id && this.isOpen && !this.measure.on ? this.last?.planes?.[id] ?? null : null);
+    const key = fr ? `${id ?? f?.id}|${fr.origin.join(",")}|${fr.normal.join(",")}|${fr.xDir.join(",")}` : "";
     if (key === this.planeKey) return;
     this.planeKey = key;
     this.viewer.showPlane(fr);
@@ -2952,7 +3188,7 @@ export class Workspace3D {
   /** Fläche angetippt: „Skizze erstellen“, „Bohrung“ bzw. „Gewinde“ gleich an der Maus. */
   private renderFacePop(): void {
     const pf = this.pickedFace;
-    const show = this.isOpen && !this.measure.on && this.selected === "face" && !!pf;
+    const show = this.isOpen && !this.measure.on && !this.bodyWin.open && this.selected === "face" && !!pf;
     if (!show || !pf) { this.facePop.hidden = true; this.facePop.replaceChildren(); return; }
     const btn = (id: string, text: string, fn: () => void, hot = false) => {
       const b = h("button", { type: "button", id, text, class: hot ? "btn-create" : "" });
@@ -3033,31 +3269,139 @@ export class Workspace3D {
 
   private statusOf(id: string): FeatureStatus | undefined { return this.last?.status.find((s) => s.id === id); }
 
+  private treeKey = "";
   private renderTree(): void {
     const m = this.model;
     const out: HTMLElement[] = [];
     if (!m) { this.tree.replaceChildren(h("p", { class: "help", text: "Noch kein 3D-Modell." })); return; }
+    const nameOf = (id: string) => m.features.find((x) => x.id === id)?.name;
     m.features.forEach((f, i) => {
       const st = this.statusOf(f.id);
       const state = f.suppressed ? "off" : !st ? "wait" : !st.ok ? "error" : st.warnings.length ? "warn" : "ok";
-      const b = h("button", { type: "button", class: `w3-node is-${state}`, role: "treeitem", "data-id": f.id, "aria-selected": String(this.selected === f.id) });
+      const b = h("button", { type: "button", class: `w3-node is-${state}${f.type === "sketch" && f.profileOnly ? " is-template" : ""}`, role: "treeitem", "data-id": f.id, "aria-selected": String(this.selected === f.id) });
       const nr = h("span", { class: "w3-nr", text: String(i + 1).padStart(2, "0") });
       const name = h("span", { class: "w3-name", text: f.name + (f.suppressed ? " (unterdrückt)" : "") });
       const det = h("span", { class: "w3-detail", text: this.summary(f) });
       const dot = h("span", { class: `mb-dot ${state === "error" ? "missing" : state === "warn" ? "warning" : "ok"}`, title: state === "error" ? st?.message ?? "" : state === "warn" ? st!.warnings.join(" ") : "in Ordnung" });
       b.append(dot, nr, name, det);
-      b.addEventListener("click", () => this.guardDraft(() => { this.selected = f.id; this.render(); }));
-      b.addEventListener("dblclick", () => { this.selected = f.id; this.render(); (this.props.querySelector("input:not([role=switch]), select") as HTMLElement | null)?.focus(); });
-      out.push(b);
-      if (st && !st.ok) out.push(h("div", { class: "w3-err", text: st.message }));
+      b.addEventListener("click", () => this.guardDraft(() => { if (this.bodyWin.active) this.bodyWin.close(); this.selected = f.id; this.render(); }));
+      b.addEventListener("dblclick", () => this.editFeature(f.id));
+      const row = h("div", { class: "w3-treerow" }, b);
+      if (!this.preview) {
+        const more = h("button", { type: "button", class: "w3-more", "data-more": f.id, title: "Bearbeiten, umbenennen, unterdrücken …", "aria-label": `Menü für ${f.name}`, "aria-haspopup": "menu", text: "⋯" });
+        more.addEventListener("click", () => this.openTreeMenu(f.id, more));
+        b.addEventListener("contextmenu", (e) => { e.preventDefault(); this.openTreeMenu(f.id, more); });
+        row.append(more);
+      }
+      out.push(row);
+      if (st && !st.ok) {
+        const err = h("div", { class: "w3-err", "data-err": f.id }, h("div", { text: st.message }));
+        // Ursache und Folgen: welcher frühere Schritt schuld ist, welche späteren darunter leiden
+        if (st.cause && nameOf(st.cause)) {
+          const c = h("button", { type: "button", class: "w3-cause", "data-cause": st.cause, text: `Ursache: ${nameOf(st.cause)}` });
+          c.addEventListener("click", () => { this.selected = st.cause!; this.render(); this.tree.querySelector(`[data-id="${CSS.escape(st.cause!)}"]`)?.scrollIntoView({ block: "nearest" }); });
+          err.append(c);
+        }
+        const later = dependents(m, f.id).filter((x) => !x.suppressed);
+        if (later.length) err.append(h("div", { class: "w3-later", text: `Betrifft auch: ${later.map((x) => x.name).join(", ")}` }));
+        out.push(err);
+      }
     });
+    out.push(...this.bodyList(m));
+    // Baum nur neu aufbauen, wenn sich etwas ändert – sonst ginge der Doppelklick auf einen Schritt verloren
+    const key = out.map((e) => e.outerHTML).join("");
+    if (key === this.treeKey && this.tree.childElementCount) return;
+    if (this.tree.querySelector(".w3-rename")) return; // gerade wird umbenannt
+    this.treeKey = key;
     this.tree.replaceChildren(...out);
+  }
+  /** Körperliste unter dem Baum (ab zwei Körpern): Name, Volumen, ausblenden */
+  private bodyList(m: Model3D): HTMLElement[] {
+    const bs = this.last?.bodies ?? [];
+    if (this.preview || bs.length < 2) return [];
+    const box = h("div", { class: "w3-bodies", id: "w3-bodies" }, h("div", { class: "w3-bodies-t", text: `Körper (${bs.length})` }));
+    for (const b of bs) {
+      const hidden = !!m.bodies?.[b.id]?.hidden, name = bodyName(m, b.id);
+      const eye = h("button", { type: "button", class: "w3-eye", "data-eye": b.id, "aria-pressed": String(!hidden), title: hidden ? "Einblenden" : "Ausblenden (wird weiter berechnet und exportiert)", "aria-label": `${name} ${hidden ? "einblenden" : "ausblenden"}`, text: hidden ? "○" : "◉" });
+      eye.addEventListener("click", () => this.change(`${name} ${hidden ? "einblenden" : "ausblenden"}`, (mm) => this.setBody(mm, b.id, { hidden: hidden ? undefined : true })));
+      const nm = h("button", { type: "button", class: "w3-bodyname", "data-body": b.id, title: "Umbenennen" }, h("span", { text: name }), h("span", { class: "w3-detail", text: `${fmt(b.volume / 1000)} cm³` }));
+      nm.addEventListener("click", () => this.inlineRename(nm, name, (v) => this.change(`Körper heißt ${v}`, (mm) => this.setBody(mm, b.id, { name: v }))));
+      box.append(h("div", { class: `w3-bodyrow${hidden ? " is-hidden" : ""}` }, eye, nm));
+    }
+    return [box];
+  }
+  private setBody(m: Model3D, id: string, info: { name?: string; hidden?: true }): void {
+    const all = { ...(m.bodies ?? {}) }, b = { ...(all[id] ?? {}), ...info };
+    for (const k of ["name", "hidden"] as const) if (!b[k]) delete b[k];
+    if (Object.keys(b).length) all[id] = b; else delete all[id];
+    if (Object.keys(all).length) m.bodies = all; else delete m.bodies;
+  }
+  /** Name an Ort und Stelle ändern: Enter übernimmt, Esc verwirft */
+  private inlineRename(at: HTMLElement, value: string, done: (v: string) => void): void {
+    const inp = h("input", { class: "w3-rename", id: "w3-rename", value, autocomplete: "off", "aria-label": "Neuer Name", maxlength: "80" });
+    let over = false;
+    const end = (ok: boolean) => { if (over) return; over = true; const v = inp.value.trim(); inp.remove(); at.hidden = false; this.treeKey = ""; if (ok && v && v !== value) done(v); else this.renderTree(); };
+    inp.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") end(true); else if (e.key === "Escape") end(false); });
+    inp.addEventListener("blur", () => end(true));
+    at.hidden = true; at.after(inp);
+    inp.focus(); inp.select();
+  }
+  /** Schritt bearbeiten: im Fenster am Teil, in der Skizze bzw. in den Feldern rechts */
+  editFeature(id: string): void {
+    const f = this.model?.features.find((x) => x.id === id);
+    if (!f || this.preview) return;
+    this.selected = id;
+    if (opensWindow(f) && !f.suppressed) { this.bodyWin.edit(f); return; }
+    this.render();
+    (this.props.querySelector("input:not([role=switch]), select") as HTMLElement | null)?.focus();
+  }
+  private openTreeMenu(id: string, at: HTMLElement): void {
+    const m = this.model, f = m?.features.find((x) => x.id === id);
+    if (!m || !f) return;
+    const i = m.features.indexOf(f), base = f.type === "base";
+    const node = () => this.tree.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`);
+    const users = dependents(m, id);
+    treeMenu(at, f.name, [
+      { id: "edit", text: "Bearbeiten", run: () => this.editFeature(id), ...(f.suppressed ? { off: "Der Schritt ist unterdrückt – erst wieder aktivieren." } : {}) },
+      { id: "rename", text: "Umbenennen", run: () => { const n = node(); if (n) this.inlineRename(n, f.name, (v) => this.change("Umbenennen", (mm) => { mm.features.find((x) => x.id === id)!.name = v; })); } },
+      ...(base ? [] : [
+        { id: "suppress", text: f.suppressed ? "Wieder aktivieren" : "Unterdrücken", run: () => this.suppressFeature(id) },
+        { id: "up", text: "Nach oben", run: () => this.moveFeature(id, i - 1), ...(canMoveTo(m, id, i - 1) ? {} : { off: "Geht nicht: Der Schritt davor wird hier gebraucht." }) },
+        { id: "down", text: "Nach unten", run: () => this.moveFeature(id, i + 1), ...(canMoveTo(m, id, i + 1) ? {} : { off: "Geht nicht: Ein späterer Schritt braucht diesen." }) },
+        { id: "delete", text: users.length ? `Löschen … (${users.length} abhängig)` : "Löschen", danger: true, run: () => this.deleteFeature(id) },
+      ]),
+    ]);
+  }
+  private moveFeature(id: string, to: number): void { this.change("Reihenfolge ändern", (mm) => { const k = mm.features.findIndex((x) => x.id === id); const [x] = mm.features.splice(k, 1); mm.features.splice(to, 0, x); }); }
+  private suppressFeature(id: string): void {
+    const m = this.model!, f = m.features.find((x) => x.id === id)!;
+    const set = (ids: string[], on: boolean) => this.change(on ? "Unterdrücken" : "Aktivieren", (mm) => { for (const x of mm.features) if (ids.includes(x.id)) { if (on) x.suppressed = true; else delete x.suppressed; } });
+    if (f.suppressed) {
+      // beim Aktivieren die unterdrückten Grundlagen mitnehmen, sonst bliebe der Schritt fehlerhaft
+      const need = [id], add = (x: Feature3D) => { for (const d of dependencies(m, x).features) { const q = m.features.find((y) => y.id === d); if (q?.suppressed && !need.includes(d)) { need.push(d); add(q); } } };
+      add(f);
+      set(need, false);
+      if (need.length > 1) this.env.toast(`Mit aktiviert: ${need.slice(1).map((d) => m.features.find((x) => x.id === d)?.name).join(", ")}`);
+      return;
+    }
+    const later = dependents(m, id).filter((x) => !x.suppressed);
+    if (!later.length) { set([id], true); return; }
+    affectedDialog({ what: "suppress", name: f.name, affected: later, all: () => set([id, ...later.map((x) => x.id)], true), only: () => set([id], true) });
+  }
+  private deleteFeature(id: string): void {
+    const m = this.model!, f = m.features.find((x) => x.id === id)!;
+    const del = (ids: string[]) => { this.selected = null; this.change(ids.length > 1 ? `${f.name} und ${ids.length - 1} abhängige löschen` : `${f.name} löschen`, (mm) => { mm.features = mm.features.filter((x) => !ids.includes(x.id)); for (const k of ids) if (mm.bodies?.[k]) this.setBody(mm, k, { name: undefined, hidden: undefined }); }); };
+    const later = dependents(m, id);
+    if (!later.length) { del([id]); return; }
+    affectedDialog({ what: "delete", name: f.name, affected: later, all: () => del([id, ...later.map((x) => x.id)]), only: () => del([id]) });
   }
 
   private summary(f: Feature3D): string {
     const v = (e: string) => { try { return fmt(evalExpr(e, this.last?.paramValues ?? {})); } catch { return e.trim() ? e : "?"; } };
+    const own = this.model ? bodyFeatureText(f, this.model, v) : null;
+    if (own !== null) return own;
     switch (f.type) {
-      case "base": return f.mode === "import" && this.lastBase ? baseSummary(this.lastBase.spec) : f.mode === "sketch" ? `Grundskizze · ${(f.shapes ?? []).length} El. · Höhe ${f.height ? v(f.height) : "fehlt"}` : this.lastBase ? `${f.mode === "revolve" ? "Rotation" : "Extrusion"} · ${baseSummary(this.lastBase.spec)}` : "";
+      case "base": return f.mode === "import" && this.lastBase ? `${this.lastBase.spec.kind === "import" && this.lastBase.spec.format === "stl" ? "Netzmodell" : "Volumenmodell"} · ${baseSummary(this.lastBase.spec)}` : f.mode === "sketch" ? `Grundskizze · ${(f.shapes ?? []).length} El. · Höhe ${f.height ? v(f.height) : "fehlt"}` : this.lastBase ? `${f.mode === "revolve" ? "Rotation" : "Extrusion"} · ${baseSummary(this.lastBase.spec)}` : "";
       case "fillet": return `R ${v(f.radius)} · ${EDGE_SET_LABEL[f.edges]}`;
       case "chamfer": return `${v(f.size)} × 45° · ${EDGE_SET_LABEL[f.edges]}`;
       case "hole": return `Ø ${v(f.diameter)} · ${f.depthType === "through" ? "durch" : `tief ${v(f.depth)}`}${f.thread ? ` · ${f.thread}${f.threadDepth?.trim() ? ` × ${v(f.threadDepth)}` : ""}` : ""}${f.countersink ? " · Kegelsenkung" : f.counterbore ? " · Flachsenkung" : f.edgeChamfer != null ? " · Fase" : ""}${f.tilt ? ` · schräg ${f.tilt.angle}° zur ${f.tilt.label}` : ""} · ${f.at ? sketchPlaneLabel(f.at) : HOLE_FACE_LABEL[f.face ?? "top"]}`;
@@ -3066,8 +3410,9 @@ export class Workspace3D {
       case "shell": return `Wand ${v(f.thickness)}`;
       case "groove": return `bei ${v(f.x)} · B ${v(f.width)} · T ${v(f.depth)}`;
       case "thread": return `${f.size || "Größe fehlt"} · ${f.kind === "internal" ? "innen" : "außen"} · ${f.lengthMode === "full" ? "ganze Fläche" : `L ${v(f.length)}`}`;
-      case "sketch": return `${f.operation === "add" ? "Aufsetzen" : "Ausschneiden"} ${f.operation === "cut" && f.through ? "durch" : v(f.height)} · ${f.planeRef ? `auf ${this.model?.features.find((x) => x.id === f.planeRef)?.name ?? "?"}` : sketchPlaneLabel(f)} · ${f.shapes.length} El.`;
+      case "sketch": return `${f.operation === "add" ? (f.newBody ? "Eigener Körper" : "Aufsetzen") : "Ausschneiden"} ${f.operation === "cut" && f.through ? "durch" : v(f.height)} · ${f.planeRef ? `auf ${this.model?.features.find((x) => x.id === f.planeRef)?.name ?? "?"}` : sketchPlaneLabel(f)} · ${f.shapes.length} El.`;
       case "plane": return f.mode === "axis" ? `durch Achse · ${v(f.angle || "0")}°${f.offset && f.offset !== "0" ? ` · ${v(f.offset)}` : ""}` : `${sketchPlaneLabel(f)} · Abstand ${f.offset.trim() ? v(f.offset) : "fehlt"}`;
+      default: return "";
     }
   }
 
@@ -3088,7 +3433,7 @@ export class Workspace3D {
           // Verwendungen mit umbenennen
           const re = new RegExp(`(?<![A-Za-z0-9_ÄÖÜäöüß])${old}(?![A-Za-z0-9_ÄÖÜäöüß])`, "g");
           for (const pp of mm.parameters) pp.expr = pp.expr.replace(re, nu);
-          for (const f of mm.features) for (const [k, v] of Object.entries(f)) if (typeof v === "string" && !["id", "name", "type", "mode", "direction", "edges", "depthType", "kind", "face", "thread", "source", "size", "axis", "cylR", "lengthMode", "plane", "planeLabel", "planeRef", "side"].includes(k)) (f as unknown as Record<string, string>)[k] = v.replace(re, nu);
+          for (const f of mm.features) renameParam(f, (e) => e.replace(re, nu));
         }));
         expr.addEventListener("change", () => this.change(`Parameter ${q.name} = ${expr.value}`, (mm) => { mm.parameters[i].expr = expr.value; }));
         const del = h("button", { type: "button", class: "w3-x", title: "Parameter löschen", "aria-label": "Parameter löschen", text: "×" });
@@ -3113,7 +3458,7 @@ export class Workspace3D {
     const r = this.last;
     if (!r?.props) { this.info.textContent = ""; return; }
     const b = r.props.bbox;
-    this.info.textContent = `${fmt(b[1][0] - b[0][0])} × ${fmt(b[1][1] - b[0][1])} × ${fmt(b[1][2] - b[0][2])} mm · ${fmt(r.props.volume / 1000)} cm³ · ${r.props.valid ? "gültiger Volumenkörper" : "UNGÜLTIG"} · ${fmt(r.ms, 0)} ms`;
+    this.info.textContent = `${fmt(b[1][0] - b[0][0])} × ${fmt(b[1][1] - b[0][1])} × ${fmt(b[1][2] - b[0][2])} mm · ${fmt(r.props.volume / 1000)} cm³ · ${!r.props.valid ? "UNGÜLTIG" : this.lastBase?.spec.kind === "import" && this.lastBase.spec.format === "stl" ? "Netzmodell (STL)" : "gültiger Volumenkörper"}${(r.bodies?.length ?? 1) > 1 ? ` · ${r.bodies!.length} Körper` : ""} · ${fmt(r.ms, 0)} ms`;
   }
 
   private guideCache: { key: string; el: HTMLElement } | null = null;
@@ -3156,18 +3501,22 @@ export class Workspace3D {
       inp.addEventListener("keydown", (e) => e.key === "Enter" && inp.dispatchEvent(new Event("change")));
       return field(`${label}${unit ? ` (${unit})` : ""}`, inp);
     };
+    if (base.turn) out.push(...this.windowFields(base).slice(0, 1));
+    const tb = h("button", { type: "button", id: "w3-wiz-turn", text: base.turn ? "Drehung einstellen" : "⟳ Drehen statt hochziehen (Drehteil)" });
+    tb.addEventListener("click", () => { this.closeHeightPopup(); this.sketchTool = null; this.wizardSketchDone = true; this.bodyWin.turnBase(this.preview!.features[0] as Extract<Feature3D, { type: "base" }>); this.viewer?.setView("iso"); });
+    if (base.shapes?.length) out.push(h("div", { class: "edge-actions" }, tb));
     const hf = ex("height", "Höhe", base.height ?? "", (x, v) => (x.height = v));
     const hin = hf.querySelector("input");
     if (hin) this.extrudePeek(hin, base.id);
     // Enter in der Höhe = Teil erstellen (Bestätigung), Verlassen des Felds übernimmt nur den Wert
     hin?.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); e.stopImmediatePropagation(); this.wizardHeightEnter(hin.value.trim()); } }, { capture: true });
     if (hin) hin.title = "Höhe eintragen und mit Enter bestätigen – damit ist das Teil erstellt";
-    out.push(hf);
+    if (!base.turn) out.push(hf);
     const dir = h("select", { id: "w3-direction" });
     for (const [v, l] of [["up", "nach oben"], ["down", "nach unten"], ["symmetric", "symmetrisch zur Grundebene"]]) dir.append(new Option(l, v));
     dir.value = base.direction;
     dir.addEventListener("change", () => { base.direction = dir.value as typeof base.direction; this.fitNext = true; this.schedule(); });
-    out.push(field("Richtung", dir));
+    if (!base.turn) out.push(field("Richtung", dir));
     out.push(...this.shapeEditor(base as unknown as SketchFeature));
     if (st && !st.ok) out.push(h("div", { class: "w3-missing", id: "w3-missing" }, h("strong", { text: "Noch nicht vollständig:" }), h("p", { text: st.message })));
     const ok = h("button", { type: "button", class: "btn-create", id: "w3-create", text: "3D-Teil erstellen" });
@@ -3211,9 +3560,14 @@ export class Workspace3D {
       case "base":
         if (f.mode === "import") {
           const sp = this.lastBase?.spec;
-          out.push(h("p", { class: "help", id: "w3-import-info", text: sp?.kind === "import" ? `Grundkörper aus der ${sp.format.toUpperCase()}-Datei „${sp.name}“. Die Form selbst ist fest – alles Weitere geht wie gewohnt: Fläche antippen, dann Skizze, Bohrung, Tasche, Radius, Fase, Schale, Muster.${sp.format === "stl" ? " STL ist ein Dreiecksnetz: ebene Flächen sind ganze Flächen, Rundungen bleiben facettiert. Für runde Flächen besser STEP verwenden." : ""}` : "" }));
+          const stl = sp?.kind === "import" && sp.format === "stl";
+          if (sp?.kind === "import") out.push(h("span", { class: `w3-kind ${stl ? "is-mesh" : "is-solid"}`, id: "w3-import-kind", text: stl ? "Netzmodell (STL)" : "Volumenmodell (STEP)" }));
+          out.push(h("p", { class: "help", id: "w3-import-info", text: sp?.kind === "import" ? `Grundkörper aus der ${sp.format.toUpperCase()}-Datei „${sp.name}“. ${stl ? "Das ist ein Dreiecksnetz: ebene Flächen sind ganze Flächen, Rundungen bleiben facettiert." : "Ebenen, Zylinder und Radien sind exakt. Die Schritte aus dem anderen Programm stehen nicht in der Datei, darum ist die Form selbst fest – alles Weitere geht wie gewohnt: Fläche antippen, dann Skizze, Bohrung, Tasche, Radius, Fase, Schale, Muster."}` : "" }));
+          if (stl) out.push(...this.meshNote());
           const w = this.last?.status.find((x) => x.id === f.id)?.warnings ?? [];
           if (w.length) out.push(h("ul", { class: "w3-warn-list" }, ...w.map((t) => h("li", { text: t }))));
+        } else if (f.mode === "sketch" && f.turn) {
+          out.push(...this.windowFields(f), ...this.shapeEditor(f as unknown as SketchFeature));
         } else if (f.mode === "sketch") {
           out.push(h("p", { class: "help", text: "Grundform des 3D-Teils. Maße hier ändern – alle weiteren Schritte und die Zeichnung passen sich an." }));
           out.push(this.withPeek(ex("height", "Höhe", f.height ?? "", (x, v) => (x.height = v)), f.id));
@@ -3302,6 +3656,7 @@ export class Workspace3D {
         }
         break;
       case "pattern": {
+        if (f.kind === "path") { out.push(...this.windowFields(f)); break; }
         const sources = m.features.filter((x) => (x.type === "hole" || x.type === "pocket" || x.type === "groove" || x.type === "sketch") && m.features.indexOf(x) < m.features.indexOf(f));
         out.push(sel("source", "Muster von", f.source, sources.map((x) => [x.id, x.name] as [string, string]), (x, v) => (x.source = v)));
         out.push(sel("kind", "Art", f.kind, [["rect", "Rechteckmuster"], ["circular", "Kreismuster"]], (x, v) => (x.kind = v)));
@@ -3318,7 +3673,10 @@ export class Workspace3D {
         out.push(h("p", { class: "help", text: "Höhlt den Körper aus, die Oberseite bleibt offen (Gehäuse)." }), ex("thickness", "Wandstärke", f.thickness, (x, v) => (x.thickness = v)));
         break;
       case "sketch":
-        out.push(...this.sketchFields(f, ex, sel));
+        out.push(...(f.profileOnly ? this.templateFields(f) : this.sketchFields(f, ex, sel)));
+        break;
+      case "revolve": case "sweep": case "loft": case "rib": case "draft": case "mirror": case "combine":
+        out.push(...this.windowFields(f));
         break;
       case "plane": {
         if (f.mode === "axis") {
@@ -3352,34 +3710,47 @@ export class Workspace3D {
         out.push(h("p", { class: "help", text: "Umlaufender Einstich (Rotationsausschnitt). Lage ab der linken Stirnseite." }), ex("x", "Lage", f.x, (x, v) => (x.x = v)), ex("width", "Breite", f.width, (x, v) => (x.width = v)), ex("depth", "Tiefe (radial)", f.depth, (x, v) => (x.depth = v)));
         break;
     }
+    if (st && !st.ok) {
+      const c = st.cause ? m.features.find((x) => x.id === st.cause) : null;
+      if (c) { const b = h("button", { type: "button", id: "w3-goto-cause", text: `Zur Ursache: ${c.name}` }); b.addEventListener("click", () => { this.selected = c.id; this.render(); }); out.push(h("div", { class: "edge-actions" }, b)); }
+    }
     if (st && !st.ok) out.push(h("div", { class: "w3-missing", id: "w3-feature-error" }, h("strong", { text: "Nicht berechnet: " }), st.message, h("p", { class: "help", text: "Das Modell bleibt beim letzten gültigen Stand; dieser Schritt wird übersprungen." })));
     if (st?.warnings.length) out.push(h("div", { class: "w3-warn" }, ...st.warnings.map((x) => h("p", { text: x }))));
     const deps = dependencies(m, f);
-    const users = m.features.filter((x) => x.type === "pattern" && x.source === f.id).map((x) => x.name);
+    const users = dependents(m, f.id).map((x) => x.name);
     out.push(h("p", { class: "help", id: "w3-deps", text: `Abhängig von: ${[...deps.features.map((id) => m.features.find((x) => x.id === id)?.name ?? "?"), ...deps.params.map((x) => `Parameter ${x}`)].join(", ") || "–"}${users.length ? ` · Davon abhängig: ${users.join(", ")}` : ""}` }));
     if (f.type !== "base") {
       const i = m.features.indexOf(f);
       const sup = h("button", { type: "button", id: "w3-suppress", text: f.suppressed ? "Wieder aktivieren" : "Unterdrücken" });
-      sup.addEventListener("click", () => this.change(f.suppressed ? "Aktivieren" : "Unterdrücken", (mm) => { const x = mm.features.find((y) => y.id === f.id)!; x.suppressed = !x.suppressed || undefined; }));
+      sup.addEventListener("click", () => this.suppressFeature(f.id));
       const up = h("button", { type: "button", id: "w3-up", text: "Nach oben" });
       const down = h("button", { type: "button", id: "w3-down", text: "Nach unten" });
-      const canMove = (to: number) => {
-        if (to < 1 || to >= m.features.length) return false;
-        const arr = [...m.features];
-        arr.splice(i, 1); arr.splice(to, 0, f);
-        return arr.every((x, k) => x.type !== "pattern" || arr.findIndex((y) => y.id === x.source) < k);
-      };
-      if (!canMove(i - 1)) up.setAttribute("disabled", "");
-      if (!canMove(i + 1)) down.setAttribute("disabled", "");
-      const move = (to: number) => this.change("Reihenfolge ändern", (mm) => { const k = mm.features.findIndex((x) => x.id === f.id); const [x] = mm.features.splice(k, 1); mm.features.splice(to, 0, x); });
-      up.addEventListener("click", () => move(i - 1));
-      down.addEventListener("click", () => move(i + 1));
+      if (!canMoveTo(m, f.id, i - 1)) up.setAttribute("disabled", "");
+      if (!canMoveTo(m, f.id, i + 1)) down.setAttribute("disabled", "");
+      up.addEventListener("click", () => this.moveFeature(f.id, i - 1));
+      down.addEventListener("click", () => this.moveFeature(f.id, i + 1));
       const del = h("button", { type: "button", id: "w3-delete", class: "danger", text: "Löschen" });
-      del.addEventListener("click", () => { this.selected = null; this.change(`${f.name} löschen`, (mm) => { mm.features = mm.features.filter((x) => x.id !== f.id); }); });
+      del.addEventListener("click", () => this.deleteFeature(f.id));
       out.push(h("div", { class: "edge-actions" }, sup, up, down, del));
-      if (users.length) out.push(h("p", { class: "help", text: `Achtung: ${users.join(", ")} hängt davon ab und wird beim Löschen als fehlerhaft markiert.` }));
+      if (users.length) out.push(h("p", { class: "help", text: `Achtung: ${users.join(", ")} ${users.length === 1 ? "hängt" : "hängen"} davon ab. Vor dem Löschen oder Unterdrücken wird gefragt, was damit geschehen soll.` }));
     }
     return out;
+  }
+
+  /** Schritte mit eigenem Fenster: rechts nur die Beschreibung, bearbeitet wird am Teil */
+  private windowFields(f: Feature3D): Node[] {
+    const b = h("button", { type: "button", id: "w3-edit-window", class: "btn-create", text: f.type === "base" ? "Drehung bearbeiten" : "Bearbeiten (Fenster am Teil)" });
+    b.addEventListener("click", () => this.editFeature(f.id));
+    if (f.suppressed) b.setAttribute("disabled", "");
+    return [h("p", { class: "help", id: "w3-window-info", text: this.summary(f) }), h("div", { class: "edge-actions" }, b)];
+  }
+  /** Vorlage (Profil, Bahn, Linie): kein eigener Körper */
+  private templateFields(f: SketchFeature): Node[] {
+    const users = dependents(this.model!, f.id).map((x) => x.name);
+    const b = h("button", { type: "button", id: "w3-template-solid", text: "Doch hochziehen oder ausschneiden" });
+    b.addEventListener("click", () => { this.change(`${f.name}: hochziehen`, (mm) => { delete (mm.features.find((x) => x.id === f.id) as SketchFeature).profileOnly; }); this.selected = null; this.sketchTool = null; this.render(); this.openHeightPopup(f.id); });
+    if (users.length) { b.setAttribute("disabled", ""); b.title = `Wird verwendet von: ${users.join(", ")}`; }
+    return [h("p", { class: "help", id: "w3-template-info", text: users.length ? `Vorlage für ${users.join(", ")}. Wird hier etwas geändert, passt sich der Körper an.` : "Vorlage ohne eigenen Körper. Oben Drehkörper, Bahnkörper, Übergang oder Rippe wählen und diese Skizze einsetzen." }), h("div", { class: "edge-actions" }, b), ...this.shapeEditor(f)];
   }
 
   /* --- Körper: Messen und Werkstoff --- */
@@ -3389,17 +3760,38 @@ export class Workspace3D {
     const m = this.model;
     if (!r?.props) { out.push(h("p", { class: "help", text: m ? "Kein gültiger Körper – siehe rote Schritte im Konstruktionsbaum." : "Noch kein 3D-Modell." })); return out; }
     const P = r.props, b = P.bbox;
-    const rows: [string, string][] = [
-      ["Außenmaße (x × y × z)", `${fmt(b[1][0] - b[0][0])} × ${fmt(b[1][1] - b[0][1])} × ${fmt(b[1][2] - b[0][2])} mm`],
-      ["Volumen", `${fmt(P.volume / 1000, 3)} cm³`],
-      ["Oberfläche", `${fmt(P.area / 100, 2)} cm²`],
-      ["Schwerpunkt", `${fmt(P.center[0])} / ${fmt(P.center[1])} / ${fmt(P.center[2])} mm`],
-      ["Flächen / Kanten", `${P.faces} / ${P.edgesCount}`],
-      ["Geometrie", P.valid ? "gültiger, geschlossener Volumenkörper (B-Rep)" : "UNGÜLTIG"],
-    ];
+    // Herkunft jedes Werts: berechnet (aus dem Körper), eingegeben (von dir) oder geschätzt (Richtwert bzw. Netz)
+    type Src = "berechnet" | "eingegeben" | "geschätzt";
+    const sp = this.lastBase?.spec, net = sp?.kind === "import" && sp.format === "stl";
+    const calc: Src = net ? "geschätzt" : "berechnet";
+    const why: Record<Src, string> = { berechnet: "Vom CAD-Kern aus der Form berechnet", eingegeben: "Von dir eingetragen", geschätzt: net ? "Angenähert: aus einem Dreiecksnetz (STL) gerechnet" : "Mit einem Richtwert gerechnet, bitte mit dem Datenblatt abgleichen" };
     const mat = m?.material;
-    if (mat?.density) rows.push(["Gewicht", `${fmt((P.volume / 1000) * mat.density, 1)} g (Dichte ${fmt(mat.density, 3)} g/cm³)`]);
-    out.push(h("dl", { class: "w3-dl", id: "w3-body" }, ...rows.flatMap(([k, v]) => [h("dt", { text: k }), h("dd", { text: v })])));
+    const table = MATERIALS.find((x) => x.name === mat?.name);
+    const densSrc: Src = table && table.density === mat?.density ? "geschätzt" : "eingegeben";
+    const rows: [string, string, Src | null][] = [
+      ["Außenmaße (x × y × z)", `${fmt(b[1][0] - b[0][0])} × ${fmt(b[1][1] - b[0][1])} × ${fmt(b[1][2] - b[0][2])} mm`, "berechnet"],
+      ["Volumen", `${fmt(P.volume / 1000, 3)} cm³`, calc],
+      ["Oberfläche", `${fmt(P.area / 100, 2)} cm²`, calc],
+      ["Schwerpunkt", `${fmt(P.center[0])} / ${fmt(P.center[1])} / ${fmt(P.center[2])} mm`, calc],
+      ["Flächen / Kanten", `${P.faces} / ${P.edgesCount}`, null],
+      ["Geometrie", !P.valid ? "UNGÜLTIG" : net ? "Netzmodell (STL): geschlossen, aus ebenen Dreiecksflächen" : "gültiger, geschlossener Volumenkörper (B-Rep)", null],
+    ];
+    if (mat?.name) rows.push(["Werkstoff", mat.name, "eingegeben"]);
+    if (mat?.density) {
+      rows.push(["Dichte", `${fmt(mat.density, 3)} g/cm³`, densSrc]);
+      rows.push(["Masse (Gewicht)", mass((P.volume / 1000) * mat.density), net || densSrc === "geschätzt" ? "geschätzt" : "berechnet"]);
+    }
+    const tag = (x: Src | null) => (x ? [h("span", { class: `w3-src is-${x === "berechnet" ? "calc" : x === "eingegeben" ? "user" : "est"}`, title: why[x], text: x })] : []);
+    out.push(h("dl", { class: "w3-dl", id: "w3-body" }, ...rows.flatMap(([k, v, x]) => [h("dt", { text: k }), h("dd", {}, h("span", { text: v }), ...tag(x))])));
+    out.push(h("p", { class: "help", id: "w3-src-note", text: `berechnet = aus der Form gerechnet · eingegeben = von dir eingetragen · geschätzt = ${net ? "aus dem Dreiecksnetz bzw. einem Richtwert angenähert" : "mit einem Richtwert gerechnet"}.` }));
+    if (!mat?.density) out.push(h("p", { class: "help", id: "w3-mass-missing", text: "Masse: erst mit Werkstoff oder Dichte (unten) – ohne Angabe wird nichts angenommen." }));
+    if (net) out.push(...this.meshNote());
+    const bs = r.bodies ?? [];
+    if (m && bs.length > 1) {
+      const t = h("table", { class: "w3-bodytable", id: "w3-bodytable" }, h("tr", {}, ...["Körper", "Volumen", ...(mat?.density ? ["Masse"] : []), "Schwerpunkt"].map((x) => h("th", { text: x }))));
+      for (const q of bs) t.append(h("tr", {}, h("td", { text: bodyName(m, q.id) }), h("td", { text: `${fmt(q.volume / 1000)} cm³` }), ...(mat?.density ? [h("td", { text: mass((q.volume / 1000) * mat.density) })] : []), h("td", { text: q.center.map((x) => fmt(x, 1)).join(" / ") })));
+      out.push(h("h2", { text: `Einzelne Körper (${bs.length})` }), t, h("p", { class: "help", text: "Oben stehen die Werte aller Körper zusammen. Überschneiden sich Körper, zählt der gemeinsame Bereich doppelt – dann mit „Körper verrechnen“ vereinigen." }));
+    }
     if (m && !this.preview) {
       const s = h("select", { id: "w3-material" });
       s.append(new Option("– Werkstoff wählen –", ""));
@@ -3413,7 +3805,7 @@ export class Workspace3D {
       const d = h("input", { id: "w3-density", value: m.material.density ? String(m.material.density).replace(".", ",") : "", inputmode: "decimal", placeholder: "nicht angegeben" });
       d.addEventListener("change", () => this.change("Dichte", (mm) => { const v = Number(d.value.replace(",", ".")); mm.material.density = v > 0 ? v : null; }));
       const src = MATERIALS.find((x) => x.name === m.material.name)?.source;
-      out.push(field("Werkstoff", s), field("Dichte (g/cm³)", d), h("p", { class: "help", text: src ? `Richtwert (${src}); bitte mit dem Datenblatt abgleichen und bei Bedarf ändern.` : "Dichte eintragen, um das Gewicht zu berechnen." }));
+      out.push(field("Werkstoff", s), field("Dichte (g/cm³)", d), h("p", { class: "help", text: src ? `Richtwert (${src}); bitte mit dem Datenblatt abgleichen und bei Bedarf ändern.` : "Dichte eintragen, um die Masse zu berechnen." }));
     }
     if (this.pickedFace) {
       const f = this.pickedFace;
@@ -3438,6 +3830,17 @@ export class Workspace3D {
       if (!planar) out.push(h("p", { class: "help", text: sb.title }));
     }
     return out;
+  }
+
+  /** STL offen beim Namen nennen: was mit einem Dreiecksnetz geht und was nicht */
+  private meshNote(): Node[] {
+    return [h("div", { class: "w3-meshnote", id: "w3-meshnote" }, h("strong", { text: "Netzmodell (STL) – nicht voll bearbeitbar" }),
+      h("p", { text: "Eine STL-Datei enthält nur Dreiecke, keine Maße und keine echten Rundungen." }),
+      h("ul", {},
+        h("li", { text: "Geht: Skizzen, Bohrungen, Taschen und Körper auf ebenen Flächen dazusetzen oder abziehen." }),
+        h("li", { text: "Geht nur eingeschränkt: Radius, Fase, Formschräge, Aushöhlen – an facettierten Rundungen meist nicht." }),
+        h("li", { text: "Geht nicht: vorhandene Maße, Bohrungen oder Radien der Datei ändern; Gewinde auf runde Flächen." })),
+      h("p", { text: "Gibt es das Teil auch als STEP, lieber die STEP-Datei öffnen: Dort bleiben Zylinder und Radien exakt." }))];
   }
 
   /** Element zum Messen hinzufügen (höchstens zwei; das dritte beginnt eine neue Messung). */
@@ -3483,7 +3886,7 @@ export class Workspace3D {
 
   async exportSTEP(): Promise<{ name: string; text: string; check: { valid: boolean; volumeDiff: number; schema: string; cylinders: number; planes: number } } | null> {
     if (!this.last?.mesh) { this.env.toast("Kein gültiger Körper zum Exportieren."); return null; }
-    const r = await this.client.request<{ text: string; check: { valid: boolean; volumeDiff: number; schema: string; cylinders: number; planes: number } }>({ type: "step" });
+    const r = await this.client.request<{ text: string; check: { valid: boolean; volumeDiff: number; schema: string; cylinders: number; planes: number } }>({ type: "step", names: Object.fromEntries((this.last.bodies ?? []).map((b) => [b.id, stepName(bodyName(this.model!, b.id))])) });
     const mark = exportMark();
     const text = r.text.replace(/FILE_DESCRIPTION\(\('[^']*'\)/, mark ? `FILE_DESCRIPTION(('Volumenkoerper','${mark}')` : "FILE_DESCRIPTION(('Volumenkoerper')");
     return { name: fileBase(this.env.editor.project) + ".step", text, check: r.check };
@@ -3576,6 +3979,9 @@ export class Workspace3D {
   }
 }
 
+/** Körpername für die STEP-Datei (nur ASCII, Umlaute ausgeschrieben) */
+const stepName = (s: string) => s.replace(/[äöüÄÖÜß]/g, (c) => ({ ä: "ae", ö: "oe", ü: "ue", Ä: "Ae", Ö: "Oe", Ü: "Ue", ß: "ss" })[c]!).normalize("NFKD").replace(/[^\x20-\x7e]/g, "").replace(/'/g, "").trim() || "Koerper";
+const mass = (g: number) => (g >= 1000 ? `${fmt(g / 1000, 3)} kg` : `${fmt(g, 1)} g`);
 function field(label: string, input: HTMLElement): HTMLElement {
   if (!input.id) input.id = `w3f-${Math.random().toString(36).slice(2, 8)}`;
   return h("div", { class: "field" }, h("label", { for: input.id, text: label }), input);

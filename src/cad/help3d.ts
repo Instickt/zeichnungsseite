@@ -255,6 +255,86 @@ export function help3dMeasure(): string {
   ${beispiel}`, "Animation: zwei Flächen antippen, Abstand erscheint", BG);
 }
 
+const show = (from: number, inner: string) => `<g opacity="0">${anim("opacity", "0;0;1;1;0", `0;${from};${from + 0.06};0.95;1`)}${inner}</g>`;
+const SKETCH = 'fill="rgba(61,139,253,0.28)" stroke="#5aa6ff" stroke-width="1.8"';
+const PATH = 'fill="none" stroke="#5aa6ff" stroke-width="2.2"';
+const AXIS = 'stroke="#ff9f1c" stroke-width="1.6" stroke-dasharray="9 3 2 3"';
+const GOLD = 'fill="#ffd166" stroke="#7a5a10" stroke-width="1.2" stroke-linejoin="round"';
+
+/** Drehkörper: halbes Profil neben der Achse wird rundum gedreht. */
+export function help3dRevolve(): string {
+  return svgFrame(`
+  <path d="M130 14V136" ${AXIS}/>${txt(136, 22, "Drehachse", 8.5, "#ff9f1c", 700)}
+  <path d="M130 40H160V62H200V104H130Z" ${SKETCH}/>
+  ${show(0.38, `<path d="M60 62C60 54 200 54 200 62V104C200 114 60 114 60 104Z" ${GOLD}/><path d="M100 40C100 35 160 35 160 40V62C160 68 100 68 100 62Z" ${GOLD}/><ellipse cx="130" cy="40" rx="30" ry="5" ${GOLD}/><path d="M130 14V34" ${AXIS}/>`)}
+  <g fill="none" stroke="#ffd166" stroke-width="2"><path d="M96 126c18 9 50 9 68 0" stroke-dasharray="90" stroke-dashoffset="90">${anim("stroke-dashoffset", "90;90;0;0;90", "0;0.2;0.45;0.95;1")}</path></g>
+  ${txt(172, 132, "360°", 9.5, "#ffd166", 700)}
+  ${beispiel}`, "Animation: halbes Profil um die Achse drehen", BG);
+}
+/** Bahnkörper: Kreis fährt an einer Kurve entlang. */
+export function help3dSweep(): string {
+  const p = "M34 112C70 112 74 40 116 40S160 104 214 60";
+  return svgFrame(`
+  <path d="${p}" ${PATH}/>
+  <path d="${p}" fill="none" stroke="#7a5a10" stroke-width="24" stroke-linecap="butt" stroke-dasharray="300" stroke-dashoffset="300">${anim("stroke-dashoffset", "300;300;0;0;300", "0;0.25;0.65;0.95;1")}</path>
+  <path d="${p}" fill="none" stroke="#ffd166" stroke-width="21" stroke-linecap="butt" stroke-dasharray="300" stroke-dashoffset="300">${anim("stroke-dashoffset", "300;300;0;0;300", "0;0.25;0.65;0.95;1")}</path>
+  <ellipse cx="34" cy="112" rx="5" ry="12" ${SKETCH}/>
+  ${txt(12, 92, "Querschnitt", 8.5, "#9ccaff", 700)}${txt(150, 34, "Bahn", 8.5, "#9ccaff", 700)}
+  ${beispiel}`, "Animation: Querschnitt läuft an der Bahn entlang", BG);
+}
+/** Übergang: Rechteck unten, Kreis oben, dazwischen entsteht der Körper. */
+export function help3dLoft(): string {
+  return svgFrame(`
+  <polygon points="70,112 130,92 200,112 140,134" ${SKETCH}/>${txt(206, 116, "Profil 1", 8.5, "#9ccaff", 700)}
+  <ellipse cx="135" cy="36" rx="26" ry="9" ${SKETCH}/>${txt(168, 38, "Profil 2", 8.5, "#9ccaff", 700)}
+  <path d="M34 112V36" stroke="#8d96a1" stroke-width="1" stroke-dasharray="3 3"/>${txt(12, 78, "Abstand", 8, "#8d96a1", 600)}
+  ${show(0.45, `<path d="M70 112C92 90 106 62 109 36C109 24 161 24 161 36C164 62 178 90 200 112L140 134Z" ${GOLD}/><path d="M140 134C138 100 136 70 135 45" fill="none" stroke="#7a5a10"/><ellipse cx="135" cy="36" rx="26" ry="9" ${GOLD}/>`)}
+  ${beispiel}`, "Animation: zwei Profile werden verbunden", BG);
+}
+/** Rippe: Linie in der Ecke, Material füllt bis zum Teil. */
+export function help3dRib(): string {
+  return svgFrame(`
+  <path d="M50 20H76V104H214V128H50Z" fill="#b8c2cc" stroke="#111418" stroke-width="1.3"/>
+  ${show(0.42, `<path d="M76 46L156 104H76Z" ${GOLD}/><path d="M156 104l10-5L86 41l-10 5" fill="#e0b04a" stroke="#7a5a10"/>`)}
+  <path d="M76 46L156 104" ${PATH} stroke-dasharray="100" stroke-dashoffset="100">${anim("stroke-dashoffset", "100;0;0;0;100", "0;0.25;0.5;0.95;1")}</path>
+  ${ripple(76, 46, 0.03)}${ripple(156, 104, 0.25)}
+  ${txt(126, 66, "Linie", 9, "#9ccaff", 700)}${show(0.5, txt(150, 86, "Dicke 6", 9, "#ffd166", 700))}
+  <g>${move("76 46;156 104;156 104;200 60;76 46", "0;0.25;0.35;0.6;1")}${CURSOR}</g>
+  ${beispiel}`, "Animation: Rippe aus einer Linie in der Ecke", BG);
+}
+/** Formschräge: Seitenwände neigen sich. */
+export function help3dDraft(): string {
+  return svgFrame(`
+  <rect x="80" y="30" width="100" height="84" fill="none" stroke="#8d96a1" stroke-dasharray="4 3"/>
+  <polygon points="80,30 180,30 180,114 80,114" ${GOLD}>${anim("points", "80,30 180,30 180,114 80,114;80,30 180,30 180,114 80,114;94,30 166,30 180,114 80,114;94,30 166,30 180,114 80,114;80,30 180,30 180,114 80,114", "0;0.25;0.5;0.95;1")}</polygon>
+  <path d="M70 114H190" stroke="#5aa6ff" stroke-width="2.5"/>${txt(186, 128, "bleibt maßhaltig", 8, "#9ccaff", 700)}
+  ${show(0.5, txt(184, 60, "Winkel 3°", 9, "#ffd166", 700))}
+  <g opacity="0">${anim("opacity", "0;0;1;0;0", "0;0.6;0.65;0.95;1")}<path d="M130 24V8M124 13l6-6 6 6" fill="none" stroke="#9be39b" stroke-width="2"/>${txt(142, 16, "löst sich aus der Form", 8, "#9be39b", 700)}</g>
+  ${beispiel}`, "Animation: Seitenflächen neigen sich zur Formschräge", BG);
+}
+/** Spiegeln: Bohrung und Absatz erscheinen auf der anderen Seite. */
+export function help3dMirror(): string {
+  return svgFrame(`
+  <rect x="30" y="34" width="200" height="84" fill="#7f8b98" stroke="#111418" stroke-width="1.3"/>
+  <path d="M130 14V136" ${AXIS}/>${txt(136, 24, "Spiegelebene", 8.5, "#ff9f1c", 700)}
+  <circle cx="64" cy="60" r="11" fill="#2b3036" stroke="#5aa6ff" stroke-width="2"/><rect x="50" y="86" width="44" height="18" rx="3" fill="#c9d1da" stroke="#5aa6ff" stroke-width="2"/>
+  ${show(0.42, '<circle cx="196" cy="60" r="11" fill="#2b3036" stroke="#ffd166" stroke-width="2.4"/><rect x="166" y="86" width="44" height="18" rx="3" fill="#ffd166" stroke="#7a5a10"/>')}
+  <path d="M84 60H176" stroke="#ffd166" stroke-width="1.4" stroke-dasharray="4 3" opacity="0">${anim("opacity", "0;0;1;0;0", "0;0.3;0.36;0.55;1")}</path>
+  ${ripple(64, 60, 0.12)}
+  ${beispiel}`, "Animation: Schritte an der Ebene spiegeln", BG);
+}
+/** Körper verrechnen: vereinigen, abziehen, Schnittmenge nacheinander. */
+export function help3dCombine(): string {
+  const at = (a: number, b: number, inner: string, first = false) => `<g opacity="${first ? 1 : 0}">${anim("opacity", first ? "1;1;0;0" : a > 0.6 ? "0;0;1;1" : "0;0;1;1;0;0", first ? `0;${b - 0.02};${b};1` : a > 0.6 ? `0;${a};${a + 0.02};1` : `0;${a};${a + 0.02};${b - 0.02};${b};1`)}${inner}</g>`;
+  const A = "M62 40H150V104H62Z";
+  return svgFrame(`
+  ${at(0, 0.25, `<path d="${A}" fill="#b8c2cc" stroke="#111418"/><circle cx="162" cy="82" r="34" fill="#8fb3d9" stroke="#111418" opacity="0.85"/>${txt(66, 34, "Körper 1", 8.5, "#c9d1da", 700)}${txt(176, 42, "Körper 2", 8.5, "#9ccaff", 700)}`, true)}
+  ${at(0.25, 0.5, `<g ${GOLD}><path d="${A}"/><circle cx="162" cy="82" r="34"/></g><path d="M70 48H142V96H70Z" fill="#ffd166"/><circle cx="162" cy="82" r="32" fill="#ffd166"/>${txt(96, 134, "Vereinigen", 11, "#ffd166", 700)}`)}
+  ${at(0.5, 0.75, `<path d="${A}" ${GOLD}/><circle cx="162" cy="82" r="34" fill="${BG}" stroke="#8d96a1" stroke-dasharray="4 3"/>${txt(100, 134, "Abziehen", 11, "#ffd166", 700)}`)}
+  ${at(0.75, 1, `<path d="${A}" fill="none" stroke="#8d96a1" stroke-dasharray="4 3"/><circle cx="162" cy="82" r="34" fill="none" stroke="#8d96a1" stroke-dasharray="4 3"/><path d="M150 50.2A34 34 0 0 0 136.3 104H150Z" ${GOLD}/>${txt(88, 134, "Schnittmenge", 11, "#ffd166", 700)}`)}
+  ${beispiel}`, "Animation: Körper vereinigen, abziehen, Schnittmenge", BG);
+}
+
 const cmd = (id: string, title: string, text: string, why: string, important: string, svg: () => string): HelpStep => ({ id, title, text, why, important, svg });
 /** Erklärung zu jedem Knopf oben im 3D-Menüband (erscheint rechts, sobald er angeklickt wird). */
 export const CMD_HELP_3D: Record<string, HelpStep> = {
@@ -265,13 +345,20 @@ export const CMD_HELP_3D: Record<string, HelpStep> = {
   sketch: cmd("sketch", "Skizze auf einer Fläche", "Fläche antippen, dann „Skizze“: Die Ansicht dreht sich auf die Fläche. Rechteck, Kreis oder Kontur ziehen; oben in der Maß-Leiste Größe und Abstand zur Kante eintragen. Danach aufsetzen (Absatz) oder ausschneiden (Nut).", "So entstehen Absätze, Aufsätze und Nuten direkt am Teil.", "Den Bezug für die Abstände (Nullpunkt oder eine Kante) wählst du in der Maß-Leiste.", help3dFace),
   hole: cmd("hole", "Bohrung", "Fläche antippen, dann „Bohrung“: Sie sitzt an der angetippten Stelle. Ziehen oder oben in der Maß-Leiste Ø und Abstand zur Kante eintragen.", "So setzt du Bohrungen wie im 2D – mit Maß zur Kante.", "Rechts: Sackloch, Senkung, Fase, Gewinde mit Kernloch.", help3dPlace),
   pocket: cmd("pocket", "Tasche", "Fläche antippen, dann „Tasche“: Rechteckige Vertiefung an der angetippten Stelle. Breite, Höhe und Abstand zur Kante oben in der Maß-Leiste.", "Für Ausfräsungen und Aussparungen.", "Die Tiefe trägst du rechts ein.", help3dPlace),
-  pattern: cmd("pattern", "Muster", "Fenster an der Maus: 1. Vorlage am Teil antippen, 2. rechteckig oder rund, 3. Anzahl und Abstand – goldene Umrisse zeigen die Kopien vorher.", "So vervielfachst du Bohrungen, Taschen, Nuten und Absätze ohne Rechnen.", "Jede Kopie übernimmt Gewinde, Senkung, Fase und Tiefe der Vorlage.", help3dPattern),
+  pattern: cmd("pattern", "Muster", "Fenster an der Maus: 1. Vorlage am Teil antippen, 2. rechteckig, rund oder entlang einer Linie, 3. Anzahl und Abstand – goldene Umrisse zeigen die Kopien vorher.", "So vervielfachst du Bohrungen, Taschen, Nuten und Absätze ohne Rechnen – auch entlang einer Linie oder Kurve.", "Jede Kopie übernimmt Gewinde, Senkung, Fase und Tiefe der Vorlage.", help3dPattern),
   fillet: cmd("fillet", "Verrundung", "Eine Kante antippen (Strg/Umschalt + Klick für mehrere), an der Kante „Radius“ wählen, Wert eintragen, Enter.", "Der Radius gehört genau an die Kante, die du meinst.", "Für alle Kanten auf einmal gibt es darunter einen eigenen Knopf.", help3dEdge),
   chamfer: cmd("chamfer", "Fase", "Eine Kante antippen, an der Kante „Fase“ wählen, Breite eintragen, Enter.", "Die Fase gehört genau an die Kante, die du meinst.", "Fase 45°: eine Breite reicht.", help3dEdge),
   groove: cmd("groove", "Einstich (Welle)", "Lage ab der linken Stirnseite, Breite und Tiefe rechts eintragen: Der Einstich läuft rundum.", "Für Sicherungsringe und Freistiche an Wellen.", "Nur bei Wellen. Mit „Muster“ lässt er sich als Reihe vervielfachen.", help3dGroove),
   plane: cmd("plane", "Ebene", "Fläche antippen, dann „Ebene“: Abstand eintragen (+ nach außen, − ins Teil). Danach „Skizze auf dieser Ebene“.", "Für Aufsätze mit Abstand oder Hohlräume im Teil.", "Die Ebene ist nur sichtbar, solange sie gewählt ist.", help3dPlane),
   thread: cmd("thread", "Gewinde", "Runde Fläche (Bolzen oder Bohrung) antippen, dann „Gewinde“: Größe nach ISO wählen, Länge eintragen.", "Echte Gewinde für Zeichnung und 3D-Druck.", "Der Vorschlag richtet sich nach dem Durchmesser – du entscheidest.", help3dThread),
   shell: cmd("shell", "Aushöhlen", "Wandstärke rechts eintragen: Der Körper wird zum Gehäuse, oben offen.", "Für Gehäuse und Schalen aus einem Vollkörper.", "Zu große Wandstärke meldet einen Fehler statt etwas zu raten.", help3dShell),
+  revolve: cmd("revolve", "Drehkörper", "Im Fenster das Profil wählen oder neu zeichnen: das halbe Profil neben der Achse. Eine Hilfslinie wird von selbst zur Drehachse. Winkel eintragen, golden siehst du das Ergebnis, dann „Erstellen“.", "Für Wellen, Scheiben, Flansche, Rillen und alles, was rund läuft.", "Das Profil darf die Achse berühren, aber nicht auf beiden Seiten liegen.", help3dRevolve),
+  sweep: cmd("sweep", "Bahnkörper", "Bahn zeichnen (Linie oder Kurve), dann den Querschnitt wählen: rund, Rohr, Rechteck oder eigenes Profil. Maße eintragen und „Erstellen“.", "Für Rohre, Griffe, Kabelkanäle und Nuten, die einer Linie folgen.", "Enge Bögen brauchen einen kleineren Querschnitt, sonst schneidet sich der Körper selbst.", help3dSweep),
+  loft: cmd("loft", "Übergang", "Mindestens zwei Profile auf verschiedenen Ebenen zeichnen, z. B. unten ein Rechteck und 60 mm darüber einen Kreis. Reihenfolge im Fenster prüfen und „Erstellen“.", "Für Trichter, Hauben und Übergänge von eckig auf rund.", "Jedes Profil ist eine einzelne geschlossene Form.", help3dLoft),
+  rib: cmd("rib", "Rippe / Steg", "Rippe: von der Seite eine schräge Linie in die Ecke zeichnen, Dicke eintragen. Steg: Linie von oben zeichnen, das Material geht nach unten bis zum Teil.", "Versteift ein Teil mit wenig Material.", "Die Linie muss auf ganzer Länge vor dem Teil liegen.", help3dRib),
+  draft: cmd("draft", "Formschräge", "Winkel eintragen und wählen, ob Unter- oder Oberseite ihr Maß behält. Alle Seiten auf einmal oder einzelne Flächen antippen.", "Damit sich Guss- und Spritzteile aus der Form lösen lassen.", "Formschräge vor den Verrundungen anlegen, sonst meldet der CAD-Kern oft einen Fehler.", help3dDraft),
+  mirror: cmd("mirror", "Spiegeln", "Schritte ankreuzen oder „Ganzer Körper“ wählen, dann die Spiegelebene: Mitte des Teils, eine angetippte Fläche oder eine Hilfsebene.", "Ändert sich die Vorlage, ändert sich das Spiegelbild mit.", "Radien und Fasen hängen an Kanten – dafür den ganzen Körper spiegeln.", help3dMirror),
+  combine: cmd("combine", "Körper verrechnen", "Zwei Körper wählen: vereinigen, den einen vom anderen abziehen oder nur den gemeinsamen Teil behalten.", "So entstehen Formen, die eine einzelne Skizze nicht hergibt.", "Es braucht mindestens zwei Körper – sie entstehen mit „Eigener Körper“.", help3dCombine),
   selall: cmd("selall", "Markieren", "Das ganze Teil markieren – oder neben dem Teil drücken und über das Teil ziehen.", "Zum Einfärben oder Durchsichtig-Machen.", "Esc hebt die Markierung auf.", help3dLook),
   color: cmd("color", "Farbe", "Teil markieren, dann Farbe wählen oder durchsichtig machen. Einzelne Fläche: antippen und im Menü an der Maus färben.", "Farben helfen beim Zeigen und Erklären.", "Nur Darstellung – Maße und Export ändern sich nicht.", help3dLook),
   sheet: cmd("sheet", "Zeichnung", "Erstellt die technische Zeichnung mit den Ansichten aus dem 3D-Teil.", "Zeichnung und Teil bleiben verbunden.", "Änderst du das Teil, ändert sich die Zeichnung mit.", help3dDrawing),

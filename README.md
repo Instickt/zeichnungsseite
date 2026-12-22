@@ -391,6 +391,7 @@ sich über „Neu“ oder das Löschen der Website-Daten im Browser entfernen.
 | `src/corners.ts`, `src/slot.ts`, `src/notch.ts` | Fasen/Radien, Nut, offene Nut |
 | `planung.html`, `src/plan/` | Leitungsplanung (auch auf Fotos) |
 | `src/branding.ts`, `src/brandingDialog.ts`, `src/exporter.ts` | eigenes Firmenlogo, PDF/SVG-Export |
+| `src/cad/` | 3D-CAD: Modell (`model3d.ts`), Rechenkern (`build.ts`, `solids.ts`, `worker.ts`), Skizzen-Bedingungen (`constraints.ts`), Oberfläche (`ws3d.ts`, `bodyWin.ts`, `conUi.ts`, `treeUi.ts`) |
 | `src/storage.ts` | Projektdatei und automatische Sicherung |
 | `index.html`, `src/home/` | Startseite (Home) |
 | `zeichnen.html` | 2D-Zeichnung und 3D-CAD |
@@ -405,6 +406,25 @@ prüft das bei jedem Build und legt die Lizenztexte als `THIRD-PARTY-NOTICES.txt
 
 Die Startseite zeigt immer die zwei neuesten Neuheiten mit Bild, kurzem Text und Link in den
 jeweiligen Bereich. Neue Einträge stehen in `src/home/news.ts` (Bild in `public/news/`).
+
+## 3D-CAD: Körper aus Skizzen
+
+Die Gruppe „Körper“ im Menüband legt Drehkörper, Bahnkörper (Rohr, Griff, Nut entlang einer Linie), Übergänge,
+Rippen/Stege, Formschrägen, Spiegelungen und verrechnete Körper an. Jeder Befehl öffnet ein kleines Fenster mit
+goldener Vorschau; benötigte Profile und Linien werden von dort aus gezeichnet und stehen als „Vorlage“ im Baum.
+Ein neues Teil lässt sich auch als Drehteil beginnen (Hilfslinie in der Grundskizze = Drehachse).
+
+- **Mehrere Körper:** „Eigener Körper“ hält ein Stück getrennt. Körper lassen sich benennen, ausblenden und verrechnen
+  (vereinigen, abziehen, Schnittmenge). Der STEP-Export enthält sie einzeln mit Namen.
+- **Bedingungen in Skizzen:** waagrecht, senkrecht, parallel, rechtwinklig, gleich groß, Abstand, Länge usw. Passt eine
+  neue Bedingung nicht zu den vorhandenen, wird nichts geändert und der Grund genannt.
+- **Baum:** Über „⋯“ bearbeiten, umbenennen, unterdrücken, verschieben und löschen. Hängen spätere Schritte daran, werden
+  sie vorher aufgezählt; fehlerhafte Schritte nennen ihre Ursache.
+- **Werte:** Volumen und Schwerpunkt sind berechnet, die Dichte ist eingegeben oder ein Richtwert (dann gilt die Masse als
+  „geschätzt“).
+- **Grenzen:** STEP-Dateien sind Volumenmodelle mit exakten Flächen, aber ohne die Schritte des anderen Programms.
+  STL-Dateien sind Dreiecksnetze: Ergänzen und Abziehen geht, vorhandene Maße und Rundungen lassen sich nicht ändern.
+  Formschrägen gehören vor die Verrundungen. Spiegeln einzelner Schritte gilt nicht für Radien und Fasen.
 
 ## Leitungsplanung: Maßstab zuerst
 

@@ -295,3 +295,77 @@ export function refDim(sh: SketchShape, g: Geo, axis: "x" | "y", ref: number): D
   const b = axis === "x" ? { u: side, v: mid } : { u: mid, v: side };
   return { axis, a, b, level: mid, value: dist, text: fmtMm(dist), edit: { sid: sh.id, field: axis === "x" ? "rx" : "ry", ref } };
 }
+
+/* ---------------- Kurven und Bahnen (Anzeige und CAD-Kern rechnen gleich) ---------------- */
+
+/** Glatte Kurve durch Punkte: je Abschnitt zwei Stützpunkte (Bézier), Übergänge ohne Knick. */
+export function curveHandles(pts: UV[], closed: boolean): { c1: UV; c2: UV }[] {
+  const n = pts.length;
+  const unit = (a: UV): UV => { const l = Math.hypot(a.u, a.v) || 1; return { u: a.u / l, v: a.v / l }; };
+  const dir = (a: UV, b: UV) => unit({ u: b.u - a.u, v: b.v - a.v });
+  const t = pts.map((_, i): UV => (closed || (i > 0 && i < n - 1) ? dir(pts[(i - 1 + n) % n], pts[(i + 1) % n]) : { u: 0, v: 0 }));
+  if (!closed && n > 1) {
+    // Enden: Sehne über die innere Tangente hinaus gespiegelt
+    const end = (a: UV, b: UV, inner: UV): UV => { const s = dir(a, b); return unit({ u: 2 * s.u - inner.u, v: 2 * s.v - inner.v }); };
+    if (n === 2) t[0] = t[1] = dir(pts[0], pts[1]);
+    else { t[0] = end(pts[0], pts[1], t[1]); t[n - 1] = end(pts[n - 2], pts[n - 1], t[n - 2]); }
+  }
+  return Array.from({ length: closed ? n : n - 1 }, (_, i) => {
+    const j = (i + 1) % n, a = pts[i], b = pts[j], k = Math.hypot(b.u - a.u, b.v - a.v) / 3;
+    return { c1: { u: a.u + t[i].u * k, v: a.v + t[i].v * k }, c2: { u: b.u - t[j].u * k, v: b.v - t[j].v * k } };
+  });
+}
+
+/** Kurve als Punktfolge (geschlossen: ohne doppelten Endpunkt). */
+export function curvePoints(pts: UV[], closed: boolean, per = 24): UV[] {
+  if (pts.length < 3) return pts;
+  const out: UV[] = [];
+  curveHandles(pts, closed).forEach(({ c1, c2 }, i) => {
+    const a = pts[i], b = pts[(i + 1) % pts.length];
+    for (let k = 0; k < per; k++) {
+      const t = k / per, s = 1 - t, A = s * s * s, B = 3 * s * s * t, C = 3 * s * t * t, D = t * t * t;
+      out.push({ u: A * a.u + B * c1.u + C * c2.u + D * b.u, v: A * a.v + B * c1.v + C * c2.v + D * b.v });
+    }
+  });
+  if (!closed) out.push(pts[pts.length - 1]);
+  return out;
+}
+
+/** Linie eines Elements als Punktfolge, wie gezeichnet (Radien, Kurven, Kreis); `closed` = Ring. null = Werte fehlen. */
+export function linePoints(sh: SketchShape, val: (e: string) => number): { pts: UV[]; closed: boolean } | null {
+  const g = geoOf(sh, val);
+  if (!g || g.kind === "text") return null;
+  if (g.kind === "circle") return { closed: true, pts: Array.from({ length: 180 }, (_, i) => ({ u: g.cx + (g.d / 2) * Math.cos((i / 90) * Math.PI), v: g.cy + (g.d / 2) * Math.sin((i / 90) * Math.PI) })) };
+  if (g.kind === "rect") return { closed: true, pts: [{ u: g.x0, v: g.y0 }, { u: g.x1, v: g.y0 }, { u: g.x1, v: g.y1 }, { u: g.x0, v: g.y1 }] };
+  if (sh.curve) return { closed: g.closed, pts: curvePoints(g.pts, g.closed) };
+  const cs = g.pts.map((_, i) => { const c = sh.corners?.[i]; return c && (g.closed || (i > 0 && i < g.pts.length - 1)) ? { type: c.type, size: val(c.size) } : null; });
+  return { closed: g.closed, pts: cornerOutline(g.pts.map((p) => [p.u, p.v]), cs).map(([u, v]) => ({ u, v })) };
+}
+
+/** Punkt und Richtung in der Entfernung s entlang einer Punktfolge. */
+export function alongLine(l: { pts: UV[]; closed: boolean }, s: number): { p: UV; dir: UV } {
+  const P = l.closed ? [...l.pts, l.pts[0]] : l.pts;
+  let left = s;
+  for (let i = 0; i < P.length - 1; i++) {
+    const a = P[i], b = P[i + 1], L = Math.hypot(b.u - a.u, b.v - a.v);
+    if (L < 1e-12) continue;
+    if (left <= L + 1e-9 || i === P.length - 2) { const k = Math.min(1, left / L); return { p: { u: a.u + (b.u - a.u) * k, v: a.v + (b.v - a.v) * k }, dir: { u: (b.u - a.u) / L, v: (b.v - a.v) / L } }; }
+    left -= L;
+  }
+  return { p: P[0], dir: { u: 1, v: 0 } };
+}
+export function lineLength(l: { pts: UV[]; closed: boolean }): number {
+  const P = l.closed ? [...l.pts, l.pts[0]] : l.pts;
+  let s = 0;
+  for (let i = 1; i < P.length; i++) s += Math.hypot(P[i].u - P[i - 1].u, P[i].v - P[i - 1].v);
+  return s;
+}
+/** Lage der Kopien eines Pfadmusters: Verschiebung und Drehung gegenüber dem Anfang der Bahn (ohne die Vorlage). */
+export function pathCopies(l: { pts: UV[]; closed: boolean }, count: number, spacing: number | null, align: boolean): { du: number; dv: number; ang: number; c: UV }[] {
+  const L = lineLength(l), step = spacing ?? (l.closed ? L / count : L / (count - 1));
+  const s0 = alongLine(l, 0), a0 = Math.atan2(s0.dir.v, s0.dir.u);
+  return Array.from({ length: count - 1 }, (_, i) => {
+    const q = alongLine(l, step * (i + 1));
+    return { du: q.p.u - s0.p.u, dv: q.p.v - s0.p.v, ang: align ? ((Math.atan2(q.dir.v, q.dir.u) - a0) * 180) / Math.PI : 0, c: s0.p };
+  });
+}
