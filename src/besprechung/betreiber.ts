@@ -8,6 +8,8 @@
 import { icon, applyIcons } from "../icons";
 import { DAUERN, GRUENDE, ROLLE, dauerText, grundText, opCall, opLink, restZeit, type Person } from "./api";
 import { btn, copy, h, toast } from "./ui";
+import { LIVE, ROOM_KIND, type RoomKind } from "../live/config";
+import { listAllBans, listAllRooms, loadCreds, opClose, opUnban, type OpBan, type OpRoom } from "../live/operator";
 
 export const OP_KEY = "bkb-besprechung-betreiber";
 
@@ -21,6 +23,24 @@ const MELDESTELLE = "https://www.internet-beschwerdestelle.de/";
 const fmt = (at: number) => new Date(at).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 const ago = (at: number) => { const m = Math.round((Date.now() - at) / 60000); return m < 1 ? "gerade eben" : m < 60 ? `vor ${m} Min.` : `vor ${Math.round(m / 60)} Std.`; };
 const since = (at: number) => { const m = Math.round((Date.now() - at) / 60000); return m < 60 ? `seit ${m} Min.` : `seit ${Math.floor(m / 60)} Std. ${m % 60} Min.`; };
+
+/** Räume der anderen Bereiche (Mindmap, Leitungsplan): brauchen den Betreiber-Link auf diesem Gerät */
+type LiveStand = { rooms: OpRoom[]; bans: OpBan[]; token: string } | { none: "creds" | "off" } | { err: string };
+let live: LiveStand = { none: "off" };
+async function loadLive(): Promise<void> {
+  if (!LIVE.api) { live = { none: "off" }; return; }
+  const c = loadCreds();
+  if (!c?.priv) { live = { none: "creds" }; return; }
+  try {
+    const rooms = await listAllRooms(LIVE.api, c.token, c.priv);
+    const bans = await listAllBans(LIVE.api, c.token, rooms).catch(() => [] as OpBan[]);
+    live = { rooms, bans, token: c.token };
+  } catch (e) { live = { err: (e as Error).message }; }
+}
+const liveRooms = (): OpRoom[] => ("rooms" in live ? live.rooms : []);
+const liveBans = (): OpBan[] => ("bans" in live ? live.bans : []);
+/** Wo man als Betreiber einem Raum eines anderen Bereichs beitritt */
+export const liveJoinUrl = (r: { id: string; kind: RoomKind }): string => `./${ROOM_KIND[r.kind].page}#opraum=${r.id}`;
 
 let poll = 0;
 let tab: "raeume" | "meldungen" | "sperren" = "raeume";
@@ -66,7 +86,7 @@ function shell(m: HTMLElement, code: string): void {
   const sum = h("span", { class: "mt-op-sum", id: "mt-op-sum" });
   const link = btn("Zugangslink kopieren", "mt-btn mt-sm", "link", "Link mit Code – nur für dich, nicht weitergeben");
   link.addEventListener("click", () => void copy(opLink(code), "Betreiber-Link kopiert – nicht weitergeben."));
-  const out = btn("Abmelden", "mt-btn mt-sm");
+  const out = btn("Abmelden", "mt-btn mt-sm", "leave", "Abmelden");
   out.addEventListener("click", () => { sessionStorage.removeItem(OP_KEY); clearInterval(poll); location.hash = ""; });
   m.replaceChildren(h("div", { class: "mt-op-head" }, h("span", { class: "mt-own" }, icon("shield", 16), "Betreiber-Übersicht"), tabs, sum, link, out), body);
   let data: Overview | null = null;
@@ -76,13 +96,14 @@ function shell(m: HTMLElement, code: string): void {
     for (const [k, label] of [["raeume", "Räume"], ["meldungen", "Meldungen"], ["sperren", "Sperrliste"]] as const) {
       const b = h("button", { type: "button", role: "tab", id: `mt-op-tab-${k}`, "aria-selected": String(tab === k) }, label);
       if (k === "meldungen" && open) b.append(h("span", { class: "mt-dot-n", text: String(open) }));
-      if (k === "sperren" && data?.bans.length) b.append(h("small", { text: ` ${data.bans.length}` }));
+      const nb = (data?.bans.length ?? 0) + liveBans().length;
+      if (k === "sperren" && nb) b.append(h("small", { text: ` ${nb}` }));
       b.addEventListener("click", () => { tab = k as typeof tab; paint(); });
       tabs.append(b);
     }
   };
   const load = async () => {
-    try { data = await opCall<Overview>(code, "overview"); paint(); }
+    try { const [o] = await Promise.all([opCall<Overview>(code, "overview"), loadLive()]); data = o; paint(); }
     catch (e) { if ((e as Error).message === "code") { sessionStorage.removeItem(OP_KEY); renderBetreiber(m); } }
   };
   const paint = () => {
@@ -94,7 +115,8 @@ function shell(m: HTMLElement, code: string): void {
     const turn = !t ? null
       : t.ok ? h("span", { class: "mt-turn ok", title: "Umweg für Ton/Bild über Cloudflare (TURN) – schaltet sich vor der Freigrenze selbst ab", text: ` · Umweg an: ${t.usedGb ?? 0} von ${t.limitGb} GB diesen Monat` })
       : h("span", { class: "mt-turn off", title: "Ohne Umweg klappen Ton/Bild zwischen manchen Netzen nicht; Chat geht immer", text: ` · Umweg aus: ${t.reason || "?"}${t.usedGb != null ? ` (${t.usedGb} GB)` : ""}` });
-    sum.replaceChildren(`${data.rooms.length} ${data.rooms.length === 1 ? "Raum" : "Räume"} offen · ${people} Personen`, flagged.size ? h("span", { class: "mt-red-t", text: ` · ${flagged.size} mit Meldungen` }) : "", turn ?? "");
+    const all = data.rooms.length + liveRooms().length;
+    sum.replaceChildren(`${all} ${all === 1 ? "Raum" : "Räume"} offen · ${people} in Besprechungen`, flagged.size ? h("span", { class: "mt-red-t", text: ` · ${flagged.size} mit Meldungen` }) : "", turn ?? "");
     if (tab === "raeume") void paintRooms(body, data, code, load);
     else if (tab === "meldungen") paintReports(body, data, code, load);
     else paintBans(body, data, code, load);
@@ -107,20 +129,44 @@ function shell(m: HTMLElement, code: string): void {
 async function paintRooms(body: HTMLElement, data: Overview, code: string, reload: () => Promise<void>): Promise<void> {
   const flagged = (id: string) => data.reports.filter((r) => r.offen && r.room === id).length;
   const rooms = [...data.rooms].sort((a, b) => flagged(b.id) - flagged(a.id) || b.seen - a.seen);
-  if (!sel || !rooms.some((r) => r.id === sel)) sel = rooms[0]?.id ?? "";
-  const list = h("div", { class: "mt-op-list" }, h("h3", {}, "Offene Räume", h("small", { text: "Meldungen zuerst" })));
-  if (!rooms.length) list.append(h("p", { class: "mt-muted mt-pad", text: "Gerade läuft keine Besprechung." }));
+  const others = liveRooms();
+  const ids = [...rooms.map((r) => `b:${r.id}`), ...others.map((r) => `l:${r.id}`)];
+  if (!sel || !ids.includes(sel)) sel = ids[0] ?? "";
+  const list = h("div", { class: "mt-op-list" }, h("h3", {}, "Offene Räume", h("small", { text: "alle Bereiche" })));
+  const repaint = () => { void paintRooms(body, data, code, reload); applyIcons(body); };
+  list.append(h("div", { class: "mt-op-grp", text: "Besprechung" }));
+  if (!rooms.length) list.append(h("p", { class: "mt-muted mt-pad mt-small", text: "Gerade läuft keine Besprechung." }));
   for (const r of rooms) {
     const f = flagged(r.id);
-    const it = h("button", { type: "button", class: `mt-op-ri${r.id === sel ? " sel" : ""}${f ? " flag" : ""}`, "data-room": r.id },
+    const it = h("button", { type: "button", class: `mt-op-ri${`b:${r.id}` === sel ? " sel" : ""}${f ? " flag" : ""}`, "data-room": r.id },
       h("b", { text: r.title }), f ? h("span", { class: "mt-flag", text: `${f} ${f === 1 ? "Meldung" : "Meldungen"}` }) : h("span", { class: "mt-muted mt-small", text: "keine Meldung" }),
       h("small", { text: `${r.count} / ${r.max} · ${since(r.created)}` }));
-    it.addEventListener("click", () => { sel = r.id; void paintRooms(body, data, code, reload); applyIcons(body); });
+    it.addEventListener("click", () => { sel = `b:${r.id}`; repaint(); });
     list.append(it);
   }
+  for (const kind of Object.keys(ROOM_KIND) as RoomKind[]) {
+    list.append(h("div", { class: "mt-op-grp", text: ROOM_KIND[kind].label }));
+    if ("none" in live || "err" in live) {
+      list.append(h("p", { class: "mt-muted mt-pad mt-small", text: "none" in live && live.none === "off" ? "Gemeinsames Arbeiten ist aus." : "–" }));
+      continue;
+    }
+    const mine = others.filter((r) => r.kind === kind);
+    if (!mine.length) list.append(h("p", { class: "mt-muted mt-pad mt-small", text: "Gerade kein Raum offen." }));
+    for (const r of mine) {
+      const it = h("button", { type: "button", class: `mt-op-ri${`l:${r.id}` === sel ? " sel" : ""}`, "data-live-room": r.id },
+        h("b", { text: r.title || "Ohne Titel" }), h("span", { class: "mt-muted mt-small", text: "Ende-zu-Ende" }),
+        h("small", { text: `${r.people == null ? "" : `${r.people} ${r.people === 1 ? "Person" : "Personen"} · `}angelegt ${fmt(r.created)}` }));
+      it.addEventListener("click", () => { sel = `l:${r.id}`; repaint(); });
+      list.append(it);
+    }
+  }
+  if ("none" in live && live.none === "creds") list.append(liveHint());
+  else if ("err" in live) list.append(h("p", { class: "mt-err mt-pad mt-small", text: `Mindmap/Leitungsplan: ${live.err}` }));
   const det = h("div", { class: "mt-op-det" });
   body.replaceChildren(h("div", { class: "mt-op-split" }, list, det));
-  const room = rooms.find((r) => r.id === sel);
+  const other = sel.startsWith("l:") ? others.find((r) => `l:${r.id}` === sel) : undefined;
+  if (other) { liveDetail(det, other, reload); return; }
+  const room = rooms.find((r) => `b:${r.id}` === sel);
   if (!room) return;
   det.append(h("h3", {}, h("span", {}, room.title, h("small", { text: ` · Raum ${room.id}` })), h("span", { class: "mt-live" }, h("i"), `LIVE · ${room.count} / ${room.max}`)));
   for (const r of data.reports.filter((x) => x.offen && x.room === room.id)) det.append(reportBox(r, code, reload, false));
@@ -151,6 +197,34 @@ async function paintRooms(body: HTMLElement, data: Overview, code: string, reloa
     if (!res.peers.length) chips.append(h("span", { class: "mt-muted mt-small", text: "Gerade niemand im Raum." }));
     pb.append(chips, h("p", { class: "mt-muted mt-small", text: "Klick auf eine Person: ausschließen und sperren." }));
   } catch { pb.replaceChildren(h("p", { class: "mt-muted mt-small", text: "Raum ist schon beendet." })); }
+}
+
+/** Hinweis, wenn der Mindmap-Betreiber-Link auf diesem Gerät noch fehlt */
+function liveHint(): HTMLElement {
+  return h("div", { class: "mt-box mt-op-hint", id: "mt-op-livehint" }, h("div", { class: "mt-box-b" },
+    h("b", { text: "Mindmap und Leitungsplan verbinden" }),
+    h("p", { class: "mt-muted mt-small", text: "Deren Räume sind Ende-zu-Ende verschlüsselt. Damit du sie hier siehst, öffne auf diesem Gerät einmal deinen Betreiber-Link aus der Mindmap-Einrichtung (…struktur.html#owner=…). Danach stehen sie hier automatisch mit drin." })));
+}
+
+/** Raum aus Mindmap oder Leitungsplan */
+function liveDetail(det: HTMLElement, r: OpRoom, reload: () => Promise<void>): void {
+  const label = ROOM_KIND[r.kind].label;
+  det.append(h("h3", {}, h("span", {}, r.title || "Ohne Titel", h("small", { text: ` · ${label}` })), h("span", { class: "mt-live" }, h("i"), "LIVE")));
+  det.append(h("div", { class: "mt-box" }, h("div", { class: "mt-box-h", text: "Raum" }), h("div", { class: "mt-box-b" }, h("div", { class: "mt-kv" },
+    h("b", { text: "Bereich" }), h("span", { text: label }),
+    h("b", { text: "Im Raum" }), h("span", { text: r.people == null ? "unbekannt" : `${r.people} ${r.people === 1 ? "Person" : "Personen"}` }),
+    h("b", { text: "Angelegt" }), h("span", { text: `${fmt(r.created)} (${since(r.created).replace("seit ", "vor ")})` }),
+    h("b", { text: "Raum" }), h("span", { text: r.id })))));
+  const join = h("a", { class: "mt-btn mt-green-o", id: "mt-op-livejoin", href: liveJoinUrl(r) }, icon("eye", 18), h("span", { text: "Sichtbar beitreten als „Betreiber“" }));
+  const end = btn("Raum sofort beenden", "mt-btn mt-red", "power");
+  end.id = "mt-op-liveend";
+  end.addEventListener("click", async () => {
+    if (end.dataset.armed !== "1") { end.dataset.armed = "1"; end.querySelector("span")!.textContent = "Wirklich beenden? Raum wird für alle gelöscht"; return; }
+    end.disabled = true;
+    const ok = "token" in live && await opClose(LIVE.api, live.token, r).catch(() => false);
+    toast(ok ? "Raum beendet." : "Beenden ging nicht – vielleicht ist der Raum schon weg."); await reload();
+  });
+  det.append(h("div", { class: "mt-acts" }, end, join), h("p", { class: "mt-muted mt-small mt-pad0", text: `Im Raum siehst du alle Personen und kannst sie entfernen und sperren. Alle im Raum sehen, dass der Betreiber da ist. Beenden löscht den Raum für alle.` }));
 }
 
 function reportBox(r: Report, code: string, reload: () => Promise<void>, showRoom = true): HTMLElement {
@@ -223,16 +297,30 @@ function paintBans(body: HTMLElement, data: Overview, code: string, reload: () =
     const un = btn("Entsperren", "mt-btn mt-sm mt-green-o");
     un.addEventListener("click", async () => { await opCall(code, "unban", { id: b.id }); toast(`${b.name} ist entsperrt.`); await reload(); });
     tb.append(h("tr", { "data-ban": b.id },
-      h("td", {}, h("b", { text: b.name }), h("small", { text: [b.geraet ? "Gerät" : "", b.anschluss ? "Anschluss" : ""].filter(Boolean).join(" + ") + " gesperrt" })),
+      h("td", {}, h("b", { text: b.name }), h("small", { text: `Besprechung · ${[b.geraet ? "Gerät" : "", b.anschluss ? "Anschluss" : ""].filter(Boolean).join(" + ")} gesperrt` })),
       h("td", { text: b.reason || "–" }),
       h("td", {}, h("span", { class: `mt-dur d-${b.dauer}`, text: dauerText(b.dauer) })),
       h("td", { text: fmt(b.at) }),
       h("td", { text: b.until === 0 ? "–" : restZeit(b.until) }),
       h("td", {}, un)));
   }
-  if (!bans.length) tb.append(h("tr", {}, h("td", { colspan: "6", class: "mt-muted", text: "Niemand ist gesperrt." })));
+  for (const b of liveBans()) {
+    const un = btn("Entsperren", "mt-btn mt-sm mt-green-o");
+    un.addEventListener("click", async () => {
+      const ok = "token" in live && await opUnban(LIVE.api, live.token, b).catch(() => false);
+      toast(ok ? `${b.name} ist entsperrt.` : "Entsperren ging nicht."); await reload();
+    });
+    tb.append(h("tr", { "data-live-ban": `${b.room}:${b.who}` },
+      h("td", {}, h("b", { text: b.name }), h("small", { text: `${ROOM_KIND[b.kind].label} · ${b.title || "Ohne Titel"}` })),
+      h("td", { text: b.by === "op" ? "vom Betreiber" : "vom Raum-Besitzer" }),
+      h("td", {}, h("span", { class: "mt-dur d-perma", text: "bis Entsperren" })),
+      h("td", { text: b.at ? fmt(b.at) : "–" }),
+      h("td", { text: "–" }),
+      h("td", {}, un)));
+  }
+  if (!bans.length && !liveBans().length) tb.append(h("tr", {}, h("td", { colspan: "6", class: "mt-muted", text: "Niemand ist gesperrt." })));
   tbl.append(tb);
-  wrap.append(tbl, h("p", { class: "mt-muted mt-small", text: "Abgelaufene Sperren verschwinden von selbst. „Entsperren“ hebt eine Sperre sofort auf. Gesperrt werden das Gerät und der Internet-Anschluss; wer beides wechselt, kommt ohne Konto trotzdem wieder hinein." }));
+  wrap.append(tbl, h("p", { class: "mt-muted mt-small", text: "Besprechung: Gesperrt werden Gerät und Internet-Anschluss, abgelaufene Sperren verschwinden von selbst. Mindmap und Leitungsplan: Die Sperre gilt für den jeweiligen Raum, bis du sie aufhebst. „Entsperren“ hebt eine Sperre sofort auf." }));
   if (data.log.length) {
     wrap.append(h("h3", { text: "Verlauf" }), h("ul", { class: "mt-log" }, ...data.log.slice(0, 15).map((l) => h("li", { text: `${fmt(l.at)} · ${l.name} ${l.a === "sperre" ? `gesperrt (${dauerText(l.dauer ?? "")})` : "entsperrt"}` }))));
   }

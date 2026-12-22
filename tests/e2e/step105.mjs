@@ -48,10 +48,12 @@ await U.click("#live-chat-btn"); await U.fill("#live-chat-in", "Nur für uns int
 // ---------- Betreiber: Code 240712 → Raumliste (mit vorab eingerichteten Zugangsdaten) ----------
 const OP = await mk("Marcel-Betreiber", { token: d.token, priv: d.priv, pub: d.pub });
 await OP.fill("#cmd-search", "240712");
-await OP.waitForSelector("#live-op-rooms .live-room", { timeout: 8000 });
-r.check("Betreiber sieht den Raum in der Liste (Titel entschlüsselt)", /Interner Raum/.test(await OP.textContent("#live-op-rooms")));
-if (SHOT) await OP.screenshot({ path: `${SHOT}/live-25-betreiber-raumliste.png` });
-await OP.click("#live-op-rooms [data-op-join]");
+await OP.waitForSelector("#cmd-results li", { timeout: 6000 });
+r.check("eingerichtet: Code führt zur gemeinsamen Betreiber-Übersicht (kein eigenes Fenster mehr)", /Betreiber-Zugang/.test(await OP.textContent("#cmd-results")) && !(await OP.evaluate(() => document.querySelector("#live-op-dlg")?.open)));
+// Beitreten wie aus der Übersicht (besprechung.html#betreiber): Seite des Bereichs mit #opraum=<id>
+const roomId = /#live=([A-Za-z0-9]+)\./.exec(roomLink)[1];
+await OP.evaluate((id) => { location.hash = `opraum=${id}`; location.reload(); }, roomId);
+await OP.waitForFunction(() => window.__sm);
 r.check("Betreiber sieht den geschützten Rauminhalt", await until(async () => (await texts(OP)).includes("Vertraulich")));
 r.check("Leiste zeigt „Betreiber“ (sichtbar, kein heimliches Mithören)", await until(async () => (await OP.textContent("#live-role")).trim() === "Betreiber"));
 r.check("Teilnehmer SIEHT den Betreiber (jetzt 2 im Raum)", await until(async () => (await U.textContent("#live-count")) === "2 von 3"));
