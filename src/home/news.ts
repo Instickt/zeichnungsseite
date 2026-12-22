@@ -16,6 +16,16 @@ export interface NewsItem {
 export const NEWS: NewsItem[] = [
   {
     date: "2026-12-22",
+    area: "Leitungsplanung",
+    title: "Klima: Größe antippen und loszeichnen",
+    text: "Der Bereich Klima zeigt jetzt nur noch, was zur Klimaanlage gehört. Bei „Klimaleitung“ und „Kabelkanal“ tippst du die Größe einfach an, eigene Größen merkt sich das Programm. Unter „Geräte“ gibt es sechs weitere mit Bild, zum Beispiel Kanalgerät, Deckengerät und Außengerät mit zwei Lüftern.",
+    image: "./news/klima-auswahl.webp",
+    imageAlt: "Auswahl „Was möchtest du zeichnen?“ mit Klimaleitung, Kondensat und Strom, darunter Größen in Zoll",
+    href: "./planung.html",
+    linkText: "Leitungsplanung öffnen",
+  },
+  {
+    date: "2026-12-22",
     area: "Alle Bereiche",
     title: "Mit sechs Ziffern in den Raum",
     text: "Statt eines Links reicht jetzt ein Raum-Code. Im Raum auf „Code anzeigen“ tippen und die sechs Ziffern am anderen Gerät eingeben: auf der Startseite, unter „Räume“ oder direkt in „Befehl suchen“. Das geht bei Mindmap, Leitungsplan, Baugruppe und Besprechung. Der Code gilt zehn Minuten.",

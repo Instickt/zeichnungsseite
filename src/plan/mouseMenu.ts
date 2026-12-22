@@ -5,6 +5,7 @@
  * - nach dem Setzen eines Geräts (und per Doppelklick): Drehung, Größe und Konsole
  * Es wird nichts geschätzt: Formteile und Begleitleitungen haben „Maß offen“, bis der Nutzer es einträgt.
  */
+import { sized } from "../klima/presets";
 import type { Point, Viewport } from "../viewport";
 import { makeDuct, makePipe, PIPE_KIND } from "./elements";
 import type { PlanEditor } from "./editor";
@@ -205,7 +206,7 @@ export function setupMouseMenu(env: MouseMenuEnv) {
       let removed = 0;
       env.editor.commit(drop.length && !adds ? "Begleitleitungen entfernen" : "Begleitleitungen ändern", (p) => {
         if (drop.length) removed = removeCompanions(p, id, other, drop);
-        if (adds) addCompanions(p, id, other, pick);
+        if (adds) addCompanions(p, id, other, pick, sized);
       });
       const n = env.editor.page.elements.length - before + removed;
       const parts = [n ? `${n} ${n === 1 ? "Begleitleitung" : "Begleitleitungen"} angelegt` : "", removed ? `${removed} entfernt` : ""].filter(Boolean);
@@ -237,7 +238,7 @@ export function setupMouseMenu(env: MouseMenuEnv) {
       const want = { refr: refr.c.checked, cond: cond.c.checked, elec: elec.c.checked };
       if (!want.refr && !want.cond && !want.elec) { hide(); return; }
       const before = env.editor.page.elements.length;
-      env.editor.commit("Leitungen in den Kabelkanal legen", (p) => fillDuct(p, d.id, want));
+      env.editor.commit("Leitungen in den Kabelkanal legen", (p) => fillDuct(p, d.id, want, sized));
       const n = env.editor.page.elements.length - before;
       env.toast(`${n} ${n === 1 ? "Leitung" : "Leitungen"} in den Kabelkanal gelegt. Die Stückliste ist angepasst.`);
       hide();
@@ -311,7 +312,7 @@ export function setupMouseMenu(env: MouseMenuEnv) {
       rows.push(h("div", { class: "pl-mm-row" }, b));
     }
     rows.push(h("p", { class: "pl-mm-note", text: d.width === null || d.depth === null ? "Ohne Maße zeigt der Plan ein gestricheltes Platzhalter-Symbol. Maße aus dem Datenblatt eintragen." : "Die Größe ist im Plan maßstäblich gezeichnet." }));
-    if (d.kind === "aussengeraet" || d.kind === "wandgeraet" || d.kind === "truhengeraet" || d.kind === "lueftungsgeraet") {
+    if (d.kind === "aussengeraet" || d.kind === "aussengeraet-gross" || d.kind === "standgeraet" || d.kind === "verteiler" || d.kind === "wandgeraet" || d.kind === "truhengeraet" || d.kind === "lueftungsgeraet") {
       const pick = (bid: string, text: string, m: DeviceMount | null) => {
         const b = h("button", { type: "button", id: bid, text, class: (d.mount ?? null) === m && d.mount !== undefined ? "primary" : "" });
         b.addEventListener("click", () => {
@@ -494,7 +495,7 @@ export function removeCompanions(p: PlanProject, id: string, other: PipeKind | n
  * bekommt die fehlenden Begleitleitungen; auf Fortsetzungen hängen sie an der passenden Begleitleitung darunter
  * bzw. darüber, damit die senkrechten Stücke mitzählen. Vorhandene Begleitleitungen bleiben, wie sie sind.
  */
-export function addCompanions(p: PlanProject, id: string, other: PipeKind | null, pick: Pick): void {
+export function addCompanions(p: PlanProject, id: string, other: PipeKind | null, pick: Pick, sized: <T extends Pipe | Duct>(e: T) => T = (e) => e): void {
   const pg = p.pages.find((x) => x.id === p.activePageId)!;
   const start = pg.elements.find((x) => x.id === id);
   if (!start || start.type !== "pipe") return;
@@ -539,6 +540,7 @@ export function addCompanions(p: PlanProject, id: string, other: PipeKind | null
       else if (k === "cond") { const q = makePipe(pts(), "kondensat"); Object.assign(q, base, { lane: nextLane() }); xs = [q]; }
       else { const q = makePipe(pts(), "elektro"); Object.assign(q, base, { lane: -1 }); xs = [q]; }
       // Fortsetzung: an die gleiche Begleitleitung der vorigen Teilstrecke anhängen
+      xs.forEach(sized);
       const prevs = e.join ? comp.get(e.join.id)?.get(k) : undefined;
       const prevList = e.join ? compAll.get(e.join.id)?.get(k) ?? (prevs ? [prevs] : []) : [];
       xs.forEach((x, i) => {
@@ -564,19 +566,19 @@ export function addCompanions(p: PlanProject, id: string, other: PipeKind | null
  * Leitungen in einen leeren Kabelkanal legen: die erste gewählte Leitung wird Hauptleitung des Pakets, der Kanal
  * gehört dazu, die übrigen laufen als Begleitleitungen mit.
  */
-export function fillDuct(p: PlanProject, ductId: string, want: { refr: boolean; cond: boolean; elec: boolean }): void {
+export function fillDuct(p: PlanProject, ductId: string, want: { refr: boolean; cond: boolean; elec: boolean }, sized: <T extends Pipe | Duct>(e: T) => T = (e) => e): void {
   const pg = p.pages.find((x) => x.id === p.activePageId)!;
   const d = pg.elements.find((x) => x.id === ductId);
   if (!d || d.type !== "duct" || d.medium !== "kabel" || d.bundle) return;
   const mainKind: PipeKind | null = want.refr ? "kaelte-saug" : want.cond ? "kondensat" : want.elec ? "elektro" : null;
   if (!mainKind) return;
   const bundle = newId("b");
-  const main = makePipe(d.points.map((q) => ({ ...q })), mainKind);
+  const main = sized(makePipe(d.points.map((q) => ({ ...q })), mainKind));
   Object.assign(main, { bundle, lane: 0 });
   if (d.level) main.level = d.level;
   d.bundle = bundle;
   d.lane = 0;
   pg.elements.push(main);
   const pick: Pick = { second: mainKind === "kaelte-saug", refr: false, duct: false, cond: want.cond && mainKind !== "kondensat", elec: want.elec && mainKind !== "elektro" };
-  addCompanions(p, main.id, pairOf(mainKind), pick);
+  addCompanions(p, main.id, pairOf(mainKind), pick, sized);
 }

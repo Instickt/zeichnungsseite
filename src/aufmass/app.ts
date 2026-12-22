@@ -480,7 +480,7 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
     } }; redraw();
   }
 
-  const KINDS: [DeviceKind, string][] = [["wandgeraet", "Wandgerät"], ["truhengeraet", "Truhengerät"], ["kassette", "Deckenkassette"], ["aussengeraet", "Außengerät"]];
+  const KINDS: [DeviceKind, string][] = [["wandgeraet", "Wandgerät"], ["truhengeraet", "Truhengerät"], ["kassette", "Deckenkassette"], ["aussengeraet", "Außengerät"], ["deckengeraet", "Deckengerät"], ["einweg-kassette", "Einweg-Kassette"], ["kanalgeraet", "Kanalgerät"], ["standgeraet", "Standgerät"]];
   function deviceSheet(): void {
     const r = run(); if (!r) return;
     const at = target && dist(endOf(r), target) >= MIN_LEG ? target : null, H = (phase as { heading: Heading }).heading;

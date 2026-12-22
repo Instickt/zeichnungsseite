@@ -26,7 +26,7 @@ R.check("Truhengerät gesetzt (TG 1)", e.some((x) => x.type === "device" && x.ki
 R.check("Kondensatpumpe gesetzt (KP 1)", e.some((x) => x.type === "device" && x.kind === "kondensatpumpe" && x.label === "KP 1"));
 R.check("Truhengerät fragt nach Kondensatleitung", (await p.textContent("#pl-panel")).includes("TG 1: noch keine Kondensatleitung"));
 
-await p.click('[data-ptool="cable"]');
+await p.click('[data-ptool="cable"]'); await p.click("#kt-close");
 R.check("Kabelkanal-Vorlage in der Leiste", (await p.textContent("#pl-panel")).includes("Neuer Kabelkanal"));
 await at(0.5, 0.2); await at(0.8, 0.2); await at(0.8, 0.6);
 await p.click("#pl-poly-done");

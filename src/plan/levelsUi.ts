@@ -4,6 +4,7 @@
  */
 import { helpSwitch } from "../guide";
 import type { PlanEditor } from "./editor";
+import { area, offers } from "./areas";
 import { LEVEL_STEPS, helpAddLevel } from "./levelHelp";
 import { activeLevel, addLevel, formatHeight, groundLevel, hasLevels, levelsOf, nextLevelName, onLevel, removeLevel } from "./levels";
 import type { PlanPage, PlanProject } from "./model";
@@ -160,16 +161,16 @@ export function setupLevelsUi(env: LevelsUiEnv) {
   function guide(page: PlanPage): HTMLElement {
     const cur = levelStep(page);
     guideOpen = true; // ein-/ausklappen jetzt für die ganze rechte Leiste (Knopf oben)
-    const key = `${cur}|${guideOpen}`;
+    const steps = LEVEL_STEPS.filter((s) => s.id !== "fittings" || offers(["lueftung"], area())), key = `${cur}|${guideOpen}|${steps.length}`;
     if (guideCache?.key === key) return guideCache.el;
-    const idx = LEVEL_STEPS.findIndex((st) => st.id === cur);
+    const idx = steps.findIndex((st) => st.id === cur);
     const det = h("section", { class: "panel-section pl-guide", id: "pl-level-guide" });
     const toggle = h("button", { type: "button", class: "pl-guide-toggle", id: "pl-guide-toggle", "aria-expanded": String(guideOpen), text: guideOpen ? "einklappen" : "aufklappen" });
     toggle.addEventListener("click", () => { guideOpen = !guideOpen; guideCache = null; env.refresh(); });
     det.append(h("div", { class: "pl-guide-head" }, h("h2", { text: "Schritt für Schritt" }), h("div", { class: "pl-guide-tools" }, helpSwitch("pl-level-guide-help"))));
     if (!guideOpen) { guideCache = { key, el: det }; return det; }
     const ol = h("ol", { class: "pl-guide-steps" });
-    LEVEL_STEPS.forEach((st, i) => {
+    steps.forEach((st, i) => {
       const state = i < idx ? "done" : i === idx ? "now" : "next";
       const li = h("li", { class: `pl-guide-step ${state}`, "data-step": st.id });
       const d = h("details") as HTMLDetailsElement;

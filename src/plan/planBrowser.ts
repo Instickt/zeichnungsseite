@@ -4,6 +4,7 @@
  * Zeigt nur eingetragene Werte; fehlende stehen als „fehlt“ da.
  */
 import { icon } from "../icons";
+import { area, offers } from "./areas";
 import type { PlanEditor } from "./editor";
 import type { PlanElement } from "./model";
 import { DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, polylineLength } from "./elements";
@@ -12,7 +13,7 @@ import { elementTitle } from "./props";
 
 interface Folder { key: string; label: string; icon: string; match: (e: PlanElement) => boolean }
 const FOLDERS: Folder[] = [
-  { key: "pipe", label: "Rohrleitungen", icon: "pipe", match: (e) => e.type === "pipe" },
+  { key: "pipe", label: "Leitungen", icon: "pipe", match: (e) => e.type === "pipe" },
   { key: "duct", label: "Luftkanäle", icon: "duct", match: (e) => e.type === "duct" && e.medium !== "kabel" },
   { key: "cable", label: "Kabelkanäle", icon: "cable", match: (e) => e.type === "duct" && e.medium === "kabel" },
   { key: "fitting", label: "Formteile", icon: "fitting", match: (e) => e.type === "fitting" },
@@ -86,7 +87,7 @@ export class PlanBrowser {
       const all = page.elements.filter(f.match).map((e) => ({ e, ...this.describe(e) }));
       const items = q ? all.filter((x) => `${x.label} ${x.detail}`.toLowerCase().includes(q)) : all;
       if (q && items.length === 0) continue;
-      if (!q && all.length === 0 && (f.key === "measure" || f.key === "note")) continue;
+      if (!q && all.length === 0 && ((f.key === "duct" || f.key === "fitting") && !offers(["lueftung"], area()) || f.key === "measure" || f.key === "note")) continue;
       const open = !this.collapsed.has(f.key) || !!q;
       const fb = document.createElement("button");
       fb.type = "button";

@@ -80,7 +80,7 @@ export function assistantFindings(p: PlanProject): Finding[] {
         if (!e.model.trim()) f("tipp", "Hersteller/Typ offen.", "el-model");
         if (e.mountHeight === null) f("tipp", "Montagehöhe offen.", "el-dev-mount");
         if (DEVICE_KIND[e.kind].condensate && !page.elements.some((x) => x.type === "pipe" && x.kind === "kondensat" && (x.deviceId === e.id || x.endDeviceId === e.id))) f("prüfen", "keine Kondensatleitung angeschlossen.");
-        if ((e.kind === "wandgeraet" || e.kind === "kassette") && !page.elements.some((x) => x.type === "pipe" && x.kind.startsWith("kaelte") && (x.deviceId === e.id || x.endDeviceId === e.id))) f("tipp", "keine Kältemittelleitung angeschlossen (falls es ein Split-Gerät ist).");
+        if (DEVICE_KIND[e.kind].condensate && !page.elements.some((x) => x.type === "pipe" && x.kind.startsWith("kaelte") && (x.deviceId === e.id || x.endDeviceId === e.id))) f("tipp", "keine Kältemittelleitung angeschlossen (falls es ein Split-Gerät ist).");
       } else if (e.type === "note") {
         if (!e.text.trim()) f("fehlt", "Hinweis ohne Text.", "el-note-text");
       }
@@ -102,7 +102,7 @@ export function nextStep(p: PlanProject): string {
   const page = p.pages.find((x) => x.id === p.activePageId) ?? p.pages[0];
   if (page.kind === "plan" && !page.background && !hasContent) return "Hallenplan laden (PDF oder Bild) oder direkt auf dem leeren Blatt in Millimetern zeichnen.";
   if (page.background && !page.calibration) return "Maßstab festlegen: eine bekannte Strecke im Plan nachziehen und ihre Länge eintragen.";
-  if (!hasContent) return "Geräte setzen (G) und Leitungen zeichnen (R für Rohrleitung, K für Luftkanal).";
+  if (!hasContent) return "Geräte setzen (G) und Leitungen zeichnen (R für Klimaleitung, K für Kabelkanal).";
   const f = assistantFindings(p);
   const first = f.find((x) => x.level === "fehlt") ?? f.find((x) => x.level === "prüfen");
   if (first) return `Als Nächstes: ${first.text}`;

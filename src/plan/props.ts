@@ -2,6 +2,7 @@
  * Eigenschaften der Bauteile in der Seitenleiste. Jede Eingabe ist ein
  * Rückgängig-Schritt. Leere Felder bedeuten „offen“ – nichts wird ergänzt.
  */
+import { BOXES, setSize, sizes, sizesFor } from "../klima/presets";
 import { AIR_MEDIA, DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, PLACEHOLDER_DEVICE_MM, PLACEHOLDER_FITTING_MM, PLACEHOLDER_PIPE_MM, autoLabel, bendAngles, ductPlaceholder, sizeOpen } from "./elements";
 import type { PlanEditor } from "./editor";
 import type { Device, DeviceKind, Duct, Fitting, FittingKind, Flow, Medium, Note, Pipe, PipeKind, PlanElement, PlanPage, PlanUnit } from "./model";
@@ -162,6 +163,14 @@ function lengthInfo(env: PropsEnv, e: Pipe | Duct): HTMLElement {
   return h("div", {}, ...lines);
 }
 
+/** gängige Größen zum Antippen; die Felder darunter bleiben für alles andere */
+function sizeRow(env: PropsEnv, e: Pipe | Duct, list: [string, boolean, (el: PlanElement) => void][]): HTMLElement {
+  if (!list.length) return h("div");
+  return h("div", { class: "field" }, h("label", { text: "Häufige Größen" }), h("div", { class: "pl-size-row", role: "group", "aria-label": "Häufige Größen" }, ...list.map(([text, on, set]) => {
+    const b = h("button", { type: "button", text, class: on ? "on" : "", "aria-pressed": String(on), "data-size": text }); b.addEventListener("click", () => change(env, e.id, `Größe ${text}`, set)); return b;
+  })));
+}
+
 function pipeSection(env: PropsEnv, e: Pipe): HTMLElement[] {
   return [
     lengthInfo(env, e),
@@ -171,6 +180,7 @@ function pipeSection(env: PropsEnv, e: Pipe): HTMLElement[] {
       if (p.color === PIPE_KIND[p.kind].color) p.color = PIPE_KIND[v].color; // Standardfarbe mitführen
       p.kind = v;
     }),
+    sizeRow(env, e, sizesFor(e.kind).map((s) => [s.text, e.dimension === s.text, (el: PlanElement) => setSize(el as Pipe, s.text)])),
     mmField(env, e, "el-diameter", "Außendurchmesser", (x) => x.diameter, (el, v) => ((el as Pipe).diameter = v)),
     textField(env, e, "el-dimension", "Dimension (Text)", e.dimension, (el, v) => ((el as Pipe).dimension = v), "z. B. Cu 12×1 oder DN 20"),
     textField(env, e, "el-material", "Material", e.material, (el, v) => ((el as Pipe).material = v), "optional"),
@@ -186,6 +196,7 @@ function cableSection(env: PropsEnv, e: Duct): HTMLElement[] {
   return [
     lengthInfo(env, e),
     h("p", { class: "help", text: "Verlauf: Eckpunkte auf der Zeichenfläche ziehen. Breite und Höhe nur eintragen, wenn bekannt – sonst bleibt das Maß offen." }),
+    sizeRow(env, e, [...BOXES, ...sizes().own.boxes].map((b) => [`${b.w} × ${b.h} mm`, e.width === b.w && e.height === b.h, (el: PlanElement) => { (el as Duct).width = b.w; (el as Duct).height = b.h; }])),
     mmField(env, e, "el-width", "Breite", (x) => x.width, (el, v) => ((el as Duct).width = v)),
     mmField(env, e, "el-height", "Höhe", (x) => x.height, (el, v) => ((el as Duct).height = v)),
     selectField(env, e, "el-basis", "Maße sind", e.basis, [["outer", "Außenmaße"], ["inner", "Innenmaße (nutzbarer Querschnitt)"]], (el, v) => ((el as Duct).basis = v)),
@@ -270,7 +281,7 @@ function deviceSection(env: PropsEnv, e: Device): HTMLElement[] {
   else box.append(h("p", { class: "help", text: "Noch keine Leitung angeschlossen." }));
   const btn = h("button", { type: "button", id: "el-connect-condensate", class: DEVICE_KIND[e.kind].condensate && !conn.some((c) => c.kind === "kondensat") ? "primary" : "", text: "Kondensatleitung anschließen" });
   btn.addEventListener("click", () => env.onConnectCondensate(e.id));
-  box.append(h("div", { class: "edge-actions" }, btn), h("p", { class: "help", text: "Eine Rohrleitung, deren erster oder letzter Punkt auf dem Gerät liegt, ist angeschlossen und wandert beim Verschieben des Geräts mit." }));
+  box.append(h("div", { class: "edge-actions" }, btn), h("p", { class: "help", text: "Eine Leitung, deren erster oder letzter Punkt auf dem Gerät liegt, ist angeschlossen und wandert beim Verschieben des Geräts mit." }));
   out.splice(3 + quick.length, 0, box);
   return out;
 }
@@ -318,7 +329,7 @@ function fittingSection(env: PropsEnv, e: Fitting): HTMLElement[] {
   ];
 }
 
-export const ELEMENT_TITLE: Record<PlanElement["type"], string> = { measure: "Messstrecke", pipe: "Rohrleitung", duct: "Luftkanal", fitting: "Formteil", device: "Gerät", note: "Hinweis", wall: "Wand", opening: "Öffnung", ceiling: "Decke" };
+export const ELEMENT_TITLE: Record<PlanElement["type"], string> = { measure: "Messstrecke", pipe: "Leitung", duct: "Luftkanal", fitting: "Formteil", device: "Gerät", note: "Hinweis", wall: "Wand", opening: "Öffnung", ceiling: "Decke" };
 export const elementTitle = (e: PlanElement): string => (e.type === "duct" && e.medium === "kabel" ? "Kabelkanal" : e.type === "opening" ? (e.kind === "door" ? "Tür" : "Fenster") : ELEMENT_TITLE[e.type]);
 
 export function elementSection(env: PropsEnv, e: PlanElement): HTMLElement {

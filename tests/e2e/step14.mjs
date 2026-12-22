@@ -26,7 +26,7 @@ const click = async (fx, fy) => { const p = at(fx, fy); await page.mouse.click(p
 await page.uncheck("#pl-snap");
 
 // Rohrleitung (Kondensat) mit drei Punkten
-await page.click('[data-ptool="pipe"]');
+await page.click('[data-ptool="pipe"]'); await page.click("#kt-close");
 await page.selectOption("#tpl-pipe-kind", "kondensat");
 await click(0.15, 0.3); await click(0.45, 0.3); await click(0.45, 0.6);
 await page.click("#pl-poly-done");
@@ -50,7 +50,7 @@ R.check("Rückgängig nimmt letzte Eigenschaft zurück", e[0].heights.end === nu
 await page.click("#pl-redo");
 
 // Luftkanal Zuluft
-await page.click('[data-ptool="duct"]');
+await page.evaluate(() => window.__plan.setTool("duct"));
 await page.selectOption("#tpl-medium", "zuluft");
 await click(0.15, 0.8); await click(0.75, 0.8); await click(0.75, 0.8); // erneutes Antippen beendet
 e = await els();
@@ -66,7 +66,7 @@ R.check("Kanalmaße außen, Strömungsrichtung", d2.width === 400 && d2.height =
 R.check("Kanal-Beschriftung zeigt Maß und Bezug", (await page.textContent("#pl-canvas-host")).includes("400×300") || (await page.textContent("#pl-canvas-host")).includes("400 × 300"));
 
 // Formteil auf dem Kanal
-await page.click('[data-ptool="fitting"]');
+await page.evaluate(() => window.__plan.setTool("fitting"));
 await page.selectOption("#tpl-fitting", "abzweig");
 await page.selectOption("#tpl-medium", "abluft");
 await click(0.5, 0.8);
@@ -110,7 +110,7 @@ m.on("pageerror", (er) => errors.push(er.message));
 await m.goto(new globalThis.URL("planung.html", URL).href);
 await m.waitForSelector("#pl-panel section");
 const n0 = await m.evaluate(() => window.__plan.editor.page.elements.length);
-await m.click('[data-ptool="pipe"]');
+await m.click('[data-ptool="pipe"]'); await m.click("#kt-close");
 const hb = await m.locator("#pl-canvas-host").boundingBox();
 await m.touchscreen.tap(hb.x + hb.width * 0.2, hb.y + hb.height * 0.3);
 await m.touchscreen.tap(hb.x + hb.width * 0.7, hb.y + hb.height * 0.3);

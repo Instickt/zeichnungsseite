@@ -191,13 +191,25 @@ export function deviceGlyph(e: Device, w: number, h: number, known: boolean): SV
   const st = { stroke: e.color, "stroke-width": 2, fill: "none" };
   const out: SVGElement[] = [svgEl("rect", { x: -w / 2, y: -h / 2, width: w, height: h, fill: "#fff", "fill-opacity": 0.9, stroke: e.color, "stroke-width": 2.5, "stroke-dasharray": known ? "none" : "5 3" })];
   const m = Math.min(w, h);
-  if (e.kind === "aussengeraet") {
+  if (e.kind === "aussengeraet" || e.kind === "aussengeraet-gross") {
     const r = m * 0.36;
-    out.push(svgEl("circle", { r, ...st }));
-    for (let k = 0; k < 3; k++) {
-      const a = (k * 2 * Math.PI) / 3;
-      out.push(svgEl("line", { x1: 0, y1: 0, x2: Math.cos(a) * r * 0.85, y2: Math.sin(a) * r * 0.85, ...st }));
+    for (const cx of e.kind === "aussengeraet" ? [0] : [-w * 0.24, w * 0.24]) {
+      out.push(svgEl("circle", { cx, r, ...st }));
+      for (let k = 0; k < 3; k++) {
+        const a = (k * 2 * Math.PI) / 3;
+        out.push(svgEl("line", { x1: cx, y1: 0, x2: cx + Math.cos(a) * r * 0.85, y2: Math.sin(a) * r * 0.85, ...st }));
+      }
     }
+  } else if (e.kind === "einweg-kassette") {
+    out.push(svgEl("rect", { x: -w * 0.4, y: h * 0.18, width: w * 0.8, height: h * 0.16, ...st, "stroke-width": 1.5 }), svgEl("rect", { x: -w * 0.4, y: -h * 0.34, width: w * 0.8, height: h * 0.36, ...st, "stroke-width": 1.5 }));
+  } else if (e.kind === "deckengeraet") {
+    out.push(svgEl("path", { d: `M${-w * 0.42} ${h * 0.34}H${w * 0.42}M${-w * 0.42} ${h * 0.24}H${w * 0.42}`, ...st, "stroke-width": 1.5 }), svgEl("rect", { x: -w * 0.4, y: -h * 0.36, width: w * 0.8, height: h * 0.34, ...st, "stroke-width": 1.5 }));
+  } else if (e.kind === "kanalgeraet") {
+    out.push(svgEl("path", { d: `M${-w * 0.36} ${h / 2}V${h * 0.3}H${w * 0.36}V${h / 2}M${-w * 0.36} ${-h / 2}V${-h * 0.3}H${w * 0.36}V${-h / 2}M0 ${-h * 0.18}V${h * 0.18}M${-m * 0.1} ${h * 0.06}L0 ${h * 0.18}L${m * 0.1} ${h * 0.06}`, ...st, "stroke-width": 1.5 }));
+  } else if (e.kind === "standgeraet") {
+    out.push(svgEl("rect", { x: -w * 0.36, y: h * 0.16, width: w * 0.72, height: h * 0.18, ...st, "stroke-width": 1.5 }), svgEl("circle", { cy: -h * 0.12, r: m * 0.14, ...st, "stroke-width": 1.5 }));
+  } else if (e.kind === "verteiler") {
+    out.push(svgEl("path", { d: `M${-w / 2} 0H${-w * 0.1}M${-w * 0.1} ${-h * 0.3}V${h * 0.3}M${-w * 0.1} ${-h * 0.3}H${w / 2}M${-w * 0.1} 0H${w / 2}M${-w * 0.1} ${h * 0.3}H${w / 2}`, ...st, "stroke-width": 1.5 }));
   } else if (e.kind === "wandgeraet") {
     out.push(svgEl("line", { x1: -w / 2 + 4, y1: h / 2 - h * 0.28, x2: w / 2 - 4, y2: h / 2 - h * 0.28, ...st }));
   } else if (e.kind === "kassette") {

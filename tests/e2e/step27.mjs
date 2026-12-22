@@ -31,7 +31,7 @@ await p.reload();
 await p.waitForFunction(() => window.__plan?.editor);
 const box = await p.evaluate(() => { const r = window.__plan.canvas.svg.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
 const at = (fx, fy) => p.mouse.click(box.x + box.w * fx, box.y + box.h * fy);
-await p.click('[data-ptool="pipe"]');
+await p.click('[data-ptool="pipe"]'); await p.click("#kt-close");
 await at(0.2, 0.5); await at(0.5, 0.5);
 await p.click("#pl-poly-done");
 await p.waitForTimeout(50);

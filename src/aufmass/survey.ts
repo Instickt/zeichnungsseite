@@ -187,7 +187,7 @@ export function addLeg(r: Run, to: V3, surf: Surface, typed = false, raw?: numbe
   r.legs.push({ to, surf, ...(typed ? { typed: true, ...(raw ? { raw } : {}) } : {}) });
   return true;
 }
-const SHORT: Partial<Record<DeviceKind, string>> = { aussengeraet: "AG", wandgeraet: "WG", kassette: "KS", truhengeraet: "TG" };
+const SHORT: Partial<Record<DeviceKind, string>> = { aussengeraet: "AG", wandgeraet: "WG", kassette: "KS", truhengeraet: "TG", deckengeraet: "DG", "einweg-kassette": "EK", kanalgeraet: "KG", standgeraet: "SG" };
 export function addDevice(s: Survey, kind: DeviceKind, p: V3, surf: Surface, roomId: string): Dev {
   const n = s.devices.filter((d) => d.kind === kind).length + 1;
   const d: Dev = { id: newId("g"), kind, label: `${SHORT[kind] ?? "G"} ${n}`, p, surf, room: roomId };

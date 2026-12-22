@@ -46,7 +46,7 @@ function helpCamera(): string {
 }
 
 function helpDevices(): string {
-  const tiles = [["AG", "#37474f"], ["WG", "#1565c0"], ["KS", "#1565c0"], ["TG", "#1565c0"], ["LG", "#2e7d32"], ["KP", "#00838f"]];
+  const tiles = [["AG", "#37474f"], ["WG", "#1565c0"], ["KS", "#1565c0"], ["DG", "#1565c0"], ["KG", "#1565c0"], ["KP", "#00838f"]];
   let t = `<rect x="20" y="12" width="220" height="62" rx="6" fill="#fff" stroke="#c9ced6"/>${txt(28, 26, "Geräte", 10, "#333", 700)}`;
   tiles.forEach(([n, c], i) => {
     const x = 28 + i * 35;
@@ -57,6 +57,16 @@ function helpDevices(): string {
   t += `<g opacity="0">${anim("opacity", "0;0;1;1", "0;0.75;0.78;1")}${dev(170, 112, "WG 1")}</g>`;
   t += `<g>${move("200 130;74 50;74 50;170 112;170 112", "0;0.28;0.5;0.72;1")}${CURSOR}</g>` + ripple(76, 52, 0.3) + ripple(172, 114, 0.74);
   return svgFrame(t, "Geräte: Übersicht öffnet sich, Gerät antippen, dann im Plan setzen");
+}
+
+/** Größe antippen, dann den Verlauf zeichnen; cable = Kabelkanal statt Leitung */
+function helpLine(cable: boolean): string {
+  const chips = cable ? ["60×45", "80×60", "110×75"] : ['1/4"+3/8"', '1/4"+1/2"', '3/8"+5/8"'], d = "M46 124H150V92H214", col = cable ? "#8a9098" : "#1565c0", draw = (off: number, c: string, w: number) => `<path d="${d}" transform="translate(${off} ${off})" fill="none" stroke="${c}" stroke-width="${w}" stroke-dasharray="204" stroke-dashoffset="204">${anim("stroke-dashoffset", "204;204;0;0", "0;0.4;0.8;1")}</path>`;
+  return svgFrame(`<rect x="20" y="10" width="220" height="48" rx="6" fill="#fff" stroke="#c9ced6"/>${txt(28, 24, cable ? "Kabelkanal" : "Klimaleitung", 10, "#333", 700)}`
+    + chips.map((t, i) => `<rect x="${28 + i * 69}" y="31" width="63" height="20" rx="5" fill="#f0f3f6" stroke="#c9ced6"/>${txt(59 + i * 69, 45, t, 9, "#333", 600, 'text-anchor="middle"')}`).join("")
+    + `<rect x="28" y="31" width="63" height="20" rx="5" fill="none" stroke="#f57c00" stroke-width="2.5" opacity="0">${anim("opacity", "0;0;1;1", "0;0.22;0.25;1")}</rect>`
+    + dev(34, 124, "AG 1", "#37474f") + dev(226, 92, "WG 1") + draw(0, col, cable ? 11 : 3.5) + (cable ? draw(0, "#1565c0", 2.5) : draw(5, "#6a1b9a", 2.5))
+    + `<g>${move("210 70;60 42;60 42;46 124;150 124;150 92;214 92;214 92", "0;0.2;0.32;0.4;0.6;0.66;0.8;1")}${CURSOR}</g>` + ripple(60, 42, 0.22), `${cable ? "Kabelkanal" : "Klimaleitung"}: Größe antippen, dann Punkt für Punkt zeichnen`);
 }
 
 function helpLive(): string {
@@ -82,6 +92,20 @@ export const CMD_HELP_PLAN: Record<string, HelpStep> = {
     why: "So bleibt kein Gerät ohne Anschluss und keine Leitung endet im Nichts.",
     important: "Außen-, Innen- und alle anderen Geräte brauchen eine Leitung, die Kondensatpumpe nicht. Nochmal antippen oder Esc beendet die Prüfung.",
     svg: helpConnect,
+  },
+  pipe: {
+    id: "pipe", title: "Klimaleitung",
+    text: "„Klimaleitung“ antippen, Art und Größe wählen, dann den Verlauf im Plan Punkt für Punkt antippen. Danach fragt das Menü, was mitläuft: zweite Leitung, Kondensat, Strom oder Kabelkanal.",
+    why: "Die Größe steht gleich an jeder neuen Leitung und in der Stückliste. Du musst sie nicht einzeln eintragen.",
+    important: "Welche Größe richtig ist, steht in der Anleitung vom Gerät. Das Programm rechnet sie nicht aus. Mit „offen lassen“ bleibt das Maß leer.",
+    svg: () => helpLine(false),
+  },
+  cable: {
+    id: "cable", title: "Kabelkanal",
+    text: "„Kabelkanal“ antippen, Größe wählen, dann den Verlauf antippen. Danach kannst du sagen, welche Leitungen darin liegen.",
+    why: "Breite und Höhe stehen gleich am Kanal, in 3D und in der Stückliste.",
+    important: "Ob alle Leitungen mit Dämmung hineinpassen, bitte beim Hersteller vom Kanal nachsehen. Eigene Größen merkt sich das Programm auf diesem Gerät.",
+    svg: () => helpLine(true),
   },
   devices: {
     id: "devices", title: "Geräte",

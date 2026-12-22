@@ -17,6 +17,12 @@ export interface DeviceBody { group: THREE.Group; height: number; dispose(): voi
 export function deviceHeight(k: DeviceKind, w: number, d: number): number {
   switch (k) {
     case "aussengeraet": return Math.min(1500, w * 0.78);
+    case "aussengeraet-gross": return Math.min(1700, w * 1.42);
+    case "einweg-kassette": return 210;
+    case "deckengeraet": return 235;
+    case "kanalgeraet": return 250;
+    case "standgeraet": return 1800;
+    case "verteiler": return 220;
     case "wandgeraet": return Math.min(360, Math.max(240, w * 0.33));
     case "kassette": return 260;
     case "truhengeraet": return 600;
@@ -77,12 +83,13 @@ class Kit {
   }
 }
 
-function outdoor(k: Kit, w: number, d: number, h: number, mount?: DeviceMount | null): void {
-  const foot = Math.min(45, h * 0.07), z0 = foot, H = h - foot, f = -d / 2, r = Math.min(w * 0.33, H * 0.42), fx = -w / 2 + r + w * 0.045, fz = z0 + H * 0.5;
+function outdoor(k: Kit, w: number, d: number, h: number, mount?: DeviceMount | null, fans = 1): void {
+  const foot = Math.min(45, h * 0.07), z0 = foot, H = h - foot, f = -d / 2, r = Math.min(w * 0.33, (H * 0.42) / (fans > 1 ? 1.85 : 1)), fx = -w / 2 + r + w * 0.045;
   k.box("case", w, d, H, 0, 0, z0 + H / 2, 16);
   // Deckel mit kleinem Überstand, Fuge darunter
   k.box("deep", w - 6, d - 6, 4, 0, 0, h - 34); k.box("case", w + 8, d + 8, 32, 0, 0, h - 16, 12);
   // Lüfter: Mulde, Flügel, Nabe, Schutzgitter
+  for (const fz of fans > 1 ? [z0 + H * 0.26, z0 + H * 0.72] : [z0 + H * 0.5]) {
   k.disc("trim", r * 1.05, 8, fx, f - 2, fz); k.disc("deep", r, 10, fx, f - 3, fz);
   for (let i = 0; i < 3; i++) {
     const s = new THREE.Shape(); s.moveTo(r * 0.16, -r * 0.1); s.bezierCurveTo(r * 0.45, -r * 0.42, r * 0.85, -r * 0.36, r * 0.92, -r * 0.05); s.bezierCurveTo(r * 0.86, r * 0.3, r * 0.45, r * 0.3, r * 0.16, r * 0.1);
@@ -93,6 +100,7 @@ function outdoor(k: Kit, w: number, d: number, h: number, mount?: DeviceMount | 
   for (let i = 1; i <= n; i++) k.ring("trim", (r * i) / n, 2.2, fx, f - 20, fz);
   for (let i = 0; i < 12; i++) k.add("trim", new THREE.BoxGeometry(r, 3.4, 3.4), fx, f - 19, fz, (g) => { g.translate(r / 2, 0, 0); g.rotateY((i * Math.PI) / 6); });
   k.disc("trim", r * 0.14, 6, fx, f - 21, fz, 28);
+  }
   // Fuge zum Technikteil, Griffmulde, Ventilabdeckung mit zwei Anschlüssen an der Seite
   const sx = fx + r * 1.05 + (w / 2 - fx - r * 1.05) * 0.16;
   k.box("trim", 3, 3, H - 60, sx, f - 0.5, z0 + (H - 40) / 2);
@@ -182,6 +190,37 @@ function pump(k: Kit, w: number, d: number, h: number): void {
   k.box("light", 9, 2.5, 3, w * 0.34, -d / 2, h * 0.8);
 }
 
+function slimCassette(k: Kit, w: number, d: number, h: number): void {
+  const p = 26, f = -d / 2;
+  k.box("metal", w * 0.9, d * 0.84, h - p, 0, 0, p + (h - p) / 2, 6); k.box("case", w, d, p, 0, 0, p / 2, 12);
+  k.box("deep", w * 0.82, d * 0.15, 4, 0, f + d * 0.17, 0); k.add("case", new RoundedBoxGeometry(w * 0.81, d * 0.12, 5, 3, 2), 0, f + d * 0.17, -7, (g) => g.rotateX(0.35));
+  k.box("deep", w * 0.82, d * 0.4, 4, 0, d * 0.12, 0); for (let y = -d * 0.06; y < d * 0.31; y += 15) k.box("trim", w * 0.82, 6, 5, 0, y, -2);
+  k.box("light", 12, 3, 3, w * 0.45, f + d * 0.17, -1);
+}
+function ceilingUnit(k: Kit, w: number, d: number, h: number): void {
+  const b = d / 2, f = -d / 2, s = new THREE.Shape();
+  s.moveTo(b, h * 0.1); s.lineTo(b, h); s.lineTo(f + 20, h); s.quadraticCurveTo(f, h, f, h * 0.86); s.lineTo(f, h * 0.6); s.quadraticCurveTo(f + d * 0.04, h * 0.2, f + d * 0.22, 0); s.lineTo(b - 20, 0); s.closePath(); k.profile("case", w, s, 10);
+  const a = Math.atan2(h * 0.55, d * 0.2); k.add("deep", new THREE.BoxGeometry(w * 0.86, Math.hypot(h * 0.42, d * 0.14), 6), 0, f + d * 0.09, h * 0.3, (g) => g.rotateX(-a)); k.add("case", new RoundedBoxGeometry(w * 0.85, h * 0.32, 7, 3, 3), 0, f + d * 0.075, h * 0.27, (g) => g.rotateX(-a + 0.35));
+  for (let y = -d * 0.12; y < d * 0.36; y += 18) k.box("trim", w * 0.84, 8, 4, 0, y, -1); k.box("light", 12, 3, 3, w * 0.42, f - 0.5, h * 0.72);
+}
+function ductUnit(k: Kit, w: number, d: number, h: number): void {
+  const f = -d / 2; k.box("metal", w, d * 0.8, h, 0, 0, h / 2, 5);
+  // Ausblasstutzen vorn, Ansaugung hinten
+  for (const s of [-1, 1]) { k.box("metal", w * 0.84, d * 0.1, h * 0.68, 0, s * d * 0.45, h / 2, 2); k.box("deep", w * 0.8, 6, h * 0.6, 0, s * (d / 2 - 1), h / 2); }
+  for (let x = -w * 0.36; x < w * 0.4; x += w * 0.09) k.box("trim", 5, 8, h * 0.6, x, f - 1, h / 2);
+  k.box("trim", 60, d * 0.36, h * 0.7, w / 2 + 28, 0, h / 2, 4); for (const y of [-d * 0.26, d * 0.26]) for (const x of [-1, 1]) k.box("dark", 44, 40, 6, x * (w / 2 + 18), y, h * 0.86);
+  for (const [z, r] of [[h * 0.32, 13], [h * 0.56, 9]] as const) k.add("brass", new THREE.CylinderGeometry(r, r, 70, 18), -w / 2 - 30, d * 0.12, z, (g) => g.rotateZ(Math.PI / 2));
+}
+function columnUnit(k: Kit, w: number, d: number, h: number): void {
+  const f = -d / 2; k.box("dark", w * 0.94, d * 0.9, 50, 0, 0, 25); k.box("case", w, d, h - 40, 0, 0, 40 + (h - 40) / 2, 26);
+  k.box("deep", w * 0.82, 6, h * 0.2, 0, f - 1, h * 0.84); for (let z = h * 0.755; z < h * 0.935; z += 26) k.add("case", new THREE.BoxGeometry(w * 0.82, 16, 5), 0, f - 6, z, (g) => g.rotateX(0.5));
+  k.box("dark", w * 0.44, 5, 60, 0, f - 1, h * 0.68, 2); k.box("light", 34, 3, 9, 0, f - 4, h * 0.68); k.box("deep", w * 0.82, 6, h * 0.34, 0, f - 1, h * 0.24); for (let z = h * 0.08; z < h * 0.41; z += 24) k.box("trim", w * 0.82, 9, 9, 0, f - 3, z);
+}
+function branchBox(k: Kit, w: number, d: number, h: number): void {
+  k.box("metal", w, d, h, 0, 0, h / 2, 6); k.box("trim", w * 0.9, 5, h * 0.8, 0, -d / 2 - 1, h / 2, 2);
+  for (const z of [h * 0.35, h * 0.68]) { for (let i = 0; i < 4; i++) k.add("brass", new THREE.CylinderGeometry(9, 9, 60, 14), w / 2 + 28, -d * 0.33 + i * d * 0.22, z, (g) => g.rotateZ(Math.PI / 2)); k.add("brass", new THREE.CylinderGeometry(12, 12, 60, 14), -w / 2 - 28, 0, z, (g) => g.rotateZ(Math.PI / 2)); }
+}
+
 /** Körper eines Geräts; Aufrufer setzt Lage und Drehung */
 export function buildDevice(o: DeviceLook): DeviceBody {
   const k = new Kit(), h = deviceHeight(o.kind, o.w, o.d);
@@ -190,6 +229,12 @@ export function buildDevice(o: DeviceLook): DeviceBody {
     case "wandgeraet": wallUnit(k, o.w, o.d, h); break;
     case "kassette": cassette(k, o.w, o.d, h); break;
     case "truhengeraet": floorUnit(k, o.w, o.d, h); break;
+    case "aussengeraet-gross": outdoor(k, o.w, o.d, h, o.mount, 2); break;
+    case "einweg-kassette": slimCassette(k, o.w, o.d, h); break;
+    case "deckengeraet": ceilingUnit(k, o.w, o.d, h); break;
+    case "kanalgeraet": ductUnit(k, o.w, o.d, h); break;
+    case "standgeraet": columnUnit(k, o.w, o.d, h); break;
+    case "verteiler": branchBox(k, o.w, o.d, h); break;
     case "lueftungsgeraet": ventilation(k, o.w, o.d, h); break;
     case "kondensatpumpe": pump(k, o.w, o.d, h); break;
     default: k.box("case", o.w, o.d, h, 0, 0, h / 2, 14); k.box("trim", o.w * 0.86, 4, h * 0.7, 0, -o.d / 2 - 0.5, h / 2, 2);
