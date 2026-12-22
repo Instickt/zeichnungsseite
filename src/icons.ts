@@ -61,6 +61,7 @@ export const ICONS: Record<string, string> = {
   device: '<rect x="3" y="6" width="18" height="12" rx="1.5"/><path d="M6 14h12M6 10h4"/><circle cx="16" cy="10" r="1.6"/>',
   note: '<path d="M4 4h16v11H11l-4 4v-4H4z"/><path d="M8 8h8M8 11h5"/>',
   measure: '<path d="M3 16 16 3l5 5L8 21z"/><path d="m7 12 2 2M10 9l2 2M13 6l2 2"/>',
+  camera: '<path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/><path d="M12 11.5v3M10.5 13h3"/>',
   image: '<rect x="3" y="5" width="18" height="14" rx="1"/><circle cx="8.5" cy="10" r="1.6"/><path d="m4 18 5-5 4 4 3-3 4 4"/>',
   list: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="5" cy="6" r="1"/><circle cx="5" cy="12" r="1"/><circle cx="5" cy="18" r="1"/>',
   calendar: '<rect x="3" y="5" width="18" height="16" rx="1"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="m9 15 2 2 4-4"/>',

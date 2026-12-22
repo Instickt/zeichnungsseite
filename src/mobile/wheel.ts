@@ -141,7 +141,8 @@ function makeSheet(title: string, onDone: (ok: boolean) => void): Sheet {
   root.querySelector(".m-pk-cancel")!.addEventListener("click", () => close(false));
   root.querySelector(".m-pk-ok")!.addEventListener("click", () => close(true));
   root.addEventListener("keydown", (e) => { if (e.key === "Escape") close(false); if (e.key === "Enter") close(true); });
-  document.body.append(root);
+  // Kamera-Aufmaß: In der AR-Ansicht ist nur dessen Oberfläche zu sehen
+  (document.querySelector(".au-ui:not(.au-off)") ?? document.body).append(root);
   const s = { root, body, value, foot, close };
   openSheet = s;
   return s;
