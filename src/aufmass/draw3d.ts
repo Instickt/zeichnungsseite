@@ -1,0 +1,114 @@
+/** Leitungen, Geräte und Durchbrüche über dem Kamerabild (three.js) mit Beschriftungen als HTML. */
+import * as THREE from "three";
+import { DEVICE_KIND, MEDIUM, PIPE_KIND, PLACEHOLDER_DEVICE_MM } from "../plan/elements";
+import { cross, dist, mul, add, sub, unit, UP, v3, type Frame, type V3 } from "./geo";
+import { fmt } from "./text";
+import { farSide, farSurf, legLength, type Along, type Heading, type Surface, type Survey } from "./survey";
+import { toThree } from "./tracker";
+
+/** auf dem Kamerabild kräftiger als im Plan */
+const BRIGHT: Record<string, string> = { "#1565c0": "#3d9bff", "#6a1b9a": "#c77dff", "#00838f": "#2fd3e0", "#ef6c00": "#ffa040", "#6d6f73": "#d5d8dc" };
+const bright = (c: string) => BRIGHT[c] ?? c;
+interface Lane { color: string; off: number; r: number }
+/** gemeinsam verlegte Leitungen, nur Darstellung nebeneinander (mm) */
+function lanes(a: Along | null): Lane[] {
+  const l: Lane[] = [{ color: bright(PIPE_KIND["kaelte-saug"].color), off: 0, r: 13 }];
+  if (a?.second) l.push({ color: bright(PIPE_KIND["kaelte-fluessig"].color), off: 34, r: 9 });
+  if (a?.cond) l.push({ color: bright(PIPE_KIND.kondensat.color), off: a.second ? 64 : 34, r: 10 });
+  if (a?.elec) l.push({ color: bright(PIPE_KIND.elektro.color), off: -30, r: 7 });
+  return l;
+}
+export interface Label { p: V3; text: string; cls: string }
+export interface Live { from: V3; to: V3 | null; heading: Heading; snapped: boolean }
+
+export class SurveyScene {
+  readonly scene = new THREE.Scene();
+  private root = new THREE.Group();
+  private fixed = new THREE.Group();
+  private moving = new THREE.Group();
+  private tags: { el: HTMLElement; p: V3 }[] = [];
+  private tagHost: HTMLElement;
+  constructor(host: HTMLElement) {
+    this.tagHost = host;
+    this.root.matrixAutoUpdate = false; this.root.add(this.fixed, this.moving);
+    this.scene.add(this.root, new THREE.HemisphereLight("#ffffff", "#8a929c", 2.4));
+    const sun = new THREE.DirectionalLight("#ffffff", 1.6); sun.position.set(1, 3, 2); this.scene.add(sun);
+  }
+  /** Aufmaß-Welt in die Kamera-Welt drehen */
+  setFrame(f: Frame): void {
+    const r = (f.yaw * Math.PI) / 180;
+    this.root.matrix.makeRotationY(r).setPosition(toThree(f.t)).invert(); this.root.matrixWorldNeedsUpdate = true;
+  }
+  private clear(g: THREE.Group): void { g.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } }); g.clear(); }
+  private mat(color: string, opacity = 1): THREE.MeshStandardMaterial { return new THREE.MeshStandardMaterial({ color, roughness: 0.45, emissive: color, emissiveIntensity: 0.25, transparent: opacity < 1, opacity }); }
+  private tube(g: THREE.Group, a: V3, b: V3, r: number, color: string, opacity = 1): void {
+    const l = dist(a, b); if (l < 1) return;
+    const m = new THREE.Mesh(new THREE.CapsuleGeometry(r / 1000, l / 1000, 4, 12), this.mat(color, opacity));
+    m.position.copy(toThree(mul(add(a, b), 0.5))); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), toThree(unit(sub(b, a)), 1)); g.add(m);
+  }
+  private box(g: THREE.Group, p: V3, surf: Surface, w: number, d: number, h: number, color: string, opacity = 1): void {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w / 1000, h / 1000, d / 1000), this.mat(color, opacity));
+    m.position.copy(toThree(p)); m.rotation.y = surf.kind === "wand" ? Math.atan2(surf.n.y, surf.n.x) + Math.PI / 2 : 0; g.add(m);
+  }
+  /** Bündel entlang einer Strecke; sitzt auf der Fläche auf */
+  private bundle(g: THREE.Group, a: V3, b: V3, surf: Surface, along: Along | null, opacity = 1): void {
+    const dir = unit(sub(b, a)); let side = cross(surf.n, dir); if (Math.hypot(side.x, side.y, side.z) < 0.1) side = cross(dir, Math.abs(dir.z) > 0.9 ? v3(1, 0, 0) : UP);
+    const lift = 22;
+    for (const l of lanes(along)) { const o = add(mul(side, l.off), surf.n, lift); this.tube(g, add(a, o), add(b, o), l.r, l.color, opacity); }
+    if (along?.duct) {
+      // Kabelkanal liegt dahinter, durchscheinend
+      const L = dist(a, b) / 1000; if (L < 0.001) return;
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.13, L, 0.05), this.mat(bright(MEDIUM.kabel.color), 0.32));
+      const X = toThree(side, 1), Y = toThree(dir, 1), Z = toThree(surf.n, 1);
+      m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, new THREE.Vector3().crossVectors(X, Y)));
+      m.position.copy(toThree(add(add(mul(add(a, b), 0.5), side, 17), surf.n, 25))); void Z; g.add(m);
+    }
+  }
+  /** here = Raum, in dem gerade gemessen wird; alles andere liegt hinter der Wand und wird blass */
+  draw(s: Survey, here: string | null = null): void {
+    this.clear(this.fixed); this.tagHost.replaceChildren(); this.tags = [];
+    const tag = (l: Label) => { const el = document.createElement("span"); el.className = `au-tag ${l.cls}`; el.textContent = l.text; this.tagHost.append(el); this.tags.push({ el, p: l.p }); };
+    for (const r of s.runs) r.legs.forEach((l, i) => {
+      const near = !here || r.room === here;
+      const a = i ? r.legs[i - 1].to : r.start;
+      this.bundle(this.fixed, a, l.to, l.surf, s.along, near ? 1 : 0.16);
+      if (!l.through && near) tag({ p: mul(add(a, l.to), 0.5), text: fmt(legLength(r, i)), cls: l.typed ? "au-len au-typed" : "au-len" });
+    });
+    for (const h of s.holes) {
+      if (here && h.room !== here && h.toRoom !== here && !(here === "neu" && !h.toRoom)) continue;
+      const inside = here !== null && h.toRoom === here, at = inside ? farSide(h, h.thickness) : h.p, n = inside ? farSurf(h).n : h.surf.n;
+      const m = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.012, 10, 28), this.mat("#ff5a4f"));
+      m.position.copy(toThree(add(at, n, 12))); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), toThree(n, 1)); this.fixed.add(m);
+      tag({ p: at, text: `Durchbruch ${h.n}`, cls: "au-hole" });
+    }
+    for (const d of s.devices) {
+      if (here && d.room !== here) continue;
+      const ph = PLACEHOLDER_DEVICE_MM[d.kind], hh = d.kind === "aussengeraet" ? 700 : d.kind === "kassette" ? 250 : d.kind === "truhengeraet" ? 600 : 300;
+      const c = d.surf.kind === "wand" ? add(d.p, d.surf.n, ph.h / 2) : add(d.p, d.surf.n, hh / 2);
+      // das Außengerät steht schon da und ist im Kamerabild zu sehen
+      if (d.kind !== "aussengeraet") this.box(this.fixed, c, d.surf, ph.w, ph.h, hh, "#f2f5f8", 0.5);
+      tag({ p: d.kind === "aussengeraet" ? add(d.p, UP, 130) : add(c, UP, hh / 2 + 60), text: `${d.label} · ${DEVICE_KIND[d.kind].label.replace(/ \(.*/, "")}`, cls: "au-dev" });
+    }
+  }
+  drawLive(l: Live | null, along: Along | null): void {
+    this.clear(this.moving);
+    if (!l) return;
+    // erlaubte Richtung als dünne gelbe Linie
+    if (l.heading.lock) for (let k = 0; k < 24; k++) this.tube(this.moving, add(l.from, l.heading.lock, 60 + k * 200), add(l.from, l.heading.lock, 140 + k * 200), 4, "#ffd166", 0.75);
+    if (l.to) { this.bundle(this.moving, l.from, l.to, l.heading.surf, along, 0.7); this.tube(this.moving, l.from, l.to, 5, "#ffd166"); }
+  }
+  /** Beschriftungen an ihre Stelle im Bild rücken */
+  place(cam: THREE.Camera, w: number, h: number): void {
+    const p = new THREE.Vector3(), used: { x: number; y: number }[] = [];
+    this.root.updateWorldMatrix(true, false);
+    for (const t of this.tags) {
+      p.copy(toThree(t.p)).applyMatrix4(this.root.matrixWorld).applyMatrix4(cam.matrixWorldInverse);
+      const front = p.z < -0.15; p.applyMatrix4(cam.projectionMatrix);
+      const x = ((p.x + 1) / 2) * w; let y = ((1 - p.y) / 2) * h;
+      const show = front && x > -20 && x < w + 20 && y > 60 && y < h - 130;
+      if (show) { while (used.some((u) => Math.abs(u.x - x) < 74 && Math.abs(u.y - y) < 20)) y += 21; used.push({ x, y }); }
+      t.el.hidden = !show; t.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
+    }
+  }
+  dispose(): void { this.clear(this.fixed); this.clear(this.moving); }
+}

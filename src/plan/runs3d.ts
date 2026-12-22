@@ -55,12 +55,13 @@ export function lineRuns(page: PlanPage, visible: (e: Pipe | Duct) => boolean = 
   for (const e of page.elements) {
     if ((e.type !== "pipe" && e.type !== "duct") || !visible(e)) continue;
     const z = lineZ(page, e);
-    const P = offsetWorld(e.points, (e.lane ?? 0) * LANE_MM).map((q) => ({ x: q.x, y: q.y, z }));
+    const zs = e.slope ? e.heights.start ?? z : z, ze = e.slope ? e.heights.end ?? z : z, n = e.points.length - 1;
+    const P = offsetWorld(e.points, (e.lane ?? 0) * LANE_MM).map((q, i) => ({ x: q.x, y: q.y, z: zs + ((ze - zs) * i) / n }));
     const r = riserOf(page, e);
     let riser: [Pt3, Pt3] | null = null;
     if (r) {
-      const z0 = lineZ(page, r.from);
-      riser = [{ x: P[0].x, y: P[0].y, z: z0 }, { x: P[0].x, y: P[0].y, z }];
+      const h = r.from.slope ? (e.join!.atStart ? r.from.heights.start : r.from.heights.end) : null;
+      riser = [{ x: P[0].x, y: P[0].y, z: h ?? lineZ(page, r.from) }, { x: P[0].x, y: P[0].y, z: zs }];
     }
     out.push({ line: e, shape: lineShape(e), points: P, riser });
   }

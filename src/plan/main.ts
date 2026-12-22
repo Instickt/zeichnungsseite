@@ -2430,6 +2430,21 @@ document.addEventListener("visibilitychange", () => document.visibilityState ===
 
 const salesDialog = setupSalesDialog({ editor, toast, today: todayIso });
 $("pl-sales-open").addEventListener("click", () => salesDialog.open());
+/* ---------- Aufmaß mit der Kamera (Klimaleitung) ---------- */
+$("pl-camera").addEventListener("click", () => {
+  if (viewOnly()) { toast("Hier kannst du nur ansehen."); return; }
+  planCmdHelp = "camera"; renderPanel();
+  void import("../aufmass/open").then((m) => m.start({
+    toast: (t, e) => toast(t, e ? "error" : "info"),
+    finish: (s, then) => {
+      if (viewOnly()) { toast("Hier kannst du nur ansehen.", "error"); return; }
+      editor.commit("Aufmaß mit der Kamera", (p) => { m.insertSurvey(p, s); });
+      setTool("select"); fitAll();
+      if (then === "3d") void view3d.open(); else if (then === "bom") bomDialog.open(); else if (then === "sales") salesDialog.open();
+      else toast("Aufmaß als neues Blatt eingefügt. „Rückgängig“ nimmt es wieder heraus.");
+    },
+  })).catch(() => toast("Das Aufmaß konnte nicht geladen werden. Bitte prüfe die Internetverbindung.", "error"));
+});
 /* Rasterstärke über einem eingefügten Plan/Bild (ohne Bild: volles Raster). Gilt für dieses Gerät. */
 const gridOpacity = $<HTMLInputElement>("pl-grid-opacity");
 { const saved = Number(localStorage.getItem("bkbcadx-plan-grid-opacity")); if (localStorage.getItem("bkbcadx-plan-grid-opacity") !== null && saved >= 0 && saved <= 100) gridOpacity.value = String(saved); }

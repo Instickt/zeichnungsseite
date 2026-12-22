@@ -509,3 +509,5 @@ html.m .pl-bld-bar > button.pl-bld-auto { min-height: 46px; }
 body.live-on .pl-detect-3d { background: radial-gradient(circle at 50% 45%, #1d2b24 0%, #17211c 70%); }
 .pl-detect-3d canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 .pl-detect-q { position: absolute; transform: translate(-50%, -50%); width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: #d9480f; color: #fff; font-weight: 700; font-size: 0.8rem; }
+/* Aufmaß mit der Kamera: Knopf nur auf Handy und Tablet (dort ist die Kamera) */
+html:not(.m) body.bkb .bkb-bar #pl-camera { display: none; }

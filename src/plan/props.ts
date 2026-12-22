@@ -2,11 +2,11 @@
  * Eigenschaften der Bauteile in der Seitenleiste. Jede Eingabe ist ein
  * Rückgängig-Schritt. Leere Felder bedeuten „offen“ – nichts wird ergänzt.
  */
-import { AIR_MEDIA, DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, PLACEHOLDER_DEVICE_MM, PLACEHOLDER_FITTING_MM, PLACEHOLDER_PIPE_MM, autoLabel, bendAngles, ductPlaceholder, polylineLength, sizeOpen } from "./elements";
+import { AIR_MEDIA, DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, PLACEHOLDER_DEVICE_MM, PLACEHOLDER_FITTING_MM, PLACEHOLDER_PIPE_MM, autoLabel, bendAngles, ductPlaceholder, sizeOpen } from "./elements";
 import type { PlanEditor } from "./editor";
 import type { Device, DeviceKind, Duct, Fitting, FittingKind, Flow, Medium, Note, Pipe, PipeKind, PlanElement, PlanPage, PlanUnit } from "./model";
 import { formatPlanLength, formatPlanNumber, parsePlanLength } from "./units";
-import { hasLevels, riserOf, strandLength, strandOf } from "./levels";
+import { hasLevels, ownLength, riserOf, strandLength, strandOf } from "./levels";
 
 type Attrs = Record<string, string>;
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Attrs = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -144,8 +144,8 @@ function heightsBlock(env: PropsEnv, e: Pipe | Duct): HTMLElement[] {
 }
 
 function lengthInfo(env: PropsEnv, e: Pipe | Duct): HTMLElement {
-  const plan = polylineLength(e.points);
-  const lines = [h("p", { class: "pl-big", text: `Planlänge: ${formatPlanLength(plan, env.page, env.unit)}` })];
+  const plan = ownLength(e);
+  const lines = [h("p", { class: "pl-big", text: `${e.slope ? "Länge (schräg gemessen)" : "Planlänge"}: ${formatPlanLength(plan, env.page, env.unit)}` })];
   const r = riserOf(env.page, e);
   if (r) lines.push(h("p", { class: "pl-ok", id: "el-riser", text: `Setzt eine Leitung von ${r.fromLevel.name} fort: senkrechtes Stück ${formatPlanLength(r.length, env.page, env.unit)} – zählt zur Länge${e.type === "duct" && e.medium !== "kabel" ? ", dazu 2 Bögen 90° in der Stückliste" : ""}.` }));
   if (hasLevels(env.page) && strandOf(env.page, e).length > 1) lines.push(h("p", { class: "help", id: "el-strand", text: `Ganzer Strang über alle Ebenen: ${formatPlanLength(strandLength(env.page, e), env.page, env.unit)} (inkl. senkrechter Stücke).` }));

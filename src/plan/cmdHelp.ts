@@ -26,6 +26,25 @@ function helpConnect(): string {
     "Verbinden: Knopf antippen, offene Enden und Geräte ohne Leitung blinken");
 }
 
+function helpCamera(): string {
+  const T = "0;0.12;0.36;0.44;0.7;0.76;0.92;1";
+  return svgFrame(
+    // Hauswand mit Außengerät, davor das Handy
+    `<rect x="6" y="8" width="150" height="112" fill="#e7e0d4" stroke="#b9ae9b"/><rect x="6" y="120" width="248" height="28" fill="#c9d3c0"/>` +
+    dev(38, 106, "AG 1", "#37474f") +
+    `<path d="M60 104 H120 V40" fill="none" stroke="#1565c0" stroke-width="4" stroke-dasharray="124" stroke-dashoffset="124">${anim("stroke-dashoffset", "124;124;64;64;0;0;0;0", T)}</path>` +
+    `<circle cx="120" cy="40" r="7" fill="none" stroke="#c62828" stroke-width="3" opacity="0">${anim("opacity", "0;0;0;0;0;1;1;1", T)}</circle>` +
+    // Mittelpunkt der Kamera
+    `<g>${move("60 104;60 104;120 104;120 104;120 40;120 40;120 40;120 40", T)}<circle r="9" fill="none" stroke="#f57c00" stroke-width="2.5"/><circle r="2" fill="#f57c00"/></g>` +
+    // Handy mit laufendem Maß
+    `<rect x="172" y="12" width="74" height="126" rx="10" fill="#1a1f26"/><rect x="178" y="22" width="62" height="104" rx="4" fill="#dfe6ee"/>` +
+    `<g>${anim("opacity", "1;1;1;0;0;0;0;0", T)}<rect x="184" y="46" width="50" height="20" rx="9" fill="#ffd166"/>${txt(190, 60, "2,40 m", 11, "#1b1400", 700)}</g>` +
+    `<g opacity="0">${anim("opacity", "0;0;0;1;1;0;0;0", T)}<rect x="184" y="46" width="50" height="20" rx="9" fill="#ffd166"/>${txt(190, 60, "4,90 m", 11, "#1b1400", 700)}</g>` +
+    `<g opacity="0">${anim("opacity", "0;0;0;0;0;1;1;1", T)}<rect x="181" y="46" width="56" height="20" rx="9" fill="#c62828"/>${txt(184, 60, "Durchbr. 1", 10, "#fff", 700)}</g>` +
+    `<rect x="184" y="100" width="50" height="18" rx="6" fill="#2f7be0"/>${txt(195, 113, "Punkt", 10, "#fff", 700)}`,
+    "Aufmaß mit der Kamera: Punkt am Außengerät setzen, Kamera an der Wand entlangziehen, Durchbruch setzen");
+}
+
 function helpDevices(): string {
   const tiles = [["AG", "#37474f"], ["WG", "#1565c0"], ["KS", "#1565c0"], ["TG", "#1565c0"], ["LG", "#2e7d32"], ["KP", "#00838f"]];
   let t = `<rect x="20" y="12" width="220" height="62" rx="6" fill="#fff" stroke="#c9ced6"/>${txt(28, 26, "Geräte", 10, "#333", 700)}`;
@@ -70,6 +89,13 @@ export const CMD_HELP_PLAN: Record<string, HelpStep> = {
     why: "So findest du jedes Gerät auf einen Blick, ohne in einer Liste zu suchen.",
     important: "Nach dem Setzen fragt das Menü an der Maus nach Drehung, Größe und Konsole.",
     svg: helpDevices,
+  },
+  camera: {
+    id: "camera", title: "Mit Kamera messen",
+    text: "Anschluss vom Außengerät anzielen und „Start“ antippen. Dann die Kamera an der Leitung entlangziehen, die Länge läuft mit. An Ecken „Wandsprung“, durch die Wand „Durchbruch“ und im nächsten Raum weiter. Am Ende „Gerät“ setzen und „Fertig“.",
+    why: "Aus dem Aufmaß entstehen Plan, 3D-Ansicht und Stückliste, Angebot und Rechnung rechnen damit weiter.",
+    important: "Kameramaße sind ungefähr, wichtige Längen bitte nachmessen und eintippen. Android-Handys mit Google-AR erkennen den Raum, auf anderen Geräten geht nur das einfache, gröbere Messen. Das Kamerabild bleibt auf deinem Gerät. Zahlen im Bild sind Beispiele.",
+    svg: helpCamera,
   },
   live: {
     id: "live", title: "Gemeinsam",

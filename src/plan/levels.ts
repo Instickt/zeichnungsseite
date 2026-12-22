@@ -165,16 +165,25 @@ export function riserOf(page: PlanPage, e: PlanElement): Riser | null {
   const from = page.elements.find((x) => x.id === e.join!.id);
   if (!from || !isLine(from)) return null;
   const fromLevel = levelOfElement(page, from), toLevel = levelOfElement(page, e);
-  return { line: e, from, point: e.points[0], fromLevel, toLevel, length: Math.abs(toLevel.height - fromLevel.height) };
+  // schräges oder senkrechtes Stück: endet auf seiner eigenen Höhe
+  const z0 = from.slope ? (e.join.atStart ? from.heights.start : from.heights.end) ?? fromLevel.height : fromLevel.height;
+  const z1 = e.slope ? e.heights.start ?? toLevel.height : toLevel.height;
+  return { line: e, from, point: e.points[0], fromLevel, toLevel, length: Math.abs(z1 - z0) };
 }
 
 export function risersOf(page: PlanPage): Riser[] {
   return page.elements.map((e) => riserOf(page, e)).filter((r): r is Riser => r !== null);
 }
 
+/** Länge der Leitung selbst: Draufsicht, bei schrägen und senkrechten Stücken die wirkliche Länge im Raum (Welt-mm). */
+export function ownLength(e: Line): number {
+  const l = polylineLength(e.points);
+  return e.slope && e.heights.start !== null && e.heights.end !== null ? Math.hypot(l, e.heights.end - e.heights.start) : l;
+}
+
 /** Länge einer Leitung inklusive senkrechtem Stück zur fortgesetzten Leitung (Welt-mm). */
 export function lineLengthWithRiser(page: PlanPage, e: Line): number {
-  return polylineLength(e.points) + (riserOf(page, e)?.length ?? 0);
+  return ownLength(e) + (riserOf(page, e)?.length ?? 0);
 }
 
 /** Ganzer Strang über alle Ebenen (Leitungen, die sich gegenseitig fortsetzen). */

@@ -526,6 +526,8 @@ export function addCompanions(p: PlanProject, id: string, other: PipeKind | null
     const nextLane = () => ++lane;
     const add: Line[] = [];
     const extra = new Map<CompKind, Line[]>();
+    // schräges oder senkrechtes Stück: gleiche Höhen wie die Hauptleitung
+    const same = (x: Line): void => { if (e.slope) { x.slope = true; x.heights.start = e.heights.start; x.heights.end = e.heights.end; } };
     for (const k of (["second", "refr", "cond", "elec", "duct"] as CompKind[]).filter((k) => want.includes(k))) {
       if (have.has(k)) continue;
       let xs: Line[];
@@ -541,6 +543,7 @@ export function addCompanions(p: PlanProject, id: string, other: PipeKind | null
       const prevList = e.join ? compAll.get(e.join.id)?.get(k) ?? (prevs ? [prevs] : []) : [];
       xs.forEach((x, i) => {
         if (!x.level) delete x.level;
+        same(x);
         const prev = prevList.find((y) => y.type === x.type && (y.type !== "pipe" || x.type !== "pipe" || y.kind === x.kind)) ?? (i === 0 ? prevs : undefined);
         if (prev && e.join) x.join = { id: prev.id, atStart: e.join.atStart };
       });

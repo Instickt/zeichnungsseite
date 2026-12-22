@@ -112,6 +112,11 @@ export interface LineExtras extends OnLevel {
   bundle?: string;
   /** Spur im Bündel (nur Darstellung): 0 = Mitte, ±1, ±2 … nebeneinander */
   lane?: number;
+  /**
+   * Gerades Stück im Raum, schräg oder senkrecht (Kamera-Aufmaß): läuft gleichmäßig von heights.start nach heights.end.
+   * Die Länge ist die wirkliche schräge Länge, nicht Draufsicht plus Höhenunterschied.
+   */
+  slope?: boolean;
 }
 
 export interface Pipe extends LineExtras {

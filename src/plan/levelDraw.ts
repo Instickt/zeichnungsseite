@@ -27,6 +27,7 @@ export interface LevelMarkOptions {
 
 export function drawLevelMarks(g: SVGGElement, page: PlanPage, levelId: string, vp: Viewport, o: LevelMarkOptions): void {
   for (const r of risersOf(page)) {
+    if (r.length < 1) continue; // geht auf gleicher Höhe weiter
     // auf der Ebene der Fortsetzung: Anschluss von unten/oben
     if (r.toLevel.id === levelId) {
       const P = vp.toScreen(r.point);

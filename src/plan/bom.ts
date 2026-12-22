@@ -3,9 +3,9 @@
  * berechnet – nichts wird geschätzt, keine Verschnitt-Zuschläge, keine Preise, keine Marken.
  * Fehlt etwas (Maß, Maßstab), bleibt die Menge offen und die Position ist als „offen“ markiert.
  */
-import { DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, bendCorners, manualBendAt, polylineLength } from "./elements";
+import { DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, bendCorners, manualBendAt } from "./elements";
 import type { BomOverride, Duct, Pipe, PlanProject } from "./model";
-import { riserOf } from "./levels";
+import { ownLength, riserOf } from "./levels";
 
 export type BomStatus = "auto" | "offen" | "manuell" | "geändert";
 
@@ -48,7 +48,7 @@ function ductSpec(e: Duct): string {
 export function verticalOf(e: Pipe | Duct): { mm: number; parts: string[] } {
   let v = 0;
   const parts: string[] = [];
-  if (e.heights.start !== null && e.heights.end !== null && e.heights.start !== e.heights.end) {
+  if (!e.slope && e.heights.start !== null && e.heights.end !== null && e.heights.start !== e.heights.end) {
     v += Math.abs(e.heights.end - e.heights.start);
     parts.push("Höhenunterschied Anfang/Ende");
   }
@@ -85,7 +85,7 @@ export function computeBom(p: PlanProject): BomRow[] {
         if (scaled) {
           const v = verticalOf(e);
           const r = riserOf(page, e);
-          a.known += polylineLength(e.points) + v.mm + (r?.length ?? 0);
+          a.known += ownLength(e) + v.mm + (r?.length ?? 0);
           if (v.mm) a.vertical = true;
           if (r && r.length) a.riser = true;
         } else a.unknownCount++;
