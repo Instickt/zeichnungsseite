@@ -85,6 +85,7 @@
             <button type="button" class="rb" id="asm-open" data-icon="open" title="Gespeicherte Baugruppe (.baugruppe.json) öffnen">Öffnen</button>
             <button type="button" class="rb" id="asm-save" data-icon="save" title="Baugruppe mit allen Teilen als Datei auf diesem Gerät speichern (Strg+S)">Speichern</button>
             <button type="button" class="rb" id="asm-share" data-icon="share" title="Als Link an dein Handy, deinen PC oder einen Kollegen schicken – der Empfänger bekommt eine Kopie vom aktuellen Stand">Teilen</button>
+            <button type="button" class="rb live-green" id="asm-live" data-icon="people" title="Gemeinsam bearbeiten: mehrere Personen gleichzeitig, jeder auf seinem Gerät – mit Chat und Sprechen" hidden>Gemeinsam</button>
             <input type="file" id="asm-file" accept=".json,application/json" hidden />
           </div>
           <span class="bkb-label">Datei</span>
@@ -164,7 +165,7 @@
             <h2>Baugruppe zusammenstellen</h2>
             <p>STEP-Dateien hierher ziehen oder laden. Das erste Teil wird fixiert, alle anderen richtest du mit Abhängigkeiten daran aus.</p>
             <div class="asm-empty-actions"><button type="button" class="primary" id="asm-empty-load">Teile laden (STEP)</button><button type="button" id="asm-empty-demo">Beispiel ausprobieren</button></div>
-            <p class="asm-empty-note">Die Dateien bleiben auf deinem Gerät – sie werden nur in deinem Browser gelesen.</p>
+            <p class="asm-empty-note">Die Dateien bleiben auf deinem Gerät – sie werden nur in deinem Browser gelesen. Nur wenn du „Gemeinsam“ nutzt, gehen sie verschlüsselt in den Raum.</p>
           </div>
         </div>
         <div class="asm-drop" id="asm-drop" hidden><span>STEP-Dateien loslassen zum Laden</span></div>

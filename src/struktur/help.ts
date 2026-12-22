@@ -27,6 +27,21 @@ function helpName(): string {
   ${txt(10, 145, "Doppelklick oder F2 – oder einfach lostippen", 8, "#8d96a1")}`, "Animation: Hauptthema anklicken und umbenennen", BG);
 }
 
+function helpGuest(): string {
+  const tag = (x: number, y: number, w: number, label: string, c: string, bg: string) => `<rect x="${x}" y="${y}" width="${w}" height="10" rx="5" fill="${bg}" stroke="${c}"/>${txt(x + w / 2, y + 7.3, label, 6.5, "#fff", 600, 'text-anchor="middle"')}`;
+  return svgFrame(`
+  ${txt(62, 14, "Deine Mindmap", 8, "#8d96a1", 400, 'text-anchor="middle"')}${txt(212, 14, "Gast", 8, "#8d96a1", 400, 'text-anchor="middle"')}
+  <path d="M136 8V138" stroke="#3a414a" stroke-dasharray="3 3"/>
+  ${curve(52, 75, 88, 42, "#4aa3ff")}${curve(52, 75, 88, 100, "#ffa630")}
+  ${rootPill(34, 75, 50, "Umbau")}${pill(100, 42, 48, "Kosten", "#4aa3ff")}${pill(100, 100, 48, "Farben", "#ffa630")}
+  ${appear(0.2, tag(72, 82, 56, "Für Gast offen", "#5cc46a", "#1f4a2c"))}
+  ${appear(0.32, rootPill(176, 75, 52, "Farben"))}
+  ${appear(0.52, `${curve(202, 75, 218, 75, "#4aa3ff")}${pill(238, 75, 42, "Blau?", "#4aa3ff")}`)}
+  ${appear(0.64, `${curve(100, 110, 100, 122, "#ffa630")}${pill(100, 130, 42, "Blau?", "#ffa630")}${tag(78, 113, 44, "Gast: Anna", "#7cb8ff", "#20304a")}`)}
+  ${ripple(100, 100, 0.14)}
+  <g>${move("30 140;104 104;104 104;30 140", "0;0.14;0.24;0.4")}${CURSOR}</g>`, "Animation: Ast freigeben, der Gast sieht nur diesen Ast und schreibt einen Punkt dazu", BG);
+}
+
 function helpBranches(): string {
   return svgFrame(`
   ${rootPill(70, 75, 90, "Klimaanlage")}
@@ -119,5 +134,6 @@ export const STEPS_SM: HelpStep[] = [
   { id: "view", title: "Ansicht wählen", text: "Oben unter „Darstellung“ schaltest du zwischen Mindmap, Strukturplan, Roadmap und Fischgräte um. Die Themen gleiten an ihren neuen Platz.", why: "Für Ideen passt die Mindmap, für Projekte der Strukturplan, für Termine die Roadmap und für Fehlersuche die Fischgräte.", important: "Es bleibt eine Datei – Änderungen in einer Ansicht gelten in allen.", svg: helpViews },
   { id: "tasks", title: "Aufgaben und Termine", text: "Rechts unter „Als Aufgabe“ gibst du Status, Beginn, Ende und Verantwortliche ein. In der Roadmap wird daraus ein Balken, mit nur einem Datum ein Meilenstein.", why: "So wird aus der Sammlung ein Plan, den alle verstehen.", important: "Was du nicht einträgst, bleibt leer und erscheint als „ohne Termin“. Es wird nichts erfunden.", svg: helpTasks },
   { id: "live", title: "Gemeinsam bearbeiten", text: "„Gemeinsam“ legt einen Raum an. Du bekommst zwei Links: einen zum Mitarbeiten und einen nur zum Ansehen. 2 bis 15 Personen sind gleichzeitig drin (voreingestellt 3) – mit Chat und Sprechen. Du legst als Besitzer die Spielregeln fest.", why: "Alle sehen sofort denselben Stand – kein Hin- und Herschicken von Dateien.", important: "Der Raum liegt verschlüsselt auf dem bkbCAD-X-Server (Cloudflare), der Schlüssel steht im Link. Nur bei Missbrauch greift der Betreiber sichtbar ein. Deine eigene Mindmap bleibt unberührt; nach „Verlassen“ ist sie wieder da.", svg: helpLive },
+  { id: "guest", title: "Einen Ast für Gäste freigeben", text: "Ast markieren, „Für Gast freigeben“ drücken und den Gast-Link schicken. Bis zu 3 Gäste sind zusätzlich zu den Personen im Raum dabei.", why: "So holst du dir Rückmeldung zu einem Thema, ohne die ganze Mindmap zu zeigen.", important: "Der Gast sieht den Ast mit allem darunter, auch Notizen. Er legt eigene Punkte an und löscht nur seine eigenen. Sie kommen in deine Mindmap, solange du sie offen hast, sonst beim nächsten Öffnen.", svg: helpGuest },
   { id: "export", title: "Exportieren", text: "„Export“ speichert die aktuelle Ansicht als PDF, PNG oder SVG, die Gliederung als Text oder die Aufgaben als CSV für Excel.", why: "Zum Ausdrucken, Weiterschicken oder fürs Angebot.", important: "Mit „Speichern“ legst du die Datei auf deinem Gerät ab – sie wird nirgendwohin gesendet.", svg: helpExport },
 ];

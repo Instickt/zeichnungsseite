@@ -6,7 +6,7 @@ import type { RoomKind } from "./config";
 
 export type Role = "owner" | "edit" | "view" | "op";
 export type Choice = "alle" | "bearbeiter" | "aus";
-export interface Rules { editing: boolean; chat: Choice; voice: Choice; max: number }
+export interface Rules { editing: boolean; chat: Choice; voice: Choice; max: number; /** Gast-Raum: `max` zählt nur die Gäste */ guest?: boolean }
 export const DEFAULT_RULES: Rules = { editing: true, chat: "alle", voice: "alle", max: 3 };
 export interface Perm { edit?: boolean; chat?: boolean; voice?: boolean }
 export interface Peer { id: string; role: Role; name: string; perm: Perm | null; muted: boolean }
@@ -55,6 +55,8 @@ export class RoomClient {
   online = false;
   /** bei „voll“: so viele Plätze hat der Raum */
   fullMax = 0;
+  /** „voll“ in einem Gast-Raum */
+  fullGuest = false;
   /** bei „gelöscht“: wann und von wem */
   deleted: Deleted | null = null;
   private stopped = false;
@@ -168,7 +170,7 @@ export class RoomClient {
       case "muted": this.ev.muted(); return;
       case "denied": if (m.what === "link") { this.stop(); this.ev.end("link"); } else this.ev.denied(String(m.what)); return;
       case "full": case "gone": case "kicked":
-        if (m.t === "full") this.fullMax = Number(m.max) || 0;
+        if (m.t === "full") { this.fullMax = Number(m.max) || 0; this.fullGuest = !!m.guest; }
         if (m.t === "gone" && m.deleted) this.deleted = await decDeleted(this.key, m.deleted as RawDeleted);
         this.stop(); this.ev.end(m.t === "kicked" && m.why === "relink" ? "relink" : m.t as "full" | "gone" | "kicked"); return;
     }

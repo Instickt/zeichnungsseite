@@ -127,6 +127,7 @@ export const ICONS: Record<string, string> = {
   bom: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/><path d="M6 8h.5M6 12h.5M6 16h.5"/>',
   library: '<rect x="4" y="4" width="4" height="16" rx="1"/><rect x="10" y="4" width="4" height="16" rx="1"/><path d="M16 5.5l3.5-1 3 15-3.5 1z"/>',
   mindmap: '<rect x="8" y="10" width="8" height="4" rx="2"/><path d="M16 12c2 0 2-5 4-5M16 12c2 0 2 5 4 5M8 12c-2 0-2-5-4-5M8 12c-2 0-2 5-4 5"/>',
+  guest: '<circle cx="9" cy="8" r="3.2"/><path d="M3 19c.4-3.6 2.9-5.5 6-5.5s5.6 1.9 6 5.5"/><path d="M18.5 7v6M15.5 10h6"/>',
   wbs: '<rect x="8" y="3" width="8" height="4" rx="1"/><path d="M12 7v3M5 10h14M5 10v3M12 10v3M19 10v3"/><rect x="2.5" y="13" width="5" height="3.5" rx="1"/><rect x="9.5" y="13" width="5" height="3.5" rx="1"/><rect x="16.5" y="13" width="5" height="3.5" rx="1"/><path d="M4 16.5v3h2"/>',
   roadmap: '<path d="M3 5v15h18"/><rect x="6" y="7" width="7" height="3" rx="1"/><rect x="10" y="12" width="8" height="3" rx="1"/><path d="m18 17 1.5 1.5L18 20l-1.5-1.5z"/>',
   fishbone: '<path d="M2 12h15"/><path d="M17 8h3a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-3z"/><path d="m13 12-3-6M13 12l-3 6M7 12 4 6M7 12l-3 6"/>',

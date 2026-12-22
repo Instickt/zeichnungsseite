@@ -28,6 +28,8 @@ import { measure } from "./measure";
 import { writeSTL } from "../cad/mesh";
 import { QI, cross, fmt, len, sub, tdir, type Pose, type Q, type V3 } from "./vec";
 import { setupSaveReminder } from "../saveReminder";
+import { liveOn } from "../live/config";
+import { setupLiveAsm, type LiveAsm } from "./live";
 import "../mobile/shell";
 const reminder = setupSaveReminder(() => void exportAs("json"), "„Öffnen“");
 
@@ -58,6 +60,7 @@ let dof = new Map<string, { dof: number; move: number; turn: number }>();
 let collisions: { a: string; b: string; volume: number; expected: boolean }[] | null = null;
 let explode = 0;
 const undoStack: string[] = [], redoStack: string[] = [];
+let live: LiveAsm | null = null;
 const session = { dragged: false, exported: false };
 let guideOpen = true;
 
@@ -126,6 +129,8 @@ async function loadStepFiles(files: File[]): Promise<void> {
       doc.files[key] = { name: f.name, text };
       let keys: string[];
       try { keys = await importFile(key); } catch (e) { delete doc.files[key]; toast(`„${f.name}“ konnte nicht gelesen werden: ${(e as Error).message}`, true); continue; }
+      // im gemeinsamen Raum kann inzwischen ein neuer Stand gekommen sein
+      doc.files[key] ??= { name: f.name, text };
       const base = f.name.replace(/\.(step|stp)$/i, "");
       for (const [i, k] of keys.entries()) addPartFromGeom(k, keys.length > 1 ? `${base} – Körper ${i + 1}` : base, f.name);
       pushUndo(before);
@@ -157,6 +162,7 @@ async function loadDemo(): Promise<void> {
       const key = uid("file:");
       doc.files[key] = { name: `${p.name}.step`, text: p.text };
       const keys = await importFile(key);
+      doc.files[key] ??= { name: `${p.name}.step`, text: p.text };
       addPartFromGeom(keys[0], p.name, `${p.name}.step`);
     }
     pushUndo(before);
@@ -167,10 +173,10 @@ async function loadDemo(): Promise<void> {
 }
 
 /* ---------- Rückgängig ---------- */
-const snap = () => JSON.stringify({ title: doc.title, parts: doc.parts, constraints: doc.constraints });
+const snap = () => JSON.stringify({ title: doc.title, parts: doc.parts, constraints: doc.constraints, r: live?.mark ?? 0 });
 function pushUndo(before: string): void { undoStack.push(before); if (undoStack.length > 80) undoStack.shift(); redoStack.length = 0; }
 function restore(s: string): void {
-  const o = JSON.parse(s);
+  const raw = JSON.parse(s), o = live?.session ? live.rebase({ ...doc, title: raw.title, parts: raw.parts, constraints: raw.constraints }, raw.r ?? 0) : raw;
   doc.title = o.title; doc.parts = o.parts; doc.constraints = o.constraints;
   picks = []; selCon = null; if (selPart && !partById(selPart)) selPart = null;
   afterChange(false);
@@ -180,20 +186,35 @@ function redo(): void { const s = redoStack.pop(); if (!s) return; undoStack.pus
 function change(fn: () => void): void { const before = snap(); fn(); pushUndo(before); afterChange(); }
 
 /* ---------- Lösen ---------- */
-function resolveAll(): void {
+function resolveAll(move = true): void {
   const c = ctx();
-  if (!doc.constraints.length) { problems = []; failed = new Set(); dof = freedoms(c, []); return; }
-  const r = solveWithDiagnosis(c, doc.constraints);
-  for (const [id, pose] of r.result.poses) { const p = partById(id); if (p && !p.fixed) p.pose = pose; }
+  // im gemeinsamen Raum: Teile, deren Datei noch unterwegs ist, bleiben beim Lösen außen vor
+  const cons = live?.session ? doc.constraints.filter((x) => [x.a, x.b].every((r) => { const p = partById(r.part); return !!p && geoms.has(p.geom); })) : doc.constraints;
+  if (!cons.length) { problems = []; failed = new Set(); dof = freedoms(c, []); return; }
+  const r = solveWithDiagnosis(c, cons);
+  if (move) for (const [id, pose] of r.result.poses) { const p = partById(id); if (p && !p.fixed) p.pose = pose; }
   problems = r.problems; failed = r.failed;
-  dof = freedoms(ctx(), doc.constraints.filter((x) => !failed.has(x.id)));
+  dof = freedoms(ctx(), cons.filter((x) => !failed.has(x.id)));
 }
 function afterChange(solveIt = true): void {
   ensureFixed(doc);
   if (solveIt || true) resolveAll();
+  // im Raum weitergeben; darf man gerade nur ansehen, ist die Änderung damit schon zurückgenommen
+  const how = live?.changed() ?? "eigen";
+  if (how === "zurück") return;
   syncViewer();
   render();
-  scheduleSave();
+  if (how === "eigen") scheduleSave();
+}
+/** Stand von außen (gemeinsamer Raum, Vorschau) zeigen: genau so, ohne neu zu lösen und ohne ihn zu speichern */
+function showDoc(d: AsmDoc): void {
+  doc = d; collisions = null;
+  const known = (r: Ref) => !!partById(r.part);
+  picks = picks.filter(known); mPicks = mPicks.filter(known);
+  if (selPart && !partById(selPart)) selPart = null;
+  if (selCon && !doc.constraints.some((c) => c.id === selCon)) selCon = null;
+  resolveAll(false);
+  syncViewer(); render();
 }
 function syncViewer(): void {
   for (const id of [...viewer.parts.keys()]) if (!partById(id)) viewer.removePart(id);
@@ -229,6 +250,8 @@ function updateMarks(): void {
   viewer.partTint.clear();
   if (selPart && !picks.length) viewer.partTint.set(selPart, "#5aa6ff");
   for (const c of collisions ?? []) if (!c.expected) { viewer.partTint.set(c.a, "#ff5b4f"); viewer.partTint.set(c.b, "#ff5b4f"); }
+  // gelb: neu oder geändert in der Vorschau
+  for (const id of live?.marked ?? []) if (!viewer.partTint.has(id)) viewer.partTint.set(id, "#ffd166");
   viewer.setMarks(m);
 }
 
@@ -349,7 +372,7 @@ viewer.onClick = (ref, part, ev) => {
   else { picks = []; selPart = null; selCon = null; if (viewer.dragMode !== "none") setDrag("none"); }
   updateMarks(); render();
 };
-viewer.canDrag = (id) => { const p = partById(id); return !!p && !p.fixed && explode === 0; };
+viewer.canDrag = (id) => { const p = partById(id); return !!p && !p.fixed && explode === 0 && !live?.readOnly; };
 let dragBefore = "";
 let dragInfo: { part: string; grab: V3; q0: Q; p0: V3 } | null = null;
 viewer.onDragStart = (id, grab) => { dragBefore = snap(); const p = partById(id)!; dragInfo = { part: id, grab, q0: p.pose.q, p0: [...p.pose.p] as V3 }; };
@@ -429,6 +452,8 @@ function renderTree(): void {
   const t = $("asm-tree");
   const scroll = t.scrollTop;
   t.replaceChildren();
+  // im Raum: Teilnehmer oben (am Handy über das Personen-Symbol), sonst „Meine Räume“
+  if (live?.people.childElementCount && !(live.session && document.documentElement.classList.contains("m"))) t.append(live.people);
   const head = h("div", { class: "asm-tree-head" }, h("span", { "data-icon": "assembly", "data-icon-size": "16" }), h("strong", { text: doc.title }));
   t.append(head);
   const sec = (title: string, n: number, id: string) => { const s = h("section", { class: "asm-tree-sec", id }); s.append(h("h3", { text: `${title} (${n})` })); t.append(s); return s; };
@@ -494,7 +519,7 @@ function guide(): HTMLElement {
     extra.push(a, b);
   }
   if (step === "screws") { const a = h("button", { type: "button", class: "primary", id: "asm-g-auto", text: "Schrauben automatisch setzen" }); a.addEventListener("click", () => openAuto()); extra.push(a); }
-  const el = guidePanel({ id: "asm-guide", steps: STEPS_ASM, current: step, open: guideOpen, extra, onToggle: () => { guideOpen = !guideOpen; renderPanel(); } });
+  const el = guidePanel({ id: "asm-guide", steps: liveOn() ? STEPS_ASM : STEPS_ASM.filter((x) => x.id !== "live"), current: step, open: guideOpen, extra, onToggle: () => { guideOpen = !guideOpen; renderPanel(); } });
   guideCache = { key, el };
   return el;
 }
@@ -1061,6 +1086,8 @@ function idb(): Promise<IDBDatabase> {
 async function idbPut(v: string): Promise<void> { const db = await idb(); await new Promise<void>((res, rej) => { const t = db.transaction("kv", "readwrite"); t.objectStore("kv").put(v, "current"); t.oncomplete = () => res(); t.onerror = () => rej(t.error); }); db.close(); }
 async function idbGet(): Promise<string | null> { const db = await idb(); const v = await new Promise<string | null>((res) => { const r = db.transaction("kv").objectStore("kv").get("current"); r.onsuccess = () => res((r.result as string) ?? null); r.onerror = () => res(null); }); db.close(); return v; }
 let saveTimer = 0;
+/** die gespeicherte eigene Baugruppe ist gelesen – vorher nichts überschreiben */
+let ownLoaded = false;
 function scheduleSave(): void { reminder.changed(); clearTimeout(saveTimer); saveTimer = window.setTimeout(() => { idbPut(serialize(doc)).catch(() => {}); }, 400); }
 async function loadDoc(d: AsmDoc, label = "Baugruppe wird geladen …"): Promise<void> {
   await busy(label, async () => {
@@ -1080,6 +1107,7 @@ applyIcons(document);
 $("asm-undo").addEventListener("click", undo);
 $("asm-redo").addEventListener("click", redo);
 $("asm-new").addEventListener("click", () => {
+  if (live?.session) { toast("Im gemeinsamen Raum geht „Neu“ nicht. Erst den Raum verlassen.", true); return; }
   if (doc.parts.length && !confirmInline()) return;
   const before = snap();
   doc = { ...emptyDoc(), files: {} }; pushUndo(before);
@@ -1094,6 +1122,8 @@ $("asm-file").addEventListener("change", async () => {
   const f = ($("asm-file") as HTMLInputElement).files?.[0];
   ($("asm-file") as HTMLInputElement).value = "";
   if (!f) return;
+  // im Raum: nicht ersetzen, sondern zum Einfügen vorschlagen – die anderen stimmen ab
+  if (live?.session) { live.propose(f.name, await f.text()); return; }
   try { await loadDoc(parse(await f.text())); toast(`„${f.name}“ geöffnet.`); } catch (e) { toast((e as Error).message, true); }
 });
 $("asm-save").addEventListener("click", () => void exportAs("json"));
@@ -1107,9 +1137,16 @@ setupShare({
     has: () => doc.parts.length > 0,
     label: "Zu meiner Baugruppe hinzufügen",
     note: "Hinzufügen: Die geschickten Teile kommen als Block neben deine Baugruppe – mit ihren Abhängigkeiten, ohne Überschneidung. Ist es dieselbe Baugruppe, werden gleiche Teile erkannt und nicht doppelt angelegt.",
-    run: (text) => mergeShared(parse(text)),
+    run: (text) => (live?.session ? live.propose("Geteilte Baugruppe", text) : mergeShared(parse(text))),
   },
 });
+/** Teile als Block rechts neben `old` setzen */
+function shiftBeside(old: THREE.Box3, nb: THREE.Box3, parts: AsmPart[]): void {
+  const size = Math.max(...old.getSize(new THREE.Vector3()).toArray(), ...nb.getSize(new THREE.Vector3()).toArray());
+  const gap = Math.max(40, size * 0.15);
+  const off: V3 = [old.max.x + gap - nb.min.x, old.min.y - nb.min.y, old.min.z - nb.min.z];
+  for (const p of parts) p.pose = { ...p.pose, p: [p.pose.p[0] + off[0], p.pose.p[1] + off[1], p.pose.p[2] + off[2]] };
+}
 /** Geteilte Baugruppe hinzufügen: neue Teile als Block neben die eigene Baugruppe (gleiche Bodenhöhe, Abstand, keine Überschneidung). */
 async function mergeShared(theirs: AsmDoc): Promise<void> {
   await busy("Baugruppe wird hinzugefügt …", async () => {
@@ -1129,10 +1166,7 @@ async function mergeShared(theirs: AsmDoc): Promise<void> {
       // Block der neuen Teile rechts daneben: gleiche Bodenhöhe, Abstand, vorne bündig
       const nb = new THREE.Box3();
       for (const p of added) { const b = viewer.partBox(p.id); if (b) nb.union(b); }
-      const size = Math.max(...old.getSize(new THREE.Vector3()).toArray(), ...nb.getSize(new THREE.Vector3()).toArray());
-      const gap = Math.max(40, size * 0.15);
-      const off: V3 = [old.max.x + gap - nb.min.x, old.min.y - nb.min.y, old.min.z - nb.min.z];
-      for (const p of added) p.pose = { ...p.pose, p: [p.pose.p[0] + off[0], p.pose.p[1] + off[1], p.pose.p[2] + off[2]] };
+      shiftBeside(old, nb, added);
     }
     pushUndo(before);
     afterChange();
@@ -1232,16 +1266,42 @@ window.addEventListener("keydown", (e) => {
   if (e.key === "0") viewer.fit();
 });
 
+/* ---------- Gemeinsam bearbeiten (Live-Raum) ---------- */
+const liveBtn = $("asm-live");
+liveBtn.hidden = !liveOn();
+if (liveOn()) live = setupLiveAsm({
+  doc: () => doc, show: showDoc, button: liveBtn, toast,
+  download: (name, text) => download(name, new Blob([text], { type: "application/json" })),
+  ensureGeom, hasGeom: (k) => geoms.has(k),
+  beside: (base, d, added) => {
+    const box = (list: AsmPart[]) => { const b = new THREE.Box3(); for (const p of list) { const g = geoms.get(p.geom); if (g) b.union(new THREE.Box3(new THREE.Vector3(...g.bbox[0]), new THREE.Vector3(...g.bbox[1])).applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(...p.pose.p), new THREE.Quaternion(...p.pose.q), new THREE.Vector3(1, 1, 1)))); } return b; };
+    const old = box(base.parts), fresh = d.parts.filter((p) => added.includes(p.id));
+    if (!old.isEmpty() && fresh.length) shiftBeside(old, box(fresh), fresh);
+  },
+  saveOwn: () => { clearTimeout(saveTimer); if (ownLoaded) idbPut(serialize(doc)).catch(() => {}); },
+  fit: () => viewer.fit(),
+  stopWork: () => { dragInfo = null; if (viewer.dragMode !== "none") setDrag("none"); if (pendingType) setPending(null); picks = []; mPicks = []; updateMarks(); },
+  dragged: () => dragInfo?.part ?? null,
+  takeUndo: () => { const u = [[...undoStack], [...redoStack]]; undoStack.length = 0; redoStack.length = 0; return u; },
+  putUndo: (u) => { undoStack.length = 0; redoStack.length = 0; if (u) { const [a, b] = u as [string[], string[]]; undoStack.push(...a); redoStack.push(...b); } },
+  people: () => {
+    const on = document.body.classList.contains("live-on");
+    viewer.setBackground(!on ? 0x1d2126 : document.body.classList.contains("live-operator") ? 0x2a1d1e : 0x1b2821);
+    renderTree();
+  },
+  take: (old, next) => { doc = old; const before = snap(); doc = next; pushUndo(before); afterChange(); },
+});
+
 /* ---------- Start ---------- */
 render();
 idbGet().then(async (s) => {
   if (!s) { viewer.fit(); return; }
-  try { const d = parse(s); if (d.parts.length) await loadDoc(d, "Letzte Baugruppe wird geladen …"); else viewer.fit(); } catch { viewer.fit(); }
-}).catch(() => viewer.fit()).finally(() => markRestored());
+  try { const d = parse(s); if (live?.keepOwn(d)) return; if (d.parts.length) await loadDoc(d, "Letzte Baugruppe wird geladen …"); else viewer.fit(); } catch { viewer.fit(); }
+}).catch(() => viewer.fit()).finally(() => { ownLoaded = true; markRestored(); });
 
 /* ---------- Test-Zugang (nur Lesen und Bedienen wie per Maus) ---------- */
 (window as unknown as { __asm: unknown }).__asm = {
-  get doc() { return doc; }, get picks() { return picks; }, get problems() { return problems; }, get failed() { return [...failed]; }, get dof() { return Object.fromEntries(dof); },
+  get doc() { return doc; }, get live() { return live; }, undo, redo, get picks() { return picks; }, get problems() { return problems; }, get failed() { return [...failed]; }, get dof() { return Object.fromEntries(dof); },
   get collisions() { return collisions; }, get dragMode() { return viewer.dragMode; }, gizmoTip: (i: 0 | 1 | 2) => viewer.gizmoTip(i), recall: (id: string) => recallPart(id), get measureOn() { return measureOn; }, get mPicks() { return mPicks; }, measure: (refs: Ref[]) => measure(ctx(), refs), get undoDepth() { return undoStack.length; }, get busy() { return busyCount > 0 || client.busy || viewer.pivot.animating; },
   geom: (k: string) => geoms.get(k), viewer, loadDemo, addConstraint, insertStd, openAuto, checkCollisions, exportAs, bomRows, bomCsv,
   pick: (ref: Ref) => viewer.onClick(ref, ref.part, new PointerEvent("pointerup")),
