@@ -22,6 +22,8 @@ import { ACCEPT_PLAN, loadPlanFile } from "./background";
 import { PlanEditor } from "./editor";
 import { PLAN_UNIT_MM, emptyPlanProject, makePage, newId, todayIso, LAYER_IDS, LAYER_LABEL, layerOf, type Device, type DeviceKind, type Duct, type Note, type Pipe, type FittingKind, type Medium, type MeasureLine, type PipeKind, type PlanElement, type PlanPage, type PlanProject, type PlanUnit } from "./model";
 import { setupSaveReminder } from "../saveReminder";
+import { jumpPending } from "../commandJump";
+import { setupStartChoice } from "./startChoice";
 import { autosavePlan, loadAutosavePlan, parsePlan, planFilename, serializePlan } from "./storage";
 import { formatPlanLength, formatPlanNumber, parsePlanLength } from "./units";
 import { planIssues } from "./issues";
@@ -1518,6 +1520,8 @@ async function loadBackgroundFile(f: File, levelId?: string): Promise<void> {
     }
     const photo = editor.page.kind === "photo";
     editor.commit(photo ? "Foto laden" : "Plan laden", (pr) => {
+      // Kamera-Aufmaß hat echte Maße: der Grundriss bekommt ein eigenes Blatt
+      if (active(pr).camera) { const g = makePage("plan", "Grundriss"); pr.pages.push(g); pr.activePageId = g.id; }
       const page = active(pr);
       const s = k(page);
       page.background = {
@@ -2241,6 +2245,7 @@ dlgNew.addEventListener("close", () => {
   const p = emptyPlanProject();
   editor.load(p, {});
   fitAll();
+  offerStart();
 });
 
 window.addEventListener("keydown", (ev) => {
@@ -2436,6 +2441,7 @@ $("pl-camera").addEventListener("click", () => {
   planCmdHelp = "camera"; renderPanel();
   void import("../aufmass/open").then((m) => m.start({
     toast: (t, e) => toast(t, e ? "error" : "info"),
+    closed: () => setTimeout(offerStart, 0),
     finish: (s, then) => {
       if (viewOnly()) { toast("Hier kannst du nur ansehen.", "error"); return; }
       editor.commit("Maß nehmen mit Kamera", (p) => { m.insertSurvey(p, s); });
@@ -2445,6 +2451,17 @@ $("pl-camera").addEventListener("click", () => {
     },
   })).catch(() => toast("Das Aufmaß konnte nicht geladen werden. Bitte prüfe die Internetverbindung.", "error"));
 });
+/* ---------- Auswahl beim Start auf Handy und Tablet ---------- */
+const startChoice = setupStartChoice({
+  camera: () => $("pl-camera").click(), plan: () => pickBackground(), open: () => $<HTMLInputElement>("pl-file-open").click(),
+  blank: () => setTool("pipe"),
+});
+/** nur bei leerem Projekt, nicht im gemeinsamen Raum und nicht bei einem geteilten Link */
+function offerStart(): void {
+  const empty = editor.project.pages.every((g) => g.kind === "plan" && !g.elements.length && !g.background && !g.levels?.some((l) => l.background));
+  if (jumpPending() || !empty || live?.session || live?.previewing || /[=]|^#foto/.test(location.hash) || !document.documentElement.classList.contains("m") || document.getElementById("aufmass")) return;
+  startChoice.show();
+}
 /* Rasterstärke über einem eingefügten Plan/Bild (ohne Bild: volles Raster). Gilt für dieses Gerät. */
 const gridOpacity = $<HTMLInputElement>("pl-grid-opacity");
 { const saved = Number(localStorage.getItem("bkbcadx-plan-grid-opacity")); if (localStorage.getItem("bkbcadx-plan-grid-opacity") !== null && saved >= 0 && saved <= 100) gridOpacity.value = String(saved); }
@@ -2544,6 +2561,7 @@ loadAutosavePlan().then((pf) => {
   editor.notify();
   fitAll();
   setupTogether();
+  offerStart();
 }).finally(() => markLoaded());
 
 declare global {

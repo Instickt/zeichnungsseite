@@ -1,8 +1,9 @@
 // Browser-Prüfung Schritt 15: Geräte, Kondensat-Anschluss, Legende
-import { launch, reporter, URL } from "./helpers.mjs";
+import { launch, reporter, URL, skipStartChoice } from "./helpers.mjs";
 import { mkdirSync, readFileSync } from "node:fs";
 mkdirSync("test-results/plan", { recursive: true });
 const browser = await launch();
+skipStartChoice(browser);
 const R = reporter();
 const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, acceptDownloads: true });
 const page = await ctx.newPage();

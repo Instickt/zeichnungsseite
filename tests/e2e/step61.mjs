@@ -1,9 +1,10 @@
 // Browser-Prüfung Schritt 61: Handy und Tablet bekommen die eigene Touch-Ansicht (html.m);
 // „Desktop-Ansicht verwenden“ im Menü schaltet auf die feste Breite 1400 px um und wird gemerkt.
-import { launch, reporter, BASE } from "./helpers.mjs";
+import { launch, reporter, BASE, skipStartChoice } from "./helpers.mjs";
 import { mkdirSync } from "node:fs";
 mkdirSync("test-results", { recursive: true });
 const browser = await launch();
+skipStartChoice(browser);
 const R = reporter();
 const pages = ["index.html", "zeichnen.html", "planung.html", "kuehllast.html", "baugruppe.html", "struktur.html"];
 for (const [name, vp] of [["Handy", { width: 390, height: 844 }], ["Tablet", { width: 820, height: 1180 }], ["Handy quer", { width: 844, height: 390 }]]) {

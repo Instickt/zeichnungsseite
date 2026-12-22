@@ -22,6 +22,7 @@ function straighten(s: Survey): number {
 
 export function planPage(s: Survey, name: string): { page: PlanPage; roots: string[] } {
   const page = makePage("plan", name), yaw = straighten(s);
+  page.camera = true;
   const P = (p: V3): V3 => { const q = turn(p, yaw); return { x: Math.round(q.x * 10) / 10, y: Math.round(q.y * 10) / 10, z: Math.round(q.z) }; };
   const levels: PlanLevel[] = [{ id: GROUND_ID, name: "Boden", height: 0, color: LEVEL_COLORS[0], background: null, mmPerPx: null }];
   const levelAt = (z: number): PlanLevel => {

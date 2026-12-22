@@ -2,10 +2,11 @@
 // Prüft PC und Handy: hochladen → Maßstab → Angebot → Vorschau → antippen ändert → Höhe → übernehmen, Rückgängig,
 // verwerfen, obere Ebene, schon Gezeichnetes, schiefer Plan, nichts geht an einen Server.
 import { chromium } from "playwright-core";
-import { BASE, reporter } from "./helpers.mjs";
+import { BASE, reporter, skipStartChoice } from "./helpers.mjs";
 const SHOT = process.env.SHOT_DIR ?? "", r = reporter(), PAGE = new URL("planung.html", BASE).href;
 const file = (n) => new URL(`./assets/${n}`, import.meta.url).pathname;
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? "/usr/bin/google-chrome", args: ["--no-sandbox"] });
+skipStartChoice(browser);
 process.on("uncaughtException", (e) => { r.check("Ablauf ohne Abbruch", false, String(e.message).split("\n").slice(0, 3).join(" ") + " " + (String(e.stack).match(/step110.mjs:\d+/)?.[0] ?? "")); process.exit(r.finish()); });
 const errors = [], sent = [];
 async function open(opts, url) {

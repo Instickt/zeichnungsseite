@@ -1,8 +1,9 @@
 // Schritt 132: Kamera-Aufmaß ohne Raumerkennung (iPhone, iPad, Tablets ohne AR): nur Neigung und Drehung, mit üblichen Messfehlern und Standortwechsel.
 import { chromium, devices } from "playwright-core";
-import { BASE, reporter } from "./helpers.mjs";
+import { BASE, reporter, skipStartChoice } from "./helpers.mjs";
 const r = reporter(), SHOT = process.env.SHOT_DIR;
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? "/usr/bin/google-chrome", args: ["--no-sandbox", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] });
+skipStartChoice(browser);
 const KIND = {
   iPhone: { ...devices["iPhone 14"], defaultBrowserType: undefined }, iPad: { ...devices["iPad (gen 7)"], defaultBrowserType: undefined }, "iPad quer": { ...devices["iPad (gen 7) landscape"], defaultBrowserType: undefined }, "Android-Tablet": { ...devices["Galaxy Tab S4"], defaultBrowserType: undefined },
 };
@@ -10,7 +11,7 @@ const KIND = {
 async function run(name, err) {
   const errors = [], ctx = await browser.newContext(KIND[name]);
   await ctx.addInitScript(() => { DeviceOrientationEvent.requestPermission = () => Promise.resolve("granted"); });
-  const p = await ctx.newPage(); p.setDefaultTimeout(9000); p.on("pageerror", (e) => errors.push(e.message));
+  const p = await ctx.newPage(); p.setDefaultTimeout(20000); p.on("pageerror", (e) => errors.push(e.message));
   await p.goto(new URL("planung.html", BASE).href); await p.waitForTimeout(700);
   const tag = `${name}${err.pitch ? " mit Messfehlern" : ""}`;
   r.check(`${tag}: Knopf „Maß nehmen mit Kamera“ ist da`, await p.evaluate(() => getComputedStyle(document.querySelector("#pl-camera")).display !== "none"));
@@ -49,7 +50,8 @@ async function run(name, err) {
   r.check(`${tag}: keine Fehler`, !errors.length, errors.join(" | ")); await ctx.close();
 }
 const jobs = [["iPhone", { eye: 0, pitch: 0, aim: 0 }], ["iPhone", { eye: 40, pitch: 0.8, aim: 0.4 }], ["iPad", { eye: -40, pitch: -0.8, aim: 0.4 }], ["iPad quer", { eye: 40, pitch: -0.8, aim: 0.4 }], ["Android-Tablet", { eye: 30, pitch: 0.8, aim: 0.5 }]];
-const res = await Promise.allSettled(jobs.map((j) => run(...j)));
-res.forEach((x, i) => { if (x.status === "rejected") r.check(`${jobs[i][0]}: Ablauf bis zum Ende`, false, String(x.reason).slice(0, 300)); });
+// höchstens zwei gleichzeitig: jede Seite rechnet ihr 3D-Bild ohne Grafikkarte
+const res = []; for (let i = 0; i < jobs.length; i += 2) res.push(...await Promise.allSettled(jobs.slice(i, i + 2).map((j) => run(...j))));
+res.forEach((x, i) => { if (x.status === "rejected") r.check(`${jobs[i][0]}: Ablauf bis zum Ende`, false, String(x.reason.stack).slice(0, 900)); });
 await browser.close();
 process.exit(r.finish());

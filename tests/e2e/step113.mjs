@@ -1,8 +1,9 @@
 // Schritt 113: „Befehl suchen“ zeigt sofort die Befehle aller Bereiche; ein Befehl aus einem anderen Bereich startet dort.
 import { chromium, devices } from "playwright-core";
-import { BASE, reporter } from "./helpers.mjs";
+import { BASE, reporter, skipStartChoice } from "./helpers.mjs";
 const r = reporter(), at = (f) => new URL(f, BASE).href;
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? "/usr/bin/google-chrome", args: ["--no-sandbox"] });
+skipStartChoice(browser);
 const errors = [];
 const AREAS = ["2D-Zeichnung", "3D-CAD", "Baugruppen", "Leitungsplanung", "Mindmap & Struktur", "Besprechung", "Kühllast"];
 await Promise.all([["PC", { viewport: { width: 1440, height: 900 } }], ["Handy", devices["Pixel 7"]]].map(async ([name, opts]) => {

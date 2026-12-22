@@ -1,9 +1,10 @@
 // Schritt 111: Maßstab – nach dem Nachziehen (oder Antippen von Anfang und Ende) fragt immer ein Fenster nach der Länge,
 // auch wenn die Seitenleiste am PC ausgeblendet ist.
 import { chromium, devices } from "playwright-core";
-import { BASE, reporter } from "./helpers.mjs";
+import { BASE, reporter, skipStartChoice } from "./helpers.mjs";
 const r = reporter(), PAGE = new URL("planung.html", BASE).href, PLAN = new URL("./assets/wohnhaus.png", import.meta.url).pathname;
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? "/usr/bin/google-chrome", args: ["--no-sandbox"] });
+skipStartChoice(browser);
 const errors = [];
 for (const [name, side, how] of [["PC, Leiste offen", true, "ziehen"], ["PC, Leiste zu", false, "ziehen"], ["PC, zwei Klicks", false, "tippen"], ["Handy", true, "tippen"]]) {
   const phone = name === "Handy";
