@@ -109,7 +109,20 @@ export function aim(ray: Ray, from: V3, surf: Surface, lock: V3 | null, ref: V3 
 
 /* ---------- Wandsprung ---------- */
 export type Jump = "hoch" | "runter" | "links" | "rechts" | "decke" | "boden";
-export interface Heading { surf: Surface; lock: V3 | null; /** Bezug zum Rasten beim freien Ziehen */ ref: V3 | null; /** neue Wand um die Ecke */ corner?: "innen" | "aussen" }
+export interface Heading { surf: Surface; lock: V3 | null; /** Bezug zum Rasten beim freien Ziehen */ ref: V3 | null; /** neue Wand um die Ecke */ corner?: "innen" | "aussen"; /** Wandrichtung ist nur angenommen; „erkannt“ = an die gesehene Wand gelegt */ wall?: "angenommen" | "erkannt" }
+/** so weit darf die gesehene Wand von der angenommenen abweichen (Grad, mm) */
+const WALL_TURN = 35, WALL_OFF = 150, WALL_SAME = 4;
+/** Ist die gesehene Fläche die Wand, auf der es gerade weitergehen soll? (sonst alte Wand, Möbel, Boden …) */
+export function sameWall(h: Heading, from: V3, hit: { p: V3; n: V3 }): boolean {
+  const n = Math.abs(hit.n.z) < 0.3 ? flat(hit.n) : null;
+  return !!n && h.surf.kind === "wand" && dot(n, h.surf.n) > Math.cos((WALL_TURN * Math.PI) / 180) && Math.abs(dot(sub(hit.p, from), n)) < WALL_OFF;
+}
+/** Leitung an die gesehene Wand legen. Winzige Abweichungen sind Messrauschen, dann bleibt der gewählte Winkel. */
+export function layOnWall(h: Heading, seen: V3): Heading {
+  const d = ((yawOf(seen) - yawOf(h.surf.n) + 540) % 360) - 180;
+  if (Math.abs(d) < WALL_SAME) return { ...h, wall: "erkannt" };
+  return { ...h, surf: { kind: "wand", n: turn(h.surf.n, d) }, lock: h.lock && turn(h.lock, d), wall: "erkannt" };
+}
 /** rechts, wenn man auf die Wand schaut */
 export const rightOf = (n: V3): V3 => cross(mul(n, -1), UP);
 /**

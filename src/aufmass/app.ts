@@ -7,7 +7,7 @@ import type { DeviceKind } from "../plan/model";
 import "./aufmass.css";
 import { SurveyScene } from "./draw3d";
 import { FRAME0, UP, add, dist, dot, flat, mul, rayToWorld, reanchor, toWorld, dirToWorld, unit, v3, type Frame, type Ray, type V3 } from "./geo";
-import { MIN_LEG, addLeg, aim, anotherFromStart, connectHole, continueFrom, emptySurvey, endOf, endSurf, endWithDevice, endWithHole, farSide, farSurf, heightIn, jump, lastDir, legLength, nextRoomName, onPlane, openHoles, points, readSurvey, room, setLength, spots, startRun, totalLength, type Along, type Heading, type Hole, type Jump, type Spot, type Surface, type Survey } from "./survey";
+import { MIN_LEG, addLeg, aim, anotherFromStart, connectHole, continueFrom, emptySurvey, endOf, endSurf, endWithDevice, endWithHole, farSide, farSurf, heightIn, jump, lastDir, layOnWall, sameWall, legLength, nextRoomName, onPlane, openHoles, points, readSurvey, room, setLength, spots, startRun, totalLength, type Along, type Heading, type Hole, type Jump, type Spot, type Surface, type Survey } from "./survey";
 import { fmt, parseM } from "./text";
 import { ArTracker, TiltTracker, arAvailable, type Sight, type Tracker } from "./tracker";
 
@@ -113,6 +113,7 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
     const ray = x && rayToWorld(frame, x.ray), hit = x?.hit && { p: toWorld(frame, x.hit.p), n: dirToWorld(frame, x.hit.n) };
     if (x?.hit && x.hit.n.z > 0.95 && x.hit.p.z < x.ray.o.z - 500) floorCam = floorCam === null ? x.hit.p.z : Math.min(floorCam, x.hit.p.z);
     target = null; snapped = false;
+    if (phase.k === "draw" && phase.heading.wall === "angenommen" && sheet.hidden) watchWall(hit ?? null);
     if (ray && phase.k === "draw") {
       const r = run()!, a = aim(ray, endOf(r), phase.heading.surf, phase.heading.lock, phase.heading.ref);
       target = a?.p ?? null; snapped = !!a?.snapped;
@@ -120,6 +121,16 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
     scene?.drawLive(phase.k === "draw" ? { from: endOf(run()!), to: target, heading: phase.heading, snapped } : null, s.along);
     if (scene && tracker) scene.place(tracker.camera(), ui.clientWidth, ui.clientHeight);
     aimText();
+  }
+  /** Nach dem Wandsprung: Sieht das Handy die neue Wand eine Weile ruhig, legt sich die Leitung genau darauf */
+  let seen: V3[] = [];
+  function watchWall(hit: { p: V3; n: V3 } | null): void {
+    if (phase.k !== "draw") return;
+    if (!hit || !sameWall(phase.heading, endOf(run()!), hit)) { seen = []; return; }
+    seen.push(flat(hit.n)!); if (seen.length < 12) return;
+    const mid = flat(seen.reduce((a, b) => add(a, b), v3(0, 0, 0)))!;
+    if (seen.some((n) => dot(n, mid) < Math.cos(Math.PI / 45))) { seen.shift(); return; }
+    phase = { ...phase, heading: layOnWall(phase.heading, mid) }; seen = [];
   }
   const floorZ = () => (floorCam === null ? null : toWorld(frame, v3(0, 0, floorCam)).z);
   /** Startpunkt oder bekannten Punkt suchen: echte Fläche, sonst über den Fußpunkt der Wand */
@@ -179,7 +190,8 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
     if (hint.textContent !== text) hint.textContent = text;
     if (lastBig !== big) { main.textContent = big; lastBig = big; }
     main.disabled = !target || (len !== null && len < MIN_LEG);
-    crossTag.textContent = phase.k === "start" ? (phase.device === "aussengeraet" ? "Punkt Außengerät" : phase.device ? "Punkt Gerät" : "Start") : phase.k === "find" ? phase.what : "";
+    crossTag.textContent = phase.k === "start" ? (phase.device === "aussengeraet" ? "Punkt Außengerät" : phase.device ? "Punkt Gerät" : "Start") : phase.k === "find" ? phase.what : phase.k === "draw" && phase.heading.wall === "erkannt" ? "Wand erkannt" : "";
+    crossTag.classList.toggle("wall", phase.k === "draw");
     crossTag.hidden = !crossTag.textContent || !sheet.hidden;
   }
   function update(): void {
@@ -228,6 +240,7 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
   let angle = 90;
   function jumpSheet(): void {
     const r = run(); if (!r) return;
+    angle = 90;
     // die Strecke endet da, wohin jetzt gezielt wird; während das Fenster offen ist, bleibt der Punkt stehen
     const at = target && dist(endOf(r), target) >= MIN_LEG ? target : null, H0 = (phase as { heading: Heading }).heading;
     const dir = at ? unit(add(at, endOf(r), -1)) : lastDir(s, r), surf = H0.surf;
@@ -250,17 +263,20 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
         } }; hideSheet(); redraw(); };
         ask(); return;
       }
-      phase = { k: "draw", run: r.id, heading: n }; hideSheet(); redraw();
+      seen = [];
+      // Wandrichtung kommt aus dem Winkel: ansehen und bei Bedarf nachführen (gleiche Wand bleibt, wie sie ist)
+      const assumed = n.surf.kind === "wand" && n.surf !== surf && tracker!.kind !== "tilt";
+      phase = { k: "draw", run: r.id, heading: assumed ? { ...n, wall: "angenommen" } : n }; hideSheet(); redraw();
       if (n.corner) say(n.corner === "innen" ? "Innenecke: Die nächste Wand kommt auf dich zu." : "Außenecke: Die nächste Wand geht von dir weg.");
       if (s.along === null && r.legs.length) alongSheet();
     };
     const wall = surf.kind === "wand", level = wall && dir && Math.abs(dir.z) < 0.5;
     const sub = (k: Jump): string => { if (!level || (k !== "links" && k !== "rechts")) return ""; return jump(k, 90, dir, surf, lookDir).corner === "innen" ? "Innenecke" : "Außenecke"; };
     const pad = (k: Jump, icon: string, text: string) => { const b = h("button", { type: "button", class: `au-pad-b au-${k}`, "data-jump": k }, svg(icon), h("b", { text }), h("small", { text: sub(k) })); b.addEventListener("click", () => go(k)); return b; };
-    pads.append(pad("hoch", I.up, "Hoch"), pad("links", I.left, "Links"), pad("rechts", I.right, "Rechts"), pad("runter", I.down, "Runter"));
-    const paint = () => chips.replaceChildren(...[90, 45, 30, 60].map((a) => { const c = btn(`${a}°`, () => { angle = a; own.i.value = ""; paint(); }, angle === a && !own.i.value ? "on" : ""); c.dataset.angle = String(a); return c; }));
+    pads.append(pad("hoch", I.up, "Hoch"), pad("links", I.left, "Links abbiegen"), pad("rechts", I.right, "Rechts abbiegen"), pad("runter", I.down, "Runter"));
+    const paint = () => chips.replaceChildren(...[90, 60, 45, 30, 20].map((a) => { const c = btn(`${a}°`, () => { angle = a; own.i.value = ""; paint(); }, angle === a && !own.i.value ? "on" : ""); c.dataset.angle = String(a); return c; }));
     own.i.addEventListener("input", paint); paint();
-    showSheet("Wandsprung: Wie geht es weiter?", h("p", { class: "au-p", text: "Zuerst den Winkel wählen, dann die Richtung antippen." }), chips, own.el, pads,
+    showSheet("Wandsprung: Wie geht es weiter?", h("p", { class: "au-p", text: "Winkel ungefähr wählen, dann die Richtung antippen." }), chips, own.el, pads,
       row(...(surf.kind !== "decke" ? [btn("An der Decke weiter", () => go("decke"), "", "au-to-ceil")] : []), ...(surf.kind !== "boden" ? [btn("Am Boden weiter", () => go("boden"), "", "au-to-floor")] : [])), row(btn("Abbrechen", hideSheet)));
   }
 

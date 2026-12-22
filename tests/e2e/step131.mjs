@@ -63,6 +63,13 @@ await p.click('[data-device="wandgeraet"]');
 s = await survey(); r.check("Wandgerät am Leitungsende", s.devices[1]?.kind === "wandgeraet" && at(s.devices[1].p, 1500, 300, z1), JSON.stringify(s.devices[1]?.p));
 await shot("fortfuehren"); await p.click("#au-continue");
 r.check("Leitung fortführen beginnt am Gerät", (await phase()) === "draw" && at(await last(), 1500, 300, z1));
+// Raumecke mit falsch geschätztem Winkel (60° statt 90°): die Leitung legt sich an die gesehene Wand
+await look([2600, 2300, 1500], w(4000, 300, z1)); await p.click("#au-jump"); await p.click('[data-angle="60"]'); await p.click('[data-jump="links"]');
+await look([2600, 2300, 1500], w(4000, 1800, z1)); await p.waitForFunction(() => /Wand erkannt/.test(document.querySelector("#au-cross-tag").textContent)).catch(() => {}); await look([2600, 2300, 1500], w(4000, 1800, z1)); await shot("wand-erkannt");
+r.check("neue Wand wird erkannt", (await text("#au-cross-tag")) === "Wand erkannt" && near(parseFloat((await text("#au-live")).replace(",", ".")) * 1000, 1500, 15), `${await text("#au-cross-tag")} ${await text("#au-live")}`);
+await p.click("#au-main"); r.check("Leitung liegt trotz falschem Winkel genau an der Wand", at(await last(), 4000, 1800, z1, 6), JSON.stringify(await last()));
+await p.click("#au-undo"); await p.click("#au-undo");
+r.check("Rückgängig nimmt den Sprung ganz zurück", at(await last(), 1500, 300, z1), JSON.stringify(await last()));
 // zurück: vom Außengerät eine zweite Leitung? Hier: weiter um die Raumecke und durch die Innenwand
 await look([1800, 2300, 1500], w(0, 300, z1)); await p.click("#au-jump");
 const corner = await p.locator(".au-pad-b small").allTextContents(); r.check("Innenecke erkannt", corner.includes("Innenecke") && corner.includes("Außenecke"), corner.join("|"));
