@@ -4,15 +4,19 @@
 //  - zeigen Einladungslinks von selbst auf die Webseite und gehen auf Handy und im Browser auf,
 //  - nehmen die Server für gemeinsame Räume, Besprechung und Kurzlinks das Programm wie die Webseite an,
 //  - funktioniert alles außer dem gemeinsamen Arbeiten auch ohne Internet.
-const { app, BrowserWindow, Menu, clipboard, desktopCapturer, dialog, net, protocol, session, shell } = require("electron");
+const { app, BrowserWindow, Menu, clipboard, desktopCapturer, dialog, ipcMain, net, protocol, session, shell } = require("electron");
 const { readFile } = require("node:fs/promises");
 const path = require("node:path");
+const { setupUpdates } = require("./aktualisieren.cjs");
 const { setupProjects } = require("./projekte.cjs");
 
 const ORIGIN = "https://instickt.github.io";
 const BASE = "/zeichnungsseite/";
 const START = `${ORIGIN}${BASE}index.html`;
-const WEB = path.join(__dirname, "web");
+/** Ordner mit den Seiten: aus der Setup-Datei oder ein neuerer, von der Webseite geladener Stand */
+let WEB = path.join(__dirname, "web");
+/** Am PC gilt immer die Desktop-Ansicht, auch bei Laptops mit Touch-Bildschirm oder großem Zoom. */
+const VIEW_SWITCH = "/[?&]desktop\\b/.test(q)";
 const TYPES = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8", ".json": "application/json", ".txt": "text/plain; charset=utf-8", ".wasm": "application/wasm",
@@ -38,7 +42,9 @@ async function serve(request) {
   const file = path.resolve(WEB, rel);
   if (!file.startsWith(WEB + path.sep)) return new Response("", { status: 403 });
   try {
-    return new Response(await readFile(file), { headers: { "Content-Type": TYPES[path.extname(file).toLowerCase()] ?? "application/octet-stream", "Cache-Control": "no-cache" } });
+    let body = await readFile(file);
+    if (file.endsWith(".html")) body = body.toString("utf8").replaceAll(VIEW_SWITCH, "true");
+    return new Response(body, { headers: { "Content-Type": TYPES[path.extname(file).toLowerCase()] ?? "application/octet-stream", "Cache-Control": "no-cache" } });
   } catch { return new Response("Nicht gefunden", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" } }); }
 }
 
@@ -100,6 +106,24 @@ async function chooseScreen(parent) {
   });
 }
 
+/* ---------- Updates ---------- */
+
+let updates = null;
+const UPDATE_TEXT = {
+  aktuell: ["bkbCAD X ist auf dem neuesten Stand.", ""],
+  laedt: ["Eine neue Version wird gerade geladen.", "Du kannst weiterarbeiten."],
+  bereit: ["Eine neue Version ist geladen.", "Sie ist beim nächsten Start da. Deine Projekte bleiben erhalten."],
+  setup: ["Es gibt eine neue Fassung des Programms.", "Dafür brauchst du einmal eine neue Setup-Datei."],
+  offline: ["Die Webseite ist gerade nicht erreichbar.", "Das Programm läuft mit dem letzten Stand weiter und schaut später noch einmal nach."],
+};
+function restart() { app.relaunch(); app.quit(); }
+async function searchUpdate() {
+  await updates.check();
+  const [message, detail] = UPDATE_TEXT[updates.state], ready = updates.state === "bereit";
+  const r = await dialog.showMessageBox({ type: "info", title: "bkbCAD X", message, detail, buttons: ready ? ["Jetzt neu starten", "Später"] : ["OK"], cancelId: ready ? 1 : 0 });
+  if (ready && r.response === 0) restart();
+}
+
 /* ---------- Menü ---------- */
 
 /** Einladungslink (z. B. aus WhatsApp) im Programm statt im Browser öffnen */
@@ -128,8 +152,9 @@ function buildMenu() {
       { role: "togglefullscreen", label: "Vollbild" },
     ] },
     { label: "Hilfe", submenu: [
+      { label: "Nach Updates suchen", click: () => { void searchUpdate(); } },
       { label: "Webseite im Browser öffnen", click: () => openOutside(`${ORIGIN}${BASE}`) },
-      { label: "Über bkbCAD X", click: () => { void dialog.showMessageBox({ type: "info", title: "Über bkbCAD X", message: `bkbCAD X ${app.getVersion()} (Testversion)`, detail: "Zeichnungen bleiben auf diesem Gerät. Nur für das gemeinsame Arbeiten, Besprechungen und Kurzlinks wird Internet gebraucht." }); } },
+      { label: "Über bkbCAD X", click: () => { void dialog.showMessageBox({ type: "info", title: "Über bkbCAD X", message: `bkbCAD X ${app.getVersion()} (Testversion)`, detail: `${updates?.built ? `Stand der Seiten: ${new Date(updates.built).toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short" })}\n\n` : ""}Zeichnungen bleiben auf diesem Gerät. Nur für das gemeinsame Arbeiten, Besprechungen und Kurzlinks wird Internet gebraucht.` }); } },
     ] },
   ]));
 }
@@ -144,7 +169,15 @@ else {
 
   void app.whenReady().then(() => {
     const ses = session.defaultSession;
+    updates = setupUpdates({
+      bundled: WEB, base: `${ORIGIN}${BASE}`,
+      onState: (state) => { for (const w of BrowserWindow.getAllWindows()) w.webContents.send("programm:update", state); },
+    });
+    WEB = updates.dir;
     protocol.handle("https", serve);
+    const own = (fn) => (e) => { if (!isOwn(e.senderFrame?.url ?? "")) throw new Error("nicht erlaubt"); return fn(); };
+    ipcMain.handle("programm:updateState", own(() => updates.state));
+    ipcMain.handle("programm:restart", own(restart));
 
     const ALLOWED = new Set(["media", "clipboard-sanitized-write", "clipboard-read", "fullscreen", "display-capture", "pointerLock"]);
     ses.setPermissionRequestHandler((_wc, permission, done, details) => done(ALLOWED.has(permission) && isOwnOrigin(details.requestingUrl)));

@@ -29,7 +29,7 @@ process.on("uncaughtException", async (e) => {
 const data = mkdtempSync(join(tmpdir(), "bkbliste-"));
 const start = () => _electron.launch({
   executablePath: program ?? createRequire(import.meta.url)("electron"),
-  args: [...(program ? [] : [here]), `--user-data-dir=${data}`, "--no-proxy-server", "--host-resolver-rules=MAP *.workers.dev:443 127.0.0.1:1", ...(process.platform === "linux" ? ["--no-sandbox"] : []), "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+  args: [...(program ? [] : [here]), `--user-data-dir=${data}`, "--no-proxy-server", "--host-resolver-rules=MAP *.workers.dev:443 127.0.0.1:1, MAP instickt.github.io:443 127.0.0.1:1", ...(process.platform === "linux" ? ["--no-sandbox"] : []), "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 screen("1-desktop");
 let app = await start(), page = await app.firstWindow();

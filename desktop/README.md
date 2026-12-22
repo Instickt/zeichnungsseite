@@ -12,7 +12,12 @@ Online-Adresse aus, deshalb gehen Einladungslinks auch auf dem Handy und im Brow
 | `npm run setup:linux` | dasselbe unter Linux, ohne Wine |
 | `npm test` | Programm prüfen, Einzelheiten in `test.mjs` |
 
-- Änderungen an der Webseite kommen erst mit einer neuen Setup-Datei ins Programm (Version in `package.json` erhöhen).
+- **Updates:** Beim Start und alle vier Stunden vergleicht sich das Programm mit `programm.json` auf der Webseite, lädt
+  geänderte Dateien und nimmt sie beim nächsten Start (`aktualisieren.cjs`, Prüfung: `test-update.mjs`). Jede
+  Veröffentlichung der Webseite kommt so von selbst ins Programm.
+- Eine neue Setup-Datei ist nur nötig, wenn sich etwas in diesem Ordner ändert (Version in `package.json` erhöhen). Brauchen
+  die Seiten etwas, das ältere Fassungen nicht können, `NEEDS` in `scripts/programm-liste.mjs` und `LEVEL` in
+  `aktualisieren.cjs` erhöhen.
 - „Zuletzt geöffnet“ auf der Startseite: Stand und Vorschaubild jedes Projekts liegen in den Benutzerdaten unter `projekte/`
   (`projekte.cjs`, Gegenstück in `src/desktop.ts` und `src/home/recentFiles.ts`). Gespeichert wird in „Dokumente\bkbCAD X“.
 - Zeichnungen aus dem Browser erscheinen nicht von selbst im Programm: dort als Datei speichern, hier öffnen.

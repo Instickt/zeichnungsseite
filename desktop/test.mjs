@@ -15,7 +15,7 @@ const servers = process.env.LOKALE_SERVER === "1";
 const shots = process.env.SHOT_DIR ?? "";
 const ONLINE = "https://instickt.github.io/zeichnungsseite/";
 const MAP = ["live", "besprechung", "kurzlink"].map((n, i) => `MAP bkb-${n}.marcel-baumann1.workers.dev:443 127.0.0.1:${servers ? 8787 + i : 1}`).join(", ");
-const flags = [`--host-resolver-rules=${MAP}`, "--ignore-certificate-errors", "--no-proxy-server", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream",
+const flags = [`--host-resolver-rules=${MAP}, MAP instickt.github.io:443 127.0.0.1:1`, "--ignore-certificate-errors", "--no-proxy-server", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream",
   ...(process.env.CI || process.platform === "linux" ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : [])]; // Prüfrechner ohne Grafikkarte
 
 let failed = 0;
