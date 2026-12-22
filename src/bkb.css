@@ -468,10 +468,10 @@ body.bkb .w3-skbar strong { font-size: 0.72rem; margin-right: 0.2rem; }
 body.bkb .w3-skbar button { min-height: 1.6rem; padding: 0.1rem 0.5rem; font-size: 0.72rem; }
 body.bkb .w3-skbar button[aria-pressed="true"] { background: #2d4a6b; border-color: #3d6a99; color: #fff; }
 body.bkb .w3-skbar-help { flex-basis: 100%; font-size: 0.66rem; color: #9aa3ae; }
-body.bkb .w3-skmini { position: absolute; display: flex; gap: 2px; pointer-events: auto; background: rgba(31, 35, 41, 0.94); border: 1px solid #3d6a99; border-radius: 5px; padding: 2px; box-shadow: 0 4px 12px rgba(0,0,0,0.4); z-index: 4; transition: opacity 0.12s; }
+body.bkb .w3-skmini { position: absolute; display: flex; gap: 1px; pointer-events: auto; background: rgba(31, 35, 41, 0.94); border: 1px solid #3d6a99; border-radius: 5px; padding: 2px; box-shadow: 0 4px 12px rgba(0,0,0,0.4); z-index: 4; transition: opacity 0.12s; }
 body.bkb .w3-skmini[hidden] { display: none; }
 body.bkb .w3-skmini.is-drawing { opacity: 0.25; pointer-events: none; }
-body.bkb .w3-skmini button { min-height: 1.5rem; padding: 0 0.35rem; font-size: 0.68rem; display: inline-flex; align-items: center; gap: 0.2rem; }
+body.bkb .w3-skmini button { min-height: 1.5rem; padding: 0 0.2rem; font-size: 0.68rem; display: inline-flex; align-items: center; gap: 0.2rem; }
 body.bkb .w3-skmini button[aria-pressed="true"] { background: #2d4a6b; border-color: #3d6a99; color: #fff; }
 body.bkb .w3-mini-ic { font-size: 0.8rem; line-height: 1; }
 body.bkb .w3-view:has(.w3-sklayer:not([hidden])) canvas { cursor: crosshair; }
@@ -1022,3 +1022,108 @@ html.m body.m-ui .toolpop .w3-pw-x { width: 44px; height: 36px; }
   html.m body.m-ui .toolpop .w3-pw-body { padding: 0.45rem 0.6rem 0.5rem; gap: 0.35rem; }
   html.m body.m-ui .toolpop .w3-pw-note { display: none; }
 }
+
+/* ---------- 3D: Körper aus Skizzen (Fenster am Teil), Vorlagen, Bedingungen, Baum ---------- */
+body.bkb .w3-bodywin { width: 334px; max-height: calc(100% - 80px); overflow: auto; }
+body.bkb .w3-bodywin .w3-pw-head { position: sticky; top: 0; z-index: 1; }
+body.bkb .w3-bw-sel { display: grid; gap: 0.1rem; font-size: 0.72rem; color: #c9d1da; }
+body.bkb .w3-bw-sel select { width: 100%; min-height: 1.9rem; background: #14171b; color: #fff; border: 1px solid #596270; border-radius: 4px; font-size: 0.8rem; }
+body.bkb .w3-bw-seg button { flex: 1 1 auto; text-align: center !important; }
+body.bkb .w3-bw-check { display: flex; align-items: center; gap: 0.35rem; font-size: 0.78rem; margin: 0; }
+body.bkb .w3-bw-check[hidden] { display: none; }
+body.bkb .w3-bw-list { display: grid; gap: 0.25rem; max-height: 10rem; overflow-y: auto; padding: 0.3rem 0.4rem; background: #181b20; border: 1px solid #3a4048; border-radius: 6px; }
+body.bkb .w3-bw-item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 0.35rem; font-size: 0.78rem; }
+body.bkb .w3-bw-nr { width: 1.3rem; height: 1.3rem; border-radius: 50%; background: #2d4a6b; color: #cfe4ff; display: inline-grid; place-items: center; font-size: 0.7rem; font-weight: 700; }
+body.bkb .w3-bw-mini { min-height: 0; width: 1.7rem; height: 1.7rem; padding: 0; }
+body.bkb .w3-hp-more button { font-size: 0.74rem; }
+body.bkb #w3-bodylayer { z-index: 3; }
+body.bkb .w3-bl-prof { fill: rgba(61, 139, 253, 0.16); stroke: #5aa6ff; stroke-width: 2; }
+body.bkb .w3-bl-path { fill: none; stroke: #5aa6ff; stroke-width: 2.6; }
+body.bkb .w3-bl-free { fill: none; stroke: #5aa6ff; stroke-width: 1.8; stroke-dasharray: 6 4; }
+body.bkb .w3-bl-aux { fill: none; stroke: #b18cff; stroke-width: 1.5; stroke-dasharray: 5 4; }
+body.bkb .w3-bl-axis { fill: none; stroke: #ff9f1c; stroke-width: 2; stroke-dasharray: 14 4 3 4; }
+body.bkb .w3-bl-plane { fill: rgba(90, 166, 255, 0.12); stroke: #5aa6ff; stroke-width: 2; }
+body.bkb .w3-skaux { fill: none !important; stroke: #b18cff !important; stroke-dasharray: 6 4; }
+body.bkb .w3-skshape-open.is-line:not(.w3-skaux) { stroke: #5aa6ff; stroke-dasharray: none; }
+body.bkb .w3-skopts { display: inline-flex; gap: 0.25rem; flex-wrap: wrap; }
+body.bkb .w3-conbar { align-items: center; }
+body.bkb .w3-con-dof { padding: 0.15rem 0.5rem; border-radius: 999px; background: #2d4a6b; color: #cfe4ff; font-size: 0.74rem; font-weight: 700; }
+body.bkb .w3-con-dof.is-full { background: #234a2c; color: #9be39b; }
+body.bkb .w3-con-hint { font-size: 0.76rem; color: #c9d1da; }
+body.bkb .w3-con-msg { flex-basis: 100%; color: #ffb4a8; font-size: 0.78rem; font-weight: 600; }
+body.bkb .w3-con-list { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 0.25rem; max-height: 5.6rem; overflow-y: auto; }
+body.bkb .w3-con-chip { display: inline-flex; align-items: center; gap: 0.2rem; border: 1px solid #596270; border-radius: 6px; background: #23282f; }
+body.bkb .w3-con-chip.is-on { border-color: #ff9f1c; }
+body.bkb .w3-con-chip.is-bad { border-color: #ff8a80; color: #ff8a80; }
+body.bkb .w3-con-chip button { border: 0; background: transparent; min-height: 1.6rem; padding: 0 0.4rem; font-size: 0.75rem; color: inherit; }
+body.bkb .w3-skcons { pointer-events: none; }
+body.bkb .w3-con-badge { pointer-events: all; cursor: pointer; }
+body.bkb .w3-con-badge rect { fill: #1b1e23; stroke: #9be39b; stroke-width: 1.2; }
+body.bkb .w3-con-badge text { fill: #9be39b; font-size: 12px; font-weight: 700; font-family: system-ui, sans-serif; }
+body.bkb .w3-con-badge.is-on rect { stroke: #ff9f1c; stroke-width: 2; }
+body.bkb .w3-con-badge.is-bad rect { stroke: #ff8a80; }
+body.bkb .w3-con-badge.is-bad text { fill: #ff8a80; }
+body.bkb .w3-con-pick, body.bkb .w3-con-hl { fill: none; stroke: #ff9f1c; stroke-width: 4; stroke-linecap: round; opacity: 0.85; }
+body.bkb .w3-con-pick.is-pt, body.bkb .w3-con-hl.is-pt { fill: #ff9f1c; stroke-width: 2; }
+body.bkb input.is-bad { border-color: #ff8a80 !important; }
+body.bkb .w3-treerow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; }
+body.bkb .w3-more { min-height: 0; width: 1.9rem; padding: 0; border: 0; border-radius: 0; background: transparent; color: #aab2bb; font-weight: 700; box-shadow: none; }
+body.bkb .w3-more:hover { background: #2f353d; color: #fff; }
+body.bkb .w3-node.is-template .w3-name { color: #9ccaff; font-style: italic; }
+body.bkb .w3-cause { min-height: 1.5rem; margin: 0.2rem 0 0; padding: 0 0.5rem; font-size: 0.72rem; border: 1px solid #ff8a80; background: transparent; color: #ffb4a8; }
+body.bkb .w3-later { margin-top: 0.15rem; color: #ffd166; }
+body.bkb .w3-rename { width: calc(100% - 1rem); margin: 0.2rem 0.5rem; min-height: 1.9rem; background: #14171b; color: #fff; border: 1px solid #ff9f1c; border-radius: 4px; padding: 0 0.4rem; }
+body.bkb .w3-bodies { margin: 0.4rem 0 0.2rem; border-top: 1px solid #3a4048; padding-top: 0.3rem; }
+body.bkb .w3-bodies-t { padding: 0.1rem 0.5rem 0.2rem; font-size: 0.74rem; font-weight: 700; color: #ffd166; }
+body.bkb .w3-bodyrow { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; }
+body.bkb .w3-bodyrow button { margin: 0; min-height: 1.8rem; border: 0; border-radius: 0; background: transparent; text-align: left; box-shadow: none; }
+body.bkb .w3-bodyrow button:hover { background: #2f353d; }
+body.bkb .w3-bodyrow.is-hidden .w3-bodyname { opacity: 0.5; }
+body.bkb .w3-bodyrow .w3-bodyname { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; font-size: 0.8rem; }
+body.bkb .w3-treemenu { position: fixed; z-index: 200; min-width: 12.5rem; display: grid; gap: 1px; padding: 0.3rem; background: #1f2329; border: 1px solid #596270; border-radius: 8px; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5); }
+body.bkb .w3-treemenu button { text-align: left; border: 0; background: transparent; min-height: 2rem; }
+body.bkb .w3-treemenu button:hover:not(:disabled) { background: #2d4a6b; }
+body.bkb .w3-treemenu button:disabled { opacity: 0.4; }
+body.bkb .w3-tm-title { padding: 0.15rem 0.5rem 0.25rem; font-size: 0.72rem; color: #aab2bb; }
+body.bkb dialog.w3-affected { max-width: 30rem; background: #1f2329; color: #e6e9ed; border: 2px solid #ff9f1c; border-radius: 12px; padding: 1rem 1.1rem; }
+body.bkb dialog.w3-affected h2 { margin: 0 0 0.5rem; font-size: 1.05rem; }
+body.bkb dialog.w3-affected ul { margin: 0.3rem 0 0.6rem 1.2rem; padding: 0; color: #ffd166; max-height: 12rem; overflow: auto; }
+body.bkb .w3-dl dd { display: flex; flex-wrap: wrap; gap: 0.15rem 0.4rem; align-items: center; }
+body.bkb .w3-src { padding: 0 0.4rem; border-radius: 999px; font-size: 0.66rem; font-weight: 700; line-height: 1.5; }
+body.bkb .w3-src.is-calc { background: #234a2c; color: #9be39b; }
+body.bkb .w3-src.is-user { background: #2d4a6b; color: #cfe4ff; }
+body.bkb .w3-src.is-est { background: #54410f; color: #ffd166; }
+body.bkb .w3-bodytable { width: 100%; border-collapse: collapse; font-size: 0.76rem; }
+body.bkb .w3-bodytable th, body.bkb .w3-bodytable td { text-align: left; padding: 0.2rem 0.3rem; border-bottom: 1px solid #3a4048; }
+body.bkb .w3-kind { display: inline-block; padding: 0.1rem 0.6rem; border-radius: 999px; font-size: 0.74rem; font-weight: 700; }
+body.bkb .w3-kind.is-solid { background: #234a2c; color: #9be39b; }
+body.bkb .w3-kind.is-mesh { background: #54410f; color: #ffd166; }
+body.bkb .w3-meshnote { border-left: 3px solid #ffd166; padding: 0.3rem 0.6rem; margin: 0.4rem 0; background: #262214; font-size: 0.78rem; }
+body.bkb .w3-meshnote p { margin: 0.25rem 0; }
+body.bkb .w3-meshnote ul { margin: 0.2rem 0 0.2rem 1rem; padding: 0; }
+
+/* 3D-Menüband: mit der Gruppe „Körper“ zweizeilig, damit weiterhin alles ohne Schieben in eine Leiste passt */
+@media (max-width: 2100px) {
+  html:not(.m) body.bkb.mode-3d .bkb-group[data-ribbon-panel="model3d"][aria-label="Körper aus Skizzen"] > .group { display: grid; grid-template-rows: repeat(2, auto); grid-auto-flow: column; gap: 1px 2px; align-content: center; }
+  html:not(.m) body.bkb.mode-3d .bkb-group[data-ribbon-panel="model3d"][aria-label="Körper aus Skizzen"] > .group button.rb { flex-direction: row; justify-content: flex-start; gap: 3px; min-width: 0; min-height: 1.5rem; padding: 0 0.22rem; font-size: 0.7rem; }
+  html:not(.m) body.bkb.mode-3d .bkb-group[data-ribbon-panel="model3d"][aria-label="Körper aus Skizzen"] > .group button.rb .icon { width: 16px; height: 16px; }
+}
+@media (max-width: 1980px) {
+  html:not(.m) body.bkb.mode-3d .bkb-group[data-ribbon-panel="model3d"]:is([aria-label="Modell"], [aria-label="Volumenkörper"], [aria-label="Aussehen"], [aria-label="Ansichten"]) > .group { display: grid; grid-template-rows: repeat(2, auto); grid-auto-flow: column; gap: 1px 2px; align-content: center; }
+  html:not(.m) body.bkb.mode-3d .bkb-group[data-ribbon-panel="model3d"]:is([aria-label="Modell"], [aria-label="Volumenkörper"], [aria-label="Aussehen"], [aria-label="Ansichten"]) > .group button.rb { flex-direction: row; justify-content: flex-start; gap: 3px; min-width: 0; min-height: 1.5rem; padding: 0 0.22rem; font-size: 0.7rem; }
+  html:not(.m) body.bkb.mode-3d .bkb-group[data-ribbon-panel="model3d"]:is([aria-label="Modell"], [aria-label="Volumenkörper"], [aria-label="Aussehen"], [aria-label="Ansichten"]) > .group button.rb .icon { width: 16px; height: 16px; }
+}
+@media (max-width: 1500px) {
+  html:not(.m) body.bkb.mode-3d .bkb-group[data-ribbon-panel="model3d"]:is([aria-label="Modell"], [aria-label="Volumenkörper"], [aria-label="Körper aus Skizzen"], [aria-label="Aussehen"], [aria-label="Ansichten"]) > .group { gap: 1px 0; }
+  html:not(.m) body.bkb.mode-3d .bkb-group[data-ribbon-panel="model3d"]:is([aria-label="Modell"], [aria-label="Volumenkörper"], [aria-label="Körper aus Skizzen"], [aria-label="Aussehen"], [aria-label="Ansichten"]) > .group button.rb { padding: 0 0.14rem; gap: 2px; font-size: 0.67rem; letter-spacing: -0.01em; }
+  html:not(.m) body.bkb.mode-3d .bkb-group[data-ribbon-panel="model3d"]:is([aria-label="Modell"], [aria-label="Volumenkörper"], [aria-label="Körper aus Skizzen"], [aria-label="Aussehen"], [aria-label="Ansichten"]) > .group button.rb .icon { width: 15px; height: 15px; }
+  html:not(.m) body.bkb.mode-3d .w3-disp-ctl button.rb { width: 26px; }
+  html:not(.m) body.bkb.mode-3d .w3-section-ctl select { width: 6.4rem; }
+  html:not(.m) body.bkb.mode-3d .w3-section-ctl .toggle { font-size: 0; }
+  html:not(.m) body.bkb.mode-3d [aria-label="Austausch"] > .group { display: grid; grid-template-columns: auto auto; grid-template-rows: 1fr 1fr; gap: 1px 3px; }
+  html:not(.m) body.bkb.mode-3d [aria-label="Austausch"] button.rb { flex-direction: row; min-height: 1.5rem; font-size: 0.67rem; padding: 0 0.25rem; gap: 3px; }
+  html:not(.m) body.bkb.mode-3d [aria-label="Austausch"] button.rb .icon { width: 15px; height: 15px; }
+}
+/* Bedingungen, Linie, Kurve: die kleine Leiste an der Maus wäre nur im Weg */
+body.bkb .w3-skmini.is-off { display: none; }
+body.bkb .w3-skrow { display: contents; }

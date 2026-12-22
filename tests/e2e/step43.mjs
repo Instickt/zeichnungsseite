@@ -60,10 +60,10 @@ await waitResult(2);
 pair = await text("#w3-measure-pair");
 R.check("Fläche zu Fläche: Oberseite ⟂ Vorderseite, Winkel zwischen den Flächen 90°", /Winkel zwischen den Flächen90°/.test(pair), pair);
 
-// Bohrungskante: Radius und Durchmesser
+// Bohrungskante: Radius und Durchmesser  (nicht bei 35/30: dort trifft der Rand auf die Nahtkante des Zylinders)
 await page.click("#w3-measure-clear");
 R.check("„Neu messen“ leert die Auswahl", await page.isVisible("#w3-measure-empty"));
-await tap(35, 30, 20);
+await tap(30, 35, 20);
 await waitResult(1);
 t1 = await text("[data-testid=measure-item-0]");
 R.check("Bohrungskante: Radius R 5 mm, Ø 10 mm, Mittelpunkt 30 / 30 / 20", /R 5 mm/.test(t1) && /Ø 10 mm/.test(t1) && t1.includes("30 / 30 / 20"), t1);

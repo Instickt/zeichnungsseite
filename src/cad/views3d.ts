@@ -3,6 +3,7 @@
  * Dieses Modul lädt keinen CAD-Kern; es hält nur das zuletzt berechnete Ergebnis und prüft,
  * ob es noch zum aktuellen Projekt passt (sonst wird es nicht verwendet – nie veraltete Ansichten).
  */
+import { bodyFeatureText } from "./featureText";
 import type { Project } from "../model";
 import { baseOf, importKey, thicknessOf } from "./base";
 import { sketchPlaneLabel, EDGE_SET_LABEL, HOLE_FACE_LABEL, evalExpr, evalParameters, type Box3, type Feature3D, type Model3D, type SketchShape } from "./model3d";
@@ -64,6 +65,9 @@ export function featureLines(p: Project): string[] {
   const out: string[] = [];
   const shapesText = (shapes: SketchShape[]) => shapes.map((s) => s.kind === "poly" ? `Kontur ${(s.pts ?? []).map((q) => `${v(q.x)}/${v(q.y)}`).join(" – ")}${s.closed ? " (geschlossen)" : " (OFFEN)"}` : s.kind === "text" ? `Text „${s.text ?? ""}“ Schrifthöhe ${v(s.h)} ab ${v(s.x)} / ${v(s.y)}` : s.kind === "circle" ? `Kreis Ø${v(s.d)} bei ${v(s.x)} / ${v(s.y)}` : `Rechteck ${v(s.w)} × ${v(s.h)}${s.r && s.r !== "0" ? ` R${v(s.r)}` : ""} Mitte ${v(s.x)} / ${v(s.y)}`).join("; ");
   const line = (f: Feature3D): string | null => {
+    if (f.type === "sketch" && f.profileOnly) return null; // Vorlage: steht beim Schritt, der sie verwendet
+    const own = bodyFeatureText(f, m, v);
+    if (own !== null) return f.type === "base" ? `${own}: ${shapesText(f.shapes ?? [])}` : own;
     switch (f.type) {
       case "base": return f.mode === "sketch" ? `Grundskizze ${shapesText(f.shapes ?? [])}, Höhe ${v(f.height ?? "")}${f.direction === "down" ? " nach unten" : f.direction === "symmetric" ? " symmetrisch" : ""}` : null;
       case "fillet": return `Verrundung R${v(f.radius)}: ${EDGE_SET_LABEL[f.edges]}`;
@@ -79,12 +83,12 @@ export function featureLines(p: Project): string[] {
       case "thread": return `Gewinde ${f.size || "(Größe fehlt)"} ${f.kind === "internal" ? "innen" : "außen"}, ${f.lengthMode === "full" ? "ganze Fläche" : `Länge ${v(f.length)}`}`;
       case "sketch": {
         const els = shapesText(f.shapes);
-        const op = f.operation === "add" ? `aufgesetzt, Höhe ${v(f.height)}` : f.through ? "ausgeschnitten, durch" : `ausgeschnitten, tief ${v(f.height)}`;
+        const op = f.operation === "add" ? `${f.newBody ? "eigener Körper" : "aufgesetzt"}, Höhe ${v(f.height)}` : f.through ? "ausgeschnitten, durch" : `ausgeschnitten, tief ${v(f.height)}`;
         const dir = f.planeRef ? (f.side === "both" ? ", beidseitig" : (f.side ?? (f.operation === "add" ? "out" : "in")) === "out" ? ", nach außen" : ", nach innen") : "";
         if (f.planeRef) return `auf ${m.features.find((x) => x.id === f.planeRef)?.name ?? "Ebene"}: ${els}, ${op}${dir}`;
         return `${sketchPlaneLabel(f)}${f.level && f.level !== "0" ? ` (+${v(f.level)})` : ""}: ${els}, ${op}`;
       }
-      case "plane": return null; // Hilfsebene: keine Bearbeitung
+      default: return null; // Hilfsebene: keine Bearbeitung
     }
   };
   m.features.forEach((f) => { if (f.suppressed) return; const l = line(f); if (l) out.push(`${out.length + 1}. ${f.name}: ${l}`); });

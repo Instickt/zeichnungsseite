@@ -494,6 +494,16 @@ export class Viewer3D {
     this.render();
   }
 
+  /** Platz zum Zeichnen neben dem Teil: etwas kleiner zeigen und das Teil nach unten rücken (Anteil der Bildhöhe) */
+  giveRoom(scale: number, down: number): void {
+    this.camera.zoom *= scale;
+    const move = this.camera.up.clone().normalize().multiplyScalar(((this.camera.top - this.camera.bottom) / this.camera.zoom) * down);
+    this.controls.target.add(move); this.camera.position.add(move);
+    this.camera.updateProjectionMatrix();
+    this.controls.update();
+    this.render();
+  }
+
   setView(v: ViewName): void {
     const d = new THREE.Vector3(...VIEW_DIR[v]).normalize();
     const bb = this.bounds();

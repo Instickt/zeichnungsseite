@@ -257,6 +257,18 @@
           </div>
           <span class="bkb-label">Volumenkörper</span>
         </div>
+        <div class="bkb-group" data-ribbon-panel="model3d" role="group" aria-label="Körper aus Skizzen" hidden>
+          <div class="group">
+            <button type="button" class="rb" data-add3d="revolve" data-icon="revolve3d" title="Drehkörper: Profil um eine Achse drehen (Welle, Scheibe, Rille) – aufsetzen, ausschneiden oder als eigener Körper">Drehkörper</button>
+            <button type="button" class="rb" data-add3d="sweep" data-icon="sweep3d" title="Bahnkörper (Sweep): Rundstab, Rohr, Rechteck oder eigenes Profil entlang einer Linie oder Kurve">Bahnkörper</button>
+            <button type="button" class="rb" data-add3d="loft" data-icon="loft3d" title="Übergang (Loft): mehrere Profile auf verschiedenen Ebenen verbinden, z. B. eckig auf rund">Übergang</button>
+            <button type="button" class="rb" data-add3d="rib" data-icon="rib3d" title="Rippe oder Steg: aus einer Linie, Material bis zum Teil">Rippe / Steg</button>
+            <button type="button" class="rb" data-add3d="draft" data-icon="draft3d" title="Formschräge: Seitenflächen leicht neigen, damit sich das Teil aus der Form lösen lässt">Formschräge</button>
+            <button type="button" class="rb" data-add3d="mirror" data-icon="mirror3d" title="Spiegeln: einzelne Schritte oder den ganzen Körper an einer Ebene spiegeln">Spiegeln</button>
+            <button type="button" class="rb" data-add3d="combine" data-icon="combine3d" title="Körper verrechnen: vereinigen, voneinander abziehen oder nur den gemeinsamen Teil behalten">Verrechnen</button>
+          </div>
+          <span class="bkb-label">Körper</span>
+        </div>
         <div class="bkb-group" data-ribbon-panel="model3d" role="group" aria-label="Darstellung" hidden>
           <div class="group w3-disp-ctl">
             <button type="button" class="rb" data-display="shaded-edges" data-icon="disp-edges" data-icon-size="17" aria-pressed="true" title="Schattiert mit Kanten">Kanten</button>
@@ -279,7 +291,7 @@
             <label for="w3-sec-axis" class="sr-only">Schnittebene</label>
             <select id="w3-sec-axis" title="Dynamischer Schnitt durch den Körper"><option value="">Kein Schnitt</option><option value="x">Schnitt ⟂ x</option><option value="y">Schnitt ⟂ y</option><option value="z">Schnitt ⟂ z</option></select>
             <input type="range" id="w3-sec-pos" min="0" max="100" value="50" aria-label="Lage des Schnitts in Prozent" title="Lage des Schnitts" disabled />
-            <label class="toggle"><input type="checkbox" id="w3-sec-flip" disabled /> umkehren</label>
+            <label class="toggle" title="Schnitt umkehren: die andere Hälfte zeigen"><input type="checkbox" id="w3-sec-flip" disabled /> umkehren</label>
           </div>
           <span class="bkb-label">Schnitt</span>
         </div>

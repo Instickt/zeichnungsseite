@@ -1,151 +1,287 @@
-// Schritt 114: 2D „Zeichnen & Ändern“ – zeichnen, trimmen, verlängern, teilen, verbinden, versetzen, bewegen, Muster, Wellennuten.
-import { launch, reporter, openApp, clickMm, dragMm, screenOf, project } from "./helpers.mjs";
-import { devices } from "playwright-core";
-const SHOTS = process.env.SHOTS; // Ordner für Bilder (freiwillig)
-const r = reporter(), browser = await launch();
-const setup = async (p, shapes = [], part = "plate") => {
-  await p.evaluate(([shapes, part]) => { const { editor, setTool } = window.__app; setTool("select"); editor.commit("t", (q) => { q.part = part; q.shapes = shapes; q.thickness = 10; }); editor.select(null); }, [shapes, part]);
-};
-const line = (id, a, b, x = {}) => ({ kind: "contour", id, origin: "user", points: [{ x: a[0], y: a[1] }, { x: b[0], y: b[1] }], closed: false, edgeStatus: ["confirmed"], corners: [null, null], ...x });
-const rect = (id, x, y, w, h) => ({ kind: "contour", id, origin: "user", points: [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }], closed: true, edgeStatus: Array(4).fill("confirmed"), corners: Array(4).fill(null), positionStatus: "confirmed" });
-const hole = (id, x, y, d) => ({ kind: "hole", id, origin: "user", center: { x, y }, diameter: d, diameterStatus: "confirmed", positionStatus: "confirmed", holeType: "plain" });
-const view = (p, cx, cy, w) => p.evaluate(([cx, cy, w]) => { const { canvas } = window.__app, b = canvas.svg.getBoundingClientRect(), v = canvas.viewport; v.scale = b.width / w; const s = v.toScreen({ x: cx, y: cy }), m = document.documentElement.classList.contains("m"); v.panBy?.(b.width / 2 - s.x, b.height * (m ? 0.4 : 0.5) - s.y); canvas.render(); }, [cx, cy, w]);
-const shapes = async (p) => (await project(p)).shapes;
-const near = (a, b, e = 0.02) => Math.abs(a - b) < e;
+// Browser-Prüfung Schritt 114: neue Körperarten im 3D-CAD – Drehteil, Drehkörper, Bahnkörper, Übergang, Rippe/Steg,
+// Formschräge, Spiegeln, Pfadmuster, Körper verrechnen, Bedingungen in Skizzen, Baum mit Abhängigkeiten, Eigenschaften, STEP/STL.
+// Mit PART=1,3 laufen nur diese Abschnitte (alle sind unabhängig); mit SHOTS=<Ordner> entstehen nebenbei Bildschirmfotos.
+import { launch, openApp, reporter } from "./helpers.mjs";
+const SHOTS = process.env.SHOTS;
+let nr = 0;
+const PARTS = process.env.PART?.split(",").map(Number);
+const part = (n) => { nr = n * 100; return !PARTS || PARTS.includes(n); };
+const browser = await launch();
+const R = reporter();
+const { page, errors } = await openApp(browser, { viewport: { width: 1440, height: 900 }, deviceScaleFactor: SHOTS ? 2 : 1, acceptDownloads: true });
+const PI = Math.PI;
+const close = (a, b, tol) => Math.abs(a - b) <= tol;
+const idle = () => page.evaluate(() => window.__app.ws3d.idle());
+const last = async () => { await idle(); return page.evaluate(() => { const l = window.__app.ws3d.last; return { volume: l.props?.volume, valid: l.props?.valid, bbox: l.props?.bbox, status: l.status, bodies: l.bodies.map((b) => ({ id: b.id, volume: b.volume })) }; }); };
+const model = () => page.evaluate(() => JSON.parse(JSON.stringify(window.__app.editor.project.model3d)));
+const trial = async () => { await page.waitForTimeout(300); await page.waitForFunction(() => !window.__app.ws3d.trialBusy, null, { timeout: 60000 }); await page.waitForTimeout(60); };
+const shot = async (name) => { if (!SHOTS) return; await page.waitForTimeout(450); await page.screenshot({ path: `${SHOTS}/${String(++nr).padStart(4, "0")}-${name}.png` }); };
+const at = (u, v) => page.evaluate(([u, v]) => { const w = window.__app.ws3d, r = w.viewHost.querySelector("canvas").getBoundingClientRect(), p = w.skMatrix.transformPoint(new DOMPoint(u, -v)); return [r.left + p.x, r.top + p.y]; }, [u, v]);
+const at3 = (p) => page.evaluate((p) => { const w = window.__app.ws3d, r = w.viewHost.querySelector("canvas").getBoundingClientRect(), s = w.viewer.toScreen(p); return [r.left + s.x, r.top + s.y]; }, p);
+const drag = async (a, b) => { const p = await at(...a), q = await at(...b); await page.mouse.move(...p); await page.mouse.down(); await page.mouse.move((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, { steps: 3 }); await page.mouse.move(...q, { steps: 3 }); await page.mouse.up(); await idle(); };
+const tap = async (u, v) => { const p = await at(u, v); await page.mouse.move(...p); await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(60); };
+const tap3 = async (p) => { const q = await at3(p); await page.mouse.move(...q); await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(150); };
+const setModel = async (m) => { await page.evaluate((m) => { const w = window.__app.ws3d; if (w.bodyWin.open) w.bodyWin.close(); w.preview = null; w.selected = null; w.fitNext = true; window.__app.editor.commit("Test", (p) => { p.model3d = m; }); }, m); await idle(); await page.evaluate(() => { window.__app.ws3d.viewer.setView("iso"); }); await page.waitForTimeout(100); };
+let sid = 0, L;
+const rect = (x, y, w, h, r = "0") => ({ id: `r${sid++}`, kind: "rect", x: String(x), y: String(y), w: String(w), h: String(h), r, d: "" });
+const circle = (x, y, d) => ({ id: `k${sid++}`, kind: "circle", x: String(x), y: String(y), w: "", h: "", r: "0", d: String(d) });
+const solid = (shapes, height, features = [], extra = {}) => ({ source: { spec: { kind: "solid" }, warnings: [], missing: [], thickness: null, at: "2026-12-22" }, features: [{ id: "b", type: "base", name: "Grundkörper", mode: "sketch", direction: "up", angle: "360", shapes, height }, ...features], parameters: [], material: { name: "", density: null }, ...extra });
+/** neue Vorlage aus dem offenen Fenster: Ebene wählen und ins Zeichnen wechseln */
+const draw = async (btn, where, dist) => { await page.click(btn); await page.selectOption("#w3-bw-where", where); if (dist !== undefined) await page.fill("#w3-bw-dist", dist); await page.click("#w3-bw-draw"); await idle(); await page.waitForTimeout(150); };
+const done = async () => { await page.click("#w3-sk-done"); await idle(); await page.waitForTimeout(250); };
+const create = async () => { await trial(); await page.click("#w3-bw-ok"); await idle(); await page.waitForTimeout(100); };
+const stateText = () => page.textContent("#w3-bw-state");
 
-/* ---------- PC ---------- */
-{
-  const { page, errors } = await openApp(browser, { viewport: { width: 1440, height: 900 }, deviceScaleFactor: SHOTS ? 2 : 1 });
-  page.setDefaultTimeout(6000);
-  // Bilder: Hinweisbild mitten in der Bewegung, ohne kurze Meldungen
-  const shot = async (n) => { if (!SHOTS) return; await page.evaluate(() => { document.querySelectorAll("#cmdhelp-2d svg").forEach((s) => s.setCurrentTime(4.6)); document.querySelectorAll("#toast").forEach((t) => (t.style.display = "none")); }); await page.screenshot({ path: `${SHOTS}/${n}.png` }); };
-  const tool = async (t) => page.click(`.rb[data-tool="${t}"]`);
-  const fill = (id, v) => page.fill(`#tp-${id}`, v);
-  const ok = () => page.click("#tp-ok");
-  const move = async (x, y) => { const s = await screenOf(page, x, y); await page.mouse.move(s.x, s.y); };
-  const step = async (name, f) => { try { const [good, d] = [].concat(await f()); r.check(name, good, d === undefined ? "" : JSON.stringify(d)); } catch (e) { r.check(name, false, e.message.split("\n")[0]); await page.screenshot({ path: `/tmp/fail-${name.replace(/\W+/g, "_")}.png` }); await page.keyboard.press("Escape"); } };
-  await page.click("#tab-modify");
-  await view(page, 30, 40, 290);
+await page.click("#area-3d");
+await page.waitForSelector("#w3-create"); await idle();
+const hole = (id, name, x, y, d) => ({ id, type: "hole", name, face: "top", x: String(x), y: String(y), diameter: String(d), depthType: "through", depth: "", counterbore: null, thread: "" });
+const two = () => solid([rect(40, 30, 80, 60)], "30", [{ id: "k2", type: "sketch", name: "Kugelzapfen", face: "top", level: "-15", shapes: [circle(80, 30, 40)], operation: "add", height: "40", through: false, newBody: true }]);
+// ---------- 1. Neues Teil als Drehteil ----------
+if (part(1)) {
+await page.click("#w3-sk-rect"); await drag([20, 0], [40, 60]);
+await page.click("#w3-sk-rect"); await drag([40, 0], [70, 12]);
+await page.click("#w3-sk-line"); await tap(0, -5); await tap(0, 65); await tap(0, 65); await idle();
+await page.click("#w3-sk-aux"); await idle();
+R.check("Linie als Hilfslinie: ergibt keinen Körper, bleibt als Achse", (await page.locator(".w3-skaux").count()) === 1);
+await shot("drehteil-grundskizze-mit-achse");
+await done();
+await page.click("#w3-hp-turn"); await idle();
+L = await last();
+const vTurn = PI * (40 ** 2 - 20 ** 2) * 60 + PI * (70 ** 2 - 40 ** 2) * 12;
+R.check("Neues Teil als Drehteil: Hilfslinie wird Achse, Volumen exakt", close(L.volume, vTurn, 1), `${L.volume?.toFixed(1)} / ${vTurn.toFixed(1)}`);
+await shot("drehteil-fenster-mit-vorschau");
+await page.click("#w3-bw-ok"); await idle();
+R.check("Drehteil erstellt", (await model())?.features[0].turn?.at === "line");
+await page.fill("#w3-name", "Flansch"); await page.press("#w3-name", "Enter"); await idle();
+await page.click("#w3-edit-window"); await page.fill("#w3-bw-angle", "270"); await trial();
+R.check("Vorschau beim Eintippen: Modell noch unverändert", (await model()).features[0].angle === "360" && await page.evaluate(() => window.__app.ws3d.viewer.ghostOn));
+await shot("drehteil-winkel-270-vorschau");
+await page.press("#w3-bw-angle", "Enter"); await idle();
+L = await last();
+R.check("Drehwinkel 270° mit Enter übernommen", close(L.volume, vTurn * 0.75, 1));
+}
 
-  await step("Linie: Fenster „Maße“ setzt Länge und Winkel genau", async () => {
-    await setup(page); await tool("line"); await clickMm(page, 0, 0); await move(72, 31);
-    r.check("Hinweisbild zum Befehl rechts", await page.isVisible('#cmdhelp-2d[data-cmd="line"] svg'));
-    await shot("01-linie-vorschau"); await clickMm(page, 72, 31);
-    await fill("len", "100"); await fill("ang", "30"); await shot("02-linie-masse"); await ok();
-    const c = (await shapes(page))[0]; return [near(c.points[1].x, 86.603) && near(c.points[1].y, 50) && c.edgeStatus[0] === "confirmed", c.points[1]];
-  });
-  await step("Abbrechen im Fenster „Maße“ lässt die Form unverändert", async () => {
-    await setup(page, [line("a", [0, 0], [50, 0])]); await clickMm(page, 25, 0); await page.click("#h2d-chip-dims"); await fill("len", "80");
-    const live = (await shapes(page))[0].points[1].x; await page.click("#tp-cancel");
-    const c = (await shapes(page))[0]; return [near(live, 80) && near(c.points[1].x, 50), [live, c.points[1].x]];
-  });
-  await step("Polylinie mit Bogen, geschlossen", async () => {
-    await setup(page); await tool("polyline"); await clickMm(page, 0, 0); await clickMm(page, 100, 0);
-    await page.selectOption("#tp-mode", "arc"); await move(100, 60); await shot("03-polylinie-bogen"); await clickMm(page, 100, 60);
-    await page.selectOption("#tp-mode", "line"); await clickMm(page, 0, 60); await clickMm(page, 0, 0); await page.waitForSelector('[data-pop="dims"]'); await shot("04-polylinie-masse"); await ok();
-    const c = (await shapes(page))[0]; return [c.closed && c.points.length === 4 && near(Math.abs(c.bulges[1]), 1), c.bulges];
-  });
-  await step("Nach den Maßen fragt „Wie hoch?“", async () => page.isVisible("#h2d-pop"));
-  await step("Bogen durch drei Punkte mit Radius 50", async () => {
-    await setup(page); await tool("arc"); await clickMm(page, 0, 0); await clickMm(page, 80, 0); await move(40, 25); await shot("05-bogen"); await clickMm(page, 40, 25);
-    await fill("r", "50"); await ok(); const c = (await shapes(page))[0], k = Math.abs(c.bulges[0]); return [near(80 / 2 * (1 + k * k) / (2 * k), 50), k];
-  });
-  await step("Kreis als Ausschnitt mit Durchmesser und Lage", async () => {
-    await setup(page, [rect("o", 0, 0, 140, 80)]); await tool("circle"); await clickMm(page, 60, 40); await move(80, 40); await shot("06-kreis"); await clickMm(page, 80, 40);
-    await fill("d", "42"); await fill("x", "70"); await fill("y", "40"); await shot("07-kreis-masse"); await ok();
-    const c = (await shapes(page))[1], xs = c.points.map((p) => p.x); return [near(Math.min(...xs), 49) && near(Math.max(...xs), 91) && c.positionStatus === "confirmed", [Math.min(...xs), Math.max(...xs)]];
-  });
-  await step("Ellipse 60 × 30, 20° gedreht", async () => {
-    await setup(page, [rect("o", 0, 0, 140, 80)]); await tool("ellipse"); await clickMm(page, 70, 40); await move(95, 55); await clickMm(page, 95, 55);
-    await fill("w", "60"); await fill("h", "30"); await fill("rot", "20"); await shot("08-ellipse"); await ok();
-    const e = (await shapes(page))[1].ellipse; return [e.w === 60 && e.h === 30 && e.rot === 20, e];
-  });
-  await step("Hilfslinie: Auswahl umwandeln und Modus", async () => {
-    await setup(page, [rect("o", 0, 0, 140, 80), line("a", [-10, 40], [150, 40])]); await clickMm(page, 20, 40); await page.click("#btn-construction");
-    const on = (await shapes(page))[1].construction; await page.evaluate(() => window.__app.editor.select(null)); await page.click("#btn-construction");
-    await tool("circle"); await clickMm(page, 70, 40); await clickMm(page, 95, 40); await fill("d", "50"); await shot("09-hilfslinien"); await ok(); await page.click("#btn-construction");
-    const s = await shapes(page); return [on && s[2].construction === true && (await page.getAttribute("#btn-construction", "aria-pressed")) === "false"];
-  });
-  await step("Trimmen nimmt nur das Stück zwischen den Schnittpunkten", async () => {
-    await setup(page, [line("a", [0, 40], [120, 40]), line("b", [40, 0], [40, 80]), line("c", [80, 0], [80, 80])]); await tool("trim"); await move(60, 40); await shot("10-trimmen"); await clickMm(page, 60, 40);
-    const s = await shapes(page); await move(20, 60); await shot("11-trimmen-fertig"); return [s.length === 4 && s.filter((q) => q.points.some((p) => near(p.x, 40) && near(p.y, 40))).length >= 1, s.length];
-  });
-  await step("Verlängern bis zur nächsten Linie", async () => {
-    await setup(page, [line("a", [0, 20], [60, 35]), line("b", [120, 0], [120, 80])]); await tool("extend"); await move(56, 34); await shot("12-verlaengern"); await clickMm(page, 56, 34);
-    const p = (await shapes(page))[0].points[1]; return [near(p.x, 120) && near(p.y, 50), p];
-  });
-  await step("Teilen in zwei Linien", async () => {
-    await setup(page, [line("a", [0, 40], [120, 40])]); await tool("split"); await move(60, 40); await shot("13-teilen"); await clickMm(page, 60, 40); const s = await shapes(page); return [s.length === 2 && near(s[0].points[1].x, 60), s.length];
-  });
-  await step("Verbinden zu einer geschlossenen Form", async () => {
-    await setup(page, [line("a", [0, 0], [120, 0]), line("b", [120, 80], [120, 0]), line("c", [120, 80], [0, 80]), line("d", [0, 0], [0, 80])]); await tool("join");
-    for (const q of [[60, 0], [120, 40], [60, 80], [0, 40]]) await clickMm(page, ...q);
-    await page.click("#tp-next"); await shot("14-verbinden"); await ok(); const s = await shapes(page); return [s.length === 1 && s[0].closed && s[0].points.length === 4, s.length];
-  });
-  await step("Versetzen nach innen und nach außen", async () => {
-    const o = rect("o", 0, 0, 120, 80); o.corners = o.corners.map(() => ({ type: "radius", size: 15, status: "confirmed" }));
-    await setup(page, [o]); await tool("offset"); await clickMm(page, 60, 0); await fill("d", "10"); await shot("15-versetzen"); await ok();
-    const s = await shapes(page), xs = s[1].points.map((p) => p.x); return [s.length === 2 && near(Math.min(...xs), 10) && near(Math.max(...xs), 110), [Math.min(...xs), Math.max(...xs)]];
-  });
-  await step("Verschieben um eine genaue Strecke", async () => {
-    await setup(page, [rect("o", 0, 0, 140, 80), hole("h", 30, 30, 12)]); await clickMm(page, 36, 30); await tool("move"); await fill("dx", "50"); await fill("dy", "-10"); await shot("16-verschieben"); await ok();
-    const c = (await shapes(page))[1].center; return [near(c.x, 80) && near(c.y, 20), c];
-  });
-  await step("Kopieren durch Ziehen", async () => {
-    await setup(page, [rect("o", 0, 0, 140, 80), rect("q", 15, 20, 30, 40)]); await page.evaluate(() => window.__app.editor.select("q")); await tool("copy"); await dragMm(page, [15, 20], [85, 20]); await shot("17-kopieren"); await ok();
-    const s = await shapes(page); return [s.length === 3 && near(s[2].points[0].x, 85), s[2]?.points[0]];
-  });
-  await step("Drehen um einen Punkt", async () => {
-    await setup(page, [rect("o", 0, 0, 140, 80), rect("q", 50, 30, 40, 20)]); await page.evaluate(() => window.__app.editor.select("q")); await tool("rotate"); await clickMm(page, 70, 40); await fill("deg", "30"); await shot("18-drehen"); await ok();
-    const p = (await shapes(page))[1].points[0]; return [near(p.x, 70 - 20 * Math.cos(Math.PI / 6) + 5) && near(p.y, 40 - 10 - 10 * Math.cos(Math.PI / 6)), p];
-  });
-  await step("Spiegeln an einer Linie", async () => {
-    await setup(page, [rect("o", 0, 0, 140, 80), line("m", [70, -10], [70, 90], { construction: true }), rect("q", 15, 20, 30, 20), hole("h", 30, 60, 10)]);
-    await page.evaluate(() => window.__app.editor.selectMany(["q", "h"])); await tool("mirror"); await clickMm(page, 70, 50); await shot("19-spiegeln"); await ok();
-    const s = await shapes(page); return [s.length === 6 && s.some((q) => q.kind === "hole" && near(q.center.x, 110)), s.length];
-  });
-  await step("Reihe als Raster 4 × 2", async () => {
-    await setup(page, [rect("o", 0, 0, 140, 80), hole("h", 25, 20, 10)]); await clickMm(page, 30, 20); await tool("rowpattern");
-    for (const [k, v] of [["nx", "4"], ["dx", "30"], ["ny", "2"], ["dy", "40"]]) await fill(k, v);
-    await shot("20-reihe"); await ok(); const s = await shapes(page); return [s.length === 9 && s.some((q) => q.center && near(q.center.x, 115) && near(q.center.y, 60)), s.length];
-  });
-  await step("Kreismuster mit 6 Stück", async () => {
-    await setup(page, [rect("o", 0, 0, 140, 80), hole("m", 70, 40, 20), hole("h", 98, 40, 8)]); await clickMm(page, 102, 40); await tool("ringpattern"); await clickMm(page, 70, 40); await fill("n", "6"); await shot("21-kreismuster"); await ok();
-    const s = (await shapes(page)).filter((q) => q.diameter === 8); return [s.length === 6 && s.every((q) => near(Math.hypot(q.center.x - 70, q.center.y - 40), 28)), s.length];
-  });
-  await step("Ein Schritt rückgängig nimmt das ganze Muster zurück", async () => { await page.keyboard.press("Control+z"); return (await shapes(page)).length === 3; });
-  await step("Welle: Passfedernut und Einstich mit Vorschau", async () => {
-    await page.evaluate(() => window.__app.editor.commit("t", (q) => { q.part = "shaft"; q.shapes = []; q.shaft = { segments: [{ id: "s1", diameter: 30, length: 40, status: "confirmed" }, { id: "s2", diameter: 40, length: 80, status: "confirmed" }, { id: "s3", diameter: 30, length: 50, status: "confirmed" }], bore: null }; }));
-    await page.waitForTimeout(300); await page.evaluate(() => document.getElementById("btn-fit")?.click());
-    await page.click("#btn-keyway"); await page.selectOption("#tp-seg", "s2"); for (const [k, v] of [["from", "15"], ["length", "50"], ["width", "12"], ["depth", "5"]]) await fill(k, v);
-    await shot("22-passfedernut"); await ok();
-    await page.click("#btn-ringgroove"); await page.selectOption("#tp-seg", "s3"); for (const [k, v] of [["from", "40"], ["width", "1,6"], ["diameter", "28,6"]]) await fill(k, v);
-    await shot("23-einstich"); await ok();
-    const s = (await project(page)).shaft; return [s.keyways?.length === 1 && s.grooves?.length === 1 && (await page.locator("[data-cut]").count()) === 2, s.keyways];
-  });
-  await step("Zu tiefe Nut wird abgelehnt", async () => { await page.click('[data-cut^="kw-"]'); await fill("width", "60"); await ok(); const t = await page.textContent("#tp-err"); await page.click("#tp-cancel"); return [t.length > 5 && (await project(page)).shaft.keyways[0].width === 12, t]; });
-  r.check("PC: keine Fehler in der Konsole", errors.length === 0, errors.slice(0, 3).join(" | "));
-  await page.close();
+// ---------- 2. Drehkörper ausschneiden (Rille) ----------
+if (part(2)) {
+await setModel(solid([circle(0, 0, 80)], "50"));
+await page.click("[data-add3d=revolve]"); await page.waitForTimeout(200);
+await shot("drehkoerper-fenster-leer");
+await draw("#w3-bw-new-profile", "my");
+await page.click("#w3-sk-rect"); await drag([70, 20], [90, 30]);
+await shot("drehkoerper-profil-zeichnen");
+await done();
+await page.selectOption("#w3-bw-axis", "left"); await page.fill("#w3-bw-off", "30"); await page.click("#w3-bw-use-cut");
+await trial();
+R.check("Drehkörper: Vorschau mit Volumen-Änderung", /−/.test(await stateText()), await stateText());
+await shot("drehkoerper-rille-vorschau");
+await create();
+L = await last();
+R.check("Rille rundum: Volumen exakt", close(L.volume, PI * 40 ** 2 * 50 - PI * (40 ** 2 - 30 ** 2) * 10, 1) && L.status.every((s) => s.ok), `${L.volume}`);
+R.check("Skizze ist jetzt Vorlage im Baum", (await page.locator(".w3-node.is-template").count()) === 1);
+await shot("drehkoerper-fertig");
 }
-/* ---------- Handy ---------- */
-{
-  const { page, errors } = await openApp(browser, devices["Pixel 7"]);
-  page.setDefaultTimeout(6000);
-  // Bilder: Hinweisbild mitten in der Bewegung, ohne kurze Meldungen
-  const shot = async (n) => { if (!SHOTS) return; await page.evaluate(() => { document.querySelectorAll("#cmdhelp-2d svg").forEach((s) => s.setCurrentTime(4.6)); document.querySelectorAll("#toast").forEach((t) => (t.style.display = "none")); }); await page.screenshot({ path: `${SHOTS}/${n}.png` }); };
-  const tap = async (x, y) => { const s = await screenOf(page, x, y); await page.touchscreen.tap(s.x, s.y); await page.waitForTimeout(80); };
-  const run = async (name, f) => { try { const [good, d] = [].concat(await f()); r.check(`Handy: ${name}`, good, d === undefined ? "" : JSON.stringify(d)); } catch (e) { r.check(`Handy: ${name}`, false, e.message.split("\n")[0]); await page.screenshot({ path: `/tmp/failm-${name.replace(/\W+/g, "_")}.png` }); } };
-  const tool = (t) => page.evaluate((t) => window.__app.setTool(t), t);
-  await setup(page, [rect("o", 0, 0, 140, 80), hole("m", 70, 40, 20), hole("h", 98, 40, 8)]); await view(page, 70, 40, 170);
-  await run("neue Befehle stehen im Dock", async () => { await page.evaluate(() => document.getElementById("tab-modify").click()); await page.waitForTimeout(400); await shot("30-handy-dock"); const b = page.locator('.rb[data-tool="trim"]'); await b.scrollIntoViewIfNeeded(); const q = await b.boundingBox(); return [q && q.height >= 44 && q.width >= 44, q]; });
-  await run("Kreismuster per Finger", async () => {
-    await tool("ringpattern"); await tap(102, 40); await page.tap("#tp-next"); await tap(70, 40); await page.evaluate(() => { const e = document.getElementById("tp-n"); e.value = "6"; e.dispatchEvent(new Event("input", { bubbles: true })); });
-    await shot("31-handy-kreismuster"); const box = await page.locator("#toolpop").boundingBox(); await page.tap("#tp-ok"); return [(await shapes(page)).length === 8 && box.x >= 0 && box.x + box.width <= 412, box];
-  });
-  await run("Kreis und Maße", async () => { await setup(page, [rect("o", 0, 0, 140, 80)]); await tool("circle"); await tap(60, 40); await tap(80, 40); await page.waitForSelector('[data-pop="dims"]'); await shot("32-handy-masse"); await page.tap("#tp-accept"); return (await shapes(page)).length === 2; });
-  await run("Drehrad im Eingabefenster", async () => { await page.evaluate(() => window.__app.editor.select(window.__app.editor.project.shapes[1].id)); await page.tap("#h2d-chip-dims"); await page.tap("#tp-d"); await page.waitForTimeout(400); await shot("33-handy-drehrad"); const n = await page.locator(".m-picker").count(); await page.keyboard.press("Escape"); return n > 0; });
-  await run("Hinweisbild unter „?“", async () => { await tool("mirror"); await page.evaluate(() => window.__app.ctx.pop.cancel()); await page.locator(".m-top button").last().tap(); await page.waitForTimeout(500); await page.evaluate(() => document.querySelectorAll("#cmdhelp-2d svg").forEach((s) => s.setCurrentTime(3.6))); await shot("34-handy-hinweisbild"); return page.isVisible("#cmdhelp-2d svg"); });
-  r.check("Handy: keine Fehler in der Konsole", errors.length === 0, errors.slice(0, 3).join(" | "));
+
+// ---------- 3. Bahnkörper: Griff (Rundstab) und Rohr ----------
+if (part(3)) {
+await setModel(solid([rect(60, 40, 120, 80, "8")], "15"));
+await page.click("[data-add3d=sweep]"); await draw("#w3-bw-new-path", "my");
+await page.click("#w3-sk-curve");
+for (const p of [[20, 14], [28, 48], [60, 60], [92, 48], [100, 14]]) await tap(...p);
+await shot("bahnkoerper-kurve-zeichnen");
+await tap(100, 14); await idle(); await done();
+await page.fill("#w3-bw-d", "12"); await trial();
+await shot("bahnkoerper-griff-vorschau");
+await create();
+L = await last();
+R.check("Bahnkörper (Griff) aufgesetzt, gültig", L.valid && L.volume > 143000 + 1000 && L.status.every((s) => s.ok), String(L.volume));
+await page.dblclick(".w3-node >> nth=2"); await page.waitForSelector("#w3-bodywin:not([hidden])");
+R.check("Doppelklick im Baum öffnet das Fenster wieder", (await page.inputValue("#w3-bw-d")) === "12");
+await page.click("#w3-bw-shape-tube"); await page.fill("#w3-bw-wall", "2"); await trial();
+await page.click("#w3-bw-use-body"); await create();
+L = await last();
+R.check("Rohr als eigener Körper: 2 Körper", L.bodies.length === 2, JSON.stringify(L.bodies.map((b) => Math.round(b.volume))));
+await shot("rohr-als-eigener-koerper");
 }
+
+// ---------- 4. Übergang eckig auf rund ----------
+if (part(4)) {
+await setModel(solid([rect(50, 50, 100, 100)], "10"));
+await page.click("[data-add3d=loft]");
+await draw("#w3-bw-new-profiles", "top", "0"); await page.click("#w3-sk-rect"); await drag([10, 10], [90, 90]); await done();
+await page.click("#w3-bw-new-profiles"); await page.selectOption("#w3-bw-where", "top"); await page.fill("#w3-bw-dist", "70");
+await shot("uebergang-ebene-waehlen");
+await page.click("#w3-bw-draw"); await idle(); await page.waitForTimeout(150);
+await page.click("#w3-sk-circle"); await drag([50, 50], [70, 50]); await done(); await trial();
+await shot("uebergang-vorschau");
+await create();
+L = await last();
+R.check("Übergang Rechteck 80 × 80 auf Kreis Ø40 über 70 mm", L.valid && L.volume > 100000 + 70 * 1257 && L.volume < 100000 + 70 * 6400 && close(L.bbox[1][2], 80, 0.01), String(L.volume));
+await shot("uebergang-fertig");
+}
+
+// ---------- 5. Rippe und Steg ----------
+if (part(5)) {
+await setModel(solid([rect(60, 30, 120, 60)], "10", [{ id: "w", type: "sketch", name: "Wand", face: "top", level: "0", shapes: [rect(5, 30, 10, 60)], operation: "add", height: "60", through: false }]));
+await page.click("[data-add3d=rib]"); await draw("#w3-bw-new-line", "my");
+await page.click("#w3-sk-line"); await tap(10, 60); await tap(80, 10); await shot("rippe-linie-zeichnen"); await tap(80, 10); await idle(); await done();
+await page.fill("#w3-bw-t", "8"); await trial(); await shot("rippe-vorschau"); await create();
+L = await last();
+R.check("Rippe 70 × 50 / 2 × 8: Volumen exakt", close(L.volume, 72000 + 36000 + 14000, 1), String(L.volume));
+await shot("rippe-fertig");
+await setModel(solid([rect(60, 40, 120, 80, "10")], "40", [{ id: "sh", type: "shell", name: "Gehäuse", thickness: "4" }]));
+await page.click("[data-add3d=rib]"); await page.click("#w3-bw-kind-web"); await draw("#w3-bw-new-line", "top", "-10");
+await page.click("#w3-sk-line"); await tap(30, 40); await tap(90, 40); await tap(90, 40); await idle(); await done();
+await page.fill("#w3-bw-t", "4"); await page.check("#w3-bw-extend"); await trial(); await shot("steg-im-gehaeuse-vorschau"); await create();
+L = await last();
+R.check("Steg im Gehäuse bis an die Wände", L.status.every((s) => s.ok), JSON.stringify(L.status.at(-1)));
+await shot("steg-im-gehaeuse");
+}
+
+// ---------- 6. Formschräge ----------
+if (part(6)) {
+await setModel(solid([rect(50, 30, 100, 60)], "40"));
+await page.click("[data-add3d=draft]"); await page.fill("#w3-bw-angle", "5"); await trial(); await shot("formschraege-vorschau");
+await page.click("#w3-bw-faces-picked"); await tap3([50, 0, 20]); await tap3([100, 30, 20]);
+R.check("Formschräge: zwei Flächen angetippt", (await page.textContent("#w3-bw-count")).startsWith("2 Flächen"), await page.textContent("#w3-bw-count"));
+await shot("formschraege-flaechen-antippen");
+await page.click("#w3-bw-pick"); await create();
+L = await last();
+R.check("Formschräge an 2 Flächen angelegt, Unterseite maßhaltig", L.status.every((s) => s.ok) && L.volume < 240000 && close(L.bbox[1][0], 100, 1e-3), JSON.stringify(L.status.at(-1)));
+}
+
+// ---------- 7. Spiegeln ----------
+if (part(7)) {
+await setModel(solid([rect(80, 40, 160, 80, "6")], "12", [hole("h1", "Bohrung 1", 20, 20, 12), { id: "z", type: "sketch", name: "Zapfen", face: "top", level: "0", shapes: [circle(45, 50, 24)], operation: "add", height: "18", through: false }]));
+await page.click("[data-add3d=mirror]"); await page.check("#w3-bw-src-h1"); await page.check("#w3-bw-src-z"); await trial(); await shot("spiegeln-vorschau"); await create();
+L = await last();
+const vm = (160 * 80 - (4 - PI) * 36) * 12;
+R.check("Bohrung und Zapfen gespiegelt: Volumen exakt", close(L.volume, vm - 2 * PI * 36 * 12 + 2 * PI * 144 * 18, 1), String(L.volume));
+await shot("spiegeln-fertig");
+}
+
+// ---------- 8. Pfadmuster ----------
+if (part(8)) {
+await setModel(solid([rect(100, 60, 200, 120)], "10", [hole("h1", "Bohrung 1", 20, 20, 8), { id: "p", type: "sketch", name: "Bogen", face: "top", level: "0", profileOnly: true, operation: "add", height: "", through: false, shapes: [{ id: "bg", kind: "poly", x: "", y: "", w: "", h: "", r: "0", d: "", closed: false, curve: true, pts: [["20", "20"], ["60", "80"], ["120", "90"], ["180", "30"]].map(([x, y]) => ({ x, y })) }] }]));
+await page.click("[data-add3d=pattern]"); await page.click("#w3-pw-src-h1"); await page.click("#w3-pw-path");
+await page.selectOption("#w3-bw-path", "p"); await page.fill("#w3-bw-count", "9"); await trial(); await shot("pfadmuster-vorschau"); await create();
+L = await last();
+R.check("Pfadmuster: 9 Bohrungen auf dem Bogen", close(L.volume, 240000 - 9 * PI * 16 * 10, 1), String(L.volume));
+await shot("pfadmuster-fertig");
+}
+
+// ---------- 9. Körper verrechnen ----------
+if (part(9)) {
+await setModel(two());
+R.check("Körperliste im Baum mit 2 Körpern", (await page.locator("[data-body]").count()) === 2);
+await page.click("[data-body=k2]"); await page.fill("#w3-rename", "Zylinder"); await page.press("#w3-rename", "Enter"); await idle();
+R.check("Körper umbenannt", (await model()).bodies?.k2?.name === "Zylinder");
+await page.click("[data-add3d=combine]"); await trial(); await shot("verrechnen-vereinigen");
+const half = PI * 400 / 2;
+await page.click("#w3-bw-op-subtract"); await trial(); await shot("verrechnen-abziehen"); await create();
+L = await last();
+R.check("Abziehen: Volumen exakt, 1 Körper übrig", L.bodies.length === 1 && close(L.volume, 144000 - half * 15, 1), String(L.volume));
+await page.dblclick(".w3-node >> nth=2"); await page.waitForSelector("#w3-bodywin:not([hidden])"); await page.click("#w3-bw-op-intersect"); await trial(); await shot("verrechnen-schnittmenge"); await create();
+L = await last();
+R.check("Schnittmenge: Volumen exakt", close(L.volume, half * 15, 1), String(L.volume));
+}
+
+// ---------- 10. Bedingungen ----------
+if (part(10)) {
+await setModel(solid([rect(60, 40, 120, 80)], "10"));
+await tap3([60, 40, 10]); await page.click("#w3-fp-sketch"); await idle(); await page.waitForTimeout(200);
+await page.click("#w3-sk-poly"); for (const p of [[20, 20], [82, 24], [78, 58], [24, 62]]) await tap(...p); await tap(20, 20); await idle();
+await page.click("#w3-sk-circle"); await drag([50, 40], [58, 40]);
+await page.click("#w3-sk-cons");
+const con = async (pts, type, val) => { for (const p of pts) await tap(...p); await page.click(`#w3-con-${type}`); if (val) { await page.fill("#w3-con-val", val); if (type === "length" && val === "60") await shot("bedingungen-laenge-eintippen"); await page.press("#w3-con-val", "Enter"); } await idle(); };
+const mid = async (i) => { const p = (await model()).features.at(-1).shapes[0].pts.map((q) => [Number(q.x.replace(",", ".")), Number(q.y.replace(",", "."))]); const a = p[i], b = p[(i + 1) % 4]; return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; };
+await shot("bedingungen-vorher-schief");
+await con([await mid(0)], "horizontal");
+await con([await mid(0), await mid(1)], "perpendicular");
+await con([await mid(0), await mid(2)], "parallel");
+await con([await mid(1), await mid(3)], "parallel");
+await con([await mid(0)], "length", "60");
+await con([await mid(1)], "length", "30");
+let sk = (await model()).features.at(-1);
+let P = sk.shapes[0].pts.map((q) => [Number(q.x.replace(",", ".")), Number(q.y.replace(",", "."))]);
+R.check("Schiefes Viereck wird mit Bedingungen zum Rechteck 60 × 30", sk.constraints.length === 6 && close(P[1][0] - P[0][0], 60, 1e-3) && close(P[0][1], P[1][1], 1e-3) && close(P[2][1] - P[1][1], 30, 1e-3) && close(P[2][0], P[1][0], 1e-3), JSON.stringify(P));
+await shot("bedingungen-rechteck");
+await tap(...await mid(0)); await tap(...await mid(1)); await page.click("#w3-con-equal"); await page.waitForTimeout(100);
+R.check("Widerspruch wird erklärt, nichts geändert", (await page.textContent("#w3-con-msg")).includes("passt nicht") && (await model()).features.at(-1).constraints.length === 6, await page.textContent("#w3-con-msg"));
+await shot("bedingungen-widerspruch");
+await page.click("#w3-con-clear");
+await page.click('.w3-con-name:has-text("60")');
+await page.fill("#w3-con-edit", "80"); await page.press("#w3-con-edit", "Enter"); await idle();
+P = (await model()).features.at(-1).shapes[0].pts.map((q) => [Number(q.x.replace(",", ".")), Number(q.y.replace(",", "."))]);
+R.check("Maß 60 → 80 geändert, Form bleibt rechtwinklig", close(P[1][0] - P[0][0], 80, 1e-3) && close(P[2][0], P[1][0], 1e-3), JSON.stringify(P));
+await done(); await page.keyboard.press("Escape");
+}
+
+// ---------- 11. Baum: umbenennen, unterdrücken, Abhängigkeiten ----------
+if (part(11)) {
+await setModel(solid([rect(80, 40, 160, 80)], "12", [hole("h1", "Bohrung 1", 20, 20, 12), { id: "m", type: "mirror", name: "Spiegeln 1", scope: "features", sources: ["h1"], plane: "x" }, { id: "pt", type: "pattern", name: "Muster 1", source: "h1", kind: "rect", countX: "1", countY: "2", dx: "", dy: "40", count: "", cx: "", cy: "", angle: "360" }]));
+await page.click("[data-more=h1]"); await shot("baum-menue");
+await page.click("#w3-tm-rename"); await page.fill("#w3-rename", "Schraubenloch"); await page.press("#w3-rename", "Enter"); await idle();
+R.check("Umbenennen im Baum", (await model()).features[1].name === "Schraubenloch");
+await page.click("[data-more=h1]"); await page.click("#w3-tm-suppress");
+R.check("Rückfrage nennt die 2 betroffenen späteren Schritte", (await page.locator("#w3-affected-list li").allTextContents()).join() === "Spiegeln 1,Muster 1");
+await shot("baum-rueckfrage-abhaengige");
+await page.click("#w3-affected-only"); await idle();
+R.check("Nur diesen unterdrückt: spätere Schritte rot mit Ursache", (await page.locator("[data-cause=h1]").count()) === 2);
+await shot("baum-fehler-mit-ursache");
+await page.click("[data-more=h1]"); await page.click("#w3-tm-suppress"); await idle();
+L = await last();
+R.check("Wieder aktiviert: alles wieder in Ordnung", L.status.every((s) => s.ok) && close(L.volume, 160 * 80 * 12 - 3 * PI * 36 * 12, 1), String(L.volume));
+await page.click("[data-more=h1]"); await page.click("#w3-tm-suppress"); await page.click("#w3-affected-all"); await idle();
+R.check("Alle 3 unterdrückt", (await page.locator(".w3-node.is-off").count()) === 3);
+await page.click("[data-more=m]"); await page.click("#w3-tm-suppress"); await idle();
+R.check("Aktivieren nimmt die Grundlage mit", !(await model()).features[1].suppressed && !(await model()).features[2].suppressed);
+await page.click("[data-more=h1]"); await page.click("#w3-tm-delete"); await page.click("#w3-affected-all"); await idle();
+R.check("Löschen mit Abhängigen; Rückgängig holt alles zurück", (await model()).features.length === 1);
+await page.evaluate(() => window.__app.editor.undo()); await idle();
+R.check("Rückgängig", (await model()).features.length === 4);
+}
+
+// ---------- 12. Eigenschaften und STEP mit Körpernamen ----------
+if (part(12)) {
+await setModel({ ...two(), bodies: { k2: { name: "Zylinder Süd" } } });
+await page.click("#btn-3d-body");
+R.check("Ohne Werkstoff keine Masse", await page.isVisible("#w3-mass-missing"));
+await page.selectOption("#w3-material", { label: "Edelstahl 1.4301 (7,9 g/cm³)" }); await idle();
+R.check("Richtwert der Dichte: Masse als geschätzt gekennzeichnet", (await page.locator("#w3-body .w3-src.is-est").count()) === 2 && (await page.locator("#w3-body .w3-src.is-calc").count()) === 4);
+await page.click("#w3-cmdhelp-close").catch(() => {});
+await page.evaluate(() => document.querySelector("#w3-body").scrollIntoView()); await shot("eigenschaften-geschaetzt");
+await page.fill("#w3-density", "7,93"); await page.press("#w3-density", "Enter"); await page.click("#w3-body"); await idle();
+R.check("Eigene Dichte: eingegeben, Masse berechnet", (await page.locator("#w3-body .w3-src.is-est").count()) === 0 && (await page.locator("#w3-body .w3-src.is-user").count()) === 2);
+R.check("Tabelle je Körper", (await page.locator("#w3-bodytable tr").count()) === 3);
+await page.evaluate(() => document.querySelector("#w3-body").scrollIntoView()); await shot("eigenschaften-je-koerper");
+const step = await page.evaluate(async () => (await window.__app.ws3d.exportSTEP()));
+R.check("STEP: 2 Körper mit Namen, wieder eingelesen gültig", step.text.includes("Zylinder Sued") && step.check.valid && step.check.volumeDiff < 1e-6, JSON.stringify(step.check));
+await page.click("[data-eye=k2]"); await idle();
+const vis = await last();
+R.check("Körper ausgeblendet: Volumen des Teils bleibt", vis.bodies.length === 2 && await page.isVisible(".w3-bodyrow.is-hidden"));
+await shot("koerper-ausgeblendet");
+}
+
+// ---------- 13. STEP und STL unterscheiden ----------
+if (part(13)) {
+await setModel(two());
+const step = await page.evaluate(async () => (await window.__app.ws3d.exportSTEP()));
+await page.setInputFiles("#w3-file-open", { name: "halter.step", mimeType: "application/step", buffer: Buffer.from(step.text) }); await page.waitForTimeout(500); await idle();
+await page.click(".w3-node >> nth=0");
+R.check("STEP = Volumenmodell", (await page.textContent("#w3-import-kind")).includes("Volumenmodell"));
+await page.evaluate(() => document.querySelector("#w3-import-kind").scrollIntoView()); await shot("step-volumenmodell");
+const stl = await page.evaluate(async () => { const r = await window.__app.ws3d.exportSTL({ tolerance: 0.1, angular: 0.4, binary: false, scale: 1 }); return typeof r.data === "string" ? r.data : new TextDecoder().decode(r.data); });
+await page.setInputFiles("#w3-file-open", { name: "halter.stl", mimeType: "model/stl", buffer: Buffer.from(stl) }); await page.waitForTimeout(500); await idle();
+await page.click(".w3-node >> nth=0");
+R.check("STL = Netzmodell mit klaren Grenzen", (await page.textContent("#w3-import-kind")).includes("Netzmodell") && (await page.textContent("#w3-meshnote")).includes("Geht nicht"));
+await page.evaluate(() => document.querySelector("#w3-import-kind").scrollIntoView()); await shot("stl-netzmodell");
+await page.click("#btn-3d-body");
+R.check("Werte aus dem Netz sind als geschätzt gekennzeichnet", (await page.locator("#w3-body .w3-src.is-est").count()) >= 3);
+
+R.check("Hinweisbild zu jedem neuen Knopf", await page.evaluate(async () => { const out = []; for (const b of document.querySelectorAll('[aria-label="Körper aus Skizzen"] [data-add3d]')) { window.__app.ws3d.showCommandHelp(b.dataset.add3d); const c = document.querySelector("#w3-cmdhelp"); out.push(c?.dataset.cmd === b.dataset.add3d && !!c.querySelector("svg animate, svg animateTransform")); } return out.length === 7 && out.every(Boolean); }));
+R.check("Menüband passt bei 1440 px in eine Zeile", await page.evaluate(() => { const b = document.querySelector(".bkb-bar"); return b.scrollWidth <= b.clientWidth + 1; }));
+}
+
+R.check("Keine Fehler in der Konsole", errors.length === 0, errors.slice(0, 3).join(" | "));
 await browser.close();
-process.exit(r.finish());
+process.exit(R.finish());

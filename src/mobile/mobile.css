@@ -294,6 +294,27 @@ html.m body.m-ui .m-sheet.rp-panel { padding-top: 0 !important; }
 html.m body.m-ui .bkb-bar .w3-disp-ctl button.rb { width: auto !important; height: auto !important; min-width: 60px !important; min-height: 58px !important; padding: 4px 6px !important; gap: 4px !important; }
 html.m body.m-ui .cad-mousehint { white-space: normal; flex-wrap: wrap; justify-content: center; }
 
+/* 3D: Finger-Ziele in Baum, Menü, Fenstern und Bedingungen */
+html.m body.m-ui .w3-treerow button.w3-more { width: 48px; min-height: 44px; font-size: 1.1rem; }
+html.m body.m-ui .w3-treemenu button, html.m body.m-ui .w3-bodyrow button.w3-eye, html.m body.m-ui .w3-bodyrow button.w3-bodyname { min-height: 44px; }
+html.m body.m-ui .w3-cause { min-height: 40px; }
+html.m body.m-ui .w3-bodyrow .w3-eye { width: 48px; text-align: center; font-size: 1.1rem; }
+html.m body.m-ui .w3-bodywin button, html.m body.m-ui .w3-bodywin select, html.m body.m-ui .w3-bodywin input:not([type=checkbox]), html.m body.m-ui .w3-hpop button { min-height: 44px; font-size: 0.86rem; }
+html.m body.m-ui .w3-bodywin .w3-bw-mini { width: 44px; height: 44px; }
+html.m body.m-ui .w3-bodywin .w3-pw-x { width: 44px; height: 44px; min-height: 44px; }
+html.m body.m-ui .w3-bw-check { min-height: 44px; }
+html.m body.m-ui .w3-bw-check input { width: 22px; height: 22px; }
+html.m body.m-ui .w3-con-chip button, html.m body.m-ui .w3-rename { min-height: 44px; }
+html.m body.m-ui .w3-con-chip .w3-x { min-width: 40px; }
+html.m body.m-ui .w3-skbar .w3-conbar button { min-height: 44px; }
+@media (max-width: 759px) {
+  html.m body.m-ui .w3-skrow { display: flex; flex: 1 1 100%; min-width: 0; gap: 4px; overflow-x: auto; position: relative; scrollbar-width: none; overscroll-behavior-x: contain; }
+  html.m body.m-ui .w3-skrow::-webkit-scrollbar { display: none; }
+  html.m body.m-ui .w3-skrow button { flex: 0 0 auto; min-height: 44px; }
+  html.m body.m-ui .w3-skbar { max-height: 45%; overflow-y: auto; }
+  html.m body.m-ui .w3-bodywin:not([hidden]) { max-height: min(46dvh, calc(100dvh - var(--m-top-h) - var(--m-dock-h) - 24px - var(--m-kb))) !important; }
+}
+
 /* App-Seiten: nichts scrollt außer den Inhalten selbst */
 html.m.m-app, html.m.m-app body { height: 100%; overflow: hidden; }
 .m-picker-wrap:not(.is-select) .m-wheel { max-width: 130px; }
