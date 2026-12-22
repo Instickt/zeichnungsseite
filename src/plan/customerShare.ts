@@ -7,6 +7,7 @@ import { loadBrand, prepareLogo, saveBrand } from "../branding";
 import { MAX_LINK, encodeShare, sendMiniFile } from "../share";
 import { STORE, shortLinksOn, storeShort } from "../shortLink";
 import { compactPlan } from "./compactPlan";
+import type { Overview } from "./customerPage";
 import type { PlanEditor } from "./editor";
 import type { PlanPage, PlanProject } from "./model";
 import { serializePlan } from "./storage";
@@ -21,6 +22,10 @@ export interface ViewPayload {
   contact: string;
   /** data:-URL (PNG/JPEG) oder leer */
   logo: string;
+  /** Kundenübersicht: Stand der Arbeiten und offene Punkte. Ohne = nur die 3D-Ansicht */
+  overview?: Overview;
+  /** Zeitpunkt, von dem der Stand ist (ISO), nur mit Übersicht */
+  made?: string;
 }
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] => {
@@ -30,24 +35,28 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string,
   return e;
 };
 
-/** Blatt für Kunden: ohne Notizen, Hinweise und Messlinien; Grundriss-Bilder nur auf Wunsch. */
-export function customerPlan(project: PlanProject, page: PlanPage, assets: Record<string, string>, withBg: boolean, name: string): string {
-  const pg: PlanPage = JSON.parse(JSON.stringify(page));
-  pg.elements = pg.elements.filter((e) => e.type !== "note" && e.type !== "measure");
-  for (const e of pg.elements) if ("note" in e && typeof (e as { note?: unknown }).note === "string") (e as { note: string }).note = "";
+/** Blätter für Kunden: ohne Notizen, Hinweise und Messlinien; Grundriss-Bilder nur auf Wunsch. */
+export function customerPlan(project: PlanProject, page: PlanPage | PlanPage[], assets: Record<string, string>, withBg: boolean, name: string): string {
+  const pages: PlanPage[] = JSON.parse(JSON.stringify([page].flat()));
   const used = new Set<string>();
-  if (withBg) {
+  for (const pg of pages) {
+    pg.elements = pg.elements.filter((e) => e.type !== "note" && e.type !== "measure");
+    for (const e of pg.elements) if ("note" in e && typeof (e as { note?: unknown }).note === "string") (e as { note: string }).note = "";
+    // Betriebssache: Schall beim Nachbarn und die Rohdaten der Kamera
+    for (const e of pg.elements) if (e.type === "device") delete e.sound;
+    delete pg.survey;
+    if (!withBg) continue;
     if (pg.background) used.add(pg.background.assetId);
     for (const l of pg.levels ?? []) if (l.background) used.add(l.background.assetId);
   }
-  const pr: PlanProject = { ...JSON.parse(JSON.stringify(project)), pages: [pg], activePageId: pg.id, revisions: [] };
+  const pr: PlanProject = { ...JSON.parse(JSON.stringify(project)), pages, activePageId: pages[0].id, revisions: [] };
   pr.meta = { ...pr.meta, name, author: "", note: "" };
   for (const k of Object.keys(pr) as (keyof PlanProject)[]) if (!["format", "version", "meta", "unit", "pages", "activePageId", "revisions"].includes(k as string)) delete (pr as unknown as Record<string, unknown>)[k];
   return serializePlan({ project: pr, assets: Object.fromEntries(Object.entries(assets).filter(([k]) => used.has(k))) });
 }
 
 /** Logo für den Link klein rechnen (max. 160 px breit, WebP wenn möglich). */
-async function smallLogo(dataUrl: string): Promise<string> {
+export async function smallLogo(dataUrl: string): Promise<string> {
   if (!dataUrl) return "";
   const img = new Image();
   await new Promise<void>((res, rej) => { img.onload = () => res(); img.onerror = () => rej(new Error("Logo")); img.src = dataUrl; });

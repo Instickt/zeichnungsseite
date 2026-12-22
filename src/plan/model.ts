@@ -11,6 +11,7 @@
 import type { Point } from "../viewport";
 import type { Survey } from "../aufmass/survey";
 import type { KlimaProtocol } from "../klima/protocol";
+import type { CustomerPage } from "./customerPage";
 import type { HeatPlan } from "../heizung/calc";
 
 export const PLAN_FORMAT = "zeichnungsseite-planung";
@@ -447,6 +448,8 @@ export interface PlanProject {
   assembly: Assembly;
   /** Montage- und Inbetriebnahmeprotokolle Klima (freiwillig) */
   protocols?: KlimaProtocol[];
+  /** Kundenübersicht: offene Punkte, Auswahl und Link (freiwillig) */
+  customer?: CustomerPage;
   /** Bereich Heizung: Haus, Räume und Auslegung (freiwillig) */
   heating?: HeatPlan;
 }

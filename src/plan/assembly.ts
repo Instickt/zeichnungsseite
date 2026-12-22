@@ -51,7 +51,7 @@ export const fmtDate = (iso: string) => {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
   return m ? `${m[3]}.${m[2]}.${m[1]}` : "";
 };
-export function period(s: AssemblyStep): string {
+export function period(s: Pick<AssemblyStep, "start" | "end">): string {
   if (!s.start && !s.end) return "offen";
   if (s.start && (!s.end || s.end === s.start)) return fmtDate(s.start);
   return `${fmtDate(s.start) || "offen"} – ${fmtDate(s.end) || "offen"}`;

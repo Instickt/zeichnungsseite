@@ -13,8 +13,8 @@ import { buildPlanScene } from "./scene3d";
 
 export interface Render3dResult { url: string; width: number; height: number }
 
-export async function renderLevels3d(page: PlanPage, assets: Record<string, string>, width = 2400, height = 1500): Promise<Render3dResult> {
-  const S = await buildPlanScene(page, assets, { forExport: true });
+export async function renderLevels3d(page: PlanPage, assets: Record<string, string>, width = 2400, height = 1500, labels = true): Promise<Render3dResult> {
+  const S = await buildPlanScene(page, assets, { forExport: true, levelPlanes: labels });
   const { scene, box, levels } = S;
   const planRect = S.planRect;
   const pw = planRect.maxX - planRect.minX, ph = planRect.maxY - planRect.minY;
@@ -55,7 +55,7 @@ export async function renderLevels3d(page: PlanPage, assets: Record<string, stri
   ctx.drawImage(canvas, 0, 0);
   ctx.font = `600 ${Math.round(height / 42)}px Helvetica, Arial, sans-serif`;
   ctx.textBaseline = "middle";
-  for (const l of levels) {
+  for (const l of labels ? levels : []) {
     const p = new THREE.Vector3(planRect.minX, planRect.minY, l.height * zScale).project(cam);
     const sx = (p.x + 1) / 2 * width, sy = (1 - p.y) / 2 * height;
     const text = `${l.name} (${formatHeight(l.height)})`;

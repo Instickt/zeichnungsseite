@@ -15,6 +15,9 @@
  *   Betreiber (nur mit gültigem Betreiber-Code): GET /op/rooms?t= · GET /op/bans?t= → { bans: [{ room, who, by, name, role, at }] }
  *   POST /op/unban { t, room, who } · POST /op/close { t, room, by? } → Raum ohne Beitritt beenden
  *   POST /code/<new|poll|answer|stop|ask|get> → Raum-Code (6 Ziffern): vermittelt nur, siehe class Registry → codes()
+ *   Kundenseite (ein fester Link, dessen Inhalt der Betrieb erneuern kann; verschlüsselt, der Schlüssel steht nur im Link):
+ *   POST /v { secret (SHA-256), page } → { id, at } · GET /v/<id>?at=<Stand> → { at, page } oder { at, same }
+ *   POST /v/<id> { secret (Klartext), page } → { at } · POST /v/<id>/off { secret } → abgeschaltet (danach 410)
  *   POST /r/<id>/admin?t=<Besitzer> → { action: "rules" | "close" } ohne den Raum zu betreten
  */
 
@@ -567,6 +570,30 @@ async function opRooms(env) {
   }));
 }
 
+const PAGE_KEEP_MS = 365 * 24 * 3600 * 1000;   // Kundenseite: ein Jahr nach der letzten Aktualisierung gelöscht
+/** Eine Kundenseite. Gespeichert: Prüfsumme des Betriebs-Codes und der verschlüsselte Inhalt, sonst nichts. */
+export class CustomerPage {
+  constructor(ctx) { this.ctx = ctx; }
+  async fetch(request) {
+    const url = new URL(request.url), st = this.ctx.storage, at = Date.now();
+    const cur = await st.get("page");
+    const save = async (secret, page) => { await st.put("page", { secret, at, page: { iv: page.iv, ct: page.ct, ...(page.z === 1 ? { z: 1 } : {}) } }); await st.setAlarm(at + PAGE_KEEP_MS); return json({ at }, 200, {}); };
+    if (url.pathname === "/new") {
+      if (cur) return json({ error: "gibt es schon" }, 409, {});
+      const d = await request.json();
+      return save(d.secret, d.page);
+    }
+    if (!cur) return json({ error: "gone" }, (await st.get("off")) ? 410 : 404, {});
+    if (request.method === "GET") return json(url.searchParams.get("at") === String(cur.at) ? { at: cur.at, same: true } : { at: cur.at, page: cur.page }, 200, {});
+    const d = await request.json();
+    if (typeof d.secret !== "string" || await sha256(d.secret) !== cur.secret) return json({ error: "darf nicht" }, 403, {});
+    if (url.pathname === "/off") { await st.deleteAlarm(); await st.deleteAll(); await st.put("off", at); await st.setAlarm(at + KEEP_MS); return json({ ok: true }, 200, {}); }
+    return encOk(d.page) ? save(cur.secret, d.page) : json({ error: "Format" }, 400, {});
+  }
+  /** abgelaufen (oder der Merker „abgeschaltet“ nach 30 Tagen): alles weg */
+  async alarm() { await this.ctx.storage.deleteAll(); }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -584,6 +611,22 @@ export default {
       const r = await stub.fetch("https://room/init", { method: "POST", body: JSON.stringify({ id, owner: d.owner, edit: d.edit, view: d.view, rules: d.rules, snap: d.snap, op: d.op }) });
       if (!r.ok) return json({ error: "Raum nicht angelegt" }, 500, h);
       return json({ id }, 201, h);
+    }
+    const pg = /^\/v(?:\/([A-Za-z0-9]+)(\/off)?)?$/.exec(url.pathname);
+    if (pg && (request.method === "POST" || (request.method === "GET" && pg[1] && !pg[2]))) {
+      if (!originOk(origin)) return json({ error: "Herkunft" }, 403, h);
+      if (pg[1] && !ID_RE.test(pg[1])) return json({ error: "gone" }, 404, h);
+      let body;
+      if (request.method === "POST") {
+        body = await request.text();
+        if (body.length > MAX_MSG + 2000) return json({ error: "zu gross" }, 413, h);
+        let d; try { d = JSON.parse(body); } catch { d = null; }
+        if (!d || (!pg[1] && (!HASH_RE.test(d.secret) || !encOk(d.page)))) return json({ error: "Format" }, 400, h);
+      }
+      const id = pg[1] || newId(16);
+      const r = await env.PAGES.get(env.PAGES.idFromName(id)).fetch(`https://page/${pg[1] ? (pg[2] ? "off" : "") : "new"}${url.search}`, { method: request.method, body });
+      const out = await r.json();
+      return json(pg[1] || !r.ok ? out : { id, ...out }, pg[1] || !r.ok ? r.status : 201, { ...h, "Cache-Control": "no-store" });
     }
     const cd = /^\/code\/(new|poll|answer|stop|ask|get)$/.exec(url.pathname);
     if (cd && request.method === "POST") {

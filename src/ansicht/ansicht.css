@@ -27,3 +27,32 @@ html.m .pl-3d-viewer .pl-3d-show input, html.m .pl-3d-viewer .pl-3d-levels input
 html.m .pl-3d-viewer .pl-3d-hint { left: 8px; right: 8px; max-width: none; bottom: 34px; font-size: 0.74rem; padding: 0.35rem 0.55rem; }
 html.m .ansicht-made, html.m .ansicht-legal { bottom: 6px; font-size: 0.68rem; }
 html.m .ansicht-made { left: 8px; } html.m .ansicht-legal { right: 8px; }
+
+/* Kundenübersicht: helle Seite, am PC zwei Spalten, am Handy eine */
+body.ansicht-app.ov-page { background: #eef1f4; color: #1a2027; height: auto; min-height: 100dvh; overflow: auto; display: block; }
+.ov { max-width: 1280px; margin: 0 auto; padding: 0 20px 20px; font-size: 1rem; line-height: 1.4; }
+.ov :is(h1, h2, p, ul, ol) { margin: 0; padding: 0; } .ov :is(ul, ol) { list-style: none; } .ov [hidden] { display: none !important; }
+.ov-head { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 22px 0 18px; }
+.ov-title { min-width: 0; } .ov-head h1 { font-size: 1.7rem; line-height: 1.2; color: #12181f; overflow-wrap: anywhere; } .ov-head p { color: #55606c; }
+.ov-firm { display: flex; align-items: center; gap: 14px; text-align: right; } .ov-firm strong { color: #12181f; } .ov-logo { max-height: 56px; max-width: 170px; object-fit: contain; }
+.ov-contact a { color: #0b5cad !important; font-weight: 600; text-decoration: none; white-space: nowrap; }
+.ov-main { display: grid; grid-template-columns: minmax(300px, 5fr) minmax(0, 8fr); gap: 16px; align-items: start; } .ov-main.ov-one { grid-template-columns: minmax(0, 1fr); }
+.ov-side { display: grid; gap: 16px; }
+.ov-card { background: #fff; border: 1px solid #dbe1e6; border-radius: 14px; padding: 16px 18px; min-width: 0; } .ov-card h2 { font-size: 1.12rem; color: #12181f; }
+.ov .ov-count { margin: 2px 0 10px; color: #55606c; }
+.ov-bar { height: 10px; border-radius: 5px; background: #e3e8ec; overflow: hidden; margin-bottom: 8px; } .ov-bar i { display: block; height: 100%; border-radius: 5px; background: #1c8a4e; }
+.ov-list li { display: flex; gap: 12px; padding: 9px 0; } .ov-list li + li { border-top: 1px solid #edf0f3; } .ov-list li > div { display: grid; gap: 1px; min-width: 0; overflow-wrap: anywhere; } .ov-list b { font-weight: 600; color: #1a2027; } .ov-list .done b { font-weight: 400; color: #55606c; }
+.ov-list small { font-size: 0.88rem; color: #55606c; } .ov-list em { font-style: normal; font-size: 0.86rem; font-weight: 700; color: #a34e00; } .ov-mark { flex: none; height: 24px; }
+#ov-asks { border-color: #f0b45c; background: #fffaf2; } #ov-asks:not(:has(.next)) { border-color: #dbe1e6; background: #fff; } #ov-asks .ov-list li + li { border-color: #f3e6d1; }
+.ov-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; } body.bkb .ov-tabs button { min-height: 44px; padding: 4px 16px; border-radius: 10px; border: 1px solid #c3ccd4; background: #fff; color: #1a2027; font-weight: 600; line-height: 1.15; } .ov-tabs small { display: block; font-weight: 400; font-size: 0.78rem; color: #55606c; } body.bkb .ov-tabs button[aria-pressed="true"] { background: #0b5cad; border-color: #0b5cad; color: #fff; } .ov-tabs [aria-pressed="true"] small { color: #d9e8f8; }
+body.bkb .ov-pic { position: relative; display: block; width: 100%; margin: 12px 0 0; padding: 0; border: 1px solid #dbe1e6; border-radius: 12px; background: #fff; overflow: hidden; cursor: pointer; } .ov-pic img { display: block; width: 100%; height: auto; max-height: 62vh; object-fit: contain; }
+.ov-pic span { position: absolute; right: 10px; bottom: 10px; display: flex; align-items: center; min-height: 40px; padding: 0 16px; border-radius: 10px; background: #0b5cad; color: #fff; font-weight: 600; font-size: 0.95rem; box-shadow: 0 2px 8px #0003; } body.bkb .ov-pic:is(:hover, :focus-visible) { border-color: #0b5cad; } body.bkb .ov-pic3d { min-height: 64px; }
+.ov .ov-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 10px; font-size: 0.9rem; color: #3b4550; } .ov-legend li { display: flex; align-items: center; gap: 8px; } .ov-legend i { width: 24px; height: 0; border-top: 4px solid var(--c); } .ov-legend .ov-device { width: 14px; height: 10px; border: 2px solid var(--c); border-radius: 2px; } .ov-legend .ov-duct { height: 8px; border: 1.5px solid var(--c); } .ov-legend .ov-fitting { width: 8px; height: 8px; border: 2px solid var(--c); border-radius: 50%; }
+.ov-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 18px 2px 4px; } .ov-foot :is(.ansicht-made, .ansicht-legal) { position: static; background: none; padding: 0; font-size: 0.82rem; }
+body.bkb dialog.ov-zoom { width: 100vw; height: 100dvh; max-width: none; max-height: none; padding: 0; border: 0; border-radius: 0; background: #fff; } .ov-zoom[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.ov-zoom-bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: #1f232b; } .ov-zoom-bar strong { flex: 1; min-width: 0; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } body.bkb .ov-zoom-bar button { min-width: 46px; min-height: 44px; border-radius: 10px; font-size: 1rem; }
+.ov-zoom-area { overflow: auto; display: grid; touch-action: none; cursor: grab; scrollbar-width: thin; } .ov-zoom-area img { display: block; margin: auto; max-width: none; height: auto; user-select: none; }
+@media (max-width: 900px) { .ov { padding: 0 12px 14px; } .ov-main { grid-template-columns: minmax(0, 1fr); gap: 12px; } .ov-side { gap: 12px; } .ov-head { flex-direction: column; align-items: stretch; gap: 12px; padding: 16px 2px 14px; } .ov-head h1 { font-size: 1.4rem; } .ov-firm { text-align: left; } .ov-logo { max-height: 44px; max-width: 120px; } .ov-card { padding: 14px; } .ov-contact a { display: inline-flex; align-items: center; min-height: 44px; } }
+/* 3D über der Kundenübersicht: ganzer Bildschirm, nur was hier auch etwas bewirkt */
+.ov-page .pl-3d-bar button:disabled { display: none; } html.m .ov-page dialog.pl-3d-viewer { inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; border-radius: 0; }
+html.m .ov-page .pl-3d-viewer .pl-3d-title { flex: 1 1 60% !important; order: -1; min-width: 0; } html.m .ov-page .pl-3d-viewer #pl-3d-close { order: -2; } html.m .ov-page .pl-3d-viewer .pl-3d-bar button { min-height: 44px; }

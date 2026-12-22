@@ -1,4 +1,5 @@
 /** Planungs-Editor: Projektzustand, Auswahl und Rückgängig/Wiederholen. */
+import { customerOf, emptyCustomer, type CustomerLink } from "./customerPage";
 import type { PlanElement, PlanPage, PlanProject } from "./model";
 
 interface Snapshot {
@@ -94,6 +95,16 @@ export class PlanEditor {
   private current(p: PlanProject, rev: number): PlanProject {
     return rev === this.rev || !this.rebase ? p : this.rebase(p, rev);
   }
+  /** Der Link zur Kundenseite besteht auf dem Server weiter: Rückgängig darf ihn nicht vergessen */
+  private keepLink(p: PlanProject): PlanProject {
+    const link = this.project.customer?.link ?? null;
+    return (p.customer?.link ?? null) === link ? p : { ...p, customer: { ...(p.customer ?? emptyCustomer()), link } };
+  }
+  /** Link zur Kundenseite merken, ohne einen Rückgängig-Schritt anzulegen */
+  setCustomerLink(link: CustomerLink | null): void {
+    this.project.customer = { ...customerOf(this.project), link };
+    this.notify();
+  }
   /** Stand von außen (gemeinsamer Raum): Rückgängig-Schritte bleiben und werden beim Benutzen ergänzt */
   replace(project: PlanProject, foreign: boolean): void {
     this.project = project;
@@ -107,7 +118,7 @@ export class PlanEditor {
     const e = this.undoStack.pop();
     if (!e) return;
     this.redoStack.push({ project: structuredClone(this.project), label: e.label, rev: this.rev });
-    this.project = this.current(e.project, e.rev);
+    this.project = this.keepLink(this.current(e.project, e.rev));
     this.validateSelection();
     this.notify();
   }
@@ -116,7 +127,7 @@ export class PlanEditor {
     const e = this.redoStack.pop();
     if (!e) return;
     this.undoStack.push({ project: structuredClone(this.project), label: e.label, rev: this.rev });
-    this.project = this.current(e.project, e.rev);
+    this.project = this.keepLink(this.current(e.project, e.rev));
     this.validateSelection();
     this.notify();
   }
