@@ -81,9 +81,11 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
   const leaveBtn = h("button", { type: "button", id: "live-leave", class: "live-btn live-leave", title: `Raum verlassen – ${host.words.own} ist dann wieder da` }, "Verlassen");
   // nur Betreiber-Aufsicht
   const closeBtn = h("button", { type: "button", id: "live-op-close", class: "live-btn live-leave", title: "Raum für alle beenden (eingreifen)" }, "Raum beenden"); closeBtn.hidden = true;
+  const overBtn = h("button", { type: "button", id: "live-op-overview", class: "live-btn", title: "Zur Betreiber-Übersicht: alle Räume und Sperren" }, "Übersicht"); overBtn.hidden = true;
+  overBtn.addEventListener("click", () => { leave(true); location.href = "./besprechung.html#betreiber"; });
   // nur Handy: dort steckt die ganze Leiste hinter dem kleinen grünen Knopf oben (Wunsch des Betreibers, 21.12.2026)
   const partBtn = h("button", { type: "button", id: "live-people-btn", class: "live-btn live-only-m", title: "Wer ist im Raum?" }, "Teilnehmer");
-  bar.append(dot, h("span", { class: "live-word", text: "Live" }), count, faces, roleChip, partBtn, chatBtn, voiceBtn, muteBtn, closeBtn, roomBtn, leaveBtn);
+  bar.append(dot, h("span", { class: "live-word", text: "Live" }), count, faces, roleChip, partBtn, chatBtn, voiceBtn, muteBtn, overBtn, closeBtn, roomBtn, leaveBtn);
   document.body.append(bar);
   // Hinweis am Raum (für normale Teilnehmer): der Betreiber ist als „Betreiber“ sichtbar, wenn er beitritt
   const notice = h("div", { id: "live-notice", class: "live-notice" }, h("span", { text: "ⓘ Der Betreiber kann bei Missbrauch eingreifen (Inhalte ändern oder entfernen, Teilnehmer ausschließen, den Raum beenden). Er tritt sichtbar als „Betreiber“ bei." }));
@@ -744,7 +746,7 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
     chatNote.textContent = s.online ? "Du schreibst als „Betreiber“." : "Ohne Verbindung – Nachrichten gehen gerade nicht."; chatNote.hidden = false;
     voiceBtn.hidden = false; voiceBtn.textContent = voice?.on ? "Nicht mehr sprechen" : "Sprechen"; voiceBtn.classList.toggle("on", !!voice?.on);
     muteBtn.hidden = !voice?.on; muteBtn.textContent = voice?.muted ? "Laut" : "Stumm"; muteBtn.classList.toggle("on", !!voice?.muted);
-    closeBtn.hidden = false; roomBtn.hidden = true;
+    closeBtn.hidden = overBtn.hidden = false; roomBtn.hidden = true;
     prev.hidden = true;
     host.lock(!s.canEdit);
   }
@@ -756,7 +758,7 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
     dot.classList.toggle("off", !s.online);
     renderChip();
     if (s.operator) return updateOpBar();
-    closeBtn.hidden = true;
+    closeBtn.hidden = overBtn.hidden = true;
     count.textContent = s.online ? `${s.peers.length} von ${s.rules.max}` : "ohne Verbindung";
     faces.replaceChildren(...s.peers.map((p, i) => {
       const f = h("span", { class: "live-face", style: `background:${COLORS[i % COLORS.length]}`, title: `${p.name} – ${ROLE[p.role]}${voice?.talking.has(p.id) || (p.id === s!.you && voice?.on) ? " – spricht mit" : ""}`, text: initials(p.name) });

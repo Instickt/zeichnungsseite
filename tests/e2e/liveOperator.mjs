@@ -57,6 +57,23 @@ spy.send({ t:"spy", m:E });
 await new Promise((r) => setTimeout(r, 300));
 check("kein heimliches Mithoeren – Teilnehmer bekommen keine Ton-Anforderung", a.msgs.filter((m)=>m.t==="rtc").length === bRtc);
 
+// Übersicht ohne Beitritt: Personenzahl, Sperren, entsperren
+const post = (p, body) => fetch(`${API}${p}`, { method:"POST", headers:{...O,"Content-Type":"application/json"}, body: JSON.stringify(body) });
+check("Raumliste nennt die Personenzahl (ohne Betreiber)", (await (await fetch(`${API}/op/rooms?t=${d.token}`, { headers:O })).json()).rooms.find((x) => x.id === r.id).people === 2);
+check("Sperrliste, Entsperren und Beenden nur mit Betreiber-Code", (await fetch(`${API}/op/bans?t=falsch`, { headers:O })).status === 403 && (await post("/op/unban", { t:"falsch", room:r.id, who:"cc" })).status === 403 && (await post("/op/close", { room:r.id })).status === 403);
+check("interne Wege sind von außen nicht erreichbar", (await fetch(`${API}/op-info`, { headers:O })).status === 404 && (await fetch(`${API}/r/${r.id}/op-info`, { headers:O })).status === 404);
+const cc = conn(`ws://127.0.0.1:8787/r/${r.id}/ws?t=edi&p=cc`); const hc = await cc.wait("hello");
+cc.send({ t:"name", m:E }); await new Promise((x) => setTimeout(x, 200));
+spy.send({ t:"kick", who: hc.you }); await cc.wait("kicked");
+const bl = (await (await fetch(`${API}/op/bans?t=${d.token}`, { headers:O })).json()).bans.filter((x) => x.room === r.id);
+check("Sperre steht in der Liste aller Räume", bl.length === 1 && bl[0].who === "cc" && bl[0].by === "op" && bl[0].name?.ct === E.ct && bl[0].at > 0);
+check("Entsperren ohne Beitritt", (await post("/op/unban", { t:d.token, room:r.id, who:"cc" })).status === 200 && (await post("/op/unban", { t:d.token, room:r.id, who:"cc" })).status === 404);
+const cc2 = conn(`ws://127.0.0.1:8787/r/${r.id}/ws?t=edi&p=cc`); check("entsperrte Person kommt herein", !!(await cc2.wait("hello"))); cc2.ws.close();
+// zweiter Raum: von außen beenden
+const r2 = await (await fetch(`${API}/r`, { method:"POST", headers:{...O,"Content-Type":"application/json"}, body: JSON.stringify({ owner: await hex("own"), edit: await hex("edi"), view: await hex("vie"), rules: {}, snap: E, op: opBlob }) })).json();
+const z = conn(`ws://127.0.0.1:8787/r/${r2.id}/ws?t=own&p=zz`); await z.wait("hello");
+check("Raum beenden ohne Beitritt: alle raus, Raum weg", (await post("/op/close", { t:d.token, room:r2.id, by:E })).status === 200 && !!(await z.wait("gone")) && (await fetch(`${API}/r/${r2.id}/info?t=own`, { headers:O })).status === 410);
+
 // Eingreifen: Teilnehmer rauswerfen, Raum beenden
 spy.send({ t:"kick", who: ha.you });
 check("Betreiber wirft einen Teilnehmer raus", !!(await a.wait("kicked")));

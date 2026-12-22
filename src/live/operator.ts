@@ -13,6 +13,7 @@
  */
 import { fromB64Url, toB64Url } from "../share";
 import type { RoomKind } from "./config";
+import { importKey, open, seal, type Enc } from "./crypto";
 
 /** Der Code öffnet nur das Fenster – die eigentliche Sicherheit ist der Betreiber-Link bzw. der Code auf dem Server. */
 export const OPERATOR_CODE = "240712";
@@ -67,7 +68,7 @@ async function openForOperator(key: CryptoKey, blob: string): Promise<{ key: str
   catch { return null; }
 }
 
-export interface OpRoom { id: string; title: string; key: string; created: number; kind: RoomKind }
+export interface OpRoom { id: string; title: string; key: string; created: number; kind: RoomKind; /** Personen gerade im Raum (ohne Betreiber), null = unbekannt */ people: number | null }
 
 /** öffentlichen Betreiber-Schlüssel vom Server holen (leer = keine Aufsicht eingerichtet) */
 export async function operatorPubKey(api: string, fetchFn: typeof fetch = fetch): Promise<string | null> {
@@ -78,12 +79,39 @@ export async function operatorPubKey(api: string, fetchFn: typeof fetch = fetch)
 export async function listAllRooms(api: string, token: string, priv: string, fetchFn: typeof fetch = fetch): Promise<OpRoom[]> {
   const r = await fetchFn(`${api}/op/rooms?t=${encodeURIComponent(token)}`, { cache: "no-store" });
   if (!r.ok) throw new Error(r.status === 403 ? "Dieser Betreiber-Link gilt nicht (mehr)." : `Server antwortet nicht (${r.status}).`);
-  const j = await r.json() as { rooms: { id: string; op: string; created: number }[] };
+  const j = await r.json() as { rooms: { id: string; op: string; created: number; people?: number | null }[] };
   const key = await importPriv(priv);
   const out: OpRoom[] = [];
   for (const e of j.rooms ?? []) {
     const d = await openForOperator(key, e.op);
-    if (d) out.push({ id: e.id, title: d.title, key: d.key, created: e.created, kind: d.a === "plan" ? "plan" : "mindmap" });
+    if (d) out.push({ id: e.id, title: d.title, key: d.key, created: e.created, kind: d.a === "plan" ? "plan" : "mindmap", people: e.people ?? null });
   }
   return out;
+}
+
+/** eine Sperre in einem gemeinsamen Raum; `who` zum Entsperren, `by` = von wem gesperrt */
+export interface OpBan { room: string; title: string; kind: RoomKind; who: string; name: string; by: "op" | "owner"; at: number }
+/** alle Sperren aller Räume (Namen werden hier mit den Raumschlüsseln aus `rooms` entschlüsselt) */
+export async function listAllBans(api: string, token: string, rooms: OpRoom[], fetchFn: typeof fetch = fetch): Promise<OpBan[]> {
+  const r = await fetchFn(`${api}/op/bans?t=${encodeURIComponent(token)}`, { cache: "no-store" });
+  if (!r.ok) throw new Error(r.status === 403 ? "Dieser Betreiber-Link gilt nicht (mehr)." : `Server antwortet nicht (${r.status}).`);
+  const j = await r.json() as { bans: { room: string; who: string; by: "op" | "owner"; name: Enc | null; at: number }[] };
+  const out: OpBan[] = [];
+  for (const b of j.bans ?? []) {
+    const room = rooms.find((x) => x.id === b.room);
+    if (!room) continue;
+    let name = "";
+    if (b.name) try { name = (await open<{ n: string }>(await importKey(room.key), b.name)).n; } catch { /* nicht lesbar */ }
+    out.push({ room: b.room, title: room.title, kind: room.kind, who: b.who, name: name || "Unbekannt", by: b.by, at: b.at });
+  }
+  return out;
+}
+async function opPost(api: string, path: string, body: unknown, fetchFn: typeof fetch): Promise<boolean> {
+  try { return (await fetchFn(`${api}${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).ok; } catch { return false; }
+}
+/** Sperre aufheben, ohne den Raum zu betreten */
+export const opUnban = (api: string, token: string, b: { room: string; who: string }, fetchFn: typeof fetch = fetch): Promise<boolean> => opPost(api, "/op/unban", { t: token, room: b.room, who: b.who }, fetchFn);
+/** Raum für alle beenden und löschen, ohne ihn zu betreten */
+export async function opClose(api: string, token: string, room: { id: string; key: string }, fetchFn: typeof fetch = fetch): Promise<boolean> {
+  return opPost(api, "/op/close", { t: token, room: room.id, by: await seal(await importKey(room.key), { n: "Betreiber" }) }, fetchFn);
 }
