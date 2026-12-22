@@ -1199,6 +1199,7 @@ function render(): void {
   const o = canvas.overlayLayer;
   o.replaceChildren();
   tools[currentTool].overlay(o);
+  drawSurveyMarks(o);
   renderStatus();
   updateFloats();
   mouseMenu.update();
@@ -2436,21 +2437,66 @@ document.addEventListener("visibilitychange", () => document.visibilityState ===
 const salesDialog = setupSalesDialog({ editor, toast, today: todayIso });
 $("pl-sales-open").addEventListener("click", () => salesDialog.open());
 /* ---------- Aufmaß mit der Kamera (Klimaleitung) ---------- */
-$("pl-camera").addEventListener("click", () => {
+type Aufmass = typeof import("../aufmass/open");
+let aufmass: Aufmass | null = null, surveyEdit: { refresh(): void; close(): void } | null = null;
+const loadAufmass = async (): Promise<Aufmass> => (aufmass ??= await import("../aufmass/open"));
+const noAufmass = () => toast("Das Aufmaß konnte nicht geladen werden. Bitte prüfe die Internetverbindung.", "error");
+/** Kamera öffnen; `straight` = am Aufmaß dieses Blatts weitermessen */
+function openCamera(straight: boolean): void {
   if (viewOnly()) { toast("Hier kannst du nur ansehen."); return; }
-  planCmdHelp = "camera"; renderPanel();
-  void import("../aufmass/open").then((m) => m.start({
+  planCmdHelp = "camera"; renderPanel(); surveyEdit?.close();
+  const page = editor.page, survey = page.survey;
+  const show = (then: "plan" | "3d" | "bom" | "sales", text: string) => {
+    setTool("select"); fitAll();
+    if (then === "3d") void view3d.open(); else if (then === "bom") bomDialog.open(); else if (then === "sales") salesDialog.open(); else toast(text);
+  };
+  void loadAufmass().then((m) => m.start({
     toast: (t, e) => toast(t, e ? "error" : "info"),
     closed: () => setTimeout(offerStart, 0),
+    resume: survey ? { survey: structuredClone(survey), name: page.name, straight } : undefined,
     finish: (s, then) => {
       if (viewOnly()) { toast("Hier kannst du nur ansehen.", "error"); return; }
       editor.commit("Maß nehmen mit Kamera", (p) => { m.insertSurvey(p, s); });
-      setTool("select"); fitAll();
-      if (then === "3d") void view3d.open(); else if (then === "bom") bomDialog.open(); else if (then === "sales") salesDialog.open();
-      else toast("Aufmaß als neues Blatt eingefügt. „Rückgängig“ nimmt es wieder heraus.");
+      show(then, "Aufmaß als neues Blatt eingefügt. „Rückgängig“ nimmt es wieder heraus.");
     },
-  })).catch(() => toast("Das Aufmaß konnte nicht geladen werden. Bitte prüfe die Internetverbindung.", "error"));
+    update: (s, then) => {
+      if (viewOnly()) { toast("Hier kannst du nur ansehen.", "error"); return; }
+      let ok = false;
+      editor.commit("Weiter gemessen", (p) => { ok = m.updateSurvey(p, page.id, s); if (!ok) m.insertSurvey(p, s); });
+      show(then, ok ? `„${page.name}“ ist ergänzt.` : "Das alte Blatt gibt es nicht mehr. Das Aufmaß liegt auf einem neuen Blatt.");
+    },
+  })).catch(noAufmass);
+}
+$("pl-camera").addEventListener("click", () => openCamera(false));
+$("pl-survey-more").addEventListener("click", () => openCamera(true));
+$("pl-survey-edit-btn").addEventListener("click", () => {
+  if (surveyEdit) { surveyEdit.close(); return; }
+  if (viewOnly()) { toast("Hier kannst du nur ansehen."); return; }
+  const id = editor.page.id;
+  void loadAufmass().then((m) => {
+    surveyEdit = m.openPlanEdit({
+      survey: () => (editor.page.id === id && !viewOnly() ? editor.page.survey ?? null : null),
+      apply: (label, fn) => editor.commit(label, (p) => { const g = p.pages.find((x) => x.id === id), s = g?.survey && structuredClone(g.survey); if (s) { fn(s); m.updateSurvey(p, id, s); } }),
+      closed: () => { surveyEdit = null; render(); },
+    });
+    render();
+  }).catch(noAufmass);
 });
+/** Leiste über dem Blatt nur bei einem Kamera-Aufmaß; offenes Maß-Fenster folgt Änderungen (auch von anderen) */
+function syncSurvey(): void { $("pl-survey-bar").hidden = !editor.page.survey || viewOnly(); surveyEdit?.refresh(); }
+editor.onChange(syncSurvey); syncSurvey();
+/** Nummern der Strecken, solange das Maß-Fenster offen ist */
+function drawSurveyMarks(g: SVGGElement): void {
+  const s = surveyEdit && editor.page.survey; if (!s || !aufmass) return;
+  const used: Point[] = [];
+  for (const m of aufmass.legMarks(s)) {
+    const p = canvas.viewport.toScreen(m); if (m.up) p.x += 26;
+    while (used.some((u) => Math.hypot(u.x - p.x, u.y - p.y) < 24)) p.y += 25;
+    used.push(p);
+    const t = svgEl("text", { x: p.x, y: p.y + 5, class: "pl-leg-no" }); t.textContent = String(m.n);
+    g.append(svgEl("circle", { cx: p.x, cy: p.y, r: 12, class: "pl-leg-dot" }), t);
+  }
+}
 /* ---------- Auswahl beim Start auf Handy und Tablet ---------- */
 const startChoice = setupStartChoice({
   camera: () => $("pl-camera").click(), plan: () => pickBackground(), open: () => $<HTMLInputElement>("pl-file-open").click(),

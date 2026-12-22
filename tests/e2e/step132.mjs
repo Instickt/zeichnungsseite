@@ -34,8 +34,8 @@ async function run(name, err) {
   await aim(0, 0, 1800); await p.click("#au-jump"); await p.click('[data-jump="rechts"]');
   await aim(2500, 0, 1800); await shot("ziehen"); await p.click("#au-move"); me = [4200, -2500]; await p.click("#au-moved");
   await aim(4200, 0, 0); await tap(); await aim(2500, 0, 1800); await shot("neuer-standort"); await tap();
-  await aim(5000, 0, 1800); await p.click("#au-hole"); await p.click("#au-next-room"); me = [6000, 3000];
-  await aim(6000, 300, 0); await tap(); await aim(5000, 300, 1800); await tap(); await p.fill("#au-thick", "30"); await p.click("#au-connect");
+  await aim(5000, 0, 1800); await p.click("#au-hole"); await p.click("#au-extra"); await p.fill("#au-thick", "30"); await p.click("#au-next-room"); me = [6000, 3000];
+  await aim(6000, 300, 0); await tap(); await aim(5000, 300, 1800); await tap();
   // von innen gesehen liegt dieselbe Richtung links
   await aim(8000, 300, 1800); await shot("innen");
   await aim(5600, 300, 1500); const tagAt = await p.evaluate(() => { const e = [...document.querySelectorAll(".au-hole")].find((x) => !x.hidden)?.getBoundingClientRect(); return e ? { x: (e.x + e.width / 2) / innerWidth, y: (e.y + e.height / 2) / innerHeight } : null; });

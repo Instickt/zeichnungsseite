@@ -40,7 +40,7 @@ function helpCamera(): string {
     `<rect x="172" y="12" width="74" height="126" rx="10" fill="#1a1f26"/><rect x="178" y="22" width="62" height="104" rx="4" fill="#dfe6ee"/>` +
     `<g>${anim("opacity", "1;1;1;0;0;0;0;0", T)}<rect x="184" y="46" width="50" height="20" rx="9" fill="#ffd166"/>${txt(190, 60, "2,40 m", 11, "#1b1400", 700)}</g>` +
     `<g opacity="0">${anim("opacity", "0;0;0;1;1;0;0;0", T)}<rect x="184" y="46" width="50" height="20" rx="9" fill="#ffd166"/>${txt(190, 60, "4,90 m", 11, "#1b1400", 700)}</g>` +
-    `<g opacity="0">${anim("opacity", "0;0;0;0;0;1;1;1", T)}<rect x="181" y="46" width="56" height="20" rx="9" fill="#c62828"/>${txt(184, 60, "Durchbr. 1", 10, "#fff", 700)}</g>` +
+    `<g opacity="0">${anim("opacity", "0;0;0;0;0;1;1;1", T)}<rect x="181" y="46" width="56" height="20" rx="9" fill="#c62828"/>${txt(184, 60, "Loch 1", 10, "#fff", 700)}</g>` +
     `<rect x="184" y="100" width="50" height="18" rx="6" fill="#2f7be0"/>${txt(195, 113, "Punkt", 10, "#fff", 700)}`,
     "Aufmaß mit der Kamera: Punkt am Außengerät setzen, Kamera an der Wand entlangziehen, Durchbruch setzen");
 }
@@ -92,9 +92,9 @@ export const CMD_HELP_PLAN: Record<string, HelpStep> = {
   },
   camera: {
     id: "camera", title: "Maß nehmen mit Kamera",
-    text: "Anschluss vom Außengerät anzielen und „Start“ antippen. Dann die Kamera an der Leitung entlangziehen, die Länge läuft mit. An Ecken „Wandsprung“, durch die Wand „Durchbruch“ und im nächsten Raum weiter. Am Ende „Gerät“ setzen und „Fertig“.",
+    text: "Am Außengerät oder vor der Wand hinstellen, bis zur Bodenkante der Wand zielen und „Wand“ antippen. Dann das Handy einfach hochziehen, die Länge läuft mit. „Abbiegen“ für Ecken, „Durch die Wand“ für den nächsten Raum, am Ende „Gerät setzen“ und „Fertig“. Im Plan berichtigt „Maße anpassen“ einzelne Längen, „Weiter messen“ führt zurück in die Kamera.",
     why: "Aus dem Aufmaß entstehen Plan, 3D-Ansicht und Stückliste, Angebot und Rechnung rechnen damit weiter.",
-    important: "Kameramaße sind ungefähr, wichtige Längen bitte nachmessen und eintippen. Android-Handys mit Google-AR erkennen den Raum, auf anderen Geräten geht nur das einfache, gröbere Messen. Das Kamerabild bleibt auf deinem Gerät. Zahlen im Bild sind Beispiele.",
+    important: "Kameramaße sind ungefähr, wichtige Längen bitte nachmessen und eintippen. Genauer wird es, wenn du das Handy einmal am Maßband abgleichst. Das Kamerabild bleibt auf deinem Gerät. Zahlen im Bild sind Beispiele.",
     svg: helpCamera,
   },
   live: {

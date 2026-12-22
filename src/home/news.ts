@@ -16,6 +16,16 @@ export interface NewsItem {
 export const NEWS: NewsItem[] = [
   {
     date: "2026-12-22",
+    area: "Leitungsplanung",
+    title: "Maß nehmen mit Kamera",
+    text: "Miss Klimaleitungen direkt mit dem Handy: am Außengerät hinstellen, bis zur Wand zielen, „Wand“ antippen und das Handy hochziehen. Eine kleine Figur macht jeden Schritt vor. Daraus entstehen Plan, 3D-Ansicht und Stückliste. Im Plan berichtigst du einzelne Maße, die anderen rechnen im Verhältnis mit, und mit „Weiter messen“ geht es zurück in die Kamera. Kameramaße sind ungefähr, wichtige Längen bitte nachmessen.",
+    image: "./news/kamera-aufmass.webp",
+    imageAlt: "Handyansicht am nachgestellten Haus: Eine Leitung läuft an der Wand hoch und nach rechts, die Länge steht im Bild, oben zeigt eine kleine Figur den Schritt",
+    href: "./planung.html",
+    linkText: "Leitungsplanung öffnen",
+  },
+  {
+    date: "2026-12-22",
     area: "2D-Zeichnung",
     title: "Zeichnen & Ändern: Linie, Bogen, Kreis, Trimmen, Muster",
     text: "Ein neuer Reiter bringt Linie, Polylinie, Bogen, Kreis, Ellipse und Hilfslinien. Dazu kommen Trimmen, Verlängern, Teilen, Verbinden, Versetzen, Verschieben, Kopieren, Drehen, Spiegeln, Reihe und Kreismuster, alles mit Vorschau und genauen Werten im Fenster an der Arbeitsstelle. Wellen bekommen Passfedernut und Einstich, auf dem Blatt mit Schnitt A–A.",

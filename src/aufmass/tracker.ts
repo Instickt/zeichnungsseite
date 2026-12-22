@@ -35,6 +35,14 @@ export function fovFor(screen: number, video: number): number {
   const k = Math.tan((LONG_FOV * Math.PI) / 360), v = video >= 1 ? k / video : k;
   return (Math.atan(screen <= video ? v : (v * video) / screen) * 360) / Math.PI;
 }
+/**
+ * Abgleich an einem bekannten Maß auf dem Boden: Wie weit zeigt das Handy in Wirklichkeit tiefer, als sein Sensor meldet?
+ * `old` = Abgleich, mit dem gemessen wurde. null = die Zahlen passen nicht zusammen (Handyhöhe oder Maß falsch).
+ */
+export function tiltFix(eye: number, measured: number, real: number, old: number): number | null {
+  const t = old + ((Math.atan2(eye, real) - Math.atan2(eye, measured)) * 180) / Math.PI;
+  return Number.isFinite(t) && Math.abs(t) <= 8 ? t : null;
+}
 /** so schnell folgt das Bild der Hand (ms) */
 const CALM = 70;
 type AskMotion = { requestPermission?: () => Promise<"granted" | "denied"> };
@@ -47,8 +55,8 @@ export class TiltTracker implements Tracker {
   private video: HTMLVideoElement | null = null;
   private seen = false;
   private off: (() => void)[] = [];
-  /** eye = Höhe des Handys über dem Boden (mm), vom Nutzer */
-  constructor(private eye: number) {}
+  /** eye = Höhe des Handys über dem Boden (mm), vom Nutzer; tilt = Neigungsfehler aus dem Abgleich (Grad, + = zeigt in Wirklichkeit tiefer) */
+  constructor(private eye: number, private tilt = 0) {}
   async start(stage: HTMLElement, scene: THREE.Scene): Promise<void> {
     // iPhone: Bewegungssensor muss direkt beim Antippen erlaubt werden
     const ask = (window.DeviceOrientationEvent as unknown as AskMotion | undefined)?.requestPermission;
@@ -62,12 +70,13 @@ export class TiltTracker implements Tracker {
     const size = () => { const w = stage.clientWidth || innerWidth, h = stage.clientHeight || innerHeight; r.setSize(w, h); this.cam.aspect = w / h; this.cam.fov = fovFor(w / h, v.videoWidth / v.videoHeight || w / h); this.cam.updateProjectionMatrix(); };
     size(); v.addEventListener("resize", size); window.addEventListener("resize", size); this.off.push(() => window.removeEventListener("resize", size));
     this.cam.position.set(0, this.eye / 1000, 0);
-    const e = new THREE.Euler(), back = new THREE.Quaternion(-Math.SQRT1_2, 0, 0, Math.SQRT1_2), z = new THREE.Vector3(0, 0, 1), scr = new THREE.Quaternion(), goal = new THREE.Quaternion();
+    const e = new THREE.Euler(), back = new THREE.Quaternion(-Math.SQRT1_2, 0, 0, Math.SQRT1_2), z = new THREE.Vector3(0, 0, 1), scr = new THREE.Quaternion(), goal = new THREE.Quaternion(), fix = new THREE.Quaternion(), fwd = new THREE.Vector3(), side = new THREE.Vector3();
     const turn = (ev: DeviceOrientationEvent) => {
       if (ev.beta === null || ev.gamma === null) return;
       const k = Math.PI / 180;
       e.set(ev.beta * k, (ev.alpha ?? 0) * k, -ev.gamma * k, "YXZ");
       goal.setFromEuler(e).multiply(back).multiply(scr.setFromAxisAngle(z, -(screen.orientation?.angle ?? 0) * k));
+      if (this.tilt) { fwd.set(0, 0, -1).applyQuaternion(goal); side.set(-fwd.z, 0, fwd.x); if (side.lengthSq() > 1e-6) goal.premultiply(fix.setFromAxisAngle(side.normalize(), -this.tilt * k)); }
       if (!this.seen) this.cam.quaternion.copy(goal);
       this.seen = true;
     };

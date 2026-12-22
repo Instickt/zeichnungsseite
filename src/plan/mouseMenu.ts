@@ -433,7 +433,7 @@ export function pairOf(k: PipeKind): PipeKind | null {
 }
 
 /** Welche Begleitleitung ist das (bezogen auf die gewählte Leitung)? */
-function compKindOf(x: Line, main: Pipe, other: PipeKind | null): CompKind | null {
+export function companionKind(x: Line, main: Pipe, other: PipeKind | null): CompKind | null {
   if (x.type === "duct") return x.medium === "kabel" ? "duct" : null;
   if (x.id === main.id) return null;
   if (other && x.kind === other) return "second";
@@ -450,7 +450,7 @@ export function existingCompanions(p: PlanProject, id: string): Set<CompKind> {
   const out = new Set<CompKind>();
   if (!e || e.type !== "pipe" || !e.bundle) return out;
   const other = pairOf(e.kind);
-  for (const x of pg.elements) if ((x.type === "pipe" || x.type === "duct") && x.bundle === e.bundle) { const k = compKindOf(x as Line, e, other); if (k) out.add(k); }
+  for (const x of pg.elements) if ((x.type === "pipe" || x.type === "duct") && x.bundle === e.bundle) { const k = companionKind(x as Line, e, other); if (k) out.add(k); }
   return out;
 }
 
@@ -484,7 +484,7 @@ export function removeCompanions(p: PlanProject, id: string, other: PipeKind | n
   if (!start || start.type !== "pipe") return 0;
   const lines = pg.elements.filter((x): x is Line => x.type === "pipe" || x.type === "duct");
   const bundles = new Set([...strandPipes(lines, start)].map((x) => x.bundle).filter((b): b is string => !!b));
-  const gone = new Set(lines.filter((x) => x.bundle && bundles.has(x.bundle) && kinds.includes(compKindOf(x, start, other) as CompKind) && x.id !== start.id).map((x) => x.id));
+  const gone = new Set(lines.filter((x) => x.bundle && bundles.has(x.bundle) && kinds.includes(companionKind(x, start, other) as CompKind) && x.id !== start.id).map((x) => x.id));
   pg.elements = pg.elements.filter((x) => !gone.has(x.id));
   return gone.size;
 }
@@ -518,7 +518,7 @@ export function addCompanions(p: PlanProject, id: string, other: PipeKind | null
     e.bundle = bundle;
     e.lane = 0;
     const have = new Map<CompKind, Line>();
-    for (const x of lines) if (x.bundle === bundle) { const k = compKindOf(x, e, other); if (k && !have.has(k)) have.set(k, x); }
+    for (const x of lines) if (x.bundle === bundle) { const k = companionKind(x, e, other); if (k && !have.has(k)) have.set(k, x); }
     const base = { level: e.level, bundle };
     const pts = () => e.points.map((q) => ({ ...q }));
     // Spuren nebeneinander: Strom links (-1), alles andere rechts der Hauptleitung der Reihe nach

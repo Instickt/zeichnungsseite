@@ -16,6 +16,8 @@ export interface Leg {
   surf: Surface;
   /** Maß eingetippt (sonst mit der Kamera gemessen, ungefähr) */
   typed?: boolean;
+  /** Länge, wie die Kamera sie gemessen hat (fehlt = noch nie geändert) */
+  raw?: number;
   /** Stück durch die Wand */
   through?: number;
 }
@@ -47,6 +49,10 @@ export interface Survey {
   along: Along | null;
   /** mit einfachem Messen (nur Neigung des Handys) aufgenommen */
   rough: boolean;
+  /** Kameramaße im Verhältnis zu den eingetippten mitrechnen */
+  fit?: boolean;
+  /** Drehung im Plan, bleibt nach dem ersten Einfügen gleich */
+  yaw?: number;
 }
 
 let seq = 0;
@@ -158,9 +164,9 @@ export function startRun(s: Survey, roomId: string, p: V3, surf: Surface, device
   s.runs.push(r);
   return r;
 }
-export function addLeg(r: Run, to: V3, surf: Surface, typed = false): boolean {
+export function addLeg(r: Run, to: V3, surf: Surface, typed = false, raw?: number): boolean {
   if (dist(endOf(r), to) < MIN_LEG) return false;
-  r.legs.push({ to, surf, ...(typed ? { typed: true } : {}) });
+  r.legs.push({ to, surf, ...(typed ? { typed: true, ...(raw ? { raw } : {}) } : {}) });
   return true;
 }
 const SHORT: Partial<Record<DeviceKind, string>> = { aussengeraet: "AG", wandgeraet: "WG", kassette: "KS", truhengeraet: "TG" };
@@ -218,13 +224,9 @@ export function connectHole(s: Survey, holeId: string, name: string, thickness: 
 export const openHoles = (s: Survey): Hole[] => s.holes.filter((h) => !h.toRoom);
 export const nextRoomName = (s: Survey): string => { let n = 1; while (s.rooms.some((r) => r.name === `Raum ${n}`)) n++; return `Raum ${n}`; };
 
-/** Maß einer Strecke eintippen: alles dahinter rückt mit */
-export function setLength(s: Survey, runId: string, i: number, mm: number): boolean {
-  const r = s.runs.find((x) => x.id === runId), l = r?.legs[i];
-  if (!r || !l || !(mm >= 1)) return false;
-  const a = i ? r.legs[i - 1].to : r.start, d = unit(sub(l.to, a)), shift = mul(d, mm - dist(a, l.to));
-  l.typed = true;
-  if (l.through) { const h = s.holes.find((x) => x.n === l.through); if (h) { h.thickness = mm; h.measured = false; } }
+/** Strecke auf eine Länge bringen: alles dahinter rückt mit */
+function resize(s: Survey, r: Run, i: number, mm: number): void {
+  const l = r.legs[i], a = i ? r.legs[i - 1].to : r.start, d = unit(sub(l.to, a)), shift = mul(d, mm - dist(a, l.to));
   const move = (run: Run, from: number) => {
     if (from < 0) run.start = add(run.start, shift);
     for (let k = Math.max(0, from); k < run.legs.length; k++) run.legs[k].to = add(run.legs[k].to, shift);
@@ -232,7 +234,50 @@ export function setLength(s: Survey, runId: string, i: number, mm: number): bool
     for (const c of s.runs) if (c.from === run.id && c !== run) move(c, -1);
   };
   move(r, i);
+}
+/** Maß einer Strecke eintippen: alles dahinter rückt mit; mit `fit` rechnen die übrigen Kameramaße im Verhältnis mit */
+export function setLength(s: Survey, runId: string, i: number, mm: number): boolean {
+  const r = s.runs.find((x) => x.id === runId), l = r?.legs[i];
+  if (!r || !l || !(mm >= 1)) return false;
+  if (!l.typed) l.raw ??= legLength(r, i);
+  l.typed = true;
+  if (l.through) { const h = s.holes.find((x) => x.n === l.through); if (h) { h.thickness = mm; h.measured = false; } }
+  resize(s, r, i, mm);
+  if (s.fit) refit(s);
   return true;
+}
+const upright = (r: Run, i: number): boolean => { const a = i ? r.legs[i - 1].to : r.start; return Math.abs(r.legs[i].to.z - a.z) > 0.7 * legLength(r, i); };
+/**
+ * Verhältnis echt : Kamera aus allen Strecken, zu denen beides bekannt ist. Senkrechte und waagrechte Strecken weichen
+ * verschieden ab, deshalb getrennt; fehlt eine Art, gilt das Verhältnis der anderen. 1 = noch nichts eingetippt.
+ */
+export function ratios(s: Survey): { up: number; flat: number; count: number } {
+  const sum = { up: [0, 0], flat: [0, 0] }; let count = 0;
+  for (const r of s.runs) r.legs.forEach((l, i) => { if (!l.typed || !l.raw || l.through) return; const t = sum[upright(r, i) ? "up" : "flat"]; t[0] += legLength(r, i); t[1] += l.raw; count++; });
+  const q = ([a, b]: number[]) => (b > 0 ? Math.min(2, Math.max(0.5, a / b)) : null), up = q(sum.up), flat_ = q(sum.flat);
+  return { up: up ?? flat_ ?? 1, flat: flat_ ?? up ?? 1, count };
+}
+/** Alle nicht eingetippten Strecken neu aus dem Kameramaß berechnen (mehrfach aufrufbar, `fit` aus = reine Kameramaße) */
+export function refit(s: Survey): void {
+  const k = s.fit ? ratios(s) : { up: 1, flat: 1, count: 0 };
+  for (const r of s.runs) for (let i = 0; i < r.legs.length; i++) {
+    const l = r.legs[i]; if (l.typed || l.through) continue;
+    if (!k.count && !l.raw) continue;
+    l.raw ??= legLength(r, i);
+    const want = l.raw * (upright(r, i) ? k.up : k.flat);
+    if (Math.abs(want - legLength(r, i)) > 0.01) resize(s, r, i, want);
+  }
+}
+/** Alle Strecken der Reihe nach mit Nummer und verständlichem Namen */
+export interface LegInfo { run: string; i: number; n: number; name: string; mm: number; typed: boolean; through: boolean; mid: V3 }
+export function legList(s: Survey): LegInfo[] {
+  const out: LegInfo[] = [];
+  for (const r of s.runs) r.legs.forEach((l, i) => {
+    const a = i ? r.legs[i - 1].to : r.start, d = unit(sub(l.to, a)), side = l.surf.kind === "wand" ? dot(d, rightOf(l.surf.n)) : 0;
+    const way = d.z > 0.7 ? "hoch" : d.z < -0.7 ? "runter" : l.surf.kind === "boden" ? "am Boden" : l.surf.kind === "decke" ? "an der Decke" : Math.abs(d.z) > 0.2 ? `schräg nach ${side > 0 ? "rechts" : "links"}` : `nach ${side > 0 ? "rechts" : "links"}`;
+    out.push({ run: r.id, i, n: out.length + 1, name: `${room(s, r.room).name}: ${l.through ? `Loch ${l.through} (Wanddicke)` : way}`, mm: legLength(r, i), typed: !!l.typed, through: !!l.through, mid: mul(add(a, l.to), 0.5) });
+  });
+  return out;
 }
 
 /* ---------- Stellen, ab denen es weitergeht ---------- */
@@ -243,7 +288,7 @@ export function spots(s: Survey): Spot[] {
   for (const r of s.runs) {
     if (r.device && !seen.has(r.device)) { seen.add(r.device); out.push({ run: r.id, atStart: true, text: `${s.devices.find((d) => d.id === r.device)!.label} (weitere Leitung)`, p: r.start, surf: r.surf, room: r.room }); }
     if (r.end?.kind === "device") out.push({ run: r.id, atStart: false, text: `${s.devices.find((d) => d.id === r.end!.id)!.label} (Leitung fortführen)`, p: endOf(r), surf: endSurf(r), room: r.room });
-    else if (!r.end && r.legs.length) out.push({ run: r.id, atStart: false, text: `Offenes Ende in ${room(s, r.room).name}`, p: endOf(r), surf: endSurf(r), room: r.room });
+    else if (!r.end && r.legs.length) out.push({ run: r.id, atStart: false, text: `Letzter Punkt (${room(s, r.room).name})`, p: endOf(r), surf: endSurf(r), room: r.room });
   }
   return out;
 }

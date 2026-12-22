@@ -9,6 +9,7 @@
  *   nicht jedes Mal das ganze Bild kopiert. Das Original bleibt immer unverändert erhalten.
  */
 import type { Point } from "../viewport";
+import type { Survey } from "../aufmass/survey";
 
 export const PLAN_FORMAT = "zeichnungsseite-planung";
 export const PLAN_VERSION = 1;
@@ -313,6 +314,8 @@ export interface PlanPage {
   backgroundVisible: boolean;
   /** Blatt aus „Maß nehmen mit Kamera“ (echte Maße; ein Grundriss kommt auf ein eigenes Blatt) */
   camera?: boolean;
+  /** das Aufmaß dazu: damit lassen sich Maße anpassen und mit der Kamera weitermessen */
+  survey?: Survey;
   /** Ebenen (Einbauhöhen); fehlt = nur eine Ebene auf Bodenhöhe */
   levels?: PlanLevel[];
   /** aktuell bearbeitete Ebene */

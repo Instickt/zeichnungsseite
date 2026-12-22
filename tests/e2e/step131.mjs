@@ -33,6 +33,7 @@ await look(G, [1500, 0, 1200]); r.check("vom selben Platz hochziehen, bleibt sen
 await look(G, [1360, 0, 2150]); r.check("bis 2,15 m Höhe ohne näher heranzugehen", (await live()) === "≈ 2,15 m", await text("#au-live")); await shot("hoch");
 await p.click("#au-main"); r.check("Punkt an der Wand", at(await last(), 0, 2600, 2150), JSON.stringify(await last()));
 await p.click("#au-undo"); r.check("Rückgängig nimmt den Punkt zurück", at(await last(), 0, 2600, 0) && (await pic()) === "hoch");
+await p.click("#au-redo"); r.check("Wiederholen setzt ihn wieder", at(await last(), 0, 2600, 2150)); await p.click("#au-undo");
 // Die Länge steht ruhig, während die Linie weiterläuft
 await live(); const calm = await p.evaluate(async () => { const el = document.querySelector("#au-live"); let n = 0; const o = new MutationObserver(() => n++); o.observe(el, { childList: true, characterData: true, subtree: true }); const v = (x, y, z) => ({ x, y, z }), t = performance.now(); let i = 0; while (performance.now() - t < 1500) { window.__sim.look(v(1360, -2600, 1500), v(1360, 0, 300 + (i++ % 60) * 25)); await new Promise(requestAnimationFrame); } o.disconnect(); return n; });
 r.check("Länge ändert sich höchstens zweimal pro Sekunde", calm >= 1 && calm <= 4, String(calm));
@@ -41,10 +42,10 @@ await look(G, [2600, 0, 2150]); r.check("rechts an der Wand entlang", (await pic
 let s = await survey(); r.check("Durchbruch 1 am Ende der Leitung", s.holes[0]?.n === 1 && at(s.holes[0].p, 1240, 2600, 2150), JSON.stringify(s.holes[0]?.p)); await shot("durchbruch");
 // Raum 1: gerade vor die Wand, Kante, dann die Stelle
 const A = [2200, 2400, 1500], O = [1360, -2600];
-await p.click("#au-next-room"); await look(A, [2200, 300, 0]); r.check("nächster Raum: erst die Kante", (await pic()) === "fuss" && (await text("#au-main")) === "Wand"); await go("raum1-kante");
+await p.click("#au-extra"); await p.click('[data-thick="24"]'); r.check("Wanddicke antippen füllt das Feld", (await p.inputValue("#au-thick")) === "24"); await p.fill("#au-thick", "30");
+await p.click("#au-next-room"); await p.click("#au-undo"); r.check("Zurück führt wieder zum Loch-Fenster, Eingaben bleiben", (await p.isVisible("#au-next-room")) && (await p.inputValue("#au-thick")) === "30"); await p.click("#au-next-room"); await look(A, [2200, 300, 0]); r.check("nächster Raum: erst die Kante", (await pic()) === "fuss" && (await text("#au-main")) === "Wand"); await go("raum1-kante");
 await p.click("#au-undo"); r.check("falsche Kante lässt sich zurücknehmen", (await pic()) === "fuss"); await p.click("#au-main");
-await look(A, [2600, 300, 2150]); r.check("dann die Stelle an der Wand", (await pic()) === "punkt" && (await text("#au-main")) === "Hier ist es"); await go("raum1-stelle");
-await p.fill("#au-thick", "30"); await p.click("#au-connect");
+await look(A, [2600, 300, 2150]); r.check("dann das Loch", (await pic()) === "loch" && (await text("#au-main")) === "Hier ist das Loch" && /Schritt 2 von 2/.test(await text("#au-hint"))); await go("raum1-stelle");
 r.check("innen geht es genau hinter dem Durchbruch weiter", at(await last(), 1240, 2900, 2150), JSON.stringify(await last())); r.check("Raum steht oben", (await text(".au-place")) === "Raum 1");
 await look(A, [1200, 300, 2150]); r.check("innen gerade weiter: 1,40 m", (await live()) === "≈ 1,40 m", await text("#au-live")); await shot("raum1-leitung"); await p.click("#au-device"); await shot("geraet"); await p.click('[data-device="wandgeraet"]');
 s = await survey(); r.check("Wandgerät am Leitungsende", s.devices[1]?.kind === "wandgeraet" && at(s.devices[1].p, 1200 - O[0], 2900, 2150), JSON.stringify(s.devices[1]?.p));
@@ -60,7 +61,7 @@ await p.click("#au-measure"); await p.waitForSelector(".au-list input"); await s
 await p.evaluate(([q]) => { const i = document.querySelector(q); i.value = "2,30"; i.dispatchEvent(new Event("change", { bubbles: true })); }, [id]);
 s = await survey(); r.check("eingetipptes Maß: Durchbruch 1 rückt mit", near(s.holes[0].p.z - before.holes[0].p.z, 150, 5), `${before.holes[0].p.z} → ${s.holes[0].p.z}`);
 await p.click("#au-len-close"); await p.click("#au-done"); r.check("was mitläuft, wird am Schluss gefragt", await p.isVisible("#au-along-ok")); await shot("was-laeuft-mit"); await p.click("#au-along-ok"); await shot("fertig");
-const sum = await text("#au-sum-len"), want = 2.6 + 2.3 + 1.24 + 0.3 + 1.4 + 1.2 + 1.5 + 0.6 + 1.1; r.check("Zusammenfassung mit richtiger Länge", near(parseFloat(sum.replace("≈ ", "").replace(",", ".")) * 1000, want * 1000, 15), `${sum} (soll ${want.toFixed(2)})`);
+const sum = await text("#au-sum-len"), want = 2.3 + 0.3 + (2.6 + 1.24 + 1.4 + 1.2 + 1.5 + 0.6 + 1.1) * 2.3 / 2.15; r.check("Zusammenfassung mit richtiger Länge", near(parseFloat(sum.replace("≈ ", "").replace(",", ".")) * 1000, want * 1000, 15), `${sum} (soll ${want.toFixed(2)})`);
 await p.click("#au-end-plan"); await p.waitForFunction(() => !document.querySelector("#aufmass")); await p.waitForTimeout(500); await shot("plan-2d");
 const plan = await p.evaluate(() => { const e = window.__plan.editor, g = e.page; return { name: g.name, levels: g.levels?.length, pipes: g.elements.filter((x) => x.type === "pipe").map((x) => x.medium ?? x.kind), dev: g.elements.filter((x) => x.type === "device").map((x) => x.label), man: e.project.bom.manual.map((m) => `${m.qty} ${m.text}`), bom: window.__plan.computeBom(e.project).slice(0, 30) }; });
 r.check("Plan hat Geräte, Ebenen und Durchbruch", plan.name === "Aufmaß 1" && plan.dev.length === 2 && plan.levels >= 2 && plan.man.some((x) => /^1 Wanddurchbruch/.test(x)), JSON.stringify(plan).slice(0, 500));
