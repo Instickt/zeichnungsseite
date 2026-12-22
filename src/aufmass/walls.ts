@@ -56,6 +56,8 @@ export function autoWalls(s: Survey): AutoWall[] {
       last = d ? { w, dir: d, n } : last && last.w === w ? last : null;
     });
   }
+  // geht die Leitung geradeaus durch eine Querwand, läuft sie an ihr nicht entlang: die Wand steht trotzdem da
+  for (const h of holes) if (!out.some((x) => on(x, h.surf.n, h.p))) wallAt(h.id, h.surf.n, h.p, h.p, h.room);
   for (const g of s.devices) {
     if (g.surf.kind !== "wand" || !flat(g.surf.n)) continue;
     const w = out.find((x) => on(x, g.surf.n, g.p)), ph = PLACEHOLDER_DEVICE_MM[g.kind];
