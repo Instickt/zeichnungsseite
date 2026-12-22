@@ -67,7 +67,11 @@ function parseElement(e: unknown, where: string): PlanElement | null {
     if (!Array.isArray(e.points)) throw new PlanFileError(`${where}: ${e.type === "wall" ? "Wand" : "Decke"} ohne Punkte.`);
     const points = e.points.slice(0, 2000).map((q) => point(q, where));
     if (points.length < (shape === "round" ? 2 : 3)) throw new PlanFileError(`${where}: ${e.type === "wall" ? "Wand" : "Decke"} mit zu wenigen Punkten.`);
-    if (e.type === "wall") return { id: e.id, type: "wall", shape, points, height: posNum(e.height) };
+    if (e.type === "wall") {
+      const a = e.auto as { holes?: unknown } | undefined;
+      const auto = a && typeof a === "object" ? { auto: { holes: (Array.isArray(a.holes) ? a.holes : []).filter((q) => q && isNum(q.x) && isNum(q.y) && isNum(q.z)).slice(0, 200).map((q) => ({ x: q.x, y: q.y, z: q.z })) } } : {};
+      return { id: e.id, type: "wall", shape, points, height: posNum(e.height), ...auto };
+    }
     return { id: e.id, type: "ceiling", shape, points, thickness: posNum(e.thickness) };
   }
   if (e.type === "opening") {

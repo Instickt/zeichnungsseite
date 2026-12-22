@@ -18,16 +18,19 @@ const survey = () => p.evaluate(() => JSON.parse(JSON.stringify(window.__plan.ed
 const lens = (s) => s.runs.flatMap((x) => x.legs.map((l, i) => { const a = i ? x.legs[i - 1].to : x.start; return +(Math.hypot(a.x - l.to.x, a.y - l.to.y, a.z - l.to.z) / 1000).toFixed(2); }));
 const bom = () => p.evaluate(() => window.__plan.computeBom(window.__plan.editor.project).filter((b) => b.unit === "m" && b.key.includes("saug")).reduce((m, b) => m + b.qty, 0));
 await start(); await p.waitForSelector("#au-go"); await p.evaluate(() => { document.querySelector("#au-eye").value = "150"; }); await shot("start");
-await p.click("#au-go"); await p.waitForFunction(() => window.__aufmass.phase === "draw"); await aim(0, 5000, 0);
+r.check("vor dem ersten Messen steht der Abgleich an", !(await p.locator("#au-cal").count()) && /Zollstock/.test(await p.textContent(".au-cal")));
+await p.click("#au-go"); await p.waitForSelector("#au-cal-go"); await shot("abgleich-zuerst"); await p.click("#au-cal-skip"); await p.waitForFunction(() => window.__aufmass.phase === "draw"); await aim(0, 5000, 0);
 const wrong = await live(); r.check("ohne Abgleich: 2° Fehler machen aus 5 m deutlich mehr", wrong > 5.5, String(wrong));
 await p.click("#au-close"); await p.evaluate(() => [...document.querySelectorAll(".au-sheet button")].find((b) => b.textContent === "Unterbrechen").click());
 // Abgleich an 3 m Maßband
-await start(); await p.evaluate(() => localStorage.removeItem("bkbcadx.aufmass.v1")); await p.click("#au-cal"); await p.waitForFunction(() => window.__aufmass.phase === "cal"); await aim(0, 3000, 0); await shot("abgleich");
+await start(); await p.evaluate(() => localStorage.removeItem("bkbcadx.aufmass.v1")); await p.click("#au-go"); await p.waitForSelector("#au-cal-go"); r.check("ohne Abgleich wird beim nächsten Mal wieder gefragt", await p.isVisible("#au-cal-go"));
+await p.click("#au-cal-go"); await aim(0, 2000, 0); await shot("abgleich");
 r.check("Abgleich: ein Knopf, Figur mit Maßband", (await p.getAttribute("#au-guide svg", "data-guide")) === "band" && !(await p.isVisible("#au-done")) && /Ende/.test(await p.textContent("#au-main")));
 await p.click("#au-main"); await p.fill("#au-cal-len", "0,5"); await p.click("#au-cal-ok"); r.check("unsinniges Maß wird abgelehnt", await p.isVisible("#au-cal-len"));
-await p.fill("#au-cal-len", "3"); await shot("abgleich-mass"); await p.click("#au-cal-ok"); await p.waitForSelector("#au-go"); r.check("danach: Handy ist abgeglichen", /abgeglichen ✓/.test(await p.textContent(".au-cal")));
+await p.click('[data-len="2"]'); r.check("Zollstock antippen füllt das Feld", (await p.inputValue("#au-cal-len")) === "2"); await shot("abgleich-mass"); await p.click("#au-cal-ok"); await p.waitForFunction(() => window.__aufmass.phase === "draw");
+r.check("danach geht es ohne Umweg am Außengerät los", (await p.isVisible("#au-main")) && (await p.evaluate(() => window.__aufmass.survey.devices.length)) === 1);
 // Messen mit Abgleich
-await p.click("#au-go"); await p.waitForFunction(() => window.__aufmass.phase === "draw"); await aim(0, 5000, 0); r.check("mit Abgleich: 5,00 m", near(await live(), 5), String(await live()));
+await aim(0, 5000, 0); r.check("mit Abgleich: 5,00 m", near(await live(), 5), String(await live()));
 await p.click("#au-main"); await aim(0, 5000, 2000); r.check("Höhe 2,00 m stimmt auch", near(await live(), 2), String(await live()));
 await p.click("#au-jump"); await p.click('[data-jump="rechts"]'); await aim(3000, 5000, 2000); await p.click("#au-main"); await p.click("#au-done"); await p.click("#au-along-ok"); await p.click("#au-end-plan"); await p.waitForFunction(() => !document.querySelector("#aufmass"));
 r.check("im Plan: Leiste „Maße anpassen“ und „Weiter messen“", (await p.isVisible("#pl-survey-edit-btn")) && (await p.isVisible("#pl-survey-more")) && near(await bom(), 10, 0.06), String(await bom())); await shot("plan");

@@ -299,6 +299,9 @@ export function passThroughs(page: PlanPage): PassThrough[] {
     if (out.some((x) => x.kind === m.kind && x.elementId === m.elementId && Math.hypot(x.x - m.x, x.y - m.y) < 400 && Math.abs(x.z - m.z) < 400)) return;
     out.push(m);
   };
+  // Wände aus dem Kamera-Aufmaß: Die Leitung läuft genau auf der Wandfläche, die Durchgänge sind bekannt.
+  // Kein Abstand zur Kante, denn die Länge dieser Wände ist nicht gemessen.
+  for (const wi of wallInfo) for (const q of autoHoles(wi.w)) push({ kind: "wand", x: q.x, y: q.y, z: q.z, lineId: "", elementId: wi.w.id, floorZ: wi.z0 });
   for (const run of lineRuns(page)) {
     const pts = run.points;
     for (let i = 1; i < pts.length; i++) {
@@ -306,7 +309,7 @@ export function passThroughs(page: PlanPage): PassThrough[] {
       if (Math.abs(a.z - b.z) > 1) continue; // nur waagrechte Stücke
       const z = a.z;
       for (const wi of wallInfo) {
-        if (z < wi.z0 || z > wi.z1) continue;
+        if (wi.w.auto || z < wi.z0 || z > wi.z1) continue;
         for (const t of insideIntervals(wi.P, a, b)) {
           const m = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
           if (wi.ops.some((o) => z >= o!.z0 && z <= o!.z1 && pointInPolygon(m, o!.rect))) continue;
@@ -367,6 +370,9 @@ function insideIntervals(P: Point[], a: Point, b: Point): number[] {
   }
   return mids;
 }
+
+/** Durchbrüche einer Wand aus dem Kamera-Aufmaß, soweit sie noch in der Wand liegen (die Wand kann verschoben sein) */
+export const autoHoles = (w: Wall) => { const P = outlineOf(w); return (w.auto?.holes ?? []).filter((q) => pointInPolygon(q, P)); };
 
 /** Gibt es auf dem Blatt Gebäudeelemente? */
 export const hasWalls = (page: PlanPage) => page.elements.some((e) => e.type === "wall");

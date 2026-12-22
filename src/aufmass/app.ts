@@ -104,7 +104,7 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
   sideB("au-measure", I.ruler, "Maße", () => lengthSheet());
 
   /* ---------- Stand ---------- */
-  const save = () => { if (onward) return; try { if (s.runs.length) localStorage.setItem(KEY, JSON.stringify(s)); else localStorage.removeItem(KEY); } catch { /* voll */ } };
+  const save = () => { if (onward || phase.k === "cal") return; try { if (s.runs.length) localStorage.setItem(KEY, JSON.stringify(s)); else localStorage.removeItem(KEY); } catch { /* voll */ } };
   const now = () => JSON.stringify({ s, phase: phase.k === "draw" ? phase : null, frame, wayPoint });
   const step = () => { undoStack.push(now()); redoStack = []; if (undoStack.length > 100) undoStack.shift(); };
   const redraw = () => { note.hidden = true; save(); scene?.draw(blind() ? emptySurvey() : s, here()); update(); };
@@ -191,7 +191,7 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
       const two = onWall(), hole = phase.room === "neu";
       if (two && !base) { text = `Schritt 1 von 2: ${EDGE}`; big = "Wand"; } else { text = phase.text ?? `${two ? "Schritt 2 von 2: " : ""}${hole ? "Zieh das Handy jetzt zum Loch, aus dem die Leitung kommt." : `${phase.what}: Ziele genau auf diese Stelle.`}`; big = hole ? "Hier ist das Loch" : "Hier ist es"; }
     } else if (phase.k === "cal") {
-      text = "Ziele genau auf das Ende vom Maßband."; big = "Hier ist das Ende";
+      text = "Handy über den Anfang vom Zollstock halten und genau auf sein Ende zielen."; big = "Hier ist das Ende";
     } else if (phase.k === "draw") {
       const H = phase.heading, k = H.surf.kind;
       text = k === "boden" ? (run()!.device && !run()!.legs.length ? "Bleib am Außengerät stehen. Ziele auf die Kante, an der die Wand auf den Boden trifft, und tippe auf „Wand“." : "Ziele auf die Kante, an der die Wand auf den Boden trifft, und tippe auf „Wand“.")
@@ -431,26 +431,46 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
   });
   /* ---------- Handy abgleichen ---------- */
   const tiltNow = () => { const t = Number(localStorage.getItem(K_TILT)); return Number.isFinite(t) && Math.abs(t) <= 8 ? t : 0; };
-  let calEye = 0, held: Survey | null = null;
-  function stopCal(): void { tracker?.stop(); tracker = null; phase = { k: "idle" }; if (held) s = held; held = null; intro(); }
+  /** Einmal muss das Handy abgeglichen sein, sonst sind lange Strecken deutlich falsch */
+  const calibrated = () => localStorage.getItem(K_TILT) !== null;
+  let calEye = 0, held: Survey | null = null, afterCal: (() => void) | null = null;
+  /** Abgleich vor dem ersten Messen: erklären, zielen, Maß antippen, danach geht es an derselben Stelle gleich los */
+  function calIntro(): void {
+    const next = afterCal;
+    showSheet("Einmal vorab: Handy abgleichen", h("div", { class: "au-show" }, guide("band")),
+      h("ol", { class: "au-way" }, h("li", { text: "Leg einen Zollstock ganz ausgeklappt gerade vor dich auf den Boden. Ein Maßband geht auch." }), h("li", { text: "Stell dich an den Anfang. Das Handy ist genau darüber." }), h("li", { text: "Ziele auf das Ende und tippe auf den großen Knopf." })),
+      row(btn("Der Zollstock liegt", hideSheet, "primary", "au-cal-go")), ...(next ? [row(btn("Ohne Abgleich messen (ungenauer)", () => { hideSheet(); afterCal = null; held = null; next(); }, "", "au-cal-skip"))] : []));
+  }
+  function stopCal(): void { afterCal = null; tracker?.stop(); tracker = null; phase = { k: "idle" }; if (held) s = held; held = null; intro(); }
   function calSheet(p: V3): void {
-    const far = Math.hypot(p.x, p.y), f = num("au-cal-len", "", "m", "So lang ist das Maßband bis dort");
-    showSheet("Wie weit ist es wirklich?", h("p", { class: "au-p", text: `Die Kamera misst ${fmt(far)}.` }), f.el, row(btn("Übernehmen", () => {
+    const far = Math.hypot(p.x, p.y), f = num("au-cal-len", "", "m", "Länge bis dort"), chips = h("div", { class: "au-chips", role: "group", "aria-label": "Länge" });
+    const paint = () => chips.replaceChildren(...[["2", "Zollstock 2 m"], ["3", "Maßband 3 m"]].map(([v, t]) => { const c = btn(t, () => { f.i.value = v; paint(); }, f.i.value.trim() === v ? "on" : ""); c.dataset.len = v; return c; }));
+    f.i.addEventListener("input", paint); f.i.addEventListener("change", paint); paint();
+    showSheet("Wie weit ist es wirklich?", h("p", { class: "au-p", text: `Die Kamera misst ${fmt(far)}.` }), chips, f.el, row(btn("Übernehmen", () => {
       const mm = parseM(f.i.value); if (!mm || mm < 1000) { say("Bitte die Länge in Metern eingeben, mindestens 1 Meter."); return; }
       const t = tiltFix(calEye, far, mm, tiltNow());
       if (t === null) { say("Das passt nicht zusammen. Bitte prüfe die Handyhöhe und das Maß und ziele noch einmal."); return; }
-      localStorage.setItem(K_TILT, String(t)); stopCal();
+      localStorage.setItem(K_TILT, String(t));
+      const next = afterCal; if (!next) { stopCal(); return; }
+      afterCal = null; held = null; tracker?.adjust?.(t); hideSheet(); next(); say("Handy ist abgeglichen. Jetzt geht es los.");
     }, "primary", "au-cal-ok")), row(btn("Noch einmal zielen", hideSheet)));
   }
-  async function begin(t: Tracker, resume: boolean, cal = false): Promise<void> {
+  /** `prep` stellt das Aufmaß ein, sobald gemessen wird; fehlt es, wird nur abgeglichen */
+  async function begin(t: Tracker, resume: boolean, prep: (() => void) | null): Promise<void> {
+    const cal = !prep || !calibrated();
+    if (cal) { held = s; s = emptySurvey(); undoStack = []; frame = FRAME0; phase = { k: "cal" }; } else prep();
     tracker = t; scene = new SurveyScene(tags); scene.setFrame(frame);
     t.onSight = look;
-    t.onEnd = () => { tracker = null; save(); if (held) { s = held; held = null; } intro("Die Kamera wurde beendet. Dein Stand ist noch da."); };
+    t.onEnd = () => { tracker = null; save(); if (held) { s = held; held = null; } afterCal = null; phase = { k: "idle" }; intro("Die Kamera wurde beendet. Dein Stand ist noch da."); };
     root.classList.remove("au-intro"); introBox.remove(); ui.classList.remove("au-off");
     try { await t.start(stage, scene.scene); }
-    catch (e) { t.stop(); tracker = null; intro(failText(e)); return; }
+    catch (e) { t.stop(); tracker = null; if (held) { s = held; held = null; } phase = { k: "idle" }; intro(failText(e)); return; }
     lostAt = 0; base = null; wayPoint = null; redoStack = [];
-    if (cal) { phase = { k: "cal" }; redraw(); return; }
+    const ready = () => { if (cal) prep!(); measure(resume); };
+    if (cal) { afterCal = prep && ready; redraw(); calIntro(); return; }
+    ready();
+  }
+  function measure(resume: boolean): void {
     s.rough = true; s.fit ??= true;
     if (resume) { mustFind = true; phase = { k: "idle" }; redraw(); spotSheet(); return; }
     // Am Außengerät: Wo man steht, fängt die Leitung an. An der Wand wird der Anfang gezeigt.
@@ -476,7 +496,7 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
     };
     paint();
     const more_ = from && !s.runs.length ? h("button", { type: "button", class: `au-b${from.straight ? " primary" : ""}`, id: "au-onward" }, `An „${from.name}“ weitermessen`) : null;
-    const set = localStorage.getItem(K_TILT) !== null, cal = h("div", { class: "au-cal" }, guide("band"), h("div", {}, h("b", { text: set ? "Handy ist abgeglichen ✓" : "Genauer messen" }), h("p", { class: "au-p", text: "Leg ein Maßband gerade auf den Boden, am besten 3 m. Halte das Handy über den Anfang und ziele auf das Ende." }), h("button", { type: "button", class: "au-b", id: "au-cal" }, set ? "Neu abgleichen" : "Handy abgleichen")));
+    const set = calibrated(), cal = h("div", { class: "au-cal" }, guide("band"), h("div", {}, h("b", { text: set ? "Handy ist abgeglichen ✓" : "Leg einen Zollstock bereit" }), h("p", { class: "au-p", text: set ? "Das gilt für dieses Handy. Neu abgleichen nur, wenn du es anders hoch hältst oder die Maße nicht passen." : "Vor dem ersten Messen gleichst du dein Handy einmal damit ab. Das dauert nur kurz und macht die Maße genauer." }), ...(set ? [h("button", { type: "button", class: "au-b", id: "au-cal" }, "Neu abgleichen")] : [])));
     const x = h("button", { type: "button", class: "au-x", "aria-label": "Schließen" }, "✕"); x.addEventListener("click", shut);
     introBox.replaceChildren(h("header", {}, h("h2", { text: "Maß nehmen mit Kamera" }), x), ...(problem ? [h("p", { class: "au-warn", id: "au-problem", text: problem })] : []),
       ...(more_ && from!.straight ? [h("p", { class: "au-p", text: "Du zeigst der Kamera zuerst eine Stelle, die schon im Plan ist. Von dort geht es weiter." })] : [h("p", { class: "au-q", text: "Wo fängst du an?" }), pick, hang]),
@@ -490,10 +510,10 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
       if (!(cm >= 50 && cm <= 250)) { tell("Bitte eintragen, wie hoch du das Handy hältst (50 bis 250 cm)."); eye.i.focus(); return null; }
       localStorage.setItem(K_EYE, eye.i.value); calEye = cm * 10; return new TiltTracker(calEye, tiltNow());
     };
-    more_?.addEventListener("click", () => { const t = make(); if (!t) return; onward = true; s = structuredClone(from!.survey); undoStack = []; frame = FRAME0; void begin(t, true); });
-    cal.querySelector("button")!.addEventListener("click", () => { const t = make(); if (!t) return; held = s; s = emptySurvey(); undoStack = []; frame = FRAME0; void begin(t, false, true); });
-    go.addEventListener("click", () => { const t = make(); if (!t) return; onward = false; s = emptySurvey(); undoStack = []; frame = FRAME0; void begin(t, false); });
-    cont.addEventListener("click", () => { const t = make(); if (!t || !old) return; s = old; undoStack = []; frame = FRAME0; void begin(t, true); });
+    more_?.addEventListener("click", () => { const t = make(); if (!t) return; void begin(t, true, () => { onward = true; s = structuredClone(from!.survey); undoStack = []; frame = FRAME0; }); });
+    cal.querySelector("button")?.addEventListener("click", () => { const t = make(); if (t) void begin(t, false, null); });
+    go.addEventListener("click", () => { const t = make(); if (!t) return; void begin(t, false, () => { onward = false; s = emptySurvey(); undoStack = []; frame = FRAME0; }); });
+    cont.addEventListener("click", () => { const t = make(); if (!t || !old) return; void begin(t, true, () => { s = old; undoStack = []; frame = FRAME0; }); });
     if (!given && !navigator.mediaDevices?.getUserMedia) { tell("Hier ist keine Kamera verfügbar."); go.disabled = cont.disabled = true; }
   }
   intro();

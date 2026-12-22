@@ -1,11 +1,12 @@
 // Browser-Prüfung Schritt 97: Leitungsplanung – Gebäudeelemente (Wand mit „Wie hoch?“, Tür 90 × 220 cm drehbar,
 // Fenster, Decke mit eigener grüner Ebene) und Knopf „3D-Ansicht“ (grau bei einer Ebene, gold ab zwei, nur ansehen,
 // Wände vor Leitungen durchsichtig, Hinweise Wand- und Deckendurchgang).
-import { launch, reporter, URL } from "./helpers.mjs";
+import { launch, reporter, skipStartChoice, URL } from "./helpers.mjs";
 import { mkdirSync } from "node:fs";
 const OUT = process.env.SHOTS ?? "test-results/plan";
 mkdirSync(OUT, { recursive: true });
 const browser = await launch();
+skipStartChoice(browser);
 const R = reporter();
 process.on("uncaughtException", (e) => { console.log("Error " + e.message.split("\n")[0]); R.finish(); process.exit(1); });
 const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, deviceScaleFactor: process.env.SHOTS ? 2 : 1 });
@@ -26,12 +27,14 @@ await page.uncheck("#pl-snap");
 await page.setInputFiles("#pl-file-bg", "tests/e2e/assets/grundriss-eg.png");
 await page.waitForFunction(() => window.__plan.editor.page.background !== null);
 await page.waitForTimeout(300);
-const raw = (px, py) => page.evaluate(([x, y]) => { const c = window.__plan.canvas, r = document.getElementById("pl-canvas-host").querySelector("svg").getBoundingClientRect(); const s = c.viewport.toScreen({ x, y }); return { x: r.left + s.x, y: r.top + s.y }; }, [px, -py]);
-await page.click('[data-ptool="calibrate"]');
+const raw = (px, py) => page.evaluate(([x, y]) => { const c = window.__plan.canvas, r = c.svg.getBoundingClientRect(); const s = c.viewport.toScreen({ x, y }); return { x: r.left + s.x, y: r.top + s.y }; }, [px, -py]);
+await page.waitForFunction(() => window.__plan.tool === "calibrate"); // nach dem Laden schon aktiv
+await page.waitForTimeout(600); // Hilfe-Leiste links schiebt den Plan erst zur Seite
 { const a = await raw(100, 1120), b = await raw(1100, 1120); await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(b.x, b.y, { steps: 5 }); await page.mouse.up(); }
-await page.fill("#pl-cal-len", "10");
-await page.click("#pl-cal-ok");
-const scr = (px, py) => page.evaluate(([x, y]) => { const c = window.__plan.canvas, r = document.getElementById("pl-canvas-host").querySelector("svg").getBoundingClientRect(); const s = c.viewport.toScreen({ x, y }); return { x: r.left + s.x, y: r.top + s.y }; }, [px * 10, -py * 10]);
+page.setDefaultTimeout(8000);
+await page.waitForSelector("#pl-cal-len", { state: "attached" });
+await page.evaluate(() => { document.getElementById("pl-cal-len").value = "10"; document.getElementById("pl-cal-ok").click(); });
+const scr = (px, py) => page.evaluate(([x, y]) => { const c = window.__plan.canvas, r = c.svg.getBoundingClientRect(); const s = c.viewport.toScreen({ x, y }); return { x: r.left + s.x, y: r.top + s.y }; }, [px * 10, -py * 10]);
 const clickPx = async (px, py) => { const p = await scr(px, py); await page.mouse.click(p.x, p.y); };
 const dragPx = async (a, b) => { const p = await scr(...a), q = await scr(...b); await page.mouse.move(p.x, p.y); await page.mouse.down(); await page.mouse.move(q.x, q.y, { steps: 6 }); await page.mouse.up(); };
 
@@ -173,7 +176,7 @@ R.check("Esc schließt das Fenster ohne Änderung", !(await page.isVisible("#pl-
   const cx = (P) => P.reduce((s, q) => s + q.x, 0) / 4;
   R.check("Wandstärke 20 cm und Höhe 2,50 m eingegeben, Mitte bleibt", Math.abs(th(w1.points) - 200) < 1 && w1.height === 2500 && Math.abs(cx(w1.points) - cx(w0.points)) < 1, JSON.stringify(w1));
   // Ecke ziehen: bleibt rechteckig
-  { const P = w1.points; const i = 1; const a = await page.evaluate(([x, y]) => { const c = window.__plan.canvas, r = document.getElementById("pl-canvas-host").querySelector("svg").getBoundingClientRect(); const s = c.viewport.toScreen({ x, y }); return { x: r.left + s.x, y: r.top + s.y }; }, [P[i].x, P[i].y]);
+  { const P = w1.points; const i = 1; const a = await page.evaluate(([x, y]) => { const c = window.__plan.canvas, r = c.svg.getBoundingClientRect(); const s = c.viewport.toScreen({ x, y }); return { x: r.left + s.x, y: r.top + s.y }; }, [P[i].x, P[i].y]);
     await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(a.x + 15, a.y + 3, { steps: 4 }); await page.mouse.up(); }
   const w2 = await midWall();
   const P2 = w2.points;

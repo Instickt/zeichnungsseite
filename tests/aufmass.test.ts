@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { FRAME0, UP, add, dist, len, reanchor, sub, toWorld, turn, unit, v3, type Ray, type V3 } from "../src/aufmass/geo";
 import { addLeg, aim, anotherFromStart, connectHole, continueFrom, emptySurvey, endOf, endWithDevice, endWithHole, jump, lastDir, legLength, readSurvey, setLength, spots, startRun, totalLength, type Heading, type Surface, type Survey } from "../src/aufmass/survey";
-import { insertSurvey } from "../src/aufmass/toPlan";
+import { insertSurvey, updateSurvey } from "../src/aufmass/toPlan";
+import { SHOW, autoWalls } from "../src/aufmass/walls";
+import { passThroughs } from "../src/plan/building";
 import { computeBom } from "../src/plan/bom";
 import { lineRuns } from "../src/plan/runs3d";
 import { emptyPlanProject } from "../src/plan/model";
@@ -186,5 +188,31 @@ describe("Echte Maße übernehmen", () => {
     expect(updateSurvey(p, g.id, w)).toBe(true); for (const kind of ["kaelte-saug", "kaelte-fluessig", "elektro"]) expect(sum(kind)).toBeCloseTo(7.5, 2);
     expect(g.elements.filter((x) => x.type === "device").length).toBe(2);
     const back = parsePlan(serializePlan({ project: p, assets: {} })).project; expect(computeBom(back)).toEqual(computeBom(p));
+  });
+});
+
+describe("Wände zum Aufmaß", () => {
+  const N = v3(0, -1, 0), wand = { kind: "wand" as const, n: N };
+  const build = (thickness: number | null) => {
+    const s = emptySurvey(), r = startRun(s, s.rooms[0].id, v3(0, 0, 0), wand);
+    addLeg(r, v3(0, 0, 2200), wand); addLeg(r, v3(1000, 0, 2200), wand); const h = endWithHole(s, r);
+    const i = connectHole(s, h.id, "Raum 1", thickness, false, 0), y = thickness ?? 0, inn = { kind: "wand" as const, n: v3(0, 1, 0) };
+    addLeg(i, v3(-1000, y, 2200), inn); addLeg(i, v3(-1000, y + 1500, 2200), { kind: "wand", n: v3(1, 0, 0) }); s.yaw = 0;
+    return s;
+  };
+  it("eine Wand je Fläche, beide Seiten des Durchbruchs sind dieselbe Wand", () => {
+    const w = autoWalls(build(300)); expect(w.length).toBe(2);
+    expect(w[0].points.map((p) => p.y).sort((a, b) => a - b)).toEqual([0, 0, 300, 300]); expect(w[0].holes).toEqual([v3(1000, 150, 2200)]);
+    // Innenecke: Die zweite Wand beginnt an der ersten und liegt hinter der Leitung
+    expect(Math.min(...w[1].points.map((p) => p.y))).toBe(300); expect(Math.max(...w[1].points.map((p) => p.x))).toBe(-1000);
+    expect(Math.min(...w[0].points.map((p) => p.x))).toBe(-1000 - SHOW.thickness);
+  });
+  it("offene Dicke: Leitung bleibt gleich lang, die Wand liegt mittig um sie", () => { const w = autoWalls(build(null)); expect(w.length).toBe(2); expect(w[0].points.map((p) => p.y).sort((a, b) => a - b)).toEqual([-60, -60, 60, 60]); });
+  it("im Plan: Durchgang ohne erfundenen Abstand zur Kante; gelöschte Wand kommt nicht wieder, alte Aufmaße bekommen ihre Wände", () => {
+    const p = emptyPlanProject(), s = build(300), g = insertSurvey(p, s), m = passThroughs(g);
+    expect(m.length).toBe(1); expect(m[0]).toMatchObject({ kind: "wand", z: 2200, floorZ: 0 }); expect(m[0].edgeDist).toBeUndefined();
+    const again = parsePlan(serializePlan({ project: p, assets: {} })).project.pages[0].elements.filter((e) => e.type === "wall"); expect(again.length).toBe(2); expect(again[0]).toHaveProperty("auto.holes.0.z", 2200);
+    g.elements = g.elements.filter((e) => e.type !== "wall"); updateSurvey(p, g.id, structuredClone(g.survey!)); expect(g.elements.some((e) => e.type === "wall")).toBe(false);
+    delete g.survey!.walls; updateSurvey(p, g.id, structuredClone(g.survey!)); expect(g.elements.filter((e) => e.type === "wall").length).toBe(2);
   });
 });

@@ -1,6 +1,7 @@
 /** Leitungen, Geräte und Durchbrüche über dem Kamerabild (three.js) mit Beschriftungen als HTML. */
 import * as THREE from "three";
 import { DEVICE_KIND, MEDIUM, PIPE_KIND, PLACEHOLDER_DEVICE_MM } from "../plan/elements";
+import { buildDevice } from "../plan/device3d";
 import { cross, dist, mul, add, sub, unit, UP, v3, type Frame, type V3 } from "./geo";
 import { fmt } from "./text";
 import { farSide, farSurf, legLength, type Along, type Heading, type Surface, type Survey } from "./survey";
@@ -63,9 +64,13 @@ export class SurveyScene {
     if (live) m.scale.set(r / 1000, l / 1000, r / 1000);
     m.position.copy(toThree(mul(add(a, b), 0.5))); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), toThree(unit(sub(b, a)), 1));
   }
-  private box(g: THREE.Group, p: V3, surf: Surface, w: number, d: number, h: number, color: string, opacity = 1): void {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w / 1000, h / 1000, d / 1000), this.mat(color, opacity));
-    m.position.copy(toThree(p)); m.rotation.y = surf.kind === "wand" ? Math.atan2(surf.n.y, surf.n.x) + Math.PI / 2 : 0; g.add(m);
+  /** Geräte sehen hier aus wie in der 3D-Ansicht des Plans (dort mm und z hoch) */
+  private bodies: { dispose(): void }[] = [];
+  private device(d: Survey["devices"][number], p: V3, w: number, depth: number): number {
+    const b = buildDevice({ kind: d.kind, w, d: depth }), m = new THREE.Group(); this.bodies.push(b);
+    b.group.rotation.x = -Math.PI / 2; b.group.scale.setScalar(0.001);
+    m.add(b.group); m.position.copy(toThree(p)); m.rotation.y = d.surf.kind === "wand" ? Math.atan2(d.surf.n.y, d.surf.n.x) + Math.PI / 2 : 0; this.fixed.add(m);
+    return b.height;
   }
   /** Bündel entlang einer Strecke; sitzt auf der Fläche auf */
   private bundle(g: THREE.Group, a: V3, b: V3, surf: Surface, along: Along | null, opacity = 1): void {
@@ -83,7 +88,7 @@ export class SurveyScene {
   }
   /** here = Raum, in dem gerade gemessen wird; alles andere liegt hinter der Wand und wird blass */
   draw(s: Survey, here: string | null = null): void {
-    this.clear(this.fixed); this.tagHost.replaceChildren(); this.tags = [];
+    this.clear(this.fixed); this.bodies.forEach((b) => b.dispose()); this.bodies = []; this.tagHost.replaceChildren(); this.tags = [];
     const tag = (l: Label) => { const el = document.createElement("span"); el.className = `au-tag ${l.cls}`; el.textContent = l.text; this.tagHost.append(el); this.tags.push({ el, p: l.p }); };
     for (const r of s.runs) r.legs.forEach((l, i) => {
       const near = !here || r.room === here;
@@ -100,11 +105,9 @@ export class SurveyScene {
     }
     for (const d of s.devices) {
       if (here && d.room !== here) continue;
-      const ph = PLACEHOLDER_DEVICE_MM[d.kind], hh = d.kind === "aussengeraet" ? 700 : d.kind === "kassette" ? 250 : d.kind === "truhengeraet" ? 600 : 300;
-      const c = d.surf.kind === "wand" ? add(d.p, d.surf.n, ph.h / 2) : add(d.p, d.surf.n, hh / 2);
       // das Außengerät steht schon da und ist im Kamerabild zu sehen
-      if (d.kind !== "aussengeraet") this.box(this.fixed, c, d.surf, ph.w, ph.h, hh, "#f2f5f8", 0.5);
-      tag({ p: d.kind === "aussengeraet" ? add(d.p, UP, 130) : add(c, UP, hh / 2 + 60), text: `${d.label} · ${DEVICE_KIND[d.kind].label.replace(/ \(.*/, "")}`, cls: "au-dev" });
+      const ph = PLACEHOLDER_DEVICE_MM[d.kind], c = d.surf.kind === "wand" ? add(d.p, d.surf.n, ph.h / 2) : d.p, hh = d.kind === "aussengeraet" ? 0 : this.device(d, c, ph.w, ph.h);
+      tag({ p: d.kind === "aussengeraet" ? add(d.p, UP, 130) : add(c, UP, hh + 60), text: `${d.label} · ${DEVICE_KIND[d.kind].label.replace(/ \(.*/, "")}`, cls: "au-dev" });
     }
   }
   drawLive(l: Live | null, along: Along | null): void {
@@ -128,5 +131,5 @@ export class SurveyScene {
       if (show) t.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
     }
   }
-  dispose(): void { this.clear(this.fixed); this.clear(this.moving); this.rod.dispose(); this.cube.dispose(); this.mats.forEach((m) => m.dispose()); this.mats.clear(); this.spare = []; }
+  dispose(): void { this.clear(this.fixed); this.bodies.forEach((b) => b.dispose()); this.clear(this.moving); this.rod.dispose(); this.cube.dispose(); this.mats.forEach((m) => m.dispose()); this.mats.clear(); this.spare = []; }
 }

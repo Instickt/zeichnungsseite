@@ -11,7 +11,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { cadMouse } from "../cad/mouseNav";
 import { formatHeight, levelOfElement } from "./levels";
 import type { PlanPage } from "./model";
-import { buildPlanScene, type PlanScene } from "./scene3d";
+import { WALL_BACK, buildPlanScene, type PlanScene } from "./scene3d";
 import { passThroughs, type PassThrough } from "./building";
 import { buildEnvironment, type Environment } from "./env3d";
 
@@ -33,7 +33,7 @@ const h = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, 
   return el;
 };
 
-const OPAQUE_WALL = 1, GHOST_WALL = 0.13, CEILING_OPACITY = 0.3, GHOST_CEILING = 0.07;
+const OPAQUE_WALL = 1, GHOST_WALL = 0.13, /** Wände aus dem Kamera-Aufmaß tragen die Leitung und bleiben deutlicher stehen */ GHOST_AUTO = 0.42, CEILING_OPACITY = 0.3, GHOST_CEILING = 0.07;
 
 export interface View3dInfo {
   open: boolean;
@@ -137,11 +137,11 @@ export function setupView3d(getPage: () => PlanPage, getAssets: () => Record<str
         raycaster.set(cam, dir.normalize());
         raycaster.near = 0;
         raycaster.far = dist - 40;
-        for (const hit of raycaster.intersectObjects(targets, false)) next.add(hit.object.userData.wallId ?? hit.object.userData.ceilingId);
+        for (const hit of raycaster.intersectObjects(targets, false)) if (!hit.object.parent?.userData.auto || dist - hit.distance > WALL_BACK + 40) next.add(hit.object.userData.wallId ?? hit.object.userData.ceilingId);
       }
     }
     ghosted = next;
-    for (const g of S.walls) setOpacity(g, ghosted.has(g.userData.wallId) ? GHOST_WALL : OPAQUE_WALL, !ghosted.has(g.userData.wallId));
+    for (const g of S.walls) setOpacity(g, ghosted.has(g.userData.wallId) ? (g.userData.auto ? GHOST_AUTO : GHOST_WALL) : OPAQUE_WALL, !ghosted.has(g.userData.wallId));
     for (const g of S.ceilings) setOpacity(g, ghosted.has(g.userData.ceilingId) ? GHOST_CEILING : CEILING_OPACITY, false);
   }
   function setOpacity(g: THREE.Group, o: number, depthWrite: boolean): void {
@@ -296,7 +296,8 @@ export function setupView3d(getPage: () => PlanPage, getAssets: () => Record<str
       ceilBtn.disabled = !nC;
       ceilBtn.title = nC ? "Alle Decken aus- bzw. einblenden" : "Noch keine Decke gezeichnet (Gebäudeelemente → Decke)";
       const pts = markers.filter((x) => !x.at);
-      legend.textContent = pts.length ? `${pts.filter((x) => x.m.kind === "wand").length} Wanddurchgänge · ${pts.filter((x) => x.m.kind === "decke").length} Deckendurchgänge` : "";
+      const count = (kind: string, one: string, many: string) => { const n = pts.filter((x) => x.m.kind === kind).length; return `${n} ${n === 1 ? one : many}`; };
+      legend.textContent = pts.length ? `${count("wand", "Wanddurchgang", "Wanddurchgänge")} · ${count("decke", "Deckendurchgang", "Deckendurchgänge")}` : "";
       legend.hidden = !pts.length;
       levelList(page);
       resize();

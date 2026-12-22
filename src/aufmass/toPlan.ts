@@ -2,7 +2,8 @@
  * Aufmaß → Leitungsplan: ein neues Blatt mit Ebenen (je gemessener Höhe), Leitungen, Geräten und Durchbrüchen.
  * Alles sind normale Bauteile des Leitungsplans – 2D, 3D, Stückliste, Angebot und Rechnung arbeiten damit wie gewohnt.
  */
-import { makeDevice, makeNote, makePipe, nextDeviceLabel } from "../plan/elements";
+import { autoWalls } from "./walls";
+import { PLACEHOLDER_DEVICE_MM, makeDevice, makeNote, makePipe, nextDeviceLabel } from "../plan/elements";
 import { GROUND_ID, LEVEL_COLORS, formatHeight } from "../plan/levels";
 import { makePage, type Pipe, type PlanElement, type PlanLevel, type PlanPage, type PlanProject } from "../plan/model";
 import { addCompanions, companionKind, pairOf } from "../plan/mouseMenu";
@@ -23,7 +24,7 @@ function straighten(s: Survey): number {
 /** Kennungen hängen an den Teilen des Aufmaßes: Beim erneuten Einfügen findet jedes Teil sein altes wieder */
 export function planPage(s: Survey, name: string): { page: PlanPage; roots: string[] } {
   const page = makePage("plan", name), yaw = s.yaw ??= straighten(s);
-  page.camera = true; page.survey = structuredClone(s);
+  page.camera = true; s.walls = true; page.survey = structuredClone(s);
   const P = (p: V3): V3 => { const q = turn(p, yaw); return { x: Math.round(q.x * 10) / 10, y: Math.round(q.y * 10) / 10, z: Math.round(q.z) }; };
   const levels: PlanLevel[] = [{ id: GROUND_ID, name: "Boden", height: 0, color: LEVEL_COLORS[0], background: null, mmPerPx: null }];
   const levelAt = (z: number, key: string): PlanLevel => {
@@ -35,9 +36,11 @@ export function planPage(s: Survey, name: string): { page: PlanPage; roots: stri
   };
   const devId = new Map<string, string>();
   for (const d of s.devices) {
-    const p = P(d.p), e = makeDevice({ x: p.x, y: p.y }, d.kind, d.label);
+    // an der Wand sitzt das Gerät mit dem Rücken auf der Wandfläche; auf dem Boden schaut es von der Wand weg, an der die Leitung hochgeht
+    const wall = d.surf.kind === "wand" ? d.surf : s.runs.filter((r) => r.device === d.id).flatMap((r) => r.legs).find((l) => l.surf.kind === "wand")?.surf;
+    const n = wall && turn(wall.n, yaw), back = d.surf.kind === "wand" ? PLACEHOLDER_DEVICE_MM[d.kind].h / 2 : 0, p = P(d.p), e = makeDevice({ x: p.x + (n?.x ?? 0) * back, y: p.y + (n?.y ?? 0) * back }, d.kind, d.label);
     e.id = d.id; e.level = levelAt(p.z, d.id).id;
-    e.rotation = d.surf.kind === "wand" ? Math.round(facing({ ...d.surf, n: turn(d.surf.n, yaw) })) : 0;
+    e.rotation = wall && n ? Math.round(facing({ ...wall, n })) : 0;
     const h = heightIn(s, d.room, d.p);
     if (h !== null) { e.mountHeight = Math.max(0, Math.round(h)); e.mountReference = "Anschluss, mit der Kamera gemessen"; }
     e.note = room(s, d.room).name;
@@ -86,6 +89,12 @@ export function planPage(s: Survey, name: string): { page: PlanPage; roots: stri
     e.id = x.id; e.level = levelAt(p.z, x.id).id;
     e.text = `Durchbruch ${x.n} · ${room(s, x.room).name}${x.toRoom ? ` → ${room(s, x.toRoom).name}` : ""}\n${where} ${x.thickness === null ? "Dicke offen" : `${meters(x.thickness)} m`} · Höhe ${formatHeight(p.z)}`;
     page.elements.push(e);
+  }
+  for (const w of autoWalls(s)) {
+    // Kleine Unterschiede im gemessenen Fußboden ergeben keine eigene Ebene
+    const near = levels.reduce((a, b) => (Math.abs(b.height - w.base) < Math.abs(a.height - w.base) ? b : a)), lv = Math.abs(near.height - w.base) <= 300 ? near : levelAt(Math.round(w.base), w.id);
+    const Q = (q: { x: number; y: number }) => { const p = P({ ...q, z: 0 }); return { x: p.x, y: p.y }; };
+    page.elements.push({ id: w.id, type: "wall", shape: "rect", points: w.points.map(Q), height: Math.round(w.top - lv.height), auto: { holes: w.holes.map((h) => ({ ...P(h) })) }, level: lv.id });
   }
   page.levels = levels.sort((a, b) => a.height - b.height);
   // Zuerst die Ebene zeigen, auf der die meiste Leitung liegt (der Boden ist meist leer)
@@ -147,7 +156,7 @@ export function updateSurvey(p: PlanProject, pageId: string, s: Survey): boolean
   const a = s.along; if (a && !same(a, was.along)) for (const k of ["second", "duct", "cond", "elec"] as const) pick[k] = a[k];
   const fresh: PlanElement[] = [];
   for (const e of now.elements) {
-    const o = old.get(e.id); if (!o) { if (!gen0.has(e.id)) fresh.push(e); continue; }
+    const o = old.get(e.id); if (!o) { if (!gen0.has(e.id) || (e.type === "wall" && !was.walls)) fresh.push(e); continue; }
     const q = blend(o, gen0.get(e.id), e); if (q.type === "pipe") { delete q.bundle; delete q.lane; } fresh.push(q);
   }
   // Gerätenamen dürfen im Projekt nur einmal vorkommen

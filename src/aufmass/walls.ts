@@ -1,0 +1,70 @@
+/**
+ * Wände zum Aufmaß: Überall, wo die Leitung an einer Wand läuft, um eine Ecke geht oder durch die Wand muss, entsteht
+ * eine Wand im Plan, damit man die 3D-Ansicht versteht. Lage und Richtung kommen aus dem Aufmaß, die Wanddicke nur, wenn
+ * sie dort angegeben ist. Länge, Höhe und eine offene Dicke sind reine Anschauung (Wall.auto) und gelten nirgends als Maß.
+ */
+import { PLACEHOLDER_DEVICE_MM } from "../plan/elements";
+import { deviceHeight } from "../plan/device3d";
+import { add, dist, dot, flat, sub, v3, type V3 } from "./geo";
+import { farSide, room, type Survey } from "./survey";
+
+/** Anschauung, solange nichts gemessen ist (mm) */
+export const SHOW = { thickness: 120, height: 2500, margin: 500 } as const;
+export interface AutoWall { id: string; /** vier Ecken in der Draufsicht */ points: { x: number; y: number }[]; base: number; top: number; /** Mitte der Durchbrüche */ holes: V3[] }
+interface W { id: string; n: V3; u: V3; /** Lage der Wandfläche auf der Seite von n */ c: number; t: number | null; /** Durchbruch mit offener Dicke: beide Seiten liegen auf derselben Fläche */ thin: boolean; lo: number; hi: number; end: [number | null, number | null]; base: number; top: number; holes: V3[] }
+
+/** gleiche Richtung (5°) und gleiche Fläche (mm) */
+const SAME_DIR = 0.996, SAME_PLANE = 80, NEAR = 3000;
+
+export function autoWalls(s: Survey): AutoWall[] {
+  const out: W[] = [];
+  const holes = s.holes.filter((h) => h.surf.kind === "wand");
+  const floor = (id: string) => room(s, id).floor;
+  const on = (w: W, n: V3, p: V3): boolean => { const k = dot(w.n, n), d = dot(w.n, p) - w.c; return (k > SAME_DIR && Math.abs(d) < SAME_PLANE) || (k < -SAME_DIR && Math.abs(d + (w.t ?? 0)) < SAME_PLANE); };
+  const touch = (w: W, p: V3, side: number, up: number) => { const x = dot(w.u, p); w.lo = Math.min(w.lo, x - side); w.hi = Math.max(w.hi, x + side); w.top = Math.max(w.top, p.z + up); };
+  const wallAt = (key: string, nn: V3, a: V3, b: V3, roomId: string): W => {
+    const n = flat(nn)!, f = floor(roomId) ?? Math.min(a.z, b.z, 0);
+    let w = out.find((x) => { const p = dot(x.u, a), q = dot(x.u, b); return on(x, n, a) && Math.max(p, q) > x.lo - NEAR && Math.min(p, q) < x.hi + NEAR; });
+    if (!w) {
+      const u = v3(-n.y, n.x, 0);
+      w = { id: `wand-${key}`, n, u, c: dot(n, a), t: null, thin: false, lo: Infinity, hi: -Infinity, end: [null, null], base: f, top: f + SHOW.height, holes: [] };
+      // Durchbrüche in dieser Wand, von welcher Seite auch immer gebohrt
+      for (const h of holes) {
+        const k = dot(n, h.surf.n), d = dot(n, h.p) - w.c, t = h.thickness;
+        if (!(k > SAME_DIR ? Math.abs(d) < SAME_PLANE : k < -SAME_DIR && Math.abs(d + (t ?? 0)) < SAME_PLANE)) continue;
+        if (t === null) w.thin = w.t === null; else { w.t ??= t; w.thin = false; }
+      }
+      out.push(w);
+    }
+    w.base = Math.min(w.base, f);
+    touch(w, a, 0, 300); touch(w, b, 0, 300);
+    return w;
+  };
+  for (const r of s.runs) {
+    let last: { w: W; dir: V3; n: V3 } | null = null;
+    r.legs.forEach((l, i) => {
+      const a = i ? r.legs[i - 1].to : r.start, d = flat(sub(l.to, a));
+      if (l.surf.kind !== "wand" || l.through || dist(a, l.to) < 1) { last = null; return; }
+      const w = wallAt(`${r.id}-${i}`, l.surf.n, a, l.to, r.room), n = flat(l.surf.n)!;
+      if (last && last.w !== w && d && dot(n, last.n) < SAME_DIR) {
+        // Ecke: beide Wände treffen sich genau hier; innen deckt die erste die Dicke der zweiten mit ab
+        const inner = dot(d, last.n) > 0, A = last.w, sa = Math.sign(dot(A.u, last.dir)) || 1, sb = -(Math.sign(dot(w.u, d)) || 1);
+        A.end[sa > 0 ? 1 : 0] = dot(A.u, a) + (inner ? sa * (w.t ?? SHOW.thickness) : 0);
+        w.end[sb > 0 ? 1 : 0] = dot(w.u, a);
+      }
+      last = d ? { w, dir: d, n } : last && last.w === w ? last : null;
+    });
+  }
+  for (const g of s.devices) {
+    if (g.surf.kind !== "wand" || !flat(g.surf.n)) continue;
+    const w = out.find((x) => on(x, g.surf.n, g.p)), ph = PLACEHOLDER_DEVICE_MM[g.kind];
+    if (w) touch(w, g.p, ph.w / 2 - SHOW.margin / 2, deviceHeight(g.kind, ph.w, ph.h) + 150);
+  }
+  for (const h of holes) { const w = out.find((x) => on(x, h.surf.n, h.p)); if (w) { touch(w, h.p, 0, 300); const q = farSide(h, h.thickness); w.holes.push(v3((h.p.x + q.x) / 2, (h.p.y + q.y) / 2, h.p.z)); } }
+  return out.map((w) => {
+    // eine Ecke begrenzt die Wand, außer es ist dahinter noch etwas gemessen
+    const [e0, e1] = w.end, lo = e0 !== null && e0 <= w.lo + SAME_PLANE ? e0 : w.lo - SHOW.margin, hi = e1 !== null && e1 >= w.hi - SAME_PLANE ? e1 : w.hi + SHOW.margin;
+    const t = w.t ?? SHOW.thickness, f = w.c + (w.thin ? t / 2 : 0), at = (x: number, y: number) => { const p = add(add(v3(0, 0, 0), w.u, x), w.n, y); return { x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10 }; };
+    return { id: w.id, points: [at(lo, f), at(hi, f), at(hi, f - t), at(lo, f - t)], base: w.base, top: w.top, holes: w.holes };
+  });
+}

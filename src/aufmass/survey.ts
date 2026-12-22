@@ -51,6 +51,8 @@ export interface Survey {
   rough: boolean;
   /** Kameramaße im Verhältnis zu den eingetippten mitrechnen */
   fit?: boolean;
+  /** Wände dazu sind im Plan angelegt */
+  walls?: boolean;
   /** Drehung im Plan, bleibt nach dem ersten Einfügen gleich */
   yaw?: number;
 }

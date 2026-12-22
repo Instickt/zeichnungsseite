@@ -17,6 +17,16 @@ export const NEWS: NewsItem[] = [
   {
     date: "2026-12-22",
     area: "Leitungsplanung",
+    title: "Geräte und Wände in 3D",
+    text: "Außengerät, Wandgerät, Truhengerät und Deckenkassette sehen in der 3D-Ansicht jetzt aus wie echte Geräte, auch in der Ansicht für deine Kunden. Beim Maß nehmen mit Kamera entstehen die Wände von selbst: an jedem Durchbruch und um jede Ecke. Ihre Länge und Höhe dienen nur der Anschauung.",
+    image: "./news/geraete-3d.webp",
+    imageAlt: "3D-Ansicht: Vom Außengerät läuft eine Leitung an der Wand hoch, durch die Wand und innen um die Ecke, daneben Außengerät, Wandgerät und Deckenkassette einzeln",
+    href: "./planung.html",
+    linkText: "Leitungsplanung öffnen",
+  },
+  {
+    date: "2026-12-22",
+    area: "Leitungsplanung",
     title: "Maß nehmen mit Kamera",
     text: "Miss Klimaleitungen direkt mit dem Handy: am Außengerät hinstellen, bis zur Wand zielen, „Wand“ antippen und das Handy hochziehen. Eine kleine Figur macht jeden Schritt vor. Daraus entstehen Plan, 3D-Ansicht und Stückliste. Im Plan berichtigst du einzelne Maße, die anderen rechnen im Verhältnis mit, und mit „Weiter messen“ geht es zurück in die Kamera. Kameramaße sind ungefähr, wichtige Längen bitte nachmessen.",
     image: "./news/kamera-aufmass.webp",
