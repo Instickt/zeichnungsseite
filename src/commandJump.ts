@@ -91,3 +91,8 @@ export function point(b: HTMLElement | null, text: string): void {
   setTimeout(end, text ? 8000 : 2600);
   if (text) setTimeout(() => document.addEventListener("pointerdown", end, { once: true, capture: true }), 0);
 }
+
+/** wartet hier gerade ein Befehl aus einem anderen Bereich? */
+export function jumpPending(): boolean {
+  try { const j = JSON.parse(localStorage.getItem(KEY) ?? "null") as Jump | null; return !!j && j.path === location.pathname && Date.now() - j.at < FRISCH_MS; } catch { return false; }
+}

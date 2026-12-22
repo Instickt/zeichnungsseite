@@ -311,6 +311,8 @@ export interface PlanPage {
   /** Sichtbarkeit und Sperre je Ebene; Hintergrund zusätzlich über `backgroundVisible` */
   layers: Record<LayerId, LayerState>;
   backgroundVisible: boolean;
+  /** Blatt aus „Maß nehmen mit Kamera“ (echte Maße; ein Grundriss kommt auf ein eigenes Blatt) */
+  camera?: boolean;
   /** Ebenen (Einbauhöhen); fehlt = nur eine Ebene auf Bodenhöhe */
   levels?: PlanLevel[];
   /** aktuell bearbeitete Ebene */

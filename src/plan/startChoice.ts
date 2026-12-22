@@ -1,0 +1,27 @@
+/**
+ * Leitungsplanung auf Handy und Tablet: Auswahl beim Start (leeres Projekt).
+ * Maß nehmen mit Kamera, Grundriss hochladen oder ohne Grundriss zeichnen. Nichts davon ist endgültig:
+ * Jeder Weg bekommt sein eigenes Blatt, die anderen bleiben über die Leiste erreichbar.
+ */
+import { icon } from "../icons";
+
+export interface StartChoiceHost { camera(): void; plan(): void; blank(): void; open(): void }
+
+export function setupStartChoice(host: StartChoiceHost): { show(): void } {
+  const d = document.createElement("dialog");
+  d.id = "pl-start-choice"; d.className = "pl-start-choice"; d.setAttribute("aria-labelledby", "pl-start-title");
+  const title = document.createElement("h2"); title.id = "pl-start-title"; title.textContent = "Wie möchtest du anfangen?";
+  d.append(title);
+  const add = (id: string, ic: string, name: string, text: string, fn: () => void, cls = "") => {
+    const b = document.createElement("button"), words = document.createElement("span"), strong = document.createElement("strong"), small = document.createElement("small");
+    b.type = "button"; b.id = id; b.className = `pl-start-card ${cls}`; strong.textContent = name; small.textContent = text; words.append(strong, small);
+    b.append(icon(ic, 30), words); b.addEventListener("click", () => { d.close(); fn(); }); d.append(b);
+  };
+  add("pl-start-camera", "camera", "Maß nehmen mit Kamera", "Leitung direkt im Raum abmessen", () => host.camera(), "pl-start-blue");
+  add("pl-start-plan", "image", "Grundriss hochladen", "PDF, Bild oder Foto vom Plan", () => host.plan());
+  add("pl-start-blank", "pipe", "Ohne Grundriss", "Leeres Blatt, frei zeichnen", () => host.blank());
+  const note = document.createElement("p"); note.textContent = "Du kannst später jederzeit wechseln. Jeder Weg bekommt sein eigenes Blatt.";
+  const open = document.createElement("button"); open.type = "button"; open.id = "pl-start-open"; open.textContent = "Gespeicherte Datei öffnen"; open.addEventListener("click", () => { d.close(); host.open(); });
+  d.append(note, open); document.body.append(d);
+  return { show: () => { if (!d.open) d.showModal(); } };
+}

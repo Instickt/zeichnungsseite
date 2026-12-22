@@ -36,7 +36,12 @@ export function groundLevel(page: PlanPage): PlanLevel {
 
 export function activeLevel(page: PlanPage): PlanLevel {
   const ls = levelsOf(page);
-  return ls.find((l) => l.id === page.activeLevel) ?? ls[0];
+  return ls.find((l) => l.id === page.activeLevel) ?? (page.camera ? fullest(page, ls) : ls[0]);
+}
+/** Kamera-Aufmaß beim Empfänger: der Boden ist meist leer, deshalb zuerst die Ebene mit den meisten Teilen */
+function fullest(page: PlanPage, ls: PlanLevel[]): PlanLevel {
+  const n = (l: PlanLevel) => page.elements.filter((e) => e.level === l.id).length;
+  return ls.reduce((a, b) => (n(b) > n(a) ? b : a));
 }
 
 export function levelById(page: PlanPage, id: string | undefined): PlanLevel {

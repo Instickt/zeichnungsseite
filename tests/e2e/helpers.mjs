@@ -59,3 +59,9 @@ export async function setHeight2D(page, v) {
   await page.fill("#h2d-height", v);
   await page.press("#h2d-height", "Enter");
 }
+
+/** Leitungsplanung am Handy: die Auswahl beim Start (step133) überspringen, wenn es im Test um etwas anderes geht */
+export function skipStartChoice(browser) {
+  const hook = (c) => c.addInitScript(() => { const show = HTMLDialogElement.prototype.showModal; HTMLDialogElement.prototype.showModal = function () { if (this.id !== "pl-start-choice") show.call(this); }; });
+  for (const k of ["newContext", "newPage"]) { const make = browser[k].bind(browser); browser[k] = async (...a) => { const c = await make(...a); await hook(c); return c; }; }
+}

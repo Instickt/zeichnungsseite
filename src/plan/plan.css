@@ -509,5 +509,21 @@ html.m .pl-bld-bar > button.pl-bld-auto { min-height: 46px; }
 body.live-on .pl-detect-3d { background: radial-gradient(circle at 50% 45%, #1d2b24 0%, #17211c 70%); }
 .pl-detect-3d canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 .pl-detect-q { position: absolute; transform: translate(-50%, -50%); width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: #d9480f; color: #fff; font-weight: 700; font-size: 0.8rem; }
-/* Aufmaß mit der Kamera: Knopf nur auf Handy und Tablet (dort ist die Kamera) */
-html:not(.m) body.bkb .bkb-bar #pl-camera { display: none; }
+/* Maß nehmen mit Kamera: nur auf Handy und Tablet (dort ist die Kamera), blau hervorgehoben */
+html:not(.m) body.bkb .bkb-bar .pl-camera-group { display: none; }
+body.bkb .bkb-bar button.rb.rb-camera { background: linear-gradient(160deg, #3f8ff0, #1f62c4); border: 1px solid #6fb0ff; border-radius: 8px; color: #fff; font-weight: 700; }
+body.bkb .bkb-bar button.rb.rb-camera .icon { color: #fff; }
+body.bkb .bkb-bar button.rb.rb-camera:hover { background: linear-gradient(160deg, #559dff, #2870d8); border-color: #9cc9ff; color: #fff; }
+
+/* Auswahl beim Start (Handy und Tablet) */
+dialog.pl-start-choice { border: 1px solid #3a424c; border-radius: 20px; background: #1a1f26; color: #fff; padding: 18px 16px; width: min(26rem, calc(100vw - 24px)); box-sizing: border-box; }
+dialog.pl-start-choice[open] { display: grid; gap: 12px; }
+dialog.pl-start-choice::backdrop { background: rgba(0, 0, 0, 0.62); }
+.pl-start-choice h2 { margin: 0 0 2px; font-size: 1.25rem; }
+.pl-start-choice p { margin: 0; font-size: 0.88rem; color: #b9c2cc; }
+body .pl-start-choice button { min-height: 48px; border-radius: 14px; border: 1px solid #46505c; background: #262d36; color: #fff; font: inherit; font-weight: 600; }
+body .pl-start-choice button.pl-start-card { display: flex; align-items: center; gap: 14px; min-height: 76px; padding: 10px 16px; text-align: left; }
+.pl-start-card .icon { flex: none; color: #ffb74d; }
+.pl-start-card span strong { display: block; font-size: 1.08rem; } .pl-start-card span small { display: block; font-size: 0.86rem; font-weight: 400; color: #c9d0d8; }
+body .pl-start-choice button.pl-start-blue { background: linear-gradient(160deg, #3f8ff0, #1f62c4); border-color: #6fb0ff; }
+.pl-start-blue .icon, .pl-start-blue span small { color: #fff; }

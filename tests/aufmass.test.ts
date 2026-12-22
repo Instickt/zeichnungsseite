@@ -136,3 +136,12 @@ describe("Bildwinkel beim einfachen Messen", () => {
     expect(fovFor(3 / 4, 9 / 16)).toBeLessThan(62); // iPad hochkant, oben und unten beschnitten
   });
 });
+
+describe("Kamera-Blatt beim Empfänger", () => {
+  it("ohne gemerkte Ebene ist die mit den meisten Teilen aktiv, sonst wie bisher die unterste", async () => {
+    const { makePage } = await import("../src/plan/model"), { activeLevel } = await import("../src/plan/levels"), { makePipe } = await import("../src/plan/elements");
+    const g = makePage("plan", "Aufmaß 1"), pipe = makePipe([{ x: 0, y: 0 }, { x: 1000, y: 0 }], "kaelte-saug"); pipe.level = "b";
+    g.levels = ["a", "b"].map((id, i) => ({ id, name: id, height: i * 450, color: "#123456", background: null, mmPerPx: null })); g.elements.push(pipe);
+    expect(activeLevel(g).id).toBe("a"); g.camera = true; expect(activeLevel(g).id).toBe("b");
+  });
+});

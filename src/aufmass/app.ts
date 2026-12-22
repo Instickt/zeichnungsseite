@@ -40,6 +40,8 @@ type Phase =
 export interface AufmassHost {
   finish(s: Survey, then: "plan" | "3d" | "bom" | "sales"): void;
   toast(m: string, error?: boolean): void;
+  /** Oberfläche ist zu (auch nach „Fertig“) */
+  closed?(): void;
 }
 export interface AufmassHandle { survey: Survey; readonly phase: string; close(): void; root: HTMLElement }
 
@@ -397,7 +399,7 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
   done.addEventListener("click", summary);
 
   /* ---------- Start und Ende ---------- */
-  function shut(): void { try { tracker?.stop(); } catch { /* schon zu */ } tracker = null; scene?.dispose(); root.remove(); document.documentElement.classList.remove("au-open"); }
+  function shut(): void { try { tracker?.stop(); } catch { /* schon zu */ } tracker = null; scene?.dispose(); root.remove(); document.documentElement.classList.remove("au-open"); host.closed?.(); }
   close.addEventListener("click", () => {
     if (!s.runs.length) { shut(); return; }
     showSheet("Aufmaß unterbrechen?", h("p", { class: "au-p", text: "Der Stand bleibt auf diesem Handy gespeichert. Beim nächsten Öffnen kannst du weitermachen." }), row(btn("Unterbrechen", () => { save(); shut(); }, "primary"), btn("Weiter messen", () => { hideSheet(); if (phase.k === "idle") spotSheet(); })));
