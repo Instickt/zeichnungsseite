@@ -12,6 +12,8 @@
  * Ein Raum, den 30 Tage niemand betreten hat, löscht sich selbst.
  *   GET  /r/<id>/info?t= → { expires } (wann er sich löscht – für die Raumliste); gelöscht: 410 { deleted }
  *   GET/POST /r/<id>/a/<Bild>/<Teil>?t= → Grundrisse und Fotos (verschlüsselt, in Teilen); GET /r/<id>/a?t= → Liste
+ *   Betreiber (nur mit gültigem Betreiber-Code): GET /op/rooms?t= · GET /op/bans?t= → { bans: [{ room, who, by, name, role, at }] }
+ *   POST /op/unban { t, room, who } · POST /op/close { t, room, by? } → Raum ohne Beitritt beenden
  *   POST /r/<id>/admin?t=<Besitzer> → { action: "rules" | "close" } ohne den Raum zu betreten
  */
 
@@ -122,6 +124,8 @@ export class LiveRoom {
   async fetch(request) {
     const url = new URL(request.url);
     if (url.pathname === "/init") return this.init(await request.json());
+    // nur vom Worker selbst aufgerufen, nachdem er den Betreiber-Code geprüft hat (von außen nicht erreichbar)
+    if (url.pathname === "/op-info" || url.pathname === "/op-unban" || url.pathname === "/op-close") return this.operator(url.pathname, request);
     if (url.pathname.endsWith("/info")) return this.info(url);
     const img = /\/a(?:\/([A-Za-z0-9_-]{1,60})\/(\d{1,3}))?$/.exec(url.pathname);
     if (img) return this.image(request, url, img[1], Number(img[2]));
@@ -170,6 +174,24 @@ export class LiveRoom {
     }
     if (d.action === "close") { await this.wipe(encOk(d.by) ? d.by : null); return json({ ok: true }, 200, {}); }
     return json({ error: "action" }, 400, {});
+  }
+
+  /** Betreiber-Übersicht: Sperren und Personenzahl ansehen, entsperren, Raum beenden – ohne beizutreten */
+  async operator(path, request) {
+    const meta = await this.ctx.storage.get("meta");
+    if (!meta) return json({ error: "gone" }, 404, {});
+    if (path === "/op-info") return json({ people: this.peers().filter((p) => p.role !== "op").length, bans: this.bans(meta, true) }, 200, {});
+    const d = await request.json();
+    if (path === "/op-close") { await this.wipe(encOk(d.by) ? d.by : null, "aufsicht"); return json({ ok: true }, 200, {}); }
+    const hit = await this.unban(meta, d.who);
+    return json(hit ? { ok: true } : { error: "keine solche Sperre" }, hit ? 200 : 404, {});
+  }
+  /** Sperre aufheben (Betreiber): seine eigenen und die des Besitzers, samt zugehörigem Gerät */
+  async unban(meta, who) {
+    let hit = false;
+    for (const list of [meta.opBanned, meta.banned]) if (list) for (const k of Object.keys(list)) if (k === who || (who && list[k]?.with === who)) { delete list[k]; hit = true; }
+    if (hit) { await this.ctx.storage.put("meta", meta); this.sendBans(meta); }
+    return hit;
   }
 
   /**
@@ -322,9 +344,7 @@ export class LiveRoom {
           return;
         }
         case "unban":
-          for (const list of [meta.opBanned, meta.banned]) if (list) for (const k of Object.keys(list)) if (k === m.who || list[k]?.with === m.who) delete list[k];
-          await this.ctx.storage.put("meta", meta);
-          this.sendBans(meta);
+          await this.unban(meta, m.who);
           return;
         case "close":
           await this.wipe(encOk(m.by) ? m.by : null, "aufsicht");
@@ -475,6 +495,18 @@ export class LiveRoom {
   }
 }
 
+/** gültiger Betreiber-Code? */
+async function isOperator(env, t) { return !!env.OPERATOR_TOKEN_HASH && typeof t === "string" && await sha256(t) === env.OPERATOR_TOKEN_HASH; }
+/** alle Räume aus dem Verzeichnis, mit Personenzahl und Sperren aus dem Raum selbst (die neuesten 200) */
+async function opRooms(env) {
+  const { rooms } = await (await env.REG.get(env.REG.idFromName("registry")).fetch("https://reg/list")).json();
+  return Promise.all(rooms.map(async (r, i) => {
+    let info = {};
+    if (i < 200) try { const x = await env.ROOMS.get(env.ROOMS.idFromName(r.id)).fetch("https://room/op-info"); if (x.ok) info = await x.json(); } catch { /* Raum antwortet nicht */ }
+    return { ...r, people: info.people ?? null, bans: info.bans ?? [] };
+  }));
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -500,8 +532,25 @@ export default {
       if (!originOk(origin)) return json({ error: "Herkunft" }, 403, h);
       if (!env.OPERATOR_TOKEN_HASH || await sha256(url.searchParams.get("t") || "") !== env.OPERATOR_TOKEN_HASH) return json({ error: "kein Betreiber" }, 403, h);
       if (!env.REG) return json({ rooms: [] }, 200, { ...h, "Cache-Control": "no-store" });
-      const r = await env.REG.get(env.REG.idFromName("registry")).fetch("https://reg/list");
-      return new Response(r.body, { status: 200, headers: { ...h, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+      const rooms = await opRooms(env);
+      return json({ rooms: rooms.map(({ bans, ...r }) => r) }, 200, { ...h, "Cache-Control": "no-store" });
+    }
+    if (request.method === "GET" && url.pathname === "/op/bans") {
+      if (!originOk(origin)) return json({ error: "Herkunft" }, 403, h);
+      if (!await isOperator(env, url.searchParams.get("t"))) return json({ error: "kein Betreiber" }, 403, h);
+      const rooms = env.REG ? await opRooms(env) : [];
+      const bans = rooms.flatMap((r) => r.bans.map(({ id, ...b }) => ({ room: r.id, who: id, ...b }))).sort((a, b) => b.at - a.at);
+      return json({ bans }, 200, { ...h, "Cache-Control": "no-store" });
+    }
+    if (request.method === "POST" && (url.pathname === "/op/unban" || url.pathname === "/op/close")) {
+      if (!originOk(origin)) return json({ error: "Herkunft" }, 403, h);
+      const t = await request.text();
+      if (t.length > 5000) return json({ error: "zu gross" }, 413, h);
+      let d; try { d = JSON.parse(t); } catch { return json({ error: "kein JSON" }, 400, h); }
+      if (!await isOperator(env, d?.t)) return json({ error: "kein Betreiber" }, 403, h);
+      if (typeof d.room !== "string" || !ID_RE.test(d.room)) return json({ error: "gone" }, 404, h);
+      const r = await env.ROOMS.get(env.ROOMS.idFromName(d.room)).fetch(`https://room/op-${url.pathname.slice(4)}`, { method: "POST", body: JSON.stringify({ who: d.who, by: d.by }) });
+      return json(await r.json(), r.status, h);
     }
     const inf = /^\/r\/([A-Za-z0-9]+)\/info$/.exec(url.pathname);
     if (inf && request.method === "GET") {

@@ -97,6 +97,7 @@ for (const nr of [1, 2]) {
   await U.waitForSelector("#live-join[open]", { timeout: 4000 }).then(() => U.click("#live-join-go")).catch(() => {});
   r.check(`Gesperrte Person kommt nicht wieder herein (Versuch ${nr}, auch als Besitzer)`, await until(async () => /aus diesem Raum genommen/.test((await U.textContent("#toast")) ?? "")) && !(await U.evaluate(() => window.__sm.live?.online)));
 }
+r.check("Knopf „Übersicht“ führt den Betreiber zurück", await OP.isVisible("#live-op-overview"));
 await OP.click("#live-bans [data-unban]");
 r.check("Entsperren: Liste ist leer", await until(() => OP.isVisible("#live-bans-none")));
 await U.goto(roomLink); await U.reload();
