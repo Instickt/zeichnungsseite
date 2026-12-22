@@ -10,7 +10,7 @@ import { resetHelp } from "../guide";
 import "../style.css";
 import "./plan.css";
 import "../bkb.css";
-import { applyIcons } from "../icons";
+import { applyIcons, icon } from "../icons";
 import { propertiesHeader, setupCommandSearch, setupRibbon } from "../ribbon";
 import { PlanBrowser } from "./planBrowser";
 import { setupPanelToggle, setupViewBar } from "../layout";
@@ -73,6 +73,8 @@ const editor = new PlanEditor(emptyPlanProject());
 let live: LivePlan | null = null;
 /** Kamera offen: Der Plan darunter ist verdeckt und wird erst beim Schließen neu gezeichnet, sonst ruckelt das Kamerabild */
 let measuring = false, want3d = false;
+/** Kamera wartet im Hintergrund (Zwischenblick): Blatt, Stand beim Verlassen und der Weg zurück */
+let away: { page: string; was: string; back(): void; end(): void } | null = null;
 /** zuletzt gesehene Aufmaße im gemeinsamen Raum (für den Hinweis „wird gerade gemessen“) */
 let seenRoom: unknown = null, seenSurveys = new Map<string, string>(), watchTimer = 0, watchOff = "";
 const viewOnly = (): boolean => !!live?.readOnly;
@@ -908,7 +910,7 @@ const detect = setupDetectUi({
 tools.detect = detect.tool;
 /* ---------- 3D-Ansicht (nur ansehen) ---------- */
 const customerShare = setupCustomerShare({ editor, toast });
-const view3d = setupView3d(() => editor.page, () => editor.assets, toast, { onShare: () => customerShare.open() });
+const view3d = setupView3d(() => editor.page, () => editor.assets, toast, { onShare: () => customerShare.open(), camera: { label: () => cameraLabel(), go: () => toCamera() } });
 {
   const btn = $("pl-3d-open");
   btn.addEventListener("click", () => {
@@ -2460,6 +2462,7 @@ const noAufmass = () => toast("Das Aufmaß konnte nicht geladen werden. Bitte pr
 /** Kamera öffnen; `straight` = am Aufmaß dieses Blatts weitermessen */
 function openCamera(straight: boolean): void {
   if (viewOnly()) { toast("Hier kannst du nur ansehen."); return; }
+  away?.end();
   planCmdHelp = "camera"; renderPanel(); surveyEdit?.close();
   const page = editor.page, survey = page.survey;
   const show = (then: "plan" | "3d" | "bom" | "sales", text: string) => {
@@ -2485,7 +2488,7 @@ function openCamera(straight: boolean): void {
       together: liveOn() && live ? together(live) : undefined,
       toast: (t, e) => toast(t, e ? "error" : "info"),
       // „Fertig“ kommt direkt danach und gehört noch zum selben Rückgängig-Schritt
-      closed: () => { measuring = false; setTimeout(() => { settle(); editor.notify(); offerStart(); }, 0); },
+      closed: () => { measuring = false; away = null; syncCameraWay(); setTimeout(() => { settle(); editor.notify(); offerStart(); }, 0); },
       resume: survey ? { survey: { ...structuredClone(survey), sheet: page.id }, name: page.name, straight } : undefined,
       shared: () => !!live?.session && !viewOnly(),
       progress: (s) => {
@@ -2495,14 +2498,33 @@ function openCamera(straight: boolean): void {
         editor.notify();
         return { sheet: g.id, yaw: s.yaw };
       },
+      peek: (s, then, way) => {
+        if (viewOnly()) return null;
+        if (draft) { place(editor.project, s); settle(); } else editor.commit(label, (p) => { place(p, s); });
+        measuring = false;
+        const g = editor.page; away = { page: g.id, was: JSON.stringify(g.survey), ...way };
+        editor.notify(); syncCameraWay(); show(then, "Mit „Zurück zur Kamera“ misst du genau dort weiter.");
+        return { sheet: g.id, yaw: g.survey?.yaw };
+      },
       drop: () => { if (draft) { draft = false; editor.cancelLive(); } },
-      finish: (s, then) => done(s, then, () => "Aufmaß als neues Blatt eingefügt. „Rückgängig“ nimmt es wieder heraus."),
+      finish: (s, then) => done(s, then, (had) => had ? `„${editor.page.name}“ ist ergänzt.` : "Aufmaß als neues Blatt eingefügt. „Rückgängig“ nimmt es wieder heraus."),
       update: (s, then) => done(s, then, (had) => (had ? `„${editor.page.name}“ ist ergänzt.` : "Das alte Blatt gibt es nicht mehr. Das Aufmaß liegt auf einem neuen Blatt.")),
     }).then(() => { measuring = true; });
   }).catch(noAufmass);
 }
 $("pl-camera").addEventListener("click", () => openCamera(false));
-$("pl-survey-more").addEventListener("click", () => openCamera(true));
+/** Weg zurück in die Kamera, in 2D und 3D gleich */
+const cameraLabel = (): string | null => (!editor.page.survey || viewOnly() || !document.documentElement.classList.contains("m") ? null : away?.page === editor.page.id ? "Zurück zur Kamera" : "Weiter messen");
+function syncCameraWay(): void {
+  const b = $("pl-survey-more"), t = cameraLabel(); b.hidden = !t; b.replaceChildren(icon("camera", 22), t ?? "Weiter messen"); view3d.syncCamera();
+}
+function toCamera(): void {
+  const w = away, g = editor.page;
+  // unverändert: sofort genau dort weiter. Sonst neu ansetzen, weil sich Maße im Plan geändert haben
+  if (w && w.page === g.id && JSON.stringify(g.survey) === w.was) { away = null; surveyEdit?.close(); setTool("select"); measuring = true; w.back(); return; }
+  openCamera(true);
+}
+$("pl-survey-more").addEventListener("click", toCamera);
 $("pl-survey-edit-btn").addEventListener("click", () => {
   if (surveyEdit) { surveyEdit.close(); return; }
   if (viewOnly()) { toast("Hier kannst du nur ansehen."); return; }
@@ -2517,7 +2539,7 @@ $("pl-survey-edit-btn").addEventListener("click", () => {
   }).catch(noAufmass);
 });
 /** Leiste über dem Blatt nur bei einem Kamera-Aufmaß; offenes Maß-Fenster folgt Änderungen (auch von anderen) */
-function syncSurvey(): void { $("pl-survey-bar").hidden = !editor.page.survey || viewOnly(); surveyEdit?.refresh(); }
+function syncSurvey(): void { if (away && !editor.project.pages.some((g) => g.id === away!.page)) away.end(); syncCameraWay(); $("pl-survey-bar").hidden = !editor.page.survey || viewOnly(); surveyEdit?.refresh(); }
 editor.onChange(syncSurvey); syncSurvey();
 /** Nummern der Strecken, solange das Maß-Fenster offen ist */
 function drawSurveyMarks(g: SVGGElement): void {

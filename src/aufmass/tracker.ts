@@ -16,6 +16,8 @@ export interface Tracker {
   adjust?(tilt: number): void;
   /** Kamera für die Beschriftungen */
   camera(): THREE.Camera;
+  /** Kurz weg vom Kamerabild: kein Bild aufnehmen, die Lage aber weiter mitführen */
+  pause?(on: boolean): void;
   stop(): void;
 }
 /** three (Meter, y hoch) ⇄ Aufmaß (mm, z hoch) */
@@ -57,6 +59,7 @@ export class TiltTracker implements Tracker {
   private video: HTMLVideoElement | null = null;
   private seen = false;
   private off: (() => void)[] = [];
+  private loop: ((now: number) => void) | null = null;
   /** eye = Höhe des Handys über dem Boden (mm), vom Nutzer; tilt = Neigungsfehler aus dem Abgleich (Grad, + = zeigt in Wirklichkeit tiefer) */
   constructor(private eye: number, private tilt = 0) {}
   async start(stage: HTMLElement, scene: THREE.Scene): Promise<void> {
@@ -84,14 +87,19 @@ export class TiltTracker implements Tracker {
     };
     window.addEventListener("deviceorientation", turn); this.off.push(() => window.removeEventListener("deviceorientation", turn));
     let last = 0;
-    r.setAnimationLoop((now: number) => {
+    this.loop = (now: number) => {
       // Zittern der Hand und des Sensors glätten
       if (this.seen) this.cam.quaternion.slerp(goal, 1 - Math.exp(-Math.min(200, now - last) / CALM)); last = now;
       this.cam.updateMatrixWorld(); this.onSight(this.seen ? rayOf(this.cam.position, this.cam.quaternion) : null); r.render(scene, this.cam);
-    });
+    };
+    r.setAnimationLoop(this.loop);
   }
   camera(): THREE.Camera { return this.cam; }
   adjust(tilt: number): void { this.tilt = tilt; }
+  pause(on: boolean): void {
+    this.stream?.getVideoTracks().forEach((t) => (t.enabled = !on)); this.renderer?.setAnimationLoop(on ? null : this.loop);
+    if (on) this.video?.pause(); else void this.video?.play().catch(() => {});
+  }
   stop(): void {
     this.onEnd = () => {}; this.off.forEach((f) => f()); this.stream?.getTracks().forEach((t) => t.stop());
     this.video?.remove(); const r = this.renderer; if (r) { r.setAnimationLoop(null); r.domElement.remove(); r.dispose(); } this.renderer = null;

@@ -72,6 +72,8 @@ export interface AufmassHost {
   resume?: { survey: Survey; name: string; straight: boolean };
   /** weitergeführtes Aufmaß zurück in sein Blatt */
   update?(s: Survey, then: "plan" | "3d" | "bom" | "sales"): void;
+  /** Zwischenblick: Stand in den Plan legen und ihn zeigen. Die Kamera wartet, bis `Away.back` oder `Away.end` gerufen wird */
+  peek?(s: Survey, then: "plan" | "3d", away: Away): { sheet: string; yaw?: number } | null;
   /** gemeinsamer Raum: Zwischenstand sofort zeigen; gibt Blatt und Ausrichtung zurück. null = gerade nicht gemeinsam */
   progress?(s: Survey): { sheet: string; yaw?: number } | null;
   shared?(): boolean;
@@ -80,6 +82,14 @@ export interface AufmassHost {
   /** Oberfläche ist zu (auch nach „Fertig“) */
   closed?(): void;
 }
+export interface Away {
+  /** zurück ins Kamerabild, genau dort weiter */
+  back(): void;
+  /** Kamera ausschalten; der Stand liegt schon im Plan */
+  end(): void;
+}
+/** so lange wartet die Kamera beim Zwischenblick (ms), danach geht sie aus */
+const AWAY_MS = 180_000;
 export interface AufmassHandle { survey: Survey; readonly phase: string; close(): void; root: HTMLElement }
 
 export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
@@ -130,6 +140,9 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
   sideB("au-device", I.dev, "Gerät setzen", () => deviceSheet());
   sideB("au-move", I.move, "Standort", () => moveSheet());
   sideB("au-measure", I.ruler, "Maße", () => lengthSheet());
+
+  const peekB = h("button", { type: "button", class: "au-peek", id: "au-peek", "aria-label": "Plan oder 3D kurz ansehen" }, icon("eye", 24), h("span", { text: "2D / 3D" })); peekB.hidden = true; ui.insertBefore(peekB, side);
+  peekB.addEventListener("click", () => showSheet("Kurz ansehen", h("p", { class: "au-p", text: "Bleib so stehen. Mit „Zurück zur Kamera“ misst du genau hier weiter." }), row(btn("Plan (2D)", () => peek("plan"), "primary", "au-peek-plan"), btn("3D-Ansicht", () => peek("3d"), "primary", "au-peek-3d")), row(btn("Weiter messen", hideSheet))));
 
   /* ---------- Stand ---------- */
   const save = () => { if (onward || phase.k === "cal") return; try { if (begunAny(s)) localStorage.setItem(KEY, JSON.stringify(s)); else localStorage.removeItem(KEY); } catch { /* voll */ } };
@@ -280,6 +293,7 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
     undoB.disabled = !undoStack.length && !base && !(phase.k === "find" && phase.back); redoB.disabled = !redoStack.length;
     side.hidden = more.hidden = done.hidden = phase.k === "cal" || phase.k === "room"; ui.classList.toggle("au-one", phase.k === "cal" || phase.k === "room");
     shut_.hidden = !(phase.k === "room" && !phase.top && shape()!.pts.length > 2);
+    peekB.hidden = !host.peek || phase.k === "cal" || phase.k === "find" || !(s.runs.some((r) => r.legs.length) || (s.shapes ?? []).some((x) => x.pts.length > 1));
     const d = phase.k === "draw";
     for (const b of side.querySelectorAll("button")) b.disabled = !d && !(b.id === "au-measure" && s.runs.some((x) => x.legs.length));
     more.disabled = !begunAny(s); done.disabled = !s.runs.some((x) => x.legs.length) && !shapes(s).length;
@@ -511,6 +525,24 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
   more.addEventListener("click", spotSheet);
 
   /** Was mitläuft, wird erst am Schluss gefragt, damit beim Messen nichts dazwischenkommt */
+  /** Plan oder 3D zeigen, die Kamera wartet solange im Hintergrund */
+  function peek(then: "plan" | "3d"): boolean {
+    if (!host.peek) return false;
+    const out = structuredClone(s); out.shapes = out.shapes?.filter((x) => x.pts.length > 1);
+    let timer = 0, over = false;
+    const quit = () => { if (over) return; over = true; clearTimeout(timer); document.removeEventListener("visibilitychange", gone); if (!onward) try { localStorage.removeItem(KEY); } catch { /* egal */ } shut(); };
+    const gone = () => { if (document.hidden) quit(); };
+    const got = host.peek(out, then, { end: quit, back: () => {
+      if (over) return; over = true; clearTimeout(timer); document.removeEventListener("visibilitychange", gone);
+      document.body.append(root); document.documentElement.classList.add("au-open"); tracker?.pause?.(false); size(); hideSheet(); redraw();
+      if (phase.k === "idle") spotSheet();
+    } });
+    if (!got) return false;
+    s.sheet = got.sheet; if (out.runs.some((r) => r.legs.length) || shapes(out).length) s.yaw = got.yaw;
+    save(); hideSheet(); tracker?.pause?.(true); root.remove(); document.documentElement.classList.remove("au-open");
+    document.addEventListener("visibilitychange", gone); timer = window.setTimeout(quit, AWAY_MS);
+    return true;
+  }
   function finish(): void { if (s.along === null && s.runs.length) alongSheet(summary); else summary(); }
   function summary(): void {
     phase = phase.k === "draw" ? phase : { k: "idle" };
@@ -521,7 +553,7 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
       h("li", {}, h("b", { text: n(s.devices.length, "Gerät", "Geräte") }), s.devices.length ? `: ${s.devices.map((d) => { const z = heightIn(s, d.room, d.p); return `${d.label}${z !== null && z > 50 ? ` (Höhe ${fmt(z)})` : ""}`; }).join(", ")}` : ""),
       h("li", {}, h("b", { text: n(s.holes.length, "Durchbruch", "Durchbrüche") }), open ? `, davon ${open} ohne Wanddicke` : ""),
       h("li", {}, h("b", { text: n(s.rooms.length, "Bereich", "Bereiche") }), `: ${s.rooms.map((r) => r.name).join(", ")}`));
-    const end = (then: "plan" | "3d" | "bom" | "sales") => () => { const out = s, on = onward; if (!on) try { localStorage.removeItem(KEY); } catch { /* egal */ } shut(); if (on) host.update?.(out, then); else host.finish(out, then); };
+    const end = (then: "plan" | "3d" | "bom" | "sales") => () => { if ((then === "plan" || then === "3d") && peek(then)) return; const out = s, on = onward; if (!on) try { localStorage.removeItem(KEY); } catch { /* egal */ } shut(); if (on) host.update?.(out, then); else host.finish(out, then); };
     showSheet("Aufmaß fertig?", list, h("p", { class: "au-p", text: `Kameramaße sind ungefähr. Wichtige Längen bitte nachmessen und unter „Maße“ berichtigen.` }),
       row(btn("Plan ansehen (2D)", end("plan"), "primary", "au-end-plan"), btn("3D-Ansicht", end("3d"), "", "au-end-3d")), row(btn("Stückliste", end("bom"), "", "au-end-bom"), btn("Angebot / Rechnung", end("sales"), "", "au-end-sales")),
       row(btn("Weiter messen", () => { hideSheet(); if (phase.k === "idle") spotSheet(); }, "", "au-back")));
