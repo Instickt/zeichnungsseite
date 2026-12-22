@@ -1,0 +1,41 @@
+{
+  "name": "bkbcad-x",
+  "productName": "bkbCAD X",
+  "version": "0.1.0",
+  "private": true,
+  "description": "bkbCAD X als Windows-Programm (Testversion)",
+  "author": "BKB",
+  "license": "UNLICENSED",
+  "main": "main.cjs",
+  "scripts": {
+    "web": "npm --prefix .. run build && node prepare.mjs",
+    "start": "npm run web && electron .",
+    "test": "node test.mjs",
+    "setup": "npm run web && electron-builder --win nsis --x64",
+    "setup:linux": "npm run web && node setup-linux.cjs"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "de.shop-bkb.bkbcadx",
+    "productName": "bkbCAD X",
+    "publish": null,
+    "asar": true,
+    "electronLanguages": ["de", "en-US"],
+    "files": ["main.cjs", "auswahl.html", "auswahl-preload.cjs", "web/**"],
+    "directories": { "output": "release", "buildResources": "build" },
+    "win": { "icon": "build/icon.ico" },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "installerLanguages": ["de_DE"],
+      "language": "1031",
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "bkbCAD-X-Setup-${version}.${ext}"
+    }
+  }
+}
