@@ -19,6 +19,8 @@ import { layerOf, type PlanElement, type PlanPage, type PlanProject } from "./mo
 import { formatPlanLength, formatPlanNumber } from "./units";
 import { activeLevel, hasLevels, levelLabel, levelsOf, levelView } from "./levels";
 import { drawLevelMarks } from "./levelDraw";
+import { drawNet, tidyLabels } from "./netDraw";
+import { networkOf } from "./network";
 
 export type PaperFormat = "A4" | "A3" | "A2" | "A1";
 export const PAPER: Record<PaperFormat, [number, number]> = { A4: [297, 210], A3: [420, 297], A2: [594, 420], A1: [841, 594] };
@@ -171,10 +173,13 @@ export function buildPlanSheet(p: PlanProject, page: PlanPage, assets: Record<st
     clipped = false;
   }
   const g = svgEl("g", {});
-  const dctx: DrawCtx = { vp, page, isSelected: () => false, len: (l) => formatPlanLength(l, page, p.unit), fmt: (mm) => formatPlanNumber(mm, "mm") };
+  const dctx: DrawCtx = { vp, page, net: networkOf(o.marksFrom?.page ?? page), isSelected: () => false, len: (l) => formatPlanLength(l, page, p.unit), fmt: (mm) => formatPlanNumber(mm, "mm") };
   const ORDER: Record<PlanElement["type"], number> = { ceiling: -3, wall: -2, opening: -1, duct: 0, pipe: 1, fitting: 2, device: 3, measure: 4, note: 5 };
   const els = visibleElements(page).map((e, i) => ({ e, i })).sort((x, y) => ORDER[x.e.type] - ORDER[y.e.type] || x.i - y.i).map((x) => x.e);
+  let netDone = false;
+  const netOnce = () => { if (!netDone) { netDone = true; drawNet(g, dctx, { levelId: o.marksFrom?.levelId ?? activeLevel(page).id, visible: (l) => page.layers[layerOf(l)].visible, labels: false }); } };
   for (const e of o.image3d ? [] : els) {
+    if (ORDER[e.type] > ORDER.pipe) netOnce(); // Formteile und Geräte liegen über den Leitungen
     if (e.type !== "measure") { drawElement(g, e, dctx); continue; }
     const A = vp.toScreen(e.a), B = vp.toScreen(e.b);
     g.append(svgEl("line", { x1: A.x, y1: A.y, x2: B.x, y2: B.y, stroke: "#0b5cad", "stroke-width": 2 }));
@@ -182,7 +187,9 @@ export function buildPlanSheet(p: PlanProject, page: PlanPage, assets: Record<st
     t.textContent = formatPlanLength(Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y), page, p.unit);
     g.append(t);
   }
+  if (!o.image3d) netOnce();
   if (o.marksFrom && !o.image3d) drawLevelMarks(g, o.marksFrom.page, o.marksFrom.levelId, vp, { highlight: false });
+  tidyLabels(g);
   root.append(g);
 
   // Legende oben rechts im Planbereich

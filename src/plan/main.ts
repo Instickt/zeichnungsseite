@@ -30,7 +30,7 @@ import { setupStartChoice } from "./startChoice";
 import { autosavePlan, loadAutosavePlan, parsePlan, planFilename, serializePlan } from "./storage";
 import { formatPlanLength, formatPlanNumber, parsePlanLength } from "./units";
 import { planIssues } from "./issues";
-import { AIR_MEDIA, DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, legendEntries, type LegendEntry, makeDevice, makeNote, nextDeviceLabel, distToPolyline, distToSeg, ductPlanWidth, ductPlaceholder, handlesOf, mapElement, makeDuct, makeFitting, makePipe, polylineLength, scaleElement, setHandle, translateElement, twinOf } from "./elements";
+import { AIR_MEDIA, DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, legendEntries, type LegendEntry, makeDevice, makeNote, nextDeviceLabel, distToPolyline, distToSeg, ductPlanWidth, ductPlaceholder, handlesOf, mapElement, makeDuct, makeFitting, makePipe, makePipeFitting, polylineLength, scaleElement, setHandle, translateElement, twinOf } from "./elements";
 import { elementSection } from "./props";
 import { setupBomDialog } from "./bomView";
 import { computeBom } from "./bom";
@@ -39,6 +39,9 @@ import { applyH, cornersFromEdges, imageDataToUrl, invert, loadImageData, planRe
 import { diffPages, diffText, freezeRevision, nextRevisionName, projectAtRevision } from "./revisions";
 import { setupExportDialog } from "./exportView";
 import { setupAssemblyDialog } from "./assemblyView";
+import { setupProtocol } from "../klima/view";
+import { setupSound } from "../klima/soundView";
+import "../klima/klima.css";
 import { NEEDS_SCALE, buildScaleGuide } from "./scaleGuide";
 import { ASSISTANT_DISCLAIMER, assistantFindings, nextStep, type Finding, type FindingLevel } from "./assistant";
 import { DEVICE_AREAS, PIPE_AREAS, TOOL_AREAS, area, belongs, elementAreas, inArea, offers } from "./areas";
@@ -56,6 +59,9 @@ import { LIVE, liveOn } from "../live/config";
 import { setupLivePlan, type LivePlan } from "./livePlan";
 import { drawMark } from "./liveMark";
 import { setupView3d } from "./view3d";
+import { setupNetUi } from "./netUi";
+import { drawNet, drawPasses, tidyLabels } from "./netDraw";
+import { applyLinks, captureLinks, deviceAccepts, endPoint, familyOf, lineFam, nearestOn, networkOf, type EndRef, type Links } from "./network";
 import { dragRectCorner, reattachOpening } from "./building";
 import "../mobile/shell";
 
@@ -132,6 +138,71 @@ function snapAngle(from: Point, p: Point): Point {
   return { x: from.x + Math.cos(s) * d, y: from.y + Math.sin(s) * d };
 }
 
+/* ---------- Fang für Leitungen: Gerät, Formteil, Leitungsende, Abzweig ---------- */
+interface LineSnap { p: Point; /** Klartext am Fangpunkt */ text: string; /** false = hier entsteht keine Verbindung */ ok: boolean; kind: "device" | "port" | "end" | "branch" | "other"; device?: Device; line?: Line }
+type LineFam = { pipe: PipeKind } | { duct: Medium };
+const famKey = (f: LineFam): string => ("pipe" in f ? `rohr|${f.pipe}` : f.duct === "kabel" ? "kabelkanal" : `luft|${f.duct}`);
+const famName = (f: LineFam): string => ("pipe" in f ? PIPE_KIND[f.pipe].label : MEDIUM[f.duct].label);
+/** Finger brauchen einen größeren Fangbereich als die Maus */
+const snapRadius = (): number => (document.documentElement.classList.contains("m") ? 24 : 14) / canvas.viewport.scale;
+/**
+ * Fangpunkt für einen Leitungspunkt. Verbunden wird nur, was zusammenpasst (gleiche Leitungsart, Gerät mit passendem
+ * Anschluss). `last` = vorheriger Punkt: Abzweige treffen die andere Leitung dann im eingestellten Winkel.
+ */
+function snapLine(w: Point, fam: LineFam, last: Point | null, ignore?: Set<string>): LineSnap | null {
+  if (!opts.snap) return null;
+  const page = editor.page, r = snapRadius(), key = famKey(fam);
+  const dev = deviceAt(w);
+  if (dev) return deviceAccepts(dev.kind, fam) ? { p: { ...dev.at }, text: `Anschluss an ${dev.label || DEVICE_KIND[dev.kind].label}`, ok: true, kind: "device", device: dev } : { p: w, text: `${dev.label || "Das Gerät"} hat keinen Anschluss für ${famName(fam)}`, ok: false, kind: "other" };
+  let best: LineSnap | null = null, bd = r;
+  for (const fp of freePorts(page, activeLevel(page).id)) {
+    const f = fp.fitting;
+    if ((f.pipeKind ? `rohr|${f.pipeKind}` : f.medium === "kabel" ? "kabelkanal" : `luft|${f.medium}`) !== key) continue;
+    const d = Math.min(dist(portMarker(fp, canvas.viewport.scale), w), dist(fp.port.point, w));
+    if (d < bd) { bd = d; best = { p: { ...fp.port.point }, text: `Abgang: ${f.label || FITTING_KIND[f.kind]}`, ok: true, kind: "port" }; }
+  }
+  if (best) return best;
+  const lines = page.elements.filter((e): e is Line => (e.type === "pipe" || e.type === "duct") && visible(e) && !ignore?.has(e.id));
+  const name = (l: Line) => l.label || networkOf(page).systemOf.get(l.id)?.name || (l.type === "pipe" ? PIPE_KIND[l.kind].short : MEDIUM[l.medium].short);
+  for (const l of lines) if (familyOf(l) === key) for (const atStart of [true, false]) {
+    const p = endPoint(l, atStart), d = dist(p, w);
+    if (d < bd) { bd = d; best = { p: { ...p }, text: `Weiter an ${name(l)}`, ok: true, kind: "end", line: l }; }
+  }
+  if (best) return best;
+  for (const l of lines) if (familyOf(l) === key) {
+    const q = nearestOn(w, l.points);
+    if (q.dist >= bd) continue;
+    let p = q.at;
+    if (last && opts.angle) {
+      // Schnitt der gerasteten Richtung mit der anderen Leitung: der Abzweig sitzt genau im Winkel
+      const s = snapAngle(last, w), a = l.points[q.seg], b = l.points[q.seg + 1];
+      const ux = s.x - last.x, uy = s.y - last.y, vx = b.x - a.x, vy = b.y - a.y, den = ux * vy - uy * vx;
+      if (Math.abs(den) > 1e-6 * Math.hypot(ux, uy) * Math.hypot(vx, vy)) {
+        const t = ((a.x - last.x) * uy - (a.y - last.y) * ux) / den, x = { x: a.x + vx * t, y: a.y + vy * t };
+        if (t >= 0 && t <= 1 && dist(x, w) < r * 2) p = x;
+      }
+    }
+    bd = q.dist;
+    best = { p: { ...p }, text: `Abzweig an ${name(l)}`, ok: true, kind: "branch", line: l };
+  }
+  if (best) return best;
+  // andere Leitungsart unter dem Punkt: sagen, dass hier nichts verbunden wird
+  for (const l of lines) for (const p of [endPoint(l, true), endPoint(l, false)]) if (dist(p, w) < r * 0.7) return { p: w, text: `${name(l)}: andere Leitungsart, keine Verbindung`, ok: false, kind: "other" };
+  return null;
+}
+function drawLineSnap(g: SVGGElement, s: LineSnap | null): void {
+  if (!s) return;
+  const P = canvas.viewport.toScreen(s.p), col = s.ok ? "#2e7d32" : "#b26a00", W = s.text.length * 6.9 + 16;
+  const x = P.x + 18 + W > canvas.viewport.width ? P.x - 18 - W : P.x + 18, y = Math.max(4, P.y - 40);
+  const grp = svgEl("g", { class: `pl-snap pl-snap-${s.kind}`, "pointer-events": "none" });
+  if (s.ok) grp.append(svgEl("circle", { cx: P.x, cy: P.y, r: 11, fill: "none", stroke: "#fff", "stroke-width": 6 }), svgEl("circle", { cx: P.x, cy: P.y, r: 11, fill: "none", stroke: col, "stroke-width": 3 }));
+  grp.append(svgEl("rect", { x, y, width: W, height: 23, rx: 6, fill: col }));
+  const t = svgEl("text", { x: x + 8, y: y + 16, style: "font:600 12.5px system-ui,sans-serif;fill:#fff" });
+  t.textContent = s.text;
+  grp.append(t);
+  g.append(grp);
+}
+
 /* ---------------- Werkzeuge ---------------- */
 type ToolId = "select" | "measure" | "calibrate" | "pipe" | "duct" | "cable" | "fitting" | "device" | "note" | "straighten" | "rect4" | "rectEdges" | "building" | "detect";
 interface PlanTool extends ToolHandler { hint: string; overlay(g: SVGGElement): void }
@@ -188,6 +259,15 @@ class SelectTool implements PlanTool {
   /** angetipptes freies Ende einer anderen Ebene: beim Loslassen dort weiterzeichnen */
   private loose: LooseEnd | null = null;
   private port: FreePort | null = null;
+  /** Verbindungen vor dem Ziehen (Angeschlossenes geht mit) */
+  private links: Links | null = null;
+  /** gezogene Leitungsenden: das gewählte und die gleich verlaufenden im Leitungspaket */
+  private ends: EndRef[] = [];
+  private snap: LineSnap | null = null;
+  private hold(): void { this.links = captureLinks(editor.page); this.ends = []; this.snap = null; }
+  /** Leitungen im selben Paket mit gleicher Bahn */
+  private siblings(l: Line): Line[] { const p = JSON.stringify(l.points); return l.bundle ? editor.page.elements.filter((e): e is Line => (e.type === "pipe" || e.type === "duct") && e.id !== l.id && e.bundle === l.bundle && JSON.stringify(e.points) === p && !locked(e)) : []; }
+  private pack: string[] = [];
   private drag:
     | { id: string; end: number | null; last: Point; moved: boolean }
     | { ids: string[]; last: Point; moved: boolean }
@@ -206,6 +286,13 @@ class SelectTool implements PlanTool {
       hs.forEach((q, i) => { if (dist(q, w) <= r && (end < 0 || dist(q, w) < dist(hs[end], w))) end = i; });
       if (end >= 0) {
         editor.beginLive();
+        this.hold();
+        this.pack = [];
+        if (sel.type === "pipe" || sel.type === "duct") {
+          const sib = this.siblings(sel);
+          this.pack = sib.map((x) => x.id);
+          if (end === 0 || end === sel.points.length - 1) this.ends = [sel, ...sib].map((x) => ({ id: x.id, atStart: end === 0 }));
+        }
         this.drag = { id: sel.id, end, last: w, moved: false };
         return;
       }
@@ -221,12 +308,16 @@ class SelectTool implements PlanTool {
       if (!viewOnly() && editor.multi.length && editor.multi.includes(hit)) {
         const ids = editor.multi.filter((id) => { const e = editor.findElement(id); return e && !locked(e); });
         editor.beginLive();
+        this.hold();
         this.drag = { ids, last: snapPoint(w), moved: false };
         return;
       }
       editor.select(hit);
       if (viewOnly() || locked(editor.findElement(hit)!)) { this.drag = { pan: canvas.viewport.toScreen(w) }; return; }
       editor.beginLive();
+      this.hold();
+      const el = editor.findElement(hit)!;
+      this.pack = el.type === "pipe" || el.type === "duct" ? this.siblings(el).map((x) => x.id) : [];
       this.drag = { id: hit, end: null, last: snapPoint(w), moved: false };
       return;
     }
@@ -275,10 +366,10 @@ class SelectTool implements PlanTool {
         const el = editor.findElement(id);
         if (!el) continue;
         translateElement(el, dx, dy);
-        // Geräte: angeschlossene Leitungen mitnehmen, sofern sie nicht selbst mit verschoben werden
-        if (el.type === "device") moveDeviceConnections(editor.page, el.id, dx, dy, set);
         if (el.type === "wall") moveWallOpenings(editor.page, el.id, dx, dy, set);
       }
+      // Angeschlossenes geht mit: Leitungen am Gerät, Abzweige, Formteile
+      if (this.links) applyLinks(editor.page, this.links, set, [], locked);
       d.last = p;
       d.moved = true;
       editor.notify();
@@ -291,8 +382,10 @@ class SelectTool implements PlanTool {
       const cur = hs[d.end];
       const nb = hs[d.end - 1] ?? hs[d.end + 1];
       let p = snapPoint(w, cur);
-      if (opts.angle && nb && (el.type === "pipe" || el.type === "duct" || el.type === "measure")) p = snapAngle(nb, p);
-      if (el.type === "device") moveDeviceConnections(editor.page, el.id, p.x - el.at.x, p.y - el.at.y);
+      const lineEnd = (el.type === "pipe" || el.type === "duct") && (d.end === 0 || d.end === hs.length - 1);
+      this.snap = lineEnd ? snapLine(w, lineFam(el as Line), nb ?? null, new Set([el.id, ...this.pack, ...this.attached(el as Line, d.end === 0)])) : null;
+      if (this.snap?.ok) p = this.snap.p;
+      else if (opts.angle && nb && (el.type === "pipe" || el.type === "duct" || el.type === "measure")) p = snapAngle(nb, p);
       if ((el.type === "wall" || el.type === "ceiling") && el.shape === "round" && d.end === 0) {
         // runde Form: Mitte verschiebt das Ganze, Randpunkt ändert die Größe
         const dx = p.x - el.points[0].x, dy = p.y - el.points[0].y;
@@ -302,6 +395,7 @@ class SelectTool implements PlanTool {
         // Rechteck bleibt rechteckig: Ecke ziehen ändert Breite und Länge
         el.points = dragRectCorner(el.points, d.end, p);
       } else setHandle(el, d.end, p);
+      if (el.type === "pipe" || el.type === "duct") for (const id of this.pack) { const x = editor.findElement(id); if (x?.type === "pipe" || x?.type === "duct") x.points = el.points.map((q) => ({ ...q })); }
       if (el.type === "wall") refitOpenings(editor.page, el.id);
       if (el.type === "opening") { const wl = editor.page.elements.find((x) => x.type === "wall" && x.id === el.wallId); if (wl?.type === "wall") reattachOpening(el, wl); }
     } else {
@@ -309,13 +403,28 @@ class SelectTool implements PlanTool {
       const dx = p.x - d.last.x, dy = p.y - d.last.y;
       if (dx === 0 && dy === 0) return;
       translateElement(el, dx, dy);
-      if (el.type === "device") moveDeviceConnections(editor.page, el.id, dx, dy);
+      for (const id of this.pack) { const x = editor.findElement(id); if (x) translateElement(x, dx, dy); }
       if (el.type === "wall") moveWallOpenings(editor.page, el.id, dx, dy);
       if (el.type === "opening") { const wl = editor.page.elements.find((x) => x.type === "wall" && x.id === el.wallId); if (wl?.type === "wall") reattachOpening(el, wl); }
       d.last = p;
     }
+    if (this.links) applyLinks(editor.page, this.links, new Set([d.id, ...this.pack]), this.ends, locked);
     d.moved = true;
     editor.notify();
+  }
+  /** Leitungen, die am gezogenen Ende schon hängen und mitgehen (dort nicht wieder fangen) */
+  private attached(l: Line, atStart: boolean): string[] {
+    const n = this.links?.nodes.find((x) => x.ends.some((r) => r.id === l.id && r.atStart === atStart));
+    return n && !n.through.length ? n.ends.map((r) => r.id) : [];
+  }
+  /** Leitungsende losgelassen: am Gerät anschließen oder die alte Verbindung vergessen */
+  private bindEnds(): void {
+    for (const r of this.ends) {
+      const l = editor.findElement(r.id);
+      if (l?.type !== "pipe" && l?.type !== "duct") continue;
+      const dev = deviceAt(endPoint(l, r.atStart)), id = dev && deviceAccepts(dev.kind, lineFam(l)) ? dev.id : null;
+      if (r.atStart) { if (id || l.deviceId) l.deviceId = id; } else if (id || l.endDeviceId) l.endDeviceId = id;
+    }
   }
   onUp(w: Point): void {
     if (this.port) {
@@ -336,7 +445,13 @@ class SelectTool implements PlanTool {
     }
     const d = this.drag;
     this.drag = null;
+    this.snap = null;
     floatAnchor = w;
+    if (d && "id" in d && d.moved && d.end !== null) this.bindEnds();
+    this.links = null;
+    // Übersicht „Leitungsnetz“ offen: angetippte Kreuzung, Formteil oder Durchbruch zeigen
+    const px = d && "box" in d ? Math.hypot(d.to.x - d.box.x, d.to.y - d.box.y) * canvas.viewport.scale : 0;
+    if ((!d || "pan" in d || ("box" in d && px < 4) || ("moved" in d && !d.moved)) && netUi.tap(w, document.documentElement.classList.contains("m") ? 22 : 13)) { if (d && "moved" in d) editor.cancelLive(); render(); return; }
     if (!d || "pan" in d) return;
     if ("box" in d) {
       const px = Math.hypot(d.to.x - d.box.x, d.to.y - d.box.y) * canvas.viewport.scale;
@@ -354,10 +469,13 @@ class SelectTool implements PlanTool {
   onCancel(): void {
     if (this.drag && !("pan" in this.drag) && !("box" in this.drag)) editor.cancelLive();
     this.drag = null;
+    this.links = null;
+    this.snap = null;
     render();
   }
   overlay(g: SVGGElement): void {
     const d = this.drag;
+    drawLineSnap(g, this.snap);
     if (!d || !("box" in d)) return;
     const a = canvas.viewport.toScreen(d.box), b = canvas.viewport.toScreen(d.to);
     // von links nach rechts: nur vollständig umschlossene Elemente; von rechts nach links: auch berührte
@@ -401,6 +519,14 @@ class PolylineTool implements PlanTool {
   join: { id: string; atStart: boolean } | null = null;
   /** Bildschirmposition des Mauszeigers (für den mitfahrenden „Setzen“-Knopf) */
   cursor: Point | null = null;
+  /** Fangpunkt unter dem Zeiger */
+  private snap: LineSnap | null = null;
+  /** Art der Leitung, die gerade entsteht: nur Gleiches wird verbunden */
+  fam(): LineFam {
+    const e = this.extend ? editor.findElement(this.extend.id) : undefined;
+    if (e?.type === "pipe" || e?.type === "duct") return lineFam(e);
+    return this.kind === "pipe" ? { pipe: template.pipeKind } : { duct: this.kind === "cable" ? "kabel" : template.medium };
+  }
   /** Bestehende Leitung weiterzeichnen: die vorhandenen Punkte sind schon gesetzt. */
   beginExtend(e: Pipe | Duct, atStart: boolean): void {
     this.pts = (atStart ? [...e.points].reverse() : e.points).map((q) => ({ ...q }));
@@ -411,7 +537,7 @@ class PolylineTool implements PlanTool {
     render();
   }
   reset(): void {
-    this.pts = []; this.lastRaw = null; this.deviceId = null; this.hover = null; this.extend = null; this.join = null;
+    this.pts = []; this.lastRaw = null; this.deviceId = null; this.hover = null; this.extend = null; this.join = null; this.snap = null;
     updateHintActions();
     render();
   }
@@ -444,9 +570,12 @@ class PolylineTool implements PlanTool {
   }
   onDown(): void {}
   onMove(w: Point): void {
-    let p = snapPoint(w);
     const last = this.pts[this.pts.length - 1];
-    if (last && opts.angle) p = snapAngle(last, p);
+    // ausgeblendete Bauteile eines Pakets und die eigene Leitung nicht fangen
+    this.snap = snapLine(w, this.fam(), last ?? null, this.extend ? new Set([this.extend.id]) : undefined);
+    if (this.snap?.ok && last && dist(last, this.snap.p) < 1e-6) this.snap = null;
+    let p = this.snap?.ok ? this.snap.p : snapPoint(w);
+    if (!this.snap?.ok && last && opts.angle) p = snapAngle(last, p);
     this.hover = p;
     this.cursor = canvas.viewport.toScreen(w);
     render();
@@ -465,13 +594,14 @@ class PolylineTool implements PlanTool {
       const le = looseEndAt(w, this.kind);
       if (le) { this.startFromEnd(le); adoptTemplate(le.line); return; }
       // erster Punkt auf dem freien Abgang eines Formteils: dort beginnen
-      const fp = this.kind !== "pipe" ? portAt(w) : null;
-      if (fp) { if (fp.fitting.medium !== "kabel") template.medium = fp.fitting.medium; this.startAtPoint(fp.port.point); return; }
+      const near = portAt(w), fp = near && !!near.fitting.pipeKind === (this.kind === "pipe") ? near : null;
+      if (fp) { if (fp.fitting.pipeKind) template.pipeKind = fp.fitting.pipeKind; else if (fp.fitting.medium !== "kabel") template.medium = fp.fitting.medium; this.startAtPoint(fp.port.point); return; }
     }
     if (!this.pts.length && this.connects) {
       // erster Punkt auf einem Gerät: dort anschließen
       const dev = deviceAt(w);
-      if (dev) { this.startAt(dev.at, dev.id); return; }
+      if (dev && deviceAccepts(dev.kind, this.fam())) { this.startAt(dev.at, dev.id); return; }
+      if (dev) toast(`${dev.label || "Dieses Gerät"} hat keinen Anschluss für ${famName(this.fam())}. Die Leitung beginnt hier ohne Verbindung.`, "error");
     }
     this.pts.push(p);
     this.lastRaw = w;
@@ -484,8 +614,8 @@ class PolylineTool implements PlanTool {
     if (this.connects && this.pts.length >= 2) {
       // letzter Punkt auf einem Gerät: dort anschließen
       const dev = deviceAt(this.pts[this.pts.length - 1]);
-      const other = ext && ext.type === "pipe" ? (this.extend!.atStart ? ext.endDeviceId : ext.deviceId) : this.deviceId;
-      if (dev && dev.id !== other) { endId = dev.id; this.pts[this.pts.length - 1] = { ...dev.at }; }
+      const other = ext && (ext.type === "pipe" || ext.type === "duct") ? (this.extend!.atStart ? ext.endDeviceId : ext.deviceId) : this.deviceId;
+      if (dev && dev.id !== other && deviceAccepts(dev.kind, this.fam())) { endId = dev.id; this.pts[this.pts.length - 1] = { ...dev.at }; }
     }
     if (this.extend && ext && (ext.type === "pipe" || ext.type === "duct")) {
       const atStart = this.extend.atStart;
@@ -499,7 +629,7 @@ class PolylineTool implements PlanTool {
           const el = els.find((x) => x.id === id);
           if (!el || (el.type !== "pipe" && el.type !== "duct")) return;
           el.points = pts;
-          if (el.type === "pipe" && endId) { if (atStart) el.deviceId = endId; else el.endDeviceId = endId; }
+          if (endId) { if (atStart) el.deviceId = endId; else el.endDeviceId = endId; }
           // Leitungspaket: alle Leitungen derselben Bahn laufen mit
           if (bundle) for (const o of els) {
             if (o.id === id || (o.type !== "pipe" && o.type !== "duct") || o.bundle !== bundle) continue;
@@ -518,6 +648,7 @@ class PolylineTool implements PlanTool {
     this.hover = null;
     this.extend = null;
     this.join = null;
+    this.snap = null;
     updateHintActions();
     render();
   }
@@ -530,6 +661,7 @@ class PolylineTool implements PlanTool {
   onCancel(): void { /* Linienzug bleibt bei Zwei-Finger-Zoom erhalten */ }
   overlay(g: SVGGElement): void {
     const all = this.hover ? [...this.pts, this.hover] : this.pts;
+    drawLineSnap(g, this.snap);
     if (!all.length) return;
     const S = all.map((q) => canvas.viewport.toScreen(q));
     g.append(svgEl("polyline", { points: S.map((q) => `${q.x},${q.y}`).join(" "), class: "preview-line", fill: "none" }));
@@ -543,11 +675,19 @@ class PolylineTool implements PlanTool {
 }
 
 class FittingTool implements PlanTool {
-  hint = "Formteil in der Seitenleiste wählen und auf den Kanal tippen. Danach lässt es sich drehen und mit Maßen versehen.";
+  hint = "Formteil in der Seitenleiste wählen und auf das Rohr oder den Kanal tippen. Danach lässt es sich drehen und mit Maßen versehen.";
   onDown(): void {}
   onMove(): void {}
   onUp(w: Point): void {
-    const seg = nearestDuctSegment(w);
+    const seg = nearestDuctSegment(w), pipe = seg ? null : nearestPipe(w);
+    if (pipe) {
+      // Auf einem Rohr: genau auf die Leitung, passend gedreht
+      const f = makePipeFitting(pipe.at, template.fittingKind, pipe.line.kind);
+      f.rotation = Math.round((Math.atan2(pipe.line.points[pipe.seg + 1].y - pipe.line.points[pipe.seg].y, pipe.line.points[pipe.seg + 1].x - pipe.line.points[pipe.seg].x) * 180) / Math.PI);
+      f.color = pipe.line.color;
+      addElement("Formteil setzen", f);
+      return;
+    }
     // Auf dem Kanal: genau auf die Kanalachse setzen
     const f = makeFitting(seg ? projectOnSeg(w, seg.a, seg.b) : snapPoint(w), template.fittingKind, template.medium);
     // Drehung an den Kanalabschnitt anpassen
@@ -684,15 +824,17 @@ function worldToImg(w: Point): Point {
   return { x: (w.x - (bg.x ?? 0)) / s, y: ((bg.y ?? 0) - w.y) / s };
 }
 
-/** Verschiebt ein Gerät und die daran angeschlossenen Leitungsanfänge. */
-function moveDeviceConnections(page: PlanPage, deviceId: string, dx: number, dy: number, skip?: Set<string>): void {
-  for (const e of page.elements) {
-    if (e.type !== "pipe" || skip?.has(e.id)) continue;
-    const n = e.points.length - 1;
-    if (e.deviceId === deviceId) e.points[0] = { x: e.points[0].x + dx, y: e.points[0].y + dy };
-    if (e.endDeviceId === deviceId) e.points[n] = { x: e.points[n].x + dx, y: e.points[n].y + dy };
+/** Rohrleitung unter dem Punkt */
+function nearestPipe(w: Point): { line: Pipe; seg: number; at: Point } | null {
+  let best: { line: Pipe; seg: number; at: Point } | null = null, bd = snapRadius() * 1.4;
+  for (const e of editor.page.elements) {
+    if (e.type !== "pipe" || !visible(e)) continue;
+    const q = nearestOn(w, e.points);
+    if (q.dist < bd) { bd = q.dist; best = { line: e, seg: q.seg, at: q.at }; }
   }
+  return best;
 }
+
 /** Türen und Fenster wandern mit ihrer Wand. */
 function moveWallOpenings(page: PlanPage, wallId: string, dx: number, dy: number, skip?: Set<string>): void {
   for (const o of page.elements) if (o.type === "opening" && o.wallId === wallId && !skip?.has(o.id)) translateElement(o, dx, dy);
@@ -752,8 +894,9 @@ function portAt(w: Point): FreePort | null {
   return best;
 }
 function startFromPort(fp: FreePort): void {
-  const tid = fp.fitting.medium === "kabel" ? "cable" : "duct";
-  if (fp.fitting.medium !== "kabel") template.medium = fp.fitting.medium;
+  const tid = fp.fitting.pipeKind ? "pipe" : fp.fitting.medium === "kabel" ? "cable" : "duct";
+  if (fp.fitting.pipeKind) template.pipeKind = fp.fitting.pipeKind;
+  else if (fp.fitting.medium !== "kabel") template.medium = fp.fitting.medium;
   setTool(tid);
   (tools[tid] as PolylineTool).startAtPoint(fp.port.point);
   toast("Abgang: jetzt Punkte antippen und mit „Setzen“ abschließen. Maße des Abgangs trägst du danach ein.");
@@ -820,10 +963,12 @@ const tools: Record<ToolId, PlanTool> = {
     e.endDeviceId = endDeviceId;
     addElement("Leitung zeichnen", e);
   }, true),
-  duct: new PolylineTool("Luftkanal: Punkte nacheinander antippen (Kanalachse). Zum Abschließen den letzten Punkt erneut antippen oder „Fertig“. Luftart in der Seitenleiste wählen.", (pts) => {
+  duct: new PolylineTool("Luftkanal: Punkte nacheinander antippen (Kanalachse). Zum Abschließen den letzten Punkt erneut antippen oder „Fertig“. Luftart in der Seitenleiste wählen.", (pts, deviceId, endDeviceId) => {
     const e = makeDuct(pts, template.medium, template.ductShape);
+    if (deviceId) e.deviceId = deviceId;
+    if (endDeviceId) e.endDeviceId = endDeviceId;
     addElement("Luftkanal zeichnen", e);
-  }, false, "duct"),
+  }, true, "duct"),
   cable: new PolylineTool("Kabelkanal: Punkte nacheinander antippen (Verlauf). Zum Abschließen den letzten Punkt erneut antippen oder „Fertig“. Breite und Höhe danach in der Seitenleiste.", (pts) => {
     const e = sized(makeDuct(pts, "kabel", "rect"));
     e.basis = "outer";
@@ -952,6 +1097,22 @@ mouseMenu = setupMouseMenu({
     if ((kind === "t-stueck" || kind === "hosenstueck") && t.pts.length >= 2) { t.finish(); mouseMenu.hide(); }
   },
 });
+/* ---------- Leitungsnetz: Übersicht und kleine Fenster an der Leitung ---------- */
+const netUi = setupNetUi({
+  host: $("pl-canvas-host"), button: $("pl-net"), editor, viewport: () => canvas.viewport, render: () => render(), toast,
+  visible: (e) => visible(e), readOnly: viewOnly, len: (l) => formatPlanLength(l, editor.page, unit()),
+  switchLevel: (id) => switchLevel(id),
+  continueFrom: (ref) => {
+    const le = looseEnds(editor.page, activeLevel(editor.page).id, false).find((x) => x.id === ref.id && x.atStart === ref.atStart);
+    if (!le) return;
+    const tid = lineToolKind(le.line);
+    adoptTemplate(le.line);
+    setTool(tid);
+    (tools[tid] as PolylineTool).startFromEnd(le);
+  },
+  help: (id) => { planCmdHelp = id; renderPanel(); if (id) panelHost.scrollTop = 0; },
+  isTouch: () => document.documentElement.classList.contains("m"),
+});
 /** Hochgeladener Plan/Foto ohne Maßstab: erst den Maßstab festlegen. */
 function scaleFirst(): boolean {
   const cb = curBg();
@@ -964,6 +1125,7 @@ function setTool(t: ToolId): void {
     t = "calibrate";
   }
   if (viewOnly() && t !== "select") { toast("Du kannst hier gerade nur ansehen.", "error"); t = "select"; }
+  if (t !== "select") netUi.closePop();
   tools[currentTool].onCancel();
   const cur = tools[currentTool];
   if (cur instanceof PolylineTool && t !== currentTool) cur.finish();
@@ -1018,7 +1180,7 @@ function updateFloats(): void {
   } else { floatSet.hidden = true; floatSetPos = null; }
   // 2. Angetipptes Element (Auswahl-Werkzeug): „Löschen“ und bei Leitungen „Erweitern“
   const e = currentTool === "select" && !editor.multi.length ? editor.findElement(editor.selection) : undefined;
-  if (!e || locked(e) || viewOnly()) { floatEdit.hidden = true; floatEdit.replaceChildren(); delete floatEdit.dataset.key; return; }
+  if (!e || locked(e) || viewOnly() || netUi.popOpen()) { floatEdit.hidden = true; floatEdit.replaceChildren(); delete floatEdit.dataset.key; return; }
   const line = e.type === "pipe" || e.type === "duct";
   const key = `${e.id}|${line}`;
   if (floatEdit.dataset.key !== key) {
@@ -1029,7 +1191,9 @@ function updateFloats(): void {
     if (line) {
       const ext = h("button", { type: "button", id: "pl-fe-ext", class: "primary", text: "Erweitern", title: "Leitung am näheren Ende weiterzeichnen" });
       ext.addEventListener("click", () => extendSelected());
-      floatEdit.append(ext);
+      const props = h("button", { type: "button", id: "pl-fe-props", text: "Eigenschaften", title: "System, Dimension, Material, Höhen und Anschlüsse dieser Leitung" });
+      props.addEventListener("click", () => netUi.lineProps(e.id, floatAnchor ?? undefined));
+      floatEdit.append(ext, props);
       if (e.type === "pipe" || e.bundle || (e.type === "duct" && e.medium === "kabel")) {
         const comp = h("button", { type: "button", id: "pl-fe-comp", class: "pl-fe-comp", text: e.type === "duct" && !e.bundle ? "Was liegt im Kanal?" : "Was läuft mit?", title: "Begleitleitungen (Kältemittel, Kabelkanal, Kondensat, Strom, zweite Leitung) ergänzen oder entfernen" });
         comp.addEventListener("click", () => mouseMenu.companions(e.id, true));
@@ -1166,11 +1330,12 @@ function render(): void {
   } else {
     bgImage.style.display = "none";
   }
+  $("pl-canvas-host").classList.toggle("has-bg", bgImage.style.display !== "none");
   gridStepWorld();
   // Elemente
   const g = canvas.contentLayer;
   g.replaceChildren();
-  const dctx: DrawCtx = { vp, page, isSelected: (id) => editor.isSelected(id), len: (l) => formatPlanLength(l, page, unit()), fmt: (mm) => formatPlanNumber(mm, "mm") };
+  const dctx: DrawCtx = { vp, page, isSelected: (id) => editor.isSelected(id), net: networkOf(page), len: (l) => formatPlanLength(l, page, unit()), fmt: (mm) => formatPlanNumber(mm, "mm") };
   // Zeichenreihenfolge: Kanäle, Leitungen, Formteile, Geräte, Messstrecken (Symbole über den Leitungen)
   const ORDER: Record<PlanElement["type"], number> = { ceiling: -3, wall: -2, opening: -1, duct: 0, pipe: 1, fitting: 2, device: 3, measure: 4, note: 5 };
   const ordered = page.elements.map((e, i) => ({ e, i })).sort((a, b) => ORDER[a.e.type] - ORDER[b.e.type] || a.i - b.i).map((x) => x.e);
@@ -1184,8 +1349,12 @@ function render(): void {
     for (const e of ordered) if (page.layers[layerOf(e)].visible && !onLevel(page, e, lvl.id) && e.type !== "measure" && e.type !== "note") drawElement(ghost, e, gctx);
     g.append(ghost);
   }
+  netUi.under(g, dctx);
+  let netDone = false;
+  const netOnce = () => { if (!netDone) { netDone = true; drawNet(g, dctx, { levelId: lvl.id, visible, labels: netUi.on }); } };
   for (const e of ordered) {
     if (!visible(e)) continue;
+    if (ORDER[e.type] > ORDER.pipe) netOnce(); // Kreuzungen und Formteile über den Leitungen, unter den Geräten
     // Vorschau (gemeinsamer Raum): neue und geänderte Bauteile gelb hinterlegen
     if (live?.marked.has(e.id)) drawMark(g, e, vp, page);
     if (e.type !== "measure") {
@@ -1206,9 +1375,13 @@ function render(): void {
     g.append(t);
     if (sel && !editor.multi.length) for (const P of [A, B]) g.append(svgEl("circle", { cx: P.x, cy: P.y, r: 7, class: "handle" }));
   }
+  netOnce();
+  if (netUi.on && page.layers.gebaeude.visible) drawPasses(g, dctx, lvl.id);
   if (hasLevels(page)) drawLevelMarks(g, page, lvl.id, vp, { highlight: currentTool === "select" || currentTool === "pipe" || currentTool === "duct" || currentTool === "cable" });
   if (currentTool === "select" || currentTool === "duct") drawFittingPorts(g, page, lvl.id, vp);
   drawConnectMarks(g);
+  netUi.over(g, dctx, lvl.id);
+  tidyLabels(g);
   const selEl = editor.findElement(editor.selection);
   if (selEl && selEl.type !== "measure") drawHandles(g, vp, handlesOf(selEl));
   if (!pendingCalibration) document.getElementById("pl-cal-pop")?.remove();
@@ -1222,6 +1395,7 @@ function render(): void {
   drawSurveyMarks(o);
   renderStatus();
   updateFloats();
+  netUi.update();
   mouseMenu.update();
   levelsUi.renderStack();
   applyGridOpacity();
@@ -2066,7 +2240,7 @@ function deleteSelected(): void {
     pg.elements = pg.elements.filter((e) => e.type !== "opening" || !ids.has(e.wallId));
     // Leitungen bleiben erhalten, nur die Verbindung zum gelöschten Gerät entfällt
     for (const e of pg.elements) if ((e.type === "pipe" || e.type === "duct") && e.join && ids.has(e.join.id)) e.join = null;
-    for (const e of pg.elements) if (e.type === "pipe") {
+    for (const e of pg.elements) if (e.type === "pipe" || e.type === "duct") {
       if (e.deviceId && ids.has(e.deviceId)) e.deviceId = null;
       if (e.endDeviceId && ids.has(e.endDeviceId)) e.endDeviceId = null;
     }
@@ -2188,6 +2362,17 @@ const assemblyDialog = setupAssemblyDialog({
   filenameBase: () => planFilename(editor.project).replace(/\.planung\.json$/, ""),
 });
 $("pl-asm-open").addEventListener("click", () => assemblyDialog.open());
+const protocol = setupProtocol({
+  editor, toast, canEdit: () => !editor.guard,
+  saveBlob: (blob, name) => {
+    const url = URL.createObjectURL(blob), a = h("a", { href: url, download: name });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  },
+});
+const soundDialog = setupSound({ editor });
+$("kp-open-btn").addEventListener("click", () => { planCmdHelp = "protokoll"; renderPanel(); protocol.open(); });
+$("ks-open-btn").addEventListener("click", () => { planCmdHelp = "schall"; renderPanel(); soundDialog.open(); });
 
 /* ---------------- Assistent (lokal) ---------------- */
 const asDlg = h("dialog", { id: "pl-assist", class: "small-dialog pl-assist", "aria-label": "Assistent" });
@@ -2284,6 +2469,7 @@ window.addEventListener("keydown", (ev) => {
   else if (key === "delete" || key === "backspace") { ev.preventDefault(); deleteSelected(); }
   else if (key === "enter") { const t = tools[currentTool]; if (t instanceof PolylineTool) t.finish(); else building.enter(); }
   else if (key === "escape" && !devList.hidden) closeDevList();
+  else if (key === "escape" && netUi.escape()) { /* Fenster oder Übersicht „Leitungsnetz“ geschlossen */ }
   else if (key === "escape" && toolBox.shown) toolBox.close();
   else if (key === "escape" && connectOn) setConnect(false);
   else if (key === "escape" && detect.escape()) { /* Vorschau „Aus Grundriss zeichnen“ verworfen */ }
@@ -2715,7 +2901,7 @@ function setupTogether(): void {
     download: (name, text) => download(name, text, "application/json"),
     saveOwn: saveLocal, fit: () => fitAll(), redraw: () => { shownAsset = ""; render(); },
     stopWork: () => {
-      pendingCalibration = null; closeDevList(); mouseMenu.dismissFixed();
+      pendingCalibration = null; closeDevList(); mouseMenu.dismissFixed(); netUi.closePop();
       const t = tools[currentTool];
       if (t instanceof PolylineTool) t.reset();
       if (connectOn) setConnect(false);
@@ -2743,7 +2929,7 @@ loadAutosavePlan().then((pf) => {
 declare global {
   interface Window { __plan?: unknown }
 }
-window.__plan = { editor, canvas, setTool, fitAll, tools, computeBom, get tool() { return currentTool; }, view3d, building, detect, get live() { return live; } };
+window.__plan = { editor, canvas, setTool, fitAll, tools, computeBom, get tool() { return currentTool; }, view3d, building, detect, netUi, get live() { return live; } };
 
 /* ---------------- Bereiche: Klima, Heizung, Elektro, Lüftung ---------------- */
 function applyArea(): void {
@@ -2751,8 +2937,8 @@ function applyArea(): void {
   for (const b of document.querySelectorAll<HTMLElement>(".bkb-bar [data-ptool]")) { const to = TOOL_AREAS[b.dataset.ptool!]; b.classList.toggle("pl-not-here", !!to && !offers(to, area())); }
   const heat = area() === "heizung", line = document.querySelector<HTMLElement>('.bkb-bar [data-ptool="pipe"] span') ?? null;
   if (line) line.textContent = area() === "klima" ? "Klimaleitung" : heat ? "Heizungsrohr" : "Leitung";
-  // Gruppen, die nur zu einem Bereich gehören: data-trade="heizung" usw.
-  for (const g of document.querySelectorAll<HTMLElement>(".bkb-bar > [data-trade]")) g.classList.toggle("pl-not-here", g.dataset.trade !== area());
+  // Gruppen, die nur zu einem Bereich gehören: data-only-area="heizung" usw.
+  for (const g of document.querySelectorAll<HTMLElement>(".bkb-bar > [data-only-area]")) g.classList.toggle("pl-not-here", g.dataset.onlyArea !== area());
   if (!offers(PIPE_AREAS[template.pipeKind], area())) template.pipeKind = inArea(PIPE_KIND, PIPE_AREAS)[0];
   if (!offers(DEVICE_AREAS[template.deviceKind], area())) template.deviceKind = inArea(DEVICE_KIND, DEVICE_AREAS)[0];
 }

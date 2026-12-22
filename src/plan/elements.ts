@@ -45,9 +45,11 @@ export const FITTING_KIND: Record<FittingKind, string> = {
   erweiterung: "Erweiterung",
   uebergang: "Übergang",
   gerade: "Gerades Passstück",
+  verbinder: "Verbinder / Muffe",
+  endkappe: "Endkappe",
 };
 /** Kurzname im Plan */
-export const FITTING_SHORT: Record<FittingKind, string> = { bogen: "Bogen", abzweig: "Abzweig", "t-stueck": "T-Stück", kreuz: "Kreuzstück", hosenstueck: "Hosenstück", reduzierung: "Reduzierung", erweiterung: "Erweiterung", uebergang: "Übergang", gerade: "Passstück" };
+export const FITTING_SHORT: Record<FittingKind, string> = { bogen: "Bogen", abzweig: "Abzweig", "t-stueck": "T-Stück", kreuz: "Kreuzstück", hosenstueck: "Hosenstück", reduzierung: "Reduzierung", erweiterung: "Erweiterung", uebergang: "Übergang", gerade: "Passstück", verbinder: "Verbinder", endkappe: "Endkappe" };
 
 export const DEVICE_KIND: Record<DeviceKind, { label: string; short: string; color: string; condensate: boolean }> = {
   aussengeraet: { label: "Außengerät", short: "AG", color: "#37474f", condensate: false },
@@ -88,6 +90,13 @@ export function makePipe(points: Point[], kind: PipeKind): Pipe {
 export function makeDuct(points: Point[], medium: Medium, shape: "rect" | "round"): Duct {
   return { id: newId("k"), type: "duct", points, medium, label: "", color: MEDIUM[medium].color, shape, width: null, height: null, diameter: null, basis: "inner", material: "", insulation: "", flow: "none", heights: emptyHeights() };
 }
+/** Formteil einer Rohrleitung. */
+export function makePipeFitting(at: Point, kind: FittingKind, pipeKind: PipeKind): Fitting {
+  return { ...makeFitting(at, kind, "sonstige"), pipeKind, color: PIPE_KIND[pipeKind].color };
+}
+/** Kurzname der Leitungsart, zu der ein Formteil gehört, z. B. „ZUL“ oder „KM-S“. */
+export const fittingOf = (f: Fitting): { label: string; short: string; color: string } => (f.pipeKind ? PIPE_KIND[f.pipeKind] : MEDIUM[f.medium]);
+
 export function makeFitting(at: Point, kind: FittingKind, medium: Medium): Fitting {
   return { id: newId("f"), type: "fitting", at, rotation: 0, kind, medium, color: MEDIUM[medium].color, angle: "", dimension: "", label: "" };
 }
@@ -239,6 +248,9 @@ export const PLACEHOLDER_DUCT_MM = { rect: 300, round: 250, kabel: 100 } as cons
 export const PLACEHOLDER_PIPE_MM = 28;
 /** Ausdehnung des Formteil-Symbols (mm), solange keine Maße eingetragen sind. */
 export const PLACEHOLDER_FITTING_MM = 300;
+/** … an Rohrleitungen kleiner, damit das Symbol zur Leitung passt */
+export const PLACEHOLDER_PIPE_FITTING_MM = 140;
+export const fittingSizeMm = (f?: Fitting): number => (f?.pipeKind ? PLACEHOLDER_PIPE_FITTING_MM : PLACEHOLDER_FITTING_MM);
 
 /** Fehlt diesem Element noch die Größe? (dann „Bitte Größe anpassen“) */
 export function sizeOpen(e: PlanElement): boolean {
@@ -267,7 +279,7 @@ export interface FittingPort { index: number; point: Point; dir: Point }
 export function fittingPorts(f: Fitting): FittingPort[] {
   const r = (f.rotation * Math.PI) / 180;
   const u = { x: Math.cos(r), y: Math.sin(r) }, n = { x: -u.y, y: u.x }; // n = links der Zeichenrichtung (Welt, y nach oben)
-  const D = PLACEHOLDER_FITTING_MM / 2;
+  const D = fittingSizeMm(f) / 2;
   const dirs: Point[] =
     f.kind === "abzweig" ? [f.side === "rechts" ? { x: -n.x, y: -n.y } : n]
     : f.kind === "t-stueck" || f.kind === "kreuz" ? [n, { x: -n.x, y: -n.y }]

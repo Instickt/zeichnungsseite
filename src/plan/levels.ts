@@ -9,7 +9,7 @@
  * Höhen werden nie geschätzt: Jede Ebene bekommt ihre Höhe vom Nutzer.
  */
 import type { Point } from "../viewport";
-import { PLACEHOLDER_FITTING_MM, fittingPorts, polylineLength, type FittingPort } from "./elements";
+import { fittingPorts, fittingSizeMm, polylineLength, type FittingPort } from "./elements";
 import { newId, type Background, type Duct, type Fitting, type Pipe, type PlanElement, type PlanLevel, type PlanPage } from "./model";
 
 /** Farben der Ebenen (der Reihe nach). Nur Darstellung. */
@@ -121,7 +121,7 @@ export interface LooseEnd {
 
 /** Ist dieses Leitungsende schon belegt (Gerät, Fortsetzung oder selbst eine Fortsetzung)? */
 export function endTaken(page: PlanPage, e: Line, atStart: boolean): boolean {
-  if (e.type === "pipe" && (atStart ? e.deviceId : e.endDeviceId)) return true;
+  if (atStart ? e.deviceId : e.endDeviceId) return true;
   if (atStart && e.join) return true; // Anfang einer Fortsetzung hängt schon an der Leitung darunter/darüber
   return page.elements.some((x) => isLine(x) && x.join?.id === e.id && x.join.atStart === atStart);
 }
@@ -250,18 +250,22 @@ export interface FreePort { fitting: Fitting; port: FittingPort }
 
 /** Abgänge von Formteilen auf dieser Ebene, an denen noch keine Leitung beginnt oder endet. */
 export function freePorts(page: PlanPage, levelId: string): FreePort[] {
-  const tol = PLACEHOLDER_FITTING_MM * 0.25;
-  const ends = page.elements.filter((e): e is Line => isLine(e) && onLevel(page, e, levelId)).flatMap((e) => [e.points[0], e.points[e.points.length - 1]]);
+  const lines = page.elements.filter((e): e is Line => isLine(e) && onLevel(page, e, levelId));
   const out: FreePort[] = [];
   for (const f of page.elements) {
     if (f.type !== "fitting" || !onLevel(page, f, levelId)) continue;
-    for (const port of fittingPorts(f)) if (!ends.some((q) => Math.hypot(q.x - port.point.x, q.y - port.point.y) <= tol)) out.push({ fitting: f, port });
+    // Rohrformteile sind klein: Leitungen dürfen auch in ihrer Mitte enden, sonst nur am Abgang
+    const tol = fittingSizeMm(f) * 0.25;
+    const fits = lines.filter((e) => (f.pipeKind ? e.type === "pipe" && e.kind === f.pipeKind : true));
+    const ends = fits.flatMap((e) => [e.points[0], e.points[e.points.length - 1]]);
+    const taken = (d: Point) => !!f.pipeKind && fits.some((e) => ([[e.points[0], e.points[1]], [e.points[e.points.length - 1], e.points[e.points.length - 2]]] as const).some(([p, q]) => Math.hypot(p.x - f.at.x, p.y - f.at.y) <= 25 && ((q.x - p.x) * d.x + (q.y - p.y) * d.y) > 0.7 * Math.hypot(q.x - p.x, q.y - p.y)));
+    for (const port of fittingPorts(f)) if (!taken(port.dir) && !ends.some((q) => Math.hypot(q.x - port.point.x, q.y - port.point.y) <= tol)) out.push({ fitting: f, port });
   }
   return out;
 }
 
 /** Lage des anklickbaren Markers eines Abgangs: mindestens 24 Bildschirmpunkte vom Formteil entfernt (Welt-mm). */
 export function portMarker(fp: FreePort, scale: number): Point {
-  const d = Math.max(PLACEHOLDER_FITTING_MM / 2, 24 / Math.max(scale, 1e-9));
+  const d = Math.max(fittingSizeMm(fp.fitting) / 2, 24 / Math.max(scale, 1e-9));
   return { x: fp.fitting.at.x + fp.port.dir.x * d, y: fp.fitting.at.y + fp.port.dir.y * d };
 }

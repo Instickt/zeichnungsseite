@@ -487,9 +487,10 @@ html.m .pl-sales-dialog .sheet-head .m-headrow:focus-visible { outline: none; }
 body.plan-app.live-readonly .bkb-bar [data-ptool]:not([data-ptool="select"]),
 body.plan-app.live-readonly #pl-insert-bg, body.plan-app.live-readonly #pl-delete { opacity: 0.4; }
 /* „Gemeinsam“ braucht Platz: auf schmaleren PC-Bildschirmen rücken die Knöpfe zusammen, damit „Export“ sichtbar bleibt */
-@media (max-width: 1500px) {
-  html:not(.m) body.bkb.plan-app .bkb-bar button.rb { font-size: 0.72rem; min-width: 2.4rem; letter-spacing: -0.01em; }
-  html:not(.m) body.bkb.plan-app .bkb-bar button.rb.rb-cta { max-width: 8.6rem; padding-inline: 0.15rem; letter-spacing: -0.02em; }
+@media (max-width: 1560px) {
+  html:not(.m) body.bkb.plan-app .bkb-bar button.rb { font-size: 0.7rem; min-width: 2.2rem; padding-inline: 0.05rem; letter-spacing: -0.02em; }
+  html:not(.m) body.bkb.plan-app .bkb-group { padding: 0 0.06rem; }
+  html:not(.m) body.bkb.plan-app .bkb-bar button.rb.rb-cta { max-width: 7.6rem; padding-inline: 0.15rem; letter-spacing: -0.02em; }
 }
 /* Live-Raum: Fläche leicht grünlich wie in der Mindmap – grün heißt „gemeinsam/online“ */
 body.bkb.plan-app.live-on .canvas-host { background: radial-gradient(circle at 50% 45%, #1d2b24 0%, #17211c 70%); }
@@ -578,3 +579,60 @@ html.m body.bkb #pl-survey-more { position: fixed; left: 50%; bottom: calc(var(-
 html.m body.bkb :is(#pl-survey-more, .pl-back-camera) { min-height: 56px; padding: 0 26px; border-radius: 28px; font-size: 1.08rem; font-weight: 800; white-space: nowrap; box-shadow: 0 6px 22px rgba(0, 0, 0, 0.5); }
 body.bkb .pl-back-camera { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 9px; margin: 10px 14px calc(10px + env(safe-area-inset-bottom)); background: #2f7be0; border: 1px solid #5a9bf0; color: #fff; } body.bkb .pl-back-camera[hidden], html.m body.bkb #pl-survey-more[hidden] { display: none; }
 html.m .pl-survey-bar:has(#pl-survey-more:not([hidden])) ~ #pl-hint { display: none; }
+
+/* ---------- Leitungsnetz: Übersicht und kleine Fenster an der Leitung ---------- */
+.pl-net-box, .pl-net-pop { background: #232833; color: #e6e8ec; border: 1px solid #455066; border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.45); font-size: 0.85rem; }
+.pl-net-box[hidden], .pl-net-pop[hidden], .pl-net-pop [hidden] { display: none; }
+.pl-net-box { position: absolute; left: 10px; top: 10px; z-index: 8; width: 310px; max-height: calc(100% - 60px); display: flex; flex-direction: column; }
+.pl-net-pop { position: fixed; z-index: 60; width: 390px; max-width: calc(100vw - 16px); max-height: calc(100vh - 24px); overflow-y: auto; border: 2px solid #f57c00; }
+.pl-net-head { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.5rem 0.4rem 0.8rem; touch-action: none; }
+.pl-net-head strong { flex: 1; color: #ffb066; font-size: 0.95rem; }
+.plan-app .pl-net-x { min-height: 28px; width: 28px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #c9d1da; font-size: 1.15rem; line-height: 1; }
+.plan-app .pl-net-x:hover { background: #3a4252; }
+.pl-net-body { display: grid; gap: 0.55rem; padding: 0 0.8rem 0.75rem; }
+.pl-net-chips { flex: 0 0 auto; display: flex; flex-wrap: wrap; gap: 0.3rem; padding: 0 0.7rem 0.5rem; }
+.plan-app .pl-net-chip { min-height: 28px; padding: 0.1rem 0.6rem; border-radius: 14px; border: 1px solid #455066; background: #1b1f28; color: #dfe3e8; font-size: 0.78rem; }
+.plan-app .pl-net-chip[aria-pressed="true"] { background: #f57c00; border-color: #f57c00; color: #fff; }
+.plan-app .pl-net-chip.warn:not([aria-pressed="true"]) { border-color: #ffb300; color: #ffd27a; }
+.pl-net-list { overflow-y: auto; display: flex; flex-direction: column; gap: 0.3rem; padding: 0 0.7rem 0.7rem; overscroll-behavior: contain; }
+.pl-net-list > * { flex: 0 0 auto; }
+.plan-app .pl-net-row { display: flex; align-items: stretch; gap: 0.55rem; width: 100%; min-height: 44px; padding: 0.35rem 0.5rem; text-align: left; background: #1b1f28; color: #e6e8ec; border: 1px solid #38414f; border-radius: 8px; font-weight: 400; }
+.plan-app .pl-net-row:hover { border-color: #7d8ba0; }
+.plan-app .pl-net-row.active { border-color: #ffb300; background: #33301f; }
+.pl-net-row i { flex: 0 0 5px; border-radius: 3px; }
+.pl-net-row span { display: grid; gap: 1px; min-width: 0; align-content: center; }
+.pl-net-row small { color: #a9b4c4; font-size: 0.76rem; line-height: 1.3; }
+.pl-net-row.warn small { color: #ffd27a; }
+.pl-net-row.bad small { color: #ff9a8f; }
+.pl-net-note { margin: 0; color: #b9c3d0; font-size: 0.8rem; line-height: 1.4; }
+.pl-net-bad { color: #ff9a8f; }
+.pl-net-facts { margin: 0; padding-left: 1.1rem; line-height: 1.55; }
+.pl-net-ends { display: grid; gap: 0.3rem; }
+.pl-net-end { display: flex; align-items: center; gap: 0.45rem; min-height: 30px; }
+.pl-net-end b { flex: 0 0 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: #1b1e24; border: 1.5px solid #ffb300; font-size: 0.75rem; }
+.pl-net-end span { flex: 1; min-width: 0; }
+.pl-net-end .pl-net-open { color: #ffd27a; }
+.plan-app .pl-net-pop button:not(.pl-net-x) { min-height: 32px; padding: 0.15rem 0.7rem; font-size: 0.82rem; background: #333b49; border: 1px solid #556074; color: #fff; border-radius: 8px; }
+.plan-app .pl-net-pop button.primary:not(.pl-net-x) { background: #f57c00; border-color: #f57c00; }
+.pl-net-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.45rem 0.6rem; }
+.pl-net-field { display: grid; gap: 0.15rem; min-width: 0; align-content: start; }
+.pl-net-field label { color: #a9b4c4; font-size: 0.76rem; font-weight: 600; }
+.pl-net-field input, .pl-net-field select { width: 100%; min-width: 0; min-height: 34px; padding: 0.2rem 0.5rem; background: #12151b; color: #fff; border: 1px solid #556074; border-radius: 7px; font-size: 0.88rem; }
+.pl-net-own { display: grid; gap: 0.25rem; }
+.pl-net-pop .toggle { color: #e6e8ec; display: flex; align-items: center; gap: 0.45rem; min-height: 0; margin: 0; font-size: 0.82rem; }
+.pl-net-pop .field-error { color: #ff9a8f; }
+.pl-net-pop .field-error:empty { display: none; }
+.pl-net-act { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.45rem; }
+.pl-net-act.left { justify-content: flex-start; }
+/* Handy und Tablet: fester Platz unten über dem Dock, Ziele für Finger ab 44 px */
+html.m .pl-net-box { position: fixed; left: 8px; right: 8px; top: auto; width: auto; bottom: calc(var(--m-dock-h) + 8px); max-height: 42vh; z-index: 65; }
+html.m .pl-net-pop { left: 8px; right: 8px; width: auto; bottom: calc(var(--m-dock-h) + 8px + var(--m-kb, 0px)); max-height: 62vh; z-index: 70; }
+html.m .pl-net-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+html.m .plan-app .pl-net-chip { flex: 0 0 auto; min-height: 44px; border-radius: 22px; padding: 0 0.85rem; font-size: 0.85rem; }
+html.m .plan-app .pl-net-x { min-height: 44px; width: 44px; }
+html.m .plan-app .pl-net-pop button:not(.pl-net-x), html.m .pl-net-field input, html.m .pl-net-field select { min-height: 44px; font-size: 1rem; }
+html.m .pl-net-pop .toggle { min-height: 44px; }
+@media (min-width: 760px) { html.m .pl-net-box, html.m .pl-net-pop { left: auto; width: 400px; } }
+/* Netzzeichen auf der dunklen Fläche: Lücke an Kreuzungen in der Farbe des Hintergrunds, Höhen hell */
+body.bkb.plan-app .canvas-host:not(.has-bg) .pl-cross-gap { stroke: var(--canvas); }
+body.bkb.plan-app .canvas-host .pl-height-tag { fill: #e6e8ec !important; font-size: 11px; }

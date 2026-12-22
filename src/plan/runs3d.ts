@@ -4,7 +4,7 @@
  * Fehlen Maße, gilt die Platzhaltergröße wie in der Draufsicht (nur Darstellung, kein Maß).
  */
 import type { Point } from "../viewport";
-import { PLACEHOLDER_PIPE_MM, ductPlaceholder } from "./elements";
+import { PLACEHOLDER_PIPE_MM, ductPlaceholder, polylineLength } from "./elements";
 import { levelOfElement, riserOf } from "./levels";
 import type { Duct, PlanPage, Pipe } from "./model";
 
@@ -54,13 +54,15 @@ export function lineRuns(page: PlanPage, visible: (e: Pipe | Duct) => boolean = 
   const out: LineRun[] = [];
   for (const e of page.elements) {
     if ((e.type !== "pipe" && e.type !== "duct") || !visible(e)) continue;
-    const z = lineZ(page, e);
-    const zs = e.slope ? e.heights.start ?? z : z, ze = e.slope ? e.heights.end ?? z : z, n = e.points.length - 1;
-    const P = offsetWorld(e.points, (e.lane ?? 0) * LANE_MM).map((q, i) => ({ x: q.x, y: q.y, z: zs + ((ze - zs) * i) / n }));
+    // eingetragene Höhen gelten für die Achse, dazwischen gleichmäßig; ohne Eintrag liegt die Leitung auf ihrer Ebene
+    const { start, end } = e.heights;
+    const n = e.points.length - 1, zs = start ?? end ?? lineZ(page, e), ze = end ?? start ?? zs, total = polylineLength(e.points);
+    // senkrechtes Stück (Aufmaß): in der Draufsicht ohne Länge, dann zählt die Reihenfolge der Punkte
+    const P = offsetWorld(e.points, (e.lane ?? 0) * LANE_MM).map((q, i) => ({ x: q.x, y: q.y, z: zs + (ze - zs) * (total > 1 ? polylineLength(e.points.slice(0, i + 1)) / total : i / n) }));
     const r = riserOf(page, e);
     let riser: [Pt3, Pt3] | null = null;
     if (r) {
-      const h = r.from.slope ? (e.join!.atStart ? r.from.heights.start : r.from.heights.end) : null;
+      const h = e.join!.atStart ? r.from.heights.start : r.from.heights.end;
       riser = [{ x: P[0].x, y: P[0].y, z: h ?? lineZ(page, r.from) }, { x: P[0].x, y: P[0].y, z: zs }];
     }
     out.push({ line: e, shape: lineShape(e), points: P, riser });

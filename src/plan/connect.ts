@@ -39,7 +39,7 @@ export function connectReport(page: PlanPage): ConnectReport {
   const out: ConnectReport = { devices: [], ends: [] };
   for (const d of devices) {
     if (!needsConnection(d.kind)) continue;
-    const linked = lines.some((l) => (l.type === "pipe" && (l.deviceId === d.id || l.endDeviceId === d.id))
+    const linked = lines.some((l) => (l.deviceId === d.id || l.endDeviceId === d.id)
       || (same(l, d) && (onDevice(d, l.points[0]) || onDevice(d, l.points[l.points.length - 1]))));
     if (!linked) out.devices.push({ device: d, level: levelOfElement(page, d) });
   }

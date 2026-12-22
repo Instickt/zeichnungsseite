@@ -4,6 +4,7 @@
  */
 import { CURSOR, anim, move, ripple, svgFrame, txt, type HelpStep } from "../guide";
 import { help3d, helpBuilding, helpDetect } from "./buildingHelp";
+import { KLIMA_HELP } from "../klima/help";
 
 const dev = (x: number, y: number, label: string, color = "#1565c0") =>
   `<rect x="${x - 22}" y="${y - 13}" width="44" height="26" rx="3" fill="#fff" stroke="${color}" stroke-width="2"/>${txt(x - 10, y + 4, label, 9, color, 700)}`;
@@ -85,7 +86,34 @@ function helpLive(): string {
     "Gemeinsam: eine am PC gezeichnete Leitung erscheint sofort am Handy, ein am Handy gesetztes Gerät am PC");
 }
 
+function helpNet(): string {
+  const chip = (x: number, w: number, t: string) => `<rect x="${x}" y="34" width="${w}" height="13" rx="6" fill="#eef1f5" stroke="#c9ced6"/>${txt(x + w / 2, 43.5, t, 7.5, "#333", 600, 'text-anchor="middle"')}`;
+  return svgFrame(
+    `<rect x="8" y="6" width="74" height="19" rx="4" fill="#2b3139"/>${txt(45, 19, "Leitungsnetz", 9, "#fff", 600, 'text-anchor="middle"')}` +
+    // Übersicht links
+    `<g opacity="0">${anim("opacity", "0;0;1;1", "0;0.18;0.22;1")}<rect x="6" y="29" width="92" height="112" rx="6" fill="#fff" stroke="#9aa3ad"/>${chip(10, 40, "2 Systeme")}${chip(53, 41, "1 Kreuzung")}` +
+    `<rect x="10" y="53" width="84" height="20" rx="4" fill="#fff" stroke="#1565c0"/>${txt(16, 66, "Kälte 1 · 12,4 m", 8.5, "#1565c0", 700)}` +
+    `<rect x="10" y="77" width="84" height="20" rx="4" fill="#fff" stroke="#00838f"/>${txt(16, 90, "KON 1 · 6,1 m", 8.5, "#00838f", 700)}</g>` +
+    // gewähltes System leuchtet
+    `<path d="M128 50 H228 M178 50 V84" fill="none" stroke="#ffb300" stroke-width="13" stroke-linecap="round" opacity="0">${anim("opacity", "0;0;0.6;0.6", "0;0.48;0.53;1")}</path>` +
+    `<path d="M150 118 V30" fill="none" stroke="#00838f" stroke-width="3" stroke-dasharray="7 4"/><path d="M140 50 H160" stroke="#fff" stroke-width="10"/>` +
+    `<path d="M128 50 H228 M178 50 V84" fill="none" stroke="#1565c0" stroke-width="3.5"/><circle cx="178" cy="50" r="5" fill="#1565c0" stroke="#fff" stroke-width="1.5"/>` +
+    dev(122, 50, "AG 1", "#37474f") + dev(232, 50, "WG 1") + dev(178, 94, "WG 2") +
+    // Pfeil in Fließrichtung
+    `<g>${move("160 50;212 50;212 50", "0;0.6;1")}<path d="M-5 -5 L6 0 L-5 5 Z" fill="#fff" stroke="#1565c0" stroke-width="1.6"/></g>` +
+    `<g>${move("100 120;40 18;40 18;60 66;60 66", "0;0.15;0.3;0.46;1")}${CURSOR}</g>` + ripple(44, 18, 0.18) + ripple(60, 66, 0.48),
+    "Leitungsnetz: Übersicht öffnen, System antippen, das ganze System leuchtet im Plan");
+}
+
 export const CMD_HELP_PLAN: Record<string, HelpStep> = {
+  ...KLIMA_HELP,
+  net: {
+    id: "net", title: "Leitungsnetz",
+    text: "„Leitungsnetz“ antippen: Du siehst alle Systeme mit Länge und Geräten, dazu Abzweige, Kreuzungen, Richtungs- und Höhenwechsel und Durchbrüche. Ein Tipp auf eine Zeile zeigt die Stelle im Plan. Enden von Leitungen rasten beim Zeichnen von selbst an Geräten, Formteilen und Leitungen derselben Art ein.",
+    why: "Verbundene Leitungen gehen beim Verschieben mit, und Formteile landen von selbst in der Stückliste.",
+    important: "Hohle Pfeile sind berechnete Fließrichtungen, gefüllte hast du eingetragen. Höhen und Maße werden nie geschätzt.",
+    svg: helpNet,
+  },
   connect: {
     id: "connect", title: "Verbinden",
     text: "„Verbinden“ antippen: Geräte ohne Leitung werden rot umrandet, offene Leitungsenden blinken orange – auf der Ebene, die du gerade siehst. Oben stehen alle Geräte ohne Leitung; ein Name führt direkt zum Gerät.",
