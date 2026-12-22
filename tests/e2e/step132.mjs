@@ -9,7 +9,7 @@ const KIND = {
 };
 /** err: Handyhöhe (mm), fester Neigungsfehler und Zielfehler (Grad) */
 async function run(name, err) {
-  const errors = [], ctx = await browser.newContext(KIND[name]);
+  const errors = [], ctx = await browser.newContext({ ...KIND[name], ...(SHOT ? {} : { deviceScaleFactor: 1 }) });
   await ctx.addInitScript(() => { DeviceOrientationEvent.requestPermission = () => Promise.resolve("granted"); });
   const p = await ctx.newPage(); p.setDefaultTimeout(20000); p.on("pageerror", (e) => errors.push(e.message));
   await p.goto(new URL("planung.html", BASE).href); await p.waitForTimeout(700);
@@ -41,7 +41,7 @@ async function run(name, err) {
   await aim(8000, 300, 1800); await shot("innen");
   await aim(5600, 300, 1500); const tagAt = await p.evaluate(() => { const e = [...document.querySelectorAll(".au-hole")].find((x) => !x.hidden)?.getBoundingClientRect(); return e ? { x: (e.x + e.width / 2) / innerWidth, y: (e.y + e.height / 2) / innerHeight } : null; });
   r.check(`${tag}: Markierung steht aufrecht im Bild (Durchbruch rechts oberhalb)`, !!tagAt && (tagAt.x > 0.55 && tagAt.y < 0.5), JSON.stringify(tagAt));
-  await aim(8000, 300, 1800); await p.click("#au-device"); await p.click('[data-device="wandgeraet"]'); await p.click("#au-done").catch(() => p.click(".au-sheet button:has-text('Fertig')"));
+  await aim(8000, 300, 1800); await p.click("#au-device"); await p.click('[data-device="wandgeraet"]'); await p.click(".au-sheet button:has-text('Fertig')");
   const legs = await p.evaluate(() => window.__aufmass.survey.runs.flatMap((x) => x.legs.map((l, i) => { const a = i ? x.legs[i - 1].to : x.start; return Math.round(Math.hypot(a.x - l.to.x, a.y - l.to.y, a.z - l.to.z)); })));
   const total = legs.reduce((a, b) => a + b, 0), want = 2000 + 1800 + 5000 + 300 + 3000, tol = err.pitch ? 1000 : 30;
   r.check(`${tag}: Gesamtlänge ${(want / 1000).toFixed(2)} m auf ${tol / 10} cm genau`, Math.abs(total - want) <= tol, `${(total / 1000).toFixed(2)} m, Strecken ${legs.join(" ")}`);

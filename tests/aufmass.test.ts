@@ -145,3 +145,20 @@ describe("Kamera-Blatt beim Empfänger", () => {
     expect(activeLevel(g).id).toBe("a"); g.camera = true; expect(activeLevel(g).id).toBe("b");
   });
 });
+
+describe("Leitung an die gesehene Wand legen", () => {
+  it("dreht Wand und Richtung mit, ignoriert Rauschen und fremde Flächen", async () => {
+    const { layOnWall, sameWall } = await import("../src/aufmass/survey"), { v3, turn } = await import("../src/aufmass/geo");
+    const n = v3(-1, 0, 0), h = { surf: { kind: "wand" as const, n }, lock: v3(0, 1, 0), ref: null, wall: "angenommen" as const }, P = v3(0, 0, 2000);
+    const r = layOnWall(h, turn(n, 12));
+    expect(r.surf.n.x * r.lock!.x + r.surf.n.y * r.lock!.y).toBeCloseTo(0, 6);
+    expect(Math.atan2(r.lock!.y, r.lock!.x) * 180 / Math.PI).toBeCloseTo(102, 6);
+    expect(layOnWall(h, turn(n, 2)).surf.n).toEqual(n); // Rauschen
+    expect(layOnWall({ ...h, lock: v3(0, 0, 1) }, turn(n, 20)).lock!.z).toBeCloseTo(1, 6);
+    expect(sameWall(h, P, { p: v3(0, 1000, 1500), n: turn(n, 10) })).toBe(false); // 10° auf 1 m: 17 cm neben der Leitung
+    expect(sameWall(h, P, { p: v3(-20, 500, 1500), n: turn(n, 10) })).toBe(true);
+    expect(sameWall(h, P, { p: v3(-600, 1000, 800), n })).toBe(false); // Schrank vor der Wand
+    expect(sameWall(h, P, { p: v3(0, 500, 1500), n: v3(0, -1, 0) })).toBe(false); // alte Wand
+    expect(sameWall(h, P, { p: v3(0, 500, 0), n: v3(0, 0, 1) })).toBe(false); // Boden
+  });
+});
