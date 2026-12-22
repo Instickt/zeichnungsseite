@@ -7,6 +7,8 @@ import "./home.css";
 import { applyIcons } from "../icons";
 import { renderHotfix, renderNews } from "./news";
 import { renderHomeRoadmap } from "./roadmap";
+import { enterCode } from "../live/code";
+import { liveOn } from "../live/config";
 import "../mobile/shell";
 
 applyIcons(document);
@@ -16,6 +18,9 @@ export function greeting(hour: number): string {
   if (hour >= 11 && hour < 18) return "Guten Tag – herzlich willkommen!";
   return "Guten Abend – herzlich willkommen!";
 }
+
+const codeBtn = document.getElementById("cta-code");
+if (codeBtn && liveOn()) { codeBtn.hidden = false; codeBtn.addEventListener("click", () => enterCode()); }
 
 const g = document.getElementById("hero-greet");
 if (g) g.textContent = greeting(new Date().getHours());

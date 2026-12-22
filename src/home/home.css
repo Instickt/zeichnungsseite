@@ -28,6 +28,8 @@ body.home .area-home { font-weight: 700; }
 .btn-primary, .btn-ghost { display: inline-flex; align-items: center; min-height: 44px; padding: 0 1.2rem; border-radius: 10px; font-weight: 700; text-decoration: none; }
 body.home a.btn-primary { background: var(--accent); color: #fff; }
 body.home a.btn-primary:hover { background: #3b7fc8; color: #fff; }
+body.home #cta-code { font: inherit; font-weight: 700; cursor: pointer; color: #7fe0a0; background: rgba(47, 160, 90, .1); border: 1px solid #2f7d4a; }
+body.home #cta-code[hidden] { display: none; }
 body.home a.btn-ghost { color: #e3e6ea; border: 1px solid var(--border-strong); }
 .btn-ghost:hover { background: rgba(255, 255, 255, 0.06); }
 
