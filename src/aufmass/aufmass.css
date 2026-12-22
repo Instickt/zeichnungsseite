@@ -84,6 +84,11 @@ body .au-root .au-pad-b { min-height: 68px; border-radius: 16px; border: 1px sol
 /* offenes Fenster: Knöpfe dahinter ausblenden, Bild und Mittelpunkt bleiben sichtbar */
 .au-sheeted .au-side, .au-sheeted .au-foot, .au-sheeted .au-cross-tag, .au-sheeted .au-live, .au-sheeted .au-cross, .au-sheeted .au-guide { visibility: hidden; }
 
+.au-way { margin: 0; padding: 0; list-style: none; counter-reset: w; display: grid; gap: 7px; } .au-way li { counter-increment: w; display: flex; gap: 10px; align-items: center; font-size: 16px; font-weight: 600; }
+.au-way li::before { content: counter(w); flex: none; width: 26px; height: 26px; border-radius: 50%; background: #2f7be0; display: grid; place-items: center; font-size: 14px; font-weight: 800; }
+.au-extra:not(button) { display: grid; gap: 10px; }
+.au-one .au-foot-row { grid-template-columns: 1fr; }
+
 /* Startseite */
 .au-start { position: absolute; inset: 0; overflow: auto; padding: calc(12px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom)); display: grid; gap: 14px; align-content: start; max-width: 34rem; margin: 0 auto; }
 .au-start header { display: flex; align-items: center; gap: 10px; } .au-start h2 { flex: 1; margin: 0; font-size: 22px; font-weight: 800; color: #fff; }
@@ -92,7 +97,7 @@ body .au-root .au-pad-b { min-height: 68px; border-radius: 16px; border: 1px sol
 .au-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 body .au-root .au-card { display: grid; gap: 3px; align-content: start; justify-items: center; padding: 8px 8px 12px; border-radius: 16px; border: 2px solid #46505c; background: #1d252e; text-align: center; font-size: 14px; } .au-card b { font-size: 17px; } .au-card svg { height: auto; }
 body .au-root .au-card.on { border-color: #4a9bff; background: #1b3350; }
-.au-height { display: grid; grid-template-columns: 116px 1fr; gap: 10px; align-items: center; padding: 8px 12px 8px 4px; border-radius: 14px; background: #1d252e; } .au-height .au-p { margin-top: 6px; font-size: 14px; } .au-height .au-num input { width: 5rem; } .au-warn { margin: 0; padding: 11px 13px; border-radius: 12px; background: #ffe7a8; color: #2b2000; font-weight: 600; }
+.au-height, .au-cal { display: grid; grid-template-columns: 116px 1fr; gap: 10px; align-items: center; padding: 8px 12px 8px 4px; border-radius: 14px; background: #1d252e; } .au-cal .au-b { width: 100%; margin-top: 8px; } .au-cal .au-p, .au-height .au-p { margin-top: 6px; font-size: 14px; } .au-height .au-num input { width: 5rem; } .au-warn { margin: 0; padding: 11px 13px; border-radius: 12px; background: #ffe7a8; color: #2b2000; font-weight: 600; }
 
 @media (orientation: landscape) and (max-height: 520px) {
   .au-side { grid-template-columns: 1fr 1fr; top: 44%; } body .au-root .au-side-b { min-height: 56px; }

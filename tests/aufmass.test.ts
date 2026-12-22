@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FRAME0, UP, add, dist, len, reanchor, sub, toWorld, turn, unit, v3, type Ray, type V3 } from "../src/aufmass/geo";
-import { addLeg, aim, anotherFromStart, connectHole, continueFrom, emptySurvey, endOf, endWithDevice, endWithHole, jump, lastDir, legLength, readSurvey, setLength, spots, startRun, totalLength, type Heading, type Survey } from "../src/aufmass/survey";
+import { addLeg, aim, anotherFromStart, connectHole, continueFrom, emptySurvey, endOf, endWithDevice, endWithHole, jump, lastDir, legLength, readSurvey, setLength, spots, startRun, totalLength, type Heading, type Surface, type Survey } from "../src/aufmass/survey";
 import { insertSurvey } from "../src/aufmass/toPlan";
 import { computeBom } from "../src/plan/bom";
 import { lineRuns } from "../src/plan/runs3d";
@@ -143,5 +143,48 @@ describe("Kamera-Blatt beim Empfänger", () => {
     const g = makePage("plan", "Aufmaß 1"), pipe = makePipe([{ x: 0, y: 0 }, { x: 1000, y: 0 }], "kaelte-saug"); pipe.level = "b";
     g.levels = ["a", "b"].map((id, i) => ({ id, name: id, height: i * 450, color: "#123456", background: null, mmPerPx: null })); g.elements.push(pipe);
     expect(activeLevel(g).id).toBe("a"); g.camera = true; expect(activeLevel(g).id).toBe("b");
+  });
+});
+
+describe("Echte Maße übernehmen", () => {
+  const measured = () => {
+    // Kamera misst alles 10 % zu lang (2,2 / 1,1 / 3,3 m statt 2 / 1 / 3 m)
+    const s = emptySurvey(), F: Surface = { kind: "boden", n: UP }, W: Surface = { kind: "wand", n: v3(0, -1, 0) };
+    const r = startRun(s, s.rooms[0].id, v3(0, 0, 0), F, "aussengeraet");
+    addLeg(r, v3(0, 2200, 0), F); addLeg(r, v3(0, 2200, 1100), W); addLeg(r, v3(3300, 2200, 1100), W);
+    endWithDevice(s, r, "wandgeraet"); s.along = { second: true, duct: false, cond: false, elec: true };
+    return { s, r };
+  };
+  const lens = (s: Survey) => s.runs.flatMap((r) => r.legs.map((_, i) => Math.round(legLength(r, i))));
+  it("rechnet die anderen Strecken im Verhältnis mit, senkrecht und waagrecht getrennt, und wieder zurück", async () => {
+    const { refit } = await import("../src/aufmass/survey"), { s, r } = measured();
+    s.fit = true; setLength(s, r.id, 0, 2000); expect(lens(s)).toEqual([2000, 1000, 3000]);
+    setLength(s, r.id, 1, 880); expect(lens(s)).toEqual([2000, 880, 3000]); // senkrecht hat nun ein eigenes Verhältnis
+    refit(s); refit(s); expect(lens(s)).toEqual([2000, 880, 3000]);
+    expect(s.devices[1].p).toMatchObject(endOf(r)); s.fit = false; refit(s); expect(lens(s)).toEqual([2000, 880, 3300]);
+  });
+  it("Abgleich am Maßband hebt den Neigungsfehler auf", async () => {
+    const { tiltFix } = await import("../src/aufmass/tracker"), eye = 1500, err = 1.7, k = Math.PI / 180;
+    const cam = (real: number, fix: number) => eye / Math.tan(Math.atan2(eye, real) - err * k + fix * k);
+    const t = tiltFix(eye, cam(3000, 0), 3000, 0)!; expect(t).toBeCloseTo(err, 6);
+    expect(cam(6000, 0)).toBeGreaterThan(6700); expect(cam(6000, t)).toBeCloseTo(6000, 3);
+    expect(tiltFix(eye, cam(3000, t), 3000, t)).toBeCloseTo(err, 6); expect(tiltFix(eye, 3000, 900, 0)).toBeNull();
+  });
+  it("Blatt nach Änderung: eigene Angaben und Ergänzungen bleiben, Längen und Begleitleitungen stimmen", async () => {
+    const { updateSurvey } = await import("../src/aufmass/toPlan"), { makeNote } = await import("../src/plan/elements"), { s, r } = measured();
+    let p = emptyPlanProject(); const page = insertSurvey(p, s), n0 = page.elements.length;
+    const main = page.elements.find((e) => e.id === `${r.id}-3`)!, second = page.elements.find((e) => e.type === "pipe" && e.kind === "kaelte-fluessig")!;
+    Object.assign(main, { material: "Kupfer", diameter: 12 }); Object.assign(second, { material: "Cu weich" }); page.elements.push(makeNote({ x: 5, y: 5 }, { x: 50, y: 50 }));
+    p = parsePlan(serializePlan({ project: p, assets: {} })).project; const g = p.pages.find((x) => x.id === page.id)!; expect(g.survey?.runs.length).toBe(1);
+    const q = structuredClone(g.survey!); q.fit = true; setLength(q, r.id, 0, 2000); expect(updateSurvey(p, g.id, q)).toBe(true);
+    expect(g.elements.length).toBe(n0 + 1); expect(g.elements.find((e) => e.id === main.id)).toMatchObject({ material: "Kupfer", diameter: 12 });
+    expect(g.elements.find((e) => e.id === second.id)).toMatchObject({ material: "Cu weich" });
+    const sum = (kind: string) => computeBom(p).filter((b) => b.unit === "m" && b.key.includes(kind)).reduce((m, b) => m + (b.qty ?? 0), 0);
+    for (const kind of ["kaelte-saug", "kaelte-fluessig", "elektro"]) expect(sum(kind)).toBeCloseTo(6, 2);
+    // weiter gemessen: neue Leitung hinter dem Gerät, auch die Begleitleitungen laufen mit
+    const w = structuredClone(g.survey!), c = continueFrom(w, r.id), e = endOf(c); addLeg(c, add(e, v3(1500, 0, 0)), { kind: "wand", n: v3(0, -1, 0) });
+    expect(updateSurvey(p, g.id, w)).toBe(true); for (const kind of ["kaelte-saug", "kaelte-fluessig", "elektro"]) expect(sum(kind)).toBeCloseTo(7.5, 2);
+    expect(g.elements.filter((x) => x.type === "device").length).toBe(2);
+    const back = parsePlan(serializePlan({ project: p, assets: {} })).project; expect(computeBom(back)).toEqual(computeBom(p));
   });
 });

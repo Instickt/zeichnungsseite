@@ -96,7 +96,7 @@ export class SurveyScene {
       const inside = here !== null && h.toRoom === here, at = inside ? farSide(h, h.thickness) : h.p, n = inside ? farSurf(h).n : h.surf.n;
       const m = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.012, 10, 28), this.mat("#ff5a4f"));
       m.position.copy(toThree(add(at, n, 12))); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), toThree(n, 1)); this.fixed.add(m);
-      tag({ p: at, text: `Durchbruch ${h.n}`, cls: "au-hole" });
+      tag({ p: at, text: `Loch ${h.n}`, cls: "au-hole" });
     }
     for (const d of s.devices) {
       if (here && d.room !== here) continue;

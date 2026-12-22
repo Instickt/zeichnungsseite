@@ -4,10 +4,10 @@
  */
 import { makeDevice, makeNote, makePipe, nextDeviceLabel } from "../plan/elements";
 import { GROUND_ID, LEVEL_COLORS, formatHeight } from "../plan/levels";
-import { makePage, newId, type Pipe, type PlanLevel, type PlanPage, type PlanProject } from "../plan/model";
-import { addCompanions, pairOf } from "../plan/mouseMenu";
+import { makePage, type Pipe, type PlanElement, type PlanLevel, type PlanPage, type PlanProject } from "../plan/model";
+import { addCompanions, companionKind, pairOf } from "../plan/mouseMenu";
 import { dist, turn, yawOf, sub, type V3 } from "./geo";
-import { facing, heightIn, points, room, type Survey } from "./survey";
+import { facing, heightIn, legList, points, room, type Survey } from "./survey";
 
 /** gleiche Höhe (mm) */
 const SAME = 5;
@@ -20,22 +20,23 @@ function straighten(s: Survey): number {
   return -yaw;
 }
 
+/** Kennungen hängen an den Teilen des Aufmaßes: Beim erneuten Einfügen findet jedes Teil sein altes wieder */
 export function planPage(s: Survey, name: string): { page: PlanPage; roots: string[] } {
-  const page = makePage("plan", name), yaw = straighten(s);
-  page.camera = true;
+  const page = makePage("plan", name), yaw = s.yaw ??= straighten(s);
+  page.camera = true; page.survey = structuredClone(s);
   const P = (p: V3): V3 => { const q = turn(p, yaw); return { x: Math.round(q.x * 10) / 10, y: Math.round(q.y * 10) / 10, z: Math.round(q.z) }; };
   const levels: PlanLevel[] = [{ id: GROUND_ID, name: "Boden", height: 0, color: LEVEL_COLORS[0], background: null, mmPerPx: null }];
-  const levelAt = (z: number): PlanLevel => {
+  const levelAt = (z: number, key: string): PlanLevel => {
     const have = levels.reduce((a, b) => (Math.abs(b.height - z) < Math.abs(a.height - z) ? b : a));
     if (Math.abs(have.height - z) <= SAME) return have;
-    const l: PlanLevel = { id: newId("ebene"), name: `Höhe ${formatHeight(z)}`, height: z, color: LEVEL_COLORS[levels.length % LEVEL_COLORS.length], background: null, mmPerPx: null };
+    const l: PlanLevel = { id: `ebene-${key}`, name: `Höhe ${formatHeight(z)}`, height: z, color: LEVEL_COLORS[levels.length % LEVEL_COLORS.length], background: null, mmPerPx: null };
     levels.push(l);
     return l;
   };
   const devId = new Map<string, string>();
   for (const d of s.devices) {
     const p = P(d.p), e = makeDevice({ x: p.x, y: p.y }, d.kind, d.label);
-    e.level = levelAt(p.z).id;
+    e.id = d.id; e.level = levelAt(p.z, d.id).id;
     e.rotation = d.surf.kind === "wand" ? Math.round(facing({ ...d.surf, n: turn(d.surf.n, yaw) })) : 0;
     const h = heightIn(s, d.room, d.p);
     if (h !== null) { e.mountHeight = Math.max(0, Math.round(h)); e.mountReference = "Anschluss, mit der Kamera gemessen"; }
@@ -47,8 +48,9 @@ export function planPage(s: Survey, name: string): { page: PlanPage; roots: stri
   const roots: string[] = [];
   for (const r of s.runs) {
     const pts = points(r).map(P);
-    let prev: Pipe | null = (r.from && last.get(r.from)) || null, cur: Pipe | null = null, z = levelAt(pts[0].z), first = true;
-    const push = (q: Pipe) => {
+    let prev: Pipe | null = (r.from && last.get(r.from)) || null, cur: Pipe | null = null, z = levelAt(pts[0].z, r.id), first = true;
+    const push = (q: Pipe, i: number) => {
+      q.id = `${r.id}-${i}`;
       if (prev) q.join = { id: prev.id, atStart: false }; else roots.push(q.id);
       if (first && r.device) q.deviceId = devId.get(r.device) ?? null;
       if (first && !r.device && prev?.endDeviceId) q.deviceId = prev.endDeviceId;
@@ -60,16 +62,16 @@ export function planPage(s: Survey, name: string): { page: PlanPage; roots: stri
       if (dz <= SAME) {
         // waagrecht: an das vorige waagrechte Stück anhängen
         if (cur) cur.points.push({ x: b.x, y: b.y });
-        else { cur = makePipe([{ x: a.x, y: a.y }, { x: b.x, y: b.y }], "kaelte-saug"); cur.level = z.id; push(cur); }
+        else { cur = makePipe([{ x: a.x, y: a.y }, { x: b.x, y: b.y }], "kaelte-saug"); cur.level = z.id; push(cur, i); }
         continue;
       }
       cur = null;
-      const to = levelAt(b.z), next = pts[i + 1];
+      const to = levelAt(b.z, `${r.id}-${i}`), next = pts[i + 1];
       // senkrecht zwischen zwei waagrechten Stücken: das übernimmt der Ebenenwechsel; sonst ein eigenes Stück im Raum
       if (!(h <= SAME && prev && !prev.slope && next && Math.abs(next.z - b.z) <= SAME && Math.hypot(next.x - b.x, next.y - b.y) >= 1)) {
         const q = makePipe([{ x: a.x, y: a.y }, { x: b.x, y: b.y }], "kaelte-saug");
         q.level = z.id; q.slope = true; q.heights.start = z.height; q.heights.end = to.height;
-        push(q);
+        push(q, i);
       }
       z = to;
     }
@@ -81,7 +83,7 @@ export function planPage(s: Survey, name: string): { page: PlanPage; roots: stri
   for (const x of s.holes) {
     const p = P(x.p), n = turn(x.surf.n, yaw), e = makeNote({ x: p.x, y: p.y }, { x: p.x + n.x * 700 + 400, y: p.y + n.y * 700 + 300 });
     const where = x.surf.kind === "wand" ? "Wand" : "Decke";
-    e.level = levelAt(p.z).id;
+    e.id = x.id; e.level = levelAt(p.z, x.id).id;
     e.text = `Durchbruch ${x.n} · ${room(s, x.room).name}${x.toRoom ? ` → ${room(s, x.toRoom).name}` : ""}\n${where} ${x.thickness === null ? "Dicke offen" : `${meters(x.thickness)} m`} · Höhe ${formatHeight(p.z)}`;
     page.elements.push(e);
   }
@@ -103,10 +105,80 @@ export function insertSurvey(p: PlanProject, s: Survey): PlanPage {
   p.activePageId = page.id;
   const a = s.along;
   if (a && (a.second || a.duct || a.cond || a.elec)) for (const id of roots) addCompanions(p, id, pairOf("kaelte-saug"), a);
-  for (const kind of ["Wanddurchbruch", "Deckendurchbruch"]) {
-    const l = s.holes.filter((x) => (x.surf.kind === "wand") === (kind === "Wanddurchbruch"));
-    if (l.length) p.bom.manual.push({ id: newId("b"), text: kind, spec: "Durchmesser offen", qty: l.length, unit: "Stk", note: `${page.name}: ${l.map((x) => `Nr. ${x.n}${x.thickness === null ? "" : ` (${meters(x.thickness)} m)`}`).join(", ")}` });
-  }
+  countHoles(p, page, s);
   return page;
 }
 export const surveyLength = (s: Survey): number => s.runs.reduce((n, r) => n + points(r).reduce((m, q, i, P) => m + (i ? dist(P[i - 1], q) : 0), 0), 0);
+
+/** Durchbrüche in der Stückliste */
+function countHoles(p: PlanProject, page: PlanPage, s: Survey): void {
+  for (const kind of ["Wanddurchbruch", "Deckendurchbruch"]) {
+    const l = s.holes.filter((x) => (x.surf.kind === "wand") === (kind === "Wanddurchbruch")), id = `${kind}-${page.id}`, have = p.bom.manual.find((m) => m.id === id);
+    const note = `${page.name}: ${l.map((x) => `Nr. ${x.n}${x.thickness === null ? "" : ` (${meters(x.thickness)} m)`}`).join(", ")}`;
+    if (have) { have.qty = l.length; have.note = note; } else if (l.length) p.bom.manual.push({ id, text: kind, spec: "Durchmesser offen", qty: l.length, unit: "Stk", note });
+  }
+}
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+/** Neu gerechnetes Teil: Was sich im Aufmaß geändert hat, gilt; alles andere bleibt, wie es im Plan steht */
+function blend<T extends object>(mine: T, before: T | undefined, now: T): T {
+  const m = mine as Record<string, unknown>, b = (before ?? {}) as Record<string, unknown>, n = now as Record<string, unknown>, out = { ...m };
+  for (const k of new Set([...Object.keys(n), ...Object.keys(b)])) if (!same(b[k], n[k])) { if (k in n) out[k] = n[k]; else delete out[k]; }
+  return out as T;
+}
+/** Eigenschaften, die man einer Begleitleitung im Plan geben kann */
+const KEEP = ["label", "color", "diameter", "dimension", "material", "insulation", "flow", "width", "height", "basis", "shape"];
+/**
+ * Geändertes oder weitergeführtes Aufmaß in sein Blatt zurückschreiben. Eigene Ergänzungen im Plan und eingetragene
+ * Angaben (Material, Durchmesser, Beschriftung …) bleiben; gelöschte Teile kommen nicht wieder.
+ * false = Das Blatt gehört nicht mehr zu diesem Aufmaß.
+ */
+export function updateSurvey(p: PlanProject, pageId: string, s: Survey): boolean {
+  const page = p.pages.find((x) => x.id === pageId), was = page?.survey; if (!page || !was) return false;
+  s.yaw = was.yaw;
+  const before = planPage(structuredClone(was), page.name).page, { page: now, roots } = planPage(s, page.name);
+  const old = new Map(page.elements.map((e) => [e.id, e])), gen0 = new Map(before.elements.map((e) => [e.id, e])), lines = page.elements.filter((e): e is Extract<PlanElement, { type: "pipe" | "duct" }> => e.type === "pipe" || e.type === "duct");
+  // Begleitleitungen werden neu daneben gelegt; ihre Angaben merken
+  const mains = lines.filter((e): e is Pipe => e.type === "pipe" && gen0.has(e.id)), other = pairOf("kaelte-saug"), comp = new Map<string, PlanElement>(), gone = new Set<string>();
+  const pick: Partial<Record<"second" | "duct" | "cond" | "elec", boolean>> = {};
+  for (const m of mains) if (m.bundle) for (const x of lines) if (x.bundle === m.bundle && x !== m) {
+    const k = companionKind(x, m, other); if (!k || k === "refr") continue;
+    comp.set(`${m.id} ${k}`, x); gone.add(x.id); pick[k] = true;
+  }
+  const a = s.along; if (a && !same(a, was.along)) for (const k of ["second", "duct", "cond", "elec"] as const) pick[k] = a[k];
+  const fresh: PlanElement[] = [];
+  for (const e of now.elements) {
+    const o = old.get(e.id); if (!o) { if (!gen0.has(e.id)) fresh.push(e); continue; }
+    const q = blend(o, gen0.get(e.id), e); if (q.type === "pipe") { delete q.bundle; delete q.lane; } fresh.push(q);
+  }
+  // Gerätenamen dürfen im Projekt nur einmal vorkommen
+  const others = p.pages.flatMap((x) => (x === page ? x.elements.filter((e) => !gen0.has(e.id)) : x.elements));
+  for (const e of fresh) if (e.type === "device" && !old.has(e.id) && [...others, ...fresh].some((x) => x !== e && x.type === "device" && x.label === e.label)) e.label = nextDeviceLabel([...others, ...fresh.filter((x) => x !== e)], e.kind);
+  const own = page.elements.filter((e) => !gen0.has(e.id) && !gone.has(e.id)), ids = new Set([...fresh, ...own].map((e) => e.id));
+  page.elements = [...fresh, ...own];
+  // Ebenen: eigene behalten, verschwundene durch die nächstgelegene ersetzen
+  const lv0 = new Map((before.levels ?? []).map((l) => [l.id, l])), oldLv = page.levels ?? [], levels = (now.levels ?? []).map((l) => { const o = oldLv.find((x) => x.id === l.id); return o ? blend(o, lv0.get(l.id), l) : l; });
+  for (const l of oldLv) if (!levels.some((x) => x.id === l.id) && (!lv0.has(l.id) || l.background)) levels.push(l);
+  for (const e of page.elements) if ("level" in e && e.level && !levels.some((l) => l.id === e.level)) { const z = oldLv.find((l) => l.id === e.level)?.height ?? 0; e.level = levels.reduce((x, y) => (Math.abs(y.height - z) < Math.abs(x.height - z) ? y : x)).id; }
+  page.levels = levels.sort((x, y) => x.height - y.height);
+  if (!page.levels.some((l) => l.id === page.activeLevel)) page.activeLevel = now.activeLevel;
+  for (const e of page.elements) if ((e.type === "pipe" || e.type === "duct") && e.join && !ids.has(e.join.id) && !gone.has(e.join.id)) e.join = null;
+  page.survey = now.survey;
+  p.activePageId = page.id;
+  if (Object.values(pick).some(Boolean)) for (const id of roots) if (ids.has(id)) addCompanions(p, id, other, pick);
+  // neue Begleitleitungen bekommen Kennung und Angaben der alten zurück
+  const rename = new Map<string, string>(), all = page.elements.filter((e): e is Extract<PlanElement, { type: "pipe" | "duct" }> => e.type === "pipe" || e.type === "duct");
+  for (const m of all) if (m.type === "pipe" && m.bundle && fresh.some((e) => e.id === m.id)) for (const x of all) if (x.bundle === m.bundle && x !== m) {
+    const k = companionKind(x, m, other), o = k && comp.get(`${m.id} ${k}`); if (!o) continue;
+    for (const f of KEEP) if (f in o) (x as unknown as Record<string, unknown>)[f] = (o as unknown as Record<string, unknown>)[f];
+    rename.set(x.id, o.id);
+  }
+  for (const e of all) { const t = rename.get(e.id); if (t) e.id = t; if (e.join) e.join = { ...e.join, id: rename.get(e.join.id) ?? e.join.id }; }
+  const end = new Set(page.elements.map((e) => e.id)); for (const e of all) if (e.join && !end.has(e.join.id)) e.join = null;
+  countHoles(p, page, s);
+  return true;
+}
+/** Wo die Nummern der Strecken im Plan stehen (mm) */
+export function legMarks(s: Survey): { n: number; x: number; y: number; up: boolean }[] {
+  const L = legList(s), yaw = s.yaw ?? 0;
+  return L.filter((l) => !l.through).map((l) => { const q = turn(l.mid, yaw); return { n: l.n, x: q.x, y: q.y, up: / (hoch|runter)$/.test(l.name) }; });
+}

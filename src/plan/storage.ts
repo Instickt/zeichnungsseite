@@ -6,6 +6,7 @@
 import { PLAN_FORMAT, PLAN_VERSION, emptyPlanProject, type PlanElement, type PlanPage, type PlanProject, type PlanUnit } from "./model";
 import type { Point } from "../viewport";
 import { DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND } from "./elements";
+import { readSurvey, type Survey } from "../aufmass/survey";
 import { LAYER_IDS, defaultLayers, type Flow, type Heights, type PlanLevel } from "./model";
 
 export interface PlanFile {
@@ -150,10 +151,13 @@ function parsePages(arr: unknown[], assets: Record<string, string>, prefix = "")
       const v = pg.layers[l];
       if (isObj(v)) layers[l] = { visible: v.visible !== false, locked: v.locked === true };
     }
-    return { id: pg.id, kind: pg.kind === "photo" ? "photo" : "plan", name: str(pg.name, 120) || where, background, calibration, elements, layers, backgroundVisible: pg.backgroundVisible !== false, ...(pg.camera === true ? { camera: true } : {}),
+    return { id: pg.id, kind: pg.kind === "photo" ? "photo" : "plan", name: str(pg.name, 120) || where, background, calibration, elements, layers, backgroundVisible: pg.backgroundVisible !== false, ...(pg.camera === true ? { camera: true, ...surveyOf(pg.survey) } : {}),
       ...(levels ? { levels, activeLevel: typeof pg.activeLevel === "string" && levels.some((l) => l.id === pg.activeLevel) ? pg.activeLevel : levels[0].id } : {}) };
   });
 }
+
+/** Aufmaß nur übernehmen, wenn es vollständig stimmt; sonst bleibt der gezeichnete Plan ohne es */
+function surveyOf(v: unknown): { survey?: Survey } { const s = isObj(v) ? readSurvey(JSON.stringify(v)) : null; return s ? { survey: s } : {}; }
 
 function parseMeta(v: unknown): PlanProject["meta"] {
   const m = isObj(v) ? v : {};

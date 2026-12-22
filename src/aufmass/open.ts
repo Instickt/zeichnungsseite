@@ -1,6 +1,7 @@
 /** Einstieg: wird erst beim Antippen von „Maß nehmen mit Kamera“ geladen. */
 import { openAufmass, type AufmassHost } from "./app";
-export { insertSurvey } from "./toPlan";
+export { insertSurvey, legMarks, updateSurvey } from "./toPlan";
+export { openPlanEdit } from "./planEdit";
 
 export async function start(host: AufmassHost): Promise<void> {
   // Nur im Prüf-Build: gebautes Haus statt echter Kamera (fehlt in der veröffentlichten Seite)

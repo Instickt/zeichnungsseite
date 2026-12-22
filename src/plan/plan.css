@@ -527,3 +527,19 @@ body .pl-start-choice button.pl-start-card { display: flex; align-items: center;
 .pl-start-card span strong { display: block; font-size: 1.08rem; } .pl-start-card span small { display: block; font-size: 0.86rem; font-weight: 400; color: #c9d0d8; }
 body .pl-start-choice button.pl-start-blue { background: linear-gradient(160deg, #3f8ff0, #1f62c4); border-color: #6fb0ff; }
 .pl-start-blue .icon, .pl-start-blue span small { color: #fff; }
+
+/* Kamera-Aufmaß im Plan: Maße anpassen, weiter messen */
+.pl-survey-bar { position: absolute; left: 10px; top: 10px; z-index: 6; display: flex; flex-wrap: wrap; gap: 8px; max-width: calc(100% - 20px); }
+body.bkb .pl-survey-bar button { min-height: 44px; padding: 6px 14px; border-radius: 12px; display: inline-flex; align-items: center; gap: 7px; font-weight: 700; background: #2f7be0; border: 1px solid #5a9bf0; color: #fff; }
+.pl-survey-bar[hidden] { display: none; }
+html:not(.m) #pl-survey-more { display: none; }
+.pl-survey-edit { position: fixed; z-index: 60; right: 16px; bottom: 16px; width: min(400px, calc(100vw - 20px)); max-height: min(52vh, 560px); overflow: auto; display: grid; gap: 10px; align-content: start; padding: 12px 14px 14px; border-radius: 16px; background: #1e242b; border: 1px solid #46505c; color: #e9edf1; box-shadow: 0 14px 44px rgba(0, 0, 0, .5); }
+.pl-survey-edit header { display: flex; align-items: center; } .pl-survey-edit h3 { flex: 1; margin: 0; font-size: 18px; color: #fff; } .pl-survey-edit p { margin: 0; font-size: 14.5px; color: #c9d0d8; }
+body.bkb .pl-survey-edit header button { width: 44px; height: 44px; padding: 0; border-radius: 50%; }
+.pl-survey-fit { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 15px; } .pl-survey-fit input { width: 22px; height: 22px; flex: none; margin: 0; }
+.pl-survey-list { display: grid; gap: 7px; } .pl-survey-list label { display: flex; align-items: center; gap: 9px; font-size: 15px; } .pl-survey-list span { flex: 1; min-width: 0; }
+.pl-survey-list b { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: #ffd166; color: #1b1400; font-size: 13px; }
+body.bkb .pl-survey-list input { width: 6.2rem; min-height: 44px; padding: 0 10px; border-radius: 10px; font-size: 17px; font-weight: 700; text-align: right; }
+.pl-leg-dot { fill: #ffd166; stroke: #1b1400; stroke-width: 1.5; } .pl-leg-no { fill: #1b1400; font: 800 13px system-ui, sans-serif; text-anchor: middle; }
+html.m .pl-survey-bar { flex-direction: column; align-items: flex-start; }
+html.m .pl-survey-edit { left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 50vh; }
