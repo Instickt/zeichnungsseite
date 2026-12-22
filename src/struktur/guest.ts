@@ -8,7 +8,8 @@
  *    Punkten werden nicht übernommen und im Gast-Raum zurückgesetzt.
  */
 import type { Entry, SyncState } from "../live/sync";
-import { cleanTopic, type StrukturDoc, type Topic, type ViewKind } from "./model";
+import { allowed, type Peer, type Rules } from "../live/client";
+import { cleanTopic, type GuestDoor, type StrukturDoc, type Topic, type ViewKind } from "./model";
 import { buildDoc, flattenDoc } from "./liveDoc";
 
 /** so viele Gäste dürfen zusätzlich zu den Personen im Raum gleichzeitig da sein */
@@ -51,6 +52,20 @@ export function branchForGuests(main: Map<string, Entry>, branch: string): Map<s
     else out.set(id, { p: e.p, o: e.o, f: { ...f, ...(gast ? { gast: { id: gast.id, n: gast.n } } : {}) } });
   }
   return out;
+}
+
+/** Zugang zum Gast-Raum, wie er am freigegebenen Ast steht (null = keiner oder unbrauchbar) */
+export function doorOf(e: Entry | null | undefined): GuestDoor | null {
+  const g = fields(e).gs as Partial<GuestDoor> | undefined, ok = (x: unknown): x is string => typeof x === "string" && /^[\w-]{4,80}$/.test(x);
+  return g && typeof g === "object" && ok(g.r) && ok(g.k) && ok(g.v) ? { r: g.r, k: g.k, v: g.v } : null;
+}
+/**
+ * Wer trägt die Beiträge der Gäste in die Haupt-Mindmap ein? Immer genau einer: der Besitzer, solange er da ist,
+ * sonst der Erste, der bearbeiten darf.
+ */
+export function carrier(peers: Peer[], rules: Rules): string | null {
+  const first = (l: Peer[]) => l.map((p) => p.id).sort()[0] ?? null;
+  return first(peers.filter((p) => p.role === "owner")) ?? first(peers.filter((p) => allowed(p.role, "edit", rules, p.perm)));
 }
 
 /** eine schon übernommene Löschung durch den Gast (damit er sie rückgängig machen kann) */
