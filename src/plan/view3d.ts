@@ -294,7 +294,7 @@ export function setupView3d(getPage: () => PlanPage, getAssets: () => Record<str
       void tickMat;
     }
     for (const w of page.elements) if (w.type === "wall" && w.auto?.room && w.height) {
-      const P = w.points, z = levelOfElement(page, w).height + w.height, lab = h("div", { class: "pl-3d-dim", "data-dim": "wand", text: `≈ ${fmtM(w.auto.room.len)}` }), x = P.reduce((n, q) => n + q.x, 0) / P.length, y = P.reduce((n, q) => n + q.y, 0) / P.length;
+      const P = w.points, z = levelOfElement(page, w).height + w.height, lab = h("div", { class: "pl-3d-dim", "data-dim": "wand", text: `${w.auto.room.typed ? "" : "≈ "}${fmtM(w.auto.room.len)}` }), x = P.reduce((n, q) => n + q.x, 0) / P.length, y = P.reduce((n, q) => n + q.y, 0) / P.length;
       marks.append(lab);
       markers.push({ m: { kind: "wand", x, y, z, lineId: "", elementId: w.id }, el: lab, levelId: levelOfElement(page, w).id, at: new THREE.Vector3(x, y, z + 60) });
     }

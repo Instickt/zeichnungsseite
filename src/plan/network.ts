@@ -136,6 +136,13 @@ const ACCEPT: Record<DeviceKind, { pipes: PipeKind[]; air: boolean }> = {
   truhengeraet: { pipes: [...REFRIG, ...WATER, "kondensat", "elektro", "sonstige"], air: false },
   lueftungsgeraet: { pipes: [...REFRIG, ...WATER, "kondensat", "elektro", "sonstige"], air: true },
   kondensatpumpe: { pipes: ["kondensat", "elektro"], air: false },
+  waermepumpe: { pipes: [...REFRIG, ...WATER, "kondensat", "elektro", "sonstige"], air: false },
+  "wp-innen": { pipes: [...REFRIG, ...WATER, "kondensat", "elektro", "sonstige"], air: false },
+  pufferspeicher: { pipes: [...WATER, "elektro", "sonstige"], air: false },
+  warmwasserspeicher: { pipes: [...WATER, "elektro", "sonstige"], air: false },
+  heizkreisverteiler: { pipes: [...WATER, "fussboden", "elektro", "sonstige"], air: false },
+  ausdehnungsgefaess: { pipes: [...WATER, "sonstige"], air: false },
+  heizkoerper: { pipes: [...WATER, "sonstige"], air: false },
   sonstiges: { pipes: Object.keys(PIPE_KIND) as PipeKind[], air: true },
 };
 /** Welche Leitungen passen an welches Gerät? Kabelkanäle dürfen überall enden. */
@@ -232,7 +239,7 @@ function angle3(page: PlanPage, a: Line, aStart: boolean, b: Line, bStart: boole
 
 export function buildNetwork(page: PlanPage): Network {
   const tol = linkTol(page);
-  const lines = page.elements.filter(isLine).filter((l) => l.points.length > 1);
+  const lines = page.elements.filter(isLine).filter((l) => l.points.length > 1 && !(l.type === "pipe" && l.kind === "fussboden")); // Heizrohr im Boden ist je Kreis ein Stück ohne Formteile
   const byId = new Map(lines.map((l) => [l.id, l]));
   const devices = page.elements.filter((e): e is Device => e.type === "device");
   const fittings = page.elements.filter((e): e is Fitting => e.type === "fitting");

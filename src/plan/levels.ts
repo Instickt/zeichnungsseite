@@ -135,7 +135,8 @@ export function looseEnds(page: PlanPage, levelId: string, dedupe = true): Loose
   const seenBundle = new Set<string>();
   // im Bündel zuerst die Rohrleitung in der Mitte (nicht den Kabelkanal)
   const rank = (e: Line) => Math.abs(e.lane ?? 0) * 2 + (e.type === "duct" ? 1 : 0);
-  const lines = page.elements.filter(isLine).sort((a, b) => rank(a) - rank(b));
+  // Heizrohre im Boden enden am Verteiler, nicht auf einer anderen Ebene
+  const lines = page.elements.filter(isLine).filter((e) => !(e.type === "pipe" && e.kind === "fussboden")).sort((a, b) => rank(a) - rank(b));
   for (const e of lines) {
     const lv = levelOfElement(page, e);
     if (lv.id === levelId) continue;

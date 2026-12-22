@@ -15,6 +15,8 @@ export interface Shape {
   height: number | null;
   /** noch nicht geschlossen */
   open?: boolean;
+  /** Maße eingetippt, nicht mit der Kamera aufgenommen */
+  typed?: boolean;
   /** Standort beim Aufnehmen: liegt im Raum */
   at: V3;
 }

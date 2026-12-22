@@ -5,7 +5,7 @@ export interface Trade { id: TradeId; name: string; text: string; ready: boolean
 const ALL = !!import.meta.env.VITE_ALLE_BEREICHE;
 export const TRADES: Trade[] = [
   { id: "klima", name: "Klima", text: "Klimaanlagen und ihre Leitungen", ready: true },
-  { id: "heizung", name: "Heizung", text: "Wärmepumpe und Fußbodenheizung", ready: ALL },
+  { id: "heizung", name: "Heizung", text: "Wärmepumpe und Fußbodenheizung", ready: true },
   { id: "elektro", name: "Elektro", text: "Kabel und Anschlüsse", ready: ALL },
   { id: "lueftung", name: "Lüftung", text: "Kanäle und Ventilatoren", ready: ALL },
 ];

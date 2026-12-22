@@ -11,6 +11,7 @@
 import type { Point } from "../viewport";
 import type { Survey } from "../aufmass/survey";
 import type { KlimaProtocol } from "../klima/protocol";
+import type { HeatPlan } from "../heizung/calc";
 
 export const PLAN_FORMAT = "zeichnungsseite-planung";
 export const PLAN_VERSION = 1;
@@ -93,7 +94,7 @@ export interface Heights {
 
 export const emptyHeights = (): Heights => ({ start: null, end: null, vertical: null, reference: "" });
 
-export type PipeKind = "kaelte-saug" | "kaelte-fluessig" | "kondensat" | "elektro" | "heizung-vl" | "heizung-rl" | "kaltwasser-vl" | "kaltwasser-rl" | "trinkwasser" | "abwasser" | "sonstige";
+export type PipeKind = "kaelte-saug" | "kaelte-fluessig" | "kondensat" | "elektro" | "heizung-vl" | "heizung-rl" | "fussboden" | "kaltwasser-vl" | "kaltwasser-rl" | "trinkwasser" | "abwasser" | "sonstige";
 
 /** Gemeinsame Angaben aller Bauteile, die auf einer Ebene (Einbauhöhe) liegen. */
 export interface OnLevel {
@@ -200,7 +201,9 @@ export interface Fitting extends OnLevel {
   pipeKind?: PipeKind;
 }
 
-export type DeviceKind = "aussengeraet" | "wandgeraet" | "kassette" | "truhengeraet" | "aussengeraet-gross" | "einweg-kassette" | "deckengeraet" | "kanalgeraet" | "standgeraet" | "verteiler" | "lueftungsgeraet" | "kondensatpumpe" | "sonstiges";
+export type DeviceKind = "aussengeraet" | "wandgeraet" | "kassette" | "truhengeraet" | "aussengeraet-gross" | "einweg-kassette" | "deckengeraet" | "kanalgeraet" | "standgeraet" | "verteiler" | "lueftungsgeraet" | "kondensatpumpe" | HeatDevice | "sonstiges";
+/** Geräte rund um die Wärmepumpe */
+export type HeatDevice = "waermepumpe" | "wp-innen" | "pufferspeicher" | "warmwasserspeicher" | "heizkreisverteiler" | "ausdehnungsgefaess" | "heizkoerper";
 
 /** Gerät als Symbol. Größe nur, wenn der Nutzer sie einträgt; sonst Symbol in fester Bildschirmgröße. */
 export type DeviceMount = "boden" | "wand";
@@ -257,7 +260,7 @@ export interface Wall extends OnLevel {
   /** Höhe der Wand in mm (vom Nutzer); null = offen */
   height: number | null;
   /** automatisch zum Kamera-Aufmaß erzeugt: Länge und Höhe sind nur Anschauung, kein Maß; dazu die Mitte der Durchbrüche (mm) */
-  auto?: { holes: { x: number; y: number; z: number }[]; /** Wand eines aufgenommenen Raums: Richtung nach außen, Länge aus der Kamera (mm) */ room?: { x: number; y: number; len: number } };
+  auto?: { holes: { x: number; y: number; z: number }[]; /** Wand eines aufgenommenen Raums: Richtung nach außen, Länge aus der Kamera (mm) */ room?: { x: number; y: number; len: number; /** Länge eingetippt, nicht aus der Kamera */ typed?: boolean } };
 }
 
 /** Tür oder Fenster in einer Wand. Liegt auf einer Außenkante der Wand und geht ganz durch. */
@@ -444,6 +447,8 @@ export interface PlanProject {
   assembly: Assembly;
   /** Montage- und Inbetriebnahmeprotokolle Klima (freiwillig) */
   protocols?: KlimaProtocol[];
+  /** Bereich Heizung: Haus, Räume und Auslegung (freiwillig) */
+  heating?: HeatPlan;
 }
 
 let counter = 0;

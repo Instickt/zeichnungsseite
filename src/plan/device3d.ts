@@ -7,6 +7,7 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { heatBody, heatHeight } from "../heizung/devices3d";
 import { DEVICE_KIND } from "./elements";
 import type { DeviceKind, DeviceMount } from "./model";
 
@@ -28,11 +29,11 @@ export function deviceHeight(k: DeviceKind, w: number, d: number): number {
     case "truhengeraet": return 600;
     case "lueftungsgeraet": return Math.max(400, d * 1.1);
     case "kondensatpumpe": return Math.min(w, d) * 0.6;
-    default: return Math.min(w, d) * 0.8;
+    default: return heatHeight(k, w, d) ?? Math.min(w, d) * 0.8;
   }
 }
 
-type Look = "case" | "trim" | "dark" | "deep" | "metal" | "brass" | "light";
+export type Look = "red" | "blue" | "case" | "trim" | "dark" | "deep" | "metal" | "brass" | "light";
 const LOOK: Record<Look, THREE.MeshStandardMaterialParameters> = {
   case: { color: "#f3f5f6", roughness: 0.42, metalness: 0.02 },
   trim: { color: "#cfd4d8", roughness: 0.5, metalness: 0.05 },
@@ -40,11 +41,13 @@ const LOOK: Record<Look, THREE.MeshStandardMaterialParameters> = {
   deep: { color: "#1d2125", roughness: 0.9, metalness: 0 },
   metal: { color: "#a9b0b6", roughness: 0.38, metalness: 0.35 },
   brass: { color: "#c49a4a", roughness: 0.35, metalness: 0.4 },
+  red: { color: "#c9382e", roughness: 0.42, metalness: 0.05 },
+  blue: { color: "#2f74c8", roughness: 0.42, metalness: 0.05 },
   light: { color: "#5fd08a", roughness: 0.4, metalness: 0, emissive: "#2fae62", emissiveIntensity: 0.6 },
 };
 
 /** sammelt Teile je Material und fasst sie zu wenigen Körpern zusammen (viele Lamellen, aber schnell zu zeichnen) */
-class Kit {
+export class Kit {
   private parts = new Map<Look, THREE.BufferGeometry[]>();
   add(look: Look, g: THREE.BufferGeometry, x = 0, y = 0, z = 0, rot?: (g: THREE.BufferGeometry) => void): void {
     rot?.(g);
@@ -237,7 +240,7 @@ export function buildDevice(o: DeviceLook): DeviceBody {
     case "verteiler": branchBox(k, o.w, o.d, h); break;
     case "lueftungsgeraet": ventilation(k, o.w, o.d, h); break;
     case "kondensatpumpe": pump(k, o.w, o.d, h); break;
-    default: k.box("case", o.w, o.d, h, 0, 0, h / 2, 14); k.box("trim", o.w * 0.86, 4, h * 0.7, 0, -o.d / 2 - 0.5, h / 2, 2);
+    default: if (heatBody(k, o.kind, o.w, o.d, h)) break; k.box("case", o.w, o.d, h, 0, 0, h / 2, 14); k.box("trim", o.w * 0.86, 4, h * 0.7, 0, -o.d / 2 - 0.5, h / 2, 2);
   }
   // Die Standardfarbe gehört zum Symbol im Plan; nur eine selbst gewählte Farbe färbt das Gehäuse
   const own = o.color && o.color.toLowerCase() !== DEVICE_KIND[o.kind].color.toLowerCase() ? o.color : undefined;

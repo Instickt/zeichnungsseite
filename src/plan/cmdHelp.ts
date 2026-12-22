@@ -27,6 +27,53 @@ function helpConnect(): string {
     "Verbinden: Knopf antippen, offene Enden und Geräte ohne Leitung blinken");
 }
 
+/** Heizungsrohr: Vorlauf zeichnen, der Rücklauf läuft daneben mit */
+function helpHeatPipe(): string {
+  const draw = (d: string, c: string, from: number) => `<path d="${d}" pathLength="1" fill="none" stroke="${c}" stroke-width="6" stroke-linejoin="round" stroke-dasharray="1" stroke-dashoffset="1">${anim("stroke-dashoffset", "1;1;0;0", `0;${from};${from + 0.3};1`)}</path>`;
+  return svgFrame(
+    `<rect x="16" y="86" width="44" height="50" rx="8" fill="#fff" stroke="#b7c0c9" stroke-width="2"/><path d="M38 98c6 8 8 11 8 15a8 8 0 0 1-16 0c0-4 2-7 8-15z" fill="#4b94ea"/><rect x="176" y="22" width="68" height="34" rx="4" fill="#f3f1ec" stroke="#9aa4ae" stroke-width="2"/><path d="M190 26v26M202 26v26M214 26v26M226 26v26" stroke="#cbc6bb" stroke-width="3"/>` +
+    draw("M60 104H120V46H176", "#de3f34", 0.2) + draw("M60 118H134V60H190V56", "#2f74c8", 0.55) + `<g>${move("150 140;64 104;120 104;120 46;176 46;200 90", "0;0.18;0.3;0.42;0.52;1")}${CURSOR}</g>` + ripple(62, 104, 0.18), "Heizungsrohr: Vorlauf Punkt für Punkt antippen, der Rücklauf läuft daneben mit");
+}
+
+/** Heizung: Rohr wächst als Schnecke in den Raum, daneben läuft die Länge mit */
+function helpHeating(): string {
+  const warm = "M40 140 V24 H150 V122 H58 V42 H132 V104 H76 V60 H114 V86", cool = "M49 140 V131 H159 V15 H31 V140";
+  return svgFrame(
+    `<rect x="22" y="8" width="146" height="132" fill="#ece7dc" stroke="#7a8592" stroke-width="4"/>` +
+    [[cool, "#2f74c8"], [warm, "#de3f34"]].map(([p, c]) => `<path d="${p}" pathLength="1" fill="none" stroke="${c}" stroke-width="4" stroke-linejoin="round" stroke-dasharray="1" stroke-dashoffset="1">${anim("stroke-dashoffset", "1;1;0;0", "0;0.25;0.75;1")}</path>`).join("") +
+    `<rect x="182" y="20" width="68" height="28" rx="6" fill="#20395a" stroke="#6fb0ff" stroke-width="2"/>${txt(195, 39, "16 × 2", 13, "#fff", 700)}` +
+    `<g opacity="0">${anim("opacity", "0;0;1;1", "0;0.75;0.8;1")}<rect x="182" y="84" width="68" height="28" rx="6" fill="#212934"/>${txt(194, 103, "92 m", 14, "#7ce3a1", 800)}</g>` +
+    `<g>${move("150 110;214 36;214 36;150 126", "0;0.18;0.4;1")}${CURSOR}</g>` + ripple(216, 36, 0.2),
+    "Heizung: Rohr antippen, die Fußbodenheizung legt sich von selbst in den Raum");
+}
+
+/** Bild zu einem Schritt der Heizung: links antippen, rechts erscheint das Ergebnis */
+const heatStep = (pic: string, tapX: number, tapY: number, result: string, title: string) => (): string => svgFrame(
+  pic + `<g opacity="0">${anim("opacity", "0;0;1;1", "0;0.45;0.55;1")}${result}</g><g>${move(`150 130;${tapX} ${tapY};${tapX} ${tapY};150 130`, "0;0.25;0.45;1")}${CURSOR}</g>` + ripple(tapX + 2, tapY, 0.28), title);
+const pill = (x: number, y: number, w: number, t: string, col = "#7ce3a1") => `<rect x="${x}" y="${y}" width="${w}" height="28" rx="6" fill="#212934"/>${txt(x + 10, y + 19, t, 13, col, 800)}`;
+const HOME = `<path d="M24 66 82 22l58 44z" fill="#8a4b3c"/><path d="M34 66h96v70H34z" fill="#ece7dc"/><path d="M48 80h24v24H48zM92 80h24v24H92z" fill="#9fcaf2"/>`;
+const RAD = (w: number) => `<rect x="24" y="52" width="${w}" height="56" rx="4" fill="#f3f1ec" stroke="#9aa4ae" stroke-width="2"/>` + Array.from({ length: Math.floor(w / 12) - 1 }, (_, i) => `<path d="M${36 + i * 12} 58v44" stroke="#cbc6bb" stroke-width="2"/>`).join("");
+const UNIT = `<rect x="22" y="56" width="96" height="66" rx="6" fill="#dfe4e8"/><circle cx="58" cy="89" r="25" fill="#2c343c"/><path d="M92 70h18M92 80h18M92 90h18" stroke="#97a3ae" stroke-width="3"/><circle cx="58" cy="89" r="6" fill="#8fa0af"/>`;
+const TANK = `<rect x="34" y="28" width="44" height="106" rx="18" fill="#fff" stroke="#b7c0c9" stroke-width="2"/><path d="M56 62c8 10 10 14 10 19a10 10 0 0 1-20 0c0-5 2-9 10-19z" fill="#4b94ea"/><circle cx="112" cy="108" r="18" fill="#d23b30"/>`;
+const HEAT_STEPS: Record<string, HelpStep> = {
+  "heat-haus": { id: "heat-haus", title: "Haus und Heizlast", svg: heatStep(HOME, 38, 100, `<path d="M34 66v70" stroke="#e08a4f" stroke-width="7"/>${pill(160, 60, 90, "8,6 kW")}`, "Außenwand antippen, die Heizlast erscheint"),
+    text: "Baujahr wählen, Räume eintragen oder aus dem Kamera-Aufmaß holen. In jedem Raum tippst du die Wände an, die nach draußen gehen, und gibst die Fenster an.", why: "Aus der Heizlast folgt alles andere: Heizkörper, Wärmepumpe und Rohre.", important: "Das ist eine Vorplanung. Für Förderung und hydraulischen Abgleich rechnet der Fachbetrieb nach DIN EN 12831." },
+  "heat-koerper": { id: "heat-koerper", title: "Heizkörper", svg: heatStep(RAD(70), 60, 80, `${RAD(116)}${pill(160, 66, 90, "reicht")}`, "Zu kleinen Heizkörper antippen, der passende erscheint"),
+    text: "Vorhandene Heizkörper eintragen und den Vorlauf antippen. Grün reicht, Orange ist zu klein. „Überall passende wählen“ setzt den kleinsten, der genügt.", why: "Du siehst sofort, welcher Heizkörper die Wärmepumpe ausbremst.", important: "Die Leistung ist ein Mittelwert aus drei Herstellern. Vor dem Bestellen das Datenblatt prüfen." },
+  "heat-floor": { id: "heat-floor", title: "Fußbodenheizung", svg: helpHeating,
+    text: "Raum wählen, Rohr und Abstand antippen. Die Rohre legen sich von selbst als Schnecke, darunter steht die Länge je Heizkreis.", why: "So weißt du, wie viel Rohr du brauchst und wie viele Heizkreise der Verteiler bekommt.", important: "Der Weg zum Verteiler zählt hin und zurück. Trag ihn ein, sonst fehlt Rohr." },
+  "heat-pumpe": { id: "heat-pumpe", title: "Wärmepumpe", svg: heatStep(UNIT, 60, 90, `<path d="M128 74q8 14 0 30M140 66q12 22 0 46" fill="none" stroke="#43b871" stroke-width="4" stroke-linecap="round"/>${pill(160, 40, 90, "ab 9,4 kW")}${pill(160, 96, 90, "32 dB(A)")}`, "Wärmepumpe: Größe und Schall beim Nachbarn erscheinen"),
+    text: "Die nötige Leistung steht schon da. Trage zwei Werte aus dem Datenblatt ein, dann siehst du, ab wann der Heizstab hilft. Darunter prüfst du den Schall beim Nachbarn.", why: "Zu große Geräte gehen ständig an und aus, zu kleine brauchen viel Strom.", important: "Beim Schall zählt der Wert für die Nacht." },
+  "heat-rohre": { id: "heat-rohre", title: "Rohre", svg: heatStep(`<path d="M20 60h110M20 100h110" stroke="#c9793f" stroke-width="12"/><path d="M20 60h110" stroke="#de3f34" stroke-width="5"/><path d="M20 100h110" stroke="#2f74c8" stroke-width="5"/>`, 80, 62, `${pill(152, 46, 100, "28 × 1,5")}${pill(152, 86, 100, "0,40 m/s", "#9ccaff")}`, "Rohr antippen, der passende Durchmesser erscheint"),
+    text: "Kupfer oder Verbundrohr antippen. Für jede Strecke steht dann der Durchmesser da, dazu Wassermenge und Geschwindigkeit.", why: "Zu dünne Rohre rauschen und bremsen, zu dicke kosten unnötig Geld.", important: "Bögen, Ventile und die Pumpe sind nicht eingerechnet." },
+  "heat-speicher": { id: "heat-speicher", title: "Speicher und Druck", svg: heatStep(TANK, 56, 84, `${pill(150, 44, 96, "250 l", "#9ccaff")}${pill(150, 92, 96, "12 l", "#ffab88")}`, "Speicher antippen, die Größen erscheinen"),
+    text: "Personen und Wassertemperatur angeben. Warmwasserspeicher, Puffer und Ausdehnungsgefäß werden gleich mitgerechnet, samt Vordruck.", why: "So passt alles zusammen, bevor bestellt wird.", important: "Ob dein Gerät einen Puffer braucht oder ein Gefäß schon eingebaut hat, steht in seiner Anleitung." },
+  "heat-parts": { id: "heat-parts", title: "Geräteliste", svg: heatStep(`<rect x="22" y="24" width="112" height="32" rx="6" fill="#fff"/><rect x="22" y="64" width="112" height="32" rx="6" fill="#fff"/><rect x="22" y="104" width="112" height="32" rx="6" fill="#fff"/>${txt(32, 45, "Monoblock", 12, "#222", 700)}${txt(32, 85, "Warmwasser", 12, "#222", 700)}${txt(32, 125, "Fußboden", 12, "#222", 700)}`, 100, 42, pill(150, 66, 100, "23 Teile"), "Drei Fragen antippen, die Geräteliste erscheint"),
+    text: "Drei Fragen beantworten, dann steht die Liste mit Bildern. Mit Plus und Minus passt du sie an. „In Plan und Stückliste“ übernimmt alles.", why: "Nichts wird vergessen, vom Fundament bis zum Schlammabscheider.", important: "Was dein Gerät schon eingebaut hat, kannst du mit Minus herausnehmen." },
+  "heat-blatt": { id: "heat-blatt", title: "Ergebnis", svg: heatStep(`<rect x="30" y="14" width="96" height="124" rx="4" fill="#fff"/><path d="M42 34h50M42 52h72M42 66h72M42 80h72M42 94h72" stroke="#9aa4ae" stroke-width="4"/><rect x="42" y="108" width="72" height="18" rx="5" fill="#2f7be0"/>`, 78, 118, pill(146, 60, 108, "im Plan"), "Ergebnis antippen und in den Plan übernehmen"),
+    text: "Alle Räume, Geräte und Rohre auf einem Blatt, mit der Wassermenge zum Einstellen. Drucken oder als PDF sichern, oder in Plan und Stückliste übernehmen.", why: "Das ist die Grundlage für Angebot und Montage.", important: "Die Rohrlängen bleiben offen, bis du sie zeichnest oder misst." },
+};
+
 function helpCamera(): string {
   const T = "0;0.12;0.36;0.44;0.7;0.76;0.92;1";
   return svgFrame(
@@ -121,6 +168,13 @@ export const CMD_HELP_PLAN: Record<string, HelpStep> = {
     important: "Außen-, Innen- und alle anderen Geräte brauchen eine Leitung, die Kondensatpumpe nicht. Nochmal antippen oder Esc beendet die Prüfung.",
     svg: helpConnect,
   },
+  heatpipe: {
+    id: "heatpipe", title: "Heizungsrohr",
+    text: "„Heizungsrohr“ antippen, Vorlauf oder Rücklauf und die Größe wählen, dann den Verlauf im Plan Punkt für Punkt antippen. Danach fragt das Menü, ob das zweite Rohr gleich daneben mitläuft.",
+    why: "Aus den gezeichneten Rohren kommt die Länge für die Stückliste.",
+    important: "Welche Größe passt, zeigt „Heizung planen“ bei „Rohre“. Mit „offen lassen“ bleibt das Maß leer.",
+    svg: helpHeatPipe,
+  },
   pipe: {
     id: "pipe", title: "Klimaleitung",
     text: "„Klimaleitung“ antippen, Doppelleitung oder Einzelleitung und die Größe wählen, dann den Verlauf im Plan Punkt für Punkt antippen. Danach fragt das Menü, was mitläuft, zum Beispiel Kondensat, Strom oder Kabelkanal.",
@@ -142,6 +196,13 @@ export const CMD_HELP_PLAN: Record<string, HelpStep> = {
     important: "Nach dem Setzen fragt das Menü an der Maus nach Drehung, Größe und Konsole.",
     svg: helpDevices,
   },
+  heating: {
+    id: "heating", title: "Heizung planen", svg: heatStep(HOME, 82, 60, `${pill(156, 40, 96, "8,6 kW")}${pill(156, 84, 96, "23 Teile", "#9ccaff")}`, "Haus antippen, die Heizung wird Schritt für Schritt geplant"),
+    text: "Tippe ins Haus oder auf einen Schritt. Am besten beginnst du mit den Räumen, dann rechnet sich alles Weitere von selbst. Du kannst jederzeit zwischen den Schritten springen.",
+    why: "Von der Heizlast bis zur Stückliste an einer Stelle, ohne etwas doppelt einzutippen.",
+    important: "Die Vorgaben sind Richtwerte. Den Nachweis nach Norm macht der Fachbetrieb.",
+  },
+  ...HEAT_STEPS,
   camera: {
     id: "camera", title: "Maß nehmen mit Kamera",
     text: "Am Außengerät oder vor der Wand hinstellen, bis zur Bodenkante der Wand zielen und „Wand“ antippen. Dann das Handy einfach hochziehen, die Länge läuft mit. „Abbiegen“ für Ecken, „Durch die Wand“ für den nächsten Raum, am Ende „Gerät setzen“ und „Fertig“. Mit „Raum aufnehmen“ zielst du freiwillig auf die Ecken unten und eine oben, dann steht der ganze Raum. In einem gemeinsamen Raum sehen die anderen alles live mitwachsen, auch in 3D. Im Plan berichtigt „Maße anpassen“ einzelne Längen, „Weiter messen“ führt zurück in die Kamera.",

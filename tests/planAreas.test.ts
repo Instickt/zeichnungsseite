@@ -3,7 +3,7 @@ import { DEVICE_AREAS, PIPE_AREAS, TOOL_AREAS, belongs, offers } from "../src/pl
 import { TRADES, type TradeId } from "../src/aufmass/trades";
 const only = (id: TradeId) => id === "klima", all = () => true;
 describe("Bereiche der Leitungsplanung", () => {
-  it("nur Klima ist offen", () => expect(TRADES.filter((t) => t.ready).map((t) => t.id)).toEqual(["klima"]));
+  it("Klima und Heizung sind offen", () => expect(TRADES.filter((t) => t.ready).map((t) => t.id)).toEqual(["klima", "heizung"]));
   it("solange die anderen gesperrt sind, bleibt bei Klima alles Gezeichnete sichtbar", () => {
     for (const to of [...Object.values(TOOL_AREAS), ...Object.values(PIPE_AREAS), ...Object.values(DEVICE_AREAS)]) expect(belongs(to!, "klima", only)).toBe(true);
   });

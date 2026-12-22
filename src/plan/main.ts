@@ -30,7 +30,7 @@ import { setupStartChoice } from "./startChoice";
 import { autosavePlan, loadAutosavePlan, parsePlan, planFilename, serializePlan } from "./storage";
 import { formatPlanLength, formatPlanNumber, parsePlanLength } from "./units";
 import { planIssues } from "./issues";
-import { AIR_MEDIA, DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, legendEntries, type LegendEntry, makeDevice, makeNote, nextDeviceLabel, distToPolyline, distToSeg, ductPlanWidth, ductPlaceholder, handlesOf, mapElement, makeDuct, makeFitting, makePipe, makePipeFitting, polylineLength, scaleElement, setHandle, translateElement, twinOf } from "./elements";
+import { AIR_MEDIA, DEVICE_KIND, HEAT_DEVICES, PLACEHOLDER_DEVICE_MM, FITTING_KIND, MEDIUM, PIPE_KIND, legendEntries, type LegendEntry, makeDevice, makeNote, nextDeviceLabel, distToPolyline, distToSeg, ductPlanWidth, ductPlaceholder, handlesOf, mapElement, makeDuct, makeFitting, makePipe, makePipeFitting, polylineLength, scaleElement, setHandle, translateElement, twinOf } from "./elements";
 import { elementSection } from "./props";
 import { setupBomDialog } from "./bomView";
 import { computeBom } from "./bom";
@@ -1068,8 +1068,8 @@ const view3d = setupView3d(() => editor.page, () => editor.assets, toast, { onSh
     void view3d.open();
   });
 }
-/** ab zwei Ebenen; ein mit der Kamera aufgenommener Raum hat Wände und zählt auch */
-function can3d(g: PlanPage): boolean { return hasLevels(g) || (!!g.survey && g.elements.some((e) => e.type === "wall")); }
+/** ab zwei Ebenen; ein mit der Kamera aufgenommener Raum hat Wände und zählt auch, ebenso Geräte der Heizung */
+function can3d(g: PlanPage): boolean { return hasLevels(g) || (!!g.survey && g.elements.some((e) => e.type === "wall")) || g.elements.some((e) => e.type === "device" && HEAT_DEVICES.includes(e.kind)); }
 function update3dButton(): void {
   const btn = document.getElementById("pl-3d-open");
   if (!btn) return;
@@ -1422,7 +1422,13 @@ function renderStatus(): void {
 
 function fitAll(tight = false): void {
   const page = editor.page;
-  const pts: Point[] = page.elements.flatMap((e) => handlesOf(e));
+  const pts: Point[] = page.elements.flatMap((e) => {
+    // der Text zur Fußbodenheizung hat mehrere Zeilen und steht unter dem Raum
+    if (e.type === "note" && e.id.startsWith("fbh-")) return [e.tip, { x: e.at.x, y: e.at.y - 1300 }];
+    // Geräte der Heizung stehen oft allein auf dem Blatt: mit ihrer ganzen Größe und Beschriftung zeigen
+    if (e.type !== "device" || !HEAT_DEVICES.includes(e.kind)) return handlesOf(e);
+    const mm = PLACEHOLDER_DEVICE_MM[e.kind], r = Math.max(e.width ?? mm.w, e.depth ?? mm.h) / 2; return [{ x: e.at.x - r, y: e.at.y - r - 250 }, { x: e.at.x + r, y: e.at.y + r }];
+  });
   if (curBg(page)) {
     const r = bgRect(page);
     pts.push({ x: r.minX, y: r.minY }, { x: r.maxX, y: r.maxY });
@@ -2021,7 +2027,7 @@ function templateSection(): HTMLElement {
   };
   if (currentTool === "pipe") return section("Neue Leitung",
     sel("tpl-pipe-kind", "Leitungstyp", template.pipeKind, inArea(PIPE_KIND, PIPE_AREAS, template.pipeKind).map((k) => [k, PIPE_KIND[k].label] as [PipeKind, string]), (v) => (template.pipeKind = v)),
-    h("p", { class: "help", text: "Die Größe wählst du beim Antippen von „Klimaleitung“. Material, Dämmung und Höhen trägst du nach dem Zeichnen ein. Bis dahin sind sie offen." }));
+    h("p", { class: "help", text: `Die Größe wählst du beim Antippen von „${area() === "heizung" ? "Heizungsrohr" : "Klimaleitung"}“. Material, Dämmung und Höhen trägst du nach dem Zeichnen ein. Bis dahin sind sie offen.` }));
   if (currentTool === "duct") return section("Neuer Luftkanal",
     sel("tpl-medium", "Luftart", template.medium, AIR_MEDIA.map((k) => [k, MEDIUM[k].label] as [Medium, string]), (v) => (template.medium = v)),
     sel("tpl-shape", "Querschnitt", template.ductShape, [["rect", "rechteckig"], ["round", "rund"]], (v) => (template.ductShape = v)),
@@ -2571,9 +2577,9 @@ function drawConnectMarks(g: SVGGElement): void {
 
 /* ---------------- Klimaleitung und Kabelkanal: Art und Größe zum Antippen ---------------- */
 const toolBox = setupToolBox({
-  host: $("pl-canvas-host"), toast, kind: () => template.pipeKind,
+  host: $("pl-canvas-host"), toast, kind: () => template.pipeKind, heating: () => area() === "heizung",
   setKind: (k) => { template.pipeKind = k; renderPanel(); },
-  others: () => inArea(PIPE_KIND, PIPE_AREAS).filter((k) => k !== "kondensat" && k !== "elektro" && !k.startsWith("kaelte")),
+  others: () => inArea(PIPE_KIND, PIPE_AREAS).filter((k) => (area() === "heizung" ? !k.startsWith("heizung") && k !== "trinkwasser" && k !== "fussboden" : k !== "kondensat" && k !== "elektro" && !k.startsWith("kaelte"))),
 });
 
 /* ---------------- Geräte: Übersicht aller Gerätearten ---------------- */
@@ -2589,7 +2595,7 @@ function openDevList(): void {
     if (k === "sonstiges") { pic = svgEl("svg", { viewBox: "-30 -20 60 40", width: "100", height: "72", "aria-hidden": "true" }); pic.append(...deviceGlyph(makeDevice({ x: 0, y: 0 }, k, ""), 50, 30, true)); }
     else pic = h("img", { src: `./geraete/${k}.webp`, alt: "", class: "pl-devtile-pic", width: "100", height: "72", loading: "lazy" });
     const b = h("button", { type: "button", class: "pl-devtile" + (k === template.deviceKind ? " active" : ""), id: `pl-dev-${k}`, "data-kind": k, title: `${v.label} setzen` });
-    b.append(pic, h("span", { class: "pl-devtile-name", text: v.label.replace(/ \(.*\)/, "") }), h("span", { class: "pl-devtile-sub", text: [/\(Innengerät/.test(v.label) ? "Innengerät" : "", counts.get(k) ? `${counts.get(k)} im Plan` : ""].filter(Boolean).join(" · ") || " " }));
+    b.append(pic, h("span", { class: "pl-devtile-name", text: v.label.replace(/ \(.*\)/, "").replace(/(?<=\p{L}{5})(speicher|gefäß|verteiler)/u, "\u00ad$1") }), h("span", { class: "pl-devtile-sub", text: [/\(Innengerät/.test(v.label) ? "Innengerät" : "", counts.get(k) ? `${counts.get(k)} im Plan` : ""].filter(Boolean).join(" · ") || " " }));
     b.addEventListener("click", () => {
       template.deviceKind = k;
       const sel = document.getElementById("tpl-device-kind") as HTMLSelectElement | null;
@@ -2620,7 +2626,7 @@ document.addEventListener("change", (e) => { if ((e.target as HTMLElement).id ==
 $("pl-canvas-host").addEventListener("pointerdown", (e) => { if (!devList.contains(e.target as Node)) closeDevList(); }, true);
 /** Hinweisbild zum Knopf oben (rechts ganz oben) */
 function planCmdHelpSection(): HTMLElement[] {
-  const ch = planCmdHelp ? CMD_HELP_PLAN[planCmdHelp] : null;
+  const ch = planCmdHelp ? CMD_HELP_PLAN[planCmdHelp === "pipe" && area() === "heizung" ? "heatpipe" : planCmdHelp] : null;
   if (!ch) return [];
   const x = h("button", { type: "button", class: "w3-cmdhelp-x", id: "pl-cmdhelp-close", text: "×", title: "Hinweis ausblenden", "aria-label": "Hinweis ausblenden" });
   x.addEventListener("click", () => { planCmdHelp = null; renderPanel(); });
@@ -2774,6 +2780,24 @@ function together(l: LivePlan): import("../aufmass/app").Together {
     leave: () => l.leave(), links: () => l.links(),
     get onPeople() { return peopleHook; }, set onPeople(f) { peopleHook = f; },
   };
+}
+/* ---------- Bereich Heizung ---------- */
+{
+  type HeatView = import("../heizung/ui").View;
+  let heatWatch: (() => void) | null = null;
+  editor.onChange(() => heatWatch?.());
+  const open = (view: HeatView, help: string) => {
+    planCmdHelp = help; renderPanel(); panelHost.scrollTop = 0;
+    void import("../heizung/ui").then((m) => m.openHeating({
+      project: () => editor.project, commit: (label, fn, group) => editor.commit(label, fn, group), watch: (fn) => { heatWatch = fn; }, help: (id) => { if (planCmdHelp !== id) { planCmdHelp = id; renderPanel(); } }, canEdit: () => !viewOnly(), camera: () => openCamera(false), toast: (t, e) => toast(t, e ? "error" : "info"),
+      show: (then, text) => { setTool("select"); fitAll(); if (then === "3d") void view3d.open(); else if (then === "bom") bomDialog.open(); else toast(text); },
+    }, view)).catch(() => toast("Der Bereich Heizung konnte nicht geladen werden. Bitte prüfe die Internetverbindung.", "error"));
+  };
+  // nur zwei Einstiege; alle weiteren Schritte stehen im Fenster links
+  const list: [string, string, string, HeatView, string, string][] = [["pl-heating", "Heizung\nplanen", "radiator", "start", "heating", "Heizung planen: Haus, Räume, Heizkörper, Wärmepumpe und alle Schritte auf einen Blick"], ["pl-heat-floor", "Fußboden-\nheizung", "floorheat", "floor", "heat-floor", "Fußbodenheizung verlegen und Rohrlänge berechnen"]];
+  const box = h("div", { class: "group" }), g = h("div", { class: "bkb-group", "data-ribbon-panel": "start", "data-only-area": "heizung", role: "group", "aria-label": "Heizung" }, box, h("span", { class: "bkb-label", text: "Heizung" }));
+  for (const [id, text, icon, view, help, title] of list) { const b = h("button", { type: "button", class: "rb rb-2line", id, "data-icon": icon, title }); b.append(...text.split("\n").flatMap((t, i) => (i ? [document.createElement("br"), t] : [t]))); b.addEventListener("click", () => open(view, help)); box.append(b); }
+  document.querySelector("#pl-camera")!.closest(".bkb-group")!.after(g);
 }
 /* ---------- Jemand misst gerade: live in 3D zusehen ---------- */
 const watchBar = h("div", { class: "pl-watch", id: "pl-watch", role: "status" });
@@ -2935,11 +2959,11 @@ window.__plan = { editor, canvas, setTool, fitAll, tools, computeBom, get tool()
 function applyArea(): void {
   // eigene Klasse statt `hidden`: das setzt schon die Umschaltung Start/Ansicht
   for (const b of document.querySelectorAll<HTMLElement>(".bkb-bar [data-ptool]")) { const to = TOOL_AREAS[b.dataset.ptool!]; b.classList.toggle("pl-not-here", !!to && !offers(to, area())); }
-  const heat = area() === "heizung", line = document.querySelector<HTMLElement>('.bkb-bar [data-ptool="pipe"] span') ?? null;
+  const heat = area() === "heizung", line = [...(document.querySelector('.bkb-bar [data-ptool="pipe"]')?.childNodes ?? [])].filter((n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim()).at(-1);
   if (line) line.textContent = area() === "klima" ? "Klimaleitung" : heat ? "Heizungsrohr" : "Leitung";
   // Gruppen, die nur zu einem Bereich gehören: data-only-area="heizung" usw.
   for (const g of document.querySelectorAll<HTMLElement>(".bkb-bar > [data-only-area]")) g.classList.toggle("pl-not-here", g.dataset.onlyArea !== area());
-  if (!offers(PIPE_AREAS[template.pipeKind], area())) template.pipeKind = inArea(PIPE_KIND, PIPE_AREAS)[0];
+  if (!offers(PIPE_AREAS[template.pipeKind], area())) template.pipeKind = heat ? "heizung-vl" : inArea(PIPE_KIND, PIPE_AREAS)[0];
   if (!offers(DEVICE_AREAS[template.deviceKind], area())) template.deviceKind = inArea(DEVICE_KIND, DEVICE_AREAS)[0];
 }
 mountAreas(() => {

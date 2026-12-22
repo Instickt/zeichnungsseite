@@ -97,7 +97,7 @@ export function planPage(s: Survey, name: string): { page: PlanPage; roots: stri
     // Kleine Unterschiede im gemessenen Fußboden ergeben keine eigene Ebene
     const near = levels.reduce((a, b) => (Math.abs(b.height - w.base) < Math.abs(a.height - w.base) ? b : a)), lv = Math.abs(near.height - w.base) <= 300 ? near : levelAt(Math.round(w.base), w.id);
     const Q = (q: { x: number; y: number }) => { const p = P({ ...q, z: 0 }); return { x: p.x, y: p.y }; };
-    page.elements.push({ id: w.id, type: "wall", shape: "rect", points: w.points.map(Q), height: Math.round(w.top - lv.height), auto: { holes: w.holes.map((h) => ({ ...P(h) })), ...(w.room ? { room: { x: turn(w.room.out, yaw).x, y: turn(w.room.out, yaw).y, len: Math.round(w.room.len) } } : {}) }, level: lv.id });
+    page.elements.push({ id: w.id, type: "wall", shape: "rect", points: w.points.map(Q), height: Math.round(w.top - lv.height), auto: { holes: w.holes.map((h) => ({ ...P(h) })), ...(w.room ? { room: { x: turn(w.room.out, yaw).x, y: turn(w.room.out, yaw).y, len: Math.round(w.room.len), ...(w.room.typed ? { typed: true } : {}) } } : {}) }, level: lv.id });
   }
   for (const x of shapes(s)) {
     const flo = levels.reduce((a, b) => (Math.abs(b.height - x.pts[0].z) < Math.abs(a.height - x.pts[0].z) ? b : a)).id, E = edgesOf(x);
@@ -106,7 +106,7 @@ export function planPage(s: Survey, name: string): { page: PlanPage; roots: stri
     if (x.open) continue;
     const c = P({ x: x.pts.reduce((n, p) => n + p.x, 0) / x.pts.length, y: x.pts.reduce((n, p) => n + p.y, 0) / x.pts.length, z: 0 }), e = makeNote({ x: c.x - 600, y: c.y }, { x: c.x - 599, y: c.y });
     e.id = `raum-${x.id}`; e.level = flo; e.color = "#2f8fe0";
-    e.text = `${room(s, x.room).name}\n≈ ${(areaOf(x) / 1e6).toLocaleString("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} m² · Höhe ${x.height === null ? "offen" : `${meters(x.height)} m`}`;
+    e.text = `${room(s, x.room).name}\n${x.typed ? "" : "≈ "}${(areaOf(x) / 1e6).toLocaleString("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} m² · Höhe ${x.height === null ? "offen" : `${meters(x.height)} m`}`;
     page.elements.push(e);
   }
   page.levels = levels.sort((a, b) => a.height - b.height);
