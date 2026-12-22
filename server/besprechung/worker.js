@@ -183,7 +183,7 @@ export class Besprechung {
   }
   /** Wege für diese Person: TURN nur für Eingelassene und nur, solange der Freibetrag sicher reicht */
   async ice(me) {
-    if (!me || me.wartet || !this.env.TURN_KEY_ID) return STUN_ONLY;
+    if (!me || me.wartet || !sec(this.env, "TURN_KEY_ID")) return STUN_ONLY;
     let ok = false;
     try { ok = !!(await zcall(this.env, "/turnok", {})).ok; } catch { ok = false; }
     if (!ok) return STUN_ONLY;
@@ -494,12 +494,14 @@ export const STUN_ONLY = [{ urls: ["stun:stun.cloudflare.com:3478"] }];
 // (Zahlen nicht direkt exportieren – Cloudflare hält benannte Exporte für Einstiegspunkte)
 export const TURN_CONF = { ttl: 3 * 3600, limitGb: 700 }; // ttl in Sekunden; der Raum erneuert rechtzeitig
 const TURN_TTL = TURN_CONF.ttl;
+/** Geheimnis ohne Leerzeichen/Zeilenumbruch am Rand (beim Einfügen im Dashboard passiert das leicht) */
+export function sec(env, k) { return String(env?.[k] ?? "").trim(); }
 /** TURN-Zugang für genau eine Person in einem Raum erzeugen (nur aus dem Raum heraus aufgerufen) */
 export async function iceServers(env, fetchFn = fetch, room = "") {
-  if (!env.TURN_KEY_ID || !env.TURN_KEY_TOKEN) return STUN_ONLY;
+  if (!sec(env, "TURN_KEY_ID") || !sec(env, "TURN_KEY_TOKEN")) return STUN_ONLY;
   try {
-    const r = await fetchFn(`https://rtc.live.cloudflare.com/v1/turn/keys/${env.TURN_KEY_ID}/credentials/generate-ice-servers`, {
-      method: "POST", headers: { Authorization: `Bearer ${env.TURN_KEY_TOKEN}`, "Content-Type": "application/json" },
+    const r = await fetchFn(`https://rtc.live.cloudflare.com/v1/turn/keys/${sec(env, "TURN_KEY_ID")}/credentials/generate-ice-servers`, {
+      method: "POST", headers: { Authorization: `Bearer ${sec(env, "TURN_KEY_TOKEN")}`, "Content-Type": "application/json" },
       body: JSON.stringify({ ttl: TURN_TTL, ...(room ? { customIdentifier: `raum-${room}`.slice(0, 64) } : {}) }),
     });
     if (!r.ok) return STUN_ONLY;
@@ -521,15 +523,15 @@ const TURN_LIMIT_GB = TURN_CONF.limitGb;
 export const limitGb = (env) => { const n = Number(env?.TURN_LIMIT_GB); return n > 0 && n <= 950 ? n : TURN_LIMIT_GB; };
 export const monthStart = (now = Date.now()) => { const d = new Date(now); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-01`; };
 export async function turnUsage(env, fetchFn = fetch, now = Date.now()) {
-  if (!env.TURN_KEY_ID || !env.TURN_KEY_TOKEN) return { ok: false, reason: "kein TURN-Schlüssel" };
-  if (!env.CF_ACCOUNT_ID || !env.CF_ANALYTICS_TOKEN) return { ok: false, reason: "Verbrauch nicht abfragbar (CF_ACCOUNT_ID / CF_ANALYTICS_TOKEN fehlen)" };
+  if (!sec(env, "TURN_KEY_ID") || !sec(env, "TURN_KEY_TOKEN")) return { ok: false, reason: "kein TURN-Schlüssel" };
+  if (!sec(env, "CF_ACCOUNT_ID") || !sec(env, "CF_ANALYTICS_TOKEN")) return { ok: false, reason: "Verbrauch nicht abfragbar (CF_ACCOUNT_ID / CF_ANALYTICS_TOKEN fehlen)" };
   const query = `query($a: String!, $from: Date!, $to: Date!) { viewer { accounts(filter: { accountTag: $a }) {
     callsTurnUsageAdaptiveGroups(filter: { date_geq: $from, date_leq: $to }, limit: 10000) { sum { egressBytes ingressBytes } } } } }`;
   try {
     const to = new Date(now).toISOString().slice(0, 10);
     const r = await fetchFn("https://api.cloudflare.com/client/v4/graphql", {
-      method: "POST", headers: { Authorization: `Bearer ${env.CF_ANALYTICS_TOKEN}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ query, variables: { a: env.CF_ACCOUNT_ID, from: monthStart(now), to } }),
+      method: "POST", headers: { Authorization: `Bearer ${sec(env, "CF_ANALYTICS_TOKEN")}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ query, variables: { a: sec(env, "CF_ACCOUNT_ID"), from: monthStart(now), to } }),
     });
     if (!r.ok) return { ok: false, reason: `Analytics antwortet ${r.status}` };
     const j = await r.json();

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseHash, restZeit, roomLink, opLink, dauerText, grundText } from "../src/besprechung/api";
 // @ts-expect-error – reines JavaScript für Cloudflare
-import { cleanRules, cleanMax, startRechte, sperrEnde, sperreAktiv, DAUER, iceServers, TURN_CONF, turnUsage, monthStart, limitGb } from "../server/besprechung/worker.js";
+import { cleanRules, cleanMax, startRechte, sperrEnde, sperreAktiv, DAUER, iceServers, TURN_CONF, turnUsage, monthStart, limitGb, sec } from "../server/besprechung/worker.js";
 
 describe("Besprechung – Adresse", () => {
   it("liest Raum, Leitungs-Code und Betreiber-Code", () => {
@@ -87,6 +87,14 @@ describe("Kostensicherung TURN", () => {
   it("ohne Analytics-Zugang: im Zweifel aus", async () => {
     expect((await turnUsage({ TURN_KEY_ID: "kid", TURN_KEY_TOKEN: "tok" }, answer([]), now)).ok).toBe(false);
     expect((await turnUsage({}, answer([]), now)).ok).toBe(false);
+  });
+  it("eingefügte Geheimnisse mit Zeilenumbruch am Ende funktionieren trotzdem", async () => {
+    expect(sec({ X: " abc\n" }, "X")).toBe("abc");
+    let auth = "", sent = "";
+    const f = (async (_u: string, init: RequestInit) => { auth = String((init.headers as Record<string, string>).Authorization); sent = String(init.body); return answer([])("", {}); }) as unknown as typeof fetch;
+    expect((await turnUsage({ ...env, CF_ANALYTICS_TOKEN: "ana\n", CF_ACCOUNT_ID: " acc " }, f, now)).ok).toBe(true);
+    expect(auth).toBe("Bearer ana");
+    expect(JSON.parse(sent).variables.a).toBe("acc");
   });
   it("unter der Grenze an, darüber aus (hinein + hinaus gezählt)", async () => {
     let sent = "";
