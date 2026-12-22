@@ -573,3 +573,8 @@ html.m .pl-area-chip { align-self: center; display: inline-flex; align-items: ce
 .bkb-bar .pl-not-here { display: none !important; }
 dialog.pl-area-dlg[open] { height: auto; min-height: 0; } .pl-area-dlg .sheet-head h2 { flex: 1; } .pl-area-dlg .sheet-head button { margin-left: auto; }
 html.m dialog.pl-area-dlg[open] { inset: auto 0 0; margin: 0; width: 100%; max-width: none; padding-bottom: env(safe-area-inset-bottom); }
+/* Zurück in die Kamera: groß und immer an derselben Stelle, in 2D und 3D */
+html.m body.bkb #pl-survey-more { position: fixed; left: 50%; bottom: calc(var(--m-dock-h, 110px) + 14px); transform: translateX(-50%); z-index: 30; }
+html.m body.bkb :is(#pl-survey-more, .pl-back-camera) { min-height: 56px; padding: 0 26px; border-radius: 28px; font-size: 1.08rem; font-weight: 800; white-space: nowrap; box-shadow: 0 6px 22px rgba(0, 0, 0, 0.5); }
+body.bkb .pl-back-camera { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 9px; margin: 10px 14px calc(10px + env(safe-area-inset-bottom)); background: #2f7be0; border: 1px solid #5a9bf0; color: #fff; } body.bkb .pl-back-camera[hidden], html.m body.bkb #pl-survey-more[hidden] { display: none; }
+html.m .pl-survey-bar:has(#pl-survey-more:not([hidden])) ~ #pl-hint { display: none; }

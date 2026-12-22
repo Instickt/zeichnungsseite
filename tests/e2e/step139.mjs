@@ -47,6 +47,8 @@ await pc.evaluate(() => window.__plan.editor.commit("Hinweis", (p) => p.pages.fi
 await pc.evaluate(() => { const e = window.__plan.editor, g = e.page; e.commit("Ebene", (p) => { const q = p.pages.find((x) => x.id === g.id); q.levels = [...(q.levels ?? []), { id: "lv-buero", name: "Büro-Ebene", height: 2750, color: "#8844aa" }]; }); });
 const has = () => { const g = window.__plan.editor.project.pages.find((x) => x.survey); return !!g && g.elements.some((e) => e.id === "n-buero") && (g.levels ?? []).some((l) => l.id === "lv-buero"); };
 r.check("Hinweis und Ebene vom Büro kommen beim Handy an, mitten im Messen", await until(h, has));
+await h.click("#au-peek"); await h.click("#au-peek-plan"); await h.waitForTimeout(500); await h.click("#pl-survey-more"); await h.waitForTimeout(300);
+r.check("Zwischenblick im Raum: danach weiter, Büro-Sachen noch da, kein zweites Blatt", (await h.evaluate(() => window.__aufmass.phase)) === "room" && (await h.evaluate(has)) && (await pc.evaluate(() => window.__plan.editor.project.pages.filter((g) => g.survey).length)) === 1);
 await look([20, 340, 0]); await h.click("#au-main"); await h.click("#au-room-close"); await look([30, 3790, 2500]); await h.waitForTimeout(400); await h.click("#au-main"); await h.waitForSelector("#au-room-done");
 await h.click("#au-room-done"); await h.waitForTimeout(600); r.check("Weitermessen löscht nichts vom Büro", (await h.evaluate(has)) && (await pc.evaluate(has)));
 await h.evaluate(() => [...document.querySelectorAll(".au-sheet button")].find((b) => /Plan ansehen/.test(b.textContent))?.click()); await h.waitForTimeout(900);

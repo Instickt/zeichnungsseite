@@ -6,6 +6,7 @@
  * Wo eine Leitung durch eine Wand oder Decke geht, steht ein Hinweis.
  * Alles wird auf diesem Gerät gerechnet, nichts wird gesendet.
  */
+import { icon } from "../icons";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { cadMouse } from "../cad/mouseNav";
@@ -20,6 +21,8 @@ export interface View3dOptions {
   viewer?: { title: string; sub: string };
   /** Knopf „Für Kunden teilen“ */
   onShare?: () => void;
+  /** Zurück in die Kamera: Beschriftung oder null, wenn es hier nichts zum Weitermessen gibt */
+  camera?: { label(): string | null; go(): void };
   /** Umgebung beim Öffnen an */
   envOn?: boolean;
 }
@@ -83,7 +86,11 @@ export function setupView3d(getPage: () => PlanPage, getAssets: () => Record<str
     h("label", { title: "Orange Schilder „Wanddurchgang“ / „Deckendurchgang“" }, labelsCb, h("span", { text: "Beschriftung" })),
     h("label", { title: "Maße an den Wanddurchgängen: Höhe ab Boden und Abstand zur Kante" }, dimsCb, h("span", { text: "Bemaßung" })));
   host.append(marks, levelBox, hint, legend, showBox);
-  dlg.append(bar, host);
+  const camBtn = h("button", { type: "button", id: "pl-3d-camera", class: "pl-back-camera" }); camBtn.hidden = true;
+  camBtn.addEventListener("click", () => { dlg.close(); opts.camera!.go(); });
+  /** Der Weg zurück kann sich ändern, während 3D offen ist (Kamera geht nach einer Weile aus) */
+  const syncCamera = () => { const t = opts.camera?.label() ?? null; camBtn.hidden = !t; camBtn.replaceChildren(icon("camera", 22), t ?? ""); };
+  dlg.append(bar, host, camBtn);
   document.body.append(dlg);
 
   let renderer: THREE.WebGLRenderer | null = null;
@@ -346,7 +353,7 @@ export function setupView3d(getPage: () => PlanPage, getAssets: () => Record<str
   async function open(): Promise<void> {
     const page = getPage();
     busy = true;
-    dlg.showModal();
+    syncCamera(); dlg.showModal();
     hiddenLevels.clear();
     envOn = !!opts.envOn;
     wallsShown = true;
@@ -413,5 +420,5 @@ export function setupView3d(getPage: () => PlanPage, getAssets: () => Record<str
   });
   /** Für Tests: Kamera in eine Richtung stellen */
   const look = (x: number, y: number, z: number) => view(new THREE.Vector3(x, y, z));
-  return { open, sync, pulse, info, look, get camera() { return camera; } };
+  return { open, sync, syncCamera, pulse, info, look, get camera() { return camera; } };
 }
