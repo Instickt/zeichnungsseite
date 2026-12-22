@@ -245,7 +245,7 @@ export function setupLivePlan(env: LivePlanEnv): LivePlan {
     create: async (name) => { newName = name; try { await live.create(); } finally { newName = ""; } }, leave: () => live.leave(), get name() { return live.name(); }, rename: (n) => live.rename(n),
     links: () => {
       const l = live.session?.saved.links; if (!l) return [];
-      return [live.linkRow("Link zum Mitarbeiten", "Darf zusehen und im Plan mitarbeiten.", l.edit, "together-link-edit"), live.linkRow("Link nur zum Ansehen", "Zum Beispiel für den Kunden.", l.view, "together-link-view")];
+      const code = live.roomCode(); return [...(code ? [code] : []), live.linkRow("Link zum Mitarbeiten", "Darf zusehen und im Plan mitarbeiten.", l.edit, "together-link-edit"), live.linkRow("Link nur zum Ansehen", "Zum Beispiel für den Kunden.", l.view, "together-link-view")];
     },
     propose: (name, text) => {
       try { parsePlan(text); } catch (e) { env.toast((e as Error).message, true); return; }

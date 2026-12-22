@@ -1,6 +1,7 @@
 import { icon } from "./icons";
 import { currentArea, mountAreaTodos } from "./areaTodos";
 import type { AreaCommand } from "./commandIndex";
+import { liveOn } from "./live/config";
 import { describe, jumpTo, notPossible, point, pressButton, runPendingJump, unavailable } from "./commandJump";
 /**
  * bkbCAD X: Menüband (Register „Start“/„Ansicht“), Befehlssuche (Strg+Q)
@@ -67,6 +68,7 @@ export function commandRank(q: string, c: { label: string; hint: string }, areaN
  * Befehlssuche: zeigt beim Öffnen sofort die Befehle aller Bereiche (der offene zuerst) und filtert beim Tippen
  * nach Name oder Tooltip. Ein Befehl aus einem anderen Bereich öffnet diesen und startet dort.
  */
+const openCode = async (code = ""): Promise<void> => (await import("./live/code")).enterCode(code);
 export function setupCommandSearch(input: HTMLInputElement, list: HTMLUListElement, ready: () => Promise<unknown> = async () => {}): void {
   // Aufgaben/Termine aus der Mindmap klein unter „Befehl suchen“ (nur in den Arbeitsbereichen)
   const sb = input.closest<HTMLElement>(".bkb-search");
@@ -110,6 +112,7 @@ export function setupCommandSearch(input: HTMLInputElement, list: HTMLUListEleme
       if (samePage(a)) continue;
       for (const c of others) if (c.area === a.id) out.push({ ...c, svg: icon(c.icon, 22), run: () => jumpTo(a, c.sel, c.label) });
     }
+    if (liveOn()) out.push({ area: here?.id ?? "", label: "Raum mit Code betreten", hint: "Code eingeben, beitreten: sechs Ziffern vom anderen Gerät", svg: icon("people", 22), run: () => void openCode() });
     const order = [here?.id, ...links.filter((a) => a !== here && a.id !== "area-home").map((a) => a.id), "area-home"];
     return out.sort((x, y) => order.indexOf(x.area) - order.indexOf(y.area));
   };
@@ -128,8 +131,10 @@ export function setupCommandSearch(input: HTMLInputElement, list: HTMLUListEleme
   const render = () => {
     const q = input.value.trim().toLowerCase();
     // Betreiber-Zugang: Code (nur Ziffern, mind. 6) eintippen → Übersicht der Besprechungen
-    if (/^\d{6,12}$/.test(q)) {
-      matches = [{ area: "", label: "Betreiber-Zugang öffnen", hint: "Besprechungen: Übersicht, Meldungen, Sperren – mit diesem Code", svg: icon("shield", 18), run: () => { location.href = `./besprechung.html#betreiber=${q}`; } }];
+    const digits = q.replace(/\s/g, "");
+    if (/^\d{6,12}$/.test(digits)) {
+      const room: Command[] = digits.length === 6 && liveOn() ? [{ area: "", label: `Raum ${digits.slice(0, 3)} ${digits.slice(3)} betreten`, hint: "Raum-Code vom anderen Gerät", svg: icon("people", 22), run: () => void openCode(digits) }] : [];
+      matches = [...room, { area: "", label: "Betreiber-Zugang öffnen", hint: "Besprechungen: Übersicht, Meldungen, Sperren – mit diesem Code", svg: icon("shield", 18), run: () => { location.href = `./besprechung.html#betreiber=${digits}`; } }];
     } else matches = find(q);
     active = q ? 0 : -1; // ohne Suchwort nichts vorwählen: Enter soll nicht versehentlich „Neu“ auslösen
     list.replaceChildren();

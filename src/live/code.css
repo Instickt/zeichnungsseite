@@ -1,0 +1,17 @@
+/* Raum-Code: anzeigen und eingeben */
+.code-box { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 10px 0; padding: 12px 14px; border: 1px solid #2f7d4a; border-radius: 12px; background: rgba(47, 160, 90, .1); }
+.code-box .code-text { flex: 1 1 170px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.code-box p { flex-basis: 100%; margin: 0; }
+.code-box button, .code-open { min-height: 44px; padding: 0 16px; }
+.code-n { font: 700 34px/1.15 Inter, system-ui, sans-serif; letter-spacing: 2px; font-variant-numeric: tabular-nums; color: #7fe0a0; user-select: all; white-space: nowrap; }
+.code-ok { color: #7fe0a0; font-weight: 600; }
+.code-err { color: #ff9b8f; }
+.code-open { display: inline-flex; align-items: center; gap: 8px; }
+.code-join { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; margin: 10px 0; }
+.code-dlg { width: min(400px, calc(100vw - 24px)); border: 1px solid #454c55; border-radius: 14px; }
+html.m .code-dlg { width: 100%; }
+.code-dlg h2 { margin: 0; }
+.code-dlg #code-in { width: 100%; box-sizing: border-box; height: 64px; text-align: center; font: 700 34px Inter, system-ui, sans-serif; letter-spacing: 4px; font-variant-numeric: tabular-nums; }
+.code-dlg .code-msg { min-height: 1.4em; margin: 10px 0 0; }
+.code-dlg .dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 12px; }
+.code-dlg .dialog-actions button { min-height: 44px; }

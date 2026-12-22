@@ -23,6 +23,8 @@ import {
 import { Mesh, Pegel } from "./rtc";
 import { clearActive, keepMeetingOnNavigate, markActive } from "./aktiv";
 import { renderBetreiber, OP_KEY } from "./betreiber";
+import { codeBox, enterCode, isCode } from "../live/code";
+import { liveOn } from "../live/config";
 import { openWhatsapp } from "../whatsapp";
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
@@ -118,13 +120,14 @@ function renderStart(): void {
       sw("Alle dürfen den Bildschirm zeigen", rules.bildschirm, (v) => { rules.bildschirm = v; }),
       h("div", { class: "mt-actions" }, go)));
 
-  const link = h("input", { type: "url", id: "mt-join-link", placeholder: "Einladungslink hier einfügen", autocomplete: "off" });
+  const link = h("input", { type: "text", id: "mt-join-link", placeholder: "Einladungslink oder Code", autocomplete: "off" });
   const open = btn("Öffnen", "mt-btn", "link");
   const doOpen = () => {
     const v = link.value.trim();
+    if (liveOn() && isCode(v)) { enterCode(v); return; }
     const hash = v.includes("#") ? v.slice(v.indexOf("#")) : `#r=${v}`;
     const p = parseHash(hash);
-    if (!p.room) { toast("Das ist kein Einladungslink."); return; }
+    if (!p.room) { toast("Das ist kein Einladungslink und kein Raum-Code."); return; }
     location.hash = `r=${p.room}${p.leit ? `&l=${p.leit}` : ""}`;
   };
   open.addEventListener("click", doOpen);
@@ -145,7 +148,7 @@ function renderStart(): void {
   const side = h("section", { class: "mt-card", "aria-labelledby": "mt-join-h" },
     h("header", { class: "mt-card-h" }, h("h2", { id: "mt-join-h", text: "Einladung bekommen?" })),
     h("div", { class: "mt-card-b" },
-      h("p", { class: "mt-muted", text: "Einfach den Link antippen – oder hier einfügen." }),
+      h("p", { class: "mt-muted", text: "Einfach den Link antippen – oder Link oder Code hier eingeben." }),
       h("div", { class: "mt-inline" }, link, open),
       h("h3", { text: "Meine Besprechungen" }), list));
   const info = h("section", { class: "mt-card mt-info" },
@@ -246,6 +249,12 @@ function leitButton(room: string, leit: string): HTMLButtonElement {
   return b;
 }
 
+function showRoomCode(room: string): void {
+  const d = h("dialog", { class: "code-dlg sm-dialog", id: "mt-code-dlg" }), x = btn("Schließen", "mt-btn");
+  x.addEventListener("click", () => d.close()); d.addEventListener("close", () => d.remove());
+  d.append(h("form", { method: "dialog" }, h("h2", { text: "Raum-Code" }), codeBox({ page: "besprechung.html", hash: `#r=${room}` }), h("div", { class: "dialog-actions" }, x))); document.body.append(d); d.showModal();
+}
+
 function inviteBox(room: string, leit?: string): HTMLElement {
   const url = roomLink(room);
   const cp = btn("Kopieren", "mt-btn mt-sm", "link");
@@ -258,6 +267,7 @@ function inviteBox(room: string, leit?: string): HTMLElement {
   wa.id = "mt-wa";
   wa.addEventListener("click", () => openWhatsapp(`Einladung zur Besprechung: ${url}`, false));
   return h("div", { class: "mt-invite" }, h("span", { class: "mt-f", text: "Einladungslink" }), h("div", { class: "mt-linkbox" }, icon("link", 18), h("code", { text: url.replace(/^https?:\/\//, "") }), h("div", { class: "mt-linkbtns" }, cp, wa, share)),
+    liveOn() ? codeBox({ page: "besprechung.html", hash: `#r=${room}` }) : null,
     leit ? h("p", { class: "mt-muted mt-small mt-leit-hint" }, leitButton(room, leit), " Willst du die Besprechung am Handy leiten? Diesen Link nur an dich selbst schicken – wer ihn hat, ist Leitung.") : null);
 }
 
@@ -554,6 +564,7 @@ function renderRoom(): void {
   invite.id = "mt-invite";
   invite.addEventListener("click", () => void copy(roomLink(s.room), "Einladungslink kopiert."));
   head.append(invite);
+  if (liveOn()) { const code = btn("Code", "mt-btn mt-sm mt-green-o", "people", "Raum-Code zeigen: sechs Ziffern statt Link"); code.id = "mt-code"; code.addEventListener("click", () => showRoomCode(s.room)); head.append(code); }
   const stage = h("div", { class: "mt-stage", id: "mt-stage" });
   const tabs = h("div", { class: "mt-tabs", role: "tablist" });
   const tChat = h("button", { type: "button", role: "tab", id: "mt-tab-chat", text: "Chat" });
