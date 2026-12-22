@@ -37,7 +37,7 @@ export interface Run {
   legs: Leg[];
   end?: RunEnd;
 }
-export interface Hole { id: string; n: number; p: V3; surf: Surface; /** Wanddicke in mm, null = offen */ thickness: number | null; measured?: boolean; room: string; toRoom?: string }
+export interface Hole { id: string; n: number; p: V3; surf: Surface; /** Wanddicke in mm, null = offen */ thickness: number | null; measured?: boolean; room: string; toRoom?: string; /** Fläche, an der die Leitung ankam, wenn sie nicht durch diese, sondern durch eine andere Wand geht */ side?: Surface }
 export interface Dev { id: string; kind: DeviceKind; label: string; p: V3; surf: Surface; room: string }
 export interface Room { id: string; name: string; /** Höhe des Fußbodens in der gemeinsamen Welt; null = nicht gemessen */ floor: number | null }
 export type Along = { second: boolean; duct: boolean; cond: boolean; elec: boolean };
@@ -194,22 +194,32 @@ export function addDevice(s: Survey, kind: DeviceKind, p: V3, surf: Surface, roo
   s.devices.push(d);
   return d;
 }
-export function endWithDevice(s: Survey, r: Run, kind: DeviceKind): Dev {
-  const d = addDevice(s, kind, endOf(r), endSurf(r), r.room);
+/** `surf` = Fläche, an der es gerade weitergeht: gleich nach einer Ecke ist das schon die neue Wand */
+export function endWithDevice(s: Survey, r: Run, kind: DeviceKind, surf = endSurf(r)): Dev {
+  const d = addDevice(s, kind, endOf(r), surf, r.room);
   r.end = { kind: "device", id: d.id };
   return d;
 }
-export function endWithHole(s: Survey, r: Run): Hole {
-  const h: Hole = { id: newId("d"), n: Math.max(0, ...s.holes.map((x) => x.n)) + 1, p: endOf(r), surf: endSurf(r), thickness: null, room: r.room };
+/** Wodurch kann die Leitung hier gehen? Kommt sie waagrecht an, sind es mehrere Wände: dann muss man es sagen. */
+export interface HoleWay { id: "wand" | "gerade" | "links" | "rechts" | "decke" | "boden"; surf: Surface }
+export function holeWays(dir: V3 | null, surf: Surface): HoleWay[] {
+  const d = dir && Math.abs(dir.z) < 0.5 ? flat(dir) : null, wall = (id: HoleWay["id"], deg: number): HoleWay => ({ id, surf: { kind: "wand", n: mul(turn(d!, deg), -1) } });
+  if (surf.kind === "wand") return [{ id: "wand", surf }, ...(d ? [wall("gerade", 0)] : [])];
+  return [...(d ? [wall("gerade", 0), wall("links", 90), wall("rechts", -90)] : []), { id: surf.kind, surf }];
+}
+export function endWithHole(s: Survey, r: Run, surf = endSurf(r), side?: Surface): Hole {
+  const h: Hole = { id: newId("d"), n: Math.max(0, ...s.holes.map((x) => x.n)) + 1, p: endOf(r), surf, thickness: null, room: r.room, ...(side ? { side } : {}) };
   s.holes.push(h);
   r.end = { kind: "hole", id: h.id };
   return h;
 }
+/** Fläche am Ende eines Zugs: die vom Gerät, wenn dort eins hängt */
+const restSurf = (s: Survey, r: Run): Surface => (r.end?.kind === "device" && s.devices.find((d) => d.id === r.end!.id)?.surf) || endSurf(r);
 /** neuer Zug ab dem Ende eines anderen (Gerät, Durchbruch oder offenes Ende); offene Enden laufen einfach weiter */
 export function continueFrom(s: Survey, id: string): Run {
   const p = s.runs.find((r) => r.id === id)!;
   if (!p.end) return p;
-  const r: Run = { id: newId("z"), room: p.room, start: endOf(p), surf: endSurf(p), from: p.id, legs: [] };
+  const r: Run = { id: newId("z"), room: p.room, start: endOf(p), surf: restSurf(s, p), from: p.id, legs: [] };
   s.runs.push(r);
   return r;
 }
@@ -305,7 +315,7 @@ export function spots(s: Survey): Spot[] {
   const seen = new Set<string>();
   for (const r of s.runs) {
     if (r.device && !seen.has(r.device)) { seen.add(r.device); out.push({ run: r.id, atStart: true, text: `${s.devices.find((d) => d.id === r.device)!.label} (weitere Leitung)`, p: r.start, surf: r.surf, room: r.room }); }
-    if (r.end?.kind === "device") out.push({ run: r.id, atStart: false, text: `${s.devices.find((d) => d.id === r.end!.id)!.label} (Leitung fortführen)`, p: endOf(r), surf: endSurf(r), room: r.room });
+    if (r.end?.kind === "device") out.push({ run: r.id, atStart: false, text: `${s.devices.find((d) => d.id === r.end!.id)!.label} (Leitung fortführen)`, p: endOf(r), surf: restSurf(s, r), room: r.room });
     else if (!r.end && r.legs.length) out.push({ run: r.id, atStart: false, text: `Letzter Punkt (${room(s, r.room).name})`, p: endOf(r), surf: endSurf(r), room: r.room });
   }
   return out;

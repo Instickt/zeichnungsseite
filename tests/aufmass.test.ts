@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FRAME0, UP, add, dist, len, reanchor, sub, toWorld, turn, unit, v3, type Ray, type V3 } from "../src/aufmass/geo";
-import { addLeg, aim, anotherFromStart, connectHole, continueFrom, emptySurvey, endOf, endWithDevice, endWithHole, jump, lastDir, legLength, readSurvey, setLength, spots, startRun, startShape, totalLength, type Heading, type Surface, type Survey } from "../src/aufmass/survey";
+import { addLeg, aim, anotherFromStart, connectHole, continueFrom, emptySurvey, endOf, endWithDevice, endWithHole, holeWays, jump, lastDir, legLength, readSurvey, setLength, spots, startRun, startShape, totalLength, type Heading, type Surface, type Survey } from "../src/aufmass/survey";
 import { insertSurvey, updateSurvey } from "../src/aufmass/toPlan";
 import { SHOW, autoWalls } from "../src/aufmass/walls";
 import { areaOf, cornerTop, hitWall, setWall, squareUp } from "../src/aufmass/shape";
@@ -248,5 +248,14 @@ describe("Raum aus Ecken", () => {
   it("Blick trifft Wand und Ecke oben", () => {
     const { x } = room([v3(0, 0, 0), v3(4000, 0, 0), v3(4000, 3000, 0), v3(0, 3000, 0)]), eye = v3(2000, 1500, 1500);
     near(hitWall(x, at(eye, v3(4000, 1000, 2000)))!.p, v3(4000, 1000, 2000)); near(cornerTop(x, at(eye, v3(4000, 3000, 2400)))!, v3(4000, 3000, 2400)); expect(cornerTop(x, at(eye, v3(4000, 1500, 2400)))).toBeNull();
+  });
+  it("Loch gleich nach einer Ecke liegt in der neuen Wand, geradeaus geht durch die Querwand", () => {
+    const s = emptySurvey(), wall = { kind: "wand" as const, n: v3(0, -1, 0) }, r = startRun(s, s.rooms[0].id, v3(0, 0, 2000), wall); addLeg(r, v3(-2000, 0, 2000), wall);
+    const c = jump("links", 90, v3(-1, 0, 0), wall, v3(0, 1, 0)); expect(c.corner).toBe("innen");
+    near(endWithHole(s, r, c.surf).surf.n, v3(1, 0, 0), 0.01);
+    expect(holeWays(UP, wall).map((w) => w.id)).toEqual(["wand"]);
+    near(holeWays(v3(-1, 0, 0), wall)[1].surf.n, v3(1, 0, 0), 0.01);
+    const D = holeWays(v3(0, 1, 0), { kind: "decke", n: v3(0, 0, -1) }); expect(D.map((w) => w.id)).toEqual(["gerade", "links", "rechts", "decke"]);
+    near(D[2].surf.n, v3(-1, 0, 0), 0.01);
   });
 });
