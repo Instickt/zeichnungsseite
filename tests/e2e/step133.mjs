@@ -14,12 +14,11 @@ async function open(opts, url = "planung.html") {
 const shot = (p, n) => (SHOT ? p.screenshot({ path: `${SHOT}/133-${n}.png` }) : null);
 /** eine kleine Leitung am nachgestellten Haus messen */
 async function measure(p) {
-  await p.click("#au-go"); await p.waitForFunction(() => window.__aufmass.phase === "start");
+  await p.click("#au-go"); await p.waitForFunction(() => window.__aufmass.phase === "draw");
   const look = (a, b) => p.evaluate(async ([a, b]) => { const v = ([x, y, z]) => ({ x, y, z }); window.__sim.look(v(a), v(b)); for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame); }, [a, b]);
-  await look([2500, -2100, 1450], [2300, -900, 0]); await look([2500, -2100, 1450], [1360, -260, 450]); await p.click("#au-main");
-  await look([2500, -2100, 1450], [1360, 0, 450]); await p.click("#au-main"); await p.click("#au-along-ok"); await p.click("#au-jump"); await p.click('[data-jump="rechts"]');
-  await look([2500, -2100, 1450], [3360, 0, 450]); await p.click("#au-jump"); await p.click('[data-jump="hoch"]'); await look([3300, -2300, 1450], [3360, 0, 2000]);
-  await p.click("#au-device"); await p.click('[data-device="wandgeraet"]'); await p.click(".au-sheet >> text=Fertig"); await p.click("#au-end-plan"); await p.waitForFunction(() => !document.querySelector("#aufmass"));
+  const G = [1360, -2600, 1500]; await look(G, [1360, 0, 0]); await p.click("#au-main"); await look(G, [1360, 0, 450]); await p.click("#au-jump"); await p.click('[data-jump="rechts"]');
+  await look(G, [3360, 0, 450]); await p.click("#au-jump"); await p.click('[data-jump="hoch"]'); await look(G, [3360, 0, 2000]);
+  await p.click("#au-device"); await p.click('[data-device="wandgeraet"]'); await p.click(".au-sheet >> text=Fertig"); await p.click("#au-along-ok"); await p.click("#au-end-plan"); await p.waitForFunction(() => !document.querySelector("#aufmass"));
 }
 /** alles, was am Plan zählt */
 const plan = (p) => p.evaluate(() => { const e = window.__plan.editor, g = e.project.pages.find((x) => x.name.startsWith("Aufmaß")); return g ? JSON.stringify({ camera: g.camera, levels: g.levels.map((l) => l.height), el: g.elements.map((x) => [x.type, x.label ?? "", x.slope ?? false, x.heights ?? null, x.points ?? null, x.mountHeight ?? null]).sort(), len: window.__plan.computeBom(e.project).filter((b) => b.unit === "m").map((b) => b.qty) }) : null; });

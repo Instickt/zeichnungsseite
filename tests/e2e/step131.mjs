@@ -20,111 +20,80 @@ const last = async () => { const s = await survey(), x = s.runs.at(-1); return x
 const at = (q, x, y, z, tol = 4) => near(q.x, x, tol) && near(q.y, y, tol) && near(q.z, z, tol);
 await p.evaluate(() => document.querySelectorAll("dialog[open]").forEach((d) => d.close()));
 await p.evaluate(() => document.querySelector("#pl-camera").scrollIntoView({ inline: "center" })); await shot("knopf");
-await p.click("#pl-camera"); await p.waitForSelector("#au-go:not([disabled])");
-await shot("start");
-await p.click("#au-go"); await p.waitForFunction(() => window.__aufmass.phase === "start");
-await look([2500, -2100, 1450], [2300, -900, 0]);
-await look([2500, -2100, 1450], [1360, -260, 450]); await shot("aussengeraet");
-r.check("Mittelpunkt trägt den Namen", (await text("#au-cross-tag")) === "Punkt Außengerät");
-await p.click("#au-main");
-let s = await survey();
-r.check("Außengerät gesetzt, Höhe über dem Boden stimmt", s.devices[0]?.kind === "aussengeraet" && near(s.runs[0].start.z, 450), JSON.stringify(s.runs[0]?.start));
-// bis zur Hauswand
-await look([2500, -2100, 1450], [1360, 0, 450]);
-r.check("laufendes Maß 0,26 m", (await text("#au-live")) === "0,26 m", await text("#au-live"));
-await p.click("#au-main");
-await p.waitForSelector("#au-along-ok"); await shot("was-laeuft-mit"); await p.click("#au-along-ok");
-r.check("Gesamtlänge oben", /0,26 m/.test(await text("#au-total")));
-// Wandsprung nach rechts auf die Hauswand
-await p.click("#au-jump"); await shot("wandsprung"); await p.click('[data-jump="rechts"]');
-await look([2500, -2100, 1450], [2600, 0, 462]); await shot("ziehen");
-r.check("Strecke rastet waagrecht ein", (await text("#au-live")) === "1,24 m", await text("#au-live"));
-await p.click("#au-jump"); await p.click('[data-jump="hoch"]');
-r.check("Wandsprung setzt den Punkt gleich mit", at(await last(), 2600, 0, 450), JSON.stringify(await last()));
-await look([2500, -2300, 1450], [2640, 0, 2150]); await shot("hoch");
-r.check("Hoch: nur senkrecht", near((await p.evaluate(() => Number(document.querySelector("#au-live").textContent.replace(",", ".").replace(" m", "")) * 1000)), 1700, 15), await text("#au-live"));
-// Rückgängig nimmt genau einen Schritt zurück
-const legs = (await survey()).runs[0].legs.length; await p.click("#au-main"); await p.click("#au-undo");
-r.check("Rückgängig nimmt den Punkt zurück", (await survey()).runs[0].legs.length === legs);
-await p.click("#au-hole"); await shot("durchbruch");
-s = await survey(); r.check("Durchbruch 1 am Ende der Leitung", s.holes[0]?.n === 1 && near(s.holes[0].p.x, 2600) && near(s.holes[0].p.y, 0) && near(s.holes[0].p.z, 2150, 15), JSON.stringify(s.holes[0]));
-// Raum 1, Leitung kommt innen aus der Wand; innen etwas daneben gezielt (Kamera ungenau)
-const z1 = s.holes[0].p.z;
-await p.click("#au-next-room"); await look([2400, 2500, 1500], [2200, 1500, 0]); await look([2400, 2500, 1500], [2620, 300, z1 + 10]); await shot("raum1-verbinden");
-await p.click("#au-main"); await p.waitForSelector("#au-connect"); await shot("raum1-wanddicke");
-r.check("Wanddicke gemessen vorgeschlagen", (await p.inputValue("#au-thick")) === "30", await p.inputValue("#au-thick"));
-await p.click("#au-connect");
-r.check("innen geht es genau hinter dem Durchbruch weiter", at(await last(), 2600, 300, z1), JSON.stringify(await last()));
-r.check("Raum steht oben", (await text(".au-place")) === "Raum 1");
-// die Kamera-Welt ist um (−20, 0, −10) nachgerückt: Zielpunkte im Haus entsprechend
-const L1 = [2400, 2400, 1500], w = (x, y, z) => [x + 20, y, z + 10];
-await look(L1, w(1500, 300, z1)); await shot("raum1-leitung"); await p.click("#au-device"); await shot("geraet");
-await p.click('[data-device="wandgeraet"]');
-s = await survey(); r.check("Wandgerät am Leitungsende", s.devices[1]?.kind === "wandgeraet" && at(s.devices[1].p, 1500, 300, z1), JSON.stringify(s.devices[1]?.p));
-await shot("fortfuehren"); await p.click("#au-continue");
-r.check("Leitung fortführen beginnt am Gerät", (await phase()) === "draw" && at(await last(), 1500, 300, z1));
-// Raumecke mit falsch geschätztem Winkel (60° statt 90°): die Leitung legt sich an die gesehene Wand
-await look([2600, 2300, 1500], w(4000, 300, z1)); await p.click("#au-jump"); await p.click('[data-angle="60"]'); await p.click('[data-jump="links"]');
-await look([2600, 2300, 1500], w(4000, 1800, z1)); await p.waitForFunction(() => /Wand erkannt/.test(document.querySelector("#au-cross-tag").textContent)).catch(() => {}); await look([2600, 2300, 1500], w(4000, 1800, z1)); await shot("wand-erkannt");
-r.check("neue Wand wird erkannt", (await text("#au-cross-tag")) === "Wand erkannt" && near(parseFloat((await text("#au-live")).replace(",", ".")) * 1000, 1500, 15), `${await text("#au-cross-tag")} ${await text("#au-live")}`);
-await p.click("#au-main"); r.check("Leitung liegt trotz falschem Winkel genau an der Wand", at(await last(), 4000, 1800, z1, 6), JSON.stringify(await last()));
-await p.click("#au-undo"); await p.click("#au-undo");
-r.check("Rückgängig nimmt den Sprung ganz zurück", at(await last(), 1500, 300, z1), JSON.stringify(await last()));
-// zurück: vom Außengerät eine zweite Leitung? Hier: weiter um die Raumecke und durch die Innenwand
-await look([1800, 2300, 1500], w(0, 300, z1)); await p.click("#au-jump");
-const corner = await p.locator(".au-pad-b small").allTextContents(); r.check("Innenecke erkannt", corner.includes("Innenecke") && corner.includes("Außenecke"), corner.join("|"));
-await p.click("#au-to-ceil").catch(() => {}); await p.click("#au-undo");
-await p.click("#au-more"); await shot("weiter-ab"); await p.click('[data-spot^="Außengerät"], [data-spot^="AG"]').catch((e) => errors.push(e.message));
-// zweite Leitung ab Außengerät: an der Hauswand nach rechts in Raum 2
-await look([4000, -3600, 1450], w(1360, 0, 450)); await p.click("#au-jump"); await p.click('[data-jump="rechts"]');
-await look([4300, -3300, 1450], w(6400, 0, 450)); await p.click("#au-jump"); await p.click('[data-jump="hoch"]');
-await look([5600, -3300, 1450], w(6400, 0, 2200)); await shot("zweite-leitung"); await p.click("#au-hole");
-await p.fill("#au-room", "Büro"); await p.click("#au-next-room");
-await look([5900, 2300, 1500], [5900, 1500, 0]); await look([5900, 2300, 1500], w(6400, 300, 2200)); await p.click("#au-main"); await p.fill("#au-thick", "31"); await p.click("#au-connect");
-s = await survey(); r.check("eingetippte Wanddicke zählt", s.holes[1]?.thickness === 310 && s.rooms.some((x) => x.name === "Büro"), JSON.stringify(s.holes[1]));
-await p.click("#au-jump"); await p.click('[data-jump="rechts"]');
-await look([5900, 2300, 1500], w(5400, 310, 2200)); await shot("buero"); await p.click("#au-device"); await p.click('[data-device="wandgeraet"]');
+await p.click("#pl-camera"); await p.waitForSelector("#au-go"); await p.waitForTimeout(300); await shot("start");
+r.check("Startseite: zwei Wege mit bewegtem Bild", (await p.locator(".au-card svg animate").count()) > 4 && /Außengerät/.test(await text("#au-go")));
+const go = async (name, id = "#au-main") => { await shot(name); await p.click(id); }, live = async () => { await p.waitForTimeout(600); return text("#au-live"); }, pic = () => p.getAttribute("#au-guide svg", "data-guide");
+// 2,6 m vor der Hauswand am Außengerät stehen
+const G = [1360, -2600, 1500];
+await p.click("#au-go"); await p.waitForFunction(() => window.__aufmass.phase === "draw");
+await look(G, [1360, -1200, 0]); r.check("Start am Außengerät ohne Zielen, Figur zeigt den Weg zur Wand", (await pic()) === "geraet" && (await text("#au-main")) === "Wand" && (await live()) === "≈ 1,40 m", await text("#au-live"));
+await look(G, [1360, 0, 0]); r.check("Handy bis zur Wand: 2,60 m", (await live()) === "≈ 2,60 m", await text("#au-live")); await go("bis-zur-wand");
+r.check("nach „Wand“ geht es gerade hoch, kein Fenster dazwischen", (await pic()) === "hoch" && !(await p.isVisible("#au-sheet")) && (await text("#au-main")) === "Punkt setzen");
+await look(G, [1500, 0, 1200]); r.check("vom selben Platz hochziehen, bleibt senkrecht", (await live()) === "≈ 1,20 m", await text("#au-live"));
+await look(G, [1360, 0, 2150]); r.check("bis 2,15 m Höhe ohne näher heranzugehen", (await live()) === "≈ 2,15 m", await text("#au-live")); await shot("hoch");
+await p.click("#au-main"); r.check("Punkt an der Wand", at(await last(), 0, 2600, 2150), JSON.stringify(await last()));
+await p.click("#au-undo"); r.check("Rückgängig nimmt den Punkt zurück", at(await last(), 0, 2600, 0) && (await pic()) === "hoch");
+// Die Länge steht ruhig, während die Linie weiterläuft
+await live(); const calm = await p.evaluate(async () => { const el = document.querySelector("#au-live"); let n = 0; const o = new MutationObserver(() => n++); o.observe(el, { childList: true, characterData: true, subtree: true }); const v = (x, y, z) => ({ x, y, z }), t = performance.now(); let i = 0; while (performance.now() - t < 1500) { window.__sim.look(v(1360, -2600, 1500), v(1360, 0, 300 + (i++ % 60) * 25)); await new Promise(requestAnimationFrame); } o.disconnect(); return n; });
+r.check("Länge ändert sich höchstens zweimal pro Sekunde", calm >= 1 && calm <= 4, String(calm));
+await look(G, [1360, 0, 2150]); await p.click("#au-jump"); await shot("abbiegen"); await p.click('[data-jump="rechts"]');
+await look(G, [2600, 0, 2150]); r.check("rechts an der Wand entlang", (await pic()) === "rechts" && (await live()) === "≈ 1,24 m", await text("#au-live")); await go("rechts", "#au-hole");
+let s = await survey(); r.check("Durchbruch 1 am Ende der Leitung", s.holes[0]?.n === 1 && at(s.holes[0].p, 1240, 2600, 2150), JSON.stringify(s.holes[0]?.p)); await shot("durchbruch");
+// Raum 1: gerade vor die Wand, Kante, dann die Stelle
+const A = [2200, 2400, 1500], O = [1360, -2600];
+await p.click("#au-next-room"); await look(A, [2200, 300, 0]); r.check("nächster Raum: erst die Kante", (await pic()) === "fuss" && (await text("#au-main")) === "Wand"); await go("raum1-kante");
+await p.click("#au-undo"); r.check("falsche Kante lässt sich zurücknehmen", (await pic()) === "fuss"); await p.click("#au-main");
+await look(A, [2600, 300, 2150]); r.check("dann die Stelle an der Wand", (await pic()) === "punkt" && (await text("#au-main")) === "Hier ist es"); await go("raum1-stelle");
+await p.fill("#au-thick", "30"); await p.click("#au-connect");
+r.check("innen geht es genau hinter dem Durchbruch weiter", at(await last(), 1240, 2900, 2150), JSON.stringify(await last())); r.check("Raum steht oben", (await text(".au-place")) === "Raum 1");
+await look(A, [1200, 300, 2150]); r.check("innen gerade weiter: 1,40 m", (await live()) === "≈ 1,40 m", await text("#au-live")); await shot("raum1-leitung"); await p.click("#au-device"); await shot("geraet"); await p.click('[data-device="wandgeraet"]');
+s = await survey(); r.check("Wandgerät am Leitungsende", s.devices[1]?.kind === "wandgeraet" && at(s.devices[1].p, 1200 - O[0], 2900, 2150), JSON.stringify(s.devices[1]?.p));
+await p.click("#au-continue"); r.check("Leitung fortführen beginnt am Gerät", (await phase()) === "draw");
+await look(A, [0, 300, 2150]); await p.click("#au-jump"); const corner = await p.locator(".au-pad-b small").allTextContents(); r.check("Innenecke benannt", corner.includes("Innenecke") && corner.includes("Außenecke"), corner.join("|"));
+await p.click('[data-jump="rechts"]'); await look(A, [0, 1800, 2150]); r.check("um die Ecke auf die nächste Wand: 1,50 m", (await live()) === "≈ 1,50 m", await text("#au-live")); await go("ecke");
+// Standort wechseln und dort weiter
+await look(A, [0, 2400, 2150]); await p.click("#au-move"); await shot("standort"); await p.click("#au-moved"); const B = [2000, 2600, 1500];
+await look(B, [0, 2600, 0]); await p.click("#au-main"); await look(B, [0, 2400, 2150]); await p.click("#au-main"); await look(B, [0, 3500, 2150]);
+r.check("nach dem Standortwechsel: 1,10 m weiter", (await live()) === "≈ 1,10 m", await text("#au-live")); await p.click("#au-main");
 // Maß eintippen: berichtigt und rückt den Rest mit
-await p.click("#au-continue"); await p.click("#au-undo"); await p.click("#au-more").catch(() => {});
-await p.evaluate(() => document.querySelector("#au-measure").click()); await p.waitForSelector(".au-list input"); await shot("mass-eintippen");
-const before = await survey(), id = `#au-l-${before.runs[0].id}-1`;
-await p.evaluate(([q]) => { const i = document.querySelector(q); i.value = "1,30"; i.dispatchEvent(new Event("change", { bubbles: true })); }, [id]);
-s = await survey(); r.check("eingetipptes Maß: Durchbruch 1 rückt mit", near(s.holes[0].p.x - before.holes[0].p.x, 60, 2), `${before.holes[0].p.x} → ${s.holes[0].p.x}`);
-await p.click("#au-len-close"); await p.click("#au-done"); await shot("fertig");
-const sum = await text("#au-sum-len"); r.check("Zusammenfassung mit Länge", /m$/.test(sum), sum);
+await p.click("#au-measure"); await p.waitForSelector(".au-list input"); await shot("mass-eintippen"); const before = await survey(), id = `#au-l-${before.runs[0].id}-1`;
+await p.evaluate(([q]) => { const i = document.querySelector(q); i.value = "2,30"; i.dispatchEvent(new Event("change", { bubbles: true })); }, [id]);
+s = await survey(); r.check("eingetipptes Maß: Durchbruch 1 rückt mit", near(s.holes[0].p.z - before.holes[0].p.z, 150, 5), `${before.holes[0].p.z} → ${s.holes[0].p.z}`);
+await p.click("#au-len-close"); await p.click("#au-done"); r.check("was mitläuft, wird am Schluss gefragt", await p.isVisible("#au-along-ok")); await shot("was-laeuft-mit"); await p.click("#au-along-ok"); await shot("fertig");
+const sum = await text("#au-sum-len"), want = 2.6 + 2.3 + 1.24 + 0.3 + 1.4 + 1.2 + 1.5 + 0.6 + 1.1; r.check("Zusammenfassung mit richtiger Länge", near(parseFloat(sum.replace("≈ ", "").replace(",", ".")) * 1000, want * 1000, 15), `${sum} (soll ${want.toFixed(2)})`);
 await p.click("#au-end-plan"); await p.waitForFunction(() => !document.querySelector("#aufmass")); await p.waitForTimeout(500); await shot("plan-2d");
 const plan = await p.evaluate(() => { const e = window.__plan.editor, g = e.page; return { name: g.name, levels: g.levels?.length, pipes: g.elements.filter((x) => x.type === "pipe").map((x) => x.medium ?? x.kind), dev: g.elements.filter((x) => x.type === "device").map((x) => x.label), man: e.project.bom.manual.map((m) => `${m.qty} ${m.text}`), bom: window.__plan.computeBom(e.project).slice(0, 30) }; });
-r.check("Plan hat drei Geräte, Ebenen und Durchbrüche", plan.name === "Aufmaß 1" && plan.dev.length === 3 && plan.levels >= 2 && plan.man.includes("2 Wanddurchbruch"), JSON.stringify(plan).slice(0, 700));
-console.log(JSON.stringify(plan.bom).slice(0, 1500));
+r.check("Plan hat Geräte, Ebenen und Durchbruch", plan.name === "Aufmaß 1" && plan.dev.length === 2 && plan.levels >= 2 && plan.man.some((x) => /^1 Wanddurchbruch/.test(x)), JSON.stringify(plan).slice(0, 500));
 await p.evaluate(() => document.querySelector("#pl-3d-open").click()); await p.waitForTimeout(2500); await shot("plan-3d");
 await p.keyboard.press("Escape"); await p.evaluate(() => document.querySelectorAll("dialog[open]").forEach((d) => d.close()));
 await p.evaluate(() => document.querySelector("#pl-bom-open").click()); await p.waitForTimeout(500); await shot("stueckliste");
 await p.evaluate(() => document.querySelectorAll("dialog[open]").forEach((d) => d.close()));
 await p.evaluate(() => document.querySelector("#pl-sales-open").click()); await p.waitForTimeout(700); await shot("angebot");
 await p.evaluate(() => document.querySelectorAll("dialog[open]").forEach((d) => d.close()));
-r.check("Stückliste zählt den gemessenen Weg", near(plan.bom.find((b) => b.key.includes("saug")).qty * 1000, Number(sum.replace(",", ".").replace(" m", "")) * 1000, 30) && near(Number(sum.replace(",", ".").replace(" m", "")), 13.02, 0.03), sum);
+r.check("Stückliste zählt den gemessenen Weg", near(plan.bom.find((b) => b.key.includes("saug")).qty * 1000, want * 1000, 30), sum);
 await p.evaluate(() => window.__plan.editor.undo()); r.check("Rückgängig nimmt das ganze Aufmaß heraus", await p.evaluate(() => window.__plan.editor.page.name !== "Aufmaß 1"));
-// Einfaches Messen (kein AR, z. B. iPhone): Neigung und Drehung des Handys, fester Standort
+// Start direkt an der Wand
+await p.evaluate(() => { document.querySelectorAll("dialog[open]").forEach((d) => d.close()); document.querySelector("#pl-camera").click(); });
+await p.click('[data-from="wand"]'); await shot("start-wand"); await p.click("#au-go"); await p.waitForFunction(() => window.__aufmass.phase === "start");
+await look(G, [1360, 0, 0]); await p.click("#au-main"); await look(G, [1000, 0, 1000]); await go("wand-anfang"); s = await survey();
+r.check("Start an der Wand: Punkt sitzt, kein Gerät", near(s.runs[0].start.z, 1000) && s.runs[0].surf.kind === "wand" && !s.devices.length, JSON.stringify(s.runs[0]));
+await look(G, [1000, 0, 2400]); r.check("von dort gerade hoch: 1,40 m", (await live()) === "≈ 1,40 m", await text("#au-live")); await p.click("#au-main");
+await p.click("#au-guide"); await shot("figur-gross"); r.check("Figur lässt sich vergrößern", (await p.locator("#au-guide").boundingBox()).width > 200);
+await p.evaluate(() => window.__sim.lost = true); await p.waitForFunction(() => /Sensor/.test(document.querySelector("#au-main").textContent)); await p.evaluate(() => window.__sim.lost = false);
+await p.click("#au-close"); await p.click(".au-sheet .primary"); await p.evaluate(() => document.querySelector("#pl-camera").click()); await p.waitForSelector("#au-resume"); await p.click("#au-resume");
+r.check("angefangenes Aufmaß lässt sich fortsetzen", await p.isVisible("[data-spot]"));
+// echte Kamera und Neigungssensor: Höhe des Handys wird verlangt
 await ctx.grantPermissions(["camera", "accelerometer", "gyroscope", "magnetometer"]); const q = await ctx.newPage(); q.setDefaultTimeout(8000); q.on("pageerror", (e) => errors.push(e.message));
-await q.addInitScript(() => localStorage.removeItem("aufmass.sim"));
+await q.addInitScript(() => { localStorage.removeItem("aufmass.sim"); localStorage.removeItem("bkbcadx.aufmass.v1"); });
 await q.goto(new URL("planung.html?mobil", BASE).href); await q.waitForTimeout(500);
-await q.evaluate(() => { document.querySelectorAll("dialog[open]").forEach((d) => d.close()); document.querySelector("#pl-camera").click(); });
-await q.waitForSelector("#au-go:not([disabled])"); await q.click("#au-go");
-r.check("ohne AR: Höhe des Handys wird verlangt", (await q.isVisible("#au-eye")) && /Bitte eintragen/.test(await q.textContent("#au-mode")));
+await q.evaluate(() => { document.querySelectorAll("dialog[open]").forEach((d) => d.close()); document.querySelector("#pl-camera").click(); }); await q.click("#au-go");
+r.check("Höhe des Handys wird verlangt", (await q.isVisible("#au-eye")) && /Bitte eintragen/.test(await q.textContent("#au-mode")));
 await q.keyboard.press("Escape").catch(() => {}); await q.evaluate(() => { document.querySelector(".m-pk-cancel")?.click(); document.querySelector("#au-eye").value = "150"; });
-if (SHOT) { await q.waitForTimeout(400); await q.screenshot({ path: `${SHOT}/131-30-einfach-start.png` }); }
-await q.click("#au-go"); await q.waitForFunction(() => window.__aufmass.phase === "start");
-const tilt = (alpha, beta) => q.evaluate(async ([alpha, beta]) => { window.dispatchEvent(new DeviceOrientationEvent("deviceorientation", { alpha, beta, gamma: 0 })); for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame); }, [alpha, beta]);
-await tilt(0, 45); await q.click("#au-main"); await tilt(90, 45);
-r.check("ohne AR: 1,5 m vor und 1,5 m neben mir = 2,12 m", (await q.textContent("#au-live")) === "≈ 2,12 m", await q.textContent("#au-live"));
-if (SHOT) await q.screenshot({ path: `${SHOT}/131-31-einfach.png` });
-await q.click("#au-main"); await q.click("#au-along-ok");
-r.check("ohne AR: Markierungen sichtbar, solange der Standort gleich bleibt", (await q.locator(".au-tag").count()) > 0);
-await tilt(100, 50); await q.click("#au-hole"); await q.click("#au-next-room"); await tilt(20, 45);
-r.check("ohne AR: im nächsten Raum keine Markierung an falscher Stelle", (await q.evaluate(() => window.__aufmass.phase)) === "find" && (await q.locator(".au-tag").count()) === 0);
-await q.click("#au-close"); await q.click(".au-sheet .primary");
-await q.evaluate(() => document.querySelector("#pl-camera").click()); await q.waitForSelector("#au-resume");
-r.check("angefangenes Aufmaß lässt sich fortsetzen", await q.isVisible("#au-resume"));
+await q.click("#au-go"); await q.waitForFunction(() => window.__aufmass.phase === "draw");
+const tilt = async (alpha, beta) => { await q.evaluate(([alpha, beta]) => window.dispatchEvent(new DeviceOrientationEvent("deviceorientation", { alpha, beta, gamma: 0 })), [alpha, beta]); await q.waitForTimeout(1300); };
+await tilt(0, 45); r.check("45° nach unten aus 1,50 m Höhe = 1,50 m", (await q.textContent("#au-live")) === "≈ 1,50 m", await q.textContent("#au-live"));
+await q.click("#au-main"); await tilt(0, 135); r.check("45° nach oben = 3,00 m hoch", (await q.textContent("#au-live")) === "≈ 3,00 m", await q.textContent("#au-live"));
+if (SHOT) await q.screenshot({ path: `${SHOT}/131-40-sensor.png` });
 r.check("keine Fehler auf der Seite", !errors.length, errors.join(" | "));
 await browser.close();
 process.exit(r.finish());

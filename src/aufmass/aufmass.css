@@ -1,9 +1,6 @@
 /* Aufmaß mit der Kamera: bildschirmfüllend, große Knöpfe, Text immer auf dunklem Grund (Kamerabild kann hell sein) */
 html.au-open, html.au-open body { overflow: hidden; }
-/* in der AR-Ansicht muss alles hinter der Oberfläche durchsichtig sein */
-html.au-open:has(.au-ar) body { background: transparent !important; }
 .au-root { position: fixed; inset: 0; z-index: 2000; background: #0d1014; color: #fff; font: 500 16px/1.35 system-ui, sans-serif; overflow: hidden; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
-.au-root.au-ar { background: transparent; }
 .au-stage, .au-stage canvas, .au-video { position: absolute; inset: 0; width: 100%; height: 100%; }
 .au-video { object-fit: cover; }
 .au-ui { position: absolute; inset: 0; overflow: hidden; color: #fff; font: 500 16px/1.35 system-ui, sans-serif; }
@@ -32,21 +29,36 @@ body.bkb .au-root .au-cross:is(:hover, :focus, :active) { background: none; bord
 .au-cross.ok::before { border-color: #4be38a; } .au-cross.ok i { background: #4be38a; }
 .au-cross.snap::before { border-color: #ffd166; } .au-cross.snap i { background: #ffd166; }
 .au-cross-tag { position: absolute; left: 50%; top: calc(50% - 66px); transform: translateX(-50%); padding: 5px 12px; border-radius: 14px; background: #2f6fd0; font-weight: 700; white-space: nowrap; pointer-events: none; }
-.au-cross-tag.wall { background: #1b7a45; }
 .au-live { position: absolute; left: 50%; top: calc(50% + 40px); transform: translateX(-50%); padding: 3px 14px; border-radius: 16px; background: #ffd166; color: #1b1400; font-size: 25px; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; pointer-events: none; }
 
 .au-side { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); display: grid; gap: 8px; }
 body .au-root .au-side-b { width: 86px; min-height: 66px; padding: 7px 4px 6px; border-radius: 14px; border: 1px solid rgba(255, 255, 255, .22); background: rgba(12, 15, 19, .74); display: grid; justify-items: center; gap: 2px; font-size: 12.5px; font-weight: 600; line-height: 1.15; }
 
 .au-foot { position: absolute; left: 0; right: 0; bottom: 0; padding: 26px 10px calc(12px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, rgba(0, 0, 0, .78) 34%); display: grid; gap: 10px; }
-body .au-root .au-help { justify-self: center; min-height: 48px; padding: 8px 18px; background: rgba(12, 15, 19, .86); border: 1px solid #7fb2ff; }
 .au-hint { margin: 0 auto; max-width: 36rem; text-align: center; font-size: 15.5px; text-shadow: 0 1px 3px #000; }
 .au-foot-row { display: grid; grid-template-columns: 82px 1fr 82px; gap: 8px; width: 100%; max-width: 34rem; margin: 0 auto; }
 body .au-root .au-main { min-height: 62px; border: 0; border-radius: 18px; background: #2f7be0; font-size: 19px; font-weight: 800; }
+/* nach dem Antippen bleibt am Handy der Zeiger-Zustand hängen: Knöpfe behalten ihre Farbe */
+body.bkb .au-root .au-main:not(:disabled):is(:hover, :focus), body.bkb .au-root .au-b.primary:is(:hover, :focus) { background: #2f7be0; border-color: #2f7be0; }
+body.bkb .au-root .au-side-b:is(:hover, :focus), body.bkb .au-root .au-foot-b:not(.au-done):is(:hover, :focus) { background: rgba(12, 15, 19, .74); }
+body.bkb .au-root .au-done:is(:hover, :focus) { background: rgba(27, 110, 62, .92); }
+body.bkb .au-root .au-b.on:is(:hover, :focus) { background: #ffd166; }
 body .au-root .au-main:disabled { background: #46505c; opacity: 1; color: #c3cad2; }
 body .au-root .au-foot-b { min-height: 62px; padding: 4px; border-radius: 16px; border: 1px solid rgba(255, 255, 255, .25); background: rgba(12, 15, 19, .74); display: grid; place-content: center; justify-items: center; font-size: 13px; font-weight: 700; }
 body .au-root .au-done { font-size: 16px; background: rgba(27, 110, 62, .92); }
-.au-note { position: absolute; left: 12px; right: 12px; top: calc(78px + env(safe-area-inset-top)); z-index: 3; margin: 0 auto; max-width: 32rem; padding: 10px 14px; border-radius: 14px; background: #ffe7a8; color: #2b2000; font-weight: 600; text-align: center; }
+.au-note { position: absolute; left: 12px; right: 12px; top: calc(196px + env(safe-area-inset-top)); z-index: 3; margin: 0 auto; max-width: 32rem; padding: 10px 14px; border-radius: 14px; background: #ffe7a8; color: #2b2000; font-weight: 600; text-align: center; }
+
+/* kleine Figur, die den Schritt vormacht */
+body .au-root .au-guide { position: absolute; left: 8px; top: calc(78px + env(safe-area-inset-top)); width: 148px; height: 110px; padding: 0; border-radius: 14px; border: 1px solid rgba(255, 255, 255, .35); background: rgba(12, 15, 19, .86); overflow: hidden; }
+body.bkb .au-root .au-guide:is(:hover, :focus, :active) { background: rgba(12, 15, 19, .86); }
+body .au-root .au-guide.big { width: min(300px, calc(100% - 116px)); height: auto; aspect-ratio: 160 / 118; }
+.au-guide-svg { display: block; width: 100%; height: 100%; pointer-events: none; } .au-show { height: 150px; border-radius: 14px; background: #0f1317; }
+.au-guide-svg .g-floor { stroke: #7a8592; stroke-width: 3; fill: none; } .g-wall { fill: #5a6570; } .g-door { fill: #2c343d; }
+.g-man { fill: none; stroke: #f3f6f9; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; } .g-man circle { fill: #f3f6f9; stroke: none; }
+.g-phone { fill: #4aa3ff; stroke: #fff; stroke-width: 1; } .g-ray { stroke: #ffd166; stroke-width: 1.6; stroke-dasharray: 4 3; }
+.g-pipe { fill: none; stroke: #3d9bff; stroke-width: 5; stroke-linecap: butt; stroke-linejoin: round; } .g-dot { fill: #4be38a; stroke: #0c0f13; stroke-width: 1; } .g-hole { fill: none; stroke: #ff5a4f; stroke-width: 3; }
+.g-unit rect { fill: #dfe5ea; } .g-unit circle { fill: #7a8592; } .g-dim { fill: none; stroke: #ffd166; stroke-width: 2.5; } .g-text { fill: #ffd166; font: 800 15px system-ui, sans-serif; text-anchor: middle; }
+.g-tap rect { fill: #2f7be0; } .g-tap text { fill: #fff; font: 800 12px system-ui, sans-serif; text-anchor: middle; }
 
 /* Fenster unten */
 .au-sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; max-height: min(74%, 620px); overflow: auto; margin: 0 auto; max-width: 34rem; padding: 14px 14px calc(14px + env(safe-area-inset-bottom)); border-radius: 22px 22px 0 0; background: #1a1f26; box-shadow: 0 -10px 40px rgba(0, 0, 0, .55); display: grid; gap: 12px; align-content: start; }
@@ -70,18 +82,21 @@ body .au-root .au-pad-b { min-height: 68px; border-radius: 16px; border: 1px sol
 .au-pad .au-ic svg { width: 24px; height: 24px; }
 .au-sum { margin: 0; padding: 0; list-style: none; display: grid; gap: 7px; font-size: 16px; } .au-sum b { font-weight: 800; }
 /* offenes Fenster: Knöpfe dahinter ausblenden, Bild und Mittelpunkt bleiben sichtbar */
-.au-sheeted .au-side, .au-sheeted .au-foot, .au-sheeted .au-cross-tag, .au-sheeted .au-live, .au-sheeted .au-cross { visibility: hidden; }
+.au-sheeted .au-side, .au-sheeted .au-foot, .au-sheeted .au-cross-tag, .au-sheeted .au-live, .au-sheeted .au-cross, .au-sheeted .au-guide { visibility: hidden; }
 
 /* Startseite */
 .au-start { position: absolute; inset: 0; overflow: auto; padding: calc(12px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom)); display: grid; gap: 14px; align-content: start; max-width: 34rem; margin: 0 auto; }
 .au-start header { display: flex; align-items: center; gap: 10px; } .au-start h2 { flex: 1; margin: 0; font-size: 22px; font-weight: 800; color: #fff; }
-.au-steps { margin: 0; padding: 0; list-style: none; counter-reset: s; display: grid; gap: 10px; } .au-steps li { counter-increment: s; display: flex; gap: 12px; align-items: center; font-size: 16px; }
-.au-steps li::before { content: counter(s); flex: none; width: 32px; height: 32px; border-radius: 50%; background: #2f7be0; display: grid; place-items: center; font-weight: 800; }
 .au-q { margin: 0 0 8px; font-weight: 700; } .au-start > .au-q { margin-bottom: -6px; } .au-mode { padding: 11px 13px; border-radius: 12px; background: #1d252e; color: #fff; }
-.au-start > div > .au-p { margin-top: 8px; } .au-warn { margin: 0; padding: 11px 13px; border-radius: 12px; background: #ffe7a8; color: #2b2000; font-weight: 600; }
+.au-start > div > .au-p { margin-top: 8px; }
+.au-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+body .au-root .au-card { display: grid; gap: 3px; align-content: start; justify-items: center; padding: 8px 8px 12px; border-radius: 16px; border: 2px solid #46505c; background: #1d252e; text-align: center; font-size: 14px; } .au-card b { font-size: 17px; } .au-card svg { height: auto; }
+body .au-root .au-card.on { border-color: #4a9bff; background: #1b3350; }
+.au-height { display: grid; grid-template-columns: 116px 1fr; gap: 10px; align-items: center; padding: 8px 12px 8px 4px; border-radius: 14px; background: #1d252e; } .au-height .au-p { margin-top: 6px; font-size: 14px; } .au-height .au-num input { width: 5rem; } .au-warn { margin: 0; padding: 11px 13px; border-radius: 12px; background: #ffe7a8; color: #2b2000; font-weight: 600; }
 
 @media (orientation: landscape) and (max-height: 520px) {
   .au-side { grid-template-columns: 1fr 1fr; top: 44%; } body .au-root .au-side-b { min-height: 56px; }
+  body .au-root .au-guide { top: 70px; width: 118px; height: 88px; }
   .au-sheet { left: auto; right: 0; top: 0; max-height: none; width: min(26rem, 60%); border-radius: 22px 0 0 22px; }
   .au-foot { padding-top: 8px; } .au-hint { font-size: 14px; } body .au-root .au-main, body .au-root .au-foot-b { min-height: 48px; }
 }
