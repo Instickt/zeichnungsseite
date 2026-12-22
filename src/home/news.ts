@@ -16,6 +16,16 @@ export interface NewsItem {
 export const NEWS: NewsItem[] = [
   {
     date: "2026-12-21",
+    area: "Alle Bereiche",
+    title: "Befehl suchen: alles auf einen Blick",
+    text: "Ein Klick auf „Befehl suchen“ (oder Strg+Q) zeigt sofort die Befehle aller Bereiche, nicht mehr nur die vom gerade offenen. Am Handy steht die Suche im Menü ☰, mit Sprungmarken für jeden Bereich. Wählst du einen Befehl aus einem anderen Bereich, öffnet sich dieser und der Befehl startet dort gleich.",
+    image: "./news/befehl-suchen.webp",
+    imageAlt: "Geöffnete Befehlssuche in der 2D-Zeichnung: Befehle aus 2D, 3D-CAD, Baugruppen, Leitungsplanung, Mindmap und Kühllast in Spalten nebeneinander",
+    href: "./zeichnen.html#2d",
+    linkText: "Ausprobieren",
+  },
+  {
+    date: "2026-12-21",
     area: "Besprechung",
     title: "Am Handy den Bildschirm oder ein Bild zeigen",
     text: "Kann der Browser am Handy den Bildschirm teilen, etwa auf neueren iPhones, gibt es in der Besprechung jetzt auch dort den Knopf „Bildschirm“. Android-Browser können das noch nicht. Dort zeigst du mit „Bild zeigen“ ein Bildschirmfoto oder Foto, und alle sehen es groß. Mit „Bild aus“ ist es wieder weg.",

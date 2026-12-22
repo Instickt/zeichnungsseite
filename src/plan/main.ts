@@ -2445,7 +2445,9 @@ function applyGridOpacity(): void {
 // bkbCAD X: Symbole, Menüband, Befehlssuche, Modellbrowser, Titel, Statusleiste
 applyIcons();
 setupRibbon();
-setupCommandSearch($<HTMLInputElement>("cmd-search"), $<HTMLUListElement>("cmd-results"));
+let markLoaded: () => void = () => {};
+const planLoaded = new Promise<void>((res) => (markLoaded = res));
+setupCommandSearch($<HTMLInputElement>("cmd-search"), $<HTMLUListElement>("cmd-results"), () => planLoaded);
 const browser = new PlanBrowser($("model-browser"), editor, (l) => formatPlanLength(l, editor.page, unit()), (id) => {
   if (currentTool !== "select") setTool("select");
   editor.select(id);
@@ -2527,7 +2529,7 @@ loadAutosavePlan().then((pf) => {
   editor.notify();
   fitAll();
   setupTogether();
-});
+}).finally(() => markLoaded());
 
 declare global {
   interface Window { __plan?: unknown }
