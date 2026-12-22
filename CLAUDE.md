@@ -11,6 +11,8 @@
 - Wird eine Änderung zurückgenommen („ein Schritt zurück“), wird ihr Eintrag **kommentarlos
   gelöscht** (samt Bild). Kein Hinweis auf die Rücknahme; der vorherige Eintrag rückt nach.
 - Reine Fehlerbehebungen ohne neue Funktion bekommen keinen Eintrag.
+- **Funktionen und Informationen für den Betreiber (Aufsicht, Übersicht, Sperren, Einrichtung) kommen
+  niemals in „Was ist neu?“ oder in den Hotfix-Kasten**, auch nicht nebenbei im Text oder Bild.
 
 ## Handy und Tablet (Wunsch des Betreibers, 20.12.2026 – ersetzt „Nur Desktop“, immer einhalten)
 

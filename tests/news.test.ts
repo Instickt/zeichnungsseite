@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NEWS, formatNewsDate, latestNews, type NewsItem } from "../src/home/news";
+import { HOTFIX, NEWS, formatNewsDate, latestNews, type NewsItem } from "../src/home/news";
 
 describe("Was ist neu?", () => {
   it("zeigt immer die zwei neuesten", () => {
@@ -8,5 +8,6 @@ describe("Was ist neu?", () => {
     expect(latestNews(items).map((x) => x.title)).toEqual(["neu", "mittel"]);
     expect(latestNews().length).toBe(2);
   });
+  it("nie etwas über den Betreiber", () => expect(JSON.stringify([NEWS, HOTFIX])).not.toMatch(/betreiber|aufsicht|sperrliste/i));
   it("Datum deutsch", () => expect(formatNewsDate("2026-12-15")).toBe("15.12.2026"));
 });
