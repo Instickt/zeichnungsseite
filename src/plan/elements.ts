@@ -13,6 +13,7 @@ export const PIPE_KIND: Record<PipeKind, { label: string; short: string; color: 
   elektro: { label: "Strom- und Kommunikationsleitung", short: "EL", color: "#ef6c00" },
   "heizung-vl": { label: "Heizung Vorlauf", short: "HZ-VL", color: "#c62828" },
   "heizung-rl": { label: "Heizung Rücklauf", short: "HZ-RL", color: "#d84315" },
+  fussboden: { label: "Fußbodenheizung, Rohr", short: "FBH", color: "#d6453d" },
   "kaltwasser-vl": { label: "Kaltwasser Vorlauf", short: "KW-VL", color: "#0277bd" },
   "kaltwasser-rl": { label: "Kaltwasser Rücklauf", short: "KW-RL", color: "#4fc3f7" },
   trinkwasser: { label: "Trinkwasser", short: "TW", color: "#2e7d32" },
@@ -64,8 +65,18 @@ export const DEVICE_KIND: Record<DeviceKind, { label: string; short: string; col
   verteiler: { label: "Verteilerbox (mehrere Innengeräte)", short: "VB", color: "#37474f", condensate: false },
   lueftungsgeraet: { label: "Lüftungsgerät", short: "LG", color: "#2e7d32", condensate: false },
   kondensatpumpe: { label: "Kondensatpumpe", short: "KP", color: "#00838f", condensate: false },
+  waermepumpe: { label: "Wärmepumpe (Außeneinheit)", short: "WP", color: "#37474f", condensate: true },
+  "wp-innen": { label: "Wärmepumpe Inneneinheit", short: "WI", color: "#c0392b", condensate: false },
+  pufferspeicher: { label: "Pufferspeicher", short: "PS", color: "#c0392b", condensate: false },
+  warmwasserspeicher: { label: "Warmwasserspeicher", short: "WW", color: "#c0392b", condensate: false },
+  heizkreisverteiler: { label: "Heizkreisverteiler", short: "HKV", color: "#c0392b", condensate: false },
+  ausdehnungsgefaess: { label: "Ausdehnungsgefäß", short: "MAG", color: "#c0392b", condensate: false },
+  heizkoerper: { label: "Heizkörper", short: "HK", color: "#c0392b", condensate: false },
   sonstiges: { label: "Sonstiges Gerät", short: "GER", color: "#546e7a", condensate: false },
 };
+
+/** Geräte rund um die Wärmepumpe */
+export const HEAT_DEVICES: readonly DeviceKind[] = ["waermepumpe", "wp-innen", "pufferspeicher", "warmwasserspeicher", "heizkreisverteiler", "ausdehnungsgefaess", "heizkoerper"];
 
 /** Nächste freie Bezeichnung, z. B. „WG 3“ (nur Nummerierung, keine technischen Angaben). */
 export function nextDeviceLabel(elements: PlanElement[], kind: DeviceKind): string {
@@ -218,7 +229,7 @@ export function legendEntries(elements: PlanElement[]): LegendEntry[] {
   const seen = new Set<string>();
   const add = (key: string, e: LegendEntry) => { if (!seen.has(key)) { seen.add(key); out.push(e); } };
   for (const e of elements) if (e.type === "duct") add(`d|${e.medium}|${e.color}`, { kind: "duct", color: e.color, text: `${MEDIUM[e.medium].label} (${MEDIUM[e.medium].short})`, dashed: false });
-  for (const e of elements) if (e.type === "pipe") add(`p|${e.kind}|${e.color}`, { kind: "pipe", color: e.color, text: `${PIPE_KIND[e.kind].label} (${PIPE_KIND[e.kind].short})`, dashed: e.kind === "kondensat" });
+  for (const e of elements) if (e.type === "pipe") add(`p|${e.kind}|${e.color}`, { kind: "pipe", color: e.color, text: `${PIPE_KIND[e.kind].label}${e.kind === "fussboden" && e.color !== PIPE_KIND.fussboden.color ? " Rücklaufseite" : ""} (${PIPE_KIND[e.kind].short})`, dashed: e.kind === "kondensat" });
   for (const e of elements) if (e.type === "fitting") add(`f|${e.kind}`, { kind: "fitting", color: "#37474f", text: FITTING_KIND[e.kind], dashed: false });
   for (const e of elements) if (e.type === "device") add(`g|${e.kind}|${e.color}`, { kind: "device", color: e.color, text: `${DEVICE_KIND[e.kind].label} (${DEVICE_KIND[e.kind].short})`, dashed: false });
   return out;
@@ -242,6 +253,13 @@ export const PLACEHOLDER_DEVICE_MM: Record<DeviceKind, { w: number; h: number }>
   verteiler: { w: 400, h: 350 },
   lueftungsgeraet: { w: 1200, h: 600 },
   kondensatpumpe: { w: 150, h: 150 },
+  waermepumpe: { w: 1100, h: 480 },
+  "wp-innen": { w: 600, h: 600 },
+  pufferspeicher: { w: 600, h: 600 },
+  warmwasserspeicher: { w: 650, h: 650 },
+  heizkreisverteiler: { w: 700, h: 130 },
+  ausdehnungsgefaess: { w: 380, h: 380 },
+  heizkoerper: { w: 1000, h: 100 },
   sonstiges: { w: 600, h: 400 },
 };
 export const PLACEHOLDER_DUCT_MM = { rect: 300, round: 250, kabel: 100 } as const;

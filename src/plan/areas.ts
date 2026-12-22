@@ -11,12 +11,13 @@ const isReady = (id: TradeId): boolean => TRADES.some((t) => t.id === id && t.re
 
 export const PIPE_AREAS: Record<PipeKind, TradeId[]> = {
   "kaelte-saug": ["klima"], "kaelte-fluessig": ["klima"], kondensat: ["klima", "heizung", "lueftung"], elektro: ["elektro", "klima"],
-  "heizung-vl": ["heizung"], "heizung-rl": ["heizung"], "kaltwasser-vl": ["klima"], "kaltwasser-rl": ["klima"],
+  "heizung-vl": ["heizung"], "heizung-rl": ["heizung"], fussboden: ["heizung"], "kaltwasser-vl": ["klima"], "kaltwasser-rl": ["klima"],
   trinkwasser: ["heizung"], abwasser: ["heizung"], sonstige: ALL_AREAS,
 };
 export const MEDIUM_AREAS = (m: Medium): TradeId[] => (m === "kabel" ? ["elektro", "klima"] : ["lueftung"]);
 export const DEVICE_AREAS: Record<DeviceKind, TradeId[]> = {
   aussengeraet: ["klima"], wandgeraet: ["klima"], kassette: ["klima"], truhengeraet: ["klima"], "aussengeraet-gross": ["klima"], "einweg-kassette": ["klima"], deckengeraet: ["klima"], kanalgeraet: ["klima"], standgeraet: ["klima"], verteiler: ["klima"], kondensatpumpe: ["klima"], lueftungsgeraet: ["lueftung"], sonstiges: ALL_AREAS,
+  waermepumpe: ["heizung"], "wp-innen": ["heizung"], pufferspeicher: ["heizung"], warmwasserspeicher: ["heizung"], heizkreisverteiler: ["heizung"], ausdehnungsgefaess: ["heizung"], heizkoerper: ["heizung"],
 };
 /** Werkzeuge, die nicht in jedem Bereich gebraucht werden; alle anderen sind immer da */
 export const TOOL_AREAS: Partial<Record<string, TradeId[]>> = { pipe: ["klima", "heizung", "elektro"], duct: ["lueftung"], fitting: ["lueftung"], cable: ["elektro", "klima"] };

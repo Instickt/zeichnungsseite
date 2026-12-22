@@ -57,6 +57,16 @@ function setBack(m: THREE.Material): void {
   m.customProgramCacheKey = () => "wand-hinten";
 }
 
+/** Rohr entlang waagrechter Punkte, an den Ecken auf Gehrung */
+function floorTube(P: Pt3[], r: number, seg = 8): THREE.BufferGeometry {
+  const pos: number[] = [], nor: number[] = [], idx: number[] = [];
+  P.forEach((p, i) => {
+    const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], l = Math.hypot(b.x - a.x, b.y - a.y) || 1, nx = -(b.y - a.y) / l, ny = (b.x - a.x) / l;
+    for (let k = 0; k < seg; k++) { const w = (k / seg) * Math.PI * 2, c = Math.cos(w), s = Math.sin(w); pos.push(p.x + nx * c * r, p.y + ny * c * r, p.z + s * r); nor.push(nx * c, ny * c, s); if (i) { const q = (i - 1) * seg, n = (k + 1) % seg; idx.push(q + k, q + n, q + seg + k, q + n, q + seg + n, q + seg + k); } }
+  });
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx); return g;
+}
+
 export const WALL_COLOR = "#b9bec8";
 export const CEILING_3D_COLOR = "#43a047";
 
@@ -177,6 +187,12 @@ export async function buildPlanScene(page: PlanPage, assets: Record<string, stri
   for (const run of lineRuns(page, visibleLine)) {
     const e = run.line;
     const lid = levelOfElement(page, e).id;
+    if (e.type === "pipe" && e.kind === "fussboden") {
+      // viele kurze Stücke: ein einziger Körper statt hunderter
+      const geo = floorTube(run.points, run.shape.w / 2); disposables.push(geo); add(new THREE.Mesh(geo, mat(e.color)), lid);
+      let since = 1000; run.points.forEach((q, i) => { extend(q.x, q.y, q.z); if (i) since += Math.hypot(q.x - run.points[i - 1].x, q.y - run.points[i - 1].y); if (since >= 1000) { since = 0; samples.push({ p: v3(q), levelId: lid }); } });
+      continue;
+    }
     const m = mat(e.color, e.type === "duct" && e.medium !== "kabel" ? { transparent: true, opacity: 0.85 } : {});
     drawRun(lid, run.points.map(v3), run.shape, m);
     if (run.riser) {

@@ -49,7 +49,7 @@ export function lineWidthPx(e: Pipe | Duct, c: DrawCtx): number {
     const w = ductPlanWidth(e);
     return c.page.calibration ? Math.max((w ?? ductPlaceholder(e)) * c.vp.scale, 3) : 12;
   }
-  const base = e.kind === "kondensat" ? 2.5 : 3.5;
+  const base = e.kind === "kondensat" ? 2.5 : e.kind === "fussboden" ? 1.4 : 3.5;
   // im Bündel schlank zeichnen, damit die Leitungen eng nebeneinander passen
   const sw = e.bundle ? Math.min(base, 3) : c.page.calibration ? Math.max(base, (e.diameter ?? PLACEHOLDER_PIPE_MM) * c.vp.scale) : base;
   return e.kind === "elektro" ? Math.min(sw, 3) : sw;
@@ -110,6 +110,8 @@ function drawPipe(g: SVGGElement, e: Pipe, c: DrawCtx): void {
   const sel = c.isSelected(e.id);
   if (sel) g.append(svgEl("polyline", { points: attr(S), class: "pl-sel-halo" }));
   g.append(svgEl("polyline", { points: attr(S), stroke: e.color, "stroke-width": lineWidthPx(e, c), fill: "none", "stroke-dasharray": e.kind === "kondensat" ? "10 5" : e.kind === "elektro" ? "3 4" : "none", "stroke-linejoin": "round", "stroke-linecap": "round", class: "pl-pipe", "data-id": e.id }));
+  // Heizrohr im Boden: ruhige Linie, warm und kühl sieht man an der Farbe. Beschriftet wird nur, was der Nutzer einträgt
+  if (e.kind === "fussboden") { if (e.label) label(g, S, e.label, e.color, 12); return; }
   const f = flowOf(c.net ?? networkOf(c.page), e);
   if (c.flow !== false) flowArrows(g, S, f.flow, e.color, f.auto);
   // Bündel: nur die Leitung in der Mitte bzw. die erste bekommt die Beschriftung, die anderen ihr Kürzel
@@ -255,6 +257,23 @@ export function deviceGlyph(e: Device, w: number, h: number, known: boolean): SV
     const r = m * 0.36;
     out.push(svgEl("circle", { r, ...st, "stroke-width": 1.5 }));
     out.push(svgEl("path", { d: `M${-r * 0.55} ${r * 0.45} L0 ${-r * 0.6} L${r * 0.55} ${r * 0.45} Z`, ...st, "stroke-width": 1.5 }));
+  } else if (e.kind === "waermepumpe") {
+    const r = m * 0.34;
+    out.push(svgEl("circle", { r, ...st }));
+    for (let k = 0; k < 5; k++) { const a = (k * 2 * Math.PI) / 5; out.push(svgEl("line", { x1: 0, y1: 0, x2: Math.cos(a) * r * 0.85, y2: Math.sin(a) * r * 0.85, ...st, "stroke-width": 1.5 })); }
+    out.push(svgEl("path", { d: `M${-w / 2 + 3} ${h / 2 - h * 0.1} H${w / 2 - 3}`, ...st, "stroke-width": 1.5 }));
+  } else if (e.kind === "pufferspeicher" || e.kind === "warmwasserspeicher" || e.kind === "ausdehnungsgefaess") {
+    // von oben rund: Kreis statt Kasten
+    out[0] = svgEl("circle", { r: m / 2, fill: "#fff", "fill-opacity": 0.9, stroke: e.color, "stroke-width": 2.5, "stroke-dasharray": known ? "none" : "5 3" });
+    if (e.kind === "pufferspeicher") out.push(svgEl("path", { d: `M${-m * 0.3} ${-m * 0.1} H${m * 0.3} M${-m * 0.3} ${m * 0.1} H${m * 0.3}`, ...st, "stroke-width": 1.5 }));
+    else if (e.kind === "warmwasserspeicher") out.push(svgEl("path", { d: `M0 ${-m * 0.28} C${m * 0.3} ${m * 0.04} ${m * 0.18} ${m * 0.26} 0 ${m * 0.26} C${-m * 0.18} ${m * 0.26} ${-m * 0.3} ${m * 0.04} 0 ${-m * 0.28} Z`, ...st, "stroke-width": 1.5 }));
+    else out.push(svgEl("path", { d: `M${-m * 0.42} 0 C${-m * 0.2} ${-m * 0.2} ${m * 0.2} ${m * 0.2} ${m * 0.42} 0`, ...st, "stroke-width": 1.5 }));
+  } else if (e.kind === "heizkreisverteiler") {
+    const n = 5; for (let k = 0; k < n; k++) { const x = -w * 0.36 + (w * 0.72 * k) / (n - 1); out.push(svgEl("line", { x1: x, y1: -h * 0.3, x2: x, y2: h * 0.3, ...st, "stroke-width": 1.5 })); }
+  } else if (e.kind === "heizkoerper") {
+    out.push(svgEl("line", { x1: -w / 2 + 2, y1: 0, x2: w / 2 - 2, y2: 0, ...st, "stroke-width": 1.5 }));
+  } else if (e.kind === "wp-innen") {
+    out.push(svgEl("path", { d: `M${-m * 0.3} ${m * 0.2} V${-m * 0.2} L0 ${m * 0.05} L${m * 0.3} ${-m * 0.2} V${m * 0.2}`, ...st, "stroke-width": 1.5 }));
   } else if (e.kind === "lueftungsgeraet") {
     out.push(svgEl("path", { d: `M${-w / 2} ${-h / 2} L${w / 2} ${h / 2} M${-w / 2} ${h / 2} L${w / 2} ${-h / 2}`, ...st, "stroke-width": 1.5 }));
   }

@@ -55,6 +55,11 @@ export function flattenPlan(project: PlanProject, ord: Order): Map<string, Entry
   for (const [k, o] of Object.entries(p.bom.overrides)) out.set(`bo:${k}`, { f: without(o) });
   list(p.assembly.steps, (s) => `as:${s.id}`, "", (s) => without(s));
   out.set("an", { v: p.assembly.notes });
+  // Heizung: je Angabe und je Raum ein Eintrag, damit mehrere gleichzeitig planen können
+  if (p.heating) {
+    for (const [k, v] of Object.entries(p.heating)) if (k === "rooms") continue; else if (k === "pump" || k === "renewed") for (const [q, w] of Object.entries(v as object)) out.set(`hv:${k}.${q}`, { v: w }); else out.set(`hv:${k}`, { v });
+    list(p.heating.rooms, (r) => `hr:${r.id}`, "", (r) => without(r));
+  }
   list(p.revisions, (r) => `r:${r.id}`, "", (r) => without(r));
   // Protokolle: je Angabe ein Eintrag, damit zwei Personen gleichzeitig verschiedene Schritte ausfüllen können
   list(p.protocols ?? [], (x) => `kp:${x.id}`, "", () => ({}));
@@ -71,7 +76,7 @@ export function buildPlan(entries: Map<string, Entry>, own?: PlanProject | null,
   const of = (kind: string, parent = "") => (lists.get(`${kind}|${parent}`) ?? []).sort((a, b) => a.o - b.o || (a.k < b.k ? -1 : 1)).map((x) => x.f);
   for (const [k, e] of entries) {
     const kind = k.slice(0, k.indexOf(":"));
-    if (!["p", "l", "e", "bm", "as", "r", "kp"].includes(kind) || typeof e.f !== "object" || !e.f) continue;
+    if (!["p", "l", "e", "bm", "as", "r", "kp", "hr"].includes(kind) || typeof e.f !== "object" || !e.f) continue;
     const o = typeof e.o === "number" ? e.o : 0;
     ord?.set(k, o);
     const key = `${kind}|${typeof e.p === "string" ? e.p : ""}`;
@@ -80,6 +85,8 @@ export function buildPlan(entries: Map<string, Entry>, own?: PlanProject | null,
   const pages = of("p");
   if (!pages.length) return null;
   const v = (k: string) => entries.get(k)?.v;
+  let heating: Record<string, unknown> | null = null;
+  for (const [k, e] of entries) if (k.startsWith("hv:")) { const [a, b] = k.slice(3).split("."), h: Record<string, unknown> = (heating ??= { rooms: of("hr") }); if (b) h[a] = { ...(h[a] as object), [b]: e.v }; else h[a] = e.v; }
   const raw = {
     format: PLAN_FORMAT, version: PLAN_VERSION,
     meta: Object.fromEntries(META.map((k) => [k, v(`meta:${k}`)])), unit: v("unit"),
@@ -90,7 +97,7 @@ export function buildPlan(entries: Map<string, Entry>, own?: PlanProject | null,
     activePageId: own?.activePageId,
     bom: { manual: of("bm"), overrides: Object.fromEntries([...entries].filter(([k]) => k.startsWith("bo:")).map(([k, e]) => [k.slice(3), e.f])) },
     assembly: { steps: of("as"), notes: v("an") },
-    revisions: of("r"),
+    revisions: of("r"), ...(heating ? { heating } : {}),
     protocols: of("kp").map((x) => ({ ...x, ...Object.fromEntries([...entries].filter(([k]) => k.startsWith(`kv:${x.id}:`)).map(([k, e]) => [k.slice(`kv:${x.id}:`.length), e.v])) })),
   } as unknown as PlanProject;
   for (const pg of raw.revisions) if (!Array.isArray(pg.pages)) return null;
@@ -99,7 +106,7 @@ export function buildPlan(entries: Map<string, Entry>, own?: PlanProject | null,
 
 export const elementIdOf = (key: string): string | null => (key.startsWith("e:") ? key.split(":").slice(2).join(":") : null);
 
-const isBlank = (p: PlanProject): boolean => p.pages.every((g) => !g.elements.length && !g.background && !(g.levels ?? []).some((l) => l.background)) && !p.revisions.length && !p.bom.manual.length && !p.assembly.steps.length && !p.protocols?.length;
+const isBlank = (p: PlanProject): boolean => p.pages.every((g) => !g.elements.length && !g.background && !(g.levels ?? []).some((l) => l.background)) && !p.revisions.length && !p.bom.manual.length && !p.assembly.steps.length && !p.protocols?.length && !p.heating;
 
 /**
  * Plan in einen anderen einarbeiten: Neues kommt dazu, Geändertes (gleiches Bauteil) wird auf den neuen
@@ -117,7 +124,7 @@ export function mergePlans(into: PlanProject, from: PlanProject): { project: Pla
   const kept = new Set([...base.keys()].filter((k) => k.startsWith("p:")).map((k) => k.slice(2)));
   for (const [k, e] of add) {
     const cur = base.get(k);
-    if (k.startsWith("meta:") || k === "unit" || k === "an") { if (!cur || (k !== "unit" && !cur.v)) { if (!cur || e.v) base.set(k, e); } continue; }
+    if (k.startsWith("meta:") || k === "unit" || k === "an" || k.startsWith("hv:")) { if (!cur || (k !== "unit" && !cur.v)) { if (!cur || e.v) base.set(k, e); } continue; }
     const page = k.startsWith("p:") ? k.slice(2) : k.startsWith("l:") || k.startsWith("e:") ? String(e.p) : null;
     if (page && base.size && kept.size && !usedPages.has(page) && !kept.has(page)) continue;
     if (cur && JSON.stringify([cur.f, cur.v]) === JSON.stringify([e.f, e.v])) continue;

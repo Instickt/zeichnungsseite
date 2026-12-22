@@ -11,7 +11,7 @@ import { farSide, room, shapes, type Survey } from "./survey";
 
 /** Anschauung, solange nichts gemessen ist (mm) */
 export const SHOW = { thickness: 120, height: 2500, margin: 500 } as const;
-export interface AutoWall { id: string; /** vier Ecken in der Draufsicht */ points: { x: number; y: number }[]; base: number; top: number; /** Mitte der Durchbrüche */ holes: V3[]; /** Wand eines aufgenommenen Raums: Richtung nach außen und gemessene Länge (mm) */ room?: { out: V3; len: number } }
+export interface AutoWall { id: string; /** vier Ecken in der Draufsicht */ points: { x: number; y: number }[]; base: number; top: number; /** Mitte der Durchbrüche */ holes: V3[]; /** Wand eines aufgenommenen Raums: Richtung nach außen und gemessene Länge (mm) */ room?: { out: V3; len: number; typed?: boolean } }
 interface W { id: string; n: V3; u: V3; /** Lage der Wandfläche auf der Seite von n */ c: number; t: number | null; /** Durchbruch mit offener Dicke: beide Seiten liegen auf derselben Fläche */ thin: boolean; lo: number; hi: number; end: [number | null, number | null]; base: number; top: number; holes: V3[]; room?: AutoWall["room"] }
 
 /** gleiche Richtung (5°) und gleiche Fläche (mm) */
@@ -74,7 +74,7 @@ export function autoWalls(s: Survey): AutoWall[] {
       w.end = [lo, hi]; w.lo = Math.max(w.lo, lo); w.hi = Math.min(w.hi, hi); if (x.height !== null) w.top = Math.max(base + h, ...w.holes.map((g) => g.z + 200)); w.room = { out: e.out, len }; return;
     }
     const u = flat(sub(e.b, e.a))!, a = add(e.a, u, -side[0]), b = add(e.b, u, side[1]), t = SHOW.thickness, R = (p: V3) => ({ x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10 });
-    plain.push({ id: `wand-${x.id}-${i}`, points: [R(a), R(b), R(add(b, e.out, t)), R(add(a, e.out, t))], base, top: base + h, holes: [], room: { out: e.out, len } });
+    plain.push({ id: `wand-${x.id}-${i}`, points: [R(a), R(b), R(add(b, e.out, t)), R(add(a, e.out, t))], base, top: base + h, holes: [], room: { out: e.out, len, ...(x.typed ? { typed: true } : {}) } });
   });
   return [...out.map((w) => {
     // eine Ecke begrenzt die Wand, außer es ist dahinter noch etwas gemessen

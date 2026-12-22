@@ -118,7 +118,7 @@ function tag(g: SVGGElement, P: Point, text: string, color: string, cls: string,
 /** Eingetragene Höhen an den Leitungsenden, bei Gefälle oder Steigung mit Pfeil in der Mitte. */
 export function drawHeights(g: SVGGElement, c: DrawCtx, o: NetDrawOptions): void {
   for (const e of c.page.elements) {
-    if ((e.type !== "pipe" && e.type !== "duct") || !o.visible(e) || levelOfElement(c.page, e).id !== o.levelId) continue;
+    if ((e.type !== "pipe" && e.type !== "duct") || (e.type === "pipe" && e.kind === "fussboden") || !o.visible(e) || levelOfElement(c.page, e).id !== o.levelId) continue;
     const { start, end } = e.heights;
     if (start === null && end === null) continue;
     const S = lineScreen(c.vp, e), n = S.length - 1, off = lineWidthPx(e, c) / 2 + 9;

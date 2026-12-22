@@ -46,7 +46,7 @@ export function connectReport(page: PlanPage): ConnectReport {
   const tol = PLACEHOLDER_FITTING_MM * 0.3;
   const seen = new Set<string>();
   // Paket: die Leitung in der Mitte zuerst, Kabelkanäle sind Träger und zählen nicht als offenes Ende
-  const ordered = lines.filter((l) => !(l.type === "duct" && l.medium === "kabel")).sort((a, b) => Math.abs(a.lane ?? 0) - Math.abs(b.lane ?? 0));
+  const ordered = lines.filter((l) => !(l.type === "duct" && l.medium === "kabel") && !(l.type === "pipe" && l.kind === "fussboden")).sort((a, b) => Math.abs(a.lane ?? 0) - Math.abs(b.lane ?? 0));
   for (const l of ordered) {
     const lv = levelOfElement(page, l);
     for (const atStart of [true, false]) {

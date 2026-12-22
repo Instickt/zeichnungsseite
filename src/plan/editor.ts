@@ -2,6 +2,8 @@
 import type { PlanElement, PlanPage, PlanProject } from "./model";
 
 interface Snapshot {
+  /** Eingaben aus demselben Fenster, die zusammen ein Schritt sind */
+  group?: object;
   project: PlanProject;
   label: string;
   /** Stand der fremden Änderungen (gemeinsamer Raum) zu diesem Zeitpunkt */
@@ -52,12 +54,12 @@ export class PlanEditor {
     return id ? this.page.elements.find((e) => e.id === id) : undefined;
   }
 
-  /** Ändert das Projekt als ein Rückgängig-Schritt. */
-  commit(label: string, fn: (p: PlanProject) => void): void {
+  /** Ändert das Projekt als ein Rückgängig-Schritt. Gleiche `group` direkt hintereinander gehört zum selben Schritt. */
+  commit(label: string, fn: (p: PlanProject) => void, group?: object): void {
     const before = structuredClone(this.project);
     fn(this.project);
     if (this.guard?.(before, this.project)) { this.project = before; this.validateSelection(); this.notify(); return; }
-    this.undoStack.push({ project: before, label, rev: this.rev });
+    if (!group || this.undoStack.at(-1)?.group !== group) this.undoStack.push({ project: before, label, rev: this.rev, group });
     if (this.undoStack.length > LIMIT) this.undoStack.shift();
     this.redoStack = [];
     this.validateSelection();

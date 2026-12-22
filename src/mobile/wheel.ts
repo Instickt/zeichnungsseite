@@ -177,7 +177,8 @@ export function fieldLabel(el: HTMLInputElement | HTMLSelectElement): string {
     while (tw.nextNode()) parts.push(tw.currentNode.textContent ?? "");
     return parts.join(" ").replace(/\s+/g, " ").trim();
   };
-  const lab = own(el.labels?.[0]);
+  // eigene kurze Bezeichnung zuerst: das <label> enthält manchmal noch einen Hinweis
+  const lab = (el.closest(".hz-field") && el.getAttribute("aria-label")) || own(el.labels?.[0]);
   const t = lab || el.getAttribute("aria-label") || el.title || own(el.closest("label")) || el.closest(".field, .row, .kl-field")?.querySelector("label, .label, span")?.textContent?.trim() || "";
   return (t.replace(/\*/g, "").trim() || "Wert wählen").slice(0, 42);
 }

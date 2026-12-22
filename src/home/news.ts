@@ -17,6 +17,16 @@ export const NEWS: NewsItem[] = [
   {
     date: "2026-12-22",
     area: "Leitungsplanung",
+    title: "Heizung planen, vom Raum bis zur Stückliste",
+    text: "Der Bereich Heizung ist da: Räume eintragen oder mit dem Handy aufnehmen, dann zeigt dir das Programm Heizlast, passende Heizkörper, Fußbodenheizung, Wärmepumpe, Rohre und Speicher. Fehlt eine Angabe, bleibt das Ergebnis offen. Es ist eine Vorplanung mit Richtwerten und ersetzt nicht die Heizlast nach DIN EN 12831.",
+    image: "./news/heizung.webp",
+    imageAlt: "Heizung planen: Haus mit Wärmepumpe und acht Schritten am PC, daneben die Fußbodenheizung am Handy",
+    href: "./planung.html",
+    linkText: "Leitungsplanung öffnen",
+  },
+  {
+    date: "2026-12-22",
+    area: "Leitungsplanung",
     title: "Montageprotokoll mit Unterschrift",
     text: "Druckprobe, Vakuum, Füllmenge und Probelauf trägst du Schritt für Schritt ein, am Handy oder am PC. Geräte und Leitungslänge kommen aus deinem Plan. Fotos dazu, Monteur und Kunde unterschreiben auf dem Bildschirm, fertig ist das PDF.",
     image: "./news/montageprotokoll.webp",

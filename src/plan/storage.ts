@@ -3,6 +3,7 @@
  * Datei: `.planung.json` mit Projekt und eingebetteten Plänen/Fotos (Originale).
  * Automatische Sicherung im Browser (IndexedDB) – verlässt das Gerät nicht.
  */
+import { parseHeating } from "../heizung/calc";
 import { PLAN_FORMAT, PLAN_VERSION, emptyPlanProject, type PlanElement, type PlanPage, type PlanProject, type PlanUnit } from "./model";
 import type { Point } from "../viewport";
 import { DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND } from "./elements";
@@ -69,8 +70,8 @@ function parseElement(e: unknown, where: string): PlanElement | null {
     const points = e.points.slice(0, 2000).map((q) => point(q, where));
     if (points.length < (shape === "round" ? 2 : 3)) throw new PlanFileError(`${where}: ${e.type === "wall" ? "Wand" : "Decke"} mit zu wenigen Punkten.`);
     if (e.type === "wall") {
-      const a = e.auto as { holes?: unknown; room?: { x: number; y: number; len: number } } | undefined, rm = a?.room;
-      const auto = a && typeof a === "object" ? { auto: { holes: (Array.isArray(a.holes) ? a.holes : []).filter((q) => q && isNum(q.x) && isNum(q.y) && isNum(q.z)).slice(0, 200).map((q) => ({ x: q.x, y: q.y, z: q.z })), ...(rm && isNum(rm.x) && isNum(rm.y) && isNum(rm.len) ? { room: { x: rm.x, y: rm.y, len: rm.len } } : {}) } } : {};
+      const a = e.auto as { holes?: unknown; room?: { x: number; y: number; len: number; typed?: boolean } } | undefined, rm = a?.room;
+      const auto = a && typeof a === "object" ? { auto: { holes: (Array.isArray(a.holes) ? a.holes : []).filter((q) => q && isNum(q.x) && isNum(q.y) && isNum(q.z)).slice(0, 200).map((q) => ({ x: q.x, y: q.y, z: q.z })), ...(rm && isNum(rm.x) && isNum(rm.y) && isNum(rm.len) ? { room: { x: rm.x, y: rm.y, len: rm.len, ...(rm.typed === true ? { typed: true } : {}) } } : {}) } } : {};
       return { id: e.id, type: "wall", shape, points, height: posNum(e.height), ...auto };
     }
     return { id: e.id, type: "ceiling", shape, points, thickness: posNum(e.thickness) };
@@ -240,10 +241,11 @@ export function parsePlan(text: string): PlanFile {
   const pages: PlanPage[] = parsePages(pr.pages, assets);
   if (!pages.length) pages.push(base.pages[0]);
   const unit: PlanUnit = pr.unit === "mm" || pr.unit === "cm" ? pr.unit : "m";
+  const heating = parseHeating(pr.heating);
   const project: PlanProject = {
     format: PLAN_FORMAT, version: PLAN_VERSION,
     meta: { name: str(m.name, 200), object: str(m.object, 200), date: str(m.date, 20) || base.meta.date, revision: str(m.revision, 40), author: str(m.author, 200), note: str(m.note, 2000) },
-    unit, pages, bom: parseBom(pr.bom), revisions: parseRevisions(pr.revisions, assets), assembly: parseAssembly(pr.assembly),
+    unit, pages, bom: parseBom(pr.bom), revisions: parseRevisions(pr.revisions, assets), assembly: parseAssembly(pr.assembly), ...(heating ? { heating } : {}),
     activePageId: typeof pr.activePageId === "string" && pages.some((p) => p.id === pr.activePageId) ? pr.activePageId : pages[0].id,
   };
   const protocols = parseProtocols(pr.protocols, (id) => id in assets);
