@@ -10,6 +10,7 @@ import type { Ceiling, Duct, Opening, PlanLevel, PlanPage, Pipe, Wall } from "./
 import { pageBgRect } from "./planSheet";
 import { lineRuns, lineShape, type LineShape, type Pt3 } from "./runs3d";
 import { buildDevice } from "./device3d";
+import { addElectro } from "../elektro/scene";
 import { autoHoles, openingGeo, openingSize, outlineOf, rectThickness, wallBands } from "./building";
 
 function loadTexture(url: string): Promise<THREE.Texture> {
@@ -325,6 +326,11 @@ export async function buildPlanScene(page: PlanPage, assets: Record<string, stri
     for (const q of P) { extend(q.x, q.y, lv.height); extend(q.x, q.y, lv.height + w.height); }
     add(grp, lv.id);
     walls.push(grp);
+  }
+  // Elektro: Kabel liegen in der Wand, deshalb sind die Wände dann durchscheinend
+  if (page.layers.elektro?.visible !== false && page.elements.some((e) => e.type === "edev")) {
+    addElectro(page, { mat, own: (d) => disposables.push(d), add: (o) => add(o, ground.id), extend, floor: ground.height });
+    for (const w of walls) w.traverse((o) => { const m = (o as THREE.Mesh).isMesh && !o.userData.glass ? ((o as THREE.Mesh).material as THREE.MeshStandardMaterial) : null; if (m) { m.opacity = 0.3; m.depthWrite = false; m.userData.see = 0.3; } });
   }
   for (const c of page.elements) {
     if (c.type !== "ceiling" || !showBuilding) continue;

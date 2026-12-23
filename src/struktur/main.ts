@@ -1,3 +1,4 @@
+import "../pruefen";
 import "../dragPopups";
 /**
  * Bereich 5 „Mindmap & Struktur“ – Einstieg.

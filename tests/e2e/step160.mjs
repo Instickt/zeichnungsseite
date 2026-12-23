@@ -24,6 +24,7 @@ for (const mobile of process.env.NUR ? [process.env.NUR === "handy"] : [false, t
   r.check(`${n}: Artikelseite passt in die Breite`, await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await p.click('[data-tab="kunden"]');
   const link = await p.locator(".cl code").first().textContent();
+  { const q = await (await browser.newContext()).newPage(); await q.goto(url("planung.html?k=abcdefgh&pruefen")); await q.waitForSelector("#px-refused"); r.check(`${n}: Prüf-Zugang öffnet keinen Kundenlink`, !(await q.$("#pruefen-bar"))); await q.context().close(); }
   r.check(`${n}: neuer Kunde bekommt einen Link auf unsere Adresse, ohne Namen darin`, link.startsWith(new URL("planung.html?k=", BASE).href) && /k=[a-z0-9]{8}$/.test(link), link);
   r.check(`${n}: Konto passt in die Breite`, await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await p.locator(".cl .k", { hasText: "Ansehen" }).first().click();

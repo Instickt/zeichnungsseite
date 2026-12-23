@@ -1,3 +1,4 @@
+import "../pruefen";
 import "../dragPopups";
 /** Startseite (Home): Begrüßung nach Tageszeit, sonst reine Übersicht mit Links in die Bereiche. */
 import cadWasmUrl from "replicad-opencascadejs/wasm?url";

@@ -5,6 +5,7 @@
 import { CURSOR, anim, move, ripple, svgFrame, txt, type HelpStep } from "../guide";
 import { help3d, helpBuilding, helpDetect } from "./buildingHelp";
 import { KLIMA_HELP } from "../klima/help";
+import { ELEKTRO_HELP } from "../elektro/help";
 import { helpCustomer } from "./overviewHelp";
 import { helpCart } from "../shop/help";
 
@@ -156,6 +157,7 @@ function helpNet(): string {
 
 export const CMD_HELP_PLAN: Record<string, HelpStep> = {
   ...KLIMA_HELP,
+  ...ELEKTRO_HELP,
   kunde: { id: "kunde", title: "Kundenübersicht", text: "Eine Seite für deinen Kunden: Plan, 3D, was schon erledigt ist und was noch offen ist. Du hakst ab, tippst auf „Aktualisieren“, und er sieht es unter demselben Link.", why: "Der Kunde weiß immer, wie weit ihr seid, und muss nicht nachfragen.", important: "Preise, Stückliste, Notizen, Personal und Messwerte sieht er nie.", svg: helpCustomer },
   korb: { id: "korb", title: "Warenkorb", text: "Zeichne Leitungen und gib ihnen eine Größe. „Warenkorb“ zeigt dir passende Artikel aus dem Shop mit Länge und Preis. Wähle ab, was du nicht brauchst, oder nimm eine andere Ausführung. Dann tippst du auf „In den Warenkorb“.", why: "Die Längen kommen aus deinem Plan, du musst nichts zusammenrechnen oder suchen.", important: "Ohne deinen Tipp kommt nichts in den Warenkorb. Prüfe die Längen vor der Bestellung. Der Shop bekommt nur Artikel und Mengen, nicht deinen Plan.", svg: helpCart },
   net: {

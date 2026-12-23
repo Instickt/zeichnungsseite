@@ -343,7 +343,7 @@ function fittingSection(env: PropsEnv, e: Fitting): HTMLElement[] {
   ];
 }
 
-export const ELEMENT_TITLE: Record<PlanElement["type"], string> = { measure: "Messstrecke", pipe: "Leitung", duct: "Luftkanal", fitting: "Formteil", device: "Gerät", note: "Hinweis", wall: "Wand", opening: "Öffnung", ceiling: "Decke" };
+export const ELEMENT_TITLE: Record<PlanElement["type"], string> = { measure: "Messstrecke", pipe: "Leitung", duct: "Luftkanal", fitting: "Formteil", edev: "Elektro-Bauteil", device: "Gerät", note: "Hinweis", wall: "Wand", opening: "Öffnung", ceiling: "Decke" };
 export const elementTitle = (e: PlanElement): string => (e.type === "duct" && e.medium === "kabel" ? "Kabelkanal" : e.type === "opening" ? (e.kind === "door" ? "Tür" : "Fenster") : ELEMENT_TITLE[e.type]);
 
 export function elementSection(env: PropsEnv, e: PlanElement): HTMLElement {

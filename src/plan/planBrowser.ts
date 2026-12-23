@@ -10,6 +10,8 @@ import type { PlanElement } from "./model";
 import { DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, fittingOf, polylineLength } from "./elements";
 import { planIssues } from "./issues";
 import { elementTitle } from "./props";
+import { elView } from "../elektro/draw";
+import { KIND, area as sqm, devName, height } from "../elektro/model";
 
 interface Folder { key: string; label: string; icon: string; match: (e: PlanElement) => boolean }
 const FOLDERS: Folder[] = [
@@ -18,6 +20,7 @@ const FOLDERS: Folder[] = [
   { key: "cable", label: "Kabelkanäle", icon: "cable", match: (e) => e.type === "duct" && e.medium === "kabel" },
   { key: "fitting", label: "Formteile", icon: "fitting", match: (e) => e.type === "fitting" },
   { key: "device", label: "Geräte", icon: "device", match: (e) => e.type === "device" },
+  { key: "edev", label: "Elektro-Bauteile", icon: "el-socket", match: (e) => e.type === "edev" },
   { key: "note", label: "Hinweise", icon: "note", match: (e) => e.type === "note" },
   { key: "measure", label: "Messungen", icon: "measure", match: (e) => e.type === "measure" },
 ];
@@ -56,10 +59,28 @@ export class PlanBrowser {
       }
       case "fitting": return { label: name || FITTING_KIND[e.kind], detail: fittingOf(e).short };
       case "device": return { label: name || DEVICE_KIND[e.kind].label, detail: [DEVICE_KIND[e.kind].short, e.model.trim()].filter(Boolean).join(" · ") };
+      case "edev": return { label: devName(e), detail: [e.circuit ? `F${e.circuit}` : "", KIND[e.kind].role === "licht" ? "" : `${Math.round(height(e) / 10)} cm`].filter(Boolean).join(" · ") };
       case "note": return { label: e.text.trim().slice(0, 40) || "Hinweis", detail: "Hinweis" };
       case "measure": return { label: "Messung", detail: this.len(Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y)) };
       default: return { label: elementTitle(e as PlanElement), detail: "" };
     }
+  }
+
+  /** Bereich Elektro: Stromkreise mit Sicherung und Kabel, Räume mit Fläche */
+  private electro(): HTMLElement[] {
+    const v = elView(this.editor.page), out: HTMLElement[] = []; if (!v) return out;
+    const folder = (key: string, label: string, ic: string, rows: { id: string; name: string; detail: string; color?: string; warn?: boolean }[]) => {
+      if (!rows.length) return; const open = !this.collapsed.has(key), fb = document.createElement("button"); fb.type = "button"; fb.className = "mb-folder"; fb.dataset.folder = key; fb.setAttribute("aria-expanded", String(open));
+      const c = document.createElement("span"), n = document.createElement("span"); c.className = "mb-caret"; c.textContent = open ? "▾" : "▸"; n.className = "mb-count"; n.textContent = String(rows.length);
+      fb.append(c, icon(ic, 16), document.createTextNode(` ${label}`), n); fb.addEventListener("click", () => { if (open) this.collapsed.add(key); else this.collapsed.delete(key); this.render(); }); out.push(fb);
+      if (open) for (const r of rows) {
+        const b = document.createElement("button"), d = document.createElement("span"), a = document.createElement("span"), t = document.createElement("span"); b.type = "button"; b.className = "mb-item"; b.dataset.id = r.id; b.setAttribute("role", "treeitem"); d.className = `mb-dot ${r.warn ? "warning" : "ok"}`; if (r.color) d.style.background = r.color;
+        a.className = "mb-name"; a.textContent = r.name; t.className = "mb-detail"; t.textContent = r.detail; b.append(d, a, t); b.addEventListener("click", () => this.onPick(r.id)); out.push(b);
+      }
+    };
+    folder("el-circuits", "Stromkreise", "el-circuit", (v.plan?.circuits ?? []).map((c) => ({ id: `circuit:${c.no}`, name: `${c.id} ${c.name}`, detail: `${c.cable.curve}${c.cable.fuse} · ${c.cableName.replace("NYM-J ", "")} · ${Math.round(c.route.far)} m`, color: c.cable.ok ? c.color : "#e5534b" })));
+    folder("el-rooms", "Räume", "el-room", v.site.rooms.map((r) => { const d = v.site.devs.filter((x) => x.room === r.id), s = d.reduce((k, x) => k + (KIND[x.kind].sockets ?? 0), 0); return { id: `room:${r.id}`, name: r.name, detail: `${sqm(r).toLocaleString("de-DE", { maximumFractionDigits: 1 })} m² · ${s} Dosen`, warn: !s }; }));
+    return out;
   }
 
   render(): void {
@@ -82,12 +103,12 @@ export class PlanBrowser {
     const rootItem = document.createElement("div");
     rootItem.className = "mb-root";
     rootItem.append(icon("sheet", 16), document.createTextNode(` ${page.name}`));
-    const out: HTMLElement[] = [rootItem];
+    const out: HTMLElement[] = [rootItem, ...(area() === "elektro" && !q ? this.electro() : [])];
     for (const f of FOLDERS) {
       const all = page.elements.filter(f.match).map((e) => ({ e, ...this.describe(e) }));
       const items = q ? all.filter((x) => `${x.label} ${x.detail}`.toLowerCase().includes(q)) : all;
       if (q && items.length === 0) continue;
-      if (!q && all.length === 0 && ((f.key === "duct" || f.key === "fitting") && !offers(["lueftung"], area()) || f.key === "measure" || f.key === "note")) continue;
+      if (!q && all.length === 0 && ((f.key === "duct" || f.key === "fitting") && !offers(["lueftung"], area()) || f.key === "measure" || f.key === "note" || f.key === "edev")) continue;
       const open = !this.collapsed.has(f.key) || !!q;
       const fb = document.createElement("button");
       fb.type = "button";

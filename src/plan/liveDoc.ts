@@ -11,6 +11,7 @@ import type { Entry } from "../live/sync";
 import { NO_IMAGE, place, without, type Fields, type Order } from "../live/order";
 import { PLAN_FORMAT, PLAN_VERSION, type PlanProject } from "./model";
 import { parsePlan, type PlanFile } from "./storage";
+import { flatElectro, joinElectro } from "../elektro/store";
 import { protocolImages } from "../klima/protocol";
 
 export { NO_IMAGE, changesBetween, type Order } from "../live/order";
@@ -46,9 +47,10 @@ export function flattenPlan(project: PlanProject, ord: Order): Map<string, Entry
   };
   for (const k of META) out.set(`meta:${k}`, { v: p.meta[k] });
   out.set("unit", { v: p.unit });
-  list(p.pages, (pg) => `p:${pg.id}`, "", (pg) => without(pg, "id", "elements", "levels", "activeLevel", "layers", "backgroundVisible"));
+  list(p.pages, (pg) => `p:${pg.id}`, "", (pg) => without(pg, "id", "elements", "levels", "activeLevel", "layers", "backgroundVisible", "electro"));
   for (const pg of p.pages) {
     list(pg.levels ?? [], (l) => `l:${pg.id}:${l.id}`, pg.id, (l) => without(l));
+    if (pg.electro) for (const [k, v] of flatElectro(pg.electro)) out.set(`el:${pg.id}:${k}`, { p: pg.id, v });
     list(pg.elements, (e) => `e:${pg.id}:${e.id}`, pg.id, (e) => without(e));
   }
   list(p.bom.manual, (m) => `bm:${m.id}`, "", (m) => without(m));
@@ -93,8 +95,8 @@ export function buildPlan(entries: Map<string, Entry>, own?: PlanProject | null,
     format: PLAN_FORMAT, version: PLAN_VERSION,
     meta: Object.fromEntries(META.map((k) => [k, v(`meta:${k}`)])), unit: v("unit"),
     pages: pages.map((pg) => {
-      const mine = own?.pages.find((x) => x.id === pg.id), levels = of("l", pg.id as string);
-      return { ...pg, elements: of("e", pg.id as string), ...(levels.length ? { levels, activeLevel: mine?.activeLevel } : {}), layers: mine?.layers, backgroundVisible: mine?.backgroundVisible };
+      const mine = own?.pages.find((x) => x.id === pg.id), levels = of("l", pg.id as string), pre = `el:${pg.id}:`, electro = joinElectro([...entries].filter(([k]) => k.startsWith(pre)).map(([k, e]) => [k.slice(pre.length), e.v]));
+      return { ...pg, ...(electro ? { electro } : {}), elements: of("e", pg.id as string), ...(levels.length ? { levels, activeLevel: mine?.activeLevel } : {}), layers: mine?.layers, backgroundVisible: mine?.backgroundVisible };
     }),
     activePageId: own?.activePageId,
     bom: { manual: of("bm"), overrides: Object.fromEntries([...entries].filter(([k]) => k.startsWith("bo:")).map(([k, e]) => [k.slice(3), e.f])) },
@@ -128,7 +130,7 @@ export function mergePlans(into: PlanProject, from: PlanProject): { project: Pla
   for (const [k, e] of add) {
     const cur = base.get(k);
     if (k.startsWith("meta:") || k === "unit" || k === "an" || k.startsWith("hv:")) { if (!cur || (k !== "unit" && !cur.v)) { if (!cur || e.v) base.set(k, e); } continue; }
-    const page = k.startsWith("p:") ? k.slice(2) : k.startsWith("l:") || k.startsWith("e:") ? String(e.p) : null;
+    const page = k.startsWith("p:") ? k.slice(2) : k.startsWith("l:") || k.startsWith("e:") || k.startsWith("el:") ? String(e.p) : null;
     if (page && base.size && kept.size && !usedPages.has(page) && !kept.has(page)) continue;
     if (cur && JSON.stringify([cur.f, cur.v]) === JSON.stringify([e.f, e.v])) continue;
     base.set(k, { ...e, ...("o" in e ? { o: cur && typeof cur.o === "number" ? cur.o : (e.o as number) + top } : {}) });

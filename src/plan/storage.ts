@@ -6,6 +6,7 @@
 import { partner } from "../partner/config";
 import { parseCustomer } from "./customerPage";
 import { parseHeating } from "../heizung/calc";
+import { parseElDevice, parseElectro } from "../elektro/store";
 import { PLAN_FORMAT, PLAN_VERSION, emptyPlanProject, type PlanElement, type PlanPage, type PlanProject, type PlanUnit } from "./model";
 import type { Point } from "../viewport";
 import { DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND } from "./elements";
@@ -65,6 +66,7 @@ function parseElement(e: unknown, where: string): PlanElement | null {
     const kind = typeof e.kind === "string" && e.kind in DEVICE_KIND ? (e.kind as keyof typeof DEVICE_KIND) : "sonstiges";
     return { id: e.id, type: "device", at: point(e.at, where), rotation: isNum(e.rotation) ? e.rotation : 0, kind, label: str(e.label, 100), model: str(e.model, 200), width: posNum(e.width), depth: posNum(e.depth), mountHeight: anyNum(e.mountHeight), mountReference: str(e.mountReference, 100), color: color(e.color, DEVICE_KIND[kind].color), note: str(e.note, 2000) };
   }
+  if (e.type === "edev") return parseElDevice(e);
   if (e.type === "note") return { id: e.id, type: "note", tip: point(e.tip, where), at: point(e.at, where), text: str(e.text, 2000), color: color(e.color, "#c62828") };
   if (e.type === "wall" || e.type === "ceiling") {
     const shape = e.shape === "round" || e.shape === "contour" ? e.shape : "rect";
@@ -173,8 +175,9 @@ function parsePages(arr: unknown[], assets: Record<string, string>, prefix = "")
       const v = pg.layers[l];
       if (isObj(v)) layers[l] = { visible: v.visible !== false, locked: v.locked === true };
     }
+    const electro = parseElectro(pg.electro);
     return { id: pg.id, kind: pg.kind === "photo" ? "photo" : "plan", name: str(pg.name, 120) || where, background, calibration, elements, layers, backgroundVisible: pg.backgroundVisible !== false, ...(pg.camera === true ? { camera: true, ...surveyOf(pg.survey) } : {}),
-      ...(isNum(pg.passGap) && pg.passGap >= 0 ? { passGap: pg.passGap } : {}),
+      ...(isNum(pg.passGap) && pg.passGap >= 0 ? { passGap: pg.passGap } : {}), ...(electro ? { electro } : {}),
       ...(levels ? { levels, activeLevel: typeof pg.activeLevel === "string" && levels.some((l) => l.id === pg.activeLevel) ? pg.activeLevel : levels[0].id } : {}) };
   });
 }

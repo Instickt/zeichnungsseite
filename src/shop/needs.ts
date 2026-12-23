@@ -87,6 +87,11 @@ export function needsOf(p: PlanProject): Needs {
   const rows = computeBom(p).filter((r) => !r.excluded && r.qty !== 0), lines = rows.filter((r) => r.line), all: Need[] = [];
   let devices = 0;
   for (const r of rows) {
+    // Elektroplan: Kabel gibt es im Shop, Schalter, Dosen und Sicherungen nicht
+    if (r.key.startsWith("el|")) {
+      const m = /^el\|Kabel\|NYM-J (\d)×([\d,]+)$/.exec(r.key); if (!m || r.qty === null) { if (/^el\|(Kabel|Daten)/.test(r.key)) all.push({ key: r.key, text: r.text, spec: r.spec, unit: "m", qty: r.qty, pieces: [], split: true, what: null, open: r.qty === null ? NO_LEN : "" }); continue; }
+      all.push({ key: r.key, text: r.text, spec: r.spec, unit: "m", qty: r.qty, pieces: [r.qty * 1000], split: true, what: { type: "power", cores: `${m[1]}x${m[2].replace(",", ".")}` }, open: "" }); continue;
+    }
     if (r.key.startsWith("dev|") && !r.key.startsWith("dev|kondensatpumpe")) { devices += r.qty ?? 0; continue; }
     if (r.unit !== "m" && r.unit !== "Stk") continue; // Pauschalen
     const base = { key: r.key, text: r.text, spec: r.spec, unit: r.unit === "m" ? "m" as const : "Stk" as const, qty: r.qty, pieces: [] as number[], split: false };
