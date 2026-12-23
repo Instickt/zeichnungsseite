@@ -6,6 +6,7 @@
  * Es wird nichts geschätzt: Formteile und Begleitleitungen haben „Maß offen“, bis der Nutzer es einträgt.
  */
 import { sized } from "../klima/presets";
+import { partner } from "../partner/config";
 import type { Point, Viewport } from "../viewport";
 import { makeDuct, makePipe, PIPE_KIND } from "./elements";
 import type { PlanEditor } from "./editor";
@@ -322,13 +323,20 @@ export function setupMouseMenu(env: MouseMenuEnv) {
       const pick = (bid: string, text: string, m: DeviceMount | null) => {
         const b = h("button", { type: "button", id: bid, text, class: (d.mount ?? null) === m && d.mount !== undefined ? "primary" : "" });
         b.addEventListener("click", () => {
-          set(m ? `${text} wählen` : "Ohne Konsole", (el) => (el.mount = m));
+          set(m ? `${text} wählen` : "Ohne Konsole", (el) => { if (el.mount !== m) delete el.mountItem; el.mount = m; });
           if (m) env.toast(`${text} für ${name} eingetragen – steht in der Stückliste.`);
         });
         return b;
       };
       rows.push(h("p", { class: "pl-mm-sub", text: "Konsole?" }),
         h("div", { class: "pl-mm-row" }, pick("pl-mm-floor", "Bodenkonsole", "boden"), pick("pl-mm-wall", "Wandkonsole", "wand"), pick("pl-mm-nomount", "Ohne Konsole", null)));
+      // Kundenansicht: die Ausführungen des Lieferanten, für jedes Gerät einzeln
+      const list = d.mount ? (partner()?.supplier.articles ?? []).filter((a) => a.show && a.use === d.mount) : [];
+      if (list.length > 1) rows.push(h("p", { class: "pl-mm-sub", text: "Welche Ausführung?" }), h("div", { class: "pl-mm-kinds", role: "group", "aria-label": "Ausführung" }, ...list.map((a) => {
+        const on = d.mountItem?.no === a.no, b = h("button", { type: "button", class: on ? "primary" : "", "data-no": a.no, "aria-pressed": String(on) }, h("span", { text: a.name }), h("small", { text: a.no }));
+        b.addEventListener("click", () => set("Ausführung wählen", (el) => (el.mountItem = { no: a.no, name: a.name })));
+        return b;
+      })), h("p", { class: "pl-mm-note", text: "Tiefe und Gewicht stehen im Datenblatt vom Gerät. Die Konsole muss beides tragen." }));
     }
     const done = h("button", { type: "button", id: "pl-mm-done", class: "primary", text: "Fertig" });
     done.addEventListener("click", hide);

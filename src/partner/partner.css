@@ -105,3 +105,7 @@ body.bkb.bkb .px-dlg :is(input, select) { min-height: 44px; }
   .px-act { grid-column: 1 / -1; } .px-act > * { flex: 1; } .px-step button { flex: 1; }
 }
 html.m body:has(.pl-devlist:not([hidden])) #px-back { display: none; }
+/* Ausführung der Konsole direkt am Gerät */
+.pl-mm-kinds { display: grid; gap: 6px; max-height: 236px; overflow-y: auto; overscroll-behavior: contain; }
+.pl-mm-kinds button { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; width: 100%; min-height: 44px; padding: 6px 10px; text-align: left; white-space: normal; line-height: 1.25; }
+.pl-mm-kinds small { opacity: .75; font-size: 12px; }

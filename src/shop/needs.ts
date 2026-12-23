@@ -15,7 +15,7 @@ export type What =
   | { type: "cableduct"; w: number; h: number }
   | { type: "corner"; line: string; angle: number }
   | { type: "part"; part: "bogen" | "t-stueck" | "verbinder"; line: string; angle: number; size: Size; material: Material }
-  | { type: "pump" } | { type: "bracket"; mount: "wand" | "boden" };
+  | { type: "pump" } | { type: "bracket"; mount: "wand" | "boden"; /** schon gewählter Artikel des Lieferanten */ no?: string };
 export type Material = "kupfer" | "verbund" | "edelstahl" | null;
 export interface Need {
   key: string;
@@ -76,7 +76,7 @@ const sold = (r: BomRow): boolean => { const e = r.line!.of; return e.type === "
 
 function partWhat(r: BomRow, lines: BomRow[]): What | null {
   const [head, kind, sub, spec = ""] = r.key.split("|");
-  if (head === "mount") return { type: "bracket", mount: kind === "boden" ? "boden" : "wand" };
+  if (head === "mount") return { type: "bracket", mount: kind === "boden" ? "boden" : "wand", ...(sub ? { no: r.key.split("|").slice(2).join("|") } : {}) };
   if (head === "dev") return kind === "kondensatpumpe" ? { type: "pump" } : null;
   if (head === "bend") return kind === "kabel" ? { type: "corner", line: "kabel", angle: parseInt(sub) } : null;
   if (head !== "part" && head !== "fit") return null;
@@ -113,7 +113,7 @@ export function needsOf(p: PlanProject): Needs {
     } else {
       const what = r.manualId ? null : partWhat(r, lines);
       if (!what && /^part\|bogen\|kondensat/.test(r.key)) continue; // Schlauch ohne Größe
-      if (what?.type === "bracket" || what?.type === "pump") base.spec = "Bauart wählst du selbst";
+      if (what?.type === "bracket" || what?.type === "pump") base.spec = what.type === "bracket" && what.no ? "am Gerät gewählt" : "Bauart wählst du selbst";
       if (what?.type === "pump") base.text = "Kondensatpumpe"; // Namen der Geräte bleiben draußen
       all.push({ ...base, what, open: "" });
     }

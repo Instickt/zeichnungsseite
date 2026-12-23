@@ -3,7 +3,9 @@ import { sample, type Article } from "../src/partner/config";
 import { guess, importFile, readCsv } from "../src/partner/importer";
 import { offerOf, orderLines, packText, rollsFor, search } from "../src/partner/match";
 import type { Need, What } from "../src/shop/needs";
-import { emptyPlanProject } from "../src/plan/model";
+import { emptyPlanProject, type Device } from "../src/plan/model";
+import { makeDevice } from "../src/plan/elements";
+import { needsOf } from "../src/shop/needs";
 import { parsePlan } from "../src/plan/storage";
 
 const need = (what: What | null, qty: number | null, pieces: number[] = [], unit: "m" | "Stk" = "m"): Need => ({ key: JSON.stringify(what), text: "Leitung", spec: "", unit, qty, pieces, split: false, what, open: "" });
@@ -19,6 +21,13 @@ describe("Bestellliste eines Lieferanten", () => {
   it("teilt Rollen so auf, dass jede Strecke aus einem Stück kommt", () => {
     expect(rollsFor([15000, 15000], 25000)).toEqual({ n: 2, joints: 0 }); expect(rollsFor([15000, 10000, 12000, 13000], 25000)).toEqual({ n: 2, joints: 0 });
     const [l] = orderLines([need(PAIR, 30, [30000])], A, {}, {}).lines; expect(l.packs).toBe(2); expect(l.note).toMatch(/länger als 20 m/);
+  });
+  it("zählt Konsolen je gewählter Ausführung, jedes Gerät einzeln", () => {
+    const list = [art("S4", "boden", "", "Stück", 0.5), art("S6", "boden", "", "Stück", 0.5)], p = emptyPlanProject();
+    const ag = (no?: string): Device => ({ ...makeDevice({ x: 0, y: 0 }, "aussengeraet", ""), mount: "boden", ...(no ? { mountItem: { no, name: no } } : {}) });
+    p.pages[0].elements.push(ag("S4"), ag("S6"), ag("S6"), ag(), ag("weg"));
+    const back = parsePlan(JSON.stringify({ format: "zeichnungsseite-planung", version: 1, project: p })).project, lines = orderLines(needsOf(back).items, list, {}, {}).lines;
+    expect(lines.map((l) => `${l.article?.no ?? "offen"} ${l.packs}`).sort()).toEqual(["S4 2", "S6 4", "offen null", "offen null"]); // ohne Wahl oder nicht mehr im Angebot: offen
   });
   it("verschweißt bei Stangenware keine Reste", () => { expect(orderLines([need({ type: "cold", size: { d: 28 } }, 9, [3000, 3000, 3000])], [art("K", "cold", "28 mm", "Stange 5 m", 5)], {}, {}).lines[0].packs).toBe(3); });
   it("erkennt metrische Paare, Bögen und den doppelten Bedarf an Sockeln", () => {

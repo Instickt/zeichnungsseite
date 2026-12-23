@@ -138,10 +138,10 @@ export function computeBom(p: PlanProject): BomRow[] {
         a.pages.add(page.name);
         if (e.mount) {
           const text = e.mount === "boden" ? "Bodenkonsole" : "Wandkonsole";
-          const c = get(`mount|${e.mount}`, () => ({ text, spec: "Ausführung offen", group: "Geräte", unit: "Stk", open: true }));
+          const it = e.mountItem, c = get(`mount|${e.mount}${it ? `|${it.no}` : ""}`, () => ({ text, spec: it?.name ?? "Ausführung offen", group: "Geräte", unit: "Stk", open: !it }));
           c.count++;
           c.known++;
-          c.spec = c.count > 1 ? "Ausführung offen" : `für ${e.label || DEVICE_KIND[e.kind].label}, Ausführung offen`;
+          if (!it) c.spec = c.count > 1 ? "Ausführung offen" : `für ${e.label || DEVICE_KIND[e.kind].label}, Ausführung offen`;
           c.pages.add(page.name);
         }
       }

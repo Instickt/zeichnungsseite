@@ -55,7 +55,7 @@ export function orderLines(needs: Need[], articles: Article[], choice: Record<st
   for (const need of needs) {
     const k = need.what && sizeKey(need.what), options = k ? shown.filter((a) => a.use === k.use && (!a.size || a.size === k.size)) : [];
     if (!options.length) { other.push(need); continue; }
-    const article = options.find((a) => a.no === choice[`${k!.use}|${k!.size}`]) ?? (options.length > 1 && PICK.includes(k!.use) ? null : options[0]);
+    const chosen = need.what?.type === "bracket" ? need.what.no : undefined, article = options.find((a) => a.no === (chosen ?? choice[`${k!.use}|${k!.size}`])) ?? (options.length > 1 && PICK.includes(k!.use) ? null : options[0]);
     const own = amount[need.key] as number | undefined, auto = article ? packsFor(need, article) : { packs: null, note: "" }, packs = own ?? auto.packs;
     lines.push({ need, key: `${k!.use}|${k!.size}`, options, article, packs, rest: article && need.unit === "m" && need.qty !== null && packs !== null ? Math.max(0, packs * article.per - need.qty) : 0, note: own === undefined ? auto.note : "" });
   }
