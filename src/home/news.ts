@@ -724,11 +724,12 @@ export interface HotfixItem { date: string; area: NewsItem["area"]; title: strin
 export const HOTFIX: HotfixItem = {
   date: "2026-12-23",
   area: "Leitungsplanung",
-  title: "Du siehst sofort, wo noch etwas fehlt",
+  title: "Mehr Platz für deinen Plan, und du siehst, was noch fehlt",
   points: [
-    "Fehlende Angaben sind golden hinterlegt, bis du etwas einträgst",
-    "Musst du dafür scrollen, zeigt ein kleiner Pfeil die Richtung; antippen bringt dich hin",
-    "Gilt für Heizung, Montageprotokoll, Schall, Angebot und Rechnung",
+    "Fehlende Angaben sind golden hinterlegt, bis du etwas einträgst; ein kleiner Pfeil zeigt, wohin du scrollen musst",
+    "Der Warenkorb-Knopf ist klein, erscheint erst mit passenden Artikeln und sucht sich selbst eine freie Stelle",
+    "In der 3D-Ansicht verdecken keine durchsichtigen Ebenen mehr deine Leitungen und Geräte",
+    "Ebenen und Maße liegen in 3D als kleine Laschen am Rand: antippen oder aufschieben",
   ],
   href: "./planung.html",
   linkText: "Ausprobieren",
