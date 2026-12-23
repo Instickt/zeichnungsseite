@@ -7,7 +7,7 @@ const $ = (s, e = document) => e.querySelector(s), $$ = (s, e = document) => [..
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const euro = n => n.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €', komma = n => String(n).replace('.', ',');
 const ic = (d, s = 22) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
-const I = { such: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/>', korb: '<path d="M3 4h2.5l2 11h10.5l2-8H6.5"/><circle cx="9" cy="19.5" r="1.4"/><circle cx="17" cy="19.5" r="1.4"/>', menu: '<path d="M4 7h16M4 12h16M4 17h16"/>', pfeil: '<path d="M5 12h14M13 6l6 6-6 6"/>', minus: '<path d="M5 12h14"/>', plus: '<path d="M5 12h14M12 5v14"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>' };
+const I = { such: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/>', konto: '<circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c1-4 4-5.5 7.500-5.500s6.500 1.500 7.500 5.500"/>', korb: '<path d="M3 4h2.5l2 11h10.5l2-8H6.5"/><circle cx="9" cy="19.5" r="1.4"/><circle cx="17" cy="19.5" r="1.4"/>', menu: '<path d="M4 7h16M4 12h16M4 17h16"/>', pfeil: '<path d="M5 12h14M13 6l6 6-6 6"/>', minus: '<path d="M5 12h14"/>', plus: '<path d="M5 12h14M12 5v14"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>' };
 const SHOP = 'https://www.shop-bkb.de', CAD = 'https://instickt.github.io/zeichnungsseite/';
 const media = (id, b, hoch = b) => `https://static.wixstatic.com/media/${encodeURIComponent(id)}/v1/fit/w_${b},h_${hoch},q_85/bild.webp`;
 const handy = matchMedia('(max-width:760px)');
@@ -60,7 +60,7 @@ function start() {
 <section class="sek tint"><div class="w"><h2>Alles für die Montage</h2><div class="liste">${zu ? `<a class="a gross" href="${link(zu)}" data-id="${zu.id}"><img src="img/hero.webp" alt="Kupferrohr mit weißer Ummantelung"><span class="t"><span><span class="gr">Rohr auf deine Länge</span><small style="display:block;margin-top:6px">Kältemittelleitung 1/4" + 3/8", 0,5 bis 30 m</small></span><span class="p">${preis(zu)}</span></span></a>` : ''}
 ${[0, 3, 2].map(i => ART(i) && kachel(ART(i), ORTE[i][2], ORTE[i][3])).join('')}${big ? kachel(big, 'Big Foot Bodenkonsole, Set', '600 × 180 × 95 mm') : ''}${[4, 1, 5].map(i => ART(i) && kachel(ART(i), ORTE[i][2], ORTE[i][3])).join('')}<a class="a gelb gr" href="#/alle">Alle Artikel ansehen ${ic(I.pfeil, 34)}</a></div></div></section>
 <section class="sek dunkel"><div class="w zwei"><div><h2>Du zeichnest. Wir packen den Warenkorb.</h2><p>Zeichne die Leitungen in deinen Grundriss. Die fertige Materialliste kommt bald direkt in den Shop.</p><a class="k" href="${CAD}">Jetzt zeichnen ${ic(I.pfeil, 20)}</a></div><div class="cad"><img src="img/cad.webp" alt="Leitungsplan in 3D aus bkbCAD X" loading="lazy"><div class="mat"><b>Deine Materialliste</b>${mat}</div></div></div></section>
-<section class="sek"><div class="w"><h2>Alle Bereiche</h2>${bereiche()}</div></section>`];
+<section class="sek"><div class="w"><h2>Alle Bereiche</h2>${bereiche()}<div class="betriebe"><a href="${SHOP}/großhandel" style="background:#FFE3B8"><span class="gr">Du bist Handwerker?</span><span>Großhandelspreise für Fachbetriebe. Du fragst den Zugang an, wir schalten dich frei.</span><b>Zugang anfragen ${ic(I.pfeil, 20)}</b></a><a href="${SHOP}/dropshipping" style="background:var(--tint)"><span class="gr">Du verkaufst weiter?</span><span>Dropshipping mit neutralem Versand, ohne eigenes Lager und ohne Mindestmenge.</span><b>Jetzt anfragen ${ic(I.pfeil, 20)}</b></a></div></div></section>`];
 }
 const bereiche = () => `<div class="bereiche">${BEREICHE.map(b => { const l = P.filter(p => inBereich(p, b)), bild = l.find(p => p.bild && b.kat[0][0] && p.kat.includes(b.kat[0][0])) || l.find(p => p.bild); return `<a href="#/bereich/${b.id}">${bild ? `<img class="bi" src="${media(bild.bild, 140)}" alt="" loading="lazy">` : ''}<span><b>${h(b.name)}</b><small>${h(b.text)}</small></span></a>`; }).join('')}</div>`;
 const pfad = (...t) => `<nav class="pfad" aria-label="Pfad"><a href="#/">Start</a>${t.map(([n, u]) => `<span aria-hidden="true">/</span>${u ? `<a href="${u}">${h(n)}</a>` : `<span>${h(n)}</span>`}`).join('')}</nav>`;
@@ -103,7 +103,7 @@ function artikel(slug) {
 const bereichVon = p => BEREICHE.find(b => inBereich(p, b));
 function pfadVon(p, kurz) { const b = bereichVon(p); return pfad(...(b ? [[b.name, '#/bereich/' + b.id]] : []), [kurz]); }
 const kaufknopf = p => p.extra ? `<a class="k gross" href="${SHOP}/product-page/${encodeURIComponent(p.slug)}">Im bisherigen Shop wählen</a>` : `<button type="button" class="k gross" data-tu="kaufen">${ic(I.korb, 26)}In den Warenkorb</button>`;
-const steuer = `<p class="steuer">inkl. MwSt., zzgl. Versand</p>`;
+const steuer = `<p class="steuer">inkl. MwSt., zzgl. <a href="${SHOP}/versandinfo">Versand</a></p>`;
 const rund = (tu, was, l, g = '') => `<button type="button" class="rund ${g}" data-tu="${tu}" aria-label="${l}">${ic(I[was], g ? 28 : 22)}</button>`;
 const mengezeile = `<div class="mengezeile"><span>Wie viele?</span>${rund('mm', 'minus', 'Weniger')}<b class="zahl" id="menge"></b>${rund('mp', 'plus', 'Mehr')}</div>`;
 const leiste = `<div class="unten"><div><b class="zahl" data-preis></b><small data-was></small></div><button type="button" class="k" data-tu="kaufen">${ic(I.korb)}Kaufen</button></div>`;
@@ -190,7 +190,7 @@ async function nachladen(a) {
 
 /* Warenkorb */
 const pos = () => korb?.lineItems || [], anzahl = () => pos().reduce((s, l) => s + l.quantityInfo.confirmedQuantity, 0);
-function zaehler() { const n = anzahl(), b = $('.kk b'); if (b) { b.textContent = n; b.hidden = !n; $('.kk').setAttribute('aria-label', `Warenkorb, ${n} Artikel`); } }
+function zaehler() { const n = anzahl(), b = $('.kk.korb b'); if (b) { b.textContent = n; b.hidden = !n; $('.kk.korb').setAttribute('aria-label', `Warenkorb, ${n} Artikel`); } }
 let korbDa = false;
 function korbseite() {
   if (!korbDa) return ['Warenkorb', '<p class="laden">Dein Warenkorb lädt …</p>'];
@@ -201,7 +201,7 @@ function korbseite() {
     const warn = l.status && !['IN_STOCK', 'AVAILABLE'].includes(l.status) ? 'Nicht in dieser Menge lieferbar. Bitte ändere die Menge oder entferne den Artikel.' : l.quantityInfo.requestedQuantity > n ? `Nur noch ${n} lieferbar.` : '';
     return `<div class="pos"><span class="f">${bild ? `<img src="${media(bild, 240)}" alt="">` : ohneBild}</span><div>${p ? `<a href="${link(p)}">${h(name)}</a>` : `<b>${h(name)}</b>`}${info ? `<small>${h(info)}</small>` : ''}</div><span class="s zahl">${euro(+l.pricing.totalPrice.amount)}</span><div class="m"><button type="button" class="rund" data-zeile="${h(l.id)}" data-n="${n - 1}" aria-label="Weniger"${n <= 1 ? ' disabled' : ''}>${ic(I.minus)}</button><b class="zahl">${n}</b><button type="button" class="rund" data-zeile="${h(l.id)}" data-n="${n + 1}" aria-label="Mehr">${ic(I.plus)}</button><button type="button" class="raus" data-zeile="${h(l.id)}" data-n="0">Entfernen</button></div>${warn ? `<p class="warn">${warn}</p>` : ''}</div>`;
   }).join('');
-  return ['Warenkorb', `<div class="tint"><div class="w kopfzeile">${pfad(['Warenkorb'])}<h1>Dein Warenkorb</h1></div><div class="w kz"><div>${zeilen}</div><div class="sum"><div><span>Summe</span><b class="zahl">${euro(+korb.subtotal.amount)}</b></div><p>inkl. MwSt. Den Versand siehst du an der Kasse, bevor du bezahlst.</p><button type="button" class="k gross" data-tu="kasse">Zur Kasse ${ic(I.pfeil)}</button><a class="mehr" href="#/">Weiter einkaufen</a></div></div></div>`];
+  return ['Warenkorb', `<div class="tint"><div class="w kopfzeile">${pfad(['Warenkorb'])}<h1>Dein Warenkorb</h1></div><div class="w kz"><div>${zeilen}</div><div class="sum"><div><span>Summe</span><b class="zahl">${euro(+korb.subtotal.amount)}</b></div><p>inkl. MwSt. Den <a href="${SHOP}/versandinfo">Versand</a> siehst du an der Kasse, bevor du bezahlst.</p><button type="button" class="k gross" data-tu="kasse">Zur Kasse ${ic(I.pfeil)}</button><a class="mehr" href="#/">Weiter einkaufen</a></div></div></div>`];
 }
 let mt; function melde(t, { schlecht, knopf } = {}) { const m = $('#meldung'); clearTimeout(mt); m.innerHTML = `<div class="${schlecht ? 'schlecht' : ''}"><span>${h(t)}</span>${knopf ? '<a class="k" href="#/korb">Zum Warenkorb</a>' : ''}</div>`; m.style.bottom = $('.unten') && innerWidth <= 960 ? '100px' : ''; mt = setTimeout(() => { m.innerHTML = ''; }, 5000); }
 let dran = Promise.resolve();
@@ -214,11 +214,41 @@ async function kaufen() {
   malen();
 }
 
+/* Kundenkonto */
+let K = null; const HIER = () => location.origin + location.pathname;
+const versandt = { FULFILLED: 'Verschickt', PARTIALLY_FULFILLED: 'Teilweise verschickt', NOT_FULFILLED: 'In Bearbeitung' };
+function kontoseite() {
+  if (!wix.angemeldet()) return ['Konto', `<div class="leer"><h1>Dein Konto</h1><p class="unter">Melde dich an und sieh deine Bestellungen. Dein Zugang aus dem bisherigen Shop gilt auch hier.</p><button type="button" class="k" data-tu="anmelden">Anmelden oder registrieren</button></div>`];
+  if (!K) return ['Konto', '<p class="laden">Dein Konto lädt …</p>'];
+  if (K.fehler) return ['Konto', `<div class="leer"><h1>Dein Konto lädt gerade nicht.</h1><button type="button" class="k" data-tu="kontoneu">Noch einmal versuchen</button><button type="button" class="k weiss" data-tu="abmelden">Abmelden</button></div>`];
+  const z = K.orders.map(o => `<div class="best"><div><b>Bestellung ${h(o.number)}</b><small>${new Date(o.createdDate).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' })}</small></div><span class="st">${o.status === 'CANCELED' ? 'Storniert' : versandt[o.fulfillmentStatus] || ''}</span><b class="zahl">${euro(+o.priceSummary?.total?.amount || 0)}</b><ul>${(o.lineItems || []).map(l => `<li>${l.quantity} × ${h(l.productName?.translated || l.productName?.original)}</li>`).join('')}</ul></div>`).join('');
+  return ['Konto', `<div class="tint"><div class="w kopfzeile" style="padding-bottom:70px">${pfad(['Konto'])}<h1>Hallo${K.name ? ' ' + h(K.name) : ''}</h1><p class="unter">${h(K.mail)}</p><h2 style="margin:30px 0 14px">Deine Bestellungen</h2>${z || '<p class="unter">Hier stehen deine Bestellungen, sobald du die erste aufgegeben hast.</p>'}<div style="padding-top:22px"><button type="button" class="k weiss" data-tu="abmelden">Abmelden</button></div></div></div>`];
+}
+async function ladeKonto() { try { K = await wix.konto(); } catch (e) { console.warn(e); K = { fehler: true }; } if (location.hash === '#/konto') weg(false); }
+async function zurueckVomAnmelden(fragment) {
+  history.replaceState(null, '', HIER() + '#/konto');
+  try {
+    const posten = await wix.rueckkehr(fragment);
+    if (posten.length && !(await wix.korb())?.lineItems?.length) for (const [p, v, n] of posten) await wix.hinein(p, v, n).catch(e => console.warn(e));
+  } catch (e) { console.warn(e); return false; }
+  return true;
+}
+
+/* AGB und Widerruf: Wortlaut wie an der Kasse des bisherigen Shops, siehe recht.json */
+const INFO = { agb: 'AGB', widerruf: 'Widerruf' }; let recht = null;
+async function info(a) {
+  await null; // erst nach dem Seitenaufbau eintragen, auch wenn der Text schon geladen ist
+  try { recht ??= await (await fetch('recht.json')).json(); } catch { recht = null; }
+  if (location.hash !== '#/info/' + a) return;
+  const zeilen = recht ? recht[a].split('\n').map(x => x.replace(/\u200b/g, '').trim()).filter(Boolean) : [];
+  $('#inhalt').innerHTML = `<div class="w kopfzeile" style="padding-bottom:70px">${pfad([INFO[a]])}<h1>${INFO[a]}</h1><div class="text">${zeilen.map(z => /^\d+\. [A-ZÄÖÜ (]+/.test(z) && z.length < 60 || ['Widerrufsrecht der Verbraucher', 'Widerrufsbelehrung', 'Widerrufsformular:', 'Folgen des Widerrufs', 'Gewährleistungsregelung'].includes(z) ? `<h3>${h(z)}</h3>` : `<p>${h(z)}</p>`).join('') || `<p>Der Text lädt gerade nicht. Du findest ihn auch auf <a href="${SHOP}">shop-bkb.de</a>.</p>`}</div></div>`;
+}
+
 /* Rahmen und Wege */
 function kopf() {
   const n = [...['leitungen', 'anschluss', 'kondensat', 'befestigung', 'dach', 'isolierung', 'werkzeug'].map(i => { const b = BEREICHE.find(b => b.id === i); return [b.name, '#/bereich/' + i]; }), ['Alle Bereiche', '#/alle'], ['bkbCAD X', CAD]];
-  $('#kopf').innerHTML = `<div class="w"><div class="oben"><button type="button" class="menue" data-tu="menue" aria-label="Menü" aria-expanded="false">${ic(I.menu, 28)}</button><a href="#/" aria-label="Startseite"><img src="img/logo.png" alt="Shop-BKB.de"></a><div class="suchfeld"><form role="search">${ic(I.such)}<input type="search" aria-label="Suche" placeholder="${handy.matches ? 'Teil oder Maß suchen' : 'Teil oder Maß suchen, zum Beispiel 1/4&quot; + 3/8&quot;'}" autocomplete="off" enterkeyhint="search"></form><div class="treffer" hidden></div></div><a class="kk" href="#/korb">${ic(I.korb, 26)}<span>Warenkorb</span><b hidden></b></a></div><nav class="leiste" aria-label="Bereiche">${n.map(([t, u]) => `<a href="${u}">${t}</a>`).join('')}</nav></div>`;
-  $('#fuss').innerHTML = `<div class="w"><img src="img/logo.png" alt=""><div><a href="${SHOP}/impressum">Impressum und Datenschutz</a><a href="${SHOP}">Bisheriger Shop</a></div></div>`;
+  $('#kopf').innerHTML = `<div class="w"><div class="oben"><button type="button" class="menue" data-tu="menue" aria-label="Menü" aria-expanded="false">${ic(I.menu, 28)}</button><a href="#/" aria-label="Startseite"><img src="img/logo.png" alt="Shop-BKB.de"></a><div class="suchfeld"><form role="search">${ic(I.such)}<input type="search" aria-label="Suche" placeholder="${handy.matches ? 'Teil oder Maß suchen' : 'Teil oder Maß suchen, zum Beispiel 1/4&quot; + 3/8&quot;'}" autocomplete="off" enterkeyhint="search"></form><div class="treffer" hidden></div></div><a class="kk" href="#/konto">${ic(I.konto, 26)}<span>Konto</span></a><a class="kk korb" href="#/korb">${ic(I.korb, 26)}<span>Warenkorb</span><b hidden></b></a></div><nav class="leiste" aria-label="Bereiche">${n.map(([t, u]) => `<a href="${u}">${t}</a>`).join('')}</nav></div>`;
+  $('#fuss').innerHTML = `<div class="w"><img src="img/logo.png" alt=""><div><a href="${SHOP}/versandinfo">Versand</a><a href="#/info/widerruf">Widerruf</a><a href="#/info/agb">AGB</a><a href="${SHOP}/impressum">Datenschutz</a><a href="${SHOP}/impressum">Impressum</a><a href="${SHOP}/about-3">Über uns</a><a href="${SHOP}">Bisheriger Shop</a></div></div>`;
 }
 function vorschlag() {
   const t = $('.treffer'), q = $('.suchfeld input').value.trim(); if (q.length < 2) { t.hidden = true; return; }
@@ -238,6 +268,8 @@ function weg(neu = true) {
   else if (s === 'suche') { const q = teile.slice(1).join('/'); r = liste(`Suche: ${q}`, suche(idx, q), { bl: `<p class="unter">Nichts gefunden. Probier ein Maß wie 3/8" oder ein anderes Wort.</p><div style="padding-top:8px">${bereiche()}</div>` }); }
   else if (s === 'artikel') r = artikel(a);
   else if (s === 'korb') r = korbseite();
+  else if (s === 'konto') { r = kontoseite(); if (wix.angemeldet() && !K) ladeKonto(); }
+  else if (s === 'info' && INFO[a]) { r = [INFO[a], `<p class="laden">${INFO[a]} lädt …</p>`]; info(a); }
   else r = nichts();
   document.title = r[0] + ' | Shop-BKB Testversion'; document.body.className = r[2] || '';
   const m = $('#inhalt'); m.innerHTML = r[1];
@@ -287,6 +319,9 @@ document.addEventListener('click', e => {
   if (/^s[mp]\d$/.test(tu)) { const i = +tu[2]; strecken[i] = Math.min(20, Math.max(0, strecken[i] + (tu[1] === 'p' ? .5 : -.5))); return malen(); }
   if (tu === 'nimm') { const i = passend(A.p.optionen[0][1].map(meter), strecken.reduce((a, c) => a + c, 0)); if (i >= 0) { waehle(0, i); melde(`${komma(meter(A.p.optionen[0][1][i]))} m gewählt.`); } return; }
   if (tu === 'kaufen') return kaufen();
+  if (tu === 'anmelden') { b.disabled = true; return nacheinander(async () => { try { location.href = await wix.anmeldeseite(HIER(), pos().map(l => [l.source?.catalogReference?.catalogItemId, l.source?.catalogReference?.options?.variantId, l.quantityInfo.requestedQuantity])); } finally { b.disabled = false; } }); }
+  if (tu === 'abmelden') { b.disabled = true; return nacheinander(async () => { try { location.href = await wix.abmeldeseite(HIER()); } finally { b.disabled = false; } }); }
+  if (tu === 'kontoneu') { K = null; return weg(false); }
   if (tu === 'kasse') { b.disabled = true; return nacheinander(async () => { try { location.href = await wix.kasse(korb.id, location.href.split('#')[0]); } finally { b.disabled = false; } }); }
 });
 document.addEventListener('input', e => { if (e.target.closest('.suchfeld')) vorschlag(); });
@@ -303,10 +338,11 @@ addEventListener('pageshow', e => { if (e.persisted) holKorb(); });
 const holKorb = () => nacheinander(async () => { try { korb = await wix.korb(); } finally { korbDa = true; } zaehler(); if (location.hash === '#/korb') weg(false); });
 
 kopf();
+const anm = /[#&](code|error)=/.test(location.hash) && location.hash.includes('state=') ? await zurueckVomAnmelden(location.hash.slice(1)) : null;
 try {
   const d = await (await fetch('daten.json')).json(); KAT = d.kat;
   P = d.P.map(([id, name, slug, bilder, kat, marke, min, max, da, optionen, extra, v]) => ({ id, name, slug, bilder: bilder.map(b => b[0]), bild: bilder[0]?.[0], kat, marke, min, max, da: !!da, optionen, extra, v, worte: kat.map(k => KAT[k] || '').join(' ') + ' ' + marke + ' ' + v.map(x => x[1]).join(' ') }));
   P.forEach(p => { nachId.set(p.id.slice(0, 8), p); nachSlug.set(p.slug, p); });
   P = P.filter(p => p.min > 0); idx = index(P);
-  weg(); holKorb();
+  weg(); holKorb(); if (anm === false) melde('Die Anmeldung hat nicht geklappt. Bitte versuch es noch einmal.', { schlecht: true });
 } catch (e) { console.error(e); $('#inhalt').innerHTML = `<p class="laden">Der Shop lädt gerade nicht. Bitte lade die Seite neu oder nutze <a href="${SHOP}">www.shop-bkb.de</a>.</p>`; }
