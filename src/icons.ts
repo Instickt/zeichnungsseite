@@ -110,6 +110,7 @@ export const ICONS: Record<string, string> = {
   "select-none": '<rect x="3" y="3" width="18" height="18" stroke-dasharray="3 2"/><path d="m8 8 8 8M16 8l-8 8"/>',
   section: '<path d="M3 12h3M9 12h6M18 12h3"/><path d="M4 12V6M20 12V6"/><path d="m2 8 2-3 2 3M18 8l2-3 2 3"/><rect x="5" y="15" width="14" height="5"/><path d="m7 20 4-5M11 20l4-5M15 20l4-5"/>',
   "sketch-face": '<path d="M3 9l9-4 9 4-9 4z"/><path d="M3 9v6l9 4 9-4V9"/><circle cx="12" cy="9" r="1.8"/><path d="M12 9V3"/>',
+  profile: '<path d="M4 4h5v2.5L7 8.5v1l3 1.5h4l3-1.5v-1l-2-2V4h5v5h-2.5l-2 2v2l2 2H20v5h-5v-2.5l2-2v-1L14 13h-4l-3 1.5v1l2 2V20H4v-5h2.5l2-2v-2l-2-2H4z"/>',
   cube: '<path d="M12 3 4 7.5v9L12 21l8-4.5v-9z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/>',
   building: '<path d="M3 20V10l9-6 9 6v10z"/><path d="M10 20v-6h4v6"/><path d="M6 12h2.5v2.5H6z"/>',
   pocket: '<path d="M3 9l9-4 9 4-9 4z"/><path d="M3 9v5l9 4 9-4V9"/><path d="M9 9.2l3-1.3 3 1.3-3 1.3z"/><path d="M9 9.2v2l3 1.3 3-1.3v-2"/>',

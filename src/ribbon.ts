@@ -75,7 +75,7 @@ export function setupCommandSearch(input: HTMLInputElement, list: HTMLUListEleme
   if (sb && currentArea()) mountAreaTodos(sb);
   void runPendingJump(ready);
 
-  const areaLinks = () => [...document.querySelectorAll<HTMLAnchorElement>(".areas .area")];
+  const areaLinks = () => [...document.querySelectorAll<HTMLAnchorElement>(".areas a.area")];
   const areaName = (a: Element) => (a.textContent ?? "").replace(/❄/g, "").trim();
   const samePage = (a: HTMLAnchorElement) => new URL(a.href).pathname === location.pathname;
 

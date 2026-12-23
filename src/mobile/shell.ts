@@ -33,7 +33,7 @@ const h = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, 
 
 const MENU_SVG = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
 const CLOSE_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
-const AREA_ICONS: Record<string, string> = { "area-home": "logo", "area-2d": "sheet", "area-3d": "cube", "area-asm": "assembly", "area-plan": "pipe", "area-struktur": "mindmap", "area-cooling": "snow", "area-meet": "meet" };
+const AREA_ICONS: Record<string, string> = { "area-home": "logo", "area-2d": "sheet", "area-3d": "cube", "area-asm": "assembly", "area-plan": "pipe", "area-struktur": "mindmap", "area-cooling": "snow", "area-meet": "meet", "area-profil": "profile" };
 
 /* ---------------- Kopfleiste und Menü ---------------- */
 
@@ -55,7 +55,14 @@ function buildDrawer(): { open: () => void } {
   if (search) panel.append(h("div", { class: "m-drawer-search" }, search));
   panel.append(h("p", { class: "m-drawer-cap", text: "Bereiche" }));
   const list = h("div", { class: "m-drawer-areas" });
-  for (const a of document.querySelectorAll<HTMLAnchorElement>(".bkb-titlebar .area")) {
+  for (const a of document.querySelectorAll<HTMLElement>(".bkb-titlebar .area")) {
+    if (a.getAttribute("aria-disabled") === "true") {
+      // angekündigter Bereich: sichtbar, aber noch nicht zu öffnen
+      const soon = h("button", { type: "button", class: "m-area m-area-soon", "data-area": a.id }, icon(AREA_ICONS[a.id] ?? "folder", 22), h("span", { text: a.firstChild?.textContent?.trim() ?? "" }), h("em", { text: a.querySelector("em")?.textContent ?? "" }));
+      soon.disabled = true;
+      list.append(soon);
+      continue;
+    }
     const item = h("button", { type: "button", class: "m-area" + (a.getAttribute("aria-current") === "page" ? " is-on" : "") });
     item.append(icon(AREA_ICONS[a.id] ?? "folder", 22), h("span", { text: a.textContent?.replace(/[❄]/g, "").trim() ?? "" }));
     item.addEventListener("click", () => { close(); a.click(); });
