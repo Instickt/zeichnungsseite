@@ -92,6 +92,11 @@ export function allowed(role, what, rules, perm) {
   return true;
 }
 
+/** Raumnummer: sechs Ziffern, nie mit der Folge „24“, damit sie nie wie ein reservierter Code aussieht. */
+export function newRoomCode(zufall = () => crypto.getRandomValues(new Uint32Array(1))[0]) {
+  for (;;) { const n = String(100000 + (zufall() % 900000)); if (!n.includes("24")) return n; }
+}
+
 /** gesperrt? vom Besitzer (gilt bis zu neuen Links) oder vom Betreiber (gilt immer, auch für den Besitzer) */
 function isBanned(meta, role, pid) {
   if (role === "owner") return !!meta.opBanned?.["*owner"];
@@ -123,7 +128,7 @@ export class Registry {
       if (typeof d.secret !== "string" || !/^[A-Za-z0-9_-]{16,64}$/.test(d.secret)) return no(400);
       const lim = over("neu", 40); if (lim.full || this.list.size >= CODE_MAX) return no(429);
       if (c && c.secret !== d.secret) return no(409);
-      let n = code; while (!n || (!code && this.list.has(n))) n = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
+      let n = code; while (!n || (!code && this.list.has(n))) n = newRoomCode();
       const ms = code && Number.isFinite(d.ms) ? Math.min(CODE_MS, Math.max(1000, d.ms)) : CODE_MS;
       lim.add(); this.list.set(n, { secret: d.secret, until: now + ms, asks: new Map() });
       return json({ code: n, ms }, 200, {});
