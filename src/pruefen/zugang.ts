@@ -23,7 +23,8 @@ if (typeof location !== "undefined" && typeof sessionStorage !== "undefined") {
     const a = fromAddress(location.search);
     if (a?.on) { sessionStorage.setItem(KEY, "1"); if (a.area) sessionStorage.setItem(AREA, a.area); }
     else if (a) { sessionStorage.removeItem(KEY); sessionStorage.removeItem(AREA); }
-    on = sessionStorage.getItem(KEY) === "1";
+    // Kundenlinks der Lieferanten (`src/partner`) bleiben unter sich: dort gilt der Prüf-Zugang nie
+    on = sessionStorage.getItem(KEY) === "1" && !new URLSearchParams(location.search).has("k") && !sessionStorage.getItem("bkbcadx.partner.code");
   } catch { on = fromAddress(location.search)?.on ?? false; }
 }
 export const reviewing = (): boolean => on;

@@ -1,0 +1,27 @@
+# Probelauf, vom Betreiber am 23.12.2026 freigegeben: nur er selbst, keine echten Lieferanten und Kunden.
+# Der Name steht in der Serveradresse, die Kunden im Browser sehen können. Deshalb neutral.
+name = "leitungsplan"
+main = "worker.js"
+compatibility_date = "2025-04-01"
+keep_vars = true
+workers_dev = true
+
+# Geheimer Betreiber-Code: NICHT hier eintragen, sondern in Cloudflare als Geheimnis „BETREIBER_CODE“.
+# PREIS_CENT (Variable): Monatspreis netto in Cent. Ohne ihn kann niemand ein Abo bestellen (im Probelauf gewollt).
+# WIX_CLIENT (Variable): öffentliche Client-ID des Shops. Ohne sie ist die Anmeldung über den Shop aus.
+
+[vars]
+# erlaubte Seiten, durch Leerzeichen getrennt
+ORIGINS = "https://instickt.github.io"
+
+[[durable_objects.bindings]]
+name = "KONTO"
+class_name = "Konto"
+
+[[durable_objects.bindings]]
+name = "VERZEICHNIS"
+class_name = "Verzeichnis"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Konto", "Verzeichnis"]

@@ -294,7 +294,21 @@ function kontoseite() {
   if (!K) return ['Konto', '<p class="laden">Dein Konto lädt …</p>'];
   if (K.fehler) return ['Konto', `<div class="leer"><h1>Dein Konto lädt gerade nicht.</h1><button type="button" class="k" data-tu="kontoneu">Noch einmal versuchen</button><button type="button" class="k weiss" data-tu="abmelden">Abmelden</button></div>`];
   const z = K.orders.map(o => `<div class="best"><div><b>Bestellung ${h(o.number)}</b><small>${new Date(o.createdDate).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' })}</small></div><span class="st">${o.status === 'CANCELED' ? 'Storniert' : versandt[o.fulfillmentStatus] || ''}</span><b class="zahl">${euro(+o.priceSummary?.total?.amount || 0)}</b><ul>${(o.lineItems || []).map(l => `<li>${l.quantity} × ${h(l.productName?.translated || l.productName?.original)}</li>`).join('')}</ul></div>`).join('');
-  return ['Konto', `<div class="tint"><div class="w kopfzeile" style="padding-bottom:70px">${pfad(['Konto'])}<h1>Hallo${K.name ? ' ' + h(K.name) : ''}</h1><p class="unter">${h(K.mail)}</p><h2 style="margin:30px 0 14px">Deine Bestellungen</h2>${z || '<p class="unter">Hier stehen deine Bestellungen, sobald du die erste aufgegeben hast.</p>'}<div style="padding-top:22px"><button type="button" class="k weiss" data-tu="abmelden">Abmelden</button></div></div></div>`];
+  return ['Konto', `<div class="tint"><div class="w kopfzeile" style="padding-bottom:70px">${pfad(['Konto'])}<h1>Hallo${K.name ? ' ' + h(K.name) : ''}</h1><p class="unter">${h(K.mail)}</p><h2 style="margin:30px 0 14px">Deine Bestellungen</h2>${z || '<p class="unter">Hier stehen deine Bestellungen, sobald du die erste aufgegeben hast.</p>'}${lieferantenfeld()}<div style="padding-top:22px"><button type="button" class="k weiss" data-tu="abmelden">Abmelden</button></div></div></div>`];
+}
+/* Lieferanten: Leitungsplaner mit eigenem Namen für ihre Kunden */
+let L = { neu: false, text: '' };
+function lieferantenfeld() {
+  if (!wix.lieferantAn()) return '';
+  return `<h2 style="margin:34px 0 8px">Leitungsplaner für deine Kunden</h2><p class="unter">Für Lieferanten: Deine Kunden planen mit deinen Artikeln und deinem Logo.</p>${L.neu ? `<div class="liefer"><label>Name deiner Firma<input id="l-name" autocomplete="organization" maxlength="80"></label><button type="button" class="k" data-tu="l-anfragen">Zugang anfragen</button><label>Oder dein Zugangsschlüssel von uns<input id="l-key" autocomplete="off" maxlength="32"></label><button type="button" class="k weiss" data-tu="l-verbinden">Verbinden</button></div>` : '<button type="button" class="k" data-tu="l-anmelden" style="margin-top:14px">Öffnen</button>'}<p class="unter" role="status">${h(L.text)}</p>`;
+}
+async function lieferant(weg2) {
+  const name = $('#l-name')?.value.trim() || '', key = $('#l-key')?.value.trim() || '';
+  if (weg2 === 'anfragen' && !name) return $('#l-name').focus(); if (weg2 === 'verbinden' && !key) return $('#l-key').focus();
+  let f; try { f = await wix.lieferant(weg2, { name, key }); } catch (e) { console.warn(e); f = 'Fehler'; }
+  if (!f) return;
+  L = { neu: L.neu || f === 'kein Konto', text: { 'kein Konto': '', 'Schlüssel': 'Dieser Schlüssel stimmt nicht.', 'schon verbunden': 'Dieses Konto ist schon mit einem anderen Shop-Zugang verbunden.', warten: 'Zu viele Versuche. Bitte in 15 Minuten noch einmal.', anmelden: 'Bitte melde dich im Shop neu an.' }[f] ?? 'Das hat nicht geklappt. Bitte versuch es noch einmal.' };
+  weg(false); if (name && $('#l-name')) $('#l-name').value = name;
 }
 async function ladeKonto() { try { K = await wix.konto(); } catch (e) { console.warn(e); K = { fehler: true }; } if (location.hash === '#/konto') weg(false); }
 async function zurueckVomAnmelden(fragment) {
@@ -398,6 +412,7 @@ document.addEventListener('click', e => {
   if (tu === 'kaufen') return kaufen();
   if (tu === 'anmelden') { b.disabled = true; return nacheinander(async () => { try { location.href = await wix.anmeldeseite(HIER(), pos().map(l => [l.source?.catalogReference?.catalogItemId, l.source?.catalogReference?.options?.variantId, l.quantityInfo.requestedQuantity])); } finally { b.disabled = false; } }); }
   if (tu === 'abmelden') { b.disabled = true; return nacheinander(async () => { try { location.href = await wix.abmeldeseite(HIER()); } finally { b.disabled = false; } }); }
+  if (/^l-/.test(tu)) { b.disabled = true; return lieferant(tu.slice(2)).finally(() => { b.disabled = false; }); }
   if (tu === 'kontoneu') { K = null; return weg(false); }
   if (tu === 'kasse') { b.disabled = true; return nacheinander(async () => { try { location.href = await wix.kasse(korb.id, location.href.split('#')[0]); } finally { b.disabled = false; } }); }
 });

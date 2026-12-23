@@ -1,3 +1,4 @@
+import "../partner/early";
 import "../pruefen";
 import "../dragPopups";
 /**
@@ -14,7 +15,7 @@ import "../style.css";
 import "./plan.css";
 import "../klima/tools.css";
 import { setupToolBox } from "../klima/toolBox";
-import { sized, sizes } from "../klima/presets";
+import { BOXES, saveSizes, sized, sizes } from "../klima/presets";
 import "../bkb.css";
 import { applyIcons, icon } from "../icons";
 import { propertiesHeader, setupCommandSearch, setupRibbon } from "../ribbon";
@@ -39,6 +40,9 @@ import { elementSection } from "./props";
 import { setupBomDialog } from "./bomView";
 import { computeBom } from "./bom";
 import { setupShop } from "../shop/view";
+import { partner } from "../partner/config";
+import { setupPartner } from "../partner/order";
+import { seedDemo } from "../partner/demo";
 import { setupSalesDialog } from "./salesView";
 import { applyH, cornersFromEdges, imageDataToUrl, invert, loadImageData, planRectify, rotationPlan, straightenAngle, warpImage, type Mat3 } from "./photo";
 import { diffPages, diffText, freezeRevision, nextRevisionName, projectAtRevision } from "./revisions";
@@ -2384,7 +2388,7 @@ setupShare({
 });
 const bomDialog = setupBomDialog(editor, download, () => planFilename(editor.project).replace(/\.planung\.json$/, ""));
 $("pl-bom-open").addEventListener("click", () => bomDialog.open());
-setupShop({ editor, host: $("pl-canvas-host"), button: $("sc-open-btn"), toast, help: () => { planCmdHelp = "korb"; renderPanel(); } });
+if (!partner()) setupShop({ editor, host: $("pl-canvas-host"), button: $("sc-open-btn"), toast, help: () => { planCmdHelp = "korb"; renderPanel(); } });
 const exportDialog = setupExportDialog({
   editor,
   viewCenter: () => ({ ...canvas.viewport.center }),
@@ -2532,7 +2536,7 @@ window.addEventListener("keydown", (ev) => {
   else if (!mod && key === "v") setTool("select");
   else if (!mod && key === "m") setTool("measure");
   else if (!mod && key === "r") { setTool("pipe"); toolBox.open("pipe"); }
-  else if (!mod && key === "k") { if (offers(TOOL_AREAS.duct!, area())) setTool("duct"); else { setTool("cable"); toolBox.open("cable"); } }
+  else if (!mod && key === "k") { if (offers(TOOL_AREAS.duct!, area())) setTool("duct"); else if (!partner() || BOXES.length) { setTool("cable"); toolBox.open("cable"); } }
   else if (!mod && key === "g" && area() === "elektro") $("pl-el-geraet").click();
   else if (!mod && key === "g") { setTool("device"); openDevList(); }
   else if (!mod && key === "h") setTool("note");
@@ -3033,8 +3037,15 @@ loadAutosavePlan().then((pf) => {
     toast("Letzter Stand wiederhergestellt (lokal auf diesem Gerät gespeichert).");
   }
   applyLegacyHash();
+  seedDemo(editor);
   editor.notify();
   fitAll();
+  setupPartner({ editor, toast, draw: (a) => {
+    if (a.use === "pump") { template.deviceKind = "kondensatpumpe"; setTool("device"); return; }
+    const s = sizes(), [fl, sg = fl] = a.size.split(" + "); s.twin = a.use === "pair" || (a.use !== "cold" && s.twin);
+    if (a.use === "drain") s.pick.kondensat = fl; else { s.pick["kaelte-fluessig"] = fl; s.pick["kaelte-saug"] = sg; }
+    saveSizes(); template.pipeKind = a.use === "drain" ? "kondensat" : "kaelte-saug"; setTool("pipe"); toolBox.open("pipe");
+  } });
   setupTogether();
   offerStart();
 }).finally(() => markLoaded());

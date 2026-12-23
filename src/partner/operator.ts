@@ -1,0 +1,54 @@
+/** Verwaltung der Lieferanten für den Betreiber: anlegen, starten, sperren, Monate abhaken. Den Code prüft nur der Server. */
+import "../dragPopups";
+import "./portal.css";
+import { btn as plain, h } from "./dom";
+import { API } from "./remote";
+
+interface Row { id: string; name: string; shop: boolean; stand: string; until: number; open: boolean; articles: number; clients: number; months: { id: string; cent: number; paid: boolean }[] }
+const KEY = "bkbcadx.partner.betreiber", btn = (text: string, fn: () => void, cls = "k w2") => plain(text, fn, cls);
+const root = document.getElementById("konto")!, say = h("div", { id: "say", role: "status", hidden: "" }), date = (t: number | string) => new Date(t).toLocaleDateString("de-DE"), euro = (c: number) => (c / 100).toLocaleString("de-DE", { style: "currency", currency: "EUR" });
+let timer = 0; const tell = (t: string) => { say.textContent = t; say.hidden = false; clearTimeout(timer); timer = window.setTimeout(() => (say.hidden = true), 3500); };
+const code = () => sessionStorage.getItem(KEY) ?? "";
+async function op<T>(action: string, body: object = {}): Promise<T> {
+  let r: Response; try { r = await fetch(`${API}/op/${action}`, { method: "POST", headers: { "Content-Type": "application/json", "X-Betreiber": code() }, body: JSON.stringify(body), signal: AbortSignal.timeout(30_000) }); } catch { throw new Error("Der Server ist gerade nicht erreichbar."); }
+  const d = (await r.json().catch(() => ({}))) as T & { error?: string };
+  if (r.status === 401) { sessionStorage.removeItem(KEY); throw new Error("Dieser Code stimmt nicht."); }
+  if (!r.ok) throw new Error(r.status === 429 ? "Zu viele Versuche. Bitte in 15 Minuten noch einmal." : r.status === 503 ? "Auf dem Server fehlt noch der Betreiber-Code." : d.error || "Das hat nicht geklappt.");
+  return d;
+}
+const page = (...kids: Node[]) => root.replaceChildren(h("header", { class: "top" }, h("div", { class: "w" }, h("img", { src: "./brand/shop-bkb-logo.png", alt: "Shop-BKB" }), h("b", { text: "Lieferanten" }))), h("main", {}, h("div", { class: "w" }, ...kids)));
+/** Rückfrage vor allem, was Lieferanten oder Kunden sofort merken */
+function ask(title: string, text: string, yes: string, fn: () => Promise<void>): void {
+  const d = h("dialog", { "aria-label": title }), shut = () => { d.close(); d.remove(); }, err = h("p", { class: "g", role: "alert" });
+  const go = btn(yes, async () => { go.disabled = true; try { await fn(); shut(); } catch (e) { err.textContent = (e as Error).message; go.disabled = false; } }, "k");
+  d.append(h("h2", { text: title }), h("p", { text }), err, h("div", { class: "row" }, go, btn("Zurück", shut))); document.body.append(d); d.showModal();
+}
+function showKey(name: string, key: string): void {
+  const d = h("dialog", { "aria-label": "Zugangsschlüssel" });
+  d.append(h("h2", { text: `Zugangsschlüssel für ${name}` }), h("p", { text: "Er wird nur jetzt angezeigt. Schick ihn dem Lieferanten, damit er sich anmelden kann." }), h("code", { id: "neuer-key", text: key }),
+    h("div", { class: "row" }, btn("Kopieren", () => void navigator.clipboard.writeText(key).then(() => tell("Kopiert"), () => tell("Bitte markieren und kopieren")), "k"), btn("Fertig", () => { d.close(); d.remove(); })));
+  document.body.append(d); d.showModal();
+}
+function text(r: Row): string {
+  const over = r.until > 0 && Date.now() >= r.until;
+  return ({ neu: "wartet auf deinen Start", test: over ? "Test vorbei, Links zu" : `Test bis ${date(r.until)}`, abo: "Abo", ende: over ? "beendet, Links zu" : `gekündigt, Links bis ${date(r.until)}`, gesperrt: "gesperrt" } as Record<string, string>)[r.stand] ?? r.stand;
+}
+async function list(): Promise<void> {
+  const { list: rows } = await op<{ list: Row[] }>("liste"), name = h("input", { type: "text", id: "o-name", required: "", maxlength: "80" }), form = h("form", {}, h("label", { class: "f" }, "Name des Lieferanten", name), h("button", { class: "k", text: "Lieferant anlegen" }));
+  form.addEventListener("submit", async (e) => { e.preventDefault(); try { const n = name.value.trim(), a = await op<{ key: string }>("neu", { name: n }); await list(); showKey(n, a.key); } catch (x) { tell((x as Error).message); } });
+  const set = (r: Row, stand: string, done: string) => async () => { await op("stand", { id: r.id, stand }); await list(); tell(done); };
+  const line = (r: Row) => h("div", { class: `cl${r.open ? "" : " off"}`, "data-id": r.id }, h("div", {}, h("b", { text: r.name }), h("div", { class: "g", text: `${text(r)} · ${r.articles} Artikel · ${r.clients} Kunden${r.shop ? " · Shop-Konto verbunden" : ""}` })), h("div", { class: "row" },
+    ...(r.stand === "neu" ? [btn("Starten", () => ask(`${r.name} starten?`, "Die Kundenlinks gehen auf, und die 30 kostenlosen Tage beginnen heute. Die Testphase gibt es nur einmal.", "Jetzt starten", set(r, "test", "Gestartet")), "k")] : []),
+    ...(r.stand === "gesperrt" ? [btn("Als Abo freigeben", () => ask(`${r.name} freigeben?`, "Das Konto läuft danach als bezahltes Abo.", "Freigeben", set(r, "abo", "Freigegeben")))] : [btn("Sperren", () => ask(`${r.name} sperren?`, "Alle Kundenlinks gehen sofort zu.", "Sperren", set(r, "gesperrt", "Gesperrt")))]),
+    btn("Neuer Schlüssel", () => ask("Neuen Schlüssel erstellen?", "Der alte Schlüssel gilt dann nicht mehr, und der Lieferant wird abgemeldet.", "Erstellen", async () => { const k = await op<{ key: string }>("schluessel", { id: r.id }); showKey(r.name, k.key); })),
+    btn("Löschen", () => ask(`${r.name} löschen?`, "Artikel, Kunden und alle Links sind dann endgültig weg. Das lässt sich nicht zurückholen.", "Endgültig löschen", async () => { await op("loeschen", { id: r.id }); await list(); tell("Gelöscht"); }))),
+    ...r.months.map((m) => h("div", { class: "row" }, h("span", { text: `ab ${date(m.id)}: ${euro(m.cent)} netto, ${m.paid ? "bezahlt" : "offen"}` }), btn(m.paid ? "Doch offen" : "Bezahlt", () => void op("bezahlt", { id: r.id, month: m.id, paid: !m.paid }).then(list).catch((e: Error) => tell(e.message))))));
+  page(h("h1", { text: "Lieferanten" }), form, h("div", { id: "o-liste" }, ...(rows.length ? rows.map(line) : [h("p", { class: "g", text: "Noch kein Lieferant angelegt." })])), h("div", {}, btn("Abmelden", () => { sessionStorage.removeItem(KEY); login(); })));
+}
+function login(hint = ""): void {
+  const k = h("input", { type: "password", id: "o-code", autocomplete: "current-password", required: "" }), no = h("p", { class: "g", role: "alert", text: hint }), go = h("button", { class: "k", text: "Anmelden" }), f = h("form", { style: "grid-template-columns:minmax(0,440px)" }, h("label", { class: "f" }, "Betreiber-Code", k), go, no);
+  f.addEventListener("submit", async (e) => { e.preventDefault(); go.disabled = true; sessionStorage.setItem(KEY, k.value.trim()); try { await list(); } catch (x) { sessionStorage.removeItem(KEY); no.textContent = (x as Error).message; go.disabled = false; } });
+  page(h("h1", { text: "Lieferanten verwalten" }), API ? f : h("p", { text: "Diese Vorschau hat keinen Server." }));
+}
+document.body.append(say);
+if (code() && API) list().catch((e: Error) => login(e.message)); else login();
