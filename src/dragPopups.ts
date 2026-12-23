@@ -1,20 +1,20 @@
 /**
- * Hotfix (Wunsch des Betreibers, 21.12.2026 – immer einhalten): ALLE Pop-ups lassen sich mit der
- * Maus oder dem Finger ein Stück verschieben, falls sie gerade etwas verdecken. Das gilt für alle
- * jetzigen und künftigen Pop-ups, ohne dass man an jedem Fenster etwas einstellen muss: ein einziger
- * Zeiger-Zuhörer am Dokument erkennt ein Pop-up am Typ (<dialog>, role="dialog" oder Assistenten-
- * Fenster) und zieht es. Neue Pop-ups bekommen das Verschieben also automatisch.
- *
- * Verschoben wird am „Rahmen" (Kopfzeile oder Rand) – nicht in Feldern, Knöpfen oder scrollbaren
- * Bereichen, damit Tippen, Scrollen und Bedienen wie gewohnt bleiben.
+ * Pop-ups verschieben (Wunsch des Betreibers, 21.12.2026, geändert am 23.12.2026 – immer einhalten):
+ * Pop-ups stehen fest. Mit dem Finger lassen sie sich NUR am Griff-Symbol über dem Fenster verschieben,
+ * damit Wischen und Auswählen im Fenster es nie wegschiebt. Mit der Maus geht zusätzlich die Kopfzeile.
+ * Das gilt automatisch für alle jetzigen und künftigen Pop-ups: Sie werden am Typ erkannt (<dialog>,
+ * role="dialog" oder Assistenten-Fenster) und bekommen den Griff, sobald sie sichtbar sind.
  */
 
 const POPUP_SEL = 'dialog, [role="dialog"], [role="alertdialog"], .w3-patwiz, .w3-edgepop, .area-todos-pop, [data-drag-popup]';
-// hier wird NICHT gezogen (sonst klemmt das Bedienen): Eingaben, Knöpfe, Links, Zeichenflächen …
-// Das Maus-Menü der Leitungsplanung (.pl-mm) hat sein eigenes Verschieben.
-const NO_DRAG_SEL = "input, textarea, select, button, a, label, [contenteditable], canvas, svg, .pl-mm, [data-no-drag]";
-// Kopfzeile: daran geht das Ziehen auch dann, wenn das Fenster selbst scrollt
+// Zahlenrad am Handy: steht immer unten fest
+const FIXED_SEL = ".m-picker, [data-no-drag]";
+// Das Maus-Menü der Leitungsplanung hat sein eigenes Verschieben (auch am Griff)
+const OWN_SEL = ".pl-mm";
+const NO_DRAG_SEL = "input, textarea, select, button, a, label, [contenteditable], canvas, svg, [data-no-drag]";
 const HEAD_SEL = "h1, h2, h3, h4, header, .sheet-head, .w3-pw-head, .w3-pop-head, .mt-pop-h, [data-drag-handle]";
+export const GRIP_CLASS = "pop-griff";
+const GRIP_W = 72, GRIP_H = 44, ABOVE = 32; // Tippfläche; so viel davon liegt über der Oberkante
 
 type Drag = { el: HTMLElement; id: number; sx: number; sy: number; ox: number; oy: number; baseL: number; baseT: number; w: number };
 let drag: Drag | null = null;
@@ -27,54 +27,100 @@ function offsetOf(el: HTMLElement): { x: number; y: number } {
 function setOffset(el: HTMLElement, x: number, y: number): void {
   el.style.translate = `${Math.round(x)}px ${Math.round(y)}px`;
 }
-const scrolls = (n: HTMLElement): boolean => {
-  const s = getComputedStyle(n);
-  return (/(auto|scroll)/.test(s.overflowY) && n.scrollHeight > n.clientHeight + 2) || (/(auto|scroll)/.test(s.overflowX) && n.scrollWidth > n.clientWidth + 2);
-};
-// steckt der Griff in einem scrollbaren Inhalt (auch im Fenster selbst)? Dann soll gescrollt werden, nicht geschoben.
-function inScrollable(from: HTMLElement, popup: HTMLElement): boolean {
-  if (from.closest(HEAD_SEL)) return false;
-  for (let n: HTMLElement | null = from; n; n = n.parentElement) {
-    if (scrolls(n)) return true;
-    if (n === popup) return false;
-  }
-  return false;
-}
+const gripOf = (t: EventTarget | null): HTMLElement | null => (t instanceof Element ? t.closest<HTMLElement>(`.${GRIP_CLASS}`) : null);
 
 function down(e: PointerEvent): void {
   if (drag || (e.pointerType === "mouse" && e.button !== 0)) return;
   const target = e.target as HTMLElement | null;
   if (!target || typeof target.closest !== "function") return;
-  if (target.closest(NO_DRAG_SEL)) return;
-  const el = target.closest(POPUP_SEL) as HTMLElement | null;
-  if (!el) return;
+  const grip = gripOf(target);
+  // im Fenster selbst: Finger und Stift verschieben nie, die Maus nur an der Kopfzeile
+  if (!grip && (e.pointerType !== "mouse" || !target.closest(HEAD_SEL) || target.closest(NO_DRAG_SEL))) return;
+  const el = (grip ? grip.parentElement : target)?.closest<HTMLElement>(POPUP_SEL);
+  if (!el || el.matches(OWN_SEL) || el.closest(FIXED_SEL)) return;
   const r = el.getBoundingClientRect();
-  // Klick neben das Fenster (z. B. auf den abgedunkelten Hintergrund eines Dialogs): nicht ziehen
-  if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return;
-  if (inScrollable(target, el)) return;
+  if (!grip && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) return;
   const o = offsetOf(el);
   drag = { el, id: e.pointerId, sx: e.clientX, sy: e.clientY, ox: o.x, oy: o.y, baseL: r.left - o.x, baseT: r.top - o.y, w: r.width };
   el.classList.add("popup-dragging");
-  try { el.setPointerCapture(e.pointerId); } catch { /* egal */ }
+  try { (grip ?? el).setPointerCapture(e.pointerId); } catch { /* egal */ }
   e.preventDefault();
   e.stopPropagation(); // Fenster mit eigenem Ziehen sollen nicht doppelt wandern
 }
 function move(e: PointerEvent): void {
   if (!drag || e.pointerId !== drag.id) return;
-  const keep = 44; // so viel bleibt mindestens auf dem Bildschirm greifbar
-  let x = drag.ox + (e.clientX - drag.sx);
-  let y = drag.oy + (e.clientY - drag.sy);
-  x = Math.max(keep - drag.w - drag.baseL, Math.min(window.innerWidth - keep - drag.baseL, x));
-  y = Math.max(-drag.baseT, Math.min(window.innerHeight - keep - drag.baseT, y));
+  // der Griff bleibt immer ganz auf dem Bildschirm, damit kein Fenster verloren geht
+  const mid = drag.baseL + drag.w / 2, minX = GRIP_W / 2 - mid, maxX = window.innerWidth - GRIP_W / 2 - mid;
+  const minY = Math.min(0, ABOVE - drag.baseT), maxY = window.innerHeight - GRIP_H - 16 - drag.baseT;
+  const x = Math.max(minX, Math.min(maxX, drag.ox + (e.clientX - drag.sx)));
+  const y = Math.max(minY, Math.min(maxY, drag.oy + (e.clientY - drag.sy)));
   setOffset(drag.el, x, y);
   e.preventDefault();
 }
 function up(e: PointerEvent): void {
   if (!drag || e.pointerId !== drag.id) return;
-  drag.el.classList.remove("popup-dragging");
-  try { drag.el.releasePointerCapture(e.pointerId); } catch { /* egal */ }
+  const el = drag.el;
+  el.classList.remove("popup-dragging");
   drag = null;
+  // hinter der Leiste unten losgelassen: so weit zurückholen, dass der Griff erreichbar bleibt
+  for (let i = 0; i < 40 && covered(el, el.getBoundingClientRect()); i++) {
+    const o = offsetOf(el), top = el.getBoundingClientRect().top;
+    if (top < ABOVE + 16) break;
+    setOffset(el, o.x, o.y - 16);
+  }
 }
+
+/* ---------- Griff-Symbol ---------- */
+const grips = new Map<HTMLElement, HTMLElement>();
+let frame = 0;
+const visible = (el: HTMLElement): boolean => el.isConnected && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
+
+function newGrip(): HTMLElement {
+  const g = document.createElement("div");
+  g.className = GRIP_CLASS;
+  g.setAttribute("role", "button");
+  g.setAttribute("aria-label", "Fenster verschieben");
+  g.title = "Hier anfassen und das Fenster verschieben";
+  g.innerHTML = '<svg viewBox="0 0 24 12" width="24" height="12" aria-hidden="true"><g fill="currentColor"><circle cx="4" cy="3" r="1.6"/><circle cx="12" cy="3" r="1.6"/><circle cx="20" cy="3" r="1.6"/><circle cx="4" cy="9" r="1.6"/><circle cx="12" cy="9" r="1.6"/><circle cx="20" cy="9" r="1.6"/></g></svg>';
+  return g;
+}
+/** Liegt etwas anderes über dem Fenster (Kamera, zweites Fenster, Drehrad)? Dann keinen Griff darüber zeigen */
+function covered(el: HTMLElement, r: DOMRect): boolean {
+  const y = Math.max(1, Math.min(window.innerHeight - 2, r.top + 7));
+  return ![0.2, 0.5, 0.8].some((k) => {
+    const x = Math.max(1, Math.min(window.innerWidth - 2, r.left + r.width * k));
+    const hit = document.elementsFromPoint(x, y).find((t) => !gripOf(t));
+    return !!hit && el.contains(hit);
+  });
+}
+function place(el: HTMLElement, g: HTMLElement): void {
+  const r = el.getBoundingClientRect();
+  // füllt das Fenster den Bildschirm, gibt es nichts zu verschieben
+  const full = r.height > window.innerHeight - 40;
+  const off = full || (drag?.el !== el && covered(el, r));
+  g.style.display = off ? "none" : "";
+  if (off) return;
+  const inside = r.top < ABOVE;
+  g.classList.toggle("innen", inside);
+  g.style.left = `${Math.round(r.left + r.width / 2 - GRIP_W / 2)}px`;
+  g.style.top = `${Math.round(inside ? r.top : r.top - ABOVE)}px`;
+}
+/** Sichtbare Pop-ups suchen, Griffe setzen bzw. entfernen und an der Oberkante mitführen */
+function sync(): void {
+  frame = 0;
+  for (const [el, g] of grips) if (!visible(el) || g.parentElement !== el) { g.remove(); grips.delete(el); }
+  for (const el of document.querySelectorAll<HTMLElement>(POPUP_SEL)) {
+    if (grips.has(el) || el.closest(FIXED_SEL) || !visible(el)) continue;
+    const g = newGrip();
+    el.append(g);
+    // oberste Ebene des Browsers: wird vom Fenster nicht abgeschnitten und verändert dessen Aufbau nicht
+    try { g.popover = "manual"; g.showPopover(); } catch { /* ältere Browser: normale feste Position */ }
+    grips.set(el, g);
+  }
+  for (const [el, g] of grips) place(el, g);
+  if (grips.size) schedule();
+}
+function schedule(): void { if (!frame) frame = requestAnimationFrame(sync); }
 
 let installed = false;
 export function installPopupDrag(): void {
@@ -84,23 +130,33 @@ export function installPopupDrag(): void {
   document.addEventListener("pointermove", move, true);
   document.addEventListener("pointerup", up, true);
   document.addEventListener("pointercancel", up, true);
+  // Der Griff ragt über das Fenster hinaus: Ein Tipp darauf ist kein Klick „daneben“ und schließt nichts
+  window.addEventListener("click", (e) => { if (gripOf(e.target)) { e.stopPropagation(); e.preventDefault(); } }, true);
   // Finger: ohne das übernimmt der Browser die Geste nach wenigen Pixeln zum Scrollen und das Fenster bleibt hängen
   document.addEventListener("touchmove", (e) => { if (drag && e.cancelable) e.preventDefault(); }, { capture: true, passive: false });
-  // kleine Gestaltung: Zeiger als Verschiebe-Symbol an der Kopfzeile; beim Ziehen keine Auswahl/Scrollen
   const style = document.createElement("style");
   style.textContent =
-    ".popup-dragging{user-select:none;cursor:move;}" +
-    'dialog>h2,dialog>header,.sheet-head,.w3-pw-head,.pl-bld-head,[data-drag-handle]{cursor:move;}';
+    ".popup-dragging{user-select:none;cursor:move}" +
+    "dialog>h2,dialog>header,.sheet-head,.w3-pw-head,.pl-bld-head,[data-drag-handle]{cursor:move}" +
+    `.${GRIP_CLASS}{position:fixed;inset:auto;z-index:2147483000;box-sizing:border-box;width:${GRIP_W}px;height:${GRIP_H}px;margin:0;padding:0 0 ${GRIP_H - ABOVE}px;border:0;background:none;overflow:visible;display:flex;align-items:flex-end;justify-content:center;cursor:move;touch-action:none;user-select:none;-webkit-user-select:none;color:#fff}` +
+    `.${GRIP_CLASS}>svg{box-sizing:content-box;padding:6px 14px;background:#2f7fd6;border-radius:11px 11px 0 0;box-shadow:0 -1px 6px rgba(0,0,0,.35);pointer-events:none;flex:none}` +
+    `.${GRIP_CLASS}.innen{align-items:flex-start;padding:0}.${GRIP_CLASS}.innen>svg{padding:2px 12px;border-radius:0 0 9px 9px}` +
+    `@media print{.${GRIP_CLASS}{display:none}}`;
   (document.head || document.documentElement).append(style);
   // Ein wieder geöffnetes Fenster erscheint an seinem normalen Platz – alten Versatz zurücksetzen
   const obs = new MutationObserver((muts) => {
     for (const m of muts) {
+      if (m.type !== "attributes" || m.attributeName === "class") continue;
       const t = m.target as HTMLElement;
       const opened = m.attributeName === "open" ? (t as HTMLDialogElement).open : m.oldValue !== null && !t.hidden;
       if (opened && t.style?.translate && t.matches(POPUP_SEL)) t.style.translate = "";
+      // sofort wieder geöffnet: Das Fenster liegt nun über seinem alten Griff – neuen setzen
+      if (opened && m.attributeName === "open") { grips.get(t)?.remove(); }
     }
+    schedule();
   });
-  obs.observe(document.documentElement, { attributes: true, attributeOldValue: true, attributeFilter: ["open", "hidden"], subtree: true });
+  obs.observe(document.documentElement, { attributes: true, attributeOldValue: true, attributeFilter: ["open", "hidden", "class"], childList: true, subtree: true });
+  schedule();
 }
 
 installPopupDrag();

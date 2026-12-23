@@ -1738,7 +1738,7 @@ export class Workspace3D {
     const head = h("div", { class: "w3-pw-head" }, h("strong", { text: `Bohrung im Winkel – ${f.name}` }));
     head.title = "Zum Verschieben hier gedrückt halten und ziehen";
     head.addEventListener("pointerdown", (ev) => {
-      if ((ev.target as Element).closest("button")) return;
+      if (ev.pointerType !== "mouse" || (ev.target as Element).closest("button")) return; // Finger: nur am Griff (dragPopups)
       ev.preventDefault();
       const sx = ev.clientX, sy = ev.clientY, p0 = { ...this.tiltPos! };
       const r = this.viewHost.getBoundingClientRect();
@@ -2151,7 +2151,7 @@ export class Workspace3D {
     const head = h("div", { class: "w3-pw-head" }, h("strong", { text: `Muster – Schritt ${w.step} von 3` }));
     head.title = "Zum Verschieben hier gedrückt halten und ziehen";
     head.addEventListener("pointerdown", (ev) => {
-      if ((ev.target as Element).closest("button")) return;
+      if (ev.pointerType !== "mouse" || (ev.target as Element).closest("button")) return; // Finger: nur am Griff (dragPopups)
       ev.preventDefault();
       const sx = ev.clientX, sy = ev.clientY, p0 = { ...w.pos };
       const r = this.viewHost.getBoundingClientRect();
