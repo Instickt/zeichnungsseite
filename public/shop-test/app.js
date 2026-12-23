@@ -1,6 +1,7 @@
 import { BEREICHE } from './bereiche.js';
 import { HAUS, SCHILD, WEG, LINEAL, MUTTER } from './bilder.js';
 import { index, suche, glatt } from './suche.js';
+import { anschluss, kaelterohr } from './anschluss.js';
 import * as wix from './wix.js';
 
 const $ = (s, e = document) => e.querySelector(s), $$ = (s, e = document) => [...e.querySelectorAll(s)];
@@ -58,14 +59,14 @@ let drei = null, szene = {}; const D3 = () => drei ??= import('./raum.js');
 const GRIFF = `<span class="griff" aria-hidden="true">${ic('<path d="M4 12c0-2.500 3.600-4.500 8-4.500s8 2 8 4.500-3.600 4.500-8 4.500"/><path d="M14.500 13.500l-3 3 3 3"/>', 24)}Zum Drehen wischen</span>`;
 const TEILE3 = [['leitung', 0], ['anschluss', 1], ['konsole', 2], ['kondensat', 3], ['pumpe', 4]], VERSATZ = { leitung: [56, -6], anschluss: [-8, 30], konsole: [44, 26], kondensat: [-6, 26], pumpe: [-6, 34] };
 const drehbild = () => `<section class="sek"><div class="w"><h2>Einmal rundherum</h2><p class="unter">Dreh die Anlage und tippe auf ein Teil.</p><div class="drei" data-drei="raum">${GRIFF}</div><div class="chips nurhandy">${TEILE3.map(([, i]) => `<button type="button" class="c" data-teil="${i}">${ORTE[i][0]}</button>`).join('')}</div><div class="tafel3" id="tafel3"></div></div></section>`;
-const boerdelbild = () => `<section class="sek dunkel"><div class="w zwei"><div><h2>So wird der Anschluss dicht.</h2><p>Das Rohrende ist aufgeweitet, das heißt gebördelt. Die Mutter zieht es fest auf den Kegel am Gerät.</p><button type="button" class="k" data-tu="schraub" aria-pressed="false">Zusammenschrauben</button><p style="padding-top:18px"><a href="#/bereich/anschluss" style="color:#fff">Muttern und Verschraubungen ansehen</a></p></div><div class="drei" data-drei="boerdel">${GRIFF}</div></div></section>`;
+const boerdelbild = (mehr = true) => `<section class="sek dunkel"><div class="w zwei"><div><h2>So wird der Anschluss dicht.</h2><p>Das Rohrende ist aufgeweitet, das heißt gebördelt. Die Mutter zieht es fest auf den Kegel am Gerät.</p><button type="button" class="k" data-tu="schraub" aria-pressed="false">Zusammenschrauben</button>${mehr ? '<p style="padding-top:18px"><a href="#/bereich/anschluss" style="color:#fff">Muttern und Verschraubungen ansehen</a></p>' : ''}</div><div class="drei" data-drei="boerdel">${GRIFF}</div></div></section>`;
 function tafel3(i) {
   const o = ORTE[i], p = ART(i), e = $('#tafel3'); if (!e || !p) return;
   e.innerHTML = `<div class="karte">${foto(p, 320)}<div><strong>${h(o[2])}</strong><small>${h(o[3])}</small><div class="fuss"><b>${preis(p)}</b><a class="k" href="${link(p)}">Ansehen</a></div></div></div>`;
   $$('button.schild3,[data-teil]').forEach(s => { const an = s.textContent === o[0]; s.classList.toggle('an', an); s.setAttribute('aria-pressed', an); });
 }
 /* Zubehör am Einsatzort: Maße kommen aus dem Datenblatt, nur solche Artikel bekommen die Ansicht */
-const EINBAUTEXT = { konsole: ['So sitzt die Konsole an der Wand', 'Tiefe × Höhe × Breite'], sockel: ['So steht dein Gerät auf dem Dach', 'Länge × Breite × Höhe'], rahmen: ['So trägt der Fuß einen ganzen Rahmen', 'Länge × Breite'], kanal: ['So läuft der Kanal an der Wand', 'Breite × Tiefe'], rinne: ['So führt die Rinne über das Dach', 'Breite × Höhe'], pumpe: ['So sitzt die Pumpe unter dem Innengerät', 'Länge × Tiefe × Höhe'], gehaeuse: ['So steht dein Gerät im Gehäuse', 'Breite × Tiefe × Höhe'], dach: ['So kommen die Leitungen durchs Dach', 'Öffnung und Höhe'], wanne: ['So fängt die Wanne das Wasser auf', 'Breite × Tiefe'] };
+const EINBAUTEXT = { konsole: ['So sitzt die Konsole an der Wand', 'Tiefe × Höhe × Breite'], sockel: ['So steht dein Gerät auf dem Dach', 'Länge × Breite × Höhe'], rahmen: ['So trägt der Fuß einen ganzen Rahmen', 'Länge × Breite'], kanal: ['So läuft der Kanal an der Wand', 'Breite × Tiefe'], rinne: ['So führt die Rinne über das Dach', 'Breite × Höhe'], pumpe: ['So sitzt die Pumpe am Innengerät', 'Länge × Tiefe × Höhe'], gehaeuse: ['So steht dein Gerät im Gehäuse', 'Breite × Tiefe × Höhe'], dach: ['So kommen die Leitungen durchs Dach', 'Öffnung und Höhe'], wanne: ['So fängt die Wanne das Wasser auf', 'Breite × Tiefe'] };
 const FOLGE = { konsole: 'lhb', sockel: 'lbh', rahmen: 'lb', kanal: 'bt', rinne: 'bh', pumpe: 'lbh', gehaeuse: 'bth', dach: 'bth', wanne: 'bt' };
 const einbauVon = p => { for (const v of p.v) { const e = EINBAU[v[1].trim().slice(0, 12)]; if (e) return { art: e[0], masse: e[1], serie: e[2] }; } return null; };
 const massText = ({ art, masse: m }) => [...FOLGE[art]].map(k => k === 't' && m.tt ? m.tt.replace(' mm', '') : Math.round(m[k] * 1000)).join(' × ') + ' mm';
@@ -74,11 +75,17 @@ function einbauteil(p) {
   const e = einbauVon(p); if (!e) return ''; const m = new Map([[massText(e), { p, e }]]);
   for (const q of P) { const x = q !== p && q.da && einbauVon(q); if (x && x.serie === e.serie && !m.has(massText(x))) m.set(massText(x), { p: q, e: x }); }
   reihe = [...m].map(([t, x]) => ({ t, ...x })).sort((a, b) => [...FOLGE[e.art]].reduce((d, k) => d || a.e.masse[k] - b.e.masse[k], 0)); const [titel, wie] = EINBAUTEXT[e.art];
-  return `<section class="sek"><div class="w"><h2>${titel}</h2><p class="unter">${reihe.length > 1 ? 'Tippe eine Größe an, das Bild passt sich an.' : 'Dreh das Bild und schau es dir von der Seite an.'}</p><div class="drei" data-drei="einbau">${GRIFF}</div>${reihe.length > 1 ? `<div class="chips groessen" role="group" aria-label="${wie}">${reihe.map((x, i) => `<button type="button" class="c${x.p === p ? ' an' : ''}" data-groesse="${i}" aria-pressed="${x.p === p}">${x.t}</button>`).join('')}</div>` : ''}<div class="tafel3" id="andere"></div><p class="hinweis3">${wie} nach Herstellerangabe. Haus und Klimagerät sind nur beispielhaft gezeichnet.</p></div></section>`;
+  return `<section class="sek"><div class="w"><h2>${titel}</h2><p class="unter">${reihe.length > 1 ? 'Tippe eine Größe an, das Bild passt sich an.' : 'Dreh das Bild und schau es dir von der Seite an.'}</p><div class="drei" data-drei="einbau">${GRIFF}</div>${reihe.length > 1 ? `<div class="chips groessen${reihe.length > 8 ? ' reihe3' : ''}" role="group" aria-label="${wie}">${reihe.map((x, i) => `<button type="button" class="c${x.p === p ? ' an' : ''}" data-groesse="${i}" aria-pressed="${x.p === p}">${x.t}</button>`).join('')}</div>` : ''}<div class="tafel3" id="andere"></div><p class="hinweis3">${wie} nach Herstellerangabe. Haus und Klimagerät sind nur beispielhaft gezeichnet.</p></div></section>`;
 }
 function groesse3(i) {
   const x = reihe[i]; if (!x) return; szene.einbau?.masse(x.e.masse); $$('[data-groesse]').forEach((b, n) => { b.classList.toggle('an', n === i); b.setAttribute('aria-pressed', n === i); });
   $('#andere').innerHTML = x.p === A.p ? '' : `<div class="karte">${foto(x.p, 320)}<div><strong>${h(x.p.name)}</strong><div class="fuss"><b>${preis(x.p)}</b><a class="k" href="${link(x.p)}">Ansehen</a></div></div></div>`;
+}
+/* Fittinge und Rohre: das Bild folgt der gewählten Größe des Artikels */
+function anschlussteil(p) {
+  if (kaelterohr(p)) return boerdelbild(false); const wahl = (p.v.find(v => v[3]) || p.v[0])?.[4] || [], a = anschluss(p, wahl) || p.optionen[0]?.[1].map((_, i) => anschluss(p, [i])).find(Boolean); if (!a) return '';
+  const o = p.optionen[0], g = a.art === 'fitting' && o && o[1].length > 1;
+  return `<section class="sek"><div class="w"><h2>${a.titel}</h2><p class="unter">${a.satz}</p><div class="drei" data-drei="anschluss">${GRIFF}</div>${g ? `<div class="chips groessen${o[1].length > 14 ? ' reihe3' : ''}" role="group" aria-label="${h(o[0])}">${o[1].map((x, j) => `<button type="button" class="c" data-opt="0" data-wert="${j}">${h(x)}</button>`).join('')}</div>` : ''}<p class="hinweis3">Rohrmaße nach Artikelangabe, Form und Umgebung vereinfacht gezeichnet. Trinkwasser und Heizung schließt bitte ein Fachbetrieb an.</p></div></section>`;
 }
 let auge3; function dreiStart() {
   auge3?.disconnect(); szene = {}; const l = $$('[data-drei]'); if (!l.length) return;
@@ -89,7 +96,8 @@ let auge3; function dreiStart() {
       if (art === 'raum') { szene.raum = m.raum(el, { punkte: TEILE3.map(([id, i]) => ({ id, name: ORTE[i][0], dx: handy.matches ? 0 : VERSATZ[id][0], dy: handy.matches ? 0 : VERSATZ[id][1] })), tippe: id => tafel3(TEILE3.find(x => x[0] === id)[1]) }); tafel3(0); }
       if (art === 'weg') szene.weg = m.raum(el, { strecken: [...strecken], punkte: [['innen', '#1477A0', 0, -26], ['wand', '#7443B8', 0, -26], ['draussen', '#A94F20', 48, 0]].map(([id, farbe, dx, dy], i) => ({ id, name: komma(strecken[i]) + ' m', farbe, dx, dy, knopf: false, klasse: 'zahl' })) });
       if (art === 'einbau') szene.einbau = m.einbau(el, einbauVon(A.p));
-      if (art === 'boerdel') szene.boerdel = m.boerdel(el);
+      if (art === 'anschluss') { const x = anschluss(A.p, A.wahl); if (!x) throw new Error('keine Maße'); szene.anschluss = m.einbau(el, x); szene.zeigt = JSON.stringify(x.masse); }
+      if (art === 'boerdel') szene.boerdel = m.boerdel(el, (A.p && kaelterohr(A.p)) || {});
       el.classList.add('da');
     } catch (x) { // ohne 3D bleibt die gezeichnete Ansicht
       console.warn(x); el.innerHTML = art === 'weg' ? WEG : ''; el.classList.add('flach'); if (art === 'weg') malen(); if (art !== 'weg') el.closest('.sek').hidden = true;
@@ -173,7 +181,7 @@ function normal(p) {
   const aehnlich = P.filter(q => q !== p && q.da && q.bild).map(q => [eng(q.kat).filter(k => meine.includes(k)).reduce((s, k) => s + 1 / groesse[k], 0), q]).filter(x => x[0]).sort((x, y) => y[0] - x[0] || x[1].min - y[1].min).slice(0, 4).map(x => x[1]);
   return [p.name, `<section class="tint"><div class="w">${pfadVon(p, p.name)}<div class="art"><div class="schau"><div class="f" id="gross"></div>${p.bilder.length > 1 ? `<div class="minis">${p.bilder.map((x, i) => `<button type="button" data-bild="${i}" aria-label="Bild ${i + 1}"><img src="${media(x, 160)}" alt=""></button>`).join('')}</div>` : ''}</div>
 <div class="kauf"><h1>${h(p.name)}</h1><p class="nr" id="nr"></p>${opt}${mengezeile}<div class="preis"><b class="zahl" data-preis></b><span class="zahl" data-info></span></div>${steuer()}${kaufknopf(p)}<p class="lager" id="lager"></p></div></div></div></section>
-${einbauteil(p)}<section class="sek" id="mehr"></section>${aehnlich.length ? `<section class="sek tint"><div class="w"><h2>Ähnliche Artikel</h2><div class="liste">${aehnlich.map(q => kachel(q)).join('')}</div>${b ? `<div class="mitte"><a class="k weiss" href="#/bereich/${b.id}">Alles aus ${h(b.name)}</a></div>` : ''}</div></section>` : ''}${p.extra ? '' : leiste}`, p.extra ? '' : 'leiste'];
+${einbauteil(p)}${anschlussteil(p)}<section class="sek" id="mehr"></section>${aehnlich.length ? `<section class="sek tint"><div class="w"><h2>Ähnliche Artikel</h2><div class="liste">${aehnlich.map(q => kachel(q)).join('')}</div>${b ? `<div class="mitte"><a class="k weiss" href="#/bereich/${b.id}">Alles aus ${h(b.name)}</a></div>` : ''}</div></section>` : ''}${p.extra ? '' : leiste}`, p.extra ? '' : 'leiste'];
 }
 const strecken = [2, .5, 2];
 function malen() { // alles auf der Artikelseite, was von der Auswahl abhängt
@@ -202,6 +210,7 @@ function malen() { // alles auf der Artikelseite, was von der Auswahl abhängt
     $('#nr').textContent = [p.marke && 'Marke: ' + p.marke, v?.[1] && 'Artikelnummer ' + v[1]].filter(Boolean).join(' · ');
     $('#gross').innerHTML = p.bild ? `<img src="${media(p.bilder[A.bild], 1000)}" alt="${h(p.name)}">` : ohneBild;
     $$('[data-bild]').forEach(b => b.classList.toggle('an', +b.dataset.bild === A.bild));
+    if (szene.anschluss) { const x = anschluss(p, A.wahl), t = JSON.stringify(x?.masse); if (x && t !== szene.zeigt) { szene.zeigt = t; szene.anschluss.sofort(x.masse); } $('[data-drei=anschluss]').hidden = !x; }
   }
 }
 const einLaenge = n => { const m = [...n.matchAll(/(\d+(?:[.,]\d+)?)\s*(?:m|meter)\b(?!m)/gi)]; return m.length === 1 && !/\d\s*-\s*\d+\s*(m|meter)\b/i.test(n) ? parseFloat(m[0][1].replace(',', '.')) : 0; };
