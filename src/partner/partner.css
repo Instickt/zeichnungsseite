@@ -26,6 +26,8 @@ html.px { --m-accent: var(--px); }
 #px-list.empty ul { display: none; }
 html.m #px-list { position: fixed; left: 10px; right: 10px; width: auto; bottom: calc(var(--m-dock-h) + 10px); display: flex; align-items: center; }
 html.m #px-list[hidden], html.m.m-sheet-shown #px-list { display: none; }
+/* beim Zeichnen gehört der Platz „Fertig“ und „Letzten Punkt entfernen“ */
+html.m body:has(#pl-hint-actions:not([hidden])) #px-list { display: none; }
 html.m #px-list header { align-self: stretch; }
 html.m #px-list header b, html.m #px-list ul { display: none; }
 html.m #px-list .px-do { flex: 1; padding: 6px; }

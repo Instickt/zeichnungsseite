@@ -100,6 +100,7 @@ export function setupPartner(env: { editor: PlanEditor; toast: (t: string, k?: "
     const url = URL.createObjectURL(file); setTimeout(() => URL.revokeObjectURL(url), 120_000);
     if (!send) { window.open(url, "_blank"); return; }
     h("a", { href: url, download: file.name }).click();
+    if (!s.email) { env.toast(`${short} hat noch keine E-Mail für Bestellungen hinterlegt. Das PDF ist gespeichert, bitte schick es selbst.`); return; }
     location.href = `mailto:${s.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`;
     env.toast("Das PDF ist gespeichert und deine E-Mail an " + short + " ist vorbereitet. Bitte das PDF noch anhängen.");
   }

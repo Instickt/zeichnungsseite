@@ -81,6 +81,10 @@ for (const mobile of [false, true]) {
   await p.goto(link); await p.waitForSelector("#px-hello[open]", { timeout: 30000 });
   r.check(`${n}: Link geht auf einem anderen Gerät`, (await p.textContent("#px-hello h2")) === `Hallo Neu ${n}`); await p.click("#px-go");
   r.check(`${n}: kein Beispielplan und kein Zurück-Knopf`, !(await p.$("#px-back")) && await p.evaluate(() => window.__plan.editor.project.pages.every((g) => !g.elements.length)));
+  // Leitung mit echten Klicks zeichnen: „Fertig“ darf nicht unter der Bestellleiste liegen
+  if (mobile) await p.click("text=Ohne Grundriss"); await p.evaluate(() => document.querySelector('[data-ptool="pipe"]').click()); await p.locator("#kt-box .kt-chip[data-size]").nth(1).click(); await p.locator("#kt-box").getByText("Loszeichnen").click();
+  for (const [x, y] of mobile ? [[90, 250], [280, 250], [280, 400]] : [[420, 350], [700, 350], [700, 520]]) { await p.waitForTimeout(350); if (mobile) await p.touchscreen.tap(x, y); else await p.mouse.click(x, y); }
+  await p.click("#pl-poly-done", { timeout: 5000 }); await p.waitForSelector("#px-list li b", { state: "attached" }); r.check(`${n}: gezeichnete Leitung kommt in die Bestellliste`, /Ring/.test(await p.textContent("#px-list li b")));
   // offline weiterarbeiten
   await cc.route(`${API}/**`, (x) => x.abort()); await p.reload(); await p.waitForSelector("#px-list"); r.check(`${n}: Server weg, Planer geht weiter`, true);
   const n2 = await cc.newPage(); await n2.goto(url("planung.html?k=abcdefghjk")); await n2.waitForSelector("#px-refused button"); r.check(`${n}: ohne Netz klarer Hinweis`, /Keine Verbindung/.test(await n2.textContent("#px-refused"))); await n2.close(); await cc.unroute(`${API}/**`);
