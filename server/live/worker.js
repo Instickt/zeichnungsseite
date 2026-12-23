@@ -18,6 +18,8 @@
  *   Kundenseite (ein fester Link, dessen Inhalt der Betrieb erneuern kann; verschlüsselt, der Schlüssel steht nur im Link):
  *   POST /v { secret (SHA-256), page } → { id, at } · GET /v/<id>?at=<Stand> → { at, page } oder { at, same }
  *   POST /v/<id> { secret (Klartext), page } → { at } · POST /v/<id>/off { secret } → abgeschaltet (danach 410)
+ *   Besuche (ohne Namen, Adressen, Kennungen auf dem Gerät): POST /hit { id, a, n?, off? } → { s: Sekunden bis zum nächsten Zeichen }
+ *   GET /op/stats?t= (Betreiber) → { live, areas, days }
  *   POST /r/<id>/admin?t=<Besitzer> → { action: "rules" | "close" } ohne den Raum zu betreten
  */
 
@@ -40,6 +42,13 @@ const CODE_MS = 10 * 60 * 1000;   // so lange gilt ein Raum-Code
 const CODE_TRIES = 10;            // so viele falsche Codes je Anschluss in 10 Minuten
 const CODE_ASKS = 20;             // so viele Geräte je Code
 const CODE_MAX = 2000;            // so viele Codes gleichzeitig
+export const HIT_AREAS = ["start", "zeichnen", "baugruppe", "mindmap", "leitungsplan", "kuehllast", "besprechung"];
+const HIT_DAYS = 60;              // so viele Tage bleiben die Tageszahlen
+const HIT_MAX = 20000;            // so viele Zeichen je Tag: danach ruht die Zählung, damit die Live-Räume ihr Kontingent behalten
+const HIT_LIVE = 2000;            // so viele Fenster gleichzeitig
+/** Sekunden bis zum nächsten Zeichen: je mehr gerade da sind, desto seltener */
+export const hitEvery = (live) => (live < 20 ? 60 : live < 60 ? 180 : 600);
+const berlinDay = (at) => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(at);
 const opBlobOk = (b) => typeof b === "string" && ENC_RE.test(b) && b.length < 2000;
 
 function originOk(o) { return ORIGINS.includes(o) || o === "null" || /^http:\/\/localhost(:\d+)?$/.test(o); }
@@ -138,8 +147,41 @@ export class Registry {
     }
     return no(404);
   }
+  /**
+   * Besuche (eigene Instanz „stats“). Gespeichert werden nur Tageszahlen und, solange ein Fenster offen ist,
+   * dessen Zufallsnummer mit Bereich und Ablaufzeit. Die Nummer entsteht bei jedem Öffnen neu.
+   */
+  async hit(d, now = Date.now()) {
+    const st = this.ctx.storage, day = berlinDay(now);
+    const t = (await st.get(`d:${day}`)) || { v: 0, p: 0, max: 0, hits: 0, a: {} };
+    if (t.hits >= HIT_MAX) return { s: 0 };
+    const live = (await st.get("live")) || {};
+    for (const k of Object.keys(live)) if (live[k].u <= now) delete live[k];
+    t.hits++;
+    if (d.off) delete live[d.id];
+    else {
+      const known = live[d.id];
+      if (!known && Object.keys(live).length >= HIT_LIVE) return { s: 0 };
+      if (d.first && !known) { t.p++; t.a[d.a] = (t.a[d.a] || 0) + 1; if (d.n) t.v++; }
+      live[d.id] = { a: d.a, u: now };
+    }
+    const n = Object.keys(live).length, s = hitEvery(n);
+    if (!d.off) live[d.id].u = now + (s * 1.5) * 1000;
+    t.max = Math.max(t.max, n);
+    await st.put({ live, [`d:${day}`]: t });
+    if (t.hits === 1) { const old = [...(await st.list({ prefix: "d:" })).keys()].sort().slice(0, -HIT_DAYS); if (old.length) await st.delete(old); }
+    return { s };
+  }
+  async stats(now = Date.now()) {
+    const live = Object.values((await this.ctx.storage.get("live")) || {}).filter((x) => x.u > now), areas = {};
+    for (const x of live) areas[x.a] = (areas[x.a] || 0) + 1;
+    const days = [...await this.ctx.storage.list({ prefix: "d:" })].map(([k, t]) => ({ day: k.slice(2), visits: t.v, pages: t.p, max: t.max, areas: t.a, full: t.hits >= HIT_MAX }));
+    return { live: live.length, areas, today: berlinDay(now), days: days.sort((a, b) => (a.day < b.day ? 1 : -1)) };
+  }
   async fetch(request) {
     const url = new URL(request.url);
+    if (url.pathname === "/hit") return json(await this.hit(await request.json()), 200, {});
+    if (url.pathname === "/stats") return json(await this.stats(), 200, {});
     if (url.pathname.startsWith("/code/")) return this.codes(url.pathname.slice(6), await request.json(), request.headers.get("X-Von") || "");
     if (url.pathname === "/add") {
       const d = await request.json();
@@ -627,6 +669,19 @@ export default {
       const r = await env.PAGES.get(env.PAGES.idFromName(id)).fetch(`https://page/${pg[1] ? (pg[2] ? "off" : "") : "new"}${url.search}`, { method: request.method, body });
       const out = await r.json();
       return json(pg[1] || !r.ok ? out : { id, ...out }, pg[1] || !r.ok ? r.status : 201, { ...h, "Cache-Control": "no-store" });
+    }
+    if (request.method === "POST" && url.pathname === "/hit") {
+      if (!originOk(origin) || origin === "null") return json({ error: "Herkunft" }, 403, h);
+      const t = await request.text();
+      let d; try { d = t.length > 300 ? null : JSON.parse(t); } catch { d = null; }
+      if (!d || typeof d.id !== "string" || !/^[a-f0-9]{16}$/.test(d.id) || !HIT_AREAS.includes(d.a)) return json({ error: "Format" }, 400, h);
+      const r = await env.REG.get(env.REG.idFromName("stats")).fetch("https://reg/hit", { method: "POST", body: JSON.stringify({ id: d.id, a: d.a, first: d.first === true, n: d.n === true, off: d.off === true }) });
+      return json(await r.json(), r.status, h);
+    }
+    if (request.method === "GET" && url.pathname === "/op/stats") {
+      if (!originOk(origin)) return json({ error: "Herkunft" }, 403, h);
+      if (!await isOperator(env, url.searchParams.get("t"))) return json({ error: "kein Betreiber" }, 403, h);
+      return json(await (await env.REG.get(env.REG.idFromName("stats")).fetch("https://reg/stats")).json(), 200, { ...h, "Cache-Control": "no-store" });
     }
     const cd = /^\/code\/(new|poll|answer|stop|ask|get)$/.exec(url.pathname);
     if (cd && request.method === "POST") {

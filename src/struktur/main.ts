@@ -29,6 +29,7 @@ import { DARK, LIGHT, contentSvg, defs, standaloneSvg } from "./render";
 import { STEPS_SM } from "./help";
 import { setupSaveReminder } from "../saveReminder";
 import "../mobile/shell";
+import { countVisit } from "../live/visits";
 const reminder = setupSaveReminder(() => save(), "„Öffnen“");
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -1115,3 +1116,5 @@ window.addEventListener("storage", (e) => {
   findText: (s: string) => { let id: string | null = null; walk(doc.root, (t) => { if (!id && t.text === s) id = t.id; }); return id; },
   screenOf: (id: string) => { const n = L?.nodes.get(id); if (!n) return null; const r = host.getBoundingClientRect(); const p = toScreen(n.x, n.y); return { x: r.left + p.x, y: r.top + p.y }; },
 };
+
+countVisit("mindmap");

@@ -44,6 +44,7 @@ import { setupSaveReminder } from "../saveReminder";
 import { liveOn } from "../live/config";
 import { setupLiveAsm, type LiveAsm } from "./live";
 import "../mobile/shell";
+import { countVisit } from "../live/visits";
 const reminder = setupSaveReminder(() => void exportAs("json"), "„Öffnen“");
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -1361,3 +1362,5 @@ idbGet().then(async (s) => {
   setPose: (id: string, pose: Pose) => { const p = partById(id); if (p) { p.pose = pose; afterChange(); } },
 };
 void ([] as unknown as Ref[]);
+
+countVisit("baugruppe");

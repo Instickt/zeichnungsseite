@@ -26,6 +26,7 @@ import { renderBetreiber, OP_KEY } from "./betreiber";
 import { codeBox, enterCode, isCode } from "../live/code";
 import { liveOn } from "../live/config";
 import { openWhatsapp } from "../whatsapp";
+import { countVisit } from "../live/visits";
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
@@ -1052,3 +1053,5 @@ const inMeeting = () => !!S && !S.ended && !!S.ws;
 keepMeetingOnNavigate(inMeeting, () => toast("Neuer Tab geöffnet – die Besprechung läuft hier weiter. Oben in jedem Bereich siehst du „Besprechung läuft“."));
 window.addEventListener("beforeunload", (e) => { if (S?.me && !S.ended) { e.preventDefault(); e.returnValue = ""; } });
 window.addEventListener("pagehide", () => { if (S?.me) clearActive(); });
+
+countVisit("besprechung");

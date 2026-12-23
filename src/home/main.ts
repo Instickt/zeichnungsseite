@@ -11,6 +11,7 @@ import { renderRecent } from "./recentFiles";
 import { enterCode } from "../live/code";
 import { liveOn } from "../live/config";
 import "../mobile/shell";
+import { countVisit } from "../live/visits";
 
 applyIcons(document);
 
@@ -64,3 +65,5 @@ function countUp(root: HTMLElement): void {
     document.head.append(l);
   }, 1500));
 }
+
+countVisit("start");

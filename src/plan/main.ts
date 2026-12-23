@@ -66,6 +66,7 @@ import { drawNet, drawPasses, tidyLabels } from "./netDraw";
 import { applyLinks, captureLinks, deviceAccepts, endPoint, familyOf, lineFam, nearestOn, networkOf, type EndRef, type Links } from "./network";
 import { dragRectCorner, reattachOpening } from "./building";
 import "../mobile/shell";
+import { countVisit } from "../live/visits";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -2978,3 +2979,5 @@ mountAreas(() => {
   renderPanel(); render();
 });
 applyArea();
+
+countVisit("leitungsplan");
