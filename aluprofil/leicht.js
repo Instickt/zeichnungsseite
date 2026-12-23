@@ -21,10 +21,3 @@ export function merged(list, Mat = THREE.MeshLambertMaterial) {
   for (const o of by.values()) { const q = new THREE.BufferGeometry(); q.setAttribute("position", new THREE.Float32BufferAttribute(o.p, 3)); q.setAttribute("normal", new THREE.Float32BufferAttribute(o.n, 3)); const m = new THREE.Mesh(q, new Mat({ color: o.color, transparent: o.op < 1, opacity: o.op, depthWrite: o.op >= 1 })); if (o.op < 1) m.renderOrder = 2; g.add(m); }
   return g;
 }
-
-/** Vorbereitete Größen für die 3D-App von Google (sie kann nur fertige Dateien aus dem Netz öffnen) */
-export const SIZES = {
-  vordach: { w: [1000, 1500, 1900, 2500, 3000], d: [800, 1000, 1300] }, terrasse: { w: [3000, 4000, 5000, 6000], d: [2000, 2800, 3500] }, carport: { w: [3000, 5000, 6000], d: [2900] },
-  werkbank: { w: [1000, 1300, 1600, 2000], d: [600, 700, 800] }, gestell: { w: [800, 1200, 1600], d: [600, 800] }, regal: { w: [800, 1000, 1500], d: [400, 600] }, wagen: { w: [700, 900, 1200], d: [550] }, haube: { w: [500, 700, 1000], d: [600] }, frei: { w: [600, 1000, 1500], d: [600] },
-};
-export function nearest(st) { const S = SIZES[st.t], n = (a, v) => a.reduce((x, y) => (Math.abs(y - v) < Math.abs(x - v) ? y : x)), w = n(S.w, st.w), d = n(S.d, st.d); return { w, d, file: `${st.t}-${w}x${d}.glb` }; }
