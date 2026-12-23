@@ -26,6 +26,7 @@ const scr = (px, py) => page.evaluate(([x, y]) => {
 }, [px * 10, -py * 10]);
 const clickPx = async (px, py) => { const p = await scr(px, py); await page.mouse.click(p.x, p.y); };
 await page.uncheck("#pl-snap");
+const los = async () => { if (await page.isVisible("#kt-go")) await page.click("#kt-go"); }; // Fenster „Was möchtest du zeichnen?“ schließen, es liegt über dem Plan
 
 // Grundriss und Maßstab wie in Schritt 69
 await page.setInputFiles("#pl-file-bg", "tests/e2e/assets/grundriss-eg.png");
@@ -40,6 +41,7 @@ let p;
 const draw = async (tool, kind, y) => {
   await page.click(`[data-ptool="${tool}"]`);
   if (kind) await page.selectOption("#tpl-pipe-kind", kind);
+  await los();
   await clickPx(300, y); await clickPx(800, y);
   await page.click("#pl-poly-done");
   await page.waitForSelector("#pl-mm-apply");
