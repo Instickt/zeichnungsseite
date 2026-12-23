@@ -276,8 +276,8 @@ function openLoad() {
   openPop(...near("d-load"), T.kind ? "Schnee und Wind" : "Last und Maschine", "", ...kids);
 }
 function view3() {
-  closePop(); let lost = false;
-  openView({ st, name: TEMPLATES[st.t].name, onWall: dachT() && !TEMPLATES[st.t].free, save, solids: () => solids(M), free: () => { lost = true; renderer?.forceContextLoss(); }, done: () => { if (lost) renderer?.forceContextRestore(); lost = false; setTimeout(() => size(true), 60); } });
+  closePop();
+  openView({ st, name: TEMPLATES[st.t].name, onWall: dachT() && !TEMPLATES[st.t].free, save, solids: () => solids(M), done: () => setTimeout(() => size(true), 60) });
 }
 
 /* ---------- Rechte Leiste: Ergebnisse und Hilfe ---------- */

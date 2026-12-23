@@ -4,5 +4,4 @@ Quelle der versteckten Testseite `public/aluprofil-test/`. Nach Änderungen neu 
 
     node aluprofil/bauen.mjs
 
-`public/aluprofil-test/ar/*.glb` sind vorbereitete Größen für „Herumlaufen“ auf Android (siehe `SIZES` in `leicht.js`).
-Die 3D-App von Google kann nur fertige Dateien aus dem Netz öffnen. Ändern sich Vorlagen, müssen sie neu erzeugt werden.
+„Vor Ort ansehen“ läuft ganz im Browser: `folgen.js` verfolgt das Kamerabild, `ar.js` zeichnet das Gestell darüber.
