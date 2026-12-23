@@ -61,5 +61,22 @@ for (const [n, o] of [["pc", {}], ["handy", { viewport: { width: 393, height: 83
   }
   await O.context().close();
 }
+// „Anonyme Zählung“ in der Fußzeile erklärt sich selbst (PC: Fußzeile, Handy: Menü)
+const UA = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/131 Mobile Safari/537.36";
+for (const [n, o] of [["pc", {}], ["handy", { viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true, userAgent: UA }]]) {
+  const p = await ctx({ human: false, ...o });
+  for (const pg of ["index", "zeichnen", "baugruppe", "struktur", "planung", "kuehllast", "besprechung"]) {
+    await p.goto(new URL(`${pg}.html`, BASE).href); await p.waitForTimeout(500);
+    await p.evaluate(() => document.querySelectorAll("dialog[open]").forEach((d) => d.close()));
+    const url = p.url();
+    if (n === "handy") { await p.locator(".m-burger, #m-burger, [aria-label*='Menü']").first().click(); await p.locator(".m-drawer-legal button", { hasText: "Anonyme Zählung" }).click(); }
+    else await p.locator("[data-count-info]").click();
+    const ok = await p.waitForSelector("#count-info[open]", { timeout: 3000 }).then(() => p.evaluate(() => { const e = document.querySelector("#count-info"), b = e.getBoundingClientRect(), c = getComputedStyle(e); return b.left >= 0 && b.right <= innerWidth && b.bottom <= innerHeight + 1 && e.scrollWidth <= e.clientWidth && c.color !== c.backgroundColor; }), () => false);
+    if (SHOT) await p.screenshot({ path: `${SHOT}/info-${n}-${pg}.png` });
+    await p.click("#count-info-close").catch(() => {}); await p.waitForSelector("#count-info", { state: "detached", timeout: 2000 }).catch(() => {});
+    r.check(`${n} ${pg}: Hinweis zur Zählung öffnet und schließt`, ok && p.url() === url && !(await p.$("#count-info")));
+  }
+  await p.context().close();
+}
 r.check("keine Fehler", !errors.length, errors.join(" | "));
 await b.close(); process.exit(r.finish());

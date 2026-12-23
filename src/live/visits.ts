@@ -5,6 +5,7 @@
  * Wer im Browser „Nicht verfolgen“ eingestellt hat, wird nicht gezählt, der Betreiber selbst auch nicht.
  */
 import { LIVE } from "./config";
+import { initCountInfo } from "./countInfo";
 import { loadCreds } from "./operator";
 
 export type VisitArea = "start" | "zeichnen" | "baugruppe" | "mindmap" | "leitungsplan" | "kuehllast" | "besprechung";
@@ -21,6 +22,7 @@ export function mayCount(o: { api: string; host: string; dnt: boolean; robot: bo
 }
 
 export function countVisit(area: VisitArea): void {
+  initCountInfo();
   const nav = navigator as Navigator & { globalPrivacyControl?: boolean };
   let operator = false; try { operator = !!loadCreds(); } catch { /* kein Speicher */ }
   if (!mayCount({ api: LIVE.api, host: location.host, dnt: nav.doNotTrack === "1" || nav.globalPrivacyControl === true, robot: nav.webdriver, operator })) return;

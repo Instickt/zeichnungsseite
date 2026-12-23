@@ -1131,3 +1131,8 @@ body.bkb .w3-skrow { display: contents; }
 /* Einladung: gleich in 3D zusehen oder normal in den Plan */
 .live-dlg .live-view.primary { background: var(--live-green); border-color: #43c46a; color: #fff; }
 .live-views { display: grid; gap: 0.5rem; margin: 0.8rem 0; } .live-dlg .live-view { display: grid; gap: 2px; justify-items: start; text-align: left; min-height: 60px; padding: 0.6rem 0.9rem; border-radius: 12px; border: 1px solid #43c46a; } .live-view b { font-size: 1.02rem; } .live-view span { font-size: 0.82rem; font-weight: 400; opacity: 0.9; }
+
+/* „Anonyme Zählung“ aus der Fußzeile */
+.count-info { width: min(34rem, 94vw); max-width: none; max-height: 90dvh; overflow: auto; box-sizing: border-box; font-size: 1rem; }
+.count-info h2 { outline: none; } .count-info h3 { margin: 0.7rem 0 0.1rem; font-size: 0.95rem; } .count-info p { margin: 0; line-height: 1.45; } .count-info p:last-of-type { margin: 0.8rem 0; }
+body .count-info button { min-height: 44px; width: 100%; }
