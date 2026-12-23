@@ -106,3 +106,7 @@ nav.leiste{display:flex;flex-wrap:wrap;gap:0 30px;padding-block:6px}nav.leiste a
 .lief{background:#fff;border-radius:18px;padding:22px;margin-top:20px}.lief h2{font-size:25px;margin-bottom:14px}.lief .ende{min-height:60px;justify-content:center;align-items:center;display:flex}.felder{display:grid;grid-template-columns:120px 1fr;gap:14px;margin-top:18px}.feld span{display:block;font-weight:600;font-size:15px;margin-bottom:5px}.feld.voll{grid-column:1/-1}.feld input{width:100%;height:50px;border:2px solid #B7C3CA;border-radius:12px;padding:0 14px;background:#fff}.feld input:focus{outline:3px solid var(--cyan);border-color:var(--ink)}
 .hoch{display:flex;align-items:center;gap:16px;margin-top:18px;border:2.5px dashed #8FA3AF;border-radius:16px;padding:16px 20px;cursor:pointer;position:relative}.hoch:hover,.hoch:focus-within{background:var(--tint);border-color:var(--ink)}.hoch input{position:absolute;inset:0;opacity:0;cursor:pointer}.hoch b,.hoch small{display:block}.hoch small{color:var(--grau)}.hoch.da{border-style:solid;border-color:#2FA866;background:#ECF8F1}.hoch.da svg{color:#1D7A48}
 @media(max-width:760px){.zuege,.ablauf{grid-template-columns:minmax(0,1fr)}}
+
+span.schild3.mass3{color:var(--ink);background:#fff;font-size:15px;padding:2px 9px;pointer-events:none;box-shadow:0 1px 5px #0b2a3a33}
+.groessen{margin-top:16px;flex-wrap:wrap}.hinweis3{margin:14px 0 0;font-size:15px;opacity:.75}
+#andere{margin:0}#andere:not(:empty){margin-top:16px}#andere .karte{margin:0}

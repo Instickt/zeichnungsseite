@@ -12,7 +12,7 @@ const SHOP = 'https://www.shop-bkb.de', CAD = 'https://instickt.github.io/zeichn
 const media = (id, b, hoch = b) => `https://static.wixstatic.com/media/${encodeURIComponent(id)}/v1/fit/w_${b},h_${hoch},q_85/bild.webp`;
 const handy = matchMedia('(max-width:760px)');
 
-let P = [], KAT = {}, idx = [], nachId = new Map(), nachSlug = new Map(), korb = null;
+let EINBAU = {}, P = [], KAT = {}, idx = [], nachId = new Map(), nachSlug = new Map(), korb = null;
 
 /* Bausteine */
 const ohneBild = `<span class="ohne">${ic('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 6"/>', 34)}Bild folgt</span>`;
@@ -64,6 +64,22 @@ function tafel3(i) {
   e.innerHTML = `<div class="karte">${foto(p, 320)}<div><strong>${h(o[2])}</strong><small>${h(o[3])}</small><div class="fuss"><b>${preis(p)}</b><a class="k" href="${link(p)}">Ansehen</a></div></div></div>`;
   $$('button.schild3,[data-teil]').forEach(s => { const an = s.textContent === o[0]; s.classList.toggle('an', an); s.setAttribute('aria-pressed', an); });
 }
+/* Zubehör am Einsatzort: Maße kommen aus dem Datenblatt, nur solche Artikel bekommen die Ansicht */
+const EINBAUTEXT = { konsole: ['So sitzt die Konsole an der Wand', 'Tiefe × Höhe × Breite'], sockel: ['So steht dein Gerät auf dem Dach', 'Länge × Breite × Höhe'], rahmen: ['So trägt der Fuß einen ganzen Rahmen', 'Länge × Breite'], kanal: ['So läuft der Kanal an der Wand', 'Breite × Tiefe'], rinne: ['So führt die Rinne über das Dach', 'Breite × Höhe'], pumpe: ['So sitzt die Pumpe unter dem Innengerät', 'Länge × Tiefe × Höhe'], gehaeuse: ['So steht dein Gerät im Gehäuse', 'Breite × Tiefe × Höhe'], dach: ['So kommen die Leitungen durchs Dach', 'Öffnung und Höhe'], wanne: ['So fängt die Wanne das Wasser auf', 'Breite × Tiefe'] };
+const FOLGE = { konsole: 'lhb', sockel: 'lbh', rahmen: 'lb', kanal: 'bt', rinne: 'bh', pumpe: 'lbh', gehaeuse: 'bth', dach: 'bth', wanne: 'bt' };
+const einbauVon = p => { for (const v of p.v) { const e = EINBAU[v[1].trim().slice(0, 12)]; if (e) return { art: e[0], masse: e[1], serie: e[2] }; } return null; };
+const massText = ({ art, masse: m }) => [...FOLGE[art]].map(k => k === 't' && m.tt ? m.tt.replace(' mm', '') : Math.round(m[k] * 1000)).join(' × ') + ' mm';
+let reihe = [];
+function einbauteil(p) {
+  const e = einbauVon(p); if (!e) return ''; const m = new Map([[massText(e), { p, e }]]);
+  for (const q of P) { const x = q !== p && q.da && einbauVon(q); if (x && x.serie === e.serie && !m.has(massText(x))) m.set(massText(x), { p: q, e: x }); }
+  reihe = [...m].map(([t, x]) => ({ t, ...x })).sort((a, b) => [...FOLGE[e.art]].reduce((d, k) => d || a.e.masse[k] - b.e.masse[k], 0)); const [titel, wie] = EINBAUTEXT[e.art];
+  return `<section class="sek"><div class="w"><h2>${titel}</h2><p class="unter">${reihe.length > 1 ? 'Tippe eine Größe an, das Bild passt sich an.' : 'Dreh das Bild und schau es dir von der Seite an.'}</p><div class="drei" data-drei="einbau">${GRIFF}</div>${reihe.length > 1 ? `<div class="chips groessen" role="group" aria-label="${wie}">${reihe.map((x, i) => `<button type="button" class="c${x.p === p ? ' an' : ''}" data-groesse="${i}" aria-pressed="${x.p === p}">${x.t}</button>`).join('')}</div>` : ''}<div class="tafel3" id="andere"></div><p class="hinweis3">${wie} nach Herstellerangabe. Haus und Klimagerät sind nur beispielhaft gezeichnet.</p></div></section>`;
+}
+function groesse3(i) {
+  const x = reihe[i]; if (!x) return; szene.einbau?.masse(x.e.masse); $$('[data-groesse]').forEach((b, n) => { b.classList.toggle('an', n === i); b.setAttribute('aria-pressed', n === i); });
+  $('#andere').innerHTML = x.p === A.p ? '' : `<div class="karte">${foto(x.p, 320)}<div><strong>${h(x.p.name)}</strong><div class="fuss"><b>${preis(x.p)}</b><a class="k" href="${link(x.p)}">Ansehen</a></div></div></div>`;
+}
 let auge3; function dreiStart() {
   auge3?.disconnect(); szene = {}; const l = $$('[data-drei]'); if (!l.length) return;
   auge3 = new IntersectionObserver(es => es.forEach(async e => {
@@ -72,6 +88,7 @@ let auge3; function dreiStart() {
       const m = await D3(); if (!el.isConnected) return;
       if (art === 'raum') { szene.raum = m.raum(el, { punkte: TEILE3.map(([id, i]) => ({ id, name: ORTE[i][0], dx: handy.matches ? 0 : VERSATZ[id][0], dy: handy.matches ? 0 : VERSATZ[id][1] })), tippe: id => tafel3(TEILE3.find(x => x[0] === id)[1]) }); tafel3(0); }
       if (art === 'weg') szene.weg = m.raum(el, { strecken: [...strecken], punkte: [['innen', '#1477A0', 0, -26], ['wand', '#7443B8', 0, -26], ['draussen', '#A94F20', 48, 0]].map(([id, farbe, dx, dy], i) => ({ id, name: komma(strecken[i]) + ' m', farbe, dx, dy, knopf: false, klasse: 'zahl' })) });
+      if (art === 'einbau') szene.einbau = m.einbau(el, einbauVon(A.p));
       if (art === 'boerdel') szene.boerdel = m.boerdel(el);
       el.classList.add('da');
     } catch (x) { // ohne 3D bleibt die gezeichnete Ansicht
@@ -156,7 +173,7 @@ function normal(p) {
   const aehnlich = P.filter(q => q !== p && q.da && q.bild).map(q => [eng(q.kat).filter(k => meine.includes(k)).reduce((s, k) => s + 1 / groesse[k], 0), q]).filter(x => x[0]).sort((x, y) => y[0] - x[0] || x[1].min - y[1].min).slice(0, 4).map(x => x[1]);
   return [p.name, `<section class="tint"><div class="w">${pfadVon(p, p.name)}<div class="art"><div class="schau"><div class="f" id="gross"></div>${p.bilder.length > 1 ? `<div class="minis">${p.bilder.map((x, i) => `<button type="button" data-bild="${i}" aria-label="Bild ${i + 1}"><img src="${media(x, 160)}" alt=""></button>`).join('')}</div>` : ''}</div>
 <div class="kauf"><h1>${h(p.name)}</h1><p class="nr" id="nr"></p>${opt}${mengezeile}<div class="preis"><b class="zahl" data-preis></b><span class="zahl" data-info></span></div>${steuer()}${kaufknopf(p)}<p class="lager" id="lager"></p></div></div></div></section>
-<section class="sek" id="mehr"></section>${aehnlich.length ? `<section class="sek tint"><div class="w"><h2>Ähnliche Artikel</h2><div class="liste">${aehnlich.map(q => kachel(q)).join('')}</div>${b ? `<div class="mitte"><a class="k weiss" href="#/bereich/${b.id}">Alles aus ${h(b.name)}</a></div>` : ''}</div></section>` : ''}${p.extra ? '' : leiste}`, p.extra ? '' : 'leiste'];
+${einbauteil(p)}<section class="sek" id="mehr"></section>${aehnlich.length ? `<section class="sek tint"><div class="w"><h2>Ähnliche Artikel</h2><div class="liste">${aehnlich.map(q => kachel(q)).join('')}</div>${b ? `<div class="mitte"><a class="k weiss" href="#/bereich/${b.id}">Alles aus ${h(b.name)}</a></div>` : ''}</div></section>` : ''}${p.extra ? '' : leiste}`, p.extra ? '' : 'leiste'];
 }
 const strecken = [2, .5, 2];
 function malen() { // alles auf der Artikelseite, was von der Auswahl abhängt
@@ -356,7 +373,7 @@ document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset, tu = d.tu;
   if (d.ort) return ort(b.closest('.haus'), +d.ort);
   if (d.an) { ZIEL.an = d.an; const y = scrollY; weg(false); return scrollTo(0, y); }
-  if (d.teil) return tafel3(+d.teil);
+  if (d.teil) return tafel3(+d.teil); if (d.groesse) return groesse3(+d.groesse);
   if (d.laenge) return waehle(0, +d.laenge);
   if (d.ende) return waehle(1, +d.ende);
   if (d.opt) return waehle(+d.opt, +d.wert);
@@ -395,7 +412,7 @@ kopf();
 const anm = /[#&](code|error)=/.test(location.hash) && location.hash.includes('state=') ? await zurueckVomAnmelden(location.hash.slice(1)) : null;
 try {
   const d = await (await fetch('daten.json')).json(); KAT = d.kat;
-  P = d.P.map(([id, name, slug, bilder, kat, marke, min, max, da, optionen, extra, v]) => ({ id, name, slug, bilder: bilder.map(b => b[0]), bild: bilder[0]?.[0], kat, marke, min, max, da: !!da, optionen, extra, v, worte: kat.map(k => KAT[k] || '').join(' ') + ' ' + marke + ' ' + v.map(x => x[1]).join(' ') }));
+  EINBAU = d.E || {}; P = d.P.map(([id, name, slug, bilder, kat, marke, min, max, da, optionen, extra, v]) => ({ id, name, slug, bilder: bilder.map(b => b[0]), bild: bilder[0]?.[0], kat, marke, min, max, da: !!da, optionen, extra, v, worte: kat.map(k => KAT[k] || '').join(' ') + ' ' + marke + ' ' + v.map(x => x[1]).join(' ') }));
   P.forEach(p => { nachId.set(p.id.slice(0, 8), p); nachSlug.set(p.slug, p); });
   P = P.filter(p => p.min > 0); idx = index(P);
   weg(); holKorb(); if (anm === false) melde('Die Anmeldung hat nicht geklappt. Bitte versuch es noch einmal.', { schlecht: true });
