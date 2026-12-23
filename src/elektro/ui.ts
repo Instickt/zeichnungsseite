@@ -122,6 +122,8 @@ export function setupElectro(env: ElEnv): ElUi {
     if (!env.canEdit()) { env.toast("Hier kannst du nur ansehen."); return; }
     const F = FAMILY[f], cur = F.tiles.find((t) => t.kind === picked.kind && t.more?.name === picked.more.name) ?? F.tiles[f === "steckdose" ? 1 : f === "geraet" && basis().use === "betrieb" ? Math.max(0, F.tiles.findIndex((t) => t.kind === "motor")) : 0];
     picked.kind = cur.kind; picked.more = { ...cur.more };
+    // eine alte Meldung darf die Stelle zum Setzen nicht verdecken
+    const old = document.getElementById("toast"); if (old) old.hidden = true;
     env.select(null); env.setTool("edev"); env.help(f === "verteiler" ? "el-board-set" : "el-place");
     const paint = () => {
       const e = show(F.title, ICON[f], `<div class="el-tiles">${F.tiles.map((t, i) => `<button type="button" data-t="${i}" aria-pressed="${t.kind === picked.kind && t.more?.name === picked.more.name}"><svg viewBox="-1.25 -.85 2.5 1.7" aria-hidden="true">${symbol({ kind: t.kind, name: t.more?.name })}</svg>${t.text}</button>`).join("")}</div>

@@ -27,8 +27,10 @@ export function propose(site: Site): Part[] {
   const out = pack0(site); if (!isHome(site)) return out;
   // Wohnung: mindestens so viele Kreise, wie DIN 18015-2 für die Fläche vorsieht. Geteilt wird nach Räumen, Licht zuerst
   const want = minCircuits(site.rooms.reduce((s, r) => s + area(r), 0)), rooms = (p: Part) => [...new Set(p.devs.map((d) => d.room))], some = (p: Part) => p.role !== "fest" && rooms(p).length > 1;
-  while (out.some((p) => p.role !== "fest") && out.filter((p) => p.role !== "fest").length < want && out.some(some)) {
-    const lights = out.filter((p) => p.role === "licht").length, i = out.map((p, k) => ({ p, k })).filter((x) => some(x.p)).sort((a, b) => (lights < 2 ? Number(b.p.role === "licht") - Number(a.p.role === "licht") : 0) || rooms(b.p).length - rooms(a.p).length)[0].k;
+  // Licht auf mindestens zwei Kreise, damit beim Auslösen nicht die ganze Wohnung dunkel ist
+  const lightsOf = () => out.filter((p) => p.role === "licht").length, dark = () => lightsOf() === 1 && out.some((p) => p.role === "licht" && rooms(p).length > 3);
+  while (dark() || (out.filter((p) => p.role !== "fest").length < want && out.some(some))) {
+    const lights = lightsOf(), i = out.map((p, k) => ({ p, k })).filter((x) => some(x.p)).sort((a, b) => (lights < 2 ? Number(b.p.role === "licht") - Number(a.p.role === "licht") : 0) || rooms(b.p).length - rooms(a.p).length)[0].k;
     const p = out[i], R = rooms(p), first = new Set(R.slice(0, Math.ceil(R.length / 2))), part = (keep: boolean): Part => ({ ...p, devs: p.devs.filter((d) => first.has(d.room) === keep) });
     out.splice(i, 1, part(true), part(false));
   }

@@ -61,3 +61,4 @@ html.m .el-pop:not(.place) .el-body > .el-acts { position: sticky; bottom: -13px
 /* viele schmale Automaten in einer Reihe: lieber schieben als quetschen */
 .bd-box:has(.dense) { overflow-x: auto; } .bd-row.dense { min-width: 610px; }
 .el-sheet.split .el-sheetbody:has(.dense) { display: block; } .el-sheetbody:has(.dense) .bd-list { margin-top: 16px; }
+body.bkb.plan-app .toast { pointer-events: none; }
