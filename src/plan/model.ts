@@ -434,6 +434,8 @@ export interface PlanRevision {
   bom: Bom;
 }
 
+export interface PlanOrder { choice: Record<string, string>; amount: Record<string, number>; extra: { no: string; n: number }[] }
+
 export interface PlanProject {
   format: typeof PLAN_FORMAT;
   version: number;
@@ -450,6 +452,8 @@ export interface PlanProject {
   protocols?: KlimaProtocol[];
   /** Kundenübersicht: offene Punkte, Auswahl und Link (freiwillig) */
   customer?: CustomerPage;
+  /** Bestellliste bei einem Lieferanten: gewählte Artikel, eigene Mengen und was dazukommt (freiwillig) */
+  order?: PlanOrder;
   /** Bereich Heizung: Haus, Räume und Auslegung (freiwillig) */
   heating?: HeatPlan;
 }

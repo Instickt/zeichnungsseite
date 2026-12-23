@@ -1,7 +1,7 @@
 /** Auswahl beim Zeichnen: Welche Leitung, welche Größe? Öffnet sich mit „Klimaleitung“ bzw. „Kabelkanal“ und verschwindet beim ersten Punkt. */
 import { PIPE_KIND } from "../plan/elements";
 import type { PipeKind } from "../plan/model";
-import { BOXES, INCH, PAIRS, saveSizes, sizes, sizesFor, type Box, type Pair } from "./presets";
+import { BOXES, INCH, PAIRS, offered, saveSizes, sizes, sizesFor, type Box, type Pair } from "./presets";
 
 type Attrs = Record<string, string>;
 const h = <K extends keyof HTMLElementTagNameMap>(tag: K, a: Attrs = {}, ...c: (Node | string)[]): HTMLElementTagNameMap[K] => { const e = document.createElement(tag); for (const [k, v] of Object.entries(a)) if (k === "text") e.textContent = v; else e.setAttribute(k, v); e.append(...c); return e; };
@@ -47,7 +47,8 @@ export function setupToolBox(env: ToolBoxEnv): { open(what: "pipe" | "cable"): v
   const chip = (text: string, on: boolean, pick: () => void, drop?: () => void) => { const b = btn("kt-chip" + (on ? " on" : ""), { "data-size": text, "aria-pressed": String(on) }, () => { pick(); done(); }, text); return drop ? h("span", { class: "kt-own" }, b, btn("kt-drop", { "aria-label": `${text} entfernen`, title: "Eigene Größe entfernen" }, () => { drop(); done(); }, "×")) : b; };
   const input = (id: string, label: string, unit: string, mode = "decimal") => { const i = h("input", { id, type: "text", autocomplete: "off", ...(mode ? { inputmode: mode } : {}), "aria-label": label, placeholder: label }); return { i, el: h("label", { class: "kt-in" }, i, unit) }; };
   const num = (i: HTMLInputElement) => { const v = Number(i.value.trim().replace(",", ".")); return v > 0 && v <= 1000 ? v : null; };
-  const more = () => btn("kt-chip kt-plus", { id: "kt-own", "aria-expanded": String(custom) }, () => { custom = !custom; render(); if (custom) box.querySelector<HTMLElement>(".kt-form :is(input, select)")?.focus(); }, "+ Eigene Größe");
+  /** eigene Größen gibt es nicht, wenn nur das Sortiment eines Lieferanten gezeigt wird */
+  const more = () => offered() ? "" : btn("kt-chip kt-plus", { id: "kt-own", "aria-expanded": String(custom) }, () => { custom = !custom; render(); if (custom) box.querySelector<HTMLElement>(".kt-form :is(input, select)")?.focus(); }, "+ Eigene Größe");
 
   function pipeSizes(k: PipeKind): HTMLElement[] {
     const s = sizes(), pair = k.startsWith("kaelte") && s.twin;

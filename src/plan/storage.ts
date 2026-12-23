@@ -3,6 +3,7 @@
  * Datei: `.planung.json` mit Projekt und eingebetteten Plänen/Fotos (Originale).
  * Automatische Sicherung im Browser (IndexedDB) – verlässt das Gerät nicht.
  */
+import { partner } from "../partner/config";
 import { parseCustomer } from "./customerPage";
 import { parseHeating } from "../heizung/calc";
 import { PLAN_FORMAT, PLAN_VERSION, emptyPlanProject, type PlanElement, type PlanPage, type PlanProject, type PlanUnit } from "./model";
@@ -253,6 +254,10 @@ export function parsePlan(text: string): PlanFile {
   if (protocols.length) project.protocols = protocols;
   const customer = parseCustomer(pr.customer);
   if (customer) project.customer = customer;
+  if (isObj(pr.order)) {
+    const o = pr.order, map = <T extends string | number>(v: unknown, type: "string" | "number") => Object.fromEntries(Object.entries(isObj(v) ? v : {}).filter(([k, x]) => typeof x === type && (typeof x !== "number" || (Number.isInteger(x) && x >= 0)) && k !== "__proto__").slice(0, 500)) as Record<string, T>;
+    project.order = { choice: map<string>(o.choice, "string"), amount: map<number>(o.amount, "number"), extra: (Array.isArray(o.extra) ? o.extra : []).filter((e) => isObj(e) && typeof e.no === "string" && Number.isInteger(e.n) && (e.n as number) > 0).slice(0, 500).map((e) => ({ no: String(e.no).slice(0, 60), n: Number(e.n) })) };
+  }
   // nur benutzte Bilder behalten
   const used = new Set([...pages, ...project.revisions.flatMap((r) => r.pages)].flatMap((p) => [p.background, ...(p.levels ?? []).map((l) => l.background)].flatMap((b) => (b ? [b.assetId, ...(b.originalAssetId ? [b.originalAssetId] : [])] : []))));
   for (const id of protocols.flatMap(protocolImages)) used.add(id);
@@ -268,7 +273,8 @@ export function planFilename(p: PlanProject): string {
 }
 
 /* ---------------- automatische Sicherung (IndexedDB) ---------------- */
-const DB = "zeichnungsseite-planung";
+// Kunden eines Lieferanten haben ihren eigenen Plan, getrennt vom normalen Programm
+const DB = partner() ? `planung-${partner()!.client.code}` : "zeichnungsseite-planung";
 const STORE = "autosave";
 
 function openDb(): Promise<IDBDatabase> {

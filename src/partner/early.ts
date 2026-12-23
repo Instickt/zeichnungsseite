@@ -1,0 +1,51 @@
+/**
+ * Muss als Erstes geladen werden (vor der Touch-Ansicht): Name und Logo des Lieferanten einsetzen, gesperrte Bereiche und
+ * alle Wege zu bkbCAD X und zum Shop entfernen. Ohne Lieferanten-Link passiert hier nichts.
+ */
+import { BOXES, offerOnly } from "../klima/presets";
+import { CLOSED, FEATURES, partner, refused } from "./config";
+import { offerOf } from "./match";
+import "./partner.css";
+
+const P = partner();
+if (refused()) {
+  document.title = "Leitungsplaner"; document.querySelector('link[rel="icon"]')?.remove();
+  const note = document.createElement("div"), h = document.createElement("h1"), p = document.createElement("p");
+  note.id = "px-refused"; h.textContent = "Dieser Link ist nicht aktiv"; p.textContent = "Bitte frag bei deinem Lieferanten nach einem neuen Link."; note.append(h, p);
+  document.body.replaceChildren(note);
+  await new Promise<never>(() => undefined); // hält das Programm hier an, damit das normale Programm gar nicht erst startet
+}
+if (P) {
+  const { supplier: s, rights, logo } = P, name = `${s.short || s.name} Leitungsplaner`, root = document.documentElement;
+  root.classList.add("px");
+  root.style.setProperty("--px", s.color);
+  document.title = name;
+  document.querySelector<HTMLLinkElement>('link[rel="icon"]')?.setAttribute("href", logo);
+  // beim Zeichnen stehen nur Größen zur Wahl, für die es Artikel gibt
+  offerOnly(offerOf(s.articles)); if (!BOXES.length) document.querySelectorAll('[data-ptool="cable"]').forEach((e) => e.classList.add("px-off"));
+  // Knöpfe, die der Lieferant nicht freigegeben hat; leere Gruppen verschwinden mit
+  for (const f of FEATURES) if (!rights.features.includes(f.id)) for (const q of f.off) document.querySelectorAll(q).forEach((e) => e.classList.add("px-off"));
+  // als Regel, weil manche dieser Knöpfe erst später entstehen
+  const css = document.createElement("style"); css.textContent = `${CLOSED.map((q) => `html.px ${q}`).join(", ")} { display: none !important; }`; document.head.append(css);
+  for (const q of CLOSED) document.querySelectorAll(q).forEach((e) => e.classList.add("px-off"));
+  for (const g of document.querySelectorAll<HTMLElement>(".bkb-bar > .bkb-group")) { const b = [...g.querySelectorAll("button")]; if (b.length && b.every((x) => x.classList.contains("px-off"))) g.classList.add("px-off"); }
+  for (const a of ["klima", "heizung", "elektro", "lueftung"] as const) if (!rights.areas.includes(a)) root.classList.add(`px-no-${a}`);
+  if (rights.areas.length < 2) root.classList.add("px-one-area");
+  // Fußzeile: Rechtliches des Lieferanten statt des Shops
+  document.querySelectorAll('.statusbar .privacy a:not([data-legal="impressum"]):not([data-legal="datenschutz"])').forEach((a) => { const t = a.previousSibling; if (t?.nodeType === Node.TEXT_NODE) t.textContent = t.textContent!.replace(/ · $/, ""); a.remove(); });
+  const mark = () => { const i = document.createElement("img"); i.src = logo; i.alt = s.name; i.className = "px-logo"; return i; };
+  const swap = (from: ParentNode) => {
+    for (const b of from.querySelectorAll<HTMLElement>(".bkb-brand, .m-drawer-brand, .m-home-brand")) if (!b.querySelector(".px-logo")) { b.removeAttribute("data-icon"); b.replaceChildren(mark()); }
+    for (const a of from.querySelectorAll<HTMLAnchorElement>('a[href*="shop-bkb"]')) { const to = a.dataset.legal === "datenschutz" ? s.privacy : s.imprint; a.dataset.px = "1"; if (to) a.href = to; else { a.href = "#px-recht"; a.removeAttribute("target"); } }
+  };
+  const words = (n: Node) => { if (n.nodeType === Node.TEXT_NODE && /bkb-?cad/i.test(n.nodeValue!) && !(n.parentElement instanceof HTMLScriptElement)) n.nodeValue = n.nodeValue!.replace(/bkbCAD[- ]X-Server/g, "Server des Planers").replace(/bkbCAD[- ]X/g, name); };
+  const sweep = (n: Node) => {
+    if (n.nodeType === Node.TEXT_NODE) return words(n);
+    if (!(n instanceof Element)) return;
+    const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT); while (w.nextNode()) words(w.currentNode);
+    for (const e of [n, ...n.querySelectorAll("[title], [aria-label]")]) for (const k of ["title", "aria-label"]) { const v = e.getAttribute(k); if (v && /bkbCAD/.test(v)) e.setAttribute(k, v.replace(/bkbCAD[- ]X/g, name)); }
+    if (n.parentElement) swap(n.parentElement);
+  };
+  sweep(document.body); swap(document);
+  new MutationObserver((l) => { for (const m of l) { m.addedNodes.forEach(sweep); if (m.type === "characterData") words(m.target); } }).observe(document.body, { childList: true, characterData: true, subtree: true });
+}
