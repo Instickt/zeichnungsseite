@@ -615,7 +615,7 @@ export function setupLive(host: LiveHost): { get session(): LiveSession | null; 
   /* ---------- Hinweis unten („Daten bleiben auf diesem Gerät“ stimmt im Raum nicht) ---------- */
   const privacyText = document.querySelector(".privacy")?.firstChild;
   const privacyOrig = privacyText?.textContent ?? "";
-  const setPrivacy = (on: boolean) => { if (privacyText) privacyText.textContent = on ? "Live-Raum: verschlüsselt auf dem bkbCAD-X-Server (Cloudflare) · Keine Cookies · " : privacyOrig; };
+  const setPrivacy = (on: boolean) => { if (privacyText) privacyText.textContent = on ? "Live-Raum: verschlüsselt auf dem bkbCAD-X-Server (Cloudflare) · Keine Werbe-Cookies · " : privacyOrig; };
 
   /* ---------- Raum betreten / verlassen ---------- */
   async function enterRoom(link: RoomLink, extra: Parameters<typeof makeSession>[1] = {}, operator = false): Promise<void> {

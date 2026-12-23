@@ -17,7 +17,7 @@ export function privacyLink(): HTMLElement {
     const dlg = h("dialog", { class: "small-dialog kp-privacy-dlg", id: "kp-privacy", "aria-label": "Datenschutz im Montageprotokoll" },
       h("h3", { tabindex: "-1", autofocus: "", text: "Datenschutz im Montageprotokoll" }),
       ...PRIVACY.flatMap(([t, x]) => [h("h4", { text: t }), h("p", { text: x })]),
-      h("p", {}, "Alles Weitere steht in der ", h("a", { href: "https://www.shop-bkb.de/impressum", target: "_blank", rel: "noopener", text: "Datenschutzerklärung von Shop-BKB.de" }), "."), close);
+      h("p", {}, "Alles Weitere steht in der ", h("a", { href: "https://www.shop-bkb.de/datenschutz", target: "_blank", rel: "noopener", text: "Datenschutzerklärung von Shop-BKB.de" }), "."), close);
     close.addEventListener("click", () => dlg.close());
     dlg.addEventListener("close", () => dlg.remove());
     document.body.append(dlg);
