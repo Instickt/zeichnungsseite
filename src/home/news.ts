@@ -16,6 +16,16 @@ export interface NewsItem {
 export const NEWS: NewsItem[] = [
   {
     date: "2026-12-23",
+    area: "Alle Bereiche",
+    title: "Übungsheft zum Herunterladen",
+    text: "Zehn Aufgaben, mit denen du das Programm Schritt für Schritt kennenlernst: von der ersten Zeichnung bis zur Klimaleitung in 3D. Jeder Schritt hat ein Bild, auf dem du siehst, wo du hintippst. Das Heft wächst mit, wenn im Programm etwas dazukommt.",
+    image: "./news/uebungsheft.webp",
+    imageAlt: "Drei Seiten aus dem Übungsheft: Titelseite, Inhalt und die Aufgabe „Halter mit Zapfen“",
+    href: "./index.html#lernen",
+    linkText: "Zum Übungsheft",
+  },
+  {
+    date: "2026-12-23",
     area: "Leitungsplanung",
     title: "Kurze Erklärvideos für den Einstieg",
     text: "Neu hier? In Videos unter 20 Sekunden siehst du, wie du eine Klimaleitung misst, planst und bestellst. Du findest sie auf der Startseite und in der Leitungsplanung direkt bei der passenden Hilfe.",

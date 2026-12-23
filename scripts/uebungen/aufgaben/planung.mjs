@@ -1,0 +1,86 @@
+// Übungen im Bereich Leitungsplanung (Klima und Heizung)
+const P = (k) => (x, y) => k.mm(x, y, "__plan");
+const PLAN = [205, 100, 960, 600];
+const elemente = (k) => k.page.evaluate(() => JSON.parse(JSON.stringify(window.__plan.editor.project.pages[0].elements)));
+const stueckliste = (k) => k.page.evaluate(() => window.__plan.computeBom(window.__plan.editor.project).map((r) => ({ text: r.text, spec: r.spec, menge: r.qty })));
+const geraet = async (k, art, wo, b, t) => { await k.klick("#pl-devices"); await k.klick(`#pl-dev-${art}`); await k.tipp(wo); await k.feld("#pl-mm-w", b); await k.feld("#pl-mm-d", t); };
+
+const klima = {
+  id: "klima", bereich: "Leitungsplanung", stufe: 1, seite: "planung.html",
+  titel: "Klimaanlage fürs Büro", neu: ["Klimaleitung zeichnen, KlimaSET bestellen", "Dein Plan füllt den Warenkorb"],
+  ziel: "Außengerät draußen, Wandgerät drinnen, eine Leitung durch die Wand. Das Programm misst die Länge mit und schreibt dir die Stückliste.",
+  daten: [["Wand", "25 cm dick, 2,80 m hoch"], ["Außengerät", "800 × 300 mm"], ["Wandgerät", "800 × 220 mm"], ["Klimaleitung", "1/4\" + 3/8\""], ["Abstand der Geräte", "4 m"]],
+  schritte: [
+    { t: "Oben muss [Klima] gewählt sein. Tipp auf [Gebäudeelemente]: [Wand] und [Rechteck] sind schon an. Zieh in der Mitte eine senkrechte Wand auf, etwa 25 cm breit und 4 m lang.",
+      tu: async (k) => { const m = P(k); await k.klick("#pl-zoom-in"); await k.klick("#pl-zoom-in"); await k.klick("#pl-building"); const b = await k.bild({ marken: ["#pl-building", "#pl-bld-wall", "#pl-bld-rect"], ausschnitt: [205, 40, 960, 600] }); await k.zieh(await m(8000, 4000), await m(8250, 8000)); return b; } },
+    { t: "Höhe der Wand: **2,8** eintragen, dann [OK (Enter)].",
+      tu: async (k) => { await k.feld("#pl-bld-height", "2,8", false); const b = await k.bild({ marken: ["#pl-bld-ok"], um: ["#pl-bld-pop"], ausschnitt: PLAN }); await k.klick("#pl-bld-ok"); k.pruefe("Wand 2,80 m", (await elemente(k))[0]?.height === 2800); return b; } },
+    { t: "Tipp auf [Geräte] und wähle das [Außengerät].",
+      tu: async (k) => { await k.klick("#pl-devices"); await k.warte(700); const b = await k.bild({ marken: ["#pl-devices", "#pl-dev-aussengeraet"], um: ["#pl-devlist"], ausschnitt: [205, 40, 960, 600] }); await k.klick("#pl-dev-aussengeraet"); return b; } },
+    { t: "Setz es links von der Wand in den Plan. Im Fenster: Breite **800**, Tiefe **300**, [Wandkonsole], dann [Fertig].",
+      tu: async (k) => { const m = P(k); await k.tipp(await m(6500, 6000)); await k.feld("#pl-mm-w", "800"); await k.feld("#pl-mm-d", "300"); await k.klick("#pl-mm-wall"); const b = await k.bild({ marken: ["#pl-mm-w", "#pl-mm-d", "#pl-mm-wall", "#pl-mm-done"], ausschnitt: [330, 230, 700, 437] }); await k.klick("#pl-mm-done"); return b; } },
+    { t: "Genauso das [Wandgerät]: wieder [Geräte], dann rechts von der Wand setzen, 4 m vom Außengerät entfernt. Breite **800**, Tiefe **220**, [Fertig].",
+      tu: async (k) => { await geraet(k, "wandgeraet", await P(k)(10500, 6000), "800", "220"); const b = await k.bild({ marken: ["#pl-mm-w", "#pl-mm-d", "#pl-mm-done"], ausschnitt: PLAN }); await k.klick("#pl-mm-done"); return b; } },
+    { t: "Wähle [Klimaleitung]. [Doppelleitung] und Größe **1/4\" + 3/8\"** antippen, dann [Loszeichnen].",
+      tu: async (k) => { await k.klick('[data-ptool="pipe"]'); await k.klick(`#kt-box [data-size='1/4" + 3/8"']`); await k.warte(400); const b = await k.bild({ marken: ['[data-ptool="pipe"]', "#kt-box [data-way=doppel]", `#kt-box [data-size='1/4" + 3/8"']`, "#kt-go"], ausschnitt: [205, 60, 700, 437] }); await k.klick("#kt-go"); return b; } },
+    { t: "Tipp erst auf das Außengerät, dann auf das Wandgerät. Die Leitung rastet an beiden ein, du siehst „Anschluss an WG 1“. Mit [Setzen] abschließen.",
+      tu: async (k) => { const m = P(k); await k.tipp(await m(6500, 6000)); await k.tipp(await m(10500, 6000)); const b = await k.bild({ marken: [await m(6500, 6000), await m(10500, 6000), "#pl-float-set"], ausschnitt: [330, 230, 800, 500] }); await k.klick("#pl-float-set"); return b; } },
+    { t: "Das Programm fragt: „Was läuft mit?“ Setz Haken bei [Kondensatleitung läuft mit] und [Strom- und Kommunikationsleitung läuft mit], dann [Übernehmen].",
+      tu: async (k) => { await k.page.locator("#pl-mm-cond").check({ force: true }); await k.page.locator("#pl-mm-elec").check({ force: true }); const b = await k.bild({ marken: ["#pl-mm-cond", "#pl-mm-elec", "#pl-mm-apply"], ausschnitt: [500, 330, 660, 412] }); await k.klick("#pl-mm-apply"); await k.warte(400); if (await k.page.isVisible("#pl-mm-close")) await k.klick("#pl-mm-close"); return b; } },
+    { t: "Tipp auf [Leitungsnetz] und dort auf [Durchbruch]. Die Stelle, an der die Leitung durch die Wand geht, ist rot markiert.",
+      tu: async (k) => { await k.tipp({ x: 900, y: 700 }); k.zielbild = await k.bild({ ausschnitt: [405, 200, 420, 360], form: 560 / 480 }); await k.klick("#pl-net"); await k.klick("#pl-net-tab-durch");  return k.bild({ marken: ["#pl-net", "#pl-net-tab-durch"], ausschnitt: [205, 60, 960, 600] }); } },
+    { t: "Zum Schluss [Stückliste]. Dort stehen die Doppelleitung mit der Länge, beide Geräte und die Konsole. Mit [Als CSV speichern (Excel)] nimmst du sie mit.",
+      tu: async (k) => { if (await k.page.isVisible("#pl-net-close")) await k.klick("#pl-net-close"); await k.klick("#pl-bom-open"); await k.warte(500); const l = await stueckliste(k), d = l.find((r) => /^Doppelleitung/.test(r.text)); k.pruefe("Doppelleitung 4,2 m", d && Math.abs(d.menge - 4.2) < 0.25, JSON.stringify(l)); k.pruefe("Kondensat und Strom dabei", l.some((r) => /Kondensat/.test(r.text)) && l.some((r) => /Strom|Elektro|Steuer/i.test(r.text)), JSON.stringify(l)); return k.bild({ marken: [k.finde("Als CSV speichern (Excel)")], ausschnitt: [0, 0, 1440, 860], warte: 600 }); } },
+  ],
+  geschafft: ["In der Stückliste stehen rund 4 m Doppelleitung, dazu Kondensat und Strom.", "Unter „Leitungsnetz“ gibt es 0 offene Enden."],
+  weiter: "Tipp auf [Warenkorb]: Das Programm sucht dir die passenden Artikel aus dem Shop heraus. Bestellt wird dabei nichts.",
+};
+
+const decke = {
+  id: "decke", bereich: "Leitungsplanung", stufe: 2, seite: "planung.html",
+  titel: "Leitung unter der Decke, in 3D",
+  ziel: "Die Leitung geht draußen los, steigt nach oben und läuft unter der Decke zum Wandgerät. In der 3D-Ansicht siehst du sie von allen Seiten.",
+  daten: [["Ebene 1", "Boden, ±0,00 m"], ["Ebene 2", "unter der Decke, 2,50 m"], ["Wand", "2,80 m hoch"], ["Klimaleitung", "1/4\" + 3/8\""]],
+  schritte: [
+    { t: "Zeichne wie in „Klimaanlage fürs Büro“ eine Wand mit **2,8** m Höhe und setz links davon das [Außengerät], 800 × 300 mm.",
+      tu: async (k) => { const m = P(k); await k.klick("#pl-zoom-in"); await k.klick("#pl-zoom-in"); await k.klick("#pl-building"); await k.zieh(await m(8000, 4000), await m(8250, 8000)); await k.feld("#pl-bld-height", "2,8"); await k.klick("#pl-devices"); await k.merke(); await k.klick("#pl-dev-aussengeraet"); await k.tipp(await m(6500, 6000)); await k.feld("#pl-mm-w", "800"); await k.feld("#pl-mm-d", "300"); await k.klick("#pl-mm-done"); return k.bild({ marken: [], ausschnitt: [230, 60, 800, 500] }); } },
+    { t: "Wähle [Klimaleitung], **1/4\" + 3/8\"**, [Loszeichnen]. Tipp auf das Außengerät und dann auf eine Stelle kurz vor der Wand. Dort [Setzen], im nächsten Fenster [Nur die Doppelleitung].",
+      tu: async (k) => { const m = P(k); await k.klick('[data-ptool="pipe"]'); await k.klick(`#kt-box [data-size='1/4" + 3/8"']`); await k.merke(); await k.klick("#kt-go"); await k.tipp(await m(6500, 6000)); await k.tipp(await m(7500, 6000)); const b = await k.bild({ marken: [await m(6500, 6000), await m(7500, 6000), "#pl-float-set"], ausschnitt: [330, 230, 640, 400] }); await k.klick("#pl-float-set"); await k.merke(); await k.klick("#pl-mm-none"); return b; } },
+    { t: "Tipp oben rechts am Plan auf [Ebene hinzufügen]. Höhe über Fußboden **2,5**, Name **Decke**, dann [Ebene anlegen].",
+      tu: async (k) => { await k.klick("#pl-level-add"); await k.page.fill("#pl-level-new-height", "2,5"); await k.page.fill("#pl-level-new-name", "Decke"); await k.warte(1500); const b = await k.bild({ marken: ["#pl-level-new-height", "#pl-level-new-name", "#pl-level-new-ok"], um: ["#pl-level-dlg"] }); await k.klick("#pl-level-new-ok"); k.pruefe("zwei Ebenen", (await k.page.evaluate(() => window.__plan.editor.page.levels?.length)) === 2); return b; } },
+    { t: "Du bist jetzt oben auf der neuen Ebene. Setz hier das [Wandgerät] rechts von der Wand, 800 × 220 mm.",
+      tu: async (k) => { const m = P(k); await k.klick("#pl-devices"); await k.merke(); await k.klick("#pl-dev-wandgeraet"); await k.tipp(await m(10500, 6000)); await k.feld("#pl-mm-w", "800"); await k.feld("#pl-mm-d", "220"); await k.klick("#pl-mm-done"); return k.bild({ ausschnitt: [330, 100, 830, 519] }); } },
+    { t: "Das freie Ende der Leitung von unten leuchtet. Zeichne von dort weiter: [Klimaleitung], das leuchtende Ende antippen, dann das Wandgerät, [Setzen]. Das senkrechte Stück kommt von selbst dazu.",
+      tu: async (k) => { const m = P(k); await k.klick('[data-ptool="pipe"]'); await k.klick("#kt-go"); await k.tipp(await m(7500, 6000)); await k.tipp(await m(10500, 6000)); const b = await k.bild({ marken: ['[data-ptool="pipe"]', await m(7500, 6000), await m(10500, 6000), "#pl-float-set"], ausschnitt: [330, 60, 800, 500] }); await k.klick("#pl-float-set"); if (await k.page.isVisible("#pl-mm-none")) await k.klick("#pl-mm-none"); const l = await stueckliste(k), d = l.find((r) => /^Doppelleitung/.test(r.text)); k.pruefe("rund 6,5 m mit Steigstück", d && Math.abs(d.menge - 6.5) < 0.35, JSON.stringify(l)); return b; } },
+    { t: "[3D-Ansicht] leuchtet jetzt golden. Tipp darauf. Mit gedrückter Maustaste drehst du, mit dem Mausrad gehst du näher heran. Rot siehst du, wo die Leitung durch die Wand geht.",
+      tu: async (k) => { const b1 = [k.finde("3D-Ansicht")]; void b1; await k.klick("#pl-3d-open"); await k.warte(2500); k.zielbild = await k.bild({ ausschnitt: [440, 200, 560, 480], form: 560 / 480 }); return k.bild({ ausschnitt: [260, 130, 1000, 625] }); } },
+  ],
+  geschafft: ["In der Stückliste hat die Doppelleitung rund 6,5 m: 4 m waagrecht und 2,5 m nach oben.", "In 3D sitzt das Wandgerät oben an der Wand."],
+  weiter: "Tipp in der 3D-Ansicht auf [Umgebung einblenden]. Mit [Für Kunden teilen] kann dein Kunde das Haus selbst drehen.",
+};
+
+const heizung = {
+  id: "heizung", bereich: "Leitungsplanung", stufe: 1, seite: "planung.html",
+  titel: "Heizung: ein Wohnzimmer, das warm wird",
+  ziel: "Du trägst Haus und Raum ein, bekommst die Heizlast und findest einen Heizkörper, der auch mit einer Wärmepumpe reicht.",
+  daten: [["Haus", "Baujahr 1969 bis 1978, Köln"], ["Raum", "5 × 4 m, 2,50 m hoch"], ["Außenwände", "2"], ["Fenster", "1,2 × 1,3 m"], ["Darunter", "Keller"]],
+  schritte: [
+    { t: "Tipp oben auf [Heizung] und dann auf [Heizung planen]. Fang mit [1. Haus und Heizlast] an.",
+      tu: async (k) => { await k.knopf("Heizung"); await k.klick("#pl-heating"); await k.warte(500); const b = await k.bild({ marken: ["#hz-go-haus"], um: ["#heizung"], ausschnitt: [80, 10, 1280, 800] }); await k.klick("#hz-go-haus"); return b; } },
+    { t: "Tipp auf [Das Haus]. Baujahr **1969 bis 1978**, Stadt in der Nähe **Köln**. Der kälteste Tag draußen trägt sich von selbst ein.",
+      tu: async (k) => { await k.klick("#hz-house, .hz-row"); await k.page.selectOption("#hz-age", { label: "1969 bis 1978" }); await k.page.selectOption("#hz-city", "Köln"); await k.warte(); k.pruefe("Köln −7 °C", (await k.page.inputValue("#hz-out")) === "-7"); return k.bild({ marken: ["#hz-age", "#hz-city"], ausschnitt: [320, 80, 1040, 650] }); } },
+    { t: "Mit [+ Raum] legst du das Wohnzimmer an. Tipp im Bild zwei Wände an, die nach draußen gehen. Sie werden orange.",
+      tu: async (k) => { const p = k.page; await k.klick("#hz-add"); await p.fill("#hz-rw", "5"); await p.fill("#hz-rd", "4"); await p.fill("#hz-rh", "2,5"); await p.fill("#hz-name", "Wohnzimmer"); const w = (i) => p.evaluate((i) => { const r = document.querySelector(`.hz-mini [data-wall="${i}"]`).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, i); await p.locator(".hz-mini").scrollIntoViewIfNeeded(); await k.tipp(await w(0)); await k.tipp(await w(1)); await p.mouse.move(700, 600); return k.bild({ marken: ["#hz-add", await w(0), await w(1)], ausschnitt: [320, 60, 1040, 650] }); } },
+    { t: "Länge **5**, Breite **4**, Höhe **2,5**. Darunter bei Fenster einmal [+ Fenster 1,2 × 1,3] antippen.",
+      tu: async (k) => { await k.klick("#hz-win"); return k.bild({ marken: ["#hz-rw", "#hz-rd", "#hz-rh", "#hz-win"], ausschnitt: [560, 90, 800, 500] }); } },
+    { t: "Über dem Raum ist ein [Beheizter Raum], darunter [Keller oder Erdreich]. Jetzt fehlt nichts mehr und oben steht die Heizlast.",
+      tu: async (k) => { const c = (t) => k.page.locator(".hz-chip", { hasText: t }).first(); await c("Beheizter Raum").click(); await c("Keller oder Erdreich").click(); await k.warte(); k.pruefe("Heizlast 1,3 kW", /1,3/.test(await k.page.textContent("#hz-load")), await k.page.textContent("#hz-load")); return k.bild({ marken: [c("Beheizter Raum"), c("Keller oder Erdreich"), "#hz-load"], ausschnitt: [320, 60, 1040, 650] }); } },
+    { t: "Weiter mit [2. Heizkörper]. Lass die Vorlauftemperatur auf [45 °C] und tipp auf [Überall passende wählen].",
+      tu: async (k) => { await k.klick('[data-nav="koerper"]'); await k.klick("#hz-fit-all"); await k.warte(400); const b = await k.bild({ marken: ['[data-nav="koerper"]', "#hz-fit-all"], ausschnitt: [80, 40, 1120, 700] }); k.zielbild = await k.bild({ ausschnitt: [320, 40, 720, 617], form: 560 / 480 }); k.pruefe("wird warm", /Alle Räume/.test(await k.page.textContent("#hz-verdict"))); return b; } },
+  ],
+  geschafft: ["Oben steht eine Heizlast von 1,3 kW.", "Bei den Heizkörpern steht grün: „Alle Räume werden mit 45 °C warm.“"],
+  weiter: "Stell den Vorlauf auf 35 °C. Reicht der Heizkörper noch? Probier dann [3. Fußbodenheizung] aus.",
+  hinweis: "Das ist eine Vorplanung mit Richtwerten. Sie ersetzt nicht die Heizlast nach DIN EN 12831.",
+};
+export default [klima, decke, heizung];
+export { klima, decke, heizung };

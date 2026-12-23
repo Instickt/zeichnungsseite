@@ -13,6 +13,7 @@ import { enterCode } from "../live/code";
 import { liveOn } from "../live/config";
 import "../mobile/shell";
 import { countVisit } from "../live/visits";
+import heft from "./uebungen.json";
 import { CLIPS, clipButton, openFromHash } from "../videos/videos";
 
 applyIcons(document);
@@ -34,6 +35,11 @@ if (recentHost) renderRecent(recentHost);
 
 document.getElementById("learn-clips")?.append(...CLIPS.map(clipButton));
 openFromHash();
+
+// Übungsheft: Angaben und Stand kommen aus dem letzten „npm run uebungen“ (Stand in der Adresse, damit keine alte Fassung aus dem Zwischenspeicher kommt)
+for (const id of ["heft-laden", "heft-bild"]) { const a = document.getElementById(id) as HTMLAnchorElement | null; if (a) a.href = `./uebungen/bkbcadx-uebungsheft.pdf?stand=${heft.stand}`; }
+const heftInfo = document.getElementById("heft-info");
+if (heftInfo) heftInfo.textContent = `PDF, ${heft.aufgaben} Aufgaben, ${heft.seiten} Seiten, ${String(heft.mb).replace(".", ",")} MB. Stand ${heft.stand.split("-").reverse().join(".")}`;
 
 const newsHost = document.getElementById("news-list");
 if (newsHost) renderNews(newsHost);
