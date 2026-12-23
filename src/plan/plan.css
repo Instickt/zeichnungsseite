@@ -638,3 +638,5 @@ body.bkb.plan-app .canvas-host:not(.has-bg) .pl-cross-gap { stroke: var(--canvas
 body.bkb.plan-app .canvas-host .pl-height-tag { fill: #e6e8ec !important; font-size: 11px; }
 /* Schmalere PC-Bildschirme: „Grundriss einfügen“ zweizeilig und Knöpfe enger, damit das Menüband bis „Export“ zu sehen ist */
 @media (max-width: 1500px) { html:not(.m) body.bkb.plan-app .bkb-bar button.rb#pl-insert-bg { white-space: normal; width: 74px; line-height: 1.05; text-align: center; } html:not(.m) body.bkb.plan-app .bkb-group[data-ribbon-panel="start"] > .group { gap: 1px; } }
+.pl-start-clip { margin: 2px 0; }
+body .pl-start-choice .pl-start-clip button.clip { min-height: 64px; padding: 0; border: 0; background: none; font-weight: 400; }

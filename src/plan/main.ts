@@ -32,6 +32,7 @@ import { setupSaveReminder } from "../saveReminder";
 import { jumpPending } from "../commandJump";
 import { reviewing } from "../pruefen/zugang";
 import { setupStartChoice } from "./startChoice";
+import { clipButton, clipsFor } from "../videos/videos";
 import { autosavePlan, loadAutosavePlan, parsePlan, planFilename, serializePlan } from "./storage";
 import { formatPlanLength, formatPlanNumber, parsePlanLength } from "./units";
 import { planIssues } from "./issues";
@@ -1668,7 +1669,7 @@ function renderPanel(): void {
   const sel = selectionSection();
   // Ausgewähltes bzw. gerade platziertes Element (oder die Vorlage beim Zeichnen) ganz oben
   const top = editor.selection || drawingTool;
-  panel.replaceChildren(...planCmdHelpSection(), ...(editor.page.kind === "photo" ? [] : [area() === "elektro" ? electroGuide(editor.page) : levelsUi.guideSection()]), ...(top ? [sel] : []), pagesSection(), levelsUi.section(), backgroundSection(), scaleSection(), ...(top ? [] : [sel]), layersSection(), issuesSection(), legendSection(), metaSection(), revisionsSection());
+  panel.replaceChildren(...planCmdHelpSection(), ...(planCmdHelp ? [] : clipSection(null)), ...(editor.page.kind === "photo" ? [] : [area() === "elektro" ? electroGuide(editor.page) : levelsUi.guideSection()]), ...(top ? [sel] : []), pagesSection(), levelsUi.section(), backgroundSection(), scaleSection(), ...(top ? [] : [sel]), layersSection(), issuesSection(), legendSection(), metaSection(), revisionsSection());
   if (fresh) panelHost.scrollTop = 0;
   afterPanel();
   if (focusId) {
@@ -2687,7 +2688,14 @@ function planCmdHelpSection(): HTMLElement[] {
     h("div", { class: "w3-cmdhelp-head" }, h("h2", { text: `So geht’s: ${ch.title}` }), x), fig,
     h("p", { class: "pl-guide-text", text: ch.text }),
     h("p", { class: "pl-guide-why" }, h("strong", { text: "Warum? " }), ch.why),
-    h("p", { class: "pl-guide-imp" }, h("strong", { text: "Wichtig: " }), ch.important))];
+    h("p", { class: "pl-guide-imp" }, h("strong", { text: "Wichtig: " }), ch.important), ...clipSection(planCmdHelp))];
+}
+/** Kurze Erklärvideos zur Hilfe (nur Klima, dafür gibt es sie; sie werben für den Shop, daher nicht im Lieferanten-Zugang) */
+function clipSection(command: string | null): HTMLElement[] {
+  const clips = area() === "klima" && !partner() ? clipsFor(command) : [];
+  if (!clips.length) return [];
+  const list = h("div", { class: "clip-list" }, ...clips.map(clipButton));
+  return [command ? list : h("section", { class: "panel-section clip-help" }, h("h2", { text: "Kurz ansehen" }), list)];
 }
 
 /* ---------------- Start ---------------- */

@@ -17,6 +17,16 @@ export const NEWS: NewsItem[] = [
   {
     date: "2026-12-23",
     area: "Leitungsplanung",
+    title: "Kurze Erklärvideos für den Einstieg",
+    text: "Neu hier? In Videos unter 20 Sekunden siehst du, wie du eine Klimaleitung misst, planst und bestellst. Du findest sie auf der Startseite und in der Leitungsplanung direkt bei der passenden Hilfe.",
+    image: "./news/erklaervideos.webp",
+    imageAlt: "Vier Erklärvideos auf der Startseite: Planen mit dem Handy, Warenkorb, Länge der Leitung, Zoll oder Millimeter",
+    href: "#lernen",
+    linkText: "Videos ansehen",
+  },
+  {
+    date: "2026-12-23",
+    area: "Leitungsplanung",
     title: "Klimaleitung zeichnen, KlimaSET bestellen",
     text: "Du zeichnest nur die Klimaleitung. Unter „Warenkorb“ wählst du dann das KlimaSET mit allem zusammen oder Kältemittelleitung, Stromkabel und Kondensatleitung einzeln, in Weiß oder Schwarz. Kabelkanal steht darunter für sich, mit eigener Summe.",
     image: "./news/klimaset.webp",

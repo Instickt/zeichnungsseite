@@ -4,6 +4,8 @@
  * Jeder Weg bekommt sein eigenes Blatt, die anderen bleiben über die Leiste erreichbar.
  */
 import { icon } from "../icons";
+import { CLIPS, clipButton } from "../videos/videos";
+import { partner } from "../partner/config";
 
 export interface StartChoiceHost { camera(): void; plan(): void; blank(): void; open(): void }
 
@@ -22,6 +24,11 @@ export function setupStartChoice(host: StartChoiceHost): { show(): void } {
   add("pl-start-blank", "pipe", "Ohne Grundriss", "Leeres Blatt, frei zeichnen", () => host.blank());
   const note = document.createElement("p"); note.textContent = "Du kannst später jederzeit wechseln. Jeder Weg bekommt sein eigenes Blatt.";
   const open = document.createElement("button"); open.type = "button"; open.id = "pl-start-open"; open.textContent = "Gespeicherte Datei öffnen"; open.addEventListener("click", () => { d.close(); host.open(); });
+  // Wer noch nie hier war, sieht in wenigen Sekunden, wie es geht
+  if (!partner()) {
+    const intro = document.createElement("div"); intro.className = "clip-list pl-start-clip"; intro.append(...CLIPS.filter((c) => c.id === "handy").map(clipButton));
+    d.append(intro);
+  }
   d.append(note, open); document.body.append(d);
   return { show: () => { if (!d.open) d.showModal(); } };
 }
