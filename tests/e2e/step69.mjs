@@ -22,7 +22,7 @@ const proj = () => page.evaluate(() => JSON.parse(JSON.stringify(window.__plan.e
 const pg = async () => { const p = await proj(); return p.pages.find((x) => x.id === p.activePageId); };
 /** Bildpunkt des Grundrisses (10 mm je Bildpunkt nach dem Maßstab) → Bildschirm */
 const scr = (px, py) => page.evaluate(([x, y]) => {
-  const c = window.__plan.canvas, r = document.getElementById("pl-canvas-host").querySelector("svg").getBoundingClientRect();
+  const c = window.__plan.canvas, r = document.getElementById("pl-canvas-host").querySelector("svg.drawing-svg").getBoundingClientRect();
   const s = c.viewport.toScreen({ x, y });
   return { x: r.left + s.x, y: r.top + s.y };
 }, [px * 10, -py * 10]);
@@ -37,7 +37,7 @@ await page.waitForFunction(() => window.__plan.editor.page.background !== null);
 await page.waitForTimeout(300);
 R.check("Ohne Maßstab: „Ebene hinzufügen“ fordert erst den Maßstab", await (async () => { await page.click("#pl-level-add"); return (await page.textContent("#toast")).includes("Maßstab"); })());
 // Maßstab über die rote 10-m-Maßkette (Bildpunkte 100…1100). Vor dem Maßstab: Welt = Bildpunkte
-const raw = (px, py) => page.evaluate(([x, y]) => { const c = window.__plan.canvas, r = document.getElementById("pl-canvas-host").querySelector("svg").getBoundingClientRect(); const s = c.viewport.toScreen({ x, y }); return { x: r.left + s.x, y: r.top + s.y }; }, [px, -py]);
+const raw = (px, py) => page.evaluate(([x, y]) => { const c = window.__plan.canvas, r = document.getElementById("pl-canvas-host").querySelector("svg.drawing-svg").getBoundingClientRect(); const s = c.viewport.toScreen({ x, y }); return { x: r.left + s.x, y: r.top + s.y }; }, [px, -py]);
 await page.click('[data-ptool="calibrate"]');
 { const a = await raw(100, 1120), b = await raw(1100, 1120); await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(b.x, b.y, { steps: 5 }); await page.mouse.up(); }
 await page.fill("#pl-cal-len", "10");
@@ -67,7 +67,7 @@ await clickPx(1960, 820); await clickPx(1500, 820); await clickPx(1500, 700);
 await page.click("#pl-poly-done");
 await page.waitForSelector("#pl-mm:not([hidden])");
 await page.hover("#pl-mm .pl-mm-head"); await page.waitForTimeout(400);
-R.check("Menü „Was läuft mit?“: zweite Leitung vorgewählt, Hinweis auf Wanddurchbrüche", await page.isChecked("#pl-mm-second") && (await page.textContent("#pl-mm")).includes("Wanddurchbrüche und Kernbohrungen"));
+R.check("Menü „Was läuft mit?“: zweites Rohr der Doppelleitung liegt schon, Hinweis auf Wanddurchbrüche", !(await page.$("#pl-mm-second")) && (await pg()).elements.some((e) => e.type === "pipe" && e.kind === "kaelte-fluessig") && (await page.textContent("#pl-mm")).includes("Wanddurchbrüche und Kernbohrungen"));
 await page.check("#pl-mm-duct"); await page.check("#pl-mm-cond"); await page.check("#pl-mm-elec");
 await shot("ebenen-02-was-laeuft-mit");
 await page.click("#pl-mm-apply");
@@ -255,7 +255,7 @@ await shot("ebenen-08-ebene-1");
 // ---------- Stückliste ----------
 const rows = await page.evaluate(() => window.__plan.computeBom(window.__plan.editor.project));
 if (rows) {
-  const saug = lenOf(rows, "Kältemittel Saugleitung");
+  const saug = lenOf(rows, "Doppelleitung Kältemittel (Flüssigkeits- und Saugleitung)");
   R.check(`Saugleitung: Ebene 1 + 2,80 m senkrecht + Ebene 2 = ${(L1 + 2.8 + L2).toFixed(2)} m`, Math.abs(saug - (L1 + 2.8 + L2)) < 0.15, String(saug));
   R.check("Kondensat, Strom und Kabelkanal gleich lang", ["Kondensatleitung", "Strom- und Kommunikationsleitung", "Kabelkanal"].every((t) => Math.abs(lenOf(rows, t) - saug) < 0.01));
   const bends = rows.filter((r) => r.text.startsWith("Bogen (aus Richtungswechsel), Zuluft")).reduce((s, r) => s + r.qty, 0);

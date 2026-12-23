@@ -6,8 +6,10 @@
 import type { Supplier } from "./config";
 
 export const API = ((import.meta.env.VITE_PARTNER_URL as string | undefined) ?? (import.meta.env.PROD ? "https://leitungsplan.marcel-baumann1.workers.dev" : "")).replace(/\/$/, "");
+/** Auf shop-bkb.de verwalten Betreiber und Lieferanten; ihre Kunden sollen den Shop aber nicht in der Adresse sehen. */
+export const linkBase = (host: string): string => (/(^|\.)shop-bkb\.de$/.test(host) ? "https://instickt.github.io/zeichnungsseite/planung.html?k=" : "");
 /** Anfang der Kundenlinks; ohne Angabe diese Seite selbst */
-const LINK = (import.meta.env.VITE_PARTNER_LINK as string | undefined) ?? "";
+const LINK = (import.meta.env.VITE_PARTNER_LINK as string | undefined) ?? linkBase(typeof location === "undefined" ? "" : location.hostname);
 export const linkFor = (code: string): string => (LINK ? LINK + code : new URL(`planung.html?k=${code}`, location.href).href);
 
 const KEEP = 14 * 86_400_000, slot = (code: string) => `bkbcadx.partner.k.${code}`;

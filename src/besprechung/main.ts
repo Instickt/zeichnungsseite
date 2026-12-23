@@ -14,7 +14,8 @@ import "../bkb.css";
 import "./besprechung.css";
 import { applyIcons, icon } from "../icons";
 import { setupCommandSearch } from "../ribbon";
-import { btn, copy, h, sw, toast } from "./ui";
+import { btn, copy, h, onToast, sw, toast } from "./ui";
+import { fernKanal, holeStart, type FernStand } from "./fern";
 import "../mobile/shell";
 import {
   GRUENDE, MAX_PERSONEN, ROLLE, STANDARD_REGELN, createRoom, deviceId, isMod, leitFor, meine, merke, openSocket, parseHash,
@@ -320,6 +321,8 @@ function showEnd(title: string, text: string, again = false): void {
   try { s?.ws?.close(); } catch { /* egal */ }
   const room = s?.room;
   S = null;
+  if (room) fernAus(room);
+  if (closeAfter) { closeAfter = false; window.close(); } // von der Startseite aus beendet: der Tab wird nicht mehr gebraucht
   setDoc("Besprechung");
   main().className = "meet-main mt-lobby";
   main().replaceChildren(endCard(title, text, again && room ? () => { void renderLobby(room); } : undefined));
@@ -351,7 +354,7 @@ async function onMessage(m: Record<string, unknown> & { t: string }): Promise<vo
         : m.by === "zeit" ? "Die Besprechung wurde lange nicht benutzt und hat sich geschlossen."
         : "Die Leitung hat die Besprechung für alle beendet.");
       return;
-    case "wait": renderWait(); return;
+    case "wait": renderWait(); fernMelden(); return;
     case "welcome": {
       s.retries = 0;
       s.me = m.you as string;
@@ -529,6 +532,7 @@ function leaveRoom(render = true): void {
   s.mesh?.close();
   try { s.ws?.close(1000); } catch { /* egal */ }
   S = null;
+  fernAus(s.room);
   if (render) location.hash = "";
 }
 
@@ -779,23 +783,32 @@ function ctl(id: string, label: string, ic: string, state: "on" | "off" | "", on
   return b;
 }
 
+const micIsOn = (s: S): boolean => !!(s.mic?.enabled && allowed().mic && s.want.mic);
+const camIsOn = (s: S): boolean => !!s.cam && allowed().cam;
+function toggleMic(): void {
+  const s = S; if (!s) return;
+  if (!allowed().mic) { toast(meP()?.stumm ? "Du bist stumm geschaltet. Melde dich, dann kann dir die Leitung das Wort erteilen." : "Sprechen ist für dich gerade nicht erlaubt."); return; }
+  s.want.mic = !micIsOn(s); void applyMedia();
+}
+function toggleCam(): void {
+  const s = S; if (!s) return;
+  if (!allowed().cam) { toast("Die Kamera ist für dich gerade nicht erlaubt."); return; }
+  s.want.cam = !camIsOn(s); void applyMedia();
+}
+function toggleHand(): void { if (S) { S.want.hand = !S.want.hand; void applyMedia(); } }
+
 function paintBar(): void {
   const s = S;
   const bar = document.getElementById("mt-bar");
   if (!s || !bar) return;
   const p = meP();
   const ok = allowed();
-  const micOn = !!(s.mic?.enabled && ok.mic && s.want.mic);
-  const camOn = !!s.cam && ok.cam;
+  const micOn = micIsOn(s);
+  const camOn = camIsOn(s);
   const items: HTMLElement[] = [];
-  items.push(ctl("mt-mic", micOn ? "Mikro" : p?.stumm ? "Stumm" : "Mikro aus", micOn ? "mic" : "mic-off", micOn ? "on" : "off", () => {
-    if (!ok.mic) { toast(p?.stumm ? "Du bist stumm geschaltet. Melde dich, dann kann dir die Leitung das Wort erteilen." : "Sprechen ist für dich gerade nicht erlaubt."); return; }
-    s.want.mic = !micOn; void applyMedia();
-  }, false, p?.stumm ? "Du bist stumm geschaltet" : "Mikrofon ein/aus"));
-  items.push(ctl("mt-cam", camOn ? "Kamera" : "Kamera aus", camOn ? "cam" : "cam-off", camOn ? "on" : "off", () => {
-    if (!ok.cam) { toast("Die Kamera ist für dich gerade nicht erlaubt."); return; }
-    s.want.cam = !camOn; void applyMedia();
-  }));
+  fernMelden();
+  items.push(ctl("mt-mic", micOn ? "Mikro" : p?.stumm ? "Stumm" : "Mikro aus", micOn ? "mic" : "mic-off", micOn ? "on" : "off", toggleMic, false, p?.stumm ? "Du bist stumm geschaltet" : "Mikrofon ein/aus"));
+  items.push(ctl("mt-cam", camOn ? "Kamera" : "Kamera aus", camOn ? "cam" : "cam-off", camOn ? "on" : "off", toggleCam));
   if (camOn && !s.scr && document.documentElement.classList.contains("m")) {
     items.push(ctl("mt-flip", "Drehen", "rotate", "", () => { void flipCamera(); }, false, facing === "user" ? "Zur Rückkamera wechseln" : "Zur Frontkamera wechseln"));
   }
@@ -814,7 +827,7 @@ function paintBar(): void {
       pickImage();
     }, false, "Bildschirmfoto oder Foto für alle zeigen"));
   }
-  items.push(ctl("mt-hand", s.want.hand ? "Hand runter" : "Melden", "hand", s.want.hand ? "on" : "", () => { s.want.hand = !s.want.hand; void applyMedia(); }, false, "Sich melden (Hand heben)"));
+  items.push(ctl("mt-hand", s.want.hand ? "Hand runter" : "Melden", "hand", s.want.hand ? "on" : "", toggleHand, false, "Sich melden (Hand heben)"));
   const chatB = ctl("mt-chat-b", "Chat", "chat", s.tab === "chat" && main().classList.contains("side-open") ? "on" : "", () => openSide("chat"));
   if (s.unread) chatB.append(h("span", { class: "mt-dot-n", text: String(s.unread) }));
   items.push(chatB);
@@ -1022,6 +1035,60 @@ function openReport(o: { about?: string; msg?: string; label: string }): void {
 }
 
 /* ======================================================================= */
+/* Steuern von der Startseite aus (fern.ts) */
+
+let closeAfter = false;
+let fernSoon = false;
+function fernMelden(): void {
+  if (fernSoon) return;
+  fernSoon = true;
+  queueMicrotask(() => { fernSoon = false; const f = fernStand(); if (f) fern(f); });
+}
+const fernAus = (room: string) => fern({ t: "aus", room });
+function fernStand(): FernStand | null {
+  const s = S;
+  if (!s || s.ended) return null;
+  const inRoom = s.peers.filter((p) => !p.wartet).sort((a, b) => Number(b.id === s.me) - Number(a.id === s.me) || a.seit - b.seit);
+  return {
+    t: "stand", room: s.room, title: s.title || "Besprechung", role: s.role, max: s.max, since: s.started, drin: !!s.me,
+    mic: micIsOn(s), cam: camIsOn(s), hand: s.want.hand, stumm: !!meP()?.stumm, unread: s.unread,
+    people: s.me ? inRoom.map((p) => ({ id: p.id, name: p.name, role: p.role, mic: p.mic && !p.stumm && p.r.sprechen, hand: p.hand, me: p.id === s.me })) : [],
+    waiting: isMod(s.role) ? s.peers.filter((p) => p.wartet).map((p) => ({ id: p.id, name: p.name })) : [],
+  };
+}
+const fern = fernKanal((m) => {
+  if (m.t === "frage") { fernMelden(); return; }
+  if (m.t !== "befehl" || !S || S.ended || m.room !== S.room) return;
+  switch (m.was) {
+    case "mic": toggleMic(); return;
+    case "cam": toggleCam(); return;
+    case "hand": toggleHand(); return;
+    case "alleStumm": send({ t: "alleStumm" }); return;
+    case "einlassen": case "abweisen": send({ t: "einlassen", id: m.id, ja: m.was === "einlassen" }); return;
+    case "beenden": closeAfter = true; send({ t: "end" }); return;
+    case "gehen": leaveRoom(); window.close(); return; // schließt nur Tabs, die die Startseite geöffnet hat
+  }
+});
+onToast((text) => { if (S) fern({ t: "hinweis", room: S.room, text }); });
+
+/** Von der Startseite gestartet (#neu): Raum anlegen und gleich hineingehen */
+async function startNow(): Promise<void> {
+  const w = holeStart();
+  if (!w) { history.replaceState(null, "", location.pathname + location.search); renderStart(); return; }
+  main().className = "meet-main mt-lobby";
+  main().replaceChildren(h("p", { class: "mt-muted mt-center", text: "Besprechung wird gestartet …" }));
+  try {
+    const title = w.title || "Besprechung";
+    const r = await createRoom({ title, max: MAX_PERSONEN, rules: { ...STANDARD_REGELN } });
+    merke({ room: r.room, title, leit: r.leit, at: Date.now() });
+    history.replaceState(null, "", `#r=${r.room}`);
+    await enterRoom(r.room, w.name, { leit: r.leit, mic: w.mic, cam: w.cam });
+  } catch (e) {
+    main().replaceChildren(endCard("Besprechung konnte nicht starten", `Der Besprechungs-Server antwortet gerade nicht (${(e as Error).message}). Bitte später noch einmal versuchen.`));
+  }
+}
+
+/* ======================================================================= */
 /* Weiterleitung nach der Adresse */
 
 function route(): void {
@@ -1035,6 +1102,7 @@ function route(): void {
     return;
   }
   leaveRoom(false);
+  if (location.hash === "#neu") { void startNow(); return; }
   renderStart();
 }
 

@@ -63,7 +63,7 @@ const VIEW: Record<Tab, () => HTMLElement[]> = {
     const n = h("input", { type: "text", id: "n-name", required: "" }), no = h("input", { type: "text", id: "n-no", required: "" }), m = h("input", { type: "email", id: "n-mail" });
     const f = h("form", {}, h("label", { class: "f" }, "Name des Kunden", n), h("label", { class: "f" }, "Kundennummer bei dir", no), h("label", { class: "f" }, "E-Mail (freiwillig)", m), h("button", { class: "k", text: "Kunde anlegen und Link erstellen" }));
     f.addEventListener("submit", (e) => { e.preventDefault(); s.clients.unshift({ code: newCode(), name: n.value.trim(), customerNo: no.value.trim(), email: m.value.trim(), blocked: false }); keep("Link ist fertig"); draw(); });
-    return [h("h2", { text: "Neuer Kunde" }), f, h("h2", { text: "Deine Kunden" }), h("p", { class: "g", text: "Jeder Kunde hat seinen eigenen Link. Daran erkennt ihn das Programm und trägt seine Kundennummer in die Bestellung ein." }),
+    return [...(s.email ? [] : [h("p", { id: "mail-fehlt" }, "Es fehlt noch deine E-Mail für Bestellungen. ", btn("Jetzt eintragen", () => { tab = "bestellung"; draw(); document.getElementById("b-mail")?.focus(); }, "k w2"))]), h("h2", { text: "Neuer Kunde" }), f, h("h2", { text: "Deine Kunden" }), h("p", { class: "g", text: "Jeder Kunde hat seinen eigenen Link. Daran erkennt ihn das Programm und trägt seine Kundennummer in die Bestellung ein." }),
       h("div", {}, ...s.clients.map((c) => h("div", { class: `cl${c.blocked ? " off" : ""}` }, h("div", {}, h("b", { text: c.name }), h("div", { class: "g", text: `Kundennummer ${c.customerNo} · ${c.blocked ? "gesperrt" : c.own ? "eigene Einstellungen" : "sieht dasselbe wie alle"}` }), h("code", { text: linkOf(c) })),
         h("div", { class: "row" }, ...(c.blocked ? [] : [btn("Link kopieren", () => { navigator.clipboard.writeText(linkOf(c)).then(() => tell("Link kopiert"), () => tell("Bitte den Link markieren und kopieren")); }, "k w2"), btn("Rechte", () => rightsDialog(c), "k w2")]), btn(c.blocked ? "Freigeben" : "Sperren", () => { c.blocked = !c.blocked; keep(c.blocked ? "Link gesperrt" : "Link freigegeben"); draw(); }, "k w2"), ...(c.blocked ? [] : [btn("Ansehen", () => void preview(c))])))))];
   },
@@ -100,7 +100,7 @@ const VIEW: Record<Tab, () => HTMLElement[]> = {
     const a = account; if (!a) return [];
     const price = `${euro(a.cent)} netto im\u00a0Monat`, later = a.stand === "abo" && Date.now() < a.from, text: Record<string, string> = {
       neu: "Du kannst schon alles einrichten. Den Start geben wir frei, erst dann beginnen deine 30 kostenlosen Tage.",
-      test: `Du testest kostenlos. Danach kostet es ${price}. Ohne Bestellung endet der Test von allein und kostet nichts.`,
+      test: a.cent ? `Du testest kostenlos. Danach kostet es ${price}. Ohne Bestellung endet der Test von allein und kostet nichts.` : "Du testest kostenlos. Der Test endet von allein und kostet nichts.",
       abo: later ? `Du hast das Abo bestellt. Bis zum ${date(a.from)} bleibt alles kostenlos.` : "Dein Abo läuft. Du kannst es jederzeit kündigen.",
       ende: "Du hast gekündigt. Es kommen keine neuen Monate mehr dazu.",
     };

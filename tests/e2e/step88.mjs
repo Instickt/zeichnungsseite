@@ -20,18 +20,19 @@ const shot = (name) => page.screenshot({ path: `${OUT}/${name}.png` });
 const proj = () => page.evaluate(() => JSON.parse(JSON.stringify(window.__plan.editor.project)));
 const pg = async () => { const p = await proj(); return p.pages.find((x) => x.id === p.activePageId); };
 const scr = (px, py) => page.evaluate(([x, y]) => {
-  const c = window.__plan.canvas, r = document.getElementById("pl-canvas-host").querySelector("svg").getBoundingClientRect();
+  const c = window.__plan.canvas, r = document.getElementById("pl-canvas-host").querySelector("svg.drawing-svg").getBoundingClientRect();
   const s = c.viewport.toScreen({ x, y });
   return { x: r.left + s.x, y: r.top + s.y };
 }, [px * 10, -py * 10]);
 const clickPx = async (px, py) => { const p = await scr(px, py); await page.mouse.click(p.x, p.y); };
 await page.uncheck("#pl-snap");
+const los = async () => { if (await page.isVisible("#kt-go")) await page.click("#kt-go"); }; // Fenster „Was möchtest du zeichnen?“ schließen, es liegt über dem Plan
 
 // Grundriss und Maßstab wie in Schritt 69
 await page.setInputFiles("#pl-file-bg", "tests/e2e/assets/grundriss-eg.png");
 await page.waitForFunction(() => window.__plan.editor.page.background !== null);
 await page.waitForTimeout(300);
-const raw = (px, py) => page.evaluate(([x, y]) => { const c = window.__plan.canvas, r = document.getElementById("pl-canvas-host").querySelector("svg").getBoundingClientRect(); const s = c.viewport.toScreen({ x, y }); return { x: r.left + s.x, y: r.top + s.y }; }, [px, -py]);
+const raw = (px, py) => page.evaluate(([x, y]) => { const c = window.__plan.canvas, r = document.getElementById("pl-canvas-host").querySelector("svg.drawing-svg").getBoundingClientRect(); const s = c.viewport.toScreen({ x, y }); return { x: r.left + s.x, y: r.top + s.y }; }, [px, -py]);
 await page.click('[data-ptool="calibrate"]');
 { const a = await raw(100, 1120), b = await raw(1100, 1120); await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(b.x, b.y, { steps: 5 }); await page.mouse.up(); }
 await page.fill("#pl-cal-len", "10");
@@ -40,7 +41,7 @@ let p;
 const OUTP = process.env.SHOTS ? OUT : null;
 // ---------- Geräte-Übersicht ----------
 await page.click("#pl-devices");
-R.check("„Geräte“ öffnet die Übersicht mit allen Gerätearten", await page.isVisible("#pl-devlist") && (await page.locator("#pl-devlist .pl-devtile").count()) === 7);
+R.check("„Geräte“ öffnet die Übersicht mit den Gerätearten für Klima", await page.isVisible("#pl-devlist") && !!(await page.$("#pl-dev-aussengeraet")) && !!(await page.$("#pl-dev-wandgeraet")) && !!(await page.$("#pl-dev-kondensatpumpe")) && !(await page.$("#pl-dev-waermepumpe")));
 R.check("Rechts: Hinweisbild „So geht’s: Geräte“", await page.isVisible("#pl-cmdhelp[data-cmd=devices]") && (await page.locator("#pl-cmdhelp svg animate, #pl-cmdhelp svg animateTransform").count()) > 0);
 if (OUTP) await page.screenshot({ path: `${OUT}/geraete-liste.png` });
 await page.click("#pl-dev-aussengeraet");
@@ -71,6 +72,7 @@ R.check("Rechts: Hinweisbild „So geht’s: Verbinden“", await page.isVisible
 // Leitung vom Außengerät ins Leere: AG verbunden, offenes Ende blinkt
 await page.click('[data-ptool="pipe"]');
 await page.selectOption("#tpl-pipe-kind", "kaelte-saug");
+await los();
 await clickPx(1700, 820); await clickPx(1200, 820);
 await page.click("#pl-poly-done");
 await page.waitForSelector("#pl-mm-apply");
@@ -82,8 +84,9 @@ await page.keyboard.press("Escape");
 R.check("Esc beendet die Prüfung", (await page.getAttribute("#pl-connect", "aria-pressed")) === "false" && !(await page.isVisible("#pl-connect-bar")) && (await page.locator(".pl-connect-pulse").count()) === 0);
 // Leitung bis zum Wandgerät weiterziehen → alles verbunden
 await page.click('[data-ptool="pipe"]');
+await los();
 await clickPx(1200, 820); await clickPx(700, 300);
-await page.click("#pl-poly-done");
+if (await page.isVisible("#pl-poly-done")) await page.click("#pl-poly-done"); // am Gerät endet die Leitung von selbst
 await page.waitForTimeout(200);
 if (await page.isVisible("#pl-mm-none")) await page.click("#pl-mm-none");
 await page.click('[data-ptool="select"]');

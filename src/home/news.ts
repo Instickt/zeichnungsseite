@@ -16,6 +16,26 @@ export interface NewsItem {
 export const NEWS: NewsItem[] = [
   {
     date: "2026-12-23",
+    area: "Alle Bereiche",
+    title: "Besprechung und Roadmap auf der Startseite",
+    text: "Links auf der Startseite startest du eine Besprechung und steuerst sie von dort: Mikro, Kamera, Gäste einlassen, verlassen. Rechts siehst du am großen Bildschirm die Termine aus deiner Mindmap als Roadmap. Am Handy findest du die Besprechung unter den Bereichen.",
+    image: "./news/startseite-seiten.webp",
+    imageAlt: "Startseite mit laufender Besprechung links und der Roadmap aus der Mindmap rechts",
+    href: "#home-meet",
+    linkText: "Ausprobieren",
+  },
+  {
+    date: "2026-12-23",
+    area: "Alle Bereiche",
+    title: "Übungsheft zum Herunterladen",
+    text: "Zehn Aufgaben, mit denen du das Programm Schritt für Schritt kennenlernst: von der ersten Zeichnung bis zur Klimaleitung in 3D. Jeder Schritt hat ein Bild, auf dem du siehst, wo du hintippst. Das Heft wächst mit, wenn im Programm etwas dazukommt.",
+    image: "./news/uebungsheft.webp",
+    imageAlt: "Drei Seiten aus dem Übungsheft: Titelseite, Inhalt und die Aufgabe „Halter mit Zapfen“",
+    href: "./index.html#lernen",
+    linkText: "Zum Übungsheft",
+  },
+  {
+    date: "2026-12-23",
     area: "Leitungsplanung",
     title: "Kurze Erklärvideos für den Einstieg",
     text: "Neu hier? In Videos unter 20 Sekunden siehst du, wie du eine Klimaleitung misst, planst und bestellst. Du findest sie auf der Startseite und in der Leitungsplanung direkt bei der passenden Hilfe.",
@@ -734,8 +754,9 @@ export interface HotfixItem { date: string; area: NewsItem["area"]; title: strin
 export const HOTFIX: HotfixItem = {
   date: "2026-12-23",
   area: "Leitungsplanung",
-  title: "Mehr Platz für deinen Plan",
+  title: "Mehr Platz für deinen Plan, und du siehst, was noch fehlt",
   points: [
+    "Fehlende Angaben sind golden hinterlegt, bis du etwas einträgst; ein kleiner Pfeil zeigt, wohin du scrollen musst",
     "Der Warenkorb-Knopf ist klein, erscheint erst mit passenden Artikeln und sucht sich selbst eine freie Stelle",
     "In der 3D-Ansicht verdecken keine durchsichtigen Ebenen mehr deine Leitungen und Geräte",
     "Ebenen und Maße liegen in 3D als kleine Laschen am Rand: antippen oder aufschieben",

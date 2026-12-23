@@ -231,6 +231,11 @@ Geht nur die Leitung, bleiben die anderen im Raum; „Für alle beenden“ schli
 Während einer Besprechung öffnen sich andere Bereiche in einem neuen Tab (`src/besprechung/aktiv.ts`); dort zeigt „Besprechung läuft“ den Weg zurück.
 Prüfung: `node tests/e2e/besprechungTabs.mjs`.
 
+**Steuern von der Startseite:** Links auf der Startseite (`src/home/meetPanel.ts`) startet man eine Besprechung; sie läuft in einem eigenen
+Tab (im Windows-Programm: Fenster) weiter. Die Startseite schaltet Mikro und Kamera, meldet, lässt ein und verlässt. Beide Tabs sprechen nur im selben Browser
+miteinander (`src/besprechung/fern.ts`). Rechts steht ab 1700 px die Mindmap als Roadmap (`src/home/roadSide.ts`).
+Prüfung: `node tests/e2e/startseiteSeiten.mjs`.
+
 Die Adresse steht in `src/besprechung/api.ts` (`DEFAULT_API`). Lokal testen: `wrangler dev --port 8787` mit einer
 Datei `.dev.vars` (`BETREIBER_CODE="testcode123"`, nur Buchstaben und Ziffern), dann `besprechung.html?server=http://127.0.0.1:8787`.
 Prüfungen: `node tests/e2e/besprechungServer.mjs`, `node tests/e2e/besprechung.mjs` und am Handy mit echten
@@ -406,6 +411,14 @@ prüft das bei jedem Build und legt die Lizenztexte als `THIRD-PARTY-NOTICES.txt
 
 Die Startseite zeigt immer die zwei neuesten Neuheiten mit Bild, kurzem Text und Link in den
 jeweiligen Bereich. Neue Einträge stehen in `src/home/news.ts` (Bild in `public/news/`).
+
+## Übungsheft
+
+`npm run uebungen` (etwa 1,5 Minuten) spielt die Übungen aus `scripts/uebungen/aufgaben/` im Browser durch und schreibt
+`public/uebungen/bkbcadx-uebungsheft.pdf`, das Titelbild und `src/home/uebungen.json`. Text und Handgriff stehen je Schritt zusammen:
+`[Knopf]` muss auf dem Bildschirm stehen, `**Wert**` wird eingetippt. Nur prüfen: `npm run uebungen -- --nur klima,decke`.
+Nur das Aussehen geändert (`heft.mjs`): `npm run uebungen -- --gestaltung`. Für die Besprechung startet der Server aus
+`server/besprechung` auf dem eigenen Rechner (`npx wrangler dev`).
 
 ## 3D-CAD: Körper aus Skizzen
 

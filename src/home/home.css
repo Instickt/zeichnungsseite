@@ -309,9 +309,15 @@ body.bkb.home { background: radial-gradient(1200px 600px at 80% -10%, rgba(74, 1
 .learn-card h2 { margin: 0 0 0.3rem; font-size: 1.3rem; color: #fff; }
 .learn-card > p { margin: 0 0 1.1rem; color: #c3c9d1; font-size: 0.95rem; line-height: 1.5; }
 .learn-clips { display: grid; grid-template-columns: repeat(4, minmax(0, 150px)); align-items: start; gap: 14px; }
+.learn-heft { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 1.3rem; align-items: center; }
+.learn-heft p { margin: 0 0 1rem; color: #c3c9d1; font-size: 0.95rem; line-height: 1.5; }
+.learn-heft small { display: block; margin-top: 0.6rem; color: var(--muted); font-size: 0.85rem; }
+.heft-bild img { display: block; width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--border-strong); box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35); }
+.heft-laden { display: inline-flex; align-items: center; min-height: 44px; padding: 0 1.1rem; border-radius: 10px; font-weight: 700; text-decoration: none; }
 .learn-clips .clip-words { display: block; margin-top: 8px; font-size: 0.9rem; }
 @media (max-width: 600px) {
   .learn-card { padding: 1.1rem 1rem 1.2rem; }
+  .learn-heft { grid-template-columns: 92px minmax(0, 1fr); gap: 1rem; }
   /* Handy: Reihe zum Wischen, das dritte Bild schaut am Rand heraus */
   .learn-clips { display: flex; gap: 12px; margin-inline: -1rem; padding-inline: 1rem; overflow-x: auto; scrollbar-width: none; }
   .learn-clips > .clip { flex: 0 0 38%; }

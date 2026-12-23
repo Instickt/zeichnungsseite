@@ -53,7 +53,7 @@ export function keepMeetingOnNavigate(isActive: () => boolean, onOpened: () => v
 
 /* ---------- alle anderen Seiten ---------- */
 
-function focusMeeting(): boolean {
+export function focusMeeting(): boolean {
   try {
     const op = window.opener as Window | null;
     if (op && !op.closed && op.name === FENSTER) { op.focus(); return true; }
