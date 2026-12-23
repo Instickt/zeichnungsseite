@@ -15,7 +15,7 @@ const DATA = process.env.SHOP_DATA ? readFileSync(process.env.SHOP_DATA, "utf8")
   one("pumpe", "Kondensatpumpe Mini", "kondensat/Pumpen", 130), one("konsole", "Wandkonsole mit Traverse", "befestigung/Wandkonsolen", 31)] });
 const TYPES = { html: "text/html", js: "text/javascript", css: "text/css", svg: "image/svg+xml", webp: "image/webp", woff2: "font/woff2", wasm: "application/wasm", json: "application/json" };
 /** Shop nachbauen: Programm unter /cad, Startseite, Artikelliste und Warenkorb */
-async function shop(ctx, o) {
+export async function shop(ctx, o) {
   await ctx.route(`${SHOP}/**`, async (route) => {
     const u = new URL(route.request().url());
     if (u.pathname.startsWith("/cad/")) { const f = u.pathname.slice(5) || "index.html"; if (process.env.DIST && existsSync(`${process.env.DIST}/${f}`)) return route.fulfill({ body: readFileSync(`${process.env.DIST}/${f}`), contentType: TYPES[f.split(".").pop()] ?? "application/octet-stream" }); const a = await fetch(new URL(f + u.search, BASE)); return route.fulfill({ status: a.status, body: Buffer.from(await a.arrayBuffer()), contentType: a.headers.get("content-type") ?? "text/plain" }); }
@@ -68,8 +68,8 @@ if (process.argv[1].endsWith("step152.mjs")) {
     r.check(`${tag}: leerer Plan: kein Schild, nichts geladen`, await p.isHidden("#sc-pill") && o.loads === 0);
     await drawPlan(p); await p.evaluate(() => document.querySelector("#pl-fit").click());
     await p.waitForFunction(() => /€/.test(document.querySelector("#sc-pill").textContent)); await shot("1-plan");
-    r.check(`${tag}: Schild zählt mit, ohne den Shop-Warenkorb anzufassen`, /Artikel/.test(await text("#sc-pill")) && o.sent.length === 0, await text("#sc-pill"));
-    const spot = await p.evaluate(() => { const e = document.querySelector("#sc-pill"), b = e.getBoundingClientRect(), t = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); return e.contains(t) && b.height >= 44 && b.right <= innerWidth; }); r.check(`${tag}: Schild ist frei und groß genug`, spot);
+    r.check(`${tag}: Schild zählt mit, ohne den Shop-Warenkorb anzufassen`, /Artikel/.test(await p.getAttribute("#sc-pill", "aria-label")) && o.sent.length === 0, await text("#sc-pill"));
+    const spot = await p.evaluate(() => { const e = document.querySelector("#sc-pill"), b = e.getBoundingClientRect(), t = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); return e.contains(t) && b.height >= (document.documentElement.classList.contains("m") ? 44 : 32) && b.right <= innerWidth; }); r.check(`${tag}: Schild ist frei und groß genug`, spot);
     await p.click("#sc-pill"); await p.waitForSelector("#sc-dlg[open] .sc-row"); await shot("2-liste"); r.check(`${tag}: Fenster passt`, await fits());
     if (m) { const s = await p.evaluate(() => [...document.querySelectorAll("#sc-dlg button, #sc-dlg .sc-link")].filter((b) => b.offsetParent && b.getBoundingClientRect().height < 43.5).map((b) => b.id || b.textContent)); r.check(`${tag}: Fingerziele`, !s.length, s.join(", ")); }
     r.check(`${tag}: offene Größe wird genannt`, /Größe im Plan noch offen/.test(await text(".sc-rest")));
@@ -108,7 +108,7 @@ if (process.argv[1].endsWith("step152.mjs")) {
   if (!only && !process.env.SHOP_DATA) {
     // andere Adresse (GitHub Pages): Liste ja, Warenkorb nur im Shop; ohne Netz eine verständliche Meldung
     const o = { lines: null, id: 0, sent: [], loads: 0, down: true, gone: "" }, ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } }); await shop(ctx, o); const p = await ctx.newPage(); p.setDefaultTimeout(8000);
-    await p.goto(new URL("planung.html", BASE).href); await p.waitForFunction(() => window.__plan?.editor); await drawPlan(p); await p.waitForTimeout(700); r.check("andere Adresse: lädt erst beim Öffnen", o.loads === 0 && await p.isVisible("#sc-pill"));
+    await p.goto(new URL("planung.html", BASE).href); await p.waitForFunction(() => window.__plan?.editor); await drawPlan(p); await p.waitForTimeout(700); r.check("andere Adresse: lädt erst beim Öffnen, bis dahin kein Knopf", o.loads === 0 && await p.isHidden("#sc-pill"));
     await p.evaluate(() => document.querySelector("#sc-open-btn").click()); await p.waitForSelector("#sc-retry"); r.check("ohne Netz: Meldung und neuer Versuch", /nicht laden/.test(await p.textContent("#sc-body"))); o.down = false; await p.click("#sc-retry"); await p.waitForSelector(".sc-row");
     r.check("andere Adresse: Weg in den Shop statt Knopf", await p.isVisible("#sc-shop") && !(await p.$("#sc-go")) && o.sent.length === 0);
     for (const [w, hh] of [[1440, 900], [1280, 800], [700, 800], [412, 860], [320, 568]]) { await p.setViewportSize({ width: w, height: hh }); const ok = await p.evaluate(() => { const box = (q) => document.querySelector(q).getBoundingClientRect(), t = box(".sc-total"), g = box(".sc-go"), s = box(".sc-total strong"), n = box(".sc-go small"), l = box("#sc-shop"); return s.height < 40 && t.width > 200 && g.top >= t.bottom - 1 && n.width > 200 && (l.left >= n.right - 1 || l.top >= n.bottom - 1) && l.right <= innerWidth; }); r.check(`andere Adresse: Fußzeile bei ${w} px sauber`, ok); if (SHOT) await p.screenshot({ path: `${SHOT}/152-fremd-${w}.png` }); }

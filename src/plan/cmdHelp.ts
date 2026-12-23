@@ -239,7 +239,7 @@ export const CMD_HELP_PLAN: Record<string, HelpStep> = {
   },
   view3d: {
     id: "view3d", title: "3D-Ansicht",
-    text: "Ab zwei Ebenen leuchtet „3D-Ansicht“ gold-gelb. Anklicken zeigt den ganzen Plan räumlich: drehen (auch von unten), zoomen, verschieben. Ebenen, Wände und Decken lassen sich aus- und einblenden.",
+    text: "Ab zwei Ebenen leuchtet „3D-Ansicht“ gold-gelb. Anklicken zeigt den ganzen Plan räumlich: drehen (auch von unten), zoomen, verschieben. Wände und Decken blendest du oben aus und ein. Ebenen und Maße liegen als kleine Laschen am Rand: antippen oder aufschieben.",
     why: "So siehst du auf einen Blick, wie die Leitungen über die Ebenen laufen und wo sie durch Wände oder Decken gehen.",
     important: "Hier kann man nichts verändern – nur ansehen. Wände vor einer Leitung werden fast durchsichtig. Esc oder „Schließen“ führt zurück.",
     svg: help3d,
