@@ -27,6 +27,7 @@ await page.dispatchEvent("#pl-grid-opacity", "input");
 R.check("Regler ändert die Rasterstärke", (await page.evaluate(() => window.__plan.canvas.gridLayer.style.opacity)) === "0.6");
 await page.fill("#pl-grid-opacity", "10");
 await page.dispatchEvent("#pl-grid-opacity", "input");
+await page.waitForTimeout(800); // Sicherung im Browser läuft kurz nach der letzten Änderung
 await page.reload();
 await page.waitForSelector("#pl-panel section");
 await page.waitForFunction(() => window.__plan.editor.page.background !== null, null, { timeout: 15000 }).catch(() => {});
@@ -37,6 +38,7 @@ await page.screenshot({ path: "test-results/plan/raster-leicht.png" });
 // Stückliste befüllen
 await page.evaluate(() => window.__plan.editor.commit("Bestand", (p) => {
   p.meta.name = "Halle Ost";
+  p.pages[0].calibration = { mmPerPx: 1, method: "known-length", note: "bekanntes Maß" }; // ohne Maßstab bleibt die Rohrlänge offen
   p.pages[0].elements.push(
     { id: "g1", type: "device", at: { x: 2000, y: 1000 }, rotation: 0, kind: "wandgeraet", label: "WG 1", model: "", width: null, depth: null, mountHeight: null, mountReference: "", color: "#1565c0", note: "" },
     { id: "k1", type: "pipe", points: [{ x: 2000, y: 1000 }, { x: 6000, y: 1000 }], kind: "kondensat", label: "", color: "#00838f", diameter: 20, dimension: "", material: "", insulation: "", flow: "none", heights: { start: null, end: null, vertical: null, reference: "" }, deviceId: "g1", endDeviceId: null },

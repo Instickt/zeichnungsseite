@@ -20,7 +20,7 @@ const shot = (name) => page.screenshot({ path: `${OUT}/${name}.png` });
 const proj = () => page.evaluate(() => JSON.parse(JSON.stringify(window.__plan.editor.project)));
 const pg = async () => { const p = await proj(); return p.pages.find((x) => x.id === p.activePageId); };
 const scr = (px, py) => page.evaluate(([x, y]) => {
-  const c = window.__plan.canvas, r = document.getElementById("pl-canvas-host").querySelector("svg").getBoundingClientRect();
+  const c = window.__plan.canvas, r = document.getElementById("pl-canvas-host").querySelector("svg.drawing-svg").getBoundingClientRect();
   const s = c.viewport.toScreen({ x, y });
   return { x: r.left + s.x, y: r.top + s.y };
 }, [px * 10, -py * 10]);
@@ -31,7 +31,7 @@ await page.uncheck("#pl-snap");
 await page.setInputFiles("#pl-file-bg", "tests/e2e/assets/grundriss-eg.png");
 await page.waitForFunction(() => window.__plan.editor.page.background !== null);
 await page.waitForTimeout(300);
-const raw = (px, py) => page.evaluate(([x, y]) => { const c = window.__plan.canvas, r = document.getElementById("pl-canvas-host").querySelector("svg").getBoundingClientRect(); const s = c.viewport.toScreen({ x, y }); return { x: r.left + s.x, y: r.top + s.y }; }, [px, -py]);
+const raw = (px, py) => page.evaluate(([x, y]) => { const c = window.__plan.canvas, r = document.getElementById("pl-canvas-host").querySelector("svg.drawing-svg").getBoundingClientRect(); const s = c.viewport.toScreen({ x, y }); return { x: r.left + s.x, y: r.top + s.y }; }, [px, -py]);
 await page.click('[data-ptool="calibrate"]');
 { const a = await raw(100, 1120), b = await raw(1100, 1120); await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(b.x, b.y, { steps: 5 }); await page.mouse.up(); }
 await page.fill("#pl-cal-len", "10");

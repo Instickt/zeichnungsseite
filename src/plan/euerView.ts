@@ -12,6 +12,7 @@ import {
 } from "./euer";
 import { EUER_HELP, EUER_TIPS } from "./euerHelp";
 import { setupSaveReminder } from "../saveReminder";
+import { showMissing } from "../missing";
 
 type Attrs = Record<string, string>;
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Attrs = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -271,6 +272,18 @@ export function setupEuerDialog(env: Env): { open: () => void; dialog: HTMLDialo
       } catch { /* Vorschau nicht möglich */ }
     }, 400);
   }
+
+  // Angaben, die laut `checkEuer` das PDF sperren
+  showMissing(dlg, () => {
+    const ids: string[] = [], c = company;
+    if (!(c.name.trim() || c.owner.trim()) || !c.street.trim() || !c.zip.trim() || !c.city.trim() || !c.taxNo.trim()) ids.push("eu-company");
+    if (!data.activity.trim()) ids.push("eu-activity");
+    data.entries.forEach((e, i) => {
+      if (e.check) ids.push(`eu-ok-${i}`); if (!e.paid) ids.push(`eu-paid-${i}`); if (e.net === null) ids.push(`eu-net-${i}`);
+      if (!e.number.trim()) ids.push(`eu-nr-${i}`); if (!e.text.trim() && !e.party.trim()) ids.push(`eu-party-${i}`, `eu-text-${i}`);
+    });
+    return ids.map((id) => document.getElementById(id));
+  });
 
   return {
     dialog: dlg,

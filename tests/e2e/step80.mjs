@@ -19,7 +19,7 @@ await page.waitForSelector("#pl-panel section");
 const shot = (name) => page.screenshot({ path: `${OUT}/${name}.png` });
 const devs = () => page.evaluate(() => { const p = window.__plan.editor.project; return JSON.parse(JSON.stringify(p.pages.find((x) => x.id === p.activePageId).elements.filter((e) => e.type === "device"))); });
 const devScreen = (id) => page.evaluate((id) => {
-  const c = window.__plan.canvas, r = document.getElementById("pl-canvas-host").querySelector("svg").getBoundingClientRect();
+  const c = window.__plan.canvas, r = document.getElementById("pl-canvas-host").querySelector("svg.drawing-svg").getBoundingClientRect();
   const p = window.__plan.editor.project, e = p.pages.find((x) => x.id === p.activePageId).elements.find((x) => x.id === id);
   const s = c.viewport.toScreen(e.at);
   return { x: r.left + s.x, y: r.top + s.y };

@@ -5,6 +5,7 @@ import { helpOn } from "../guide";
 import { chips, de, h, keepFocus, numField, sources, svg } from "./dom";
 import { KLIMA_HELP } from "./help";
 import { plants } from "./protocol";
+import { showMissing } from "../missing";
 import { MARGIN, NIGHT, REFLECT, SOUND_SOURCES, TONES, verdict, type Place, type SoundInput, type Tone, type Zone } from "./sound";
 
 const COL = { gut: "#43b871", knapp: "#f0a83e", zulaut: "#f0685e", offen: "#93a0ad" };
@@ -44,6 +45,11 @@ export function setupSound(env: { editor: PlanEditor }): { open: () => void } {
       h("p", { class: "kp-tip", text: "Abschätzung, kein Schallgutachten. Welches Gebiet gilt, weiß das Bauamt der Gemeinde. Mauern dazwischen, tiefe Töne und andere Geräte sind nicht mitgerechnet." }), sources(SOUND_SOURCES)),
       h("aside", { class: "kp-help", "aria-label": "Hilfe" }, ...(helpOn() ? [svg(KLIMA_HELP.schall.svg(), "kp-pic"), h("p", { text: KLIMA_HELP.schall.text }), h("p", { class: "kp-tip", text: "Im Datenblatt stehen oft zwei Werte. Du brauchst den Schallleistungspegel (LWA), nicht den kleineren Schalldruckpegel." })] : [])));
   }
+  const group = (id: string) => dlg.querySelector(`[id^="${id}-"]`)?.closest(".kp-chips");
+  showMissing(dlg, () => {
+    const s = get();
+    return [s.lw === null ? document.getElementById("ks-lw") : null, s.distance === null ? document.getElementById("ks-dist") : null, s.place ? null : group("ks-p"), s.tone ? null : group("ks-t"), s.zone ? null : group("ks-z")];
+  });
   editor.onChange(() => render());
   return { open: () => { if (!dlg.open) dlg.showModal(); render(true); } };
 }
