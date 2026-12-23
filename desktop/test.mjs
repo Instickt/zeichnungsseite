@@ -90,6 +90,7 @@ await until(() => app.evaluate(() => globalThis.saved.some((s) => /\.bkbcadx$/.t
 await page.waitForTimeout(800);
 const mindmap = async (name) => { // neue Mindmap, nie als Datei gespeichert
   await page.goto(`${ONLINE}struktur.html`);
+  const before = await page.evaluate(() => window.bkbDesktop.list().then((l) => l.length));
   await page.waitForFunction(() => window.__sm); await page.waitForTimeout(900);
   if (!(await page.isVisible("#sm-new-dialog"))) await page.click("#sm-new");
   await page.waitForTimeout(500);
@@ -97,7 +98,9 @@ const mindmap = async (name) => { // neue Mindmap, nie als Datei gespeichert
   await page.waitForTimeout(600);
   await page.evaluate(() => window.__sm.select(window.__sm.doc.root.id));
   await page.click("#sm-add-child"); await page.keyboard.type(name); await page.keyboard.press("Enter");
-  await page.waitForTimeout(2000);
+  // Das Vorschaubild entsteht kurz nach der letzten Eingabe; Prüfrechner ohne Grafikkarte brauchen dafür länger
+  const t = Date.now(), pictured = await until(() => page.evaluate((n) => window.bkbDesktop.list().then((l) => l.length > n && !!l[0].image), before));
+  console.log(`     ${name}: ${pictured ? `Vorschaubild nach ${Date.now() - t} ms` : "kein Vorschaubild"}`);
 };
 await mindmap("Erste Idee");
 await mindmap("Zweite Idee");
