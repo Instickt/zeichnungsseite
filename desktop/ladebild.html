@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="de">
+<!-- Ladebild beim Programmstart: Das Logo wird wie in CAD aus Hilfslinien gezeichnet. Ablauf und Dauer steuert main.cjs.
+     Der Schriftzug besteht aus Umrissen, damit er ohne installierte Schrift überall gleich aussieht. -->
+<head>
+<meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
+<title>bkbCAD X</title>
+<style>
+  :root { --aus: cubic-bezier(.22, .8, .24, 1); --zug: cubic-bezier(.6, .05, .25, 1); }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #14181d; cursor: default; user-select: none; }
+  svg { display: block; width: 100vw; height: 100vh; }
+  .raster { opacity: 0; animation: da .9s ease-out forwards; }
+  .schein { opacity: 0; transform-origin: 380px 170px; animation: schein 1.5s 1.15s var(--aus) forwards; }
+
+  /* 1. Hilfslinien */
+  .hilfe line { stroke: #5aa2ec; stroke-width: 1; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: .5; animation: zeichnen .75s var(--zug) forwards; animation-delay: calc(var(--i) * .09s + .1s); }
+  .hilfe circle { fill: #14181d; stroke: #8cc4ff; stroke-width: 1.2; opacity: 0; transform-box: fill-box; transform-origin: center; animation: punkt .35s var(--aus) forwards; animation-delay: calc(var(--i) * .09s + .5s); }
+  .hilfe { animation: weg .5s 1.45s ease-in forwards; }
+
+  /* 2. Kachel und Logo */
+  .kachel { opacity: 0; transform-origin: 380px 170px; animation: kachel .85s 1.2s var(--aus) forwards; }
+  .logo path { fill: none; stroke: #fff; stroke-width: 9; stroke-linejoin: round; stroke-linecap: round; stroke-dasharray: 1 1.2; stroke-dashoffset: 1.1; animation: zeichnen .95s .5s var(--zug) forwards; }
+  .logo path + path { animation-duration: .7s; animation-delay: .85s; }
+  .glanz { transform: translateX(-190px); animation: glanz .95s 1.85s cubic-bezier(.4, 0, .3, 1) forwards; }
+
+  /* 3. Schriftzug */
+  .name path { fill: #fff; opacity: 0; transform: translateY(26px); animation: buchstabe .6s var(--aus) forwards; animation-delay: calc(var(--i) * .045s + 1.5s); }
+
+  /* 4. Ladelinie */
+  .linie { opacity: 0; animation: da .4s .3s ease-out forwards; }
+  .stand { transform: scaleX(0); transform-origin: 280px 0; animation: laden 3s .3s cubic-bezier(.3, .4, .3, 1) forwards; }
+
+  @keyframes da { to { opacity: 1; } }
+  @keyframes weg { to { opacity: 0; } }
+  @keyframes zeichnen { to { stroke-dashoffset: 0; } }
+  @keyframes punkt { from { opacity: 0; transform: scale(.2); } to { opacity: 1; transform: scale(1); } }
+  @keyframes schein { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: scale(1); } }
+  @keyframes kachel { from { opacity: 0; transform: scale(.86); } to { opacity: 1; transform: scale(1); } }
+  @keyframes glanz { to { transform: translateX(190px); } }
+  @keyframes buchstabe { to { opacity: 1; transform: none; } }
+  @keyframes laden { to { transform: scaleX(.9); } }
+  /* Wer in Windows Animationen abschaltet, sieht gleich das fertige Bild */
+  @media (prefers-reduced-motion: reduce) { *, *::before { animation-duration: 1ms !important; animation-delay: 0s !important; } }
+</style>
+</head>
+<body>
+  <svg viewBox="0 0 760 460" preserveAspectRatio="xMidYMid slice" role="img" aria-label="bkbCAD X wird geladen">
+    <defs>
+      <pattern id="k" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20" fill="none" stroke="#26303a" /></pattern>
+      <pattern id="g" width="100" height="100" patternUnits="userSpaceOnUse" x="80" y="70"><rect width="100" height="100" fill="url(#k)" /><path d="M100 0H0V100" fill="none" stroke="#33404d" /></pattern>
+      <radialGradient id="maske-v" cx="50%" cy="37%" r="62%"><stop offset="0" stop-color="#fff" /><stop offset="1" stop-color="#fff" stop-opacity="0" /></radialGradient>
+      <mask id="maske"><rect width="760" height="460" fill="url(#maske-v)" /></mask>
+      <radialGradient id="blau"><stop offset="0" stop-color="#4a90d9" stop-opacity=".42" /><stop offset=".55" stop-color="#4a90d9" stop-opacity=".1" /><stop offset="1" stop-color="#4a90d9" stop-opacity="0" /></radialGradient>
+      <linearGradient id="kachel-v" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4f98e4" /><stop offset="1" stop-color="#2a5f9e" /></linearGradient>
+      <linearGradient id="glanz-v"><stop offset="0" stop-color="#fff" stop-opacity="0" /><stop offset=".5" stop-color="#fff" stop-opacity=".38" /><stop offset="1" stop-color="#fff" stop-opacity="0" /></linearGradient>
+      <linearGradient id="linie-v"><stop offset="0" stop-color="#2f6fb0" /><stop offset="1" stop-color="#8cc4ff" /></linearGradient>
+      <clipPath id="form"><rect x="305" y="95" width="150" height="150" rx="38" /></clipPath>
+    </defs>
+
+    <g class="raster"><rect width="760" height="460" fill="url(#g)" mask="url(#maske)" /></g>
+    <circle class="schein" cx="380" cy="170" r="260" fill="url(#blau)" />
+
+    <g class="kachel"><rect x="305" y="95" width="150" height="150" rx="38" fill="url(#kachel-v)" /><rect x="305.5" y="95.5" width="149" height="149" rx="37.5" fill="none" stroke="#fff" stroke-opacity=".16" /></g>
+
+    <g class="hilfe">
+      <line style="--i:0" pathLength="1" x1="210" y1="204" x2="550" y2="204" />
+      <line style="--i:1" pathLength="1" x1="302.9" y1="270" x2="417.1" y2="70" />
+      <line style="--i:2" pathLength="1" x1="457.1" y1="270" x2="342.9" y2="70" />
+      <line style="--i:3" pathLength="1" x1="380" y1="54" x2="380" y2="284" />
+      <circle style="--i:0" cx="340.6" cy="204" r="4" /><circle style="--i:1" cx="380" cy="135" r="4" /><circle style="--i:2" cx="419.4" cy="204" r="4" />
+    </g>
+    <g class="logo">
+      <path pathLength="1" d="M340.6 204 L380 135 L419.4 204 Z" />
+      <path pathLength="1" d="M360.3 204 L380 169.5 L399.7 204" />
+    </g>
+    <g clip-path="url(#form)"><g class="glanz"><rect x="345" y="40" width="70" height="260" fill="url(#glanz-v)" transform="rotate(20 380 170)" /></g></g>
+
+    <g class="name" transform="translate(257 330) scale(.5)">
+      <path style="--i:0" d="M36.8 0.9C49.4 0.9 59 -9 59 -27.2C59 -45.8 49 -55.3 36.9 -55.3C27.6 -55.3 23.3 -49.8 21.3 -45.4H20.9V-72.8H6.2V0H20.7V-8.7H21.3C23.4 -4.3 27.9 0.9 36.8 0.9ZM32.3 -10.8C24.9 -10.8 20.6 -17.4 20.6 -27.2C20.6 -37.2 24.8 -43.6 32.3 -43.6C40 -43.6 44 -36.8 44 -27.2C44 -17.6 39.9 -10.8 32.3 -10.8Z" />
+      <path style="--i:1" d="M68.3 0H82.9V-17.5L87.1 -22.3L102.4 0H119.6L98.2 -30.9L118.6 -54.6H101.6L83.8 -33.6H82.9V-72.8H68.3Z" />
+      <path style="--i:2" d="M155.9 0.9C168.5 0.9 178.1 -9 178.1 -27.2C178.1 -45.8 168.1 -55.3 156 -55.3C146.7 -55.3 142.4 -49.8 140.4 -45.4H139.9V-72.8H125.3V0H139.7V-8.7H140.4C142.4 -4.3 146.9 0.9 155.9 0.9ZM151.4 -10.8C143.9 -10.8 139.6 -17.4 139.6 -27.2C139.6 -37.2 143.8 -43.6 151.4 -43.6C159 -43.6 163.1 -36.8 163.1 -27.2C163.1 -17.6 159 -10.8 151.4 -10.8Z" />
+      <path style="--i:3" d="M219.5 1C237.8 1 249.1 -11.4 250.8 -24.9H235.7C234.3 -17 228 -12.3 219.7 -12.3C208.5 -12.3 200.8 -20.6 200.8 -36.3C200.8 -51.8 208.4 -60.5 219.8 -60.5C228.1 -60.5 234.3 -55.8 235.7 -47.9H250.8C248.6 -64.3 236 -73.7 219.5 -73.7C200.3 -73.7 185.7 -60.1 185.7 -36.3C185.7 -12.7 200.1 1 219.5 1Z" />
+      <path style="--i:4" d="M256.4 0H272.9L278.3 -16.9H304.2L309.8 0H326.3L300.8 -72.8H281.3ZM282 -28.6 284.1 -35.1C286.3 -42.4 288.5 -51.1 290.9 -61.1C293.5 -51.2 295.8 -42.6 298.1 -35.1L300.3 -28.6Z" />
+      <path style="--i:5" d="M359.9 0C382 0 395.3 -13.7 395.3 -36.4C395.3 -59.1 382 -72.8 360.1 -72.8H334.3V0ZM349.2 -12.8V-59.9H359.3C373.2 -59.9 380.5 -52.7 380.5 -36.4C380.5 -20.1 373.2 -12.8 359.2 -12.8Z" />
+      <path style="--i:6" d="M424.1 0H441.3L451.8 -15.2C455.3 -20.4 456.6 -23.1 458.5 -26.7C460.4 -23.1 461.8 -20.4 465.2 -15.2L475.3 0H493L467.2 -37.6L490.8 -72.8H473.9L465.8 -60.5C462.4 -55.3 460.6 -51.5 458.7 -47.6C456.8 -51.5 455.1 -55.3 451.7 -60.5L443.7 -72.8H426.4L450.2 -37.2Z" />
+    </g>
+
+    <g class="linie"><rect x="280" y="384" width="200" height="3" rx="1.5" fill="#2a333d" /><rect class="stand" x="280" y="384" width="200" height="3" rx="1.5" fill="url(#linie-v)" /></g>
+  </svg>
+  <script>
+    // Von main.cjs gerufen, sobald das Programm bereit ist: die Linie läuft voll
+    window.fertig = async () => {
+      const stand = document.querySelector(".stand");
+      await stand.animate([{ transform: getComputedStyle(stand).transform }, { transform: "scaleX(1)" }], { duration: 240, easing: "ease-out", fill: "forwards" }).finished;
+    };
+  </script>
+</body>
+</html>

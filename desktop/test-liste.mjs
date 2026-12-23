@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { _electron } from "playwright-core";
+import { programWindow } from "./test-fenster.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const program = process.argv[2], shots = process.env.SHOT_DIR ?? "";
@@ -32,7 +33,7 @@ const start = () => _electron.launch({
   args: [...(program ? [] : [here]), `--user-data-dir=${data}`, "--no-proxy-server", "--host-resolver-rules=MAP *.workers.dev:443 127.0.0.1:1, MAP instickt.github.io:443 127.0.0.1:1", ...(process.platform === "linux" ? ["--no-sandbox"] : []), "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 screen("1-desktop");
-let app = await start(), page = await app.firstWindow();
+let app = await start(), page = await programWindow(app);
 const errors = [];
 page.setDefaultTimeout(30_000);
 page.on("pageerror", (e) => errors.push(`${page.url()}: ${e.message}`));
@@ -93,7 +94,7 @@ for (const [title, [shape, height, holes]] of Object.entries(parts)) {
 
 // neu starten: So sieht das Programm am nächsten Tag aus
 await app.close();
-app = await start(); page = await app.firstWindow();
+app = await start(); page = await programWindow(app);
 page.setDefaultTimeout(30_000);
 page.on("pageerror", (e) => errors.push(`${page.url()}: ${e.message}`));
 await page.waitForSelector(".recent-card"); await page.waitForTimeout(1200);

@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { _electron } from "playwright-core";
+import { programWindow } from "./test-fenster.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url)), program = process.argv[2];
 let failed = 0;
@@ -35,7 +36,7 @@ const start = async () => {
     args: [...(program ? [] : [here]), `--user-data-dir=${data}`, `--host-resolver-rules=MAP instickt.github.io:443 127.0.0.1:${server.address().port}, MAP *.workers.dev:443 127.0.0.1:1`, "--ignore-certificate-errors", "--no-proxy-server", ...(process.platform === "linux" ? ["--no-sandbox"] : [])],
   });
   await app.evaluate(({ dialog }) => { globalThis.asked = []; dialog.showMessageBox = async (o) => { globalThis.asked.push(o.message); return { response: 1 }; }; });
-  const page = await app.firstWindow();
+  const page = await programWindow(app);
   await page.waitForSelector("#recent:not([hidden])");
   return { app, page, text: () => page.evaluate(() => document.querySelector("#hero-title").textContent), banner: () => page.isVisible("#recent-update") };
 };

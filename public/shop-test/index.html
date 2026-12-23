@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>Shop-BKB Testversion</title>
+<script>
+// Alter Teststand: Besucher kommen in den echten Shop. Nur das Kundenkonto für den Lieferanten-Probelauf bleibt erreichbar.
+const zumShop = () => { if (!location.hash.startsWith('#/konto') && !/^(localhost|127\.)/.test(location.hostname)) location.replace('https://www.shop-bkb.de/'); };
+zumShop(); addEventListener('hashchange', zumShop);
+</script>
 <link rel="preload" href="img/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="stil.css">
 </head>
