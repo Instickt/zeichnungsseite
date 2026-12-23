@@ -275,8 +275,6 @@ body.bkb.home { background: radial-gradient(1200px 600px at 80% -10%, rgba(74, 1
 .recent-btn { cursor: pointer; }
 .recent-btn:hover { border-color: var(--accent); }
 .recent-btn[hidden], .recent-search[hidden] { display: none; }
-.recent-update { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.1rem; padding: 0.7rem 0.7rem 0.7rem 1.1rem; border: 1px solid var(--accent); border-radius: 12px; background: rgba(74, 144, 217, 0.12); }
-.recent-update[hidden] { display: none; }
 .recent-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.9rem; }
 .recent:not(.all) .recent-card:nth-child(n + 6) { display: none; }
 .recent-card { --c: #4a90d9; position: relative; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; transition: border-color 0.15s ease; }

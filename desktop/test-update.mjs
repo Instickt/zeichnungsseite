@@ -30,15 +30,16 @@ const server = createServer({ key: readFileSync(join(temp, "k.pem")), cert: read
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 
+const launch = () => _electron.launch({
+  executablePath: program ?? createRequire(import.meta.url)("electron"),
+  args: [...(program ? [] : [here]), `--user-data-dir=${data}`, `--host-resolver-rules=MAP instickt.github.io:443 127.0.0.1:${server.address().port}, MAP *.workers.dev:443 127.0.0.1:1`, "--ignore-certificate-errors", "--no-proxy-server", ...(process.platform === "linux" ? ["--no-sandbox"] : [])],
+});
 const start = async () => {
-  const app = await _electron.launch({
-    executablePath: program ?? createRequire(import.meta.url)("electron"),
-    args: [...(program ? [] : [here]), `--user-data-dir=${data}`, `--host-resolver-rules=MAP instickt.github.io:443 127.0.0.1:${server.address().port}, MAP *.workers.dev:443 127.0.0.1:1`, "--ignore-certificate-errors", "--no-proxy-server", ...(process.platform === "linux" ? ["--no-sandbox"] : [])],
-  });
+  const app = await launch();
   await app.evaluate(({ dialog }) => { globalThis.asked = []; dialog.showMessageBox = async (o) => { globalThis.asked.push(o.message); return { response: 1 }; }; });
   const page = await programWindow(app);
   await page.waitForSelector("#recent:not([hidden])");
-  return { app, page, text: () => page.evaluate(() => document.querySelector("#hero-title").textContent), banner: () => page.isVisible("#recent-update") };
+  return { app, page, text: () => page.evaluate(() => document.querySelector("#hero-title").textContent), card: () => page.evaluate(() => document.querySelector("#programm-update")?.shadowRoot.querySelector("b").textContent ?? "") };
 };
 /** Menü „Nach Updates suchen“, gibt die Meldung zurück */
 const search = async ({ app }) => {
@@ -47,7 +48,7 @@ const search = async ({ app }) => {
   return "keine Meldung";
 };
 const change = (text) => { const f = join(site, "index.html"); writeFileSync(f, readFileSync(f, "utf8").replace(/<h1 id="hero-title">.*?<\/h1>/s, `<h1 id="hero-title">${text}</h1>`)); };
-const folders = () => readdirSync(join(data, "web"));
+const folders = () => readdirSync(join(data, "web")).filter((n) => !n.endsWith(".json"));
 
 let a = await start();
 check("Gleicher Stand: kein Update", /neuesten Stand/.test(await search(a)));
@@ -55,15 +56,22 @@ check("Gleicher Stand: kein Update", /neuesten Stand/.test(await search(a)));
 change("Neu 1"); list(); broken = "index.html";
 check("Beschädigte Datei wird nicht übernommen", /nicht erreichbar/.test(await search(a)) && folders().length === 0, folders().join());
 broken = ""; asked = [];
-check("Neue Version wird geladen", /neue Version ist geladen/.test(await search(a)));
+check("Neue Version wird geladen", /Update ist bereit/.test(await search(a)));
 check("Nur geänderte Dateien werden geladen", asked.filter((p) => p !== "programm.json").join() === "index.html", asked.join());
-check("Startseite zeigt den Hinweis mit „Jetzt neu starten“", await a.banner() && await a.page.isVisible("#recent-restart"));
+check("Anzeige „Update verfügbar“ mit „Jetzt installieren“", (await a.card()) === "Update verfügbar" && await a.page.isVisible("#jetzt"));
+if (process.env.SHOT_DIR) { await a.page.waitForTimeout(600); await a.page.screenshot({ path: join(process.env.SHOT_DIR, "update-start.png") }); }
+await a.page.goto("https://instickt.github.io/zeichnungsseite/zeichnen.html"); await a.page.waitForSelector("#jetzt");
+check("Anzeige steht auch in den anderen Bereichen", (await a.card()) === "Update verfügbar");
+await a.page.click("#spaeter"); await a.page.waitForSelector("#programm-update", { state: "detached" });
+await a.page.goto("https://instickt.github.io/zeichnungsseite/index.html"); await a.page.waitForTimeout(500);
+check("„Später“ gilt auch nach einem Seitenwechsel", (await a.card()) === "");
 check("Laufendes Programm bleibt unverändert", (await a.text()) === "bkbCAD X");
 await a.page.evaluate(() => localStorage.setItem("probe", "da"));
 await a.page.waitForTimeout(500);
 await a.app.close();
 
 online = false; a = await start();
+check("Nach dem Update: „Update installiert“", (await a.card()) === "Update installiert", await a.card());
 check("Nach dem Neustart ist die neue Version da, auch ohne Internet", (await a.text()) === "Neu 1");
 check("Eigene Daten sind noch da", (await a.page.evaluate(() => localStorage.getItem("probe"))) === "da");
 check("Neue Version bleibt in der PC-Ansicht", !(await a.page.evaluate(() => document.documentElement.classList.contains("m"))));
@@ -71,7 +79,32 @@ check("Ohne Internet: verständliche Meldung", /nicht erreichbar/.test(await sea
 
 online = true; change("Neu 2"); list();
 await search(a); change("Neu 1"); list();
-check("Zurückgenommene Änderung: laufender Stand gilt wieder", /neuesten Stand/.test(await search(a)) && !(await a.banner()));
+check("Zurückgenommene Änderung: laufender Stand gilt wieder", /neuesten Stand/.test(await search(a)) && (await a.card()) === "");
+
+// Auch das Programm selbst kommt als Update
+const shell = join(site, "programm", "main.cjs"), original = readFileSync(shell, "utf8"), appName = () => a.app.evaluate(({ Menu }) => Menu.getApplicationMenu().items[0].label);
+writeFileSync(shell, original.replace('label: "Programm"', 'label: "Programm neu"')); list();
+await search(a); await a.page.waitForSelector("#jetzt");
+await a.app.evaluate(({ app }) => { globalThis.again = 0; app.relaunch = () => { globalThis.again++; }; app.quit = () => { globalThis.again += 10; }; });
+await a.page.click("#jetzt");
+check("Klick zeigt „Update wird installiert“", (await a.card()) === "Update wird installiert");
+await a.page.waitForTimeout(1500);
+check("„Jetzt installieren“ startet das Programm neu", (await a.app.evaluate(() => globalThis.again)) === 11);
+await a.app.evaluate(({ app }) => app.exit()).catch(() => {});
+a = await start();
+check("Menü und Fenster kommen ohne Setup-Datei neu", (await appName()) === "Programm neu", await appName());
+
+writeFileSync(shell, "throw new Error('kaputt');"); list();
+await search(a); await a.app.close(); a = await start();
+check("Fehlerhaftes Programm: der vorige Stand startet", (await appName()) === "Programm neu", await appName());
+check("Der fehlerhafte Stand wird nicht noch einmal geladen", /neuesten Stand/.test(await search(a)));
+writeFileSync(shell, "module.exports = () => {};"); list(); // startet, zeigt aber nie ein Fenster
+await search(a); await a.app.close();
+for (let i = 0; i < 2; i++) { const x = await launch(); await new Promise((r) => setTimeout(r, 1500)); await x.evaluate(({ app }) => app.exit()).catch(() => {}); await new Promise((r) => setTimeout(r, 500)); }
+a = await start();
+check("Programm ohne Fenster: nach zwei Versuchen startet der vorige Stand", (await appName()) === "Programm neu", await appName());
+writeFileSync(shell, original);
+
 change("Neu 3"); list(99);
 check("Zu neue Webseite: Hinweis auf neue Setup-Datei", /neue Fassung des Programms/.test(await search(a)) && folders().length === 1);
 await a.app.close();

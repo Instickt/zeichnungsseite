@@ -33,10 +33,6 @@ export interface DesktopBridge {
   idFor(path: string): Promise<string>;
   onSaved(fn: (path: string) => void): void;
   onChanged(fn: () => void): void;
-  /** „bereit“ = neuer Stand geladen, gilt nach dem Neustart; „setup“ = neue Setup-Datei nötig */
-  updateState(): Promise<string>;
-  onUpdate(fn: (state: string) => void): void;
-  restart(): Promise<void>;
 }
 declare global { interface Window { bkbDesktop?: DesktopBridge } }
 

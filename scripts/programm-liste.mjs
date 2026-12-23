@@ -1,14 +1,16 @@
 // Update-Liste für das Windows-Programm (desktop/aktualisieren.cjs): alle Dateien der Webseite mit Prüfsumme.
 // Testseiten in Ordnern …-test/ kommen nicht ins Programm.
+// Das Programm selbst (desktop/programm/) kommt mit in die Webseite, damit auch Menü und Fenster als Update ankommen.
 // Läuft als letzter Schritt von `npm run build`.
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { cpSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
-/** Erhöhen, wenn die Seiten etwas vom Programm brauchen, das ältere Fassungen nicht können (dann neue Setup-Datei). */
+/** Erhöhen, wenn die Seiten etwas vom Kern (desktop/start.cjs, Electron) brauchen, das ältere Setup-Dateien nicht können (dann neue Setup-Datei). */
 const NEEDS = 1;
 
 const DIR = process.argv[2] ?? "dist";
+if (!process.argv[2]) { rmSync("dist/programm", { recursive: true, force: true }); cpSync("desktop/programm", "dist/programm", { recursive: true }); }
 
 const sha = (b) => createHash("sha256").update(b).digest("hex");
 const files = readdirSync(DIR, { recursive: true, withFileTypes: true })

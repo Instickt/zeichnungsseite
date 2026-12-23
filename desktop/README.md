@@ -12,15 +12,17 @@ Online-Adresse aus, deshalb gehen Einladungslinks auch auf dem Handy und im Brow
 | `npm run setup:linux` | dasselbe unter Linux, ohne Wine |
 | `npm test` | Programm prüfen, Einzelheiten in `test.mjs` |
 
-- **Updates:** Beim Start und alle vier Stunden vergleicht sich das Programm mit `programm.json` auf der Webseite, lädt
-  geänderte Dateien und nimmt sie beim nächsten Start (`aktualisieren.cjs`, Prüfung: `test-update.mjs`). Jede
-  Veröffentlichung der Webseite kommt so von selbst ins Programm.
+- **Aufbau:** `start.cjs` ist der feste Kern der Setup-Datei. Das eigentliche Programm (Fenster, Menü, Ladebild, Updates) liegt in
+  `programm/` und wird mit der Webseite veröffentlicht. Nach Änderungen dort `npm run web`, sonst startet der alte Stand.
+- **Updates:** Beim Start und jede Stunde vergleicht sich das Programm mit `programm.json` auf der Webseite, lädt geänderte
+  Dateien und zeigt in jedem Bereich „Update verfügbar“ mit „Jetzt installieren“ (`programm/aktualisieren.cjs`,
+  `programm/preload.cjs`, Prüfung: `test-update.mjs`). Ohne Klick gilt der neue Stand beim nächsten Start.
+- Startet ein neuer Stand nicht, nimmt `start.cjs` den vorigen und sperrt den fehlerhaften.
 - `npm run build` bricht ab, wenn etwas nicht ins Programm passt, und jeder Pull Request an der Webseite wird im Programm
   geprüft (`.github/workflows/programm.yml`).
-- Eine neue Setup-Datei ist nur nötig, wenn sich etwas in diesem Ordner ändert (Version in `package.json` erhöhen). Brauchen
-  die Seiten etwas, das ältere Fassungen nicht können, `NEEDS` in `scripts/programm-liste.mjs` und `LEVEL` in
-  `aktualisieren.cjs` erhöhen.
+- Eine neue Setup-Datei ist nur für `start.cjs` oder ein neues Electron nötig (Version in `package.json` erhöhen). Brauchen Seiten
+  oder Programm davon etwas Neues, `NEEDS` in `scripts/programm-liste.mjs` und `LEVEL` in `start.cjs` erhöhen.
 - „Zuletzt geöffnet“ auf der Startseite: Stand und Vorschaubild jedes Projekts liegen in den Benutzerdaten unter `projekte/`
-  (`projekte.cjs`, Gegenstück in `src/desktop.ts` und `src/home/recentFiles.ts`). Gespeichert wird in „Dokumente\bkbCAD X“.
+  (`programm/projekte.cjs`, Gegenstück in `src/desktop.ts` und `src/home/recentFiles.ts`). Gespeichert wird in „Dokumente\bkbCAD X“.
 - Zeichnungen aus dem Browser erscheinen nicht von selbst im Programm: dort als Datei speichern, hier öffnen.
 - Die Setup-Datei ist nicht signiert, Windows warnt deshalb beim ersten Start.

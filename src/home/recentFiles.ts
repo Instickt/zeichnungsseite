@@ -66,21 +66,6 @@ export function renderRecent(host: HTMLElement): void {
   host.append(h("div", { class: "recent-head" }, h("h2", { id: "recent-title", text: "Zuletzt geöffnet" }), search, more, file, folder), grid);
   host.hidden = false;
 
-  const news = h("div", { class: "recent-update", id: "recent-update", role: "status" });
-  news.hidden = true;
-  host.prepend(news);
-  const showUpdate = (state: string) => {
-    news.hidden = state !== "bereit" && state !== "setup";
-    if (news.hidden) return;
-    news.replaceChildren(h("span", { text: state === "bereit" ? "Eine neue Version ist geladen. Sie ist beim nächsten Start da." : "Es gibt eine neue Fassung des Programms. Dafür brauchst du einmal eine neue Setup-Datei." }));
-    if (state !== "bereit") return;
-    const go = h("button", { type: "button", class: "recent-btn", id: "recent-restart", text: "Jetzt neu starten" });
-    go.addEventListener("click", () => void b.restart());
-    news.append(go);
-  };
-  b.onUpdate(showUpdate);
-  void b.updateState().then(showUpdate);
-
   const paint = () => {
     const hit = entries.filter((e) => `${e.name} ${AREA[e.kind].label}`.toLowerCase().includes(query));
     host.classList.toggle("all", all || !!query);
