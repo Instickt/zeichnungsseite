@@ -3,10 +3,11 @@ import { jsPDF } from "jspdf";
 import { drawBrandInBox } from "../exporter";
 import type { PlanEditor } from "../plan/editor";
 import { loadCompany } from "../plan/sales";
-import type { DeviceMount, PlanOrder } from "../plan/model";
+import type { DeviceKind, DeviceMount, PlanOrder } from "../plan/model";
 import { needsOf } from "../shop/needs";
 import { partner, type Article } from "./config";
 import { btn, h } from "./dom";
+import { useModel } from "./models";
 import { setupFind } from "./find";
 import { accountKey, setAccountKey } from "./remote";
 import { orderLines, packText, type OrderLine } from "./match";
@@ -21,6 +22,7 @@ export function setupPartner(env: { editor: PlanEditor; toast: (t: string, k?: "
   const change = (label: string, fn: (o: PlanOrder) => void) => { env.editor.commit(label, (p) => fn((p.order ??= { choice: {}, amount: {}, extra: [] }))); draw(); live(); };
   /** Konsolen gehören zum Gerät: Die Wahl in der Bestellung ändert alle Geräte dieser Zeile */
   const setMount = (mount: DeviceMount, from: string | undefined, a?: Article) => { if (!a) return; env.editor.commit("Artikel gewählt", (p) => { for (const g of p.pages) for (const e of g.elements) if (e.type === "device" && e.mount === mount && e.mountItem?.no === from) e.mountItem = { no: a.no, name: a.name }; }); draw(); live(); };
+  const setModel = (kind: DeviceKind, from: string, a?: Article) => { if (!a) return; env.editor.commit("Modell gewählt", (p) => { for (const g of p.pages) for (const e of g.elements) if (e.type === "device" && e.kind === kind && e.item?.no === from) useModel(e, a); }); draw(); live(); };
   const setExtra = (a: Article, n: number) => change("Bestellliste", (o) => { const x = o.extra.find((e) => e.no === a.no); if (x) x.n = n; else o.extra.push({ no: a.no, n }); o.extra = o.extra.filter((e) => e.n > 0); });
   const order = () => {
     const o = saved(), r = orderLines(needsOf(env.editor.project).items, s.articles, o.choice, o.amount);
@@ -55,7 +57,7 @@ export function setupPartner(env: { editor: PlanEditor; toast: (t: string, k?: "
     let pick: HTMLElement;
     if (l.options.length > 1) {
       const sel = h("select", { "aria-label": `Artikel für ${l.need.text}` }, ...(l.article ? [] : [h("option", { value: "", text: "Bitte Artikel wählen" })]), ...l.options.map((a) => h("option", { value: a.no, text: `${a.no} · ${a.name}, ${a.pack}` })));
-      sel.value = l.article?.no ?? ""; sel.addEventListener("change", () => { const w = l.need.what, a = l.options.find((x) => x.no === sel.value); if (w?.type === "bracket") { setMount(w.mount, w.no, a); return; } change("Artikel gewählt", (o) => { if (sel.value) o.choice[l.key] = sel.value; delete o.amount[l.need.key]; }); }); pick = sel;
+      sel.value = l.article?.no ?? ""; sel.addEventListener("change", () => { const w = l.need.what, a = l.options.find((x) => x.no === sel.value); if (w?.type === "device") { setModel(w.kind, w.no, a); return; } if (w?.type === "bracket") { setMount(w.mount, w.no, a); return; } change("Artikel gewählt", (o) => { if (sel.value) o.choice[l.key] = sel.value; delete o.amount[l.need.key]; }); }); pick = sel;
     } else pick = h("div", {}, h("b", { text: l.options[0].no }), h("small", { text: `${l.options[0].name}, ${l.options[0].pack}` }));
     const n = h("input", { type: "text", inputmode: "decimal", "aria-label": `Bestellmenge ${l.need.text}`, value: l.packs === null ? "" : String(l.packs) });
     n.addEventListener("change", () => { const v = Number(n.value.replace(",", ".")); change("Bestellmenge", (o) => { if (n.value.trim() && Number.isInteger(v) && v >= 0) o.amount[l.need.key] = v; else delete o.amount[l.need.key]; }); });

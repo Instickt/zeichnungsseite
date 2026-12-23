@@ -132,6 +132,7 @@ function levelExtras<T extends PlanElement>(el: T, e: Record<string, unknown>): 
     if (e.bent === true) el.bent = true;
   }
   if (el.type === "device" && (e.mount === "boden" || e.mount === "wand")) el.mount = e.mount;
+  if (el.type === "device" && isObj(e.item) && str(e.item.no).trim()) el.item = { no: str(e.item.no, 60), name: str(e.item.name, 200) };
   if (el.type === "device" && el.mount && isObj(e.mountItem) && str(e.mountItem.no).trim()) el.mountItem = { no: str(e.mountItem.no, 60), name: str(e.mountItem.name, 200) };
   if (el.type === "device" && isObj(e.sound)) {
     const s = e.sound, one = <T extends string>(v: unknown, l: readonly T[]): T | null => (l.includes(v as T) ? (v as T) : null), n = (v: unknown, a: number, b: number) => (isNum(v) && v >= a && v <= b ? v : null);

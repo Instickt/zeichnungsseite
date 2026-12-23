@@ -269,6 +269,7 @@ function deviceSection(env: PropsEnv, e: Device): HTMLElement[] {
       const d = el as Device;
       if (d.color === DEVICE_KIND[d.kind].color) d.color = DEVICE_KIND[v].color;
       d.kind = v;
+      delete d.item;
     }),
     textField(env, e, "el-label", "Bezeichnung im Plan", e.label, (el, v) => ((el as Device).label = v), "z. B. IG 1"),
     textField(env, e, "el-model", "Hersteller / Typ", e.model, (el, v) => ((el as Device).model = v), "optional, nur wenn bekannt"),

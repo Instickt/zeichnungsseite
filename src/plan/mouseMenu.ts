@@ -6,7 +6,8 @@
  * Es wird nichts geschätzt: Formteile und Begleitleitungen haben „Maß offen“, bis der Nutzer es einträgt.
  */
 import { sized } from "../klima/presets";
-import { partner } from "../partner/config";
+import { footprint, partner } from "../partner/config";
+import { modelsOf, useModel } from "../partner/models";
 import type { Point, Viewport } from "../viewport";
 import { makeDuct, makePipe, PIPE_KIND } from "./elements";
 import type { PlanEditor } from "./editor";
@@ -308,17 +309,26 @@ export function setupMouseMenu(env: MouseMenuEnv) {
     const rows: HTMLElement[] = [
       h("p", { class: "pl-mm-q", text: `${name}: Wie soll es stehen?` }),
       h("div", { class: "pl-mm-row pl-mm-rotrow" }, left, right, rot),
-      h("p", { class: "pl-mm-sub", text: "Größe in der Draufsicht" }),
-      h("div", { class: "pl-mm-row" }, size("width", "Breite"), size("depth", "Tiefe")),
     ];
+    // Modell des Lieferanten mit bekannten Maßen: nichts mehr einzutragen
+    const known = !!d.item && d.width !== null && d.depth !== null;
+    if (known) rows.splice(1, 0, h("p", { class: "pl-mm-note", text: `${d.item!.name}, ${d.width} × ${d.depth} mm. Steht schon in der Bestellliste.` }));
+    else rows.push(h("p", { class: "pl-mm-sub", text: "Größe in der Draufsicht" }), h("div", { class: "pl-mm-row" }, size("width", "Breite"), size("depth", "Tiefe")));
     // Vorbelegung: Größe eines gleichartigen Geräts in diesem Plan (vom Nutzer eingetragen) übernehmen
     const same = env.editor.page.elements.find((x): x is Device => x.type === "device" && x.id !== id && x.kind === d.kind && x.width !== null && x.depth !== null);
-    if (same && (d.width === null || d.depth === null)) {
+    if (same && !modelsOf(d.kind).length && (d.width === null || d.depth === null)) {
       const b = h("button", { type: "button", id: "pl-mm-same", class: "primary", text: `Wie ${same.label || "anderes Gerät"}: ${String(same.width).replace(".", ",")} × ${String(same.depth).replace(".", ",")} mm` });
       b.addEventListener("click", () => set(`Größe wie ${same.label}`, (el) => { el.width = same.width; el.depth = same.depth; }));
       rows.push(h("div", { class: "pl-mm-row" }, b));
     }
-    rows.push(h("p", { class: "pl-mm-note", text: d.width === null || d.depth === null ? "Ohne Maße zeigt der Plan ein gestricheltes Platzhalter-Symbol. Maße aus dem Datenblatt eintragen." : "Die Größe ist im Plan maßstäblich gezeichnet." }));
+    if (!known) rows.push(h("p", { class: "pl-mm-note", text: d.width === null || d.depth === null ? "Ohne Maße zeigt der Plan ein gestricheltes Platzhalter-Symbol. Maße aus dem Datenblatt eintragen." : "Die Größe ist im Plan maßstäblich gezeichnet." }));
+    // Kundenansicht: Modell des Lieferanten; mit ihm kommen Maße und Bestellung von allein
+    const models = d.item ? [] : modelsOf(d.kind);
+    if (models.length) rows.splice(1, 0, h("p", { class: "pl-mm-sub", text: "Welches Modell?" }), h("div", { class: "pl-mm-kinds", role: "group", "aria-label": "Modell" }, ...models.map((a) => {
+      const b = h("button", { type: "button", "data-no": a.no }, h("span", { text: a.name }), h("small", { text: [a.no, footprint(a.size) ? a.size : ""].filter(Boolean).join(" · ") }));
+      b.addEventListener("click", () => set("Modell wählen", (el) => useModel(el, a)));
+      return b;
+    })));
     if (d.kind === "aussengeraet" || d.kind === "aussengeraet-gross" || d.kind === "standgeraet" || d.kind === "verteiler" || d.kind === "wandgeraet" || d.kind === "truhengeraet" || d.kind === "lueftungsgeraet") {
       const pick = (bid: string, text: string, m: DeviceMount | null) => {
         const b = h("button", { type: "button", id: bid, text, class: (d.mount ?? null) === m && d.mount !== undefined ? "primary" : "" });

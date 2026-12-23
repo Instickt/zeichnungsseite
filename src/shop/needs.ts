@@ -1,6 +1,7 @@
 /** Was der Plan braucht: aus der Stückliste, in einer Form, die sich mit Artikeln vergleichen lässt. Nichts wird ergänzt. */
 import { computeBom, type BomRow } from "../plan/bom";
-import type { Pipe, PlanProject } from "../plan/model";
+import type { DeviceKind, Pipe, PlanProject } from "../plan/model";
+import { DEVICE_KIND } from "../plan/elements";
 import { INCH } from "../klima/presets";
 
 /** Rohrgröße: Zoll ('3/8') oder Außendurchmesser in mm, Wandstärke nur wenn angegeben */
@@ -15,7 +16,9 @@ export type What =
   | { type: "cableduct"; w: number; h: number }
   | { type: "corner"; line: string; angle: number }
   | { type: "part"; part: "bogen" | "t-stueck" | "verbinder"; line: string; angle: number; size: Size; material: Material }
-  | { type: "pump" } | { type: "bracket"; mount: "wand" | "boden"; /** schon gewählter Artikel des Lieferanten */ no?: string };
+  | { type: "pump" } | { type: "bracket"; mount: "wand" | "boden"; /** schon gewählter Artikel des Lieferanten */ no?: string }
+  /** Modell des Lieferanten; der Shop führt keine Geräte */
+  | { type: "device"; kind: DeviceKind; no: string };
 export type Material = "kupfer" | "verbund" | "edelstahl" | null;
 export interface Need {
   key: string;
@@ -98,6 +101,7 @@ export function needsOf(p: PlanProject): Needs {
       const m = /^el\|Kabel\|NYM-J (\d)×([\d,]+)$/.exec(r.key); if (!m || r.qty === null) { if (/^el\|(Kabel|Daten)/.test(r.key)) all.push({ key: r.key, text: r.text, spec: r.spec, unit: "m", qty: r.qty, pieces: [], split: true, what: null, open: r.qty === null ? NO_LEN : "" }); continue; }
       all.push({ key: r.key, text: r.text, spec: r.spec, unit: "m", qty: r.qty, pieces: [r.qty * 1000], split: true, what: { type: "power", cores: `${m[1]}x${m[2].replace(",", ".")}` }, open: "" }); continue;
     }
+    if (r.item) { all.push({ key: r.key, text: DEVICE_KIND[r.item.kind].label, spec: "im Plan gewählt", unit: "Stk", qty: r.qty, pieces: [], split: false, what: { type: "device", ...r.item }, open: "" }); continue; }
     if (r.key.startsWith("dev|") && !r.key.startsWith("dev|kondensatpumpe")) { devices += r.qty ?? 0; continue; }
     if (r.unit !== "m" && r.unit !== "Stk") continue; // Pauschalen
     // Klimaleitung, Kabel und Kondensatschlauch biegt man um die Ecke, dafür gibt es keine Winkel
