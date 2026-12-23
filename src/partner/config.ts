@@ -2,10 +2,11 @@
  * Ansicht für Kunden eines Lieferanten: Wer über dessen Link kommt, sieht den Leitungsplan unter dem Logo des
  * Lieferanten, nur mit den freigeschalteten Bereichen, und bestellt bei ihm.
  *
- * VORSCHAU: Die Einstellungen liegen hier nur in diesem Browser (localStorage). Später liefert sie der Server zum
- * Zugangscode; `load`/`save`/`find` sind die einzigen Stellen, die dafür geändert werden.
+ * Mit Server (VITE_PARTNER_URL, siehe remote.ts) kommen die Einstellungen zum Zugangscode von dort. Ohne ihn läuft die
+ * Vorschau: Dann liegen sie nur in diesem Browser (localStorage).
  */
 import type { TradeId } from "../aufmass/trades";
+import { API, kept } from "./remote";
 
 export type FeatureId = "kamera" | "d3" | "stueckliste" | "angebot" | "protokoll" | "schall" | "montage";
 export interface Rights { areas: TradeId[]; features: FeatureId[] }
@@ -87,7 +88,7 @@ export function wordmark(text: string, color: string): string {
 export const logoOf = (s: Supplier): string => s.logo || wordmark(s.short || s.name, s.color);
 
 /** Zugangscode aus der Adresse oder aus diesem Tab */
-const codeNow = (): string | null => /[?&]k=([a-z0-9]+)/.exec(location.search)?.[1] ?? sessionStorage.getItem(ACTIVE);
+export const codeNow = (): string | null => /[?&]k=([a-z0-9]+)/.exec(location.search)?.[1] ?? sessionStorage.getItem(ACTIVE);
 /** Mit Code gekommen, aber er gilt nicht (mehr): dann darf auf keinen Fall das normale Programm erscheinen */
 export const refused = (): boolean => { try { return !partner() && !!codeNow(); } catch { return /[?&]k=/.test(location.search); } };
 
@@ -98,7 +99,7 @@ export function partner(): Partner | null {
   now = null;
   try {
     const code = codeNow();
-    if (code) { const supplier = load(), client = supplier.clients.find((c) => c.code === code); if (client && !client.blocked) { sessionStorage.setItem(ACTIVE, code); now = { supplier, client, rights: client.own ?? supplier.rights, logo: logoOf(supplier) }; } }
+    if (code) { const supplier = API ? kept(code)?.supplier : load(), client = supplier?.clients.find((c) => c.code === code); if (supplier && client && !client.blocked) { sessionStorage.setItem(ACTIVE, code); now = { supplier, client, rights: client.own ?? supplier.rights, logo: logoOf(supplier) }; } }
   } catch { /* ohne Speicher keine Lieferanten-Ansicht */ }
   return now;
 }

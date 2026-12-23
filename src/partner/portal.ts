@@ -6,22 +6,45 @@ import { TRADES } from "../aufmass/trades";
 import { btn as plain, groupsOf, h } from "./dom";
 import { importFile } from "./importer";
 import { search } from "./match";
+import { API, accountKey, keepView, linkFor, openAccount, saver, setAccountKey, type Account } from "./remote";
 import { FEATURES, USES, load, logoOf, newCode, sample, save, setActive, type Article, type Client, type Rights } from "./config";
 
 const btn = (text: string, fn: () => void, cls = "k") => plain(text, fn, cls);
 /** Adresse der Kundenlinks: eigene, neutrale Adresse ohne Bezug zum Shop. Welche es wird, entscheidet der Betreiber. */
 const HOST = "leitungsplan.example";
-const s = load(), linkOf = (c: Client) => `https://${HOST}/${c.code}`;
+const account = API ? await enter() : null, store = account && saver(account);
+const s = account?.supplier ?? load(), linkOf = (c: Client) => (API ? linkFor(c.code) : `https://${HOST}/${c.code}`);
+/** Anmeldung mit dem Schlüssel vom Betreiber. Später kommt er aus dem Shop-Konto. */
+async function enter(): Promise<Account> {
+  let hint = "";
+  if (accountKey()) try { const a = await openAccount(); if (a) return a; setAccountKey(""); } catch (e) { hint = (e as Error).message; }
+  return new Promise((done) => {
+    const k = h("input", { type: "password", id: "key", autocomplete: "current-password", required: "" }), no = h("p", { class: "g", role: "alert", text: hint }), go = h("button", { class: "k", text: "Anmelden" });
+    const f = h("form", { style: "grid-template-columns:minmax(0,440px)" }, h("label", { class: "f" }, "Dein Zugangsschlüssel", k), go, no);
+    f.addEventListener("submit", async (e) => {
+      e.preventDefault(); go.disabled = true; no.textContent = ""; setAccountKey(k.value.trim());
+      try { const a = await openAccount(); if (a) { done(a); return; } setAccountKey(""); no.textContent = "Dieser Schlüssel stimmt nicht."; } catch (x) { no.textContent = (x as Error).message; }
+      go.disabled = false;
+    });
+    document.getElementById("konto")!.replaceChildren(h("header", { class: "top" }, h("div", { class: "w" }, h("img", { src: "./brand/shop-bkb-logo.png", alt: "Shop-BKB" }), h("b", { text: "Mein Konto" }))), h("main", {}, h("div", { class: "w" }, h("h1", { text: "Leitungsplaner für deine Kunden" }), f)));
+  });
+}
+const phase = (): string => {
+  if (!account) return "Testphase: 30 Tage kostenlos, danach 49,99\u00a0€ netto im\u00a0Monat";
+  const day = new Date(account.until).toLocaleDateString("de-DE"), over = account.until > 0 && Date.now() >= account.until;
+  return account.stand === "neu" ? "Du kannst alles einrichten. Die Links öffnen sich mit dem Start." : account.stand === "test" ? (over ? "Deine Testphase ist vorbei. Die Links sind zu." : `Testphase bis ${day}`) : account.stand === "ende" ? (over ? "Dein Vertrag ist beendet. Die Links sind zu." : `Gekündigt. Die Links laufen noch bis ${day}.`) : account.stand === "abo" ? "Aktiv" : "Dein Konto ist gesperrt.";
+};
 const say = h("div", { id: "say", role: "status", hidden: "" }); let st = 0;
 const tell = (t: string) => { say.textContent = t; say.hidden = false; clearTimeout(st); st = window.setTimeout(() => (say.hidden = true), 3200); };
-const keep = (t = "Gespeichert") => tell(save(s) ? t : "Konnte nicht gespeichert werden. Bitte ein kleineres Logo nehmen.");
+const keep = (t = "Gespeichert") => store ? void store.save().then(() => tell(t), (e: Error) => tell(e.message)) : tell(save(s) ? t : "Konnte nicht gespeichert werden. Bitte ein kleineres Logo nehmen.");
 const TABS = { kunden: "Kunden und Links", sehen: "Was Kunden sehen", artikel: "Artikel", aussehen: "Logo und Farbe", bestellung: "Bestellung" };
 type Tab = keyof typeof TABS;
 let find = { q: "", group: "", n: 50 };
 let tab: Tab = (Object.keys(TABS) as Tab[]).find((t) => `#${t}` === location.hash) ?? "kunden";
 
-function preview(c: Client): void {
-  save(s); sessionStorage.clear(); setActive(c.code); sessionStorage.setItem("px.vorschau", "plan"); location.href = `./planung.html?k=${c.code}`;
+async function preview(c: Client): Promise<void> {
+  if (store) { try { await store.idle(); } catch (e) { tell((e as Error).message); return; } /* auch vor dem Start ansehen, wenn die Links noch zu sind */ keepView(c.code, { ...s, clients: [c], articles: s.articles.filter((a) => a.show) }); } else save(s);
+  const key = accountKey(); sessionStorage.clear(); setAccountKey(key); setActive(c.code); sessionStorage.setItem("px.vorschau", "plan"); location.href = `./planung.html?k=${c.code}`;
 }
 function toggles(r: Rights, changed: () => void): HTMLElement {
   const t = (name: string, text: string, on: boolean, set: (v: boolean) => void, id: string) => { const i = h("input", { type: "checkbox", role: "switch", id }); i.checked = on; i.addEventListener("change", () => { set(i.checked); changed(); }); return h("label", { class: "t" }, h("span", {}, h("b", { text: name }), h("small", { text })), i); };
@@ -43,7 +66,7 @@ const VIEW: Record<Tab, () => HTMLElement[]> = {
     f.addEventListener("submit", (e) => { e.preventDefault(); s.clients.unshift({ code: newCode(), name: n.value.trim(), customerNo: no.value.trim(), email: m.value.trim(), blocked: false }); keep("Link ist fertig"); draw(); });
     return [h("h2", { text: "Neuer Kunde" }), f, h("h2", { text: "Deine Kunden" }), h("p", { class: "g", text: "Jeder Kunde hat seinen eigenen Link. Daran erkennt ihn das Programm und trägt seine Kundennummer in die Bestellung ein." }),
       h("div", {}, ...s.clients.map((c) => h("div", { class: `cl${c.blocked ? " off" : ""}` }, h("div", {}, h("b", { text: c.name }), h("div", { class: "g", text: `Kundennummer ${c.customerNo} · ${c.blocked ? "gesperrt" : c.own ? "eigene Einstellungen" : "sieht dasselbe wie alle"}` }), h("code", { text: linkOf(c) })),
-        h("div", { class: "row" }, ...(c.blocked ? [] : [btn("Link kopieren", () => { navigator.clipboard.writeText(linkOf(c)).then(() => tell("Link kopiert"), () => tell("Bitte den Link markieren und kopieren")); }, "k w2"), btn("Rechte", () => rightsDialog(c), "k w2")]), btn(c.blocked ? "Freigeben" : "Sperren", () => { c.blocked = !c.blocked; keep(c.blocked ? "Link gesperrt" : "Link freigegeben"); draw(); }, "k w2"), ...(c.blocked ? [] : [btn("Ansehen", () => preview(c))])))))];
+        h("div", { class: "row" }, ...(c.blocked ? [] : [btn("Link kopieren", () => { navigator.clipboard.writeText(linkOf(c)).then(() => tell("Link kopiert"), () => tell("Bitte den Link markieren und kopieren")); }, "k w2"), btn("Rechte", () => rightsDialog(c), "k w2")]), btn(c.blocked ? "Freigeben" : "Sperren", () => { c.blocked = !c.blocked; keep(c.blocked ? "Link gesperrt" : "Link freigegeben"); draw(); }, "k w2"), ...(c.blocked ? [] : [btn("Ansehen", () => void preview(c))])))))];
   },
   sehen: () => [h("h2", { text: "Das sehen deine Kunden" }), h("p", { class: "g", text: "Gilt für alle. Für einzelne Kunden änderst du es unter „Kunden und Links“ bei „Rechte“." }), toggles(s.rights, () => keep())],
   artikel: () => {
@@ -73,12 +96,12 @@ const VIEW: Record<Tab, () => HTMLElement[]> = {
     return [h("h2", { text: "So sieht dein Kunde das Programm" }), h("div", { class: "look" }, h("div", { class: "form" }, input("Firmenname", s.name, (v) => { s.name = v; draw(); }, { id: "firma" }), input("Kurzname", s.short, (v) => { s.short = v; draw(); }, { id: "kurz" }), h("label", { class: "f" }, "Farbe", col), h("div", { class: "row" }, file, btn("Logo hochladen", () => file.click()), ...(s.logo ? [btn("Logo entfernen", () => { s.logo = ""; keep(); draw(); }, "k w2")] : [])), h("p", { class: "g", text: "Ohne eigenes Logo nimmt die Vorschau den Kurznamen als Schriftzug." })), pre)];
   },
   bestellung: () => [h("h2", { text: "Wohin gehen die Bestellungen?" }), h("div", { class: "form" }, input("E-Mail für Bestellungen", s.email, (v) => (s.email = v), { type: "email", id: "b-mail" }), input("Telefon", s.phone, (v) => (s.phone = v), { id: "b-tel" }), input("Satz unter der Bestellung", s.note, (v) => (s.note = v), { id: "b-note" }), input("Link zu deinem Impressum", s.imprint, (v) => (s.imprint = /^https?:\/\//.test(v) ? v : ""), { type: "url", placeholder: "https://", id: "b-imp" }), input("Link zu deinem Datenschutz", s.privacy, (v) => (s.privacy = /^https?:\/\//.test(v) ? v : ""), { type: "url", placeholder: "https://", id: "b-dat" })),
-    h("p", { class: "g", text: "Der Kunde prüft seine Liste und schickt sie selbst als PDF ab. Bestellt wird bei dir, der Shop ist daran nicht beteiligt." }), h("div", {}, btn("Vorschau zurücksetzen", () => { Object.assign(s, { pics: undefined, source: undefined }, sample()); keep("Beispiel wiederhergestellt"); draw(); }, "k w2"))],
+    h("p", { class: "g", text: "Der Kunde prüft seine Liste und schickt sie selbst als PDF ab. Bestellt wird bei dir, der Shop ist daran nicht beteiligt." }), h("div", {}, account ? btn("Abmelden", () => { setAccountKey(""); location.reload(); }, "k w2") : btn("Vorschau zurücksetzen", () => { Object.assign(s, { pics: undefined, source: undefined }, sample()); keep("Beispiel wiederhergestellt"); draw(); }, "k w2"))],
 };
 function draw(): void {
   const nav = h("nav", { role: "tablist" }, ...(Object.keys(TABS) as Tab[]).map((t) => { const b = btn(TABS[t], () => { tab = t; history.replaceState(null, "", `#${t}`); draw(); }, ""); b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(t === tab)); b.dataset.tab = t; return b; }));
   document.getElementById("konto")!.replaceChildren(h("header", { class: "top" }, h("div", { class: "w" }, h("img", { src: "./brand/shop-bkb-logo.png", alt: "Shop-BKB" }), h("b", { text: "Mein Konto" }), h("span", { text: s.name }))),
-    h("div", { class: "band" }, h("div", { class: "w" }, h("h1", { text: `Leitungsplaner für Kunden von ${s.short || s.name}` }), h("span", { class: "test", text: "Testphase: 30 Tage kostenlos, danach 49,99\u00a0€ netto im\u00a0Monat" }), nav)), h("main", {}, h("div", { class: "w" }, ...VIEW[tab]())));
+    h("div", { class: "band" }, h("div", { class: "w" }, h("h1", { text: `Leitungsplaner für Kunden von ${s.short || s.name}` }), h("span", { class: "test", text: phase() }), nav)), h("main", {}, h("div", { class: "w" }, ...VIEW[tab]())));
   const nav2 = document.querySelector<HTMLElement>("nav")!, on = nav2.querySelector<HTMLElement>('[aria-selected="true"]')!; nav2.scrollLeft = on.offsetLeft - nav2.offsetLeft - 16;
 }
 draw(); document.body.append(say);

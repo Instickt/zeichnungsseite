@@ -56,6 +56,7 @@ html.m #px-list .px-do button { padding: 0 10px; white-space: nowrap; }
 html .px-dlg.px-hello { width: min(440px, calc(100vw - 32px)); text-align: center; background: #fff; color: #1c2228; }
 .px-dlg.px-hello h2 { color: #1c2228; }
 #px-refused { position: fixed; inset: 0; display: grid; place-content: center; gap: 10px; padding: 24px; text-align: center; background: #fff; color: #1c2228; font: 17px/1.5 system-ui, sans-serif; }
+#px-refused button { min-height: 48px; padding: 0 20px; border: 0; border-radius: 99px; background: #1c2228; color: #fff; font: inherit; font-weight: 650; }
 #px-refused h1, #px-refused p { margin: 0; }
 .px-hello[open] { display: grid; gap: 12px; padding: 28px 24px 24px; justify-items: center; }
 .px-hello img { height: 64px; max-width: 80%; object-fit: contain; }

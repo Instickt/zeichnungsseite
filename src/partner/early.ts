@@ -3,16 +3,31 @@
  * alle Wege zu bkbCAD X und zum Shop entfernen. Ohne Lieferanten-Link passiert hier nichts.
  */
 import { BOXES, offerOnly } from "../klima/presets";
-import { CLOSED, FEATURES, partner, refused } from "./config";
+import { CLOSED, FEATURES, codeNow, partner, refused } from "./config";
 import { offerOf } from "./match";
+import { API, fetchView, kept } from "./remote";
 import "./partner.css";
 
-const P = partner();
+const P = partner(), partnerReady = () => !!kept(codeNow() ?? "");
+// Im Hintergrund nachsehen, ob der Link noch gilt; Änderungen des Lieferanten gelten ab dem nächsten Öffnen
+if (P && API && !sessionStorage.getItem("px.vorschau")) { const check = () => void fetchView(P.client.code).then((r) => { if (r === "zu") location.reload(); }); check(); setInterval(check, 15 * 60_000); }
 if (refused()) {
   document.title = "Leitungsplaner"; document.querySelector('link[rel="icon"]')?.remove();
   const note = document.createElement("div"), h = document.createElement("h1"), p = document.createElement("p");
   note.id = "px-refused"; h.textContent = "Dieser Link ist nicht aktiv"; p.textContent = "Bitte frag bei deinem Lieferanten nach einem neuen Link."; note.append(h, p);
   document.body.replaceChildren(note);
+  if (API) {
+    // Die Ansicht holen und die Seite dann neu starten: So läuft vorher nichts vom normalen Programm an
+    const say = (a: string, b: string) => { h.textContent = a; p.textContent = b; }, title = h.textContent, text = p.textContent;
+    say("Einen Moment", "Dein Leitungsplaner wird geladen.");
+    const r = await fetchView(codeNow() ?? "");
+    if (r === "ok" || r === "neu") { if (partnerReady()) location.reload(); else say("Das hat nicht geklappt", "Bitte erlaube dieser Seite, Daten auf deinem Gerät zu speichern."); }
+    else if (r === "zu") say(title, text);
+    else {
+      say(r === "netz" ? "Keine Verbindung" : "Bitte kurz warten", r === "netz" ? "Bitte prüf dein Internet und versuch es dann noch einmal." : "Es gab zu viele Versuche. In 15 Minuten geht es weiter.");
+      const b = document.createElement("button"); b.type = "button"; b.textContent = "Noch einmal versuchen"; b.addEventListener("click", () => location.reload()); note.append(b);
+    }
+  }
   await new Promise<never>(() => undefined); // hält das Programm hier an, damit das normale Programm gar nicht erst startet
 }
 if (P) {

@@ -8,6 +8,7 @@ import { needsOf } from "../shop/needs";
 import { partner, type Article } from "./config";
 import { btn, h } from "./dom";
 import { setupFind } from "./find";
+import { accountKey, setAccountKey } from "./remote";
 import { orderLines, packText, type OrderLine } from "./match";
 
 const num = (v: number) => v.toLocaleString("de-DE", { maximumFractionDigits: 1 });
@@ -122,5 +123,5 @@ export function setupPartner(env: { editor: PlanEditor; toast: (t: string, k?: "
   document.body.append(law);
   document.addEventListener("click", (e) => { if ((e.target as Element).closest?.('a[href="#px-recht"]')) { e.preventDefault(); law.showModal(); } });
   // nur in der Vorschau aus dem Lieferanten-Konto heraus
-  if (preview) document.body.append(btn(touch ? "Zum Konto" : "Zurück zum Lieferanten-Konto", () => { sessionStorage.clear(); location.href = "./lieferant.html"; }, "", "px-back"));
+  if (preview) document.body.append(btn(touch ? "Zum Konto" : "Zurück zum Lieferanten-Konto", () => { const key = accountKey(); sessionStorage.clear(); setAccountKey(key); location.href = "./lieferant.html"; }, "", "px-back"));
 }

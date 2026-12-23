@@ -1,0 +1,22 @@
+# NOCH NICHT ONLINE. Erst hochladen, wenn der Betreiber den Start freigibt.
+# Der Name steht in der Adresse, die Kunden im Browser sehen können. Deshalb neutral und mit eigener Domain verbinden.
+name = "leitungsplan"
+main = "worker.js"
+compatibility_date = "2025-04-01"
+keep_vars = true
+workers_dev = false
+
+# Geheimer Betreiber-Code: NICHT hier eintragen, sondern in Cloudflare als Geheimnis „BETREIBER_CODE“.
+# ORIGINS (Variable): erlaubte Seiten, durch Leerzeichen getrennt, z. B. "https://planer.example"
+
+[[durable_objects.bindings]]
+name = "KONTO"
+class_name = "Konto"
+
+[[durable_objects.bindings]]
+name = "VERZEICHNIS"
+class_name = "Verzeichnis"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Konto", "Verzeichnis"]
