@@ -4,6 +4,7 @@
  * und Lüftungsgeräte gibt es bei Klima nicht zum Zeichnen; schon gezeichnete bleiben sichtbar und änderbar (`belongs`).
  */
 import { TRADES, type TradeId } from "../aufmass/trades";
+import { keepReviewArea, reviewArea, reviewing } from "../pruefen/zugang";
 import type { DeviceKind, Medium, PipeKind, PlanElement } from "./model";
 
 export const ALL_AREAS = TRADES.map((t) => t.id);
@@ -42,12 +43,12 @@ export function elementAreas(e: PlanElement): TradeId[] {
 const KEY = "bkbcadx.plan.bereich";
 let current: TradeId | null = null;
 export function area(): TradeId {
-  if (!current) { const k = localStorage.getItem(KEY) as TradeId | null; current = k && isReady(k) ? k : "klima"; }
+  if (!current) { const k = (reviewing() ? reviewArea() : localStorage.getItem(KEY)) as TradeId | null; current = k && isReady(k) ? k : "klima"; }
   return current;
 }
 export function setArea(id: TradeId): boolean {
   if (!isReady(id)) return false;
-  current = id; localStorage.setItem(KEY, id); return true;
+  current = id; if (reviewing()) keepReviewArea(id); else localStorage.setItem(KEY, id); return true;
 }
 /** Auswahlliste auf den Bereich begrenzen; was schon gewählt ist, bleibt immer dabei */
 export const inArea = <K extends string>(all: Record<K, unknown>, to: Record<K, TradeId[]>, keep?: K): K[] => (Object.keys(all) as K[]).filter((k) => k === keep || offers(to[k], area()));

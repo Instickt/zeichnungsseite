@@ -7,6 +7,7 @@
  * Ton und Bild laufen direkt von Gerät zu Gerät (rtc.ts); der Raum-Server (api.ts) verteilt nur
  * Verbindungsdaten und Chat und achtet auf die Spielregeln.
  */
+import "../pruefen";
 import "../dragPopups";
 import "../style.css";
 import "../bkb.css";

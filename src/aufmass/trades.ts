@@ -1,8 +1,10 @@
 /** Bereiche, für die mit der Kamera gemessen wird. Nur Klima ist fertig; die anderen sind schon zu sehen, aber gesperrt. */
+import { reviewing } from "../pruefen/zugang";
+
 export type TradeId = "klima" | "heizung" | "elektro" | "lueftung";
 export interface Trade { id: TradeId; name: string; text: string; ready: boolean }
-/** Nur für Beispielbilder auf dem eigenen Rechner: alle Bereiche offen. In der veröffentlichten Seite nie gesetzt. */
-const ALL = !!import.meta.env.VITE_ALLE_BEREICHE;
+/** Alle Bereiche offen: für Beispielbilder auf dem eigenen Rechner und mit dem Prüf-Link (dort sperrt `src/pruefen` Klima und Lüftung). */
+const ALL = !!import.meta.env.VITE_ALLE_BEREICHE || reviewing();
 export const TRADES: Trade[] = [
   { id: "klima", name: "Klima", text: "Klimaanlagen und ihre Leitungen", ready: true },
   { id: "heizung", name: "Heizung", text: "Wärmepumpe und Fußbodenheizung", ready: true },

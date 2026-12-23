@@ -1,3 +1,4 @@
+import "../pruefen";
 import "../dragPopups";
 /**
  * Kühllast-Werkzeug – Einstieg.

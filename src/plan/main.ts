@@ -1,3 +1,4 @@
+import "../pruefen";
 import "../dragPopups";
 /**
  * Leitungs- und Fotoplanung – Einstieg.
@@ -28,6 +29,7 @@ import { PlanEditor } from "./editor";
 import { PLAN_UNIT_MM, emptyPlanProject, makePage, newId, todayIso, LAYER_IDS, LAYER_LABEL, layerOf, type Device, type DeviceKind, type Duct, type Note, type Pipe, type FittingKind, type Medium, type MeasureLine, type PipeKind, type PlanElement, type PlanPage, type PlanProject, type PlanUnit } from "./model";
 import { setupSaveReminder } from "../saveReminder";
 import { jumpPending } from "../commandJump";
+import { reviewing } from "../pruefen/zugang";
 import { setupStartChoice } from "./startChoice";
 import { autosavePlan, loadAutosavePlan, parsePlan, planFilename, serializePlan } from "./storage";
 import { formatPlanLength, formatPlanNumber, parsePlanLength } from "./units";
@@ -2932,7 +2934,7 @@ const startChoice = setupStartChoice({
 /** nur bei leerem Projekt, nicht im gemeinsamen Raum und nicht bei einem geteilten Link */
 function offerStart(): void {
   const empty = editor.project.pages.every((g) => g.kind === "plan" && !g.elements.length && !g.background && !g.levels?.some((l) => l.background));
-  if (jumpPending() || !empty || live?.session || live?.previewing || /[=]|^#foto/.test(location.hash) || !document.documentElement.classList.contains("m") || document.getElementById("aufmass")) return;
+  if (reviewing() || jumpPending() || !empty || live?.session || live?.previewing || /[=]|^#foto/.test(location.hash) || !document.documentElement.classList.contains("m") || document.getElementById("aufmass")) return;
   startChoice.show();
 }
 /* Rasterstärke über einem eingefügten Plan/Bild (ohne Bild: volles Raster). Gilt für dieses Gerät. */
