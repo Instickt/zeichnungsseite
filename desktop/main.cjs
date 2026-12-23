@@ -74,6 +74,35 @@ function createWindow(url = START) {
   return win;
 }
 
+/* ---------- Ladebild beim Programmstart ---------- */
+
+/** So lange läuft die Logo-Animation mindestens; spätestens nach LONGEST kommt das Programm in jedem Fall */
+const SHORTEST = 2900, LONGEST = 15000;
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+
+/** Erstes Fenster: Ladebild zeigen, das Programm unsichtbar im Hintergrund laden und dann übergeben */
+async function openWithSplash() {
+  const splash = new BrowserWindow({
+    width: 760, height: 460, useContentSize: true, center: true, frame: false, resizable: false, maximizable: false, fullscreenable: false,
+    show: false, title: "bkbCAD X", backgroundColor: "#14181d", webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  const closed = new Promise((done) => splash.once("closed", done));
+  const visible = new Promise((done) => splash.once("ready-to-show", () => { splash.show(); done(); }));
+  void splash.loadFile(path.join(__dirname, "ladebild.html"));
+
+  const win = new BrowserWindow({ ...windowOptions(), show: false });
+  const loaded = new Promise((done) => win.webContents.once("did-stop-loading", done));
+  void win.loadURL(START).catch(() => {});
+
+  await Promise.race([Promise.all([loaded, visible.then(() => sleep(SHORTEST))]), closed, sleep(LONGEST)]);
+  if (!splash.isDestroyed()) await Promise.race([splash.webContents.executeJavaScript("fertig()").catch(() => {}), closed, sleep(600)]);
+  if (!win.isDestroyed()) { win.maximize(); win.show(); win.focus(); }
+  // Das Programm liegt jetzt darunter: Ladebild weich ausblenden (unter Linux ohne Wirkung)
+  if (!splash.isDestroyed()) splash.moveTop();
+  for (let i = 9; i >= 0 && !splash.isDestroyed(); i--) { splash.setOpacity(i / 10); await sleep(22); }
+  if (!splash.isDestroyed()) splash.destroy();
+}
+
 app.on("web-contents-created", (_e, contents) => {
   contents.setWindowOpenHandler(({ url }) => {
     if (toOwn(url) !== url) { createWindow(toOwn(url)); return { action: "deny" }; }
@@ -201,6 +230,6 @@ else {
     ses.on("will-download", (_e, item, contents) => projects.onDownload(item, contents));
 
     buildMenu();
-    createWindow().maximize();
+    void openWithSplash();
   });
 }

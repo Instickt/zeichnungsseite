@@ -24,7 +24,7 @@
     "publish": null,
     "asar": true,
     "electronLanguages": ["de", "en-US"],
-    "files": ["main.cjs", "projekte.cjs", "aktualisieren.cjs", "preload.cjs", "auswahl.html", "auswahl-preload.cjs", "web/**"],
+    "files": ["main.cjs", "projekte.cjs", "aktualisieren.cjs", "preload.cjs", "auswahl.html", "ladebild.html", "auswahl-preload.cjs", "web/**"],
     "directories": { "output": "release", "buildResources": "build" },
     "win": { "icon": "build/icon.ico" },
     "nsis": {

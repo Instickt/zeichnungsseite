@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { _electron, chromium } from "playwright-core";
+import { programWindow } from "./test-fenster.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const program = process.argv[2];
@@ -31,7 +32,7 @@ const start = () => _electron.launch({
 let app = await start();
 const errors = [];
 const watch = (p) => p.on("pageerror", (e) => errors.push(`${p.url()}: ${e.message}`));
-let page = await app.firstWindow();
+let page = await programWindow(app);
 watch(page);
 // Nach draußen geöffnete Adressen nur merken, Dateien ohne Rückfrage in den Testordner legen
 const hook = () => app.evaluate(({ shell, session, dialog }, dir) => {
@@ -208,7 +209,7 @@ await page.goto(`${ONLINE}index.html`);
 await page.evaluate(() => localStorage.setItem("probe-neustart", "da"));
 await page.waitForTimeout(500);
 await app.close();
-app = await start(); page = await app.firstWindow(); watch(page);
+app = await start(); page = await programWindow(app); watch(page);
 await page.waitForLoadState();
 check("Daten sind nach dem Neustart noch da", (await page.evaluate(() => localStorage.getItem("probe-neustart"))) === "da");
 await app.close();
