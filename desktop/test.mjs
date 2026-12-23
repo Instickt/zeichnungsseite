@@ -204,6 +204,22 @@ if (servers) {
   await page.fill("#mt-title", "Probe"); await page.fill("#mt-name", "PC");
   await page.click("#mt-create"); await page.click("#mt-join");
   check("Besprechung startet im Programm", await page.waitForSelector(".mt-tile", { timeout: 10000 }).then(() => true, () => false));
+
+  // Von der Startseite starten und steuern: eigenes Fenster, die Startseite bleibt offen
+  await page.goto(`${ONLINE}index.html`);
+  await page.fill("#hm-name", "PC");
+  const room = app.waitForEvent("window");
+  await page.click("#hm-start");
+  const meeting = await room; watch(meeting);
+  check("Startseite: Besprechung öffnet in eigenem Fenster", await meeting.waitForSelector("#mt-bar", { timeout: 10000 }).then(() => true, () => false));
+  check("Startseite steuert das Mikrofon", await page.click('#hm-mic[aria-pressed="true"]', { timeout: 8000 }).then(() => until(() => meeting.evaluate(() => window.__meet().mic.enabled === false)), () => false));
+  await shot(page, "programm-startseite-besprechung.png");
+  const count = app.windows().length;
+  await page.click("#hm-back"); await page.waitForTimeout(500);
+  check("„Zur Besprechung“ öffnet kein weiteres Fenster", app.windows().length === count && !(await page.isVisible(".hm-note")));
+  check("„Zur Besprechung“ holt das Fenster nach vorn", await app.evaluate(({ BrowserWindow }) => BrowserWindow.getFocusedWindow()?.webContents.getURL() ?? "").then((u) => process.platform !== "win32" || u.includes("besprechung.html")));
+  await page.click("#hm-leave");
+  check("Verlassen schließt das Fenster", await until(async () => meeting.isClosed()) && await page.isVisible("#hm-start"));
   await browser.close();
 }
 

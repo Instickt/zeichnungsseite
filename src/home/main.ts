@@ -5,10 +5,14 @@ import cadWasmUrl from "replicad-opencascadejs/wasm?url";
 import "../style.css";
 import "../bkb.css";
 import "./home.css";
+import "./side.css";
 import { applyIcons } from "../icons";
 import { renderHotfix, renderNews } from "./news";
 import { renderHomeRoadmap } from "./roadmap";
 import { renderRecent } from "./recentFiles";
+import { mountMeetPanel } from "./meetPanel";
+import { renderRoadSide } from "./roadSide";
+import { AUTOSAVE_KEY } from "../struktur/model";
 import { enterCode } from "../live/code";
 import { liveOn } from "../live/config";
 import "../mobile/shell";
@@ -30,6 +34,9 @@ if (codeBtn && liveOn()) { codeBtn.hidden = false; codeBtn.addEventListener("cli
 const g = document.getElementById("hero-greet");
 if (g) g.textContent = greeting(new Date().getHours());
 
+const meetHost = document.getElementById("home-meet");
+if (meetHost) mountMeetPanel(meetHost);
+
 const recentHost = document.getElementById("recent");
 if (recentHost) renderRecent(recentHost);
 
@@ -43,8 +50,10 @@ if (heftInfo) heftInfo.textContent = `PDF, ${heft.aufgaben} Aufgaben, ${heft.sei
 
 const newsHost = document.getElementById("news-list");
 if (newsHost) renderNews(newsHost);
-const roadHost = document.getElementById("home-roadmap");
-if (roadHost) renderHomeRoadmap(roadHost);
+const roadHost = document.getElementById("home-roadmap"), roadSide = document.getElementById("home-road-side");
+const roads = () => { if (roadHost) renderHomeRoadmap(roadHost); if (roadSide) renderRoadSide(roadSide); };
+roads();
+window.addEventListener("storage", (e) => { if (e.key === AUTOSAVE_KEY || e.key === null) roads(); }); // Mindmap in einem anderen Tab geändert
 const hotfixHost = document.getElementById("hotfix");
 if (hotfixHost) renderHotfix(hotfixHost);
 

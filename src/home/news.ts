@@ -17,6 +17,16 @@ export const NEWS: NewsItem[] = [
   {
     date: "2026-12-23",
     area: "Alle Bereiche",
+    title: "Besprechung und Roadmap auf der Startseite",
+    text: "Links auf der Startseite startest du eine Besprechung und steuerst sie von dort: Mikro, Kamera, Gäste einlassen, verlassen. Rechts siehst du am großen Bildschirm die Termine aus deiner Mindmap als Roadmap. Am Handy findest du die Besprechung unter den Bereichen.",
+    image: "./news/startseite-seiten.webp",
+    imageAlt: "Startseite mit laufender Besprechung links und der Roadmap aus der Mindmap rechts",
+    href: "#home-meet",
+    linkText: "Ausprobieren",
+  },
+  {
+    date: "2026-12-23",
+    area: "Alle Bereiche",
     title: "Übungsheft zum Herunterladen",
     text: "Zehn Aufgaben, mit denen du das Programm Schritt für Schritt kennenlernst: von der ersten Zeichnung bis zur Klimaleitung in 3D. Jeder Schritt hat ein Bild, auf dem du siehst, wo du hintippst. Das Heft wächst mit, wenn im Programm etwas dazukommt.",
     image: "./news/uebungsheft.webp",
