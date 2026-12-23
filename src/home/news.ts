@@ -15,6 +15,16 @@ export interface NewsItem {
 
 export const NEWS: NewsItem[] = [
   {
+    date: "2026-12-23",
+    area: "Leitungsplanung",
+    title: "Dein Plan füllt den Warenkorb",
+    text: "Zeichne Kältemittelleitung, Kondensat, Kabel oder Kabelkanal, und das Programm sucht die passenden Artikel aus dem Shop mit Länge und Preis. Unter „Warenkorb“ siehst du alles in einer Liste, stellst Weiß oder Schwarz ein und wählst ab, was du nicht brauchst. In den Warenkorb kommt erst etwas, wenn du darauf tippst.",
+    image: "./news/warenkorb.webp",
+    imageAlt: "Leitungsplan am PC mit Preis-Schild, daneben am Handy die Liste der passenden Artikel aus dem Shop",
+    href: "./planung.html",
+    linkText: "Leitungsplanung öffnen",
+  },
+  {
     date: "2026-12-22",
     area: "Leitungsplanung",
     title: "Eine Seite für deinen Kunden",

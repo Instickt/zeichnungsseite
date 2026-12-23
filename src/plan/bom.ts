@@ -27,6 +27,8 @@ export interface BomRow {
   excluded: boolean;
   /** id bei von Hand ergänzten Positionen */
   manualId?: string;
+  /** Leitungen und Kanäle: ein Vertreter der Position und die Einzellängen je Zug in mm (leer, wenn eine Länge offen ist) */
+  line?: { of: Pipe | Duct; twin: Pipe | null; pieces: number[] };
 }
 
 const nf = (v: number, d = 2) => v.toLocaleString("de-DE", { minimumFractionDigits: 0, maximumFractionDigits: d });
@@ -61,7 +63,7 @@ export function verticalOf(e: Pipe | Duct): { mm: number; parts: string[] } {
   return { mm: v, parts };
 }
 
-interface Acc { text: string; spec: string; group: BomRow["group"]; unit: string; known: number; unknownCount: number; count: number; vertical: boolean; riser: boolean; open: boolean; pages: Set<string> }
+interface Acc { text: string; spec: string; group: BomRow["group"]; unit: string; known: number; unknownCount: number; count: number; vertical: boolean; riser: boolean; open: boolean; pages: Set<string>; line?: NonNullable<BomRow["line"]> }
 
 export function computeBom(p: PlanProject): BomRow[] {
   const acc = new Map<string, Acc>();
@@ -86,11 +88,14 @@ export function computeBom(p: PlanProject): BomRow[] {
         const a = get(key, () => ({ text, spec, group: isPipe ? (e.kind === "elektro" ? "Elektroleitungen" : "Rohrleitungen") : cable ? "Kabelkanäle" : "Luftkanäle", unit: "m", open: false }));
         a.count++;
         a.pages.add(page.name);
+        a.line ??= { of: e, twin, pieces: [] };
         if (dimOpen) a.open = true;
         if (scaled) {
           const v = verticalOf(e);
           const r = riserOf(page, e);
-          a.known += ownLength(e) + v.mm + (r?.length ?? 0);
+          const run = ownLength(e) + v.mm + (r?.length ?? 0);
+          a.known += run;
+          a.line.pieces.push(run);
           if (v.mm) a.vertical = true;
           if (r && r.length) a.riser = true;
         } else a.unknownCount++;
@@ -167,7 +172,7 @@ export function computeBom(p: PlanProject): BomRow[] {
     else if (key.startsWith("part|bogen|")) src.push(a.riser ? "gezählt aus Richtungswechseln der Leitung und je 2 bei einem Ebenenwechsel" : "gezählt aus Richtungswechseln der Leitung");
     else if (key.startsWith("part|")) src.push("ermittelt aus den Verbindungen der Leitungen");
     src.push(`Blatt: ${[...a.pages].join(", ")}`);
-    rows.push({ key, group: a.group, text: a.text, spec: a.spec, qty: autoQty, autoQty, unit: a.unit, status: autoQty === null || a.open ? "offen" : "auto", source: src.join("; "), note: "", excluded: false });
+    rows.push({ key, group: a.group, text: a.text, spec: a.spec, qty: autoQty, autoQty, unit: a.unit, status: autoQty === null || a.open ? "offen" : "auto", source: src.join("; "), note: "", excluded: false, ...(a.line ? { line: { ...a.line, pieces: lengthUnknown ? [] : a.line.pieces } } : {}) });
   }
   rows.sort((x, y) => order.indexOf(x.group) - order.indexOf(y.group) || x.text.localeCompare(y.text, "de") || x.spec.localeCompare(y.spec, "de"));
   // Änderungen von Hand anwenden
