@@ -73,3 +73,14 @@
   leicht grünlich, in jedem Bereich gleich (`radial-gradient(circle at 50% 45%, #1d2b24 0%, #17211c 70%)`), am PC und am Handy.
   Ausnahme: Ist man selbst als Betreiber (Aufsicht) im Raum, ist die Fläche leicht rötlich (`body.live-operator`).
 - Neue Bereiche, die gemeinsames Arbeiten bekommen (z. B. Baugruppen), bekommen das immer gleich mit – ohne Nachfrage.
+
+## Windows-Programm immer mit pflegen (Wunsch des Betreibers, 23.12.2026 – immer einhalten)
+
+- Alles Neue aus dem Browser kommt auch ins Windows-Programm (`desktop/`), ohne Nachfrage. Das geht von selbst: Das Programm
+  lädt jede Veröffentlichung der Webseite als Update. Dafür muss jede Änderung auch dort laufen.
+- Neue Seiten brauchen im `<head>` denselben Umschalter wie `index.html`; Dateinamen in `public/` ohne Umlaute. Sonst bricht
+  `npm run build` ab. Testseiten in Ordnern `…-test/` kommen nicht ins Programm.
+- `window.prompt()` gibt es im Programm nicht, eigene Fenster nehmen. Neue Bereiche mit „Öffnen“ und „Speichern“ nutzen
+  `setupShare` und werden in `src/desktop.ts` und `src/home/recentFiles.ts` eingetragen, damit sie unter „Zuletzt geöffnet“ stehen.
+- Der Ablauf „Im Windows-Programm prüfen“ läuft bei jedem Pull Request und muss grün sein.
+- Das Programm ist noch nicht öffentlich: kein Download-Link auf der Webseite, keine Setup-Datei auf GitHub, bis der Betreiber zustimmt.
