@@ -4,6 +4,7 @@
  * und Lüftungsgeräte gibt es bei Klima nicht zum Zeichnen; schon gezeichnete bleiben sichtbar und änderbar (`belongs`).
  */
 import { TRADES, type TradeId } from "../aufmass/trades";
+import { keepReviewArea, reviewArea, reviewing } from "../pruefen/zugang";
 import type { DeviceKind, Medium, PipeKind, PlanElement } from "./model";
 
 export const ALL_AREAS = TRADES.map((t) => t.id);
@@ -20,7 +21,7 @@ export const DEVICE_AREAS: Record<DeviceKind, TradeId[]> = {
   waermepumpe: ["heizung"], "wp-innen": ["heizung"], pufferspeicher: ["heizung"], warmwasserspeicher: ["heizung"], heizkreisverteiler: ["heizung"], ausdehnungsgefaess: ["heizung"], heizkoerper: ["heizung"],
 };
 /** Werkzeuge, die nicht in jedem Bereich gebraucht werden; alle anderen sind immer da */
-export const TOOL_AREAS: Partial<Record<string, TradeId[]>> = { pipe: ["klima", "heizung", "elektro"], duct: ["lueftung"], fitting: ["lueftung"], cable: ["elektro", "klima"] };
+export const TOOL_AREAS: Partial<Record<string, TradeId[]>> = { pipe: ["klima", "heizung", "elektro"], duct: ["lueftung"], fitting: ["lueftung"], cable: ["elektro", "klima"], device: ["klima", "heizung", "lueftung"] };
 
 /** Gehört das in den Bereich? Sachen eines gesperrten Bereichs liegen solange bei Klima. */
 export const belongs = (to: TradeId[], area: TradeId, ready = isReady): boolean => to.includes(area) || (area === "klima" && !to.some(ready));
@@ -34,6 +35,7 @@ export function elementAreas(e: PlanElement): TradeId[] {
     case "duct": return MEDIUM_AREAS(e.medium);
     case "fitting": return ["lueftung"];
     case "device": return DEVICE_AREAS[e.kind];
+    case "edev": return ["elektro"];
     default: return ALL_AREAS; // Gebäude, Hinweise und Maße gelten für alle
   }
 }
@@ -41,12 +43,12 @@ export function elementAreas(e: PlanElement): TradeId[] {
 const KEY = "bkbcadx.plan.bereich";
 let current: TradeId | null = null;
 export function area(): TradeId {
-  if (!current) { const k = localStorage.getItem(KEY) as TradeId | null; current = k && isReady(k) ? k : "klima"; }
+  if (!current) { const k = (reviewing() ? reviewArea() : localStorage.getItem(KEY)) as TradeId | null; current = k && isReady(k) ? k : "klima"; }
   return current;
 }
 export function setArea(id: TradeId): boolean {
   if (!isReady(id)) return false;
-  current = id; localStorage.setItem(KEY, id); return true;
+  current = id; if (reviewing()) keepReviewArea(id); else localStorage.setItem(KEY, id); return true;
 }
 /** Auswahlliste auf den Bereich begrenzen; was schon gewählt ist, bleibt immer dabei */
 export const inArea = <K extends string>(all: Record<K, unknown>, to: Record<K, TradeId[]>, keep?: K): K[] => (Object.keys(all) as K[]).filter((k) => k === keep || offers(to[k], area()));

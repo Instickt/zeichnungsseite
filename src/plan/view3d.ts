@@ -163,8 +163,9 @@ export function setupView3d(getPage: () => PlanPage, getAssets: () => Record<str
     for (const c of g.children) {
       if (!(c instanceof THREE.Mesh) || c.userData.glass) continue;
       const m = c.material as THREE.MeshStandardMaterial;
-      m.opacity = o;
-      m.depthWrite = depthWrite;
+      const see = (m.userData.see as number | undefined) ?? 1; // Elektro: Kabel in der Wand sollen zu sehen sein
+      m.opacity = Math.min(o, see);
+      m.depthWrite = depthWrite && see === 1;
       m.needsUpdate = true;
     }
   }

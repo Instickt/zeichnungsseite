@@ -115,14 +115,14 @@ export function makeFitting(at: Point, kind: FittingKind, medium: Medium): Fitti
 /** Punkte, an denen ein Element gegriffen/verbunden werden kann. */
 export function handlesOf(e: PlanElement): Point[] {
   if (e.type === "measure") return [e.a, e.b];
-  if (e.type === "fitting" || e.type === "device" || e.type === "opening") return [e.at];
+  if (e.type === "fitting" || e.type === "device" || e.type === "edev" || e.type === "opening") return [e.at];
   if (e.type === "note") return [e.tip, e.at];
   return e.points;
 }
 
 export function setHandle(e: PlanElement, i: number, p: Point): void {
   if (e.type === "measure") { if (i === 0) e.a = p; else e.b = p; }
-  else if (e.type === "fitting" || e.type === "device" || e.type === "opening") e.at = p;
+  else if (e.type === "fitting" || e.type === "device" || e.type === "edev" || e.type === "opening") e.at = p;
   else if (e.type === "note") { if (i === 0) e.tip = p; else e.at = p; }
   else e.points[i] = p;
 }
@@ -130,7 +130,7 @@ export function setHandle(e: PlanElement, i: number, p: Point): void {
 export function translateElement(e: PlanElement, dx: number, dy: number): void {
   const mv = (q: Point) => ({ x: q.x + dx, y: q.y + dy });
   if (e.type === "measure") { e.a = mv(e.a); e.b = mv(e.b); }
-  else if (e.type === "fitting" || e.type === "device" || e.type === "opening") e.at = mv(e.at);
+  else if (e.type === "fitting" || e.type === "device" || e.type === "edev" || e.type === "opening") e.at = mv(e.at);
   else if (e.type === "note") { e.tip = mv(e.tip); e.at = mv(e.at); }
   else e.points = e.points.map(mv);
 }
@@ -138,7 +138,7 @@ export function translateElement(e: PlanElement, dx: number, dy: number): void {
 /** Alle Punkte eines Elements umrechnen (z. B. beim Drehen/Entzerren des Fotos). */
 export function mapElement(e: PlanElement, f: (p: Point) => Point): void {
   if (e.type === "measure") { e.a = f(e.a); e.b = f(e.b); }
-  else if (e.type === "fitting" || e.type === "device" || e.type === "opening") e.at = f(e.at);
+  else if (e.type === "fitting" || e.type === "device" || e.type === "edev" || e.type === "opening") e.at = f(e.at);
   else if (e.type === "note") { e.tip = f(e.tip); e.at = f(e.at); }
   else e.points = e.points.map(f);
 }
@@ -146,7 +146,7 @@ export function mapElement(e: PlanElement, f: (p: Point) => Point): void {
 export function scaleElement(e: PlanElement, f: number): void {
   const sc = (q: Point) => ({ x: q.x * f, y: q.y * f });
   if (e.type === "measure") { e.a = sc(e.a); e.b = sc(e.b); }
-  else if (e.type === "fitting" || e.type === "device" || e.type === "opening") e.at = sc(e.at);
+  else if (e.type === "fitting" || e.type === "device" || e.type === "edev" || e.type === "opening") e.at = sc(e.at);
   else if (e.type === "note") { e.tip = sc(e.tip); e.at = sc(e.at); }
   else e.points = e.points.map(sc);
 }

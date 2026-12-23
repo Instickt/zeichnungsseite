@@ -10,6 +10,7 @@ import { jsPDF } from "jspdf";
 import { drawBrandInBox } from "../exporter";
 import { loadBrand, type Brand } from "../branding";
 import { STATUS_LABEL, computeBom, formatQty } from "./bom";
+import { electroPages } from "../elektro/sheets";
 import { crewText, period } from "./assembly";
 import { activeLevel, hasLevels, levelLabel, levelView } from "./levels";
 import type { PlanPage, PlanProject } from "./model";
@@ -55,6 +56,7 @@ export async function exportPlanPdf(p: PlanProject, page: PlanPage, assets: Reco
   }
   if (!doc) throw new Error("Keine Seite zum Exportieren.");
   const sheet = { warnings: [...new Set(warnings)] };
+  if (o.electro !== false) electroPages(doc, p, brand, today);
   if (o.assembly && p.assembly.steps.length) assemblyPages(doc, p, brand, today);
   if (o.bom) bomPages(doc, p, brand, today);
   const bytes = new Uint8Array(doc.output("arraybuffer"));

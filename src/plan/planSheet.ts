@@ -13,6 +13,7 @@ import { activeLevel, hasLevels, levelLabel, levelsOf, levelView } from "./level
 import { drawLevelMarks } from "./levelDraw";
 import { drawNet, tidyLabels } from "./netDraw";
 import { networkOf } from "./network";
+import { drawCables, drawRooms, drawTags, elView, legendOf, legendSymbol } from "../elektro/draw";
 
 export type PaperFormat = "A4" | "A3" | "A2" | "A1";
 export const PAPER: Record<PaperFormat, [number, number]> = { A4: [297, 210], A3: [420, 297], A2: [594, 420], A1: [841, 594] };
@@ -32,6 +33,8 @@ export interface PlanExportOptions {
   bom: boolean;
   /** Montageplan als weitere Seite(n) im PDF */
   assembly?: boolean;
+  /** Elektro: Stromkreisliste und Verteilerplan als weitere Seiten im PDF, Raumnamen im Plan (Standard: ja) */
+  electro?: boolean;
   /** ab zwei Ebenen: 3D-Gesamtansicht als erste Seite (Standard: ja) */
   view3d?: boolean;
   /** Text hinter „Blatt:“ im Schriftfeld (Standard: Name des Blatts) */
@@ -165,11 +168,12 @@ export function buildPlanSheet(p: PlanProject, page: PlanPage, assets: Record<st
     clipped = false;
   }
   const g = svgEl("g", {});
-  const dctx: DrawCtx = { vp, page, net: networkOf(o.marksFrom?.page ?? page), isSelected: () => false, len: (l) => formatPlanLength(l, page, p.unit), fmt: (mm) => formatPlanNumber(mm, "mm") };
-  const ORDER: Record<PlanElement["type"], number> = { ceiling: -3, wall: -2, opening: -1, duct: 0, pipe: 1, fitting: 2, device: 3, measure: 4, note: 5 };
+  const el = page.elements.some((e) => e.type === "edev") && page.layers.elektro.visible ? elView(page) : null;
+  const dctx: DrawCtx = { vp, page, light: true, el, net: networkOf(o.marksFrom?.page ?? page), isSelected: () => false, len: (l) => formatPlanLength(l, page, p.unit), fmt: (mm) => formatPlanNumber(mm, "mm") };
+  const ORDER: Record<PlanElement["type"], number> = { ceiling: -3, wall: -2, opening: -1, duct: 0, pipe: 1, fitting: 2, device: 3, edev: 3, measure: 4, note: 5 };
   const els = visibleElements(page).map((e, i) => ({ e, i })).sort((x, y) => ORDER[x.e.type] - ORDER[y.e.type] || x.i - y.i).map((x) => x.e);
   let netDone = false;
-  const netOnce = () => { if (!netDone) { netDone = true; drawNet(g, dctx, { levelId: o.marksFrom?.levelId ?? activeLevel(page).id, visible: (l) => page.layers[layerOf(l)].visible, labels: false }); } };
+  const netOnce = () => { if (!netDone) { netDone = true; drawNet(g, dctx, { levelId: o.marksFrom?.levelId ?? activeLevel(page).id, visible: (l) => page.layers[layerOf(l)].visible, labels: false }); if (el) { if (o.electro !== false) drawRooms(g, dctx); drawCables(g, dctx); } } };
   for (const e of o.image3d ? [] : els) {
     if (ORDER[e.type] > ORDER.pipe) netOnce(); // Formteile und Geräte liegen über den Leitungen
     if (e.type !== "measure") { drawElement(g, e, dctx); continue; }
@@ -180,6 +184,7 @@ export function buildPlanSheet(p: PlanProject, page: PlanPage, assets: Record<st
     g.append(t);
   }
   if (!o.image3d) netOnce();
+  if (el && !o.image3d) drawTags(g, dctx);
   if (o.marksFrom && !o.image3d) drawLevelMarks(g, o.marksFrom.page, o.marksFrom.levelId, vp, { highlight: false });
   if (o.hideOpen) g.querySelectorAll("text").forEach((t) => { if (/\boffen\b/.test(t.textContent ?? "")) t.remove(); });
   tidyLabels(g);
@@ -187,7 +192,8 @@ export function buildPlanSheet(p: PlanProject, page: PlanPage, assets: Record<st
 
   // Legende oben rechts im Planbereich
   const entries = o.legend ? legendEntries(els) : [];
-  if (entries.length) root.append(legendGroup(entries, uw));
+  const symbols = o.legend && el && !o.image3d ? legendOf(el) : [];
+  if (entries.length || symbols.length) root.append(legendGroup(entries, uw, symbols));
 
   // Blatt mit Rahmen und Schriftfeld (mm)
   const parts: string[] = [];
@@ -242,10 +248,10 @@ export function buildPlanSheet(p: PlanProject, page: PlanPage, assets: Record<st
   return { svg, width: W, height: H, scaleText, clipped, warnings };
 }
 
-function legendGroup(entries: LegendEntry[], uw: number): SVGGElement {
+function legendGroup(entries: LegendEntry[], uw: number, symbols: ReturnType<typeof legendOf> = []): SVGGElement {
   const g = svgEl("g", {});
   const lh = 18, pad = 8, w = 260;
-  const h = pad * 2 + 16 + entries.length * lh;
+  const h = pad * 2 + 16 + (entries.length + symbols.length) * lh + symbols.length * 6;
   const x = uw - w - 10, y = 10;
   g.append(svgEl("rect", { x, y, width: w, height: h, fill: "#fff", "fill-opacity": 0.94, stroke: "#9aa3ad", "stroke-width": 1, rx: 4 }));
   const head = svgEl("text", { x: x + pad, y: y + pad + 11, "font-family": "Helvetica, Arial, sans-serif", "font-size": 13, "font-weight": 700, fill: "#000" });
@@ -261,6 +267,10 @@ function legendGroup(entries: LegendEntry[], uw: number): SVGGElement {
     const t = svgEl("text", { x: sx + 40, y: cy + 4, "font-family": "Helvetica, Arial, sans-serif", "font-size": 11, fill: "#000" });
     t.textContent = e.text;
     g.append(t);
+  });
+  symbols.forEach((s, i) => {
+    const cy = y + pad + 16 + entries.length * lh + i * (lh + 6) + 12, t = svgEl("text", { x: x + pad + 40, y: cy + 4, "font-family": "Helvetica, Arial, sans-serif", "font-size": 11, fill: "#000" });
+    const m = svgEl("g", {}); m.innerHTML = legendSymbol(s.d, x + pad + 14, cy); t.textContent = s.text; g.append(m, t);
   });
   return g;
 }

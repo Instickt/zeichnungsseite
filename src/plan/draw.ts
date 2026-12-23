@@ -4,10 +4,14 @@ import type { Point, Viewport } from "../viewport";
 import { FITTING_SHORT, bendCorners, manualBendAt, PLACEHOLDER_DEVICE_MM, fittingSizeMm, PLACEHOLDER_PIPE_MM, autoLabel, deviceWorldSize, ductPlaceholder, ductPlanWidth, twinOf } from "./elements";
 import type { Ceiling, Device, Duct, Fitting, Flow, Note, Opening, PlanElement, PlanPage, Pipe, Wall } from "./model";
 import { shortSize } from "./lineSizes";
+import { drawEl, type ElView } from "../elektro/draw";
 import { flowOf, networkOf, type Network } from "./network";
 import { CEILING_COLOR, doorLeaf, openingGeo, openingSize, outlineOf } from "./building";
 
 export interface DrawCtx {
+  /** Elektro: heller Untergrund (Grundriss, Papier) und gerechneter Stand des Blatts */
+  light?: boolean;
+  el?: ElView | null;
   vp: Viewport;
   page: PlanPage;
   /** ist das Element ausgewählt (einzeln oder per Rahmen/Strg)? */
@@ -384,6 +388,7 @@ export function drawElement(g: SVGGElement, e: PlanElement, c: DrawCtx): void {
   else if (e.type === "duct") drawDuct(g, e, c);
   else if (e.type === "fitting") drawFitting(g, e, c);
   else if (e.type === "device") drawDevice(g, e, c);
+  else if (e.type === "edev") drawEl(g, e, c);
   else if (e.type === "note") drawNote(g, e, c);
   else if (e.type === "wall") drawWall(g, e, c);
   else if (e.type === "opening") drawOpening(g, e, c);

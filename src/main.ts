@@ -1,3 +1,4 @@
+import "./pruefen";
 import "./dragPopups";
 import { setupHeightPop2D } from "./heightPop2d";
 import { setupShare } from "./share";
