@@ -722,15 +722,15 @@ export const NEWS: NewsItem[] = [
  */
 export interface HotfixItem { date: string; area: NewsItem["area"]; title: string; points: string[]; href: string; linkText: string }
 export const HOTFIX: HotfixItem = {
-  date: "2026-12-20",
-  area: "3D-CAD",
-  title: "Drehen um die richtige Mitte (auch in Baugruppen)",
+  date: "2026-12-23",
+  area: "Leitungsplanung",
+  title: "Du siehst sofort, wo noch etwas fehlt",
   points: [
-    "Ohne Auswahl wird immer um die Mitte des Teils bzw. der Baugruppe gedreht",
-    "Fläche oder Kante angeklickt: gedreht wird um deren Mitte – in der Baugruppe um das angeklickte Bauteil",
-    "Auswahl aufheben (Esc oder daneben klicken): wieder die Mitte des Ganzen",
+    "Fehlende Angaben sind golden hinterlegt, bis du etwas einträgst",
+    "Musst du dafür scrollen, zeigt ein kleiner Pfeil die Richtung; antippen bringt dich hin",
+    "Gilt für Heizung, Montageprotokoll, Schall, Angebot und Rechnung",
   ],
-  href: "./zeichnen.html",
+  href: "./planung.html",
   linkText: "Ausprobieren",
 };
 

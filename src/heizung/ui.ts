@@ -11,8 +11,9 @@ import { makeThumbs, thumb } from "./thumbs";
 import type { PlanProject } from "../plan/model";
 import { btn, h, m1, m2, parse, svg, whole, RADIATOR } from "./dom";
 import { isOpen, mergeHeating, newPlan, parseHeating, type HeatPlan } from "./calc";
-import { STEPS, blatt, haus, isPlanView, koerper, pumpe, rohre, speicher, start, type Ctx, type PlanView } from "./planner";
+import { OPEN, STEPS, blatt, haus, isPlanView, koerper, pumpe, rohre, speicher, start, type Ctx, type PlanView } from "./planner";
 import type { Point } from "../viewport";
+import { ask, asked, showMissing } from "../missing";
 
 export interface HeatHost {
   project(): PlanProject;
@@ -70,7 +71,7 @@ export function openHeating(host: HeatHost, first: View = "start"): HTMLDialogEl
   const nav = h("nav", { class: "hz-nav", "aria-label": "Schritte" }), main = h("div", { class: "hz-main-col" }, nav, body);
   d.append(h("header", { class: "hz-head" }, back, svg(RADIATOR, "0 0 48 48", "hz-sign"), title, x), main);
   d.addEventListener("close", () => { save(); host.watch(null); clearTimeout(timer); d.remove(); }); document.body.append(d);
-  const steps = () => { nav.replaceChildren(...STEPS.map((s, i) => { const on = s.view === view, b = h("button", { type: "button", class: `hz-nav-b${on ? " on" : ""}${s.done(plan) ? " done" : ""}`, "data-nav": s.view, ...(on ? { "aria-current": "step" } : {}) }, svg(s.icon, "0 0 48 48", "hz-nav-ic"), h("span", {}, h("strong", { text: `${i + 1}. ${s.name}` }), h("small", { text: s.say(plan) }))); b.addEventListener("click", () => go(s.view)); return b; })); };
+  const steps = () => { nav.replaceChildren(...STEPS.map((s, i) => { const on = s.view === view, b = h("button", { type: "button", class: `hz-nav-b${on ? " on" : ""}${s.done(plan) ? " done" : s.say(plan) === OPEN ? " open" : ""}`, "data-nav": s.view, ...(on ? { "aria-current": "step" } : {}) }, svg(s.icon, "0 0 48 48", "hz-nav-ic"), h("span", {}, h("strong", { text: `${i + 1}. ${s.name}` }), h("small", { text: s.say(plan) }))); b.addEventListener("click", () => go(s.view)); return b; })); };
   const go = (v: View) => {
     view = v; back.hidden = v === "start"; nav.hidden = v === "start"; title.textContent = v === "start" ? "Heizung planen" : STEPS.find((s) => s.view === v)!.name;
     body.className = `hz-body hz-${v}`; delete body.dataset.pics; body.replaceChildren(); body.scrollTop = 0; ctx.refresh = undefined; steps(); host.help(v === "start" ? "heating" : `heat-${v}`);
@@ -93,19 +94,20 @@ export function openHeating(host: HeatHost, first: View = "start"): HTMLDialogEl
     body.append(map, side);
     const calc = () => { lay = room ? layFloor(room.pts, { spacing, maxLength: max ?? pipe.max * 1000, wall, at, feed: feed ?? 0, edge: WALL_GAP }) : null; memory.pipe = pipe.id; memory.spacing = spacing; memory.feed = feed; draw(); sum(); };
     const roomBox = h("section", { class: "hz-sec" });
-    const field = (id: string, label: string, value: number | null, hold: string, fn: (mm: number | null) => void, hint = "") => {
+    const field = (id: string, label: string, value: number | null, hold: string, fn: (mm: number | null) => void, hint = "", open?: () => boolean) => {
       const i = h("input", { id, inputmode: "decimal", autocomplete: "off", placeholder: hold, value: value === null ? "" : (value / 1000).toLocaleString("de-DE", { maximumFractionDigits: 2 }) });
-      i.addEventListener("input", () => fn(parse(i.value)));
+      i.addEventListener("input", () => fn(parse(i.value))); if (open) ask(i, open);
       return h("label", { class: "hz-field" }, h("span", {}, label, hint && h("small", { text: hint })), h("span", { class: "hz-unit" }, i, "m"));
     };
     function roomSec(): void {
       const chips = h("div", { class: "hz-chips" });
       for (const r of rooms) { const b = btn(`${r.name}${r.page && rooms.filter((q) => q.name === r.name).length > 1 ? ` (${host.project().pages.find((g) => g.id === r.page)?.name})` : ""}`, () => { own = false; room = r; wall = 0; at = 0.5; roomSec(); calc(); }, `hz-chip${!own && room === r ? " on" : ""}`); b.setAttribute("aria-pressed", String(!own && room === r)); chips.append(b); }
-      const typed = () => { room = w && dep && w >= 500 && dep >= 500 && w <= 60_000 && dep <= 60_000 ? typedRoom(w, dep) : null; calc(); };
+      const good = (v: number | null): v is number => v !== null && v >= 500 && v <= 60_000;
+      const typed = () => { room = good(w) && good(dep) ? typedRoom(w, dep) : null; calc(); };
       const o = btn("Maße eintippen", () => { own = true; wall = 0; at = 0.5; roomSec(); typed(); }, `hz-chip${own ? " on" : ""}`, "hz-own"); o.setAttribute("aria-pressed", String(own));
       const cam = btn("Mit dem Handy aufnehmen", () => { close(); host.camera(); }, "hz-chip hz-cam", "hz-cam"); chips.append(o, cam);
       roomBox.replaceChildren(h("h3", { text: "Raum" }), chips);
-      if (own) roomBox.append(h("div", { class: "hz-two" }, field("hz-w", "Länge", w, "z. B. 5,00", (v) => { w = v; typed(); }), field("hz-d", "Breite", dep, "z. B. 4,00", (v) => { dep = v; typed(); })));
+      if (own) roomBox.append(h("div", { class: "hz-two" }, field("hz-w", "Länge", w, "z. B. 5,00", (v) => { w = v; typed(); }, "", () => !good(w)), field("hz-d", "Breite", dep, "z. B. 4,00", (v) => { dep = v; typed(); }, "", () => !good(dep))));
     }
     const pipeBox = h("section", { class: "hz-sec" }), limit = h("div");
     const maxField = () => limit.replaceChildren(field("hz-max", "Größte Länge je Heizkreis", max ?? pipe.max * 1000, "", (v) => { max = v && v >= 10_000 ? v : null; calc(); }, "Richtwert, änderbar"));
@@ -120,7 +122,7 @@ export function openHeating(host: HeatHost, first: View = "start"): HTMLDialogEl
       pipeBox.replaceChildren(h("h3", { text: "Welches Rohr? (Durchmesser in mm)" }), row, h("h3", { text: "Abstand der Rohre" }), gaps);
     }
     roomSec(); pipeSec(); maxField();
-    side.append(result, roomBox, pipeBox, h("section", { class: "hz-sec" }, h("h3", { text: "Weg zum Verteiler" }), field("hz-feed", "Vom Raum bis zum Verteiler", feed, "offen", (v) => { feed = v; calc(); }, "einfacher Weg, zählt je Kreis hin und zurück"), limit),
+    side.append(result, roomBox, pipeBox, h("section", { class: "hz-sec" }, h("h3", { text: "Weg zum Verteiler" }), field("hz-feed", "Vom Raum bis zum Verteiler", feed, "offen", (v) => { feed = v; calc(); }, "einfacher Weg, zählt je Kreis hin und zurück", () => !!room && feed === null), limit),
       sources(SOURCES, "Alle Vorgaben sind Richtwerte und ersetzen keine Auslegung. Wie viel Wärme der Raum braucht, wie warm das Wasser sein muss und ob die Pumpe reicht, rechnet der Fachbetrieb. Für 14 × 2 ist die größte Länge aus 16 × 2 umgerechnet."));
 
     function draw(): void {
@@ -200,6 +202,6 @@ export function openHeating(host: HeatHost, first: View = "start"): HTMLDialogEl
     void makeThumbs([...new Set(PARTS.flatMap((p) => (p.look ? [p.look] : [])))], (k, url) => { for (const e of body.querySelectorAll(`[data-look="${k}"]`)) if (!e.firstChild) e.append(h("img", { src: url, alt: "" })); }).then(() => { d.dataset.pics = "ok"; });
   }
 
-  host.watch(foreign); go(view); d.showModal(); title.tabIndex = -1; title.focus();
+  host.watch(foreign); go(view); d.showModal(); showMissing(d, () => asked(d)); title.tabIndex = -1; title.focus();
   return d;
 }

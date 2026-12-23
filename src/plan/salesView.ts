@@ -11,6 +11,7 @@ import {
 } from "./sales";
 import { setupEuerDialog } from "./euerView";
 import { setupSaveReminder } from "../saveReminder";
+import { showMissing } from "../missing";
 
 type Attrs = Record<string, string>;
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Attrs = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -396,6 +397,20 @@ export function setupSalesDialog(env: Env): { open: () => void; dialog: HTMLDial
     else form.replaceChildren(...posForm(cur));
     refreshSide();
   }
+
+  /** Pflichtangaben, die laut `checkDoc` das PDF sperren, nach Reitern */
+  function missingIds(): Record<typeof tab, string[]> {
+    const d = cur, c = company, inv = d?.type === "rechnung", empty = (l: [string, string][]) => l.filter(([, v]) => !v.trim()).map(([id]) => id);
+    const out: Record<typeof tab, string[]> = { firma: empty([["sl-c-name", c.name], ["sl-c-street", c.street], ["sl-c-zip", c.zip], ["sl-c-city", c.city]]), dokument: [], positionen: [] };
+    if (!d) return out;
+    if (inv && !c.taxNo.trim() && !c.vatId.trim()) out.firma.push("sl-c-taxno", "sl-c-vatid");
+    const cu = d.customer, twice = docs.some((x) => x.id !== d.id && x.type === d.type && x.number.trim() === d.number.trim());
+    out.dokument = empty([["sl-number", twice ? "" : d.number], ["sl-date", d.date], ["sl-cu-name", cu.name], ...(inv ? [["sl-service", d.serviceDate], ["sl-cu-street", cu.street], ["sl-cu-zip", cu.zip], ["sl-cu-city", cu.city]] as [string, string][] : [])]);
+    d.positions.forEach((p, i) => { if (p.line === "item") out.positionen.push(...empty([[`sl-pos-title-${i}`, p.title], [`sl-pos-qty-${i}`, p.qty === null ? "" : "x"], [`sl-pos-price-${i}`, p.price === null ? "" : "x"]])); });
+    if (!d.positions.some((p) => p.line === "item")) out.positionen.push("sl-from-bom", "sl-add-pos");
+    return out;
+  }
+  showMissing(dlg, () => { const m = missingIds(); return [...m[tab], ...(["firma", "dokument", "positionen"] as const).filter((t) => t !== tab && m[t].length).map((t) => `sl-tab-${t}`)].map((id) => document.getElementById(id)); });
 
   const api = {
     dialog: dlg,

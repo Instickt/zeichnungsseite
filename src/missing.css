@@ -1,0 +1,11 @@
+/* Fehlende Angaben: golden hinterlegt, ohne dass sich etwas verschiebt; dezenter Pfeil, wenn man scrollen muss */
+[data-fehlt] { background-color: rgba(255, 209, 102, .13) !important; border-color: #e0b04a !important; box-shadow: 0 0 0 1px #e0b04a !important; }
+:is(div, section)[data-fehlt] { border-radius: 4px; box-shadow: 0 0 0 4px rgba(255, 209, 102, .13) !important; outline: 1px solid #e0b04a; outline-offset: 4px; }
+.hz-mini[data-fehlt] { border-radius: 14px; box-shadow: none !important; outline-offset: 0; }
+.fehlt-pfeil.fehlt-pfeil.fehlt-pfeil { position: absolute; z-index: 5; width: 44px; min-width: 0; height: 44px; min-height: 0; margin: 0; padding: 6px; border: 0; background: none; box-shadow: none; translate: -50% 0; cursor: pointer; }
+.fehlt-pfeil.fehlt-pfeil.fehlt-pfeil[hidden] { display: none; }
+.fehlt-pfeil svg { display: block; width: 32px; height: 32px; padding: 6px; box-sizing: border-box; border-radius: 50%; background: rgba(20, 24, 29, .88); border: 1px solid #e0b04a; fill: none; stroke: #ffd166; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.fehlt-pfeil.up svg { rotate: 180deg; }
+.fehlt-pfeil:focus-visible { outline: 3px solid #ffd166; outline-offset: -4px; border-radius: 50%; }
+@media (prefers-reduced-motion: no-preference) { .fehlt-pfeil svg { animation: fehlt-pfeil 1.8s ease-in-out infinite; } @keyframes fehlt-pfeil { 50% { translate: 0 4px; } } }
+@media print { .fehlt-pfeil { display: none !important; } }

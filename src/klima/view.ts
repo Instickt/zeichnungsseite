@@ -12,6 +12,7 @@ import { CHECKS, REFRIGERANTS, RULE_SOURCES, failures, fromPlan, leakDuty, newPr
 import { privacyLink } from "./privacy";
 import { OPEN, leakText, parts } from "./rows";
 import { askSignature, shrinkPhoto } from "./sign";
+import { showMissing } from "../missing";
 
 const STEPS: [Step, string][] = [["anlage", "Anlage"], ["kaelte", "Kältemittel"], ["druck", "Druckprobe"], ["vakuum", "Vakuum"], ["lauf", "Probelauf"], ["checks", "Geprüft"], ["fotos", "Fotos"], ["blatt", "Blatt"]];
 const ME = "bkbcadx.klima.monteur";
@@ -177,6 +178,30 @@ export function setupProtocol(env: ProtocolEnv): { open: (id?: string) => void }
         h("div", { class: "kp-row" }, send, pdf), h("details", { class: "kp-sheet", open: "" }, h("summary", { text: "Blatt ansehen" }), ...parts(p).map((x) => h("section", {}, h("h4", { text: x.title }), h("dl", {}, ...x.rows.flatMap(([k, v]) => [h("dt", { text: k }), h("dd", { class: v === "NEIN" ? "no" : v.startsWith(OPEN) ? "open" : "", text: v })])))))];
     },
   };
+  /** Felder des offenen Schritts, die laut `openPoints` noch fehlen */
+  function* missingFields(): Generator<Element | null | undefined> {
+    const p = now(); if (!p) return;
+    const el = (id: string) => document.getElementById(id), group = (id: string) => dlg.querySelector(`[id^="${id}-"]`)?.closest(".kp-chips"), idle = (r: Run) => r.airIn === null && r.airOut === null;
+    if (step === "anlage") {
+      if (!p.customer.name.trim()) yield el("kp-cust"); if (!p.customer.address.trim()) yield el("kp-addr");
+      for (const u of p.units) if (!u.serial.trim()) yield el(`kp-${u.id}-serial`);
+      for (const role of ["aussen", "innen"]) if (!p.units.some((u) => u.role === role)) yield el(`kp-add-${role}`);
+    } else if (step === "kaelte") {
+      if (!p.refrigerant.trim()) yield group("kp-ref"); else if (p.gwp === null) yield el("kp-gwp");
+      if (p.charge === null) yield el("kp-charge"); if (p.length === null) yield el("kp-len");
+    } else if (step === "druck") {
+      if (p.pressure.bar === null) yield el("kp-bar"); if (p.pressure.minutes === null) yield el("kp-min"); if (p.pressure.endBar === null) yield el("kp-end"); if (!p.pressure.tight) yield group("kp-tight");
+    } else if (step === "vakuum") {
+      if (p.vacuum.value === null) yield el("kp-vac"); if (p.vacuum.minutes === null) yield el("kp-vmin"); if (p.vacuum.endValue === null) yield el("kp-vend"); if (!p.vacuum.holds) yield group("kp-holds");
+    } else if (step === "lauf") {
+      if (idle(p.cool) && idle(p.heat)) for (const k of ["cool", "heat"]) for (const f of ["airIn", "airOut"]) yield el(`kp-${k}-${f}`);
+    } else if (step === "checks") {
+      for (const c of CHECKS) if (!p.checks[c.id]) yield group(`kp-c-${c.id}`);
+    } else if (step === "blatt") {
+      if (!p.tech.name.trim()) yield el("kp-tech"); if (!p.tech.cert.trim()) yield el("kp-cert"); for (const k of ["signTech", "signCustomer"] as const) if (!p[k]) yield el(`kp-${k}`);
+    }
+  }
+  showMissing(dlg, missingFields);
   editor.onChange(() => render());
   return { open: (id) => { if (id) cur = id; if (!now()) cur = all().at(-1)?.id ?? ""; if (!dlg.open) dlg.showModal(); render(true); } };
 }
