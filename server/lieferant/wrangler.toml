@@ -9,6 +9,9 @@ workers_dev = false
 # Geheimer Betreiber-Code: NICHT hier eintragen, sondern in Cloudflare als Geheimnis „BETREIBER_CODE“.
 # ORIGINS (Variable): erlaubte Seiten, durch Leerzeichen getrennt, z. B. "https://planer.example"
 
+# PREIS_CENT (Variable): Monatspreis netto in Cent. Ohne ihn kann niemand ein Abo bestellen.
+# WIX_CLIENT (Variable): öffentliche Client-ID des Shops. Ohne sie ist die Anmeldung über den Shop aus.
+
 [[durable_objects.bindings]]
 name = "KONTO"
 class_name = "Konto"

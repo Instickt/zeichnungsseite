@@ -1,10 +1,14 @@
 /**
  * Prüft den Lieferanten-Server und die Kundenlinks. Vorher starten:
- *   cd server/lieferant && printf 'BETREIBER_CODE="testcode123"\nLOKAL="1"\n' > .dev.vars && npx wrangler dev --port 8790
- *   VITE_PARTNER_URL=http://localhost:8790 npx vite build --outDir /tmp/lieferant  (und diesen Ordner auf Port 5182 ausliefern)
+ *   server/lieferant/.dev.vars mit BETREIBER_CODE="testcode123", LOKAL="1", PREIS_CENT="4999", WIX_API="http://localhost:8791"
+ *   und WIX_CLIENT (Client-ID aus public/shop-test/wix.js); dann dort: npx wrangler dev --port 8790
+ *   Die Shop-Anmeldung wird hier nur nachgestellt (Port 8791), Wix selbst wird nie angesprochen.
+ *   VITE_PARTNER_URL=http://localhost:8790 VITE_PARTNER_SHOP=http://localhost:5182/shop-test/#/konto npx vite build --outDir /tmp/lieferant  (und diesen Ordner auf Port 5182 ausliefern)
  * Aufruf: APP_URL=http://localhost:5182/ node tests/e2e/lieferantServer.mjs
  */
 import { chromium } from "playwright-core";
+import { createServer } from "node:http";
+import { readFileSync } from "node:fs";
 import { BASE, reporter } from "./helpers.mjs";
 const API = process.env.LIEFERANT_API ?? "http://localhost:8790", CODE = process.env.BETREIBER_CODE ?? "testcode123", O = { Origin: "http://localhost:5182" }, r = reporter();
 const req = async (path, o = {}) => { const x = await fetch(API + path, { ...o, headers: { ...O, "Content-Type": "application/json", ...o.headers } }); return { s: x.status, d: await x.json().catch(() => null) }; };
@@ -34,6 +38,31 @@ r.check("Kunde sieht nur sich selbst und nur eingeschaltete Artikel", v?.supplie
 const b0 = (await konto(B.key)).d; r.check("anderer Lieferant sieht nichts davon", !/Kunde Eins|P1/.test(JSON.stringify(b0)));
 r.check("fremder Code lässt sich nicht übernehmen", (await konto(B.key, { rev: b0.meta.rev, supplier: { ...b0.supplier, clients: [{ code: c1, name: "Klau", customerNo: "", email: "", blocked: false }] } })).s === 409 && (await req(`/k/${c1}`)).d.supplier.name === "Lieferant A");
 const nk = (await op("schluessel", { id: B.id })).d.key; r.check("neuer Schlüssel macht den alten ungültig", (await konto(B.key)).s === 401 && (await konto(nk)).s === 200);
+
+// ---- Anmeldung über das Shop-Konto ----
+const CLIENT = /CLIENT = '([^']+)'/.exec(readFileSync("public/shop-test/wix.js", "utf8"))[1], b64 = (v) => Buffer.from(JSON.stringify(v)).toString("base64url");
+const token = (mid, app = CLIENT, sig = "gut") => `OauthNG.JWS.${b64({ alg: "HS256" })}.${b64({ data: JSON.stringify({ instance: { appDefId: app }, mid }) })}.${sig}`;
+const memberOf = (t) => { const p = t.split("."); return p[5 - 1] === "gut" ? JSON.parse(JSON.parse(Buffer.from(p[3], "base64url")).data).mid : null; };
+const wix = createServer((q, a) => { const mid = memberOf(q.headers.authorization ?? ""); a.writeHead(mid ? 200 : 403, { "Content-Type": "application/json" }).end(JSON.stringify(mid ? { member: { id: mid, loginEmail: `${mid}@firma.example` } } : {})); }).listen(8791);
+const shop = (a, b) => req(`/shop/${a}`, { method: "POST", body: JSON.stringify(b) }), enter = (code) => req("/eintritt", { method: "POST", body: JSON.stringify({ code }) }), post = (p, key, b = {}) => req(p, { method: "POST", headers: { Authorization: `Bearer ${key}` }, body: JSON.stringify(b) });
+const m1 = `m1${rnd()}`, m2 = `m2${rnd()}`;
+r.check("gefälschte Shop-Anmeldung abgelehnt", (await shop("anmelden", { token: token(m1, CLIENT, "falsch") })).s === 401);
+r.check("Anmeldung aus einem fremden Shop abgelehnt", (await shop("anfragen", { token: token(m1, "11111111-ad12-48b6-b502-f9a3d625ddcc"), name: "X" })).s === 401);
+r.check("ohne Lieferanten-Konto kein Eintritt", (await shop("anmelden", { token: token(m1) })).s === 404);
+const w = await shop("verbinden", { token: token(m1), key: A.key }), e1 = await enter(w.d.code);
+r.check("Shop-Konto mit Schlüssel verbunden", w.s === 200 && (await konto(e1.d.session)).d.supplier.name === "Lieferant A");
+r.check("Einmal-Code gilt nur einmal", (await enter(w.d.code)).s === 404);
+r.check("zweites Shop-Konto kommt nicht an denselben Lieferanten", (await shop("verbinden", { token: token(m2), key: A.key })).s === 409);
+await post("/abmelden", e1.d.session); r.check("Abmelden beendet die Sitzung", (await konto(e1.d.session)).s === 401 && (await konto(A.key)).s === 200);
+const q = await shop("anfragen", { token: token(m2), name: "Neuer Lieferant" }), s2 = (await enter(q.d.code)).d.session, k2 = (await konto(s2)).d, C = (await op("liste")).d.list.find((x) => x.name === "Neuer Lieferant" && x.stand === "neu");
+r.check("Anfrage legt ein Konto an, Links bleiben zu", k2.meta.stand === "neu" && k2.supplier.email === `${m2}@firma.example` && C && !C.open);
+r.check("Abo erst nach dem Start", (await post("/konto/abo", s2, { cent: 4999 })).s === 409);
+await op("stand", { id: C.id, stand: "test" });
+r.check("anderer Preis wird nicht angenommen", (await post("/konto/abo", s2, { cent: 1 })).s === 409);
+const ab = (await post("/konto/abo", s2, { cent: 4999 })).d.meta; r.check("Abo im Test: bezahlt wird erst nach 30 Tagen", ab.stand === "abo" && Math.abs(ab.contracts[0].from - Date.now() - 30 * 864e5) < 60_000 && !(await konto(s2)).d.months.length);
+r.check("Kündigung im Test: Test läuft weiter", (await post("/konto/kuendigen", s2)).d.meta.stand === "test");
+await op("schluessel", { id: C.id }); r.check("neuer Schlüssel beendet auch Sitzungen", (await konto(s2)).s === 401);
+await op("loeschen", { id: C.id });
 
 // ---- Link auf einem anderen Gerät ----
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? "/usr/bin/google-chrome", args: ["--no-sandbox"] }), errors = [], url = (f) => new URL(f, BASE).href;
@@ -65,13 +94,32 @@ for (const mobile of [false, true]) {
   await l.reload(); await l.waitForSelector("#n-name"); r.check(`${n}: bleibt angemeldet`, true);
   await l.locator(".cl .k", { hasText: "Ansehen" }).first().click(); await l.waitForSelector("#px-hello[open]"); await l.click("#px-go"); await l.click("#px-back"); await l.waitForSelector("#n-name"); r.check(`${n}: Ansehen und zurück ins Konto`, true);
   r.check(`${n}: Konto passt in die Breite`, await l.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  // Vertrag: bestellen und wieder kündigen
+  await l.click('[data-tab="vertrag"]'); await l.click("text=Abo bestellen"); await l.waitForSelector("dialog[open]");
+  r.check(`${n}: Bestellung nennt Preis und ersten Monat`, /49,99.*netto.*Umsatzsteuer.*beginnt am/s.test(await l.textContent("dialog[open]"))); if (process.env.SHOTS) await l.screenshot({ path: `${process.env.SHOTS}/vertrag-${n}.png` });
+  await l.click("text=Zahlungspflichtig bestellen"); await l.waitForFunction(() => /danach Abo/.test(document.querySelector(".test")?.textContent ?? ""));
+  await l.locator("main .k", { hasText: "Kündigen" }).click(); await l.click("dialog[open] .k:has-text('Abo kündigen')"); await l.waitForFunction(() => /^Testphase bis [\d.]+$/.test(document.querySelector(".test")?.textContent ?? "")); r.check(`${n}: Kündigung im Test`, true);
+  r.check(`${n}: Vertrag passt in die Breite`, await l.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await l.click('[data-tab="bestellung"]'); await l.click("text=Abmelden"); await l.waitForSelector("#key"); r.check(`${n}: Abmelden, Anmeldung führt zum Shop`, /shop-test/.test(await l.getAttribute("#shop-login", "href")));
+  // vom Shop-Konto ins Lieferanten-Konto
+  const mid = `${mobile ? "h" : "p"}${rnd()}`, sc = await browser.newContext(opt), z = await sc.newPage(); z.on("pageerror", (e) => errors.push(`${n} Shop: ${e.message}`));
+  await sc.route(/\/wix\.js$/, async (x) => x.fulfill({ contentType: "text/javascript", body: readFileSync("public/shop-test/wix.js", "utf8").replace("{ api: '', seite: '' }", JSON.stringify({ api: API, seite: url("lieferant.html") })) }));
+  await sc.route("https://www.wixapis.com/**", (x) => x.fulfill({ headers: { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" }, contentType: "application/json", body: JSON.stringify(/members/.test(x.request().url()) ? { member: { loginEmail: "a@b.example", contact: { firstName: "Test" } } } : { orders: [], products: [], cart: null }) }));
+  await sc.addInitScript((a) => { if (!localStorage.getItem("bkb-shop-besucher")) localStorage.setItem("bkb-shop-besucher", JSON.stringify({ a, r: "x", bis: Date.now() + 9e6, m: true })); }, token(mid));
+  await z.goto(url("shop-test/index.html#/konto")); await z.click('[data-tu="l-anmelden"]'); await z.waitForSelector("#l-name"); if (process.env.SHOTS) await z.screenshot({ path: `${process.env.SHOTS}/shop-${n}.png` });
+  await z.fill("#l-key", "falsch"); await z.click('[data-tu="l-verbinden"]'); await z.waitForSelector("text=Dieser Schlüssel stimmt nicht.");
+  await z.fill("#l-name", `Firma ${n}`); await z.click('[data-tu="l-anfragen"]'); await z.waitForSelector("#n-name");
+  r.check(`${n}: vom Shop ins neue Lieferanten-Konto`, /Start/.test(await z.textContent(".test")) && !/eintritt/.test(z.url()));
+  await z.goto(url("shop-test/index.html#/konto")); await z.click('[data-tu="l-anmelden"]'); await z.waitForSelector("#n-name"); r.check(`${n}: beim nächsten Mal direkt drin`, true);
+  await sc.close(); for (const x of (await op("liste")).d.list) if (x.name === `Firma ${n}`) await op("loeschen", { id: x.id });
   await lc.close(); await cc.close();
 }
-await browser.close(); r.check("Keine Fehler auf den Seiten", !errors.length, errors.join(" | "));
+wix.close(); wix.closeAllConnections(); await browser.close(); r.check("Keine Fehler auf den Seiten", !errors.length, errors.join(" | "));
 // ---- Kündigung, Sperre, Löschen, Durchprobieren ----
 await op("stand", { id: A.id, stand: "ende" }); r.check("Gekündigt: Links laufen noch", (await req(`/k/${c1}`)).s === 200);
 await op("stand", { id: A.id, stand: "gesperrt" }); r.check("Konto gesperrt: alle Links zu", (await req(`/k/${c1}`)).s === 404);
-await op("stand", { id: A.id, stand: "abo" }); r.check("Abo: Links offen", (await req(`/k/${c1}`)).s === 200);
+await op("stand", { id: A.id, stand: "abo" }); const mo = (await op("liste")).d.list.find((x) => x.id === A.id).months;
+r.check("Betreiber sieht offene Monate und hakt sie ab", mo.length >= 1 && !mo[0].paid && (await op("bezahlt", { id: A.id, month: mo[0].id })).d.months[0].paid); r.check("Abo: Links offen", (await req(`/k/${c1}`)).s === 200);
 await op("loeschen", { id: A.id }); await op("loeschen", { id: B.id }); r.check("gelöscht: Konto und Links weg", (await konto(A.key)).s === 401 && (await req(`/k/${c1}`)).s === 404 && !(await op("liste")).d.list.some((x) => x.id === A.id));
 let last = 0; for (let i = 0; i < 40 && last !== 429; i++) last = (await req(`/k/${rnd()}`)).s; r.check("Codes durchprobieren wird gebremst", last === 429);
 process.exit(r.finish());

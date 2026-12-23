@@ -6,7 +6,7 @@ import { TRADES } from "../aufmass/trades";
 import { btn as plain, groupsOf, h } from "./dom";
 import { importFile } from "./importer";
 import { search } from "./match";
-import { API, accountKey, keepView, linkFor, openAccount, saver, setAccountKey, type Account } from "./remote";
+import { API, SHOP, accountKey, changeContract, enterFromShop, keepView, leave, linkFor, openAccount, saver, setAccountKey, type Account } from "./remote";
 import { FEATURES, USES, load, logoOf, newCode, sample, save, setActive, type Article, type Client, type Rights } from "./config";
 
 const btn = (text: string, fn: () => void, cls = "k") => plain(text, fn, cls);
@@ -14,9 +14,9 @@ const btn = (text: string, fn: () => void, cls = "k") => plain(text, fn, cls);
 const HOST = "leitungsplan.example";
 const account = API ? await enter() : null, store = account && saver(account);
 const s = account?.supplier ?? load(), linkOf = (c: Client) => (API ? linkFor(c.code) : `https://${HOST}/${c.code}`);
-/** Anmeldung mit dem Schlüssel vom Betreiber. Später kommt er aus dem Shop-Konto. */
+/** Anmeldung über das Shop-Konto oder mit dem Schlüssel vom Betreiber */
 async function enter(): Promise<Account> {
-  let hint = "";
+  let hint = ""; try { await enterFromShop(); } catch (e) { hint = (e as Error).message; }
   if (accountKey()) try { const a = await openAccount(); if (a) return a; setAccountKey(""); } catch (e) { hint = (e as Error).message; }
   return new Promise((done) => {
     const k = h("input", { type: "password", id: "key", autocomplete: "current-password", required: "" }), no = h("p", { class: "g", role: "alert", text: hint }), go = h("button", { class: "k", text: "Anmelden" });
@@ -26,18 +26,19 @@ async function enter(): Promise<Account> {
       try { const a = await openAccount(); if (a) { done(a); return; } setAccountKey(""); no.textContent = "Dieser Schlüssel stimmt nicht."; } catch (x) { no.textContent = (x as Error).message; }
       go.disabled = false;
     });
-    document.getElementById("konto")!.replaceChildren(h("header", { class: "top" }, h("div", { class: "w" }, h("img", { src: "./brand/shop-bkb-logo.png", alt: "Shop-BKB" }), h("b", { text: "Mein Konto" }))), h("main", {}, h("div", { class: "w" }, h("h1", { text: "Leitungsplaner für deine Kunden" }), f)));
+    document.getElementById("konto")!.replaceChildren(h("header", { class: "top" }, h("div", { class: "w" }, h("img", { src: "./brand/shop-bkb-logo.png", alt: "Shop-BKB" }), h("b", { text: "Mein Konto" }))), h("main", {}, h("div", { class: "w" }, h("h1", { text: "Leitungsplaner für deine Kunden" }), ...(SHOP ? [h("p", {}, h("a", { class: "k", href: SHOP, id: "shop-login", text: "Über mein Shop-Konto anmelden" })), h("p", { class: "g", text: "Oder mit dem Zugangsschlüssel, den du von uns bekommen hast:" })] : []), f)));
   });
 }
+const euro = (cent: number) => (cent / 100).toLocaleString("de-DE", { style: "currency", currency: "EUR" }), date = (t: number | string) => new Date(t).toLocaleDateString("de-DE");
 const phase = (): string => {
   if (!account) return "Testphase: 30 Tage kostenlos, danach 49,99\u00a0€ netto im\u00a0Monat";
   const day = new Date(account.until).toLocaleDateString("de-DE"), over = account.until > 0 && Date.now() >= account.until;
-  return account.stand === "neu" ? "Du kannst alles einrichten. Die Links öffnen sich mit dem Start." : account.stand === "test" ? (over ? "Deine Testphase ist vorbei. Die Links sind zu." : `Testphase bis ${day}`) : account.stand === "ende" ? (over ? "Dein Vertrag ist beendet. Die Links sind zu." : `Gekündigt. Die Links laufen noch bis ${day}.`) : account.stand === "abo" ? "Aktiv" : "Dein Konto ist gesperrt.";
+  return account.stand === "neu" ? "Du kannst alles einrichten. Die Links öffnen sich mit dem Start." : account.stand === "test" ? (over ? "Deine Testphase ist vorbei. Die Links sind zu." : `Testphase bis ${day}`) : account.stand === "ende" ? (over ? "Dein Vertrag ist beendet. Die Links sind zu." : `Gekündigt. Die Links laufen noch bis ${day}.`) : account.stand === "abo" ? (Date.now() < account.from ? `Testphase bis ${date(account.from)}, danach Abo` : "Abo aktiv") : "Dein Konto ist gesperrt.";
 };
 const say = h("div", { id: "say", role: "status", hidden: "" }); let st = 0;
 const tell = (t: string) => { say.textContent = t; say.hidden = false; clearTimeout(st); st = window.setTimeout(() => (say.hidden = true), 3200); };
 const keep = (t = "Gespeichert") => store ? void store.save().then(() => tell(t), (e: Error) => tell(e.message)) : tell(save(s) ? t : "Konnte nicht gespeichert werden. Bitte ein kleineres Logo nehmen.");
-const TABS = { kunden: "Kunden und Links", sehen: "Was Kunden sehen", artikel: "Artikel", aussehen: "Logo und Farbe", bestellung: "Bestellung" };
+const TABS = { kunden: "Kunden und Links", sehen: "Was Kunden sehen", artikel: "Artikel", aussehen: "Logo und Farbe", bestellung: "Bestellung", ...(API ? { vertrag: "Vertrag" } : {}) } as Record<"kunden" | "sehen" | "artikel" | "aussehen" | "bestellung" | "vertrag", string>;
 type Tab = keyof typeof TABS;
 let find = { q: "", group: "", n: 50 };
 let tab: Tab = (Object.keys(TABS) as Tab[]).find((t) => `#${t}` === location.hash) ?? "kunden";
@@ -96,7 +97,26 @@ const VIEW: Record<Tab, () => HTMLElement[]> = {
     return [h("h2", { text: "So sieht dein Kunde das Programm" }), h("div", { class: "look" }, h("div", { class: "form" }, input("Firmenname", s.name, (v) => { s.name = v; draw(); }, { id: "firma" }), input("Kurzname", s.short, (v) => { s.short = v; draw(); }, { id: "kurz" }), h("label", { class: "f" }, "Farbe", col), h("div", { class: "row" }, file, btn("Logo hochladen", () => file.click()), ...(s.logo ? [btn("Logo entfernen", () => { s.logo = ""; keep(); draw(); }, "k w2")] : [])), h("p", { class: "g", text: "Ohne eigenes Logo nimmt die Vorschau den Kurznamen als Schriftzug." })), pre)];
   },
   bestellung: () => [h("h2", { text: "Wohin gehen die Bestellungen?" }), h("div", { class: "form" }, input("E-Mail für Bestellungen", s.email, (v) => (s.email = v), { type: "email", id: "b-mail" }), input("Telefon", s.phone, (v) => (s.phone = v), { id: "b-tel" }), input("Satz unter der Bestellung", s.note, (v) => (s.note = v), { id: "b-note" }), input("Link zu deinem Impressum", s.imprint, (v) => (s.imprint = /^https?:\/\//.test(v) ? v : ""), { type: "url", placeholder: "https://", id: "b-imp" }), input("Link zu deinem Datenschutz", s.privacy, (v) => (s.privacy = /^https?:\/\//.test(v) ? v : ""), { type: "url", placeholder: "https://", id: "b-dat" })),
-    h("p", { class: "g", text: "Der Kunde prüft seine Liste und schickt sie selbst als PDF ab. Bestellt wird bei dir, der Shop ist daran nicht beteiligt." }), h("div", {}, account ? btn("Abmelden", () => { setAccountKey(""); location.reload(); }, "k w2") : btn("Vorschau zurücksetzen", () => { Object.assign(s, { pics: undefined, source: undefined }, sample()); keep("Beispiel wiederhergestellt"); draw(); }, "k w2"))],
+    h("p", { class: "g", text: "Der Kunde prüft seine Liste und schickt sie selbst als PDF ab. Bestellt wird bei dir, der Shop ist daran nicht beteiligt." }), h("div", {}, account ? btn("Abmelden", () => void leave().then(() => location.reload()), "k w2") : btn("Vorschau zurücksetzen", () => { Object.assign(s, { pics: undefined, source: undefined }, sample()); keep("Beispiel wiederhergestellt"); draw(); }, "k w2"))],
+  vertrag: () => {
+    const a = account; if (!a) return [];
+    const price = `${euro(a.cent)} netto im\u00a0Monat`, later = a.stand === "abo" && Date.now() < a.from, text: Record<string, string> = {
+      neu: "Du kannst schon alles einrichten. Den Start geben wir frei, erst dann beginnen deine 30 kostenlosen Tage.",
+      test: `Du testest kostenlos. Danach kostet es ${price}. Ohne Bestellung endet der Test von allein und kostet nichts.`,
+      abo: later ? `Du hast das Abo bestellt. Bis zum ${date(a.from)} bleibt alles kostenlos.` : "Dein Abo läuft. Du kannst es jederzeit kündigen.",
+      ende: "Du hast gekündigt. Es kommen keine neuen Monate mehr dazu.",
+    };
+    const ask = (order: boolean) => {
+      const d = h("dialog", { "aria-label": order ? "Abo bestellen" : "Abo kündigen" }), shut = () => { d.close(); d.remove(); };
+      const starts = a.stand === "test" && Date.now() < a.until ? a.until : 0;
+      const go = btn(order ? "Zahlungspflichtig bestellen" : "Abo kündigen", async () => { go.disabled = true; try { await changeContract(a, order); shut(); draw(); tell(order ? "Abo bestellt" : "Abo gekündigt"); } catch (e) { err.textContent = (e as Error).message; go.disabled = false; } }), err = h("p", { class: "g", role: "alert" });
+      d.append(h("h2", { text: order ? "Abo bestellen" : "Abo kündigen?" }), h("p", { text: order ? `${price}, zuzüglich Umsatzsteuer. ${starts ? `Der erste bezahlte Monat beginnt am ${date(starts)}.` : a.stand === "ende" && Date.now() < a.until ? "Deine Kündigung wird zurückgenommen, das Abo läuft weiter." : "Der erste Monat beginnt heute."} Du kannst jederzeit kündigen.` : later ? `Der Test läuft bis zum ${date(a.from)} weiter und kostet nichts.` : "Die Links deiner Kunden laufen noch 30 Tage. So können sie ihre Pläne sichern." }), err, h("div", { class: "row" }, go, btn("Zurück", shut, "k w2")));
+      document.body.append(d); d.showModal();
+    };
+    return [h("h2", { text: "Dein Vertrag" }), h("p", { text: text[a.stand] ?? "Dein Konto ist gesperrt. Bitte melde dich bei uns." }),
+      h("div", { class: "row" }, ...(a.cent && ["test", "ende"].includes(a.stand) ? [btn("Abo bestellen", () => ask(true))] : []), ...(a.stand === "abo" ? [btn("Kündigen", () => ask(false), "k w2")] : [])),
+      ...(a.months.length ? [h("h2", { text: "Deine Monate" }), h("ul", { id: "monate" }, ...a.months.map((m) => h("li", { text: `ab ${date(m.id)}: ${euro(m.cent)} netto, ${m.paid ? "bezahlt" : "offen"}` })))] : [])];
+  },
 };
 function draw(): void {
   const nav = h("nav", { role: "tablist" }, ...(Object.keys(TABS) as Tab[]).map((t) => { const b = btn(TABS[t], () => { tab = t; history.replaceState(null, "", `#${t}`); draw(); }, ""); b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(t === tab)); b.dataset.tab = t; return b; }));

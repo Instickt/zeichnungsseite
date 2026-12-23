@@ -12,10 +12,15 @@
  *   GET  /k/<code>     → Ansicht für einen Kunden (nur eingeschaltete Artikel, nie andere Kunden)
  *   GET  /konto        → Konto des Lieferanten      (Kopfzeile Authorization: Bearer <Schlüssel>)
  *   PUT  /konto        → Konto speichern { rev, supplier }; 409, wenn inzwischen woanders gespeichert wurde
- *   POST /op/<aktion>  → Betreiber (Kopfzeile X-Betreiber = Geheimnis BETREIBER_CODE): neu, liste, stand, schluessel, loeschen
+ *   POST /konto/abo | /konto/kuendigen → Vertrag durch den Lieferanten selbst, mit dem Preis, den er gesehen hat { cent }
+ *   POST /shop/{anmelden,anfragen,verbinden} { token } → wer im Shop angemeldet ist, bekommt einen Einmal-Code für sein Konto
+ *   POST /eintritt { code } → tauscht den Einmal-Code (2 Minuten gültig) gegen eine Sitzung (12 Stunden); POST /abmelden beendet sie
+ *   POST /op/<aktion>  → Betreiber (Kopfzeile X-Betreiber = Geheimnis BETREIBER_CODE): neu, liste, stand, bezahlt, schluessel, loeschen
  *
  * Stand eines Kontos: „neu“ (Lieferant richtet ein, Links noch zu), „test“ (30 Tage ab Start durch den Betreiber),
  * „abo“, „ende“ (gekündigt, Links laufen noch 30 Tage), „gesperrt“. Aus dem Test wird nie von allein ein Abo.
+ * Bestellt der Lieferant schon im Test, beginnt der erste bezahlte Monat erst nach den 30 Tagen. Hier wird nur festgehalten, welche
+ * Monate fällig und bezahlt sind. Abgebucht wird nichts, und ein offener Monat schließt keine Links von allein.
  */
 const DAY = 86_400_000, WAIT = 15 * 60_000;
 const CODE_RE = /^[a-z0-9]{8,24}$/, SID_RE = /^[a-z0-9]{12}$/, KEY_RE = /^[A-Za-z0-9]{32}$/;
@@ -58,6 +63,28 @@ export function cleanSupplier(s) {
 }
 /** Sind die Kundenlinks gerade offen? */
 export function isOpen(m, now = Date.now()) { return !!m && (m.stand === "abo" || ((m.stand === "test" || m.stand === "ende") && now < m.until)); }
+/** Beginn des n-ten Monats; aus dem 31. wird in kurzen Monaten der letzte Tag */
+export function monthStart(from, n) { const d = new Date(from), y = d.getUTCFullYear(), m = d.getUTCMonth() + n, last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate(); return Date.UTC(y, m, Math.min(d.getUTCDate(), last), d.getUTCHours(), d.getUTCMinutes()); }
+/** Alle bisher begonnenen Vertragsmonate mit dem Preis, der dafür vereinbart wurde */
+export function months(m, now = Date.now()) {
+  const out = [];
+  for (const c of m?.contracts ?? []) for (let n = 0, t = c.from; t <= now && (!c.end || t < c.end); t = monthStart(c.from, ++n)) { const id = new Date(t).toISOString().slice(0, 10); out.push({ id, cent: c.cent, paid: (m.paid ?? []).includes(id) }); }
+  return out;
+}
+/** Abo bestellen: im Test ab dessen Ende, sonst sofort. Eine Kündigung innerhalb der 30 Tage wird zurückgenommen, ohne einen Monat doppelt zu rechnen. */
+export function subscribe(m, cent, now = Date.now()) {
+  const c = [...(m.contracts ?? [])], last = c.at(-1);
+  if (m.stand === "ende" && last?.end && now < m.until) { const { end: _e, ...open } = last; c[c.length - 1] = open; }
+  else if (!last || last.end) c.push({ from: m.stand === "test" && now < m.until ? m.until : now, cent, at: now });
+  return { ...m, stand: "abo", until: 0, contracts: c };
+}
+/** Kündigen: vor dem ersten bezahlten Monat geht der Test einfach weiter, sonst laufen die Links noch 30 Tage */
+export function cancel(m, now = Date.now()) {
+  const c = [...(m.contracts ?? [])], last = c.at(-1);
+  if (last && !last.end && now < last.from) return { ...m, stand: "test", until: last.from, contracts: c.slice(0, -1) };
+  if (last && !last.end) c[c.length - 1] = { ...last, end: now };
+  return { ...m, stand: "ende", until: now + 30 * DAY, contracts: c };
+}
 /** Was ein Kunde bekommt: seine eigenen Angaben, nur eingeschaltete Artikel und nur deren Bilder */
 export function viewFor(s, code) {
   const client = s.clients.find((c) => c.code === code); if (!client || client.blocked) return null;
@@ -86,8 +113,18 @@ export class Konto {
       const next = { ...meta, rev: meta.rev + 1 }; await this.write(d.supplier, next); return json({ meta: next });
     }
     if (path === "/kunde") { const v = isOpen(meta) ? viewFor(await this.read(), d.code) : null; return v ? json({ rev: meta.rev, supplier: v }) : json({ error: "nicht aktiv" }, 404); }
+    if (path === "/abo" || path === "/kuendigen") {
+      const on = path === "/abo"; if (!(on ? ["test", "ende"] : ["abo"]).includes(meta.stand)) return json({ error: "Das geht im Moment nicht." }, 409);
+      const next = on ? subscribe(meta, d.cent) : cancel(meta); await this.store.put("meta", next); return json({ meta: next });
+    }
+    if (path === "/bezahlt") {
+      if (!months(meta).some((x) => x.id === d.month)) return json({ error: "Diesen Monat gibt es nicht." }, 409);
+      const next = { ...meta, paid: [...(meta.paid ?? []).filter((x) => x !== d.month), ...(d.paid === false ? [] : [d.month])] }; await this.store.put("meta", next); return json({ meta: next, months: months(next) });
+    }
     if (path === "/stand") {
-      const now = Date.now(), next = { ...meta, stand: d.stand, until: d.stand === "test" || d.stand === "ende" ? now + 30 * DAY : 0 };
+      const now = Date.now();
+      if (d.stand === "abo" || (d.stand === "ende" && meta.stand !== "ende")) { const next = d.stand === "abo" ? subscribe(meta, d.cent) : { ...cancel(meta), stand: "ende", until: now + 30 * DAY }; await this.store.put("meta", next); return json({ meta: next }); }
+      const next = { ...meta, stand: d.stand, until: d.stand === "test" || d.stand === "ende" ? now + 30 * DAY : 0 };
       if (d.stand === "test" && meta.tested) return json({ error: "Die Testphase gibt es nur einmal." }, 409);
       if (d.stand === "test") next.tested = now;
       await this.store.put("meta", next); return json({ meta: next });
@@ -105,7 +142,15 @@ export class Verzeichnis {
     const k = `t:${kind}:${ip}`, t = await this.store.get(k), now = Date.now(); await this.store.put(k, { n: t && now - t.at < WAIT ? t.n + 1 : 1, at: t && now - t.at < WAIT ? t.at : now });
     if (!(await this.store.getAlarm())) await this.store.setAlarm(now + DAY);
   }
-  async alarm() { for (const [k, t] of await this.store.list({ prefix: "t:" })) if (Date.now() - t.at > WAIT) await this.store.delete(k); }
+  async alarm() {
+    const now = Date.now(); let left = false;
+    for (const [k, t] of await this.store.list({ prefix: "t:" })) if (now - t.at > WAIT) await this.store.delete(k); else left = true;
+    for (const p of ["ein:", "ses:"]) for (const [k, t] of await this.store.list({ prefix: p })) if (now > t.until) await this.store.delete(k); else left = true;
+    if (left) await this.store.setAlarm(now + DAY);
+  }
+  async ticket(k, sid, ms) { await this.store.put(k, { sid, until: Date.now() + ms }); if (!(await this.store.getAlarm())) await this.store.setAlarm(Date.now() + DAY); }
+  /** alle Sitzungen und offenen Einmal-Codes eines Kontos beenden */
+  async logoutAll(sid) { for (const p of ["ein:", "ses:"]) for (const [k, t] of await this.store.list({ prefix: p })) if (t.sid === sid) await this.store.delete(k); }
   async fetch(request) {
     const path = new URL(request.url).pathname, d = await request.json();
     if (path === "/op") {
@@ -116,12 +161,30 @@ export class Verzeichnis {
     if (path === "/code" || path === "/key") {
       const kind = path.slice(1);
       if (await this.blocked(kind, d.ip, kind === "key" ? 10 : 30)) return json({ error: "warten" }, 429);
-      const sid = d.value ? await this.store.get(`${kind}:${d.value}`) : null;
+      let sid = d.value ? await this.store.get(`${kind}:${d.value}`) : null;
+      if (!sid && kind === "key" && d.value) { const t = await this.store.get(`ses:${d.value}`); if (t && Date.now() < t.until) sid = t.sid; else if (t) return json({ error: "abgelaufen" }, 404); }
       if (sid) return json({ sid }); await this.miss(kind, d.ip); return json({ error: "nicht aktiv" }, 404);
     }
+    if (path === "/mitglied") {
+      const sid = await this.store.get(`mid:${d.mid}`); if (!sid) return json({ error: "kein Konto" }, 404);
+      await this.ticket(`ein:${d.code}`, sid, 120_000); return json({ ok: true });
+    }
+    if (path === "/anfrage") { if (await this.store.get(`mid:${d.mid}`)) return json({ error: "gibt es schon" }, 409); if (await this.blocked("anfrage", d.ip, 3)) return json({ error: "warten" }, 429); await this.miss("anfrage", d.ip); return json({ ok: true }); }
+    if (path === "/binden") {
+      const e = await this.store.get(`sid:${d.sid}`), has = await this.store.get(`mid:${d.mid}`); if (!e) return json({ error: "weg" }, 404);
+      if ((has && has !== d.sid) || (e.mid && e.mid !== d.mid)) return json({ error: "schon verbunden" }, 409);
+      await this.store.put({ [`mid:${d.mid}`]: d.sid, [`sid:${d.sid}`]: { ...e, mid: d.mid } }); return json({ ok: true });
+    }
+    if (path === "/eintritt") {
+      if (await this.blocked("ein", d.ip, 10)) return json({ error: "warten" }, 429);
+      const t = d.code ? await this.store.get(`ein:${d.code}`) : null; if (t) await this.store.delete(`ein:${d.code}`);
+      if (!t || Date.now() > t.until) { await this.miss("ein", d.ip); return json({ error: "abgelaufen" }, 404); }
+      await this.ticket(`ses:${d.session}`, t.sid, 12 * 3_600_000); return json({ ok: true });
+    }
+    if (path === "/abmelden") { await this.store.delete(`ses:${d.value}`); return json({ ok: true }); }
     if (path === "/neu") { await this.store.put({ [`sid:${d.sid}`]: { name: d.name, key: d.key }, [`key:${d.key}`]: d.sid }); return json({ ok: true }); }
-    if (path === "/schluessel") { const e = await this.store.get(`sid:${d.sid}`); if (!e) return json({ error: "weg" }, 404); await this.store.delete(`key:${e.key}`); await this.store.put({ [`sid:${d.sid}`]: { ...e, key: d.key }, [`key:${d.key}`]: d.sid }); return json({ ok: true }); }
-    if (path === "/liste") return json({ list: [...(await this.store.list({ prefix: "sid:" }))].map(([k, v]) => ({ id: k.slice(4), name: v.name })) });
+    if (path === "/schluessel") { const e = await this.store.get(`sid:${d.sid}`); if (!e) return json({ error: "weg" }, 404); await this.logoutAll(d.sid); await this.store.delete(`key:${e.key}`); await this.store.put({ [`sid:${d.sid}`]: { ...e, key: d.key }, [`key:${d.key}`]: d.sid }); return json({ ok: true }); }
+    if (path === "/liste") return json({ list: [...(await this.store.list({ prefix: "sid:" }))].map(([k, v]) => ({ id: k.slice(4), name: v.name, shop: !!v.mid })) });
     if (path === "/codes") {
       const e = await this.store.get(`sid:${d.sid}`); if (!e) return json({ error: "weg" }, 404);
       const old = (await this.store.get(`codes:${d.sid}`)) ?? [], keep = new Set(d.codes), fresh = d.codes.filter((c) => !old.includes(c));
@@ -129,9 +192,24 @@ export class Verzeichnis {
       await this.store.transaction(async (tx) => { for (const c of fresh) await tx.put(`code:${c}`, d.sid); for (const c of old) if (!keep.has(c)) await tx.delete(`code:${c}`); await tx.put({ [`codes:${d.sid}`]: d.codes, [`sid:${d.sid}`]: { ...e, name: d.name } }); });
       return json({ ok: true });
     }
-    if (path === "/loeschen") { const e = await this.store.get(`sid:${d.sid}`); for (const c of (await this.store.get(`codes:${d.sid}`)) ?? []) await this.store.delete(`code:${c}`); if (e) await this.store.delete(`key:${e.key}`); await this.store.delete(`codes:${d.sid}`); await this.store.delete(`sid:${d.sid}`); return json({ ok: true }); }
+    if (path === "/loeschen") { const e = await this.store.get(`sid:${d.sid}`); for (const c of (await this.store.get(`codes:${d.sid}`)) ?? []) await this.store.delete(`code:${c}`); if (e) await this.store.delete(`key:${e.key}`); if (e?.mid) await this.store.delete(`mid:${e.mid}`); await this.logoutAll(d.sid); await this.store.delete(`codes:${d.sid}`); await this.store.delete(`sid:${d.sid}`); return json({ ok: true }); }
     return json({ error: "nicht gefunden" }, 404);
   }
+}
+
+/**
+ * Wer ist im Shop angemeldet? Wix prüft das Token selbst; danach zählt nur noch, ob es aus unserem Shop stammt (WIX_CLIENT).
+ * Das Token wird nirgends gespeichert.
+ */
+async function member(token, env) {
+  if (typeof token !== "string" || token.length < 20 || token.length > 6000 || /[^\w.\-+/=]/.test(token) || !env.WIX_CLIENT) return null;
+  const r = await fetch(`${(env.LOKAL === "1" && env.WIX_API) || "https://www.wixapis.com"}/members/v1/members/my?fieldsets=FULL`, { headers: { Authorization: token } });
+  if (r.status >= 500 || r.status === 429) throw new Error("wix"); if (!r.ok) return null;
+  try {
+    const part = token.split(".")[token.startsWith("OauthNG.JWS.") ? 3 : 1].replace(/-/g, "+").replace(/_/g, "/"), data = JSON.parse(JSON.parse(atob(part)).data);
+    if (data.instance.appDefId !== env.WIX_CLIENT) return null;
+    const m = (await r.json()).member; return m?.id ? { mid: str(m.id, 60), mail: str(m.loginEmail, 120) } : null;
+  } catch { return null; }
 }
 
 export default {
@@ -144,16 +222,48 @@ export default {
     const dir = env.VERZEICHNIS.get(env.VERZEICHNIS.idFromName("eins")), konto = (sid) => env.KONTO.get(env.KONTO.idFromName(sid)), ip = await sha256(`ip:${request.headers.get("CF-Connecting-IP") ?? "lokal"}`);
     const body = async () => { if (Number(request.headers.get("Content-Length") ?? 0) > MAX_BODY) return null; const t = await request.text(); if (t.length > MAX_BODY) return null; try { const v = JSON.parse(t || "{}"); return isObj(v) ? v : null; } catch { return null; } };
 
+    const cent = Number(env.PREIS_CENT) || 0, make = async (name, short, email) => {
+      const sid = newSid(), key = newKey(), supplier = cleanSupplier({ name, short: short || name.slice(0, 20), email, articles: [], clients: [], rights: { areas: ["klima"], features: ["kamera", "d3", "stueckliste", "protokoll"] }, note: "Bitte bestätigen Sie Preis und Liefertermin." });
+      const r = await post(konto(sid), "/neu", { supplier }); if (!r.ok) return null; await post(dir, "/neu", { sid, name, key: await sha256(`k:${key}`) }); return { id: sid, key };
+    };
+    const shop = /^\/shop\/(anmelden|anfragen|verbinden)$/.exec(path);
+    if (shop && request.method === "POST") {
+      const d = await body(); let m; try { m = await member(d?.token, env); } catch { return json({ error: "Shop" }, 502, h); }
+      if (!m) return json({ error: "anmelden" }, 401, h);
+      if (shop[1] === "anfragen") {
+        const name = str(d.name, 80); if (!name) return json({ error: "Name fehlt" }, 400, h);
+        const ok = await post(dir, "/anfrage", { mid: m.mid, ip }); if (!ok.ok) return pass(ok);
+        const a = await make(name, "", m.mail); if (!a) return json({ error: "Konto" }, 500, h);
+        const b = await post(dir, "/binden", { mid: m.mid, sid: a.id }); if (!b.ok) { await post(dir, "/loeschen", { sid: a.id }); await post(konto(a.id), "/loeschen", {}); return pass(b); }
+      }
+      if (shop[1] === "verbinden") {
+        const r = await post(dir, "/key", { value: KEY_RE.test(d.key ?? "") ? await sha256(`k:${d.key}`) : "", ip }); if (!r.ok) return json({ error: "Schlüssel" }, r.status === 429 ? 429 : 403, h);
+        const b = await post(dir, "/binden", { mid: m.mid, sid: (await r.json()).sid }); if (!b.ok) return pass(b);
+      }
+      const code = newKey(), r = await post(dir, "/mitglied", { mid: m.mid, code: await sha256(`e:${code}`) }); return r.ok ? json({ code }, 200, h) : pass(r);
+    }
+    if (path === "/eintritt" && request.method === "POST") {
+      const d = await body(), session = newKey(), r = await post(dir, "/eintritt", { code: KEY_RE.test(d?.code ?? "") ? await sha256(`e:${d.code}`) : "", session: await sha256(`k:${session}`), ip });
+      return r.ok ? json({ session }, 200, h) : pass(r);
+    }
     const k = /^\/k\/([^/]+)$/.exec(path);
     if (k && request.method === "GET") {
       const r = await post(dir, "/code", { value: CODE_RE.test(k[1]) ? k[1] : "", ip }); if (!r.ok) return pass(r);
       return pass(await post(konto((await r.json()).sid), "/kunde", { code: k[1] }));
     }
-    if (path === "/konto") {
+    if (/^\/(konto(\/(abo|kuendigen))?|abmelden)$/.test(path)) {
       const key = /^Bearer (\S+)$/.exec(request.headers.get("Authorization") ?? "")?.[1] ?? "", r = await post(dir, "/key", { value: KEY_RE.test(key) ? await sha256(`k:${key}`) : "", ip });
       if (!r.ok) return json({ error: r.status === 429 ? "warten" : "anmelden" }, r.status === 429 ? 429 : 401, h);
       const { sid } = await r.json();
-      if (request.method === "GET") return pass(await post(konto(sid), "/lesen", {}));
+      if (path === "/abmelden") return request.method === "POST" ? pass(await post(dir, "/abmelden", { value: await sha256(`k:${key}`) })) : json({ error: "nicht gefunden" }, 404, h);
+      if (path !== "/konto") {
+        if (request.method !== "POST") return json({ error: "nicht gefunden" }, 404, h);
+        if (path === "/konto/kuendigen") return pass(await post(konto(sid), "/kuendigen", {}));
+        // Es gilt nur der Preis, den der Lieferant beim Bestellen gesehen hat
+        const d = await body(); if (!cent || d?.cent !== cent) return json({ error: "Preis", cent }, 409, h);
+        return pass(await post(konto(sid), "/abo", { cent }));
+      }
+      if (request.method === "GET") { const a = await (await post(konto(sid), "/lesen", {})).json(); return json({ ...a, cent, months: months(a.meta) }, 200, h); }
       if (request.method === "PUT") {
         const d = await body(), supplier = d && cleanSupplier(d.supplier); if (!supplier) return json({ error: "Format" }, 400, h);
         // erst prüfen, ob der Stand passt, dann die Codes eintragen, dann speichern
@@ -167,14 +277,14 @@ export default {
       if (!env.BETREIBER_CODE) return json({ error: "nocode" }, 503, h);
       const a = await post(dir, "/op", { code: request.headers.get("X-Betreiber") ?? "", ip }); if (!a.ok) return pass(a);
       const d = await body(); if (!d) return json({ error: "Format" }, 400, h);
-      if (o[1] === "liste") { const { list } = await (await post(dir, "/liste", {})).json(); return json({ list: await Promise.all(list.map(async (x) => { const r = await post(konto(x.id), "/lesen", {}); if (!r.ok) return x; const { meta, supplier: s } = await r.json(); return { ...x, stand: meta.stand, until: meta.until, open: isOpen(meta), articles: s.articles.length, clients: s.clients.length }; })) }, 200, h); }
+      if (o[1] === "liste") { const { list } = await (await post(dir, "/liste", {})).json(); return json({ list: await Promise.all(list.map(async (x) => { const r = await post(konto(x.id), "/lesen", {}); if (!r.ok) return x; const { meta, supplier: s } = await r.json(); return { ...x, stand: meta.stand, until: meta.until, open: isOpen(meta), months: months(meta), articles: s.articles.length, clients: s.clients.length }; })) }, 200, h); }
       if (o[1] === "neu") {
         const name = str(d.name, 80); if (!name) return json({ error: "Name fehlt" }, 400, h);
-        const sid = newSid(), key = newKey(), supplier = cleanSupplier({ name, short: str(d.short, 20) || name.slice(0, 20), articles: [], clients: [], rights: { areas: ["klima"], features: ["kamera", "d3", "stueckliste", "protokoll"] }, note: "Bitte bestätigen Sie Preis und Liefertermin." });
-        const r = await post(konto(sid), "/neu", { supplier }); if (!r.ok) return pass(r); await post(dir, "/neu", { sid, name, key: await sha256(`k:${key}`) }); return json({ id: sid, key }, 201, h);
+        const a = await make(name, str(d.short, 20), ""); return a ? json(a, 201, h) : json({ error: "Konto" }, 500, h);
       }
       if (!SID_RE.test(d.id ?? "")) return json({ error: "Konto" }, 400, h);
-      if (o[1] === "stand") return STAND.includes(d.stand) ? pass(await post(konto(d.id), "/stand", { stand: d.stand })) : json({ error: "Stand" }, 400, h);
+      if (o[1] === "stand") return STAND.includes(d.stand) ? pass(await post(konto(d.id), "/stand", { stand: d.stand, cent })) : json({ error: "Stand" }, 400, h);
+      if (o[1] === "bezahlt") return pass(await post(konto(d.id), "/bezahlt", { month: str(d.month, 10), paid: d.paid !== false }));
       if (o[1] === "schluessel") { const key = newKey(), r = await post(dir, "/schluessel", { sid: d.id, key: await sha256(`k:${key}`) }); return r.ok ? json({ key }, 200, h) : pass(r); }
       if (o[1] === "loeschen") { await post(dir, "/loeschen", { sid: d.id }); return pass(await post(konto(d.id), "/loeschen", {})); }
     }

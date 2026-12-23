@@ -29,20 +29,39 @@ export async function fetchView(code: string): Promise<"ok" | "neu" | "zu" | "sp
   } catch { return "netz"; }
 }
 
-export interface Account { supplier: Supplier; rev: number; stand: string; until: number }
+export interface Account { supplier: Supplier; rev: number; stand: string; until: number; cent: number; from: number; months: { id: string; cent: number; paid: boolean }[] }
 const KEY = "bkbcadx.partner.konto";
 export const accountKey = (): string => { try { return sessionStorage.getItem(KEY) ?? ""; } catch { return ""; } };
 export const setAccountKey = (k: string): void => { try { if (k) sessionStorage.setItem(KEY, k); else sessionStorage.removeItem(KEY); } catch { /* egal */ } };
-async function call(init: RequestInit = {}): Promise<Response> {
-  try { return await fetch(`${API}/konto`, { ...init, headers: { Authorization: `Bearer ${accountKey()}`, "Content-Type": "application/json" }, signal: AbortSignal.timeout(30_000) }); }
+async function call(init: RequestInit = {}, path = "/konto"): Promise<Response> {
+  try { return await fetch(`${API}${path}`, { ...init, headers: { Authorization: `Bearer ${accountKey()}`, "Content-Type": "application/json" }, signal: AbortSignal.timeout(30_000) }); }
   catch { throw new Error("Der Server ist gerade nicht erreichbar."); }
 }
 export async function openAccount(): Promise<Account | null> {
   const r = await call(); if (r.status === 401) return null;
   if (!r.ok) throw new Error(r.status === 429 ? "Zu viele Versuche. Bitte in 15 Minuten noch einmal." : "Der Server ist gerade nicht erreichbar.");
-  const d = (await r.json()) as { meta: { rev: number; stand: string; until: number }; supplier: Supplier };
-  return { supplier: d.supplier, rev: d.meta.rev, stand: d.meta.stand, until: d.meta.until };
+  const d = (await r.json()) as { meta: Meta; supplier: Supplier; cent: number; months: Account["months"] };
+  return { supplier: d.supplier, rev: d.meta.rev, cent: d.cent, months: d.months, ...contract(d.meta) };
 }
+interface Meta { rev: number; stand: string; until: number; contracts?: { from: number; end?: number }[] }
+const contract = (m: Meta) => ({ stand: m.stand, until: m.until, from: m.contracts?.at(-1)?.from ?? 0 });
+/** Abo bestellen oder kündigen; der Server nimmt nur den Preis an, der hier angezeigt wurde */
+export async function changeContract(a: Account, order: boolean): Promise<void> {
+  const r = await call({ method: "POST", body: JSON.stringify({ cent: a.cent }) }, order ? "/konto/abo" : "/konto/kuendigen");
+  if (!r.ok) throw new Error(r.status === 409 ? "Dein Vertrag hat sich geändert. Bitte die Seite neu laden." : "Das hat nicht geklappt. Bitte versuch es noch einmal.");
+  Object.assign(a, contract(((await r.json()) as { meta: Meta }).meta));
+}
+/** Adresse des Shop-Kontos, über das sich der Lieferant anmeldet */
+export const SHOP = (import.meta.env.VITE_PARTNER_SHOP as string | undefined) ?? "";
+/** Der Shop schickt einen Einmal-Code hinter dem # mit; er verschwindet sofort aus der Adresse */
+export async function enterFromShop(): Promise<void> {
+  const code = /^#eintritt=([A-Za-z0-9]{32})$/.exec(location.hash)?.[1]; if (!code) return;
+  history.replaceState(null, "", location.pathname + location.search); setAccountKey("");
+  const r = await call({ method: "POST", body: JSON.stringify({ code }) }, "/eintritt");
+  if (!r.ok) throw new Error("Diese Anmeldung ist abgelaufen. Bitte geh noch einmal über den Shop hinein.");
+  setAccountKey(((await r.json()) as { session: string }).session);
+}
+export async function leave(): Promise<void> { try { await call({ method: "POST" }, "/abmelden"); } catch { /* läuft von allein ab */ } setAccountKey(""); }
 /** speichert nacheinander; ist woanders neuer gespeichert, wird nichts überschrieben */
 export function saver(a: Account): { save(): Promise<void>; idle(): Promise<void> } {
   let line: Promise<void> = Promise.resolve(), waiting: Promise<void> | null = null;
