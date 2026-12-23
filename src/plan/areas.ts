@@ -20,7 +20,7 @@ export const DEVICE_AREAS: Record<DeviceKind, TradeId[]> = {
   waermepumpe: ["heizung"], "wp-innen": ["heizung"], pufferspeicher: ["heizung"], warmwasserspeicher: ["heizung"], heizkreisverteiler: ["heizung"], ausdehnungsgefaess: ["heizung"], heizkoerper: ["heizung"],
 };
 /** Werkzeuge, die nicht in jedem Bereich gebraucht werden; alle anderen sind immer da */
-export const TOOL_AREAS: Partial<Record<string, TradeId[]>> = { pipe: ["klima", "heizung", "elektro"], duct: ["lueftung"], fitting: ["lueftung"], cable: ["elektro", "klima"] };
+export const TOOL_AREAS: Partial<Record<string, TradeId[]>> = { pipe: ["klima", "heizung", "elektro"], duct: ["lueftung"], fitting: ["lueftung"], cable: ["elektro", "klima"], device: ["klima", "heizung", "lueftung"] };
 
 /** Gehört das in den Bereich? Sachen eines gesperrten Bereichs liegen solange bei Klima. */
 export const belongs = (to: TradeId[], area: TradeId, ready = isReady): boolean => to.includes(area) || (area === "klima" && !to.some(ready));
@@ -34,6 +34,7 @@ export function elementAreas(e: PlanElement): TradeId[] {
     case "duct": return MEDIUM_AREAS(e.medium);
     case "fitting": return ["lueftung"];
     case "device": return DEVICE_AREAS[e.kind];
+    case "edev": return ["elektro"];
     default: return ALL_AREAS; // Gebäude, Hinweise und Maße gelten für alle
   }
 }

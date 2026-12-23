@@ -18,6 +18,8 @@ export const VERLEGEART: Record<Verlegeart, string> = {
   C: "Kabel direkt auf oder in der Wand",
   E: "Kabel frei in Luft, auf der Kabelrinne",
 };
+/** Auslösung der Sicherung, für die Auswahl */
+export const CURVES: Record<Curve, string> = { B: "B, üblich für Licht und Steckdosen", C: "C, für Motoren und Geräte mit Anlaufstrom" };
 export const SECTIONS = [1.5, 2.5, 4, 6, 10, 16, 25] as const;
 /** Belastbarkeit in A bei 25 °C: je Verlegeart erst 2, dann 3 belastete Adern, Spalten wie SECTIONS */
 const IZ: Record<Verlegeart, [number[], number[]]> = {
@@ -67,6 +69,8 @@ export interface CableInput {
   fuse?: number;
   minFuse?: number;
   minSection?: number;
+  /** Querschnitt vom Planer festgelegt: nur diesen prüfen */
+  section?: number;
   /** Schleifenimpedanz bis zum Verteiler in Ω */
   zv: number;
   /** Spannungsfall vom Zähler bis zu diesem Verteiler in % */
@@ -95,7 +99,7 @@ export function sizeCable(c: CableInput): CableResult {
   };
   let reason: CableResult["reason"] = "mindest", last = at(SECTIONS[0]);
   for (const a of SECTIONS) {
-    if (a < (c.minSection ?? 0)) continue;
+    if (c.section ? a !== c.section : a < (c.minSection ?? 0)) continue;
     last = at(a);
     if (!last.fail) return { ok: true, reason, ...last.r };
     reason = last.fail;

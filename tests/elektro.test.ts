@@ -1,9 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { current, dropPercent, faultCurrent, groupFactor, iz, luminaires, sizeCable, tempFactor } from "../src/elektro/calc";
-import { build, bom } from "../src/elektro/circuits";
+import { bom } from "../src/elektro/circuits";
 import { halle, haus } from "../src/elektro/examples";
 import { KIND, need, minCircuits } from "../src/elektro/model";
 import { outfit } from "../src/elektro/outfit";
+import { boxOf } from "../src/elektro/model";
+import { siteOf } from "../src/elektro/site";
+import { dataOf, planOf, settle } from "../src/elektro/store";
+import { snapTo } from "../src/elektro/place";
+import { elView, lanesOf } from "../src/elektro/draw";
+import { electroPlans } from "../src/elektro/sheets";
+import { computeBom } from "../src/plan/bom";
+import { buildPlan, flattenPlan } from "../src/plan/liveDoc";
+import { parsePlan, serializePlan } from "../src/plan/storage";
 
 describe("Kabel berechnen", () => {
   it("trifft die Längen aus der ABB-Tabelle 11 (3 % Spannungsfall, 400 V, 16 A)", () => {
@@ -33,22 +42,22 @@ describe("Kabel berechnen", () => {
 
 describe("Ausstattung", () => {
   it("setzt genau die geforderte Zahl", () => {
-    const s = haus();
+    const s = siteOf(haus().pages[0]);
     for (const r of s.rooms) for (const l of [1, 2, 3] as const) {
       const d = outfit(s, r, l), n = need(r, l);
       expect(d.reduce((x, y) => x + (KIND[y.kind].sockets ?? 0), 0), `${r.name} ${l}`).toBeGreaterThanOrEqual(n.sockets + n.media);
       expect(d.filter((x) => KIND[x.kind].role === "licht").length).toBe(n.light);
-      for (const x of d) { expect(x.at.x).toBeGreaterThanOrEqual(r.x - 1); expect(x.at.x).toBeLessThanOrEqual(r.x + r.w + 1); expect(x.at.y).toBeGreaterThanOrEqual(r.y - 1); expect(x.at.y).toBeLessThanOrEqual(r.y + r.h + 1); }
+      const b = boxOf(r.pts); for (const x of d) { expect(x.at.x).toBeGreaterThanOrEqual(b.x - 1); expect(x.at.x).toBeLessThanOrEqual(b.x + b.w + 1); expect(x.at.y).toBeGreaterThanOrEqual(b.y - 1); expect(x.at.y).toBeLessThanOrEqual(b.y + b.h + 1); }
     }
   });
   it("Stromkreise nach Fläche", () => expect([50, 51, 100, 120, 130].map(minCircuits)).toEqual([3, 4, 5, 6, 7]));
 });
 
 for (const [name, make] of [["Haus", haus], ["Halle", halle]] as const) describe(name, () => {
-  const p = build(make());
+  const p = planOf(make().pages[0])!;
   it("jedes Bauteil mit Strom hängt an genau einem Kreis und ist verlegt", () => {
     for (const d of p.site.devs) if (!/daten|verteiler/.test(KIND[d.kind].role)) expect(p.circuits.filter((c) => c.route.branches.some((b) => b.dev === d.id)).length, d.id).toBe(1);
-    for (const c of p.circuits) for (const b of c.route.branches) for (let i = 1; i < b.pts.length; i++) expect(b.pts[i].x === b.pts[i - 1].x || b.pts[i].y === b.pts[i - 1].y).toBe(true);
+    for (const c of p.circuits) for (const b of c.route.branches) for (let i = 1; i < b.pts.length; i++) expect(Math.min(Math.abs(b.pts[i].x - b.pts[i - 1].x), Math.abs(b.pts[i].y - b.pts[i - 1].y)) < 0.01).toBe(true);
   });
   it("alle Kabel passen", () => expect(p.circuits.filter((c) => !c.cable.ok).map((c) => `${c.id} ${c.name} ${c.route.far} ${c.cable.reason}`)).toEqual([]));
   it("Verteiler: Reihen voll belegt, höchstens 6 Kreise je FI, 20 % Reserve", () => {
@@ -59,4 +68,44 @@ for (const [name, make] of [["Haus", haus], ["Halle", halle]] as const) describe
     for (const f of new Set(p.circuits.map((c) => c.rcd))) if (f.startsWith("FI")) expect(p.circuits.filter((c) => c.rcd === f).length).toBeLessThanOrEqual(6);
   });
   it("Lasten halbwegs gleich verteilt, Stückliste vollständig", () => { expect(Math.max(...p.load.l) / Math.min(...p.load.l)).toBeLessThan(1.2); expect(bom(p).some((r) => r.group === "Kabel" && r.qty > 20)).toBe(true); });
+});
+
+for (const [name, make] of [["Haus", haus], ["Halle", halle]] as const) describe(`${name} im Projekt`, () => {
+  const plan = (p: ReturnType<typeof make>) => planOf(p.pages[0])!.circuits.map((c) => [c.id, c.name, c.cableName, c.route.far, c.cable.fuse]);
+  it("Speichern und Öffnen ändert nichts", () => {
+    const p = make(), q = parsePlan(serializePlan({ project: p } as Parameters<typeof serializePlan>[0])).project;
+    expect(q.pages[0].electro).toEqual(p.pages[0].electro);
+    expect(q.pages[0].elements.filter((e) => e.type === "edev")).toEqual(p.pages[0].elements.filter((e) => e.type === "edev"));
+    expect(plan(q)).toEqual(plan(p));
+  });
+  it("gemeinsames Arbeiten überträgt alles", () => {
+    const p = make(), q = buildPlan(flattenPlan(p, new Map() as never))!;
+    const el = (x: typeof p) => { const e = x.pages[0].electro!; return { ...e, rooms: [...e.rooms].sort((a, b) => (a.id < b.id ? -1 : 1)) }; };
+    expect(el(q)).toEqual(el(p)); expect(plan(q).sort()).toEqual(plan(p).sort());
+  });
+  it("Nummern bleiben, wenn etwas dazukommt oder wegfällt", () => {
+    const p = make(), g = p.pages[0], nos = () => new Map(g.elements.flatMap((e) => (e.type === "edev" && e.circuit ? [[e.id, e.circuit]] : []))); settle(g); const old = nos();
+    const s = g.elements.find((e) => e.type === "edev" && e.kind.startsWith("steckdose"))!; g.elements = g.elements.filter((e) => e !== s);
+    g.elements.push({ id: "neu", type: "edev", kind: "geraet", name: "Neu", at: { ...(s as { at: { x: number; y: number } }).at }, watt: 2000 }); g.elements = [...g.elements]; settle(g);
+    const now = nos(); for (const [id, n] of old) if (id !== s.id) expect(now.get(id)).toBe(n);
+    expect([...old.values()]).not.toContain(now.get("neu"));
+  });
+  it("Stückliste und PDF bekommen Bauteile, Verteiler und Kabel", () => {
+    const p = make(), b = computeBom(p), text = JSON.stringify(b);
+    expect(b.some((r) => /NYM-J/.test(r.text + r.spec) && (r.qty ?? 0) > 0)).toBe(true); expect(text).toMatch(/Steckdose/); expect(text).toMatch(/Leitungsschutz|FI/);
+    expect(electroPlans(p)).toHaveLength(1); expect(lanesOf(planOf(p.pages[0])!).size).toBeGreaterThan(0); expect(elView(p.pages[0])!.byDev.size).toBeGreaterThan(0);
+  });
+});
+
+describe("Räume und Setzen", () => {
+  it("erkennt die Räume zwischen den Wänden", () => expect(dataOf(haus().pages[0])!.site.rooms.map((r) => r.name).sort()).toEqual(["Bad", "Büro", "Flur", "Küche", "Schlafen", "Technik", "Wohnen"]));
+  it("Steckdose rastet an der Wand ein, Leuchte bleibt im Raum", () => {
+    const s = siteOf(haus().pages[0]), r = s.rooms.find((x) => x.name === "Wohnen")!, b = boxOf(r.pts), p = { x: b.x + b.w * 0.4, y: b.y + 260 };
+    const w = snapTo(s, "steckdose2", p); expect(w.room).toBe(r.id); expect(w.dir).toBeDefined(); expect(Math.abs(w.at.y - b.y)).toBeLessThan(60);
+    const l = snapTo(s, "leuchte", { x: b.x + b.w / 2, y: b.y + b.h / 2 }); expect(l.room).toBe(r.id); expect(l.dir).toBeUndefined();
+  });
+  it("Wohnung: so viele Kreise, wie die Fläche verlangt, und kein Raum bleibt als Rest übrig", () => {
+    const p = planOf(haus().pages[0])!, m2 = p.site.rooms.reduce((a, r) => a + r.pts.reduce((q, u, i) => { const v = r.pts[(i + 1) % r.pts.length]; return q + u.x * v.y - v.x * u.y; }, 0) / 2e6, 0);
+    expect(p.circuits.filter((c) => c.role === "licht" || c.role === "steckdose").length).toBeGreaterThanOrEqual(minCircuits(Math.abs(m2)));
+  });
 });

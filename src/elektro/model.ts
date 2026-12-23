@@ -1,12 +1,13 @@
 /** Elektro: Bauteile, Räume und Mindestausstattung. Maße in mm, y nach oben, Höhe über fertigem Fußboden. */
 import type { Point } from "../viewport";
+import { polygonArea } from "../plan/polygon";
 import type { Curve, Phases, Verlegeart } from "./calc";
 
 export type Kind =
   | "steckdose" | "steckdose2" | "steckdose3" | "cee16" | "cee32"
   | "schalter" | "serien" | "wechsel" | "kreuz" | "taster" | "bewegung"
   | "leuchte" | "wandleuchte" | "langfeld" | "hallenstrahler"
-  | "herd" | "geraet" | "motor" | "wallbox" | "klima" | "lueftung"
+  | "herd" | "geraet" | "motor" | "wallbox" | "klima" | "lueftung" | "waermepumpe"
   | "lan" | "wlan" | "rauchmelder" | "verteiler";
 export type Role = "steckdose" | "licht" | "fest" | "schalter" | "daten" | "melder" | "verteiler";
 /** Ausgangswerte beim Setzen: Höhe (DIN 18015-3: Steckdose 30 cm, Schalter 105 cm) und Leistung, alles änderbar */
@@ -32,41 +33,72 @@ export const KIND: Record<Kind, { name: string; role: Role; z: number; watt?: nu
   wallbox: { name: "Wallbox", role: "fest", z: 1200, watt: 11000, phases: 3 },
   klima: { name: "Klimagerät", role: "fest", z: 600, watt: 2500, phases: 1 },
   lueftung: { name: "Lüftungsgerät", role: "fest", z: 3000, watt: 5500, phases: 3 },
+  waermepumpe: { name: "Wärmepumpe", role: "fest", z: 600, watt: 5000, phases: 3 },
   lan: { name: "Netzwerkdose 2-fach", role: "daten", z: 300 },
   wlan: { name: "WLAN-Zugangspunkt", role: "daten", z: 2500 },
   rauchmelder: { name: "Rauchmelder", role: "melder", z: 2500 },
   verteiler: { name: "Verteiler", role: "verteiler", z: 1400 },
 };
 
-export interface Dev {
-  id: string; kind: Kind; at: Point; room: string;
+/** Bauteil, so wie es im Plan gespeichert ist (Element „edev“). Höhe in mm über Fußboden, Leistung in W; fehlt = Vorgabe aus KIND */
+export interface ElDevice {
+  id: string; type: "edev"; level?: string; kind: Kind; at: Point;
   /** Richtung in den Raum (Grad); fehlt = Decke oder frei */
   dir?: number;
   name?: string; watt?: number; phases?: Phases; cos?: number; z?: number; curve?: Curve;
+  /** Nummer des Stromkreises; fehlt = noch nicht zugeteilt */
+  circuit?: number;
+}
+export interface Dev extends Omit<ElDevice, "type" | "level"> {
+  /** Raum, in dem es hängt; "" = außerhalb */
+  room: string;
   /** aus einem anderen Bereich übernommen */
   from?: "klima" | "heizung" | "lueftung";
-  circuit?: string;
+  /** Leistung noch nicht eingetragen: gerechnet wird mit der vollen Sicherung */
+  open?: boolean;
 }
-export const watt = (d: Dev): number => d.watt ?? KIND[d.kind].watt ?? 0;
-export const height = (d: Dev): number => d.z ?? KIND[d.kind].z;
-export const devName = (d: Dev): string => d.name ?? KIND[d.kind].name;
+export const watt = (d: Dev): number => d.watt ?? (d.open ? 0 : KIND[d.kind].watt ?? 0);
+export const height = (d: Pick<Dev, "z" | "kind">): number => d.z ?? KIND[d.kind].z;
+export const devName = (d: Pick<Dev, "name" | "kind">): string => d.name || KIND[d.kind].name;
 
-export type RoomType = "wohnen" | "kueche" | "schlafen" | "arbeiten" | "bad" | "wc" | "flur" | "hausarbeit" | "hobby" | "halle";
-export interface Room { id: string; name: string; type: RoomType; x: number; y: number; w: number; h: number }
-export interface WallDef { id: string; a: Point; b: Point; t: number }
-export interface OpeningDef { wall: string; kind: "door" | "window"; at: number; w: number; h: number; sill?: number; hinge?: 1 | -1; into?: 1 | -1 }
-export interface Tray { name: string; pts: Point[]; w: number; h: number }
-export interface Site {
-  name: string; wohnung: boolean; ceiling: number; routeZ: number; grid: number;
-  rooms: Room[]; walls: WallDef[]; openings: OpeningDef[]; trays: Tray[]; devs: Dev[];
-  /** Maschinenflächen (nur Zeichnung) */
-  blocks: { x: number; y: number; w: number; h: number; name: string }[];
-  verlegeart: Verlegeart; grouped: number; temp: number; zv: number;
-  /** Zuleitung zum Verteiler */
-  feeder: { length: number; section: number; fuse: number };
-  /** Gleichzeitigkeit (vom Planer) */
+export type RoomType = "wohnen" | "kueche" | "schlafen" | "arbeiten" | "bad" | "wc" | "flur" | "hausarbeit" | "hobby" | "halle" | "sonstiges";
+export const ROOM_TYPE: Record<RoomType, string> = { wohnen: "Wohnen, Essen", kueche: "Küche", schlafen: "Schlafen, Kind", arbeiten: "Büro, Arbeiten", bad: "Bad", wc: "WC", flur: "Flur, Treppe", hausarbeit: "Hauswirtschaft, Technik", hobby: "Hobby, Keller", halle: "Halle, Werkstatt, Lager", sonstiges: "Anderer Raum" };
+export interface Room { id: string; name: string; type: RoomType; /** Umriss innen an der Wand, gegen den Uhrzeigersinn */ pts: Point[]; /** Art noch nicht bestätigt */ guess?: boolean; own?: boolean }
+export interface WallDef { a: Point; b: Point; t: number }
+/** Öffnung: `at` Mitte in der Wand, `u` entlang der Wand; Türen: `latch` = Griffseite */
+export interface OpeningDef { kind: "door" | "window"; at: Point; u: Point; t: number; w: number; h: number; sill: number; latch?: Point }
+export interface Tray { id: string; name: string; pts: Point[]; w: number | null; h: number | null }
+/** Zuleitung und Rechenwerte des Blatts. Alles Vorgaben, vom Planer änderbar. */
+export interface Basis {
+  /** Wohnung oder Betrieb: bestimmt Mindestausstattung, Verteilergröße und ob Kabel in oder auf der Wand liegen */
+  use: "wohnung" | "betrieb";
+  verlegeart: Verlegeart; grouped: number; temp: number;
+  /** Schleifenimpedanz bis zum Verteiler in Ω */
+  zv: number;
+  feederLength: number; feederSection: number; feederFuse: number;
+  /** Gleichzeitigkeit 0..1 */
   g: number;
+  /** Raumhöhe in mm; null = aus den Wänden, sonst Vorgabe */
+  ceiling: number | null;
 }
+export const BASIS: Record<Basis["use"], Basis> = {
+  wohnung: { use: "wohnung", verlegeart: "C", grouped: 3, temp: 25, zv: 0.3, feederLength: 8, feederSection: 16, feederFuse: 63, g: 0.4, ceiling: null },
+  betrieb: { use: "betrieb", verlegeart: "E", grouped: 6, temp: 30, zv: 0.3, feederLength: 12, feederSection: 25, feederFuse: 80, g: 0.5, ceiling: null },
+};
+/** eigene Angaben zu einem Stromkreis; fehlt = Vorgabe des Blatts */
+export interface CircuitSet { name?: string; verlegeart?: Verlegeart; grouped?: number; temp?: number; curve?: Curve; fuse?: number; section?: number }
+/** Angaben zu einem Gerät, das aus Klima, Heizung oder Lüftung kommt */
+export interface LinkSet { watt?: number; phases?: Phases; circuit?: number; off?: boolean }
+export interface StoredRoom { id: string; name: string; type: RoomType; /** Punkt im Raum: damit wird der Raum zwischen den Wänden wiedergefunden */ at: Point; /** von Hand gezeichnet */ pts?: Point[] }
+export interface Electro { basis: Basis; rooms: StoredRoom[]; circuits: Record<string, CircuitSet>; links: Record<string, LinkSet> }
+export const newElectro = (use: Basis["use"] = "wohnung"): Electro => ({ basis: { ...BASIS[use] }, rooms: [], circuits: {}, links: {} });
+
+export interface Site {
+  name: string; ceiling: number; routeZ: number; grid: number; basis: Basis;
+  rooms: Room[]; walls: WallDef[]; openings: OpeningDef[]; trays: Tray[]; devs: Dev[];
+  circuits: Record<string, CircuitSet>;
+}
+export const isHome = (s: Pick<Site, "basis">): boolean => s.basis.use === "wohnung";
 
 export type Level = 1 | 2 | 3;
 export const LEVEL_NAME: Record<Level, string> = { 1: "Mindestens (DIN 18015-2)", 2: "Standard", 3: "Komfort" };
@@ -85,7 +117,9 @@ const OUTFIT: Partial<Record<RoomType, { over?: number; small: number[][]; big?:
   hausarbeit: { small: [[1, 2, 0, 0], [2, 6, 0, 0], [3, 8, 0, 0]] },
 };
 export interface Need { light: number; sockets: number; media: number; lan: number }
-export const area = (r: Room): number => (r.w * r.h) / 1e6;
+export const area = (r: Pick<Room, "pts">): number => Math.abs(polygonArea(r.pts)) / 1e6;
+export interface Box { x: number; y: number; w: number; h: number }
+export function boxOf(P: Point[]): Box { const xs = P.map((p) => p.x), ys = P.map((p) => p.y), x = Math.min(...xs), y = Math.min(...ys); return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y }; }
 /** nicht aufgeführte Räume: mindestens je eine Leuchte, Schaltstelle und Steckdose */
 export function need(r: Room, level: Level): Need {
   const o = OUTFIT[r.type], t = o && o.big && area(r) > o.over! ? o.big : o?.small;
