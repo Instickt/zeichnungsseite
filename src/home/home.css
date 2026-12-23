@@ -304,3 +304,31 @@ body.bkb.home { background: radial-gradient(1200px 600px at 80% -10%, rgba(74, 1
 .in-program .hero-greet { margin-top: 0; }
 .in-program .hero h1 { font-size: 2.3rem; }
 .in-program .hero-sub { margin: 0.5rem 0 1rem; }
+
+/* ---------- Werbung für den Shop ---------- */
+.shopad { margin: 1.8rem 0; border-radius: 22px; overflow: hidden; background: #dff2fa; color: #0c1b26; }
+.shopad-top { position: relative; display: grid; grid-template-columns: 1fr 1fr; background: #0c1b26; min-height: 400px; }
+.shopad-text { padding: clamp(1.4rem, 3.5vw, 3rem); align-self: center; }
+.shopad-logo { width: 220px; height: auto; display: block; }
+.shopad h2 { margin: 1.5rem 0 .8rem; font-size: clamp(1.9rem, 3.8vw, 3.1rem); line-height: 1.08; color: #fff; letter-spacing: -.01em; }
+.shopad h2 span { display: block; color: #ffc933; }
+.shopad-text p { margin: 0 0 1.5rem; max-width: 42ch; color: #d3dfe6; font-size: 1.08rem; line-height: 1.55; }
+body.home a.shopad-go { display: inline-flex; align-items: center; min-height: 54px; padding: 0 1.8rem; border-radius: 14px; background: #ffc933; color: #0c1b26; font-size: 1.12rem; font-weight: 800; text-decoration: none; }
+body.home a.shopad-go:hover { background: #ffd866; }
+.shopad-photo { width: 100%; height: 100%; min-height: 0; position: absolute; right: 0; top: 0; width: 50%; object-fit: cover; clip-path: ellipse(100% 120% at 100% 50%); }
+.shopad-tiles, .shopad-facts { list-style: none; margin: 0; display: grid; gap: 14px; }
+.shopad-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 22px 22px 0; }
+body.home .shopad-tiles a { display: flex; flex-direction: column; height: 100%; padding: 14px 14px 16px; border-radius: 16px; background: #fff; color: #0c1b26; text-align: center; text-decoration: none; border: 2.5px solid transparent; }
+body.home .shopad-tiles a:hover { border-color: #0c1b26; }
+.shopad-tiles img { width: 100%; height: 150px; object-fit: contain; }
+.shopad-tiles b { margin-top: 10px; font-size: 1.05rem; overflow-wrap: anywhere; }
+.shopad-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 22px 26px 26px; }
+.shopad-facts b { display: block; font-size: 1.05rem; }
+.shopad-facts span { font-size: .95rem; color: #3f515d; }
+@media (max-width: 760px) {
+  .shopad-top { grid-template-columns: 1fr; }
+  .shopad-photo { position: static; width: 100%; height: 210px; clip-path: ellipse(120% 100% at 50% 100%); }
+  .shopad-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 14px 14px 0; }
+  .shopad-tiles img { height: 104px; }
+  .shopad-facts { grid-template-columns: 1fr; padding: 18px; }
+}
