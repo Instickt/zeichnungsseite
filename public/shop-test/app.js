@@ -17,7 +17,9 @@ let P = [], KAT = {}, idx = [], nachId = new Map(), nachSlug = new Map(), korb =
 /* Bausteine */
 const ohneBild = `<span class="ohne">${ic('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 6"/>', 34)}Bild folgt</span>`;
 const foto = (p, b, alt = '') => p.bild ? `<img src="${media(p.bild, b)}" alt="${h(alt)}" loading="lazy" decoding="async">` : ohneBild;
-const preis = p => !p.min ? 'Preis fehlt' : (p.max > p.min ? '<i>ab</i> ' : '') + `<span class="zahl">${euro(p.min)}</span>`;
+// Händler sehen Nettopreise mit ihrem Rabatt, alle anderen den Shoppreis inkl. MwSt.
+const meinPreis = n => rolle ? n / 1.19 * (1 - rolle.rabatt) : n;
+const preis = p => !p.min ? 'Preis fehlt' : (p.max > p.min ? '<i>ab</i> ' : '') + `<span class="zahl">${euro(meinPreis(p.min))}</span>${rolle ? ' <i>netto</i>' : ''}`;
 const link = p => '#/artikel/' + encodeURIComponent(p.slug);
 const kachel = (p, name, info) => `<a class="a" href="${link(p)}" data-id="${p.id}"><span class="f">${foto(p, 480)}</span><span class="t"><strong>${h(name || p.name)}</strong>${info ? `<small>${h(info)}</small>` : ''}<span class="p">${preis(p)}</span>${p.da ? '' : '<small>Zurzeit nicht lieferbar</small>'}</span></a>`;
 const inBereich = (p, b) => p.kat.some(c => b.kat.some(k => k[0] === c));
@@ -51,16 +53,44 @@ function masse() {
   return `<div class="masse">${MASSE.map(([a, b, x, y], i) => `<a href="#/rohr/${i}"><svg viewBox="0 0 230 140" aria-hidden="true">${r(62, x)}${r(164, y)}</svg><b>${a}" + ${b}"</b><span>${mm(x)} und ${mm(y)} mm</span></a>`).join('')}</div>`;
 }
 
+/* 3D: wird erst geladen, wenn der Bereich in Sicht kommt */
+let drei = null, szene = {}; const D3 = () => drei ??= import('./raum.js');
+const GRIFF = `<span class="griff" aria-hidden="true">${ic('<path d="M4 12c0-2.500 3.600-4.500 8-4.500s8 2 8 4.500-3.600 4.500-8 4.500"/><path d="M14.500 13.500l-3 3 3 3"/>', 24)}Zum Drehen wischen</span>`;
+const TEILE3 = [['leitung', 0], ['anschluss', 1], ['konsole', 2], ['kondensat', 3], ['pumpe', 4]], VERSATZ = { leitung: [56, -6], anschluss: [-8, 30], konsole: [44, 26], kondensat: [-6, 26], pumpe: [-6, 34] };
+const drehbild = () => `<section class="sek"><div class="w"><h2>Einmal rundherum</h2><p class="unter">Dreh die Anlage und tippe auf ein Teil.</p><div class="drei" data-drei="raum">${GRIFF}</div><div class="chips nurhandy">${TEILE3.map(([, i]) => `<button type="button" class="c" data-teil="${i}">${ORTE[i][0]}</button>`).join('')}</div><div class="tafel3" id="tafel3"></div></div></section>`;
+const boerdelbild = () => `<section class="sek dunkel"><div class="w zwei"><div><h2>So wird der Anschluss dicht.</h2><p>Das Rohrende ist aufgeweitet, das heißt gebördelt. Die Mutter zieht es fest auf den Kegel am Gerät.</p><button type="button" class="k" data-tu="schraub" aria-pressed="false">Zusammenschrauben</button><p style="padding-top:18px"><a href="#/bereich/anschluss" style="color:#fff">Muttern und Verschraubungen ansehen</a></p></div><div class="drei" data-drei="boerdel">${GRIFF}</div></div></section>`;
+function tafel3(i) {
+  const o = ORTE[i], p = ART(i), e = $('#tafel3'); if (!e || !p) return;
+  e.innerHTML = `<div class="karte">${foto(p, 320)}<div><strong>${h(o[2])}</strong><small>${h(o[3])}</small><div class="fuss"><b>${preis(p)}</b><a class="k" href="${link(p)}">Ansehen</a></div></div></div>`;
+  $$('button.schild3,[data-teil]').forEach(s => { const an = s.textContent === o[0]; s.classList.toggle('an', an); s.setAttribute('aria-pressed', an); });
+}
+let auge3; function dreiStart() {
+  auge3?.disconnect(); szene = {}; const l = $$('[data-drei]'); if (!l.length) return;
+  auge3 = new IntersectionObserver(es => es.forEach(async e => {
+    if (!e.isIntersecting) return; auge3.unobserve(e.target); const el = e.target, art = el.dataset.drei;
+    try {
+      const m = await D3(); if (!el.isConnected) return;
+      if (art === 'raum') { szene.raum = m.raum(el, { punkte: TEILE3.map(([id, i]) => ({ id, name: ORTE[i][0], dx: handy.matches ? 0 : VERSATZ[id][0], dy: handy.matches ? 0 : VERSATZ[id][1] })), tippe: id => tafel3(TEILE3.find(x => x[0] === id)[1]) }); tafel3(0); }
+      if (art === 'weg') szene.weg = m.raum(el, { strecken: [...strecken], punkte: [['innen', '#1477A0', 0, -26], ['wand', '#7443B8', 0, -26], ['draussen', '#A94F20', 48, 0]].map(([id, farbe, dx, dy], i) => ({ id, name: komma(strecken[i]) + ' m', farbe, dx, dy, knopf: false, klasse: 'zahl' })) });
+      if (art === 'boerdel') szene.boerdel = m.boerdel(el);
+      el.classList.add('da');
+    } catch (x) { // ohne 3D bleibt die gezeichnete Ansicht
+      console.warn(x); el.innerHTML = art === 'weg' ? WEG : ''; el.classList.add('flach'); if (art === 'weg') malen(); if (art !== 'weg') el.closest('.sek').hidden = true;
+    }
+  }), { rootMargin: '300px' }); l.forEach(e => auge3.observe(e));
+}
+
 /* Seiten */
 function start() {
   const zu = nachId.get('7acb9292'), big = nachId.get('9c91a611');
   const mat = [0, 3, 2].map((i, n) => ART(i) ? `<div><img src="${media(ART(i).bild, 96)}" alt="">${['Kältemittelleitung', 'Kondensatleitung', 'Wandkonsole'][n]}<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#2FA866"/><path d="M6.500 12.500l3.500 3.500l7.500-8" fill="none" stroke="#fff" stroke-width="2.600"/></svg></div>` : '').join('');
   return ['Shop-BKB', `${haus('Was fehlt deiner Klimaanlage?', 'Tippe im Bild auf das Teil.', 1, 0)}
 <section class="sek"><div class="w"><h2>Welche Rohre brauchst du?</h2><p class="unter">Die zwei Maße stehen in der Anleitung deines Klimageräts.</p>${masse()}</div></section>
+${drehbild()}
 <section class="sek tint"><div class="w"><h2>Alles für die Montage</h2><div class="liste">${zu ? `<a class="a gross" href="${link(zu)}" data-id="${zu.id}"><img src="img/hero.webp" alt="Kupferrohr mit weißer Ummantelung"><span class="t"><span><span class="gr">Rohr auf deine Länge</span><small style="display:block;margin-top:6px">Kältemittelleitung 1/4" + 3/8", 0,5 bis 30 m</small></span><span class="p">${preis(zu)}</span></span></a>` : ''}
 ${[0, 3, 2].map(i => ART(i) && kachel(ART(i), ORTE[i][2], ORTE[i][3])).join('')}${big ? kachel(big, 'Big Foot Bodenkonsole, Set', '600 × 180 × 95 mm') : ''}${[4, 1, 5].map(i => ART(i) && kachel(ART(i), ORTE[i][2], ORTE[i][3])).join('')}<a class="a gelb gr" href="#/alle">Alle Artikel ansehen ${ic(I.pfeil, 34)}</a></div></div></section>
 <section class="sek dunkel"><div class="w zwei"><div><h2>Du zeichnest. Wir packen den Warenkorb.</h2><p>Zeichne die Leitungen in deinen Grundriss. Die fertige Materialliste kommt bald direkt in den Shop.</p><a class="k" href="${CAD}">Jetzt zeichnen ${ic(I.pfeil, 20)}</a></div><div class="cad"><img src="img/cad.webp" alt="Leitungsplan in 3D aus bkbCAD X" loading="lazy"><div class="mat"><b>Deine Materialliste</b>${mat}</div></div></div></section>
-<section class="sek"><div class="w"><h2>Alle Bereiche</h2>${bereiche()}<div class="betriebe"><a href="${SHOP}/großhandel" style="background:#FFE3B8"><span class="gr">Du bist Handwerker?</span><span>Großhandelspreise für Fachbetriebe. Du fragst den Zugang an, wir schalten dich frei.</span><b>Zugang anfragen ${ic(I.pfeil, 20)}</b></a><a href="${SHOP}/dropshipping" style="background:var(--tint)"><span class="gr">Du verkaufst weiter?</span><span>Dropshipping mit neutralem Versand, ohne eigenes Lager und ohne Mindestmenge.</span><b>Jetzt anfragen ${ic(I.pfeil, 20)}</b></a></div></div></section>`];
+<section class="sek"><div class="w"><h2>Alle Bereiche</h2>${bereiche()}<div class="betriebe"><a href="#/betriebe" style="background:#FFE3B8"><span class="gr">Handwerk und Gewerbe</span><span>Eigene Preise für deinen Betrieb. Du fragst den Zugang an, wir schalten dich frei.</span><b>So geht es ${ic(I.pfeil, 20)}</b></a><a href="#/betriebe" style="background:var(--tint)"><span class="gr">Dropshipping</span><span>Du verkaufst, wir liefern direkt zu deinem Kunden.</span><b>So geht es ${ic(I.pfeil, 20)}</b></a></div></div></section>`];
 }
 const bereiche = () => `<div class="bereiche">${BEREICHE.map(b => { const l = P.filter(p => inBereich(p, b)), bild = l.find(p => p.bild && b.kat[0][0] && p.kat.includes(b.kat[0][0])) || l.find(p => p.bild); return `<a href="#/bereich/${b.id}">${bild ? `<img class="bi" src="${media(bild.bild, 140)}" alt="" loading="lazy">` : ''}<span><b>${h(b.name)}</b><small>${h(b.text)}</small></span></a>`; }).join('')}</div>`;
 const pfad = (...t) => `<nav class="pfad" aria-label="Pfad"><a href="#/">Start</a>${t.map(([n, u]) => `<span aria-hidden="true">/</span>${u ? `<a href="${u}">${h(n)}</a>` : `<span>${h(n)}</span>`}`).join('')}</nav>`;
@@ -103,7 +133,7 @@ function artikel(slug) {
 const bereichVon = p => BEREICHE.find(b => inBereich(p, b));
 function pfadVon(p, kurz) { const b = bereichVon(p); return pfad(...(b ? [[b.name, '#/bereich/' + b.id]] : []), [kurz]); }
 const kaufknopf = p => p.extra ? `<a class="k gross" href="${SHOP}/product-page/${encodeURIComponent(p.slug)}">Im bisherigen Shop wählen</a>` : `<button type="button" class="k gross" data-tu="kaufen">${ic(I.korb, 26)}In den Warenkorb</button>`;
-const steuer = `<p class="steuer">inkl. MwSt., zzgl. <a href="${SHOP}/versandinfo">Versand</a></p>`;
+const steuer = () => `<p class="steuer">${rolle ? 'Dein Preis netto, zzgl. MwSt.' : 'inkl. MwSt.'}, zzgl. <a href="${SHOP}/versandinfo">Versand</a></p>`;
 const rund = (tu, was, l, g = '') => `<button type="button" class="rund ${g}" data-tu="${tu}" aria-label="${l}">${ic(I[was], g ? 28 : 22)}</button>`;
 const mengezeile = `<div class="mengezeile"><span>Wie viele?</span>${rund('mm', 'minus', 'Weniger')}<b class="zahl" id="menge"></b>${rund('mp', 'plus', 'Mehr')}</div>`;
 const leiste = `<div class="unten"><div><b class="zahl" data-preis></b><small data-was></small></div><button type="button" class="k" data-tu="kaufen">${ic(I.korb)}Kaufen</button></div>`;
@@ -115,9 +145,9 @@ function rohr(p) {
   return [titel, `<section class="rohr"><img src="img/hero.webp" alt="Kupferrohr in weißer Isolierung aus der Nähe"><i></i><div class="w"><div class="titel">${pfadVon(p, zoll.map(z => z + '"').join(' + '))}<h1>${h(titel)}</h1><p>Zwei isolierte Kupferrohre, auf deine Länge zugeschnitten.</p></div>
 <div class="kauf"><h3>Wie lang?</h3><div class="lang">${rund('lm', 'minus', 'Kürzer', 'g')}<b class="zahl" id="lang" aria-live="polite"></b>${rund('lp', 'plus', 'Länger', 'g')}</div><div class="lineal">${LINEAL}</div><div class="vier gruppe">${SCHNELL.filter(x => L.includes(x)).map(x => `<button type="button" class="c" data-laenge="${L.indexOf(x)}">${x} m</button>`).join('')}</div>
 <h3>Welches Rohrende?</h3><div class="enden gruppe">${[['Ja', 'Mit Mutter, gebördelt', 1], ['Nein', 'Ohne Mutter', 0]].map(([c, t, n]) => `<button type="button" class="ende" data-ende="${p.optionen[1][1].indexOf(c)}">${MUTTER[n]}<span>${t}</span></button>`).join('')}</div>
-${mengezeile}<div class="preis"><b class="zahl" data-preis></b><span class="zahl" data-info></span></div>${steuer}${kaufknopf(p)}<p class="lager" id="lager"></p></div></div></section>
-<section class="sek"><div class="w zwei" style="grid-template-columns:${handy.matches ? 'minmax(0,1fr)' : '1fr 1.15fr'}"><div><h2>Welche Länge passt?</h2><p class="unter">Miss die drei Strecken und stell sie hier ein. Die Startwerte sind nur ein Beispiel.</p>${['Drinnen bis zur Wand', 'Durch die Wand', 'Draußen bis zum Gerät'].map((t, i) => `<div class="strecke"><i style="background:${f[i]}"></i><span>${t}</span>${rund('sm' + i, 'minus', t + ' kürzer')}<b class="zahl" data-s="${i}"></b>${rund('sp' + i, 'plus', t + ' länger')}</div>`).join('')}<div class="summe"><div><b class="zahl" id="summe"></b><small>ohne Reserve gerechnet</small></div><button type="button" class="k" data-tu="nimm" id="nimm"></button></div></div><div>${WEG}</div></div></section>
-<section class="sek tint" id="mehr"></section>${haus('Was brauchst du noch?', 'Deine Leitung hast du. Tippe an, was noch fehlt.', 0, 3)}${leiste}`, 'leiste'];
+${mengezeile}<div class="preis"><b class="zahl" data-preis></b><span class="zahl" data-info></span></div>${steuer()}${kaufknopf(p)}<p class="lager" id="lager"></p></div></div></section>
+<section class="sek"><div class="w zwei" style="grid-template-columns:${handy.matches ? 'minmax(0,1fr)' : '1fr 1.15fr'}"><div><h2>Welche Länge passt?</h2><p class="unter">Miss die drei Strecken und stell sie hier ein. Die Startwerte sind nur ein Beispiel.</p>${['Drinnen bis zur Wand', 'Durch die Wand', 'Draußen bis zum Gerät'].map((t, i) => `<div class="strecke"><i style="background:${f[i]}"></i><span>${t}</span>${rund('sm' + i, 'minus', t + ' kürzer')}<b class="zahl" data-s="${i}"></b>${rund('sp' + i, 'plus', t + ' länger')}</div>`).join('')}<div class="summe"><div><b class="zahl" id="summe"></b><small>ohne Reserve gerechnet</small></div><button type="button" class="k" data-tu="nimm" id="nimm"></button></div></div><div class="drei" data-drei="weg">${GRIFF}</div></div></section>
+<section class="sek tint" id="mehr"></section>${boerdelbild()}${haus('Was brauchst du noch?', 'Deine Leitung hast du. Tippe an, was noch fehlt.', 0, 3)}${leiste}`, 'leiste'];
 }
 function normal(p) {
   const opt = p.optionen.map(([n, c], i) => c.length === 1 && p.v.length === 1 ? '' : `<div class="gruppe"><h3>${h(n)}</h3><div class="chips" style="margin:0">${c.map((x, j) => `<button type="button" class="c" data-opt="${i}" data-wert="${j}">${h(x)}</button>`).join('')}</div></div>`).join('');
@@ -125,7 +155,7 @@ function normal(p) {
   const groesse = {}; for (const q of P) for (const k of q.kat) groesse[k] = (groesse[k] || 0) + 1;
   const aehnlich = P.filter(q => q !== p && q.da && q.bild).map(q => [eng(q.kat).filter(k => meine.includes(k)).reduce((s, k) => s + 1 / groesse[k], 0), q]).filter(x => x[0]).sort((x, y) => y[0] - x[0] || x[1].min - y[1].min).slice(0, 4).map(x => x[1]);
   return [p.name, `<section class="tint"><div class="w">${pfadVon(p, p.name)}<div class="art"><div class="schau"><div class="f" id="gross"></div>${p.bilder.length > 1 ? `<div class="minis">${p.bilder.map((x, i) => `<button type="button" data-bild="${i}" aria-label="Bild ${i + 1}"><img src="${media(x, 160)}" alt=""></button>`).join('')}</div>` : ''}</div>
-<div class="kauf"><h1>${h(p.name)}</h1><p class="nr" id="nr"></p>${opt}${mengezeile}<div class="preis"><b class="zahl" data-preis></b><span class="zahl" data-info></span></div>${steuer}${kaufknopf(p)}<p class="lager" id="lager"></p></div></div></div></section>
+<div class="kauf"><h1>${h(p.name)}</h1><p class="nr" id="nr"></p>${opt}${mengezeile}<div class="preis"><b class="zahl" data-preis></b><span class="zahl" data-info></span></div>${steuer()}${kaufknopf(p)}<p class="lager" id="lager"></p></div></div></div></section>
 <section class="sek" id="mehr"></section>${aehnlich.length ? `<section class="sek tint"><div class="w"><h2>Ähnliche Artikel</h2><div class="liste">${aehnlich.map(q => kachel(q)).join('')}</div>${b ? `<div class="mitte"><a class="k weiss" href="#/bereich/${b.id}">Alles aus ${h(b.name)}</a></div>` : ''}</div></section>` : ''}${p.extra ? '' : leiste}`, p.extra ? '' : 'leiste'];
 }
 const strecken = [2, .5, 2];
@@ -134,9 +164,9 @@ function malen() { // alles auf der Artikelseite, was von der Auswahl abhängt
   const p = A.p, v = variante(), s = stand(v), da = !!(s?.da && s.preis > 0) && !A.live?.weg;
   const text = wahlText(), rohrseite = auflaenge(p);
   const len = p.optionen.map((o, i) => o[0].startsWith('Länge') ? meter(o[1][A.wahl[i]] || '') : 0).find(Boolean) || (inBereich(p, BEREICHE[0]) || p.kat.includes('7a5e5eb6') ? einLaenge(p.name) : 0);
-  $$('[data-preis]').forEach(e => { e.textContent = s?.preis ? euro(s.preis * A.menge) : 'Preis fehlt'; });
+  $$('[data-preis]').forEach(e => { e.textContent = s?.preis ? euro(meinPreis(s.preis) * A.menge) : 'Preis fehlt'; });
   const l = rohrseite ? `${komma(len)} m, ${A.p.optionen[1][1][A.wahl[1]] === 'Ja' ? 'mit' : 'ohne'} Mutter` : text;
-  $('[data-info]').innerHTML = [A.menge > 1 ? `${A.menge} × ${s?.preis ? euro(s.preis) : ''}` : rohrseite ? l : '', len && s?.preis ? `${euro(s.preis / len)} pro Meter` : ''].filter(Boolean).join('<br>');
+  $('[data-info]').innerHTML = [A.menge > 1 ? `${A.menge} × ${s?.preis ? euro(meinPreis(s.preis)) : ''}` : rohrseite ? l : '', len && s?.preis ? `${euro(meinPreis(s.preis) / len)} pro Meter` : ''].filter(Boolean).join('<br>');
   const w = $('[data-was]'); if (w) w.textContent = (A.menge > 1 ? A.menge + ' Stück' : '') + (A.menge > 1 && l ? ', ' : '') + l;
   $('#menge').textContent = A.menge; $('[data-tu=mm]').disabled = A.menge <= 1;
   $$('button[data-tu=kaufen]').forEach(b => { b.disabled = !da; });
@@ -201,7 +231,7 @@ function korbseite() {
     const warn = l.status && !['IN_STOCK', 'AVAILABLE'].includes(l.status) ? 'Nicht in dieser Menge lieferbar. Bitte ändere die Menge oder entferne den Artikel.' : l.quantityInfo.requestedQuantity > n ? `Nur noch ${n} lieferbar.` : '';
     return `<div class="pos"><span class="f">${bild ? `<img src="${media(bild, 240)}" alt="">` : ohneBild}</span><div>${p ? `<a href="${link(p)}">${h(name)}</a>` : `<b>${h(name)}</b>`}${info ? `<small>${h(info)}</small>` : ''}</div><span class="s zahl">${euro(+l.pricing.totalPrice.amount)}</span><div class="m"><button type="button" class="rund" data-zeile="${h(l.id)}" data-n="${n - 1}" aria-label="Weniger"${n <= 1 ? ' disabled' : ''}>${ic(I.minus)}</button><b class="zahl">${n}</b><button type="button" class="rund" data-zeile="${h(l.id)}" data-n="${n + 1}" aria-label="Mehr">${ic(I.plus)}</button><button type="button" class="raus" data-zeile="${h(l.id)}" data-n="0">Entfernen</button></div>${warn ? `<p class="warn">${warn}</p>` : ''}</div>`;
   }).join('');
-  return ['Warenkorb', `<div class="tint"><div class="w kopfzeile">${pfad(['Warenkorb'])}<h1>Dein Warenkorb</h1></div><div class="w kz"><div>${zeilen}</div><div class="sum"><div><span>Summe</span><b class="zahl">${euro(+korb.subtotal.amount)}</b></div><p>inkl. MwSt. Den <a href="${SHOP}/versandinfo">Versand</a> siehst du an der Kasse, bevor du bezahlst.</p><button type="button" class="k gross" data-tu="kasse">Zur Kasse ${ic(I.pfeil)}</button><a class="mehr" href="#/">Weiter einkaufen</a></div></div></div>`];
+  return ['Warenkorb', `<div class="tint"><div class="w kopfzeile">${pfad(['Warenkorb'])}<h1>Dein Warenkorb</h1></div><div class="w kz"><div>${zeilen}${lieferung()}</div><div class="sum"><div><span>Summe</span><b class="zahl">${euro(+korb.subtotal.amount)}</b></div><p>${rolle ? 'Netto, zzgl. MwSt.' : 'inkl. MwSt.'} Den <a href="${SHOP}/versandinfo">Versand</a> siehst du an der Kasse, bevor du bezahlst.</p><button type="button" class="k gross" data-tu="kasse">Zur Kasse ${ic(I.pfeil)}</button><a class="mehr" href="#/">Weiter einkaufen</a></div></div></div>`];
 }
 let mt; function melde(t, { schlecht, knopf } = {}) { const m = $('#meldung'); clearTimeout(mt); m.innerHTML = `<div class="${schlecht ? 'schlecht' : ''}"><span>${h(t)}</span>${knopf ? '<a class="k" href="#/korb">Zum Warenkorb</a>' : ''}</div>`; m.style.bottom = $('.unten') && innerWidth <= 960 ? '100px' : ''; mt = setTimeout(() => { m.innerHTML = ''; }, 5000); }
 let dran = Promise.resolve();
@@ -212,6 +242,22 @@ async function kaufen() {
   const ks = $$('button[data-tu=kaufen]'); ks.forEach(b => { b.disabled = true; });
   await nacheinander(async () => { korb = await wix.hinein(p.id, v[0], n); korbDa = true; zaehler(); if (location.hash === '#/korb') weg(false); else melde('Liegt im Warenkorb.', { knopf: true }); });
   malen();
+}
+
+/* Händlerzugang: die Rolle vergibt nur der Betreiber. Der echte Rabatt entsteht bei Wix; hier wird er nur angezeigt. */
+let rolle = null; // { art: 'gewerbe' | 'dropshipping', rabatt: Anteil }
+const ROLLE = { gewerbe: 'Gewerbekunde', dropshipping: 'Dropshipping' };
+const ZIEL = { an: 'kunde', name: '', strasse: '', plz: '', ort: '', datei: null };
+const feld = (k, l, w, ex = '') => `<label class="feld ${w}"><span>${l}</span><input data-ziel="${k}" value="${h(ZIEL[k])}" ${ex}></label>`;
+const lieferung = () => rolle?.art !== 'dropshipping' ? '' : `<div class="lief"><h2>Wohin soll es gehen?</h2><div class="enden gruppe">${[['kunde', 'Direkt zu meinem Kunden'], ['ich', 'Zu mir']].map(([k, t]) => `<button type="button" class="ende${ZIEL.an === k ? ' an' : ''}" data-an="${k}" aria-pressed="${ZIEL.an === k}"><span>${t}</span></button>`).join('')}</div>
+${ZIEL.an === 'kunde' ? `<div class="felder">${feld('name', 'Name deines Kunden', 'voll')}${feld('strasse', 'Straße und Hausnummer', 'voll')}${feld('plz', 'PLZ', '', 'inputmode="numeric" maxlength="5"')}${feld('ort', 'Ort', '')}</div>
+<label class="hoch${ZIEL.datei ? ' da' : ''}"><input type="file" accept="application/pdf" data-datei>${ic(ZIEL.datei ? '<path d="M5 12.500l4.500 4.500L19 7"/>' : '<path d="M12 16V4M7 9l5-5 5 5M4 16v4h16v-4"/>', 30)}<span><b>${ZIEL.datei ? h(ZIEL.datei) : 'Deine Rechnung hochladen'}</b><small>${ZIEL.datei ? 'Antippen, um sie zu ersetzen' : 'Als PDF, für deinen Kunden'}</small></span></label>` : ''}</div>`;
+function betriebe() {
+  const karte = (f, t, u, p, l, k) => `<div class="zug" style="background:${f}"><h2>${t}</h2><p>${u}</p><ul>${p.map(x => `<li>${ic('<path d="M5 12.500l4.500 4.500L19 7"/>', 24)}<span>${x}</span></li>`).join('')}</ul><a class="k gross" href="${l}">${k}</a></div>`;
+  return ['Für Betriebe', `<div class="w kopfzeile">${pfad(['Für Betriebe'])}<h1>Für Betriebe</h1><p class="unter">Frag deinen Zugang an. Wir prüfen ihn und schalten dich frei.</p><div class="zuege">
+${karte('#FFE3B8', 'Handwerk und Gewerbe', 'Du baust ein und kaufst für deinen Betrieb.', ['Eigene Preise nach der Anmeldung', 'Alle Preise netto', 'Bestellungen im Konto'], SHOP + '/großhandel', 'Zugang anfragen')}
+${karte('var(--tint)', 'Dropshipping', 'Du verkaufst, wir liefern direkt zu deinem Kunden.', ['Lieferadresse bei jeder Bestellung frei wählen', 'Deine Rechnung als PDF hochladen', 'Kein eigenes Lager nötig'], SHOP + '/dropshipping', 'Zugang anfragen')}</div>
+<h2 style="margin-top:56px">So läuft es</h2><ol class="ablauf"><li><b>Anfragen</b>Du schickst uns deine Firmendaten.</li><li><b>Freischalten</b>Wir prüfen sie und ordnen dein Konto zu.</li><li><b>Bestellen</b>Du meldest dich an und siehst deine Preise.</li></ol><div style="height:70px"></div></div>`];
 }
 
 /* Kundenkonto */
@@ -269,12 +315,14 @@ function weg(neu = true) {
   else if (s === 'artikel') r = artikel(a);
   else if (s === 'korb') r = korbseite();
   else if (s === 'konto') { r = kontoseite(); if (wix.angemeldet() && !K) ladeKonto(); }
+  else if (s === 'betriebe') r = betriebe();
   else if (s === 'info' && INFO[a]) { r = [INFO[a], `<p class="laden">${INFO[a]} lädt …</p>`]; info(a); }
   else r = nichts();
   document.title = r[0] + ' | Shop-BKB Testversion'; document.body.className = r[2] || '';
   const m = $('#inhalt'); m.innerHTML = r[1];
   $$('.haus').forEach(e => ort(e, +e.dataset.start));
   $$('nav.leiste a').forEach(l => { if (s && (location.hash + '/').startsWith(l.getAttribute('href') + '/')) l.setAttribute('aria-current', 'page'); else l.removeAttribute('aria-current'); });
+  dreiStart();
   if (A) { malen(); nachladen(A); beobachte(); }
   if (neu) { hier = location.hash; const y = zurueck ? orte.get(hier)?.y || 0 : 0; zurueck = false; scrollTo(0, y); }
   frisch();
@@ -307,6 +355,8 @@ document.addEventListener('click', e => {
   if (!e.target.closest('.suchfeld')) { const t = $('.treffer'); if (t) t.hidden = true; }
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset, tu = d.tu;
   if (d.ort) return ort(b.closest('.haus'), +d.ort);
+  if (d.an) { ZIEL.an = d.an; const y = scrollY; weg(false); return scrollTo(0, y); }
+  if (d.teil) return tafel3(+d.teil);
   if (d.laenge) return waehle(0, +d.laenge);
   if (d.ende) return waehle(1, +d.ende);
   if (d.opt) return waehle(+d.opt, +d.wert);
@@ -316,7 +366,8 @@ document.addEventListener('click', e => {
   if (tu === 'menue') { const an = $('nav.leiste').classList.toggle('auf'); return b.setAttribute('aria-expanded', an); }
   if (tu === 'mm' || tu === 'mp') { A.menge = Math.min(999, Math.max(1, A.menge + (tu === 'mp' ? 1 : -1))); return malen(); }
   if (tu === 'lm' || tu === 'lp') return waehle(0, Math.min(A.p.optionen[0][1].length - 1, Math.max(0, A.wahl[0] + (tu === 'lp' ? 1 : -1))));
-  if (/^s[mp]\d$/.test(tu)) { const i = +tu[2]; strecken[i] = Math.min(20, Math.max(0, strecken[i] + (tu[1] === 'p' ? .5 : -.5))); return malen(); }
+  if (/^s[mp]\d$/.test(tu)) { const i = +tu[2]; strecken[i] = Math.min(20, Math.max(0, strecken[i] + (tu[1] === 'p' ? .5 : -.5))); szene.weg?.strecken([...strecken], strecken.map(x => komma(x) + ' m')); return malen(); }
+  if (tu === 'schraub') { const zu = b.getAttribute('aria-pressed') !== 'true'; szene.boerdel?.auf(zu ? 0 : 1); b.setAttribute('aria-pressed', zu); b.textContent = zu ? 'Auseinanderziehen' : 'Zusammenschrauben'; return; }
   if (tu === 'nimm') { const i = passend(A.p.optionen[0][1].map(meter), strecken.reduce((a, c) => a + c, 0)); if (i >= 0) { waehle(0, i); melde(`${komma(meter(A.p.optionen[0][1][i]))} m gewählt.`); } return; }
   if (tu === 'kaufen') return kaufen();
   if (tu === 'anmelden') { b.disabled = true; return nacheinander(async () => { try { location.href = await wix.anmeldeseite(HIER(), pos().map(l => [l.source?.catalogReference?.catalogItemId, l.source?.catalogReference?.options?.variantId, l.quantityInfo.requestedQuantity])); } finally { b.disabled = false; } }); }
@@ -324,7 +375,8 @@ document.addEventListener('click', e => {
   if (tu === 'kontoneu') { K = null; return weg(false); }
   if (tu === 'kasse') { b.disabled = true; return nacheinander(async () => { try { location.href = await wix.kasse(korb.id, location.href.split('#')[0]); } finally { b.disabled = false; } }); }
 });
-document.addEventListener('input', e => { if (e.target.closest('.suchfeld')) vorschlag(); });
+document.addEventListener('change', e => { if (e.target.matches('[data-datei]') && e.target.files[0]) { ZIEL.datei = e.target.files[0].name; const y = scrollY; weg(false); scrollTo(0, y); } });
+document.addEventListener('input', e => { if (e.target.dataset.ziel) ZIEL[e.target.dataset.ziel] = e.target.value; if (e.target.closest('.suchfeld')) vorschlag(); });
 document.addEventListener('focusin', e => { if (e.target.matches('.suchfeld input')) vorschlag(); });
 document.addEventListener('submit', e => { e.preventDefault(); const i = $('.suchfeld input'), q = i.value.trim(); if (!q) return; i.blur(); schliess(); geklickt = true; location.hash = '#/suche/' + encodeURIComponent(q); });
 document.addEventListener('keydown', e => {
@@ -337,6 +389,8 @@ handy.addEventListener('change', () => { kopf(); zaehler(); weg(false); });
 addEventListener('pageshow', e => { if (e.persisted) holKorb(); });
 const holKorb = () => nacheinander(async () => { try { korb = await wix.korb(); } finally { korbDa = true; } zaehler(); if (location.hash === '#/korb') weg(false); });
 
+// nur auf dem eigenen Rechner: Ansicht für Bilder mit Beispielrabatt
+if (location.hostname === '127.0.0.1') { const m = /rolle=(gewerbe|dropshipping)/.exec(location.search); if (m) rolle = { art: m[1], rabatt: .25 }; }
 kopf();
 const anm = /[#&](code|error)=/.test(location.hash) && location.hash.includes('state=') ? await zurueckVomAnmelden(location.hash.slice(1)) : null;
 try {
