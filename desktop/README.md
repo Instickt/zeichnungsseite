@@ -15,6 +15,8 @@ Online-Adresse aus, deshalb gehen Einladungslinks auch auf dem Handy und im Brow
 - **Updates:** Beim Start und alle vier Stunden vergleicht sich das Programm mit `programm.json` auf der Webseite, lädt
   geänderte Dateien und nimmt sie beim nächsten Start (`aktualisieren.cjs`, Prüfung: `test-update.mjs`). Jede
   Veröffentlichung der Webseite kommt so von selbst ins Programm.
+- `npm run build` bricht ab, wenn etwas nicht ins Programm passt, und jeder Pull Request an der Webseite wird im Programm
+  geprüft (`.github/workflows/programm.yml`).
 - Eine neue Setup-Datei ist nur nötig, wenn sich etwas in diesem Ordner ändert (Version in `package.json` erhöhen). Brauchen
   die Seiten etwas, das ältere Fassungen nicht können, `NEEDS` in `scripts/programm-liste.mjs` und `LEVEL` in
   `aktualisieren.cjs` erhöhen.

@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { _electron, chromium } from "playwright-core";
+import { programWindow } from "./test-fenster.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const program = process.argv[2];
@@ -31,7 +32,7 @@ const start = () => _electron.launch({
 let app = await start();
 const errors = [];
 const watch = (p) => p.on("pageerror", (e) => errors.push(`${p.url()}: ${e.message}`));
-let page = await app.firstWindow();
+let page = await programWindow(app);
 watch(page);
 // Nach draußen geöffnete Adressen nur merken, Dateien ohne Rückfrage in den Testordner legen
 const hook = () => app.evaluate(({ shell, session, dialog }, dir) => {
@@ -89,6 +90,7 @@ await until(() => app.evaluate(() => globalThis.saved.some((s) => /\.bkbcadx$/.t
 await page.waitForTimeout(800);
 const mindmap = async (name) => { // neue Mindmap, nie als Datei gespeichert
   await page.goto(`${ONLINE}struktur.html`);
+  const before = await page.evaluate(() => window.bkbDesktop.list().then((l) => l.length));
   await page.waitForFunction(() => window.__sm); await page.waitForTimeout(900);
   if (!(await page.isVisible("#sm-new-dialog"))) await page.click("#sm-new");
   await page.waitForTimeout(500);
@@ -96,7 +98,9 @@ const mindmap = async (name) => { // neue Mindmap, nie als Datei gespeichert
   await page.waitForTimeout(600);
   await page.evaluate(() => window.__sm.select(window.__sm.doc.root.id));
   await page.click("#sm-add-child"); await page.keyboard.type(name); await page.keyboard.press("Enter");
-  await page.waitForTimeout(2000);
+  // Das Vorschaubild entsteht kurz nach der letzten Eingabe; Prüfrechner ohne Grafikkarte brauchen dafür länger
+  const t = Date.now(), pictured = await until(() => page.evaluate((n) => window.bkbDesktop.list().then((l) => l.length > n && !!l[0].image), before));
+  console.log(`     ${name}: ${pictured ? `Vorschaubild nach ${Date.now() - t} ms` : "kein Vorschaubild"}`);
 };
 await mindmap("Erste Idee");
 await mindmap("Zweite Idee");
@@ -139,6 +143,13 @@ await until(() => app.evaluate(() => globalThis.outside.length >= 2), 3000);
 const outside = await app.evaluate(() => globalThis.outside);
 check("WhatsApp öffnet außerhalb, Dateipfade nie", outside.length === 2 && outside.every((u) => /wa\.me|^whatsapp:/.test(u)), outside.join(" "));
 check("Programm bleibt dabei auf seiner Seite", page.url().startsWith(ONLINE));
+
+// Link von www.shop-bkb.de/cad: gleiche Seite, bleibt im Programm
+const shop = app.waitForEvent("window");
+await app.evaluate(({ clipboard, Menu }) => { clipboard.writeText("Komm dazu: https://www.shop-bkb.de/cad/kuehllast.html#probe"); Menu.getApplicationMenu().items[0].submenu.items[2].click(); });
+const shopWindow = await shop; await shopWindow.waitForLoadState();
+check("Link von shop-bkb.de/cad öffnet im Programm", shopWindow.url() === `${ONLINE}kuehllast.html#probe`, shopWindow.url());
+await shopWindow.close();
 
 /* ---------- Gemeinsam arbeiten: Programm mit einem Handy im Browser ---------- */
 if (servers) {
@@ -201,7 +212,7 @@ await page.goto(`${ONLINE}index.html`);
 await page.evaluate(() => localStorage.setItem("probe-neustart", "da"));
 await page.waitForTimeout(500);
 await app.close();
-app = await start(); page = await app.firstWindow(); watch(page);
+app = await start(); page = await programWindow(app); watch(page);
 await page.waitForLoadState();
 check("Daten sind nach dem Neustart noch da", (await page.evaluate(() => localStorage.getItem("probe-neustart"))) === "da");
 await app.close();

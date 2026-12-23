@@ -1,0 +1,35 @@
+# Jede Änderung an der Webseite kommt als Update ins Windows-Programm. Hier läuft sie vorher einmal darin (unter Linux,
+# schnell). Setup-Datei, Installation und Windows selbst prüft windows.yml bei Änderungen in desktop/.
+name: Im Windows-Programm prüfen
+on:
+  pull_request:
+    paths: ["src/**", "public/**", "*.html", "scripts/**", "desktop/**", "package*.json", "vite*.ts", ".github/workflows/programm.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: programm-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  programm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+      - run: npm ci
+      - run: npm ci
+        working-directory: desktop
+      - run: npm run web
+        working-directory: desktop
+      - run: xvfb-run -a -s "-screen 0 1600x1000x24" node test.mjs
+        working-directory: desktop
+      - run: xvfb-run -a -s "-screen 0 1600x1000x24" node test-liste.mjs
+        working-directory: desktop
+      - run: xvfb-run -a -s "-screen 0 1600x1000x24" node test-update.mjs
+        working-directory: desktop

@@ -1,7 +1,7 @@
 {
   "name": "bkbcad-x",
   "productName": "bkbCAD X",
-  "version": "0.3.0",
+  "version": "0.5.0",
   "private": true,
   "description": "bkbCAD X als Windows-Programm (Testversion)",
   "author": "BKB",
@@ -24,7 +24,7 @@
     "publish": null,
     "asar": true,
     "electronLanguages": ["de", "en-US"],
-    "files": ["main.cjs", "projekte.cjs", "aktualisieren.cjs", "preload.cjs", "auswahl.html", "auswahl-preload.cjs", "web/**"],
+    "files": ["main.cjs", "projekte.cjs", "aktualisieren.cjs", "preload.cjs", "auswahl.html", "ladebild.html", "auswahl-preload.cjs", "web/**"],
     "directories": { "output": "release", "buildResources": "build" },
     "win": { "icon": "build/icon.ico" },
     "nsis": {
