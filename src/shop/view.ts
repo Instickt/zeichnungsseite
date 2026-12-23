@@ -7,6 +7,7 @@ import { icon } from "../icons";
 import type { PlanEditor } from "../plan/editor";
 import { MIN_ORDER, SHOP, articleUrl, atShop, catalog, imageUrl, loadCatalog, searchUrl, type Catalog } from "./catalog";
 import { putInCart, type Wanted } from "./cart";
+import { keepFree, type Drawn } from "./place";
 import { chosen, hasColour, isBlack, matchAll, pieceOffer, type Colour, type Match, type Offer, type Take } from "./match";
 import { byWay, inSet, isClimate, isSet, withCompanions, type Way } from "./climate";
 import { needsOf } from "./needs";
@@ -31,7 +32,7 @@ const choiceText = (o: Offer) => (/^(Überwurfmutter )?JA$/i.test(o.choice) ? "m
 const lengths = (mm: number[]) => { const c = new Map<string, number>(); for (const p of mm) { const t = `${de(Math.ceil(p / 10 - 1e-4) / 100)} m`; c.set(t, (c.get(t) ?? 0) + 1); } return [...c].map(([t, n]) => (n > 1 ? `${n} × ${t}` : t)).join(" + "); };
 const takeText = (o: Offer) => o.takes.map((t) => (t.metres ? `${t.count} × ${de(t.metres)} m` : t.variant.pack > 1 ? `${plural(t.count / t.variant.pack, "Packung", "Packungen")} zu ${t.variant.pack} Stück` : `${t.count} ×`)).join(" + ");
 
-export function setupShop(o: { editor: PlanEditor; host: HTMLElement; button: HTMLElement; toast: (t: string) => void; help: () => void }): { open: () => void } {
+export function setupShop(o: { editor: PlanEditor; host: HTMLElement; button: HTMLElement; toast: (t: string) => void; help: () => void; viewport: () => { toScreen(p: { x: number; y: number }): { x: number; y: number } } }): { open: () => void } {
   const { editor } = o, saved = load();
   const plan = (): PlanState => (saved.plans[editor.project.pages[0].id] ??= { off: [], amounts: {}, cart: null });
   const store = () => {
@@ -72,21 +73,30 @@ export function setupShop(o: { editor: PlanEditor; host: HTMLElement; button: HT
     return [...keys].every((k) => w[k] === c.items[k]) ? "aktuell" : "alt";
   };
 
-  // ---- Schild auf der Zeichenfläche ----
-  const label = h("strong"), sub = h("small"), pill = h("button", { type: "button", class: "sc-pill", id: "sc-pill", title: "Passende Artikel aus dem Shop ansehen" }, h("span", { class: "sc-pill-txt" }, label, sub));
-  pill.prepend(icon("cart", 24)); pill.hidden = true; o.host.append(pill);
+  // ---- Knopf auf der Zeichenfläche: erst da, wenn Artikel gefunden sind, und immer an einer freien Stelle ----
+  const label = h("span"), pill = h("button", { type: "button", class: "sc-pill", id: "sc-pill" }, label);
+  pill.prepend(icon("cart", 18)); pill.hidden = true; o.host.append(pill);
   for (const t of ["pointerdown", "mousedown", "dblclick", "wheel"]) pill.addEventListener(t, (e) => e.stopPropagation());
   pill.addEventListener("click", () => open());
-  let shown = "";
+  const drawn = (): Drawn => {
+    const v = o.viewport(), r = o.host.getBoundingClientRect(), at = (p: { x: number; y: number }) => { const s = v.toScreen(p); return { x: r.left + s.x, y: r.top + s.y }; };
+    const d: Drawn = { boxes: [], lines: [] };
+    for (const e of editor.page.elements) {
+      if ("points" in e) { const p = e.points.map(at); for (let i = 1; i < p.length; i++) d.lines.push([p[i - 1].x, p[i - 1].y, p[i].x, p[i].y]); }
+      else if (e.type === "device" && e.width && e.depth) { const k = Math.max(e.width, e.depth) / 2, a = at({ x: e.at.x - k, y: e.at.y - k }), b = at({ x: e.at.x + k, y: e.at.y + k }); d.boxes.push({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(b.x - a.x), h: Math.abs(b.y - a.y) }); }
+      else if ("at" in e && e.at) d.boxes.push({ ...at(e.at), w: 1, h: 1 });
+    }
+    return d;
+  };
+  const place = keepFree(o.host, pill, drawn);
   function drawPill(): void {
-    pill.hidden = !needs.items.length;
-    if (pill.hidden) { shown = ""; return; }
-    const n = result ? Object.keys(result.want).length : 0;
-    label.textContent = result && n ? euro(result.price) : "Warenkorb";
-    sub.textContent = !result ? "Material aus dem Shop" : inCart() === "aktuell" ? "liegt im Warenkorb" : n ? `${plural(n, "Artikel", "Artikel")}${result.open ? `, ${result.open} offen` : ""}` : result.open ? `${result.open} offen` : "nichts Passendes";
-    const now = `${label.textContent}${sub.textContent}`;
-    if (shown && shown !== now && result) { pill.classList.remove("sc-new"); void pill.offsetWidth; pill.classList.add("sc-new"); }
-    shown = now;
+    const n = result ? Object.keys(result.want).length : 0, state = inCart();
+    pill.hidden = !needs.items.length || !(n || state);
+    if (pill.hidden) return;
+    label.textContent = n ? euro(result!.price) : "Warenkorb";
+    const sub = state === "aktuell" ? "liegt im Warenkorb" : n ? `${plural(n, "Artikel", "Artikel")}${result!.open ? `, ${result!.open} offen` : ""}` : "Warenkorb aktualisieren";
+    pill.title = `Passende Artikel aus dem Shop ansehen: ${sub}`; pill.setAttribute("aria-label", `Warenkorb, ${label.textContent}, ${sub}`);
+    place.settle(true);
   }
 
   // ---- Fenster ----

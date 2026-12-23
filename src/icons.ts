@@ -75,6 +75,7 @@ export const ICONS: Record<string, string> = {
   connect: '<rect x="2.5" y="4" width="6" height="5" rx="1"/><rect x="15.5" y="15" width="6" height="5" rx="1"/><path d="M8.5 6.5H12v11h3.5"/><circle cx="12" cy="12" r="1.4"/>',
   device: '<rect x="3" y="6" width="18" height="12" rx="1.5"/><path d="M6 14h12M6 10h4"/><circle cx="16" cy="10" r="1.6"/>',
   note: '<path d="M4 4h16v11H11l-4 4v-4H4z"/><path d="M8 8h8M8 11h5"/>',
+  layers: '<path d="m12 4 9 4.5-9 4.5-9-4.5z"/><path d="m3 12.5 9 4.5 9-4.5"/><path d="m3 16.5 9 4.5 9-4.5"/>',
   measure: '<path d="M3 16 16 3l5 5L8 21z"/><path d="m7 12 2 2M10 9l2 2M13 6l2 2"/>',
   radiator: '<path d="M4.5 10v11M19.5 10v11"/><rect x="6" y="9" width="3" height="11" rx="1.5"/><rect x="10.5" y="9" width="3" height="11" rx="1.5"/><rect x="15" y="9" width="3" height="11" rx="1.5"/><path d="M7.5 6c-1.4-1.4 1.4-2 0-3.5M12 6c-1.4-1.4 1.4-2 0-3.5M16.5 6c-1.4-1.4 1.4-2 0-3.5"/>',
   radiator2: '<rect x="3" y="7" width="18" height="11" rx="1.5"/><path d="M7 7v11M11 7v11M15 7v11M6 18v3M18 18v3"/>',

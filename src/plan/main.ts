@@ -2389,7 +2389,7 @@ setupShare({
 });
 const bomDialog = setupBomDialog(editor, download, () => planFilename(editor.project).replace(/\.planung\.json$/, ""));
 $("pl-bom-open").addEventListener("click", () => bomDialog.open());
-if (!partner()) setupShop({ editor, host: $("pl-canvas-host"), button: $("sc-open-btn"), toast, help: () => { planCmdHelp = "korb"; renderPanel(); } });
+if (!partner()) setupShop({ editor, host: $("pl-canvas-host"), button: $("sc-open-btn"), viewport: () => canvas.viewport, toast, help: () => { planCmdHelp = "korb"; renderPanel(); } });
 const exportDialog = setupExportDialog({
   editor,
   viewCenter: () => ({ ...canvas.viewport.center }),

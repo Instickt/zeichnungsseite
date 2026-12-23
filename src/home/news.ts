@@ -732,15 +732,15 @@ export const NEWS: NewsItem[] = [
  */
 export interface HotfixItem { date: string; area: NewsItem["area"]; title: string; points: string[]; href: string; linkText: string }
 export const HOTFIX: HotfixItem = {
-  date: "2026-12-20",
-  area: "3D-CAD",
-  title: "Drehen um die richtige Mitte (auch in Baugruppen)",
+  date: "2026-12-23",
+  area: "Leitungsplanung",
+  title: "Mehr Platz für deinen Plan",
   points: [
-    "Ohne Auswahl wird immer um die Mitte des Teils bzw. der Baugruppe gedreht",
-    "Fläche oder Kante angeklickt: gedreht wird um deren Mitte – in der Baugruppe um das angeklickte Bauteil",
-    "Auswahl aufheben (Esc oder daneben klicken): wieder die Mitte des Ganzen",
+    "Der Warenkorb-Knopf ist klein, erscheint erst mit passenden Artikeln und sucht sich selbst eine freie Stelle",
+    "In der 3D-Ansicht verdecken keine durchsichtigen Ebenen mehr deine Leitungen und Geräte",
+    "Ebenen und Maße liegen in 3D als kleine Laschen am Rand: antippen oder aufschieben",
   ],
-  href: "./zeichnen.html",
+  href: "./planung.html",
   linkText: "Ausprobieren",
 };
 

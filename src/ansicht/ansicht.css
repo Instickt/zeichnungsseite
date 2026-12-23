@@ -20,10 +20,6 @@ html.m .pl-3d-viewer .ansicht-company { flex: 0 0 100% !important; margin: 0.15r
 html.m .pl-3d-viewer .ansicht-company span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 html.m .pl-3d-viewer .ansicht-company img { max-height: 22px; max-width: 90px; }
 html.m .pl-3d-viewer .pl-3d-legend { display: none; }
-html.m .pl-3d-viewer .pl-3d-show, html.m .pl-3d-viewer .pl-3d-levels { top: 8px; font-size: 0.74rem; padding: 0.35rem 0.5rem; gap: 0.1rem; }
-html.m .pl-3d-viewer .pl-3d-show { left: 8px; }
-html.m .pl-3d-viewer .pl-3d-levels { right: 8px; }
-html.m .pl-3d-viewer .pl-3d-show input, html.m .pl-3d-viewer .pl-3d-levels input { width: 18px; height: 18px; }
 html.m .pl-3d-viewer .pl-3d-hint { left: 8px; right: 8px; max-width: none; bottom: 34px; font-size: 0.74rem; padding: 0.35rem 0.55rem; }
 html.m .ansicht-made, html.m .ansicht-legal { bottom: 6px; font-size: 0.68rem; }
 html.m .ansicht-made { left: 8px; } html.m .ansicht-legal { right: 8px; }
