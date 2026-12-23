@@ -1,4 +1,4 @@
-const ORIGINS = ["https://instickt.github.io"];
+const ORIGINS = ["https://instickt.github.io", "https://www.shop-bkb.de"];
 const MAX = 300000;
 function cors(o) {
   const ok = ORIGINS.includes(o) || o === "null" || /^http:\/\/localhost(:\d+)?$/.test(o);
