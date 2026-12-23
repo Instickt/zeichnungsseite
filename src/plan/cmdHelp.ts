@@ -7,6 +7,7 @@ import { help3d, helpBuilding, helpDetect } from "./buildingHelp";
 import { KLIMA_HELP } from "../klima/help";
 import { ELEKTRO_HELP } from "../elektro/help";
 import { helpCustomer } from "./overviewHelp";
+import { helpCart } from "../shop/help";
 
 const dev = (x: number, y: number, label: string, color = "#1565c0") =>
   `<rect x="${x - 22}" y="${y - 13}" width="44" height="26" rx="3" fill="#fff" stroke="${color}" stroke-width="2"/>${txt(x - 10, y + 4, label, 9, color, 700)}`;
@@ -158,6 +159,7 @@ export const CMD_HELP_PLAN: Record<string, HelpStep> = {
   ...KLIMA_HELP,
   ...ELEKTRO_HELP,
   kunde: { id: "kunde", title: "Kundenübersicht", text: "Eine Seite für deinen Kunden: Plan, 3D, was schon erledigt ist und was noch offen ist. Du hakst ab, tippst auf „Aktualisieren“, und er sieht es unter demselben Link.", why: "Der Kunde weiß immer, wie weit ihr seid, und muss nicht nachfragen.", important: "Preise, Stückliste, Notizen, Personal und Messwerte sieht er nie.", svg: helpCustomer },
+  korb: { id: "korb", title: "Warenkorb", text: "Zeichne Leitungen und gib ihnen eine Größe. „Warenkorb“ zeigt dir passende Artikel aus dem Shop mit Länge und Preis. Wähle ab, was du nicht brauchst, oder nimm eine andere Ausführung. Dann tippst du auf „In den Warenkorb“.", why: "Die Längen kommen aus deinem Plan, du musst nichts zusammenrechnen oder suchen.", important: "Ohne deinen Tipp kommt nichts in den Warenkorb. Prüfe die Längen vor der Bestellung. Der Shop bekommt nur Artikel und Mengen, nicht deinen Plan.", svg: helpCart },
   net: {
     id: "net", title: "Leitungsnetz",
     text: "„Leitungsnetz“ antippen: Du siehst alle Systeme mit Länge und Geräten, dazu Abzweige, Kreuzungen, Richtungs- und Höhenwechsel und Durchbrüche. Ein Tipp auf eine Zeile zeigt die Stelle im Plan. Enden von Leitungen rasten beim Zeichnen von selbst an Geräten, Formteilen und Leitungen derselben Art ein.",

@@ -85,6 +85,7 @@ export const ICONS: Record<string, string> = {
   camera: '<path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/><path d="M12 11.5v3M10.5 13h3"/>',
   image: '<rect x="3" y="5" width="18" height="14" rx="1"/><circle cx="8.5" cy="10" r="1.6"/><path d="m4 18 5-5 4 4 3-3 4 4"/>',
   list: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="5" cy="6" r="1"/><circle cx="5" cy="12" r="1"/><circle cx="5" cy="18" r="1"/>',
+  cart: '<path d="M3 4h2.5l2 11h10.5l2-8H6.5"/><circle cx="9" cy="19.5" r="1.4"/><circle cx="17" cy="19.5" r="1.4"/>',
   customer: '<rect x="3" y="4" width="18" height="15" rx="1.5"/><path d="M3 8h18"/><path d="m6.5 12 1.3 1.3L10 11M6.5 16l1.3 1.3L10 15M13 12.3h5M13 16.3h5"/>',
   clipboard: '<rect x="5" y="4" width="14" height="17" rx="1.5"/><path d="M9 4V2.8h6V4"/><path d="m8.5 10 1.5 1.5L12.5 9M15 10.5h1.5M8.5 16l1.5 1.5 2.5-2.5M15 16.5h1.5"/>',
   sound: '<rect x="3" y="7" width="9" height="10" rx="1"/><circle cx="7.5" cy="12" r="2.6"/><path d="M15 9.5q2 2.5 0 5M18 7q4 5 0 10"/>',
