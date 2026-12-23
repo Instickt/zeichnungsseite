@@ -80,7 +80,7 @@ function buildDrawer(): { open: () => void } {
   }
   if (legal.childElementCount) panel.append(legal);
   const note = priv?.firstChild?.textContent?.trim();
-  panel.append(h("p", { class: "m-drawer-note", text: note && note.length < 140 ? note.replace(/·\s*$/, "") : "Ohne Anmeldung · Daten bleiben auf diesem Gerät · Keine Cookies" }));
+  panel.append(h("p", { class: "m-drawer-note", text: note && note.length < 140 ? note.replace(/·\s*$/, "") : "Ohne Anmeldung · Daten bleiben auf diesem Gerät · Keine Werbe-Cookies" }));
   document.body.append(back, panel);
   const close = () => { document.documentElement.classList.remove("m-drawer-open"); };
   back.addEventListener("click", close);
