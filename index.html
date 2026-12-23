@@ -47,7 +47,11 @@
 
     <div class="home-wrap">
     <!-- links: Besprechung starten und steuern (src/home/meetPanel.ts), in schmalen Fenstern im Inhalt -->
-    <aside class="hm" id="home-meet" aria-labelledby="hm-h"></aside>
+    <div class="home-left" id="home-left">
+      <aside class="hm" id="home-meet" aria-labelledby="hm-h"></aside>
+      <!-- nur im Windows-Programm: was mit dem letzten Update kam (src/home/lastUpdate.ts) -->
+      <aside class="lu" id="home-update" aria-labelledby="lu-h" hidden></aside>
+    </div>
     <main class="home-main">
       <section class="hero" aria-labelledby="hero-title">
         <div class="hero-bg" aria-hidden="true">

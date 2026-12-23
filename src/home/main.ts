@@ -10,6 +10,7 @@ import { applyIcons } from "../icons";
 import { renderHotfix, renderNews } from "./news";
 import { renderHomeRoadmap } from "./roadmap";
 import { renderRecent } from "./recentFiles";
+import { mountLastUpdate } from "./lastUpdate";
 import { mountMeetPanel } from "./meetPanel";
 import { renderRoadSide } from "./roadSide";
 import { AUTOSAVE_KEY } from "../struktur/model";
@@ -39,6 +40,8 @@ if (meetHost) mountMeetPanel(meetHost);
 
 const recentHost = document.getElementById("recent");
 if (recentHost) renderRecent(recentHost);
+const updateHost = document.getElementById("home-update");
+if (updateHost) mountLastUpdate(updateHost);
 
 document.getElementById("learn-clips")?.append(...CLIPS.map(clipButton));
 openFromHash();

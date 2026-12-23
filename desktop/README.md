@@ -17,6 +17,8 @@ Online-Adresse aus, deshalb gehen Einladungslinks auch auf dem Handy und im Brow
 - **Updates:** Beim Start und jede Stunde vergleicht sich das Programm mit `programm.json` auf der Webseite, lädt geänderte
   Dateien und zeigt in jedem Bereich „Update verfügbar“ mit „Jetzt installieren“ (`programm/aktualisieren.cjs`,
   `programm/preload.cjs`, Prüfung: `test-update.mjs`). Ohne Klick gilt der neue Stand beim nächsten Start.
+- Was ein Update bringt, kommt von selbst aus `src/home/news.ts` („Was ist neu?“ und Hotfix-Kasten): vorher in „Update verfügbar“,
+  danach auf der Startseite unter „Letztes Update“ (`src/home/lastUpdate.ts`).
 - Startet ein neuer Stand nicht, nimmt `start.cjs` den vorigen und sperrt den fehlerhaften.
 - `npm run build` bricht ab, wenn etwas nicht ins Programm passt, und jeder Pull Request an der Webseite wird im Programm
   geprüft (`.github/workflows/programm.yml`).

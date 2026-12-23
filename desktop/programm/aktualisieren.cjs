@@ -16,6 +16,9 @@ function setupUpdates({ core, base, onState }) {
   /** "aktuell" | "laedt" | "bereit" (nach Neustart) | "setup" (neue Setup-Datei nötig) | "offline" */
   let state = "aktuell", ready = "", running = null, percent = 0;
   const set = (s, p = 0) => { if (s === state && p === percent) return; state = s; percent = p; onState(s, p); };
+  /** Was der neue Stand gegenüber dem laufenden bringt (Überschriften aus „Was ist neu?“ und dem Hotfix-Kasten) */
+  let news = [];
+  const titles = (list) => (Array.isArray(list?.news) ? list.news.filter((t) => typeof t === "string" && t.length < 200) : []);
   const get = async (file, version) => {
     const r = await net.fetch(`${base}${file.split("/").map(encodeURIComponent).join("/")}?stand=${version}`, { cache: "no-store", bypassCustomProtocolHandlers: true });
     if (!r.ok) throw new Error(`${file}: ${r.status}`);
@@ -55,6 +58,8 @@ function setupUpdates({ core, base, onState }) {
       fs.rmSync(dir, { recursive: true, force: true });
       fs.renameSync(temp, dir);
       ready = list.version;
+      const had = titles(active.list);
+      news = had.length ? titles(list).filter((t) => !had.includes(t)) : [];
       set("bereit");
     } catch (e) {
       console.error("Update:", e.message);
@@ -65,6 +70,6 @@ function setupUpdates({ core, base, onState }) {
   const check = () => (running ??= load().finally(() => { running = null; }));
   setTimeout(check, FIRST_CHECK);
   setInterval(check, CHECK_EVERY);
-  return { built: active.list?.built ?? 0, check, get state() { return state; }, get percent() { return percent; } };
+  return { built: active.list?.built ?? 0, check, get state() { return state; }, get percent() { return percent; }, get news() { return news; } };
 }
 module.exports = { setupUpdates };

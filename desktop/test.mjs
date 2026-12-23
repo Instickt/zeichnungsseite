@@ -111,12 +111,12 @@ check("3D-Teil steht mit Bild und als Datei in der Liste", list.some((c) => c.ki
 check("Jedes Projekt hat ein Vorschaubild, leere Bereiche fehlen", list.length === 3 && list.every((c) => c.image));
 check("Beide Mindmaps bleiben erhalten, auch ohne Speichern", list.filter((c) => c.kind === "Mindmap").length === 2);
 await shot(page, "zuletzt.png");
-await page.locator(".recent-card", { hasText: "3D-CAD" }).locator(".recent-open").click();
+await page.locator(".recent-card", { hasText: "3D-CAD" }).locator(".recent-open").dblclick();
 await page.waitForFunction(() => window.__app?.editor.project.model3d);
 await page.waitForTimeout(1500);
 check("3D-Teil öffnet aus der Liste im 3D-CAD", await page.evaluate(() => document.body.classList.contains("mode-3d") || !document.querySelector("#ws3d").hidden));
 await home();
-await page.locator(".recent-card", { hasText: "Mindmap" }).nth(1).locator(".recent-open").click();
+await page.locator(".recent-card", { hasText: "Mindmap" }).nth(1).locator(".recent-open").dblclick();
 await page.waitForFunction(() => window.__sm);
 check("Ältere Mindmap öffnet mit ihrem Inhalt", await until(() => page.evaluate(() => JSON.stringify(window.__sm.doc.root).includes("Erste Idee"))));
 await page.waitForTimeout(800);

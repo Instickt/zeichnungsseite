@@ -3,7 +3,7 @@ const { contextBridge, ipcRenderer, webUtils } = require("electron");
 if (location.origin === "https://instickt.github.io" && location.pathname.startsWith("/zeichnungsseite/")) {
   const call = (name) => (arg) => ipcRenderer.invoke(`projekte:${name}`, arg);
   contextBridge.exposeInMainWorld("bkbDesktop", {
-    list: call("list"), open: call("open"), openFile: call("openFile"), showFile: call("showFile"), showFolder: call("showFolder"),
+    list: call("list"), open: call("open"), details: call("details"), openFile: call("openFile"), showFile: call("showFile"), showFolder: call("showFolder"),
     remove: call("remove"), pending: call("pending"), idFor: call("idFor"),
     keep: (data) => ipcRenderer.send("projekte:keep", data),
     picture: (data) => ipcRenderer.send("projekte:picture", data),
@@ -18,7 +18,7 @@ if (location.origin === "https://instickt.github.io" && location.pathname.starts
     bereit: ["Update verfügbar", "Das Programm startet dafür kurz neu. Deine Projekte bleiben erhalten."],
     setup: ["Neue Fassung des Programms", "Dafür brauchst du einmal eine neue Setup-Datei."],
     startet: ["Update wird installiert", "Das Programm startet gleich neu."],
-    installiert: ["Update installiert", "Du arbeitest jetzt mit der neuesten Version."],
+    installiert: ["Update installiert", "Was neu ist, steht auf der Startseite unter „Letztes Update“."],
   };
   const CSS = `:host { all: initial; position: fixed; width: 0; height: 0; right: 0; bottom: 0; z-index: 2147483000; }
     .k { position: fixed; right: 20px; bottom: 20px; box-sizing: border-box; width: 340px; padding: 16px 18px; border-radius: 14px; background: #1f252c; color: #fff;
@@ -26,13 +26,14 @@ if (location.origin === "https://instickt.github.io" && location.pathname.starts
     @keyframes k { from { opacity: 0; transform: translateY(12px); } }
     b { display: block; font-size: 15px; } p { margin: 3px 0 0; color: #c3c9d1; }
     .linie { height: 4px; margin-top: 12px; border-radius: 2px; background: #333d48; overflow: hidden; } .linie i { display: block; height: 100%; background: #4a90d9; transition: width .2s; }
+    ul { margin: 10px 0 0; padding: 0 0 0 18px; color: #fff; } li { margin: 3px 0; }
     .do { display: flex; gap: 8px; margin-top: 14px; }
     button { font: inherit; font-weight: 700; min-height: 38px; padding: 0 16px; border-radius: 9px; border: 1px solid #4b5560; background: transparent; color: #fff; cursor: pointer; }
     button.ja { background: #2f6fb0; border-color: #2f6fb0; } button:hover { filter: brightness(1.15); } button:focus-visible { outline: 2px solid #8cc4ff; outline-offset: 2px; }
     @media print { .k { display: none; } }`;
   const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
   let host = null, box = null;
-  const show = ({ state, percent, later }) => {
+  const show = ({ state, percent, later, news = [] }) => {
     const text = TEXT[state];
     if (!text || later) { host?.remove(); host = null; return; }
     if (!host) {
@@ -45,6 +46,8 @@ if (location.origin === "https://instickt.github.io" && location.pathname.starts
     }
     const parts = [el("b", { textContent: text[0] }), el("p", { textContent: text[1] })];
     if (state === "laedt") { const i = el("i"); i.style.width = `${percent}%`; parts.push(el("div", { className: "linie" }, i)); }
+    const TOP = 3;
+    if (state === "bereit" && news.length) parts.splice(1, 0, el("ul", {}, ...news.slice(0, TOP).map((t) => el("li", { textContent: t })), ...(news.length > TOP ? [el("li", { textContent: `und ${news.length - TOP} weitere` })] : [])));
     if (state === "bereit") parts.push(el("div", { className: "do" },
       el("button", { type: "button", className: "ja", id: "jetzt", textContent: "Jetzt installieren", onclick: () => { show({ state: "startet" }); setTimeout(() => void ipcRenderer.invoke("programm:restart"), 600); } }),
       el("button", { type: "button", id: "spaeter", textContent: "Später", onclick: () => void ipcRenderer.invoke("programm:later") })));

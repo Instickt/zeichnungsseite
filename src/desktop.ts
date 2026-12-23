@@ -16,10 +16,28 @@ export interface RecentEntry {
   /** Vorschaubild als data:-Adresse */
   image: string;
 }
+/** Angaben zu einem Projekt aus der Liste */
+export interface RecentDetails {
+  /** gespeicherte Datei, sonst die automatische Sicherung im Programm */
+  saved: boolean;
+  /** früher gespeicherte Datei, die dort nicht mehr liegt */
+  missing: string;
+  file: string; folder: string;
+  /** z. B. „C:\“ */
+  drive: string;
+  /** freier Platz auf dem Laufwerk (Byte), 0 = unbekannt */
+  free: number;
+  size: number;
+  /** Datei zuletzt gespeichert (ms) */
+  savedAt: number;
+  /** zum ersten Mal im Programm (ms), 0 = unbekannt */
+  first: number;
+}
 export interface KeepData { id: string; page: string; kind: RecentKind; name: string; title: string; text: string; path?: string; rect?: { x: number; y: number; width: number; height: number } }
 export interface DesktopBridge {
   list(): Promise<RecentEntry[]>;
   open(id: string): Promise<void>;
+  details(id: string): Promise<RecentDetails | null>;
   openFile(): Promise<void>;
   showFile(id: string): Promise<void>;
   showFolder(): Promise<void>;

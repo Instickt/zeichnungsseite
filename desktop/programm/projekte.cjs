@@ -61,7 +61,7 @@ function setupProjects({ base, isOwn }) {
     // dieselbe Datei gibt es in der Liste nur einmal
     if (saved) for (const e of entries.filter((e) => e.id !== d.id && e.path && same(e.path, saved))) forget(e.id);
     write(copy(d.id), d.text);
-    entries = [{ id: d.id, page: d.page, kind: d.kind, name: saved ? title(path.basename(saved)) : String(d.title ?? "").slice(0, 200) || "Ohne Namen", file, path: saved, at: Date.now() }, ...entries.filter((e) => e.id !== d.id)];
+    entries = [{ id: d.id, page: d.page, kind: d.kind, name: saved ? title(path.basename(saved)) : String(d.title ?? "").slice(0, 200) || "Ohne Namen", file, path: saved, at: Date.now(), first: old ? old.first : Date.now() }, ...entries.filter((e) => e.id !== d.id)];
     current.set(contents.id, d.id);
     changed();
     takePicture(contents, d.id, d.rect).catch(() => { /* dann bleibt das bisherige Bild */ });
@@ -96,7 +96,7 @@ function setupProjects({ base, isOwn }) {
     const id = known?.id ?? randomUUID();
     const kind = page === "zeichnen" && /"model3d":\s*\{/.test(text) ? "3d" : { zeichnen: "2d", planung: "plan", baugruppe: "asm", struktur: "mindmap", kuehllast: "cooling" }[page];
     write(copy(id), text);
-    entries = [{ id, page, kind, name: title(path.basename(file)), file: path.basename(file), path: file, at: Date.now() }, ...entries.filter((e) => e.id !== id)];
+    entries = [{ id, page, kind, name: title(path.basename(file)), file: path.basename(file), path: file, at: Date.now(), first: known ? known.first : Date.now() }, ...entries.filter((e) => e.id !== id)];
     changed();
     openIn(contents, page, kind, { id, name: path.basename(file), text });
   }
@@ -110,6 +110,15 @@ function setupProjects({ base, isOwn }) {
     return { id: e.id, kind: e.kind, name: e.name, at: e.at, path: exists(e.path) ? e.path : "", image: img };
   }));
   handle("open", (c, id) => openEntry(c, id));
+  handle("details", (_c, id) => {
+    const e = byId(id);
+    if (!e) return null;
+    const saved = exists(e.path), file = saved ? e.path : copy(id), drive = path.parse(path.resolve(file)).root;
+    let size = 0, savedAt = 0, free = 0;
+    try { const s = fs.statSync(file); size = s.size; savedAt = s.mtimeMs; } catch { /* Angaben fehlen dann */ }
+    try { const d = fs.statfsSync(drive); free = d.bavail * d.bsize; } catch { /* Netzlaufwerk ohne Auskunft */ }
+    return { saved, missing: saved ? "" : e.path, file: path.basename(file), folder: path.dirname(file), drive, free, size, savedAt, first: e.first ?? 0 };
+  });
   handle("pending", (c) => { const p = pending.get(c.id) ?? null; pending.delete(c.id); if (p) current.set(c.id, p.id); return p; });
   handle("idFor", (_c, p) => (typeof p === "string" && entries.find((e) => e.path && same(e.path, p))?.id) || "");
   handle("remove", (_c, id) => { if (byId(id)) { forget(id); changed(); } });

@@ -131,7 +131,7 @@ export function mountMeetPanel(host: HTMLElement): void {
   }
 
   // Breite Fenster: links neben dem Inhalt; sonst im Inhalt nach der Begrüßung (Handy: nach den App-Symbolen)
-  const wide = matchMedia("(min-width: 1360px)"), home = host.parentElement!;
+  const wide = matchMedia("(min-width: 1360px)"), home = document.getElementById("home-left")!;
   const place = () => {
     const side = wide.matches && !document.documentElement.classList.contains("m");
     document.body.classList.toggle("home-side", side);

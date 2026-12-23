@@ -149,7 +149,7 @@ async function chooseScreen(parent) {
 let updates = null;
 /** „Später“ angeklickt: Anzeige bleibt weg, bis es wieder etwas Neues gibt */
 let later = false;
-const updateInfo = () => ({ state: updates.state, percent: updates.percent, later });
+const updateInfo = () => ({ state: updates.state, percent: updates.percent, news: updates.news, later });
 const tellAll = () => { for (const w of BrowserWindow.getAllWindows()) w.webContents.send("programm:update", updateInfo()); };
 const UPDATE_TEXT = {
   aktuell: ["bkbCAD X ist auf dem neuesten Stand.", ""],

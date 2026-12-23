@@ -13,8 +13,9 @@ const here = dirname(fileURLToPath(import.meta.url)), program = process.argv[2];
 let failed = 0;
 const check = (name, ok, detail = "") => { if (!ok) failed++; console.log(`${ok ? "OK  " : "FEHL"} ${name}${detail ? ` – ${detail}` : ""}`); };
 const temp = mkdtempSync(join(tmpdir(), "bkbupdate-")), site = join(temp, "seite"), data = join(temp, "daten");
-const list = (needs) => {
+const list = (needs, news) => {
   execFileSync(process.execPath, [join(here, "..", "scripts", "programm-liste.mjs"), site]);
+  if (news) { const f = join(site, "programm.json"), l = JSON.parse(readFileSync(f, "utf8")); writeFileSync(f, JSON.stringify({ ...l, news: [...news, ...l.news] })); }
   if (needs) { const f = join(site, "programm.json"); writeFileSync(f, JSON.stringify({ ...JSON.parse(readFileSync(f, "utf8")), needs })); }
 };
 cpSync(join(here, "web"), site, { recursive: true });
@@ -55,16 +56,18 @@ check("Gleicher Stand: kein Update", /neuesten Stand/.test(await search(a)));
 
 change("Neu 1"); list(); broken = "index.html";
 check("Beschädigte Datei wird nicht übernommen", /nicht erreichbar/.test(await search(a)) && folders().length === 0, folders().join());
-broken = ""; asked = [];
+broken = ""; asked = []; list(0, ["Neue Rohre im Plan"]);
 check("Neue Version wird geladen", /Update ist bereit/.test(await search(a)));
 check("Nur geänderte Dateien werden geladen", asked.filter((p) => p !== "programm.json").join() === "index.html", asked.join());
 check("Anzeige „Update verfügbar“ mit „Jetzt installieren“", (await a.card()) === "Update verfügbar" && await a.page.isVisible("#jetzt"));
+const newsShown = await a.page.locator("#programm-update li").allTextContents();
 if (process.env.SHOT_DIR) { await a.page.waitForTimeout(600); await a.page.screenshot({ path: join(process.env.SHOT_DIR, "update-start.png") }); }
 await a.page.goto("https://instickt.github.io/zeichnungsseite/zeichnen.html"); await a.page.waitForSelector("#jetzt");
 check("Anzeige steht auch in den anderen Bereichen", (await a.card()) === "Update verfügbar");
 await a.page.click("#spaeter"); await a.page.waitForSelector("#programm-update", { state: "detached" });
 await a.page.goto("https://instickt.github.io/zeichnungsseite/index.html"); await a.page.waitForTimeout(500);
 check("„Später“ gilt auch nach einem Seitenwechsel", (await a.card()) === "");
+check("Anzeige sagt, was das Update bringt", newsShown.join() === "Neue Rohre im Plan", newsShown.join());
 check("Laufendes Programm bleibt unverändert", (await a.text()) === "bkbCAD X");
 await a.page.evaluate(() => localStorage.setItem("probe", "da"));
 await a.page.waitForTimeout(500);
