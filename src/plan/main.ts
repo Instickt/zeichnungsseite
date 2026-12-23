@@ -42,6 +42,8 @@ import { setupBomDialog } from "./bomView";
 import { computeBom } from "./bom";
 import { setupShop } from "../shop/view";
 import { partner } from "../partner/config";
+import { modelKind, type Article } from "../partner/config";
+import { modelTiles, useModel } from "../partner/models";
 import { setupPartner } from "../partner/order";
 import { seedDemo } from "../partner/demo";
 import { setupSalesDialog } from "./salesView";
@@ -538,7 +540,7 @@ function boxSelectPlan(from: Point, to: Point): string[] {
 }
 
 /** Vorlage für neue Bauteile (Auswahl in der Seitenleiste, solange das Werkzeug aktiv ist). */
-const template = { pipeKind: "kaelte-saug" as PipeKind, medium: "zuluft" as Medium, ductShape: "rect" as "rect" | "round", fittingKind: "bogen" as FittingKind, deviceKind: "wandgeraet" as DeviceKind };
+const template = { pipeKind: "kaelte-saug" as PipeKind, medium: "zuluft" as Medium, ductShape: "rect" as "rect" | "round", fittingKind: "bogen" as FittingKind, deviceKind: "wandgeraet" as DeviceKind, /** Modell des Lieferanten, nur in der Kundenansicht */ model: null as Article | null };
 
 /** Linienzug: Punkte antippen, mit „Fertig“, Doppeltipp auf den letzten Punkt oder Enter abschließen. */
 class PolylineTool implements PlanTool {
@@ -738,6 +740,7 @@ class DeviceTool implements PlanTool {
   onMove(): void {}
   onUp(w: Point): void {
     const d = makeDevice(snapPoint(w), template.deviceKind, nextDeviceLabel(editor.page.elements, template.deviceKind));
+    if (template.model && modelKind(template.model.use) === d.kind) useModel(d, template.model);
     addElement("Gerät setzen", d);
   }
   onCancel(): void {}
@@ -2081,7 +2084,7 @@ function templateSection(): HTMLElement {
   if (currentTool === "cable") return section("Neuer Kabelkanal",
     h("p", { class: "help", text: "Zeichne den Verlauf des Kabelkanals. Danach lassen sich Eckpunkte verschieben sowie Breite, Höhe und Montagehöhe eintragen. Maße werden nicht geschätzt." }));
   if (currentTool === "device") return section("Neues Gerät",
-    sel("tpl-device-kind", "Gerät", template.deviceKind, inArea(DEVICE_KIND, DEVICE_AREAS, template.deviceKind).map((k) => [k, DEVICE_KIND[k].label] as [DeviceKind, string]), (v) => (template.deviceKind = v)),
+    sel("tpl-device-kind", "Gerät", template.deviceKind, inArea(DEVICE_KIND, DEVICE_AREAS, template.deviceKind).map((k) => [k, DEVICE_KIND[k].label] as [DeviceKind, string]), (v) => { template.deviceKind = v; template.model = null; }),
     h("p", { class: "help", text: "Die Bezeichnung (z. B. „WG 1“) wird fortlaufend vergeben und ist änderbar. Technische Daten ergänzt die App nicht." }));
   return section("Neues Formteil",
     sel("tpl-fitting", "Formteil", template.fittingKind, Object.entries(FITTING_KIND).map(([k, v]) => [k as FittingKind, v]), (v) => (template.fittingKind = v)),
@@ -2649,7 +2652,7 @@ function openDevList(): void {
     const b = h("button", { type: "button", class: "pl-devtile" + (k === template.deviceKind ? " active" : ""), id: `pl-dev-${k}`, "data-kind": k, title: `${v.label} setzen` });
     b.append(pic, h("span", { class: "pl-devtile-name", text: v.label.replace(/ \(.*\)/, "").replace(/(?<=\p{L}{5})(speicher|gefäß|verteiler)/u, "\u00ad$1") }), h("span", { class: "pl-devtile-sub", text: [/\(Innengerät/.test(v.label) ? "Innengerät" : "", counts.get(k) ? `${counts.get(k)} im Plan` : ""].filter(Boolean).join(" · ") || " " }));
     b.addEventListener("click", () => {
-      template.deviceKind = k;
+      template.deviceKind = k; template.model = null;
       const sel = document.getElementById("tpl-device-kind") as HTMLSelectElement | null;
       if (sel) sel.value = k;
       closeDevList();
@@ -2661,11 +2664,18 @@ function openDevList(): void {
   });
   const close = h("button", { type: "button", id: "pl-devlist-close", class: "pl-connect-x", text: "×", title: "Schließen (Esc)", "aria-label": "Schließen" });
   close.addEventListener("click", closeDevList);
-  devList.replaceChildren(h("div", { class: "pl-devlist-head" }, h("strong", { text: "Geräte – Art antippen, dann im Plan setzen" }), close), h("div", { class: "pl-devlist-grid kt-devs" }, ...tiles));
+  const own = modelTiles((a) => { closeDevList(); pickModel(a); });
+  devList.replaceChildren(h("div", { class: "pl-devlist-head" }, h("strong", { text: own ? "Gerät antippen, dann im Plan setzen" : "Geräte – Art antippen, dann im Plan setzen" }), close), ...(own ? [own, h("p", { class: "px-models-more", text: "Schon vorhanden oder von woanders? Nur in den Plan setzen, ohne Bestellung:" })] : []), h("div", { class: "pl-devlist-grid kt-devs" }, ...tiles));
   devList.hidden = false;
   planCmdHelp = "devices";
   renderPanel();
   panelHost.scrollTop = 0;
+}
+/** Modell des Lieferanten zum Setzen vormerken */
+function pickModel(a: Article): void {
+  template.deviceKind = modelKind(a.use)!; template.model = a;
+  setTool("device"); renderPanel();
+  toast(`${a.name}: im Plan an die richtige Stelle tippen.`);
 }
 function closeDevList(): void {
   if (devList.hidden) return;
@@ -3049,7 +3059,7 @@ loadAutosavePlan().then((pf) => {
   editor.notify();
   fitAll();
   setupPartner({ editor, toast, draw: (a) => {
-    if (a.use === "pump") { template.deviceKind = "kondensatpumpe"; setTool("device"); return; }
+    if (modelKind(a.use)) { pickModel(a); return; }
     const s = sizes(), [fl, sg = fl] = a.size.split(" + "); s.twin = a.use === "pair" || (a.use !== "cold" && s.twin);
     if (a.use === "drain") s.pick.kondensat = fl; else { s.pick["kaelte-fluessig"] = fl; s.pick["kaelte-saug"] = sg; }
     saveSizes(); template.pipeKind = a.use === "drain" ? "kondensat" : "kaelte-saug"; setTool("pipe"); toolBox.open("pipe");

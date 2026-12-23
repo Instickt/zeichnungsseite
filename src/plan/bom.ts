@@ -4,7 +4,7 @@
  * Fehlt etwas (Maß, Maßstab), bleibt die Menge offen und die Position ist als „offen“ markiert.
  */
 import { DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, bendCorners, fittingOf, manualBendAt, twinOf } from "./elements";
-import type { BomOverride, Duct, Pipe, PlanProject } from "./model";
+import type { DeviceKind, BomOverride, Duct, Pipe, PlanProject } from "./model";
 import { ownLength, riserOf } from "./levels";
 import { KIND } from "../elektro/model";
 import { bom as electroBom } from "../elektro/circuits";
@@ -32,6 +32,8 @@ export interface BomRow {
   manualId?: string;
   /** Leitungen und Kanäle: ein Vertreter der Position und die Einzellängen je Zug in mm (leer, wenn eine Länge offen ist) */
   line?: { of: Pipe | Duct; twin: Pipe | null; pieces: number[] };
+  /** Gerät als Modell des Lieferanten */
+  item?: { kind: DeviceKind; no: string };
 }
 
 const nf = (v: number, d = 2) => v.toLocaleString("de-DE", { minimumFractionDigits: 0, maximumFractionDigits: d });
@@ -66,7 +68,7 @@ export function verticalOf(e: Pipe | Duct): { mm: number; parts: string[] } {
   return { mm: v, parts };
 }
 
-interface Acc { text: string; spec: string; group: BomRow["group"]; unit: string; known: number; unknownCount: number; count: number; vertical: boolean; riser: boolean; open: boolean; pages: Set<string>; line?: NonNullable<BomRow["line"]> }
+interface Acc { text: string; spec: string; group: BomRow["group"]; unit: string; known: number; unknownCount: number; count: number; vertical: boolean; riser: boolean; open: boolean; pages: Set<string>; line?: NonNullable<BomRow["line"]>; item?: BomRow["item"] }
 
 export function computeBom(p: PlanProject): BomRow[] {
   const acc = new Map<string, Acc>();
@@ -132,16 +134,16 @@ export function computeBom(p: PlanProject): BomRow[] {
         a.pages.add(page.name);
       } else if (e.type === "device") {
         const spec = e.model || "Hersteller/Typ offen";
-        const a = get(`dev|${e.kind}|${e.model}|${e.label}`, () => ({ text: `${DEVICE_KIND[e.kind].label}${e.label ? ` ${e.label}` : ""}`, spec, group: "Geräte", unit: "Stk", open: !e.model.trim() }));
+        const a = get(`dev|${e.kind}|${e.model}|${e.label}`, () => ({ ...(e.item ? { item: { kind: e.kind, no: e.item.no } } : {}), text: `${DEVICE_KIND[e.kind].label}${e.label ? ` ${e.label}` : ""}`, spec, group: "Geräte", unit: "Stk", open: !e.model.trim() }));
         a.count++;
         a.known++;
         a.pages.add(page.name);
         if (e.mount) {
           const text = e.mount === "boden" ? "Bodenkonsole" : "Wandkonsole";
-          const c = get(`mount|${e.mount}`, () => ({ text, spec: "Ausführung offen", group: "Geräte", unit: "Stk", open: true }));
+          const it = e.mountItem, c = get(`mount|${e.mount}${it ? `|${it.no}` : ""}`, () => ({ text, spec: it?.name ?? "Ausführung offen", group: "Geräte", unit: "Stk", open: !it }));
           c.count++;
           c.known++;
-          c.spec = c.count > 1 ? "Ausführung offen" : `für ${e.label || DEVICE_KIND[e.kind].label}, Ausführung offen`;
+          if (!it) c.spec = c.count > 1 ? "Ausführung offen" : `für ${e.label || DEVICE_KIND[e.kind].label}, Ausführung offen`;
           c.pages.add(page.name);
         }
       }
@@ -186,7 +188,7 @@ export function computeBom(p: PlanProject): BomRow[] {
     else if (key.startsWith("part|bogen|")) src.push(a.riser ? "gezählt aus Richtungswechseln der Leitung und je 2 bei einem Ebenenwechsel" : "gezählt aus Richtungswechseln der Leitung");
     else if (key.startsWith("part|")) src.push("ermittelt aus den Verbindungen der Leitungen");
     src.push(`Blatt: ${[...a.pages].join(", ")}`);
-    rows.push({ key, group: a.group, text: a.text, spec: a.spec, qty: autoQty, autoQty, unit: a.unit, status: autoQty === null || a.open ? "offen" : "auto", source: src.join("; "), note: "", excluded: false, ...(a.line ? { line: { ...a.line, pieces: lengthUnknown ? [] : a.line.pieces } } : {}) });
+    rows.push({ key, group: a.group, text: a.text, spec: a.spec, qty: autoQty, autoQty, unit: a.unit, status: autoQty === null || a.open ? "offen" : "auto", source: src.join("; "), note: "", excluded: false, ...(a.item ? { item: a.item } : {}), ...(a.line ? { line: { ...a.line, pieces: lengthUnknown ? [] : a.line.pieces } } : {}) });
   }
   rows.sort((x, y) => order.indexOf(x.group) - order.indexOf(y.group) || x.text.localeCompare(y.text, "de") || x.spec.localeCompare(y.spec, "de"));
   // Änderungen von Hand anwenden

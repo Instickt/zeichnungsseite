@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { sample, type Article } from "../src/partner/config";
+import { footprint, sample, type Article } from "../src/partner/config";
+import { useModel } from "../src/partner/models";
 import { guess, importFile, readCsv } from "../src/partner/importer";
 import { offerOf, orderLines, packText, rollsFor, search } from "../src/partner/match";
 import type { Need, What } from "../src/shop/needs";
-import { emptyPlanProject } from "../src/plan/model";
+import { emptyPlanProject, type Device } from "../src/plan/model";
+import { makeDevice, nextDeviceLabel } from "../src/plan/elements";
+import { needsOf } from "../src/shop/needs";
 import { parsePlan } from "../src/plan/storage";
 
 const need = (what: What | null, qty: number | null, pieces: number[] = [], unit: "m" | "Stk" = "m"): Need => ({ key: JSON.stringify(what), text: "Leitung", spec: "", unit, qty, pieces, split: false, what, open: "" });
@@ -19,6 +22,27 @@ describe("Bestellliste eines Lieferanten", () => {
   it("teilt Rollen so auf, dass jede Strecke aus einem Stück kommt", () => {
     expect(rollsFor([15000, 15000], 25000)).toEqual({ n: 2, joints: 0 }); expect(rollsFor([15000, 10000, 12000, 13000], 25000)).toEqual({ n: 2, joints: 0 });
     const [l] = orderLines([need(PAIR, 30, [30000])], A, {}, {}).lines; expect(l.packs).toBe(2); expect(l.note).toMatch(/länger als 20 m/);
+  });
+  it("zählt Konsolen je gewählter Ausführung, jedes Gerät einzeln", () => {
+    const list = [art("S4", "boden", "", "Stück", 0.5), art("S6", "boden", "", "Stück", 0.5)], p = emptyPlanProject();
+    const ag = (no?: string): Device => ({ ...makeDevice({ x: 0, y: 0 }, "aussengeraet", ""), mount: "boden", ...(no ? { mountItem: { no, name: no } } : {}) });
+    p.pages[0].elements.push(ag("S4"), ag("S6"), ag("S6"), ag(), ag("weg"));
+    const back = parsePlan(JSON.stringify({ format: "zeichnungsseite-planung", version: 1, project: p })).project, lines = orderLines(needsOf(back).items, list, {}, {}).lines;
+    expect(lines.map((l) => `${l.article?.no ?? "offen"} ${l.packs}`).sort()).toEqual(["S4 2", "S6 4", "offen null", "offen null"]); // ohne Wahl oder nicht mehr im Angebot: offen
+  });
+  it("bringt gewählte Geräte mit Maßen in Plan und Bestellung", () => {
+    const list = [{ ...art("AG35", "g-aussengeraet", "870 × 350 mm", "Stück", 1), name: "Außengerät 3,5 kW" }, { ...art("WG20", "g-wandgeraet", "", "Stück", 1), name: "Wandgerät 2,0 kW" }], p = emptyPlanProject();
+    const dev = (k: "aussengeraet" | "wandgeraet", a?: Article): Device => { const d = makeDevice({ x: 0, y: 0 }, k, nextDeviceLabel(p.pages[0].elements, k)); if (a) useModel(d, a); p.pages[0].elements.push(d); return d; };
+    expect(dev("aussengeraet", list[0])).toMatchObject({ model: "Außengerät 3,5 kW", width: 870, depth: 350 });
+    expect(dev("wandgeraet", list[1])).toMatchObject({ width: null, depth: null }); // Maße fehlen: bleiben offen
+    dev("wandgeraet", list[1]); dev("wandgeraet"); // ohne Modell: nur im Plan
+    const back = parsePlan(JSON.stringify({ format: "zeichnungsseite-planung", version: 1, project: p })).project, { lines, other } = orderLines(needsOf(back).items, list, {}, {});
+    expect(lines.map((l) => `${l.article?.no} ${l.packs}`).sort()).toEqual(["AG35 1", "WG20 2"]); expect(other).toEqual([]);
+  });
+  it("liest Geräte mit Breite und Tiefe aus der Liste, Zubehör nicht", () => {
+    const l = readCsv("Artikelnummer;Bezeichnung;Breite;Tiefe\n1;Außengerät 3,5 kW;870;350\n2;Wandgerät 2,0 kW;;\n3;Halterung für Außengerät;400;50\n4;Set Außengerät + Wandgerät;;");
+    expect(l.map((a) => [a.use, a.size])).toEqual([["g-aussengeraet", "870 × 350 mm"], ["g-wandgeraet", ""], ["", ""], ["", ""]]);
+    expect(footprint("870x350")).toEqual({ width: 870, depth: 350 }); expect(footprint("870 × 550 × 350")).toBeNull();
   });
   it("verschweißt bei Stangenware keine Reste", () => { expect(orderLines([need({ type: "cold", size: { d: 28 } }, 9, [3000, 3000, 3000])], [art("K", "cold", "28 mm", "Stange 5 m", 5)], {}, {}).lines[0].packs).toBe(3); });
   it("erkennt metrische Paare, Bögen und den doppelten Bedarf an Sockeln", () => {

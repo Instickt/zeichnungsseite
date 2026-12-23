@@ -1,5 +1,5 @@
 /** Artikel in das Lieferanten-Konto einlesen: Lieferantendatei (.json, mit Logo und Farbe) oder einfache Liste (.csv). */
-import { USES, type Article, type Supplier } from "./config";
+import { modelKind, modelUse, USES, type Article, type Supplier } from "./config";
 
 const s = (v: unknown, n = 200): string => (typeof v === "string" ? v.trim().slice(0, n) : typeof v === "number" ? String(v) : "");
 const image = (v: unknown): string => (typeof v === "string" && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v) ? v : "");
@@ -17,6 +17,10 @@ export function guess(name: string): { use: string; size: string } {
   const t = name.replace(/[”“″]/g, '"'), none = { use: "", size: "" }, inch = [...t.matchAll(/(?<![\d/])(?:(\d) )?(\d\/[248])(?![\d/])|(?<![\d/])(\d)"/g)].map((m) => `${m[1] ? `${m[1]} ` : ""}${m[2] ?? m[3]}"`);
   const mm = /(?:^|[^\d/.,])(\d{1,3}(?:[.,]\d)?)\s*(?:mm|[x×]\s*\d)/.exec(t)?.[1], one = inch[0] ?? (mm ? `${mm.replace(".", ",")} mm` : "");
   if (/K ?65|reduzier/i.test(t)) return none;
+  if (!/\bfür\b|halter|konsole|abdeckung|haube|fernbedien|filter|\bset\b|sockel|ersatz|adapter|\+/i.test(t)) {
+    const kind = /außengerät|außeneinheit/i.test(t) ? "aussengeraet" : /wandgerät/i.test(t) ? "wandgeraet" : /deckenkassette|kassettengerät/i.test(t) ? "kassette" : /truhengerät/i.test(t) ? "truhengeraet" : /kanalgerät/i.test(t) ? "kanalgeraet" : /verteilerbox/i.test(t) ? "verteiler" : null;
+    if (kind) return { use: modelUse(kind), size: "" }; // Breite und Tiefe trägt der Lieferant ein
+  }
   if (/pumpe/i.test(t) && /kondensat/i.test(t)) return { use: "pump", size: "" };
   if (/wandkonsole/i.test(t)) return { use: "wand", size: "" };
   if (/bodenkonsole|dämpfungssockel/i.test(t)) return { use: "boden", size: "" };
@@ -49,11 +53,12 @@ export function splitCsv(text: string): string[][] {
 }
 export function readCsv(text: string): Article[] {
   const [head, ...rows] = splitCsv(text.replace(/^\uFEFF/, "")), at = (re: RegExp) => (head ?? []).findIndex((c) => re.test(c.trim()));
-  const no = at(/^(artikel-?\s?(nr|nummer)|art\.?-?\s?nr|nummer|sku)/i), name = at(/bezeichnung|^name|artikelname|titel/i), group = at(/gruppe|kategorie/i), use = at(/geh[öo]rt|verwendung/i), size = at(/^gr[öo](ß|ss)e/i), pack = at(/^einheit|verpackung|^ve$/i), per = at(/^inhalt|^menge/i);
+  const no = at(/^(artikel-?\s?(nr|nummer)|art\.?-?\s?nr|nummer|sku)/i), name = at(/bezeichnung|^name|artikelname|titel/i), group = at(/gruppe|kategorie/i), use = at(/geh[öo]rt|verwendung/i), size = at(/^gr[öo](ß|ss)e/i), pack = at(/^einheit|verpackung|^ve$/i), per = at(/^inhalt|^menge/i), wide = at(/^breite/i), deep = at(/^tiefe/i);
   if (no < 0 || name < 0) throw new Error("In der ersten Zeile müssen „Artikelnummer“ und „Bezeichnung“ stehen.");
   // einzelne Sockel: Ein Gerät steht auf zweien
   return unique(rows.map((r) => {
     const g = use < 0 || size < 0 ? guess(r[name] ?? "") : { use: (r[use] ?? "").trim(), size: (r[size] ?? "").trim() }, u = USES.find((x) => x.id === g.use || x.name === g.use)?.id ?? "";
+    const mm = (i: number) => /^\s*(\d{2,4})(?:[.,]\d+)?\s*(?:mm)?\s*$/i.exec(i < 0 ? "" : r[i] ?? "")?.[1], w = mm(wide), d = mm(deep); if (!g.size && w && d && modelKind(u)) g.size = `${w} × ${d} mm`;
     const p = pack < 0 ? "" : (r[pack] ?? "").trim(), n = /(\d+(?:[.,]\d+)?)\s*m\b/.exec(`${p} ${r[name] ?? ""}`), amount = per < 0 ? (USES.find((x) => x.id === u)?.unit === "m" && n ? Number(n[1].replace(",", ".")) : /sockel/i.test(r[name] ?? "") && !/paar|set/i.test(`${p} ${r[name]}`) ? 0.5 : 1) : Number((r[per] ?? "").replace(",", "."));
     return article({ no: r[no], name: r[name], group: group < 0 ? "" : r[group], use: u, size: g.size, pack: p || (amount > 1 && u ? `${/stange/i.test(r[name] ?? "") ? "Stange" : "Rolle"} ${String(amount).replace(".", ",")} m` : ""), per: amount });
   }));

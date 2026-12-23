@@ -1,6 +1,7 @@
 /** Was der Plan braucht: aus der Stückliste, in einer Form, die sich mit Artikeln vergleichen lässt. Nichts wird ergänzt. */
 import { computeBom, type BomRow } from "../plan/bom";
-import type { Pipe, PlanProject } from "../plan/model";
+import type { DeviceKind, Pipe, PlanProject } from "../plan/model";
+import { DEVICE_KIND } from "../plan/elements";
 import { INCH } from "../klima/presets";
 
 /** Rohrgröße: Zoll ('3/8') oder Außendurchmesser in mm, Wandstärke nur wenn angegeben */
@@ -15,7 +16,9 @@ export type What =
   | { type: "cableduct"; w: number; h: number }
   | { type: "corner"; line: string; angle: number }
   | { type: "part"; part: "bogen" | "t-stueck" | "verbinder"; line: string; angle: number; size: Size; material: Material }
-  | { type: "pump" } | { type: "bracket"; mount: "wand" | "boden" };
+  | { type: "pump" } | { type: "bracket"; mount: "wand" | "boden"; /** schon gewählter Artikel des Lieferanten */ no?: string }
+  /** Modell des Lieferanten; der Shop führt keine Geräte */
+  | { type: "device"; kind: DeviceKind; no: string };
 export type Material = "kupfer" | "verbund" | "edelstahl" | null;
 export interface Need {
   key: string;
@@ -76,7 +79,7 @@ const sold = (r: BomRow): boolean => { const e = r.line!.of; return e.type === "
 
 function partWhat(r: BomRow, lines: BomRow[]): What | null {
   const [head, kind, sub, spec = ""] = r.key.split("|");
-  if (head === "mount") return { type: "bracket", mount: kind === "boden" ? "boden" : "wand" };
+  if (head === "mount") return { type: "bracket", mount: kind === "boden" ? "boden" : "wand", ...(sub ? { no: r.key.split("|").slice(2).join("|") } : {}) };
   if (head === "dev") return kind === "kondensatpumpe" ? { type: "pump" } : null;
   if (head === "bend") return kind === "kabel" ? { type: "corner", line: "kabel", angle: parseInt(sub) } : null;
   if (head !== "part" && head !== "fit") return null;
@@ -98,6 +101,7 @@ export function needsOf(p: PlanProject): Needs {
       const m = /^el\|Kabel\|NYM-J (\d)×([\d,]+)$/.exec(r.key); if (!m || r.qty === null) { if (/^el\|(Kabel|Daten)/.test(r.key)) all.push({ key: r.key, text: r.text, spec: r.spec, unit: "m", qty: r.qty, pieces: [], split: true, what: null, open: r.qty === null ? NO_LEN : "" }); continue; }
       all.push({ key: r.key, text: r.text, spec: r.spec, unit: "m", qty: r.qty, pieces: [r.qty * 1000], split: true, what: { type: "power", cores: `${m[1]}x${m[2].replace(",", ".")}` }, open: "" }); continue;
     }
+    if (r.item) { all.push({ key: r.key, text: DEVICE_KIND[r.item.kind].label, spec: "im Plan gewählt", unit: "Stk", qty: r.qty, pieces: [], split: false, what: { type: "device", ...r.item }, open: "" }); continue; }
     if (r.key.startsWith("dev|") && !r.key.startsWith("dev|kondensatpumpe")) { devices += r.qty ?? 0; continue; }
     if (r.unit !== "m" && r.unit !== "Stk") continue; // Pauschalen
     // Klimaleitung, Kabel und Kondensatschlauch biegt man um die Ecke, dafür gibt es keine Winkel
@@ -113,7 +117,7 @@ export function needsOf(p: PlanProject): Needs {
     } else {
       const what = r.manualId ? null : partWhat(r, lines);
       if (!what && /^part\|bogen\|kondensat/.test(r.key)) continue; // Schlauch ohne Größe
-      if (what?.type === "bracket" || what?.type === "pump") base.spec = "Bauart wählst du selbst";
+      if (what?.type === "bracket" || what?.type === "pump") base.spec = what.type === "bracket" && what.no ? "am Gerät gewählt" : "Bauart wählst du selbst";
       if (what?.type === "pump") base.text = "Kondensatpumpe"; // Namen der Geräte bleiben draußen
       all.push({ ...base, what, open: "" });
     }
