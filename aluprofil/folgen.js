@@ -13,6 +13,8 @@ export const mat = (A, B) => { const o = new Array(9); for (let i = 0; i < 3; i+
 export const flip = (R) => [R[0], R[3], R[6], R[1], R[4], R[7], R[2], R[5], R[8]];
 export function rot(w) { const a = Math.hypot(...w); if (a < 1e-9) return [1, -w[2], w[1], w[2], 1, -w[0], -w[1], w[0], 1]; const [x, y, z] = w.map((v) => v / a), c = Math.cos(a), s = Math.sin(a), t = 1 - c; return [t * x * x + c, t * x * y - s * z, t * x * z + s * y, t * x * y + s * z, t * y * y + c, t * y * z - s * x, t * x * z - s * y, t * y * z + s * x, t * z * z + c]; }
 
+const log = (R) => { const a = Math.acos(Math.max(-1, Math.min(1, (R[0] + R[4] + R[8] - 1) / 2))), k = a < 1e-6 ? 0.5 : a / 2 / Math.sin(a); return [(R[7] - R[5]) * k, (R[2] - R[6]) * k, (R[3] - R[1]) * k]; };
+
 /** 6 × 6 lösen (Cholesky); false, wenn unbestimmt */
 function solve6(A, b) {
   const L = new Float64Array(36), x = new Float64Array(6);
@@ -28,6 +30,13 @@ export class Follow {
 
   static gray(rgba, n) { const g = new Float32Array(n); for (let i = 0, j = 0; i < n; i++, j += 4) g[i] = rgba[j] * 0.3 + rgba[j + 1] * 0.59 + rgba[j + 2] * 0.11; return g; }
   pyramid(g) { const P = [{ d: g, w: this.w, h: this.h }]; for (let l = 1; l < LV; l++) { const a = P[l - 1], w = a.w >> 1, h = a.h >> 1, d = new Float32Array(w * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = 2 * y * a.w + 2 * x; d[y * w + x] = (a.d[i] + a.d[i + 1] + a.d[i + a.w] + a.d[i + a.w + 1]) / 4; } P.push({ d, w, h }); } return P; }
+
+  /** um wie viel ist das ganze Bild verrutscht? Erst sehr grob, dann genauer; so geht auch bei schnellem Schwenk der Faden nicht verloren */
+  shift(A, B) {
+    const half = (a) => { const w = a.w >> 1, h = a.h >> 1, d = new Float32Array(w * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = 2 * y * a.w + 2 * x; d[y * w + x] = (a.d[i] + a.d[i + 1] + a.d[i + a.w] + a.d[i + a.w + 1]) / 4; } return { d, w, h }; };
+    const best = (a, b, cx, cy, n) => { const { w, h } = a; let e0 = 1e9, bx = cx, by = cy; for (let dy = cy - n; dy <= cy + n; dy++) for (let dx = cx - n; dx <= cx + n; dx++) { const x0 = Math.max(0, -dx), x1 = Math.min(w, w - dx), y0 = Math.max(0, -dy), y1 = Math.min(h, h - dy), k = (x1 - x0) * (y1 - y0); let m = 0, e = 0; for (let y = y0; y < y1; y++) for (let x = x0, i = y * w + x0, j = (y + dy) * w + x0 + dx; x < x1; x++, i++, j++) m += b.d[j] - a.d[i]; m /= k; for (let y = y0; y < y1; y++) for (let x = x0, i = y * w + x0, j = (y + dy) * w + x0 + dx; x < x1; x++, i++, j++) e += Math.abs(b.d[j] - a.d[i] - m); e = e / k + 0.02 * Math.hypot(dx, dy); if (e < e0) { e0 = e; bx = dx; by = dy; } } return [bx, by]; };
+    const [x, y] = best(half(A[2]), half(B[2]), 0, 0, 7), q = best(A[2], B[2], 2 * x, 2 * y, 1); return [q[0] * 4, q[1] * 4];
+  }
 
   /** Strahl durch einen Bildpunkt auf Wand oder Boden; null, wenn er nichts trifft */
   hit(x, y, onlyFloor = this.floor) {
@@ -72,7 +81,7 @@ export class Follow {
     if (this.pts.length > 400) { const old = this.pts.filter((p) => !p.on).sort((a, b) => a.age - b.age).slice(0, this.pts.length - 400); const s = new Set(old); this.pts = this.pts.filter((p) => !s.has(p)); }
   }
   /** mit der jetzigen Lage von vorn anfangen, etwa wenn die Wand von Hand gedreht wurde */
-  fresh() { this.pts = []; this.prev = null; this.key = null; this.no = 0; this.lost = 0; this.speed = [0, 0, 0]; }
+  fresh() { this.pts = []; this.prev = null; this.key = this.ease = null; this.no = 0; this.lost = 0; this.speed = [0, 0, 0]; }
   /** Welt um das Handy größer oder kleiner machen: im Bild ändert sich nichts, nur der Maßstab zum Gestell */
   zoom(k) { const C = [...this.C], g = (X) => [C[0] + (X[0] - C[0]) * k, C[1] + (X[1] - C[1]) * k, C[2] + (X[2] - C[2]) * k], up = C[1] * (k - 1); const s = (X) => { const q = g(X); q[1] += up; return q; }; for (const p of this.pts) { p.X = s(p.X); p.C = s(p.C); p.dist *= k; } this.wall.p = s(this.wall.p); if (this.key) { this.key.C = s(this.key.C); this.key.way *= k; } this.C = s(this.C); this.speed = [0, 0, 0]; return s; }
 
@@ -94,12 +103,12 @@ export class Follow {
     return { R: [X[0], Y[0], Z[0], X[1], Y[1], Z[1], X[2], Y[2], Z[2]], C };
   }
 
-  /** nächstes Kamerabild; turn = Drehung des Handys seit dem letzten Bild laut Lagesensor (Kameraachsen) oder null */
-  next(gray, turn = null) {
-    const P = this.pyramid(gray); this.no++; if (!this.prev) { this.prev = P; this.seed(P); this.key = { R: this.R, C: this.C, way: 0 }; this.good = this.pts.length; return true; }
-    const R0 = turn ? mat(this.R, turn) : this.R, C0 = this.C.map((v, i) => v + this.speed[i] * 0.6), list = [];
+  /** nächstes Kamerabild. Ohne Lagesensor: der ist dem Bild je nach Handy um einige Bilder voraus und machte die Verfolgung unruhiger. */
+  next(gray) {
+    const P = this.pyramid(gray); this.no++; if (this.ease && (this.ease.k -= 0.03) <= 0) this.ease = null; if (!this.prev) { this.prev = P; this.seed(P); this.key = { R: this.R, C: this.C, way: 0 }; this.good = this.pts.length; return true; }
+    const go = this.shift(this.prev, P), R0 = mat(this.R, rot([go[1] / this.f, go[0] / this.f, 0])), C0 = this.C.map((v, i) => v + this.speed[i] * 0.6), list = [];
     for (const p of this.pts) if (p.on) { // von Bild zu Bild, grob nach fein
-      const g = turn ? this.project(p.X, R0, this.C) : null, g0 = turn ? this.project(p.X) : null; let x = p.x + (g && g0 ? g[0] - g0[0] : 0), y = p.y + (g && g0 ? g[1] - g0[1] : 0), ok = true;
+      let x = p.x + go[0], y = p.y + go[1], ok = true;
       for (let l = LV - 1; l >= 0 && ok; l--) { const s = 1 / (1 << l), o = (s - 1) / 2; if (!this.patch(this.prev[l], p.x * s + o, p.y * s + o, this.T, this.GX, this.GY)) { if (l === 0) ok = false; continue; } const q = this.find(P[l], x * s + o, y * s + o, this.T, this.GX, this.GY, l ? 8 : 10); if (!q) { if (l === 0) ok = false; continue; } x = (q[0] - o) / s; y = (q[1] - o) / s; if (l === 0 && q[2] > 14) ok = false; }
       if (!ok) { p.on = false; continue; } p.x = x; p.y = y; list.push(p);
     }
@@ -112,7 +121,7 @@ export class Follow {
       S = this.solve(list.filter((p) => p.on).concat(extra), S.R, S.C) ?? S;
     }
     this.prev = P;
-    if (!S) { this.lost++; this.good = 0; this.speed = [0, 0, 0]; if (turn) this.R = R0; for (const p of this.pts) p.on = false; if (this.lost > 2) this.again(P); return false; }
+    if (!S) { this.lost++; this.good = 0; this.speed = [0, 0, 0]; this.R = R0; for (const p of this.pts) p.on = false; if (this.lost > 1) this.again(P); return false; }
     this.speed = S.C.map((v, i) => 0.5 * this.speed[i] + 0.5 * (v - this.C[i])); this.R = S.R; this.C = S.C; let n = 0; for (const p of this.pts) if (p.on) { p.age++; if (p.r > 2.5) { if (++p.bad > 4) p.dead = true; } else { p.bad = 0; n++; } } this.pts = this.pts.filter((p) => !p.dead); this.good = n; this.lost = 0; if (n < 60 && this.no % 4 === 0) this.seed(P); return true;
   }
   /**
@@ -133,6 +142,14 @@ export class Follow {
     if (!best.S || best === zero || zero.e < 0.35 || best.e > zero.e * 0.85) { this.f = now.f; this.wall = { p: now.p, n: now.n }; this.R = now.R; this.C = now.C; list.forEach((p, i) => { p.X = old[i]; }); return null; }
     test(best.v); K.R = best.R; this.R = best.S.R; this.C = best.S.C; this.speed = [0, 0, 0]; this.pts = this.pts.filter((p) => p.on); const kept = new Set(list); for (const p of this.pts) if (!kept.has(p)) p.X = this.hit(p.x, p.y); this.pts = this.pts.filter((p) => p.X); return best.v[0];
   }
+  /** wie refine, dreht und verschiebt aber gleich das Gestell `at` mit. Auf dem Bildschirm gleitet es in die bessere Lage, statt zu springen. */
+  settle(at) {
+    const was = this.shown(at), R = this.R, C = this.C, a = this.refine(); if (a === null) return false; at.turn += a; at.p = [...this.wall.p];
+    const B = flip(rot([0, at.turn, 0])), D = mat(this.R, flip(R)), g = mat(B, mat(D, was.R)), v = mul(D, was.p.map((x, i) => x - C[i])).map((x, i) => x + this.C[i] - at.p[i]);
+    this.ease = { w: log(g), t: mul(B, v), f: was.f, k: 1 }; return true;
+  }
+  /** wo das Gestell gerade gezeichnet wird: Drehung, Ort, Brennweite */
+  shown(at) { const B = rot([0, at.turn, 0]), e = this.ease; if (!e || e.k <= 0) return { R: B, p: [...at.p], f: this.f }; const s = e.k * e.k * (3 - 2 * e.k), t = mul(B, e.t); return { R: mat(B, rot(e.w.map((v) => v * s))), p: at.p.map((v, i) => v + t[i] * s), f: this.f + (e.f - this.f) * s }; }
   /** Faden verloren: bekannte Stellen in der Umgebung suchen, sonst nach einer Weile von hier aus neu anfangen */
   again(P) {
     const hits = []; let tries = 0;

@@ -6,7 +6,7 @@
  */
 import * as THREE from "three";
 import { merged } from "./leicht.js";
-import { Follow, flip, mat } from "./folgen.js";
+import { Follow, mat } from "./folgen.js";
 import * as Bild from "./bild.js";
 
 const root = document.getElementById("ar"), el = (tag, props = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(props)) k in e ? (e[k] = v) : e.setAttribute(k, v); e.append(...kids); return e; };
@@ -47,37 +47,38 @@ export function openView(o) {
   opt = o; root.hidden = false; document.body.style.overflow = "hidden"; document.body.classList.add("ar-on"); root.className = "place";
   const bg = el("canvas"), video = el("video", { muted: true, playsInline: true, autoplay: true }), over = el("canvas", { id: "ar-touch" }), tip = el("div", { className: "arcard" }), state = el("p", { className: "arstate", id: "ar-state", role: "status", hidden: true }), msg = el("p", { id: "ar-msg", role: "status" }), body = el("div", { className: "arstage" }, video, bg, over, tip, state), foot = el("div", { className: "arfoot" });
   const teach = (pic, t) => { tip.innerHTML = Bild[pic](o.onWall); tip.append(el("p", { className: "artip", textContent: t })); tip.hidden = false; }; teach("drag", "Schieb es mit dem Finger"); root.replaceChildren(bar("Vor Ort ansehen"), body, foot);
-  let r = null, scene, thing, stream = null, pic = null, box = null, W = 1, H = 1, file = null, F = null, fpx = 1, small = null, last = null, job = 0, weak = 0, moved = false;
+  let r = null, scene, thing, stream = null, pic = null, box = null, W = 1, H = 1, file = null, F = null, fpx = 1, small = null, shot = null, hold = false, job = 0, weak = 0, moved = false;
   const cam = new THREE.PerspectiveCamera(50, 1, 0.05, 200), EYE = 1.6, at = { p: [0, 0, 0], turn: 0 };
   /** neue Welt: Handy auf Augenhöhe, Gestell geradeaus davor */
   const world = (R) => { F = new Follow(small?.width ?? 180, small?.height ?? 320, 1); F.floor = !o.onWall; if (R) F.R = R; const d = o.onWall ? 5 : Math.max(3.5, o.st.w / 500); at.p = [o.onWall ? 0 : 0.2, 0, -d]; at.turn = 0; wall(); };
   const wall = () => { F.wall = { p: [...at.p], n: [Math.sin(at.turn), 0, Math.cos(at.turn)] }; };
-  const draw = () => { if (!r) return; const R = F.R, C = F.C; cam.fov = 2 * Math.atan(H / 2 / fpx) * 180 / Math.PI; cam.aspect = W / H; cam.updateProjectionMatrix(); cam.matrixAutoUpdate = false; cam.matrix.set(R[0], R[1], R[2], C[0], R[3], R[4], R[5], C[1], R[6], R[7], R[8], C[2], 0, 0, 0, 1); cam.matrixWorldNeedsUpdate = true; thing.position.set(...at.p); thing.rotation.y = at.turn; r.render(scene, cam); };
+  const draw = () => { if (!r) return; const R = F.R, C = F.C; cam.fov = 2 * Math.atan(H / 2 / fpx) * 180 / Math.PI; cam.aspect = W / H; cam.updateProjectionMatrix(); cam.matrixAutoUpdate = false; cam.matrix.set(R[0], R[1], R[2], C[0], R[3], R[4], R[5], C[1], R[6], R[7], R[8], C[2], 0, 0, 0, 1); cam.matrixWorldNeedsUpdate = true; const s = F.shown(at), m = s.R; thing.matrixAutoUpdate = false; thing.matrix.set(m[0], m[1], m[2], s.p[0], m[3], m[4], m[5], s.p[1], m[6], m[7], m[8], s.p[2], 0, 0, 0, 1); thing.matrixWorldNeedsUpdate = true; r.render(scene, cam); over.style.opacity = stream ? 0 : 1; if (stream) bg.getContext("2d").drawImage(over, 0, 0); };
   /** gezeichnete Hauswand in der gleichen Perspektive, 5 m entfernt */
   const house = (c) => { const k = fpx / 5, X = (x) => W / 2 + x * k, Y = (y) => H / 2 - (y - EYE) * k, R = (x, y, w, h, col) => { c.fillStyle = col; c.fillRect(X(x), Y(y + h), w * k, h * k); }; c.fillStyle = "#cfc4b2"; c.fillRect(0, 0, W, H); c.fillStyle = "#8b8f92"; c.fillRect(0, Y(0), W, H); if (o.onWall) R(-0.5, 0, 1, 2.05, "#6b3f28"); for (const x of [-2.2, 1.3]) { R(x - 0.05, 0.95, 1, 1.1, "#fff"); R(x, 1, 0.9, 1, "#2b3d50"); } };
   const cover = () => { const k = Math.max(W / video.videoWidth, H / video.videoHeight), w = video.videoWidth * k, h = video.videoHeight * k; return [(W - w) / 2, (H - h) / 2, w, h]; };
-  const back = () => { const c = bg.getContext("2d"); box = [0, 0, W, H]; if (stream) { if (video.videoWidth) c.drawImage(video, ...cover()); return; } c.clearRect(0, 0, W, H); if (pic) { const k = Math.min(W / pic.width, H / pic.height); box = [(W - pic.width * k) / 2, (H - pic.height * k) / 2, pic.width * k, pic.height * k]; c.drawImage(pic, ...box); if (!pic.f) fpx = 0.72 * Math.max(box[2], box[3]); else fpx = pic.f * k; } else { fpx = 0.72 * Math.max(W, H); house(c); } };
+  const back = () => { const c = bg.getContext("2d"); box = [0, 0, W, H]; if (stream) { if (video.videoWidth) c.drawImage(shot ?? video, ...cover()); return; } c.clearRect(0, 0, W, H); if (pic) { const k = Math.min(W / pic.width, H / pic.height); box = [(W - pic.width * k) / 2, (H - pic.height * k) / 2, pic.width * k, pic.height * k]; c.drawImage(pic, ...box); if (!pic.f) fpx = 0.72 * Math.max(box[2], box[3]); else fpx = pic.f * k; } else { fpx = 0.72 * Math.max(W, H); house(c); } };
   const size = () => { const q = Math.min(1.5, devicePixelRatio), w = body.clientWidth, h = body.clientHeight; if (!w || !h) return; W = bg.width = Math.round(w * q); H = bg.height = Math.round(h * q); if (r) r.setSize(W, H, false); if (stream && small) fpx = F.f * cover()[2] / small.width; back(); draw(); };
-  const off = () => { cancelAnimationFrame(job); video.cancelVideoFrameCallback?.(job); stream?.getTracks().forEach((t) => t.stop()); stream = null; video.srcObject = null; state.hidden = true; small = null; removeEventListener("deviceorientation", onLage); };
+  const off = () => { hold = false; cancelAnimationFrame(job); video.cancelVideoFrameCallback?.(job); stream?.getTracks().forEach((t) => t.stop()); stream = null; video.srcObject = null; state.hidden = true; small = null; removeEventListener("deviceorientation", onLage); };
   const say = (t) => { msg.textContent = t; };
   const photo = async (x) => { say("Foto wird geladen …"); try { const q = await load(x); off(); pic = q; file = x; world(); back(); say(""); buttons(); draw(); } catch { say("Dieses Bild lässt sich nicht öffnen."); } };
   /** ein Kamerabild: verfolgen, dann Bild und Gestell zusammen zeichnen, damit beides zueinander passt */
   const tick = () => {
     if (!stream) return; again(); if (!video.videoWidth || video.readyState < 2) return; const long = Math.max(video.videoWidth, video.videoHeight), k = 320 / long, w = Math.round(video.videoWidth * k), h = Math.round(video.videoHeight * k);
-    if (!small || small.width !== w || small.height !== h) { small = el("canvas", { width: w, height: h }); small.c = small.getContext("2d", { willReadFrequently: true }); const R = lage && level(lage); world(R || null); F.f = 0.76 * 320; last = lage; }
-    small.c.drawImage(video, 0, 0, w, h); const g = Follow.gray(small.c.getImageData(0, 0, w, h).data, w * h), ok = F.next(g, lage && last ? mat(flip(last), lage) : null); last = lage; const da = ok ? F.refine() : null; if (da !== null) { at.turn += da; at.p = [...F.wall.p]; }
-    fpx = F.f * cover()[2] / w; weak = F.good < 10 ? weak + 1 : 0; const bad = weak > 12; state.hidden = false; state.classList.toggle("bad", bad); state.textContent = bad ? (o.onWall ? "Tür oder Fenster ins Bild nehmen" : "Mehr vom Boden ins Bild nehmen") : moved ? "Steht fest. Lauf herum!" : "An den Platz schieben"; back(); draw();
+    if (!small || small.width !== w || small.height !== h) { small = el("canvas", { width: w, height: h }); small.c = small.getContext("2d", { willReadFrequently: true }); const R = lage && level(lage); world(R || null); F.f = 0.76 * 320; }
+    // ein einziges festgehaltenes Kamerabild für beides: sonst zeigt der Bildschirm schon das nächste Bild und das Gestell zuckt
+    let now = null; try { now = new VideoFrame(video); } catch { /* ältere Browser */ } shot = now ?? video; small.c.imageSmoothingQuality = "medium"; small.c.drawImage(shot, 0, 0, w, h); const g = Follow.gray(small.c.getImageData(0, 0, w, h).data, w * h), ok = F.next(g); if (ok) F.settle(at);
+    fpx = F.shown(at).f * cover()[2] / w; weak = F.good < 10 ? weak + 1 : 0; const bad = weak > 12; state.hidden = false; state.classList.toggle("bad", bad); state.textContent = bad ? (o.onWall ? "Tür oder Fenster ins Bild nehmen" : "Mehr vom Boden ins Bild nehmen") : moved ? "Steht fest. Lauf herum!" : "An den Platz schieben"; back(); if (hold) keep(); draw(); shot = null; now?.close();
   };
   const again = () => { job = video.requestVideoFrameCallback ? video.requestVideoFrameCallback(tick) : requestAnimationFrame(tick); };
   const camera = async () => {
     say("Kamera wird geöffnet. Bitte „Zulassen“ antippen."); try { await window.DeviceOrientationEvent?.requestPermission?.(); } catch { /* geht auch ohne Lagesensor */ }
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error(), { name: "keine Kamera im Browser" }); const ask = (v) => navigator.mediaDevices.getUserMedia({ audio: false, video: v }); let s; try { s = await ask({ facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } }); } catch (e) { if (e?.name === "NotAllowedError") throw e; s = await ask(true); }
-      if (root.hidden || !body.isConnected) { s.getTracks().forEach((t) => t.stop()); return; } stream = s; pic = null; lage = last = null; small = null; moved = false; addEventListener("deviceorientation", onLage); video.srcObject = stream; await video.play().catch(() => {}); await new Promise((z) => setTimeout(z, 250)); if (!stream) return; say(""); buttons(); teach("drag", "Schieb es an seinen Platz"); again();
+      if (root.hidden || !body.isConnected) { s.getTracks().forEach((t) => t.stop()); return; } stream = s; pic = null; lage = null; small = null; moved = false; addEventListener("deviceorientation", onLage); video.srcObject = stream; await video.play().catch(() => {}); await new Promise((z) => setTimeout(z, 250)); if (!stream) return; say(""); buttons(); teach("drag", "Schieb es an seinen Platz"); again();
     } catch (e) { off(); world(); back(); draw(); buttons(true); say(`${e?.name === "NotAllowedError" ? "Die Kamera ist für diese Seite gesperrt." : e?.name === "NotReadableError" ? "Eine andere App benutzt gerade die Kamera." : "Die Kamera geht hier nicht auf."} „Foto machen“ geht trotzdem. (${e?.name ?? "unbekannt"})`); }
   };
   /** Kamerabild anhalten: so wie es auf dem Bildschirm steht */
-  const freeze = () => { const c = el("canvas", { width: W, height: H }); c.getContext("2d").drawImage(bg, 0, 0); c.f = fpx; off(); pic = c; file = null; back(); buttons(); draw(); };
+  const freeze = () => { hold = true; }, keep = () => { hold = false; const c = el("canvas", { width: W, height: H }); c.getContext("2d").drawImage(bg, 0, 0); c.f = fpx; off(); pic = c; file = null; back(); buttons(); draw(); };
   const store = (e) => { const b = e.currentTarget, c = el("canvas", { width: Math.round(box[2]), height: Math.round(box[3]) }), x = c.getContext("2d"); draw(); x.drawImage(bg, -box[0], -box[1]); x.drawImage(over, -box[0], -box[1]); c.toBlob((q) => o.save(`${o.name}-vor-Ort.jpg`, q, b), "image/jpeg", 0.92); };
   const btn = (id, t, fn, cls = "") => el("button", { id, textContent: t, className: cls, onclick: fn }), fresh = () => { off(); pic = file = null; world(); back(); buttons(); draw(); };
   function buttons(noCam) {
