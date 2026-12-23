@@ -1103,6 +1103,7 @@ try {
 selected = doc.root.id;
 render(false);
 requestAnimationFrame(() => fit(false));
+if (restored && location.hash === "#roadmap" && doc.view !== "roadmap") setView("roadmap"); // von der Roadmap auf der Startseite
 if (!restored && !(liveOn() && /[#&]live=/.test(location.hash))) openNewDialog(true);
 // in einem anderen Bereich abgehakt (anderer Tab): Stand übernehmen
 window.addEventListener("storage", (e) => {

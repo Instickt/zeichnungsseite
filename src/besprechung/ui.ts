@@ -19,7 +19,11 @@ export function btn(label: string, cls = "", ic?: string, title?: string): HTMLB
   b.append(h("span", { text: label }));
   return b;
 }
+let heard: (text: string) => void = () => {};
+/** Hinweise auch an die Startseite geben, wenn von dort gesteuert wird */
+export const onToast = (fn: (text: string) => void): void => { heard = fn; };
 export function toast(text: string): void {
+  heard(text);
   const t = $("meet-toast");
   t.textContent = text;
   t.hidden = false;
