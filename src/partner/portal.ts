@@ -29,7 +29,7 @@ async function enter(): Promise<Account> {
 }
 const euro = (cent: number) => (cent / 100).toLocaleString("de-DE", { style: "currency", currency: "EUR" }), date = (t: number | string) => new Date(t).toLocaleDateString("de-DE");
 const phase = (): string => {
-  if (!account) return "Testphase: 30 Tage kostenlos, danach 49,99\u00a0€ netto im\u00a0Monat";
+  if (!account) return "Testphase: 30 Tage kostenlos";
   const day = new Date(account.until).toLocaleDateString("de-DE"), over = account.until > 0 && Date.now() >= account.until;
   return account.stand === "neu" ? "Du kannst alles einrichten. Die Links öffnen sich mit dem Start." : account.stand === "test" ? (over ? "Deine Testphase ist vorbei. Die Links sind zu." : `Testphase bis ${day}`) : account.stand === "ende" ? (over ? "Dein Vertrag ist beendet. Die Links sind zu." : `Gekündigt. Die Links laufen noch bis ${day}.`) : account.stand === "abo" ? (Date.now() < account.from ? `Testphase bis ${date(account.from)}, danach Abo` : "Abo aktiv") : "Dein Konto ist gesperrt.";
 };

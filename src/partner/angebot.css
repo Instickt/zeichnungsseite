@@ -14,7 +14,7 @@
 .a-liste { margin: 28px 0 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 48px; } .a-liste div { border-top: 1px solid var(--linie); padding: 18px 0; } .a-liste dt { font-weight: 700; font-size: 19px; } .a-liste dd { margin: 4px 0 0; color: var(--grau); }
 .a-schritte { list-style: none; counter-reset: s; margin: 20px 0 0; padding: 0; } .a-schritte li { counter-increment: s; display: flex; align-items: center; gap: 14px; min-height: 54px; font-weight: 600; font-size: 18px; }
 .a-schritte li::before { content: counter(s); flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--gelb); font-weight: 700; }
-.a-preis { background: var(--gelb); padding-block: clamp(36px, 5vw, 64px); } .a-preis p { margin-top: 12px; font-size: 18px; max-width: 46ch; } .a-zahl span { display: block; font-size: 17px; } .a-zahl b { display: block; font-size: clamp(48px, 7vw, 84px); line-height: 1.05; letter-spacing: -.03em; }
+.a-preis { background: var(--gelb); padding-block: clamp(36px, 5vw, 64px); } .a-preis p { font-size: 18px; max-width: 52ch; }
 .a-fuss { background: var(--ink); } .a-fuss .w { display: flex; flex-wrap: wrap; gap: 0 26px; padding-block: 14px; } .a-fuss a { min-height: 44px; display: inline-flex; align-items: center; color: #fff; }
 @media (max-width: 860px) {
   .a-hero .w, .a-zwei, .a-liste { grid-template-columns: minmax(0, 1fr); }
