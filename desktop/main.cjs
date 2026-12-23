@@ -27,6 +27,13 @@ const TYPES = {
 const parse = (u) => { try { return new URL(u); } catch { return null; } };
 /** Gehört die Adresse zu bkbCAD X? */
 const isOwn = (u) => { const x = parse(u); return !!x && x.origin === ORIGIN && x.pathname.startsWith(BASE); };
+/** Links von www.shop-bkb.de/cad zeigen auf dieselben Seiten: auf die Adresse im Programm umschreiben */
+function toOwn(u) {
+  const x = parse(u);
+  if (!x || x.protocol !== "https:" || !["www.shop-bkb.de", "shop-bkb.de"].includes(x.hostname)) return u;
+  const page = /^\/cad\/([\w-]+\.html)?$/.exec(x.pathname);
+  return page ? `${ORIGIN}${BASE}${page[1] ?? "index.html"}${x.search}${x.hash}` : u;
+}
 const isOwnOrigin = (u) => parse(u)?.origin === ORIGIN;
 
 /** Nur Web, Mail, Telefon und WhatsApp nach draußen geben, nie Dateien oder fremde Programme */
@@ -69,6 +76,7 @@ function createWindow(url = START) {
 
 app.on("web-contents-created", (_e, contents) => {
   contents.setWindowOpenHandler(({ url }) => {
+    if (toOwn(url) !== url) { createWindow(toOwn(url)); return { action: "deny" }; }
     // "about:blank": so sucht die Seite das Fenster einer laufenden Besprechung; "blob:" sind eigene PDFs und Bilder
     if (isOwn(url) || url === "" || url === "about:blank" || url.startsWith(`blob:${ORIGIN}/`)) return { action: "allow", overrideBrowserWindowOptions: windowOptions() };
     openOutside(url);
@@ -77,7 +85,8 @@ app.on("web-contents-created", (_e, contents) => {
   contents.on("will-navigate", (e) => {
     if (isOwn(e.url) || e.url.startsWith(`blob:${ORIGIN}/`)) return;
     e.preventDefault();
-    openOutside(e.url);
+    if (toOwn(e.url) !== e.url) void contents.loadURL(toOwn(e.url));
+    else openOutside(e.url);
   });
   // „Wirklich verlassen?“ zeigt der Browser selbst, ein Programm muss es selbst fragen
   contents.on("will-prevent-unload", (e) => {
@@ -128,7 +137,7 @@ async function searchUpdate() {
 
 /** Einladungslink (z. B. aus WhatsApp) im Programm statt im Browser öffnen */
 async function openCopiedLink() {
-  const link = (await clipboard.readText()).match(/https:\/\/\S+/)?.[0] ?? "";
+  const link = toOwn((await clipboard.readText()).match(/https:\/\/\S+/)?.[0] ?? "");
   if (isOwn(link)) { createWindow(link); return; }
   void dialog.showMessageBox({ type: "info", title: "bkbCAD X", message: "In der Zwischenablage ist kein bkbCAD-X-Link.", detail: "Kopiere zuerst den Einladungslink, zum Beispiel aus WhatsApp oder einer Mail, und wähle dann noch einmal „Kopierten Link öffnen“." });
 }

@@ -140,6 +140,13 @@ const outside = await app.evaluate(() => globalThis.outside);
 check("WhatsApp öffnet außerhalb, Dateipfade nie", outside.length === 2 && outside.every((u) => /wa\.me|^whatsapp:/.test(u)), outside.join(" "));
 check("Programm bleibt dabei auf seiner Seite", page.url().startsWith(ONLINE));
 
+// Link von www.shop-bkb.de/cad: gleiche Seite, bleibt im Programm
+const shop = app.waitForEvent("window");
+await app.evaluate(({ clipboard, Menu }) => { clipboard.writeText("Komm dazu: https://www.shop-bkb.de/cad/kuehllast.html#probe"); Menu.getApplicationMenu().items[0].submenu.items[2].click(); });
+const shopWindow = await shop; await shopWindow.waitForLoadState();
+check("Link von shop-bkb.de/cad öffnet im Programm", shopWindow.url() === `${ONLINE}kuehllast.html#probe`, shopWindow.url());
+await shopWindow.close();
+
 /* ---------- Gemeinsam arbeiten: Programm mit einem Handy im Browser ---------- */
 if (servers) {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: ["--no-sandbox", "--disable-features=LocalNetworkAccessChecks", ...flags] });
