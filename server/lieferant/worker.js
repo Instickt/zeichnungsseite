@@ -160,10 +160,12 @@ export class Verzeichnis {
     }
     if (path === "/code" || path === "/key") {
       const kind = path.slice(1);
-      if (await this.blocked(kind, d.ip, kind === "key" ? 10 : 30)) return json({ error: "warten" }, 429);
+      // Kundencodes sind kurz: nach zu vielen Fehlversuchen ist ganz Schluss. Ein gültiger Schlüssel (32 Zeichen, nicht zu erraten)
+      // geht trotzdem, sonst sperrt ein Kollege im selben Netz den Lieferanten aus.
+      const stop = await this.blocked(kind, d.ip, kind === "key" ? 10 : 30); if (stop && kind === "code") return json({ error: "warten" }, 429);
       let sid = d.value ? await this.store.get(`${kind}:${d.value}`) : null;
       if (!sid && kind === "key" && d.value) { const t = await this.store.get(`ses:${d.value}`); if (t && Date.now() < t.until) sid = t.sid; else if (t) return json({ error: "abgelaufen" }, 404); }
-      if (sid) return json({ sid }); await this.miss(kind, d.ip); return json({ error: "nicht aktiv" }, 404);
+      if (sid) return json({ sid }); if (stop) return json({ error: "warten" }, 429); await this.miss(kind, d.ip); return json({ error: "nicht aktiv" }, 404);
     }
     if (path === "/mitglied") {
       const sid = await this.store.get(`mid:${d.mid}`); if (!sid) return json({ error: "kein Konto" }, 404);

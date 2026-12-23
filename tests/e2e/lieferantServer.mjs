@@ -71,7 +71,7 @@ for (const mobile of [false, true]) {
   const opt = mobile ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : { viewport: { width: 1366, height: 820 } };
   // Lieferant meldet sich an und legt einen Kunden an
   const lc = await browser.newContext(opt), l = await lc.newPage(); l.on("pageerror", (e) => errors.push(`${n} Konto: ${e.message}`));
-  await l.goto(url("lieferant.html")); await l.fill("#key", "falsch"); await l.click("form .k"); await l.waitForFunction(() => /stimmt nicht/.test(document.querySelector('[role="alert"]')?.textContent ?? ""));
+  await l.goto(url("lieferant.html")); await l.fill("#key", "falsch"); await l.click("form .k"); await l.waitForFunction(() => /stimmt nicht|Zu viele/.test(document.querySelector('[role="alert"]')?.textContent ?? ""));
   await l.fill("#key", A.key); await l.click("form .k"); await l.waitForSelector("#n-name");
   r.check(`${n}: Konto zeigt das Testende`, /Testphase bis/.test(await l.textContent(".test")));
   await l.fill("#n-name", `Neu ${n}`); await l.fill("#n-no", "4711"); await l.click("form .k"); await l.waitForFunction(() => document.querySelector("#say")?.textContent === "Link ist fertig");
@@ -101,13 +101,21 @@ for (const mobile of [false, true]) {
   await l.locator("main .k", { hasText: "Kündigen" }).click(); await l.click("dialog[open] .k:has-text('Abo kündigen')"); await l.waitForFunction(() => /^Testphase bis [\d.]+$/.test(document.querySelector(".test")?.textContent ?? "")); r.check(`${n}: Kündigung im Test`, true);
   r.check(`${n}: Vertrag passt in die Breite`, await l.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await l.click('[data-tab="bestellung"]'); await l.click("text=Abmelden"); await l.waitForSelector("#key"); r.check(`${n}: Abmelden, Anmeldung führt zum Shop`, /shop-test/.test(await l.getAttribute("#shop-login", "href")));
+  // Verwaltung für den Betreiber
+  const bc = await browser.newContext(opt), g = await bc.newPage(); g.on("pageerror", (e) => errors.push(`${n} Betreiber: ${e.message}`)); await g.goto(url("lieferant.html?betreiber"));
+  await g.fill("#o-code", "falsch"); await g.click("form .k"); await g.waitForSelector("text=Dieser Code stimmt nicht."); await g.fill("#o-code", CODE); await g.click("form .k"); await g.waitForSelector("#o-liste");
+  await g.fill("#o-name", `Probe ${n}`); await g.click("form .k"); const nk2 = await g.textContent("#neuer-key"); r.check(`${n}: Betreiber legt an, Schlüssel gilt`, (await konto(nk2)).s === 200); await g.click("text=Fertig");
+  const row = () => g.locator(".cl", { hasText: `Probe ${n}` }), yes = async (b, y) => { await row().locator(".k", { hasText: b }).click(); await g.click(`dialog[open] .k:has-text("${y}")`); await g.waitForSelector("dialog", { state: "detached" }); };
+  await yes("Starten", "Jetzt starten"); r.check(`${n}: Betreiber startet den Test`, /Test bis/.test(await row().textContent()) && (await konto(nk2)).d.meta.stand === "test"); if (process.env.SHOTS) await g.screenshot({ path: `${process.env.SHOTS}/betreiber-${n}.png` });
+  r.check(`${n}: Verwaltung passt in die Breite`, await g.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await yes("Sperren", "Sperren"); r.check(`${n}: Betreiber sperrt`, (await konto(nk2)).d.meta.stand === "gesperrt"); await yes("Löschen", "Endgültig löschen"); r.check(`${n}: Betreiber löscht`, (await row().count()) === 0 && (await konto(nk2)).s >= 401); await bc.close();
   // vom Shop-Konto ins Lieferanten-Konto
   const mid = `${mobile ? "h" : "p"}${rnd()}`, sc = await browser.newContext(opt), z = await sc.newPage(); z.on("pageerror", (e) => errors.push(`${n} Shop: ${e.message}`));
   await sc.route(/\/wix\.js$/, async (x) => x.fulfill({ contentType: "text/javascript", body: readFileSync("public/shop-test/wix.js", "utf8").replace("{ api: '', seite: '' }", JSON.stringify({ api: API, seite: url("lieferant.html") })) }));
   await sc.route("https://www.wixapis.com/**", (x) => x.fulfill({ headers: { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" }, contentType: "application/json", body: JSON.stringify(/members/.test(x.request().url()) ? { member: { loginEmail: "a@b.example", contact: { firstName: "Test" } } } : { orders: [], products: [], cart: null }) }));
   await sc.addInitScript((a) => { if (!localStorage.getItem("bkb-shop-besucher")) localStorage.setItem("bkb-shop-besucher", JSON.stringify({ a, r: "x", bis: Date.now() + 9e6, m: true })); }, token(mid));
   await z.goto(url("shop-test/index.html#/konto")); await z.click('[data-tu="l-anmelden"]'); await z.waitForSelector("#l-name"); if (process.env.SHOTS) await z.screenshot({ path: `${process.env.SHOTS}/shop-${n}.png` });
-  await z.fill("#l-key", "falsch"); await z.click('[data-tu="l-verbinden"]'); await z.waitForSelector("text=Dieser Schlüssel stimmt nicht.");
+  await z.fill("#l-key", "falsch"); await z.click('[data-tu="l-verbinden"]'); await z.waitForFunction(() => /Schlüssel stimmt nicht|Zu viele Versuche/.test(document.body.textContent));
   await z.fill("#l-name", `Firma ${n}`); await z.click('[data-tu="l-anfragen"]'); await z.waitForSelector("#n-name");
   r.check(`${n}: vom Shop ins neue Lieferanten-Konto`, /Start/.test(await z.textContent(".test")) && !/eintritt/.test(z.url()));
   await z.goto(url("shop-test/index.html#/konto")); await z.click('[data-tu="l-anmelden"]'); await z.waitForSelector("#n-name"); r.check(`${n}: beim nächsten Mal direkt drin`, true);
@@ -120,6 +128,8 @@ await op("stand", { id: A.id, stand: "ende" }); r.check("Gekündigt: Links laufe
 await op("stand", { id: A.id, stand: "gesperrt" }); r.check("Konto gesperrt: alle Links zu", (await req(`/k/${c1}`)).s === 404);
 await op("stand", { id: A.id, stand: "abo" }); const mo = (await op("liste")).d.list.find((x) => x.id === A.id).months;
 r.check("Betreiber sieht offene Monate und hakt sie ab", mo.length >= 1 && !mo[0].paid && (await op("bezahlt", { id: A.id, month: mo[0].id })).d.months[0].paid); r.check("Abo: Links offen", (await req(`/k/${c1}`)).s === 200);
-await op("loeschen", { id: A.id }); await op("loeschen", { id: B.id }); r.check("gelöscht: Konto und Links weg", (await konto(A.key)).s === 401 && (await req(`/k/${c1}`)).s === 404 && !(await op("liste")).d.list.some((x) => x.id === A.id));
+await op("loeschen", { id: A.id }); await op("loeschen", { id: B.id }); r.check("gelöscht: Konto und Links weg", (await konto(A.key)).s >= 401 && (await req(`/k/${c1}`)).s === 404 && !(await op("liste")).d.list.some((x) => x.id === A.id));
+let kl = 0; for (let i = 0; i < 12; i++) kl = (await konto("x".repeat(32))).s; const D = (await op("neu", { name: "Lieferant D" })).d;
+r.check("Schlüssel raten wird gebremst, der richtige geht weiter", kl === 429 && (await konto(D.key)).s === 200); await op("loeschen", { id: D.id });
 let last = 0; for (let i = 0; i < 40 && last !== 429; i++) last = (await req(`/k/${rnd()}`)).s; r.check("Codes durchprobieren wird gebremst", last === 429);
 process.exit(r.finish());

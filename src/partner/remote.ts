@@ -1,10 +1,11 @@
 /**
- * Verbindung zum Server der Lieferanten (server/lieferant/worker.js). Ohne VITE_PARTNER_URL läuft nur die Vorschau im Browser.
+ * Verbindung zum Server der Lieferanten (server/lieferant/worker.js). VITE_PARTNER_URL="" (leer) = nur die Vorschau im Browser,
+ * so läuft auch der Entwicklungsserver.
  * Die Ansicht eines Kunden bleibt auf seinem Gerät gemerkt, damit er auch ohne Netz weiterzeichnen kann.
  */
 import type { Supplier } from "./config";
 
-export const API = ((import.meta.env.VITE_PARTNER_URL as string | undefined) ?? "").replace(/\/$/, "");
+export const API = ((import.meta.env.VITE_PARTNER_URL as string | undefined) ?? (import.meta.env.PROD ? "https://leitungsplan.marcel-baumann1.workers.dev" : "")).replace(/\/$/, "");
 /** Anfang der Kundenlinks; ohne Angabe diese Seite selbst */
 const LINK = (import.meta.env.VITE_PARTNER_LINK as string | undefined) ?? "";
 export const linkFor = (code: string): string => (LINK ? LINK + code : new URL(`planung.html?k=${code}`, location.href).href);
