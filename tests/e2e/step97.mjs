@@ -258,6 +258,7 @@ await page.click("#pl-3d-bottom");
 const camZ = await page.evaluate(() => window.__plan.view3d.camera.position.z);
 R.check("Von unten: Kamera unter dem Plan", camZ < 0, String(camZ));
 await shot("gebaeude-05-3d-von-unten");
+await page.click("#pl-3d-levels-tab");
 await page.uncheck("#pl-3d-lv-1");
 info = await page.evaluate(() => window.__plan.view3d.info());
 R.check("Ebene ausblenden: Decken-Ebene aus", info.hiddenLevels.includes(ceilLv.id), JSON.stringify(info.hiddenLevels));

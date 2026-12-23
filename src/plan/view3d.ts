@@ -36,6 +36,21 @@ const h = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, 
   return el;
 };
 
+/** Feld am Bildrand: zu sehen ist nur die Lasche, antippen oder wischen schiebt es auf und zu */
+function sideTab(id: string, side: "left" | "right", sign: string, name: string, title: string, panel: HTMLElement): { el: HTMLElement; set: (on: boolean) => void } {
+  const tab = h("button", { type: "button", class: "pl-3d-tab", id: `${id}-tab`, title, "aria-label": title, "aria-controls": `${id}-panel` }, icon(sign, 20), h("span", { text: name }));
+  panel.id = `${id}-panel`;
+  const el = h("div", { class: `pl-3d-side pl-3d-${side}`, id }, tab, panel);
+  const set = (on: boolean) => { el.classList.toggle("open", on); tab.setAttribute("aria-expanded", String(on)); };
+  let from: number | null = null, swiped = false;
+  tab.addEventListener("pointerdown", (e) => { from = e.clientX; swiped = false; tab.setPointerCapture(e.pointerId); });
+  tab.addEventListener("pointermove", (e) => { if (from === null || Math.abs(e.clientX - from) < 14) return; swiped = true; set(e.clientX < from === (side === "right")); from = null; });
+  tab.addEventListener("pointerup", () => { from = null; });
+  tab.addEventListener("click", () => { if (swiped) swiped = false; else set(!el.classList.contains("open")); });
+  set(false);
+  return { el, set };
+}
+
 const OPAQUE_WALL = 1, GHOST_WALL = 0.13, /** Wände aus dem Kamera-Aufmaß tragen die Leitung und bleiben deutlicher stehen */ GHOST_AUTO = 0.42, GHOST_ROOM = 0.2, CEILING_OPACITY = 0.3, GHOST_CEILING = 0.07;
 
 export interface View3dInfo {
@@ -77,7 +92,8 @@ export function setupView3d(getPage: () => PlanPage, getAssets: () => Record<str
   title.after(liveTag);
   const host = h("div", { class: "pl-3d-host", id: "pl-3d-host" });
   const marks = h("div", { class: "pl-3d-marks", id: "pl-3d-marks" });
-  const levelBox = h("div", { class: "pl-3d-levels", id: "pl-3d-levels" });
+  const levelBox = h("div", { class: "pl-3d-panel" });
+  const levelSide = sideTab("pl-3d-levels", "right", "layers", "Ebenen", "Ebenen ein- und ausblenden", levelBox);
   const hint = h("div", { class: "pl-3d-hint", id: "pl-3d-hint" });
   hint.innerHTML = "<b>Drehen:</b> linke Maustaste oder Mausrad gedrückt ziehen (auch von unten; am Handy ein Finger) · <b>Zoomen:</b> Mausrad (zwei Finger) · <b>Verschieben:</b> rechte Maustaste" + (opts.viewer ? "" : " · <b>Esc</b> schließt");
   if (document.documentElement.classList.contains("m")) hint.innerHTML = "<b>Ein Finger:</b> drehen · <b>Zwei Finger:</b> zoomen und verschieben";
@@ -85,10 +101,12 @@ export function setupView3d(getPage: () => PlanPage, getAssets: () => Record<str
   const labelsCb = h("input", { type: "checkbox", id: "pl-3d-labels" }) as HTMLInputElement;
   const dimsCb = h("input", { type: "checkbox", id: "pl-3d-dims" }) as HTMLInputElement;
   dimsCb.checked = true;
-  const showBox = h("div", { class: "pl-3d-show", id: "pl-3d-show" }, h("strong", { text: "Anzeigen" }),
+  const showSide = sideTab("pl-3d-show", "left", "measure", "Maße", "Beschriftung und Bemaßung ein- und ausblenden", h("div", { class: "pl-3d-panel" }, h("strong", { text: "Anzeigen" }),
     h("label", { title: "Orange Schilder „Wanddurchgang“ / „Deckendurchgang“" }, labelsCb, h("span", { text: "Beschriftung" })),
-    h("label", { title: "Maße an den Wanddurchgängen: Höhe ab Boden und Abstand zur Kante" }, dimsCb, h("span", { text: "Bemaßung" })));
-  host.append(marks, levelBox, hint, legend, showBox);
+    h("label", { title: "Maße an den Wanddurchgängen: Höhe ab Boden und Abstand zur Kante" }, dimsCb, h("span", { text: "Bemaßung" }))));
+  host.append(marks, levelSide.el, hint, legend, showSide.el);
+  // Am Handy ist der Platz knapp: Wer das Bild anfasst, bekommt es wieder ganz
+  host.addEventListener("pointerdown", (e) => { if (e.pointerType === "touch" && e.target instanceof HTMLCanvasElement) { levelSide.set(false); showSide.set(false); } });
   const camBtn = h("button", { type: "button", id: "pl-3d-camera", class: "pl-back-camera" }); camBtn.hidden = true;
   camBtn.addEventListener("click", () => { dlg.close(); opts.camera!.go(); });
   /** Der Weg zurück kann sich ändern, während 3D offen ist (Kamera geht nach einer Weile aus) */
@@ -237,6 +255,7 @@ export function setupView3d(getPage: () => PlanPage, getAssets: () => Record<str
 
   function levelList(page: PlanPage): void {
     levelBox.replaceChildren(h("strong", { text: "Ebenen" }));
+    levelSide.el.hidden = !S || S.levels.length < 2;
     if (!S) return;
     S.levels.slice().reverse().forEach((l) => {
       const i = S!.levels.indexOf(l);
@@ -254,7 +273,7 @@ export function setupView3d(getPage: () => PlanPage, getAssets: () => Record<str
   const signature = (p: PlanPage) => JSON.stringify([p.id, p.elements, p.levels, p.layers, p.background, p.backgroundVisible]);
   let shown = "", syncTimer = 0, liveTimer = 0;
   async function build(page: PlanPage): Promise<void> {
-    const next = await buildPlanScene(page, getAssets(), { levelPlanes: !opts.viewer });
+    const next = await buildPlanScene(page, getAssets(), { levelPlanes: false });
     S?.dispose();
     S = next;
     shown = signature(page);
@@ -357,6 +376,7 @@ export function setupView3d(getPage: () => PlanPage, getAssets: () => Record<str
   async function open(): Promise<void> {
     const page = getPage();
     busy = true;
+    levelSide.set(false); showSide.set(false);
     syncCamera(); dlg.showModal();
     hiddenLevels.clear();
     envOn = !!opts.envOn;
