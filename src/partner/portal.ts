@@ -7,7 +7,7 @@ import { btn as plain, groupsOf, h } from "./dom";
 import { importFile } from "./importer";
 import { search } from "./match";
 import { API, SHOP, accountKey, changeContract, enterFromShop, keepView, leave, linkFor, openAccount, saver, setAccountKey, type Account } from "./remote";
-import { FEATURES, USES, load, logoOf, newCode, sample, save, setActive, type Article, type Client, type Rights } from "./config";
+import { FEATURES, USES, footprint, load, logoOf, modelKind, newCode, sample, save, setActive, type Article, type Client, type Rights } from "./config";
 
 const btn = (text: string, fn: () => void, cls = "k") => plain(text, fn, cls);
 const account = API ? await enter() : null, store = account && saver(account);
@@ -58,12 +58,19 @@ function rightsDialog(c: Client): void {
 }
 const input = (label: string, value: string, set: (v: string) => void, attrs: Record<string, string> = {}) => { const i = h("input", { type: "text", value, ...attrs }); i.addEventListener("change", () => { set(i.value.trim()); keep(); }); return h("label", { class: "f" }, label, i); };
 
+/** Was bis zum ersten Kunden noch fehlt, in der besten Reihenfolge; verschwindet, wenn alles da ist */
+function firstSteps(): HTMLElement[] {
+  const all: [Tab, string, string, boolean][] = [["bestellung", "E-Mail für Bestellungen eintragen", "Dorthin schicken deine Kunden ihre Bestellung.", !!s.email], ["aussehen", "Logo hochladen", "Es steht im Programm, auf den Geräten und auf jeder Bestellung.", !!s.logo], ["artikel", "Artikel hochladen", "Dann füllt sich die Bestellliste beim Zeichnen von allein.", s.articles.length > 0], ["kunden", "Ersten Kunden anlegen", "Du bekommst seinen Link und siehst das Programm wie er.", s.clients.length > 0]];
+  const done = all.filter((x) => x[3]).length; if (!account || done === all.length) return [];
+  const next = all.find((x) => !x[3])!;
+  return [h("section", { class: "los", id: "los" }, h("h2", { text: done ? `Noch ${all.length - done} von ${all.length} Schritten` : "In 4 Schritten startklar" }), h("ol", {}, ...all.map((x) => h("li", { class: x[3] ? "ok" : x === next ? "jetzt" : "" }, h("span", {}, h("b", { text: x[1] }), h("small", { text: x[3] ? "Erledigt" : x[2] })), ...(x[3] ? [] : [btn("Los", () => { tab = x[0]; history.replaceState(null, "", `#${tab}`); draw(); (tab === "bestellung" ? document.getElementById("b-mail") : tab === "kunden" ? document.getElementById("n-name") : null)?.focus(); }, x === next ? "k" : "k w2")])))))];
+}
 const VIEW: Record<Tab, () => HTMLElement[]> = {
   kunden: () => {
     const n = h("input", { type: "text", id: "n-name", required: "" }), no = h("input", { type: "text", id: "n-no", required: "" }), m = h("input", { type: "email", id: "n-mail" });
     const f = h("form", {}, h("label", { class: "f" }, "Name des Kunden", n), h("label", { class: "f" }, "Kundennummer bei dir", no), h("label", { class: "f" }, "E-Mail (freiwillig)", m), h("button", { class: "k", text: "Kunde anlegen und Link erstellen" }));
     f.addEventListener("submit", (e) => { e.preventDefault(); s.clients.unshift({ code: newCode(), name: n.value.trim(), customerNo: no.value.trim(), email: m.value.trim(), blocked: false }); keep("Link ist fertig"); draw(); });
-    return [...(s.email ? [] : [h("p", { id: "mail-fehlt" }, "Es fehlt noch deine E-Mail für Bestellungen. ", btn("Jetzt eintragen", () => { tab = "bestellung"; draw(); document.getElementById("b-mail")?.focus(); }, "k w2"))]), h("h2", { text: "Neuer Kunde" }), f, h("h2", { text: "Deine Kunden" }), h("p", { class: "g", text: "Jeder Kunde hat seinen eigenen Link. Daran erkennt ihn das Programm und trägt seine Kundennummer in die Bestellung ein." }),
+    return [...firstSteps(), h("h2", { text: "Neuer Kunde" }), f, h("h2", { text: "Deine Kunden" }), h("p", { class: "g", text: "Jeder Kunde hat seinen eigenen Link. Daran erkennt ihn das Programm und trägt seine Kundennummer in die Bestellung ein." }),
       h("div", {}, ...s.clients.map((c) => h("div", { class: `cl${c.blocked ? " off" : ""}` }, h("div", {}, h("b", { text: c.name }), h("div", { class: "g", text: `Kundennummer ${c.customerNo} · ${c.blocked ? "gesperrt" : c.own ? "eigene Einstellungen" : "sieht dasselbe wie alle"}` }), h("code", { text: linkOf(c) })),
         h("div", { class: "row" }, ...(c.blocked ? [] : [btn("Link kopieren", () => { navigator.clipboard.writeText(linkOf(c)).then(() => tell("Link kopiert"), () => tell("Bitte den Link markieren und kopieren")); }, "k w2"), btn("Rechte", () => rightsDialog(c), "k w2")]), btn(c.blocked ? "Freigeben" : "Sperren", () => { c.blocked = !c.blocked; keep(c.blocked ? "Link gesperrt" : "Link freigegeben"); draw(); }, "k w2"), ...(c.blocked ? [] : [btn("Ansehen", () => void preview(c))])))))];
   },
@@ -74,8 +81,8 @@ const VIEW: Record<Tab, () => HTMLElement[]> = {
     const q = h("input", { type: "search", id: "a-q", placeholder: "Name, Größe oder Nummer", "aria-label": "Artikel suchen", value: find.q }), g = h("select", { id: "a-group", "aria-label": "Gruppe" }, h("option", { value: "", text: "Alle Gruppen" }), ...groupsOf(s.articles).map(([v, n]) => h("option", { value: v, text: `${v} (${n})` })));
     g.value = find.group; const tb = h("tbody"), more = h("div"), hits = h("p", { class: "g", role: "status" });
     const row = (a: Article) => {
-      const u = h("select", { "aria-label": `${a.no} gehört im Plan zu` }, ...USES.map((x) => h("option", { value: x.id, text: x.name }))), z = h("input", { type: "text", value: a.size, "aria-label": `${a.no} Größe`, placeholder: "Größe" }), sized = () => { z.hidden = ["", "pump", "boden", "wand"].includes(a.use); };
-      u.value = a.use; sized(); u.addEventListener("change", () => { a.use = u.value as string; if (["", "pump", "boden", "wand"].includes(a.use)) a.size = z.value = ""; sized(); keep(); }); z.addEventListener("change", () => { a.size = z.value.trim(); keep(); });
+      const u = h("select", { "aria-label": `${a.no} gehört im Plan zu` }, ...USES.map((x) => h("option", { value: x.id, text: x.name }))), z = h("input", { type: "text", value: a.size, "aria-label": `${a.no} Größe`, placeholder: "Größe" }), sized = () => { z.hidden = ["", "pump", "boden", "wand"].includes(a.use); z.placeholder = modelKind(a.use) ? "Breite × Tiefe in mm" : "Größe"; };
+      u.value = a.use; sized(); u.addEventListener("change", () => { a.use = u.value as string; if (["", "pump", "boden", "wand"].includes(a.use) || (modelKind(a.use) && !footprint(a.size))) a.size = z.value = ""; sized(); keep(); }); z.addEventListener("change", () => { a.size = z.value.trim(); keep(); });
       const c = h("input", { type: "checkbox", role: "switch", "aria-label": `${a.no} anzeigen` }); c.checked = a.show; c.addEventListener("change", () => { a.show = c.checked; keep(c.checked ? "Kunden sehen den Artikel" : "Artikel ausgeblendet"); });
       const pic = a.pic && s.pics?.[a.pic];
       return h("tr", {}, h("td", {}, h("b", { text: a.no }), h("small", { text: a.pack })), h("td", {}, h("div", { class: "art" }, ...(pic ? [h("img", { src: pic, alt: "", loading: "lazy" })] : []), h("span", { text: a.name }))), h("td", {}, h("div", { class: "use" }, u, z)), h("td", {}, c));

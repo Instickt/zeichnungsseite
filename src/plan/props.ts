@@ -269,6 +269,7 @@ function deviceSection(env: PropsEnv, e: Device): HTMLElement[] {
       const d = el as Device;
       if (d.color === DEVICE_KIND[d.kind].color) d.color = DEVICE_KIND[v].color;
       d.kind = v;
+      delete d.item;
     }),
     textField(env, e, "el-label", "Bezeichnung im Plan", e.label, (el, v) => ((el as Device).label = v), "z. B. IG 1"),
     textField(env, e, "el-model", "Hersteller / Typ", e.model, (el, v) => ((el as Device).model = v), "optional, nur wenn bekannt"),
@@ -280,7 +281,7 @@ function deviceSection(env: PropsEnv, e: Device): HTMLElement[] {
     h("h3", { class: "sub-h", text: "Montage" }),
     heightField(env, e, "el-dev-mount", "Montagehöhe über Fußboden", (x) => x.mountHeight, (x, v) => (x.mountHeight = v)),
     textField(env, e, "el-dev-mount-ref", "Bezug der Montagehöhe", e.mountReference, (el, v) => ((el as Device).mountReference = v), "z. B. Unterkante Gerät"),
-    selectField(env, e, "el-dev-console", "Konsole", (e.mount ?? "") as "" | "boden" | "wand", [["", "keine / nicht angegeben"], ["boden", "Bodenkonsole"], ["wand", "Wandkonsole"]], (el, v) => ((el as Device).mount = v || null)),
+    selectField(env, e, "el-dev-console", "Konsole", (e.mount ?? "") as "" | "boden" | "wand", [["", "keine / nicht angegeben"], ["boden", "Bodenkonsole"], ["wand", "Wandkonsole"]], (el, v) => { (el as Device).mount = v || null; delete (el as Device).mountItem; }),
     textField(env, e, "el-note", "Notiz", e.note, (el, v) => ((el as Device).note = v), "optional"),
     colorField(env, e, DEVICE_KIND[e.kind].color),
   ];

@@ -232,6 +232,10 @@ export interface Device extends OnLevel {
   note: string;
   /** Aufstellung auf Boden- oder Wandkonsole; fehlt = nicht angegeben */
   mount?: DeviceMount | null;
+  /** gewählte Ausführung aus der Artikelliste des Lieferanten; nur in der Kundenansicht */
+  mountItem?: { no: string; name: string };
+  /** gewähltes Modell aus der Artikelliste des Lieferanten; nur in der Kundenansicht */
+  item?: { no: string; name: string };
   /** Schall nachts beim Nachbarn (nur Außengerät, freiwillig) */
   sound?: SoundPlan;
 }

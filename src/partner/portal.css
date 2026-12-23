@@ -32,3 +32,7 @@ dialog { width: min(720px, calc(100vw - 24px)); max-height: calc(100dvh - 40px);
 .top img { height: 34px; }
 .find { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 12px; } .art { display: flex; align-items: center; gap: 12px; } .art img { width: 46px; height: 46px; object-fit: contain; flex: none; } .use { display: grid; gap: 6px; } .use [hidden] { display: none; }
 @media (max-width: 760px) { .find { grid-template-columns: minmax(0, 1fr); } }
+.los { background: var(--tint); border-radius: 18px; padding: 20px; } .los h2 { margin: 0 0 6px; }
+.los ol { list-style: none; counter-reset: los; margin: 0; padding: 0; } .los li { counter-increment: los; display: flex; align-items: center; gap: 14px; min-height: 68px; padding: 10px 0; border-top: 1px solid var(--linie); } .los li:first-child { border: 0; }
+.los li::before { content: counter(los); flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; background: #fff; } .los li.jetzt::before { background: var(--gelb); } .los li.ok::before { content: "✓"; background: #1f7a4d; color: #fff; }
+.los span { flex: 1; } .los b, .los small { display: block; } .los small { color: var(--grau); font-size: 14.5px; } .los li.ok b { font-weight: 500; }

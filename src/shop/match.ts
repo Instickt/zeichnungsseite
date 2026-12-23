@@ -232,6 +232,7 @@ function matchOne(need: Need, c: Catalog, spare: number, before: (type: string) 
       // kleine Pumpen für Klimageräte zuerst, Behälterpumpen danach
       offers.sort((a, b) => Number(inGroup(a.article, "kondensat/Behälterpumpen")) - Number(inGroup(b.article, "kondensat/Behälterpumpen")) || a.price - b.price);
       return offers.length ? { need, offers, choose: "bauart", none: "" } : none(need, NOTHING); }
+    case "device": return none(need, NOTHING);
     case "bracket": {
       const offers = w.mount === "wand" ? pieceOffers(from("befestigung/Wandkonsolen"), (t) => !/^Stütze|Bodenstütze/.test(t), need.qty) : pieceOffers(from("befestigung/Dämpfungssockel"), (t) => /\bset\b|2 (Stück|Sockel)/i.test(t), need.qty);
       const whole = (o: Offer) => Number(!/Traverse|\bSet\b/i.test(o.article.name));

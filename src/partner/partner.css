@@ -105,3 +105,21 @@ body.bkb.bkb .px-dlg :is(input, select) { min-height: 44px; }
   .px-act { grid-column: 1 / -1; } .px-act > * { flex: 1; } .px-step button { flex: 1; }
 }
 html.m body:has(.pl-devlist:not([hidden])) #px-back { display: none; }
+/* Ausführung der Konsole direkt am Gerät */
+.pl-mm-kinds { display: grid; gap: 6px; max-height: 236px; overflow-y: auto; overscroll-behavior: contain; }
+.pl-mm-kinds button { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; width: 100%; min-height: 44px; padding: 6px 10px; text-align: left; white-space: normal; line-height: 1.25; }
+.pl-mm-kinds small { opacity: .75; font-size: 12px; }
+/* Geräte des Lieferanten in der Geräteauswahl */
+#pl-devlist:has(.px-models) { max-height: calc(100% - 4.2rem); overflow-y: auto; box-sizing: border-box; }
+html.m #pl-devlist:has(.px-models) { max-height: calc(100% - 1rem); }
+.px-models-box { width: min(640px, calc(100vw - 3.4rem)); }
+html.m .px-models-box { width: auto; }
+.px-models-head { margin: 0 0 8px; font-weight: 700; font-size: 15px; }
+.px-models { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.px-models-box input { width: 100%; min-height: 44px; margin-bottom: 8px; }
+.px-model { display: grid; justify-items: center; align-content: start; gap: 3px; padding: 10px 8px; border-radius: 10px; text-align: center; white-space: normal; }
+.px-model:hover, .px-model:focus-visible { border-color: var(--px); }
+.px-model img { width: 100%; height: 84px; object-fit: contain; }
+.px-model b { font-size: 13.5px; line-height: 1.25; }
+.px-model small { font-size: 12px; color: #b8c0ca; }
+.px-models-more { margin: 14px 0 8px; font-size: 12.5px; color: #b8c0ca; }

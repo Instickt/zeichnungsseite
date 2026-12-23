@@ -1,5 +1,5 @@
 /** Artikelsuche beim Lieferanten: finden, dazu bestellen oder gleich damit zeichnen. */
-import type { Article, Supplier } from "./config";
+import { modelKind, type Article, type Supplier } from "./config";
 import { btn, groupsOf, h } from "./dom";
 import { search } from "./match";
 
@@ -24,7 +24,7 @@ export function setupFind(env: FindEnv): { open(): void } {
   function card(a: Article): HTMLElement {
     const pic = a.pic && env.supplier.pics?.[a.pic], n = env.extra(a.no), plan = env.planned(a.no), act = h("div", { class: "px-act" });
     const set = (v: number) => { env.setExtra(a, v); const fresh = card(a); el.replaceWith(fresh); fresh.querySelector<HTMLElement>(".px-act button:last-child")?.focus(); };
-    if (env.draw && DRAW.includes(a.use)) act.append(btn("Einzeichnen", () => { dlg.close(); env.draw!(a); }, "px-draw"));
+    if (env.draw && (DRAW.includes(a.use) || modelKind(a.use))) act.append(btn("Einzeichnen", () => { dlg.close(); env.draw!(a); }, "px-draw"));
     if (n) { const less = btn("−", () => set(n - 1)), plus = btn("+", () => set(n + 1)); less.setAttribute("aria-label", "Eins weniger"); plus.setAttribute("aria-label", "Eins mehr"); act.append(h("span", { class: "px-step" }, less, h("b", { text: String(n) }), plus)); }
     else act.append(btn("Dazubestellen", () => set(1), "px-add"));
     const el = h("article", { class: "px-art", "data-no": a.no }, h("span", { class: "px-pic" }, ...(pic ? [h("img", { src: pic, alt: "", loading: "lazy" })] : [])),

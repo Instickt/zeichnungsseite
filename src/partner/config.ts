@@ -6,6 +6,8 @@
  * Vorschau: Dann liegen sie nur in diesem Browser (localStorage).
  */
 import type { TradeId } from "../aufmass/trades";
+import { DEVICE_KIND } from "../plan/elements";
+import type { DeviceKind } from "../plan/model";
 import { API, kept } from "./remote";
 
 export type FeatureId = "kamera" | "d3" | "stueckliste" | "angebot" | "protokoll" | "schall" | "montage";
@@ -45,12 +47,21 @@ export const FEATURES: { id: FeatureId; name: string; text: string; off: string[
  */
 export const CLOSED = [".bkb-titlebar .area", ".area-sep", ".bkb-search", ".m-drawer-search", ".m-drawer-areas", ".m-drawer-cap", "#pl-live", "#live-rooms-btn", "#live-m-people", "#live-people-panel", "#pl-share", "#sc-open-btn", ".sc-pill", "#pl-3d-share", "#ko-open-btn"];
 /** Wozu ein Artikel im Plan gehören kann */
+/** Geräte, die ein Lieferant als Modell anbieten kann; „Größe“ ist dann Breite × Tiefe in mm */
+export const MODEL_KINDS: readonly DeviceKind[] = ["aussengeraet", "aussengeraet-gross", "wandgeraet", "kassette", "einweg-kassette", "deckengeraet", "truhengeraet", "kanalgeraet", "standgeraet", "verteiler", "kondensatpumpe"];
+export const modelUse = (k: DeviceKind): string => (k === "kondensatpumpe" ? "pump" : `g-${k}`);
+export const modelKind = (use: string): DeviceKind | null => MODEL_KINDS.find((k) => modelUse(k) === use) ?? null;
+/** „870 × 350 mm“ → Breite und Tiefe */
+export function footprint(size: string): { width: number; depth: number } | null {
+  const m = /^\s*(\d{2,4})(?:\s*mm)?\s*[x×*]\s*(\d{2,4})(?:\s*mm)?\s*$/i.exec(size); return m && { width: Number(m[1]), depth: Number(m[2]) };
+}
 export const USES: { id: string; name: string; unit: "m" | "Stk" }[] = [
   { id: "", name: "Nur in der Artikelsuche", unit: "Stk" },
   { id: "pair", name: "Doppelleitung Kältemittel", unit: "m" }, { id: "cold", name: "Einzelleitung Kältemittel", unit: "m" }, { id: "drain", name: "Kondensatleitung", unit: "m" }, { id: "power", name: "Strom und Steuerung", unit: "m" },
   { id: "cableduct", name: "Kabelkanal", unit: "m" }, { id: "corner", name: "Ecke für Kabelkanal", unit: "Stk" },
   { id: "bogen", name: "Bogen für Kältemittel", unit: "Stk" }, { id: "t-stueck", name: "T-Stück für Kältemittel", unit: "Stk" }, { id: "verbinder", name: "Muffe für Kältemittel", unit: "Stk" }, { id: "drain-t-stueck", name: "T-Stück für Kondensat", unit: "Stk" },
   { id: "boden", name: "Aufstellung am Boden", unit: "Stk" }, { id: "wand", name: "Wandkonsole", unit: "Stk" }, { id: "pump", name: "Kondensatpumpe", unit: "Stk" },
+  ...MODEL_KINDS.filter((k) => k !== "kondensatpumpe").map((k) => ({ id: modelUse(k), name: `Klimagerät: ${DEVICE_KIND[k].label.replace(/ \(Innengerät\)/, "")}`, unit: "Stk" as const })),
 ];
 
 const STORE = "bkbcadx.partner.vorschau", ACTIVE = "bkbcadx.partner.code";
