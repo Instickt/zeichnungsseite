@@ -28,46 +28,86 @@ const bar = (title) => el("div", { className: "arhead" }, el("b", { textContent:
 addEventListener("keydown", (e) => { if (e.key === "Escape" && !root.hidden) close(); });
 
 const FLAG = "bkb-alu-live", mem = (v) => { try { if (v === undefined) return localStorage.getItem(FLAG); v ? localStorage.setItem(FLAG, v) : localStorage.removeItem(FLAG); } catch { /* ohne Speicher */ } return null; };
-const choice = (id, pic, title, small, act, go) => { const b = el(typeof act === "string" ? "a" : "button", { id, className: "pick" }); b.innerHTML = Bild[pic](opt.onWall); b.append(el("small", { textContent: small }), el("span", { className: "press", textContent: go ?? title })); b.setAttribute("aria-label", title); if (typeof act === "string") b.href = act; else b.onclick = act; return b; };
 /** Die 3D-App von Google: läuft neben dem Browser und deshalb flüssig. Sie öffnet nur fertige Dateien aus dem Netz. */
 function google() {
   const n = nearest(opt.st), here = new URL(".", location.href), file = new URL(`ar/${n.file}`, here).href, cm = (x) => (x / 10).toLocaleString("de-DE");
   const q = new URLSearchParams({ file, mode: "ar_preferred", title: `${opt.name} ${cm(n.w)} × ${cm(n.d)} cm`, resizable: "false" }), back = new URL("#kein-ar", location.href).href;
   return { ...n, same: n.w === opt.st.w && n.d === opt.st.d, cm, url: `intent://arvr.google.com/scene-viewer/1.0?${q.toString().replaceAll("+", "%20")}#Intent;scheme=https;package=com.google.android.googlequicksearchbox;action=android.intent.action.VIEW;S.browser_fallback_url=${encodeURIComponent(back)};end;` };
 }
-addEventListener("hashchange", () => { if (location.hash === "#kein-ar" && !root.hidden) { history.replaceState(null, "", location.pathname + location.search); (root.querySelector("#ar-msg") ?? root.querySelector("#ar-walk small")).textContent = "Dein Handy hat die 3D-App von Google nicht. Bitte ein Foto machen."; } });
+addEventListener("hashchange", () => { if (location.hash === "#kein-ar" && !root.hidden) { history.replaceState(null, "", location.pathname + location.search); (root.querySelector("#ar-msg") ?? {}).textContent = "Dein Handy hat die 3D-App von Google nicht. Geh bitte zurück zum Bild."; } });
 
 /** Ein Bild, das beide Handgriffe nacheinander zeigt, und genau ein Weg weiter */
 function walkView(g) {
   const pic = el("div"), text = el("b"), show = (k) => { pic.innerHTML = Bild[k ? "drag" : "scan"](opt.onWall); text.textContent = k ? (opt.onWall ? "Dann mit dem Finger an die Wand schieben" : "Dann mit dem Finger an den Platz schieben") : "Erst das Handy langsam hin und her bewegen"; };
   let k = 0; show(0); const timer = setInterval(() => show(k = 1 - k), 5000); stop = () => clearInterval(timer);
   const msg = el("p", { id: "ar-msg", role: "status", textContent: g.same ? "" : `Gezeigt wird ${g.cm(g.w)} × ${g.cm(g.d)} cm in einfacher Ausführung.` });
-  const go = el("a", { id: "ar-go", className: "press", href: g.url, textContent: "Kamera öffnen", onclick: () => setTimeout(() => { if (document.visibilityState === "visible" && msg.isConnected) msg.textContent = "Öffnet sich nichts? Dann nimm das Foto."; }, 3000) });
-  root.replaceChildren(bar("Herumlaufen"), el("div", { className: "scroll one" }, pic, text), el("div", { className: "arfoot" }, msg, go, el("button", { id: "ar-photo", textContent: "Lieber ein Foto machen", onclick: () => { stop?.(); photoView(); } })));
+  const go = el("a", { id: "ar-go", className: "press", href: g.url, textContent: "Kamera öffnen", onclick: () => setTimeout(() => { if (document.visibilityState === "visible" && msg.isConnected) msg.textContent = "Öffnet sich nichts? Dann geh zurück zum Bild."; }, 3000) });
+  root.replaceChildren(bar("Herumlaufen"), el("div", { className: "scroll one" }, pic, text), el("div", { className: "arfoot" }, msg, go, el("button", { id: "ar-photo", textContent: "Zurück zum Bild", onclick: () => { stop?.(); openView(opt); } })));
+  navigator.xr?.isSessionSupported("immersive-ar").then((ok) => { if (ok && go.isConnected) root.querySelector(".arfoot").append(el("button", { id: "ar-live", className: "plain", textContent: mem() ? "Im Browser mit genauem Maß (ging zuletzt nicht)" : "Im Browser mit genauem Maß (für starke Handys)", onclick: () => { stop?.(); stop = null; liveView(); } })); }).catch(() => {});
 }
-export async function openView(o) {
-  opt = o; root.hidden = false; document.body.style.overflow = "hidden"; document.body.classList.add("ar-on"); root.className = "menu";
-  const list = el("div", { className: "choice" }, choice("ar-photo", "photo", "Foto machen", `${o.name} auf dein Foto setzen. Geht auf jedem Handy.`, () => photoView())), android = /Android/i.test(navigator.userAgent), hosted = location.protocol === "https:" && !window.claude || /^(localhost|127\.)/.test(location.hostname);
-  root.replaceChildren(bar("Vor Ort ansehen"), el("div", { className: "scroll" }, list));
-  if (document.createElement("a").relList?.supports?.("ar")) list.append(choice("ar-ios", "walk", "Herumlaufen", "Durch die Kamera ansehen und darum herumgehen.", (e) => quickLook(e.currentTarget)));
-  else if (android && hosted) {
-    const g = google(); list.append(choice("ar-walk", "walk", "Herumlaufen", "Durch die Kamera ansehen und darum herumgehen.", () => walkView(g)));
-    let ok = false; try { ok = !!(await navigator.xr?.isSessionSupported("immersive-ar")); } catch { /* gesperrt */ }
-    if (ok && root.className === "menu") list.append(el("button", { id: "ar-live", className: "plain", textContent: mem() ? "Im Browser mit genauem Maß (ging zuletzt nicht)" : "Im Browser mit genauem Maß (für starke Handys)", onclick: liveView }));
-  } else if (android) list.append(Object.assign(choice("ar-walk", "walk", "Herumlaufen", "Dafür öffnet sich die Testseite im Browser.", "https://instickt.github.io/zeichnungsseite/aluprofil-test/", "Testseite öffnen"), { target: "_blank", rel: "noopener" }));
+const PAGE = "https://instickt.github.io/zeichnungsseite/aluprofil-test/", inFrame = () => window.self !== window.top || !!window.claude;
+/** Foto gleich klein laden: ein volles Handyfoto belegt sonst über 150 MB Speicher */
+async function load(f) { try { return await createImageBitmap(f, { resizeWidth: 1400, resizeQuality: "medium", imageOrientation: "from-image" }); } catch { return createImageBitmap(f); } }
+/** Knopf, in dem das echte Dateifeld liegt: öffnet auch dort, wo ein Klick aus dem Programm gesperrt ist */
+function fileButton(id, text, capture, got) { const i = el("input", { type: "file", accept: "image/*", id, ariaLabel: text }); if (capture) i.setAttribute("capture", "environment"); i.onchange = () => { const f = i.files?.[0]; i.value = ""; if (f) got(f); }; return el("label", { className: "press file" }, text, i); }
+
+/**
+ * Sofort loslegen, ohne Auswahl: das Gestell steht vor einer gezeichneten Hauswand und lässt sich schieben.
+ * Dahinter kommt auf Wunsch die Kamera oder ein Foto. Ein Finger schiebt, zwei Finger machen größer, kleiner und drehen.
+ */
+export function openView(o) {
+  opt = o; root.hidden = false; document.body.style.overflow = "hidden"; document.body.classList.add("ar-on"); root.className = "place";
+  const bg = el("canvas"), video = el("video", { muted: true, playsInline: true, autoplay: true, hidden: true }), over = el("canvas", { id: "ar-touch" }), tip = el("div", { className: "arcard" }), msg = el("p", { id: "ar-msg", role: "status" }), body = el("div", { className: "arstage" }, bg, video, over, tip), foot = el("div", { className: "arfoot" });
+  tip.innerHTML = Bild.drag(o.onWall); tip.append(el("p", { className: "artip", textContent: "Schieb es mit dem Finger" })); root.replaceChildren(bar("Vor Ort ansehen"), body, foot);
+  let r = null, scene, thing, stream = null, pic = null, box = null, W = 1, H = 1, file = null; const cam = new THREE.PerspectiveCamera(50, 1, 0.05, 200), at = { x: 0, y: 0, dist: 5, turn: 0 }, EYE = 1.6, start = () => Object.assign(at, { x: o.onWall ? 0 : 0.2, y: 0, dist: o.onWall ? 5 : Math.max(3.5, o.st.w / 500), turn: 0 });
+  const f = () => 0.72 * Math.max(W, H), draw = () => { if (!r) return; thing.position.set(at.x, at.y - EYE, -at.dist); thing.rotation.y = at.turn; r.render(scene, cam); };
+  /** gezeichnete Hauswand in der gleichen Perspektive, 5 m entfernt */
+  const house = (c) => { const k = f() / 5, X = (x) => W / 2 + x * k, Y = (y) => H / 2 - (y - EYE) * k, R = (x, y, w, h, col) => { c.fillStyle = col; c.fillRect(X(x), Y(y + h), w * k, h * k); }; c.fillStyle = "#cfc4b2"; c.fillRect(0, 0, W, H); c.fillStyle = "#8b8f92"; c.fillRect(0, Y(0), W, H); if (o.onWall) R(-0.5, 0, 1, 2.05, "#6b3f28"); for (const x of [-2.2, 1.3]) { R(x - 0.05, 0.95, 1, 1.1, "#fff"); R(x, 1, 0.9, 1, "#2b3d50"); } };
+  const back = () => { const c = bg.getContext("2d"); c.clearRect(0, 0, W, H); box = [0, 0, W, H]; if (pic) { const k = Math.min(W / pic.width, H / pic.height); box = [(W - pic.width * k) / 2, (H - pic.height * k) / 2, pic.width * k, pic.height * k]; c.drawImage(pic, ...box); } else if (!stream) house(c); };
+  const size = () => { const q = Math.min(1.5, devicePixelRatio), w = body.clientWidth, h = body.clientHeight; if (!w || !h) return; W = bg.width = Math.round(w * q); H = bg.height = Math.round(h * q); if (r) r.setSize(W, H, false); cam.aspect = W / H; cam.fov = 2 * Math.atan(H / 2 / f()) * 180 / Math.PI; cam.updateProjectionMatrix(); back(); draw(); };
+  const off = () => { stream?.getTracks().forEach((t) => t.stop()); stream = null; video.srcObject = null; video.hidden = true; };
+  const say = (t) => { msg.textContent = t; };
+  const photo = async (x) => { say("Foto wird geladen …"); try { pic = await load(x); file = x; off(); back(); say(""); buttons(); draw(); } catch { say("Dieses Bild lässt sich nicht öffnen."); } };
+  const camera = async () => {
+    say("Kamera wird geöffnet. Bitte „Zulassen“ antippen."); try { if (!navigator.mediaDevices?.getUserMedia) throw new Error("fehlt"); stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } } }); if (root.hidden || !body.isConnected) { off(); return; } pic = null; video.srcObject = stream; video.hidden = false; await video.play().catch(() => {}); back(); say(""); buttons(); }
+    catch (e) { off(); back(); buttons(true); say(e?.name === "NotAllowedError" ? "Die Kamera ist gesperrt. Tippe auf „Foto machen“, das geht auch ohne Freigabe." : e?.name === "NotReadableError" ? "Eine andere App benutzt gerade die Kamera. Tippe auf „Foto machen“." : "Die Kamera geht hier nicht auf. Tippe auf „Foto machen“."); }
+  };
+  /** Kamerabild anhalten: so wie es auf dem Bildschirm steht */
+  const freeze = () => { const c = el("canvas", { width: W, height: H }), k = Math.max(W / video.videoWidth, H / video.videoHeight), w = video.videoWidth * k, h = video.videoHeight * k; c.getContext("2d").drawImage(video, (W - w) / 2, (H - h) / 2, w, h); pic = c; file = null; off(); back(); buttons(); draw(); };
+  const store = (e) => { const b = e.currentTarget, c = el("canvas", { width: Math.round(box[2]), height: Math.round(box[3]) }), x = c.getContext("2d"); draw(); x.drawImage(bg, -box[0], -box[1]); x.drawImage(over, -box[0], -box[1]); c.toBlob((q) => o.save(`${o.name}-vor-Ort.jpg`, q, b), "image/jpeg", 0.92); };
+  const btn = (id, t, fn, cls = "") => el("button", { id, textContent: t, className: cls, onclick: fn }), walk = () => { const ios = document.createElement("a").relList?.supports?.("ar"); if (ios) return btn("ar-ios", "Herumlaufen", (e) => quickLook(e.currentTarget)); return /Android/i.test(navigator.userAgent) && !inFrame() ? btn("ar-walk", "Herumlaufen", () => { stop?.(); stop = null; walkView(google()); }) : null; };
+  function buttons(noCam) {
+    const row = (...k) => el("div", { className: "row" }, ...k.filter(Boolean)); let k;
+    if (stream) k = [btn("ar-freeze", "Bild festhalten", freeze, "press"), row(btn("ar-stop", "Kamera aus", () => { off(); back(); buttons(); draw(); }), walk())];
+    else if (pic) k = [btn("ar-save", "Bild speichern", store, "press"), row(btn("ar-new", "Neues Bild", () => { pic = file = null; back(); buttons(); draw(); }), btn("ar-exact", "Genaue Größe", () => { const p = pic, x = file; stop?.(); stop = null; photoView(p, x); }))];
+    else if (inFrame()) k = [el("a", { id: "ar-page", className: "press", href: PAGE, target: "_blank", rel: "noopener", textContent: "Kamera im Browser öffnen" }), fileButton("ar-file", "Foto aus der Galerie", false, photo)];
+    else k = noCam ? [fileButton("ar-shot", "Foto machen", true, photo), row(fileButton("ar-file", "Aus der Galerie", false, photo), walk())] : [btn("ar-cam", "Kamera an", camera, "press"), row(fileButton("ar-file", "Foto nehmen", false, photo), walk())];
+    foot.replaceChildren(msg, ...k);
+  }
+  /* Finger: einer schiebt, zwei machen größer, kleiner und drehen */
+  const P = new Map(); let two = null; const pair = () => { const [a, b] = [...P.values()]; return [Math.hypot(a[0] - b[0], a[1] - b[1]), Math.atan2(b[1] - a[1], b[0] - a[0])]; };
+  over.onpointerdown = (e) => { try { over.setPointerCapture(e.pointerId); } catch { /* egal */ } P.set(e.pointerId, [e.clientX, e.clientY]); two = P.size === 2 ? pair() : null; tip.hidden = true; };
+  over.onpointermove = (e) => { const p = P.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; P.set(e.pointerId, [e.clientX, e.clientY]); const m = at.dist / f() * (W / body.clientWidth) / P.size; at.x += dx * m; at.y -= dy * m; if (P.size === 2 && two) { const n = pair(), k = two[0] / Math.max(10, n[0]); let t = n[1] - two[1]; if (t > Math.PI) t -= 2 * Math.PI; if (t < -Math.PI) t += 2 * Math.PI; const d = Math.min(25, Math.max(1.2, at.dist * k)); at.x *= d / at.dist; at.y = EYE + (at.y - EYE) * d / at.dist; at.dist = d; at.turn = Math.max(-1.4, Math.min(1.4, at.turn - t * 1.5)); two = n; } draw(); };
+  over.onpointerup = over.onpointercancel = (e) => { P.delete(e.pointerId); two = null; }; over.onwheel = (e) => { e.preventDefault(); at.dist = Math.min(25, Math.max(1.2, at.dist * Math.exp(e.deltaY * 0.001))); draw(); };
+  const step = (t, label, fn) => el("button", { textContent: t, ariaLabel: label, onclick: () => { fn(); tip.hidden = true; draw(); } }), far = (k) => { const d = Math.min(25, Math.max(1.2, at.dist * k)); at.x *= d / at.dist; at.y = EYE + (at.y - EYE) * d / at.dist; at.dist = d; };
+  body.append(el("div", { className: "side" }, step("+", "größer", () => far(0.9)), step("−", "kleiner", () => far(1 / 0.9)), step("⟲", "nach links drehen", () => { at.turn += 0.12; }), step("⟳", "nach rechts drehen", () => { at.turn -= 0.12; })));
+  start(); buttons(); try { r = new THREE.WebGLRenderer({ canvas: over, antialias: true, alpha: true }); scene = new THREE.Scene(); light(scene); scene.add(thing = model()); } catch { say("Dieser Browser zeigt keine 3D-Ansicht."); }
+  size(); const ro = new ResizeObserver(size); ro.observe(body); stop = () => { off(); ro.disconnect(); r?.dispose(); r = null; };
+  if (/^(localhost|127\.)/.test(location.hostname)) window.__platz = { at, get stream() { return !!stream; }, get pic() { return !!pic; } };
 }
 
 /* ---------- iPhone ---------- */
 async function quickLook(btn) {
   btn.disabled = true; try { const { USDZExporter } = await import("./USDZExporter.js"), s = new THREE.Scene(); s.add(model(THREE.MeshStandardMaterial)); s.updateMatrixWorld(true); const data = await new USDZExporter().parseAsync(s, { ar: { anchoring: { type: "plane" }, planeAnchoring: { alignment: "horizontal" } }, quickLookCompatible: true }), a = el("a", { rel: "ar", href: URL.createObjectURL(new Blob([data], { type: "model/vnd.usdz+zip" })) }); a.append(el("img", { alt: "" })); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
-  catch { btn.querySelector("small").textContent = "Das ging hier nicht. Bitte ein Foto nehmen."; } btn.disabled = false;
+  catch { btn.textContent = "Geht hier nicht"; } btn.disabled = false;
 }
 
 /* ---------- Live ---------- */
 async function liveView() {
+  opt.free?.();
   mem("1"); const ui = el("div", { className: "arui" }), pic = el("div", { className: "arpic" }), tip = el("p", { className: "artip", role: "status" }), ctl = el("div", { className: "arctl" }); ui.append(el("div", { className: "arcard" }, pic, tip), ctl); root.className = "live"; root.replaceChildren(ui);
   const r = new THREE.WebGLRenderer({ antialias: false, alpha: true, stencil: false }), scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(); r.xr.enabled = true; r.setPixelRatio(1); r.setSize(320, 320); r.xr.setFramebufferScaleFactor(0.6); light(scene);
-  let session; try { session = await navigator.xr.requestSession("immersive-ar", { requiredFeatures: ["hit-test"], optionalFeatures: ["dom-overlay", "anchors"], domOverlay: { root } }); } catch (e) { mem(""); root.className = "menu"; root.replaceChildren(bar("Vor Ort ansehen"), el("p", { textContent: e?.name === "NotAllowedError" ? "Die Kamera wurde nicht freigegeben. Bitte in den Einstellungen des Browsers erlauben." : "Die Kamera-Ansicht startet auf diesem Gerät nicht. Bitte ein Foto nehmen." }), el("div", { className: "choice" }, choice("ar-photo", "photo", "Foto machen", "Geht auf jedem Handy.", () => photoView()))); r.dispose(); return; }
+  let session; try { session = await navigator.xr.requestSession("immersive-ar", { requiredFeatures: ["hit-test"], optionalFeatures: ["dom-overlay", "anchors"], domOverlay: { root } }); } catch (e) { mem(""); root.className = "menu"; root.replaceChildren(bar("Vor Ort ansehen"), el("p", { textContent: e?.name === "NotAllowedError" ? "Die Kamera wurde nicht freigegeben. Bitte in den Einstellungen des Browsers erlauben." : "Die Kamera-Ansicht startet auf diesem Gerät nicht. Bitte ein Foto nehmen." }), el("div", { className: "choice" }, el("button", { className: "press", textContent: "Zurück zum Bild", onclick: () => openView(opt) }))); r.dispose(); return; }
   r.xr.setReferenceSpaceType("local"); await r.xr.setSession(session);
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.06, 0.08, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xf57c00 })), line = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xf57c00 })), thing = model(), base = new THREE.Group(); ring.visible = line.visible = base.visible = false; base.add(thing); scene.add(ring, line, base);
   const space = await session.requestReferenceSpace("viewer"); let src = await session.requestHitTestSource({ space }); const move = { x: 0, y: 0, z: 0, a: 0 }; let hit = null, first = null, anchor = null, rel = null, placed = false, want = null;
@@ -112,17 +152,12 @@ export function focal35(buf) {
   try { while (o < v.byteLength - 4) { const mk = v.getUint16(o), len = v.getUint16(o + 2); if (mk === 0xffe1 && v.getUint32(o + 4) === 0x45786966) { const t = o + 10, le = v.getUint16(t) === 0x4949, dir = (p) => { const n = v.getUint16(p, le), m = new Map(); for (let i = 0; i < n; i++) { const e = p + 2 + i * 12; m.set(v.getUint16(e, le), v.getUint16(e + 2, le) === 4 ? v.getUint32(e + 8, le) : v.getUint16(e + 8, le)); } return m; }, sub = dir(t + v.getUint32(t + 4, le)).get(0x8769); return sub ? dir(t + sub).get(0xa405) ?? 0 : 0; } if ((mk & 0xff00) !== 0xff00 || mk === 0xffda) return 0; o += 2 + len; } } catch { /* unvollständige Bilddaten */ } return 0;
 }
 const DOORS = { haus: ["Haustür", 1.0, 2.1], zimmer: ["Zimmertür", 0.86, 1.98], garage: ["Garagentor", 2.5, 2.125], fenster: ["Fenster", 1.2, 1.2] };
-function photoView() {
-  root.className = "photo"; let mm35 = 0; const input = el("input", { type: "file", accept: "image/*", id: "ar-file", hidden: true }), body = el("div", { className: "arbody" }), foot = el("div", { className: "arfoot" });
-  root.replaceChildren(bar("Mit einem Foto"), body, foot, input);
-  const how = el("div", { className: "howto" }); how.innerHTML = Bild.photo(opt.onWall); how.append(el("b", { textContent: opt.onWall ? "Tür und Boden müssen ganz drauf sein" : "Eine Tür oder ein Fenster muss mit drauf sein" }), el("p", { textContent: "Geh etwa 5 große Schritte zurück." }), el("button", { className: "go", id: "ar-pick", textContent: "Foto machen", onclick: () => { input.capture = "environment"; input.click(); } }), el("button", { id: "ar-old", textContent: "Vorhandenes Foto nehmen", onclick: () => { input.removeAttribute("capture"); input.click(); } })); body.append(how);
-  input.onchange = async () => {
-    const f = input.files?.[0]; if (!f) return; how.querySelector("b").textContent = "Foto wird geladen …"; mm35 = await f.slice(0, 131072).arrayBuffer().then(focal35).catch(() => 0);
-    // gleich klein laden: ein volles Handyfoto belegt sonst über 150 MB Speicher
-    try { let img; try { img = await createImageBitmap(f, { resizeWidth: 1400, resizeQuality: "medium", imageOrientation: "from-image" }); } catch { img = await createImageBitmap(f); } edit(img); } catch { how.querySelector("b").textContent = "Dieses Bild lässt sich nicht öffnen."; }
-  };
+/** Genaue Größe: das schon gewählte Bild, dazu vier Ecken der Tür */
+async function photoView(img, file) {
+  root.className = "photo"; const body = el("div", { className: "arbody" }), foot = el("div", { className: "arfoot" }); root.replaceChildren(bar("Genaue Größe"), body, foot);
+  const mm35 = file ? await file.slice(0, 131072).arrayBuffer().then(focal35).catch(() => 0) : 0; edit(img);
   function edit(img) {
-    const k = Math.min(1, 1600 / Math.max(img.width, img.height)), w = Math.round(img.width * k), h = Math.round(img.height * k), pic = el("canvas", { width: w, height: h }), over = el("canvas", { width: w, height: h, className: "over" }), wrap = el("div", { className: "pic" }, pic, over); pic.getContext("2d").drawImage(img, 0, 0, w, h); img.close?.();
+    const k = Math.min(1, 1600 / Math.max(img.width, img.height)), w = Math.round(img.width * k), h = Math.round(img.height * k), pic = el("canvas", { width: w, height: h }), over = el("canvas", { width: w, height: h, className: "over" }), wrap = el("div", { className: "pic" }, pic, over); pic.getContext("2d").drawImage(img, 0, 0, w, h);
     const P = [[0.42, 0.78], [0.58, 0.78], [0.58, 0.4], [0.42, 0.4]].map(([x, y]) => [x * w, y * h]), names = ["unten links", "unten rechts", "oben rechts", "oben links"], dots = P.map((_, i) => el("button", { className: "dot", ariaLabel: `Ecke ${names[i]}` })), poly = document.createElementNS("http://www.w3.org/2000/svg", "svg"), shape = document.createElementNS(poly.namespaceURI, "polygon"); poly.append(shape); poly.setAttribute("viewBox", `0 0 ${w} ${h}`); wrap.append(poly, ...dots); const zoom = el("canvas", { width: 120, height: 120, className: "zoom", hidden: true }); wrap.append(zoom); body.replaceChildren(wrap);
     const fit = () => { const W = body.clientWidth, H = body.clientHeight, s = Math.min(W / w, H / h); wrap.style.width = `${w * s}px`; wrap.style.height = `${h * s}px`; }; fit(); const ro = new ResizeObserver(fit); ro.observe(body);
     let r = null, scene, cam, thing, size = [...DOORS.haus.slice(1)], step = 1; const at = { x: 0, y: 0, z: 0 };

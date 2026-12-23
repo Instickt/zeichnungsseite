@@ -276,8 +276,8 @@ function openLoad() {
   openPop(...near("d-load"), T.kind ? "Schnee und Wind" : "Last und Maschine", "", ...kids);
 }
 function view3() {
-  closePop(); renderer?.forceContextLoss(); // Speicher frei machen: die Kamera-Ansicht braucht ihn
-  openView({ st, name: TEMPLATES[st.t].name, onWall: dachT() && !TEMPLATES[st.t].free, save, solids: () => solids(M), done: () => { renderer?.forceContextRestore(); setTimeout(() => { size(true); }, 60); } });
+  closePop(); let lost = false;
+  openView({ st, name: TEMPLATES[st.t].name, onWall: dachT() && !TEMPLATES[st.t].free, save, solids: () => solids(M), free: () => { lost = true; renderer?.forceContextLoss(); }, done: () => { if (lost) renderer?.forceContextRestore(); lost = false; setTimeout(() => size(true), 60); } });
 }
 
 /* ---------- Rechte Leiste: Ergebnisse und Hilfe ---------- */
