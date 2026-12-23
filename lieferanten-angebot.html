@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script>
+      // Handy/Tablet: immer die Touch-Ansicht (html.m), PC immer Desktop – kein Umschalten (?mobil/?desktop nur zum Testen)
+      (function () {
+        try {
+          var q = location.search;
+          try { localStorage.removeItem("bkb-ansicht"); } catch (e) { /* früher gemerkte Umschaltung vergessen */ }
+          var touch = matchMedia("(max-width: 900px), (pointer: coarse) and (max-width: 1400px)").matches;
+          var mob = /[?&]mobil\b/.test(q) || (touch && !/[?&]desktop\b/.test(q));
+          if (mob) document.documentElement.classList.add("m");
+          else if (touch) document.querySelector('meta[name="viewport"]').setAttribute("content", "width=1400");
+        } catch (e) { /* ohne Speicher: Standard */ }
+      })();
+    </script>
+    <meta name="description" content="Dein eigener Leitungsplaner für Klima: Deine Kunden zeichnen, die Bestellliste füllt sich mit deinen Artikeln, bestellt wird bei dir. 30 Tage kostenlos testen." />
+    <meta property="og:title" content="Dein Leitungsplaner für deine Kunden" />
+    <meta property="og:description" content="Deine Kunden zeichnen, die Bestellliste füllt sich mit deinen Artikeln. 30 Tage kostenlos testen." />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <title>Leitungsplaner für Lieferanten | Shop-BKB</title>
+  </head>
+  <body class="angebot">
+    <header class="top"><div class="w"><a href="./index.html" aria-label="Zur Startseite von bkbCAD X"><img src="/brand/shop-bkb-logo.png" alt="Shop-BKB.de" width="452" height="118" /></a><a class="top-konto" href="./lieferant.html">Lieferanten-Konto</a></div></header>
+    <main>
+      <section class="a-hero"><div class="w">
+        <div>
+          <h1><span>Deine Kunden planen selbst.</span> <span>Bestellt wird bei dir.</span></h1>
+          <p>Du gibst deinen Kunden einen Leitungsplaner für Klimaanlagen, mit deinem Logo und deinen Artikeln. Sie zeichnen, und die Bestellliste füllt sich von allein.</p>
+          <div class="a-do"><button type="button" class="k" data-try>Beispiel ausprobieren</button><a class="k dunkel" href="./lieferanten/anleitung-lieferanten.pdf" download="Anleitung-Lieferanten.pdf">Anleitung laden (PDF)</a></div>
+          <p class="a-klein">30 Tage kostenlos testen, danach 49,99&nbsp;€ netto im&nbsp;Monat.</p>
+        </div>
+        <img src="./lieferanten/pc-bestellung.webp" alt="Bestellung eines Kunden am PC, mit dem Logo und den Artikeln des Lieferanten" width="1400" height="1270" />
+      </div></section>
+
+      <section class="w a-teil" aria-labelledby="a-weg">
+        <h2 id="a-weg">So bestellt dein Kunde</h2>
+        <p class="a-text">Er öffnet seinen Link am Handy oder PC und legt los, ohne Anmeldung und ohne Installation.</p>
+        <ol class="a-handys">
+          <li><img src="./lieferanten/handy-1.webp" alt="Auswahl der Klimageräte mit Bild" width="640" height="1385" loading="lazy" /><b>Gerät antippen</b><span>Er sieht deine Klimageräte mit Bild und setzt sie in den Plan.</span></li>
+          <li><img src="./lieferanten/handy-2.webp" alt="Auswahl der Konsole für ein Außengerät" width="640" height="1385" loading="lazy" /><b>Konsole wählen</b><span>Zum Gerät sucht er gleich die passende Größe aus.</span></li>
+          <li><img src="./lieferanten/handy-3.webp" alt="Gezeichneter Leitungsplan am Handy" width="640" height="1385" loading="lazy" /><b>Leitung zeichnen</b><span>Das Programm misst die Länge und zählt mit.</span></li>
+          <li><img src="./lieferanten/handy-4.webp" alt="Fertige Bestellung am Handy" width="640" height="1385" loading="lazy" /><b>Bestellung senden</b><span>Artikelnummern und Mengen stehen schon drin.</span></li>
+        </ol>
+      </section>
+
+      <section class="a-band"><div class="w a-zwei">
+        <div>
+          <h2>Dein Name steht drauf</h2>
+          <p class="a-text">Deine Kunden sehen dein Logo und deine Farbe: im Programm, auf den Geräten in der 3D-Ansicht und auf jeder Bestellung. Einen sichtbaren Hinweis auf Shop-BKB gibt es dort nicht.</p>
+        </div>
+        <img src="./lieferanten/logo-3d.webp" alt="3D-Ansicht eines Plans, auf dem Außengerät steht das Logo des Lieferanten" width="1300" height="872" loading="lazy" />
+      </div></section>
+
+      <section class="w a-teil" aria-labelledby="a-was">
+        <h2 id="a-was">Du bestimmst, was deine Kunden sehen</h2>
+        <dl class="a-liste">
+          <div><dt>Nur deine Artikel</dt><dd>Angeboten wird, was du hochlädst: Leitungen, Kanäle, Konsolen, Pumpen und Klimageräte.</dd></div>
+          <div><dt>Ein Link für jeden Kunden</dt><dd>Seine Kundennummer steht dadurch gleich in der Bestellung. Du kannst jeden Link einzeln sperren.</dd></div>
+          <div><dt>Funktionen einzeln an und aus</dt><dd>Zum Beispiel 3D-Ansicht, Maß nehmen mit der Kamera oder Montageprotokoll. Für alle oder nur für einen Kunden.</dd></div>
+          <div><dt>Keine Preise im Programm</dt><dd>Deine Preise bleiben bei dir. Du nennst sie wie gewohnt mit der Bestätigung.</dd></div>
+          <div><dt>Bestellung per E-Mail</dt><dd>Du bekommst ein PDF mit Artikelnummern, Mengen und Kundennummer. Der Kunde schickt es dir selbst.</dd></div>
+          <div><dt>Pläne bleiben beim Kunden</dt><dd>Was er zeichnet, liegt auf seinem Gerät und nicht auf unserem Server.</dd></div>
+        </dl>
+      </section>
+
+      <section class="a-band"><div class="w a-zwei">
+        <div>
+          <h2>In 4 Schritten startklar</h2>
+          <ol class="a-schritte"><li>E-Mail für Bestellungen eintragen</li><li>Logo hochladen</li><li>Artikelliste aus Excel hochladen</li><li>Ersten Kunden anlegen und Link schicken</li></ol>
+          <p class="a-text">Die Anleitung zeigt jeden Schritt mit Bild.</p>
+          <div class="a-do"><a class="k w2" href="./lieferanten/anleitung-lieferanten.pdf" download="Anleitung-Lieferanten.pdf">Anleitung laden (PDF)</a></div>
+        </div>
+        <img src="./lieferanten/konto.webp" alt="Lieferanten-Konto mit den vier Schritten bis zum Start" width="1500" height="861" loading="lazy" />
+      </div></section>
+
+      <section class="a-preis" id="preis"><div class="w a-zwei">
+        <div>
+          <h2>30 Tage kostenlos</h2>
+          <p>Der Test beginnt erst, wenn du alles eingerichtet hast. Er endet von allein, ein Abo wird nie automatisch daraus.</p>
+        </div>
+        <div class="a-zahl"><span>Danach, wenn du willst</span><b>49,99&nbsp;€</b><span>netto im Monat, zuzüglich Umsatzsteuer. Jederzeit kündbar.</span></div>
+      </div></section>
+
+      <section class="w a-teil" id="kontakt" aria-labelledby="a-kontakt">
+        <h2 id="a-kontakt">Interesse? Melde dich.</h2>
+        <p class="a-text">Wir legen dein Konto an und schicken dir deinen Zugang. Danach richtest du alles in Ruhe ein.</p>
+        <div class="a-do"><a class="k" href="mailto:Info@Shop-BKB.de?subject=Leitungsplaner%20f%C3%BCr%20meine%20Kunden">E-Mail schreiben</a><a class="k w2" href="https://wa.me/491626049428" target="_blank" rel="noopener">WhatsApp</a><a class="k w2" href="tel:+4957339934468">05733 9934468</a></div>
+        <p class="a-klein">Dieses Angebot richtet sich nur an Unternehmen.</p>
+      </section>
+    </main>
+    <footer class="a-fuss"><div class="w"><a href="./index.html">bkbCAD X Startseite</a><a href="https://www.shop-bkb.de/impressum" target="_blank" rel="noopener">Impressum</a><a href="https://www.shop-bkb.de/datenschutz" target="_blank" rel="noopener">Datenschutz</a></div></footer>
+    <script type="module" src="/src/partner/angebot.ts"></script>
+  </body>
+</html>

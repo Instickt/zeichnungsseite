@@ -128,5 +128,6 @@ export function setupPartner(env: { editor: PlanEditor; toast: (t: string, k?: "
   document.body.append(law);
   document.addEventListener("click", (e) => { if ((e.target as Element).closest?.('a[href="#px-recht"]')) { e.preventDefault(); law.showModal(); } });
   // nur in der Vorschau aus dem Lieferanten-Konto heraus
-  if (preview) document.body.append(btn(touch ? "Zum Konto" : "Zurück zum Lieferanten-Konto", () => { const key = accountKey(); sessionStorage.clear(); setAccountKey(key); location.href = "./lieferant.html"; }, "", "px-back"));
+  const offer = sessionStorage.getItem("px.zurueck") === "angebot";
+  if (preview) document.body.append(btn(offer ? (touch ? "Zum Angebot" : "Zurück zum Angebot") : touch ? "Zum Konto" : "Zurück zum Lieferanten-Konto", () => { const key = accountKey(); sessionStorage.clear(); setAccountKey(key); location.href = offer ? "./lieferanten-angebot.html" : "./lieferant.html"; }, "", "px-back"));
 }

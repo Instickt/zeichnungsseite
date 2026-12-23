@@ -54,7 +54,7 @@ html.m #px-list .px-do button { padding: 0 10px; white-space: nowrap; }
 .px-foot { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 12px 16px; border-top: 1px solid #3a4048; }
 .px-foot span { flex: 1 1 200px; font-size: 13px; color: #c3cad2; }
 .px-foot button, .px-hello button { min-height: 44px; padding: 0 18px; border-radius: 9px; font-weight: 650; }
-.px-dlg .go { background: var(--px); border-color: var(--px); color: #fff; }
+.px-dlg .go, body.bkb .px-dlg button.go:hover { background: var(--px); border-color: var(--px); color: #fff; }
 html .px-dlg.px-hello { width: min(440px, calc(100vw - 32px)); text-align: center; background: #fff; color: #1c2228; }
 .px-dlg.px-hello h2 { color: #1c2228; }
 #px-refused { position: fixed; inset: 0; display: grid; place-content: center; gap: 10px; padding: 24px; text-align: center; background: #fff; color: #1c2228; font: 17px/1.5 system-ui, sans-serif; }
