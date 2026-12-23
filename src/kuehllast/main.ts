@@ -18,6 +18,7 @@ import { DEVICE_NOTE, VDI_NOTE, exportReport } from "./report";
 import { AUTOSAVE_KEY, coolingFilename, parseCooling, serializeCooling } from "./storage";
 import { setupSaveReminder } from "../saveReminder";
 import "../mobile/shell";
+import { countVisit } from "../live/visits";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -554,3 +555,5 @@ function confirmNew(): boolean {
 }
 
 setup();
+
+countVisit("kuehllast");

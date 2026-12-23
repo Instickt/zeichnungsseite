@@ -38,6 +38,7 @@ import { applyIcons } from "./icons";
 import { setupCommandSearch, setupRibbon, propertiesHeader } from "./ribbon";
 import { ModelBrowser } from "./modelBrowser";
 import "./mobile/shell";
+import { countVisit } from "./live/visits";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 // bkbCAD X: eigene Symbole in Menüband und Titelleiste
@@ -819,3 +820,5 @@ window.addEventListener("keydown", (ev) => {
     void get3D().then((w) => w.openFile(f));
   });
 }
+
+countVisit("zeichnen");

@@ -213,6 +213,8 @@ body.bkb .bkb-ready { display: inline-flex; align-items: center; gap: 0.35rem; c
 body.bkb .bkb-ready .dot { width: 7px; height: 7px; border-radius: 50%; background: #4caf6e; }
 body.bkb #status-saved.unsaved { color: #ffb066; }
 body.bkb .statusbar a { color: #c9ced5; }
+/* Laptop: die Rechtliches-Zeile bleibt neben den Anzeigen in einer Reihe */
+@media (max-width: 1500px) { body.bkb .statusbar { column-gap: 0.6rem; } body.bkb .statusbar .privacy { font-size: 0.7rem; } }
 
 /* ---------- Schmale Bildschirme / Finger ---------- */
 @media (max-width: 1279px) {

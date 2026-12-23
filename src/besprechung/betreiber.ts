@@ -9,7 +9,7 @@ import { icon, applyIcons } from "../icons";
 import { DAUERN, GRUENDE, ROLLE, dauerText, grundText, opCall, opLink, restZeit, type Person } from "./api";
 import { btn, copy, h, toast } from "./ui";
 import { LIVE, ROOM_KIND, type RoomKind } from "../live/config";
-import { listAllBans, listAllRooms, loadCreds, opClose, opUnban, type OpBan, type OpRoom } from "../live/operator";
+import { listAllBans, listAllRooms, loadCreds, loadVisits, opClose, opUnban, type OpBan, type OpRoom, type Visits } from "../live/operator";
 
 export const OP_KEY = "bkb-besprechung-betreiber";
 
@@ -37,13 +37,22 @@ async function loadLive(): Promise<void> {
     live = { rooms, bans, token: c.token };
   } catch (e) { live = { err: (e as Error).message }; }
 }
+/** Besuche: höchstens alle 20 Sekunden neu holen */
+let visits: Visits | null = null, visitsAt = 0, visitsErr = "";
+async function refreshVisits(): Promise<void> {
+  const c = LIVE.api ? loadCreds() : null;
+  if (!c?.token) { visits = null; return; }
+  if (Date.now() - visitsAt < 20000) return;
+  visitsAt = Date.now();
+  try { visits = await loadVisits(LIVE.api, c.token); visitsErr = ""; } catch (e) { visitsErr = (e as Error).message; }
+}
 const liveRooms = (): OpRoom[] => ("rooms" in live ? live.rooms : []);
 const liveBans = (): OpBan[] => ("bans" in live ? live.bans : []);
 /** Wo man als Betreiber einem Raum eines anderen Bereichs beitritt */
 export const liveJoinUrl = (r: { id: string; kind: RoomKind }): string => `./${ROOM_KIND[r.kind].page}#opraum=${r.id}`;
 
 let poll = 0;
-let tab: "raeume" | "meldungen" | "sperren" = "raeume";
+let tab: "raeume" | "besucher" | "meldungen" | "sperren" = "raeume";
 let sel = "";
 
 export function renderBetreiber(m: HTMLElement, codeFromLink?: string): void {
@@ -93,9 +102,10 @@ function shell(m: HTMLElement, code: string): void {
   const paintTabs = () => {
     const open = data?.reports.filter((r) => r.offen).length ?? 0;
     tabs.replaceChildren();
-    for (const [k, label] of [["raeume", "Räume"], ["meldungen", "Meldungen"], ["sperren", "Sperrliste"]] as const) {
+    for (const [k, label] of [["raeume", "Räume"], ["besucher", "Besucher"], ["meldungen", "Meldungen"], ["sperren", "Sperrliste"]] as const) {
       const b = h("button", { type: "button", role: "tab", id: `mt-op-tab-${k}`, "aria-selected": String(tab === k) }, label);
       if (k === "meldungen" && open) b.append(h("span", { class: "mt-dot-n", text: String(open) }));
+      if (k === "besucher" && visits) b.append(h("small", { class: "mt-now-n", title: "gerade online", text: ` ${visits.live}` }));
       const nb = (data?.bans.length ?? 0) + liveBans().length;
       if (k === "sperren" && nb) b.append(h("small", { text: ` ${nb}` }));
       b.addEventListener("click", () => { tab = k as typeof tab; paint(); });
@@ -103,7 +113,7 @@ function shell(m: HTMLElement, code: string): void {
     }
   };
   const load = async () => {
-    try { const [o] = await Promise.all([opCall<Overview>(code, "overview"), loadLive()]); data = o; paint(); }
+    try { const [o] = await Promise.all([opCall<Overview>(code, "overview"), loadLive(), refreshVisits()]); data = o; paint(); }
     catch (e) { if ((e as Error).message === "code") { sessionStorage.removeItem(OP_KEY); renderBetreiber(m); } }
   };
   const paint = () => {
@@ -118,6 +128,7 @@ function shell(m: HTMLElement, code: string): void {
     const all = data.rooms.length + liveRooms().length;
     sum.replaceChildren(`${all} ${all === 1 ? "Raum" : "Räume"} offen · ${people} in Besprechungen`, flagged.size ? h("span", { class: "mt-red-t", text: ` · ${flagged.size} mit Meldungen` }) : "", turn ?? "");
     if (tab === "raeume") void paintRooms(body, data, code, load);
+    else if (tab === "besucher") paintVisits(body);
     else if (tab === "meldungen") paintReports(body, data, code, load);
     else paintBans(body, data, code, load);
     applyIcons(body);
@@ -197,6 +208,43 @@ async function paintRooms(body: HTMLElement, data: Overview, code: string, reloa
     if (!res.peers.length) chips.append(h("span", { class: "mt-muted mt-small", text: "Gerade niemand im Raum." }));
     pb.append(chips, h("p", { class: "mt-muted mt-small", text: "Klick auf eine Person: ausschließen und sperren." }));
   } catch { pb.replaceChildren(h("p", { class: "mt-muted mt-small", text: "Raum ist schon beendet." })); }
+}
+
+const AREA_LABEL: Record<string, string> = { start: "Startseite", zeichnen: "Zeichnen", baugruppe: "Baugruppe", mindmap: "Mindmap", leitungsplan: "Leitungsplan", kuehllast: "Kühllast", besprechung: "Besprechung" };
+const plus = (day: string, n: number) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
+/** Besuche: wer gerade da ist (nur Anzahl je Bereich) und die letzten 14 Tage */
+function paintVisits(body: HTMLElement): void {
+  const wrap = h("div", { class: "mt-op-wide", id: "mt-visits" });
+  if (!visits) {
+    if (visitsErr) wrap.append(h("p", { class: "mt-err", text: `Besucherzahlen: ${visitsErr}` }));
+    else if ("none" in live && live.none === "creds") wrap.append(liveHint());
+    else wrap.append(h("p", { class: "mt-muted", text: "Gemeinsames Arbeiten ist aus, deshalb gibt es keine Besucherzahlen." }));
+    body.replaceChildren(wrap); return;
+  }
+  const v = visits, day = (d: string) => v.days.find((x) => x.day === d);
+  const oldest = v.days.at(-1)?.day ?? v.today;
+  const week = v.days.filter((d) => d.day > plus(v.today, -7)).reduce((a, d) => a + d.visits, 0);
+  const tile = (id: string, n: number, label: string, cls = "") => h("div", { class: `mt-vt ${cls}`, id }, h("b", { text: n.toLocaleString("de-DE") }), h("span", { text: label }));
+  wrap.append(h("div", { class: "mt-vts" },
+    tile("mt-v-live", v.live, "gerade online", "now"), tile("mt-v-today", day(v.today)?.visits ?? 0, "Besuche heute"),
+    tile("mt-v-yest", day(plus(v.today, -1))?.visits ?? 0, "Besuche gestern"), tile("mt-v-week", week, "Besuche in 7 Tagen")));
+  const row = (name: string, m: Record<string, number>, id: string, none: string) => {
+    const l = Object.entries(m).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
+    return h("div", { class: "mt-box", id }, h("div", { class: "mt-box-h", text: name }), h("div", { class: "mt-box-b mt-va" },
+      ...(l.length ? l.map(([a, n]) => h("span", {}, h("b", { text: String(n) }), ` ${AREA_LABEL[a] ?? a}`)) : [h("span", { class: "mt-muted", text: none })])));
+  };
+  wrap.append(row("Wo gerade jemand ist", v.areas, "mt-v-areas", "Gerade ist niemand da."), row("Heute geöffnet", day(v.today)?.areas ?? {}, "mt-v-opened", "Heute noch nichts."));
+  const tb = h("tbody");
+  for (let i = 0; i < 14; i++) {
+    const d = plus(v.today, -i); if (d < oldest) break;
+    const x = day(d);
+    tb.append(h("tr", {}, h("td", { text: i === 0 ? "Heute" : new Date(`${d}T12:00:00Z`).toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit" }) }),
+      ...[x?.visits, x?.pages, x?.max].map((n) => h("td", { text: String(n ?? 0) }))));
+  }
+  wrap.append(h("table", { class: "mt-bans mt-vd" }, h("thead", {}, h("tr", {}, ...["Tag", "Besuche", "Seiten", "Zugleich"].map((t) => h("th", { text: t })))), tb),
+    h("p", { class: "mt-muted mt-small", text: `„Zugleich“ ist der Höchststand an diesem Tag. Gezählt wird ohne Namen und ohne Wiedererkennen: Kommt jemand zweimal am Tag, sind das zwei Besuche. Nicht dabei: du selbst auf Geräten mit deinem Betreiber-Link und Leute, die das Zählen im Browser ablehnen.${day(v.today)?.full ? " Heute ist das Tageslimit erreicht, die Zählung geht morgen weiter." : ""}` }));
+  if (visitsErr) wrap.append(h("p", { class: "mt-err mt-small", text: `Gerade nicht aktuell: ${visitsErr}` }));
+  body.replaceChildren(wrap);
 }
 
 /** Hinweis, wenn der Mindmap-Betreiber-Link auf diesem Gerät noch fehlt */

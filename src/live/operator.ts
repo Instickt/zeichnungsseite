@@ -115,3 +115,12 @@ export const opUnban = (api: string, token: string, b: { room: string; who: stri
 export async function opClose(api: string, token: string, room: { id: string; key: string }, fetchFn: typeof fetch = fetch): Promise<boolean> {
   return opPost(api, "/op/close", { t: token, room: room.id, by: await seal(await importKey(room.key), { n: "Betreiber" }) }, fetchFn);
 }
+
+/** Besuche: wie viele gerade da sind und die Zahlen der letzten Tage (neuester Tag zuerst) */
+export interface VisitDay { day: string; visits: number; pages: number; max: number; areas: Record<string, number>; full?: boolean }
+export interface Visits { live: number; areas: Record<string, number>; today: string; days: VisitDay[] }
+export async function loadVisits(api: string, token: string, fetchFn: typeof fetch = fetch): Promise<Visits> {
+  const r = await fetchFn(`${api}/op/stats?t=${encodeURIComponent(token)}`, { cache: "no-store" });
+  if (!r.ok) throw new Error(r.status === 403 ? "Dieser Betreiber-Link gilt nicht (mehr)." : `Server antwortet nicht (${r.status}).`);
+  return await r.json() as Visits;
+}
