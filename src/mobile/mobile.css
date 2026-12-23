@@ -197,6 +197,8 @@ html.m .m-area small { grid-column: 2; color: #8d96a1; font-size: 0.75rem; margi
 html.m .m-area:active { background: #2b3036; }
 html.m .m-area.is-on { background: #2d4a6b; color: #fff; }
 html.m .m-area.is-on .icon { color: #9ccaff; }
+html.m .m-area.m-area-soon { grid-template-columns: 28px 1fr auto; opacity: 1; color: #8f99a5; cursor: not-allowed; }
+html.m .m-area-soon em { font-style: normal; font-weight: 700; font-size: 0.72rem; padding: 3px 9px; border-radius: 99px; background: #3a424c; color: #d7dde4; }
 html.m .m-drawer-legal { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 18px; }
 html.m .m-drawer-legal button { min-height: 34px; padding: 0 10px; border-radius: 17px; background: #262a30; border: 1px solid #343a42; color: #c9ced5; font-size: 0.78rem; box-shadow: none; }
 html.m .m-drawer-note { margin: 12px 4px 0; color: #8d96a1; font-size: 0.75rem; line-height: 1.4; }
