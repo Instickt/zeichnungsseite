@@ -1,6 +1,7 @@
 export class CustomerPage { constructor(ctx: unknown); fetch(r: Request): Promise<Response>; alarm(): Promise<void> }
 export const HIT_AREAS: string[];
 export function hitEvery(live: number): number;
+export function newRoomCode(zufall?: () => number): string;
 export class Registry {
   constructor(ctx: unknown);
   hit(d: { id: string; a: string; first?: boolean; n?: boolean; off?: boolean }, now?: number): Promise<{ s: number }>;

@@ -52,3 +52,13 @@ describe("Raum-Code: Seite", () => {
     for (const t of [null, {}, { page: "https://boese.example/planung.html", hash: live }, { page: "planung.html", hash: "#betreiber=1" }, { page: "planung.html", hash: live + "&owner=1" }, { page: "besprechung.html", hash: "#r=abcdefghjk2345&l=x" }]) expect(targetOk(t)).toBe(false);
   });
 });
+
+describe("Raumnummern sind frei von reservierten Codes", () => {
+  it("enthalten nie die Folge 24 und bleiben sechsstellig", async () => {
+    const { newRoomCode } = await import("../server/live/worker.js");
+    const { OPERATOR_CODE } = await import("../src/live/operator");
+    for (let i = 0; i < 20000; i++) { const n = newRoomCode(); expect(/^[1-9]\d{5}$/.test(n) && !n.includes("24") && n !== OPERATOR_CODE).toBe(true); }
+    // Fällt der Zufall genau auf eine gesperrte Nummer, wird neu gezogen.
+    const folge = [Number(OPERATOR_CODE) - 100000, 24000, 587613]; expect(newRoomCode(() => folge.shift()!)).toBe("687613");
+  });
+});
