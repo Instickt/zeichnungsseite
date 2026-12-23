@@ -10,10 +10,8 @@ import { API, SHOP, accountKey, changeContract, enterFromShop, keepView, leave, 
 import { FEATURES, USES, load, logoOf, newCode, sample, save, setActive, type Article, type Client, type Rights } from "./config";
 
 const btn = (text: string, fn: () => void, cls = "k") => plain(text, fn, cls);
-/** Adresse der Kundenlinks: eigene, neutrale Adresse ohne Bezug zum Shop. Welche es wird, entscheidet der Betreiber. */
-const HOST = "leitungsplan.example";
 const account = API ? await enter() : null, store = account && saver(account);
-const s = account?.supplier ?? load(), linkOf = (c: Client) => (API ? linkFor(c.code) : `https://${HOST}/${c.code}`);
+const s = account?.supplier ?? load(), linkOf = (c: Client) => linkFor(c.code);
 /** Anmeldung über das Shop-Konto oder mit dem Schlüssel vom Betreiber */
 async function enter(): Promise<Account> {
   let hint = ""; try { await enterFromShop(); } catch (e) { hint = (e as Error).message; }

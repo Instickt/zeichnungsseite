@@ -12,7 +12,7 @@ const leaks = (p) => p.evaluate(() => {
   const text = [...document.querySelectorAll("body *")].filter((e) => !e.children.length && seen(e) && bad.test(`${e.textContent} ${e.getAttribute("title") ?? ""} ${e.getAttribute("alt") ?? ""}`)).map((e) => e.textContent.trim().slice(0, 60));
   return [...text, ...[...document.querySelectorAll("a[href]")].filter((a) => /bkb/i.test(a.href)).map((a) => a.href), ...(/bkb/i.test(document.title) ? [document.title] : [])];
 });
-for (const mobile of [false, true]) {
+for (const mobile of process.env.NUR ? [process.env.NUR === "handy"] : [false, true]) { // NUR=pc | handy: nur eine Ansicht
   const n = mobile ? "Handy" : "PC", ctx = await browser.newContext(mobile ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : { viewport: { width: 1366, height: 820 } }), p = await ctx.newPage();
   p.on("pageerror", (e) => errors.push(`${n}: ${e.message}`));
   // Konto: Kunde anlegen
@@ -24,7 +24,7 @@ for (const mobile of [false, true]) {
   r.check(`${n}: Artikelseite passt in die Breite`, await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await p.click('[data-tab="kunden"]');
   const link = await p.locator(".cl code").first().textContent();
-  r.check(`${n}: neuer Kunde bekommt einen neutralen Link`, /\/[a-z0-9]{8}$/.test(link) && !/bkb|shop/i.test(link), link);
+  r.check(`${n}: neuer Kunde bekommt einen Link auf unsere Adresse, ohne Namen darin`, link.startsWith(new URL("planung.html?k=", BASE).href) && /k=[a-z0-9]{8}$/.test(link), link);
   r.check(`${n}: Konto passt in die Breite`, await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await p.locator(".cl .k", { hasText: "Ansehen" }).first().click();
   // Kundenansicht
