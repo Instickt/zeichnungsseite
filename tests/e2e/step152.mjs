@@ -7,6 +7,7 @@ const steps = [1, 2, 3, 4, 5, 9, 10, 20], cut = (id, name, base) => [id, name, i
 const one = (id, name, group, price, sku = "X", extra = []) => [id, name, id, [], [`o:${group}`], "", price, price, 1, extra.length ? [["Ausführung", extra.map((e) => e[0])]] : [], 0, extra.length ? extra.map((e, i) => [`${id}-${i}`, e[1], e[2], 1, [i]]) : [[`${id}-v`, sku, price, 1, []]]];
 const DATA = process.env.SHOP_DATA ? readFileSync(process.env.SHOP_DATA, "utf8") : JSON.stringify({ stand: "2026-12-23", lang: ["kanal"], P: [
   cut("weiss", 'Kältemittelleitung 1/4"+3/8" weiß, 1 - 20 Meter - Zuschnitt', 5), cut("schwarz", 'Kältemittelleitung SCHWARZ 1/4"+3/8", 1 - 20 Meter - Zuschnitt', 9),
+  ["set", 'Isolierte Kältemittelleitung 1/4" + 3/8" mit NYM-J 4x1,5mm² & Kondensatleitung', "set", [], ["o:leitungen/Sets"], "", 1, 1, 1, [["Länge", steps.map((m) => `${m} Meter`)]], 0, steps.map((m, i) => [`set-${m}`, `K${m}`, 10 + m * 12, 1, [i]])],
   one("rohr20", "Abflussrohr hart, weiß, 2 m lang - 10 Stück", "kondensat/Abflussrohr hart", 33, "A", [["Ø 20 mm", "A20", 33], ["Ø 25 mm", "A25", 44]]), one("bogen20", "Abflussrohr Bogen 90°, weiß", "kondensat/Abflussrohr hart", 3, "B", [["Ø 20 mm", "B20", 3.13], ["Ø 25 mm", "B25", 3.43]]),
   one("spiral16", "Kondensatleitung glatte Innenseite - Ø 16 mm - 30 Meter", "kondensat/Kondensatleitung", 40), one("spiral16s", "Kondensatleitung SCHWARZ glatte Innenseite - Ø 16 mm - 25 Meter", "kondensat/Kondensatleitung", 55),
   one("nym", "Typ NYM-J 5x1,5mm² - 50 Meter", "elektro/NYM-J", 80), one("kanal", "OptimalDuct Kanal mit Deckel, 110 x 75 mm, 2 m lang, weiß, 4 Stück", "kanal/OptimalDuct 110 x 75", 103, "ADP-2600-010"),
@@ -70,10 +71,12 @@ if (process.argv[1].endsWith("step152.mjs")) {
     r.check(`${tag}: Schild zählt mit, ohne den Shop-Warenkorb anzufassen`, /Artikel/.test(await text("#sc-pill")) && o.sent.length === 0, await text("#sc-pill"));
     const spot = await p.evaluate(() => { const e = document.querySelector("#sc-pill"), b = e.getBoundingClientRect(), t = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); return e.contains(t) && b.height >= 44 && b.right <= innerWidth; }); r.check(`${tag}: Schild ist frei und groß genug`, spot);
     await p.click("#sc-pill"); await p.waitForSelector("#sc-dlg[open] .sc-row"); await shot("2-liste"); r.check(`${tag}: Fenster passt`, await fits());
-    if (!real) r.check(`${tag}: Grundpreis je Meter`, /9 m: 12,22 €, 5 m: 14,00 € pro Meter/.test((await text(".sc-pick .sc-base")).replace(/\u00a0/g, " ")), await text(".sc-pick .sc-base"));
     if (m) { const s = await p.evaluate(() => [...document.querySelectorAll("#sc-dlg button, #sc-dlg .sc-link")].filter((b) => b.offsetParent && b.getBoundingClientRect().height < 43.5).map((b) => b.id || b.textContent)); r.check(`${tag}: Fingerziele`, !s.length, s.join(", ")); }
     r.check(`${tag}: offene Größe wird genannt`, /Größe im Plan noch offen/.test(await text(".sc-rest")));
     if (!real) {
+      // Zuerst gilt das KlimaSET: Kabel und Kondensat stecken darin
+      await p.click("#sc-go"); await p.waitForSelector(".sc-msg"); { const k = cart(); r.check(`${tag}: KlimaSET ersetzt die einzelnen Leitungen`, k["set|set-9"] === 1 && k["set|set-5"] === 1 && !Object.keys(k).some((x) => /weiss|spiral|nym/.test(x)) && k["kanal|kanal-v"] === 1, JSON.stringify(k)); }
+      await p.click("#sc-way-einzeln"); r.check(`${tag}: Grundpreis je Meter`, /9 m: 12,22 €, 5 m: 14,00 € pro Meter/.test((await text(".sc-pick .sc-base")).replace(/\u00a0/g, " ")), await text(".sc-pick .sc-base"));
       // 8,4 m → 9 m und 4,5 m → 5 m, mit Überwurfmutter
       await p.click("#sc-go"); await p.waitForSelector(".sc-msg"); let c = cart();
       r.check(`${tag}: Leitungen auf Länge, nie zu kurz`, c["weiss|weiss-9-1"] === 1 && c["weiss|weiss-5-1"] === 1, JSON.stringify(c));
@@ -81,7 +84,7 @@ if (process.argv[1].endsWith("step152.mjs")) {
       r.check(`${tag}: Pumpe, Konsole und Ecke nur nach eigener Wahl`, !Object.keys(c).some((k) => /pumpe|konsole|innen|aussen/.test(k)));
       r.check(`${tag}: nichts aus dem Plan übertragen`, !o.sent.some((s) => /AG 1|WG 1|points|Hallenplan/.test(s)));
       r.check(`${tag}: Rückmeldung mit Summe, Knopf ruht`, /Liegt im Warenkorb/.test(await text(".sc-msg")) && await p.isDisabled("#sc-go")); await shot("3-drin"); r.check(`${tag}: Fenster passt nach dem Hineinlegen`, await fits());
-      await p.click("#sc-colour-schwarz"); r.check(`${tag}: Schwarz gilt für Leitung und Kondensat`, /SCHWARZ/.test(await text(".sc-row:nth-of-type(1) .sc-pick")) && /Kondensatleitung SCHWARZ/.test(await text("#sc-body")) && /In Schwarz gibt es das/.test(await text("#sc-body"))); await p.click("#sc-colour-weiss");
+      await p.click("#sc-colour-schwarz"); r.check(`${tag}: Schwarz gilt für Leitung und Kondensat`, /SCHWARZ/.test(await text(".sc-pick")) && await p.isDisabled("#sc-way-set") && /Kondensatleitung SCHWARZ/.test(await text("#sc-body")) && /In Schwarz gibt es das/.test(await text("#sc-body"))); await p.click("#sc-colour-weiss");
       // eigene Ware im Korb bleibt, Wahl ändern führt nur den Anteil des Plans nach
       o.lines.push({ id: "eigen", key: "pumpe|pumpe-v", n: 2 }); o.lines.find((l) => l.key === "nym|nym-v").n = 3;
       await p.locator(".sc-row", { hasText: "Doppelleitung" }).locator(".sc-more").click(); await p.locator(".sc-offer", { hasText: "SCHWARZ" }).filter({ hasText: "mit Überwurfmutter" }).click();
