@@ -15,7 +15,7 @@ if (location.origin === "https://instickt.github.io" && location.pathname.starts
   /* ---------- Update-Anzeige: in jedem Bereich gleich, deshalb hier und nicht in den Seiten ---------- */
   const TEXT = {
     laedt: ["Update wird geladen", "Du kannst weiterarbeiten."],
-    bereit: ["Update verfügbar", "Das Programm startet dafür kurz neu. Deine Projekte bleiben erhalten."],
+    bereit: ["Update verfügbar", "Bitte bald installieren: Updates beheben auch Fehler, ohne sie kann es zu Einschränkungen im Programm kommen. Das Programm startet dafür kurz neu, deine Projekte bleiben erhalten."],
     setup: ["Neue Fassung des Programms", "Dafür brauchst du einmal eine neue Setup-Datei."],
     startet: ["Update wird installiert", "Das Programm startet gleich neu."],
     installiert: ["Update installiert", "Was neu ist, steht auf der Startseite unter „Letztes Update“."],
@@ -30,12 +30,16 @@ if (location.origin === "https://instickt.github.io" && location.pathname.starts
     .do { display: flex; gap: 8px; margin-top: 14px; }
     button { font: inherit; font-weight: 700; min-height: 38px; padding: 0 16px; border-radius: 9px; border: 1px solid #4b5560; background: transparent; color: #fff; cursor: pointer; }
     button.ja { background: #2f6fb0; border-color: #2f6fb0; } button:hover { filter: brightness(1.15); } button:focus-visible { outline: 2px solid #8cc4ff; outline-offset: 2px; }
+    .k.wichtig { background: #ffb020; color: #1c1300; border-color: #ffd27a; box-shadow: 0 14px 40px rgba(0, 0, 0, .45), 0 0 0 4px rgba(255, 176, 32, .25); }
+    .wichtig p { color: #3a2900; } .wichtig ul { color: #1c1300; font-weight: 600; } .wichtig button { border-color: #6b4c00; color: #1c1300; } .wichtig button.ja { background: #1c1300; border-color: #1c1300; color: #fff; }
+    .wichtig button:focus-visible { outline-color: #1c1300; }
+    .k.klein { width: auto; padding: 0; border-radius: 99px; } .klein button { min-height: 34px; padding: 0 14px; border: 0; border-radius: 99px; }
     @media print { .k { display: none; } }`;
   const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
   let host = null, box = null;
   const show = ({ state, percent, later, news = [] }) => {
     const text = TEXT[state];
-    if (!text || later) { host?.remove(); host = null; return; }
+    if (!text || (later && state !== "bereit")) { host?.remove(); host = null; return; }
     if (!host) {
       host = el("div", { id: "programm-update" });
       const root = host.attachShadow({ mode: "open" });
@@ -44,6 +48,9 @@ if (location.origin === "https://instickt.github.io" && location.pathname.starts
       root.append(el("style", { textContent: CSS }), box);
       document.documentElement.append(host);
     }
+    box.className = `k${state === "bereit" ? " wichtig" : ""}${later ? " klein" : ""}`;
+    // Nach „Später“ bleibt ein kleiner Knopf als Erinnerung
+    if (later) { box.replaceChildren(el("button", { type: "button", id: "wieder", textContent: "Update verfügbar", onclick: () => show({ state, percent, news }) })); return; }
     const parts = [el("b", { textContent: text[0] }), el("p", { textContent: text[1] })];
     if (state === "laedt") { const i = el("i"); i.style.width = `${percent}%`; parts.push(el("div", { className: "linie" }, i)); }
     const TOP = 3;

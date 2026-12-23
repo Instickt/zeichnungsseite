@@ -40,7 +40,7 @@ const start = async () => {
   await app.evaluate(({ dialog }) => { globalThis.asked = []; dialog.showMessageBox = async (o) => { globalThis.asked.push(o.message); return { response: 1 }; }; });
   const page = await programWindow(app);
   await page.waitForSelector("#recent:not([hidden])");
-  return { app, page, text: () => page.evaluate(() => document.querySelector("#hero-title").textContent), card: () => page.evaluate(() => document.querySelector("#programm-update")?.shadowRoot.querySelector("b").textContent ?? "") };
+  return { app, page, text: () => page.evaluate(() => document.querySelector("#hero-title").textContent), card: () => page.evaluate(() => document.querySelector("#programm-update")?.shadowRoot.querySelector("b")?.textContent ?? "") };
 };
 /** Menü „Nach Updates suchen“, gibt die Meldung zurück */
 const search = async ({ app }) => {
@@ -64,9 +64,12 @@ const newsShown = await a.page.locator("#programm-update li").allTextContents();
 if (process.env.SHOT_DIR) { await a.page.waitForTimeout(600); await a.page.screenshot({ path: join(process.env.SHOT_DIR, "update-start.png") }); }
 await a.page.goto("https://instickt.github.io/zeichnungsseite/zeichnen.html"); await a.page.waitForSelector("#jetzt");
 check("Anzeige steht auch in den anderen Bereichen", (await a.card()) === "Update verfügbar");
-await a.page.click("#spaeter"); await a.page.waitForSelector("#programm-update", { state: "detached" });
+await a.page.click("#spaeter"); await a.page.waitForSelector("#wieder");
 await a.page.goto("https://instickt.github.io/zeichnungsseite/index.html"); await a.page.waitForTimeout(500);
-check("„Später“ gilt auch nach einem Seitenwechsel", (await a.card()) === "");
+check("Nach „Später“ bleibt auch nach einem Seitenwechsel nur der kleine Knopf", await a.page.isVisible("#wieder") && !(await a.page.isVisible("#jetzt")));
+if (process.env.SHOT_DIR) await a.page.screenshot({ path: join(process.env.SHOT_DIR, "update-spaeter.png") });
+await a.page.click("#wieder");
+check("Der kleine Knopf zeigt das Update wieder", await a.page.isVisible("#jetzt"));
 check("Anzeige sagt, was das Update bringt", newsShown.join() === "Neue Rohre im Plan", newsShown.join());
 check("Laufendes Programm bleibt unverändert", (await a.text()) === "bkbCAD X");
 await a.page.evaluate(() => localStorage.setItem("probe", "da"));
