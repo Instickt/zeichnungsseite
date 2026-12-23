@@ -149,7 +149,7 @@ export function computeBom(p: PlanProject): BomRow[] {
     // Elektro: Bauteile zählen immer, Kabel und Sicherungen kommen aus den gerechneten Stromkreisen
     const edevs = page.elements.filter((e) => e.type === "edev"), ep = edevs.length ? planOf(page) : null;
     if (ep) for (const r of electroBom(ep)) {
-      const group = r.group === "Kabel" ? "Elektroleitungen" as const : r.group === "Verteiler" ? "Verteiler" as const : "Elektro-Bauteile" as const, i = r.group === "Kabel" ? r.name.lastIndexOf(" ") : -1;
+      const group = r.group === "Kabel" || r.group === "Daten" ? "Elektroleitungen" as const : r.group === "Verteiler" ? "Verteiler" as const : "Elektro-Bauteile" as const, i = r.group === "Kabel" ? r.name.lastIndexOf(" ") : -1;
       const a = get(`el|${r.group}|${r.name}`, () => ({ text: i > 0 ? `Installationskabel ${r.name.slice(0, i)}` : r.name, spec: i > 0 ? `${r.name.slice(i + 1)} mm²` : r.group === "Bauteile" ? "Hersteller/Serie offen" : r.note || "Hersteller offen", group, unit: r.unit, open: r.group === "Kabel" && ep.circuits.some((c) => c.open && c.cableName === r.name) }));
       a.count++; a.known += r.unit === "m" ? r.qty * 1000 : r.qty; a.pages.add(page.name);
     } else if (edevs.length) {

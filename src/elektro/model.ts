@@ -7,7 +7,7 @@ export type Kind =
   | "steckdose" | "steckdose2" | "steckdose3" | "cee16" | "cee32"
   | "schalter" | "serien" | "wechsel" | "kreuz" | "taster" | "bewegung"
   | "leuchte" | "wandleuchte" | "langfeld" | "hallenstrahler"
-  | "herd" | "geraet" | "motor" | "wallbox" | "klima" | "lueftung" | "waermepumpe"
+  | "herd" | "geraet" | "motor" | "wallbox" | "klima" | "lueftung" | "waermepumpe" | "pv" | "speicher"
   | "lan" | "wlan" | "rauchmelder" | "verteiler";
 export type Role = "steckdose" | "licht" | "fest" | "schalter" | "daten" | "melder" | "verteiler";
 /** Ausgangswerte beim Setzen: Höhe (DIN 18015-3: Steckdose 30 cm, Schalter 105 cm) und Leistung, alles änderbar */
@@ -34,6 +34,8 @@ export const KIND: Record<Kind, { name: string; role: Role; z: number; watt?: nu
   klima: { name: "Klimagerät", role: "fest", z: 600, watt: 2500, phases: 1 },
   lueftung: { name: "Lüftungsgerät", role: "fest", z: 3000, watt: 5500, phases: 3 },
   waermepumpe: { name: "Wärmepumpe", role: "fest", z: 600, watt: 5000, phases: 3 },
+  pv: { name: "PV-Wechselrichter", role: "fest", z: 1500, watt: 10000, phases: 3 },
+  speicher: { name: "Batteriespeicher", role: "fest", z: 600, watt: 5000, phases: 3 },
   lan: { name: "Netzwerkdose 2-fach", role: "daten", z: 300 },
   wlan: { name: "WLAN-Zugangspunkt", role: "daten", z: 2500 },
   rauchmelder: { name: "Rauchmelder", role: "melder", z: 2500 },
@@ -57,6 +59,8 @@ export interface Dev extends Omit<ElDevice, "type" | "level"> {
   /** Leistung noch nicht eingetragen: gerechnet wird mit der vollen Sicherung */
   open?: boolean;
 }
+/** speist ein: zählt nicht als Verbraucher, das Kabel wird trotzdem gerechnet */
+export const isSource = (k: Kind): boolean => k === "pv" || k === "speicher";
 export const watt = (d: Dev): number => d.watt ?? (d.open ? 0 : KIND[d.kind].watt ?? 0);
 export const height = (d: Pick<Dev, "z" | "kind">): number => d.z ?? KIND[d.kind].z;
 export const devName = (d: Pick<Dev, "name" | "kind">): string => d.name || KIND[d.kind].name;
@@ -78,6 +82,8 @@ export interface Basis {
   feederLength: number; feederSection: number; feederFuse: number;
   /** Gleichzeitigkeit 0..1 */
   g: number;
+  /** Volllaststunden im Jahr und Strompreis in €/kWh; fehlt = nicht eingetragen */
+  hours?: number; price?: number;
   /** Raumhöhe in mm; null = aus den Wänden, sonst Vorgabe */
   ceiling: number | null;
 }
@@ -86,7 +92,7 @@ export const BASIS: Record<Basis["use"], Basis> = {
   betrieb: { use: "betrieb", verlegeart: "E", grouped: 6, temp: 30, zv: 0.3, feederLength: 12, feederSection: 25, feederFuse: 80, g: 0.5, ceiling: null },
 };
 /** eigene Angaben zu einem Stromkreis; fehlt = Vorgabe des Blatts */
-export interface CircuitSet { name?: string; verlegeart?: Verlegeart; grouped?: number; temp?: number; curve?: Curve; fuse?: number; section?: number }
+export interface CircuitSet { name?: string; verlegeart?: Verlegeart; grouped?: number; temp?: number; curve?: Curve; fuse?: number; section?: number; /** Erdkabel für draußen; fehlt = NYM-J */ cable?: "NYY-J" }
 /** Angaben zu einem Gerät, das aus Klima, Heizung oder Lüftung kommt */
 export interface LinkSet { watt?: number; phases?: Phases; circuit?: number; off?: boolean }
 export interface StoredRoom { id: string; name: string; type: RoomType; /** Punkt im Raum: damit wird der Raum zwischen den Wänden wiedergefunden */ at: Point; /** von Hand gezeichnet */ pts?: Point[] }

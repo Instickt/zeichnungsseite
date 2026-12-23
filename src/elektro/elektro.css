@@ -62,3 +62,7 @@ html.m .el-pop:not(.place) .el-body > .el-acts { position: sticky; bottom: -13px
 .bd-box:has(.dense) { overflow-x: auto; } .bd-row.dense { min-width: 610px; }
 .el-sheet.split .el-sheetbody:has(.dense) { display: block; } .el-sheetbody:has(.dense) .bd-list { margin-top: 16px; }
 body.bkb.plan-app .toast { pointer-events: none; }
+.el-h { margin: 14px 0 7px; font-size: 0.86rem; color: #dfe5ec; }
+.el-shop { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 8px; margin-bottom: 8px; }
+.el-shop a { display: flex; align-items: center; gap: 10px; min-height: 54px; padding: 8px 11px; border: 1px solid #3f6fa8; border-radius: 10px; background: #1b2836; color: #e8eef5; text-decoration: none; } .el-shop a:hover { background: #22344a; }
+.el-shop .icon { color: #ffcc4d; flex: none; } .el-shop b { display: block; font-size: 0.86rem; } .el-shop small { color: #aebccb; font-size: 0.76rem; }

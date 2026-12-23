@@ -1,6 +1,7 @@
 /** Stromkreise vorschlagen, Verteiler bestücken, Lasten auf L1/L2/L3 aufteilen, alles prüfen und zur Stückliste zusammenfassen. */
 import { cableName, dropPercent, sizeCable, trayFill, type CableResult, type Phases } from "./calc";
-import { KIND, area, devName, isHome, minCircuits, need, watt, type CircuitSet, type Dev, type Site, type Tray } from "./model";
+import { KIND, area, devName, isHome, isSource, minCircuits, need, watt, type CircuitSet, type Dev, type Site, type Tray } from "./model";
+import { feederOf } from "./feeder";
 import { Router, type Route } from "./route";
 
 export interface Circuit {
@@ -16,7 +17,7 @@ export interface Circuit {
 }
 export interface Module { id: string; label: string; sub: string; te: number; kind: "main" | "spd" | "rcd" | "ls" | "free"; color?: string; circuit?: string; poles?: number }
 export interface Check { level: "ok" | "hinweis" | "fehler"; title: string; text: string; dev?: string; room?: string; rule?: string }
-export interface Plan { site: Site; board: Dev; circuits: Circuit[]; rows: Module[][]; te: number; free: number; load: { installed: number; used: number; l: number[]; amp: number }; checks: Check[]; steer: Dev[] }
+export interface Plan { site: Site; board: Dev; circuits: Circuit[]; rows: Module[][]; te: number; free: number; load: { installed: number; used: number; l: number[]; amp: number }; checks: Check[]; steer: Dev[]; /** Netzwerkkabel: Länge aller Kabel in m und Zahl der Anschlüsse */ data: { m: number; ports: number }; /** Einspeisung (PV, Speicher) in W */ source: number }
 
 const COLORS = ["#4da3ff", "#ff9f43", "#3ddc97", "#ff6b81", "#c792ff", "#ffd54a", "#2ee6e6", "#ff8ad1", "#a3e635", "#ffb199", "#7c9cff", "#e0b070", "#6ee7b7", "#f472b6", "#93c5fd", "#fca5a5", "#d9f99d", "#c4b5fd", "#67e8f9", "#fdba74"];
 const num = (v: number, d = 1) => v.toLocaleString("de-DE", { maximumFractionDigits: d, minimumFractionDigits: 0 });
@@ -108,28 +109,29 @@ export function build(site: Site): Plan | null {
       fuse: own.fuse ?? cee ?? (c.role === "steckdose" || open ? 16 : c.role === "licht" ? 10 : undefined), minFuse: d.kind === "herd" ? 20 : c.role === "fest" ? 16 : undefined,
       minSection: c.role === "licht" ? 1.5 : 2.5, section: own.section,
     });
-    return { id: `F${c.no}`, no: c.no, name: own.name || c.name, role: c.role, devs: c.devs, phases, phase: null, watt: w, color: COLORS[(c.no - 1) % COLORS.length], route, cable, cableName: cableName(cable.section, phases), rcd: "", set, open };
+    return { id: `F${c.no}`, no: c.no, name: own.name || c.name, role: c.role, devs: c.devs, phases, phase: null, watt: w, color: COLORS[(c.no - 1) % COLORS.length], route, cable, cableName: cableName(cable.section, phases, own.cable), rcd: "", set, open };
   });
   // Lasten verteilen: große zuerst, immer auf die am wenigsten belastete Phase (Steckdosenkreis mit 1,5 kW angesetzt)
   const est = (c: Circuit) => c.watt || (c.role === "licht" ? 100 : 0) || (c.phases === 3 ? 5000 : 1500);
-  for (const c of circuits) if (c.phases === 3) for (let k = 0; k < 3; k++) load[k] += est(c) / 3;
-  for (const c of circuits.filter((x) => x.phases === 1).sort((a, b) => est(b) - est(a))) { const k = load.indexOf(Math.min(...load)); c.phase = k; load[k] += est(c); }
+  for (const c of circuits) if (c.phases === 3 && !src(c)) for (let k = 0; k < 3; k++) load[k] += est(c) / 3;
+  for (const c of circuits.filter((x) => x.phases === 1).sort((a, b) => est(b) - est(a))) { const k = load.indexOf(Math.min(...load)); c.phase = k; if (!src(c)) load[k] += est(c); }
 
   // Verteiler: Zuleitung, Überspannungsschutz, dann je FI höchstens 6 einphasige Kreise; Drehstrom und Festanschlüsse mit eigenem Schutz
   const mods: Module[] = [{ id: "Q0", label: "Hauptschalter", sub: `${B.feederFuse} A`, te: 4, kind: "main" }, { id: "F0", label: "Überspannung", sub: "Typ 2", te: 4, kind: "spd" }];
   const ls = (c: Circuit): Module => ({ id: c.id, label: c.id, sub: `${c.cable.curve}${c.cable.fuse}`, te: c.phases === 3 ? 3 : 1, kind: "ls", color: c.color, circuit: c.id, poles: c.phases });
-  const groups: Circuit[][] = [], single = circuits.filter((c) => c.phases === 1), nG = Math.max(2, Math.ceil(single.length / 6));
+  const groups: Circuit[][] = [], single = circuits.filter((c) => c.phases === 1 && !src(c)), nG = Math.max(2, Math.ceil(single.length / 6));
   for (let i = 0; i < nG; i++) groups.push([]);
   // Licht und Steckdosen eines Raums kommen auf verschiedene FI: fällt einer aus, bleibt das Licht an
   single.filter((c) => c.role === "licht").forEach((c, i) => groups[i % nG].push(c));
   single.filter((c) => c.role !== "licht").forEach((c) => { const used = (g: Circuit[]) => g.some((x) => x.role === "licht" && x.devs.some((d) => c.devs.some((e) => e.room === d.room))); [...groups].sort((a, b) => Number(used(a)) - Number(used(b)) || a.length - b.length).find((g) => g.length < 6)!.push(c); });
   const packs: Module[][] = groups.map((g, i) => { g.forEach((c) => (c.rcd = `FI ${i + 1}`)); return [{ id: `FI${i + 1}`, label: `FI ${i + 1}`, sub: "40 A / 30 mA", te: 4, kind: "rcd" } as Module, ...g.map(ls)]; });
-  const three = circuits.filter((c) => c.phases === 3), socket3 = three.filter((c) => /^cee|^herd/.test(c.devs[0].kind)), fixed3 = three.filter((c) => !socket3.includes(c));
+  const three = circuits.filter((c) => c.phases === 3 || src(c)), socket3 = three.filter((c) => /^cee|^herd/.test(c.devs[0].kind)), fixed3 = three.filter((c) => !socket3.includes(c));
   let nFi = nG;
   for (let i = 0; i < socket3.length; i += 3) { const g = socket3.slice(i, i + 3); nFi++; g.forEach((c) => (c.rcd = `FI ${nFi}`)); packs.push([{ id: `FI${nFi}`, label: `FI ${nFi}`, sub: "63 A / 30 mA", te: 4, kind: "rcd" }, ...g.map(ls)]); }
   for (const c of fixed3) { if (c.devs[0].kind === "wallbox") { nFi++; c.rcd = `FI ${nFi}`; packs.push([{ id: `FI${nFi}`, label: `FI ${nFi}`, sub: "Typ B / 30 mA", te: 4, kind: "rcd" }, ls(c)]); } else { c.rcd = "ohne FI"; packs.push([ls(c)]); } }
   const W = isHome(site) ? 12 : 24, rows: Module[][] = [[...mods]], used = (r: Module[]) => r.reduce((s, m) => s + m.te, 0);
-  for (const p of packs) {
+  // Kreise ohne FI stehen vorn, sonst sieht es so aus, als hingen sie hinter dem FI daneben
+  for (const p of [...packs].sort((x, y) => Number(x[0].kind === "rcd") - Number(y[0].kind === "rcd"))) {
     if (used(p) <= W - used(rows[rows.length - 1])) { rows[rows.length - 1].push(...p); continue; }
     const fit = rows.find((r) => used(r) + used(p) <= W);
     if (fit) fit.push(...p); else rows.push([...p]);
@@ -140,12 +142,15 @@ export function build(site: Site): Plan | null {
   for (const r of rows) { const f = W - used(r); if (f) r.push({ id: "", label: f > 2 ? "Reserve" : "", sub: f > 2 ? `${f} Plätze` : "", te: f, kind: "free" }); }
   const free = (rows.length * W - te) / (rows.length * W);
 
-  const installed = circuits.reduce((s, c) => s + est(c), 0), steer = site.devs.filter((d) => /^(wallbox|klima|waermepumpe)$/.test(d.kind));
-  const plan: Plan = { site, board, circuits, rows, te, free, load: { installed, used: installed * B.g, l: load.map((x) => x * B.g), amp: (Math.max(...load) * B.g) / 230 }, checks: [], steer };
+  const installed = circuits.reduce((s, c) => s + (src(c) ? 0 : est(c)), 0), steer = site.devs.filter((d) => /^(wallbox|klima|waermepumpe)$/.test(d.kind));
+  const plan: Plan = { site, board, circuits, rows, te, free, load: { installed, used: installed * B.g, l: load.map((x) => x * B.g), amp: (Math.max(...load) * B.g) / 230 }, checks: [], steer, data: { m: 0, ports: 0 }, source: circuits.reduce((s, c) => s + (src(c) ? c.watt ?? 0 : 0), 0) };
+  // je Netzwerkanschluss ein eigenes Kabel zum Verteiler, die Dose hat zwei Anschlüsse
+  for (const d of site.devs) if (KIND[d.kind].role === "daten") { const n = d.kind === "lan" ? 2 : 1; plan.data.ports += n; plan.data.m += n * router.route(board, [d]).total; }
   plan.checks = check(plan);
   return plan;
 }
 
+const src = (c: Circuit): boolean => c.devs.some((d) => isSource(d.kind));
 function check(p: Plan): Check[] {
   const out: Check[] = [], { site, circuits } = p;
   for (const c of circuits) if (!c.cable.ok) out.push({ level: "fehler", title: `${c.id} ${c.name}: Kabel reicht nicht`, text: "Weg kürzen, eine Unterverteilung näher setzen oder Leistung aufteilen.", dev: c.devs[0].id });
@@ -153,7 +158,7 @@ function check(p: Plan): Check[] {
   for (const c of tight.filter((x) => x.cable.maxLength - x.route.far < 6)) out.push({ level: "hinweis", title: `${c.id}: Spannungsfall ${num(c.cable.drop)} %`, text: `Erlaubt sind 3 %. Bis ${num(c.cable.maxLength, 0)} m geht es noch, verlegt sind ${num(c.route.far, 0)} m.`, dev: c.route.farDev });
   for (const c of circuits.filter((x) => x.open)) out.push({ level: "hinweis", title: `${c.name}: Leistung fehlt`, text: `Gerechnet ist vorerst mit der vollen Sicherung (${c.cable.curve}${c.cable.fuse}). Leistung aus dem Typenschild eintragen.`, dev: c.devs.find((d) => d.open)!.id });
   if (p.load.amp > site.basis.feederFuse) out.push({ level: "fehler", title: `Zuleitung zu klein: ${num(p.load.amp, 0)} A bei ${site.basis.feederFuse} A`, text: "Größere Zuleitung, Lastmanagement oder weniger Gleichzeitigkeit einplanen.", dev: p.board.id });
-  const lost = site.devs.filter((d) => !d.room && !/^(wallbox|klima|waermepumpe|lueftung|verteiler)$/.test(d.kind));
+  const lost = site.devs.filter((d) => !d.room && !/^(wallbox|klima|waermepumpe|lueftung|verteiler|pv|speicher)$/.test(d.kind));
   if (site.rooms.length && lost.length) out.push({ level: "hinweis", title: `${lost.length === 1 ? "1 Bauteil liegt" : `${lost.length} Bauteile liegen`} in keinem Raum`, text: "An eine Wand schieben oder den Raum anlegen.", dev: lost[0].id });
   if (isHome(site)) {
     for (const r of site.rooms) {
@@ -167,6 +172,17 @@ function check(p: Plan): Check[] {
   }
   const big = [["wallbox", "Wallbox"], ["klima", "Klimageräte"], ["waermepumpe", "Wärmepumpe"]].map(([k, n]) => ({ n, w: p.steer.filter((d) => d.kind === k).reduce((s, d) => s + watt(d), 0) })).filter((x) => x.w > 4200);
   if (big.length) out.push({ level: "hinweis", title: `Beim Netzbetreiber anmelden: ${big.map((b) => `${b.n} ${kw(b.w)}`).join(", ")}`, text: "Über 4,2 kW: steuerbar anschließen, dafür sinkt das Netzentgelt.", rule: "§ 14a EnWG" });
+  const f = feederOf(p), B = site.basis;
+  if (f.ok === null) out.push({ level: "hinweis", title: `Zuleitung ${num(B.feederSection)} mm² bitte selbst prüfen`, text: "Die Tabelle im Programm reicht bis 25 mm².", dev: p.board.id });
+  else out.push(f.ok ? { level: "ok", title: `Zuleitung ${num(B.feederSection)} mm² passt zu ${num(B.feederFuse, 0)} A`, text: `Verträgt ${num(f.iz!, 0)} A. Schutzleiter ${num(f.pe)} mm², Potentialausgleich ${num(f.pa)} mm².`, rule: "DIN VDE 0100-540" } : { level: "fehler", title: `Zuleitung zu dünn: ${num(B.feederSection)} mm² an ${num(B.feederFuse, 0)} A`, text: f.need ? `Sie verträgt ${num(f.iz!, 0)} A. Nötig sind mindestens ${num(f.need)} mm².` : `Sie verträgt ${num(f.iz!, 0)} A. Nötig sind mehr als 25 mm².`, dev: p.board.id });
+  if (f.breaking !== 6) out.push({ level: "hinweis", title: `Kurzschlussstrom etwa ${num(f.ik)} kA`, text: f.breaking ? "Sicherungsautomaten mit 10 kA Schaltvermögen wählen." : "Mehr als 10 kA: Schaltvermögen und Vorsicherung genau planen.", dev: p.board.id });
+  const lop = circuits.find((c) => c.phases === 1 && (c.watt ?? 0) > 4600);
+  if (lop) out.push({ level: "fehler", title: `${lop.name}: einphasig nur bis 4,6 kW`, text: "Größere Geräte und Einspeisungen auf Drehstrom umstellen.", rule: "TAB 2023", dev: lop.devs[0].id });
+  const huge = circuits.find((c) => !src(c) && (c.watt ?? 0) > 12000);
+  if (huge) out.push({ level: "hinweis", title: `${huge.name} ${kw(huge.watt!)}: Zustimmung nötig`, text: "Einzelgeräte über 12 kW muss der Netzbetreiber vorher genehmigen.", rule: "TAB 2023", dev: huge.devs[0].id });
+  if (p.source) out.push({ level: "hinweis", title: `Einspeisung ${kw(p.source)} beim Netzbetreiber anmelden`, text: `Zuleitung und Einspeisung zusammen dürfen die Schienen im Verteiler nicht überlasten: ${num(B.feederFuse, 0)} A und ${num(p.source / 690, 0)} A.`, rule: "VDE-AR-N 4105", dev: circuits.find(src)!.devs[0].id });
+  const wet = circuits.filter((c) => c.cableName.startsWith("NYM") && c.devs.some((d) => !d.room && /^(wallbox|klima|waermepumpe|pv|speicher)$/.test(d.kind)));
+  if (wet.length) out.push({ level: "hinweis", title: `Kabel draußen: ${wet.map((c) => c.id).join(", ")}`, text: "NYM-J nur ohne direkte Sonne und nie in Erde. Sonst unter „Kabel berechnen“ NYY-J wählen.", dev: wet[0].devs[0].id });
   for (const t of site.trays) { const f = fillOf(p, t); out.push({ level: f.fill === null || f.fill > 70 ? "hinweis" : "ok", title: f.fill === null ? `${t.name}: Größe fehlt` : `${t.name}: zu ${num(f.fill, 0)} % voll`, text: f.fill === null ? `${f.n} Kabel laufen hier. Breite und Höhe eintragen, dann wird die Füllung geprüft.` : `${f.n} Kabel in ${num(t.w!, 0)} × ${num(t.h!, 0)} mm.${f.fill > 70 ? " Größer wählen." : ""}` }); }
   out.push({ level: p.free >= 0.2 ? "ok" : "hinweis", title: `${num(p.free * 100, 0)} % Platzreserve im Verteiler`, text: `${p.rows.length} Reihen, empfohlen sind 20 % Reserve.`, rule: "DIN 18015-2" });
   const shared = site.rooms.filter((r) => { const f = (role: string) => new Set(circuits.filter((c) => c.role === role && c.devs.some((d) => d.room === r.id)).map((c) => c.rcd)), l = f("licht"), s = f("steckdose"); return l.size > 0 && [...s].some((x) => l.has(x)) && [...s].every((x) => l.has(x)); });
@@ -188,10 +204,13 @@ export interface BomRow { group: string; name: string; qty: number; unit: string
 export function bom(p: Plan): BomRow[] {
   const m = new Map<string, BomRow>(), add = (group: string, name: string, qty: number, unit: string, note = "") => { const k = group + name, r = m.get(k); if (r) r.qty += qty; else m.set(k, { group, name, qty, unit, note }); };
   for (const c of p.circuits) add("Kabel", c.cableName, c.route.total, "m", "Weg im Plan mit Höhen, ohne Verschnitt");
+  if (p.data.ports) { add("Daten", "Netzwerkkabel Cat 7", p.data.m, "m", "je Anschluss ein Kabel zum Verteiler"); add("Verteiler", `Patchfeld, ${p.data.ports} Anschlüsse`, 1, "Stk"); }
+  const boxes = isHome(p.site) ? p.site.devs.reduce((s, d) => s + (KIND[d.kind].role === "steckdose" ? KIND[d.kind].sockets ?? 1 : (KIND[d.kind].role === "schalter" && d.kind !== "bewegung") || d.kind === "lan" ? 1 : 0), 0) : 0;
+  if (boxes) add("Bauteile", "Gerätedose Unterputz", boxes, "Stk");
   for (const c of p.circuits) add("Verteiler", `Leitungsschutzschalter ${c.cable.curve}${c.cable.fuse} ${c.phases === 3 ? "3-polig" : "1-polig"}`, 1, "Stk");
   for (const r of p.rows) for (const x of r) if (x.kind === "rcd") add("Verteiler", `FI-Schutzschalter ${x.sub}`, 1, "Stk"); else if (x.kind === "spd") add("Verteiler", "Überspannungsschutz Typ 2", 1, "Stk"); else if (x.kind === "main") add("Verteiler", `Hauptschalter ${x.sub}`, 1, "Stk");
   add("Verteiler", `Verteiler ${p.rows.length}-reihig`, 1, "Stk", `${Math.round(p.free * 100)} % Reserve`);
   for (const d of p.site.devs) if (!/^(verteiler|motor|geraet|herd|klima|lueftung|waermepumpe)$/.test(d.kind)) add("Bauteile", KIND[d.kind].name, 1, "Stk");
-  const order = ["Kabel", "Bauteile", "Verteiler"];
+  const order = ["Kabel", "Daten", "Bauteile", "Verteiler"];
   return [...m.values()].map((r) => ({ ...r, qty: Math.round(r.qty * 10) / 10 })).sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group) || a.name.localeCompare(b.name, "de", { numeric: true }));
 }

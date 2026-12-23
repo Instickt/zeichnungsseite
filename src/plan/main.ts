@@ -2864,7 +2864,7 @@ function elTap(w: Point): boolean {
     setTool: (t) => { if (t === "edev" && hasLevels(editor.page) && activeLevel(editor.page).id !== groundLevel(editor.page).id) switchLevel(groundLevel(editor.page).id); setTool(t); },
     render: () => render(), toast: (t, e) => toast(t, e ? "error" : "info"), help: (id) => { if (planCmdHelp !== id) { planCmdHelp = id; renderPanel(); panelHost.scrollTop = 0; } },
     zoomTo: (P) => { canvas.viewport.fitRect(Math.min(...P.map((q) => q.x)), Math.min(...P.map((q) => q.y)), Math.max(...P.map((q) => q.x)), Math.max(...P.map((q) => q.y)), 30); canvas.render(); },
-    bom: () => bomDialog.open(), sales: () => salesDialog.open(), view3d: () => void view3d.open(), walls: () => setTool("building"),
+    bom: () => bomDialog.open(), print: () => $("pl-export-open").click(), sales: () => salesDialog.open(), view3d: () => void view3d.open(), walls: () => setTool("building"),
   }))));
   loadElectro = () => { void load().then(() => elUi?.changed()).catch(() => { loading = null; toast("Der Bereich Elektro konnte nicht geladen werden. Bitte prüfe die Internetverbindung.", "error"); }); };
   editor.onChange(() => { if (area() === "elektro") elUi?.changed(); });

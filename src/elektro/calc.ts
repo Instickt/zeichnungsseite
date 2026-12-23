@@ -108,7 +108,7 @@ export function sizeCable(c: CableInput): CableResult {
 }
 
 /** Kabelname, z. B. „NYM-J 3×1,5“ */
-export const cableName = (a: number, ph: Phases): string => `NYM-J ${ph === 1 ? 3 : 5}×${String(a).replace(".", ",")}`;
+export const cableName = (a: number, ph: Phases, type: "NYM-J" | "NYY-J" = "NYM-J"): string => `${type} ${ph === 1 ? 3 : 5}×${String(a).replace(".", ",")}`;
 
 /** Außendurchmesser in mm: grobe Richtwerte für NYM-J, je Hersteller etwas anders (nur für die Belegung der Kabelrinne) */
 const OD: Record<Phases, number[]> = { 1: [9, 10.5, 12, 13.5, 16.5, 20, 25], 3: [10.5, 12.5, 14.5, 16, 19.5, 23, 28.5] };

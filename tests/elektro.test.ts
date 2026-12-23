@@ -10,6 +10,8 @@ import { dataOf, planOf, settle } from "../src/elektro/store";
 import { snapTo } from "../src/elektro/place";
 import { elView, lanesOf } from "../src/elektro/draw";
 import { electroPlans } from "../src/elektro/sheets";
+import { bonding, feederOf, protective, targetOf, yearly } from "../src/elektro/feeder";
+import { needsOf } from "../src/shop/needs";
 import { computeBom } from "../src/plan/bom";
 import { buildPlan, flattenPlan } from "../src/plan/liveDoc";
 import { parsePlan, serializePlan } from "../src/plan/storage";
@@ -107,5 +109,25 @@ describe("Räume und Setzen", () => {
   it("Wohnung: so viele Kreise, wie die Fläche verlangt, und kein Raum bleibt als Rest übrig", () => {
     const p = planOf(haus().pages[0])!, m2 = p.site.rooms.reduce((a, r) => a + r.pts.reduce((q, u, i) => { const v = r.pts[(i + 1) % r.pts.length]; return q + u.x * v.y - v.x * u.y; }, 0) / 2e6, 0);
     expect(p.circuits.filter((c) => c.role === "licht" || c.role === "steckdose").length).toBeGreaterThanOrEqual(minCircuits(Math.abs(m2)));
+  });
+});
+
+describe("Zuleitung, Einspeisung, Messen", () => {
+  it("Schutzleiter und Potentialausgleich", () => { expect([10, 16, 25, 35, 50, 95].map(protective)).toEqual([10, 16, 16, 16, 25, 50]); expect([4, 16, 25, 35, 95].map(bonding)).toEqual([6, 10, 16, 25, 25]); });
+  it("zu dünne Zuleitung wird gemeldet und der richtige Querschnitt genannt", () => {
+    const p = haus(), b = p.pages[0].electro!.basis; expect(feederOf(planOf(p.pages[0])!)).toMatchObject({ ok: true, breaking: 6 });
+    b.feederSection = 10; b.feederFuse = 80; const q = planOf(p.pages[0])!; expect(feederOf(q)).toMatchObject({ ok: false, need: 16 }); expect(q.checks.some((c) => c.level === "fehler" && /Zuleitung zu dünn/.test(c.title))).toBe(true);
+  });
+  it("PV und Speicher zählen nicht als Verbraucher, bekommen aber Kabel und Sicherung", () => {
+    const p = haus(), g = p.pages[0], a = planOf(g)!, at = a.board.at; g.elements = [...g.elements, { id: "pv", type: "edev", kind: "pv", at: { x: at.x, y: at.y - 900 } }, { id: "sp", type: "edev", kind: "speicher", at: { x: at.x, y: at.y - 1500 }, phases: 1, watt: 5000 }]; settle(g);
+    const q = planOf(g)!, c = q.circuits.find((x) => x.devs[0].id === "pv")!; expect(q.load).toEqual(a.load); expect(q.source).toBe(15000); expect(c.cable.fuse).toBe(16); expect(c.cable.ok).toBe(true);
+    expect(q.checks.filter((x) => /4,6 kW|Einspeisung/.test(x.title))).toHaveLength(2); expect(q.rows.flat().filter((m) => m.kind === "ls")).toHaveLength(q.circuits.length);
+  });
+  it("Stromkosten erst mit eigenen Angaben", () => { const p = haus(), b = p.pages[0].electro!.basis; expect(yearly(planOf(p.pages[0])!)).toBeNull(); b.hours = 1000; b.price = 0.3; const y = yearly(planOf(p.pages[0])!)!; expect(y.euro).toBeCloseTo(y.kwh * 0.3); expect(parsePlan(serializePlan({ project: p } as Parameters<typeof serializePlan>[0])).project.pages[0].electro!.basis).toEqual(b); });
+  it("Messziel: jeder gerechnete Kreis liegt unter dem erlaubten Wert", () => { for (const c of planOf(halle().pages[0])!.circuits) { const t = targetOf(c); expect(t.zcalc).toBeLessThan(t.zmax); if (c.cable.fuse === 16 && c.cable.curve === "B") expect(t.zmax).toBeCloseTo(2.875); } });
+  it("Erdkabel und Netzwerk in der Stückliste, NYM im Warenkorb", () => {
+    const p = haus(), g = p.pages[0], w = planOf(g)!.circuits.find((c) => c.devs[0].kind === "wallbox")!; g.electro!.circuits[w.no] = { cable: "NYY-J" }; const t = computeBom(p).map((r) => `${r.text} ${r.spec}`);
+    expect(t.some((x) => /NYY-J 5×2,5/.test(x))).toBe(true); expect(t.some((x) => /Netzwerkkabel Cat 7/.test(x))).toBe(true);
+    const n = needsOf(p).items; expect(n.find((x) => x.what?.type === "power" && x.what.cores === "3x2.5")!.qty).toBeGreaterThan(50); expect(n.some((x) => /Schutzschalter|Steckdose/.test(x.text))).toBe(false);
   });
 });

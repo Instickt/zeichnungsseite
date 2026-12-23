@@ -31,6 +31,7 @@ export function parseElectro(v: unknown): Electro | null {
     use: d.use, verlegeart: art(b.verlegeart) ?? d.verlegeart, grouped: Math.round(num(b.grouped, 1, 40) ?? d.grouped), temp: num(b.temp, 0, 60) ?? d.temp, zv: num(b.zv, 0.01, 3) ?? d.zv,
     feederLength: num(b.feederLength, 0, 1000) ?? d.feederLength, feederSection: num(b.feederSection, 1.5, 500) ?? d.feederSection, feederFuse: num(b.feederFuse, 10, 1000) ?? d.feederFuse, g: num(b.g, 0.05, 1) ?? d.g, ceiling: num(b.ceiling, 1500, 50_000) ?? null,
   };
+  const hours = num(b.hours, 1, 8760), price = num(b.price, 0.001, 5); if (hours) basis.hours = hours; if (price) basis.price = price;
   const rooms: StoredRoom[] = (Array.isArray(v.rooms) ? v.rooms : []).slice(0, 500).flatMap((r): StoredRoom[] => {
     const at = isObj(r) ? point(r.at) : null; if (!isObj(r) || !at || typeof r.id !== "string") return [];
     const pts = Array.isArray(r.pts) ? r.pts.slice(0, 200).map(point).filter((p): p is Point => !!p) : [];
@@ -39,7 +40,7 @@ export function parseElectro(v: unknown): Electro | null {
   const map = <T extends object>(o: unknown, ok: (k: string) => boolean, f: (x: Obj) => T): Record<string, T> => Object.fromEntries(Object.entries(isObj(o) ? o : {}).slice(0, 1000).filter(([k, x]) => ok(k) && isObj(x)).map(([k, x]) => [k, clean(f(x as Obj))] as const).filter(([, x]) => Object.keys(x).length));
   return {
     basis, rooms,
-    circuits: map<CircuitSet>(v.circuits, (k) => /^\d{1,3}$/.test(k), (x) => ({ name: str(x.name), verlegeart: art(x.verlegeart), grouped: circuitNo(x.grouped), temp: num(x.temp, 0, 60), curve: curve(x.curve), fuse: oneOf(x.fuse, RATINGS), section: oneOf(x.section, SECTIONS) })),
+    circuits: map<CircuitSet>(v.circuits, (k) => /^\d{1,3}$/.test(k), (x) => ({ name: str(x.name), verlegeart: art(x.verlegeart), grouped: circuitNo(x.grouped), temp: num(x.temp, 0, 60), curve: curve(x.curve), fuse: oneOf(x.fuse, RATINGS), section: oneOf(x.section, SECTIONS), cable: x.cable === "NYY-J" ? "NYY-J" : undefined })),
     links: map<LinkSet>(v.links, (k) => k.length < 100 && k !== "__proto__", (x) => ({ watt: num(x.watt, 1, 1e6), phases: phases(x.phases), circuit: circuitNo(x.circuit), off: x.off === true ? true : undefined })),
   };
 }

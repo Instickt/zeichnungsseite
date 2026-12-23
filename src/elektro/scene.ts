@@ -33,7 +33,7 @@ export function addElectro(page: PlanPage, out: SceneOut): void {
     else if (role === "licht" && d.dir === undefined) disc(d.kind === "hallenstrahler" ? 420 : 170, d.kind === "hallenstrahler" ? 160 : 60, glow);
     else if (role === "melder" || d.kind === "wlan") disc(60 * 1.7, 45, white);
     else if (d.kind === "verteiler") box(130, home ? 420 : 900, home ? 700 : 1500, out.mat("#dfe4e9"));
-    else if (d.kind === "wallbox") box(130, 320, 460, out.mat("#3a414a"));
+    else if (/^(wallbox|pv|speicher)$/.test(d.kind)) box(130, 320, 460, out.mat("#3a414a"));
     else if (d.kind === "motor") mesh(new THREE.BoxGeometry(2200, 1500, 1500), out.mat("#5d6b7a"), V(d.at, 750), r);
     else if (/^(herd|geraet)$/.test(d.kind)) mesh(new THREE.BoxGeometry(580, 580, 850), out.mat("#e6eaee"), V({ x: d.at.x + Math.cos(r) * 300, y: d.at.y + Math.sin(r) * 300 }, z > 1200 ? z : 425), r);
     else box(18, (71 * k + 10) * S, 81 * S, /^cee/.test(d.kind) ? out.mat("#d63a34") : role === "licht" ? glow : v.byDev.get(d.id) ? out.mat(v.byDev.get(d.id)!.color) : out.mat("#8a96a3"));

@@ -28,6 +28,8 @@ export function symbol(d: Pick<Dev, "kind" | "name">): string {
     klima: () => `<rect x=".08" y="-.55" width=".5" height="1.1" rx=".06" class="el-fill"/><circle cx=".33" cy="-.14" r=".19"/>` + L("M.33 -.33V.05M.14 -.14H.52"),
     waermepumpe: () => `<rect x=".08" y="-.55" width=".5" height="1.1" rx=".06" class="el-fill"/><circle cx=".33" cy="-.14" r=".19"/>` + T("WP", 0.33, 0.32, 0.26),
     lueftung: () => `<rect x="-.8" y="-.45" width="1.6" height=".9" rx=".06" class="el-fill"/><circle r=".3"/>` + L("M0 0L.2 -.22M0 0L-.24 -.1M0 0L.06 .28"),
+    pv: () => box("~") + L("M.08 -.36L.8 .36", 'opacity=".35"') + T("PV", 0.62, -0.2, 0.24),
+    speicher: () => `<rect x=".08" y="-.36" width=".72" height=".72" rx=".08" class="el-fill"/>` + L("M.3 -.2V.2M.42 -.1V.1M.54 -.2V.2M.66 -.1V.1"),
     lan: () => `<rect x=".08" y="-.24" width=".48" height=".48" class="el-fill"/>` + L("M.2 .1V-.04H.44V.1M.32 -.04V-.14"),
     wlan: () => L("M-.3 -.06A.42 .42 0 0 1 .3 -.06M-.18 .08A.25 .25 0 0 1 .18 .08") + `<circle cy=".2" r=".05" class="el-dot"/>`,
     rauchmelder: () => `<circle r=".32" class="el-fill"/>` + T("RM", 0, 0, 0.27),

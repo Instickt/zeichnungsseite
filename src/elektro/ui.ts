@@ -4,7 +4,7 @@ import { applyIcons } from "../icons";
 import { newId, type PlanPage } from "../plan/model";
 import type { Point, Viewport } from "../viewport";
 import { CURVES, MAX_DROP, RATINGS, SECTIONS, VERLEGEART, luminaires, type Curve, type Phases, type Verlegeart } from "./calc";
-import { kw, roleOf, type Check, type Circuit } from "./circuits";
+import { kw, roleOf, type Check, type Circuit, type Plan } from "./circuits";
 import { cableAt, elState, elView, type ElView } from "./draw";
 import { BASIS, KIND, LEVEL_NAME, ROOM_TYPE, ZONES, area, boxOf, devName, height, isHome, need, newElectro, watt, type Basis, type CircuitSet, type Dev, type ElDevice, type Kind, type Level, type Room, type RoomType } from "./model";
 import { alongSide, besideWindow, outfit, sideOf, sides } from "./outfit";
@@ -13,13 +13,15 @@ import { settle } from "./store";
 import { symbol } from "./symbols";
 import { picked } from "./tool";
 import { pointInPolygon } from "../plan/polygon";
+import { feederOf, yearly } from "./feeder";
+import { shopOn, tipsOf } from "./shop";
 
 export interface ElEnv {
   host: HTMLElement; page(): PlanPage; vp(): Viewport; canEdit(): boolean; touch(): boolean;
   commit(label: string, fn: (g: PlanPage) => void, group?: object): void;
   selected(): string | null; select(id: string | null): void; setTool(t: "select" | "edev" | "elroom"): void; tool(): string;
   render(): void; toast(t: string, error?: boolean): void; help(id: string): void; zoomTo(P: Point[]): void;
-  bom(): void; sales(): void; view3d(): void; walls(): void;
+  bom(): void; print(): void; sales(): void; view3d(): void; walls(): void;
 }
 export type Family = "steckdose" | "schalter" | "leuchte" | "geraet" | "daten" | "verteiler";
 interface Tile { kind: Kind; text: string; more?: Partial<Dev> }
@@ -28,7 +30,7 @@ const FAMILY: Record<Family, { title: string; tiles: Tile[] }> = {
   steckdose: { title: "Steckdose", tiles: [{ kind: "steckdose", text: "1-fach" }, { kind: "steckdose2", text: "2-fach" }, { kind: "steckdose3", text: "3-fach" }, { kind: "cee16", text: "CEE 16 A" }, { kind: "cee32", text: "CEE 32 A" }] },
   schalter: { title: "Schalter", tiles: [{ kind: "schalter", text: "Aus" }, { kind: "serien", text: "Serien" }, { kind: "wechsel", text: "Wechsel" }, { kind: "kreuz", text: "Kreuz" }, { kind: "taster", text: "Taster" }, { kind: "bewegung", text: "Bewegung" }] },
   leuchte: { title: "Leuchte", tiles: [{ kind: "leuchte", text: "Decke" }, { kind: "wandleuchte", text: "Wand" }, { kind: "langfeld", text: "Langfeld" }, { kind: "hallenstrahler", text: "Halle" }] },
-  geraet: { title: "Gerät mit festem Stromkreis", tiles: [{ kind: "herd", text: "Herd" }, { kind: "geraet", text: "Geschirrspüler", more: { name: "Geschirrspüler", watt: 2200 } }, { kind: "geraet", text: "Waschmaschine", more: { name: "Waschmaschine", watt: 2300, z: 600 } }, { kind: "geraet", text: "Trockner", more: { name: "Trockner", watt: 2600, z: 600 } }, { kind: "wallbox", text: "Wallbox" }, { kind: "motor", text: "Maschine" }, { kind: "geraet", text: "Anderes" }] },
+  geraet: { title: "Gerät mit festem Stromkreis", tiles: [{ kind: "herd", text: "Herd" }, { kind: "geraet", text: "Geschirrspüler", more: { name: "Geschirrspüler", watt: 2200 } }, { kind: "geraet", text: "Waschmaschine", more: { name: "Waschmaschine", watt: 2300, z: 600 } }, { kind: "geraet", text: "Trockner", more: { name: "Trockner", watt: 2600, z: 600 } }, { kind: "wallbox", text: "Wallbox" }, { kind: "motor", text: "Maschine" }, { kind: "pv", text: "PV-Anlage" }, { kind: "speicher", text: "Speicher" }, { kind: "geraet", text: "Anderes" }] },
   daten: { title: "Daten und Melder", tiles: [{ kind: "lan", text: "Netzwerk" }, { kind: "wlan", text: "WLAN" }, { kind: "rauchmelder", text: "Rauchmelder" }] },
   verteiler: { title: "Verteiler", tiles: [{ kind: "verteiler", text: "Verteiler" }] },
 };
@@ -191,13 +193,14 @@ export function setupElectro(env: ElEnv): ElUi {
     if (pop?.dataset.title !== "Kabel berechnen") shut(false); elState.focus = c.no; env.help("el-calc");
     const e = show("Kabel berechnen", "calc", `<div class="el-fields">${pickBox("c", "Stromkreis", p.circuits.map((x) => opt(x.no, `${x.id} · ${x.name}`, x.no === c.no)).join(""), "wide")}
       ${pickBox("v", "So liegt das Kabel", (Object.keys(VERLEGEART) as Verlegeart[]).map((k) => opt(k, VERLEGEART[k], k === c.set.verlegeart)).join(""), "wide")}
-      ${field("g", "Kabel nebeneinander", String(c.set.grouped), "Stück")}${field("t", "Umgebung", n(c.set.temp, 0), "°C")}
+      ${pickBox("y", "Kabelart", opt("", "NYM-J, im Gebäude", !own.cable) + opt("NYY-J", "NYY-J, draußen oder in Erde", !!own.cable), "wide")}${field("g", "Kabel nebeneinander", String(c.set.grouped), "Stück")}${field("t", "Umgebung", n(c.set.temp, 0), "°C")}
       ${pickBox("f", "Sicherung", opt("", "automatisch", !own.fuse) + RATINGS.filter((x) => x <= 63).map((x) => opt(x, `${x} A`, own.fuse === x)).join(""))}${pickBox("q", "Querschnitt", opt("", "automatisch", !own.section) + SECTIONS.map((x) => opt(x, `${n(x)} mm²`, own.section === x)).join(""))}
-      ${pickBox("k", "Auslösung", (["B", "C"] as Curve[]).map((x) => opt(x, CURVES[x], x === c.cable.curve)).join(""), "wide")}</div>${cableHtml(c)}
+      ${pickBox("k", "Auslösung", (["B", "C"] as Curve[]).map((x) => opt(x, CURVES[x], x === c.cable.curve)).join(""), "wide")}</div>${cableHtml(c)}${own.cable ? `<p class="el-note">In Erde mindestens 60 cm tief, unter Einfahrten 80 cm, mit Warnband darüber. Für Kabel in Erde gilt eine eigene Tabelle, gerechnet ist wie oben gewählt.</p>` : ""}
       <div class="el-acts">${env.canEdit() && Object.keys(own).length ? btn("auto", "Zurücksetzen") : ""}${env.canEdit() ? btn("all", "Verlegung für alle") : ""}${btn("ok", "Fertig", "primary")}</div>`);
     const set = (label: string, fn: (x: CircuitSet) => void) => change(label, (g) => { const x = (g.electro!.circuits[c.no] ??= {}); fn(x); for (const k of Object.keys(x) as (keyof CircuitSet)[]) if (x[k] === undefined) delete x[k]; if (!Object.keys(x).length) delete g.electro!.circuits[c.no]; });
     on(e, "c", (t) => calcPop(Number(t)));
     on(e, "v", (t) => set("Verlegung ändern", (x) => { x.verlegeart = t as Verlegeart; }));
+    on(e, "y", (t) => set("Kabelart ändern", (x) => { x.cable = t ? "NYY-J" : undefined; }));
     on(e, "g", (t) => { const k = num(t); if (!k || k < 1) return bad(); set("Häufung ändern", (x) => { x.grouped = Math.round(k); }); });
     on(e, "t", (t) => { const k = num(t); if (k === null || k > 40) { env.toast("Die Tabelle reicht bis 40 °C.", true); again?.(); return; } set("Temperatur ändern", (x) => { x.temp = k; }); });
     on(e, "f", (t) => set("Sicherung ändern", (x) => { x.fuse = t ? Number(t) : undefined; })); on(e, "q", (t) => set("Querschnitt ändern", (x) => { x.section = t ? Number(t) : undefined; })); on(e, "k", (t) => set("Auslösung ändern", (x) => { x.curve = t as Curve; }));
@@ -210,16 +213,25 @@ export function setupElectro(env: ElEnv): ElUi {
     click(e, "set", () => place("verteiler"));
   }
 
+  function feederHtml(p: Plan): string {
+    const f = feederOf(p), b = p.site.basis;
+    return `<div class="el-result${f.ok === false ? " bad" : ""}"><span class="el-swatch" style="background:#8fb7e8"></span><div><b>Zuleitung ${n(b.feederSection)} mm²</b><small>Schutzleiter ${n(f.pe)} mm² · Potentialausgleich ${n(f.pa)} mm²</small></div><em>${f.ok === null ? "bitte prüfen" : f.ok ? "passt" : "zu dünn"}</em></div>
+    ${f.iz === null ? `<p class="el-why">Die Tabelle im Programm reicht bis 25 mm².</p>` : meter("Zuleitung verträgt", `${n(f.iz, 0)} A`, `nötig ${n(b.feederFuse, 0)} A`, b.feederFuse / f.iz, !!f.ok)}${meter("Belegt", `${n(p.load.amp, 0)} A`, `erlaubt ${n(b.feederFuse, 0)} A`, p.load.amp / b.feederFuse, p.load.amp <= b.feederFuse)}
+    <p class="el-why">${f.ok === false ? (f.need ? `Nötig sind mindestens <b>${n(f.need)} mm²</b>. ` : "Nötig sind mehr als 25 mm². ") : ""}Kurzschluss am Verteiler etwa <b>${n(f.ik)} kA</b>${f.breaking ? `, Automaten mit ${f.breaking} kA reichen` : ", bitte genau planen"}. An den Potentialausgleich kommen Fundamenterder, Wasser, Gas, Heizung und Antenne.</p>`;
+  }
+  function yearHtml(p: Plan): string {
+    const y = yearly(p); return `<p class="el-why">${y ? `Rund <b>${n(y.kwh, 0)} kWh</b> und <b>${n(y.euro, 0)} €</b> im Jahr, gerechnet mit ${kw(p.load.used)} gleichzeitiger Leistung${p.source ? ", ohne den eigenen Strom" : ""}.` : "Stunden und Preis eintragen, dann stehen hier die Kosten."}</p>`;
+  }
   function basisPop(): void {
     const b = basis(), v = view(); if (pop?.dataset.title !== "Zuleitung und Vorgaben") shut(false); env.help("el-basis");
     const e = show("Zuleitung und Vorgaben", "el-circuit", `<p class="el-note">Das sind Vorgaben zum Ändern. Zuleitung und Schleifenimpedanz bitte messen oder beim Netzbetreiber erfragen.</p><div class="el-fields">
       ${pickBox("use", "Gebäude", opt("wohnung", "Wohnung oder Haus", b.use === "wohnung") + opt("betrieb", "Halle oder Betrieb", b.use === "betrieb"), "wide")}
       ${field("feederLength", "Zuleitung Länge", n(b.feederLength), "m")}${field("feederSection", "Querschnitt", n(b.feederSection), "mm²")}${field("feederFuse", "Vorsicherung", n(b.feederFuse, 0), "A")}${field("zv", "Schleifenimpedanz", n(b.zv, 2), "Ω")}
-      ${field("g", "Gleichzeitig an", n(b.g * 100, 0), "%")}${field("ceiling", "Raumhöhe", n2((v?.site.ceiling ?? 2500) / 1000), "m")}</div>
-      ${v?.plan ? `<p class="el-why">Damit sind höchstens <b>${n(v.plan.load.amp, 0)} A</b> von ${n(b.feederFuse, 0)} A belegt.</p>` : ""}<div class="el-acts">${env.canEdit() && v?.plan ? btn("renew", "Stromkreise neu einteilen") : ""}${btn("ok", "Fertig", "primary")}</div>`);
-    on(e, "use", (t) => change("Gebäudeart ändern", (g) => { const k = g.electro!.basis; g.electro!.basis = { ...BASIS[t as Basis["use"]], feederLength: k.feederLength, feederSection: k.feederSection, feederFuse: k.feederFuse, zv: k.zv, ceiling: k.ceiling }; }));
-    const lim: Record<string, [number, number, number]> = { feederLength: [0, 1000, 1], feederSection: [1.5, 500, 1], feederFuse: [10, 1000, 1], zv: [0.01, 3, 1], g: [5, 100, 0.01], ceiling: [1.5, 50, 1000] };
-    for (const [k, [lo, hi, f]] of Object.entries(lim)) on(e, k, (t) => { const x = num(t); if (x === null || x < lo || x > hi) { env.toast(`Bitte einen Wert zwischen ${n(lo, 2)} und ${n(hi)} eingeben.`, true); again?.(); return; } change("Vorgaben ändern", (g) => { (g.electro!.basis as unknown as Record<string, number>)[k] = x * f; }); });
+      ${field("g", "Gleichzeitig an", n(b.g * 100, 0), "%")}${field("ceiling", "Raumhöhe", n2((v?.site.ceiling ?? 2500) / 1000), "m")}</div>${v?.plan ? feederHtml(v.plan) : ""}<h4 class="el-h">Strom im Jahr</h4><div class="el-fields">${field("hours", "Volllast im Jahr", b.hours ? n(b.hours, 0) : "", "h", "", "offen")}${field("price", "Strompreis", b.price ? n(b.price * 100, 2) : "", "ct/kWh", "", "offen")}</div>${v?.plan ? yearHtml(v.plan) : ""}
+      <div class="el-acts">${env.canEdit() && v?.plan ? btn("renew", "Stromkreise neu einteilen") : ""}${btn("ok", "Fertig", "primary")}</div>`);
+    on(e, "use", (t) => change("Gebäudeart ändern", (g) => { const k = g.electro!.basis; g.electro!.basis = { ...BASIS[t as Basis["use"]], feederLength: k.feederLength, feederSection: k.feederSection, feederFuse: k.feederFuse, zv: k.zv, ceiling: k.ceiling, ...(k.hours ? { hours: k.hours } : {}), ...(k.price ? { price: k.price } : {}) }; }));
+    const lim: Record<string, [number, number, number]> = { feederLength: [0, 1000, 1], feederSection: [1.5, 500, 1], feederFuse: [10, 1000, 1], zv: [0.01, 3, 1], g: [5, 100, 0.01], ceiling: [1.5, 50, 1000], hours: [1, 8760, 1], price: [0.1, 500, 0.01] };
+    for (const [k, [lo, hi, f]] of Object.entries(lim)) on(e, k, (t) => { if (!t.trim() && (k === "hours" || k === "price")) { change("Vorgaben ändern", (g) => { delete g.electro!.basis[k]; }); return; } const x = num(t); if (x === null || x < lo || x > hi) { env.toast(`Bitte einen Wert zwischen ${n(lo, 2)} und ${n(hi)} eingeben.`, true); again?.(); return; } change("Vorgaben ändern", (g) => { (g.electro!.basis as unknown as Record<string, number>)[k] = x * f; }); });
     click(e, "renew", () => { change("Stromkreise neu einteilen", (g) => { for (const x of g.elements) if (x.type === "edev") delete x.circuit; for (const x of Object.values(g.electro!.links)) delete x.circuit; g.electro!.circuits = {}; }); env.toast("Neu eingeteilt. Eigene Angaben zu einzelnen Stromkreisen sind zurückgesetzt. „Rückgängig“ holt alles zurück."); });
     click(e, "ok", done); again = basisPop;
   }
@@ -309,7 +321,7 @@ export function setupElectro(env: ElEnv): ElUi {
     const top = sheet?.querySelector(".el-sheetbody")?.scrollLeft ?? 0, same = sheetNo === key;
     sheet?.remove(); sheetNo = key; sheetAgain = redo;
     const e = document.createElement("section"); e.id = "el-sheet"; e.className = `el-sheet ${cls}`; e.setAttribute("aria-label", title);
-    e.innerHTML = `<header><h2>${esc(title)}</h2><span>${esc(sub)}</span><button type="button" class="el-back" id="el-back">Zurück zum Plan</button></header><div class="el-sheetbody">${body}</div>`;
+    e.innerHTML = `<header><h2>${esc(title)}</h2><span>${esc(sub)}</span><button type="button" class="el-back" id="el-back">Zurück zum Plan</button></header><div class="el-sheetbody">${body}</div>`; applyIcons(e);
     (env.touch() ? document.body : env.host).append(e); sheet = e; if (same) e.querySelector(".el-sheetbody")!.scrollLeft = top;
     e.addEventListener("pointerdown", (ev) => ev.stopPropagation()); e.addEventListener("wheel", (ev) => ev.stopPropagation());
     e.querySelector(".el-back")!.addEventListener("click", () => { closeSheet(); done(); });
@@ -358,18 +370,22 @@ export function setupElectro(env: ElEnv): ElUi {
     e.querySelectorAll<SVGElement>("[data-dev]").forEach((g) => { const go = () => { const q = g.dataset.dev!; wallView(q); devPop(q, true); if (pop && !env.touch()) { pop.style.left = ""; pop.style.right = "24px"; pop.style.top = "70px"; } }; g.addEventListener("click", go); g.addEventListener("keydown", (ev) => { if (ev.key === "Enter") go(); }); });
   }
 
+  function shopHtml(p: Plan): string {
+    if (!shopOn()) return "";
+    return `<h4 class="el-h">Passend dazu im Shop</h4><div class="el-shop">${tipsOf(p).map((t) => `<a href="${esc(t.url)}" target="_blank" rel="noopener"><span data-icon="${t.icon}" data-icon-size="24"></span><span><b>${esc(t.title)}</b><small>${esc(t.text)}</small></span></a>`).join("")}</div><p class="el-legend">Die Kabel aus dem Plan legt „Warenkorb“ mit der richtigen Länge bereit.</p>`;
+  }
   function board(): void {
     const v = view(), p = v?.plan; if (!p) { needBoard(); return; }
     shut(false); env.help("el-board");
     const W = p.rows[0].reduce((s, m) => s + m.te, 0), maxL = Math.max(...p.load.l, 1), ph = (c: Circuit) => (c.phase === null ? "L1–L3" : `L${c.phase + 1}`);
     const rows = p.rows.map((r) => `<div class="bd-row${W > 14 ? " dense" : ""}" style="grid-template-columns:repeat(${W},1fr)">${r.map((m) => (m.kind === "free" ? `<div class="bd-m free" style="grid-column:span ${m.te}">${m.label ? `<b>${m.label}</b><small>${m.sub}</small>` : ""}</div>` : `<div class="bd-m ${m.kind}" data-c="${m.circuit ?? ""}" style="grid-column:span ${m.te};--c:${m.color ?? "#8a95a3"}"><b>${m.kind === "ls" ? m.sub : m.label}</b><i></i><small>${m.kind === "ls" ? m.label : m.sub}</small></div>`)).join("")}</div>`).join("");
-    const list = p.circuits.map((c) => `<tr data-c="${c.id}" data-no="${c.no}" tabindex="0"><td><span class="el-swatch" style="background:${c.color}"></span>${c.id}</td><td>${esc(c.name)}</td><td>${c.open ? "offen" : c.watt === null ? (c.role === "steckdose" ? "Steckdosen" : "voll") : c.watt < 1000 ? `${n(c.watt, 0)} W` : kw(c.watt)}</td><td>${c.cable.curve}${c.cable.fuse}</td><td>${c.cableName.replace("NYM-J ", "")}</td><td>${n(c.route.far, 0)} m</td><td class="${c.cable.ok ? "" : "bad"}">${n(c.cable.drop)} %</td><td>${ph(c)}</td><td>${c.rcd}</td></tr>`).join("");
-    const load = `<div class="bd-load">${p.load.l.map((w, i) => `<div><span>L${i + 1}</span><i><u style="width:${((w / maxL) * 92).toFixed(0)}%"></u></i><b>${kw(w)}</b></div>`).join("")}<p>Angeschlossen ${kw(p.load.installed)}, gleichzeitig gerechnet ${n(p.site.basis.g * 100, 0)} %: ${kw(p.load.used)}, höchstens ${n(p.load.amp, 0)} A von ${n(p.site.basis.feederFuse, 0)} A. Steckdosenkreise zählen dabei mit je 1,5 kW.</p></div>`;
-    const e = openSheet("board", p.board.name ?? "Verteiler", `${p.rows.length} Reihen · ${n(p.free * 100, 0)} % Reserve · ${p.circuits.length} Stromkreise`, `<div class="bd"><div class="bd-box">${rows}</div>${load}</div><div class="bd-list"><table><thead><tr><th>Kreis</th><th>Versorgt</th><th>Leistung</th><th>Sicherung</th><th>Kabel mm²</th><th>Weg</th><th>Spannungs-<br>fall</th><th>Phase</th><th>Schutz</th></tr></thead><tbody>${list}</tbody></table><p class="el-legend">Zeile antippen öffnet die Kabelberechnung.</p><div class="el-acts">${btn("basis", "Zuleitung")}${btn("bom", "Stückliste")}${btn("sales", "Ins Angebot", "primary")}</div></div>`, "split", board);
+    const list = p.circuits.map((c) => `<tr data-c="${c.id}" data-no="${c.no}" tabindex="0"><td><span class="el-swatch" style="background:${c.color}"></span>${c.id}</td><td>${esc(c.name)}</td><td>${c.open ? "offen" : c.watt === null ? (c.role === "steckdose" ? "Steckdosen" : "voll") : c.watt < 1000 ? `${n(c.watt, 0)} W` : kw(c.watt)}</td><td>${c.cable.curve}${c.cable.fuse}</td><td>${c.cableName.replace("NYM-J ", "").replace("NYY-J", "NYY")}</td><td>${n(c.route.far, 0)} m</td><td class="${c.cable.ok ? "" : "bad"}">${n(c.cable.drop)} %</td><td>${ph(c)}</td><td>${c.rcd}</td></tr>`).join("");
+    const load = `<div class="bd-load">${p.load.l.map((w, i) => `<div><span>L${i + 1}</span><i><u style="width:${((w / maxL) * 92).toFixed(0)}%"></u></i><b>${kw(w)}</b></div>`).join("")}<p>Angeschlossen ${kw(p.load.installed)}, gleichzeitig gerechnet ${n(p.site.basis.g * 100, 0)} %: ${kw(p.load.used)}, höchstens ${n(p.load.amp, 0)} A von ${n(p.site.basis.feederFuse, 0)} A.${p.source ? ` Einspeisung ${kw(p.source)}.` : ""} Steckdosenkreise zählen dabei mit je 1,5 kW.</p></div>`;
+    const e = openSheet("board", p.board.name ?? "Verteiler", `${p.rows.length} Reihen · ${n(p.free * 100, 0)} % Reserve · ${p.circuits.length} Stromkreise`, `<div class="bd"><div class="bd-box">${rows}</div>${load}</div><div class="bd-list"><table><thead><tr><th>Kreis</th><th>Versorgt</th><th>Leistung</th><th>Sicherung</th><th>Kabel mm²</th><th>Weg</th><th>Spannungs-<br>fall</th><th>Phase</th><th>Schutz</th></tr></thead><tbody>${list}</tbody></table><p class="el-legend">Zeile antippen öffnet die Kabelberechnung.</p><div class="el-acts">${btn("basis", "Zuleitung")}${btn("print", "Drucken")}${btn("bom", "Stückliste")}${btn("sales", "Ins Angebot", "primary")}</div>${shopHtml(p)}</div>`, "split", board);
     const mark = (c: string) => e.querySelectorAll<HTMLElement>("[data-c]").forEach((y) => y.classList.toggle("on", !!c && y.dataset.c === c));
     e.querySelectorAll<HTMLElement>("[data-c]").forEach((x) => { x.addEventListener("mouseenter", () => mark(x.dataset.c!)); x.addEventListener("click", () => mark(x.dataset.c!)); });
     e.querySelectorAll<HTMLElement>("[data-no]").forEach((x) => { const go = () => { closeSheet(); calcPop(Number(x.dataset.no)); }; x.addEventListener("click", go); x.addEventListener("keydown", (ev) => { if (ev.key === "Enter") go(); }); });
-    click(e, "basis", () => { closeSheet(); basisPop(); }); click(e, "bom", () => { closeSheet(); done(); env.bom(); }); click(e, "sales", () => { closeSheet(); done(); env.sales(); });
+    click(e, "basis", () => { closeSheet(); basisPop(); }); click(e, "print", () => { closeSheet(); done(); env.print(); }); click(e, "bom", () => { closeSheet(); done(); env.bom(); }); click(e, "sales", () => { closeSheet(); done(); env.sales(); });
   }
 
   return {
