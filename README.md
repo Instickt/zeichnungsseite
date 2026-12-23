@@ -407,6 +407,14 @@ prüft das bei jedem Build und legt die Lizenztexte als `THIRD-PARTY-NOTICES.txt
 Die Startseite zeigt immer die zwei neuesten Neuheiten mit Bild, kurzem Text und Link in den
 jeweiligen Bereich. Neue Einträge stehen in `src/home/news.ts` (Bild in `public/news/`).
 
+## Übungsheft
+
+`npm run uebungen` (etwa 1,5 Minuten) spielt die Übungen aus `scripts/uebungen/aufgaben/` im Browser durch und schreibt
+`public/uebungen/bkbcadx-uebungsheft.pdf`, das Titelbild und `src/home/uebungen.json`. Text und Handgriff stehen je Schritt zusammen:
+`[Knopf]` muss auf dem Bildschirm stehen, `**Wert**` wird eingetippt. Nur prüfen: `npm run uebungen -- --nur klima,decke`.
+Nur das Aussehen geändert (`heft.mjs`): `npm run uebungen -- --gestaltung`. Für die Besprechung startet der Server aus
+`server/besprechung` auf dem eigenen Rechner (`npx wrangler dev`).
+
 ## 3D-CAD: Körper aus Skizzen
 
 Die Gruppe „Körper“ im Menüband legt Drehkörper, Bahnkörper (Rohr, Griff, Nut entlang einer Linie), Übergänge,

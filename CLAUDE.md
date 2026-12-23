@@ -14,6 +14,16 @@
 - **Funktionen und Informationen für den Betreiber (Aufsicht, Übersicht, Sperren, Einrichtung) kommen
   niemals in „Was ist neu?“ oder in den Hotfix-Kasten**, auch nicht nebenbei im Text oder Bild.
 
+## Übungsheft (Wunsch des Betreibers, 23.12.2026 – immer einhalten)
+
+- Auf der Startseite liegt das Übungsheft als PDF (`public/uebungen/`). Es bleibt nie stehen: Neue Funktionen kommen als
+  Schritt in eine passende Übung oder als neue Übung dazu (`scripts/uebungen/aufgaben/`), geänderte Knöpfe werden angepasst.
+- `npm run uebungen` spielt alle Übungen im echten Programm durch, macht die Bilder neu und schreibt die PDF. Der Lauf bricht ab,
+  wenn ein Knopf anders heißt oder ein Ergebnis nicht mehr stimmt, und nennt Neuheiten, die noch in keiner Übung vorkommen.
+- Die PDF wird beim regelmäßigen Durchgang durchs CAD-Programm neu erstellt, nicht bei jeder kleinen Änderung.
+- Nichts für den Betreiber und keine gesperrten Bereiche („Coming Soon“) als Übung. Kein eigener Eintrag in „Was ist neu?“ für
+  neue Fassungen vom Heft.
+
 ## Handy und Tablet (Wunsch des Betreibers, 20.12.2026 – ersetzt „Nur Desktop“, immer einhalten)
 
 - Es gibt zwei Ansichten, die **immer gemeinsam** gepflegt werden: Desktop und die Touch-Ansicht für Handy und Tablet
