@@ -17,6 +17,16 @@ export const NEWS: NewsItem[] = [
   {
     date: "2026-12-22",
     area: "Leitungsplanung",
+    title: "Eine Seite für deinen Kunden",
+    text: "Mit „Kundenübersicht“ bekommt dein Kunde einen Link mit Plan, 3D, dem Stand der Arbeiten und offenen Punkten. Du hakst ab und tippst auf „Aktualisieren“, er sieht es unter demselben Link. Preise, Stückliste und Notizen bleiben bei dir.",
+    image: "./news/kundenuebersicht.webp",
+    imageAlt: "Kundenseite am PC und am Handy: offene Punkte, Stand der Arbeiten und der Plan mit Leitungen",
+    href: "./planung.html",
+    linkText: "Leitungsplanung öffnen",
+  },
+  {
+    date: "2026-12-22",
+    area: "Leitungsplanung",
     title: "Heizung planen, vom Raum bis zur Stückliste",
     text: "Der Bereich Heizung ist da: Räume eintragen oder mit dem Handy aufnehmen, dann zeigt dir das Programm Heizlast, passende Heizkörper, Fußbodenheizung, Wärmepumpe, Rohre und Speicher. Fehlt eine Angabe, bleibt das Ergebnis offen. Es ist eine Vorplanung mit Richtwerten und ersetzt nicht die Heizlast nach DIN EN 12831.",
     image: "./news/heizung.webp",

@@ -61,6 +61,8 @@ export function flattenPlan(project: PlanProject, ord: Order): Map<string, Entry
     list(p.heating.rooms, (r) => `hr:${r.id}`, "", (r) => without(r));
   }
   list(p.revisions, (r) => `r:${r.id}`, "", (r) => without(r));
+  // Kundenübersicht: nur die offenen Punkte. Link, Kontakt und Auswahl bleiben beim Ersteller.
+  list(p.customer?.asks ?? [], (a) => `aq:${a.id}`, "", (a) => without(a));
   // Protokolle: je Angabe ein Eintrag, damit zwei Personen gleichzeitig verschiedene Schritte ausfüllen können
   list(p.protocols ?? [], (x) => `kp:${x.id}`, "", () => ({}));
   for (const x of p.protocols ?? []) for (const [k, v] of Object.entries(x)) if (k !== "id") out.set(`kv:${x.id}:${k}`, { p: x.id, v });
@@ -76,7 +78,7 @@ export function buildPlan(entries: Map<string, Entry>, own?: PlanProject | null,
   const of = (kind: string, parent = "") => (lists.get(`${kind}|${parent}`) ?? []).sort((a, b) => a.o - b.o || (a.k < b.k ? -1 : 1)).map((x) => x.f);
   for (const [k, e] of entries) {
     const kind = k.slice(0, k.indexOf(":"));
-    if (!["p", "l", "e", "bm", "as", "r", "kp", "hr"].includes(kind) || typeof e.f !== "object" || !e.f) continue;
+    if (!["p", "l", "e", "bm", "as", "r", "kp", "aq", "hr"].includes(kind) || typeof e.f !== "object" || !e.f) continue;
     const o = typeof e.o === "number" ? e.o : 0;
     ord?.set(k, o);
     const key = `${kind}|${typeof e.p === "string" ? e.p : ""}`;
@@ -98,6 +100,7 @@ export function buildPlan(entries: Map<string, Entry>, own?: PlanProject | null,
     bom: { manual: of("bm"), overrides: Object.fromEntries([...entries].filter(([k]) => k.startsWith("bo:")).map(([k, e]) => [k.slice(3), e.f])) },
     assembly: { steps: of("as"), notes: v("an") },
     revisions: of("r"), ...(heating ? { heating } : {}),
+    customer: { ...own?.customer, asks: of("aq") },
     protocols: of("kp").map((x) => ({ ...x, ...Object.fromEntries([...entries].filter(([k]) => k.startsWith(`kv:${x.id}:`)).map(([k, e]) => [k.slice(`kv:${x.id}:`.length), e.v])) })),
   } as unknown as PlanProject;
   for (const pg of raw.revisions) if (!Array.isArray(pg.pages)) return null;
@@ -106,7 +109,7 @@ export function buildPlan(entries: Map<string, Entry>, own?: PlanProject | null,
 
 export const elementIdOf = (key: string): string | null => (key.startsWith("e:") ? key.split(":").slice(2).join(":") : null);
 
-const isBlank = (p: PlanProject): boolean => p.pages.every((g) => !g.elements.length && !g.background && !(g.levels ?? []).some((l) => l.background)) && !p.revisions.length && !p.bom.manual.length && !p.assembly.steps.length && !p.protocols?.length && !p.heating;
+const isBlank = (p: PlanProject): boolean => p.pages.every((g) => !g.elements.length && !g.background && !(g.levels ?? []).some((l) => l.background)) && !p.revisions.length && !p.bom.manual.length && !p.assembly.steps.length && !p.protocols?.length && !p.customer?.asks.length && !p.heating;
 
 /**
  * Plan in einen anderen einarbeiten: Neues kommt dazu, Geändertes (gleiches Bauteil) wird auf den neuen

@@ -3,6 +3,7 @@
  * Datei: `.planung.json` mit Projekt und eingebetteten Plänen/Fotos (Originale).
  * Automatische Sicherung im Browser (IndexedDB) – verlässt das Gerät nicht.
  */
+import { parseCustomer } from "./customerPage";
 import { parseHeating } from "../heizung/calc";
 import { PLAN_FORMAT, PLAN_VERSION, emptyPlanProject, type PlanElement, type PlanPage, type PlanProject, type PlanUnit } from "./model";
 import type { Point } from "../viewport";
@@ -250,6 +251,8 @@ export function parsePlan(text: string): PlanFile {
   };
   const protocols = parseProtocols(pr.protocols, (id) => id in assets);
   if (protocols.length) project.protocols = protocols;
+  const customer = parseCustomer(pr.customer);
+  if (customer) project.customer = customer;
   // nur benutzte Bilder behalten
   const used = new Set([...pages, ...project.revisions.flatMap((r) => r.pages)].flatMap((p) => [p.background, ...(p.levels ?? []).map((l) => l.background)].flatMap((b) => (b ? [b.assetId, ...(b.originalAssetId ? [b.originalAssetId] : [])] : []))));
   for (const id of protocols.flatMap(protocolImages)) used.add(id);

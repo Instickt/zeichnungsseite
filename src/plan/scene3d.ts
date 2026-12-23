@@ -7,7 +7,7 @@ import * as THREE from "three";
 import { PLACEHOLDER_DEVICE_MM, fittingPorts } from "./elements";
 import { groundLevel, levelOfElement, levelsOf } from "./levels";
 import type { Ceiling, Duct, Opening, PlanLevel, PlanPage, Pipe, Wall } from "./model";
-import { pageBgRect } from "./exportPlan";
+import { pageBgRect } from "./planSheet";
 import { lineRuns, lineShape, type LineShape, type Pt3 } from "./runs3d";
 import { buildDevice } from "./device3d";
 import { autoHoles, openingGeo, openingSize, outlineOf, rectThickness, wallBands } from "./building";
@@ -40,6 +40,8 @@ export interface PlanScene {
 }
 
 export interface SceneOptions {
+  /** false = Kundenansicht: ohne die durchsichtigen Flächen und Umrisse der Ebenen, der Grundriss am Boden bleibt */
+  levelPlanes?: boolean;
   /** Export: Wände fest halbdurchsichtig (keine Bewegung) */
   forExport?: boolean;
 }
@@ -105,6 +107,7 @@ export async function buildPlanScene(page: PlanPage, assets: Record<string, stri
   if (!planRect) planRect = { minX: 0, maxX: 10000, minY: 0, maxY: 6000 };
   const PR = planRect;
   const addPlane = async (levelId: string, z: number, url: string | null, opacity: number, color: string, rect = PR) => {
+    if (opts.levelPlanes === false && opacity < 1) return;
     const w = rect.maxX - rect.minX, hgt = rect.maxY - rect.minY;
     const geo = new THREE.PlaneGeometry(w, hgt);
     disposables.push(geo);
@@ -122,6 +125,7 @@ export async function buildPlanScene(page: PlanPage, assets: Record<string, stri
     extend(rect.minX, rect.minY, z); extend(rect.maxX, rect.maxY, z);
   };
   const outline = (levelId: string, z: number, color: string, opacity: number) => {
+    if (opts.levelPlanes === false) return;
     const pts = [[PR.minX, PR.minY], [PR.maxX, PR.minY], [PR.maxX, PR.maxY], [PR.minX, PR.maxY], [PR.minX, PR.minY]].map(([x, y]) => new THREE.Vector3(x, y, z));
     const g = new THREE.BufferGeometry().setFromPoints(pts);
     const m = new THREE.LineBasicMaterial({ color, transparent: true, opacity });
@@ -356,6 +360,7 @@ export async function buildPlanScene(page: PlanPage, assets: Record<string, stri
     ceilings.push(grp);
   }
 
+  if (box.isEmpty()) { extend(PR.minX, PR.minY, ground.height); extend(PR.maxX, PR.maxY, ground.height); }
   return {
     scene, box, planRect: PR, levels, walls, ceilings, byLevel, samples,
     dispose: () => { for (const d of disposables) d.dispose(); },

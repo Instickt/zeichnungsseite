@@ -18,7 +18,7 @@ import { buildEnvironment, type Environment } from "./env3d";
 
 export interface View3dOptions {
   /** eigene Seite für Kunden: kein „Schließen“, Esc schließt nicht, Titel mit Projekt */
-  viewer?: { title: string; sub: string };
+  viewer?: { title: string; sub: string; /** Knopf zurück zur Kundenübersicht; dann schließt auch Esc */ back?: string };
   /** Knopf „Für Kunden teilen“ */
   onShare?: () => void;
   /** Zurück in die Kamera: Beschriftung oder null, wenn es hier nichts zum Weitermessen gibt */
@@ -39,6 +39,8 @@ const h = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, 
 const OPAQUE_WALL = 1, GHOST_WALL = 0.13, /** Wände aus dem Kamera-Aufmaß tragen die Leitung und bleiben deutlicher stehen */ GHOST_AUTO = 0.42, GHOST_ROOM = 0.2, CEILING_OPACITY = 0.3, GHOST_CEILING = 0.07;
 
 export interface View3dInfo {
+  /** Flächen der Ebenen und des Grundrisses in der Szene */
+  planes: number;
   open: boolean;
   walls: number;
   ceilings: number;
@@ -68,6 +70,7 @@ export function setupView3d(getPage: () => PlanPage, getAssets: () => Record<str
   const title = opts.viewer ? h("span", { class: "pl-3d-title" }, h("strong", { text: "3D-Ansicht" }), h("span", { id: "pl-3d-sub", text: ` ${opts.viewer.title}${opts.viewer.sub ? " · " + opts.viewer.sub : ""}` })) : h("strong", { text: "3D-Ansicht" });
   const bar = h("div", { class: "pl-3d-bar" }, title, fit, top, bottom, wallsBtn, ceilBtn, envBtn,
     h("span", { class: "pl-3d-ro", title: "In der 3D-Ansicht kann man nichts verändern", text: "Nur ansehen" }), ...(opts.onShare ? [shareBtn] : []), ...(opts.viewer ? [] : [close]));
+  if (opts.viewer?.back) { close.textContent = opts.viewer.back; close.classList.add("primary"); bar.prepend(close); }
   if (opts.onShare) shareBtn.addEventListener("click", () => opts.onShare!());
   const liveTag = h("span", { class: "pl-3d-live", id: "pl-3d-live" }, h("span", { class: "pl-watch-dot" }), "wächst live mit");
   liveTag.hidden = true;
@@ -250,7 +253,7 @@ export function setupView3d(getPage: () => PlanPage, getAssets: () => Record<str
   const signature = (p: PlanPage) => JSON.stringify([p.id, p.elements, p.levels, p.layers, p.background, p.backgroundVisible]);
   let shown = "", syncTimer = 0, liveTimer = 0;
   async function build(page: PlanPage): Promise<void> {
-    const next = await buildPlanScene(page, getAssets());
+    const next = await buildPlanScene(page, getAssets(), { levelPlanes: !opts.viewer });
     S?.dispose();
     S = next;
     shown = signature(page);
@@ -408,11 +411,12 @@ export function setupView3d(getPage: () => PlanPage, getAssets: () => Record<str
   envBtn.addEventListener("click", () => { envOn = !envOn; applyVisibility(); });
   labelsCb.addEventListener("change", () => { labelsOn = labelsCb.checked; applyVisibility(); });
   dimsCb.addEventListener("change", () => { dimsOn = dimsCb.checked; applyVisibility(); });
-  if (opts.viewer) dlg.addEventListener("cancel", (e) => e.preventDefault()); // Kundenansicht: Esc schließt nicht
+  if (opts.viewer && !opts.viewer.back) dlg.addEventListener("cancel", (e) => e.preventDefault()); // Kundenansicht: Esc schließt nicht
   close.addEventListener("click", () => dlg.close());
   dlg.addEventListener("close", () => { env?.dispose(); env = null; S?.dispose(); S = null; });
 
   const info = (): View3dInfo => ({
+    planes: S ? [...S.byLevel.values()].flat().filter((o) => o.userData.plane).length : 0,
     open: dlg.open, walls: S?.walls.length ?? 0, ceilings: S?.ceilings.length ?? 0,
     markers: markers.filter((x) => !x.at).map((x) => ({ kind: x.m.kind, text: x.el.textContent ?? "", visible: !x.el.hidden })),
     ghosted: [...ghosted], wallsShown, ceilingsShown, hiddenLevels: [...hiddenLevels], busy, envOn, labelsOn, dimsOn,
@@ -420,5 +424,5 @@ export function setupView3d(getPage: () => PlanPage, getAssets: () => Record<str
   });
   /** Für Tests: Kamera in eine Richtung stellen */
   const look = (x: number, y: number, z: number) => view(new THREE.Vector3(x, y, z));
-  return { open, sync, syncCamera, pulse, info, look, get camera() { return camera; } };
+  return { open, close: () => dlg.close(), sync, syncCamera, pulse, info, look, get camera() { return camera; } };
 }

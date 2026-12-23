@@ -1,3 +1,4 @@
+export class CustomerPage { constructor(ctx: unknown); fetch(r: Request): Promise<Response>; alarm(): Promise<void> }
 export class Registry { constructor(ctx: unknown); fetch(r: Request): Promise<Response> }
 declare const worker: { fetch(r: Request, env: unknown): Promise<Response> };
 export default worker;

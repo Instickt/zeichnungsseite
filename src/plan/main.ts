@@ -4,6 +4,8 @@ import "../dragPopups";
  * Schritt 1/2: Bereiche, Projektdaten, Blätter, Hallenplan/Foto als Hintergrund,
  * Maßstab über bekanntes Maß oder Planmaßstab (PDF), Messen, Raster, Rückgängig.
  */
+import { withoutLink } from "./customerPage";
+import { setupOverview } from "./overviewView";
 import { setupCustomerShare } from "./customerShare";
 import { setupShare } from "../share";
 import { resetHelp } from "../guide";
@@ -2338,7 +2340,7 @@ let markLoaded: () => void = () => {};
 const planLoaded = new Promise<void>((res) => (markLoaded = res));
 setupShare({
   what: "der Plan", ready: planLoaded, button: $("pl-share"), fileInput: $<HTMLInputElement>("pl-file-open"),
-  getFile: () => ({ name: planFilename(editor.project), text: serializePlan({ project: editor.project, assets: editor.assets }) }),
+  getFile: () => ({ name: planFilename(editor.project), text: serializePlan({ project: withoutLink(editor.project), assets: editor.assets }) }),
   save, toast: (t, e) => toast(t, e ? "error" : "info"),
 });
 const bomDialog = setupBomDialog(editor, download, () => planFilename(editor.project).replace(/\.planung\.json$/, ""));
@@ -2370,6 +2372,9 @@ const assemblyDialog = setupAssemblyDialog({
   filenameBase: () => planFilename(editor.project).replace(/\.planung\.json$/, ""),
 });
 $("pl-asm-open").addEventListener("click", () => assemblyDialog.open());
+const overview = setupOverview({ editor, toast, openAssembly: () => assemblyDialog.open() });
+$("ko-open-btn").hidden = !liveOn();
+$("ko-open-btn").addEventListener("click", () => { planCmdHelp = "kunde"; renderPanel(); overview.open(); });
 const protocol = setupProtocol({
   editor, toast, canEdit: () => !editor.guard,
   saveBlob: (blob, name) => {

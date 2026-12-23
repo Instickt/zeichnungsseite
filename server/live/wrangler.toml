@@ -10,6 +10,10 @@ class_name = "LiveRoom"
 name = "REG"
 class_name = "Registry"
 
+[[durable_objects.bindings]]
+name = "PAGES"
+class_name = "CustomerPage"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["LiveRoom"]
@@ -17,6 +21,10 @@ new_sqlite_classes = ["LiveRoom"]
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["Registry"]
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["CustomerPage"]
 
 # Betreiber-Aufsicht: OPERATOR_TOKEN_HASH und OPERATOR_PUBKEY NICHT hier eintragen (jedes Hochladen würde sie
 # überschreiben), sondern in Cloudflare unter Worker → Einstellungen → Variablen und Geheimnisse (Typ: Geheimnis).
