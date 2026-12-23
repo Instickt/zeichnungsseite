@@ -649,7 +649,21 @@ body.bkb .w3-info { bottom: 2.6rem; }
 /* Titelleiste mit sieben Bereichen: passt in 1400 px (Suche darf schmaler werden) */
 body.bkb .areas .area { padding: 0.15rem 0.6rem; }
 body.bkb .bkb-search { min-width: 9rem; flex: 0 1 15rem; }
+/* angekündigter Bereich: sichtbar, aber noch nicht anklickbar */
+body.bkb .areas .area-soon { display: inline-flex; align-items: center; gap: 0.35rem; color: #8f99a5; cursor: not-allowed; white-space: nowrap; user-select: none; }
+body.bkb .areas .area-soon em { font-style: normal; font-weight: 700; font-size: 0.62rem; line-height: 1; padding: 3px 6px; border-radius: 99px; background: #3a424c; color: #d7dde4; }
 body.bkb .bkb-search input { min-width: 0; width: 100%; }
+/* schmalere Bildschirme: „Coming Soon“ klein unter dem Namen, Reiter enger, damit alles in eine Zeile passt */
+@media (max-width: 1700px) {
+  body.bkb .areas .area-soon { flex-direction: column; justify-content: center; gap: 1px; line-height: 1; }
+  body.bkb .areas .area-soon em { font-size: 0.58rem; padding: 0; background: none; color: #aeb5be; }
+}
+@media (max-width: 1500px) {
+  body.bkb .areas .area { padding-inline: 0.32rem; font-size: 0.8rem; }
+  body.bkb .bkb-titlebar { gap: 0.15rem; }
+  body.bkb .bkb-search { min-width: 7rem; }
+}
+@media (max-width: 1340px) { body.bkb .bkb-search { min-width: 4.2rem; } }
 @media (pointer: coarse) {
   body.bkb .areas .area { padding: 0.15rem 0.45rem; }
   body.bkb .bkb-search { min-width: 6rem; }
