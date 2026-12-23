@@ -23,7 +23,7 @@
  *   POST /r/<id>/admin?t=<Besitzer> → { action: "rules" | "close" } ohne den Raum zu betreten
  */
 
-const ORIGINS = ["https://instickt.github.io"];
+const ORIGINS = ["https://instickt.github.io", "https://www.shop-bkb.de"];
 const MAX_PEOPLE = 15;          // höchstens – der Besitzer stellt 2 bis 15 ein, Grundeinstellung 3
 const DEFAULT_PEOPLE = 3;
 const MAX_MSG = 900000;          // ein verschlüsselter Stand darf höchstens so lang sein

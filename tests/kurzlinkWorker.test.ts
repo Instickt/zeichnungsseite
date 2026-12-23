@@ -27,6 +27,8 @@ describe("Kurzlink-Worker", () => {
     const env = { LINKS: kv() };
     const pre = await worker.fetch(new Request("https://x.workers.dev/s", { method: "OPTIONS", headers: { Origin: "https://instickt.github.io" } }), env);
     expect(pre.headers.get("Access-Control-Allow-Origin")).toBe("https://instickt.github.io");
+    const shop = await worker.fetch(new Request("https://x.workers.dev/s", { method: "OPTIONS", headers: { Origin: "https://www.shop-bkb.de" } }), env);
+    expect(shop.headers.get("Access-Control-Allow-Origin")).toBe("https://www.shop-bkb.de");
     const evil = await worker.fetch(new Request("https://x.workers.dev/s", { method: "OPTIONS", headers: { Origin: "https://boese.example" } }), env);
     expect(evil.headers.get("Access-Control-Allow-Origin")).not.toBe("https://boese.example");
     const bad = await worker.fetch(new Request("https://x.workers.dev/s", { method: "POST", body: '{"hallo":1}' }), env);

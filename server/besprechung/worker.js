@@ -20,7 +20,7 @@
  * Nach 5 falschen Versuchen ist ein Anschluss 15 Minuten gesperrt.
  */
 
-const ORIGINS = ["https://instickt.github.io"];
+const ORIGINS = ["https://instickt.github.io", "https://www.shop-bkb.de"];
 const MAX_LIMIT = 6;           // mehr geht von Gerät zu Gerät nicht zuverlässig
 const MAX_CHAT = 150;
 const MAX_TEXT = 2000;
