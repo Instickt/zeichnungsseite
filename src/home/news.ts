@@ -17,6 +17,16 @@ export const NEWS: NewsItem[] = [
   {
     date: "2026-12-23",
     area: "Leitungsplanung",
+    title: "Klimaleitung zeichnen, KlimaSET bestellen",
+    text: "Du zeichnest nur die Klimaleitung. Unter „Warenkorb“ wählst du dann das KlimaSET mit allem zusammen oder Kältemittelleitung, Stromkabel und Kondensatleitung einzeln, in Weiß oder Schwarz. Kabelkanal steht darunter für sich, mit eigener Summe.",
+    image: "./news/klimaset.webp",
+    imageAlt: "Warenkorb aus dem Leitungsplan am PC und am Handy: KlimaSET oder einzelne Leitungen mit Preisen",
+    href: "./planung.html",
+    linkText: "Leitungsplanung öffnen",
+  },
+  {
+    date: "2026-12-23",
+    area: "Leitungsplanung",
     title: "Dein Plan füllt den Warenkorb",
     text: "Zeichne Kältemittelleitung, Kondensat, Kabel oder Kabelkanal, und das Programm sucht die passenden Artikel aus dem Shop mit Länge und Preis. Unter „Warenkorb“ siehst du alles in einer Liste, stellst Weiß oder Schwarz ein und wählst ab, was du nicht brauchst. In den Warenkorb kommt erst etwas, wenn du darauf tippst.",
     image: "./news/warenkorb.webp",

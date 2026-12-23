@@ -1,5 +1,6 @@
 /**
- * Größen zum Antippen beim Zeichnen. Voreingestellt ist nur die Kondensatleitung (16 mm), sonst bleibt das Maß ohne Auswahl offen.
+ * Größen zum Antippen beim Zeichnen. Voreingestellt ist die übliche Klimaleitung
+ * (1/4" + 3/8", Kabel 5×1,5 mm², Kondensatleitung 16 mm), sonst bleibt das Maß ohne Auswahl offen.
  * Die gewählte Größe gilt für neue Leitungen, bis man sie ändert; eigene Größen bleiben auf diesem Gerät gespeichert.
  * Paare und Kanalgrößen: handelsübliche isolierte Doppelrohre und Klimakanäle (Sortiment klimaworld.com, 12/2026).
  */
@@ -23,7 +24,7 @@ export function sizesFor(k: PipeKind): Size[] {
 
 const KEY = "bkbcadx.klima.groessen";
 interface Store { /** Doppelleitung (beide Rohre in einem Zug) oder Einzelleitungen; bleibt gespeichert */ twin: boolean; pick: Partial<Record<PipeKind, string>>; box: Box | null; own: { pairs: Pair[]; boxes: Box[]; sizes: Partial<Record<PipeKind, string[]>> } }
-const empty = (): Store => ({ twin: true, pick: { kondensat: "16 mm" }, box: null, own: { pairs: [], boxes: [], sizes: {} } });
+const empty = (): Store => ({ twin: true, pick: { "kaelte-saug": '3/8"', "kaelte-fluessig": '1/4"', elektro: "5×1,5 mm²", kondensat: "16 mm" }, box: null, own: { pairs: [], boxes: [], sizes: {} } });
 let store: Store | null = null;
 export function sizes(): Store {
   if (store) return store;
