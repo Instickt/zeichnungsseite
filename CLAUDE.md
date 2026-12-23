@@ -51,8 +51,10 @@
 
 ## Pop-ups verschiebbar (Wunsch des Betreibers, 21.12.2026 – immer einhalten)
 
-- Jedes Pop-up lässt sich mit Maus und Finger zur Seite schieben (`src/dragPopups.ts`). Neue Fenster bekommen das automatisch,
-  wenn sie ein `<dialog>` sind, `role="dialog"` haben oder `data-drag-popup` tragen. Neue Seiten binden `dragPopups` ein.
+- Geändert am 23.12.2026: Pop-ups stehen fest. Mit dem Finger verschiebt man sie nur am Griff-Symbol über dem Fenster,
+  mit der Maus auch an der Kopfzeile. Wischen im Fenster darf es nie bewegen (`src/dragPopups.ts`). Neue Fenster bekommen
+  den Griff automatisch, wenn sie ein `<dialog>` sind, `role="dialog"` haben oder `data-drag-popup` tragen.
+  Neue Seiten binden `dragPopups` ein.
 - Prüfen mit `tests/e2e/step107.mjs` (echte Finger-Gesten, nicht nachgemachte Ereignisse).
 
 ## Online-Farbe: leicht grün (Wunsch des Betreibers, 21.12.2026 – immer einhalten)

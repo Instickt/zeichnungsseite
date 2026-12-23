@@ -67,7 +67,8 @@ export function setupMouseMenu(env: MouseMenuEnv) {
   // an der Kopfzeile mit gedrückter Maus verschieben
   box.addEventListener("pointerdown", (ev) => {
     const t = ev.target as Element;
-    if (!t.closest(".pl-mm-head") || t.closest(".pl-mm-x")) return;
+    // Finger: nur am Griff-Symbol (dragPopups), Maus auch an der Kopfzeile
+    if (!t.closest(".pop-griff") && (ev.pointerType !== "mouse" || !t.closest(".pl-mm-head") || t.closest(".pl-mm-x"))) return;
     ev.preventDefault();
     const r = box.getBoundingClientRect(), hr = env.host.getBoundingClientRect();
     const sx = ev.clientX, sy = ev.clientY, bx = r.left - hr.left, by = r.top - hr.top;

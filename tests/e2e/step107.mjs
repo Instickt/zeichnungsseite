@@ -1,4 +1,4 @@
-// Schritt 107: Alle Pop-ups in allen Bereichen lassen sich verschieben – PC mit der Maus, Handy mit ECHTEN Finger-Gesten
+// Schritt 107: Alle Pop-ups stehen fest und lassen sich nur am Griff verschieben (Maus: auch Kopfzeile) – Handy mit ECHTEN Finger-Gesten
 // (über die Browser-Schnittstelle, nicht als nachgemachte Ereignisse: sonst fällt nicht auf, wenn der Browser die Geste zum Scrollen übernimmt).
 import { chromium } from "playwright-core";
 import { BASE, reporter } from "./helpers.mjs";
@@ -14,6 +14,7 @@ async function open(mobile, file) {
   const p = await ctx.newPage();
   p.on("pageerror", (e) => errors.push(`${file}: ${e.message}`));
   await p.goto(new URL(file, BASE).href); await p.waitForTimeout(700);
+  p.mobil = mobile;
   const cdp = await ctx.newCDPSession(p);
   p.drag = async (x, y, dx, dy) => {
     if (!mobile) { await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x + dx, y + dy, { steps: 10 }); await p.mouse.up(); return; }
@@ -39,9 +40,15 @@ const grip = (p, sel) => p.evaluate((sel) => {
 }, sel);
 const pos = (p, sel) => p.$eval(sel, (e) => { const b = e.getBoundingClientRect(); return { x: b.x, y: b.y }; });
 async function moves(p, sel) {
-  const g = await grip(p, sel); if (!g) return "keine freie Stelle zum Anfassen";
-  const a = await pos(p, sel); const dy = g.y > 420 ? -70 : 70;
-  await p.drag(g.x, g.y, 36, dy); const b = await pos(p, sel);
+  // 1. Wischen im Fenster: am Handy darf sich nichts bewegen
+  const g = await grip(p, sel), a = await pos(p, sel);
+  if (g && p.mobil) { await p.drag(g.x, g.y, 36, g.y > 420 ? -70 : 70); const c = await pos(p, sel); if (Math.abs(c.x - a.x) > 1 || Math.abs(c.y - a.y) > 1) return "Wischen im Fenster verschiebt es"; }
+  // 2. Am Griff folgt es dem Finger bzw. der Maus
+  const k = await p.evaluate((sel) => { const e = document.querySelector(sel), q = e.querySelector(":scope > .pop-griff"); if (!q) return null; if (getComputedStyle(q).display === "none") return "voll"; const b = q.getBoundingClientRect(), x = b.x + b.width / 2, y = b.y + (q.classList.contains("innen") ? 8 : 20); return q.contains(document.elementFromPoint(x, y)) ? { x, y } : "verdeckt"; }, sel);
+  if (k === "voll") return "";
+  if (!k || k === "verdeckt") return "Griff " + (k ?? "fehlt");
+  const dy = k.y > 420 ? -70 : 70;
+  await p.drag(k.x, k.y, 36, dy); const b = await pos(p, sel);
   return Math.abs(b.x - a.x - 36) < 4 && Math.abs(b.y - a.y - dy) < 4 ? "" : `dx=${Math.round(b.x - a.x)} dy=${Math.round(b.y - a.y)} statt 36/${dy}`;
 }
 
