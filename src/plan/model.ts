@@ -13,6 +13,7 @@ import type { Survey } from "../aufmass/survey";
 import type { KlimaProtocol } from "../klima/protocol";
 import type { CustomerPage } from "./customerPage";
 import type { HeatPlan } from "../heizung/calc";
+import type { ElDevice, Electro } from "../elektro/model";
 
 export const PLAN_FORMAT = "zeichnungsseite-planung";
 export const PLAN_VERSION = 1;
@@ -295,17 +296,18 @@ export interface Ceiling extends OnLevel {
 
 export type BuildingElement = Wall | Opening | Ceiling;
 
-export type PlanElement = MeasureLine | Pipe | Duct | Fitting | Device | Note | Wall | Opening | Ceiling;
+export type PlanElement = MeasureLine | Pipe | Duct | Fitting | Device | Note | Wall | Opening | Ceiling | ElDevice;
 
 /** Ebenen nach Art der Bauteile. */
-export type LayerId = "kanaele" | "rohre" | "kondensat" | "geraete" | "hinweise" | "messen" | "gebaeude";
+export type LayerId = "kanaele" | "rohre" | "kondensat" | "geraete" | "elektro" | "hinweise" | "messen" | "gebaeude";
 export interface LayerState { visible: boolean; locked: boolean }
-export const LAYER_IDS: LayerId[] = ["gebaeude", "kanaele", "rohre", "kondensat", "geraete", "hinweise", "messen"];
+export const LAYER_IDS: LayerId[] = ["gebaeude", "kanaele", "rohre", "kondensat", "elektro", "geraete", "hinweise", "messen"];
 export const LAYER_LABEL: Record<LayerId, string> = {
   kanaele: "Luftkanäle und Formteile",
   rohre: "Rohrleitungen",
   kondensat: "Kondensatleitungen",
   geraete: "Geräte",
+  elektro: "Elektro (Bauteile und Kabel)",
   hinweise: "Hinweise",
   messen: "Messstrecken",
   gebaeude: "Gebäude (Wände, Türen, Fenster, Decken)",
@@ -318,6 +320,7 @@ export function layerOf(e: PlanElement): LayerId {
     case "duct": case "fitting": return "kanaele";
     case "pipe": return e.kind === "kondensat" ? "kondensat" : "rohre";
     case "device": return "geraete";
+    case "edev": return "elektro";
     case "note": return "hinweise";
     case "wall": case "opening": case "ceiling": return "gebaeude";
     default: return "messen";
@@ -347,6 +350,8 @@ export interface PlanPage {
   activeLevel?: string;
   /** Zuschlag je Seite für Durchbrüche in mm (vom Nutzer); fehlt = Größe des Durchbruchs offen */
   passGap?: number | null;
+  /** Bereich Elektro: Räume, Stromkreise und Rechenwerte dieses Blatts (freiwillig) */
+  electro?: Electro;
 }
 
 /**
@@ -434,6 +439,8 @@ export interface PlanRevision {
   bom: Bom;
 }
 
+export interface PlanOrder { choice: Record<string, string>; amount: Record<string, number>; extra: { no: string; n: number }[] }
+
 export interface PlanProject {
   format: typeof PLAN_FORMAT;
   version: number;
@@ -450,6 +457,8 @@ export interface PlanProject {
   protocols?: KlimaProtocol[];
   /** Kundenübersicht: offene Punkte, Auswahl und Link (freiwillig) */
   customer?: CustomerPage;
+  /** Bestellliste bei einem Lieferanten: gewählte Artikel, eigene Mengen und was dazukommt (freiwillig) */
+  order?: PlanOrder;
   /** Bereich Heizung: Haus, Räume und Auslegung (freiwillig) */
   heating?: HeatPlan;
 }

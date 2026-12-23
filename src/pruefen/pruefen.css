@@ -1,0 +1,30 @@
+/* Prüf-Zugang: kleine Leiste unten, gesperrte Bereiche blass. Ohne Prüf-Link gibt es keines dieser Elemente. */
+#pruefen-bar { position: fixed; z-index: 60; left: 50%; bottom: 40px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; max-width: calc(100vw - 20px); padding: 6px 8px 6px 16px; border: 1px solid #f77f00; border-radius: 14px; background: #1b2129; color: #fff; font-size: 0.86rem; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); }
+#pruefen-bar button, .pruefen-dlg button { min-height: 36px; padding: 0 14px; border: 1px solid #46505c; border-radius: 9px; background: #2a323c; color: #fff; font: inherit; font-weight: 600; white-space: nowrap; cursor: pointer; flex: none; }
+#pruefen-bar button[hidden] { display: none; }
+#pruefen-bar button[data-go], .pruefen-dlg button.primary { background: #f77f00; border-color: #f77f00; color: #16120c; }
+#pruefen-bar.ruft { animation: pruefen-ruft 0.6s; }
+@keyframes pruefen-ruft { 30% { box-shadow: 0 0 0 8px rgba(247, 127, 0, 0.45); } }
+@media (prefers-reduced-motion: reduce) { #pruefen-bar.ruft { animation: none; outline: 3px solid #f77f00; } }
+html.pruefen-zu .bkb-bar, html.pruefen-zu .m-dock-row, html.pruefen-zu main, html.pruefen-zu #ws3d { filter: grayscale(0.85); }
+html.pruefen-zu .bkb-bar { opacity: 0.45; }
+html.pruefen-zu .bkb-bar button, html.pruefen-zu main button { cursor: not-allowed; }
+
+dialog.pruefen-dlg[open] { width: min(56rem, calc(100vw - 24px)); height: fit-content; min-height: 0; max-height: 92dvh; background: #1b2129; color: #e6e8ec; }
+.pruefen-dlg .sheet-head { display: flex; align-items: center; } .pruefen-dlg .sheet-head h2 { flex: 1; }
+.pruefen-body { overflow: auto; padding: 14px 18px 18px; line-height: 1.45; } .pruefen-body > p { margin: 0 0 14px; }
+.pruefen-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.pruefen-cards section { display: flex; flex-direction: column; padding: 14px 16px; border: 1px solid #3a444f; border-radius: 14px; background: #222a33; }
+.pruefen-cards h3 { margin: 0 0 4px; font-size: 1.05rem; color: #fff; } .pruefen-cards p { margin: 0; color: #b9c2cc; font-size: 0.88rem; }
+.pruefen-cards ul { flex: 1; margin: 10px 0 14px; padding-left: 1.1rem; font-size: 0.9rem; } .pruefen-cards li + li { margin-top: 5px; }
+.pruefen-row { display: flex; flex-wrap: wrap; gap: 8px; } .pruefen-cards .pruefen-note:not(:empty) { margin-top: 10px; color: #ffc27a; }
+
+html.m #pruefen-bar { bottom: calc(var(--m-dock-h, 0px) + 10px + env(safe-area-inset-bottom)); width: max-content; padding: 5px 6px 5px 12px; font-size: 0.8rem; }
+html.m #pruefen-bar button, html.m .pruefen-dlg button { min-height: 44px; }
+@media (max-width: 760px) { .pruefen-cards { grid-template-columns: 1fr; } }
+html.m.pruefen-zu #pruefen-info { display: none; }
+/* in offenen Bereichen zählt der Platz: unten links, hinter jedem Fenster, am Handy nur der Knopf */
+html:not(.pruefen-zu) body.plan-app #pruefen-bar { z-index: 5; left: 250px; transform: none; }
+html.m:not(.pruefen-zu) body.plan-app #pruefen-bar { left: 10px; padding: 0; border: 0; background: none; box-shadow: none; }
+html.m:not(.pruefen-zu) body.plan-app #pruefen-bar span { display: none; }
+body:has(#el-pop, #el-sheet) #pruefen-bar { display: none; }

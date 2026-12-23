@@ -213,6 +213,7 @@ async function addStd(page, kind, size) {
   R.check("Kunde: links Schalter „Beschriftung“ (aus) und „Bemaßung“ (an)", await c.page.isVisible("#pl-3d-show") && !(await c.page.isChecked("#pl-3d-labels")) && await c.page.isChecked("#pl-3d-dims") && ci.labelsOn === false && ci.dimsOn === true);
   R.check("Kunde: oranges Schild aus, Maße sichtbar", ci.markers.every((m) => !m.visible) && ci.dims.some((d) => d.visible), JSON.stringify([ci.markers, ci.dims]));
   await c.page.screenshot({ path: `${OUT}/kunde-5-schalter.png` });
+  await c.page.click("#pl-3d-show-tab");
   await c.page.click("#pl-3d-labels");
   await c.page.click("#pl-3d-dims");
   const ci2 = await c.page.evaluate(() => window.__ansicht.view3d.info());

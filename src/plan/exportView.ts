@@ -5,6 +5,7 @@ import type { Point } from "../viewport";
 import type { PlanEditor } from "./editor";
 import { PAPER, SCALES, buildSheet, exportPlanPdf, exportPlanPng, planSheetSpecs, rasterize, type PaperFormat, type PlanExportOptions } from "./exportPlan";
 import { hasLevels } from "./levels";
+import { electroPlans } from "../elektro/sheets";
 import { todayIso } from "./model";
 
 type Attrs = Record<string, string>;
@@ -73,6 +74,7 @@ export function setupExportDialog(env: ExportEnv): { open: () => void } {
       check("pl-exp-bg", "Hallenplan/Foto mitdrucken", opts.background, (v) => (opts.background = v)),
       check("pl-exp-legend", "Legende", opts.legend, (v) => (opts.legend = v)),
       check("pl-exp-bom", "Stückliste als weitere Seite(n) (nur PDF)", opts.bom, (v) => (opts.bom = v)),
+      ...(electroPlans(env.editor.project).length ? [check("pl-exp-electro", "Elektro: Stromkreisliste, Verteilerplan, Messblatt und Beschriftung als weitere Seiten (nur PDF)", opts.electro !== false, (v) => (opts.electro = v))] : []),
       ...(hasLevels(env.editor.page) ? [
         check("pl-exp-3d", "3D-Gesamtansicht als erste Seite (nur PDF)", opts.view3d !== false, (v) => { opts.view3d = v; previewIdx = 0; buildSide(); }),
         sel("pl-exp-page", "Vorschau der Seite", planSheetSpecs(env.editor.page, opts).map((sp, i) => [String(i), `${i + 1}. ${sp.title}`] as [string, string]), String(previewIdx), (v) => (previewIdx = Number(v))),

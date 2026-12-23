@@ -6,13 +6,16 @@
 import { DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, bendCorners, fittingOf, manualBendAt, twinOf } from "./elements";
 import type { BomOverride, Duct, Pipe, PlanProject } from "./model";
 import { ownLength, riserOf } from "./levels";
+import { KIND } from "../elektro/model";
+import { bom as electroBom } from "../elektro/circuits";
+import { planOf } from "../elektro/store";
 import { buildNetwork, familyLabel } from "./network";
 
 export type BomStatus = "auto" | "offen" | "manuell" | "geändert";
 
 export interface BomRow {
   key: string;
-  group: "Rohrleitungen" | "Elektroleitungen" | "Luftkanäle" | "Kabelkanäle" | "Formteile" | "Geräte" | "Ergänzt";
+  group: "Rohrleitungen" | "Elektroleitungen" | "Luftkanäle" | "Kabelkanäle" | "Formteile" | "Geräte" | "Elektro-Bauteile" | "Verteiler" | "Ergänzt";
   text: string;
   spec: string;
   /** Menge, null = offen */
@@ -27,6 +30,8 @@ export interface BomRow {
   excluded: boolean;
   /** id bei von Hand ergänzten Positionen */
   manualId?: string;
+  /** Leitungen und Kanäle: ein Vertreter der Position und die Einzellängen je Zug in mm (leer, wenn eine Länge offen ist) */
+  line?: { of: Pipe | Duct; twin: Pipe | null; pieces: number[] };
 }
 
 const nf = (v: number, d = 2) => v.toLocaleString("de-DE", { minimumFractionDigits: 0, maximumFractionDigits: d });
@@ -61,7 +66,7 @@ export function verticalOf(e: Pipe | Duct): { mm: number; parts: string[] } {
   return { mm: v, parts };
 }
 
-interface Acc { text: string; spec: string; group: BomRow["group"]; unit: string; known: number; unknownCount: number; count: number; vertical: boolean; riser: boolean; open: boolean; pages: Set<string> }
+interface Acc { text: string; spec: string; group: BomRow["group"]; unit: string; known: number; unknownCount: number; count: number; vertical: boolean; riser: boolean; open: boolean; pages: Set<string>; line?: NonNullable<BomRow["line"]> }
 
 export function computeBom(p: PlanProject): BomRow[] {
   const acc = new Map<string, Acc>();
@@ -86,11 +91,14 @@ export function computeBom(p: PlanProject): BomRow[] {
         const a = get(key, () => ({ text, spec, group: isPipe ? (e.kind === "elektro" ? "Elektroleitungen" : "Rohrleitungen") : cable ? "Kabelkanäle" : "Luftkanäle", unit: "m", open: false }));
         a.count++;
         a.pages.add(page.name);
+        a.line ??= { of: e, twin, pieces: [] };
         if (dimOpen) a.open = true;
         if (scaled) {
           const v = verticalOf(e);
           const r = riserOf(page, e);
-          a.known += ownLength(e) + v.mm + (r?.length ?? 0);
+          const run = ownLength(e) + v.mm + (r?.length ?? 0);
+          a.known += run;
+          a.line.pieces.push(run);
           if (v.mm) a.vertical = true;
           if (r && r.length) a.riser = true;
         } else a.unknownCount++;
@@ -138,6 +146,16 @@ export function computeBom(p: PlanProject): BomRow[] {
         }
       }
     }
+    // Elektro: Bauteile zählen immer, Kabel und Sicherungen kommen aus den gerechneten Stromkreisen
+    const edevs = page.elements.filter((e) => e.type === "edev"), ep = edevs.length ? planOf(page) : null;
+    if (ep) for (const r of electroBom(ep)) {
+      const group = r.group === "Kabel" || r.group === "Daten" ? "Elektroleitungen" as const : r.group === "Verteiler" ? "Verteiler" as const : "Elektro-Bauteile" as const, i = r.group === "Kabel" ? r.name.lastIndexOf(" ") : -1;
+      const a = get(`el|${r.group}|${r.name}`, () => ({ text: i > 0 ? `Installationskabel ${r.name.slice(0, i)}` : r.name, spec: i > 0 ? `${r.name.slice(i + 1)} mm²` : r.group === "Bauteile" ? "Hersteller/Serie offen" : r.note || "Hersteller offen", group, unit: r.unit, open: r.group === "Kabel" && ep.circuits.some((c) => c.open && c.cableName === r.name) }));
+      a.count++; a.known += r.unit === "m" ? r.qty * 1000 : r.qty; a.pages.add(page.name);
+    } else if (edevs.length) {
+      for (const e of edevs) if (e.type === "edev" && !/^(motor|geraet|herd)$/.test(e.kind)) { const a = get(`el|Bauteile|${KIND[e.kind].name}`, () => ({ text: KIND[e.kind].name, spec: "Hersteller/Serie offen", group: "Elektro-Bauteile", unit: "Stk", open: false })); a.count++; a.known++; a.pages.add(page.name); }
+      const a = get("el|Kabel|offen", () => ({ text: "Installationskabel", spec: "Maß offen", group: "Elektroleitungen", unit: "m", open: true })); a.count++; a.unknownCount++; a.pages.add(page.name);
+    }
     // Formteile, die sich aus dem Leitungsnetz ergeben (Bögen der Kanäle sind oben schon gezählt)
     for (const x of buildNetwork(page).parts) {
       if (x.counted) continue;
@@ -152,13 +170,14 @@ export function computeBom(p: PlanProject): BomRow[] {
       a.pages.add(page.name);
     }
   }
-  const order: BomRow["group"][] = ["Rohrleitungen", "Elektroleitungen", "Luftkanäle", "Kabelkanäle", "Formteile", "Geräte", "Ergänzt"];
+  const order: BomRow["group"][] = ["Rohrleitungen", "Elektroleitungen", "Luftkanäle", "Kabelkanäle", "Formteile", "Geräte", "Elektro-Bauteile", "Verteiler", "Ergänzt"];
   const rows: BomRow[] = [];
   for (const [key, a] of acc) {
     const lengthUnknown = a.unit === "m" && a.unknownCount > 0;
     const autoQty = lengthUnknown ? null : a.unit === "m" ? a.known / 1000 : a.known;
     const src: string[] = [];
-    if (a.unit === "m") {
+    if (key.startsWith("el|")) src.push(key === "el|Kabel|offen" ? "Länge offen: ohne Verteiler oder Maßstab gibt es keinen Kabelweg" : a.unit === "m" ? "gerechneter Weg über Wände und Kabelkanäle mit Höhen, ohne Verschnitt" : key.startsWith("el|Verteiler") ? "aus der Einteilung der Stromkreise" : "gezählt im Plan");
+    else if (a.unit === "m") {
       src.push(a.count > 1 ? `${a.count} Leitungszüge` : "1 Leitungszug");
       if (a.vertical) src.push("inkl. eingetragener senkrechter Strecken");
       if (a.riser) src.push("inkl. senkrechter Stücke zwischen den Ebenen");
@@ -167,7 +186,7 @@ export function computeBom(p: PlanProject): BomRow[] {
     else if (key.startsWith("part|bogen|")) src.push(a.riser ? "gezählt aus Richtungswechseln der Leitung und je 2 bei einem Ebenenwechsel" : "gezählt aus Richtungswechseln der Leitung");
     else if (key.startsWith("part|")) src.push("ermittelt aus den Verbindungen der Leitungen");
     src.push(`Blatt: ${[...a.pages].join(", ")}`);
-    rows.push({ key, group: a.group, text: a.text, spec: a.spec, qty: autoQty, autoQty, unit: a.unit, status: autoQty === null || a.open ? "offen" : "auto", source: src.join("; "), note: "", excluded: false });
+    rows.push({ key, group: a.group, text: a.text, spec: a.spec, qty: autoQty, autoQty, unit: a.unit, status: autoQty === null || a.open ? "offen" : "auto", source: src.join("; "), note: "", excluded: false, ...(a.line ? { line: { ...a.line, pieces: lengthUnknown ? [] : a.line.pieces } } : {}) });
   }
   rows.sort((x, y) => order.indexOf(x.group) - order.indexOf(y.group) || x.text.localeCompare(y.text, "de") || x.spec.localeCompare(y.spec, "de"));
   // Änderungen von Hand anwenden

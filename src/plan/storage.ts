@@ -3,8 +3,10 @@
  * Datei: `.planung.json` mit Projekt und eingebetteten Plänen/Fotos (Originale).
  * Automatische Sicherung im Browser (IndexedDB) – verlässt das Gerät nicht.
  */
+import { partner } from "../partner/config";
 import { parseCustomer } from "./customerPage";
 import { parseHeating } from "../heizung/calc";
+import { parseElDevice, parseElectro } from "../elektro/store";
 import { PLAN_FORMAT, PLAN_VERSION, emptyPlanProject, type PlanElement, type PlanPage, type PlanProject, type PlanUnit } from "./model";
 import type { Point } from "../viewport";
 import { DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND } from "./elements";
@@ -64,6 +66,7 @@ function parseElement(e: unknown, where: string): PlanElement | null {
     const kind = typeof e.kind === "string" && e.kind in DEVICE_KIND ? (e.kind as keyof typeof DEVICE_KIND) : "sonstiges";
     return { id: e.id, type: "device", at: point(e.at, where), rotation: isNum(e.rotation) ? e.rotation : 0, kind, label: str(e.label, 100), model: str(e.model, 200), width: posNum(e.width), depth: posNum(e.depth), mountHeight: anyNum(e.mountHeight), mountReference: str(e.mountReference, 100), color: color(e.color, DEVICE_KIND[kind].color), note: str(e.note, 2000) };
   }
+  if (e.type === "edev") return parseElDevice(e);
   if (e.type === "note") return { id: e.id, type: "note", tip: point(e.tip, where), at: point(e.at, where), text: str(e.text, 2000), color: color(e.color, "#c62828") };
   if (e.type === "wall" || e.type === "ceiling") {
     const shape = e.shape === "round" || e.shape === "contour" ? e.shape : "rect";
@@ -172,8 +175,9 @@ function parsePages(arr: unknown[], assets: Record<string, string>, prefix = "")
       const v = pg.layers[l];
       if (isObj(v)) layers[l] = { visible: v.visible !== false, locked: v.locked === true };
     }
+    const electro = parseElectro(pg.electro);
     return { id: pg.id, kind: pg.kind === "photo" ? "photo" : "plan", name: str(pg.name, 120) || where, background, calibration, elements, layers, backgroundVisible: pg.backgroundVisible !== false, ...(pg.camera === true ? { camera: true, ...surveyOf(pg.survey) } : {}),
-      ...(isNum(pg.passGap) && pg.passGap >= 0 ? { passGap: pg.passGap } : {}),
+      ...(isNum(pg.passGap) && pg.passGap >= 0 ? { passGap: pg.passGap } : {}), ...(electro ? { electro } : {}),
       ...(levels ? { levels, activeLevel: typeof pg.activeLevel === "string" && levels.some((l) => l.id === pg.activeLevel) ? pg.activeLevel : levels[0].id } : {}) };
   });
 }
@@ -253,6 +257,10 @@ export function parsePlan(text: string): PlanFile {
   if (protocols.length) project.protocols = protocols;
   const customer = parseCustomer(pr.customer);
   if (customer) project.customer = customer;
+  if (isObj(pr.order)) {
+    const o = pr.order, map = <T extends string | number>(v: unknown, type: "string" | "number") => Object.fromEntries(Object.entries(isObj(v) ? v : {}).filter(([k, x]) => typeof x === type && (typeof x !== "number" || (Number.isInteger(x) && x >= 0)) && k !== "__proto__").slice(0, 500)) as Record<string, T>;
+    project.order = { choice: map<string>(o.choice, "string"), amount: map<number>(o.amount, "number"), extra: (Array.isArray(o.extra) ? o.extra : []).filter((e) => isObj(e) && typeof e.no === "string" && Number.isInteger(e.n) && (e.n as number) > 0).slice(0, 500).map((e) => ({ no: String(e.no).slice(0, 60), n: Number(e.n) })) };
+  }
   // nur benutzte Bilder behalten
   const used = new Set([...pages, ...project.revisions.flatMap((r) => r.pages)].flatMap((p) => [p.background, ...(p.levels ?? []).map((l) => l.background)].flatMap((b) => (b ? [b.assetId, ...(b.originalAssetId ? [b.originalAssetId] : [])] : []))));
   for (const id of protocols.flatMap(protocolImages)) used.add(id);
@@ -268,7 +276,8 @@ export function planFilename(p: PlanProject): string {
 }
 
 /* ---------------- automatische Sicherung (IndexedDB) ---------------- */
-const DB = "zeichnungsseite-planung";
+// Kunden eines Lieferanten haben ihren eigenen Plan, getrennt vom normalen Programm
+const DB = partner() ? `planung-${partner()!.client.code}` : "zeichnungsseite-planung";
 const STORE = "autosave";
 
 function openDb(): Promise<IDBDatabase> {

@@ -1,0 +1,47 @@
+/* Warenkorb aus dem Plan: Schild auf der Zeichenfläche und Fenster. PC und Handy teilen sich den Aufbau. */
+/* Klein und ruhig: Wo er sitzt, entscheidet place.ts */
+body.bkb .sc-pill { position: absolute; z-index: 5; display: flex; align-items: center; gap: 7px; min-height: 34px; padding: 0 12px 0 10px; border: 1px solid #ffffff24; border-radius: 99px; background: #262b32e6; color: #dfe4ea; font-size: 0.84rem; font-weight: 600; white-space: nowrap; box-shadow: 0 2px 8px #0004; cursor: pointer; transition: left 0.25s ease, top 0.25s ease; animation: sc-in 0.3s ease-out; }
+body.bkb .sc-pill:hover { background: #30363f; color: #fff; } .sc-pill[hidden] { display: none !important; } .sc-pill svg { color: #ffc933; } body.bkb .sc-pill.sc-still { transition: none; }
+@keyframes sc-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { body.bkb .sc-pill { transition: none; animation: none; } }
+.sc { width: min(96vw, 860px); height: min(92dvh, 860px); overflow: hidden; font-size: 0.95rem; }
+.sc > .sheet-head { justify-content: space-between; } .sc > .sheet-head h2 { min-width: 0; } .sc > .sheet-head button { flex: none; } .sc-go svg { flex: none; }
+.sc-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; display: grid; align-content: start; gap: 12px; padding: 14px 18px; }
+.sc-body > * { min-width: 0; } .sc small { display: block; color: #b9c2cc; font-size: 0.85rem; line-height: 1.4; }
+.sc-empty { max-width: 30rem; margin: 40px auto; text-align: center; color: #d3dae2; line-height: 1.5; }
+.sc-spare { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .sc-spare span { margin-right: 4px; color: #d3dae2; }
+body.bkb .sc-spare button { min-height: 44px; min-width: 64px; padding: 4px 14px; border-radius: 10px; border: 1px solid #56616e; background: #262d36; color: #fff; font-weight: 600; } body.bkb .sc-spare button[aria-pressed="true"] { background: #2467b8; border-color: #7cb4ff; }
+.sc-colour::before { content: ""; display: inline-block; width: 14px; height: 14px; margin-right: 8px; border: 1px solid #9aa5b1; border-radius: 50%; background: #fff; vertical-align: -2px; } .sc-colour.schwarz::before { background: #0a0c0f; }
+.sc-row { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid #3c454f; border-radius: 14px; background: #ffffff08; } .sc-row.off { opacity: 0.6; }
+.sc-need { display: flex; align-items: center; gap: 12px; min-height: 44px; margin: 0; cursor: pointer; } .sc-need input { flex: none; width: 24px; height: 24px; margin: 0; accent-color: #ffc933; } .sc-need b { color: #fff; }
+.sc-pick, body.bkb .sc-offer { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; gap: 14px; }
+.sc img, .sc-noimg { display: block; width: 64px; height: 64px; border-radius: 10px; background: #fff; object-fit: contain; } .sc-noimg { background: #2c343d; }
+.sc a { color: #9ccaff; } .sc-pick a, .sc-step a { color: #fff; font-weight: 600; text-decoration-color: #ffffff55; overflow-wrap: anywhere; }
+.sc-sum { text-align: right; } .sc-sum strong, .sc-offer > strong { font-size: 1.08rem; color: #fff; white-space: nowrap; } .sc .sc-note { color: #ffd27a; }
+body.bkb .sc-more { justify-self: start; min-height: 44px; padding: 4px 14px; border: 1px solid #56616e; border-radius: 10px; background: transparent; color: #9ccaff; font-weight: 600; }
+.sc-offers { display: grid; gap: 8px; } .sc-base:empty { display: none !important; } .sc-ask { margin: 0; color: #ffd27a; }
+body.bkb .sc-offer { width: 100%; min-height: 76px; padding: 6px 14px 6px 6px; border: 1px solid #3c454f; border-radius: 12px; background: #20262e; color: #fff; text-align: left; font: inherit; } body.bkb button.sc-offer:hover { border-color: #7cb4ff; background: #27303a; } .sc-offer b { overflow-wrap: anywhere; } body.bkb .sc-offer.on { border-color: #ffc933; }
+.sc-count { display: flex; align-items: center; gap: 4px; } .sc-count b { min-width: 28px; text-align: center; font-size: 1.1rem; } body.bkb .sc-count button { width: 44px; height: 44px; min-height: 0; padding: 0; border: 1px solid #56616e; border-radius: 50%; background: #2c343d; color: #fff; font-size: 1.3rem; line-height: 1; }
+.sc-rest h3 { margin: 6px 0; font-size: 1rem; color: #fff; } .sc-rest ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; } .sc-rest li { display: grid; gap: 2px; padding: 10px 14px; border-radius: 12px; background: #ffffff08; color: #d3dae2; } .sc-rest a { justify-self: start; min-height: 32px; display: flex; align-items: center; } .sc-hint { margin: 0; color: #b9c2cc; font-size: 0.88rem; }
+.sc-foot { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 16px; padding: 12px 18px; border-top: 1px solid #3a4048; background: #1a1f26; } .sc-foot:empty { display: none; } .sc-fine { display: grid; gap: 4px; }
+.sc-msg { grid-column: 1 / -1; } .sc-msg { margin: 0; padding: 10px 14px; border-radius: 10px; background: #1b3b29; color: #c9f5da; line-height: 1.4; } .sc-msg.bad { background: #44330f; color: #ffe0a3; }
+.sc-go:has(small) { flex-wrap: wrap; grid-column: 1 / -1; justify-content: space-between; } .sc-go:has(small) small { flex: 1 1 18rem; }
+.sc-total strong { font-size: 1.45rem; color: #fff; } .sc-go { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+body.bkb .sc-go button.primary, .sc .sc-link.main { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 50px; padding: 6px 22px; border: 0; border-radius: 12px; background: #ffc933; color: #0c1b26; font-size: 1.02rem; font-weight: 700; text-decoration: none; } body.bkb .sc-go button.primary:disabled { background: #3a424c; color: #c5cdd6; opacity: 1; }
+.sc .sc-link { display: inline-flex; align-items: center; min-height: 50px; padding: 0 12px; font-weight: 600; }
+/* Handy: Fenster füllt den Schirm, Knopf über die ganze Breite */
+html.m body.bkb .sc-pill { min-height: 44px; }
+@media (max-width: 640px) {
+  .sc > .sheet-head { flex-wrap: nowrap; } .sc-spare { flex-wrap: nowrap; } .sc-spare span { flex: 1; line-height: 1.25; } body.bkb .sc-spare button { min-width: 0; padding: 4px 12px; white-space: nowrap; }
+  .sc-body { padding: 12px; } .sc-foot { grid-template-columns: minmax(0, 1fr); padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); }
+  .sc-go > * { flex: 1 1 auto; } .sc-go .sc-link { white-space: nowrap; } .sc-go:has(small) { flex-wrap: wrap; } body.bkb .sc-go button.primary { padding: 6px 12px; } .sc-go .sc-link { justify-content: center; }
+  .sc-pick { grid-template-columns: 56px minmax(0, 1fr); } .sc-pick .sc-sum { grid-column: 2; display: flex; align-items: baseline; gap: 10px; text-align: left; }
+  body.bkb .sc-offer { grid-template-columns: 56px minmax(0, 1fr); padding: 8px; } .sc-offer > strong, .sc-offer > .sc-count { grid-column: 2; } .sc img, .sc-noimg { width: 56px; height: 56px; }
+}
+/* Abschnitte: Klimaleitung, Kabelkanal, Weiteres */
+.sc-part { display: grid; gap: 10px; } .sc-part + .sc-part { padding-top: 14px; border-top: 1px solid #3c454f; }
+.sc-title { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; } .sc-title h3 { margin: 0; font-size: 1.1rem; color: #fff; } .sc-title strong { color: #fff; }
+.sc-way { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+body.bkb .sc-way button { display: grid; gap: 2px; justify-items: start; text-align: left; min-height: 72px; padding: 10px 14px; border-radius: 14px; border: 1px solid #56616e; background: #262d36; color: #fff; }
+body.bkb .sc-way button[aria-pressed="true"] { background: #2467b8; border-color: #7cb4ff; } body.bkb .sc-way button:disabled { opacity: 0.55; }
+.sc-way b { font-size: 1.05rem; } .sc-way small { color: #d3dae2; line-height: 1.25; } .sc-in { margin: 0; color: #9be3b4; }

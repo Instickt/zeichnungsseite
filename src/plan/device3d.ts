@@ -10,6 +10,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { heatBody, heatHeight } from "../heizung/devices3d";
 import { DEVICE_KIND } from "./elements";
 import type { DeviceKind, DeviceMount } from "./model";
+import { partnerSign } from "../partner/sign3d";
 
 export interface DeviceLook { kind: DeviceKind; w: number; d: number; /** eigene Farbe aus dem Plan */ color?: string; mount?: DeviceMount | null }
 export interface DeviceBody { group: THREE.Group; height: number; dispose(): void }
@@ -244,5 +245,7 @@ export function buildDevice(o: DeviceLook): DeviceBody {
   }
   // Die Standardfarbe gehört zum Symbol im Plan; nur eine selbst gewählte Farbe färbt das Gehäuse
   const own = o.color && o.color.toLowerCase() !== DEVICE_KIND[o.kind].color.toLowerCase() ? o.color : undefined;
-  return { ...k.build(own), height: h };
+  const body = k.build(own), sign = partnerSign(o, h);
+  if (sign) body.group.add(sign.mesh);
+  return { ...body, dispose: () => { body.dispose(); sign?.dispose(); }, height: h };
 }

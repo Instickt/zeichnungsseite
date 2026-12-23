@@ -1,7 +1,7 @@
 /** Auswahl beim Zeichnen: Welche Leitung, welche Größe? Öffnet sich mit „Klimaleitung“ bzw. „Kabelkanal“ und verschwindet beim ersten Punkt. */
 import { PIPE_KIND } from "../plan/elements";
 import type { PipeKind } from "../plan/model";
-import { BOXES, INCH, PAIRS, saveSizes, sizes, sizesFor, type Box, type Pair } from "./presets";
+import { BOXES, INCH, PAIRS, offered, saveSizes, sizes, sizesFor, type Box, type Pair } from "./presets";
 
 type Attrs = Record<string, string>;
 const h = <K extends keyof HTMLElementTagNameMap>(tag: K, a: Attrs = {}, ...c: (Node | string)[]): HTMLElementTagNameMap[K] => { const e = document.createElement(tag); for (const [k, v] of Object.entries(a)) if (k === "text") e.textContent = v; else e.setAttribute(k, v); e.append(...c); return e; };
@@ -47,7 +47,8 @@ export function setupToolBox(env: ToolBoxEnv): { open(what: "pipe" | "cable"): v
   const chip = (text: string, on: boolean, pick: () => void, drop?: () => void) => { const b = btn("kt-chip" + (on ? " on" : ""), { "data-size": text, "aria-pressed": String(on) }, () => { pick(); done(); }, text); return drop ? h("span", { class: "kt-own" }, b, btn("kt-drop", { "aria-label": `${text} entfernen`, title: "Eigene Größe entfernen" }, () => { drop(); done(); }, "×")) : b; };
   const input = (id: string, label: string, unit: string, mode = "decimal") => { const i = h("input", { id, type: "text", autocomplete: "off", ...(mode ? { inputmode: mode } : {}), "aria-label": label, placeholder: label }); return { i, el: h("label", { class: "kt-in" }, i, unit) }; };
   const num = (i: HTMLInputElement) => { const v = Number(i.value.trim().replace(",", ".")); return v > 0 && v <= 1000 ? v : null; };
-  const more = () => btn("kt-chip kt-plus", { id: "kt-own", "aria-expanded": String(custom) }, () => { custom = !custom; render(); if (custom) box.querySelector<HTMLElement>(".kt-form :is(input, select)")?.focus(); }, "+ Eigene Größe");
+  /** eigene Größen gibt es nicht, wenn nur das Sortiment eines Lieferanten gezeigt wird */
+  const more = () => offered() ? "" : btn("kt-chip kt-plus", { id: "kt-own", "aria-expanded": String(custom) }, () => { custom = !custom; render(); if (custom) box.querySelector<HTMLElement>(".kt-form :is(input, select)")?.focus(); }, "+ Eigene Größe");
 
   function pipeSizes(k: PipeKind): HTMLElement[] {
     const s = sizes(), pair = k.startsWith("kaelte") && s.twin;
@@ -60,7 +61,7 @@ export function setupToolBox(env: ToolBoxEnv): { open(what: "pipe" | "cable"): v
         ...(custom ? [h("div", { class: "kt-form" }, h("label", {}, "Flüssig ", a), h("label", {}, "Saug ", b), btn("primary", { id: "kt-add" }, () => { const p = { saug: b.value, fluessig: a.value }; if (![...PAIRS, ...s.own.pairs].some((x) => x.saug === p.saug && x.fluessig === p.fluessig)) s.own.pairs.push(p); set(p); done(); }, "Merken"))] : [])];
     }
     const own = s.own.sizes[k] ?? [], list = sizesFor(k), cur = s.pick[k], t = input("kt-text", k === "elektro" ? "z. B. 7×1,5 mm²" : "z. B. 40 mm", "", "");
-    return [h("div", { class: "kt-chips", role: "group", "aria-label": "Größe" }, chip("offen lassen", !cur, () => { delete s.pick[k]; }), ...list.map((x) => chip(x.text, cur === x.text, () => { s.pick[k] = x.text; })), ...own.map((x) => chip(x, cur === x, () => { s.pick[k] = x; }, () => { s.own.sizes[k] = own.filter((y) => y !== x); if (cur === x) delete s.pick[k]; })), more()),
+    return [h("div", { class: "kt-chips", role: "group", "aria-label": "Größe" }, chip("offen lassen", !cur, () => { s.pick[k] = ""; }), ...list.map((x) => chip(x.text, cur === x.text, () => { s.pick[k] = x.text; })), ...own.map((x) => chip(x, cur === x, () => { s.pick[k] = x; }, () => { s.own.sizes[k] = own.filter((y) => y !== x); if (cur === x) delete s.pick[k]; })), more()),
       ...(custom ? [h("div", { class: "kt-form" }, t.el, btn("primary", { id: "kt-add" }, () => { const v = t.i.value.trim().slice(0, 40); if (!v) { env.toast("Bitte eine Größe eintragen."); return; } if (!own.includes(v) && !list.some((x) => x.text === v)) s.own.sizes[k] = [...own, v]; s.pick[k] = v; done(); }, "Merken"))] : [])];
   }
   /** Doppelleitung oder einzelne Rohre: macht jeder anders, deshalb bleibt die Wahl als Standard gespeichert */

@@ -1,3 +1,4 @@
+import "../pruefen";
 import "../dragPopups";
 /** Startseite (Home): Begrüßung nach Tageszeit, sonst reine Übersicht mit Links in die Bereiche. */
 import cadWasmUrl from "replicad-opencascadejs/wasm?url";
@@ -12,6 +13,7 @@ import { enterCode } from "../live/code";
 import { liveOn } from "../live/config";
 import "../mobile/shell";
 import { countVisit } from "../live/visits";
+import { CLIPS, clipButton, openFromHash } from "../videos/videos";
 
 applyIcons(document);
 
@@ -29,6 +31,9 @@ if (g) g.textContent = greeting(new Date().getHours());
 
 const recentHost = document.getElementById("recent");
 if (recentHost) renderRecent(recentHost);
+
+document.getElementById("learn-clips")?.append(...CLIPS.map(clipButton));
+openFromHash();
 
 const newsHost = document.getElementById("news-list");
 if (newsHost) renderNews(newsHost);

@@ -322,7 +322,7 @@ hochgeladen. Ohne hinterlegtes Logo enthalten die Dateien gar kein Kennzeichen.
 | Eigenes Firmenlogo und Firmenname | nur im Browser (`localStorage`), werden nicht hochgeladen |
 | Zugriffsdaten (z. B. IP-Adresse) | sieht der Hoster beim Abruf der Seite, wie bei jeder Webseite |
 
-Die App sendet keine Zeichnungen an Server oder KI-Dienste, setzt keine Cookies und lädt nichts von
+Die App sendet keine Zeichnungen an Server oder KI-Dienste, setzt selbst keine Cookies (unter shop-bkb.de setzt der Anbieter Wix technisch notwendige) und lädt nichts von
 fremden Servern (in den Browser-Prüfungen kontrolliert). Die automatische Sicherung im Browser lässt
 sich über „Neu“ oder das Löschen der Website-Daten im Browser entfernen.
 

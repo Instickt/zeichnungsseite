@@ -16,7 +16,7 @@ for (const p of ["index.html", "zeichnen.html", "planung.html", "kuehllast.html"
     return { vis, hrefs: ls.map((a) => a?.href), targets: ls.map((a) => a?.target), cookie: document.cookie };
   });
   R.check(`${p}: Impressum, Datenschutz, Widerrufsbelehrung sichtbar`, info.vis, JSON.stringify(info));
-  R.check(`${p}: verlinkt auf shop-bkb.de/impressum (neuer Tab)`, info.hrefs.every((h) => h === "https://www.shop-bkb.de/impressum") && info.targets.every((t) => t === "_blank"));
+  R.check(`${p}: jeder Verweis führt auf seine eigene Seite bei shop-bkb.de (neuer Tab)`, info.hrefs.join() === ["impressum", "datenschutz", "widerruf"].map((k) => "https://www.shop-bkb.de/" + k).join() && info.targets.every((t) => t === "_blank"));
   R.check(`${p}: keine Cookies gesetzt`, info.cookie === "" && (await page.context().cookies()).length === 0);
   const r = await page.locator("a[data-legal=impressum]").boundingBox();
   await page.screenshot({ path: `test-results/step68-fuss-${p.replace(".html", "")}.png`, clip: { x: 0, y: Math.max(0, r.y - 30), width: 1400, height: 70 } });

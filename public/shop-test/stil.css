@@ -110,3 +110,4 @@ nav.leiste{display:flex;flex-wrap:wrap;gap:0 30px;padding-block:6px}nav.leiste a
 span.schild3.mass3{color:var(--ink);background:#fff;font-size:15px;padding:2px 9px;pointer-events:none;box-shadow:0 1px 5px #0b2a3a33}
 .groessen{margin-top:16px;flex-wrap:wrap}.reihe3{flex-wrap:nowrap;overflow-x:auto;padding-bottom:8px}.reihe3 .c{flex:none}.hinweis3{margin:14px 0 0;font-size:15px;opacity:.75}
 #andere{margin:0}#andere:not(:empty){margin-top:16px}#andere .karte{margin:0}
+.liefer{display:grid;gap:10px;max-width:420px;margin-top:14px}.liefer label{display:grid;gap:6px;font-weight:600}.liefer input{font:inherit;font-size:16px;min-height:46px;padding:8px 12px;border:1px solid #b9c1c9;border-radius:10px;width:100%;box-sizing:border-box}.liefer .k{justify-self:start}

@@ -3,6 +3,20 @@
  * Bewusst selbst gezeichnet – keine Symbole, Logos oder Grafiken anderer CAD-Anbieter.
  */
 export const ICONS: Record<string, string> = {
+  // Bereich Elektro
+  "el-socket": '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="12" cy="12" r="6"/><path d="M9.7 12h.01M14.3 12h.01" stroke-width="2.4"/>',
+  "el-switch": '<rect x="3" y="3" width="18" height="18" rx="3"/><rect x="7.5" y="6.5" width="9" height="11" rx="1"/><path d="M7.5 12h9"/>',
+  "el-lamp": '<path d="M9 17h6M10 20h4"/><path d="M8.5 14.5a6 6 0 1 1 7 0c-.6.5-.8 1.3-.8 2.5H9.3c0-1.200-.2-2-.8-2.500z"/>',
+  "el-machine": '<rect x="3" y="9" width="11" height="11" rx="1"/><circle cx="8.500" cy="14.500" r="2.800"/><path d="M14 14h3a2 2 0 0 0 2-2V8M16.500 8h5M17.500 8V4.500M20.500 8V4.500"/>',
+  "el-lan": '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 16v-5h2V8.500h4V11h2v5z"/>',
+  "el-smoke": '<path d="M4 5h16v3a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3z"/><path d="M8 15c-1 1.500 1 2.500 0 4.500M12 15c-1 1.500 1 2.500 0 4.500M16 15c-1 1.500 1 2.500 0 4.500"/>',
+  "el-circuit": '<circle cx="5" cy="12" r="2"/><path d="M7 12h4M11 5v14M11 5h5M11 12h5M11 19h5"/><circle cx="18" cy="5" r="1.800"/><circle cx="18" cy="12" r="1.800"/><circle cx="18" cy="19" r="1.800"/>',
+  "el-light": '<path d="M8 4h8l1.500 4h-11z"/><path d="M7 11l-3 9M17 11l3 9M12 11v9M9.500 11l-1.500 9M14.500 11l1.500 9" stroke-dasharray="2 2"/>',
+  "el-wall": '<path d="M3 4h18v16H3z"/><path d="M3 9h18M3 15h18" stroke-dasharray="2.500 2"/><rect x="7" y="13.500" width="3" height="3"/><rect x="14.500" y="7.500" width="3" height="3"/>',
+  "el-board": '<rect x="4" y="3" width="16" height="18" rx="1.500"/><path d="M7 7h10v4H7zM7 14h10v4H7zM9.500 7v4M12 7v4M14.500 7v4M9.500 14v4M12 14v4"/>',
+  "el-draw": '<path d="M4 4h16v16H4z" stroke-dasharray="3 2.5"/><path d="M4 20 14 10M14 15v-5H9"/>',
+  "el-feed": '<path d="M12 2v7M8 5h8M12 9l-5 11M12 9l5 11M9.500 15h5"/>',
+  "el-room": '<path d="M4 4h16v16H4z"/><path d="M12 8v8M8 12h8" stroke-width="2.200"/>',
   new: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M12 11v6M9 14h6"/>',
   open: '<path d="M3 7h6l2 2h10v10H3z"/><path d="M3 11h18"/>',
   share: '<circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="5.5" r="2.6"/><circle cx="18" cy="18.5" r="2.6"/><path d="M8.3 10.8 15.7 6.8M8.3 13.2l7.4 4"/>',
@@ -61,6 +75,7 @@ export const ICONS: Record<string, string> = {
   connect: '<rect x="2.5" y="4" width="6" height="5" rx="1"/><rect x="15.5" y="15" width="6" height="5" rx="1"/><path d="M8.5 6.5H12v11h3.5"/><circle cx="12" cy="12" r="1.4"/>',
   device: '<rect x="3" y="6" width="18" height="12" rx="1.5"/><path d="M6 14h12M6 10h4"/><circle cx="16" cy="10" r="1.6"/>',
   note: '<path d="M4 4h16v11H11l-4 4v-4H4z"/><path d="M8 8h8M8 11h5"/>',
+  layers: '<path d="m12 4 9 4.5-9 4.5-9-4.5z"/><path d="m3 12.5 9 4.5 9-4.5"/><path d="m3 16.5 9 4.5 9-4.5"/>',
   measure: '<path d="M3 16 16 3l5 5L8 21z"/><path d="m7 12 2 2M10 9l2 2M13 6l2 2"/>',
   radiator: '<path d="M4.5 10v11M19.5 10v11"/><rect x="6" y="9" width="3" height="11" rx="1.5"/><rect x="10.5" y="9" width="3" height="11" rx="1.5"/><rect x="15" y="9" width="3" height="11" rx="1.5"/><path d="M7.5 6c-1.4-1.4 1.4-2 0-3.5M12 6c-1.4-1.4 1.4-2 0-3.5M16.5 6c-1.4-1.4 1.4-2 0-3.5"/>',
   radiator2: '<rect x="3" y="7" width="18" height="11" rx="1.5"/><path d="M7 7v11M11 7v11M15 7v11M6 18v3M18 18v3"/>',
@@ -71,6 +86,7 @@ export const ICONS: Record<string, string> = {
   camera: '<path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/><path d="M12 11.5v3M10.5 13h3"/>',
   image: '<rect x="3" y="5" width="18" height="14" rx="1"/><circle cx="8.5" cy="10" r="1.6"/><path d="m4 18 5-5 4 4 3-3 4 4"/>',
   list: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="5" cy="6" r="1"/><circle cx="5" cy="12" r="1"/><circle cx="5" cy="18" r="1"/>',
+  cart: '<path d="M3 4h2.5l2 11h10.5l2-8H6.5"/><circle cx="9" cy="19.5" r="1.4"/><circle cx="17" cy="19.5" r="1.4"/>',
   customer: '<rect x="3" y="4" width="18" height="15" rx="1.5"/><path d="M3 8h18"/><path d="m6.5 12 1.3 1.3L10 11M6.5 16l1.3 1.3L10 15M13 12.3h5M13 16.3h5"/>',
   clipboard: '<rect x="5" y="4" width="14" height="17" rx="1.5"/><path d="M9 4V2.8h6V4"/><path d="m8.5 10 1.5 1.5L12.5 9M15 10.5h1.5M8.5 16l1.5 1.5 2.5-2.5M15 16.5h1.5"/>',
   sound: '<rect x="3" y="7" width="9" height="10" rx="1"/><circle cx="7.5" cy="12" r="2.6"/><path d="M15 9.5q2 2.5 0 5M18 7q4 5 0 10"/>',

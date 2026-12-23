@@ -65,6 +65,16 @@ export async function abmeldeseite(postFlowUrl) {
   tok = null; try { localStorage.removeItem(KEY); } catch { /* nichts gespeichert */ }
   return d.redirectSession.fullUrl;
 }
+/** Leitungsplaner für Lieferanten. Solange keine Adresse eingetragen ist, zeigt der Shop davon nichts. */
+const LIEFERANT = { api: '', seite: '' };
+export const lieferantAn = () => !!LIEFERANT.api;
+/** Öffnet das Lieferanten-Konto des angemeldeten Kunden. Gibt „kein Konto“ zurück, wenn es noch keins gibt. */
+export async function lieferant(weg = 'anmelden', angaben = {}) {
+  if (!tok || Date.now() > tok.bis) await erneuern();
+  const r = await fetch(LIEFERANT.api + '/shop/' + weg, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...angaben, token: tok.a }) });
+  const d = await r.json().catch(() => ({})); if (!r.ok) return d.error || 'Fehler';
+  location.href = LIEFERANT.seite + '#eintritt=' + d.code; return '';
+}
 export async function konto() {
   const [m, o] = await Promise.all([ruf('GET', '/members/v1/members/my?fieldsets=FULL'), ruf('POST', '/ecom/v1/orders/search', { search: { cursorPaging: { limit: 20 }, sort: [{ fieldName: 'createdDate', order: 'DESC' }] } })]);
   return { name: m.member?.contact?.firstName || m.member?.profile?.nickname || '', mail: m.member?.loginEmail || '', orders: o.orders || [] };

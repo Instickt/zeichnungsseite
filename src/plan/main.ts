@@ -1,3 +1,5 @@
+import "../partner/early";
+import "../pruefen";
 import "../dragPopups";
 /**
  * Leitungs- und Fotoplanung – Einstieg.
@@ -13,7 +15,7 @@ import "../style.css";
 import "./plan.css";
 import "../klima/tools.css";
 import { setupToolBox } from "../klima/toolBox";
-import { sized, sizes } from "../klima/presets";
+import { BOXES, saveSizes, sized, sizes } from "../klima/presets";
 import "../bkb.css";
 import { applyIcons, icon } from "../icons";
 import { propertiesHeader, setupCommandSearch, setupRibbon } from "../ribbon";
@@ -28,7 +30,9 @@ import { PlanEditor } from "./editor";
 import { PLAN_UNIT_MM, emptyPlanProject, makePage, newId, todayIso, LAYER_IDS, LAYER_LABEL, layerOf, type Device, type DeviceKind, type Duct, type Note, type Pipe, type FittingKind, type Medium, type MeasureLine, type PipeKind, type PlanElement, type PlanPage, type PlanProject, type PlanUnit } from "./model";
 import { setupSaveReminder } from "../saveReminder";
 import { jumpPending } from "../commandJump";
+import { reviewing } from "../pruefen/zugang";
 import { setupStartChoice } from "./startChoice";
+import { clipButton, clipsFor } from "../videos/videos";
 import { autosavePlan, loadAutosavePlan, parsePlan, planFilename, serializePlan } from "./storage";
 import { formatPlanLength, formatPlanNumber, parsePlanLength } from "./units";
 import { planIssues } from "./issues";
@@ -36,6 +40,10 @@ import { AIR_MEDIA, DEVICE_KIND, HEAT_DEVICES, PLACEHOLDER_DEVICE_MM, FITTING_KI
 import { elementSection } from "./props";
 import { setupBomDialog } from "./bomView";
 import { computeBom } from "./bom";
+import { setupShop } from "../shop/view";
+import { partner } from "../partner/config";
+import { setupPartner } from "../partner/order";
+import { seedDemo } from "../partner/demo";
 import { setupSalesDialog } from "./salesView";
 import { applyH, cornersFromEdges, imageDataToUrl, invert, loadImageData, planRectify, rotationPlan, straightenAngle, warpImage, type Mat3 } from "./photo";
 import { diffPages, diffText, freezeRevision, nextRevisionName, projectAtRevision } from "./revisions";
@@ -66,6 +74,11 @@ import { drawNet, drawPasses, tidyLabels } from "./netDraw";
 import { applyLinks, captureLinks, deviceAccepts, endPoint, familyOf, lineFam, nearestOn, networkOf, type EndRef, type Links } from "./network";
 import { dragRectCorner, reattachOpening } from "./building";
 import "../mobile/shell";
+import { drawCables, drawDims, drawGhosts, drawRooms, drawTags, elState, elView } from "../elektro/draw";
+import { electroGuide } from "../elektro/help";
+import { resnap } from "../elektro/place";
+import { ElTool, RoomTool, type ToolEnv } from "../elektro/tool";
+import type { Dev } from "../elektro/model";
 import { countVisit } from "../live/visits";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -207,9 +220,11 @@ function drawLineSnap(g: SVGGElement, s: LineSnap | null): void {
 }
 
 /* ---------------- Werkzeuge ---------------- */
-type ToolId = "select" | "measure" | "calibrate" | "pipe" | "duct" | "cable" | "fitting" | "device" | "note" | "straighten" | "rect4" | "rectEdges" | "building" | "detect";
+type ToolId = "select" | "measure" | "calibrate" | "pipe" | "duct" | "cable" | "fitting" | "device" | "note" | "straighten" | "rect4" | "rectEdges" | "building" | "detect" | "edev" | "elroom";
 interface PlanTool extends ToolHandler { hint: string; overlay(g: SVGGElement): void }
 
+/** Fenster des Bereichs Elektro erst laden, wenn man dort arbeitet */
+let loadElectro: () => void = () => {};
 let pendingCalibration: { a: Point; b: Point } | null = null;
 
 class LineDrawTool implements PlanTool {
@@ -257,6 +272,12 @@ class LineDrawTool implements PlanTool {
   }
 }
 
+/** Finger hat die Ansicht verschoben: das Loslassen ist dann kein Antippen */
+let panned = false;
+/** Elektro-Bauteil, das gerade gezogen wird (mit Abständen zu den Ecken) */
+let elDrag: string | null = null;
+function moveEl(el: Extract<PlanElement, { type: "edev" }>, w: Point): void { const v = elView(editor.page); if (v) resnap(v.site, el, w); elDrag = el.id; }
+
 class SelectTool implements PlanTool {
   hint = "Antippen wählt aus, Strg + Klick wählt mehrere. Rahmen aufziehen: nach rechts = ganz innen, nach links = berührt. Ausgewählte Elemente ziehen = verschieben. Ansicht verschieben: Strg + Ziehen, Umschalt + Ziehen oder mittlere Maustaste. Doppelklick mit dem Mausrad: ganzer Plan.";
   /** angetipptes freies Ende einer anderen Ebene: beim Loslassen dort weiterzeichnen */
@@ -279,6 +300,7 @@ class SelectTool implements PlanTool {
     | { box: Point; to: Point; add: boolean }
     | null = null;
   onDown(w: Point, ev: PointerEvent): void {
+    panned = false;
     const r = (ev.pointerType === "touch" ? 20 : 10) / canvas.viewport.scale;
     const add = ev.ctrlKey || ev.metaKey;
     const sel = editor.findElement(editor.selection);
@@ -345,6 +367,7 @@ class SelectTool implements PlanTool {
     if ("box" in d) { d.to = w; render(); return; }
     if ("pan" in d) {
       const s = canvas.viewport.toScreen(w);
+      if (Math.hypot(s.x - d.pan.x, s.y - d.pan.y) > 2) panned = true;
       canvas.viewport.panBy(s.x - d.pan.x, s.y - d.pan.y);
       d.pan = s;
       canvas.render();
@@ -397,11 +420,13 @@ class SelectTool implements PlanTool {
       } else if ((el.type === "wall" || el.type === "ceiling") && el.shape === "rect" && el.points.length === 4) {
         // Rechteck bleibt rechteckig: Ecke ziehen ändert Breite und Länge
         el.points = dragRectCorner(el.points, d.end, p);
-      } else setHandle(el, d.end, p);
+      } else if (el.type === "edev") moveEl(el, w);
+      else setHandle(el, d.end, p);
       if (el.type === "pipe" || el.type === "duct") for (const id of this.pack) { const x = editor.findElement(id); if (x?.type === "pipe" || x?.type === "duct") x.points = el.points.map((q) => ({ ...q })); }
       if (el.type === "wall") refitOpenings(editor.page, el.id);
       if (el.type === "opening") { const wl = editor.page.elements.find((x) => x.type === "wall" && x.id === el.wallId); if (wl?.type === "wall") reattachOpening(el, wl); }
-    } else {
+    } else if (el.type === "edev") moveEl(el, w);
+    else {
       const p = snapPoint(w);
       const dx = p.x - d.last.x, dy = p.y - d.last.y;
       if (dx === 0 && dy === 0) return;
@@ -452,9 +477,12 @@ class SelectTool implements PlanTool {
     floatAnchor = w;
     if (d && "id" in d && d.moved && d.end !== null) this.bindEnds();
     this.links = null;
+    if (d && "id" in d && d.moved) elDrag = null;
     // Übersicht „Leitungsnetz“ offen: angetippte Kreuzung, Formteil oder Durchbruch zeigen
     const px = d && "box" in d ? Math.hypot(d.to.x - d.box.x, d.to.y - d.box.y) * canvas.viewport.scale : 0;
     if ((!d || "pan" in d || ("box" in d && px < 4) || ("moved" in d && !d.moved)) && netUi.tap(w, document.documentElement.classList.contains("m") ? 22 : 13)) { if (d && "moved" in d) editor.cancelLive(); render(); return; }
+    // Bereich Elektro: angetippter Raum, Kabel oder Gerät aus einem anderen Bereich
+    if ((!d || "pan" in d || ("box" in d && px < 4)) && !(d && "pan" in d && panned) && elTap(w)) { render(); return; }
     if (!d || "pan" in d) return;
     if ("box" in d) {
       const px = Math.hypot(d.to.x - d.box.x, d.to.y - d.box.y) * canvas.viewport.scale;
@@ -474,10 +502,13 @@ class SelectTool implements PlanTool {
     this.drag = null;
     this.links = null;
     this.snap = null;
+    elDrag = null;
     render();
   }
   overlay(g: SVGGElement): void {
     const d = this.drag;
+    const ed = elDrag ? elView(editor.page)?.devs.get(elDrag) : undefined;
+    if (ed) drawDims(g, elCtx(), ed);
     drawLineSnap(g, this.snap);
     if (!d || !("box" in d)) return;
     const a = canvas.viewport.toScreen(d.box), b = canvas.viewport.toScreen(d.to);
@@ -984,6 +1015,8 @@ const tools: Record<ToolId, PlanTool> = {
   rect4: new CornerPickTool(),
   rectEdges: new EdgePickTool(),
   building: null as unknown as PlanTool, // wird unten mit dem Werkzeug „Gebäudeelemente“ belegt
+  edev: new ElTool(elToolEnv()),
+  elroom: new RoomTool(elToolEnv(), (p) => snapPoint(p)),
   detect: null as unknown as PlanTool, // … und mit der Vorschau von „Aus Grundriss zeichnen“
   calibrate: new LineDrawTool("Maßstab festlegen: eine Strecke nachziehen, deren echte Länge du kennst (z. B. ein bemaßtes Hallenmaß). Danach im Fenster die Länge eintragen.", (a, b) => {
     pendingCalibration = { a, b };
@@ -1072,7 +1105,7 @@ const view3d = setupView3d(() => editor.page, () => editor.assets, toast, { onSh
   });
 }
 /** ab zwei Ebenen; ein mit der Kamera aufgenommener Raum hat Wände und zählt auch, ebenso Geräte der Heizung */
-function can3d(g: PlanPage): boolean { return hasLevels(g) || (!!g.survey && g.elements.some((e) => e.type === "wall")) || g.elements.some((e) => e.type === "device" && HEAT_DEVICES.includes(e.kind)); }
+function can3d(g: PlanPage): boolean { return hasLevels(g) || (!!g.survey && g.elements.some((e) => e.type === "wall")) || g.elements.some((e) => e.type === "device" && HEAT_DEVICES.includes(e.kind)) || (area() === "elektro" && g.elements.some((e) => e.type === "edev")); }
 function update3dButton(): void {
   const btn = document.getElementById("pl-3d-open");
   if (!btn) return;
@@ -1183,7 +1216,7 @@ function updateFloats(): void {
   } else { floatSet.hidden = true; floatSetPos = null; }
   // 2. Angetipptes Element (Auswahl-Werkzeug): „Löschen“ und bei Leitungen „Erweitern“
   const e = currentTool === "select" && !editor.multi.length ? editor.findElement(editor.selection) : undefined;
-  if (!e || locked(e) || viewOnly() || netUi.popOpen()) { floatEdit.hidden = true; floatEdit.replaceChildren(); delete floatEdit.dataset.key; return; }
+  if (!e || e.type === "edev" || locked(e) || viewOnly() || netUi.popOpen()) { floatEdit.hidden = true; floatEdit.replaceChildren(); delete floatEdit.dataset.key; return; }
   const line = e.type === "pipe" || e.type === "duct";
   const key = `${e.id}|${line}`;
   if (floatEdit.dataset.key !== key) {
@@ -1255,6 +1288,7 @@ function hitTest(w: Point, r: number): string | null {
     if (e.type === "measure" && distToSeg(w, e.a, e.b) <= r) return e.id;
     if (e.type === "fitting" && dist(w, e.at) <= r + (18 * fittingScale({ vp: canvas.viewport, page: editor.page })) / canvas.viewport.scale) return e.id;
     if (e.type === "device" && deviceAt(w, r * canvas.viewport.scale)?.id === e.id) return e.id;
+    if (e.type === "edev" && Math.hypot(e.at.x + Math.cos(((e.dir ?? 0) * Math.PI) / 180) * (e.dir === undefined ? 0 : 8) / canvas.viewport.scale - w.x, e.at.y + Math.sin(((e.dir ?? 0) * Math.PI) / 180) * (e.dir === undefined ? 0 : 8) / canvas.viewport.scale - w.y) <= r + 8 / canvas.viewport.scale) return nearestEl(w, e.id);
     if (e.type === "pipe" && distToPolyline(w, e.points) <= r) return e.id;
     if (e.type === "duct") {
       const half = e.shape === "round" ? e.diameter : e.width;
@@ -1266,6 +1300,12 @@ function hitTest(w: Point, r: number): string | null {
   const b = building.buildingAt(w);
   if (b && !locked(b)) return b.id;
   return null;
+}
+/** dicht nebeneinander liegende Dosen: die nächste zählt, nicht die oberste */
+function nearestEl(w: Point, id: string): string {
+  let best = id, bd = Infinity;
+  for (const e of editor.page.elements) if (e.type === "edev" && visible(e)) { const d = dist(e.at, w); if (d < bd) { bd = d; best = e.id; } }
+  return best;
 }
 function visible(e: PlanElement): boolean { return editor.page.layers[layerOf(e)].visible && onLevel(editor.page, e, activeLevel(editor.page).id); }
 function locked(e: PlanElement): boolean { return editor.page.layers[layerOf(e)].locked; }
@@ -1338,9 +1378,10 @@ function render(): void {
   // Elemente
   const g = canvas.contentLayer;
   g.replaceChildren();
-  const dctx: DrawCtx = { vp, page, isSelected: (id) => editor.isSelected(id), net: networkOf(page), len: (l) => formatPlanLength(l, page, unit()), fmt: (mm) => formatPlanNumber(mm, "mm") };
+  const inEl = area() === "elektro", showEl = page.layers.elektro.visible, el = showEl && (inEl || page.elements.some((e) => e.type === "edev")) ? elView(page) : null;
+  const dctx: DrawCtx = { vp, page, light: elLight(), el, isSelected: (id) => editor.isSelected(id), net: networkOf(page), len: (l) => formatPlanLength(l, page, unit()), fmt: (mm) => formatPlanNumber(mm, "mm") };
   // Zeichenreihenfolge: Kanäle, Leitungen, Formteile, Geräte, Messstrecken (Symbole über den Leitungen)
-  const ORDER: Record<PlanElement["type"], number> = { ceiling: -3, wall: -2, opening: -1, duct: 0, pipe: 1, fitting: 2, device: 3, measure: 4, note: 5 };
+  const ORDER: Record<PlanElement["type"], number> = { ceiling: -3, wall: -2, opening: -1, duct: 0, pipe: 1, fitting: 2, device: 3, edev: 3, measure: 4, note: 5 };
   const ordered = page.elements.map((e, i) => ({ e, i })).sort((a, b) => ORDER[a.e.type] - ORDER[b.e.type] || a.i - b.i).map((x) => x.e);
   const lvl = activeLevel(page);
   if (hasLevels(page)) {
@@ -1354,7 +1395,7 @@ function render(): void {
   }
   netUi.under(g, dctx);
   let netDone = false;
-  const netOnce = () => { if (!netDone) { netDone = true; drawNet(g, dctx, { levelId: lvl.id, visible, labels: netUi.on }); } };
+  const netOnce = () => { if (!netDone) { netDone = true; drawNet(g, dctx, { levelId: lvl.id, visible, labels: netUi.on }); if (el && inEl) { drawRooms(g, dctx); drawCables(g, dctx); } } };
   for (const e of ordered) {
     if (!visible(e)) continue;
     if (ORDER[e.type] > ORDER.pipe) netOnce(); // Kreuzungen und Formteile über den Leitungen, unter den Geräten
@@ -1379,6 +1420,7 @@ function render(): void {
     if (sel && !editor.multi.length) for (const P of [A, B]) g.append(svgEl("circle", { cx: P.x, cy: P.y, r: 7, class: "handle" }));
   }
   netOnce();
+  if (el && inEl) { drawTags(g, dctx); drawGhosts(g, dctx); }
   if (netUi.on && page.layers.gebaeude.visible) drawPasses(g, dctx, lvl.id);
   if (hasLevels(page)) drawLevelMarks(g, page, lvl.id, vp, { highlight: currentTool === "select" || currentTool === "pipe" || currentTool === "duct" || currentTool === "cable" });
   if (currentTool === "select" || currentTool === "duct") drawFittingPorts(g, page, lvl.id, vp);
@@ -1386,7 +1428,7 @@ function render(): void {
   netUi.over(g, dctx, lvl.id);
   tidyLabels(g);
   const selEl = editor.findElement(editor.selection);
-  if (selEl && selEl.type !== "measure") drawHandles(g, vp, handlesOf(selEl));
+  if (selEl && selEl.type !== "measure" && selEl.type !== "edev") drawHandles(g, vp, handlesOf(selEl));
   if (!pendingCalibration) document.getElementById("pl-cal-pop")?.remove();
   if (pendingCalibration) {
     const A = vp.toScreen(pendingCalibration.a), B = vp.toScreen(pendingCalibration.b);
@@ -1627,7 +1669,7 @@ function renderPanel(): void {
   const sel = selectionSection();
   // Ausgewähltes bzw. gerade platziertes Element (oder die Vorlage beim Zeichnen) ganz oben
   const top = editor.selection || drawingTool;
-  panel.replaceChildren(...planCmdHelpSection(), ...(editor.page.kind === "photo" ? [] : [levelsUi.guideSection()]), ...(top ? [sel] : []), pagesSection(), levelsUi.section(), backgroundSection(), scaleSection(), ...(top ? [] : [sel]), layersSection(), issuesSection(), legendSection(), metaSection(), revisionsSection());
+  panel.replaceChildren(...planCmdHelpSection(), ...(planCmdHelp ? [] : clipSection(null)), ...(editor.page.kind === "photo" ? [] : [area() === "elektro" ? electroGuide(editor.page) : levelsUi.guideSection()]), ...(top ? [sel] : []), pagesSection(), levelsUi.section(), backgroundSection(), scaleSection(), ...(top ? [] : [sel]), layersSection(), issuesSection(), legendSection(), metaSection(), revisionsSection());
   if (fresh) panelHost.scrollTop = 0;
   afterPanel();
   if (focusId) {
@@ -2012,6 +2054,7 @@ function selectionSection(): HTMLElement {
     return section(`${editor.multi.length} Elemente ausgewählt`, h("p", { class: "help", text: "Ziehen an einem ausgewählten Element verschiebt alle zusammen. Strg + Klick nimmt einzelne heraus oder fügt hinzu." }), h("div", { class: "edge-actions" }, del, none));
   }
   const e = editor.findElement(editor.selection);
+  if (e?.type === "edev") return h("div"); // Eingaben stehen im kleinen Fenster am Bauteil
   // Beim Zeichnen: Vorlage für neue Bauteile, darunter das eben gezeichnete Bauteil zum Ausfüllen
   if (drawing) return e && e.type !== "measure" ? h("div", {}, templateSection(), elementSection(propsEnv(), e)) : templateSection();
   if (!e) return h("div");
@@ -2346,6 +2389,7 @@ setupShare({
 });
 const bomDialog = setupBomDialog(editor, download, () => planFilename(editor.project).replace(/\.planung\.json$/, ""));
 $("pl-bom-open").addEventListener("click", () => bomDialog.open());
+if (!partner()) setupShop({ editor, host: $("pl-canvas-host"), button: $("sc-open-btn"), viewport: () => canvas.viewport, toast, help: () => { planCmdHelp = "korb"; renderPanel(); } });
 const exportDialog = setupExportDialog({
   editor,
   viewCenter: () => ({ ...canvas.viewport.center }),
@@ -2482,6 +2526,7 @@ window.addEventListener("keydown", (ev) => {
   else if (mod && key === "s") { ev.preventDefault(); save(); }
   else if (key === "delete" || key === "backspace") { ev.preventDefault(); deleteSelected(); }
   else if (key === "enter") { const t = tools[currentTool]; if (t instanceof PolylineTool) t.finish(); else building.enter(); }
+  else if (key === "escape" && elUi?.close()) { /* Fenster im Bereich Elektro geschlossen */ }
   else if (key === "escape" && !devList.hidden) closeDevList();
   else if (key === "escape" && netUi.escape()) { /* Fenster oder Übersicht „Leitungsnetz“ geschlossen */ }
   else if (key === "escape" && toolBox.shown) toolBox.close();
@@ -2492,7 +2537,8 @@ window.addEventListener("keydown", (ev) => {
   else if (!mod && key === "v") setTool("select");
   else if (!mod && key === "m") setTool("measure");
   else if (!mod && key === "r") { setTool("pipe"); toolBox.open("pipe"); }
-  else if (!mod && key === "k") { if (offers(TOOL_AREAS.duct!, area())) setTool("duct"); else { setTool("cable"); toolBox.open("cable"); } }
+  else if (!mod && key === "k") { if (offers(TOOL_AREAS.duct!, area())) setTool("duct"); else if (!partner() || BOXES.length) { setTool("cable"); toolBox.open("cable"); } }
+  else if (!mod && key === "g" && area() === "elektro") $("pl-el-geraet").click();
   else if (!mod && key === "g") { setTool("device"); openDevList(); }
   else if (!mod && key === "h") setTool("note");
 });
@@ -2642,7 +2688,14 @@ function planCmdHelpSection(): HTMLElement[] {
     h("div", { class: "w3-cmdhelp-head" }, h("h2", { text: `So geht’s: ${ch.title}` }), x), fig,
     h("p", { class: "pl-guide-text", text: ch.text }),
     h("p", { class: "pl-guide-why" }, h("strong", { text: "Warum? " }), ch.why),
-    h("p", { class: "pl-guide-imp" }, h("strong", { text: "Wichtig: " }), ch.important))];
+    h("p", { class: "pl-guide-imp" }, h("strong", { text: "Wichtig: " }), ch.important), ...clipSection(planCmdHelp))];
+}
+/** Kurze Erklärvideos zur Hilfe (nur Klima, dafür gibt es sie; sie werben für den Shop, daher nicht im Lieferanten-Zugang) */
+function clipSection(command: string | null): HTMLElement[] {
+  const clips = area() === "klima" && !partner() ? clipsFor(command) : [];
+  if (!clips.length) return [];
+  const list = h("div", { class: "clip-list" }, ...clips.map(clipButton));
+  return [command ? list : h("section", { class: "panel-section clip-help" }, h("h2", { text: "Kurz ansehen" }), list)];
 }
 
 /* ---------------- Start ---------------- */
@@ -2805,6 +2858,47 @@ function together(l: LivePlan): import("../aufmass/app").Together {
   for (const [id, text, icon, view, help, title] of list) { const b = h("button", { type: "button", class: "rb rb-2line", id, "data-icon": icon, title }); b.append(...text.split("\n").flatMap((t, i) => (i ? [document.createElement("br"), t] : [t]))); b.addEventListener("click", () => open(view, help)); box.append(b); }
   document.querySelector("#pl-camera")!.closest(".bkb-group")!.after(g);
 }
+/* ---------- Bereich Elektro ---------- */
+type ElUi = import("../elektro/ui").ElUi;
+let elUi: ElUi | null = null;
+function elLight(): boolean { return $("pl-canvas-host").classList.contains("has-bg"); }
+function elCtx() { return { vp: canvas.viewport, page: editor.page, light: elLight() }; }
+function elToolEnv(): ToolEnv {
+  return { page: () => editor.page, vp: () => canvas.viewport, render: () => render(), light: elLight, place: (d: Dev) => elUi?.placed(d), room: (a, b) => elUi?.roomDrawn(a, b) };
+}
+function elTap(w: Point): boolean {
+  if (area() !== "elektro" || !elUi) return false;
+  return elUi.tap(w, document.documentElement.classList.contains("m") ? 16 : 8);
+}
+{
+  let loading: Promise<ElUi> | null = null;
+  const load = (): Promise<ElUi> => (loading ??= import("../elektro/ui").then((m) => (elUi = m.setupElectro({
+    host: $("pl-canvas-host"), page: () => editor.page, vp: () => canvas.viewport, canEdit: () => !viewOnly(), touch: () => document.documentElement.classList.contains("m"),
+    commit: (label, fn, group) => editor.commit(label, (p) => fn(active(p)), group), selected: () => editor.selection, select: (id) => editor.select(id), tool: () => currentTool,
+    setTool: (t) => { if (t === "edev" && hasLevels(editor.page) && activeLevel(editor.page).id !== groundLevel(editor.page).id) switchLevel(groundLevel(editor.page).id); setTool(t); },
+    render: () => render(), toast: (t, e) => toast(t, e ? "error" : "info"), help: (id) => { if (planCmdHelp !== id) { planCmdHelp = id; renderPanel(); panelHost.scrollTop = 0; } },
+    zoomTo: (P) => { canvas.viewport.fitRect(Math.min(...P.map((q) => q.x)), Math.min(...P.map((q) => q.y)), Math.max(...P.map((q) => q.x)), Math.max(...P.map((q) => q.y)), 30); canvas.render(); },
+    bom: () => bomDialog.open(), print: () => $("pl-export-open").click(), sales: () => salesDialog.open(), view3d: () => void view3d.open(), walls: () => setTool("building"),
+  }))));
+  loadElectro = () => { void load().then(() => elUi?.changed()).catch(() => { loading = null; toast("Der Bereich Elektro konnte nicht geladen werden. Bitte prüfe die Internetverbindung.", "error"); }); };
+  editor.onChange(() => { if (area() === "elektro") elUi?.changed(); });
+  type Cmd = import("../elektro/ui").Cmd;
+  const GROUPS: [string, [Cmd, string, string, string][]][] = [
+    ["Räume", [["outfit", "Raum\nausstatten", "el-room", "Raum antippen: Steckdosen, Schalter und Leuchten setzen sich auf einmal"], ["room", "Raum\naufziehen", "el-draw", "Raum auf einem Grundriss aufziehen, wenn keine Wände gezeichnet sind"], ["light", "Licht\nberechnen", "el-light", "Zahl und Raster der Leuchten für einen Raum berechnen"]]],
+    ["Bauteile setzen", [["steckdose", "Steckdose", "el-socket", "Steckdose an die Wand setzen, auch CEE"], ["schalter", "Schalter", "el-switch", "Schalter, Taster oder Bewegungsmelder setzen"], ["leuchte", "Leuchte", "el-lamp", "Leuchte an Decke oder Wand setzen"], ["geraet", "Gerät", "el-machine", "Herd, Waschmaschine, Wallbox oder Maschine mit eigenem Stromkreis setzen"], ["daten", "Daten,\nMelder", "el-lan", "Netzwerkdose, WLAN oder Rauchmelder setzen"], ["verteiler", "Verteiler", "el-board", "Verteiler setzen: ab hier legen sich die Kabel von selbst"]]],
+    ["Berechnen und prüfen", [["board", "Stromkreise", "el-circuit", "Verteiler, Sicherungen und alle Stromkreise ansehen"], ["calc", "Kabel\nberechnen", "calc", "Querschnitt, Sicherung und Spannungsfall je Stromkreis"], ["wall", "Wand\nansehen", "el-wall", "Wand von vorn mit Höhen, Abständen und Kabelzonen"], ["basis", "Zuleitung", "el-feed", "Zuleitung, Gleichzeitigkeit und Raumhöhe"], ["check", "Plan\nprüfen", "check", "Zeigt, was fehlt oder nicht passt"]]],
+  ];
+  let last: Element = document.querySelector("#pl-camera")!.closest(".bkb-group")!;
+  for (const [name, list] of GROUPS) {
+    const box = h("div", { class: "group" }), g = h("div", { class: "bkb-group", "data-ribbon-panel": "start", "data-only-area": "elektro", role: "group", "aria-label": name }, box, h("span", { class: "bkb-label", text: name }));
+    for (const [cmd, text, icon, title] of list) {
+      const b = h("button", { type: "button", class: `rb${text.includes("\n") ? " rb-2line" : ""}`, id: `pl-el-${cmd}`, "data-icon": icon, title }); b.append(...text.split("\n").flatMap((t, i) => (i ? [document.createElement("br"), t] : [t])));
+      b.addEventListener("click", () => { mouseMenu.dismissFixed(); void load().then((u) => u.run(cmd)).catch(() => { loading = null; toast("Der Bereich Elektro konnte nicht geladen werden. Bitte prüfe die Internetverbindung.", "error"); }); }); box.append(b);
+    }
+    if (name.startsWith("Berechnen")) { const b = h("button", { type: "button", class: "rb rb-2line", id: "pl-el-cables", "data-icon": "cable", title: "Kabel im Plan zeigen oder ausblenden", "aria-pressed": "true" }, "Kabel", h("br"), "zeigen"); b.addEventListener("click", () => { elState.cables = !elState.cables; b.setAttribute("aria-pressed", String(elState.cables)); render(); }); box.append(b); }
+    last.after(g); last = g;
+  }
+}
 /* ---------- Jemand misst gerade: live in 3D zusehen ---------- */
 const watchBar = h("div", { class: "pl-watch", id: "pl-watch", role: "status" });
 watchBar.hidden = true;
@@ -2852,7 +2946,7 @@ const startChoice = setupStartChoice({
 /** nur bei leerem Projekt, nicht im gemeinsamen Raum und nicht bei einem geteilten Link */
 function offerStart(): void {
   const empty = editor.project.pages.every((g) => g.kind === "plan" && !g.elements.length && !g.background && !g.levels?.some((l) => l.background));
-  if (jumpPending() || !empty || live?.session || live?.previewing || /[=]|^#foto/.test(location.hash) || !document.documentElement.classList.contains("m") || document.getElementById("aufmass")) return;
+  if (reviewing() || jumpPending() || !empty || live?.session || live?.previewing || /[=]|^#foto/.test(location.hash) || !document.documentElement.classList.contains("m") || document.getElementById("aufmass")) return;
   startChoice.show();
 }
 /* Rasterstärke über einem eingefügten Plan/Bild (ohne Bild: volles Raster). Gilt für dieses Gerät. */
@@ -2872,6 +2966,7 @@ applyIcons();
 setupRibbon();
 setupCommandSearch($<HTMLInputElement>("cmd-search"), $<HTMLUListElement>("cmd-results"), () => planLoaded);
 const browser = new PlanBrowser($("model-browser"), editor, (l) => formatPlanLength(l, editor.page, unit()), (id) => {
+  if (/^(circuit|room):/.test(id)) { elUi?.pick(id); return; }
   if (currentTool !== "select") setTool("select");
   editor.select(id);
 });
@@ -2950,8 +3045,15 @@ loadAutosavePlan().then((pf) => {
     toast("Letzter Stand wiederhergestellt (lokal auf diesem Gerät gespeichert).");
   }
   applyLegacyHash();
+  seedDemo(editor);
   editor.notify();
   fitAll();
+  setupPartner({ editor, toast, draw: (a) => {
+    if (a.use === "pump") { template.deviceKind = "kondensatpumpe"; setTool("device"); return; }
+    const s = sizes(), [fl, sg = fl] = a.size.split(" + "); s.twin = a.use === "pair" || (a.use !== "cold" && s.twin);
+    if (a.use === "drain") s.pick.kondensat = fl; else { s.pick["kaelte-fluessig"] = fl; s.pick["kaelte-saug"] = sg; }
+    saveSizes(); template.pipeKind = a.use === "drain" ? "kondensat" : "kaelte-saug"; setTool("pipe"); toolBox.open("pipe");
+  } });
   setupTogether();
   offerStart();
 }).finally(() => markLoaded());
@@ -2974,10 +3076,12 @@ function applyArea(): void {
 }
 mountAreas(() => {
   applyArea(); closeDevList();
+  if (area() === "elektro") loadElectro(); else { elUi?.close(); if (currentTool === "edev" || currentTool === "elroom") setTool("select"); }
   const to = TOOL_AREAS[currentTool];
   if (to && !offers(to, area())) setTool("select");
   renderPanel(); render();
 });
 applyArea();
+if (area() === "elektro") loadElectro();
 
 countVisit("leitungsplan");

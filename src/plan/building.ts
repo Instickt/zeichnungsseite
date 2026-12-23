@@ -11,7 +11,10 @@ import polygonClipping, { type MultiPolygon, type Polygon } from "polygon-clippi
 import type { Point } from "../viewport";
 import { levelOfElement, levelsOf, riserOf } from "./levels";
 import type { Ceiling, Opening, PlanElement, PlanPage, Wall } from "./model";
+import { pointInPolygon, polygonArea } from "./polygon";
 import { lineRuns } from "./runs3d";
+
+export { pointInPolygon, polygonArea } from "./polygon";
 
 /** Standardtür (Vorgabe des Betreibers, 20.12.2026): 90 cm breit, 2,20 m hoch. */
 export const DOOR_DEFAULT = { width: 900, height: 2200 } as const;
@@ -36,21 +39,6 @@ export function outlineOf(e: Wall | Ceiling): Point[] {
     });
   }
   return e.points;
-}
-
-export function polygonArea(P: Point[]): number {
-  let s = 0;
-  for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; s += a.x * b.y - b.x * a.y; }
-  return s / 2;
-}
-
-export function pointInPolygon(p: Point, P: Point[]): boolean {
-  let inside = false;
-  for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
-    const a = P[i], b = P[j];
-    if ((a.y > p.y) !== (b.y > p.y) && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
-  }
-  return inside;
 }
 
 export interface EdgeHit {

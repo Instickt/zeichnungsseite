@@ -15,6 +15,36 @@ export interface NewsItem {
 
 export const NEWS: NewsItem[] = [
   {
+    date: "2026-12-23",
+    area: "Leitungsplanung",
+    title: "Kurze Erklärvideos für den Einstieg",
+    text: "Neu hier? In Videos unter 20 Sekunden siehst du, wie du eine Klimaleitung misst, planst und bestellst. Du findest sie auf der Startseite und in der Leitungsplanung direkt bei der passenden Hilfe.",
+    image: "./news/erklaervideos.webp",
+    imageAlt: "Vier Erklärvideos auf der Startseite: Planen mit dem Handy, Warenkorb, Länge der Leitung, Zoll oder Millimeter",
+    href: "#lernen",
+    linkText: "Videos ansehen",
+  },
+  {
+    date: "2026-12-23",
+    area: "Leitungsplanung",
+    title: "Klimaleitung zeichnen, KlimaSET bestellen",
+    text: "Du zeichnest nur die Klimaleitung. Unter „Warenkorb“ wählst du dann das KlimaSET mit allem zusammen oder Kältemittelleitung, Stromkabel und Kondensatleitung einzeln, in Weiß oder Schwarz. Kabelkanal steht darunter für sich, mit eigener Summe.",
+    image: "./news/klimaset.webp",
+    imageAlt: "Warenkorb aus dem Leitungsplan am PC und am Handy: KlimaSET oder einzelne Leitungen mit Preisen",
+    href: "./planung.html",
+    linkText: "Leitungsplanung öffnen",
+  },
+  {
+    date: "2026-12-23",
+    area: "Leitungsplanung",
+    title: "Dein Plan füllt den Warenkorb",
+    text: "Zeichne Kältemittelleitung, Kondensat, Kabel oder Kabelkanal, und das Programm sucht die passenden Artikel aus dem Shop mit Länge und Preis. Unter „Warenkorb“ siehst du alles in einer Liste, stellst Weiß oder Schwarz ein und wählst ab, was du nicht brauchst. In den Warenkorb kommt erst etwas, wenn du darauf tippst.",
+    image: "./news/warenkorb.webp",
+    imageAlt: "Leitungsplan am PC mit Preis-Schild, daneben am Handy die Liste der passenden Artikel aus dem Shop",
+    href: "./planung.html",
+    linkText: "Leitungsplanung öffnen",
+  },
+  {
     date: "2026-12-22",
     area: "Leitungsplanung",
     title: "Eine Seite für deinen Kunden",
@@ -702,15 +732,15 @@ export const NEWS: NewsItem[] = [
  */
 export interface HotfixItem { date: string; area: NewsItem["area"]; title: string; points: string[]; href: string; linkText: string }
 export const HOTFIX: HotfixItem = {
-  date: "2026-12-20",
-  area: "3D-CAD",
-  title: "Drehen um die richtige Mitte (auch in Baugruppen)",
+  date: "2026-12-23",
+  area: "Leitungsplanung",
+  title: "Mehr Platz für deinen Plan",
   points: [
-    "Ohne Auswahl wird immer um die Mitte des Teils bzw. der Baugruppe gedreht",
-    "Fläche oder Kante angeklickt: gedreht wird um deren Mitte – in der Baugruppe um das angeklickte Bauteil",
-    "Auswahl aufheben (Esc oder daneben klicken): wieder die Mitte des Ganzen",
+    "Der Warenkorb-Knopf ist klein, erscheint erst mit passenden Artikeln und sucht sich selbst eine freie Stelle",
+    "In der 3D-Ansicht verdecken keine durchsichtigen Ebenen mehr deine Leitungen und Geräte",
+    "Ebenen und Maße liegen in 3D als kleine Laschen am Rand: antippen oder aufschieben",
   ],
-  href: "./zeichnen.html",
+  href: "./planung.html",
   linkText: "Ausprobieren",
 };
 
