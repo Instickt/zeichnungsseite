@@ -28,30 +28,33 @@ const bar = (title) => el("div", { className: "arhead" }, el("b", { textContent:
 addEventListener("keydown", (e) => { if (e.key === "Escape" && !root.hidden) close(); });
 
 const FLAG = "bkb-alu-live", mem = (v) => { try { if (v === undefined) return localStorage.getItem(FLAG); v ? localStorage.setItem(FLAG, v) : localStorage.removeItem(FLAG); } catch { /* ohne Speicher */ } return null; };
-const choice = (id, pic, title, small, act) => { const b = el(typeof act === "string" ? "a" : "button", { id, className: "pick" }); b.innerHTML = Bild[pic](opt.onWall); b.append(el("b", { textContent: title }), el("small", { textContent: small })); if (typeof act === "string") b.href = act; else b.onclick = act; return b; };
+const choice = (id, pic, title, small, act, go) => { const b = el(typeof act === "string" ? "a" : "button", { id, className: "pick" }); b.innerHTML = Bild[pic](opt.onWall); b.append(el("small", { textContent: small }), el("span", { className: "press", textContent: go ?? title })); b.setAttribute("aria-label", title); if (typeof act === "string") b.href = act; else b.onclick = act; return b; };
 /** Die 3D-App von Google: läuft neben dem Browser und deshalb flüssig. Sie öffnet nur fertige Dateien aus dem Netz. */
 function google() {
   const n = nearest(opt.st), here = new URL(".", location.href), file = new URL(`ar/${n.file}`, here).href, cm = (x) => (x / 10).toLocaleString("de-DE");
   const q = new URLSearchParams({ file, mode: "ar_preferred", title: `${opt.name} ${cm(n.w)} × ${cm(n.d)} cm`, resizable: "false" }), back = new URL("#kein-ar", location.href).href;
   return { ...n, same: n.w === opt.st.w && n.d === opt.st.d, cm, url: `intent://arvr.google.com/scene-viewer/1.0?${q.toString().replaceAll("+", "%20")}#Intent;scheme=https;package=com.google.android.googlequicksearchbox;action=android.intent.action.VIEW;S.browser_fallback_url=${encodeURIComponent(back)};end;` };
 }
-addEventListener("hashchange", () => { if (location.hash === "#kein-ar" && !root.hidden) { history.replaceState(null, "", location.pathname + location.search); root.querySelector("#ar-msg, #ar-walk small").textContent = "Dein Handy hat die 3D-App von Google nicht. Bitte ein Foto machen."; } });
+addEventListener("hashchange", () => { if (location.hash === "#kein-ar" && !root.hidden) { history.replaceState(null, "", location.pathname + location.search); (root.querySelector("#ar-msg") ?? root.querySelector("#ar-walk small")).textContent = "Dein Handy hat die 3D-App von Google nicht. Bitte ein Foto machen."; } });
 
-/** Vorher in zwei Bildern zeigen, was in der Google-App zu tun ist */
+/** Ein Bild, das beide Handgriffe nacheinander zeigt, und genau ein Weg weiter */
 function walkView(g) {
-  const pic = (n, k, t) => { const b = el("div", { className: "pick" }); b.innerHTML = Bild[k](opt.onWall); b.append(el("b", { textContent: `${n}. ${t}` })); return b; };
-  root.replaceChildren(bar("Herumlaufen"), el("div", { className: "scroll" }, el("div", { className: "choice" }, pic(1, "scan", "Handy langsam hin und her"), pic(2, "drag", opt.onWall ? "Mit dem Finger an die Wand schieben" : "Mit dem Finger an den Platz schieben"))), el("div", { className: "arfoot" }, el("a", { id: "ar-go", className: "go", href: g.url, textContent: "3D-App öffnen" }), el("small", { id: "ar-msg", textContent: g.same ? "" : `Gezeigt wird ${g.cm(g.w)} × ${g.cm(g.d)} cm in einfacher Ausführung.` })));
+  const pic = el("div"), text = el("b"), show = (k) => { pic.innerHTML = Bild[k ? "drag" : "scan"](opt.onWall); text.textContent = k ? (opt.onWall ? "Dann mit dem Finger an die Wand schieben" : "Dann mit dem Finger an den Platz schieben") : "Erst das Handy langsam hin und her bewegen"; };
+  let k = 0; show(0); const timer = setInterval(() => show(k = 1 - k), 5000); stop = () => clearInterval(timer);
+  const msg = el("p", { id: "ar-msg", role: "status", textContent: g.same ? "" : `Gezeigt wird ${g.cm(g.w)} × ${g.cm(g.d)} cm in einfacher Ausführung.` });
+  const go = el("a", { id: "ar-go", className: "press", href: g.url, textContent: "Kamera öffnen", onclick: () => setTimeout(() => { if (document.visibilityState === "visible" && msg.isConnected) msg.textContent = "Öffnet sich nichts? Dann nimm das Foto."; }, 3000) });
+  root.replaceChildren(bar("Herumlaufen"), el("div", { className: "scroll one" }, pic, text), el("div", { className: "arfoot" }, msg, go, el("button", { id: "ar-photo", textContent: "Lieber ein Foto machen", onclick: () => { stop?.(); photoView(); } })));
 }
 export async function openView(o) {
   opt = o; root.hidden = false; document.body.style.overflow = "hidden"; document.body.classList.add("ar-on"); root.className = "menu";
-  const list = el("div", { className: "choice" }, choice("ar-photo", "photo", "Mit einem Foto", "Einfach und geht auf jedem Handy", () => photoView())), android = /Android/i.test(navigator.userAgent), hosted = location.protocol === "https:" && !window.claude || /^(localhost|127\.)/.test(location.hostname);
+  const list = el("div", { className: "choice" }, choice("ar-photo", "photo", "Foto machen", `${o.name} auf dein Foto setzen. Geht auf jedem Handy.`, () => photoView())), android = /Android/i.test(navigator.userAgent), hosted = location.protocol === "https:" && !window.claude || /^(localhost|127\.)/.test(location.hostname);
   root.replaceChildren(bar("Vor Ort ansehen"), el("div", { className: "scroll" }, list));
-  if (document.createElement("a").relList?.supports?.("ar")) list.append(choice("ar-ios", "walk", "Herumlaufen", "Öffnet die 3D-Ansicht von Apple", (e) => quickLook(e.currentTarget)));
+  if (document.createElement("a").relList?.supports?.("ar")) list.append(choice("ar-ios", "walk", "Herumlaufen", "Durch die Kamera ansehen und darum herumgehen.", (e) => quickLook(e.currentTarget)));
   else if (android && hosted) {
-    const g = google(); list.append(choice("ar-walk", "walk", "Herumlaufen", g.same ? "Öffnet die 3D-App von Google" : `Öffnet die 3D-App von Google. Gezeigt wird die nächste fertige Größe: ${g.cm(g.w)} × ${g.cm(g.d)} cm, in einfacher Ausführung.`, () => walkView(g)));
+    const g = google(); list.append(choice("ar-walk", "walk", "Herumlaufen", "Durch die Kamera ansehen und darum herumgehen.", () => walkView(g)));
     let ok = false; try { ok = !!(await navigator.xr?.isSessionSupported("immersive-ar")); } catch { /* gesperrt */ }
     if (ok && root.className === "menu") list.append(el("button", { id: "ar-live", className: "plain", textContent: mem() ? "Im Browser mit genauem Maß (ging zuletzt nicht)" : "Im Browser mit genauem Maß (für starke Handys)", onclick: liveView }));
-  } else if (android) list.append(el("p", { className: "note", textContent: "Zum Herumlaufen bitte die Testseite in Chrome öffnen." }));
+  } else if (android) list.append(Object.assign(choice("ar-walk", "walk", "Herumlaufen", "Dafür öffnet sich die Testseite im Browser.", "https://instickt.github.io/zeichnungsseite/aluprofil-test/", "Testseite öffnen"), { target: "_blank", rel: "noopener" }));
 }
 
 /* ---------- iPhone ---------- */
@@ -64,7 +67,7 @@ async function quickLook(btn) {
 async function liveView() {
   mem("1"); const ui = el("div", { className: "arui" }), pic = el("div", { className: "arpic" }), tip = el("p", { className: "artip", role: "status" }), ctl = el("div", { className: "arctl" }); ui.append(el("div", { className: "arcard" }, pic, tip), ctl); root.className = "live"; root.replaceChildren(ui);
   const r = new THREE.WebGLRenderer({ antialias: false, alpha: true, stencil: false }), scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(); r.xr.enabled = true; r.setPixelRatio(1); r.setSize(320, 320); r.xr.setFramebufferScaleFactor(0.6); light(scene);
-  let session; try { session = await navigator.xr.requestSession("immersive-ar", { requiredFeatures: ["hit-test"], optionalFeatures: ["dom-overlay", "anchors"], domOverlay: { root } }); } catch (e) { mem(""); root.className = "menu"; root.replaceChildren(bar("Vor Ort ansehen"), el("p", { textContent: e?.name === "NotAllowedError" ? "Die Kamera wurde nicht freigegeben. Bitte in den Einstellungen des Browsers erlauben." : "Die Kamera-Ansicht startet auf diesem Gerät nicht. Bitte ein Foto nehmen." }), el("div", { className: "choice" }, choice("ar-photo", "photo", "Mit einem Foto", "Einfach und geht auf jedem Handy", () => photoView()))); r.dispose(); return; }
+  let session; try { session = await navigator.xr.requestSession("immersive-ar", { requiredFeatures: ["hit-test"], optionalFeatures: ["dom-overlay", "anchors"], domOverlay: { root } }); } catch (e) { mem(""); root.className = "menu"; root.replaceChildren(bar("Vor Ort ansehen"), el("p", { textContent: e?.name === "NotAllowedError" ? "Die Kamera wurde nicht freigegeben. Bitte in den Einstellungen des Browsers erlauben." : "Die Kamera-Ansicht startet auf diesem Gerät nicht. Bitte ein Foto nehmen." }), el("div", { className: "choice" }, choice("ar-photo", "photo", "Foto machen", "Geht auf jedem Handy.", () => photoView()))); r.dispose(); return; }
   r.xr.setReferenceSpaceType("local"); await r.xr.setSession(session);
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.06, 0.08, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xf57c00 })), line = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xf57c00 })), thing = model(), base = new THREE.Group(); ring.visible = line.visible = base.visible = false; base.add(thing); scene.add(ring, line, base);
   const space = await session.requestReferenceSpace("viewer"); let src = await session.requestHitTestSource({ space }); const move = { x: 0, y: 0, z: 0, a: 0 }; let hit = null, first = null, anchor = null, rel = null, placed = false, want = null;

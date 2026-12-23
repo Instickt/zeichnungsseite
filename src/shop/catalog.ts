@@ -12,7 +12,7 @@ export interface Catalog { date: string; articles: Article[]; /** Kennung der Sh
 
 // Dieselbe Regel wie im Shop (packung.js): Kleinteile gibt es nur in Packungen und erst ab einem Mindestwert
 export const MIN_ORDER = 40;
-const SMALL = /^o:(fittinge\/|anschluss\/(Conic Joint|Adapter und Nippel|Bördelmuttern|Dichtringe|Ventile)|befestigung\/(Rohrschellen|Schrauben|Matten|Federdämpfer)|kanal\/(Kanal |MiniDuct)|elektro\/Installationsmaterial|rinnen\/|seil\/|pvc\/(?!Rohr)|kondensat\/(Abflussrohr|Schlauchverbinder|Siphons))/;
+const SMALL = /^o:(fittinge\/|anschluss\/(Conic Joint|Adapter und Nippel|Bördelmuttern|Dichtringe|Ventile)|befestigung\/(Rohrschellen|Schrauben|Matten|Federdämpfer)|kanal\/(Kanal |MiniDuct)|elektro\/Installationsmaterial|rinnen\/|seil\/|gewinde\/|pe\/|ppr\/|kuehlraum\/Zubehör|pvc\/(?!Rohr)|kondensat\/(Abflussrohr|Schlauchverbinder|Siphons))/;
 const PACKED = /\d+\s*(stück|stk|er[- ]?(pack|set))|\bset\b|\bbox\b|sortiment|\brohr\b.*\bmeter\b/i, MANY = /\b(?!1\s*st)\d+\s*(stück|stk)/i;
 function packOf(groups: string[], name: string, choice: string, price: number): number {
   if (!price || PACKED.test(name) || MANY.test(choice) || !groups.some((g) => SMALL.test(g))) return 1;

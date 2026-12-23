@@ -107,7 +107,9 @@ if (process.argv[1].endsWith("step152.mjs")) {
     const o = { lines: null, id: 0, sent: [], loads: 0, down: true, gone: "" }, ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } }); await shop(ctx, o); const p = await ctx.newPage(); p.setDefaultTimeout(8000);
     await p.goto(new URL("planung.html", BASE).href); await p.waitForFunction(() => window.__plan?.editor); await drawPlan(p); await p.waitForTimeout(700); r.check("andere Adresse: lädt erst beim Öffnen", o.loads === 0 && await p.isVisible("#sc-pill"));
     await p.evaluate(() => document.querySelector("#sc-open-btn").click()); await p.waitForSelector("#sc-retry"); r.check("ohne Netz: Meldung und neuer Versuch", /nicht laden/.test(await p.textContent("#sc-body"))); o.down = false; await p.click("#sc-retry"); await p.waitForSelector(".sc-row");
-    r.check("andere Adresse: Weg in den Shop statt Knopf", await p.isVisible("#sc-shop") && !(await p.$("#sc-go")) && o.sent.length === 0); await ctx.close();
+    r.check("andere Adresse: Weg in den Shop statt Knopf", await p.isVisible("#sc-shop") && !(await p.$("#sc-go")) && o.sent.length === 0);
+    for (const [w, hh] of [[1440, 900], [1280, 800], [700, 800], [412, 860], [320, 568]]) { await p.setViewportSize({ width: w, height: hh }); const ok = await p.evaluate(() => { const box = (q) => document.querySelector(q).getBoundingClientRect(), t = box(".sc-total"), g = box(".sc-go"), s = box(".sc-total strong"), n = box(".sc-go small"), l = box("#sc-shop"); return s.height < 40 && t.width > 200 && g.top >= t.bottom - 1 && n.width > 200 && (l.left >= n.right - 1 || l.top >= n.bottom - 1) && l.right <= innerWidth; }); r.check(`andere Adresse: Fußzeile bei ${w} px sauber`, ok); if (SHOT) await p.screenshot({ path: `${SHOT}/152-fremd-${w}.png` }); }
+    await ctx.close();
   }
   r.check("keine Seitenfehler", !errors.length, errors.join(" | ")); await browser.close(); process.exit(r.finish());
 }
