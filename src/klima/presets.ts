@@ -1,5 +1,5 @@
 /**
- * Größen zum Antippen beim Zeichnen. Nichts ist voreingestellt: Ohne Auswahl bleibt das Maß offen.
+ * Größen zum Antippen beim Zeichnen. Voreingestellt ist nur die Kondensatleitung (16 mm), sonst bleibt das Maß ohne Auswahl offen.
  * Die gewählte Größe gilt für neue Leitungen, bis man sie ändert; eigene Größen bleiben auf diesem Gerät gespeichert.
  * Paare und Kanalgrößen: handelsübliche isolierte Doppelrohre und Klimakanäle (Sortiment klimaworld.com, 12/2026).
  */
@@ -15,7 +15,7 @@ export const BOXES: Box[] = [{ w: 60, h: 45 }, { w: 80, h: 60 }, { w: 110, h: 75
 const inch = Object.entries(INCH).map(([text, d]) => ({ text, d })), cu = (...l: number[]) => l.map((d) => ({ text: `Cu ${d}`, d })), dn = (...l: number[]) => l.map((d) => ({ text: `DN ${d}`, d: null }));
 export function sizesFor(k: PipeKind): Size[] {
   if (k.startsWith("kaelte")) return inch;
-  if (k === "kondensat") return [16, 20, 25, 32].map((d) => ({ text: `${d} mm`, d }));
+  if (k === "kondensat") return [16, 18, 20, 25, 32].map((d) => ({ text: `${d} mm`, d }));
   if (k === "elektro") return ["3×1,5 mm²", "4×1,5 mm²", "5×1,5 mm²", "3×2,5 mm²", "5×2,5 mm²"].map((text) => ({ text, d: null }));
   if (k === "abwasser") return dn(32, 40, 50, 75, 110);
   return k === "sonstige" ? [] : cu(15, 18, 22, 28, 35);
@@ -23,7 +23,7 @@ export function sizesFor(k: PipeKind): Size[] {
 
 const KEY = "bkbcadx.klima.groessen";
 interface Store { /** Doppelleitung (beide Rohre in einem Zug) oder Einzelleitungen; bleibt gespeichert */ twin: boolean; pick: Partial<Record<PipeKind, string>>; box: Box | null; own: { pairs: Pair[]; boxes: Box[]; sizes: Partial<Record<PipeKind, string[]>> } }
-const empty = (): Store => ({ twin: true, pick: {}, box: null, own: { pairs: [], boxes: [], sizes: {} } });
+const empty = (): Store => ({ twin: true, pick: { kondensat: "16 mm" }, box: null, own: { pairs: [], boxes: [], sizes: {} } });
 let store: Store | null = null;
 export function sizes(): Store {
   if (store) return store;

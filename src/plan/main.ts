@@ -36,6 +36,7 @@ import { AIR_MEDIA, DEVICE_KIND, HEAT_DEVICES, PLACEHOLDER_DEVICE_MM, FITTING_KI
 import { elementSection } from "./props";
 import { setupBomDialog } from "./bomView";
 import { computeBom } from "./bom";
+import { setupShop } from "../shop/view";
 import { setupSalesDialog } from "./salesView";
 import { applyH, cornersFromEdges, imageDataToUrl, invert, loadImageData, planRectify, rotationPlan, straightenAngle, warpImage, type Mat3 } from "./photo";
 import { diffPages, diffText, freezeRevision, nextRevisionName, projectAtRevision } from "./revisions";
@@ -2346,6 +2347,7 @@ setupShare({
 });
 const bomDialog = setupBomDialog(editor, download, () => planFilename(editor.project).replace(/\.planung\.json$/, ""));
 $("pl-bom-open").addEventListener("click", () => bomDialog.open());
+setupShop({ editor, host: $("pl-canvas-host"), button: $("sc-open-btn"), toast, help: () => { planCmdHelp = "korb"; renderPanel(); } });
 const exportDialog = setupExportDialog({
   editor,
   viewCenter: () => ({ ...canvas.viewport.center }),
