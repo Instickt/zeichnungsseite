@@ -39,3 +39,10 @@ html.m body.bkb .sc-pill { left: 8px; top: 8px; }
   .sc-pick { grid-template-columns: 56px minmax(0, 1fr); } .sc-pick .sc-sum { grid-column: 2; display: flex; align-items: baseline; gap: 10px; text-align: left; }
   body.bkb .sc-offer { grid-template-columns: 56px minmax(0, 1fr); padding: 8px; } .sc-offer > strong, .sc-offer > .sc-count { grid-column: 2; } .sc img, .sc-noimg { width: 56px; height: 56px; }
 }
+/* Abschnitte: Klimaleitung, Kabelkanal, Weiteres */
+.sc-part { display: grid; gap: 10px; } .sc-part + .sc-part { padding-top: 14px; border-top: 1px solid #3c454f; }
+.sc-title { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; } .sc-title h3 { margin: 0; font-size: 1.1rem; color: #fff; } .sc-title strong { color: #fff; }
+.sc-way { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+body.bkb .sc-way button { display: grid; gap: 2px; justify-items: start; text-align: left; min-height: 72px; padding: 10px 14px; border-radius: 14px; border: 1px solid #56616e; background: #262d36; color: #fff; }
+body.bkb .sc-way button[aria-pressed="true"] { background: #2467b8; border-color: #7cb4ff; } body.bkb .sc-way button:disabled { opacity: 0.55; }
+.sc-way b { font-size: 1.05rem; } .sc-way small { color: #d3dae2; line-height: 1.25; } .sc-in { margin: 0; color: #9be3b4; }

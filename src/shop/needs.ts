@@ -31,6 +31,11 @@ export interface Need {
   what: What | null;
   /** warum sich noch kein Artikel zuordnen lässt */
   open: string;
+  /** Kabel oder Kondensatleitung, als Leitung gezeichnet (nicht aus dem Elektroplan) */
+  along?: boolean;
+  kind?: string;
+  /** nicht gezeichnet, sondern zur Klimaleitung ergänzt */
+  added?: boolean;
 }
 
 const num = (s: string) => Number(s.replace(",", "."));
@@ -50,11 +55,12 @@ export function materialOf(e: { material: string; dimension: string }): Material
   return /verbund|mehrschicht|pe-?x|pe-?rt/i.test(t) ? "verbund" : /edelstahl/i.test(t) ? "edelstahl" : /\bcu\b|kupfer/i.test(t) ? "kupfer" : null;
 }
 const cores = (e: Pipe): string => { const m = /(\d+)\s*[×xGg]\s*(\d+(?:[.,]\d+)?)/.exec(`${e.dimension} ${e.material}`); return m ? `${m[1]}x${m[2].replace(",", ".")}` : ""; };
+const BENT = /^(part|fit|bend)\|bogen\|(rohr-)?(kaelte|elektro)/;
 const NO_SIZE = "Größe im Plan noch offen", NO_LEN = "Länge noch offen, der Maßstab fehlt";
 
 function lineWhat(r: BomRow): What | null {
   const { of: e, twin } = r.line!;
-  if (e.type === "duct") return e.medium === "kabel" && e.width && e.height ? { type: "cableduct", w: e.width, h: e.height } : null;
+  if (e.type === "duct") return e.medium === "kabel" ? { type: "cableduct", w: e.width ?? 0, h: e.height ?? 0 } : null; // 0 = Größe offen, man wählt den Kanal dann selbst
   if (e.kind === "elektro") { const c = cores(e); return c ? { type: "power", cores: c } : null; }
   const size = readSize(e.dimension, e.diameter);
   if (!size) return null;
@@ -94,15 +100,19 @@ export function needsOf(p: PlanProject): Needs {
     }
     if (r.key.startsWith("dev|") && !r.key.startsWith("dev|kondensatpumpe")) { devices += r.qty ?? 0; continue; }
     if (r.unit !== "m" && r.unit !== "Stk") continue; // Pauschalen
+    // Klimaleitung, Kabel und Kondensatschlauch biegt man um die Ecke, dafür gibt es keine Winkel
+    if (BENT.test(r.key)) continue;
     const base = { key: r.key, text: r.text, spec: r.spec, unit: r.unit === "m" ? "m" as const : "Stk" as const, qty: r.qty, pieces: [] as number[], split: false };
     if (r.line) {
       const what = lineWhat(r), drawn = r.status !== "geändert" && r.qty !== null && r.line.pieces.length > 0;
+      const of = r.line.of; if (of.type === "pipe" && (of.kind === "elektro" || of.kind === "kondensat")) Object.assign(base, { along: true, kind: of.kind });
       all.push({ ...base, pieces: drawn ? r.line.pieces : r.qty === null ? [] : [r.qty * 1000], split: !drawn || what?.type === "water" || what?.type === "floor", what, open: r.qty === null ? NO_LEN : what || !sold(r) ? "" : NO_SIZE });
     } else if (r.manualId?.startsWith("fbh-")) {
       const size = readSize(r.spec);
       all.push({ ...base, pieces: r.qty === null ? [] : [r.qty * 1000], split: true, what: size && { type: "floor", size }, open: r.qty === null ? "Länge noch offen" : "" });
     } else {
       const what = r.manualId ? null : partWhat(r, lines);
+      if (!what && /^part\|bogen\|kondensat/.test(r.key)) continue; // Schlauch ohne Größe
       if (what?.type === "bracket" || what?.type === "pump") base.spec = "Bauart wählst du selbst";
       if (what?.type === "pump") base.text = "Kondensatpumpe"; // Namen der Geräte bleiben draußen
       all.push({ ...base, what, open: "" });
@@ -111,8 +121,8 @@ export function needsOf(p: PlanProject): Needs {
   // Gleicher Bedarf kommt aus denselben Rollen und Packungen: Vor- und Rücklauf, Heizkreise und Weg zum Verteiler, Bögen mehrerer Leitungen
   const items: Need[] = [];
   for (const n of all) {
-    const first = n.what && !n.open ? items.find((x) => !x.open && x.what && JSON.stringify(x.what) === JSON.stringify(n.what)) : undefined;
-    if (!first) { items.push(n.what && !n.open ? { ...n, key: JSON.stringify(n.what) } : n); continue; }
+    const first = n.what && !n.open ? items.find((x) => !x.open && x.what && !!x.along === !!n.along && JSON.stringify(x.what) === JSON.stringify(n.what)) : undefined;
+    if (!first) { items.push(n.what && !n.open ? { ...n, key: `${n.along && n.kind === "elektro" ? "leitung|" : ""}${JSON.stringify(n.what)}` } : n); continue; }
     first.qty = first.qty! + n.qty!; first.pieces = [...first.pieces, ...n.pieces]; first.split ||= n.split;
     if (first.what!.type === "floor") first.text = "Fußbodenheizung, Rohr"; else if (!first.text.includes(n.text)) first.text += ` und ${n.text}`;
   }

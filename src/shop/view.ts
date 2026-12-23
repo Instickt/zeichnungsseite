@@ -8,17 +8,19 @@ import type { PlanEditor } from "../plan/editor";
 import { MIN_ORDER, SHOP, articleUrl, atShop, catalog, imageUrl, loadCatalog, searchUrl, type Catalog } from "./catalog";
 import { putInCart, type Wanted } from "./cart";
 import { chosen, hasColour, isBlack, matchAll, pieceOffer, type Colour, type Match, type Offer, type Take } from "./match";
+import { byWay, inSet, isClimate, isSet, withCompanions, type Way } from "./climate";
 import { needsOf } from "./needs";
 import "./shop.css";
 
+type Group = "klima" | "kanal" | "rest";
 const KEY = "bkbcadx.shop.korb", MAX_PLANS = 30, SPARE: [number, string][] = [[0, "ohne"], [0.5, "0,5 m"], [1, "1 m"]];
 interface PlanState { off: string[]; /** selbst gewählte Stückzahlen je Angebot */ amounts: Record<string, number>; cart: { cart: string; items: Wanted } | null }
-interface Saved { picks: Record<string, string>; colour: Colour; spare: number; plans: Record<string, PlanState> }
+interface Saved { picks: Record<string, string>; colour: Colour; spare: number; way: Way; plans: Record<string, PlanState> }
 function load(): Saved {
-  const s: Saved = { picks: {}, colour: "weiss", spare: 0, plans: {} };
+  const s: Saved = { picks: {}, colour: "weiss", spare: 0, way: "set", plans: {} };
   try {
     const o = JSON.parse(localStorage.getItem(KEY) ?? "null") as Partial<Saved> | null;
-    if (o) { s.picks = o.picks ?? {}; s.colour = o.colour === "schwarz" ? "schwarz" : "weiss"; s.spare = SPARE.some(([v]) => v === o.spare) ? o.spare! : 0; for (const [k, v] of Object.entries(o.plans ?? {})) s.plans[k] = { off: v.off ?? [], amounts: v.amounts ?? {}, cart: v.cart?.cart ? v.cart : null }; }
+    if (o) { s.picks = o.picks ?? {}; s.colour = o.colour === "schwarz" ? "schwarz" : "weiss"; s.way = o.way === "einzeln" ? "einzeln" : "set"; s.spare = SPARE.some(([v]) => v === o.spare) ? o.spare! : 0; for (const [k, v] of Object.entries(o.plans ?? {})) s.plans[k] = { off: v.off ?? [], amounts: v.amounts ?? {}, cart: v.cart?.cart ? v.cart : null }; }
   } catch { /* unlesbar: von vorn */ }
   return s;
 }
@@ -38,19 +40,30 @@ export function setupShop(o: { editor: PlanEditor; host: HTMLElement; button: HT
     try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* voll: gilt bis zum Schließen */ }
   };
 
-  interface Row { m: Match; on: boolean; offer: Offer | null; /** selbst gewählte Stücke */ picked: Offer[] }
-  interface Result { rows: Row[]; devices: number; takes: Take[]; want: Wanted; price: number; open: number }
-  let result: Result | null = null, needs = needsOf(editor.project), failed = "", busy = false, message: { text: string; bad: boolean; total?: number } | null = null, more = new Set<string>();
+  interface Row { m: Match; on: boolean; offer: Offer | null; /** selbst gewählte Stücke */ picked: Offer[]; group: Group; /** steckt schon im KlimaSET */ inside: boolean }
+  interface Result { rows: Row[]; devices: number; takes: Take[]; want: Wanted; price: number; open: number; /** Klimaleitung im Plan: welcher Weg gilt, was kostet er */ climate: { way: Way; set: number | null; single: number; why: string } | null }
+  const read = () => { const n = needsOf(editor.project); return { ...n, items: withCompanions(n.items) }; };
+  let result: Result | null = null, needs = read(), failed = "", busy = false, message: { text: string; bad: boolean; total?: number } | null = null, more = new Set<string>();
 
-  function compute(c: Catalog): Result {
-    const s = plan(), rows = matchAll(needs.items, c, saved.picks, saved.spare, saved.colour).map((m): Row => {
-      const several = m.choose === "bauart" || m.choose === "ecke", offer = several ? null : chosen(m, saved.picks, saved.colour);
-      const picked = several ? m.offers.filter((x) => s.amounts[x.id]).map((x) => { const t = x.takes[0]; return pieceOffer(t.article, t.variant, s.amounts[x.id]); }) : [];
-      return { m, offer, picked, on: !s.off.includes(m.need.key) };
+  const cost = (rows: Row[]) => rows.reduce((n, r) => n + (r.on && !r.inside ? [...(r.offer ? [r.offer] : []), ...r.picked].reduce((k, x) => k + x.price, 0) : 0), 0);
+  function rowsFor(all: Match[], way: Way): Row[] {
+    const s = plan(), main = all.find((m) => isClimate(m.need)), pair = main ? chosen(byWay(main, way), saved.picks, saved.colour) : null;
+    const set = way === "set" && pair && !s.off.includes(main!.need.key) ? pair : null;
+    return all.map((x): Row => {
+      const m = byWay(x, way), several = m.choose === "bauart" || m.choose === "ecke", offer = several ? null : chosen(m, saved.picks, saved.colour);
+      const picked = several ? m.offers.filter((y) => s.amounts[y.id]).map((y) => { const t = y.takes[0]; return pieceOffer(t.article, t.variant, s.amounts[y.id]); }) : [];
+      return { m, offer, picked, on: !s.off.includes(m.need.key), group: groupOf(m), inside: !!set && inSet(m.need, set) };
     });
-    const takes = rows.flatMap((r) => (r.on ? [...(r.offer?.takes ?? []), ...r.picked.flatMap((p) => p.takes)] : [])), want: Wanted = {};
+  }
+  const groupOf = (m: Match): Group => { const w = m.need.what; return w?.type === "cableduct" || w?.type === "corner" ? "kanal" : isClimate(m.need) || m.need.along ? "klima" : "rest"; };
+  function compute(c: Catalog): Result {
+    const all = matchAll(needs.items, c, saved.picks, saved.spare, saved.colour), main = all.find((m) => isClimate(m.need));
+    const sets = main?.offers.some(isSet), why = !main ? "" : saved.colour === "schwarz" ? "gibt es nur in Weiß" : !sets ? "nicht in dieser Länge" : "", way: Way = main && !why ? saved.way : "einzeln";
+    const rows = rowsFor(all, way), climateRows = (l: Row[]) => l.filter((r) => r.group === "klima");
+    const climate = main ? { way, set: why ? null : cost(climateRows(rowsFor(all, "set"))), single: cost(climateRows(rowsFor(all, "einzeln"))), why } : null;
+    const takes = rows.flatMap((r) => (r.on && !r.inside ? [...(r.offer?.takes ?? []), ...r.picked.flatMap((p) => p.takes)] : [])), want: Wanted = {};
     for (const t of takes) { const k = `${t.article.id}|${t.variant.id}`; want[k] = (want[k] ?? 0) + t.count; }
-    return { rows, devices: needs.devices, takes, want, price: takes.reduce((n, t) => n + t.count * t.variant.price, 0), open: rows.filter((r) => r.on && !r.offer && !r.picked.length && (r.m.need.open || r.m.choose)).length };
+    return { rows, devices: needs.devices, takes, want, price: takes.reduce((n, t) => n + t.count * t.variant.price, 0), open: rows.filter((r) => r.on && !r.inside && !r.offer && !r.picked.length && (r.m.need.open || r.m.choose)).length, climate };
   }
   /** liegt im Korb noch das, was der Plan jetzt braucht? */
   const inCart = (): "" | "alt" | "aktuell" => {
@@ -101,7 +114,7 @@ export function setupShop(o: { editor: PlanEditor; host: HTMLElement; button: HT
     return h("div", { class: `sc-offer sc-step${n ? " on" : ""}` }, picture(x), h("span", {}, link(x), h("small", { text: [x.choice, x.note, `${euro(one.price)}${pack > 1 || x.note ? " je Packung" : ""}`].filter(Boolean).join(" · ") })),
       h("span", { class: "sc-count", role: "group", "aria-label": `Anzahl ${x.article.name}` }, button("−", { "aria-label": "Weniger", ...(n ? {} : { disabled: "" }) }, () => set(n - 1)), h("b", { text: String(n) }), button("+", { "aria-label": "Mehr" }, () => set(n + 1))));
   }
-  const needText = (r: Row) => { const n = r.m.need; return n.qty === null ? n.spec : n.unit === "m" ? `${n.spec} · ${n.pieces.length > 1 && n.pieces.length < 6 ? lengths(n.pieces) : `${de(Math.ceil(n.qty * 100 - 1e-4) / 100)} m`} im Plan` : `${n.spec} · ${de(n.qty)} im Plan`; };
+  const needText = (r: Row) => { const n = r.m.need; return n.added ? `${n.spec} · so lang wie die Klimaleitung` : n.qty === null ? n.spec : n.unit === "m" ? `${n.spec} · ${n.pieces.length > 1 && n.pieces.length < 6 ? lengths(n.pieces) : `${de(Math.ceil(n.qty * 100 - 1e-4) / 100)} m`} im Plan` : `${n.spec} · ${de(n.qty)} im Plan`; };
 
   function rowOf(r: Row, i: number): HTMLElement {
     const { m, offer } = r, key = m.need.key, cb = h("input", { type: "checkbox", id: `sc-on-${i}`, "aria-label": `${m.need.text} in den Warenkorb` }) as HTMLInputElement;
@@ -109,6 +122,7 @@ export function setupShop(o: { editor: PlanEditor; host: HTMLElement; button: HT
     const head = h("label", { class: "sc-need", for: `sc-on-${i}` }, cb, h("span", {}, h("b", { text: m.need.text }), h("small", { text: needText(r) })));
     const box = h("section", { class: `sc-row${r.on ? "" : " off"}` }, head);
     if (!r.on) return box;
+    if (r.inside) { box.append(h("p", { class: "sc-in", text: insideText(m) })); return box; }
     if (offer) {
       box.append(h("div", { class: "sc-pick" }, picture(offer), h("div", {}, link(offer), h("small", { text: facts(offer) }), h("small", { class: "sc-base", text: perMetre(offer) }), saved.colour === "schwarz" && hasColour(m) && !isBlack(offer) && !m.offers.some(isBlack) ? h("small", { class: "sc-note", text: "In Schwarz gibt es das im Shop gerade nicht." }) : null, offer.note ? h("small", { class: "sc-note", text: offer.note }) : null), h("div", { class: "sc-sum" }, h("strong", { text: euro(offer.price) }), h("small", { text: takeText(offer) }))));
       const rest = m.offers.filter((x) => x !== offer);
@@ -118,7 +132,7 @@ export function setupShop(o: { editor: PlanEditor; host: HTMLElement; button: HT
         if (openNow) box.append(h("div", { class: "sc-offers" }, ...rest.map((x, k) => offerCard(r, x, k))));
       }
     } else if (m.choose === "groesse") {
-      box.append(h("p", { class: "sc-ask", text: "Diese Größe gibt es im Shop nicht. Diese hier sind größer. Passt eine davon?" }), h("div", { class: "sc-offers" }, ...m.offers.map((x, k) => offerCard(r, x, k))));
+      box.append(h("p", { class: "sc-ask", text: m.need.what?.type === "cableduct" && !m.need.what.w ? "Im Plan steht noch keine Größe. Welcher Kanal soll es sein?" : "Diese Größe gibt es im Shop nicht. Diese hier sind größer. Passt eine davon?" }), h("div", { class: "sc-offers" }, ...m.offers.map((x, k) => offerCard(r, x, k))));
     } else {
       const all = more.has(key), list = all ? m.offers : m.offers.filter((x, k) => k < 3 || plan().amounts[x.id]);
       box.append(h("p", { class: "sc-ask", text: m.choose === "ecke" ? "Innen oder außen um die Ecke? Wähle, wie viele du wovon brauchst." : "Welche soll es sein? Achte auf Maße und Tragkraft beim Artikel." }), h("div", { class: "sc-offers" }, ...list.map((x) => stepCard(x))));
@@ -126,6 +140,29 @@ export function setupShop(o: { editor: PlanEditor; host: HTMLElement; button: HT
       if (m.offers.length > list.length || all) box.append(button(all ? "Weniger zeigen" : `Alle ${m.offers.length} zeigen`, { class: "sc-more", id: `sc-more-${i}` }, () => { if (all) more.delete(key); else more.add(key); draw(); }));
     }
     return box;
+  }
+
+  /** Das Kabel im Set hat vielleicht weniger Adern als im Plan, das steht dann dabei */
+  function insideText(m: Match): string {
+    const w = m.need.what, set = result!.rows.find((r) => isClimate(r.m.need))?.offer, k = w?.type === "power" && set ? /NYM-J (\d)\s*x\s*1[,.]5/.exec(set.article.name)?.[1] : undefined;
+    return k ? `Ist im KlimaSET dabei, dort als NYM-J ${k} × 1,5 mm².` : "Ist im KlimaSET dabei.";
+  }
+
+  /** Klimaleitung, Kabelkanal und der Rest stehen getrennt, jeder Teil mit seiner Summe */
+  function sections(hits: Row[]): HTMLElement[] {
+    const c = result!.climate, parts = (["klima", "kanal", "rest"] as Group[]).map((g) => ({ g, l: hits.filter((r) => r.group === g) })).filter((p) => p.l.length), out: HTMLElement[] = [];
+    for (const { g, l } of parts) {
+      const title = g === "klima" ? "Klimaleitung" : g === "kanal" ? "Kabelkanal" : "Weiteres Material", rows = l.map((r) => rowOf(r, result!.rows.indexOf(r)));
+      if (parts.length === 1 && g === "rest") { out.push(...rows); continue; }
+      const box = h("section", { class: "sc-part", id: `sc-part-${g}`, "aria-label": title }, h("div", { class: "sc-title" }, h("h3", { text: title }), h("strong", { text: euro(cost(l)) })));
+      if (g === "klima" && c) {
+        const way = (v: Way, name: string, text: string, price: number | null) => { const b = button("", { id: `sc-way-${v}`, "aria-pressed": String(c.way === v), ...(price === null ? { disabled: "" } : {}) }, () => act(() => { saved.way = v; })); b.append(h("b", { text: name }), h("small", { text }), ...(price === null ? [] : [h("strong", { text: euro(price) })])); return b; };
+        box.append(h("div", { class: "sc-way", role: "group", "aria-label": "KlimaSET oder einzeln" }, way("set", "KlimaSET", c.why || "alles zusammen, auf Länge", c.set), way("einzeln", "Einzeln", "jede Leitung für sich", c.single)));
+      }
+      if (g === "kanal") box.append(h("p", { class: "sc-hint", text: "Kabelkanal gibt es nur in ganzen Packungen. Du kannst ihn auch abwählen." }));
+      box.append(...rows); out.push(box);
+    }
+    return out;
   }
 
   function draw(): void {
@@ -143,7 +180,7 @@ export function setupShop(o: { editor: PlanEditor; host: HTMLElement; button: HT
     body.replaceChildren(
       ...(hits.some((r) => hasColour(r.m)) ? [h("div", { class: "sc-spare", role: "group", "aria-label": "Farbe der Leitungen" }, h("span", { text: "Farbe der Leitungen" }), ...([["weiss", "Weiß"], ["schwarz", "Schwarz"]] as [Colour, string][]).map(([v, t]) => button(t, { id: `sc-colour-${v}`, class: `sc-colour ${v}`, "aria-pressed": String(saved.colour === v) }, () => paint(v))))] : []),
       ...(anyLine ? [h("div", { class: "sc-spare", role: "group", "aria-label": "Reserve je Leitungsstück" }, h("span", { text: "Reserve je Leitungsstück" }), ...SPARE.map(([v, t]) => button(t, { id: `sc-spare-${String(v).replace(".", "")}`, "aria-pressed": String(saved.spare === v) }, () => act(() => { saved.spare = v; }))))] : []),
-      ...hits.map((r) => rowOf(r, result!.rows.indexOf(r))),
+      ...sections(hits),
       ...(rest.length ? [h("section", { class: "sc-rest" }, h("h3", { text: "Noch ohne Artikel" }), h("ul", {}, ...rest.map((r) => h("li", {}, h("b", { text: r.m.need.text }), h("span", { text: needText(r) }), h("small", { text: r.m.none }), r.m.need.open || !/keinen passenden Artikel/.test(r.m.none) ? null : h("a", { href: searchUrl(r.m.need.text), target: "_blank", rel: "noopener", text: "Im Shop suchen" })))))] : []),
       ...(result.devices ? [h("p", { class: "sc-hint", text: `Klima- und Heizgeräte sind nicht dabei (${de(result.devices)} im Plan).` })] : []),
       h("div", { class: "sc-fine" }, ...["Längen kommen aus deiner Zeichnung. Bitte prüfe sie vor der Bestellung.", ...(c.date ? [`Preise vom ${dateDe(c.date)}, es gilt der Preis im Warenkorb.`] : []), ...(at ? ["Der Shop merkt sich den Warenkorb mit einem Cookie. Übertragen werden nur Artikel und Mengen, nicht dein Plan."] : [])].map((text) => h("p", { class: "sc-hint", text }))),
@@ -181,14 +218,14 @@ export function setupShop(o: { editor: PlanEditor; host: HTMLElement; button: HT
   }
   let timer = 0, tried = false;
   const changed = () => {
-    needs = needsOf(editor.project);
+    needs = read();
     // Unter der Adresse des Shops laden, sobald etwas gezeichnet ist; woanders erst, wenn man das Fenster öffnet
     if (needs.items.length && !catalog() && !tried && atShop()) { tried = true; void fetchCatalog(); }
     refresh();
   };
   editor.onChange(() => { message = null; clearTimeout(timer); timer = window.setTimeout(changed, 400); });
   function open(): void {
-    o.help(); needs = needsOf(editor.project); more = new Set(); message = null;
+    o.help(); needs = read(); more = new Set(); message = null;
     if (!dlg.open) dlg.showModal();
     refresh();
     if (needs.items.length && !catalog()) void fetchCatalog();
