@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { cancel, cleanSupplier, isOpen, months, subscribe, viewFor, type Meta } from "../server/lieferant/worker.js";
+import { centOf } from "../src/partner/money";
+import { agreed, cancel, cleanCent, cleanSupplier, isOpen, months, priceOf, subscribe, viewFor, type Meta } from "../server/lieferant/worker.js";
 
 const day = 86_400_000, T = Date.UTC(2027, 0, 1, 9), test: Meta = { stand: "test", until: T + 30 * day };
 describe("Vertrag der Lieferanten", () => {
@@ -26,4 +27,19 @@ describe("Daten der Lieferanten", () => {
   const s = { name: "A", source: "intern", articles: [{ no: "1", name: "x", pic: "p" }, { no: "2", name: "y", show: false, pic: "q" }, { no: "1", name: "doppelt" }], pics: { p: "data:image/png;base64,AAAA", q: "data:image/png;base64,AAAA" }, clients: [{ code: "abcdefgh23", name: "Eins" }, { code: "abcdefgh24", name: "Zwei", blocked: true }], geheim: 1 };
   it("lässt nur bekannte Felder durch", () => { const c = cleanSupplier(s)!; expect(c).not.toHaveProperty("geheim"); expect(c.articles).toHaveLength(2); expect(cleanSupplier({ ...s, clients: [{ code: "kurz", name: "x" }] })).toBeNull(); expect(cleanSupplier(null)).toBeNull(); });
   it("zeigt dem Kunden nur sich selbst", () => { const c = cleanSupplier(s)!, v = viewFor(c, "abcdefgh23")!; expect(v.clients).toHaveLength(1); expect(v.articles.map((a) => a.no)).toEqual(["1"]); expect(v).toMatchObject({ pics: { p: s.pics.p } }); expect(v).not.toHaveProperty("source"); expect(viewFor(c, "abcdefgh24")).toBeNull(); });
+});
+
+describe("Monatspreis je Lieferant", () => {
+  const T = Date.UTC(2027, 0, 1), day = 86_400_000;
+  it("liest Beträge, wie man sie tippt, und lehnt alles andere ab", () => {
+    expect(["80", "79,5", "79,50 €", "49.99", "1.200", "1.200,50"].map(centOf)).toEqual([8000, 7950, 7950, 4999, 120000, 120050]);
+    expect(["", "0", "-5", "abc", "1,2,3", "12,345", "99999999"].map(centOf)).toEqual(Array(7).fill(null));
+    expect([undefined, 0, 4999, 1.5, -1, "80"].map(cleanCent)).toEqual([0, 0, 4999, null, null, null]);
+  });
+  it("neuer Preis ändert einen laufenden Vertrag nicht", () => {
+    const test: Meta = { stand: "test", until: T + 30 * day, cent: 5000 }; expect(priceOf(test, T)).toBe(5000);
+    const abo = { ...subscribe(test, 5000, T), cent: 9000 }; expect(priceOf(abo, T)).toBe(5000); expect(agreed({ ...abo, stand: "gesperrt" }, T)).toBe(5000);
+    const end = cancel(abo, T + 40 * day); expect(priceOf(end, T + 41 * day)).toBe(5000); expect(priceOf(end, T + 80 * day)).toBe(9000);
+    expect(priceOf({ stand: "test", until: T }, T)).toBe(0);
+  });
 });

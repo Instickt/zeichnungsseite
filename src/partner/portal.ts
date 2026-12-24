@@ -106,9 +106,9 @@ const VIEW: Record<Tab, () => HTMLElement[]> = {
   vertrag: () => {
     const a = account; if (!a) return [];
     const price = `${euro(a.cent)} netto im\u00a0Monat`, later = a.stand === "abo" && Date.now() < a.from, text: Record<string, string> = {
-      neu: "Du kannst schon alles einrichten. Den Start geben wir frei, erst dann beginnen deine 30 kostenlosen Tage.",
-      test: a.cent ? `Du testest kostenlos. Danach kostet es ${price}. Ohne Bestellung endet der Test von allein und kostet nichts.` : "Du testest kostenlos. Der Test endet von allein und kostet nichts.",
-      abo: later ? `Du hast das Abo bestellt. Bis zum ${date(a.from)} bleibt alles kostenlos.` : "Dein Abo läuft. Du kannst es jederzeit kündigen.",
+      neu: `Du kannst schon alles einrichten. Den Start geben wir frei, erst dann beginnen deine 30 kostenlosen Tage.${a.cent ? ` Danach kostet es ${price}, wenn du weitermachen möchtest.` : ""}`,
+      test: a.cent ? `Du testest kostenlos. Danach kostet es ${price}. Ohne Bestellung endet der Test von allein und kostet nichts.` : "Du testest kostenlos. Der Test endet von allein und kostet nichts. Willst du weitermachen, bekommst du von uns ein Angebot.",
+      abo: later ? `Du hast das Abo bestellt. Bis zum ${date(a.from)} bleibt alles kostenlos.` : `Dein Abo läuft und kostet ${price}. Du kannst es jederzeit kündigen.`,
       ende: "Du hast gekündigt. Es kommen keine neuen Monate mehr dazu.",
     };
     const ask = (order: boolean) => {

@@ -1,6 +1,6 @@
 /**
  * Prüft den Lieferanten-Server und die Kundenlinks. Vorher starten:
- *   server/lieferant/.dev.vars mit BETREIBER_CODE="testcode123", LOKAL="1", PREIS_CENT="4999", WIX_API="http://localhost:8791"
+ *   server/lieferant/.dev.vars mit BETREIBER_CODE="testcode123", LOKAL="1", WIX_API="http://localhost:8791"
  *   und WIX_CLIENT (Client-ID aus public/shop-test/wix.js); dann dort: npx wrangler dev --port 8790
  *   Die Shop-Anmeldung wird hier nur nachgestellt (Port 8791), Wix selbst wird nie angesprochen.
  *   VITE_PARTNER_URL=http://localhost:8790 VITE_PARTNER_SHOP=http://localhost:5182/shop-test/#/konto npx vite build --outDir /tmp/lieferant  (und diesen Ordner auf Port 5182 ausliefern)
@@ -16,7 +16,7 @@ const op = (a, b = {}, code = CODE) => req(`/op/${a}`, { method: "POST", headers
 const rnd = () => Math.random().toString(36).slice(2, 12).padEnd(10, "x");
 
 // ---- Server ----
-const A = (await op("neu", { name: "Lieferant A", short: "LA" })).d, B = (await op("neu", { name: "Lieferant B" })).d;
+const A = (await op("neu", { name: "Lieferant A", short: "LA" })).d, B = (await op("neu", { name: "Lieferant B" })).d; await op("preis", { id: A.id, cent: 4999 });
 r.check("Betreiber legt Lieferanten an", A?.key?.length === 32 && B?.id !== A?.id);
 r.check("falscher Betreiber-Code abgelehnt", (await op("liste", {}, "falsch")).s === 401);
 r.check("fremde Seite abgelehnt", (await req("/konto", { headers: { Origin: "https://boese.example" } })).s === 403);
@@ -57,9 +57,12 @@ await post("/abmelden", e1.d.session); r.check("Abmelden beendet die Sitzung", (
 const q = await shop("anfragen", { token: token(m2), name: "Neuer Lieferant" }), s2 = (await enter(q.d.code)).d.session, k2 = (await konto(s2)).d, C = (await op("liste")).d.list.find((x) => x.name === "Neuer Lieferant" && x.stand === "neu");
 r.check("Anfrage legt ein Konto an, Links bleiben zu", k2.meta.stand === "neu" && k2.supplier.email === `${m2}@firma.example` && C && !C.open);
 r.check("Abo erst nach dem Start", (await post("/konto/abo", s2, { cent: 4999 })).s === 409);
-await op("stand", { id: C.id, stand: "test" });
+r.check("ohne Preis kein Abo", C.cent === 0 && (await op("stand", { id: C.id, stand: "abo" })).s === 409);
+await op("stand", { id: C.id, stand: "test" }); r.check("ohne Preis kann der Lieferant nicht bestellen", (await post("/konto/abo", s2, { cent: 0 })).s === 409);
+r.check("Betreiber setzt den Preis, und nur einen gültigen", (await op("preis", { id: C.id, cent: -5 })).s === 400 && (await op("preis", { id: C.id, cent: 4999 })).s === 200 && (await konto(s2)).d.cent === 4999);
 r.check("anderer Preis wird nicht angenommen", (await post("/konto/abo", s2, { cent: 1 })).s === 409);
 const ab = (await post("/konto/abo", s2, { cent: 4999 })).d.meta; r.check("Abo im Test: bezahlt wird erst nach 30 Tagen", ab.stand === "abo" && Math.abs(ab.contracts[0].from - Date.now() - 30 * 864e5) < 60_000 && !(await konto(s2)).d.months.length);
+await op("preis", { id: C.id, cent: 9900 }); r.check("neuer Preis lässt das laufende Abo, wie es ist", (await konto(s2)).d.cent === 4999);
 r.check("Kündigung im Test: Test läuft weiter", (await post("/konto/kuendigen", s2)).d.meta.stand === "test");
 await op("schluessel", { id: C.id }); r.check("neuer Schlüssel beendet auch Sitzungen", (await konto(s2)).s === 401);
 await op("loeschen", { id: C.id });
@@ -108,8 +111,10 @@ for (const mobile of [false, true]) {
   // Verwaltung für den Betreiber
   const bc = await browser.newContext(opt), g = await bc.newPage(); g.on("pageerror", (e) => errors.push(`${n} Betreiber: ${e.message}`)); await g.goto(url("lieferant.html?betreiber"));
   await g.fill("#o-code", "falsch"); await g.click("form .k"); await g.waitForSelector("text=Dieser Code stimmt nicht."); await g.fill("#o-code", CODE); await g.click("form .k"); await g.waitForSelector("#o-liste");
-  await g.fill("#o-name", `Probe ${n}`); await g.click("form .k"); const nk2 = await g.textContent("#neuer-key"); r.check(`${n}: Betreiber legt an, Schlüssel gilt`, (await konto(nk2)).s === 200); await g.click("text=Fertig");
+  await g.fill("#o-name", `Probe ${n}`); await g.fill("#o-preis", "abc"); await g.click("form .k"); r.check(`${n}: ohne gültigen Preis wird nichts angelegt`, !(await g.$("#neuer-key"))); await g.fill("#o-preis", "79,50"); await g.click("form .k"); await g.waitForSelector("#neuer-key"); const nk2 = await g.textContent("#neuer-key"); r.check(`${n}: Betreiber legt an, Schlüssel gilt`, (await konto(nk2)).s === 200); await g.click("text=Fertig");
   const row = () => g.locator(".cl", { hasText: `Probe ${n}` }), yes = async (b, y) => { await row().locator(".k", { hasText: b }).click(); await g.click(`dialog[open] .k:has-text("${y}")`); await g.waitForSelector("dialog", { state: "detached" }); };
+  r.check(`${n}: Preis steht in der Liste und beim Lieferanten`, /79,50/.test(await row().textContent()) && (await konto(nk2)).d.cent === 7950);
+  await row().locator(".k", { hasText: "Preis ändern" }).click(); await g.fill("#o-preis-neu", "120"); await g.click("dialog[open] .k:has-text('Speichern')"); await g.waitForSelector("dialog", { state: "detached" }); r.check(`${n}: Preis geändert`, /120,00/.test(await row().textContent()) && (await konto(nk2)).d.cent === 12000);
   await yes("Starten", "Jetzt starten"); r.check(`${n}: Betreiber startet den Test`, /Test bis/.test(await row().textContent()) && (await konto(nk2)).d.meta.stand === "test"); if (process.env.SHOTS) await g.screenshot({ path: `${process.env.SHOTS}/betreiber-${n}.png` });
   r.check(`${n}: Verwaltung passt in die Breite`, await g.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await yes("Sperren", "Sperren"); r.check(`${n}: Betreiber sperrt`, (await konto(nk2)).d.meta.stand === "gesperrt"); await yes("Löschen", "Endgültig löschen"); r.check(`${n}: Betreiber löscht`, (await row().count()) === 0 && (await konto(nk2)).s >= 401); await bc.close();

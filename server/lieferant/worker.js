@@ -63,6 +63,12 @@ export function cleanSupplier(s) {
 }
 /** Sind die Kundenlinks gerade offen? */
 export function isOpen(m, now = Date.now()) { return !!m && (m.stand === "abo" || ((m.stand === "test" || m.stand === "ende") && now < m.until)); }
+/** Monatspreis netto in Cent, den der Betreiber eingetragen hat; 0 = noch keiner, null = keine gültige Angabe */
+export const cleanCent = (v) => (v === undefined || v === null ? 0 : Number.isInteger(v) && v >= 0 && v <= 10_000_000 ? v : null);
+/** Vereinbarter Preis des laufenden Vertrags (auch gesperrt oder gekündigt, solange die Kündigung noch zurückgenommen werden kann), sonst 0 */
+export function agreed(m, now = Date.now()) { const c = m?.contracts?.at(-1); return c && (!c.end || (m.stand === "ende" && now < m.until)) ? c.cent : 0; }
+/** Der Preis, der gerade gilt: der vereinbarte, sonst der eingetragene */
+export const priceOf = (m, now = Date.now()) => agreed(m, now) || m?.cent || 0;
 /** Beginn des n-ten Monats; aus dem 31. wird in kurzen Monaten der letzte Tag */
 export function monthStart(from, n) { const d = new Date(from), y = d.getUTCFullYear(), m = d.getUTCMonth() + n, last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate(); return Date.UTC(y, m, Math.min(d.getUTCDate(), last), d.getUTCHours(), d.getUTCMinutes()); }
 /** Alle bisher begonnenen Vertragsmonate mit dem Preis, der dafür vereinbart wurde */
@@ -104,7 +110,7 @@ export class Konto {
   }
   async fetch(request) {
     const path = new URL(request.url).pathname, d = await request.json(), meta = await this.store.get("meta");
-    if (path === "/neu") { if (meta) return json({ error: "gibt es schon" }, 409); await this.write(d.supplier, { stand: "neu", until: 0, rev: 1, created: Date.now() }); return json({ ok: true }, 201); }
+    if (path === "/neu") { if (meta) return json({ error: "gibt es schon" }, 409); await this.write(d.supplier, { stand: "neu", until: 0, rev: 1, created: Date.now(), cent: d.cent }); return json({ ok: true }, 201); }
     if (!meta) return json({ error: "weg" }, 404);
     if (path === "/lesen") return json({ meta, supplier: await this.read() });
     if (path === "/pruefen") return json({ ok: d.rev === meta.rev, rev: meta.rev });
@@ -115,15 +121,20 @@ export class Konto {
     if (path === "/kunde") { const v = isOpen(meta) ? viewFor(await this.read(), d.code) : null; return v ? json({ rev: meta.rev, supplier: v }) : json({ error: "nicht aktiv" }, 404); }
     if (path === "/abo" || path === "/kuendigen") {
       const on = path === "/abo"; if (!(on ? ["test", "ende"] : ["abo"]).includes(meta.stand)) return json({ error: "Das geht im Moment nicht." }, 409);
-      const next = on ? subscribe(meta, d.cent) : cancel(meta); await this.store.put("meta", next); return json({ meta: next });
+      // Es gilt nur der Preis, den der Lieferant beim Bestellen gesehen hat
+      const cent = priceOf(meta); if (on && (!cent || d.cent !== cent)) return json({ error: "Preis", cent }, 409);
+      const next = on ? subscribe(meta, cent) : cancel(meta); await this.store.put("meta", next); return json({ meta: next });
     }
     if (path === "/bezahlt") {
       if (!months(meta).some((x) => x.id === d.month)) return json({ error: "Diesen Monat gibt es nicht." }, 409);
       const next = { ...meta, paid: [...(meta.paid ?? []).filter((x) => x !== d.month), ...(d.paid === false ? [] : [d.month])] }; await this.store.put("meta", next); return json({ meta: next, months: months(next) });
     }
+    // Ein laufender Vertrag behält seinen vereinbarten Preis, der neue gilt ab der nächsten Bestellung
+    if (path === "/preis") { const next = { ...meta, cent: d.cent }; await this.store.put("meta", next); return json({ meta: next }); }
     if (path === "/stand") {
       const now = Date.now();
-      if (d.stand === "abo" || (d.stand === "ende" && meta.stand !== "ende")) { const next = d.stand === "abo" ? subscribe(meta, d.cent) : { ...cancel(meta), stand: "ende", until: now + 30 * DAY }; await this.store.put("meta", next); return json({ meta: next }); }
+      if (d.stand === "abo" && !priceOf(meta)) return json({ error: "Bitte trag zuerst den Monatspreis ein." }, 409);
+      if (d.stand === "abo" || (d.stand === "ende" && meta.stand !== "ende")) { const next = d.stand === "abo" ? subscribe(meta, priceOf(meta)) : { ...cancel(meta), stand: "ende", until: now + 30 * DAY }; await this.store.put("meta", next); return json({ meta: next }); }
       const next = { ...meta, stand: d.stand, until: d.stand === "test" || d.stand === "ende" ? now + 30 * DAY : 0 };
       if (d.stand === "test" && meta.tested) return json({ error: "Die Testphase gibt es nur einmal." }, 409);
       if (d.stand === "test") next.tested = now;
@@ -224,9 +235,9 @@ export default {
     const dir = env.VERZEICHNIS.get(env.VERZEICHNIS.idFromName("eins")), konto = (sid) => env.KONTO.get(env.KONTO.idFromName(sid)), ip = await sha256(`ip:${request.headers.get("CF-Connecting-IP") ?? "lokal"}`);
     const body = async () => { if (Number(request.headers.get("Content-Length") ?? 0) > MAX_BODY) return null; const t = await request.text(); if (t.length > MAX_BODY) return null; try { const v = JSON.parse(t || "{}"); return isObj(v) ? v : null; } catch { return null; } };
 
-    const cent = Number(env.PREIS_CENT) || 0, make = async (name, short, email) => {
+    const make = async (name, short, email, cent = 0) => {
       const sid = newSid(), key = newKey(), supplier = cleanSupplier({ name, short: short || name.slice(0, 20), email, articles: [], clients: [], rights: { areas: ["klima"], features: ["kamera", "d3", "stueckliste", "protokoll"] }, note: "Bitte bestätigen Sie Preis und Liefertermin." });
-      const r = await post(konto(sid), "/neu", { supplier }); if (!r.ok) return null; await post(dir, "/neu", { sid, name, key: await sha256(`k:${key}`) }); return { id: sid, key };
+      const r = await post(konto(sid), "/neu", { supplier, cent }); if (!r.ok) return null; await post(dir, "/neu", { sid, name, key: await sha256(`k:${key}`) }); return { id: sid, key };
     };
     const shop = /^\/shop\/(anmelden|anfragen|verbinden)$/.exec(path);
     if (shop && request.method === "POST") {
@@ -261,11 +272,9 @@ export default {
       if (path !== "/konto") {
         if (request.method !== "POST") return json({ error: "nicht gefunden" }, 404, h);
         if (path === "/konto/kuendigen") return pass(await post(konto(sid), "/kuendigen", {}));
-        // Es gilt nur der Preis, den der Lieferant beim Bestellen gesehen hat
-        const d = await body(); if (!cent || d?.cent !== cent) return json({ error: "Preis", cent }, 409, h);
-        return pass(await post(konto(sid), "/abo", { cent }));
+        return pass(await post(konto(sid), "/abo", { cent: (await body())?.cent }));
       }
-      if (request.method === "GET") { const a = await (await post(konto(sid), "/lesen", {})).json(); return json({ ...a, cent, months: months(a.meta) }, 200, h); }
+      if (request.method === "GET") { const a = await (await post(konto(sid), "/lesen", {})).json(); return json({ ...a, cent: priceOf(a.meta), months: months(a.meta) }, 200, h); }
       if (request.method === "PUT") {
         const d = await body(), supplier = d && cleanSupplier(d.supplier); if (!supplier) return json({ error: "Format" }, 400, h);
         // erst prüfen, ob der Stand passt, dann die Codes eintragen, dann speichern
@@ -279,13 +288,15 @@ export default {
       if (!env.BETREIBER_CODE) return json({ error: "nocode" }, 503, h);
       const a = await post(dir, "/op", { code: request.headers.get("X-Betreiber") ?? "", ip }); if (!a.ok) return pass(a);
       const d = await body(); if (!d) return json({ error: "Format" }, 400, h);
-      if (o[1] === "liste") { const { list } = await (await post(dir, "/liste", {})).json(); return json({ list: await Promise.all(list.map(async (x) => { const r = await post(konto(x.id), "/lesen", {}); if (!r.ok) return x; const { meta, supplier: s } = await r.json(); return { ...x, stand: meta.stand, until: meta.until, open: isOpen(meta), months: months(meta), articles: s.articles.length, clients: s.clients.length }; })) }, 200, h); }
+      if (o[1] === "liste") { const { list } = await (await post(dir, "/liste", {})).json(); return json({ list: await Promise.all(list.map(async (x) => { const r = await post(konto(x.id), "/lesen", {}); if (!r.ok) return x; const { meta, supplier: s } = await r.json(); return { ...x, stand: meta.stand, until: meta.until, open: isOpen(meta), cent: meta.cent ?? 0, vertrag: agreed(meta), months: months(meta), articles: s.articles.length, clients: s.clients.length }; })) }, 200, h); }
       if (o[1] === "neu") {
         const name = str(d.name, 80); if (!name) return json({ error: "Name fehlt" }, 400, h);
-        const a = await make(name, str(d.short, 20), ""); return a ? json(a, 201, h) : json({ error: "Konto" }, 500, h);
+        const cent = cleanCent(d.cent); if (cent === null) return json({ error: "Dieser Preis geht nicht." }, 400, h);
+        const a = await make(name, str(d.short, 20), "", cent); return a ? json(a, 201, h) : json({ error: "Konto" }, 500, h);
       }
       if (!SID_RE.test(d.id ?? "")) return json({ error: "Konto" }, 400, h);
-      if (o[1] === "stand") return STAND.includes(d.stand) ? pass(await post(konto(d.id), "/stand", { stand: d.stand, cent })) : json({ error: "Stand" }, 400, h);
+      if (o[1] === "stand") return STAND.includes(d.stand) ? pass(await post(konto(d.id), "/stand", { stand: d.stand })) : json({ error: "Stand" }, 400, h);
+      if (o[1] === "preis") { const cent = cleanCent(d.cent); return cent ? pass(await post(konto(d.id), "/preis", { cent })) : json({ error: "Dieser Preis geht nicht." }, 400, h); }
       if (o[1] === "bezahlt") return pass(await post(konto(d.id), "/bezahlt", { month: str(d.month, 10), paid: d.paid !== false }));
       if (o[1] === "schluessel") { const key = newKey(), r = await post(dir, "/schluessel", { sid: d.id, key: await sha256(`k:${key}`) }); return r.ok ? json({ key }, 200, h) : pass(r); }
       if (o[1] === "loeschen") { await post(dir, "/loeschen", { sid: d.id }); return pass(await post(konto(d.id), "/loeschen", {})); }
