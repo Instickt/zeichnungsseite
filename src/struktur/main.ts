@@ -20,6 +20,7 @@ import { jsPDF } from "jspdf";
 import { applyIcons } from "../icons";
 import { setupCommandSearch, setupRibbon } from "../ribbon";
 import { guidePanel } from "../guide";
+import { areaClips } from "../videos/videos";
 import {
   AREA_LINKS, clearFresh, mergeDocs, AUTOSAVE_KEY, BRANCH_COLORS, MARK_LABEL, STATUS_LABEL, TEMPLATES, VIEWS, addChild, addSibling, count, emptyDoc, fileName, find, fmtDate,
   fromTemplate, move, numbering, parentOf, parse, parseOutline, pathTo, progress, remove, serialize, shift, tasks, tasksCsv, toOutline, walk,
@@ -306,7 +307,7 @@ function renderPanel(): void {
   const scroll = panel.scrollTop;
   panel.replaceChildren();
   const step = guideStep();
-  const guide = guidePanel({ id: "sm-guide", steps: liveOn() ? STEPS_SM : STEPS_SM.filter((x) => x.id !== "live" && x.id !== "guest"), current: step === "done" ? "" : step, open: guideOpen, onToggle: () => { guideOpen = !guideOpen; panelKey = ""; renderPanel(); } });
+  const guide = guidePanel({ id: "sm-guide", steps: liveOn() ? STEPS_SM : STEPS_SM.filter((x) => x.id !== "live" && x.id !== "guest"), current: step === "done" ? "" : step, open: guideOpen, before: areaClips("struktur"), onToggle: () => { guideOpen = !guideOpen; panelKey = ""; renderPanel(); } });
   if (step === "done") guide.querySelectorAll(".pl-guide-step").forEach((li) => { li.classList.remove("now", "next"); li.classList.add("done"); const m = li.querySelector(".pl-guide-mark"); if (m) m.textContent = "✓"; li.querySelector("details")?.removeAttribute("open"); });
   if (!t) { panel.append(guide, h("section", { class: "panel-section" }, h("h2", { text: "Eigenschaften" }), h("p", { class: "help", text: "Tippe ein Thema an, um es zu bearbeiten." }))); panel.scrollTop = scroll; return; }
   const sec = h("section", { class: "panel-section sm-props", id: "sm-props" });

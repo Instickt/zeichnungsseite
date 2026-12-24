@@ -5,6 +5,7 @@ import "../dragPopups";
  * Alle Daten bleiben im Browser (Autospeicher im lokalen Speicher, Dateien nur
  * auf Wunsch zum Herunterladen). Es wird nichts an Server gesendet.
  */
+import { areaClips } from "../videos/videos";
 import { setupShare } from "../share";
 import "../style.css";
 import "./kuehllast.css";
@@ -412,7 +413,7 @@ function renderBrandBox(): void {
 function render(): void {
   const form = $("kl-form");
   const scroll = form.scrollTop;
-  form.replaceChildren(brandSection(), requiredSection(), optionalSection());
+  form.replaceChildren(...areaClips("kuehllast"), brandSection(), requiredSection(), optionalSection());
   form.scrollTop = scroll;
   renderStatus();
   renderResult();

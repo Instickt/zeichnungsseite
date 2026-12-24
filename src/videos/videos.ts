@@ -3,6 +3,14 @@
  * Neues Video: Datei (720 × 1280, mit Text im Bild) und Vorschaubild in diesen Ordner legen und unten eintragen.
  * Startseite und Leitungsplanung zeigen es dann von selbst an der passenden Stelle.
  */
+import bauteil from "./bauteil.mp4?url";
+import bauteilBild from "./bauteil.webp?url";
+import kuehllast from "./kuehllast.mp4?url";
+import kuehllastBild from "./kuehllast.webp?url";
+import mindmap from "./mindmap.mp4?url";
+import mindmapBild from "./mindmap.webp?url";
+import schrauben from "./schrauben.mp4?url";
+import schraubenBild from "./schrauben.webp?url";
 import handy from "./handy.mp4?url";
 import handyBild from "./handy.webp?url";
 import laenge from "./laenge.mp4?url";
@@ -11,6 +19,7 @@ import warenkorb from "./warenkorb.mp4?url";
 import warenkorbBild from "./warenkorb.webp?url";
 import zoll from "./zoll.mp4?url";
 import zollBild from "./zoll.webp?url";
+import { partner } from "../partner/config";
 import "./videos.css";
 
 export interface Clip {
@@ -21,18 +30,24 @@ export interface Clip {
   poster: string;
   /** Befehle der Leitungsplanung (CMD_HELP_PLAN), bei deren Hilfe das Video steht */
   commands: string[];
+  /** Bereich, in dessen Hilfe das Video steht (Leitungsplanung: siehe `commands` und `start`) */
+  area: "plan" | "3d" | "baugruppe" | "kuehllast" | "struktur";
   /** ohne gewählten Befehl in der Hilfe der Leitungsplanung zeigen */
   start?: boolean;
   href: string;
   linkText: string;
 }
 
-const PLAN = { href: "./planung.html", linkText: "Selbst ausprobieren" };
+const PLAN = { area: "plan" as const, href: "./planung.html", linkText: "Selbst ausprobieren" };
 export const CLIPS: Clip[] = [
   { id: "handy", title: "Klimaleitung mit dem Handy planen", seconds: 12, src: handy, poster: handyBild, commands: ["camera"], start: true, ...PLAN },
   { id: "warenkorb", title: "Der Plan füllt den Warenkorb", seconds: 12, src: warenkorb, poster: warenkorbBild, commands: ["korb"], start: true, ...PLAN },
   { id: "laenge", title: "Wie lang muss die Leitung sein?", seconds: 16, src: laenge, poster: laengeBild, commands: ["pipe"], ...PLAN },
   { id: "zoll", title: "Zoll oder Millimeter?", seconds: 18, src: zoll, poster: zollBild, commands: ["pipe"], ...PLAN },
+  { id: "bauteil", title: "Ein Bauteil in 3D bauen", seconds: 18, src: bauteil, poster: bauteilBild, commands: [], area: "3d", href: "./zeichnen.html#3d", linkText: "Selbst ausprobieren" },
+  { id: "schrauben", title: "Schrauben setzen sich von selbst", seconds: 18, src: schrauben, poster: schraubenBild, commands: [], area: "baugruppe", href: "./baugruppe.html", linkText: "Selbst ausprobieren" },
+  { id: "kuehllast", title: "Kühllast schnell abschätzen", seconds: 21, src: kuehllast, poster: kuehllastBild, commands: [], area: "kuehllast", href: "./kuehllast.html", linkText: "Selbst ausprobieren" },
+  { id: "mindmap", title: "Von der Mindmap zum Zeitplan", seconds: 16, src: mindmap, poster: mindmapBild, commands: [], area: "struktur", href: "./struktur.html", linkText: "Selbst ausprobieren" },
 ];
 
 /** Videos zur Hilfe der Leitungsplanung: passend zum Befehl, ohne Befehl die zum Einstieg */
@@ -55,6 +70,15 @@ export function clipButton(c: Clip): HTMLButtonElement {
   b.append(pic, words);
   b.addEventListener("click", () => openClip(c));
   return b;
+}
+
+/** Zeilen mit den Videos eines Bereichs für dessen Hilfe; leer im Lieferanten-Zugang, denn die Videos werben für den Shop */
+export function areaClips(area: Clip["area"]): HTMLElement[] {
+  const clips = partner() ? [] : CLIPS.filter((c) => c.area === area);
+  if (!clips.length) return [];
+  const list = el("div", "clip-list clip-help");
+  list.append(...clips.map(clipButton));
+  return [list];
 }
 
 /**

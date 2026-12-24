@@ -27,6 +27,7 @@ import { applyDim, cornerOutline, defaultRef, fmtMm, geoOf, hitShape, liveDims, 
 import { openDimInput, renderDimItems } from "../dimsSvg";
 import { DEFAULT_PART_COLOR, VIEW_LABEL, Viewer3D, type DisplayMode, type EdgeData, type MeshData, type ViewName } from "./viewer";
 import { guidePanel } from "../guide";
+import { areaClips } from "../videos/videos";
 import { CMD_HELP_3D, STEPS_3D } from "./help3d";
 import { loadBrand } from "../branding";
 import { BodyWindow, BODY_TYPES, opensWindow, type BodyFeatureType, type SketchTool } from "./bodyWin";
@@ -3110,7 +3111,7 @@ export class Workspace3D {
       all.addEventListener("click", () => { this.helpFocus = null; this.addFeature(hf.type!); });
       extra.push(all, h("p", { class: "help", text: "Legt einen Schritt für alle Kanten an. Welche Kanten, wählst du danach rechts." }));
     }
-    const sec = guidePanel({ id: "w3-guide", toggleId: "w3-guide-toggle", steps: STEPS_3D, current: this.guideStep(), open: this.guideShown, extra,
+    const sec = guidePanel({ id: "w3-guide", toggleId: "w3-guide-toggle", steps: STEPS_3D, current: this.guideStep(), open: this.guideShown, extra, before: areaClips("3d"),
       onToggle: () => { if (this.selected === "wizard" && !this.helpFocus) this.guideOpenWizard = !this.guideOpenWizard; else this.guideOpen = !this.guideOpen; this.render(); } });
     if (hf) sec.classList.add("pl-guide-focus");
     const ch = this.cmdHelp ? CMD_HELP_3D[this.cmdHelp] : null;

@@ -15,6 +15,16 @@ export interface NewsItem {
 
 export const NEWS: NewsItem[] = [
   {
+    date: "2026-12-24",
+    area: "Alle Bereiche",
+    title: "Erklärvideos für 3D, Baugruppen, Kühllast und Mindmap",
+    text: "Vier neue Videos zeigen dir in rund 20 Sekunden, wie du ein Bauteil in 3D baust, Schrauben automatisch setzt, die Kühllast abschätzt und aus einer Mindmap einen Zeitplan machst. Du findest sie auf der Startseite und im jeweiligen Bereich.",
+    image: "./news/erklaervideos-bereiche.webp",
+    imageAlt: "Vier Erklärvideos: Bauteil in 3D, Baugruppe mit Schrauben, Kühllast und Mindmap",
+    href: "#lernen",
+    linkText: "Videos ansehen",
+  },
+  {
     date: "2026-12-23",
     area: "Alle Bereiche",
     title: "Besprechung und Roadmap auf der Startseite",
