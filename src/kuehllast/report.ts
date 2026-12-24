@@ -3,8 +3,8 @@
  * Kein Programm-Branding: Hat der Anwender über „Dein Logo“ ein Firmenlogo oder
  * einen Firmennamen hinterlegt, steht es oben rechts im Bericht.
  */
-import { jsPDF } from "jspdf";
-import { drawBrandInBox } from "../exporter";
+import { jsPDF } from "../pdf";
+import { drawBrandInBox } from "../brandPdf";
 import type { Brand } from "../branding";
 import { DISCLAIMER, QUELLEN, formatSolarHour, sourceText, windowArea, type CoolingResult } from "./calc";
 import { COMPONENT_LABEL, ORIENTATIONS, WINDOW_ORIENTATION_LABEL, type CoolingInput } from "./model";

@@ -41,6 +41,11 @@ export class DrawingCanvas {
 
   /** Wird nach jeder Ansichtsänderung aufgerufen (zum Neuzeichnen der Inhalte). */
   onViewChange: () => void = () => {};
+  /**
+   * Gesetzt = beim Verschieben und beim Zoomen mit zwei Fingern wird nur das fertige Bild bewegt (`t` = Verschiebung für
+   * eigene Ebenen) und erst beim Loslassen oder nach kurzem Stillstand neu gezeichnet. So läuft es auch bei großen Plänen flüssig.
+   */
+  onGlide: ((t: string) => void) | null = null;
   /** Mausposition in mm, oder null wenn außerhalb. */
   onCursor: (world: Point | null) => void = () => {};
 
@@ -50,6 +55,12 @@ export class DrawingCanvas {
   private ctrlDown: { p: Point; ev: PointerEvent } | null = null;
   private lastPan: Point | null = null;
   private gestureStart: { dist: number; mid: Point } | null = null;
+  /** Lage der Zeichenfläche im Fenster, kurz gemerkt: Nachmessen bei jeder Bewegung bremst große Zeichnungen */
+  private box: { left: number; top: number; until: number } | null = null;
+  private frame = 0;
+  /** Ansicht, für die der Inhalt zuletzt gezeichnet wurde */
+  private drawn: { center: Point; scale: number; width: number; height: number } | null = null;
+  private gliding = 0;
 
   constructor(private host: HTMLElement) {
     this.svg = svgEl("svg", { class: "drawing-svg", role: "img", "aria-label": "Zeichenfläche" });
@@ -60,11 +71,13 @@ export class DrawingCanvas {
     host.append(this.svg);
 
     new ResizeObserver(() => this.resize()).observe(host);
+    for (const t of ["scroll", "resize"]) window.addEventListener(t, () => { this.box = null; }, { capture: true, passive: true });
     this.resize();
     this.bindEvents();
   }
 
   resize(): void {
+    this.box = null;
     const r = this.host.getBoundingClientRect();
     // Linke obere Ecke festhalten, damit die Zeichnung beim Ändern der
     // Fenstergröße (z. B. mehrzeiliger Hinweistext) nicht springt.
@@ -81,9 +94,34 @@ export class DrawingCanvas {
   }
 
   render(): void {
+    if (this.frame) { cancelAnimationFrame(this.frame); this.frame = 0; }
+    if (this.gliding) { clearTimeout(this.gliding); this.gliding = 0; this.shift(""); }
     this.renderGrid();
     this.onViewChange();
+    const { center, scale, width, height } = this.viewport;
+    this.drawn = { center: { ...center }, scale, width, height };
   }
+  private shift(t: string): void {
+    for (const g of [this.contentLayer, this.overlayLayer]) if (t) g.setAttribute("transform", t); else g.removeAttribute("transform");
+    this.onGlide?.(t);
+  }
+  /** Ansicht wurde mit Maus oder Fingern verschoben: fertiges Bild mitbewegen statt alles neu zu zeichnen */
+  glide(): void {
+    const d = this.drawn, vp = this.viewport, k = d ? vp.scale / d.scale : 0;
+    // beim Zoomen wachsen Schrift und Linien kurz mit, deshalb nach einem Stück wieder richtig zeichnen
+    if (!this.onGlide || !d || d.width !== vp.width || d.height !== vp.height || k > 1.35 || k < 0.74) return this.render();
+    const o = vp.toScreen(d.center), x = o.x - (vp.width / 2) * k, y = o.y - (vp.height / 2) * k;
+    clearTimeout(this.gliding);
+    this.gliding = window.setTimeout(() => this.render(), 160);
+    this.renderGrid();
+    this.shift(`translate(${x.toFixed(2)} ${y.toFixed(2)})${Math.abs(k - 1) > 1e-6 ? ` scale(${k.toFixed(5)})` : ""}`);
+  }
+  /** Beim Verschieben und Zoomen höchstens einmal je Bild zeichnen (zwei Finger melden sich doppelt so oft) */
+  private renderSoon(full = false): void {
+    this.full ||= full;
+    this.frame ||= requestAnimationFrame(() => { this.frame = 0; const f = this.full; this.full = false; if (f) this.render(); else this.glide(); });
+  }
+  private full = false;
 
   zoomBy(factor: number): void {
     this.viewport.zoomAt({ x: this.viewport.width / 2, y: this.viewport.height / 2 }, factor);
@@ -132,8 +170,9 @@ export class DrawingCanvas {
   }
 
   private localPoint(ev: PointerEvent | WheelEvent): Point {
-    const r = this.svg.getBoundingClientRect();
-    return { x: ev.clientX - r.left, y: ev.clientY - r.top };
+    const now = performance.now();
+    if (!this.box || now > this.box.until || ev.type === "pointerdown") { const r = this.svg.getBoundingClientRect(); this.box = { left: r.left, top: r.top, until: now + 300 }; }
+    return { x: ev.clientX - this.box.left, y: ev.clientY - this.box.top };
   }
 
   private abortTool(): void {
@@ -188,7 +227,7 @@ export class DrawingCanvas {
         this.viewport.panBy(now.mid.x - this.gestureStart.mid.x, now.mid.y - this.gestureStart.mid.y);
         if (this.gestureStart.dist > 0) this.viewport.zoomAt(now.mid, now.dist / this.gestureStart.dist);
         this.gestureStart = now;
-        this.render();
+        this.renderSoon();
       } else if (this.mode === "ctrl" && this.ctrlDown) {
         if (Math.hypot(p.x - this.ctrlDown.p.x, p.y - this.ctrlDown.p.y) > 4) {
           this.mode = "pan";
@@ -196,12 +235,12 @@ export class DrawingCanvas {
           this.lastPan = p;
           this.ctrlDown = null;
           svg.classList.add("panning");
-          this.render();
+          this.renderSoon();
         }
       } else if (this.mode === "pan" && this.lastPan) {
         this.viewport.panBy(p.x - this.lastPan.x, p.y - this.lastPan.y);
         this.lastPan = p;
-        this.render();
+        this.renderSoon();
       } else if (this.mode === "tool") {
         this.tool?.onMove(this.viewport.toWorld(p), ev);
       }
@@ -211,6 +250,7 @@ export class DrawingCanvas {
       if (!this.pointers.has(ev.pointerId)) return;
       const p = this.localPoint(ev);
       this.pointers.delete(ev.pointerId);
+      if (this.frame || this.gliding) this.render(); // letzten Stand sofort zeigen
       if (this.mode === "ctrl" && this.ctrlDown && ev.type === "pointerup" && this.tool) {
         // nicht gezogen: normaler Strg + Klick (z. B. mehrere auswählen)
         const w = this.viewport.toWorld(this.ctrlDown.p);
@@ -247,7 +287,7 @@ export class DrawingCanvas {
         // Trackpad-Pinch liefert ctrlKey; normales Mausrad zoomt ebenfalls
         const factor = Math.exp(-ev.deltaY * (ev.ctrlKey ? 0.01 : 0.0015));
         this.viewport.zoomAt(p, factor);
-        this.render();
+        this.renderSoon(true);
       },
       { passive: false },
     );

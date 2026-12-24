@@ -1,5 +1,5 @@
 /** Bestätigung für Bestellung und Kündigung als PDF, entsteht im Browser des Lieferanten */
-import { jsPDF } from "jspdf";
+import { jsPDF } from "../pdf";
 import type { Supplier } from "./config";
 import { titleOf, meaning, moment, type LogEntry } from "./contract";
 

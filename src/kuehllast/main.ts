@@ -17,6 +17,7 @@ import { setupBranding } from "../brandingDialog";
 import { ASSUMED, DISCLAIMER, G_VALUE, QUELLEN, SHADING, calculate, formatSolarHour, requiredMissing, sourceText, windowArea, type CoolingResult } from "./calc";
 import { COMPONENT_LABEL, ORIENTATIONS, WINDOW_ORIENTATION_LABEL, emptyInput, makeComponent, makeWindow, type ComponentKind, type CoolingInput, type Orientation, type WindowOrientation } from "./model";
 import { DEVICE_NOTE, VDI_NOTE, exportReport } from "./report";
+import { loadPdf } from "../pdf";
 import { AUTOSAVE_KEY, coolingFilename, parseCooling, serializeCooling } from "./storage";
 import { setupSaveReminder } from "../saveReminder";
 import "../mobile/shell";
@@ -475,12 +476,14 @@ function download(blob: Blob, name: string): void {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
-function exportAs(kind: "pdf" | "html"): void {
+async function exportAs(kind: "pdf" | "html"): Promise<void> {
   if (!result || stale) {
     toast(result ? "Bitte zuerst neu berechnen – das Ergebnis ist veraltet." : "Bitte zuerst „Kühllast berechnen“.", true);
     return;
   }
   try {
+    if (kind === "pdf") await loadPdf();
+    if (!result) return;
     const f = exportReport(kind, input, result, loadBrand(), todayIso(), coolingFilename(input, kind === "pdf" ? "pdf" : "html", todayIso()));
     download(f.blob, f.filename);
     toast(`${kind === "pdf" ? "PDF" : "Bericht"} gespeichert${loadBrand().logo || loadBrand().name ? " (mit deinem Logo oben rechts)" : ""}.`);

@@ -70,7 +70,7 @@ import { setupDetectUi } from "./detectUi";
 import { LIVE, liveOn } from "../live/config";
 import { setupLivePlan, type LivePlan } from "./livePlan";
 import { drawMark } from "./liveMark";
-import { setupView3d } from "./view3d";
+import { lazyView3d } from "./lazy3d";
 import { setupNetUi } from "./netUi";
 import { drawNet, drawPasses, tidyLabels } from "./netDraw";
 import { applyLinks, captureLinks, deviceAccepts, endPoint, familyOf, lineFam, nearestOn, networkOf, type EndRef, type Links } from "./network";
@@ -249,7 +249,7 @@ class LineDrawTool implements PlanTool {
     if (this.waiting && this.down && dist(this.down, p) * canvas.viewport.scale >= 6) { this.a = this.down; this.waiting = false; }
     if (opts.angle) p = snapAngle(this.a, p);
     this.b = p;
-    render();
+    renderOver();
   }
   onUp(w: Point): void {
     if (!this.a || !this.down) return;
@@ -366,13 +366,13 @@ class SelectTool implements PlanTool {
   onMove(w: Point): void {
     const d = this.drag;
     if (!d) return;
-    if ("box" in d) { d.to = w; render(); return; }
+    if ("box" in d) { d.to = w; renderOver(); return; }
     if ("pan" in d) {
       const s = canvas.viewport.toScreen(w);
       if (Math.hypot(s.x - d.pan.x, s.y - d.pan.y) > 2) panned = true;
       canvas.viewport.panBy(s.x - d.pan.x, s.y - d.pan.y);
       d.pan = s;
-      canvas.render();
+      canvas.glide();
       return;
     }
     if ("bg" in d) {
@@ -614,7 +614,7 @@ class PolylineTool implements PlanTool {
     if (!this.snap?.ok && last && opts.angle) p = snapAngle(last, p);
     this.hover = p;
     this.cursor = canvas.viewport.toScreen(w);
-    render();
+    renderOver();
   }
   onUp(w: Point): void {
     this.onMove(w);
@@ -774,7 +774,7 @@ class NoteTool implements PlanTool {
   private a: Point | null = null;
   private b: Point | null = null;
   onDown(w: Point): void { this.a = snapPoint(w); this.b = this.a; }
-  onMove(w: Point): void { if (this.a) { this.b = w; render(); } }
+  onMove(w: Point): void { if (this.a) { this.b = w; renderOver(); } }
   onUp(w: Point): void {
     if (!this.a) return;
     let a = this.a, b = w;
@@ -825,7 +825,7 @@ class EdgePickTool implements PlanTool {
   private a: Point | null = null;
   private b: Point | null = null;
   onDown(w: Point): void { if (this.edges.length >= 4) this.edges = []; this.a = w; this.b = w; }
-  onMove(w: Point): void { if (this.a) { this.b = w; render(); } }
+  onMove(w: Point): void { if (this.a) { this.b = w; renderOver(); } }
   onUp(w: Point): void {
     if (!this.a) return;
     const a = this.a;
@@ -1068,7 +1068,7 @@ function calPop(): void {
 const building = setupBuildingUi({
   host: $("pl-canvas-host"), editor, viewport: () => canvas.viewport, toast,
   snap: (p) => snapPoint(p), angleSnap: (a, p) => (opts.angle ? snapAngle(a, p) : p),
-  render: () => render(),
+  render: () => render(), renderOver: () => renderOver(),
   drawPreview: (g, e) => drawElement(g, e, { vp: canvas.viewport, page: editor.page, isSelected: () => false, len: (l) => formatPlanLength(l, editor.page, unit()), fmt: (mm) => formatPlanNumber(mm, "mm") }),
   switchLevel: (id) => switchLevel(id),
   isActive: () => currentTool === "building",
@@ -1097,7 +1097,7 @@ const detect = setupDetectUi({
 tools.detect = detect.tool;
 /* ---------- 3D-Ansicht (nur ansehen) ---------- */
 const customerShare = setupCustomerShare({ editor, toast });
-const view3d = setupView3d(() => editor.page, () => editor.assets, toast, { onShare: () => customerShare.open(), camera: { label: () => cameraLabel(), go: () => toCamera() } });
+const view3d = lazyView3d(() => editor.page, () => editor.assets, toast, { onShare: () => customerShare.open(), camera: { label: () => cameraLabel(), go: () => toCamera() } });
 {
   const btn = $("pl-3d-open");
   btn.addEventListener("click", () => {
@@ -1203,17 +1203,23 @@ floatEdit.hidden = true;
 floatEdit.addEventListener("pointerdown", (e) => e.stopPropagation());
 $("pl-canvas-host").append(floatSet, floatEdit);
 let floatSetPos: Point | null = null;
+const floatSizes = new WeakMap<HTMLElement, { key: string; w: number; h: number }>();
 function updateFloats(): void {
-  const host = $("pl-canvas-host");
-  const W = host.clientWidth, H = host.clientHeight;
-  const clamp = (p: Point, el: HTMLElement): Point => ({ x: Math.max(4, Math.min(W - (el.offsetWidth || 80) - 4, p.x)), y: Math.max(4, Math.min(H - (el.offsetHeight || 32) - 4, p.y)) });
+  // Größe aus der Ansicht statt vom Bildschirm gemessen: Messen direkt nach dem Zeichnen kostet am Handy die meiste Zeit
+  const { width: W, height: H } = canvas.viewport;
+  const size = (el: HTMLElement) => {
+    const key = `${el.dataset.key ?? ""}|${el.childNodes.length}|${W}`, old = floatSizes.get(el);
+    if (old?.key === key) return old;
+    const now = { key, w: el.offsetWidth || 80, h: el.offsetHeight || 32 }; if (el.offsetWidth) floatSizes.set(el, now); return now;
+  };
+  const clamp = (p: Point, el: HTMLElement): Point => ({ x: Math.max(4, Math.min(W - size(el).w - 4, p.x)), y: Math.max(4, Math.min(H - size(el).h - 4, p.y)) });
   // 1. Beim Zeichnen: „Setzen“ fährt an der Maus mit (bleibt stehen, wenn man darauf zufährt)
   const t = tools[currentTool];
   if (t instanceof PolylineTool && t.pts.length >= 1 && t.cursor) {
     floatSet.hidden = false;
     const c = t.cursor;
     const want = { x: c.x + 22, y: c.y + 22 };
-    const near = floatSetPos && c.x > floatSetPos.x - 50 && c.x < floatSetPos.x + floatSet.offsetWidth + 20 && c.y > floatSetPos.y - 50 && c.y < floatSetPos.y + floatSet.offsetHeight + 20;
+    const near = floatSetPos && c.x > floatSetPos.x - 50 && c.x < floatSetPos.x + size(floatSet).w + 20 && c.y > floatSetPos.y - 50 && c.y < floatSetPos.y + size(floatSet).h + 20;
     if (!floatSetPos || !near) floatSetPos = clamp(want, floatSet);
     floatSet.style.left = `${floatSetPos.x}px`; floatSet.style.top = `${floatSetPos.y}px`;
   } else { floatSet.hidden = true; floatSetPos = null; }
@@ -1389,7 +1395,7 @@ function render(): void {
   const lvl = activeLevel(page);
   if (hasLevels(page)) {
     // Ebene als leicht farbige, durchscheinende Fläche; andere Ebenen nur ganz blass
-    const tint = svgEl("rect", { x: 0, y: 0, width: vp.width, height: vp.height, fill: lvl.color, "fill-opacity": lvl.id === groundLevel(page).id ? 0.04 : 0.1, class: "pl-level-tint", "pointer-events": "none" });
+    const tint = svgEl("rect", { x: -vp.width, y: -vp.height, width: vp.width * 3, height: vp.height * 3, fill: lvl.color, "fill-opacity": lvl.id === groundLevel(page).id ? 0.04 : 0.1, class: "pl-level-tint", "pointer-events": "none" });
     g.append(tint);
     const ghost = svgEl("g", { class: "pl-level-ghost", opacity: 0.16, "pointer-events": "none" });
     const gctx: DrawCtx = { ...dctx, isSelected: () => false };
@@ -1437,19 +1443,24 @@ function render(): void {
     const A = vp.toScreen(pendingCalibration.a), B = vp.toScreen(pendingCalibration.b);
     g.append(svgEl("line", { x1: A.x, y1: A.y, x2: B.x, y2: B.y, class: "pl-calibration" }));
   }
-  const o = canvas.overlayLayer;
-  o.replaceChildren();
-  tools[currentTool].overlay(o);
-  drawSurveyMarks(o);
+  renderOver();
   renderStatus();
-  updateFloats();
   netUi.update();
-  mouseMenu.update();
   levelsUi.renderStack();
   applyGridOpacity();
   update3dButton();
 }
+/** Nur, was der Maus folgt: Vorschau des Werkzeugs und Knöpfe daneben. Der Plan selbst bleibt stehen, solange sich an ihm nichts ändert. */
+function renderOver(): void {
+  const o = canvas.overlayLayer;
+  o.replaceChildren();
+  tools[currentTool].overlay(o);
+  drawSurveyMarks(o);
+  updateFloats();
+  mouseMenu.update();
+}
 canvas.onViewChange = () => render();
+canvas.onGlide = (t) => { if (t) { bgLayer.setAttribute("transform", t); updateFloats(); mouseMenu.update(); } else bgLayer.removeAttribute("transform"); };
 canvas.onCursor = (w) => {
   const el = $("pl-status-cursor");
   if (!w) return void (el.textContent = "");
@@ -2714,7 +2725,7 @@ const reminder = setupSaveReminder(() => save(), "„Öffnen“");
 editor.onChange(() => {
   const shared = live?.changed() ?? false;
   if (!shared) reminder.changed();
-  $("pl-3d-close").textContent = live?.session ? "Zum Plan" : "Schließen";
+  view3d.closeText(live?.session ? "Zum Plan" : "Schließen");
   if (!measuring) {
     selUnit.value = editor.project.unit;
     render();
@@ -2874,7 +2885,7 @@ let elUi: ElUi | null = null;
 function elLight(): boolean { return $("pl-canvas-host").classList.contains("has-bg"); }
 function elCtx() { return { vp: canvas.viewport, page: editor.page, light: elLight() }; }
 function elToolEnv(): ToolEnv {
-  return { page: () => editor.page, vp: () => canvas.viewport, render: () => render(), light: elLight, place: (d: Dev) => elUi?.placed(d), room: (a, b) => elUi?.roomDrawn(a, b) };
+  return { page: () => editor.page, vp: () => canvas.viewport, render: () => render(), light: elLight, over: () => renderOver(), place: (d: Dev) => elUi?.placed(d), room: (a, b) => elUi?.roomDrawn(a, b) };
 }
 function elTap(w: Point): boolean {
   if (area() !== "elektro" || !elUi) return false;
@@ -2968,7 +2979,7 @@ function applyGridOpacity(): void {
   const page = editor.page;
   const onImage = !!(page.background && page.backgroundVisible);
   canvas.gridLayer.style.opacity = onImage ? String(Number(gridOpacity.value) / 100) : "";
-  gridOpacity.closest("label")!.hidden = !onImage;
+  const lab = gridOpacity.closest("label")!; if (lab.hidden === onImage) lab.hidden = !onImage;
 }
 
 // bkbCAD X: Symbole, Menüband, Befehlssuche, Modellbrowser, Titel, Statusleiste

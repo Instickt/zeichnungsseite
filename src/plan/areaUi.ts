@@ -34,6 +34,6 @@ export function mountAreas(changed: (id: TradeId) => void): void {
   const ribbon = document.querySelector<HTMLElement>(".bkb-ribbon")!;
   ribbon.querySelector(".bkb-tabs [data-ribbon]:last-of-type")!.after(bar);
   // Das Handy-Dock baut seine Chip-Zeile selbst neu auf; der Bereich steht als eigener Knopf davor
-  const dock = () => { const c = ribbon.querySelector(".m-chips"); if (c && !chip.isConnected) c.before(chip); return !!c; };
+  const dock = () => { const c = ribbon.querySelector(".m-chips"); if (c && !chip.isConnected) { c.before(chip); ribbon.classList.add("has-chip"); } return !!c; };
   if (!dock() && document.documentElement.classList.contains("m")) { const o = new MutationObserver(() => { if (dock()) o.disconnect(); }); o.observe(ribbon, { childList: true }); }
 }

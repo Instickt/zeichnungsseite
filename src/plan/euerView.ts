@@ -3,6 +3,7 @@
  * Erfassung von Einnahmen und Ausgaben, Übernahme der eigenen Rechnungen, PDF-Belege im Browser lesen,
  * Prüfliste, Ergebnis und PDF. Alles bleibt auf diesem Gerät.
  */
+import { loadPdf } from "../pdf";
 import { headRow, labelCells } from "./cardTable";
 import { parseMoney } from "./salesView";
 import { euro, loadCompany, loadDocs, type Company } from "./sales";
@@ -133,8 +134,9 @@ export function setupEuerDialog(env: Env): { open: () => void; dialog: HTMLDialo
   };
   pdfIn.addEventListener("change", () => void readPdfs(pdfIn, "einnahme"));
   pdfOut.addEventListener("change", () => void readPdfs(pdfOut, "ausgabe"));
-  btnPdf.addEventListener("click", () => {
+  btnPdf.addEventListener("click", async () => {
     try {
+      await loadPdf();
       const r = euerPdf(data, company, env.today(), true);
       const url = URL.createObjectURL(new Blob([r.bytes.slice().buffer as ArrayBuffer], { type: "application/pdf" }));
       const a = h("a", { href: url, download: r.filename });
@@ -262,9 +264,11 @@ export function setupEuerDialog(env: Env): { open: () => void; dialog: HTMLDialo
     btnPdf.toggleAttribute("disabled", miss.length > 0);
     btnPdf.title = miss.length ? "Erst die fehlenden Angaben eintragen" : "EÜR als PDF speichern";
     clearTimeout(pvTimer);
-    pvTimer = window.setTimeout(() => {
+    pvTimer = window.setTimeout(async () => {
       if (!dlg.open) return;
       try {
+        await loadPdf();
+        if (!dlg.open) return;
         const p = euerPdf(data, company, env.today(), false);
         if (previewUrl) URL.revokeObjectURL(previewUrl);
         previewUrl = URL.createObjectURL(new Blob([p.bytes.slice().buffer as ArrayBuffer], { type: "application/pdf" }));

@@ -4,7 +4,7 @@
  * (Körper) verwendet, damit Vorschau und Teil übereinstimmen.
  * Schrifthöhe = Höhe der Großbuchstaben (Versalhöhe, wie ISO 3098 „h“).
  */
-import { parse, type Font } from "opentype.js";
+import type { Font } from "opentype.js";
 import fontUrl from "@fontsource/pt-sans/files/pt-sans-latin-400-normal.woff?url";
 
 export const TEXT_FONT_URL: string = fontUrl;
@@ -16,10 +16,10 @@ let loading: Promise<Font> | null = null;
 export function textFont(): Font | null { return font; }
 export function setTextFont(f: Font): void { font = f; }
 export function loadTextFont(): Promise<Font> {
-  loading ??= fetch(TEXT_FONT_URL).then((r) => {
+  loading ??= Promise.all([import("opentype.js"), fetch(TEXT_FONT_URL).then((r) => {
     if (!r.ok) throw new Error("Schriftdatei konnte nicht geladen werden");
     return r.arrayBuffer();
-  }).then((b) => (font = parse(b)));
+  })]).then(([{ parse }, b]) => (font = parse(b)));
   loading.catch(() => { loading = null; });
   return loading;
 }

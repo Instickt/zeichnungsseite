@@ -445,5 +445,5 @@ export function setupView3d(getPage: () => PlanPage, getAssets: () => Record<str
   });
   /** Für Tests: Kamera in eine Richtung stellen */
   const look = (x: number, y: number, z: number) => view(new THREE.Vector3(x, y, z));
-  return { open, close: () => dlg.close(), sync, syncCamera, pulse, info, look, get camera() { return camera; } };
+  return { open, close: () => dlg.close(), closeText: (t: string) => { close.textContent = t; }, sync, syncCamera, pulse, info, look, get camera() { return camera; } };
 }

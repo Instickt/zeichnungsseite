@@ -1,6 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
+import { loadPdf } from "../src/pdf";
 import { emptyCompany, newDoc, newPos, type Company } from "../src/plan/sales";
 import { checkEuer, compute, emptyEuer, entriesFromInvoices, entryFromPdf, euerPdf, guessFromText, newEntry, type EuerData, type EuerEntry } from "../src/plan/euer";
+
+beforeAll(loadPdf);
 
 const firm = (small = false): Company => ({ ...emptyCompany(), name: "Muster Klima", owner: "M. Muster", street: "Weg 1", zip: "12345", city: "Ort", taxNo: "12/345/67890", smallBusiness: small });
 const e = (kind: "einnahme" | "ausgabe", net: number, cat: string, paid = "2026-03-01", vat: 19 | 7 | 0 = 19): EuerEntry =>

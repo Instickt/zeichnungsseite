@@ -9,7 +9,7 @@
  * - Hilfe, keine Steuerberatung. Beim Finanzamt wird die amtliche Anlage EÜR elektronisch
  *   (ELSTER) übermittelt; diese Übersicht dient als Grundlage und Beleg-Aufstellung.
  */
-import { jsPDF } from "jspdf";
+import { jsPDF } from "../pdf";
 import { round2, totals, type Company, type SalesDoc } from "./sales";
 
 export type EntryKind = "einnahme" | "ausgabe";

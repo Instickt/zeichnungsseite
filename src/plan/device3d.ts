@@ -7,7 +7,8 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { heatBody, heatHeight } from "../heizung/devices3d";
+import { heatBody } from "../heizung/devices3d";
+import { deviceHeight } from "./deviceHeight";
 import { DEVICE_KIND } from "./elements";
 import type { DeviceKind, DeviceMount } from "./model";
 import { partnerSign } from "../partner/sign3d";
@@ -15,24 +16,6 @@ import { partnerSign } from "../partner/sign3d";
 export interface DeviceLook { kind: DeviceKind; w: number; d: number; /** eigene Farbe aus dem Plan */ color?: string; mount?: DeviceMount | null }
 export interface DeviceBody { group: THREE.Group; height: number; dispose(): void }
 
-/** Höhe zur Anschauung (mm), passend zur Breite */
-export function deviceHeight(k: DeviceKind, w: number, d: number): number {
-  switch (k) {
-    case "aussengeraet": return Math.min(1500, w * 0.78);
-    case "aussengeraet-gross": return Math.min(1700, w * 1.42);
-    case "einweg-kassette": return 210;
-    case "deckengeraet": return 235;
-    case "kanalgeraet": return 250;
-    case "standgeraet": return 1800;
-    case "verteiler": return 220;
-    case "wandgeraet": return Math.min(360, Math.max(240, w * 0.33));
-    case "kassette": return 260;
-    case "truhengeraet": return 600;
-    case "lueftungsgeraet": return Math.max(400, d * 1.1);
-    case "kondensatpumpe": return Math.min(w, d) * 0.6;
-    default: return heatHeight(k, w, d) ?? Math.min(w, d) * 0.8;
-  }
-}
 
 export type Look = "red" | "blue" | "case" | "trim" | "dark" | "deep" | "metal" | "brass" | "light";
 const LOOK: Record<Look, THREE.MeshStandardMaterialParameters> = {

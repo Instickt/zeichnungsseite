@@ -574,7 +574,8 @@ html.m .pl-areas { display: none; }
 .pl-area-dlg { width: min(30rem, calc(100vw - 24px)); } .pl-area-tiles { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: 10px; padding: 12px; }
 body.bkb .pl-area-tile { display: grid; justify-items: center; align-content: start; gap: 4px; padding: 14px 8px; border-radius: 14px; border: 2px solid #46505c; background: #1d252e; color: #fff; text-align: center; font-size: 0.82rem; } .pl-area-tile .au-trade-icon { width: 52px; height: 52px; } .pl-area-tile b { font-size: 1.1rem; } .pl-area-tile em { margin-top: 4px; font-size: 0.74rem; }
 body.bkb .pl-area-tile.on { border-color: var(--area-l); background: color-mix(in srgb, var(--area) 45%, #11161c); }
-html.m .bkb-ribbon:has(.pl-area-chip) { display: grid; grid-template-columns: auto minmax(0, 1fr); } html.m .bkb-ribbon:has(.pl-area-chip) > :not(.pl-area-chip):not(.m-chips) { grid-column: 1 / -1; }
+/* Klasse statt :has(): Mit :has() rechnet der Browser bei jeder Bewegung im Plan alle Elemente der Seite neu */
+html.m .bkb-ribbon.has-chip { display: grid; grid-template-columns: auto minmax(0, 1fr); } html.m .bkb-ribbon.has-chip > :not(.pl-area-chip):not(.m-chips) { grid-column: 1 / -1; }
 html.m .pl-area-chip { align-self: center; display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; }
 .bkb-bar .pl-not-here { display: none !important; }
 dialog.pl-area-dlg[open] { height: auto; min-height: 0; } .pl-area-dlg .sheet-head h2 { flex: 1; } .pl-area-dlg .sheet-head button { margin-left: auto; }

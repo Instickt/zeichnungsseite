@@ -15,6 +15,7 @@ import { renderProject } from "./render";
 import { Panel } from "./panel";
 import { SheetDialog, todayIso } from "./sheetDialog";
 import { exportDrawing } from "./exporter";
+import { loadPdf } from "./pdf";
 import { loadBrand } from "./branding";
 import { setupBranding } from "./brandingDialog";
 import { sheetBrandSvg } from "./exporter";
@@ -40,6 +41,12 @@ import { setupCommandSearch, setupRibbon, propertiesHeader } from "./ribbon";
 import { ModelBrowser } from "./modelBrowser";
 import "./mobile/shell";
 import { countVisit } from "./live/visits";
+
+// Direkt ins 3D-CAD geöffnet: 3D-Teil und CAD-Kern gleichzeitig holen, nicht erst nacheinander, wenn die Oberfläche steht
+if (location.hash === "#3d") {
+  void import("./cad/ws3d").catch(() => { /* Meldung kommt beim Öffnen */ });
+  void import("./cad/client").then((c) => c.prewarmCad()).catch(() => { /* lädt dann beim Rechnen */ });
+}
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 // bkbCAD X: eigene Symbole in Menüband und Titelleiste
@@ -337,14 +344,15 @@ function renderExportButtons() {
     b.id = `btn-export-${fmt}`;
     b.textContent = fmt === "pdf" ? "PDF exportieren" : "SVG exportieren";
     b.className = fmt === "pdf" ? "primary" : "";
-    b.addEventListener("click", () => doExport(fmt));
+    b.addEventListener("click", () => void doExport(fmt));
     exportHost.append(b);
   }
   exportMsg.textContent = "";
   exportMsg.className = "";
 }
-function doExport(fmt: "pdf" | "svg") {
+async function doExport(fmt: "pdf" | "svg") {
   try {
+    if (fmt === "pdf") await loadPdf();
     const brand = loadBrand();
     const r = exportDrawing(editor.project, brand, fmt, todayIso());
     const url = URL.createObjectURL(r.blob);

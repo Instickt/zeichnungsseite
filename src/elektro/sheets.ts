@@ -1,7 +1,7 @@
 /** Elektro als Seiten im PDF: Stromkreisliste mit den Annahmen und Verteilerplan, je Blatt mit Verteiler */
-import type { jsPDF } from "jspdf";
+import type { jsPDF } from "../pdf";
 import type { Brand } from "../branding";
-import { drawBrandInBox } from "../exporter";
+import { drawBrandInBox } from "../brandPdf";
 import type { PlanPage, PlanProject } from "../plan/model";
 import { formatDate } from "../plan/planSheet";
 import { VERLEGEART } from "./calc";

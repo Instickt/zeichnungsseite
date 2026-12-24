@@ -16,7 +16,7 @@ import { GuestShares, sweepShares } from "./guestShare";
 import "../style.css";
 import "../bkb.css";
 import "./struktur.css";
-import { jsPDF } from "jspdf";
+import { jsPDF, loadPdf } from "../pdf";
 import { applyIcons } from "../icons";
 import { setupCommandSearch, setupRibbon } from "../ribbon";
 import { guidePanel } from "../guide";
@@ -817,6 +817,7 @@ async function doExport(kind: string): Promise<void> {
       if (kind === "svg") { download(`${base}-${view}.svg`, new Blob([s.svg], { type: "image/svg+xml" })); toast("SVG gespeichert."); }
       else if (kind === "png") { download(`${base}-${view}.png`, await svgToPng(s.svg, s.w, s.h)); toast("PNG gespeichert."); }
       else if (kind === "pdf") {
+        await loadPdf();
         const png = await svgToPng(s.svg, s.w, s.h, 2.5);
         const data = await new Promise<string>((res) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.readAsDataURL(png); });
         const landscape = s.w >= s.h;

@@ -4,7 +4,7 @@
  * sie dort angegeben ist. Länge, Höhe und eine offene Dicke sind reine Anschauung (Wall.auto) und gelten nirgends als Maß.
  */
 import { PLACEHOLDER_DEVICE_MM } from "../plan/elements";
-import { deviceHeight } from "../plan/device3d";
+import { deviceHeight } from "../plan/deviceHeight";
 import { add, dist, dot, flat, sub, v3, type V3 } from "./geo";
 import { edgesOf } from "./shape";
 import { farSide, room, shapes, type Survey } from "./survey";

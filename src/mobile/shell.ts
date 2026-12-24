@@ -12,6 +12,7 @@ import { numericValue, openNumberWheel, openSelectWheel } from "./wheel";
 import { setupDiag } from "./diag";
 import "./mobile.css";
 import { installMeetBadge } from "../besprechung/aktiv";
+import "../animPause";
 
 /** Rückgängig/Wiederholen der jeweiligen Seite (2D/3D, Leitungsplanung, Baugruppen, Mindmap) */
 const UNDO_IDS = ["btn-undo", "pl-undo", "asm-undo", "sm-undo"];
@@ -287,10 +288,12 @@ function setupDock(ribbon: HTMLElement): void {
   let raf = 0;
   bar.addEventListener("scroll", () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; mark(); }); }, { passive: true });
   let t = 0;
+  // derselbe Wert noch einmal gesetzt (z. B. bei jedem Neuzeichnen): nichts zu tun
+  const same = (m: MutationRecord) => (m.target as Element).getAttribute(m.attributeName!) === m.oldValue;
   // Änderungen an den Chips selbst (z. B. Markierung beim Schieben) dürfen das Dock nicht neu aufbauen
-  new MutationObserver((ms) => { if (ms.every((m) => chips.contains(m.target))) return; clearTimeout(t); t = window.setTimeout(render, 30); }).observe(ribbon, { subtree: true, attributes: true, attributeFilter: ["hidden", "aria-selected", "class"] });
-  const bodyObs = new MutationObserver(() => { clearTimeout(t); t = window.setTimeout(render, 30); });
-  bodyObs.observe(document.body, { attributes: true, attributeFilter: ["class"] });
+  new MutationObserver((ms) => { if (ms.every((m) => chips.contains(m.target) || same(m))) return; clearTimeout(t); t = window.setTimeout(render, 30); }).observe(ribbon, { subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ["hidden", "aria-selected", "class"] });
+  const bodyObs = new MutationObserver((ms) => { if (ms.every(same)) return; clearTimeout(t); t = window.setTimeout(render, 30); });
+  bodyObs.observe(document.body, { attributes: true, attributeOldValue: true, attributeFilter: ["class"] });
   render();
   // Dock-Höhe für Leisten und Fenster
   new ResizeObserver(() => document.documentElement.style.setProperty("--m-dock-h", `${ribbon.offsetHeight}px`)).observe(ribbon);

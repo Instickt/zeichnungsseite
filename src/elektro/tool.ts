@@ -6,7 +6,7 @@ import { drawDims, drawGhosts, elView } from "./draw";
 import type { Dev, Kind } from "./model";
 import { asDev, snapTo } from "./place";
 
-export interface ToolEnv { page(): PlanPage; vp(): Viewport; render(): void; place(d: Dev): void; room(a: Point, b: Point): void; light(): boolean }
+export interface ToolEnv { page(): PlanPage; vp(): Viewport; render(): void; /** nur die Vorschau neu zeichnen */ over(): void; place(d: Dev): void; room(a: Point, b: Point): void; light(): boolean }
 /** Was gerade gesetzt wird; die Auswahl steht im kleinen Fenster an der Zeichenfläche */
 export const picked: { kind: Kind; more: Partial<Dev> } = { kind: "steckdose2", more: {} };
 
@@ -16,7 +16,7 @@ export class ElTool {
   constructor(private env: ToolEnv) {}
   private at(w: Point): Dev | null { const v = elView(this.env.page()); return v ? asDev(picked.kind, snapTo(v.site, picked.kind, w), picked.more) : null; }
   onDown(w: Point): void { this.onMove(w); }
-  onMove(w: Point): void { this.hover = this.at(w); this.env.render(); }
+  onMove(w: Point): void { this.hover = this.at(w); this.env.over(); }
   onUp(w: Point): void { const d = this.at(w); this.hover = null; if (d) this.env.place(d); }
   onCancel(): void { this.hover = null; }
   overlay(g: SVGGElement): void {
@@ -30,7 +30,7 @@ export class RoomTool {
   private a: Point | null = null; private b: Point | null = null;
   constructor(private env: ToolEnv, private snap: (p: Point) => Point) {}
   onDown(w: Point): void { this.a = this.b = this.snap(w); }
-  onMove(w: Point): void { if (this.a) { this.b = this.snap(w); this.env.render(); } }
+  onMove(w: Point): void { if (this.a) { this.b = this.snap(w); this.env.over(); } }
   onUp(w: Point): void { const a = this.a, b = this.snap(w); this.a = this.b = null; if (a && Math.abs(b.x - a.x) > 500 && Math.abs(b.y - a.y) > 500) this.env.room(a, b); else this.env.render(); }
   onCancel(): void { this.a = this.b = null; }
   overlay(g: SVGGElement): void {

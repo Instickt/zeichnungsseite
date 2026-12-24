@@ -6,8 +6,8 @@
  * PNG: Wasserzeichen ins Bild zeichnen, danach Prüfung, dass es im Bild angekommen ist.
  * Ohne Wasserzeichen gibt es keinen Export.
  */
-import { jsPDF } from "jspdf";
-import { drawBrandInBox } from "../exporter";
+import { jsPDF, loadPdf } from "../pdf";
+import { drawBrandInBox } from "../brandPdf";
 import { loadBrand, type Brand } from "../branding";
 import { STATUS_LABEL, computeBom, formatQty } from "./bom";
 import { electroPages } from "../elektro/sheets";
@@ -40,6 +40,7 @@ export async function exportPlanPng(p: PlanProject, page: PlanPage, assets: Reco
 }
 
 export async function exportPlanPdf(p: PlanProject, page: PlanPage, assets: Record<string, string>, o: PlanExportOptions, today: string): Promise<PlanExportResult> {
+  await loadPdf();
   const brand = loadBrand();
   const specs = planSheetSpecs(page, o);
   let doc: jsPDF | null = null;
@@ -184,6 +185,7 @@ function assemblyPages(doc: jsPDF, p: PlanProject, brand: Brand, today: string):
 
 /** Montageplan und/oder Stückliste als eigenes PDF (ohne Planblatt). */
 export async function exportListsPdf(p: PlanProject, today: string, what: { assembly: boolean; bom: boolean }): Promise<PlanExportResult> {
+  await loadPdf();
   const brand = loadBrand();
   const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4", compress: false });
   doc.setProperties({ title: `${p.meta.name || "Planung"} – Montageplan`, creator: brand.name, subject: "Planungsunterlage, nicht geprüft und nicht verbindlich" });

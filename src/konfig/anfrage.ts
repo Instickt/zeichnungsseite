@@ -1,6 +1,6 @@
 /** Anfrage an den Lieferanten: als E-Mail mit fertigem Text und als PDF mit Bild. Verschickt wird sie vom Kunden selbst. */
-import { jsPDF } from "jspdf";
-import { drawBrandInBox } from "../exporter";
+import { jsPDF, loadPdf } from "../pdf";
+import { drawBrandInBox } from "../brandPdf";
 import { ASK, euro, missing, sumLabel, totalOf, VAT } from "../partner/prices";
 import type { View } from "./ansicht";
 import type { Line } from "./kern";
@@ -16,6 +16,7 @@ export function mailOf(a: Ask): { subject: string; text: string } {
   return { subject: `Anfrage ${a.title}${w.name ? `, ${w.name}` : ""}`, text: [`Guten Tag,`, ``, `ich möchte Folgendes anfragen:`, ...list, ``, ...a.facts.map(([k, t]) => `${k}: ${t}`), ...(w.text ? [``, w.text] : []), ``, `Bitte prüfen Sie die Angaben und schicken Sie mir ein Angebot.`, ``, ...who].join("\n") };
 }
 export async function askPdf(v: View, a: Ask, logo: string, picture: string): Promise<File> {
+  await loadPdf();
   const d = new jsPDF({ unit: "mm", format: "a4" }), pics = v.konf.preise, T = (t: string, x: number, y: number, size = 10, bold = false, align: "left" | "right" = "left") => { d.setFont("helvetica", bold ? "bold" : "normal"); d.setFontSize(size); d.text(t.replace(/\u00a0/g, " "), x, y, { align }); };
   const img = new Image(); img.src = logo; await img.decode().catch(() => undefined);
   drawBrandInBox(d, { x: 130, y: 14, w: 60, h: 18 }, { name: v.name, logo: /^data:image\/(png|jpeg)/.test(logo) ? logo : "", logoFormat: /jpeg/.test(logo.slice(0, 20)) ? "JPEG" : "PNG", logoAspect: img.naturalHeight / (img.naturalWidth || 1) || 0.4 });
