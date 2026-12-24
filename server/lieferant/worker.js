@@ -16,10 +16,11 @@
  *   POST /konto/abo | /konto/kuendigen → Vertrag durch den Lieferanten selbst, mit dem Preis, den er gesehen hat { cent, plan }
  *   Beides steht danach mit Nummer im Verlauf (meta.log): der Lieferant hat seine Bestätigung, der Betreiber eine neue Meldung.
  *   POST /konto/konf { tu: test|abo|kuendigen, cent } → Zusatzpaket „Konfiguratoren“: eigener kleiner Vertrag, unabhängig vom Leitungsplaner
+ *   POST /konto/auftrag { wish, cent } → nimmt das Angebot des Betreibers für einen eigenen Konfigurator an, zum angezeigten Preis
  *   POST /konto/wunsch { kind, text } → Wunsch oder Feedback an den Betreiber
  *   POST /shop/{anmelden,anfragen,verbinden} { token } → wer im Shop angemeldet ist, bekommt einen Einmal-Code für sein Konto
  *   POST /eintritt { code } → tauscht den Einmal-Code (2 Minuten gültig) gegen eine Sitzung (12 Stunden); POST /abmelden beendet sie
- *   POST /op/<aktion>  → Betreiber (Kopfzeile X-Betreiber = Geheimnis BETREIBER_CODE): neu, liste, stand, preis, bezahlt, wunsch, gesehen, tarife, konf, konfpreis, schluessel, loeschen
+ *   POST /op/<aktion>  → Betreiber (Kopfzeile X-Betreiber = Geheimnis BETREIBER_CODE): neu, liste, stand, preis, bezahlt, wunsch, gesehen, tarife, konf, konfpreis, eigen, schluessel, loeschen
  *
  * Stand eines Kontos: „neu“ (Lieferant richtet ein, Links noch zu), „test“ (30 Tage ab Start durch den Betreiber),
  * „abo“, „ende“ (gekündigt, Links laufen noch 30 Tage), „gesperrt“. Aus dem Test wird nie von allein ein Abo.
@@ -34,7 +35,14 @@
 const DAY = 86_400_000, WAIT = 15 * 60_000;
 const CODE_RE = /^[a-z0-9]{8,24}$/, SID_RE = /^[a-z0-9]{12}$/, KEY_RE = /^[A-Za-z0-9]{32}$/;
 const AREAS = ["klima", "heizung", "elektro", "lueftung"], FEATURES = ["kamera", "d3", "stueckliste", "angebot", "protokoll", "schall", "montage", "preise"];
-const KINDS = ["wunsch", "zusatz", "feedback"], WISH_STATES = ["neu", "pruefung", "geplant", "fertig", "nein"];
+const KINDS = ["wunsch", "zusatz", "feedback", "konfigurator"], WISH_STATES = ["neu", "pruefung", "geplant", "fertig", "nein"];
+/** Eigene Konfiguratoren: im Auftrag eines Lieferanten gebaut, liegen nur in seinem Konto (Speicher „eigen:<id>“) */
+const EID_RE = /^[a-z0-9-]{2,30}$/, MAX_EIGEN = 12, MAX_DEF = 100_000;
+export function cleanEigen(d) {
+  if (!isObj(d) || !EID_RE.test(d.id ?? "") || !str(d.name, 40)) return null; const l = {};
+  for (const k of ["felder", "rechnung", "zeilen", "hinweise", "koerper", "artikel"]) { if (!Array.isArray(d[k]) || d[k].length > 300) return null; l[k] = d[k]; }
+  const out = { id: d.id, name: str(d.name, 40), titel: str(d.titel, 80), sub: str(d.sub, 160), ...l, ...(isObj(d.schild) ? { schild: d.schild } : {}) }; return JSON.stringify(out).length > MAX_DEF || !l.artikel.every((x) => typeof x === "string") ? null : out;
+}
 /** Konfiguratoren und wozu ein Artikel darin gehören kann */
 export const KONF = { regale: ["k-regal", "k-boden"], scharniere: ["k-scharnier"], streifen: ["k-streifen", "k-schiene"] };
 const STAND = ["neu", "test", "abo", "ende", "gesperrt"];
@@ -73,7 +81,7 @@ export function cleanSupplier(s) {
   }
   if (isObj(s.pics)) for (const [k, v] of Object.entries(s.pics).slice(0, 2000)) if (/^[A-Za-z0-9_-]{1,20}$/.test(k) && image(v, 60_000)) pics[k] = v;
   return {
-    ...(isObj(s.konf) && CODE_RE.test(s.konf.code) && !codes.has(s.konf.code) ? { konf: { code: s.konf.code, an: Object.keys(KONF).filter((x) => Array.isArray(s.konf.an) && s.konf.an.includes(x)), preise: s.konf.preise === true } } : {}),
+    ...(isObj(s.konf) && CODE_RE.test(s.konf.code) && !codes.has(s.konf.code) ? { konf: { code: s.konf.code, an: Object.keys(KONF).filter((x) => Array.isArray(s.konf.an) && s.konf.an.includes(x)), preise: s.konf.preise === true, eigen: (Array.isArray(s.konf.eigen) ? s.konf.eigen : []).filter((x) => typeof x === "string" && EID_RE.test(x)).slice(0, MAX_EIGEN) } } : {}),
     ...(isObj(s.bill) ? { bill: { firma: str(s.bill.firma, 120), strasse: str(s.bill.strasse, 120), ort: str(s.bill.ort, 120), ust: str(s.bill.ust, 30), mail: str(s.bill.mail, 120) } } : {}),
     name: str(s.name, 80), short: str(s.short, 20), color: /^#[0-9a-f]{6}$/i.test(s.color) ? s.color : "#1f6fb2", logo: image(s.logo, 900_000), email: str(s.email, 120), phone: str(s.phone, 40),
     imprint: url(s.imprint), privacy: url(s.privacy), note: str(s.note, 300), source: str(s.source, 200), rights: rights(s.rights), ...(/^\d{4}-\d\d-\d\d$/.test(s.priced) ? { priced: s.priced } : {}), articles, pics, clients,
@@ -166,10 +174,10 @@ export function viewFor(s, code) {
   return { ...rest, ...(prices && priced ? { priced } : {}), articles, pics: Object.fromEntries(Object.entries(pics).filter(([k]) => used.has(k))), clients: [client] };
 }
 /** Was jemand über den Link der Konfiguratoren bekommt: Aussehen, Kontakt und nur die Artikel, die in einen eingeschalteten Konfigurator gehören */
-export function konfView(s, code) {
-  if (!s?.konf || s.konf.code !== code || !s.konf.an.length) return null;
-  const uses = s.konf.an.flatMap((x) => KONF[x]), articles = s.articles.filter((a) => a.show && uses.includes(a.use)).map((a) => { if (s.konf.preise) return a; const { cent: _p, ...open } = a; return open; }), used = new Set(articles.map((a) => a.pic));
-  return { name: s.name, short: s.short, color: s.color, logo: s.logo, email: s.email, phone: s.phone, imprint: s.imprint, privacy: s.privacy, ...(s.konf.preise && s.priced ? { priced: s.priced } : {}), konf: s.konf, articles, pics: Object.fromEntries(Object.entries(s.pics).filter(([k]) => used.has(k))) };
+export function konfView(s, code, eigene = []) {
+  if (!s?.konf || s.konf.code !== code) return null; const eigen = eigene.filter((x) => (s.konf.eigen ?? []).includes(x.id)), nos = new Set(eigen.flatMap((x) => x.artikel)); if (!s.konf.an.length && !eigen.length) return null;
+  const uses = s.konf.an.flatMap((x) => KONF[x]), articles = s.articles.filter((a) => a.show && (uses.includes(a.use) || nos.has(a.no))).map((a) => { if (s.konf.preise) return a; const { cent: _p, ...open } = a; return open; }), used = new Set(articles.map((a) => a.pic));
+  return { name: s.name, short: s.short, color: s.color, logo: s.logo, email: s.email, phone: s.phone, imprint: s.imprint, privacy: s.privacy, ...(s.konf.preise && s.priced ? { priced: s.priced } : {}), konf: s.konf, ...(eigen.length ? { eigen } : {}), articles, pics: Object.fromEntries(Object.entries(s.pics).filter(([k]) => used.has(k))) };
 }
 /** Vertrag über die Konfiguratoren; vor dem ersten Test „neu“ */
 export const konfOf = (meta) => meta?.konf ?? { stand: "neu", until: 0 };
@@ -201,19 +209,31 @@ export class Konto {
     for (let i = 0; i < n; i++) put[`d${i}`] = t.slice(i * PART, (i + 1) * PART);
     await this.store.transaction(async (tx) => { await tx.put(put); for (let i = n; i < old; i++) await tx.delete(`d${i}`); });
   }
+  async eigene() { return [...(await this.store.list({ prefix: "eigen:" })).values()]; }
   async fetch(request) {
     const path = new URL(request.url).pathname, d = await request.json(), meta = settle(await this.store.get("meta"));
     if (path === "/neu") { if (meta) return json({ error: "gibt es schon" }, 409); await this.write(d.supplier, { stand: "neu", until: 0, rev: 1, created: Date.now(), cent: d.cent }); return json({ ok: true }, 201); }
     if (!meta) return json({ error: "weg" }, 404);
-    if (path === "/lesen") return json({ meta, supplier: await this.read(), wishes: (await this.store.get("wishes")) ?? [] });
+    if (path === "/lesen") return json({ meta, supplier: await this.read(), wishes: (await this.store.get("wishes")) ?? [], eigen: await this.eigene() });
+    if (path === "/eigen") {
+      const old = await this.eigene();
+      if (d.weg) { await this.store.delete(`eigen:${d.weg}`); return json({ ok: true }); }
+      if (old.length >= MAX_EIGEN && !old.some((x) => x.id === d.def.id)) return json({ error: "Mehr eigene Konfiguratoren gehen nicht." }, 409); await this.store.put(`eigen:${d.def.id}`, d.def); return json({ ok: true });
+    }
+    if (path === "/auftrag") {
+      const list = (await this.store.get("wishes")) ?? [], w = list.find((x) => x.id === d.wish); if (!w || w.kind !== "konfigurator" || !w.cent || w.ok || w.state === "nein" || meta.stand === "gesperrt") return json({ error: "Das geht im Moment nicht." }, 409);
+      if (d.cent !== w.cent) return json({ error: "Preis", cent: w.cent }, 409);
+      const now = Date.now(), wishes = list.map((x) => (x === w ? { ...x, ok: now, state: "geplant" } : x)), next = { ...meta, log: [{ nr: newNr(), at: now, kind: "auftrag", by: "lieferant", cent: w.cent, text: w.text.slice(0, 200) }, ...(meta.log ?? [])].slice(0, 60) };
+      await this.store.put({ wishes, meta: next }); return json({ meta: next, wishes });
+    }
     if (path === "/wunsch") {
       const wishes = addWish((await this.store.get("wishes")) ?? [], d, newSid());
       if (!wishes) return json({ error: "Format" }, 400); if (typeof wishes === "string") return json({ error: wishes }, 429);
       await this.store.put("wishes", wishes); return json({ wishes }, 201);
     }
     if (path === "/antwort") {
-      const list = (await this.store.get("wishes")) ?? []; if (!list.some((w) => w.id === d.wish)) return json({ error: "Diesen Eintrag gibt es nicht mehr." }, 404);
-      const wishes = list.map((w) => (w.id === d.wish ? { ...w, state: d.state, answer: d.answer } : w)); await this.store.put("wishes", wishes); return json({ wishes });
+      const list = (await this.store.get("wishes")) ?? []; if (d.cent && list.some((w) => w.id === d.wish && (w.ok || w.kind !== "konfigurator") && w.cent !== d.cent)) return json({ error: "Der Preis lässt sich nicht mehr ändern, der Auftrag ist schon erteilt." }, 409); if (!list.some((w) => w.id === d.wish)) return json({ error: "Diesen Eintrag gibt es nicht mehr." }, 404);
+      const wishes = list.map((w) => (w.id === d.wish ? { ...w, state: d.state, answer: d.answer, ...(w.ok || d.cent === undefined ? {} : { cent: d.cent }) } : w)); await this.store.put("wishes", wishes); return json({ wishes });
     }
     if (path === "/pruefen") return json({ ok: d.rev === meta.rev, rev: meta.rev });
     if (path === "/speichern") {
@@ -229,7 +249,7 @@ export class Konto {
       return json({ error: "pause", pause: { name: s.name, short: s.short, color: s.color, logo: s.logo, email: s.email, phone: s.phone } }, 404);
     }
     if (path === "/konf") {
-      const s = await this.read(), v = konfView(s, d.code); if (!v) return json({ error: "nicht aktiv" }, 404);
+      const s = await this.read(), v = konfView(s, d.code, await this.eigene()); if (!v) return json({ error: "nicht aktiv" }, 404);
       return konfOpen(meta) ? json({ rev: meta.rev, supplier: v }) : json({ error: "pause", pause: { name: s.name, short: s.short, color: s.color, logo: s.logo, email: s.email, phone: s.phone } }, 404);
     }
     if (path === "/konfvertrag") {
@@ -406,7 +426,7 @@ export default {
       const r = await post(dir, "/code", { value: CODE_RE.test(k[1]) ? k[1] : "", ip }); if (!r.ok) return pass(r);
       return pass(await post(konto((await r.json()).sid), "/kunde", { code: k[1] }));
     }
-    if (/^\/(konto(\/(abo|kuendigen|wunsch|konf))?|abmelden)$/.test(path)) {
+    if (/^\/(konto(\/(abo|kuendigen|wunsch|konf|auftrag))?|abmelden)$/.test(path)) {
       const key = /^Bearer (\S+)$/.exec(request.headers.get("Authorization") ?? "")?.[1] ?? "", r = await post(dir, "/key", { value: KEY_RE.test(key) ? await sha256(`k:${key}`) : "", ip });
       if (!r.ok) return json({ error: r.status === 429 ? "warten" : "anmelden" }, r.status === 429 ? 429 : 401, h);
       const { sid } = await r.json();
@@ -415,6 +435,7 @@ export default {
         if (request.method !== "POST") return json({ error: "nicht gefunden" }, 404, h);
         if (path === "/konto/kuendigen") return pass(await post(konto(sid), "/kuendigen", {}));
         if (path === "/konto/wunsch") { const d = await body(); return d ? pass(await post(konto(sid), "/wunsch", { kind: d.kind, text: d.text })) : json({ error: "Format" }, 400, h); }
+        if (path === "/konto/auftrag") { const d = await body(); return d ? pass(await post(konto(sid), "/auftrag", { wish: str(d.wish, 12), cent: d.cent })) : json({ error: "Format" }, 400, h); }
         if (path === "/konto/konf") { const d = await body(); return d ? pass(await post(konto(sid), "/konfvertrag", { tu: d.tu, cent: d.cent, preis: await konfPrice(), by: "lieferant" })) : json({ error: "Format" }, 400, h); }
         const b = await body(); return pass(await post(konto(sid), "/abo", { cent: b?.cent, plan: str(b?.plan, 12), tiers: await tiers() }));
       }
@@ -432,7 +453,7 @@ export default {
       if (!env.BETREIBER_CODE) return json({ error: "nocode" }, 503, h);
       const a = await post(dir, "/op", { code: request.headers.get("X-Betreiber") ?? "", ip }); if (!a.ok) return pass(a);
       const d = await body(); if (!d) return json({ error: "Format" }, 400, h);
-      if (o[1] === "liste") { const { list } = await (await post(dir, "/liste", {})).json(); return json({ list: await Promise.all(list.map(async (x) => { const r = await post(konto(x.id), "/lesen", {}); if (!r.ok) return x; const { meta, supplier: s, wishes } = await r.json(); return { ...x, stand: meta.stand, until: meta.until, open: isOpen(meta), cent: meta.cent ?? 0, vertrag: agreed(meta), months: months(meta), articles: s.articles.length, clients: s.clients.length, wishes, log: meta.log ?? [], bill: s.bill, active: active(s), limit: limitOf(meta), jahr: meta.contracts?.at(-1)?.year ? meta.contracts.at(-1).end : 0, konf: konfInfo(meta) }; })), tiers: await tiers(), konfpreis: await konfPrice() }, 200, h); }
+      if (o[1] === "liste") { const { list } = await (await post(dir, "/liste", {})).json(); return json({ list: await Promise.all(list.map(async (x) => { const r = await post(konto(x.id), "/lesen", {}); if (!r.ok) return x; const { meta, supplier: s, wishes, eigen } = await r.json(); return { ...x, stand: meta.stand, until: meta.until, open: isOpen(meta), cent: meta.cent ?? 0, vertrag: agreed(meta), months: months(meta), articles: s.articles.length, clients: s.clients.length, wishes, log: meta.log ?? [], bill: s.bill, active: active(s), limit: limitOf(meta), jahr: meta.contracts?.at(-1)?.year ? meta.contracts.at(-1).end : 0, konf: konfInfo(meta), eigen }; })), tiers: await tiers(), konfpreis: await konfPrice() }, 200, h); }
       if (o[1] === "tarife") { const l = cleanTiers(d.tiers); return l ? pass(await post(dir, "/tarife", { tiers: l })) : json({ error: "Diese Preise gehen nicht. Jede Stufe braucht einen Betrag und eine eigene Grenze." }, 400, h); }
       if (o[1] === "konfpreis") { const cent = cleanCent(d.cent); return cent === null ? json({ error: "Dieser Preis geht nicht." }, 400, h) : pass(await post(dir, "/konfpreis", { cent })); }
       if (o[1] === "neu") {
@@ -447,7 +468,11 @@ export default {
         if (d.tu === "preis") { const cent = cleanCent(d.cent); return cent === null ? json({ error: "Dieser Preis geht nicht." }, 400, h) : pass(await post(konto(d.id), "/konfcent", { cent })); }
         return ["test", "kuendigen"].includes(d.tu) ? pass(await post(konto(d.id), "/konfvertrag", { tu: d.tu, preis: await konfPrice(), by: "betreiber" })) : json({ error: "Format" }, 400, h);
       }
-      if (o[1] === "wunsch") return WISH_STATES.includes(d.state) ? pass(await post(konto(d.id), "/antwort", { wish: str(d.wish, 12), state: d.state, answer: lines(d.answer, 1000) })) : json({ error: "Stand" }, 400, h);
+      if (o[1] === "wunsch") return WISH_STATES.includes(d.state) ? pass(await post(konto(d.id), "/antwort", { wish: str(d.wish, 12), state: d.state, answer: lines(d.answer, 1000), ...(cleanCent(d.cent) !== null && d.cent !== undefined ? { cent: d.cent } : {}) })) : json({ error: "Stand" }, 400, h);
+      if (o[1] === "eigen") {
+        if (d.weg !== undefined) return EID_RE.test(d.weg) ? pass(await post(konto(d.id), "/eigen", { weg: d.weg })) : json({ error: "Format" }, 400, h);
+        const def = cleanEigen(d.def); return def ? pass(await post(konto(d.id), "/eigen", { def })) : json({ error: "Diese Datei ist kein gültiger Konfigurator oder zu groß." }, 400, h);
+      }
       if (o[1] === "gesehen") return pass(await post(konto(d.id), "/gesehen", { nr: str(d.nr, 8) }));
       if (o[1] === "bezahlt") return pass(await post(konto(d.id), "/bezahlt", { month: str(d.month, 10), konf: d.konf === true, paid: d.paid !== false }));
       if (o[1] === "schluessel") { const key = newKey(), r = await post(dir, "/schluessel", { sid: d.id, key: await sha256(`k:${key}`) }); return r.ok ? json({ key }, 200, h) : pass(r); }

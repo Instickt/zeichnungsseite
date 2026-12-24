@@ -10,6 +10,7 @@ import { accountKey, setAccountKey } from "../partner/remote";
 import { amount, askPdf, mailOf, nameOf, sum, type Ask, type Who } from "./anfrage";
 import { KONFS, findView, type View } from "./ansicht";
 import type { Scene3 } from "./buehne";
+import { solve, valuesFor, type Eigen, type Result, type Val } from "./eigen";
 import { CURTAIN, DOOR0, LEAF, OVER, ROOM, canAdd, curtain, curtainLines, de, dims, doorLoad, hingeLines, place, rackLines, rackSizes, stripFor, stripSizes, type Curtain, type Door, type KonfId, type Leaf, type Line, type Plan, type Room, type Wall } from "./kern";
 
 const q = new URLSearchParams(location.search), root = document.getElementById("kf")!, MEM = "bkbcadx.konf.mass", WHO = "bkbcadx.konf.wer", read = <T,>(k: string, d: T): T => { try { return { ...d, ...(JSON.parse(localStorage.getItem(k) ?? "{}") as Partial<T>) }; } catch { return d; } }, keep = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* egal */ } };
@@ -19,10 +20,13 @@ if ("view" in found) await run(found.view, found.test); else {
   root.append(h("section", { class: "kf-zu" }, ...(p?.logo ? [h("img", { src: p.logo, alt: p.name })] : []), h("h1", { text: t[0] }), h("p", { text: t[1] }), ...(p?.phone ? [h("a", { href: `tel:${p.phone.replace(/[^\d+]/g, "")}`, text: p.phone })] : []), ...(p?.email ? [h("a", { href: `mailto:${p.email}`, text: p.email })] : []), btn("Noch einmal versuchen", () => location.reload(), "kf-k")));
 }
 
+interface Tab { id: string; name: string; title: string; sub: string }
 async function run(v: View, test: "" | "angebot" | "konto"): Promise<void> {
-  const list = KONFS.filter((k) => v.konf.an.includes(k.id)), only = list.find((k) => k.id === q.get("w")), frame = q.has("rahmen"), short = v.short || v.name, logo = v.logo || wordmark(short, v.color);
-  let on: KonfId = (only ?? list.find((k) => `#${k.id}` === location.hash) ?? list[0]).id;
-  const mass = read<{ regale: Room; scharniere: Door; streifen: Curtain; choice: Record<string, string>; breite: boolean }>(MEM, { regale: ROOM, scharniere: DOOR0, streifen: CURTAIN, choice: {}, breite: false }), R = { ...ROOM, ...mass.regale, wand: { ...ROOM.wand, ...mass.regale.wand } }, D = { ...DOOR0, ...mass.scharniere }, C = { ...CURTAIN, ...mass.streifen }, choice = mass.choice;
+  const mine = new Map((v.eigen ?? []).map((x): [string, Eigen] => [`e-${x.id}`, x])), list = [...KONFS.filter((k) => v.konf.an.includes(k.id)).map((k): Tab => k), ...[...mine].map(([id, x]): Tab => ({ id, name: x.name, title: x.titel, sub: x.sub }))], only = list.find((k) => k.id === q.get("w")), frame = q.has("rahmen"), short = v.short || v.name, logo = v.logo || wordmark(short, v.color);
+  if (!list.length) { root.append(h("section", { class: "kf-zu" }, h("h1", { text: "Noch nichts eingeschaltet" }), h("p", { text: "Im Lieferanten-Konto lässt sich auswählen, welche Konfiguratoren hier erscheinen." }))); return; }
+  let on: string = (only ?? list.find((k) => `#${k.id}` === location.hash) ?? list[0]).id;
+  const mass = read<{ regale: Room; scharniere: Door; streifen: Curtain; choice: Record<string, string>; breite: boolean; eigen: Record<string, Record<string, Val>> }>(MEM, { eigen: {}, regale: ROOM, scharniere: DOOR0, streifen: CURTAIN, choice: {}, breite: false }), R = { ...ROOM, ...mass.regale, wand: { ...ROOM.wand, ...mass.regale.wand } }, D = { ...DOOR0, ...mass.scharniere }, C = { ...CURTAIN, ...mass.streifen }, choice = mass.choice;
+  const E: Record<string, Record<string, Val>> = Object.fromEntries([...mine].map(([id, x]) => [id, valuesFor(x, mass.eigen[id])])); let made: Result | null = null;
   /** Streifenbreite selbst gewählt? Sonst richtet sie sich nach der Höhe */
   let own = mass.breite;
   const style = document.documentElement.style; style.setProperty("--c", v.color); style.setProperty("--auf", isLight(v.color) ? "#12202a" : "#fff"); document.title = `Konfigurator | ${v.name}`;
@@ -36,7 +40,7 @@ async function run(v: View, test: "" | "angebot" | "konto"): Promise<void> {
   root.append(...(frame ? [] : [h("header", { class: "kf-top" }, h("div", {}, mark, ...(v.phone ? [h("a", { href: `tel:${v.phone.replace(/[^\d+]/g, "")}`, text: v.phone })] : [])))]),
     h("main", {}, ...(only || list.length < 2 ? [] : [nav]), h("div", { class: "kf-titel" }, title, sub), h("div", { class: "kf-plan" }, form, h("div", { class: "kf-rechts" }, h("div", { class: "kf-buehne" }, view, hints))), h("section", { class: "kf-liste", "aria-label": "Deine Liste" }, h("h2", { text: "Das brauchst du" }), rows, total, h("div", { class: "kf-do" }, ask, h("small", { text: `Unverbindlich. Deine Anfrage geht direkt an ${v.name}.` })))),
     h("footer", { class: "kf-fuss" }, h("span", { text: v.name }), ...legal), bar, say);
-  if (test) root.prepend(h("div", { class: "kf-probe" }, h("span", { text: test === "angebot" ? "Beispiel mit erfundenen Artikeln und Preisen" : "Vorschau. So sehen es deine Kunden." }), btn(test === "angebot" ? "Zurück zum Angebot" : "Zurück zum Konto", () => { const key = accountKey(); sessionStorage.removeItem("bkbcadx.konf.vorschau"); setAccountKey(key); location.href = test === "angebot" ? "./lieferanten-angebot.html#konfiguratoren" : "./lieferant.html#konfiguratoren"; }, "kf-back")));
+  if (test) root.prepend(h("div", { class: "kf-probe" }, h("span", { text: test === "angebot" ? "Beispiel mit erfundenen Artikeln und Preisen" : "Vorschau. So sehen es deine Kunden." }), btn(test === "angebot" ? "Zurück zum Angebot" : q.has("betreiber") ? "Zurück zur Verwaltung" : "Zurück zum Konto", () => { const key = accountKey(); sessionStorage.removeItem("bkbcadx.konf.vorschau"); setAccountKey(key); location.href = test === "angebot" ? "./lieferanten-angebot.html#konfiguratoren" : q.has("betreiber") ? "./lieferant.html?betreiber" : "./lieferant.html#konfiguratoren"; }, "kf-back")));
 
   // ---- Felder ----
   let syncs: (() => void)[] = [];
@@ -72,9 +76,22 @@ async function run(v: View, test: "" | "angebot" | "konto"): Promise<void> {
     ],
   };
 
+  /** Felder eines eigenen Konfigurators, in den Gruppen seiner Beschreibung */
+  function ownForm(d: Eigen, val: Record<string, Val>): HTMLElement[] {
+    const names = [...new Set(d.felder.map((f) => f.gruppe ?? "Deine Maße"))];
+    return names.map((g, i) => group(names.length > 1 ? `${i + 1}. ${g}` : g, ...d.felder.filter((f) => (f.gruppe ?? "Deine Maße") === g).map((f) => {
+      const el = f.typ === "zahl" ? num(f.name, f.einheit, () => val[f.id] as number, (n) => (val[f.id] = n), { min: f.min, max: f.max, step: f.schritt, k: 1 }) : one(f.name, () => (made && !made.felder.has(f.id) ? [] : f.werte.map((w): [Val, string, string?] => [w.w, w.name, w.text])), () => val[f.id], (x) => (val[f.id] = x));
+      if (f.typ === "zahl") syncs.push(() => (el.hidden = !!made && !made.felder.has(f.id))); return el;
+    })));
+  }
+
   // ---- Rechnen und zeigen ----
   let scene: Scene3 | null | undefined, models: typeof import("./modelle") | null = null, lines: Line[] = [], facts: [string, string][] = [], plan: Plan | null = null;
   function calc(): string[] {
+    const d = mine.get(on); if (d) {
+      try { made = solve(d, E[on], v.articles); lines = made.lines; facts = made.facts; return made.hints.length ? made.hints : [lines.length ? "Das passt so zusammen." : "Noch nichts ausgewählt."]; }
+      catch { made = null; lines = []; facts = []; return ["Mit diesen Angaben geht es nicht. Bitte ändere eine davon."]; }
+    }
     if (on === "regale") {
       const z = rackSizes(v.articles, R.tief, R.hoch); if (!z.tief.includes(R.tief)) R.tief = z.tief[0]; const hs = rackSizes(v.articles, R.tief, R.hoch); if (!hs.hoch.includes(R.hoch)) R.hoch = hs.hoch[0]; if (!canAdd(R, v.articles)) R.mehr = 0;
       plan = place(R, rackSizes(v.articles, R.tief, R.hoch).lang); lines = rackLines(R, plan, v.articles, choice); const N: Record<Wall, string> = { h: "hinten", l: "links", r: "rechts", m: "Mitte" };
@@ -100,29 +117,29 @@ async function run(v: View, test: "" | "angebot" | "konto"): Promise<void> {
     if (sel) { sel.value = l.article?.no ?? ""; sel.addEventListener("change", () => { choice[l.key] = sel.value; refresh(); }); }
     return h("div", { class: "kf-zeile", "data-key": l.key }, ...picOf(l.article), h("span", {}, h("b", { text: l.text }), sel ?? h("small", { text: l.article ? `${l.article.no} · ${l.article.name}` : `${short} bietet dir das Passende an.` }), ...(sel && l.article ? [h("small", { text: l.article.no })] : [])), h("span", { class: "kf-menge" }, h("b", { text: amount(l) }), ...cost(l)));
   }
-  const none = () => on === "regale" && !plan?.units.length;
+  const none = () => (mine.has(on) ? !lines.length : on === "regale" && !plan?.units.length);
   function draw(): void {
     rows.replaceChildren(...lines.map(row)); if (!lines.length) rows.append(h("p", { class: "kf-leer", text: "Noch nichts ausgewählt." }));
     const t = sum(lines), gap = missing(t); total.hidden = !v.konf.preise || !t.net; total.replaceChildren(h("span", {}, sumLabel(t), h("small", { text: [gap, `zuzüglich ${t.vat ? "19 % MwSt." : "MwSt."} und Lieferung`].filter(Boolean).join(", ") })), h("b", { text: euro(t.net) }));
-    ask.disabled = none(); const m = bar.querySelector("button")!; m.disabled = none(); bar.querySelector("span")!.replaceChildren(...(none() ? ["Noch nichts ausgewählt"] : [on === "scharniere" ? `${doorLoad(D).n} Scharniere` : on === "streifen" ? `${curtain(C).n} Streifen` : `${plan!.units.length} ${plan!.units.length === 1 ? "Regal" : "Regale"}`, ...(!total.hidden ? [h("small", { text: `${euro(t.net)} netto` })] : [])]));
+    ask.disabled = none(); const m = bar.querySelector("button")!; m.disabled = none(); bar.querySelector("span")!.replaceChildren(...(none() ? ["Noch nichts ausgewählt"] : [mine.has(on) ? mine.get(on)!.name : on === "scharniere" ? `${doorLoad(D).n} Scharniere` : on === "streifen" ? `${curtain(C).n} Streifen` : `${plan!.units.length} ${plan!.units.length === 1 ? "Regal" : "Regale"}`, ...(!total.hidden ? [h("small", { text: `${euro(t.net)} netto` })] : [])]));
   }
   function show3d(): void {
-    if (!scene || !models) return; if (on === "regale") models.showRoom(scene, R, plan!); else if (on === "scharniere") models.showDoor(scene, D); else models.showCurtain(scene, C);
+    if (!scene || !models) return; const d = mine.get(on); if (d) { if (made) models.showOwn(scene, d.id, made); } else if (on === "regale") models.showRoom(scene, R, plan!); else if (on === "scharniere") models.showDoor(scene, D); else models.showCurtain(scene, C);
   }
   let frameId = 0;
   function refresh(): void {
     const t = calc(); for (const s of syncs) s(); hints.replaceChildren(h("b", { text: t[0] }), ...t.slice(1).map((x) => h("span", { text: x }))); view.setAttribute("aria-label", `3D-Ansicht. ${t[0]}`); draw();
-    cancelAnimationFrame(frameId); frameId = requestAnimationFrame(show3d); keep(MEM, { regale: R, scharniere: D, streifen: C, choice, breite: own });
+    cancelAnimationFrame(frameId); frameId = requestAnimationFrame(show3d); keep(MEM, { regale: R, scharniere: D, streifen: C, choice, breite: own, eigen: E });
   }
-  function go(id: KonfId): void {
-    on = id; const k = KONFS.find((x) => x.id === id)!; title.textContent = k.title; sub.textContent = k.sub; nav.replaceChildren(...list.map((x) => { const b = btn(x.name, () => { history.replaceState(null, "", `#${x.id}`); go(x.id); }); b.setAttribute("aria-current", String(x.id === id)); b.dataset.k = x.id; return b; }));
-    syncs = []; more = 4; form.replaceChildren(...FORM[id]()); refresh();
+  function go(id: string): void {
+    on = id; made = null; const k = list.find((x) => x.id === id)!; title.textContent = k.title; sub.textContent = k.sub; nav.replaceChildren(...list.map((x) => { const b = btn(x.name, () => { history.replaceState(null, "", `#${x.id}`); go(x.id); }); b.setAttribute("aria-current", String(x.id === id)); b.dataset.k = x.id; return b; })); const now = nav.querySelector<HTMLElement>('[aria-current="true"]'); if (now) nav.scrollLeft = now.offsetLeft - nav.offsetLeft - 60;
+    syncs = []; more = 4; const d = mine.get(id); if (d) calc(); form.replaceChildren(...(d ? ownForm(d, E[id]) : FORM[id as KonfId]())); refresh();
   }
   go(on);
 
   // ---- Anfrage ----
   function openAsk(): void {
-    const w = read<Who>(WHO, { name: "", no: "", mail: "", phone: "", text: "" }); w.text = ""; const k = KONFS.find((x) => x.id === on)!, d = h("dialog", { class: "kf-dlg", "aria-label": "Anfrage" }), shut = () => { d.close(); d.remove(); };
+    const w = read<Who>(WHO, { name: "", no: "", mail: "", phone: "", text: "" }); w.text = ""; const k = list.find((x) => x.id === on)!, d = h("dialog", { class: "kf-dlg", "aria-label": "Anfrage" }), shut = () => { d.close(); d.remove(); };
     const f = (label: string, key: keyof Who, type = "text", ac = "") => { const i = type === "area" ? h("textarea", { rows: "3", maxlength: "600" }) : h("input", { type, value: w[key], maxlength: "120", autocomplete: ac }); i.dataset.w = key; i.addEventListener("input", () => { w[key] = i.value; if (key !== "text") keep(WHO, { ...w, text: "" }); }); return h("label", {}, label, i); };
     const data = (): Ask => ({ title: k.name, facts, lines, who: w, at: new Date() });
     const pdf = btn("PDF laden", async () => { pdf.disabled = true; try { const x = await askPdf(v, data(), logo, scene?.shot() ?? ""), u = URL.createObjectURL(x); (window as unknown as { __pdf?: File }).__pdf = x; h("a", { href: u, download: x.name }).click(); setTimeout(() => URL.revokeObjectURL(u), 120_000); tell("Die PDF ist gespeichert."); } catch { tell("Die PDF ließ sich nicht erstellen. Bitte versuch es noch einmal."); } pdf.disabled = false; }, "kf-k kf-leer2", "kf-pdf");

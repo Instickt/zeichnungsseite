@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { centOf } from "../src/partner/money";
 import { KONF_USES } from "../src/konfig/ansicht";
-import { KONF, konfInfo, konfOpen, konfStep, konfView, addWish, agreed, canCancel, canReopen, cancel, cleanCent, cleanSupplier, cleanTiers, isOpen, limitOf, months, note, offersFor, orderKind, priceOf, settle, subscribe, viewFor, type Meta } from "../server/lieferant/worker.js";
+import def from "./fixtures/eigener-konfigurator.json";
+import { cleanEigen, KONF, konfInfo, konfOpen, konfStep, konfView, addWish, agreed, canCancel, canReopen, cancel, cleanCent, cleanSupplier, cleanTiers, isOpen, limitOf, months, note, offersFor, orderKind, priceOf, settle, subscribe, viewFor, type Meta } from "../server/lieferant/worker.js";
 
 const day = 86_400_000, T = Date.UTC(2027, 0, 1, 9), test: Meta = { stand: "test", until: T + 30 * day };
 describe("Vertrag der Lieferanten", () => {
@@ -98,6 +99,11 @@ describe("Paket Konfiguratoren", () => {
   it("zeigt nur eigene Artikel für eingeschaltete Konfiguratoren, nie Kunden oder Anschrift", () => {
     const c = cleanSupplier(s)!, v = konfView(c, "konfcode23")!; expect(v.articles.map((a) => a.no)).toEqual(["R1"]); expect(v.articles[0]).not.toHaveProperty("cent"); expect(JSON.stringify(v)).not.toMatch(/Kunde Eins|geheim|intern|L1/);
     expect(konfView(c, "abcdefgh23")).toBeNull(); expect(viewFor(c, "konfcode23")).toBeNull(); expect(viewFor(c, "abcdefgh23")).not.toHaveProperty("konf"); expect(cleanSupplier({ ...s, konf: { code: "abcdefgh23", an: [] } })).not.toHaveProperty("konf");
+  });
+  it("eigene Konfiguratoren nur, wenn sie diesem Lieferanten gehören und eingeschaltet sind", () => {
+    const e = cleanEigen(def)!, art = [...s.articles, { no: "WB-buche", name: "Platte", use: "" }], on = cleanSupplier({ ...s, articles: art, konf: { ...s.konf, an: [], eigen: ["werkbank", "../x"] } })!, off = cleanSupplier({ ...s, articles: art, konf: { ...s.konf, eigen: [] } })!;
+    expect(konfView(on, "konfcode23", [e])!.eigen!.map((x) => x.id)).toEqual(["werkbank"]); expect(konfView(on, "konfcode23", [e])!.articles.map((a) => a.no)).toEqual(["WB-buche"]);
+    expect(konfView(off, "konfcode23", [e])).not.toHaveProperty("eigen"); expect(konfView(on, "konfcode23", [])).toBeNull(); expect(cleanEigen({ ...def, id: "../../x" })).toBeNull(); expect(cleanEigen({ ...def, koerper: "x" })).toBeNull();
   });
   it("Server und Programm kennen dieselben Zuordnungen", () => expect(KONF).toEqual(KONF_USES));
 });

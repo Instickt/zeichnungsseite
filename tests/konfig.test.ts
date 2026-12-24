@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CURTAIN, DOOR0, ROOM, curtain, curtainLines, doorLoad, fill, hingeLines, place, rackLines, rackSizes, stripFor, stripSizes, type Room } from "../src/konfig/kern";
+import { formula, problems, solve, startOf, unknownNos, valuesFor, type Eigen } from "../src/konfig/eigen";
 import type { Article } from "../src/partner/config";
 import { guess } from "../src/partner/importer";
 
@@ -35,3 +36,15 @@ describe("Streifenvorhang", () => {
 describe("Vorschläge beim Hochladen", () => it("erkennt Maße in der Bezeichnung", () => {
   expect(guess("Lagerregal 1200x500x1800 mm, verzinkt")).toEqual({ use: "k-regal", size: "1200 × 500 × 1800 mm" }); expect(guess("Fachboden für Regal 1200 x 500 mm")).toEqual({ use: "k-boden", size: "1200 × 500 mm" }); expect(guess("Kühltürscharnier steigend bis 80 kg")).toEqual({ use: "k-scharnier", size: "80 kg" }); expect(guess("PVC-Streifen 200 x 2 mm, Rolle 50 m")).toEqual({ use: "k-streifen", size: "200 × 2 mm" }); expect(guess("Regalbeschriftung")).toEqual({ use: "", size: "" });
 }));
+import raw from "./fixtures/eigener-konfigurator.json";
+describe("Eigene Konfiguratoren", () => {
+  const d = raw as unknown as Eigen, f = (s: string, e: Record<string, number | string> = {}) => formula(s)(new Map(Object.entries(e)));
+  it("rechnet wie gewohnt", () => { expect(f("2 + 3 * 4 - 6 / 2")).toBe(11); expect(f("10 - 3 - 2")).toBe(5); expect(f("-(2 - 5) * 2")).toBe(6); expect(f('a == "x" && b >= 2 ? 1 : 0', { a: "x", b: 2 })).toBe(1); expect(f("auf(7 / 2) + max(1, 5, 3)")).toBe(9); expect(f("a > 5 ? 1 : a > 2 ? 2 : 3", { a: 3 })).toBe(2); });
+  it("führt nie fremden Programmcode aus", () => { for (const s of ["constructor", "alert(1)", "a.b", "a[0]", "x = 1", "1; 2", "`a`", "constructor(1)", "", "1 +", "(1"]) expect(() => f(s, { a: 1 }), s).toThrow(); expect(() => f("1 / 0")).toThrow(); expect(() => f(`${"(".repeat(200)}1${")".repeat(200)}`)).toThrow(); });
+  it("Beispiel: Liste, Artikel, Regeln und Körper", () => {
+    expect(problems(d)).toEqual([]); const art = [A("WB-buche", "", "", "Meter", 1), A("WB-FUSS", "", "")], v = solve(d, startOf(d), art); expect(v.lines.map((l) => [l.text, l.need, l.article?.no, l.packs])).toEqual([["Arbeitsplatte Buche, 2.000 mm", "2 m", "WB-buche", 2], ["Fußgestell, 850 mm hoch", "2 Stück", "WB-FUSS", 2], ["Schubladenblock mit 3 Schubladen", "1 Stück", undefined, null]]);
+    const g = solve(d, { ...startOf(d), b: 2400, schub: 0 }, art); expect(g.hints).toHaveLength(2); expect(g.felder.has("schloss")).toBe(false); expect(g.lines).toHaveLength(2); expect(g.shapes.length).toBeLessThan(v.shapes.length + 2); expect(unknownNos(d, art)).toEqual(["WB-stahl", "WB-SCHLOSS"]);
+    expect(valuesFor(d, { b: 99999, platte: "stahl", schub: 4 })).toMatchObject({ b: 2000, platte: "stahl", schub: 3 });
+  });
+  it("findet Fehler, bevor ein Kunde sie sieht", () => { expect(problems(null)).toHaveLength(1); expect(problems({ ...d, zeilen: [{ name: "x", menge: "b / schub", einheit: "Stück" }] })).toEqual(["keine Zahl"]); expect(problems({ ...d, hinweise: [{ text: "{fehlt}" }] })).toEqual(["Unbekannt: fehlt"]); expect(problems({ ...d, koerper: [{ ...d.koerper[0], mal: "b", wenn: undefined }] })[0]).toMatch(/Zu viele/); });
+});

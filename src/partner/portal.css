@@ -55,3 +55,4 @@ h3 { font-size: 20px; line-height: 1.2; } .stufen { display: grid; grid-template
 #o-tarife { display: grid; gap: 14px; }
 .paket { background: var(--tint); border-radius: 18px; padding: 20px; display: grid; gap: 12px; } .paket-preis { font-size: 23px; } .k-einzeln summary { min-height: 44px; display: flex; align-items: center; font-weight: 600; cursor: pointer; } .konf-op { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 #o-konfpreis { display: grid; gap: 14px; } .konf-preis { max-width: 320px; }
+.eigene { display: grid; gap: 14px; } form.eins { grid-template-columns: minmax(0, 1fr); background: none; padding: 0; margin-top: 14px; }

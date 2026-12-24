@@ -1,6 +1,7 @@
 /** 3D-Modelle der Konfiguratoren: Raum mit Regalen, Tür mit Scharnieren, Öffnung mit Streifenvorhang. Alles aus einfachen Körpern, mit dem Logo des Lieferanten. */
 import * as THREE from "three";
 import { box, mat, type Scene3, type Tag } from "./buehne";
+import type { Result } from "./eigen";
 import { curtain, doorLoad, doorOf, type Curtain, type Door, type Plan, type Room, type Wall } from "./kern";
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -82,4 +83,20 @@ export function showCurtain(s: Scene3, c: Curtain): void {
   for (let i = 0; i < v.n; i++) { const geo = new THREE.PlaneGeometry(w, len, 4, 16), p = geo.attributes.position as THREE.BufferAttribute; for (let k = 0; k < p.count; k++) { const x = p.getX(k) / w; p.setZ(k, 0.012 * (1 - 4 * x * x)); p.setY(k, p.getY(k) - len / 2); } geo.computeVertexNormals(); const m = new THREE.Mesh(geo, M.strip); m.position.set(-rail / 2 + w / 2 + (i * v.step) / 1000, top, z + (i % 2 ? 0.014 : 0)); m.castShadow = false; m.renderOrder = i % 2; g.add(m); strips.push(m); box(m, M.steel, w * 0.7, 0.035, 0.006, 0, -0.005, 0.012); }
   s.show(g, { key: `vorhang:${c.b},${c.h}`, size: Math.max(H, W) / 2 + 0.15, mid: V(0, H / 2 - 0.05, 0), from: V(-0.5, 0.2, 1), tags: [{ text: `${v.n} Streifen`, at: V(0, h * 0.45, 0.25) }] });
   s.run((t) => { const a = Math.max(0, 1 - t / 3.2) ** 2 * 0.09; strips.forEach((m, i) => (m.rotation.x = a * Math.sin(t * 3.4 + i * 0.55))); return t < 3.2; });
+}
+const paint = new Map<string, THREE.Material>();
+/** Eigener Konfigurator: Körper aus seiner Beschreibung, in mm um die Mitte, y nach oben */
+export function showOwn(s: Scene3, id: string, r: Result): void {
+  const g = new THREE.Group(), all = new THREE.Box3(), k = 0.001;
+  for (const o of r.shapes) {
+    if (!paint.has(o.farbe)) paint.set(o.farbe, o.farbe === "glas" ? new THREE.MeshPhysicalMaterial({ color: 0xc4e4e6, transparent: true, opacity: 0.38, roughness: 0.05, clearcoat: 1 }) : mat(/^#[0-9a-f]{6}$/i.test(o.farbe) ? o.farbe : 0xc9ced2, { roughness: 0.5 }));
+    const m = o.farbe === "marke" ? accent : paint.get(o.farbe)!, at = V(o.x * k, o.y * k, o.z * k), size = V(o.b * k, o.h * k, o.t * k);
+    if (o.form === "kasten") box(g, m, size.x, size.y, size.z, at.x, at.y, at.z);
+    else { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 1, 32), m), len = { x: size.x, y: size.y, z: size.z }[o.achse], [p, q] = o.achse === "x" ? [size.y, size.z] : o.achse === "y" ? [size.x, size.z] : [size.x, size.y]; c.scale.set(p, len, q); if (o.achse === "x") c.rotation.z = Math.PI / 2; if (o.achse === "z") c.rotation.x = Math.PI / 2; c.position.copy(at); c.castShadow = c.receiveShadow = true; g.add(c); }
+    all.expandByPoint(at.clone().addScaledVector(size, 0.5)).expandByPoint(at.clone().addScaledVector(size, -0.5));
+  }
+  if (all.isEmpty()) all.set(V(-0.5, 0, -0.5), V(0.5, 1, 0.5)); const d = all.getSize(V(0, 0, 0)), mid = all.getCenter(V(0, 0, 0)), wide = Math.max(d.x, d.y, d.z);
+  if (r.sign) plate(g, r.sign.b * k, r.sign.h * k, r.sign.x * k, r.sign.y * k, r.sign.z * k);
+  box(g, M.floor, d.x + wide * 0.5, wide * 0.02, d.z + wide * 0.5, mid.x, all.min.y - wide * 0.01, mid.z);
+  s.show(g, { key: `eigen-${id}:${d.toArray().map((x) => x.toFixed(2)).join()}`, size: d.length() / 2 + wide * 0.08, mid, from: V(-0.55, 0.4, 1) });
 }
