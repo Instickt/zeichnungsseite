@@ -8,6 +8,9 @@ await Promise.all([false, true].map(async (mobile) => {
   const n = mobile ? "Handy" : "PC", ctx = await browser.newContext(mobile ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : { viewport: { width: 1366, height: 820 } }), p = await ctx.newPage();
   const sent = []; p.on("pageerror", (e) => errors.push(`${n}: ${e.message}`)); p.on("request", (q) => { if (/workers\.dev\/(k|konto)/.test(q.url())) sent.push(q.url()); });
   await p.goto(url("index.html"));
+  r.check(`${n}: Weg für Lieferanten steht ohne Scrollen da`, await p.evaluate(() => { const e = document.querySelector("#hero-lief").getBoundingClientRect(); return e.height >= 44 && e.bottom < innerHeight; }));
+  if (mobile) { await p.click(".m-top button"); await p.waitForFunction(() => document.documentElement.classList.contains("m-drawer-open")); r.check("Handy: Weg für Lieferanten steht im Menü", await p.isVisible(".m-drawer-lief")); await p.keyboard.press("Escape"); }
+  else r.check("PC: Weg für Lieferanten steht in der Kopfzeile", await p.isVisible("#nav-lief"));
   await p.locator("#lief-angebot").scrollIntoViewIfNeeded(); await p.click("#lief-angebot"); await p.waitForSelector(".a-hero h1");
   r.check(`${n}: Startseite führt zum Angebot`, /lieferanten-angebot\.html/.test(p.url()), p.url());
   const look = await p.evaluate(async () => {
@@ -21,7 +24,7 @@ await Promise.all([false, true].map(async (mobile) => {
   await p.waitForFunction(() => /[1-9]/.test(document.querySelector("#px-open-order")?.textContent + document.querySelector("#px-list header b")?.textContent));
   await p.evaluate(() => document.querySelector("#px-open-order").click()); await p.waitForSelector("#px-order[open]");
   const foot = await p.textContent("#px-order .px-foot span"), lines = await p.locator("#px-order .px-line").allTextContents();
-  r.check(`${n}: Beispiel hat eine fertige Bestellung mit Klimagerät und Konsole`, foot === "Alles zugeordnet" && lines.some((t) => /Außengerät/.test(t)) && lines.some((t) => /Bodenkonsole/.test(t)), `${foot} ${lines.length}`);
+  r.check(`${n}: Beispiel hat eine fertige Bestellung mit Klimagerät und Konsole`, /^Alles zugeordnet/.test(foot) && lines.some((t) => /Außengerät/.test(t)) && lines.some((t) => /Bodenkonsole/.test(t)), `${foot} ${lines.length}`);
   await p.click("#px-send"); await p.waitForSelector("#px-mail[open]");
   r.check(`${n}: im Beispiel wird nichts verschickt`, /Es wird nichts verschickt/.test(await p.textContent("#px-mail")) && !sent.length, sent.join(" "));
   await p.keyboard.press("Escape"); await p.keyboard.press("Escape"); await p.waitForFunction(() => !document.querySelector("dialog[open]"));

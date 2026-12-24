@@ -43,6 +43,7 @@
       <span class="area area-soon" id="area-profil" role="link" aria-disabled="true" title="Aluprofile: Gestelle, Vordächer und Maschinenrahmen aus Aluprofilen planen. Kommt bald.">Aluprofile<em>Coming Soon</em></span>
       <span class="area-sep" aria-hidden="true"></span>
       <a href="./kuehllast.html" class="area area-cooling" id="area-cooling">Kühllast</a>
+      <a href="./lieferanten-angebot.html" class="nav-lief" id="nav-lief">Für Lieferanten</a>
     </nav>
 
     <div class="home-wrap">
@@ -87,6 +88,7 @@
             <a class="btn-ghost" href="./zeichnen.html#3d" id="cta-3d">3D-Teil konstruieren</a>
             <button type="button" class="btn-ghost" id="cta-code" title="Sechs Ziffern vom anderen Gerät eintippen und dort mitarbeiten" hidden>Raum-Code eingeben</button>
           </div>
+          <a class="hero-lief" id="hero-lief" href="./lieferanten-angebot.html"><b>Du bist Lieferant?</b> Der Planer mit deinem Logo →</a>
         </div>
       </section>
 
@@ -281,6 +283,17 @@
         </a>
       </section>
 
+      <!-- Einstieg für Lieferanten: Angebot, Beispiel und Konto (lieferanten-angebot.html). Steht bewusst direkt unter den Bereichen. -->
+      <section class="lief" id="lieferanten" aria-labelledby="lief-title">
+        <div>
+          <h2 id="lief-title">Du bist Lieferant? Deine Kunden zeichnen, du bekommst die Bestellung.</h2>
+          <p>Gib ihnen einen Leitungsplaner mit deinem Logo und deinen Artikeln. Die Bestellliste füllt sich beim Zeichnen von selbst, auf Wunsch mit deinen Preisen.</p>
+          <div class="lief-do"><a class="btn-primary" id="lief-angebot" href="./lieferanten-angebot.html">Angebot ansehen</a><a class="btn-ghost" id="lief-konto" href="./lieferant.html">Zum Lieferanten-Konto</a></div>
+          <small>30 Tage kostenlos testen</small>
+        </div>
+        <a class="lief-bild" href="./lieferanten-angebot.html" tabindex="-1" aria-hidden="true"><img src="./lieferanten/pc-bestellung.webp" alt="" width="1400" height="1270" loading="lazy" /></a>
+      </section>
+
       <!-- Für den Einstieg: Videos (src/videos), daneben ist Platz für weitere Karten -->
       <section class="learn" id="lernen" aria-label="Für den Einstieg">
         <div class="learn-card learn-videos">
@@ -354,16 +367,6 @@
         </ul>
       </section>
 
-      <!-- Einstieg für Lieferanten: Angebot, Beispiel und Konto (lieferanten-angebot.html) -->
-      <section class="lief reveal" id="lieferanten" aria-labelledby="lief-title">
-        <div>
-          <h2 id="lief-title">Du bist Lieferant?</h2>
-          <p>Gib deinen Kunden einen Leitungsplaner mit deinem Logo. Sie zeichnen, die Bestellliste füllt sich mit deinen Artikeln, und bestellt wird bei dir.</p>
-          <div class="lief-do"><a class="btn-primary" id="lief-angebot" href="./lieferanten-angebot.html">Angebot ansehen</a><a class="btn-ghost" id="lief-konto" href="./lieferant.html">Zum Lieferanten-Konto</a></div>
-        </div>
-        <a class="lief-bild" href="./lieferanten-angebot.html" tabindex="-1" aria-hidden="true"><img src="./lieferanten/pc-bestellung.webp" alt="" width="1400" height="1270" loading="lazy" /></a>
-      </section>
-
       <section class="info-grid reveal" aria-label="Gut zu wissen">
         <div class="info-card">
           <h3>So einfach geht's</h3>
@@ -408,7 +411,7 @@
     </div>
 
     <footer class="home-foot">
-      <span>Ohne Anmeldung · Daten bleiben auf diesem Gerät · Keine Werbe-Cookies · <a href="#zaehlung" data-count-info>Anonyme Zählung</a> · <a href="./THIRD-PARTY-NOTICES.txt" target="_blank" rel="noopener">Lizenzhinweise</a> · <a href="https://www.shop-bkb.de/impressum" target="_blank" rel="noopener" data-legal="impressum">Impressum</a> · <a href="https://www.shop-bkb.de/datenschutz" target="_blank" rel="noopener" data-legal="datenschutz">Datenschutz</a> · <a href="https://www.shop-bkb.de/widerruf" target="_blank" rel="noopener" data-legal="widerruf">Widerrufsbelehrung</a></span>
+      <span>Ohne Anmeldung · Daten bleiben auf diesem Gerät · Keine Werbe-Cookies · <a href="#zaehlung" data-count-info>Anonyme Zählung</a> · <a href="./lieferanten-angebot.html">Für Lieferanten</a> · <a href="./THIRD-PARTY-NOTICES.txt" target="_blank" rel="noopener">Lizenzhinweise</a> · <a href="https://www.shop-bkb.de/impressum" target="_blank" rel="noopener" data-legal="impressum">Impressum</a> · <a href="https://www.shop-bkb.de/datenschutz" target="_blank" rel="noopener" data-legal="datenschutz">Datenschutz</a> · <a href="https://www.shop-bkb.de/widerruf" target="_blank" rel="noopener" data-legal="widerruf">Widerrufsbelehrung</a></span>
     </footer>
     <script type="module" src="/src/home/main.ts"></script>
   </body>

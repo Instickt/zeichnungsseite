@@ -70,10 +70,12 @@ function buildDrawer(): { open: () => void } {
     new MutationObserver(() => item.classList.toggle("is-on", a.getAttribute("aria-current") === "page")).observe(a, { attributes: true, attributeFilter: ["aria-current"] });
   }
   panel.append(list);
+  // Weg für Lieferanten; wer selbst über einen Lieferanten kommt (html.px), sieht ihn nie
+  if (!document.documentElement.classList.contains("px")) panel.append(h("a", { class: "m-drawer-lief", href: "./lieferanten-angebot.html" }, h("b", { text: "Für Lieferanten" }), h("span", { text: "Dieser Planer mit deinem Logo" })));
   // Rechtliches und Datenschutz aus der Statusleiste
   const legal = h("div", { class: "m-drawer-legal" });
   const priv = document.querySelector(".statusbar .privacy, .home-foot");
-  for (const a of document.querySelectorAll<HTMLAnchorElement | HTMLButtonElement>(".statusbar a, .statusbar .privacy button, .home-foot a")) {
+  for (const a of document.querySelectorAll<HTMLAnchorElement | HTMLButtonElement>(".statusbar a, .statusbar .privacy button, .home-foot a:not([href*=lieferanten])")) {
     const b = h("button", { type: "button", text: a.textContent?.trim() ?? "" });
     b.addEventListener("click", () => { close(); a.click(); });
     legal.append(b);
