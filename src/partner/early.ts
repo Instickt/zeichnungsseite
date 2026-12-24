@@ -7,12 +7,23 @@ import { CLOSED, FEATURES, codeNow, partner, refused } from "./config";
 import { brandImg, logos } from "./brand";
 import { isLight } from "./logo";
 import { offerOf } from "./match";
-import { API, fetchView, kept } from "./remote";
+import { pausePage } from "./pause";
+import { API, fetchView, kept, paused } from "./remote";
 import "./partner.css";
 
 const P = partner(), partnerReady = () => !!kept(codeNow() ?? "");
 // Im Hintergrund nachsehen, ob der Link noch gilt; Änderungen des Lieferanten gelten ab dem nächsten Öffnen
-if (P && API && !sessionStorage.getItem("px.vorschau")) { const check = () => void fetchView(P.client.code).then((r) => { if (r === "zu") location.reload(); }); check(); setInterval(check, 15 * 60_000); }
+if (P && API && !sessionStorage.getItem("px.vorschau")) { const check = () => void fetchView(P.client.code).then((r) => { if (r === "zu") location.reload(); else if (r === "pause") closing(null); else if (r !== "netz" && r !== "spaeter") { const t = kept(P.client.code)?.bis; if (t && t - Date.now() < 14 * 86_400_000) closing(t); } }); check(); setInterval(check, 15 * 60_000); }
+/** Der Link geht bald oder jetzt zu: einmal Bescheid sagen, aber niemanden mitten im Zeichnen hinauswerfen */
+function closing(until: number | null): void {
+  const mark = `px.ende.${until ?? "zu"}`; if (!P || sessionStorage.getItem(mark)) return; sessionStorage.setItem(mark, "1");
+  const d = document.createElement("dialog"), t = document.createElement("h2"), p = document.createElement("p"), b = document.createElement("button"), who = P.supplier.name; d.className = "px-dlg px-hello"; d.id = "px-ende";
+  t.textContent = until ? `Dieser Planer ist noch bis zum ${new Date(until).toLocaleDateString("de-DE")} offen` : "Dieser Planer macht ab jetzt Pause";
+  p.textContent = until ? `Speicher deine Pläne bis dahin als Datei. Fragen dazu beantwortet dir ${who}.` : `Du kannst hier noch fertig zeichnen. Speicher deinen Plan bitte als Datei, bevor du die Seite schließt. Fragen dazu beantwortet dir ${who}.`;
+  b.type = "button"; b.className = "go"; b.textContent = "Verstanden"; b.addEventListener("click", () => d.close()); d.append(t, p, b); document.body.append(d);
+  // erst nach der Begrüßung, nie zwei Fenster übereinander
+  const show = () => (document.querySelector("dialog[open]") ? setTimeout(show, 1500) : d.showModal()); setTimeout(show, 1500);
+}
 if (refused()) {
   document.title = "Leitungsplaner"; document.querySelector('link[rel="icon"]')?.remove();
   const note = document.createElement("div"), h = document.createElement("h1"), p = document.createElement("p");
@@ -24,6 +35,7 @@ if (refused()) {
     say("Einen Moment", "Dein Leitungsplaner wird geladen.");
     const r = await fetchView(codeNow() ?? "");
     if (r === "ok" || r === "neu") { if (partnerReady()) location.reload(); else say("Das hat nicht geklappt", "Bitte erlaube dieser Seite, Daten auf deinem Gerät zu speichern."); }
+    else if (r === "pause" && paused) await pausePage(note, codeNow() ?? "", paused);
     else if (r === "zu") say(title, text);
     else {
       say(r === "netz" ? "Keine Verbindung" : "Bitte kurz warten", r === "netz" ? "Bitte prüf dein Internet und versuch es dann noch einmal." : "Es gab zu viele Versuche. In 15 Minuten geht es weiter.");

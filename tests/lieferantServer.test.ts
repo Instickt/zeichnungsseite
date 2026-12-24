@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { centOf } from "../src/partner/money";
-import { addWish, agreed, cancel, cleanCent, cleanSupplier, isOpen, months, priceOf, subscribe, viewFor, type Meta } from "../server/lieferant/worker.js";
+import { addWish, agreed, canCancel, canReopen, cancel, cleanCent, cleanSupplier, cleanTiers, isOpen, limitOf, months, note, offersFor, orderKind, priceOf, settle, subscribe, viewFor, type Meta } from "../server/lieferant/worker.js";
 
 const day = 86_400_000, T = Date.UTC(2027, 0, 1, 9), test: Meta = { stand: "test", until: T + 30 * day };
 describe("Vertrag der Lieferanten", () => {
@@ -22,6 +22,30 @@ describe("Vertrag der Lieferanten", () => {
     const back = subscribe(m, 100, now + 2 * day); expect(back.contracts).toHaveLength(1); expect(months(back, now + 2 * day)).toHaveLength(1);
     expect(subscribe(m, 200, now + 60 * day).contracts).toHaveLength(2);
   });
+});
+describe("Preisstufen und Jahresabo", () => {
+  const s10 = { max: 10, cent: 4999, year: false }, s20 = { max: 20, cent: 6099, year: false }, jahr = { max: 0, cent: 99900, year: true }, on = subscribe({ stand: "ende", until: 0 }, s10, T), ids = (m: Meta, t: number) => months(m, t).map((x) => `${x.id} ${x.cent}`);
+  it("eigener Preis gilt statt der Stufen", () => { const l = cleanTiers([s10, s20, jahr])!; expect(l.map((x) => x.id)).toEqual(["s10", "s20", "s0j"]); expect(offersFor({ ...test, cent: 3000 }, l)).toMatchObject([{ id: "eigen", max: 0, cent: 3000 }]); expect(offersFor(test, l)).toHaveLength(3); expect(cleanTiers([s10, s10])).toBeNull(); expect(cleanTiers([{ max: 5, cent: 0 }])).toBeNull(); });
+  it("größere Stufe: Platz sofort, Preis ab dem nächsten Monat", () => {
+    const m = subscribe(on, s20, T + 40 * day); expect(orderKind(on, T + 40 * day)).toBe("wechsel"); expect(limitOf(on, T + day)).toBe(10); expect(limitOf(m, T + 40 * day)).toBe(20);
+    expect(ids(m, T + 70 * day)).toEqual(["2027-01-01 4999", "2027-02-01 4999", "2027-03-01 6099"]);
+    const again = subscribe(m, jahr, T + 41 * day); expect(again.contracts).toHaveLength(2); expect(limitOf(again, T + 41 * day)).toBe(0); // noch einmal umentschieden
+    const small = subscribe(subscribe({ stand: "ende", until: 0 }, s20, T), s10, T + 5 * day); expect(limitOf(small, T + 6 * day)).toBe(20); expect(limitOf(small, T + 40 * day)).toBe(10);
+  });
+  it("Kündigung nach einem Wechsel: der neue Preis wird nie fällig", () => { const m = cancel(subscribe(on, s20, T + 40 * day), T + 41 * day); expect(ids(m, T + 300 * day)).toEqual(["2027-01-01 4999", "2027-02-01 4999"]); expect(m).toMatchObject({ stand: "ende", until: T + 71 * day }); });
+  it("ein Jahr wird einmal bezahlt, endet von allein und lässt sich verlängern", () => {
+    const j = subscribe({ stand: "ende", until: 0 }, jahr, T), end = Date.UTC(2028, 0, 1, 9); expect(ids(j, T + 900 * day)).toEqual(["2027-01-01 99900"]); expect(canCancel(j, T + day)).toBe(false);
+    expect(isOpen(j, end + 29 * day)).toBe(true); expect(isOpen(j, end + 31 * day)).toBe(false); expect(settle(j, end + day).stand).toBe("ende"); expect(canReopen(settle(j, end + day), end + day)).toBe(false);
+    const k = subscribe(j, jahr, T + 300 * day); expect(ids(k, end + day)).toEqual(["2027-01-01 99900", "2028-01-01 99900"]); expect(canCancel(k, T + 301 * day)).toBe(true); expect(cancel(k, T + 301 * day)).toMatchObject({ stand: "abo", contracts: [{ end }] });
+  });
+  it("Jahr schon im Test bestellt: kostenlos bis zum Testende, bis dahin kündbar", () => { const m = subscribe(test, jahr, T + day); expect(months(m, T + 29 * day)).toEqual([]); expect(cancel(m, T + 2 * day)).toMatchObject({ stand: "test", until: test.until }); });
+  it("die Links laufen nie kürzer als der bezahlte Monat", () => { const m = cancel(on, T + 1000); expect(m.until).toBe(Date.UTC(2027, 1, 1, 9)); });
+  it("gesperrtes Konto lässt sich kündigen und bleibt zu", () => { const m = cancel({ ...on, stand: "gesperrt" }, T + 5 * day); expect(isOpen(m, T + 6 * day)).toBe(false); expect(ids(m, T + 90 * day)).toHaveLength(1); });
+  it("Bestätigung hält fest, was vereinbart wurde", () => {
+    expect(note(on, cancel(on, T + 5 * day), "gekuendigt", "lieferant", "ABC", T + 5 * day).log![0]).toEqual({ nr: "ABC", at: T + 5 * day, kind: "gekuendigt", by: "lieferant", cent: 4999, max: 10, until: T + 35 * day });
+    expect(orderKind(cancel(on, T + 5 * day), T + 6 * day)).toBe("zurueck"); expect(orderKind(cancel(on, T + 5 * day), T + 60 * day)).toBe("bestellt");
+  });
+  it("Rechnungsanschrift bleibt vor Kunden verborgen", () => { const c = cleanSupplier({ name: "A", articles: [], clients: [{ code: "abcdefgh23", name: "Eins" }], bill: { firma: "A GmbH", geheim: 1 } })!; expect(c.bill).toMatchObject({ firma: "A GmbH", strasse: "" }); expect(c.bill).not.toHaveProperty("geheim"); expect(viewFor(c, "abcdefgh23")).not.toHaveProperty("bill"); });
 });
 describe("Daten der Lieferanten", () => {
   const s = { name: "A", source: "intern", articles: [{ no: "1", name: "x", pic: "p" }, { no: "2", name: "y", show: false, pic: "q" }, { no: "1", name: "doppelt" }], pics: { p: "data:image/png;base64,AAAA", q: "data:image/png;base64,AAAA" }, clients: [{ code: "abcdefgh23", name: "Eins" }, { code: "abcdefgh24", name: "Zwei", blocked: true }], geheim: 1 };

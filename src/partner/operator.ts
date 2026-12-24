@@ -2,14 +2,16 @@
 import "../dragPopups";
 import "./portal.css";
 import { btn as plain, h } from "./dom";
+import { TITLE, day, type Bill, type LogEntry } from "./contract";
 import { centOf } from "./money";
+import { SUGGESTED, costs, forClients, type Offer } from "./plans";
 import { API } from "./remote";
 import { KINDS, STATES, isDone, type Wish } from "./wish";
 
-interface Row { id: string; name: string; shop: boolean; stand: string; until: number; open: boolean; articles: number; clients: number; /** eingetragener Monatspreis */ cent: number; /** Preis im laufenden Vertrag */ vertrag: number; months: { id: string; cent: number; paid: boolean }[]; wishes?: Wish[] }
+interface Row { id: string; name: string; shop: boolean; stand: string; until: number; open: boolean; articles: number; clients: number; /** eingetragener Monatspreis */ cent: number; /** Preis im laufenden Vertrag */ vertrag: number; months: { id: string; cent: number; paid: boolean; year?: boolean }[]; wishes?: Wish[]; log?: LogEntry[]; bill?: Bill; /** Kunden mit offenem Link */ active?: number; /** Grenze der Stufe, 0 = keine */ limit?: number; /** Ende des Jahresabos */ jahr?: number }
 const KEY = "bkbcadx.partner.betreiber", btn = (text: string, fn: () => void, cls = "k w2") => plain(text, fn, cls);
 const root = document.getElementById("konto")!, say = h("div", { id: "say", role: "status", hidden: "" }), date = (t: number | string) => new Date(t).toLocaleDateString("de-DE"), euro = (c: number) => (c / 100).toLocaleString("de-DE", { style: "currency", currency: "EUR" });
-const priceField = (id: string, value = "") => { const i = h("input", { type: "text", inputmode: "decimal", id, required: "", placeholder: "z. B. 80,00", autocomplete: "off", value }); i.addEventListener("input", () => i.setCustomValidity(centOf(i.value) === null ? "Bitte einen Betrag wie 80 oder 79,50 eintragen." : "")); return { i, el: h("label", { class: "f" }, "Preis im Monat in €, netto", i) }; };
+const priceField = (id: string, value = "", free = false) => { const i = h("input", { type: "text", inputmode: "decimal", id, ...(free ? {} : { required: "" }), placeholder: free ? "leer = Standardpreise" : "z. B. 80,00", autocomplete: "off", value }); i.addEventListener("input", () => i.setCustomValidity(centOf(i.value) === null && !(free && !i.value.trim()) ? "Bitte einen Betrag wie 80 oder 79,50 eintragen." : "")); return { i, el: h("label", { class: "f" }, free ? "Eigener Preis im Monat in €, netto" : "Preis im Monat in €, netto", i) }; };
 let timer = 0; const tell = (t: string) => { say.textContent = t; say.hidden = false; clearTimeout(timer); timer = window.setTimeout(() => (say.hidden = true), 3500); };
 const code = () => sessionStorage.getItem(KEY) ?? "";
 async function op<T>(action: string, body: object = {}): Promise<T> {
@@ -35,9 +37,10 @@ function showKey(name: string, key: string): void {
 /** Preis festlegen oder ändern; ein laufendes Abo behält seinen vereinbarten Preis */
 function setPrice(r: Row): void {
   const d = h("dialog", { "aria-label": "Monatspreis" }), shut = () => { d.close(); d.remove(); }, err = h("p", { class: "g", role: "alert" }), p = priceField("o-preis-neu", r.cent ? (r.cent / 100).toFixed(2).replace(".", ",") : ""), go = h("button", { class: "k", text: "Speichern" });
-  const f = h("form", { style: "grid-template-columns:minmax(0,1fr);background:none;padding:0;margin-top:14px" }, p.el, err, h("div", { class: "row" }, go, btn("Zurück", shut)));
+  const std = btn("Standardpreise nehmen", async () => { std.disabled = true; try { await op("preis", { id: r.id, staffel: true }); await list(); shut(); tell("Es gelten die Standardpreise"); } catch (x) { err.textContent = (x as Error).message; std.disabled = false; } });
+  const f = h("form", { style: "grid-template-columns:minmax(0,1fr);background:none;padding:0;margin-top:14px" }, p.el, err, h("div", { class: "row" }, go, ...(r.cent ? [std] : []), btn("Zurück", shut)));
   f.addEventListener("submit", async (e) => { e.preventDefault(); const cent = centOf(p.i.value); if (cent === null) return; go.disabled = true; try { await op("preis", { id: r.id, cent }); await list(); shut(); tell("Preis gespeichert"); } catch (x) { err.textContent = (x as Error).message; go.disabled = false; } });
-  d.append(h("h2", { text: `Monatspreis für ${r.name}` }), h("p", { text: r.vertrag ? `Das laufende Abo bleibt bei ${euro(r.vertrag)}. Der neue Preis gilt erst, wenn der Lieferant neu bestellt.` : "Diesen Preis sieht der Lieferant in seinem Konto und beim Bestellen." }), f); document.body.append(d); d.showModal(); p.i.focus();
+  d.append(h("h2", { text: `Monatspreis für ${r.name}` }), h("p", { text: r.vertrag ? `Das laufende Abo bleibt bei ${euro(r.vertrag)}. Ein neuer Preis gilt erst, wenn der Lieferant neu bestellt oder wechselt.` : "Dieser Preis gilt nur für diesen Lieferanten, anstelle der Standardpreise und für beliebig viele Kunden." }), f); document.body.append(d); d.showModal(); p.i.focus();
 }
 /** Ein Wunsch mit Stand und Antwort; beides sieht der Lieferant in seinem Konto */
 function wish(r: Row, w: Wish): HTMLElement {
@@ -52,21 +55,43 @@ function wishes(rows: Row[]): HTMLElement[] {
 }
 function text(r: Row): string {
   const over = r.until > 0 && Date.now() >= r.until;
-  return ({ neu: "wartet auf deinen Start", test: over ? "Test vorbei, Links zu" : `Test bis ${date(r.until)}`, abo: "Abo", ende: over ? "beendet, Links zu" : `gekündigt, Links bis ${date(r.until)}`, gesperrt: "gesperrt" } as Record<string, string>)[r.stand] ?? r.stand;
+  return ({ neu: "wartet auf deinen Start", test: over ? "Test vorbei, Links zu" : `Test bis ${date(r.until)}`, abo: r.jahr ? `Jahresabo bis ${date(r.jahr)}` : "Abo", ende: over ? "beendet, Links zu" : `gekündigt, Links bis ${date(r.until)}`, gesperrt: "gesperrt" } as Record<string, string>)[r.stand] ?? r.stand;
+}
+/** Bestellungen und Kündigungen, die der Betreiber noch nicht gesehen hat */
+function news(rows: Row[]): HTMLElement[] {
+  const all = rows.flatMap((r) => (r.log ?? []).filter((e) => !e.seen).map((e) => ({ r, e }))).sort((a, b) => b.e.at - a.e.at); if (!all.length) return [];
+  const more = (e: LogEntry) => e.kind !== "gekuendigt" ? `${costs(e)}, ${forClients(e.max)}, ab ${day(e.from ?? e.at)}.` : e.test ? `Der kostenlose Test läuft noch bis ${day(e.until!)}.` : (e.until ?? 0) > e.at ? `Die Links laufen noch bis ${day(e.until!)}. Artikel und Kunden bleiben gespeichert.` : "Artikel und Kunden bleiben gespeichert.";
+  return [h("section", { id: "o-neu", "aria-label": "Neue Meldungen" }, ...all.map(({ r, e }) => { const b = btn("Gesehen", () => { b.disabled = true; void op("gesehen", { id: r.id, nr: e.nr }).then(list).catch((x: Error) => { tell(x.message); b.disabled = false; }); }); return h("div", { class: "meldung" }, h("span", {}, `${r.name}: ${TITLE[e.kind]} am ${day(e.at)}`, h("small", { text: `${more(e)} Nummer ${e.nr}` })), b); }))];
+}
+/** Standardpreise für alle Lieferanten ohne eigenen Preis. Bis zum ersten Speichern nur ein Vorschlag, den kein Lieferant sieht. */
+function tariffs(tiers: Offer[]): HTMLElement[] {
+  const box = h("div", { class: "tarife" }), err = h("p", { class: "g", role: "alert" });
+  const row = (o?: Offer) => {
+    const max = h("input", { type: "text", inputmode: "numeric", value: o?.max ? String(o.max) : "", placeholder: "beliebig viele", "data-t": "max" }), cent = h("input", { type: "text", inputmode: "decimal", value: o ? (o.cent / 100).toFixed(2).replace(".", ",") : "", "data-t": "cent" }), year = h("select", { "data-t": "year" }, h("option", { value: "", text: "im Monat" }), h("option", { value: "1", text: "im Jahr" })); year.value = o?.year ? "1" : "";
+    const el = h("div", { class: "tarif" }, h("label", { class: "f" }, "Bis so viele Kunden", max), h("label", { class: "f" }, "Preis in €, netto", cent), h("label", { class: "f" }, "Zahlung", year), btn("Entfernen", () => el.remove())); return el;
+  };
+  const save = async (l: unknown[], done: string) => { await op("tarife", { tiers: l }); await list(); tell(done); };
+  const go = btn("Standardpreise speichern", () => {
+    err.textContent = ""; const l = [...box.children].map((e) => { const v = (k: string) => e.querySelector<HTMLInputElement>(`[data-t="${k}"]`)!.value.trim(), m = v("max"); return { max: m ? (/^\d+$/.test(m) && Number(m) > 0 ? Number(m) : -1) : 0, cent: centOf(v("cent")), year: !!v("year") }; });
+    if (!l.length || l.length > 6 || l.some((x) => x.max < 0 || !x.cent) || new Set(l.map((x) => `${x.max}${x.year}`)).size < l.length) { err.textContent = "Bitte prüf die Stufen: Jede braucht einen Betrag und eine eigene Kundenzahl. Höchstens sechs Stufen."; return; }
+    ask("Standardpreise speichern?", "Alle Lieferanten ohne eigenen Preis sehen diese Stufen dann in ihrem Konto. Laufende Abos behalten ihren Preis.", "Speichern", () => save(l, "Standardpreise gespeichert"));
+  }, "k");
+  box.append(...(tiers.length ? tiers : SUGGESTED).map(row));
+  return [h("section", { id: "o-tarife" }, h("h2", { text: "Standardpreise" }), h("p", { class: "g", text: tiers.length ? "Diese Stufen sehen alle Lieferanten ohne eigenen Preis. Laufende Abos behalten bei einer Änderung ihren Preis." : "Das ist ein Vorschlag. Lieferanten sehen ihn erst, wenn du speicherst." }), box, err, h("div", { class: "row" }, go, btn("Stufe dazu", () => box.append(row())), ...(tiers.length ? [btn("Ausschalten", () => ask("Standardpreise ausschalten?", "Lieferanten ohne eigenen Preis können dann nichts mehr bestellen. Laufende Abos bleiben, wie sie sind.", "Ausschalten", () => save([], "Ausgeschaltet")))] : []))) ];
 }
 async function list(): Promise<void> {
-  const { list: rows } = await op<{ list: Row[] }>("liste"), name = h("input", { type: "text", id: "o-name", required: "", maxlength: "80" }), price = priceField("o-preis"), form = h("form", {}, h("label", { class: "f" }, "Name des Lieferanten", name), price.el, h("button", { class: "k", text: "Lieferant anlegen" }));
-  form.addEventListener("submit", async (e) => { e.preventDefault(); const cent = centOf(price.i.value); if (cent === null) return; try { const n = name.value.trim(), a = await op<{ key: string }>("neu", { name: n, cent }); await list(); showKey(n, a.key); } catch (x) { tell((x as Error).message); } });
+  const { list: rows, tiers = [] } = await op<{ list: Row[]; tiers?: Offer[] }>("liste"), name = h("input", { type: "text", id: "o-name", required: "", maxlength: "80" }), price = priceField("o-preis", "", true), form = h("form", {}, h("label", { class: "f" }, "Name des Lieferanten", name), price.el, h("button", { class: "k", text: "Lieferant anlegen" }));
+  form.addEventListener("submit", async (e) => { e.preventDefault(); const cent = price.i.value.trim() ? centOf(price.i.value) : 0; if (cent === null) return; try { const n = name.value.trim(), a = await op<{ key: string }>("neu", { name: n, cent }); await list(); showKey(n, a.key); } catch (x) { tell((x as Error).message); } });
   const set = (r: Row, stand: string, done: string) => async () => { await op("stand", { id: r.id, stand }); await list(); tell(done); };
-  const line = (r: Row) => h("div", { class: `cl${r.open ? "" : " off"}`, "data-id": r.id }, h("div", {}, h("b", { text: r.name }), h("div", { class: "g", text: `${text(r)} · ${r.articles} Artikel · ${r.clients} Kunden · ${r.vertrag || r.cent ? `${euro(r.vertrag || r.cent)} netto im Monat` : "noch kein Preis"}${r.vertrag && r.cent && r.vertrag !== r.cent ? `, neuer Preis ${euro(r.cent)}` : ""}${r.shop ? " · Shop-Konto verbunden" : ""}` })), h("div", { class: "row" },
+  const line = (r: Row) => h("div", { class: `cl${r.open ? "" : " off"}`, "data-id": r.id }, h("div", {}, h("b", { text: r.name }), h("div", { class: "g", text: `${text(r)} · ${r.articles} Artikel · ${r.limit ? `${r.active} von ${r.limit}` : r.clients} Kunden · ${r.vertrag || r.cent ? `${euro(r.vertrag || r.cent)} netto im ${r.vertrag && r.jahr ? "Jahr" : "Monat"}` : tiers.length ? "Standardpreise" : "noch kein Preis"}${r.vertrag && r.cent && r.vertrag !== r.cent ? `, neuer Preis ${euro(r.cent)}` : ""}${r.shop ? " · Shop-Konto verbunden" : ""}` }), ...(r.bill?.firma ? [h("div", { class: "g", text: `Rechnung an: ${[r.bill.firma, r.bill.strasse, r.bill.ort, r.bill.ust, r.bill.mail].filter(Boolean).join(", ")}` })] : [])), h("div", { class: "row" },
     ...(r.stand === "neu" ? [btn("Starten", () => ask(`${r.name} starten?`, "Die Kundenlinks gehen auf, und die 30 kostenlosen Tage beginnen heute. Die Testphase gibt es nur einmal.", "Jetzt starten", set(r, "test", "Gestartet")), "k")] : []),
     ...(r.stand === "gesperrt" ? [btn("Als Abo freigeben", () => ask(`${r.name} freigeben?`, r.vertrag || r.cent ? `Das Konto läuft danach als bezahltes Abo für ${euro(r.vertrag || r.cent)} netto im Monat.` : "Trag bitte zuerst den Monatspreis ein.", "Freigeben", set(r, "abo", "Freigegeben")))] : [btn("Sperren", () => ask(`${r.name} sperren?`, "Alle Kundenlinks gehen sofort zu.", "Sperren", set(r, "gesperrt", "Gesperrt")))]),
-    btn(r.cent ? "Preis ändern" : "Preis eintragen", () => setPrice(r), r.cent ? "k w2" : "k"),
+    btn(r.cent ? "Preis ändern" : "Eigener Preis", () => setPrice(r), r.cent || tiers.length ? "k w2" : "k"),
     btn("Neuer Schlüssel", () => ask("Neuen Schlüssel erstellen?", "Der alte Schlüssel gilt dann nicht mehr, und der Lieferant wird abgemeldet.", "Erstellen", async () => { const k = await op<{ key: string }>("schluessel", { id: r.id }); showKey(r.name, k.key); })),
     btn("Löschen", () => ask(`${r.name} löschen?`, "Artikel, Kunden und alle Links sind dann endgültig weg. Das lässt sich nicht zurückholen.", "Endgültig löschen", async () => { await op("loeschen", { id: r.id }); await list(); tell("Gelöscht"); }))),
-    ...r.months.map((m) => h("div", { class: "row" }, h("span", { text: `ab ${date(m.id)}: ${euro(m.cent)} netto, ${m.paid ? "bezahlt" : "offen"}` }), btn(m.paid ? "Doch offen" : "Bezahlt", () => void op("bezahlt", { id: r.id, month: m.id, paid: !m.paid }).then(list).catch((e: Error) => tell(e.message))))));
+    ...r.months.map((m) => h("div", { class: "row" }, h("span", { text: `${m.year ? "Jahr ab" : "ab"} ${date(m.id)}: ${euro(m.cent)} netto, ${m.paid ? "bezahlt" : "offen"}` }), btn(m.paid ? "Doch offen" : "Bezahlt", () => void op("bezahlt", { id: r.id, month: m.id, paid: !m.paid }).then(list).catch((e: Error) => tell(e.message))))));
   const fresh = rows.flatMap((r) => r.wishes ?? []).filter((w) => w.state === "neu").length;
-  page(h("h1", { text: "Lieferanten" }), ...(fresh ? [h("div", {}, btn(fresh === 1 ? "1 neue Nachricht ansehen" : `${fresh} neue Nachrichten ansehen`, () => document.getElementById("o-wuensche")?.scrollIntoView({ behavior: "smooth" }), "k"))] : []), form, h("div", { id: "o-liste" }, ...(rows.length ? rows.map(line) : [h("p", { class: "g", text: "Noch kein Lieferant angelegt." })])), ...wishes(rows), h("div", {}, btn("Abmelden", () => { sessionStorage.removeItem(KEY); login(); })));
+  page(h("h1", { text: "Lieferanten" }), ...news(rows), ...(fresh ? [h("div", {}, btn(fresh === 1 ? "1 neue Nachricht ansehen" : `${fresh} neue Nachrichten ansehen`, () => document.getElementById("o-wuensche")?.scrollIntoView({ behavior: "smooth" }), "k"))] : []), form, h("div", { id: "o-liste" }, ...(rows.length ? rows.map(line) : [h("p", { class: "g", text: "Noch kein Lieferant angelegt." })])), ...tariffs(tiers), ...wishes(rows), h("div", {}, btn("Abmelden", () => { sessionStorage.removeItem(KEY); login(); })));
 }
 function login(hint = ""): void {
   const k = h("input", { type: "password", id: "o-code", autocomplete: "current-password", required: "" }), no = h("p", { class: "g", role: "alert", text: hint }), go = h("button", { class: "k", text: "Anmelden" }), f = h("form", { style: "grid-template-columns:minmax(0,440px)" }, h("label", { class: "f" }, "Betreiber-Code", k), go, no);

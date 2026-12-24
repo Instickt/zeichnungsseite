@@ -1,0 +1,11 @@
+/** Preisstufen: so heißen sie im Konto, in der Verwaltung und auf der Bestätigung */
+import { euro } from "./prices";
+
+/** max = so viele Kunden sind enthalten, 0 = beliebig viele; cent netto je Monat oder im Jahr */
+export interface Offer { id: string; max: number; cent: number; year: boolean }
+export const forClients = (max = 0): string => (max ? `bis ${max} Kunden` : "beliebig viele Kunden");
+export const costs = (o: { cent: number; year?: boolean }): string => `${euro(o.cent)} netto im\u00a0${o.year ? "Jahr" : "Monat"}`;
+/** Was das Jahr gegenüber zwölf Monaten derselben Stufe spart */
+export const saving = (o: Offer, all: Offer[]): number => { const m = o.year ? all.find((x) => !x.year && x.max === o.max) : undefined; return m ? Math.max(0, m.cent * 12 - o.cent) : 0; };
+/** Vorschlag, solange der Betreiber noch nichts gespeichert hat; Lieferanten sehen ihn nicht */
+export const SUGGESTED: Offer[] = [{ id: "s10", max: 10, cent: 4999, year: false }, { id: "s20", max: 20, cent: 6099, year: false }, { id: "s0", max: 0, cent: 9999, year: false }, { id: "s0j", max: 0, cent: 99900, year: true }];
