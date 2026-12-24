@@ -102,9 +102,17 @@ const list = await page.$$eval(".recent-card", (cs) => cs.map((c) => ({ kind: c.
 console.log(list.map((c) => `     ${c.kind}: ${c.name}`).join("\n"));
 check("Nach dem Neustart: sieben Projekte aus allen Bereichen mit Bild", list.length === 7 && list.every((c) => c.image) && new Set(list.map((c) => c.kind)).size === 6);
 screen("3-start-mit-projekten"); await shot(page, "start-mit-projekten");
-await page.click("#recent-all"); await page.waitForTimeout(300);
-check("„Alle anzeigen“ zeigt alle", await page.locator(".recent-card:visible").count() === 7);
+check("Alle sieben sind zu sehen", await page.locator(".recent-card:visible").count() === 7);
 screen("4-alle-projekte"); await shot(page, "alle-projekte");
+check("Ohne Auswahl ist „Öffnen“ ausgegraut", await page.isDisabled("#recent-start"));
+await page.locator(".recent-card", { hasText: "Halteplatte" }).locator(".recent-open").click(); await page.waitForSelector("#recent-info dl");
+const angaben = await page.innerText("#recent-info");
+check("Anklicken wählt aus und zeigt Laufwerk, Ordner und Bearbeitung", page.url().endsWith("index.html") && await page.isEnabled("#recent-start") && await page.locator(".recent-card.chosen").count() === 1 && ["Halteplatte Außengerät", "Zuletzt bearbeitet", "Laufwerk", "Ordner"].every((t) => angaben.includes(t)), angaben.replace(/\s+/g, " "));
+check("Kasten „Letztes Update“ auf der Startseite", /Letztes Update/.test(await page.innerText("#home-update")));
+await shot(page, "auswahl");
+await page.click("#recent-start"); await page.waitForURL(/zeichnen\.html/);
+check("Knopf „Öffnen“ öffnet das ausgewählte Projekt", true);
+await page.goto(`${ONLINE}index.html`); await page.waitForSelector(".recent-card");
 await page.fill(".recent-search", "klima büro");
 check("Namen mit Umlauten, wie im Projekt", list.some((c) => c.name === "Halteplatte Außengerät") && list.some((c) => c.name === "Büro 2.14"));
 check("Suche", await page.locator(".recent-card:visible").count() === 1);
@@ -120,8 +128,7 @@ const content = {
 // Reihenfolge so, dass jeder Bereich vorher etwas anderes offen hatte oder leer war
 for (const kind of ["2D-Zeichnung", "3D-CAD", "Leitungsplanung", "Baugruppe", "Mindmap", "Kühllast"]) {
   await page.goto(`${ONLINE}index.html`); await page.waitForSelector(".recent-card");
-  if (await page.locator("#recent-all").textContent().then((t) => t.startsWith("Alle"))) await page.click("#recent-all");
-  await page.locator(".recent-card", { hasText: kind }).last().locator(".recent-open").click();
+  await page.locator(".recent-card", { hasText: kind }).last().locator(".recent-open").dblclick();
   await page.waitForTimeout(700);
   check(`${kind} öffnet aus der Liste`, await until(() => page.evaluate(content[kind])));
   await page.waitForTimeout(900);

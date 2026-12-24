@@ -40,6 +40,7 @@
   @keyframes glanz { to { transform: translateX(190px); } }
   @keyframes buchstabe { to { opacity: 1; transform: none; } }
   @keyframes laden { to { transform: scaleX(.9); } }
+  #neu { position: fixed; left: 0; right: 0; bottom: 36px; margin: 0; text-align: center; font: 13px "Segoe UI", system-ui, sans-serif; color: #9fb0c2; opacity: 0; animation: da .4s 1.6s ease-out forwards; }
   /* Wer in Windows Animationen abschaltet, sieht gleich das fertige Bild */
   @media (prefers-reduced-motion: reduce) { *, *::before { animation-duration: 1ms !important; animation-delay: 0s !important; } }
 </style>
@@ -88,7 +89,10 @@
 
     <g class="linie"><rect x="280" y="384" width="200" height="3" rx="1.5" fill="#2a333d" /><rect class="stand" x="280" y="384" width="200" height="3" rx="1.5" fill="url(#linie-v)" /></g>
   </svg>
+  <p id="neu" hidden>Update wird eingerichtet</p>
   <script>
+    // Erster Start nach einem Update
+    document.getElementById("neu").hidden = location.search !== "?neu";
     // Von main.cjs gerufen, sobald das Programm bereit ist: die Linie läuft voll
     window.fertig = async () => {
       const stand = document.querySelector(".stand");

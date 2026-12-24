@@ -1,6 +1,6 @@
-// bkbCAD X als Windows-Programm.
+// bkbCAD X als Windows-Programm. Gestartet von ../start.cjs, wird mit der Webseite aktualisiert.
 //
-// Die Seiten liegen im Programm (./web) und werden unter der Online-Adresse ausgeliefert. Dadurch
+// Die Seiten liegen im Programm (eine Ebene höher) und werden unter der Online-Adresse ausgeliefert. Dadurch
 //  - zeigen Einladungslinks von selbst auf die Webseite und gehen auf Handy und im Browser auf,
 //  - nehmen die Server für gemeinsame Räume, Besprechung und Kurzlinks das Programm wie die Webseite an,
 //  - funktioniert alles außer dem gemeinsamen Arbeiten auch ohne Internet.
@@ -14,7 +14,7 @@ const ORIGIN = "https://instickt.github.io";
 const BASE = "/zeichnungsseite/";
 const START = `${ORIGIN}${BASE}index.html`;
 /** Ordner mit den Seiten: aus der Setup-Datei oder ein neuerer, von der Webseite geladener Stand */
-let WEB = path.join(__dirname, "web");
+let WEB = "";
 /** Am PC gilt immer die Desktop-Ansicht, auch bei Laptops mit Touch-Bildschirm oder großem Zoom. */
 const VIEW_SWITCH = "/[?&]desktop\\b/.test(q)";
 const TYPES = {
@@ -81,14 +81,14 @@ const SHORTEST = 2900, LONGEST = 15000;
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 /** Erstes Fenster: Ladebild zeigen, das Programm unsichtbar im Hintergrund laden und dann übergeben */
-async function openWithSplash() {
+async function openWithSplash(fresh) {
   const splash = new BrowserWindow({
     width: 760, height: 460, useContentSize: true, center: true, frame: false, resizable: false, maximizable: false, fullscreenable: false,
     show: false, title: "bkbCAD X", backgroundColor: "#14181d", webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   const closed = new Promise((done) => splash.once("closed", done));
   const visible = new Promise((done) => splash.once("ready-to-show", () => { splash.show(); done(); }));
-  void splash.loadFile(path.join(__dirname, "ladebild.html"));
+  void splash.loadFile(path.join(__dirname, "ladebild.html"), fresh ? { search: "neu" } : {});
 
   const win = new BrowserWindow({ ...windowOptions(), show: false });
   const loaded = new Promise((done) => win.webContents.once("did-stop-loading", done));
@@ -147,10 +147,14 @@ async function chooseScreen(parent) {
 /* ---------- Updates ---------- */
 
 let updates = null;
+/** „Später“ angeklickt: Anzeige bleibt weg, bis es wieder etwas Neues gibt */
+let later = false;
+const updateInfo = () => ({ state: updates.state, percent: updates.percent, news: updates.news, later });
+const tellAll = () => { for (const w of BrowserWindow.getAllWindows()) w.webContents.send("programm:update", updateInfo()); };
 const UPDATE_TEXT = {
   aktuell: ["bkbCAD X ist auf dem neuesten Stand.", ""],
-  laedt: ["Eine neue Version wird gerade geladen.", "Du kannst weiterarbeiten."],
-  bereit: ["Eine neue Version ist geladen.", "Sie ist beim nächsten Start da. Deine Projekte bleiben erhalten."],
+  laedt: ["Ein Update wird gerade geladen.", "Du kannst weiterarbeiten."],
+  bereit: ["Ein Update ist bereit.", "Das Programm startet dafür kurz neu. Deine Projekte bleiben erhalten."],
   setup: ["Es gibt eine neue Fassung des Programms.", "Dafür brauchst du einmal eine neue Setup-Datei."],
   offline: ["Die Webseite ist gerade nicht erreichbar.", "Das Programm läuft mit dem letzten Stand weiter und schaut später noch einmal nach."],
 };
@@ -158,7 +162,7 @@ function restart() { app.relaunch(); app.quit(); }
 async function searchUpdate() {
   await updates.check();
   const [message, detail] = UPDATE_TEXT[updates.state], ready = updates.state === "bereit";
-  const r = await dialog.showMessageBox({ type: "info", title: "bkbCAD X", message, detail, buttons: ready ? ["Jetzt neu starten", "Später"] : ["OK"], cancelId: ready ? 1 : 0 });
+  const r = await dialog.showMessageBox({ type: "info", title: "bkbCAD X", message, detail, buttons: ready ? ["Jetzt installieren", "Später"] : ["OK"], cancelId: ready ? 1 : 0 });
   if (ready && r.response === 0) restart();
 }
 
@@ -199,8 +203,8 @@ function buildMenu() {
 
 /* ---------- Start ---------- */
 
-if (!app.requestSingleInstanceLock()) app.quit();
-else {
+module.exports = (core) => {
+  WEB = core.web;
   app.setAppUserModelId("de.shop-bkb.bkbcadx");
   app.on("second-instance", () => createWindow());
   app.on("window-all-closed", () => app.quit());
@@ -208,13 +212,19 @@ else {
   void app.whenReady().then(() => {
     const ses = session.defaultSession;
     updates = setupUpdates({
-      bundled: WEB, base: `${ORIGIN}${BASE}`,
-      onState: (state) => { for (const w of BrowserWindow.getAllWindows()) w.webContents.send("programm:update", state); },
+      core, base: `${ORIGIN}${BASE}`,
+      onState: () => { later = false; tellAll(); },
     });
-    WEB = updates.dir;
     protocol.handle("https", serve);
     const own = (fn) => (e) => { if (!isOwn(e.senderFrame?.url ?? "")) throw new Error("nicht erlaubt"); return fn(); };
-    ipcMain.handle("programm:updateState", own(() => updates.state));
+    // Fragt eine Seite nach dem Stand, laufen Programm und Seite: Der Stand gilt als gut
+    let fresh = core.fresh, good = false;
+    ipcMain.handle("programm:update", own(() => {
+      if (!good) { good = true; core.confirm(); }
+      const first = fresh; fresh = false;
+      return first && updates.state === "aktuell" ? { state: "installiert", percent: 0, later: false } : updateInfo();
+    }));
+    ipcMain.handle("programm:later", own(() => { later = true; tellAll(); }));
     ipcMain.handle("programm:restart", own(restart));
 
     const ALLOWED = new Set(["media", "clipboard-sanitized-write", "clipboard-read", "fullscreen", "display-capture", "pointerLock"]);
@@ -230,6 +240,6 @@ else {
     ses.on("will-download", (_e, item, contents) => projects.onDownload(item, contents));
 
     buildMenu();
-    void openWithSplash();
+    void openWithSplash(core.fresh);
   });
-}
+};

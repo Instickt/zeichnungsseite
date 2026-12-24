@@ -82,6 +82,8 @@
   lädt jede Veröffentlichung der Webseite als Update. Dafür muss jede Änderung auch dort laufen.
 - Neue Seiten brauchen im `<head>` denselben Umschalter wie `index.html`; Dateinamen in `public/` ohne Umlaute. Sonst bricht
   `npm run build` ab. Testseiten in Ordnern `…-test/` kommen nicht ins Programm.
+- Updates werden im Programm angezeigt und dort installiert („Update verfügbar“, Wunsch des Betreibers, 23.12.2026). Auch das Programm
+  selbst (`desktop/programm/`) kommt so an; nur `desktop/start.cjs` und Electron brauchen eine neue Setup-Datei.
 - `window.prompt()` gibt es im Programm nicht, eigene Fenster nehmen. Neue Bereiche mit „Öffnen“ und „Speichern“ nutzen
   `setupShare` und werden in `src/desktop.ts` und `src/home/recentFiles.ts` eingetragen, damit sie unter „Zuletzt geöffnet“ stehen.
 - Der Ablauf „Im Windows-Programm prüfen“ läuft bei jedem Pull Request und muss grün sein.
