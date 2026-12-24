@@ -13,6 +13,9 @@ await Promise.all([false, true].map(async (mobile) => {
   else r.check("PC: Weg für Lieferanten steht in der Kopfzeile", await p.isVisible("#nav-lief"));
   await p.locator("#lief-angebot").scrollIntoViewIfNeeded(); await p.click("#lief-angebot"); await p.waitForSelector(".a-hero h1");
   r.check(`${n}: Startseite führt zum Angebot`, /lieferanten-angebot\.html/.test(p.url()), p.url());
+  await p.click(".a-sprung"); await p.waitForFunction(() => { const o = document.querySelector("#verkaufen").getBoundingClientRect(); return o.top < innerHeight / 2 && o.bottom > 0; });
+  r.check(`${n}: Hersteller können Produkte anbieten`, await p.evaluate(() => [...document.querySelectorAll("#verkaufen a.k")].map((x) => x.href.split(":")[0]).join() === "mailto,https" && document.documentElement.scrollWidth <= innerWidth));
+  await p.evaluate(() => scrollTo(0, 0));
   const look = await p.evaluate(async () => {
     const imgs = [...document.images]; imgs.forEach((i) => (i.loading = "eager")); await Promise.all(imgs.map((i) => i.decode().catch(() => undefined)));
     return { broken: imgs.filter((i) => !i.naturalWidth).map((i) => i.src), wide: document.documentElement.scrollWidth - innerWidth, small: [...document.querySelectorAll("a, button")].filter((e) => e.getBoundingClientRect().height < 44).map((e) => e.textContent) };
