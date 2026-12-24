@@ -343,7 +343,7 @@ export function shipping(sum, longest, kg) {
   return { rows, total: rows.reduce((s, r) => s + r[1], 0) };
 }
 /** offene Stirnseiten: überall dort, wo kein anderes Profil, kein Fuß und kein Gelenk ansitzt */
-function capCount(M) {
+export function capCount(M) {
   const b = SYSTEMS[M.st.sys].b, n = { S: 0, D: 0 };
   for (const q of M.beams) { if (q.tilt) continue; for (const end of [0, 1]) {
     const e = add(add(q.p, q.d, end * q.len), q.d, end ? 0.5 : -0.5);
