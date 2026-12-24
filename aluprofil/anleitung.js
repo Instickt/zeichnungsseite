@@ -1,4 +1,5 @@
 /** Montageanleitung: Reihenfolge der Schritte aus dem Modell, dazu die Teile je Schritt und die Mappe zum Ausdrucken. */
+import { FROM_SHOP } from "./shop.js";
 import { SYSTEMS, TEMPLATES, MATS, r1 } from "./engine.js";
 import { WALLS } from "./statik.js";
 
@@ -69,6 +70,7 @@ export function guide(M, L, R) {
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const eur = (x) => (x === null ? "Preis offen" : x.toLocaleString("de-DE", { style: "currency", currency: "EUR" }));
 /** Mappe als eigenständige HTML-Datei: Anleitung, Listen und Berechnung, zum Ausdrucken oder als PDF speichern */
+const cost = (c) => (FROM_SHOP ? [] : [eur(c.price)]);
 export function folder(M, L, R, G, shots) {
   const { st } = M, T = TEMPLATES[st.t], rows = (list, f) => list.map((x) => `<tr>${f(x).map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("");
   return `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${esc(T.name)} – Montageanleitung</title><style>
@@ -77,10 +79,10 @@ body{font:15px/1.5 system-ui,sans-serif;max-width:820px;margin:24px auto;padding
 <h1>${esc(T.name)} ${st.w} × ${st.d} × ${st.h} mm</h1><p class="t">Breite × Tiefe × Höhe. Profil ${esc(SYSTEMS[st.sys].name)}. ${L.parts} Profile, ${r1(L.kg).toLocaleString("de-DE")} kg Aluminium. Aufbau etwa ${duration(G.minutes)}. Zum Ausdrucken: im Browser „Drucken“ wählen, dort auch „Als PDF speichern“.</p>
 <h2>Montageanleitung</h2>${G.map((s, i) => `<div class="s"><img src="${shots[i]}" alt="Schritt ${i + 1}"><div><h3>${i + 1}. ${esc(s.title)}</h3><ul>${s.text.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>${s.parts.length ? `<p class="t">${s.parts.map((p) => `${p.n} × ${esc(p.name)}`).join("<br>")}</p>` : ""}${s.tools.length ? `<p class="t">Werkzeug: ${esc(s.tools.join(", "))}</p>` : ""}</div></div>`).join("")}
 <h2>Sägeliste</h2><table><tr><th>Nr.</th><th>Stück</th><th>Länge</th><th>Profil</th><th>Wofür</th></tr>${rows(L.cuts, (c) => [c.pos, c.n, mm(c.len), c.art, c.names.join(", ")])}</table>
-<h2>Verbinder und Zubehör</h2><table><tr><th>Stück</th><th>Teil</th><th>netto</th></tr>${rows(L.buy, (c) => [c.n, c.name, eur(c.price)])}</table>
-${L.other.length ? `<h2>Aus dem Baumarkt</h2><table>${rows(L.other, (c) => [c.n, c.name, eur(c.price)])}</table>` : ""}
-<h2>Kosten</h2><table>${rows([["Profile und Zubehör", L.sum], ...L.ship.rows, ...(L.extra ? [["Baumarkt, soweit bekannt", L.extra]] : []), ["Summe netto", L.net], ["Summe mit 19 % MwSt.", L.gross]], ([n, v]) => [n, v === null ? "auf Anfrage" : eur(v)])}</table>${L.open ? `<p class="t">${L.open} Positionen sind noch ohne Preis.</p>` : ""}
+<h2>Verbinder und Zubehör</h2><table><tr><th>Stück</th><th>Teil</th>${FROM_SHOP ? "" : "<th>netto</th>"}</tr>${rows(L.buy, (c) => [c.n, c.name, ...cost(c)])}</table>
+${L.other.length ? `<h2>Aus dem Baumarkt</h2><table>${rows(L.other, (c) => [c.n, c.name, ...cost(c)])}</table>` : ""}
+${FROM_SHOP ? "" : `<h2>Kosten</h2><table>${rows([["Profile und Zubehör", L.sum], ...L.ship.rows, ...(L.extra ? [["Baumarkt, soweit bekannt", L.extra]] : []), ["Summe netto", L.net], ["Summe mit 19 % MwSt.", L.gross]], ([n, v]) => [n, v === null ? "auf Anfrage" : eur(v)])}</table>${L.open ? `<p class="t">${L.open} Positionen sind noch ohne Preis.</p>` : ""}`}
 <h2>Berechnung (Richtwerte)</h2><table>${R.rows.map((r) => `<tr><td><b>${esc(r.title)}</b></td><td class="${r.level === "bad" ? "bad" : ""}">${esc(r.text)}</td></tr>`).join("")}</table>
-<p class="t">Vorbemessung mit vereinfachten Annahmen, kein Standsicherheitsnachweis. Vordächer, Carports und Maschinengestelle vor dem Bau von einer Fachperson prüfen lassen. Preise „ab“, netto, abgerufen im Dezember 2026.</p></body></html>`;
+<p class="t">Vorbemessung mit vereinfachten Annahmen, kein Standsicherheitsnachweis. Vordächer, Carports und Maschinengestelle vor dem Bau von einer Fachperson prüfen lassen.${FROM_SHOP ? "" : " Preise „ab“, netto, abgerufen im Dezember 2026."}</p></body></html>`;
 }
 export const duration = (m) => (m < 60 ? `${Math.round(m / 5) * 5} Minuten` : `${(Math.round(m / 30) / 2).toLocaleString("de-DE")} Stunden`);
