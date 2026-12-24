@@ -7,7 +7,7 @@ keep_vars = true
 workers_dev = true
 
 # Geheimer Betreiber-Code: NICHT hier eintragen, sondern in Cloudflare als Geheimnis „BETREIBER_CODE“.
-# PREIS_CENT (Variable): Monatspreis netto in Cent. Ohne ihn kann niemand ein Abo bestellen (im Probelauf gewollt).
+# Den Monatspreis trägt der Betreiber je Lieferant in der Verwaltung ein. Ohne Preis kann dieser Lieferant kein Abo bestellen.
 # WIX_CLIENT (Variable): öffentliche Client-ID des Shops. Ohne sie ist die Anmeldung über den Shop aus.
 
 [vars]

@@ -72,7 +72,7 @@ export const newCode = (): string => { const a = "abcdefghjkmnpqrstuvwxyz2345678
 export function sample(): Supplier {
   const A = (no: string, name: string, use: string, size: string, pack: string, per: number, group = "Klimaleitungen"): Article => ({ no, name, group, use, size, pack, per, show: true });
   return {
-    name: "Muster Kupfersysteme", short: "MKS", color: "#c2571a", logo: "", email: "bestellung@muster-kupfer.example", phone: "05921 000000", imprint: "", privacy: "", note: "Bitte bestätigen Sie Preis und Liefertermin.",
+    name: "Musterklima Großhandel", short: "Musterklima", color: "#0e7c86", logo: "", email: "bestellung@musterklima.example", phone: "0123 456789", imprint: "", privacy: "", note: "Bitte bestätigen Sie Preis und Liefertermin.",
     rights: { areas: ["klima"], features: ["kamera", "d3", "stueckliste", "protokoll"] },
     articles: [
       A("10-1438-20", 'Klimaleitung isoliert 1/4" + 3/8", weiß', "pair", '1/4" + 3/8"', "Rolle 20 m", 20), A("10-1438-25", 'Klimaleitung isoliert 1/4" + 3/8", weiß', "pair", '1/4" + 3/8"', "Rolle 25 m", 25),

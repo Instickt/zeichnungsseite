@@ -5,8 +5,10 @@ import { prepareLogo } from "../branding";
 import { TRADES } from "../aufmass/trades";
 import { btn as plain, groupsOf, h } from "./dom";
 import { importFile } from "./importer";
+import { logosOf } from "./logo";
 import { search } from "./match";
-import { API, SHOP, accountKey, changeContract, enterFromShop, keepView, leave, linkFor, openAccount, saver, setAccountKey, type Account } from "./remote";
+import { API, SHOP, accountKey, changeContract, enterFromShop, keepView, leave, linkFor, openAccount, saver, sendWish, setAccountKey, type Account } from "./remote";
+import { KINDS, stateFor } from "./wish";
 import { FEATURES, USES, footprint, load, logoOf, modelKind, newCode, sample, save, setActive, type Article, type Client, type Rights } from "./config";
 
 const btn = (text: string, fn: () => void, cls = "k") => plain(text, fn, cls);
@@ -36,7 +38,7 @@ const phase = (): string => {
 const say = h("div", { id: "say", role: "status", hidden: "" }); let st = 0;
 const tell = (t: string) => { say.textContent = t; say.hidden = false; clearTimeout(st); st = window.setTimeout(() => (say.hidden = true), 3200); };
 const keep = (t = "Gespeichert") => store ? void store.save().then(() => tell(t), (e: Error) => tell(e.message)) : tell(save(s) ? t : "Konnte nicht gespeichert werden. Bitte ein kleineres Logo nehmen.");
-const TABS = { kunden: "Kunden und Links", sehen: "Was Kunden sehen", artikel: "Artikel", aussehen: "Logo und Farbe", bestellung: "Bestellung", ...(API ? { vertrag: "Vertrag" } : {}) } as Record<"kunden" | "sehen" | "artikel" | "aussehen" | "bestellung" | "vertrag", string>;
+const TABS = { kunden: "Kunden und Links", sehen: "Was Kunden sehen", artikel: "Artikel", aussehen: "Logo und Farbe", bestellung: "Bestellung", ...(API ? { wuensche: "Wünsche", vertrag: "Vertrag" } : {}) } as Record<"kunden" | "sehen" | "artikel" | "aussehen" | "bestellung" | "wuensche" | "vertrag", string>;
 type Tab = keyof typeof TABS;
 let find = { q: "", group: "", n: 50 };
 let tab: Tab = (Object.keys(TABS) as Tab[]).find((t) => `#${t}` === location.hash) ?? "kunden";
@@ -94,7 +96,7 @@ const VIEW: Record<Tab, () => HTMLElement[]> = {
       h("div", { class: "find" }, q, g), hits, h("table", {}, h("thead", {}, h("tr", {}, ...["Artikelnummer", "Bezeichnung", "Gehört im Plan zu", "Anzeigen"].map((x) => h("th", { text: x })))), tb), more];
   },
   aussehen: () => {
-    const pre = h("div", { class: "pre" }), show = () => { const l = logoOf(s); pre.innerHTML = `<div class="bar"><img alt=""><span>Leitungsplan</span></div><svg viewBox="0 0 520 280" aria-hidden="true"><path d="M0 40h520M0 90h520M0 140h520M0 190h520M0 240h520M40 0v280M110 0v280M180 0v280M250 0v280M320 0v280M390 0v280M460 0v280" stroke="#2b3036"/><path d="M130 106V60h230v96" fill="none" stroke-width="7"/><rect x="50" y="106" width="170" height="54" rx="9" fill="#f3f5f6"/><path d="M62 146h146" stroke="#98a2ab" stroke-width="5"/><rect x="290" y="150" width="190" height="112" rx="8" fill="#f3f5f6"/><circle cx="352" cy="206" r="43" fill="#39414a"/><circle cx="352" cy="206" r="30" fill="none" stroke="#cfd4d8" stroke-width="3"/><circle cx="352" cy="206" r="14" fill="none" stroke="#cfd4d8" stroke-width="3"/><image class="a" x="60" y="112" width="70" height="24" preserveAspectRatio="xMidYMid meet"/><image class="b" x="404" y="182" width="66" height="30" preserveAspectRatio="xMidYMid meet"/></svg>`; pre.querySelector("img")!.src = l; pre.querySelectorAll("image").forEach((i) => i.setAttribute("href", l)); pre.querySelector("path[fill=none]")!.setAttribute("stroke", s.color); };
+    const pre = h("div", { class: "pre" }), show = () => { const l = logoOf(s); pre.innerHTML = `<div class="bar"><img alt=""><span>Leitungsplan</span></div><svg viewBox="0 0 520 280" aria-hidden="true"><path d="M0 40h520M0 90h520M0 140h520M0 190h520M0 240h520M40 0v280M110 0v280M180 0v280M250 0v280M320 0v280M390 0v280M460 0v280" stroke="#2b3036"/><path d="M130 106V60h230v96" fill="none" stroke-width="7"/><rect x="50" y="106" width="170" height="54" rx="9" fill="#f3f5f6"/><path d="M62 146h146" stroke="#98a2ab" stroke-width="5"/><rect x="290" y="150" width="190" height="112" rx="8" fill="#f3f5f6"/><circle cx="352" cy="206" r="43" fill="#39414a"/><circle cx="352" cy="206" r="30" fill="none" stroke="#cfd4d8" stroke-width="3"/><circle cx="352" cy="206" r="14" fill="none" stroke="#cfd4d8" stroke-width="3"/><image class="a" x="60" y="112" width="70" height="24" preserveAspectRatio="xMidYMid meet"/><image class="b" x="404" y="182" width="66" height="30" preserveAspectRatio="xMidYMid meet"/></svg>`; void logosOf(l).then((x) => { if (l !== logoOf(s)) return; pre.querySelector("img")!.src = x.dark; pre.querySelectorAll("image").forEach((i) => i.setAttribute("href", x.clear)); }); pre.querySelector("path[fill=none]")!.setAttribute("stroke", s.color); };
     const file = h("input", { type: "file", accept: "image/png,image/jpeg,image/svg+xml", hidden: "", id: "logo" });
     file.addEventListener("change", async () => { const x = file.files?.[0]; if (!x) return; try { s.logo = (await prepareLogo(x)).dataUrl; keep("Logo übernommen"); draw(); } catch (e) { tell((e as Error).message); } });
     const col = h("input", { type: "color", value: s.color, id: "farbe" }); col.addEventListener("input", () => { s.color = col.value; show(); }); col.addEventListener("change", () => keep());
@@ -103,12 +105,20 @@ const VIEW: Record<Tab, () => HTMLElement[]> = {
   },
   bestellung: () => [h("h2", { text: "Wohin gehen die Bestellungen?" }), h("div", { class: "form" }, input("E-Mail für Bestellungen", s.email, (v) => (s.email = v), { type: "email", id: "b-mail" }), input("Telefon", s.phone, (v) => (s.phone = v), { id: "b-tel" }), input("Satz unter der Bestellung", s.note, (v) => (s.note = v), { id: "b-note" }), input("Link zu deinem Impressum", s.imprint, (v) => (s.imprint = /^https?:\/\//.test(v) ? v : ""), { type: "url", placeholder: "https://", id: "b-imp" }), input("Link zu deinem Datenschutz", s.privacy, (v) => (s.privacy = /^https?:\/\//.test(v) ? v : ""), { type: "url", placeholder: "https://", id: "b-dat" })),
     h("p", { class: "g", text: "Der Kunde prüft seine Liste und schickt sie selbst als PDF ab. Bestellt wird bei dir, der Shop ist daran nicht beteiligt." }), h("div", {}, account ? btn("Abmelden", () => void leave().then(() => location.reload()), "k w2") : btn("Vorschau zurücksetzen", () => { Object.assign(s, { pics: undefined, source: undefined }, sample()); keep("Beispiel wiederhergestellt"); draw(); }, "k w2"))],
+  wuensche: () => {
+    const a = account; if (!a) return [];
+    const kind = h("select", { id: "w-art" }, ...Object.entries(KINDS).map(([v, t]) => h("option", { value: v, text: t }))), text = h("textarea", { id: "w-text", rows: "5", maxlength: "1500", required: "", placeholder: "Was brauchst du, und wobei hilft es dir oder deinen Kunden?" }), err = h("p", { class: "g", role: "alert" }), go = h("button", { class: "k", text: "Absenden" });
+    const f = h("form", { class: "wu" }, h("label", { class: "f" }, "Worum geht es?", kind), h("label", { class: "f" }, "Deine Nachricht", text), go, err);
+    f.addEventListener("submit", async (e) => { e.preventDefault(); if (!text.value.trim()) { text.value = ""; text.reportValidity(); return; } go.disabled = true; err.textContent = ""; try { await sendWish(a, kind.value, text.value); draw(); tell("Danke, ist angekommen"); } catch (x) { err.textContent = (x as Error).message; go.disabled = false; } });
+    return [h("h2", { text: "Was fehlt dir?" }), h("p", { class: "g", text: "Schreib uns, was du dir für dich oder deine Kunden wünschst. Wir lesen alles und antworten dir hier. Nicht jeden Wunsch können wir umsetzen. Kostet etwas extra, sprechen wir vorher mit dir." }), f,
+      ...(a.wishes.length ? [h("h2", { text: "Deine Nachrichten" }), h("div", { id: "w-liste" }, ...a.wishes.map((w) => h("article", { class: "wl" }, h("div", { class: "row sp" }, h("b", { text: KINDS[w.kind] ?? w.kind }), h("span", { class: `wst ${w.state}`, text: stateFor(w) })), h("p", { class: "wt", text: w.text }), ...(w.answer ? [h("p", { class: "wa" }, h("b", { text: "Antwort: " }), w.answer)] : []), h("small", { class: "g", text: date(w.at) }))))] : [])];
+  },
   vertrag: () => {
     const a = account; if (!a) return [];
     const price = `${euro(a.cent)} netto im\u00a0Monat`, later = a.stand === "abo" && Date.now() < a.from, text: Record<string, string> = {
-      neu: "Du kannst schon alles einrichten. Den Start geben wir frei, erst dann beginnen deine 30 kostenlosen Tage.",
-      test: a.cent ? `Du testest kostenlos. Danach kostet es ${price}. Ohne Bestellung endet der Test von allein und kostet nichts.` : "Du testest kostenlos. Der Test endet von allein und kostet nichts.",
-      abo: later ? `Du hast das Abo bestellt. Bis zum ${date(a.from)} bleibt alles kostenlos.` : "Dein Abo läuft. Du kannst es jederzeit kündigen.",
+      neu: `Du kannst schon alles einrichten. Den Start geben wir frei, erst dann beginnen deine 30 kostenlosen Tage.${a.cent ? ` Danach kostet es ${price}, wenn du weitermachen möchtest.` : ""}`,
+      test: a.cent ? `Du testest kostenlos. Danach kostet es ${price}. Ohne Bestellung endet der Test von allein und kostet nichts.` : "Du testest kostenlos. Der Test endet von allein und kostet nichts. Willst du weitermachen, bekommst du von uns ein Angebot.",
+      abo: later ? `Du hast das Abo bestellt. Bis zum ${date(a.from)} bleibt alles kostenlos.` : `Dein Abo läuft und kostet ${price}. Du kannst es jederzeit kündigen.`,
       ende: "Du hast gekündigt. Es kommen keine neuen Monate mehr dazu.",
     };
     const ask = (order: boolean) => {

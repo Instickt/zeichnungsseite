@@ -4,6 +4,7 @@
  * Die Ansicht eines Kunden bleibt auf seinem Gerät gemerkt, damit er auch ohne Netz weiterzeichnen kann.
  */
 import type { Supplier } from "./config";
+import type { Wish } from "./wish";
 
 export const API = ((import.meta.env.VITE_PARTNER_URL as string | undefined) ?? (import.meta.env.PROD ? "https://leitungsplan.marcel-baumann1.workers.dev" : "")).replace(/\/$/, "");
 /** Auf shop-bkb.de verwalten Betreiber und Lieferanten; ihre Kunden sollen den Shop aber nicht in der Adresse sehen. */
@@ -32,7 +33,7 @@ export async function fetchView(code: string): Promise<"ok" | "neu" | "zu" | "sp
   } catch { return "netz"; }
 }
 
-export interface Account { supplier: Supplier; rev: number; stand: string; until: number; cent: number; from: number; months: { id: string; cent: number; paid: boolean }[] }
+export interface Account { supplier: Supplier; rev: number; stand: string; until: number; cent: number; from: number; months: { id: string; cent: number; paid: boolean }[]; wishes: Wish[] }
 const KEY = "bkbcadx.partner.konto";
 export const accountKey = (): string => { try { return sessionStorage.getItem(KEY) ?? ""; } catch { return ""; } };
 export const setAccountKey = (k: string): void => { try { if (k) sessionStorage.setItem(KEY, k); else sessionStorage.removeItem(KEY); } catch { /* egal */ } };
@@ -43,8 +44,8 @@ async function call(init: RequestInit = {}, path = "/konto"): Promise<Response> 
 export async function openAccount(): Promise<Account | null> {
   const r = await call(); if (r.status === 401) return null;
   if (!r.ok) throw new Error(r.status === 429 ? "Zu viele Versuche. Bitte in 15 Minuten noch einmal." : "Der Server ist gerade nicht erreichbar.");
-  const d = (await r.json()) as { meta: Meta; supplier: Supplier; cent: number; months: Account["months"] };
-  return { supplier: d.supplier, rev: d.meta.rev, cent: d.cent, months: d.months, ...contract(d.meta) };
+  const d = (await r.json()) as { meta: Meta; supplier: Supplier; cent: number; months: Account["months"]; wishes?: Wish[] };
+  return { supplier: d.supplier, rev: d.meta.rev, cent: d.cent, months: d.months, wishes: d.wishes ?? [], ...contract(d.meta) };
 }
 interface Meta { rev: number; stand: string; until: number; contracts?: { from: number; end?: number }[] }
 const contract = (m: Meta) => ({ stand: m.stand, until: m.until, from: m.contracts?.at(-1)?.from ?? 0 });
@@ -53,6 +54,12 @@ export async function changeContract(a: Account, order: boolean): Promise<void> 
   const r = await call({ method: "POST", body: JSON.stringify({ cent: a.cent }) }, order ? "/konto/abo" : "/konto/kuendigen");
   if (!r.ok) throw new Error(r.status === 409 ? "Dein Vertrag hat sich geändert. Bitte die Seite neu laden." : "Das hat nicht geklappt. Bitte versuch es noch einmal.");
   Object.assign(a, contract(((await r.json()) as { meta: Meta }).meta));
+}
+/** Wunsch oder Feedback an den Betreiber schicken */
+export async function sendWish(a: Account, kind: string, text: string): Promise<void> {
+  const r = await call({ method: "POST", body: JSON.stringify({ kind, text }) }, "/konto/wunsch");
+  if (!r.ok) throw new Error(r.status === 429 ? "Heute sind schon viele Nachrichten angekommen. Bitte versuch es morgen wieder." : r.status === 401 ? "Bitte melde dich neu an." : "Das hat nicht geklappt. Bitte versuch es noch einmal.");
+  a.wishes = ((await r.json()) as { wishes: Wish[] }).wishes;
 }
 /** Adresse des Shop-Kontos, über das sich der Lieferant anmeldet */
 export const SHOP = (import.meta.env.VITE_PARTNER_SHOP as string | undefined) ?? "";
