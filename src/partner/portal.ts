@@ -4,11 +4,13 @@ import "./portal.css";
 import { prepareLogo } from "../branding";
 import { TRADES } from "../aufmass/trades";
 import { btn as plain, groupsOf, h } from "./dom";
+import { TITLE, billOk, day, meaning, moment, type Bill, type LogEntry } from "./contract";
 import { importFile, importPrices, today } from "./importer";
 import { logosOf } from "./logo";
 import { search } from "./match";
+import { costs, forClients, saving, type Offer } from "./plans";
 import { ASK, priceCent } from "./prices";
-import { API, SHOP, accountKey, changeContract, enterFromShop, keepView, leave, linkFor, openAccount, saver, sendWish, setAccountKey, type Account } from "./remote";
+import { API, SHOP, accountKey, cancelPlan, enterFromShop, keepView, leave, linkFor, openAccount, orderPlan, saver, sendWish, setAccountKey, type Account } from "./remote";
 import { KINDS, stateFor } from "./wish";
 import { FEATURES, TRAININGS, USES, footprint, load, logoOf, modelKind, newCode, sample, save, setActive, type Article, type Client, type Rights } from "./config";
 
@@ -34,7 +36,7 @@ const euro = (cent: number) => (cent / 100).toLocaleString("de-DE", { style: "cu
 const phase = (): string => {
   if (!account) return "Testphase: 30 Tage kostenlos";
   const day = new Date(account.until).toLocaleDateString("de-DE"), over = account.until > 0 && Date.now() >= account.until;
-  return account.stand === "neu" ? "Du kannst alles einrichten. Die Links öffnen sich mit dem Start." : account.stand === "test" ? (over ? "Deine Testphase ist vorbei. Die Links sind zu." : `Testphase bis ${day}`) : account.stand === "ende" ? (over ? "Dein Vertrag ist beendet. Die Links sind zu." : `Gekündigt. Die Links laufen noch bis ${day}.`) : account.stand === "abo" ? (Date.now() < account.from ? `Testphase bis ${date(account.from)}, danach Abo` : "Abo aktiv") : "Dein Konto ist gesperrt.";
+  return account.stand === "neu" ? "Du kannst alles einrichten. Die Links öffnen sich mit dem Start." : account.stand === "test" ? (over ? "Deine Testphase ist vorbei. Die Links sind zu." : `Testphase bis ${day}`) : account.stand === "ende" ? (over ? "Dein Vertrag ist beendet. Die Links sind zu, deine Daten sind noch da." : `${account.last?.year ? "Jahr beendet" : "Gekündigt"}. Die Links laufen noch bis ${day}.`) : account.stand === "abo" ? (Date.now() < account.from ? `Testphase bis ${date(account.from)}, danach Abo` : "Abo aktiv") : "Dein Konto ist gesperrt.";
 };
 const say = h("div", { id: "say", role: "status", hidden: "" }); let st = 0;
 const tell = (t: string) => { say.textContent = t; say.hidden = false; clearTimeout(st); st = window.setTimeout(() => (say.hidden = true), 3200); };
@@ -68,14 +70,70 @@ function firstSteps(): HTMLElement[] {
   const next = all.find((x) => !x[3])!;
   return [h("section", { class: "los", id: "los" }, h("h2", { text: done ? `Noch ${all.length - done} von ${all.length} Schritten` : "In 4 Schritten startklar" }), h("ol", {}, ...all.map((x) => h("li", { class: x[3] ? "ok" : x === next ? "jetzt" : "" }, h("span", {}, h("b", { text: x[1] }), h("small", { text: x[3] ? "Erledigt" : x[2] })), ...(x[3] ? [] : [btn("Los", () => { tab = x[0]; history.replaceState(null, "", `#${tab}`); draw(); (tab === "bestellung" ? document.getElementById("b-mail") : tab === "kunden" ? document.getElementById("n-name") : null)?.focus(); }, x === next ? "k" : "k w2")])))))];
 }
+/** Bestätigung als PDF */
+async function loadConfirm(e: LogEntry): Promise<void> {
+  try { const { confirmPdf } = await import("./confirm"), f = confirmPdf(e, s), u = URL.createObjectURL(f); h("a", { href: u, download: f.name }).click(); setTimeout(() => URL.revokeObjectURL(u), 60_000); } catch { tell("Das hat nicht geklappt. Bitte versuch es noch einmal."); }
+}
+function planCards(a: Account, all: Offer[], here: (o: Offer) => boolean): HTMLElement {
+  const n = s.clients.filter((c) => !c.blocked).length;
+  return h("div", { class: "stufen" }, ...all.map((o) => {
+    const mine = here(o), small = o.max > 0 && n > o.max, save = saving(o, a.offers), renew = mine && o.year && Date.now() >= (a.last?.from ?? 0);
+    return h("article", { class: `stufe${mine ? " mein" : ""}`, "data-plan": o.id }, h("h3", { text: forClients(o.max).replace(/^b/, "B") }), h("p", {}, h("b", { text: euro(o.cent) }), ` netto im\u00a0${o.year ? "Jahr" : "Monat"}`), h("small", { text: o.year ? `Einmal im Jahr bezahlt${save ? `, du sparst ${euro(save)}` : ""}. Endet von allein.` : "Jederzeit kündbar." }),
+      small ? h("small", { text: `Zu klein, du hast ${n} Kunden mit offenem Link.` }) : mine && !renew ? h("small", { class: "ok", text: "Das hast du" }) : btn(renew ? "Um ein Jahr verlängern" : a.stand === "abo" ? "Wechseln" : "Auswählen", () => orderDialog(a, o), mine ? "k w2" : "k"));
+  }));
+}
+/** Anschrift für die Rechnung; done bekommt Bescheid, wenn ein Feld geändert wurde */
+function billForm(done: () => void): HTMLElement {
+  const b: Bill = { firma: "", strasse: "", ort: "", ust: "", mail: "", ...s.bill }, f = (label: string, k: keyof Bill, more: Record<string, string> = {}) => { const i = h("input", { type: "text", value: b[k], "data-bill": k, maxlength: "120", ...more }); i.addEventListener("change", () => { b[k] = i.value.trim(); s.bill = b; done(); }); return h("label", { class: "f" }, label, i); };
+  return h("div", { class: "form anschrift" }, f("Firma", "firma", { autocomplete: "organization" }), f("Straße und Hausnummer", "strasse", { autocomplete: "street-address" }), f("PLZ und Ort", "ort"), f("USt-IdNr. (freiwillig)", "ust", { maxlength: "30" }), f("E-Mail für Rechnungen (freiwillig)", "mail", { type: "email", autocomplete: "email" }));
+}
+/** Fenster nach Bestellung oder Kündigung: was gilt jetzt, mit Bestätigung zum Mitnehmen */
+function confirmed(e: LogEntry): void {
+  const d = h("dialog", { "aria-label": "Bestätigung", id: "bestaetigung" }), shut = () => { d.close(); d.remove(); };
+  d.append(h("h2", { text: TITLE[e.kind] }), ...meaning(e).map((x) => h("p", { text: x })), h("p", { class: "g", text: `Eingegangen am ${moment(e.at)}, Nummer ${e.nr}. Du findest die Bestätigung auch später unter „Vertrag“.` }), h("div", { class: "row" }, btn("Bestätigung laden (PDF)", () => void loadConfirm(e)), btn("Fertig", shut, "k w2")));
+  document.body.append(d); d.showModal();
+}
+/** Bestellen, wechseln oder (offer = null) die Kündigung zurücknehmen */
+function orderDialog(a: Account, offer: Offer | null, after?: () => void): void {
+  const o = offer ?? { ...a.last!, max: a.last!.max ?? 0 }, title = !offer ? "Kündigung zurücknehmen?" : a.stand === "abo" ? "Abo ändern" : "Abo bestellen", d = h("dialog", { "aria-label": title }), shut = () => { d.close(); d.remove(); }, err = h("p", { class: "g", role: "alert" }), now = Date.now();
+  const run = a.stand === "abo" ? a.last : undefined, starts = !offer ? "Das Abo läuft dann ohne Unterbrechung weiter." : a.stand === "test" && now < a.until ? `${o.year ? "Das bezahlte Jahr" : "Der erste bezahlte Monat"} beginnt am ${day(a.until)}. Bis dahin bleibt alles kostenlos.` : run ? now < run.from ? `Das gilt ab dem ${day(run.from)}.` : run.year ? `Das gilt ab dem ${day(run.end!)}, nach deinem bezahlten Jahr.` : `Der neue Preis gilt ab deinem nächsten Monat.${!o.max || (run.max && o.max > run.max) ? " Mehr Kunden anlegen kannst du sofort." : ""}` : `Das bezahlte ${o.year ? "Jahr" : "Abo"} beginnt heute, die Links gehen sofort auf.`;
+  const need = !billOk(s.bill), form = need ? billForm(() => undefined) : null;
+  const go = btn("Zahlungspflichtig bestellen", async () => {
+    const miss = form && [...form.querySelectorAll<HTMLInputElement>("input")].find((i) => ["firma", "strasse", "ort"].includes(i.dataset.bill!) && !i.value.trim());
+    if (miss) { err.textContent = "Bitte trag noch deine Rechnungsanschrift ein."; miss.focus(); return; }
+    go.disabled = true; err.textContent = "";
+    try { if (form) await store!.save(); await orderPlan(a, offer); shut(); draw(); confirmed(a.log[0]); after?.(); } catch (e) { err.textContent = (e as Error).message; go.disabled = false; }
+  });
+  d.append(h("h2", { text: title }), h("p", {}, h("b", { text: `${costs(o)}, ${forClients(o.max)}` }), ", zuzüglich Umsatzsteuer."), h("p", { text: `${starts} ${o.year ? "Das Jahr endet von allein, du musst nicht kündigen." : "Du kannst jederzeit kündigen, die Links laufen danach noch 30 Tage."}` }), h("p", { class: "g", text: "Du bekommst von uns eine Rechnung. Hier wird nichts abgebucht." }), ...(form ? [h("h3", { text: "Wohin geht die Rechnung?" }), form] : []), err, h("div", { class: "row" }, go, btn("Zurück", shut, "k w2")));
+  document.body.append(d); d.showModal();
+}
+function cancelDialog(a: Account): void {
+  const d = h("dialog", { "aria-label": "Abo kündigen" }), shut = () => { d.close(); d.remove(); }, err = h("p", { class: "g", role: "alert" }), l = a.last!, now = Date.now(), first = now < l.from && !(a.prev?.end && a.prev.end >= now);
+  const text = first ? `Dein kostenloser Test läuft bis zum ${day(l.from)} weiter. Es kostet nichts.` : now < l.from && a.prev?.year ? `Dein bezahltes Jahr läuft bis zum ${day(a.prev.end!)} weiter. Danach laufen die Links noch 30 Tage.` : a.stand === "gesperrt" ? "Es kommt kein neuer Monat mehr dazu." : `Es kommt kein neuer Monat mehr dazu. Die Links deiner Kunden laufen noch 30 Tage, mindestens bis zum Ende des bezahlten Monats. In den letzten 14 Tagen sehen deine Kunden einen kurzen Hinweis, damit sie ihre Pläne sichern.`;
+  const go = btn("Jetzt kündigen", async () => { go.disabled = true; try { await cancelPlan(a); shut(); draw(); confirmed(a.log[0]); } catch (e) { err.textContent = (e as Error).message; go.disabled = false; } });
+  d.append(h("h2", { text: "Abo kündigen?" }), h("p", { text }), h("p", { text: "Artikel, Kunden und Links bleiben gespeichert. Du kannst jederzeit wieder einsteigen." }), err, h("div", { class: "row" }, go, btn("Zurück", shut, "k w2")));
+  document.body.append(d); d.showModal();
+}
+/** Platz für noch einen Kunden? Sonst die nächste Stufe anbieten. Wer schon einen Link hat, behält ihn immer. */
+function room(): boolean {
+  const a = account; if (!a?.limit || s.clients.filter((c) => !c.blocked).length < a.limit) return true;
+  const d = h("dialog", { "aria-label": "Mehr Kunden" }), shut = () => { d.close(); d.remove(); }, more = a.offers.filter((o) => !o.max || o.max > a.limit);
+  d.append(h("h2", { text: `Dein Abo reicht für ${a.limit} Kunden` }), h("p", { text: `Alle bisherigen Kunden arbeiten normal weiter. ${more.length ? "Für weitere Kunden wählst du eine größere Stufe. Oder du sperrst einen Link, den du nicht mehr brauchst." : "Für weitere Kunden melde dich bitte bei uns, oder sperr einen Link, den du nicht mehr brauchst."}` }), h("div", { class: "row" }, ...(more.length ? [btn("Stufen ansehen", () => { shut(); tab = "vertrag"; history.replaceState(null, "", "#vertrag"); draw(); })] : []), btn("Zurück", shut, "k w2")));
+  document.body.append(d); d.showModal(); return false;
+}
+/** Hinweis, bevor es eng wird */
+function space(): HTMLElement[] {
+  const a = account, n = s.clients.filter((c) => !c.blocked).length; if (!a?.limit || n < a.limit * 0.8) return [];
+  return [h("div", { class: "eng", id: "eng" }, h("span", { text: n >= a.limit ? `${n} von ${a.limit} Kunden: Dein Abo ist voll. Alle bisherigen Kunden arbeiten normal weiter.` : `${n} von ${a.limit} Kunden. Bald brauchst du eine größere Stufe.` }), btn("Stufen ansehen", () => { tab = "vertrag"; history.replaceState(null, "", "#vertrag"); draw(); }, "k w2"))];
+}
 const VIEW: Record<Tab, () => HTMLElement[]> = {
   kunden: () => {
     const n = h("input", { type: "text", id: "n-name", required: "" }), no = h("input", { type: "text", id: "n-no", required: "" }), m = h("input", { type: "email", id: "n-mail" });
     const f = h("form", {}, h("label", { class: "f" }, "Name des Kunden", n), h("label", { class: "f" }, "Kundennummer bei dir", no), h("label", { class: "f" }, "E-Mail (freiwillig)", m), h("button", { class: "k", text: "Kunde anlegen und Link erstellen" }));
-    f.addEventListener("submit", (e) => { e.preventDefault(); s.clients.unshift({ code: newCode(), name: n.value.trim(), customerNo: no.value.trim(), email: m.value.trim(), blocked: false }); keep("Link ist fertig"); draw(); });
+    f.addEventListener("submit", (e) => { e.preventDefault(); if (!room()) return; s.clients.unshift({ code: newCode(), name: n.value.trim(), customerNo: no.value.trim(), email: m.value.trim(), blocked: false }); keep("Link ist fertig"); draw(); });
     return [...firstSteps(), h("h2", { text: "Neuer Kunde" }), f, h("h2", { text: "Deine Kunden" }), h("p", { class: "g", text: "Jeder Kunde hat seinen eigenen Link. Daran erkennt ihn das Programm und trägt seine Kundennummer in die Bestellung ein." }),
-      h("div", {}, ...s.clients.map((c) => h("div", { class: `cl${c.blocked ? " off" : ""}` }, h("div", {}, h("b", { text: c.name }), h("div", { class: "g", text: `Kundennummer ${c.customerNo} · ${c.blocked ? "gesperrt" : c.own ? "eigene Einstellungen" : "sieht dasselbe wie alle"}` }), h("code", { text: linkOf(c) })),
-        h("div", { class: "row" }, ...(c.blocked ? [] : [btn("Link kopieren", () => { navigator.clipboard.writeText(linkOf(c)).then(() => tell("Link kopiert"), () => tell("Bitte den Link markieren und kopieren")); }, "k w2"), btn("Rechte", () => rightsDialog(c), "k w2")]), btn(c.blocked ? "Freigeben" : "Sperren", () => { c.blocked = !c.blocked; keep(c.blocked ? "Link gesperrt" : "Link freigegeben"); draw(); }, "k w2"), ...(c.blocked ? [] : [btn("Ansehen", () => void preview(c))])))))];
+      ...space(), h("div", {}, ...s.clients.map((c) => h("div", { class: `cl${c.blocked ? " off" : ""}` }, h("div", {}, h("b", { text: c.name }), h("div", { class: "g", text: `Kundennummer ${c.customerNo} · ${c.blocked ? "gesperrt" : c.own ? "eigene Einstellungen" : "sieht dasselbe wie alle"}` }), h("code", { text: linkOf(c) })),
+        h("div", { class: "row" }, ...(c.blocked ? [] : [btn("Link kopieren", () => { navigator.clipboard.writeText(linkOf(c)).then(() => tell("Link kopiert"), () => tell("Bitte den Link markieren und kopieren")); }, "k w2"), btn("Rechte", () => rightsDialog(c), "k w2")]), btn(c.blocked ? "Freigeben" : "Sperren", () => { if (c.blocked && !room()) return; c.blocked = !c.blocked; keep(c.blocked ? "Link gesperrt" : "Link freigegeben"); draw(); }, "k w2"), ...(c.blocked ? [] : [btn("Ansehen", () => void preview(c))])))))];
   },
   sehen: () => [h("h2", { text: "Das sehen deine Kunden" }), h("p", { class: "g", text: "Gilt für alle. Für einzelne Kunden änderst du es unter „Kunden und Links“ bei „Rechte“." }), toggles(s.rights, () => keep())],
   artikel: () => {
@@ -135,22 +193,21 @@ const VIEW: Record<Tab, () => HTMLElement[]> = {
   },
   vertrag: () => {
     const a = account; if (!a) return [];
-    const price = `${euro(a.cent)} netto im\u00a0Monat`, later = a.stand === "abo" && Date.now() < a.from, text: Record<string, string> = {
-      neu: `Du kannst schon alles einrichten. Den Start geben wir frei, erst dann beginnen deine 30 kostenlosen Tage.${a.cent ? ` Danach kostet es ${price}, wenn du weitermachen möchtest.` : ""}`,
-      test: a.cent ? `Du testest kostenlos. Danach kostet es ${price}. Ohne Bestellung endet der Test von allein und kostet nichts.` : "Du testest kostenlos. Der Test endet von allein und kostet nichts. Willst du weitermachen, bekommst du von uns ein Angebot.",
-      abo: later ? `Du hast das Abo bestellt. Bis zum ${date(a.from)} bleibt alles kostenlos.` : `Dein Abo läuft und kostet ${price}. Du kannst es jederzeit kündigen.`,
-      ende: "Du hast gekündigt. Es kommen keine neuen Monate mehr dazu.",
+    const now = Date.now(), l = a.last, over = a.stand !== "neu" && a.until > 0 && now >= a.until, free = a.stand === "test" && !over, again = a.stand === "ende" && !over && !!l?.end && !l.year, waiting = !!l && now < l.from;
+    const all = [...a.offers.filter((o) => !o.year), ...a.offers.filter((o) => o.year)], here = (o: Offer) => a.stand === "abo" && !!l && l.cent === o.cent && (l.max ?? 0) === o.max && !!l.year === o.year;
+    const plan = l ? `${costs(l)}, ${forClients(l.max)}` : "", text: Record<string, string> = {
+      neu: `Du kannst schon alles einrichten. Den Start geben wir frei, erst dann beginnen deine 30 kostenlosen Tage.${all.length ? " Danach entscheidest du, ob du weitermachst." : ""}`,
+      test: over ? `Dein Test ist vorbei.${all.length ? " Bestell ein Abo, dann gehen dieselben Links sofort wieder auf." : " Melde dich bei uns, wenn du weitermachen willst."}` : all.length ? "Du testest kostenlos. Ohne Bestellung endet der Test von allein und kostet nichts." : "Du testest kostenlos. Der Test endet von allein und kostet nichts. Willst du weitermachen, bekommst du von uns ein Angebot.",
+      abo: !l ? "Dein Abo läuft." : waiting && a.prev?.end && a.prev.end >= now ? `Ab dem ${day(l.from)} gilt: ${plan}. Bis dahin bleibt es bei ${costs(a.prev)}.` : waiting ? `Du hast das Abo bestellt: ${plan}. Bis zum ${day(l.from)} bleibt alles kostenlos.` : l.year ? `Dein Jahr läuft bis zum ${day(l.end!)}: ${plan}. Es endet von allein, du musst nicht kündigen.` : `Dein Abo läuft: ${plan}. Du kannst es jederzeit kündigen.`,
+      ende: over ? "Dein Vertrag ist beendet, die Links sind zu. Artikel, Kunden und Links sind noch gespeichert. Bestellst du wieder, gehen dieselben Links sofort auf." : `${l?.year ? "Dein Jahr ist um." : "Du hast gekündigt."} Es kommen keine neuen Kosten dazu. Die Links laufen noch bis zum ${day(a.until)}.`,
+      gesperrt: `Dein Konto ist gesperrt. Bitte melde dich bei uns.${a.running ? " Kündigen kannst du trotzdem." : ""}`,
     };
-    const ask = (order: boolean) => {
-      const d = h("dialog", { "aria-label": order ? "Abo bestellen" : "Abo kündigen" }), shut = () => { d.close(); d.remove(); };
-      const starts = a.stand === "test" && Date.now() < a.until ? a.until : 0;
-      const go = btn(order ? "Zahlungspflichtig bestellen" : "Abo kündigen", async () => { go.disabled = true; try { await changeContract(a, order); shut(); draw(); tell(order ? "Abo bestellt" : "Abo gekündigt"); } catch (e) { err.textContent = (e as Error).message; go.disabled = false; } }), err = h("p", { class: "g", role: "alert" });
-      d.append(h("h2", { text: order ? "Abo bestellen" : "Abo kündigen?" }), h("p", { text: order ? `${price}, zuzüglich Umsatzsteuer. ${starts ? `Der erste bezahlte Monat beginnt am ${date(starts)}.` : a.stand === "ende" && Date.now() < a.until ? "Deine Kündigung wird zurückgenommen, das Abo läuft weiter." : "Der erste Monat beginnt heute."} Du kannst jederzeit kündigen.` : later ? `Der Test läuft bis zum ${date(a.from)} weiter und kostet nichts.` : "Die Links deiner Kunden laufen noch 30 Tage. So können sie ihre Pläne sichern." }), err, h("div", { class: "row" }, go, btn("Zurück", shut, "k w2")));
-      document.body.append(d); d.showModal();
-    };
-    return [h("h2", { text: "Dein Vertrag" }), h("p", { text: text[a.stand] ?? "Dein Konto ist gesperrt. Bitte melde dich bei uns." }),
-      h("div", { class: "row" }, ...(a.cent && ["test", "ende"].includes(a.stand) ? [btn("Abo bestellen", () => ask(true))] : []), ...(a.stand === "abo" ? [btn("Kündigen", () => ask(false), "k w2")] : [])),
-      ...(a.months.length ? [h("h2", { text: "Deine Monate" }), h("ul", { id: "monate" }, ...a.months.map((m) => h("li", { text: `ab ${date(m.id)}: ${euro(m.cent)} netto, ${m.paid ? "bezahlt" : "offen"}` })))] : [])];
+    return [h("h2", { text: "Dein Vertrag" }), h("p", { id: "v-stand", text: text[a.stand] ?? "" }),
+      h("div", { class: "row" }, ...(again ? [btn("Kündigung zurücknehmen", () => orderDialog(a, null))] : []), ...(a.running && ["abo", "gesperrt"].includes(a.stand) ? [btn("Kündigen", () => cancelDialog(a), "k w2")] : [])),
+      ...(!again && all.length && ["test", "ende", "abo"].includes(a.stand) && (all.length > 1 || a.stand !== "abo" || !here(all[0])) ? [h("h2", { text: a.stand === "abo" ? "Stufe wechseln" : "Wähl dein Abo" }), planCards(a, all, here), h("p", { class: "g", text: `${free ? `Du kannst jetzt schon bestellen, bezahlt wird erst ab dem ${day(a.until)}. ` : ""}Alle Preise sind netto, zuzüglich Umsatzsteuer. Monatsabos kannst du jederzeit kündigen, die Links laufen danach noch 30 Tage.` })] : []),
+      h("h2", { text: "Rechnungsanschrift" }), billForm(() => keep()),
+      ...(a.months.length ? [h("h2", { text: "Deine Zahlungen" }), h("ul", { id: "monate" }, ...a.months.map((m) => h("li", { text: `${m.year ? "Jahr" : "Monat"} ab ${date(m.id)}: ${euro(m.cent)} netto, ${m.paid ? "bezahlt" : "offen"}` })))] : []),
+      ...(a.log.length ? [h("h2", { text: "Verlauf" }), h("div", { id: "verlauf" }, ...a.log.map((e) => h("div", { class: "cl" }, h("div", {}, h("b", { text: TITLE[e.kind] }), h("div", { class: "g", text: `${moment(e.at)}, Nummer ${e.nr}` })), h("div", { class: "row" }, btn("Bestätigung laden", () => void loadConfirm(e), "k w2")))))] : [])];
   },
 };
 function draw(): void {

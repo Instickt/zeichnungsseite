@@ -12,14 +12,18 @@
  *   GET  /k/<code>     → Ansicht für einen Kunden (nur eingeschaltete Artikel, nie andere Kunden)
  *   GET  /konto        → Konto des Lieferanten      (Kopfzeile Authorization: Bearer <Schlüssel>)
  *   PUT  /konto        → Konto speichern { rev, supplier }; 409, wenn inzwischen woanders gespeichert wurde
- *   POST /konto/abo | /konto/kuendigen → Vertrag durch den Lieferanten selbst, mit dem Preis, den er gesehen hat { cent }
+ *   POST /konto/abo | /konto/kuendigen → Vertrag durch den Lieferanten selbst, mit dem Preis, den er gesehen hat { cent, plan }
+ *   Beides steht danach mit Nummer im Verlauf (meta.log): der Lieferant hat seine Bestätigung, der Betreiber eine neue Meldung.
  *   POST /konto/wunsch { kind, text } → Wunsch oder Feedback an den Betreiber
  *   POST /shop/{anmelden,anfragen,verbinden} { token } → wer im Shop angemeldet ist, bekommt einen Einmal-Code für sein Konto
  *   POST /eintritt { code } → tauscht den Einmal-Code (2 Minuten gültig) gegen eine Sitzung (12 Stunden); POST /abmelden beendet sie
- *   POST /op/<aktion>  → Betreiber (Kopfzeile X-Betreiber = Geheimnis BETREIBER_CODE): neu, liste, stand, preis, bezahlt, wunsch, schluessel, loeschen
+ *   POST /op/<aktion>  → Betreiber (Kopfzeile X-Betreiber = Geheimnis BETREIBER_CODE): neu, liste, stand, preis, bezahlt, wunsch, gesehen, tarife, schluessel, loeschen
  *
  * Stand eines Kontos: „neu“ (Lieferant richtet ein, Links noch zu), „test“ (30 Tage ab Start durch den Betreiber),
  * „abo“, „ende“ (gekündigt, Links laufen noch 30 Tage), „gesperrt“. Aus dem Test wird nie von allein ein Abo.
+ * Preise: entweder ein eigener Preis je Lieferant oder die Preisstufen, die der Betreiber für alle festlegt (nach Zahl der Kunden, je Monat
+ * oder im Jahr). Solange er keine gespeichert hat, gibt es keine. Ein laufender Vertrag behält immer seinen vereinbarten Preis.
+ * Nach dem Ende wird nichts gelöscht: Bestellt der Lieferant wieder, gehen dieselben Links mit denselben Artikeln auf.
  * Bestellt der Lieferant schon im Test, beginnt der erste bezahlte Monat erst nach den 30 Tagen. Hier wird nur festgehalten, welche
  * Monate fällig und bezahlt sind. Abgebucht wird nichts, und ein offener Monat schließt keine Links von allein.
  */
@@ -34,6 +38,8 @@ const local = (o) => /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o);
 const originOk = (o, env) => String(env.ORIGINS ?? "").split(/\s+/).filter(Boolean).includes(o) || (env.LOKAL === "1" && local(o));
 const json = (b, s = 200, h = {}) => new Response(JSON.stringify(b), { status: s, headers: { ...h, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
 const random = (n, a) => { let r = ""; while (r.length < n) for (const b of crypto.getRandomValues(new Uint8Array(n * 2))) if (b < 256 - (256 % a.length) && r.length < n) r += a[b % a.length]; return r; };
+/** Nummer auf der Bestätigung */
+const newNr = () => random(8, "ABCDEFGHJKLMNPQRSTUVWXYZ23456789");
 const newSid = () => random(12, "abcdefghjkmnpqrstuvwxyz23456789"), newKey = () => random(32, "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789");
 async function sha256(s) { return [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, "0")).join(""); }
 
@@ -61,12 +67,27 @@ export function cleanSupplier(s) {
   }
   if (isObj(s.pics)) for (const [k, v] of Object.entries(s.pics).slice(0, 2000)) if (/^[A-Za-z0-9_-]{1,20}$/.test(k) && image(v, 60_000)) pics[k] = v;
   return {
+    ...(isObj(s.bill) ? { bill: { firma: str(s.bill.firma, 120), strasse: str(s.bill.strasse, 120), ort: str(s.bill.ort, 120), ust: str(s.bill.ust, 30), mail: str(s.bill.mail, 120) } } : {}),
     name: str(s.name, 80), short: str(s.short, 20), color: /^#[0-9a-f]{6}$/i.test(s.color) ? s.color : "#1f6fb2", logo: image(s.logo, 900_000), email: str(s.email, 120), phone: str(s.phone, 40),
     imprint: url(s.imprint), privacy: url(s.privacy), note: str(s.note, 300), source: str(s.source, 200), rights: rights(s.rights), ...(/^\d{4}-\d\d-\d\d$/.test(s.priced) ? { priced: s.priced } : {}), articles, pics, clients,
   };
 }
+/** Ein Jahresabo endet von allein; danach laufen die Links wie nach einer Kündigung noch 30 Tage */
+export function settle(m, now = Date.now()) { const c = m?.contracts?.at(-1); return m?.stand === "abo" && c?.end && now >= c.end ? { ...m, stand: "ende", until: c.end + 30 * DAY } : m; }
 /** Sind die Kundenlinks gerade offen? */
-export function isOpen(m, now = Date.now()) { return !!m && (m.stand === "abo" || ((m.stand === "test" || m.stand === "ende") && now < m.until)); }
+export function isOpen(meta, now = Date.now()) { const m = settle(meta, now); return !!m && (m.stand === "abo" || ((m.stand === "test" || m.stand === "ende") && now < m.until)); }
+/** Preisstufen des Betreibers: höchstens so viele Kunden (0 = beliebig viele), Preis netto in Cent, je Monat oder im Jahr. null = ungültig */
+export function cleanTiers(l) {
+  if (!Array.isArray(l) || l.length > 6) return null; const out = [];
+  for (const x of l) { const max = x?.max, cent = cleanCent(x?.cent); if (!Number.isInteger(max) || max < 0 || max > MAX_CLIENTS || !cent) return null; out.push({ id: `s${max}${x.year === true ? "j" : ""}`, max, cent, year: x.year === true }); }
+  return new Set(out.map((x) => x.id)).size === out.length ? out : null;
+}
+/** Was dieser Lieferant bestellen kann: seinen eigenen Preis, sonst die Preisstufen */
+export const offersFor = (m, tiers) => (m?.cent ? [{ id: "eigen", max: 0, cent: m.cent, year: false }] : tiers ?? []);
+/** Kunden mit offenem Link */
+export const active = (s) => s.clients.filter((c) => !c.blocked).length;
+/** So viele Kunden sind im Vertrag enthalten; 0 = beliebig viele. Beim Wechsel zählt sofort die größere Stufe. */
+export function limitOf(meta, now = Date.now()) { const m = settle(meta, now); if (m?.stand !== "abo") return 0; const l = (m.contracts ?? []).filter((c) => !c.end || c.end > now).map((c) => c.max ?? 0); return !l.length || l.includes(0) ? 0 : Math.max(...l); }
 /** Neuen Wunsch vorn einsortieren. null = keine gültige Angabe; „viele“ = heute schon zu viele; „voll“ = alles noch offen */
 export function addWish(list, d, id, now = Date.now()) {
   const text = lines(d?.text, 1500); if (!text || !KINDS.includes(d.kind)) return null;
@@ -79,36 +100,62 @@ export function addWish(list, d, id, now = Date.now()) {
 /** Monatspreis netto in Cent, den der Betreiber eingetragen hat; 0 = noch keiner, null = keine gültige Angabe */
 export const cleanCent = (v) => (v === undefined || v === null ? 0 : Number.isInteger(v) && v >= 0 && v <= 10_000_000 ? v : null);
 /** Vereinbarter Preis des laufenden Vertrags (auch gesperrt oder gekündigt, solange die Kündigung noch zurückgenommen werden kann), sonst 0 */
-export function agreed(m, now = Date.now()) { const c = m?.contracts?.at(-1); return c && (!c.end || (m.stand === "ende" && now < m.until)) ? c.cent : 0; }
+export function agreed(meta, now = Date.now()) { const m = settle(meta, now), c = m?.contracts?.at(-1); return c && (!c.end || now < c.end || canReopen(m, now)) ? c.cent : 0; }
+/** Gekündigtes Monatsabo, dessen Links noch laufen: Die Kündigung lässt sich zurücknehmen */
+export function canReopen(m, now = Date.now()) { const c = m?.contracts?.at(-1); return m?.stand === "ende" && !!c?.end && !c.year && now < m.until; }
 /** Der Preis, der gerade gilt: der vereinbarte, sonst der eingetragene */
 export const priceOf = (m, now = Date.now()) => agreed(m, now) || m?.cent || 0;
 /** Beginn des n-ten Monats; aus dem 31. wird in kurzen Monaten der letzte Tag */
 export function monthStart(from, n) { const d = new Date(from), y = d.getUTCFullYear(), m = d.getUTCMonth() + n, last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate(); return Date.UTC(y, m, Math.min(d.getUTCDate(), last), d.getUTCHours(), d.getUTCMinutes()); }
-/** Alle bisher begonnenen Vertragsmonate mit dem Preis, der dafür vereinbart wurde */
+/** Beginn des nächsten noch nicht begonnenen Monats (beim Jahresabo: Jahres) */
+const nextFrom = (c, now) => { let n = 0, t = c.from; while (t <= now) t = monthStart(c.from, ++n * (c.year ? 12 : 1)); return t; };
+/** Alle bisher begonnenen Vertragsmonate (beim Jahresabo: Jahre) mit dem Preis, der dafür vereinbart wurde */
 export function months(m, now = Date.now()) {
   const out = [];
-  for (const c of m?.contracts ?? []) for (let n = 0, t = c.from; t <= now && (!c.end || t < c.end); t = monthStart(c.from, ++n)) { const id = new Date(t).toISOString().slice(0, 10); out.push({ id, cent: c.cent, paid: (m.paid ?? []).includes(id) }); }
+  for (const c of m?.contracts ?? []) for (let n = 0, t = c.from; t <= now && (!c.end || t < c.end); t = monthStart(c.from, ++n * (c.year ? 12 : 1))) { const id = new Date(t).toISOString().slice(0, 10); out.push({ id, cent: c.cent, paid: (m.paid ?? []).includes(id), ...(c.year ? { year: true } : {}) }); }
   return out;
 }
-/** Abo bestellen: im Test ab dessen Ende, sonst sofort. Eine Kündigung innerhalb der 30 Tage wird zurückgenommen, ohne einen Monat doppelt zu rechnen. */
-export function subscribe(m, cent, now = Date.now()) {
-  const c = [...(m.contracts ?? [])], last = c.at(-1);
-  if (m.stand === "ende" && last?.end && now < m.until) { const { end: _e, ...open } = last; c[c.length - 1] = open; }
-  else if (!last || last.end) c.push({ from: m.stand === "test" && now < m.until ? m.until : now, cent, at: now });
-  return { ...m, stand: "abo", until: 0, contracts: c };
+const contract = (from, o, at) => ({ from, cent: o.cent, at, ...(o.max ? { max: o.max } : {}), ...(o.year ? { year: true, end: monthStart(from, 12) } : {}) });
+/**
+ * Abo bestellen oder die Stufe wechseln (offer = Preis in Cent oder Angebot { cent, max, year }):
+ * im Test ab dessen Ende, bei laufendem Vertrag ab dem nächsten Monat, sonst sofort. Eine Kündigung innerhalb der 30 Tage wird
+ * zurückgenommen, ohne einen Monat doppelt zu rechnen. Ein Jahresabo endet nach dem Jahr von allein.
+ */
+export function subscribe(meta, offer, now = Date.now()) {
+  const m = settle(meta, now), o = typeof offer === "number" ? { cent: offer } : offer, c = [...(m.contracts ?? [])], last = c.at(-1), done = (l) => ({ ...m, stand: "abo", until: 0, contracts: l });
+  if (canReopen(m, now)) { const { end: _e, ...open } = last; return done([...c.slice(0, -1), open]); }
+  if (last && (!last.end || now < last.end) && m.stand !== "ende") {
+    if (typeof offer === "number") return done(c); // Betreiber gibt ein gesperrtes Konto wieder frei
+    if (now < last.from) return done([...c.slice(0, -1), contract(last.from, o, now)]);
+    const from = last.year ? last.end : nextFrom(last, now); return done([...c.slice(0, -1), { ...last, end: from }, contract(from, o, now)]);
+  }
+  return done([...c, contract(m.stand === "test" && now < m.until ? m.until : now, o, now)]);
 }
-/** Kündigen: vor dem ersten bezahlten Monat geht der Test einfach weiter, sonst laufen die Links noch 30 Tage */
-export function cancel(m, now = Date.now()) {
-  const c = [...(m.contracts ?? [])], last = c.at(-1);
-  if (last && !last.end && now < last.from) return { ...m, stand: "test", until: last.from, contracts: c.slice(0, -1) };
+/** Lässt sich hier etwas kündigen? Ein laufendes Jahr ohne Folgevertrag endet von allein. */
+export function canCancel(meta, now = Date.now()) { const m = settle(meta, now), c = m?.contracts?.at(-1); return (m?.stand === "abo" || m?.stand === "gesperrt") && !!c && (!c.end || now < c.from); }
+/** Kündigen: vor dem ersten bezahlten Monat geht der Test einfach weiter, sonst laufen die Links noch 30 Tage, mindestens bis zum Ende des bezahlten Monats. Ein gesperrtes Konto bleibt zu. */
+export function cancel(meta, now = Date.now()) {
+  const m = settle(meta, now), c = [...(m.contracts ?? [])]; let last = c.at(-1), popped = false;
+  const shut = m.stand === "gesperrt";
+  if (last && now < last.from) { c.pop(); popped = true; const start = last.from; last = c.at(-1); if (!last || last.end <= now) return shut ? { ...m, contracts: c } : { ...m, stand: "test", until: start, contracts: c }; }
+  if (last?.year) return { ...m, contracts: c }; // das bezahlte Jahr läuft zu Ende
+  const paid = last ? (popped ? last.end : last.end ? 0 : nextFrom(last, now)) : 0;
   if (last && !last.end) c[c.length - 1] = { ...last, end: now };
-  return { ...m, stand: "ende", until: now + 30 * DAY, contracts: c };
+  return shut ? { ...m, contracts: c } : { ...m, stand: "ende", until: Math.max(now + 30 * DAY, paid), contracts: c };
 }
+/** Bestellung, Wechsel oder Kündigung in den Verlauf schreiben (Neuestes oben). until = so lange sind die Links noch offen. */
+export function note(before, next, kind, by, nr, now = Date.now()) {
+  const off = kind === "gekuendigt", c = (off ? before : next).contracts?.at(-1), year = off && next.stand === "abo" ? next.contracts?.at(-1)?.end : 0;
+  const e = { nr, at: now, kind, by, cent: c?.cent ?? 0, ...(c?.max ? { max: c.max } : {}), ...(c?.year ? { year: true } : {}), ...(off ? { until: year ? year + 30 * DAY : next.until, ...(next.stand === "test" ? { test: true } : {}) } : { from: c?.from ?? now }), ...(by === "betreiber" ? { seen: true } : {}) };
+  return { ...next, log: [e, ...(before.log ?? [])].slice(0, 60) };
+}
+/** Was ist diese Bestellung: neu, eine zurückgenommene Kündigung oder ein Wechsel der Stufe? */
+export function orderKind(meta, now = Date.now()) { const m = settle(meta, now); return canReopen(m, now) ? "zurueck" : m.stand === "abo" ? "wechsel" : "bestellt"; }
 /** Was ein Kunde bekommt: seine eigenen Angaben, nur eingeschaltete Artikel und nur deren Bilder. Preise nur, wenn der Lieferant sie ihm zeigt. */
 export function viewFor(s, code) {
   const client = s.clients.find((c) => c.code === code); if (!client || client.blocked) return null;
   const prices = (client.own ?? s.rights).features.includes("preise");
-  const articles = s.articles.filter((a) => a.show).map((a) => { if (prices) return a; const { cent: _p, ...open } = a; return open; }), used = new Set(articles.map((a) => a.pic)), { clients: _c, source: _s, priced, pics, ...rest } = s;
+  const articles = s.articles.filter((a) => a.show).map((a) => { if (prices) return a; const { cent: _p, ...open } = a; return open; }), used = new Set(articles.map((a) => a.pic)), { clients: _c, source: _s, bill: _b, priced, pics, ...rest } = s;
   return { ...rest, ...(prices && priced ? { priced } : {}), articles, pics: Object.fromEntries(Object.entries(pics).filter(([k]) => used.has(k))), clients: [client] };
 }
 
@@ -123,7 +170,7 @@ export class Konto {
     await this.store.transaction(async (tx) => { await tx.put(put); for (let i = n; i < old; i++) await tx.delete(`d${i}`); });
   }
   async fetch(request) {
-    const path = new URL(request.url).pathname, d = await request.json(), meta = await this.store.get("meta");
+    const path = new URL(request.url).pathname, d = await request.json(), meta = settle(await this.store.get("meta"));
     if (path === "/neu") { if (meta) return json({ error: "gibt es schon" }, 409); await this.write(d.supplier, { stand: "neu", until: 0, rev: 1, created: Date.now(), cent: d.cent }); return json({ ok: true }, 201); }
     if (!meta) return json({ error: "weg" }, 404);
     if (path === "/lesen") return json({ meta, supplier: await this.read(), wishes: (await this.store.get("wishes")) ?? [] });
@@ -139,25 +186,43 @@ export class Konto {
     if (path === "/pruefen") return json({ ok: d.rev === meta.rev, rev: meta.rev });
     if (path === "/speichern") {
       if (d.rev !== meta.rev) return json({ error: "veraltet", rev: meta.rev }, 409);
+      // Über der Grenze kommt niemand Neues dazu; wer schon einen Link hat, behält ihn immer
+      const limit = limitOf(meta), n = active(d.supplier); if (limit && n > limit && n > active(await this.read())) return json({ error: "grenze", limit }, 409);
       const next = { ...meta, rev: meta.rev + 1 }; await this.write(d.supplier, next); return json({ meta: next });
     }
-    if (path === "/kunde") { const v = isOpen(meta) ? viewFor(await this.read(), d.code) : null; return v ? json({ rev: meta.rev, supplier: v }) : json({ error: "nicht aktiv" }, 404); }
-    if (path === "/abo" || path === "/kuendigen") {
-      const on = path === "/abo"; if (!(on ? ["test", "ende"] : ["abo"]).includes(meta.stand)) return json({ error: "Das geht im Moment nicht." }, 409);
+    if (path === "/kunde") { 
+      const s = await this.read(), v = viewFor(s, d.code); if (!v) return json({ error: "nicht aktiv" }, 404);
+      if (isOpen(meta)) return json({ rev: meta.rev, supplier: v, ...(meta.stand === "ende" ? { bis: meta.until } : {}) });
+      // Der Link stimmt, der Vertrag ruht: Der Kunde erfährt nur, an wen er sich wenden kann, nie den Grund
+      return json({ error: "pause", pause: { name: s.name, short: s.short, color: s.color, logo: s.logo, email: s.email, phone: s.phone } }, 404);
+    }
+    if (path === "/kuendigen") {
+      if (!canCancel(meta)) return json({ error: "Das geht im Moment nicht." }, 409);
+      const next = note(meta, cancel(meta), "gekuendigt", "lieferant", newNr()); await this.store.put("meta", next); return json({ meta: next });
+    }
+    if (path === "/abo") {
+      if (!["test", "ende", "abo"].includes(meta.stand)) return json({ error: "Das geht im Moment nicht." }, 409);
       // Es gilt nur der Preis, den der Lieferant beim Bestellen gesehen hat
-      const cent = priceOf(meta); if (on && (!cent || d.cent !== cent)) return json({ error: "Preis", cent }, 409);
-      const next = on ? subscribe(meta, cent) : cancel(meta); await this.store.put("meta", next); return json({ meta: next });
+      const again = canReopen(meta), o = again ? { cent: agreed(meta) } : offersFor(meta, d.tiers).find((x) => x.id === (d.plan || "eigen")); if (!o?.cent || d.cent !== o.cent) return json({ error: "Preis", cent: o?.cent ?? 0 }, 409);
+      const last = meta.contracts?.at(-1); if (meta.stand === "abo" && last && last.cent === o.cent && (last.max ?? 0) === o.max && !!last.year === o.year && (!last.year || Date.now() < last.from)) return json({ error: "Das hast du schon." }, 409);
+      if (o.max && active(await this.read()) > o.max) return json({ error: "grenze", limit: o.max }, 409);
+      const next = note(meta, subscribe(meta, again ? o.cent : o), orderKind(meta), "lieferant", newNr()); await this.store.put("meta", next); return json({ meta: next });
     }
     if (path === "/bezahlt") {
       if (!months(meta).some((x) => x.id === d.month)) return json({ error: "Diesen Monat gibt es nicht." }, 409);
       const next = { ...meta, paid: [...(meta.paid ?? []).filter((x) => x !== d.month), ...(d.paid === false ? [] : [d.month])] }; await this.store.put("meta", next); return json({ meta: next, months: months(next) });
     }
+    if (path === "/gesehen") { const next = { ...meta, log: (meta.log ?? []).map((e) => (e.nr === d.nr ? { ...e, seen: true } : e)) }; await this.store.put("meta", next); return json({ meta: next }); }
     // Ein laufender Vertrag behält seinen vereinbarten Preis, der neue gilt ab der nächsten Bestellung
     if (path === "/preis") { const next = { ...meta, cent: d.cent }; await this.store.put("meta", next); return json({ meta: next }); }
     if (path === "/stand") {
       const now = Date.now();
-      if (d.stand === "abo" && !priceOf(meta)) return json({ error: "Bitte trag zuerst den Monatspreis ein." }, 409);
-      if (d.stand === "abo" || (d.stand === "ende" && meta.stand !== "ende")) { const next = d.stand === "abo" ? subscribe(meta, priceOf(meta)) : { ...cancel(meta), stand: "ende", until: now + 30 * DAY }; await this.store.put("meta", next); return json({ meta: next }); }
+      const last = meta.contracts?.at(-1), runs = !!last && (!last.end || now < last.end);
+      if (d.stand === "abo") {
+        if (!runs && !priceOf(meta)) return json({ error: "Bitte trag zuerst einen eigenen Preis ein, oder der Lieferant bestellt selbst eine Preisstufe." }, 409);
+        const next = runs ? { ...meta, stand: "abo", until: 0 } : note(meta, subscribe(meta, priceOf(meta)), orderKind(meta), "betreiber", newNr()); await this.store.put("meta", next); return json({ meta: next });
+      }
+      if (d.stand === "ende" && meta.stand !== "ende") { const c = cancel(meta), next = note(meta, { ...c, stand: "ende", until: Math.max(now + 30 * DAY, c.until) }, "gekuendigt", "betreiber", newNr()); await this.store.put("meta", next); return json({ meta: next }); }
       const next = { ...meta, stand: d.stand, until: d.stand === "test" || d.stand === "ende" ? now + 30 * DAY : 0 };
       if (d.stand === "test" && meta.tested) return json({ error: "Die Testphase gibt es nur einmal." }, 409);
       if (d.stand === "test") next.tested = now;
@@ -187,6 +252,7 @@ export class Verzeichnis {
   async logoutAll(sid) { for (const p of ["ein:", "ses:"]) for (const [k, t] of await this.store.list({ prefix: p })) if (t.sid === sid) await this.store.delete(k); }
   async fetch(request) {
     const path = new URL(request.url).pathname, d = await request.json();
+    if (path === "/tarife") { if (d.tiers) await this.store.put("tarife", d.tiers); return json({ tiers: (await this.store.get("tarife")) ?? [] }); }
     if (path === "/op") {
       if (await this.blocked("op", d.ip, 5)) return json({ error: "warten" }, 429);
       if ((await sha256(`c:${d.code}`)) === (await sha256(`c:${this.env.BETREIBER_CODE}`))) return json({ ok: true });
@@ -258,6 +324,7 @@ export default {
     const dir = env.VERZEICHNIS.get(env.VERZEICHNIS.idFromName("eins")), konto = (sid) => env.KONTO.get(env.KONTO.idFromName(sid)), ip = await sha256(`ip:${request.headers.get("CF-Connecting-IP") ?? "lokal"}`);
     const body = async () => { if (Number(request.headers.get("Content-Length") ?? 0) > MAX_BODY) return null; const t = await request.text(); if (t.length > MAX_BODY) return null; try { const v = JSON.parse(t || "{}"); return isObj(v) ? v : null; } catch { return null; } };
 
+    const tiers = async () => (await (await post(dir, "/tarife", {})).json()).tiers;
     const make = async (name, short, email, cent = 0) => {
       const sid = newSid(), key = newKey(), supplier = cleanSupplier({ name, short: short || name.slice(0, 20), email, articles: [], clients: [], rights: { areas: ["klima"], features: ["kamera", "d3", "stueckliste", "protokoll"] }, note: "Bitte bestätigen Sie Preis und Liefertermin." });
       const r = await post(konto(sid), "/neu", { supplier, cent }); if (!r.ok) return null; await post(dir, "/neu", { sid, name, key: await sha256(`k:${key}`) }); return { id: sid, key };
@@ -296,9 +363,9 @@ export default {
         if (request.method !== "POST") return json({ error: "nicht gefunden" }, 404, h);
         if (path === "/konto/kuendigen") return pass(await post(konto(sid), "/kuendigen", {}));
         if (path === "/konto/wunsch") { const d = await body(); return d ? pass(await post(konto(sid), "/wunsch", { kind: d.kind, text: d.text })) : json({ error: "Format" }, 400, h); }
-        return pass(await post(konto(sid), "/abo", { cent: (await body())?.cent }));
+        const b = await body(); return pass(await post(konto(sid), "/abo", { cent: b?.cent, plan: str(b?.plan, 12), tiers: await tiers() }));
       }
-      if (request.method === "GET") { const a = await (await post(konto(sid), "/lesen", {})).json(); return json({ ...a, cent: priceOf(a.meta), months: months(a.meta) }, 200, h); }
+      if (request.method === "GET") { const a = await (await post(konto(sid), "/lesen", {})).json(); return json({ ...a, cent: priceOf(a.meta), months: months(a.meta), offers: offersFor(a.meta, await tiers()), limit: limitOf(a.meta) }, 200, h); }
       if (request.method === "PUT") {
         const d = await body(), supplier = d && cleanSupplier(d.supplier); if (!supplier) return json({ error: "Format" }, 400, h);
         // erst prüfen, ob der Stand passt, dann die Codes eintragen, dann speichern
@@ -312,7 +379,8 @@ export default {
       if (!env.BETREIBER_CODE) return json({ error: "nocode" }, 503, h);
       const a = await post(dir, "/op", { code: request.headers.get("X-Betreiber") ?? "", ip }); if (!a.ok) return pass(a);
       const d = await body(); if (!d) return json({ error: "Format" }, 400, h);
-      if (o[1] === "liste") { const { list } = await (await post(dir, "/liste", {})).json(); return json({ list: await Promise.all(list.map(async (x) => { const r = await post(konto(x.id), "/lesen", {}); if (!r.ok) return x; const { meta, supplier: s, wishes } = await r.json(); return { ...x, stand: meta.stand, until: meta.until, open: isOpen(meta), cent: meta.cent ?? 0, vertrag: agreed(meta), months: months(meta), articles: s.articles.length, clients: s.clients.length, wishes }; })) }, 200, h); }
+      if (o[1] === "liste") { const { list } = await (await post(dir, "/liste", {})).json(); return json({ list: await Promise.all(list.map(async (x) => { const r = await post(konto(x.id), "/lesen", {}); if (!r.ok) return x; const { meta, supplier: s, wishes } = await r.json(); return { ...x, stand: meta.stand, until: meta.until, open: isOpen(meta), cent: meta.cent ?? 0, vertrag: agreed(meta), months: months(meta), articles: s.articles.length, clients: s.clients.length, wishes, log: meta.log ?? [], bill: s.bill, active: active(s), limit: limitOf(meta), jahr: meta.contracts?.at(-1)?.year ? meta.contracts.at(-1).end : 0 }; })), tiers: await tiers() }, 200, h); }
+      if (o[1] === "tarife") { const l = cleanTiers(d.tiers); return l ? pass(await post(dir, "/tarife", { tiers: l })) : json({ error: "Diese Preise gehen nicht. Jede Stufe braucht einen Betrag und eine eigene Grenze." }, 400, h); }
       if (o[1] === "neu") {
         const name = str(d.name, 80); if (!name) return json({ error: "Name fehlt" }, 400, h);
         const cent = cleanCent(d.cent); if (cent === null) return json({ error: "Dieser Preis geht nicht." }, 400, h);
@@ -320,8 +388,9 @@ export default {
       }
       if (!SID_RE.test(d.id ?? "")) return json({ error: "Konto" }, 400, h);
       if (o[1] === "stand") return STAND.includes(d.stand) ? pass(await post(konto(d.id), "/stand", { stand: d.stand })) : json({ error: "Stand" }, 400, h);
-      if (o[1] === "preis") { const cent = cleanCent(d.cent); return cent ? pass(await post(konto(d.id), "/preis", { cent })) : json({ error: "Dieser Preis geht nicht." }, 400, h); }
+      if (o[1] === "preis") { const cent = d.staffel === true ? 0 : cleanCent(d.cent); return cent || d.staffel === true ? pass(await post(konto(d.id), "/preis", { cent })) : json({ error: "Dieser Preis geht nicht." }, 400, h); }
       if (o[1] === "wunsch") return WISH_STATES.includes(d.state) ? pass(await post(konto(d.id), "/antwort", { wish: str(d.wish, 12), state: d.state, answer: lines(d.answer, 1000) })) : json({ error: "Stand" }, 400, h);
+      if (o[1] === "gesehen") return pass(await post(konto(d.id), "/gesehen", { nr: str(d.nr, 8) }));
       if (o[1] === "bezahlt") return pass(await post(konto(d.id), "/bezahlt", { month: str(d.month, 10), paid: d.paid !== false }));
       if (o[1] === "schluessel") { const key = newKey(), r = await post(dir, "/schluessel", { sid: d.id, key: await sha256(`k:${key}`) }); return r.ok ? json({ key }, 200, h) : pass(r); }
       if (o[1] === "loeschen") { await post(dir, "/loeschen", { sid: d.id }); return pass(await post(konto(d.id), "/loeschen", {})); }

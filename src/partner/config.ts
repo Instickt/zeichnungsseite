@@ -5,6 +5,7 @@
  * Mit Server (VITE_PARTNER_URL, siehe remote.ts) kommen die Einstellungen zum Zugangscode von dort. Ohne ihn läuft die
  * Vorschau: Dann liegen sie nur in diesem Browser (localStorage).
  */
+import type { Bill } from "./contract";
 import type { TradeId } from "../aufmass/trades";
 import { DEVICE_KIND } from "../plan/elements";
 import type { DeviceKind } from "../plan/model";
@@ -28,6 +29,7 @@ export interface Client { code: string; name: string; customerNo: string; email:
 export interface Supplier {
   name: string; short: string; color: string; /** data:-URL oder leer = Schriftzug aus dem Kurznamen */ logo: string;
   email: string; phone: string; imprint: string; privacy: string; note: string;
+  /** Rechnungsanschrift, nie in der Ansicht der Kunden */ bill?: Bill;
   /** Tag der letzten Preisänderung, JJJJ-MM-TT */ priced?: string;
   /** woher die Artikel stammen und was noch zu bestätigen ist */ source?: string;
   rights: Rights; articles: Article[]; /** kleine Bilder als data:-URL, oft teilen sich mehrere Artikel eins */ pics?: Record<string, string>; clients: Client[];
