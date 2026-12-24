@@ -9,7 +9,7 @@ export function confirmPdf(e: LogEntry, s: Supplier): File {
   T("Shop-BKB", 13, true); T("www.shop-bkb.de · Info@Shop-BKB.de · 05733 9934468", 10); y += 10;
   T(b?.firma || s.name, 11, true); if (b) for (const l of [b.strasse, b.ort, b.ust && `USt-IdNr. ${b.ust}`]) if (l) T(l); y += 12;
   T(`Bestätigung: ${titleOf(e)}`, 18, true, 9); y += 3;
-  T(`Nummer: ${e.nr}`); T(`Eingegangen am: ${moment(e.at)}`); T(`Vertrag: ${e.konf ? "Konfiguratoren" : "Leitungsplaner"} für Kunden von ${s.name}`); y += 6;
+  T(`Nummer: ${e.nr}`); T(`Eingegangen am: ${moment(e.at)}`); T(`Vertrag: ${e.kind === "auftrag" ? `Eigener Konfigurator für ${s.name}` : `${e.konf ? "Konfiguratoren" : "Leitungsplaner"} für Kunden von ${s.name}`}`); y += 6;
   for (const l of meaning(e)) { T(l); y += 2; }
-  return new File([d.output("blob")], `Bestaetigung-${e.kind === "gekuendigt" ? "Kuendigung" : "Abo"}${e.konf ? "-Konfiguratoren" : ""}-${e.nr}.pdf`, { type: "application/pdf" });
+  return new File([d.output("blob")], `Bestaetigung-${e.kind === "gekuendigt" ? "Kuendigung" : e.kind === "auftrag" ? "Auftrag" : "Abo"}${e.konf ? "-Konfiguratoren" : ""}-${e.nr}.pdf`, { type: "application/pdf" });
 }

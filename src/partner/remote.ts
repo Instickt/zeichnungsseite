@@ -5,6 +5,7 @@
  */
 import type { Supplier } from "./config";
 import type { LogEntry } from "./contract";
+import type { Eigen } from "../konfig/eigen";
 import type { KonfState } from "./konf";
 import type { Offer } from "./plans";
 import type { Pause } from "./pause";
@@ -42,7 +43,7 @@ export async function fetchView(code: string): Promise<"ok" | "neu" | "zu" | "pa
   } catch { return "netz"; }
 }
 
-export interface Account { supplier: Supplier; rev: number; stand: string; until: number; cent: number; from: number; months: { id: string; cent: number; paid: boolean; year?: boolean }[]; wishes: Wish[]; /** Bestellungen und Kündigungen, Neuestes oben */ log: LogEntry[]; /** Vertrag läuft (auch bei gesperrtem Konto kündbar) */ running: boolean; /** was sich bestellen lässt */ offers: Offer[]; /** so viele Kunden sind enthalten, 0 = beliebig viele */ limit: number; /** Zeitraum und Stufe des letzten Vertrags */ last?: Term; /** davor, wenn der Wechsel noch bevorsteht */ prev?: Term; /** Paket Konfiguratoren */ konf?: KonfState }
+export interface Account { supplier: Supplier; rev: number; stand: string; until: number; cent: number; from: number; months: { id: string; cent: number; paid: boolean; year?: boolean }[]; wishes: Wish[]; /** Bestellungen und Kündigungen, Neuestes oben */ log: LogEntry[]; /** Vertrag läuft (auch bei gesperrtem Konto kündbar) */ running: boolean; /** was sich bestellen lässt */ offers: Offer[]; /** so viele Kunden sind enthalten, 0 = beliebig viele */ limit: number; /** Zeitraum und Stufe des letzten Vertrags */ last?: Term; /** davor, wenn der Wechsel noch bevorsteht */ prev?: Term; /** Paket Konfiguratoren */ konf?: KonfState; /** im Auftrag dieses Lieferanten gebaut */ eigen: Eigen[] }
 export interface Term { from: number; end?: number; cent: number; max?: number; year?: boolean }
 const KEY = "bkbcadx.partner.konto";
 export const accountKey = (): string => { try { return sessionStorage.getItem(KEY) ?? ""; } catch { return ""; } };
@@ -54,8 +55,8 @@ async function call(init: RequestInit = {}, path = "/konto"): Promise<Response> 
 export async function openAccount(): Promise<Account | null> {
   const r = await call(); if (r.status === 401) return null;
   if (!r.ok) throw new Error(r.status === 429 ? "Zu viele Versuche. Bitte in 15 Minuten noch einmal." : "Der Server ist gerade nicht erreichbar.");
-  const d = (await r.json()) as { meta: Meta; supplier: Supplier; cent: number; months: Account["months"]; wishes?: Wish[]; offers?: Offer[]; limit?: number; konf?: KonfState };
-  return { supplier: d.supplier, rev: d.meta.rev, cent: d.cent, months: d.months, wishes: d.wishes ?? [], offers: d.offers ?? [], limit: d.limit ?? 0, konf: d.konf, ...contract(d.meta) };
+  const d = (await r.json()) as { meta: Meta; supplier: Supplier; cent: number; months: Account["months"]; wishes?: Wish[]; offers?: Offer[]; limit?: number; konf?: KonfState; eigen?: Eigen[] };
+  return { supplier: d.supplier, rev: d.meta.rev, cent: d.cent, months: d.months, wishes: d.wishes ?? [], offers: d.offers ?? [], limit: d.limit ?? 0, konf: d.konf, eigen: d.eigen ?? [], ...contract(d.meta) };
 }
 interface Meta { rev: number; stand: string; until: number; contracts?: Term[]; log?: LogEntry[] }
 const contract = (m: Meta) => ({ stand: m.stand, until: m.until, from: m.contracts?.at(-1)?.from ?? 0, last: m.contracts?.at(-1), prev: m.contracts?.at(-2), running: !!m.contracts?.length && (!m.contracts.at(-1)!.end || Date.now() < m.contracts.at(-1)!.from), log: m.log ?? [] });
@@ -71,6 +72,8 @@ async function change(a: Account, path: string, body: object): Promise<void> {
   const meta = ((await r.json()) as { meta: Meta }).meta, next = await openAccount().catch(() => null);
   if (next) { const { supplier: _s, rev: _r, ...rest } = next; Object.assign(a, rest); } else Object.assign(a, contract(meta));
 }
+/** Angebot für einen eigenen Konfigurator annehmen, zum angezeigten Preis */
+export const acceptOffer = (a: Account, w: Wish): Promise<void> => change(a, "/konto/auftrag", { wish: w.id, cent: w.cent });
 /** Wunsch oder Feedback an den Betreiber schicken */
 export async function sendWish(a: Account, kind: string, text: string): Promise<void> {
   const r = await call({ method: "POST", body: JSON.stringify({ kind, text }) }, "/konto/wunsch");
