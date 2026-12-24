@@ -7,6 +7,7 @@
  */
 import { sized } from "../klima/presets";
 import { footprint, partner } from "../partner/config";
+import { priceTag } from "../partner/prices";
 import { modelsOf, useModel } from "../partner/models";
 import type { Point, Viewport } from "../viewport";
 import { makeDuct, makePipe, PIPE_KIND } from "./elements";
@@ -343,7 +344,7 @@ export function setupMouseMenu(env: MouseMenuEnv) {
       // Kundenansicht: die Ausführungen des Lieferanten, für jedes Gerät einzeln
       const list = d.mount ? (partner()?.supplier.articles ?? []).filter((a) => a.show && a.use === d.mount) : [];
       if (list.length > 1) rows.push(h("p", { class: "pl-mm-sub", text: "Welche Ausführung?" }), h("div", { class: "pl-mm-kinds", role: "group", "aria-label": "Ausführung" }, ...list.map((a) => {
-        const on = d.mountItem?.no === a.no, b = h("button", { type: "button", class: on ? "primary" : "", "data-no": a.no, "aria-pressed": String(on) }, h("span", { text: a.name }), h("small", { text: a.no }));
+        const on = d.mountItem?.no === a.no, b = h("button", { type: "button", class: on ? "primary" : "", "data-no": a.no, "aria-pressed": String(on) }, h("span", { text: a.name }), h("small", { text: [a.no, priceTag(a)].filter(Boolean).join(" · ") }));
         b.addEventListener("click", () => set("Ausführung wählen", (el) => (el.mountItem = { no: a.no, name: a.name })));
         return b;
       })), h("p", { class: "pl-mm-note", text: "Tiefe und Gewicht stehen im Datenblatt vom Gerät. Die Konsole muss beides tragen." }));

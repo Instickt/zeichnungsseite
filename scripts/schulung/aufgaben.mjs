@@ -50,12 +50,25 @@ const suche = {
   geschafft: ["Der Artikel steht in der Bestellliste."], weiter: "In der Bestellung selbst findest du die Suche unter „+ Artikel dazu“.",
 };
 
+const preise = {
+  id: "preise", bereich: "klima", geraete: true, preise: true, wenn: { feature: "preise" },
+  titel: "Sehen, was es kostet",
+  ziel: "Du siehst schon beim Zeichnen, was deine Bestellung bei {kurz} kostet.",
+  schritte: [
+    { t: "Tipp unten links auf [Artikel suchen] und nimm mit [Dazubestellen] einen Artikel in die Liste. Sein Preis steht gleich dabei.",
+      tu: async (k) => { await k.page.waitForSelector("#px-hello[open]"); await k.klick("#px-go"); await k.klick("#px-open-find"); await k.page.locator("#px-find input").first().fill("Konsole"); await k.warte(400); return k.bild({ marken: ["#px-find .px-price", "#px-find .px-add"], ausschnitt: [230, 10, 980, 612] }); } },
+    { t: "Tipp auf [Bestellen]. Unter der Liste steht die Summe, netto und mit Mehrwertsteuer. Änderst du die Menge, rechnet sie neu.", breit: true,
+      tu: async (k) => { await k.klick("#px-find .px-add"); await k.klick("#px-find-close"); await k.klick("#px-open-order"); await k.warte(400); k.pruefe("Summe steht da", /Summe netto\s*[\d.,]+\s*€/.test(await k.page.textContent("#px-order .px-total"))); return k.bild({ marken: ["#px-order .px-qty input", "#px-order .px-total .net dd"], um: ["#px-order"], rand: 10, form: 1.2 }); } },
+  ],
+  geschafft: ["Unter der Bestellung steht eine Summe."], weiter: "Steht bei einem Artikel „Preis auf Anfrage“, fehlt er in der Summe. Den Preis nennt dir {kurz}.",
+};
+
 const ohneHello = (s) => ({ ...s, tu: async (k) => { await k.page.waitForSelector("#px-hello[open]"); await k.klick("#px-go"); return s.tu(k); } });
 const in3d = { ...decke, bereich: "klima", geraete: false, wenn: { feature: "d3" }, weiter: "Tipp in der 3D-Ansicht auf [Umgebung einblenden]. Dann siehst du das Gerät draußen vor dem Haus.",
   schritte: decke.schritte.map((s, i) => (i ? s : ohneHello({ ...s, t: "Tipp auf [Gebäudeelemente], zieh eine Wand auf und gib ihr **2,8** m Höhe. Links davon setzt du das [Außengerät], 800 × 300 mm." }))) };
 const warm = { ...heizung, bereich: "heizung", geraete: false, wenn: {}, weiter: "Stell den Vorlauf auf 35 °C. Reicht der Heizkörper noch? Probier dann [3. Fußbodenheizung] aus.", schritte: heizung.schritte.map((s, i) => (i ? s : ohneHello(s))) };
 
 export const BEREICHE = [
-  { id: "klima", titel: "Klimaleitung planen und bestellen", sub: "In wenigen Schritten vom leeren Plan bis zur fertigen Bestellung.", lektionen: [bestellen(true), bestellen(false), in3d, suche] },
+  { id: "klima", titel: "Klimaleitung planen und bestellen", sub: "In wenigen Schritten vom leeren Plan bis zur fertigen Bestellung.", lektionen: [bestellen(true), bestellen(false), in3d, suche, preise] },
   { id: "heizung", titel: "Heizung planen", sub: "Vom Haus über die Heizlast bis zum passenden Heizkörper.", lektionen: [warm] },
 ];
