@@ -26,6 +26,25 @@ export async function oeffnen(browser, base, seite, { vorher } = {}) {
   return werkzeug(ctx, page, fehler);
 }
 
+/** Kundenansicht eines Lieferanten: dasselbe Bild mit schwarzer und weißer Farbe und mit dunkler Schrift (für helle Farben) aufnehmen, dazu merken, wo Logo und Name stehen */
+async function inFarbe(page, clip) {
+  const o = clip ?? { x: 0, y: 0 };
+  const orte = await page.evaluate(({ x, y }) => {
+    const s = document.createElement("style"); s.id = "ueb-ruhe"; s.textContent = "*, *::before, *::after { transition: none !important; animation-play-state: paused !important; caret-color: transparent !important; }"; document.head.append(s);
+    const r = (b) => ({ x: Math.round(b.x - x), y: Math.round(b.y - y), b: Math.round(b.width), h: Math.round(b.height) }), oben = (e, b) => { const t = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); return !!t && (e.contains(t) || t.contains(e)); };
+    const logos = [...document.querySelectorAll('img[alt="Musterklima Großhandel"]')].filter((e) => e.checkVisibility() && oben(e, e.getBoundingClientRect())).map((e) => ({ ...r(e.getBoundingClientRect()), mitte: !!e.closest(".px-hello") })), namen = [];
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const root = document.documentElement, hell = (e) => { root.classList.add("px-light"); const f = getComputedStyle(e).color; root.classList.remove("px-light"); return f; };
+    while (w.nextNode()) { const n = w.currentNode, e = n.parentElement; if (!/Musterklima/.test(n.nodeValue) || !e.checkVisibility() || e.closest("script, style, option")) continue; const g = document.createRange(); g.selectNodeContents(n); const b = g.getBoundingClientRect(); if (!b.width || !oben(e, b)) continue; const c = getComputedStyle(e), p = e.getBoundingClientRect(); namen.push({ ...r(b), x0: Math.round(p.x - x), b0: Math.round(p.width), t: n.nodeValue.trim().replace(/Musterklima( Großhandel)?/g, "{kurz}"), g: parseFloat(c.fontSize), fett: Number(c.fontWeight) >= 600, farbe: c.color, hell: hell(e), mitte: c.textAlign === "center", zeile: parseFloat(c.lineHeight) || parseFloat(c.fontSize) * 1.3 }); e.dataset.uebName = e.style.color || "-"; e.style.setProperty("color", "transparent", "important"); }
+    document.querySelectorAll("svg").forEach((q) => q.pauseAnimations?.());
+    return { logos, namen };
+  }, o);
+  const nimm = async (f, hell = false) => { await page.evaluate(([f, hell]) => { document.documentElement.style.setProperty("--px", f); document.documentElement.classList.toggle("px-light", hell); }, [f, hell]); await page.waitForTimeout(80); return page.screenshot({ type: "png", clip, animations: "allow" }); };
+  const jpg = await nimm("#000000"), weiss = await nimm("#ffffff"), dunkel = await nimm("#000000", true);
+  await page.evaluate(() => { document.documentElement.style.setProperty("--px", "#0e7c86"); document.documentElement.classList.remove("px-light"); document.getElementById("ueb-ruhe").remove(); document.querySelectorAll("svg").forEach((q) => q.unpauseAnimations?.()); for (const e of document.querySelectorAll("[data-ueb-name]")) { e.style.removeProperty("color"); if (e.dataset.uebName !== "-") e.style.color = e.dataset.uebName; delete e.dataset.uebName; } });
+  return { jpg, weiss, dunkel, ...(orte.logos.length ? { logos: orte.logos } : {}), ...(orte.namen.length ? { namen: orte.namen } : {}) };
+}
+
 function werkzeug(ctx, page, fehler) {
   const warte = (ms = 250) => page.waitForTimeout(ms);
   const k = {
@@ -71,17 +90,18 @@ function werkzeug(ctx, page, fehler) {
         for (const z of ziele) {
           const eng = ziele.some((q) => q !== z && q.x < z.x + z.width + 28 * f && q.x + q.width > z.x + z.width - 12 && q.y < z.y + 12 && q.y + q.height > z.y - 16); // rechts daneben sitzt schon die nächste Marke
           const punkt = z.width < 3; const klein = z.width < 34; let bx = klein ? z.x - 10 - G : eng ? z.x - 16 * f : z.x + z.width - 12 * f, by = klein ? z.y + z.height / 2 - G / 2 : z.y - 16 * f;
-          if (punkt) { l.insertAdjacentHTML("beforeend", `<i style="position:absolute;left:${z.x - 7}px;top:${z.y - 7}px;width:14px;height:14px;border:3px solid #ff8a1f;border-radius:50%;box-sizing:border-box;box-shadow:0 0 0 2px #0008"></i>`); bx = z.x + 8; by = z.y - 8 - G; }
-          else l.insertAdjacentHTML("beforeend", `<i style="position:absolute;left:${z.x - 4}px;top:${z.y - 4}px;width:${z.width + 8}px;height:${z.height + 8}px;border:3px solid #ff8a1f;border-radius:9px;box-sizing:border-box;box-shadow:0 0 0 2px #0006"></i>`);
+          if (punkt) { l.insertAdjacentHTML("beforeend", `<i style="position:absolute;left:${z.x - 7}px;top:${z.y - 7}px;width:14px;height:14px;border:3px solid var(--px, #ff8a1f);border-radius:50%;box-sizing:border-box;box-shadow:0 0 0 2px #0008"></i>`); bx = z.x + 8; by = z.y - 8 - G; }
+          else l.insertAdjacentHTML("beforeend", `<i style="position:absolute;left:${z.x - 4}px;top:${z.y - 4}px;width:${z.width + 8}px;height:${z.height + 8}px;border:3px solid var(--px, #ff8a1f);border-radius:9px;box-sizing:border-box;box-shadow:0 0 0 2px #0006"></i>`);
           const min = { x: clip?.x ?? 0, y: clip?.y ?? 0 }; bx = Math.min(min.x + (clip?.width ?? innerWidth) - 36 * f, Math.max(min.x + 2, bx)); by = Math.max(min.y + 2, by);
-          l.insertAdjacentHTML("beforeend", `<b style="position:absolute;left:${bx}px;top:${by}px;min-width:${G}px;height:${G}px;padding:0 ${z.n.length > 1 ? 6 * f : 0}px;box-sizing:border-box;border-radius:${G / 2}px;background:#ff8a1f;color:#1a1206;font:700 ${16 * f}px/${G}px Inter,Arial,sans-serif;text-align:center;box-shadow:0 1px 5px #000a">${z.n}</b>`);
+          l.insertAdjacentHTML("beforeend", `<b style="position:absolute;left:${bx}px;top:${by}px;min-width:${G}px;height:${G}px;padding:0 ${z.n.length > 1 ? 6 * f : 0}px;box-sizing:border-box;border-radius:${G / 2}px;background:var(--px, #ff8a1f);color:var(--px-on, #1a1206);font:700 ${16 * f}px/${G}px Inter,Arial,sans-serif;text-align:center;box-shadow:0 1px 5px #000a">${z.n}</b>`);
         }
         document.documentElement.append(l); l.showPopover?.();
       }, [ziele, clip]);
       const jpg = await page.screenshot({ type: "jpeg", quality: 84, clip, animations: "allow" });
+      const extra = (await page.evaluate(() => document.documentElement.classList.contains("px"))) ? await inFarbe(page, clip) : {};
       await page.evaluate(() => document.getElementById("ueb-marken")?.remove());
       const v = clip ?? page.viewportSize();
-      return { jpg, b: v.width, h: v.height };
+      return { jpg, b: v.width, h: v.height, ...extra };
     },
   };
   return Object.assign(k, {

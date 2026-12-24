@@ -6,6 +6,7 @@ import "../style.css";
 import "../bkb.css";
 import "./home.css";
 import "./side.css";
+import "./lieferanten.css";
 import { applyIcons } from "../icons";
 import { renderHotfix, renderNews } from "./news";
 import { renderHomeRoadmap } from "./roadmap";

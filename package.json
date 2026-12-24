@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit",
     "test:e2e": "node tests/e2e/run-all.mjs",
     "uebungen": "node scripts/uebungen/bauen.mjs",
+    "schulung": "node scripts/schulung/bauen.mjs",
     "licenses": "node scripts/notices.mjs"
   },
   "devDependencies": {

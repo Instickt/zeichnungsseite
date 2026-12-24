@@ -1,12 +1,14 @@
 /** Artikelsuche beim Lieferanten: finden, dazu bestellen oder gleich damit zeichnen. */
+import { brandImg } from "./brand";
 import { modelKind, type Article, type Supplier } from "./config";
 import { btn, groupsOf, h } from "./dom";
 import { search } from "./match";
+import { priceTag } from "./prices";
 
 /** Artikel, mit denen man sofort im Plan weiterarbeiten kann */
 const DRAW = ["pair", "cold", "drain", "pump"];
 export interface FindEnv {
-  supplier: Supplier; logo: string;
+  supplier: Supplier;
   /** zusätzlich bestellte Anzahl */ extra(no: string): number; setExtra(a: Article, n: number): void;
   /** aus der Zeichnung heraus schon in der Liste, z. B. „2 × Ring 25 m“ */ planned(no: string): string;
   /** mit diesem Artikel zeichnen; fehlt = geht hier nicht */ draw?(a: Article): void;
@@ -18,7 +20,7 @@ export function setupFind(env: FindEnv): { open(): void } {
   const q = h("input", { type: "search", id: "px-q", placeholder: 'Name, Größe oder Nummer, z. B. Muffe 5/8"', "aria-label": "Artikel suchen", autocomplete: "off", enterkeyhint: "search" });
   const chips = h("div", { class: "px-groups", role: "group", "aria-label": "Artikelgruppen" }), list = h("div", { class: "px-found" }), count = h("p", { class: "px-note", role: "status" });
   const dlg = h("dialog", { class: "px-dlg", id: "px-find", "aria-label": `Artikel von ${env.supplier.name}` },
-    h("div", { class: "px-head", "data-drag-handle": "" }, h("img", { src: env.logo, alt: env.supplier.name }), h("h2", { text: "Artikel" }), btn("×", () => dlg.close(), "", "px-find-close")),
+    h("div", { class: "px-head", "data-drag-handle": "" }, brandImg(), h("h2", { text: "Artikel" }), btn("×", () => dlg.close(), "", "px-find-close")),
     h("div", { class: "px-search" }, q, chips), h("div", { class: "px-body" }, count, list));
   document.body.append(dlg);
   function card(a: Article): HTMLElement {
@@ -28,7 +30,7 @@ export function setupFind(env: FindEnv): { open(): void } {
     if (n) { const less = btn("−", () => set(n - 1)), plus = btn("+", () => set(n + 1)); less.setAttribute("aria-label", "Eins weniger"); plus.setAttribute("aria-label", "Eins mehr"); act.append(h("span", { class: "px-step" }, less, h("b", { text: String(n) }), plus)); }
     else act.append(btn("Dazubestellen", () => set(1), "px-add"));
     const el = h("article", { class: "px-art", "data-no": a.no }, h("span", { class: "px-pic" }, ...(pic ? [h("img", { src: pic, alt: "", loading: "lazy" })] : [])),
-      h("div", {}, h("b", { text: a.name }), h("small", { text: `${a.no} · ${a.pack}` }), ...(plan ? [h("small", { class: "px-plan", text: `Aus deinem Plan schon in der Liste: ${plan}` })] : [])), act);
+      h("div", {}, h("b", { text: a.name }), h("small", { text: `${a.no} · ${a.pack}` }), ...(priceTag(a) ? [h("small", { class: "px-price", text: priceTag(a) })] : []), ...(plan ? [h("small", { class: "px-plan", text: `Aus deinem Plan schon in der Liste: ${plan}` })] : [])), act);
     return el;
   }
   function draw(): void {

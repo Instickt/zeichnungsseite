@@ -4,6 +4,8 @@
  */
 import { BOXES, offerOnly } from "../klima/presets";
 import { CLOSED, FEATURES, codeNow, partner, refused } from "./config";
+import { brandImg, logos } from "./brand";
+import { isLight } from "./logo";
 import { offerOf } from "./match";
 import { API, fetchView, kept } from "./remote";
 import "./partner.css";
@@ -31,11 +33,11 @@ if (refused()) {
   await new Promise<never>(() => undefined); // hält das Programm hier an, damit das normale Programm gar nicht erst startet
 }
 if (P) {
-  const { supplier: s, rights, logo } = P, name = `${s.short || s.name} Leitungsplaner`, root = document.documentElement;
+  const { supplier: s, rights } = P, name = `${s.short || s.name} Leitungsplaner`, root = document.documentElement;
   root.classList.add("px");
-  root.style.setProperty("--px", s.color);
+  root.style.setProperty("--px", s.color); root.classList.toggle("px-light", isLight(s.color));
   document.title = name;
-  document.querySelector<HTMLLinkElement>('link[rel="icon"]')?.setAttribute("href", logo);
+  document.querySelector('link[rel="icon"]')?.removeAttribute("href"); void logos?.then((l) => document.querySelector('link[rel="icon"]')?.setAttribute("href", l.clear));
   // beim Zeichnen stehen nur Größen zur Wahl, für die es Artikel gibt
   offerOnly(offerOf(s.articles)); if (!BOXES.length) document.querySelectorAll('[data-ptool="cable"]').forEach((e) => e.classList.add("px-off"));
   // Knöpfe, die der Lieferant nicht freigegeben hat; leere Gruppen verschwinden mit
@@ -48,9 +50,10 @@ if (P) {
   if (rights.areas.length < 2) root.classList.add("px-one-area");
   // Fußzeile: Rechtliches des Lieferanten statt des Shops
   document.querySelectorAll('.statusbar .privacy a:not([data-legal="impressum"]):not([data-legal="datenschutz"])').forEach((a) => { const t = a.previousSibling; if (t?.nodeType === Node.TEXT_NODE) t.textContent = t.textContent!.replace(/ · $/, ""); a.remove(); });
-  const mark = () => { const i = document.createElement("img"); i.src = logo; i.alt = s.name; i.className = "px-logo"; return i; };
+  const mark = () => brandImg("px-logo");
   const swap = (from: ParentNode) => {
     for (const b of from.querySelectorAll<HTMLElement>(".bkb-brand, .m-drawer-brand, .m-home-brand")) if (!b.querySelector(".px-logo")) { b.removeAttribute("data-icon"); b.replaceChildren(mark()); }
+    for (const b of from.querySelectorAll<HTMLElement>(".m-title")) if (!b.querySelector(".px-logo")) b.prepend(mark());
     for (const a of from.querySelectorAll<HTMLAnchorElement>('a[href*="shop-bkb"]')) { const to = a.dataset.legal === "datenschutz" ? s.privacy : s.imprint; a.dataset.px = "1"; if (to) a.href = to; else { a.href = "#px-recht"; a.removeAttribute("target"); } }
   };
   const words = (n: Node) => { if (n.nodeType === Node.TEXT_NODE && /bkb-?cad/i.test(n.nodeValue!) && !(n.parentElement instanceof HTMLScriptElement)) n.nodeValue = n.nodeValue!.replace(/bkbCAD[- ]X-Server/g, "Server des Planers").replace(/bkbCAD[- ]X/g, name); };

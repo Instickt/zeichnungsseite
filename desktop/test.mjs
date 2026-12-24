@@ -51,7 +51,7 @@ await hook();
 await page.waitForLoadState();
 check("Startseite läuft unter der Online-Adresse", page.url() === `${ONLINE}index.html`, page.url());
 await shot(page, "programm-startseite.png");
-for (const f of ["zeichnen", "planung", "baugruppe", "struktur", "kuehllast", "besprechung", "ansicht"]) {
+for (const f of ["zeichnen", "planung", "baugruppe", "struktur", "kuehllast", "besprechung", "ansicht", "lieferanten-angebot", "lieferant"]) {
   await page.goto(`${ONLINE}${f}.html`);
   await page.waitForTimeout(500);
   const s = await page.evaluate(() => ({ touch: document.documentElement.classList.contains("m"), title: document.title, error: document.querySelector("#app-error")?.textContent ?? "" }));

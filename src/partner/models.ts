@@ -4,6 +4,7 @@ import { DEVICE_KIND } from "../plan/elements";
 import { footprint, MODEL_KINDS, modelKind, modelUse, partner, type Article } from "./config";
 import { h } from "./dom";
 import { search } from "./match";
+import { priceTag } from "./prices";
 
 export const modelsOf = (kind: Device["kind"]): Article[] => (partner()?.supplier.articles ?? []).filter((a) => a.show && a.use === modelUse(kind));
 /** Modell auf ein Gerät übernehmen; fehlen die Maße in der Liste, bleiben sie offen */
@@ -18,7 +19,7 @@ export function modelTiles(pick: (a: Article) => void): HTMLElement | null {
   const draw = () => {
     const hits = q.value.trim() ? search(all, q.value) : all;
     grid.replaceChildren(...(hits.length ? hits.map((a) => {
-      const kind = modelKind(a.use)!, b = h("button", { type: "button", class: "px-model", "data-no": a.no }, h("img", { src: (a.pic && s.pics?.[a.pic]) || `./geraete/${kind}.webp`, alt: "", loading: "lazy" }), h("b", { text: a.name }), h("small", { text: [DEVICE_KIND[kind].label.replace(/ \(.*\)/, ""), footprint(a.size) ? a.size : ""].filter(Boolean).join(" · ") }));
+      const kind = modelKind(a.use)!, b = h("button", { type: "button", class: "px-model", "data-no": a.no }, h("img", { src: (a.pic && s.pics?.[a.pic]) || `./geraete/${kind}.webp`, alt: "", loading: "lazy" }), h("b", { text: a.name }), h("small", { text: [DEVICE_KIND[kind].label.replace(/ \(.*\)/, ""), footprint(a.size) ? a.size : ""].filter(Boolean).join(" · ") }), ...(priceTag(a) ? [h("small", { class: "px-price", text: priceTag(a) })] : []));
       b.addEventListener("click", () => pick(a)); return b;
     }) : [h("p", { text: "Nichts gefunden." })]));
   };
