@@ -25,7 +25,7 @@
  */
 const DAY = 86_400_000, WAIT = 15 * 60_000;
 const CODE_RE = /^[a-z0-9]{8,24}$/, SID_RE = /^[a-z0-9]{12}$/, KEY_RE = /^[A-Za-z0-9]{32}$/;
-const AREAS = ["klima", "heizung", "elektro", "lueftung"], FEATURES = ["kamera", "d3", "stueckliste", "angebot", "protokoll", "schall", "montage"];
+const AREAS = ["klima", "heizung", "elektro", "lueftung"], FEATURES = ["kamera", "d3", "stueckliste", "angebot", "protokoll", "schall", "montage", "preise"];
 const KINDS = ["wunsch", "zusatz", "feedback"], WISH_STATES = ["neu", "pruefung", "geplant", "fertig", "nein"];
 const STAND = ["neu", "test", "abo", "ende", "gesperrt"];
 const MAX_BODY = 6_000_000, MAX_ARTICLES = 5000, MAX_CLIENTS = 5000, MAX_WISHES = 100, WISHES_A_DAY = 10, PART = 900_000;
@@ -50,9 +50,9 @@ export function cleanSupplier(s) {
   if (s.articles.length > MAX_ARTICLES || s.clients.length > MAX_CLIENTS) return null;
   const nos = new Set(), codes = new Set(), articles = [], clients = [], pics = {};
   for (const a of s.articles) {
-    const no = str(a?.no, 60), name = str(a?.name, 200), per = Number(a?.per), pic = str(a?.pic, 20);
+    const no = str(a?.no, 60), name = str(a?.name, 200), per = Number(a?.per), pic = str(a?.pic, 20), cent = cleanCent(a?.cent);
     if (!no || !name || nos.has(no)) continue; nos.add(no);
-    articles.push({ no, name, group: str(a.group, 60), use: str(a.use, 30), size: str(a.size, 40), pack: str(a.pack, 40) || "Stück", per: per > 0 && per < 100_000 ? per : 1, show: a.show !== false, ...(pic ? { pic } : {}) });
+    articles.push({ no, name, group: str(a.group, 60), use: str(a.use, 30), size: str(a.size, 40), pack: str(a.pack, 40) || "Stück", per: per > 0 && per < 100_000 ? per : 1, show: a.show !== false, ...(cent ? { cent } : {}), ...(pic ? { pic } : {}) });
   }
   for (const c of s.clients) {
     const code = str(c?.code, 24), name = str(c?.name, 120);
@@ -62,7 +62,7 @@ export function cleanSupplier(s) {
   if (isObj(s.pics)) for (const [k, v] of Object.entries(s.pics).slice(0, 2000)) if (/^[A-Za-z0-9_-]{1,20}$/.test(k) && image(v, 60_000)) pics[k] = v;
   return {
     name: str(s.name, 80), short: str(s.short, 20), color: /^#[0-9a-f]{6}$/i.test(s.color) ? s.color : "#1f6fb2", logo: image(s.logo, 900_000), email: str(s.email, 120), phone: str(s.phone, 40),
-    imprint: url(s.imprint), privacy: url(s.privacy), note: str(s.note, 300), source: str(s.source, 200), rights: rights(s.rights), articles, pics, clients,
+    imprint: url(s.imprint), privacy: url(s.privacy), note: str(s.note, 300), source: str(s.source, 200), rights: rights(s.rights), ...(/^\d{4}-\d\d-\d\d$/.test(s.priced) ? { priced: s.priced } : {}), articles, pics, clients,
   };
 }
 /** Sind die Kundenlinks gerade offen? */
@@ -104,11 +104,12 @@ export function cancel(m, now = Date.now()) {
   if (last && !last.end) c[c.length - 1] = { ...last, end: now };
   return { ...m, stand: "ende", until: now + 30 * DAY, contracts: c };
 }
-/** Was ein Kunde bekommt: seine eigenen Angaben, nur eingeschaltete Artikel und nur deren Bilder */
+/** Was ein Kunde bekommt: seine eigenen Angaben, nur eingeschaltete Artikel und nur deren Bilder. Preise nur, wenn der Lieferant sie ihm zeigt. */
 export function viewFor(s, code) {
   const client = s.clients.find((c) => c.code === code); if (!client || client.blocked) return null;
-  const articles = s.articles.filter((a) => a.show), used = new Set(articles.map((a) => a.pic)), { clients: _c, source: _s, pics, ...rest } = s;
-  return { ...rest, articles, pics: Object.fromEntries(Object.entries(pics).filter(([k]) => used.has(k))), clients: [client] };
+  const prices = (client.own ?? s.rights).features.includes("preise");
+  const articles = s.articles.filter((a) => a.show).map((a) => { if (prices) return a; const { cent: _p, ...open } = a; return open; }), used = new Set(articles.map((a) => a.pic)), { clients: _c, source: _s, priced, pics, ...rest } = s;
+  return { ...rest, ...(prices && priced ? { priced } : {}), articles, pics: Object.fromEntries(Object.entries(pics).filter(([k]) => used.has(k))), clients: [client] };
 }
 
 export class Konto {

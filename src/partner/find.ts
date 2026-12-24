@@ -3,6 +3,7 @@ import { brandImg } from "./brand";
 import { modelKind, type Article, type Supplier } from "./config";
 import { btn, groupsOf, h } from "./dom";
 import { search } from "./match";
+import { priceTag } from "./prices";
 
 /** Artikel, mit denen man sofort im Plan weiterarbeiten kann */
 const DRAW = ["pair", "cold", "drain", "pump"];
@@ -29,7 +30,7 @@ export function setupFind(env: FindEnv): { open(): void } {
     if (n) { const less = btn("−", () => set(n - 1)), plus = btn("+", () => set(n + 1)); less.setAttribute("aria-label", "Eins weniger"); plus.setAttribute("aria-label", "Eins mehr"); act.append(h("span", { class: "px-step" }, less, h("b", { text: String(n) }), plus)); }
     else act.append(btn("Dazubestellen", () => set(1), "px-add"));
     const el = h("article", { class: "px-art", "data-no": a.no }, h("span", { class: "px-pic" }, ...(pic ? [h("img", { src: pic, alt: "", loading: "lazy" })] : [])),
-      h("div", {}, h("b", { text: a.name }), h("small", { text: `${a.no} · ${a.pack}` }), ...(plan ? [h("small", { class: "px-plan", text: `Aus deinem Plan schon in der Liste: ${plan}` })] : [])), act);
+      h("div", {}, h("b", { text: a.name }), h("small", { text: `${a.no} · ${a.pack}` }), ...(priceTag(a) ? [h("small", { class: "px-price", text: priceTag(a) })] : []), ...(plan ? [h("small", { class: "px-plan", text: `Aus deinem Plan schon in der Liste: ${plan}` })] : [])), act);
     return el;
   }
   function draw(): void {

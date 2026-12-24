@@ -4,9 +4,10 @@ import "./portal.css";
 import { prepareLogo } from "../branding";
 import { TRADES } from "../aufmass/trades";
 import { btn as plain, groupsOf, h } from "./dom";
-import { importFile } from "./importer";
+import { importFile, importPrices, today } from "./importer";
 import { logosOf } from "./logo";
 import { search } from "./match";
+import { ASK, priceCent } from "./prices";
 import { API, SHOP, accountKey, changeContract, enterFromShop, keepView, leave, linkFor, openAccount, saver, sendWish, setAccountKey, type Account } from "./remote";
 import { KINDS, stateFor } from "./wish";
 import { FEATURES, TRAININGS, USES, footprint, load, logoOf, modelKind, newCode, sample, save, setActive, type Article, type Client, type Rights } from "./config";
@@ -80,20 +81,28 @@ const VIEW: Record<Tab, () => HTMLElement[]> = {
   artikel: () => {
     const f = h("input", { type: "file", accept: ".json,.csv,text/csv,application/json", hidden: "", id: "a-file" });
     f.addEventListener("change", async () => { const x = f.files?.[0]; f.value = ""; if (!x) return; try { const t = await importFile(x, s); find = { q: "", group: "", n: 50 }; keep(t); draw(); } catch (e) { tell((e as Error).message); } });
+    const pf = h("input", { type: "file", accept: ".csv,text/csv", hidden: "", id: "a-preise" });
+    pf.addEventListener("change", async () => { const x = pf.files?.[0]; pf.value = ""; if (!x) return; try { keep(await importPrices(x, s)); draw(); } catch (e) { tell((e as Error).message); } });
+    const see = h("input", { type: "checkbox", role: "switch", id: "a-zeigen" }); see.checked = s.rights.features.includes("preise");
+    see.addEventListener("change", () => { s.rights.features = s.rights.features.filter((x) => x !== "preise"); if (see.checked) s.rights.features.push("preise"); keep(see.checked ? "Kunden sehen deine Preise" : "Preise sind ausgeblendet"); });
+    const has = h("small"), counted = () => { const l = s.articles.filter((a) => a.show), n = l.filter((a) => a.cent).length; has.textContent = `${n} von ${l.length} Artikeln haben einen Preis. Beim Rest steht „${ASK}“. Preise sind netto.${s.priced ? ` Stand ${date(`${s.priced}T12:00`)}.` : ""}`; };
     const q = h("input", { type: "search", id: "a-q", placeholder: "Name, Größe oder Nummer", "aria-label": "Artikel suchen", value: find.q }), g = h("select", { id: "a-group", "aria-label": "Gruppe" }, h("option", { value: "", text: "Alle Gruppen" }), ...groupsOf(s.articles).map(([v, n]) => h("option", { value: v, text: `${v} (${n})` })));
     g.value = find.group; const tb = h("tbody"), more = h("div"), hits = h("p", { class: "g", role: "status" });
     const row = (a: Article) => {
       const u = h("select", { "aria-label": `${a.no} gehört im Plan zu` }, ...USES.map((x) => h("option", { value: x.id, text: x.name }))), z = h("input", { type: "text", value: a.size, "aria-label": `${a.no} Größe`, placeholder: "Größe" }), sized = () => { z.hidden = ["", "pump", "boden", "wand"].includes(a.use); z.placeholder = modelKind(a.use) ? "Breite × Tiefe in mm" : "Größe"; };
       u.value = a.use; sized(); u.addEventListener("change", () => { a.use = u.value as string; if (["", "pump", "boden", "wand"].includes(a.use) || (modelKind(a.use) && !footprint(a.size))) a.size = z.value = ""; sized(); keep(); }); z.addEventListener("change", () => { a.size = z.value.trim(); keep(); });
-      const c = h("input", { type: "checkbox", role: "switch", "aria-label": `${a.no} anzeigen` }); c.checked = a.show; c.addEventListener("change", () => { a.show = c.checked; keep(c.checked ? "Kunden sehen den Artikel" : "Artikel ausgeblendet"); });
+      const c = h("input", { type: "checkbox", role: "switch", "aria-label": `${a.no} anzeigen` }); c.checked = a.show; c.addEventListener("change", () => { a.show = c.checked; counted(); keep(c.checked ? "Kunden sehen den Artikel" : "Artikel ausgeblendet"); });
+      const eur = () => (a.cent ? (a.cent / 100).toLocaleString("de-DE", { minimumFractionDigits: 2 }) : ""), e = h("input", { type: "text", inputmode: "decimal", value: eur(), placeholder: "auf Anfrage", "aria-label": `${a.no} Preis netto in Euro` });
+      e.addEventListener("change", () => { const v = e.value.trim(), n = v ? priceCent(v) : null; if (v && n === null) { tell("Bitte einen Preis wie 129,00 eintragen."); e.value = eur(); return; } if (n) a.cent = n; else delete a.cent; e.value = eur(); s.priced = today(); counted(); keep(); });
       const pic = a.pic && s.pics?.[a.pic];
-      return h("tr", {}, h("td", {}, h("b", { text: a.no }), h("small", { text: a.pack })), h("td", {}, h("div", { class: "art" }, ...(pic ? [h("img", { src: pic, alt: "", loading: "lazy" })] : []), h("span", { text: a.name }))), h("td", {}, h("div", { class: "use" }, u, z)), h("td", {}, c));
+      return h("tr", {}, h("td", {}, h("b", { text: a.no }), h("small", { text: a.pack })), h("td", {}, h("div", { class: "art" }, ...(pic ? [h("img", { src: pic, alt: "", loading: "lazy" })] : []), h("span", { text: a.name }))), h("td", {}, h("div", { class: "use" }, u, z)), h("td", {}, c), h("td", { class: "eur" }, h("label", {}, h("span", { text: "Preis netto" }), e, h("small", { text: `€ je ${a.pack}` }))));
     };
     const fill = () => { const l = search(s.articles, find.q, find.group); hits.textContent = l.length === s.articles.length ? "" : `${l.length} gefunden`; tb.replaceChildren(...l.slice(0, find.n).map(row)); more.replaceChildren(...(l.length > find.n ? [btn(`Weitere zeigen (${l.length - find.n})`, () => { find.n += 100; fill(); }, "k w2")] : [])); };
-    q.addEventListener("input", () => { find.q = q.value; find.n = 50; fill(); }); g.addEventListener("change", () => { find.group = g.value; find.n = 50; fill(); }); fill();
-    return [h("div", { class: "row sp" }, h("h2", { text: `${s.articles.length} Artikel` }), h("div", {}, f, btn("Artikelliste hochladen", () => f.click()))),
-      h("p", { class: "g", text: `${s.source ? `${s.source}. ` : ""}Als CSV-Liste mit Artikelnummer und Bezeichnung oder als fertige Lieferantendatei. Das Programm schlägt vor, wozu jeder Artikel im Plan gehört. Deine Kunden können nur mit Größen zeichnen, für die hier ein Artikel eingeschaltet ist. Preise werden nirgends angezeigt.` }),
-      h("div", { class: "find" }, q, g), hits, h("table", {}, h("thead", {}, h("tr", {}, ...["Artikelnummer", "Bezeichnung", "Gehört im Plan zu", "Anzeigen"].map((x) => h("th", { text: x })))), tb), more];
+    q.addEventListener("input", () => { find.q = q.value; find.n = 50; fill(); }); g.addEventListener("change", () => { find.group = g.value; find.n = 50; fill(); }); fill(); counted();
+    return [h("div", { class: "row sp" }, h("h2", { text: `${s.articles.length} Artikel` }), h("div", { class: "row" }, f, pf, btn("Artikelliste hochladen", () => f.click()), ...(s.articles.length ? [btn("Preisliste hochladen", () => pf.click(), "k w2")] : []))),
+      ...(s.articles.length ? [h("label", { class: "t preise" }, h("span", {}, h("b", { text: "Kunden sehen deine Preise und die Summe" }), has), see)] : []),
+      h("p", { class: "g", text: `${s.source ? `${s.source}. ` : ""}Als CSV-Liste mit Artikelnummer und Bezeichnung oder als fertige Lieferantendatei. Das Programm schlägt vor, wozu jeder Artikel im Plan gehört. Deine Kunden können nur mit Größen zeichnen, für die hier ein Artikel eingeschaltet ist. Für Preise reicht eine Liste mit Artikelnummer und Preis netto. Alles andere bleibt dann, wie es ist.` }),
+      h("div", { class: "find" }, q, g), hits, h("table", {}, h("thead", {}, h("tr", {}, ...["Artikelnummer", "Bezeichnung", "Gehört im Plan zu", "Anzeigen", "Preis netto"].map((x) => h("th", { text: x })))), tb), more];
   },
   aussehen: () => {
     const pre = h("div", { class: "pre" }), show = () => { const l = logoOf(s); pre.innerHTML = `<div class="bar"><img alt=""><span>Leitungsplan</span></div><svg viewBox="0 0 520 280" aria-hidden="true"><path d="M0 40h520M0 90h520M0 140h520M0 190h520M0 240h520M40 0v280M110 0v280M180 0v280M250 0v280M320 0v280M390 0v280M460 0v280" stroke="#2b3036"/><path d="M130 106V60h230v96" fill="none" stroke-width="7"/><rect x="50" y="106" width="170" height="54" rx="9" fill="#f3f5f6"/><path d="M62 146h146" stroke="#98a2ab" stroke-width="5"/><rect x="290" y="150" width="190" height="112" rx="8" fill="#f3f5f6"/><circle cx="352" cy="206" r="43" fill="#39414a"/><circle cx="352" cy="206" r="30" fill="none" stroke="#cfd4d8" stroke-width="3"/><circle cx="352" cy="206" r="14" fill="none" stroke="#cfd4d8" stroke-width="3"/><image class="a" x="60" y="112" width="70" height="24" preserveAspectRatio="xMidYMid meet"/><image class="b" x="404" y="182" width="66" height="30" preserveAspectRatio="xMidYMid meet"/></svg>`; void logosOf(l).then((x) => { if (l !== logoOf(s)) return; pre.querySelector("img")!.src = x.dark; pre.querySelectorAll("image").forEach((i) => i.setAttribute("href", x.clear)); }); pre.querySelector("path[fill=none]")!.setAttribute("stroke", s.color); };

@@ -131,3 +131,15 @@ html.m .px-models-box { width: auto; }
 .px-model b { font-size: 13.5px; line-height: 1.25; }
 .px-model small { font-size: 12px; color: #b8c0ca; }
 .px-models-more { margin: 14px 0 8px; font-size: 12.5px; color: #b8c0ca; }
+
+/* Preise: nur, wenn der Lieferant sie zeigt (html.px-priced) */
+.px-price { color: #e8ebef !important; font-weight: 600; }
+#px-list li b { text-align: right; } #px-list li b small { font-weight: 400; }
+.px-sum { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 9px 12px 5px; border-top: 1px solid #59626d; }
+.px-sum[hidden] { display: none; } .px-sum b { font-size: 17px; white-space: nowrap; } .px-sum small { display: block; color: #ffc874; font-size: 12.5px; }
+html.m #px-list:has(.px-sum:not([hidden])) { flex-wrap: wrap; } html.m .px-sum { flex: 1 0 100%; order: -1; box-sizing: border-box; padding: 6px 12px; border: 0; border-bottom: 1px solid #3a4048; }
+html.px.px-priced.m .pl-legend { bottom: 132px; }
+.px-cost { text-align: right; } .px-cost b { white-space: nowrap; } .px-cost .ask { color: #ffc874; white-space: normal; font-weight: 600; }
+.px-priced .px-line { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.5fr) 140px 112px; }
+.px-total { margin: 14px 0 4px auto; width: min(360px, 100%); display: grid; gap: 6px; } .px-total div { display: flex; justify-content: space-between; gap: 16px; color: #c3cad2; } .px-total .net { color: #fff; font-size: 17px; font-weight: 700; } .px-total dt, .px-total dd { margin: 0; } .px-total dt small { display: block; font-size: 13px; font-weight: 400; } .px-total dd { white-space: nowrap; }
+@media (max-width: 640px) { .px-priced .px-line { grid-template-columns: minmax(0, 1fr) auto; } .px-cost { grid-column: 1 / -1; display: flex; flex-direction: row-reverse; justify-content: space-between; align-items: baseline; } }

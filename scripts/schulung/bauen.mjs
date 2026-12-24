@@ -17,13 +17,13 @@ const arg = process.argv.slice(2), nur = arg.includes("--nur") ? arg[arg.indexOf
 const LEER = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAMAAAABCAYAAAAb4BS0AAAAC0lEQVR42mNgQAcAABIAAeRVjecAAAAASUVORK5CYII=";
 
 /** Kundenansicht mit dem Beispiel-Lieferanten öffnen, leerer Plan, Logo durchsichtig */
-const start = ({ bereich, geraete }) => async (k) => {
-  await k.page.evaluate(async ([bereich, geraete, leer]) => {
+const start = ({ bereich, geraete, preise = false }) => async (k) => {
+  await k.page.evaluate(async ([bereich, geraete, preise, leer]) => {
     const { example } = await import("/src/partner/beispiel.ts"), { keepView } = await import("/src/partner/remote.ts"), s = example();
-    s.logo = leer; s.rights = { areas: bereich === "heizung" ? ["klima", "heizung"] : ["klima"], features: ["kamera", "d3", "stueckliste", "protokoll"] };
+    s.logo = leer; s.rights = { areas: bereich === "heizung" ? ["klima", "heizung"] : ["klima"], features: ["kamera", "d3", "stueckliste", "protokoll", ...(preise ? ["preise"] : [])] };
     if (!geraete) s.articles = s.articles.filter((a) => !a.use.startsWith("g-"));
     sessionStorage.clear(); keepView("beispiel", s);
-  }, [bereich, geraete, LEER]);
+  }, [bereich, geraete, preise, LEER]);
   await k.page.goto(new URL("planung.html?k=beispiel", k.page.url()).href); await k.page.waitForSelector("#px-list", { state: "attached" });
 };
 /** aus den zwei Aufnahmen (Farbe schwarz und weiß) Bild und Farbmaske machen */

@@ -10,7 +10,7 @@ import { DEVICE_KIND } from "../plan/elements";
 import type { DeviceKind } from "../plan/model";
 import { API, kept } from "./remote";
 
-export type FeatureId = "kamera" | "d3" | "stueckliste" | "angebot" | "protokoll" | "schall" | "montage";
+export type FeatureId = "kamera" | "d3" | "stueckliste" | "angebot" | "protokoll" | "schall" | "montage" | "preise";
 export interface Rights { areas: TradeId[]; features: FeatureId[] }
 export interface Article {
   no: string; name: string;
@@ -21,12 +21,14 @@ export interface Article {
   /** Verkaufseinheit und wie viel darin steckt (m oder Stück; 0,5 = es braucht zwei davon) */
   pack: string; per: number;
   show: boolean;
+  /** Verkaufspreis netto in Cent je Verkaufseinheit; fehlt = Preis auf Anfrage */ cent?: number;
   /** Bild, Schlüssel in Supplier.pics */ pic?: string;
 }
 export interface Client { code: string; name: string; customerNo: string; email: string; blocked: boolean; /** eigene Rechte; fehlt = wie alle */ own?: Rights }
 export interface Supplier {
   name: string; short: string; color: string; /** data:-URL oder leer = Schriftzug aus dem Kurznamen */ logo: string;
   email: string; phone: string; imprint: string; privacy: string; note: string;
+  /** Tag der letzten Preisänderung, JJJJ-MM-TT */ priced?: string;
   /** woher die Artikel stammen und was noch zu bestätigen ist */ source?: string;
   rights: Rights; articles: Article[]; /** kleine Bilder als data:-URL, oft teilen sich mehrere Artikel eins */ pics?: Record<string, string>; clients: Client[];
 }
@@ -40,6 +42,7 @@ export const FEATURES: { id: FeatureId; name: string; text: string; off: string[
   { id: "protokoll", name: "Montageprotokoll", text: "Druckprobe, Vakuum, Unterschrift", off: ["#kp-open-btn"] },
   { id: "schall", name: "Schall prüfen", text: "Außengerät und Nachbar", off: ["#ks-open-btn"] },
   { id: "montage", name: "Montage planen", text: "Schritte, Termine und Personal", off: ["#pl-asm-open"] },
+  { id: "preise", name: "Preise und Summe", text: "Deine Preise beim Zeichnen und in der Bestellung", off: [] },
 ];
 /** Bereiche, für die es Schulungsunterlagen gibt (schulung.ts, Inhalt aus „npm run schulung“) */
 export const TRAININGS: Partial<Record<TradeId, string>> = { klima: "Klimaleitung planen und bestellen", heizung: "Heizung planen" };
@@ -72,7 +75,8 @@ const STORE = "bkbcadx.partner.vorschau", ACTIVE = "bkbcadx.partner.code";
 export const newCode = (): string => { const a = "abcdefghjkmnpqrstuvwxyz23456789"; return [...crypto.getRandomValues(new Uint8Array(8))].map((b) => a[b % a.length]).join(""); };
 
 export function sample(): Supplier {
-  const A = (no: string, name: string, use: string, size: string, pack: string, per: number, group = "Klimaleitungen"): Article => ({ no, name, group, use, size, pack, per, show: true });
+  const cents: Record<string, number> = { "10-1438-20": 11900, "10-1438-25": 14500, "10-1412-20": 13900, "10-3858-20": 18900, "20-0020-50": 3900, "30-8060-02": 1290, "40-0600-01": 4490, "40-0450-01": 2990 }; // erfunden; die Pumpe steht absichtlich auf Anfrage
+  const A = (no: string, name: string, use: string, size: string, pack: string, per: number, group = "Klimaleitungen"): Article => ({ no, name, group, use, size, pack, per, show: true, ...(cents[no] ? { cent: cents[no] } : {}) });
   return {
     name: "Musterklima Großhandel", short: "Musterklima", color: "#0e7c86", logo: "", email: "bestellung@musterklima.example", phone: "0123 456789", imprint: "", privacy: "", note: "Bitte bestätigen Sie Preis und Liefertermin.",
     rights: { areas: ["klima"], features: ["kamera", "d3", "stueckliste", "protokoll"] },
