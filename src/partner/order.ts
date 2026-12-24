@@ -1,6 +1,6 @@
 /** Bestellliste beim Lieferanten: läuft beim Zeichnen mit, dann prüfen, als PDF drucken oder per E-Mail schicken. */
-import { jsPDF } from "jspdf";
-import { drawBrandInBox } from "../exporter";
+import { jsPDF, loadPdf } from "../pdf";
+import { drawBrandInBox } from "../brandPdf";
 import type { PlanEditor } from "../plan/editor";
 import { loadCompany } from "../plan/sales";
 import type { DeviceKind, DeviceMount, PlanOrder } from "../plan/model";
@@ -89,6 +89,7 @@ export function setupPartner(env: { editor: PlanEditor; toast: (t: string, k?: "
     const o = order(), { lines, extra } = o, ok = [...lines.filter((l) => l.article && l.packs).map((l) => ({ article: l.article!, need: l.need.qty === null ? "offen" : `${num(l.need.qty)} ${l.need.unit}`, text: packText(l), n: l.packs! })), ...extra.map((e) => ({ article: e.article, need: "", text: `${e.n} × ${e.article.pack}`, n: e.n }))];
     if (!ok.length) { env.toast("Die Bestellliste ist noch leer.", "error"); return; }
     if (send && (lines.some((l) => !l.article || l.packs === null))) { env.toast("Bitte erst die offenen Positionen wählen oder ihre Menge auf 0 setzen.", "error"); return; }
+    try { await loadPdf(); } catch (e) { env.toast((e as Error).message, "error"); return; }
     const d = new jsPDF({ unit: "mm", format: "a4" }), c = loadCompany(), day = new Date(), pad = (n: number) => String(n).padStart(2, "0"), no = `B-${day.getFullYear()}${pad(day.getMonth() + 1)}${pad(day.getDate())}-${pad(day.getHours())}${pad(day.getMinutes())}`;
     const T = (t: string, x: number, y: number, size = 10, bold = false, align: "left" | "right" = "left") => { d.setFont("helvetica", bold ? "bold" : "normal"); d.setFontSize(size); d.text(t.replace(/\u00a0/g, " "), x, y, { align }); };
     const img = new Image(); img.src = logo; await img.decode().catch(() => undefined);

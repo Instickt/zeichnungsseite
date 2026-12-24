@@ -28,6 +28,8 @@ export interface BuildingEnv {
   snap: (p: Point) => Point;
   angleSnap: (from: Point, p: Point) => Point;
   render: () => void;
+  /** nur die Vorschau neu zeichnen (die Maus hat sich bewegt, am Plan ändert sich nichts) */
+  renderOver: () => void;
   /** Vorschau eines Elements in die Überlagerung zeichnen */
   drawPreview: (g: SVGGElement, e: PlanElement) => void;
   switchLevel: (id: string) => void;
@@ -338,7 +340,7 @@ export function setupBuildingUi(env: BuildingEnv) {
         if (Math.hypot(p.x - this.a.x, p.y - this.a.y) * env.viewport().scale > 4) this.moved = true;
         this.b = p;
       }
-      env.render();
+      env.renderOver();
     }
     onUp(w: Point): void {
       const p = env.snap(w);

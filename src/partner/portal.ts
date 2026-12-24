@@ -73,7 +73,7 @@ function firstSteps(): HTMLElement[] {
 }
 /** Bestätigung als PDF */
 async function loadConfirm(e: LogEntry): Promise<void> {
-  try { const { confirmPdf } = await import("./confirm"), f = confirmPdf(e, s), u = URL.createObjectURL(f); h("a", { href: u, download: f.name }).click(); setTimeout(() => URL.revokeObjectURL(u), 60_000); } catch { tell("Das hat nicht geklappt. Bitte versuch es noch einmal."); }
+  try { const [{ confirmPdf }] = await Promise.all([import("./confirm"), import("../pdf").then((m) => m.loadPdf())]), f = confirmPdf(e, s), u = URL.createObjectURL(f); h("a", { href: u, download: f.name }).click(); setTimeout(() => URL.revokeObjectURL(u), 60_000); } catch { tell("Das hat nicht geklappt. Bitte versuch es noch einmal."); }
 }
 function planCards(a: Account, all: Offer[], here: (o: Offer) => boolean): HTMLElement {
   const n = s.clients.filter((c) => !c.blocked).length;

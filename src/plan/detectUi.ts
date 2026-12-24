@@ -9,7 +9,7 @@ import { DOOR_DEFAULT, openingGeo, outlineOf, pointInPolygon } from "./building"
 import { buildDetected, type DetectedPlan } from "./detectBuild";
 import type { PlanEditor } from "./editor";
 import { activeLevel, formatHeight, hasLevels, levelBackground, levelOfElement } from "./levels";
-import { openDetect3d, type Detect3d } from "./detect3d";
+import type { Detect3d } from "./detect3d";
 import { newId, type Opening, type PlanElement, type PlanPage, type Wall } from "./model";
 import { loadImageData } from "./photo";
 import type { DetectInput, DetectResult } from "./planDetect";
@@ -150,7 +150,7 @@ export function setupDetectUi(env: DetectEnv) {
     const no = ++tiltNo;
     const x = cb.bg.x ?? 0, y = cb.bg.y ?? 0;
     try {
-      const v = await openDetect3d({ host: env.host, plan: f, off, room: freeRoom, onTap: tapId,
+      const v = await (await import("./detect3d")).openDetect3d({ host: env.host, plan: f, off, room: freeRoom, onTap: tapId,
         image: { url, minX: x, maxX: x + cb.bg.widthPx * cb.mmPerPx, minY: y - cb.bg.heightPx * cb.mmPerPx, maxY: y } });
       if (no !== tiltNo || found !== f) { v.close(); return; }
       tilted = v;

@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
+import { loadPdf } from "../src/pdf";
 import { deflateSync } from "node:zlib";
 import { emptyProject, makeContour } from "../src/model";
 import { buildSheet } from "../src/sheet";
@@ -7,6 +8,8 @@ import { loadBrand, saveBrand, type Brand } from "../src/branding";
 import { sheetToSvg } from "../src/sheetSvg";
 
 /** Erzeugt ein kleines, gültiges PNG (RGB, 4x2 Pixel) ohne Zusatzpakete. */
+beforeAll(loadPdf);
+
 function tinyPng(): Uint8Array {
   const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
   const crc = (b: Buffer) => { let c = 0xffffffff; for (const x of b) c = crcTable[(c ^ x) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };

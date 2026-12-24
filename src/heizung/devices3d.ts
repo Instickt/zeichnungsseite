@@ -5,29 +5,11 @@
 import * as THREE from "three";
 import type { DeviceKind } from "../plan/model";
 import type { Kit } from "../plan/device3d";
+import type { SmallKind } from "../plan/deviceHeight";
+export type { SmallKind };
 
-/** kleine Teile: nur Bild in der Liste, kein Gerät im Plan */
-export type SmallKind = "pumpengruppe" | "umschaltventil" | "sicherheitsgruppe" | "schlammabscheider" | "raumthermostat";
 export const SMALL_MM: Record<SmallKind, { w: number; d: number }> = { pumpengruppe: { w: 250, d: 230 }, umschaltventil: { w: 130, d: 80 }, sicherheitsgruppe: { w: 220, d: 70 }, schlammabscheider: { w: 120, d: 120 }, raumthermostat: { w: 86, d: 26 } };
 
-export function heatHeight(k: DeviceKind | SmallKind, w: number, d: number): number | null {
-  const m = Math.min(w, d);
-  switch (k) {
-    case "waermepumpe": return Math.min(1500, w * 0.86);
-    case "wp-innen": return 1750;
-    case "pufferspeicher": return m * 1.9;
-    case "warmwasserspeicher": return m * 2.7;
-    case "heizkreisverteiler": return 620;
-    case "ausdehnungsgefaess": return m * 1.35;
-    case "heizkoerper": return 600;
-    case "pumpengruppe": return 400;
-    case "umschaltventil": return 170;
-    case "sicherheitsgruppe": return 190;
-    case "schlammabscheider": return 230;
-    case "raumthermostat": return 86;
-    default: return null;
-  }
-}
 
 /** Rohr senkrecht (z) oder waagrecht */
 const tube = (k: Kit, look: Parameters<Kit["add"]>[0], r: number, l: number, x: number, y: number, z: number, axis: "x" | "y" | "z" = "z", seg = 24) =>

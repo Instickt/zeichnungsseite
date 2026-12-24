@@ -1,7 +1,7 @@
 /** Protokoll als PDF (A4 hoch) mit Firmenlogo, Fotos und Unterschriften. Entsteht auf dem Gerät, nichts wird hochgeladen. */
-import { jsPDF } from "jspdf";
+import { jsPDF, loadPdf } from "../pdf";
 import { loadBrand } from "../branding";
-import { drawBrandInBox } from "../exporter";
+import { drawBrandInBox } from "../brandPdf";
 import { loadCompany } from "../plan/sales";
 import { dateDe } from "./dom";
 import { failures, type KlimaProtocol, type Sign } from "./protocol";
@@ -13,6 +13,7 @@ const safe = (s: string): string => s.replace(/[−‐‑]/g, "-").replace(/₂/
 const sizeOf = (url: string): Promise<{ w: number; h: number } | null> => new Promise((ok) => { const i = new Image(); i.onload = () => ok({ w: i.naturalWidth || 1, h: i.naturalHeight || 1 }); i.onerror = () => ok(null); i.src = url; });
 
 export async function protocolPdf(p: KlimaProtocol, images: Record<string, string>): Promise<{ blob: Blob; filename: string }> {
+  await loadPdf();
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4", compress: true }), c = loadCompany(), brand = loadBrand();
   doc.setProperties({ title: safe(`Montageprotokoll ${p.title}`), creator: safe(c.name), author: safe(c.name) });
   let y = 0;

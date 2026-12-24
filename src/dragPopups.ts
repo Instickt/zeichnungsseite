@@ -145,6 +145,8 @@ export function installPopupDrag(): void {
   (document.head || document.documentElement).append(style);
   // Ein wieder geöffnetes Fenster erscheint an seinem normalen Platz – alten Versatz zurücksetzen
   const obs = new MutationObserver((muts) => {
+    // Beim Zeichnen ändert sich nur das Bild: ohne offenes Fenster ist dann nichts zu tun
+    if (!grips.size && muts.every((m) => m.target instanceof SVGElement)) return;
     for (const m of muts) {
       if (m.type !== "attributes" || m.attributeName === "class") continue;
       const t = m.target as HTMLElement;

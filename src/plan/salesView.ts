@@ -2,6 +2,7 @@
  * Dialog „Angebot / Rechnung“: Firmendaten mit Logo, Kunde, Positionen (aus der Stückliste oder von Hand),
  * Prüfung der Pflichtangaben, Vorschau und PDF. Alles bleibt auf diesem Gerät.
  */
+import { loadPdf } from "../pdf";
 import { headRow, labelCells } from "./cardTable";
 import type { PlanEditor } from "./editor";
 import { parseQty } from "./bomView";
@@ -144,9 +145,11 @@ export function setupSalesDialog(env: Env): { open: () => void; dialog: HTMLDial
   });
   const confirmDelete = h("input", { type: "checkbox", id: "sl-delete-ok" }) as HTMLInputElement;
   docSel.addEventListener("change", () => { cur = docs.find((x) => x.id === docSel.value) ?? null; render(); });
-  btnPdf.addEventListener("click", () => {
+  btnPdf.addEventListener("click", async () => {
     if (!cur) return;
     try {
+      await loadPdf();
+      if (!cur) return;
       const r = salesPdf(cur, company, docs, true);
       const url = URL.createObjectURL(new Blob([r.bytes.slice().buffer as ArrayBuffer], { type: "application/pdf" }));
       const a = h("a", { href: url, download: r.filename });
@@ -367,9 +370,11 @@ export function setupSalesDialog(env: Env): { open: () => void; dialog: HTMLDial
     btnPdf.title = miss.length ? "Erst die fehlenden Angaben eintragen" : "PDF mit allen Angaben speichern";
     // Vorschau (auch mit Lücken, deutlich markiert)
     clearTimeout(pvTimer);
-    pvTimer = window.setTimeout(() => {
+    pvTimer = window.setTimeout(async () => {
       if (!cur || !dlg.open) return;
       try {
+        await loadPdf();
+        if (!cur || !dlg.open) return;
         const r = salesPdf(cur, company, docs, false);
         if (previewUrl) URL.revokeObjectURL(previewUrl);
         previewUrl = URL.createObjectURL(new Blob([r.bytes.slice().buffer as ArrayBuffer], { type: "application/pdf" }));

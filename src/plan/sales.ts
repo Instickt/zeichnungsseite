@@ -7,7 +7,7 @@
  * - Pflichtangaben nach § 14 Abs. 4 UStG werden geprüft (Rechnung). Das ist eine Hilfe, keine Rechtsberatung.
  * - Auf Wunsch des Betreibers ohne Betreiber-Wasserzeichen (es ist das Geschäftspapier des Nutzers).
  */
-import { jsPDF } from "jspdf";
+import { jsPDF } from "../pdf";
 import { computeBom } from "./bom";
 import type { PlanProject } from "./model";
 

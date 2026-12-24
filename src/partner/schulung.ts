@@ -2,7 +2,7 @@
  * Schulungsunterlagen eines Lieferanten als PDF. Texte und Bilder kommen aus public/schulung/ (npm run schulung), Logo, Farbe und
  * Kontakt aus seinem Konto. Alles entsteht erst beim Herunterladen, deshalb ist die PDF immer auf dem neuesten Stand.
  */
-import { jsPDF } from "jspdf";
+import { jsPDF, loadPdf } from "../pdf";
 import { logoOf, modelKind, type FeatureId, type Supplier } from "./config";
 import { isLight, logosOf, onDark } from "./logo";
 import type { TradeId } from "../aufmass/trades";
@@ -48,6 +48,7 @@ const b64 = async (r: Response) => { const u = new Uint8Array(await r.arrayBuffe
 export async function trainingPdf(s: Supplier, area: TradeId): Promise<File> {
   const [book, faces, marks] = await Promise.all([get(`${area}.json`).then((r) => r.json() as Promise<Book>), (fonts ??= Promise.all([400, 700].map(async (g) => b64(await get(`schrift-${g}.ttf`)))).catch((e: Error) => { fonts = null; throw e; })), logosOf(logoOf(s))]);
   const short = s.short || s.name, logo = await load(marks.dark), lessons = book.lektionen.filter((l) => fits(l, s)), say = (t: string) => t.replaceAll("{kurz}", short), ink = onPaper(s.color), light = isLight(s.color);
+  await loadPdf();
   const d = new jsPDF({ unit: "mm", format: "a4", compress: true }); faces.forEach((f, i) => { d.addFileToVFS(`s${i}.ttf`, f); d.addFont(`s${i}.ttf`, "Schulung", i ? "bold" : "normal"); });
   const L = 16, W = 178, GAP = 9, COL = (W - GAP) / 2, END = 278; let y = 0;
   const font = (size: number, bold = false, color: [number, number, number] = [32, 38, 45]) => { d.setFont("Schulung", bold ? "bold" : "normal"); d.setFontSize(size); d.setTextColor(...color); };
