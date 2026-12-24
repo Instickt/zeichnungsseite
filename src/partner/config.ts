@@ -64,6 +64,8 @@ export const USES: { id: string; name: string; unit: "m" | "Stk" }[] = [
   ...MODEL_KINDS.filter((k) => k !== "kondensatpumpe").map((k) => ({ id: modelUse(k), name: `Klimagerät: ${DEVICE_KIND[k].label.replace(/ \(Innengerät\)/, "")}`, unit: "Stk" as const })),
 ];
 
+/** Code vom Beispiel auf der Angebotsseite (beispiel.ts) */
+export const EXAMPLE = "beispiel";
 const STORE = "bkbcadx.partner.vorschau", ACTIVE = "bkbcadx.partner.code";
 export const newCode = (): string => { const a = "abcdefghjkmnpqrstuvwxyz23456789"; return [...crypto.getRandomValues(new Uint8Array(8))].map((b) => a[b % a.length]).join(""); };
 
@@ -110,7 +112,7 @@ export function partner(): Partner | null {
   now = null;
   try {
     const code = codeNow();
-    if (code) { const supplier = API ? kept(code)?.supplier : load(), client = supplier?.clients.find((c) => c.code === code); if (supplier && client && !client.blocked) { sessionStorage.setItem(ACTIVE, code); now = { supplier, client, rights: client.own ?? supplier.rights, logo: logoOf(supplier) }; } }
+    if (code) { const supplier = API || code === EXAMPLE ? kept(code)?.supplier : load(), client = supplier?.clients.find((c) => c.code === code); if (supplier && client && !client.blocked) { sessionStorage.setItem(ACTIVE, code); now = { supplier, client, rights: client.own ?? supplier.rights, logo: logoOf(supplier) }; } }
   } catch { /* ohne Speicher keine Lieferanten-Ansicht */ }
   return now;
 }
