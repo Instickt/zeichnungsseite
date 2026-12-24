@@ -35,6 +35,7 @@ for (const mobile of process.env.NUR ? [process.env.NUR === "handy"] : [false, t
   r.check(`${n}: Kunde wird erkannt`, (await p.textContent("#px-hello h2")).includes("Testkunde GmbH"));
   await p.click("#px-go"); await p.waitForTimeout(500);
   r.check(`${n}: nichts zeigt auf bkbCAD X oder den Shop`, !(await leaks(p)).length, JSON.stringify(await leaks(p)));
+  r.check(`${n}: Kunde sieht nichts vom Angebot für Lieferanten`, await p.evaluate(() => ![...document.querySelectorAll(".m-drawer-lief, a[href*=lieferant]")].some((e) => e.getClientRects().length)));
   r.check(`${n}: Logo steht oben`, await p.evaluate(() => document.querySelectorAll(".px-logo").length > 0));
   // Bestellliste läuft beim Zeichnen mit
   const list = () => p.evaluate(() => [...document.querySelectorAll("#px-list li b")].map((b) => b.textContent));

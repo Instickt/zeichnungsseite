@@ -50,7 +50,7 @@ export const TRAININGS: Partial<Record<TradeId, string>> = { klima: "Klimaleitun
  * Für Kunden eines Lieferanten immer aus: Diese Wege führen noch auf Seiten mit bkbCAD X und Shop-BKB (andere Programme,
  * Räume, geteilte Ansichten). Erst freischaltbar machen, wenn auch diese Seiten das Logo des Lieferanten tragen.
  */
-export const CLOSED = [".bkb-titlebar .area", ".area-sep", ".bkb-search", ".m-drawer-search", ".m-drawer-areas", ".m-drawer-cap", "#pl-live", "#live-rooms-btn", "#live-m-people", "#live-people-panel", "#pl-share", "#sc-open-btn", ".sc-pill", "#pl-3d-share", "#ko-open-btn"];
+export const CLOSED = [".bkb-titlebar .area", ".area-sep", ".bkb-search", ".m-drawer-search", ".m-drawer-areas", ".m-drawer-cap", ".m-drawer-lief", "#pl-live", "#live-rooms-btn", "#live-m-people", "#live-people-panel", "#pl-share", "#sc-open-btn", ".sc-pill", "#pl-3d-share", "#ko-open-btn"];
 /** Wozu ein Artikel im Plan gehören kann */
 /** Geräte, die ein Lieferant als Modell anbieten kann; „Größe“ ist dann Breite × Tiefe in mm */
 export const MODEL_KINDS: readonly DeviceKind[] = ["aussengeraet", "aussengeraet-gross", "wandgeraet", "kassette", "einweg-kassette", "deckengeraet", "truhengeraet", "kanalgeraet", "standgeraet", "verteiler", "kondensatpumpe"];
