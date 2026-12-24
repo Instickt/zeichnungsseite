@@ -64,6 +64,11 @@ r.check("anderer Preis wird nicht angenommen", (await post("/konto/abo", s2, { c
 const ab = (await post("/konto/abo", s2, { cent: 4999 })).d.meta; r.check("Abo im Test: bezahlt wird erst nach 30 Tagen", ab.stand === "abo" && Math.abs(ab.contracts[0].from - Date.now() - 30 * 864e5) < 60_000 && !(await konto(s2)).d.months.length);
 await op("preis", { id: C.id, cent: 9900 }); r.check("neuer Preis lässt das laufende Abo, wie es ist", (await konto(s2)).d.cent === 4999);
 r.check("Kündigung im Test: Test läuft weiter", (await post("/konto/kuendigen", s2)).d.meta.stand === "test");
+for (const [k, t] of [["wunsch", "Bitte\r\nmit Rabattfeld"], ["quatsch", "x"], ["wunsch", "  "]]) r.check(`Wunsch „${k}“, Text „${t.trim().slice(0, 5)}“`, (await post("/konto/wunsch", s2, { kind: k, text: t })).s === (k === "wunsch" && t.trim() ? 201 : 400));
+const wu = async (id) => (await op("liste")).d.list.find((x) => x.id === id).wishes; let w1 = (await wu(C.id))[0]; r.check("Betreiber sieht den Wunsch, andere Lieferanten nicht", w1.text === "Bitte\nmit Rabattfeld" && w1.state === "neu" && !(await wu(A.id)).length && !(await konto(A.key)).d.wishes.length);
+r.check("Betreiber antwortet, nur mit gültigem Stand", (await op("wunsch", { id: C.id, wish: w1.id, state: "quatsch" })).s === 400 && (await op("wunsch", { id: C.id, wish: "weg", state: "geplant" })).s === 404 && (await op("wunsch", { id: C.id, wish: w1.id, state: "geplant", answer: "Machen wir" })).s === 200);
+w1 = (await konto(s2)).d.wishes[0]; r.check("Lieferant sieht Stand und Antwort", w1.state === "geplant" && w1.answer === "Machen wir"); r.check("ohne Anmeldung kein Wunsch", (await post("/konto/wunsch", "x".repeat(32), { kind: "wunsch", text: "a" })).s === 401);
+let zu = 0; for (let i = 0; i < 11; i++) zu = (await post("/konto/wunsch", s2, { kind: "feedback", text: `Nr. ${i}` })).s; r.check("höchstens zehn am Tag", zu === 429 && (await wu(C.id)).length === 10);
 await op("schluessel", { id: C.id }); r.check("neuer Schlüssel beendet auch Sitzungen", (await konto(s2)).s === 401);
 await op("loeschen", { id: C.id });
 
@@ -101,6 +106,9 @@ for (const mobile of [false, true]) {
   await l.reload(); await l.waitForSelector("#n-name"); r.check(`${n}: bleibt angemeldet`, true);
   await l.locator(".cl .k", { hasText: "Ansehen" }).first().click(); await l.waitForSelector("#px-hello[open]"); await l.click("#px-go"); await l.click("#px-back"); await l.waitForSelector("#n-name"); r.check(`${n}: Ansehen und zurück ins Konto`, true);
   r.check(`${n}: Konto passt in die Breite`, await l.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  // Wunsch schreiben; der Betreiber antwortet weiter unten
+  await l.click('[data-tab="wuensche"]'); await l.selectOption("#w-art", "zusatz"); await l.fill("#w-text", `Bitte ein Feld für die Baustelle (${n}) <b>x</b>`); await l.click(".wu .k"); await l.waitForFunction(() => /^Danke/.test(document.querySelector("#say")?.textContent ?? ""));
+  r.check(`${n}: Wunsch ist angekommen`, /Zusatzfunktion.*Angekommen.*Baustelle.*<b>x<\/b>/s.test(await l.locator("#w-liste .wl").first().textContent())); r.check(`${n}: Wünsche passen in die Breite`, await l.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); if (process.env.SHOTS) await l.screenshot({ path: `${process.env.SHOTS}/wunsch-${n}.png`, fullPage: true });
   // Vertrag: bestellen und wieder kündigen
   await l.click('[data-tab="vertrag"]'); await l.click("text=Abo bestellen"); await l.waitForSelector("dialog[open]");
   r.check(`${n}: Bestellung nennt Preis und ersten Monat`, /49,99.*netto.*Umsatzsteuer.*beginnt am/s.test(await l.textContent("dialog[open]"))); if (process.env.SHOTS) await l.screenshot({ path: `${process.env.SHOTS}/vertrag-${n}.png` });
@@ -117,6 +125,9 @@ for (const mobile of [false, true]) {
   await row().locator(".k", { hasText: "Preis ändern" }).click(); await g.fill("#o-preis-neu", "120"); await g.click("dialog[open] .k:has-text('Speichern')"); await g.waitForSelector("dialog", { state: "detached" }); r.check(`${n}: Preis geändert`, /120,00/.test(await row().textContent()) && (await konto(nk2)).d.cent === 12000);
   await yes("Starten", "Jetzt starten"); r.check(`${n}: Betreiber startet den Test`, /Test bis/.test(await row().textContent()) && (await konto(nk2)).d.meta.stand === "test"); if (process.env.SHOTS) await g.screenshot({ path: `${process.env.SHOTS}/betreiber-${n}.png` });
   r.check(`${n}: Verwaltung passt in die Breite`, await g.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  const ws = g.locator("#o-wuensche .wl", { hasText: `(${n})` }); r.check(`${n}: Betreiber sieht Wunsch mit Lieferant und Datum`, /\d neu/.test(await g.textContent("#o-wuensche h2")) && /Zusatzfunktion/.test(await ws.textContent()) && /\d{4}/.test(await ws.locator("small").textContent()));
+  await ws.locator("select").selectOption("fertig"); await ws.locator("textarea").fill("Ist jetzt drin."); if (process.env.SHOTS) await g.screenshot({ path: `${process.env.SHOTS}/wunsch-betreiber-${n}.png`, fullPage: true }); await ws.locator(".k", { hasText: "Speichern" }).click(); await g.waitForSelector("#o-wuensche details");
+  r.check(`${n}: Antwort kommt beim Lieferanten an`, (await konto(A.key)).d.wishes.some((w) => w.text.includes(`(${n})`) && w.state === "fertig" && w.answer === "Ist jetzt drin."));
   await yes("Sperren", "Sperren"); r.check(`${n}: Betreiber sperrt`, (await konto(nk2)).d.meta.stand === "gesperrt"); await yes("Löschen", "Endgültig löschen"); r.check(`${n}: Betreiber löscht`, (await row().count()) === 0 && (await konto(nk2)).s >= 401); await bc.close();
   // vom Shop-Konto ins Lieferanten-Konto
   const mid = `${mobile ? "h" : "p"}${rnd()}`, sc = await browser.newContext(opt), z = await sc.newPage(); z.on("pageerror", (e) => errors.push(`${n} Shop: ${e.message}`));

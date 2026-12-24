@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { centOf } from "../src/partner/money";
-import { agreed, cancel, cleanCent, cleanSupplier, isOpen, months, priceOf, subscribe, viewFor, type Meta } from "../server/lieferant/worker.js";
+import { addWish, agreed, cancel, cleanCent, cleanSupplier, isOpen, months, priceOf, subscribe, viewFor, type Meta } from "../server/lieferant/worker.js";
 
 const day = 86_400_000, T = Date.UTC(2027, 0, 1, 9), test: Meta = { stand: "test", until: T + 30 * day };
 describe("Vertrag der Lieferanten", () => {
@@ -41,5 +41,18 @@ describe("Monatspreis je Lieferant", () => {
     const abo = { ...subscribe(test, 5000, T), cent: 9000 }; expect(priceOf(abo, T)).toBe(5000); expect(agreed({ ...abo, stand: "gesperrt" }, T)).toBe(5000);
     const end = cancel(abo, T + 40 * day); expect(priceOf(end, T + 41 * day)).toBe(5000); expect(priceOf(end, T + 80 * day)).toBe(9000);
     expect(priceOf({ stand: "test", until: T }, T)).toBe(0);
+  });
+});
+
+describe("Wünsche der Lieferanten", () => {
+  const now = Date.UTC(2027, 0, 1), old = (i: number, state: string) => ({ id: `w${i}`, kind: "wunsch", text: "x", at: now - (i + 2) * 86_400_000, state, answer: "" });
+  it("nimmt nur gültige Angaben an, das Neueste steht oben", () => {
+    const l = addWish([old(0, "neu")], { kind: "feedback", text: " Gut\r\n\r\n\r\nso " }, "neu1", now); expect(l).toHaveLength(2); expect(l).toMatchObject([{ id: "neu1", text: "Gut\n\nso", state: "neu", at: now }, {}]);
+    expect(addWish([], { kind: "egal", text: "x" }, "a", now)).toBeNull(); expect(addWish([], { kind: "wunsch", text: " " }, "a", now)).toBeNull(); expect(addWish([], null, "a", now)).toBeNull();
+  });
+  it("bremst zu viele am Tag und verdrängt nie etwas Offenes", () => {
+    const d = { kind: "wunsch", text: "x" }; expect(addWish(Array.from({ length: 10 }, (_, i) => ({ ...old(i, "neu"), at: now - 1000 })), d, "a", now)).toBe("viele");
+    expect(addWish(Array.from({ length: 100 }, (_, i) => old(i, "neu")), d, "a", now)).toBe("voll");
+    const l = addWish(Array.from({ length: 100 }, (_, i) => old(i, i === 40 ? "fertig" : "neu")), d, "a", now); expect(l).toHaveLength(100); expect(l).not.toContainEqual(expect.objectContaining({ id: "w40" }));
   });
 });

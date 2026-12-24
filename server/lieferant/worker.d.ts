@@ -10,3 +10,5 @@ export function cleanCent(v: unknown): number | null;
 export function agreed(m: Meta | null, now?: number): number;
 export function priceOf(m: Meta | null, now?: number): number;
 export function cancel(m: Meta, now?: number): Meta;
+export interface Wish { id: string; kind: string; text: string; at: number; state: string; answer: string }
+export function addWish(list: Wish[], d: unknown, id: string, now?: number): Wish[] | "viele" | "voll" | null;

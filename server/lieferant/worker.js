@@ -13,9 +13,10 @@
  *   GET  /konto        → Konto des Lieferanten      (Kopfzeile Authorization: Bearer <Schlüssel>)
  *   PUT  /konto        → Konto speichern { rev, supplier }; 409, wenn inzwischen woanders gespeichert wurde
  *   POST /konto/abo | /konto/kuendigen → Vertrag durch den Lieferanten selbst, mit dem Preis, den er gesehen hat { cent }
+ *   POST /konto/wunsch { kind, text } → Wunsch oder Feedback an den Betreiber
  *   POST /shop/{anmelden,anfragen,verbinden} { token } → wer im Shop angemeldet ist, bekommt einen Einmal-Code für sein Konto
  *   POST /eintritt { code } → tauscht den Einmal-Code (2 Minuten gültig) gegen eine Sitzung (12 Stunden); POST /abmelden beendet sie
- *   POST /op/<aktion>  → Betreiber (Kopfzeile X-Betreiber = Geheimnis BETREIBER_CODE): neu, liste, stand, bezahlt, schluessel, loeschen
+ *   POST /op/<aktion>  → Betreiber (Kopfzeile X-Betreiber = Geheimnis BETREIBER_CODE): neu, liste, stand, preis, bezahlt, wunsch, schluessel, loeschen
  *
  * Stand eines Kontos: „neu“ (Lieferant richtet ein, Links noch zu), „test“ (30 Tage ab Start durch den Betreiber),
  * „abo“, „ende“ (gekündigt, Links laufen noch 30 Tage), „gesperrt“. Aus dem Test wird nie von allein ein Abo.
@@ -25,8 +26,9 @@
 const DAY = 86_400_000, WAIT = 15 * 60_000;
 const CODE_RE = /^[a-z0-9]{8,24}$/, SID_RE = /^[a-z0-9]{12}$/, KEY_RE = /^[A-Za-z0-9]{32}$/;
 const AREAS = ["klima", "heizung", "elektro", "lueftung"], FEATURES = ["kamera", "d3", "stueckliste", "angebot", "protokoll", "schall", "montage"];
+const KINDS = ["wunsch", "zusatz", "feedback"], WISH_STATES = ["neu", "pruefung", "geplant", "fertig", "nein"];
 const STAND = ["neu", "test", "abo", "ende", "gesperrt"];
-const MAX_BODY = 6_000_000, MAX_ARTICLES = 5000, MAX_CLIENTS = 5000, PART = 900_000;
+const MAX_BODY = 6_000_000, MAX_ARTICLES = 5000, MAX_CLIENTS = 5000, MAX_WISHES = 100, WISHES_A_DAY = 10, PART = 900_000;
 
 const local = (o) => /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o);
 const originOk = (o, env) => String(env.ORIGINS ?? "").split(/\s+/).filter(Boolean).includes(o) || (env.LOKAL === "1" && local(o));
@@ -37,6 +39,8 @@ async function sha256(s) { return [...new Uint8Array(await crypto.subtle.digest(
 
 const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 const str = (v, n) => (typeof v === "string" ? v : "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, n);
+/** wie str, aber Absätze bleiben */
+const lines = (v, n) => (typeof v === "string" ? v : "").replace(/\r\n?/g, "\n").replace(/[\u0000-\u0009\u000b-\u001f]/g, " ").replace(/\n{3,}/g, "\n\n").trim().slice(0, n);
 const url = (v) => { const t = str(v, 300); return /^https?:\/\/[^\s"'<>]+$/.test(t) ? t : ""; };
 const image = (v, n) => (typeof v === "string" && v.length <= n && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v) ? v : "");
 function rights(r) { const pick = (l, all) => all.filter((x) => Array.isArray(l) && l.includes(x)), areas = pick(r?.areas, AREAS); return { areas: areas.length ? areas : ["klima"], features: pick(r?.features, FEATURES) }; }
@@ -63,6 +67,15 @@ export function cleanSupplier(s) {
 }
 /** Sind die Kundenlinks gerade offen? */
 export function isOpen(m, now = Date.now()) { return !!m && (m.stand === "abo" || ((m.stand === "test" || m.stand === "ende") && now < m.until)); }
+/** Neuen Wunsch vorn einsortieren. null = keine gültige Angabe; „viele“ = heute schon zu viele; „voll“ = alles noch offen */
+export function addWish(list, d, id, now = Date.now()) {
+  const text = lines(d?.text, 1500); if (!text || !KINDS.includes(d.kind)) return null;
+  if (list.filter((w) => now - w.at < DAY).length >= WISHES_A_DAY) return "viele";
+  const next = [{ id, kind: d.kind, text, at: now, state: "neu", answer: "" }, ...list];
+  // Platz machen: der älteste erledigte Eintrag fällt weg, offene nie
+  if (next.length > MAX_WISHES) { const i = next.findLastIndex((w) => w.state === "fertig" || w.state === "nein"); if (i < 0) return "voll"; next.splice(i, 1); }
+  return next;
+}
 /** Monatspreis netto in Cent, den der Betreiber eingetragen hat; 0 = noch keiner, null = keine gültige Angabe */
 export const cleanCent = (v) => (v === undefined || v === null ? 0 : Number.isInteger(v) && v >= 0 && v <= 10_000_000 ? v : null);
 /** Vereinbarter Preis des laufenden Vertrags (auch gesperrt oder gekündigt, solange die Kündigung noch zurückgenommen werden kann), sonst 0 */
@@ -112,7 +125,16 @@ export class Konto {
     const path = new URL(request.url).pathname, d = await request.json(), meta = await this.store.get("meta");
     if (path === "/neu") { if (meta) return json({ error: "gibt es schon" }, 409); await this.write(d.supplier, { stand: "neu", until: 0, rev: 1, created: Date.now(), cent: d.cent }); return json({ ok: true }, 201); }
     if (!meta) return json({ error: "weg" }, 404);
-    if (path === "/lesen") return json({ meta, supplier: await this.read() });
+    if (path === "/lesen") return json({ meta, supplier: await this.read(), wishes: (await this.store.get("wishes")) ?? [] });
+    if (path === "/wunsch") {
+      const wishes = addWish((await this.store.get("wishes")) ?? [], d, newSid());
+      if (!wishes) return json({ error: "Format" }, 400); if (typeof wishes === "string") return json({ error: wishes }, 429);
+      await this.store.put("wishes", wishes); return json({ wishes }, 201);
+    }
+    if (path === "/antwort") {
+      const list = (await this.store.get("wishes")) ?? []; if (!list.some((w) => w.id === d.wish)) return json({ error: "Diesen Eintrag gibt es nicht mehr." }, 404);
+      const wishes = list.map((w) => (w.id === d.wish ? { ...w, state: d.state, answer: d.answer } : w)); await this.store.put("wishes", wishes); return json({ wishes });
+    }
     if (path === "/pruefen") return json({ ok: d.rev === meta.rev, rev: meta.rev });
     if (path === "/speichern") {
       if (d.rev !== meta.rev) return json({ error: "veraltet", rev: meta.rev }, 409);
@@ -264,7 +286,7 @@ export default {
       const r = await post(dir, "/code", { value: CODE_RE.test(k[1]) ? k[1] : "", ip }); if (!r.ok) return pass(r);
       return pass(await post(konto((await r.json()).sid), "/kunde", { code: k[1] }));
     }
-    if (/^\/(konto(\/(abo|kuendigen))?|abmelden)$/.test(path)) {
+    if (/^\/(konto(\/(abo|kuendigen|wunsch))?|abmelden)$/.test(path)) {
       const key = /^Bearer (\S+)$/.exec(request.headers.get("Authorization") ?? "")?.[1] ?? "", r = await post(dir, "/key", { value: KEY_RE.test(key) ? await sha256(`k:${key}`) : "", ip });
       if (!r.ok) return json({ error: r.status === 429 ? "warten" : "anmelden" }, r.status === 429 ? 429 : 401, h);
       const { sid } = await r.json();
@@ -272,6 +294,7 @@ export default {
       if (path !== "/konto") {
         if (request.method !== "POST") return json({ error: "nicht gefunden" }, 404, h);
         if (path === "/konto/kuendigen") return pass(await post(konto(sid), "/kuendigen", {}));
+        if (path === "/konto/wunsch") { const d = await body(); return d ? pass(await post(konto(sid), "/wunsch", { kind: d.kind, text: d.text })) : json({ error: "Format" }, 400, h); }
         return pass(await post(konto(sid), "/abo", { cent: (await body())?.cent }));
       }
       if (request.method === "GET") { const a = await (await post(konto(sid), "/lesen", {})).json(); return json({ ...a, cent: priceOf(a.meta), months: months(a.meta) }, 200, h); }
@@ -288,7 +311,7 @@ export default {
       if (!env.BETREIBER_CODE) return json({ error: "nocode" }, 503, h);
       const a = await post(dir, "/op", { code: request.headers.get("X-Betreiber") ?? "", ip }); if (!a.ok) return pass(a);
       const d = await body(); if (!d) return json({ error: "Format" }, 400, h);
-      if (o[1] === "liste") { const { list } = await (await post(dir, "/liste", {})).json(); return json({ list: await Promise.all(list.map(async (x) => { const r = await post(konto(x.id), "/lesen", {}); if (!r.ok) return x; const { meta, supplier: s } = await r.json(); return { ...x, stand: meta.stand, until: meta.until, open: isOpen(meta), cent: meta.cent ?? 0, vertrag: agreed(meta), months: months(meta), articles: s.articles.length, clients: s.clients.length }; })) }, 200, h); }
+      if (o[1] === "liste") { const { list } = await (await post(dir, "/liste", {})).json(); return json({ list: await Promise.all(list.map(async (x) => { const r = await post(konto(x.id), "/lesen", {}); if (!r.ok) return x; const { meta, supplier: s, wishes } = await r.json(); return { ...x, stand: meta.stand, until: meta.until, open: isOpen(meta), cent: meta.cent ?? 0, vertrag: agreed(meta), months: months(meta), articles: s.articles.length, clients: s.clients.length, wishes }; })) }, 200, h); }
       if (o[1] === "neu") {
         const name = str(d.name, 80); if (!name) return json({ error: "Name fehlt" }, 400, h);
         const cent = cleanCent(d.cent); if (cent === null) return json({ error: "Dieser Preis geht nicht." }, 400, h);
@@ -297,6 +320,7 @@ export default {
       if (!SID_RE.test(d.id ?? "")) return json({ error: "Konto" }, 400, h);
       if (o[1] === "stand") return STAND.includes(d.stand) ? pass(await post(konto(d.id), "/stand", { stand: d.stand })) : json({ error: "Stand" }, 400, h);
       if (o[1] === "preis") { const cent = cleanCent(d.cent); return cent ? pass(await post(konto(d.id), "/preis", { cent })) : json({ error: "Dieser Preis geht nicht." }, 400, h); }
+      if (o[1] === "wunsch") return WISH_STATES.includes(d.state) ? pass(await post(konto(d.id), "/antwort", { wish: str(d.wish, 12), state: d.state, answer: lines(d.answer, 1000) })) : json({ error: "Stand" }, 400, h);
       if (o[1] === "bezahlt") return pass(await post(konto(d.id), "/bezahlt", { month: str(d.month, 10), paid: d.paid !== false }));
       if (o[1] === "schluessel") { const key = newKey(), r = await post(dir, "/schluessel", { sid: d.id, key: await sha256(`k:${key}`) }); return r.ok ? json({ key }, 200, h) : pass(r); }
       if (o[1] === "loeschen") { await post(dir, "/loeschen", { sid: d.id }); return pass(await post(konto(d.id), "/loeschen", {})); }

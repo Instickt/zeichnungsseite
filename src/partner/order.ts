@@ -8,6 +8,7 @@ import { needsOf } from "../shop/needs";
 import { partner, type Article } from "./config";
 import { btn, h } from "./dom";
 import { useModel } from "./models";
+import { brandImg } from "./brand";
 import { setupFind } from "./find";
 import { accountKey, setAccountKey } from "./remote";
 import { orderLines, packText, type OrderLine } from "./match";
@@ -28,11 +29,11 @@ export function setupPartner(env: { editor: PlanEditor; toast: (t: string, k?: "
     const o = saved(), r = orderLines(needsOf(env.editor.project).items, s.articles, o.choice, o.amount);
     return { ...r, extra: o.extra.flatMap((e) => { const article = s.articles.find((a) => a.no === e.no && a.show); return article ? [{ article, n: e.n }] : []; }) };
   };
-  const find = setupFind({ supplier: s, logo, extra: (no) => saved().extra.find((e) => e.no === no)?.n ?? 0, setExtra, planned: (no) => { const l = order().lines.filter((x) => x.article?.no === no && x.packs); return l.map(packText).join(" und "); }, draw: (a) => { if (dlg.open) dlg.close(); change(`Artikel ${a.no}`, (o) => { o.choice[`${a.use}|${a.size}`] = a.no; }); env.draw(a); } });
+  const find = setupFind({ supplier: s, extra: (no) => saved().extra.find((e) => e.no === no)?.n ?? 0, setExtra, planned: (no) => { const l = order().lines.filter((x) => x.article?.no === no && x.packs); return l.map(packText).join(" und "); }, draw: (a) => { if (dlg.open) dlg.close(); change(`Artikel ${a.no}`, (o) => { o.choice[`${a.use}|${a.size}`] = a.no; }); env.draw(a); } });
 
   // ---- läuft beim Zeichnen mit ----
   const count = h("b"), ul = h("ul"), open = btn("Bestellen", () => show(), "", "px-open-order"), look = btn(touch ? "Artikel" : "Artikel suchen", () => find.open(), "px-look", "px-open-find");
-  const card = h("section", { id: "px-list", "aria-label": `Bestellliste ${short}` }, h("header", {}, h("img", { src: logo, alt: s.name }), count), ul, h("div", { class: "px-do" }, look, open));
+  const card = h("section", { id: "px-list", "aria-label": `Bestellliste ${short}` }, h("header", {}, brandImg(), count), ul, h("div", { class: "px-do" }, look, open));
   document.getElementById("pl-canvas-host")!.append(card);
   const title = (t: string) => t.replace(/ \(.*/, "");
   let timer = 0;
@@ -47,7 +48,7 @@ export function setupPartner(env: { editor: PlanEditor; toast: (t: string, k?: "
   // ---- prüfen und abschicken ----
   const body = h("div", { class: "px-body" }), info = h("span");
   const dlg = h("dialog", { class: "px-dlg", id: "px-order", "aria-label": `Bestellung bei ${s.name}` },
-    h("div", { class: "px-head", "data-drag-handle": "" }, h("img", { src: logo, alt: s.name }), h("h2", { text: "Deine Bestellung" }), btn("×", () => dlg.close(), "", "px-close")), body,
+    h("div", { class: "px-head", "data-drag-handle": "" }, brandImg(), h("h2", { text: "Deine Bestellung" }), btn("×", () => dlg.close(), "", "px-close")), body,
     h("div", { class: "px-foot" }, info, btn("PDF ansehen", () => void pdf(false), "", "px-pdf"), btn(`An ${short} senden`, () => void pdf(true), "go", "px-send")));
   document.body.append(dlg);
   const field = (label: string, id: string, type = "text", value = "") => { const i = h("input", { id, type, value }); return { i, el: h("label", {}, label, i) }; };
@@ -112,7 +113,7 @@ export function setupPartner(env: { editor: PlanEditor; toast: (t: string, k?: "
   /** Vorschau aus dem Lieferanten-Konto: zeigt PDF und E-Mail, statt etwas zu verschicken */
   async function showMail(file: File, mail: { subject: string; text: string } | null): Promise<void> {
     const paper = h("canvas", { role: "img", "aria-label": "Bestellung als PDF" }), box = h("dialog", { class: "px-dlg", id: "px-mail", "aria-label": "Bestellung ansehen" }), shut = () => { box.close(); box.remove(); };
-    box.append(h("div", { class: "px-head", "data-drag-handle": "" }, h("img", { src: logo, alt: s.name }), h("h2", { text: mail ? `Nachricht an ${short}` : "Bestellung als PDF" }), btn("×", shut)),
+    box.append(h("div", { class: "px-head", "data-drag-handle": "" }, brandImg(), h("h2", { text: mail ? `Nachricht an ${short}` : "Bestellung als PDF" }), btn("×", shut)),
       h("div", { class: "px-body" }, ...(mail ? [h("p", { class: "px-sample", text: "Vorschau: Es wird nichts verschickt." }), h("p", {}, h("b", { text: "An: " }), s.email), h("p", {}, h("b", { text: "Betreff: " }), mail.subject), h("p", { class: "px-text", text: mail.text }), h("p", {}, h("b", { text: "Anhang: " }), file.name)] : []), paper));
     document.body.append(box); box.showModal();
     const lib = await import("pdfjs-dist"); lib.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
@@ -121,7 +122,7 @@ export function setupPartner(env: { editor: PlanEditor; toast: (t: string, k?: "
   }
 
   // ---- Begrüßung und Rechtliches ----
-  const hello = h("dialog", { class: "px-dlg px-hello", id: "px-hello", "aria-label": "Willkommen" }, h("img", { src: logo, alt: s.name }), h("h2", { text: `Hallo ${client.name}` }), h("p", { text: `Zeichne deine Leitungen in den Plan. ${short} sammelt dabei gleich mit, was du bestellen musst.` }), btn("Los geht’s", () => hello.close(), "go", "px-go"));
+  const hello = h("dialog", { class: "px-dlg px-hello", id: "px-hello", "aria-label": "Willkommen" }, brandImg(), h("h2", { text: `Hallo ${client.name}` }), h("p", { text: `Zeichne deine Leitungen in den Plan. ${short} sammelt dabei gleich mit, was du bestellen musst.` }), btn("Los geht’s", () => hello.close(), "go", "px-go"));
   document.body.append(hello);
   try { if (!sessionStorage.getItem("px.hello")) { sessionStorage.setItem("px.hello", "1"); setTimeout(() => hello.showModal(), 500); } } catch { /* egal */ }
   const law = h("dialog", { class: "px-dlg px-hello", "aria-label": "Impressum" }, h("h2", { text: "Impressum und Datenschutz" }), h("p", { text: `Hier stehen später die Angaben von ${s.name}.` }), btn("Schließen", () => law.close(), "go"));
