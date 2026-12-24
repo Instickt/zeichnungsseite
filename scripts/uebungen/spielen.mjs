@@ -7,6 +7,7 @@ const glatt = (t) => t.replace(/[\u00ad\s]+/g, "").toLowerCase();
 
 export async function spiele(browser, base, u) {
   const k = await oeffnen(browser, base, u.seite, { vorher: u.vorher });
+  await u.start?.(k);
   const zuSehen = (page = k.page) => page.evaluate(() => {
     const teile = [];
     for (const e of document.querySelectorAll("body *")) {
@@ -25,7 +26,7 @@ export async function spiele(browser, base, u) {
       kk.merke = async (tab) => { text += "\n" + (await zuSehen(tab)); };
       try { if (s.tu) bild = await s.tu(kk); } catch (e) { e.message = `${wo}: ${e.message}`; e.seite = await k.page.screenshot().catch(() => null); throw e; }
       text = glatt(text + "\n" + (await zuSehen()));
-      for (const n of namen(s.t)) if (!text.includes(glatt(n))) throw new Error(`${wo}: „${n}“ steht nirgends im Programm. Heißt der Knopf jetzt anders?`);
+      for (const n of namen(s.t)) if (!text.includes(glatt(n.replace("{kurz}", "Musterklima")))) throw new Error(`${wo}: „${n}“ steht nirgends im Programm. Heißt der Knopf jetzt anders?`);
       schritte.push({ t: s.t, tipp: s.tipp, bild, breit: s.breit });
     }
     if (k.fehler.length) throw new Error(`Übung „${u.titel}“: Fehler im Programm: ${k.fehler.join(" | ")}`);
