@@ -106,6 +106,9 @@ for (const mobile of [false, true]) {
   await l.reload(); await l.waitForSelector("#n-name"); r.check(`${n}: bleibt angemeldet`, true);
   await l.locator(".cl .k", { hasText: "Ansehen" }).first().click(); await l.waitForSelector("#px-hello[open]"); await l.click("#px-go"); await l.click("#px-back"); await l.waitForSelector("#n-name"); r.check(`${n}: Ansehen und zurück ins Konto`, true);
   r.check(`${n}: Konto passt in die Breite`, await l.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  // Schulungsunterlagen: entstehen im Browser, mit Namen und Kontakt des Lieferanten
+  await l.click('[data-tab="schulung"]'); const [pdf] = await Promise.all([l.waitForEvent("download", { timeout: 40000 }), l.click('[data-schulung="klima"]')]), roh = readFileSync(await pdf.path());
+  r.check(`${n}: Schulung als PDF`, /^Klimaleitung.*\.pdf$/.test(pdf.suggestedFilename()) && roh.subarray(0, 5).toString() === "%PDF-" && roh.length > 400_000); r.check(`${n}: Schulung passt in die Breite`, await l.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); if (process.env.SHOTS) await l.screenshot({ path: `${process.env.SHOTS}/schulung-${n}.png` });
   // Wunsch schreiben; der Betreiber antwortet weiter unten
   await l.click('[data-tab="wuensche"]'); await l.selectOption("#w-art", "zusatz"); await l.fill("#w-text", `Bitte ein Feld für die Baustelle (${n}) <b>x</b>`); await l.click(".wu .k"); await l.waitForFunction(() => /^Danke/.test(document.querySelector("#say")?.textContent ?? ""));
   r.check(`${n}: Wunsch ist angekommen`, /Zusatzfunktion.*Angekommen.*Baustelle.*<b>x<\/b>/s.test(await l.locator("#w-liste .wl").first().textContent())); r.check(`${n}: Wünsche passen in die Breite`, await l.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); if (process.env.SHOTS) await l.screenshot({ path: `${process.env.SHOTS}/wunsch-${n}.png`, fullPage: true });

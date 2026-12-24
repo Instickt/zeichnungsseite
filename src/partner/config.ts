@@ -41,6 +41,8 @@ export const FEATURES: { id: FeatureId; name: string; text: string; off: string[
   { id: "schall", name: "Schall prüfen", text: "Außengerät und Nachbar", off: ["#ks-open-btn"] },
   { id: "montage", name: "Montage planen", text: "Schritte, Termine und Personal", off: ["#pl-asm-open"] },
 ];
+/** Bereiche, für die es Schulungsunterlagen gibt (schulung.ts, Inhalt aus „npm run schulung“) */
+export const TRAININGS: Partial<Record<TradeId, string>> = { klima: "Klimaleitung planen und bestellen", heizung: "Heizung planen" };
 /**
  * Für Kunden eines Lieferanten immer aus: Diese Wege führen noch auf Seiten mit bkbCAD X und Shop-BKB (andere Programme,
  * Räume, geteilte Ansichten). Erst freischaltbar machen, wenn auch diese Seiten das Logo des Lieferanten tragen.

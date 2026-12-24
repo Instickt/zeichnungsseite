@@ -5,6 +5,7 @@
 import { BOXES, offerOnly } from "../klima/presets";
 import { CLOSED, FEATURES, codeNow, partner, refused } from "./config";
 import { brandImg, logos } from "./brand";
+import { isLight } from "./logo";
 import { offerOf } from "./match";
 import { API, fetchView, kept } from "./remote";
 import "./partner.css";
@@ -34,7 +35,7 @@ if (refused()) {
 if (P) {
   const { supplier: s, rights } = P, name = `${s.short || s.name} Leitungsplaner`, root = document.documentElement;
   root.classList.add("px");
-  root.style.setProperty("--px", s.color);
+  root.style.setProperty("--px", s.color); root.classList.toggle("px-light", isLight(s.color));
   document.title = name;
   document.querySelector('link[rel="icon"]')?.removeAttribute("href"); void logos?.then((l) => document.querySelector('link[rel="icon"]')?.setAttribute("href", l.clear));
   // beim Zeichnen stehen nur Größen zur Wahl, für die es Artikel gibt

@@ -7,7 +7,7 @@
  *   npm run uebungen -- --gestaltung        PDF aus den Bildern vom letzten Lauf (nur Aussehen geändert)
  */
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer } from "vite";
@@ -121,3 +121,5 @@ try {
   }
 } catch (e) { console.error(`\n${e.message}`); process.exitCode = 1; }
 finally { await browser.close(); await vite.close(); stopp(); }
+// Die Schulungsunterlagen der Lieferanten zeigen dieselben Knöpfe und werden deshalb gleich mit erneuert
+if (!nur && !arg.includes("--gestaltung") && !process.exitCode) process.exitCode = spawnSync(process.execPath, ["scripts/schulung/bauen.mjs"], { stdio: "inherit" }).status ?? 1;

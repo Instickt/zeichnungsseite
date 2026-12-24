@@ -54,6 +54,8 @@ const lin = (v: number) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 
 const light = (r: number, g: number, b: number) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
 /** Kontrast zur dunklen Oberfläche (#1d2125) */
 export const onDark = (r: number, g: number, b: number): number => (light(r, g, b) + 0.05) / (light(29, 33, 37) + 0.05);
+/** Helle Firmenfarbe (Gelb, Orange): Darauf braucht es dunkle statt weißer Schrift */
+export const isLight = (color: string): boolean => onDark(...([1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16)) as [number, number, number])) > 6;
 /** Schwarz und Grau werden hell, dunkle Farben nur so viel heller, dass man sie gut sieht */
 export function lift(r: number, g: number, b: number): [number, number, number] {
   if (onDark(r, g, b) >= NEAR) return [r, g, b];

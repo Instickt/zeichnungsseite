@@ -21,6 +21,8 @@
 - `npm run uebungen` spielt alle Übungen im echten Programm durch, macht die Bilder neu und schreibt die PDF. Der Lauf bricht ab,
   wenn ein Knopf anders heißt oder ein Ergebnis nicht mehr stimmt, und nennt Neuheiten, die noch in keiner Übung vorkommen.
 - Die PDF wird beim regelmäßigen Durchgang durchs CAD-Programm neu erstellt, nicht bei jeder kleinen Änderung.
+- Danach erneuert der Lauf auch die Schulungsunterlagen, die Lieferanten in ihrem Aussehen herunterladen (`npm run schulung`, Schritte in
+  `scripts/schulung/aufgaben.mjs`, Ausgabe `public/schulung/`). Neue Funktionen der Kundenansicht kommen dort als Schritt dazu.
 - Nichts für den Betreiber und keine gesperrten Bereiche („Coming Soon“) als Übung. Kein eigener Eintrag in „Was ist neu?“ für
   neue Fassungen vom Heft.
 

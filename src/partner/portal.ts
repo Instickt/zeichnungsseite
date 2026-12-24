@@ -9,7 +9,7 @@ import { logosOf } from "./logo";
 import { search } from "./match";
 import { API, SHOP, accountKey, changeContract, enterFromShop, keepView, leave, linkFor, openAccount, saver, sendWish, setAccountKey, type Account } from "./remote";
 import { KINDS, stateFor } from "./wish";
-import { FEATURES, USES, footprint, load, logoOf, modelKind, newCode, sample, save, setActive, type Article, type Client, type Rights } from "./config";
+import { FEATURES, TRAININGS, USES, footprint, load, logoOf, modelKind, newCode, sample, save, setActive, type Article, type Client, type Rights } from "./config";
 
 const btn = (text: string, fn: () => void, cls = "k") => plain(text, fn, cls);
 const account = API ? await enter() : null, store = account && saver(account);
@@ -38,7 +38,7 @@ const phase = (): string => {
 const say = h("div", { id: "say", role: "status", hidden: "" }); let st = 0;
 const tell = (t: string) => { say.textContent = t; say.hidden = false; clearTimeout(st); st = window.setTimeout(() => (say.hidden = true), 3200); };
 const keep = (t = "Gespeichert") => store ? void store.save().then(() => tell(t), (e: Error) => tell(e.message)) : tell(save(s) ? t : "Konnte nicht gespeichert werden. Bitte ein kleineres Logo nehmen.");
-const TABS = { kunden: "Kunden und Links", sehen: "Was Kunden sehen", artikel: "Artikel", aussehen: "Logo und Farbe", bestellung: "Bestellung", ...(API ? { wuensche: "Wünsche", vertrag: "Vertrag" } : {}) } as Record<"kunden" | "sehen" | "artikel" | "aussehen" | "bestellung" | "wuensche" | "vertrag", string>;
+const TABS = { kunden: "Kunden und Links", sehen: "Was Kunden sehen", artikel: "Artikel", aussehen: "Logo und Farbe", bestellung: "Bestellung", schulung: "Schulung", ...(API ? { wuensche: "Wünsche", vertrag: "Vertrag" } : {}) } as Record<"kunden" | "sehen" | "artikel" | "aussehen" | "bestellung" | "schulung" | "wuensche" | "vertrag", string>;
 type Tab = keyof typeof TABS;
 let find = { q: "", group: "", n: 50 };
 let tab: Tab = (Object.keys(TABS) as Tab[]).find((t) => `#${t}` === location.hash) ?? "kunden";
@@ -105,6 +105,17 @@ const VIEW: Record<Tab, () => HTMLElement[]> = {
   },
   bestellung: () => [h("h2", { text: "Wohin gehen die Bestellungen?" }), h("div", { class: "form" }, input("E-Mail für Bestellungen", s.email, (v) => (s.email = v), { type: "email", id: "b-mail" }), input("Telefon", s.phone, (v) => (s.phone = v), { id: "b-tel" }), input("Satz unter der Bestellung", s.note, (v) => (s.note = v), { id: "b-note" }), input("Link zu deinem Impressum", s.imprint, (v) => (s.imprint = /^https?:\/\//.test(v) ? v : ""), { type: "url", placeholder: "https://", id: "b-imp" }), input("Link zu deinem Datenschutz", s.privacy, (v) => (s.privacy = /^https?:\/\//.test(v) ? v : ""), { type: "url", placeholder: "https://", id: "b-dat" })),
     h("p", { class: "g", text: "Der Kunde prüft seine Liste und schickt sie selbst als PDF ab. Bestellt wird bei dir, der Shop ist daran nicht beteiligt." }), h("div", {}, account ? btn("Abmelden", () => void leave().then(() => location.reload()), "k w2") : btn("Vorschau zurücksetzen", () => { Object.assign(s, { pics: undefined, source: undefined }, sample()); keep("Beispiel wiederhergestellt"); draw(); }, "k w2"))],
+  schulung: () => {
+    const make = (id: keyof typeof TRAININGS) => { const b = btn("PDF laden", async () => {
+      b.disabled = true; b.textContent = "Wird erstellt …";
+      try { const { trainingPdf } = await import("./schulung"), f = await trainingPdf(s, id), url = URL.createObjectURL(f); h("a", { href: url, download: f.name }).click(); setTimeout(() => URL.revokeObjectURL(url), 120_000); tell("Die PDF ist fertig"); } catch (e) { tell((e as Error).message); }
+      b.disabled = false; b.textContent = "PDF laden";
+    }); b.dataset.schulung = id; return b; };
+    const own = TRADES.filter((t) => t.ready && TRAININGS[t.id] && (s.rights.areas.includes(t.id) || s.clients.some((c) => c.own?.areas.includes(t.id))));
+    return [h("h2", { text: "Schulungsunterlagen für deine Kunden" }), h("p", { class: "g", text: "Schritt für Schritt mit Bildern, mit deinem Logo, deiner Farbe und deinen Kontaktdaten. Schick die PDF einem Kunden, der nicht weiterkommt, oder nimm sie für eine Schulung." }),
+      h("div", { id: "s-liste" }, ...own.map((t) => h("div", { class: "cl" }, h("div", {}, h("b", { text: TRAININGS[t.id]! }), h("div", { class: "g", text: `Bereich ${t.name}` })), h("div", { class: "row" }, make(t.id))))),
+      h("p", { class: "g", text: `Die PDF wird bei jedem Laden neu erstellt. Änderst du Logo, Farbe oder Kontakt, oder ändert sich etwas am Programm, lade sie einfach noch einmal.${s.phone && s.email ? "" : " Telefon und E-Mail trägst du unter „Bestellung“ ein."}` })];
+  },
   wuensche: () => {
     const a = account; if (!a) return [];
     const kind = h("select", { id: "w-art" }, ...Object.entries(KINDS).map(([v, t]) => h("option", { value: v, text: t }))), text = h("textarea", { id: "w-text", rows: "5", maxlength: "1500", required: "", placeholder: "Was brauchst du, und wobei hilft es dir oder deinen Kunden?" }), err = h("p", { class: "g", role: "alert" }), go = h("button", { class: "k", text: "Absenden" });
