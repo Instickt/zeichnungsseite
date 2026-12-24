@@ -14,7 +14,7 @@ describe("Erklärvideos", () => {
   it("Hilfe zeigt das passende Video", () => {
     expect(clipsFor("pipe").map((c) => c.id)).toEqual(["laenge", "zoll"]);
     expect(clipsFor("building")).toEqual([]);
-    expect(clipsFor(null).length).toBeGreaterThan(0);
+    expect(clipsFor(null).map((c) => c.area)).toEqual(["plan", "plan"]);
   });
   it("Sekunden stimmen mit der Datei überein", () => {
     for (const c of CLIPS) {

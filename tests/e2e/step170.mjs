@@ -12,7 +12,7 @@ for (const mobile of [false, true]) {
   p.on("pageerror", (e) => errors.push(`${n}: ${e.message}`));
   const plays = () => p.waitForFunction(() => { const v = document.querySelector(".clip-win video"); return v && v.currentTime > 0.2; }, null, { timeout: 8000 }).then(() => true, () => false);
   await p.goto(new URL("index.html", BASE).href);
-  r.check(`${n}: vier Videos auf der Startseite`, (await p.locator("#lernen .clip").count()) === 4);
+  r.check(`${n}: acht Videos auf der Startseite`, (await p.locator("#lernen .clip").count()) === 8);
   await p.click('#lernen [data-clip="laenge"]');
   r.check(`${n}: Video läuft im Fenster`, await plays());
   const box = await p.locator(".clip-win").boundingBox(), size = p.viewportSize();
@@ -31,6 +31,14 @@ for (const mobile of [false, true]) {
     r.check("PC: Videos über „Schritt für Schritt“", (await p.locator(".clip-help .clip").count()) === 2);
     await p.click('[data-ptool="pipe"]');
     r.check("PC: passende Videos bei Klimaleitung", (await p.locator("#pl-cmdhelp .clip").count()) === 2 && (await p.locator(".clip-help").count()) === 0);
+  }
+  for (const [file, id, host] of [["zeichnen.html#3d", "bauteil", "#w3-guide"], ["baugruppe.html", "schrauben", "#asm-guide"], ["struktur.html", "mindmap", "#sm-guide"], ["kuehllast.html", "kuehllast", "#kl-form"]]) {
+    await p.goto("about:blank"); await p.goto(new URL(file, BASE).href);
+    const b = p.locator(`${host} [data-clip="${id}"]`); await b.waitFor({ state: "attached", timeout: 15000 });
+    await p.waitForTimeout(500); await p.evaluate(() => document.querySelectorAll("dialog[open]").forEach((d) => d.close()));
+    if (mobile && id !== "kuehllast") await p.click(".m-info-btn");
+    await b.click({ timeout: 8000 });
+    r.check(`${n}: Video in ${file} läuft`, await plays());
   }
   await ctx.close();
 }

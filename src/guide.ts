@@ -79,6 +79,8 @@ export interface GuideOptions {
   onToggle: () => void;
   /** id des Umschalt-Knopfs */
   toggleId?: string;
+  /** zwischen Überschrift und Schritten (z. B. ein Erklärvideo) */
+  before?: Node[];
   /** zusätzlich unter dem aktuellen Schritt (z. B. ein Knopf) */
   extra?: Node[];
 }
@@ -100,6 +102,7 @@ export function guidePanel(o: GuideOptions): HTMLElement {
     if (st) det.append(h("p", { class: "pl-guide-now" }, h("span", { class: "pl-guide-mark", text: String(idx + 1) }), h("span", { text: st.title })));
     return det;
   }
+  if (o.before?.length) det.append(...o.before);
   const ol = h("ol", { class: "pl-guide-steps" });
   o.steps.forEach((st, i) => {
     const state = i < idx ? "done" : i === idx ? "now" : "next";

@@ -41,6 +41,7 @@ import { stepOffsets, stepPaths } from "./explode";
 import { assemblyPdf, mountPdf } from "./pdf";
 import { bomCsv, centroid, kg, massOf, totalMass } from "./bom";
 import { CMD_HELP_ASM } from "./cmdHelp";
+import { areaClips } from "../videos/videos";
 import { setupSaveReminder } from "../saveReminder";
 import { liveOn } from "../live/config";
 import { setupLiveAsm, type LiveAsm } from "./live";
@@ -620,7 +621,7 @@ function guide(): HTMLElement {
     extra.push(a, b);
   }
   if (step === "screws") { const a = h("button", { type: "button", class: "primary", id: "asm-g-auto", text: "Schrauben automatisch setzen" }); a.addEventListener("click", () => auto.open()); extra.push(a); }
-  const el = guidePanel({ id: "asm-guide", steps: liveOn() ? STEPS_ASM : STEPS_ASM.filter((x) => x.id !== "live"), current: step, open: guideOpen, extra, onToggle: () => { guideOpen = !guideOpen; renderPanel(); } });
+  const el = guidePanel({ id: "asm-guide", steps: liveOn() ? STEPS_ASM : STEPS_ASM.filter((x) => x.id !== "live"), current: step, open: guideOpen, extra, before: areaClips("baugruppe"), onToggle: () => { guideOpen = !guideOpen; renderPanel(); } });
   guideCache = { key, el };
   return el;
 }

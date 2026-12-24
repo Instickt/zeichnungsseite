@@ -28,3 +28,6 @@ body .clip-win button.clip-x { flex: none; width: 44px; height: 44px; min-height
 .clip-win video { display: block; margin: 0 auto; width: auto; height: auto; max-width: 100%; max-height: calc(100dvh - 190px); aspect-ratio: 9 / 16; border-radius: 12px; background: #0c1b26; }
 .clip-win .clip-wait { margin: 8px 0 0; text-align: center; font-size: 0.9rem; color: #c9d0d8; }
 body .clip-win a.clip-go { display: flex; align-items: center; justify-content: center; min-height: 46px; margin-top: 10px; border-radius: 12px; background: #ffc933; color: #0c1b26; font-weight: 700; text-decoration: none; }
+.pl-guide > .clip-help { margin: 0.5rem 0 0.7rem; }
+.kl-form > .clip-help { margin-bottom: 0.9rem; }
+body.kl-app .clip-list button.clip { background: none; }
