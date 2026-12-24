@@ -9,6 +9,10 @@ export function example(): Supplier {
     A("60-0035-01", "Außengerät 3,5 kW", "g-aussengeraet", "800 × 300 mm", "Klimageräte", 89000), A("60-0070-01", "Außengerät 7,0 kW", "g-aussengeraet", "920 × 350 mm", "Klimageräte", 149000),
     A("61-0020-01", "Wandgerät 2,0 kW", "g-wandgeraet", "780 × 210 mm", "Klimageräte", 32000), A("61-0035-01", "Wandgerät 3,5 kW", "g-wandgeraet", "890 × 230 mm", "Klimageräte", 39000), A("62-0035-01", "Deckenkassette 3,5 kW", "g-kassette", "570 × 570 mm", "Klimageräte", 69000),
   );
+  // für die Konfiguratoren
+  for (const [l, c] of [[800, 8900], [1000, 9900], [1200, 10900], [1500, 12900]]) for (const t of [400, 500]) s.articles.push(A(`70-${l}-${t}`, `Lagerregal ${l} × ${t} × 1800 mm, 4 Böden`, "k-regal", `${l} × ${t} × 1800 mm`, "Regale", c + (t - 400) * 12), A(`71-${l}-${t}`, `Zusätzlicher Boden ${l} × ${t} mm`, "k-boden", `${l} × ${t} mm`, "Regale", Math.round(c / 6)));
+  for (const [kg, c] of [[40, 1890], [60, 2690], [90, 3990], [140, 6490], [220, 9900]]) s.articles.push(A(`80-${String(kg).padStart(4, "0")}`, `Türscharnier bis ${kg} kg`, "k-scharnier", `${kg} kg`, "Scharniere", c, "Paar"));
+  s.articles.push(A("90-0200-50", "PVC-Streifen 200 × 2 mm, klar", "k-streifen", "200 × 2 mm", "Streifenvorhang", 11900, "Rolle 50 m", 50), A("90-0300-50", "PVC-Streifen 300 × 3 mm, klar", "k-streifen", "300 × 3 mm", "Streifenvorhang", 24900, "Rolle 50 m", 50), A("91-0002-00", "Einhängeschiene Edelstahl", "k-schiene", "", "Streifenvorhang", 3290, "Stange 2 m", 2));
   s.rights.features.push("preise");
   s.clients = [{ code: EXAMPLE, name: "Kältebau Beispiel", customerNo: "55012", email: "", blocked: false }];
   return s;

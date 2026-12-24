@@ -5,6 +5,7 @@
  * Mit Server (VITE_PARTNER_URL, siehe remote.ts) kommen die Einstellungen zum Zugangscode von dort. Ohne ihn läuft die
  * Vorschau: Dann liegen sie nur in diesem Browser (localStorage).
  */
+import type { Konf } from "../konfig/ansicht";
 import type { Bill } from "./contract";
 import type { TradeId } from "../aufmass/trades";
 import { DEVICE_KIND } from "../plan/elements";
@@ -32,6 +33,7 @@ export interface Supplier {
   /** Rechnungsanschrift, nie in der Ansicht der Kunden */ bill?: Bill;
   /** Tag der letzten Preisänderung, JJJJ-MM-TT */ priced?: string;
   /** woher die Artikel stammen und was noch zu bestätigen ist */ source?: string;
+  /** Konfiguratoren: ein Link für alle Kunden */ konf?: Konf;
   rights: Rights; articles: Article[]; /** kleine Bilder als data:-URL, oft teilen sich mehrere Artikel eins */ pics?: Record<string, string>; clients: Client[];
 }
 export interface Partner { supplier: Supplier; client: Client; rights: Rights; logo: string }
@@ -69,7 +71,12 @@ export const USES: { id: string; name: string; unit: "m" | "Stk" }[] = [
   { id: "bogen", name: "Bogen für Kältemittel", unit: "Stk" }, { id: "t-stueck", name: "T-Stück für Kältemittel", unit: "Stk" }, { id: "verbinder", name: "Muffe für Kältemittel", unit: "Stk" }, { id: "drain-t-stueck", name: "T-Stück für Kondensat", unit: "Stk" },
   { id: "boden", name: "Aufstellung am Boden", unit: "Stk" }, { id: "wand", name: "Wandkonsole", unit: "Stk" }, { id: "pump", name: "Kondensatpumpe", unit: "Stk" },
   ...MODEL_KINDS.filter((k) => k !== "kondensatpumpe").map((k) => ({ id: modelUse(k), name: `Klimagerät: ${DEVICE_KIND[k].label.replace(/ \(Innengerät\)/, "")}`, unit: "Stk" as const })),
+  { id: "k-regal", name: "Konfigurator: Regal", unit: "Stk" }, { id: "k-boden", name: "Konfigurator: Zusätzlicher Regalboden", unit: "Stk" }, { id: "k-scharnier", name: "Konfigurator: Scharnier", unit: "Stk" }, { id: "k-streifen", name: "Konfigurator: Streifen für Vorhang", unit: "m" }, { id: "k-schiene", name: "Konfigurator: Schiene für Vorhang", unit: "m" },
 ];
+/** Was im Feld „Größe“ stehen muss; fehlt = kein Feld */
+export const SIZE_HINT: Record<string, string> = { "k-regal": "Länge × Tiefe × Höhe in mm", "k-boden": "Länge × Tiefe in mm", "k-scharnier": "Tragkraft je Paar, z. B. 80 kg", "k-streifen": "Breite × Dicke in mm" };
+/** Hier gibt es keine Größe */
+export const NO_SIZE = ["", "pump", "boden", "wand", "k-schiene"];
 
 /** Code vom Beispiel auf der Angebotsseite (beispiel.ts) */
 export const EXAMPLE = "beispiel";
