@@ -22,6 +22,10 @@ export function guess(name: string): { use: string; size: string } {
     const kind = /außengerät|außeneinheit/i.test(t) ? "aussengeraet" : /wandgerät/i.test(t) ? "wandgeraet" : /deckenkassette|kassettengerät/i.test(t) ? "kassette" : /truhengerät/i.test(t) ? "truhengeraet" : /kanalgerät/i.test(t) ? "kanalgeraet" : /verteilerbox/i.test(t) ? "verteiler" : null;
     if (kind) return { use: modelUse(kind), size: "" }; // Breite und Tiefe trägt der Lieferant ein
   }
+  const big = /(\d{3,4})\s*[x×]\s*(\d{3,4})(?:\s*[x×]\s*(\d{3,4}))?/.exec(t);
+  if (/regal/i.test(t) && big) return /boden|einlege/i.test(t) && !big[3] ? { use: "k-boden", size: `${big[1]} × ${big[2]} mm` } : big[3] ? { use: "k-regal", size: `${big[1]} × ${big[2]} × ${big[3]} mm` } : none;
+  if (/scharnier|türband/i.test(t)) { const kg = /(\d{1,4})\s*kg/i.exec(t)?.[1]; return kg ? { use: "k-scharnier", size: `${kg} kg` } : none; }
+  if (/pvc-?\s?streifen|streifenvorhang|lamellenvorhang/i.test(t)) { const m = /(\d{3})\s*[x×]\s*(\d(?:,\d)?)(?!\d)/.exec(t); return m ? { use: "k-streifen", size: `${m[1]} × ${m[2]} mm` } : none; }
   if (/pumpe/i.test(t) && /kondensat/i.test(t)) return { use: "pump", size: "" };
   if (/wandkonsole/i.test(t)) return { use: "wand", size: "" };
   if (/bodenkonsole|dämpfungssockel/i.test(t)) return { use: "boden", size: "" };
@@ -75,7 +79,7 @@ export function readPrices(text: string, articles: Article[]): { set: Map<string
 }
 export function readCsv(text: string): Article[] {
   const [head, ...rows] = splitCsv(text.replace(/^\uFEFF/, "")), at = (re: RegExp) => (head ?? []).findIndex((c) => re.test(c.trim()));
-  const no = at(NO), name = at(/bezeichnung|^name|artikelname|titel/i), group = at(/gruppe|kategorie/i), use = at(/geh[öo]rt|verwendung/i), size = at(/^gr[öo](ß|ss)e/i), pack = at(/^einheit|verpackung|^ve$/i), per = at(/^inhalt|^menge/i), wide = at(/^breite/i), deep = at(/^tiefe/i), price = priceColumn(head ?? []);
+  const no = at(NO), name = at(/bezeichnung|^name|artikelname|titel/i), group = at(/gruppe|kategorie/i), use = at(/geh[öo]rt|verwendung/i), size = at(/^gr[öo](ß|ss)e/i), pack = at(/^(verkaufs)?einheit|verpackung|^ve$/i), per = at(/^inhalt|^menge/i), wide = at(/^breite/i), deep = at(/^tiefe/i), price = priceColumn(head ?? []);
   if (no < 0 || name < 0) throw new Error("In der ersten Zeile müssen „Artikelnummer“ und „Bezeichnung“ stehen.");
   // einzelne Sockel: Ein Gerät steht auf zweien
   return unique(rows.map((r) => {

@@ -4,7 +4,7 @@ import "./portal.css";
 import { prepareLogo } from "../branding";
 import { TRADES } from "../aufmass/trades";
 import { btn as plain, groupsOf, h } from "./dom";
-import { TITLE, billOk, day, meaning, moment, type Bill, type LogEntry } from "./contract";
+import { titleOf, billOk, day, meaning, moment, type Bill, type LogEntry } from "./contract";
 import { importFile, importPrices, today } from "./importer";
 import { logosOf } from "./logo";
 import { search } from "./match";
@@ -12,7 +12,8 @@ import { costs, forClients, saving, type Offer } from "./plans";
 import { ASK, priceCent } from "./prices";
 import { API, SHOP, accountKey, cancelPlan, enterFromShop, keepView, leave, linkFor, openAccount, orderPlan, saver, sendWish, setAccountKey, type Account } from "./remote";
 import { KINDS, stateFor } from "./wish";
-import { FEATURES, TRAININGS, USES, footprint, load, logoOf, modelKind, newCode, sample, save, setActive, type Article, type Client, type Rights } from "./config";
+import { konfTab } from "./konf";
+import { FEATURES, NO_SIZE, SIZE_HINT, TRAININGS, USES, footprint, load, logoOf, modelKind, newCode, sample, save, setActive, type Article, type Client, type Rights } from "./config";
 
 const btn = (text: string, fn: () => void, cls = "k") => plain(text, fn, cls);
 const account = API ? await enter() : null, store = account && saver(account);
@@ -41,7 +42,7 @@ const phase = (): string => {
 const say = h("div", { id: "say", role: "status", hidden: "" }); let st = 0;
 const tell = (t: string) => { say.textContent = t; say.hidden = false; clearTimeout(st); st = window.setTimeout(() => (say.hidden = true), 3200); };
 const keep = (t = "Gespeichert") => store ? void store.save().then(() => tell(t), (e: Error) => tell(e.message)) : tell(save(s) ? t : "Konnte nicht gespeichert werden. Bitte ein kleineres Logo nehmen.");
-const TABS = { kunden: "Kunden und Links", sehen: "Was Kunden sehen", artikel: "Artikel", aussehen: "Logo und Farbe", bestellung: "Bestellung", schulung: "Schulung", ...(API ? { wuensche: "Wünsche", vertrag: "Vertrag" } : {}) } as Record<"kunden" | "sehen" | "artikel" | "aussehen" | "bestellung" | "schulung" | "wuensche" | "vertrag", string>;
+const TABS = { kunden: "Kunden und Links", sehen: "Was Kunden sehen", artikel: "Artikel", aussehen: "Logo und Farbe", konfiguratoren: "Konfiguratoren", bestellung: "Bestellung", schulung: "Schulung", ...(API ? { wuensche: "Wünsche", vertrag: "Vertrag" } : {}) } as Record<"kunden" | "sehen" | "artikel" | "aussehen" | "konfiguratoren" | "bestellung" | "schulung" | "wuensche" | "vertrag", string>;
 type Tab = keyof typeof TABS;
 let find = { q: "", group: "", n: 50 };
 let tab: Tab = (Object.keys(TABS) as Tab[]).find((t) => `#${t}` === location.hash) ?? "kunden";
@@ -90,7 +91,7 @@ function billForm(done: () => void): HTMLElement {
 /** Fenster nach Bestellung oder Kündigung: was gilt jetzt, mit Bestätigung zum Mitnehmen */
 function confirmed(e: LogEntry): void {
   const d = h("dialog", { "aria-label": "Bestätigung", id: "bestaetigung" }), shut = () => { d.close(); d.remove(); };
-  d.append(h("h2", { text: TITLE[e.kind] }), ...meaning(e).map((x) => h("p", { text: x })), h("p", { class: "g", text: `Eingegangen am ${moment(e.at)}, Nummer ${e.nr}. Du findest die Bestätigung auch später unter „Vertrag“.` }), h("div", { class: "row" }, btn("Bestätigung laden (PDF)", () => void loadConfirm(e)), btn("Fertig", shut, "k w2")));
+  d.append(h("h2", { text: titleOf(e) }), ...meaning(e).map((x) => h("p", { text: x })), h("p", { class: "g", text: `Eingegangen am ${moment(e.at)}, Nummer ${e.nr}. Du findest die Bestätigung auch später unter „Vertrag“.` }), h("div", { class: "row" }, btn("Bestätigung laden (PDF)", () => void loadConfirm(e)), btn("Fertig", shut, "k w2")));
   document.body.append(d); d.showModal();
 }
 /** Bestellen, wechseln oder (offer = null) die Kündigung zurücknehmen */
@@ -147,8 +148,8 @@ const VIEW: Record<Tab, () => HTMLElement[]> = {
     const q = h("input", { type: "search", id: "a-q", placeholder: "Name, Größe oder Nummer", "aria-label": "Artikel suchen", value: find.q }), g = h("select", { id: "a-group", "aria-label": "Gruppe" }, h("option", { value: "", text: "Alle Gruppen" }), ...groupsOf(s.articles).map(([v, n]) => h("option", { value: v, text: `${v} (${n})` })));
     g.value = find.group; const tb = h("tbody"), more = h("div"), hits = h("p", { class: "g", role: "status" });
     const row = (a: Article) => {
-      const u = h("select", { "aria-label": `${a.no} gehört im Plan zu` }, ...USES.map((x) => h("option", { value: x.id, text: x.name }))), z = h("input", { type: "text", value: a.size, "aria-label": `${a.no} Größe`, placeholder: "Größe" }), sized = () => { z.hidden = ["", "pump", "boden", "wand"].includes(a.use); z.placeholder = modelKind(a.use) ? "Breite × Tiefe in mm" : "Größe"; };
-      u.value = a.use; sized(); u.addEventListener("change", () => { a.use = u.value as string; if (["", "pump", "boden", "wand"].includes(a.use) || (modelKind(a.use) && !footprint(a.size))) a.size = z.value = ""; sized(); keep(); }); z.addEventListener("change", () => { a.size = z.value.trim(); keep(); });
+      const u = h("select", { "aria-label": `${a.no} gehört im Plan zu` }, ...USES.map((x) => h("option", { value: x.id, text: x.name }))), z = h("input", { type: "text", value: a.size, "aria-label": `${a.no} Größe`, placeholder: "Größe" }), sized = () => { z.hidden = NO_SIZE.includes(a.use); z.placeholder = modelKind(a.use) ? "Breite × Tiefe in mm" : (SIZE_HINT[a.use] ?? "Größe"); };
+      u.value = a.use; sized(); u.addEventListener("change", () => { a.use = u.value as string; if (NO_SIZE.includes(a.use) || a.use in SIZE_HINT || (modelKind(a.use) && !footprint(a.size))) a.size = z.value = ""; sized(); keep(); }); z.addEventListener("change", () => { a.size = z.value.trim(); keep(); });
       const c = h("input", { type: "checkbox", role: "switch", "aria-label": `${a.no} anzeigen` }); c.checked = a.show; c.addEventListener("change", () => { a.show = c.checked; counted(); keep(c.checked ? "Kunden sehen den Artikel" : "Artikel ausgeblendet"); });
       const eur = () => (a.cent ? (a.cent / 100).toLocaleString("de-DE", { minimumFractionDigits: 2 }) : ""), e = h("input", { type: "text", inputmode: "decimal", value: eur(), placeholder: "auf Anfrage", "aria-label": `${a.no} Preis netto in Euro` });
       e.addEventListener("change", () => { const v = e.value.trim(), n = v ? priceCent(v) : null; if (v && n === null) { tell("Bitte einen Preis wie 129,00 eintragen."); e.value = eur(); return; } if (n) a.cent = n; else delete a.cent; e.value = eur(); s.priced = today(); counted(); keep(); });
@@ -170,6 +171,7 @@ const VIEW: Record<Tab, () => HTMLElement[]> = {
     show();
     return [h("h2", { text: "So sieht dein Kunde das Programm" }), h("div", { class: "look" }, h("div", { class: "form" }, input("Firmenname", s.name, (v) => { s.name = v; draw(); }, { id: "firma" }), input("Kurzname", s.short, (v) => { s.short = v; draw(); }, { id: "kurz" }), h("label", { class: "f" }, "Farbe", col), h("div", { class: "row" }, file, btn("Logo hochladen", () => file.click()), ...(s.logo ? [btn("Logo entfernen", () => { s.logo = ""; keep(); draw(); }, "k w2")] : [])), h("p", { class: "g", text: "Ohne eigenes Logo nimmt die Vorschau den Kurznamen als Schriftzug." })), pre)];
   },
+  konfiguratoren: () => konfTab({ s, account, idle: () => store?.idle() ?? Promise.resolve(), keep, tell, draw, btn, billForm, confirmed, saveNow: () => store?.save() ?? Promise.resolve(), go: (t) => { tab = t; history.replaceState(null, "", `#${t}`); draw(); } }),
   bestellung: () => [h("h2", { text: "Wohin gehen die Bestellungen?" }), h("div", { class: "form" }, input("E-Mail für Bestellungen", s.email, (v) => (s.email = v), { type: "email", id: "b-mail" }), input("Telefon", s.phone, (v) => (s.phone = v), { id: "b-tel" }), input("Satz unter der Bestellung", s.note, (v) => (s.note = v), { id: "b-note" }), input("Link zu deinem Impressum", s.imprint, (v) => (s.imprint = /^https?:\/\//.test(v) ? v : ""), { type: "url", placeholder: "https://", id: "b-imp" }), input("Link zu deinem Datenschutz", s.privacy, (v) => (s.privacy = /^https?:\/\//.test(v) ? v : ""), { type: "url", placeholder: "https://", id: "b-dat" })),
     h("p", { class: "g", text: "Der Kunde prüft seine Liste und schickt sie selbst als PDF ab. Bestellt wird bei dir, der Shop ist daran nicht beteiligt." }), h("div", {}, account ? btn("Abmelden", () => void leave().then(() => location.reload()), "k w2") : btn("Vorschau zurücksetzen", () => { Object.assign(s, { pics: undefined, source: undefined }, sample()); keep("Beispiel wiederhergestellt"); draw(); }, "k w2"))],
   schulung: () => {
@@ -207,7 +209,7 @@ const VIEW: Record<Tab, () => HTMLElement[]> = {
       ...(!again && all.length && ["test", "ende", "abo"].includes(a.stand) && (all.length > 1 || a.stand !== "abo" || !here(all[0])) ? [h("h2", { text: a.stand === "abo" ? "Stufe wechseln" : "Wähl dein Abo" }), planCards(a, all, here), h("p", { class: "g", text: `${free ? `Du kannst jetzt schon bestellen, bezahlt wird erst ab dem ${day(a.until)}. ` : ""}Alle Preise sind netto, zuzüglich Umsatzsteuer. Monatsabos kannst du jederzeit kündigen, die Links laufen danach noch 30 Tage.` })] : []),
       h("h2", { text: "Rechnungsanschrift" }), billForm(() => keep()),
       ...(a.months.length ? [h("h2", { text: "Deine Zahlungen" }), h("ul", { id: "monate" }, ...a.months.map((m) => h("li", { text: `${m.year ? "Jahr" : "Monat"} ab ${date(m.id)}: ${euro(m.cent)} netto, ${m.paid ? "bezahlt" : "offen"}` })))] : []),
-      ...(a.log.length ? [h("h2", { text: "Verlauf" }), h("div", { id: "verlauf" }, ...a.log.map((e) => h("div", { class: "cl" }, h("div", {}, h("b", { text: TITLE[e.kind] }), h("div", { class: "g", text: `${moment(e.at)}, Nummer ${e.nr}` })), h("div", { class: "row" }, btn("Bestätigung laden", () => void loadConfirm(e), "k w2")))))] : [])];
+      ...(a.log.length ? [h("h2", { text: "Verlauf" }), h("div", { id: "verlauf" }, ...a.log.map((e) => h("div", { class: "cl" }, h("div", {}, h("b", { text: titleOf(e) }), h("div", { class: "g", text: `${moment(e.at)}, Nummer ${e.nr}` })), h("div", { class: "row" }, btn("Bestätigung laden", () => void loadConfirm(e), "k w2")))))] : [])];
   },
 };
 function draw(): void {

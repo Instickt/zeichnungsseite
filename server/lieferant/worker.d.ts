@@ -1,7 +1,7 @@
 export interface Contract { from: number; cent: number; at: number; end?: number; max?: number; year?: boolean }
 export interface Offer { id: string; max: number; cent: number; year: boolean }
-export interface Meta { stand: string; until: number; contracts?: Contract[]; paid?: string[]; /** eingetragener Monatspreis netto */ cent?: number; tested?: number; log?: LogEntry[] }
-export interface LogEntry { nr: string; at: number; kind: "bestellt" | "zurueck" | "gekuendigt" | "wechsel"; by: "lieferant" | "betreiber"; cent: number; max?: number; year?: boolean; from?: number; until?: number; test?: boolean; seen?: boolean }
+export interface Meta { stand: string; until: number; contracts?: Contract[]; paid?: string[]; /** eingetragener Monatspreis netto */ cent?: number; tested?: number; log?: LogEntry[]; konf?: Meta }
+export interface LogEntry { nr: string; at: number; kind: "bestellt" | "zurueck" | "gekuendigt" | "wechsel"; by: "lieferant" | "betreiber"; cent: number; max?: number; year?: boolean; from?: number; until?: number; test?: boolean; seen?: boolean; konf?: boolean }
 export function note(before: Meta, next: Meta, kind: LogEntry["kind"], by: LogEntry["by"], nr: string, now?: number): Meta
 export function cleanSupplier(s: unknown): (Record<string, unknown> & { articles: { no: string }[]; clients: { code: string }[] }) | null;
 export function isOpen(m: Meta | null, now?: number): boolean;
@@ -23,3 +23,8 @@ export function limitOf(m: Meta | null, now?: number): number;
 export function canReopen(m: Meta | null, now?: number): boolean;
 export function canCancel(m: Meta | null, now?: number): boolean;
 export function orderKind(m: Meta, now?: number): LogEntry["kind"];
+export const KONF: Record<string, string[]>;
+export function konfView(s: unknown, code: string): { articles: { no: string; cent?: number }[]; name: string } | null;
+export function konfOpen(m: Meta | null, now?: number): boolean;
+export function konfStep(m: Meta, d: { tu: string; cent?: number }, price: number, by: LogEntry["by"], nr: string, now?: number): Meta | string;
+export function konfInfo(m: Meta, price?: number, now?: number): { stand: string; until: number; open: boolean; eigen: number; cent: number; vertrag: number; from: number; tested: boolean; zurueck: boolean; kuendbar: boolean; months: { id: string; cent: number; paid: boolean }[] };

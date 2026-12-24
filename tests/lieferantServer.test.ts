@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { centOf } from "../src/partner/money";
-import { addWish, agreed, canCancel, canReopen, cancel, cleanCent, cleanSupplier, cleanTiers, isOpen, limitOf, months, note, offersFor, orderKind, priceOf, settle, subscribe, viewFor, type Meta } from "../server/lieferant/worker.js";
+import { KONF_USES } from "../src/konfig/ansicht";
+import { KONF, konfInfo, konfOpen, konfStep, konfView, addWish, agreed, canCancel, canReopen, cancel, cleanCent, cleanSupplier, cleanTiers, isOpen, limitOf, months, note, offersFor, orderKind, priceOf, settle, subscribe, viewFor, type Meta } from "../server/lieferant/worker.js";
 
 const day = 86_400_000, T = Date.UTC(2027, 0, 1, 9), test: Meta = { stand: "test", until: T + 30 * day };
 describe("Vertrag der Lieferanten", () => {
@@ -79,4 +80,24 @@ describe("Wünsche der Lieferanten", () => {
     expect(addWish(Array.from({ length: 100 }, (_, i) => old(i, "neu")), d, "a", now)).toBe("voll");
     const l = addWish(Array.from({ length: 100 }, (_, i) => old(i, i === 40 ? "fertig" : "neu")), d, "a", now); expect(l).toHaveLength(100); expect(l).not.toContainEqual(expect.objectContaining({ id: "w40" }));
   });
+});
+
+describe("Paket Konfiguratoren", () => {
+  const T = Date.UTC(2027, 0, 1, 9), day = 86_400_000, abo: Meta = { stand: "abo", until: 0, contracts: [{ from: T - 90 * day, cent: 4999, at: T - 90 * day }] }, step = (m: Meta, tu: string, t: number, cent?: number) => konfStep(m, { tu, cent }, 1999, "lieferant", "N1", t) as Meta;
+  const s = { name: "A", source: "intern", bill: { firma: "geheim" }, articles: [{ no: "R1", name: "Regal", use: "k-regal", cent: 100, pic: "p" }, { no: "S1", name: "Scharnier", use: "k-scharnier" }, { no: "R2", name: "aus", use: "k-regal", show: false }, { no: "L1", name: "Leitung", use: "pair" }], pics: { p: "data:image/png;base64,AAAA" }, clients: [{ code: "abcdefgh23", name: "Kunde Eins" }], konf: { code: "konfcode23", an: ["regale", "quatsch"], preise: false } };
+  it("läuft 30 Tage kostenlos und getrennt vom Leitungsplaner", () => {
+    const t = step(abo, "test", T); expect(konfOpen(abo, T)).toBe(false); expect(konfOpen(t, T + 29 * day)).toBe(true); expect(konfOpen(t, T + 31 * day)).toBe(false); expect(t.contracts).toBe(abo.contracts); expect(step(t, "test", T + 40 * day)).toBeTypeOf("string");
+    const m = step(t, "abo", T + 5 * day, 1999), i = konfInfo(m, 1999, T + 100 * day); expect(i.months.map((x) => x.id)).toEqual(["2027-01-31", "2027-02-28", "2027-03-31"]); expect(m.log![0]).toMatchObject({ konf: true, kind: "bestellt", cent: 1999 });
+    const c = step(m, "kuendigen", T + 100 * day); expect(konfOpen(c, T + 129 * day)).toBe(true); expect(konfOpen(c, T + 131 * day)).toBe(false); expect(c.stand).toBe("abo"); expect(isOpen(c, T + 400 * day)).toBe(true);
+    const z = step(c, "abo", T + 101 * day, 1999); expect(z.konf!.contracts).toHaveLength(1); expect(z.log![0].kind).toBe("zurueck");
+  });
+  it("kostet nur, was angezeigt wurde, und startet nie ohne Freigabe", () => {
+    expect(step(step(abo, "test", T), "abo", T, 100)).toBe("Preis"); expect(step({ stand: "neu", until: 0 }, "test", T)).toBeTypeOf("string"); expect(konfStep(abo, { tu: "test" }, 0, "lieferant", "N", T)).toBeTypeOf("string");
+    const only = konfStep({ stand: "neu", until: 0 }, { tu: "test" }, 1999, "betreiber", "N", T) as Meta; expect(konfOpen(only, T + day)).toBe(true); expect(isOpen(only, T + day)).toBe(false); expect(konfOpen({ ...only, stand: "gesperrt" }, T + day)).toBe(false);
+  });
+  it("zeigt nur eigene Artikel für eingeschaltete Konfiguratoren, nie Kunden oder Anschrift", () => {
+    const c = cleanSupplier(s)!, v = konfView(c, "konfcode23")!; expect(v.articles.map((a) => a.no)).toEqual(["R1"]); expect(v.articles[0]).not.toHaveProperty("cent"); expect(JSON.stringify(v)).not.toMatch(/Kunde Eins|geheim|intern|L1/);
+    expect(konfView(c, "abcdefgh23")).toBeNull(); expect(viewFor(c, "konfcode23")).toBeNull(); expect(viewFor(c, "abcdefgh23")).not.toHaveProperty("konf"); expect(cleanSupplier({ ...s, konf: { code: "abcdefgh23", an: [] } })).not.toHaveProperty("konf");
+  });
+  it("Server und Programm kennen dieselben Zuordnungen", () => expect(KONF).toEqual(KONF_USES));
 });
