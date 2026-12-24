@@ -8,4 +8,4 @@ export const costs = (o: { cent: number; year?: boolean }): string => `${euro(o.
 /** Was das Jahr gegenüber zwölf Monaten derselben Stufe spart */
 export const saving = (o: Offer, all: Offer[]): number => { const m = o.year ? all.find((x) => !x.year && x.max === o.max) : undefined; return m ? Math.max(0, m.cent * 12 - o.cent) : 0; };
 /** Vorschlag, solange der Betreiber noch nichts gespeichert hat; Lieferanten sehen ihn nicht */
-export const SUGGESTED: Offer[] = [{ id: "s10", max: 10, cent: 4999, year: false }, { id: "s20", max: 20, cent: 6099, year: false }, { id: "s0", max: 0, cent: 9999, year: false }, { id: "s0j", max: 0, cent: 99900, year: true }];
+export const SUGGESTED: Offer[] = [{ id: "s10", max: 10, cent: 4999, year: false }, { id: "s20", max: 20, cent: 6999, year: false }, { id: "s0", max: 0, cent: 9999, year: false }, { id: "s0j", max: 0, cent: 99900, year: true }];

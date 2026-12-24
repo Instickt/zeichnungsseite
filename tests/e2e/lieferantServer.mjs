@@ -73,7 +73,7 @@ await op("schluessel", { id: C.id }); r.check("neuer Schlüssel beendet auch Sit
 await op("loeschen", { id: C.id });
 
 // ---- Preisstufen, Grenze, Kündigung und Pause ----
-const tiers = [{ max: 2, cent: 4999 }, { max: 20, cent: 6099 }, { max: 0, cent: 9999 }, { max: 0, cent: 99900, year: true }], vorher = (await op("liste")).d.tiers;
+const tiers = [{ max: 2, cent: 4999 }, { max: 20, cent: 6999 }, { max: 0, cent: 9999 }, { max: 0, cent: 99900, year: true }], vorher = (await op("liste")).d.tiers;
 const S = (await op("neu", { name: "Lieferant S" })).d, dk = async () => (await konto(S.key)).d, kunden = (n0) => Array.from({ length: n0 }, (_, i) => ({ code: `dd${S.id.slice(0, 8)}${String.fromCharCode(97 + i)}`, name: `D${i}`, customerNo: "", email: "", blocked: false })), dput = async (n0) => { const k = await dk(); return konto(S.key, { rev: k.meta.rev, supplier: { ...k.supplier, email: "d@d.example", phone: "0123 45", clients: kunden(n0) } }); };
 r.check("Preisstufen nur mit gültigen Angaben", (await op("tarife", { tiers: [{ max: 5, cent: 0 }] })).s === 400 && (await op("tarife", { tiers })).s === 200 && (await dk()).offers.length === 4 && (await konto(A.key)).d.offers.length === 1);
 await op("stand", { id: S.id, stand: "test" }); await dput(3); r.check("Stufe unter der Kundenzahl geht nicht", (await post("/konto/abo", S.key, { cent: 4999, plan: "s2" })).d.error === "grenze");

@@ -24,11 +24,11 @@ describe("Vertrag der Lieferanten", () => {
   });
 });
 describe("Preisstufen und Jahresabo", () => {
-  const s10 = { max: 10, cent: 4999, year: false }, s20 = { max: 20, cent: 6099, year: false }, jahr = { max: 0, cent: 99900, year: true }, on = subscribe({ stand: "ende", until: 0 }, s10, T), ids = (m: Meta, t: number) => months(m, t).map((x) => `${x.id} ${x.cent}`);
+  const s10 = { max: 10, cent: 4999, year: false }, s20 = { max: 20, cent: 6999, year: false }, jahr = { max: 0, cent: 99900, year: true }, on = subscribe({ stand: "ende", until: 0 }, s10, T), ids = (m: Meta, t: number) => months(m, t).map((x) => `${x.id} ${x.cent}`);
   it("eigener Preis gilt statt der Stufen", () => { const l = cleanTiers([s10, s20, jahr])!; expect(l.map((x) => x.id)).toEqual(["s10", "s20", "s0j"]); expect(offersFor({ ...test, cent: 3000 }, l)).toMatchObject([{ id: "eigen", max: 0, cent: 3000 }]); expect(offersFor(test, l)).toHaveLength(3); expect(cleanTiers([s10, s10])).toBeNull(); expect(cleanTiers([{ max: 5, cent: 0 }])).toBeNull(); });
   it("größere Stufe: Platz sofort, Preis ab dem nächsten Monat", () => {
     const m = subscribe(on, s20, T + 40 * day); expect(orderKind(on, T + 40 * day)).toBe("wechsel"); expect(limitOf(on, T + day)).toBe(10); expect(limitOf(m, T + 40 * day)).toBe(20);
-    expect(ids(m, T + 70 * day)).toEqual(["2027-01-01 4999", "2027-02-01 4999", "2027-03-01 6099"]);
+    expect(ids(m, T + 70 * day)).toEqual(["2027-01-01 4999", "2027-02-01 4999", "2027-03-01 6999"]);
     const again = subscribe(m, jahr, T + 41 * day); expect(again.contracts).toHaveLength(2); expect(limitOf(again, T + 41 * day)).toBe(0); // noch einmal umentschieden
     const small = subscribe(subscribe({ stand: "ende", until: 0 }, s20, T), s10, T + 5 * day); expect(limitOf(small, T + 6 * day)).toBe(20); expect(limitOf(small, T + 40 * day)).toBe(10);
   });
