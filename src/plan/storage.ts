@@ -123,6 +123,7 @@ function levelExtras<T extends PlanElement>(el: T, e: Record<string, unknown>): 
   if (typeof e.level === "string") el.level = e.level.slice(0, 80);
   if (el.type === "pipe" || el.type === "duct") {
     if (isObj(e.join) && typeof e.join.id === "string") el.join = { id: e.join.id, atStart: e.join.atStart === true };
+    if (isObj(e.along) && typeof e.along.id === "string") el.along = { id: e.along.id, atStart: e.along.atStart === true, toStart: e.along.toStart === true };
     if (typeof e.bundle === "string") el.bundle = e.bundle.slice(0, 80);
     if (el.type === "pipe" && e.twin === true && el.bundle) el.twin = true;
     if (e.slope === true && el.points.length === 2 && el.heights.start !== null && el.heights.end !== null) el.slope = true;
@@ -132,6 +133,7 @@ function levelExtras<T extends PlanElement>(el: T, e: Record<string, unknown>): 
     if (e.bent === true) el.bent = true;
   }
   if (el.type === "device" && (e.mount === "boden" || e.mount === "wand")) el.mount = e.mount;
+  if (el.type === "device" && isNum(e.units) && e.units >= 1) el.units = Math.min(64, Math.round(e.units));
   if (el.type === "device" && isObj(e.item) && str(e.item.no).trim()) el.item = { no: str(e.item.no, 60), name: str(e.item.name, 200) };
   if (el.type === "device" && el.mount && isObj(e.mountItem) && str(e.mountItem.no).trim()) el.mountItem = { no: str(e.mountItem.no, 60), name: str(e.mountItem.name, 200) };
   if (el.type === "device" && isObj(e.sound)) {
@@ -164,6 +166,7 @@ function parsePages(arr: unknown[], assets: Record<string, string>, prefix = "")
     } else for (const x of elements) delete x.level;
     const lineIds = new Set(elements.filter((x) => x.type === "pipe" || x.type === "duct").map((x) => x.id));
     for (const x of elements) if ((x.type === "pipe" || x.type === "duct") && x.join && !lineIds.has(x.join.id)) x.join = null;
+    for (const x of elements) if ((x.type === "pipe" || x.type === "duct") && x.along && !lineIds.has(x.along.id)) delete x.along;
     // Türen und Fenster ohne ihre Wand fallen weg
     const walls = new Set(elements.filter((x) => x.type === "wall").map((x) => x.id));
     for (let k = elements.length - 1; k >= 0; k--) { const x = elements[k]; if (x.type === "opening" && !walls.has(x.wallId)) elements.splice(k, 1); }

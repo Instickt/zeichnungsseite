@@ -38,7 +38,7 @@ import { clipButton, clipsFor } from "../videos/videos";
 import { autosavePlan, loadAutosavePlan, parsePlan, planFilename, serializePlan } from "./storage";
 import { formatPlanLength, formatPlanNumber, parsePlanLength } from "./units";
 import { planIssues } from "./issues";
-import { AIR_MEDIA, DEVICE_KIND, HEAT_DEVICES, PLACEHOLDER_DEVICE_MM, FITTING_KIND, MEDIUM, PIPE_KIND, legendEntries, type LegendEntry, makeDevice, makeNote, nextDeviceLabel, distToPolyline, distToSeg, ductPlanWidth, ductPlaceholder, handlesOf, mapElement, makeDuct, makeFitting, makePipe, makePipeFitting, polylineLength, scaleElement, setHandle, translateElement, twinOf } from "./elements";
+import { AIR_MEDIA, DEVICE_KIND, HEAT_DEVICES, placeholderDevice, FITTING_KIND, MEDIUM, PIPE_KIND, legendEntries, type LegendEntry, makeDevice, makeNote, nextDeviceLabel, distToPolyline, distToSeg, ductPlanWidth, ductPlaceholder, handlesOf, mapElement, makeDuct, makeFitting, makePipe, makePipeFitting, polylineLength, scaleElement, setHandle, translateElement, twinOf } from "./elements";
 import { elementSection } from "./props";
 import { computeBom } from "./bom";
 import { setupShop } from "../shop/view";
@@ -63,6 +63,7 @@ import { drawFittingPorts, drawLevelMarks } from "./levelDraw";
 import { connectMessage, connectReport } from "./connect";
 import { CMD_HELP_PLAN } from "./cmdHelp";
 import { setupLevelsUi } from "./levelsUi";
+import { growOutdoor } from "./trunk";
 import { addCompanions, markTwins, setupMouseMenu } from "./mouseMenu";
 import { setupBuildingUi } from "./buildingUi";
 import { isCut } from "./detectArea";
@@ -732,10 +733,11 @@ class PolylineTool implements PlanTool {
             if (o.id === id || (o.type !== "pipe" && o.type !== "duct") || o.bundle !== bundle) continue;
             if (JSON.stringify(o.points) === before) o.points = pts.map((q) => ({ ...q }));
           }
+          growOutdoor(active(pr));
         });
       }
       this.reset();
-      queueMicrotask(() => { if (currentTool !== "select") setTool("select"); editor.select(ext.id); });
+      queueMicrotask(() => { if (currentTool !== "select") setTool("select"); editor.select(ext.id); mouseMenu.meet(ext.id, false); });
       return;
     }
     if (this.pts.length >= 2) { nextJoin = this.join; this.create(this.pts, this.deviceId, endId); nextJoin = null; }
@@ -1039,6 +1041,8 @@ function afterLineCreated(e: Line, joined: boolean): void {
     else toast("Fortgesetzt: Das senkrechte Stück zwischen den Ebenen zählt zur Länge.");
     return;
   }
+  // trifft auf eine andere Klimaleitung: erst klären, ob sie einzeln bis zum Außengerät weiterläuft
+  if (e.type === "pipe" && (!e.bundle || e.twin) && mouseMenu.meet(e.id, true)) return;
   // bei jeder Leitung fragen, was mitläuft (gleich aufgeklappt, damit man es nicht übersieht)
   if (e.type === "pipe" && (!e.bundle || e.twin)) mouseMenu.companions(e.id, true);
   // Kabelkanal: fragen, welche Leitungen darin liegen
@@ -1188,7 +1192,7 @@ function update3dButton(): void {
   btn.title = on ? "3D-Ansicht: den ganzen Plan in 3D ansehen (drehen, von unten, zoomen) – nur ansehen" : "3D-Ansicht: erst ab zwei Ebenen verfügbar";
 }
 mouseMenu = setupMouseMenu({
-  host: $("pl-canvas-host"), editor, viewport: () => canvas.viewport, toast, twin: () => sizes().twin,
+  host: $("pl-canvas-host"), editor, viewport: () => canvas.viewport, toast, len: (l) => formatPlanLength(l, editor.page, unit()), twin: () => sizes().twin,
   ductDrawing: () => { const t = tools[currentTool]; return currentTool === "duct" && t instanceof PolylineTool && t.cursor ? { cursor: t.cursor, pts: t.pts } : null; },
   addFitting: (kind, angle, side) => {
     const t = tools.duct as PolylineTool;
@@ -1407,6 +1411,7 @@ function addElement(label: string, e: PlanElement): void {
     if (join && (e.type === "pipe" || e.type === "duct")) continueBundle(pg, e, join);
     // Standard „Doppelleitung“: beide Rohre in einem Zug
     else if (e.type === "pipe" && e.kind === "kaelte-saug" && sizes().twin) { addCompanions(p, e.id, "kaelte-fluessig", { second: true, refr: false, duct: false, cond: false, elec: false }, sized); markTwins(p, e.id, true); }
+    if (e.type === "pipe") growOutdoor(pg);
   });
   if (e.type === "pipe" || e.type === "duct") afterLineCreated(e, !!join);
   if (e.type === "device") afterDevicePlaced(e);
@@ -1565,7 +1570,7 @@ function fitAll(tight = false): void {
     if (e.type === "note" && e.id.startsWith("fbh-")) return [e.tip, { x: e.at.x, y: e.at.y - 1300 }];
     // Geräte der Heizung stehen oft allein auf dem Blatt: mit ihrer ganzen Größe und Beschriftung zeigen
     if (e.type !== "device" || !HEAT_DEVICES.includes(e.kind)) return handlesOf(e);
-    const mm = PLACEHOLDER_DEVICE_MM[e.kind], r = Math.max(e.width ?? mm.w, e.depth ?? mm.h) / 2; return [{ x: e.at.x - r, y: e.at.y - r - 250 }, { x: e.at.x + r, y: e.at.y + r }];
+    const mm = placeholderDevice(e), r = Math.max(e.width ?? mm.w, e.depth ?? mm.h) / 2; return [{ x: e.at.x - r, y: e.at.y - r - 250 }, { x: e.at.x + r, y: e.at.y + r }];
   });
   if (curBg(page)) {
     const r = bgRect(page);
@@ -2387,6 +2392,7 @@ function deleteSelected(): void {
     pg.elements = pg.elements.filter((e) => e.type !== "opening" || !ids.has(e.wallId));
     // Leitungen bleiben erhalten, nur die Verbindung zum gelöschten Gerät entfällt
     for (const e of pg.elements) if ((e.type === "pipe" || e.type === "duct") && e.join && ids.has(e.join.id)) e.join = null;
+    for (const e of pg.elements) if ((e.type === "pipe" || e.type === "duct") && e.along && ids.has(e.along.id)) delete e.along;
     for (const e of pg.elements) if (e.type === "pipe" || e.type === "duct") {
       if (e.deviceId && ids.has(e.deviceId)) e.deviceId = null;
       if (e.endDeviceId && ids.has(e.endDeviceId)) e.endDeviceId = null;

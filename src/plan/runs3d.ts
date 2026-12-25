@@ -6,6 +6,7 @@
 import type { Point } from "../viewport";
 import { PLACEHOLDER_PIPE_MM, ductPlaceholder, polylineLength } from "./elements";
 import { levelOfElement, riserOf } from "./levels";
+import { ridersOf } from "./trunk";
 import type { Duct, PlanPage, Pipe } from "./model";
 
 /** Abstand der Begleitleitungen nebeneinander (mm, nur Darstellung) */
@@ -48,6 +49,8 @@ export interface LineRun {
   points: Pt3[];
   /** senkrechtes Stück zur fortgesetzten Leitung (falls vorhanden) */
   riser: [Pt3, Pt3] | null;
+  /** Stück neben einer anderen Leitung (gemeinsame Strecke zum Außengerät): diese andere Leitung */
+  shared?: Pipe | Duct;
 }
 
 export function lineRuns(page: PlanPage, visible: (e: Pipe | Duct) => boolean = () => true): LineRun[] {
@@ -66,6 +69,21 @@ export function lineRuns(page: PlanPage, visible: (e: Pipe | Duct) => boolean = 
       riser = [{ x: P[0].x, y: P[0].y, z: h ?? lineZ(page, r.from) }, { x: P[0].x, y: P[0].y, z: zs }];
     }
     out.push({ line: e, shape: lineShape(e), points: P, riser });
+  }
+  // Eigene Leitungen auf der gemeinsamen Strecke: jedes Paket liegt neben der Leitung, der es folgt
+  const packs: string[] = [];
+  for (const { line, route } of ridersOf(page)) {
+    if (!visible(line)) continue;
+    const key = line.bundle ?? line.id;
+    if (!packs.includes(key)) packs.push(key);
+    route.legs.forEach((leg) => {
+      if (leg.points.length < 2) return;
+      const h = leg.line, lanes = page.elements.reduce((n, x) => ((x.type === "pipe" || x.type === "duct") && h.bundle && x.bundle === h.bundle ? Math.max(n, x.lane ?? 0) : n), 0);
+      const { start, end } = h.heights, zs = start ?? end ?? lineZ(page, h), ze = end ?? start ?? zs, up = leg.points[0].f < leg.points[leg.points.length - 1].f ? 1 : -1;
+      const P = offsetWorld(leg.points, up * Math.min(380, (lanes + 1 + packs.indexOf(key)) * LANE_MM)).map((q, i) => ({ x: q.x, y: q.y, z: zs + (ze - zs) * leg.points[i].f }));
+      const r = route.risers.includes(h) ? riserOf(page, h) : null, foot = up > 0 ? P[0] : P[P.length - 1];
+      out.push({ line, shape: lineShape(line), points: P, riser: r ? [{ x: foot.x, y: foot.y, z: (h.join!.atStart ? r.from.heights.start : r.from.heights.end) ?? lineZ(page, r.from) }, { x: foot.x, y: foot.y, z: zs }] : null, shared: h });
+    });
   }
   return out;
 }

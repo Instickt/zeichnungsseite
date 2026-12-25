@@ -10,8 +10,9 @@ import { footprint, partner } from "../partner/config";
 import { priceTag } from "../partner/prices";
 import { modelsOf, useModel } from "../partner/models";
 import type { Point, Viewport } from "../viewport";
-import { makeDuct, makePipe, PIPE_KIND } from "./elements";
+import { makeDuct, makePipe, PIPE_KIND, placeholderDevice } from "./elements";
 import type { PlanEditor } from "./editor";
+import { ductCheck, growOutdoor, indoorsAt, meetingOf, nameOfDevice, OUTDOOR, routeOf, runsAlone, setAlong } from "./trunk";
 import { newId, type Device, type DeviceMount, type Duct, type FittingKind, type Pipe, type PipeKind, type PlanProject } from "./model";
 
 type Attrs = Record<string, string>;
@@ -30,6 +31,8 @@ export interface MouseMenuEnv {
   editor: PlanEditor;
   viewport: () => Viewport;
   toast: (t: string) => void;
+  /** Länge (Welt) als Text */
+  len: (world: number) => string;
   /** Standard: Klimaleitung als Doppelleitung (true) oder als einzelne Rohre */
   twin: () => boolean;
   /** Kanal wird gerade gezeichnet: Mausposition (Bildschirm) und gesetzte Punkte; sonst null */
@@ -92,8 +95,9 @@ export function setupMouseMenu(env: MouseMenuEnv) {
   });
   env.host.append(box);
   /** feste Menüs (nach dem Zeichnen/Setzen) hängen an einem Weltpunkt */
-  let fixed: { kind: "companions" | "mount"; id: string; at: Point } | null = null;
-  let mode: "duct" | "companions" | "mount" | null = null;
+  type FixedKind = "companions" | "mount" | "meet" | "fit";
+  let fixed: { kind: FixedKind; id: string; at: Point } | null = null;
+  let mode: "duct" | FixedKind | null = null;
   type Anchor = Point & { flipX: boolean; flipY: boolean };
   let pos: Anchor | null = null;
   /** Ecke des Menüs festlegen (links/rechts, oben/unten), Abstand vom Rand in px */
@@ -116,6 +120,7 @@ export function setupMouseMenu(env: MouseMenuEnv) {
   function place(p: Point): void {
     box.style.right = "auto"; box.style.bottom = "auto";
     const W = env.host.clientWidth, H = env.host.clientHeight;
+    box.style.maxHeight = `${Math.max(120, H - 8)}px`; // höher als die Zeichenfläche: innen scrollen
     const w = box.offsetWidth || 200, hh = box.offsetHeight || 40;
     box.style.left = `${Math.max(4, Math.min(W - w - 4, p.x))}px`;
     box.style.top = `${Math.max(4, Math.min(H - hh - 4, p.y))}px`;
@@ -209,7 +214,7 @@ export function setupMouseMenu(env: MouseMenuEnv) {
         if (!r.c.checked && have.has(k)) drop.push(k);
       }
       const adds = offer.some((k) => pick[k]);
-      if (!adds && !drop.length) { hide(); return; }
+      if (!adds && !drop.length) { fit(id); return; }
       const before = env.editor.page.elements.length;
       let removed = 0;
       env.editor.commit(drop.length && !adds ? "Begleitleitungen entfernen" : "Begleitleitungen ändern", (p) => {
@@ -220,9 +225,9 @@ export function setupMouseMenu(env: MouseMenuEnv) {
       const n = env.editor.page.elements.length - before + removed;
       const parts = [n ? `${n} ${n === 1 ? "Begleitleitung" : "Begleitleitungen"} angelegt` : "", removed ? `${removed} entfernt` : ""].filter(Boolean);
       env.toast(`${parts.join(", ")} – auf allen Ebenen dieses Strangs. Die Stückliste ist angepasst.`);
-      hide();
+      fit(id);
     });
-    no.addEventListener("click", hide);
+    no.addEventListener("click", () => fit(id));
     box.replaceChildren(
       head("≡", later ? "Begleitleitungen ergänzen" : "Was läuft mit?"),
       h("div", { class: "pl-mm-body" },
@@ -230,6 +235,59 @@ export function setupMouseMenu(env: MouseMenuEnv) {
         ...offer.map((k) => rows[k]!.el),
         h("div", { class: "pl-mm-row" }, ok, no),
         h("p", { class: "pl-mm-note pl-mm-warn", id: "pl-mm-wall", text: WALL_HINT })));
+  }
+
+  /* ---------- Leitung trifft auf eine andere: eigene Leitung oder Abzweig? ---------- */
+  const choice = (bid: string, name: string, info: string, pic: string, main: boolean, fn: () => void) => {
+    const b = h("button", { type: "button", id: bid, class: "pl-mm-way" + (main ? " pl-mm-best" : "") });
+    b.innerHTML = pic;
+    b.append(h("span", {}, h("strong", { text: name }), h("small", { text: info })));
+    b.addEventListener("click", fn);
+    return b;
+  };
+  const PIC = (a: string) => `<svg viewBox="0 0 64 40" aria-hidden="true" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">${a}</svg>`;
+  const OWN_PIC = PIC('<path stroke="#1565c0" d="M4 12H60"/><path stroke="#e65100" d="M34 36V20H60"/>'), TEE_PIC = PIC('<path stroke="#1565c0" d="M4 14H60M34 36V14"/><circle cx="34" cy="14" r="4" fill="#1565c0" stroke="#fff" stroke-width="1.5"/>');
+  function buildMeet(id: string, atStart: boolean): void {
+    const m = meetingOf(env.editor.page, id, atStart);
+    if (!m) return hide();
+    const to = m.device ? nameOfDevice(m.device) : "zum Außengerät", bis = m.device ? `bis ${to}` : "bis zum Außengerät";
+    const next = () => (askNext ? showFixed("companions", id, fixed!.at) : fit(id));
+    const own = choice("pl-mm-own", `Eigene Leitung ${bis}`, "Läuft ab hier daneben weiter. So ist es bei Multi-Split üblich: Jedes Innengerät hat seine eigene Leitung.", OWN_PIC, true, () => {
+      env.editor.commit("Eigene Leitung bis zum Außengerät", (p) => { const pg = p.pages.find((x) => x.id === p.activePageId)!; setAlong(pg, id, atStart, m); growOutdoor(pg); });
+      const l = env.editor.findElement(id) as Pipe, r = routeOf(env.editor.page, l);
+      if (r) env.toast(`Eigene Leitung: Die ${env.len(r.length)} neben der anderen ${bis} zählen für dieses Innengerät mit.`);
+      next();
+    });
+    const tee = choice("pl-mm-tee-way", "Abzweig", "Ab hier teilen sich die Geräte eine Leitung. Das geht nur mit Abzweigen vom Hersteller (VRF).", TEE_PIC, false, () => {
+      if ((env.editor.findElement(id) as Pipe | undefined)?.along) env.editor.commit("Abzweig statt eigener Leitung", (p) => setAlong(p.pages.find((x) => x.id === p.activePageId)!, id, atStart, null));
+      next();
+    });
+    box.replaceChildren(head("⑂", "Leitungen laufen zusammen"), h("div", { class: "pl-mm-body" }, h("p", { class: "pl-mm-q", text: "Hier trifft deine Leitung auf eine andere. Wie geht es weiter?" }), own, tee));
+  }
+  let meetStart = false, askNext = true;
+
+  /** Passt alles in den gemeinsamen Kabelkanal? Sonst fragen, sonst schließen. */
+  function fit(id: string): void {
+    const c = ductCheck(env.editor.page, id);
+    if (!c || c.ok) return hide();
+    showFixed("fit", id, fixed?.at ?? (env.editor.findElement(id) as Pipe).points[0]);
+  }
+  function buildFit(id: string): void {
+    const c = ductCheck(env.editor.page, id);
+    if (!c || c.ok) return hide();
+    const now = c.duct.width && c.duct.height ? `${c.duct.width} × ${c.duct.height} mm` : "", big = c.box ? `${c.box.w} × ${c.box.h} mm` : "";
+    const keep = h("button", { type: "button", id: "pl-mm-keep", text: c.box ? "So lassen" : "Verstanden" });
+    keep.addEventListener("click", hide);
+    const set = h("button", { type: "button", id: "pl-mm-fit", class: "primary", text: `Kanal ${big}` });
+    set.addEventListener("click", () => {
+      env.editor.commit(`Kabelkanal ${big}`, (p) => { const d = p.pages.find((x) => x.id === p.activePageId)!.elements.find((x) => x.id === c.duct.id); if (d?.type === "duct") { d.width = c.box!.w; d.height = c.box!.h; } });
+      env.toast(`Der gemeinsame Kabelkanal ist jetzt ${big}.`);
+      fit(id);
+    });
+    box.replaceChildren(head("▭", "Passt alles in den Kanal?"), h("div", { class: "pl-mm-body" },
+      h("p", { class: "pl-mm-q", text: `Im gemeinsamen Kabelkanal liegen jetzt ${c.count} Klimaleitungen nebeneinander.` }),
+      h("p", { class: "pl-mm-note", text: c.box ? `${now ? `${now} ist dafür zu klein.` : "Seine Größe ist noch offen."} Mit Dämmung und Kabeln reicht ${big}.` : "Dafür ist auch der größte übliche Kanal zu klein. Plane einen zweiten Kanal daneben ein." }),
+      h("div", { class: "pl-mm-row" }, ...(c.box ? [set] : []), keep)));
   }
 
   /** Kabelkanal: Welche Leitungen liegen darin? */
@@ -311,9 +369,23 @@ export function setupMouseMenu(env: MouseMenuEnv) {
       h("p", { class: "pl-mm-q", text: `${name}: Wie soll es stehen?` }),
       h("div", { class: "pl-mm-row pl-mm-rotrow" }, left, right, rot),
     ];
+    // Außengerät: zuerst fragen, wie viele Innengeräte dran sollen; danach richtet sich die Größe
+    const out = OUTDOOR.includes(d.kind);
+    if (out) {
+      const units = (v: number) => set(`${v} ${v === 1 ? "Innengerät" : "Innengeräte"} an ${name}`, (el) => (el.units = v)), now = indoorsAt(env.editor.page, d).length, ph = placeholderDevice(d);
+      rows.unshift(h("p", { class: "pl-mm-q", text: `Wie viele Innengeräte schließt du an ${name} an?` }),
+        h("div", { class: "pl-mm-row pl-mm-units", role: "group", "aria-label": "Anzahl der Innengeräte" }, ...[1, 2, 3, 4, 5].map((v) => {
+          const b = h("button", { type: "button", id: `pl-mm-units-${v}`, text: String(v), class: d.units === v ? "primary" : "", "aria-pressed": String(d.units === v) });
+          b.addEventListener("click", () => units(v));
+          return b;
+        }), num("pl-mm-units", "mehr", d.units && d.units > 5 ? d.units : null, "", (v) => { if (v === null || v < 1 || v > 64 || v % 1) { env.toast("Bitte eine ganze Zahl von 1 bis 64 eingeben."); buildDevice(id); return; } units(v); }, true)));
+      const info = [now ? `${now} von ${Math.max(now, d.units ?? 0)} ${now === 1 && (d.units ?? 1) === 1 ? "ist" : "sind"} angeschlossen.` : "", d.units && (d.width === null || d.depth === null) ? `Im Plan jetzt etwa ${ph.w} × ${ph.h} mm, wie bei Geräten dieser Art üblich.` : ""].filter(Boolean).join(" ");
+      if (info) rows.splice(2, 0, h("p", { class: "pl-mm-note", id: "pl-mm-units-info", text: info }));
+    }
+    const lead = out ? rows.findIndex((x) => x.textContent!.includes("Wie soll es stehen")) + 1 : 1;
     // Modell des Lieferanten mit bekannten Maßen: nichts mehr einzutragen
     const known = !!d.item && d.width !== null && d.depth !== null;
-    if (known) rows.splice(1, 0, h("p", { class: "pl-mm-note", text: `${d.item!.name}, ${d.width} × ${d.depth} mm. Steht schon in der Bestellliste.` }));
+    if (known) rows.splice(lead, 0, h("p", { class: "pl-mm-note", text: `${d.item!.name}, ${d.width} × ${d.depth} mm. Steht schon in der Bestellliste.` }));
     else rows.push(h("p", { class: "pl-mm-sub", text: "Größe in der Draufsicht" }), h("div", { class: "pl-mm-row" }, size("width", "Breite"), size("depth", "Tiefe")));
     // Vorbelegung: Größe eines gleichartigen Geräts in diesem Plan (vom Nutzer eingetragen) übernehmen
     const same = env.editor.page.elements.find((x): x is Device => x.type === "device" && x.id !== id && x.kind === d.kind && x.width !== null && x.depth !== null);
@@ -325,7 +397,7 @@ export function setupMouseMenu(env: MouseMenuEnv) {
     if (!known) rows.push(h("p", { class: "pl-mm-note", text: d.width === null || d.depth === null ? "Ohne Maße zeigt der Plan ein gestricheltes Platzhalter-Symbol. Maße aus dem Datenblatt eintragen." : "Die Größe ist im Plan maßstäblich gezeichnet." }));
     // Kundenansicht: Modell des Lieferanten; mit ihm kommen Maße und Bestellung von allein
     const models = d.item ? [] : modelsOf(d.kind);
-    if (models.length) rows.splice(1, 0, h("p", { class: "pl-mm-sub", text: "Welches Modell?" }), h("div", { class: "pl-mm-kinds", role: "group", "aria-label": "Modell" }, ...models.map((a) => {
+    if (models.length) rows.splice(lead, 0, h("p", { class: "pl-mm-sub", text: "Welches Modell?" }), h("div", { class: "pl-mm-kinds", role: "group", "aria-label": "Modell" }, ...models.map((a) => {
       const b = h("button", { type: "button", "data-no": a.no }, h("span", { text: a.name }), h("small", { text: [a.no, footprint(a.size) ? a.size : ""].filter(Boolean).join(" · ") }));
       b.addEventListener("click", () => set("Modell wählen", (el) => useModel(el, a)));
       return b;
@@ -355,12 +427,14 @@ export function setupMouseMenu(env: MouseMenuEnv) {
     box.replaceChildren(head("▣", "Gerät einstellen"), h("div", { class: "pl-mm-body" }, ...rows));
   }
 
-  function showFixed(kind: "companions" | "mount", id: string, at: Point): void {
+  function showFixed(kind: FixedKind, id: string, at: Point): void {
     fixed = { kind, id, at };
     if (mode !== kind) { pinned = false; manual = null; box.classList.remove("pl-mm-open"); }
     mode = kind;
-    box.classList.toggle("pl-mm-comp", kind === "companions");
-    if (kind === "companions") buildCompanions(id); else buildDevice(id);
+    box.classList.toggle("pl-mm-comp", kind !== "mount");
+    if (kind === "companions") buildCompanions(id); else if (kind === "meet") buildMeet(id, meetStart); else if (kind === "fit") buildFit(id); else buildDevice(id);
+    if (mode !== kind) return;
+    if (kind === "fit" || kind === "meet") { pinned = true; box.classList.add("pl-mm-open"); }
     box.hidden = false;
     // erscheint ruhig an seinem Platz (kein Wackeln/Aufspringen, Wunsch 16.12.2026)
     update();
@@ -410,7 +484,7 @@ export function setupMouseMenu(env: MouseMenuEnv) {
     update,
     hide,
     /** Werkzeug gewechselt: offene Fragen nach dem Zeichnen/Setzen schließen (später rechts ergänzbar) */
-    dismissFixed: () => { if (mode === "companions" || mode === "mount") hide(); },
+    dismissFixed: () => { if (mode && mode !== "duct") hide(); },
     isOpen: () => !box.hidden,
     companions: (id: string, open = false) => {
       // Begleitleitung (z. B. Strom oder Kabelkanal) angetippt: das Menü gilt für die Hauptleitung ihres Pakets
@@ -419,6 +493,14 @@ export function setupMouseMenu(env: MouseMenuEnv) {
       if (!e || (e.type !== "pipe" && !(e.type === "duct" && e.medium === "kabel"))) return;
       showFixed("companions", mid, e.points[e.points.length - 1]);
       if (open) { pinned = true; box.classList.add("pl-mm-open"); }
+    },
+    /** Trifft die Kältemittelleitung auf eine andere? Dann fragen, ob sie einzeln weiterläuft; `then`: danach „Was läuft mit?“ */
+    meet: (id: string, then: boolean): boolean => {
+      const pg = env.editor.page, l = env.editor.findElement(id), side = [false, true].find((s) => { const m = meetingOf(pg, id, s); return !!m; });
+      if (side === undefined || l?.type !== "pipe") return false;
+      meetStart = side; askNext = then;
+      showFixed("meet", id, l.points[side ? 0 : l.points.length - 1]);
+      return true;
     },
     /** Gerät einstellen (nach dem Setzen und per Doppelklick): gleich aufgeklappt */
     device: (id: string) => {
@@ -582,6 +664,8 @@ export function addCompanions(p: PlanProject, id: string, other: PipeKind | null
         same(x);
         const prev = prevList.find((y) => y.type === x.type && (y.type !== "pipe" || x.type !== "pipe" || y.kind === x.kind)) ?? (i === 0 ? prevs : undefined);
         if (prev && e.join) x.join = { id: prev.id, atStart: e.join.atStart };
+        // eigene Leitung neben einer anderen: Kältemittel und Strom laufen einzeln mit
+        if (e.along && x.type === "pipe" && runsAlone(x.kind)) x.along = { ...e.along };
       });
       have.set(k, xs[0]);
       extra.set(k, xs);

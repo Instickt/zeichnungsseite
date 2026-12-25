@@ -293,7 +293,7 @@ body.plan-app.bkb.browser-hidden.panel-hidden:not(.scale-first) .workspace { gri
 .pl-mm.pl-mm-comp.pl-mm-open { border: 3px solid #f57c00; box-shadow: 0 0 0 4px rgba(245,124,0,0.25), 0 10px 26px rgba(0,0,0,0.4); }
 .pl-mm.pl-mm-comp .pl-mm-head { background: #f57c00; color: #fff; border-radius: 9px 9px 0 0; margin: -1px -1px 0.3rem; }
 .pl-mm.pl-mm-comp .pl-mm-x { color: #fff; }
-.pl-mm { width: max-content; }
+.pl-mm { width: max-content; max-width: min(20rem, calc(100% - 8px)); }
 /* Graue Hinweisleiste unter dem Menüband entfernt (Wunsch 16.12.2026): mehr Fläche zum Zeichnen */
 body.bkb.plan-app .workspace { grid-template-areas: "browser canvas panel"; grid-template-rows: minmax(0, 1fr); }
 body.bkb.plan-app .hintbar { grid-area: canvas; align-self: end; justify-self: center; z-index: 6; display: block; height: auto; min-height: 0; padding: 0 0 12px; background: transparent; border: 0; box-shadow: none; pointer-events: none; overflow: visible; }
@@ -313,6 +313,15 @@ body.bkb.plan-app #pl-canvas-host #pl-hint { position: absolute; left: 10px; bot
 .pl-mm-num { display: inline-flex; align-items: center; gap: 0.25rem; font-size: 0.78rem; }
 .pl-mm-num input { width: 4.8rem; min-height: 30px; padding: 0.1rem 0.35rem; text-align: right; color: #222; background: #fff; border: 1px solid #f57c00; border-radius: 6px; }
 .pl-mm-unit { color: #6b7280; }
+/* Anzahl der Innengeräte; Leitungen laufen zusammen: zwei Wege mit Bild */
+.pl-mm-units button { min-width: 36px; font-weight: 700; }
+.pl-mm-units .pl-mm-num input { width: 3.2rem; }
+body.bkb .pl-mm button.pl-mm-way, body .pl-mm button.pl-mm-way { display: flex; align-items: center; gap: 0.6rem; width: 100%; min-height: 60px; padding: 0.4rem 0.6rem; text-align: left; white-space: normal; background: #f3f4f6; color: #222; border: 1px solid #c9ced6; }
+body.bkb .pl-mm button.pl-mm-way:hover { background: #fde9d3; }
+body.bkb .pl-mm button.pl-mm-best, body .pl-mm button.pl-mm-best { border: 2px solid #f57c00; background: #fff6ec; }
+.pl-mm-way svg { flex: none; width: 56px; height: 35px; }
+.pl-mm-way strong, .pl-mm-way small { display: block; }
+.pl-mm-way small { font-weight: 400; color: #555; line-height: 1.3; }
 .pl-mm-sub { margin: 0.15rem 0 0; font-size: 0.75rem; font-weight: 700; color: #8c4a00; }
 .pl-mm-end { justify-content: flex-end; }
 .pl-dev-tip { border: 2px solid #f57c00; border-radius: 8px; padding: 0.35rem 0.5rem; margin-bottom: 0.4rem; background: rgba(245,124,0,0.08); }

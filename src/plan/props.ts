@@ -4,10 +4,11 @@
  */
 import { markTwins } from "./mouseMenu";
 import { BOXES, setSize, sizes, sizesFor } from "../klima/presets";
-import { AIR_MEDIA, DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, PLACEHOLDER_DEVICE_MM, PLACEHOLDER_PIPE_MM, autoLabel, bendAngles, ductPlaceholder, fittingOf, fittingSizeMm, sizeOpen } from "./elements";
+import { AIR_MEDIA, DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, placeholderDevice, PLACEHOLDER_PIPE_MM, autoLabel, bendAngles, ductPlaceholder, fittingOf, fittingSizeMm, sizeOpen } from "./elements";
 import type { PlanEditor } from "./editor";
 import type { Device, DeviceKind, Duct, Fitting, FittingKind, Flow, Medium, Note, Pipe, PipeKind, PlanElement, PlanPage, PlanUnit } from "./model";
 import { formatPlanLength, formatPlanNumber, parsePlanLength } from "./units";
+import { nameOfDevice, routeOf } from "./trunk";
 import { hasLevels, ownLength, riserOf, strandLength, strandOf } from "./levels";
 
 type Attrs = Record<string, string>;
@@ -148,6 +149,8 @@ function heightsBlock(env: PropsEnv, e: Pipe | Duct): HTMLElement[] {
 function lengthInfo(env: PropsEnv, e: Pipe | Duct): HTMLElement {
   const plan = ownLength(e);
   const lines = [h("p", { class: "pl-big", text: `${e.slope ? "Länge (schräg gemessen)" : "Planlänge"}: ${formatPlanLength(plan, env.page, env.unit)}` })];
+  const own = routeOf(env.page, e);
+  if (own) lines.push(h("p", { class: "pl-ok", id: "el-along", text: `Läuft einzeln weiter bis ${own.device ? nameOfDevice(own.device) : "zum Außengerät"}: ${formatPlanLength(own.length, env.page, env.unit)} neben einer anderen Leitung, zählt zur Länge dazu.` }));
   const r = riserOf(env.page, e);
   if (r) lines.push(h("p", { class: "pl-ok", id: "el-riser", text: `Setzt eine Leitung von ${r.fromLevel.name} fort: senkrechtes Stück ${formatPlanLength(r.length, env.page, env.unit)} – zählt zur Länge${e.type === "duct" && e.medium !== "kabel" ? ", dazu 2 Bögen 90° in der Stückliste" : ""}.` }));
   if (hasLevels(env.page) && strandOf(env.page, e).length > 1) lines.push(h("p", { class: "help", id: "el-strand", text: `Ganzer Strang über alle Ebenen: ${formatPlanLength(strandLength(env.page, e), env.page, env.unit)} (inkl. senkrechter Stücke).` }));
@@ -374,7 +377,7 @@ export function elementSection(env: PropsEnv, e: PlanElement): HTMLElement {
 export function sizeHint(e: PlanElement): string {
   const tail = " Bis dahin zeigt der Plan eine gestrichelte Platzhaltergröße, die beim Zoomen maßstäblich mitwächst. Sie zählt nicht als echtes Maß.";
   if (e.type === "device") {
-    const ph = PLACEHOLDER_DEVICE_MM[e.kind] ?? PLACEHOLDER_DEVICE_MM.sonstiges;
+    const ph = placeholderDevice(e);
     return `Bitte die Größe des Geräts anpassen (Breite und Tiefe unten eintragen). Platzhalter: ${ph.w} × ${ph.h} mm.` + tail;
   }
   if (e.type === "duct") return `Bitte die Größe des ${e.medium === "kabel" ? "Kabelkanals" : "Kanals"} anpassen (${e.shape === "round" ? "Durchmesser" : "Breite und Höhe"} unten eintragen). Platzhalter: ${ductPlaceholder(e)} mm.` + tail;
