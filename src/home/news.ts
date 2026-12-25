@@ -16,6 +16,16 @@ export interface NewsItem {
 export const NEWS: NewsItem[] = [
   {
     date: "2026-12-25",
+    area: "Alle Bereiche",
+    title: "bkbCAD X als Windows-Programm",
+    text: "bkbCAD X gibt es jetzt auch zum Herunterladen für deinen Windows-PC, kostenlos und ohne Anmeldung. Du zeichnest auch ohne Internet weiter, und deine letzten Projekte stehen mit Bild auf der Startseite. Neue Funktionen kommen als Update direkt ins Programm.",
+    image: "./news/windows-programm.webp",
+    imageAlt: "Startseite im Windows-Programm mit den zuletzt geöffneten Projekten",
+    href: "./index.html#programme",
+    linkText: "Zum Download",
+  },
+  {
+    date: "2026-12-25",
     area: "Leitungsplanung",
     title: "Warenkorb fragt nach Konsole und Pumpe",
     text: "Tippst du im Leitungsplan auf den Warenkorb, kommen zuerst zwei kurze Fragen: Wo steht das Außengerät, und läuft das Kondenswasser von selbst ab? Dazu bekommst du passende Konsolen und Kondensatpumpen aus dem Shop, von günstig über unsere Empfehlung bis zur besten Lösung. Steigt deine Leitung hinter dem Innengerät an, sagt dir das Programm, dass du eine Pumpe brauchst.",

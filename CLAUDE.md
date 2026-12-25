@@ -89,4 +89,8 @@
 - Der Ablauf „Im Windows-Programm prüfen“ läuft bei jedem Pull Request und muss grün sein.
 - Die Startanimation (`desktop/programm/ladebild.html`) bleibt immer und läuft ganz durch, mindestens 4,9 Sekunden (`SHORTEST` in `main.cjs`), auch wenn das Programm
   schneller bereit ist (Wunsch des Betreibers, 25.12.2026). Hier wird nie Zeit gespart.
-- Das Programm ist noch nicht öffentlich: kein Download-Link auf der Webseite, keine Setup-Datei auf GitHub, bis der Betreiber zustimmt.
+- Das Programm ist öffentlich (Freigabe des Betreibers, 25.12.2026): Heruntergeladen wird nur unter www.shop-bkb.de/programme, dort stehen Version,
+  Prüfsumme und Hinweise. Die Startseite verlinkt dorthin (`#programme`), im Programm selbst nur auf „Mein Betrieb“. Setup-Dateien nie ins Repository.
+- Im Programm werden keine Besuche gezählt (`mayCount` in `src/live/visits.ts`), so steht es in der Datenschutzerklärung.
+- Einmal im Monat nachsehen, ob es eine neue Electron-Fassung mit Sicherheitskorrekturen gibt, dann neue Setup-Datei bauen. Electron 45 wird
+  nur bis 27.4.2027 gepflegt.
