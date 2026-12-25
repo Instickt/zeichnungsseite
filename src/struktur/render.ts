@@ -43,7 +43,8 @@ function textLines(n: LNode, x: number, anchor: "middle" | "start", fill: string
   return `<text x="${f(x)}" y="${f(y0)}" text-anchor="${anchor}" fill="${fill}" style="font:${n.font}${weight ? `;font-weight:${weight}` : ""}">${n.lines.map((l, i) => `<tspan x="${f(x)}" ${i ? `dy="${f(lh)}"` : ""}>${esc(l)}</tspan>`).join("")}</text>`;
 }
 
-function nodeSvg(n: LNode, t: Topic, th: Theme, selected: boolean, num?: string, tags = false): string {
+/** Ein einzelnes Thema */
+export function nodeSvg(n: LNode, t: Topic, th: Theme, selected: boolean, num?: string, tags = false): string {
   const L = n.x - n.w / 2, T = n.y - n.h / 2;
   const shape = t.shape ?? (num !== undefined ? "rect" : n.kind === "leaf" || n.kind === "cause" ? "plain" : "pill");
   const c = n.color;

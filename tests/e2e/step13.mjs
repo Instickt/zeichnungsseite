@@ -124,7 +124,7 @@ await page.screenshot({ path: "test-results/plan/desktop.png" });
 const m = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 m.on("pageerror", (e) => errors.push(e.message));
 await m.goto(new globalThis.URL("planung.html", URL).href);
-await m.waitForSelector("#pl-panel section");
+await m.waitForSelector("#pl-panel section", { state: "attached" });
 const small = await m.evaluate(() => [...document.querySelectorAll(".toolbar button, .areas .area, .bkb-qa button, .bkb-tab")].filter((b) => b.offsetParent && b.getBoundingClientRect().height < 44).length);
 R.check("Mobil: Knöpfe mindestens 44 px hoch", small === 0, String(small));
 await m.screenshot({ path: "test-results/plan/mobil.png" });

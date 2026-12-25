@@ -84,7 +84,7 @@ R.check("Ergänzungen und Ausschlüsse bleiben im Projekt", await page.evaluate(
 // Mobil
 const m = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 await m.goto(new globalThis.URL("planung.html", URL).href);
-await m.waitForSelector("#pl-panel section");
+await m.waitForSelector("#pl-panel section", { state: "attached" });
 await m.click("#pl-bom-open");
 await m.waitForSelector("#pl-bom[open]");
 const box = await m.locator("#pl-bom").boundingBox();

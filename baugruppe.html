@@ -51,6 +51,8 @@
     </script>
   </head>
   <body class="asm-app bkb">
+    <!-- Touch-Ansicht gleich richtig aufbauen, damit beim Laden nichts springt (Gestaltung: src/mobile/mobile.css, „bis m-ready“) -->
+    <script>if (document.documentElement.classList.contains("m")) document.body.classList.add("m-ui");</script>
     <nav class="areas bkb-titlebar" aria-label="Bereiche">
       <span class="brand bkb-brand" data-icon="logo" data-icon-size="20"><span class="brand-name">bkbCAD X</span></span>
       <div class="bkb-qa" role="group" aria-label="Schnellzugriff">

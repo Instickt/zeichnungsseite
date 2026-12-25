@@ -149,7 +149,7 @@ export class SelectTool implements ToolHandler {
       this.ctx.canvas.viewport.panBy(s.x - d.lastScreen.x, s.y - d.lastScreen.y);
       // nach dem Verschieben liegt derselbe Bildschirmpunkt wieder unter dem Finger
       d.lastScreen = s;
-      this.ctx.canvas.render();
+      this.ctx.canvas.glide();
       return;
     }
     if (d.type === "box") {

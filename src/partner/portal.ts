@@ -30,7 +30,7 @@ async function enter(): Promise<Account> {
       try { const a = await openAccount(); if (a) { done(a); return; } setAccountKey(""); no.textContent = "Dieser Schlüssel stimmt nicht."; } catch (x) { no.textContent = (x as Error).message; }
       go.disabled = false;
     });
-    document.getElementById("konto")!.replaceChildren(h("header", { class: "top" }, h("div", { class: "w" }, h("img", { src: "./brand/shop-bkb-logo.png", alt: "Shop-BKB" }), h("b", { text: "Mein Konto" }))), h("main", {}, h("div", { class: "w" }, h("h1", { text: "Leitungsplaner für deine Kunden" }), ...(SHOP ? [h("p", {}, h("a", { class: "k", href: SHOP, id: "shop-login", text: "Über mein Shop-Konto anmelden" })), h("p", { class: "g", text: "Oder mit dem Zugangsschlüssel, den du von uns bekommen hast:" })] : []), f)));
+    document.getElementById("konto")!.replaceChildren(h("header", { class: "top" }, h("div", { class: "w" }, h("img", { src: "./brand/shop-bkb-logo.webp", alt: "Shop-BKB" }), h("b", { text: "Mein Konto" }))), h("main", {}, h("div", { class: "w" }, h("h1", { text: "Leitungsplaner für deine Kunden" }), ...(SHOP ? [h("p", {}, h("a", { class: "k", href: SHOP, id: "shop-login", text: "Über mein Shop-Konto anmelden" })), h("p", { class: "g", text: "Oder mit dem Zugangsschlüssel, den du von uns bekommen hast:" })] : []), f)));
   });
 }
 const euro = (cent: number) => (cent / 100).toLocaleString("de-DE", { style: "currency", currency: "EUR" }), date = (t: number | string) => new Date(t).toLocaleDateString("de-DE");
@@ -214,7 +214,7 @@ const VIEW: Record<Tab, () => HTMLElement[]> = {
 };
 function draw(): void {
   const nav = h("nav", { role: "tablist" }, ...(Object.keys(TABS) as Tab[]).map((t) => { const b = btn(TABS[t], () => { tab = t; history.replaceState(null, "", `#${t}`); draw(); }, ""); b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(t === tab)); b.dataset.tab = t; return b; }));
-  document.getElementById("konto")!.replaceChildren(h("header", { class: "top" }, h("div", { class: "w" }, h("img", { src: "./brand/shop-bkb-logo.png", alt: "Shop-BKB" }), h("b", { text: "Mein Konto" }), h("span", { text: s.name }))),
+  document.getElementById("konto")!.replaceChildren(h("header", { class: "top" }, h("div", { class: "w" }, h("img", { src: "./brand/shop-bkb-logo.webp", alt: "Shop-BKB" }), h("b", { text: "Mein Konto" }), h("span", { text: s.name }))),
     h("div", { class: "band" }, h("div", { class: "w" }, h("h1", { text: `Leitungsplaner für Kunden von ${s.short || s.name}` }), h("span", { class: "test", text: phase() }), nav)), h("main", {}, h("div", { class: "w" }, ...VIEW[tab]())));
   const nav2 = document.querySelector<HTMLElement>("nav")!, on = nav2.querySelector<HTMLElement>('[aria-selected="true"]')!; nav2.scrollLeft = on.offsetLeft - nav2.offsetLeft - 16;
 }

@@ -42,6 +42,13 @@ html.m body.m-ui .panel-toggle { display: none !important; }
 html.m body.m-ui > main { order: 1; flex: 1 1 auto; min-height: 0; position: relative; }
 html.m body.m-ui > .bkb-ribbon { order: 2; }
 
+/* Bis m-ready (die Bedienung entsteht erst mit dem Programm): Kopfleiste und Dock halten ihren Platz frei, Leisten bleiben zu. So springt beim Laden nichts. */
+html.m body.m-ui:not(.m-ready)::before { content: ""; order: 0; display: block; box-sizing: border-box; flex: 0 0 auto; height: calc(53px + env(safe-area-inset-top)); background: #16181c; border-bottom: 1px solid #0d0f12; }
+html.m body.m-ui:not(.m-ready) > .bkb-ribbon { box-sizing: border-box; height: calc(var(--m-dock-h) + env(safe-area-inset-bottom)); overflow: hidden; }
+html.m body.m-ui:not(.m-ready) > .bkb-ribbon > *,
+html.m body.m-ui:not(.m-ready) > main > aside { visibility: hidden; }
+html.m body.m-ui:not(.m-ready) > main > aside { position: fixed; }
+
 /* Kopfleiste */
 html.m .m-top {
   order: 0; display: flex; align-items: center; gap: 2px; flex: 0 0 auto;
@@ -276,6 +283,7 @@ html.m body.m-ui .cad-mousehint { font-size: 0.72rem; left: 8px; right: 8px; tra
 
 /* ---------- Startseite ---------- */
 html.m body.home .bkb-titlebar { display: none !important; }
+html.m .home-left > :empty { display: none; }
 html.m .m-top-home { position: sticky; top: 0; }
 html.m .m-home-brand { display: inline-flex; align-items: center; gap: 10px; font-size: 1.05rem; padding-left: 4px; }
 html.m .m-home-brand .icon { color: var(--m-accent); }
@@ -349,6 +357,7 @@ html.m .sm-templates { grid-template-columns: repeat(2, minmax(0, 1fr)) !importa
 html.m .sm-templates > * { min-width: 0; }
 html.m body.m-ui .canvas-host > .view-bar { z-index: 8; }
 html.m body.m-ui .sm-hint { display: none !important; }
+.m-apps { display: none; }
 html.m .m-apps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 10px; margin: 18px 0 8px; padding: 18px 10px; border-radius: 22px; background: rgba(38, 42, 48, 0.75); border: 1px solid #30353d; }
 html.m .m-app { display: grid; justify-items: center; gap: 7px; color: #e3e6ea; text-decoration: none; font-size: 0.8rem; font-weight: 600; text-align: center; }
 html.m .m-app-icon { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 18px; color: #fff;

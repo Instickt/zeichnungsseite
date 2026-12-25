@@ -25,6 +25,8 @@
     </script>
   </head>
   <body class="bkb home">
+    <!-- Touch-Ansicht gleich richtig aufbauen, damit beim Laden nichts springt (Gestaltung: src/mobile/mobile.css, „bis m-ready“) -->
+    <script>if (document.documentElement.classList.contains("m")) document.body.classList.add("m-ui");</script>
     <div class="home-bg" aria-hidden="true"><span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span>
       <svg class="float f1" viewBox="0 0 100 100"><circle cx="50" cy="50" r="30" /><circle cx="50" cy="50" r="10" /><path d="M50 8v12M50 80v12M8 50h12M80 50h12M20 20l9 9M71 71l9 9M80 20l-9 9M29 71l-9 9" /></svg>
       <svg class="float f2" viewBox="0 0 100 100"><path d="M30 20h40v14H30z" /><path d="M42 34v50l8 6 8-6V34" /><path d="M42 46l16 4M42 58l16 4M42 70l16 4" /></svg>
@@ -74,7 +76,7 @@
           </svg>
         </div>
         <a class="hero-partner" href="https://shop-bkb.de" target="_blank" rel="noopener" title="Shop-BKB.de – Rohrsysteme und Montagezubehör">
-          <img src="/brand/shop-bkb-logo.png" alt="Shop-BKB.de – Rohrsysteme und Montagezubehör, Klima, Heizung, Sanitär" width="452" height="118" />
+          <img src="/brand/shop-bkb-logo.webp" alt="Shop-BKB.de – Rohrsysteme und Montagezubehör, Klima, Heizung, Sanitär" width="452" height="118" />
         </a>
         <div class="hero-inner">
           <div class="hero-logo" aria-hidden="true">
@@ -86,11 +88,22 @@
           <div class="hero-cta">
             <a class="btn-primary" href="./zeichnen.html#2d" id="cta-2d">Neue 2D-Zeichnung</a>
             <a class="btn-ghost" href="./zeichnen.html#3d" id="cta-3d">3D-Teil konstruieren</a>
-            <button type="button" class="btn-ghost" id="cta-code" title="Sechs Ziffern vom anderen Gerät eintippen und dort mitarbeiten" hidden>Raum-Code eingeben</button>
+            <button type="button" class="btn-ghost" id="cta-code" title="Sechs Ziffern vom anderen Gerät eintippen und dort mitarbeiten">Raum-Code eingeben</button>
           </div>
           <a class="hero-lief" id="hero-lief" href="./lieferanten-angebot.html"><b>Du bist Lieferant?</b> Der Planer mit deinem Logo →</a>
         </div>
       </section>
+
+      <!-- nur Handy und Tablet: alle Bereiche als App-Symbole (Gestaltung: src/mobile/mobile.css) -->
+      <nav class="m-apps" aria-label="Bereiche öffnen">
+        <a class="m-app" href="./zeichnen.html#2d"><span class="m-app-icon" data-icon="sheet" data-icon-size="30" style="--c: #4a90d9"></span><span class="m-app-name">2D-Zeichnung</span></a>
+        <a class="m-app" href="./zeichnen.html#3d"><span class="m-app-icon" data-icon="cube" data-icon-size="30" style="--c: #7c6cf2"></span><span class="m-app-name">3D-CAD</span></a>
+        <a class="m-app" href="./baugruppe.html"><span class="m-app-icon" data-icon="assembly" data-icon-size="30" style="--c: #d9a520"></span><span class="m-app-name">Baugruppen</span></a>
+        <a class="m-app" href="./planung.html"><span class="m-app-icon" data-icon="pipe" data-icon-size="30" style="--c: #36a873"></span><span class="m-app-name">Leitungsplanung</span></a>
+        <a class="m-app" href="./struktur.html"><span class="m-app-icon" data-icon="mindmap" data-icon-size="30" style="--c: #e0609f"></span><span class="m-app-name">Mindmap</span></a>
+        <a class="m-app" href="./kuehllast.html"><span class="m-app-icon" data-icon="snow" data-icon-size="30" style="--c: #3fb4e6"></span><span class="m-app-name">Kühllast</span></a>
+        <a class="m-app" href="./besprechung.html"><span class="m-app-icon" data-icon="meet" data-icon-size="30" style="--c: #22c55e"></span><span class="m-app-name">Besprechung</span></a>
+      </nav>
 
       <!-- nur im Windows-Programm sichtbar: zuletzt geöffnete Projekte (src/home/recentFiles.ts) -->
       <section class="recent" id="recent" aria-labelledby="recent-title" hidden></section>
@@ -347,7 +360,7 @@
       <section class="shopad reveal" id="shop" aria-labelledby="shopad-title">
         <div class="shopad-top">
           <div class="shopad-text">
-            <img class="shopad-logo" src="/brand/shop-bkb-logo.png" alt="Shop-BKB.de" width="452" height="118" loading="lazy" />
+            <img class="shopad-logo" src="/brand/shop-bkb-logo.webp" alt="Shop-BKB.de" width="452" height="118" loading="lazy" />
             <h2 id="shopad-title">Fertig geplant? <span>Hier ist das Material.</span></h2>
             <p>Klimaleitungen, Rohre, Fittinge, Kabelkanäle, Pumpen und Konsolen. Über 1.600 Artikel für Klima, Heizung und Sanitär.</p>
             <a class="shopad-go" href="https://www.shop-bkb.de/" target="_blank" rel="noopener">Zum Shop</a>
