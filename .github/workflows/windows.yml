@@ -1,5 +1,5 @@
 # Windows-Programm (Ordner desktop/): baut die Setup-Datei auf einem echten Windows-Rechner, installiert und prüft sie.
-# Die Datei wird absichtlich NICHT hochgeladen: Das Repository ist öffentlich, jeder könnte sie sonst laden.
+# Die Datei wird hier nicht hochgeladen: Heruntergeladen wird nur unter www.shop-bkb.de/programme.
 name: Windows-Programm prüfen
 on:
   pull_request:

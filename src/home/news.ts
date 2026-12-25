@@ -36,6 +36,16 @@ export const NEWS: NewsItem[] = [
   },
   {
     date: "2026-12-25",
+    area: "Alle Bereiche",
+    title: "bkbCAD X als Windows-Programm",
+    text: "bkbCAD X gibt es jetzt auch zum Herunterladen für deinen Windows-PC, kostenlos und ohne Anmeldung. Du zeichnest auch ohne Internet weiter, und deine letzten Projekte stehen mit Bild auf der Startseite. Neue Funktionen kommen als Update direkt ins Programm.",
+    image: "./news/windows-programm.webp",
+    imageAlt: "Startseite im Windows-Programm mit den zuletzt geöffneten Projekten",
+    href: "./index.html#programme",
+    linkText: "Zum Download",
+  },
+  {
+    date: "2026-12-25",
     area: "Leitungsplanung",
     title: "Mehrere Innengeräte, ein Außengerät",
     text: "Setzt du ein Außengerät, sagst du gleich, wie viele Innengeräte dran sollen, und seine Größe im Plan passt sich an. Laufen Leitungen zusammen, fragt das Programm, ob jedes Innengerät seine eigene Leitung bis zum Außengerät bekommt. Die zählt dann mit ihrer ganzen Länge in Stückliste und Warenkorb, und beim gemeinsamen Kabelkanal siehst du, welche Größe reicht.",

@@ -1,0 +1,18 @@
+/* Startseite: Programme für den PC (Download unter www.shop-bkb.de/programme) */
+.progs { margin: 1.8rem 0; }
+.progs > h2 { margin: 0 0 1rem; font-size: clamp(1.6rem, 3vw, 2.3rem); line-height: 1.1; color: #fff; }
+.progs-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 1rem; }
+.prog { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; padding: clamp(1.1rem, 2.4vw, 1.8rem); border: 1px solid var(--border); border-radius: 22px; background: var(--soft); }
+.prog img { display: block; width: 100%; height: auto; aspect-ratio: 11 / 7; object-fit: contain; margin-bottom: 1.2rem; }
+.prog h3 { margin: 0; font-size: 1.5rem; color: #fff; }
+.prog p { margin: 0.5rem 0 1.2rem; max-width: 52ch; color: #c3c9d1; font-size: 1rem; line-height: 1.55; }
+.prog > .btn-primary, .prog-do { margin-top: auto; }
+.prog-do { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.prog small { display: block; margin-top: 0.7rem; color: #c3c9d1; font-size: 0.95rem; line-height: 1.45; }
+.prog .prog-hinweis { margin: auto 0 0; }
+.prog-hinweis a { display: inline-flex; align-items: center; min-height: 44px; }
+.nur-programm, .im-programm .nur-web, .am-handy, .m .am-pc { display: none; }
+.im-programm .nur-programm { display: inline; }
+.m .am-handy { display: block; }
+.m .prog-do > a { flex: 1 1 100%; justify-content: center; }
+.im-programm .prog { max-width: 640px; }

@@ -28,3 +28,4 @@ Online-Adresse aus, deshalb gehen Einladungslinks auch auf dem Handy und im Brow
   (`programm/projekte.cjs`, Gegenstück in `src/desktop.ts` und `src/home/recentFiles.ts`). Gespeichert wird in „Dokumente\bkbCAD X“.
 - Zeichnungen aus dem Browser erscheinen nicht von selbst im Programm: dort als Datei speichern, hier öffnen.
 - Die Setup-Datei ist nicht signiert, Windows warnt deshalb beim ersten Start.
+- Öffentlich gibt es sie als ZIP unter www.shop-bkb.de/programme. Bei einer neuen Datei dort Version, Datum, Größe und Prüfsumme mit ändern.
