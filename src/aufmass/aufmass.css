@@ -162,7 +162,7 @@ body .au-root .au-map.big { width: min(280px, calc(100% - 116px)); height: auto;
 body.bkb .au-root .au-side [aria-pressed="true"] { background: #2f7be0; border-color: #8fc0ff; }
 .au-pick-top { display: grid; gap: 8px; min-width: 0; } .au-storeys { display: flex; gap: 8px; overflow-x: auto; } .au-storeys:empty { display: none; } body .au-root .au-storeys button { min-height: 44px; padding: 0 16px; border-radius: 22px; border: 1px solid rgba(255, 255, 255, .3); background: #1d252e; color: #fff; font-weight: 700; white-space: nowrap; } body .au-root .au-storeys [aria-pressed="true"] { background: #2f7be0; border-color: #8fc0ff; }
 /* Karte statt Figur, endet über dem Zielkreis in der Bildmitte */
-body .au-root .au-map.au-map-stand:not(.big) { top: calc(80px + env(safe-area-inset-top)); width: min(240px, calc(100% - 116px), calc(50dvh - 118px)); height: auto; aspect-ratio: 1; } .au-root:has(.au-map-stand) .au-guide { visibility: hidden; }
+body .au-root .au-map.au-map-stand:not(.big) { top: calc(80px + env(safe-area-inset-top)); width: min(240px, calc(100% - 116px), calc(50dvh - 118px)); height: auto; aspect-ratio: 1; } body .au-root:has(.au-map-stand) .au-guide:not(.big) { left: auto; right: 8px; top: calc(80px + env(safe-area-inset-top)); width: min(164px, calc(100% - min(240px, calc(100% - 116px), calc(50dvh - 118px)) - 24px)); height: auto; aspect-ratio: 160 / 118; }
 .au-pick-map { position: absolute; inset: 0; z-index: 4; display: grid; grid-template-rows: auto auto 1fr auto; gap: 10px; padding: calc(14px + env(safe-area-inset-top)) 14px calc(14px + env(safe-area-inset-bottom)); background: #12171d; }
 .au-pick-map h3 { margin: 0; font-size: 21px; font-weight: 800; color: #fff; } .au-pick-map .au-p { min-height: 2.7em; }
 .au-pick-pic { position: relative; min-height: 0; overflow: hidden; border-radius: 16px; background: #0b0e12; } .au-pick-pic > svg { position: absolute; inset: 0; } .au-pick-small { height: 210px; } .au-pick-small > svg { pointer-events: none; }
@@ -199,3 +199,16 @@ body .au-root .au-updown button { min-height: 46px; display: flex; align-items: 
   .au-updown { position: fixed; top: 66px; left: 50%; transform: translateX(-50%); width: min(25rem, 56%); }
   .au-see-pic svg { max-height: 130px; }
 }
+/* Was ist mit „Ecke“ gemeint? Nahaufnahme, Umriss ums Fadenkreuz und Wegweiser zur nächsten Ecke */
+.g-near-l { fill: #6b7783; } .g-near-r { fill: #55606b; } .g-near-f { fill: #8a6a48; } .g-near-e { fill: none; stroke: #fff; stroke-width: 2.5; } .g-near-o { fill: none; stroke: #4be38a; stroke-width: 4; } .g-word { fill: #fff; font: 800 13px system-ui, sans-serif; text-anchor: middle; }
+.au-ghost { position: absolute; left: 50%; top: 50%; width: 240px; height: 240px; transform: translate(-50%, -50%); pointer-events: none; } .au-ghost svg { width: 100%; height: 100%; overflow: visible; }
+.au-ghost path { fill: none; stroke: #fff; stroke-width: 4; stroke-linecap: round; stroke-dasharray: 9 9; } .au-ghost path.o { stroke: rgba(0, 0, 0, .55); stroke-width: 7; } .au-ghost text { fill: #fff; font: 800 15px system-ui, sans-serif; text-anchor: middle; paint-order: stroke; stroke: rgba(0, 0, 0, .7); stroke-width: 4px; }
+.au-ghost.ok path:not(.o) { stroke: #4be38a; stroke-dasharray: none; } .au-sheeted .au-ghost { visibility: hidden; }
+.au-there { position: absolute; left: 50%; top: calc(50% + 128px); transform: translateX(-50%); padding: 8px 14px; border-radius: 16px; background: #ffd166; color: #2b2000; font-size: 16px; font-weight: 800; white-space: nowrap; pointer-events: none; }
+.au-there.in { left: clamp(110px, calc(50% + var(--x)), calc(100% - 110px)); } .au-there.in::before { content: ""; position: absolute; left: 50%; bottom: 100%; width: 0; height: 220px; margin-left: -2px; border-left: 4px dashed #ffd166; }
+@media (max-height: 700px) { .au-ghost { width: 190px; height: 190px; } .au-there { top: calc(50% + 74px); padding: 5px 12px; font-size: 14px; } }
+@media (orientation: landscape) and (max-height: 520px) { .au-ghost { width: 150px; height: 150px; } .au-there { top: 64px; } .au-there.in::before { bottom: auto; top: 100%; height: 90px; } body .au-root .au-guide.big { width: 190px; } }
+.g-no { fill: #e5484d; stroke: #fff; stroke-width: 1.5; } .g-no-x { stroke: #fff; stroke-width: 2.5; stroke-linecap: round; } .g-no-t { fill: #ffb3b5; font: 800 11px system-ui, sans-serif; text-anchor: middle; paint-order: stroke; stroke: #2a3138; stroke-width: 3px; }
+.g-yes { fill: #1f9d57; stroke: #fff; stroke-width: 1.5; } .g-yes-x { fill: none; stroke: #fff; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; } .g-yes-t { fill: #fff; font: 800 12px system-ui, sans-serif; text-anchor: middle; }
+.au-edge[data-at="up"] { height: 26%; } .au-edge[data-at="down"] { top: 50%; height: 22%; }
+@media (max-width: 380px) { body .au-root .au-updown button { font-size: 14px; padding: 0 2px; white-space: nowrap; } .au-updown svg { display: none; } }

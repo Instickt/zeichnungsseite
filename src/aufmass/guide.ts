@@ -1,6 +1,6 @@
 /** Kleine bewegte Anleitung im Kamerabild: Eine Figur macht den nächsten Schritt vor. Gezeichnet als SVG, keine Bilddateien. */
 type P = [number, number];
-export type Guide = "geraet" | "boden" | "fuss" | "punkt" | "hoch" | "runter" | "rechts" | "links" | "frei" | "decke" | "raum" | "standort" | "hoehe" | "loch" | "band" | "ecken" | "oben" | "mass" | "schwenk" | "wandecken" | "kasten" | "deckecken" | "deckerunter";
+export type Guide = "geraet" | "boden" | "fuss" | "punkt" | "hoch" | "runter" | "rechts" | "links" | "frei" | "decke" | "raum" | "standort" | "hoehe" | "loch" | "band" | "ecken" | "oben" | "mass" | "schwenk" | "wandecken" | "kasten" | "deckecken" | "deckerunter" | "eckenah" | "deckenah";
 
 const DUR = "3.6s", GROUND = 104, WALL = 138, STEPS = 14;
 /** ein Durchlauf: 72 % Bewegung, dann stehen lassen, damit man das Ergebnis sieht */
@@ -36,6 +36,11 @@ const front = `<rect class="g-wall" x="6" y="6" width="148" height="92"/><path c
 const label = (x: number, y: number, t: string) => `<g class="g-tap"><rect x="${x - 21}" y="${y - 9}" width="42" height="17" rx="8.5"/><text x="${x}" y="${y + 4}">${t}</text><animate attributeName="opacity" dur="${DUR}" repeatCount="indefinite" keyTimes="0;${MOVE};${MOVE + 0.04};1" values="0;0;1;1"/></g>`;
 const slide = (dx: number) => `<animateTransform attributeName="transform" type="translate" dur="${DUR}" repeatCount="indefinite" keyTimes="0;.12;${MOVE};1" values="0 0;0 0;${dx} 0;${dx} 0"/>`;
 
+/** Nahaufnahme einer Raumecke: zwei Wände stoßen aneinander und treffen auf den Boden bzw. die Decke; der Ring sitzt genau auf dem Punkt */
+function near(up: boolean): string {
+  const y = (v: number) => (up ? 118 - v : v), C = y(68), word = (x: number, v: number, t: string) => `<text class="g-word" x="${x}" y="${y(v) + 4}">${t}</text>`;
+  return `<path class="g-near-l" d="M0 ${y(0)}H80V${C}L0 ${y(108)}z"/><path class="g-near-r" d="M160 ${y(0)}H80V${C}L160 ${y(108)}z"/><path class="g-near-f" d="M80 ${C}L0 ${y(108)}V${y(118)}H160V${y(108)}z"/><path class="g-near-e" d="M80 ${y(0)}V${C}M80 ${C}L0 ${y(108)}M80 ${C}L160 ${y(108)}"/>${word(38, 20, "Wand")}${word(122, 20, "Wand")}${word(96, 107, up ? "Decke" : "Boden")}<circle class="g-no" cx="28" cy="${y(94)}" r="9"/><path class="g-no-x" d="M24 ${y(94) - 4}l8 8M32 ${y(94) - 4}l-8 8"/><text class="g-no-t" x="34" y="${y(76) + (up ? 9 : 0)}">nur Kante</text><rect class="g-yes" x="99" y="${y(54) - 10}" width="56" height="20" rx="10"/><path class="g-yes-x" d="M106 ${y(54)}l4 4 7-8"/><text class="g-yes-t" x="135" y="${y(54) + 4}">Ecke</text><circle class="g-near-o" cx="80" cy="${C}" r="13"><animate attributeName="r" values="20;11;11;20" keyTimes="0;.3;.8;1" dur="2.4s" repeatCount="indefinite"/></circle><circle class="g-dot" cx="80" cy="${C}" r="4.5"/>`;
+}
 const DRAW: Record<Guide, () => string> = {
   geraet: () => `${floor}${wall}<g class="g-unit"><rect x="4" y="80" width="25" height="24" rx="2"/><circle cx="14" cy="92" r="7"/></g>${person(40)}${sweep(phoneAt(40), [[40, GROUND], [WALL, GROUND]], true)}${label(112, 84, "Wand")}`,
   boden: () => `${floor}${wall}${person(30)}${sweep(phoneAt(30), [[62, GROUND], [WALL, GROUND]], true)}`,
@@ -54,6 +59,9 @@ const DRAW: Record<Guide, () => string> = {
   band: () => `${floor}<path class="g-dim" d="M57 ${GROUND - 4}H146M57 ${GROUND - 9}v10M87 ${GROUND - 8}v8M117 ${GROUND - 8}v8M146 ${GROUND - 9}v10"/>${person(40)}${sweep(phoneAt(40), [[70, GROUND - 4], [146, GROUND - 4]], false)}<text class="g-text" x="112" y="84">2 m</text>`,
   // Raum von schräg oben: eine Ecke nach der anderen, danach eine Ecke oben
   ecken: () => `<path class="g-wall" d="M30 22H130V62H30z"/><path class="g-floor" d="M30 62H130L150 108H10z M30 22V62M130 22V62"/>${sweep([80, 96], [[14, 106], [30, 62], [130, 62], [146, 106], [14, 106]], true)}`,
+  // ganz nah: Was ist mit „Ecke“ gemeint?
+  eckenah: () => near(false),
+  deckenah: () => near(true),
   deckecken: () => `<path class="g-wall" d="M30 40H130V84H30z"/><path class="g-floor" d="M30 40H130L150 6H10z M30 40V84M130 40V84"/><path class="g-door" d="M36 62h34v40h-34zM84 56h40v46h-40z"/>${sweep([80, 112], [[14, 8], [30, 40], [130, 40], [146, 8], [14, 8]], true)}`,
   deckerunter: () => `<path class="g-wall" d="M30 22H130V96H30z"/><path class="g-pipe" d="M10 4L30 22H130L150 4"/><path class="g-floor" d="M30 96H130M30 22V96M130 22V96"/><path class="g-door" d="M36 52h40v44h-40z"/>${sweep([80, 114], [[104, 22], [104, 96]], true)}`,
   oben: () => `<path class="g-wall" d="M30 22H130V62H30z"/><path class="g-pipe" d="M10 108L30 62H130L150 108z"/><path class="g-floor" d="M30 22V62M130 22V62M30 22L10 2M130 22L150 2"/>${sweep([80, 96], [[130, 62], [130, 22]], true)}`,

@@ -171,6 +171,10 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
   const cross = h("button", { type: "button", class: "au-cross", id: "au-cross", "aria-label": "Punkt hier setzen" }, h("i"));
   /** grüner Strich auf der erkannten Raumkante */
   const edgeLine = h("i", { class: "au-edge", id: "au-edge" }); edgeLine.hidden = true;
+  /** Umriss der gemeinten Ecke rund ums Fadenkreuz: So muss es im Kamerabild aussehen */
+  const ghost = h("div", { class: "au-ghost", id: "au-ghost", "aria-hidden": "true" }); ghost.hidden = true;
+  /** wo die nächste Ecke aus dem Plan ungefähr ist, oder wohin man sich dafür drehen muss */
+  const there = h("div", { class: "au-there", id: "au-there", role: "status" }); there.hidden = true;
   /** Raum unten am Boden oder oben an der Decke zeichnen, wählbar vor der ersten Ecke */
   let drawUp = false;
   const upBtn = (id: string, up: boolean, icon: string, text: string) => { const b = h("button", { type: "button", role: "radio", id }, svg(icon), h("span", { text })); b.addEventListener("click", () => { if (phase.k !== "room") return; drawUp = up; phase = { ...phase, up }; redraw(); }); return b; };
@@ -183,14 +187,14 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
   const done = h("button", { type: "button", class: "au-foot-b au-done", id: "au-done" }, h("span", { text: "Fertig" }));
   const shut_ = h("button", { type: "button", class: "au-foot-b au-shut", id: "au-room-close" }, h("span", { text: "Raum schließen" })); shut_.hidden = true;
   const sheet = h("div", { class: "au-sheet", id: "au-sheet", role: "dialog", "aria-modal": "false" });
-  const show = h("button", { type: "button", class: "au-guide", id: "au-guide", "aria-label": "Anleitung größer oder kleiner" }); show.addEventListener("click", () => show.classList.toggle("big"));
+  const show = h("button", { type: "button", class: "au-guide", id: "au-guide", "aria-label": "Anleitung größer oder kleiner" }); show.addEventListener("click", () => { bigBy = "hand"; show.classList.toggle("big"); }); let bigBy = "";
   /** Weg von oben: Man sieht sofort, wenn eine Ecke falsch herum ist */
   const map = h("button", { type: "button", class: "au-map", id: "au-map", "aria-label": "Weg von oben, größer oder kleiner" }); map.hidden = true; map.addEventListener("click", () => map.classList.toggle("big"));
   const floorMap = plan ? new FloorMap(site!, 104) : null;
   const note = h("p", { class: "au-note", role: "alert" }); note.hidden = true;
   const ui = h("div", { class: "au-ui" }, tags,
     h("header", { class: "au-top" }, close, h("div", { class: "au-head" }, h("div", { class: "au-where" }, tradeIcon("klima"), place), total), undoB, redoB),
-    edgeLine, cross, crossTag, live, show, map, side, note, h("footer", { class: "au-foot" }, upDown, hint, h("div", { class: "au-foot-row" }, more, main, shut_, done)), sheet);
+    there, ghost, edgeLine, cross, crossTag, live, show, map, side, note, h("footer", { class: "au-foot" }, upDown, hint, h("div", { class: "au-foot-row" }, more, main, shut_, done)), sheet);
   const root = h("div", { class: "au-root", id: "aufmass" }, stage, ui);
   document.body.append(root); document.documentElement.classList.add("au-open");
   sheet.hidden = true; ui.classList.add("au-off");
@@ -271,6 +275,7 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
     const ray = x && rayToWorld(frame, x);
     target = null; snapped = false; way = null; wrong = null; onLevel = "";
     if (x && (phase.k === "room" || phase.k === "sweep")) gather(x);
+    if (x && ((phase.k === "room" && !phase.top) || phase.k === "span")) seeEdge(); else if (phase.k !== "stand" && edge !== null) { edge = null; edgeLine.hidden = true; }
     if (x && phase.k === "stand") { target = onPlane(x, v3(0, 0, 0), UP, 15_000) ?? (flat(x.d) && add(x.o, x.d, 3000)); snapped = !!seeEdge(); }
     else if (ray && phase.k === "draw" && walk) {
       const hit = walk.aim(ray), got = hit && walk.route(endOf(run()!), phase.heading.surf, hit);
@@ -341,11 +346,12 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
 
   /** welchen Schritt die kleine Figur gerade vormacht */
   function guideFor(): Guide {
-    if (phase.k === "stand") return "ecken";
+    if (phase.k === "stand") return "eckenah";
     if (walk) return "frei";
     if (phase.k === "sweep") return "schwenk";
     if (phase.k === "span") return "wandecken";
     if (phase.k === "box") return "kasten";
+    if (phase.k === "room" && !phase.top && !shape()!.wall && !shape()!.pts.length) return phase.up ? "deckenah" : "eckenah";
     if (phase.k === "room" && phase.up) return phase.top ? "deckerunter" : "deckecken";
     if (phase.k === "room" && shape()!.wall && !phase.top) return "wandecken";
     if (phase.k === "room") return phase.top ? "oben" : "ecken";
@@ -396,11 +402,11 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
       const n = x!.pts.length;
       if (phase.up && phase.top) { text = target ? "Jetzt an einer Wand runter: Ziele auf die Stelle, an der eine Wand auf den Boden trifft. Egal welche, Hauptsache du siehst den Boden." : "Zieh das Handy an einer freien Wand nach unten, bis zum Boden."; big = "Boden ist hier"; }
       else if (phase.up && x!.wall) { text = !target ? "Zieh das Handy nach oben, bis zur Oberkante der Wand." : `Ziele oben in die ${n ? "rechte" : "linke"} Ecke der Wand.`; big = `${n ? "Rechte" : "Linke"} Ecke setzen`; }
-      else if (phase.up && !snapped) { text = !target ? "Zieh das Handy nach oben, bis zur Decke." : n === 0 ? "Bleib an einer Stelle stehen. Ziele oben in die erste Ecke, wo die Wände auf die Decke treffen." : n < 3 ? "Dreh dich weiter und ziele oben in die nächste Ecke." : "Nächste Ecke oben. War das die letzte, tippe auf „Raum schließen“."; big = `Ecke ${n + 1} setzen`; }
+      else if (phase.up && !snapped) { text = !target ? "Zieh das Handy nach oben, bis zur Decke." : n === 0 ? "Bleib stehen. Ziele auf den Punkt ganz oben in der Raumecke, wo zwei Wände und die Decke zusammentreffen." : n < 3 ? "Dreh dich weiter und ziele oben in die nächste Ecke." : "Nächste Ecke oben. War das die letzte, tippe auf „Raum schließen“."; big = `Ecke ${n + 1} setzen`; }
       else if (x!.wall) { text = !target ? (phase.top ? "Ziele auf eine Ecke der Wand und zieh das Handy nach oben." : "Ziele auf den Boden.") : phase.top ? "Jetzt die Höhe: Ziele auf die Oberkante der Wand, genau über einer der beiden Ecken." : `Stell dich so, dass du die ganze Wand siehst. Ziele unten in die ${n ? "rechte" : "linke"} Ecke.`; big = phase.top ? "Oberkante setzen" : `${n ? "Rechte" : "Linke"} Ecke setzen`; }
       else if (phase.top) { text = target ? "Jetzt die Höhe: Ziele auf eine Ecke oben an der Decke, genau über einer Ecke unten." : "Ziele auf eine Ecke vom Raum und zieh das Handy nach oben."; big = "Ecke oben setzen"; }
       else if (snapped) { text = "Das ist wieder die erste Ecke. Tippe, dann ist der Raum geschlossen."; big = "Raum schließen"; }
-      else { text = !target ? "Ziele auf den Boden." : n === 0 ? "Bleib an einer Stelle stehen, von der du alle Ecken siehst. Ziele unten in die erste Ecke." : n < 3 ? "Dreh dich weiter und ziele unten in die nächste Ecke." : "Nächste Ecke unten. War das die letzte, tippe auf „Raum schließen“."; big = `Ecke ${n + 1} setzen`; }
+      else { text = !target ? (n ? "Ziele auf den Boden." : "Halte das Handy nach unten zum Boden, dorthin, wo zwei Wände zusammenstoßen.") : n === 0 ? "Bleib stehen. Ziele auf den Punkt ganz unten in der Raumecke, wo zwei Wände und der Boden zusammentreffen." : n < 3 ? "Dreh dich weiter zur nächsten Raumecke und ziele wieder unten auf den Punkt." : "Nächste Ecke unten. War das die letzte, tippe auf „Raum schließen“."; big = `Ecke ${n + 1} setzen`; }
       if (target && !phase.top && sight && dist(toWorld(frame, sight.o), target) > FAR) text = "Diese Ecke ist weit weg und wird ungenau. Miss die Wand nach und tippe die Länge am Ende ein.";
     } else if (phase.k === "sweep") {
       const k = turnedBy(); text = "Halte das Handy gerade nach vorn und dreh dich einmal langsam rundum. Ich suche dabei Türen und Fenster."; big = `Umdrehen: ${Math.round(k * 100)} %`;
@@ -411,7 +417,7 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
       text = !target ? "Ziele auf eine Wand vom Raum." : phase.first ? "Jetzt auf die Ecke schräg gegenüber oben." : "Ziele auf eine untere Ecke der Tür oder vom Fenster."; big = phase.first ? "Ecke oben setzen" : "Ecke unten setzen";
     } else if (phase.k === "stand") {
       const n = phase.got.length, c = phase.want[n];
-      text = target ? `${n === 2 ? "Gut. Noch eine Ecke, dann sitzt es. " : phase.want.length > 1 ? `Ecke ${n + 1}: ` : ""}Ziele unten in die ${c.door ? "Türkante" : "Ecke"}, die auf der Karte gelb ist. Steht etwas davor, ziele weiter oben auf die Ecke.` : "Halte das Handy gerade nach vorn."; big = `Ecke ${n + 1} ist hier`;
+      text = target ? `${n === 2 ? "Gut. Noch eine Ecke, dann sitzt es. " : phase.want.length > 1 ? `Ecke ${n + 1}: ` : ""}Ziele auf den Punkt ganz unten ${c.door ? "an der Türkante, wo sie auf den Boden trifft" : "in der Raumecke, wo zwei Wände und der Boden zusammentreffen"}. Steht etwas davor, ziele weiter oben auf die Ecke.` : "Halte das Handy gerade nach vorn."; big = `Ecke ${n + 1} ist hier`;
     } else if (phase.k === "cal") {
       text = "Handy über den Anfang vom Zollstock halten und genau auf sein Ende zielen."; big = "Hier ist das Ende";
     } else if (phase.k === "draw" && walk) {
@@ -433,16 +439,41 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
     if (phase.k === "sweep") target = null;
     if (lastBig !== big) { main.textContent = big; lastBig = big; }
     const off = !target || (len !== null && len < MIN_LEG); if (main.disabled !== off) main.disabled = off;
-    const g = guideFor(); if (g !== guideNow) { guideNow = g; show.replaceChildren(guide(g)); }
-    const tag = phase.k === "start" && !needEdge() ? ((walk && markAt(target)?.label) || (phase.device ? "Außengerät" : onLevel || "Anfang")) : phase.k === "draw" && walk ? onLevel : phase.k === "find" && (!onWall() || base) ? phase.what : phase.k === "stand" && snapped ? "Kante erkannt" : "";
+    const g = guideFor(); if (g !== guideNow) {
+      // Bei der ersten Ecke groß, danach wieder klein, außer man hat selbst getippt
+      const first = g === "eckenah" || g === "deckenah"; if (first && !bigBy && phase.k !== "stand") { bigBy = "auto"; show.classList.add("big"); } else if (!first && bigBy === "auto") { bigBy = "done"; show.classList.remove("big"); }
+      guideNow = g; show.replaceChildren(guide(g));
+    }
+    paintGhost();
+    const tag = phase.k === "start" && !needEdge() ? ((walk && markAt(target)?.label) || (phase.device ? "Außengerät" : onLevel || "Anfang")) : phase.k === "draw" && walk ? onLevel : phase.k === "find" && (!onWall() || base) ? phase.what : edge !== null && (phase.k === "stand" || phase.k === "span" || (phase.k === "room" && !snapped)) ? "Rastet ein ✓" : "";
     if (crossTag.textContent !== tag) crossTag.textContent = tag;
     const noTag = !tag || !sheet.hidden; if (crossTag.hidden !== noTag) crossTag.hidden = noTag;
+  }
+  let ghostNow = "";
+  function paintGhost(): void {
+    const x = shape(), low = !sight || sight.d.z < 0.12, k = !sheet.hidden ? "" : phase.k === "stand" ? (target ? (low ? "boden" : "kante") : "") : phase.k === "span" ? "kante" : phase.k === "room" && !phase.top && !snapped ? `${phase.up ? "decke" : "boden"}${x!.wall ? (x!.pts.length ? " rechts" : " links") : ""}` : "";
+    if (k !== ghostNow) {
+      ghostNow = k; ghost.hidden = !k; const up = k.startsWith("decke"), y = (v: number) => (up ? 240 - v : v), left = !k.endsWith("rechts"), right = !k.endsWith("links"), line = k === "kante" ? "M120 10V96M120 144V230" : `M120 ${y(10)}V${y(96)}${left && !k.endsWith("links") || k.endsWith("rechts") ? `M100 ${y(131)}L18 ${y(178)}` : ""}${right && !k.endsWith("rechts") || k.endsWith("links") ? `M140 ${y(131)}L222 ${y(178)}` : ""}`;
+      const word = (px: number, py: number, t: string) => `<text x="${px}" y="${y(py) + 5}">${t}</text>`, one = / /.test(k);
+      ghost.innerHTML = k ? `<svg viewBox="0 0 240 240"><path class="o" d="${line}"/><path d="${line}"/>${one ? word(k.endsWith("links") ? 196 : 44, 30, "Wand") : word(44, 30, "Wand") + word(196, 30, "Wand")}${k === "kante" ? "" : word(120, 214, up ? (one ? "Oberkante" : "Decke") : "Boden")}</svg>` : "";
+    }
+    const on = edge !== null && !!k; edgeLine.dataset.at = k.startsWith("boden") ? "up" : k.startsWith("decke") ? "down" : ""; if (ghost.classList.contains("ok") !== on) ghost.classList.toggle("ok", on);
+    paintThere();
+  }
+  /** Ist schon eine Ecke gezeigt (oder die Richtung noch bekannt), weiß die Seite ungefähr, wo die nächste ist */
+  function paintThere(): void {
+    const c = phase.k === "stand" ? phase.want[phase.got.length] : null, dir = sight && flat(sight.d), from = walk?.at;
+    let yaw: number | null = null; if (phase.k === "stand" && from && c && dir) { const g = phase.got[0], c0 = phase.want[0]; yaw = turned && !distrust ? frame.yaw : g ? yawOf(add(c0.p, v3(from.x, from.y, c0.p.z), -1)) - g.az : null; }
+    if (yaw === null || !sheet.hidden || !c || !from || !dir) { if (!there.hidden) there.hidden = true; return; }
+    const cam = tracker?.camera() as { fov?: number; aspect?: number } | undefined, half = Math.tan(((cam?.fov ?? 60) * Math.PI) / 360) * (cam?.aspect ?? 1), n = (phase as { got: Shown[] }).got.length + 1;
+    const off = ((yawOf(add(c.p, v3(from.x, from.y, c.p.z), -1)) - yaw - yawOf(dir)) % 360 + 540) % 360 - 180, x = Math.abs(off) < 80 ? (-Math.tan((off * Math.PI) / 180) / half) * (viewW / 2) : Infinity, inside = Math.abs(x) < viewW / 2 - 24;
+    const text = inside ? `Ecke ${n} ist ungefähr hier` : off > 0 ? "← Weiter nach links drehen" : "Weiter nach rechts drehen →"; there.hidden = false; there.classList.toggle("in", inside); if (there.textContent !== text) there.textContent = text; there.style.setProperty("--x", inside ? `${x.toFixed(0)}px` : "0px");
   }
   function update(): void {
     const r = run(), rm = phase.k === "draw" ? r!.room : phase.k === "start" ? phase.room : phase.k === "span" ? phase.room : shape() ? shape()!.room : s.runs[s.runs.length - 1]?.room ?? s.rooms[0].id;
     place.textContent = phase.k === "stand" || (walk && !s.runs.length) ? "Vor Ort" : room(s, rm).name; total.textContent = phase.k === "stand" ? "Standort finden" : phase.k === "span" || shape()?.wall ? "Wand zeigen" : phase.k === "sweep" || phase.k === "box" ? "Türen und Fenster" : phase.k === "room" || !s.runs.length && shapes(s).some((x) => !x.wall) ? "Raum aufnehmen" : `Gesamt ${s.rough ? "≈ " : ""}${fmt(totalLength(s))}`;
     undoB.disabled = !undoStack.length && !base && !(phase.k === "find" && phase.back); redoB.disabled = !redoStack.length;
-    const st = phase.k === "stand"; if (!st) { edge = null; edgeLine.hidden = true; }
+    const st = phase.k === "stand"; if (phase.k === "idle") { edge = null; edgeLine.hidden = true; }
     const extra = phase.k === "sweep" || phase.k === "span" || phase.k === "box"; more.hidden = done.hidden = phase.k === "cal" || phase.k === "room" || extra || st; side.hidden = more.hidden && !st; ui.classList.toggle("au-one", more.hidden);
     for (const b of side.children) (b as HTMLElement).hidden = b.id === "au-swap" ? !st : b.id === "au-move" ? false : b.id === "au-walls" ? !walk || st : st || (!!plan && b.id === "au-jump");
     const only = phase.k === "room" && (!!shape()!.wall || (phase.up && phase.top)), noFloor = phase.k === "room" && phase.up && phase.top, word = extra || only ? (phase.k === "box" ? "Abbrechen" : noFloor ? "Boden nicht zu sehen" : only ? "Höhe weglassen" : "Überspringen") : "Raum schließen";
