@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyTicks, cleanTopic, topic } from "../src/struktur/model";
 import { assign } from "../src/struktur/person";
-import { fortschritt, wo, type TafelDaten, type Termin } from "../src/team/tafel";
+import { fortschritt, trageEin, verschiebe, wo, type Aufgabe, type TafelDaten, type Termin } from "../src/team/tafel";
 
 const jonas = { id: "j", name: "Jonas Weber", farbe: "#A9512A" };
 describe("Aufgaben an Personen", () => {
@@ -26,6 +26,29 @@ describe("Haken aus „Mein Betrieb“", () => {
     const m = map(); expect(applyTicks(m, { a: { status: "erledigt", am: "1" } }, "1").changed).toBe(false);
     expect(applyTicks(m, { b: { status: "erledigt", am: "2" }, weg: { status: "offen", am: "3" }, a: { status: "kaputt", am: "3" } }, "1").changed).toBe(false);
     expect(m.children[1].status).toBeFalsy();
+  });
+});
+describe("Verschieben auf der Tafel", () => {
+  const map = () => topic("Umbau", [topic("Bad", [], { id: "a", status: "offen", start: "2026-12-28", end: "2026-12-29", who: "j", owner: "Jonas Weber" })]);
+  it("übernimmt Tage und Person in die Mindmap", () => {
+    const m = map(); expect(applyTicks(m, { a: { start: "2027-01-04", ende: "2027-01-05", wer: "x", name: "Mia", am: "2" } }, "1").changed).toBe(true);
+    expect(m.children[0]).toMatchObject({ start: "2027-01-04", end: "2027-01-05", who: "x", owner: "Mia", status: "offen" });
+  });
+  it("leert Tage und Person und lässt Falsches weg", () => {
+    const m = map(); applyTicks(m, { a: { start: "", ende: "", wer: "", name: "", am: "2" } }, "1"); const t = m.children[0];
+    expect([t.start, t.end, t.who, t.owner]).toEqual([undefined, undefined, undefined, undefined]);
+    const n = map(); expect(applyTicks(n, { a: { start: "morgen", ende: "", am: "2" } }, "1").changed).toBe(false); expect(n.children[0].start).toBe("2026-12-28");
+  });
+  const a = (start: string, ende: string): Aufgabe => ({ id: "a", text: "", ast: 0, status: "offen", start, ende, wer: "", name: "" });
+  it("behält beim Verschieben die Dauer, auch über das Jahr", () => {
+    expect(verschiebe(a("2026-12-30", "2027-01-02"), 3)).toEqual({ start: "2027-01-02", ende: "2027-01-05" });
+    expect(verschiebe(a("", "2026-12-30"), 1)).toEqual({ start: "", ende: "2026-12-31" });
+    expect(verschiebe(a("2026-12-10", "2026-12-12"), "2026-12-28")).toEqual({ start: "2026-12-28", ende: "2026-12-30" });
+    expect(verschiebe(a("", ""), "2026-12-28")).toEqual({ start: "2026-12-28", ende: "2026-12-28" });
+  });
+  it("lässt sich zurücknehmen", () => {
+    const x = a("2026-12-28", "2026-12-28"), alt = trageEin({ team: [jonas] } as unknown as TafelDaten, x, { wer: "j", start: "2026-12-30", ende: "2026-12-30" });
+    expect(x).toMatchObject({ wer: "j", name: "Jonas Weber", start: "2026-12-30" }); expect(alt).toMatchObject({ wer: "", name: "", start: "2026-12-28" });
   });
 });
 describe("Wo ist wer", () => {

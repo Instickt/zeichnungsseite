@@ -352,13 +352,17 @@ export function mergeDocs(mine: StrukturDoc, theirs: StrukturDoc): MergeResult {
   return { doc, ...res };
 }
 
-/** Stände, die jemand in „Mein Betrieb“ oder auf der Tafel abgehakt hat, in die Mindmap übernehmen. Zurück kommt, bis wohin das erledigt ist. */
-export type Ticks = Record<string, { status: string; am: string }>;
+/** Was jemand in „Mein Betrieb“ oder auf der Tafel abgehakt, verschoben oder neu verteilt hat, in die Mindmap übernehmen. Zurück kommt, bis wohin das erledigt ist. */
+export type Ticks = Record<string, { status?: string; start?: string; ende?: string; wer?: string; name?: string; am: string }>;
 export function applyTicks(root: Topic, ticks: Ticks | undefined, since: string): { changed: boolean; until: string } {
   let changed = false, until = since;
   for (const [id, x] of Object.entries(ticks ?? {})) {
     if (x.am <= since) continue; if (x.am > until) until = x.am;
-    const t = find(root, id); if (t?.status && t.status !== x.status && (x.status === "offen" || x.status === "arbeit" || x.status === "erledigt")) { t.status = x.status; changed = true; }
+    const t = find(root, id); if (!t?.status) continue;
+    const set = <K extends "status" | "start" | "end" | "who" | "owner">(k: K, v: Topic[K] | ""): void => { if ((t[k] ?? "") === v) return; if (v) t[k] = v; else delete t[k]; changed = true; };
+    if (x.status === "offen" || x.status === "arbeit" || x.status === "erledigt") set("status", x.status);
+    if (x.start !== undefined && x.ende !== undefined && [x.start, x.ende].every((d) => d === "" || /^\d{4}-\d{2}-\d{2}$/.test(d))) { set("start", x.start); set("end", x.ende); }
+    if (x.wer !== undefined) { set("who", x.wer); set("owner", x.name ?? ""); }
   }
   return { changed, until };
 }

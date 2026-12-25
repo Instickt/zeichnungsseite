@@ -12,14 +12,16 @@ export interface TafelDaten { ich: string; firma: string; heute: string; team: M
 export interface TafelOptionen {
   /** Mindmap öffnen und zur Aufgabe springen */
   oeffne(mappe: string, aufgabe: string): void;
-  /** Stand einer Aufgabe ändern */
-  haken(mappe: string, aufgabe: string, status: Stand): Promise<void>;
+  /** Stand, Tage oder Person einer Aufgabe ändern */
+  haken(mappe: string, aufgabe: string, neu: Aenderung): Promise<void>;
   /** Termin öffnen. Ohne diese Angabe zeigt die Tafel ihn nur an. */
   termin?(id: string): void;
   fehler(text: string): void;
   /** Jemand wurde aus- oder eingeblendet */
   geblendet?(): void;
 }
+/** Tage immer zusammen, wer = "" heißt: niemand */
+export interface Aenderung { status?: Stand; start?: string; ende?: string; wer?: string }
 export interface Tafel { setze(d: TafelDaten): void; weg(): void }
 
 const ARTEN: Record<string, string> = { klima: "Klima", heizung: "Heizung", lueftung: "Lüftung", sanitaer: "Sanitär", elektro: "Elektro", urlaub: "Urlaub", reise: "Dienstreise", schulung: "Schulung", frei: "Nicht da", sonst: "Termin" };
@@ -70,10 +72,46 @@ export function mindmapBild(m: Mappe): string {
   return `<svg class="tt-mini" viewBox="0 0 380 ${hoch}" role="img" aria-label="Mindmap ${h(m.name)}">${seite(rechts, true)}${seite(links, false)}<rect x="140" y="${mitte - 19}" width="100" height="38" rx="19" fill="#d95f00"/><text x="190" y="${mitte + 4}" text-anchor="middle" font-size="12.500" font-weight="700" style="fill:#fff">${h(ab(m.name, 14))}</text></svg>`;
 }
 
+/** Änderung an einer Aufgabe eintragen. Zurück kommt, wie es vorher war. */
+export function trageEin(d: TafelDaten, a: Aufgabe, neu: Aenderung): Aenderung & { name: string } {
+  const alt = { status: a.status, start: a.start, ende: a.ende, wer: a.wer, name: a.name };
+  Object.assign(a, neu); if (neu.wer !== undefined) a.name = d.team.find((p) => p.id === neu.wer)?.name ?? ""; return alt;
+}
+/** Aufgabe verschieben: um so viele Tage, oder so, dass sie an diesem Tag beginnt. Wie lange sie dauert, bleibt gleich. */
+export function verschiebe(a: Aufgabe, wohin: number | string): { start: string; ende: string } {
+  const s = spanne(a); if (!s) return { start: String(wohin), ende: String(wohin) };
+  const n = typeof wohin === "number" ? wohin : zwischen(s[0], wohin); return { start: a.start && plus(a.start, n), ende: a.ende && plus(a.ende, n) };
+}
+const amTag = (a: { start: string; ende: string }): string => { const s = spanne(a); return !s ? "ohne Termin" : s[0] === s[1] ? `${wtag(s[0])}, ${kurz(s[0])}` : `${kurz(s[0])} bis ${kurz(s[1])}`; };
+function dialog(html: string, tun: (b: HTMLElement, zu: () => void, f: HTMLDialogElement) => void): HTMLDialogElement {
+  offenesFenster?.remove(); const f = document.createElement("dialog"); offenesFenster = f; f.className = "tt tt-fenster"; f.innerHTML = html; document.body.append(f);
+  f.addEventListener("click", (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>("[data-f]"); if (e.target === f || b?.dataset.f === "zu") f.close(); else if (b) tun(b, () => f.close(), f); }); f.addEventListener("close", () => f.remove()); f.showModal(); return f;
+}
+/** Eine Aufgabe ansehen, abhaken, verschieben und verteilen. Auch der Kalender von „Mein Betrieb“ öffnet dieses Fenster. */
+export function aufgabeFenster(d: TafelDaten, q: Mappe, a: Aufgabe, x: { oeffne(mappe: string, aufgabe: string): void; aendere(neu: Aenderung): void }): void {
+  const p = d.team.find((y) => y.id === a.wer), spaet = a.status !== "erledigt" && !!a.ende && a.ende < d.heute, f0 = farbe(q.aeste[a.ast]?.farbe ?? "#d95f00"); let wer = p?.id ?? "";
+  const person = (id: string, name: string, m?: Mensch): string => `<button type="button" data-f="wer" data-id="${h(id)}" aria-pressed="${id === wer}">${m ? kopfbild(m) : '<i class="tt-kopf" style="--f:#7d8894" aria-hidden="true">–</i>'}<span>${h(name)}</span></button>`;
+  const f = dialog(`<h2>${h(a.text)}</h2><p class="tt-pfad" style="--f:${f0}">${h([q.name, q.aeste[a.ast]?.text].filter(Boolean).join(", "))}</p><div class="tt-stand" role="group" aria-label="Stand">${(Object.keys(STAND) as Stand[]).map((s) => `<button type="button" data-f="stand" data-s="${s}" aria-pressed="${s === a.status}">${zeichen(s)}${STAND[s]}</button>`).join("")}</div>
+${q.offen ? `<h3>Wer macht das?</h3><div class="tt-personen" role="group" aria-label="Wer macht das?">${d.team.map((m) => person(m.id, m.name, m)).join("")}${person("", a.name && !p ? a.name : "Niemand")}</div><h3>Wann?</h3>${spaet ? `<p class="spaet">Überfällig seit ${kurz(a.ende)}</p>` : ""}<div class="tt-wann"><label>Beginn<input type="date" name="start" value="${a.start}"></label><label>Fertig bis<input type="date" name="ende" value="${a.ende}"></label></div><div class="tt-schnell">${spanne(a) ? '<button type="button" data-f="um" data-n="1">1 Tag später</button><button type="button" data-f="um" data-n="7">1 Woche später</button>' : '<button type="button" data-f="tag" data-n="0">Heute</button><button type="button" data-f="tag" data-n="1">Morgen</button>'}</div><p class="tt-falsch spaet" role="alert"></p>` : `<dl><dt>Wer</dt><dd>${p ? `${kopfbild(p)} ${h(p.name)}` : "Noch nicht verteilt"}</dd><dt>Wann</dt><dd${spaet ? ' class="spaet"' : ""}>${h(spaet ? `überfällig seit ${kurz(a.ende)}` : amTag(a))}</dd></dl>`}
+<div class="tt-fuss">${q.offen ? '<button type="button" class="tt-haupt" data-f="sichern" disabled>Speichern</button><button type="button" data-f="oeffne">In der Mindmap zeigen</button>' : ""}<button type="button" data-f="zu">Schließen</button></div>`, (b, zu) => {
+    const w = b.dataset.f; if (w === "oeffne") { zu(); x.oeffne(q.id, a.id); return; }
+    if (w === "stand") { const s = b.dataset.s as Stand, n = s === a.status ? {} : { status: s }, g = q.offen ? geaendert() : {}; if (g === null) return; zu(); if (Object.keys(n).length + Object.keys(g).length) x.aendere({ ...g, ...n }); return; }
+    if (w === "wer") { wer = b.dataset.id ?? ""; f.querySelectorAll<HTMLElement>("[data-f=wer]").forEach((k) => k.setAttribute("aria-pressed", String(k === b))); }
+    if (w === "um" || w === "tag") { const n = Number(b.dataset.n), v = w === "tag" ? { start: plus(d.heute, n), ende: plus(d.heute, n) } : verschiebe({ ...a, start: von().value, ende: bis().value }, n); if (w === "um" && !von().value && !bis().value) return; von().value = v.start; bis().value = v.ende; }
+    if (w === "sichern") { const g = geaendert(true); if (!g) return; zu(); x.aendere(g); return; }
+    pruefe();
+  });
+  const von = (): HTMLInputElement => f.querySelector("[name=start]")!, bis = (): HTMLInputElement => f.querySelector("[name=ende]")!;
+  /** Was anders ist als vorher, oder null, wenn das Ende vor dem Beginn liegt */
+  const geaendert = (sagen = false): Aenderung | null => { const s = von().value, e = bis().value; if (s && e && e < s) { if (sagen) f.querySelector(".tt-falsch")!.textContent = "Das Ende liegt vor dem Beginn."; return null; } return { ...(wer !== (p?.id ?? "") && { wer }), ...((s !== a.start || e !== a.ende) && { start: s, ende: e }) }; };
+  const pruefe = (): void => { const g = geaendert(true); if (g) f.querySelector(".tt-falsch")!.textContent = ""; f.querySelector<HTMLButtonElement>("[data-f=sichern]")!.disabled = !g || !Object.keys(g).length; };
+  f.addEventListener("input", pruefe); f.addEventListener("change", pruefe);
+}
+
 interface Stueck { von: string; bis: string; /** Beschriftung, um die Breite zu schätzen */ text: string; /** Platz für die Zeichen davor */ vorn: number; html: (stil: string, aussen: string) => string; schluessel: string }
 let offenesFenster: HTMLDialogElement | null = null;
 export function tafel(host: HTMLElement, start: TafelDaten, x: TafelOptionen): Tafel {
-  let d = start, m = merke(), ab = 0, schmal = host.clientWidth < 700; const mehr = new Set<string>();
+  let d = start, m = merke(), ab = 0, zurueck: { q: Mappe; a: Aufgabe; alt: Aenderung; text: string } | null = null, uhrZurueck = 0, gezogen = false, schmal = host.clientWidth < 700; const mehr = new Set<string>();
   const mensch = (id: string): Mensch | undefined => d.team.find((p) => p.id === id), aufgabenVon = (): { m: Mappe; a: Aufgabe }[] => d.mappen.flatMap((q) => q.aufgaben.map((a) => ({ m: q, a })));
   const fertigWeg = (a: Aufgabe): boolean => m.erledigt || a.status !== "erledigt", zuSpaet = (a: Aufgabe): boolean => a.status !== "erledigt" && !!a.ende && a.ende < d.heute;
   const farbeVon = (q: Mappe, a: Aufgabe): string => farbe(q.aeste[a.ast]?.farbe ?? "#d95f00");
@@ -81,7 +119,7 @@ export function tafel(host: HTMLElement, start: TafelDaten, x: TafelOptionen): T
   const wannTermin = (t: Termin): string => (t.bis > t.tag ? `${kurz(t.tag)} bis ${kurz(t.bis)}` : `${t.tag === d.heute ? "heute" : `${wtag(t.tag)}, ${kurz(t.tag)}`}${t.zeit ? `, ${t.zeit}${t.ende ? ` bis ${t.ende}` : ""} Uhr` : ", ganztags"}`);
 
   /* ---------- Bausteine ---------- */
-  const knopfA = (q: Mappe, a: Aufgabe, stil = "", mitKopf = false, aussen = ""): string => `<button type="button" class="tt-ding ${a.status}${zuSpaet(a) ? " spaet" : ""}${aussen}" data-tt="aufgabe" data-m="${h(q.id)}" data-a="${h(a.id)}" style="--f:${farbeVon(q, a)};${stil}" title="${h(`${a.text} (${STAND[a.status]}, ${wann(a)})`)}">${zeichen(a.status)}${mitKopf && a.wer ? kopfbild(mensch(a.wer)) : ""}<span>${h(a.text)}</span></button>`;
+  const knopfA = (q: Mappe, a: Aufgabe, stil = "", mitKopf = false, aussen = ""): string => `<button type="button" class="tt-ding ${a.status}${zuSpaet(a) ? " spaet" : ""}${q.offen ? " zieh" : ""}${aussen}" data-tt="aufgabe" data-m="${h(q.id)}" data-a="${h(a.id)}" style="--f:${farbeVon(q, a)};${stil}" title="${h(`${a.text} (${STAND[a.status]}, ${wann(a)})`)}">${zeichen(a.status)}${mitKopf && a.wer ? kopfbild(mensch(a.wer)) : ""}<span>${h(a.text)}</span></button>`;
   const knopfT = (t: Termin, stil = "", aussen = ""): string => `<button type="button" class="tt-ding tt-termin${t.fertig ? " erledigt" : ""}${FEHLT.includes(t.art) ? " fehlt" : ""}${aussen}" data-tt="termin" data-t="${h(t.id)}" style="${stil}" title="${h(`${titel(t)}${t.kunde ? `, ${t.kunde}` : ""} (${wannTermin(t)})`)}">${I.uhr}<span>${t.zeit && t.tag === t.bis ? `<b>${h(t.zeit)}</b> ` : ""}${h(t.kunde || titel(t))}</span></button>`;
   const zeileA = (q: Mappe, a: Aufgabe, mitKopf = false): string => `<button type="button" class="tt-zeile ${a.status}${zuSpaet(a) ? " spaet" : ""}" data-tt="aufgabe" data-m="${h(q.id)}" data-a="${h(a.id)}" style="--f:${farbeVon(q, a)}">${zeichen(a.status)}<span><b>${h(a.text)}</b><small>${h(mitKopf ? wann(a) : `${wann(a)}, ${q.name}`)}</small></span>${mitKopf && a.wer ? kopfbild(mensch(a.wer)) : ""}</button>`;
   const zeileT = (t: Termin): string => `<button type="button" class="tt-zeile tt-termin${t.fertig ? " erledigt" : ""}" data-tt="termin" data-t="${h(t.id)}">${I.uhr}<span><b>${h(t.kunde || titel(t))}</b><small>${h([wannTermin(t), t.kunde ? titel(t) : "", t.ort].filter(Boolean).join(", "))}</small></span></button>`;
@@ -107,6 +145,8 @@ export function tafel(host: HTMLElement, start: TafelDaten, x: TafelOptionen): T
   const skala = (): string => { const n = tage(), v = von(); let s = ""; for (let i = 0; i < n; i++) { const t = plus(v, i), w = new Date(t).getUTCDay(); if (n > 28 ? w !== 1 : false) continue; const breit = n > 28 ? Math.min(7, n - i) : 1; s += `<span class="${t === d.heute ? "heute" : ""}${n <= 28 && (w === 0 || w === 6) ? " we" : ""}" style="left:${(i / n) * 100}%;width:${(breit / n) * 100}%">${n > 28 ? `<b>${kurz(t)}</b>` : `<small>${n > 14 ? wtag(t).slice(0, 1) : wtag(t)}</small><b>${+t.slice(8)}</b>`}</span>`; } return s; };
   const kopfzeile = (links: string): string => `<div class="tt-skala"><div>${links}</div><div>${skala()}</div></div>`;
 
+  const stueckT = (t: Termin): Stueck => ({ von: t.tag, bis: t.bis, schluessel: `t${t.zeit}${t.id}`, text: `${t.zeit && t.tag === t.bis ? `${t.zeit} ` : ""}${t.kunde || titel(t)}`, vorn: 32, html: (stil, aussen) => knopfT(t, stil, aussen) });
+
   /* ---------- Team ---------- */
   function reiheMensch(p: Mensch | null): string {
     const id = p?.id ?? NIEMAND, meine = aufgabenVon().filter(({ a }) => (p ? a.wer === p.id : !mensch(a.wer))), zeigA = m.aufgaben ? meine.filter(({ a }) => fertigWeg(a)) : [], termine = m.termine ? d.termine.filter((t) => (p ? t.wer.includes(p.id) : !t.wer.some((w) => mensch(w))) && imFenster(t.tag, t.bis)) : [];
@@ -119,7 +159,7 @@ export function tafel(host: HTMLElement, start: TafelDaten, x: TafelOptionen): T
       const l = [...rest.filter(({ a }) => zuSpaet(a)).map(({ m: q, a }) => ({ t: "", h: zeileA(q, a) })), ...[...mitZeit.map(({ m: q, a }) => ({ t: spanne(a)![0], h: zeileA(q, a) })), ...termine.map((t) => ({ t: t.tag + t.zeit, h: zeileT(t) }))].sort((a, b) => a.t.localeCompare(b.t)), ...rest.filter(({ a }) => !zuSpaet(a)).map(({ m: q, a }) => ({ t: "", h: zeileA(q, a) }))], alles = mehr.has(id);
       return `<section class="tt-reihe" data-wer="${h(id)}">${name}<div class="tt-liste">${l.slice(0, alles ? undefined : 4).map((q) => q.h).join("") || '<p class="tt-leer">In den nächsten Tagen steht hier nichts.</p>'}${l.length > 4 ? `<button type="button" class="tt-mehr" data-tt="mehr" data-k="${h(id)}">${alles ? "Weniger zeigen" : `${l.length - 4} weitere zeigen`}</button>` : ""}</div></section>`;
     }
-    const stuecke: Stueck[] = [...mitZeit.map(({ m: q, a }) => { const s = spanne(a)!; return { von: s[0], bis: s[1], schluessel: `a${a.id}`, text: a.text, vorn: 32, html: (stil: string, aussen: string) => knopfA(q, a, stil, false, aussen) }; }), ...termine.map((t) => ({ von: t.tag, bis: t.bis, schluessel: `t${t.zeit}${t.id}`, text: `${t.zeit && t.tag === t.bis ? `${t.zeit} ` : ""}${t.kunde || titel(t)}`, vorn: 32, html: (stil: string, aussen: string) => knopfT(t, stil, aussen) }))];
+    const stuecke: Stueck[] = [...mitZeit.map(({ m: q, a }) => { const s = spanne(a)!; return { von: s[0], bis: s[1], schluessel: `a${a.id}`, text: a.text, vorn: 32, html: (stil: string, aussen: string) => knopfA(q, a, stil, false, aussen) }; }), ...termine.map(stueckT)];
     return `<section class="tt-reihe" data-wer="${h(id)}">${name}<div class="tt-zeit">${spuren(stuecke, id)}${rest.length ? `<div class="tt-ohne">${rest.map(({ m: q, a }) => knopfA(q, a)).join("")}</div>` : ""}</div></section>`;
   }
   const sichtbar = (): (Mensch | null)[] => [...d.team].sort((a, b) => Number(b.id === d.ich) - Number(a.id === d.ich)).map((p): Mensch | null => p).concat(null).filter((p) => !m.weg.includes(p?.id ?? NIEMAND));
@@ -137,7 +177,17 @@ export function tafel(host: HTMLElement, start: TafelDaten, x: TafelOptionen): T
       return `<div class="tt-astreihe"><div>${name}${weiter ? `<small>${weiter} außerhalb</small>` : ""}</div><div class="tt-zeit">${spuren(mit.map((a) => { const s = spanne(a)!; return { von: s[0], bis: s[1], schluessel: a.id, text: a.text, vorn: a.wer ? 58 : 32, html: (stil: string, aussen: string) => knopfA(q, a, stil, true, aussen) }; }), key)}${rest.length ? `<div class="tt-ohne">${rest.map((a) => knopfA(q, a, "", true)).join("")}</div>` : ""}</div></div>`;
     }).join("")}</section>`;
   }
-  const roadmapSicht = (): string => { const mit = d.mappen.filter((q) => q.aufgaben.length); return mit.length ? (schmal ? "" : kopfzeile("")) + mit.map(reiheMappe).join("") : '<p class="tt-leer">Noch keine Aufgaben. Markiere in einer Mindmap ein Thema und tippe auf „Person“, dann steht es hier.</p>'; };
+  /** Oben in der Roadmap: der Teamkalender, je Person eine Zeile. So sieht man, ob an den Tagen einer Aufgabe schon etwas ist. */
+  function reiheTermine(): string {
+    if (!m.termine) return ""; const klein = m.klein.includes("k:"), l = sichtbar().map((p) => ({ p, t: d.termine.filter((t) => (p ? t.wer.includes(p.id) : !t.wer.some((w) => mensch(w))) && imFenster(t.tag, t.bis)).sort((a, b) => (a.tag + a.zeit).localeCompare(b.tag + b.zeit)) })).filter((q) => q.t.length), n = new Set(l.flatMap((q) => q.t)).size; if (!n) return "";
+    const kopf = `<div class="tt-wer tt-projekt"><div><b>Termine aus dem Kalender</b><span class="tt-weit">${n === 1 ? "1 Termin" : `${n} Termine`} in dieser Zeit</span></div><span class="tt-tun"><button type="button" data-tt="klein" data-id="k:" aria-expanded="${!klein}" aria-label="Termine ${klein ? "groß zeigen" : "klein zeigen"}">${klein ? I.ab : I.auf}</button></span></div>`; if (klein) return `<section class="tt-bahn">${kopf}</section>`;
+    return `<section class="tt-bahn">${kopf}${l.map(({ p, t }) => {
+      const key = `k/${p?.id ?? NIEMAND}`, name = `<b class="tt-ast tt-person">${kopfbild(p ?? undefined)}<span>${h(p?.name ?? "Noch niemand")}</span></b>`, alles = mehr.has(key);
+      if (schmal) return `<div class="tt-astblock">${name}${t.slice(0, alles ? undefined : 3).map(zeileT).join("")}${t.length > 3 ? `<button type="button" class="tt-mehr" data-tt="mehr" data-k="${h(key)}">${alles ? "Weniger zeigen" : `${t.length - 3} weitere zeigen`}</button>` : ""}</div>`;
+      return `<div class="tt-astreihe"><div>${name}</div><div class="tt-zeit">${spuren(t.map(stueckT), key)}</div></div>`;
+    }).join("")}</section>`;
+  }
+  const roadmapSicht = (): string => { const mit = d.mappen.filter((q) => q.aufgaben.length), oben = reiheTermine(); return mit.length || oben ? (schmal ? "" : kopfzeile("")) + oben + mit.map(reiheMappe).join("") : '<p class="tt-leer">Noch keine Aufgaben. Markiere in einer Mindmap ein Thema und tippe auf „Person“, dann steht es hier.</p>'; };
 
   /* ---------- Kopf ---------- */
   const wahl = (tt: string, l: [string, string][], an: string, name: string): string => `<div class="tt-wahl" role="group" aria-label="${name}">${l.map(([w, t]) => `<button type="button" data-tt="${tt}" data-w="${w}" aria-pressed="${w === an}">${t}</button>`).join("")}</div>`;
@@ -148,36 +198,56 @@ export function tafel(host: HTMLElement, start: TafelDaten, x: TafelOptionen): T
     const team = m.sicht === "team", leute: { id: string; p: Mensch | undefined; name: string }[] = [...d.team.map((p) => ({ id: p.id, p, name: p.name })), { id: NIEMAND, p: undefined, name: "Nicht verteilt" }], n = m.tage[m.sicht];
     host.classList.add("tt"); host.classList.toggle("schmal", schmal);
     host.innerHTML = `<div class="tt-leiste">${wahl("sicht", [["team", "Team"], ["roadmap", "Roadmap"]], m.sicht, "Ansicht")}<div class="tt-nav"><button type="button" data-tt="weiter" data-w="-1" aria-label="Früher">${I.zurueck}</button><button type="button" class="tt-text" data-tt="heute"${ab ? "" : " disabled"}>Heute</button><button type="button" data-tt="weiter" data-w="1" aria-label="Später">${I.vor}</button><span>${kurz(von())} bis ${kurz(bis())}</span></div>${schmal && team ? "" : wahl("tage", team ? [["7", "1 Woche"], ["14", "2 Wochen"], ["28", "4 Wochen"]] : [["28", "4 Wochen"], ["91", "3 Monate"], ["182", "6 Monate"]], String(n), "Zeitraum")}</div>
-<div class="tt-leute"><div role="group" aria-label="Wen du siehst">${leute.map((q) => { const an = !m.weg.includes(q.id); return `<button type="button" data-tt="weg" data-id="${h(q.id)}" aria-pressed="${an}" title="${an ? "Ausblenden" : "Wieder zeigen"}">${kopfbild(q.p)}<span>${h(q.name)}</span>${an ? "" : I.zu}</button>`; }).join("")}</div><div class="tt-filter">${team ? schalter("aufgaben", "Aufgaben") + schalter("termine", "Termine") : ""}${schalter("erledigt", "Erledigtes")}</div></div>
-<div class="tt-tafel ${m.sicht}">${team ? teamSicht() : roadmapSicht()}</div>`;
+<div class="tt-leute"><div role="group" aria-label="Wen du siehst">${leute.map((q) => { const an = !m.weg.includes(q.id); return `<button type="button" data-tt="weg" data-id="${h(q.id)}" aria-pressed="${an}" title="${an ? "Ausblenden" : "Wieder zeigen"}">${kopfbild(q.p)}<span>${h(q.name)}</span>${an ? "" : I.zu}</button>`; }).join("")}</div><div class="tt-filter">${team ? schalter("aufgaben", "Aufgaben") : ""}${schalter("termine", "Termine")}${schalter("erledigt", "Erledigtes")}</div></div>
+<div class="tt-tafel ${m.sicht}">${team ? teamSicht() : roadmapSicht()}</div>${zurueck ? `<div class="tt-zurueck" role="status"><span>${h(zurueck.text)}</span><button type="button" data-tt="zurueck">Rückgängig</button></div>` : ""}`;
     if (stelle) host.querySelector<HTMLElement>(`${stelle}:not(:disabled)`)?.focus({ preventScroll: true });
   }
   const setze = (neu: Partial<TafelMerke>): void => { m = merke(neu); zeichne(); };
+  /* ---------- Ändern: gleich zeigen, dann speichern. Geht es schief, steht es wieder wie vorher da. ---------- */
+  function aendere(q: Mappe, a: Aufgabe, neu: Aenderung, leise = false): void {
+    const { name, ...alt } = trageEin(d, a, neu), nur = Object.fromEntries((Object.keys(neu) as (keyof Aenderung)[]).map((k) => [k, alt[k]])) as Aenderung, teile = [neu.start !== undefined || neu.ende !== undefined ? amTag(a) : "", neu.wer !== undefined ? (a.wer ? a.name : "niemand") : ""].filter(Boolean);
+    zurueck = !leise && teile.length && (alt.wer || !name) ? { q, a, alt: nur, text: `„${a.text}“: jetzt ${teile.join(", ")}` } : null; clearTimeout(uhrZurueck); if (zurueck) uhrZurueck = window.setTimeout(() => { zurueck = null; host.querySelector(".tt-zurueck")?.remove(); }, 9000);
+    zeichne(); x.haken(q.id, a.id, neu).catch((e: unknown) => { trageEin(d, a, nur); a.name = name ?? a.name; zurueck = null; zeichne(); x.fehler(e instanceof Error && e.message ? e.message : "Das hat gerade nicht geklappt."); });
+  }
   const umlegen = (l: string[], id: string): string[] => (l.includes(id) ? l.filter((y) => y !== id) : [...l, id]);
 
   /* ---------- Fenster zu einer Aufgabe oder einem Termin ---------- */
-  function fenster(html: string, tun: (b: HTMLElement, zu: () => void) => void): void {
-    offenesFenster?.remove(); const f = document.createElement("dialog"); offenesFenster = f; f.className = "tt tt-fenster"; f.innerHTML = html; document.body.append(f);
-    f.addEventListener("click", (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>("[data-f]"); if (e.target === f || b?.dataset.f === "zu") f.close(); else if (b) tun(b, () => f.close()); }); f.addEventListener("close", () => f.remove()); f.showModal();
-  }
-  function zeigAufgabe(q: Mappe, a: Aufgabe): void {
-    const p = mensch(a.wer);
-    fenster(`<h2>${h(a.text)}</h2><p class="tt-pfad" style="--f:${farbeVon(q, a)}">${h([q.name, q.aeste[a.ast]?.text].filter(Boolean).join(", "))}</p><dl><dt>Wer</dt><dd>${p ? `${kopfbild(p)} ${h(p.name)}` : h(a.name || "Noch nicht verteilt")}</dd><dt>Wann</dt><dd${zuSpaet(a) ? ' class="spaet"' : ""}>${h(wann(a))}</dd></dl><div class="tt-stand" role="group" aria-label="Stand">${(Object.keys(STAND) as Stand[]).map((s) => `<button type="button" data-f="stand" data-s="${s}" aria-pressed="${s === a.status}">${zeichen(s)}${STAND[s]}</button>`).join("")}</div><div class="tt-fuss">${q.offen ? '<button type="button" class="tt-haupt" data-f="oeffne">In der Mindmap zeigen</button>' : ""}<button type="button" data-f="zu">Schließen</button></div>`, (b, zu) => {
-      if (b.dataset.f === "oeffne") { zu(); x.oeffne(q.id, a.id); return; }
-      const alt = a.status, neu = b.dataset.s as Stand; zu(); if (neu === alt) return; a.status = neu; zeichne(); x.haken(q.id, a.id, neu).catch((e: unknown) => { a.status = alt; zeichne(); x.fehler(e instanceof Error && e.message ? e.message : "Das hat gerade nicht geklappt."); });
-    });
-  }
+  const zeigAufgabe = (q: Mappe, a: Aufgabe): void => aufgabeFenster(d, q, a, { oeffne: x.oeffne, aendere: (n) => aendere(q, a, n) });
   function zeigTermin(t: Termin): void {
-    fenster(`<h2>${h(titel(t))}</h2><dl>${t.kunde ? `<dt>Kunde</dt><dd>${h(t.kunde)}</dd>` : ""}${t.ort ? `<dt>Ort</dt><dd>${h(t.ort)}</dd>` : ""}<dt>Wann</dt><dd>${h(wannTermin(t))}</dd><dt>Wer</dt><dd>${t.wer.map(mensch).filter((p): p is Mensch => !!p).map((p) => `<span>${kopfbild(p)} ${h(p.name)}</span>`).join(" ") || "Noch niemand"}</dd>${t.fertig ? "<dt>Stand</dt><dd>Erledigt</dd>" : ""}</dl><div class="tt-fuss">${x.termin ? '<button type="button" class="tt-haupt" data-f="termin">Termin öffnen</button>' : ""}<button type="button" data-f="zu">Schließen</button></div>`, (_, zu) => { zu(); x.termin?.(t.id); });
+    dialog(`<h2>${h(titel(t))}</h2><dl>${t.kunde ? `<dt>Kunde</dt><dd>${h(t.kunde)}</dd>` : ""}${t.ort ? `<dt>Ort</dt><dd>${h(t.ort)}</dd>` : ""}<dt>Wann</dt><dd>${h(wannTermin(t))}</dd><dt>Wer</dt><dd>${t.wer.map(mensch).filter((p): p is Mensch => !!p).map((p) => `<span>${kopfbild(p)} ${h(p.name)}</span>`).join(" ") || "Noch niemand"}</dd>${t.fertig ? "<dt>Stand</dt><dd>Erledigt</dd>" : ""}</dl><div class="tt-fuss">${x.termin ? '<button type="button" class="tt-haupt" data-f="termin">Termin öffnen</button>' : ""}<button type="button" data-f="zu">Schließen</button></div>`, (_, zu) => { zu(); x.termin?.(t.id); });
   }
   const klick = (e: Event): void => {
-    const b = (e.target as HTMLElement).closest<HTMLElement>("[data-tt]"); if (!b || !host.contains(b)) return; const { tt, w = "", id = "", k = "" } = b.dataset;
+    if (gezogen) return; const b = (e.target as HTMLElement).closest<HTMLElement>("[data-tt]"); if (!b || !host.contains(b)) return; const { tt, w = "", id = "", k = "" } = b.dataset;
     if (tt === "sicht") { ab = 0; setze({ sicht: w === "roadmap" ? "roadmap" : "team" }); } else if (tt === "tage") setze({ tage: { ...m.tage, [m.sicht]: Number(w) } }); else if (tt === "zeige") setze({ [w]: !m[w as "aufgaben"] }); else if (tt === "weiter") { ab += Number(w) * Math.max(7, tage() > 28 ? 28 : tage()); ab = Math.max(-28, Math.min(112, ab)); zeichne(); } else if (tt === "heute") { ab = 0; zeichne(); }
-    else if (tt === "weg") { setze({ weg: umlegen(m.weg, id) }); x.geblendet?.(); } else if (tt === "klein") setze({ klein: umlegen(m.klein, id) }); else if (tt === "mehr") { if (!mehr.delete(k)) mehr.add(k); zeichne(); } else if (tt === "mappe") x.oeffne(b.dataset.m ?? "", "");
+    else if (tt === "weg") { setze({ weg: umlegen(m.weg, id) }); x.geblendet?.(); } else if (tt === "klein") setze({ klein: umlegen(m.klein, id) }); else if (tt === "zurueck") { const z = zurueck; if (z) aendere(z.q, z.a, z.alt, true); } else if (tt === "mehr") { if (!mehr.delete(k)) mehr.add(k); zeichne(); } else if (tt === "mappe") x.oeffne(b.dataset.m ?? "", "");
     else if (tt === "aufgabe") { const q = d.mappen.find((y) => y.id === b.dataset.m), a = q?.aufgaben.find((y) => y.id === b.dataset.a); if (q && a) zeigAufgabe(q, a); } else if (tt === "termin") { const t = d.termine.find((y) => y.id === b.dataset.t); if (t) zeigTermin(t); }
   };
+  /* ---------- Mit der Maus ziehen: anderer Tag, andere Person, am rechten Rand länger oder kürzer. Mit dem Finger geht es über das Fenster. ---------- */
+  function greife(e: PointerEvent): void {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('.tt-ding[data-tt="aufgabe"]'); if (schmal || e.pointerType !== "mouse" || e.button || !b || !b.classList.contains("zieh")) return;
+    const q = d.mappen.find((y) => y.id === b.dataset.m), a = q?.aufgaben.find((y) => y.id === b.dataset.a); if (!q || !a) return;
+    const r = b.getBoundingClientRect(), spur = b.closest<HTMLElement>(".tt-spur"), feld = (b.closest(".tt-zeit") as HTMLElement).getBoundingClientRect(), px = feld.width / tage(), rand = !!spur && r.right - e.clientX < 9 && !!spanne(a) && spanne(a)![1] <= bis(), reihe0 = b.closest<HTMLElement>(".tt-reihe"); let geist: HTMLElement | null = null, neu: Aenderung = {};
+    const was = (p: PointerEvent): Aenderung => {
+      const n = Math.round((p.clientX - e.clientX) / px), s = spanne(a), aus: Aenderung = {};
+      if (rand && s) { const ende = plus(s[1], n); if (n) { aus.start = a.start || s[0]; aus.ende = ende < s[0] ? s[0] : ende; } return aus; }
+      if (spur) { if (n) Object.assign(aus, verschiebe(a, n)); } else if (p.clientX >= feld.left && p.clientX <= feld.right) Object.assign(aus, verschiebe(a, plus(von(), Math.min(tage() - 1, Math.floor((p.clientX - feld.left) / px)))));
+      const ziel = reihe0 && document.elementsFromPoint(p.clientX, p.clientY).map((y) => y.closest<HTMLElement>(".tt-reihe")).find((y) => y && host.contains(y)), wer = ziel ? (ziel.dataset.wer === NIEMAND ? "" : ziel.dataset.wer!) : a.wer;
+      host.querySelectorAll(".tt-ziel").forEach((y) => y.classList.remove("tt-ziel")); if (ziel && ziel !== reihe0) { ziel.classList.add("tt-ziel"); if (wer !== a.wer) aus.wer = wer; } return aus;
+    };
+    const zug = (p: PointerEvent): void => {
+      if (!geist && Math.hypot(p.clientX - e.clientX, p.clientY - e.clientY) < 6) return; p.preventDefault();
+      // als Popover, damit es auch über einem Fenster zu sehen ist
+      if (!geist) { geist = document.createElement("div"); geist.className = "tt tt-geist"; geist.style.setProperty("--f", farbeVon(q, a)); geist.setAttribute("popover", "manual"); document.body.append(geist); geist.showPopover?.(); b.classList.add("tt-weg"); document.documentElement.classList.add("tt-zieht"); }
+      neu = was(p); const t = { ...a, ...neu }; geist.innerHTML = `<b>${h(a.text)}</b><span>${h([amTag(t), neu.wer !== undefined ? mensch(neu.wer)?.name ?? "niemand" : ""].filter(Boolean).join(", "))}</span>`; geist.style.transform = `translate(${Math.min(innerWidth - geist.offsetWidth - 6, p.clientX + 12)}px,${Math.min(innerHeight - geist.offsetHeight - 6, p.clientY + 14)}px)`;
+    };
+    const weg = (): void => { removeEventListener("pointermove", zug); removeEventListener("pointerup", los); removeEventListener("keydown", taste, true); geist?.remove(); b.classList.remove("tt-weg"); document.documentElement.classList.remove("tt-zieht"); host.querySelectorAll(".tt-ziel").forEach((y) => y.classList.remove("tt-ziel")); };
+    const taste = (k: KeyboardEvent): void => { if (k.key === "Escape") { k.preventDefault(); k.stopPropagation(); if (geist) { gezogen = true; addEventListener("pointerup", () => setTimeout(() => { gezogen = false; }, 0), { once: true }); } weg(); } };
+    const los = (): void => { const an = !!geist; weg(); if (!an) return; gezogen = true; setTimeout(() => { gezogen = false; }, 0); if (Object.keys(neu).length) aendere(q, a, neu); };
+    addEventListener("pointermove", zug); addEventListener("pointerup", los); addEventListener("keydown", taste, true);
+  }
+  const nichtZiehen = (e: Event): void => e.preventDefault(); host.addEventListener("dragstart", nichtZiehen); host.addEventListener("pointerdown", greife);
   host.addEventListener("click", klick);
   const breite = new ResizeObserver(() => { const s = host.clientWidth < 700; if (s !== schmal && host.clientWidth) { schmal = s; zeichne(); } }); breite.observe(host);
   zeichne();
-  return { setze(neu) { d = neu; zeichne(); }, weg() { breite.disconnect(); host.removeEventListener("click", klick); host.replaceChildren(); } };
+  return { setze(neu) { d = neu; zeichne(); }, weg() { breite.disconnect(); clearTimeout(uhrZurueck); host.removeEventListener("click", klick); host.removeEventListener("pointerdown", greife); host.removeEventListener("dragstart", nichtZiehen); host.replaceChildren(); } };
 }

@@ -16,6 +16,16 @@ export interface NewsItem {
 export const NEWS: NewsItem[] = [
   {
     date: "2026-12-25",
+    area: "Mindmap & Struktur",
+    title: "Aufgaben verschieben, die Mindmap zieht mit",
+    text: "In „Wer macht was“ ziehst du eine Aufgabe jetzt auf einen anderen Tag oder zu einer anderen Person. Am rechten Rand machst du sie länger oder kürzer, am Handy geht es über das Fenster der Aufgabe. Mindmap und Roadmap übernehmen es von selbst, und in der Roadmap stehen jetzt auch die Termine aus dem Teamkalender von „Mein Betrieb“.",
+    image: "./news/aufgaben-verschieben.webp",
+    imageAlt: "Tafel „Wer macht was“, eine Aufgabe wird mit der Maus zu einer anderen Person gezogen",
+    href: "./struktur.html",
+    linkText: "Mindmap öffnen",
+  },
+  {
+    date: "2026-12-25",
     area: "Leitungsplanung",
     title: "Möbel im Weg? Den Raum oben zeichnen",
     text: "Stehen Schränke vor den Ecken, tippst du beim Kamera-Aufmaß auf „Oben an der Decke“ und zeigst die Ecken dort, wo die Wände auf die Decke treffen. Dann gehst du an einer freien Wand einmal runter bis zum Boden. Beim Eintragen der Länge zeigt dir ein Pfeil, auf welche Wand du gerade schaust, und danach geht es gleich mit Außengerät und Leitung weiter.",
