@@ -9,9 +9,11 @@
 import { partner } from "./partner/config";
 import { memberHere, renewMember } from "./shop/cart";
 
-export interface AccountItem { id: string; art: "mindmap" | "besprechung"; name: string; am: string; team: boolean; mein: boolean; room?: string; leit?: string }
+export interface AccountItem { id: string; art: Area; name: string; am: string; team: boolean; mein: boolean; room?: string; leit?: string }
+/** Zugestimmt wird je Bereich: Wer seine Mindmap ins Konto legt, hat nicht zu seinen Besprechungen ja gesagt. */
+export type Area = "mindmap" | "besprechung";
 /** `stand`: je Eintrag der Stand, der zuletzt auf beiden Seiten gleich war (Zeit im Konto, Prüfsumme hier) */
-export interface AccountMemory { an: boolean; wem: string; aktiv: string; stand: Record<string, { am: string; sum: string; zusatz?: string }>; raeume: string[] }
+export interface AccountMemory { an: Record<Area, boolean>; wem: string; aktiv: string; stand: Record<string, { am: string; sum: string; zusatz?: string }>; raeume: string[] }
 export class Refused extends Error {}
 /** Hier gibt es kein Konto (mehr): abgemeldet, getrennt oder die App ist nicht freigeschaltet */
 export class NoAccount extends Error {}
@@ -20,8 +22,8 @@ const K = "bkbcadx-konto-v1", KEY = "bkbcadx-konto-schluessel", SHOP = "https://
 const inShop = () => /(^|\.)shop-bkb\.de$/.test(location.hostname);
 const get = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 export function memory(): AccountMemory {
-  try { const m = JSON.parse(get(K) ?? "null") as AccountMemory | null; if (m && typeof m.wem === "string" && m.stand && Array.isArray(m.raeume)) return m; } catch { /* defekt: neu beginnen */ }
-  return { an: false, wem: "", aktiv: "", stand: {}, raeume: [] };
+  try { const m = JSON.parse(get(K) ?? "null") as AccountMemory | null; if (m && typeof m.wem === "string" && typeof m.an === "object" && m.stand && Array.isArray(m.raeume)) return m; } catch { /* defekt: neu beginnen */ }
+  return { an: { mindmap: false, besprechung: false }, wem: "", aktiv: "", stand: {}, raeume: [] };
 }
 export function remember(change: (m: AccountMemory) => void): AccountMemory {
   const m = memory(); change(m);
@@ -31,7 +33,7 @@ export function remember(change: (m: AccountMemory) => void): AccountMemory {
 }
 
 /** Braucht dieses Gerät einen Code zum Verbinden? */
-export const needsCode = (): boolean => !inShop();
+export const needsCode = (): boolean => !inShop() && !get(KEY);
 /** Kann es hier ein Konto geben? Der Knopf erscheint sonst gar nicht. */
 export const accountPossible = (): boolean => !partner() && (inShop() ? memberHere() : !!window.bkbDesktop || !!get(KEY));
 /** Kommt dieses Gerät gerade an ein Konto heran? */
@@ -64,13 +66,17 @@ export async function pair(code: string): Promise<void> {
 }
 export interface AccountList { ich: string; firma: string; liste: AccountItem[] }
 export const list = async (): Promise<AccountList> => await account({ art: "liste" }) as unknown as AccountList;
-/** Zustimmung auf diesem Gerät. Gehört das Gemerkte zu einem anderen Konto, beginnt es neu. */
-export const agree = (who: string) => remember((m) => { if (m.wem !== who) { m.aktiv = ""; m.stand = {}; m.raeume = []; } m.an = true; m.wem = who; });
-export async function stop(): Promise<void> {
-  remember((m) => { m.an = false; m.aktiv = ""; m.stand = {}; m.raeume = []; });
-  if (!inShop() && get(KEY)) { try { await account({ art: "trennen" }); } catch { /* der Schlüssel wird hier trotzdem vergessen */ } localStorage.removeItem(KEY); }
+/** Zustimmung auf diesem Gerät für einen Bereich. Gehört das Gemerkte zu einem anderen Konto, beginnt es neu. */
+export const agree = (who: string, area: Area) => remember((m) => { if (m.wem !== who) { m.aktiv = ""; m.stand = {}; m.raeume = []; m.an = { mindmap: false, besprechung: false }; } m.an[area] = true; m.wem = who; });
+export const agreed = (area: Area): boolean => memory().an[area];
+/** Jemand anders ist angemeldet: nichts mischen, beide Bereiche fragen neu. */
+export const otherAccount = () => remember((m) => { m.an = { mindmap: false, besprechung: false }; });
+/** Schaltet einen Bereich ab. Der Schlüssel vom Windows-Programm geht erst weg, wenn keiner mehr läuft. */
+export async function stop(area: Area): Promise<void> {
+  const m = remember((n) => { n.an[area] = false; if (area === "mindmap") { n.aktiv = ""; n.stand = {}; } else n.raeume = []; });
+  if (!m.an.mindmap && !m.an.besprechung && !inShop() && get(KEY)) { try { await account({ art: "trennen" }); } catch { /* der Schlüssel wird hier trotzdem vergessen */ } localStorage.removeItem(KEY); }
 }
-export const syncing = (): boolean => reachable() && memory().an;
+export const syncing = (area: Area): boolean => reachable() && agreed(area);
 /** Text für den Nutzer, nie eine technische Meldung */
 export const reason = (e: unknown): string => e instanceof Refused && e.message ? e.message : e instanceof NoAccount ? "Dieses Gerät ist nicht mehr mit deinem Konto verbunden. Bitte melde dich neu an." : "Das Konto ist gerade nicht erreichbar. Hier geht nichts verloren, es wird später gesichert.";
 

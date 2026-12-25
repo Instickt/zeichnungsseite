@@ -140,7 +140,7 @@ function renderStart(): void {
   open.addEventListener("click", doOpen);
   link.addEventListener("keydown", (e) => { if (e.key === "Enter") doOpen(); });
   const list = h("ul", { class: "mt-mine" });
-  const mine = meine(), inAccount = syncing();
+  const mine = meine(), inAccount = syncing("besprechung");
   if (!mine.length) list.append(h("li", { class: "mt-muted", text: `Noch keine. Besprechungen, die du startest, ${inAccount ? "erscheinen hier, auf deinen anderen Geräten und in „Mein Betrieb“." : "erscheinen hier – nur auf diesem Gerät."}` }));
   for (const b of mine) {
     const go2 = btn("Öffnen", "mt-btn mt-sm mt-green-o");
@@ -178,14 +178,14 @@ function renderStart(): void {
 /** Zeile unter „Meine Besprechungen“: Liste im Konto von „Mein Betrieb“ sichern */
 async function fillAccount(line: HTMLElement): Promise<void> {
   if (!(await accountHere())) return;
-  if (syncing()) {
+  if (syncing("besprechung")) {
     const off = btn("Nicht mehr sichern", "mt-btn mt-sm");
-    off.addEventListener("click", () => void stop().then(renderStart));
+    off.addEventListener("click", () => void stop("besprechung").then(renderStart));
     line.replaceChildren(h("span", { text: "Diese Liste liegt in deinem Konto bei „Mein Betrieb“. " }), off);
     return;
   }
   const on = btn("Im Konto speichern", "mt-btn mt-sm mt-green-o", "cloud", "Diese Liste in „Mein Betrieb“ und auf jedem deiner Geräte sehen");
-  on.id = "mt-konto-an"; on.addEventListener("click", () => askAccount("Deine Liste der Besprechungen", () => void refreshMeetings(true)));
+  on.id = "mt-konto-an"; on.addEventListener("click", () => askAccount("besprechung", () => void refreshMeetings(true)));
   line.replaceChildren(on);
 }
 /** Liste mit dem Konto abgleichen. Neu gezeichnet wird nur, wenn gerade niemand etwas eintippt. */
@@ -195,7 +195,7 @@ async function refreshMeetings(draw = false): Promise<void> {
   const a = document.activeElement; if (!draw && a instanceof HTMLInputElement && main().contains(a)) return;
   renderStart();
 }
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && syncing()) void refreshMeetings(); });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && syncing("besprechung")) void refreshMeetings(); });
 
 /* ======================================================================= */
 /* Vor dem Beitreten: Name, Mikrofon/Kamera testen */
@@ -1146,7 +1146,7 @@ route();
 void refreshMeetings();
 if (/[?&]konto\b/.test(location.search)) { // aus „Mein Betrieb“ geöffnet: gleich fragen, statt erst suchen zu lassen
   history.replaceState(null, "", location.pathname + location.hash);
-  void accountHere().then((ok) => { if (ok && !syncing()) askAccount("Deine Liste der Besprechungen", () => void refreshMeetings(true)); });
+  void accountHere().then((ok) => { if (ok && !syncing("besprechung")) askAccount("besprechung", () => void refreshMeetings(true)); });
 }
 
 /** nur für Tests */
