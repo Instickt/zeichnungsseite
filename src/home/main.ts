@@ -11,6 +11,7 @@ import "./programme.css";
 import { applyIcons } from "../icons";
 import { renderHotfix, renderNews } from "./news";
 import { renderHomeRoadmap } from "./roadmap";
+import { reachable } from "../account";
 import { renderRecent } from "./recentFiles";
 import { mountLastUpdate } from "./lastUpdate";
 import { mountMeetPanel } from "./meetPanel";
@@ -62,6 +63,9 @@ const roadHost = document.getElementById("home-roadmap"), roadSide = document.ge
 const roads = () => { if (roadHost) renderHomeRoadmap(roadHost); if (roadSide) renderRoadSide(roadSide); };
 roads();
 window.addEventListener("storage", (e) => { if (e.key === AUTOSAVE_KEY || e.key === null) roads(); }); // Mindmap in einem anderen Tab geändert
+// Wer macht was: nur mit „Mein Betrieb“, sonst bleibt der Bereich weg
+const teamHost = document.getElementById("home-team");
+if (teamHost && reachable()) void import("../team/fenster").then((m) => m.homeBoard(teamHost)).catch(() => { /* kein Konto oder gerade nicht erreichbar */ });
 const hotfixHost = document.getElementById("hotfix");
 if (hotfixHost) renderHotfix(hotfixHost);
 

@@ -27,6 +27,16 @@ export const NEWS: NewsItem[] = [
   {
     date: "2026-12-25",
     area: "Mindmap & Struktur",
+    title: "Aufgaben verteilen und sehen, wer was macht",
+    text: "Hast du „Mein Betrieb“, gibst du eine Aufgabe in der Mindmap mit einem Klick an jemanden aus deinem Team. Sie kommt dort sofort an, wird auf dem Handy abgehakt, und der Haken steht von selbst in deiner Mindmap. „Wer macht was“ zeigt dir alle Aufgaben und Termine auf einen Blick, als Teamkalender oder als Roadmap, und einzelne Personen blendest du aus.",
+    image: "./news/wer-macht-was.webp",
+    imageAlt: "Tafel „Wer macht was“ mit drei Personen, ihren Aufgaben als farbige Balken und ihren Terminen über zwei Wochen",
+    href: "./struktur.html",
+    linkText: "Mindmap öffnen",
+  },
+  {
+    date: "2026-12-25",
+    area: "Mindmap & Struktur",
     title: "Mindmaps und Besprechungen im Konto",
     text: "Hast du „Mein Betrieb“, speicherst du deine Mindmaps und Besprechungen auf Wunsch in deinem Konto. Danach geht jede Änderung von selbst mit, und du machst am Handy, am PC und im Büro an derselben Stelle weiter. Erst dein Klick auf das Wolken-Symbol schaltet das ein, und du entscheidest, was dein Team sieht.",
     image: "./news/mindmap-konto.webp",

@@ -1,10 +1,10 @@
-// Schritt 193: Kamera-Aufmaß, zuerst eine Wand mit Maßen (außen, kleines Handy), dann Leitung daran und Durchbruch mit den Ecken der Wand auf beiden Seiten.
+// Schritt 196: Kamera-Aufmaß, zuerst eine Wand mit Maßen (außen, kleines Handy), dann Leitung daran und Durchbruch mit den Ecken der Wand auf beiden Seiten.
 // Build mit VITE_AUFMASS_SIM=1.
 import { chromium } from "playwright-core";
 import { BASE, reporter } from "./helpers.mjs";
 const r = reporter(), SHOT = process.env.SHOT_DIR, errors = [];
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? "/usr/bin/google-chrome", args: ["--no-sandbox", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"] });
-let p, n = 0; const shot = async (name) => { if (SHOT) { await p.waitForTimeout(150); await p.screenshot({ path: `${SHOT}/193-${String(++n).padStart(2, "0")}-${name}.png` }); } };
+let p, n = 0; const shot = async (name) => { if (SHOT) { await p.waitForTimeout(150); await p.screenshot({ path: `${SHOT}/196-${String(++n).padStart(2, "0")}-${name}.png` }); } };
 const phase = () => p.evaluate(() => window.__aufmass.phase), survey = () => p.evaluate(() => JSON.parse(JSON.stringify(window.__aufmass.survey))), near = (a, b, t) => Math.abs(a - b) <= t;
 /** Handy 30 cm vor dem Körper, der sich mitdreht */
 let me = [2100, 1900], eye = 1560, arm = 300;
