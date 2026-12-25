@@ -63,7 +63,7 @@ function readPng(name: string) {
   return { width: w, height: h, data };
 }
 
-describe("möblierter Grundriss: Bett, Sofa, Schrank, Küche, Bad und Treppe sind keine Wände", () => {
+describe("möblierter Grundriss: Bett, Sofa, Schrank, Küche, Bad und Treppe sind keine Wände", { timeout: 60000 }, () => {
   // Wohnung 12 × 9 m, 15,6 m Bildbreite: 9 Wände, 6 Fenster, 6 Türen
   for (const name of ["moebel-doppellinie", "moebel-fett", "moebel-dunkel", "moebel-schraffur"]) it(name, () => {
     const p = readPng(`${name}.png`), r = detectPlan({ ...p, mmPerPx: 15600 / p.width });
@@ -80,7 +80,7 @@ describe("möblierter Grundriss: Bett, Sofa, Schrank, Küche, Bad und Treppe sin
     const p = readPng("moebel-doppellinie.png");
     expect(detectPlan({ ...p, mmPerPx: 156000 / p.width })).toMatchObject({ walls: [], scaleHint: 0.1 });
     expect(detectPlan({ ...p, mmPerPx: 1560 / p.width })).toMatchObject({ walls: [], scaleHint: 10 });
-  });
+  }, 20_000); // zwei große Bilder: braucht je nach Rechner um die 5 Sekunden
 });
 
 describe("Hallen und Büros: Tore, Fensterbänder und Stützen, aber keine Regale, Maschinen und Schreibtische", () => {

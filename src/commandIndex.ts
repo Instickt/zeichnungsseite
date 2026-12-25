@@ -25,7 +25,7 @@ export function allCommands(): AreaCommand[] {
     for (const b of doc.querySelectorAll<HTMLButtonElement>(".bkb-bar button.rb")) {
       const sel = buttonSelector(b);
       if (!sel || (b.classList.contains("live-green") && !liveOn())) continue; // „Gemeinsam“ nur, wenn es Räume gibt
-      const is3d = b.closest<HTMLElement>("[data-ribbon-panel]")?.dataset.ribbonPanel === "model3d";
+      const is3d = ["model3d", "fem"].includes(b.closest<HTMLElement>("[data-ribbon-panel]")?.dataset.ribbonPanel ?? "");
       out.push({ area: is3d ? "area-3d" : area, ...describe(b), icon: b.dataset.icon ?? "", sel });
     }
   }
