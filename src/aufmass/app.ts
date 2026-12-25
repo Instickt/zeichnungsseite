@@ -17,7 +17,7 @@ import { FloorMap, pickable } from "./floormap";
 import { Walk, alignOne, alignTwo, onStorey, storeyAt, type Corner, type P2, type Route, type Site } from "./walk";
 import { icon } from "../icons";
 import { areaOf, cornerTop, edgesOf, hitWall, setWall, squareUp, wallFoot } from "./shape";
-import { edgeNear, solveSpot, sortLooks, type Look } from "./locate";
+import { edgeNear, solveSpot, sortLooks, vague, type Look } from "./locate";
 import { fitShot, recast, wallsToMeasure, type Truth } from "./scale";
 import { keepOpenings, retilt, searchRoom, type Front, type OpeningBox, type View } from "./openings";
 import { EYE_GUESS, TiltTracker, tiltFix, type Tracker } from "./tracker";
@@ -411,7 +411,7 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
       text = !target ? "Ziele auf eine Wand vom Raum." : phase.first ? "Jetzt auf die Ecke schräg gegenüber oben." : "Ziele auf eine untere Ecke der Tür oder vom Fenster."; big = phase.first ? "Ecke oben setzen" : "Ecke unten setzen";
     } else if (phase.k === "stand") {
       const n = phase.got.length, c = phase.want[n];
-      text = target ? `${phase.want.length > 1 ? `Ecke ${n + 1} von ${phase.want.length}: ` : ""}Ziele unten in die ${c.door ? "Türkante" : "Ecke"}, die auf der Karte gelb ist. Steht etwas davor, ziele weiter oben auf die Ecke.` : "Halte das Handy gerade nach vorn."; big = `Ecke ${n + 1} ist hier`;
+      text = target ? `${n === 2 ? "Gut. Noch eine Ecke, dann sitzt es. " : phase.want.length > 1 ? `Ecke ${n + 1}: ` : ""}Ziele unten in die ${c.door ? "Türkante" : "Ecke"}, die auf der Karte gelb ist. Steht etwas davor, ziele weiter oben auf die Ecke.` : "Halte das Handy gerade nach vorn."; big = `Ecke ${n + 1} ist hier`;
     } else if (phase.k === "cal") {
       text = "Handy über den Anfang vom Zollstock halten und genau auf sein Ende zielen."; big = "Hier ist das Ende";
     } else if (phase.k === "draw" && walk) {
@@ -526,7 +526,7 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
         row(btn("Standort neu antippen", () => standPick(then, w.at), "primary", "au-miss-spot"), btn("Andere Ecken", () => { pairNo++; distrust = true; aimStand(then, true); }, "", "au-miss-swap")),
         row(btn("Noch einmal", again, "", "au-miss-again"), ...(w.solid(best.t) ? [] : [btn("Trotzdem weiter", () => { hideSheet(); take(best, "Stimmen die gelben Linien nicht mit den Wänden überein, tippe auf „Standort“."); }, "", "au-miss-go")])));
     };
-    const more = () => { const c = w.another(want); if (!c) return false; phase = { k: "stand", want: [...want, c], got, then }; redraw(); say("Gut. Zeig mir noch eine Ecke, dann sitzt es."); return true; };
+    const more = () => { const c = w.another(want); if (!c) return false; phase = { k: "stand", want: [...want, c], got, then }; redraw(); return true; };
     if (want.length === 1) {
       const f = one.p && (yaw === null ? alignOne(one.p, P[0], { at: w.at }) : alignOne(one.p, P[0], { yaw }));
       if (f && off(f) <= 2000 && !w.solid(f.t)) { take(f); return; }
@@ -540,7 +540,9 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
       if (a.stretch > 0.65 && a.stretch < 1.5 && Math.abs(a.stretch - 1) > (calibrated() ? 0.06 : 0.01)) { fit = fitShot({ eye: sight.o.z, reach, pts, tops: [], open: true }, { walls: [{ i: 0, mm: wall }], height: null }); if (fit && fit.eye > 700 && fit.eye < 2300) a = alignTwo(fit.pts[0], fit.pts[1], P[0], P[1]); else fit = null; }
       if (a.stretch > 0.72 && a.stretch < 1.38 && off(a.frame) <= 2000 && !w.solid(a.frame.t)) { if (fit) setEye(fit.eye, tiltOn + fit.tilt); take(a.frame); return; }
     }
-    const spot = solveSpot(L.map((l) => ({ az: l.az, far: null })), P, w.at, z, yaw), wrap = (d: number) => Math.abs(((d % 360) + 540) % 360 - 180);
+    // Wer auf den Boden gezielt hat, gibt auch die Entfernung her. Passt sie nicht zu den Richtungen, war es doch nicht der Boden
+    const only = solveSpot(L.map((l) => ({ az: l.az, far: null })), P, w.at, z, yaw), full = L.some((l) => l.far !== null) ? solveSpot(L, P, w.at, z, yaw) : null, floorOk = !!full && full.miss < 1.5 && full.scale! > 0.72 && full.scale! < 1.38 && L.every((l, i) => l.far === null || Math.abs(Math.log(Math.hypot(P[i].x - full.frame.t.x, P[i].y - full.frame.t.y) / l.far / full.scale!)) < 0.1), spot = floorOk ? full! : only;
+    const wrap = (d: number) => Math.abs(((d % 360) + 540) % 360 - 180);
     // Weit weg vom angetippten Platz gezeigt: Das war eine andere Ecke
     const seen = wrap(L[1].az - L[0].az), should = wrap(yawOf(add(P[1], v3(w.at.x, w.at.y, z), -1)) - yawOf(add(P[0], v3(w.at.x, w.at.y, z), -1)));
     if (want.length === 2 && Math.abs(seen - should) > 60) { miss(); return; }
@@ -551,7 +553,7 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
       if (mid > 0.72 && mid < 1.38) { if (Math.abs(mid - 1) > 0.02) setEye(Math.max(700, Math.min(2300, eyeOn * mid)), tiltOn); }
       else if (k.length > 2) { const big = mid > 1; take(spot.frame); showSheet("Stimmt der Maßstab vom Grundriss?", h("p", { class: "au-p", text: `Im Plan ist der Raum ungefähr ${(big ? mid : 1 / mid).toLocaleString("de-DE", { maximumFractionDigits: 1 })}-mal so ${big ? "groß" : "klein"} wie in echt. Leg den Maßstab im Plan neu fest, sonst werden die Längen falsch.` }), row(btn("Zum Plan", () => close.click(), "primary", "au-scale-plan"), btn("Trotzdem weiter", () => { hideSheet(); setEye(Math.max(700, Math.min(4000, eyeOn * mid)), tiltOn); then(); }, "", "au-scale-go"))); return; }
     }
-    take(spot.frame);
+    take(spot.frame, !floorOk && yaw === null && vague(P, spot.frame.t) > 200 ? "Standort sitzt ungefähr. Liegen die gelben Linien neben den Wänden, stell dich mehr in die Mitte und tippe auf „Standort“." : undefined);
   }
   /** Karte zum Antippen: Wo stehst du? */
   function standPick(then: () => void, at: P2 | null, text = "", back: (() => void) | null = null, floor = site!.floor): void {

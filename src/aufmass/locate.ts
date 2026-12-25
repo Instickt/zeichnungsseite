@@ -41,6 +41,16 @@ export function solveSpot(looks: Look[], corners: P2[], near: P2, floor: number,
   const [x, y, yaw, s] = best.q, miss = Math.max(...looks.map((l, i) => Math.abs(wrap(Math.atan2(corners[i].y - y, corners[i].x - x) / RAD - yaw - l.az))));
   return { frame: { yaw, t: v3(x, y, floor) }, miss, scale: looks.some((l) => l.far !== null) ? Math.exp(s) : null, cost: best.cost };
 }
+/**
+ * So ungenau wird der Platz, wenn nur die Richtungen zählen (mm). Ecken und Standort auf einem gemeinsamen Kreis sind tückisch: Dort passt
+ * jeder Platz auf dem Kreis gleich gut, und in einem rechteckigen Raum liegen alle vier Ecken auf so einem Kreis.
+ */
+export function vague(corners: P2[], at: P2): number {
+  const A = [[1 / 1200 ** 2, 0, 0], [0, 1 / 1200 ** 2, 0], [0, 0, 1e-9]], e = 0.7 * RAD;
+  for (const c of corners) { const dx = c.x - at.x, dy = c.y - at.y, d = Math.max(1, dx * dx + dy * dy), r = [dy / d / e, -dx / d / e, -1 / e]; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) A[i][j] += r[i] * r[j]; }
+  const m = (a: number, b: number, c: number, d: number) => A[a][c] * A[b][d] - A[a][d] * A[b][c], det = A[0][0] * m(1, 2, 1, 2) - A[0][1] * m(1, 2, 0, 2) + A[0][2] * m(1, 2, 0, 1);
+  return Math.sqrt(Math.max(0, (m(1, 2, 1, 2) + m(0, 2, 0, 2)) / det));
+}
 /** gezeigte Richtungen in der Reihenfolge, in der sie am besten zu den Ecken passen: Wer rechts und links verwechselt, soll es nicht merken */
 export function sortLooks(looks: Look[], corners: P2[], near: P2, floor: number, yaw: number | null = null): { looks: Look[]; spot: Spot } {
   const all = (n: number[]): number[][] => (n.length < 2 ? [n] : n.flatMap((x) => all(n.filter((y) => y !== x)).map((r) => [x, ...r])));

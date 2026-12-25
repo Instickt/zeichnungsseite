@@ -1,6 +1,6 @@
 // Standort im Grundriss aus gezeigten Ecken, und die senkrechte Raumkante im Kamerabild.
 import { describe, expect, it } from "vitest";
-import { edgeNear, solveSpot, sortLooks, type Look } from "../src/aufmass/locate";
+import { edgeNear, solveSpot, sortLooks, vague, type Look } from "../src/aufmass/locate";
 import { Walk, type P2, type Site } from "../src/aufmass/walk";
 import { rng, shoot, type Panel } from "./aufmassBild";
 
@@ -28,6 +28,15 @@ describe("Ecken mit Grundriss", () => {
   it("in einer Halle und ganz nah an der Ecke gibt es trotzdem Ecken", () => {
     expect(new Walk(site(30_000, 24_000), { x: 15_000, y: 12_000 }).corners().length).toBe(4);
     const w = new Walk(site(4500, 3500), { x: 2000, y: 1500 }), [a, b] = w.pairs()[0], c = w.another([a, b]); expect(c).not.toBeNull(); expect([a, b]).not.toContain(c);
+  });
+  it("nimmt als dritte Ecke die, mit der der Platz am genauesten wird, und kennt den tückischen Kreis", () => {
+    // Rechteck: alle vier Ecken auf einem Kreis. Steht man genau darauf, legen drei Richtungen den Platz nicht fest
+    const on = { x: 2250 + 2850 * Math.cos(200 * RAD), y: 1750 + 2850 * Math.sin(200 * RAD) }; expect(vague(ROOM.slice(0, 3), on)).toBeGreaterThan(vague(ROOM.slice(0, 3), { x: 2250, y: 1750 }) * 5);
+    const me = { x: 700, y: 900 }, w = new Walk(site(4500, 3500), me), pair = w.pairs()[0], c = w.another(pair)!, others = w.corners().filter((o) => !pair.includes(o)); for (const o of others) expect(vague([...pair, c].map((q) => q.p), me)).toBeLessThan(vague([...pair, o].map((q) => q.p), me) * 1.6);
+  });
+  it("eine große Halle ist drinnen, kleine Zacken sind keine Ecken", () => {
+    expect(new Walk(site(60_000, 30_000), { x: 30_000, y: 15_000 }).indoors).toBe(true);
+    const S = site(4500, 3500); S.walls.push({ outline: [{ x: 1500, y: 0 }, { x: 2200, y: 0 }, { x: 2200, y: 40 }, { x: 1500, y: 40 }], z0: 0, z1: 2500 }); expect(new Walk(S, { x: 2000, y: 1500 }).corners().length).toBe(4);
   });
   it("die Raumkante neben dem Fadenkreuz wird im Bild gefunden, auf glatter Wand keine", () => {
     const rnd = rng(9); let hit = 0, wrong = 0, idle = 0; const N = 60;

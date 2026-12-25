@@ -5,6 +5,7 @@
  */
 import polygonClipping, { type Polygon } from "polygon-clipping";
 import { UP, add, dist, dot, flat, mul, sub, turn, unit, v3, yawOf, type Frame, type Ray, type V3 } from "./geo";
+import { vague } from "./locate";
 import type { Surface } from "./survey";
 
 export interface P2 { x: number; y: number }
@@ -37,7 +38,7 @@ export const storeyAt = (site: Site, z: number): Storey | null => site.storeys.f
 /** So weit vor der Wand liegt die Leitung (mm); kleiner als die kürzeste Strecke, damit nie ein Stummel entsteht */
 export const OFF = 15;
 /** so weit um den Standort werden Wände beachtet, und höchstens so viele (sehr große Pläne) */
-const REACH = 25_000, MOST = 700;
+const REACH = 60_000, MOST = 700;
 const SNAP = Math.tan((7 * Math.PI) / 180);
 
 interface Edge { a: V3; b: V3; u: V3; len: number; /** zeigt von der Wand weg */ n: V3; ring: number; i: number; z0: number; z1: number | null; rough: boolean }
@@ -143,12 +144,13 @@ export class Walk {
   /** Ecken am Boden, die man vom Standort aus sieht: Raumecken und Türkanten */
   corners(from: P2 = this.at): Corner[] {
     // In einer Halle oder ganz nah an der Ecke lieber eine ungünstige Ecke als gar keine
-    const near = this.cornersIn(from, 600, 9000); return near.length > 1 ? near : this.cornersIn(from, 250, REACH);
+    const near = this.cornersIn(from, 600, 9000, 100), far = near.length > 1 ? near : this.cornersIn(from, 250, REACH, 100); return far.length > 1 ? far : this.cornersIn(from, 250, REACH, 0);
   }
-  private cornersIn(from: P2, min: number, max: number): Corner[] {
+  /** `edge` = kleinere Absätze zählen nicht als Ecke: In schiefen Plänen sind das oft nur Zacken */
+  private cornersIn(from: P2, min: number, max: number, edge: number): Corner[] {
     const all: Corner[] = [], z = this.site.floor;
     const see = (p: P2, door: boolean) => { const far = Math.hypot(p.x - from.x, p.y - from.y); if (far > min && far < max && !all.some((c) => Math.hypot(c.p.x - p.x, c.p.y - p.y) < 40) && this.clear(from, p, 40)) all.push({ p: v3(p.x, p.y, z), door, far }); };
-    this.edges.forEach((e) => { if (!this.gaps.some((g) => g.door && inside(g.rect, e.a.x, e.a.y))) see(e.a, false); });
+    this.edges.forEach((e, i) => { const last = this.edges[i - 1]?.ring === e.ring ? this.edges[i - 1] : this.edges.filter((x) => x.ring === e.ring).at(-1)!; if (e.len < edge || last.len < edge) return; if (!this.gaps.some((g) => g.door && inside(g.rect, e.a.x, e.a.y))) see(e.a, false); });
     for (const g of this.gaps) if (g.door) for (const j of g.jambs) if ((from.x - j.p.x) * j.n.x + (from.y - j.p.y) * j.n.y > 0) see(j.p, true);
     return all.sort((a, b) => a.far - b.far).slice(0, 40);
   }
@@ -162,10 +164,11 @@ export class Walk {
     }));
     return out.sort((a, b) => b.q - a.q).map((x) => x.pair);
   }
-  /** noch eine Ecke dazu, in möglichst anderer Richtung als die schon gezeigten */
+  /** noch eine Ecke dazu: die, mit der der Platz am genauesten wird, auch wenn der angetippte Standort etwas danebenliegt */
   another(have: Corner[], from: P2 = this.at): Corner | null {
     const yaw = (c: Corner) => yawOf(sub(c.p, v3(from.x, from.y, 0))), apart = (c: Corner) => Math.min(...have.map((o) => Math.abs(((yaw(c) - yaw(o) + 540) % 360) - 180)));
-    return this.corners(from).map((c) => ({ c, q: Math.min(80, apart(c)) * (c.door ? 0.8 : 1) * (c.far < 1000 ? 0.6 : 1) })).filter((x) => apart(x.c) > 20).sort((a, b) => b.q - a.q)[0]?.c ?? null;
+    const round = [[0, 0], [500, 0], [-500, 0], [0, 500], [0, -500]].map(([x, y]) => ({ x: from.x + x, y: from.y + y }));
+    return this.corners(from).filter((c) => apart(c) > 20).map((c) => ({ c, q: round.reduce((s, p) => s + vague([...have, c].map((o) => o.p), p), 0) * (c.door ? 1.15 : 1) * (c.far < 1000 ? 1.4 : 1) })).sort((a, b) => a.q - b.q)[0]?.c ?? null;
   }
   /** Türen in Sichtweite: Dort geht es zu Fuß weiter */
   doors(from: P2 = this.at): V3[] { return this.gaps.filter((g) => g.door && this.clear(from, g.mid, 60)).map((g) => v3(g.mid.x, g.mid.y, Math.min(g.z1, this.site.floor + 2100))); }
