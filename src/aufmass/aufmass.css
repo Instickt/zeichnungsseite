@@ -110,6 +110,7 @@ body .au-root .au-card.on { border-color: #4a9bff; background: #1b3350; }
 /* Raum aufnehmen */
 body .au-root .au-card-wide { grid-column: 1 / -1; grid-template-columns: 112px 1fr; column-gap: 12px; justify-items: start; align-content: center; align-items: center; text-align: left; } .au-card-wide svg { grid-row: 1 / 3; width: 112px; } .au-card-wide b { align-self: end; } .au-card-wide span { align-self: start; }
 body .au-root .au-shut { font-size: 16px; background: #2b7a46; color: #fff; }
+body .au-root .au-shut.au-plain { background: #2a323b; color: #e9edf1; }
 
 /* Bereich wählen */
 .au-trades { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: 12px; }
@@ -167,3 +168,17 @@ body .au-root .au-map.au-map-stand:not(.big) { top: calc(80px + env(safe-area-in
 .au-zoom { position: absolute; right: 10px; bottom: 10px; display: grid; gap: 8px; } body .au-root .au-zoom .au-x { font-size: 26px; font-weight: 700; }
 .au-shared .au-pick-map { background: #0d2417; }
 @media (orientation: landscape) and (max-height: 520px) { body .au-root .au-map.au-map-stand:not(.big) { width: 150px; } .au-pick-map { grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr auto; } .au-pick-map .au-pick-pic { grid-column: 2; grid-row: 1 / 4; } .au-pick-map .au-row { align-self: end; } }
+
+/* Maßstab: Auswahl am Anfang, eine Wand nachmessen, Türen und Fenster */
+.au-ways-pick, .au-from { display: grid; gap: 10px; }
+body .au-root .au-way-b { display: grid; grid-template-columns: 112px 1fr; column-gap: 12px; row-gap: 4px; align-items: center; justify-items: start; text-align: left; padding: 10px 12px 12px 8px; border-radius: 16px; border: 2px solid #46505c; background: #1d252e; color: #e9edf1; font: inherit; cursor: pointer; }
+.au-way-b svg { grid-row: 1 / span 3; width: 112px; } .au-way-b b { align-self: end; font-size: 17px; color: #fff; } .au-way-b > span { align-self: start; font-size: 14.5px; line-height: 1.35; color: #cbd3db; }
+.au-way-b em { font-style: normal; font-size: 13.5px; font-weight: 700; padding: 3px 10px; border-radius: 99px; background: #4a3a12; color: #ffd98a; } .au-way-b.best em { background: #1f5c36; color: #d3ffe1; } .au-way-b.best em::before { content: "★ "; }
+body .au-root .au-way-b.on { border-color: #4a9bff; background: #1b3350; } body .au-root.au-shared .au-way-b.on { border-color: #43c46a; background: #1a4429; } body .au-root .au-way-b:focus-visible { outline: 3px solid #9cc9ff; outline-offset: 2px; }
+.au-meas { display: grid; grid-template-columns: minmax(0, 1.2fr) 1fr; gap: 12px; align-items: center; } .au-meas > svg { width: 100%; max-height: 190px; border-radius: 12px; background: #0f1317; } .au-meas .au-p { margin: 0; }
+.au-room-pic .m-room { fill: #1d2a38; stroke: #cfd8e0; stroke-width: 4; stroke-linejoin: round; } .au-room-pic .m-hot { fill: none; stroke: #ff9f2e; stroke-width: 9; stroke-linecap: round; } .au-room-pic .m-me { fill: #3d9bff; stroke: #fff; stroke-width: 2; }
+.au-room-pic .m-num circle { fill: #37424e; } .au-room-pic .m-num text { fill: #fff; font: 700 11px system-ui, sans-serif; text-anchor: middle; } .au-room-pic .m-num.hot circle { fill: #ff9f2e; } .au-room-pic .m-num.hot text { fill: #1d1200; font-size: 14px; }
+.au-found h4 { margin: 6px 0 0; font-size: 16px; color: #fff; } .au-open { display: grid; grid-template-columns: 76px 1fr; gap: 8px 12px; align-items: center; padding: 10px; border-radius: 14px; background: #252c34; } .au-open img, .au-open-pic { width: 76px; height: 76px; object-fit: contain; border-radius: 8px; background: #0f1317; } .au-open-pic { display: grid; place-items: center; font-weight: 800; font-size: 24px; color: #5fd0ff; }
+.au-open b, .au-open span { display: block; } .au-open span { color: #cbd3db; font-size: 14.5px; } .au-open-row { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+@media (max-width: 360px) { .au-meas { grid-template-columns: 1fr; } }
+@media (orientation: landscape) and (max-height: 520px) { .au-ways-pick { grid-template-columns: repeat(3, 1fr); } body .au-root .au-way-b { grid-template-columns: 1fr; align-content: start; } .au-way-b svg { grid-row: auto; width: 88px; } }

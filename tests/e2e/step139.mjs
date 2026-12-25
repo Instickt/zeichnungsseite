@@ -6,7 +6,7 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH 
 const M = { viewport: { width: 412, height: 860 }, hasTouch: true, isMobile: true, deviceScaleFactor: SHOT ? 2 : 1 }, PC = { viewport: { width: 1280, height: 800 }, deviceScaleFactor: SHOT ? 1.5 : 1 };
 async function open(opts, url, name) {
   const ctx = await browser.newContext(opts);
-  await ctx.addInitScript((n) => { localStorage.setItem("aufmass.sim", "1"); localStorage.setItem("bkbcadx.aufmass.tilt", "0"); if (n) localStorage.setItem("bkbcadx.live.name", n); }, name);
+  await ctx.addInitScript((n) => { localStorage.setItem("aufmass.sim", "1"), (localStorage.getItem("bkbcadx.aufmass.weg") || localStorage.setItem("bkbcadx.aufmass.weg", "hoehe")); localStorage.setItem("bkbcadx.aufmass.tilt", "0"); if (n) localStorage.setItem("bkbcadx.live.name", n); }, name);
   const p = await ctx.newPage(); p.setDefaultTimeout(9000); p.on("pageerror", (e) => errors.push(`${name}: ${e.message}`));
   await p.goto(new URL(url, BASE).href); await p.waitForFunction(() => window.__plan?.live); await p.waitForTimeout(300); return p;
 }
@@ -37,7 +37,7 @@ const h2 = await open(M, to(links[1]), "Kunde"); await h2.waitForSelector("#live
 // Raum aufnehmen
 await h.click("#au-room-go"); r.check("Messen zeigt „Gemeinsam“", await h.isVisible("#au-together")); // Handyhöhe wirklich mit dem Finger: Das Drehrad muss vor der Kamera-Seite liegen
 await h.tap("#au-eye"); await h.waitForSelector(".m-picker-wrap.is-open"); await h.waitForTimeout(400); await shot(h, "handyhoehe"); r.check("Handyhöhe: Drehrad liegt vorn", await h.evaluate(() => { const b = document.querySelector(".m-pk-ok").getBoundingClientRect(); return !!document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.closest(".m-pk-ok"); }));
-await h.tap(".m-pk-kb"); await h.fill("#au-eye", "140"); await h.evaluate(() => document.activeElement.blur()); await h.waitForTimeout(500); await h.tap("#au-eye"); await h.waitForSelector(".m-picker-wrap.is-open"); await h.waitForTimeout(400); await h.locator(".m-pk-step", { hasText: "+10" }).tap(); await h.waitForTimeout(900); await h.tap(".m-pk-ok"); r.check("Handyhöhe: getippt und gedreht übernommen", /^150/.test(await h.inputValue("#au-eye")), await h.inputValue("#au-eye")); await h.waitForSelector(".m-picker-wrap", { state: "detached" }); await shot(h, "weiter"); await h.click('[data-from="raum"]'); await h.click("#au-go"); await h.waitForFunction(() => window.__aufmass.phase === "room");
+await h.tap(".m-pk-kb"); await h.fill("#au-eye", "140"); await h.evaluate(() => document.activeElement.blur()); await h.waitForTimeout(500); await h.tap("#au-eye"); await h.waitForSelector(".m-picker-wrap.is-open"); await h.waitForTimeout(400); await h.locator(".m-pk-step", { hasText: "+10" }).tap(); await h.waitForTimeout(900); await h.tap(".m-pk-ok"); r.check("Handyhöhe: getippt und gedreht übernommen", /^150/.test(await h.inputValue("#au-eye")), await h.inputValue("#au-eye")); await h.waitForSelector(".m-picker-wrap", { state: "detached" }); await shot(h, "weiter"); await h.click('[data-way="grob"]'); await h.click("#au-go"); await h.waitForFunction(() => window.__aufmass.phase === "room");
 const E = [1900, 1900, 1500], look = (at, from = E) => h.evaluate(async ([a, b]) => { const v = ([x, y, z]) => ({ x, y, z }); window.__sim.look(v(a), v(b)); for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame); }, [from, at]);
 await look([30, 3750, 0]); await h.click("#au-main"); await look([3950, 3790, 0]); await h.waitForTimeout(300); await h.click("#au-main");
 const is3d = () => { const v = window.__plan.view3d.info(); return v.open && !v.busy && v.walls >= 1; };
@@ -51,7 +51,7 @@ const has = () => { const g = window.__plan.editor.project.pages.find((x) => x.s
 r.check("Hinweis und Ebene vom Büro kommen beim Handy an, mitten im Messen", await until(h, has));
 await h.click("#au-peek"); await h.click("#au-peek-plan"); await h.waitForTimeout(500); await h.click("#pl-survey-more"); await h.waitForTimeout(300);
 r.check("Zwischenblick im Raum: danach weiter, Büro-Sachen noch da, kein zweites Blatt", (await h.evaluate(() => window.__aufmass.phase)) === "room" && (await h.evaluate(has)) && (await pc.evaluate(() => window.__plan.editor.project.pages.filter((g) => g.survey).length)) === 1);
-await look([20, 340, 0]); await h.click("#au-main"); await h.click("#au-room-close"); await look([30, 3790, 2500]); await h.waitForTimeout(400); await h.click("#au-main"); await h.waitForSelector("#au-room-done");
+await look([20, 340, 0]); await h.click("#au-main"); await h.click("#au-room-close"); await look([30, 3790, 2500]); await h.waitForTimeout(400); await h.click("#au-main"); await h.click("#au-room-close"); await h.click("#au-true-skip"); await h.waitForSelector("#au-room-done");
 await h.click("#au-room-done"); await h.waitForTimeout(600); r.check("Weitermessen löscht nichts vom Büro", (await h.evaluate(has)) && (await pc.evaluate(has)));
 await h.evaluate(() => [...document.querySelectorAll(".au-sheet button")].find((b) => /Plan ansehen/.test(b.textContent))?.click()); await h.waitForTimeout(900);
 const flat = (p) => p.evaluate(() => JSON.stringify(window.__plan.editor.project.pages.find((x) => x.survey)?.elements.map((e) => e.id).sort()));

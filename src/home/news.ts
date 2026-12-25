@@ -16,6 +16,16 @@ export interface NewsItem {
 export const NEWS: NewsItem[] = [
   {
     date: "2026-12-25",
+    area: "Leitungsplanung",
+    title: "Eine Wand messen, der ganze Raum stimmt",
+    text: "Zeig der Kamera die Ecken vom Raum. Dann leuchtet genau eine Wand auf, die du nachmisst, und alles andere wird daraus hochgerechnet. Den Zollstock brauchst du dafür nicht mehr. Türen und Fenster schlägt die Kamera selbst vor, du prüfst sie nur noch.",
+    image: "./news/eine-wand-messen.webp",
+    imageAlt: "Handy mit dem Fenster „Miss jetzt nur Wand 1“ und den vorgeschlagenen Türen und Fenstern",
+    href: "./planung.html",
+    linkText: "Leitungsplan öffnen",
+  },
+  {
+    date: "2026-12-25",
     area: "Mindmap & Struktur",
     title: "Aufgaben verteilen und sehen, wer was macht",
     text: "Hast du „Mein Betrieb“, gibst du eine Aufgabe in der Mindmap mit einem Klick an jemanden aus deinem Team. Sie kommt dort sofort an, wird auf dem Handy abgehakt, und der Haken steht von selbst in deiner Mindmap. „Wer macht was“ zeigt dir alle Aufgaben und Termine auf einen Blick, als Teamkalender oder als Roadmap, und einzelne Personen blendest du aus.",

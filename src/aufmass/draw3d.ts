@@ -93,6 +93,7 @@ export class SurveyScene {
   /** Wände als durchscheinende Flächen; was dahinter liegt, verdecken sie */
   private faces = new THREE.Group();
   private veil = new THREE.MeshBasicMaterial({ color: "#6fb1ff", transparent: true, opacity: 0.26, depthWrite: false });
+  private glow = new THREE.MeshBasicMaterial({ color: "#ff9f2e", transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide });
   private grid = new THREE.LineBasicMaterial({ color: "#dcecff", transparent: true, opacity: 0.55, depthWrite: false });
   private block = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
   showWalls(on: boolean): void { this.faces.visible = on; }
@@ -152,6 +153,8 @@ export class SurveyScene {
       tag({ p: d.kind === "aussengeraet" ? add(d.p, UP, 130) : add(c, UP, hh + 60), text: `${d.label} · ${DEVICE_KIND[d.kind].label.replace(/ \(.*/, "")}`, cls: "au-dev" });
     }
   }
+  /** diese Wand leuchtet: Sie soll nachgemessen werden */
+  focus: { id: string; wall: number } | null = null;
   /** Raumkanten; `extra` = laufende Kanten beim Aufnehmen */
   private drawShapes(s: Survey, here: string | null, tag: (l: Label) => void): void {
     for (const x of s.shapes ?? []) {
@@ -162,7 +165,17 @@ export class SurveyScene {
         if (x.height) this.tube(this.fixed, p, up(p), 8, "#ffd166", 0.8);
         if (i === n - 1 && x.open) return;
         const q = x.pts[(i + 1) % n]; this.tube(this.fixed, p, q, 10, "#ffd166"); if (x.height) this.tube(this.fixed, up(p), up(q), 8, "#ffd166", 0.8);
-        tag({ p: mul(add(p, q), 0.5), text: fmt(dist(p, q)), cls: "au-len" });
+        const hot = this.focus?.id === x.id && this.focus.wall === i;
+        if (hot) {
+          const L = dist(p, q) / 1000, H = (x.height ?? 2500) / 1000, m = new THREE.Mesh(new THREE.PlaneGeometry(L, H), this.glow), X = toThree(unit(sub(q, p)), 1), Y = toThree(UP, 1);
+          m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, new THREE.Vector3().crossVectors(X, Y))); m.position.copy(toThree(add(mul(add(p, q), 0.5), UP, H * 500))); m.renderOrder = -1; this.fixed.add(m);
+          this.tube(this.fixed, p, q, 22, "#ff9f2e"); tag({ p: add(mul(add(p, q), 0.5), UP, 900), text: `Diese Wand messen (Wand ${i + 1})`, cls: "au-dev" });
+        } else tag({ p: mul(add(p, q), 0.5), text: fmt(dist(p, q)), cls: x.cam?.truth.walls.some((w) => w.i === i) ? "au-len au-typed" : "au-len" });
+        for (const o of x.openings ?? []) if (o.wall === i) {
+          const u = unit(sub(q, p)), c = (a: number, z: number) => add(add(p, u, a), UP, z), A = c(o.x0, o.z0), B = c(o.x1, o.z0), C = c(o.x1, o.z1), D = c(o.x0, o.z1);
+          for (const [a, b] of [[A, B], [B, C], [C, D], [D, A]]) this.tube(this.fixed, a, b, 9, "#5fd0ff");
+          tag({ p: c((o.x0 + o.x1) / 2, (o.z0 + o.z1) / 2), text: `${o.kind === "door" ? "Tür" : "Fenster"} ${fmt(o.x1 - o.x0)}`, cls: "au-dev" });
+        }
       });
     }
   }
@@ -188,5 +201,5 @@ export class SurveyScene {
       if (show) t.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
     }
   }
-  dispose(): void { this.clear(this.fixed); this.bodies.forEach((b) => b.dispose()); this.clear(this.moving); this.site([], [], []); for (const m of [this.veil, this.grid, this.block]) m.dispose(); this.rod.dispose(); this.cube.dispose(); this.mats.forEach((m) => m.dispose()); this.mats.clear(); this.spare = []; }
+  dispose(): void { this.clear(this.fixed); this.bodies.forEach((b) => b.dispose()); this.clear(this.moving); this.site([], [], []); for (const m of [this.veil, this.glow, this.grid, this.block]) m.dispose(); this.rod.dispose(); this.cube.dispose(); this.mats.forEach((m) => m.dispose()); this.mats.clear(); this.spare = []; }
 }
