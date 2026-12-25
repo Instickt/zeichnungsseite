@@ -10,6 +10,8 @@ export interface Cart { id: string; lines: CartLine[]; /** Summe brutto in € *
 /** Artikel und Ausführung, wie „produkt|variante“ */
 export type Wanted = Record<string, number>;
 
+/** In der Betriebs-App gewählt: angemeldet bleiben, bis man sich abmeldet (web/wix.js im Shop) */
+const stays = (role: string): string => { try { return role === "member" && localStorage.getItem("bkb-app-bleiben") === "1" ? "; max-age=34560000" : ""; } catch { return ""; } };
 let client = "", session: Session | null = null;
 function readCookie(): Session | null {
   try {
@@ -22,7 +24,7 @@ async function token(body: Record<string, string>, role: string): Promise<void> 
   if (!r.ok) throw Object.assign(new Error(`token ${r.status}`), { status: r.status });
   const d = await r.json() as { access_token: string; refresh_token: string; expires_in: number };
   session = { access: d.access_token, refresh: d.refresh_token, until: Date.now() + (d.expires_in - 120) * 1000, role };
-  document.cookie = `${COOKIE}=${encodeURIComponent(JSON.stringify({ clientId: client, tokens: { accessToken: { value: session.access, expiresAt: Math.floor(session.until / 1000) + 60 }, refreshToken: { value: session.refresh, role } } }))}; path=/; secure`;
+  document.cookie = `${COOKIE}=${encodeURIComponent(JSON.stringify({ clientId: client, tokens: { accessToken: { value: session.access, expiresAt: Math.floor(session.until / 1000) + 60 }, refreshToken: { value: session.refresh, role } } }))}; path=/; secure${stays(role)}`;
 }
 const visitor = () => token({ clientId: client, grantType: "anonymous" }, "visitor");
 async function renew(): Promise<void> {

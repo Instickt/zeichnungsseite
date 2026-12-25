@@ -196,7 +196,7 @@ function buildMenu() {
     { label: "Hilfe", submenu: [
       { label: "Nach Updates suchen", click: () => { void searchUpdate(); } },
       { label: "Webseite im Browser öffnen", click: () => openOutside(`${ORIGIN}${BASE}`) },
-      { label: "Über bkbCAD X", click: () => { void dialog.showMessageBox({ type: "info", title: "Über bkbCAD X", message: `bkbCAD X ${app.getVersion()}`, detail: `${updates?.built ? `Stand der Seiten: ${new Date(updates.built).toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short" })}\n\n` : ""}Deine Zeichnungen bleiben auf diesem Gerät, solange du sie nicht teilst. Internet braucht das Programm für Updates, gemeinsames Arbeiten, Besprechungen, geteilte Links und den Warenkorb.` }); } },
+      { label: "Über bkbCAD X", click: () => { void dialog.showMessageBox({ type: "info", title: "Über bkbCAD X", message: `bkbCAD X ${app.getVersion()}`, detail: `${updates?.built ? `Stand der Seiten: ${new Date(updates.built).toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short" })}\n\n` : ""}Deine Zeichnungen bleiben auf diesem Gerät, solange du sie nicht teilst oder im Konto speicherst. Internet braucht das Programm für Updates, gemeinsames Arbeiten, Besprechungen, geteilte Links und den Warenkorb.` }); } },
     ] },
   ]));
 }

@@ -74,6 +74,7 @@ export async function sha256hex(s: string): Promise<string> {
 const DEV_KEY = "bkb-besprechung-geraet";
 const NAME_KEY = "bkb-besprechung-name";
 const MINE_KEY = "bkb-besprechung-meine";
+/** `leit` ist leer, wenn jemand aus dem Team die Besprechung angelegt hat */
 export interface MeineBesprechung { room: string; title: string; leit: string; at: number }
 const ls = {
   get(k: string): string | null { try { return localStorage.getItem(k); } catch { return null; } },
@@ -89,9 +90,10 @@ export const saveName = (n: string): void => ls.set(NAME_KEY, n);
 export function meine(): MeineBesprechung[] {
   try { const a = JSON.parse(ls.get(MINE_KEY) ?? "[]"); return Array.isArray(a) ? a.filter((x) => x && typeof x.room === "string") : []; } catch { return []; }
 }
+export const ersetzeMeine = (l: MeineBesprechung[]): void => ls.set(MINE_KEY, JSON.stringify([...l].sort((a, b) => b.at - a.at).slice(0, 30)));
 export function merke(b: MeineBesprechung): void { ls.set(MINE_KEY, JSON.stringify([b, ...meine().filter((x) => x.room !== b.room)].slice(0, 30))); }
 export function vergiss(room: string): void { ls.set(MINE_KEY, JSON.stringify(meine().filter((x) => x.room !== room))); }
-export const leitFor = (room: string): string | undefined => meine().find((x) => x.room === room)?.leit;
+export const leitFor = (room: string): string | undefined => meine().find((x) => x.room === room)?.leit || undefined;
 
 /* ---------- Server ---------- */
 export async function createRoom(o: { title: string; max: number; rules: Spielregeln }, fetchFn: typeof fetch = fetch): Promise<{ room: string; leit: string }> {

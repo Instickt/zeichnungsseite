@@ -29,6 +29,9 @@ import { codeBox, enterCode, isCode } from "../live/code";
 import { liveOn } from "../live/config";
 import { openWhatsapp } from "../whatsapp";
 import { countVisit } from "../live/visits";
+import { reason, stop, syncing } from "../account";
+import { askAccount } from "../accountUi";
+import { accountHere, forgetMeeting, syncMeetings } from "./accountSync";
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
@@ -100,6 +103,7 @@ function renderStart(): void {
       const t = title.value.trim() || "Besprechung";
       const r = await createRoom({ title: t, max: Number(max.value), rules });
       merke({ room: r.room, title: t, leit: r.leit, at: Date.now() });
+      void refreshMeetings();
       location.hash = `r=${r.room}`;
     } catch (e) {
       toast(`Besprechung konnte nicht angelegt werden: ${(e as Error).message}`);
@@ -136,8 +140,8 @@ function renderStart(): void {
   open.addEventListener("click", doOpen);
   link.addEventListener("keydown", (e) => { if (e.key === "Enter") doOpen(); });
   const list = h("ul", { class: "mt-mine" });
-  const mine = meine();
-  if (!mine.length) list.append(h("li", { class: "mt-muted", text: "Noch keine. Besprechungen, die du startest, erscheinen hier – nur auf diesem Gerät." }));
+  const mine = meine(), inAccount = syncing("besprechung");
+  if (!mine.length) list.append(h("li", { class: "mt-muted", text: `Noch keine. Besprechungen, die du startest, ${inAccount ? "erscheinen hier, auf deinen anderen Geräten und in „Mein Betrieb“." : "erscheinen hier – nur auf diesem Gerät."}` }));
   for (const b of mine) {
     const go2 = btn("Öffnen", "mt-btn mt-sm mt-green-o");
     go2.addEventListener("click", () => { location.hash = `r=${b.room}`; });
@@ -145,15 +149,17 @@ function renderStart(): void {
     cp.addEventListener("click", () => void copy(roomLink(b.room)));
     const del = btn("", "mt-btn mt-sm mt-icon", "delete", "Aus der Liste entfernen");
     del.setAttribute("aria-label", "Aus der Liste entfernen");
-    del.addEventListener("click", () => { vergiss(b.room); renderStart(); });
-    list.append(h("li", {}, h("span", {}, h("b", { text: b.title }), h("small", { text: ` · angelegt ${new Date(b.at).toLocaleDateString("de-DE")} · du leitest` })), h("span", { class: "mt-mine-a" }, go2, cp, del)));
+    del.addEventListener("click", () => { void forgetMeeting(b.room).catch((e) => toast(reason(e))); vergiss(b.room); renderStart(); });
+    list.append(h("li", {}, h("span", {}, h("b", { text: b.title }), h("small", { text: ` · angelegt ${new Date(b.at).toLocaleDateString("de-DE")} · ${b.leit ? "du leitest" : "vom Team"}` })), h("span", { class: "mt-mine-a" }, go2, cp, ...(b.leit ? [del] : []))));
   }
+  const konto = h("p", { class: "mt-hint mt-konto", id: "mt-konto" });
+  void fillAccount(konto);
   const side = h("section", { class: "mt-card", "aria-labelledby": "mt-join-h" },
     h("header", { class: "mt-card-h" }, h("h2", { id: "mt-join-h", text: "Einladung bekommen?" })),
     h("div", { class: "mt-card-b" },
       h("p", { class: "mt-muted", text: "Einfach den Link antippen – oder Link oder Code hier eingeben." }),
       h("div", { class: "mt-inline" }, link, open),
-      h("h3", { text: "Meine Besprechungen" }), list));
+      h("h3", { text: "Meine Besprechungen" }), list, konto));
   const info = h("section", { class: "mt-card mt-info" },
     h("div", { class: "mt-card-b" },
       h("h3", { text: "So funktioniert’s" }),
@@ -169,6 +175,28 @@ function renderStart(): void {
   applyIcons(m);
 }
 
+/** Zeile unter „Meine Besprechungen“: Liste im Konto von „Mein Betrieb“ sichern */
+async function fillAccount(line: HTMLElement): Promise<void> {
+  if (!(await accountHere())) return;
+  if (syncing("besprechung")) {
+    const off = btn("Nicht mehr sichern", "mt-btn mt-sm");
+    off.addEventListener("click", () => void stop("besprechung").then(renderStart));
+    line.replaceChildren(h("span", { text: "Diese Liste liegt in deinem Konto bei „Mein Betrieb“. " }), off);
+    return;
+  }
+  const on = btn("Im Konto speichern", "mt-btn mt-sm mt-green-o", "cloud", "Diese Liste in „Mein Betrieb“ und auf jedem deiner Geräte sehen");
+  on.id = "mt-konto-an"; on.addEventListener("click", () => askAccount("besprechung", () => void refreshMeetings(true)));
+  line.replaceChildren(on);
+}
+/** Liste mit dem Konto abgleichen. Neu gezeichnet wird nur, wenn gerade niemand etwas eintippt. */
+async function refreshMeetings(draw = false): Promise<void> {
+  try { if (!(await syncMeetings()) && !draw) return; } catch (e) { if (draw) toast(reason(e)); return; }
+  if (!document.querySelector(".mt-start-grid") || document.querySelector("dialog[open]")) return;
+  const a = document.activeElement; if (!draw && a instanceof HTMLInputElement && main().contains(a)) return;
+  renderStart();
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && syncing("besprechung")) void refreshMeetings(); });
+
 /* ======================================================================= */
 /* Vor dem Beitreten: Name, Mikrofon/Kamera testen */
 
@@ -182,9 +210,10 @@ async function renderLobby(room: string, leitFromLink?: string): Promise<void> {
     m.replaceChildren(endCard("Server nicht erreichbar", `Der Besprechungs-Server antwortet gerade nicht (${(e as Error).message}). Bitte später noch einmal versuchen.`));
     return;
   }
+  if (!info && leitFor(room)) { void forgetMeeting(room).catch(() => { /* beim nächsten Mal */ }); vergiss(room); }
   if (!info) { m.replaceChildren(endCard("Diese Besprechung gibt es nicht mehr", "Sie wurde beendet, alle hatten sie verlassen, oder der Link ist falsch. Für ein neues Treffen einfach eine neue Besprechung starten.")); return; }
   const leit = leitFromLink ?? leitFor(room);
-  if (leitFromLink) merke({ room, title: info.title, leit: leitFromLink, at: Date.now() });
+  if (leitFromLink) { merke({ room, title: info.title, leit: leitFromLink, at: Date.now() }); void refreshMeetings(); }
   const op = sessionStorage.getItem(OP_KEY) && /[#&]op=1/.test(location.hash) ? sessionStorage.getItem(OP_KEY)! : undefined;
   setDoc(info.title);
   const want = { mic: true, cam: false };
@@ -1081,6 +1110,7 @@ async function startNow(): Promise<void> {
     const title = w.title || "Besprechung";
     const r = await createRoom({ title, max: MAX_PERSONEN, rules: { ...STANDARD_REGELN } });
     merke({ room: r.room, title, leit: r.leit, at: Date.now() });
+    void refreshMeetings();
     history.replaceState(null, "", `#r=${r.room}`);
     await enterRoom(r.room, w.name, { leit: r.leit, mic: w.mic, cam: w.cam });
   } catch (e) {
@@ -1113,6 +1143,11 @@ window.addEventListener("resize", () => { const pop = document.querySelector<HTM
 setupCommandSearch($("cmd-search") as HTMLInputElement, $("cmd-results") as HTMLUListElement);
 applyIcons();
 route();
+void refreshMeetings();
+if (/[?&]konto\b/.test(location.search)) { // aus „Mein Betrieb“ geöffnet: gleich fragen, statt erst suchen zu lassen
+  history.replaceState(null, "", location.pathname + location.hash);
+  void accountHere().then((ok) => { if (ok && !syncing("besprechung")) askAccount("besprechung", () => void refreshMeetings(true)); });
+}
 
 /** nur für Tests */
 (window as unknown as { __meet: () => S | null }).__meet = () => S;

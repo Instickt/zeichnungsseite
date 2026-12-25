@@ -41,6 +41,8 @@ export interface Need {
   added?: boolean;
   /** kommt aus den Fragen vor dem Warenkorb (ask.ts) */
   asked?: boolean;
+  /** Zeilen der Stückliste, die hier zusammengefasst sind */
+  from?: string[];
 }
 
 const num = (s: string) => Number(s.replace(",", "."));
@@ -128,7 +130,8 @@ export function needsOf(p: PlanProject): Needs {
   const items: Need[] = [];
   for (const n of all) {
     const first = n.what && !n.open ? items.find((x) => !x.open && x.what && !!x.along === !!n.along && JSON.stringify(x.what) === JSON.stringify(n.what)) : undefined;
-    if (!first) { items.push(n.what && !n.open ? { ...n, key: `${n.along && n.kind === "elektro" ? "leitung|" : ""}${JSON.stringify(n.what)}` } : n); continue; }
+    if (!first) { n.from = [n.key]; items.push(n.what && !n.open ? { ...n, key: `${n.along && n.kind === "elektro" ? "leitung|" : ""}${JSON.stringify(n.what)}` } : n); continue; }
+    first.from!.push(n.key);
     first.qty = first.qty! + n.qty!; first.pieces = [...first.pieces, ...n.pieces]; first.split ||= n.split;
     if (first.what!.type === "floor") first.text = "Fußbodenheizung, Rohr"; else if (!first.text.includes(n.text)) first.text += ` und ${n.text}`;
   }

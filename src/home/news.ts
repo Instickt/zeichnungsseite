@@ -16,6 +16,26 @@ export interface NewsItem {
 export const NEWS: NewsItem[] = [
   {
     date: "2026-12-25",
+    area: "Mindmap & Struktur",
+    title: "Mindmaps und Besprechungen im Konto",
+    text: "Hast du „Mein Betrieb“, speicherst du deine Mindmaps und Besprechungen auf Wunsch in deinem Konto. Danach geht jede Änderung von selbst mit, und du machst am Handy, am PC und im Büro an derselben Stelle weiter. Erst dein Klick auf das Wolken-Symbol schaltet das ein, und du entscheidest, was dein Team sieht.",
+    image: "./news/mindmap-konto.webp",
+    imageAlt: "Fenster „Deine Mindmaps im Konto“ mit einer Mindmap und dem Knopf „Fürs Team“",
+    href: "./struktur.html",
+    linkText: "Mindmap öffnen",
+  },
+  {
+    date: "2026-12-25",
+    area: "Leitungsplanung",
+    title: "Vom Leitungsplan ins Angebot",
+    text: "Speicherst du einen Plan in „Mein Betrieb“, nimmt er jetzt die passenden Artikel aus dem Shop mit. Im Angebot holst du sie mit einem Knopf, mit deinen eigenen Preisen und dem Aufschlag, den du festlegst. Du siehst sofort, was du zahlst, was dein Kunde zahlt und was dir bleibt.",
+    image: "./news/plan-angebot.webp",
+    imageAlt: "Fenster „Aus dem Leitungsplan“ mit Aufschlag, Einkauf, Preis für den Kunden und Gewinn",
+    href: "./planung.html",
+    linkText: "Leitungsplan öffnen",
+  },
+  {
+    date: "2026-12-25",
     area: "Alle Bereiche",
     title: "bkbCAD X als Windows-Programm",
     text: "bkbCAD X gibt es jetzt auch zum Herunterladen für deinen Windows-PC, kostenlos und ohne Anmeldung. Du zeichnest auch ohne Internet weiter, und deine letzten Projekte stehen mit Bild auf der Startseite. Neue Funktionen kommen als Update direkt ins Programm.",

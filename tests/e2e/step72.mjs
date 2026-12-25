@@ -202,7 +202,7 @@ R.check("Gliederung als Text mit Nummern und Aufgaben", txt.includes("2.1 Kühll
 const csv = readFileSync(await (await dl("csv")).path(), "utf8");
 R.check("Aufgaben als CSV (Semikolon, offen bleibt leer)", csv.includes("Nr.;Aufgabe;Ast;Status;Beginn;Ende;Verantwortlich;Notiz") && csv.includes("2.1;Kühllast abschätzen;Planung;in Arbeit;11.01.2027;22.01.2027;Marcel;") && csv.includes("3.2;Angebot senden;Angebot;offen;;05.02.2027;;"));
 await page.keyboard.press("Escape");
-R.check("Nach dem Export: alle Schritte erledigt", await page.locator("#sm-guide .pl-guide-step.done").count() === 6);
+R.check("Nach dem Export: alle Schritte erledigt", await page.locator("#sm-guide .pl-guide-step.done").count() === await page.locator("#sm-guide .pl-guide-step").count());
 
 // ---------- Aufgabenliste ----------
 await page.click("#sm-tasks");
