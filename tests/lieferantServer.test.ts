@@ -1,8 +1,9 @@
+import { SUGGESTED, SUGGESTED_KONF } from "../src/partner/plans";
 import { describe, expect, it } from "vitest";
 import { centOf } from "../src/partner/money";
 import { KONF_USES } from "../src/konfig/ansicht";
 import def from "./fixtures/eigener-konfigurator.json";
-import { cleanEigen, KONF, konfInfo, konfOpen, konfStep, konfView, addWish, agreed, canCancel, canReopen, cancel, cleanCent, cleanSupplier, cleanTiers, isOpen, limitOf, months, note, offersFor, orderKind, priceOf, settle, subscribe, viewFor, type Meta } from "../server/lieferant/worker.js";
+import { cleanEigen, KONF, START, konfInfo, konfOpen, konfStep, konfView, addWish, agreed, canCancel, canReopen, cancel, cleanCent, cleanSupplier, cleanTiers, isOpen, limitOf, months, note, offersFor, orderKind, priceOf, settle, subscribe, viewFor, type Meta } from "../server/lieferant/worker.js";
 
 const day = 86_400_000, T = Date.UTC(2027, 0, 1, 9), test: Meta = { stand: "test", until: T + 30 * day };
 describe("Vertrag der Lieferanten", () => {
@@ -105,5 +106,7 @@ describe("Paket Konfiguratoren", () => {
     expect(konfView(on, "konfcode23", [e])!.eigen!.map((x) => x.id)).toEqual(["werkbank"]); expect(konfView(on, "konfcode23", [e])!.articles.map((a) => a.no)).toEqual(["WB-buche"]);
     expect(konfView(off, "konfcode23", [e])).not.toHaveProperty("eigen"); expect(konfView(on, "konfcode23", [])).toBeNull(); expect(cleanEigen({ ...def, id: "../../x" })).toBeNull(); expect(cleanEigen({ ...def, koerper: "x" })).toBeNull();
   });
+  it("Vorbelegte Preise sind in Server und Programm gleich", () => { expect(START).toEqual({ konf: SUGGESTED_KONF, tiers: SUGGESTED }); });
+  it("Der Server startet: Cloudflare erlaubt nur Klassen, Funktionen und Objekte als Export", async () => { for (const [n, v] of Object.entries(await import("../server/lieferant/worker.js"))) expect(["function", "object"], n).toContain(typeof v); });
   it("Server und Programm kennen dieselben Zuordnungen", () => expect(KONF).toEqual(KONF_USES));
 });

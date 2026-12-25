@@ -44,6 +44,8 @@ export function cleanEigen(d) {
   const out = { id: d.id, name: str(d.name, 40), titel: str(d.titel, 80), sub: str(d.sub, 160), ...l, ...(isObj(d.schild) ? { schild: d.schild } : {}) }; return JSON.stringify(out).length > MAX_DEF || !l.artikel.every((x) => typeof x === "string") ? null : out;
 }
 /** Konfiguratoren und wozu ein Artikel darin gehören kann */
+/** Preise, solange der Betreiber keine eigenen gespeichert hat. Ausgeschaltet heißt gespeichert als leer bzw. 0. Ein Objekt, denn reine Zahlen darf ein Worker nicht exportieren. */
+export const START = { konf: 1999, tiers: [{ id: "s10", max: 10, cent: 4999, year: false }, { id: "s20", max: 20, cent: 6999, year: false }, { id: "s0", max: 0, cent: 9999, year: false }, { id: "s0j", max: 0, cent: 99900, year: true }] };
 export const KONF = { regale: ["k-regal", "k-boden"], scharniere: ["k-scharnier"], streifen: ["k-streifen", "k-schiene"] };
 const STAND = ["neu", "test", "abo", "ende", "gesperrt"];
 const MAX_BODY = 6_000_000, MAX_ARTICLES = 5000, MAX_CLIENTS = 5000, MAX_WISHES = 100, WISHES_A_DAY = 10, PART = 900_000;
@@ -317,8 +319,8 @@ export class Verzeichnis {
   async logoutAll(sid) { for (const p of ["ein:", "ses:"]) for (const [k, t] of await this.store.list({ prefix: p })) if (t.sid === sid) await this.store.delete(k); }
   async fetch(request) {
     const path = new URL(request.url).pathname, d = await request.json();
-    if (path === "/tarife") { if (d.tiers) await this.store.put("tarife", d.tiers); return json({ tiers: (await this.store.get("tarife")) ?? [] }); }
-    if (path === "/konfpreis") { if (d.cent !== undefined) await this.store.put("konfpreis", d.cent); return json({ cent: (await this.store.get("konfpreis")) ?? 0 }); }
+    if (path === "/tarife") { if (d.tiers) await this.store.put("tarife", d.tiers); return json({ tiers: (await this.store.get("tarife")) ?? START.tiers }); }
+    if (path === "/konfpreis") { if (d.cent !== undefined) await this.store.put("konfpreis", d.cent); return json({ cent: (await this.store.get("konfpreis")) ?? START.konf }); }
     if (path === "/op") {
       if (await this.blocked("op", d.ip, 5)) return json({ error: "warten" }, 429);
       if ((await sha256(`c:${d.code}`)) === (await sha256(`c:${this.env.BETREIBER_CODE}`))) return json({ ok: true });
