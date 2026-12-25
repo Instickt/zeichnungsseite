@@ -131,7 +131,7 @@ export function build(st) {
     if (struts) { const zB = under - b, zA = Math.max(300, zB - (d - 2.5 * b));
       for (let i = 0; i < n; i++) { beam(`wandv${i}`, "Wandstütze", [px(i), b / 2, zA - 1.5 * b], Z, zWall - b / 2 - zA + 1.5 * b, Y, false, { wall: true });
         tilted(`strebe${i}`, "Tragstrebe", { F: [px(i), b, zA], n: Y, on: `wandv${i}` }, { F: [px(i), d - b / 2, under], n: [0, 0, -1], on: "vorn" }, {}); } }
-    const m = Math.max(2, Math.ceil((w - b) / (st.mat === "glas10" ? 600 : 750)) + 1 + st.rafters);
+    const m = Math.max(2, Math.ceil((w - b) / (st.mat.startsWith("glas") ? 600 : 750)) + 1 + st.rafters);
     for (let i = 0; i < m; i++) { const x = b / 2 + (w - b) * i / (m - 1);
       tilted(`sparren${i}`, "Sparren", { F: [x, b, zWall], n: Y, on: T.free ? "hinten" : "wand" }, { F: [x, d - b, zFront], n: [0, -1, 0], on: "vorn" }, { rafter: true }, "gelenk", st.bigRafter); }
     // die Dachplatte liegt oben auf den Sparren
@@ -250,7 +250,7 @@ const half = (q, k, b) => Math.abs(q.u[k]) * b / 2 + Math.abs(q.v[k]) * (q.dbl ?
 export function span(q, k, b) { const e = q.p[k] + q.d[k] * q.len, m = half(q, k, b) * (1 - Math.abs(q.d[k])); return [Math.min(q.p[k], e) - m, Math.max(q.p[k], e) + m]; }
 
 /** Alle stumpfen Stöße und die Winkel daran: überall dort, wo das Gegenprofil neben dem Stoß weiterläuft und Platz ist */
-function joints(beams, b) {
+export function joints(beams, b) {
   const brackets = [], joints = [], str = beams.filter((q) => !q.tilt);
   for (const q of str) for (const end of [0, 1]) {
     const e = add(q.p, q.d, end * q.len), dir = end ? q.d : q.d.map((x) => -x), k = q.d.findIndex((x) => Math.abs(x) > 0.9);
