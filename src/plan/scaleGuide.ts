@@ -55,6 +55,7 @@ export function buildScaleGuide(env: ScaleGuideEnv): HTMLElement {
   box.hidden = true;
   box.innerHTML = `
     <h2>Zuerst den Maßstab festlegen</h2>
+    <p class="pl-sg-short">Zieh im Plan eine Strecke nach, deren Länge du kennst. Danach trägst du die Länge ein.</p>
     <div class="pl-sg-anim">${SCALE_ANIMATION_SVG}</div>
     <p class="pl-sg-why"><strong>Warum?</strong> Ein hochgeladener Plan oder ein Foto kennt keine echten Längen.
       Erst mit dem Maßstab weiß das Programm, wie viele Meter ein Stück im Bild sind. Dann stimmen
@@ -67,6 +68,9 @@ export function buildScaleGuide(env: ScaleGuideEnv): HTMLElement {
     <button type="button" class="primary" id="pl-sg-start">Strecke jetzt nachziehen</button>
     <p class="pl-sg-alt">Kein Maß bekannt? Rechts unter „Maßstab“ geht es auch über die Bildgröße oder den Planmaßstab des PDF.</p>
     <p class="pl-sg-lock">Leitungen, Kanäle, Formteile und Geräte lassen sich erst setzen, wenn der Maßstab festgelegt ist.</p>`;
-  box.querySelector("#pl-sg-start")!.addEventListener("click", () => env.startCalibrate());
+  // Handy und Tablet: Beim Nachziehen verschwindet die Karte, sonst verdeckt sie den Plan
+  const shrink = () => box.classList.add("is-on");
+  document.addEventListener("pointerdown", (e) => { if (!box.hidden && (e.target as Element).closest?.("svg.drawing-svg")) shrink(); }, true);
+  box.querySelector("#pl-sg-start")!.addEventListener("click", () => { shrink(); env.startCalibrate(); });
   return box;
 }
