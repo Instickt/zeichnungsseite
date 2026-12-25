@@ -8,7 +8,10 @@ import "../dragPopups";
  */
 import { withoutLink } from "./customerPage";
 import { setupShare } from "../share";
+import { appHere } from "./appSync";
+import { samePlan } from "./liveDoc";
 import { setupPlanApp } from "./planApp";
+import { loadRights, onRights, rights } from "./appRights";
 import { resetHelp } from "../guide";
 import "../style.css";
 import "./plan.css";
@@ -102,7 +105,9 @@ let measuring = false, want3d = false;
 let away: { page: string; was: string; back(): void; end(): void } | null = null;
 /** zuletzt gesehene Aufmaße im gemeinsamen Raum (für den Hinweis „wird gerade gemessen“) */
 let seenRoom: unknown = null, seenSurveys = new Map<string, string>(), watchTimer = 0, watchOff = "";
-const viewOnly = (): boolean => !!live?.readOnly;
+/** Im Team der Betriebs-App: darf nur ansehen. Im gemeinsamen Raum gelten die Regeln vom Raum. */
+const teamLocked = (): boolean => { const r = rights(); return !!r && r.plan !== "bearbeiten" && !live?.session; };
+const viewOnly = (): boolean => !!live?.readOnly || teamLocked();
 const canvas = new DrawingCanvas($("pl-canvas-host"));
 canvas.viewport.minScale = 0.0005;
 canvas.viewport.maxScale = 400;
@@ -2788,6 +2793,23 @@ document.addEventListener("visibilitychange", () => document.visibilityState ===
 /* ---------------- Betriebs-App: Plan einem Kunden zuordnen ---------------- */
 const planApp = setupPlanApp({ editor, toast, button: $("pl-app-open"), busy: () => !!live?.session || !!live?.previewing, loaded: () => { fitAll(); reminder.saved(); }, keep: save });
 planCustomer = planApp.customer;
+/* Rechte im Team der Betriebs-App */
+let lastLocked = 0;
+editor.teamGuard = (a, b) => {
+  if (!teamLocked() || samePlan(a, b)) return false;
+  if (Date.now() - lastLocked > 1500) { lastLocked = Date.now(); toast("In deinem Team darfst du Pläne nur ansehen.", "error"); }
+  return true;
+};
+const showRights = () => {
+  const r = rights(), hide = (b: HTMLElement, off: boolean) => { if (b.dataset.team || off) { b.hidden = off; b.dataset.team = off ? "1" : ""; } };
+  document.body.classList.toggle("team-readonly", teamLocked());
+  hide($("pl-camera"), !!r && !r.aufmass); hide($("pl-camera").closest<HTMLElement>(".bkb-group")!, !!r && !r.aufmass); hide($("pl-sales-open"), !!r && !r.angebote && !r.rechnungen && !r.euer);
+  $("pl-app-open").hidden = !appHere() || (!!r && r.plan !== "bearbeiten");
+  if (teamLocked() && currentTool !== "select") setTool("select");
+  syncSurvey(); renderPanel();
+};
+onRights(showRights);
+void loadRights();
 $("pl-app-open").addEventListener("click", () => { planCmdHelp = "appkunde"; renderPanel(); planApp.open(); });
 type Sales = ReturnType<typeof import("./salesView").setupSalesDialog>;
 /** Aus der Betriebs-App: ?papier=… öffnet ein Angebot, eine Rechnung oder die EÜR, ?plan=… einen Plan */
@@ -2797,7 +2819,7 @@ async function openFromApp(): Promise<void> {
   if (plan) { if (/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(plan)) await planApp.openRemote(plan); return; }
   const s = (await salesDialog.get()) as Sales | null;
   if (!s) { toast("Das Fenster konnte nicht geladen werden. Bitte prüfe die Internetverbindung und versuche es noch einmal.", "error"); return; }
-  if (paper === "euer") s.openEuer(); else s.open(paper === "neu" ? "" : paper ?? "");
+  if (paper === "euer" && rights()?.euer !== false) s.openEuer(); else s.open(paper === "neu" ? "" : paper ?? "");
 }
 const salesDialog = lazyDialog(() => import("./salesView").then((m) => m.setupSalesDialog({ editor, toast, today: todayIso, planCustomer: planApp.customer })), toast);
 $("pl-sales-open").addEventListener("click", () => salesDialog.open());

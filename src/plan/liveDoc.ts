@@ -15,6 +15,7 @@ import { flatElectro, joinElectro } from "../elektro/store";
 import { protocolImages } from "../klima/protocol";
 
 export { NO_IMAGE, changesBetween, type Order } from "../live/order";
+import { changesBetween as changes } from "../live/order";
 
 const META = ["name", "object", "date", "revision", "author", "note"] as const;
 
@@ -144,3 +145,5 @@ export function mergePlans(into: PlanProject, from: PlanProject): { project: Pla
   return { project, ids, count: count || sheets, firstPage };
 }
 
+/** Gleicher Inhalt? Welches Blatt offen ist und was ausgeblendet ist, zählt nicht. */
+export const samePlan = (a: PlanProject, b: PlanProject, order: Order = new Map()): boolean => changes(flattenPlan(a, new Map(order)), flattenPlan(b, new Map(order))).size === 0;

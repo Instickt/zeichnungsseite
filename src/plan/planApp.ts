@@ -4,6 +4,7 @@
  * Nur im Shop und nur angemeldet. Im Plan selbst steht nur eine Kennung, nie der Name des Kunden.
  */
 import { Refused, appHere, askApp, checksum } from "./appSync";
+import { rights } from "./appRights";
 import type { PlanEditor } from "./editor";
 import { planPicture } from "./planSheet";
 import { parsePlan, serializePlan, type PlanFile } from "./storage";
@@ -87,7 +88,7 @@ export function setupPlanApp(env: Env): { open: () => void; openRemote: (id: str
   async function auto(): Promise<void> {
     clearTimeout(timer);
     const id = editor.project.appPlan, k = known();
-    if (!id || !k || env.busy() || !appHere() || stop === id || saving || !dirty()) return;
+    if (!id || !k || env.busy() || !appHere() || (rights()?.plan ?? "bearbeiten") !== "bearbeiten" || stop === id || saving || !dirty()) return;
     saving = (async () => {
       try {
         konto = k.konto;

@@ -10,13 +10,14 @@
 import { loadCompany, loadDocs, saveCompany, saveDocs, type Company, type SalesDoc } from "./sales";
 import { loadEuer, saveEuer, type EuerEntry } from "./euer";
 import { partner } from "../partner/config";
+import { mayPaper, readRights, setRights } from "./appRights";
 import { memberHere, renewMember } from "../shop/cart";
 
 type Kind = "firma" | "euer" | "angebot" | "rechnung" | "eintrag";
 interface Item { id: string; art: Kind; daten: unknown }
 interface Remote extends Item { am: string }
 export interface AppCustomer { id: string; name: string; strasse: string; plz: string; ort: string }
-interface Answer { stand?: string; konto: string; papiere: Remote[]; app: EuerEntry[]; kunden: AppCustomer[]; firma: Partial<Company> | null }
+interface Answer { stand?: string; konto: string; papiere: Remote[]; app: EuerEntry[]; kunden: AppCustomer[]; firma: Partial<Company> | null; darf?: unknown }
 /** Zuletzt gleicher Stand je Papier: Zeit im Konto und Prüfsumme hier */
 interface Memory { konto: string; stand: Record<string, { am: string; sum: string }>; weg: string[] }
 
@@ -144,7 +145,15 @@ export function createAppSync(s: Storage = localStorage, on: () => boolean = app
       if (start) m = m?.konto === konto ? m : { konto, stand: {}, weg: [] };
       if (!m || m.konto !== konto) { set("bereit", m ? "anderes" : ""); return; }
       write(m); set("laeuft");
-      const p = compare(collect(s), d.papiere, m);
+      const team = readRights(d.darf), local = collect(s), p = compare(local.filter((x) => mayPaper(team, x.art)), d.papiere, m);
+      setRights(d.darf);
+      if (team) {
+        // Die Firmendaten ändert nur der Hauptnutzer. Was der Mitarbeiter nicht mehr darf, verschwindet wieder von seinem Gerät.
+        const firm = d.papiere.find((x) => x.id === COMPANY_ID);
+        if (firm && p.push.some((x) => x.id === COMPANY_ID)) p.take.push(firm);
+        p.push = p.push.filter((x) => x.id !== COMPANY_ID);
+        p.drop.push(...local.filter((x) => x.id !== COMPANY_ID && !mayPaper(team, x.art) && m.stand[x.id]).map((x) => x.id));
+      }
       apply(p.take, p.drop, s);
       const here = new Map(collect(s).map((x) => [x.id, x]));
       for (const x of [...p.take, ...p.same]) { const l = here.get(x.id); if (l) m.stand[x.id] = { am: x.am, sum: checksum(l.daten) }; }
@@ -156,7 +165,7 @@ export function createAppSync(s: Storage = localStorage, on: () => boolean = app
       if (d.firma && !here.has(COMPANY_ID)) { saveCompany({ ...loadCompany(s), ...d.firma }, s); first = true; }
       const loaded = !!p.take.length || !!p.drop.length || first;
       if (loaded) set("laeuft", "", true);
-      const list = first ? [...p.push, ...collect(s).filter((x) => x.id === COMPANY_ID)] : p.push;
+      const list = first && !team ? [...p.push, ...collect(s).filter((x) => x.id === COMPANY_ID)] : p.push;
       await push(list, m);
       set("gespeichert", new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }));
     } catch (e) {

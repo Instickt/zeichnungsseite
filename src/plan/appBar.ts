@@ -1,4 +1,5 @@
 /** Zeile unter dem Kopf von „Angebot / Rechnung“ und EÜR: Verbindung zur Betriebs-App. Ohne Anmeldung im Shop ist sie nicht da. */
+import { rights } from "./appRights";
 import type { AppSync } from "./appSync";
 
 export function appBar(id: string, app: AppSync): { el: HTMLElement; draw: () => void } {
@@ -11,7 +12,7 @@ export function appBar(id: string, app: AppSync): { el: HTMLElement; draw: () =>
     const s = app.state(), n = app.note();
     el.hidden = s === "keine"; act.hidden = s === "laeuft"; link.hidden = !app.connected() && s !== "abgemeldet"; act.className = s === "bereit" ? "primary" : "";
     const show = (t: string, m: typeof mode, label: string) => { text.textContent = t; mode = m; act.textContent = label; };
-    if (s === "bereit") show(left ? "Getrennt. Ab jetzt wird nur noch auf diesem Gerät gespeichert. Was schon in deinem Konto liegt, bleibt dort." : n ? "Hier war zuletzt ein anderes Konto verbunden. Beim Verbinden kommen die Angebote, Rechnungen und EÜR von diesem Gerät in dein Konto." : "Angebote, Rechnungen und EÜR auch in deiner Betriebs-App sehen? Sie werden dann in deinem Konto bei Shop-BKB gespeichert.", "connect", "Verbinden");
+    if (s === "bereit") show(left ? "Getrennt. Ab jetzt wird nur noch auf diesem Gerät gespeichert. Was schon in deinem Konto liegt, bleibt dort." : n ? "Hier war zuletzt ein anderes Konto verbunden. Beim Verbinden kommen die Angebote, Rechnungen und EÜR von diesem Gerät in dein Konto." : rights() ? "Mit deinem Team verbinden? Was du hier schreibst, liegt dann im Konto von deinem Betrieb. Auch Angebote und Rechnungen, die schon auf diesem Gerät liegen, kommen dorthin." : "Angebote, Rechnungen und EÜR auch in deiner Betriebs-App sehen? Sie werden dann in deinem Konto bei Shop-BKB gespeichert.", "connect", "Verbinden");
     else if (s === "laeuft" || s === "wartet") show("Wird in deiner Betriebs-App gespeichert …", "off", "Trennen");
     else if (s === "gespeichert") show(`In deiner Betriebs-App gespeichert, ${n} Uhr`, "off", "Trennen");
     else if (s === "abgemeldet") show("Du bist nicht mehr angemeldet. Änderungen bleiben auf diesem Gerät, bis du dich in der Betriebs-App wieder anmeldest.", "retry", "Noch einmal versuchen");

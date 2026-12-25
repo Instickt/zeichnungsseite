@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { apply, checksum, collect, compare, createAppSync } from "../src/plan/appSync";
+import { mayPaper, readRights } from "../src/plan/appRights";
 import { pack, unpack } from "../src/plan/planApp";
 import { loadCompany, loadDocs, newDoc, newPos, saveCompany, saveDocs, type SalesDoc } from "../src/plan/sales";
 import { emptyEuer, entriesFromInvoices, invoicePaid, loadEuer, saveEuer, setInvoicePaid } from "../src/plan/euer";
@@ -13,10 +14,10 @@ const invoice = (s: Storage, subject = "Montage"): SalesDoc => { const d = newDo
 type R = Parameters<typeof compare>[1][number];
 
 /** Konto im Arbeitsspeicher, wie /api/app im Shop */
-function account(konto = "k1") {
+function account(konto = "k1", darf?: () => unknown) {
   const papers = new Map<string, R>(); let n = 0; const seen: unknown[][] = [];
   const f = async (_: string, i: RequestInit = {}) => {
-    if (i.method !== "POST") return new Response(JSON.stringify({ stand: "da", konto, papiere: [...papers.values()], app: [], kunden: [], firma: null }));
+    if (i.method !== "POST") return new Response(JSON.stringify({ stand: "da", konto, darf: darf?.(), papiere: [...papers.values()].filter((x) => mayPaper(readRights(darf?.()), x.art)), app: [], kunden: [], firma: null }));
     const b = JSON.parse(String(i.body)), am: Record<string, string> = {}; seen.push(b.papiere);
     for (const x of b.papiere) { if (x.daten === null) papers.delete(x.id); else { am[x.id] = `t${++n}`; papers.set(x.id, { ...structuredClone(x), am: am[x.id] }); } }
     return new Response(JSON.stringify({ stand: "da", am }));
@@ -48,6 +49,20 @@ describe("Abgleich mit der Betriebs-App", () => {
     const s = store(), a = account(); saveDocs([invoice(s)], s); const x = createAppSync(s, () => true); await x.connect();
     const id = loadDocs(s)[0].id; saveDocs([], s); await x.sync(); expect(loadDocs(s)).toHaveLength(1); // Browserdaten weg: kommt zurück
     saveDocs([], s); x.forget(id); await x.sync(); expect(a.papers.size).toBe(0); expect(loadDocs(s)).toHaveLength(0);
+  });
+  it("Mitarbeiter: schickt nur, was er darf, nie die Firmendaten, und verliert Papiere ohne Recht", async () => {
+    let r: Record<string, unknown> = { plan: "sehen", rechnungen: true };
+    const s = store(), a = account("k1", () => r); a.papers.set("firma-1", { id: "firma-1", art: "firma", am: "t0", daten: { ...firm(s), name: "Vom Chef" } });
+    saveCompany(firm(s), s); const offer = { ...invoice(s, "Privat"), type: "angebot" as const }; saveDocs([offer, invoice(s)], s);
+    const x = createAppSync(s, () => true); await x.connect();
+    expect(x.state()).toBe("gespeichert"); expect([...a.papers.values()].map((p) => p.art)).toEqual(["firma", "rechnung"]); expect(loadCompany(s).name).toBe("Vom Chef");
+    saveCompany({ ...loadCompany(s), name: "Falsch" }, s); await x.sync(); expect(loadCompany(s).name).toBe("Vom Chef"); expect((a.papers.get("firma-1")!.daten as { name: string }).name).toBe("Vom Chef");
+    r = { plan: "sehen", angebote: true }; await x.sync(); expect(loadDocs(s).map((d) => d.subject)).toEqual(["Privat"]); expect(a.papers.size).toBe(3); // Rechnung bleibt im Konto, sein Angebot kommt dazu
+  });
+  it("Rechte: Fehlendes ist das kleinere Recht, Maß nehmen braucht das Zeichnen", () => {
+    expect(readRights(null)).toBeNull(); expect(readRights({})).toEqual({ plan: "nein", aufmass: false, angebote: false, rechnungen: false, euer: false });
+    expect(readRights({ plan: "sehen", aufmass: true })!.aufmass).toBe(false); expect(readRights({ plan: "bearbeiten", aufmass: true })!.aufmass).toBe(true);
+    expect(mayPaper(null, "eintrag")).toBe(true); expect(mayPaper(readRights({ rechnungen: true }), "eintrag")).toBe(false); expect(mayPaper(readRights({ angebote: true }), "firma")).toBe(true);
   });
   it("mischt nie zwei Konten", async () => {
     const s = store(); account("k1"); saveDocs([invoice(s)], s); const x = createAppSync(s, () => true); await x.connect();

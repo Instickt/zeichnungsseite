@@ -6,7 +6,7 @@ import { setupLive } from "../live/ui";
 import type { LiveSession } from "../live/session";
 import type { Entry } from "../live/sync";
 import type { PlanEditor } from "./editor";
-import { NO_IMAGE, buildPlan, changesBetween, elementIdOf, flattenPlan, imageRefs, mergePlans, type Order } from "./liveDoc";
+import { NO_IMAGE, buildPlan, changesBetween, elementIdOf, flattenPlan, imageRefs, mergePlans, samePlan, type Order } from "./liveDoc";
 import { LiveImages, collectImages } from "./liveImages";
 import { emptyPlanProject, type PlanProject } from "./model";
 import { parsePlan, planFilename, serializePlan } from "./storage";
@@ -65,7 +65,7 @@ export function setupLivePlan(env: LivePlanEnv): LivePlan {
   let images: LiveImages | null = null;
   let lastBlocked = 0;
 
-  const sameContent = (a: PlanProject, b: PlanProject) => changesBetween(flattenPlan(a, new Map(ord)), flattenPlan(b, new Map(ord))).size === 0;
+  const sameContent = (a: PlanProject, b: PlanProject) => samePlan(a, b, ord);
   const lock = (ro: boolean) => {
     if (readOnly === ro) return;
     readOnly = ro;

@@ -489,8 +489,8 @@ html.m .pl-sales-dialog .sheet-head .m-headrow:focus-visible { outline: none; }
 
 /* Gemeinsam bearbeiten (Live-Raum) */
 .pl-page.pl-page-fresh { box-shadow: 0 0 0 2px #ffd166; }
-body.plan-app.live-readonly .bkb-bar [data-ptool]:not([data-ptool="select"]),
-body.plan-app.live-readonly #pl-insert-bg, body.plan-app.live-readonly #pl-delete { opacity: 0.4; }
+body.plan-app:is(.live-readonly, .team-readonly) .bkb-bar [data-ptool]:not([data-ptool="select"]),
+body.plan-app:is(.live-readonly, .team-readonly) :is(#pl-insert-bg, #pl-delete) { opacity: 0.4; }
 /* „Gemeinsam“ braucht Platz: auf schmaleren PC-Bildschirmen rücken die Knöpfe zusammen, damit „Export“ sichtbar bleibt */
 @media (max-width: 1560px) {
   html:not(.m) body.bkb.plan-app .bkb-bar button.rb { font-size: 0.7rem; min-width: 2.2rem; padding-inline: 0.05rem; letter-spacing: -0.02em; }
