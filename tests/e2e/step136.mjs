@@ -28,7 +28,7 @@ r.check("Raum aufnehmen: Knopf sagt, wo man steht", (await h.textContent("#au-go
 await h.click("#au-go"); await h.waitForFunction(() => window.__aufmass.phase === "room");
 const E = [1900, 1900, 1500], look = (at, from = E) => h.evaluate(async ([a, b]) => { const v = ([x, y, z]) => ({ x, y, z }); window.__sim.look(v(a), v(b)); for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame); }, [from, at]);
 const text = () => h.textContent("#au-main"), shapes = () => h.evaluate(() => JSON.parse(JSON.stringify(window.__aufmass.survey.shapes ?? [])));
-await look([30, 3750, 0]); r.check("erste Ecke unten", (await text()) === "Ecke 1 setzen" && (await h.getAttribute("#au-guide svg", "data-guide")) === "ecken"); await h.click("#au-main");
+await look([30, 3750, 0]); r.check("erste Ecke unten", (await text()) === "Ecke 1 setzen" && (await h.getAttribute("#au-guide svg", "data-guide")) === "eckenah" && /Punkt ganz unten in der Raumecke/.test(await h.textContent("#au-hint"))); await h.click("#au-main");
 await look([3950, 3790, 0]); await h.waitForTimeout(600); r.check("Länge läuft mit", /3,9\d m/.test(await h.textContent("#au-live")), await h.textContent("#au-live"));
 r.check("PC meldet: wird gerade gemessen", await until(pc, () => !document.querySelector("#pl-watch").hidden)); await shot(pc, "pc-hinweis");
 await h.click("#au-main"); await shot(h, "ecke2"); await pc.click("#pl-watch-3d"); await pc.waitForFunction(() => window.__plan.view3d.info().open && !window.__plan.view3d.info().busy);

@@ -212,3 +212,5 @@ body .au-root .au-updown button { min-height: 46px; display: flex; align-items: 
 .g-yes { fill: #1f9d57; stroke: #fff; stroke-width: 1.5; } .g-yes-x { fill: none; stroke: #fff; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; } .g-yes-t { fill: #fff; font: 800 12px system-ui, sans-serif; text-anchor: middle; }
 .au-edge[data-at="up"] { height: 26%; } .au-edge[data-at="down"] { top: 50%; height: 22%; }
 @media (max-width: 380px) { body .au-root .au-updown button { font-size: 14px; padding: 0 2px; white-space: nowrap; } .au-updown svg { display: none; } }
+.au-ui:has(.au-guide.big) .au-ghost text { display: none; }
+@media (orientation: landscape) and (max-height: 520px) { .au-sheeted .au-note { left: 12px; right: calc(min(26rem, 60%) + 12px); } }
