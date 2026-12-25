@@ -25,6 +25,16 @@ export const NEWS: NewsItem[] = [
     linkText: "Ausprobieren",
   },
   {
+    date: "2026-12-25",
+    area: "Leitungsplanung",
+    title: "Grundriss erkennen: Möbel bleiben draußen",
+    text: "Lädst du einen möblierten Grundriss hoch, zeichnet das Programm nur noch Wände, Türen und Fenster. Betten, Sofas, Küchen und Treppen lässt es weg. Auch sehr große Pläne lassen sich jetzt flüssig verschieben, und wenn der Maßstab nicht zum Plan passt, bekommst du einen Hinweis.",
+    image: "./news/grundriss-moebel.webp",
+    imageAlt: "Möblierter Grundriss: nur die Wände sind gelb erkannt, Betten und Sofa nicht",
+    href: "./planung.html",
+    linkText: "Grundriss hochladen",
+  },
+  {
     date: "2026-12-24",
     area: "Alle Bereiche",
     title: "Erklärvideos für 3D, Baugruppen, Kühllast und Mindmap",

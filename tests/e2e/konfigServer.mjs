@@ -63,6 +63,7 @@ async function run(n, opt) {
   await op("stand", { id: F.id, stand: "gesperrt" }); await k.goto(url(`konfigurator.html?f=${code}`)); await k.waitForSelector(".kf-zu"); r.check(`${n}: gesperrtes Konto zeigt eine Pausenseite`, /Pause/.test(await k.textContent(".kf-zu")) && !/bkb/i.test(await k.textContent("body")));
   await op("loeschen", { id: F.id }); r.check(`${n}: gelöscht, Link weg`, (await req(`/f/${code}`)).s === 404); await ctx.close(); await cc.close();
 }
+r.check("Preise gelten ohne Einrichtung", (await op("liste")).d.konfpreis === 1999 && (await op("liste")).d.tiers.length === 4);
 await op("konfpreis", { cent: 0 }); const X = (await op("neu", { name: "Ohne Preis" })).d; await op("stand", { id: X.id, stand: "test" }); r.check("ohne Preis kein Test", (await konto(X.key)).d.konf.cent === 0 && (await konf(X.key, { tu: "test" })).s === 409); await op("loeschen", { id: X.id });
 r.check("Preis festgelegt", (await op("konfpreis", { cent: 1999 })).d.cent === 1999);
 await Promise.all([run("PC", { viewport: { width: 1400, height: 900 } }), run("Handy", { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })]).catch((e) => r.check("Ablauf", false, e.message.slice(0, 500)));

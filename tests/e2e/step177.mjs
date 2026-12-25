@@ -1,4 +1,4 @@
-// Schritt 173: Reiter „FEM-Analyse“ – Werkstoff, Lager, Last am Teil antippen, rechnen, Ergebnis gegen die Lehrbuch-Formel, Schnitt, Bericht; PC und Handy.
+// Schritt 177: Reiter „FEM-Analyse“ – Werkstoff, Lager, Last am Teil antippen, rechnen, Ergebnis gegen die Lehrbuch-Formel, Schnitt, Bericht; PC und Handy.
 // NUR=pc | studien | handy: nur ein Teil (laufen unabhängig voneinander)
 import { reporter } from "./helpers.mjs";
 import { GERAET, TEILE, fertig, oeffne, start, tippe, zustand } from "./fem-hilfen.mjs";

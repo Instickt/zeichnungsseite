@@ -20,6 +20,8 @@ export class PlanEditor {
   selection: string | null = null;
   /** Mehrfachauswahl (Rahmen oder Strg + Klick); leer = nur `selection` */
   multi: string[] = [];
+  /** `multi` zum schnellen Nachsehen (bei tausenden ausgewählten Elementen) */
+  private multiSet: { of: string[]; ids: Set<string> } = { of: [], ids: new Set() };
   private undoStack: Snapshot[] = [];
   private redoStack: Snapshot[] = [];
   private live: PlanProject | null = null;
@@ -157,7 +159,9 @@ export class PlanEditor {
     return this.multi.length ? [...this.multi] : this.selection ? [this.selection] : [];
   }
   isSelected(id: string): boolean {
-    return this.multi.length ? this.multi.includes(id) : this.selection === id;
+    if (!this.multi.length) return this.selection === id;
+    if (this.multiSet.of !== this.multi) this.multiSet = { of: this.multi, ids: new Set(this.multi) };
+    return this.multiSet.ids.has(id);
   }
   /** Mehrere auswählen; ein Element = normale Einzelauswahl (mit Eigenschaften). */
   selectMany(ids: string[]): void {
@@ -175,7 +179,7 @@ export class PlanEditor {
 
   private validateSelection(): void {
     if (this.selection && !this.findElement(this.selection)) this.selection = null;
-    this.multi = this.multi.filter((id) => this.findElement(id));
+    if (this.multi.length) { const here = new Set(this.page.elements.map((e) => e.id)); this.multi = this.multi.filter((id) => here.has(id)); }
     if (this.multi.length === 1) { this.selection = this.multi[0]; this.multi = []; }
   }
 }

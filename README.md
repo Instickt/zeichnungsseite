@@ -447,7 +447,7 @@ wird im Browser, nichts verlässt das Gerät. Eingaben stehen als `model3d.fem` 
 - `src/cad/fem/`: Eingaben und Oberfläche (`reiter.ts`), Auftrag an den Kern (`auftrag.ts`), Farben am Teil (`anzeige.ts`), Bericht (`bericht.ts`).
 - `fem/kern/` (C++): Oberflächennetz, 10-Knoten-Tetraeder, Löser. Fertig gebaut in `src/cad/fem/kern/`; neu bauen nur nach Änderungen:
   `bash fem/bauen.sh nur-loeser`. Das räumliche Netz macht Netgen (LGPL 2.1, eigene Datei `netz.wasm`, siehe `fem/lizenzen/`).
-- `tests/fem.test.ts` prüft den Kern gegen Aufgaben mit bekannter Lösung, `tests/e2e/step173.mjs` den Reiter im Programm.
+- `tests/fem.test.ts` prüft den Kern gegen Aufgaben mit bekannter Lösung, `tests/e2e/step177.mjs` den Reiter im Programm.
 - **Grenzen:** Werkstoffwerte sind Richtwerte. An scharfen Innenkanten gibt es keinen festen Spannungswert, das Programm sagt es dazu.
   Kontakt ohne Reibung. Kein Nachweis nach Norm.
 
