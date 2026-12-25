@@ -110,9 +110,16 @@ export interface OnLevel {
  */
 export interface Join { id: string; atStart: boolean }
 
+/**
+ * Eigene Leitung neben einer anderen: Ihr Ende (`atStart` = Anfang) liegt auf der Leitung `id` und läuft ab dort daneben weiter,
+ * zu deren Anfang (`toStart`) oder Ende, bis zum Gerät. Kein Abzweig. Weg und Länge rechnet trunk.ts.
+ */
+export interface Along { id: string; atStart: boolean; toStart: boolean }
+
 /** Gemeinsame Angaben von Rohren und Kanälen für Ebenen und Begleitleitungen. */
 export interface LineExtras extends OnLevel {
   join?: Join | null;
+  along?: Along | null;
   /** Begleitleitungen derselben Bahn teilen sich eine Bündel-Kennung */
   bundle?: string;
   /** Spur im Bündel (nur Darstellung): 0 = Mitte, ±1, ±2 … nebeneinander */
@@ -236,6 +243,8 @@ export interface Device extends OnLevel {
   mountItem?: { no: string; name: string };
   /** gewähltes Modell aus der Artikelliste des Lieferanten; nur in der Kundenansicht */
   item?: { no: string; name: string };
+  /** Außengerät: so viele Innengeräte sollen dran (Multi-Split); fehlt = nicht angegeben */
+  units?: number;
   /** Schall nachts beim Nachbarn (nur Außengerät, freiwillig) */
   sound?: SoundPlan;
 }

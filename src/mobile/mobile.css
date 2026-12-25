@@ -424,3 +424,8 @@ html.m body.m-ui .m-viewgroup label[for] { font-size: 0.8rem; color: #9aa3ae; }
 html.m .m-meet-brand { flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 10px 0 6px; color: inherit; text-decoration: none; font-size: .98rem; }
 html.m .m-meet-brand .icon { color: var(--m-accent); }
 @media (max-width: 340px) { html.m .m-meet-brand b { display: none; } }
+
+/* Fenster an der Arbeitsstelle im Leitungsplan: Knöpfe groß genug für den Finger */
+html.m .pl-mm .pl-mm-body button { min-height: 44px; }
+html.m .pl-mm .pl-mm-units button { min-width: 44px; }
+html.m .pl-mm .pl-mm-num input { min-height: 44px; }

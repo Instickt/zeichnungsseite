@@ -262,6 +262,14 @@ export const PLACEHOLDER_DEVICE_MM: Record<DeviceKind, { w: number; h: number }>
   heizkoerper: { w: 1000, h: 100 },
   sonstiges: { w: 600, h: 400 },
 };
+/**
+ * Außengeräte wachsen mit der Zahl der Innengeräte. Anhaltspunkt aus Datenblättern (Mitsubishi MXZ-F, Daikin MXM-A9, 12/2026):
+ * zwei Anschlüsse etwa 800 × 285 bis 852 × 350 mm, drei und mehr 840 × 330 bis 974 × 408 mm.
+ */
+export function placeholderDevice(d: { kind: DeviceKind; units?: number }): { w: number; h: number } {
+  if (d.kind === "aussengeraet" && d.units) return d.units === 1 ? { w: 800, h: 300 } : d.units === 2 ? { w: 850, h: 330 } : d.units <= 4 ? { w: 900, h: 360 } : { w: 970, h: 410 };
+  return PLACEHOLDER_DEVICE_MM[d.kind] ?? PLACEHOLDER_DEVICE_MM.sonstiges;
+}
 export const PLACEHOLDER_DUCT_MM = { rect: 300, round: 250, kabel: 100 } as const;
 export const PLACEHOLDER_PIPE_MM = 28;
 /** Ausdehnung des Formteil-Symbols (mm), solange keine Maße eingetragen sind. */

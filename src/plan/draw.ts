@@ -1,7 +1,7 @@
 /** Zeichnet die Bauteile der Planung auf die Zeichenfläche (Bildschirmkoordinaten). */
 import { svgEl } from "../canvas";
 import type { Point, Viewport } from "../viewport";
-import { FITTING_SHORT, bendCorners, manualBendAt, PLACEHOLDER_DEVICE_MM, fittingSizeMm, PLACEHOLDER_PIPE_MM, autoLabel, deviceWorldSize, ductPlaceholder, ductPlanWidth, twinOf } from "./elements";
+import { FITTING_SHORT, bendCorners, manualBendAt, placeholderDevice, fittingSizeMm, PLACEHOLDER_PIPE_MM, autoLabel, deviceWorldSize, ductPlaceholder, ductPlanWidth, twinOf } from "./elements";
 import type { Ceiling, Device, Duct, Fitting, Flow, Note, Opening, PlanElement, PlanPage, Pipe, Wall } from "./model";
 import { shortSize } from "./lineSizes";
 import { drawEl, type ElView } from "../elektro/draw";
@@ -123,7 +123,22 @@ function drawPipe(g: SVGGElement, e: Pipe, c: DrawCtx): void {
   // Bündel: nur die Leitung in der Mitte bzw. die erste bekommt die Beschriftung, die anderen ihr Kürzel
   const twin = e.label ? null : twinOf(c.page.elements, e);
   if (!e.bundle || !e.lane) label(g, S, twin ? twinLabel(e, twin) : e.label || autoLabel(e, c.fmt), e.color, 12 + (twin ? 5 : Math.abs(e.lane ?? 0) * LANE_PX));
+  drawRiders(g, e, c);
 }
+
+/** Eigene Leitungen, die neben dieser weiterlaufen: je Innengerät ein Strich mehr, dazu die Anzahl */
+function drawRiders(g: SVGGElement, e: Pipe, c: DrawCtx): void {
+  const list = (c.net ?? networkOf(c.page)).riders.get(e.id);
+  if (!list?.length) return;
+  const outer = Math.max(e.lane ?? 0, ...c.page.elements.map((x) => (x.type === "pipe" && e.bundle && x.bundle === e.bundle ? x.lane ?? 0 : 0)));
+  list.forEach(({ line, points }, i) => {
+    const up = points[0].f <= points[points.length - 1].f ? 1 : -1;
+    g.append(svgEl("polyline", { points: attr(offsetPolyline(pts(c.vp, points), up * (outer + 1 + i) * LANE_PX)), stroke: line.color, "stroke-width": 3, fill: "none", "stroke-linejoin": "round", "stroke-linecap": "round", class: "pl-rider", "data-rider": line.id }));
+  });
+  const last = list.reduce((a, b) => (polyLen(b.points) < polyLen(a.points) ? b : a));
+  label(g, pts(c.vp, last.points), `${list.length + 1} Klimaleitungen`, e.color, -((outer + list.length) * LANE_PX + 13));
+}
+const polyLen = (P: Point[]): number => P.reduce((s, p, i) => (i ? s + Math.hypot(p.x - P[i - 1].x, p.y - P[i - 1].y) : 0), 0);
 
 function drawDuct(g: SVGGElement, e: Duct, c: DrawCtx): void {
   const w = ductPlanWidth(e);
@@ -134,6 +149,10 @@ function drawDuct(g: SVGGElement, e: Duct, c: DrawCtx): void {
   if (e.medium === "kabel" && e.bundle && !known) {
     lanes = c.page.elements.filter((x) => (x.type === "pipe" || x.type === "duct") && x.bundle === e.bundle && x.id !== e.id && x.level === e.level).map((x) => (x as Pipe).lane ?? 0);
     if (!lanes.length) lanes = null;
+    else {
+      const net = c.net ?? networkOf(c.page), more = Math.max(0, ...c.page.elements.map((x) => (x.type === "pipe" && x.bundle === e.bundle ? net.riders.get(x.id)?.length ?? 0 : 0)));
+      if (more) lanes.push(Math.max(0, ...lanes) + more);
+    }
   }
   const mid = lanes ? ((Math.min(...lanes) + Math.max(...lanes)) / 2) * LANE_PX : (e.lane ?? 0) * LANE_PX;
   const S = offsetPolyline(pts(c.vp, e.points), mid);
@@ -212,7 +231,7 @@ export function deviceScreenSize(e: Device, c: { vp: Viewport; page: PlanPage })
   if (ws) return { w: Math.max(ws.w * c.vp.scale, 8), h: Math.max(ws.h * c.vp.scale, 8), known: true };
   if (c.page.calibration) {
     // Größe noch offen: Platzhaltergröße maßstäblich (gestrichelt), wächst beim Zoomen mit
-    const ph = PLACEHOLDER_DEVICE_MM[e.kind] ?? PLACEHOLDER_DEVICE_MM.sonstiges;
+    const ph = placeholderDevice(e);
     return { w: Math.max(ph.w * c.vp.scale, 8), h: Math.max(ph.h * c.vp.scale, 8), known: false };
   }
   if (e.kind === "kondensatpumpe") return { w: 24, h: 24, known: false };
@@ -296,7 +315,7 @@ function drawDevice(g: SVGGElement, e: Device, c: DrawCtx): void {
   g.append(grp);
   const r = Math.hypot(w, h) / 2;
   const t = svgEl("text", { x: P.x, y: P.y + r + 14, class: "pl-label pl-elabel", style: `fill:${e.color}`, "text-anchor": "middle" });
-  t.textContent = [e.label, e.model].filter(Boolean).join(" · ");
+  t.textContent = [e.label, e.model, (e.units ?? 1) > 1 ? `${e.units} Innengeräte` : ""].filter(Boolean).join(" · ");
   g.append(t);
 }
 

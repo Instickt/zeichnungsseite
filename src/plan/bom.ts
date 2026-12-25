@@ -6,10 +6,11 @@
 import { DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, bendCorners, fittingOf, manualBendAt, twinOf } from "./elements";
 import type { DeviceKind, BomOverride, Duct, Pipe, PlanProject } from "./model";
 import { ownLength, riserOf } from "./levels";
+import { sharedLength } from "./trunk";
 import { KIND } from "../elektro/model";
 import { bom as electroBom } from "../elektro/circuits";
 import { planOf } from "../elektro/store";
-import { buildNetwork, familyLabel } from "./network";
+import { buildNetwork, sharedBends, familyLabel } from "./network";
 
 export type BomStatus = "auto" | "offen" | "manuell" | "geändert";
 
@@ -68,7 +69,7 @@ export function verticalOf(e: Pipe | Duct): { mm: number; parts: string[] } {
   return { mm: v, parts };
 }
 
-interface Acc { text: string; spec: string; group: BomRow["group"]; unit: string; known: number; unknownCount: number; count: number; vertical: boolean; riser: boolean; open: boolean; pages: Set<string>; line?: NonNullable<BomRow["line"]>; item?: BomRow["item"] }
+interface Acc { text: string; spec: string; group: BomRow["group"]; unit: string; known: number; unknownCount: number; count: number; vertical: boolean; riser: boolean; shared?: boolean; open: boolean; pages: Set<string>; line?: NonNullable<BomRow["line"]>; item?: BomRow["item"] }
 
 export function computeBom(p: PlanProject): BomRow[] {
   const acc = new Map<string, Acc>();
@@ -98,11 +99,13 @@ export function computeBom(p: PlanProject): BomRow[] {
         if (scaled) {
           const v = verticalOf(e);
           const r = riserOf(page, e);
-          const run = ownLength(e) + v.mm + (r?.length ?? 0);
+          // eigene Leitung neben einer anderen: Die gemeinsame Strecke bis zum Gerät gehört dazu
+          const along = sharedLength(page, e), run = ownLength(e) + v.mm + (r?.length ?? 0) + along;
           a.known += run;
           a.line.pieces.push(run);
           if (v.mm) a.vertical = true;
           if (r && r.length) a.riser = true;
+          if (along) a.shared = true;
         } else a.unknownCount++;
         // Luftkanal wechselt die Ebene: senkrechtes Stück mit zwei Bögen 90° (unten und oben)
         if (!isPipe && !cable && riserOf(page, e)?.length) {
@@ -133,7 +136,7 @@ export function computeBom(p: PlanProject): BomRow[] {
         a.known++;
         a.pages.add(page.name);
       } else if (e.type === "device") {
-        const spec = e.model || "Hersteller/Typ offen";
+        const spec = e.model || `${(e.units ?? 1) > 1 ? `Multi-Split für ${e.units} Innengeräte, ` : ""}Hersteller/Typ offen`;
         const a = get(`dev|${e.kind}|${e.model}|${e.label}`, () => ({ ...(e.item ? { item: { kind: e.kind, no: e.item.no } } : {}), text: `${DEVICE_KIND[e.kind].label}${e.label ? ` ${e.label}` : ""}`, spec, group: "Geräte", unit: "Stk", open: !e.model.trim() }));
         a.count++;
         a.known++;
@@ -159,7 +162,7 @@ export function computeBom(p: PlanProject): BomRow[] {
       const a = get("el|Kabel|offen", () => ({ text: "Installationskabel", spec: "Maß offen", group: "Elektroleitungen", unit: "m", open: true })); a.count++; a.unknownCount++; a.pages.add(page.name);
     }
     // Formteile, die sich aus dem Leitungsnetz ergeben (Bögen der Kanäle sind oben schon gezählt)
-    for (const x of buildNetwork(page).parts) {
+    for (const x of [...buildNetwork(page).parts, ...sharedBends(page)]) {
       if (x.counted) continue;
       const known = x.dims.filter((d): d is string => !!d), open = x.kind !== "dose" && known.length < x.dims.length;
       const dims = !known.length ? "Maß offen" : x.kind === "reduzierung" ? known.join(" auf ") : x.dims.every((d) => d === x.dims[0]) ? known[0] : x.dims.map((d) => d ?? "offen").join(" / ");
@@ -183,6 +186,7 @@ export function computeBom(p: PlanProject): BomRow[] {
       src.push(a.count > 1 ? `${a.count} Leitungszüge` : "1 Leitungszug");
       if (a.vertical) src.push("inkl. eingetragener senkrechter Strecken");
       if (a.riser) src.push("inkl. senkrechter Stücke zwischen den Ebenen");
+      if (a.shared) src.push("gemeinsame Strecken zählen je Innengerät einzeln");
       if (lengthUnknown) src.push(`Länge offen: ${a.unknownCount} ohne Maßstab${a.known ? ` (bekannter Teil ${nf(a.known / 1000)} m)` : ""}`);
     } else if (key.startsWith("bend|")) src.push(a.riser ? "gezählt aus Richtungswechseln der Kanalachse und je 2 bei einem Ebenenwechsel" : "gezählt aus Richtungswechseln der Kanalachse");
     else if (key.startsWith("part|bogen|")) src.push(a.riser ? "gezählt aus Richtungswechseln der Leitung und je 2 bei einem Ebenenwechsel" : "gezählt aus Richtungswechseln der Leitung");

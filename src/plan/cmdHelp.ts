@@ -185,7 +185,7 @@ export const CMD_HELP_PLAN: Record<string, HelpStep> = {
   },
   pipe: {
     id: "pipe", title: "Klimaleitung",
-    text: "„Klimaleitung“ antippen, Doppelleitung oder Einzelleitung und die Größe wählen, dann den Verlauf im Plan Punkt für Punkt antippen. Danach fragt das Menü, was mitläuft, zum Beispiel Kondensat, Strom oder Kabelkanal.",
+    text: "„Klimaleitung“ antippen, Doppelleitung oder Einzelleitung und die Größe wählen, dann den Verlauf im Plan Punkt für Punkt antippen. Danach fragt das Menü, was mitläuft, zum Beispiel Kondensat, Strom oder Kabelkanal. Trifft sie auf eine andere Klimaleitung, wählst du: eigene Leitung bis zum Außengerät oder Abzweig.",
     why: "Deine Wahl bleibt als Standard gespeichert. Die Größe steht gleich an jeder neuen Leitung. Eine Doppelleitung ist in der Stückliste eine Position, einzelne Rohre stehen getrennt.",
     important: "Welche Größe richtig ist, steht in der Anleitung vom Gerät. Das Programm rechnet sie nicht aus. Mit „offen lassen“ bleibt das Maß leer.",
     svg: () => helpLine(false),
@@ -201,7 +201,7 @@ export const CMD_HELP_PLAN: Record<string, HelpStep> = {
     id: "devices", title: "Geräte",
     text: "„Geräte“ antippen: Eine Übersicht mit allen Gerätearten erscheint. Gerät antippen, dann im Plan an die richtige Stelle tippen.",
     why: "So findest du jedes Gerät auf einen Blick, ohne in einer Liste zu suchen.",
-    important: "Nach dem Setzen fragt das Menü an der Maus nach Drehung, Größe und Konsole.",
+    important: "Nach dem Setzen fragt das Menü nach Drehung, Größe und Konsole. Beim Außengerät sagst du zuerst, wie viele Innengeräte dran sollen.",
     svg: helpDevices,
   },
   heating: {

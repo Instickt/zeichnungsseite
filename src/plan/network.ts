@@ -9,7 +9,8 @@
  * Höhen und Maße werden nie geschätzt: Was nicht eingetragen ist, bleibt offen (null).
  */
 import type { Point } from "../viewport";
-import { DEVICE_KIND, MEDIUM, PIPE_KIND, PLACEHOLDER_DEVICE_MM, bendCorners, fittingPorts, polylineLength } from "./elements";
+import { DEVICE_KIND, MEDIUM, PIPE_KIND, placeholderDevice, bendCorners, fittingPorts, polylineLength } from "./elements";
+import { leads, ridersOf } from "./trunk";
 import { hasLevels, levelOfElement, lineLengthWithRiser, riserOf, type Line } from "./levels";
 import type { Device, DeviceKind, Duct, Fitting, FittingKind, Flow, Medium, Pipe, PipeKind, PlanElement, PlanLevel, PlanPage } from "./model";
 
@@ -27,6 +28,9 @@ export interface NetNode {
   fitting?: string;
   /** Gerät, an dem die Leitung hier angeschlossen ist */
   device?: string;
+  /** eigene Leitung, die hier dazukommt und neben `through` weiterläuft, ohne Verbindung (trunk.ts); `target` = Gerät am Ende des Wegs */
+  along?: boolean;
+  target?: string;
   /** senkrechte Verbindung zu einer anderen Ebene */
   riser?: boolean;
   /** Zahl der Leitungsstücke, die hier zusammenkommen */
@@ -102,6 +106,8 @@ export interface Network {
   systems: NetSystem[];
   systemOf: Map<string, NetSystem>;
   flows: Map<string, FlowInfo>;
+  /** Leitungen, die neben einer anderen laufen, nach deren Kennung (je Paket eine) */
+  riders: Map<string, { line: Line; points: (Point & { f: number })[] }[]>;
   nodeOf: (id: string, atStart: boolean) => NetNode | undefined;
 }
 
@@ -201,7 +207,7 @@ export function nearestOn(p: Point, pts: Point[]): { seg: number; t: number; dis
 
 /** Liegt der Punkt auf dem Gerät (Grundfläche, ohne Maße die Platzhaltergröße)? */
 export function onDevice(d: Device, p: Point): boolean {
-  const ph = PLACEHOLDER_DEVICE_MM[d.kind] ?? PLACEHOLDER_DEVICE_MM.sonstiges;
+  const ph = placeholderDevice(d);
   const w = d.width ?? ph.w, h = d.depth ?? ph.h, a = (d.rotation * Math.PI) / 180;
   const dx = p.x - d.at.x, dy = p.y - d.at.y;
   return Math.abs(dx * Math.cos(a) + dy * Math.sin(a)) <= w / 2 && Math.abs(-dx * Math.sin(a) + dy * Math.cos(a)) <= h / 2;
@@ -275,26 +281,35 @@ export function buildNetwork(page: PlanPage): Network {
     if (!l.slope && !at.some((q) => q.o.slope)) return true;
     return at.every((q) => { const zq = endHeight(page, q.o, q.atStart); return z === null || zq === null || Math.abs(z - zq) <= tol; });
   };
+  // eigene Leitungen auf gemeinsamer Strecke: treffen sich, sind aber nicht verbunden
+  const riders: Network["riders"] = new Map(), all = ridersOf(page).filter((r) => byId.has(r.line.id));
+  for (const { line: l, route } of all) {
+    const { atStart, id } = l.along!;
+    if (endNode.has(ek(l.id, atStart)) || !byId.has(id)) continue;
+    const q = nearestOn(endPoint(l, atStart), byId.get(id)!.points);
+    put(make(endPoint(l, atStart), levelId(l.id), familyOf(l), { along: true, target: route.device?.id, through: [{ id, seg: q.seg, t: q.t }], degree: 1 }), { id: l.id, atStart });
+    if (leads(l)) for (const leg of route.legs) if (leg.points.length > 1) (riders.get(leg.line.id) ?? riders.set(leg.line.id, []).get(leg.line.id)!).push({ line: l, points: leg.points });
+  }
   // 3. übrige Enden: Formteil, anderes Ende oder mitten auf einer Leitung
   const fitAt = (l: Line, p: Point) => fittings.find((f) => levelId(f.id) === levelId(l.id) && fittingFits(f, l) && (d2(f.at, p) <= tol || fittingPorts(f).some((q) => d2(q.point, p) <= tol)));
   for (const l of lines) for (const atStart of [true, false]) {
     if (endNode.has(ek(l.id, atStart))) continue;
     const p = endPoint(l, atStart), level = levelId(l.id), fam = familyOf(l);
     const f = fitAt(l, p);
-    const n = nodes.find((x) => !x.device && x.family === fam && x.levelId === level && (f ? x.fitting === f.id : d2(x.at, p) <= tol && !x.ends.some((r) => r.id === l.id || sameBundle(byId.get(r.id)!, l)) && sameHeight(x, l, endHeight(page, l, atStart))))
+    const n = nodes.find((x) => !x.device && !x.along && x.family === fam && x.levelId === level && (f ? x.fitting === f.id : d2(x.at, p) <= tol && !x.ends.some((r) => r.id === l.id || sameBundle(byId.get(r.id)!, l)) && sameHeight(x, l, endHeight(page, l, atStart))))
       ?? make(f ? { ...f.at } : { ...p }, level, fam, f ? { fitting: f.id } : {});
     put(n, { id: l.id, atStart });
   }
   // 4. Leitungen, die durch einen Knoten hindurchlaufen
   for (const n of nodes) {
-    if (n.device) continue;
+    if (n.device || n.along) continue;
     for (const l of lines) {
       if (familyOf(l) !== n.family || levelId(l.id) !== n.levelId || n.ends.some((r) => r.id === l.id || (n.ends.length === 1 && sameBundle(byId.get(r.id)!, l)))) continue;
       const q = nearestOn(n.at, l.points);
       if (q.dist <= tol && d2(q.at, endPoint(l, true)) > tol && d2(q.at, endPoint(l, false)) > tol && sameHeight(n, l, heightAt(page, l, q.seg, q.t))) n.through.push({ id: l.id, seg: q.seg, t: q.t });
     }
     n.degree = n.ends.length + n.through.length * 2;
-    n.open = n.degree === 1 && !n.fitting && !n.riser;
+    n.open = n.degree === 1 && !n.fitting && !n.riser && !n.along;
   }
 
   /* ---------- Formteile ---------- */
@@ -305,7 +320,7 @@ export function buildNetwork(page: PlanPage): Network {
     if (l.type === "pipe" && (l.kind === "elektro" || l.bent)) continue;
     for (const c of bendCorners(l.points)) {
       // Ecke, an der etwas abzweigt: dort sitzt das Formteil des Abzweigs
-      if (nodes.some((n) => n.through.some((o) => o.id === l.id) && d2(n.at, c.at) <= tol) || manualAt(l, c.at)) continue;
+      if (nodes.some((n) => !n.along && n.through.some((o) => o.id === l.id) && d2(n.at, c.at) <= tol) || manualAt(l, c.at)) continue;
       part({ key: `v|${l.id}|${c.i}`, kind: "bogen", at: c.at, line: l, vertex: c.i, angle: c.angle, dims: [dimOf(l)], counted: l.type === "duct" });
     }
     const r = riserOf(page, l);
@@ -317,7 +332,7 @@ export function buildNetwork(page: PlanPage): Network {
     }
   }
   for (const n of nodes) {
-    if (n.device || n.fitting || n.degree < 2) continue;
+    if (n.device || n.along || n.fitting || n.degree < 2) continue;
     const refs = [...n.ends.filter((r) => levelId(r.id) === n.levelId).map((r) => ({ line: byId.get(r.id)!, dir: outDir(byId.get(r.id)!, r.atStart) })), ...n.through.flatMap((o) => { const l = byId.get(o.id)!; return throughDirs(l, o).map((dir) => ({ line: l, dir })); })];
     if (refs.length < 2) continue;
     const host = n.through.length ? byId.get(n.through[0].id)! : refs[0].line;
@@ -394,7 +409,7 @@ export function buildNetwork(page: PlanPage): Network {
   /* ---------- Systeme ---------- */
   const parent = new Map(lines.map((l) => [l.id, l.id]));
   const root = (id: string): string => { let r = id; while (parent.get(r) !== r) r = parent.get(r)!; parent.set(id, r); return r; };
-  for (const n of nodes) { if (n.device) continue; const ids = [...n.ends, ...n.through].map((r) => r.id); for (const id of ids) parent.set(root(id), root(ids[0])); }
+  for (const n of nodes) { if (n.device || n.along) continue; const ids = [...n.ends, ...n.through].map((r) => r.id); for (const id of ids) parent.set(root(id), root(ids[0])); }
   const groups = new Map<string, Line[]>();
   for (const l of lines) { const r = root(l.id); (groups.get(r) ?? groups.set(r, []).get(r)!).push(l); }
   const systems: NetSystem[] = [], systemOf = new Map<string, NetSystem>(), flows = new Map<string, FlowInfo>();
@@ -407,15 +422,15 @@ export function buildNetwork(page: PlanPage): Network {
     const ids = new Set(g.map((l) => l.id)), own = nodes.filter((n) => n.ends.some((r) => ids.has(r.id)));
     const sys: NetSystem = {
       key: l0.id, family: familyOf(l0), name, named: !!named, label: fam.label, color: l0.color, lines: g,
-      length: g.reduce((s, l) => s + lineLengthWithRiser(page, l), 0),
-      devices: devices.filter((d) => own.some((n) => n.device === d.id)), open: own.filter((n) => n.open), conflict: false,
+      length: g.reduce((s, l) => s + lineLengthWithRiser(page, l) + (l.along ? all.find((r) => r.line.id === l.id)?.route.length ?? 0 : 0), 0),
+      devices: devices.filter((d) => own.some((n) => (n.device ?? n.target) === d.id)), open: own.filter((n) => n.open), conflict: false,
     };
     systems.push(sys);
     for (const l of g) systemOf.set(l.id, sys);
     if (!isElectric(l0)) sys.conflict = orient(sys, own, nodes, devices, endNode, ek, flows);
   }
   systems.sort((a, b) => Number(a.family.startsWith("rohr")) * -1 - Number(b.family.startsWith("rohr")) * -1 || a.label.localeCompare(b.label, "de") || a.name.localeCompare(b.name, "de", { numeric: true }));
-  return { nodes, parts, crossings, changes, systems, systemOf, flows, nodeOf: (id, atStart) => endNode.get(ek(id, atStart)) };
+  return { nodes, parts, crossings, changes, systems, systemOf, flows, riders, nodeOf: (id, atStart) => endNode.get(ek(id, atStart)) };
 }
 
 function sameBundle(a: Line, b: Line): boolean { return !!a.bundle && a.bundle === b.bundle; }
@@ -456,7 +471,7 @@ function midOf(l: Line): Point {
 function collects(fam: string): boolean {
   return /^(rohr\|(kaelte-saug|kondensat|heizung-rl|kaltwasser-rl|abwasser)|luft\|(abluft|aussenluft))$/.test(fam);
 }
-const INDOOR: DeviceKind[] = ["wandgeraet", "kassette", "einweg-kassette", "truhengeraet", "deckengeraet", "kanalgeraet", "standgeraet"];
+export const INDOOR: DeviceKind[] = ["wandgeraet", "kassette", "einweg-kassette", "truhengeraet", "deckengeraet", "kanalgeraet", "standgeraet"];
 /** Ist das Gerät für diese Leitungsart die Hauptstelle (Verteiler bzw. Sammelstelle)? */
 function isHead(fam: string, d: Device): boolean {
   if (/^luft\|(zuluft|abluft|aussenluft|fortluft)$/.test(fam)) return d.kind === "lueftungsgeraet";
@@ -471,10 +486,10 @@ function isHead(fam: string, d: Device): boolean {
 function orient(sys: NetSystem, own: NetNode[], all: NetNode[], devices: Device[], endNode: Map<string, NetNode>, ek: (id: string, s: boolean) => string, flows: Map<string, FlowInfo>): boolean {
   const fam = sys.family, collect = collects(fam), given = sys.lines.filter((l) => l.flow !== "none");
   for (const l of given) flows.set(l.id, { flow: l.flow, auto: false, why: "eingetragen" });
-  const terminals = own.filter((n) => n.ends.length === 1 && !n.through.length && !n.riser && !n.fitting);
-  const dev = (n: NetNode) => devices.find((d) => d.id === n.device);
+  const terminals = own.filter((n) => n.ends.length === 1 && (n.along || !n.through.length) && !n.riser && !n.fitting);
+  const dev = (n: NetNode) => devices.find((d) => d.id === (n.device ?? n.target));
   const heads = terminals.filter((n) => { const d = dev(n); return d && isHead(fam, d); });
-  const free = terminals.filter((n) => !n.device);
+  const free = terminals.filter((n) => !n.device && !n.target);
   const fromIndoor = terminals.some((n) => { const d = dev(n); return d && (INDOOR.includes(d.kind) || d.kind === "lueftungsgeraet"); });
   const name = (d: Device) => d.label || DEVICE_KIND[d.kind].label;
   let roots: NetNode[] = [], why = "";
@@ -495,7 +510,7 @@ function orient(sys: NetSystem, own: NetNode[], all: NetNode[], devices: Device[
         // die Leitung läuft vom Knoten weg: Anfang hier = Zeichenrichtung zeigt weg
         out.set(ref.id, ref.atStart === !sign ? "forward" : "backward");
         const far = endNode.get(ek(ref.id, !ref.atStart));
-        for (const m of [far, ...all.filter((x) => x.through.some((o) => o.id === ref.id))]) if (m && !done.has(m.id) && !m.device) { done.add(m.id); todo.push(m); }
+        for (const m of [far, ...all.filter((x) => !x.along && x.through.some((o) => o.id === ref.id))]) if (m && !done.has(m.id) && !m.device) { done.add(m.id); todo.push(m); }
       }
     }
     return out;
@@ -640,6 +655,9 @@ export function splitLine(page: PlanPage, id: string, at: Point, newId: string):
   back.points = [{ ...q.at }, ...tail.filter((p, i) => i > 0 || d2(p, q.at) > 1e-6)];
   l.points = [...head.filter((p, i) => i === 0 || i < head.length - 1 || d2(p, q.at) > 1e-6), { ...q.at }];
   back.join = null;
+  // gemeinsame Strecke: gehört zum Stück mit diesem Ende; wer hier dazukommt, bleibt an seiner Stelle
+  if (l.along) { if (l.along.atStart) delete back.along; else delete l.along; }
+  for (const e of page.elements) if (isLine(e) && e !== l && e.along?.id === id && nearestOn(endPoint(e, e.along.atStart), back.points).dist < nearestOn(endPoint(e, e.along.atStart), l.points).dist) e.along = { ...e.along, id: newId };
   back.deviceId = null;
   l.endDeviceId = null;
   // Höhen auf beide Stücke verteilen; die zusätzliche Steigstrecke bleibt beim vorderen Stück
@@ -667,6 +685,8 @@ export function mergeLines(page: PlanPage, a: EndRef, b: EndRef): boolean {
   la.points = a.atStart ? pts.reverse() : pts;
   if (a.atStart) { la.deviceId = farDev ?? null; la.heights.start = farZ; if (farJoin) la.join = farJoin; } else { la.endDeviceId = farDev ?? null; la.heights.end = farZ; }
   if (lb.heights.vertical) la.heights.vertical = (la.heights.vertical ?? 0) + lb.heights.vertical;
+  if (lb.along) la.along = { ...lb.along, atStart: a.atStart };
+  for (const e of page.elements) if (isLine(e) && e.along?.id === lb.id) e.along = { ...e.along, id: la.id, toStart: e.along.toStart === b.atStart ? !a.atStart : a.atStart };
   page.elements = page.elements.filter((e) => e.id !== lb.id);
   for (const e of page.elements) if (isLine(e) && e.join?.id === lb.id) e.join = { id: la.id, atStart: a.atStart };
   return true;
@@ -682,3 +702,12 @@ export function setSystemFlow(page: PlanPage, id: string, flow: Flow): void {
 /** Umkehr einer Richtung */
 export const reverseFlow = (f: Flow): Flow => (f === "forward" ? "backward" : "forward");
 export type { Pipe, Duct };
+
+/** Bögen auf gemeinsamen Strecken: Jede eigene Leitung braucht sie noch einmal (nur für die Stückliste, im Plan sitzen sie an der anderen Leitung) */
+export function sharedBends(page: PlanPage): AutoPart[] {
+  return ridersOf(page).flatMap(({ line, route }) => {
+    if (line.type !== "pipe" || line.kind === "elektro" || line.bent) return [];
+    const one = (key: string, at: Point, angle: number, count: number, riser: boolean): AutoPart => ({ key: `g|${line.id}|${key}`, kind: "bogen", at, line, angle, dims: [dimOf(line)], count, riser, counted: false, levelId: levelOfElement(page, line).id });
+    return [...route.legs.flatMap((g) => bendCorners(g.points).map((c) => one(`${g.line.id}|${c.i}`, c.at, c.angle, 1, false))), ...route.risers.map((r) => one(`s|${r.id}`, r.points[0], 90, 2, true))];
+  });
+}
