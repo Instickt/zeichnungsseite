@@ -6,7 +6,7 @@ import { CURSOR, anim, move, ripple, svgFrame, txt, type HelpStep } from "../gui
 import { help3d, helpBuilding, helpDetect } from "./buildingHelp";
 import { KLIMA_HELP } from "../klima/help";
 import { ELEKTRO_HELP } from "../elektro/help";
-import { helpCustomer } from "./overviewHelp";
+import { helpAppCustomer, helpCustomer } from "./overviewHelp";
 import { helpStand } from "./standHelp";
 import { helpCart } from "../shop/help";
 
@@ -159,6 +159,7 @@ function helpNet(): string {
 export const CMD_HELP_PLAN: Record<string, HelpStep> = {
   ...KLIMA_HELP,
   ...ELEKTRO_HELP,
+  appkunde: { id: "appkunde", title: "Kunde zuordnen", text: "Wähle den Kunden aus deiner Betriebs-App und gib dem Plan einen Namen. Danach siehst du den Plan mit einem kleinen Bild beim Kunden und öffnest ihn von dort auf jedem Gerät.", why: "Alles zu einem Kunden liegt an einem Ort: Termine, Angebote, Rechnungen und der Plan.", important: "Dein Kunde sieht den Plan nicht. Änderungen speichern sich von selbst in deinem Konto.", svg: helpAppCustomer },
   kunde: { id: "kunde", title: "Kundenübersicht", text: "Eine Seite für deinen Kunden: Plan, 3D, was schon erledigt ist und was noch offen ist. Du hakst ab, tippst auf „Aktualisieren“, und er sieht es unter demselben Link.", why: "Der Kunde weiß immer, wie weit ihr seid, und muss nicht nachfragen.", important: "Preise, Stückliste, Notizen, Personal und Messwerte sieht er nie.", svg: helpCustomer },
   korb: { id: "korb", title: "Warenkorb", text: "Zeichne die Klimaleitung. „Warenkorb“ zeigt dir das KlimaSET oder die einzelnen Leitungen aus dem Shop, mit Länge und Preis. Kabelkanal steht darunter für sich. Wähle ab, was du nicht brauchst, oder nimm eine andere Ausführung. Dann tippst du auf „In den Warenkorb“.", why: "Die Längen kommen aus deinem Plan, du musst nichts zusammenrechnen oder suchen.", important: "Ohne deinen Tipp kommt nichts in den Warenkorb. Prüfe die Längen vor der Bestellung. Der Shop bekommt nur Artikel und Mengen, nicht deinen Plan.", svg: helpCart },
   net: {

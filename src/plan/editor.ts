@@ -99,12 +99,18 @@ export class PlanEditor {
   }
   /** Der Link zur Kundenseite besteht auf dem Server weiter: Rückgängig darf ihn nicht vergessen */
   private keepLink(p: PlanProject): PlanProject {
-    const link = this.project.customer?.link ?? null;
+    const link = this.project.customer?.link ?? null, app = this.project.appPlan;
+    if (p.appPlan !== app) { p = { ...p, appPlan: app }; if (!app) delete p.appPlan; }
     return (p.customer?.link ?? null) === link ? p : { ...p, customer: { ...(p.customer ?? emptyCustomer()), link } };
   }
   /** Link zur Kundenseite merken, ohne einen Rückgängig-Schritt anzulegen */
   setCustomerLink(link: CustomerLink | null): void {
     this.project.customer = { ...customerOf(this.project), link };
+    this.notify();
+  }
+  /** Zuordnung in der Betriebs-App merken, ohne einen Rückgängig-Schritt anzulegen */
+  setAppPlan(id: string | null): void {
+    if (id) this.project.appPlan = id; else delete this.project.appPlan;
     this.notify();
   }
   /** Stand von außen (gemeinsamer Raum): Rückgängig-Schritte bleiben und werden beim Benutzen ergänzt */

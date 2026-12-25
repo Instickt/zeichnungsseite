@@ -1,7 +1,7 @@
 /**
  * Angebot und Rechnung aus der Leitungsplanung.
  *
- * - Firmendaten und Logo des Nutzers bleiben auf dem Gerät (localStorage), nichts wird hochgeladen.
+ * - Firmendaten und Logo des Nutzers bleiben auf dem Gerät (localStorage). Nur wer die Betriebs-App verbindet, hat sie auch in seinem Konto (appSync.ts).
  * - Positionen kommen auf Wunsch aus der Stückliste; Preise werden NIE erfunden: fehlt ein Preis,
  *   bleibt er „offen“ und der Export ist gesperrt.
  * - Pflichtangaben nach § 14 Abs. 4 UStG werden geprüft (Rechnung). Das ist eine Hilfe, keine Rechtsberatung.
@@ -38,7 +38,7 @@ export interface Company {
   paymentTerms: string;
 }
 
-export interface Customer { name: string; contact: string; street: string; zip: string; city: string; country: string; customerNo: string; vatId: string; private: boolean }
+export interface Customer { name: string; contact: string; street: string; zip: string; city: string; country: string; customerNo: string; vatId: string; private: boolean; /** Kunde in der Betriebs-App */ appId?: string }
 
 export interface DocPos {
   id: string;

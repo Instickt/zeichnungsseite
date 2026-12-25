@@ -259,6 +259,7 @@ export function parsePlan(text: string): PlanFile {
   if (protocols.length) project.protocols = protocols;
   const customer = parseCustomer(pr.customer);
   if (customer) project.customer = customer;
+  if (typeof pr.appPlan === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(pr.appPlan)) project.appPlan = pr.appPlan;
   if (isObj(pr.order)) {
     const o = pr.order, map = <T extends string | number>(v: unknown, type: "string" | "number") => Object.fromEntries(Object.entries(isObj(v) ? v : {}).filter(([k, x]) => typeof x === type && (typeof x !== "number" || (Number.isInteger(x) && x >= 0)) && k !== "__proto__").slice(0, 500)) as Record<string, T>;
     project.order = { choice: map<string>(o.choice, "string"), amount: map<number>(o.amount, "number"), extra: (Array.isArray(o.extra) ? o.extra : []).filter((e) => isObj(e) && typeof e.no === "string" && Number.isInteger(e.n) && (e.n as number) > 0).slice(0, 500).map((e) => ({ no: String(e.no).slice(0, 60), n: Number(e.n) })) };

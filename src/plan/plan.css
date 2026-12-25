@@ -659,3 +659,14 @@ body.bkb .pl-stand-pop header button { width: 40px; height: 40px; padding: 0; bo
 body.bkb .pl-stand-act button { min-height: 40px; padding: 6px 14px; border-radius: 12px; font-weight: 700; }
 html.m .pl-stand-pop { left: 8px; right: 8px; bottom: 8px; width: auto; } html.m body.bkb .pl-stand-pop button { min-height: 48px; min-width: 48px; }
 html.m body.bkb .pl-survey-bar:has(~ .pl-stand-pop:not([hidden])) #pl-survey-more { display: none; }
+/* Verbindung zur Betriebs-App */
+.sl-app { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.8rem; padding: 0.45rem 0.9rem; border-bottom: 1px solid #3a4048; font-size: 0.85rem; }
+.sl-app[hidden] { display: none; }
+.sl-app span { flex: 0 1 auto; min-width: 12rem; }
+.sl-app a, .pl-app-link { color: #6fb0ff; }
+.pl-app-dlg { width: min(26rem, calc(100vw - 24px)); }
+.pl-app-dlg .field { display: grid; gap: 0.25rem; margin: 0.6rem 0; }
+.pl-app-dlg .field select, .pl-app-dlg .field input { width: 100%; box-sizing: border-box; }
+.pl-app-dlg .dialog-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+html.m .sl-app button, html.m .pl-app-dlg button, html.m .pl-app-dlg select, html.m .pl-app-dlg input { min-height: 44px; }
+html.m .sl-app a, html.m .pl-app-link { display: inline-flex; align-items: center; min-height: 44px; }
