@@ -54,6 +54,9 @@ const folders = () => readdirSync(join(data, "web")).filter((n) => !n.endsWith("
 let a = await start();
 check("Gleicher Stand: kein Update", /neuesten Stand/.test(await search(a)));
 
+// 8 Sekunden nach dem Start sucht das Programm von selbst. Erst danach weiter, sonst läuft diese Suche mitten in die nächsten Prüfungen
+for (let i = 0; i < 120 && asked.filter((p) => p === "programm.json").length < 2; i++) await new Promise((r) => setTimeout(r, 100));
+await search(a);
 change("Neu 1"); list(); broken = "index.html";
 check("Beschädigte Datei wird nicht übernommen", /nicht erreichbar/.test(await search(a)) && folders().length === 0, folders().join());
 broken = ""; asked = []; list(0, ["Neue Rohre im Plan"]);
