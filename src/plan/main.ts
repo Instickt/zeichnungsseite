@@ -55,7 +55,7 @@ import { setupProtocol } from "../klima/view";
 import { setupSound } from "../klima/soundView";
 import "../klima/klima.css";
 import { setupStand } from "./standUi";
-import { firmWalls, intoPage, intoSite, siteOf } from "../aufmass/site";
+import { firmWalls, intoPage, intoSite, siteOf, standStorey, storeysOf } from "../aufmass/site";
 import { NEEDS_SCALE, buildScaleGuide } from "./scaleGuide";
 import { ASSISTANT_DISCLAIMER, assistantFindings, nextStep, type Finding, type FindingLevel } from "./assistant";
 import { DEVICE_AREAS, PIPE_AREAS, TOOL_AREAS, area, belongs, elementAreas, inArea, offers } from "./areas";
@@ -2780,9 +2780,9 @@ function openCamera(straight: boolean): void {
   if (viewOnly()) { toast("Hier kannst du nur ansehen."); return; }
   away?.end();
   planCmdHelp = "camera"; renderPanel(); surveyEdit?.close();
-  const page = editor.page, survey = page.survey, onPlan = straight && firmWalls(page).length > 0 && (!!page.stand || !!survey?.on), yaw = survey?.yaw ?? 0;
+  const page = editor.page, survey = page.survey, onPlan = straight && firmWalls(page).length > 0 && (!!page.stand || !!survey?.on || !survey), yaw = survey?.yaw ?? 0;
   /** Standort, an dem man inzwischen steht; kommt mit dem nächsten Stand in den Plan */
-  let spot: Point | null = null;
+  let spot: PlanPage["stand"] | null = null;
   const show = (then: "plan" | "3d" | "bom" | "sales", text: string) => {
     setTool("select"); fitAll();
     if (then === "3d") void view3d.open(); else if (then === "bom") bomDialog.open(); else if (then === "sales") salesDialog.open(); else toast(text);
@@ -2811,10 +2811,11 @@ function openCamera(straight: boolean): void {
       // „Fertig“ kommt direkt danach und gehört noch zum selben Rückgängig-Schritt
       closed: () => { measuring = false; away = null; syncCameraWay(); setTimeout(() => { settle(); editor.notify(); offerStart(); }, 0); },
       plan: onPlan ? {
-        name: page.name, site: siteOf(page, yaw), at: page.stand ? intoSite(page.stand, yaw) : null,
+        name: page.name, site: siteOf(page, yaw), at: page.stand ? intoSite(page.stand, yaw) : null, floor: standStorey(page)?.floor ?? 0,
+        ...(page.stand || survey ? {} : { without: () => openCamera(false) }),
         survey: survey ? { ...structuredClone(survey), sheet: page.id } : { ...m.emptySurvey(), on: true, yaw: 0, sheet: page.id },
-        moved: (q) => {
-          spot = intoPage(q, yaw);
+        moved: (q, floor) => {
+          spot = { ...intoPage(q, yaw), ...(storeysOf(page).length > 1 ? { z: floor } : {}) };
           // die anderen im Raum sehen sofort, wo man steht
           if (!live?.session || viewOnly()) return;
           if (!draft) { editor.beginLive(); draft = true; }
@@ -2844,7 +2845,8 @@ function openCamera(straight: boolean): void {
     }).then(() => { measuring = true; });
   }).catch(noAufmass);
 }
-$("pl-camera").addEventListener("click", () => openCamera(false));
+/** Sind auf dem Blatt schon Wände gezeichnet, geht es am Handy gleich im Grundriss los */
+$("pl-camera").addEventListener("click", () => { const g = editor.page; openCamera(document.documentElement.classList.contains("m") && !g.camera && (!g.survey || !!g.survey.on) && firmWalls(g).some((w) => !w.auto)); });
 /** Weg zurück in die Kamera, in 2D und 3D gleich */
 const cameraLabel = (): string | null => {
   const g = editor.page, s = g.survey; if (viewOnly() || !document.documentElement.classList.contains("m")) return null;

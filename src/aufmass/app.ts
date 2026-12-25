@@ -14,7 +14,7 @@ import { TRADES, tradeIcon, type Trade } from "./trades";
 import { guide, type Guide } from "./guide";
 import { wayMap, wayPic } from "./map";
 import { FloorMap, pickable } from "./floormap";
-import { Walk, alignOne, alignTwo, type Corner, type P2, type Route, type Site } from "./walk";
+import { Walk, alignOne, alignTwo, onStorey, storeyAt, type Corner, type P2, type Route, type Site } from "./walk";
 import { icon } from "../icons";
 import { areaOf, cornerTop, hitWall, setWall, squareUp } from "./shape";
 import { TiltTracker, tiltFix, type Tracker } from "./tracker";
@@ -23,7 +23,7 @@ import { TiltTracker, tiltFix, type Tracker } from "./tracker";
 const FAR = 5000, STEEP = Math.sin((72 * Math.PI) / 180);
 /** so oft ändert sich die angezeigte Länge (ms); die Linie selbst läuft flüssig mit */
 const LIVE_MS = 500;
-const KEY = "bkbcadx.aufmass.v1", K_EYE = "bkbcadx.aufmass.eye", K_TILT = "bkbcadx.aufmass.tilt";
+const KEY = "bkbcadx.aufmass.v1", K_EYE = "bkbcadx.aufmass.eye", K_TILT = "bkbcadx.aufmass.tilt", K_WALLS = "bkbcadx.aufmass.walls";
 type Attrs = Record<string, string>;
 const h = <K extends keyof HTMLElementTagNameMap>(tag: K, a: Attrs = {}, ...c: (Node | string)[]): HTMLElementTagNameMap[K] => {
   const e = document.createElement(tag);
@@ -36,6 +36,7 @@ const I = {
   dev: '<rect x="3" y="6" width="18" height="9" rx="2"/><path d="M7 12h10M8 18l-1 2M12 18v2M16 18l1 2"/>', ruler: '<path d="M3 16 16 3l5 5L8 21z"/><path d="m7 12 2 2M10 9l2 2M13 6l2 2"/>',
   go: '<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.5 6H14a4 4 0 0 1 0 8h-4a4 4 0 0 0 0 4h5.5"/>', undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>', redo: '<path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/>',
   move: '<circle cx="12" cy="5" r="2.5"/><path d="M12 8v6M9 20l3-6 3 6M8 11h8"/><path d="m19 14 3 3-3 3M5 14l-3 3 3 3"/>',
+  walls: '<path d="M3 5l7 3v11l-7 3zM21 5l-7 3v11l7 3z" opacity=".5"/><path d="M10 8h4M10 19h4"/><path d="M3 5l7 3v11l-7 3zM21 5l-7 3v11l7 3z"/>',
   up: '<path d="M12 20V5"/><path d="m6 11 6-6 6 6"/>', down: '<path d="M12 4v15"/><path d="m6 13 6 6 6-6"/>', left: '<path d="M20 12H5"/><path d="m11 6-6 6 6 6"/>', right: '<path d="M4 12h15"/><path d="m13 6 6 6-6 6"/>',
   ceil: '<path d="M3 4h18"/><path d="M12 20V8"/><path d="m8 12 4-4 4 4"/>', floor: '<path d="M3 20h18"/><path d="M12 4v12"/><path d="m8 12 4 4 4-4"/>',
 };
@@ -74,8 +75,12 @@ export interface PlanStart {
   name: string; site: Site; survey: Survey;
   /** Standort aus dem Plan, null = erst auf der Karte zeigen */
   at: P2 | null;
+  /** Stockwerk, auf dem man anfängt (Höhe des Fußbodens) */
+  floor: number;
   /** Standort hat sich geändert */
-  moved(p: P2): void;
+  moved(p: P2, floor: number): void;
+  /** lieber wie sonst ohne Grundriss messen */
+  without?(): void;
 }
 export interface AufmassHost {
   plan?: PlanStart;
@@ -124,12 +129,15 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
 
   /* ---------- Mit Grundriss: bekannte Wände, Standort ---------- */
   const plan = host.plan;
-  let walk: Walk | null = null, way: Route | null = null, wrong: "raum" | "weg" | null = null, turned = false, pairNo = 0, setAsk = false;
-  const setAt = (p: P2) => { walk = new Walk(plan!.site, p); plan!.moved(p); };
+  let walk: Walk | null = null, way: Route | null = null, wrong: "raum" | "weg" | null = null, onLevel = "", turned = false, pairNo = 0, setAsk = false;
+  /** nur das Stockwerk, auf dem man steht */
+  let site: Site | null = plan ? onStorey(plan.site, plan.floor) : null, wallsOn = localStorage.getItem(K_WALLS) !== "aus";
+  const setAt = (p: P2, floor = site!.floor) => { if (floor !== site!.floor) { site = onStorey(plan!.site, floor); floorMap!.show(site); } walk = new Walk(site!, p); plan!.moved(p, floor); };
+  const storeyName = (z: number) => (plan!.site.storeys.length > 1 ? storeyAt(plan!.site, z)?.name ?? "" : "");
   /** Raum, in dem man laut Plan steht */
   const roomHere = (): string => { const w = walk!; return roomAtSpot(s, w.at, w.indoors ? null : w.closed ? "Außen" : "Vor Ort", w.site.floor, (p) => w.roomAt(p) === w.here).id; };
   /** im Plan vorbereitetes Gerät bei diesem Punkt */
-  const markAt = (p: V3 | null) => (p && plan ? plan.site.marks.map((m) => ({ m, d: Math.hypot(m.p.x - p.x, m.p.y - p.y) })).filter((x) => x.d < 800).sort((a, b) => a.d - b.d)[0]?.m ?? null : null);
+  const markAt = (p: V3 | null) => (p && site ? site.marks.map((m) => ({ m, d: Math.hypot(m.p.x - p.x, m.p.y - p.y) })).filter((x) => x.d < 800).sort((a, b) => a.d - b.d)[0]?.m ?? null : null);
 
   /* ---------- Gerüst ---------- */
   const stage = h("div", { class: "au-stage" }), tags = h("div", { class: "au-tags", "aria-hidden": "true" });
@@ -149,7 +157,7 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
   const show = h("button", { type: "button", class: "au-guide", id: "au-guide", "aria-label": "Anleitung größer oder kleiner" }); show.addEventListener("click", () => show.classList.toggle("big"));
   /** Weg von oben: Man sieht sofort, wenn eine Ecke falsch herum ist */
   const map = h("button", { type: "button", class: "au-map", id: "au-map", "aria-label": "Weg von oben, größer oder kleiner" }); map.hidden = true; map.addEventListener("click", () => map.classList.toggle("big"));
-  const floorMap = plan ? new FloorMap(plan.site, 104) : null;
+  const floorMap = plan ? new FloorMap(site!, 104) : null;
   const note = h("p", { class: "au-note", role: "alert" }); note.hidden = true;
   const ui = h("div", { class: "au-ui" }, tags,
     h("header", { class: "au-top" }, close, h("div", { class: "au-head" }, h("div", { class: "au-where" }, tradeIcon("klima"), place), total), undoB, redoB),
@@ -167,6 +175,8 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
   sideB("au-move", I.move, "Standort", () => moveSheet());
   sideB("au-swap", I.go, "Andere Ecken", () => { pairNo++; aimStand((phase as { then: () => void }).then, true); });
   sideB("au-measure", I.ruler, "Maße", () => lengthSheet());
+  const wallsB = plan && sideB("au-walls", I.walls, "Wände", () => { wallsOn = !wallsOn; localStorage.setItem(K_WALLS, wallsOn ? "an" : "aus"); syncWalls(); });
+  const syncWalls = () => { scene?.showWalls(wallsOn); wallsB?.setAttribute("aria-pressed", String(wallsOn)); };
 
   const peekB = h("button", { type: "button", class: "au-peek", id: "au-peek", "aria-label": "Plan oder 3D kurz ansehen" }, icon("eye", 24), h("span", { text: "2D / 3D" })); peekB.hidden = true; ui.insertBefore(peekB, side);
   peekB.addEventListener("click", () => showSheet("Kurz ansehen", h("p", { class: "au-p", text: "Bleib so stehen. Mit „Zurück zur Kamera“ misst du genau hier weiter." }), row(btn("Plan (2D)", () => peek("plan"), "primary", "au-peek-plan"), btn("3D-Ansicht", () => peek("3d"), "primary", "au-peek-3d")), row(btn("Weiter messen", hideSheet))));
@@ -229,11 +239,11 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
     sight = x;
     if (!x) { if (!lostAt) lostAt = performance.now(); } else lostAt = 0;
     const ray = x && rayToWorld(frame, x);
-    target = null; snapped = false; way = null; wrong = null;
+    target = null; snapped = false; way = null; wrong = null; onLevel = "";
     if (x && phase.k === "stand") target = onPlane(x, v3(0, 0, 0), UP, 15_000);
     else if (ray && phase.k === "draw" && walk) {
-      const hit = walk.hit(ray), got = hit && walk.route(endOf(run()!), phase.heading.surf, hit);
-      if (typeof got === "string") wrong = got; else if (got) { way = got; target = got.legs.at(-1)?.to ?? endOf(run()!); snapped = true; }
+      const hit = walk.aim(ray), got = hit && walk.route(endOf(run()!), phase.heading.surf, hit);
+      if (typeof got === "string") wrong = got; else if (got) { way = got; onLevel = hit?.level?.name ?? ""; target = got.legs.at(-1)?.to ?? endOf(run()!); snapped = true; }
     } else if (ray && phase.k === "draw") {
       const r = run()!, a = aim(ray, endOf(r), phase.heading.surf, phase.heading.lock, phase.heading.ref);
       target = a?.p ?? null; snapped = !!a?.snapped;
@@ -258,7 +268,7 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
   const onWall = () => (walk ? false : phase.k === "start" ? phase.wall : phase.k === "find" && phase.surf.kind === "wand");
   function seek(ray: Ray): V3 | null {
     let p: V3 | null, n: V3 | null;
-    if (walk) { const x = walk.hit(ray); found = x && { p: x.p, n: x.surf.n }; return x?.p ?? null; }
+    if (walk) { const x = walk.aim(ray); onLevel = x?.level?.name ?? ""; found = x && { p: x.p, n: x.surf.n }; return x?.p ?? null; }
     const k = known(), w = k && hitWall(k, ray); if (k) { found = w; return w?.p ?? null; }
     if (onWall() && base) { p = onPlane(ray, base.p, base.n); n = base.n; }
     else if (phase.k === "find" && phase.surf.kind === "decke") { p = onPlane(ray, phase.p, phase.surf.n); n = phase.surf.n; }
@@ -330,7 +340,7 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
     } else if (phase.k === "draw" && walk) {
       const l = way?.legs ?? [], turns = l.some((x, i) => i > 0 && x.surf.kind === "wand" && l[i - 1].surf.kind === "wand" && dot(x.surf.n, l[i - 1].surf.n) < 0.9);
       text = wrong === "raum" ? "Das ist ein anderer Raum. Setz den Punkt an der Wand dorthin und tippe auf „Durch die Wand“." : !target ? "Zeig auf eine Wand, die im Plan ist." : way!.over ? `Vorsicht, hier ist ein${way!.over === "Tür" ? "e Tür" : " Fenster"}. Oberkante ${fmt(way!.above! - walk.site.floor)}: Führ die Leitung darüber.`
-        : turns ? "Die Leitung geht an der Wand entlang um die Ecke. Passt es, setz den Punkt." : "Zeig einfach dorthin, wo die Leitung hin soll. Die Wände kennt das Programm aus dem Plan.";
+        : turns ? "Die Leitung geht an der Wand entlang um die Ecke. Passt es, setz den Punkt." : "Zeig dorthin, wo die Leitung hin soll. Sie legt sich an die Wand.";
       big = "Punkt setzen";
     } else if (phase.k === "draw") {
       const H = phase.heading, k = H.surf.kind;
@@ -346,7 +356,7 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
     if (lastBig !== big) { main.textContent = big; lastBig = big; }
     const off = !target || (len !== null && len < MIN_LEG); if (main.disabled !== off) main.disabled = off;
     const g = guideFor(); if (g !== guideNow) { guideNow = g; show.replaceChildren(guide(g)); }
-    const tag = phase.k === "start" && !needEdge() ? ((walk && markAt(target)?.label) || (phase.device ? "Außengerät" : "Anfang")) : phase.k === "find" && (!onWall() || base) ? phase.what : "";
+    const tag = phase.k === "start" && !needEdge() ? ((walk && markAt(target)?.label) || (phase.device ? "Außengerät" : onLevel || "Anfang")) : phase.k === "draw" && walk ? onLevel : phase.k === "find" && (!onWall() || base) ? phase.what : "";
     if (crossTag.textContent !== tag) crossTag.textContent = tag;
     const noTag = !tag || !sheet.hidden; if (crossTag.hidden !== noTag) crossTag.hidden = noTag;
   }
@@ -356,11 +366,11 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
     undoB.disabled = !undoStack.length && !base && !(phase.k === "find" && phase.back); redoB.disabled = !redoStack.length;
     const st = phase.k === "stand";
     more.hidden = done.hidden = phase.k === "cal" || phase.k === "room" || st; side.hidden = more.hidden && !st; ui.classList.toggle("au-one", more.hidden);
-    for (const b of side.children) (b as HTMLElement).hidden = b.id === "au-swap" ? !st : b.id === "au-move" ? false : st || (!!plan && b.id === "au-jump");
+    for (const b of side.children) (b as HTMLElement).hidden = b.id === "au-swap" ? !st : b.id === "au-move" ? false : b.id === "au-walls" ? !walk || st : st || (!!plan && b.id === "au-jump");
     shut_.hidden = !(phase.k === "room" && !phase.top && shape()!.pts.length > 2);
     peekB.hidden = !host.peek || phase.k === "cal" || phase.k === "find" || st || !(s.runs.some((r) => r.legs.length) || (s.shapes ?? []).some((x) => x.pts.length > 1));
     const d = phase.k === "draw";
-    for (const b of side.querySelectorAll("button")) b.disabled = !d && !st && !(plan && b.id === "au-move" && turned) && !(b.id === "au-measure" && s.runs.some((x) => x.legs.length));
+    for (const b of side.querySelectorAll("button")) b.disabled = !d && !st && b.id !== "au-walls" && !(plan && b.id === "au-move" && turned) && !(b.id === "au-measure" && s.runs.some((x) => x.legs.length));
     more.disabled = !begunAny(s); done.disabled = !s.runs.some((x) => x.legs.length) && !shapes(s).length;
     ui.classList.toggle("au-sheeted", !sheet.hidden); paintMap(); size();
   }
@@ -394,7 +404,7 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
     else if (phase.k === "draw" && put()) redraw();
   }
   /* ---------- Standort im Grundriss ---------- */
-  const paintSite = () => { const w = walk!, near = (p: P2) => Math.hypot(p.x - w.at.x, p.y - w.at.y) < 9000; scene?.site(w.seen(), plan!.site.lines.filter((l) => l.pts.some((p) => near(p) && w.clear(w.at, p, 200))), [...w.doors().map((p) => ({ p, text: "Tür", cls: "au-door" })), ...plan!.site.marks.filter((m) => near(m.p) && w.clear(w.at, m.p, 500)).map((m) => ({ p: { ...m.p, z: m.z ?? w.site.floor + 1200 }, text: `${m.label} (Plan)`, cls: "au-dev" }))]); };
+  const paintSite = () => { const w = walk!, near = (p: P2) => Math.hypot(p.x - w.at.x, p.y - w.at.y) < 9000; scene?.site(w.seen(), w.site.lines.filter((l) => l.pts.some((p) => near(p) && w.clear(w.at, p, 200))), [...w.doors().map((p) => ({ p, text: "Tür", cls: "au-door" })), ...w.site.marks.filter((m) => near(m.p) && w.clear(w.at, m.p, 500)).map((m) => ({ p: { ...m.p, z: m.z ?? w.site.floor + 1200 }, text: `${m.label} (Plan)`, cls: "au-dev" }))], w.levels); syncWalls(); };
   /** Ecken zeigen lassen. Ist die Richtung noch von vorhin bekannt, reicht eine */
   function aimStand(then: () => void, two = false): void {
     const w = walk!, used = new Set<Corner>(), sets = w.pairs().filter((p) => { const fresh = p.some((c) => !used.has(c)); if (fresh) p.forEach((c) => used.add(c)); return fresh; }), one = w.corners();
@@ -416,22 +426,23 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
     say("Standort sitzt. Die gelben Linien sind die Wände aus dem Plan.");
   }
   /** Karte zum Antippen: Wo stehst du? */
-  function standPick(then: () => void, at: P2 | null, text = "", back: (() => void) | null = null): void {
-    const site = plan!.site, all = site.walls.flatMap((w) => w.outline), box = h("div", { class: "au-pick-map", id: "au-pick-map" }), m = new FloorMap(site, 360, "au-floor au-floor-big");
+  function standPick(then: () => void, at: P2 | null, text = "", back: (() => void) | null = null, floor = site!.floor): void {
+    const site = onStorey(plan!.site, floor), storeys = plan!.site.storeys, all = site.walls.flatMap((w) => w.outline), box = h("div", { class: "au-pick-map", id: "au-pick-map" }), m = new FloorMap(site, 360, "au-floor au-floor-big");
     const xs = all.map((p) => p.x), ys = all.map((p) => p.y), lo = { x: xs.reduce((a, b) => Math.min(a, b), Infinity), y: ys.reduce((a, b) => Math.min(a, b), Infinity) }, hi = { x: xs.reduce((a, b) => Math.max(a, b), -Infinity), y: ys.reduce((a, b) => Math.max(a, b), -Infinity) };
-    let me = at; const ok = btn("Hier stehe ich", () => { if (!me) return; box.remove(); ui.classList.remove("au-picking"); setAt(me); pairNo = 0; aimStand(then); }, "primary", "au-pick-ok"), info = h("p", { class: "au-p", role: "status", id: "au-pick-info" });
+    let me = at; const ok = btn("Hier stehe ich", () => { if (!me) return; box.remove(); ui.classList.remove("au-picking"); setAt(me, floor); pairNo = 0; aimStand(then); }, "primary", "au-pick-ok"), info = h("p", { class: "au-p", role: "status", id: "au-pick-info" });
     const paint = () => { ok.disabled = !me; info.textContent = text || (me ? "Der blaue Punkt bist du. Ungefähr reicht, danach zeigst du mir eine Ecke." : "Tippe auf die Stelle, an der du gerade stehst."); m.set({ at: me, runs: s.runs.map(points), holes: s.holes.map((x) => x.p) }); };
     const zoom = (k: number, id: string, t: string, name: string) => { const b = h("button", { type: "button", class: "au-x", id, "aria-label": name }, t); b.addEventListener("click", () => m.view(m.center, m.width * k)); return b; };
-    pickable(m, (p) => { if (walk ? walk.solid(p) : new Walk(site, p).solid(p)) { text = "Da ist eine Wand. Tippe daneben, wo du wirklich stehst."; paint(); text = ""; return; } text = ""; me = p; paint(); });
+    pickable(m, (p) => { if (new Walk(site, p).solid(p)) { text = "Da ist eine Wand. Tippe daneben, wo du wirklich stehst."; paint(); text = ""; return; } text = ""; me = p; paint(); });
     m.view(at ?? { x: (lo.x + hi.x) / 2, y: (lo.y + hi.y) / 2 }, at ? 11_000 : Math.max(hi.x - lo.x, hi.y - lo.y) * 1.15);
     hideSheet(); ui.classList.add("au-picking");
-    box.append(h("h3", { text: "Wo stehst du gerade?" }), info, h("div", { class: "au-pick-pic" }, m.el, h("div", { class: "au-zoom" }, zoom(1 / 1.5, "au-zoom-in", "+", "Näher"), zoom(1.5, "au-zoom-out", "−", "Weiter weg"))), row(...(back ? [btn("Abbrechen", () => { box.remove(); ui.classList.remove("au-picking"); back(); }, "", "au-pick-back")] : []), ok));
+    const tabs = h("div", { class: "au-storeys", role: "group", "aria-label": "Stockwerk" }, ...(storeys.length > 1 ? storeys.map((x) => { const b = h("button", { type: "button", "aria-pressed": String(x.floor === floor) }, x.name); b.addEventListener("click", () => { if (x.floor !== floor) standPick(then, me, "", back, x.floor); }); return b; }) : []));
+    box.append(h("h3", { text: "Wo stehst du gerade?" }), h("div", { class: "au-pick-top" }, info, tabs), h("div", { class: "au-pick-pic" }, m.el, h("div", { class: "au-zoom" }, zoom(1 / 1.5, "au-zoom-in", "+", "Näher"), zoom(1.5, "au-zoom-out", "−", "Weiter weg"))), row(...(back ? [btn("Abbrechen", () => { box.remove(); ui.classList.remove("au-picking"); back(); }, "", "au-pick-back")] : []), ok));
     ui.querySelector("#au-pick-map")?.remove(); ui.append(box); paint();
   }
   /** Standort sitzt: Womit geht es los? */
   function firstSheet(): void {
     phase = { k: "idle" }; const go = (device: DeviceKind | null) => { startDevice = device; phase = { k: "start", device, room: s.rooms[0].id, wall: true }; hideSheet(); redraw(); };
-    showSheet("Womit fängst du an?", h("p", { class: "au-p", text: plan!.site.marks.length ? "Geräte aus deinem Plan siehst du im Bild. Fang einfach dort an." : "Danach zeigst du nur noch, wo die Leitung lang soll." }),
+    showSheet("Womit fängst du an?", h("p", { class: "au-p", text: site!.marks.length ? "Geräte aus deinem Plan siehst du im Bild. Fang einfach dort an." : "Danach zeigst du nur noch, wo die Leitung lang soll." }),
       row(btn("Am Außengerät", () => go("aussengeraet"), "primary", "au-first-device")), row(btn("Leitung an einer Stelle anfangen", () => go(null), "", "au-first-line")), row(btn("Standort ändern", () => standPick(firstSheet, walk!.at, "", firstSheet)), btn("Zum Plan", () => close.click())));
   }
   const goOn = () => { if (s.runs.length) spotSheet(); else firstSheet(); };
@@ -440,16 +451,24 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
     const surf = endSurf(r); step();
     const d = endWithHole(s, r, surf);
     if (surf.kind === "wand") { const face = walk!.onFace(endOf(r), surf.n); r.legs[r.legs.length - 1].to = face; d.p = face; d.thickness = walk!.behind(face, surf.n).thickness; }
+    else d.thickness = slab(surf.kind === "decke");
     phase = { k: "idle" }; wayPoint = d.id; redraw(); planHoleSheet(d);
+  }
+  /** Dicke der Decke zwischen zwei Stockwerken: vom Ende der Wände unten bis zum Fußboden oben */
+  function slab(up: boolean): number | null {
+    const S = plan!.site.storeys, i = S.findIndex((x) => x.floor === walk!.site.floor), low = S[up ? i : i - 1], high = S[up ? i + 1 : i], top = up ? walk!.top : low?.top;
+    const t = low && high && top != null ? high.floor - top : 0; return t >= 20 && t < 1500 ? Math.round(t) : null;
   }
   function planHoleSheet(d: Hole): void {
     phase = { k: "idle" }; wayPoint = d.id;
+    // Decke oder Fußboden: Darüber oder darunter liegt das nächste Stockwerk
+    const S = plan!.site.storeys, me = S.findIndex((x) => x.floor === walk!.site.floor), next = d.surf.kind === "wand" ? null : S[me + (d.surf.kind === "decke" ? 1 : -1)] ?? null;
     const wall = d.surf.kind === "wand", b = wall ? walk!.behind(d.p, d.surf.n) : null, own = num("au-thick", d.thickness === null ? "" : String(d.thickness / 10).replace(".", ","), "cm", wall ? "Wanddicke" : "Dicke der Decke");
-    showSheet(`Loch ${d.n} ist gesetzt`, h("div", { class: "au-show" }, guide("raum")), h("p", { class: "au-p", id: "au-behind", text: `${d.thickness === null ? "Wie dick es hier ist, steht nicht im Plan. Du kannst es offen lassen." : "Die Dicke kommt aus dem Plan."}${b ? ` Auf der anderen Seite ist laut Plan ${b.indoors ? "der nächste Raum" : walk!.closed ? "draußen" : "noch kein geschlossener Raum gezeichnet"}.` : ""}` }), own.el,
-      row(btn("Ich stehe auf der anderen Seite", () => {
+    showSheet(`Loch ${d.n} ist gesetzt`, h("div", { class: "au-show" }, guide("raum")), h("p", { class: "au-p", id: "au-behind", text: `${d.thickness === null ? "Wie dick es hier ist, steht nicht im Plan. Du kannst es offen lassen." : "Die Dicke kommt aus dem Plan."}${b ? ` Auf der anderen Seite ist laut Plan ${b.indoors ? "der nächste Raum" : walk!.closed ? "draußen" : "noch kein geschlossener Raum gezeichnet"}.` : next ? ` ${d.surf.kind === "decke" ? "Darüber" : "Darunter"} liegt „${next.name}“.` : ""}` }), own.el,
+      row(btn(next ? `Ich stehe in „${next.name}“` : "Ich stehe auf der anderen Seite", () => {
         const t = own.i.value.trim(), cm = t ? Number(t.replace(",", ".")) : null; if (cm !== null && !(cm > 0 && cm < 200)) { say("Bitte die Dicke in Zentimetern eingeben oder leer lassen."); return; }
         d.thickness = cm === null ? null : cm * 10;
-        standPick(() => { step(); const r = connectHole(s, d.id, room(s, roomHere()).name, d.thickness, false, walk!.site.floor); wayPoint = null; drawOn(r.id); }, b?.stand ?? walk!.at, "Hier müsstest du jetzt stehen. Stimmt das nicht, tippe auf deine Stelle.", () => planHoleSheet(d));
+        standPick(() => { step(); const r = connectHole(s, d.id, room(s, roomHere()).name, d.thickness, false, walk!.site.floor); wayPoint = null; drawOn(r.id); }, b?.stand ?? (next ? { x: d.p.x, y: d.p.y } : walk!.at), next ? `Tippe an, wo du in „${next.name}“ stehst. Das Loch siehst du auf der Karte.` : "Hier müsstest du jetzt stehen. Stimmt das nicht, tippe auf deine Stelle.", () => planHoleSheet(d), next?.floor);
       }, "primary", "au-next-room")), row(btn("Zurück", () => undoB.click(), "", "au-hole-back"), btn("Woanders weiter", spotSheet), btn("Fertig", finish)));
   }
 
@@ -848,7 +867,7 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
   function introPlan(problem: string): void {
     ui.classList.add("au-off"); root.classList.add("au-intro"); scene?.dispose(); tags.replaceChildren(); sheet.hidden = true; shared_ = !!host.together?.on; tint();
     const eye = num("au-eye", localStorage.getItem(K_EYE) ?? "", "cm", "So hoch hältst du das Handy"); eye.i.placeholder = "z. B. 140"; eye.i.min = "50"; eye.i.max = "250";
-    const x = h("button", { type: "button", class: "au-x", "aria-label": "Schließen" }, "✕"), go = h("button", { type: "button", class: "au-b primary", id: "au-go" }, "Kamera starten"), m = new FloorMap(plan!.site, 320, "au-floor au-floor-big"), at = plan!.at, all = plan!.site.walls.flatMap((w) => w.outline), mode = h("p", { class: "au-p au-mode", id: "au-mode", role: "status" }); mode.hidden = true;
+    const x = h("button", { type: "button", class: "au-x", "aria-label": "Schließen" }, "✕"), go = h("button", { type: "button", class: "au-b primary", id: "au-go" }, "Kamera starten"), m = new FloorMap(site!, 320, "au-floor au-floor-big"), at = plan!.at, all = site!.walls.flatMap((w) => w.outline), mode = h("p", { class: "au-p au-mode", id: "au-mode", role: "status" }); mode.hidden = true;
     m.view(at ?? { x: all[0].x, y: all[0].y }, 12_000); m.set({ at, runs: plan!.survey.runs.map(points) }); x.addEventListener("click", shut);
     const tell = (t: string) => { mode.textContent = t; mode.hidden = false; };
     const make = (): Tracker | null => {
@@ -858,9 +877,9 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
     const together = h("button", { type: "button", class: "au-area au-area-all", id: "au-together" }, icon("people", 26), h("b", { text: "Gemeinsam" }), h("span", { text: "Link zeigen" })); together.addEventListener("click", roomStep);
     const cal = btn("Neu abgleichen", () => { const t = make(); if (t) void begin(t, false, null); }, "", "au-cal");
     go.addEventListener("click", () => { const t = make(); if (!t) return; void begin(t, false, () => { onward = true; if (!begunAny(s)) s = structuredClone(plan!.survey); undoStack = []; frame = FRAME0; }); });
-    introBox.replaceChildren(h("header", {}, h("h2", { text: "Vor Ort im Grundriss" }), x), ...(shared_ ? [together] : []), ...(problem ? [h("p", { class: "au-warn", id: "au-problem", text: problem })] : []),
+    introBox.replaceChildren(h("header", {}, h("h2", { text: `Vor Ort im Grundriss${storeyName(site!.floor) ? `: ${storeyName(site!.floor)}` : ""}` }), x), ...(shared_ ? [together] : []), ...(problem ? [h("p", { class: "au-warn", id: "au-problem", text: problem })] : []),
       h("div", { class: "au-pick-pic au-pick-small" }, m.el), h("ol", { class: "au-way" }, h("li", { text: at ? "Stell dich an den blauen Punkt." : "Zeig gleich auf der Karte, wo du stehst." }), h("li", { text: "Ziele auf zwei Ecken, die auf der Karte gelb sind." }), h("li", { text: "Zeig, wo die Leitung lang soll. Um Ecken geht sie von selbst." })),
-      h("div", { class: "au-height" }, guide("hoehe"), h("div", {}, eye.el, h("p", { class: "au-p", text: "Einmal vom Boden bis zum Handy messen. Beim Messen immer so halten." }))), mode, row(go), ...(calibrated() ? [row(cal)] : []), h("p", { class: "au-p", text: "Das Kamerabild bleibt auf deinem Handy. Es wird nicht gespeichert und nicht verschickt." }));
+      h("div", { class: "au-height" }, guide("hoehe"), h("div", {}, eye.el, h("p", { class: "au-p", text: "Einmal vom Boden bis zum Handy messen. Beim Messen immer so halten." }))), mode, row(go), ...(calibrated() ? [row(cal)] : []), ...(plan!.without ? [row(btn("Ohne Grundriss messen", () => { shut(); plan!.without!(); }, "", "au-without"))] : []), h("p", { class: "au-p", text: "Das Kamerabild bleibt auf deinem Handy. Es wird nicht gespeichert und nicht verschickt." }));
     if (!introBox.isConnected) root.append(introBox);
     if (!given && !navigator.mediaDevices?.getUserMedia) { tell("Hier ist keine Kamera verfügbar."); go.disabled = true; }
   }

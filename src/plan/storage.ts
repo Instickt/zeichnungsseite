@@ -178,7 +178,7 @@ function parsePages(arr: unknown[], assets: Record<string, string>, prefix = "")
       if (isObj(v)) layers[l] = { visible: v.visible !== false, locked: v.locked === true };
     }
     const electro = parseElectro(pg.electro);
-    return { id: pg.id, kind: pg.kind === "photo" ? "photo" : "plan", name: str(pg.name, 120) || where, background, calibration, elements, layers, backgroundVisible: pg.backgroundVisible !== false, ...(pg.camera === true ? { camera: true, ...surveyOf(pg.survey) } : isObj(pg.survey) && pg.survey.on === true ? surveyOf(pg.survey) : {}), ...(isObj(pg.stand) && isNum(pg.stand.x) && isNum(pg.stand.y) ? { stand: { x: pg.stand.x, y: pg.stand.y } } : {}),
+    return { id: pg.id, kind: pg.kind === "photo" ? "photo" : "plan", name: str(pg.name, 120) || where, background, calibration, elements, layers, backgroundVisible: pg.backgroundVisible !== false, ...(pg.camera === true ? { camera: true, ...surveyOf(pg.survey) } : isObj(pg.survey) && pg.survey.on === true ? surveyOf(pg.survey) : {}), ...(isObj(pg.stand) && isNum(pg.stand.x) && isNum(pg.stand.y) ? { stand: { x: pg.stand.x, y: pg.stand.y, ...(isNum(pg.stand.z) ? { z: pg.stand.z } : {}) } } : {}),
       ...(isNum(pg.passGap) && pg.passGap >= 0 ? { passGap: pg.passGap } : {}), ...(electro ? { electro } : {}),
       ...(levels ? { levels, activeLevel: typeof pg.activeLevel === "string" && levels.some((l) => l.id === pg.activeLevel) ? pg.activeLevel : levels[0].id } : {}) };
   });

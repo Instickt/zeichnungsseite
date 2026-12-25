@@ -5,7 +5,7 @@
 import { svgEl } from "../canvas";
 import type { Point, Viewport } from "../viewport";
 import type { PlanEditor } from "./editor";
-import { firmWalls } from "../aufmass/site";
+import { firmWalls, standStorey, storeyNow, storeysOf } from "../aufmass/site";
 
 export interface StandEnv {
   host: HTMLElement; editor: PlanEditor; viewport(): Viewport;
@@ -29,7 +29,7 @@ export function setupStand(env: StandEnv) {
   function open(): void {
     if (!page().stand) return;
     const row = el("div", "pl-stand-act"), body: HTMLElement[] = [], x = el("button", "", "✕"), head = el("header"); x.type = "button"; x.id = "pl-stand-close"; x.setAttribute("aria-label", "Schließen"); x.addEventListener("click", close);
-    head.append(el("h4", "", "Hier stehst du"), x);
+    head.append(el("h4", "", storeysOf(page()).length > 1 ? `Hier stehst du: ${standStorey(page())!.name}` : "Hier stehst du"), x);
     if (!firmWalls(page()).length) {
       body.push(el("p", "", "Es fehlen noch die Wände. Mit ihnen weiß die Kamera, wo du abbiegen und wo du durchgehen kannst."));
       if (page().background) row.append(btn("pl-stand-detect", "Wände erkennen", () => { close(); env.detect(); }, true));
@@ -52,6 +52,8 @@ export function setupStand(env: StandEnv) {
     const q = env.viewport().toScreen(s), W = env.host.clientWidth, H = env.host.clientHeight, w = pop.offsetWidth, h = pop.offsetHeight;
     pop.style.left = `${Math.max(8, Math.min(W - w - 8, q.x + 26))}px`; pop.style.top = `${Math.max(40, Math.min(H - h - 8, q.y - h / 2))}px`;
   }
+  /** liegt der Standort auf dem Stockwerk, das man gerade ansieht? */
+  const here = () => storeysOf(page()).length < 2 || standStorey(page())?.floor === storeyNow(page())?.floor;
   let hover: Point | null = null;
   const mark = (g: SVGGElement, p: Point, ghost = false) => {
     const q = env.viewport().toScreen(p), n = svgEl("g", { class: `pl-stand${ghost ? " pl-stand-ghost" : ""}`, transform: `translate(${q.x} ${q.y})`, "pointer-events": "none" });
@@ -62,15 +64,15 @@ export function setupStand(env: StandEnv) {
     hint: "Standort: Tippe auf die Stelle, an der du vor Ort stehst.",
     onDown(w: Point): void { hover = w; env.render(); },
     onMove(w: Point): void { hover = w; env.render(); },
-    onUp(w: Point): void { hover = null; const p = { x: Math.round(w.x), y: Math.round(w.y) }; on("Standort setzen", (g) => { g.stand = p; }); env.done(); open(); },
+    onUp(w: Point): void { hover = null; const z = storeysOf(page()).length > 1 ? storeyNow(page())?.floor : undefined, p = { x: Math.round(w.x), y: Math.round(w.y), ...(z === undefined ? {} : { z }) }; on("Standort setzen", (g) => { g.stand = p; }); env.done(); open(); },
     onCancel(): void { hover = null; },
     overlay(g: SVGGElement): void { if (hover) mark(g, hover, true); },
   };
   return {
     tool, open, close,
     /** Punkt auf dem Blatt zeichnen */
-    draw(g: SVGGElement): void { const s = page().stand; if (s) mark(g, s); place(); },
+    draw(g: SVGGElement): void { const s = page().stand; if (s) mark(g, s, !here()); place(); },
     /** Punkt angetippt? */
-    tap(w: Point): boolean { const s = page().stand; if (!s || Math.hypot(s.x - w.x, s.y - w.y) * env.viewport().scale > (env.touch() ? 26 : 20)) return false; open(); return true; },
+    tap(w: Point): boolean { const s = page().stand; if (!s || !here() || Math.hypot(s.x - w.x, s.y - w.y) * env.viewport().scale > (env.touch() ? 26 : 20)) return false; open(); return true; },
   };
 }

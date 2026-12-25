@@ -256,7 +256,7 @@ export function connectHole(s: Survey, holeId: string, name: string, thickness: 
 export const openHoles = (s: Survey): Hole[] => s.holes.filter((h) => !h.toRoom);
 /** eigener Eintrag für den Raum, in dem man laut Grundriss steht; `same` vergleicht zwei Standorte */
 export function roomAtSpot(s: Survey, spot: { x: number; y: number }, name: string | null, floor: number, same: (a: { x: number; y: number }) => boolean): Room {
-  const have = s.rooms.find((r) => r.spot && same(r.spot)); if (have) return have;
+  const have = s.rooms.find((r) => r.spot && r.floor === floor && same(r.spot)); if (have) return have;
   const first = s.rooms.length === 1 && !s.rooms[0].spot && !s.runs.length ? s.rooms[0] : null, r = first ?? { id: newId("r"), name: "", floor };
   if (first) r.name = ""; else s.rooms.push(r);
   r.name = name ?? nextRoomName(s); r.floor = floor; r.spot = spot; return r;

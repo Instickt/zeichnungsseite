@@ -15,9 +15,14 @@ export class FloorMap {
   private span = 9000;
   private st: MapState = {};
   private shown = "";
+  /** anderes Stockwerk zeigen */
+  show(site: Site): void { this.site = site; this.walls(); this.shown = ""; this.paint(); }
   /** `px` = ungefähre Kantenlänge am Bildschirm, für gleich große Zeichen in jeder Zoomstufe */
   constructor(private site: Site, private px: number, cls = "au-floor") {
-    this.el.setAttribute("class", cls); this.el.setAttribute("aria-hidden", "true"); this.el.append(this.fixed, this.live);
+    this.el.setAttribute("class", cls); this.el.setAttribute("aria-hidden", "true"); this.el.append(this.fixed, this.live); this.walls();
+  }
+  private walls(): void {
+    const { site } = this;
     this.fixed.innerHTML = `<path class="f-wall" d="${site.walls.map((w) => path(w.outline, "Z")).join("")}"/><path class="f-win" d="${site.gaps.filter((g) => !g.door).map((g) => path(g.rect, "Z")).join("")}"/><path class="f-door" d="${site.gaps.filter((g) => g.door).map((g) => path(g.rect, "Z")).join("")}"/>`;
   }
   view(c: P2, span = this.span): void { this.c = c; this.span = Math.min(200_000, Math.max(2500, span)); this.paint(); }

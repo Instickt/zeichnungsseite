@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { sub, turn, unit, v3, yawOf, type Ray, type V3 } from "../src/aufmass/geo";
-import { intoPage, intoSite, siteOf } from "../src/aufmass/site";
+import { intoPage, intoSite, siteOf, standStorey, storeysOf } from "../src/aufmass/site";
 import { addLeg, connectHole, emptySurvey, endOf, endSurf, endWithDevice, endWithHole, points, startRun, type Survey } from "../src/aufmass/survey";
 import { openOn, updateSurvey } from "../src/aufmass/toPlan";
-import { Walk, alignOne, alignTwo, type Route } from "../src/aufmass/walk";
+import { Walk, alignOne, alignTwo, onStorey, storeyAt, type Route } from "../src/aufmass/walk";
 import { passThroughs } from "../src/plan/building";
 import { makeDevice } from "../src/plan/elements";
 import { levelsOf } from "../src/plan/levels";
@@ -118,5 +118,30 @@ describe("Standort im Grundriss", () => {
     const p = haus(); for (let i = 0; i < 26_000; i++) { const x = 20_000 + (i % 260) * 300, y = Math.floor(i / 260) * 300; p.pages[0].elements.push(wall(`x${i}`, x, y, x + 200, y + 40, null)); }
     const w = new Walk(siteOf(p.pages[0]), { x: 1500, y: 1500 }), t = performance.now(); for (let i = 0; i < 100; i++) w.hit(ray(eye, v3(1000 + i, 3000, 2000)));
     expect((performance.now() - t) / 100).toBeLessThan(4);
+  });
+  it("Ebenen des Plans: Höhe rastet am Strich ein und wird nicht wieder geradegezogen", () => {
+    const p = haus(), g = p.pages[0]; g.levels = [{ id: "ebene-0", name: "EG", height: 0, color: "#111111", background: null, mmPerPx: null }, { id: "l", name: "Unter der Decke", height: 2300, color: "#1e88e5", background: null, mmPerPx: null }];
+    const w = new Walk(siteOf(g), { x: 1500, y: 1500 }); expect(w.levels.map((l) => l.name)).toEqual(["Unter der Decke"]); expect(storeysOf(g)).toHaveLength(1);
+    const h = w.aim(ray(eye, v3(3000, 3000, 2240)))!; expect(h.level?.name).toBe("Unter der Decke"); expect(h.p.z).toBe(2300);
+    expect(w.aim(ray(eye, v3(3000, 3000, 2000)))!.level).toBeUndefined();
+    // gut 2 m weiter und nur 15 cm höher: ohne Ebene bliebe die Leitung auf ihrer Höhe
+    const a = w.hit(ray(eye, v3(500, 3000, 2150)))!, r = w.route(a.p, a.surf, h) as Route; expect(r.legs.at(-1)!.to.z).toBe(2300);
+  });
+  it("Wandflächen haben ihre Türen und Fenster ausgespart", () => {
+    const f = walk().seen(), door = f.find((e) => Math.abs(e.a.x - 4000) < 5 && Math.abs(e.b.x - 4000) < 5)!, win = f.find((e) => Math.abs(e.a.y) < 5 && Math.abs(e.b.y) < 5)!;
+    expect(door.open).toHaveLength(1); expect(door.open[0].x1 - door.open[0].x0).toBeCloseTo(900, 0); expect(door.open[0]).toMatchObject({ z0: 0, z1: 2100 });
+    expect(win.open[0]).toMatchObject({ z0: 900, z1: 2100 });
+  });
+  it("Stockwerke: jedes hat seine Wände, eine Ebene nur für Leitungen ist keins", () => {
+    const p = haus(), g = p.pages[0], lv = (id: string, name: string, height: number) => ({ id, name, height, color: "#111111", background: null, mmPerPx: null });
+    g.levels = [lv("ebene-0", "EG", 0), lv("d", "Unter der Decke", 2300), lv("og", "OG", 2800)];
+    g.elements.push(...[wall("s2", -300, -300, 7420, 0), wall("n2", -300, 3000, 7420, 3300), wall("w2", -300, 0, 0, 3000), wall("o2", 7120, 0, 7420, 3000)].map((w) => ({ ...w, level: "og" })));
+    const site = siteOf(g); expect(site.storeys).toEqual([{ floor: 0, name: "EG", top: 2500 }, { floor: 2800, name: "OG", top: 5300 }]);
+    const eg = new Walk(onStorey(site, 0), { x: 1500, y: 1500 }), og = new Walk(onStorey(site, 2800), { x: 1500, y: 1500 });
+    expect(eg.doors()).toHaveLength(1); expect(og.doors()).toHaveLength(0); expect(og.top).toBe(5300); expect(eg.top).toBe(2500);
+    expect(og.hit(ray(v3(1500, 1500, 4300), v3(7120, 1500, 4300)))!.p.x).toBeCloseTo(7105, 0); // oben ist es ein einziger Raum
+    expect(og.corners()[0].p.z).toBe(2800); expect(storeyAt(site, 2700)!.name).toBe("EG"); expect(storeyAt(site, 2800)!.name).toBe("OG");
+    g.activeLevel = "d"; expect(standStorey(g)!.name).toBe("EG"); g.stand = { x: 1, y: 2, z: 2800 }; expect(standStorey(g)!.name).toBe("OG");
+    expect(parsePlan(serializePlan({ project: p, assets: {} })).project.pages[0].stand).toEqual({ x: 1, y: 2, z: 2800 });
   });
 });

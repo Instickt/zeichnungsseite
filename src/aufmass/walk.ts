@@ -12,8 +12,27 @@ export interface P2 { x: number; y: number }
 export interface Gap { rect: P2[]; z0: number; z1: number; door: boolean; /** Mitte und die vier Ecken an den Wandflächen */ mid: P2; jambs: { p: P2; n: P2 }[] }
 export interface SiteWall { outline: P2[]; z0: number; /** Oberkante, null = Höhe nicht eingetragen */ z1: number | null; /** nur Anschauung aus einem früheren Aufmaß: Dicke gilt nicht */ rough?: boolean }
 /** im Plan vorbereitetes Gerät */
-export interface SiteMark { id: string; label: string; p: P2; z: number | null }
-export interface Site { walls: SiteWall[]; gaps: Gap[]; floor: number; marks: SiteMark[]; /** schon geplante Leitungen, nur zum Ansehen */ lines: { pts: V3[]; color: string }[] }
+export interface SiteMark { id: string; label: string; p: P2; z: number | null; /** Höhe der Ebene, auf der es liegt */ level: number }
+/** Stockwerk: Fußboden, auf dem Wände stehen; `top` = Oberkante dieser Wände */
+export interface Storey { floor: number; name: string; top: number | null }
+/** Ebene des Plans als Höhe, auf der eine Leitung laufen soll */
+export interface SiteLevel { z: number; name: string; color: string }
+export interface Site { storeys: Storey[]; levels: SiteLevel[]; walls: SiteWall[]; gaps: Gap[]; floor: number; marks: SiteMark[]; /** schon geplante Leitungen, nur zum Ansehen */ lines: { pts: V3[]; color: string }[] }
+
+/** So nah am Strich einer Ebene rastet die Höhe ein (mm) */
+const LEVEL_SNAP = 90;
+/** Nur was auf einem Stockwerk steht. Ein Bauteil gehört dazu, wenn es bis in Brusthöhe des Stockwerks reicht. */
+export function onStorey(site: Site, floor: number): Site {
+  if (site.storeys.length < 2) return site;
+  const next = site.storeys.find((x) => x.floor > floor + 1)?.floor ?? Infinity;
+  return { ...site, floor,
+    walls: site.walls.filter((w) => w.z0 < floor + 1000 && (w.z1 === null ? Math.abs(w.z0 - floor) < 1000 : w.z1 > floor + 1000)),
+    gaps: site.gaps.filter((g) => g.z1 > floor + 100 && g.z0 < Math.min(next, floor + 2500)),
+    marks: site.marks.filter((m) => m.level > floor - 1 && m.level < next - 1),
+    lines: site.lines.filter((l) => l.pts.some((p) => p.z > floor - 50 && p.z < next)) };
+}
+/** Stockwerk zu einer Höhe: das oberste, das nicht darüber liegt */
+export const storeyAt = (site: Site, z: number): Storey | null => site.storeys.filter((x) => x.floor <= z + 1).at(-1) ?? site.storeys[0] ?? null;
 
 /** So weit vor der Wand liegt die Leitung (mm); kleiner als die kürzeste Strecke, damit nie ein Stummel entsteht */
 export const OFF = 15;
@@ -23,7 +42,8 @@ const SNAP = Math.tan((7 * Math.PI) / 180);
 
 interface Edge { a: V3; b: V3; u: V3; len: number; /** zeigt von der Wand weg */ n: V3; ring: number; i: number; z0: number; z1: number | null; rough: boolean }
 export interface Corner { p: V3; /** Türkante statt Raumecke */ door: boolean; far: number }
-export interface Hit { p: V3; surf: Surface; ring: number }
+export interface Hit { p: V3; surf: Surface; ring: number; /** Höhe ist auf dieser Ebene eingerastet */ level?: SiteLevel }
+export interface Face { a: V3; b: V3; n: V3; top: number | null; /** Türen und Fenster darin: Abstand vom Anfang der Kante und Höhen */ open: { x0: number; x1: number; z0: number; z1: number }[] }
 export interface Route { legs: { to: V3; surf: Surface }[]; len: number; /** läuft quer durch eine Öffnung */ over?: "Tür" | "Fenster"; /** Oberkante der Öffnung */ above?: number }
 export type Blocked = "raum" | "weg";
 
@@ -85,6 +105,14 @@ export class Walk {
   solid(p: P2): boolean { return this.site.walls.some((w) => inside(w.outline, p.x, p.y)) && !this.gaps.some((g) => g.door && inside(g.rect, p.x, p.y)); }
   private gapAt(p: V3, n: V3): Gap | undefined { return this.gaps.find((g) => p.z > g.z0 - 1 && p.z < g.z1 && inside(g.rect, p.x - n.x * 20, p.y - n.y * 20)); }
 
+  /** Ebenen des Plans, die in diesem Raum als Höhe in Frage kommen */
+  get levels(): SiteLevel[] { const { floor, storeys } = this.site, top = this.top ?? (storeys.find((x) => x.floor > floor + 1)?.floor ?? floor + 3500); return this.site.levels.filter((l) => l.z > floor + 150 && l.z <= top); }
+  /** wie `hit`, an der Wand rastet die Höhe auf den Ebenen des Plans ein */
+  aim(ray: Ray): Hit | null {
+    const x = this.hit(ray); if (x?.surf.kind !== "wand") return x;
+    const l = this.levels.filter((q) => Math.abs(q.z - x.p.z) < LEVEL_SNAP).sort((a, b) => Math.abs(a.z - x.p.z) - Math.abs(b.z - x.p.z))[0];
+    return l ? { ...x, p: { ...x.p, z: l.z }, level: l } : x;
+  }
   /** Worauf zeigt die Kamera? Durch offene Türen geht der Blick hindurch. */
   hit(ray: Ray, max = 30_000): Hit | null {
     let best: Hit | null = null, t0 = max;
@@ -133,16 +161,22 @@ export class Walk {
   /** Türen in Sichtweite: Dort geht es zu Fuß weiter */
   doors(from: P2 = this.at): V3[] { return this.gaps.filter((g) => g.door && this.clear(from, g.mid, 60)).map((g) => v3(g.mid.x, g.mid.y, Math.min(g.z1, this.site.floor + 2100))); }
   /** Kanten, die man vom Standort aus sieht, für die Linien im Kamerabild */
-  seen(from: P2 = this.at): { a: V3; b: V3; top: number | null }[] {
-    const c = v3(from.x, from.y, 0), out: { a: V3; b: V3; top: number | null }[] = [];
+  seen(from: P2 = this.at): Face[] {
+    const c = v3(from.x, from.y, 0), out: Face[] = [];
     for (const e of this.edges) {
       if (dot(sub(c, e.a), e.n) <= 0) continue;
       const at = (t: number) => add(add(e.a, e.u, e.len * t), e.n, 5);
-      if ([0.02, 0.25, 0.5, 0.75, 0.98].some((t) => { const q = at(t); return dist(q, c) < 12_000 && this.clear(from, q, 20); })) out.push({ a: { ...e.a, z: this.site.floor }, b: { ...e.b, z: this.site.floor }, top: e.z1 });
+      if ([0.02, 0.25, 0.5, 0.75, 0.98].some((t) => { const q = at(t); return dist(q, c) < 12_000 && this.clear(from, q, 20); })) out.push({ a: { ...e.a, z: this.site.floor }, b: { ...e.b, z: this.site.floor }, n: e.n, top: e.z1, open: this.openIn(e) });
     }
     return out;
   }
 
+  private openIn(e: Edge): Face["open"] {
+    return this.gaps.flatMap((g) => {
+      const x = g.jambs.filter((j) => dot(v3(j.n.x, j.n.y, 0), e.n) > 0.9 && Math.abs(dot(sub(v3(j.p.x, j.p.y, 0), e.a), e.n)) < 60).map((j) => dot(sub(v3(j.p.x, j.p.y, 0), e.a), e.u));
+      if (x.length < 2) return []; const x0 = Math.max(0, Math.min(...x)), x1 = Math.min(e.len, Math.max(...x)); return x1 - x0 > 50 ? [{ x0, x1, z0: g.z0, z1: g.z1 }] : [];
+    });
+  }
   /** Wandkante, an der der Punkt liegt */
   private edgeOf(p: V3, n: V3): Edge | null {
     let best: Edge | null = null, bd = 120;
@@ -181,7 +215,7 @@ export class Walk {
         const f = walk(1), b = walk(-1); corners.push(...(f.L <= b.L ? f : b).out);
       }
       const last = corners.at(-1)?.p ?? from; let flatL = 0, q = from; for (const c of corners) { flatL += Math.hypot(c.p.x - q.x, c.p.y - q.y); q = c.p; } flatL += Math.hypot(to.x - last.x, to.y - last.y);
-      const dz = Math.abs(to.z - from.z), up = !corners.length && (flatL < 40 || flatL < SNAP * dz), level = !up && (dz < 40 || dz < SNAP * flatL), z = level ? from.z : to.z;
+      const dz = Math.abs(to.z - from.z), up = !corners.length && (flatL < 40 || flatL < SNAP * dz), level = !up && (dz < 40 || (!hit.level && dz < SNAP * flatL)), z = level ? from.z : to.z;
       if (up) { go({ ...from, z }, W(A.n)); return done(); }
       // hinüber geht es immer oben: erst hoch, wenn das Ziel höher liegt, sonst erst am Ende hinunter
       const first = z > from.z; if (first) go({ ...from, z }, W(A.n));

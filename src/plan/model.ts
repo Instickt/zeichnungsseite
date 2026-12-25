@@ -349,7 +349,7 @@ export interface PlanPage {
   /** das Aufmaß dazu: damit lassen sich Maße anpassen und mit der Kamera weitermessen */
   survey?: Survey;
   /** Standort: hier fängt man vor Ort mit der Kamera an (mm im Plan) */
-  stand?: Point;
+  stand?: Point & { /** Fußboden des Stockwerks (mm), nur wenn es mehrere gibt */ z?: number };
   /** Ebenen (Einbauhöhen); fehlt = nur eine Ebene auf Bodenhöhe */
   levels?: PlanLevel[];
   /** aktuell bearbeitete Ebene */

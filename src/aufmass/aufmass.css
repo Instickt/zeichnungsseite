@@ -99,6 +99,7 @@ body .au-root .au-card { display: grid; gap: 3px; align-content: start; justify-
 body .au-root .au-card.on { border-color: #4a9bff; background: #1b3350; }
 .au-height, .au-cal { display: grid; grid-template-columns: 116px 1fr; gap: 10px; align-items: center; padding: 8px 12px 8px 4px; border-radius: 14px; background: #1d252e; } .au-cal .au-b { width: 100%; margin-top: 8px; } .au-cal .au-p, .au-height .au-p { margin-top: 6px; font-size: 14px; } .au-height .au-num input { width: 5rem; } .au-warn { margin: 0; padding: 11px 13px; border-radius: 12px; background: #ffe7a8; color: #2b2000; font-weight: 600; }
 
+@media (orientation: portrait) and (max-height: 700px) { .au-side { gap: 5px; top: 45%; } body .au-root .au-side-b { min-height: 54px; padding: 4px 4px 3px; } }
 @media (orientation: landscape) and (max-height: 520px) {
   .au-side { grid-template-columns: 1fr 1fr; top: 44%; } body .au-root .au-side-b { min-height: 56px; }
   body .au-root .au-guide { top: 70px; width: 118px; height: 88px; }
@@ -155,7 +156,9 @@ body .au-root .au-map.big { width: min(280px, calc(100% - 116px)); height: auto;
 .f-mark { fill: #fff; stroke: #1565c0; stroke-width: 2; } .f-name { fill: #fff; font-weight: 700; text-anchor: middle; paint-order: stroke; stroke: #0f1317; stroke-width: 3; }
 .f-me { fill: #fff; } .f-me-in { fill: #2f7be0; } .f-look { fill: rgba(47, 123, 224, .55); } .f-aim { fill: none; stroke: #ffd166; stroke-width: 2; stroke-dasharray: 5 4; }
 .f-corner { fill: #55606d; stroke: #fff; stroke-width: 1.5; } .f-corner.on { fill: #ffd166; } .f-no { fill: #14181d; font-weight: 800; text-anchor: middle; } .f-corner:not(.on) + .f-no { fill: #fff; }
-.au-door { background: #1c7a45; }
+.au-door { background: #1c7a45; } .au-level { background: rgba(15, 19, 23, .72); color: #fff; font-weight: 600; }
+body.bkb .au-root .au-side [aria-pressed="true"] { background: #2f7be0; border-color: #8fc0ff; }
+.au-pick-top { display: grid; gap: 8px; min-width: 0; } .au-storeys { display: flex; gap: 8px; overflow-x: auto; } .au-storeys:empty { display: none; } body .au-root .au-storeys button { min-height: 44px; padding: 0 16px; border-radius: 22px; border: 1px solid rgba(255, 255, 255, .3); background: #1d252e; color: #fff; font-weight: 700; white-space: nowrap; } body .au-root .au-storeys [aria-pressed="true"] { background: #2f7be0; border-color: #8fc0ff; }
 /* Karte statt Figur, endet über dem Zielkreis in der Bildmitte */
 body .au-root .au-map.au-map-stand:not(.big) { top: calc(80px + env(safe-area-inset-top)); width: min(240px, calc(100% - 116px), calc(50dvh - 118px)); height: auto; aspect-ratio: 1; } .au-root:has(.au-map-stand) .au-guide { visibility: hidden; }
 .au-pick-map { position: absolute; inset: 0; z-index: 4; display: grid; grid-template-rows: auto auto 1fr auto; gap: 10px; padding: calc(14px + env(safe-area-inset-top)) 14px calc(14px + env(safe-area-inset-bottom)); background: #12171d; }
