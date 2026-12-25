@@ -59,6 +59,7 @@ import { CMD_HELP_PLAN } from "./cmdHelp";
 import { setupLevelsUi } from "./levelsUi";
 import { addCompanions, markTwins, setupMouseMenu } from "./mouseMenu";
 import { setupBuildingUi } from "./buildingUi";
+import { isCut } from "./detectArea";
 import { setupDetectUi } from "./detectUi";
 import { LIVE, liveOn } from "../live/config";
 import { setupLivePlan, type LivePlan } from "./livePlan";
@@ -1070,13 +1071,13 @@ const building = setupBuildingUi({
   // Wunsch Betreiber: nach dem Platzieren nicht im Modus bleiben, sondern zur Auswahl – Wand gleich verschiebbar
   placed: (id) => { setTool("select"); editor.select(id); },
   pick: (w, ev) => { setTool("select"); tools.select.onDown(w, ev); },
-  fromPlan: () => void detect.run(),
+  fromPlan: () => detect.begin(),
 });
 tools.building = building.tool;
 /* ---------- Aus Grundriss zeichnen (Wände, Türen, Fenster erkennen) ---------- */
 const detect = setupDetectUi({
   host: $("pl-canvas-host"), editor, viewport: () => canvas.viewport, toast,
-  render: () => render(),
+  render: () => render(), renderOver: () => renderOver(),
   draw: (g, e, page) => drawElement(g, e, { vp: canvas.viewport, page, isSelected: () => false, len: (l) => formatPlanLength(l, page, unit()), fmt: (mm) => formatPlanNumber(mm, "mm") }),
   scaleMissing: () => scaleFirst(),
   // auf einer oberen Ebene gehört der Grundriss zu dieser Ebene
@@ -1084,6 +1085,7 @@ const detect = setupDetectUi({
   startScale: () => setTool("calibrate"),
   start: () => { if (viewOnly()) { toast("Du kannst hier gerade nur ansehen.", "error"); return false; } setTool("detect"); return true; },
   stop: () => { if (currentTool === "detect") setTool("select"); },
+  idle: () => setTool("select"),
   fit: () => fitAll(true),
   quiet: () => { $("toast").hidden = true; },
   isTouch: () => document.documentElement.classList.contains("m"),
@@ -1574,7 +1576,7 @@ function photoSection(): HTMLElement {
   const bg = page.background;
   if (!bg) return h("div");
   const sec = h("details", { class: "pl-details", id: "pl-photo-tools" }, h("summary", { text: "Bild drehen, ausrichten und entzerren" }));
-  if (page.kind === "photo" || bg.photoSteps?.length || pendingRectify || photoToolsOpen) (sec as HTMLDetailsElement).open = true;
+  if (page.kind === "photo" || (bg.photoSteps?.length && !isCut(bg)) || pendingRectify || photoToolsOpen) (sec as HTMLDetailsElement).open = true;
   sec.addEventListener("toggle", () => (photoToolsOpen = (sec as HTMLDetailsElement).open));
   const btn = (id: string, text: string, fn: () => void, cls = "") => { const b = h("button", { type: "button", id, text, class: cls }); b.addEventListener("click", fn); return b; };
   if (bg.photoSteps?.length) {
@@ -1618,7 +1620,7 @@ function photoSection(): HTMLElement {
       err, h("div", { class: "edge-actions" }, go, cancel)));
   }
   const more: HTMLElement[] = [];
-  if (bg.originalAssetId) more.push(btn("pl-photo-reset", "Original wiederherstellen", () => {
+  if (bg.originalAssetId && !isCut(bg)) more.push(btn("pl-photo-reset", "Original wiederherstellen", () => {
     const b = editor.page.background!;
     const inv = invert((b.fromOriginal ?? IDENTITY) as Mat3);
     const oldK = k(editor.page), ox = b.x ?? 0, oy = b.y ?? 0;

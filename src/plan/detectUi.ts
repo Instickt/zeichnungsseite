@@ -5,13 +5,14 @@
  */
 import { svgEl } from "../canvas";
 import type { Point, Viewport } from "../viewport";
+import { areaFrame, areaPx, BIG_PLAN, bgArea, cutBackground, cutPixels, isCut, wholeBackground, type Area } from "./detectArea";
 import { DOOR_DEFAULT, openingGeo, outlineOf, pointInPolygon } from "./building";
 import { buildDetected, type DetectedPlan } from "./detectBuild";
 import type { PlanEditor } from "./editor";
 import { activeLevel, formatHeight, hasLevels, levelBackground, levelOfElement } from "./levels";
 import type { Detect3d } from "./detect3d";
-import { newId, type Opening, type PlanElement, type PlanPage, type Wall } from "./model";
-import { loadImageData } from "./photo";
+import { newId, type Background, type Opening, type PlanElement, type PlanPage, type Wall } from "./model";
+import { imageDataToUrl, loadImageData } from "./photo";
 import type { DetectInput, DetectResult } from "./planDetect";
 import { formatPlanNumber, parsePlanLength } from "./units";
 
@@ -21,6 +22,8 @@ export interface DetectEnv {
   viewport: () => Viewport;
   toast: (t: string, k?: "info" | "error") => void;
   render: () => void;
+  /** nur die Hilfslinien darüber neu zeichnen */
+  renderOver: () => void;
   draw: (g: SVGGElement, e: PlanElement, page: PlanPage) => void;
   /** Hochgeladener Grundriss ohne Maßstab? */
   scaleMissing: () => boolean;
@@ -30,6 +33,8 @@ export interface DetectEnv {
   /** Vorschau-Werkzeug an bzw. zurück zur Auswahl; false = gerade nicht erlaubt (nur ansehen) */
   start: () => boolean;
   stop: () => void;
+  /** zurück zur Auswahl (vor der Nachfrage) */
+  idle: () => void;
   /** ganzen Grundriss zeigen */
   fit: () => void;
   /** laufende Meldung wegnehmen (sie läge sonst über der Vorschau) */
@@ -43,8 +48,10 @@ const h = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, 
   el.append(...children);
   return el;
 };
+interface Part { area: Area; px: { x: number; y: number; w: number; h: number }; url: string; mm: number }
 /** mehr Wände hat kein Geschoss: dann stimmt der Maßstab nicht oder es ist kein Grundriss */
 const MAX_WALLS = 1500;
+const inArea = (w: Wall, a: Area): boolean => { const n = w.points.length, x = w.points.reduce((s, q) => s + q.x, 0) / n, y = w.points.reduce((s, q) => s + q.y, 0) / n; return x >= a.x0 && x <= a.x1 && y >= a.y0 && y <= a.y1; };
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 function runDetect(inp: DetectInput): Promise<DetectResult> {
@@ -68,6 +75,10 @@ export function setupDetectUi(env: DetectEnv) {
   /** falscher Maßstab, der gerade neu festgelegt wird */
   let wrong: number | null = null;
   let runNo = 0, busy = false;
+  /** Rahmen für „Nur ein Bereich“, solange er gezogen wird */
+  let frame: ReturnType<typeof areaFrame> | null = null;
+  /** erkannter Bereich und das dazu ausgeschnittene Bild (null = ganzer Plan) */
+  let part: Part | null = null, hideRest = true;
   /** schräge Vorschau (null = Ansicht von oben) */
   let tilted: Detect3d | null = null;
   let tiltNo = 0;
@@ -80,19 +91,67 @@ export function setupDetectUi(env: DetectEnv) {
   const same = () => source.page === editor.page.id && source.level === activeLevel(editor.page).id && source.asset === bgNow()?.bg.assetId;
   const button = (id: string, text: string, fn: () => void, primary = false) => { const b = h("button", { type: "button", id, text, ...(primary ? { class: "primary" } : {}) }); b.addEventListener("click", fn); return b; };
 
-  /** Nach dem Festlegen des Maßstabs: einmal anbieten, nie von selbst loslegen. */
+  /** Nach dem Festlegen des Maßstabs: einmal anbieten, nie von selbst loslegen. Bei großen Plänen geht auch nur ein Bereich. */
   function offer(): void {
-    if (busy || found || editor.page.kind === "photo" || !bgNow()) return;
+    const cb = bgNow();
+    if (busy || found || frame || editor.page.kind === "photo" || !cb) return;
+    const big = Math.max(cb.bg.widthPx, cb.bg.heightPx) * cb.mmPerPx >= BIG_PLAN, cut = isCut(cb.bg);
+    const no = button("pl-detect-no", big ? "Schließen" : "Nein", () => (pop.hidden = true));
     pop.replaceChildren(h("h4", { text: "Wände, Türen und Fenster zeichnen lassen?" }),
-      h("p", { class: "pl-bld-pop-help", text: "Das Programm sucht sie im Grundriss und zeigt sie dir zuerst gelb. Alles bleibt auf deinem Gerät." }),
-      h("div", { class: "pl-bld-pop-actions" }, button("pl-detect-yes", "Ja, erkennen", () => void run(), true), button("pl-detect-no", "Nein", () => (pop.hidden = true))));
+      h("p", { class: "pl-bld-pop-help", text: big ? "Der Plan ist groß. Brauchst du nur eine Halle oder ein paar Räume, nimm einen Bereich. Alles bleibt auf deinem Gerät." : "Das Programm sucht sie im Grundriss und zeigt sie dir zuerst gelb. Alles bleibt auf deinem Gerät." }),
+      h("div", { class: "pl-bld-pop-actions" }, button("pl-detect-yes", big && !cut ? "Ganzer Plan" : "Ja, erkennen", () => void run(), true),
+        ...(big ? [button("pl-detect-part", "Nur ein Bereich", chooseArea)] : [no])),
+      ...(cut ? [button("pl-detect-whole", "Ganzen Plan wieder zeigen", showWhole)] : []), ...(big ? [no] : []));
     pop.style.translate = "";
     pop.dataset.state = "offer";
     pop.hidden = false;
   }
+  /** Knopf „Aus Grundriss zeichnen“: große oder zugeschnittene Pläne fragen erst nach, sonst geht es gleich los */
+  function begin(): void {
+    const cb = bgNow();
+    if (cb && !busy && !found && editor.page.kind !== "photo" && !env.scaleMissing() && (isCut(cb.bg) || Math.max(cb.bg.widthPx, cb.bg.heightPx) * cb.mmPerPx >= BIG_PLAN)) { if (frame) cancel(); env.idle(); offer(); return; }
+    void run();
+  }
+  /** Hintergrund der gerade gezeigten Ebene ändern */
+  function setBg(pg: PlanPage, f: (b: Background, mm: number) => Background): void {
+    const l = activeLevel(pg), cb = levelBackground(pg, l);
+    if (!cb) return;
+    const next = f(cb.bg, cb.mmPerPx);
+    if (cb.own) l.background = next; else pg.background = next;
+  }
+  function showWhole(): void {
+    pop.hidden = true;
+    editor.commit("Ganzen Plan wieder zeigen", (p) => setBg(p.pages.find((x) => x.id === p.activePageId)!, wholeBackground));
+    env.fit();
+    env.toast("Der ganze Plan ist wieder da. Maßstab und Zeichnung sind geblieben.");
+  }
+
+  /** Rahmen über den Plan legen: nur dieser Bereich wird erkannt */
+  function chooseArea(): void {
+    const cb = bgNow();
+    if (!cb || busy || !env.start()) return;
+    source = { page: editor.page.id, level: activeLevel(editor.page).id, asset: cb.bg.assetId };
+    const all = bgArea(cb.bg, cb.mmPerPx), size = () => { const a = frame!.area; return `${formatPlanNumber(Math.round((a.x1 - a.x0) / 100) * 100, "m")} × ${formatPlanNumber(Math.round((a.y1 - a.y0) / 100) * 100, "m")} m`; };
+    const label = h("p", { class: "pl-detect-sum", id: "pl-area-size" });
+    frame = areaFrame(all, { viewport: env.viewport, isTouch: env.isTouch, changed: () => { label.textContent = size(); env.renderOver(); } });
+    label.textContent = size();
+    const rest = h("input", { type: "checkbox", id: "pl-area-hide" });
+    rest.checked = hideRest;
+    rest.addEventListener("change", () => (hideRest = rest.checked));
+    pop.style.translate = "";
+    pop.dataset.state = "area";
+    pop.replaceChildren(h("h4", { text: "Welchen Bereich brauchst du?" }), label,
+      h("p", { class: "pl-bld-pop-help", text: "Rahmen an den Ecken ziehen, in der Mitte verschieben." }),
+      h("label", { class: "pl-detect-swap", for: "pl-area-hide" }, rest, h("span", { text: "Danach nur diesen Bereich zeigen" })),
+      h("div", { class: "pl-bld-pop-actions" }, button("pl-area-ok", "Erkennen", () => { const a = frame!.area; frame = null; void run(a); }, true), button("pl-area-cancel", "Abbrechen", cancel)));
+    pop.hidden = false;
+    env.fit();
+    showBox(all.x0, all.x1, all.y0, all.y1);
+    env.render();
+  }
   function hideOffer(): void { if (pop.dataset.state === "offer") pop.hidden = true; }
 
-  async function run(): Promise<void> {
+  async function run(area: Area | null = null): Promise<void> {
     if (busy) return;
     const page = editor.page;
     if (page.kind === "photo") { env.toast("Das geht nur mit einem Grundriss, nicht mit einem Foto des Raums.", "error"); return; }
@@ -102,6 +161,8 @@ export function setupDetectUi(env: DetectEnv) {
     const url = editor.assets[cb.bg.assetId];
     if (!url) { env.toast("Der Grundriss ist noch nicht ganz geladen. Bitte gleich noch einmal versuchen.", "error"); return; }
     if (!env.start()) return;
+    frame = null;
+    part = null;
     env.fit();
     busy = true;
     const no = ++runNo;
@@ -116,15 +177,22 @@ export function setupDetectUi(env: DetectEnv) {
       const img = await loadImageData(url);
       // Maßstab gilt für die eingetragene Bildgröße
       const mmPerPx = (cb.mmPerPx * cb.bg.widthPx) / img.width;
-      const r = await runDetect({ width: img.width, height: img.height, data: img.data, mmPerPx });
+      let at = { x: cb.bg.x ?? 0, y: cb.bg.y ?? 0 }, look = { width: img.width, height: img.height, data: img.data }, cut: Part | null = null;
+      if (area) {
+        const px = areaPx(area, bgArea(cb.bg, cb.mmPerPx), img.width, img.height), data = cutPixels(img, px);
+        cut = { area, px, url: imageDataToUrl(new ImageData(new Uint8ClampedArray(data), px.w, px.h)), mm: mmPerPx };
+        at = { x: at.x + px.x * mmPerPx, y: at.y - px.y * mmPerPx };
+        look = { width: px.w, height: px.h, data };
+      }
+      const size = `${formatPlanNumber(img.width * mmPerPx, "m")} × ${formatPlanNumber(img.height * mmPerPx, "m")} m`;
+      const r = await runDetect({ ...look, mmPerPx });
       if (no !== runNo) return;
       busy = false;
       if (!same()) { cancel(); return; }
-      const size = `${formatPlanNumber(img.width * mmPerPx, "m")} × ${formatPlanNumber(img.height * mmPerPx, "m")} m`;
       if (r.scaleHint) { wrongScale(size); return; }
       const lv = activeLevel(editor.page).id;
-      const here = editor.page.elements.filter((e): e is Wall => e.type === "wall" && levelOfElement(editor.page, e).id === lv);
-      const all = buildDetected(r, cb.bg, mmPerPx, [], newId), d = here.length ? buildDetected(r, cb.bg, mmPerPx, here, newId) : all;
+      const here = editor.page.elements.filter((e): e is Wall => e.type === "wall" && levelOfElement(editor.page, e).id === lv && (!area || inArea(e, area)));
+      const all = buildDetected(r, at, mmPerPx, [], newId), d = here.length ? buildDetected(r, at, mmPerPx, here, newId) : all;
       // deutlich mehr alte Wände als erkannte: wahrscheinlich ein früherer Lauf, der Möbel mitgezeichnet hat
       const messy = all.walls.length > 0 && here.length > 200 && here.length > all.walls.length * 5;
       if (all.walls.length > MAX_WALLS) {
@@ -134,9 +202,10 @@ export function setupDetectUi(env: DetectEnv) {
       }
       if (!d.walls.length && !(all.walls.length && here.length > all.walls.length * 1.5)) {
         cancel();
-        env.toast(d.skipped ? "Alle erkannten Wände sind auf dieser Ebene schon gezeichnet." : "In diesem Bild wurden keine Wände sicher erkannt. Am besten klappt es mit einem scharfen Plan (PDF oder Bild) und richtigem Maßstab. Mit dem jetzigen Maßstab ist das ganze Bild " + size + " groß.", "error");
+        env.toast(d.skipped ? "Alle erkannten Wände sind auf dieser Ebene schon gezeichnet." : (area ? "In diesem Bereich" : "In diesem Bild") + " wurden keine Wände sicher erkannt. Am besten klappt es mit einem scharfen Plan (PDF oder Bild) und richtigem Maßstab. Mit dem jetzigen Maßstab ist das ganze Bild " + size + " groß.", "error");
         return;
       }
+      part = cut;
       whole = all; fresh = d; old = here.length; replace = messy || !d.walls.length;
       found = replace ? all : d;
       off = new Set();
@@ -174,10 +243,10 @@ export function setupDetectUi(env: DetectEnv) {
     const f = found, cb = bgNow(), url = cb && editor.assets[cb.bg.assetId];
     if (!f || !cb || !url || tilted) return;
     const no = ++tiltNo;
-    const x = cb.bg.x ?? 0, y = cb.bg.y ?? 0;
+    const b = part ? part.area : bgArea(cb.bg, cb.mmPerPx);
     try {
       const v = await (await import("./detect3d")).openDetect3d({ host: env.host, plan: f, off, room: freeRoom, onTap: tapId,
-        image: { url, minX: x, maxX: x + cb.bg.widthPx * cb.mmPerPx, minY: y - cb.bg.heightPx * cb.mmPerPx, maxY: y } });
+        image: { url: part?.url ?? url, minX: b.x0, maxX: b.x1, minY: b.y0, maxY: b.y1 } });
       if (no !== tiltNo || found !== f) { v.close(); return; }
       tilted = v;
       v.setHeight(typedHeight());
@@ -198,10 +267,12 @@ export function setupDetectUi(env: DetectEnv) {
 
   /** Vorschau neben (PC) bzw. über (Handy) dem Fenster ganz zeigen */
   function fitBeside(): void {
-    const P = found!.walls.flatMap((w) => w.points), xs = P.map((q) => q.x), ys = P.map((q) => q.y), vp = env.viewport();
-    const room = freeRoom();
+    const P = found!.walls.flatMap((w) => w.points), xs = P.map((q) => q.x), ys = P.map((q) => q.y);
+    showBox(Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys));
+  }
+  function showBox(x0: number, x1: number, y0: number, y1: number): void {
+    const vp = env.viewport(), room = freeRoom();
     if (room.r - room.l < 120 || room.b - room.t < 80) return;
-    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
     vp.scale = Math.max(vp.minScale, Math.min(vp.maxScale, (room.r - room.l) / (x1 - x0), (room.b - room.t) / (y1 - y0)));
     vp.center = { x: (x0 + x1) / 2 - ((room.l + room.r) / 2 - vp.width / 2) / vp.scale, y: (y0 + y1) / 2 + ((room.t + room.b) / 2 - vp.height / 2) / vp.scale };
   }
@@ -256,19 +327,27 @@ export function setupDetectUi(env: DetectEnv) {
 
   function apply(mm: number): void {
     if (!found || !same()) { cancel(); env.toast("Der Grundriss hat sich geändert. Bitte noch einmal erkennen lassen.", "error"); return; }
-    const walls = activeWalls(), opens = activeOpenings(), text = summary(), swap = replace && old > 0;
+    const walls = activeWalls(), opens = activeOpenings(), text = summary(), swap = replace && old > 0, cut = part && hideRest ? part : null, only = part?.area;
+    const cutId = cut ? newId("bild") : "";
+    if (cut) editor.assets[cutId] = cut.url;
     height = mm;
     const level = hasLevels(editor.page) ? activeLevel(editor.page).id : null;
     editor.commit("Aus Grundriss zeichnen", (p) => {
       const pg = p.pages.find((x) => x.id === p.activePageId)!;
       if (swap) {
-        const lv = activeLevel(pg).id, gone = new Set(pg.elements.filter((e) => e.type === "wall" && levelOfElement(pg, e).id === lv).map((e) => e.id));
+        const lv = activeLevel(pg).id, gone = new Set(pg.elements.filter((e) => e.type === "wall" && levelOfElement(pg, e).id === lv && (!only || inArea(e, only))).map((e) => e.id));
         pg.elements = pg.elements.filter((e) => !gone.has(e.id) && !(e.type === "opening" && gone.has(e.wallId)));
       }
       for (const e of [...walls.map((w) => ({ ...w, height: mm })), ...opens]) pg.elements.push(level ? { ...e, level } : e);
       pg.layers.gebaeude = { visible: true, locked: false };
+      if (cut) setBg(pg, (b, mm) => {
+        // Bildpunkte des geladenen Bildes in die eingetragene Bildgröße umrechnen
+        const f = cut.mm / mm;
+        return cutBackground(b, cutId, { x: cut.px.x * f, y: cut.px.y * f, w: cut.px.w * f, h: cut.px.h * f }, mm);
+      });
     });
     finish();
+    if (cut) env.fit();
     env.toast(`${text} gezeichnet, Wandhöhe ${formatHeight(mm).replace("+", "")}. Maße aus dem Bild – bitte an einem Maß prüfen.`);
   }
   function finish(): void {
@@ -276,6 +355,8 @@ export function setupDetectUi(env: DetectEnv) {
     busy = false;
     flat();
     found = null;
+    frame = null;
+    part = null;
     pop.hidden = true;
     env.stop();
     env.render();
@@ -328,11 +409,12 @@ export function setupDetectUi(env: DetectEnv) {
   let down: Point | null = null;
   const tool = {
     hint: "Gelbe Vorschau: Falsch erkanntes im Plan antippen (Tür → Fenster → weglassen, Wand → weglassen). Dann Wandhöhe eintragen und „Übernehmen“.",
-    onDown(w: Point): void { down = w; },
-    onMove(): void {},
-    onUp(w: Point): void { if (down && Math.hypot(w.x - down.x, w.y - down.y) * env.viewport().scale < 10) tap(w); down = null; },
-    onCancel(): void { down = null; },
+    onDown(w: Point): void { if (frame) frame.onDown(w); else down = w; },
+    onMove(w: Point): void { frame?.onMove(w); },
+    onUp(w: Point): void { frame?.onUp(); if (down && Math.hypot(w.x - down.x, w.y - down.y) * env.viewport().scale < 10) tap(w); down = null; },
+    onCancel(): void { frame?.onUp(); down = null; },
     overlay(g: SVGGElement): void {
+      frame?.overlay(g);
       if (!found) return;
       const vp = env.viewport(), page: PlanPage = { ...editor.page, elements: [...found.walls, ...found.openings] };
       const poly = (P: Point[], a: Record<string, string | number>) => g.append(svgEl("polygon", { points: P.map((q) => { const s = vp.toScreen(q); return `${s.x.toFixed(1)},${s.y.toFixed(1)}`; }).join(" "), ...a }));
@@ -354,18 +436,19 @@ export function setupDetectUi(env: DetectEnv) {
   };
 
   return {
-    tool, run, offer, hideOffer,
+    tool, run, begin, offer, hideOffer,
     /** Werkzeug wurde gewechselt: Vorschau verwerfen */
-    leave(): void { if (busy || found) { runNo++; busy = false; const had = !!found; flat(); found = null; pop.hidden = true; if (had) env.toast("Vorschau verworfen – es wurde nichts gezeichnet."); } },
-    escape(): boolean { if (busy || found) { cancel(); return true; } if (!pop.hidden) { pop.hidden = true; return true; } return false; },
+    leave(): void { if (frame) { frame = null; pop.hidden = true; } if (busy || found) { runNo++; busy = false; const had = !!found; flat(); found = null; part = null; pop.hidden = true; if (had) env.toast("Vorschau verworfen – es wurde nichts gezeichnet."); } },
+    escape(): boolean { if (busy || found || frame) { cancel(); return true; } if (!pop.hidden) { pop.hidden = true; return true; } return false; },
     /** Ebene oder Blatt gewechselt */
     check(): void {
-      if ((busy || found) && !same()) cancel();
+      if ((busy || found || frame) && !same()) cancel();
       // nach „Maßstab neu festlegen“ gleich wieder anbieten
       const cb = bgNow();
       if (wrong !== null && cb && cb.mmPerPx !== wrong) { wrong = null; setTimeout(offer, 0); }
     },
     get preview() { return found; },
+    get area() { return frame?.area ?? null; },
     get view() { return tilted; },
   };
 }
