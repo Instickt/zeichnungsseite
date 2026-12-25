@@ -9,6 +9,7 @@
  * - Doppelklick auf ein Gebäudeelement: Maße im kleinen Fenster ändern.
  * Eingaben stehen nie in der rechten Leiste (Wunsch des Betreibers).
  */
+import { wallMap } from "./drawMany";
 import { svgEl } from "../canvas";
 import type { Point, Viewport } from "../viewport";
 import { CEILING_COLOR, DOOR_DEFAULT, ceilingLevels, isBuilding, nearestEdge, openingGeo, outlineOf, pointInPolygon, reattachOpening, rectFromCorners, rectThickness, setRectThickness, snapToWall } from "./building";
@@ -465,10 +466,10 @@ export function setupBuildingUi(env: BuildingEnv) {
     const page = editor.page;
     const lv = activeLevel(page).id;
     const on = (e: PlanElement) => levelOfElement(page, e).id === lv && page.layers.gebaeude?.visible !== false;
-    const tol = 6 / env.viewport().scale;
+    const tol = 6 / env.viewport().scale, walls = wallMap(page.elements);
     for (const e of page.elements) {
       if (e.type !== "opening" || !on(e)) continue;
-      const wall = page.elements.find((x): x is Wall => x.type === "wall" && x.id === e.wallId);
+      const wall = walls.get(e.wallId);
       const g = wall && openingGeo(e, wall);
       // auch knapp neben der schmalen Wand: sonst käme eine zweite Tür auf die erste
       if (g && (pointInPolygon(w, g.rect) || (nearestEdge(g.rect, w)?.dist ?? Infinity) <= tol)) return e;

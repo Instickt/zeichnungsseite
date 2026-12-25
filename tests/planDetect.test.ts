@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { inflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { detectPlan } from "../src/plan/planDetect";
 import { buildDetected } from "../src/plan/detectBuild";
@@ -42,6 +44,41 @@ describe("Wände, Türen und Fenster im Grundriss erkennen", () => {
     expect(detectPlan(p).walls).toHaveLength(0);
     for (let i = 0; i < 40; i++) for (let y = 0; y < 14; y++) for (let x = 0; x < 3; x++) { const q = ((300 + y) * p.width + 200 + i * 9 + x) * 4; p.data[q] = p.data[q + 1] = p.data[q + 2] = 0; }
     expect(detectPlan(p)).toMatchObject({ walls: [], openings: [] });
+  });
+});
+
+/** Graustufen-PNG (8 Bit) lesen */
+function readPng(name: string) {
+  const b = readFileSync(new URL(`./e2e/assets/${name}`, import.meta.url)), w = b.readUInt32BE(16), h = b.readUInt32BE(20), parts: Buffer[] = [];
+  expect([b[24], b[25]]).toEqual([8, 0]);
+  for (let i = 8; i < b.length;) { const n = b.readUInt32BE(i); if (b.toString("latin1", i + 4, i + 8) === "IDAT") parts.push(b.subarray(i + 8, i + 8 + n)); i += 12 + n; }
+  const raw = inflateSync(Buffer.concat(parts)), g = new Uint8Array(w * h), data = new Uint8ClampedArray(w * h * 4).fill(255);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x, a = x ? g[i - 1] : 0, u = y ? g[i - w] : 0, c = x && y ? g[i - w - 1] : 0, p = a + u - c;
+    const pa = Math.abs(p - a), pb = Math.abs(p - u), pc = Math.abs(p - c), f = raw[y * (w + 1)];
+    g[i] = raw[y * (w + 1) + 1 + x] + [0, a, u, (a + u) >> 1, pa <= pb && pa <= pc ? a : pb <= pc ? u : c][f];
+    data[i * 4] = data[i * 4 + 1] = data[i * 4 + 2] = g[i];
+  }
+  return { width: w, height: h, data };
+}
+
+describe("möblierter Grundriss: Bett, Sofa, Schrank, Küche, Bad und Treppe sind keine Wände", () => {
+  // Wohnung 12 × 9 m, 15,6 m Bildbreite: 9 Wände, 6 Fenster, 6 Türen
+  for (const name of ["moebel-doppellinie", "moebel-fett", "moebel-dunkel", "moebel-schraffur"]) it(name, () => {
+    const p = readPng(`${name}.png`), r = detectPlan({ ...p, mmPerPx: 15600 / p.width });
+    expect(r.walls).toHaveLength(9);
+    // alle Wände haben eine der beiden Wandstärken (36,5 und 11,5 cm)
+    for (const w of r.walls) {
+      const mm = (Math.min(Math.hypot(w.points[1].x - w.points[0].x, w.points[1].y - w.points[0].y), Math.hypot(w.points[2].x - w.points[1].x, w.points[2].y - w.points[1].y)) * 15600) / p.width;
+      expect(Math.min(Math.abs(mm - 365), Math.abs(mm - 115))).toBeLessThan(45);
+    }
+    expect(r.openings.length).toBeGreaterThanOrEqual(11);
+    expect(r.openings.length).toBeLessThanOrEqual(12);
+  });
+  it("Maßstab um eine Kommastelle daneben: Hinweis statt tausender Wände", () => {
+    const p = readPng("moebel-doppellinie.png");
+    expect(detectPlan({ ...p, mmPerPx: 156000 / p.width })).toMatchObject({ walls: [], scaleHint: 0.1 });
+    expect(detectPlan({ ...p, mmPerPx: 1560 / p.width })).toMatchObject({ walls: [], scaleHint: 10 });
   });
 });
 
