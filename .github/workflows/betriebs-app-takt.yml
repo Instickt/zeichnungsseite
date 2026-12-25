@@ -1,0 +1,15 @@
+# Stößt jeden Morgen den täglichen Lauf der Betriebs-App an (Rechnungen fürs Team-Abo, fällige Wartungen, Aufräumen).
+# Der Shop läuft bei Wix und hat selbst keinen Zeitplan. Der Aufruf braucht keine Anmeldung, wirkt nur einmal am Tag und verrät nichts.
+# Fällt er aus, holt der nächste Lauf oder der nächste Besuch in der App alles nach.
+name: Betriebs-App, täglicher Lauf
+on:
+  schedule:
+    - cron: '23 6 * * *' # 7:23 Uhr im Winter, 8:23 Uhr im Sommer
+  workflow_dispatch:
+permissions: {}
+jobs:
+  takt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: curl --fail --silent --show-error --max-time 60 --retry 3 --retry-delay 20 --retry-all-errors -o /dev/null https://www.shop-bkb.de/api/app-takt
