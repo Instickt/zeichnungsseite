@@ -75,7 +75,7 @@ const besuch = {
       tu: async (k) => { await k.klick("#pl-stand-share"); await k.warte(500); return k.bild({ marken: ["#live-create"], um: ["#live-create"], rand: 220 }); } },
   ],
   geschafft: ["Der blaue Punkt sitzt im Raum.", "Auf dem Handy steht im selben Plan der Knopf „Kamera ab Standort“."],
-  weiter: "Tipp auf dem Handy auf „Kamera ab Standort“ und ziele auf die zwei Ecken, die auf der Karte gelb sind. Danach zeigst du nur noch, wo die Leitung hin soll.",
+  weiter: "Tipp auf dem Handy auf „Kamera ab Standort“ und ziele auf die zwei Ecken, die auf der Karte gelb sind. Steht ein Möbel davor, ziele weiter oben auf die Ecke. Danach zeigst du nur noch, wo die Leitung hin soll.",
 };
 
 const heizung = {

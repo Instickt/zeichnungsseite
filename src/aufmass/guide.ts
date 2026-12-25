@@ -1,6 +1,6 @@
 /** Kleine bewegte Anleitung im Kamerabild: Eine Figur macht den nächsten Schritt vor. Gezeichnet als SVG, keine Bilddateien. */
 type P = [number, number];
-export type Guide = "geraet" | "boden" | "fuss" | "punkt" | "hoch" | "runter" | "rechts" | "links" | "frei" | "decke" | "raum" | "standort" | "hoehe" | "loch" | "band" | "ecken" | "oben" | "mass" | "schwenk" | "wandecken" | "kasten";
+export type Guide = "geraet" | "boden" | "fuss" | "punkt" | "hoch" | "runter" | "rechts" | "links" | "frei" | "decke" | "raum" | "standort" | "hoehe" | "loch" | "band" | "ecken" | "oben" | "mass" | "schwenk" | "wandecken" | "kasten" | "deckecken" | "deckerunter";
 
 const DUR = "3.6s", GROUND = 104, WALL = 138, STEPS = 14;
 /** ein Durchlauf: 72 % Bewegung, dann stehen lassen, damit man das Ergebnis sieht */
@@ -54,6 +54,8 @@ const DRAW: Record<Guide, () => string> = {
   band: () => `${floor}<path class="g-dim" d="M57 ${GROUND - 4}H146M57 ${GROUND - 9}v10M87 ${GROUND - 8}v8M117 ${GROUND - 8}v8M146 ${GROUND - 9}v10"/>${person(40)}${sweep(phoneAt(40), [[70, GROUND - 4], [146, GROUND - 4]], false)}<text class="g-text" x="112" y="84">2 m</text>`,
   // Raum von schräg oben: eine Ecke nach der anderen, danach eine Ecke oben
   ecken: () => `<path class="g-wall" d="M30 22H130V62H30z"/><path class="g-floor" d="M30 62H130L150 108H10z M30 22V62M130 22V62"/>${sweep([80, 96], [[14, 106], [30, 62], [130, 62], [146, 106], [14, 106]], true)}`,
+  deckecken: () => `<path class="g-wall" d="M30 40H130V84H30z"/><path class="g-floor" d="M30 40H130L150 6H10z M30 40V84M130 40V84"/><path class="g-door" d="M36 62h34v40h-34zM84 56h40v46h-40z"/>${sweep([80, 112], [[14, 8], [30, 40], [130, 40], [146, 8], [14, 8]], true)}`,
+  deckerunter: () => `<path class="g-wall" d="M30 22H130V96H30z"/><path class="g-pipe" d="M10 4L30 22H130L150 4"/><path class="g-floor" d="M30 96H130M30 22V96M130 22V96"/><path class="g-door" d="M36 52h40v44h-40z"/>${sweep([80, 114], [[104, 22], [104, 96]], true)}`,
   oben: () => `<path class="g-wall" d="M30 22H130V62H30z"/><path class="g-pipe" d="M10 108L30 62H130L150 108z"/><path class="g-floor" d="M30 22V62M130 22V62M30 22L10 2M130 22L150 2"/>${sweep([80, 96], [[130, 62], [130, 22]], true)}`,
   mass: () => `${front}<path class="g-dim" d="M14 88H146M14 82v12M146 82v12" pathLength="1" stroke-dasharray="1">${anim("stroke-dashoffset", Array.from({ length: STEPS + 1 }, (_, i) => (1 - i / STEPS).toFixed(3)))}</path><text class="g-text" x="80" y="58">4,20 m</text>`,
   schwenk: () => `${front}<path class="g-door" d="M22 40h22v58h-22z"/><path class="g-door" d="M100 34h38v28h-38z"/>${back}${sweep([80, 74], [[12, 52], [148, 52]], false)}`,

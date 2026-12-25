@@ -68,3 +68,16 @@ describe("Türen und Fenster", () => {
     keepOpenings(x, () => { x.pts[1].x *= 2; x.pts[2].x *= 2; }); expect(x.openings[0].x0).toBeCloseTo(1400);
   });
 });
+
+describe("Ecken oben an der Decke", () => {
+  it("eine gemessene Wand und der Boden unter einer Wand geben Raum, Raumhöhe und Handyhöhe", () => {
+    // Raum 4,0 × 3,5 × 2,6 m, Handy 1,56 m hoch und 30 cm vor dem Körper; gerechnet wird alles kopfüber ab der Decke
+    const at = { x: 1700, y: 1500 }, eye = 1560, high = 2600, P = [[0, 0], [4000, 0], [4000, 3500], [0, 3500]].map(([x, y]) => v3(x - at.x, y - at.y, 0)), k = 1100 / (high - eye);
+    const seen = P.map((p) => { const d = Math.hypot(p.x, p.y), f = (d - 300) * k + 300; return v3((p.x / d) * f, (p.y / d) * f, 0); });
+    // Boden in der Mitte von Wand 0
+    const mid = v3((seen[0].x + seen[1].x) / 2, (seen[0].y + seen[1].y) / 2, 0);
+    const u = 0.5, dirs = Math.atan2(mid.y, mid.x), dist0 = (1500 / Math.abs(Math.sin(dirs))), drop = (Math.hypot(mid.x, mid.y) - 300) * (eye / (dist0 - 300));
+    const r = fitShot({ eye: 1100, reach: 300, pts: seen, tops: [{ i: 0, u, z: 1100 + drop }] }, { walls: [{ i: 0, mm: 4000 }], height: null })!;
+    expect(Math.abs(r.eye - (high - eye))).toBeLessThan(25); expect(Math.abs(r.height! - high)).toBeLessThan(60); expect(Math.abs(Math.hypot(r.pts[2].x - r.pts[1].x, r.pts[2].y - r.pts[1].y) - 3500)).toBeLessThan(40);
+  });
+});

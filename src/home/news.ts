@@ -27,6 +27,16 @@ export const NEWS: NewsItem[] = [
   {
     date: "2026-12-25",
     area: "Leitungsplanung",
+    title: "Möbel im Weg? Den Raum oben zeichnen",
+    text: "Stehen Schränke vor den Ecken, tippst du beim Kamera-Aufmaß auf „Oben an der Decke“ und zeigst die Ecken dort, wo die Wände auf die Decke treffen. Dann gehst du an einer freien Wand einmal runter bis zum Boden. Beim Eintragen der Länge zeigt dir ein Pfeil, auf welche Wand du gerade schaust, und danach geht es gleich mit Außengerät und Leitung weiter.",
+    image: "./news/raum-oben-zeichnen.webp",
+    imageAlt: "Drei Handys: Auswahl „Oben an der Decke“, eine Ecke an der Decke und der Raum von oben mit nummerierten Wänden",
+    href: "./planung.html",
+    linkText: "Leitungsplan öffnen",
+  },
+  {
+    date: "2026-12-25",
+    area: "Leitungsplanung",
     title: "Eine Wand messen, der ganze Raum stimmt",
     text: "Zeig der Kamera die Ecken vom Raum. Dann leuchtet genau eine Wand auf, die du nachmisst, und alles andere wird daraus hochgerechnet. Den Zollstock brauchst du dafür nicht mehr. Türen und Fenster schlägt die Kamera selbst vor, du prüfst sie nur noch.",
     image: "./news/eine-wand-messen.webp",
