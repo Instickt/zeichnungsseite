@@ -104,7 +104,7 @@ function lengthOffer(a: Article, choice: string, list: Len[], exact: number[], f
   return { id: `${a.id}|${choice}`, article: a, choice, takes, price: sum(takes.map((t) => t.count * t.variant.price)), form, rest: (sum([...count].map(([l, n]) => mm(l.m) * l.per * n)) - sum(pieces)) / 1000, note: noteOf(a, form, joined) };
 }
 /** Was im Set steckt, steht im Namen des Artikels */
-const setNote = (a: Article): string => { const k = /NYM-J (\d)x1,5/.exec(a.name)?.[1]; return `Stromkabel${k ? ` NYM-J ${k} × 1,5 mm²` : ""} und Kondensatleitung sind dabei.`; };
+const setNote = (a: Article): string => { const k = /NYM-J (\d)x1,5/.exec(a.name)?.[1]; return `${/Erdkabel/i.test(a.name) ? "Erdkabel" : "Stromkabel"}${k ? ` NYM-J ${k} × 1,5 mm²` : ""} und Kondensatleitung sind dabei.`; };
 const noteOf = (a: Article, form: Offer["form"], joined: boolean): string =>
   form === "stick" ? "Verbinder zwischen den Stangen sind nicht mitgezählt." : joined ? "Die Länge kommt aus mehreren Stücken. Bitte prüfe die Aufteilung, Verbinder sind nicht mitgezählt."
   : inGroup(a, "leitungen/Sets") ? setNote(a) : /alumini/i.test(a.name) && inGroup(a, "leitungen/") ? "Aluminium statt Kupfer." : inGroup(a, "rohre/Kältekupferrohr") ? "Ohne Isolierung." : "";

@@ -9,7 +9,7 @@ import { MIN_ORDER, SHOP, articleUrl, atShop, catalog, imageUrl, loadCatalog, se
 import { putInCart, type Wanted } from "./cart";
 import { keepFree, type Drawn } from "./place";
 import { chosen, hasColour, isBlack, matchAll, pieceOffer, type Colour, type Match, type Offer, type Take } from "./match";
-import { byWay, inSet, isClimate, isSet, withCompanions, type Way } from "./climate";
+import { byWay, inSet, isClimate, setIn, withCompanions, type Way } from "./climate";
 import { needsOf } from "./needs";
 import { NO_ANSWERS, TIERS, advice, choices, partOf, pick, readAnswers, situation, withAnswers, type Answers, type Choice, type Situation } from "./ask";
 import { askView, plainChoice } from "./askView";
@@ -54,10 +54,10 @@ export function setupShop(o: { editor: PlanEditor; host: HTMLElement; button: HT
 
   const cost = (rows: Row[]) => rows.reduce((n, r) => n + (r.on && !r.inside ? [...(r.offer ? [r.offer] : []), ...r.picked].reduce((k, x) => k + x.price, 0) : 0), 0);
   function rowsFor(all: Match[], way: Way, from: Read = needs): Row[] {
-    const s = plan(), main = all.find((m) => isClimate(m.need)), pair = main ? chosen(byWay(main, way), saved.picks, saved.colour) : null;
+    const s = plan(), main = all.find((m) => isClimate(m.need)), pair = main ? chosen(byWay(main, way, saved.colour), saved.picks, saved.colour) : null;
     const set = way === "set" && pair && !s.off.includes(main!.need.key) ? pair : null;
     return all.map((x): Row => {
-      const m = byWay(x, way), several = m.choose === "bauart" || m.choose === "ecke", offer = several ? null : chosen(m, saved.picks, saved.colour);
+      const m = byWay(x, way, saved.colour), several = m.choose === "bauart" || m.choose === "ecke", offer = several ? null : chosen(m, saved.picks, saved.colour);
       const part = partOf(m.need), tips = part && from.about ? choices(m, from.about) : [], tier = part ? from.ask?.tier[part] : undefined, tip = tier ? pick(tips, tier) : null;
       const amounts = tip ? { [tip.offer.id]: m.need.qty ?? 1 } : s.amounts;
       const picked = several ? m.offers.filter((y) => amounts[y.id]).map((y) => { const t = y.takes[0]; return pieceOffer(t.article, t.variant, amounts[y.id]); }) : [];
@@ -67,7 +67,7 @@ export function setupShop(o: { editor: PlanEditor; host: HTMLElement; button: HT
   const groupOf = (m: Match): Group => { const w = m.need.what; return w?.type === "cableduct" || w?.type === "corner" ? "kanal" : isClimate(m.need) || m.need.along ? "klima" : partOf(m.need) ? "geraet" : "rest"; };
   function compute(c: Catalog): Result {
     const all = matchAll(needs.items, c, saved.picks, saved.spare, saved.colour), main = all.find((m) => isClimate(m.need));
-    const sets = main?.offers.some(isSet), why = !main ? "" : saved.colour === "schwarz" ? "gibt es nur in Weiß" : !sets ? "nicht in dieser Länge" : "", way: Way = main && !why ? saved.way : "einzeln";
+    const sets = main?.offers.some((x) => setIn(x, saved.colour)), blackSet = c.articles.some((a) => /schwarz/i.test(a.name) && a.groups.some((g) => g.startsWith("o:leitungen/Sets"))), why = !main || sets ? "" : saved.colour === "schwarz" && !blackSet ? "gibt es nur in Weiß" : "nicht in dieser Länge", way: Way = main && !why ? saved.way : "einzeln";
     const rows = rowsFor(all, way), climateRows = (l: Row[]) => l.filter((r) => r.group === "klima");
     const climate = main ? { way, set: why ? null : cost(climateRows(rowsFor(all, "set"))), single: cost(climateRows(rowsFor(all, "einzeln"))), why } : null;
     const takes = rows.flatMap((r) => (r.on && !r.inside ? [...(r.offer?.takes ?? []), ...r.picked.flatMap((p) => p.takes)] : [])), want: Wanted = {};
@@ -167,6 +167,7 @@ export function setupShop(o: { editor: PlanEditor; host: HTMLElement; button: HT
   /** Das Kabel im Set hat vielleicht weniger Adern als im Plan, das steht dann dabei */
   function insideText(m: Match): string {
     const w = m.need.what, set = result!.rows.find((r) => isClimate(r.m.need))?.offer, k = w?.type === "power" && set ? /NYM-J (\d)\s*x\s*1[,.]5/.exec(set.article.name)?.[1] : undefined;
+    if (w?.type === "power" && set && /Erdkabel/i.test(set.article.name)) return "Ist im KlimaSET dabei, dort als Erdkabel.";
     return k ? `Ist im KlimaSET dabei, dort als NYM-J ${k} × 1,5 mm².` : "Ist im KlimaSET dabei.";
   }
 

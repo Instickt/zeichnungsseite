@@ -3,7 +3,7 @@
  * Es gibt zwei Wege dorthin: das KlimaSET (alles in einem, auf Länge) oder jedes Teil einzeln. Was der Plan schon
  * selbst enthält, zählt; nur was fehlt, kommt in der Länge der Klimaleitung dazu.
  */
-import type { Match, Offer } from "./match";
+import { isBlack, type Colour, type Match, type Offer } from "./match";
 import type { Need } from "./needs";
 
 export type Way = "set" | "einzeln";
@@ -21,10 +21,11 @@ export function withCompanions(items: Need[]): Need[] {
   return out;
 }
 
-/** Je nach Weg nur die Sets oder nur die einzelnen Leitungen anbieten */
-export function byWay(m: Match, way: Way): Match {
+/** Je nach Weg nur die Sets in der gewünschten Farbe oder nur die einzelnen Leitungen anbieten */
+export const setIn = (o: Offer, colour: Colour): boolean => isSet(o) && isBlack(o) === (colour === "schwarz");
+export function byWay(m: Match, way: Way, colour: Colour = "weiss"): Match {
   if (!isClimate(m.need)) return m;
-  return { ...m, offers: m.offers.filter((o) => isSet(o) === (way === "set")) };
+  return { ...m, offers: m.offers.filter((o) => (way === "set" ? setIn(o, colour) : !isSet(o))) };
 }
 /** Steckt diese Leitung schon im gewählten Set? Nur gleiche Art, und nur wenn das Set lang genug ist. */
 export function inSet(n: Need, set: Offer): boolean {
