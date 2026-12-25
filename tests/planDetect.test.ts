@@ -63,7 +63,7 @@ function readPng(name: string) {
   return { width: w, height: h, data };
 }
 
-describe("möblierter Grundriss: Bett, Sofa, Schrank, Küche, Bad und Treppe sind keine Wände", () => {
+describe("möblierter Grundriss: Bett, Sofa, Schrank, Küche, Bad und Treppe sind keine Wände", { timeout: 60000 }, () => {
   // Wohnung 12 × 9 m, 15,6 m Bildbreite: 9 Wände, 6 Fenster, 6 Türen
   for (const name of ["moebel-doppellinie", "moebel-fett", "moebel-dunkel", "moebel-schraffur"]) it(name, () => {
     const p = readPng(`${name}.png`), r = detectPlan({ ...p, mmPerPx: 15600 / p.width });

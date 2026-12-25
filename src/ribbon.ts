@@ -98,7 +98,7 @@ export function setupCommandSearch(input: HTMLInputElement, list: HTMLUListEleme
       const d = describe(b);
       if (!d.label || b.closest(".m-undogroup")) continue; // die Touch-Leiste wiederholt Rückgängig/Wiederholen
       const panel = b.closest<HTMLElement>("[data-ribbon-panel]")?.dataset.ribbonPanel;
-      const area = document.getElementById("area-3d") && document.getElementById("ws3d") && panel ? (panel === "model3d" ? "area-3d" : "area-2d") : here?.id ?? "";
+      const area = document.getElementById("area-3d") && document.getElementById("ws3d") && panel ? (panel === "model3d" || panel === "fem" ? "area-3d" : "area-2d") : here?.id ?? "";
       // im offenen Bereich nur anbieten, was gerade geht; der andere (2D bzw. 3D) zeigt alles
       if (b.hidden || (area === here?.id && unavailable(b))) continue;
       out.push({ area, ...d, svg: b.querySelector("svg.icon")?.cloneNode(true) ?? null, run: () => {

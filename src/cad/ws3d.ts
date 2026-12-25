@@ -30,6 +30,9 @@ import { guidePanel } from "../guide";
 import { areaClips } from "../videos/videos";
 import { CMD_HELP_3D, STEPS_3D } from "./help3d";
 import { loadBrand } from "../branding";
+import { FemReiter } from "./fem/reiter";
+import type { GeoAntwort } from "./fem/geo";
+import { STEPS_FEM } from "./fem/hilfe";
 import { BodyWindow, BODY_TYPES, opensWindow, type BodyFeatureType, type SketchTool } from "./bodyWin";
 import { conBadges, conBar, type ConState } from "./conUi";
 import { affectedDialog, treeMenu } from "./treeUi";
@@ -112,6 +115,11 @@ export class Workspace3D {
   private con: ConState = { sel: [], type: null, value: "", edit: null, trial: null, msg: "" };
   /** Fenster für Drehkörper, Bahnkörper, Übergang, Rippe, Formschräge, Spiegeln, Körper verrechnen */
   readonly bodyWin: BodyWindow;
+  /** Reiter „FEM-Analyse“ */
+  readonly fem: FemReiter;
+  private femBaum = h("div", { class: "w3-tree fem-nur fem-baum", id: "fem-baum", role: "tree", "aria-label": "FEM-Analyse" });
+  /** zurück ins 3D-CAD */
+  stopFem(): void { if (!this.fem.aktiv) return; this.fem.stop(); this.cmdHelp = null; this.render(); }
   /** Strg/⌘ beim letzten Klick in der Skizze gedrückt (Bereiche dazuwählen) */
   private skCtrl = false;
   /** Text-Werkzeug: Text und Schrifthöhe (mm) für den nächsten Klick. */
@@ -206,7 +214,24 @@ export class Workspace3D {
       toast: (t) => this.env.toast(t),
       render: () => this.render(),
     });
+    this.fem = new FemReiter({
+      view: this.viewHost, baum: this.femBaum,
+      viewer: () => this.viewer,
+      model: () => this.env.editor.project.model3d ?? null,
+      formKey: () => this.builtKey,
+      fertig: () => !this.preview && !!this.last?.mesh && !this.building && this.timer === 0 && this.builtKey === this.geomKey(),
+      facetten: () => this.lastBase?.spec.kind === "import" && this.lastBase.spec.format === "stl",
+      werte: () => this.last?.paramValues ?? {},
+      geo: async (facetten) => (await this.client.request<{ geo: GeoAntwort }>({ type: "fem", facetten })).geo,
+      change: (label, fn) => this.change(label, fn),
+      toast: (t, kind) => this.env.toast(t, kind),
+      download: (name, blob) => this.env.download(name, blob),
+      hilfe: (cmd) => { this.cmdHelp = cmd; this.renderProps(); },
+      render: () => this.render(),
+      titel: () => this.env.editor.project.meta.title.trim() || "teil",
+    });
     const left = h("aside", { class: "w3-left", "aria-label": "Konstruktionsbaum" },
+      h("div", { class: "mb-head fem-nur" }, h("span", { text: "FEM-Analyse" })), this.femBaum,
       h("div", { class: "mb-head" }, h("span", { text: "Konstruktionsbaum" })), this.tree,
       h("div", { class: "mb-head" }, h("span", { text: "Parameter und Formeln" })), this.params);
     const right = h("aside", { class: "w3-right", "aria-label": "Eigenschaften 3D" }, this.props);
@@ -245,7 +270,7 @@ export class Workspace3D {
   private get model(): Model3D | null { return this.preview ?? this.env.editor.project.model3d ?? null; }
   /** zuletzt berechnete Geometrie (ohne Aussehen) */
   private builtKey = "";
-  private geomKey(): string { return `${this.preview ? "p" : "m"}|${viewsKey(this.env.editor.project)}|${JSON.stringify(this.model ? { ...this.model, look: undefined, source: this.model.source ? specKey(this.model.source.spec) : undefined } : null)}`; }
+  private geomKey(): string { return `${this.preview ? "p" : "m"}|${viewsKey(this.env.editor.project)}|${JSON.stringify(this.model ? { ...this.model, look: undefined, fem: undefined, source: this.model.source ? specKey(this.model.source.spec) : undefined } : null)}`; }
 
   /** 3D-Bereich öffnen; ohne Modell startet der Assistent. */
   open(): void {
@@ -258,8 +283,8 @@ export class Workspace3D {
       this.viewer.onPickFace = (id, p, n) => this.onPick(id, p, n);
       this.viewer.onPickEdge = (g, p, add) => this.onPickEdge(g, [p.x, p.y, p.z], add);
       this.viewer.onViewChange = () => { this.placeEdgePop(); this.placeFacePop(); };
-      this.viewer.onRender = () => { this.placeSketch(); this.placePlaceLayer(); this.placePatternLayer(); this.placeExtrudePeek(); this.bodyWin.place(); };
-      this.viewer.onBoxSelect = (hit) => { if (this.selected === "wizard" || this.bodyWin.open) return; this.selectPart(hit); if (!hit) this.env.toast("Im Rahmen lag kein Teil. Den Rahmen über das Teil ziehen."); };
+      this.viewer.onRender = () => { this.placeSketch(); this.placePlaceLayer(); this.placePatternLayer(); this.placeExtrudePeek(); this.bodyWin.place(); if (this.fem.aktiv) this.fem.nachfuehren(); };
+      this.viewer.onBoxSelect = (hit) => { if (this.fem.aktiv || this.selected === "wizard" || this.bodyWin.open) return; this.selectPart(hit); if (!hit) this.env.toast("Im Rahmen lag kein Teil. Den Rahmen über das Teil ziehen."); };
     }
     if (!this.env.editor.project.model3d) this.startWizard();
     this.fitNext = true;
@@ -268,6 +293,7 @@ export class Workspace3D {
   }
 
   close(): void {
+    this.stopFem();
     if (this.bodyWin.open && !this.preview) this.bodyWin.close();
     this.isOpen = false;
     this.preview = null;
@@ -321,6 +347,7 @@ export class Workspace3D {
     } finally {
       this.building = false;
       this.busy.hidden = true;
+      this.fem.teilNeu();
       this.render();
       if (this.again) { this.again = false; void this.rebuild(); }
     }
@@ -586,6 +613,7 @@ export class Workspace3D {
   /* ---------------- Auswahl auf der 3D-Fläche ---------------- */
 
   private onPick(id: number | null, p: { x: number; y: number; z: number } | null, n: { x: number; y: number; z: number } | null): void {
+    if (this.fem.aktiv) { this.fem.onPick(id, p ? [p.x, p.y, p.z] : null, n ? [n.x, n.y, n.z] : null); return; }
     if (this.bodyWin.active) {
       if (this.bodyWin.picking && id !== null && p && n) this.pickedFace = { id, point: [p.x, p.y, p.z], normal: [n.x, n.y, n.z] };
       this.bodyWin.onPick(id, p ? [p.x, p.y, p.z] : null, n ? [n.x, n.y, n.z] : null);
@@ -632,6 +660,7 @@ export class Workspace3D {
   }
 
   private onPickEdge(group: number, point: [number, number, number], add: boolean): void {
+    if (this.fem.aktiv) { this.fem.onPickEdge(point); return; }
     if (this.bodyWin.active) return;
     // Muster-Assistent: Kante am Rand der Bohrung/Nut angetippt → diese Vorlage
     if (this.patWiz) { if (this.patWiz.step === 1) this.pickPatternSource(this.patternSourceAt(point)); return; }
@@ -3088,6 +3117,7 @@ export class Workspace3D {
 
   /** Aktueller Schritt der Erklärung (aus dem Zustand des Modells). */
   private guideStep(): string {
+    if (this.fem.aktiv) return this.fem.schritt();
     if (this.helpFocus) return this.helpFocus.step;
     if (this.patWiz) return "pattern";
     if (this.activePlaced()) return "place";
@@ -3111,7 +3141,7 @@ export class Workspace3D {
       all.addEventListener("click", () => { this.helpFocus = null; this.addFeature(hf.type!); });
       extra.push(all, h("p", { class: "help", text: "Legt einen Schritt für alle Kanten an. Welche Kanten, wählst du danach rechts." }));
     }
-    const sec = guidePanel({ id: "w3-guide", toggleId: "w3-guide-toggle", steps: STEPS_3D, current: this.guideStep(), open: this.guideShown, extra, before: areaClips("3d"),
+    const sec = guidePanel({ id: "w3-guide", toggleId: "w3-guide-toggle", steps: this.fem.aktiv ? STEPS_FEM : STEPS_3D, current: this.guideStep(), open: this.guideShown, extra, before: this.fem.aktiv ? [] : areaClips("3d"),
       onToggle: () => { if (this.selected === "wizard" && !this.helpFocus) this.guideOpenWizard = !this.guideOpenWizard; else this.guideOpen = !this.guideOpen; this.render(); } });
     if (hf) sec.classList.add("pl-guide-focus");
     const ch = this.cmdHelp ? CMD_HELP_3D[this.cmdHelp] : null;
@@ -3145,6 +3175,7 @@ export class Workspace3D {
   /* ---------------- Darstellung der Leisten ---------------- */
 
   render(): void {
+    if (this.fem.aktiv) { this.renderFem(); return; }
     this.renderTree();
     this.updateSketchLayer();
     this.updatePlaceLayer();
@@ -3166,6 +3197,18 @@ export class Workspace3D {
     this.showPlanes();
     // Gewinde-Knopf im Menü leuchtet, sobald eine runde Fläche angetippt ist
     document.querySelector('[data-add3d="thread"]')?.classList.toggle("rb-hot", !!this.pickedCyl && this.isOpen);
+  }
+
+  /** Im Reiter „FEM-Analyse“ sind Baum, Fenster und Antippen Sache der Analyse; rechts steht nur Hilfe */
+  private renderFem(): void {
+    this.selected = null; this.pickedFace = null; this.pickedCyl = null; this.pickedEdges = [];
+    if (this.measure.on) this.toggleMeasure();
+    if (this.bodyWin.open) this.bodyWin.close();
+    this.viewer?.selectFace(null); this.viewer?.setSelectedEdges([]); this.viewer?.markFeature([]);
+    for (const l of [this.skLayer, this.plLayer, this.patLayer, this.exLayer, this.bodyWin.layer, this.hpWin, this.patWin, this.tiltWin, this.edgePop, this.facePop]) l.hidden = true;
+    this.viewer?.setSketchMode(false);
+    this.renderProps(); this.renderInfo();
+    this.fem.render();
   }
 
   /** Vorlagen, die am Teil zu sehen sind: noch nirgends verwendet oder gerade gewählt (nicht während des Zeichnens) */
@@ -3478,7 +3521,8 @@ export class Workspace3D {
   private renderProps(): void {
     const m = this.model;
     const sec = h("section", { class: "panel-section" });
-    if (this.selected === "wizard" && this.preview) sec.append(...this.wizardFields());
+    if (this.fem.aktiv) sec.hidden = true;
+    else if (this.selected === "wizard" && this.preview) sec.append(...this.wizardFields());
     else if (this.selected === "part" && this.partSel) sec.append(...this.partFields());
     else if (this.selected === "measure") sec.append(...this.measureFields());
     else if (this.selected === "edges" && this.pickedEdges.length) sec.append(...this.edgeFields());
