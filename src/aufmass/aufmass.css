@@ -28,6 +28,7 @@ body.bkb .au-root .au-cross:is(:hover, :focus, :active) { background: none; bord
 .au-cross i { position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px rgba(0, 0, 0, .6); }
 .au-cross.ok::before { border-color: #4be38a; } .au-cross.ok i { background: #4be38a; }
 .au-cross.snap::before { border-color: #ffd166; } .au-cross.snap i { background: #ffd166; }
+.au-edge { position: absolute; left: 50%; top: 24%; height: 46%; width: 4px; margin-left: -2px; border-radius: 2px; background: #4be38a; box-shadow: 0 0 0 1.5px rgba(0, 0, 0, .45); pointer-events: none; } .au-sheeted .au-edge { visibility: hidden; }
 .au-cross-tag { position: absolute; left: 50%; top: calc(50% - 66px); transform: translateX(-50%); padding: 5px 12px; border-radius: 14px; background: #2f6fd0; font-weight: 700; white-space: nowrap; pointer-events: none; }
 .au-live { position: absolute; left: 50%; top: calc(50% + 40px); transform: translateX(-50%); padding: 3px 14px; border-radius: 16px; background: #ffd166; color: #1b1400; font-size: 25px; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; pointer-events: none; }
 
@@ -182,3 +183,12 @@ body .au-root .au-way-b.on { border-color: #4a9bff; background: #1b3350; } body 
 .au-open b, .au-open span { display: block; } .au-open span { color: #cbd3db; font-size: 14.5px; } .au-open-row { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 @media (max-width: 360px) { .au-meas { grid-template-columns: 1fr; } }
 @media (orientation: landscape) and (max-height: 520px) { .au-ways-pick { grid-template-columns: repeat(3, 1fr); } body .au-root .au-way-b { grid-template-columns: 1fr; align-content: start; } .au-way-b svg { grid-row: auto; width: 88px; } }
+/* Raum unten oder oben zeichnen */
+.au-updown { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; width: 100%; max-width: 34rem; margin: 0 auto; padding: 4px; border-radius: 16px; background: rgba(12, 15, 19, .8); border: 1px solid rgba(255, 255, 255, .25); }
+body .au-root .au-updown button { min-height: 46px; display: flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 12px; background: none; color: #fff; font-size: 15px; font-weight: 700; } .au-updown svg { width: 20px; height: 20px; flex: none; } body .au-root .au-updown button[aria-checked="true"] { background: #2f6fd0; }
+/* Ablauf und Raumbild mit Blickrichtung */
+.au-steps { list-style: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 0; padding: 0; } .au-steps li { padding-top: 6px; border-top: 4px solid #3a4450; font-size: 12.5px; font-weight: 600; color: #aeb8c2; } .au-steps .done { border-color: #3ddc84; } .au-steps .now { border-color: #ff9f2e; color: #fff; }
+.au-see-box { border-radius: 14px; background: #0f1317; overflow: hidden; } .au-see-pic svg { display: block; width: 100%; max-height: 210px; } .au-see { margin: 0; padding: 8px 12px 10px; text-align: center; font-weight: 700; color: #cfe2ff; } .au-see.ok { color: #6ff0a8; }
+.au-see-pic .m-touch { fill: none; stroke: transparent; stroke-width: 26; } .au-see-pic [data-w] { cursor: pointer; } .au-room-pic .m-look { fill: #3d9bff; opacity: .75; } .au-room-pic .m-num.see:not(.hot) circle { fill: #3d9bff; }
+.au-tag.au-hot { background: #ff9f2e; color: #1d1200; font-size: 17px; font-weight: 800; padding: 6px 12px; }
+.au-next { position: sticky; bottom: calc(-1 * var(--au-sheet-pad, 14px)); display: grid; gap: 8px; padding: 10px 0; background: inherit; z-index: 1; }

@@ -8,7 +8,7 @@ import { v3, type V3 } from "./geo";
 import { squareUp } from "./shape";
 
 /** Aufgenommen mit dieser Handyhöhe (mm); Ecken vom Standort aus, z = 0 am Boden; tops = Höhe über einer der Ecken */
-export interface Shot { eye: number; /** so weit hält man das Handy vor sich (mm): Beim Umdrehen wandert es auf einem Kreis mit */ reach: number; pts: V3[]; tops: { i: number; z: number }[]; /** Wand ohne Raum: letzte Ecke ist nicht mit der ersten verbunden */ open?: boolean }
+export interface Shot { eye: number; /** so weit hält man das Handy vor sich (mm): Beim Umdrehen wandert es auf einem Kreis mit */ reach: number; pts: V3[]; tops: { i: number; z: number; /** nicht über der Ecke, sondern so weit (0…1) auf der Wand zur nächsten */ u?: number }[]; /** Wand ohne Raum: letzte Ecke ist nicht mit der ersten verbunden */ open?: boolean }
 export interface Truth { /** Wand i geht von Ecke i zur nächsten */ walls: { i: number; mm: number }[]; height: number | null }
 export interface Fit { eye: number; reach: number; /** so viel tiefer zeigt das Handy, als beim Aufnehmen gerechnet (Grad) */ tilt: number; pts: V3[]; height: number | null }
 
@@ -18,12 +18,13 @@ const AIM = 0.4, TILT = 1.2, MAX_TILT = 4;
 /** so verschieden halten Leute das Handy vor sich (mm) */
 const REACH = 80;
 
+const along = (P: V3[], t: { i: number; u?: number }): number => { const a = P[t.i], b = P[(t.i + 1) % P.length], u = t.u ?? 0; return Math.hypot(a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u); };
 /** Dieselben Blicke, anders gerechnet: andere Handyhöhe, andere Neigung, anderer Abstand zum Körper */
 export function recast(s: Shot, eye: number, tilt: number, reach = s.reach): { pts: V3[]; tops: number[] } | null {
   const far: number[] = [];
   for (const p of s.pts) { const a = Math.atan2(s.eye, Math.hypot(p.x, p.y) - s.reach) + tilt * RAD; if (a < 1.5 * RAD || a > 89 * RAD) return null; far.push(eye / Math.tan(a)); }
   const pts = s.pts.map((p, i) => { const d = Math.hypot(p.x, p.y); return v3((p.x / d) * (far[i] + reach), (p.y / d) * (far[i] + reach), 0); });
-  return { pts, tops: s.tops.map((t) => { const p = s.pts[t.i]; return eye + far[t.i] * Math.tan(Math.atan2(t.z - s.eye, Math.hypot(p.x, p.y) - s.reach) - tilt * RAD); }) };
+  return { pts, tops: s.tops.map((t) => eye + (along(pts, t) - reach) * Math.tan(Math.atan2(t.z - s.eye, along(s.pts, t) - s.reach) - tilt * RAD)) };
 }
 const wallLen = (P: V3[], i: number): number => { const a = P[i], b = P[(i + 1) % P.length]; return Math.hypot(b.x - a.x, b.y - a.y); };
 /** Um wie viel verschiebt sich ein Bodenpunkt in dieser Entfernung, wenn die Hand um AIM daneben zielt (mm)? */

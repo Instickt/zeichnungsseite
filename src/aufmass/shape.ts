@@ -24,7 +24,7 @@ export interface Shape {
   /** nur eine Wand mit ihren beiden Ecken, kein ganzer Raum */
   wall?: boolean;
   /** Blicke der Kamera, um bei jedem nachgemessenen Maß alles neu zu rechnen */
-  cam?: Shot & { truth: Truth; /** Neigung, mit der gerade gerechnet ist (Grad gegenüber der Aufnahme) */ tilt: number };
+  cam?: Shot & { truth: Truth; /** Neigung, mit der gerade gerechnet ist (Grad gegenüber der Aufnahme) */ tilt: number; /** Ecken oben an der Decke gezeigt: `eye` ist der Abstand vom Handy bis zur Decke, alles steht auf dem Kopf */ up?: true };
   /** Türen und Fenster */
   openings?: OpeningBox[];
 }
@@ -79,6 +79,17 @@ export function hitWall(s: Shape, ray: Ray): { p: V3; n: V3 } | null {
     if (x > -50 && x < dist(e.a, e.b) + 50 && p.z >= e.a.z - 50) best = { p, n: mul(e.out, -1), t };
   }
   return best && { p: best.p, n: best.n };
+}
+/** Wo trifft der Blick waagrecht auf eine Wand, und wie hoch? Für den Boden unter einer Wand, deren Ecken oben gezeigt sind */
+export function wallFoot(P: V3[], open: boolean, ray: Ray): { p: V3; i: number; u: number } | null {
+  const l = Math.hypot(ray.d.x, ray.d.y); if (l < 0.05) return null;
+  const dx = ray.d.x / l, dy = ray.d.y / l; let best: { p: V3; i: number; u: number; t: number } | null = null;
+  for (let i = 0; i < P.length - (open ? 1 : 0); i++) {
+    const a = P[i], b = P[(i + 1) % P.length], ex = b.x - a.x, ey = b.y - a.y, k = dx * ey - dy * ex; if (Math.abs(k) < 1e-6) continue;
+    const t = ((a.x - ray.o.x) * ey - (a.y - ray.o.y) * ex) / k, u = ((a.x - ray.o.x) * dy - (a.y - ray.o.y) * dx) / k; if (t <= 100 || u < -0.03 || u > 1.03 || (best && best.t < t)) continue;
+    best = { t, i, u, p: v3(ray.o.x + dx * t, ray.o.y + dy * t, ray.o.z + (t * ray.d.z) / l) };
+  }
+  return best && { p: best.p, i: best.i, u: best.u };
 }
 /** Höhe über der Ecke, die der Blick am ehesten trifft (Handy zeigt auf die Ecke oben) */
 export function cornerTop(s: Shape, ray: Ray): V3 | null {

@@ -142,8 +142,12 @@ export class Walk {
   }
   /** Ecken am Boden, die man vom Standort aus sieht: Raumecken und Türkanten */
   corners(from: P2 = this.at): Corner[] {
+    // In einer Halle oder ganz nah an der Ecke lieber eine ungünstige Ecke als gar keine
+    const near = this.cornersIn(from, 600, 9000); return near.length > 1 ? near : this.cornersIn(from, 250, REACH);
+  }
+  private cornersIn(from: P2, min: number, max: number): Corner[] {
     const all: Corner[] = [], z = this.site.floor;
-    const see = (p: P2, door: boolean) => { const far = Math.hypot(p.x - from.x, p.y - from.y); if (far > 600 && far < 9000 && !all.some((c) => Math.hypot(c.p.x - p.x, c.p.y - p.y) < 40) && this.clear(from, p, 40)) all.push({ p: v3(p.x, p.y, z), door, far }); };
+    const see = (p: P2, door: boolean) => { const far = Math.hypot(p.x - from.x, p.y - from.y); if (far > min && far < max && !all.some((c) => Math.hypot(c.p.x - p.x, c.p.y - p.y) < 40) && this.clear(from, p, 40)) all.push({ p: v3(p.x, p.y, z), door, far }); };
     this.edges.forEach((e) => { if (!this.gaps.some((g) => g.door && inside(g.rect, e.a.x, e.a.y))) see(e.a, false); });
     for (const g of this.gaps) if (g.door) for (const j of g.jambs) if ((from.x - j.p.x) * j.n.x + (from.y - j.p.y) * j.n.y > 0) see(j.p, true);
     return all.sort((a, b) => a.far - b.far).slice(0, 40);
@@ -157,6 +161,11 @@ export class Walk {
       if (w > 20) out.push({ q, pair: [a, b] });
     }));
     return out.sort((a, b) => b.q - a.q).map((x) => x.pair);
+  }
+  /** noch eine Ecke dazu, in möglichst anderer Richtung als die schon gezeigten */
+  another(have: Corner[], from: P2 = this.at): Corner | null {
+    const yaw = (c: Corner) => yawOf(sub(c.p, v3(from.x, from.y, 0))), apart = (c: Corner) => Math.min(...have.map((o) => Math.abs(((yaw(c) - yaw(o) + 540) % 360) - 180)));
+    return this.corners(from).map((c) => ({ c, q: Math.min(80, apart(c)) * (c.door ? 0.8 : 1) * (c.far < 1000 ? 0.6 : 1) })).filter((x) => apart(x.c) > 20).sort((a, b) => b.q - a.q)[0]?.c ?? null;
   }
   /** Türen in Sichtweite: Dort geht es zu Fuß weiter */
   doors(from: P2 = this.at): V3[] { return this.gaps.filter((g) => g.door && this.clear(from, g.mid, 60)).map((g) => v3(g.mid.x, g.mid.y, Math.min(g.z1, this.site.floor + 2100))); }

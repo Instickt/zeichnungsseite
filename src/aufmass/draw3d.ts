@@ -155,6 +155,7 @@ export class SurveyScene {
   }
   /** diese Wand leuchtet: Sie soll nachgemessen werden */
   focus: { id: string; wall: number } | null = null;
+  focusText = "";
   /** Raumkanten; `extra` = laufende Kanten beim Aufnehmen */
   private drawShapes(s: Survey, here: string | null, tag: (l: Label) => void): void {
     for (const x of s.shapes ?? []) {
@@ -169,8 +170,8 @@ export class SurveyScene {
         if (hot) {
           const L = dist(p, q) / 1000, H = (x.height ?? 2500) / 1000, m = new THREE.Mesh(new THREE.PlaneGeometry(L, H), this.glow), X = toThree(unit(sub(q, p)), 1), Y = toThree(UP, 1);
           m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, new THREE.Vector3().crossVectors(X, Y))); m.position.copy(toThree(add(mul(add(p, q), 0.5), UP, H * 500))); m.renderOrder = -1; this.fixed.add(m);
-          this.tube(this.fixed, p, q, 22, "#ff9f2e"); tag({ p: add(mul(add(p, q), 0.5), UP, 900), text: `Diese Wand messen (Wand ${i + 1})`, cls: "au-dev" });
-        } else tag({ p: mul(add(p, q), 0.5), text: fmt(dist(p, q)), cls: x.cam?.truth.walls.some((w) => w.i === i) ? "au-len au-typed" : "au-len" });
+          this.tube(this.fixed, p, q, 22, "#ff9f2e"); tag({ p: add(mul(add(p, q), 0.5), UP, 900), text: this.focusText ? `Wand ${i + 1}: ${this.focusText}` : `Wand ${i + 1}`, cls: "au-dev au-hot" });
+        } else tag({ p: mul(add(p, q), 0.5), text: `${n > 2 && !x.open ? `Wand ${i + 1} · ` : ""}${fmt(dist(p, q))}`, cls: x.cam?.truth.walls.some((w) => w.i === i) ? "au-len au-typed" : "au-len" });
         for (const o of x.openings ?? []) if (o.wall === i) {
           const u = unit(sub(q, p)), c = (a: number, z: number) => add(add(p, u, a), UP, z), A = c(o.x0, o.z0), B = c(o.x1, o.z0), C = c(o.x1, o.z1), D = c(o.x0, o.z1);
           for (const [a, b] of [[A, B], [B, C], [C, D], [D, A]]) this.tube(this.fixed, a, b, 9, "#5fd0ff");
