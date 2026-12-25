@@ -7,7 +7,7 @@ const geraet = async (k, art, wo, b, t) => { await k.klick("#pl-devices"); await
 
 const klima = {
   id: "klima", bereich: "Leitungsplanung", stufe: 1, seite: "planung.html",
-  titel: "Klimaanlage fürs Büro", neu: ["Klimaleitung zeichnen, KlimaSET bestellen", "Dein Plan füllt den Warenkorb"],
+  titel: "Klimaanlage fürs Büro", neu: ["Klimaleitung zeichnen, KlimaSET bestellen", "Dein Plan füllt den Warenkorb", "Warenkorb fragt nach Konsole und Pumpe"],
   ziel: "Außengerät draußen, Wandgerät drinnen, eine Leitung durch die Wand. Das Programm misst die Länge mit und schreibt dir die Stückliste.",
   daten: [["Wand", "25 cm dick, 2,80 m hoch"], ["Außengerät", "800 × 300 mm"], ["Wandgerät", "800 × 220 mm"], ["Klimaleitung", "1/4\" + 3/8\""], ["Abstand der Geräte", "4 m"]],
   schritte: [
@@ -33,7 +33,7 @@ const klima = {
       tu: async (k) => { if (await k.page.isVisible("#pl-net-close")) await k.klick("#pl-net-close"); await k.klick("#pl-bom-open"); await k.warte(500); const l = await stueckliste(k), d = l.find((r) => /^Doppelleitung/.test(r.text)); k.pruefe("Doppelleitung 4,2 m", d && Math.abs(d.menge - 4.2) < 0.25, JSON.stringify(l)); k.pruefe("Kondensat und Strom dabei", l.some((r) => /Kondensat/.test(r.text)) && l.some((r) => /Strom|Elektro|Steuer/i.test(r.text)), JSON.stringify(l)); return k.bild({ marken: [k.finde("Als CSV speichern (Excel)")], ausschnitt: [0, 0, 1440, 860], warte: 600 }); } },
   ],
   geschafft: ["In der Stückliste stehen rund 4 m Doppelleitung, dazu Kondensat und Strom.", "Unter „Leitungsnetz“ gibt es 0 offene Enden."],
-  weiter: "Tipp auf [Warenkorb]: Das Programm sucht dir die passenden Artikel aus dem Shop heraus. Bestellt wird dabei nichts.",
+  weiter: "Tipp auf [Warenkorb]: Das Programm fragt kurz nach Konsole und Kondenswasser und sucht dir die passenden Artikel aus dem Shop heraus. Bestellt wird dabei nichts.",
 };
 
 const decke = {

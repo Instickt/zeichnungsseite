@@ -45,3 +45,22 @@ html.m body.bkb .sc-pill { min-height: 44px; }
 body.bkb .sc-way button { display: grid; gap: 2px; justify-items: start; text-align: left; min-height: 72px; padding: 10px 14px; border-radius: 14px; border: 1px solid #56616e; background: #262d36; color: #fff; }
 body.bkb .sc-way button[aria-pressed="true"] { background: #2467b8; border-color: #7cb4ff; } body.bkb .sc-way button:disabled { opacity: 0.55; }
 .sc-way b { font-size: 1.05rem; } .sc-way small { color: #d3dae2; line-height: 1.25; } .sc-in { margin: 0; color: #9be3b4; }
+/* Fragen vor dem Warenkorb: Kacheln mit Bild, darunter die Vorschläge */
+.sc-q-intro, .sc-q-advice { margin: 0; color: #d3dae2; line-height: 1.45; }
+.sc-q-level { display: grid; gap: 8px; } .sc-q-level > span { color: #d3dae2; } .sc-q-level > div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 14px; background: #12171d; }
+body.bkb .sc-q-level button { min-height: 44px; padding: 4px 8px; border: 0; border-radius: 10px; background: transparent; color: #d3dae2; font-weight: 600; line-height: 1.2; } body.bkb .sc-q-level button[aria-pressed="true"] { background: #2467b8; color: #fff; }
+.sc-q { display: grid; gap: 12px; padding-top: 14px; border-top: 1px solid #3c454f; } .sc-q > * { min-width: 0; } .sc-q h3 { margin: 0; font-size: 1.15rem; color: #fff; } .sc-q h4 { margin: 0; font-size: 1rem; color: #fff; }
+.sc-q-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+body.bkb .sc-q-tile { display: grid; align-content: start; gap: 8px; padding: 10px 12px 12px; border: 2px solid #3c454f; border-radius: 16px; background: #20262e; color: #fff; text-align: left; font: inherit; white-space: normal; } @media (hover: hover) { body.bkb .sc-q-tile:hover, body.bkb .sc-q-offer:hover { border-color: #7cb4ff; background: #27303a; } }
+body.bkb .sc-q-tile.sc-q-tile[aria-pressed="true"] { border-color: #ffc933; background: #2b2f2a; }
+.sc-q-pic { display: block; border-radius: 10px; background: #151b22; } .sc-q-pic svg { display: block; width: 100%; height: 92px; } .sc-q-tile b { font-size: 1.05rem; } .sc-q-tile em { display: inline-block; margin-top: 6px; }
+.sc-q-tile em, .sc-q-offer em, .sc-tier { justify-self: start; padding: 2px 9px; border-radius: 99px; background: #1f5a3a; color: #d6f7e2; font-size: 0.8rem; font-style: normal; font-weight: 600; } .sc-q-offer.guenstig em, .sc-tier.guenstig { background: #34414f; color: #e3eaf1; } .sc-q-offer.beste em, .sc-tier.beste { background: #6a4d00; color: #ffe7a3; } .sc-tier { display: block; width: fit-content; margin-bottom: 3px; }
+.sc-q-part { display: grid; gap: 10px; } .sc-q-offers { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+body.bkb .sc-q-offer { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: start; align-items: center; gap: 6px 12px; padding: 12px; border: 2px solid #3c454f; border-radius: 16px; background: #20262e; color: #fff; text-align: left; font: inherit; white-space: normal; } body.bkb .sc-q-offer.sc-q-offer[aria-pressed="true"] { border-color: #ffc933; background: #2b2f2a; }
+.sc-q-offer > em, .sc-q-offer > b, .sc-q-offer > small { grid-column: 1 / -1; } .sc-q-offer > b { font-size: 0.95rem; line-height: 1.3; overflow-wrap: anywhere; } .sc-q-offer > strong { font-size: 1.2rem; } .sc .sc-q-why { color: #d3dae2; }
+.sc-asked { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 8px 8px 14px; border-radius: 12px; background: #ffffff0d; color: #e3eaf1; line-height: 1.35; }
+body.bkb .sc-asked button, body.bkb .sc-go #sc-ask-skip { flex: none; min-height: 44px; padding: 4px 14px; border: 1px solid #56616e; border-radius: 10px; background: transparent; color: #9ccaff; font-weight: 600; }
+@media (max-width: 640px) {
+  .sc-q-tiles { grid-template-columns: minmax(0, 1fr); } body.bkb .sc-q-tile { grid-template-columns: 104px minmax(0, 1fr); align-items: center; align-content: center; gap: 12px; padding: 8px 12px 8px 8px; } .sc-q-pic svg { height: 78px; }
+  .sc-q-offers { grid-template-columns: minmax(0, 1fr); } .sc-q-level button { font-size: 0.9rem; } body.bkb .sc-go #sc-ask-skip { min-height: 50px; }
+}

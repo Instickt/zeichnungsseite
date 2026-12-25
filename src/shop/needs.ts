@@ -39,6 +39,8 @@ export interface Need {
   kind?: string;
   /** nicht gezeichnet, sondern zur Klimaleitung ergänzt */
   added?: boolean;
+  /** kommt aus den Fragen vor dem Warenkorb (ask.ts) */
+  asked?: boolean;
 }
 
 const num = (s: string) => Number(s.replace(",", "."));
