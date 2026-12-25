@@ -23,6 +23,8 @@ export interface LivePlanEnv {
   redraw(): void;
   /** angefangene Linie, offene Menüs usw. beenden */
   stopWork(): void;
+  /** darf man jetzt ändern oder nur ansehen? Hat sich gerade geändert */
+  locked(): void;
   /** Teilnehmerliste bzw. „Meine Räume“ im Modellbrowser zeigen */
   people(panel: HTMLElement, inRoom: boolean): void;
   /** Einladung angenommen: gleich in 3D zusehen oder normal in den Plan */
@@ -75,6 +77,7 @@ export function setupLivePlan(env: LivePlanEnv): LivePlan {
       if (Date.now() - lastBlocked > 1500) { lastBlocked = Date.now(); env.toast(ownPreview || document.body.classList.contains("share-previewing") ? "Erst die Vorschau übernehmen oder abbrechen." : "Du kannst hier gerade nur ansehen.", true); }
       return true;
     } : null;
+    env.locked();
   };
   /** Projekt zeigen, ohne es als eigene Änderung weiterzugeben */
   const put = (p: PlanProject, foreign: boolean) => {

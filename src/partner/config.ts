@@ -39,7 +39,7 @@ export interface Supplier {
 export interface Partner { supplier: Supplier; client: Client; rights: Rights; logo: string }
 
 export const FEATURES: { id: FeatureId; name: string; text: string; off: string[] }[] = [
-  { id: "kamera", name: "Maß nehmen mit Kamera", text: "Leitungen mit dem Handy abmessen", off: ["#pl-camera"] },
+  { id: "kamera", name: "Maß nehmen mit Kamera", text: "Leitungen mit dem Handy abmessen", off: ["#pl-camera", "#pl-stand"] },
   { id: "d3", name: "3D-Ansicht", text: "Haus und Geräte mit deinem Logo", off: ["#pl-3d-open"] },
   { id: "stueckliste", name: "Stückliste", text: "Alle Positionen, auch als Excel-Datei", off: ["#pl-bom-open"] },
   { id: "angebot", name: "Angebot und Rechnung", text: "Der Kunde schreibt an seine eigenen Kunden", off: ["#pl-sales-open"] },

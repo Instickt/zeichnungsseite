@@ -86,10 +86,24 @@ export class SurveyScene {
       m.position.copy(toThree(add(add(mul(add(a, b), 0.5), side, 17), surf.n, 25)));
     }
   }
+  /** Bekannte Wände, Türen und geplante Leitungen aus dem Grundriss: feine Linien im Kamerabild */
+  private known = new THREE.Group();
+  private marks: Label[] = [];
+  site(edges: { a: V3; b: V3; top: number | null }[], lines: { pts: V3[]; color: string }[], marks: Label[]): void {
+    this.known.clear(); this.root.add(this.known); this.marks = marks;
+    const rod = (a: V3, b: V3, r: number, color: string, o: number) => { const l = dist(a, b); if (l < 1) return; const m = new THREE.Mesh(this.rod, this.mat(color, o)); m.scale.set(r / 1000, l / 1000, r / 1000); m.position.copy(toThree(mul(add(a, b), 0.5))); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), toThree(unit(sub(b, a)), 1)); this.known.add(m); };
+    for (const e of edges) {
+      const up = (p: V3, z: number) => ({ ...p, z }), t = e.top ?? e.a.z + 600;
+      rod(e.a, e.b, 7, "#ffd166", 0.85); if (e.top !== null) rod(up(e.a, t), up(e.b, t), 5, "#ffd166", 0.5);
+      rod(e.a, up(e.a, t), 5, "#ffd166", 0.6); rod(e.b, up(e.b, t), 5, "#ffd166", 0.6);
+    }
+    for (const l of lines) l.pts.forEach((p, i) => i && rod(l.pts[i - 1], p, 11, bright(l.color), 0.45));
+  }
   /** here = Raum, in dem gerade gemessen wird; alles andere liegt hinter der Wand und wird blass */
   draw(s: Survey, here: string | null = null): void {
     this.clear(this.fixed); this.bodies.forEach((b) => b.dispose()); this.bodies = []; this.tagHost.replaceChildren(); this.tags = [];
     const tag = (l: Label) => { const el = document.createElement("span"); el.className = `au-tag ${l.cls}`; el.textContent = l.text; this.tagHost.append(el); this.tags.push({ el, p: l.p }); };
+    this.marks.forEach(tag);
     for (const r of s.runs) r.legs.forEach((l, i) => {
       const near = !here || r.room === here;
       const a = i ? r.legs[i - 1].to : r.start;

@@ -15,6 +15,16 @@ export interface NewsItem {
 
 export const NEWS: NewsItem[] = [
   {
+    date: "2026-12-25",
+    area: "Leitungsplanung",
+    title: "Vor Ort im Grundriss weitermessen",
+    text: "Setz im Grundriss einen Punkt, an dem du stehst, und starte dort auf dem Handy die Kamera. Sie kennt die Wände aus dem Plan: Die Leitung läuft von selbst um die Ecke, und durch die Wand geht es in den nächsten Raum. Bereite den Besuch am PC vor, hol das Handy in den gemeinsamen Raum, und was du misst, steht sofort im Plan.",
+    image: "./news/standort-im-grundriss.webp",
+    imageAlt: "Links der Grundriss mit Standort und gemessener Leitung, rechts die Handykamera mit der Leitung an der Wand",
+    href: "./planung.html",
+    linkText: "Standort setzen",
+  },
+  {
     date: "2026-12-24",
     area: "Alle Bereiche",
     title: "Erklärvideos für 3D, Baugruppen, Kühllast und Mindmap",

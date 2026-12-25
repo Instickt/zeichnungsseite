@@ -4,7 +4,7 @@
  */
 import { autoWalls } from "./walls";
 import { PLACEHOLDER_DEVICE_MM, makeDevice, makeNote, makePipe, nextDeviceLabel } from "../plan/elements";
-import { GROUND_ID, LEVEL_COLORS, formatHeight } from "../plan/levels";
+import { GROUND_ID, LEVEL_COLORS, formatHeight, levelsOf } from "../plan/levels";
 import { makePage, type Pipe, type PlanElement, type PlanLevel, type PlanPage, type PlanProject } from "../plan/model";
 import { addCompanions, companionKind, markTwins, pairOf } from "../plan/mouseMenu";
 import { add, dist, turn, yawOf, sub, type V3 } from "./geo";
@@ -25,11 +25,11 @@ function straighten(s: Survey): number {
 }
 
 /** Kennungen hängen an den Teilen des Aufmaßes: Beim erneuten Einfügen findet jedes Teil sein altes wieder */
-export function planPage(s: Survey, name: string): { page: PlanPage; roots: string[] } {
-  const page = makePage("plan", name), yaw = s.yaw ??= straighten(s);
-  page.camera = true; s.walls = true; page.survey = structuredClone(s);
+export function planPage(s: Survey, name: string, base?: PlanLevel[]): { page: PlanPage; roots: string[] } {
+  const page = makePage("plan", name), yaw = s.yaw ??= s.on ? 0 : straighten(s);
+  if (!s.on) { page.camera = true; s.walls = true; } page.survey = structuredClone(s);
   const P = (p: V3): V3 => { const q = turn(p, yaw); return { x: Math.round(q.x * 10) / 10, y: Math.round(q.y * 10) / 10, z: Math.round(q.z) }; };
-  const levels: PlanLevel[] = [{ id: GROUND_ID, name: "Boden", height: 0, color: LEVEL_COLORS[0], background: null, mmPerPx: null }];
+  const levels: PlanLevel[] = base?.length ? structuredClone(base) : [{ id: GROUND_ID, name: "Boden", height: 0, color: LEVEL_COLORS[0], background: null, mmPerPx: null }];
   const levelAt = (z: number, key: string): PlanLevel => {
     const have = levels.reduce((a, b) => (Math.abs(b.height - z) < Math.abs(a.height - z) ? b : a));
     if (Math.abs(have.height - z) <= SAME) return have;
@@ -59,7 +59,7 @@ export function planPage(s: Survey, name: string): { page: PlanPage; roots: stri
       q.id = `${r.id}-${i}`;
       if (prev) q.join = { id: prev.id, atStart: false }; else roots.push(q.id);
       if (first && r.device) q.deviceId = devId.get(r.device) ?? null;
-      if (first && !r.device && prev?.endDeviceId) q.deviceId = prev.endDeviceId;
+      if (first && !r.device && (r.at || prev?.endDeviceId)) q.deviceId = r.at ?? prev!.endDeviceId;
       first = false; prev = q; page.elements.push(q);
     };
     for (let i = 1; i < pts.length; i++) {
@@ -84,6 +84,7 @@ export function planPage(s: Survey, name: string): { page: PlanPage; roots: stri
     if (prev) {
       last.set(r.id, prev);
       if (r.end?.kind === "device" && prev.id !== (r.from && last.get(r.from)?.id)) prev.endDeviceId = devId.get(r.end.id) ?? null;
+      if (r.end?.kind === "plan") prev.endDeviceId = r.end.id;
     }
   }
   for (const x of s.holes) {
@@ -93,7 +94,7 @@ export function planPage(s: Survey, name: string): { page: PlanPage; roots: stri
     e.text = `Durchbruch ${x.n} · ${room(s, x.room).name}${x.toRoom ? ` → ${room(s, x.toRoom).name}` : ""}\n${where} ${x.thickness === null ? "Dicke offen" : `${meters(x.thickness)} m`} · Höhe ${formatHeight(p.z)}`;
     page.elements.push(e);
   }
-  for (const w of autoWalls(s)) {
+  if (!s.on) for (const w of autoWalls(s)) {
     // Kleine Unterschiede im gemessenen Fußboden ergeben keine eigene Ebene
     const near = levels.reduce((a, b) => (Math.abs(b.height - w.base) < Math.abs(a.height - w.base) ? b : a)), lv = Math.abs(near.height - w.base) <= 300 ? near : levelAt(Math.round(w.base), w.id);
     const Q = (q: { x: number; y: number }) => { const p = P({ ...q, z: 0 }); return { x: p.x, y: p.y }; };
@@ -156,7 +157,9 @@ const KEEP = ["label", "color", "diameter", "dimension", "material", "insulation
  */
 export function updateSurvey(p: PlanProject, pageId: string, s: Survey, twin = false): boolean {
   const page = p.pages.find((x) => x.id === pageId), was = page?.survey; if (!page || !was) return false;
-  const before = planPage(structuredClone(was), page.name).page, { page: now, roots } = planPage(s, page.name);
+  // auf einem gezeichneten Grundriss gelten dessen Ebenen; nur die zum Aufmaß angelegten entstehen jedes Mal neu
+  const base = s.on ? levelsOf(page).filter((l) => ![...was.runs, ...was.holes, ...was.devices].some((x) => l.id.startsWith(`ebene-${x.id}`))) : undefined;
+  const before = planPage(structuredClone(was), page.name, base).page, { page: now, roots } = planPage(s, page.name, base);
   const old = new Map(page.elements.map((e) => [e.id, e])), gen0 = new Map(before.elements.map((e) => [e.id, e])), lines = page.elements.filter((e): e is Extract<PlanElement, { type: "pipe" | "duct" }> => e.type === "pipe" || e.type === "duct");
   // Begleitleitungen werden neu daneben gelegt; ihre Angaben merken
   const mains = lines.filter((e): e is Pipe => e.type === "pipe" && gen0.has(e.id)), other = pairOf("kaelte-saug"), comp = new Map<string, PlanElement>(), gone = new Set<string>();
@@ -183,7 +186,7 @@ export function updateSurvey(p: PlanProject, pageId: string, s: Survey, twin = f
   for (const l of oldLv) if (!levels.some((x) => x.id === l.id) && (!lv0.has(l.id) || l.background)) levels.push(l);
   for (const e of page.elements) if ("level" in e && e.level && !levels.some((l) => l.id === e.level)) { const z = oldLv.find((l) => l.id === e.level)?.height ?? 0; e.level = levels.reduce((x, y) => (Math.abs(y.height - z) < Math.abs(x.height - z) ? y : x)).id; }
   page.levels = levels.sort((x, y) => x.height - y.height);
-  if (!page.levels.some((l) => l.id === page.activeLevel)) page.activeLevel = now.activeLevel;
+  if ((s.on && s.runs.length) || !page.levels.some((l) => l.id === page.activeLevel)) page.activeLevel = now.activeLevel;
   for (const e of page.elements) if ((e.type === "pipe" || e.type === "duct") && e.join && !ids.has(e.join.id) && !gone.has(e.join.id)) e.join = null;
   page.survey = now.survey;
   p.activePageId = page.id;
@@ -198,6 +201,12 @@ export function updateSurvey(p: PlanProject, pageId: string, s: Survey, twin = f
   for (const e of all) { const t = rename.get(e.id); if (t) e.id = t; if (e.join) e.join = { ...e.join, id: rename.get(e.join.id) ?? e.join.id }; }
   const end = new Set(page.elements.map((e) => e.id)); for (const e of all) if (e.join && !end.has(e.join.id)) e.join = null;
   countHoles(p, page, s);
+  return true;
+}
+/** Aufmaß auf einem Blatt mit gezeichneten Wänden anfangen; danach gilt `updateSurvey` */
+export function openOn(p: PlanProject, pageId: string, s: Survey): boolean {
+  const page = p.pages.find((x) => x.id === pageId); if (!page) return false;
+  page.survey ??= { ...structuredClone(s), runs: [], holes: [], devices: [], sheet: pageId };
   return true;
 }
 /** Wo die Nummern der Strecken im Plan stehen (mm) */

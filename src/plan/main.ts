@@ -54,6 +54,8 @@ import { setupAssemblyDialog } from "./assemblyView";
 import { setupProtocol } from "../klima/view";
 import { setupSound } from "../klima/soundView";
 import "../klima/klima.css";
+import { setupStand } from "./standUi";
+import { firmWalls, intoPage, intoSite, siteOf } from "../aufmass/site";
 import { NEEDS_SCALE, buildScaleGuide } from "./scaleGuide";
 import { ASSISTANT_DISCLAIMER, assistantFindings, nextStep, type Finding, type FindingLevel } from "./assistant";
 import { DEVICE_AREAS, PIPE_AREAS, TOOL_AREAS, area, belongs, elementAreas, inArea, offers } from "./areas";
@@ -222,7 +224,7 @@ function drawLineSnap(g: SVGGElement, s: LineSnap | null): void {
 }
 
 /* ---------------- Werkzeuge ---------------- */
-type ToolId = "select" | "measure" | "calibrate" | "pipe" | "duct" | "cable" | "fitting" | "device" | "note" | "straighten" | "rect4" | "rectEdges" | "building" | "detect" | "edev" | "elroom";
+type ToolId = "select" | "measure" | "calibrate" | "pipe" | "duct" | "cable" | "fitting" | "device" | "note" | "straighten" | "rect4" | "rectEdges" | "building" | "detect" | "edev" | "elroom" | "stand";
 interface PlanTool extends ToolHandler { hint: string; overlay(g: SVGGElement): void }
 
 /** Fenster des Bereichs Elektro erst laden, wenn man dort arbeitet */
@@ -305,6 +307,7 @@ class SelectTool implements PlanTool {
     panned = false;
     const r = (ev.pointerType === "touch" ? 20 : 10) / canvas.viewport.scale;
     const add = ev.ctrlKey || ev.metaKey;
+    if (!add && stand.tap(w)) { this.drag = { pan: canvas.viewport.toScreen(w) }; return; }
     const sel = editor.findElement(editor.selection);
     if (!add && sel && !locked(sel) && !editor.multi.length && !viewOnly()) {
       const hs = handlesOf(sel);
@@ -1020,6 +1023,7 @@ const tools: Record<ToolId, PlanTool> = {
   building: null as unknown as PlanTool, // wird unten mit dem Werkzeug „Gebäudeelemente“ belegt
   edev: new ElTool(elToolEnv()),
   elroom: new RoomTool(elToolEnv(), (p) => snapPoint(p)),
+  stand: null as unknown as PlanTool, // … mit „Standort setzen“
   detect: null as unknown as PlanTool, // … und mit der Vorschau von „Aus Grundriss zeichnen“
   calibrate: new LineDrawTool("Maßstab festlegen: eine Strecke nachziehen, deren echte Länge du kennst (z. B. ein bemaßtes Hallenmaß). Danach im Fenster die Länge eintragen.", (a, b) => {
     pendingCalibration = { a, b };
@@ -1095,6 +1099,13 @@ const detect = setupDetectUi({
   isTouch: () => document.documentElement.classList.contains("m"),
 });
 tools.detect = detect.tool;
+/* ---------- Standort: hier fängt man vor Ort mit der Kamera an ---------- */
+const stand = setupStand({
+  host: $("pl-canvas-host"), editor, viewport: () => canvas.viewport, canEdit: () => !viewOnly(), touch: () => document.documentElement.classList.contains("m"),
+  room: () => (liveOn() && live ? !!live.session : null), camera: () => openCamera(true), share: () => $("pl-live").click(),
+  detect: () => void detect.run(), walls: () => setTool("building"), done: () => setTool("select"), render: () => renderOver(),
+});
+tools.stand = stand.tool;
 /* ---------- 3D-Ansicht (nur ansehen) ---------- */
 const customerShare = setupCustomerShare({ editor, toast });
 const view3d = lazyView3d(() => editor.page, () => editor.assets, toast, { onShare: () => customerShare.open(), camera: { label: () => cameraLabel(), go: () => toCamera() } });
@@ -1175,7 +1186,9 @@ function setTool(t: ToolId): void {
   if (t !== "select" && t !== "detect") detect.hideOffer();
   currentTool = t;
   canvas.tool = tools[t];
+  if (t !== "select") stand.close();
   if (t === "building") { building.activate(); planCmdHelp = "building"; }
+  else if (t === "stand") planCmdHelp = "stand";
   else if (t === "detect") planCmdHelp = "detect";
   else if (t === "pipe" || t === "cable") planCmdHelp = t;
   else if (["building", "detect", "pipe", "cable"].includes(planCmdHelp ?? "")) planCmdHelp = null;
@@ -1397,7 +1410,8 @@ function render(): void {
     // Ebene als leicht farbige, durchscheinende Fläche; andere Ebenen nur ganz blass
     const tint = svgEl("rect", { x: -vp.width, y: -vp.height, width: vp.width * 3, height: vp.height * 3, fill: lvl.color, "fill-opacity": lvl.id === groundLevel(page).id ? 0.04 : 0.1, class: "pl-level-tint", "pointer-events": "none" });
     g.append(tint);
-    const ghost = svgEl("g", { class: "pl-level-ghost", opacity: 0.16, "pointer-events": "none" });
+    // Im Grundriss gemessen: Die Leitung wechselt die Höhe, Wände und alle Stücke sollen zusammen zu erkennen sein
+    const ghost = svgEl("g", { class: "pl-level-ghost", opacity: page.survey?.on ? 0.75 : 0.16, "pointer-events": "none" });
     const gctx: DrawCtx = { ...dctx, isSelected: () => false };
     for (const e of ordered) if (page.layers[layerOf(e)].visible && !onLevel(page, e, lvl.id) && e.type !== "measure" && e.type !== "note") drawElement(ghost, e, gctx);
     g.append(ghost);
@@ -1455,7 +1469,7 @@ function renderOver(): void {
   const o = canvas.overlayLayer;
   o.replaceChildren();
   tools[currentTool].overlay(o);
-  drawSurveyMarks(o);
+  drawSurveyMarks(o); stand.draw(o);
   updateFloats();
   mouseMenu.update();
 }
@@ -2758,7 +2772,9 @@ function openCamera(straight: boolean): void {
   if (viewOnly()) { toast("Hier kannst du nur ansehen."); return; }
   away?.end();
   planCmdHelp = "camera"; renderPanel(); surveyEdit?.close();
-  const page = editor.page, survey = page.survey;
+  const page = editor.page, survey = page.survey, onPlan = straight && firmWalls(page).length > 0 && (!!page.stand || !!survey?.on), yaw = survey?.yaw ?? 0;
+  /** Standort, an dem man inzwischen steht; kommt mit dem nächsten Stand in den Plan */
+  let spot: Point | null = null;
   const show = (then: "plan" | "3d" | "bom" | "sales", text: string) => {
     setTool("select"); fitAll();
     if (then === "3d") void view3d.open(); else if (then === "bom") bomDialog.open(); else if (then === "sales") salesDialog.open(); else toast(text);
@@ -2768,6 +2784,9 @@ function openCamera(straight: boolean): void {
     let draft = false;
     const label = straight ? "Weiter gemessen" : "Maß nehmen mit Kamera";
     const place = (p: typeof editor.project, s: Parameters<typeof m.insertSurvey>[1]): PlanPage => {
+      // Das Blatt mit dem Grundriss gibt es nicht mehr: Das Aufmaß bekommt ein eigenes
+      if (s.on && !(s.sheet && m.openOn(p, s.sheet, s))) delete s.on;
+      if (spot) { const g = p.pages.find((x) => x.id === page.id); if (g) g.stand = spot; }
       const have = s.sheet && p.pages.find((g) => g.id === s.sheet && g.survey);
       return have && m.updateSurvey(p, have.id, s, sizes().twin) ? have : m.insertSurvey(p, s, sizes().twin);
     };
@@ -2783,7 +2802,18 @@ function openCamera(straight: boolean): void {
       toast: (t, e) => toast(t, e ? "error" : "info"),
       // „Fertig“ kommt direkt danach und gehört noch zum selben Rückgängig-Schritt
       closed: () => { measuring = false; away = null; syncCameraWay(); setTimeout(() => { settle(); editor.notify(); offerStart(); }, 0); },
-      resume: survey ? { survey: { ...structuredClone(survey), sheet: page.id }, name: page.name, straight } : undefined,
+      plan: onPlan ? {
+        name: page.name, site: siteOf(page, yaw), at: page.stand ? intoSite(page.stand, yaw) : null,
+        survey: survey ? { ...structuredClone(survey), sheet: page.id } : { ...m.emptySurvey(), on: true, yaw: 0, sheet: page.id },
+        moved: (q) => {
+          spot = intoPage(q, yaw);
+          // die anderen im Raum sehen sofort, wo man steht
+          if (!live?.session || viewOnly()) return;
+          if (!draft) { editor.beginLive(); draft = true; }
+          const g = editor.project.pages.find((x) => x.id === page.id); if (g) { g.stand = spot; editor.notify(); }
+        },
+      } : undefined,
+      resume: survey && !onPlan ? { survey: { ...structuredClone(survey), sheet: page.id }, name: page.name, straight } : undefined,
       shared: () => !!live?.session && !viewOnly(),
       progress: (s) => {
         if (!live?.session || viewOnly()) return null;
@@ -2808,7 +2838,12 @@ function openCamera(straight: boolean): void {
 }
 $("pl-camera").addEventListener("click", () => openCamera(false));
 /** Weg zurück in die Kamera, in 2D und 3D gleich */
-const cameraLabel = (): string | null => (!editor.page.survey || viewOnly() || !document.documentElement.classList.contains("m") ? null : away?.page === editor.page.id ? "Zurück zur Kamera" : "Weiter messen");
+const cameraLabel = (): string | null => {
+  const g = editor.page, s = g.survey; if (viewOnly() || !document.documentElement.classList.contains("m")) return null;
+  if (s && away?.page === g.id) return "Zurück zur Kamera";
+  if (s && !s.on) return "Weiter messen";
+  return (s || g.stand) && firmWalls(g).length ? (s?.runs.length ? "Weiter messen" : "Kamera ab Standort") : null;
+};
 function syncCameraWay(): void {
   const b = $("pl-survey-more"), t = cameraLabel(); b.hidden = !t; b.replaceChildren(icon("camera", 22), t ?? "Weiter messen"); view3d.syncCamera();
 }
@@ -2833,7 +2868,7 @@ $("pl-survey-edit-btn").addEventListener("click", () => {
   }).catch(noAufmass);
 });
 /** Leiste über dem Blatt nur bei einem Kamera-Aufmaß; offenes Maß-Fenster folgt Änderungen (auch von anderen) */
-function syncSurvey(): void { if (away && !editor.project.pages.some((g) => g.id === away!.page)) away.end(); syncCameraWay(); $("pl-survey-bar").hidden = !editor.page.survey || viewOnly(); surveyEdit?.refresh(); }
+function syncSurvey(): void { if (away && !editor.project.pages.some((g) => g.id === away!.page)) away.end(); syncCameraWay(); { const s = editor.page.survey; $("pl-survey-bar").hidden = viewOnly() || (!s && !cameraLabel()); $("pl-survey-edit-btn").hidden = !s || !!s.on; } surveyEdit?.refresh(); }
 editor.onChange(syncSurvey); syncSurvey();
 /** Nummern der Strecken, solange das Maß-Fenster offen ist */
 function drawSurveyMarks(g: SVGGElement): void {
@@ -3053,6 +3088,7 @@ function setupTogether(): void {
       if (connectOn) setConnect(false);
       setTool("select");
     },
+    locked: syncSurvey,
     entered: (v) => { want3d = v === "3d"; },
     // am Handy steht die Teilnehmerliste hinter dem Personen-Symbol oben
     people: (el, inRoom) => { peopleHook?.(); if (inRoom && document.documentElement.classList.contains("m")) peopleSlot.replaceChildren(); else if (el.childElementCount) peopleSlot.replaceChildren(el); else peopleSlot.replaceChildren(); },

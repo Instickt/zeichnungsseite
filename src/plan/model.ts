@@ -348,6 +348,8 @@ export interface PlanPage {
   camera?: boolean;
   /** das Aufmaß dazu: damit lassen sich Maße anpassen und mit der Kamera weitermessen */
   survey?: Survey;
+  /** Standort: hier fängt man vor Ort mit der Kamera an (mm im Plan) */
+  stand?: Point;
   /** Ebenen (Einbauhöhen); fehlt = nur eine Ebene auf Bodenhöhe */
   levels?: PlanLevel[];
   /** aktuell bearbeitete Ebene */

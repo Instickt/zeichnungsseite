@@ -284,11 +284,14 @@ export function passThroughs(page: PlanPage): PassThrough[] {
     const ops = openings.filter((o) => o.wallId === w.id).map((o) => { const g = openingGeo(o, w); const s = openingSize(o); return g ? { rect: g.rect, z0: base + s.sill, z1: base + s.sill + s.height } : null; }).filter((x) => x !== null);
     return { w, P, z0: base, z1: base + w.height!, ops };
   });
+  // Begleitleitungen folgen der Hauptleitung. Läuft diese dicht an der Wand, liegt die Spur daneben rechnerisch in ihr: kein eigener Durchgang
+  const led = new Set(page.elements.flatMap((x) => (x.type === "pipe" && x.bundle && !x.lane ? [x.bundle] : [])));
+  const beside = new Set(page.elements.flatMap((x) => ((x.type === "pipe" || x.type === "duct") && x.bundle && x.lane && led.has(x.bundle) ? [x.id] : [])));
   const push = (m: PassThrough) => {
     // Begleitleitungen im Bündel: nur ein Hinweis je Stelle
     const same = out.find((x) => x.kind === m.kind && x.elementId === m.elementId && Math.hypot(x.x - m.x, x.y - m.y) < 400 && Math.abs(x.z - m.z) < 400);
     if (same) { if (same.lineId !== m.lineId && !same.alsoIds?.includes(m.lineId)) (same.alsoIds ??= []).push(m.lineId); return; }
-    out.push(m);
+    if (!beside.has(m.lineId)) out.push(m);
   };
   // Wände aus dem Kamera-Aufmaß: Die Leitung läuft genau auf der Wandfläche, die Durchgänge sind bekannt.
   // Kein Abstand zur Kante, denn die Länge dieser Wände ist nicht gemessen.
