@@ -6,6 +6,7 @@ import { cross, dist, mul, add, sub, unit, UP, v3, type Frame, type V3 } from ".
 import { fmt } from "./text";
 import { farSide, farSurf, legLength, type Along, type Heading, type Surface, type Survey } from "./survey";
 import { toThree } from "./tracker";
+import type { Face, SiteLevel } from "./walk";
 
 /** auf dem Kamerabild kräftiger als im Plan */
 const BRIGHT: Record<string, string> = { "#1565c0": "#3d9bff", "#6a1b9a": "#c77dff", "#00838f": "#2fd3e0", "#ef6c00": "#ffa040", "#6d6f73": "#d5d8dc" };
@@ -86,10 +87,50 @@ export class SurveyScene {
       m.position.copy(toThree(add(add(mul(add(a, b), 0.5), side, 17), surf.n, 25)));
     }
   }
+  /** Bekannte Wände, Türen und geplante Leitungen aus dem Grundriss: feine Linien im Kamerabild */
+  private known = new THREE.Group();
+  private marks: Label[] = [];
+  /** Wände als durchscheinende Flächen; was dahinter liegt, verdecken sie */
+  private faces = new THREE.Group();
+  private veil = new THREE.MeshBasicMaterial({ color: "#6fb1ff", transparent: true, opacity: 0.26, depthWrite: false });
+  private grid = new THREE.LineBasicMaterial({ color: "#dcecff", transparent: true, opacity: 0.55, depthWrite: false });
+  private block = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+  showWalls(on: boolean): void { this.faces.visible = on; }
+  private face(e: Face): void {
+    // Fläche in Metern: x an der Wand entlang, y hoch, Türen und Fenster ausgespart
+    const L = dist(e.a, e.b) / 1000, H = ((e.top ?? e.a.z + 2500) - e.a.z) / 1000; if (L < 0.02 || H < 0.02) return;
+    const s = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(L, 0), new THREE.Vector2(L, H), new THREE.Vector2(0, H)]), E = 0.002;
+    const gaps = e.open.map((o) => ({ x0: Math.max(E, o.x0 / 1000), x1: Math.min(L - E, o.x1 / 1000), y0: Math.max(E, (o.z0 - e.a.z) / 1000), y1: Math.min(H - E, (o.z1 - e.a.z) / 1000) })).filter((o) => o.x1 > o.x0 && o.y1 > o.y0);
+    for (const o of gaps) s.holes.push(new THREE.Path([new THREE.Vector2(o.x0, o.y0), new THREE.Vector2(o.x0, o.y1), new THREE.Vector2(o.x1, o.y1), new THREE.Vector2(o.x1, o.y0)]));
+    const g = new THREE.Group(), geo = new THREE.ShapeGeometry(s), hide = new THREE.Mesh(geo, this.block), veil = new THREE.Mesh(geo, this.veil); hide.renderOrder = -2; this.veil.side = THREE.DoubleSide;
+    // Raster von einem Meter: So sieht man, ob die Fläche wirklich auf der Wand liegt
+    const pts: THREE.Vector3[] = [], cut = (at: number, len: number, up: boolean) => { let from = 0; const B = gaps.filter((o) => (up ? at > o.x0 && at < o.x1 : at > o.y0 && at < o.y1)).map((o) => (up ? [o.y0, o.y1] : [o.x0, o.x1])).sort((a, b) => a[0] - b[0]); for (const [p, q] of [...B, [len, len]]) { if (p > from) pts.push(up ? new THREE.Vector3(at, from, 0) : new THREE.Vector3(from, at, 0), up ? new THREE.Vector3(at, p, 0) : new THREE.Vector3(p, at, 0)); from = Math.max(from, q); } };
+    for (let x = 1; x < L; x++) cut(x, H, true); for (let y = 1; y < H; y++) cut(y, L, false);
+    for (const o of gaps) pts.push(...[[o.x0, o.y0], [o.x0, o.y1], [o.x0, o.y1], [o.x1, o.y1], [o.x1, o.y1], [o.x1, o.y0], [o.x1, o.y0], [o.x0, o.y0]].map(([x, y]) => new THREE.Vector3(x, y, 0)));
+    g.add(hide, veil, new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), this.grid));
+    const X = toThree(unit(sub(e.b, e.a)), 1), Y = toThree(UP, 1); g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, new THREE.Vector3().crossVectors(X, Y))); g.position.copy(toThree(e.a));
+    this.faces.add(g);
+  }
+  site(edges: Face[], lines: { pts: V3[]; color: string }[], marks: Label[], levels: SiteLevel[] = []): void {
+    this.known.clear(); this.faces.traverse((o) => { if (o instanceof THREE.Mesh || o instanceof THREE.LineSegments) o.geometry.dispose(); }); this.faces.clear(); this.root.add(this.known, this.faces);
+    edges.forEach((e) => this.face(e));
+    // Ebenen des Plans als farbiger Strich rundum, beschriftet an den zwei längsten Wänden
+    const long = [...edges].sort((a, b) => dist(b.a, b.b) - dist(a.a, a.b)).slice(0, 2);
+    this.marks = [...marks, ...levels.flatMap((l) => long.filter((e) => e.top === null || l.z <= e.top).map((e) => ({ p: { ...mul(add(e.a, e.b), 0.5), z: l.z }, text: `${l.name} · ${fmt(l.z - e.a.z)}`, cls: "au-level" })))];
+    const rod = (a: V3, b: V3, r: number, color: string, o: number) => { const l = dist(a, b); if (l < 1) return; const m = new THREE.Mesh(this.rod, this.mat(color, o)); m.scale.set(r / 1000, l / 1000, r / 1000); m.position.copy(toThree(mul(add(a, b), 0.5))); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), toThree(unit(sub(b, a)), 1)); this.known.add(m); };
+    for (const e of edges) {
+      const up = (p: V3, z: number) => ({ ...p, z }), t = e.top ?? e.a.z + 600;
+      rod(e.a, e.b, 7, "#ffd166", 0.85); if (e.top !== null) rod(up(e.a, t), up(e.b, t), 5, "#ffd166", 0.5);
+      rod(e.a, up(e.a, t), 5, "#ffd166", 0.6); rod(e.b, up(e.b, t), 5, "#ffd166", 0.6);
+    }
+    for (const l of levels) for (const e of edges) if (e.top === null || l.z <= e.top) rod(add({ ...e.a, z: l.z }, e.n, 4), add({ ...e.b, z: l.z }, e.n, 4), 5, l.color, 0.9);
+    for (const l of lines) l.pts.forEach((p, i) => i && rod(l.pts[i - 1], p, 11, bright(l.color), 0.45));
+  }
   /** here = Raum, in dem gerade gemessen wird; alles andere liegt hinter der Wand und wird blass */
   draw(s: Survey, here: string | null = null): void {
     this.clear(this.fixed); this.bodies.forEach((b) => b.dispose()); this.bodies = []; this.tagHost.replaceChildren(); this.tags = [];
     const tag = (l: Label) => { const el = document.createElement("span"); el.className = `au-tag ${l.cls}`; el.textContent = l.text; this.tagHost.append(el); this.tags.push({ el, p: l.p }); };
+    this.marks.forEach(tag);
     for (const r of s.runs) r.legs.forEach((l, i) => {
       const near = !here || r.room === here;
       const a = i ? r.legs[i - 1].to : r.start;
@@ -147,5 +188,5 @@ export class SurveyScene {
       if (show) t.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
     }
   }
-  dispose(): void { this.clear(this.fixed); this.bodies.forEach((b) => b.dispose()); this.clear(this.moving); this.rod.dispose(); this.cube.dispose(); this.mats.forEach((m) => m.dispose()); this.mats.clear(); this.spare = []; }
+  dispose(): void { this.clear(this.fixed); this.bodies.forEach((b) => b.dispose()); this.clear(this.moving); this.site([], [], []); for (const m of [this.veil, this.grid, this.block]) m.dispose(); this.rod.dispose(); this.cube.dispose(); this.mats.forEach((m) => m.dispose()); this.mats.clear(); this.spare = []; }
 }

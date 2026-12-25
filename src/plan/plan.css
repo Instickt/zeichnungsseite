@@ -542,7 +542,7 @@ body .pl-start-choice button.pl-start-blue { background: linear-gradient(160deg,
 /* Kamera-Aufmaß im Plan: Maße anpassen, weiter messen */
 .pl-survey-bar { position: absolute; left: 10px; top: 10px; z-index: 6; display: flex; flex-wrap: wrap; gap: 8px; max-width: calc(100% - 20px); }
 body.bkb .pl-survey-bar button { min-height: 44px; padding: 6px 14px; border-radius: 12px; display: inline-flex; align-items: center; gap: 7px; font-weight: 700; background: #2f7be0; border: 1px solid #5a9bf0; color: #fff; }
-.pl-survey-bar[hidden] { display: none; }
+.pl-survey-bar[hidden], body.bkb .pl-survey-bar button[hidden] { display: none; }
 html:not(.m) #pl-survey-more { display: none; }
 .pl-survey-edit { position: fixed; z-index: 60; right: 16px; bottom: 16px; width: min(400px, calc(100vw - 20px)); max-height: min(52vh, 560px); overflow: auto; display: grid; gap: 10px; align-content: start; padding: 12px 14px 14px; border-radius: 16px; background: #1e242b; border: 1px solid #46505c; color: #e9edf1; box-shadow: 0 14px 44px rgba(0, 0, 0, .5); }
 .pl-survey-edit header { display: flex; align-items: center; } .pl-survey-edit h3 { flex: 1; margin: 0; font-size: 18px; color: #fff; } .pl-survey-edit p { margin: 0; font-size: 14.5px; color: #c9d0d8; }
@@ -650,3 +650,12 @@ body.bkb.plan-app .canvas-host .pl-height-tag { fill: #e6e8ec !important; font-s
 @media (max-width: 1500px) { html:not(.m) body.bkb.plan-app .bkb-bar button.rb#pl-insert-bg { white-space: normal; width: 74px; line-height: 1.05; text-align: center; } html:not(.m) body.bkb.plan-app .bkb-group[data-ribbon-panel="start"] > .group { gap: 1px; } }
 .pl-start-clip { margin: 2px 0; }
 body .pl-start-choice .pl-start-clip button.clip { min-height: 64px; padding: 0; border: 0; background: none; font-weight: 400; }
+
+/* Standort im Grundriss */
+.pl-stand-ring { fill: rgba(47, 123, 224, .22); stroke: #2f7be0; stroke-width: 1.5; } .pl-stand-dot { fill: #2f7be0; stroke: #fff; stroke-width: 2; } .pl-stand-man { fill: #fff; } .pl-stand-ghost { opacity: .6; }
+.pl-stand-pop { position: absolute; z-index: 12; width: 300px; display: grid; gap: 10px; padding: 12px 14px 14px; border-radius: 16px; background: #1e242b; border: 1px solid #46505c; color: #e9edf1; box-shadow: 0 14px 44px rgba(0, 0, 0, .5); }
+.pl-stand-pop[hidden] { display: none; } .pl-stand-pop header { display: flex; align-items: center; } .pl-stand-pop h4 { flex: 1; margin: 0; font-size: 17px; color: #fff; } .pl-stand-pop p { margin: 0; font-size: 14.5px; line-height: 1.4; color: #c9d0d8; }
+body.bkb .pl-stand-pop header button { width: 40px; height: 40px; padding: 0; border-radius: 50%; } .pl-stand-act { display: flex; flex-wrap: wrap; gap: 8px; } .pl-stand-act > * { flex: 1 1 auto; }
+body.bkb .pl-stand-act button { min-height: 40px; padding: 6px 14px; border-radius: 12px; font-weight: 700; }
+html.m .pl-stand-pop { left: 8px; right: 8px; bottom: 8px; width: auto; } html.m body.bkb .pl-stand-pop button { min-height: 48px; min-width: 48px; }
+html.m body.bkb .pl-survey-bar:has(~ .pl-stand-pop:not([hidden])) #pl-survey-more { display: none; }

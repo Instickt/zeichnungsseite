@@ -27,6 +27,16 @@ export const NEWS: NewsItem[] = [
   {
     date: "2026-12-25",
     area: "Leitungsplanung",
+    title: "Vor Ort im Grundriss weitermessen",
+    text: "Setz im Grundriss einen Punkt, an dem du stehst, und starte dort auf dem Handy die Kamera. Mit „Wände“ siehst du die Wände aus dem Plan im Bild, und die Leitung liegt sauber daran an, um Ecken, auf deinen Ebenen und durch die Decke bis ins nächste Stockwerk. Bereite den Besuch am PC vor, hol das Handy in den gemeinsamen Raum, und was du misst, steht sofort im Plan.",
+    image: "./news/standort-im-grundriss.webp",
+    imageAlt: "Links der Grundriss mit Standort und gemessener Leitung, rechts die Handykamera mit eingeblendeter Wand und Leitung",
+    href: "./planung.html",
+    linkText: "Standort setzen",
+  },
+  {
+    date: "2026-12-25",
+    area: "Leitungsplanung",
     title: "Hallen und Büros aus dem Plan zeichnen",
     text: "Das Programm erkennt jetzt auch Hallenpläne, Bürogeschosse und Läden: mit Toren, Fensterbändern und dünnen Trennwänden. Regale, Maschinen und Schreibtische lässt es weg. Ist der Plan groß, ziehst du einen Rahmen um den Teil, den du brauchst, und siehst danach nur noch diesen.",
     image: "./news/halle-bereich.webp",

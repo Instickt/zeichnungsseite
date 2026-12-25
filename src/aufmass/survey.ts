@@ -23,7 +23,7 @@ export interface Leg {
   /** Stück durch die Wand */
   through?: number;
 }
-export type RunEnd = { kind: "hole"; id: string } | { kind: "device"; id: string };
+export type RunEnd = { kind: "hole"; id: string } | { kind: "device"; id: string } | /** Gerät, das schon im Plan stand */ { kind: "plan"; id: string };
 export interface Run {
   id: string;
   room: string;
@@ -34,12 +34,14 @@ export interface Run {
   from: string | null;
   /** Gerät am Anfang */
   device?: string;
+  /** Gerät am Anfang, das schon im Plan stand */
+  at?: string;
   legs: Leg[];
   end?: RunEnd;
 }
 export interface Hole { id: string; n: number; p: V3; surf: Surface; /** Wanddicke in mm, null = offen */ thickness: number | null; measured?: boolean; room: string; toRoom?: string; /** Fläche, an der die Leitung ankam, wenn sie nicht durch diese, sondern durch eine andere Wand geht */ side?: Surface }
 export interface Dev { id: string; kind: DeviceKind; label: string; p: V3; surf: Surface; room: string }
-export interface Room { id: string; name: string; /** Höhe des Fußbodens in der gemeinsamen Welt; null = nicht gemessen */ floor: number | null }
+export interface Room { id: string; name: string; /** Höhe des Fußbodens in der gemeinsamen Welt; null = nicht gemessen */ floor: number | null; /** Standort in diesem Raum (nur mit Grundriss) */ spot?: { x: number; y: number } }
 export type Along = { second: boolean; duct: boolean; cond: boolean; elec: boolean };
 export interface Survey {
   v: 1;
@@ -59,6 +61,8 @@ export interface Survey {
   sheet?: string;
   /** Wände dazu sind im Plan angelegt */
   walls?: boolean;
+  /** liegt auf einem Blatt mit gezeichneten Wänden (Standort im Grundriss): keine eigenen Wände anlegen */
+  on?: boolean;
   /** Drehung im Plan, bleibt nach dem ersten Einfügen gleich */
   yaw?: number;
 }
@@ -250,6 +254,13 @@ export function connectHole(s: Survey, holeId: string, name: string, thickness: 
 }
 /** noch nicht verbundene Durchbrüche */
 export const openHoles = (s: Survey): Hole[] => s.holes.filter((h) => !h.toRoom);
+/** eigener Eintrag für den Raum, in dem man laut Grundriss steht; `same` vergleicht zwei Standorte */
+export function roomAtSpot(s: Survey, spot: { x: number; y: number }, name: string | null, floor: number, same: (a: { x: number; y: number }) => boolean): Room {
+  const have = s.rooms.find((r) => r.spot && r.floor === floor && same(r.spot)); if (have) return have;
+  const first = s.rooms.length === 1 && !s.rooms[0].spot && !s.runs.length ? s.rooms[0] : null, r = first ?? { id: newId("r"), name: "", floor };
+  if (first) r.name = ""; else s.rooms.push(r);
+  r.name = name ?? nextRoomName(s); r.floor = floor; r.spot = spot; return r;
+}
 export const nextRoomName = (s: Survey): string => { let n = 1; while (s.rooms.some((r) => r.name === `Raum ${n}`)) n++; return `Raum ${n}`; };
 
 /** Strecke auf eine Länge bringen: alles dahinter rückt mit */

@@ -7,6 +7,7 @@ import { help3d, helpBuilding, helpDetect } from "./buildingHelp";
 import { KLIMA_HELP } from "../klima/help";
 import { ELEKTRO_HELP } from "../elektro/help";
 import { helpCustomer } from "./overviewHelp";
+import { helpStand } from "./standHelp";
 import { helpCart } from "../shop/help";
 
 const dev = (x: number, y: number, label: string, color = "#1565c0") =>
@@ -215,6 +216,12 @@ export const CMD_HELP_PLAN: Record<string, HelpStep> = {
     why: "Aus dem Aufmaß entstehen Plan, 3D-Ansicht und Stückliste, Angebot und Rechnung rechnen damit weiter.",
     important: "Kameramaße sind ungefähr, wichtige Längen bitte nachmessen und eintippen. Vor dem ersten Messen gleichst du das Handy einmal am Zollstock ab. Die Wände in der 3D-Ansicht sind nur Anschauung, ihre Länge und Höhe sind nicht gemessen. Das Kamerabild bleibt auf deinem Gerät. Zahlen im Bild sind Beispiele.",
     svg: helpCamera,
+  },
+  stand: {
+    id: "stand", title: "Standort setzen", svg: helpStand,
+    text: "Tippe im Grundriss auf die Stelle, an der du vor Ort stehst. Auf dem Handy startest du dort den Kameramodus und zielst einmal auf zwei Ecken. Danach zeigst du nur noch, wo die Leitung lang soll. Um Ecken geht sie von selbst, „Durch die Wand“ führt in den nächsten Raum oder durch die Decke ins nächste Stockwerk. Mit „Wände“ blendest du die Wände aus dem Plan im Kamerabild ein und aus. Hast du Ebenen angelegt, rastet die Leitung auf deren Höhe ein. Stehen auf einer Ebene Wände, zählt sie als Stockwerk, und der Punkt gehört zu dem, das du gerade ansiehst.",
+    why: "Du bereitest den Besuch am PC vor und machst mit dem Handy im selben Raum genau dort weiter. Längen, Ecken und Wanddicken kommen aus dem Plan.",
+    important: "Der Plan braucht einen Maßstab und Wände, gezeichnet oder erkannt. Stimmt der Grundriss nicht mit dem Haus überein, stimmt auch das Aufmaß nicht. Wichtige Maße bitte nachmessen.",
   },
   live: {
     id: "live", title: "Gemeinsam",

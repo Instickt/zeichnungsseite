@@ -59,6 +59,23 @@ const decke = {
   weiter: "Tipp in der 3D-Ansicht auf [Umgebung einblenden]. Mit [Für Kunden teilen] kann dein Kunde das Haus selbst drehen.",
 };
 
+const besuch = {
+  id: "besuch", bereich: "Leitungsplanung", stufe: 1, seite: "planung.html",
+  titel: "Den Besuch beim Kunden vorbereiten", neu: ["Vor Ort im Grundriss weitermessen"],
+  ziel: "Du zeichnest einen Raum, setzt deinen Standort hinein und holst das Handy dazu. Beim Kunden fängst du mit der Kamera genau dort an.",
+  daten: [["Raum", "rund 5 × 4 m"], ["Wände", "2,50 m hoch"], ["Fürs Messen", "ein Handy mit Kamera"]],
+  schritte: [
+    { t: "Tipp auf [Gebäudeelemente] und zieh vier Wände auf, die zusammen einen Raum ergeben. Höhe **2,5**.",
+      tu: async (k) => { const m = P(k); await k.klick("#pl-zoom-in"); await k.klick("#pl-zoom-in"); await k.klick("#pl-building"); for (const [a, b] of [[[6000, 3000], [11600, 3300]], [[6000, 7300], [11600, 7600]], [[6000, 3300], [6300, 7300]], [[11300, 3300], [11600, 7300]]]) { if (!(await k.page.isVisible("#pl-bld-height"))) await k.klick("#pl-building"); await k.zieh(await m(...a), await m(...b)); await k.feld("#pl-bld-height", "2,5"); } k.pruefe("vier Wände", (await k.page.evaluate(() => window.__plan.editor.page.elements.filter((e) => e.type === "wall" && e.height === 2500).length)) === 4); return k.bild({ marken: ["#pl-building"], ausschnitt: [230, 60, 800, 500] }); } },
+    { t: "Tipp ganz links auf [Standort setzen] und dann im Raum auf die Stelle, an der du beim Kunden anfangen willst. Ungefähr reicht.",
+      tu: async (k) => { const m = P(k); await k.klick("#pl-stand"); await k.tipp(await m(8000, 5000)); await k.warte(300); k.pruefe("Standort sitzt", await k.page.evaluate(() => !!window.__plan.editor.page.stand)); k.zielbild = await k.bild({ ausschnitt: [330, 140, 660, 480], form: 660 / 480 }); return k.bild({ marken: ["#pl-stand", await m(8000, 5000)], ausschnitt: [0, 60, 900, 563] }); } },
+    { t: "Tipp auf [Handy dazuholen]. Hier legst du einen Raum an und schickst den Link zum Bearbeiten an dein Handy.",
+      tu: async (k) => { await k.klick("#pl-stand-share"); await k.warte(500); return k.bild({ marken: ["#live-create"], um: ["#live-create"], rand: 220 }); } },
+  ],
+  geschafft: ["Der blaue Punkt sitzt im Raum.", "Auf dem Handy steht im selben Plan der Knopf „Kamera ab Standort“."],
+  weiter: "Tipp auf dem Handy auf „Kamera ab Standort“ und ziele auf die zwei Ecken, die auf der Karte gelb sind. Danach zeigst du nur noch, wo die Leitung hin soll.",
+};
+
 const heizung = {
   id: "heizung", bereich: "Leitungsplanung", stufe: 1, seite: "planung.html",
   titel: "Heizung: ein Wohnzimmer, das warm wird",
@@ -82,5 +99,5 @@ const heizung = {
   weiter: "Stell den Vorlauf auf 35 °C. Reicht der Heizkörper noch? Probier dann [3. Fußbodenheizung] aus.",
   hinweis: "Das ist eine Vorplanung mit Richtwerten. Sie ersetzt nicht die Heizlast nach DIN EN 12831.",
 };
-export default [klima, decke, heizung];
+export default [klima, decke, besuch, heizung];
 export { klima, decke, heizung };
