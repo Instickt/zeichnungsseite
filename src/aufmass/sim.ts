@@ -54,11 +54,15 @@ export class SimTracker implements Tracker {
   adjust(tilt: number, eye?: number): void { this.tilt = tilt; if (eye) this.guess = eye; this.aim(); }
   /** So viel tiefer zeigt das Handy in Wirklichkeit, als der Sensor meldet (Grad) */
   bias(deg: number): void { this.error = deg; this.aim(); }
+  /** So weit ist der Drehsensor weggelaufen (Grad); die Seite dreht mit `turnBy` dagegen */
+  drift(deg: number): void { this.gone = deg; this.aim(); }
+  turnBy(deg: number): void { this.turned += deg; this.aim(); }
+  private gone = 0; turned = 0;
   private pad = document.createElement("canvas");
   grab(): View | null { const c = this.r?.domElement; if (!c) return null; this.r!.clear(); this.r!.render(this.house, this.cam); return shot(c, c.width, c.height, this.eye, this.pad); }
   private aim(): void {
-    const f = new THREE.Vector3(0, 0, -1).applyQuaternion(this.cam.quaternion), l = Math.hypot(f.x, f.z) || 1, k = this.reach / 1000 / l;
-    this.eye.quaternion.setFromAxisAngle(new THREE.Vector3(-f.z / l, 0, f.x / l), ((this.error - this.tilt) * Math.PI) / 180).multiply(this.cam.quaternion);
+    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ((this.gone + this.turned) * Math.PI) / 180).multiply(this.cam.quaternion), f = new THREE.Vector3(0, 0, -1).applyQuaternion(q), l = Math.hypot(f.x, f.z) || 1, k = this.reach / 1000 / l;
+    this.eye.quaternion.setFromAxisAngle(new THREE.Vector3(-f.z / l, 0, f.x / l), ((this.error - this.tilt) * Math.PI) / 180).multiply(q);
     this.eye.position.set(f.x * k, this.guess === null ? this.cam.position.y : this.guess / 1000, f.z * k); this.eye.updateMatrixWorld(true);
   }
   /** Standort und Blickpunkt in mm */
@@ -66,7 +70,7 @@ export class SimTracker implements Tracker {
   async start(stage: HTMLElement, scene: THREE.Scene): Promise<void> {
     const r = this.r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setPixelRatio(Math.min(2, devicePixelRatio)); r.autoClear = false; stage.append(r.domElement);
     if (this.cam.position.lengthSq() === 0) this.look(v3(1500, -2600, 1500), v3(1360, -260, 500));
-    const size = () => { r.setSize(stage.clientWidth, stage.clientHeight); this.cam.aspect = stage.clientWidth / stage.clientHeight; this.cam.updateProjectionMatrix(); this.eye.aspect = this.cam.aspect; this.eye.updateProjectionMatrix(); }; size(); addEventListener("resize", size);
+    const size = () => { r.setSize(stage.clientWidth, stage.clientHeight); this.cam.aspect = stage.clientWidth / stage.clientHeight; /* wie beim Handy gilt der Blickwinkel für die lange Seite */ this.cam.fov = this.eye.fov = this.cam.aspect > 1 && document.documentElement.classList.contains("m") ? (Math.atan(Math.tan((33 * Math.PI) / 180) / this.cam.aspect) * 360) / Math.PI : 66; this.cam.updateProjectionMatrix(); this.eye.aspect = this.cam.aspect; this.eye.updateProjectionMatrix(); }; size(); addEventListener("resize", size);
     this.loop = () => {
       this.onSight(this.lost ? null : rayOf(this.eye.position, this.eye.quaternion));
       r.clear(); r.render(this.house, this.cam); r.clearDepth(); r.render(scene, this.eye);

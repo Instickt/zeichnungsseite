@@ -1,6 +1,7 @@
 /**
  * Woher weiß das Programm, wohin die Kamera zeigt? Aus Neigung und Drehung des Handys und der Höhe, in der man es hält.
  * Eine Raumerkennung (WebXR) gibt es bewusst nicht: Sie braucht helle, gemusterte Räume und lief auf echten Handys zu unzuverlässig.
+ * Der Drehsensor läuft beim Umdrehen langsam weg; das berichtigt `anchor.ts` am Kamerabild (`turnBy`).
  * Kamera-Welt: Millimeter, z = Höhe über dem Boden, Ursprung unter dem Handy. Das Kamerabild bleibt auf dem Gerät und wird nicht gespeichert.
  */
 import * as THREE from "three";
@@ -19,6 +20,8 @@ export interface Tracker {
   readonly reach?: number;
   /** Blickwinkel der langen Bildseite (Grad), wenn er aus den Bildern bekannt ist: Dann liegen die Linien genau auf den Wänden */
   lens?(fov: number): void;
+  /** Der Drehsensor ist weggelaufen: ab jetzt so viel weiter drehen (Grad, von oben gegen den Uhrzeigersinn) */
+  turnBy?(deg: number): void;
   /** Bild der Kamera, verkleinert und in Graustufen, für die Suche nach Türen und Fenstern. null = gerade keins */
   grab?(): View | null;
   /** Kamera für die Beschriftungen */
@@ -31,6 +34,8 @@ export interface Tracker {
 export const fromThree = (p: { x: number; y: number; z: number }, k = 1000): V3 => v3(p.x * k, -p.z * k, p.y * k);
 export const toThree = (p: V3, k = 0.001): THREE.Vector3 => new THREE.Vector3(p.x * k, p.z * k, -p.y * k);
 export const rayOf = (pos: THREE.Vector3, q: THREE.Quaternion): Ray => ({ o: fromThree(pos), d: fromThree(new THREE.Vector3(0, 0, -1).applyQuaternion(q), 1) });
+/** Blick durch eine Stelle im Bild (−1…1, y nach oben) */
+export const rayThrough = (cam: THREE.Camera, x: number, y: number): Ray => { const d = new THREE.Vector3(x, y, 0.5).unproject(cam).sub(cam.position).normalize(); return { o: fromThree(cam.position), d: fromThree(d, 1) }; };
 
 function makeRenderer(): THREE.WebGLRenderer {
   const r = new THREE.WebGLRenderer({ alpha: true, antialias: true, powerPreference: "high-performance" });
@@ -86,6 +91,8 @@ export class TiltTracker implements Tracker {
   readonly reach = REACH;
   private long = LONG_FOV; private size = () => {};
   lens(fov: number): void { this.long = fov; this.size(); }
+  private yaw = 0; private goal = new THREE.Quaternion();
+  turnBy(deg: number): void { this.yaw += deg * Math.PI / 180; this.goal.premultiply(new THREE.Quaternion().setFromAxisAngle(this.cam.up, deg * Math.PI / 180)); }
   private pad = document.createElement("canvas");
   grab(): View | null { const v = this.video; return v && this.seen && v.readyState > 1 ? shot(v, v.videoWidth, v.videoHeight, this.cam, this.pad) : null; }
   async start(stage: HTMLElement, scene: THREE.Scene): Promise<void> {
@@ -101,13 +108,14 @@ export class TiltTracker implements Tracker {
     const size = () => { const w = stage.clientWidth || innerWidth, h = stage.clientHeight || innerHeight; r.setSize(w, h); this.cam.aspect = w / h; this.cam.fov = fovFor(w / h, v.videoWidth / v.videoHeight || w / h, this.long); this.cam.updateProjectionMatrix(); };
     this.size = size; size(); v.addEventListener("resize", size); window.addEventListener("resize", size); this.off.push(() => window.removeEventListener("resize", size));
     this.cam.position.set(0, this.eye / 1000, 0);
-    const e = new THREE.Euler(), back = new THREE.Quaternion(-Math.SQRT1_2, 0, 0, Math.SQRT1_2), z = new THREE.Vector3(0, 0, 1), scr = new THREE.Quaternion(), goal = new THREE.Quaternion(), fix = new THREE.Quaternion(), fwd = new THREE.Vector3(), side = new THREE.Vector3();
+    const e = new THREE.Euler(), back = new THREE.Quaternion(-Math.SQRT1_2, 0, 0, Math.SQRT1_2), z = new THREE.Vector3(0, 0, 1), scr = new THREE.Quaternion(), goal = this.goal, up = new THREE.Vector3(0, 1, 0), fix = new THREE.Quaternion(), fwd = new THREE.Vector3(), side = new THREE.Vector3();
     const turn = (ev: DeviceOrientationEvent) => {
       if (ev.beta === null || ev.gamma === null) return;
       const k = Math.PI / 180;
       e.set(ev.beta * k, (ev.alpha ?? 0) * k, -ev.gamma * k, "YXZ");
       goal.setFromEuler(e).multiply(back).multiply(scr.setFromAxisAngle(z, -(screen.orientation?.angle ?? 0) * k));
       if (this.tilt) { fwd.set(0, 0, -1).applyQuaternion(goal); side.set(-fwd.z, 0, fwd.x); if (side.lengthSq() > 1e-6) goal.premultiply(fix.setFromAxisAngle(side.normalize(), -this.tilt * k)); }
+      if (this.yaw) goal.premultiply(fix.setFromAxisAngle(up, this.yaw));
       if (!this.seen) this.cam.quaternion.copy(goal);
       this.seen = true;
     };
