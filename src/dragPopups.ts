@@ -73,6 +73,9 @@ function up(e: PointerEvent): void {
 /* ---------- Griff-Symbol ---------- */
 const grips = new Map<HTMLElement, HTMLElement>();
 let frame = 0;
+/** Neu suchen und Verdeckung prüfen: nach einer Änderung an der Seite, sonst nur ab und zu. Dazwischen folgt der Griff nur dem Fenster. */
+let dirty = true, nextFull = 0;
+const lastPos = new WeakMap<HTMLElement, string>();
 const visible = (el: HTMLElement): boolean => el.isConnected && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
 
 function newGrip(): HTMLElement {
@@ -93,11 +96,13 @@ function covered(el: HTMLElement, r: DOMRect): boolean {
     return !!hit && el.contains(hit);
   });
 }
-function place(el: HTMLElement, g: HTMLElement): void {
-  const r = el.getBoundingClientRect();
+function place(el: HTMLElement, g: HTMLElement, full: boolean): void {
+  const r = el.getBoundingClientRect(), pos = `${r.left} ${r.top} ${r.width} ${r.height} ${window.innerWidth} ${window.innerHeight}`;
+  if (!full && lastPos.get(el) === pos) return;
+  lastPos.set(el, pos);
   // füllt das Fenster den Bildschirm, gibt es nichts zu verschieben
-  const full = r.height > window.innerHeight - 40;
-  const off = full || (drag?.el !== el && covered(el, r));
+  const fills = r.height > window.innerHeight - 40;
+  const off = fills || (drag?.el !== el && covered(el, r));
   g.style.display = off ? "none" : "";
   if (off) return;
   const inside = r.top < ABOVE;
@@ -108,6 +113,9 @@ function place(el: HTMLElement, g: HTMLElement): void {
 /** Sichtbare Pop-ups suchen, Griffe setzen bzw. entfernen und an der Oberkante mitführen */
 function sync(): void {
   frame = 0;
+  const now = performance.now(), full = dirty || now > nextFull;
+  if (!full) { for (const [el, g] of grips) place(el, g, false); schedule(); return; }
+  dirty = false; nextFull = now + 250;
   for (const [el, g] of grips) if (!visible(el) || g.parentElement !== el) { g.remove(); grips.delete(el); }
   for (const el of document.querySelectorAll<HTMLElement>(POPUP_SEL)) {
     if (grips.has(el) || el.closest(FIXED_SEL) || !visible(el)) continue;
@@ -117,7 +125,7 @@ function sync(): void {
     try { g.popover = "manual"; g.showPopover(); } catch { /* ältere Browser: normale feste Position */ }
     grips.set(el, g);
   }
-  for (const [el, g] of grips) place(el, g);
+  for (const [el, g] of grips) place(el, g, true);
   if (grips.size) schedule();
 }
 function schedule(): void { if (!frame) frame = requestAnimationFrame(sync); }
@@ -155,6 +163,8 @@ export function installPopupDrag(): void {
       // sofort wieder geöffnet: Das Fenster liegt nun über seinem alten Griff – neuen setzen
       if (opened && m.attributeName === "open") { grips.get(t)?.remove(); }
     }
+    // während ein Fenster offen ist und nur gezeichnet wird, reicht die Prüfung alle 250 ms
+    if (!muts.every((m) => m.target instanceof SVGElement)) dirty = true;
     schedule();
   });
   obs.observe(document.documentElement, { attributes: true, attributeOldValue: true, attributeFilter: ["open", "hidden", "class"], childList: true, subtree: true });

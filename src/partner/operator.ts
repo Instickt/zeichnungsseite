@@ -25,7 +25,7 @@ async function op<T>(action: string, body: object = {}): Promise<T> {
   if (!r.ok) throw new Error(r.status === 429 ? "Zu viele Versuche. Bitte in 15 Minuten noch einmal." : r.status === 503 ? "Auf dem Server fehlt noch der Betreiber-Code." : d.error || "Das hat nicht geklappt.");
   return d;
 }
-const page = (...kids: Node[]) => root.replaceChildren(h("header", { class: "top" }, h("div", { class: "w" }, h("img", { src: "./brand/shop-bkb-logo.png", alt: "Shop-BKB" }), h("b", { text: "Lieferanten" }))), h("main", {}, h("div", { class: "w" }, ...kids)));
+const page = (...kids: Node[]) => root.replaceChildren(h("header", { class: "top" }, h("div", { class: "w" }, h("img", { src: "./brand/shop-bkb-logo.webp", alt: "Shop-BKB" }), h("b", { text: "Lieferanten" }))), h("main", {}, h("div", { class: "w" }, ...kids)));
 /** Rückfrage vor allem, was Lieferanten oder Kunden sofort merken */
 function ask(title: string, text: string, yes: string, fn: () => Promise<void>): void {
   const d = h("dialog", { "aria-label": title }), shut = () => { d.close(); d.remove(); }, err = h("p", { class: "g", role: "alert" });

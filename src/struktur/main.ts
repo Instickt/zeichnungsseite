@@ -27,7 +27,7 @@ import {
   type Mark, type Shape, type Status, type StrukturDoc, type TemplateId, type Topic, type ViewKind,
 } from "./model";
 import { layout, type Layout, type TextWidth } from "./layout";
-import { DARK, LIGHT, contentSvg, defs, standaloneSvg } from "./render";
+import { DARK, LIGHT, contentSvg, defs, nodeSvg, standaloneSvg } from "./render";
 import { STEPS_SM } from "./help";
 import { setupSaveReminder } from "../saveReminder";
 import "../mobile/shell";
@@ -433,10 +433,23 @@ function openLink(t: Topic): void {
 
 /* ---------- Auswahl, Bearbeiten ---------- */
 function select(id: string | null): void {
-  if (pendingBefore !== null) checkpoint();
+  const typed = pendingBefore !== null;
+  if (typed) checkpoint();
+  const was = selected;
   selected = id;
-  for (const g of vp.querySelectorAll<SVGGElement>(".sm-node")) g.classList.toggle("selected", g.dataset.id === id);
-  render(false);
+  // nur markiert, am Plan selbst ist nichts anders: die zwei betroffenen Themen neu zeichnen statt alles
+  const box = vp.querySelector(".sm-nodes");
+  if (!L || !box || typed) { render(false); return; }
+  const topics = byId(), nums = numbering(shownRoot());
+  for (const x of new Set([was, id])) {
+    const n = x ? L.nodes.get(x) : undefined, t = x ? topics.get(x) : undefined, old = x ? box.querySelector(`.sm-node[data-id="${CSS.escape(x)}"]`) : null;
+    if (!n || !t || !old) continue;
+    const tmp = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    tmp.innerHTML = nodeSvg(n, t, DARK, x === id, L.view === "struktur" ? nums.get(n.id) ?? "" : undefined, true);
+    old.replaceWith(tmp.firstElementChild!);
+  }
+  for (const row of $("sm-outline").querySelectorAll<HTMLElement>(".sm-ol-row")) { const on = String(row.dataset.id === id); if (row.getAttribute("aria-selected") !== on) row.setAttribute("aria-selected", on); }
+  renderRibbon(); renderPanel(); renderFloat();
 }
 let editing: { id: string; el: HTMLTextAreaElement; was: string } | null = null;
 function startEdit(id: string, initial?: string): void {

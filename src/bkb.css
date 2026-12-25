@@ -1150,3 +1150,14 @@ body.bkb .w3-skrow { display: contents; }
 .count-info { width: min(34rem, 94vw); max-width: none; max-height: 90dvh; overflow: auto; box-sizing: border-box; font-size: 1rem; }
 .count-info h2 { outline: none; } .count-info h3 { margin: 0.7rem 0 0.1rem; font-size: 0.95rem; } .count-info p { margin: 0; line-height: 1.45; } .count-info p:last-of-type { margin: 0.8rem 0; }
 body .count-info button { min-height: 44px; width: 100%; }
+
+/* Beim Laden springt nichts: Platz für das, was erst das Programm einsetzt (Symbole, Einträge im Menüband). Neue Höhen mit tests/e2e/step165.mjs prüfen. */
+body.bkb .bkb-brand > .brand-name:first-child { margin-left: calc(20px + 0.45rem); }
+@media (min-width: 1000px) {
+  html:not(.m) body.bkb.asm-app .bkb-bar { min-height: 85.4px; }
+  html:not(.m) body.bkb.plan-app .bkb-tabs { min-height: 38px; }
+  html:not(.m) body.bkb.plan-app .bkb-bar { min-height: 77px; }
+  html:not(.m) body.bkb.kl-app .bkb-bar { min-height: 74px; }
+}
+@media (min-width: 1421px) { html:not(.m) body.bkb.asm-app .bkb-bar { min-height: 103.4px; } }
+@media (min-width: 1000px) and (max-width: 1500px) { html:not(.m) body.bkb.plan-app .bkb-bar { min-height: 87px; } }

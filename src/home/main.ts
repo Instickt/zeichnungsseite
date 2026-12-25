@@ -18,6 +18,8 @@ import { AUTOSAVE_KEY } from "../struktur/model";
 import { enterCode } from "../live/code";
 import { liveOn } from "../live/config";
 import "../mobile/shell";
+import { fetchAreas, thrifty } from "../nextArea";
+import { whenIdle } from "../idle";
 import { countVisit } from "../live/visits";
 import heft from "./uebungen.json";
 import { CLIPS, clipButton, openFromHash } from "../videos/videos";
@@ -31,7 +33,7 @@ export function greeting(hour: number): string {
 }
 
 const codeBtn = document.getElementById("cta-code");
-if (codeBtn && liveOn()) { codeBtn.hidden = false; codeBtn.addEventListener("click", () => enterCode()); }
+if (codeBtn) { codeBtn.hidden = !liveOn(); codeBtn.addEventListener("click", () => enterCode()); }
 
 const g = document.getElementById("hero-greet");
 if (g) g.textContent = greeting(new Date().getHours());
@@ -80,14 +82,14 @@ function countUp(root: HTMLElement): void {
 }
 
 // CAD-Kern (größte Datei der Anwendung) im Leerlauf schon in den Browser-Zwischenspeicher holen,
-// damit „3D-CAD“ danach schneller startet. Nicht bei aktivem Datensparmodus.
+// damit „3D-CAD“ danach schneller startet. Nicht bei aktivem Datensparmodus und nicht bei langsamem Netz.
 {
-  const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
-  if (!saveData) window.addEventListener("load", () => setTimeout(() => {
+  // erst die Programmteile der Bereiche (klein), dann der Kern
+  if (!thrifty()) whenIdle(() => void fetchAreas().then(() => {
     const l = document.createElement("link");
     l.rel = "prefetch"; l.href = cadWasmUrl; l.as = "fetch";
     document.head.append(l);
-  }, 1500));
+  }));
 }
 
 countVisit("start");

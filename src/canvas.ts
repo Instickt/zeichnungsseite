@@ -46,6 +46,8 @@ export class DrawingCanvas {
    * eigene Ebenen) und erst beim Loslassen oder nach kurzem Stillstand neu gezeichnet. So läuft es auch bei großen Plänen flüssig.
    */
   onGlide: ((t: string) => void) | null = null;
+  /** auch das Mausrad bewegt erst das fertige Bild: lohnt sich nur bei Plänen mit vielen Teilen, sonst wird gleich scharf gezeichnet */
+  glideWheel = false;
   /** Mausposition in mm, oder null wenn außerhalb. */
   onCursor: (world: Point | null) => void = () => {};
 
@@ -287,7 +289,7 @@ export class DrawingCanvas {
         // Trackpad-Pinch liefert ctrlKey; normales Mausrad zoomt ebenfalls
         const factor = Math.exp(-ev.deltaY * (ev.ctrlKey ? 0.01 : 0.0015));
         this.viewport.zoomAt(p, factor);
-        this.renderSoon(true);
+        this.renderSoon(!this.glideWheel);
       },
       { passive: false },
     );
