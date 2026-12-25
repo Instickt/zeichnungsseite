@@ -1,4 +1,4 @@
-// Schritt 198: Grundriss auf Handy und Tablet hochladen, hoch und quer. Der Plan muss beim Festlegen vom Maßstab frei bleiben.
+// Schritt 199: Grundriss auf Handy und Tablet hochladen, hoch und quer. Der Plan muss beim Festlegen vom Maßstab frei bleiben.
 import { chromium } from "playwright-core";
 import { BASE, reporter, skipStartChoice } from "./helpers.mjs";
 const SHOT = process.env.SHOT_DIR ?? "", r = reporter(), file = new URL("./assets/wohnhaus.png", import.meta.url).pathname, errors = [];
@@ -6,7 +6,7 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH 
 skipStartChoice(browser);
 for (const [name, width, height] of [["Handy hoch", 412, 860], ["kleines Handy", 360, 640], ["Handy quer", 860, 412], ["kleines Handy quer", 640, 360], ["Tablet hoch", 768, 1024], ["Tablet quer", 1024, 768], ["PC", 1280, 800]]) {
   const touch = name !== "PC", ctx = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch }), p = await ctx.newPage(); p.setDefaultTimeout(15000); p.on("pageerror", (e) => errors.push(`${name}: ${e.message}`));
-  const shot = async (n) => { if (SHOT) { await p.waitForTimeout(400); await p.screenshot({ path: `${SHOT}/198-${name.replace(/ /g, "-")}-${n}.png` }); } };
+  const shot = async (n) => { if (SHOT) { await p.waitForTimeout(400); await p.screenshot({ path: `${SHOT}/199-${name.replace(/ /g, "-")}-${n}.png` }); } };
   try {
     await p.goto(new URL("planung.html", BASE).href); await p.waitForFunction(() => window.__plan?.detect); await p.setInputFiles("#pl-file-bg", file);
     await p.waitForFunction(() => window.__plan.tool === "calibrate" && window.__plan.editor.page.background); await p.waitForTimeout(500); await shot("1");
