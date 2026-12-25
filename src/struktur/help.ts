@@ -27,6 +27,19 @@ function helpName(): string {
   ${txt(10, 145, "Doppelklick oder F2 – oder einfach lostippen", 8, "#8d96a1")}`, "Animation: Hauptthema anklicken und umbenennen", BG);
 }
 
+function helpAccount(): string {
+  const map = (x: number, y: number) => `${curve(x, y, x + 26, y - 14, "#4aa3ff")}${curve(x, y, x + 26, y + 14, "#ffa630")}${rootPill(x, y, 34, "Umbau")}${pill(x + 40, y - 14, 30, "Bad", "#4aa3ff")}`;
+  const cloud = `<path d="M118 62h26a9 9 0 0 0 1.4-17.9A14 14 0 0 0 119 41.6 10.3 10.3 0 0 0 118 62z" fill="#1d4f31" stroke="#43c46a" stroke-width="1.6"/>`;
+  const dot = (a: string, b: string, t: string) => `<circle r="4" fill="#8fe0a5" opacity="0">${anim("opacity", "0;0;1;1;0;0", t)}${move(`${a};${a};${a};${b};${b};${b}`, t)}</circle>`;
+  return svgFrame(`
+  <rect x="10" y="38" width="86" height="66" rx="5" fill="#262b32" stroke="#5b646f"/><path d="M38 112h30" stroke="#5b646f" stroke-width="3"/>${map(36, 72)}${txt(53, 126, "PC im Büro", 8, "#8d96a1", 400, 'text-anchor="middle"')}
+  <rect x="178" y="26" width="72" height="90" rx="9" fill="#262b32" stroke="#5b646f"/>${appear(0.62, map(200, 72))}${txt(214, 126, "Handy", 8, "#8d96a1", 400, 'text-anchor="middle"')}
+  ${cloud}${txt(131, 78, "Konto", 8, "#8fe0a5", 700, 'text-anchor="middle"')}
+  ${appear(0.22, pill(76, 86, 34, "Küche", "#ffa630"))}${appear(0.62, pill(240, 86, 34, "Küche", "#ffa630"))}
+  ${dot("84 70", "122 54", "0;0.3;0.34;0.44;0.47;1")}${dot("142 54", "184 70", "0;0.46;0.5;0.6;0.63;1")}
+  ${txt(10, 145, "Hier ändern, überall sehen", 8, "#8d96a1")}`, "Animation: Eine Änderung am PC erscheint über das Konto auch am Handy", BG);
+}
+
 function helpGuest(): string {
   const tag = (x: number, y: number, w: number, label: string, c: string, bg: string) => `<rect x="${x}" y="${y}" width="${w}" height="10" rx="5" fill="${bg}" stroke="${c}"/>${txt(x + w / 2, y + 7.3, label, 6.5, "#fff", 600, 'text-anchor="middle"')}`;
   return svgFrame(`
@@ -135,5 +148,6 @@ export const STEPS_SM: HelpStep[] = [
   { id: "tasks", title: "Aufgaben und Termine", text: "Rechts unter „Als Aufgabe“ gibst du Status, Beginn, Ende und Verantwortliche ein. In der Roadmap wird daraus ein Balken, mit nur einem Datum ein Meilenstein.", why: "So wird aus der Sammlung ein Plan, den alle verstehen.", important: "Was du nicht einträgst, bleibt leer und erscheint als „ohne Termin“. Es wird nichts erfunden.", svg: helpTasks },
   { id: "live", title: "Gemeinsam bearbeiten", text: "„Gemeinsam“ legt einen Raum an. Du bekommst zwei Links: einen zum Mitarbeiten und einen nur zum Ansehen. 2 bis 15 Personen sind gleichzeitig drin (voreingestellt 3) – mit Chat und Sprechen. Du legst als Besitzer die Spielregeln fest.", why: "Alle sehen sofort denselben Stand – kein Hin- und Herschicken von Dateien.", important: "Der Raum liegt verschlüsselt auf dem bkbCAD-X-Server (Cloudflare), der Schlüssel steht im Link. Nur bei Missbrauch greift der Betreiber sichtbar ein. Deine eigene Mindmap bleibt unberührt; nach „Verlassen“ ist sie wieder da.", svg: helpLive },
   { id: "guest", title: "Einen Ast für Gäste freigeben", text: "Ast markieren, „Für Gast freigeben“ drücken und den Gast-Link schicken. Bis zu 3 Gäste sind zusätzlich zu den Personen im Raum dabei.", why: "So holst du dir Rückmeldung zu einem Thema, ohne die ganze Mindmap zu zeigen.", important: "Der Gast sieht den Ast mit allem darunter, auch Notizen. Er legt eigene Punkte an und löscht nur seine eigenen. Sie kommen in deine Mindmap, solange du sie offen hast, sonst beim nächsten Öffnen.", svg: helpGuest },
+  { id: "konto", title: "Im Konto speichern", text: "„Im Konto“ legt die Mindmap in dein Konto bei „Mein Betrieb“. Danach wird jede Änderung von selbst gesichert, und du öffnest sie am Handy, am PC und in der App.", why: "Du fängst im Büro an und machst auf der Baustelle weiter.", important: "Dein Team sieht eine Mindmap erst, wenn du „Fürs Team“ antippst. Ohne deine Zustimmung bleibt alles auf dem Gerät.", svg: helpAccount },
   { id: "export", title: "Exportieren", text: "„Export“ speichert die aktuelle Ansicht als PDF, PNG oder SVG, die Gliederung als Text oder die Aufgaben als CSV für Excel.", why: "Zum Ausdrucken, Weiterschicken oder fürs Angebot.", important: "Mit „Speichern“ legst du die Datei auf deinem Gerät ab – sie wird nirgendwohin gesendet.", svg: helpExport },
 ];

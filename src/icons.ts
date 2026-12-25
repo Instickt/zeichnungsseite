@@ -172,6 +172,7 @@ export const ICONS: Record<string, string> = {
   expand: '<path d="M4 6h16M4 12h16M4 18h16" stroke-dasharray="2 2"/><path d="m9 9 3-3 3 3M9 15l3 3 3-3"/>',
   task: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8 12 3 3 5-6"/>',
   person: '<circle cx="12" cy="8" r="3.4"/><path d="M5 20c0-4 3-6.8 7-6.8s7 2.8 7 6.8"/>',
+  cloud: '<path d="M7 19h10a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.1 10.2 4.5 4.5 0 0 0 7 19z"/><path d="M9.4 13.6l2 2 3.6-3.8"/>',
   people: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6"/><circle cx="17" cy="9" r="2.4"/><path d="M15.5 14.2c3 .2 5.5 2.4 5.5 5.8"/>',
   logo: '<path d="M4 18 12 4l8 14z"/><path d="M8 18l4-7 4 7"/>',
   meet: '<rect x="2.5" y="5" width="8.5" height="6.5" rx="1.5"/><rect x="13" y="5" width="8.5" height="6.5" rx="1.5"/><rect x="2.5" y="13.5" width="8.5" height="6.5" rx="1.5"/><path d="M13 13.5h8.5v4.5H17l-2.5 2v-2H13z"/>',

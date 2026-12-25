@@ -32,6 +32,7 @@ import { STEPS_SM } from "./help";
 import { setupSaveReminder } from "../saveReminder";
 import "../mobile/shell";
 import { countVisit } from "../live/visits";
+import { setupMapSync, type MapSync } from "./accountSync";
 const reminder = setupSaveReminder(() => save(), "„Öffnen“");
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -108,12 +109,14 @@ function commit(fn: () => void, opts: { animate?: boolean } = {}): void {
   undoStack.push(before); if (undoStack.length > 200) undoStack.shift();
   redoStack.length = 0;
   doc.title = doc.root.text;
+  helpFor = "";
   autosave();
   reminder.changed();
   render(opts.animate ?? true);
 }
 function restore(s: string): void {
   if (locked()) return;
+  if (!live.session) konto?.back(s);
   const me = guestMe(), old = JSON.parse(s) as StrukturDoc;
   doc = me ? guestRestore(doc, old, me, old.view) : old;
   if (selected && !find(doc.root, selected)) selected = doc.root.id;
@@ -126,7 +129,10 @@ function autosave(): void {
   // im Live-Raum: in den Raum (und dessen Kopie auf diesem Gerät), die eigene Mindmap bleibt unberührt
   if (live.session) { live.session.changed(); return; }
   try { localStorage.setItem(AUTOSAVE_KEY, serialize(doc)); } catch { /* privates Fenster */ }
+  konto?.changed();
 }
+/** Mindmap im Konto von „Mein Betrieb“ */
+let konto: MapSync | null = null;
 
 /* ---------- Ansicht (Verschieben/Zoomen) ---------- */
 function applyVp(smooth = false): void {
@@ -283,8 +289,11 @@ function renderOutline(): void {
 /* ---------- Eigenschaften rechts ---------- */
 let panelKey = "";
 let liveHelp = false;
+/** Hilfe zu einem gerade benutzten Knopf, bis zur nächsten Änderung am Thema */
+let helpFor = "";
 function guideStep(): string {
   if (liveHelp) return "live";
+  if (helpFor) return helpFor;
   const r = doc.root;
   const defaultNames = new Set(["Hauptthema", ...TEMPLATES.map((t) => fromTemplate(t.id).root.text)]);
   if (defaultNames.has(r.text)) return "name";
@@ -307,7 +316,7 @@ function renderPanel(): void {
   const scroll = panel.scrollTop;
   panel.replaceChildren();
   const step = guideStep();
-  const guide = guidePanel({ id: "sm-guide", steps: liveOn() ? STEPS_SM : STEPS_SM.filter((x) => x.id !== "live" && x.id !== "guest"), current: step === "done" ? "" : step, open: guideOpen, before: areaClips("struktur"), onToggle: () => { guideOpen = !guideOpen; panelKey = ""; renderPanel(); } });
+  const guide = guidePanel({ id: "sm-guide", steps: STEPS_SM.filter((x) => (liveOn() || (x.id !== "live" && x.id !== "guest")) && (x.id !== "konto" || !$("sm-konto").hidden)), current: step === "done" ? "" : step, open: guideOpen, before: areaClips("struktur"), onToggle: () => { guideOpen = !guideOpen; panelKey = ""; renderPanel(); } });
   if (step === "done") guide.querySelectorAll(".pl-guide-step").forEach((li) => { li.classList.remove("now", "next"); li.classList.add("done"); const m = li.querySelector(".pl-guide-mark"); if (m) m.textContent = "✓"; li.querySelector("details")?.removeAttribute("open"); });
   if (!t) { panel.append(guide, h("section", { class: "panel-section" }, h("h2", { text: "Eigenschaften" }), h("p", { class: "help", text: "Tippe ein Thema an, um es zu bearbeiten." }))); panel.scrollTop = scroll; return; }
   const sec = h("section", { class: "panel-section sm-props", id: "sm-props" });
@@ -767,6 +776,7 @@ function save(): void {
 function load(d: StrukturDoc, msg?: string): void {
   if (locked()) return;
   if (count(doc.root) > 1 || doc.root.children.length) undoStack.push(snapshot());
+  konto?.leave(snapshot());
   doc = d; selected = d.root.id; focusId = null; L = null;
   autosave(); render(false); fit(false);
   if (msg) toast(msg);
@@ -1123,7 +1133,19 @@ if (!restored && !(liveOn() && /[#&]live=/.test(location.hash))) openNewDialog(t
 // in einem anderen Bereich abgehakt (anderer Tab): Stand übernehmen
 window.addEventListener("storage", (e) => {
   if (e.key !== AUTOSAVE_KEY || !e.newValue || live.session) return;
-  try { doc = parse(e.newValue); render(false); } catch { /* ignorieren */ }
+  try { doc = parse(e.newValue); render(false); konto?.changed(); } catch { /* ignorieren */ }
+});
+konto = setupMapSync({
+  doc: () => doc, busy: () => !!live.session || !!editing || pendingBefore !== null, save, toast, button: $("sm-konto") as HTMLButtonElement,
+  newMap: () => openNewDialog(), help: () => { helpFor = "konto"; panelKey = ""; renderPanel(); },
+  open: (d, name) => load(d, `„${name}“ geöffnet.`),
+  take: (d) => {
+    doc = d; undoStack.length = 0; redoStack.length = 0;
+    if (!selected || !find(doc.root, selected)) selected = doc.root.id;
+    if (focusId && !find(doc.root, focusId)) focusId = null;
+    try { localStorage.setItem(AUTOSAVE_KEY, serialize(doc)); } catch { /* privates Fenster */ }
+    render(false);
+  },
 });
 
 // Testzugang (nur lesend/steuernd, keine Daten nach außen)
