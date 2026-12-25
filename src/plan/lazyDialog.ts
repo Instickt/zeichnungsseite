@@ -6,7 +6,7 @@ import { whenIdle } from "../idle";
 
 type Toast = (t: string, k?: "info" | "error") => void;
 
-export function lazyDialog(load: () => Promise<{ open: () => void }>, toast: Toast): { open: () => void } {
+export function lazyDialog(load: () => Promise<{ open: () => void }>, toast: Toast): { open: () => void; /** geladenes Fenster, für Aufrufe mit Angaben */ get: () => Promise<{ open: () => void } | null> } {
   let dialog: { open: () => void } | null = null, loading: Promise<void> | null = null, wanted = false;
   const get = () => (loading ??= load().then((d) => { dialog = d; if (wanted) { wanted = false; d.open(); } }, () => {
     loading = null;
@@ -14,5 +14,5 @@ export function lazyDialog(load: () => Promise<{ open: () => void }>, toast: Toa
     wanted = false;
   }));
   whenIdle(() => void get(), 1000);
-  return { open: () => { if (dialog) { dialog.open(); return; } wanted = true; void get(); } };
+  return { get: async () => { await get(); return dialog; }, open: () => { if (dialog) { dialog.open(); return; } wanted = true; void get(); } };
 }

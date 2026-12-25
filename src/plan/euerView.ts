@@ -1,7 +1,7 @@
 /**
  * Dialog „Einnahmenüberschussrechnung“ (über einen kleinen Knopf bei der Rechnung erreichbar).
  * Erfassung von Einnahmen und Ausgaben, Übernahme der eigenen Rechnungen, PDF-Belege im Browser lesen,
- * Prüfliste, Ergebnis und PDF. Alles bleibt auf diesem Gerät.
+ * Prüfliste, Ergebnis und PDF. Alles bleibt auf diesem Gerät, außer man verbindet die Betriebs-App.
  */
 import { loadPdf } from "../pdf";
 import { headRow, labelCells } from "./cardTable";
@@ -14,6 +14,8 @@ import {
 import { EUER_HELP, EUER_TIPS } from "./euerHelp";
 import { setupSaveReminder } from "../saveReminder";
 import { showMissing } from "../missing";
+import { appSync } from "./appSync";
+import { appBar } from "./appBar";
 
 type Attrs = Record<string, string>;
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Attrs = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -37,6 +39,9 @@ export function setupEuerDialog(env: Env): { open: () => void; dialog: HTMLDialo
   let company: Company = loadCompany();
   let data: EuerData = loadEuer(Number(env.today().slice(0, 4)));
   let previewUrl = "";
+  const app = appSync(), bar = appBar("eu-app", app);
+  /** Eigene Einträge und die bezahlten Rechnungen der Betriebs-App */
+  const whole = (): EuerData => ({ ...data, entries: [...data.entries, ...app.appEntries()] });
 
   const dlg = h("dialog", { id: "pl-euer", class: "sheet-dialog pl-sales-dialog pl-euer-dialog", "aria-label": "Einnahmenüberschussrechnung" });
   document.body.append(dlg);
@@ -68,6 +73,7 @@ export function setupEuerDialog(env: Env): { open: () => void; dialog: HTMLDialo
   const frame = h("iframe", { id: "eu-preview", class: "sl-preview", title: "Vorschau" });
   dlg.append(
     h("div", { class: "sheet-head" }, h("h2", { text: "Einnahmenüberschussrechnung" }), h("label", { class: "eu-year" }, "Jahr ", year), btnExplain, addIn, addOut, fromInv, btnPdfIn, btnPdfOut, pdfIn, pdfOut, fileSave, fileOpen, fileIn, btnPdf, close),
+    bar.el,
     h("div", { class: "sl-body" }, left, h("div", { class: "sl-right" }, sum, checks, frame)),
   );
   close.addEventListener("click", () => dlg.close());
@@ -96,7 +102,7 @@ export function setupEuerDialog(env: Env): { open: () => void; dialog: HTMLDialo
       env.toast(`EÜR aus „${f.name}“ geladen.`);
     } catch (e) { env.toast((e as Error).message, "error"); }
   });
-  const persist = () => { const e = saveEuer(data); if (e) env.toast(e, "error"); reminder.changed(); };
+  const persist = () => { const e = saveEuer(data); if (e) env.toast(e, "error"); reminder.changed(); app.changed(); };
   const small = () => company.smallBusiness;
   year.addEventListener("change", () => {
     const y = Number(year.value);
@@ -137,7 +143,7 @@ export function setupEuerDialog(env: Env): { open: () => void; dialog: HTMLDialo
   btnPdf.addEventListener("click", async () => {
     try {
       await loadPdf();
-      const r = euerPdf(data, company, env.today(), true);
+      const r = euerPdf(whole(), company, env.today(), true);
       const url = URL.createObjectURL(new Blob([r.bytes.slice().buffer as ArrayBuffer], { type: "application/pdf" }));
       const a = h("a", { href: url, download: r.filename });
       document.body.append(a); a.click(); a.remove();
@@ -191,7 +197,7 @@ export function setupEuerDialog(env: Env): { open: () => void; dialog: HTMLDialo
       acts.append(ok);
     }
     const del = h("button", { type: "button", class: "sl-mini", id: id("del"), text: "×", title: "Eintrag löschen", "aria-label": "Eintrag löschen" });
-    del.addEventListener("click", () => { data.entries = data.entries.filter((x) => x.id !== e.id); persist(); render(); });
+    del.addEventListener("click", () => { app.forget(e.id); data.entries = data.entries.filter((x) => x.id !== e.id); persist(); render(); });
     acts.append(del);
     const src = e.source === "pdf" ? `aus PDF: ${e.file ?? ""}` : e.source === "rechnung" ? "aus eigener Rechnung" : "";
     return h("tr", { id: `eu-row-${i}`, class: `eu-${e.kind}` + (e.check ? " eu-check" : "") },
@@ -199,6 +205,12 @@ export function setupEuerDialog(env: Env): { open: () => void; dialog: HTMLDialo
       paidCell, h("td", {}, number), h("td", {}, party, text, ...(src ? [h("small", { class: "help", text: src })] : [])), h("td", {}, net), h("td", {}, vat), h("td", {}, cat),
       h("td", { class: "num" + (g === null ? " sl-open" : ""), text: g === null ? "fehlt" : euro(g) }), acts);
   }
+
+  /** Rechnung aus der Betriebs-App: nur zum Lesen, geändert wird sie dort */
+  const appRow = (e: EuerEntry, i: number): HTMLElement => h("tr", { id: `eu-row-${i}`, class: `eu-${e.kind} eu-from-app` },
+    h("td", { class: "eu-kind", text: "＋", title: "Einnahme" }), h("td", { text: e.paid.split("-").reverse().join(".") }), h("td", { text: e.number }),
+    h("td", {}, `${e.party} · ${e.text}`, h("small", { class: "help", text: "aus der Betriebs-App" })), h("td", { class: "num", text: euro(e.net ?? 0) }), h("td", { text: `${small() ? 0 : e.vat} %` }),
+    h("td", { text: (INCOME_CATS as Record<string, string>)[e.category] ?? e.category }), h("td", { class: "num", text: euro(entryGross(e, small()) ?? 0) }), h("td", { class: "sl-acts" }));
 
   function render(): void {
     year.value = String(data.year);
@@ -213,15 +225,15 @@ export function setupEuerDialog(env: Env): { open: () => void; dialog: HTMLDialo
       h("div", { class: "eu-who" }, h("span", { text: who || "Firmendaten fehlen noch" }), toCompany),
       h("label", { class: "field sl-field" }, h("span", { text: "Art des Betriebs / Tätigkeit" }), activity),
     );
-    const shown = data.entries.map((e, i) => ({ e, i })).filter(({ e }) => !e.paid || e.paid.startsWith(`${data.year}-`))
+    const shown = whole().entries.map((e, i) => ({ e, i })).filter(({ e }) => !e.paid || e.paid.startsWith(`${data.year}-`))
       .sort((a, b) => (a.e.paid || "9999").localeCompare(b.e.paid || "9999"));
     const table = h("table", { class: "sl-pos eu-table" },
       h("thead", {}, h("tr", {}, ...["", "Zahlungsdatum", "Beleg", "Kunde/Lieferant · Text", small() ? "Betrag" : "Netto", "USt", "Kategorie", "Brutto", ""].map((t) => h("th", { text: t })))));
     const tb = h("tbody");
-    for (const { e, i } of shown) tb.append(row(e, i));
+    for (const { e, i } of shown) tb.append(e.source === "app" ? appRow(e, i) : row(e, i));
     table.append(tb);
     labelCells(table);
-    const other = data.entries.length - shown.length;
+    const other = whole().entries.length - shown.length;
     btnExplain.textContent = explainOpen ? "Erklärung ausblenden" : "So funktioniert's";
     btnExplain.setAttribute("aria-expanded", String(explainOpen));
     left.replaceChildren(...(explainOpen ? [explain()] : []), head, h("div", { class: "sl-pos-wrap" }, table),
@@ -248,13 +260,13 @@ export function setupEuerDialog(env: Env): { open: () => void; dialog: HTMLDialo
 
   let pvTimer = 0;
   function refreshSide(): void {
-    const r = compute(data, small());
+    const r = compute(whole(), small());
     sum.replaceChildren(
       h("div", {}, h("span", { text: "Betriebseinnahmen" }), h("strong", { id: "eu-in", text: euro(r.incomeSum) })),
       h("div", {}, h("span", { text: "Betriebsausgaben" }), h("strong", { id: "eu-out", text: euro(r.expenseSum) })),
       h("div", { class: "sl-gross " + (r.profit >= 0 ? "eu-win" : "eu-loss") }, h("span", { text: r.profit >= 0 ? "Gewinn" : "Verlust" }), h("strong", { id: "eu-profit", text: euro(Math.abs(r.profit)) })),
     );
-    const cs = checkEuer(data, company);
+    const cs = checkEuer(whole(), company);
     const miss = cs.filter((c) => c.level === "fehlt");
     checks.replaceChildren(
       h("h3", { class: "sub-h", text: miss.length === 1 ? "Es fehlt 1 Angabe" : miss.length ? `Es fehlen ${miss.length} Angaben` : "Angaben vollständig" }),
@@ -269,7 +281,7 @@ export function setupEuerDialog(env: Env): { open: () => void; dialog: HTMLDialo
       try {
         await loadPdf();
         if (!dlg.open) return;
-        const p = euerPdf(data, company, env.today(), false);
+        const p = euerPdf(whole(), company, env.today(), false);
         if (previewUrl) URL.revokeObjectURL(previewUrl);
         previewUrl = URL.createObjectURL(new Blob([p.bytes.slice().buffer as ArrayBuffer], { type: "application/pdf" }));
         frame.src = previewUrl + "#toolbar=0&view=FitH";
@@ -289,9 +301,16 @@ export function setupEuerDialog(env: Env): { open: () => void; dialog: HTMLDialo
     return ids.map((id) => document.getElementById(id));
   });
 
+  app.onChange((loaded) => {
+    if (app.state() === "gespeichert") reminder.saved();
+    if (!dlg.open || (!loaded && app.state() !== "gespeichert")) return;
+    if (loaded) { company = loadCompany(); data = loadEuer(data.year); render(); } else if (!left.contains(document.activeElement)) render();
+  });
+
   return {
     dialog: dlg,
     open(): void {
+      if (app.state() !== "laeuft") void app.sync();
       company = loadCompany();
       data = loadEuer(data.year);
       render();

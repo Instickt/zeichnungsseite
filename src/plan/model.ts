@@ -461,6 +461,8 @@ export interface PlanProject {
   assembly: Assembly;
   /** Montage- und Inbetriebnahmeprotokolle Klima (freiwillig) */
   protocols?: KlimaProtocol[];
+  /** Kennung des Plans in der Betriebs-App. Name und Anschrift des Kunden stehen nie im Plan, nur im Konto. */
+  appPlan?: string;
   /** Kundenübersicht: offene Punkte, Auswahl und Link (freiwillig) */
   customer?: CustomerPage;
   /** Bestellliste bei einem Lieferanten: gewählte Artikel, eigene Mengen und was dazukommt (freiwillig) */

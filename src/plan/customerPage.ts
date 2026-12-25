@@ -33,9 +33,10 @@ export function parseCustomer(v: unknown): CustomerPage | undefined {
   return JSON.stringify(out) === JSON.stringify(base) ? undefined : out;
 }
 
-/** Projekt zum Weitergeben: ohne den Link des eigenen Kunden */
+/** Projekt zum Weitergeben: ohne den Link des eigenen Kunden und ohne die Zuordnung in der Betriebs-App */
 export function withoutLink(p: PlanProject): PlanProject {
-  return p.customer?.link ? { ...p, customer: { ...p.customer, link: null } } : p;
+  const { appPlan, ...rest } = p, q: PlanProject = appPlan ? rest : p;
+  return q.customer?.link ? { ...q, customer: { ...q.customer, link: null } } : q;
 }
 
 /** Was auf der Kundenseite steht. Nie dabei: Personal, Notizen, Bauteile der Schritte, Messwerte der Protokolle. */

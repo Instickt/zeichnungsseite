@@ -45,6 +45,18 @@ const read = (d: unknown): Cart | null => {
   const c = (d as RawCart).cart; if (!c) return null;
   return { id: c.id, total: Number(c.subtotal?.amount ?? 0), lines: (c.lineItems ?? []).map((l) => ({ id: l.id, key: `${l.source?.catalogReference?.catalogItemId ?? ""}|${l.source?.catalogReference?.options?.variantId ?? ""}`, quantity: l.quantityInfo?.confirmedQuantity ?? 0 })) };
 };
+/** Ist jemand mit einem Kundenkonto angemeldet? Steht im Cookie des Shops, ohne Anfrage. */
+export function memberHere(): boolean {
+  try { const c = document.cookie.split("; ").find((x) => x.startsWith(`${COOKIE}=`)); return !!c && JSON.parse(decodeURIComponent(c.slice(COOKIE.length + 1)))?.tokens?.refreshToken?.role === "member"; } catch { return false; }
+}
+/** Verlängert eine abgelaufene Anmeldung. Klappt das nicht, bleibt alles, wie es ist. */
+export async function renewMember(): Promise<boolean> {
+  try {
+    const c = document.cookie.split("; ").find((x) => x.startsWith(`${COOKIE}=`)), d = c ? JSON.parse(decodeURIComponent(c.slice(COOKIE.length + 1))) : null, t = d?.tokens?.refreshToken;
+    if (t?.role !== "member" || typeof d.clientId !== "string") return false;
+    client ||= d.clientId; await token({ refresh_token: t.value, grantType: "refresh_token" }, "member"); return true;
+  } catch { return false; }
+}
 const PATH = "/ecom/v2/carts/current";
 async function current(): Promise<Cart | null> {
   try { return read(await call("GET", PATH)); } catch (e) { if ((e as { status?: number }).status === 404) return null; throw e; }

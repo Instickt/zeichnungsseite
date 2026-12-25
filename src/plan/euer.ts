@@ -1,7 +1,7 @@
 /**
  * Einnahmenüberschussrechnung (EÜR, Gewinnermittlung nach § 4 Abs. 3 EStG) als Übersicht zur Vorbereitung.
  *
- * - Alles bleibt auf diesem Gerät (localStorage). PDF-Belege werden nur im Browser gelesen,
+ * - Alles bleibt auf diesem Gerät (localStorage), außer man verbindet die Betriebs-App (appSync.ts). PDF-Belege werden nur im Browser gelesen,
  *   weder hochgeladen noch gespeichert; übernommen werden nur die erkannten Zahlen.
  * - Es wird nichts erfunden: Erkanntes aus PDFs ist „zu prüfen“, fehlende Angaben bleiben leer und
  *   werden gemeldet. Der PDF-Export ist erst ohne offene Punkte möglich.
@@ -64,7 +64,8 @@ export interface EuerEntry {
   /** Steuerbetrag (bei Übernahme exakt vom Beleg); null = aus Netto × Satz */
   vatAmount: number | null;
   category: string;
-  source: "hand" | "rechnung" | "pdf";
+  /** app = bezahlte Rechnung aus der Betriebs-App, nur zum Lesen und nie hier gespeichert */
+  source: "hand" | "rechnung" | "pdf" | "app";
   /** Rechnung aus der App (id), damit sie nicht doppelt übernommen wird */
   ref?: string;
   /** aus PDF erkannt und noch nicht bestätigt */
@@ -81,6 +82,18 @@ export interface EuerData {
 }
 
 const uid = () => `eu-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+
+/** Tag, an dem eine Rechnung bezahlt wurde; leer = offen. Steht nur in der EÜR, damit es nie zwei Angaben gibt. */
+export const invoicePaid = (data: EuerData, id: string): string => data.entries.find((e) => e.ref === id)?.paid ?? "";
+/** Zahlung einer eigenen Rechnung eintragen oder (leer) zurücknehmen. false: in der Rechnung fehlen noch Preise. */
+export function setInvoicePaid(data: EuerData, d: SalesDoc, c: Company, paid: string): boolean {
+  const have = data.entries.find((e) => e.ref === d.id);
+  if (have) { have.paid = paid; return true; }
+  const [e] = entriesFromInvoices([d], c, data);
+  if (!paid) return true;
+  if (!e) return false;
+  data.entries.push({ ...e, paid }); return true;
+}
 
 export function newEntry(kind: EntryKind, small: boolean): EuerEntry {
   return { id: uid(), kind, paid: "", docDate: "", number: "", party: "", text: "", net: null, vat: small ? 0 : 19, vatAmount: null, category: kind === "einnahme" ? (small ? "klein" : "umsatz") : "waren", source: "hand", check: false };
@@ -173,7 +186,7 @@ export function entriesFromInvoices(docs: SalesDoc[], c: Company, data: EuerData
     if (t.open || !d.positions.some((p) => p.line === "item")) return [];
     const rate: EuerVat = t.noVat ? 0 : (t.byRate[0]?.rate ?? 19);
     return [{
-      id: uid(), kind: "einnahme" as const, paid: "", docDate: d.date, number: d.number, party: d.customer.name, text: d.subject || "Rechnung",
+      id: `eu-r-${d.id}`, kind: "einnahme" as const, paid: "", docDate: d.date, number: d.number, party: d.customer.name, text: d.subject || "Rechnung",
       net: t.net, vat: rate, vatAmount: t.noVat ? 0 : t.vat, category: c.smallBusiness ? "klein" : d.reverseCharge ? "steuerfrei" : "umsatz",
       source: "rechnung" as const, ref: d.id, check: false,
     }];

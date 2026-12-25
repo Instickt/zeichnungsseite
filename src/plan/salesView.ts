@@ -1,6 +1,6 @@
 /**
  * Dialog „Angebot / Rechnung“: Firmendaten mit Logo, Kunde, Positionen (aus der Stückliste oder von Hand),
- * Prüfung der Pflichtangaben, Vorschau und PDF. Alles bleibt auf diesem Gerät.
+ * Prüfung der Pflichtangaben, Vorschau und PDF. Alles bleibt auf diesem Gerät, außer man verbindet die Betriebs-App.
  */
 import { loadPdf } from "../pdf";
 import { headRow, labelCells } from "./cardTable";
@@ -13,6 +13,9 @@ import {
 import { setupEuerDialog } from "./euerView";
 import { setupSaveReminder } from "../saveReminder";
 import { showMissing } from "../missing";
+import { appSync, type AppCustomer } from "./appSync";
+import { appBar } from "./appBar";
+import { invoicePaid, loadEuer, saveEuer, setInvoicePaid } from "./euer";
 
 type Attrs = Record<string, string>;
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Attrs = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -37,14 +40,19 @@ interface Env {
   editor: PlanEditor;
   toast: (t: string, kind?: "info" | "error") => void;
   today: () => string;
+  /** Kunde der Betriebs-App, dem der offene Plan zugeordnet ist; leer = keiner */
+  planCustomer?: () => string;
 }
 
-export function setupSalesDialog(env: Env): { open: () => void; dialog: HTMLDialogElement } {
+export function setupSalesDialog(env: Env): { open: (id?: string) => void; openEuer: () => void; dialog: HTMLDialogElement } {
   let company: Company = loadCompany();
   let docs: SalesDoc[] = loadDocs();
   let cur: SalesDoc | null = null;
   let tab: "firma" | "dokument" | "positionen" = "dokument";
   let previewUrl = "";
+  const app = appSync(), bar = appBar("sl-app", app);
+  /** Papier, das nach dem Abgleich gezeigt werden soll (?papier=…) */
+  let wanted = "";
 
   const dlg = h("dialog", { id: "pl-sales", class: "sheet-dialog pl-sales-dialog", "aria-label": "Angebot und Rechnung" });
   document.body.append(dlg);
@@ -67,6 +75,7 @@ export function setupSalesDialog(env: Env): { open: () => void; dialog: HTMLDial
   const frame = h("iframe", { id: "sl-preview", class: "sl-preview", title: "Vorschau" });
   dlg.append(
     h("div", { class: "sheet-head" }, h("h2", { text: "Angebot / Rechnung" }), docSel, btnNewOffer, btnNewInv, btnEuer, fileSave, fileOpen, fileIn, btnToInv, btnDel, btnPdf, close),
+    bar.el,
     h("div", { class: "sl-body" }, h("div", { class: "sl-left" }, tabs, form), h("div", { class: "sl-right" }, sum, checks, frame)),
   );
   close.addEventListener("click", () => dlg.close());
@@ -100,8 +109,8 @@ export function setupSalesDialog(env: Env): { open: () => void; dialog: HTMLDial
       env.toast(`${r.docs.length} Dokument(e) aus „${f.name}“ geladen.`);
     } catch (e) { env.toast((e as Error).message, "error"); }
   });
-  const persistDocs = () => { const e = saveDocs(docs); if (e) env.toast(e, "error"); reminder.changed(); };
-  const persistCompany = () => { const e = saveCompany(company); if (e) env.toast(e, "error"); reminder.changed(); };
+  const persistDocs = () => { const e = saveDocs(docs); if (e) env.toast(e, "error"); reminder.changed(); app.changed(); };
+  const persistCompany = () => { const e = saveCompany(company); if (e) env.toast(e, "error"); reminder.changed(); app.changed(); };
   const upd = (fn: (d: SalesDoc) => void, rerender = false) => {
     if (!cur) return;
     fn(cur);
@@ -113,11 +122,14 @@ export function setupSalesDialog(env: Env): { open: () => void; dialog: HTMLDial
   const projectName = () => env.editor.project.meta.name || "";
   const create = (type: DocType) => {
     cur = newDoc(type, company, docs, env.today(), projectName());
+    const p = app.customers().find((x) => x.id === env.planCustomer?.());
+    if (p) fillCustomer(cur, p);
     if (!company.name) tab = "firma"; else tab = "dokument";
     docs.push(cur);
     persistDocs();
     render();
   };
+  const fillCustomer = (d: SalesDoc, p: AppCustomer) => Object.assign(d.customer, { name: p.name, street: p.strasse, zip: p.plz, city: p.ort, appId: p.id });
   btnNewOffer.addEventListener("click", () => create("angebot"));
   /** Rechnung: übernimmt automatisch alles aus dem Angebot (gewähltes oder letztes Angebot dieses Projekts). */
   const invoiceFromOffer = (offer: SalesDoc) => {
@@ -137,6 +149,7 @@ export function setupSalesDialog(env: Env): { open: () => void; dialog: HTMLDial
   btnDel.addEventListener("click", () => {
     if (!cur) return;
     if (!confirmDelete.checked) { env.toast("Zum Löschen zuerst „wirklich löschen“ anhaken."); return; }
+    app.forget(cur.id);
     docs = docs.filter((x) => x.id !== cur!.id);
     persistDocs();
     cur = docs.at(-1) ?? null;
@@ -205,7 +218,7 @@ export function setupSalesDialog(env: Env): { open: () => void; dialog: HTMLDial
     vat.value = String(c.defaultVat);
     vat.addEventListener("change", () => set("defaultVat")(Number(vat.value) as VatRate));
     return [
-      h("p", { class: "help", text: "Deine Firmendaten werden nur in diesem Browser gespeichert und für alle Angebote und Rechnungen verwendet. Nichts wird hochgeladen." }),
+      h("p", { class: "help", text: app.connected() ? "Deine Firmendaten gelten für alle Angebote und Rechnungen. Sie liegen auf diesem Gerät und in deiner Betriebs-App." : "Deine Firmendaten werden nur in diesem Browser gespeichert und für alle Angebote und Rechnungen verwendet. Nichts wird hochgeladen." }),
       h("h3", { class: "sub-h", text: "Logo und Gestaltung" }),
       h("div", { class: "sl-grid" }, field("Logo (PNG, JPG, SVG)", logoIn), logoPrev, logoDel, field("Akzentfarbe", accent), field("Logo-Position", pos), field("Briefkopf", style)),
       h("h3", { class: "sub-h", text: "Firma" }),
@@ -249,14 +262,26 @@ export function setupSalesDialog(env: Env): { open: () => void; dialog: HTMLDial
     valid.value = d.validUntil;
     valid.addEventListener("change", () => setD("validUntil")(valid.value));
     const inv = d.type === "rechnung";
+    const pick = h("select", { id: "sl-cu-app" }, new Option("Kunde wählen", ""), ...app.customers().map((p) => new Option([p.name, p.ort].filter(Boolean).join(", "), p.id, false, p.id === cu.appId)));
+    pick.addEventListener("change", () => upd((x) => { const p = app.customers().find((y) => y.id === pick.value); if (p) fillCustomer(x, p); else delete x.customer.appId; }, true));
+    const paid = h("input", { type: "date", id: "sl-paid", max: env.today() });
+    paid.value = invoicePaid(loadEuer(new Date().getFullYear()), d.id);
+    paid.addEventListener("change", () => {
+      const data = loadEuer(new Date().getFullYear());
+      if (!setInvoicePaid(data, d, company, paid.value)) { paid.value = ""; env.toast("In dieser Rechnung fehlen noch Preise.", "error"); return; }
+      const e = saveEuer(data); if (e) env.toast(e, "error"); else env.toast(paid.value ? "Eingetragen. Die Zahlung steht jetzt auch in der EÜR." : "Die Rechnung steht wieder auf offen.");
+      app.changed();
+    });
     return [
       h("div", { class: "sl-grid" },
         field(`${DOC_LABEL[d.type]}snummer *`, text("sl-number", d.number, setD("number")), inv ? "fortlaufend und nur einmal vergeben" : ""),
         field("Datum *", date),
         inv ? field("Leistungsdatum / -zeitraum *", text("sl-service", d.serviceDate, setD("serviceDate"), "z. B. 14.12.2026 oder 01.12. – 12.12.2026")) : field("Gültig bis", valid),
         field("Projekt", text("sl-project", d.project, setD("project"))),
+        ...(inv ? [field("Geld ist da seit", paid, "leer = noch offen")] : []),
       ),
       h("h3", { class: "sub-h", text: "Kunde" }),
+      ...(app.customers().length ? [field("Aus deiner Betriebs-App", pick)] : []),
       h("div", { class: "sl-grid" },
         field("Name / Firma *", text("sl-cu-name", cu.name, setC("name"))),
         field("Ansprechpartner", text("sl-cu-contact", cu.contact, setC("contact"))),
@@ -417,19 +442,36 @@ export function setupSalesDialog(env: Env): { open: () => void; dialog: HTMLDial
   }
   showMissing(dlg, () => { const m = missingIds(); return [...m[tab], ...(["firma", "dokument", "positionen"] as const).filter((t) => t !== tab && m[t].length).map((t) => `sl-tab-${t}`)].map((id) => document.getElementById(id)); });
 
+  const showWanted = () => {
+    const d = docs.find((x) => x.id === wanted);
+    if (!d) return;
+    wanted = ""; cur = d; tab = "dokument";
+  };
+  app.onChange((loaded) => {
+    if (app.state() === "gespeichert") reminder.saved();
+    if (!dlg.open) return;
+    // Neue Daten aus dem Konto: neu einlesen. Sonst nur beim ersten Mal zeichnen, damit die Kundenauswahl erscheint.
+    if (loaded) { company = loadCompany(); docs = loadDocs(); cur = docs.find((d) => d.id === cur?.id) ?? null; showWanted(); render(); }
+    else if (app.customers().length && cur && tab === "dokument" && !document.getElementById("sl-cu-app") && !form.contains(document.activeElement)) render();
+    if (wanted && app.state() === "gespeichert") { wanted = ""; env.toast("Dieses Papier gibt es nicht mehr.", "error"); }
+  });
+
   const api = {
     dialog: dlg,
-    open(): void {
+    open(id = ""): void {
+      if (id) wanted = id;
+      if (app.state() !== "laeuft") void app.sync();
       company = loadCompany();
       docs = loadDocs();
       if (cur && !docs.some((d) => d.id === cur!.id)) cur = null;
       if (!company.name) tab = "firma";
+      showWanted();
       render();
       headRow(dlg.querySelector<HTMLElement>(".sheet-head")!);
       if (!dlg.open) dlg.showModal();
     },
   };
-  return api;
+  return { ...api, openEuer: () => euer.open() };
 }
 
 export { emptyCustomer };
