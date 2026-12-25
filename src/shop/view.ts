@@ -8,7 +8,7 @@ import type { PlanEditor } from "../plan/editor";
 import { MIN_ORDER, SHOP, articleUrl, atShop, catalog, imageUrl, loadCatalog, searchUrl, type Catalog } from "./catalog";
 import { putInCart, type Wanted } from "./cart";
 import { keepFree, type Drawn } from "./place";
-import { chosen, hasColour, isBlack, matchAll, pieceOffer, type Colour, type Match, type Offer, type Take } from "./match";
+import { chosen, hasColour, isBlack, matchAll, pieceOffer, setCores, type Colour, type Match, type Offer, type Take } from "./match";
 import { byWay, inSet, isClimate, setIn, withCompanions, type Way } from "./climate";
 import { needsOf } from "./needs";
 import { NO_ANSWERS, TIERS, advice, choices, partOf, pick, readAnswers, situation, withAnswers, type Answers, type Choice, type Situation } from "./ask";
@@ -166,8 +166,7 @@ export function setupShop(o: { editor: PlanEditor; host: HTMLElement; button: HT
 
   /** Das Kabel im Set hat vielleicht weniger Adern als im Plan, das steht dann dabei */
   function insideText(m: Match): string {
-    const w = m.need.what, set = result!.rows.find((r) => isClimate(r.m.need))?.offer, k = w?.type === "power" && set ? /NYM-J (\d)\s*x\s*1[,.]5/.exec(set.article.name)?.[1] : undefined;
-    if (w?.type === "power" && set && /Erdkabel/i.test(set.article.name)) return "Ist im KlimaSET dabei, dort als Erdkabel.";
+    const w = m.need.what, set = result!.rows.find((r) => isClimate(r.m.need))?.offer, k = w?.type === "power" && set ? setCores(set.article) : undefined;
     return k ? `Ist im KlimaSET dabei, dort als NYM-J ${k} × 1,5 mm².` : "Ist im KlimaSET dabei.";
   }
 

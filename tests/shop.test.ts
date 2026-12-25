@@ -55,9 +55,10 @@ describe("Klimaleitung", () => {
     const big = need({ type: "pair", suction: { inch: "5/8" }, liquid: { inch: "3/8" } }, [3000]); expect(withCompanions([big])).toEqual([big]);
   });
   it("KlimaSET in der gewählten Farbe, sobald der Shop es führt", () => {
-    const black = { ...c, articles: [...c.articles, ...readCatalog({ P: [["bset", 'Kältemittelleitung schwarz 1/4"+3/8" KlimaSET mit Erdkabel & Kondensatleitung', "bset", [], ["o:leitungen/Sets"], "", 1, 1, 1, [["Überwurfmutter", ["Ja", "Nein"]], ["Länge", ["5 Meter", "9 Meter"]]], 0, [["b5j", "", 80, 1, [0, 0]], ["b5n", "", 70, 1, [1, 0]], ["b9j", "", 130, 1, [0, 1]], ["b9n", "", 120, 1, [1, 1]]]]] }).articles] };
+    const black = { ...c, articles: [...c.articles, ...readCatalog({ P: [["bset", 'Kältemittelleitung schwarz 1/4"+3/8" KlimaSET mit Stromkabel & Kondensatleitung', "bset", [], ["o:leitungen/Sets"], "", 1, 1, 1, [["Überwurfmutter", ["Ja", "Nein"]], ["Länge", ["5 Meter", "9 Meter"]]], 0, [["b5j", "", 80, 1, [0, 0]], ["b5n", "", 70, 1, [1, 0]], ["b9j", "", 130, 1, [0, 1]], ["b9n", "", 120, 1, [1, 1]]]]] }).articles] };
     const [m] = matchAll([main], black, {}), ids = (x: typeof m) => chosen(x, {})?.takes.map((t) => t.variant.id);
     expect(ids(byWay(m, "set", "schwarz"))).toEqual(["b9j", "b5j"]); expect(ids(byWay(m, "set", "weiss"))).toEqual(["s9", "s5"]);
+    expect(byWay(m, "set", "schwarz").offers[0].note).toContain("NYM-J 4 × 1,5");
     expect(byWay(matchAll([main], c, {})[0], "set", "schwarz").offers).toEqual([]); expect(byWay(m, "einzeln", "schwarz").offers.some((o) => o.article.id === "bset")).toBe(false);
   });
   it("Set oder einzeln, nie beides", () => {
