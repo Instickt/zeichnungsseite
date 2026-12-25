@@ -20,6 +20,7 @@
  *   POST /konto/wunsch { kind, text } → Wunsch oder Feedback an den Betreiber
  *   POST /shop/{anmelden,anfragen,verbinden} { token } → wer im Shop angemeldet ist, bekommt einen Einmal-Code für sein Konto
  *   POST /eintritt { code } → tauscht den Einmal-Code (2 Minuten gültig) gegen eine Sitzung (12 Stunden); POST /abmelden beendet sie
+ *   POST /shop/verwaltung → {token} vom Master-Konto des Shops, gibt einen Einmal-Code; POST /eintritt/verwaltung → {code}, gibt eine Sitzung für X-Betreiber
  *   POST /op/<aktion>  → Betreiber (Kopfzeile X-Betreiber = Geheimnis BETREIBER_CODE): neu, liste, stand, preis, bezahlt, wunsch, gesehen, tarife, konf, konfpreis, eigen, schluessel, loeschen
  *
  * Stand eines Kontos: „neu“ (Lieferant richtet ein, Links noch zu), „test“ (30 Tage ab Start durch den Betreiber),
@@ -311,7 +312,7 @@ export class Verzeichnis {
   async alarm() {
     const now = Date.now(); let left = false;
     for (const [k, t] of await this.store.list({ prefix: "t:" })) if (now - t.at > WAIT) await this.store.delete(k); else left = true;
-    for (const p of ["ein:", "ses:"]) for (const [k, t] of await this.store.list({ prefix: p })) if (now > t.until) await this.store.delete(k); else left = true;
+    for (const p of ["ein:", "ses:", "bein:", "bses:"]) for (const [k, t] of await this.store.list({ prefix: p })) if (now > t.until) await this.store.delete(k); else left = true;
     if (left) await this.store.setAlarm(now + DAY);
   }
   async ticket(k, sid, ms) { await this.store.put(k, { sid, until: Date.now() + ms }); if (!(await this.store.getAlarm())) await this.store.setAlarm(Date.now() + DAY); }
@@ -321,10 +322,21 @@ export class Verzeichnis {
     const path = new URL(request.url).pathname, d = await request.json();
     if (path === "/tarife") { if (d.tiers) await this.store.put("tarife", d.tiers); return json({ tiers: (await this.store.get("tarife")) ?? START.tiers }); }
     if (path === "/konfpreis") { if (d.cent !== undefined) await this.store.put("konfpreis", d.cent); return json({ cent: (await this.store.get("konfpreis")) ?? START.konf }); }
+    // Master-Konto des Shops: Einmal-Code (2 Minuten) und danach eine Sitzung (12 Stunden), getrennt von denen der Lieferanten
+    if (path === "/master") { if (await this.blocked("master", d.ip, 10)) return json({ error: "warten" }, 429); if (!d.ok) { await this.miss("master", d.ip); return json({ error: "kein Master" }, 403); } await this.ticket(`bein:${d.code}`, "betreiber", 120_000); return json({ ok: true }); }
+    if (path === "/mastereintritt") {
+      if (await this.blocked("ein", d.ip, 10)) return json({ error: "warten" }, 429);
+      const t = d.code ? await this.store.get(`bein:${d.code}`) : null; if (t) await this.store.delete(`bein:${d.code}`);
+      if (!t || Date.now() > t.until) { await this.miss("ein", d.ip); return json({ error: "abgelaufen" }, 404); }
+      await this.ticket(`bses:${d.session}`, "betreiber", 12 * 3_600_000); return json({ ok: true });
+    }
+    if (path === "/masterende") { await this.store.delete(`bses:${d.session}`); return json({ ok: true }); }
     if (path === "/op") {
+      if (d.session) { const t = await this.store.get(`bses:${d.session}`); if (t && Date.now() < t.until) return json({ ok: true }); }
       if (await this.blocked("op", d.ip, 5)) return json({ error: "warten" }, 429);
       if ((await sha256(`c:${d.code}`)) === (await sha256(`c:${this.env.BETREIBER_CODE}`))) return json({ ok: true });
-      await this.miss("op", d.ip); return json({ error: "code" }, 401);
+      // Abgelaufene Sitzungen (32 zufällige Zeichen) zählen nicht als Rateversuch, sonst sperrt sich der Betreiber selbst aus.
+      if (!d.session) await this.miss("op", d.ip); return json({ error: "code" }, 401);
     }
     if (path === "/code" || path === "/key") {
       const kind = path.slice(1);
@@ -371,13 +383,13 @@ export class Verzeichnis {
  * Wer ist im Shop angemeldet? Wix prüft das Token selbst; danach zählt nur noch, ob es aus unserem Shop stammt (WIX_CLIENT).
  * Das Token wird nirgends gespeichert.
  */
-async function member(token, env) {
-  if (typeof token !== "string" || token.length < 20 || token.length > 6000 || /[^\w.\-+/=]/.test(token) || !env.WIX_CLIENT) return null;
+async function member(token, env, client = env.WIX_CLIENT) {
+  if (typeof token !== "string" || token.length < 20 || token.length > 6000 || /[^\w.\-+/=]/.test(token) || !client) return null;
   const r = await fetch(`${(env.LOKAL === "1" && env.WIX_API) || "https://www.wixapis.com"}/members/v1/members/my?fieldsets=FULL`, { headers: { Authorization: token } });
   if (r.status >= 500 || r.status === 429) throw new Error("wix"); if (!r.ok) return null;
   try {
     const part = token.split(".")[token.startsWith("OauthNG.JWS.") ? 3 : 1].replace(/-/g, "+").replace(/_/g, "/"), data = JSON.parse(JSON.parse(atob(part)).data);
-    if (data.instance.appDefId !== env.WIX_CLIENT) return null;
+    if (data.instance.appDefId !== client) return null;
     const m = (await r.json()).member; return m?.id ? { mid: str(m.id, 60), mail: str(m.loginEmail, 120) } : null;
   } catch { return null; }
 }
@@ -398,6 +410,16 @@ export default {
       const sid = newSid(), key = newKey(), supplier = cleanSupplier({ name, short: short || name.slice(0, 20), email, articles: [], clients: [], rights: { areas: ["klima"], features: ["kamera", "d3", "stueckliste", "protokoll"] }, note: "Bitte bestätigen Sie Preis und Liefertermin." });
       const r = await post(konto(sid), "/neu", { supplier, cent }); if (!r.ok) return null; await post(dir, "/neu", { sid, name, key: await sha256(`k:${key}`) }); return { id: sid, key };
     };
+    // Der Betreiber kommt aus dem Master-Konto des Shops herein. Wer er ist, sagt Wix; hier steht nur die Prüfsumme seiner Mitgliedsnummer.
+    if (path === "/shop/verwaltung" && request.method === "POST") {
+      const d = await body(); let m; try { m = await member(d?.token, env, env.MASTER_CLIENT); } catch { return json({ error: "Shop" }, 502, h); }
+      const code = newKey(), r = await post(dir, "/master", { ok: !!m && !!env.MASTER && (await sha256(`m:${m.mid}`)) === env.MASTER, code: await sha256(`be:${code}`), ip });
+      return r.ok ? json({ code }, 200, h) : pass(r);
+    }
+    if (path === "/eintritt/verwaltung" && request.method === "POST") {
+      const d = await body(), session = newKey(), r = await post(dir, "/mastereintritt", { code: KEY_RE.test(d?.code ?? "") ? await sha256(`be:${d.code}`) : "", session: await sha256(`bs:${session}`), ip });
+      return r.ok ? json({ session }, 200, h) : pass(r);
+    }
     const shop = /^\/shop\/(anmelden|anfragen|verbinden)$/.exec(path);
     if (shop && request.method === "POST") {
       const d = await body(); let m; try { m = await member(d?.token, env); } catch { return json({ error: "Shop" }, 502, h); }
@@ -453,7 +475,9 @@ export default {
     const o = /^\/op\/([a-z]+)$/.exec(path);
     if (o && request.method === "POST") {
       if (!env.BETREIBER_CODE) return json({ error: "nocode" }, 503, h);
-      const a = await post(dir, "/op", { code: request.headers.get("X-Betreiber") ?? "", ip }); if (!a.ok) return pass(a);
+      const given = request.headers.get("X-Betreiber") ?? "", session = KEY_RE.test(given) ? await sha256(`bs:${given}`) : "";
+      const a = await post(dir, "/op", { code: given, session, ip }); if (!a.ok) return pass(a);
+      if (o[1] === "abmelden") return pass(await post(dir, "/masterende", { session }));
       const d = await body(); if (!d) return json({ error: "Format" }, 400, h);
       if (o[1] === "liste") { const { list } = await (await post(dir, "/liste", {})).json(); return json({ list: await Promise.all(list.map(async (x) => { const r = await post(konto(x.id), "/lesen", {}); if (!r.ok) return x; const { meta, supplier: s, wishes, eigen } = await r.json(); return { ...x, stand: meta.stand, until: meta.until, open: isOpen(meta), cent: meta.cent ?? 0, vertrag: agreed(meta), months: months(meta), articles: s.articles.length, clients: s.clients.length, wishes, log: meta.log ?? [], bill: s.bill, active: active(s), limit: limitOf(meta), jahr: meta.contracts?.at(-1)?.year ? meta.contracts.at(-1).end : 0, konf: konfInfo(meta), eigen }; })), tiers: await tiers(), konfpreis: await konfPrice() }, 200, h); }
       if (o[1] === "tarife") { const l = cleanTiers(d.tiers); return l ? pass(await post(dir, "/tarife", { tiers: l })) : json({ error: "Diese Preise gehen nicht. Jede Stufe braucht einen Betrag und eine eigene Grenze." }, 400, h); }

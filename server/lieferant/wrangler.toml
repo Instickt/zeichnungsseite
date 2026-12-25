@@ -11,6 +11,9 @@ workers_dev = true
 # WIX_CLIENT (Variable): öffentliche Client-ID des Shops. Ohne sie ist die Anmeldung über den Shop aus.
 
 [vars]
+# Master-Konto des Shops öffnet die Verwaltung: öffentliche Client-ID des Shops und Prüfsumme der Mitgliedsnummer (sha256 von „m:<Nummer>“)
+MASTER_CLIENT = "8f3ec505-a036-478c-8828-5524cb3d7be0"
+MASTER = "b7af7a1857fe6e850658e3b6a1bbfe7406124391af80773ec4a662853bfbfe9a"
 # erlaubte Seiten, durch Leerzeichen getrennt
 ORIGINS = "https://instickt.github.io https://www.shop-bkb.de https://shop-bkb.de"
 
