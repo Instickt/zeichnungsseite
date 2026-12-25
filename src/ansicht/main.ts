@@ -5,6 +5,7 @@ import "../plan/plan.css";
 import "./ansicht.css";
 import { codeFromHash, decodeShare } from "../share";
 import { PageError, loadPage, pageFromHash } from "../plan/customerPage";
+import { appPlan, appPlanFromHash } from "./appPlan";
 import { startViewer, viewerMessage } from "./start";
 import { loadShort, shortFromHash, shortLinksOn } from "../shortLink";
 import "../mobile/shell";
@@ -28,6 +29,20 @@ async function livePage(l: { id: string; key: string }): Promise<void> {
   setInterval(again, 120_000);
   document.addEventListener("visibilitychange", again);
 }
+/** Plan, den ein Betrieb seinem Kunden in der Betriebs-App freigegeben hat; bleibt wie die feste Kundenseite aktuell */
+async function appPage(l: { token: string; plan: string }): Promise<void> {
+  const back = document.createElement("a"); back.className = "ansicht-back"; back.href = `/app/k/${l.token}`; back.textContent = "Zurück";
+  let stand = "", busy = false;
+  const load = async () => { const r = await appPlan(l, stand); if (r) { stand = r.stand; await startViewer(r.text); document.body.prepend(back); } };
+  try { await load(); }
+  catch (e) {
+    if ((e as Error).message === "weg") viewerMessage("Plan nicht mehr da", "Dein Betrieb zeigt diesen Plan gerade nicht. Frag dort bitte nach.");
+    else viewerMessage("Der Plan lädt gerade nicht", "Bitte prüf die Internetverbindung und lade die Seite in einer Minute neu.");
+    document.body.prepend(back); return;
+  }
+  const again = () => { if (document.visibilityState === "visible" && !busy && !document.querySelector("dialog[open]")) { busy = true; void load().catch(() => { /* beim nächsten Mal */ }).finally(() => { busy = false; }); } };
+  setInterval(again, 120_000); document.addEventListener("visibilitychange", again);
+}
 /** Vorschau im Programm: der Inhalt kommt vom umgebenden Fenster derselben Seite */
 function previewPage(): void {
   addEventListener("message", (e) => { if (e.source === parent && e.origin === location.origin && typeof e.data?.bkbVorschau === "string") void startViewer(e.data.bkbVorschau); });
@@ -37,6 +52,8 @@ function previewPage(): void {
 void (async () => {
   const fixed = pageFromHash(location.hash);
   if (fixed) return livePage(fixed);
+  const app = appPlanFromHash(location.hash);
+  if (app) return appPage(app);
   if (location.hash === "#vorschau" && parent !== window) return previewPage();
   let code = codeFromHash(location.hash);
   const short = shortFromHash(location.hash);

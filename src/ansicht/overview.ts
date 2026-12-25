@@ -21,7 +21,7 @@ const h = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, 
 const TICK = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#1c8a4e"/><path d="m7 12.4 3.4 3.4L17 9" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const RING = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="#9aa5b1" stroke-width="2"/></svg>';
 const mark = (done: boolean) => { const s = h("span", { class: "ov-mark", role: "img", "aria-label": done ? "erledigt" : "offen" }); s.innerHTML = done ? TICK : RING; return s; };
-export const has3d = (g: PlanPage): boolean => hasLevels(g) || g.elements.some((e) => e.type === "wall" && !!e.auto?.room);
+export const has3d = (g: PlanPage): boolean => hasLevels(g) || g.elements.some((e) => e.type === "wall");
 const madeText = (iso: string) => { const d = new Date(iso); return Number.isNaN(+d) ? "" : `Stand ${d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" })}, ${d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })} Uhr`; };
 
 /** Zeichnet die Seite. `open3d` öffnet die 3D-Ansicht eines Blatts. Beim Aktualisieren einfach nochmal aufrufen. */

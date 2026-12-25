@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { apply, checksum, collect, compare, createAppSync } from "../src/plan/appSync";
 import { mayPaper, readRights } from "../src/plan/appRights";
-import { pack, unpack } from "../src/plan/planApp";
+import { pack, unpack } from "../src/plan/pack";
 import { loadCompany, loadDocs, newDoc, newPos, saveCompany, saveDocs, type SalesDoc } from "../src/plan/sales";
 import { emptyEuer, entriesFromInvoices, invoicePaid, loadEuer, saveEuer, setInvoicePaid } from "../src/plan/euer";
 import { withoutLink } from "../src/plan/customerPage";
