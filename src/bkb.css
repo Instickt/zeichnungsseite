@@ -443,7 +443,7 @@ body.bkb .w3-fp-list { display: grid; gap: 0.25rem; }
 body.bkb .w3-fp-list button { text-align: left; }
 
 /* 2D-Zeichnung und 3D-CAD sind getrennte Bereiche: jeweils nur die eigenen Reiter */
-body.bkb:not(.mode-3d) #tab-3d { display: none; }
+body.bkb:not(.mode-3d) #tab-3d, body.bkb:not(.mode-3d) #tab-fem { display: none; }
 body.bkb.mode-3d #tab-start, body.bkb.mode-3d #tab-arrange, body.bkb.mode-3d #tab-modify, body.bkb.mode-3d #tab-view { display: none; }
 body.bkb .w3-skgrid { stroke: rgba(160, 175, 195, 0.25); fill: none; }
 

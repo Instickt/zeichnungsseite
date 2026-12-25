@@ -81,6 +81,7 @@
         <button type="button" role="tab" class="bkb-tab plate-only" id="tab-arrange" aria-selected="false" data-ribbon="arrange">Anordnen</button>
         <button type="button" role="tab" class="bkb-tab" id="tab-view" aria-selected="false" data-ribbon="view">Ansicht</button>
         <button type="button" role="tab" class="bkb-tab bkb-tab-3d" id="tab-3d" aria-selected="false" data-ribbon="model3d">3D-CAD</button>
+        <button type="button" role="tab" class="bkb-tab bkb-tab-3d" id="tab-fem" aria-selected="false" data-ribbon="fem">FEM-Analyse</button>
       </div>
       <header class="toolbar bkb-bar" role="toolbar" aria-label="Werkzeuge">
         <div class="bkb-group" data-ribbon-panel="start" role="group" aria-label="Datei">
@@ -312,6 +313,76 @@
             <button type="button" class="rb" id="btn-3d-save" data-icon="save" title="Projekt mit 2D, Konstruktionsbaum, Parametern und Verlauf als .bkbcadx speichern">.bkbcadx</button>
           </div>
           <span class="bkb-label">Austausch</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="fem" role="group" aria-label="Was willst du wissen?" hidden>
+          <div class="group">
+            <button type="button" class="rb" data-fem-studie="festigkeit" aria-pressed="false" data-icon="fem-stress" title="Festigkeit: Hält das Teil? Spannung, Verformung, Sicherheit, Dauerfestigkeit">Festigkeit</button>
+            <button type="button" class="rb" data-fem-studie="schwingung" aria-pressed="false" data-icon="fem-modes" title="Schwingung: Bei welchen Frequenzen schwingt das Teil auf?">Schwingung</button>
+            <button type="button" class="rb" data-fem-studie="knicken" aria-pressed="false" data-icon="fem-buckling" title="Knicken: Ab welcher Last weicht das Teil seitlich aus?">Knicken</button>
+            <button type="button" class="rb" data-fem-studie="waerme" aria-pressed="false" data-icon="fem-heat" title="Wärme: Temperatur, Wärmestrom, Aufheizen und Wärmespannung">Wärme</button>
+            <button type="button" class="rb" data-fem-studie="leichtbau" aria-pressed="false" data-icon="fem-topo" title="Leichtbau: Wo kann Material weg, ohne dass das Teil weich wird?">Leichtbau</button>
+          </div>
+          <span class="bkb-label">Was willst du wissen?</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="fem" role="group" aria-label="Vorbereiten" hidden>
+          <div class="group">
+            <button type="button" class="rb" id="btn-fem-werkstoff" data-fem="werkstoff" data-icon="fem-mat" title="Werkstoff wählen: 20 übliche oder eigene Werte">Werkstoff</button>
+            <button type="button" class="rb" id="btn-fem-netz" data-fem="netz" data-icon="fem-mesh" title="Netz: wie fein gerechnet wird">Netz</button>
+            <button type="button" class="rb" id="btn-fem-opt" data-fem="opt" data-icon="fem-opt" title="Einstellungen: große Verformung, Fließen, Dauerfestigkeit, Zeitverlauf …">Einstellungen</button>
+            <button type="button" class="rb" id="btn-fem-kontakt" data-fem="kontakt" data-icon="fem-contact" title="Kontakt: Wie berühren sich mehrere Körper?">Kontakt</button>
+          </div>
+          <span class="bkb-label">Vorbereiten</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="fem" role="group" aria-label="Lager" hidden>
+          <div class="group">
+            <button type="button" class="rb" data-fem-lager="fest" data-icon="fem-fix" title="Feste Einspannung: Fläche oder Kante hält in alle Richtungen fest">Einspannung</button>
+            <button type="button" class="rb" data-fem-lager="gleit" data-icon="fem-slide" title="Gleitlager: hält nur senkrecht zur Fläche, seitlich frei">Gleitlager</button>
+            <button type="button" class="rb" data-fem-lager="zylinder" data-icon="fem-pin" title="Bolzen oder Welle: runde Fläche radial, längs und gegen Drehung einzeln sperren">Bolzen</button>
+            <button type="button" class="rb" data-fem-lager="auflage" data-icon="fem-rest" title="Auflage: trägt nur Druck, darf abheben">Auflage</button>
+            <button type="button" class="rb" data-fem-lager="feder" data-icon="fem-spring" title="Elastische Lagerung: gibt nach wie Gummi oder Boden">Elastisch</button>
+            <button type="button" class="rb" data-fem-lager="weg" data-icon="fem-move" title="Vorgegebener Weg: schiebt die Fläche um ein Maß">Weg</button>
+          </div>
+          <span class="bkb-label">Lager</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="fem" role="group" aria-label="Lasten" data-fem-gruppe="lasten" hidden>
+          <div class="group">
+            <button type="button" class="rb" data-fem-last="kraft" data-icon="fem-force" title="Kraft auf Flächen oder Kanten, auch mit Hebelarm">Kraft</button>
+            <button type="button" class="rb" data-fem-last="druck" data-icon="fem-pressure" title="Druck: gleichmäßig senkrecht auf die Fläche">Druck</button>
+            <button type="button" class="rb" data-fem-last="moment" data-icon="fem-torque" title="Drehmoment: verdreht die Fläche um eine Achse">Drehmoment</button>
+            <button type="button" class="rb" data-fem-last="lagerkraft" data-icon="fem-bearing" title="Lagerkraft: Bolzen drückt einseitig in die Bohrung">Lagerkraft</button>
+            <button type="button" class="rb" data-fem-last="wasser" data-icon="fem-water" title="Wasserdruck: steigt mit der Tiefe unter dem Spiegel">Wasserdruck</button>
+            <button type="button" class="rb" data-fem-last="gewicht" data-icon="fem-weight" title="Eigengewicht oder Beschleunigung für das ganze Teil">Gewicht</button>
+            <button type="button" class="rb" data-fem-last="drehzahl" data-icon="fem-spin" title="Fliehkraft: das ganze Teil dreht sich">Fliehkraft</button>
+            <button type="button" class="rb" data-fem-last="temperatur" data-icon="fem-temp" title="Temperaturänderung: das ganze Teil wird warm oder kalt und dehnt sich">Erwärmung</button>
+          </div>
+          <span class="bkb-label">Lasten</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="fem" role="group" aria-label="Wärme" data-fem-gruppe="waerme" hidden>
+          <div class="group">
+            <button type="button" class="rb" data-fem-last="tfest" data-icon="fem-temp" title="Feste Temperatur an einer Fläche">Temperatur</button>
+            <button type="button" class="rb" data-fem-last="leistung" data-icon="fem-watt" title="Wärmeleistung: Watt, die in die Fläche hineinfließen">Leistung</button>
+            <button type="button" class="rb" data-fem-last="luft" data-icon="fem-air" title="Luft oder Flüssigkeit kühlt oder wärmt die Fläche">Luft</button>
+            <button type="button" class="rb" data-fem-last="strahlung" data-icon="fem-rad" title="Abstrahlung: Wärmestrahlung an die Umgebung">Strahlung</button>
+            <button type="button" class="rb" data-fem-last="quelle" data-icon="fem-source" title="Wärme im Teil: das ganze Teil erzeugt Wärme">Wärmequelle</button>
+          </div>
+          <span class="bkb-label">Wärme</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="fem" role="group" aria-label="Rechnen" hidden>
+          <div class="group">
+            <button type="button" class="rb rb-cta" id="btn-fem-rechnen" data-icon="fem-run" title="Rechnen: alles läuft auf deinem Gerät">Rechnen</button>
+          </div>
+          <span class="bkb-label">Rechnen</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="fem" role="group" aria-label="Ergebnis" hidden>
+          <div class="group">
+            <button type="button" class="rb" id="btn-fem-ergebnis" aria-pressed="false" data-icon="fem-result" title="Zwischen Teil und Ergebnis wechseln">Ergebnis</button>
+            <button type="button" class="rb" id="btn-fem-bewegen" data-icon="fem-play" title="Verformung, Schwingung oder Zeitverlauf bewegt zeigen">Bewegen</button>
+            <button type="button" class="rb" id="btn-fem-schnitt" data-icon="fem-cut" title="Ergebnis aufschneiden und ins Innere sehen">Schnitt</button>
+            <button type="button" class="rb" id="btn-fem-netzlinien" aria-pressed="false" data-icon="fem-mesh" title="Netz auf dem Ergebnis zeigen">Netzlinien</button>
+            <button type="button" class="rb" id="btn-fem-bericht" data-icon="fem-report" title="Bericht als PDF: Bild, Angaben, Ergebnis">Bericht</button>
+            <button type="button" class="rb" id="btn-fem-fit" data-icon="fit" title="Alles anzeigen (F)">Einpassen</button>
+          </div>
+          <span class="bkb-label">Ergebnis</span>
         </div>
       </header>
     </div>

@@ -391,6 +391,8 @@ export interface Model3D {
   material: Material;
   /** Namen und Sichtbarkeit der Körper (nur nötig, wenn vom Standard abgewichen wird) */
   bodies?: Record<string, BodyInfo>;
+  /** FEM-Analyse: Werkstoff, Lager, Lasten und Einstellungen (Ergebnisse werden neu gerechnet) */
+  fem?: import("./fem/typen").FemSetup;
 }
 
 /** Neues eigenständiges 3D-Teil: Grundskizze leer, Höhe fehlt – nichts wird vorgegeben. */

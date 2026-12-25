@@ -1,0 +1,112 @@
+/* Reiter „FEM-Analyse“ */
+body.bkb .fem-nur { display: none; }
+body.bkb.mode-fem .w3-left > .fem-nur { display: flex; }
+body.bkb.mode-fem .w3-left > .fem-baum { display: block; }
+body.bkb.mode-fem .w3-left > :not(.fem-nur) { display: none; }
+body.bkb .fem-weg { display: none !important; }
+body.bkb .fem-pad { padding: 0.25rem 0.6rem; margin: 0; }
+body.bkb .fem-studie { display: grid; gap: 0.1rem; padding: 0.5rem 0.6rem; background: #262b31; border-bottom: 1px solid #14171a; }
+body.bkb .fem-studie strong { font-size: 0.95rem; color: #ffd166; }
+body.bkb .fem-studie span { font-size: 0.74rem; color: #b8c0ca; line-height: 1.3; }
+body.bkb .fem-kopf { display: flex; align-items: center; justify-content: space-between; min-height: 1.9rem; margin-top: 0.35rem; padding: 0.1rem 0.4rem 0.1rem 0.6rem; font-size: 0.74rem; font-weight: 700; color: #aab2bb; }
+body.bkb .fem-plus { min-height: 1.6rem; padding: 0 0.5rem; font-size: 0.72rem; border: 1px solid #596270; background: transparent; color: #9ccaff; box-shadow: none; }
+body.bkb .fem-row { grid-template-columns: minmax(0, 1fr) auto auto; }
+body.bkb .fem-node { grid-template-columns: auto minmax(0, 1fr); }
+body.bkb .fem-node .w3-name, body.bkb .fem-node .w3-detail { grid-column: 2; }
+body.bkb .fem-node .mb-dot.off { background: #59626d; }
+body.bkb .fem-los { width: 100%; min-height: 2.3rem; margin: 0.35rem 0 0.2rem; font-size: 0.92rem; font-weight: 700; }
+body.bkb .fem-baum .fem-los.is-running, body.bkb .bkb-bar button.rb.is-running { background: #a33a2f; color: #fff; }
+body.bkb .fem-fehlt { display: grid; gap: 0.2rem; font-size: 0.78rem; }
+body.bkb .fem-fehltz { min-height: 0; padding: 0.3rem 0.45rem; text-align: left; font-size: 0.76rem; line-height: 1.3; color: #ffcf9d; background: #33281a; border: 1px solid #6b4a1f; border-radius: 6px; box-shadow: none; }
+body.bkb .fem-blink { animation: fem-blink 0.5s 3; }
+@keyframes fem-blink { 50% { background: #6b4a1f; } }
+
+/* Fenster */
+body.bkb .fem-win { width: 318px; z-index: 12; }
+body.bkb .fem-win .w3-pw-info:empty { display: none; }
+body.bkb .fem-wahl { display: grid; grid-template-columns: 1fr 1fr; gap: 0.35rem; }
+body.bkb .fem-wahl button { min-height: 2.1rem; font-size: 0.8rem; }
+body.bkb .fem-orte { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+body.bkb .fem-ort { min-height: 1.6rem; padding: 0 0.5rem; font-size: 0.74rem; background: #2d4a6b; border: 0; border-radius: 99px; color: #cfe4ff; }
+body.bkb .fem-ort.is-weg { background: #6b2a24; color: #ffd3cc; }
+body.bkb .w3-pw-f .fem-einh { color: #c9d1da; min-width: 2.2rem; }
+body.bkb .w3-pw-f .fem-um { grid-column: 1 / -1; min-height: 1em; color: #9be39b; text-align: right; }
+body.bkb .fem-drei { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.1rem 0.4rem; }
+body.bkb .fem-drei .fem-dreit { grid-column: 1 / -1; font-size: 0.72rem; color: #c9d1da; }
+body.bkb .fem-drei .fem-einh { display: none; }
+body.bkb .fem-name input { text-align: left; }
+body.bkb .fem-dl { display: grid; grid-template-columns: 1fr 1fr; gap: 0.25rem 0.7rem; margin: 0; }
+body.bkb .fem-dl dt { font-size: 0.68rem; color: #aab2bb; } body.bkb .fem-dl dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* Fortschritt */
+body.bkb .fem-lauf { position: absolute; z-index: 9; left: 50%; bottom: 44px; transform: translateX(-50%); display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0.3rem 0.7rem; width: min(420px, calc(100% - 24px)); padding: 0.55rem 0.75rem; background: #1f2329; border: 1px solid #596270; border-radius: 10px; color: #e6e9ed; font-size: 0.8rem; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); }
+body.bkb .fem-lauf[hidden] { display: none; }
+body.bkb .fem-balken { grid-row: 2; height: 8px; border-radius: 4px; background: #14171b; overflow: hidden; }
+body.bkb .fem-balken i { display: block; height: 100%; width: 0; background: #4fc38a; transition: width 0.2s; }
+body.bkb .fem-lauf button { grid-row: 1 / 3; grid-column: 2; }
+
+/* Ergebnis-Karte */
+body.bkb .fem-karte { position: absolute; z-index: 7; left: 10px; top: 40px; width: 300px; max-height: calc(100% - 100px); overflow: auto; background: #1f2329; color: #e6e9ed; border: 1px solid #596270; border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); font-size: 0.8rem; }
+body.bkb .fem-karte[hidden] { display: none; }
+body.bkb .fem-karte > p { margin: 0; padding: 0.45rem 0.7rem; line-height: 1.4; }
+body.bkb .fem-k-kopf { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; padding: 0.45rem 0.4rem 0.45rem 0.7rem; font-size: 0.92rem; background: #2d4a6b; color: #fff; }
+body.bkb .fem-k-kopf.gut { background: #1f6b45; } body.bkb .fem-k-kopf.knapp { background: #7a5410; } body.bkb .fem-k-kopf.schlecht { background: #8c2b22; } body.bkb .fem-k-kopf.alt { background: #4a4f57; }
+body.bkb .fem-k-kopf .w3-pw-x { color: #fff; flex: none; }
+body.bkb .fem-k-body { display: grid; gap: 0.45rem; padding: 0.55rem 0.7rem 0.7rem; }
+body.bkb .fem-k-zeile { display: flex; align-items: end; gap: 0.4rem; flex-wrap: wrap; padding: 0; }
+body.bkb .fem-karte > .fem-k-zeile { padding: 0.2rem 0.7rem 0.7rem; }
+body.bkb .fem-k-zeile > label { flex: 1 1 7rem; } body.bkb .fem-k-zeile > input[type="range"] { flex: 1 1 6rem; min-width: 0; }
+body.bkb .fem-k-zeile > button { min-height: 1.9rem; flex: 1 1 auto; }
+body.bkb .fem-karte input[type="range"] { width: 100%; }
+body.bkb .fem-formen { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+body.bkb .fem-formen button { min-height: 1.8rem; padding: 0 0.5rem; font-size: 0.76rem; font-variant-numeric: tabular-nums; }
+body.bkb .fem-formen button[aria-pressed="true"] { background: #ff9f1c; color: #1b1e23; border-color: #ff9f1c; font-weight: 700; }
+body.bkb .fem-warn, body.bkb .fem-karte > .fem-warn { margin: 0; padding: 0.4rem 0.55rem; background: #33281a; border-left: 3px solid #ff9f1c; color: #ffe1bd; font-size: 0.76rem; line-height: 1.4; }
+body.bkb .fem-warn button { margin-left: 0.3rem; }
+body.bkb .fem-karte > .fem-zw { background: #1c3346; color: #cfe4ff; font-size: 0.76rem; }
+body.bkb .fem-frei { font-weight: 700; color: #ff9d8a; }
+body.bkb .fem-rot { color: #ff9d8a; font-weight: 700; }
+body.bkb .fem-det { border-top: 1px solid #3a4048; padding-top: 0.35rem; }
+body.bkb .fem-det summary { cursor: pointer; font-size: 0.76rem; color: #b8c0ca; }
+body.bkb .fem-det table { width: 100%; border-collapse: collapse; margin: 0.3rem 0; font-size: 0.7rem; font-variant-numeric: tabular-nums; }
+body.bkb .fem-det th { text-align: right; font-weight: 600; color: #aab2bb; } body.bkb .fem-det td { text-align: right; padding: 0.12rem 0; border-top: 1px solid #2f353d; }
+body.bkb .fem-det th:first-child, body.bkb .fem-det td:first-child { text-align: left; }
+body.bkb .fem-kurve svg { width: 100%; background: #14171b; border-radius: 6px; } body.bkb .fem-kurve span { font-size: 0.72rem; color: #b8c0ca; }
+
+/* Farbskala und Schilder */
+body.bkb .fem-legende { position: absolute; z-index: 5; right: 12px; top: 150px; width: 104px; padding: 0.4rem 0.5rem; background: rgba(20, 23, 27, 0.82); color: #e6e9ed; border-radius: 8px; pointer-events: none; }
+body.bkb .fem-legende[hidden] { display: none; }
+body.bkb .fem-leg-t { display: grid; font-size: 0.72rem; line-height: 1.2; margin-bottom: 0.45rem; } body.bkb .fem-leg-t span { color: #aab2bb; }
+body.bkb .fem-leg-k { display: flex; gap: 0.35rem; height: min(230px, 34vh); }
+body.bkb .fem-leg-b { display: flex; flex-direction: column; width: 14px; border-radius: 3px; overflow: hidden; } body.bkb .fem-leg-b i { flex: 1; }
+body.bkb .fem-leg-z { display: flex; flex-direction: column; justify-content: space-between; margin: -0.45em 0; font-size: 0.68rem; line-height: 0.9; font-variant-numeric: tabular-nums; }
+body.bkb .fem-marken { position: absolute; inset: 0; z-index: 4; overflow: hidden; pointer-events: none; }
+body.bkb .fem-schild { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+body.bkb .fem-schild::before { content: ""; position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; border-radius: 50%; background: #fff; border: 2px solid #14171b; box-sizing: border-box; }
+body.bkb .fem-schild span { position: absolute; left: 10px; bottom: 6px; white-space: nowrap; padding: 0.12rem 0.4rem; border-radius: 5px; background: #14171b; color: #fff; font-size: 0.74rem; font-weight: 700; font-variant-numeric: tabular-nums; border: 1px solid #8d96a1; }
+body.bkb .fem-schild.max span { border-color: #ee5a25; } body.bkb .fem-schild.min span { border-color: #2f73e0; }
+body.bkb .fem-schild.hinten { opacity: 0.75; } body.bkb .fem-schild.hinten::before { background: transparent; border: 2px dashed #fff; } body.bkb .fem-schild.hinten span::after { content: " (hinten)"; font-weight: 500; }
+body.bkb .fem-schild button { position: absolute; left: -14px; top: 6px; min-height: 0; width: 28px; height: 24px; padding: 0; pointer-events: auto; font-size: 0.8rem; }
+
+/* Menüband zweizeilig, damit alles ohne Schieben hineinpasst */
+html:not(.m) body.bkb .bkb-group[data-ribbon-panel="fem"] > .group { display: grid; grid-template-rows: repeat(2, auto); grid-auto-flow: column; gap: 1px 2px; align-content: center; }
+html:not(.m) body.bkb .bkb-group[data-ribbon-panel="fem"] > .group button.rb:not(.rb-cta) { flex-direction: row; justify-content: flex-start; gap: 3px; min-width: 0; min-height: 1.5rem; padding: 0 0.22rem; font-size: 0.7rem; }
+html:not(.m) body.bkb .bkb-group[data-ribbon-panel="fem"] > .group button.rb:not(.rb-cta) .icon { width: 16px; height: 16px; }
+html:not(.m) body.bkb #btn-fem-rechnen { grid-row: 1 / 3; }
+
+/* Handy und Tablet */
+html.m body.m-ui .fem-plus, html.m body.m-ui .fem-fehltz, html.m body.m-ui .fem-karte button, html.m body.m-ui .fem-karte select, html.m body.m-ui .fem-lauf button { min-height: 44px; }
+html.m body.m-ui .fem-karte input[inputmode] { min-height: 44px; } html.m body.m-ui .fem-karte input[type="range"] { height: 44px; }
+html.m body.m-ui .fem-k-kopf .w3-pw-x { width: 44px; height: 44px; }
+html.m body.m-ui .fem-det summary { min-height: 44px; display: flex; align-items: center; }
+html.m body.m-ui .fem-row button.w3-more { width: 44px; }
+html.m body.m-ui .fem-schild button { width: 44px; height: 44px; left: -22px; }
+html.m body.m-ui .fem-node { min-height: 48px; }
+@media (max-width: 759px) {
+  html.m body.m-ui .fem-karte { position: fixed; left: 8px; right: 8px; top: auto; bottom: calc(var(--m-dock-h) + 8px + var(--m-kb)); width: auto; max-height: 40dvh; z-index: 60; border-radius: 14px; }
+  html.m body.m-ui .fem-karte.klein { overflow: hidden; }
+  html.m body.m-ui .fem-lauf { position: fixed; bottom: auto; top: calc(var(--m-top-h) + 10px); z-index: 65; }
+  html.m body.m-ui .fem-legende { top: 112px; right: 6px; width: 84px; } html.m body.m-ui .fem-leg-k { height: 17vh; }
+}
+body.bkb :is(.fem-win, .fem-karte, .fem-baum) .btn-create { margin-left: 0; justify-self: stretch; background: #ff9f1c; border-color: #ff9f1c; color: #1b1e23; font-weight: 700; }
+body.bkb .fem-win .w3-pw-nav button { flex: 1; }

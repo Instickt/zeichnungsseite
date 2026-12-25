@@ -15,6 +15,16 @@ export interface NewsItem {
 
 export const NEWS: NewsItem[] = [
   {
+    date: "2026-12-25",
+    area: "3D-CAD",
+    title: "FEM-Analyse: Hält dein Teil?",
+    text: "Im 3D-CAD gibt es den neuen Reiter „FEM-Analyse“. Werkstoff wählen, antippen, wo das Teil fest ist und wo die Kraft wirkt, dann rechnen lassen. Du siehst Spannung, Verformung und Sicherheit farbig am Teil. Auch Schwingung, Knicken, Wärme und Leichtbau sind dabei.",
+    image: "./news/fem-analyse.webp",
+    imageAlt: "Lagerbock im Reiter FEM-Analyse, die Spannung ist farbig am Teil zu sehen",
+    href: "./zeichnen.html#3d",
+    linkText: "Ausprobieren",
+  },
+  {
     date: "2026-12-24",
     area: "Alle Bereiche",
     title: "Erklärvideos für 3D, Baugruppen, Kühllast und Mindmap",

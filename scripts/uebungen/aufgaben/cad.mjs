@@ -82,5 +82,29 @@ const lochplatte = {
   geschafft: ["Die Platte hat sechs gleiche Bohrungen.", "Unten links steht 160 × 100 × 10 mm und rund 156 cm³."],
   weiter: "Stell das Muster auf 5 Stück mit Abstand 30: links im Baum „Muster“ antippen und rechts die Zahlen ändern.",
 };
-export default [halter, lochplatte];
+const rechnen = {
+  id: "fem", bereich: "3D-CAD", stufe: 2, seite: "zeichnen.html#3d", neu: ["FEM-Analyse: Hält dein Teil?"],
+  titel: "Hält die Konsole?",
+  ziel: "Eine Stahlplatte ragt aus der Wand und trägt rund 100 kg. Du lässt ausrechnen, wie weit sie sich biegt und wie sicher sie hält.",
+  daten: [["Platte", "200 × 40 × 12 mm"], ["Werkstoff", "Baustahl S235JR"], ["Fest an der Wand", "schmale Seite rechts"], ["Last von oben", "1000 N (rund 100 kg)"]],
+  schritte: [
+    { t: "Neues 3D-Teil: [Rechteck ziehen] ab dem roten Kreuz, Breite **200**, Höhe **40**. Im Fenster Höhe des Teils **12**, dann [3D-Teil erstellen].",
+      tu: async (k) => { const c = cad(k); await c.start(); await k.knopf("Rechteck ziehen"); await k.zieh(await c.sk(0, 0), await c.sk(110, 40)); await c.ruhe(); await c.wert("#w3-dim-w", "200"); await c.wert("#w3-dim-h", "40"); await k.page.fill("#w3-hp-height", "12"); await c.vorschau(); const b = await k.bild({ marken: ["#w3-hp-ok"], ausschnitt: TEIL, warte: 700 }); await k.klick("#w3-hp-ok"); await c.ruhe(); return b; } },
+    { t: "Tipp oben auf [Iso] und wechsle dann in den Reiter [FEM-Analyse].",
+      tu: async (k) => { const c = cad(k); await c.iso(); const b = await k.bild({ marken: ["#tab-fem"], ausschnitt: [0, 0, 880, 550] }); await k.klick("#tab-fem"); await k.page.waitForFunction(() => window.__app.ws3d.fem.zustand.bereit); return b; } },
+    { t: "Tipp auf [Werkstoff], wähle **Baustahl S235JR** und dann [Übernehmen].",
+      tu: async (k) => { await k.klick("#btn-fem-werkstoff"); await k.page.selectOption("#fem-mat", "Baustahl S235JR"); await k.warte(300); const b = await k.bild({ marken: ["#btn-fem-werkstoff", "#fem-mat", "#fem-win-ok"], ausschnitt: [0, 40, 960, 600] }); await k.klick("#fem-win-ok"); return b; } },
+    { t: "Tipp die schmale Seite rechts an und wähle [Feste Einspannung]. Dort hängt die Platte an der Wand. Dann [Übernehmen].",
+      tu: async (k) => { const c = cad(k), q = [200, 20, 6]; await k.tipp(await c.an(...q)); await k.warte(300); const b = await k.bild({ marken: [await c.an(...q), "[data-fem-wahl=fem-fest]"], ausschnitt: TEIL }); await k.klick("[data-fem-wahl=fem-fest]"); await k.warte(200); await k.klick("#fem-win-ok"); return b; } },
+    { t: "Tipp die Oberseite an und wähle [Kraft]. Trag **1000** ein. Die Pfeile am Teil zeigen, wohin die Kraft drückt. Dann [Übernehmen].",
+      tu: async (k) => { const c = cad(k); await k.tipp(await c.an(100, 20, 12)); await k.warte(300); await k.klick("[data-fem-wahl=fem-kraft]"); await k.page.fill("#fem-wert", "1000"); await k.warte(400); const b = await k.bild({ marken: [await c.an(100, 20, 12), "#fem-wert", "#fem-win-ok"], ausschnitt: TEIL }); await k.klick("#fem-win-ok"); return b; } },
+    { t: "Tipp auf [Rechnen]. Nach ein paar Sekunden siehst du das Ergebnis am Teil: Rot heißt viel Spannung, Blau wenig. In der Karte steht, ob es hält.",
+      tu: async (k) => { await k.klick("#btn-fem-rechnen"); await k.page.waitForFunction(() => { const z = window.__app.ws3d.fem.zustand; return !z.rechnet && z.ergebnis && !z.ergebnis.vorlaeufig; }, null, { timeout: 180000 }); await k.warte(500); const u = await k.page.evaluate(() => window.__app.ws3d.fem.zustand.ergebnis.umax); k.pruefe("Durchbiegung rund 0,83 mm", nah(u, 0.827, 0.03), u); k.zielbild = await k.bild({ ausschnitt: TEIL }); return k.bild({ marken: ["#btn-fem-rechnen"], um: ["#fem-karte"], ausschnitt: [240, 40, 880, 550] }); } },
+    { t: "Tipp auf [Bewegen]: Die Platte federt sichtbar auf und ab. Mit [Bericht (PDF)] speicherst du alles zum Weitergeben.",
+      tu: async (k) => { await k.klick("#btn-fem-bewegen"); await k.warte(700); const b = await k.bild({ marken: ["#btn-fem-bewegen", "#btn-fem-bericht"], ausschnitt: [560, 40, 640, 400] }); await k.klick("#btn-fem-bewegen"); return b; } },
+  ],
+  geschafft: ["In der Karte steht „Hält rechnerisch“ und eine Sicherheit von rund 2.", "Unter „Verformung“ steht als größter Wert rund 0,83 mm."],
+  weiter: "Mach die Platte im 3D-CAD 24 statt 12 mm hoch und rechne neu. Sie biegt sich dann nur noch rund ein Achtel so weit.",
+};
+export default [halter, lochplatte, rechnen];
 export { halter, lochplatte };

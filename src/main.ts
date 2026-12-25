@@ -719,7 +719,13 @@ function get3D(): Promise<Workspace3D> {
 const with3D = (fn: (w: Workspace3D) => void) => () => void get3D().then(fn);
 for (const t of document.querySelectorAll<HTMLButtonElement>("[data-ribbon]")) {
   t.addEventListener("click", () => {
-    if (t.dataset.ribbon === "model3d") void get3D().then((w) => { if (!w.isOpen && t.getAttribute("aria-selected") === "true") w.open(); updateChrome(); });
+    const r = t.dataset.ribbon;
+    if (r === "model3d" || r === "fem") void get3D().then((w) => {
+      if (t.getAttribute("aria-selected") !== "true") return;
+      if (!w.isOpen) w.open();
+      if (r === "fem") w.fem.start(); else w.stopFem();
+      updateChrome();
+    });
     else if (ws3d?.isOpen) { ws3d.close(); canvas.render(); }
     updateChrome();
   });
@@ -733,6 +739,23 @@ if (START_3D) setTimeout(() => { $("tab-3d").click(); startDone = true; }, 0);
 for (const [sel, cmd] of [...[...document.querySelectorAll<HTMLButtonElement>("[data-add3d]")].map((b) => [b, b.dataset.add3d!] as const),
   ...(["new", "import", "body", "measure", "selall", "color", "sheet", "export"] as const).map((k) => [document.getElementById(`btn-3d-${k}`), k] as const)]) {
   sel?.addEventListener("click", () => { void get3D().then((w) => w.showCommandHelp(cmd)); });
+}
+// FEM-Analyse: jeder Knopf zeigt rechts sein Hinweisbild und startet den Befehl
+{
+  const fem = (sel: string, hilfe: (b: HTMLButtonElement) => string, fn: (w: Workspace3D, b: HTMLButtonElement) => void) => {
+    for (const b of document.querySelectorAll<HTMLButtonElement>(sel)) b.addEventListener("click", with3D((w) => { if (!w.fem.aktiv) { if (!w.isOpen) w.open(); w.fem.start(); } w.showCommandHelp(hilfe(b)); fn(w, b); }));
+  };
+  fem("[data-fem-studie]", (b) => `fem-${b.dataset.femStudie}`, (w, b) => w.fem.setzeStudie(b.dataset.femStudie as never));
+  fem("[data-fem]", (b) => `fem-${b.dataset.fem}`, (w, b) => w.fem.fenster(b.dataset.fem as never));
+  fem("[data-fem-lager]", (b) => `fem-${b.dataset.femLager}`, (w, b) => w.fem.lager(b.dataset.femLager as never));
+  fem("[data-fem-last]", (b) => `fem-${b.dataset.femLast}`, (w, b) => w.fem.last(b.dataset.femLast as never));
+  fem("#btn-fem-rechnen", () => "fem-rechnen", (w) => w.fem.rechne());
+  fem("#btn-fem-ergebnis", () => "fem-ergebnis", (w) => w.fem.zeigeErgebnis());
+  fem("#btn-fem-bewegen", () => "fem-bewegen", (w) => w.fem.bewegenKnopf());
+  fem("#btn-fem-schnitt", () => "fem-schnitt", (w) => w.fem.schnittKnopf());
+  fem("#btn-fem-netzlinien", () => "fem-netzlinien", (w) => w.fem.netzKnopf());
+  fem("#btn-fem-bericht", () => "fem-bericht", (w) => void w.fem.bericht());
+  $("btn-fem-fit").addEventListener("click", with3D((w) => w.fit()));
 }
 $("btn-3d-new").addEventListener("click", () => { resetHelp(); if (editor.project.model3d) editor.commit("Neues 3D-Teil", (p) => { delete p.model3d; }); });
 {
@@ -793,9 +816,9 @@ window.addEventListener("keydown", (ev) => {
   if (tg.matches("input, select, textarea") && !(ev.key === "Escape" && tg.matches("input[type=range], input[type=checkbox], input[type=color]"))) return;
   const views: Record<string, ViewName> = { "1": "front", "3": "right", "7": "top", "0": "iso" };
   if (ev.key.toLowerCase() === "f") { ev.preventDefault(); ws3d.fit(); }
-  else if (ev.key.toLowerCase() === "m") { ev.preventDefault(); ws3d.toggleMeasure(); }
+  else if (ev.key.toLowerCase() === "m" && !ws3d.fem.aktiv) { ev.preventDefault(); ws3d.toggleMeasure(); }
   else if (views[ev.key]) { ev.preventDefault(); ws3d.setView(views[ev.key]); }
-  else if (ev.key === "Escape") ws3d.showBody();
+  else if (ev.key === "Escape") { if (ws3d.fem.aktiv) ws3d.fem.escape(); else ws3d.showBody(); }
 }, true);
 
 // Für automatische Tests zugänglich (nur Zustand im Browser, nichts wird gesendet)

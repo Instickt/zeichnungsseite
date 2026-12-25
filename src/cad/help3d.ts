@@ -3,6 +3,7 @@
  * Zahlen in den Bildern sind Beispiele und als solche gekennzeichnet – nichts davon wird ins Teil übernommen.
  */
 import { CURSOR, anim, move, ripple, svgFrame, txt, type HelpStep } from "../guide";
+import { CMD_HELP_FEM } from "./fem/hilfe";
 
 const BG = "#2b3036";
 const W = "#e3e7ec";
@@ -363,4 +364,5 @@ export const CMD_HELP_3D: Record<string, HelpStep> = {
   color: cmd("color", "Farbe", "Teil markieren, dann Farbe wählen oder durchsichtig machen. Einzelne Fläche: antippen und im Menü an der Maus färben.", "Farben helfen beim Zeigen und Erklären.", "Nur Darstellung – Maße und Export ändern sich nicht.", help3dLook),
   sheet: cmd("sheet", "Zeichnung", "Erstellt die technische Zeichnung mit den Ansichten aus dem 3D-Teil.", "Zeichnung und Teil bleiben verbunden.", "Änderst du das Teil, ändert sich die Zeichnung mit.", help3dDrawing),
   export: cmd("export", "STEP / STL speichern", "Speichert das Teil als STEP (für CAD) oder STL (für 3D-Druck).", "So geht das Teil an andere Programme oder die Fertigung.", "Die Datei entsteht auf deinem Gerät.", help3dDrawing),
+  ...CMD_HELP_FEM,
 };

@@ -6,6 +6,7 @@ import type { Feature3D, Model3D } from "./cad/model3d";
 import { takeSource, type BaseSource, type BaseSpec } from "./cad/base";
 import { PROJECT_FORMAT, PROJECT_VERSION, emptyProject, emptyDisc, newId, type Disc, type DiscEdge, type DiscSink, type Contour, type Corner, type Project, type Shape, type SketchStroke, type SheetNote } from "./model";
 import type { Point } from "./viewport";
+import { leseFem } from "./cad/fem/typen";
 
 export const AUTOSAVE_KEY = "zeichnungsseite:autosave";
 export const FILE_EXTENSION = ".zeichnung.json";
@@ -65,6 +66,8 @@ export function parseModel3D(raw: unknown): Model3D | null {
   const mat = isObj(raw.material) ? raw.material : {};
   const src = parseSource(raw.source);
   const more: Partial<Model3D> = {};
+  const fem = isObj(raw.fem) ? leseFem(cleanData(raw.fem)) : undefined;
+  if (fem) more.fem = fem;
   if (isObj(raw.look)) more.look = cleanData(raw.look) as Model3D["look"];
   if (isObj(raw.bodies)) more.bodies = Object.fromEntries(Object.entries(raw.bodies).slice(0, 200).filter((e): e is [string, Record<string, unknown>] => isObj(e[1])).map(([k, b]) => [k, { ...(typeof b.name === "string" ? { name: b.name.slice(0, 200) } : {}), ...(b.hidden === true ? { hidden: true } : {}) }]));
   return { ...(src ? { source: src } : {}), ...more, features, parameters, material: { name: str(mat.name), density: isNum(mat.density) && mat.density > 0 ? mat.density : null } };

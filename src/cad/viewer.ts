@@ -137,7 +137,7 @@ export class Viewer3D {
     const half = this.camera.top;
     const aspect = w / h;
     this.camera.left = -half * aspect; this.camera.right = half * aspect;
-    this.camera.updateProjectionMatrix();
+    this.applyRaum();
     this.render();
   }
 
@@ -235,7 +235,7 @@ export class Viewer3D {
       this.ghost.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); (m.material as THREE.Material | undefined)?.dispose?.(); });
       this.ghost = null;
     }
-    this.model.visible = !mesh;
+    this.model.visible = !mesh && !this.modelHidden;
     if (mesh) {
       const grp = new THREE.Group();
       const g = new THREE.BufferGeometry();
@@ -255,6 +255,17 @@ export class Viewer3D {
     this.render();
   }
   get ghostOn(): boolean { return !!this.ghost; }
+  /** Teil ausblenden, solange ein FEM-Ergebnis an seiner Stelle steht */
+  setModelHidden(hidden: boolean): void { this.modelHidden = hidden; this.model.visible = !hidden && !this.ghost; this.render(); }
+  private modelHidden = false;
+  /** Dreieck unter dem Zeiger in einer fremden Geometrie (Pixel in der Zeichenfläche) */
+  rayAt(clientX: number, clientY: number): THREE.Raycaster {
+    const r = this.renderer.domElement.getBoundingClientRect(), ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1), this.camera);
+    return ray;
+  }
+  /** true = der Klick ist verarbeitet (z. B. Messpunkt auf dem FEM-Ergebnis), keine Auswahl am Teil */
+  tapFirst: ((clientX: number, clientY: number) => boolean) | null = null;
 
   /** Drehpunkt: Mitte des Teils bzw. der gewählten Fläche/Kante */
   pivot!: Pivot;
@@ -460,6 +471,10 @@ export class Viewer3D {
     this.clip.set(n, -n.dot(new THREE.Vector3(axis === "x" ? at : 0, axis === "y" ? at : 0, axis === "z" ? at : 0)));
     this.render();
   }
+  /** Schnittebene (für das FEM-Ergebnis, das am selben Schnitt aufgeschnitten wird); null = kein Schnitt */
+  get sectionPlane(): THREE.Plane | null { return this.clipOn ? this.clip : null; }
+  /** dieselbe Ebene zum Eintragen in Materialien (liegt ohne Schnitt weit außerhalb) */
+  get clipEbene(): THREE.Plane { return this.clip; }
   get sectionActive(): boolean { return this.clipOn && !this.planeClip; }
 
   /** Entlang einer Richtung auf das Teil schauen (Blick gegen `normal`, `up` zeigt nach oben). */
@@ -517,6 +532,21 @@ export class Viewer3D {
     this.fit(false);
   }
 
+  /** Platz, den eine Karte über der Ansicht verdeckt (Pixel): Das Teil rückt in den freien Bereich. */
+  private raum = { l: 0, u: 0, r: 0 };
+  setRaum(links: number, unten: number, rechts = 0): void {
+    if (this.raum.l === links && this.raum.u === unten && this.raum.r === rechts) return;
+    const vor = this.raumFaktor(); this.raum = { l: links, u: unten, r: rechts };
+    this.camera.zoom *= this.raumFaktor() / vor;
+    this.applyRaum(); this.render();
+  }
+  private raumFaktor(): number { const r = this.host.getBoundingClientRect(); return Math.max(0.3, Math.min(1 - (this.raum.l + this.raum.r) / Math.max(r.width, 1), 1 - this.raum.u / Math.max(r.height, 1))); }
+  private applyRaum(): void {
+    const r = this.host.getBoundingClientRect(), w = Math.max(1, r.width), h = Math.max(1, r.height);
+    if (this.raum.l || this.raum.u || this.raum.r) this.camera.setViewOffset(w, h, (this.raum.r - this.raum.l) / 2, this.raum.u / 2, w, h); else this.camera.clearViewOffset();
+    this.camera.updateProjectionMatrix();
+  }
+
   /** Alles anzeigen. */
   fit(keepDir = true): void {
     const bb = this.bounds();
@@ -533,10 +563,26 @@ export class Viewer3D {
     const half = r * 1.15;
     this.camera.top = half; this.camera.bottom = -half;
     this.camera.left = -half * aspect; this.camera.right = half * aspect;
-    this.camera.zoom = 1;
+    this.camera.zoom = this.raumFaktor();
     this.camera.updateProjectionMatrix();
     this.controls.update();
     this.render();
+  }
+
+  /** Bild für einen Bericht: weißer Grund, ohne Raster und Würfel, Teil füllt das Bild. Die Ansicht bleibt danach, wie sie war. */
+  bild(breite: number, hoehe: number): string {
+    const cam = this.getCam(), raum = this.raum, grund = this.scene.background, an = [this.grid, this.axes, this.ground].map((o) => o.visible), size = this.renderer.getSize(new THREE.Vector2()), pr = this.renderer.getPixelRatio();
+    this.raum = { l: 0, u: 0, r: 0 }; this.camera.clearViewOffset();
+    this.scene.background = new THREE.Color(0xffffff); for (const o of [this.grid, this.axes, this.ground]) o.visible = false;
+    this.renderer.setPixelRatio(1); this.renderer.setSize(breite, hoehe, false);
+    this.fit();
+    const half = this.camera.top, k = Math.max(1, hoehe / breite); this.camera.left = (-half * breite) / hoehe * k; this.camera.right = (half * breite) / hoehe * k; this.camera.top = half * k; this.camera.bottom = -half * k; this.camera.zoom = 1.05; this.camera.updateProjectionMatrix();
+    this.renderer.setViewport(0, 0, breite, hoehe); this.renderer.setScissorTest(false); this.renderer.clear(); this.renderer.render(this.scene, this.camera);
+    const url = this.renderer.domElement.toDataURL("image/jpeg", 0.92);
+    this.scene.background = grund; [this.grid, this.axes, this.ground].forEach((o, i) => { o.visible = an[i]; });
+    this.renderer.setPixelRatio(pr); this.renderer.setSize(size.x, size.y, false);
+    this.raum = raum; this.setCam(cam); this.applyRaum(); this.render();
+    return url;
   }
 
   zoomBy(f: number): void { this.camera.zoom *= f; this.camera.updateProjectionMatrix(); this.render(); }
@@ -633,7 +679,7 @@ export class Viewer3D {
   hoverAt(lx: number, ly: number, w: number, h: number): void {
     let key = "";
     let edge: number | null = null, face: { faceId: number; start: number; count: number } | null = null;
-    if (this.meshObj) {
+    if (this.meshObj && !this.modelHidden) {
       const eg = this.edgePick ? this.pickEdge(lx, ly, w, h) : null;
       if (eg) { edge = eg.group; key = "e" + eg.group; }
       else {
@@ -742,6 +788,7 @@ export class Viewer3D {
         }
         return;
       }
+      if (this.tapFirst?.(e.clientX, e.clientY)) return;
       const ndc = new THREE.Vector2((lx / r.width) * 2 - 1, -(ly / r.height) * 2 + 1);
       if (this.edgePick) {
         const eg = this.pickEdge(lx, ly, r.width, r.height);
