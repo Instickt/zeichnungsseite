@@ -18,14 +18,25 @@ const root = document.getElementById("konto")!, say = h("div", { id: "say", role
 const priceField = (id: string, value = "", free = false) => { const i = h("input", { type: "text", inputmode: "decimal", id, ...(free ? {} : { required: "" }), placeholder: free ? "leer = Standardpreise" : "z. B. 80,00", autocomplete: "off", value }); i.addEventListener("input", () => i.setCustomValidity(centOf(i.value) === null && !(free && !i.value.trim()) ? "Bitte einen Betrag wie 80 oder 79,50 eintragen." : "")); return { i, el: h("label", { class: "f" }, free ? "Eigener Preis im Monat in €, netto" : "Preis im Monat in €, netto", i) }; };
 let timer = 0; const tell = (t: string) => { say.textContent = t; say.hidden = false; clearTimeout(timer); timer = window.setTimeout(() => (say.hidden = true), 3500); };
 const code = () => sessionStorage.getItem(KEY) ?? "";
+/** Aus dem Master-Konto des Shops gekommen: kein Betreiber-Code nötig, dafür ein Weg zurück */
+const FROM = `${KEY}.master`, fromShop = () => sessionStorage.getItem(FROM) === "1", MASTER = "/master";
+const forget = () => { sessionStorage.removeItem(KEY); sessionStorage.removeItem(FROM); };
+/** Der Shop schickt einen Einmal-Code hinter dem # mit; er verschwindet sofort aus der Adresse */
+async function enter(): Promise<void> {
+  const c = /^#eintritt=([A-Za-z0-9]{32})$/.exec(location.hash)?.[1]; if (!c) return;
+  history.replaceState(null, "", location.pathname + location.search); forget();
+  const r = await fetch(`${API}/eintritt/verwaltung`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: c }), signal: AbortSignal.timeout(30_000) }).catch(() => null);
+  if (!r?.ok) throw new Error("Diese Anmeldung ist abgelaufen. Bitte geh noch einmal über dein Master-Konto hinein.");
+  sessionStorage.setItem(KEY, ((await r.json()) as { session: string }).session); sessionStorage.setItem(FROM, "1");
+}
 async function op<T>(action: string, body: object = {}): Promise<T> {
   let r: Response; try { r = await fetch(`${API}/op/${action}`, { method: "POST", headers: { "Content-Type": "application/json", "X-Betreiber": code() }, body: JSON.stringify(body), signal: AbortSignal.timeout(30_000) }); } catch { throw new Error("Der Server ist gerade nicht erreichbar."); }
   const d = (await r.json().catch(() => ({}))) as T & { error?: string };
-  if (r.status === 401) { sessionStorage.removeItem(KEY); throw new Error("Dieser Code stimmt nicht."); }
+  if (r.status === 401) { const m = fromShop(); forget(); throw new Error(m ? "Du warst länger nicht hier. Bitte geh noch einmal über dein Master-Konto hinein." : "Dieser Code stimmt nicht."); }
   if (!r.ok) throw new Error(r.status === 429 ? "Zu viele Versuche. Bitte in 15 Minuten noch einmal." : r.status === 503 ? "Auf dem Server fehlt noch der Betreiber-Code." : d.error || "Das hat nicht geklappt.");
   return d;
 }
-const page = (...kids: Node[]) => root.replaceChildren(h("header", { class: "top" }, h("div", { class: "w" }, h("img", { src: "./brand/shop-bkb-logo.webp", alt: "Shop-BKB" }), h("b", { text: "Lieferanten" }))), h("main", {}, h("div", { class: "w" }, ...kids)));
+const page = (...kids: Node[]) => root.replaceChildren(h("header", { class: "top" }, h("div", { class: "w" }, h("img", { src: "./brand/shop-bkb-logo.webp", alt: "Shop-BKB" }), h("b", { text: "Lieferanten" }), ...(fromShop() ? [h("a", { class: "zur", href: MASTER, text: "Master-Konto", "aria-label": "Zurück zum Master-Konto" })] : []))), h("main", {}, h("div", { class: "w" }, ...kids)));
 /** Rückfrage vor allem, was Lieferanten oder Kunden sofort merken */
 function ask(title: string, text: string, yes: string, fn: () => Promise<void>): void {
   const d = h("dialog", { "aria-label": title }), shut = () => { d.close(); d.remove(); }, err = h("p", { class: "g", role: "alert" });
@@ -120,7 +131,7 @@ async function list(): Promise<void> {
     btn("Löschen", () => ask(`${r.name} löschen?`, "Artikel, Kunden und alle Links sind dann endgültig weg. Das lässt sich nicht zurückholen.", "Endgültig löschen", async () => { await op("loeschen", { id: r.id }); await list(); tell("Gelöscht"); }))),
     ...r.months.map((m) => h("div", { class: "row" }, h("span", { text: `${m.year ? "Jahr ab" : "ab"} ${date(m.id)}: ${euro(m.cent)} netto, ${m.paid ? "bezahlt" : "offen"}` }), btn(m.paid ? "Doch offen" : "Bezahlt", () => void op("bezahlt", { id: r.id, month: m.id, paid: !m.paid }).then(list).catch((e: Error) => tell(e.message))))), ...konfRow(r));
   const fresh = rows.flatMap((r) => r.wishes ?? []).filter((w) => w.state === "neu").length;
-  page(h("h1", { text: "Lieferanten" }), ...news(rows), ...(fresh ? [h("div", {}, btn(fresh === 1 ? "1 neue Nachricht ansehen" : `${fresh} neue Nachrichten ansehen`, () => document.getElementById("o-wuensche")?.scrollIntoView({ behavior: "smooth" }), "k"))] : []), form, h("div", { id: "o-liste" }, ...(rows.length ? rows.map(line) : [h("p", { class: "g", text: "Noch kein Lieferant angelegt." })])), ...tariffs(tiers), ...konfTariff(konfpreis), ...wishes(rows), h("div", {}, btn("Abmelden", () => { sessionStorage.removeItem(KEY); login(); })));
+  page(h("h1", { text: "Lieferanten" }), ...news(rows), ...(fresh ? [h("div", {}, btn(fresh === 1 ? "1 neue Nachricht ansehen" : `${fresh} neue Nachrichten ansehen`, () => document.getElementById("o-wuensche")?.scrollIntoView({ behavior: "smooth" }), "k"))] : []), form, h("div", { id: "o-liste" }, ...(rows.length ? rows.map(line) : [h("p", { class: "g", text: "Noch kein Lieferant angelegt." })])), ...tariffs(tiers), ...konfTariff(konfpreis), ...wishes(rows), h("div", {}, btn("Abmelden", () => { const m = fromShop(), done = () => { forget(); if (m) location.href = MASTER; else login(); }; if (m) void op("abmelden").catch(() => {}).then(done); else done(); })));
 }
 function login(hint = ""): void {
   const k = h("input", { type: "password", id: "o-code", autocomplete: "current-password", required: "" }), no = h("p", { class: "g", role: "alert", text: hint }), go = h("button", { class: "k", text: "Anmelden" }), f = h("form", { style: "grid-template-columns:minmax(0,440px)" }, h("label", { class: "f" }, "Betreiber-Code", k), go, no);
@@ -128,4 +139,4 @@ function login(hint = ""): void {
   page(h("h1", { text: "Lieferanten verwalten" }), API ? f : h("p", { text: "Diese Vorschau hat keinen Server." }));
 }
 document.body.append(say);
-if (code() && API) list().catch((e: Error) => login(e.message)); else login();
+void (async () => { try { if (API) await enter(); if (code() && API) await list(); else login(); } catch (e) { login((e as Error).message); } })();

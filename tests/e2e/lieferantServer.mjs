@@ -1,7 +1,7 @@
 /**
  * Prüft den Lieferanten-Server und die Kundenlinks. Vorher starten:
  *   server/lieferant/.dev.vars mit BETREIBER_CODE="testcode123", LOKAL="1", WIX_API="http://localhost:8791"
- *   und WIX_CLIENT (Client-ID aus public/shop-test/wix.js); dann dort: npx wrangler dev --port 8790
+ *   und WIX_CLIENT und MASTER_CLIENT (Client-ID aus public/shop-test/wix.js) und MASTER (sha256 von „m:master1“); dann dort: npx wrangler dev --port 8790
  *   Die Shop-Anmeldung wird hier nur nachgestellt (Port 8791), Wix selbst wird nie angesprochen.
  *   VITE_PARTNER_URL=http://localhost:8790 VITE_PARTNER_SHOP=http://localhost:5182/shop-test/#/konto npx vite build --outDir /tmp/lieferant  (und diesen Ordner auf Port 5182 ausliefern)
  * Aufruf: APP_URL=http://localhost:5182/ node tests/e2e/lieferantServer.mjs
@@ -54,6 +54,13 @@ r.check("Shop-Konto mit Schlüssel verbunden", w.s === 200 && (await konto(e1.d.
 r.check("Einmal-Code gilt nur einmal", (await enter(w.d.code)).s === 404);
 r.check("zweites Shop-Konto kommt nicht an denselben Lieferanten", (await shop("verbinden", { token: token(m2), key: A.key })).s === 409);
 await post("/abmelden", e1.d.session); r.check("Abmelden beendet die Sitzung", (await konto(e1.d.session)).s === 401 && (await konto(A.key)).s === 200);
+// Verwaltung über das Master-Konto
+const eb = (code) => req("/eintritt/verwaltung", { method: "POST", body: JSON.stringify({ code }) }), mb = await shop("verwaltung", { token: token("master1") }), be = await eb(mb.d.code), bs = be.d.session;
+r.check("Master-Konto öffnet die Verwaltung ohne Code", mb.s === 200 && (await op("liste", {}, bs)).d.list.some((x) => x.id === A.id));
+r.check("anderes Konto, gefälschte und fremde Anmeldung kommen nicht hinein", (await shop("verwaltung", { token: token(m1) })).s === 403 && (await shop("verwaltung", { token: token("master1", CLIENT, "falsch") })).s === 403 && (await shop("verwaltung", { token: token("master1", "11111111-ad12-48b6-b502-f9a3d625ddcc") })).s === 403);
+r.check("Master-Code gilt nur einmal und nur für die Verwaltung", (await eb(mb.d.code)).s === 404 && (await enter((await shop("verwaltung", { token: token("master1") })).d.code)).s === 404 && (await konto(bs)).s === 401);
+r.check("Lieferant kommt mit seinem Code nicht in die Verwaltung", (await eb((await shop("anmelden", { token: token(m1) })).d.code)).s === 404 && (await op("liste", {}, A.key)).s === 401);
+await op("abmelden", {}, bs); r.check("Abmelden schließt die Verwaltung", (await op("liste", {}, bs)).s === 401 && (await op("liste")).s === 200);
 const q = await shop("anfragen", { token: token(m2), name: "Neuer Lieferant" }), s2 = (await enter(q.d.code)).d.session, k2 = (await konto(s2)).d, C = (await op("liste")).d.list.find((x) => x.name === "Neuer Lieferant" && x.stand === "neu");
 r.check("Anfrage legt ein Konto an, Links bleiben zu", k2.meta.stand === "neu" && k2.supplier.email === `${m2}@firma.example` && C && !C.open);
 r.check("Abo erst nach dem Start", (await post("/konto/abo", s2, { cent: 4999 })).s === 409);
@@ -151,6 +158,10 @@ for (const mobile of [false, true]) {
   // Stufe wählen, Grenze erreichen, wechseln, kündigen, Pause, neu abschließen; der Betreiber sieht jede Meldung
   const old = (await op("liste")).d.tiers, vc = await browser.newContext(opt), v2 = await vc.newPage(), shot = async (q, name) => { if (process.env.SHOTS) await q.screenshot({ path: `${process.env.SHOTS}/${name}-${n}.png`, fullPage: true }); }; v2.on("pageerror", (e) => errors.push(`${n} Stufen: ${e.message}`));
   const oc = await browser.newContext(opt), w2 = await oc.newPage(); w2.on("pageerror", (e) => errors.push(`${n} Verwaltung: ${e.message}`)); await w2.goto(url("lieferant.html?betreiber")); await w2.fill("#o-code", CODE); await w2.click("form .k"); await w2.waitForSelector("#o-tarife");
+  { const mc = await browser.newContext(opt), m = await mc.newPage(); m.on("pageerror", (e) => errors.push(`${n} Master: ${e.message}`)); const go = async () => { await m.goto("about:blank"); await m.goto(url(`lieferant.html?betreiber#eintritt=${(await shop("verwaltung", { token: token("master1") })).d.code}`)); await m.waitForSelector("#o-tarife"); };
+    await go(); const z = await m.locator(".zur").boundingBox(); r.check(`${n}: Master-Konto öffnet die Verwaltung direkt`, !(await m.$("#o-code")) && !/eintritt/.test(m.url()) && z.height >= 44 && /\/master$/.test(await m.getAttribute(".zur", "href")) && await m.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); if (process.env.SHOTS) await m.screenshot({ path: `${process.env.SHOTS}/master-${n}.png` });
+    await m.reload(); await m.waitForSelector("#o-tarife"); await op("abmelden", {}, await m.evaluate(() => sessionStorage.getItem("bkbcadx.partner.betreiber"))); await m.reload(); await m.waitForSelector("#o-code"); r.check(`${n}: abgelaufene Sitzung sagt, wie es weitergeht`, /Master-Konto/.test(await m.textContent("[role=alert]")));
+    await m.goto("about:blank"); await m.goto(url(`lieferant.html?betreiber#eintritt=${"x".repeat(32)}`)); await m.waitForSelector("#o-code"); r.check(`${n}: falscher Einmal-Code öffnet nichts`, /abgelaufen/.test(await m.textContent("[role=alert]"))); await mc.close(); }
   await op("tarife", { tiers: [] }); await w2.reload(); await w2.waitForSelector("#o-tarife"); r.check(`${n}: Standardpreise erst nur als Vorschlag`, /sehen ihn erst, wenn du speicherst/.test(await w2.textContent("#o-tarife")) && (await w2.locator(".tarif").count()) === 4);
   await w2.locator('.tarif [data-t="max"]').first().fill("2"); await w2.locator("#o-tarife .k", { hasText: "Standardpreise speichern" }).click(); await w2.click('dialog[open] .k:has-text("Speichern")'); await w2.waitForSelector("dialog", { state: "detached" }); r.check(`${n}: Standardpreise gespeichert`, (await op("liste")).d.tiers.map((x) => x.id).join() === "s2,s20,s0,s0j");
   const F = (await op("neu", { name: `Stufe ${n}` })).d; await op("stand", { id: F.id, stand: "test" }); const code = (c) => `ff${F.id.slice(0, 8)}${c}`; { const k = (await konto(F.key)).d; await konto(F.key, { rev: k.meta.rev, supplier: { ...k.supplier, email: "f@f.example", phone: "05733 1234", bill: { firma: "F GmbH", strasse: "Weg 2", ort: "12345 Ort" }, articles: sup.articles.slice(0, 2), clients: ["a", "b"].map((c) => ({ code: code(c), name: c, customerNo: "1", email: "", blocked: false })) } }); }
