@@ -4,8 +4,9 @@
  */
 import { autoWalls } from "./walls";
 import { PLACEHOLDER_DEVICE_MM, makeDevice, makeNote, makePipe, nextDeviceLabel } from "../plan/elements";
+import { reattachOpening } from "../plan/building";
 import { GROUND_ID, LEVEL_COLORS, formatHeight, levelsOf } from "../plan/levels";
-import { makePage, type Pipe, type PlanElement, type PlanLevel, type PlanPage, type PlanProject } from "../plan/model";
+import { makePage, type Pipe, type PlanElement, type PlanLevel, type PlanPage, type PlanProject, type Opening, type Wall } from "../plan/model";
 import { addCompanions, companionKind, markTwins, pairOf } from "../plan/mouseMenu";
 import { add, dist, turn, yawOf, sub, type V3 } from "./geo";
 import { areaOf, edgesOf } from "./shape";
@@ -99,6 +100,13 @@ export function planPage(s: Survey, name: string, base?: PlanLevel[]): { page: P
     const near = levels.reduce((a, b) => (Math.abs(b.height - w.base) < Math.abs(a.height - w.base) ? b : a)), lv = Math.abs(near.height - w.base) <= 300 ? near : levelAt(Math.round(w.base), w.id);
     const Q = (q: { x: number; y: number }) => { const p = P({ ...q, z: 0 }); return { x: p.x, y: p.y }; };
     page.elements.push({ id: w.id, type: "wall", shape: "rect", points: w.points.map(Q), height: Math.round(w.top - lv.height), auto: { holes: w.holes.map((h) => ({ ...P(h) })), ...(w.room ? { room: { x: turn(w.room.out, yaw).x, y: turn(w.room.out, yaw).y, len: Math.round(w.room.len), ...(w.room.typed ? { typed: true } : {}) } } : {}) }, level: lv.id });
+    const wall = page.elements.at(-1) as Wall;
+    for (const g of w.of ?? []) for (const [n, o] of (shapes(s).find((x) => x.id === g.shape)?.openings ?? []).entries()) {
+      if (o.wall !== g.i) continue;
+      const at = Q(add(g.a, g.u, (o.x0 + o.x1) / 2)), door = o.kind === "door", r10 = (v: number) => Math.round(v / 10) * 10;
+      const e: Opening = { id: `oeffnung-${g.shape}-${g.i}-${n}`, type: "opening", kind: o.kind, wallId: wall.id, at, angle: yawOf(turn(g.u, yaw)), width: r10(o.x1 - o.x0), height: r10(o.z1 - o.z0), sill: door ? null : r10(o.z0), flip: 0, level: lv.id };
+      reattachOpening(e, wall); page.elements.push(e);
+    }
   }
   for (const x of shapes(s)) {
     const flo = levels.reduce((a, b) => (Math.abs(b.height - x.pts[0].z) < Math.abs(a.height - x.pts[0].z) ? b : a)).id, E = edgesOf(x);

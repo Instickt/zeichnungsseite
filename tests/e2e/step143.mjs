@@ -7,7 +7,7 @@ skipStartChoice(browser);
 const only = process.env.ONLY;
 for (const [tag, width, height] of [["handy", 412, 860], ["klein", 320, 568], ["quer", 780, 360]].filter((x) => !only || x[0] === only)) {
   const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, deviceScaleFactor: SHOT ? 2 : 1 });
-  await ctx.addInitScript(() => (localStorage.setItem("aufmass.sim", "1"), localStorage.setItem("bkbcadx.aufmass.tilt", "0")));
+  await ctx.addInitScript(() => (localStorage.setItem("aufmass.sim", "1"), (localStorage.getItem("bkbcadx.aufmass.weg") || localStorage.setItem("bkbcadx.aufmass.weg", "hoehe")), localStorage.setItem("bkbcadx.aufmass.tilt", "0")));
   const p = await ctx.newPage(); p.setDefaultTimeout(8000); p.on("pageerror", (e) => errors.push(`${tag}: ${e.message}`));
   let n = 0; const shot = async (name) => { if (SHOT) { await p.waitForTimeout(700); await p.screenshot({ path: `${SHOT}/143-${tag}-${String(++n).padStart(2, "0")}-${name}.png` }); } };
   await p.goto(new URL("planung.html?mobil", BASE).href); await p.waitForFunction(() => window.__plan?.editor); await p.waitForTimeout(400);

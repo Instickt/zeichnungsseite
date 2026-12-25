@@ -6,7 +6,7 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH 
 skipStartChoice(browser);
 for (const [tag, width, height] of [["hoch", 412, 860], ["klein", 320, 568], ["quer", 860, 412]]) {
   const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, deviceScaleFactor: SHOT ? 2 : 1 });
-  await ctx.addInitScript(() => (localStorage.setItem("aufmass.sim", "1"), localStorage.setItem("bkbcadx.aufmass.tilt", "0")));
+  await ctx.addInitScript(() => (localStorage.setItem("aufmass.sim", "1"), (localStorage.getItem("bkbcadx.aufmass.weg") || localStorage.setItem("bkbcadx.aufmass.weg", "hoehe")), localStorage.setItem("bkbcadx.aufmass.tilt", "0")));
   const p = await ctx.newPage(); p.setDefaultTimeout(8000); p.on("pageerror", (e) => errors.push(`${tag}: ${e.message}`));
   const shot = async (n) => { if (SHOT) { await p.waitForTimeout(400); await p.screenshot({ path: `${SHOT}/137-${tag}-${n}.png` }); } };
   await p.goto(new URL("planung.html?mobil", BASE).href); await p.waitForSelector("#pl-camera", { state: "attached" }); await p.waitForTimeout(400);

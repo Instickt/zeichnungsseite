@@ -5,7 +5,7 @@ const r = reporter(), SHOT = process.env.SHOT_DIR, errors = [];
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? "/usr/bin/google-chrome", args: ["--no-sandbox", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist", "--use-fake-device-for-media-stream"] });
 skipStartChoice(browser);
 const ctx = await browser.newContext({ viewport: { width: 412, height: 860 }, hasTouch: true, isMobile: true, deviceScaleFactor: SHOT ? 2 : 1 });
-await ctx.addInitScript(() => (localStorage.setItem("aufmass.sim", "1"), localStorage.setItem("bkbcadx.aufmass.tilt", "0")));
+await ctx.addInitScript(() => (localStorage.setItem("aufmass.sim", "1"), (localStorage.getItem("bkbcadx.aufmass.weg") || localStorage.setItem("bkbcadx.aufmass.weg", "hoehe")), localStorage.setItem("bkbcadx.aufmass.tilt", "0")));
 const p = await ctx.newPage(); p.setDefaultTimeout(8000); p.on("pageerror", (e) => errors.push(e.message));
 await p.goto(new URL("planung.html?mobil", BASE).href);
 await p.waitForSelector("#pl-camera", { state: "attached" }); await p.waitForTimeout(500);
@@ -96,7 +96,7 @@ r.check("Höhe des Handys wird verlangt", (await q.isVisible("#au-eye")) && /Bit
 await q.keyboard.press("Escape").catch(() => {}); await q.evaluate(() => { document.querySelector(".m-pk-cancel")?.click(); document.querySelector("#au-eye").value = "150"; });
 await q.click("#au-go"); await q.waitForFunction(() => window.__aufmass.phase === "draw");
 const tilt = async (alpha, beta) => { await q.evaluate(([alpha, beta]) => window.dispatchEvent(new DeviceOrientationEvent("deviceorientation", { alpha, beta, gamma: 0 })), [alpha, beta]); await q.waitForTimeout(1300); };
-await tilt(0, 45); r.check("45° nach unten aus 1,50 m Höhe = 1,50 m", (await q.textContent("#au-live")) === "≈ 1,50 m", await q.textContent("#au-live"));
+await tilt(0, 45); r.check("45° nach unten aus 1,50 m Höhe = 1,50 m ab dem Handy, 1,80 m ab dem Körper", (await q.textContent("#au-live")) === "≈ 1,80 m", await q.textContent("#au-live"));
 await q.click("#au-main"); await tilt(0, 135); r.check("45° nach oben = 3,00 m hoch", (await q.textContent("#au-live")) === "≈ 3,00 m", await q.textContent("#au-live"));
 if (SHOT) await q.screenshot({ path: `${SHOT}/131-40-sensor.png` });
 r.check("keine Fehler auf der Seite", !errors.length, errors.join(" | "));

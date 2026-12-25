@@ -38,3 +38,14 @@ export function wayPic(up: V3, from: V3 | null, to: V3, walls: { n: V3; from: V3
   const q = T(to), a = Math.atan2(q[1], q[0]) * 180 / Math.PI, end = L(to, 32);
   return svg("au-pic", "0 0 140 100", `${w}${from ? `<path class="m-way" d="${path([L(from, -80), at])}"/>` : ""}<path class="m-go" d="${path([at, end])}"/><path class="m-head" transform="translate(${f(end[0])} ${f(end[1])}) rotate(${f(a)})" d="M-3 -10 13 0 -3 10z"/><circle class="${hole ? "m-hole" : "m-now"}" cx="${at[0]}" cy="${at[1]}" r="5"/><g class="m-man" transform="translate(${f(man)} 0)"><circle cx="70" cy="84" r="6"/><path d="M59 95q11 -9 22 0"/></g>`);
 }
+
+/** Raum von oben mit Nummern an den Wänden; `hot` = die Wand, um die es geht, `at` = wo man steht */
+export function roomPic(P: V3[], hot: number, at: V3 | null, open = false): SVGSVGElement {
+  const all = at ? [...P, at] : P, xs = all.map((p) => p.x), ys = all.map((p) => p.y), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const W = 240, H = 150, k = Math.min((W - 64) / Math.max(1, x1 - x0), (H - 56) / Math.max(1, y1 - y0)), T = (p: V3): [number, number] => [W / 2 + (p.x - (x0 + x1) / 2) * k, H / 2 - (p.y - (y0 + y1) / 2) * k];
+  const Q = P.map(T), cx = Q.reduce((a, p) => a + p[0], 0) / Q.length, cy = Q.reduce((a, p) => a + p[1], 0) / Q.length, walls = Q.slice(0, open ? -1 : undefined);
+  const mid = (i: number): [number, number, number, number] => { const a = Q[i], b = Q[(i + 1) % Q.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; let nx = (b[1] - a[1]) / l, ny = -(b[0] - a[0]) / l; const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], c = at ? T(at) : [cx, cy]; if (nx * (m[0] - c[0]) + ny * (m[1] - c[1]) < 0) { nx = -nx; ny = -ny; } return [m[0], m[1], nx, ny]; };
+  const num = walls.map((_, i) => { const [x, y, nx, ny] = mid(i), h = i === hot; return `<g class="${h ? "m-num hot" : "m-num"}"><circle cx="${f(x + nx * 15)}" cy="${f(y + ny * 15)}" r="${h ? 12 : 9}"/><text x="${f(x + nx * 15)}" y="${f(y + ny * 15 + (h ? 5 : 4))}">${i + 1}</text></g>`; }).join("");
+  const a = Q[hot], b = Q[(hot + 1) % Q.length], me = at && T(at);
+  return svg("au-room-pic", `0 0 ${W} ${H}`, `<path class="m-room" d="${path(Q)}${open ? "" : "Z"}"/><path class="m-hot" d="${path([a, b])}"/>${me ? `<circle class="m-me" cx="${f(me[0])}" cy="${f(me[1])}" r="6"/>` : ""}${num}`);
+}

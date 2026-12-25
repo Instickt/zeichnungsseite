@@ -6,7 +6,7 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH 
 const M = { viewport: { width: 412, height: 860 }, hasTouch: true, isMobile: true, deviceScaleFactor: SHOT ? 2 : 1 }, PC = { viewport: { width: 1280, height: 800 }, deviceScaleFactor: SHOT ? 2 : 1 };
 async function open(opts, tag, url) {
   const ctx = await browser.newContext({ ...opts, reducedMotion: "reduce" });
-  await ctx.addInitScript(() => { localStorage.setItem("bkbcadx.plan.bereich", "heizung"); localStorage.setItem("aufmass.sim", "1"); localStorage.setItem("bkbcadx.aufmass.tilt", "0"); });
+  await ctx.addInitScript(() => { localStorage.setItem("bkbcadx.plan.bereich", "heizung"); localStorage.setItem("aufmass.sim", "1"), (localStorage.getItem("bkbcadx.aufmass.weg") || localStorage.setItem("bkbcadx.aufmass.weg", "hoehe")); localStorage.setItem("bkbcadx.aufmass.tilt", "0"); });
   const p = await ctx.newPage(); p.setDefaultTimeout(9000); p.on("pageerror", (e) => errors.push(`${tag}: ${e.message}`));
   await p.goto(new URL(url, BASE).href); await p.waitForFunction(() => window.__plan?.view3d); await p.waitForTimeout(400); await p.evaluate(() => document.querySelectorAll("dialog[open]").forEach((d) => d.close())); return p;
 }
@@ -25,10 +25,10 @@ r.check("Klima: Geräteliste ohne Wärmepumpe", !(await plain.$("#pl-dev-waermep
 /* Handy: Raum aufnehmen, dann Fußbodenheizung */
 const h = await open(M, "Handy", "planung.html"); await heating(h); await shot(h, "handy-1-start"); await h.click("#hz-go-floor");
 r.check("ohne Raum: Maße eintippen oder aufnehmen", (await h.isVisible("#hz-w")) && (await h.isVisible("#hz-cam")));
-await h.click("#hz-cam"); await h.click('[data-trade="heizung"]'); await h.click('[data-from="raum"]'); await h.click("#au-go"); await h.waitForFunction(() => window.__aufmass.phase === "room");
+await h.click("#hz-cam"); await h.click('[data-trade="heizung"]'); await h.click('[data-way="grob"]'); await h.click("#au-go"); await h.waitForFunction(() => window.__aufmass.phase === "room");
 const look = (at) => h.evaluate(async ([a, b]) => { const v = ([x, y, z]) => ({ x, y, z }); window.__sim.look(v(a), v(b)); for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame); }, [[1900, 1900, 1500], at]);
 for (const [i, q] of [[30, 3750, 0], [3950, 3790, 0], [3970, 330, 0], [40, 310, 0]].entries()) { await look(q); if (i === 2) await shot(h, "handy-2-ecken"); await h.click("#au-main"); }
-await h.click("#au-room-close"); await look([3960, 3790, 2500]); await h.click("#au-main"); await h.click(".au-sheet >> text=Fertig");
+await h.click("#au-room-close"); await look([3960, 3790, 2500]); await h.click("#au-main"); await h.click("#au-room-close"); await h.click("#au-true-skip"); await h.waitForSelector("#au-room-done"); await h.click(".au-sheet >> text=Fertig");
 await h.waitForTimeout(300); for (const s of ["#au-along-ok", "#au-end-plan"]) if (await h.isVisible(s)) await h.click(s);
 await h.waitForFunction(() => !document.querySelector("#aufmass")); await heating(h, "#hz-go-floor");
 r.check("aufgenommener Raum ist gleich gewählt", (await h.locator(".hz-chip.on").textContent()) === "Raum 1" && !(await h.$("#hz-w")));

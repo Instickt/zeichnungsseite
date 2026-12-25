@@ -4,7 +4,8 @@
  */
 import * as THREE from "three";
 import { v3, type V3 } from "./geo";
-import { rayOf, toThree, type Tracker } from "./tracker";
+import type { View } from "./openings";
+import { rayOf, shot, toThree, type Tracker } from "./tracker";
 
 function plaster(base: string, spots: number, lines = false): THREE.CanvasTexture {
   const c = document.createElement("canvas"); c.width = c.height = 256; const g = c.getContext("2d")!;
@@ -42,11 +43,26 @@ export class SimTracker implements Tracker {
     // Außengerät auf Konsole, Fenster, Möbel (nur zum Ansehen)
     this.box([560, 1360], [-420, -100], [120, 760], "#eceff1"); this.box([620, 1000], [-428, -420], [180, 700], "#6d757d"); this.box([560, 1360], [-460, -60], [60, 120], "#5b6168");
     this.box([4600, 5900], [-14, 0], [1000, 2150], "#6f93ad"); this.box([4540, 5960], [-20, -13], [2150, 2210], "#ffffff"); this.box([4540, 5960], [-20, -13], [940, 1000], "#ffffff");
+    // Tür und Fenster in Raum 1
+    this.box([2600, 3620], [3788, 3800], [0, 2110], "#f7f7f5"); this.box([2660, 3560], [3780, 3790], [0, 2050], "#b98d5f"); this.box([3440, 3520], [3750, 3782], [1030, 1050], "#50565c");
+    this.box([0, 12], [1140, 2460], [840, 2160], "#fbfbfa"); this.box([10, 20], [1200, 2400], [900, 2100], "#6f93ad"); this.last!.material = new THREE.MeshBasicMaterial({ color: "#eaf5ff" }); this.box([18, 26], [1775, 1825], [900, 2100], "#fbfbfa");
     this.box([300, 2100], [2900, 3750], [0, 420], "#71808d"); this.box([300, 2100], [3560, 3750], [420, 820], "#66747f");
     this.box([5200, 6700], [2900, 3600], [700, 740], "#8a6238"); for (const x of [5250, 6600]) this.box([x, x + 50], [3200, 3250], [0, 700], "#54402b");
   }
+  /** Handyhöhe, die die Seite annimmt (mm); null = die echte. Dazu Abstand zum Körper, wenn das Handy auf einem Kreis wandert */
+  guess: number | null = null; reach = 0; tilt = 0; private error = 0;
+  adjust(tilt: number, eye?: number): void { this.tilt = tilt; if (eye) this.guess = eye; this.aim(); }
+  /** So viel tiefer zeigt das Handy in Wirklichkeit, als der Sensor meldet (Grad) */
+  bias(deg: number): void { this.error = deg; this.aim(); }
+  private pad = document.createElement("canvas");
+  grab(): View | null { const c = this.r?.domElement; if (!c) return null; this.r!.clear(); this.r!.render(this.house, this.cam); return shot(c, c.width, c.height, this.eye, this.pad); }
+  private aim(): void {
+    const f = new THREE.Vector3(0, 0, -1).applyQuaternion(this.cam.quaternion), l = Math.hypot(f.x, f.z) || 1, k = this.reach / 1000 / l;
+    this.eye.quaternion.setFromAxisAngle(new THREE.Vector3(-f.z / l, 0, f.x / l), ((this.error - this.tilt) * Math.PI) / 180).multiply(this.cam.quaternion);
+    this.eye.position.set(f.x * k, this.guess === null ? this.cam.position.y : this.guess / 1000, f.z * k); this.eye.updateMatrixWorld(true);
+  }
   /** Standort und Blickpunkt in mm */
-  look(p: V3, at: V3): void { this.cam.position.copy(toThree(p)); this.cam.lookAt(toThree(at)); this.cam.updateMatrixWorld(true); this.eye.position.set(0, this.cam.position.y, 0); this.eye.quaternion.copy(this.cam.quaternion); this.eye.updateMatrixWorld(true); }
+  look(p: V3, at: V3): void { this.cam.position.copy(toThree(p)); this.cam.lookAt(toThree(at)); this.cam.updateMatrixWorld(true); this.aim(); }
   async start(stage: HTMLElement, scene: THREE.Scene): Promise<void> {
     const r = this.r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setPixelRatio(Math.min(2, devicePixelRatio)); r.autoClear = false; stage.append(r.domElement);
     if (this.cam.position.lengthSq() === 0) this.look(v3(1500, -2600, 1500), v3(1360, -260, 500));

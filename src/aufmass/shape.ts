@@ -3,6 +3,8 @@
  * Alle Längen sind Kameramaße (ungefähr), bis jemand sie eintippt.
  */
 import { add, dist, dot, flat, mul, sub, v3, type Ray, type V3 } from "./geo";
+import type { OpeningBox } from "./openings";
+import type { Shot, Truth } from "./scale";
 
 export interface Shape {
   id: string;
@@ -19,6 +21,12 @@ export interface Shape {
   typed?: boolean;
   /** Standort beim Aufnehmen: liegt im Raum */
   at: V3;
+  /** nur eine Wand mit ihren beiden Ecken, kein ganzer Raum */
+  wall?: boolean;
+  /** Blicke der Kamera, um bei jedem nachgemessenen Maß alles neu zu rechnen */
+  cam?: Shot & { truth: Truth; /** Neigung, mit der gerade gerechnet ist (Grad gegenüber der Aufnahme) */ tilt: number };
+  /** Türen und Fenster */
+  openings?: OpeningBox[];
 }
 export interface Edge { a: V3; b: V3; /** zeigt aus dem Raum hinaus */ out: V3; /** Ecke am Anfang bzw. Ende springt nach außen (übliche Raumecke) */ convex: [boolean, boolean] }
 

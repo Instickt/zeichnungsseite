@@ -4,5 +4,6 @@
  */
 export const OHNE_UEBUNG = [
   "Kurze Erklärvideos für den Einstieg", // steht vorn im Heft unter „Lieber erst zuschauen?“
+  "Eine Wand messen, der ganze Raum stimmt", // braucht eine echte Kamera in einem echten Raum
   "Übungsheft zum Herunterladen",
 ];

@@ -7,11 +7,11 @@ skipStartChoice(browser);
 const ctx = await browser.newContext({ viewport: { width: 412, height: 860 }, hasTouch: true, isMobile: true, deviceScaleFactor: SHOT ? 2 : 1 });
 const p = await ctx.newPage(); p.setDefaultTimeout(9000); p.on("pageerror", (e) => errors.push(e.message));
 let n = 0; const shot = async (name) => { if (SHOT) { await p.waitForTimeout(250); await p.screenshot({ path: `${SHOT}/135-${String(++n).padStart(2, "0")}-${name}.png` }); } };
-await p.goto(new URL("planung.html?mobil", BASE).href); await p.waitForTimeout(600);
+await ctx.addInitScript(() => localStorage.setItem("bkbcadx.aufmass.weg", "hoehe")); await p.goto(new URL("planung.html?mobil", BASE).href); await p.waitForTimeout(600);
 const start = () => p.evaluate(() => { document.querySelectorAll("dialog[open]").forEach((d) => d.close()); document.querySelector("#pl-camera").click(); });
-/** Handy mit festem Neigungsfehler: Es zeigt 2° tiefer, als der Sensor meldet */
+/** Handy mit festem Neigungsfehler, 30 cm vor dem Körper: Es zeigt 2° tiefer, als der Sensor meldet */
 const ERR = 2, eye = 1500; let me = [0, 0];
-const aim = async (x, y, z) => { const dx = x - me[0], dy = y - me[1], pitch = Math.atan2(z - eye, Math.hypot(dx, dy)) * 180 / Math.PI + ERR, yaw = Math.atan2(-dx, dy) * 180 / Math.PI;
+const aim = async (x, y, z) => { const dx = x - me[0], dy = y - me[1], pitch = Math.atan2(z - eye, Math.hypot(dx, dy) - 300) * 180 / Math.PI + ERR, yaw = Math.atan2(-dx, dy) * 180 / Math.PI;
   await p.evaluate(([a, b]) => dispatchEvent(new DeviceOrientationEvent("deviceorientation", { alpha: (a + 720) % 360, beta: b, gamma: 0 })), [yaw, 90 + pitch]); await p.waitForTimeout(1300); };
 const live = async () => parseFloat((await p.textContent("#au-live")).replace("≈ ", "").replace(",", ".")), near = (a, b, t = 0.03) => Math.abs(a - b) <= t;
 const survey = () => p.evaluate(() => JSON.parse(JSON.stringify(window.__plan.editor.page.survey ?? null)));
@@ -24,7 +24,7 @@ const wrong = await live(); r.check("ohne Abgleich: 2° Fehler machen aus 5 m de
 await p.click("#au-close"); await p.evaluate(() => [...document.querySelectorAll(".au-sheet button")].find((b) => b.textContent === "Unterbrechen").click());
 // Abgleich an 3 m Maßband
 await start(); await p.evaluate(() => localStorage.removeItem("bkbcadx.aufmass.v1")); await p.click('[data-trade="klima"]'); await p.click("#au-go"); await p.waitForSelector("#au-cal-go"); r.check("ohne Abgleich wird beim nächsten Mal wieder gefragt", await p.isVisible("#au-cal-go"));
-await p.click("#au-cal-go"); await aim(0, 2000, 0); await shot("abgleich");
+await p.click("#au-cal-go"); me = [0, -300]; await aim(0, 2000, 0); me = [0, 0]; await shot("abgleich");
 r.check("Abgleich: ein Knopf, Figur mit Maßband", (await p.getAttribute("#au-guide svg", "data-guide")) === "band" && !(await p.isVisible("#au-done")) && /Ende/.test(await p.textContent("#au-main")));
 await p.click("#au-main"); await p.fill("#au-cal-len", "0,5"); await p.click("#au-cal-ok"); r.check("unsinniges Maß wird abgelehnt", await p.isVisible("#au-cal-len"));
 await p.click('[data-len="2"]'); r.check("Zollstock antippen füllt das Feld", (await p.inputValue("#au-cal-len")) === "2"); await shot("abgleich-mass"); await p.click("#au-cal-ok"); await p.waitForFunction(() => window.__aufmass.phase === "draw");

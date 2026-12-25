@@ -79,7 +79,7 @@ function model(M) {
   for (const B of by.values()) for (const n of B.ts) pull(n);
   for (const a of anchors) for (let i = 0; i < 3; i++) fixed.push(a.n.u + i);
   for (const B of by.values()) if (B.q.d[2] > 0.99 && !B.end[0] && B.q.p[2] < 110 && !B.q.wall) { const n = B.ts[0]; for (let i = 0; i < 3; i++) fixed.push(n.u + i); supports.push({ n, id: B.q.id, p: B.q.p }); }
-  if (!dach && st.wallfix) for (const id of ["p_hl", "p_hr"]) { const n = by.get(id)?.ts.at(-1); if (n) for (let i = 0; i < 2; i++) fixed.push(n.u + i); }
+  if (!dach && st.wallfix) for (const id of st.wallIds ?? ["p_hl", "p_hr"]) { const n = by.get(id)?.ts.at(-1); if (n) for (let i = 0; i < 2; i++) fixed.push(n.u + i); }
   // Stäbe
   const els = [];
   for (const B of by.values()) { const { q } = B, s = q.dbl ? S.D : S.S, A = s.kg / 0.0027, J = 0.15 * s.Iu * (q.dbl ? 2 : 1); B.A = A; B.I = s;
@@ -116,8 +116,13 @@ function foot(f, P, plate, p, N) {
 
 /* ---------- Auswertung ---------- */
 const kgTxt = (x) => `${Math.round(x).toLocaleString("de-DE")} kg`, mmTxt = (x) => `${(x < 9.95 ? Math.round(x * 10) / 10 : Math.round(x)).toLocaleString("de-DE")} mm`, pc = (x) => `${Math.round(x * 100)} %`;
-/** Ergebnis: Zeilen für die Anzeige, Verformung, Fußlasten, Auslastung je Profil */
+/** Ergebnis: Zeilen für die Anzeige, Verformung, Fußlasten, Auslastung je Profil. Ohne belegte Werte (`ohne`) bleibt nur, was nicht von der Festigkeit abhängt. */
 export function analyse(M) {
+  const res = rechne(M); if (!SYSTEMS[M.st.sys].ohne || !res.P.ok) return res;
+  res.rows = res.rows.filter((r) => ["offen", "fuesse", "kippen", "auflage"].includes(r.id)); res.rows.unshift({ id: "ohne", title: "Tragkraft", level: "warn", text: "Für diese Profilreihe haben wir keine geprüften Werte. Das Programm sagt dir hier nicht, wie viel dein Gestell trägt." });
+  res.util = new Map(); res.sls = null; res.ohne = true; for (const B of res.P.by.values()) B.sag = 0; return res;
+}
+function rechne(M) {
   const { st } = M, T = TEMPLATES[st.t], P = model(M), out = [], res = { rows: out, P, util: new Map(), feet: [], mass: {}, dowels: 0 };
   const push = (id, title, level, text, o = {}) => out.push({ id, title, level, text, ...o });
   if (!P.ok || !M.beams.length) { push("offen", "Zusammenhalt", "bad", "Das Gestell hält so nicht zusammen: mindestens ein Profil hat keine Verbindung.", { fix: "undo" }); return res; }
@@ -132,19 +137,19 @@ export function analyse(M) {
     Object.assign(cases, { s: sc(c.s), down: sc(c.down), up: sc(c.up) }); Object.assign(res, { climate: c, roofArea: A });
     if (T.free) { const hx = F(), hy = F(), tops = [...P.by.values()].filter((B) => B.q.rail), H = c.q * 1.3 * 0.25 * 1000; for (const B of tops) { drop(hx, B, B.q.len / 2, [H * st.d / 1000 / tops.length + 0.02 * c.s * A * 1000 / tops.length, 0, 0]); drop(hy, B, B.q.len / 2, [0, H * st.w / 1000 / tops.length + 0.02 * c.s * A * 1000 / tops.length, 0]); } cases.hx = solve(hx); cases.hy = solve(hy); }
   } else {
-    const q = F(), live = M.plates.filter((p) => p.live); for (const p of live) { area(q, P, p, st.load * G9); mass(st.load, [p.o[0] + p.size[0] / 2, p.o[1] + p.size[1] / 2, p.o[2] + p.size[2] + 100]); }
+    const q = F(), live = M.plates.filter((p) => p.live), last = (p) => p.last ?? st.load; for (const p of live) { area(q, P, p, last(p) * G9); mass(last(p), [p.o[0] + p.size[0] / 2, p.o[1] + p.size[1] / 2, p.o[2] + p.size[2] + 100]); }
     for (const p of M.plates) if (p.shelf) { area(q, P, p, 40 * G9); mass(40, [st.w / 2, st.d / 2, p.o[2] + 100]); }
-    const m = st.mach, plat = live.at(-1); if (m && plat) { gaps = m.pts.map(([x, y]) => foot(q, P, plat, [m.x + x, m.y + y], 1)); q.fill(0); for (const p of live) area(q, P, p, st.load * G9); for (const p of M.plates) if (p.shelf) area(q, P, p, 40 * G9); const sh = shares(m); m.pts.forEach(([x, y], i) => foot(q, P, plat, [m.x + x, m.y + y], m.kg * G9 * sh[i])); mass(m.kg, [m.x, m.y, plat.o[2] + plat.size[2] + m.h / 2]); res.share = sh; }
-    cases.q = solve(q); const load = st.load * live.length + (m?.kg ?? 0) + 40 * M.plates.filter((p) => p.shelf).length, H = 100 + 0.05 * load * G9; res.push = H; res.load = load;
-    for (const [k, v] of [["hx", [H / 2, 0, 0]], ["hy", [0, H / 2, 0]]]) { const f = F(), top = [...P.by.values()].filter((B) => (k === "hx" ? /_(v|h)$/ : /_(l|r)$/).test(B.q.id) && (B.q.id.startsWith("oben") || B.q.id.startsWith(`e${st.levels - 1}_`))); for (const B of top) drop(f, B, B.q.len / 2, v); cases[k] = solve(f); }
+    const m = st.mach, plat = live.at(-1); if (m && plat) { gaps = m.pts.map(([x, y]) => foot(q, P, plat, [m.x + x, m.y + y], 1)); q.fill(0); for (const p of live) area(q, P, p, last(p) * G9); for (const p of M.plates) if (p.shelf) area(q, P, p, 40 * G9); const sh = shares(m); m.pts.forEach(([x, y], i) => foot(q, P, plat, [m.x + x, m.y + y], m.kg * G9 * sh[i])); mass(m.kg, [m.x, m.y, plat.o[2] + plat.size[2] + m.h / 2]); res.share = sh; }
+    cases.q = solve(q); const load = live.reduce((a, p) => a + last(p), 0) + (m?.kg ?? 0) + 40 * M.plates.filter((p) => p.shelf).length, H = 100 + 0.05 * load * G9; res.push = H; res.load = load;
+    for (const [k, v] of [["hx", [H / 2, 0, 0]], ["hy", [0, H / 2, 0]]]) { const f = F(), top = [...P.by.values()].filter((B) => st.topIds ? st.topIds.includes(B.q.id) && Math.abs(B.q.d[k === "hx" ? 0 : 1]) > 0.9 : (k === "hx" ? /_(v|h)$/ : /_(l|r)$/).test(B.q.id) && (B.q.id.startsWith("oben") || B.q.id.startsWith(`e${st.levels - 1}_`))); for (const B of top) drop(f, B, B.q.len / 2, st.topIds ? v.map((x) => x * 2 / top.length) : v); cases[k] = solve(f); }
   }
   const sum = (o) => { const u = F(); for (const [k, f] of Object.entries(o)) if (cases[k]) for (let i = 0; i < u.length; i++) u[i] += cases[k][i] * f; return u; };
   const sls = P.dach ? sum({ g: 1, s: 1 }) : sum({ g: 1, q: 1 });
   const uls = P.dach ? [sum({ g: 1.35, s: 1.5, down: 0.9, hx: 0.9 }), sum({ g: 1.35, s: 1.5, down: 0.9, hy: 0.9 }), sum({ g: 1, up: 1.5, hx: 1.5 }), sum({ g: 1, up: 1.5, hy: 1.5 })] : [sum({ g: 1.35, q: 1.5, hx: 1.5 }), sum({ g: 1.35, q: 1.5, hy: 1.5 })];
-  res.sls = sls; res.cases = cases;
+  res.sls = sls; res.cases = cases; res.lim = lim;
 
   // Durchbiegung: größte Abweichung von der geraden Linie zwischen den Enden
-  let worst = null; for (const B of P.by.values()) { if (B.q.post || B.q.grip) continue; const ts = B.ts, a = ts[0], z = ts.at(-1), cuts = ts.filter((n, i) => i === 0 || i === ts.length - 1 || M.beams.some((q) => q.post && !B.q.tilt && P.by.get(q.id)?.end.some((l) => l?.n1 === n))); let f = 0, Lm = B.q.len;
+  let worst = null; for (const B of P.by.values()) { if (B.q.post || B.q.grip) continue; const ts = B.ts, a = ts[0], z = ts.at(-1), cuts = ts.filter((n, i) => i === 0 || i === ts.length - 1 || M.beams.some((q) => q.post && !B.q.tilt && P.by.get(q.id)?.end[1]?.n1 === n)); let f = 0, Lm = B.q.len;
     for (let c = 0; c + 1 < cuts.length; c++) { const p = cuts[c], r = cuts[c + 1], L = r.t - p.t; for (const n of ts) if (n.t > p.t && n.t < r.t) { const k = (n.t - p.t) / L; let s = 0; for (let i = 0; i < 3; i++) s += (sls[n.u + i] - sls[p.u + i] * (1 - k) - sls[r.u + i] * k) ** 2; s = Math.sqrt(s); if (s / L > f / Lm) { f = s; Lm = L; } } }
     const free = !B.end[1] && B.end[0] && B.q.d[2] < 0.5 && !B.q.wall; if (free && B.q.id.startsWith("x")) { let s = 0; for (let i = 0; i < 3; i++) s += (sls[z.u + i] - sls[a.u + i]) ** 2; f = Math.max(f, Math.sqrt(s)); Lm = B.q.len * 2; }
     B.sag = f; const r = f / (Lm / lim); if (!worst || r > worst.r) worst = { B, f, r, L: Lm }; }
@@ -161,7 +166,7 @@ export function analyse(M) {
   const sagFix = (w) => (w.B.q.id === "vorn" || w.B.q.id === "hinten" ? (w.B.q.dbl ? (st.posts < 7 ? "posts" : sysUp) : "double") : /^(oben_[vh])$/.test(w.B.q.id) && w.B.q.dbl && ["gestell", "werkbank"].includes(st.t) && !st.items.some((i) => i.k === "mitte") ? "mitte" : up(w.B));
   if (worst) push("biegung", "Durchbiegung", lvl(worst.r), `${worst.B.q.name} biegt sich unter voller Last ${mmTxt(worst.f)} durch. Üblich sind höchstens ${mmTxt(worst.L / lim)}.`, { value: worst.r, beam: worst.B.q.id, fix: worst.r > 1 ? sagFix(worst) : null });
   push("spannung", "Festigkeit", lvl(sig.r), `Am stärksten beansprucht ist: ${sig.B.q.name}. Das Aluminium ist zu ${pc(sig.r)} ausgelastet, mit Sicherheit gerechnet.`, { value: sig.r, beam: sig.B.q.id, fix: sig.r > 1 ? (sig.B.q.post ? (P.dach ? postFix : braced ? sysUp : "brace") : up(sig.B)) : null });
-  if (hold) push("winkel", "Verbindungen", lvl(hold.r), `Je Winkel kommen höchstens ${Math.round(hold.F)} N und ${Math.round(hold.M)} Nm an (${hold.B.q.name}). ${hold.cap > P.S.hold[0] ? "Mit der Schraube durch den Träger hält die Stelle je Winkel" : "Ein Winkel dieser Größe verträgt"} etwa ${Math.round(hold.cap)} N und ${P.S.hold[1]} Nm.`, { value: hold.r, beam: hold.B.q.id, fix: hold.r > 1 ? (P.dach && hold.B.q.post && hold.F / hold.cap > hold.M / P.S.hold[1] ? (st.bolt ? postFix : "bolt") : hold.M / P.S.hold[1] > hold.F / hold.cap && (needBrace(st, true).length || needBrace(st, false).length) && !(P.dach && !T.free) ? "brace" : sysUp) : null });
+  res.hold = hold; if (hold) push("winkel", "Verbindungen", lvl(hold.r), `Je Winkel kommen höchstens ${Math.round(hold.F)} N und ${Math.round(hold.M)} Nm an (${hold.B.q.name}). ${hold.cap > P.S.hold[0] ? "Mit der Schraube durch den Träger hält die Stelle je Winkel" : "Ein Winkel dieser Größe verträgt"} etwa ${Math.round(hold.cap)} N und ${P.S.hold[1]} Nm.`, { value: hold.r, beam: hold.B.q.id, fix: hold.r > 1 ? (P.dach && hold.B.q.post && hold.F / hold.cap > hold.M / P.S.hold[1] ? (st.bolt ? postFix : "bolt") : hold.M / P.S.hold[1] > hold.F / hold.cap && (needBrace(st, true).length || needBrace(st, false).length) && !(P.dach && !T.free) ? "brace" : sysUp) : null });
   if (buck && buck.r > 0.02) push("knick", "Stützen", lvl(buck.r), `${buck.B.q.name} knickt rechnerisch erst bei der ${buck.k > 50 ? "mehr als 50" : Math.floor(buck.k)}-fachen Last aus. Mindestens das 3-Fache soll es sein.`, { value: buck.r, beam: buck.B.q.id, fix: buck.r > 1 ? (P.dach ? postFix : sysUp) : null });
   const sway = (k) => { if (!cases[k]) return 0; let m = 0; for (const B of P.by.values()) for (const n of B.ts) m = Math.max(m, Math.hypot(cases[k][n.u], cases[k][n.u + 1])); return m; }, hxs = sway("hx"), hys = sway("hy");
   if (cases.hx) { const s = Math.max(hxs, hys), max = st.h / 150, dir = hxs >= hys ? "seitlich" : "nach vorn und hinten"; push("wackeln", P.dach ? "Standfestigkeit bei Wind" : "Wackeln", s <= max ? "ok" : s <= 2 * max && !P.dach ? "warn" : "bad", s > 200 ? "Ohne Eckstreben kippt das Gestell zur Seite weg. Es braucht Schrägen in den Ecken." : P.dach ? `Bei Sturm gibt das Dach ${dir} rechnerisch ${mmTxt(s)} nach. Mehr als ${mmTxt(max)} sollen es nicht sein.` : `Drückt man oben mit ${Math.round((res.push ?? 0) / G9)} kg dagegen, gibt es ${dir} ${mmTxt(s)} nach. Unter ${mmTxt(max)} fühlt es sich stabil an.`, { value: s / max, fix: s > max ? (needBrace(st, hxs >= hys).length ? "brace" : P.dach ? postFix : sysUp) : null, dir: hxs >= hys ? "x" : "y" }); }
@@ -188,7 +193,7 @@ export function shares(m) {
   const n = m.pts.length, sx = m.pts.reduce((s, p) => s + p[0], 0) / n, sy = m.pts.reduce((s, p) => s + p[1], 0) / n; let xx = 0, yy = 0, xy = 0; for (const [x, y] of m.pts) { xx += (x - sx) ** 2; yy += (y - sy) ** 2; xy += (x - sx) * (y - sy); }
   const D = xx * yy - xy * xy; if (D < 1) return m.pts.map(() => 1 / n); const a = (-sx * yy + sy * xy) / D, c = (-sy * xx + sx * xy) / D; return m.pts.map(([x, y]) => 1 / n + a * (x - sx) + c * (y - sy));
 }
-export const nextSys = (s) => { const k = Object.keys(SYSTEMS), i = k.indexOf(s); return k[i + 1] ?? null; };
+export const nextSys = (s) => { if (SYSTEMS[s].ohne) return null; const k = Object.keys(SYSTEMS).filter((x) => !SYSTEMS[x].ohne), i = k.indexOf(s); return k[i + 1] ?? null; };
 
 /** Seiten, an denen noch Eckstreben fehlen: x = gegen seitliches Wackeln (vorn/hinten), sonst links/rechts */
 const needBrace = (st, x) => { const T = TEMPLATES[st.t]; return (T.free ? (x ? ["v", "h"] : ["l"]) : T.kind ? (x ? ["v"] : []) : x ? ["h", "v"] : ["l", "r"]).filter((f) => !st.items.some((i) => i.k === "aussteif" && i.face === f)); };
