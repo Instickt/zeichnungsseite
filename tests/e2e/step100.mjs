@@ -159,6 +159,8 @@ async function addStd(page, kind, size) {
   await a.page.setInputFiles("#cs-logo-file", "tests/e2e/assets/hallenplan.png");
   await a.page.waitForFunction(() => document.querySelector("#cs-logo-on")?.checked);
   await a.page.screenshot({ path: `${OUT}/kunde-2-abfrage.png` });
+  R.check("Kunden teilen: Hinweise lassen sich abwählen", await a.page.isChecked("#cs-notes"));
+  await a.page.uncheck("#cs-notes");
   await a.page.click("#cs-go");
   await a.page.waitForSelector("#cs-short");
   R.check("Kunden teilen: nur noch „Kurzen Link erstellen“ – keine Mini-Datei, kein langer Link", (await a.page.locator("#cs-mini, #share-link, #share-copy, #share-send, .share-linkbox, #cs-download").count()) === 0);
@@ -228,7 +230,7 @@ async function addStd(page, kind, size) {
   R.check("Kunde: Plan im Link verkleinert (kurze Kennungen)", await c.page.evaluate(() => window.__ansicht.page.elements.every((e) => e.id.length <= 3)));
   R.check("Kunde: Projekt und Firma oben", (await c.page.textContent("#pl-3d-sub")).includes("Halle 3") && (await c.page.textContent("#ansicht-company")).includes("Muster Kälte GmbH"));
   R.check("Kunde: unten links dezent „erstellt mit bkbCAD X“", (await c.page.textContent("#ansicht-made")).includes("erstellt mit") && (await c.page.textContent("#ansicht-made")).includes("bkbCAD X"));
-  R.check("Kunde: Notiz nicht mitgeschickt", !(await c.page.evaluate(() => JSON.stringify(window.__ansicht.page))).includes("Geheime Notiz"));
+  R.check("Kunde: abgewählter Hinweis nicht mitgeschickt", !(await c.page.evaluate(() => JSON.stringify(window.__ansicht.page))).includes("Geheime Notiz"));
   await c.page.screenshot({ path: `${OUT}/kunde-3-ansicht.png` });
   await c.page.click("#pl-3d-env");
   R.check("Kunde: Umgebung ausgeschaltet", (await c.page.evaluate(() => window.__ansicht.view3d.info().envOn)) === false);

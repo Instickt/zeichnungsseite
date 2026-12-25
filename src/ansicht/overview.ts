@@ -55,7 +55,9 @@ export function drawOverview(root: HTMLElement, d: OverviewData, open3d: (g: Pla
 
   // Pläne: je Blatt und Ebene ein Bild
   const views = pages.flatMap((g) => (hasLevels(g) ? levelsOf(g).map((l) => ({ g, view: levelView(g, l.id), level: l.id as string | undefined, name: `${pages.length > 1 ? `${g.name}, ` : ""}${l.name}`, sub: formatHeight(l.height) })) : [{ g, view: g, level: undefined, name: g.name, sub: "" }]))
-    .filter((v) => v.view.background || v.view.elements.some((e) => e.type !== "note" && e.type !== "measure"));
+    // Hinweise stehen in der 3D-Ansicht, das Planbild bleibt frei davon
+    .map((v) => ({ ...v, view: { ...v.view, elements: v.view.elements.filter((e) => e.type !== "note") } }))
+    .filter((v) => v.view.background || v.view.elements.some((e) => e.type !== "measure"));
   const planImg = h("img", { alt: "Plan", id: "ov-plan-img" }), planBtn = h("button", { type: "button", class: "ov-pic", id: "ov-plan-open", "aria-label": "Plan groß ansehen" }, planImg, h("span", { text: "Groß ansehen" }));
   const tabs = h("div", { class: "ov-tabs", role: "group", "aria-label": "Plan wählen" }), legend = h("ul", { class: "ov-legend" }), box3d = h("div", { class: "ov-3d" });
   // zuerst der Plan, auf dem am meisten zu sehen ist

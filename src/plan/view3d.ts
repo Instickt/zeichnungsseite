@@ -3,7 +3,7 @@
  * Ab zwei Ebenen verfügbar: Grundriss, alle Ebenen, Leitungen, Geräte sowie Wände, Türen, Fenster und Decken.
  * Drehen (auch von unten), zoomen, verschieben; Ebenen, Wände und Decken ein- und ausblenden.
  * Liegt eine Wand oder Decke zwischen Betrachter und Leitung, wird sie fast durchsichtig.
- * Wo eine Leitung durch eine Wand oder Decke geht, steht ein Hinweis.
+ * Wo eine Leitung durch eine Wand oder Decke geht, steht ein Hinweis. Hinweise mit Pfeil aus dem Plan stehen auch hier.
  * Alles wird auf diesem Gerät gerechnet, nichts wird gesendet.
  */
 import { icon } from "../icons";
@@ -11,9 +11,11 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { cadMouse } from "../cad/mouseNav";
 import { formatHeight, levelOfElement } from "./levels";
-import type { PlanPage } from "./model";
+import type { Note, PlanPage } from "./model";
 import { WALL_BACK, buildPlanScene, type PlanScene } from "./scene3d";
 import { passThroughs, type PassThrough } from "./building";
+import { nearestOn } from "./network";
+import { lineRuns } from "./runs3d";
 import { buildEnvironment, type Environment } from "./env3d";
 
 export interface View3dOptions {
@@ -25,6 +27,18 @@ export interface View3dOptions {
   camera?: { label(): string | null; go(): void };
   /** Umgebung beim Öffnen an */
   envOn?: boolean;
+}
+/** Länge des Stabs, an dem ein Hinweis hängt (mm) */
+const NOTE_POLE = 700;
+/** Höhe der Stelle, auf die ein Hinweis zeigt: die Leitung oder der Durchbruch darunter, sonst seine Ebene */
+function noteHeight(n: Note, floor: number, runs: ReturnType<typeof lineRuns>, page: PlanPage): number {
+  let best = floor, bd = 250;
+  for (const r of runs) {
+    if (levelOfElement(page, r.line).id !== levelOfElement(page, n).id || r.points.length < 2) continue;
+    const q = nearestOn(n.tip, r.points), a = r.points[q.seg], b = r.points[q.seg + 1];
+    if (q.dist < bd) { bd = q.dist; best = a.z + (b.z - a.z) * q.t; }
+  }
+  return best;
 }
 /** Meter mit zwei Nachkommastellen, deutsch */
 const fmtM = (mm: number) => `${(mm / 1000).toFixed(2).replace(".", ",")} m`;
@@ -64,6 +78,9 @@ export interface View3dInfo {
   ghosted: string[];
   envOn?: boolean;
   dims?: { kind: string; text: string; visible: boolean }[];
+  /** Hinweise mit Pfeil aus dem Plan */
+  notes?: { text: string; visible: boolean }[];
+  notesOn?: boolean;
   labelsOn?: boolean;
   dimsOn?: boolean;
   wallsShown: boolean;
@@ -101,7 +118,9 @@ export function setupView3d(getPage: () => PlanPage, getAssets: () => Record<str
   const labelsCb = h("input", { type: "checkbox", id: "pl-3d-labels" }) as HTMLInputElement;
   const dimsCb = h("input", { type: "checkbox", id: "pl-3d-dims" }) as HTMLInputElement;
   dimsCb.checked = true;
-  const showSide = sideTab("pl-3d-show", "left", "measure", "Maße", "Beschriftung und Bemaßung ein- und ausblenden", h("div", { class: "pl-3d-panel" }, h("strong", { text: "Anzeigen" }),
+  const notesCb = h("input", { type: "checkbox", id: "pl-3d-notes" }) as HTMLInputElement;
+  const notesRow = h("label", { title: "Hinweise mit Pfeil aus dem Plan" }, notesCb, h("span", { text: "Hinweise" }));
+  const showSide = sideTab("pl-3d-show", "left", "measure", "Maße", "Hinweise, Beschriftung und Bemaßung ein- und ausblenden", h("div", { class: "pl-3d-panel" }, h("strong", { text: "Anzeigen" }), notesRow,
     h("label", { title: "Orange Schilder „Wanddurchgang“ / „Deckendurchgang“" }, labelsCb, h("span", { text: "Beschriftung" })),
     h("label", { title: "Maße an den Wanddurchgängen: Höhe ab Boden und Abstand zur Kante" }, dimsCb, h("span", { text: "Bemaßung" }))));
   host.append(marks, levelSide.el, hint, legend, showSide.el);
@@ -118,6 +137,8 @@ export function setupView3d(getPage: () => PlanPage, getAssets: () => Record<str
   let camera: THREE.PerspectiveCamera | null = null;
   let controls: OrbitControls | null = null;
   let S: PlanScene | null = null;
+  let notes: { el: HTMLElement; levelId: string; at: THREE.Vector3; pole: THREE.Object3D }[] = [];
+  let notesOn = true;
   let markers: { m: PassThrough; el: HTMLElement; levelId: string | null; at?: THREE.Vector3 }[] = [];
   let env: Environment | null = null;
   let envOn = !!opts.envOn;
@@ -147,6 +168,15 @@ export function setupView3d(getPage: () => PlanPage, getAssets: () => Record<str
       if (off) continue;
       mk.el.style.left = `${((v.x + 1) / 2) * r.width}px`;
       mk.el.style.top = `${((1 - v.y) / 2) * r.height}px`;
+    }
+    for (const n of notes) {
+      const v = n.at.clone().project(camera), off = !notesOn || hiddenLevels.has(n.levelId) || v.z > 1 || v.z < -1 || Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.05;
+      n.el.hidden = off;
+      if (off) continue;
+      // am Rand bleibt der Text ganz im Bild
+      const hw = n.el.offsetWidth / 2 + 6, x = ((v.x + 1) / 2) * r.width;
+      n.el.style.left = `${r.width > 2 * hw ? Math.max(hw, Math.min(r.width - hw, x)) : r.width / 2}px`;
+      n.el.style.top = `${Math.max(n.el.offsetHeight + 6, ((1 - v.y) / 2) * r.height)}px`;
     }
   }
 
@@ -240,6 +270,8 @@ export function setupView3d(getPage: () => PlanPage, getAssets: () => Record<str
     envBtn.textContent = envOn ? "Umgebung ausblenden" : "Umgebung einblenden";
     envBtn.setAttribute("aria-pressed", String(envOn));
     if (dims) dims.visible = wallsShown && dimsOn;
+    for (const n of notes) n.pole.visible = notesOn && !hiddenLevels.has(n.levelId);
+    notesCb.checked = notesOn;
     labelsCb.checked = labelsOn;
     dimsCb.checked = dimsOn;
     for (const [lid, objs] of S.byLevel) for (const o of objs) o.visible = !hiddenLevels.has(lid);
@@ -322,6 +354,21 @@ export function setupView3d(getPage: () => PlanPage, getAssets: () => Record<str
       markers.push({ m: { kind: "wand", x, y, z, lineId: "", elementId: w.id }, el: lab, levelId: levelOfElement(page, w).id, at: new THREE.Vector3(x, y, z + 60) });
     }
     S.scene.add(dims);
+    // Hinweise mit Pfeil: Stab von der gezeigten Stelle nach oben, daran der Text
+    notes = [];
+    const list = page.layers.hinweise?.visible === false ? [] : page.elements.filter((e): e is Note => e.type === "note" && !!e.text.trim());
+    const runs = list.length ? lineRuns(page) : [];
+    for (const n of list) {
+      const lv = levelOfElement(page, n), foot = new THREE.Vector3(n.tip.x, n.tip.y, noteHeight(n, lv.height, runs, page)), at = foot.clone().add(new THREE.Vector3(0, 0, NOTE_POLE));
+      const pole = new THREE.Group(), lm = new THREE.LineBasicMaterial({ color: n.color, depthTest: false, transparent: true }), dm = new THREE.MeshBasicMaterial({ color: n.color, depthTest: false, transparent: true });
+      const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints([foot, at]), lm), dot = new THREE.Mesh(new THREE.SphereGeometry(45, 16, 12), dm);
+      dot.position.copy(foot); l.renderOrder = dot.renderOrder = 11; pole.add(l, dot); S.scene.add(pole);
+      const el = h("div", { class: "pl-3d-note", text: n.text.trim() });
+      el.style.setProperty("--c", n.color);
+      marks.append(el);
+      notes.push({ el, levelId: lv.id, at, pole });
+    }
+    notesRow.hidden = !notes.length;
     // Umgebung
     env?.dispose();
     env = buildEnvironment(S.box);
@@ -430,6 +477,7 @@ export function setupView3d(getPage: () => PlanPage, getAssets: () => Record<str
   wallsBtn.addEventListener("click", () => { wallsShown = !wallsShown; applyVisibility(); });
   ceilBtn.addEventListener("click", () => { ceilingsShown = !ceilingsShown; applyVisibility(); });
   envBtn.addEventListener("click", () => { envOn = !envOn; applyVisibility(); });
+  notesCb.addEventListener("change", () => { notesOn = notesCb.checked; applyVisibility(); });
   labelsCb.addEventListener("change", () => { labelsOn = labelsCb.checked; applyVisibility(); });
   dimsCb.addEventListener("change", () => { dimsOn = dimsCb.checked; applyVisibility(); });
   if (opts.viewer && !opts.viewer.back) dlg.addEventListener("cancel", (e) => e.preventDefault()); // Kundenansicht: Esc schließt nicht
@@ -440,7 +488,8 @@ export function setupView3d(getPage: () => PlanPage, getAssets: () => Record<str
     planes: S ? [...S.byLevel.values()].flat().filter((o) => o.userData.plane).length : 0,
     open: dlg.open, walls: S?.walls.length ?? 0, ceilings: S?.ceilings.length ?? 0,
     markers: markers.filter((x) => !x.at).map((x) => ({ kind: x.m.kind, text: x.el.textContent ?? "", visible: !x.el.hidden })),
-    ghosted: [...ghosted], wallsShown, ceilingsShown, hiddenLevels: [...hiddenLevels], busy, envOn, labelsOn, dimsOn,
+    ghosted: [...ghosted], wallsShown, ceilingsShown, hiddenLevels: [...hiddenLevels], busy, envOn, labelsOn, dimsOn, notesOn,
+    notes: notes.map((n) => ({ text: n.el.textContent ?? "", visible: !n.el.hidden })),
     dims: [...marks.querySelectorAll<HTMLElement>(".pl-3d-dim")].map((x) => ({ kind: x.dataset.dim ?? "", text: x.textContent ?? "", visible: !x.hidden })),
   });
   /** Für Tests: Kamera in eine Richtung stellen */

@@ -16,6 +16,16 @@ export interface NewsItem {
 export const NEWS: NewsItem[] = [
   {
     date: "2026-12-25",
+    area: "Leitungsplanung",
+    title: "Leitung rastet an der Wand ein",
+    text: "Zeichnest du eine Leitung an der Wand entlang, legt sie sich sauber davor, auch in den Ecken. Ein Wanddurchbruch entsteht nur noch, wenn du die Leitung wirklich auf die andere Seite führst, und das steht dann gleich am Zeiger. Deine Hinweise mit Pfeil siehst du jetzt auch in der 3D-Ansicht. Beim Teilen entscheidest du, ob dein Kunde sie dort sieht.",
+    image: "./news/leitung-an-der-wand.webp",
+    imageAlt: "3D-Ansicht eines Raums: Die Leitung läuft an der Wand entlang, zwei Hinweise zeigen auf die Kernbohrung und die Leitung",
+    href: "./planung.html",
+    linkText: "Leitung zeichnen",
+  },
+  {
+    date: "2026-12-25",
     area: "3D-CAD",
     title: "FEM-Analyse: Hält dein Teil?",
     text: "Im 3D-CAD gibt es den neuen Reiter „FEM-Analyse“. Werkstoff wählen, antippen, wo das Teil fest ist und wo die Kraft wirkt, dann rechnen lassen. Du siehst Spannung, Verformung und Sicherheit farbig am Teil. Auch Schwingung, Knicken, Wärme und Leichtbau sind dabei.",
