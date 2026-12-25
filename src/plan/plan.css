@@ -673,3 +673,11 @@ html.m body.bkb .pl-survey-bar:has(~ .pl-stand-pop:not([hidden])) #pl-survey-mor
 .pl-app-dlg .dialog-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; }
 html.m .sl-app button, html.m .pl-app-dlg button, html.m .pl-app-dlg select, html.m .pl-app-dlg input { min-height: 44px; }
 html.m .sl-app a, html.m .pl-app-link { display: inline-flex; align-items: center; min-height: 44px; }
+/* Betriebs-App: zurück zum Kunden, dem der Plan gehört */
+body.bkb .pl-app-return { position: absolute; top: 10px; left: 10px; z-index: 9; display: grid; justify-items: start; min-height: 48px; max-width: min(18rem, calc(100% - 200px)); padding: 6px 16px 6px 38px; border: 0; border-radius: 12px; background: #ffc933; color: #0c1b26; font: inherit; text-align: left; cursor: pointer; box-shadow: 0 2px 10px rgb(0 0 0 / 40%); align-content: center; }
+.pl-app-return::before { content: ""; position: absolute; left: 18px; top: 50%; width: 9px; height: 9px; border: solid #0c1b26; border-width: 0 0 2.5px 2.5px; transform: translateY(-50%) rotate(45deg); }
+body.bkb .pl-app-return[hidden] { display: none; }
+.pl-app-return small { font-size: 0.72rem; line-height: 1.2; }
+.pl-app-return b { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.25; }
+body.bkb .pl-app-return:hover { background: #ffbc0a; }
+.canvas-host:has(> .pl-app-return:not([hidden])) .pl-survey-bar { top: 68px; }

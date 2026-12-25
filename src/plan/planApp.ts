@@ -3,9 +3,11 @@
  * Bild beim Kunden, speichert sich dort von selbst und lässt sich auf jedem Gerät wieder öffnen (?plan=…).
  * Nur im Shop und nur angemeldet. Im Plan selbst steht nur eine Kennung, nie der Name des Kunden.
  */
+import { computeBom } from "./bom";
 import { Refused, appHere, askApp, checksum } from "./appSync";
 import { rights } from "./appRights";
 import type { PlanEditor } from "./editor";
+import { emptyPlanProject } from "./model";
 import { planPicture } from "./planSheet";
 import { parsePlan, serializePlan, type PlanFile } from "./storage";
 
@@ -13,7 +15,7 @@ interface AppPlan { id: string; name: string; kunde: string; am: string; fassung
 interface Person { id: string; name: string; ort: string }
 interface Known { konto: string; kunde: string; person: string; name: string; fassung: string; sum: string }
 type Toast = (t: string, k?: "info" | "error") => void;
-interface Env { editor: PlanEditor; toast: Toast; button: HTMLElement; /** gemeinsamer Raum oder Vorschau: nie speichern */ busy: () => boolean; loaded: () => void; keep: () => void }
+interface Env { editor: PlanEditor; toast: Toast; button: HTMLElement; /** gemeinsamer Raum oder Vorschau: nie speichern */ busy: () => boolean; loaded: () => void; keep: () => void; /** erst hier sichern, dann die Seite verlassen */ leave: (to: string) => void }
 
 const K = "bkbcadx-app-plaene-v1", PART = 440_000, PARTS = 24, WAIT = 15_000;
 const text = (f: PlanFile) => serializePlan({ project: { ...f.project, activePageId: "" }, assets: f.assets });
@@ -31,6 +33,12 @@ export async function unpack(parts: string[]): Promise<string> {
   const u = Uint8Array.from(atob(parts.join("")), (c) => c.charCodeAt(0));
   return new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
 }
+/** Stückliste für „Aus dem Leitungsplan“ beim Angebot in der App: Gruppe, Bezeichnung, Ausführung, Menge (null = offen), Einheit */
+export function material(p: PlanFile["project"]): string {
+  const rows = computeBom(p).filter((x) => !x.excluded).map((x) => ({ g: x.group, t: x.text, s: x.spec, m: x.qty, e: x.unit }));
+  let b = ""; for (const c of new TextEncoder().encode(JSON.stringify(rows))) b += String.fromCharCode(c);
+  return btoa(b);
+}
 /** Kleines Bild vom Plan, weißer Grund, höchstens 640 × 460 */
 async function picture(f: PlanFile): Promise<string> {
   const p = f.project, has = (g: PlanFile["project"]["pages"][number]) => g.elements.length > 0 || !!g.background || !!g.levels?.some((l) => l.background);
@@ -46,7 +54,7 @@ async function picture(f: PlanFile): Promise<string> {
   } finally { URL.revokeObjectURL(url); }
 }
 
-export function setupPlanApp(env: Env): { open: () => void; openRemote: (id: string) => Promise<boolean>; customer: () => string } {
+export function setupPlanApp(env: Env): { open: () => void; openRemote: (id: string) => Promise<boolean>; openFor: (id: string) => Promise<boolean>; customer: () => string } {
   const { editor, toast } = env, state = () => ({ project: editor.project, assets: editor.assets });
   let konto = "", timer = 0, saving: Promise<void> | null = null, stop = "", info = "", people: Person[] = [], plans: AppPlan[] = [];
   env.button.hidden = !appHere();
@@ -60,6 +68,30 @@ export function setupPlanApp(env: Env): { open: () => void; openRemote: (id: str
   const close = () => btn("pl-app-close", "Schließen", () => dlg.close());
   const fail = (e: unknown) => (e instanceof Refused ? e.message : "Das hat nicht geklappt. Bitte prüfe die Internetverbindung.");
   const known = () => (editor.project.appPlan ? all()[editor.project.appPlan] : undefined);
+
+  /* Der Weg zurück zum Kunden, immer sichtbar, solange der Plan zu einem gehört */
+  const back = el("button", { type: "button", id: "pl-app-return", class: "pl-app-return", hidden: "" }); back.addEventListener("click", () => void leave());
+  document.getElementById("pl-canvas-host")?.append(back);
+  function drawBack(): void {
+    const k = appHere() ? known() : undefined; back.hidden = !k;
+    if (k && !back.disabled) { back.replaceChildren(el("small", {}, "Zurück zu"), el("b", {}, k.person || "deinem Kunden")); back.title = `Plan speichern und zurück zu ${k.person || "deinem Kunden"} in die Betriebs-App`; }
+  }
+  const mayEdit = () => (rights()?.plan ?? "bearbeiten") === "bearbeiten";
+  /** Erst speichern, dann zurück. Klappt das Speichern nicht, entscheidet der Nutzer. */
+  async function leave(): Promise<void> {
+    const k = known(), id = editor.project.appPlan; if (!k || !id || back.disabled) return;
+    const to = `/app#kunde/${k.kunde}`; clearTimeout(timer); back.disabled = true; back.replaceChildren(el("b", {}, "Wird gespeichert …"));
+    try {
+      await saving; konto = k.konto;
+      if (!env.busy() && mayEdit() && dirty() && !(empty() && !k.fassung)) { const r = await upload(k.kunde, k.person, k.name, known()?.fassung ?? k.fassung); if (r !== "ok") { stop = id; conflict(r); return; } stop = ""; }
+      env.leave(to);
+    } catch (e) {
+      show(el("p", {}, `${e instanceof Refused ? e.message : "Der Plan ist noch nicht beim Kunden gespeichert, weil gerade kein Internet da ist."} Auf diesem Gerät ist er gesichert.`), actions(btn("pl-app-leave", "Trotzdem zurück", () => env.leave(to)), btn("pl-app-retry", "Noch einmal", () => { dlg.close(); void leave(); }, "primary")));
+      if (!dlg.open) dlg.showModal();
+    } finally { back.disabled = false; drawBack(); }
+  }
+  /** Die Stückliste liegt neben dem Plan. Fehlt sie, geht alles andere trotzdem. */
+  const sendMaterial = (plan: string, fassung: string, p: PlanFile["project"]) => askApp("", { art: "planteil", konto, plan, fassung, nr: "material", daten: material(p) }).then(() => undefined, () => undefined);
 
   async function list(): Promise<boolean> {
     const d = await askApp("?plaene");
@@ -79,7 +111,8 @@ export function setupPlanApp(env: Env): { open: () => void; openRemote: (id: str
     if (r.anders) return r.anders as AppPlan;
     if (!r.plan) throw new Error("plan");
     if (editor.project.appPlan !== plan) editor.setAppPlan(plan);
-    remember(plan, { konto, kunde, person, name, fassung, sum });
+    remember(plan, { konto, kunde, person, name, fassung, sum }); drawBack();
+    await sendMaterial(plan, fassung, f.project);
     info = `Gespeichert um ${new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })} Uhr`;
     return "ok";
   }
@@ -102,7 +135,7 @@ export function setupPlanApp(env: Env): { open: () => void; openRemote: (id: str
     if (dirty()) plan();
   }
   const plan = () => { clearTimeout(timer); if (editor.project.appPlan) timer = window.setTimeout(() => void auto(), WAIT); };
-  editor.onChange(plan);
+  editor.onChange(() => { plan(); drawBack(); });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") void auto(); });
 
   function conflict(r: AppPlan): void {
@@ -120,15 +153,18 @@ export function setupPlanApp(env: Env): { open: () => void; openRemote: (id: str
       const pf = parsePlan(await unpack([first, ...rest].map((x) => x.daten)));
       pf.project.appPlan = id;
       if (await list()) remember(id, { konto, kunde: first.kunde, person: people.find((p) => p.id === first.kunde)?.name ?? "", name: first.name, fassung: first.fassung, sum: checksum(text(pf)) });
-      editor.load(pf.project, pf.assets); env.loaded(); toast(`„${first.name}“ aus der Betriebs-App geöffnet.`); return true;
+      editor.load(pf.project, pf.assets); env.loaded(); drawBack(); toast(`„${first.name}“ aus der Betriebs-App geöffnet.`);
+      // Pläne von früher haben noch keine Stückliste in der App
+      if (mayEdit()) void askApp(`?plan=${id}&teil=material`).then((d) => (d.daten === "" ? sendMaterial(id, first.fassung, pf.project) : undefined), () => undefined);
+      return true;
     } catch (e) { toast(fail(e), "error"); return false; }
   }
 
   function form(): void {
-    const id = editor.project.appPlan, mine = plans.find((p) => p.id === id), now = mine?.kunde ?? "";
+    const id = editor.project.appPlan, mine = plans.find((p) => p.id === id), now = mine?.kunde ?? known()?.kunde ?? "";
     if (!people.length) { show(el("p", {}, "In deiner Betriebs-App gibt es noch keine Kunden. Leg dort zuerst einen an."), actions(close(), link("/app#kunden", "Betriebs-App öffnen"))); return; }
     const who = el("select", { id: "pl-app-who" }, new Option("Kunde wählen", ""), ...people.map((p) => new Option([p.name, p.ort].filter(Boolean).join(", "), p.id, false, p.id === now)));
-    const name = el("input", { id: "pl-app-name", type: "text", maxlength: "100", autocomplete: "off", placeholder: "z. B. Klimaanlage Schlafzimmer" }); name.value = mine?.name || editor.project.meta.name;
+    const name = el("input", { id: "pl-app-name", type: "text", maxlength: "100", autocomplete: "off", placeholder: "z. B. Klimaanlage Schlafzimmer" }); name.value = mine?.name || known()?.name || editor.project.meta.name;
     const go = btn("pl-app-save", mine ? "Speichern" : "Zuordnen", async () => {
       if (!who.value) { toast("Bitte wähle einen Kunden.", "error"); who.focus(); return; }
       go.disabled = true; go.textContent = "Wird gespeichert …"; clearTimeout(timer);
@@ -146,7 +182,7 @@ export function setupPlanApp(env: Env): { open: () => void; openRemote: (id: str
   const link = (href: string, label: string) => el("a", { href, target: "_blank", class: "pl-app-link" }, label);
   function release(p: AppPlan): void {
     show(el("p", {}, `„${p.name}“ verschwindet aus der Betriebs-App. Hier im Programm bleibt der Plan offen.`), actions(btn("pl-app-back", "Zurück", form), btn("pl-app-off-yes", "Lösen", async () => {
-      clearTimeout(timer); try { await saving; await askApp("", { art: "planweg", konto, plan: p.id }); remember(p.id, null); editor.setAppPlan(null); dlg.close(); toast("Die Zuordnung ist gelöst."); } catch (e) { toast(fail(e), "error"); }
+      clearTimeout(timer); try { await saving; await askApp("", { art: "planweg", konto, plan: p.id }); remember(p.id, null); editor.setAppPlan(null); drawBack(); dlg.close(); toast("Die Zuordnung ist gelöst."); } catch (e) { toast(fail(e), "error"); }
     }, "primary")));
   }
   async function open(): Promise<void> {
@@ -158,8 +194,31 @@ export function setupPlanApp(env: Env): { open: () => void; openRemote: (id: str
     } catch (e) { show(el("p", {}, fail(e)), actions(close(), btn("pl-app-again", "Noch einmal versuchen", () => void open(), "primary"))); }
   }
   const empty = () => editor.project.pages.every((g) => !g.elements.length && !g.background && !g.levels?.some((l) => l.background));
+  /** Fragt nach, bevor ein anderer angefangener Plan verschwindet */
+  const replace = (go: () => Promise<boolean>): Promise<boolean> => {
+    if (empty() || (editor.project.appPlan && known()?.fassung && !dirty())) return go();
+    return new Promise((done) => {
+      show(el("p", {}, `Im Programm ist noch ein anderer Plan offen${editor.project.meta.name ? `: „${editor.project.meta.name}“` : ""}. Speichere ihn als Datei, wenn du ihn behalten möchtest.`), actions(
+        btn("pl-app-cancel", "Abbrechen", () => dlg.close()), btn("pl-app-keep", "Als Datei speichern", env.keep), btn("pl-app-replace", "Plan öffnen", async () => { const ok = await go(); dlg.close(); done(ok); }, "primary")));
+      dlg.addEventListener("close", () => done(false), { once: true }); dlg.showModal();
+    });
+  };
+  drawBack();
   return {
     open: () => void open(),
+    /** Neuer Plan für einen Kunden, aus der App geöffnet (?kunde=…). Beim ersten Speichern liegt er gleich beim Kunden. */
+    async openFor(id) {
+      try {
+        if (!(await list())) { toast("Bitte melde dich zuerst in der Betriebs-App an.", "error"); return false; }
+        const who = people.find((p) => p.id === id); if (!who) { toast("Diesen Kunden gibt es in deiner Betriebs-App nicht mehr.", "error"); return false; }
+        const k = known(); if (k && k.kunde === id && !k.fassung) { drawBack(); return true; } // gerade erst angefangen, Seite neu geladen
+        return await replace(async () => {
+          const p = emptyPlanProject(), plan = crypto.randomUUID(), name = `Plan vom ${new Date().toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" })}`; p.appPlan = plan;
+          remember(plan, { konto, kunde: id, person: who.name, name, fassung: "", sum: checksum(text({ project: p, assets: {} })) });
+          editor.load(p, {}); stop = ""; env.loaded(); drawBack(); return true;
+        });
+      } catch (e) { toast(fail(e), "error"); return false; }
+    },
     customer: () => { const k = known(); return k ? k.kunde : ""; },
     /** Plan aus der App öffnen. Ein anderer angefangener Plan verschwindet nie ohne Nachfrage. */
     async openRemote(id) {
@@ -170,12 +229,7 @@ export function setupPlanApp(env: Env): { open: () => void; openRemote: (id: str
         if (dirty()) { conflict(p); return true; }
         return load(id);
       }
-      if (empty() || (editor.project.appPlan && known() && !dirty())) return load(id);
-      return new Promise((done) => {
-        show(el("p", {}, `Im Programm ist noch ein anderer Plan offen${editor.project.meta.name ? `: „${editor.project.meta.name}“` : ""}. Speichere ihn als Datei, wenn du ihn behalten möchtest.`), actions(
-          btn("pl-app-cancel", "Abbrechen", () => dlg.close()), btn("pl-app-keep", "Als Datei speichern", env.keep), btn("pl-app-replace", "Plan öffnen", async () => { const ok = await load(id); dlg.close(); done(ok); }, "primary")));
-        dlg.addEventListener("close", () => done(false), { once: true }); dlg.showModal();
-      });
+      return replace(() => load(id));
     },
   };
 }
