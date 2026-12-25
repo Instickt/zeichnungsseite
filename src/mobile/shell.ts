@@ -13,6 +13,7 @@ import { setupDiag } from "./diag";
 import "./mobile.css";
 import { installMeetBadge } from "../besprechung/aktiv";
 import "../animPause";
+import "../nextArea";
 
 /** Rückgängig/Wiederholen der jeweiligen Seite (2D/3D, Leitungsplanung, Baugruppen, Mindmap) */
 const UNDO_IDS = ["btn-undo", "pl-undo", "asm-undo", "sm-undo"];
@@ -441,22 +442,7 @@ function homeShell(): void {
   document.body.insertBefore(top, titlebar);
   const drawer = buildDrawer();
   menu.addEventListener("click", () => drawer.open());
-  // Alle Bereiche als App-Symbole direkt unter der Begrüßung – ein Tipp und man ist drin
-  const hero = document.querySelector(".hero");
-  const APPS: [string, string, string][] = [["pillar-2d", "sheet", "#4a90d9"], ["pillar-3d", "cube", "#7c6cf2"], ["pillar-asm", "assembly", "#d9a520"], ["pillar-plan", "pipe", "#36a873"], ["pillar-struktur", "mindmap", "#e0609f"], ["pillar-cool", "snow", "#3fb4e6"], ["pillar-meet", "meet", "#22c55e"]];
-  if (hero) {
-    const grid = h("nav", { class: "m-apps", "aria-label": "Bereiche öffnen" });
-    for (const [id, ic, color] of APPS) {
-      const p = document.getElementById(id) as HTMLAnchorElement | null;
-      if (!p) continue;
-      const a = h("a", { class: "m-app", href: p.getAttribute("href") ?? "#" });
-      const tile = h("span", { class: "m-app-icon" }, icon(ic, 30));
-      tile.style.setProperty("--c", color);
-      a.append(tile, h("span", { class: "m-app-name", text: p.querySelector("h2")?.textContent?.replace("Mindmap & Struktur", "Mindmap") ?? "" }));
-      grid.append(a);
-    }
-    hero.after(grid);
-  }
+  // Die App-Symbole der Bereiche stehen fertig in index.html (.m-apps), damit beim Laden nichts springt
 }
 
 /** Besprechung: nur Menü und Titel oben (keine Werkzeuge, kein Rückgängig) */
@@ -491,6 +477,7 @@ function init(): void {
   if (document.body.classList.contains("home")) homeShell();
   else if (document.querySelector(".bkb-ribbon")) appShell();
   else if (document.body.classList.contains("meet-app")) meetShell();
+  document.body.classList.add("m-ready"); // Platzhalter aus mobile.css sind ersetzt
   setupPickers();
   keepFloatsVisible();
 }

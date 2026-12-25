@@ -27,6 +27,16 @@ export const NEWS: NewsItem[] = [
   {
     date: "2026-12-25",
     area: "Leitungsplanung",
+    title: "Hallen und Büros aus dem Plan zeichnen",
+    text: "Das Programm erkennt jetzt auch Hallenpläne, Bürogeschosse und Läden: mit Toren, Fensterbändern und dünnen Trennwänden. Regale, Maschinen und Schreibtische lässt es weg. Ist der Plan groß, ziehst du einen Rahmen um den Teil, den du brauchst, und siehst danach nur noch diesen.",
+    image: "./news/halle-bereich.webp",
+    imageAlt: "Hallenplan mit einem Rahmen um den Bürotrakt, der erkannt werden soll",
+    href: "./planung.html",
+    linkText: "Hallenplan hochladen",
+  },
+  {
+    date: "2026-12-25",
+    area: "Leitungsplanung",
     title: "Grundriss erkennen: Möbel bleiben draußen",
     text: "Lädst du einen möblierten Grundriss hoch, zeichnet das Programm nur noch Wände, Türen und Fenster. Betten, Sofas, Küchen und Treppen lässt es weg. Auch sehr große Pläne lassen sich jetzt flüssig verschieben, und wenn der Maßstab nicht zum Plan passt, bekommst du einen Hinweis.",
     image: "./news/grundriss-moebel.webp",

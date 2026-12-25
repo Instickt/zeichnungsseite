@@ -7,8 +7,6 @@ import "../dragPopups";
  * Maßstab über bekanntes Maß oder Planmaßstab (PDF), Messen, Raster, Rückgängig.
  */
 import { withoutLink } from "./customerPage";
-import { setupOverview } from "./overviewView";
-import { setupCustomerShare } from "./customerShare";
 import { setupShare } from "../share";
 import { resetHelp } from "../guide";
 import "../style.css";
@@ -38,7 +36,6 @@ import { formatPlanLength, formatPlanNumber, parsePlanLength } from "./units";
 import { planIssues } from "./issues";
 import { AIR_MEDIA, DEVICE_KIND, HEAT_DEVICES, PLACEHOLDER_DEVICE_MM, FITTING_KIND, MEDIUM, PIPE_KIND, legendEntries, type LegendEntry, makeDevice, makeNote, nextDeviceLabel, distToPolyline, distToSeg, ductPlanWidth, ductPlaceholder, handlesOf, mapElement, makeDuct, makeFitting, makePipe, makePipeFitting, polylineLength, scaleElement, setHandle, translateElement, twinOf } from "./elements";
 import { elementSection } from "./props";
-import { setupBomDialog } from "./bomView";
 import { computeBom } from "./bom";
 import { setupShop } from "../shop/view";
 import { partner } from "../partner/config";
@@ -46,13 +43,8 @@ import { modelKind, type Article } from "../partner/config";
 import { modelTiles, useModel } from "../partner/models";
 import { setupPartner } from "../partner/order";
 import { seedDemo } from "../partner/demo";
-import { setupSalesDialog } from "./salesView";
 import { applyH, cornersFromEdges, imageDataToUrl, invert, loadImageData, planRectify, rotationPlan, straightenAngle, warpImage, type Mat3 } from "./photo";
 import { diffPages, diffText, freezeRevision, nextRevisionName, projectAtRevision } from "./revisions";
-import { setupExportDialog } from "./exportView";
-import { setupAssemblyDialog } from "./assemblyView";
-import { setupProtocol } from "../klima/view";
-import { setupSound } from "../klima/soundView";
 import "../klima/klima.css";
 import { setupStand } from "./standUi";
 import { firmWalls, intoPage, intoSite, siteOf, standStorey, storeysOf } from "../aufmass/site";
@@ -69,11 +61,13 @@ import { CMD_HELP_PLAN } from "./cmdHelp";
 import { setupLevelsUi } from "./levelsUi";
 import { addCompanions, markTwins, setupMouseMenu } from "./mouseMenu";
 import { setupBuildingUi } from "./buildingUi";
+import { isCut } from "./detectArea";
 import { setupDetectUi } from "./detectUi";
 import { LIVE, liveOn } from "../live/config";
 import { setupLivePlan, type LivePlan } from "./livePlan";
 import { drawMark } from "./liveMark";
 import { lazyView3d } from "./lazy3d";
+import { lazyDialog } from "./lazyDialog";
 import { setupNetUi } from "./netUi";
 import { drawNet, drawPasses, tidyLabels } from "./netDraw";
 import { applyLinks, captureLinks, deviceAccepts, endPoint, familyOf, lineFam, nearestOn, networkOf, type EndRef, type Links } from "./network";
@@ -1081,13 +1075,13 @@ const building = setupBuildingUi({
   // Wunsch Betreiber: nach dem Platzieren nicht im Modus bleiben, sondern zur Auswahl – Wand gleich verschiebbar
   placed: (id) => { setTool("select"); editor.select(id); },
   pick: (w, ev) => { setTool("select"); tools.select.onDown(w, ev); },
-  fromPlan: () => void detect.run(),
+  fromPlan: () => detect.begin(),
 });
 tools.building = building.tool;
 /* ---------- Aus Grundriss zeichnen (Wände, Türen, Fenster erkennen) ---------- */
 const detect = setupDetectUi({
   host: $("pl-canvas-host"), editor, viewport: () => canvas.viewport, toast,
-  render: () => render(),
+  render: () => render(), renderOver: () => renderOver(),
   draw: (g, e, page) => drawElement(g, e, { vp: canvas.viewport, page, isSelected: () => false, len: (l) => formatPlanLength(l, page, unit()), fmt: (mm) => formatPlanNumber(mm, "mm") }),
   scaleMissing: () => scaleFirst(),
   // auf einer oberen Ebene gehört der Grundriss zu dieser Ebene
@@ -1095,6 +1089,7 @@ const detect = setupDetectUi({
   startScale: () => setTool("calibrate"),
   start: () => { if (viewOnly()) { toast("Du kannst hier gerade nur ansehen.", "error"); return false; } setTool("detect"); return true; },
   stop: () => { if (currentTool === "detect") setTool("select"); },
+  idle: () => setTool("select"),
   fit: () => fitAll(true),
   quiet: () => { $("toast").hidden = true; },
   isTouch: () => document.documentElement.classList.contains("m"),
@@ -1108,7 +1103,7 @@ const stand = setupStand({
 });
 tools.stand = stand.tool;
 /* ---------- 3D-Ansicht (nur ansehen) ---------- */
-const customerShare = setupCustomerShare({ editor, toast });
+const customerShare = lazyDialog(() => import("./customerShare").then((m) => m.setupCustomerShare({ editor, toast })), toast);
 const view3d = lazyView3d(() => editor.page, () => editor.assets, toast, { onShare: () => customerShare.open(), camera: { label: () => cameraLabel(), go: () => toCamera() } });
 {
   const btn = $("pl-3d-open");
@@ -1480,6 +1475,7 @@ function renderOver(): void {
   mouseMenu.update();
 }
 canvas.onViewChange = () => render();
+canvas.glideWheel = true;
 canvas.onGlide = (t) => { if (t) { bgLayer.setAttribute("transform", t); updateFloats(); mouseMenu.update(); } else bgLayer.removeAttribute("transform"); };
 canvas.onCursor = (w) => {
   const el = $("pl-status-cursor");
@@ -1594,7 +1590,7 @@ function photoSection(): HTMLElement {
   const bg = page.background;
   if (!bg) return h("div");
   const sec = h("details", { class: "pl-details", id: "pl-photo-tools" }, h("summary", { text: "Bild drehen, ausrichten und entzerren" }));
-  if (page.kind === "photo" || bg.photoSteps?.length || pendingRectify || photoToolsOpen) (sec as HTMLDetailsElement).open = true;
+  if (page.kind === "photo" || (bg.photoSteps?.length && !isCut(bg)) || pendingRectify || photoToolsOpen) (sec as HTMLDetailsElement).open = true;
   sec.addEventListener("toggle", () => (photoToolsOpen = (sec as HTMLDetailsElement).open));
   const btn = (id: string, text: string, fn: () => void, cls = "") => { const b = h("button", { type: "button", id, text, class: cls }); b.addEventListener("click", fn); return b; };
   if (bg.photoSteps?.length) {
@@ -1638,7 +1634,7 @@ function photoSection(): HTMLElement {
       err, h("div", { class: "edge-actions" }, go, cancel)));
   }
   const more: HTMLElement[] = [];
-  if (bg.originalAssetId) more.push(btn("pl-photo-reset", "Original wiederherstellen", () => {
+  if (bg.originalAssetId && !isCut(bg)) more.push(btn("pl-photo-reset", "Original wiederherstellen", () => {
     const b = editor.page.background!;
     const inv = invert((b.fromOriginal ?? IDENTITY) as Mat3);
     const oldK = k(editor.page), ox = b.x ?? 0, oy = b.y ?? 0;
@@ -2423,10 +2419,10 @@ setupShare({
   getFile: () => ({ name: planFilename(editor.project), text: serializePlan({ project: withoutLink(editor.project), assets: editor.assets }) }),
   save, toast: (t, e) => toast(t, e ? "error" : "info"),
 });
-const bomDialog = setupBomDialog(editor, download, () => planFilename(editor.project).replace(/\.planung\.json$/, ""));
+const bomDialog = lazyDialog(() => import("./bomView").then((m) => m.setupBomDialog(editor, download, () => planFilename(editor.project).replace(/\.planung\.json$/, ""))), toast);
 $("pl-bom-open").addEventListener("click", () => bomDialog.open());
 if (!partner()) setupShop({ editor, host: $("pl-canvas-host"), button: $("sc-open-btn"), viewport: () => canvas.viewport, toast, help: () => { planCmdHelp = "korb"; renderPanel(); } });
-const exportDialog = setupExportDialog({
+const exportDialog = lazyDialog(() => import("./exportView").then((m) => m.setupExportDialog({
   editor,
   viewCenter: () => ({ ...canvas.viewport.center }),
   saveBlob: (blob, name) => {
@@ -2438,9 +2434,9 @@ const exportDialog = setupExportDialog({
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
   },
   toast,
-});
+})), toast);
 $("pl-export-open").addEventListener("click", () => exportDialog.open());
-const assemblyDialog = setupAssemblyDialog({
+const assemblyDialog = lazyDialog(() => import("./assemblyView").then((m) => m.setupAssemblyDialog({
   editor, download, toast,
   saveBlob: (blob, name) => {
     const url = URL.createObjectURL(blob);
@@ -2451,20 +2447,20 @@ const assemblyDialog = setupAssemblyDialog({
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
   },
   filenameBase: () => planFilename(editor.project).replace(/\.planung\.json$/, ""),
-});
+})), toast);
 $("pl-asm-open").addEventListener("click", () => assemblyDialog.open());
-const overview = setupOverview({ editor, toast, openAssembly: () => assemblyDialog.open() });
+const overview = lazyDialog(() => import("./overviewView").then((m) => m.setupOverview({ editor, toast, openAssembly: () => assemblyDialog.open() })), toast);
 $("ko-open-btn").hidden = !liveOn();
 $("ko-open-btn").addEventListener("click", () => { planCmdHelp = "kunde"; renderPanel(); overview.open(); });
-const protocol = setupProtocol({
+const protocol = lazyDialog(() => import("../klima/view").then((m) => m.setupProtocol({
   editor, toast, canEdit: () => !editor.guard,
   saveBlob: (blob, name) => {
     const url = URL.createObjectURL(blob), a = h("a", { href: url, download: name });
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
   },
-});
-const soundDialog = setupSound({ editor });
+})), toast);
+const soundDialog = lazyDialog(() => import("../klima/soundView").then((m) => m.setupSound({ editor })), toast);
 $("kp-open-btn").addEventListener("click", () => { planCmdHelp = "protokoll"; renderPanel(); protocol.open(); });
 $("ks-open-btn").addEventListener("click", () => { planCmdHelp = "schall"; renderPanel(); soundDialog.open(); });
 
@@ -2768,7 +2764,7 @@ function saveLocal(): void {
 }
 document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && saveLocal());
 
-const salesDialog = setupSalesDialog({ editor, toast, today: todayIso });
+const salesDialog = lazyDialog(() => import("./salesView").then((m) => m.setupSalesDialog({ editor, toast, today: todayIso })), toast);
 $("pl-sales-open").addEventListener("click", () => salesDialog.open());
 /* ---------- Aufmaß mit der Kamera (Klimaleitung) ---------- */
 type Aufmass = typeof import("../aufmass/open");

@@ -37,7 +37,8 @@ export function setupSaveReminder(save: () => void, openHint = "„Öffnen“", 
   const sfx = opt.name ? `-${opt.name}` : "";
   const st: ReminderState = { dirty: false, since: Date.now() };
   // Laden beim Öffnen der Seite (Sicherung aus dem Browser) zählt nicht als Änderung
-  const ready = Date.now() + 2500;
+  // (ein erst später geladenes Fenster wie „Angebot / Rechnung“ zählt sofort)
+  const ready = Date.now() + (document.readyState === "complete" ? 0 : 2500);
   let bar: HTMLElement | null = null;
   const hide = () => { bar?.remove(); bar = null; };
   const show = () => {

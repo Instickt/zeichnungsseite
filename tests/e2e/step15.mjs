@@ -140,7 +140,7 @@ R.check("Nach Öffnen: Gerät mit Angaben und Verbindung", rw?.model === "Beispi
 const m = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 m.on("pageerror", (er) => errors.push(er.message));
 await m.goto(new globalThis.URL("planung.html", URL).href);
-await m.waitForSelector("#pl-panel section");
+await m.waitForSelector("#pl-panel section", { state: "attached" });
 await m.evaluate(() => { const ed = window.__plan.editor; ed.commit("leer", (p) => { p.pages[0].elements = []; }); });
 await m.click('[data-ptool="device"]'); await m.click("#pl-devlist-close");
 const hb = await m.locator("#pl-canvas-host").boundingBox();

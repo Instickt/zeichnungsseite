@@ -196,6 +196,8 @@ canvas.onViewChange = () => {
   renderAll();
   updateZoomStatus();
 };
+// beim Verschieben und Zoomen wandert das fertige Bild mit, neu gezeichnet wird danach
+canvas.onGlide = (t) => { if (t) updateZoomStatus(); };
 editor.subscribe(() => {
   renderAll();
   panel.render();
