@@ -4,6 +4,7 @@ import { readCatalog } from "../src/shop/catalog";
 import { changes } from "../src/shop/cart";
 import { chosen, matchAll, sticksFor } from "../src/shop/match";
 import { byWay, inSet, withCompanions } from "../src/shop/climate";
+import { advice, readAnswers, situation, withAnswers, type Answers } from "../src/shop/ask";
 import { needsOf, type Need, type What } from "../src/shop/needs";
 import { makeDuct, makePipe } from "../src/plan/elements";
 import { emptyPlanProject } from "../src/plan/model";
@@ -71,4 +72,21 @@ describe("Warenkorb nachführen", () => {
   it("zählt zu eigener Ware dazu", () => expect(changes([line("a", 2)], {}, { a: 1 })).toEqual({ add: [], set: [{ id: "z-a", quantity: 3 }], drop: [] }));
   it("nimmt nur den Anteil des Plans heraus", () => expect(changes([line("a", 3), line("b", 1)], { a: 1, b: 1 }, {})).toEqual({ add: [], set: [{ id: "z-a", quantity: 2 }], drop: ["z-b"] }));
   it("ändert nichts, wenn alles stimmt", () => expect(changes([line("a", 1)], { a: 1 }, { a: 1 })).toEqual({ add: [], set: [], drop: [] }));
+});
+describe("Fragen vor dem Warenkorb", () => {
+  const device = (id: string, kind: "aussengeraet" | "waermepumpe" | "wandgeraet" | "kassette", mount?: "wand" | "boden") => ({ id, type: "device" as const, kind, label: id, at: { x: 0, y: 0 }, rotation: 0, width: 800, depth: 300, mountHeight: null, mountReference: "", color: "#000", model: "", note: "", ...(mount ? { mount } : {}) });
+  const planOf = (...e: ReturnType<typeof device>[]) => { const p = emptyPlanProject(); p.pages[0].elements.push(...e); const items = needsOf(p).items; return { items, s: situation(p, items) }; };
+  const count = (l: Need[]) => Object.fromEntries(l.flatMap((n) => (n.what?.type === "bracket" ? [[n.what.mount, n.qty]] : n.what?.type === "pump" ? [["pumpe", n.qty]] : [])));
+  const say = (x: Partial<Answers>): Answers => ({ tier: {}, seen: "", ...x });
+  it("fragt nur bei einer Klimaanlage", () => { expect(planOf().s).toBeNull(); expect(planOf(device("wp", "waermepumpe", "boden")).s).toBeNull(); expect(planOf(device("a", "aussengeraet")).s?.drawn).toBe(""); });
+  it("zählt eine Konsole je Außengerät und lässt die Wärmepumpe in Ruhe", () => {
+    const { items, s } = planOf(device("a", "aussengeraet", "boden"), device("b", "aussengeraet"), device("wp", "waermepumpe", "boden"));
+    expect(count(items)).toEqual({ boden: 2 }); expect(s?.drawn).toBe("plan"); expect(count(withAnswers(items, s, say({ place: "wand" })))).toEqual({ boden: 1, wand: 2 });
+    expect(count(withAnswers(items, s, say({ place: "keine" })))).toEqual({ boden: 1 }); expect(count(withAnswers(items, s, say({ place: "plan" })))).toEqual({ boden: 2 }); expect(withAnswers(items, s, null)).toBe(items);
+  });
+  it("Pumpe je Innengerät, bei Deckenkassetten nicht empfohlen", () => {
+    const { items, s } = planOf(device("w1", "wandgeraet"), device("w2", "wandgeraet"), device("k", "kassette")); expect(count(withAnswers(items, s, say({ pump: true })))).toEqual({ pumpe: 2 }); expect(count(withAnswers(items, s, say({ pump: false })))).toEqual({});
+    const only = planOf(device("k", "kassette")).s!; expect(advice(only).pump).toBe(false); expect(advice(only).why).toContain("eingebaut");
+  });
+  it("beschädigte Antworten fallen weg", () => { expect(readAnswers("x")).toBeNull(); expect(readAnswers({ place: "mond", pump: 1, tier: { pump: "beste", bracket: "teuer" } })).toEqual({ tier: { pump: "beste" }, seen: "" }); });
 });

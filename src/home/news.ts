@@ -17,6 +17,16 @@ export const NEWS: NewsItem[] = [
   {
     date: "2026-12-25",
     area: "Leitungsplanung",
+    title: "Warenkorb fragt nach Konsole und Pumpe",
+    text: "Tippst du im Leitungsplan auf den Warenkorb, kommen zuerst zwei kurze Fragen: Wo steht das Außengerät, und läuft das Kondenswasser von selbst ab? Dazu bekommst du passende Konsolen und Kondensatpumpen aus dem Shop, von günstig über unsere Empfehlung bis zur besten Lösung. Steigt deine Leitung hinter dem Innengerät an, sagt dir das Programm, dass du eine Pumpe brauchst.",
+    image: "./news/warenkorb-fragen.webp",
+    imageAlt: "Fragen vor dem Warenkorb: Außengerät an der Wand, darunter drei Wandkonsolen mit Preisen",
+    href: "./planung.html",
+    linkText: "Klimaanlage planen",
+  },
+  {
+    date: "2026-12-25",
+    area: "Leitungsplanung",
     title: "Leitung rastet an der Wand ein",
     text: "Zeichnest du eine Leitung an der Wand entlang, legt sie sich sauber davor, auch in den Ecken. Ein Wanddurchbruch entsteht nur noch, wenn du die Leitung wirklich auf die andere Seite führst, und das steht dann gleich am Zeiger. Deine Hinweise mit Pfeil siehst du jetzt auch in der 3D-Ansicht. Beim Teilen entscheidest du, ob dein Kunde sie dort sieht.",
     image: "./news/leitung-an-der-wand.webp",

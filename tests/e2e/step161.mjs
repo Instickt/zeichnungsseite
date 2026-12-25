@@ -25,7 +25,7 @@ for (const [tag, width, height, m] of [["pc", 1440, 900, false], ["handy", 412, 
   const at = await p.locator("#sc-pill").boundingBox();
   await p.evaluate((b) => { const d = document.createElement("div"); d.id = "stoerer"; d.style.cssText = `position:fixed;z-index:999;left:${b.x - 5}px;top:${b.y - 5}px;width:${b.width + 10}px;height:${b.height + 10}px;background:#a00`; document.body.append(d); }, at);
   await p.waitForTimeout(1000); { const c = await clash(); r.check(`${tag}: weicht auch fremden Fenstern aus`, !c.length, c.join(", ")); }
-  await p.click("#sc-pill"); await p.waitForSelector("#sc-dlg[open] .sc-row"); r.check(`${tag}: Antippen öffnet den Warenkorb`, true); await p.click("#sc-close"); await p.evaluate(() => document.querySelector("#stoerer").remove());
+  await p.click("#sc-pill"); await p.click("#sc-ask-skip"); await p.waitForSelector("#sc-dlg[open] .sc-row"); r.check(`${tag}: Antippen öffnet den Warenkorb`, true); await p.click("#sc-close"); await p.evaluate(() => document.querySelector("#stoerer").remove());
   // ---- 3D ----
   await p.evaluate(() => window.__plan.editor.commit("Ebenen", (q) => { q.pages[0].levels = [["Erdgeschoss", 0, "#f57c00"], ["Obergeschoss", 2800, "#1565c0"], ["Decke OG", 5600, "#2e7d32"]].map(([name, h, color], i) => ({ id: `l${i}`, name, height: h, color, background: null, mmPerPx: null })); }));
   await p.evaluate(() => document.querySelector("#pl-3d-open").click()); await p.waitForFunction(() => window.__plan.view3d.info().open && !window.__plan.view3d.info().busy); await p.waitForTimeout(500);

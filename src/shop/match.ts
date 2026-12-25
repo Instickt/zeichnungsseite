@@ -228,7 +228,7 @@ function matchOne(need: Need, c: Catalog, spare: number, before: (type: string) 
       return offers.length ? { need, offers, choose: "ecke", none: "" } : none(need, "Zu diesem Kanal gibt es im Shop gerade keine passende Ecke.");
     }
     case "part": return part(need, w, c, before);
-    case "pump": { const offers = pieceOffers(from("kondensat/Pumpen", "kondensat/Behälterpumpen"), (t) => /kondensatpumpe|pumpe\b/i.test(t) && !/^(Sensor|Adapter|Ersatz|Ellbogen|Gummi|Kanal|Verlängerung|Reservoir)|Adapter|Verlängerung|Reservoir für|Schalldämpfer|Stecker|Ersatz|Montagefüße|Sensorblock|Schlauch mit Filter|Multitank|Drainstick für|Sensor für|Verbinder|Rücklaufsperre/i.test(t), need.qty);
+    case "pump": { const offers = pieceOffers(from("kondensat/Pumpen", "kondensat/Behälterpumpen"), (t) => /kondensatpumpe|pumpe\b|^Aspen (Silent\+ )?Mini/i.test(t) && !/^(Sensor|Adapter|Ersatz|Ellbogen|Gummi|Kanal|Verlängerung|Reservoir)|Adapter|Verlängerung|Reservoir für|Schalldämpfer|Stecker|Ersatz|Montagefüße|Sensorblock|Schlauch mit Filter|Multitank|Drainstick für|Sensor für|Verbinder|Rücklaufsperre/i.test(t), need.qty);
       // kleine Pumpen für Klimageräte zuerst, Behälterpumpen danach
       offers.sort((a, b) => Number(inGroup(a.article, "kondensat/Behälterpumpen")) - Number(inGroup(b.article, "kondensat/Behälterpumpen")) || a.price - b.price);
       return offers.length ? { need, offers, choose: "bauart", none: "" } : none(need, NOTHING); }
