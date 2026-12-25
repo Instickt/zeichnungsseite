@@ -17,6 +17,16 @@ export const NEWS: NewsItem[] = [
   {
     date: "2026-12-25",
     area: "Mindmap & Struktur",
+    title: "Aufgaben verschieben, die Mindmap zieht mit",
+    text: "In „Wer macht was“ ziehst du eine Aufgabe jetzt auf einen anderen Tag oder zu einer anderen Person. Am rechten Rand machst du sie länger oder kürzer, am Handy geht es über das Fenster der Aufgabe. Mindmap und Roadmap übernehmen es von selbst, und in der Roadmap stehen jetzt auch die Termine aus dem Teamkalender von „Mein Betrieb“.",
+    image: "./news/aufgaben-verschieben.webp",
+    imageAlt: "Tafel „Wer macht was“, eine Aufgabe wird mit der Maus zu einer anderen Person gezogen",
+    href: "./struktur.html",
+    linkText: "Mindmap öffnen",
+  },
+  {
+    date: "2026-12-25",
+    area: "Mindmap & Struktur",
     title: "Aufgaben verteilen und sehen, wer was macht",
     text: "Hast du „Mein Betrieb“, gibst du eine Aufgabe in der Mindmap mit einem Klick an jemanden aus deinem Team. Sie kommt dort sofort an, wird auf dem Handy abgehakt, und der Haken steht von selbst in deiner Mindmap. „Wer macht was“ zeigt dir alle Aufgaben und Termine auf einen Blick, als Teamkalender oder als Roadmap, und einzelne Personen blendest du aus.",
     image: "./news/wer-macht-was.webp",

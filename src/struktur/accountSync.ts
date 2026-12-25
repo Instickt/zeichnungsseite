@@ -37,6 +37,8 @@ export interface MapSync {
 }
 const PULL = 60_000;
 const data = (d: StrukturDoc): unknown => JSON.parse(serialize(d));
+/** Bis wohin dieses Gerät Änderungen von der Tafel kennt. Eine ältere Fassung kannte nur den Stand, noch keine neuen Tage und Personen: dann von vorn. */
+const known = (s: { haken?: string; v?: number } | undefined): string => (s?.v === 2 ? s.haken ?? "" : "");
 const worth = (d: StrukturDoc) => count(d.root) > 1;
 
 export function setupMapSync(x: MapHooks, delay = 1500): MapSync {
@@ -51,7 +53,7 @@ export function setupMapSync(x: MapHooks, delay = 1500): MapSync {
   /** Sichert einen Stand unter seiner Kennung. */
   const put = async (id: string, d: StrukturDoc): Promise<void> => {
     const m = memory(), was = m.stand[id], body = data(d), sum = checksum(body); if (was?.sum === sum) return;
-    const name = `${d.root.text.trim() || "Mindmap"}${was?.zusatz ?? ""}`, r = await account({ art: "sichern", was: "mindmap", id, basis: was?.am ?? "", name, daten: body, haken: was?.haken ?? "" });
+    const name = `${d.root.text.trim() || "Mindmap"}${was?.zusatz ?? ""}`, r = await account({ art: "sichern", was: "mindmap", id, basis: was?.am ?? "", name, daten: body, haken: known(was), verschieben: true });
     if (typeof r.am === "string") { const am = r.am; remember((n) => { n.stand[id] = { ...n.stand[id], am, sum }; }); if (r.haken) again = true; return; } // abgehakte Aufgaben warten: gleich abholen
     if (r.weg) { // anderswo gelöscht: hier bleibt sie, aber nur auf dem Gerät
       remember((n) => { delete n.stand[id]; if (n.aktiv === id) n.aktiv = "-"; }); x.toast("Diese Mindmap wurde im Konto gelöscht. Sie liegt jetzt nur noch auf diesem Gerät."); return;
@@ -75,11 +77,11 @@ export function setupMapSync(x: MapHooks, delay = 1500): MapSync {
       if (!was || was.sum !== sum) await put(id, d);
       else {
         const { eintrag } = await account({ art: "hole", id, wem: m.wem }) as { eintrag: { am: string; daten: unknown; haken?: Ticks } };
-        const next = eintrag.am !== was.am ? parse(JSON.stringify(eintrag.daten)) : parse(JSON.stringify(data(x.doc()))), before = checksum(data(next)), ticks = applyTicks(next.root, eintrag.haken, was.haken ?? "");
+        const next = eintrag.am !== was.am ? parse(JSON.stringify(eintrag.daten)) : parse(JSON.stringify(data(x.doc()))), before = checksum(data(next)), ticks = applyTicks(next.root, eintrag.haken, known(was));
         if ((eintrag.am !== was.am || ticks.changed) && !x.busy() && memory().aktiv === id && checksum(data(x.doc())) === was.sum) {
           x.take(next); if (ticks.changed) again = true; // der neue Stand kommt gleich zurück ins Konto
-          remember((n) => { n.stand[id] = { ...was, am: eintrag.am, sum: before, haken: ticks.until }; });
-        } else if (ticks.until !== (was.haken ?? "") && !ticks.changed) remember((n) => { if (n.stand[id]) n.stand[id].haken = ticks.until; });
+          remember((n) => { n.stand[id] = { ...was, am: eintrag.am, sum: before, haken: ticks.until, v: 2 }; });
+        } else if ((ticks.until !== (was.haken ?? "") || was.v !== 2) && !ticks.changed) remember((n) => { if (n.stand[id]) { n.stand[id].haken = ticks.until; n.stand[id].v = 2; } });
       }
       show("an"); told = false;
     } catch (e) {
@@ -115,7 +117,7 @@ export function setupMapSync(x: MapHooks, delay = 1500): MapSync {
     if (!(await keepOwn())) return;
     const next = parse(JSON.stringify(eintrag.daten)), sum = checksum(data(next)), ticks = applyTicks(next.root, eintrag.haken, "");
     x.open(next, eintrag.name); // ruft leave() für die bisherige auf
-    remember((n) => { n.aktiv = id; n.stand[id] = { ...n.stand[id], am: eintrag.am, sum, haken: ticks.until }; });
+    remember((n) => { n.aktiv = id; n.stand[id] = { ...n.stand[id], am: eintrag.am, sum, haken: ticks.until, v: 2 }; });
     clearTimeout(timer); closeAccountDialog(); show("an"); if (ticks.changed) void sync();
   };
   const draw = (l: AccountList): void => {

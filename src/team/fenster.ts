@@ -4,12 +4,12 @@ import "./cad.css";
 import { account, reason } from "../account";
 import { actions, button, el } from "../accountUi";
 import { tafelDaten } from "./daten";
-import { tafel, type Tafel, type TafelOptionen } from "./tafel";
+import { tafel, type Aenderung, type Tafel, type TafelOptionen } from "./tafel";
 
 const SHOP = /(^|\.)shop-bkb\.de$/.test(location.hostname);
 /** Aufgabe in der Mindmap zeigen, von einer anderen Seite aus */
 export const mapLink = (map: string, topic: string): string => `./struktur.html?konto=${encodeURIComponent(map)}${topic ? `&thema=${encodeURIComponent(topic)}` : ""}`;
-export const haken = async (id: string, aufgabe: string, status: string): Promise<void> => { try { await account({ art: "haken", id, aufgabe, status }); } catch (e) { throw new Error(reason(e)); } };
+export const haken = async (id: string, aufgabe: string, neu: Aenderung): Promise<void> => { try { await account({ art: "haken", id, aufgabe, ...neu }); } catch (e) { throw new Error(reason(e)); } };
 
 let dlg: HTMLDialogElement | null = null, board: Tafel | null = null;
 export async function openBoard(x: Pick<TafelOptionen, "oeffne" | "fehler"> & { ticked?(): void }): Promise<void> {
@@ -22,7 +22,7 @@ export async function openBoard(x: Pick<TafelOptionen, "oeffne" | "fehler"> & { 
   };
   d.showModal(); await load();
 }
-const options = (x: Pick<TafelOptionen, "oeffne" | "fehler"> & { ticked?(): void }): TafelOptionen => ({ oeffne: x.oeffne, fehler: x.fehler, haken: async (m, a, s) => { await haken(m, a, s); x.ticked?.(); }, ...(SHOP ? { termin: () => window.open("/app#kalender", "_blank") } : {}) });
+const options = (x: Pick<TafelOptionen, "oeffne" | "fehler"> & { ticked?(): void }): TafelOptionen => ({ oeffne: x.oeffne, fehler: x.fehler, haken: async (m, a, neu) => { await haken(m, a, neu); x.ticked?.(); }, ...(SHOP ? { termin: () => window.open("/app#kalender", "_blank") } : {}) });
 /** Startseite: Bereich „Dein Team“, nur wenn das Gerät mit dem Konto verbunden ist */
 export async function homeBoard(host: HTMLElement): Promise<void> {
   const t = await tafelDaten(); if (!t.mappen.length && !t.termine.length) return;
