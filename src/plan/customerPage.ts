@@ -10,11 +10,11 @@ import { newId, type PlanProject } from "./model";
 import { signed } from "../klima/protocol";
 
 export interface CustomerAsk { id: string; text: string; done: boolean }
-export interface CustomerShow { background: boolean; steps: boolean; dates: boolean; protocols: boolean }
+export interface CustomerShow { background: boolean; steps: boolean; dates: boolean; protocols: boolean; /** Hinweise mit Pfeil in der 3D-Ansicht */ notes: boolean }
 export interface CustomerLink { id: string; key: string; secret: string; /** letzte Aktualisierung (ISO) */ at: string; /** Projektname beim Erstellen */ name: string }
 export interface CustomerPage { asks: CustomerAsk[]; show: CustomerShow; contact: string; link: CustomerLink | null }
 
-export const emptyCustomer = (): CustomerPage => ({ asks: [], show: { background: true, steps: true, dates: true, protocols: true }, contact: "", link: null });
+export const emptyCustomer = (): CustomerPage => ({ asks: [], show: { background: true, steps: true, dates: true, protocols: true, notes: true }, contact: "", link: null });
 export const customerOf = (p: PlanProject): CustomerPage => p.customer ?? emptyCustomer();
 export const makeAsk = (text: string): CustomerAsk => ({ id: newId("aq"), text, done: false });
 
@@ -29,6 +29,8 @@ export function parseCustomer(v: unknown): CustomerPage | undefined {
   const asks = Array.isArray(v.asks) ? v.asks.slice(0, 200).filter(isObj).map((a, i) => ({ id: str(a.id, 80) || `aq-${i}`, text: str(a.text, 500), done: a.done === true })) : [];
   const show = Object.fromEntries(Object.keys(base.show).map((k) => [k, s[k] !== false])) as unknown as CustomerShow;
   const link = ID.test(str(l.id, 80)) && CODE.test(str(l.key, 80)) && CODE.test(str(l.secret, 80)) ? { id: str(l.id, 80), key: str(l.key, 80), secret: str(l.secret, 80), at: str(l.at, 40), name: str(l.name, 200) } : null;
+  // Seite schon online, bevor es die Auswahl gab: Hinweise erst zeigen, wenn man es selbst anhakt
+  if (link && s.notes === undefined) show.notes = false;
   const out: CustomerPage = { asks, show, contact: str(v.contact, 200), link };
   return JSON.stringify(out) === JSON.stringify(base) ? undefined : out;
 }

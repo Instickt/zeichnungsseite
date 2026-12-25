@@ -178,7 +178,7 @@ export const CMD_HELP_PLAN: Record<string, HelpStep> = {
   },
   heatpipe: {
     id: "heatpipe", title: "Heizungsrohr",
-    text: "„Heizungsrohr“ antippen, Vorlauf oder Rücklauf und die Größe wählen, dann den Verlauf im Plan Punkt für Punkt antippen. Danach fragt das Menü, ob das zweite Rohr gleich daneben mitläuft.",
+    text: "„Heizungsrohr“ antippen, Vorlauf oder Rücklauf und die Größe wählen, dann den Verlauf im Plan Punkt für Punkt antippen. An Wänden rastet die Leitung ein und läuft daran entlang. Soll sie hindurch, tipp auf die andere Seite der Wand: Dann steht „Wanddurchbruch“ daneben. Danach fragt das Menü, ob das zweite Rohr gleich daneben mitläuft.",
     why: "Aus den gezeichneten Rohren kommt die Länge für die Stückliste.",
     important: "Welche Größe passt, zeigt „Heizung planen“ bei „Rohre“. Mit „offen lassen“ bleibt das Maß leer.",
     svg: helpHeatPipe,

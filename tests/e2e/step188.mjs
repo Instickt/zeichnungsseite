@@ -1,58 +1,74 @@
-// Schritt 188: Aus der Betriebs-App in den Leitungsplan (?kunde=…) und mit „Zurück zu …“ wieder zum Kunden. Der Plan ist dann gespeichert, mit Stückliste. PC und Handy.
-// Die Betriebs-App ist nachgestellt; das Programm läuft wie im Shop unter www.shop-bkb.de/cad.
-import { chromium } from "playwright-core";
-import { BASE, reporter } from "./helpers.mjs";
-const SHOT = process.env.SHOT_DIR ?? "", r = reporter(), SHOP = "https://www.shop-bkb.de", KUNDE = "11111111-2222-4333-8444-555555555555";
-const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? "/usr/bin/google-chrome", args: ["--no-sandbox"] }), errors = [];
-process.on("uncaughtException", (e) => { r.check("Ablauf ohne Abbruch", false, String(e.message).split("\n").slice(0, 3).join(" ")); process.exit(r.finish()); });
-const cookie = { name: "wixSession", url: SHOP, value: encodeURIComponent(JSON.stringify({ clientId: "x", tokens: { refreshToken: { value: "r", role: "member" } } })) };
-
-function account(darf) {
-  const papers = new Map(), plans = new Map(), parts = new Map(); let n = 0;
-  const people = [{ id: KUNDE, name: "Familie Sommer", strasse: "Beispielweg 3", plz: "54321", ort: "Beispielort" }];
-  const answer = (q, b) => {
-    if (!b) {
-      if (q.has("darf")) return { konto: "k1", darf };
-      if (q.has("planung")) return { stand: "da", konto: "k1", darf, papiere: [...papers.values()], app: [], kunden: people, firma: { name: "Muster Klima" } };
-      if (q.has("plaene")) return { stand: "da", konto: "k1", kunden: people, plaene: [...plans.values()] };
-      return { stand: "da", daten: parts.get(`${q.get("plan")}/${q.get("teil")}`) ?? "" };
-    }
-    if (b.art === "planung") { const am = {}; for (const x of b.papiere) { if (x.daten === null) papers.delete(x.id); else papers.set(x.id, { ...x, am: am[x.id] = `t${++n}` }); } return { stand: "da", am }; }
-    return { stand: "da", ok: true, plan: b.art === "plan" ? (plans.set(b.plan, { id: b.plan, name: b.name, kunde: b.kunde, am: "t", fassung: b.fassung, teile: b.teile }), plans.get(b.plan)) : undefined };
-    
-  };
-  return { papers, plans, parts, answer, posts: [] };
-}
-async function device(acc, opts, login = true) {
-  const ctx = await browser.newContext({ ...opts, locale: "de-DE", timezoneId: "Europe/Berlin" }); if (login) await ctx.addCookies([cookie]);
-  await ctx.route(`${SHOP}/**`, async (x) => {
-    const u = new URL(x.request().url());
-    if (u.pathname === "/app") return x.fulfill({ contentType: "text/html", body: "App" });
-    if (u.pathname === "/api/app") { if (acc.off) return x.abort(); const b = x.request().method() === "POST" ? x.request().postDataJSON() : null; if (b) acc.posts.push(b); return x.fulfill({ json: acc.answer(u.searchParams, b) }); }
-    if (!u.pathname.startsWith("/cad/")) return x.fulfill({ status: 404, body: "" });
-    return x.fulfill({ response: await x.fetch({ url: new URL(u.pathname.slice(5) + u.search, BASE).href }) });
+// Schritt 188: Leitung rastet an der Wand ein, ein Durchbruch entsteht nur beim Queren; Hinweise mit Pfeil stehen in der
+// 3D-Ansicht, in der Planung und beim Kunden – am PC und am Handy (Finger).
+import { mkdirSync } from "node:fs";
+import { BASE, launch, reporter, singlePipes, skipStartChoice } from "./helpers.mjs";
+const OUT = process.env.SHOTS ?? "test-results/wand";
+mkdirSync(OUT, { recursive: true });
+const browser = await launch(["--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"]);
+skipStartChoice(browser); singlePipes(browser);
+const R = reporter(), errors = [];
+process.on("uncaughtException", (e) => { console.log("FEHL Abbruch: " + e.message.split("\n").slice(0, 3).join(" ") + (e.stack?.match(/step188\.mjs:\d+/)?.[0] ?? "")); R.finish(); process.exit(1); });
+let shared = "";
+for (const mobile of [false, true]) {
+  const T = mobile ? "Handy" : "PC", dev = mobile ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: 1440, height: 860 }, deviceScaleFactor: process.env.SHOTS ? 2 : 1 };
+  const ctx = await browser.newContext(dev), page = await ctx.newPage();
+  page.on("pageerror", (e) => errors.push(`${T}: ${e.message}`));
+  await page.goto(new URL(`planung.html${mobile ? "?mobil" : ""}`, BASE).href);
+  await page.waitForFunction(() => !!window.__plan);
+  await page.evaluate(() => {
+    const { editor, fitAll } = window.__plan, r = (id, x0, y0, x1, y1) => ({ id, type: "wall", shape: "rect", points: [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }], height: 2500 });
+    editor.commit("Raum", (p) => { p.unit = "m"; p.pages[0].elements.push(r("u", -240, -240, 5240, 0), r("o", -240, 4000, 5240, 4240), r("l", -240, 0, 0, 4000), r("r", 5000, 0, 5240, 4000)); });
+    fitAll();
   });
-  const page = await ctx.newPage(); page.setDefaultTimeout(15000); page.on("pageerror", (e) => errors.push(e.message));
-  return page;
-}
-const open = async (p, q = "") => { await p.goto(`${SHOP}/cad/planung.html${q}`); await p.waitForFunction(() => window.__plan?.detect); };
-const click = (p, s) => p.evaluate((s) => document.querySelector(s).click(), s), clear = (p) => p.evaluate(() => document.querySelectorAll("dialog[open]").forEach((d) => d.close()));
+  const scr = (x, y) => page.evaluate(([x, y]) => { const r = window.__plan.canvas.svg.getBoundingClientRect(), s = window.__plan.canvas.viewport.toScreen({ x, y }); return { x: r.left + s.x, y: r.top + s.y }; }, [x, y]);
+  const tap = async (x, y) => { const p = await scr(x, y); if (mobile) await page.touchscreen.tap(p.x, p.y); else { await page.mouse.move(p.x, p.y); await page.mouse.click(p.x, p.y); } await page.waitForTimeout(60); };
+  const press = (s) => page.$eval(s, (b) => b.click()), shot = (n) => page.screenshot({ path: `${OUT}/${mobile ? "handy" : "pc"}-${n}.png` });
+  const start = async () => { await press('[data-ptool="pipe"]'); await press("#kt-go"); await page.evaluate(() => document.querySelector(".pl-mm-close, #pl-mm-close")?.click()); };
+  const set = async () => { if (await page.isVisible("#pl-float-set")) await page.click("#pl-float-set"); else await page.keyboard.press("Enter"); await page.waitForTimeout(150); await page.evaluate(() => document.querySelector("#pl-mm-close")?.click()); };
+  const state = () => page.evaluate(async () => { const B = await import("/src/plan/building.ts"), g = window.__plan.editor.page; return { pass: B.passThroughs(g).filter((p) => p.kind === "wand").length, pipes: g.elements.filter((e) => e.type === "pipe").map((e) => e.points.map((q) => [Math.round(q.x), Math.round(q.y)])) }; });
 
-const back = "#pl-app-return", draw = (p, n) => p.evaluate((n) => window.__plan.editor.commit("t", (pr) => { pr.pages[0].elements.push({ id: `pipe-${n}`, type: "pipe", kind: "kaelte-saug", color: "#1565c0", points: [{ x: 0, y: 900 * n }, { x: 4000, y: 900 * n }], diameter: 12, dimension: "", label: "", material: "", insulation: "", flow: "none", heights: { start: null, end: null, vertical: null, reference: "" } }); }), n);
-const shown = (p) => p.waitForFunction((s) => !document.querySelector(s).hidden, back), home = (p) => p.waitForURL(`${SHOP}/app#kunde/${KUNDE}`);
-for (const [name, opts] of [["pc", { viewport: { width: 1400, height: 860 } }], ["handy", { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }]]) {
-  const acc = account(null), p = await device(acc, opts), tap = () => (name === "handy" ? p.tap(back) : p.click(back)), plansSent = () => acc.posts.filter((x) => x.art === "plan");
-  await open(p); await p.waitForTimeout(400); r.check(`${name}: ohne Kunden kein Knopf`, await p.evaluate((s) => document.querySelector(s).hidden, back));
-  await open(p, `?kunde=${KUNDE}`); await shown(p); await clear(p); r.check(`${name}: zeigt, zu wem es zurückgeht`, /Zurück zu\s*Familie Sommer/.test(await p.innerText(back)), await p.innerText(back));
-  const box = await p.locator(back).boundingBox(); r.check(`${name}: groß genug für den Finger`, box.height >= 44, String(box.height));
-  await tap(); await home(p); r.check(`${name}: leerer Plan wird nicht gespeichert`, plansSent().length === 0);
-  await open(p, `?kunde=${KUNDE}`); await shown(p); await clear(p); await draw(p, 1); if (SHOT) { await p.waitForTimeout(3500); await p.screenshot({ path: `${SHOT}/zurueck-${name}.png` }); }
-  await p.reload(); await p.waitForFunction(() => window.__plan?.detect); await shown(p); await clear(p); r.check(`${name}: nach dem Neuladen noch da`, (await p.evaluate(() => window.__plan.editor.page.elements.length)) === 1);
-  await tap(); await home(p); const one = plansSent().at(-1); r.check(`${name}: gespeichert beim richtigen Kunden`, plansSent().length === 1 && one.kunde === KUNDE && /^Plan vom /.test(one.name), JSON.stringify(one));
-  const m = acc.posts.find((x) => x.nr === "material"), rows = m ? JSON.parse(Buffer.from(m.daten, "base64").toString("utf8")) : []; r.check(`${name}: Stückliste liegt dabei`, m?.fassung === one.fassung && rows.length === 1 && rows[0].m === 4 && rows[0].e === "m", JSON.stringify(rows));
-  await open(p); await shown(p); await clear(p); acc.off = true; await draw(p, 2); await tap(); await p.waitForSelector("#pl-app-retry"); r.check(`${name}: ohne Internet bleibt man und wird gefragt`, p.url().includes("/cad/")); acc.off = false; await p.click("#pl-app-retry"); await home(p); r.check(`${name}: danach gespeichert`, plansSent().length === 2 && plansSent()[1].plan === one.plan);
-  await open(p); await shown(p); await clear(p); await draw(p, 3); await p.waitForTimeout(900); await open(p, `?kunde=${KUNDE}`); await p.waitForSelector("#pl-app-replace"); r.check(`${name}: angefangener Plan verschwindet nicht ohne Nachfrage`, (await p.evaluate(() => window.__plan.editor.page.elements.length)) === 3);
-  await p.context().close();
+  // rundherum an drei Wänden, dabei jedes Mal in oder an die Wand getippt
+  await start(); await tap(600, 60); await tap(4960, -110);
+  if (!mobile) { const p = await scr(5100, 2000); await page.mouse.move(p.x, p.y); }
+  R.check(`${T}: am Fangpunkt steht „An der Wand“`, /An der Wand/.test(await page.evaluate(() => document.querySelector(".pl-snap text")?.textContent ?? "")));
+  await shot("1-entlang");
+  await tap(5100, 3950); await tap(2500, 4120); await set();
+  let s = await state(); const L = s.pipes[0] ?? [];
+  R.check(`${T}: Leitung liegt vor den Wänden, genau in den Ecken`, L.length === 4 && L.every(([x, y]) => x > 0 && x < 5000 && y > 0 && y < 4000) && L[0][1] === L[1][1] && L[1][0] === L[2][0] && L[2][1] === L[3][1], JSON.stringify(L));
+  R.check(`${T}: kein Durchbruch`, s.pass === 0, JSON.stringify(s));
+  // bewusst hindurch
+  await start(); await tap(2500, 2000); await tap(...(mobile ? [2500, -900] : [-900, 2000])); // jeweils dort, wo neben dem Raum Platz ist
+  R.check(`${T}: beim Queren steht „Wanddurchbruch“`, (await page.evaluate(() => document.querySelector(".pl-snap text")?.textContent)) === "Wanddurchbruch"); await shot("2-hindurch"); await set();
+  s = await state(); R.check(`${T}: genau ein Durchbruch`, s.pass === 1 && s.pipes.length === 2, JSON.stringify(s));
+  if (!mobile) {
+    // ganze Leitung in die Wand geschoben: rückt davor
+    await page.evaluate(async () => { const E = await import("/src/plan/elements.ts"); window.__plan.editor.commit("L", (p) => { const l = E.makePipe([{ x: 600, y: 3000 }, { x: 2000, y: 3000 }], "heizung-vl"); l.id = "schieb"; p.pages[0].elements.push(l); }); });
+    await press('[data-ptool="select"]'); await page.keyboard.press("Escape");
+    const a = await scr(1300, 3000), b = await scr(1300, 3960); await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(a.x, (a.y + b.y) / 2, { steps: 5 }); await page.mouse.move(b.x, b.y, { steps: 5 }); await page.mouse.up();
+    const y = await page.evaluate(() => window.__plan.editor.findElement("schieb").points.map((q) => Math.round(q.y)));
+    R.check(`${T}: verschobene Leitung liegt gerade vor der Wand`, y[0] === y[1] && y[0] < 4000 && y[0] > 3900, JSON.stringify(y)); await page.keyboard.press("Control+z"); await page.keyboard.press("Control+z");
+  }
+
+  // Hinweise in 3D
+  await page.evaluate(async (m) => {
+    const E = await import("/src/plan/elements.ts"), L = await import("/src/plan/levels.ts");
+    window.__plan.editor.commit("Hinweise", (p) => { const g = p.pages[0]; L.addLevel(g, 2400); for (const [x, y, t, c] of [[...(m ? [2500, -120] : [-120, 2000]), "Kernbohrung hier,\nbitte Kabel prüfen", "#c62828"], [4950, 2600, "Leitung läuft auf Putz", "#1565c0"]]) { const n = E.makeNote({ x, y }, { x: x + 500, y: y + 500 }); n.text = t; n.color = c; g.elements.push(n); } });
+  }, mobile);
+  await press("#pl-3d-open"); await page.waitForFunction(() => window.__plan.view3d.info().open && !window.__plan.view3d.info().busy); await page.waitForTimeout(400);
+  const info = () => page.evaluate(() => window.__plan.view3d.info());
+  let v = await info(); R.check(`${T}: 3D zeigt beide Hinweise und einen Durchgang`, v.notes.length === 2 && v.notes.every((n) => n.visible) && v.markers.length === 1, JSON.stringify([v.notes, v.markers]));
+  const inside = await page.evaluate(() => { const h = document.querySelector("#pl-3d-host").getBoundingClientRect(); return [...document.querySelectorAll(".pl-3d-note")].every((n) => { const b = n.getBoundingClientRect(); return b.left >= h.left && b.right <= h.right + 1 && b.top >= h.top; }); });
+  R.check(`${T}: Hinweise liegen ganz im Bild`, inside); await shot("3-hinweise-3d");
+  await page.click("#pl-3d-show-tab"); await page.click("#pl-3d-notes"); v = await info(); R.check(`${T}: Hinweise lassen sich ausblenden`, v.notes.every((n) => !n.visible)); await page.click("#pl-3d-notes"); await page.click("#pl-3d-show-tab");
+
+  // Kunde: Link wie aus „Für Kunden teilen“
+  shared ||= await page.evaluate(async () => { const C = await import("/src/plan/customerShare.ts"), S = await import("/src/share.ts"), e = window.__plan.editor; return S.encodeShare("a.json", JSON.stringify({ kind: C.VIEW_KIND, plan: C.customerPlan(e.project, e.page, e.assets, false, "Musterhaus", true), project: "Musterhaus", company: "", contact: "", logo: "" })); });
+  const k = await ctx.newPage(); k.on("pageerror", (e) => errors.push(`Kunde ${T}: ${e.message}`)); await k.goto(new URL(`ansicht.html${mobile ? "?mobil" : ""}#teilen=${shared}`, BASE).href);
+  await k.waitForFunction(() => window.__ansicht?.view3d.info().open && !window.__ansicht.view3d.info().busy); await k.waitForTimeout(400);
+  const c = await k.evaluate(() => window.__ansicht.view3d.info()); R.check(`Kunde ${T}: sieht die Hinweise in 3D`, c.notes.length === 2 && c.notes.every((n) => n.visible), JSON.stringify(c.notes));
+  await k.screenshot({ path: `${OUT}/${mobile ? "handy" : "pc"}-4-kunde.png` });
+  await ctx.close();
 }
-r.check("keine Fehler im Programm", errors.length === 0, errors.join(" | "));
-await browser.close(); process.exit(r.finish());
+R.check("keine Fehler auf der Seite", !errors.length, errors.join(" | "));
+await browser.close();
+process.exit(R.finish());

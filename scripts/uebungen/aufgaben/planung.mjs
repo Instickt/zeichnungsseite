@@ -38,7 +38,7 @@ const klima = {
 
 const decke = {
   id: "decke", bereich: "Leitungsplanung", stufe: 2, seite: "planung.html",
-  titel: "Leitung unter der Decke, in 3D",
+  titel: "Leitung unter der Decke, in 3D", neu: ["Leitung rastet an der Wand ein"],
   ziel: "Die Leitung geht draußen los, steigt nach oben und läuft unter der Decke zum Wandgerät. In der 3D-Ansicht siehst du sie von allen Seiten.",
   daten: [["Ebene 1", "Boden, ±0,00 m"], ["Ebene 2", "unter der Decke, 2,50 m"], ["Wand", "2,80 m hoch"], ["Klimaleitung", "1/4\" + 3/8\""]],
   schritte: [
@@ -52,8 +52,10 @@ const decke = {
       tu: async (k) => { const m = P(k); await k.klick("#pl-devices"); await k.merke(); await k.klick("#pl-dev-wandgeraet"); await k.tipp(await m(10500, 6000)); await k.feld("#pl-mm-w", "800"); await k.feld("#pl-mm-d", "220"); await k.klick("#pl-mm-done"); return k.bild({ ausschnitt: [330, 100, 830, 519] }); } },
     { t: "Das freie Ende der Leitung von unten leuchtet. Zeichne von dort weiter: [Klimaleitung], das leuchtende Ende antippen, dann das Wandgerät, [Setzen]. Das senkrechte Stück kommt von selbst dazu.",
       tu: async (k) => { const m = P(k); await k.klick('[data-ptool="pipe"]'); await k.klick("#kt-go"); await k.tipp(await m(7500, 6000)); await k.tipp(await m(10500, 6000)); const b = await k.bild({ marken: ['[data-ptool="pipe"]', await m(7500, 6000), await m(10500, 6000), "#pl-float-set"], ausschnitt: [330, 60, 800, 500] }); await k.klick("#pl-float-set"); if (await k.page.isVisible("#pl-mm-none")) await k.klick("#pl-mm-none"); const l = await stueckliste(k), d = l.find((r) => /^Doppelleitung/.test(r.text)); k.pruefe("rund 6,5 m mit Steigstück", d && Math.abs(d.menge - 6.5) < 0.35, JSON.stringify(l)); return b; } },
+    { t: "Tipp auf [Hinweis] und dann auf die Wand, dort, wo die Leitung hindurchgeht. Rechts den Text eintragen: **Kernbohrung**. Den Hinweis siehst du gleich auch in 3D.",
+      tu: async (k) => { const m = P(k); await k.klick('[data-ptool="note"]'); await k.tipp(await m(8125, 6000)); await k.warte(300); await k.page.fill("#el-note-text", "Kernbohrung"); await k.page.locator("#el-note-text").blur(); await k.warte(300); k.pruefe("Hinweis steht im Plan", (await elemente(k)).some((e) => e.type === "note" && e.text === "Kernbohrung")); return k.bild({ marken: ['[data-ptool="note"]', await m(8125, 6000)], ausschnitt: [330, 60, 800, 500] }); } },
     { t: "[3D-Ansicht] leuchtet jetzt golden. Tipp darauf. Mit gedrückter Maustaste drehst du, mit dem Mausrad gehst du näher heran. Rot siehst du, wo die Leitung durch die Wand geht.",
-      tu: async (k) => { const b1 = [k.finde("3D-Ansicht")]; void b1; await k.klick("#pl-3d-open"); await k.warte(2500); k.zielbild = await k.bild({ ausschnitt: [440, 200, 560, 480], form: 560 / 480 }); return k.bild({ ausschnitt: [260, 130, 1000, 625] }); } },
+      tu: async (k) => { const b1 = [k.finde("3D-Ansicht")]; void b1; await k.klick("#pl-3d-open"); await k.warte(2500); k.pruefe("Hinweis in 3D", await k.page.evaluate(() => window.__plan.view3d.info().notes.some((n) => n.visible))); k.zielbild = await k.bild({ ausschnitt: [440, 200, 560, 480], form: 560 / 480 }); return k.bild({ ausschnitt: [260, 130, 1000, 625] }); } },
   ],
   geschafft: ["In der Stückliste hat die Doppelleitung rund 6,5 m: 4 m waagrecht und 2,5 m nach oben.", "In 3D sitzt das Wandgerät oben an der Wand."],
   weiter: "Tipp in der 3D-Ansicht auf [Umgebung einblenden]. Mit [Für Kunden teilen] kann dein Kunde das Haus selbst drehen.",

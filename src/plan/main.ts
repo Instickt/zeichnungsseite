@@ -58,7 +58,7 @@ import { DEVICE_AREAS, PIPE_AREAS, TOOL_AREAS, area, belongs, elementAreas, inAr
 import { mountAreas } from "./areaUi";
 import { drawMany, isMany, wallMap } from "./drawMany";
 import { deviceGlyph, deviceScreenSize, drawElement, drawHandles, fittingScale, type DrawCtx } from "./draw";
-import { activeLevel, freePorts, portMarker, groundLevel, hasLevels, levelBackground, levelById, levelsOf, looseEnds, onLevel, sameLineKind, type FreePort, type Line, type LooseEnd } from "./levels";
+import { activeLevel, freePorts, portMarker, groundLevel, hasLevels, levelBackground, levelById, levelsOf, looseEnds, onLevel, sameLineKind, type FreePort, type Line, type LooseEnd, levelOfElement } from "./levels";
 import { drawFittingPorts, drawLevelMarks } from "./levelDraw";
 import { connectMessage, connectReport } from "./connect";
 import { CMD_HELP_PLAN } from "./cmdHelp";
@@ -75,7 +75,9 @@ import { lazyDialog } from "./lazyDialog";
 import { setupNetUi } from "./netUi";
 import { drawNet, drawPasses, tidyLabels } from "./netDraw";
 import { applyLinks, captureLinks, deviceAccepts, endPoint, familyOf, lineFam, nearestOn, networkOf, type EndRef, type Links } from "./network";
-import { dragRectCorner, reattachOpening } from "./building";
+import { dragRectCorner, pointInPolygon, reattachOpening, wallBodies } from "./building";
+import { LANE_MM, lineShape } from "./runs3d";
+import { alignToWalls, passesOf, trackWall, type WallBody } from "./wallTrack";
 import "../mobile/shell";
 import { drawCables, drawDims, drawGhosts, drawRooms, drawTags, elState, elView } from "../elektro/draw";
 import { electroGuide } from "../elektro/help";
@@ -160,7 +162,7 @@ function snapAngle(from: Point, p: Point): Point {
 }
 
 /* ---------- Fang für Leitungen: Gerät, Formteil, Leitungsende, Abzweig ---------- */
-interface LineSnap { p: Point; /** Klartext am Fangpunkt */ text: string; /** false = hier entsteht keine Verbindung */ ok: boolean; kind: "device" | "port" | "end" | "branch" | "other"; device?: Device; line?: Line }
+interface LineSnap { p: Point; /** Klartext am Fangpunkt */ text: string; /** false = hier entsteht keine Verbindung */ ok: boolean; kind: "device" | "port" | "end" | "branch" | "other" | "wall" | "pass"; device?: Device; line?: Line }
 type LineFam = { pipe: PipeKind } | { duct: Medium };
 const famKey = (f: LineFam): string => ("pipe" in f ? `rohr|${f.pipe}` : f.duct === "kabel" ? "kabelkanal" : `luft|${f.duct}`);
 const famName = (f: LineFam): string => ("pipe" in f ? PIPE_KIND[f.pipe].label : MEDIUM[f.duct].label);
@@ -211,9 +213,36 @@ function snapLine(w: Point, fam: LineFam, last: Point | null, ignore?: Set<strin
   for (const l of lines) for (const p of [endPoint(l, true), endPoint(l, false)]) if (dist(p, w) < r * 0.7) return { p: w, text: `${name(l)}: andere Leitungsart, keine Verbindung`, ok: false, kind: "other" };
   return null;
 }
+/* ---------- Leitung an der Wand entlang ---------- */
+/** Wände in Höhe der Leitung; ohne eigene Höhe zählt die Ebene, auf der gezeichnet wird */
+function wallsFor(l?: Line): WallBody[] {
+  const page = editor.page, lv = l ? levelOfElement(page, l) : activeLevel(page);
+  if (!page.calibration || !page.layers.gebaeude?.visible || (l?.type === "pipe" && l.kind === "fussboden")) return [];
+  return wallBodies(page, (l && (l.heights.start ?? l.heights.end)) ?? lv.height + 5, lv.id);
+}
+/** Abstand der Leitungsachse von der Wand: Leitung samt Begleitleitungen liegt davor, dazu etwas Luft für die Schellen */
+function wallGap(l: Line): number {
+  const lanes = l.bundle ? Math.max(0, ...editor.page.elements.map((x) => ((x.type === "pipe" || x.type === "duct") && x.bundle === l.bundle ? Math.abs(x.lane ?? 0) : 0))) : 0;
+  const own = lineShape(l).w / 2 + 20 + lanes * LANE_MM;
+  // neben einer Klimaleitung laufen fast immer Kondensat und Strom mit
+  return l.type === "pipe" && l.kind.startsWith("kaelte") ? Math.max(own, 90) : own;
+}
+/** höchstens 30 cm, auch wenn der Plan weit weg ist */
+const wallReach = (): number => Math.min(snapRadius(), 300);
+function snapWall(w: Point, last: Point | null, walls: WallBody[], clear: number): LineSnap | null {
+  if (!opts.snap || !walls.length) return null;
+  const t = trackWall(walls, w, last, { clear, reach: wallReach(), base: snapToGrid(w, gridStepWorld()), turned: last && opts.angle ? snapAngle(last, w) : undefined });
+  return t && { p: t.p, text: t.corner ? "An der Wand, in der Ecke" : "An der Wand entlang", ok: true, kind: "wall" };
+}
+/** Das Stück bis hierher geht durch eine Wand: beim Zeichnen gleich sagen */
+function passHint(last: Point | null, p: Point, walls: WallBody[]): LineSnap | null {
+  if (!last || !walls.length) return null;
+  const n = passesOf(walls, [last, p], (x) => { const q = { x: last.x + (p.x - last.x) * x.t, y: last.y + (p.y - last.y) * x.t }; return !walls[x.wall].holes.some((o) => pointInPolygon(q, o)); }).through.length;
+  return n ? { p, text: n === 1 ? "Wanddurchbruch" : `${n} Wanddurchbrüche`, ok: false, kind: "pass" } : null;
+}
 function drawLineSnap(g: SVGGElement, s: LineSnap | null): void {
   if (!s) return;
-  const P = canvas.viewport.toScreen(s.p), col = s.ok ? "#2e7d32" : "#b26a00", W = s.text.length * 6.9 + 16;
+  const P = canvas.viewport.toScreen(s.p), col = s.ok ? "#2e7d32" : "#b26a00", W = s.text.length * 7.4 + 18;
   const x = P.x + 18 + W > canvas.viewport.width ? P.x - 18 - W : P.x + 18, y = Math.max(4, P.y - 40);
   const grp = svgEl("g", { class: `pl-snap pl-snap-${s.kind}`, "pointer-events": "none" });
   if (s.ok) grp.append(svgEl("circle", { cx: P.x, cy: P.y, r: 11, fill: "none", stroke: "#fff", "stroke-width": 6 }), svgEl("circle", { cx: P.x, cy: P.y, r: 11, fill: "none", stroke: col, "stroke-width": 3 }));
@@ -295,7 +324,9 @@ class SelectTool implements PlanTool {
   /** gezogene Leitungsenden: das gewählte und die gleich verlaufenden im Leitungspaket */
   private ends: EndRef[] = [];
   private snap: LineSnap | null = null;
-  private hold(): void { this.links = captureLinks(editor.page); this.ends = []; this.snap = null; }
+  /** Versatz, mit dem die verschobene Leitung gerade neben der Wand liegt */
+  private nudge: Point = { x: 0, y: 0 };
+  private hold(): void { this.links = captureLinks(editor.page); this.ends = []; this.snap = null; this.nudge = { x: 0, y: 0 }; }
   /** Leitungen im selben Paket mit gleicher Bahn */
   private siblings(l: Line): Line[] { const p = JSON.stringify(l.points); return l.bundle ? editor.page.elements.filter((e): e is Line => (e.type === "pipe" || e.type === "duct") && e.id !== l.id && e.bundle === l.bundle && JSON.stringify(e.points) === p && !locked(e)) : []; }
   private pack: string[] = [];
@@ -419,7 +450,13 @@ class SelectTool implements PlanTool {
       const lineEnd = (el.type === "pipe" || el.type === "duct") && (d.end === 0 || d.end === hs.length - 1);
       this.snap = lineEnd ? snapLine(w, lineFam(el as Line), nb ?? null, new Set([el.id, ...this.pack, ...this.attached(el as Line, d.end === 0)])) : null;
       if (this.snap?.ok) p = this.snap.p;
-      else if (opts.angle && nb && (el.type === "pipe" || el.type === "duct" || el.type === "measure")) p = snapAngle(nb, p);
+      else {
+        const line = el.type === "pipe" || el.type === "duct" ? el : null, after = hs[d.end + 1];
+        const walls = line && !this.snap ? wallsFor(line) : [], wall = line && walls.length ? snapWall(w, nb ?? null, walls, wallGap(line)) ?? (after && after !== nb ? snapWall(w, after, walls, wallGap(line)) : null) : null;
+        if (wall) { this.snap = wall; p = wall.p; }
+        else if (opts.angle && nb && (line || el.type === "measure")) p = snapAngle(nb, p);
+        if (line && !this.snap) this.snap = passHint(nb ?? null, p, walls) ?? (after && after !== nb ? passHint(after, p, walls) : null);
+      }
       if ((el.type === "wall" || el.type === "ceiling") && el.shape === "round" && d.end === 0) {
         // runde Form: Mitte verschiebt das Ganze, Randpunkt ändert die Größe
         const dx = p.x - el.points[0].x, dy = p.y - el.points[0].y;
@@ -438,8 +475,17 @@ class SelectTool implements PlanTool {
       const p = snapPoint(w);
       const dx = p.x - d.last.x, dy = p.y - d.last.y;
       if (dx === 0 && dy === 0) return;
-      translateElement(el, dx, dy);
-      for (const id of this.pack) { const x = editor.findElement(id); if (x) translateElement(x, dx, dy); }
+      let mx = dx, my = dy;
+      this.snap = null;
+      if (el.type === "pipe" || el.type === "duct") {
+        // frei verschieben, dann neben die Wand rücken (den letzten Rückversatz dabei wieder herausnehmen)
+        const old = this.nudge, walls = opts.snap ? wallsFor(el) : [], free = el.points.map((q) => ({ x: q.x + dx - old.x, y: q.y + dy - old.y }));
+        this.nudge = walls.length ? alignToWalls(walls, free, { clear: wallGap(el), reach: wallReach() }) : { x: 0, y: 0 };
+        mx += this.nudge.x - old.x; my += this.nudge.y - old.y;
+        if (this.nudge.x || this.nudge.y) this.snap = { p: { x: w.x + this.nudge.x, y: w.y + this.nudge.y }, text: "An der Wand entlang", ok: true, kind: "wall" };
+      }
+      translateElement(el, mx, my);
+      for (const id of this.pack) { const x = editor.findElement(id); if (x) translateElement(x, mx, my); }
       if (el.type === "wall") moveWallOpenings(editor.page, el.id, dx, dy);
       if (el.type === "opening") { const wl = editor.page.elements.find((x) => x.type === "wall" && x.id === el.wallId); if (wl?.type === "wall") reattachOpening(el, wl); }
       d.last = p;
@@ -569,6 +615,12 @@ class PolylineTool implements PlanTool {
     if (e?.type === "pipe" || e?.type === "duct") return lineFam(e);
     return this.kind === "pipe" ? { pipe: template.pipeKind } : { duct: this.kind === "cable" ? "kabel" : template.medium };
   }
+  private extended(): Line | null { const e = this.extend ? editor.findElement(this.extend.id) : undefined; return e?.type === "pipe" || e?.type === "duct" ? e : null; }
+  private walls(): WallBody[] { return !this.extend && this.kind === "pipe" && template.pipeKind === "fussboden" ? [] : wallsFor(this.extended() ?? undefined); }
+  private gap(): number {
+    const pts = [{ x: 0, y: 0 }, { x: 1, y: 0 }], old = this.extended();
+    return wallGap(old ?? (this.kind === "pipe" ? sized(makePipe(pts, template.pipeKind)) : this.kind === "cable" ? sized(makeDuct(pts, "kabel", "rect")) : makeDuct(pts, template.medium, template.ductShape)));
+  }
   /** Bestehende Leitung weiterzeichnen: die vorhandenen Punkte sind schon gesetzt. */
   beginExtend(e: Pipe | Duct, atStart: boolean): void {
     this.pts = (atStart ? [...e.points].reverse() : e.points).map((q) => ({ ...q }));
@@ -616,8 +668,11 @@ class PolylineTool implements PlanTool {
     // ausgeblendete Bauteile eines Pakets und die eigene Leitung nicht fangen
     this.snap = snapLine(w, this.fam(), last ?? null, this.extend ? new Set([this.extend.id]) : undefined);
     if (this.snap?.ok && last && dist(last, this.snap.p) < 1e-6) this.snap = null;
+    const walls = this.snap ? [] : this.walls(), wall = walls.length ? snapWall(w, last ?? null, walls, this.gap()) : null;
+    if (wall && !(last && dist(last, wall.p) < 1e-6)) this.snap = wall;
     let p = this.snap?.ok ? this.snap.p : snapPoint(w);
     if (!this.snap?.ok && last && opts.angle) p = snapAngle(last, p);
+    if (!this.snap && last) this.snap = passHint(last, p, walls);
     this.hover = p;
     this.cursor = canvas.viewport.toScreen(w);
     renderOver();

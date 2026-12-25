@@ -12,7 +12,8 @@ import type { Point } from "../viewport";
 import { levelOfElement, levelsOf, riserOf } from "./levels";
 import type { Ceiling, Opening, PlanElement, PlanPage, Wall } from "./model";
 import { pointInPolygon, polygonArea } from "./polygon";
-import { lineRuns } from "./runs3d";
+import { lineRuns, type Pt3 } from "./runs3d";
+import { halvesCross, passesOf, type Stretch, type WallBody } from "./wallTrack";
 
 export { pointInPolygon, polygonArea } from "./polygon";
 
@@ -268,13 +269,31 @@ export interface PassThrough {
   alsoIds?: string[];
 }
 
+/** Wände, an denen eine Leitung in Höhe z vorbeiläuft (ohne Wandhöhe: die Wände ihrer Ebene) */
+export function wallBodies(page: PlanPage, z: number, levelId: string): WallBody[] {
+  const out: WallBody[] = [];
+  for (const w of page.elements) {
+    if (w.type !== "wall") continue;
+    const lv = levelOfElement(page, w);
+    if (w.height ? z < lv.height || z > lv.height + w.height : lv.id !== levelId) continue;
+    const holes = page.elements.flatMap((o) => {
+      if (o.type !== "opening" || o.wallId !== w.id) return [];
+      const g = openingGeo(o, w), s = openingSize(o);
+      return g && z >= lv.height + s.sill && z <= lv.height + s.sill + s.height ? [g.rect] : [];
+    });
+    out.push({ P: outlineOf(w), t: w.shape === "rect" ? rectThickness(w.points) : 0, holes });
+  }
+  return out;
+}
+
 /**
- * Stellen, an denen Leitungen durch Wände oder Decken gehen. Wanddurchgang: waagrechtes Stück
- * schneidet eine Wand in ihrer Höhe (nicht in einer Tür- oder Fensteröffnung). Deckendurchgang:
+ * Stellen, an denen Leitungen durch Wände oder Decken gehen. Wanddurchgang: Die Leitung geht auf der einen
+ * Wandseite hinein und auf der anderen heraus, in der Höhe der Wand und nicht in einer Tür- oder Fensteröffnung.
+ * Was an der Wand entlangläuft oder sie nur streift, zählt nicht. Deckendurchgang:
  * senkrechtes Stück zwischen zwei Ebenen geht durch eine gezeichnete Decke.
  */
 export function passThroughs(page: PlanPage): PassThrough[] {
-  const out: PassThrough[] = [];
+  const out: PassThrough[] = [], runs = lineRuns(page);
   const walls = page.elements.filter((x): x is Wall => x.type === "wall" && !!x.height);
   const ceilings = page.elements.filter((x): x is Ceiling => x.type === "ceiling");
   const openings = page.elements.filter((x): x is Opening => x.type === "opening");
@@ -296,38 +315,42 @@ export function passThroughs(page: PlanPage): PassThrough[] {
   // Wände aus dem Kamera-Aufmaß: Die Leitung läuft genau auf der Wandfläche, die Durchgänge sind bekannt.
   // Kein Abstand zur Kante, denn die Länge dieser Wände ist nicht gemessen.
   for (const wi of wallInfo) for (const q of autoHoles(wi.w)) push({ kind: "wand", x: q.x, y: q.y, z: q.z, lineId: "", elementId: wi.w.id, floorZ: wi.z0 });
-  for (const run of lineRuns(page)) {
-    const pts = run.points;
-    for (let i = 1; i < pts.length; i++) {
-      const a = pts[i - 1], b = pts[i];
-      for (const wi of wallInfo) {
-        if (wi.w.auto) continue;
-        for (const t of insideIntervals(wi.P, a, b)) {
-          const z = a.z + (b.z - a.z) * t; // Leitungen mit Gefälle: Höhe an der Wand
-          if (z < wi.z0 || z > wi.z1) continue;
-          const m = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
-          if (wi.ops.some((o) => z >= o!.z0 && z <= o!.z1 && pointInPolygon(m, o!.rect))) continue;
-          // Bemaßung: Abstand zur nächsten Ecke der Wandseite, durch die die Leitung eintritt
-          const t0 = Math.max(0, t - 1e-3);
-          const entry = { x: a.x + (b.x - a.x) * t0, y: a.y + (b.y - a.y) * t0 };
-          const e = nearestEdge(wi.P, entry);
-          let corner: Point | undefined, edgeDist: number | undefined;
-          if (e) {
-            const p0 = wi.P[e.i], p1 = wi.P[(e.i + 1) % wi.P.length];
-            const d0 = Math.hypot(e.q.x - p0.x, e.q.y - p0.y), d1 = Math.hypot(e.q.x - p1.x, e.q.y - p1.y);
-            corner = d0 <= d1 ? p0 : p1;
-            edgeDist = Math.min(d0, d1);
-          }
-          push({ kind: "wand", x: m.x, y: m.y, z, lineId: run.line.id, elementId: wi.w.id, floorZ: wi.z0, corner, edgeDist });
-        }
-      }
+  const solid = wallInfo.filter((wi) => !wi.w.auto), bodies = solid.map((wi): WallBody => ({ P: wi.P, t: wi.w.shape === "rect" ? rectThickness(wi.w.points) : 0, holes: [] }));
+  const halves: { x: Stretch; pts: Pt3[]; end: Pt3; lineId: string }[] = [];
+  /** Punkt auf dem Stück; Leitungen mit Gefälle: Höhe an der Wand */
+  const spot = (x: Stretch, pts: Pt3[], t = x.t): Pt3 => { const a = pts[x.seg], b = pts[x.seg + 1]; return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t }; };
+  const inWall = (x: Stretch, pts: Pt3[]): boolean => {
+    const wi = solid[x.wall], m = spot(x, pts);
+    return m.z >= wi.z0 && m.z <= wi.z1 && !wi.ops.some((o) => m.z >= o!.z0 && m.z <= o!.z1 && pointInPolygon(m, o!.rect));
+  };
+  const pushWall = (x: Stretch, pts: Pt3[], lineId: string) => {
+    const wi = solid[x.wall], m = spot(x, pts);
+    // Bemaßung: Abstand zur nächsten Ecke der Wandseite, durch die die Leitung eintritt
+    const e = nearestEdge(wi.P, spot(x, pts, Math.max(0, x.t - 1e-3)));
+    let corner: Point | undefined, edgeDist: number | undefined;
+    if (e) {
+      const p0 = wi.P[e.i], p1 = wi.P[(e.i + 1) % wi.P.length];
+      const d0 = Math.hypot(e.q.x - p0.x, e.q.y - p0.y), d1 = Math.hypot(e.q.x - p1.x, e.q.y - p1.y);
+      corner = d0 <= d1 ? p0 : p1;
+      edgeDist = Math.min(d0, d1);
     }
+    push({ kind: "wand", ...m, lineId, elementId: wi.w.id, floorZ: wi.z0, corner, edgeDist });
+  };
+  if (solid.length) for (const run of runs) {
+    const { through, half } = passesOf(bodies, run.points, (x) => inWall(x, run.points));
+    for (const x of through) pushWall(x, run.points, run.line.id);
+    for (const x of half) halves.push({ x, pts: run.points, end: run.points[x.nIn ? run.points.length - 1 : 0], lineId: run.line.id });
   }
+  // Zwei Leitungen treffen sich mitten in der Wand: zusammen ein Durchbruch
+  halves.forEach((a, i) => {
+    const b = halves.slice(i + 1).find((q) => q.x.wall === a.x.wall && q.lineId !== a.lineId && Math.hypot(q.end.x - a.end.x, q.end.y - a.end.y) < 25 && halvesCross(a.x, q.x));
+    if (b) pushWall(a.x, a.pts, a.lineId);
+  });
   // senkrechte Stücke (Fortsetzung auf einer anderen Ebene) durch Decken
   for (const e of page.elements) {
     const r = riserOf(page, e);
     if (!r) continue;
-    const run = lineRuns(page).find((x) => x.line.id === e.id);
+    const run = runs.find((x) => x.line.id === e.id);
     const z0 = Math.min(r.fromLevel.height, r.toLevel.height), z1 = Math.max(r.fromLevel.height, r.toLevel.height);
     const p = run?.points[0] ?? { ...r.point, z: 0 };
     for (const c of ceilings) {
@@ -340,29 +363,6 @@ export function passThroughs(page: PlanPage): PassThrough[] {
     }
   }
   return out;
-}
-
-/** Abschnitte (Mitte als Anteil 0..1) einer Strecke, die innerhalb des Umrisses liegen. */
-function insideIntervals(P: Point[], a: Point, b: Point): number[] {
-  const ts = [0, 1];
-  const dx = b.x - a.x, dy = b.y - a.y;
-  for (let i = 0; i < P.length; i++) {
-    const c = P[i], d = P[(i + 1) % P.length];
-    const ex = d.x - c.x, ey = d.y - c.y;
-    const den = dx * ey - dy * ex;
-    if (Math.abs(den) < 1e-12) continue;
-    const wx = c.x - a.x, wy = c.y - a.y;
-    const t = (wx * ey - wy * ex) / den, s = (wx * dy - wy * dx) / den;
-    if (t > 0 && t < 1 && s >= 0 && s <= 1) ts.push(t);
-  }
-  ts.sort((x, y) => x - y);
-  const mids: number[] = [];
-  for (let k = 1; k < ts.length; k++) {
-    if (ts[k] - ts[k - 1] < 1e-9) continue;
-    const t = (ts[k] + ts[k - 1]) / 2;
-    if (pointInPolygon({ x: a.x + dx * t, y: a.y + dy * t }, P)) mids.push(t);
-  }
-  return mids;
 }
 
 /** Durchbrüche einer Wand aus dem Kamera-Aufmaß, soweit sie noch in der Wand liegen (die Wand kann verschoben sein) */
