@@ -9,6 +9,7 @@ import { LIVE } from "../live/config";
 import { makeStep, period, suggestSteps } from "./assembly";
 import { PageError, closePage, createPage, customerOf, emptyCustomer, makeAsk, pageHash, updatePage, type CustomerPage, type CustomerShow } from "./customerPage";
 import { customerPages, customerPayload, pageImages } from "./customerPayload";
+import { shownNotes } from "./customerShare";
 import type { PlanEditor } from "./editor";
 import { helpCustomer } from "./overviewHelp";
 
@@ -89,7 +90,7 @@ export function setupOverview(env: OverviewEnv): { open: () => void } {
         h("label", { class: "kp-field" }, h("span", { text: "Dein Name, Telefon" }), input("ko-contact", c.contact, "freiwillig", "Dein Name, Telefon", (v) => change("Kontakt Kundenübersicht", (q) => (q.contact = v))))),
         h("p", { class: "kp-tip", id: "ko-brand", text: brand.name || brand.logo ? `Dazu ${brand.logo ? "dein Logo" : ""}${brand.logo && brand.name ? " und " : ""}${brand.name ? `„${brand.name}“` : ""} aus „Dein Logo“.` : "Logo und Firmenname kommen dazu, sobald du sie unter „Dein Logo“ hinterlegst." })),
       h("section", { class: "kp-box" }, h("h4", { text: "Was darf der Kunde sehen?" }), h("p", { class: "kp-tip", text: "Plan und 3D sind immer dabei. Nie dabei: Preise, Stückliste, Notizen, Personal und Messwerte." }), h("div", { class: "ko-show" },
-        show("background", "Grundriss-Bild", pageImages(pages).some((id) => editor.assets[id])), show("steps", "Stand der Arbeiten"), show("dates", "Termine", c.show.steps), show("protocols", "Montageprotokoll: fertig oder nicht", !!p.protocols?.length))),
+        show("background", "Grundriss-Bild", pageImages(pages).some((id) => editor.assets[id])), show("steps", "Stand der Arbeiten"), show("dates", "Termine", c.show.steps), show("notes", "Hinweise in 3D", shownNotes(pages) > 0), show("protocols", "Montageprotokoll: fertig oder nicht", !!p.protocols?.length))),
       pages.length ? null : h("p", { class: "kp-result warn", id: "ko-empty", text: "Der Plan ist noch leer. Zeichne zuerst etwas, dann kannst du ihn teilen." }),
       err ? h("p", { class: "kp-result bad", id: "ko-err", role: "alert", text: err }) : null,
       h("div", { class: "kp-row kp-foot" }, preview, main)),

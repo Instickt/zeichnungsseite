@@ -38,7 +38,7 @@ export async function customerPayload(p: PlanProject, assets: Record<string, str
   for (const id of ids) { const s = await shrink(assets[id], IMAGE_BUDGET / ids.length); if (s) small[id] = s; }
   return {
     kind: VIEW_KIND, project: p.meta.name.trim() || "Leitungsplan", company: brand.name, contact: c.contact,
-    plan: pages.length ? compactPlan(JSON.parse(customerPlan(p, pages, small, true, p.meta.name))) as object : {},
+    plan: pages.length ? compactPlan(JSON.parse(customerPlan(p, pages, small, true, p.meta.name, c.show.notes))) as object : {},
     logo: brand.logo ? await smallLogo(brand.logo).catch(() => "") : "",
     overview: buildOverview(p), made: now.toISOString(),
   };

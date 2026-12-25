@@ -1,7 +1,7 @@
 /**
  * 3D-Ansicht für Kunden teilen: erst kurz fragen (Projekt, Firma, Logo, Grundriss), dann Link bzw.
  * eigenständige Datei. Der Kunde sieht nur die 3D-Ansicht (ansicht.html), kann nichts ändern.
- * Nicht mitgeschickt: Notizen, Hinweise, Messlinien, Preise, Stückliste, Angebote.
+ * Hinweise mit Pfeil gehen mit, wenn der Haken gesetzt ist. Nicht mitgeschickt: Notizen, Messlinien, Preise, Stückliste, Angebote.
  */
 import { loadBrand, prepareLogo, saveBrand } from "../branding";
 import { MAX_LINK, encodeShare, sendMiniFile } from "../share";
@@ -35,12 +35,15 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string,
   return e;
 };
 
-/** Blätter für Kunden: ohne Notizen, Hinweise und Messlinien; Grundriss-Bilder nur auf Wunsch. */
-export function customerPlan(project: PlanProject, page: PlanPage | PlanPage[], assets: Record<string, string>, withBg: boolean, name: string): string {
+/** Hinweise mit Text, die in der 3D-Ansicht zu sehen sind */
+export const shownNotes = (pages: PlanPage[]): number => pages.reduce((n, g) => n + (g.layers.hinweise?.visible === false ? 0 : g.elements.filter((e) => e.type === "note" && e.text.trim()).length), 0);
+
+/** Blätter für Kunden: ohne Notizen und Messlinien; Grundriss-Bilder und Hinweise nur auf Wunsch. */
+export function customerPlan(project: PlanProject, page: PlanPage | PlanPage[], assets: Record<string, string>, withBg: boolean, name: string, withNotes = false): string {
   const pages: PlanPage[] = JSON.parse(JSON.stringify([page].flat()));
   const used = new Set<string>();
   for (const pg of pages) {
-    pg.elements = pg.elements.filter((e) => e.type !== "note" && e.type !== "measure");
+    pg.elements = pg.elements.filter((e) => e.type !== "measure" && (e.type !== "note" || (withNotes && pg.layers.hinweise?.visible !== false && !!e.text.trim())));
     for (const e of pg.elements) if ("note" in e && typeof (e as { note?: unknown }).note === "string") (e as { note: string }).note = "";
     // Betriebssache: Schall beim Nachbarn und die Rohdaten der Kamera
     for (const e of pg.elements) if (e.type === "device") delete e.sound;
@@ -121,6 +124,9 @@ export function setupCustomerShare(env: { editor: PlanEditor; toast: (t: string,
     const bgRow = el("label", { for: "cs-bg", class: "cs-check" }, bgOn, " Grundriss-Bild mitschicken (dann als Datei statt Link)");
     bgOn.disabled = !hasBg;
     if (!hasBg) bgRow.title = "Dieser Plan hat kein Grundriss-Bild.";
+    const nNotes = shownNotes([page]), notesOn = el("input", { type: "checkbox", id: "cs-notes" });
+    notesOn.checked = true;
+    const notesRow = nNotes ? [el("label", { for: "cs-notes", class: "cs-check" }, notesOn, ` ${nNotes === 1 ? "Den Hinweis" : `Die ${nNotes} Hinweise`} aus dem Plan zeigen`)] : [];
     const err = el("div", { class: "field-error", id: "cs-err", role: "alert" });
     const go = el("button", { type: "button", class: "primary", id: "cs-go", text: "Weiter" });
     const cancel = el("button", { type: "button", id: "cs-cancel", text: "Abbrechen" });
@@ -129,8 +135,8 @@ export function setupCustomerShare(env: { editor: PlanEditor; toast: (t: string,
       el("h3", { id: "cs-title", text: "3D-Ansicht für Kunden teilen" }),
       el("p", { class: "share-lead", text: "Dein Kunde sieht nur die 3D-Ansicht: drehen, zoomen, Ebenen und Umgebung ein/aus. Er kommt nicht ins Programm und kann nichts ändern." }),
       el("p", { class: "share-note", text: "Was soll oben in der Ansicht stehen? Schon Hinterlegtes ist eingetragen." }),
-      fProject.row, fCompany.row, fContact.row, logoBox, ...(shortLinksOn() ? [] : [bgRow]),
-      el("p", { class: "share-note", text: "Nicht mitgeschickt: Notizen, Hinweise, Messlinien, Preise, Stückliste, Angebote." }),
+      fProject.row, fCompany.row, fContact.row, logoBox, ...notesRow, ...(shortLinksOn() ? [] : [bgRow]),
+      el("p", { class: "share-note", text: "Nicht mitgeschickt: Notizen, Messlinien, Preise, Stückliste, Angebote." }),
       err, el("div", { class: "share-actions" }, go, cancel),
     );
     go.addEventListener("click", async () => {
@@ -143,7 +149,7 @@ export function setupCustomerShare(env: { editor: PlanEditor; toast: (t: string,
       if ((!brand.name && company) || (!brand.logo && logo)) saveBrand({ name: brand.name || company, logo: brand.logo || logo, logoFormat: brand.logo ? brand.logoFormat : logoFormat, logoAspect: brand.logo ? brand.logoAspect : logoAspect });
       const withBg = bgOn.checked && hasBg && !shortLinksOn();
       const payload: ViewPayload = {
-        kind: VIEW_KIND, plan: customerPlan(editor.project, page, editor.assets, withBg, name), project: name, company, contact: fContact.inp.value.trim(),
+        kind: VIEW_KIND, plan: customerPlan(editor.project, page, editor.assets, withBg, name, nNotes > 0 && notesOn.checked), project: name, company, contact: fContact.inp.value.trim(),
         logo: logoOn.checked && logo ? (withBg ? logo : await smallLogo(logo).catch(() => "")) : "",
       };
       await result(payload, withBg);
