@@ -2,7 +2,8 @@
  * Besuche zählen, ohne jemanden wiederzuerkennen: keine Cookies, nichts wird auf dem Gerät gespeichert, keine Namen,
  * keine Inhalte. Jedes geöffnete Fenster bekommt eine Zufallsnummer, die nur im Arbeitsspeicher liegt, und meldet
  * sich ab und zu beim eigenen Live-Server, solange es sichtbar ist. Ein Besuch zählt, wenn jemand von außen kommt.
- * Wer im Browser „Nicht verfolgen“ eingestellt hat, wird nicht gezählt, der Betreiber selbst auch nicht.
+ * Wer im Browser „Nicht verfolgen“ eingestellt hat, wird nicht gezählt, der Betreiber selbst auch nicht. Im Windows-Programm
+ * wird nie gezählt, weil man dort nicht widersprechen kann.
  */
 import { LIVE } from "./config";
 import { initCountInfo } from "./countInfo";
@@ -16,16 +17,16 @@ export function fromOutside(referrer: string, here: string): boolean {
   try { const r = new URL(referrer), l = new URL(here), dir = (p: string) => p.slice(0, p.lastIndexOf("/") + 1); return r.origin !== l.origin || !r.pathname.startsWith(dir(l.pathname)); } catch { return true; }
 }
 /** soll dieses Fenster gezählt werden? */
-export function mayCount(o: { api: string; host: string; dnt: boolean; robot: boolean; operator: boolean }): boolean {
+export function mayCount(o: { api: string; host: string; dnt: boolean; robot: boolean; operator: boolean; desktop?: boolean }): boolean {
   const local = /^(localhost|127\.|\[::1\])/.test(o.host);
-  return !!o.api && !o.dnt && !o.robot && !o.operator && (!local || /\/\/(localhost|127\.)/.test(o.api));
+  return !!o.api && !o.dnt && !o.robot && !o.operator && !o.desktop && (!local || /\/\/(localhost|127\.)/.test(o.api));
 }
 
 export function countVisit(area: VisitArea): void {
   initCountInfo();
   const nav = navigator as Navigator & { globalPrivacyControl?: boolean };
   let operator = false; try { operator = !!loadCreds(); } catch { /* kein Speicher */ }
-  if (!mayCount({ api: LIVE.api, host: location.host, dnt: nav.doNotTrack === "1" || nav.globalPrivacyControl === true, robot: nav.webdriver, operator })) return;
+  if (!mayCount({ api: LIVE.api, host: location.host, dnt: nav.doNotTrack === "1" || nav.globalPrivacyControl === true, robot: nav.webdriver, operator, desktop: !!window.bkbDesktop })) return;
   const id = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("");
   const reload = (performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined)?.type === "reload";
   const visit = !reload && fromOutside(document.referrer, location.href);

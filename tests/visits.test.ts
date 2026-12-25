@@ -57,7 +57,7 @@ describe("Besuche zählen", () => {
   it("nicht gezählt: Betreiber, Roboter, Nicht verfolgen, eigener Rechner gegen den echten Server", () => {
     const o = { api: "https://x.workers.dev", host: "instickt.github.io", dnt: false, robot: false, operator: false };
     expect(mayCount(o)).toBe(true);
-    for (const k of ["dnt", "robot", "operator"]) expect(mayCount({ ...o, [k]: true })).toBe(false);
+    for (const k of ["dnt", "robot", "operator", "desktop"]) expect(mayCount({ ...o, [k]: true })).toBe(false);
     expect(mayCount({ ...o, host: "localhost:5173" })).toBe(false);
     expect(mayCount({ ...o, api: "" })).toBe(false);
   });

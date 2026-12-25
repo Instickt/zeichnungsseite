@@ -7,6 +7,7 @@ import "../bkb.css";
 import "./home.css";
 import "./side.css";
 import "./lieferanten.css";
+import "./programme.css";
 import { applyIcons } from "../icons";
 import { renderHotfix, renderNews } from "./news";
 import { renderHomeRoadmap } from "./roadmap";
@@ -41,6 +42,7 @@ if (g) g.textContent = greeting(new Date().getHours());
 const meetHost = document.getElementById("home-meet");
 if (meetHost) mountMeetPanel(meetHost);
 
+document.body.classList.toggle("im-programm", !!window.bkbDesktop); // Hinweise auf den Download nur im Browser (programme.css)
 const recentHost = document.getElementById("recent");
 if (recentHost) renderRecent(recentHost);
 const updateHost = document.getElementById("home-update");
