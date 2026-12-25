@@ -16,16 +16,6 @@ export interface NewsItem {
 export const NEWS: NewsItem[] = [
   {
     date: "2026-12-25",
-    area: "Leitungsplanung",
-    title: "Eine Wand messen, der ganze Raum stimmt",
-    text: "Zeig der Kamera die Ecken vom Raum. Dann leuchtet genau eine Wand auf, die du nachmisst, und alles andere wird daraus hochgerechnet. Den Zollstock brauchst du dafür nicht mehr. Türen und Fenster schlägt die Kamera selbst vor, du prüfst sie nur noch.",
-    image: "./news/eine-wand-messen.webp",
-    imageAlt: "Handy mit dem Fenster „Miss jetzt nur Wand 1“ und den vorgeschlagenen Türen und Fenstern",
-    href: "./planung.html",
-    linkText: "Leitungsplan öffnen",
-  },
-  {
-    date: "2026-12-25",
     area: "Mindmap & Struktur",
     title: "Aufgaben verschieben, die Mindmap zieht mit",
     text: "In „Wer macht was“ ziehst du eine Aufgabe jetzt auf einen anderen Tag oder zu einer anderen Person. Am rechten Rand machst du sie länger oder kürzer, am Handy geht es über das Fenster der Aufgabe. Mindmap und Roadmap übernehmen es von selbst, und in der Roadmap stehen jetzt auch die Termine aus dem Teamkalender von „Mein Betrieb“.",
@@ -33,6 +23,16 @@ export const NEWS: NewsItem[] = [
     imageAlt: "Tafel „Wer macht was“, eine Aufgabe wird mit der Maus zu einer anderen Person gezogen",
     href: "./struktur.html",
     linkText: "Mindmap öffnen",
+  },
+  {
+    date: "2026-12-25",
+    area: "Leitungsplanung",
+    title: "Eine Wand messen, der ganze Raum stimmt",
+    text: "Zeig der Kamera die Ecken vom Raum. Dann leuchtet genau eine Wand auf, die du nachmisst, und alles andere wird daraus hochgerechnet. Den Zollstock brauchst du dafür nicht mehr. Türen und Fenster schlägt die Kamera selbst vor, du prüfst sie nur noch.",
+    image: "./news/eine-wand-messen.webp",
+    imageAlt: "Handy mit dem Fenster „Miss jetzt nur Wand 1“ und den vorgeschlagenen Türen und Fenstern",
+    href: "./planung.html",
+    linkText: "Leitungsplan öffnen",
   },
   {
     date: "2026-12-25",
