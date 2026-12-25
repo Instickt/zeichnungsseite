@@ -35,6 +35,9 @@ export class PlanEditor {
   rebase: ((old: PlanProject, fromRev: number) => PlanProject) | null = null;
   /** nur ansehen: liefert true, wenn eine Änderung den gemeinsamen Inhalt betrifft und verworfen werden soll */
   guard: ((before: PlanProject, after: PlanProject) => boolean) | null = null;
+  /** Team der Betriebs-App: liefert true, wenn der Mitarbeiter das nicht ändern darf */
+  teamGuard: ((before: PlanProject, after: PlanProject) => boolean) | null = null;
+  private blocked(a: PlanProject, b: PlanProject): boolean { return !!this.guard?.(a, b) || !!this.teamGuard?.(a, b); }
   private listeners: (() => void)[] = [];
 
   constructor(project: PlanProject, assets: Record<string, string> = {}) {
@@ -61,7 +64,7 @@ export class PlanEditor {
   commit(label: string, fn: (p: PlanProject) => void, group?: object): void {
     const before = structuredClone(this.project);
     fn(this.project);
-    if (this.guard?.(before, this.project)) { this.project = before; this.validateSelection(); this.notify(); return; }
+    if (this.blocked(before, this.project)) { this.project = before; this.validateSelection(); this.notify(); return; }
     if (!group || this.undoStack.at(-1)?.group !== group) this.undoStack.push({ project: before, label, rev: this.rev, group });
     if (this.undoStack.length > LIMIT) this.undoStack.shift();
     this.redoStack = [];
@@ -75,7 +78,7 @@ export class PlanEditor {
     this.liveRev = this.rev;
   }
   endLive(label: string, changed: boolean): void {
-    if (this.live && changed && this.guard?.(this.live, this.project)) this.project = this.live;
+    if (this.live && changed && this.blocked(this.live, this.project)) this.project = this.live;
     else if (this.live && changed) {
       this.undoStack.push({ project: this.live, label, rev: this.liveRev });
       this.redoStack = [];

@@ -14,6 +14,7 @@ import { setupEuerDialog } from "./euerView";
 import { setupSaveReminder } from "../saveReminder";
 import { showMissing } from "../missing";
 import { appSync, type AppCustomer } from "./appSync";
+import { onRights, rights } from "./appRights";
 import { appBar } from "./appBar";
 import { invoicePaid, loadEuer, saveEuer, setInvoicePaid } from "./euer";
 
@@ -412,8 +413,10 @@ export function setupSalesDialog(env: Env): { open: (id?: string) => void; openE
     docSel.replaceChildren(new Option(docs.length ? "– Dokument wählen –" : "Noch keine Dokumente", ""));
     for (const d of [...docs].reverse()) docSel.append(new Option(`${DOC_LABEL[d.type]} ${d.number} · ${d.customer.name || "ohne Kunde"} · ${dateDe(d.date)}`, d.id));
     docSel.value = cur?.id ?? "";
-    btnToInv.hidden = !cur || cur.type !== "angebot";
-    btnEuer.hidden = !cur || cur.type !== "rechnung";
+    const team = rights();
+    btnNewOffer.hidden = team?.angebote === false; btnNewInv.hidden = team?.rechnungen === false;
+    btnToInv.hidden = !cur || cur.type !== "angebot" || team?.rechnungen === false;
+    btnEuer.hidden = team ? !team.euer : !cur || cur.type !== "rechnung";
     btnDel.hidden = !cur;
     const tabBtn = (id: typeof tab, label: string) => {
       const b = h("button", { type: "button", role: "tab", id: `sl-tab-${id}`, "aria-selected": String(tab === id), text: label });
@@ -421,7 +424,10 @@ export function setupSalesDialog(env: Env): { open: (id?: string) => void; openE
       return b;
     };
     tabs.replaceChildren(tabBtn("firma", "Firmendaten"), ...(cur ? [tabBtn("dokument", DOC_LABEL[cur.type]), tabBtn("positionen", `Positionen (${cur.positions.filter((p) => p.line === "item").length})`)] : []));
-    if (tab === "firma") form.replaceChildren(...companyForm());
+    if (tab === "firma") {
+      form.replaceChildren(...companyForm());
+      if (team && app.connected()) { for (const x of form.querySelectorAll<HTMLInputElement>("input, select, textarea, button")) x.disabled = true; form.prepend(h("p", { class: "help", id: "sl-team-note", text: "Die Firmendaten ändert nur der Hauptnutzer von deinem Betrieb." })); }
+    }
     else if (!cur) form.replaceChildren(h("p", { class: "help", text: "Mit „+ Angebot“ oder „+ Rechnung“ ein neues Dokument anlegen. Die Positionen kannst du aus der Stückliste übernehmen und frei ändern." }));
     else if (tab === "dokument") form.replaceChildren(...docForm(cur), h("div", { class: "sl-danger" }, h("label", { class: "toggle" }, confirmDelete, " wirklich löschen"), h("small", { class: "help", text: " – danach „Dokument löschen“ oben. Ausgestellte Rechnungen musst du aufbewahren (10 Jahre)." })));
     else form.replaceChildren(...posForm(cur));
@@ -455,6 +461,8 @@ export function setupSalesDialog(env: Env): { open: (id?: string) => void; openE
     else if (app.customers().length && cur && tab === "dokument" && !document.getElementById("sl-cu-app") && !form.contains(document.activeElement)) render();
     if (wanted && app.state() === "gespeichert") { wanted = ""; env.toast("Dieses Papier gibt es nicht mehr.", "error"); }
   });
+
+  onRights(() => { if (dlg.open) render(); });
 
   const api = {
     dialog: dlg,
