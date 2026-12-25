@@ -196,11 +196,16 @@ body.bkb.scale-first.panel-hidden .workspace { grid-template-columns: 300px minm
 @media (max-width: 1279px) {
   body.bkb.scale-first .workspace { grid-template-columns: 270px minmax(0, 1fr) 300px; }
 }
-@media (max-width: 800px) {
-  body.bkb.scale-first .workspace { grid-template-columns: minmax(0, 1fr); }
-  .pl-scale-guide { position: fixed; left: 0.5rem; right: 0.5rem; bottom: 0.5rem; max-height: 45vh; z-index: 30; border: 2px solid #3a7bd5; border-radius: 12px; box-shadow: 0 8px 30px rgba(0,0,0,.5); }
-  .pl-sg-anim svg { max-height: 120px; }
-}
+/* Touch-Ansicht: kleine Karte über der unteren Leiste, damit der Plan frei bleibt. Beim Nachziehen ist sie weg, die Zeile unten im Plan sagt weiter, was zu tun ist */
+.pl-sg-short { display: none; }
+html.m body.bkb.scale-first .workspace { grid-template-columns: minmax(0, 1fr); }
+html.m .pl-scale-guide { position: fixed; left: 8px; right: 8px; bottom: calc(var(--m-dock-h) + 8px); z-index: 30; max-width: 460px; margin: 0 auto; overflow: visible; border: 2px solid #3a7bd5; border-radius: 14px; padding: 10px 14px 12px; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5); }
+html.m .pl-scale-guide h2 { margin: 0 0 2px; }
+html.m .pl-scale-guide :is(.pl-sg-anim, .pl-sg-why, .pl-sg-steps, .pl-sg-alt, .pl-sg-lock) { display: none; }
+html.m .pl-sg-short { display: block; margin: 0 0 8px; font-size: 0.86rem; }
+html.m .pl-scale-guide #pl-sg-start { min-height: 44px; }
+html.m .pl-scale-guide.is-on { display: none; }
+@media (max-height: 500px) { html.m .pl-scale-guide { left: 8px; right: auto; margin: 0; max-width: 230px; } }
 
 /* „Bitte Größe anpassen“ am ausgewählten Element */
 .pl-size-hint { margin: 0 0 0.7rem; padding: 0.55rem 0.7rem; border-radius: 8px; border: 1px solid #c98a2b; background: rgba(224, 145, 60, 0.14); color: #ffd7a3; font-size: 0.84rem; line-height: 1.4; }
