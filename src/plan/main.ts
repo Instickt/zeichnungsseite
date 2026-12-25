@@ -2846,7 +2846,7 @@ function saveLocal(): void {
 document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && saveLocal());
 
 /* ---------------- Betriebs-App: Plan einem Kunden zuordnen ---------------- */
-const planApp = setupPlanApp({ editor, toast, button: $("pl-app-open"), busy: () => !!live?.session || !!live?.previewing, loaded: () => { fitAll(); reminder.saved(); }, keep: save });
+const planApp = setupPlanApp({ editor, toast, button: $("pl-app-open"), busy: () => !!live?.session || !!live?.previewing, loaded: () => { fitAll(); reminder.saved(); }, keep: save, leave: (to) => { saveLocal(); void (live?.session ? Promise.resolve() : autosavePlan({ project: editor.project, assets: editor.assets }).catch(() => undefined)).then(() => { reminder.saved(); location.href = to; }); } });
 planCustomer = planApp.customer;
 /* Rechte im Team der Betriebs-App */
 let lastLocked = 0;
@@ -2867,11 +2867,13 @@ onRights(showRights);
 void loadRights();
 $("pl-app-open").addEventListener("click", () => { planCmdHelp = "appkunde"; renderPanel(); planApp.open(); });
 type Sales = ReturnType<typeof import("./salesView").setupSalesDialog>;
-/** Aus der Betriebs-App: ?papier=… öffnet ein Angebot, eine Rechnung oder die EÜR, ?plan=… einen Plan */
+/** Aus der Betriebs-App: ?papier=… öffnet ein Angebot, eine Rechnung oder die EÜR, ?plan=… einen Plan, ?kunde=… einen neuen Plan für diesen Kunden */
 async function openFromApp(): Promise<void> {
-  const q = new URLSearchParams(location.search), paper = q.get("papier"), plan = q.get("plan");
-  q.delete("papier"); q.delete("plan"); history.replaceState(null, "", location.pathname + (q.size ? `?${q}` : "") + location.hash);
-  if (plan) { if (/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(plan)) await planApp.openRemote(plan); return; }
+  const q = new URLSearchParams(location.search), paper = q.get("papier"), plan = q.get("plan"), customer = q.get("kunde");
+  q.delete("papier"); q.delete("plan"); q.delete("kunde"); history.replaceState(null, "", location.pathname + (q.size ? `?${q}` : "") + location.hash);
+  const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+  if (plan) { if (uuid.test(plan)) await planApp.openRemote(plan); return; }
+  if (customer) { if (uuid.test(customer) && (await planApp.openFor(customer))) offerStart(); return; }
   const s = (await salesDialog.get()) as Sales | null;
   if (!s) { toast("Das Fenster konnte nicht geladen werden. Bitte prüfe die Internetverbindung und versuche es noch einmal.", "error"); return; }
   if (paper === "euer" && rights()?.euer !== false) s.openEuer(); else s.open(paper === "neu" ? "" : paper ?? "");
@@ -3230,7 +3232,7 @@ loadAutosavePlan().then((pf) => {
     saveSizes(); template.pipeKind = a.use === "drain" ? "kondensat" : "kaelte-saug"; setTool("pipe"); toolBox.open("pipe");
   } });
   setupTogether();
-  if (/[?&]appbild=/.test(location.search)) void openAppImage(); else if (/[?&](papier|plan)=/.test(location.search) && !partner()) void openFromApp(); else offerStart();
+  if (/[?&]appbild=/.test(location.search)) void openAppImage(); else if (/[?&](papier|plan|kunde)=/.test(location.search) && !partner()) void openFromApp(); else offerStart();
 }).finally(() => markLoaded());
 
 declare global {

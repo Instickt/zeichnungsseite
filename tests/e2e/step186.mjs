@@ -56,7 +56,7 @@ for (const [name, opts] of [["pc", { viewport: { width: 1400, height: 860 } }], 
   r.check(`${name}: ohne Kunde wird nichts zugeordnet`, acc.posts.length === before && await p.isVisible("#pl-app-who"));
   await p.selectOption("#pl-app-who", KUNDE); await p.fill("#pl-app-name", "Schlafzimmer"); await p.click("#pl-app-save"); await p.waitForFunction(() => !!window.__plan.editor.project.appPlan);
   const sent = acc.posts.slice(before), id = await p.evaluate(() => window.__plan.editor.project.appPlan);
-  r.check(`${name}: Plan mit Bild und Teil beim Kunden`, sent.some((x) => x.art === "planteil" && x.nr === "bild") && sent.some((x) => x.art === "planteil" && x.nr === "0") && sent.at(-1).art === "plan" && JSON.stringify(sent.at(-1)).includes(KUNDE), JSON.stringify(sent.map((x) => [x.art, x.nr])));
+  r.check(`${name}: Plan mit Bild und Teil beim Kunden`, sent.some((x) => x.art === "planteil" && x.nr === "bild") && sent.some((x) => x.art === "planteil" && x.nr === "0") && sent.at(-2).art === "plan" && JSON.stringify(sent.at(-2)).includes(KUNDE) && sent.at(-1).nr === "material", JSON.stringify(sent.map((x) => [x.art, x.nr])));
   r.check(`${name}: Hilfe mit bewegtem Bild`, await p.evaluate(() => !!document.querySelector('svg[aria-label^="Kunde zuordnen"] animate, svg[aria-label^="Kunde zuordnen"] animateTransform')), id);
   await p.context().close();
   const guest = await device(account(), opts, false); await open(guest); await clear(guest);
