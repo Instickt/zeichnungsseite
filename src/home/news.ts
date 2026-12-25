@@ -16,6 +16,26 @@ export interface NewsItem {
 export const NEWS: NewsItem[] = [
   {
     date: "2026-12-25",
+    area: "3D-CAD",
+    title: "FEM-Analyse: Hält dein Teil?",
+    text: "Im 3D-CAD gibt es den neuen Reiter „FEM-Analyse“. Werkstoff wählen, antippen, wo das Teil fest ist und wo die Kraft wirkt, dann rechnen lassen. Du siehst Spannung, Verformung und Sicherheit farbig am Teil. Auch Schwingung, Knicken, Wärme und Leichtbau sind dabei.",
+    image: "./news/fem-analyse.webp",
+    imageAlt: "Lagerbock im Reiter FEM-Analyse, die Spannung ist farbig am Teil zu sehen",
+    href: "./zeichnen.html#3d",
+    linkText: "Ausprobieren",
+  },
+  {
+    date: "2026-12-25",
+    area: "Leitungsplanung",
+    title: "Hallen und Büros aus dem Plan zeichnen",
+    text: "Das Programm erkennt jetzt auch Hallenpläne, Bürogeschosse und Läden: mit Toren, Fensterbändern und dünnen Trennwänden. Regale, Maschinen und Schreibtische lässt es weg. Ist der Plan groß, ziehst du einen Rahmen um den Teil, den du brauchst, und siehst danach nur noch diesen.",
+    image: "./news/halle-bereich.webp",
+    imageAlt: "Hallenplan mit einem Rahmen um den Bürotrakt, der erkannt werden soll",
+    href: "./planung.html",
+    linkText: "Hallenplan hochladen",
+  },
+  {
+    date: "2026-12-25",
     area: "Leitungsplanung",
     title: "Grundriss erkennen: Möbel bleiben draußen",
     text: "Lädst du einen möblierten Grundriss hoch, zeichnet das Programm nur noch Wände, Türen und Fenster. Betten, Sofas, Küchen und Treppen lässt es weg. Auch sehr große Pläne lassen sich jetzt flüssig verschieben, und wenn der Maßstab nicht zum Plan passt, bekommst du einen Hinweis.",

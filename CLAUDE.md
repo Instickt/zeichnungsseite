@@ -87,4 +87,6 @@
 - `window.prompt()` gibt es im Programm nicht, eigene Fenster nehmen. Neue Bereiche mit „Öffnen“ und „Speichern“ nutzen
   `setupShare` und werden in `src/desktop.ts` und `src/home/recentFiles.ts` eingetragen, damit sie unter „Zuletzt geöffnet“ stehen.
 - Der Ablauf „Im Windows-Programm prüfen“ läuft bei jedem Pull Request und muss grün sein.
+- Die Startanimation (`desktop/programm/ladebild.html`) bleibt immer und läuft ganz durch, mindestens 4,9 Sekunden (`SHORTEST` in `main.cjs`), auch wenn das Programm
+  schneller bereit ist (Wunsch des Betreibers, 25.12.2026). Hier wird nie Zeit gespart.
 - Das Programm ist noch nicht öffentlich: kein Download-Link auf der Webseite, keine Setup-Datei auf GitHub, bis der Betreiber zustimmt.

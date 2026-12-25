@@ -35,7 +35,7 @@ export function sheetFrom3D(): boolean { return sheetSource === "3d"; }
 /** Schlüssel: Modell + Grundform. Ändert sich eines davon, gelten alte Ansichten nicht mehr. */
 export function viewsKey(p: Project): string {
   // Aussehen (Farben) ändert keine Geometrie: nicht neu rechnen
-  return JSON.stringify([p.model3d ? { ...p.model3d, look: undefined, source: undefined } : null, specKey(baseOf(p).spec), thicknessOf(p)]);
+  return JSON.stringify([p.model3d ? { ...p.model3d, look: undefined, fem: undefined, source: undefined } : null, specKey(baseOf(p).spec), thicknessOf(p)]);
 }
 /** Grundform als Schlüssel; eingelesene Dateien nur über ihren Kurzschlüssel (nicht den ganzen Inhalt) */
 export function specKey(s: ReturnType<typeof baseOf>["spec"]): unknown {

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { inflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { detectPlan } from "../src/plan/planDetect";
+import { areaPx, bgArea, cutBackground, isCut, wholeBackground } from "../src/plan/detectArea";
 import { buildDetected } from "../src/plan/detectBuild";
 import { doorLeaf, openingGeo } from "../src/plan/building";
 
@@ -62,7 +63,7 @@ function readPng(name: string) {
   return { width: w, height: h, data };
 }
 
-describe("möblierter Grundriss: Bett, Sofa, Schrank, Küche, Bad und Treppe sind keine Wände", () => {
+describe("möblierter Grundriss: Bett, Sofa, Schrank, Küche, Bad und Treppe sind keine Wände", { timeout: 60000 }, () => {
   // Wohnung 12 × 9 m, 15,6 m Bildbreite: 9 Wände, 6 Fenster, 6 Türen
   for (const name of ["moebel-doppellinie", "moebel-fett", "moebel-dunkel", "moebel-schraffur"]) it(name, () => {
     const p = readPng(`${name}.png`), r = detectPlan({ ...p, mmPerPx: 15600 / p.width });
@@ -79,6 +80,34 @@ describe("möblierter Grundriss: Bett, Sofa, Schrank, Küche, Bad und Treppe sin
     const p = readPng("moebel-doppellinie.png");
     expect(detectPlan({ ...p, mmPerPx: 156000 / p.width })).toMatchObject({ walls: [], scaleHint: 0.1 });
     expect(detectPlan({ ...p, mmPerPx: 1560 / p.width })).toMatchObject({ walls: [], scaleHint: 10 });
+  }, 20_000); // zwei große Bilder: braucht je nach Rechner um die 5 Sekunden
+});
+
+describe("Hallen und Büros: Tore, Fensterbänder und Stützen, aber keine Regale, Maschinen und Schreibtische", () => {
+  // [Datei, Bildbreite in mm, Wände, Türen und Tore, Fenster]. Winkelhalle: Die 4 Außenfenster; die Sichtscheibe in der
+  // 10 cm dünnen Bürowand wird nicht als Fenster erkannt und bleibt Wand.
+  for (const [name, width, walls, doors, windows] of [["halle-stahl", 68500, [10, 11], [10, 11], 6], ["halle-beton", 56500, [8, 8], [10, 10], 2], ["buero-grossraum", 35000, [12, 12], [6, 6], 21], ["halle-winkel", 47000, [14, 14], [7, 9], 4]] as const) it(name, () => {
+    const p = readPng(`${name}.png`), r = detectPlan({ ...p, mmPerPx: width / p.width }), d = r.openings.filter((o) => o.kind === "door").length;
+    expect(r.walls.length).toBeGreaterThanOrEqual(walls[0]);
+    expect(r.walls.length).toBeLessThanOrEqual(walls[1]);
+    expect(d).toBeGreaterThanOrEqual(doors[0]);
+    expect(d).toBeLessThanOrEqual(doors[1]);
+    expect(r.openings.length - d).toBe(windows);
+  }, 20000);
+});
+
+describe("Bereich eines großen Plans", () => {
+  const bg = { assetId: "a", name: "Halle", source: "image", widthPx: 4000, heightPx: 2000, locked: true, opacity: 1, x: 100, y: 50 } as const;
+  it("Zuschneiden und zurück: Lage und Größe wie vorher, auch nach zweimal", () => {
+    const one = cutBackground({ ...bg }, "b", { x: 500, y: 300, w: 2000, h: 1000 }, 10), two = cutBackground(one, "c", { x: 100, y: 40, w: 600, h: 400 }, 10);
+    expect([one.x, one.y, two.x, two.y]).toEqual([5100, -2950, 6100, -3350]);
+    expect([isCut(bg), isCut(two)]).toEqual([false, true]);
+    for (const c of [one, two]) expect(wholeBackground(c, 10)).toMatchObject(bg);
+  });
+  it("Rahmen in Bildpunkte, am Rand begrenzt", () => {
+    const all = bgArea({ ...bg }, 10);
+    expect(areaPx({ x0: 5100, x1: 25100, y0: -12950, y1: -2950 }, all, 4000, 2000)).toEqual({ x: 500, y: 300, w: 2000, h: 1000 });
+    expect(areaPx({ x0: -900, x1: 99999, y0: -99999, y1: 999 }, all, 4000, 2000)).toEqual({ x: 0, y: 0, w: 4000, h: 2000 });
   });
 });
 

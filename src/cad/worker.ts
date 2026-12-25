@@ -15,6 +15,7 @@ import { loadImport } from "./importBody";
 import type { BaseSpec } from "./base";
 import type { Model3D } from "./model3d";
 import { TEXT_FONT_URL } from "./textFont";
+import { femGeo } from "./fem/geo";
 
 let ready: Promise<void> | null = null;
 let current: Shape3D | null = null;
@@ -39,6 +40,7 @@ export type WorkerRequest =
   | { id: number; type: "ping" }
   | { id: number; type: "step"; /** Körpernamen (Schlüssel = Körper) */ names?: Record<string, string> }
   | { id: number; type: "views" }
+  | { id: number; type: "fem"; facetten: boolean }
   | { id: number; type: "edges"; points: [number, number, number][] }
   | { id: number; type: "measure"; entities: MeasureEntity[] }
   | { id: number; type: "stl"; tolerance: number; angular: number; binary: boolean; scale: number; name: string };
@@ -108,6 +110,10 @@ self.onmessage = async (ev: MessageEvent<WorkerRequest>) => {
       if (!current) throw new Error("Kein Körper vorhanden");
       const res = measureInfo(current, msg.entities, ocRef, (a, b) => measureDistanceBetween(a as never, b as never), (s) => measureShapeSurfaceProperties(s as never));
       (self as DedicatedWorkerGlobalScope).postMessage({ id: msg.id, ok: true, ...res });
+    } else if (msg.type === "fem") {
+      if (!current) throw new Error("Kein Körper vorhanden");
+      const geo = femGeo(ocRef, bodies, msg.facetten, (s) => { const v = measureShapeVolumeProperties(s as Shape3D), a = measureShapeSurfaceProperties(s as never), r = { volumen: v.volume, flaeche: a.area }; v.delete?.(); a.delete?.(); return r; });
+      (self as DedicatedWorkerGlobalScope).postMessage({ id: msg.id, ok: true, geo });
     } else if (msg.type === "views") {
       if (!current) throw new Error("Kein Körper vorhanden");
       viewsShape ??= current;
