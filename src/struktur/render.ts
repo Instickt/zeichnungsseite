@@ -43,6 +43,11 @@ function textLines(n: LNode, x: number, anchor: "middle" | "start", fill: string
   return `<text x="${f(x)}" y="${f(y0)}" text-anchor="${anchor}" fill="${fill}" style="font:${n.font}${weight ? `;font-weight:${weight}` : ""}">${n.lines.map((l, i) => `<tspan x="${f(x)}" ${i ? `dy="${f(lh)}"` : ""}>${esc(l)}</tspan>`).join("")}</text>`;
 }
 
+/** Farben der Leute aus dem Team, damit ein Kopf hier und auf der Tafel gleich aussieht */
+const people = new Map<string, string>();
+export const setPeople = (l: { id: string; farbe: string }[]): void => { people.clear(); for (const p of l) if (/^#[0-9a-f]{6}$/i.test(p.farbe)) people.set(p.id, p.farbe); };
+export const initials = (name: string): string => name.split(/[\s,]+/).map((w) => w[0] ?? "").join("").slice(0, 2).toUpperCase();
+
 /** Ein einzelnes Thema */
 export function nodeSvg(n: LNode, t: Topic, th: Theme, selected: boolean, num?: string, tags = false): string {
   const L = n.x - n.w / 2, T = n.y - n.h / 2;
@@ -119,6 +124,11 @@ export function nodeSvg(n: LNode, t: Topic, th: Theme, selected: boolean, num?: 
   }
   if (t.note && n.kind !== "bar" && n.kind !== "milestone") extra += `<circle cx="${f(L + n.w - 3)}" cy="${f(T + 3)}" r="3.5" fill="#ffd75e" stroke="${th.bg}" stroke-width="1"><title>Notiz</title></circle>`;
   const label = textLines({ ...n, x: tx }, tx, anchor, textFill, weight);
+  // wer es macht: Anfangsbuchstaben unten rechts am Thema
+  if (t.owner && n.kind !== "milestone") {
+    const cx = L + n.w - 7, cy = T + n.h - 1, own = t.who ? people.get(t.who) : undefined;
+    extra += `<g class="sm-owner"><circle cx="${f(cx)}" cy="${f(cy)}" r="9.5" fill="${own ?? "#66717d"}" stroke="${th.bg}" stroke-width="2"/><text x="${f(cx)}" y="${f(cy + 3)}" text-anchor="middle" fill="#fff" style="font:700 8.5px system-ui, sans-serif">${esc(initials(t.owner))}</text><title>${esc(t.owner)}</title></g>`;
+  }
   // im gemeinsamen Raum: Ast für Gäste freigegeben, Beitrag eines Gasts (nur am Bildschirm, nicht im Export)
   if (tags && (t.gs || t.gast)) {
     const s = t.gast ? (t.gast.n === "Gast" ? "Gast" : `Gast: ${t.gast.n}`) : "Für Gast offen", w = s.length * 4.7 + 12;

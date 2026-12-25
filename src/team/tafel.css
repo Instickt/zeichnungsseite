@@ -1,0 +1,143 @@
+/* „Wer macht was“, für bkbCAD X und „Mein Betrieb“. Die Farben --tt-… setzt die jeweilige Seite.
+   :is(.tt, #tt) zählt wie eine Kennung: So gewinnen diese Regeln gegen die allgemeinen Knöpfe der Seite. */
+:is(.tt, #tt) { --tt-z: 34px; color: var(--tt-text); font-size: 16px; line-height: 1.35; container-type: inline-size; }
+:is(.tt, #tt) *, :is(.tt, #tt) { box-sizing: border-box; }
+:is(.tt, #tt) button { font: inherit; color: inherit; cursor: pointer; }
+:is(.tt, #tt) small { font-size: 14px; color: var(--tt-leise); }
+:is(.tt, #tt) svg { flex: none; }
+:is(.tt, #tt) .spaet { color: var(--tt-rot); }
+:is(.tt, #tt) .tt-leiste { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+:is(.tt, #tt) .tt-wahl { display: inline-flex; padding: 3px; gap: 2px; border-radius: 99px; background: var(--tt-feld); }
+:is(.tt, #tt) .tt-wahl button { min-height: 38px; padding: 4px 15px; border: 0; border-radius: 99px; background: none; font-weight: 600; white-space: nowrap; }
+:is(.tt, #tt) .tt-wahl button[aria-pressed="true"] { background: var(--tt-an); color: var(--tt-an-text); }
+:is(.tt, #tt) .tt-nav { display: flex; align-items: center; gap: 6px; }
+:is(.tt, #tt) .tt-nav button, :is(.tt, #tt) .tt-tun button { display: grid; place-items: center; min-width: 38px; min-height: 38px; padding: 0 6px; border: 1.5px solid var(--tt-linie); border-radius: 99px; background: var(--tt-karte); }
+:is(.tt, #tt) .tt-text { padding: 0 14px; font-weight: 600; font-size: 15px; }
+:is(.tt, #tt) .tt-nav button:disabled { opacity: .45; cursor: default; }
+:is(.tt, #tt) .tt-nav span { margin-left: 6px; font-weight: 600; white-space: nowrap; }
+:is(.tt, #tt) .tt-filter { display: flex; flex-wrap: wrap; gap: 6px; }
+:is(.tt, #tt) .tt-an { min-height: 38px; padding: 4px 14px 4px 11px; border: 1.5px solid var(--tt-linie); border-radius: 99px; background: none; font-weight: 600; }
+:is(.tt, #tt) .tt-an::before { content: ""; display: inline-block; width: 11px; height: 11px; margin-right: 8px; border: 2px solid var(--tt-leise); border-radius: 50%; vertical-align: -1px; }
+:is(.tt, #tt) .tt-an[aria-pressed="true"] { background: var(--tt-feld); }
+:is(.tt, #tt) .tt-an[aria-pressed="true"]::before { background: var(--tt-gruen); border-color: var(--tt-gruen); }
+:is(.tt, #tt) .tt-leute { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 14px; margin: 12px 0 14px; }
+:is(.tt, #tt) .tt-leute > div:first-child { display: flex; flex-wrap: wrap; gap: 6px; }
+:is(.tt, #tt) .tt-leute [data-tt="weg"] { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 14px 4px 5px; border: 1.5px solid var(--tt-linie); border-radius: 99px; background: var(--tt-karte); font-weight: 600; font-size: 15px; }
+:is(.tt, #tt) .tt-leute [data-tt="weg"][aria-pressed="false"] { background: none; border-style: dashed; color: var(--tt-leise); }
+:is(.tt, #tt) .tt-leute [data-tt="weg"][aria-pressed="false"] span { text-decoration: line-through; }
+:is(.tt, #tt) .tt-leute [data-tt="weg"][aria-pressed="false"] .tt-kopf { filter: grayscale(1); opacity: .6; }
+:is(.tt, #tt) .tt-kopf { display: inline-grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--f); color: #fff; font-weight: 700; font-size: 12.5px; line-height: 1; font-style: normal; letter-spacing: 0; }
+
+:is(.tt, #tt) .tt-tafel { border: 1px solid var(--tt-linie); border-radius: 16px; overflow: hidden; background: var(--tt-karte); }
+:is(.tt, #tt) .tt-skala, :is(.tt, #tt) .tt-reihe, :is(.tt, #tt) .tt-astreihe { display: grid; grid-template-columns: 270px minmax(0, 1fr); }
+:is(.tt, #tt) .tt-skala { position: sticky; top: 0; z-index: 3; min-height: 50px; background: var(--tt-karte); border-bottom: 1px solid var(--tt-linie); }
+:is(.tt, #tt) .tt-skala > div { position: relative; overflow: hidden; }
+:is(.tt, #tt) .tt-skala span { position: absolute; inset-block: 0; display: grid; align-content: center; justify-items: center; line-height: 1.15; white-space: nowrap; }
+:is(.tt, #tt) .tt-skala span small { font-size: 13px; }
+:is(.tt, #tt) .tt-skala span.we { color: var(--tt-leise); }
+:is(.tt, #tt) .tt-skala span.heute b { display: grid; place-items: center; min-width: 26px; height: 26px; padding: 0 5px; border-radius: 99px; background: var(--tt-an); color: var(--tt-an-text); }
+:is(.tt, #tt) .tt-tafel.roadmap .tt-skala span { justify-items: start; }
+:is(.tt, #tt) .tt-tafel.roadmap .tt-skala span:has(small) { justify-items: center; }
+:is(.tt, #tt) .tt-reihe { border-bottom: 1px solid var(--tt-linie); }
+:is(.tt, #tt) .tt-reihe:last-child, :is(.tt, #tt) .tt-bahn:last-child { border-bottom: 0; }
+:is(.tt, #tt) .tt-reihe.klein { display: block; }
+:is(.tt, #tt) .tt-wer { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-content: start; align-items: center; gap: 0 10px; padding: 10px 6px 12px 12px; min-width: 0; }
+:is(.tt, #tt) .tt-wer > div { display: contents; }
+:is(.tt, #tt) .tt-wer > .tt-kopf { grid-row: 1 / span 2; }
+:is(.tt, #tt) .tt-wer > div > b { grid-column: 2; grid-row: 1; line-height: 1.2; }
+:is(.tt, #tt) .tt-wer > .tt-tun { grid-column: 3; grid-row: 1; }
+:is(.tt, #tt) .tt-wer > div > small { grid-column: 2 / 4; }
+:is(.tt, #tt) .tt-wer b, :is(.tt, #tt) .tt-wer small { display: block; overflow-wrap: anywhere; }
+:is(.tt, #tt) .tt-wer .tt-zahl b { display: inline; }
+:is(.tt, #tt) .tt-wer .tt-kopf { width: 36px; height: 36px; font-size: 14px; }
+:is(.tt, #tt) .tt-ort { display: flex !important; gap: 4px; align-items: flex-start; }
+:is(.tt, #tt) .tt-ort svg { width: 15px; height: 18px; color: var(--tt-gruen); }
+:is(.tt, #tt) .tt-ort.dran span { color: var(--tt-text); }
+:is(.tt, #tt) .tt-tun { display: flex; gap: 4px; }
+:is(.tt, #tt) .tt-tun button { min-width: 34px; min-height: 34px; border-color: transparent; background: none; color: var(--tt-leise); }
+:is(.tt, #tt) .tt-tun button:hover, :is(.tt, #tt) .tt-nav button:not(:disabled):hover { border-color: var(--tt-leise); color: var(--tt-text); }
+:is(.tt, #tt) .klein .tt-wer, :is(.tt, #tt) .tt-projekt { display: flex; align-items: center; padding-block: 8px; }
+:is(.tt, #tt) .tt-projekt > div { display: block; flex: 1; min-width: 0; }
+:is(.tt, #tt) .klein .tt-wer > div { flex: 1; display: flex; flex-wrap: wrap; gap: 2px 14px; align-items: center; }
+:is(.tt, #tt) .klein .tt-kopf { width: 28px; height: 28px; font-size: 12px; }
+:is(.tt, #tt) .tt-zeit { min-width: 0; border-left: 1px solid var(--tt-linie); }
+:is(.tt, #tt) .tt-spur { position: relative; overflow: hidden; min-height: 100%; }
+:is(.tt, #tt) .tt-zeit:has(.tt-ohne, .tt-mehr) .tt-spur { min-height: 0; }
+:is(.tt, #tt) .tt-spur > i { position: absolute; inset-block: 0; border-left: 1px solid var(--tt-raster); }
+:is(.tt, #tt) .tt-spur > i.we { background: var(--tt-we); }
+:is(.tt, #tt) .tt-spur > i.heute { background: var(--tt-heute); }
+:is(.tt, #tt) .tt-ding { display: inline-flex; align-items: center; gap: 6px; height: calc(var(--tt-z) - 4px); min-height: 0; max-width: 100%; padding: 0 8px 0 6px; border: 1.5px solid var(--f); border-radius: 9px; background: var(--tt-karte); background: color-mix(in srgb, var(--f) 24%, var(--tt-karte)); font-size: 14.5px !important; font-weight: 600 !important; text-align: left; overflow: hidden; }
+:is(.tt, #tt) .tt-spur .tt-ding { position: absolute; z-index: 1; }
+:is(.tt, #tt) .tt-ding span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+:is(.tt, #tt) .tt-ding .tt-kopf { width: 20px; height: 20px; font-size: 9.5px; }
+/* Schrift neben dem Balken */
+:is(.tt, #tt) .tt-ding:is(.rechts, .links) { overflow: visible; }
+:is(.tt, #tt) .tt-ding:is(.rechts, .links) > span { position: absolute; width: var(--s); padding: 0 5px; line-height: calc(var(--tt-z) - 6px); }
+:is(.tt, #tt) .tt-ding.rechts > span { left: 100%; }
+:is(.tt, #tt) .tt-ding.links > span { right: 100%; text-align: right; }
+:is(.tt, #tt) .tt-ding:hover, :is(.tt, #tt) .tt-ding:focus-visible { filter: brightness(1.08); box-shadow: 0 2px 10px rgb(0 0 0 / .25); }
+:is(.tt, #tt) .tt-ding.erledigt span { text-decoration: line-through; color: var(--tt-leise); }
+:is(.tt, #tt) .tt-ding.spaet { border-color: var(--tt-rot); }
+:is(.tt, #tt) .tt-termin { --f: var(--tt-termin); }
+:is(.tt, #tt) .tt-ding.tt-termin { border-style: solid; border-width: 1.5px 1.5px 1.5px 5px; border-radius: 6px; }
+:is(.tt, #tt) .tt-ding.tt-termin svg { width: 16px; color: var(--tt-termin); }
+:is(.tt, #tt) .tt-ding.fehlt { --f: var(--tt-leise); background: repeating-linear-gradient(135deg, var(--tt-feld) 0 7px, var(--tt-karte) 7px 14px); }
+:is(.tt, #tt) .tt-st rect { fill: var(--tt-karte); stroke: var(--tt-text); stroke-width: 1.8; }
+:is(.tt, #tt) .tt-st path { fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+:is(.tt, #tt) .tt-st.arbeit rect { fill: #d95f00; stroke: #d95f00; } :is(.tt, #tt) .tt-st.arbeit path { fill: #fff; stroke-width: 0; }
+:is(.tt, #tt) .tt-st.erledigt rect { fill: #2e8b4f; stroke: #2e8b4f; }
+:is(.tt, #tt) .tt-ohne { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; border-top: 1px dashed var(--tt-linie); }
+:is(.tt, #tt) .tt-mehr { min-height: 38px; padding: 4px 12px; border: 0; background: none; color: var(--tt-link) !important; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+:is(.tt, #tt) .tt-leer { margin: 0; padding: 20px 16px; color: var(--tt-leise); }
+
+:is(.tt, #tt) .tt-bahn { border-bottom: 1px solid var(--tt-linie); }
+:is(.tt, #tt) .tt-projekt { align-items: center; background: var(--tt-feld); }
+:is(.tt, #tt) .tt-projekt b { font-size: 17px; }
+:is(.tt, #tt) .tt-weit { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--tt-leise); }
+:is(.tt, #tt) .tt-weit i { flex: 0 1 180px; height: 8px; border-radius: 9px; background: var(--tt-linie); overflow: hidden; }
+:is(.tt, #tt) .tt-weit u { display: block; height: 100%; background: var(--tt-gruen); border-radius: 9px; }
+:is(.tt, #tt) .tt-astreihe { border-top: 1px solid var(--tt-linie); }
+:is(.tt, #tt) .tt-astreihe > div:first-child { padding: 11px 12px; }
+:is(.tt, #tt) .tt-astreihe small { display: block; padding-left: 20px; }
+:is(.tt, #tt) .tt-ast { display: flex; gap: 9px; align-items: baseline; overflow-wrap: anywhere; }
+:is(.tt, #tt) .tt-ast::before { content: ""; flex: none; width: 11px; height: 11px; border-radius: 4px; background: var(--f); }
+
+/* schmal: Handy oder kleine Spalte */
+:is(.tt, #tt).schmal .tt-reihe { display: block; }
+:is(.tt, #tt).schmal :is(.tt-nav button, .tt-tun button, .tt-wahl button, .tt-an, .tt-leute [data-tt="weg"]) { min-height: 44px; min-width: 44px; }
+:is(.tt, #tt).schmal .tt-leute > div:first-child { flex-wrap: nowrap; max-width: calc(100% + 8px); overflow-x: auto; margin-inline: -4px; padding: 0 4px 4px; scrollbar-width: none; }
+:is(.tt, #tt).schmal .tt-leute button { flex: none; }
+:is(.tt, #tt).schmal .tt-liste { padding: 0 12px 10px; }
+:is(.tt, #tt) .tt-zeile { display: flex; align-items: center; gap: 11px; width: 100%; min-height: 52px; padding: 7px 0 7px 11px; border: 0; border-top: 1px solid var(--tt-linie); border-radius: 0; background: none; text-align: left; box-shadow: inset 4px 0 0 var(--f); }
+:is(.tt, #tt) .tt-zeile > span { flex: 1; min-width: 0; }
+:is(.tt, #tt) .tt-zeile b, :is(.tt, #tt) .tt-zeile small { display: block; overflow-wrap: anywhere; }
+:is(.tt, #tt) .tt-zeile.spaet small { color: var(--tt-rot); }
+:is(.tt, #tt) .tt-zeile.spaet b { color: var(--tt-text); }
+:is(.tt, #tt) .tt-zeile.erledigt b { text-decoration: line-through; color: var(--tt-leise); font-weight: 500; }
+:is(.tt, #tt) .tt-astblock { padding: 10px 12px 12px; border-top: 1px solid var(--tt-linie); }
+:is(.tt, #tt) .tt-astblock .tt-ast { margin-bottom: 6px; }
+:is(.tt, #tt) .tt-strich { position: relative; display: block; height: 7px; margin: 0 0 8px 11px; border-radius: 9px; background: var(--tt-feld); overflow: hidden; }
+:is(.tt, #tt) .tt-strich u { position: absolute; inset-block: 0; min-width: 7px; border-radius: 9px; background: var(--f); }
+
+.tt-mini { display: block; width: 100%; height: auto; }
+.tt-mini text { fill: var(--tt-text); font-family: inherit; }
+
+.tt-fenster:is(.tt, #tt) { width: min(94vw, 460px); max-height: 88dvh; margin: auto; padding: 22px; overflow: auto; border: 1px solid var(--tt-linie); border-radius: 20px; background: var(--tt-karte); box-shadow: 0 24px 70px rgb(0 0 0 / .4); container-type: normal; }
+.tt-fenster:is(.tt, #tt)::backdrop { background: rgb(5 12 18 / .55); }
+.tt-fenster:is(.tt, #tt) h2 { margin: 0 0 6px; font-size: 22px; line-height: 1.2; overflow-wrap: anywhere; color: inherit; }
+:is(.tt, #tt) .tt-pfad { display: flex; align-items: baseline; gap: 8px; margin: 0 0 6px; color: var(--tt-leise); }
+:is(.tt, #tt) .tt-pfad::before { content: ""; flex: none; width: 11px; height: 11px; border-radius: 4px; background: var(--f); }
+.tt-fenster:is(.tt, #tt) dl { display: grid; grid-template-columns: auto 1fr; gap: 9px 18px; align-items: center; margin: 14px 0 18px; }
+.tt-fenster:is(.tt, #tt) dt { color: var(--tt-leise); } .tt-fenster:is(.tt, #tt) dd { margin: 0; font-weight: 600; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .tt-fenster:is(.tt, #tt) dd span { display: inline-flex; align-items: center; gap: 8px; }
+:is(.tt, #tt) .tt-stand { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 18px; }
+:is(.tt, #tt) .tt-stand button { display: grid; justify-items: center; gap: 5px; min-height: 62px; padding: 9px 4px; border: 2px solid var(--tt-linie); border-radius: 14px; background: none; font-weight: 600; font-size: 15px; }
+:is(.tt, #tt) .tt-stand button[aria-pressed="true"] { border-color: var(--tt-an); background: var(--tt-feld); }
+:is(.tt, #tt) .tt-fuss { display: flex; flex-wrap: wrap; gap: 8px; }
+:is(.tt, #tt) .tt-fuss button { flex: 1 1 auto; min-height: 48px; padding: 6px 18px; border: 2px solid var(--tt-linie); border-radius: 99px; background: none; font-weight: 700; }
+:is(.tt, #tt) .tt-fuss .tt-haupt { border-color: var(--tt-an); background: var(--tt-an); color: var(--tt-an-text); }
+
+/* Finger: jede Fläche mindestens 44 px */
+@media (pointer: coarse) {
+  :is(.tt, #tt) { --tt-z: 48px; }
+  :is(.tt, #tt) :is(.tt-nav button, .tt-tun button, .tt-wahl button, .tt-an, .tt-mehr, .tt-leute [data-tt="weg"], .tt-projekt button) { min-height: 44px; min-width: 44px; }
+}

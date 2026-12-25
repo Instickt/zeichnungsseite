@@ -12,8 +12,8 @@ import { memberHere, renewMember } from "./shop/cart";
 export interface AccountItem { id: string; art: Area; name: string; am: string; team: boolean; mein: boolean; room?: string; leit?: string }
 /** Zugestimmt wird je Bereich: Wer seine Mindmap ins Konto legt, hat nicht zu seinen Besprechungen ja gesagt. */
 export type Area = "mindmap" | "besprechung";
-/** `stand`: je Eintrag der Stand, der zuletzt auf beiden Seiten gleich war (Zeit im Konto, Prüfsumme hier) */
-export interface AccountMemory { an: Record<Area, boolean>; wem: string; aktiv: string; stand: Record<string, { am: string; sum: string; zusatz?: string }>; raeume: string[] }
+/** `stand`: je Eintrag der Stand, der zuletzt auf beiden Seiten gleich war (Zeit im Konto, Prüfsumme hier); `haken`: bis wohin abgehakte Aufgaben übernommen sind */
+export interface AccountMemory { an: Record<Area, boolean>; wem: string; aktiv: string; stand: Record<string, { am: string; sum: string; zusatz?: string; haken?: string }>; raeume: string[] }
 export class Refused extends Error {}
 /** Hier gibt es kein Konto (mehr): abgemeldet, getrennt oder die App ist nicht freigeschaltet */
 export class NoAccount extends Error {}
@@ -53,7 +53,8 @@ async function ask(body: Record<string, unknown>): Promise<Record<string, unknow
 }
 export async function account(body: Record<string, unknown>): Promise<Record<string, unknown>> {
   if (!reachable()) throw new NoAccount();
-  const d = await ask(body);
+  // Meldet sich im selben Browser jemand anders an, darf sich nichts mischen: Der Shop sichert nur, wenn das Konto noch dasselbe ist.
+  const d = await ask(body.art === "sichern" ? { ...body, wem: memory().wem } : body);
   if (d.stand === "getrennt") { try { localStorage.removeItem(KEY); } catch { /* egal */ } }
   if (d.stand !== "da") throw new NoAccount();
   return d;

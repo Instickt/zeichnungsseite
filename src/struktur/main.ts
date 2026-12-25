@@ -27,7 +27,11 @@ import {
   type Mark, type Shape, type Status, type StrukturDoc, type TemplateId, type Topic, type ViewKind,
 } from "./model";
 import { layout, type Layout, type TextWidth } from "./layout";
-import { DARK, LIGHT, contentSvg, defs, nodeSvg, standaloneSvg } from "./render";
+import { DARK, LIGHT, contentSvg, defs, nodeSvg, setPeople, standaloneSvg } from "./render";
+import { openPerson } from "./person";
+import { openBoard } from "../team/fenster";
+import { onTeam, teamNow } from "../team/daten";
+import { reachable } from "../account";
 import { STEPS_SM } from "./help";
 import { setupSaveReminder } from "../saveReminder";
 import "../mobile/shell";
@@ -221,11 +225,12 @@ function renderRibbon(): void {
   ($("sm-add-child") as HTMLButtonElement).disabled = !sel;
   ($("sm-task") as HTMLButtonElement).disabled = !sel;
   $("sm-task").setAttribute("aria-pressed", String(!!sel?.status));
+  ($("sm-person") as HTMLButtonElement).disabled = !sel; $("sm-person").setAttribute("aria-pressed", String(!!sel?.owner));
   const gb = $("sm-guest") as HTMLButtonElement;
   gb.hidden = !liveOn() || !!guestMe() || (!!live.session && live.session.role !== "owner");
   gb.disabled = !sel || !canShare(sel);
-  if (foreign(sel)) for (const id of ["sm-delete", "sm-task"]) ($(id) as HTMLButtonElement).disabled = true;
-  if (readOnly) for (const id of ["sm-delete", "sm-add-sibling", "sm-add-child", "sm-task", "sm-paste", "sm-expand", "sm-new", "sm-open", "sm-undo", "sm-redo"]) ($(id) as HTMLButtonElement).disabled = true;
+  if (foreign(sel)) for (const id of ["sm-delete", "sm-task", "sm-person"]) ($(id) as HTMLButtonElement).disabled = true;
+  if (readOnly) for (const id of ["sm-delete", "sm-add-sibling", "sm-add-child", "sm-task", "sm-person", "sm-paste", "sm-expand", "sm-new", "sm-open", "sm-undo", "sm-redo"]) ($(id) as HTMLButtonElement).disabled = true;
   else for (const id of ["sm-paste", "sm-expand", "sm-new", "sm-open"]) ($(id) as HTMLButtonElement).disabled = false;
   if (guestMe()) for (const id of ["sm-new", "sm-open"]) ($(id) as HTMLButtonElement).disabled = true;
 }
@@ -316,7 +321,7 @@ function renderPanel(): void {
   const scroll = panel.scrollTop;
   panel.replaceChildren();
   const step = guideStep();
-  const guide = guidePanel({ id: "sm-guide", steps: STEPS_SM.filter((x) => (liveOn() || (x.id !== "live" && x.id !== "guest")) && (x.id !== "konto" || !$("sm-konto").hidden)), current: step === "done" ? "" : step, open: guideOpen, before: areaClips("struktur"), onToggle: () => { guideOpen = !guideOpen; panelKey = ""; renderPanel(); } });
+  const guide = guidePanel({ id: "sm-guide", steps: STEPS_SM.filter((x) => (liveOn() || (x.id !== "live" && x.id !== "guest")) && (x.id !== "konto" || !$("sm-konto").hidden) && (x.id !== "team" || !$("sm-team").hidden)), current: step === "done" ? "" : step, open: guideOpen, before: areaClips("struktur"), onToggle: () => { guideOpen = !guideOpen; panelKey = ""; renderPanel(); } });
   if (step === "done") guide.querySelectorAll(".pl-guide-step").forEach((li) => { li.classList.remove("now", "next"); li.classList.add("done"); const m = li.querySelector(".pl-guide-mark"); if (m) m.textContent = "✓"; li.querySelector("details")?.removeAttribute("open"); });
   if (!t) { panel.append(guide, h("section", { class: "panel-section" }, h("h2", { text: "Eigenschaften" }), h("p", { class: "help", text: "Tippe ein Thema an, um es zu bearbeiten." }))); panel.scrollTop = scroll; return; }
   const sec = h("section", { class: "panel-section sm-props", id: "sm-props" });
@@ -371,7 +376,7 @@ function renderPanel(): void {
   if (t.start && t.end && t.end < t.start) task.append(h("p", { class: "sm-warn", text: "Das Ende liegt vor dem Beginn – bitte prüfen." }));
   const owner = h("input", { type: "text", id: "sm-p-owner", placeholder: "offen" }) as HTMLInputElement;
   owner.value = t.owner ?? "";
-  owner.addEventListener("input", () => commitQuiet(() => { if (owner.value.trim()) t.owner = owner.value; else delete t.owner; }));
+  owner.addEventListener("input", () => commitQuiet(() => { if (owner.value !== t.owner) delete t.who; if (owner.value.trim()) t.owner = owner.value; else delete t.owner; }));
   owner.addEventListener("change", () => checkpoint());
   task.append(field("Verantwortlich", owner));
   const p = progress(t);
@@ -539,6 +544,15 @@ function toggleTask(): void {
   if (!t) return;
   commit(() => { if (t.status) delete t.status; else t.status = "offen"; });
 }
+/** „Person“: kleines Fenster am Thema */
+function person(): void {
+  const id = selected, t = id ? find(doc.root, id) : null; helpFor = "person"; panelKey = ""; renderPanel();
+  if (!id || !t) { toast("Markiere zuerst ein Thema, dann „Person“."); return; } if (locked()) return; if (foreign(t)) { toast(GUEST_NO, true); return; }
+  openPerson({
+    topic: () => find(doc.root, id), commit: (change) => commit(() => { const q = find(doc.root, id); if (q) change(q); }), names: () => [...new Set(tasks(doc.root).map((q) => q.t.owner ?? "").filter(Boolean))].sort((a, b) => a.localeCompare(b, "de")),
+    at: () => { const n = L?.nodes.get(id), r = host.getBoundingClientRect(); if (!n) return null; const p = toScreen(n.x + n.w / 2, n.y); return { x: r.left + p.x, y: r.top + p.y }; }, account: () => $("sm-konto").click(),
+  });
+}
 function toggleFocus(): void {
   if (focusId) focusId = null; else if (selected && selected !== doc.root.id) focusId = selected; else { toast("Erst einen Ast markieren, dann „Ast fokussieren“."); return; }
   render(true); fit(true);
@@ -550,7 +564,7 @@ function renderFloat(): void {
   const t = selected ? find(doc.root, selected) : null;
   if (!t || !L?.nodes.get(t.id) || editing || dragging) { float.hidden = true; return; }
   const alien = foreign(t), shared = guests?.get(t.id);
-  const key = `${t.id}|${t.status}|${t === doc.root}|${alien}|${canShare(t)}|${!!shared}`;
+  const key = `${t.id}|${t.status}|${t.owner}|${t === doc.root}|${alien}|${canShare(t)}|${!!shared}`;
   if (float.dataset.key !== key) {
     float.dataset.key = key;
     float.replaceChildren();
@@ -559,6 +573,7 @@ function renderFloat(): void {
     if (t !== doc.root) float.append(b("sm-f-sib", "+ Nachbar", "Nachbarthema anlegen (Enter)", () => addSiblingTo(t.id)));
     if (canShare(t)) float.append(b("sm-f-guest", shared ? "Gast-Link" : "Für Gast", "Für Gast freigeben: Gäste sehen nur diesen Ast und ändern nur ihre eigenen Punkte", () => void openGuest(t.id), shared ? "on" : ""));
     if (!alien) float.append(b("sm-f-task", t.status ? "✓ Aufgabe" : "Aufgabe", "Als Aufgabe markieren (Status offen) oder Aufgabe entfernen", toggleTask, t.status ? "on" : ""));
+    if (!alien) float.append(b("sm-f-person", t.owner ? "✓ Person" : "Person", t.owner ? `${t.owner} macht das. Antippen zum Ändern.` : "Wer macht das? Person und Termin festlegen (F4)", person, t.owner ? "on" : ""));
     if (t !== doc.root && !alien) float.append(b("sm-f-del", "✕", "Thema löschen (Entf)", deleteSelected, "danger"));
   }
   float.hidden = false;
@@ -731,6 +746,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Tab" && t) { e.preventDefault(); addChildTo(t.id); return; }
   if (e.key === "Enter" && t) { e.preventDefault(); addSiblingTo(t.id); return; }
   if (e.key === "F2" && t) { e.preventDefault(); startEdit(t.id); return; }
+  if (e.key === "F4" && t) { e.preventDefault(); person(); return; }
   if ((e.key === "Delete" || e.key === "Backspace") && t) { e.preventDefault(); deleteSelected(); return; }
   if (e.key === " " && t) { e.preventDefault(); if (t.children.length) commit(() => { t.collapsed = !t.collapsed; }); return; }
   if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown") && t) { e.preventDefault(); session.moved = true; commit(() => { shift(doc.root, t.id, e.key === "ArrowUp" ? -1 : 1); }); return; }
@@ -1104,6 +1120,10 @@ for (const b of document.querySelectorAll<HTMLButtonElement>("[data-view]")) b.a
 $("sm-focus").addEventListener("click", toggleFocus);
 $("sm-expand").addEventListener("click", () => commit(() => walk(doc.root, (t) => { delete t.collapsed; })));
 $("sm-task").addEventListener("click", toggleTask);
+$("sm-person").addEventListener("click", person);
+$("sm-team").addEventListener("click", () => { helpFor = "team"; panelKey = ""; renderPanel(); void openBoard({ oeffne: (map, topic) => void konto?.goTo(map, topic), fehler: (s) => toast(s, true), ticked: () => void konto?.sync() }); });
+onTeam((l) => { setPeople(l); $("sm-team").hidden = false; render(false); });
+if (reachable()) void teamNow().catch(() => { /* ohne „Mein Betrieb“ bleibt der Knopf weg */ });
 $("sm-tasks").addEventListener("click", openTasks);
 $("sm-tasks-csv").addEventListener("click", () => doExport("csv"));
 $("sm-export").addEventListener("click", () => {
@@ -1139,6 +1159,7 @@ konto = setupMapSync({
   doc: () => doc, busy: () => !!live.session || !!editing || pendingBefore !== null, save, toast, button: $("sm-konto") as HTMLButtonElement,
   newMap: () => openNewDialog(), help: () => { helpFor = "konto"; panelKey = ""; renderPanel(); },
   open: (d, name) => load(d, `„${name}“ geöffnet.`),
+  show: (id) => { if (!find(doc.root, id)) return; focusId = null; for (const p of pathTo(doc.root, id).slice(0, -1)) delete p.collapsed; select(id); render(false); keepVisible(id); },
   take: (d) => {
     doc = d; undoStack.length = 0; redoStack.length = 0;
     if (!selected || !find(doc.root, selected)) selected = doc.root.id;

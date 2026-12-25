@@ -27,6 +27,29 @@ function helpName(): string {
   ${txt(10, 145, "Doppelklick oder F2 – oder einfach lostippen", 8, "#8d96a1")}`, "Animation: Hauptthema anklicken und umbenennen", BG);
 }
 
+function helpPerson(): string {
+  const who = (y: number, a: string, name: string, c: string, on = "") => `<rect x="150" y="${y}" width="98" height="21" rx="6" fill="#262b32" stroke="#3a4048"/>${on}<circle cx="162" cy="${y + 10.5}" r="7" fill="${c}"/>${txt(162, y + 13.3, a, 7, "#fff", 700, 'text-anchor="middle"')}${txt(175, y + 14, name, 8.5, "#eef1f4", 600)}`;
+  const on = (y: number) => appear(0.42, `<rect x="150" y="${y}" width="98" height="21" rx="6" fill="#3a2a17" stroke="#f57c00" stroke-width="1.6"/>`);
+  return svgFrame(`
+  ${curve(48, 78, 76, 50, "#4aa3ff")}${curve(48, 78, 76, 106, "#ffa630")}${rootPill(36, 78, 46, "Umbau")}${pill(100, 50, 56, "Rohre", "#4aa3ff")}${pill(100, 106, 56, "Gerät", "#ffa630")}
+  <rect x="69" y="37" width="62" height="26" rx="13" fill="none" stroke="#5aa6ff" stroke-width="1.8"/>
+  ${appear(0.2, `<rect x="142" y="14" width="114" height="104" rx="9" fill="#20242a" stroke="#4a515b"/>${txt(150, 30, "Wer macht das?", 9, "#fff", 700)}${who(38, "JO", "Jonas", "#1b6a3a", on(38))}${who(63, "MI", "Mia", "#8a4fbf")}${txt(150, 100, "Fertig bis", 8, "#a7b0ba", 600)}<rect x="196" y="91" width="52" height="15" rx="4" fill="#1a1d21" stroke="#4a515b"/>${appear(0.6, txt(202, 101.5, "12.01.", 8, "#eef1f4", 600), 0.9)}`)}
+  ${appear(0.48, `<circle cx="126" cy="60" r="8" fill="#1b6a3a" stroke="#1f2328" stroke-width="2"/>${txt(126, 62.8, "JO", 7, "#fff", 700, 'text-anchor="middle"')}`)}
+  ${ripple(100, 50, 0.14)}${ripple(180, 48, 0.4)}
+  <g>${move("60 140;100 52;100 52;180 50;180 50;60 140", "0;0.12;0.22;0.38;0.6;1")}${CURSOR}</g>
+  ${txt(10, 145, "Thema markieren, „Person“, Namen antippen", 8, "#8d96a1")}`, "Animation: Thema markieren und einer Person zuweisen, ihr Zeichen erscheint am Thema", BG);
+}
+function helpTeam(): string {
+  const row = (y: number, a: string, c: string) => `<path d="M10 ${y + 32}H250" stroke="#3a4048"/><circle cx="24" cy="${y + 16}" r="9" fill="${c}"/>${txt(24, y + 19, a, 7.5, "#fff", 700, 'text-anchor="middle"')}`;
+  const bar = (at: number, x: number, y: number, w: number, label: string, c: string) => appear(at, `<rect x="${x}" y="${y}" width="${w}" height="13" rx="4" fill="${c}" fill-opacity=".35" stroke="${c}"/>${txt(x + 5, y + 9.6, label, 7.5, "#eef1f4", 600)}`);
+  return svgFrame(`
+  <rect x="10" y="12" width="240" height="114" rx="9" fill="#20242a" stroke="#3a4048"/>${["Mo", "Di", "Mi", "Do", "Fr"].map((t, i) => txt(66 + i * 40, 25, t, 8, "#a7b0ba", 600, 'text-anchor="middle"') + `<path d="M${46 + i * 40} 30V126" stroke="#2c3138"/>`).join("")}
+  ${row(30, "MA", "#0b7fab")}${row(62, "JO", "#1b6a3a")}<circle cx="24" cy="110" r="9" fill="#8a4fbf"/>${txt(24, 113, "MI", 7.5, "#fff", 700, 'text-anchor="middle"')}
+  ${bar(0.1, 48, 33, 74, "Angebot", "#4aa3ff")}${bar(0.18, 128, 47, 36, "10:00", "#7cb8ff")}${bar(0.26, 88, 65, 116, "Rohre legen", "#ffa630")}${bar(0.34, 48, 79, 36, "08:00", "#7cb8ff")}${bar(0.42, 48, 104, 156, "Material bestellen", "#5cc46a")}
+  ${appear(0.62, `<rect x="11" y="95" width="238" height="30" fill="#20242a"/><circle cx="24" cy="110" r="7" fill="#66717d"/>${txt(38, 113, "Mia ausgeblendet", 8, "#8d96a1", 500)}`)}${ripple(24, 110, 0.6)}
+  ${txt(10, 145, "Alle auf einen Blick, einzelne ausblenden", 8, "#8d96a1")}`, "Animation: Tafel mit Aufgaben und Terminen vom Team, eine Person wird ausgeblendet", BG);
+}
+
 function helpAccount(): string {
   const map = (x: number, y: number) => `${curve(x, y, x + 26, y - 14, "#4aa3ff")}${curve(x, y, x + 26, y + 14, "#ffa630")}${rootPill(x, y, 34, "Umbau")}${pill(x + 40, y - 14, 30, "Bad", "#4aa3ff")}`;
   const cloud = `<path d="M118 62h26a9 9 0 0 0 1.4-17.9A14 14 0 0 0 119 41.6 10.3 10.3 0 0 0 118 62z" fill="#1d4f31" stroke="#43c46a" stroke-width="1.6"/>`;
@@ -149,5 +172,7 @@ export const STEPS_SM: HelpStep[] = [
   { id: "live", title: "Gemeinsam bearbeiten", text: "„Gemeinsam“ legt einen Raum an. Du bekommst zwei Links: einen zum Mitarbeiten und einen nur zum Ansehen. 2 bis 15 Personen sind gleichzeitig drin (voreingestellt 3) – mit Chat und Sprechen. Du legst als Besitzer die Spielregeln fest.", why: "Alle sehen sofort denselben Stand – kein Hin- und Herschicken von Dateien.", important: "Der Raum liegt verschlüsselt auf dem bkbCAD-X-Server (Cloudflare), der Schlüssel steht im Link. Nur bei Missbrauch greift der Betreiber sichtbar ein. Deine eigene Mindmap bleibt unberührt; nach „Verlassen“ ist sie wieder da.", svg: helpLive },
   { id: "guest", title: "Einen Ast für Gäste freigeben", text: "Ast markieren, „Für Gast freigeben“ drücken und den Gast-Link schicken. Bis zu 3 Gäste sind zusätzlich zu den Personen im Raum dabei.", why: "So holst du dir Rückmeldung zu einem Thema, ohne die ganze Mindmap zu zeigen.", important: "Der Gast sieht den Ast mit allem darunter, auch Notizen. Er legt eigene Punkte an und löscht nur seine eigenen. Sie kommen in deine Mindmap, solange du sie offen hast, sonst beim nächsten Öffnen.", svg: helpGuest },
   { id: "konto", title: "Im Konto speichern", text: "„Im Konto“ legt die Mindmap in dein Konto bei „Mein Betrieb“. Danach wird jede Änderung von selbst gesichert, und du öffnest sie am Handy, am PC und in der App.", why: "Du fängst im Büro an und machst auf der Baustelle weiter.", important: "Dein Team sieht eine Mindmap erst, wenn du „Fürs Team“ antippst. Ohne deine Zustimmung bleibt alles auf dem Gerät.", svg: helpAccount },
+  { id: "person", title: "Aufgaben verteilen", text: "Thema markieren und „Person“ drücken (oder F4). Tippe an, wer es macht, und trag bei Bedarf den Termin ein. Das Thema wird damit zur Aufgabe und bekommt unten rechts das Zeichen der Person.", why: "So weiß jeder, was er zu tun hat, und nichts bleibt liegen.", important: "Mit „Mein Betrieb“ stehen hier die Leute aus deinem Team. Liegt die Mindmap im Konto, sehen sie ihre Aufgabe gleich in der App.", svg: helpPerson },
+  { id: "team", title: "Wer macht was", text: "Die Tafel zeigt Aufgaben aus euren Mindmaps und die Termine vom ganzen Team. Oben wechselst du zwischen „Team“ und „Roadmap“. Tippe eine Aufgabe an, um sie abzuhaken oder in der Mindmap zu zeigen.", why: "Du siehst auf einen Blick, wer Luft hat und wer wo ist.", important: "Mit dem Auge blendest du jemanden aus, mit dem Pfeil machst du ihn klein. Das gilt nur für dich. Wo jemand ist, kommt aus dem Kalender, nicht vom Handy.", svg: helpTeam },
   { id: "export", title: "Exportieren", text: "„Export“ speichert die aktuelle Ansicht als PDF, PNG oder SVG, die Gliederung als Text oder die Aufgaben als CSV für Excel.", why: "Zum Ausdrucken, Weiterschicken oder fürs Angebot.", important: "Mit „Speichern“ legst du die Datei auf deinem Gerät ab – sie wird nirgendwohin gesendet.", svg: helpExport },
 ];
