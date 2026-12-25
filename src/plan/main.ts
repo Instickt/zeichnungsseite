@@ -3180,6 +3180,7 @@ function updateScaleGuide(): void {
   detect.check();
   if (scaleGuide.hidden === !on) return;
   scaleGuide.hidden = !on;
+  scaleGuide.classList.remove("is-on");
   document.body.classList.toggle("scale-first", on);
   for (const b of document.querySelectorAll<HTMLButtonElement>("[data-ptool]")) {
     if (NEEDS_SCALE.has(b.dataset.ptool ?? "")) b.classList.toggle("pl-needs-scale", on);
