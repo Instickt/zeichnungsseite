@@ -47,12 +47,14 @@ export interface DetectResult {
 type Mask = Uint8Array;
 interface Img { w: number; h: number; s: number; ink: Mask; blue: Mask }
 interface Seg { a: number; b: number; y0: number; y1: number }
-interface LineOpening { kind: "door" | "window"; a: number; b: number; hinge: "a" | "b" | null; side: -1 | 1; sure: boolean; /** Türbogen im Plan zu sehen (nicht nur ein Strich) */ arc?: boolean }
+interface LineOpening { kind: "door" | "window"; a: number; b: number; hinge: "a" | "b" | null; side: -1 | 1; sure: boolean; /** Türbogen im Plan zu sehen (nicht nur ein Strich) */ arc?: boolean; /** breite Lücke ohne Türbogen: Tor oder offener Durchgang */ gate?: boolean }
 interface LineWall extends Seg { openings: LineOpening[] }
 
 /* Grenzen in mm – nur zum Aussortieren, sie werden nie als Maß eingetragen */
 const MIN_THICK = 55, MAX_THICK = 650, MAX_HOLLOW = 540, MIN_WALL = 500, MIN_OPEN = 400, MAX_OPEN = 5000;
 const EMPTY_DOOR: [number, number] = [600, 1350];
+/** Hallentore und lange Fensterbänder */
+const GATE: [number, number] = [2200, 6500], MAX_BAND = 30_000, HALL = 28_000;
 const MAX_SIDE = 2200, MAX_SIDE_BIG = 4000, FINE_MM = 18;
 
 const median = (v: number[]): number => { const s = [...v].sort((a, b) => a - b); return s[s.length >> 1] ?? 0; };
@@ -255,15 +257,16 @@ function fillNarrow(ink: Mask, w: number, h: number, s: number): Mask {
     D[i] = Math.min(D[i], v);
   }
   const lab = new Int32Array(N), stack = new Int32Array(N);
-  interface Comp { id: number; max: number; x0: number; x1: number; y0: number; y1: number; edge: boolean }
+  interface Comp { id: number; n: number; max: number; x0: number; x1: number; y0: number; y1: number; edge: boolean }
   const comps: Comp[] = [];
   for (let i0 = 0; i0 < N; i0++) {
     if (m[i0] || lab[i0]) continue;
-    const c: Comp = { id: comps.length + 1, max: 0, x0: w, x1: 0, y0: h, y1: 0, edge: false };
+    const c: Comp = { id: comps.length + 1, n: 0, max: 0, x0: w, x1: 0, y0: h, y1: 0, edge: false };
     let sp = 0;
     stack[sp++] = i0; lab[i0] = c.id;
     while (sp) {
       const i = stack[--sp], x = i % w, y = (i / w) | 0;
+      c.n++;
       if (D[i] > c.max) c.max = D[i];
       if (x < c.x0) c.x0 = x; if (x > c.x1) c.x1 = x; if (y < c.y0) c.y0 = y; if (y > c.y1) c.y1 = y;
       if (!x || !y || x === w - 1 || y === h - 1) c.edge = true;
@@ -278,7 +281,9 @@ function fillNarrow(ink: Mask, w: number, h: number, s: number): Mask {
   const narrow = comps.filter((c) => !c.edge && ((c.max / 3) * 2) * s <= MAX_HOLLOW);
   for (const c of narrow) ok[c.id] = 1;
   // Treppen, Fliesen, Regale: viele gleich große Felder nebeneinander sind keine Wand
-  const big = narrow.filter((c) => Math.min(c.x1 - c.x0, c.y1 - c.y0) * s >= 140 && Math.max(c.x1 - c.x0, c.y1 - c.y0) * s <= 2500);
+  const big = narrow.filter((c) => Math.min(c.x1 - c.x0, c.y1 - c.y0) * s >= 140 && Math.max(c.x1 - c.x0, c.y1 - c.y0) * s <= 2500
+    // schräge Schraffurstreifen in einer Wand füllen ihr Umrechteck kaum
+    && c.n >= (c.x1 - c.x0 + 1) * (c.y1 - c.y0 + 1) * 0.6);
   const same = (a: number, b: number) => Math.abs(a - b) <= Math.max(2, 0.12 * Math.max(a, b));
   const next = (c: Comp, d: Comp): boolean => {
     const cw = c.x1 - c.x0, ch = c.y1 - c.y0, gap = Math.max(4, 60 / s);
@@ -396,6 +401,29 @@ function findSwing(im: Img, a: number, b: number, y0: number, y1: number, leaf: 
   return null;
 }
 
+/** Tor im Plan: Von beiden Rändern der Öffnung führt eine gestrichelte Linie in den Raum (Laufschienen, offenes Torblatt). */
+function dashedGate(im: Img, a: number, b: number, y0: number, y1: number): -1 | 1 | 0 {
+  const { ink, w, h, s } = im, W = b - a, tol = Math.max(1, Math.round(22 / s)), from = Math.round(W * 0.08), to = Math.round(W * 0.75);
+  const share = (x: number, side: number) => {
+    let n = 0, parts = 0, was = false;
+    for (let t = from; t < to; t++) {
+      const y = Math.round(side < 0 ? y0 - 1 - t : y1 + t), on = x >= 0 && x < w && y >= 0 && y < h && ink[y * w + x] === 1;
+      if (on) { n++; if (!was) parts++; }
+      was = on;
+    }
+    return { q: n / (to - from), parts };
+  };
+  const dashed = (x: number, side: number) => {
+    for (let d = -tol * 2; d <= tol * 2; d++) {
+      const { q, parts } = share(x + d, side);
+      if (q >= 0.35 && q <= 0.85 && parts >= 4 && share(x + d - tol * 3 - 2, side).q < 0.2 && share(x + d + tol * 3 + 2, side).q < 0.2) return true;
+    }
+    return false;
+  };
+  for (const side of [-1, 1] as const) if (dashed(Math.round(a), side) && dashed(Math.round(b), side)) return side;
+  return 0;
+}
+
 /** Alle Wände einer Richtung mit ihren Öffnungen. */
 function scanLines(im: Img, M: Mask, solid: boolean): LineWall[] {
   const { w, h, s, ink, blue } = im;
@@ -452,7 +480,18 @@ function scanLines(im: Img, M: Mask, solid: boolean): LineWall[] {
       }
       const bl = boxSum(IB, w, h, a + e, y0 - m, b - e, y1 + m) / ((W - 2 * e) * T);
       const base = { a, b };
-      if (mm > MAX_OPEN) return { ...base, type: on ? "wall" : "break" };
+      // Fensterband: Linien an beiden Wandseiten und dazwischen, dazwischen Papier
+      const band = faces >= 2 && mid >= 1 && dark <= T * 0.5 && blank >= T * 0.25;
+      const filled = boxSum(IM, w, h, a + e, y0, b - e, y1) / ((W - 2 * e) * T);
+      if (!on && mm >= GATE[0] && mm <= GATE[1] && blank >= T * 0.5 && filled < 0.3) {
+        const side = dashedGate(im, a, b, y0, y1);
+        if (side) return { ...base, type: "open", o: { kind: "door", a, b, hinge: null, side, sure: true, arc: true, gate: true } };
+        // ohne Zeichen: nur in großen Gebäuden (im Wohnhaus sind breite Lücken offene Durchgänge), zwischen zwei
+        // längeren, dicken Wandstücken und wenn dort wirklich nichts liegt
+        const m = Math.round(1000 / s);
+        if (!on && Math.max(w, h) * s > HALL && T * s >= 120 && blank >= T * 0.85 && filled < 0.08 && solidAt(a - m, a) && solidAt(b, b + m)) return { ...base, type: "open", o: { kind: "door", a, b, hinge: null, side: 1, sure: false, gate: true } };
+      }
+      if (mm > MAX_OPEN && !(band && mm <= MAX_BAND)) return { ...base, type: on ? "wall" : "break" };
       const win = (sure = true): Item => ({ ...base, type: "open", mid, o: { kind: "window", a, b, hinge: null, side: 1, sure } });
       if (bl >= 0.3) return win();
       if (on) {
@@ -466,14 +505,17 @@ function scanLines(im: Img, M: Mask, solid: boolean): LineWall[] {
       const sw = mm <= 2600 ? findSwing(im, a, b, y0, y1, mm <= EMPTY_DOOR[1]) : null;
       // ein Bett oder Schrank unter dem Fenster sieht aus wie ein Türblatt: die Linien in der Wand zählen mehr
       if (sw && (sw.arc || !(faces >= 2 && mid >= 1))) return { ...base, type: "open", o: { kind: "door", a, b, ...sw, sure: true } };
-      if (lines >= 1 && dark <= Math.max(2, T * 0.4) && blank >= T * 0.2) return win();
+      // eine einzelne lange Linie mitten in der Lücke ist eher eine Achse als ein Fenster
+      if (lines >= 1 && dark <= Math.max(2, T * 0.4) && blank >= T * 0.2 && !(lines === 1 && mid === 1 && mm > 2600 && Math.max(w, h) * s > HALL)) return win();
       if (blank >= T * 0.85 && mm >= EMPTY_DOOR[0] && mm <= EMPTY_DOOR[1]) return { ...base, type: "open", o: { kind: "door", a, b, hinge: null, side: 1, sure: false } };
       return { ...base, type: "break" };
     }
     // mehrschalige Wand (Linie läuft überall durch): nur Abschnitte mit mehr Linien sind Fenster
     const len = (f: (i: Item) => boolean) => items.filter(f).reduce((p, i) => p + i.b - i.a, 0);
     const winLen = len((i) => i.o?.kind === "window" && !!i.mid), body = len((i) => i.type === "wall") + winLen;
-    if (!solid && winLen > body * 0.6) {
+    // Wechseln sich Fenster und Wandstücke ohne Linie ab, sind es wirklich Fenster (Büro mit Fensterreihe)
+    const plain = items.filter((i) => i.type === "wall" && (i.b - i.a) * s >= 250), row = plain.length >= 3 && plain.reduce((n, i) => n + i.b - i.a, 0) >= body * 0.12;
+    if (!solid && winLen > body * 0.6 && !row) {
       const byMid = new Map<number, number>();
       for (const i of items) if (i.o?.kind === "window") byMid.set(i.mid!, (byMid.get(i.mid!) ?? 0) + i.b - i.a);
       const usual = [...byMid].sort((p, q) => q[1] - p[1])[0]?.[0] ?? 0;
@@ -498,7 +540,9 @@ function scanLines(im: Img, M: Mask, solid: boolean): LineWall[] {
     flush();
   }
   // Überlappen sich zwei Züge (dünne Wand läuft in eine dicke), behält die dickere den Platz
-  out.sort((p, q) => q.y1 - q.y0 - (p.y1 - p.y0));
+  // (kurze Stummel, z. B. Stahlstützen an der Hallenwand, kommen zuletzt und zerschneiden keine lange Wand)
+  const stub = (l: LineWall) => (l.b - l.a < (l.y1 - l.y0) * 3 && (l.b - l.a) * s < 1500 ? 1 : 0);
+  out.sort((p, q) => stub(p) - stub(q) || q.y1 - q.y0 - (p.y1 - p.y0));
   const res: LineWall[] = [];
   for (const c of out) {
     let parts = [c];
@@ -528,7 +572,7 @@ const lenSum = (R: Rect[]) => R.reduce((p, r) => p + r.b - r.a, 0);
 function dropFrame(M: Mask, w: number, h: number): Mask {
   const seen = new Uint8Array(w * h), stack = new Int32Array(w * h);
   const total = M.reduce((p, v) => p + v, 0);
-  const out = M.slice();
+  const out = M.slice(), sizes: { x: number; y: number }[] = [], frames: { list: number[]; w: number; h: number; at: number }[] = [];
   for (let i0 = 0; i0 < M.length; i0++) {
     if (!M[i0] || seen[i0]) continue;
     let sp = 0, top = 0, x0 = w, x1 = 0, y0 = h, y1 = 0;
@@ -543,9 +587,12 @@ function dropFrame(M: Mask, w: number, h: number): Mask {
     if (x1 - x0 > w * 0.85 && y1 - y0 > h * 0.8 && total - top > top * 0.4) {
       // nur wenn die Fläche wirklich außen am Rand läuft
       const m = 0.12, edge = list.filter((i) => { const x = i % w, y = (i / w) | 0; return x < x0 + w * m || x > x1 - w * m || y < y0 + h * m || y > y1 - h * m; }).length;
-      if (edge > top * 0.85) for (const i of list) out[i] = 0;
+      if (edge > top * 0.85) frames.push({ list, w: x1 - x0, h: y1 - y0, at: sizes.length });
     }
+    sizes.push({ x: x1 - x0, y: y1 - y0 });
   }
+  // Ein Rahmen umschließt ein ganzes Gebäude. Liegt innen nur Kleineres (Kern, Tische), ist es selbst die Außenwand.
+  for (const f of frames) if (sizes.some((q, i) => i !== f.at && q.x > f.w * 0.4 && q.y > f.h * 0.4)) for (const i of f.list) out[i] = 0;
   return out;
 }
 

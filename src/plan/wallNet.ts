@@ -9,7 +9,7 @@
  * - Eine leere Lücke zwischen zwei Möbeln ist keine Tür.
  */
 
-export interface NetOpening { kind: "door" | "window"; a: number; b: number; sure: boolean; arc?: boolean }
+export interface NetOpening { kind: "door" | "window"; a: number; b: number; sure: boolean; arc?: boolean; gate?: boolean }
 export interface NetWall<O extends NetOpening> { a: number; b: number; y0: number; y1: number; vertical: boolean; openings: O[] }
 
 interface Piece<O extends NetOpening> {
@@ -67,6 +67,9 @@ export function wallNet<O extends NetOpening>(R: NetWall<O>[], s: number): NetRe
   P.forEach((p, i) => grid.add(i, ...box(p)));
   const around = (p: Piece<O>, m: number) => { const [x0, y0, x1, y1] = box(p); return grid.near(x0 - m, y0 - m, x1 + m, y1 + m); };
 
+  // Stützen in den Ecken einer Halle lassen das Wandende etwas über die querende Wand hinausstehen
+  const span = (lo: (b: number[]) => number, hi: (b: number[]) => number) => { let a = Infinity, b = -Infinity; for (const p of P) { const q = box(p); a = Math.min(a, lo(q)); b = Math.max(b, hi(q)); } return (b - a) * s; };
+  const over = Math.max(span((b) => b[0], (b) => b[2]), span((b) => b[1], (b) => b[3])) > 25_000 ? Math.max(tol, 160 / s) : 0;
   // Stöße: Ein Ende liegt an oder in einem quer laufenden Stück
   P.forEach((p, i) => {
     const c = (p.y0 + p.y1) / 2;
@@ -75,8 +78,8 @@ export function wallNet<O extends NetOpening>(R: NetWall<O>[], s: number): NetRe
       if (q.v === p.v || q.a - tol > c || q.b + tol < c) continue;
       // q läuft quer: q.y0..q.y1 liegt auf der Längsachse von p
       const n = tol;
-      if (Math.abs(p.a - q.y0) <= n || Math.abs(p.a - q.y1) <= n || (p.a >= q.y0 && p.a <= q.y1)) { p.atA.push(j); if (!q.mid.includes(i)) q.mid.push(i); }
-      else if (Math.abs(p.b - q.y0) <= n || Math.abs(p.b - q.y1) <= n || (p.b >= q.y0 && p.b <= q.y1)) { p.atB.push(j); if (!q.mid.includes(i)) q.mid.push(i); }
+      if (Math.abs(p.a - q.y0) <= n || Math.abs(p.a - q.y1) <= n || (p.a >= q.y0 - over && p.a <= q.y1)) { p.atA.push(j); if (!q.mid.includes(i)) q.mid.push(i); }
+      else if (Math.abs(p.b - q.y0) <= n || Math.abs(p.b - q.y1) <= n || (p.b >= q.y0 && p.b <= q.y1 + over)) { p.atB.push(j); if (!q.mid.includes(i)) q.mid.push(i); }
     }
   });
 
@@ -175,7 +178,7 @@ export function wallNet<O extends NetOpening>(R: NetWall<O>[], s: number): NetRe
       }
     }
     const all = bins.reduce((n, b) => n + b.len, 0);
-    common = bins.filter((b) => b.len >= all * (b.t * s < 80 ? 0.12 : 0.04) && b.len * s >= 1000).map((b) => b.t);
+    common = bins.filter((b) => b.len >= (b.t * s < 80 ? all * 0.12 : Math.min(all * 0.04, 2400 / s)) && b.len * s >= 1000).map((b) => b.t);
   };
   const usual = (p: Piece<O>) => common.some((t) => like(t, p.t, 1.2));
   /** andere Stärke, aber glaubhaft: zwischen dünnster und dickster Wand, lang und an beiden Enden angeschlossen */
@@ -205,12 +208,15 @@ export function wallNet<O extends NetOpening>(R: NetWall<O>[], s: number): NetRe
     // kleine Netze ohne sichere Verbindung zum Gebäude: freistehende Möbel
     const G = nets().map((g) => ({ g, len: total(g), ...bounds(g) })).sort((p, q) => q.len - p.len), main = G[0];
     if (!main) break;
+    // Kern (Treppenhaus, WC) frei im Großraum: in beide Richtungen groß, mit Tür, überwiegend übliche Wandstärken
+    const core = (n: (typeof G)[number]) => Math.min(n.x1 - n.x0, n.y1 - n.y0) * s >= 1500 && Math.max(n.x1 - n.x0, n.y1 - n.y0) * s >= 3200
+      && n.g.some((i) => P[i].next?.o.arc && P[P[i].next!.p].on) && n.g.reduce((l, i) => l + (usual(P[i]) ? P[i].len : 0), 0) >= n.len * 0.7;
     for (const n of G.slice(1)) {
       const w = (n.x1 - n.x0) * s, h = (n.y1 - n.y0) * s, inside = n.x0 >= main.x0 && n.x1 <= main.x1 && n.y0 >= main.y0 && n.y1 <= main.y1;
       if (n.len >= main.len * 0.3 && Math.max(w, h) > 4000) continue;
       const free = n.g.length === 1 && usual(P[n.g[0]]) && P[n.g[0]].len * s >= 1200 && P[n.g[0]].len > P[n.g[0]].t * 5;
       const gaps = n.g.some((i) => [P[i].prev, P[i].next].some((l) => l && P[l.p].on && main.g.includes(l.p)));
-      if (inside && (free || (gaps && n.g.every((i) => usual(P[i]))) || (Math.max(w, h) >= 3200 && n.g.every((i) => usual(P[i]))))) continue;
+      if (inside && (free || (gaps && n.g.every((i) => usual(P[i]))) || (Math.max(w, h) >= 3200 && n.g.every((i) => usual(P[i]))) || core(n))) continue;
       for (const i of n.g) off(P[i]);
     }
     for (const p of P) {
@@ -239,7 +245,8 @@ export function wallNet<O extends NetOpening>(R: NetWall<O>[], s: number): NetRe
   P.forEach((p) => {
     if (!p.on) return flush();
     const l = run[run.length - 1];
-    if (l && !(l.wall === p.wall && l.k === p.k - 1)) flush();
+    // breite leere Lücke: in der Außenwand ein Tor, innen ein offener Durchgang
+    if (l && (!(l.wall === p.wall && l.k === p.k - 1) || (l.next?.o.gate && !l.next.o.sure && !(outer.has(P.indexOf(l)) && outer.has(P.indexOf(p)))))) flush();
     run.push(p);
     const firm = (held(p, "a") ? 1 : 0) + (held(p, "b") ? 1 : 0);
     // sehr dünne Striche sprechen kaum für Wände
