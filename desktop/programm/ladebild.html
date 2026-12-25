@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="de">
 <!-- Ladebild beim Programmstart: Das Logo wird wie in CAD aus Hilfslinien gezeichnet. Ablauf und Dauer steuert main.cjs.
+     Die Startanimation ist gewollt und läuft immer ganz durch (Wunsch des Betreibers, 25.12.2026): nie kürzen, um Zeit zu sparen.
      Der Schriftzug besteht aus Umrissen, damit er ohne installierte Schrift überall gleich aussieht. -->
 <head>
 <meta charset="utf-8" />
@@ -10,26 +11,26 @@
   :root { --aus: cubic-bezier(.22, .8, .24, 1); --zug: cubic-bezier(.6, .05, .25, 1); }
   html, body { margin: 0; height: 100%; overflow: hidden; background: #14181d; cursor: default; user-select: none; }
   svg { display: block; width: 100vw; height: 100vh; }
-  .raster { opacity: 0; animation: da .9s ease-out forwards; }
-  .schein { opacity: 0; transform-origin: 380px 170px; animation: schein 1.5s 1.15s var(--aus) forwards; }
+  .raster { opacity: 0; animation: da 1.4s ease-out forwards; }
+  .schein { opacity: 0; transform-origin: 380px 170px; animation: schein 2.33s 1.78s var(--aus) forwards; }
 
   /* 1. Hilfslinien */
-  .hilfe line { stroke: #5aa2ec; stroke-width: 1; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: .5; animation: zeichnen .75s var(--zug) forwards; animation-delay: calc(var(--i) * .09s + .1s); }
-  .hilfe circle { fill: #14181d; stroke: #8cc4ff; stroke-width: 1.2; opacity: 0; transform-box: fill-box; transform-origin: center; animation: punkt .35s var(--aus) forwards; animation-delay: calc(var(--i) * .09s + .5s); }
-  .hilfe { animation: weg .5s 1.45s ease-in forwards; }
+  .hilfe line { stroke: #5aa2ec; stroke-width: 1; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: .5; animation: zeichnen 1.16s var(--zug) forwards; animation-delay: calc(var(--i) * .14s + .16s); }
+  .hilfe circle { fill: #14181d; stroke: #8cc4ff; stroke-width: 1.2; opacity: 0; transform-box: fill-box; transform-origin: center; animation: punkt .54s var(--aus) forwards; animation-delay: calc(var(--i) * .14s + .78s); }
+  .hilfe { animation: weg .78s 2.25s ease-in forwards; }
 
   /* 2. Kachel und Logo */
-  .kachel { opacity: 0; transform-origin: 380px 170px; animation: kachel .85s 1.2s var(--aus) forwards; }
-  .logo path { fill: none; stroke: #fff; stroke-width: 9; stroke-linejoin: round; stroke-linecap: round; stroke-dasharray: 1 1.2; stroke-dashoffset: 1.1; animation: zeichnen .95s .5s var(--zug) forwards; }
-  .logo path + path { animation-duration: .7s; animation-delay: .85s; }
-  .glanz { transform: translateX(-190px); animation: glanz .95s 1.85s cubic-bezier(.4, 0, .3, 1) forwards; }
+  .kachel { opacity: 0; transform-origin: 380px 170px; animation: kachel 1.32s 1.86s var(--aus) forwards; }
+  .logo path { fill: none; stroke: #fff; stroke-width: 9; stroke-linejoin: round; stroke-linecap: round; stroke-dasharray: 1 1.2; stroke-dashoffset: 1.1; animation: zeichnen 1.47s .78s var(--zug) forwards; }
+  .logo path + path { animation-duration: 1.08s; animation-delay: 1.32s; }
+  .glanz { transform: translateX(-190px); animation: glanz 1.47s 2.87s cubic-bezier(.4, 0, .3, 1) forwards; }
 
   /* 3. Schriftzug */
-  .name path { fill: #fff; opacity: 0; transform: translateY(26px); animation: buchstabe .6s var(--aus) forwards; animation-delay: calc(var(--i) * .045s + 1.5s); }
+  .name path { fill: #fff; opacity: 0; transform: translateY(26px); animation: buchstabe .93s var(--aus) forwards; animation-delay: calc(var(--i) * .07s + 2.33s); }
 
   /* 4. Ladelinie */
-  .linie { opacity: 0; animation: da .4s .3s ease-out forwards; }
-  .stand { transform: scaleX(0); transform-origin: 280px 0; animation: laden 3s .3s cubic-bezier(.3, .4, .3, 1) forwards; }
+  .linie { opacity: 0; animation: da .62s .46s ease-out forwards; }
+  .stand { transform: scaleX(0); transform-origin: 280px 0; animation: laden 4.9s .46s cubic-bezier(.3, .4, .3, 1) forwards; }
 
   @keyframes da { to { opacity: 1; } }
   @keyframes weg { to { opacity: 0; } }
@@ -40,7 +41,7 @@
   @keyframes glanz { to { transform: translateX(190px); } }
   @keyframes buchstabe { to { opacity: 1; transform: none; } }
   @keyframes laden { to { transform: scaleX(.9); } }
-  #neu { position: fixed; left: 0; right: 0; bottom: 36px; margin: 0; text-align: center; font: 13px "Segoe UI", system-ui, sans-serif; color: #9fb0c2; opacity: 0; animation: da .4s 1.6s ease-out forwards; }
+  #neu { position: fixed; left: 0; right: 0; bottom: 36px; margin: 0; text-align: center; font: 13px "Segoe UI", system-ui, sans-serif; color: #9fb0c2; opacity: 0; animation: da .62s 2.48s ease-out forwards; }
   /* Wer in Windows Animationen abschaltet, sieht gleich das fertige Bild */
   @media (prefers-reduced-motion: reduce) { *, *::before { animation-duration: 1ms !important; animation-delay: 0s !important; } }
 </style>

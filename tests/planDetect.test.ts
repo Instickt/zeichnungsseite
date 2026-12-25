@@ -79,7 +79,7 @@ describe("möblierter Grundriss: Bett, Sofa, Schrank, Küche, Bad und Treppe sin
     const p = readPng("moebel-doppellinie.png");
     expect(detectPlan({ ...p, mmPerPx: 156000 / p.width })).toMatchObject({ walls: [], scaleHint: 0.1 });
     expect(detectPlan({ ...p, mmPerPx: 1560 / p.width })).toMatchObject({ walls: [], scaleHint: 10 });
-  });
+  }, 20_000); // zwei große Bilder: braucht je nach Rechner um die 5 Sekunden
 });
 
 describe("Übernehmen in den Plan", () => {

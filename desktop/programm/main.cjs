@@ -76,8 +76,8 @@ function createWindow(url = START) {
 
 /* ---------- Ladebild beim Programmstart ---------- */
 
-/** So lange läuft die Logo-Animation mindestens; spätestens nach LONGEST kommt das Programm in jedem Fall */
-const SHORTEST = 2900, LONGEST = 15000;
+/** So lange läuft die Logo-Animation mindestens, auch wenn das Programm früher bereit ist (Wunsch des Betreibers, 25.12.2026: nie kürzen); spätestens nach LONGEST kommt das Programm in jedem Fall */
+const SHORTEST = 4900, LONGEST = 15000;
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 /** Erstes Fenster: Ladebild zeigen, das Programm unsichtbar im Hintergrund laden und dann übergeben */
