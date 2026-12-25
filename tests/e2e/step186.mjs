@@ -47,7 +47,9 @@ for (const [name, opts] of [["pc", { viewport: { width: 1400, height: 860 } }], 
   if (name === "handy") r.check("handy: Knöpfe mindestens 44 px", await p.evaluate(() => [...document.querySelectorAll("#sl-app button, #sl-app a")].filter((b) => b.offsetParent).every((b) => b.getBoundingClientRect().height >= 44)));
   const second = await device(acc, opts); await open(second, `?papier=${paper.id}`); await second.waitForSelector("#pl-sales[open]"); await second.waitForSelector("#sl-app:not([hidden])"); await second.click("#sl-app-act");
   await second.waitForFunction(() => document.querySelector("#sl-cu-name")?.value === "Familie Sommer");
-  r.check(`${name}: zweites Gerät zeigt die Rechnung, Adresse aufgeräumt`, !second.url().includes("papier")); await second.context().close();
+  r.check(`${name}: zweites Gerät zeigt die Rechnung, Adresse aufgeräumt`, !second.url().includes("papier"));
+  await second.waitForFunction(() => document.querySelector("#sl-app-act")?.textContent === "Trennen"); await second.click("#sl-app-act");
+  r.check(`${name}: nach dem Trennen steht da, dass alles im Konto bleibt`, /Getrennt.*bleibt dort/.test(await second.textContent("#sl-app")) && acc.papers.has(paper.id)); await second.context().close();
   await clear(p); await click(p, "#pl-app-open"); await p.waitForSelector("#pl-app-who");
   if (SHOT) await p.screenshot({ path: `${SHOT}/betriebsapp-${name}.png` });
   const before = acc.posts.length; await p.click("#pl-app-save"); await p.waitForTimeout(300);

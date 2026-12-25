@@ -223,6 +223,8 @@ function drawLineSnap(g: SVGGElement, s: LineSnap | null): void {
 type ToolId = "select" | "measure" | "calibrate" | "pipe" | "duct" | "cable" | "fitting" | "device" | "note" | "straighten" | "rect4" | "rectEdges" | "building" | "detect" | "edev" | "elroom" | "stand";
 interface PlanTool extends ToolHandler { hint: string; overlay(g: SVGGElement): void }
 
+/** Kunde aus der Betriebs-App, dem dieser Plan zugeordnet ist (leer = keiner) */
+let planCustomer = (): string => "";
 /** Fenster des Bereichs Elektro erst laden, wenn man dort arbeitet */
 let loadElectro: () => void = () => {};
 let pendingCalibration: { a: Point; b: Point } | null = null;
@@ -1862,7 +1864,7 @@ function backgroundSection(): HTMLElement {
   const pdfPage = h("input", { id: "pl-pdf-page", type: "number", min: "1", value: String(pdfPageWanted), inputmode: "numeric" });
   pdfPage.addEventListener("change", () => (pdfPageWanted = Math.max(1, parseInt(pdfPage.value, 10) || 1)));
   const sec = section("Hallenplan, Grundriss oder Foto",
-    h("p", { class: "help", text: `PDF oder Bild (PNG, JPG, WebP, GIF, BMP, SVG). Du kannst die Datei auch auf die Zeichenfläche ziehen oder mit Strg+V einfügen. ${live?.session ? "Im gemeinsamen Raum wird sie verschlüsselt auf den Raum-Server gelegt, damit die anderen sie sehen." : "Sie bleibt auf diesem Gerät, bis du den Plan selbst teilst oder in deiner Betriebs-App speicherst."}` }),
+    h("p", { class: "help", text: `PDF oder Bild (PNG, JPG, WebP, GIF, BMP, SVG). Du kannst die Datei auch auf die Zeichenfläche ziehen oder mit Strg+V einfügen. ${live?.session ? "Im gemeinsamen Raum wird sie verschlüsselt auf den Raum-Server gelegt, damit die anderen sie sehen." : planCustomer() ? "Sie wird mit dem Plan in deiner Betriebs-App gespeichert." : "Sie bleibt auf diesem Gerät, bis du den Plan selbst teilst oder in deiner Betriebs-App speicherst."}` }),
     h("div", { class: "edge-actions" }, load),
     h("div", { class: "field" }, h("label", { for: "pl-pdf-page", text: "PDF-Seite (bei mehrseitigen PDFs)" }), pdfPage));
   if (bg) {
@@ -2785,6 +2787,7 @@ document.addEventListener("visibilitychange", () => document.visibilityState ===
 
 /* ---------------- Betriebs-App: Plan einem Kunden zuordnen ---------------- */
 const planApp = setupPlanApp({ editor, toast, button: $("pl-app-open"), busy: () => !!live?.session || !!live?.previewing, loaded: () => { fitAll(); reminder.saved(); }, keep: save });
+planCustomer = planApp.customer;
 $("pl-app-open").addEventListener("click", () => { planCmdHelp = "appkunde"; renderPanel(); planApp.open(); });
 type Sales = ReturnType<typeof import("./salesView").setupSalesDialog>;
 /** Aus der Betriebs-App: ?papier=… öffnet ein Angebot, eine Rechnung oder die EÜR, ?plan=… einen Plan */
