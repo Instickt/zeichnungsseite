@@ -13,7 +13,7 @@ export interface AccountItem { id: string; art: Area; name: string; am: string; 
 /** Zugestimmt wird je Bereich: Wer seine Mindmap ins Konto legt, hat nicht zu seinen Besprechungen ja gesagt. */
 export type Area = "mindmap" | "besprechung";
 /** `stand`: je Eintrag der Stand, der zuletzt auf beiden Seiten gleich war (Zeit im Konto, Prüfsumme hier); `haken`: bis wohin abgehakte Aufgaben übernommen sind */
-export interface AccountMemory { an: Record<Area, boolean>; wem: string; aktiv: string; stand: Record<string, { am: string; sum: string; zusatz?: string; haken?: string }>; raeume: string[] }
+export interface AccountMemory { an: Record<Area, boolean>; wem: string; aktiv: string; stand: Record<string, { am: string; sum: string; zusatz?: string; haken?: string; v?: number }>; raeume: string[] }
 export class Refused extends Error {}
 /** Hier gibt es kein Konto (mehr): abgemeldet, getrennt oder die App ist nicht freigeschaltet */
 export class NoAccount extends Error {}

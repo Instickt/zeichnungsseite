@@ -76,6 +76,16 @@
 :is(.tt, #tt) .tt-ding.rechts > span { left: 100%; }
 :is(.tt, #tt) .tt-ding.links > span { right: 100%; text-align: right; }
 :is(.tt, #tt) .tt-ding:hover, :is(.tt, #tt) .tt-ding:focus-visible { filter: brightness(1.08); box-shadow: 0 2px 10px rgb(0 0 0 / .25); }
+:is(.tt, #tt) .tt-tafel:not(.schmal) .zieh { cursor: grab; touch-action: pan-y; }
+/* rechter Rand: länger oder kürzer */
+:is(.tt, #tt) .tt-spur .zieh::after { content: ""; position: absolute; inset: 0 0 0 auto; width: 9px; cursor: ew-resize; }
+:is(.tt, #tt) .tt-ding.tt-weg { opacity: .35; }
+:is(.tt, #tt) .tt-reihe.tt-ziel { background: var(--tt-heute); box-shadow: inset 0 0 0 2px var(--tt-an); }
+.tt-zieht, .tt-zieht * { cursor: grabbing !important; user-select: none !important; }
+.tt-geist:is(.tt, #tt) { position: fixed; z-index: 99; inset: 0 auto auto 0; margin: 0; overflow: visible; color: var(--tt-text); display: grid; max-width: 300px; padding: 7px 13px; border: 1.5px solid var(--f); border-left-width: 6px; border-radius: 10px; background: var(--tt-karte); box-shadow: 0 10px 30px rgb(0 0 0 / .4); pointer-events: none; container-type: normal; }
+:is(.tt, #tt) .tt-zurueck { position: sticky; bottom: 10px; z-index: 4; display: flex; align-items: center; gap: 14px; width: fit-content; max-width: 100%; margin: 12px auto 0; padding: 6px 6px 6px 18px; border-radius: 26px; background: var(--tt-text); color: var(--tt-karte); font-weight: 600; box-shadow: 0 8px 26px rgb(0 0 0 / .35); }
+:is(.tt, #tt) .tt-zurueck span { overflow-wrap: anywhere; }
+:is(.tt, #tt) .tt-zurueck button { flex: none; min-height: 44px; padding: 4px 18px; border: 0; border-radius: 99px; background: var(--tt-an); color: var(--tt-an-text); font-weight: 700; }
 :is(.tt, #tt) .tt-ding.erledigt span { text-decoration: line-through; color: var(--tt-leise); }
 :is(.tt, #tt) .tt-ding.spaet { border-color: var(--tt-rot); }
 :is(.tt, #tt) .tt-termin { --f: var(--tt-termin); }
@@ -100,6 +110,7 @@
 :is(.tt, #tt) .tt-astreihe > div:first-child { padding: 11px 12px; }
 :is(.tt, #tt) .tt-astreihe small { display: block; padding-left: 20px; }
 :is(.tt, #tt) .tt-ast { display: flex; gap: 9px; align-items: baseline; overflow-wrap: anywhere; }
+:is(.tt, #tt) .tt-ast.tt-person { align-items: center; } :is(.tt, #tt) .tt-ast.tt-person::before { display: none; }
 :is(.tt, #tt) .tt-ast::before { content: ""; flex: none; width: 11px; height: 11px; border-radius: 4px; background: var(--f); }
 
 /* schmal: Handy oder kleine Spalte */
@@ -132,6 +143,17 @@
 :is(.tt, #tt) .tt-stand { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 18px; }
 :is(.tt, #tt) .tt-stand button { display: grid; justify-items: center; gap: 5px; min-height: 62px; padding: 9px 4px; border: 2px solid var(--tt-linie); border-radius: 14px; background: none; font-weight: 600; font-size: 15px; }
 :is(.tt, #tt) .tt-stand button[aria-pressed="true"] { border-color: var(--tt-an); background: var(--tt-feld); }
+.tt-fenster:is(.tt, #tt) h3 { margin: 18px 0 8px; font-size: 16px; color: inherit; }
+:is(.tt, #tt) .tt-personen, :is(.tt, #tt) .tt-schnell { display: flex; flex-wrap: wrap; gap: 8px; }
+:is(.tt, #tt) .tt-personen button { display: inline-flex; align-items: center; gap: 9px; min-height: 44px; padding: 4px 15px 4px 6px; border: 2px solid var(--tt-linie); border-radius: 99px; background: none; font-weight: 600; font-size: 15px; }
+:is(.tt, #tt) .tt-personen button[aria-pressed="true"] { border-color: var(--tt-an); background: var(--tt-feld); }
+:is(.tt, #tt) .tt-wann { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 10px; }
+:is(.tt, #tt) .tt-wann label { display: grid; gap: 4px; margin: 0; font-size: 15px; font-weight: 600; }
+:is(.tt, #tt) .tt-wann input { box-sizing: border-box; width: 100%; min-width: 0; min-height: 46px; margin: 0; padding: 6px 10px; border: 1.5px solid var(--tt-leise); border-radius: 12px; background: var(--tt-karte); color: inherit; font: inherit; }
+:is(.tt, #tt) .tt-schnell button { min-height: 44px; padding: 4px 16px; border: 1.5px solid var(--tt-linie); border-radius: 99px; background: none; font-weight: 600; font-size: 15px; }
+.tt-fenster:is(.tt, #tt) .spaet { margin: 0 0 8px; } .tt-fenster:is(.tt, #tt) .tt-falsch { margin: 10px 0 0; font-weight: 600; } .tt-fenster:is(.tt, #tt) .tt-falsch:empty { display: none; }
+.tt-fenster:is(.tt, #tt) .tt-personen + h3 { margin-top: 16px; } .tt-fenster:is(.tt, #tt) .tt-wann + .tt-schnell { margin-bottom: 18px; }
+:is(.tt, #tt) .tt-fuss button:disabled { opacity: .45; cursor: default; }
 :is(.tt, #tt) .tt-fuss { display: flex; flex-wrap: wrap; gap: 8px; }
 :is(.tt, #tt) .tt-fuss button { flex: 1 1 auto; min-height: 48px; padding: 6px 18px; border: 2px solid var(--tt-linie); border-radius: 99px; background: none; font-weight: 700; }
 :is(.tt, #tt) .tt-fuss .tt-haupt { border-color: var(--tt-an); background: var(--tt-an); color: var(--tt-an-text); }
