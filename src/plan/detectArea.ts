@@ -77,7 +77,10 @@ export function areaFrame(all: Area, env: { viewport: () => Viewport; isTouch: (
       env.changed();
     },
     onUp(): void { drag = null; },
-    overlay(g: SVGGElement): void {
+    overlay(host: SVGGElement): void {
+      // Finger und Maus gehen an die Zeichenfläche: Die Griffe werden beim Ziehen laufend neu gezeichnet
+      const g = svgEl("g", { "pointer-events": "none" });
+      host.append(g);
       const vp = env.viewport(), P = vp.toScreen({ x: a.x0, y: a.y1 }), Q = vp.toScreen({ x: a.x1, y: a.y0 }), A = vp.toScreen({ x: all.x0, y: all.y1 }), B = vp.toScreen({ x: all.x1, y: all.y0 });
       g.append(svgEl("path", { d: `M${A.x} ${A.y}H${B.x}V${B.y}H${A.x}ZM${P.x} ${P.y}V${Q.y}H${Q.x}V${P.y}Z`, "fill-rule": "evenodd", fill: "rgba(18,22,30,0.62)" }),
         svgEl("rect", { x: P.x, y: P.y, width: Q.x - P.x, height: Q.y - P.y, fill: "none", stroke: "#f2a91c", "stroke-width": 2.5, class: "pl-area-frame" }));

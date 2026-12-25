@@ -84,6 +84,7 @@ const f1 = await frame(M);
 r.check("Handy: Rahmen mit dem Finger an den Ecken ziehen", near(f1.x0, 3000, 400) && near(f1.y0, -13500, 400), JSON.stringify(f1));
 r.check("Handy: Knöpfe sind mindestens 44 px hoch", await M.evaluate(() => [...document.querySelectorAll("#pl-detect-pop button")].every((b) => b.offsetHeight >= 44)));
 await shot(M, "ha-6-handy-bereich");
+await M.waitForTimeout(400); // wie ein echter Finger: ein Tipp unmittelbar nach dem Wischen zählt für den Browser als Doppeltipp
 await M.tap("#pl-area-ok");
 await M.waitForSelector("#pl-detect-sum");
 r.check("Handy: Bürotrakt erkannt", Number((await sum(M)).match(/\d+/)[0]) >= 8, await sum(M));
