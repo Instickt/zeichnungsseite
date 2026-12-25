@@ -219,3 +219,11 @@ body .au-root .au-updown button { min-height: 46px; display: flex; align-items: 
 @media (max-width: 380px) { body .au-root .au-updown button { font-size: 14px; padding: 0 2px; white-space: nowrap; } .au-updown svg { display: none; } }
 .au-ui:has(.au-guide.big) .au-ghost text { display: none; }
 @media (orientation: landscape) and (max-height: 520px) { .au-sheeted .au-note { left: 12px; right: calc(min(26rem, 60%) + 12px); } }
+/* selbst erkannte Raumecke und die Frage nach dem rechten Winkel */
+.au-corner { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; } .au-corner path { fill: none; stroke: #4be38a; stroke-width: 5; stroke-linecap: round; } .au-corner path.o { stroke: rgba(0, 0, 0, .55); stroke-width: 9; } .au-corner circle { fill: #4be38a; stroke: #fff; stroke-width: 3; }
+.au-ghost.seen, .au-sheeted .au-corner { visibility: hidden; }
+.au-ask { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; max-width: 34rem; margin: 0 auto; padding: 10px 12px 12px; border-radius: 16px; background: rgba(12, 15, 19, .9); border: 1px solid rgba(255, 255, 255, .25); } .au-ask p { grid-column: 1 / -1; margin: 0; font-size: 15.5px; font-weight: 700; text-align: center; } body .au-root .au-ask .au-b { min-height: 48px; }
+/* am Handy bleibt das Hilfsbild klein, damit man den Raum sieht */
+html.m body .au-root .au-guide { width: 104px; height: 78px; } html.m body .au-root .au-guide.big { width: min(190px, 45vw); height: auto; }
+html.m body .au-root .au-peek { left: 120px; } html.m body .au-root .au-map:not(.au-map-stand) { top: calc(164px + env(safe-area-inset-top)); }
+@media (orientation: landscape) and (max-height: 520px) { html.m body .au-root .au-map:not(.au-map-stand) { top: 156px; } .au-ask { grid-template-columns: 1fr auto auto; align-items: center; } .au-ask p { grid-column: auto; text-align: left; } .au-ui:has(.au-ask:not([hidden])) .au-hint { display: none; } }
