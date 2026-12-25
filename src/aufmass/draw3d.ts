@@ -5,6 +5,7 @@ import { buildDevice } from "../plan/device3d";
 import { cross, dist, mul, add, sub, unit, UP, v3, type Frame, type V3 } from "./geo";
 import { fmt } from "./text";
 import { farSide, farSurf, legLength, type Along, type Heading, type Surface, type Survey } from "./survey";
+import { runGrips } from "./grips";
 import { toThree } from "./tracker";
 import type { Face, SiteLevel } from "./walk";
 
@@ -138,6 +139,7 @@ export class SurveyScene {
       this.bundle(this.fixed, a, l.to, l.surf, s.along, near ? 1 : 0.16);
       if (!l.through && near) tag({ p: mul(add(a, l.to), 0.5), text: fmt(legLength(r, i)), cls: l.typed ? "au-len au-typed" : "au-len" });
     });
+    for (const g of runGrips(s, here)) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.024, 14, 10), this.mat("#ffffff")); m.position.copy(toThree(g.p)); this.fixed.add(m); }
     this.drawShapes(s, here, tag);
     for (const h of s.holes) {
       if (here && h.room !== here && h.toRoom !== here && !(here === "neu" && !h.toRoom)) continue;
@@ -187,6 +189,11 @@ export class SurveyScene {
     if (l?.heading.lock) this.tube(this.moving, l.from, add(l.from, l.heading.lock, 5000), 3, "#ffd166", 0.55);
     if (l?.to) { this.bundle(this.moving, l.from, l.to, l.heading.surf, along, 0.7); this.tube(this.moving, l.from, l.to, 5, "#ffd166"); }
     for (let i = this.used; i < this.spare.length; i++) this.spare[i].visible = false;
+  }
+  /** Wo im Bild liegt der Punkt? null = hinter der Kamera */
+  spot(t: V3, cam: THREE.Camera, w: number, h: number): { x: number; y: number } | null {
+    this.root.updateWorldMatrix(true, false); const p = toThree(t).applyMatrix4(this.root.matrixWorld).applyMatrix4(cam.matrixWorldInverse); if (p.z > -0.15) return null;
+    p.applyMatrix4(cam.projectionMatrix); return { x: ((p.x + 1) / 2) * w, y: ((1 - p.y) / 2) * h };
   }
   /** Beschriftungen an ihre Stelle im Bild rücken */
   place(cam: THREE.Camera, w: number, h: number): void {

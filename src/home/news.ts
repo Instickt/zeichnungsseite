@@ -16,6 +16,16 @@ export interface NewsItem {
 export const NEWS: NewsItem[] = [
   {
     date: "2026-12-25",
+    area: "Leitungsplanung",
+    title: "Umdrehen, und alles bleibt an seinem Platz",
+    text: "Beim „Maß nehmen mit Kamera“ merkt sich das Handy jetzt das Kamerabild und richtet sich beim Drehen immer wieder daran aus. Sitzt eine Ecke oder ein Punkt der Leitung nicht genau, schiebst du ihn mit dem Finger an die richtige Stelle. Und mit einem Kontrollmaß siehst du, auf wie viele Zentimeter der Raum stimmt.",
+    image: "./news/kamera-ausrichten.webp",
+    imageAlt: "Kamerabild vom Handy: eine Raumecke wird mit dem Finger verschoben, daneben das Kontrollmaß mit dem Ergebnis „Der Raum stimmt“",
+    href: "./planung.html",
+    linkText: "Leitungsplanung öffnen",
+  },
+  {
+    date: "2026-12-25",
     area: "Mindmap & Struktur",
     title: "Aufgaben verschieben, die Mindmap zieht mit",
     text: "In „Wer macht was“ ziehst du eine Aufgabe jetzt auf einen anderen Tag oder zu einer anderen Person. Am rechten Rand machst du sie länger oder kürzer, am Handy geht es über das Fenster der Aufgabe. Mindmap und Roadmap übernehmen es von selbst, und in der Roadmap stehen jetzt auch die Termine aus dem Teamkalender von „Mein Betrieb“.",
