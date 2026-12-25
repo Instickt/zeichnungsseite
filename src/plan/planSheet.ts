@@ -90,7 +90,14 @@ function visibleElements(page: PlanPage): PlanElement[] {
 export function contentBounds(page: PlanPage, withBackground: boolean): { minX: number; maxX: number; minY: number; maxY: number } | null {
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
   const add = (p: Point) => { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y); };
-  for (const e of visibleElements(page)) for (const q of handlesOf(e)) add(q);
+  for (const e of visibleElements(page)) {
+    for (const q of handlesOf(e)) add(q);
+    // Geräte haben nur einen Griff in der Mitte: ihre Ecken zählen mit, sonst ist ein Gerät am Rand abgeschnitten
+    if (e.type === "device" && e.width && e.depth) {
+      const w = e.width / 2, d = e.depth / 2, a = (e.rotation * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+      for (const [x, y] of [[-w, -d], [w, -d], [w, d], [-w, d]]) add({ x: e.at.x + x * c - y * s, y: e.at.y + x * s + y * c });
+    }
+  }
   const bg = withBackground && page.backgroundVisible ? pageBgRect(page) : null;
   if (bg) { add({ x: bg.minX, y: bg.minY }); add({ x: bg.maxX, y: bg.maxY }); }
   if (!Number.isFinite(minX)) return null;

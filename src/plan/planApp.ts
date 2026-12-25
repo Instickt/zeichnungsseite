@@ -4,10 +4,13 @@
  * Nur im Shop und nur angemeldet. Im Plan selbst steht nur eine Kennung, nie der Name des Kunden.
  */
 import { computeBom } from "./bom";
+import { customerPages, customerPayload } from "./customerPayload";
 import { Refused, appHere, askApp, checksum } from "./appSync";
 import { rights } from "./appRights";
 import type { PlanEditor } from "./editor";
+import { hasLevels } from "./levels";
 import { emptyPlanProject } from "./model";
+import { pack, unpack } from "./pack";
 import { planPicture } from "./planSheet";
 import { parsePlan, serializePlan, type PlanFile } from "./storage";
 
@@ -17,27 +20,27 @@ interface Known { konto: string; kunde: string; person: string; name: string; fa
 type Toast = (t: string, k?: "info" | "error") => void;
 interface Env { editor: PlanEditor; toast: Toast; button: HTMLElement; /** gemeinsamer Raum oder Vorschau: nie speichern */ busy: () => boolean; loaded: () => void; keep: () => void; /** erst hier sichern, dann die Seite verlassen */ leave: (to: string) => void }
 
-const K = "bkbcadx-app-plaene-v1", PART = 440_000, PARTS = 24, WAIT = 15_000;
+const K = "bkbcadx-app-plaene-v1", PARTS = 24, WAIT = 15_000;
 const text = (f: PlanFile) => serializePlan({ project: { ...f.project, activePageId: "" }, assets: f.assets });
 const all = (): Record<string, Known> => { try { const v = JSON.parse(localStorage.getItem(K) ?? "{}"); return v && typeof v === "object" ? v : {}; } catch { return {}; } };
 const remember = (id: string, k: Known | null) => { const v = all(); if (k) v[id] = k; else delete v[id]; try { localStorage.setItem(K, JSON.stringify(v)); } catch { /* Speicher voll */ } };
 
-/** Plan packen und in Stücke teilen, die in einen Eintrag passen */
-export async function pack(s: string): Promise<string[]> {
-  const u = new Uint8Array(await new Response(new Blob([s]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer());
-  let b = ""; for (let i = 0; i < u.length; i += 8192) b += String.fromCharCode(...u.subarray(i, i + 8192));
-  const t = btoa(b), out: string[] = []; for (let i = 0; i < t.length; i += PART) out.push(t.slice(i, i + PART));
-  return out;
-}
-export async function unpack(parts: string[]): Promise<string> {
-  const u = Uint8Array.from(atob(parts.join("")), (c) => c.charCodeAt(0));
-  return new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
-}
 /** Stückliste für „Aus dem Leitungsplan“ beim Angebot in der App: Gruppe, Bezeichnung, Ausführung, Menge (null = offen), Einheit */
 export function material(p: PlanFile["project"]): string {
   const rows = computeBom(p).filter((x) => !x.excluded).map((x) => ({ g: x.group, t: x.text, s: x.spec, m: x.qty, e: x.unit }));
   let b = ""; for (const c of new TextEncoder().encode(JSON.stringify(rows))) b += String.fromCharCode(c);
   return btoa(b);
+}
+/**
+ * Bereinigte 3D-Ansicht für die Seite des Kunden in der App: ohne Notizen und Messlinien, wie „Für Kunden teilen“. Der Kunde sieht
+ * sie erst, wenn der Betrieb sie in der App freigibt. Leer, wenn es nichts zu zeigen gibt oder sie zu groß ist.
+ */
+export async function viewParts(f: PlanFile): Promise<[string, string][]> {
+  if (!customerPages(f.project).length) return [];
+  // „-3d“: Es gibt Räume oder mehrere Ebenen, die App verspricht dem Kunden dann eine 3D-Ansicht
+  const solid = customerPages(f.project).some((g) => hasLevels(g) || g.elements.some((e) => e.type === "wall"));
+  const parts = await pack(JSON.stringify(await customerPayload(f.project, f.assets)));
+  return parts.length > 6 ? [] : parts.map((p, i) => [`ansicht-${i}-${parts.length}${solid ? "-3d" : ""}`, p]);
 }
 /** Kleines Bild vom Plan, weißer Grund, höchstens 640 × 460 */
 async function picture(f: PlanFile): Promise<string> {
@@ -93,6 +96,9 @@ export function setupPlanApp(env: Env): { open: () => void; openRemote: (id: str
   /** Die Stückliste liegt neben dem Plan. Fehlt sie, geht alles andere trotzdem. */
   const sendMaterial = (plan: string, fassung: string, p: PlanFile["project"]) => askApp("", { art: "planteil", konto, plan, fassung, nr: "material", daten: material(p) }).then(() => undefined, () => undefined);
 
+  /** Wie die Stückliste: Fehlt die 3D-Ansicht, geht alles andere trotzdem. */
+  const sendView = async (plan: string, fassung: string, f: PlanFile): Promise<void> => { try { for (const [nr, daten] of await viewParts(f)) await askApp("", { art: "planteil", konto, plan, fassung, nr, daten }); } catch { /* beim nächsten Speichern */ } };
+
   async function list(): Promise<boolean> {
     const d = await askApp("?plaene");
     if (d.stand !== "da") return false;
@@ -107,6 +113,7 @@ export function setupPlanApp(env: Env): { open: () => void; openRemote: (id: str
     const fassung = [...crypto.getRandomValues(new Uint8Array(6))].map((x) => x.toString(16).padStart(2, "0")).join("");
     const jobs: [string, string][] = [["bild", await picture(f)], ...parts.map((p, i): [string, string] => [String(i), p])];
     for (let i = 0; i < jobs.length; i += 3) await Promise.all(jobs.slice(i, i + 3).map(async ([nr, daten]) => { if (!(await askApp("", { art: "planteil", konto, plan, fassung, nr, daten })).ok) throw new Refused("Du bist nicht mehr angemeldet. Öffne die Betriebs-App und melde dich dort an."); }));
+    await sendView(plan, fassung, f); // vor dem Umschalten, damit der Kunde nie vor einer leeren Seite steht
     const r = await askApp("", { art: "plan", konto, plan, kunde, name, fassung, teile: parts.length, basis });
     if (r.anders) return r.anders as AppPlan;
     if (!r.plan) throw new Error("plan");
@@ -154,8 +161,8 @@ export function setupPlanApp(env: Env): { open: () => void; openRemote: (id: str
       pf.project.appPlan = id;
       if (await list()) remember(id, { konto, kunde: first.kunde, person: people.find((p) => p.id === first.kunde)?.name ?? "", name: first.name, fassung: first.fassung, sum: checksum(text(pf)) });
       editor.load(pf.project, pf.assets); env.loaded(); drawBack(); toast(`„${first.name}“ aus der Betriebs-App geöffnet.`);
-      // Pläne von früher haben noch keine Stückliste in der App
-      if (mayEdit()) void askApp(`?plan=${id}&teil=material`).then((d) => (d.daten === "" ? sendMaterial(id, first.fassung, pf.project) : undefined), () => undefined);
+      // Pläne von früher haben noch keine Stückliste und keine 3D-Ansicht in der App
+      if (mayEdit()) void askApp(`?plan=${id}&teil=material`).then(async (d) => { if (d.daten === "") await sendMaterial(id, first.fassung, pf.project); if (d.ansicht === false) await sendView(id, first.fassung, pf); }).catch(() => undefined);
       return true;
     } catch (e) { toast(fail(e), "error"); return false; }
   }
@@ -174,7 +181,7 @@ export function setupPlanApp(env: Env): { open: () => void; openRemote: (id: str
         stop = ""; dlg.close(); toast(`Der Plan liegt jetzt bei ${person} in deiner Betriebs-App. Änderungen speichern sich dort von selbst.`);
       } catch (e) { toast(fail(e), "error"); go.disabled = false; go.textContent = mine ? "Speichern" : "Zuordnen"; }
     }, "primary");
-    show(el("p", { class: "help" }, mine ? `Dieser Plan liegt in deiner Betriebs-App. ${info || "Änderungen speichern sich dort von selbst."}` : "Der Plan wird in deinem Konto bei Shop-BKB gespeichert. In der Betriebs-App siehst du ihn mit einem kleinen Bild beim Kunden. Dein Kunde sieht ihn nicht."),
+    show(el("p", { class: "help" }, mine ? `Dieser Plan liegt in deiner Betriebs-App. ${info || "Änderungen speichern sich dort von selbst."}` : "Der Plan wird in deinem Konto bei Shop-BKB gespeichert. In der Betriebs-App siehst du ihn mit einem kleinen Bild beim Kunden. Dein Kunde sieht ihn erst, wenn du ihn dort für ihn freigibst."),
       el("label", { class: "field" }, el("span", {}, "Kunde"), who), el("label", { class: "field" }, el("span", {}, "Name vom Plan"), name),
       ...(mine ? [el("p", {}, link(`/app#kunde/${now}`, "Kunde in der Betriebs-App öffnen"))] : []),
       actions(...(mine ? [btn("pl-app-off", "Zuordnung lösen", () => release(mine))] : []), close(), go));

@@ -52,3 +52,8 @@ body.bkb dialog.ov-zoom { width: 100vw; height: 100dvh; max-width: none; max-hei
 /* 3D über der Kundenübersicht: ganzer Bildschirm, nur was hier auch etwas bewirkt */
 .ov-page .pl-3d-bar button:disabled { display: none; } html.m .ov-page dialog.pl-3d-viewer { inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; border-radius: 0; }
 html.m .ov-page .pl-3d-viewer .pl-3d-title { flex: 1 1 60% !important; order: -1; min-width: 0; } html.m .ov-page .pl-3d-viewer #pl-3d-close { order: -2; } html.m .ov-page .pl-3d-viewer .pl-3d-bar button { min-height: 44px; }
+
+/* Aus der Betriebs-App geöffnet: der Weg zurück zur Seite des Kunden */
+.ansicht-back { display: flex; align-items: center; width: fit-content; min-height: 44px; margin: 10px max(20px, calc((100vw - 1240px) / 2)) 0; padding: 0 18px 0 12px; border-radius: 999px; background: #fff; border: 1px solid #c3ccd4; color: #12181f !important; font-weight: 600; text-decoration: none; }
+.ansicht-back::before { content: ""; width: 9px; height: 9px; margin: 0 10px 0 6px; border: solid currentColor; border-width: 0 0 2px 2px; transform: rotate(45deg); }
+.ansicht-back:hover { background: #eef4f8; }
