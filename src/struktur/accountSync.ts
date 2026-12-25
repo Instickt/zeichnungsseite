@@ -6,7 +6,7 @@
 import { account, accountPossible, agreed, list, memory, NoAccount, otherAccount, reachable, reason, remember, stop, syncing, when, type AccountItem, type AccountList } from "../account";
 import { accountDialog, actions, askAccount, button, choose, closeAccountDialog, el } from "../accountUi";
 import { checksum } from "../plan/appSync";
-import { count, parse, serialize, type StrukturDoc } from "./model";
+import { applyTicks, count, parse, serialize, type StrukturDoc, type Ticks } from "./model";
 
 export interface MapHooks {
   doc(): StrukturDoc;
@@ -14,6 +14,8 @@ export interface MapHooks {
   take(d: StrukturDoc): void;
   /** andere Mindmap aus dem Konto öffnen */
   open(d: StrukturDoc, name: string): void;
+  /** zu einem Thema springen */
+  show(topic: string): void;
   newMap(): void;
   save(): void;
   /** gerade nicht anfassen: gemeinsamer Raum oder Text in Arbeit */
@@ -30,6 +32,8 @@ export interface MapSync {
   /** Rückgängig nach einem Wechsel: wieder die Mindmap von davor */
   back(snapshot: string): void;
   sync(): Promise<void>;
+  /** Von der Tafel „Wer macht was“: Mindmap öffnen und die Aufgabe zeigen */
+  goTo(map: string, topic: string): Promise<void>;
 }
 const PULL = 60_000;
 const data = (d: StrukturDoc): unknown => JSON.parse(serialize(d));
@@ -47,8 +51,8 @@ export function setupMapSync(x: MapHooks, delay = 1500): MapSync {
   /** Sichert einen Stand unter seiner Kennung. */
   const put = async (id: string, d: StrukturDoc): Promise<void> => {
     const m = memory(), was = m.stand[id], body = data(d), sum = checksum(body); if (was?.sum === sum) return;
-    const name = `${d.root.text.trim() || "Mindmap"}${was?.zusatz ?? ""}`, r = await account({ art: "sichern", was: "mindmap", id, basis: was?.am ?? "", name, daten: body });
-    if (typeof r.am === "string") { const am = r.am; remember((n) => { n.stand[id] = { ...n.stand[id], am, sum }; }); return; }
+    const name = `${d.root.text.trim() || "Mindmap"}${was?.zusatz ?? ""}`, r = await account({ art: "sichern", was: "mindmap", id, basis: was?.am ?? "", name, daten: body, haken: was?.haken ?? "" });
+    if (typeof r.am === "string") { const am = r.am; remember((n) => { n.stand[id] = { ...n.stand[id], am, sum }; }); if (r.haken) again = true; return; } // abgehakte Aufgaben warten: gleich abholen
     if (r.weg) { // anderswo gelöscht: hier bleibt sie, aber nur auf dem Gerät
       remember((n) => { delete n.stand[id]; if (n.aktiv === id) n.aktiv = "-"; }); x.toast("Diese Mindmap wurde im Konto gelöscht. Sie liegt jetzt nur noch auf diesem Gerät."); return;
     }
@@ -70,11 +74,12 @@ export function setupMapSync(x: MapHooks, delay = 1500): MapSync {
       const id = m.aktiv, was = m.stand[id], sum = checksum(data(d));
       if (!was || was.sum !== sum) await put(id, d);
       else {
-        const { eintrag } = await account({ art: "hole", id }) as { eintrag: { am: string; daten: unknown } };
-        if (eintrag.am !== was.am && !x.busy() && memory().aktiv === id && checksum(data(x.doc())) === was.sum) {
-          const next = parse(JSON.stringify(eintrag.daten)); x.take(next);
-          remember((n) => { n.stand[id] = { ...was, am: eintrag.am, sum: checksum(data(next)) }; });
-        }
+        const { eintrag } = await account({ art: "hole", id, wem: m.wem }) as { eintrag: { am: string; daten: unknown; haken?: Ticks } };
+        const next = eintrag.am !== was.am ? parse(JSON.stringify(eintrag.daten)) : parse(JSON.stringify(data(x.doc()))), before = checksum(data(next)), ticks = applyTicks(next.root, eintrag.haken, was.haken ?? "");
+        if ((eintrag.am !== was.am || ticks.changed) && !x.busy() && memory().aktiv === id && checksum(data(x.doc())) === was.sum) {
+          x.take(next); if (ticks.changed) again = true; // der neue Stand kommt gleich zurück ins Konto
+          remember((n) => { n.stand[id] = { ...was, am: eintrag.am, sum: before, haken: ticks.until }; });
+        } else if (ticks.until !== (was.haken ?? "") && !ticks.changed) remember((n) => { if (n.stand[id]) n.stand[id].haken = ticks.until; });
       }
       show("an"); told = false;
     } catch (e) {
@@ -106,12 +111,12 @@ export function setupMapSync(x: MapHooks, delay = 1500): MapSync {
   };
   const openMap = async (id: string): Promise<void> => {
     if (memory().aktiv === id) { closeAccountDialog(); return; }
-    const { eintrag } = await account({ art: "hole", id }) as { eintrag: AccountItem & { daten: unknown } };
+    const { eintrag } = await account({ art: "hole", id }) as { eintrag: AccountItem & { daten: unknown; haken?: Ticks } };
     if (!(await keepOwn())) return;
-    const next = parse(JSON.stringify(eintrag.daten));
+    const next = parse(JSON.stringify(eintrag.daten)), sum = checksum(data(next)), ticks = applyTicks(next.root, eintrag.haken, "");
     x.open(next, eintrag.name); // ruft leave() für die bisherige auf
-    remember((n) => { n.aktiv = id; n.stand[id] = { ...n.stand[id], am: eintrag.am, sum: checksum(data(next)) }; });
-    clearTimeout(timer); closeAccountDialog(); show("an");
+    remember((n) => { n.aktiv = id; n.stand[id] = { ...n.stand[id], am: eintrag.am, sum, haken: ticks.until }; });
+    clearTimeout(timer); closeAccountDialog(); show("an"); if (ticks.changed) void sync();
   };
   const draw = (l: AccountList): void => {
     const maps = l.liste.filter((i) => i.art === "mindmap"), active = memory().aktiv, box = el("ul", { class: "konto-liste" });
@@ -142,8 +147,8 @@ export function setupMapSync(x: MapHooks, delay = 1500): MapSync {
 
   /* ---------- Start ---------- */
   const start = async (): Promise<void> => {
-    const q = new URLSearchParams(location.search), want = q.get("konto");
-    if (want) { q.delete("konto"); history.replaceState(null, "", `${location.pathname}${q.size ? `?${q}` : ""}${location.hash}`); }
+    const q = new URLSearchParams(location.search), want = q.get("konto"), topic = q.get("thema") ?? "";
+    if (want) { q.delete("konto"); q.delete("thema"); history.replaceState(null, "", `${location.pathname}${q.size ? `?${q}` : ""}${location.hash}`); }
     if (!accountPossible()) return;
     if (!reachable()) { x.button.hidden = false; show(agreed("mindmap") ? "wartet" : "aus"); return; } // Windows-Programm ohne Code
     // Nur der Shop weiß, ob das Konto die App hat. Ohne sie bleibt der Knopf weg.
@@ -154,7 +159,7 @@ export function setupMapSync(x: MapHooks, delay = 1500): MapSync {
     if (!want) { show(agreed("mindmap") ? "an" : "aus"); await sync(); return; }
     const go = async () => {
       show("an"); document.querySelector<HTMLDialogElement>("#sm-new-dialog")?.close();
-      try { if (want !== "neu") await openMap(want); else if (await keepOwn()) x.newMap(); } catch (e) { x.toast(reason(e), true); }
+      try { if (want !== "neu") { await openMap(want); if (topic) x.show(topic); } else if (await keepOwn()) x.newMap(); } catch (e) { x.toast(reason(e), true); }
     };
     if (agreed("mindmap")) { await go(); return; }
     // Auch aus der App wird erst gefragt, denn die Adresse kann jeder verlinken. Was hier schon liegt, bleibt auf dem Gerät.
@@ -167,6 +172,11 @@ export function setupMapSync(x: MapHooks, delay = 1500): MapSync {
   void start();
   return {
     changed, leave, sync,
+    async goTo(map, topic) {
+      if (x.busy()) { x.toast("Das geht gerade nicht, solange du in einem gemeinsamen Raum bist.", true); return; }
+      const go = async () => { try { await openMap(map); x.show(topic); } catch (e) { x.toast(reason(e), true); } };
+      if (syncing("mindmap")) await go(); else askAccount("mindmap", () => { remember((n) => { n.aktiv = worth(x.doc()) ? "-" : ""; }); void go(); }, worth(x.doc()) ? "Die Mindmap, die hier gerade offen ist, bleibt auf diesem Gerät. Vor dem Wechsel wirst du gefragt." : "");
+    },
     back(s) {
       const id = before.get(s), now = memory().aktiv; if (!id || id === now || !agreed("mindmap")) return;
       const d = x.doc(); if (now && now !== "-") { before.set(JSON.stringify(d), now); void put(now, parse(JSON.stringify(d))).catch(failed); }

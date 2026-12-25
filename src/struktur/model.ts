@@ -23,6 +23,8 @@ export interface Topic {
   start?: string;
   end?: string;
   owner?: string;
+  /** Person aus dem Team von „Mein Betrieb“, der Name steht zusätzlich in owner */
+  who?: string;
   /** Verknüpfung: Bereich der Anwendung oder Webadresse */
   link?: string;
   collapsed?: boolean;
@@ -280,6 +282,7 @@ export function cleanTopic(x: unknown, depth = 0): Topic | null {
   if (isIso(o.start)) t.start = o.start;
   if (isIso(o.end)) t.end = o.end;
   if (typeof o.owner === "string") t.owner = o.owner.slice(0, 200);
+  if (typeof o.who === "string" && t.owner) t.who = o.who.slice(0, 60);
   if (typeof o.link === "string" && (o.link.startsWith("area:") || /^https?:\/\//.test(o.link))) t.link = o.link;
   if (o.collapsed === true) t.collapsed = true;
   if (o.fresh === true) t.fresh = true;
@@ -326,6 +329,7 @@ export function mergeDocs(mine: StrukturDoc, theirs: StrukturDoc): MergeResult {
   const mergeInto = (m: Topic, t: Topic) => {
     res.merged++;
     const diffs: string[] = [];
+    if (t.who && !m.who && (!m.owner || m.owner === t.owner)) m.who = t.who;
     for (const f of FIELDS) {
       const a = m[f], b = t[f];
       if (b === undefined || b === "") continue;
@@ -346,6 +350,17 @@ export function mergeDocs(mine: StrukturDoc, theirs: StrukturDoc): MergeResult {
   if (topicKey(doc.root.text) === topicKey(theirs.root.text)) mergeInto(doc.root, theirs.root);
   else doc.root.children.push(cloneNew(theirs.root)); // anderes Hauptthema: als eigener Ast dazu
   return { doc, ...res };
+}
+
+/** Stände, die jemand in „Mein Betrieb“ oder auf der Tafel abgehakt hat, in die Mindmap übernehmen. Zurück kommt, bis wohin das erledigt ist. */
+export type Ticks = Record<string, { status: string; am: string }>;
+export function applyTicks(root: Topic, ticks: Ticks | undefined, since: string): { changed: boolean; until: string } {
+  let changed = false, until = since;
+  for (const [id, x] of Object.entries(ticks ?? {})) {
+    if (x.am <= since) continue; if (x.am > until) until = x.am;
+    const t = find(root, id); if (t?.status && t.status !== x.status && (x.status === "offen" || x.status === "arbeit" || x.status === "erledigt")) { t.status = x.status; changed = true; }
+  }
+  return { changed, until };
 }
 
 /** grüne Markierung „neu aus dem Link“ entfernen */
