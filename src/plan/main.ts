@@ -1862,7 +1862,7 @@ function backgroundSection(): HTMLElement {
   const pdfPage = h("input", { id: "pl-pdf-page", type: "number", min: "1", value: String(pdfPageWanted), inputmode: "numeric" });
   pdfPage.addEventListener("change", () => (pdfPageWanted = Math.max(1, parseInt(pdfPage.value, 10) || 1)));
   const sec = section("Hallenplan, Grundriss oder Foto",
-    h("p", { class: "help", text: `PDF oder Bild (PNG, JPG, WebP, GIF, BMP, SVG). Du kannst die Datei auch auf die Zeichenfläche ziehen oder mit Strg+V einfügen. ${live?.session ? "Im gemeinsamen Raum wird sie verschlüsselt auf den Raum-Server gelegt, damit die anderen sie sehen." : "Sie wird nur auf diesem Gerät geöffnet, nichts wird hochgeladen."}` }),
+    h("p", { class: "help", text: `PDF oder Bild (PNG, JPG, WebP, GIF, BMP, SVG). Du kannst die Datei auch auf die Zeichenfläche ziehen oder mit Strg+V einfügen. ${live?.session ? "Im gemeinsamen Raum wird sie verschlüsselt auf den Raum-Server gelegt, damit die anderen sie sehen." : "Sie bleibt auf diesem Gerät, bis du den Plan selbst teilst oder in deiner Betriebs-App speicherst."}` }),
     h("div", { class: "edge-actions" }, load),
     h("div", { class: "field" }, h("label", { for: "pl-pdf-page", text: "PDF-Seite (bei mehrseitigen PDFs)" }), pdfPage));
   if (bg) {
