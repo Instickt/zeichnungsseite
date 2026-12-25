@@ -239,9 +239,9 @@ export const CMD_HELP_PLAN: Record<string, HelpStep> = {
   },
   detect: {
     id: "detect", title: "Aus Grundriss zeichnen",
-    text: "Grundriss einfügen (PDF oder Bild) und den Maßstab festlegen. Dann „Aus Grundriss zeichnen“ antippen: Wände, Türen und Fenster erscheinen gelb und schräg im Raum. Wandhöhe eintippen: Die Wände wachsen mit. Ziehen dreht die Ansicht. Falsches im Plan antippen: Tür → Fenster → weglassen, Wand → weglassen. Dann „Übernehmen“.",
+    text: "Grundriss einfügen (PDF oder Bild) und den Maßstab festlegen. Dann „Aus Grundriss zeichnen“ antippen: Wände, Türen und Fenster erscheinen gelb und schräg im Raum. Wandhöhe eintippen: Die Wände wachsen mit. Ziehen dreht die Ansicht. Falsches im Plan antippen: Tür → Fenster → weglassen, Wand → weglassen. Dann „Übernehmen“. Liegen auf der Ebene schon alte Wände, ersetzt sie ein Haken im Fenster.",
     why: "Du musst den Grundriss nicht mehr von Hand nachzeichnen.",
-    important: "Die Erkennung läuft nur auf deinem Gerät. Längen und Breiten sind aus dem Bild gemessen, bitte an einem Maß prüfen. Türhöhe: Standard 220 cm. Fensterhöhe und Brüstung bleiben offen.",
+    important: "Betten, Sofas, Schränke, Küchen und Treppen werden nicht als Wände gezeichnet. Die Erkennung läuft nur auf deinem Gerät. Längen und Breiten sind aus dem Bild gemessen, bitte an einem Maß prüfen. Türhöhe: Standard 220 cm. Fensterhöhe und Brüstung bleiben offen.",
     svg: helpDetect,
   },
   view3d: {

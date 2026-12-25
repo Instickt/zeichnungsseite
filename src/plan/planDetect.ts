@@ -8,6 +8,7 @@
  * Was nicht eindeutig ist, wird als „unsicher“ gemeldet oder weggelassen – nie geraten.
  */
 import type { Point } from "../viewport";
+import { wallNet } from "./wallNet";
 
 export interface DetectInput {
   width: number;
@@ -39,18 +40,20 @@ export interface DetectResult {
   openings: FoundOpening[];
   /** Schieflage des Plans in Grad (0 = gerade) */
   skew: number;
+  /** Maßstab passt offensichtlich nicht: um diesen Faktor geändert ergäbe sich ein stimmiges Haus (z. B. 0,1) */
+  scaleHint?: number;
 }
 
 type Mask = Uint8Array;
 interface Img { w: number; h: number; s: number; ink: Mask; blue: Mask }
 interface Seg { a: number; b: number; y0: number; y1: number }
-interface LineOpening { kind: "door" | "window"; a: number; b: number; hinge: "a" | "b" | null; side: -1 | 1; sure: boolean }
+interface LineOpening { kind: "door" | "window"; a: number; b: number; hinge: "a" | "b" | null; side: -1 | 1; sure: boolean; /** Türbogen im Plan zu sehen (nicht nur ein Strich) */ arc?: boolean }
 interface LineWall extends Seg { openings: LineOpening[] }
 
 /* Grenzen in mm – nur zum Aussortieren, sie werden nie als Maß eingetragen */
 const MIN_THICK = 55, MAX_THICK = 650, MAX_HOLLOW = 540, MIN_WALL = 500, MIN_OPEN = 400, MAX_OPEN = 5000;
 const EMPTY_DOOR: [number, number] = [600, 1350];
-const MAX_SIDE = 2200;
+const MAX_SIDE = 2200, MAX_SIDE_BIG = 4000, FINE_MM = 18;
 
 const median = (v: number[]): number => { const s = [...v].sort((a, b) => a - b); return s[s.length >> 1] ?? 0; };
 
@@ -60,7 +63,9 @@ interface Work { w: number; h: number; lum: Uint8Array; blue: Mask; f: number; i
 
 /** Verkleinern; dünne Striche bleiben dabei dunkel genug (halb Mittelwert, halb dunkelster Punkt). */
 function prepare(inp: DetectInput): Work {
-  const f = Math.max(1, Math.max(inp.width, inp.height) / MAX_SIDE, 8 / inp.mmPerPx > 1 ? Math.min(8 / inp.mmPerPx, 4) : 1);
+  // große Gebäude feiner lesen, sonst sind dünne Innenwände nur noch zwei Punkte breit
+  const side = Math.max(inp.width, inp.height), top = Math.max(MAX_SIDE, Math.min(MAX_SIDE_BIG, (side * inp.mmPerPx) / FINE_MM));
+  const f = Math.max(1, side / top, 8 / inp.mmPerPx > 1 ? Math.min(8 / inp.mmPerPx, 4) : 1);
   const w = Math.max(1, Math.floor(inp.width / f)), h = Math.max(1, Math.floor(inp.height / f));
   const lum = new Uint8Array(w * h), blue = new Uint8Array(w * h), d = inp.data;
   for (let y = 0; y < h; y++) {
@@ -349,32 +354,32 @@ function segments(M: Mask, w: number, h: number, s: number): Seg[] {
 }
 
 /** Türbogen oder offenes Türblatt an einer Öffnung [a,b] in der Wand y0..y1 suchen. */
-function findSwing(im: Img, a: number, b: number, y0: number, y1: number, leaf: boolean): { hinge: "a" | "b" | null; side: -1 | 1 } | null {
+function findSwing(im: Img, a: number, b: number, y0: number, y1: number, leaf: boolean): { hinge: "a" | "b" | null; side: -1 | 1; arc: boolean } | null {
   const { ink, w, h, s } = im, W = b - a, tol = Math.max(1, Math.round(22 / s));
   const at = (x: number, y: number) => { const X = Math.round(x), Y = Math.round(y); return X >= 0 && Y >= 0 && X < w && Y < h && ink[Y * w + X] === 1; };
   const arc = (cx: number, cy: number, dir: number, side: number, R: number): number => {
     let hit = 0, clear = 0;
-    const n = 26;
+    const n = 26, need = Math.ceil(n * 0.74);
     for (let i = 0; i < n; i++) {
       const t = ((12 + (66 * i) / (n - 1)) * Math.PI) / 180, co = Math.cos(t) * dir, si = Math.sin(t) * side;
       let on = false;
       for (let d = -tol; d <= tol && !on; d++) on = at(cx + co * (R + d), cy + si * (R + d));
-      if (on) hit++;
+      if (on) hit++; else if (hit + n - 1 - i < need) return 0; // reicht nicht mehr
       if (!at(cx + co * (R - 3 * tol - 2), cy + si * (R - 3 * tol - 2)) || !at(cx + co * (R + 3 * tol + 2), cy + si * (R + 3 * tol + 2))) clear++;
     }
     return clear >= n * 0.7 ? hit / n : 0;
   };
-  let best: { hinge: "a" | "b" | null; side: -1 | 1; q: number } | null = null;
+  let best: { hinge: "a" | "b" | null; side: -1 | 1; arc: true; q: number } | null = null;
   const T = y1 - y0;
   for (const side of [-1, 1] as const) for (const cy of [side < 0 ? y0 : y1, (y0 + y1) / 2, side < 0 ? y1 : y0]) {
     for (let r = 0.82; r <= 1.12; r += 0.02) for (const hinge of ["a", "b"] as const) for (const off of [0, 0.06]) {
       const cx = hinge === "a" ? a + W * off : b - W * off, q = arc(cx, cy, hinge === "a" ? 1 : -1, side, W * r);
-      if (q > (best?.q ?? 0.74)) best = { hinge, side, q };
+      if (q > (best?.q ?? 0.74)) best = { hinge, side, arc: true, q };
     }
     // zweiflügelig: zwei Bögen mit halber Breite
     if (W * s >= 1100) for (let r = 0.42; r <= 0.54; r += 0.02) {
       const q = Math.min(arc(a, cy, 1, side, W * r), arc(b, cy, -1, side, W * r));
-      if (q > (best?.q ?? 0.74)) best = { hinge: null, side, q };
+      if (q > (best?.q ?? 0.74)) best = { hinge: null, side, arc: true, q };
     }
   }
   if (best || !leaf) return best;
@@ -385,7 +390,7 @@ function findSwing(im: Img, a: number, b: number, y0: number, y1: number, leaf: 
       let n = 0, len = 0;
       const from = Math.max(2, T * 0.15), to = W * 0.85;
       for (let t = from; t < to; t++) { len++; if (at(x + d, y + side * t)) n++; }
-      if (len > 6 && n / len > 0.9 && !at(x + d, y + side * W * 1.3) && !at(x + d - tol * 3 - 2, y + side * W * 0.5) && !at(x + d + tol * 3 + 2, y + side * W * 0.5)) return { hinge, side };
+      if (len > 6 && n / len > 0.9 && !at(x + d, y + side * W * 1.3) && !at(x + d - tol * 3 - 2, y + side * W * 0.5) && !at(x + d + tol * 3 + 2, y + side * W * 0.5)) return { hinge, side, arc: false };
     }
   }
   return null;
@@ -410,6 +415,7 @@ function scanLines(im: Img, M: Mask, solid: boolean): LineWall[] {
       full[x] = boxSum(II, w, h, x, y0, x + 1, y1) >= T * 0.85 ? 1 : 0;
       fill[x] = boxSum(IM, w, h, x, y0, x + 1, y1) / T;
     }
+    const solidAt = (a: number, b: number) => boxSum(IM, w, h, a, y0, b, y1) >= (b - a) * T * 0.7;
     type Item = { a: number; b: number; type: "wall" | "break" | "open"; mid?: number; faces?: boolean; o?: LineOpening };
     const items: Item[] = [];
     for (let x = 0; x < w;) {
@@ -424,6 +430,14 @@ function scanLines(im: Img, M: Mask, solid: boolean): LineWall[] {
     function classify(a: number, b: number, on: boolean): Item {
       const W = b - a, mm = W * s;
       if (mm < MIN_OPEN) return { a, b, type: on || W <= 2 ? "wall" : "break" };
+      // eine Öffnung braucht auf beiden Seiten Wand
+      const firm = solidAt(a - small, a) && solidAt(b, b + small);
+      if (!on && !firm) return { a, b, type: "break" };
+      const i = look(a, b, on);
+      return i.type === "open" && !firm ? { a, b, type: "break" } : i;
+    }
+    function look(a: number, b: number, on: boolean): Item {
+      const W = b - a, mm = W * s;
       const e = Math.max(1, Math.round(W * 0.06));
       const m = Math.max(1, Math.round(T * 0.12));
       let blank = 0, dark = 0, lines = 0, mid = 0, faces = 0, inLine = false;
@@ -449,8 +463,9 @@ function scanLines(im: Img, M: Mask, solid: boolean): LineWall[] {
         if (solid && blank >= T * 0.4 && faces >= 2) return win();
         return { ...base, type: "wall" };
       }
-      const sw = mm <= 2600 ? findSwing(im, a, b, y0, y1, true) : null;
-      if (sw) return { ...base, type: "open", o: { kind: "door", a, b, ...sw, sure: true } };
+      const sw = mm <= 2600 ? findSwing(im, a, b, y0, y1, mm <= EMPTY_DOOR[1]) : null;
+      // ein Bett oder Schrank unter dem Fenster sieht aus wie ein Türblatt: die Linien in der Wand zählen mehr
+      if (sw && (sw.arc || !(faces >= 2 && mid >= 1))) return { ...base, type: "open", o: { kind: "door", a, b, ...sw, sure: true } };
       if (lines >= 1 && dark <= Math.max(2, T * 0.4) && blank >= T * 0.2) return win();
       if (blank >= T * 0.85 && mm >= EMPTY_DOOR[0] && mm <= EMPTY_DOOR[1]) return { ...base, type: "open", o: { kind: "door", a, b, hinge: null, side: 1, sure: false } };
       return { ...base, type: "break" };
@@ -464,9 +479,6 @@ function scanLines(im: Img, M: Mask, solid: boolean): LineWall[] {
       const usual = [...byMid].sort((p, q) => q[1] - p[1])[0]?.[0] ?? 0;
       for (const i of items) if (i.o?.kind === "window" && i.mid! <= usual && fill[(i.a + i.b) >> 1] >= 0.8) { i.type = "wall"; i.o = undefined; }
     }
-    // Öffnungen gelten nur, wenn auf beiden Seiten wirklich Wand (Fläche) weitergeht
-    const solidAt = (a: number, b: number) => { const v = boxSum(IM, w, h, a, y0, b, y1); return v >= (b - a) * T * 0.7; };
-    for (const i of items) if (i.type === "open" && !(solidAt(i.a - small, i.a) && solidAt(i.b, i.b + small))) i.type = "break";
     // Züge ohne Unterbrechung
     let run: Item[] = [];
     const flush = () => {
@@ -570,15 +582,30 @@ function pairedLines(R: Rect[], s: number): boolean {
   return paired > lenSum(R) * 0.55;
 }
 
-function detectAt(k: Work, s: number, level: number): { rects: Rect[]; im: Img; solid: boolean } {
+interface Try { rects: Rect[]; im: Img; solid: boolean; score: number; clean: boolean }
+/** Eine Lesart des Plans: alle Striche dunkler als `level`, Wände als volle Flächen (`solid`) oder als Doppellinie/Schraffur. */
+function detectAt(k: Work, s: number, level: number, solid: boolean): Try {
   const im: Img = { w: k.w, h: k.h, s, ink: inkMask(k, level), blue: k.blue };
-  const A = keepBuilding(scanBoth(im, dropFrame(openSquare(im.ink, k.w, k.h, Math.max(2, Math.round(MIN_THICK / s))), k.w, k.h), true), k.w, k.h, s, true);
-  const B = keepBuilding(scanBoth(im, dropFrame(fillNarrow(im.ink, k.w, k.h, s), k.w, k.h), false), k.w, k.h, s, false);
-  const solid = lenSum(A) >= lenSum(B) * 0.45 && !pairedLines(A, s);
-  return { rects: solid ? A : B, im, solid };
+  const M = solid ? openSquare(im.ink, k.w, k.h, Math.max(2, Math.round(MIN_THICK / s))) : fillNarrow(im.ink, k.w, k.h, s);
+  const found = scanBoth(im, dropFrame(M, k.w, k.h), solid);
+  const net = wallNet(keepBuilding(found, k.w, k.h, s, solid), s);
+  const rects = net.walls as Rect[], paired = solid && pairedLines(rects, s);
+  return { rects, im, solid, score: paired ? net.score * 0.3 : net.score, clean: solid && !paired && rects.length >= 4 && lenSum(rects) > lenSum(found) * 0.9 };
+}
+const corners = (R: Rect[]): Point[][] => R.map((r) => { const b = box(r); return [{ x: b.x0, y: b.y0 }, { x: b.x1, y: b.y0 }, { x: b.x1, y: b.y1 }, { x: b.x0, y: b.y1 }]; });
+/** Wie gut füllen die Wände ein Haus? Lange Wände im Verhältnis zur Hausgröße zählen, viele kurze Stücke nicht. */
+function quality(W: Point[][], mm: number): number {
+  if (!W.length) return 0;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, len = 0;
+  for (const P of W) {
+    for (const p of P) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
+    len += Math.max(Math.hypot(P[1].x - P[0].x, P[1].y - P[0].y), Math.hypot(P[2].x - P[1].x, P[2].y - P[1].y));
+  }
+  // je Stück zählt nur, was über 1,5 m hinausgeht – gemessen an der Hausgröße
+  return Math.max(0, len - (W.length * (x1 - x0 + y1 - y0)) / 14) / Math.max(1, x1 - x0 + y1 - y0, 3000 / mm);
 }
 
-export function detectPlan(inp: DetectInput): DetectResult {
+export function detectPlan(inp: DetectInput, checkScale = true): DetectResult {
   const k0 = prepare(inp), s = inp.mmPerPx * k0.f;
   const { angle } = mainAngle(inkMask(k0, 0.72), k0.w, k0.h);
   const turn = turnBy(k0.w, k0.h, angle);
@@ -588,13 +615,24 @@ export function detectPlan(inp: DetectInput): DetectResult {
     return { w: t.w, h: t.h, inside, lum: turnGray(k.lum, k.w, k.h, t, true), blue: bl.map((v) => (v > 127 ? 1 : 0)), f: k.f };
   };
   const k = angle ? turned(k0, turn) : k0;
-  let best = detectAt(k, s, 0.72);
-  // hellgraue Wände ohne Umriss: mit feinerer Schwelle noch einmal
-  const pale = detectAt(k, s, 0.88);
-  // … aber nicht, wenn dabei nur Bildrauschen oder Schatten dazukommen (viele kurze Stücke)
-  const mean = (R: Rect[]) => lenSum(R) / Math.max(1, R.length);
-  const inkShare = pale.im.ink.reduce((p, v) => p + v, 0) / pale.im.ink.length;
-  if (inkShare < 0.3 && lenSum(pale.rects) > lenSum(best.rects) * 1.3 && mean(pale.rects) > mean(best.rects) * 0.9 && (!best.rects.length || pale.rects.length < best.rects.length * 2)) best = pale;
+  // Der Plan wird auf mehrere Arten gelesen; es gewinnt die Lesart, deren Wände am besten zusammenhängen
+  // Zehnerfehler beim Maßstab (cm statt m eingetippt): Bild riesig oder winzig, um eine Kommastelle verschoben aber stimmig
+  const side = Math.max(inp.width, inp.height) * inp.mmPerPx;
+  const hint = checkScale ? [0.1, 0.01, 0.001, 10, 100, 1000].find((f) => (side > 100_000 || side < 5000) && side * f >= 6000 && side * f <= 100_000) : undefined;
+  if (hint) {
+    const other = detectPlan({ ...inp, mmPerPx: inp.mmPerPx * hint }, false), q = quality(other.walls.map((x) => x.points), inp.mmPerPx * hint);
+    // eindeutig stimmig: die Gegenprobe mit dem falschen Maßstab dauert lange und ist unnötig
+    const mine = q > 1.6 ? 0 : Math.max(...[true, false].map((solid) => quality(corners(detectAt(k, s, 0.72, solid).rects), s)));
+    if (other.walls.length >= 4 && q > 1 && q > mine * 1.5) return { walls: [], openings: [], skew: angle, scaleHint: hint };
+  }
+  let best: Try | null = null;
+  for (const [level, solid] of [[0.72, true], [0.88, true], [0.35, true], [0.52, true], [0.72, false], [0.45, false], [0.88, false]] as const) {
+    const t = detectAt(k, s, level, solid);
+    if (!best || t.score > best.score * 1.04) best = t;
+    // volle Wände, bei denen kaum etwas aussortiert wurde: eindeutig, weitere Lesarten sparen
+    if (level === 0.88 && solid && best.clean) break;
+  }
+  if (!best) return { walls: [], openings: [], skew: angle };
 
   const walls: FoundWall[] = [], openings: FoundOpening[] = [];
   const add = (R: Rect[], toImage: (x: number, y: number) => [number, number]) => {

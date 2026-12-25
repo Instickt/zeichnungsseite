@@ -60,6 +60,7 @@ import { NEEDS_SCALE, buildScaleGuide } from "./scaleGuide";
 import { ASSISTANT_DISCLAIMER, assistantFindings, nextStep, type Finding, type FindingLevel } from "./assistant";
 import { DEVICE_AREAS, PIPE_AREAS, TOOL_AREAS, area, belongs, elementAreas, inArea, offers } from "./areas";
 import { mountAreas } from "./areaUi";
+import { drawMany, isMany, wallMap } from "./drawMany";
 import { deviceGlyph, deviceScreenSize, drawElement, drawHandles, fittingScale, type DrawCtx } from "./draw";
 import { activeLevel, freePorts, portMarker, groundLevel, hasLevels, levelBackground, levelById, levelsOf, looseEnds, onLevel, sameLineKind, type FreePort, type Line, type LooseEnd } from "./levels";
 import { drawFittingPorts, drawLevelMarks } from "./levelDraw";
@@ -1401,7 +1402,8 @@ function render(): void {
   const g = canvas.contentLayer;
   g.replaceChildren();
   const inEl = area() === "elektro", showEl = page.layers.elektro.visible, el = showEl && (inEl || page.elements.some((e) => e.type === "edev")) ? elView(page) : null;
-  const dctx: DrawCtx = { vp, page, light: elLight(), el, isSelected: (id) => editor.isSelected(id), net: networkOf(page), len: (l) => formatPlanLength(l, page, unit()), fmt: (mm) => formatPlanNumber(mm, "mm") };
+  const many = isMany(page), house = (e: PlanElement) => e.type === "wall" || e.type === "opening";
+  const dctx: DrawCtx = { vp, page, walls: wallMap(page.elements), light: elLight(), el, isSelected: (id) => editor.isSelected(id), net: networkOf(page), len: (l) => formatPlanLength(l, page, unit()), fmt: (mm) => formatPlanNumber(mm, "mm") };
   // Zeichenreihenfolge: Kanäle, Leitungen, Formteile, Geräte, Messstrecken (Symbole über den Leitungen)
   const ORDER: Record<PlanElement["type"], number> = { ceiling: -3, wall: -2, opening: -1, duct: 0, pipe: 1, fitting: 2, device: 3, edev: 3, measure: 4, note: 5 };
   const ordered = page.elements.map((e, i) => ({ e, i })).sort((a, b) => ORDER[a.e.type] - ORDER[b.e.type] || a.i - b.i).map((x) => x.e);
@@ -1413,14 +1415,18 @@ function render(): void {
     // Im Grundriss gemessen: Die Leitung wechselt die Höhe, Wände und alle Stücke sollen zusammen zu erkennen sein
     const ghost = svgEl("g", { class: "pl-level-ghost", opacity: page.survey?.on ? 0.75 : 0.16, "pointer-events": "none" });
     const gctx: DrawCtx = { ...dctx, isSelected: () => false };
-    for (const e of ordered) if (page.layers[layerOf(e)].visible && !onLevel(page, e, lvl.id) && e.type !== "measure" && e.type !== "note") drawElement(ghost, e, gctx);
+    const rest = ordered.filter((e) => page.layers[layerOf(e)].visible && !onLevel(page, e, lvl.id) && e.type !== "measure" && e.type !== "note");
+    if (many) drawMany(ghost, rest, gctx); else for (const e of rest) drawElement(ghost, e, gctx);
     g.append(ghost);
   }
   netUi.under(g, dctx);
   let netDone = false;
   const netOnce = () => { if (!netDone) { netDone = true; drawNet(g, dctx, { levelId: lvl.id, visible, labels: netUi.on }); if (el && inEl) { drawRooms(g, dctx); drawCables(g, dctx); } } };
+  let lot = many ? ordered.filter((e) => house(e) && visible(e) && !live?.marked.has(e.id)) : null;
   for (const e of ordered) {
     if (!visible(e)) continue;
+    if (lot && ORDER[e.type] >= ORDER.wall) { drawMany(g, lot, dctx); lot = null; }
+    if (many && house(e) && !live?.marked.has(e.id)) continue;
     if (ORDER[e.type] > ORDER.pipe) netOnce(); // Kreuzungen und Formteile über den Leitungen, unter den Geräten
     // Vorschau (gemeinsamer Raum): neue und geänderte Bauteile gelb hinterlegen
     if (live?.marked.has(e.id)) drawMark(g, e, vp, page);
@@ -1511,8 +1517,10 @@ function fitAll(tight = false): void {
     const s = page.calibration ? 1000 : 100;
     canvas.viewport.fitRect(-s, -s, 20 * s, 12 * s);
   } else {
-    const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
-    canvas.viewport.fitRect(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys), tight ? 8 : 30);
+    // Schleife statt Math.min(...): bei zehntausenden Punkten bricht der Aufruf sonst ab
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const p of pts) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
+    canvas.viewport.fitRect(x0, y0, x1, y1, tight ? 8 : 30);
   }
   canvas.render();
 }
