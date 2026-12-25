@@ -18,6 +18,19 @@ export const SYSTEMS = {
   B45: { name: "45er, Nut 10", type: "B-Typ Nut 10", b: 45, use: "schwer: Maschinenbau", open: 10.2, lip: 4.5, inner: 20, lip2: 9, depth: 14, foot: 10, bore: 5, screw: ["M8 × 16", 0.10], end: ["M12 × 20", null],
     S: { price: 14.22, kg: 1.551, Iu: 109971, Iv: 109971 }, D: { price: 26.69, kg: 3.069, Iu: 235902, Iv: 821520 }, bracket: 0.61, nut: 0.14, capS: 0.16, capD: 0.37, hinge: 8.55, fix45: 3.89, slotNut: "M8", stell: ["Justierfuß D80, M12 × 80", 1.33], door: ["Leichtes Scharnier Aluminium 45×45", 2.89], magnet: ["Magnetschnäpper 30, 40 und 45", 0.54], plate2: 1.42, hold: [1000, 50] },
 };
+/**
+ * Weitere Baureihen. Gewicht aus dem Querschnitt geschätzt. Für sie liegt kein belegtes Trägheitsmoment vor, deshalb `ohne: true`:
+ * kein Urteil zur Tragkraft, keine Dächer. Die übernommenen Werte der Nachbarreihe verteilen nur die Last auf die Füße.
+ */
+const weitere = (von, x, kg) => ({ ...SYSTEMS[von], ohne: true, bracket: null, nut: null, capS: null, capD: null, hinge: null, fix45: null, plate2: null, hold: [0, 0], stell: [SYSTEMS[von].stell[0], null], ...x, S: { ...SYSTEMS[von].S, price: null, kg: kg[0] }, D: { ...SYSTEMS[von].D, price: null, kg: kg[1] } });
+Object.assign(SYSTEMS, {
+  A20: weitere("B20", { name: "20er, Nut 5", use: "leicht, I-Typ", type: "I-Typ Nut 5", open: 5, lip: 1.8, inner: 11.4, lip2: 3.3, depth: 6.35, foot: 5.4, bore: 2.1 }, [0.41, 0.72]),
+  C30: weitere("B30", { name: "30er, Nut 6", type: "I-Typ Nut 6", use: "mittel, I-Typ", stell: ["Justierfuß M6", null], open: 6.2, lip: 3, inner: 16, lip2: 5.6, depth: 9.6, foot: 8, bore: 2.5, end: ["M6 × 16", null] }, [0.93, 1.61]),
+  D40: weitere("I40", { name: "40er, Nut 10", type: "B-Typ Nut 10", use: "stabil, B-Typ", stell: ["Justierfuß D80, M12 × 80", 1.33], open: 10.2, lip: 3.5, inner: 20, lip2: 7.5, depth: 12, foot: 9, bore: 5, end: ["M12 × 20", null] }, [1.47, 2.36]),
+  O45: weitere("B45", { name: "45er, Nut 8", type: "O-Typ Nut 8", use: "schwer, O-Typ", stell: ["Justierfuß D40, M8 × 50", 0.78], open: 8.2, lip: 3.5, inner: 17, lip2: 7.5, depth: 12, foot: 9, bore: 3.3, end: ["M8 × 16", 0.10] }, [2.24, 3.57]),
+});
+/** Baureihen für eine Vorlage: Dächer nur aus den Reihen mit belegten Werten */
+export const systemsFor = (t) => Object.entries(SYSTEMS).filter(([, s]) => !s.ohne || !TEMPLATES[t].kind);
 /** Lenkrollen mit Rückenloch und Bremse */
 export const WHEELS = { klein: { name: "Lenkrolle 50 mit Bremse", h: 70, r: 25, max: 27, price: 1.61 }, gross: { name: "Lenkrolle 75 mit Bremse", h: 100, r: 37.5, max: 60, price: 4.94 } };
 export const wheelOf = (sys) => (SYSTEMS[sys].b === 20 ? WHEELS.klein : WHEELS.gross);
@@ -307,7 +320,7 @@ export function lists(M, anchors = 0) {
     const len = r1(q.len), key = `${q.dbl}|${len}`, art = `Aluprofil ${b}×${q.dbl ? 2 * b : b}${b >= 40 ? "L" : ""} ${S.type}`;
     const c = cuts.get(key) ?? { art, len, n: 0, names: [], dbl: q.dbl, ids: [] }; c.n++; c.ids.push(q.id); if (!c.names.includes(baseName(q))) c.names.push(baseName(q)); cuts.set(key, c);
   }
-  const rows = [...cuts.values()].sort((x, y) => x.dbl - y.dbl || y.len - x.len).map((c, i) => ({ ...c, pos: i + 1, price: c.n * c.len / 1000 * (c.dbl ? S.D : S.S).price, kg: c.n * c.len / 1000 * (c.dbl ? S.D : S.S).kg }));
+  const rows = [...cuts.values()].sort((x, y) => x.dbl - y.dbl || y.len - x.len).map((c, i) => ({ ...c, pos: i + 1, price: (c.dbl ? S.D : S.S).price === null ? null : c.n * c.len / 1000 * (c.dbl ? S.D : S.S).price, kg: c.n * c.len / 1000 * (c.dbl ? S.D : S.S).kg }));
   const item = (to, n, name, price, why = "") => { if (n > 0) to.push({ n, name, why, unit: price, price: price === null ? null : n * price }); };
   const nb = M.brackets.length, ng = M.hinges.filter((g) => g.kind !== "45").length, n45 = M.hinges.length - ng, free = capCount(M), posts = dach ? M.beams.filter((q) => q.post && q.p[2] < 1).length : 0, part = (k) => M.parts.filter((p) => p.kind === k), bands = part("band").length, mags = M.parts.filter((p) => p.kind === null).length;
   const panel = M.plates.filter((p) => !p.ghost && (p.screwed || p.id === "platte")).reduce((s, p) => { const [x, y] = plateSize(p); return s + 2 * (Math.ceil(x / 500) + Math.ceil(y / 500)); }, 0);
@@ -326,9 +339,9 @@ export function lists(M, anchors = 0) {
   const roof = M.plates.find((p) => p.roof); if (roof) item(other, roof.on.length * (Math.ceil(roof.dims[1] / 350) + 1), "Dachschraube mit Dichtscheibe", null, "alle 350 mm je Sparren");
   item(other, part("tgriff").length, "Türgriff", null); for (const p of part("rinne")) item(other, p.count, "Regenrinne, 2-m-Stück mit Haltern", null);
   item(other, anchors, st.wall === "beton" ? "Rahmendübel 10 mm, 70 mm tief, mit Schraube und Scheibe" : "Ankerstange M10 mit Injektionsmörtel, Mutter und Scheibe", null, "für die Wand, Anzahl aus der Berechnung"); item(other, posts * 2, "Bodenanker M10", null, "2 je Stütze ins Fundament"); if (st.wallfix && !dach) item(other, 2, "Wandwinkel mit Dübel und Schraube", null, "oben an den hinteren Pfosten");
-  const all = [...rows, ...buy], sum = all.reduce((s, x) => s + (x.price ?? 0), 0), kg = rows.reduce((s, x) => s + x.kg, 0), kgAll = kg + nb * 0.05 * (b / 40) ** 2 + slot * 0.012, longest = Math.max(0, ...rows.map((c) => c.len)), ship = shipping(sum, longest, kgAll);
+  const all = [...rows, ...buy], sum = all.reduce((s, x) => s + (x.price ?? 0), 0), kg = rows.reduce((s, x) => s + x.kg, 0), kgAll = kg + nb * 0.05 * (b / 40) ** 2 + slot * 0.012, longest = Math.max(0, ...rows.map((c) => c.len)), offen = rows.some((x) => x.price === null), ship = offen ? { rows: [["Versand", null]], total: null } : shipping(sum, longest, kgAll);
   const extra = other.reduce((s, x) => s + (x.price ?? 0), 0), net = sum + (ship.total ?? 0) + extra;
-  return { cuts: rows, buy, other, sum, extra, ship, net, gross: net * (1 + VAT), open: [...buy, ...other].filter((x) => x.price === null).length, kg, meters: rows.reduce((s, x) => s + x.n * x.len / 1000, 0), parts: M.beams.length, screws: slot + ng + n45, plateKg: M.plates.reduce((s, p) => s + weight(p), 0) };
+  return { cuts: rows, buy, other, sum: offen ? null : sum, extra, ship, net: offen ? null : net, gross: offen ? null : net * (1 + VAT), open: [...rows, ...buy, ...other].filter((x) => x.price === null).length, kg, meters: rows.reduce((s, x) => s + x.n * x.len / 1000, 0), parts: M.beams.length, screws: slot + ng + n45, plateKg: M.plates.reduce((s, p) => s + weight(p), 0) };
 }
 /** Gewicht einer Platte in kg */
 export const weight = (p) => { if (p.ghost) return 0; const [x, y] = plateSize(p); return x * y / 1e6 * MATS[p.mat].kg; };

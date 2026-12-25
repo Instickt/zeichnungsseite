@@ -116,8 +116,13 @@ function foot(f, P, plate, p, N) {
 
 /* ---------- Auswertung ---------- */
 const kgTxt = (x) => `${Math.round(x).toLocaleString("de-DE")} kg`, mmTxt = (x) => `${(x < 9.95 ? Math.round(x * 10) / 10 : Math.round(x)).toLocaleString("de-DE")} mm`, pc = (x) => `${Math.round(x * 100)} %`;
-/** Ergebnis: Zeilen für die Anzeige, Verformung, Fußlasten, Auslastung je Profil */
+/** Ergebnis: Zeilen für die Anzeige, Verformung, Fußlasten, Auslastung je Profil. Ohne belegte Werte (`ohne`) bleibt nur, was nicht von der Festigkeit abhängt. */
 export function analyse(M) {
+  const res = rechne(M); if (!SYSTEMS[M.st.sys].ohne || !res.P.ok) return res;
+  res.rows = res.rows.filter((r) => ["offen", "fuesse", "kippen", "auflage"].includes(r.id)); res.rows.unshift({ id: "ohne", title: "Tragkraft", level: "warn", text: "Für diese Profilreihe haben wir keine geprüften Werte. Das Programm sagt dir hier nicht, wie viel dein Gestell trägt." });
+  res.util = new Map(); res.sls = null; res.ohne = true; for (const B of res.P.by.values()) B.sag = 0; return res;
+}
+function rechne(M) {
   const { st } = M, T = TEMPLATES[st.t], P = model(M), out = [], res = { rows: out, P, util: new Map(), feet: [], mass: {}, dowels: 0 };
   const push = (id, title, level, text, o = {}) => out.push({ id, title, level, text, ...o });
   if (!P.ok || !M.beams.length) { push("offen", "Zusammenhalt", "bad", "Das Gestell hält so nicht zusammen: mindestens ein Profil hat keine Verbindung.", { fix: "undo" }); return res; }
@@ -188,7 +193,7 @@ export function shares(m) {
   const n = m.pts.length, sx = m.pts.reduce((s, p) => s + p[0], 0) / n, sy = m.pts.reduce((s, p) => s + p[1], 0) / n; let xx = 0, yy = 0, xy = 0; for (const [x, y] of m.pts) { xx += (x - sx) ** 2; yy += (y - sy) ** 2; xy += (x - sx) * (y - sy); }
   const D = xx * yy - xy * xy; if (D < 1) return m.pts.map(() => 1 / n); const a = (-sx * yy + sy * xy) / D, c = (-sy * xx + sx * xy) / D; return m.pts.map(([x, y]) => 1 / n + a * (x - sx) + c * (y - sy));
 }
-export const nextSys = (s) => { const k = Object.keys(SYSTEMS), i = k.indexOf(s); return k[i + 1] ?? null; };
+export const nextSys = (s) => { if (SYSTEMS[s].ohne) return null; const k = Object.keys(SYSTEMS).filter((x) => !SYSTEMS[x].ohne), i = k.indexOf(s); return k[i + 1] ?? null; };
 
 /** Seiten, an denen noch Eckstreben fehlen: x = gegen seitliches Wackeln (vorn/hinten), sonst links/rechts */
 const needBrace = (st, x) => { const T = TEMPLATES[st.t]; return (T.free ? (x ? ["v", "h"] : ["l"]) : T.kind ? (x ? ["v"] : []) : x ? ["h", "v"] : ["l", "r"]).filter((f) => !st.items.some((i) => i.k === "aussteif" && i.face === f)); };
