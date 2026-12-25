@@ -69,5 +69,8 @@ export function edgeNear(v: View, fov = DEFAULT_FOV): number | null {
   // Eine Raumkante läuft durch viele Zeilen mit gleichem Vorzeichen; Muster heben sich auf
   const run = Array.from({ length: 2 * N + 1 }, (_, k) => { let best = 0; for (let i = 0; i + 16 <= rows.length; i += 4) { let s = 0, n = 0; for (let j = i; j < i + 16; j++) { s += rows[j][k]; n += Math.abs(rows[j][k]) > 0.012 ? Math.sign(rows[j][k]) : 0; } best = Math.max(best, Math.abs(n) >= 11 ? Math.abs(s) / 16 : 0); } return best; });
   let k = -1; run.forEach((x, i) => { if (Math.abs(i - N) * STEP <= EDGE_NEAR && x > 0.018 && x >= (run[i - 1] ?? 0) && x >= (run[i + 1] ?? 0) && (k < 0 || x * (1 - Math.abs(i - N) / 14) > run[k] * (1 - Math.abs(k - N) / 14))) k = i; });
-  return k < 0 ? null : (k - N) * STEP;
+  if (k < 0) return null;
+  // zwischen den Rasterschritten; so nah am Fadenkreuz zählt die Hand
+  const a = run[k - 1] ?? 0, b = run[k], c = run[k + 1] ?? 0, d = a - 2 * b + c, x = (k - N + (d < 0 ? Math.max(-0.5, Math.min(0.5, (a - c) / (2 * d))) : 0)) * STEP;
+  return Math.abs(x) < 0.3 ? 0 : x;
 }

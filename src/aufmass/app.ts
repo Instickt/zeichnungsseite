@@ -382,7 +382,7 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
     // Die Zahl nur ab und zu erneuern: ruhiger zu lesen, und das Handy muss den Text nicht in jedem Bild neu setzen
     const now = performance.now(), which = len === null ? "" : phase.k === "draw" ? `${phase.run} ${run()!.legs.length}` : `${x!.pts.length} ${(phase as { top?: boolean }).top}`;
     if (which !== liveFor || now - liveAt > LIVE_MS) { const t = len === null || len < MIN_LEG ? "" : `≈ ${fmt(len)}`; if (live.textContent !== t) live.textContent = t; if (live.hidden === !!t) live.hidden = !t; liveAt = now; liveFor = which; paintMap(); }
-    cross.classList.toggle("ok", !!target); cross.classList.toggle("snap", !!target && snapped);
+    cross.classList.toggle("ok", !!target); cross.classList.toggle("snap", !!target && snapped && phase.k !== "stand");
     let text = "", big = "";
     if (lost) { text = "Der Neigungssensor meldet nichts. Bewege das Handy. Bleibt es dabei, erlaube im Browser „Bewegung und Ausrichtung“ und starte neu."; big = "Warte auf den Sensor …"; }
     else if (phase.k === "start") {
@@ -671,7 +671,7 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
   function exact(x: Shape, i: number, mm: number): void { if (!x.open) { setWall(x, i, mm); return; } const [a, b] = x.pts, m = mul(add(a, b), 0.5), d = unit(add(b, a, -1)); x.pts = [add(m, d, -mm / 2), add(m, d, mm / 2)]; }
   const known_ = (x: Shape, i: number) => x.cam?.truth.walls.find((w) => w.i === i);
   /** wo man beim Raum gerade ist */
-  const stepsBar = (n: number) => h("ol", { class: "au-steps", "aria-label": "Ablauf" }, ...["Raum zeigen", "Wand messen", "Prüfen", "Leitung"].map((t, i) => h("li", { class: i < n ? "done" : i === n ? "now" : "", ...(i === n ? { "aria-current": "step" } : {}) }, t)));
+  const stepsBar = (n: number) => h("ol", { class: "au-steps", "aria-label": "Ablauf" }, ...["Raum", "Messen", "Prüfen", "Leitung"].map((t, i) => h("li", { class: i < n ? "done" : i === n ? "now" : "", ...(i === n ? { "aria-current": "step" } : {}) }, t)));
   /** Raum von oben mit Wandnummern. Der Pfeil dreht sich mit dem Handy, darunter steht, auf welche Wand man gerade schaut */
   function seeing(x: Shape, hot: number, pick: (i: number) => void): { el: HTMLElement; mark: (i: number) => void } {
     const host_ = h("div", { class: "au-see-pic" }), text = h("p", { class: "au-see", id: "au-see", role: "status" }, "Dreh dich mit dem Handy: Der blaue Pfeil zeigt, wohin du schaust."), el = h("div", { class: "au-see-box" }, host_, text); let now = -1, arrow: Element | null = null;
