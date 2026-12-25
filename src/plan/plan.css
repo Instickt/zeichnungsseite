@@ -506,11 +506,15 @@ body.bkb.plan-app.live-on .canvas-host { background: radial-gradient(circle at 5
 .pl-detect-pop { left: 10px; bottom: 10px; width: 300px; }
 .pl-detect-sum { margin: 0; font-weight: 700; }
 .pl-detect-pop .pl-detect-unsure { color: #ffb48a; }
+.pl-detect-pop .pl-detect-swap { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; cursor: pointer; }
+.pl-detect-pop .pl-detect-swap input { width: 18px; min-height: 0; height: 18px; flex: none; margin: 0; }
 .pl-detect-bar { height: 6px; border-radius: 3px; background: linear-gradient(90deg, #3a4150 0 35%, #f2a91c 50%, #3a4150 65% 100%); background-size: 200% 100%; animation: pl-detect-run 1.2s linear infinite; }
 @keyframes pl-detect-run { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 .pl-detect-open { opacity: 1; }
 html.m .pl-detect-pop { left: 8px; right: 8px; bottom: 8px; width: auto; }
 html.m .pl-detect-pop button, html.m .pl-detect-pop input { min-height: 44px; }
+html.m .pl-detect-pop .pl-detect-swap { min-height: 44px; }
+html.m .pl-detect-pop .pl-detect-swap input { min-height: 0; width: 24px; height: 24px; }
 html.m .pl-bld-bar > button.pl-bld-auto { min-height: 46px; }
 .pl-detect-3d { position: absolute; inset: 0; z-index: 6; background: var(--canvas, #1b1e24); }
 body.live-on .pl-detect-3d { background: radial-gradient(circle at 50% 45%, #1d2b24 0%, #17211c 70%); }

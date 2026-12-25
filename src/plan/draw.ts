@@ -14,6 +14,8 @@ export interface DrawCtx {
   el?: ElView | null;
   vp: Viewport;
   page: PlanPage;
+  /** Wände nach Kennung (einmal je Zeichnung), damit Türen und Fenster ihre Wand nicht jedes Mal suchen */
+  walls?: Map<string, Wall>;
   /** ist das Element ausgewählt (einzeln oder per Rahmen/Strg)? */
   isSelected: (id: string) => boolean;
   /** Leitungsnetz des ganzen Blatts (einmal je Zeichnung berechnet) */
@@ -326,7 +328,7 @@ function drawNote(g: SVGGElement, e: Note, c: DrawCtx): void {
 }
 
 /** Schraffur der Wände (einmal je Zeichenfläche angelegt) */
-function hatch(g: SVGGElement): string {
+export function wallHatch(g: SVGGElement): string {
   const svg = g.ownerSVGElement;
   const id = "pl-wall-hatch";
   if (svg && !svg.querySelector(`#${id}`)) {
@@ -343,11 +345,11 @@ function drawWall(g: SVGGElement, e: Wall, c: DrawCtx): void {
   const S = pts(c.vp, outlineOf(e));
   const sel = c.isSelected(e.id);
   if (sel) g.append(svgEl("polygon", { points: attr(S), class: "pl-sel-halo" }));
-  g.append(svgEl("polygon", { points: attr(S), fill: hatch(g), stroke: "#3d4450", "stroke-width": 1.5, "stroke-dasharray": e.height && !e.auto ? "none" : "6 4", ...(e.auto ? { opacity: 0.55 } : {}), class: "pl-wall", "data-id": e.id }));
+  g.append(svgEl("polygon", { points: attr(S), fill: wallHatch(g), stroke: "#3d4450", "stroke-width": 1.5, "stroke-dasharray": e.height && !e.auto ? "none" : "6 4", ...(e.auto ? { opacity: 0.55 } : {}), class: "pl-wall", "data-id": e.id }));
 }
 
 function drawOpening(g: SVGGElement, e: Opening, c: DrawCtx): void {
-  const wall = c.page.elements.find((x): x is Wall => x.type === "wall" && x.id === e.wallId);
+  const wall = c.walls ? c.walls.get(e.wallId) : c.page.elements.find((x): x is Wall => x.type === "wall" && x.id === e.wallId);
   if (!wall) return;
   const geo = openingGeo(e, wall);
   if (!geo) return;

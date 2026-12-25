@@ -40,6 +40,8 @@ export interface DetectResult {
   openings: FoundOpening[];
   /** Schieflage des Plans in Grad (0 = gerade) */
   skew: number;
+  /** Maßstab passt offensichtlich nicht: um diesen Faktor geändert ergäbe sich ein stimmiges Haus (z. B. 0,1) */
+  scaleHint?: number;
 }
 
 type Mask = Uint8Array;
@@ -590,7 +592,20 @@ function detectAt(k: Work, s: number, level: number, solid: boolean): Try {
   const rects = net.walls as Rect[], paired = solid && pairedLines(rects, s);
   return { rects, im, solid, score: paired ? net.score * 0.3 : net.score, clean: solid && !paired && rects.length >= 4 && lenSum(rects) > lenSum(found) * 0.9 };
 }
-export function detectPlan(inp: DetectInput): DetectResult {
+const corners = (R: Rect[]): Point[][] => R.map((r) => { const b = box(r); return [{ x: b.x0, y: b.y0 }, { x: b.x1, y: b.y0 }, { x: b.x1, y: b.y1 }, { x: b.x0, y: b.y1 }]; });
+/** Wie gut füllen die Wände ein Haus? Lange Wände im Verhältnis zur Hausgröße zählen, viele kurze Stücke nicht. */
+function quality(W: Point[][], mm: number): number {
+  if (!W.length) return 0;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, len = 0;
+  for (const P of W) {
+    for (const p of P) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
+    len += Math.max(Math.hypot(P[1].x - P[0].x, P[1].y - P[0].y), Math.hypot(P[2].x - P[1].x, P[2].y - P[1].y));
+  }
+  // je Stück zählt nur, was über 1,5 m hinausgeht – gemessen an der Hausgröße
+  return Math.max(0, len - (W.length * (x1 - x0 + y1 - y0)) / 14) / Math.max(1, x1 - x0 + y1 - y0, 3000 / mm);
+}
+
+export function detectPlan(inp: DetectInput, checkScale = true): DetectResult {
   const k0 = prepare(inp), s = inp.mmPerPx * k0.f;
   const { angle } = mainAngle(inkMask(k0, 0.72), k0.w, k0.h);
   const turn = turnBy(k0.w, k0.h, angle);
@@ -601,6 +616,15 @@ export function detectPlan(inp: DetectInput): DetectResult {
   };
   const k = angle ? turned(k0, turn) : k0;
   // Der Plan wird auf mehrere Arten gelesen; es gewinnt die Lesart, deren Wände am besten zusammenhängen
+  // Zehnerfehler beim Maßstab (cm statt m eingetippt): Bild riesig oder winzig, um eine Kommastelle verschoben aber stimmig
+  const side = Math.max(inp.width, inp.height) * inp.mmPerPx;
+  const hint = checkScale ? [0.1, 0.01, 0.001, 10, 100, 1000].find((f) => (side > 100_000 || side < 5000) && side * f >= 6000 && side * f <= 100_000) : undefined;
+  if (hint) {
+    const other = detectPlan({ ...inp, mmPerPx: inp.mmPerPx * hint }, false), q = quality(other.walls.map((x) => x.points), inp.mmPerPx * hint);
+    // eindeutig stimmig: die Gegenprobe mit dem falschen Maßstab dauert lange und ist unnötig
+    const mine = q > 1.6 ? 0 : Math.max(...[true, false].map((solid) => quality(corners(detectAt(k, s, 0.72, solid).rects), s)));
+    if (other.walls.length >= 4 && q > 1 && q > mine * 1.5) return { walls: [], openings: [], skew: angle, scaleHint: hint };
+  }
   let best: Try | null = null;
   for (const [level, solid] of [[0.72, true], [0.88, true], [0.35, true], [0.52, true], [0.72, false], [0.45, false], [0.88, false]] as const) {
     const t = detectAt(k, s, level, solid);

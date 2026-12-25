@@ -30,6 +30,8 @@ function setFlip(o: Opening, wall: Wall, hinge: Point | null): void {
 function covered(w: Wall, existing: Wall[]): boolean {
   const P = w.points, a = { x: (P[0].x + P[3].x) / 2, y: (P[0].y + P[3].y) / 2 }, b = { x: (P[1].x + P[2].x) / 2, y: (P[1].y + P[2].y) / 2 };
   let n = 0;
+  const x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x), y0 = Math.min(a.y, b.y), y1 = Math.max(a.y, b.y);
+  existing = existing.filter((e) => e.shape === "round" || (e.points.some((q) => q.x >= x0) && e.points.some((q) => q.x <= x1) && e.points.some((q) => q.y >= y0) && e.points.some((q) => q.y <= y1)));
   for (let i = 0; i < 20; i++) {
     const t = (i + 0.5) / 20, q = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
     if (existing.some((e) => pointInPolygon(q, outlineOf(e)))) n++;

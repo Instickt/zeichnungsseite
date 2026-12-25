@@ -13,7 +13,7 @@ import type { Detect3d } from "./detect3d";
 import { newId, type Opening, type PlanElement, type PlanPage, type Wall } from "./model";
 import { loadImageData } from "./photo";
 import type { DetectInput, DetectResult } from "./planDetect";
-import { parsePlanLength } from "./units";
+import { formatPlanNumber, parsePlanLength } from "./units";
 
 export interface DetectEnv {
   host: HTMLElement;
@@ -43,6 +43,8 @@ const h = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, 
   el.append(...children);
   return el;
 };
+/** mehr Wände hat kein Geschoss: dann stimmt der Maßstab nicht oder es ist kein Grundriss */
+const MAX_WALLS = 1500;
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 function runDetect(inp: DetectInput): Promise<DetectResult> {
@@ -60,7 +62,11 @@ export function setupDetectUi(env: DetectEnv) {
   let found: DetectedPlan | null = null;
   let height: number | null = null;
   let off = new Set<string>();
+  /** Vorschau ohne Rücksicht auf schon gezeichnete Wände und Zahl dieser Wände (zum Ersetzen) */
+  let whole: DetectedPlan | null = null, fresh: DetectedPlan | null = null, old = 0, replace = false;
   let source = { page: "", level: "", asset: "" };
+  /** falscher Maßstab, der gerade neu festgelegt wird */
+  let wrong: number | null = null;
   let runNo = 0, busy = false;
   /** schräge Vorschau (null = Ansicht von oben) */
   let tilted: Detect3d | null = null;
@@ -114,15 +120,25 @@ export function setupDetectUi(env: DetectEnv) {
       if (no !== runNo) return;
       busy = false;
       if (!same()) { cancel(); return; }
+      const size = `${formatPlanNumber(img.width * mmPerPx, "m")} × ${formatPlanNumber(img.height * mmPerPx, "m")} m`;
+      if (r.scaleHint) { wrongScale(size); return; }
       const lv = activeLevel(editor.page).id;
       const here = editor.page.elements.filter((e): e is Wall => e.type === "wall" && levelOfElement(editor.page, e).id === lv);
-      const d = buildDetected(r, cb.bg, mmPerPx, here, newId);
-      if (!d.walls.length) {
+      const all = buildDetected(r, cb.bg, mmPerPx, [], newId), d = here.length ? buildDetected(r, cb.bg, mmPerPx, here, newId) : all;
+      // deutlich mehr alte Wände als erkannte: wahrscheinlich ein früherer Lauf, der Möbel mitgezeichnet hat
+      const messy = all.walls.length > 0 && here.length > 200 && here.length > all.walls.length * 5;
+      if (all.walls.length > MAX_WALLS) {
         cancel();
-        env.toast(d.skipped ? "Alle erkannten Wände sind auf dieser Ebene schon gezeichnet." : "In diesem Bild wurden keine Wände sicher erkannt. Am besten klappt es mit einem scharfen Plan (PDF oder Bild) und richtigem Maßstab.", "error");
+        env.toast(`Der Plan lässt sich so nicht sicher lesen. Stimmt der Maßstab? Das ganze Bild wäre damit ${size} groß.`, "error");
         return;
       }
-      found = d;
+      if (!d.walls.length && !(all.walls.length && here.length > all.walls.length * 1.5)) {
+        cancel();
+        env.toast(d.skipped ? "Alle erkannten Wände sind auf dieser Ebene schon gezeichnet." : "In diesem Bild wurden keine Wände sicher erkannt. Am besten klappt es mit einem scharfen Plan (PDF oder Bild) und richtigem Maßstab. Mit dem jetzigen Maßstab ist das ganze Bild " + size + " groß.", "error");
+        return;
+      }
+      whole = all; fresh = d; old = here.length; replace = messy || !d.walls.length;
+      found = replace ? all : d;
       off = new Set();
       env.quiet();
       showResult();
@@ -135,6 +151,16 @@ export function setupDetectUi(env: DetectEnv) {
       cancel();
       env.toast((e as Error).message || "Der Grundriss konnte nicht gelesen werden.", "error");
     }
+  }
+
+  /** Maßstab um eine Kommastelle daneben: sagen, statt Tausende falscher Wände zu zeichnen */
+  function wrongScale(size: string): void {
+    cancel();
+    pop.replaceChildren(h("h4", { text: "Der Maßstab passt nicht" }),
+      h("p", { class: "pl-bld-pop-help", text: `Mit dem jetzigen Maßstab wäre das ganze Bild ${size} groß. Vermutlich ist beim Eintragen das Komma verrutscht oder die Einheit falsch (cm statt m).` }),
+      h("div", { class: "pl-bld-pop-actions" }, button("pl-detect-rescale", "Maßstab neu festlegen", () => { pop.hidden = true; wrong = bgNow()?.mmPerPx ?? null; env.startScale(); }, true), button("pl-detect-no", "Schließen", () => (pop.hidden = true))));
+    pop.dataset.state = "offer";
+    pop.hidden = false;
   }
 
   function freeRoom(): { l: number; r: number; t: number; b: number } {
@@ -199,9 +225,24 @@ export function setupDetectUi(env: DetectEnv) {
     inp.addEventListener("input", () => { err.textContent = ""; tilted?.setHeight(typedHeight()); });
     inp.addEventListener("change", () => tilted?.setHeight(typedHeight()));
     const unsure = found!.unsure.size;
+    const box = h("input", { type: "checkbox", id: "pl-detect-replace" });
+    box.checked = replace;
+    box.addEventListener("change", () => {
+      replace = box.checked;
+      if (!replace && !fresh!.walls.length) { cancel(); env.toast("Alle erkannten Wände sind auf dieser Ebene schon gezeichnet."); return; }
+      height = typedHeight() ?? height;
+      found = replace ? whole : fresh;
+      off = new Set();
+      flat();
+      showResult();
+      env.render();
+      void showTilted();
+    });
+    const swap = h("label", { class: "pl-detect-swap", for: "pl-detect-replace" }, box, h("span", { text: old === 1 ? "Die vorhandene Wand auf dieser Ebene ersetzen" : `Die ${old.toLocaleString("de-DE")} vorhandenen Wände auf dieser Ebene ersetzen` }));
     pop.replaceChildren(h("h4", { text: "Vorschau – noch nicht gezeichnet" }),
       h("p", { class: "pl-detect-sum", id: "pl-detect-sum", text: summary() }),
       ...(unsure ? [h("p", { class: "pl-bld-pop-help pl-detect-unsure", text: `${count(unsure, "Lücke", "Lücken")} mit „?“: im Plan ist kein Türzeichen zu sehen. Bitte prüfen.` })] : []),
+      ...(old ? [swap] : []),
       ...(found!.skipped ? [h("p", { class: "pl-bld-pop-help", text: `${count(found!.skipped, "Wand war", "Wände waren")} schon gezeichnet.` })] : []),
       h("p", { class: "pl-bld-pop-help", text: "Stimmt etwas nicht? Im Plan antippen: Tür → Fenster → weglassen, Wand → weglassen." }),
       h("label", { class: "pl-bld-pop-field", for: "pl-detect-height" }, h("span", { text: "Wie hoch sind die Wände? (in m)" }), inp),
@@ -215,11 +256,15 @@ export function setupDetectUi(env: DetectEnv) {
 
   function apply(mm: number): void {
     if (!found || !same()) { cancel(); env.toast("Der Grundriss hat sich geändert. Bitte noch einmal erkennen lassen.", "error"); return; }
-    const walls = activeWalls(), opens = activeOpenings(), text = summary();
+    const walls = activeWalls(), opens = activeOpenings(), text = summary(), swap = replace && old > 0;
     height = mm;
     const level = hasLevels(editor.page) ? activeLevel(editor.page).id : null;
     editor.commit("Aus Grundriss zeichnen", (p) => {
       const pg = p.pages.find((x) => x.id === p.activePageId)!;
+      if (swap) {
+        const lv = activeLevel(pg).id, gone = new Set(pg.elements.filter((e) => e.type === "wall" && levelOfElement(pg, e).id === lv).map((e) => e.id));
+        pg.elements = pg.elements.filter((e) => !gone.has(e.id) && !(e.type === "opening" && gone.has(e.wallId)));
+      }
       for (const e of [...walls.map((w) => ({ ...w, height: mm })), ...opens]) pg.elements.push(level ? { ...e, level } : e);
       pg.layers.gebaeude = { visible: true, locked: false };
     });
@@ -314,7 +359,12 @@ export function setupDetectUi(env: DetectEnv) {
     leave(): void { if (busy || found) { runNo++; busy = false; const had = !!found; flat(); found = null; pop.hidden = true; if (had) env.toast("Vorschau verworfen – es wurde nichts gezeichnet."); } },
     escape(): boolean { if (busy || found) { cancel(); return true; } if (!pop.hidden) { pop.hidden = true; return true; } return false; },
     /** Ebene oder Blatt gewechselt */
-    check(): void { if ((busy || found) && !same()) cancel(); },
+    check(): void {
+      if ((busy || found) && !same()) cancel();
+      // nach „Maßstab neu festlegen“ gleich wieder anbieten
+      const cb = bgNow();
+      if (wrong !== null && cb && cb.mmPerPx !== wrong) { wrong = null; setTimeout(offer, 0); }
+    },
     get preview() { return found; },
     get view() { return tilted; },
   };
