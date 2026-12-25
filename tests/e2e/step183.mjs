@@ -1,4 +1,4 @@
-// Schritt 177: Grundrisswände im Kamerabild ein- und ausblenden, Höhe rastet auf den Ebenen ein, durch die Decke ins nächste Stockwerk. Build mit VITE_AUFMASS_SIM=1.
+// Schritt 183: Grundrisswände im Kamerabild ein- und ausblenden, Höhe rastet auf den Ebenen ein, durch die Decke ins nächste Stockwerk. Build mit VITE_AUFMASS_SIM=1.
 // Beide Stockwerke haben denselben Grundriss, damit das nachgestellte Haus für beide passt.
 import { chromium } from "playwright-core";
 import { BASE, reporter } from "./helpers.mjs";
@@ -8,7 +8,7 @@ async function open(opts, url) {
   const ctx = await browser.newContext(opts); await ctx.addInitScript(() => { localStorage.setItem("aufmass.sim", "1"); localStorage.setItem("bkbcadx.aufmass.tilt", "0"); });
   const p = await ctx.newPage(); p.setDefaultTimeout(9000); p.on("pageerror", (e) => errors.push(e.message)); await p.goto(new URL(url, BASE).href); await p.waitForFunction(() => window.__plan?.live); await p.waitForTimeout(300); await p.evaluate(() => document.querySelectorAll("dialog[open]").forEach((d) => d.close())); return p;
 }
-let n = 0; const shot = async (p, name) => { if (SHOT) { await p.waitForTimeout(400); await p.screenshot({ path: `${SHOT}/177-${String(++n).padStart(2, "0")}-${name}.png` }); } };
+let n = 0; const shot = async (p, name) => { if (SHOT) { await p.waitForTimeout(400); await p.screenshot({ path: `${SHOT}/183-${String(++n).padStart(2, "0")}-${name}.png` }); } };
 const near = (a, b, tol = 25) => Math.abs(a - b) <= tol, OG = 2800;
 const plan = ([x, y, z = 0]) => ({ x: 12000 - y, y: 1000 + x, z }), haus = (p, floor = 0) => [p.y - 1000, 12000 - p.x, (p.z ?? 0) - floor];
 const h = await open({ viewport: { width: 412, height: 860 }, hasTouch: true, isMobile: true, deviceScaleFactor: SHOT ? 2 : 1 }, "planung.html?mobil");
