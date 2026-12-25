@@ -7,7 +7,7 @@
  * Nichts wird erfunden: Wanddicke, Durchmesser und Raumhöhe bleiben offen, bis sie gemessen oder eingetippt sind.
  */
 import type { DeviceKind } from "../plan/model";
-import type { Shape } from "./shape";
+import { edgesOf, type Shape } from "./shape";
 export type { Shape };
 import { UP, add, cross, dist, dot, flat, len, mul, sub, turn, unit, v3, yawOf, type Ray, type V3 } from "./geo";
 
@@ -63,6 +63,8 @@ export interface Survey {
   walls?: boolean;
   /** liegt auf einem Blatt mit gezeichneten Wänden (Standort im Grundriss): keine eigenen Wände anlegen */
   on?: boolean;
+  /** Maßstab steht fest: Eine echte Länge ist nachgemessen */
+  scaled?: boolean;
   /** Drehung im Plan, bleibt nach dem ersten Einfügen gleich */
   yaw?: number;
 }
@@ -89,10 +91,23 @@ export function lastDir(s: Survey, r: Run): V3 | null {
 export const room = (s: Survey, id: string): Room => s.rooms.find((r) => r.id === id) ?? s.rooms[0];
 
 /** neuer Raum zum Aufnehmen; ein angefangener ohne Ecken wird ersetzt */
-export function startShape(s: Survey, roomId: string, at: V3): Shape {
-  const x: Shape = { id: newId("e"), room: roomId, pts: [], height: null, open: true, at };
-  s.shapes = [...(s.shapes ?? []).filter((y) => y.pts.length > 2 && !y.open), x];
+export function startShape(s: Survey, roomId: string, at: V3, wall = false): Shape {
+  const x: Shape = { id: newId("e"), room: roomId, pts: [], height: null, open: true, at, ...(wall ? { wall } : {}) };
+  // Der ganze Raum ersetzt einzelne Wände, die man vorher von ihm gezeigt hat
+  s.shapes = [...(s.shapes ?? []).filter((y) => (y.wall ? y.pts.length > 1 && (wall || y.room !== roomId) : y.pts.length > 2 && !y.open)), x];
   return x;
+}
+
+/** Steht die Wand mit diesem Durchbruch schon mit ihren Ecken fest? `n` zeigt in den Raum */
+export const wallKnown = (s: Survey, roomId: string, p: V3, n: V3): boolean => shapes(s).some((x) => x.room === roomId && edgesOf(x).some((e) => dot(e.out, n) < -0.95 && Math.abs(dot(sub(p, e.a), e.out)) < 250 && dot(sub(p, e.a), sub(e.b, e.a)) > 0 && dot(sub(p, e.b), sub(e.a, e.b)) > 0));
+/** Alles um einen festen Punkt vergrößern oder verkleinern. `only` = nur diese Wand und dieser Raum */
+export function rescale(s: Survey, k: number, at: V3, only?: { shape: Shape; room: string }): void {
+  const f = (p: V3) => add(at, sub(p, at), k), box = (x: Shape) => { x.pts = x.pts.map(f); if (x.raw) x.raw = x.raw.map(f); x.at = f(x.at); if (x.height) x.height *= k; delete x.cam; x.openings?.forEach((o) => { o.x0 *= k; o.x1 *= k; o.z0 *= k; o.z1 *= k; }); };
+  for (const r of s.rooms) if (r.floor !== null && (!only || r.id === only.room)) r.floor = at.z + (r.floor - at.z) * k;
+  if (only) { box(only.shape); return; }
+  for (const r of s.runs) { r.start = f(r.start); for (const l of r.legs) { l.to = f(l.to); if (l.raw) l.raw *= k; } }
+  for (const o of [...s.holes, ...s.devices]) o.p = f(o.p);
+  s.shapes?.forEach(box);
 }
 
 /* ---------- Zielen ---------- */

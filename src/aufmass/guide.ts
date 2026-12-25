@@ -1,6 +1,6 @@
 /** Kleine bewegte Anleitung im Kamerabild: Eine Figur macht den nächsten Schritt vor. Gezeichnet als SVG, keine Bilddateien. */
 type P = [number, number];
-export type Guide = "geraet" | "boden" | "fuss" | "punkt" | "hoch" | "runter" | "rechts" | "links" | "frei" | "decke" | "raum" | "standort" | "hoehe" | "loch" | "band" | "ecken" | "oben";
+export type Guide = "geraet" | "boden" | "fuss" | "punkt" | "hoch" | "runter" | "rechts" | "links" | "frei" | "decke" | "raum" | "standort" | "hoehe" | "loch" | "band" | "ecken" | "oben" | "mass" | "schwenk" | "wandecken" | "kasten";
 
 const DUR = "3.6s", GROUND = 104, WALL = 138, STEPS = 14;
 /** ein Durchlauf: 72 % Bewegung, dann stehen lassen, damit man das Ergebnis sieht */
@@ -55,6 +55,10 @@ const DRAW: Record<Guide, () => string> = {
   // Raum von schräg oben: eine Ecke nach der anderen, danach eine Ecke oben
   ecken: () => `<path class="g-wall" d="M30 22H130V62H30z"/><path class="g-floor" d="M30 62H130L150 108H10z M30 22V62M130 22V62"/>${sweep([80, 96], [[14, 106], [30, 62], [130, 62], [146, 106], [14, 106]], true)}`,
   oben: () => `<path class="g-wall" d="M30 22H130V62H30z"/><path class="g-pipe" d="M10 108L30 62H130L150 108z"/><path class="g-floor" d="M30 22V62M130 22V62M30 22L10 2M130 22L150 2"/>${sweep([80, 96], [[130, 62], [130, 22]], true)}`,
+  mass: () => `${front}<path class="g-dim" d="M14 88H146M14 82v12M146 82v12" pathLength="1" stroke-dasharray="1">${anim("stroke-dashoffset", Array.from({ length: STEPS + 1 }, (_, i) => (1 - i / STEPS).toFixed(3)))}</path><text class="g-text" x="80" y="58">4,20 m</text>`,
+  schwenk: () => `${front}<path class="g-door" d="M22 40h22v58h-22z"/><path class="g-door" d="M100 34h38v28h-38z"/>${back}${sweep([80, 74], [[12, 52], [148, 52]], false)}`,
+  wandecken: () => `${front}<circle class="g-hole" cx="104" cy="34" r="8"/>${back}${sweep([80, 74], [[6, 97], [154, 97]], true)}`,
+  kasten: () => `${front}<path class="g-door" d="M96 38h26v60h-26z"/>${back}${sweep([80, 74], [[96, 97], [122, 38]], false)}`,
   hoehe: () => `${floor}${person(60)}<rect class="g-phone" x="75" y="43" width="5" height="16" rx="1.5"/><path class="g-dim" d="M98 51V${GROUND}M92 51h12M92 ${GROUND}h12" pathLength="1" stroke-dasharray="1">${anim("stroke-dashoffset", Array.from({ length: STEPS + 1 }, (_, i) => (1 - i / STEPS).toFixed(3)))}</path><text class="g-text" x="124" y="82">? cm</text>`,
 };
 /** Das Bild für einen Schritt. Wer Bewegung abgestellt hat, sieht das fertige Bild. */

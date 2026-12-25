@@ -5,6 +5,7 @@
  */
 import * as THREE from "three";
 import { v3, type Ray, type V3 } from "./geo";
+import type { View } from "./openings";
 
 export interface Tracker {
   /** Blickstrahl, null = Lage gerade unbekannt */
@@ -12,8 +13,14 @@ export interface Tracker {
   /** Kamera kann nicht weiter (vom System beendet) */
   onEnd: () => void;
   start(stage: HTMLElement, scene: THREE.Scene): Promise<void>;
-  /** Neigungsfehler nach dem Abgleich (Grad) */
-  adjust?(tilt: number): void;
+  /** Neigungsfehler (Grad) und Höhe des Handys (mm) nach dem Abgleich */
+  adjust?(tilt: number, eye?: number): void;
+  /** So weit hält man das Handy vor sich (mm). Beim Umdrehen wandert es auf einem Kreis um den Körper */
+  readonly reach?: number;
+  /** Blickwinkel der langen Bildseite (Grad), wenn er aus den Bildern bekannt ist: Dann liegen die Linien genau auf den Wänden */
+  lens?(fov: number): void;
+  /** Bild der Kamera, verkleinert und in Graustufen, für die Suche nach Türen und Fenstern. null = gerade keins */
+  grab?(): View | null;
   /** Kamera für die Beschriftungen */
   camera(): THREE.Camera;
   /** Kurz weg vom Kamerabild: kein Bild aufnehmen, die Lage aber weiter mitführen */
@@ -35,8 +42,8 @@ function makeRenderer(): THREE.WebGLRenderer {
 /** Blickwinkel der langen Bildseite, üblich für die Hauptkamera im Videobild (nur für die Lage der Markierungen, nicht fürs Messen) */
 const LONG_FOV = 62;
 /** senkrechter Blickwinkel, wenn das Video die Fläche füllt und an einer Seite abgeschnitten wird */
-export function fovFor(screen: number, video: number): number {
-  const k = Math.tan((LONG_FOV * Math.PI) / 360), v = video >= 1 ? k / video : k;
+export function fovFor(screen: number, video: number, long = LONG_FOV): number {
+  const k = Math.tan((long * Math.PI) / 360), v = video >= 1 ? k / video : k;
   return (Math.atan(screen <= video ? v : (v * video) / screen) * 360) / Math.PI;
 }
 /**
@@ -46,6 +53,20 @@ export function fovFor(screen: number, video: number): number {
 export function tiltFix(eye: number, measured: number, real: number, old: number): number | null {
   const t = old + ((Math.atan2(eye, real) - Math.atan2(eye, measured)) * 180) / Math.PI;
   return Number.isFinite(t) && Math.abs(t) <= 8 ? t : null;
+}
+/** Handyhöhe, bis sie gemessen oder aus einer echten Wand gerechnet ist (mm) */
+export const EYE_GUESS = 1400;
+/** üblicher Abstand vom Körper zum Handy (mm) */
+export const REACH = 300;
+/** Kamerabild klein und grau; der Standpunkt und die Blickachsen kommen mit */
+export function shot(img: CanvasImageSource, w: number, h: number, cam: THREE.Camera, pad: HTMLCanvasElement): View | null {
+  if (!w || !h) return null;
+  const k = 240 / Math.max(w, h); pad.width = Math.round(w * k); pad.height = Math.round(h * k);
+  const g = pad.getContext("2d", { willReadFrequently: true })!; g.drawImage(img, 0, 0, pad.width, pad.height);
+  const c = g.getImageData(0, 0, pad.width, pad.height).data, px = new Uint8Array(pad.width * pad.height);
+  for (let i = 0; i < px.length; i++) px[i] = (c[i * 4] * 77 + c[i * 4 + 1] * 150 + c[i * 4 + 2] * 29) >> 8;
+  const axis = (x: number, y: number, z: number) => fromThree(new THREE.Vector3(x, y, z).applyQuaternion(cam.quaternion), 1);
+  return { w: pad.width, h: pad.height, px, o: fromThree(cam.position), f: axis(0, 0, -1), r: axis(1, 0, 0), u: axis(0, 1, 0) };
 }
 /** so schnell folgt das Bild der Hand (ms) */
 const CALM = 70;
@@ -62,6 +83,11 @@ export class TiltTracker implements Tracker {
   private loop: ((now: number) => void) | null = null;
   /** eye = Höhe des Handys über dem Boden (mm), vom Nutzer; tilt = Neigungsfehler aus dem Abgleich (Grad, + = zeigt in Wirklichkeit tiefer) */
   constructor(private eye: number, private tilt = 0) {}
+  readonly reach = REACH;
+  private long = LONG_FOV; private size = () => {};
+  lens(fov: number): void { this.long = fov; this.size(); }
+  private pad = document.createElement("canvas");
+  grab(): View | null { const v = this.video; return v && this.seen && v.readyState > 1 ? shot(v, v.videoWidth, v.videoHeight, this.cam, this.pad) : null; }
   async start(stage: HTMLElement, scene: THREE.Scene): Promise<void> {
     // iPhone: Bewegungssensor muss direkt beim Antippen erlaubt werden
     const ask = (window.DeviceOrientationEvent as unknown as AskMotion | undefined)?.requestPermission;
@@ -72,8 +98,8 @@ export class TiltTracker implements Tracker {
     await v.play().catch(() => {});
     this.stream.getVideoTracks()[0]?.addEventListener("ended", () => this.onEnd());
     const r = this.renderer = makeRenderer(); stage.append(r.domElement);
-    const size = () => { const w = stage.clientWidth || innerWidth, h = stage.clientHeight || innerHeight; r.setSize(w, h); this.cam.aspect = w / h; this.cam.fov = fovFor(w / h, v.videoWidth / v.videoHeight || w / h); this.cam.updateProjectionMatrix(); };
-    size(); v.addEventListener("resize", size); window.addEventListener("resize", size); this.off.push(() => window.removeEventListener("resize", size));
+    const size = () => { const w = stage.clientWidth || innerWidth, h = stage.clientHeight || innerHeight; r.setSize(w, h); this.cam.aspect = w / h; this.cam.fov = fovFor(w / h, v.videoWidth / v.videoHeight || w / h, this.long); this.cam.updateProjectionMatrix(); };
+    this.size = size; size(); v.addEventListener("resize", size); window.addEventListener("resize", size); this.off.push(() => window.removeEventListener("resize", size));
     this.cam.position.set(0, this.eye / 1000, 0);
     const e = new THREE.Euler(), back = new THREE.Quaternion(-Math.SQRT1_2, 0, 0, Math.SQRT1_2), z = new THREE.Vector3(0, 0, 1), scr = new THREE.Quaternion(), goal = new THREE.Quaternion(), fix = new THREE.Quaternion(), fwd = new THREE.Vector3(), side = new THREE.Vector3();
     const turn = (ev: DeviceOrientationEvent) => {
@@ -90,12 +116,15 @@ export class TiltTracker implements Tracker {
     this.loop = (now: number) => {
       // Zittern der Hand und des Sensors glätten
       if (this.seen) this.cam.quaternion.slerp(goal, 1 - Math.exp(-Math.min(200, now - last) / CALM)); last = now;
+      fwd.set(0, 0, -1).applyQuaternion(this.cam.quaternion); const l = Math.hypot(fwd.x, fwd.z);
+      // Senkrecht nach oben oder unten gibt es keine Richtung: Abstand beibehalten
+      if (l > 0.05) this.cam.position.set((fwd.x / l) * this.reach / 1000, this.eye / 1000, (fwd.z / l) * this.reach / 1000);
       this.cam.updateMatrixWorld(); this.onSight(this.seen ? rayOf(this.cam.position, this.cam.quaternion) : null); r.render(scene, this.cam);
     };
     r.setAnimationLoop(this.loop);
   }
   camera(): THREE.Camera { return this.cam; }
-  adjust(tilt: number): void { this.tilt = tilt; }
+  adjust(tilt: number, eye = this.eye): void { this.tilt = tilt; this.eye = eye; this.cam.position.y = eye / 1000; }
   pause(on: boolean): void {
     this.stream?.getVideoTracks().forEach((t) => (t.enabled = !on)); this.renderer?.setAnimationLoop(on ? null : this.loop);
     if (on) this.video?.pause(); else void this.video?.play().catch(() => {});

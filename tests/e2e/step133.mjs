@@ -7,7 +7,7 @@ const M = { viewport: { width: 412, height: 860 }, hasTouch: true, isMobile: tru
 const D = "#pl-start-choice[open]", at = (u) => new URL(u, BASE).href;
 async function open(opts, url = "planung.html") {
   const ctx = await browser.newContext(opts);
-  await ctx.addInitScript(() => { (localStorage.setItem("aufmass.sim", "1"), localStorage.setItem("bkbcadx.aufmass.tilt", "0")); localStorage.setItem("bkbcadx.live.name", "Test"); });
+  await ctx.addInitScript(() => { (localStorage.setItem("aufmass.sim", "1"), (localStorage.getItem("bkbcadx.aufmass.weg") || localStorage.setItem("bkbcadx.aufmass.weg", "hoehe")), localStorage.setItem("bkbcadx.aufmass.tilt", "0")); localStorage.setItem("bkbcadx.live.name", "Test"); });
   const p = await ctx.newPage(); p.setDefaultTimeout(9000); p.on("pageerror", (e) => errors.push(e.message));
   await p.goto(at(url)); await p.waitForFunction(() => window.__plan?.live !== undefined && window.__plan.live !== null); await p.waitForTimeout(300); return p;
 }

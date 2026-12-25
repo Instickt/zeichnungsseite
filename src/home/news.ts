@@ -16,6 +16,16 @@ export interface NewsItem {
 export const NEWS: NewsItem[] = [
   {
     date: "2026-12-25",
+    area: "Leitungsplanung",
+    title: "Eine Wand messen, der ganze Raum stimmt",
+    text: "Zeig der Kamera die Ecken vom Raum. Dann leuchtet genau eine Wand auf, die du nachmisst, und alles andere wird daraus hochgerechnet. Den Zollstock brauchst du dafür nicht mehr. Türen und Fenster schlägt die Kamera selbst vor, du prüfst sie nur noch.",
+    image: "./news/eine-wand-messen.webp",
+    imageAlt: "Handy mit dem Fenster „Miss jetzt nur Wand 1“ und den vorgeschlagenen Türen und Fenstern",
+    href: "./planung.html",
+    linkText: "Leitungsplan öffnen",
+  },
+  {
+    date: "2026-12-25",
     area: "Mindmap & Struktur",
     title: "Mindmaps und Besprechungen im Konto",
     text: "Hast du „Mein Betrieb“, speicherst du deine Mindmaps und Besprechungen auf Wunsch in deinem Konto. Danach geht jede Änderung von selbst mit, und du machst am Handy, am PC und im Büro an derselben Stelle weiter. Erst dein Klick auf das Wolken-Symbol schaltet das ein, und du entscheidest, was dein Team sieht.",

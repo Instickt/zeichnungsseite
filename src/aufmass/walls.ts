@@ -11,8 +11,8 @@ import { farSide, room, shapes, type Survey } from "./survey";
 
 /** Anschauung, solange nichts gemessen ist (mm) */
 export const SHOW = { thickness: 120, height: 2500, margin: 500 } as const;
-export interface AutoWall { id: string; /** vier Ecken in der Draufsicht */ points: { x: number; y: number }[]; base: number; top: number; /** Mitte der Durchbrüche */ holes: V3[]; /** Wand eines aufgenommenen Raums: Richtung nach außen und gemessene Länge (mm) */ room?: { out: V3; len: number; typed?: boolean } }
-interface W { id: string; n: V3; u: V3; /** Lage der Wandfläche auf der Seite von n */ c: number; t: number | null; /** Durchbruch mit offener Dicke: beide Seiten liegen auf derselben Fläche */ thin: boolean; lo: number; hi: number; end: [number | null, number | null]; base: number; top: number; holes: V3[]; room?: AutoWall["room"] }
+export interface AutoWall { id: string; /** vier Ecken in der Draufsicht */ points: { x: number; y: number }[]; base: number; top: number; /** Mitte der Durchbrüche */ holes: V3[]; /** Wand eines aufgenommenen Raums: Richtung nach außen und gemessene Länge (mm) */ room?: { out: V3; len: number; typed?: boolean }; /** Raumwände, die hier stehen: Raum, Nummer der Wand, ihre erste Ecke und ihre Richtung */ of?: { shape: string; i: number; a: V3; u: V3 }[] }
+interface W { id: string; n: V3; u: V3; /** Lage der Wandfläche auf der Seite von n */ c: number; t: number | null; /** Durchbruch mit offener Dicke: beide Seiten liegen auf derselben Fläche */ thin: boolean; lo: number; hi: number; end: [number | null, number | null]; base: number; top: number; holes: V3[]; room?: AutoWall["room"]; of?: AutoWall["of"] }
 
 /** gleiche Richtung (5°) und gleiche Fläche (mm) */
 const SAME_DIR = 0.996, SAME_PLANE = 80, NEAR = 3000, /** so weit darf die Wand eines aufgenommenen Raums neben der Wand liegen, an der die Leitung läuft */ SAME_ROOM = 250;
@@ -69,17 +69,19 @@ export function autoWalls(s: Survey): AutoWall[] {
   for (const x of shapes(s)) edgesOf(x).forEach((e, i) => {
     const h = x.height ?? SHOW.height, base = e.a.z, len = dist(e.a, e.b), side = e.convex.map((c) => (c ? SHOW.thickness : 0)), mid = add(e.a, sub(e.b, e.a), 0.5);
     const w = out.find((y) => { const k = dot(y.n, e.out), d = dot(y.n, mid) - y.c, p = dot(y.u, e.a), q = dot(y.u, e.b); return Math.abs(k) > 0.98 && Math.min(Math.abs(d), Math.abs(d + (y.t ?? 0))) < SAME_ROOM && Math.max(p, q) > y.lo && Math.min(p, q) < y.hi; });
+    const of = { shape: x.id, i, a: e.a, u: flat(sub(e.b, e.a))! };
     if (w) {
       const p = dot(w.u, e.a), q = dot(w.u, e.b), up = p < q, lo = Math.min(p, q) - side[up ? 0 : 1], hi = Math.max(p, q) + side[up ? 1 : 0];
-      w.end = [lo, hi]; w.lo = Math.max(w.lo, lo); w.hi = Math.min(w.hi, hi); if (x.height !== null) w.top = Math.max(base + h, ...w.holes.map((g) => g.z + 200)); w.room = { out: e.out, len }; return;
+      // von beiden Seiten gezeigt: Die Wand reicht so weit, wie einer der beiden Räume an ihr entlanggeht
+      w.end = w.room && w.end[0] !== null && w.end[1] !== null ? [Math.min(w.end[0], lo), Math.max(w.end[1], hi)] : [lo, hi]; (w.of ??= []).push(of); w.lo = Math.max(w.lo, lo); w.hi = Math.min(w.hi, hi); if (x.height !== null) w.top = Math.max(base + h, ...w.holes.map((g) => g.z + 200)); w.room = { out: e.out, len }; return;
     }
     const u = flat(sub(e.b, e.a))!, a = add(e.a, u, -side[0]), b = add(e.b, u, side[1]), t = SHOW.thickness, R = (p: V3) => ({ x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10 });
-    plain.push({ id: `wand-${x.id}-${i}`, points: [R(a), R(b), R(add(b, e.out, t)), R(add(a, e.out, t))], base, top: base + h, holes: [], room: { out: e.out, len, ...(x.typed ? { typed: true } : {}) } });
+    plain.push({ id: `wand-${x.id}-${i}`, points: [R(a), R(b), R(add(b, e.out, t)), R(add(a, e.out, t))], base, top: base + h, holes: [], room: { out: e.out, len, ...(x.typed ? { typed: true } : {}) }, of: [of] });
   });
   return [...out.map((w) => {
     // eine Ecke begrenzt die Wand, außer es ist dahinter noch etwas gemessen
     const [e0, e1] = w.end, lo = e0 !== null && e0 <= w.lo + SAME_PLANE ? e0 : w.lo - SHOW.margin, hi = e1 !== null && e1 >= w.hi - SAME_PLANE ? e1 : w.hi + SHOW.margin;
     const t = w.t ?? SHOW.thickness, f = w.c + (w.thin ? t / 2 : 0), at = (x: number, y: number) => { const p = add(add(v3(0, 0, 0), w.u, x), w.n, y); return { x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10 }; };
-    return { id: w.id, points: [at(lo, f), at(hi, f), at(hi, f - t), at(lo, f - t)], base: w.base, top: w.top, holes: w.holes, ...(w.room ? { room: w.room } : {}) };
+    return { id: w.id, points: [at(lo, f), at(hi, f), at(hi, f - t), at(lo, f - t)], base: w.base, top: w.top, holes: w.holes, ...(w.room ? { room: w.room } : {}), ...(w.of ? { of: w.of } : {}) };
   }), ...plain];
 }
