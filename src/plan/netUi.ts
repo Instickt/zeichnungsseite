@@ -14,6 +14,7 @@ import { ROUND_DUCTS, materialsFor, sizesFor } from "./lineSizes";
 import { newId, type Device, type FittingKind, type Medium, type PipeKind, type PlanElement, type PlanPage } from "./model";
 import { crossingText, numberedPasses, partText, passLevel, passSizes } from "./netDraw";
 import { endHeight, endPoint, flowOf, mergeLines, networkOf, reverseFlow, setSystemFlow, splitLine, type AutoPart, type Crossing, type EndRef, type NetSystem, type Network } from "./network";
+import { growOutdoor, meetingOf, nameOfDevice, routeOf, setAlong } from "./trunk";
 import { formatPlanNumber, parsePlanLength } from "./units";
 
 type Attrs = Record<string, string>;
@@ -123,6 +124,7 @@ export function setupNetUi(env: NetUiEnv) {
     const n = net().nodeOf(l.id, atStart), pg = page();
     if (!n) return "offen";
     if (n.device) { const d = pg.elements.find((e): e is Device => e.id === n.device && e.type === "device"); return d ? d.label || DEVICE_KIND[d.kind].label : "Gerät"; }
+    if (n.along) { const d = routeOf(pg, l)?.device; return `läuft einzeln weiter bis ${d ? nameOfDevice(d) : "zum Außengerät"}`; }
     const others = [...n.ends.filter((r) => r.id !== l.id), ...n.through].map((r) => lineOf(r.id)).filter((x): x is Line => !!x);
     if (n.riser) { const o = others.find((x) => levelOfElement(pg, x).id !== levelOfElement(pg, l).id); return o ? `Steigleitung zu ${levelOfElement(pg, o).name}` : "Steigleitung"; }
     if (n.fitting) { const f = editor.findElement(n.fitting); return f?.type === "fitting" ? `${FITTING_KIND[f.kind]} (von Hand)` : "Formteil"; }
@@ -184,6 +186,7 @@ export function setupNetUi(env: NetUiEnv) {
       const n = net().nodeOf(id, atStart), text = endText(l, atStart), linked = !!n && !n.open;
       const acts: HTMLElement[] = [];
       if (!ro && linked && !n!.riser) acts.push(button(`pl-lp-off-${atStart ? "a" : "e"}`, "Lösen", () => detach(id, atStart), "", "Verbindung an diesem Ende trennen"));
+      if (!ro && n?.along) acts.push(button(`pl-lp-tee-${atStart ? "a" : "e"}`, "Abzweig", () => { commit("Abzweig statt eigener Leitung", (pg) => setAlong(pg, id, atStart, null)); lineProps(id, at); }, "", "Ab hier eine gemeinsame Leitung mit Abzweig"));
       if (!ro && n?.open && page().kind !== "photo") acts.push(button(`pl-lp-up-${atStart ? "a" : "e"}`, "↕ Steigleitung", () => riserPop({ id, atStart }), "", "Von hier nach oben oder unten auf eine andere Einbauhöhe weiterführen"));
       return h("div", { class: "pl-net-end" }, h("b", { text: atStart ? "A" : "B" }), h("span", { class: linked ? "" : "pl-net-open", text }), ...acts);
     };
@@ -255,6 +258,7 @@ export function setupNetUi(env: NetUiEnv) {
       // Ende ein Stück zurücksetzen, damit man sieht, dass es lose ist (aus dem Gerät ganz heraus)
       const n = networkOf(pg).nodeOf(id, atStart), d = n?.device ? pg.elements.find((e): e is Device => e.id === n.device && e.type === "device") : undefined;
       if (atStart) l.deviceId = null; else l.endDeviceId = null;
+      if (l.along?.atStart === atStart) setAlong(pg, id, atStart, null);
       const gap = Math.min(len / 2, (pg.calibration ? 200 : 20) + (d ? Math.max(d.width ?? 900, d.depth ?? 350) / 2 : 0));
       l.points[i] = { x: p.x + ((q.x - p.x) / len) * gap, y: p.y + ((q.y - p.y) / len) * gap };
     });
@@ -328,6 +332,10 @@ export function setupNetUi(env: NetUiEnv) {
     const acts: HTMLElement[] = [];
     if (!ro && n && p.kind !== "reduzierung") acts.push(button("pl-part-merge", "Leitungen zusammenfassen", () => { let ok = false; commit("Leitungen zusammenfassen", (pg) => { ok = mergeLines(pg, n.ends[0], n.ends[1]) || mergeLines(pg, n.ends[1], n.ends[0]); }); closePop(); env.toast(ok ? "Zu einer Leitung zusammengefasst." : "Diese Leitungen lassen sich nicht zusammenfassen.", ok ? "info" : "error"); }));
     if (!ro && pipe && p.kind === "bogen" && p.vertex !== undefined) acts.push(button("pl-part-bent", "Rohr biegen statt Bogen", () => { commit("Rohr biegen", (pg) => { const x = pg.elements.find((e) => e.id === l.id); if (x?.type === "pipe") x.bent = true; }); closePop(); env.toast("Die Bögen dieser Leitung zählen nicht mehr als Formteile."); }));
+    // mehrere Innengeräte: statt Abzweig je Gerät eine eigene Leitung bis zum Außengerät
+    const tee = pipe && l.kind.startsWith("kaelte") && (p.kind === "t-stueck" || p.kind === "abzweig") ? net().nodes.find((x) => !x.device && x.degree >= 3 && x.levelId === p.levelId && Math.hypot(x.at.x - p.at.x, x.at.y - p.at.y) < 1) : undefined;
+    const alone = tee?.ends.map((r) => ({ r, m: meetingOf(page(), r.id, r.atStart) })).find((x) => x.m?.device);
+    if (!ro && alone) acts.push(button("pl-part-own", `Eigene Leitung bis ${nameOfDevice(alone.m!.device!)}`, () => { commit("Eigene Leitung bis zum Außengerät", (pg) => { setAlong(pg, alone.r.id, alone.r.atStart, alone.m); growOutdoor(pg); }); closePop(); env.toast("Die Leitung läuft jetzt einzeln daneben weiter und zählt mit ihrer ganzen Länge."); }));
     openPop("part", p.at, partText(p, false),
       h("p", { class: "pl-net-note", text: `${nameOf(l)} · ${p.dims.length ? p.dims.map((d) => d ?? "Maß offen").join(" / ") : "ohne Maß"}. Automatisch aus den Verbindungen erkannt und in der Stückliste gezählt.` }),
       acts.length ? h("div", { class: "pl-net-act left" }, ...acts) : null,

@@ -17,6 +17,16 @@ export const NEWS: NewsItem[] = [
   {
     date: "2026-12-25",
     area: "Leitungsplanung",
+    title: "Mehrere Innengeräte, ein Außengerät",
+    text: "Setzt du ein Außengerät, sagst du gleich, wie viele Innengeräte dran sollen, und seine Größe im Plan passt sich an. Laufen Leitungen zusammen, fragt das Programm, ob jedes Innengerät seine eigene Leitung bis zum Außengerät bekommt. Die zählt dann mit ihrer ganzen Länge in Stückliste und Warenkorb, und beim gemeinsamen Kabelkanal siehst du, welche Größe reicht.",
+    image: "./news/mehrere-innengeraete.webp",
+    imageAlt: "Zwei Klimaleitungen laufen zusammen, das Fenster fragt: eigene Leitung bis AG 1 oder Abzweig",
+    href: "./planung.html",
+    linkText: "Klimaanlage planen",
+  },
+  {
+    date: "2026-12-25",
+    area: "Leitungsplanung",
     title: "Warenkorb fragt nach Konsole und Pumpe",
     text: "Tippst du im Leitungsplan auf den Warenkorb, kommen zuerst zwei kurze Fragen: Wo steht das Außengerät, und läuft das Kondenswasser von selbst ab? Dazu bekommst du passende Konsolen und Kondensatpumpen aus dem Shop, von günstig über unsere Empfehlung bis zur besten Lösung. Steigt deine Leitung hinter dem Innengerät an, sagt dir das Programm, dass du eine Pumpe brauchst.",
     image: "./news/warenkorb-fragen.webp",

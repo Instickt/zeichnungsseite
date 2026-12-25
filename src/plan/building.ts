@@ -13,6 +13,7 @@ import { levelOfElement, levelsOf, riserOf } from "./levels";
 import type { Ceiling, Opening, PlanElement, PlanPage, Wall } from "./model";
 import { pointInPolygon, polygonArea } from "./polygon";
 import { lineRuns, type Pt3 } from "./runs3d";
+import { ridersOf } from "./trunk";
 import { halvesCross, passesOf, type Stretch, type WallBody } from "./wallTrack";
 
 export { pointInPolygon, polygonArea } from "./polygon";
@@ -293,7 +294,7 @@ export function wallBodies(page: PlanPage, z: number, levelId: string): WallBody
  * senkrechtes Stück zwischen zwei Ebenen geht durch eine gezeichnete Decke.
  */
 export function passThroughs(page: PlanPage): PassThrough[] {
-  const out: PassThrough[] = [], runs = lineRuns(page);
+  const out: PassThrough[] = [], runs = lineRuns(page), riders = ridersOf(page);
   const walls = page.elements.filter((x): x is Wall => x.type === "wall" && !!x.height);
   const ceilings = page.elements.filter((x): x is Ceiling => x.type === "ceiling");
   const openings = page.elements.filter((x): x is Opening => x.type === "opening");
@@ -360,6 +361,7 @@ export function passThroughs(page: PlanPage): PassThrough[] {
       if (c1 < z0 || c0 > z1) continue;
       if (!pointInPolygon(p, outlineOf(c))) continue;
       push({ kind: "decke", x: p.x, y: p.y, z: Math.min(Math.max(lv.height + t / 2, z0), z1), lineId: e.id, elementId: c.id });
+      for (const x of riders) if (x.route.risers.some((q) => q.id === e.id)) push({ kind: "decke", x: p.x, y: p.y, z: Math.min(Math.max(lv.height + t / 2, z0), z1), lineId: x.line.id, elementId: c.id });
     }
   }
   return out;

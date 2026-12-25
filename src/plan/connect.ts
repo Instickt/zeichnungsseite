@@ -2,7 +2,7 @@
  * „Verbinden“ in der Leitungsplanung: Welche Geräte haben noch keine Leitung, und welche Leitungsenden sind noch
  * offen? Reine Prüfung der Zeichnung – es wird nichts geschätzt oder verändert.
  */
-import { DEVICE_KIND, PLACEHOLDER_DEVICE_MM, PLACEHOLDER_FITTING_MM, distToPolyline, fittingPorts } from "./elements";
+import { DEVICE_KIND, placeholderDevice, PLACEHOLDER_FITTING_MM, distToPolyline, fittingPorts } from "./elements";
 import { endTaken, levelOfElement, levelsOf, onLevel, type Line } from "./levels";
 import type { Point } from "../viewport";
 import type { Device, DeviceKind, PlanLevel, PlanPage } from "./model";
@@ -23,7 +23,7 @@ const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 
 /** Liegt der Punkt auf dem Gerät (Grundfläche, etwas Spiel)? */
 function onDevice(d: Device, p: Point): boolean {
-  const s = d.width !== null && d.depth !== null ? { w: d.width, h: d.depth } : PLACEHOLDER_DEVICE_MM[d.kind] ?? PLACEHOLDER_DEVICE_MM.sonstiges;
+  const s = d.width !== null && d.depth !== null ? { w: d.width, h: d.depth } : placeholderDevice(d);
   const a = (d.rotation * Math.PI) / 180;
   const dx = p.x - d.at.x, dy = p.y - d.at.y;
   const lx = dx * Math.cos(a) + dy * Math.sin(a), ly = -dx * Math.sin(a) + dy * Math.cos(a);

@@ -4,7 +4,7 @@
  * Alles wird auf diesem Gerät gerechnet. Einheit mm, z = Höhe.
  */
 import * as THREE from "three";
-import { PLACEHOLDER_DEVICE_MM, fittingPorts } from "./elements";
+import { placeholderDevice, fittingPorts } from "./elements";
 import { groundLevel, levelOfElement, levelsOf } from "./levels";
 import type { Ceiling, Duct, Opening, PlanLevel, PlanPage, Pipe, Wall } from "./model";
 import { pageBgRect } from "./planSheet";
@@ -191,6 +191,9 @@ export async function buildPlanScene(page: PlanPage, assets: Record<string, stri
   const samples: PlanScene["samples"] = [];
   for (const run of lineRuns(page, visibleLine)) {
     const e = run.line;
+    // gemeinsame Strecke: je Paket eine Leitung, sonst wird es unübersichtlich; im Kabelkanal sieht man sie nicht
+    const host = run.shared;
+    if (host && (e.lane || (host.bundle && page.elements.some((x) => x.type === "duct" && x.bundle === host.bundle)))) continue;
     const lid = levelOfElement(page, e).id;
     if (e.type === "pipe" && e.kind === "fussboden") {
       // viele kurze Stücke: ein einziger Körper statt hunderter
@@ -241,7 +244,7 @@ export async function buildPlanScene(page: PlanPage, assets: Record<string, stri
   for (const e of page.elements) {
     if (e.type !== "device" || page.layers.geraete?.visible === false) continue;
     const lv = levelOfElement(page, e);
-    const ph = PLACEHOLDER_DEVICE_MM[e.kind] ?? PLACEHOLDER_DEVICE_MM.sonstiges;
+    const ph = placeholderDevice(e);
     const w = e.width ?? ph.w, d = e.depth ?? ph.h;
     const body = buildDevice({ kind: e.kind, w, d, color: e.color, mount: e.mount });
     disposables.push(body);

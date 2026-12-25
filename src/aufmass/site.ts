@@ -43,7 +43,7 @@ export function siteOf(page: PlanPage, yaw = 0): Site {
   for (const e of page.elements) if (e.type === "device" && !own.has(e.id)) s.marks.push({ id: e.id, label: e.label || DEVICE_KIND[e.kind].label, p: T(e.at), z: e.mountHeight === null ? null : levelOfElement(page, e).height + e.mountHeight, level: levelOfElement(page, e).height });
   for (const r of lineRuns(page)) {
     // selbst Gemessenes zeichnet das Aufmaß; Begleitleitungen liegen auf derselben Bahn
-    const l = r.line; if ([...measured].some((id) => l.id.startsWith(`${id}-`)) || (l.bundle && page.elements.some((e) => "bundle" in e && e.bundle === l.bundle && [...measured].some((id) => e.id.startsWith(`${id}-`))))) continue;
+    const l = r.line; if (r.shared || [...measured].some((id) => l.id.startsWith(`${id}-`)) || (l.bundle && page.elements.some((e) => "bundle" in e && e.bundle === l.bundle && [...measured].some((id) => e.id.startsWith(`${id}-`))))) continue;
     for (const pts of [r.riser, r.points]) if (pts && pts.length > 1) s.lines.push({ color: l.color, pts: pts.map((p) => ({ ...T(p), z: p.z })) });
   }
   return s;
