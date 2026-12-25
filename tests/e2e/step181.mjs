@@ -1,4 +1,4 @@
-// Schritt 177: Hallenplan (60 × 30 m) – Tore, Fensterbänder und Bürotrakt erkennen, Regale und Maschinen weglassen;
+// Schritt 181: Hallenplan (60 × 30 m) – Tore, Fensterbänder und Bürotrakt erkennen, Regale und Maschinen weglassen;
 // nur einen Bereich erkennen und zeigen, ganzen Plan zurückholen. PC und Handy.
 import { chromium } from "playwright-core";
 import { BASE, reporter, skipStartChoice } from "./helpers.mjs";
@@ -6,7 +6,7 @@ const SHOT = process.env.SHOT_DIR ?? "", r = reporter(), PAGE = new URL("planung
 const file = (n) => new URL(`./assets/${n}`, import.meta.url).pathname;
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? "/usr/bin/google-chrome", args: ["--no-sandbox"] });
 skipStartChoice(browser);
-process.on("uncaughtException", (e) => { r.check("Ablauf ohne Abbruch", false, String(e.message).split("\n").slice(0, 3).join(" ") + " " + (String(e.stack).match(/step177.mjs:\d+/)?.[0] ?? "")); process.exit(r.finish()); });
+process.on("uncaughtException", (e) => { r.check("Ablauf ohne Abbruch", false, String(e.message).split("\n").slice(0, 3).join(" ") + " " + (String(e.stack).match(/step181.mjs:\d+/)?.[0] ?? "")); process.exit(r.finish()); });
 const errors = [];
 async function open(opts) {
   const ctx = await browser.newContext(opts), page = await ctx.newPage();
