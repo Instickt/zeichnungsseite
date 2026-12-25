@@ -2490,7 +2490,7 @@ setupShare({
 });
 const bomDialog = lazyDialog(() => import("./bomView").then((m) => m.setupBomDialog(editor, download, () => planFilename(editor.project).replace(/\.planung\.json$/, ""))), toast);
 $("pl-bom-open").addEventListener("click", () => bomDialog.open());
-if (!partner()) setupShop({ editor, host: $("pl-canvas-host"), button: $("sc-open-btn"), viewport: () => canvas.viewport, toast, help: () => { planCmdHelp = "korb"; renderPanel(); } });
+const shop = partner() ? null : setupShop({ editor, host: $("pl-canvas-host"), button: $("sc-open-btn"), viewport: () => canvas.viewport, toast, help: () => { planCmdHelp = "korb"; renderPanel(); } });
 const exportDialog = lazyDialog(() => import("./exportView").then((m) => m.setupExportDialog({
   editor,
   viewCenter: () => ({ ...canvas.viewport.center }),
@@ -2852,7 +2852,7 @@ function saveLocal(): void {
 document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && saveLocal());
 
 /* ---------------- Betriebs-App: Plan einem Kunden zuordnen ---------------- */
-const planApp = setupPlanApp({ editor, toast, button: $("pl-app-open"), busy: () => !!live?.session || !!live?.previewing, loaded: () => { fitAll(); reminder.saved(); }, keep: save, leave: (to) => { saveLocal(); void (live?.session ? Promise.resolve() : autosavePlan({ project: editor.project, assets: editor.assets }).catch(() => undefined)).then(() => { reminder.saved(); location.href = to; }); } });
+const planApp = setupPlanApp({ editor, toast, shop: async () => (await shop?.lines()) ?? [], button: $("pl-app-open"), busy: () => !!live?.session || !!live?.previewing, loaded: () => { fitAll(); reminder.saved(); }, keep: save, leave: (to) => { saveLocal(); void (live?.session ? Promise.resolve() : autosavePlan({ project: editor.project, assets: editor.assets }).catch(() => undefined)).then(() => { reminder.saved(); location.href = to; }); } });
 planCustomer = planApp.customer;
 /* Rechte im Team der Betriebs-App */
 let lastLocked = 0;

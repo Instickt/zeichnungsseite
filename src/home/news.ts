@@ -16,6 +16,26 @@ export interface NewsItem {
 export const NEWS: NewsItem[] = [
   {
     date: "2026-12-25",
+    area: "Mindmap & Struktur",
+    title: "Mindmaps und Besprechungen im Konto",
+    text: "Hast du „Mein Betrieb“, speicherst du deine Mindmaps und Besprechungen auf Wunsch in deinem Konto. Danach geht jede Änderung von selbst mit, und du machst am Handy, am PC und im Büro an derselben Stelle weiter. Erst dein Klick auf das Wolken-Symbol schaltet das ein, und du entscheidest, was dein Team sieht.",
+    image: "./news/mindmap-konto.webp",
+    imageAlt: "Fenster „Deine Mindmaps im Konto“ mit einer Mindmap und dem Knopf „Fürs Team“",
+    href: "./struktur.html",
+    linkText: "Mindmap öffnen",
+  },
+  {
+    date: "2026-12-25",
+    area: "Leitungsplanung",
+    title: "Vom Leitungsplan ins Angebot",
+    text: "Speicherst du einen Plan in „Mein Betrieb“, nimmt er jetzt die passenden Artikel aus dem Shop mit. Im Angebot holst du sie mit einem Knopf, mit deinen eigenen Preisen und dem Aufschlag, den du festlegst. Du siehst sofort, was du zahlst, was dein Kunde zahlt und was dir bleibt.",
+    image: "./news/plan-angebot.webp",
+    imageAlt: "Fenster „Aus dem Leitungsplan“ mit Aufschlag, Einkauf, Preis für den Kunden und Gewinn",
+    href: "./planung.html",
+    linkText: "Leitungsplan öffnen",
+  },
+  {
+    date: "2026-12-25",
     area: "Leitungsplanung",
     title: "Mehrere Innengeräte, ein Außengerät",
     text: "Setzt du ein Außengerät, sagst du gleich, wie viele Innengeräte dran sollen, und seine Größe im Plan passt sich an. Laufen Leitungen zusammen, fragt das Programm, ob jedes Innengerät seine eigene Leitung bis zum Außengerät bekommt. Die zählt dann mit ihrer ganzen Länge in Stückliste und Warenkorb, und beim gemeinsamen Kabelkanal siehst du, welche Größe reicht.",

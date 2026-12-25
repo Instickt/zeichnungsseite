@@ -12,22 +12,38 @@ import { hasLevels } from "./levels";
 import { emptyPlanProject } from "./model";
 import { pack, unpack } from "./pack";
 import { planPicture } from "./planSheet";
+import type { ShopLine } from "../shop/view";
 import { parsePlan, serializePlan, type PlanFile } from "./storage";
 
 interface AppPlan { id: string; name: string; kunde: string; am: string; fassung: string; teile: number }
 interface Person { id: string; name: string; ort: string }
 interface Known { konto: string; kunde: string; person: string; name: string; fassung: string; sum: string }
 type Toast = (t: string, k?: "info" | "error") => void;
-interface Env { editor: PlanEditor; toast: Toast; button: HTMLElement; /** gemeinsamer Raum oder Vorschau: nie speichern */ busy: () => boolean; loaded: () => void; keep: () => void; /** erst hier sichern, dann die Seite verlassen */ leave: (to: string) => void }
+interface Env { editor: PlanEditor; toast: Toast; button: HTMLElement; /** gemeinsamer Raum oder Vorschau: nie speichern */ busy: () => boolean; loaded: () => void; keep: () => void; /** passende Artikel aus dem Shop zum offenen Plan */ shop: () => Promise<ShopLine[]>; /** erst hier sichern, dann die Seite verlassen */ leave: (to: string) => void }
 
 const K = "bkbcadx-app-plaene-v1", PARTS = 24, WAIT = 15_000;
 const text = (f: PlanFile) => serializePlan({ project: { ...f.project, activePageId: "" }, assets: f.assets });
 const all = (): Record<string, Known> => { try { const v = JSON.parse(localStorage.getItem(K) ?? "{}"); return v && typeof v === "object" ? v : {}; } catch { return {}; } };
 const remember = (id: string, k: Known | null) => { const v = all(); if (k) v[id] = k; else delete v[id]; try { localStorage.setItem(K, JSON.stringify(v)); } catch { /* Speicher voll */ } };
 
-/** Stückliste für „Aus dem Leitungsplan“ beim Angebot in der App: Gruppe, Bezeichnung, Ausführung, Menge (null = offen), Einheit */
-export function material(p: PlanFile["project"]): string {
-  const rows = computeBom(p).filter((x) => !x.excluded).map((x) => ({ g: x.group, t: x.text, s: x.spec, m: x.qty, e: x.unit }));
+/**
+ * Stückliste für „Aus dem Leitungsplan“ beim Angebot in der App: Gruppe, Bezeichnung, Ausführung, Menge (null = offen), Einheit.
+ * `a`: passende Artikel aus dem Shop (Artikel, Ausführung, Menge). Leer heißt, eine andere Zeile deckt das schon ab, zum Beispiel das Set.
+ * Preise stehen nie drin, die holt die App mit den Bedingungen des Betriebs.
+ */
+export interface MaterialRow { g: string; t: string; s: string; m: number | null; e: string; a?: [string, string, number][] }
+export function materialRows(p: PlanFile["project"], shop: ShopLine[] = []): MaterialRow[] {
+  const by = new Map<string, MaterialRow>(), rows = computeBom(p).filter((x) => !x.excluded).map((x) => { const r: MaterialRow = { g: x.group, t: x.text, s: x.spec, m: x.qty, e: x.unit }; by.set(x.key, r); return r; });
+  for (const l of shop) {
+    if (!l.takes.length && !l.inside) continue; // noch nichts ausgewählt oder nicht im Shop
+    const mine = l.from.map((k) => by.get(k)).filter((x): x is MaterialRow => !!x);
+    if (mine.length) mine.forEach((x, i) => { x.a = i ? [] : l.takes; });
+    else if (l.takes.length) rows.push({ g: "Passend dazu", t: l.text, s: l.spec, m: l.qty, e: l.unit, a: l.takes });
+  }
+  return rows;
+}
+export function material(p: PlanFile["project"], shop?: ShopLine[]): string {
+  const rows = materialRows(p, shop);
   let b = ""; for (const c of new TextEncoder().encode(JSON.stringify(rows))) b += String.fromCharCode(c);
   return btoa(b);
 }
@@ -94,7 +110,12 @@ export function setupPlanApp(env: Env): { open: () => void; openRemote: (id: str
     } finally { back.disabled = false; drawBack(); }
   }
   /** Die Stückliste liegt neben dem Plan. Fehlt sie, geht alles andere trotzdem. */
-  const sendMaterial = (plan: string, fassung: string, p: PlanFile["project"]) => askApp("", { art: "planteil", konto, plan, fassung, nr: "material", daten: material(p) }).then(() => undefined, () => undefined);
+  const sendMaterial = async (plan: string, fassung: string, p: PlanFile["project"]): Promise<void> => {
+    const shop = await env.shop().catch(() => []); // Shop gerade nicht erreichbar: dann nur die Mengen
+    await askApp("", { art: "planteil", konto, plan, fassung, nr: "material", daten: material(p, shop) }).catch(() => undefined);
+  };
+  /** Pläne von früher haben noch keine Artikel dabei */
+  const withoutShop = (daten: unknown): boolean => { try { return !(JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(String(daten)), (c) => c.charCodeAt(0)))) as MaterialRow[]).some((x) => x.a); } catch { return true; } };
 
   /** Wie die Stückliste: Fehlt die 3D-Ansicht, geht alles andere trotzdem. */
   const sendView = async (plan: string, fassung: string, f: PlanFile): Promise<void> => { try { for (const [nr, daten] of await viewParts(f)) await askApp("", { art: "planteil", konto, plan, fassung, nr, daten }); } catch { /* beim nächsten Speichern */ } };
@@ -162,7 +183,7 @@ export function setupPlanApp(env: Env): { open: () => void; openRemote: (id: str
       if (await list()) remember(id, { konto, kunde: first.kunde, person: people.find((p) => p.id === first.kunde)?.name ?? "", name: first.name, fassung: first.fassung, sum: checksum(text(pf)) });
       editor.load(pf.project, pf.assets); env.loaded(); drawBack(); toast(`„${first.name}“ aus der Betriebs-App geöffnet.`);
       // Pläne von früher haben noch keine Stückliste und keine 3D-Ansicht in der App
-      if (mayEdit()) void askApp(`?plan=${id}&teil=material`).then(async (d) => { if (d.daten === "") await sendMaterial(id, first.fassung, pf.project); if (d.ansicht === false) await sendView(id, first.fassung, pf); }).catch(() => undefined);
+      if (mayEdit()) void askApp(`?plan=${id}&teil=material`).then(async (d) => { if (typeof d.daten === "string" && withoutShop(d.daten)) await sendMaterial(id, first.fassung, pf.project); if (d.ansicht === false) await sendView(id, first.fassung, pf); }).catch(() => undefined);
       return true;
     } catch (e) { toast(fail(e), "error"); return false; }
   }

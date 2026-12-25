@@ -34,7 +34,9 @@ const choiceText = (o: Offer) => (/^(Überwurfmutter )?JA$/i.test(o.choice) ? "m
 const lengths = (mm: number[]) => { const c = new Map<string, number>(); for (const p of mm) { const t = `${de(Math.ceil(p / 10 - 1e-4) / 100)} m`; c.set(t, (c.get(t) ?? 0) + 1); } return [...c].map(([t, n]) => (n > 1 ? `${n} × ${t}` : t)).join(" + "); };
 const takeText = (o: Offer) => o.takes.map((t) => (t.metres ? `${t.count} × ${de(t.metres)} m` : t.variant.pack > 1 ? `${plural(t.count / t.variant.pack, "Packung", "Packungen")} zu ${t.variant.pack} Stück` : `${t.count} ×`)).join(" + ");
 
-export function setupShop(o: { editor: PlanEditor; host: HTMLElement; button: HTMLElement; toast: (t: string) => void; help: () => void; viewport: () => { toScreen(p: { x: number; y: number }): { x: number; y: number } } }): { open: () => void } {
+/** Bedarf aus dem Plan mit den Artikeln, die auch in den Warenkorb kämen. Leer: steckt im Set oder ist noch nicht ausgewählt. */
+export interface ShopLine { from: string[]; text: string; spec: string; qty: number | null; unit: string; takes: [string, string, number][]; inside: boolean }
+export function setupShop(o: { editor: PlanEditor; host: HTMLElement; button: HTMLElement; toast: (t: string) => void; help: () => void; viewport: () => { toScreen(p: { x: number; y: number }): { x: number; y: number } } }): { open: () => void; lines: () => Promise<ShopLine[]> } {
   const { editor } = o, saved = load();
   const plan = (): PlanState => (saved.plans[editor.project.pages[0].id] ??= { off: [], amounts: {}, cart: null, ask: null });
   const store = () => {
@@ -295,5 +297,14 @@ export function setupShop(o: { editor: PlanEditor; host: HTMLElement; button: HT
   }
   o.button.addEventListener("click", open);
   changed();
-  return { open };
+  /** für „Aus dem Leitungsplan“ beim Angebot in der Betriebs-App */
+  async function lines(): Promise<ShopLine[]> {
+    needs = read(); if (!needs.items.length) return [];
+    if (!catalog()) await loadCatalog();
+    return compute(catalog()!).rows.filter((r) => r.on).map((r) => ({
+      from: r.m.need.from ?? [], text: r.m.need.text, spec: r.m.need.spec, qty: r.m.need.qty, unit: r.m.need.unit, inside: r.inside,
+      takes: r.inside ? [] : [...(r.offer?.takes ?? []), ...r.picked.flatMap((p) => p.takes)].map((t) => [t.article.id, t.variant.id, t.count]),
+    }));
+  }
+  return { open, lines };
 }

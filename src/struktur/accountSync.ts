@@ -39,7 +39,7 @@ export function setupMapSync(x: MapHooks, delay = 1500): MapSync {
   let timer = 0, job: Promise<void> | null = null, again = false, told = false;
   /** Rückgängig-Stand → Mindmap, zu der er gehört */
   const before = new Map<string, string>();
-  const show = (state: "aus" | "an" | "wartet") => { x.button.classList.toggle("konto-an", state === "an"); x.button.classList.toggle("konto-wartet", state === "wartet"); x.button.title = state === "aus" ? "Mindmap im Konto von „Mein Betrieb“ speichern und auf jedem Gerät öffnen" : state === "an" ? "Im Konto gespeichert. Antippen zeigt alle deine Mindmaps." : "Wird im Konto gesichert, sobald es erreichbar ist."; };
+  const show = (state: "aus" | "an" | "wartet") => { x.button.classList.toggle("konto-an", state === "an"); x.button.classList.toggle("konto-wartet", state === "wartet"); x.button.title = state === "aus" ? "Mindmap im Konto von „Mein Betrieb“ speichern und auf jedem Gerät öffnen" : state === "an" ? "Im Konto gespeichert. Antippen zeigt alle deine Mindmaps." : "Wird im Konto gesichert, sobald es erreichbar ist."; const where = document.querySelector("#sm-ort"); if (where) where.textContent = state === "aus" ? "Daten bleiben auf diesem Gerät" : "Mindmap liegt in deinem Konto"; };
   const failed = (e: unknown) => {
     if (e instanceof NoAccount) { if (!told) x.toast(reason(e), true); told = true; }
     show("wartet");
