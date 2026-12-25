@@ -15,6 +15,16 @@ export interface NewsItem {
 
 export const NEWS: NewsItem[] = [
   {
+    date: "2026-12-26",
+    area: "Leitungsplanung",
+    title: "Die Kamera findet die Raumecke selbst",
+    text: "Beim „Maß nehmen mit Kamera“ sucht das Handy die Linien zwischen Wand, Boden und Decke und rastet auf der Ecke ein, auch wenn du etwas daneben zielst. Nach dem Setzen fragt es, ob die Wände im 90-Grad-Winkel stehen, und richtet den Raum danach aus.",
+    image: "./news/ecke-erkannt.webp",
+    imageAlt: "Kamerabild vom Handy: Die erkannte Raumecke ist mit drei grünen Linien markiert, daneben die Frage nach dem 90-Grad-Winkel",
+    href: "./planung.html",
+    linkText: "Leitungsplanung öffnen",
+  },
+  {
     date: "2026-12-25",
     area: "Leitungsplanung",
     title: "Umdrehen, und alles bleibt an seinem Platz",

@@ -13,6 +13,8 @@ export interface Shape {
   pts: V3[];
   /** Ecken, wie die Kamera sie gemessen hat (fehlt = nichts begradigt oder eingetippt) */
   raw?: V3[];
+  /** Stehen die Wände an dieser Ecke im rechten Winkel? So hat man es vor Ort gesagt; leer = nicht gefragt */
+  right?: (boolean | null)[];
   /** Raumhöhe in mm; null = nicht gemessen */
   height: number | null;
   /** noch nicht geschlossen */
@@ -63,6 +65,8 @@ export function squareUp(P: V3[], tol = 14): V3[] | null {
   for (let i = 0; i < n; i++) { const j = (i + 1) % n, k = axis[i] ? 0 : 1, m = (L[i][k] + L[j][k]) / 2; L[i][k] = L[j][k] = m; }
   return P.map((p, i) => v3(L[i][0] * ux - L[i][1] * uy, L[i][0] * uy + L[i][1] * ux, p.z));
 }
+/** Rechtwinklig machen, wie es vor Ort gesagt wurde: Überall 90 Grad erlaubt mehr Berichtigung, eine schräge Ecke gar keine */
+export function squareShape(s: Shape, P = s.raw ?? s.pts): V3[] | null { const r = s.right ?? []; return r.some((x) => x === false) ? null : squareUp(P, P.every((_, i) => r[i]) ? 30 : 14); }
 /** Wandlänge eintippen: Die Wand am Ende rückt samt allem, was auf ihrer Linie liegt */
 export function setWall(s: Shape, i: number, mm: number): void {
   const a = s.pts[i], b = s.pts[(i + 1) % s.pts.length], d = flat(sub(b, a)); if (!d || !(mm >= 1)) return;

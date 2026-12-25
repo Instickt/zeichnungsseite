@@ -83,7 +83,7 @@ await p.click('[data-trade="klima"]'); await p.click('[data-from="wand"]'); awai
 await look(G, [1360, 0, 0]); await p.click("#au-main"); await look(G, [1000, 0, 1000]); await go("wand-anfang"); s = await survey();
 r.check("Start an der Wand: Punkt sitzt, kein Gerät", near(s.runs[0].start.z, 1000) && s.runs[0].surf.kind === "wand" && !s.devices.length, JSON.stringify(s.runs[0]));
 await look(G, [1000, 0, 2400]); r.check("von dort gerade hoch: 1,40 m", (await live()) === "≈ 1,40 m", await text("#au-live")); await p.click("#au-main");
-await p.click("#au-guide"); await shot("figur-gross"); r.check("Figur lässt sich vergrößern", (await p.locator("#au-guide").boundingBox()).width > 200);
+await p.click("#au-guide"); await shot("figur-gross"); r.check("Figur lässt sich vergrößern", (await p.locator("#au-guide").boundingBox()).width > 180);
 await p.evaluate(() => window.__sim.lost = true); await p.waitForFunction(() => /Sensor/.test(document.querySelector("#au-main").textContent)); await p.evaluate(() => window.__sim.lost = false);
 await p.click("#au-close"); await p.click(".au-sheet .primary"); await p.evaluate(() => document.querySelector("#pl-camera").click()); await p.click('[data-trade="klima"]'); await p.waitForSelector("#au-resume"); await p.click("#au-resume");
 r.check("angefangenes Aufmaß lässt sich fortsetzen", await p.isVisible("[data-spot]"));

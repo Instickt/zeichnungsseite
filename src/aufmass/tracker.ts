@@ -36,6 +36,8 @@ export const toThree = (p: V3, k = 0.001): THREE.Vector3 => new THREE.Vector3(p.
 export const rayOf = (pos: THREE.Vector3, q: THREE.Quaternion): Ray => ({ o: fromThree(pos), d: fromThree(new THREE.Vector3(0, 0, -1).applyQuaternion(q), 1) });
 /** Blick durch eine Stelle im Bild (−1…1, y nach oben) */
 export const rayThrough = (cam: THREE.Camera, x: number, y: number): Ray => { const d = new THREE.Vector3(x, y, 0.5).unproject(cam).sub(cam.position).normalize(); return { o: fromThree(cam.position), d: fromThree(d, 1) }; };
+/** Wo im Bild liegt eine Blickrichtung? */
+export const screenOf = (cam: THREE.Camera, d: V3, w: number, h: number): { x: number; y: number } => { const p = toThree(d, 3).add(cam.position).project(cam); return { x: ((p.x + 1) / 2) * w, y: ((1 - p.y) / 2) * h }; };
 
 function makeRenderer(): THREE.WebGLRenderer {
   const r = new THREE.WebGLRenderer({ alpha: true, antialias: true, powerPreference: "high-performance" });
