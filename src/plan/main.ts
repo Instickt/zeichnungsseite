@@ -2584,6 +2584,24 @@ function applyLegacyHash(): void {
   if (page) switchPage(page.id);
 }
 window.addEventListener("hashchange", applyLegacyHash);
+/** Bild aus der Betriebs-App im Shop (?appbild=…). Es kommt immer auf ein eigenes Fotoblatt, damit der angefangene Plan bleibt. */
+async function openAppImage(): Promise<void> {
+  const id = new URLSearchParams(location.search).get("appbild");
+  if (!id) return;
+  history.replaceState(null, "", location.pathname + location.hash); // beim Neuladen nicht noch einmal
+  if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) return;
+  try {
+    const r = await fetch("/api/app?bild=" + id);
+    if (!r.ok || r.headers.get("content-type") !== "image/jpeg") throw new Error();
+    const title = decodeURIComponent(r.headers.get("x-titel") ?? "").trim() || "Bild vom Kunden";
+    const file = new File([await r.blob()], `${title}.jpg`, { type: "image/jpeg" });
+    const page = makePage("photo", title);
+    editor.commit("Bild vom Kunden übernehmen", (pr) => { pr.pages.push(page); pr.activePageId = page.id; if (!pr.meta.name) pr.meta.name = title; });
+    await loadBackgroundFile(file);
+  } catch {
+    toast("Das Bild konnte nicht geladen werden. Bitte melde dich in der Betriebs-App an und öffne es dort noch einmal.", "error");
+  }
+}
 
 
 /* ---------------- Verbinden: Geräte ohne Leitung, offene Enden (Wunsch 18.12.2026) ---------------- */
@@ -3118,7 +3136,7 @@ loadAutosavePlan().then((pf) => {
     saveSizes(); template.pipeKind = a.use === "drain" ? "kondensat" : "kaelte-saug"; setTool("pipe"); toolBox.open("pipe");
   } });
   setupTogether();
-  offerStart();
+  if (/[?&]appbild=/.test(location.search)) void openAppImage(); else offerStart();
 }).finally(() => markLoaded());
 
 declare global {
