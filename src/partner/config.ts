@@ -44,7 +44,7 @@ export const FEATURES: { id: FeatureId; name: string; text: string; off: string[
   { id: "stueckliste", name: "Stückliste", text: "Alle Positionen, auch als Excel-Datei", off: ["#pl-bom-open"] },
   { id: "angebot", name: "Angebot und Rechnung", text: "Der Kunde schreibt an seine eigenen Kunden", off: ["#pl-sales-open"] },
   { id: "protokoll", name: "Montageprotokoll", text: "Druckprobe, Vakuum, Unterschrift", off: ["#kp-open-btn"] },
-  { id: "schall", name: "Schall prüfen", text: "Außengerät und Nachbar", off: ["#ks-open-btn"] },
+  { id: "schall", name: "Schall prüfen", text: "Außengerät und Nachbar", off: ["#ks-open-btn", "#kl-open-btn"] },
   { id: "montage", name: "Montage planen", text: "Schritte, Termine und Personal", off: ["#pl-asm-open"] },
   { id: "preise", name: "Preise und Summe", text: "Deine Preise beim Zeichnen und in der Bestellung", off: [] },
 ];

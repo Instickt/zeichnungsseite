@@ -2531,6 +2531,8 @@ const protocol = lazyDialog(() => import("../klima/view").then((m) => m.setupPro
   },
 })), toast);
 const soundDialog = lazyDialog(() => import("../klima/soundView").then((m) => m.setupSound({ editor })), toast);
+const lineDialog = lazyDialog(() => import("../klima/lineCheckView").then((m) => m.setupLineCheck({ editor })), toast);
+$("kl-open-btn").addEventListener("click", () => { planCmdHelp = "leitungscheck"; renderPanel(); lineDialog.open(); });
 $("kp-open-btn").addEventListener("click", () => { planCmdHelp = "protokoll"; renderPanel(); protocol.open(); });
 $("ks-open-btn").addEventListener("click", () => { planCmdHelp = "schall"; renderPanel(); soundDialog.open(); });
 

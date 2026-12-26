@@ -89,6 +89,7 @@ export const ICONS: Record<string, string> = {
   cart: '<path d="M3 4h2.5l2 11h10.5l2-8H6.5"/><circle cx="9" cy="19.5" r="1.4"/><circle cx="17" cy="19.5" r="1.4"/>',
   customer: '<rect x="3" y="4" width="18" height="15" rx="1.5"/><path d="M3 8h18"/><path d="m6.5 12 1.3 1.3L10 11M6.5 16l1.3 1.3L10 15M13 12.3h5M13 16.3h5"/>',
   clipboard: '<rect x="5" y="4" width="14" height="17" rx="1.5"/><path d="M9 4V2.8h6V4"/><path d="m8.5 10 1.5 1.5L12.5 9M15 10.5h1.5M8.5 16l1.5 1.5 2.5-2.5M15 16.5h1.5"/>',
+  linecheck: '<path d="M3 17V9q0-3 3-3h9"/><path d="M12.5 3.5 15 6l-2.5 2.5"/><path d="m11 17 3 3 6-7"/>',
   sound: '<rect x="3" y="7" width="9" height="10" rx="1"/><circle cx="7.5" cy="12" r="2.6"/><path d="M15 9.5q2 2.5 0 5M18 7q4 5 0 10"/>',
   calendar: '<rect x="3" y="5" width="18" height="16" rx="1"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="m9 15 2 2 4-4"/>',
   assistant: '<circle cx="12" cy="12" r="9"/><path d="M8 10h.01M16 10h.01"/><path d="M8 15c2 2 6 2 8 0"/>',
