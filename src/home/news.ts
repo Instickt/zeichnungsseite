@@ -17,6 +17,16 @@ export const NEWS: NewsItem[] = [
   {
     date: "2026-12-26",
     area: "Leitungsplanung",
+    title: "Wände auch aus Plänen mit Boden und Möbeln",
+    text: "„Aus Grundriss zeichnen“ findet die Wände jetzt auch in Verkaufs- und Einrichtungsplänen mit Holzboden, Fliesen, Schatten und dunklen Möbeln. Türen mit gezeichneter Zarge werden ebenfalls erkannt. Wo etwas unsicher ist, steht ein „?“ zum Prüfen.",
+    image: "./news/plan-boden.webp",
+    imageAlt: "Links ein möblierter Grundriss mit grauem Boden, rechts derselbe Plan mit den erkannten Wänden in Gelb",
+    href: "./planung.html",
+    linkText: "Leitungsplanung öffnen",
+  },
+  {
+    date: "2026-12-26",
+    area: "Leitungsplanung",
     title: "Leitungscheck: Passt die Leitung zum Gerät?",
     text: "Trag ein paar Werte aus dem Datenblatt vom Außengerät ein. Die Länge kommt aus dem Plan, der Höhenunterschied auch, wenn du die Höhen eingetragen hast. Du siehst sofort, ob die Leitung zu lang ist und wie viel Kältemittel dazukommt. Das klappt auch mit mehreren Innengeräten.",
     image: "./news/leitungscheck.webp",

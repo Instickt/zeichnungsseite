@@ -45,7 +45,7 @@ export interface DetectResult {
 }
 
 type Mask = Uint8Array;
-interface Img { /** dieselbe Ansicht mit blasseren Strichen: für Fenster und Türbögen, die viel feiner gezeichnet sind als die Wände */ pale?: Mask; w: number; h: number; s: number; ink: Mask; blue: Mask }
+interface Img { /** aus dem Wandton gelesen */ tone?: boolean; /** nur ausprobieren: zählt es überhaupt? */ probe?: boolean; /** dieselbe Ansicht mit blasseren Strichen: für Fenster und Türbögen, die viel feiner gezeichnet sind als die Wände */ pale?: Mask; w: number; h: number; s: number; ink: Mask; blue: Mask }
 interface Seg { a: number; b: number; y0: number; y1: number }
 interface LineOpening { kind: "door" | "window"; a: number; b: number; hinge: "a" | "b" | null; side: -1 | 1; sure: boolean; /** Türbogen im Plan zu sehen (nicht nur ein Strich) */ arc?: boolean; /** breite Lücke ohne Türbogen: Tor oder offener Durchgang */ gate?: boolean }
 interface LineWall extends Seg { openings: LineOpening[] }
@@ -61,7 +61,7 @@ const median = (v: number[]): number => { const s = [...v].sort((a, b) => a - b)
 
 /* ---------- Bild vorbereiten ---------- */
 
-interface Work { w: number; h: number; lum: Uint8Array; blue: Mask; f: number; strong: number; inside?: Mask }
+interface Work { w: number; h: number; lum: Uint8Array; blue: Mask; f: number; strong: number; rgb: Uint8Array; inside?: Mask }
 
 /** Papierfarbe: häufigster Farbton. Dunkel mit hellen Linien darauf (CAD-Bildschirm, Blaupause) → umgekehrt lesen. */
 function darkPaper(inp: DetectInput): number | null {
@@ -85,17 +85,18 @@ function prepare(inp: DetectInput, colour = false): Work {
   const side = Math.max(inp.width, inp.height), top = Math.max(MAX_SIDE, Math.min(MAX_SIDE_BIG, (side * inp.mmPerPx) / FINE_MM));
   const f = Math.max(1, side / top, 8 / inp.mmPerPx > 1 ? Math.min(8 / inp.mmPerPx, 4) : 1);
   const w = Math.max(1, Math.floor(inp.width / f)), h = Math.max(1, Math.floor(inp.height / f));
-  const lum = new Uint8Array(w * h), blue = new Uint8Array(w * h), d = inp.data;
+  const lum = new Uint8Array(w * h), blue = new Uint8Array(w * h), rgb = new Uint8Array(w * h * 3), d = inp.data;
   const dark = darkPaper(inp);
   let strong = 0;
   for (let y = 0; y < h; y++) {
     const ya = Math.floor(y * f), yb = Math.max(ya + 1, Math.min(inp.height, Math.floor((y + 1) * f)));
     for (let x = 0; x < w; x++) {
       const xa = Math.floor(x * f), xb = Math.max(xa + 1, Math.min(inp.width, Math.floor((x + 1) * f)));
-      let sum = 0, min = 255, n = 0, bl = 0;
+      let sum = 0, min = 255, n = 0, bl = 0, R = 0, G = 0, B = 0;
       for (let yy = ya; yy < yb; yy++) for (let xx = xa; xx < xb; xx++) {
         const i = (yy * inp.width + xx) * 4, a = d[i + 3] / 255;
         const r = d[i] * a + 255 * (1 - a), g = d[i + 1] * a + 255 * (1 - a), b = d[i + 2] * a + 255 * (1 - a);
+        R += r; G += g; B += b;
         const grey = 0.3 * r + 0.59 * g + 0.11 * b;
         if (dark !== null) { const l = 255 - Math.max(0, ((grey - dark) * 255) / (255 - dark)); sum += l; n++; if (l < min) min = l; continue; }
         const vivid = Math.max(r, g, b) - Math.min(r, g, b) > 110;
@@ -109,9 +110,11 @@ function prepare(inp: DetectInput, colour = false): Work {
       }
       lum[y * w + x] = f > 1 ? (sum / n + min) / 2 : min;
       blue[y * w + x] = bl * 2 >= n ? 1 : 0;
+      const q = (y * w + x) * 3;
+      rgb[q] = R / n; rgb[q + 1] = G / n; rgb[q + 2] = B / n;
     }
   }
-  return { w, h, lum: denoise(lum, w, h), blue, f, strong: strong / (inp.width * inp.height) };
+  return { w, h, lum: denoise(lum, w, h), blue, rgb, f, strong: strong / (inp.width * inp.height) };
 }
 
 /** Fotos rauschen: ist die Papierfläche körnig, leicht glätten. Saubere Pläne bleiben unverändert. */
@@ -471,6 +474,8 @@ function dashedGate(im: Img, a: number, b: number, y0: number, y1: number): -1 |
 function scanLines(im: Img, M: Mask, solid: boolean): LineWall[] {
   const { w, h, s, ink, blue } = im;
   const segs = segments(M, w, h, s).sort((p, q) => q.b - q.a - (p.b - p.a));
+  // Papierrauschen im Ton der Wände: tausende Krümel, das ist kein Plan aus gefüllten Wänden
+  if (im.tone && segs.length > (im.probe ? 500 : 1500)) return [];
   const IM = integral(M, w, h), sharp = integral(ink, w, h), soft: Img | null = im.pale ? { ...im, ink: im.pale } : null, IP = im.pale && integral(im.pale, w, h), IB = integral(blue, w, h);
   const tracks: { y0: number; y1: number; segs: Seg[] }[] = [];
   for (const g of segs) {
@@ -497,6 +502,28 @@ function scanLines(im: Img, M: Mask, solid: boolean): LineWall[] {
       let q = x;
       while (q < e) { const on = fill[q] >= 0.8; let z = q; while (z < e && fill[z] >= 0.8 === on) z++; items.push(classify(q, z, on)); q = z; }
       x = e;
+    }
+    // Türsymbol mit Zarge: Links und rechts der Lücke steht je ein kleines Kästchen, erst dahinter beginnt die Wand
+    for (let i = 1; solid && i < items.length - 1; i++) {
+      const it = items[i], mm = (it.b - it.a) * s;
+      if (it.type !== "break" || mm < EMPTY_DOOR[0] || mm > 2600) continue;
+      const jamb = (dir: -1 | 1): Item[] | null => {
+        const g: Item[] = [];
+        for (let j = i + dir, n = 0; items[j]; j += dir) {
+          const q = items[j];
+          if (q.type === "wall" && (q.b - q.a) * s >= 100) return g.length && (dir < 0 ? solidAt(q.b - small, q.b) : solidAt(q.a, q.a + small)) ? g : null;
+          if ((n += q.b - q.a) * s > 220 || q.type === "open") return null;
+          g.push(q);
+        }
+        return null;
+      };
+      const left = jamb(-1), right = left && jamb(1);
+      if (!left || !right) continue;
+      let sw: ReturnType<typeof findSwing> = null;
+      for (const out of [0, 20, 45, 70]) if ((sw = findSwing(im, it.a, it.b, y0 - out / s, y1 + out / s, false))) break;
+      if (!sw) continue;
+      it.type = "open"; it.o = { kind: "door", a: it.a, b: it.b, ...sw, sure: true };
+      for (const q of [...left, ...right]) q.type = "wall";
     }
     function classify(a: number, b: number, on: boolean): Item {
       const W = b - a, mm = W * s;
@@ -552,7 +579,7 @@ function scanLines(im: Img, M: Mask, solid: boolean): LineWall[] {
       // ein Bett oder Schrank unter dem Fenster sieht aus wie ein Türblatt: die Linien in der Wand zählen mehr
       if (sw && (sw.arc || !(faces >= 2 && mid >= 1))) return { ...base, type: "open", o: { kind: "door", a, b, ...sw, sure: true } };
       // eine einzelne lange Linie mitten in der Lücke ist eher eine Achse als ein Fenster
-      if (lines >= 1 && dark <= Math.max(2, T * 0.4) && blank >= T * 0.2 && !(lines === 1 && mid === 1 && mm > 2600 && Math.max(w, h) * s > HALL)) return win();
+      if (lines >= 1 && (!im.tone || mid >= 1) && dark <= Math.max(2, T * 0.4) && blank >= T * 0.2 && !(lines === 1 && mid === 1 && mm > 2600 && Math.max(w, h) * s > HALL)) return win();
       if (blank >= T * 0.85 && mm >= EMPTY_DOOR[0] && mm <= EMPTY_DOOR[1]) return { ...base, type: "open", o: { kind: "door", a, b, hinge: null, side: 1, sure: false } };
       return { ...base, type: "break" };
     }
@@ -608,7 +635,7 @@ const flipXY = (m: Uint8Array, w: number, h: number): Uint8Array => { const o = 
 interface Rect extends LineWall { vertical: boolean }
 
 function scanBoth(im: Img, M: Mask, solid: boolean): Rect[] {
-  const V: Img = { w: im.h, h: im.w, s: im.s, ink: flipXY(im.ink, im.w, im.h), blue: flipXY(im.blue, im.w, im.h), pale: im.pale && flipXY(im.pale, im.w, im.h) };
+  const V: Img = { w: im.h, h: im.w, s: im.s, ink: flipXY(im.ink, im.w, im.h), tone: im.tone, probe: im.probe, blue: flipXY(im.blue, im.w, im.h), pale: im.pale && flipXY(im.pale, im.w, im.h) };
   return [...scanLines(im, M, solid).map((l) => ({ ...l, vertical: false })), ...scanLines(V, flipXY(M, im.w, im.h), solid).map((l) => ({ ...l, vertical: true }))];
 }
 const box = (r: Rect) => (r.vertical ? { x0: r.y0, x1: r.y1, y0: r.a, y1: r.b } : { x0: r.a, x1: r.b, y0: r.y0, y1: r.y1 });
@@ -729,7 +756,7 @@ function dropAxisLines(ink: Mask, w: number, h: number, n: number): Mask {
   return out;
 }
 
-interface Try { lum: Uint8Array; rects: Rect[]; found: Rect[]; im: Img; solid: boolean; score: number; clean: boolean }
+interface Try { back?: (x: number, y: number) => [number, number]; lum: Uint8Array; rects: Rect[]; found: Rect[]; im: Img; solid: boolean; score: number; clean: boolean }
 /** Eine Lesart des Plans: alle Striche dunkler als `level`, Wände als volle Flächen (`solid`) oder als Doppellinie/Schraffur. */
 function detectAt(k: Work, s: number, level: number, solid: boolean): Try {
   const im: Img = { w: k.w, h: k.h, s, ink: inkMask(k, level), blue: k.blue, pale: solid && level < 0.88 ? inkMask(k, 0.88) : undefined };
@@ -738,6 +765,19 @@ function detectAt(k: Work, s: number, level: number, solid: boolean): Try {
   const net = wallNet(keepBuilding(found, k.w, k.h, s, solid), s);
   const rects = net.walls as Rect[], paired = solid && pairedLines(rects, s);
   return { lum: k.lum, rects, found, im, solid, score: paired ? net.score * 0.3 : net.score, clean: solid && !paired && rects.length >= 4 && lenSum(rects) > lenSum(found) * 0.9 };
+}
+/** Sind die Räume zwischen den Wänden eingefärbt (Bodenbelag, Exposé) statt papierweiß? */
+function colouredFloor(t: Try, k: Work): boolean {
+  if (t.back || !t.rects.length) return false;
+  const bb = t.rects.map(box), x0 = Math.min(...bb.map((b) => b.x0)), x1 = Math.max(...bb.map((b) => b.x1)), y0 = Math.min(...bb.map((b) => b.y0)), y1 = Math.max(...bb.map((b) => b.y1));
+  const all = [...Array(2000).keys()].map((i) => t.lum[Math.floor(((i + 0.5) / 2000) * t.lum.length)]).sort((a, b) => a - b), paper = all[1900];
+  let n = 0, tinted = 0;
+  for (let y = 0; y < 60; y++) for (let x = 0; x < 60; x++) {
+    const v = t.lum[Math.round(y0 + ((y + 0.5) / 60) * (y1 - y0)) * k.w + Math.round(x0 + ((x + 0.5) / 60) * (x1 - x0))];
+    if (v === undefined) continue;
+    n++; if (v < paper - 14) tinted++;
+  }
+  return tinted > n * 0.55;
 }
 const corners = (R: Rect[]): Point[][] => R.map((r) => { const b = box(r); return [{ x: b.x0, y: b.y0 }, { x: b.x1, y: b.y0 }, { x: b.x1, y: b.y1 }, { x: b.x0, y: b.y1 }]; });
 /** Wie gut füllen die Wände ein Haus? Lange Wände im Verhältnis zur Hausgröße zählen, viele kurze Stücke nicht. */
@@ -752,6 +792,157 @@ function quality(W: Point[][], mm: number): number {
   return Math.max(0, len - (W.length * (x1 - x0 + y1 - y0)) / 14) / Math.max(1, x1 - x0 + y1 - y0, 3000 / mm);
 }
 
+/* ---------- Wandton: gleichmäßig gefüllte Wände ---------- */
+
+/** Farbtöne, die im Plan als ruhige Fläche vorkommen, häufigste zuerst */
+function flatTones(k: Work): [number, number, number][] {
+  const { w, h, rgb } = k, H = new Map<number, [number, number, number, number]>();
+  for (let y = 0; y < h - 1; y++) for (let x = 0; x < w - 1; x++) {
+    const i = (y * w + x) * 3;
+    let flat = !k.inside || !!k.inside[y * w + x];
+    for (let c = 0; flat && c < 3; c++) if (Math.abs(rgb[i + c] - rgb[i + 3 + c]) > 8 || Math.abs(rgb[i + c] - rgb[i + w * 3 + c]) > 8) flat = false;
+    if (!flat) continue;
+    const id = (rgb[i] >> 3) * 1024 + (rgb[i + 1] >> 3) * 32 + (rgb[i + 2] >> 3), e = H.get(id);
+    if (e) { e[0]++; e[1] += rgb[i]; e[2] += rgb[i + 1]; e[3] += rgb[i + 2]; } else H.set(id, [1, rgb[i], rgb[i + 1], rgb[i + 2]]);
+  }
+  const out: [number, number, number][] = [];
+  for (const e of [...H.values()].sort((a, b) => b[0] - a[0])) {
+    if (e[0] < w * h * 0.0008 || out.length >= 16) break;
+    const c: [number, number, number] = [e[1] / e[0], e[2] / e[0], e[3] / e[0]];
+    if (!out.some((o) => Math.max(...o.map((v, i) => Math.abs(v - c[i]))) < 12)) out.push(c);
+  }
+  return out;
+}
+
+/** Feine Striche auf beliebigem Grund: deutlich dunkler als die Umgebung (Schließen minus Bild) */
+function fineLines(lum: Uint8Array, w: number, h: number, n: number): Mask {
+  const slide = (src: Uint8Array, len: number, lines: number, at: (l: number, i: number) => number, max: boolean) => {
+    const out = new Uint8Array(src.length), q = new Int32Array(len);
+    for (let l = 0; l < lines; l++) {
+      let a = 0, b = 0;
+      for (let i = 0; i < len + n; i++) {
+        if (i < len) { const v = src[at(l, i)]; while (b > a && (max ? src[at(l, q[b - 1])] <= v : src[at(l, q[b - 1])] >= v)) b--; q[b++] = i; }
+        const c = i - n;
+        if (c < 0) continue;
+        while (q[a] < c - n) a++;
+        out[at(l, c)] = src[at(l, q[a])];
+      }
+    }
+    return out;
+  };
+  const both = (src: Uint8Array, max: boolean) => slide(slide(src, w, h, (l, i) => l * w + i, max), h, w, (l, i) => i * w + l, max);
+  const closed = both(both(lum, true), false), out = new Uint8Array(w * h);
+  for (let i = 0; i < out.length; i++) out[i] = closed[i] - lum[i] > 28 ? 1 : 0;
+  return out;
+}
+
+/** Länge aller Wände ohne Öffnungen */
+const wallLength = (R: Rect[]): number => R.reduce((n, r) => n + r.b - r.a - r.openings.reduce((q, o) => q + o.b - o.a, 0), 0);
+
+/** übliche Wandstärken: zusammen mindestens die Hälfte der Länge */
+function usualThick(R: Rect[]): number[] {
+  const out: number[] = [];
+  let left = [...R];
+  while (left.length && out.length < 3) {
+    const of = (r: Rect) => left.filter((q) => Math.abs(q.y1 - q.y0 - (r.y1 - r.y0)) <= Math.max(1, (r.y1 - r.y0) * 0.25));
+    const top = left.reduce((p, r) => (lenSum(of(r)) > lenSum(of(p)) ? r : p)), g = of(top);
+    if (lenSum(g) < lenSum(R) * 0.15) break;
+    out.push(top.y1 - top.y0);
+    left = left.filter((q) => !g.includes(q));
+  }
+  return out;
+}
+
+/**
+ * Viele echte Pläne (Exposé, Einrichtungsplan) haben graue Böden, Schatten und Möbel in allen Farben. Die Wände sind
+ * dort durchgehend im selben Ton gefüllt. Gesucht ist der Ton, dessen Flächen lange schmale Bänder bilden, die
+ * aneinanderstoßen und dunkler sind als das, was links und rechts davon liegt.
+ */
+function detectTone(k: Work, s0: number): (Try & { worth: number }) | null {
+  // Den Ton im verkleinerten Bild suchen (viele Versuche), die Wände danach im genauen Bild lesen
+  const g = Math.max(1, Math.min(Math.floor(Math.max(k.w, k.h) / 700), Math.floor(30 / s0))), s = s0 * g, w = Math.floor(k.w / g), h = Math.floor(k.h / g);
+  let rgb = k.rgb, inside = k.inside;
+  if (g > 1) {
+    rgb = new Uint8Array(w * h * 3);
+    inside = k.inside && new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = y * g * k.w + x * g, j = y * w + x;
+      for (let c = 0; c < 3; c++) rgb[j * 3 + c] = k.rgb[i * 3 + c];
+      if (inside) inside[j] = k.inside![i];
+    }
+  }
+  const grey = greyOf(rgb), min = Math.max(2, Math.round(MIN_THICK / s)), none = new Uint8Array(w * h), side = Math.max(3, Math.round(80 / s));
+  interface Tone { worth: number; colour: number[]; R: Rect[]; pure: number }
+  const tried: Tone[] = [];
+  for (const c of flatTones({ ...k, w, h, rgb, inside })) {
+    const raw = ofTone(rgb, c, inside), M = openSquare(raw, w, h, min), R = scanBoth({ w, h, s, ink: M, blue: none, tone: true, probe: true }, M, true);
+    // hunderte Krümel: Rauschen oder Papier, keine Wände
+    if (R.length < 4 || R.length > 500 || lenSum(R) * s < R.length * 600) continue;
+    const thick = openSquare(raw, w, h, Math.max(4, Math.round(700 / s)));
+    let area = 0, blob = 0, contrast = 0, n = 0, joined = 0, total = 0;
+    for (let i = 0; i < M.length; i++) { area += M[i]; blob += thick[i]; }
+    const tone = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
+    for (const r of R) {
+      const len = r.b - r.a - r.openings.reduce((q, o) => q + o.b - o.a, 0), mid = (r.y0 + r.y1) / 2;
+      total += len;
+      if ([r.a, r.b].some((e) => R.some((q) => q.vertical !== r.vertical && e >= q.y0 - 3 && e <= q.y1 + 3 && mid >= q.a - 3 && mid <= q.b + 3))) joined += len;
+      for (let u = Math.ceil(r.a) + 1; u < r.b - 1; u += 2) for (const v of [r.y0 - side, r.y1 + side - 1]) {
+        const x = Math.round(r.vertical ? v : u), y = Math.round(r.vertical ? u : v);
+        contrast += (x < 0 || y < 0 || x >= w || y >= h ? 255 : grey[y * w + x]) - tone; n++;
+      }
+    }
+    // rein: schmale Bänder statt breiter Flächen, dunkler als die Umgebung
+    const pure = (1 - blob / Math.max(1, area)) ** 2 * Math.min(1, (total * 190) / s / Math.max(1, area)) * Math.max(0, Math.min(1, contrast / Math.max(1, n) / 60));
+    tried.push({ worth: ((joined * s) / 1000) * pure, colour: c, R, pure });
+  }
+  const best = tried.reduce<Tone | null>((p, q) => (q.worth > (p?.worth ?? 0) ? q : p), null);
+  if (!best) return null;
+  // Zweiter Wandton (tragende Wände schwarz, die übrigen grau): nicht dicker, setzt die Wände des ersten fort
+  const near = Math.max(3, 60 / s), usual = Math.max(...usualThick(best.R)), colours = [best.colour];
+  for (const q of tried) {
+    if (q === best || q.pure < 0.25) continue;
+    const own = q.R.filter((r) => r.b - r.a > (r.y1 - r.y0) * 2 && (r.y1 - r.y0) * s >= 60 && r.y1 - r.y0 <= usual * 1.35 + 1);
+    const linked = own.filter((r) => { const b = box(r); return best.R.some((o) => { const c = box(o); return Math.min(b.x1, c.x1) - Math.max(b.x0, c.x0) > -near && Math.min(b.y1, c.y1) - Math.max(b.y0, c.y0) > -near; }); });
+    if (lenSum(own) >= lenSum(q.R) * 0.6 && lenSum(linked) >= lenSum(q.R) * 0.5 && lenSum(linked) >= lenSum(best.R) * 0.1) colours.push(q.colour);
+  }
+  return readTone(k, s0, colours, best.worth);
+}
+
+const greyOf = (rgb: Uint8Array): Uint8Array => { const o = new Uint8Array(rgb.length / 3); for (let i = 0; i < o.length; i++) o[i] = 0.3 * rgb[i * 3] + 0.59 * rgb[i * 3 + 1] + 0.11 * rgb[i * 3 + 2]; return o; };
+/** Bildpunkte in (ungefähr) diesem Ton */
+function ofTone(rgb: Uint8Array, c: number[], inside?: Mask): Mask {
+  const o = new Uint8Array(rgb.length / 3);
+  for (let i = 0; i < o.length; i++) o[i] = Math.abs(rgb[i * 3] - c[0]) <= 16 && Math.abs(rgb[i * 3 + 1] - c[1]) <= 16 && Math.abs(rgb[i * 3 + 2] - c[2]) <= 16 && (!inside || inside[i]) ? 1 : 0;
+  return o;
+}
+
+/** Wände in den gefundenen Tönen lesen, Türen und Fenster an den feinen Strichen darin */
+function readTone(k: Work, s: number, colours: number[][], worth: number): Try & { worth: number } {
+  const { w, h } = k, min = Math.max(2, Math.round(MIN_THICK / s)), grey = greyOf(k.rgb), best = { worth, mask: colours.map((c) => ofTone(k.rgb, c, k.inside)).reduce((p, q) => p.map((v, i) => v | q[i])) };
+  const { angle } = mainAngle(openSquare(best.mask, w, h, min), w, h), t = turnBy(w, h, angle);
+  const bin = (m: Mask) => (angle ? turnGray(m.map((v) => v * 255), w, h, t, false).map((v) => (v > 127 ? 1 : 0)) : m);
+  const lum = angle ? turnGray(grey, w, h, t, true) : grey, W = angle ? t.w : w, H = angle ? t.h : h;
+  const raw = bin(best.mask), M = openSquare(fillSpecks(raw, W, H, Math.max(3, Math.round(70 / s))), W, H, min);
+  const lines = fineLines(lum, W, H, Math.max(2, Math.round(60 / s))), ink = M.map((v, i) => v | lines[i]);
+  const im: Img = { w: W, h: H, s, ink, blue: bin(k.blue), tone: true }, found = scanBoth(im, M, true), far = 1500 / s;
+  // Einzelne kurze Stücke weit weg von allem anderen: Möbel oder Beschriftung im selben Ton
+  const rects = found.filter((r) => {
+    const b = box(r), own = r.b - r.a, touch = Math.max(2, 60 / s);
+    // frei stehendes Stück, neben dem es auf einer Seite noch dunkler ist: Schatten oder Rand eines Möbels
+    if (own * s < 2500 && !found.some((o) => { const c = box(o); return o !== r && Math.min(b.x1, c.x1) - Math.max(b.x0, c.x0) > -touch && Math.min(b.y1, c.y1) - Math.max(b.y0, c.y0) > -touch; })) {
+      const at = (v: number) => {
+        const q: number[] = [];
+        for (let i = 0.1; i < 0.95; i += 0.1) { const u = Math.round(r.a + i * own), x = r.vertical ? Math.round(v) : u, y = r.vertical ? u : Math.round(v); if (x >= 0 && y >= 0 && x < W && y < H) q.push(lum[y * W + x]); }
+        return q.length ? median(q) : 255;
+      };
+      const mid = at((r.y0 + r.y1) / 2);
+      if (Math.min(at(r.y0 - touch - 1), at(r.y1 + touch)) < mid - 12) return false;
+    }
+    return own * s >= 1000 || found.some((o) => { const c = box(o); return o !== r && Math.min(b.x1, c.x1) - Math.max(b.x0, c.x0) > -far && Math.min(b.y1, c.y1) - Math.max(b.y0, c.y0) > -far; });
+  });
+  return { rects, found, im, lum, solid: true, score: 0, clean: false, worth: best.worth, back: angle ? t.back : (x, y) => [x, y] };
+}
+
 export function detectPlan(inp: DetectInput, checkScale = true): DetectResult {
   const k0 = prepare(inp), s = inp.mmPerPx * k0.f;
   // farbige Wände: nur wenn es kräftige Farbflächen gibt, wird der Plan zusätzlich mit Farbe gelesen
@@ -763,7 +954,7 @@ export function detectPlan(inp: DetectInput, checkScale = true): DetectResult {
   const turned = (k: Work, t: Turn): Work => {
     const bl = turnGray(k.blue.map((v) => v * 255), k.w, k.h, t, false);
     const inside = turnGray(k.inside ? k.inside.map((v) => v * 255) : new Uint8Array(k.w * k.h).fill(255), k.w, k.h, t, false).map((v) => (v ? 1 : 0));
-    return { w: t.w, h: t.h, inside, lum: turnGray(k.lum, k.w, k.h, t, true), blue: bl.map((v) => (v > 127 ? 1 : 0)), f: k.f, strong: k.strong };
+    return { w: t.w, h: t.h, inside, lum: turnGray(k.lum, k.w, k.h, t, true), blue: bl.map((v) => (v > 127 ? 1 : 0)), f: k.f, strong: k.strong, rgb: k.rgb };
   };
   const k = angle ? turned(k0, turn) : k0, kc = c0 && (angle ? turned(c0, turn) : c0);
   // Der Plan wird auf mehrere Arten gelesen; es gewinnt die Lesart, deren Wände am besten zusammenhängen
@@ -783,6 +974,13 @@ export function detectPlan(inp: DetectInput, checkScale = true): DetectResult {
     // volle Wände, bei denen kaum etwas aussortiert wurde: eindeutig, weitere Lesarten sparen
     if (level === 0.88 && solid && best.clean) break;
   }
+  // Kaum etwas hängt zusammen (graue Böden, Schatten, nur angedeutete Türen): Wände an ihrem Farbton erkennen
+  const holes = (R: Rect[]) => R.reduce((n, r) => n + r.openings.length, 0);
+  const weak = !best || best.score <= wallLength(best.rects) * s * 0.5 || (best.rects.length < 6 && !best.clean);
+  if (weak || (!best!.clean && colouredFloor(best!, k))) {
+    const tone = detectTone(k0, s);
+    if (tone && tone.worth >= 3 && tone.worth * 1000 >= wallLength(tone.rects) * s * 0.18 && (weak || (lenSum(tone.rects) > lenSum(best!.rects) * 1.05 && holes(tone.rects) >= holes(best!.rects)))) best = tone;
+  }
   if (!best) return { walls: [], openings: [], skew: angle };
 
   const walls: FoundWall[] = [], openings: FoundOpening[] = [];
@@ -796,7 +994,7 @@ export function detectPlan(inp: DetectInput, checkScale = true): DetectResult {
       }
     }
   };
-  const back = (x: number, y: number): [number, number] => (angle ? turn.back(x, y) : [x, y]);
+  const back = best.back ?? ((x: number, y: number): [number, number] => (angle ? turn.back(x, y) : [x, y]));
   add(best.rects, back);
 
   // schräge Wände (z. B. Erker): gefundene Wände entfernen und den Rest Richtung für Richtung in seiner eigenen Lage lesen
