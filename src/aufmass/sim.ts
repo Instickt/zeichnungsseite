@@ -77,6 +77,34 @@ export class SimTracker implements Tracker {
     };
     r.setAnimationLoop(this.loop);
   }
+  /**
+   * Nachgestelltes Handy: Video aus dem Haus und Meldungen vom Lagesensor, mit den Fehlern echter Geräte. `turn` dreht in `ms` zu einem Blickpunkt.
+   * `gain` = Drehsensor zeigt je Drehung zu viel (Anteil), `late` = Video kommt später (ms), `fov` = Blickwinkel, `reach` = Handy vor dem Körper, `sway` = Wanken (mm)
+   */
+  phone(): { gain: number; late: number; fov: number; reach: number; sway: number; at: V3; turn(to: V3, ms: number): Promise<void>; off(to: V3): V3; /** wo der Punkt gerade im Video ist, von der Mitte aus, in halben Bildhöhen */ seen(to: V3): { x: number; y: number } } {
+    const c = document.createElement("canvas"), r = new THREE.WebGLRenderer({ canvas: c, antialias: true, preserveDrawingBuffer: true }), cam = new THREE.PerspectiveCamera(66, 9 / 16, 0.02, 60); r.setSize(405, 720, false);
+    let yaw = -60, pitch = -30, zero: number | null = null; const past: { t: number; p: THREE.Vector3; q: THREE.Quaternion }[] = [], e = new THREE.Euler(), k = Math.PI / 180;
+    const me = { gain: 0.015, late: 60, fov: 68, reach: 220, sway: 40, at: v3(1900, 1900, 1450),
+      seen: (to: V3) => { const q = toThree(to).applyMatrix4(cam.matrixWorldInverse), h = Math.tan(cam.fov * k / 2); return { x: q.x / -q.z / h, y: -q.y / -q.z / h }; },
+      off: (to: V3): V3 => v3(Math.atan2(to.y - me.at.y, to.x - me.at.x) / k, Math.atan2(to.z - me.at.z, Math.hypot(to.x - me.at.x, to.y - me.at.y)) / k, 0),
+      turn: (to: V3, ms: number): Promise<void> => new Promise((ok) => {
+        // Das Handy ist auf dem Kreis: so drehen, dass die Mitte den Punkt trifft
+        const o = me.off(to), y0 = yaw, p0 = pitch, dy = ((o.x - y0) % 360 + 540) % 360 - 180, far = Math.hypot(to.x - me.at.x, to.y - me.at.y), p1 = Math.atan2(to.z - me.at.z, far - me.reach) / k, t0 = performance.now();
+        const go = () => { const x = ms ? Math.min(1, (performance.now() - t0) / ms) : 1, s = x * x * (3 - 2 * x); yaw = y0 + dy * s; pitch = p0 + (p1 - p0) * s; if (x < 1) setTimeout(go, 8); else ok(); }; go();
+      }) };
+    const step = () => {
+      const t = performance.now(), y = (yaw + 0.25 * Math.sin(t / 210)) * k, p = (pitch + 0.2 * Math.sin(t / 170)) * k, sw = (w: number) => me.sway * Math.sin(t / w);
+      const q = new THREE.Quaternion().setFromEuler(e.set(p, y - Math.PI / 2, 0, "YXZ")), pos = toThree(v3(me.at.x + Math.cos(y) * me.reach + sw(3100), me.at.y + Math.sin(y) * me.reach + sw(3900), me.at.z + sw(2700) * 0.4));
+      past.push({ t, p: pos, q }); while (past.length > 200) past.shift(); zero ??= yaw;
+      // Lage so melden, wie der Browser es tut (alpha, beta, gamma); der Drehsensor läuft beim Drehen weg
+      const s = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (yaw - zero) * me.gain * k).multiply(q).multiply(new THREE.Quaternion(Math.SQRT1_2, 0, 0, Math.SQRT1_2)), a = new THREE.Euler().setFromQuaternion(s, "YXZ");
+      window.dispatchEvent(new DeviceOrientationEvent("deviceorientation", { alpha: a.y / k, beta: a.x / k, gamma: -a.z / k }));
+    };
+    const film = () => { const t = performance.now() - me.late, x = past.filter((q) => q.t <= t).pop() ?? past[0]; if (!x) return; cam.fov = me.fov; cam.updateProjectionMatrix(); cam.position.copy(x.p); cam.quaternion.copy(x.q); cam.updateMatrixWorld(true); r.render(this.house, cam); };
+    setInterval(step, 16); setInterval(film, 40); const stream = c.captureStream(25);
+    Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia: async () => stream }, configurable: true });
+    return me;
+  }
   camera(): THREE.Camera { return this.eye; }
   private loop: (() => void) | null = null;
   pause(on: boolean): void { this.r?.setAnimationLoop(on ? null : this.loop); }

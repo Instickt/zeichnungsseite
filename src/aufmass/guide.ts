@@ -1,6 +1,6 @@
 /** Kleine bewegte Anleitung im Kamerabild: Eine Figur macht den nächsten Schritt vor. Gezeichnet als SVG, keine Bilddateien. */
 type P = [number, number];
-export type Guide = "geraet" | "boden" | "fuss" | "punkt" | "hoch" | "runter" | "rechts" | "links" | "frei" | "decke" | "raum" | "standort" | "hoehe" | "loch" | "band" | "ecken" | "oben" | "mass" | "schwenk" | "wandecken" | "kasten" | "deckecken" | "deckerunter" | "eckenah" | "deckenah";
+export type Guide = "geraet" | "boden" | "fuss" | "punkt" | "hoch" | "runter" | "rechts" | "links" | "frei" | "decke" | "raum" | "standort" | "hoehe" | "loch" | "band" | "ecken" | "oben" | "mass" | "schwenk" | "wandecken" | "kasten" | "deckecken" | "deckerunter" | "eckenah" | "deckenah" | "mitte";
 
 const DUR = "3.6s", GROUND = 104, WALL = 138, STEPS = 14;
 /** ein Durchlauf: 72 % Bewegung, dann stehen lassen, damit man das Ergebnis sieht */
@@ -69,6 +69,12 @@ const DRAW: Record<Guide, () => string> = {
   schwenk: () => `${front}<path class="g-door" d="M22 40h22v58h-22z"/><path class="g-door" d="M100 34h38v28h-38z"/>${back}${sweep([80, 74], [[12, 52], [148, 52]], false)}`,
   wandecken: () => `${front}<circle class="g-hole" cx="104" cy="34" r="8"/>${back}${sweep([80, 74], [[6, 97], [154, 97]], true)}`,
   kasten: () => `${front}<path class="g-door" d="M96 38h26v60h-26z"/>${back}${sweep([80, 74], [[96, 97], [122, 38]], false)}`,
+  // Raum von oben: in der Mitte stehen, langsam von Ecke zu Ecke drehen und in jeder kurz still halten
+  mitte: () => {
+    const C: P[] = [[24, 12], [136, 12], [136, 106], [24, 106]], a = C.map(([x, y]) => (Math.atan2(y - 59, x - 80) * 180) / Math.PI), deg = a.map((d) => (d < a[0] ? d + 360 : d)).concat(a[0] + 360), t = "0;.08;.25;.33;.5;.58;.75;.83;1", v = [deg[0], deg[0], deg[1], deg[1], deg[2], deg[2], deg[3], deg[3], deg[4]].map((d) => d.toFixed(1)).join(";");
+    return `<rect class="g-room" x="24" y="12" width="112" height="94"/><g><path class="g-view" d="M0 0L52 -15V15z"/><rect class="g-phone" x="15" y="-7" width="4" height="14" rx="1.5"/><animateTransform attributeName="transform" type="translate" values="80 59;80 59" dur="9s" repeatCount="indefinite"/><animateTransform attributeName="transform" type="rotate" additive="sum" dur="9s" repeatCount="indefinite" keyTimes="${t}" values="${v}"/></g><circle class="g-me" cx="80" cy="59" r="9"/>`
+      + C.map(([x, y], i) => `<circle class="g-dot" cx="${x}" cy="${y}" r="5"><animate attributeName="r" dur="9s" repeatCount="indefinite" keyTimes="0;${[0.02, 0.27, 0.52, 0.77][i]};${[0.05, 0.3, 0.55, 0.8][i]};${[0.1, 0.35, 0.6, 0.85][i]};1" values="5;5;9;5;5"/></circle>`).join("");
+  },
   hoehe: () => `${floor}${person(60)}<rect class="g-phone" x="75" y="43" width="5" height="16" rx="1.5"/><path class="g-dim" d="M98 51V${GROUND}M92 51h12M92 ${GROUND}h12" pathLength="1" stroke-dasharray="1">${anim("stroke-dashoffset", Array.from({ length: STEPS + 1 }, (_, i) => (1 - i / STEPS).toFixed(3)))}</path><text class="g-text" x="124" y="82">? cm</text>`,
 };
 /** Das Bild für einen Schritt. Wer Bewegung abgestellt hat, sieht das fertige Bild. */

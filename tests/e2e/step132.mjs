@@ -1,8 +1,8 @@
 // Schritt 132: Kamera-Aufmaß auf iPhone, iPad und Android-Tablet: Neigung und Drehung des Handys, mit üblichen Messfehlern und Standortwechsel.
 import { chromium, devices } from "playwright-core";
-import { BASE, reporter, skipStartChoice } from "./helpers.mjs";
+import { BASE, reporter, skipStartChoice, plainCamera } from "./helpers.mjs";
 const r = reporter(), SHOT = process.env.SHOT_DIR;
-const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? "/usr/bin/google-chrome", args: ["--no-sandbox", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] });
+const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? "/usr/bin/google-chrome", args: ["--no-sandbox", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist", "--use-fake-device-for-media-stream", plainCamera(), "--use-fake-ui-for-media-stream"] });
 skipStartChoice(browser);
 const KIND = {
   iPhone: { ...devices["iPhone 14"], defaultBrowserType: undefined }, iPad: { ...devices["iPad (gen 7)"], defaultBrowserType: undefined }, "iPad quer": { ...devices["iPad (gen 7) landscape"], defaultBrowserType: undefined }, "Android-Tablet": { ...devices["Galaxy Tab S4"], defaultBrowserType: undefined },

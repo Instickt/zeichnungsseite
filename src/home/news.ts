@@ -17,6 +17,16 @@ export const NEWS: NewsItem[] = [
   {
     date: "2026-12-26",
     area: "Leitungsplanung",
+    title: "Punkte bleiben beim Umdrehen stehen",
+    text: "Beim „Maß nehmen mit Kamera“ sucht sich das Handy jetzt laufend Bezugspunkte im Bild und richtet sich daran aus. Gesetzte Ecken und Leitungen bleiben so an ihrer Stelle. Vor dem Start siehst du, wo du stehst und wie du dich drehst, und eine Anzeige sagt dir, ob dein Tempo passt.",
+    image: "./news/punkte-halten.webp",
+    imageAlt: "Links die Anleitung mit einer Figur in der Raummitte, rechts das Kamerabild mit der Anzeige „Tempo passt“",
+    href: "./planung.html",
+    linkText: "Leitungsplanung öffnen",
+  },
+  {
+    date: "2026-12-26",
+    area: "Leitungsplanung",
     title: "Die Kamera findet die Raumecke selbst",
     text: "Beim „Maß nehmen mit Kamera“ sucht das Handy die Linien zwischen Wand, Boden und Decke und rastet auf der Ecke ein, auch wenn du etwas daneben zielst. Nach dem Setzen fragt es, ob die Wände im 90-Grad-Winkel stehen, und richtet den Raum danach aus.",
     image: "./news/ecke-erkannt.webp",
