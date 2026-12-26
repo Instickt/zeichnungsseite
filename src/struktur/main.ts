@@ -28,10 +28,10 @@ import {
 } from "./model";
 import { layout, type Layout, type TextWidth } from "./layout";
 import { DARK, LIGHT, contentSvg, defs, nodeSvg, setPeople, standaloneSvg } from "./render";
-import { openPerson } from "./person";
+import { assign, byName, openPerson } from "./person";
 import { openBoard } from "../team/fenster";
-import { onTeam, teamNow } from "../team/daten";
-import { reachable } from "../account";
+import { onTeam, teamNow, type Mensch } from "../team/daten";
+import { reachable, syncing } from "../account";
 import { STEPS_SM } from "./help";
 import { setupSaveReminder } from "../saveReminder";
 import "../mobile/shell";
@@ -72,6 +72,8 @@ const measure: TextWidth = (s, font) => {
 
 /* ---------- Meldungen ---------- */
 let toastTimer = 0;
+/** Das Team aus „Mein Betrieb“, sobald es geladen ist */
+let teamList: Mensch[] = [];
 function toast(msg: string, error = false): void {
   const t = $("toast");
   t.textContent = msg; t.classList.toggle("error", error); t.hidden = false;
@@ -377,7 +379,13 @@ function renderPanel(): void {
   const owner = h("input", { type: "text", id: "sm-p-owner", placeholder: "offen" }) as HTMLInputElement;
   owner.value = t.owner ?? "";
   owner.addEventListener("input", () => commitQuiet(() => { if (owner.value !== t.owner) delete t.who; if (owner.value.trim()) t.owner = owner.value; else delete t.owner; }));
-  owner.addEventListener("change", () => checkpoint());
+  owner.addEventListener("change", () => {
+    // steht der Name im Team von „Mein Betrieb“, gehört die Aufgabe ab jetzt dieser Person; Rückgängig nimmt Namen und Person zusammen zurück
+    const name = owner.value, m = name.trim() && !t.who && syncing("mindmap") ? byName(teamList, name) : null;
+    if (m) commitQuiet(() => assign(t, m));
+    checkpoint();
+    if (m) { panelKey = ""; render(false); toast(`${m.name} bekommt die Aufgabe in „Mein Betrieb“.`); }
+  });
   task.append(field("Verantwortlich", owner));
   const p = progress(t);
   if (t.children.length && p.total) {
@@ -1122,7 +1130,7 @@ $("sm-expand").addEventListener("click", () => commit(() => walk(doc.root, (t) =
 $("sm-task").addEventListener("click", toggleTask);
 $("sm-person").addEventListener("click", person);
 $("sm-team").addEventListener("click", () => { helpFor = "team"; panelKey = ""; renderPanel(); void openBoard({ oeffne: (map, topic) => void konto?.goTo(map, topic), fehler: (s) => toast(s, true), ticked: () => void konto?.sync() }); });
-onTeam((l) => { setPeople(l); $("sm-team").hidden = false; render(false); });
+onTeam((l) => { teamList = l; setPeople(l); $("sm-team").hidden = false; render(false); });
 if (reachable()) void teamNow().catch(() => { /* ohne „Mein Betrieb“ bleibt der Knopf weg */ });
 $("sm-tasks").addEventListener("click", openTasks);
 $("sm-tasks-csv").addEventListener("click", () => doExport("csv"));
@@ -1156,7 +1164,7 @@ window.addEventListener("storage", (e) => {
   try { doc = parse(e.newValue); render(false); konto?.changed(); } catch { /* ignorieren */ }
 });
 konto = setupMapSync({
-  doc: () => doc, busy: () => !!live.session || !!editing || pendingBefore !== null, save, toast, button: $("sm-konto") as HTMLButtonElement,
+  doc: () => doc, busy: () => !!live.session || !!editing || !!dragging || pendingBefore !== null, save, toast, button: $("sm-konto") as HTMLButtonElement,
   newMap: () => openNewDialog(), help: () => { helpFor = "konto"; panelKey = ""; renderPanel(); },
   open: (d, name) => load(d, `„${name}“ geöffnet.`),
   show: (id) => { if (!find(doc.root, id)) return; focusId = null; for (const p of pathTo(doc.root, id).slice(0, -1)) delete p.collapsed; select(id); render(false); keepVisible(id); },

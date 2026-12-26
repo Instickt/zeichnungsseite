@@ -16,11 +16,14 @@ export type Area = "mindmap" | "besprechung";
 export interface AccountMemory { an: Record<Area, boolean>; wem: string; aktiv: string; stand: Record<string, { am: string; sum: string; zusatz?: string; haken?: string; v?: number }>; raeume: string[] }
 export class Refused extends Error {}
 /** Hier gibt es kein Konto (mehr): abgemeldet, getrennt oder die App ist nicht freigeschaltet */
-export class NoAccount extends Error {}
+export class NoAccount extends Error { constructor(readonly state = "") { super(state); } }
 
 const K = "bkbcadx-konto-v1", KEY = "bkbcadx-konto-schluessel", SHOP = "https://www.shop-bkb.de";
 const inShop = () => /(^|\.)shop-bkb\.de$/.test(location.hostname);
 const get = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
+/** Letzter gemeinsamer Stand der offenen Mindmap, zum Zusammenführen. Darin steht die ganze Mindmap, deshalb geht er mit dem Abschalten und beim Wechsel des Kontos weg. */
+export const BASE = "bkbcadx-konto-basis";
+const dropBase = (): void => { try { localStorage.removeItem(BASE); } catch { /* egal */ } };
 export function memory(): AccountMemory {
   try { const m = JSON.parse(get(K) ?? "null") as AccountMemory | null; if (m && typeof m.wem === "string" && typeof m.an === "object" && m.stand && Array.isArray(m.raeume)) return m; } catch { /* defekt: neu beginnen */ }
   return { an: { mindmap: false, besprechung: false }, wem: "", aktiv: "", stand: {}, raeume: [] };
@@ -56,9 +59,21 @@ export async function account(body: Record<string, unknown>): Promise<Record<str
   // Meldet sich im selben Browser jemand anders an, darf sich nichts mischen: Der Shop sichert nur, wenn das Konto noch dasselbe ist.
   const d = await ask(body.art === "sichern" ? { ...body, wem: memory().wem } : body);
   if (d.stand === "getrennt") { try { localStorage.removeItem(KEY); } catch { /* egal */ } }
-  if (d.stand !== "da") throw new NoAccount();
+  if (d.stand !== "da") throw new NoAccount(String(d.stand ?? ""));
   return d;
 }
+/** Anmelden im Shop und danach hierher zurück. `state` ist die Antwort vom Shop, warum es gerade nicht geht. */
+export async function signIn(state: string, target: string): Promise<void> {
+  // Anderswo abgemeldet, gesperrt oder noch nicht eingerichtet: Das klärt „Mein Betrieb“ selbst.
+  if (state && state !== "anmelden") { location.href = "/app"; return; }
+  await fetch("/api/app", { method: "POST", headers: { "Content-Type": "application/json" }, body: '{"art":"anmelden"}' }).catch(() => { /* dann fragt der Shop später noch einmal */ });
+  // Lehnt Wix die alte Anmeldung ab, merkt sich der Shop das (web/wix.js) und lässt neu anmelden, statt sie weiterzuverwenden.
+  location.href = `/api/auth/login?returnToUrl=${encodeURIComponent(target)}${get("bkb-neu-anmelden") === "1" ? "&prompt=login" : ""}`;
+}
+export const signInHere = (): boolean => inShop();
+/** Anderen offenen Fenstern in diesem Browser sagen, dass sich im Konto etwas geändert hat (auch die App hört darauf). */
+export const NEWS = "bkb-konto-neu";
+export const tellOthers = (): void => { try { localStorage.setItem(NEWS, String(Date.now())); } catch { /* dann kommt es beim nächsten Nachsehen */ } };
 /** Verbindet dieses Gerät mit dem Code aus „Mein Betrieb“. */
 export async function pair(code: string): Promise<void> {
   const d = await ask({ art: "verbinden", code, geraet: window.bkbDesktop ? "bkbCAD X auf dem PC" : "bkbCAD X im Browser" });
@@ -68,12 +83,13 @@ export async function pair(code: string): Promise<void> {
 export interface AccountList { ich: string; firma: string; liste: AccountItem[] }
 export const list = async (): Promise<AccountList> => await account({ art: "liste" }) as unknown as AccountList;
 /** Zustimmung auf diesem Gerät für einen Bereich. Gehört das Gemerkte zu einem anderen Konto, beginnt es neu. */
-export const agree = (who: string, area: Area) => remember((m) => { if (m.wem !== who) { m.aktiv = ""; m.stand = {}; m.raeume = []; m.an = { mindmap: false, besprechung: false }; } m.an[area] = true; m.wem = who; });
+export const agree = (who: string, area: Area) => remember((m) => { if (m.wem !== who) { dropBase(); m.aktiv = ""; m.stand = {}; m.raeume = []; m.an = { mindmap: false, besprechung: false }; } m.an[area] = true; m.wem = who; });
 export const agreed = (area: Area): boolean => memory().an[area];
 /** Jemand anders ist angemeldet: nichts mischen, beide Bereiche fragen neu. */
-export const otherAccount = () => remember((m) => { m.an = { mindmap: false, besprechung: false }; });
+export const otherAccount = () => { dropBase(); return remember((m) => { m.an = { mindmap: false, besprechung: false }; }); };
 /** Schaltet einen Bereich ab. Der Schlüssel vom Windows-Programm geht erst weg, wenn keiner mehr läuft. */
 export async function stop(area: Area): Promise<void> {
+  if (area === "mindmap") dropBase();
   const m = remember((n) => { n.an[area] = false; if (area === "mindmap") { n.aktiv = ""; n.stand = {}; } else n.raeume = []; });
   if (!m.an.mindmap && !m.an.besprechung && !inShop() && get(KEY)) { try { await account({ art: "trennen" }); } catch { /* der Schlüssel wird hier trotzdem vergessen */ } localStorage.removeItem(KEY); }
 }

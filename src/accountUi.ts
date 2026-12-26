@@ -37,11 +37,11 @@ const WHAT: Record<Area, [string, string]> = {
   besprechung: ["Deine Liste der Besprechungen liegt", "Gespeichert werden von jeder Besprechung nur der Name, der Link und dein Schlüssel zum Leiten, nie Ton, Bild oder Chat. Dein Team sieht nur, was du freigibst."],
 };
 /** Zustimmen, beim ersten Mal im Windows-Programm mit Code. Ruft `ready` auf, sobald es läuft. */
-export function askAccount(area: Area, ready: (l: AccountList) => void, more = ""): void {
+export function askAccount(area: Area, ready: (l: AccountList) => void, more = "", opening = ""): void {
   const [what, detail] = WHAT[area];
   const code = el("input", { type: "text", id: "konto-code", autocomplete: "off", autocapitalize: "characters", spellcheck: "false", placeholder: "ABCD-EFGH", maxlength: "9" });
   const err = el("p", { class: "sm-dialog-warn", id: "konto-err", role: "alert" }); err.hidden = true;
-  const go = button("Im Konto speichern", async () => {
+  const go = button(opening ? "Öffnen und bearbeiten" : "Im Konto speichern", async () => {
     go.disabled = true; err.hidden = true;
     try {
       if (needsCode() && code.isConnected) { if (code.value.replace(/[^a-z0-9]/gi, "").length !== 8) throw Object.assign(new Error(), { mine: "Der Code hat acht Zeichen." }); await pair(code.value); code.closest("label")?.remove(); }
@@ -50,8 +50,8 @@ export function askAccount(area: Area, ready: (l: AccountList) => void, more = "
     go.disabled = false;
   }, "primary", "konto-ja");
   code.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); go.click(); } });
-  accountDialog(el("h2", { text: "Im Konto speichern" }),
-    el("p", { class: "sm-dialog-sub", text: `${what} dann in deinem Konto bei „Mein Betrieb“ und erscheint auf jedem deiner Geräte, in der App und auf deiner Kontoseite im Shop. Danach wird jede Änderung von selbst gesichert, bis du es hier abschaltest.` }),
+  accountDialog(el("h2", { text: opening ? `„${opening}“ öffnen` : "Im Konto speichern" }),
+    el("p", { class: "sm-dialog-sub", text: opening ? "Was du hier änderst, wird von selbst in deinem Konto bei „Mein Betrieb“ gesichert und erscheint auf all deinen Geräten. Auch neue Mindmaps von diesem Gerät liegen dann dort, bis du es hier abschaltest. Gefragt wirst du nur einmal." : `${what} dann in deinem Konto bei „Mein Betrieb“ und erscheint auf jedem deiner Geräte, in der App und auf deiner Kontoseite im Shop. Danach wird jede Änderung von selbst gesichert, bis du es hier abschaltest.` }),
     el("p", { class: "sm-dialog-sub", text: detail }),
     ...(more ? [el("p", { class: "sm-dialog-sub", text: more })] : []),
     ...(needsCode() ? [el("label", { class: "sm-field konto-code" }, el("span", { text: "Code aus „Mein Betrieb“ (dort unter „Mindmap und Besprechung“)" }), code)] : []),
