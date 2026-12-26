@@ -45,7 +45,7 @@ export interface DetectResult {
 }
 
 type Mask = Uint8Array;
-interface Img { w: number; h: number; s: number; ink: Mask; blue: Mask }
+interface Img { /** dieselbe Ansicht mit blasseren Strichen: für Fenster und Türbögen, die viel feiner gezeichnet sind als die Wände */ pale?: Mask; w: number; h: number; s: number; ink: Mask; blue: Mask }
 interface Seg { a: number; b: number; y0: number; y1: number }
 interface LineOpening { kind: "door" | "window"; a: number; b: number; hinge: "a" | "b" | null; side: -1 | 1; sure: boolean; /** Türbogen im Plan zu sehen (nicht nur ein Strich) */ arc?: boolean; /** breite Lücke ohne Türbogen: Tor oder offener Durchgang */ gate?: boolean }
 interface LineWall extends Seg { openings: LineOpening[] }
@@ -61,15 +61,33 @@ const median = (v: number[]): number => { const s = [...v].sort((a, b) => a - b)
 
 /* ---------- Bild vorbereiten ---------- */
 
-interface Work { w: number; h: number; lum: Uint8Array; blue: Mask; f: number; inside?: Mask }
+interface Work { w: number; h: number; lum: Uint8Array; blue: Mask; f: number; strong: number; inside?: Mask }
 
-/** Verkleinern; dünne Striche bleiben dabei dunkel genug (halb Mittelwert, halb dunkelster Punkt). */
-function prepare(inp: DetectInput): Work {
+/** Papierfarbe: häufigster Farbton. Dunkel mit hellen Linien darauf (CAD-Bildschirm, Blaupause) → umgekehrt lesen. */
+function darkPaper(inp: DetectInput): number | null {
+  const d = inp.data, step = Math.max(1, Math.floor((inp.width * inp.height) / 200_000)), hist = new Uint32Array(256);
+  let n = 0;
+  for (let i = 0; i < inp.width * inp.height; i += step) {
+    const a = d[i * 4 + 3] / 255, l = (0.3 * d[i * 4] + 0.59 * d[i * 4 + 1] + 0.11 * d[i * 4 + 2]) * a + 255 * (1 - a);
+    hist[Math.round(l)]++; n++;
+  }
+  let c = 0, mid = 0;
+  while ((c += hist[mid]) < n / 2) mid++;
+  if (mid > 140) return null;
+  let up = 0, down = 0;
+  hist.forEach((q, v) => { if (v > mid) up += q * (v - mid); else down += q * (mid - v); });
+  return up > down * 1.5 ? mid : null;
+}
+
+/** Verkleinern; dünne Striche bleiben dabei dunkel genug (halb Mittelwert, halb dunkelster Punkt). `colour`: kräftige Farben zählen als Strich, z. B. rote neue Wände im Umbauplan. */
+function prepare(inp: DetectInput, colour = false): Work {
   // große Gebäude feiner lesen, sonst sind dünne Innenwände nur noch zwei Punkte breit
   const side = Math.max(inp.width, inp.height), top = Math.max(MAX_SIDE, Math.min(MAX_SIDE_BIG, (side * inp.mmPerPx) / FINE_MM));
   const f = Math.max(1, side / top, 8 / inp.mmPerPx > 1 ? Math.min(8 / inp.mmPerPx, 4) : 1);
   const w = Math.max(1, Math.floor(inp.width / f)), h = Math.max(1, Math.floor(inp.height / f));
   const lum = new Uint8Array(w * h), blue = new Uint8Array(w * h), d = inp.data;
+  const dark = darkPaper(inp);
+  let strong = 0;
   for (let y = 0; y < h; y++) {
     const ya = Math.floor(y * f), yb = Math.max(ya + 1, Math.min(inp.height, Math.floor((y + 1) * f)));
     for (let x = 0; x < w; x++) {
@@ -78,9 +96,13 @@ function prepare(inp: DetectInput): Work {
       for (let yy = ya; yy < yb; yy++) for (let xx = xa; xx < xb; xx++) {
         const i = (yy * inp.width + xx) * 4, a = d[i + 3] / 255;
         const r = d[i] * a + 255 * (1 - a), g = d[i + 1] * a + 255 * (1 - a), b = d[i + 2] * a + 255 * (1 - a);
-        const isBlue = b - r > 35 && b > g + 8 && b > 90;
+        const grey = 0.3 * r + 0.59 * g + 0.11 * b;
+        if (dark !== null) { const l = 255 - Math.max(0, ((grey - dark) * 255) / (255 - dark)); sum += l; n++; if (l < min) min = l; continue; }
+        const vivid = Math.max(r, g, b) - Math.min(r, g, b) > 110;
+        const isBlue = !colour && b - r > 35 && b > g + 8 && b > 90;
         // kräftige Farben (rote Maßlinien, blaue Fenster) sind keine Wand
-        const l = isBlue || Math.max(r, g, b) - Math.min(r, g, b) > 110 ? 255 : 0.3 * r + 0.59 * g + 0.11 * b;
+        const l = isBlue || (vivid && !colour) ? 255 : grey;
+        if ((vivid || isBlue) && grey < 170) strong++;
         sum += l; n++;
         if (l < min) min = l;
         if (isBlue) bl++;
@@ -89,7 +111,7 @@ function prepare(inp: DetectInput): Work {
       blue[y * w + x] = bl * 2 >= n ? 1 : 0;
     }
   }
-  return { w, h, lum: denoise(lum, w, h), blue, f };
+  return { w, h, lum: denoise(lum, w, h), blue, f, strong: strong / (inp.width * inp.height) };
 }
 
 /** Fotos rauschen: ist die Papierfläche körnig, leicht glätten. Saubere Pläne bleiben unverändert. */
@@ -142,7 +164,7 @@ function inkMask(k: Work, level: number): Mask {
 }
 
 /** Hauptrichtung der Striche in Grad (−45 … 45): die Richtung, in der sich die Striche am stärksten sammeln. */
-function mainAngle(m: Mask, w: number, h: number): { angle: number; count: number } {
+function mainAngle(m: Mask, w: number, h: number, skip: number[] = []): { angle: number; count: number } {
   const xs: number[] = [], ys: number[] = [];
   let count = 0;
   for (let i = 0; i < m.length; i++) count += m[i];
@@ -165,7 +187,10 @@ function mainAngle(m: Mask, w: number, h: number): { angle: number; count: numbe
     return t;
   };
   let best = 0, bs = score(0) * 1.02;
-  for (let d = -45; d < 45; d += 0.5) { const s = score(d); if (s > bs) { bs = s; best = d; } }
+  for (let d = -45; d < 45; d += 0.5) {
+    if (skip.some((q) => Math.abs(q - d) < 3)) continue;
+    const s = score(d); if (s > bs) { bs = s; best = d; }
+  }
   for (const st of [0.2, 0.1, 0.05]) for (const d of [best - 2 * st, best - st, best + st, best + 2 * st]) { const s = score(d); if (s > bs) { bs = s; best = d; } }
   return { angle: Math.abs(best) < 0.12 ? 0 : best, count };
 }
@@ -223,6 +248,24 @@ function openSquare(m: Mask, w: number, h: number, k: number): Mask {
   }
   for (let y = 1; y < h; y++) for (let x = 0; x < w; x++) D[y * W + x] += D[(y - 1) * W + x];
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) out[y * w + x] = D[y * W + x] > 0 ? 1 : 0;
+  return out;
+}
+/** Helle Flecken in dunklen Flächen füllen (alter Scan, Staub, Bildfehler): ringsum geschlossene Löcher bis `n` Punkte Kantenlänge */
+function fillSpecks(m: Mask, w: number, h: number, n: number): Mask {
+  const out = m.slice(), seen = new Uint8Array(w * h), g: number[] = [];
+  for (let i0 = w + 1; i0 < w * (h - 1); i0++) {
+    if (m[i0] || seen[i0] || !m[i0 - 1] || !m[i0 - w]) continue;
+    const x0 = i0 % w, y0 = (i0 / w) | 0;
+    let ok = true;
+    g.length = 0; g.push(i0); seen[i0] = 1;
+    for (let k = 0; k < g.length; k++) {
+      const i = g[k], x = i % w, y = (i / w) | 0;
+      if (Math.abs(x - x0) >= n || y - y0 >= n || !x || x === w - 1 || y === h - 1) { ok = false; break; }
+      for (const j of [i - 1, i + 1, i - w, i + w]) if (!m[j] && !seen[j]) { seen[j] = 1; g.push(j); }
+    }
+    // zu groß: Markierungen zurücknehmen, sonst gälte ein Teil davon später als kleines Loch
+    if (ok) for (const i of g) out[i] = 1; else for (const i of g) seen[i] = 0;
+  }
   return out;
 }
 /** kleine Unterbrechungen (1–2 Punkte) in Linien schließen */
@@ -428,7 +471,7 @@ function dashedGate(im: Img, a: number, b: number, y0: number, y1: number): -1 |
 function scanLines(im: Img, M: Mask, solid: boolean): LineWall[] {
   const { w, h, s, ink, blue } = im;
   const segs = segments(M, w, h, s).sort((p, q) => q.b - q.a - (p.b - p.a));
-  const IM = integral(M, w, h), II = integral(ink, w, h), IB = integral(blue, w, h);
+  const IM = integral(M, w, h), sharp = integral(ink, w, h), soft: Img | null = im.pale ? { ...im, ink: im.pale } : null, IP = im.pale && integral(im.pale, w, h), IB = integral(blue, w, h);
   const tracks: { y0: number; y1: number; segs: Seg[] }[] = [];
   for (const g of segs) {
     const t = tracks.find((q) => { const a = g.y1 - g.y0, b = q.y1 - q.y0; return Math.min(g.y1, q.y1) - Math.max(g.y0, q.y0) >= Math.min(a, b) * 0.65 && Math.max(a, b) <= Math.min(a, b) * 1.4 + 1; });
@@ -440,7 +483,7 @@ function scanLines(im: Img, M: Mask, solid: boolean): LineWall[] {
     const y0 = Math.round(t.y0), y1 = Math.max(y0 + 1, Math.round(t.y1)), T = y1 - y0;
     const full = new Uint8Array(w), fill = new Float32Array(w);
     for (let x = 0; x < w; x++) {
-      full[x] = boxSum(II, w, h, x, y0, x + 1, y1) >= T * 0.85 ? 1 : 0;
+      full[x] = boxSum(sharp, w, h, x, y0, x + 1, y1) >= T * 0.85 ? 1 : 0;
       fill[x] = boxSum(IM, w, h, x, y0, x + 1, y1) / T;
     }
     const solidAt = (a: number, b: number) => boxSum(IM, w, h, a, y0, b, y1) >= (b - a) * T * 0.7;
@@ -461,10 +504,13 @@ function scanLines(im: Img, M: Mask, solid: boolean): LineWall[] {
       // eine Öffnung braucht auf beiden Seiten Wand
       const firm = solidAt(a - small, a) && solidAt(b, b + small);
       if (!on && !firm) return { a, b, type: "break" };
-      const i = look(a, b, on);
+      let i = look(a, b, on, im, sharp);
+      // Lücke in einer dunklen Wand, in der nichts Sicheres zu sehen ist: auch blasse Striche ansehen. Nur Türbogen oder
+      // Scheibe zählen, blasse Linien an den Wandkanten sind meist nur die Schwelle eines Durchgangs.
+      if (soft && !on && !i.o?.sure) { const j = look(a, b, on, soft, IP!); if (j.o?.sure && (j.o.gate || j.mid || (j.o.arc && mm <= EMPTY_DOOR[1]))) i = j; }
       return i.type === "open" && !firm ? { a, b, type: "break" } : i;
     }
-    function look(a: number, b: number, on: boolean): Item {
+    function look(a: number, b: number, on: boolean, im: Img, II: Int32Array): Item {
       const W = b - a, mm = W * s;
       const e = Math.max(1, Math.round(W * 0.06));
       const m = Math.max(1, Math.round(T * 0.12));
@@ -562,7 +608,7 @@ const flipXY = (m: Uint8Array, w: number, h: number): Uint8Array => { const o = 
 interface Rect extends LineWall { vertical: boolean }
 
 function scanBoth(im: Img, M: Mask, solid: boolean): Rect[] {
-  const V: Img = { w: im.h, h: im.w, s: im.s, ink: flipXY(im.ink, im.w, im.h), blue: flipXY(im.blue, im.w, im.h) };
+  const V: Img = { w: im.h, h: im.w, s: im.s, ink: flipXY(im.ink, im.w, im.h), blue: flipXY(im.blue, im.w, im.h), pale: im.pale && flipXY(im.pale, im.w, im.h) };
   return [...scanLines(im, M, solid).map((l) => ({ ...l, vertical: false })), ...scanLines(V, flipXY(M, im.w, im.h), solid).map((l) => ({ ...l, vertical: true }))];
 }
 const box = (r: Rect) => (r.vertical ? { x0: r.y0, x1: r.y1, y0: r.a, y1: r.b } : { x0: r.a, x1: r.b, y0: r.y0, y1: r.y1 });
@@ -629,15 +675,69 @@ function pairedLines(R: Rect[], s: number): boolean {
   return paired > lenSum(R) * 0.55;
 }
 
-interface Try { rects: Rect[]; im: Img; solid: boolean; score: number; clean: boolean }
+/**
+ * Handyfoto vom Papierplan: Tisch oder Boden rund ums Blatt. Große dunkle Flächen am Bildrand werden samt Papierkante
+ * ausgeblendet, sonst gelten Papierkante und Tisch als Wand und verfälschen die Richtung schräger Wände.
+ */
+function paperOnly(k: Work, s: number): Mask | undefined {
+  const { w, h, lum } = k, T = Math.max(6, Math.round(Math.max(w, h) / 160)), gw = Math.ceil(w / T), gh = Math.ceil(h / T);
+  const bright = [...Array(2000).keys()].map((i) => lum[Math.floor(((i + 0.5) / 2000) * lum.length)]).sort((a, b) => a - b)[1700];
+  const dark = new Uint8Array(gw * gh);
+  for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) {
+    let n = 0, all = 0;
+    for (let y = gy * T; y < Math.min(h, (gy + 1) * T); y += 2) for (let x = gx * T; x < Math.min(w, (gx + 1) * T); x += 2) { all++; if (lum[y * w + x] < bright * 0.5) n++; }
+    dark[gy * gw + gx] = n >= all * 0.95 ? 1 : 0;
+  }
+  const table = new Uint8Array(gw * gh);
+  for (let i0 = 0; i0 < dark.length; i0++) {
+    const onEdge = (i: number) => i % gw === 0 || i % gw === gw - 1 || i < gw || i >= gw * (gh - 1);
+    if (!dark[i0] || !onEdge(i0)) continue;
+    const g = [i0];
+    dark[i0] = 0;
+    let rim = 0;
+    for (let n = 0; n < g.length; n++) {
+      const i = g[n], x = i % gw;
+      if (onEdge(i)) rim++;
+      for (const j of [x ? i - 1 : -1, x < gw - 1 ? i + 1 : -1, i - gw, i + gw]) if (j >= 0 && j < dark.length && dark[j]) { dark[j] = 0; g.push(j); }
+    }
+    // viel Rand und dicker als jede Wand: keine Wand, die zufällig am Bildrand liegt
+    if (rim >= (gw + gh) * 0.15 && (g.length / rim) * T * s > MAX_THICK) for (const i of g) table[i] = 1;
+  }
+  if (!table.includes(1)) return undefined;
+  const inside = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const gx = (x / T) | 0, gy = (y / T) | 0;
+    let hit = 0;
+    for (let v = Math.max(0, gy - 1); v <= Math.min(gh - 1, gy + 1); v++) for (let u = Math.max(0, gx - 1); u <= Math.min(gw - 1, gx + 1); u++) hit |= table[v * gw + u];
+    inside[y * w + x] = hit ? 0 : 1;
+  }
+  return inside;
+}
+
+/** Alle waagerechten und senkrechten Striche ab `n` Punkten entfernen; übrig bleiben schräge Linien, Bögen und Schrift. */
+function dropAxisLines(ink: Mask, w: number, h: number, n: number): Mask {
+  const out = ink.slice();
+  const run = (len: number, at: (i: number) => number) => {
+    for (let i = 0, a = 0; i <= len; i++) {
+      if (i < len && ink[at(i)]) continue;
+      if (i - a >= n) for (let j = a; j < i; j++) out[at(j)] = 0;
+      a = i + 1;
+    }
+  };
+  for (let y = 0; y < h; y++) run(w, (i) => y * w + i);
+  for (let x = 0; x < w; x++) run(h, (i) => i * w + x);
+  return out;
+}
+
+interface Try { lum: Uint8Array; rects: Rect[]; found: Rect[]; im: Img; solid: boolean; score: number; clean: boolean }
 /** Eine Lesart des Plans: alle Striche dunkler als `level`, Wände als volle Flächen (`solid`) oder als Doppellinie/Schraffur. */
 function detectAt(k: Work, s: number, level: number, solid: boolean): Try {
-  const im: Img = { w: k.w, h: k.h, s, ink: inkMask(k, level), blue: k.blue };
-  const M = solid ? openSquare(im.ink, k.w, k.h, Math.max(2, Math.round(MIN_THICK / s))) : fillNarrow(im.ink, k.w, k.h, s);
+  const im: Img = { w: k.w, h: k.h, s, ink: inkMask(k, level), blue: k.blue, pale: solid && level < 0.88 ? inkMask(k, 0.88) : undefined };
+  const M = solid ? openSquare(fillSpecks(im.ink, k.w, k.h, Math.max(3, Math.round(70 / s))), k.w, k.h, Math.max(2, Math.round(MIN_THICK / s))) : fillNarrow(im.ink, k.w, k.h, s);
   const found = scanBoth(im, dropFrame(M, k.w, k.h), solid);
   const net = wallNet(keepBuilding(found, k.w, k.h, s, solid), s);
   const rects = net.walls as Rect[], paired = solid && pairedLines(rects, s);
-  return { rects, im, solid, score: paired ? net.score * 0.3 : net.score, clean: solid && !paired && rects.length >= 4 && lenSum(rects) > lenSum(found) * 0.9 };
+  return { lum: k.lum, rects, found, im, solid, score: paired ? net.score * 0.3 : net.score, clean: solid && !paired && rects.length >= 4 && lenSum(rects) > lenSum(found) * 0.9 };
 }
 const corners = (R: Rect[]): Point[][] => R.map((r) => { const b = box(r); return [{ x: b.x0, y: b.y0 }, { x: b.x1, y: b.y0 }, { x: b.x1, y: b.y1 }, { x: b.x0, y: b.y1 }]; });
 /** Wie gut füllen die Wände ein Haus? Lange Wände im Verhältnis zur Hausgröße zählen, viele kurze Stücke nicht. */
@@ -654,14 +754,18 @@ function quality(W: Point[][], mm: number): number {
 
 export function detectPlan(inp: DetectInput, checkScale = true): DetectResult {
   const k0 = prepare(inp), s = inp.mmPerPx * k0.f;
-  const { angle } = mainAngle(inkMask(k0, 0.72), k0.w, k0.h);
+  // farbige Wände: nur wenn es kräftige Farbflächen gibt, wird der Plan zusätzlich mit Farbe gelesen
+  const c0 = k0.strong > 0.001 ? prepare(inp, true) : null;
+  k0.inside = paperOnly(k0, s);
+  if (c0) c0.inside = k0.inside;
+  const { angle } = mainAngle(inkMask(c0 ?? k0, 0.72), k0.w, k0.h);
   const turn = turnBy(k0.w, k0.h, angle);
   const turned = (k: Work, t: Turn): Work => {
     const bl = turnGray(k.blue.map((v) => v * 255), k.w, k.h, t, false);
-    const inside = turnGray(new Uint8Array(k.w * k.h).fill(255), k.w, k.h, t, false).map((v) => (v ? 1 : 0));
-    return { w: t.w, h: t.h, inside, lum: turnGray(k.lum, k.w, k.h, t, true), blue: bl.map((v) => (v > 127 ? 1 : 0)), f: k.f };
+    const inside = turnGray(k.inside ? k.inside.map((v) => v * 255) : new Uint8Array(k.w * k.h).fill(255), k.w, k.h, t, false).map((v) => (v ? 1 : 0));
+    return { w: t.w, h: t.h, inside, lum: turnGray(k.lum, k.w, k.h, t, true), blue: bl.map((v) => (v > 127 ? 1 : 0)), f: k.f, strong: k.strong };
   };
-  const k = angle ? turned(k0, turn) : k0;
+  const k = angle ? turned(k0, turn) : k0, kc = c0 && (angle ? turned(c0, turn) : c0);
   // Der Plan wird auf mehrere Arten gelesen; es gewinnt die Lesart, deren Wände am besten zusammenhängen
   // Zehnerfehler beim Maßstab (cm statt m eingetippt): Bild riesig oder winzig, um eine Kommastelle verschoben aber stimmig
   const side = Math.max(inp.width, inp.height) * inp.mmPerPx;
@@ -673,8 +777,8 @@ export function detectPlan(inp: DetectInput, checkScale = true): DetectResult {
     if (other.walls.length >= 4 && q > 1 && q > mine * 1.5) return { walls: [], openings: [], skew: angle, scaleHint: hint };
   }
   let best: Try | null = null;
-  for (const [level, solid] of [[0.72, true], [0.88, true], [0.35, true], [0.52, true], [0.72, false], [0.45, false], [0.88, false]] as const) {
-    const t = detectAt(k, s, level, solid);
+  for (const work of kc ? [k, kc] : [k]) for (const [level, solid] of [[0.72, true], [0.88, true], [0.35, true], [0.52, true], [0.72, false], [0.45, false], [0.88, false]] as const) {
+    const t = detectAt(work, s, level, solid);
     if (!best || t.score > best.score * 1.04) best = t;
     // volle Wände, bei denen kaum etwas aussortiert wurde: eindeutig, weitere Lesarten sparen
     if (level === 0.88 && solid && best.clean) break;
@@ -695,24 +799,62 @@ export function detectPlan(inp: DetectInput, checkScale = true): DetectResult {
   const back = (x: number, y: number): [number, number] => (angle ? turn.back(x, y) : [x, y]);
   add(best.rects, back);
 
-  // schräge Wände (z. B. 45°): gefundene Wände entfernen und die übrigen dicken Flächen in ihrer eigenen Richtung suchen
-  if (best.solid && best.rects.length) {
-    const { im } = best, rest = openSquare(im.ink, im.w, im.h, Math.max(2, Math.round(MIN_THICK / s)));
-    const m = Math.ceil(80 / s);
-    for (const r of best.rects) { const b = box(r); for (let y = Math.max(0, Math.floor(b.y0) - m); y < Math.min(im.h, b.y1 + m); y++) rest.fill(0, y * im.w + Math.max(0, Math.floor(b.x0) - m), y * im.w + Math.min(im.w, Math.ceil(b.x1) + m)); }
-    const g = mainAngle(rest, im.w, im.h);
-    if (Math.abs(g.angle) > 4 && g.count * s * s > 1000 * 150) {
+  // schräge Wände (z. B. Erker): gefundene Wände entfernen und den Rest Richtung für Richtung in seiner eigenen Lage lesen
+  if (best.rects.length) {
+    const { im, solid } = best, size = Math.max(2, Math.round(MIN_THICK / s));
+    let rest = solid ? im.ink : dropAxisLines(im.ink, im.w, im.h, Math.round(300 / s));
+    const m = Math.ceil(80 / s), bb = best.rects.map(box), z = 3000 / s;
+    const X0 = Math.min(...bb.map((b) => b.x0)) - z, X1 = Math.max(...bb.map((b) => b.x1)) + z, Y0 = Math.min(...bb.map((b) => b.y0)) - z, Y1 = Math.max(...bb.map((b) => b.y1)) + z;
+    // Der Rand eines Schattens auf dem Foto ist viel heller als die Wände: solche Punkte zählen nicht
+    const { lum } = best, tone = (r: Rect) => {
+      const v: number[] = [];
+      for (let i = 0; i < 60; i++) for (const q of [0.35, 0.65]) {
+        const u = Math.round(r.a + ((i + 0.5) / 60) * (r.b - r.a)), c = Math.round(r.y0 + q * (r.y1 - r.y0));
+        if (!r.openings.some((o) => u > o.a && u < o.b)) v.push(lum[r.vertical ? u * im.w + c : c * im.w + u]);
+      }
+      return median(v);
+    };
+    const wallTone = median(best.rects.map(tone)), paper = [...Array(2000).keys()].map((i) => lum[Math.floor(((i + 0.5) / 2000) * lum.length)]).sort((a, b) => a - b)[1700];
+    if (solid) rest = openSquare(rest.map((v, i) => (v && lum[i] <= wallTone + (paper - wallTone) * 0.4 ? 1 : 0)), im.w, im.h, size);
+    for (const b of bb) for (let y = Math.max(0, Math.floor(b.y0) - m); y < Math.min(im.h, b.y1 + m); y++) rest.fill(0, y * im.w + Math.max(0, Math.floor(b.x0) - m), y * im.w + Math.min(im.w, Math.ceil(b.x1) + m));
+    const skip: number[] = [], ends: [number, number][] = [];
+    for (let round = 0; round < 5; round++) {
+      const g = mainAngle(rest, im.w, im.h, skip);
+      if (Math.abs(g.angle) <= 4 || g.count * s * s <= (solid ? 1000 * 150 : 4000 * s)) break;
       const t2 = turnBy(im.w, im.h, g.angle);
-      const bin = (q: Mask) => turnGray(q.map((v) => v * 255), im.w, im.h, t2, false).map((v) => (v > 127 ? 1 : 0));
-      const im2: Img = { w: t2.w, h: t2.h, s, ink: bin(im.ink), blue: bin(im.blue) };
-      const bb = best.rects.map(box), X0 = Math.min(...bb.map((b) => b.x0)), X1 = Math.max(...bb.map((b) => b.x1)), Y0 = Math.min(...bb.map((b) => b.y0)), Y1 = Math.max(...bb.map((b) => b.y1));
-      const S = scanBoth(im2, bin(rest), true).filter((r) => {
-        if ((r.b - r.a) * s < 1000) return false;
-        const b = box(r), [cx, cy] = t2.back((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2), z = 3000 / s;
-        return cx > X0 - z && cx < X1 + z && cy > Y0 - z && cy < Y1 + z;
+      const bin = (q: Mask) => turnGray(q.map((v) => v * 255), im.w, im.h, t2, false).map((v) => (v > (solid ? 127 : 60) ? 1 : 0));
+      const im2: Img = { w: t2.w, h: t2.h, s, ink: bin(im.ink), blue: bin(im.blue) }, r2 = bin(rest);
+      const R2 = integral(r2, t2.w, t2.h), e = Math.max(2, Math.round(40 / s));
+      // Doppellinie: beide Wandseiten müssen aus übrigen schrägen Strichen bestehen
+      const faces = (r: Rect) => [r.y0, r.y1].every((y) => {
+        let n = 0;
+        for (let i = Math.round(r.a); i < r.b; i++) n += boxSum(R2, t2.w, t2.h, ...(r.vertical ? [y - e, i, y + e, i + 1] : [i, y - e, i + 1, y + e]).map(Math.round) as [number, number, number, number]) ? 1 : 0;
+        return n >= (r.b - r.a) * 0.5;
       });
+      const S = scanBoth(im2, solid ? r2 : fillNarrow(im2.ink, t2.w, t2.h, s), solid).filter((r) => {
+        if ((r.b - r.a) * s < 1000 || (!solid && !faces(r)) || r.b - r.a < (r.y1 - r.y0) * 2.5) return false;
+        const b = box(r), [cx, cy] = t2.back((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2);
+        return cx > X0 && cx < X1 && cy > Y0 && cy < Y1;
+      });
+      // Richtung ohne Wand (z. B. die Falte einer Bettdecke): die nächste versuchen
+      if (!S.length) { skip.push(g.angle); continue; }
       add(S, (x, y) => back(...t2.back(x, y)));
+      for (const r of S) {
+        const b = box(r), c = (r.y0 + r.y1) / 2;
+        for (const v of [r.a, r.b]) ends.push(r.vertical ? t2.back(c, v) : t2.back(v, c));
+        for (let y = b.y0 - m; y < b.y1 + m; y += 0.7) for (let x = b.x0 - m; x < b.x1 + m; x += 0.7) {
+          const [px, py] = t2.back(x, y).map(Math.round);
+          if (px >= 0 && py >= 0 && px < im.w && py < im.h) rest[py * im.w + px] = 0;
+        }
+      }
     }
+    // gerades Stück zwischen zwei schrägen Wänden (Stirnseite eines Erkers): hängt an keiner anderen geraden Wand
+    const hits = (x: number, y: number) => ends.some((q) => Math.hypot(q[0] - x, q[1] - y) * s < 600);
+    add(best.found.filter((r) => {
+      const c = (r.y0 + r.y1) / 2;
+      return !bb.some((b) => { const o = box(r); return Math.min(o.x1, b.x1) - Math.max(o.x0, b.x0) > 0 && Math.min(o.y1, b.y1) - Math.max(o.y0, b.y0) > 0; })
+        && [r.a, r.b].every((v) => (r.vertical ? hits(c, v) : hits(v, c)));
+    }), back);
   }
   return { walls, openings, skew: angle };
 }

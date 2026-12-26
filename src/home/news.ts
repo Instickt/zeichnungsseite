@@ -27,6 +27,16 @@ export const NEWS: NewsItem[] = [
   {
     date: "2026-12-26",
     area: "Leitungsplanung",
+    title: "Wände auch aus dunklen Plänen und Handyfotos",
+    text: "„Aus Grundriss zeichnen“ liest jetzt auch dunkle CAD-Pläne, Blaupausen, farbige Wände, alte Scans und Fotos vom Papierplan. Schräge Wände und Erker zeichnet es mit. Fotografiere den Plan möglichst gerade von oben, dann stimmen auch die Maße.",
+    image: "./news/plan-arten.webp",
+    imageAlt: "Links ein dunkler CAD-Plan, rechts ein Handyfoto vom Papierplan: In beiden stehen die erkannten Wände gelb im Raum, auch die schrägen",
+    href: "./planung.html",
+    linkText: "Leitungsplanung öffnen",
+  },
+  {
+    date: "2026-12-26",
+    area: "Leitungsplanung",
     title: "Die Kamera findet die Raumecke selbst",
     text: "Beim „Maß nehmen mit Kamera“ sucht das Handy die Linien zwischen Wand, Boden und Decke und rastet auf der Ecke ein, auch wenn du etwas daneben zielst. Nach dem Setzen fragt es, ob die Wände im 90-Grad-Winkel stehen, und richtet den Raum danach aus.",
     image: "./news/ecke-erkannt.webp",

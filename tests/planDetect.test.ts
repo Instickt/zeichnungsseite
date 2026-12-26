@@ -63,6 +63,32 @@ function readPng(name: string) {
   return { width: w, height: h, data };
 }
 
+describe("Dunkle, farbige und fotografierte Pläne, schräge Wände", () => {
+  // Haus mit abgeschrägter Ecke, schräger Innenwand und Erker: 14 Wände, 6 Fenster, 3 Türen
+  const plan = (name: string, colour: (v: number) => [number, number, number]) => {
+    const p = readPng(`${name}.png`);
+    for (let i = 0; i < p.data.length; i += 4) { const [r, g, b] = colour(p.data[i] / 255); p.data[i] = r; p.data[i + 1] = g; p.data[i + 2] = b; }
+    return detectPlan({ ...p, mmPerPx: (name === "erker-foto" ? 15500 * 1.12 : 15500) / p.width });
+  };
+  const mix = (a: number[], b: number[]) => (v: number) => a.map((q, i) => q + (b[i] - q) * v) as [number, number, number];
+  for (const [title, name, ink, paper] of [
+    ["volle Wände", "erker-voll", [0, 0, 0], [255, 255, 255]],
+    ["Doppellinien", "erker-linie", [0, 0, 0], [255, 255, 255]],
+    ["CAD-Bildschirm: helle Wände auf dunklem Grund", "erker-voll", [240, 240, 240], [20, 22, 28]],
+    ["Blaupause", "erker-linie", [255, 255, 255], [35, 79, 143]],
+    ["rote Wände", "erker-voll", [210, 40, 30], [255, 255, 255]],
+    ["Handyfoto mit Tisch und Schatten", "erker-foto", [0, 0, 0], [255, 255, 255]],
+  ] as const) it(title, () => {
+    const r = plan(name, mix([...ink], [...paper]));
+    const slanted = r.walls.filter(({ points: [a, b] }) => { const d = (Math.abs(Math.atan2(b.y - a.y, b.x - a.x)) * 180) / Math.PI % 90; return Math.min(d, 90 - d) > 10; });
+    expect(slanted).toHaveLength(4);
+    expect(r.walls.length).toBeGreaterThanOrEqual(13);
+    expect(r.walls.length).toBeLessThanOrEqual(14);
+    expect(r.openings.length).toBeGreaterThanOrEqual(9);
+    expect(r.openings.length).toBeLessThanOrEqual(name === "erker-foto" ? 12 : 9);
+  }, 60_000);
+});
+
 describe("möblierter Grundriss: Bett, Sofa, Schrank, Küche, Bad und Treppe sind keine Wände", { timeout: 60000 }, () => {
   // Wohnung 12 × 9 m, 15,6 m Bildbreite: 9 Wände, 6 Fenster, 6 Türen
   for (const name of ["moebel-doppellinie", "moebel-fett", "moebel-dunkel", "moebel-schraffur"]) it(name, () => {
