@@ -1,5 +1,6 @@
 import "./pruefen";
 import "./dragPopups";
+import "./ribbonFit";
 import { setupHeightPop2D } from "./heightPop2d";
 import { setupShare } from "./share";
 import { resetHelp } from "./guide";
