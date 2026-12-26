@@ -1,11 +1,13 @@
 /**
  * Woher weiß das Programm, wohin die Kamera zeigt? Aus Neigung und Drehung des Handys und der Höhe, in der man es hält.
  * Eine Raumerkennung (WebXR) gibt es bewusst nicht: Sie braucht helle, gemusterte Räume und lief auf echten Handys zu unzuverlässig.
- * Der Drehsensor läuft beim Umdrehen langsam weg; das berichtigt `anchor.ts` am Kamerabild (`turnBy`).
+ * Der Drehsensor läuft beim Umdrehen langsam weg, der Blickwinkel ist je Handy anders, und das Bild kommt später als der Sensor.
+ * Das alles berichtigt `hold.ts` an Bezugspunkten im Kamerabild.
  * Kamera-Welt: Millimeter, z = Höhe über dem Boden, Ursprung unter dem Handy. Das Kamerabild bleibt auf dem Gerät und wird nicht gespeichert.
  */
 import * as THREE from "three";
-import { v3, type Ray, type V3 } from "./geo";
+import { add, cross, v3, type Ray, type V3 } from "./geo";
+import { Hold, type Axes } from "./hold";
 import type { View } from "./openings";
 
 export interface Tracker {
@@ -22,6 +24,16 @@ export interface Tracker {
   lens?(fov: number): void;
   /** Der Drehsensor ist weggelaufen: ab jetzt so viel weiter drehen (Grad, von oben gegen den Uhrzeigersinn) */
   turnBy?(deg: number): void;
+  /** Hält sich selbst an Bezugspunkten im Bild fest */
+  readonly holds?: { /** so viele Bezugspunkte passten zuletzt */ good: number; /** Blickwinkel, sobald er sicher ist (Grad) */ fov: number | null };
+  /** Einmal ganz herum: Was unterwegs gesetzt ist, liegt anteilig daneben und wird je nach Richtung zurückgedreht (Grad) */
+  onRound?: (by: (yaw: number) => number) => void;
+  /** Neuer Standort: Bezugspunkte neu suchen */
+  forget?(): void;
+  /** Man geht gerade umher: solange nichts festhalten */
+  rest?(on: boolean): void;
+  /** So schnell dreht sich das Handy (Grad je Sekunde) */
+  speed?(): number;
   /** Bild der Kamera, verkleinert und in Graustufen, für die Suche nach Türen und Fenstern. null = gerade keins */
   grab?(): View | null;
   /** Kamera für die Beschriftungen */
@@ -75,8 +87,16 @@ export function shot(img: CanvasImageSource, w: number, h: number, cam: THREE.Ca
   const axis = (x: number, y: number, z: number) => fromThree(new THREE.Vector3(x, y, z).applyQuaternion(cam.quaternion), 1);
   return { w: pad.width, h: pad.height, px, o: fromThree(cam.position), f: axis(0, 0, -1), r: axis(1, 0, 0), u: axis(0, 1, 0) };
 }
-/** so schnell folgt das Bild der Hand (ms) */
-const CALM = 70;
+/** so schnell gleitet eine Berichtigung ins Bild (ms), so oft wird ein Kamerabild ausgewertet (ms) */
+const GLIDE = 90, EVERY = 60;
+/** Sensorwerte der letzten Zeit (ms) */
+const KEPT = 600;
+const axesOf = (q: THREE.Quaternion): Axes => { const a = (x: number, y: number, z: number) => fromThree(new THREE.Vector3(x, y, z).applyQuaternion(q), 1); return { f: a(0, 0, -1), r: a(1, 0, 0), u: a(0, 1, 0) }; };
+const quatOf = (s: Axes): THREE.Quaternion => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(toThree(s.r, 1), toThree(s.u, 1), toThree(s.f, -1)));
+/** Drehgeschwindigkeit (rad/s) aus zwei Lagen kurz nacheinander */
+function turnRate(a: Axes, b: Axes, dt: number): V3 { let w = v3(0, 0, 0); for (const k of ["f", "r", "u"] as const) w = add(w, cross(a[k], b[k]), 0.5 / dt); return w; }
+type FrameInfo = { captureTime?: number };
+type FrameVideo = { requestVideoFrameCallback?: (f: (now: number, m: FrameInfo) => void) => number };
 type AskMotion = { requestPermission?: () => Promise<"granted" | "denied"> };
 export class TiltTracker implements Tracker {
   onSight: Tracker["onSight"] = () => {};
@@ -89,12 +109,21 @@ export class TiltTracker implements Tracker {
   private off: (() => void)[] = [];
   private loop: ((now: number) => void) | null = null;
   /** eye = Höhe des Handys über dem Boden (mm), vom Nutzer; tilt = Neigungsfehler aus dem Abgleich (Grad, + = zeigt in Wirklichkeit tiefer) */
-  constructor(private eye: number, private tilt = 0) {}
+  constructor(private eye: number, private tilt = 0) { this.hold = new Hold({ eye, reach: REACH, fov: LONG_FOV }); }
   readonly reach = REACH;
   private long = LONG_FOV; private size = () => {};
-  lens(fov: number): void { this.long = fov; this.size(); }
-  private yaw = 0; private goal = new THREE.Quaternion();
-  turnBy(deg: number): void { this.yaw += deg * Math.PI / 180; this.goal.premultiply(new THREE.Quaternion().setFromAxisAngle(this.cam.up, deg * Math.PI / 180)); }
+  private hold: Hold;
+  private resting = false; private past: { t: number; q: THREE.Quaternion }[] = [];
+  onRound: NonNullable<Tracker["onRound"]> = () => {};
+  get holds(): NonNullable<Tracker["holds"]> { return { good: this.hold.good, fov: this.hold.fovSure < 0.03 ? this.hold.fov : null }; }
+  lens(fov: number): void { if (this.hold.fovSure < 0.02) return; this.hold.setFov(fov); this.long = fov; this.size(); }
+  forget(): void { this.hold.forget(); }
+  rest(on: boolean): void { this.resting = on; }
+  speed(): number { const a = this.past.at(-1), b = a && this.past.find((x) => x.t > a.t - 180); return a && b && a.t - b.t > 30 ? (a.q.angleTo(b.q) * 180 / Math.PI) / ((a.t - b.t) / 1000) : 0; }
+  /** Sensorlage zu einem Zeitpunkt (ms) */
+  private at(t: number): THREE.Quaternion {
+    const P = this.past; let i = P.length - 1; while (i > 0 && P[i - 1].t > t) i--; if (i <= 0) return P[0].q; const a = P[i - 1], b = P[i]; return a.q.clone().slerp(b.q, Math.max(0, Math.min(1, (t - a.t) / Math.max(1, b.t - a.t))));
+  }
   private pad = document.createElement("canvas");
   grab(): View | null { const v = this.video; return v && this.seen && v.readyState > 1 ? shot(v, v.videoWidth, v.videoHeight, this.cam, this.pad) : null; }
   async start(stage: HTMLElement, scene: THREE.Scene): Promise<void> {
@@ -110,31 +139,47 @@ export class TiltTracker implements Tracker {
     const size = () => { const w = stage.clientWidth || innerWidth, h = stage.clientHeight || innerHeight; r.setSize(w, h); this.cam.aspect = w / h; this.cam.fov = fovFor(w / h, v.videoWidth / v.videoHeight || w / h, this.long); this.cam.updateProjectionMatrix(); };
     this.size = size; size(); v.addEventListener("resize", size); window.addEventListener("resize", size); this.off.push(() => window.removeEventListener("resize", size));
     this.cam.position.set(0, this.eye / 1000, 0);
-    const e = new THREE.Euler(), back = new THREE.Quaternion(-Math.SQRT1_2, 0, 0, Math.SQRT1_2), z = new THREE.Vector3(0, 0, 1), scr = new THREE.Quaternion(), goal = this.goal, up = new THREE.Vector3(0, 1, 0), fix = new THREE.Quaternion(), fwd = new THREE.Vector3(), side = new THREE.Vector3();
+    this.hold.onRound = (by) => this.onRound(by);
+    const e = new THREE.Euler(), goal = new THREE.Quaternion(), back = new THREE.Quaternion(-Math.SQRT1_2, 0, 0, Math.SQRT1_2), z = new THREE.Vector3(0, 0, 1), scr = new THREE.Quaternion(), fix = new THREE.Quaternion(), fwd = new THREE.Vector3(), side = new THREE.Vector3();
     const turn = (ev: DeviceOrientationEvent) => {
       if (ev.beta === null || ev.gamma === null) return;
       const k = Math.PI / 180;
       e.set(ev.beta * k, (ev.alpha ?? 0) * k, -ev.gamma * k, "YXZ");
       goal.setFromEuler(e).multiply(back).multiply(scr.setFromAxisAngle(z, -(screen.orientation?.angle ?? 0) * k));
       if (this.tilt) { fwd.set(0, 0, -1).applyQuaternion(goal); side.set(-fwd.z, 0, fwd.x); if (side.lengthSq() > 1e-6) goal.premultiply(fix.setFromAxisAngle(side.normalize(), -this.tilt * k)); }
-      if (this.yaw) goal.premultiply(fix.setFromAxisAngle(up, this.yaw));
-      if (!this.seen) this.cam.quaternion.copy(goal);
+      const t = ev.timeStamp > 0 && Math.abs(performance.now() - ev.timeStamp) < 1000 ? ev.timeStamp : performance.now(); if (this.past.length && t <= this.past.at(-1)!.t) return;
+      this.past.push({ t, q: goal.clone() }); while (this.past.length > 2 && this.past[1].t < t - KEPT) this.past.shift();
       this.seen = true;
     };
     window.addEventListener("deviceorientation", turn); this.off.push(() => window.removeEventListener("deviceorientation", turn));
-    let last = 0;
+    // Zu jedem Kamerabild gehört die Sensorlage von dem Moment, in dem es aufgenommen wurde: So kleben die Linien am Bild
+    let last = 0, shot_ = 0, done = 0, fresh = false, ticks = -1, own: boolean | null = null; const F = v as unknown as FrameVideo, shown = new THREE.Quaternion(), want = new THREE.Quaternion(); let first = true;
+    const frame = (now: number, m: FrameInfo) => {
+      const c = m.captureTime, ok = c !== undefined && now - c > -5 && now - c < 400; own ??= ok; shot_ = own && ok ? c! : now; fresh = true;
+      if (this.renderer) F.requestVideoFrameCallback?.(frame);
+    };
+    F.requestVideoFrameCallback?.(frame);
     this.loop = (now: number) => {
-      // Zittern der Hand und des Sensors glätten
-      if (this.seen) this.cam.quaternion.slerp(goal, 1 - Math.exp(-Math.min(200, now - last) / CALM)); last = now;
-      fwd.set(0, 0, -1).applyQuaternion(this.cam.quaternion); const l = Math.hypot(fwd.x, fwd.z);
-      // Senkrecht nach oben oder unten gibt es keine Richtung: Abstand beibehalten
-      if (l > 0.05) this.cam.position.set((fwd.x / l) * this.reach / 1000, this.eye / 1000, (fwd.z / l) * this.reach / 1000);
+      if (!F.requestVideoFrameCallback && v.currentTime !== ticks) { ticks = v.currentTime; shot_ = now; fresh = true; }
+      if (this.seen) {
+        // Bleiben die Bilder aus, geht es mit dem Sensor allein weiter
+        const at = now - shot_ < 250 ? shot_ - this.hold.lag * 1000 : now, q = this.at(at);
+        if (fresh && now - done >= EVERY && !this.resting && v.readyState > 1) {
+          fresh = false; const D = 25, a = axesOf(this.at(at - D)), b = axesOf(this.at(at + D)), w = turnRate(a, b, (2 * D) / 1000), pic = shot(v, v.videoWidth, v.videoHeight, this.cam, this.pad);
+          if (pic) { this.hold.see(pic, axesOf(q), w, done ? Math.min(0.5, (now - done) / 1000) : 0.1); if (this.hold.fovSure < 0.04 && Math.abs(this.hold.fov - this.long) > 0.4) { this.long = this.hold.fov; size(); } }
+          done = now;
+        }
+        // Die Berichtigung gleitet hinein, die Bewegung der Hand kommt sofort
+        want.copy(quatOf(this.hold.axes(axesOf(q)))).multiply(q.clone().invert()); if (first) { shown.copy(want); first = false; } else shown.slerp(want, 1 - Math.exp(-Math.min(200, now - last) / GLIDE)); this.cam.quaternion.copy(shown).multiply(q);
+      }
+      last = now; const o = this.hold.place(axesOf(this.cam.quaternion).f); this.cam.position.lerp(toThree(o), this.placed ? 1 - Math.exp(-1 / 4) : 1); this.placed = this.seen;
       this.cam.updateMatrixWorld(); this.onSight(this.seen ? rayOf(this.cam.position, this.cam.quaternion) : null); r.render(scene, this.cam);
     };
     r.setAnimationLoop(this.loop);
   }
   camera(): THREE.Camera { return this.cam; }
-  adjust(tilt: number, eye = this.eye): void { this.tilt = tilt; this.eye = eye; this.cam.position.y = eye / 1000; }
+  private placed = false;
+  adjust(tilt: number, eye = this.eye): void { this.hold.refit(eye, tilt - this.tilt); const k = tilt - this.tilt; this.tilt = tilt; this.eye = eye; this.past = this.past.map((x) => { const f = new THREE.Vector3(0, 0, -1).applyQuaternion(x.q), s = new THREE.Vector3(-f.z, 0, f.x); return s.lengthSq() < 1e-6 ? x : { t: x.t, q: x.q.clone().premultiply(new THREE.Quaternion().setFromAxisAngle(s.normalize(), (-k * Math.PI) / 180)) }; }); this.placed = false; }
   pause(on: boolean): void {
     this.stream?.getVideoTracks().forEach((t) => (t.enabled = !on)); this.renderer?.setAnimationLoop(on ? null : this.loop);
     if (on) this.video?.pause(); else void this.video?.play().catch(() => {});

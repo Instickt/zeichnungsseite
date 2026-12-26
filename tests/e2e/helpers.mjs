@@ -1,3 +1,6 @@
+import { writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { chromium } from "playwright-core";
 export const BASE = process.env.APP_URL ?? "http://localhost:5173/";
 export const URL = new globalThis.URL("zeichnen.html", BASE).href;
@@ -69,4 +72,11 @@ export function skipStartChoice(browser) {
 export function singlePipes(browser) {
   const hook = (c) => c.addInitScript(() => { if (!localStorage.getItem("bkbcadx.klima.groessen")) localStorage.setItem("bkbcadx.klima.groessen", '{"twin":false}'); });
   for (const k of ["newContext", "newPage"]) { const make = browser[k].bind(browser); browser[k] = async (...a) => { const c = await make(...a); await hook(c); return c; }; }
+}
+
+/** Kamera mit einfarbigem Bild: Für Abläufe, die nur den Lagesensor prüfen. Das Testbild von Chrome bewegt sich und passt nie zur gemeldeten Drehung */
+export function plainCamera() {
+  const w = 640, h = 480, file = join(tmpdir(), `kamera-einfarbig-${process.pid}.y4m`), frame = Buffer.concat([Buffer.from("FRAME\n"), Buffer.alloc((w * h * 3) / 2, 128)]);
+  writeFileSync(file, Buffer.concat([Buffer.from(`YUV4MPEG2 W${w} H${h} F30:1 Ip A1:1 C420jpeg\n`), frame, frame]));
+  return `--use-file-for-fake-video-capture=${file}`;
 }
