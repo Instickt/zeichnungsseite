@@ -28,10 +28,10 @@ import {
 } from "./model";
 import { layout, type Layout, type TextWidth } from "./layout";
 import { DARK, LIGHT, contentSvg, defs, nodeSvg, setPeople, standaloneSvg } from "./render";
-import { openPerson } from "./person";
+import { assign, byName, openPerson } from "./person";
 import { openBoard } from "../team/fenster";
 import { onTeam, teamNow } from "../team/daten";
-import { reachable } from "../account";
+import { reachable, syncing } from "../account";
 import { STEPS_SM } from "./help";
 import { setupSaveReminder } from "../saveReminder";
 import "../mobile/shell";
@@ -377,7 +377,12 @@ function renderPanel(): void {
   const owner = h("input", { type: "text", id: "sm-p-owner", placeholder: "offen" }) as HTMLInputElement;
   owner.value = t.owner ?? "";
   owner.addEventListener("input", () => commitQuiet(() => { if (owner.value !== t.owner) delete t.who; if (owner.value.trim()) t.owner = owner.value; else delete t.owner; }));
-  owner.addEventListener("change", () => checkpoint());
+  owner.addEventListener("change", () => {
+    checkpoint();
+    // steht der Name im Team von „Mein Betrieb“, gehört die Aufgabe ab jetzt dieser Person
+    const name = owner.value; if (!name.trim() || t.who || !syncing("mindmap")) return;
+    void teamNow().then((team) => { const m = byName(team, name), now = find(doc.root, t.id); if (m && now && !now.who && now.owner === name) commit(() => assign(now, m)); }).catch(() => {});
+  });
   task.append(field("Verantwortlich", owner));
   const p = progress(t);
   if (t.children.length && p.total) {
@@ -1156,7 +1161,7 @@ window.addEventListener("storage", (e) => {
   try { doc = parse(e.newValue); render(false); konto?.changed(); } catch { /* ignorieren */ }
 });
 konto = setupMapSync({
-  doc: () => doc, busy: () => !!live.session || !!editing || pendingBefore !== null, save, toast, button: $("sm-konto") as HTMLButtonElement,
+  doc: () => doc, busy: () => !!live.session || !!editing || !!dragging || pendingBefore !== null, save, toast, button: $("sm-konto") as HTMLButtonElement,
   newMap: () => openNewDialog(), help: () => { helpFor = "konto"; panelKey = ""; renderPanel(); },
   open: (d, name) => load(d, `„${name}“ geöffnet.`),
   show: (id) => { if (!find(doc.root, id)) return; focusId = null; for (const p of pathTo(doc.root, id).slice(0, -1)) delete p.collapsed; select(id); render(false); keepVisible(id); },

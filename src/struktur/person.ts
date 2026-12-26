@@ -21,6 +21,11 @@ export interface PersonHooks {
 }
 let dlg: HTMLDialogElement | null = null;
 export const face = (m: Mensch): HTMLElement => { const i = el("i", { class: "tt-kopf", style: `--f:${m.farbe}`, "aria-hidden": "true" }); i.textContent = initials(m.name); return i; };
+/** Wen meint ein eingetippter Name? Der ganze Name oder der Vorname, aber nur, wenn er auf genau eine Person im Team passt (wie in „Mein Betrieb“). */
+export function byName<T extends { name: string }>(team: T[], text: string): T | null {
+  const plain = (s: string): string => s.trim().replace(/\s+/g, " ").toLocaleLowerCase("de"), n = plain(text), full = n ? team.filter((m) => plain(m.name) === n) : [], hit = full.length || !n ? full : team.filter((m) => plain(m.name).split(" ")[0] === n);
+  return hit.length === 1 ? hit[0]! : null;
+}
 /** Aufgabe verteilen. Ohne Status wird das Thema dabei zur offenen Aufgabe, sonst stünde sie nirgends. */
 export function assign(t: Topic, m: Mensch | null, own = ""): void {
   if (m) { t.who = m.id; t.owner = m.name; } else { delete t.who; if (own.trim()) t.owner = own.trim().slice(0, 200); else delete t.owner; }
@@ -42,12 +47,12 @@ export function openPerson(x: PersonHooks): void {
     note.replaceChildren(); note.hidden = false;
     if (state === "laden") note.textContent = "Dein Team wird geladen …";
     else if (team.length > 1 && !syncing("mindmap")) note.append("Damit dein Team die Aufgabe sieht, muss die Mindmap ins Konto. ", button("Im Konto speichern", () => { d.close(); x.account(); }, "sm-link"));
-    else if (team.length > 1) note.textContent = "Wen du hier auswählst, der bekommt die Aufgabe mit Text und Termin in „Mein Betrieb“. Die ganze Mindmap sieht er erst, wenn du sie fürs Team freigibst.";
+    else if (team.length > 1) note.textContent = "Wen du hier auswählst oder mit Namen einträgst, der bekommt die Aufgabe mit Text und Termin in „Mein Betrieb“. Die ganze Mindmap sieht er erst, wenn du sie fürs Team freigibst.";
     else if (team.length) note.textContent = "Dein Team legst du in „Mein Betrieb“ unter „Team“ an. Danach stehen die Leute hier.";
     else if (state === "ohne" && accountPossible()) note.textContent = "Verbindest du „Mein Betrieb“ über „Im Konto“, wählst du hier dein Team aus.";
     else note.hidden = true;
   };
-  own.addEventListener("change", () => { x.commit((t) => assign(t, team.find((m) => m.name === own.value.trim()) ?? null, own.value)); draw(); });
+  own.addEventListener("change", () => { x.commit((t) => assign(t, byName(team, own.value), own.value)); draw(); });
   own.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); own.blur(); d.close(); } });
   d.replaceChildren(el("h2", { text: "Wer macht das?" }), el("p", { class: "sm-dialog-sub", text: x.topic()!.text || "Ohne Namen" }), list,
     el("label", { class: "sm-field" }, el("span", { text: "Jemand anders" }), own), names,

@@ -16,6 +16,16 @@ export interface NewsItem {
 export const NEWS: NewsItem[] = [
   {
     date: "2026-12-26",
+    area: "Mindmap & Struktur",
+    title: "Hier geändert, dort nach Sekunden da",
+    text: "Liegt deine Mindmap im Konto von „Mein Betrieb“, erscheint jede Änderung nach wenigen Sekunden auch am Handy, bei deinem Team und in der App. Ändern zwei gleichzeitig, kommt beides zusammen. Trägst du als Verantwortlichen einen Namen aus deinem Team ein, steht die Aufgabe gleich bei dieser Person.",
+    image: "./news/mindmap-abgleich.webp",
+    imageAlt: "Dieselbe Mindmap mit Aufgaben und Personen, links am PC und rechts am Handy",
+    href: "./struktur.html",
+    linkText: "Mindmap öffnen",
+  },
+  {
+    date: "2026-12-26",
     area: "Leitungsplanung",
     title: "Die Kamera findet die Raumecke selbst",
     text: "Beim „Maß nehmen mit Kamera“ sucht das Handy die Linien zwischen Wand, Boden und Decke und rastet auf der Ecke ein, auch wenn du etwas daneben zielst. Nach dem Setzen fragt es, ob die Wände im 90-Grad-Winkel stehen, und richtet den Raum danach aus.",

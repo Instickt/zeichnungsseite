@@ -16,7 +16,7 @@ export type Area = "mindmap" | "besprechung";
 export interface AccountMemory { an: Record<Area, boolean>; wem: string; aktiv: string; stand: Record<string, { am: string; sum: string; zusatz?: string; haken?: string; v?: number }>; raeume: string[] }
 export class Refused extends Error {}
 /** Hier gibt es kein Konto (mehr): abgemeldet, getrennt oder die App ist nicht freigeschaltet */
-export class NoAccount extends Error {}
+export class NoAccount extends Error { constructor(readonly state = "") { super(state); } }
 
 const K = "bkbcadx-konto-v1", KEY = "bkbcadx-konto-schluessel", SHOP = "https://www.shop-bkb.de";
 const inShop = () => /(^|\.)shop-bkb\.de$/.test(location.hostname);
@@ -56,9 +56,21 @@ export async function account(body: Record<string, unknown>): Promise<Record<str
   // Meldet sich im selben Browser jemand anders an, darf sich nichts mischen: Der Shop sichert nur, wenn das Konto noch dasselbe ist.
   const d = await ask(body.art === "sichern" ? { ...body, wem: memory().wem } : body);
   if (d.stand === "getrennt") { try { localStorage.removeItem(KEY); } catch { /* egal */ } }
-  if (d.stand !== "da") throw new NoAccount();
+  if (d.stand !== "da") throw new NoAccount(String(d.stand ?? ""));
   return d;
 }
+/** Anmelden im Shop und danach hierher zurück. `state` ist die Antwort vom Shop, warum es gerade nicht geht. */
+export async function signIn(state: string, target: string): Promise<void> {
+  // Anderswo abgemeldet, gesperrt oder noch nicht eingerichtet: Das klärt „Mein Betrieb“ selbst.
+  if (state && state !== "anmelden") { location.href = "/app"; return; }
+  await fetch("/api/app", { method: "POST", headers: { "Content-Type": "application/json" }, body: '{"art":"anmelden"}' }).catch(() => { /* dann fragt der Shop später noch einmal */ });
+  // Lehnt Wix die alte Anmeldung ab, merkt sich der Shop das (web/wix.js) und lässt neu anmelden, statt sie weiterzuverwenden.
+  location.href = `/api/auth/login?returnToUrl=${encodeURIComponent(target)}${get("bkb-neu-anmelden") === "1" ? "&prompt=login" : ""}`;
+}
+export const signInHere = (): boolean => inShop();
+/** Anderen offenen Fenstern in diesem Browser sagen, dass sich im Konto etwas geändert hat (auch die App hört darauf). */
+export const NEWS = "bkb-konto-neu";
+export const tellOthers = (): void => { try { localStorage.setItem(NEWS, String(Date.now())); } catch { /* dann kommt es beim nächsten Nachsehen */ } };
 /** Verbindet dieses Gerät mit dem Code aus „Mein Betrieb“. */
 export async function pair(code: string): Promise<void> {
   const d = await ask({ art: "verbinden", code, geraet: window.bkbDesktop ? "bkbCAD X auf dem PC" : "bkbCAD X im Browser" });
