@@ -109,6 +109,22 @@ describe("möblierter Grundriss: Bett, Sofa, Schrank, Küche, Bad und Treppe sin
   }, 20_000); // zwei große Bilder: braucht je nach Rechner um die 5 Sekunden
 });
 
+describe("Pläne, wie sie im Internet und im Exposé stehen", { timeout: 60000 }, () => {
+  it("graue Wände auf Holz- und Fliesenboden, dunkle Möbel mit Schatten", () => {
+    // 11 × 8,5 m: 7 Wände, 6 Fenster, 4 Türen mit hellen Bögen
+    const r = detectPlan({ ...readPng("expose-boden.png"), mmPerPx: 12500 / 1500 });
+    expect(r.walls).toHaveLength(7);
+    expect(r.openings.filter((o) => o.kind === "door")).toHaveLength(4);
+    expect(r.openings.filter((o) => o.kind === "window")).toHaveLength(6);
+  });
+  it("Türen mit gezeichneter Zarge", () => {
+    const r = detectPlan({ ...readPng("tueren-zarge.png"), mmPerPx: 8 });
+    expect(r.walls).toHaveLength(6);
+    expect(r.openings).toHaveLength(4);
+    for (const o of r.openings) { expect(o.kind).toBe("door"); expect(o.hinge).not.toBeNull(); expect(Math.abs(o.width * 8 - 920)).toBeLessThan(40); }
+  });
+});
+
 describe("Hallen und Büros: Tore, Fensterbänder und Stützen, aber keine Regale, Maschinen und Schreibtische", () => {
   // [Datei, Bildbreite in mm, Wände, Türen und Tore, Fenster]. Winkelhalle: Die 4 Außenfenster; die Sichtscheibe in der
   // 10 cm dünnen Bürowand wird nicht als Fenster erkannt und bleibt Wand.
