@@ -3,7 +3,7 @@
  * Auf dem Gerät liegt weiter genau eine Mindmap (Autospeicher). `aktiv` sagt, welche aus dem Konto das ist.
  * Haben zwei Geräte gleichzeitig geändert, kommen beide Änderungen zusammen. Fehlt der gemeinsame Ausgangsstand, bleibt die Fassung von hier als Kopie daneben.
  */
-import { account, accountPossible, agreed, list, memory, needsCode, NEWS, NoAccount, otherAccount, reachable, reason, Refused, remember, signIn, signInHere, stop, syncing, tellOthers, when, type AccountItem, type AccountList } from "../account";
+import { BASE, account, accountPossible, agreed, list, memory, needsCode, NEWS, NoAccount, otherAccount, reachable, reason, Refused, remember, signIn, signInHere, stop, syncing, tellOthers, when, type AccountItem, type AccountList } from "../account";
 import { accountDialog, actions, askAccount, button, choose, closeAccountDialog, el } from "../accountUi";
 import { checksum } from "../plan/appSync";
 import { applyTicks, count, parse, serialize, type StrukturDoc, type Ticks } from "./model";
@@ -39,7 +39,6 @@ export interface MapSync {
 /** So oft wird nachgesehen, ob es im Konto etwas Neues gibt: beim Arbeiten fast sofort, liegt das Fenster nur da, seltener */
 const PULL = 4000, PULL_IDLE = 20_000, IDLE_AFTER = 180_000;
 /** Der Stand der offenen Mindmap, von dem hier weitergearbeitet wird. Damit lassen sich gleichzeitige Änderungen zusammenführen. */
-const BASE = "bkbcadx-konto-basis";
 const setBase = (id: string, body: unknown): void => { try { localStorage.setItem(BASE, JSON.stringify({ id, body })); } catch { try { localStorage.removeItem(BASE); } catch { /* egal */ } } };
 const getBase = (id: string, sum: string | undefined): unknown => { try { const b = JSON.parse(localStorage.getItem(BASE) ?? "null") as { id: string; body: unknown } | null; return b?.id === id && sumOf(b.body) === sum ? b.body : null; } catch { return null; } };
 /** Später noch einmal: Hier wird gerade getippt oder gezogen */

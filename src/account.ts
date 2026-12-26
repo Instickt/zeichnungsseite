@@ -21,6 +21,9 @@ export class NoAccount extends Error { constructor(readonly state = "") { super(
 const K = "bkbcadx-konto-v1", KEY = "bkbcadx-konto-schluessel", SHOP = "https://www.shop-bkb.de";
 const inShop = () => /(^|\.)shop-bkb\.de$/.test(location.hostname);
 const get = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
+/** Letzter gemeinsamer Stand der offenen Mindmap, zum Zusammenführen. Darin steht die ganze Mindmap, deshalb geht er mit dem Abschalten und beim Wechsel des Kontos weg. */
+export const BASE = "bkbcadx-konto-basis";
+const dropBase = (): void => { try { localStorage.removeItem(BASE); } catch { /* egal */ } };
 export function memory(): AccountMemory {
   try { const m = JSON.parse(get(K) ?? "null") as AccountMemory | null; if (m && typeof m.wem === "string" && typeof m.an === "object" && m.stand && Array.isArray(m.raeume)) return m; } catch { /* defekt: neu beginnen */ }
   return { an: { mindmap: false, besprechung: false }, wem: "", aktiv: "", stand: {}, raeume: [] };
@@ -80,12 +83,13 @@ export async function pair(code: string): Promise<void> {
 export interface AccountList { ich: string; firma: string; liste: AccountItem[] }
 export const list = async (): Promise<AccountList> => await account({ art: "liste" }) as unknown as AccountList;
 /** Zustimmung auf diesem Gerät für einen Bereich. Gehört das Gemerkte zu einem anderen Konto, beginnt es neu. */
-export const agree = (who: string, area: Area) => remember((m) => { if (m.wem !== who) { m.aktiv = ""; m.stand = {}; m.raeume = []; m.an = { mindmap: false, besprechung: false }; } m.an[area] = true; m.wem = who; });
+export const agree = (who: string, area: Area) => remember((m) => { if (m.wem !== who) { dropBase(); m.aktiv = ""; m.stand = {}; m.raeume = []; m.an = { mindmap: false, besprechung: false }; } m.an[area] = true; m.wem = who; });
 export const agreed = (area: Area): boolean => memory().an[area];
 /** Jemand anders ist angemeldet: nichts mischen, beide Bereiche fragen neu. */
-export const otherAccount = () => remember((m) => { m.an = { mindmap: false, besprechung: false }; });
+export const otherAccount = () => { dropBase(); return remember((m) => { m.an = { mindmap: false, besprechung: false }; }); };
 /** Schaltet einen Bereich ab. Der Schlüssel vom Windows-Programm geht erst weg, wenn keiner mehr läuft. */
 export async function stop(area: Area): Promise<void> {
+  if (area === "mindmap") dropBase();
   const m = remember((n) => { n.an[area] = false; if (area === "mindmap") { n.aktiv = ""; n.stand = {}; } else n.raeume = []; });
   if (!m.an.mindmap && !m.an.besprechung && !inShop() && get(KEY)) { try { await account({ art: "trennen" }); } catch { /* der Schlüssel wird hier trotzdem vergessen */ } localStorage.removeItem(KEY); }
 }

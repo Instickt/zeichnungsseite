@@ -30,7 +30,7 @@ import { layout, type Layout, type TextWidth } from "./layout";
 import { DARK, LIGHT, contentSvg, defs, nodeSvg, setPeople, standaloneSvg } from "./render";
 import { assign, byName, openPerson } from "./person";
 import { openBoard } from "../team/fenster";
-import { onTeam, teamNow } from "../team/daten";
+import { onTeam, teamNow, type Mensch } from "../team/daten";
 import { reachable, syncing } from "../account";
 import { STEPS_SM } from "./help";
 import { setupSaveReminder } from "../saveReminder";
@@ -72,6 +72,8 @@ const measure: TextWidth = (s, font) => {
 
 /* ---------- Meldungen ---------- */
 let toastTimer = 0;
+/** Das Team aus „Mein Betrieb“, sobald es geladen ist */
+let teamList: Mensch[] = [];
 function toast(msg: string, error = false): void {
   const t = $("toast");
   t.textContent = msg; t.classList.toggle("error", error); t.hidden = false;
@@ -378,10 +380,11 @@ function renderPanel(): void {
   owner.value = t.owner ?? "";
   owner.addEventListener("input", () => commitQuiet(() => { if (owner.value !== t.owner) delete t.who; if (owner.value.trim()) t.owner = owner.value; else delete t.owner; }));
   owner.addEventListener("change", () => {
+    // steht der Name im Team von „Mein Betrieb“, gehört die Aufgabe ab jetzt dieser Person; Rückgängig nimmt Namen und Person zusammen zurück
+    const name = owner.value, m = name.trim() && !t.who && syncing("mindmap") ? byName(teamList, name) : null;
+    if (m) commitQuiet(() => assign(t, m));
     checkpoint();
-    // steht der Name im Team von „Mein Betrieb“, gehört die Aufgabe ab jetzt dieser Person
-    const name = owner.value; if (!name.trim() || t.who || !syncing("mindmap")) return;
-    void teamNow().then((team) => { const m = byName(team, name), now = find(doc.root, t.id); if (m && now && !now.who && now.owner === name) commit(() => assign(now, m)); }).catch(() => {});
+    if (m) { panelKey = ""; render(false); toast(`${m.name} bekommt die Aufgabe in „Mein Betrieb“.`); }
   });
   task.append(field("Verantwortlich", owner));
   const p = progress(t);
@@ -1127,7 +1130,7 @@ $("sm-expand").addEventListener("click", () => commit(() => walk(doc.root, (t) =
 $("sm-task").addEventListener("click", toggleTask);
 $("sm-person").addEventListener("click", person);
 $("sm-team").addEventListener("click", () => { helpFor = "team"; panelKey = ""; renderPanel(); void openBoard({ oeffne: (map, topic) => void konto?.goTo(map, topic), fehler: (s) => toast(s, true), ticked: () => void konto?.sync() }); });
-onTeam((l) => { setPeople(l); $("sm-team").hidden = false; render(false); });
+onTeam((l) => { teamList = l; setPeople(l); $("sm-team").hidden = false; render(false); });
 if (reachable()) void teamNow().catch(() => { /* ohne „Mein Betrieb“ bleibt der Knopf weg */ });
 $("sm-tasks").addEventListener("click", openTasks);
 $("sm-tasks-csv").addEventListener("click", () => doExport("csv"));
