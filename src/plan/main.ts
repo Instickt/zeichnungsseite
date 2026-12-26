@@ -1,6 +1,7 @@
 import "../partner/early";
 import "../pruefen";
 import "../dragPopups";
+import "../ribbonFit";
 /**
  * Leitungs- und Fotoplanung – Einstieg.
  * Schritt 1/2: Bereiche, Projektdaten, Blätter, Hallenplan/Foto als Hintergrund,
@@ -1769,7 +1770,7 @@ function renderPanel(): void {
   const sel = selectionSection();
   // Ausgewähltes bzw. gerade platziertes Element (oder die Vorlage beim Zeichnen) ganz oben
   const top = editor.selection || drawingTool;
-  panel.replaceChildren(...planCmdHelpSection(), ...(planCmdHelp ? [] : clipSection(null)), ...(editor.page.kind === "photo" ? [] : [area() === "elektro" ? electroGuide(editor.page) : levelsUi.guideSection()]), ...(top ? [sel] : []), pagesSection(), levelsUi.section(), backgroundSection(), scaleSection(), ...(top ? [] : [sel]), layersSection(), issuesSection(), legendSection(), metaSection(), revisionsSection());
+  panel.replaceChildren(...planCmdHelpSection(), ...(planCmdHelp || top ? [] : clipSection(null)), ...(editor.page.kind === "photo" ? [] : [area() === "elektro" ? electroGuide(editor.page) : levelsUi.guideSection()]), ...(top ? [sel] : []), pagesSection(), levelsUi.section(), backgroundSection(), scaleSection(), ...(top ? [] : [sel]), layersSection(), issuesSection(), legendSection(), metaSection(), revisionsSection());
   if (fresh) panelHost.scrollTop = 0;
   afterPanel();
   if (focusId) {

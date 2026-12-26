@@ -8,5 +8,11 @@ export const OHNE_UEBUNG = [
   "Umdrehen, und alles bleibt an seinem Platz", // braucht eine echte Kamera in einem echten Raum
   "Möbel im Weg? Den Raum oben zeichnen", // braucht eine echte Kamera in einem echten Raum
   "Eine Wand messen, der ganze Raum stimmt", // braucht eine echte Kamera in einem echten Raum
+  "Aufgaben verschieben, die Mindmap zieht mit", // braucht „Mein Betrieb“ mit eigenem Konto
+  "Aufgaben verteilen und sehen, wer was macht", // braucht „Mein Betrieb“ mit eigenem Konto
+  "Mindmaps und Besprechungen im Konto", // braucht „Mein Betrieb“ mit eigenem Konto
+  "Vom Leitungsplan ins Angebot", // braucht „Mein Betrieb“ mit eigenem Konto
+  "bkbCAD X als Windows-Programm", // keine Funktion zum Üben, die Aufgaben gelten im Programm genauso
+  "Erklärvideos für 3D, Baugruppen, Kühllast und Mindmap", // steht vorn im Heft unter „Lieber erst zuschauen?“
   "Übungsheft zum Herunterladen",
 ];

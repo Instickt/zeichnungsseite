@@ -1,5 +1,6 @@
 import "../pruefen";
 import "../dragPopups";
+import "../ribbonFit";
 /**
  * Bereich 5 „Mindmap & Struktur“ – Einstieg.
  * Ein Baum aus Themen, vier Ansichten (Mindmap, Strukturplan, Roadmap, Fischgräte).

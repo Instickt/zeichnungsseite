@@ -326,3 +326,5 @@ html.m body.meet-app .mt-op-tabs { flex: 1 1 100%; order: 4; min-width: 0; overf
 html.m body.meet-app .mt-op-tabs button { flex: 1 0 auto; min-height: 44px; padding: .3rem .55rem; white-space: nowrap; }
 html.m body.meet-app .mt-op-head > .mt-own { margin-right: auto; }
 html.m body.meet-app .mt-op-wide { padding-inline: .8rem; }
+/* Finger-Ziele auf der Startseite der Besprechung mindestens 44 px */
+html.m body.meet-app .mt-start-grid :is(input:not([type="checkbox"]), select, button) { min-height: 44px; }
