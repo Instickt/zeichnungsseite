@@ -7,7 +7,7 @@ import { add, cross, dist, dot, flat, mul, sub, unit, v3, type V3 } from "./geo"
 import { edgesOf, type Shape } from "./shape";
 
 /** Ein Bild beim Umdrehen: Graustufen, Standpunkt der Kamera und ihre Achsen (Welt des Aufmaßes) */
-export interface View { w: number; h: number; px: Uint8Array; o: V3; /** Blick, rechts, oben */ f: V3; r: V3; u: V3 }
+export interface View { w: number; h: number; px: ArrayLike<number>; o: V3; /** Blick, rechts, oben */ f: V3; r: V3; u: V3 }
 export interface OpeningBox { /** Wand i des Raums */ wall: number; kind: "door" | "window"; /** entlang der Wand ab ihrer ersten Ecke, Höhe über dem Boden (mm) */ x0: number; x1: number; z0: number; z1: number }
 export interface Found extends OpeningBox { /** 0…1, so klar sind die Kanten */ sure: number }
 

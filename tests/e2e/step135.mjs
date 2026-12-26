@@ -1,8 +1,8 @@
 // Schritt 135: Kamera-Aufmaß genauer: Handy am Maßband abgleichen, Maße im 2D-Plan anpassen (Rest im Verhältnis), zurück in die Kamera und weiterzeichnen.
 import { chromium } from "playwright-core";
-import { BASE, reporter, skipStartChoice } from "./helpers.mjs";
+import { BASE, reporter, skipStartChoice, plainCamera } from "./helpers.mjs";
 const r = reporter(), SHOT = process.env.SHOT_DIR, errors = [];
-const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? "/usr/bin/google-chrome", args: ["--no-sandbox", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] });
+const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? "/usr/bin/google-chrome", args: ["--no-sandbox", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist", "--use-fake-device-for-media-stream", plainCamera(), "--use-fake-ui-for-media-stream"] });
 skipStartChoice(browser);
 const ctx = await browser.newContext({ viewport: { width: 412, height: 860 }, hasTouch: true, isMobile: true, deviceScaleFactor: SHOT ? 2 : 1 });
 const p = await ctx.newPage(); p.setDefaultTimeout(9000); p.on("pageerror", (e) => errors.push(e.message));

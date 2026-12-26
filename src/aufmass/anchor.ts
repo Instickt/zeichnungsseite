@@ -29,7 +29,7 @@ export function patchOf(v: View, yaw: number, fov = DEFAULT_FOV): Patch {
   return { yaw, g, ok };
 }
 /** Um wie viel Grad muss die Richtung von `b` gedreht werden, damit es auf `a` liegt? null = zu wenig zu erkennen oder nicht eindeutig */
-export function shiftOf(a: Patch, b: Patch): { deg: number; sure: number } | null {
+export function shiftOf(a: Patch, b: Patch, min = 0.5, lead = 0.18): { deg: number; sure: number; /** so viel besser als jede andere Stelle */ lead: number } | null {
   const mid = Math.round(wrap(b.yaw - a.yaw) / STEP), N = FAR / STEP, R = new Float32Array(2 * N + 1).fill(-1);
   for (let n = -N; n <= N; n++) {
     // Spalte i in b liegt in a bei i + s
@@ -38,10 +38,10 @@ export function shiftOf(a: Patch, b: Patch): { deg: number; sure: number } | nul
     for (let j = 0; j < ROWS; j++) for (let i = i0; i < i1; i++) { const p = j * COLS + i + s, q = j * COLS + i; if (!a.ok[p] || !b.ok[q]) continue; const x = a.g[p], y = b.g[q]; ab += x * y; aa += x * x; bb += y * y; c++; }
     if (c < 500 || Math.min(aa, bb) / c < 1.2e-4) continue; R[n + N] = ab / Math.sqrt(aa * bb);
   }
-  let k = 0; R.forEach((x, i) => { if (x > R[k]) k = i; }); if (R[k] < 0.5 || k === 0 || k === 2 * N) return null;
-  let other = -1; R.forEach((x, i) => { if (Math.abs(i - k) * STEP > 2) other = Math.max(other, x); }); if (R[k] - other < 0.18) return null;
+  let k = 0; R.forEach((x, i) => { if (x > R[k]) k = i; }); if (R[k] < min || k === 0 || k === 2 * N) return null;
+  let other = -1; R.forEach((x, i) => { if (Math.abs(i - k) * STEP > 2) other = Math.max(other, x); }); if (R[k] - other < lead) return null;
   const l = R[k - 1], r = R[k + 1], d = l - 2 * R[k] + r, f = d < 0 && l > -1 && r > -1 ? Math.max(-0.5, Math.min(0.5, (l - r) / (2 * d))) : 0;
-  return { deg: (k + f - N) * STEP, sure: R[k] };
+  return { deg: (k + f - N) * STEP, sure: R[k], lead: R[k] - other };
 }
 
 /** Rundum gemerkte Ausschnitte. `off` wird zur Richtung des Sensors dazugezählt */

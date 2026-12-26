@@ -227,3 +227,10 @@ body .au-root .au-updown button { min-height: 46px; display: flex; align-items: 
 html.m body .au-root .au-guide { width: 104px; height: 78px; } html.m body .au-root .au-guide.big { width: min(190px, 45vw); height: auto; }
 html.m body .au-root .au-peek { left: 120px; } html.m body .au-root .au-map:not(.au-map-stand) { top: calc(164px + env(safe-area-inset-top)); }
 @media (orientation: landscape) and (max-height: 520px) { html.m body .au-root .au-map:not(.au-map-stand) { top: 156px; } .au-ask { grid-template-columns: 1fr auto auto; align-items: center; } .au-ask p { grid-column: auto; text-align: left; } .au-ui:has(.au-ask:not([hidden])) .au-hint { display: none; } }
+
+/* Vor dem Start: wo man steht und wie man sich dreht; beim Drehen das Tempo */
+.au-how { display: grid; grid-template-columns: 116px 1fr; gap: 12px; align-items: center; padding: 10px 12px 10px 8px; border-radius: 14px; background: #1d252e; } .au-how ol { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 5px; font-size: 14.5px; line-height: 1.35; } .au-how .au-guide-svg { height: auto; align-self: start; }
+.g-room { fill: #39434d; stroke: #9aa6b2; stroke-width: 4; } .g-me { fill: #f3f6f9; } .g-view { fill: #ffd166; opacity: .45; }
+.au-pace { position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); display: grid; gap: 6px; justify-items: center; padding: 8px 14px 9px; border-radius: 14px; background: rgba(12, 15, 19, .82); font-size: 15px; white-space: nowrap; pointer-events: none; } .au-pace[hidden], .au-sheeted .au-pace { display: none; }
+.au-pace-bar { position: relative; width: 190px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, #35c46f 0 39%, #f2b632 39% 67%, #e5484d 67%); } .au-pace-bar i { position: absolute; top: -4px; width: 6px; height: 16px; margin-left: -3px; border-radius: 3px; background: #fff; box-shadow: 0 0 0 2px #0c0f13; transition: left .12s linear; }
+.au-pace[data-pace="good"] b { color: #7be8a6; } .au-pace[data-pace="more"] b { color: #ffd166; } .au-pace[data-pace="fast"] { background: #a3171c; } .au-pace[data-pace="fast"] b { color: #fff; }
