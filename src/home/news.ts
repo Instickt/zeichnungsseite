@@ -16,6 +16,16 @@ export interface NewsItem {
 export const NEWS: NewsItem[] = [
   {
     date: "2026-12-26",
+    area: "Leitungsplanung",
+    title: "Leitungscheck: Passt die Leitung zum Gerät?",
+    text: "Trag ein paar Werte aus dem Datenblatt vom Außengerät ein. Die Länge kommt aus dem Plan, der Höhenunterschied auch, wenn du die Höhen eingetragen hast. Du siehst sofort, ob die Leitung zu lang ist und wie viel Kältemittel dazukommt. Das klappt auch mit mehreren Innengeräten.",
+    image: "./news/leitungscheck.webp",
+    imageAlt: "Der Leitungscheck am PC und am Handy, mit Balken für jede Leitung und dem Ergebnis",
+    href: "./planung.html",
+    linkText: "Leitungsplanung öffnen",
+  },
+  {
+    date: "2026-12-26",
     area: "Mindmap & Struktur",
     title: "Hier geändert, dort nach Sekunden da",
     text: "Liegt deine Mindmap im Konto von „Mein Betrieb“, erscheint jede Änderung nach wenigen Sekunden auch am Handy, bei deinem Team und in der App. Ändern zwei gleichzeitig, kommt beides zusammen. Trägst du als Verantwortlichen einen Namen aus deinem Team ein, steht die Aufgabe gleich bei dieser Person.",

@@ -9,6 +9,7 @@ export const OHNE_UEBUNG = [
   "Umdrehen, und alles bleibt an seinem Platz", // braucht eine echte Kamera in einem echten Raum
   "Möbel im Weg? Den Raum oben zeichnen", // braucht eine echte Kamera in einem echten Raum
   "Eine Wand messen, der ganze Raum stimmt", // braucht eine echte Kamera in einem echten Raum
+  "Hier geändert, dort nach Sekunden da", // braucht „Mein Betrieb“ mit eigenem Konto
   "Aufgaben verschieben, die Mindmap zieht mit", // braucht „Mein Betrieb“ mit eigenem Konto
   "Aufgaben verteilen und sehen, wer was macht", // braucht „Mein Betrieb“ mit eigenem Konto
   "Mindmaps und Besprechungen im Konto", // braucht „Mein Betrieb“ mit eigenem Konto

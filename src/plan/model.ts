@@ -247,7 +247,12 @@ export interface Device extends OnLevel {
   units?: number;
   /** Schall nachts beim Nachbarn (nur Außengerät, freiwillig) */
   sound?: SoundPlan;
+  /** Grenzen aus dem Datenblatt für den Leitungscheck (nur Außengerät, freiwillig) */
+  lines?: LinePlan;
 }
+
+/** Angaben für den Leitungscheck, Längen in m, Kältemittel in g je m; null = noch nicht eingetragen */
+export interface LinePlan { maxEach: number | null; maxTotal: number | null; maxRise: number | null; preLength: number | null; perMeter: number | null; /** selbst gemessen, geht vor dem Plan */ rise: number | null; /** senkrechte Stücke, die der Plan nicht kennt */ extra: number | null }
 
 /** Angaben für die Schall-Abschätzung; null = noch nicht eingetragen */
 export interface SoundPlan { lw: number | null; distance: number | null; place: "frei" | "wand" | "ecke" | null; tone: "leise" | "hoerbar" | "deutlich" | null; zone: "WR" | "WA" | "MI" | null }

@@ -140,6 +140,10 @@ function levelExtras<T extends PlanElement>(el: T, e: Record<string, unknown>): 
     const s = e.sound, one = <T extends string>(v: unknown, l: readonly T[]): T | null => (l.includes(v as T) ? (v as T) : null), n = (v: unknown, a: number, b: number) => (isNum(v) && v >= a && v <= b ? v : null);
     el.sound = { lw: n(s.lw, 20, 110), distance: n(s.distance, 1, 500), place: one(s.place, ["frei", "wand", "ecke"] as const), tone: one(s.tone, ["leise", "hoerbar", "deutlich"] as const), zone: one(s.zone, ["WR", "WA", "MI"] as const) };
   }
+  if (el.type === "device" && isObj(e.lines)) {
+    const s = e.lines, n = (v: unknown, b: number) => (isNum(v) && v >= 0 && v <= b ? v : null);
+    el.lines = { maxEach: n(s.maxEach, 1000), maxTotal: n(s.maxTotal, 5000), maxRise: n(s.maxRise, 500), preLength: n(s.preLength, 1000), perMeter: n(s.perMeter, 1000), rise: n(s.rise, 500), extra: n(s.extra, 500) };
+  }
   if (el.type === "fitting" && (e.side === "links" || e.side === "rechts")) el.side = e.side;
   if (el.type === "fitting" && typeof e.pipeKind === "string" && e.pipeKind in PIPE_KIND) {
     el.pipeKind = e.pipeKind as keyof typeof PIPE_KIND;

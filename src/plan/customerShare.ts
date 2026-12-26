@@ -45,8 +45,8 @@ export function customerPlan(project: PlanProject, page: PlanPage | PlanPage[], 
   for (const pg of pages) {
     pg.elements = pg.elements.filter((e) => e.type !== "measure" && (e.type !== "note" || (withNotes && pg.layers.hinweise?.visible !== false && !!e.text.trim())));
     for (const e of pg.elements) if ("note" in e && typeof (e as { note?: unknown }).note === "string") (e as { note: string }).note = "";
-    // Betriebssache: Schall beim Nachbarn und die Rohdaten der Kamera
-    for (const e of pg.elements) if (e.type === "device") delete e.sound;
+    // Betriebssache: Schall beim Nachbarn, Leitungscheck und die Rohdaten der Kamera
+    for (const e of pg.elements) if (e.type === "device") { delete e.sound; delete e.lines; }
     delete pg.survey;
     if (!withBg) continue;
     if (pg.background) used.add(pg.background.assetId);
