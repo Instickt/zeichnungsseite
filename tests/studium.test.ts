@@ -1,3 +1,4 @@
+import { bleibtHier, duenn, fuehreZusammen, hatInhalt, teile, text3, zeiger } from "../src/studium/abgleich";
 import { describe, expect, it } from "vitest";
 import { ablegen, datumAus, doppelte, eintragAus, frageAus, infoAus, leereDoku, moduleAus, passendes, quellenAus, quellenLesen, verbinde } from "../src/studium/einsortieren";
 import { bewertung, zuerst } from "../src/studium/bewertung";
@@ -107,4 +108,33 @@ describe("Prüfen und Planen", () => {
     const f = { room: "abcdef123456", key: "", owner: "", token: "", umfang: ["k"], was: "", recht: "kommentieren" as const, bis: 1000, code: "", fuer: "" }, b = { id: "abcdef-1234", art: "hinweis", kapitel: "k", alt: "x", neu: "y", name: "", at: 1 };
     expect(pruefeBeitrag({ v: 1, b }, f)).toMatchObject({ stand: "offen", name: "Ohne Namen" }); expect(pruefeBeitrag({ v: 1, b: { ...b, art: "vorschlag" } }, f)).toBeNull(); expect(pruefeBeitrag({ v: 1, b: { ...b, kapitel: "z" } }, f)).toBeNull(); expect(pruefeBeitrag({ v: 1, b }, { ...f, recht: "lesen" })).toBeNull(); expect(pruefeBeitrag({ v: 1, b: { ...b, at: 1001 } }, f)).toBeNull();
   });
+});
+describe("Abgleich zwischen PC und Handy", () => {
+  const um = (a: ReturnType<typeof neueArbeit>, f: (x: ReturnType<typeof neueArbeit>) => void) => { const x = structuredClone(a); f(x); return x; };
+  const start = () => { const a = neueArbeit(); a.kapitel[0].text = "Eins ist hier.\nZwei ist da."; a.kapitel[1].text = "Drei."; return a; };
+  const zusammen = (b: ReturnType<typeof neueArbeit>, m: ReturnType<typeof neueArbeit>, t: ReturnType<typeof neueArbeit>) => fuehreZusammen(duenn(b), duenn(m), duenn(t));
+  it("behält Änderungen von beiden Geräten", () => {
+    const b = start(), m = um(b, (x) => { x.kapitel[0].text = "Eins ist neu hier.\nZwei ist da."; x.info.titel = "Titel"; }), t = um(b, (x) => { x.kapitel[0].text += "\nNeuer Absatz."; x.kapitel[1].text = "Drei geändert."; x.info.name = "Mia"; }), r = zusammen(b, m, t);
+    expect(r.kapitel[0].text).toBe("Eins ist neu hier.\nZwei ist da.\nNeuer Absatz."); expect(r.kapitel[1].text).toBe("Drei geändert."); expect(r.info).toMatchObject({ titel: "Titel", name: "Mia" }); expect(duenn(zusammen(b, t, m))).toBe(duenn(r));
+  });
+  it("wirft bei Streit um denselben Absatz nichts weg", () => { const r = text3("Der Satz.", "Der lange Satz.", "Der kurze Satz."); expect(r).toContain("lange"); expect(r).toContain("kurze"); expect(text3("Ein Wort hier und dort.", "Kein Wort hier und dort.", "Ein Wort hier und da.")).toBe("Kein Wort hier und da."); });
+  it("löscht nur, was dort nicht geändert wurde, und behält die Reihenfolge", () => {
+    const b = start(), [e, z] = b.kapitel.map((k) => k.id), weg = um(b, (x) => { x.kapitel = x.kapitel.filter((k) => k.id !== e && k.id !== z); }), t = um(b, (x) => { x.kapitel[1].text = "Drei und mehr."; }), r = zusammen(b, weg, t);
+    expect(r.kapitel.map((k) => k.id)).not.toContain(e); expect(r.kapitel.map((k) => k.id)).toContain(z);
+    const dreh = um(b, (x) => { x.kapitel.reverse(); }), neu = um(b, (x) => { x.kapitel.splice(1, 0, { ...x.kapitel[0], id: "neu", titel: "Neu", text: "" }); }), l = zusammen(b, dreh, neu).kapitel.map((k) => k.id); expect(l.filter((x) => x !== "neu")).toEqual(dreh.kapitel.map((k) => k.id)); expect(l).toContain("neu");
+  });
+  it("gleiche Stände bleiben gleich, leer ist leer", () => { const b = start(); expect(duenn(zusammen(b, b, b))).toBe(duenn(b)); expect(hatInhalt(neueArbeit())).toBe(false); expect(hatInhalt(b)).toBe(true); });
+  it("Interviews verlassen das Gerät erst, wenn sie als anonym bestätigt sind, Links nie", () => {
+    const b = start(), u = (id: string, art: string, anonym?: boolean) => ({ id, name: `${id} Anna Geheim`, art, text: `Text ${id}`, kapitel: "", at: 0, ...(anonym && { anonym }) }); b.unterlagen = [u("int", "Material"), u("ano", "Material", true), u("leit", "Leitfaden")];
+    b.freigaben = [{ room: "abcdef123456", key: "GEHEIM", owner: "o", token: "t", umfang: [], was: "", recht: "lesen", bis: 1, code: "1", fuer: "" }]; expect(b.unterlagen.map(bleibtHier)).toEqual([true, false, false]);
+    expect(duenn(b)).not.toMatch(/int Anna|GEHEIM/); expect(duenn(b)).toContain("ano Anna"); expect([...teile(b).keys()]).toEqual(["u-ano", "u-leit"]);
+  });
+  it("hält gleichnamige neue Quellen und Bilder von zwei Geräten auseinander", () => {
+    const b = start(), q = (id: string, titel: string) => ({ id, kuerzel: "Muster 2022", typ: "artikel", autoren: ["Muster, Eva"], jahr: "2022", titel }) as unknown as ReturnType<typeof neueArbeit>["quellen"][number], bild = (id: string) => ({ id, titel: "Modell", data: "data:image/png;base64,AA" }) as unknown as ReturnType<typeof neueArbeit>["bilder"][number];
+    const m = um(b, (x) => { x.quellen.push(q("qm", "Hier")); x.bilder.push(bild("bm")); x.kapitel[0].text += "\nVom PC [vgl. Muster 2022, S. 3].\n[Bild: Modell]"; }), t = um(b, (x) => { x.quellen.push(q("qt", "Dort")); x.bilder.push(bild("bt")); x.kapitel[1].text += "\nVom Handy [Muster 2022].\n[Bild: Modell]"; }), r = zusammen(b, m, t);
+    expect(Object.fromEntries(r.quellen.map((x) => [x.id, x.kuerzel]))).toEqual({ qm: "Muster 2022a", qt: "Muster 2022" }); expect(r.kapitel[0].text).toContain("[vgl. Muster 2022a, S. 3]"); expect(r.kapitel[1].text).toContain("[Muster 2022]");
+    expect(Object.fromEntries(r.bilder.map((x) => [x.id, x.titel]))).toEqual({ bm: "Modell (2)", bt: "Modell" }); expect(r.kapitel[0].text).toContain("[Bild: Modell (2)]"); expect(r.kapitel[1].text).toContain("[Bild: Modell]");
+  });
+  it("erkennt auch einzelne Antworten als Inhalt", () => { const b = neueArbeit(); b.antworten.x = { text: "Meine Antwort", punkte: [] }; expect(hatInhalt(b)).toBe(true); const h = neueArbeit(); h.abgabeHaken = [1]; expect(hatInhalt(h)).toBe(true); });
+  it("hält den Schreibzeiger an seiner Stelle", () => { expect(zeiger("abc def", "NEU abc def", 7)).toBe(11); expect(zeiger("abc def", "abc def NEU", 3)).toBe(3); expect(zeiger("abc def", "abc", 7)).toBeLessThanOrEqual(3); });
 });

@@ -1,6 +1,6 @@
 /**
  * Literatur suchen über Crossref (https://www.crossref.org, frei nutzbar, ohne Anmeldung) und Listen aus Citavi, Zotero
- * oder dem Bibliothekskatalog einlesen (RIS). An Crossref gehen nur die Suchwörter, nie etwas aus der Arbeit.
+ * oder dem Bibliothekskatalog einlesen (RIS). An Crossref gehen nur die Suchwörter. Vorschläge bestehen aus Thema und Kapitelname.
  */
 import { neueId, type Quelle } from "./modell";
 

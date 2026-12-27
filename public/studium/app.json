@@ -1,0 +1,17 @@
+{
+  "id": "/cad/studium.html",
+  "name": "Mein Studium",
+  "short_name": "Mein Studium",
+  "description": "Schritt für Schritt durch Abschlussarbeit und Studium",
+  "lang": "de",
+  "start_url": "../studium.html",
+  "scope": "../studium.html",
+  "display": "standalone",
+  "background_color": "#1f4d40",
+  "theme_color": "#1f4d40",
+  "icons": [
+    { "src": "app-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "app-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "app-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

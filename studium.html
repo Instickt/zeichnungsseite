@@ -17,8 +17,12 @@
       })();
     </script>
     <meta name="robots" content="noindex" />
-    <meta name="description" content="Mein Studium: Schritt für Schritt durch Abschlussarbeit und Studium. Alles bleibt auf deinem Gerät." />
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <meta name="description" content="Mein Studium: Schritt für Schritt durch Abschlussarbeit und Studium. Auf deinem Gerät und auf Wunsch in deinem Konto." />
+    <link rel="icon" href="/studium/app.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/studium/app-192.png" />
+    <link rel="manifest" href="/studium/app.json" />
+    <meta name="theme-color" content="#1f4d40" />
+    <meta name="apple-mobile-web-app-title" content="Mein Studium" />
     <title>Mein Studium</title>
     <script>
       // Fehleranzeige: statt einer leeren Seite einen verständlichen Hinweis zeigen (nur lokal, nichts wird gesendet)
@@ -52,7 +56,7 @@
     </script>
   </head>
   <body>
-    <header><button type="button" data-go="start">Mein Studium</button><span id="st"></span></header>
+    <header><button type="button" data-go="start">Mein Studium</button><span id="st"></span><button type="button" id="ks" data-go="sichern" hidden></button></header>
     <div class="wrap">
       <nav id="nav" aria-label="Schritte"></nav>
       <main id="m"></main>

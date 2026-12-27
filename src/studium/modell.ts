@@ -31,7 +31,7 @@ export interface Bild { id: string; titel: string; quelle: string; data: string;
 export interface Gedanke { id: string; text: string; kapitel: string }
 export interface Aufgabe { id: string; text: string; kapitel: string; datum: string; erledigt: boolean; von: string }
 /** Datei, die zur Arbeit gehört, aber nicht hineinkommt (Gesprächsprotokoll, Leitfaden, Exposé): nur der gelesene Text */
-export interface Unterlage { id: string; name: string; art: string; text: string; kapitel: string; at: number }
+export interface Unterlage { id: string; name: string; art: string; text: string; kapitel: string; at: number; /** Material: bestätigt, dass man niemanden darin erkennt. Vorher bleibt es auf dem Gerät. */ anonym?: boolean }
 export interface Termin { id: string; titel: string; datum: string; uhr: string }
 export interface Modul { id: string; name: string; ects: number; note: string; zaehlt: boolean; bestanden: boolean }
 export type Recht = "lesen" | "kommentieren" | "vorschlagen";
@@ -100,7 +100,7 @@ export function pruefeDatei(roh: unknown): Arbeit | null {
     bilder: liste(r.bilder).map((b) => ({ id: kennung(b.id), titel: text(b.titel, 300), quelle: text(b.quelle, 500), data: bildData(b.data), w: zahl(b.w, 100, 1, 20000), h: zahl(b.h, 100, 1, 20000) })).filter((b) => b.data),
     gedanken: liste(r.gedanken).map((g) => ({ id: kennung(g.id), text: text(g.text), kapitel: text(g.kapitel, 40) })),
     aufgaben: liste(r.aufgaben).map((a) => ({ id: kennung(a.id), text: text(a.text), kapitel: text(a.kapitel, 40), datum: text(a.datum, 10), erledigt: wahr(a.erledigt), von: text(a.von, 100) })),
-    unterlagen: liste(r.unterlagen).map((u) => ({ id: kennung(u.id), name: text(u.name, 300), art: text(u.art, 60), text: text(u.text, 2_000_000), kapitel: text(u.kapitel, 40), at: zahl(u.at, 0, 0, 9e15) })),
+    unterlagen: liste(r.unterlagen).map((u) => ({ id: kennung(u.id), name: text(u.name, 300), art: text(u.art, 60), text: text(u.text, 2_000_000), kapitel: text(u.kapitel, 40), at: zahl(u.at, 0, 0, 9e15), ...(u.anonym === true && { anonym: true }) })),
     termine: liste(r.termine).map((t) => ({ id: kennung(t.id), titel: text(t.titel, 300), datum: text(t.datum, 10), uhr: text(t.uhr, 5) })),
     module: liste(r.module).map((x) => ({ id: kennung(x.id), name: text(x.name, 200), ects: zahl(x.ects, 0, 0, 60), note: text(x.note, 5), zaehlt: x.zaehlt !== false, bestanden: wahr(x.bestanden) })),
     ectsZiel: zahl(r.ectsZiel, 180, 1, 400), abgabeHaken: nummern(r.abgabeHaken), antworten: ant,
