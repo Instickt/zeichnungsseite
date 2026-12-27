@@ -3,7 +3,7 @@
 ## Video „PC und Handy zusammen“ (Reel)
 Werbung. Dein Monteur zeichnet am Handy, das Büro sieht es live am PC. Und andersherum genauso. Dazu Kalender, Angebote und Besprechung für den ganzen Betrieb. Wir suchen Betriebe für Klima, Heizung und Bad, die bkbCAD X und „Mein Betrieb“ testen und uns ehrlich sagen, was fehlt. bkbCAD X: kostenlos und ohne Konto. „Mein Betrieb“: bis 3 Nutzer kostenlos, ab dem 4. Nutzer 19,99 € im Monat inkl. MwSt. für den ganzen Betrieb, nur mit Kundenkonto. Mitmachen: shop-bkb.de/app oder schreib „Testbetrieb“ per WhatsApp an 0162 6049428.
 
-Ausgedachte Beispieldaten. Stimme mit KI erzeugt. Impressum: shop-bkb.de/impressum
+Ausgedachte Beispieldaten. Animation, Stimmen mit KI erzeugt. Impressum: shop-bkb.de/impressum
 #Handwerk #SHK #Klimatechnik #Handwerksbetrieb #Kälteanlagenbauer
 
 ## 1. Zettel weg? Testbetriebe gesucht (9 Bilder)
