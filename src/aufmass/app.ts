@@ -1414,7 +1414,7 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
   /** Wand für Wand: ohne Nachführen beim Drehen, jedes Foto gilt für sich */
   function byWalls(): void {
     const share_ = (x: Survey) => { x.sheet = s.sheet; x.yaw = s.yaw; const on = host.progress?.(structuredClone(x)); if (on) { s.sheet = x.sheet = on.sheet; s.yaw = x.yaw = on.yaw; } };
-    s = emptySurvey("Raum 1"); walls_ = openWalls({ box: introBox, close: shut, back: () => { walls_ = null; introBox.className = "au-start"; intro(); introBox.scrollTop = 0; }, share: share_, done: (x, then) => { x.sheet = s.sheet; x.yaw = s.yaw; shut(); host.finish(x, then); } });
+    s = emptySurvey("Raum 1"); walls_ = openWalls({ box: introBox, close: () => { host.drop?.(); shut(); }, back: () => { host.drop?.(); s = emptySurvey("Raum 1"); walls_ = null; introBox.className = "au-start"; intro(); introBox.scrollTop = 0; }, share: share_, done: (x, then) => { x.sheet = s.sheet; x.yaw = s.yaw; shut(); host.finish(x, then); } });
   }
   // Wer im Plan auf „Weiter messen“ tippt, hat den Bereich schon
   if (plan || host.resume?.straight) intro(); else chooseTrade();

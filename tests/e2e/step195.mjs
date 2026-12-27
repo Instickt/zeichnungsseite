@@ -20,7 +20,7 @@ const wrongPhone = () => p.evaluate((arm) => { window.__sim.reach = arm; window.
 const walls = (x) => x.pts.map((q, i) => { const o = x.pts[(i + 1) % x.pts.length]; return Math.hypot(o.x - q.x, o.y - q.y); }), mm = (a) => a.map(Math.round).join(" ");
 
 await start(); await shot("auswahl");
-r.check("genauester Weg ist vorausgewählt", (await p.getAttribute('[data-way="grob"]', "aria-checked")) === "true" && /Am genauesten/.test(await p.textContent('[data-way="grob"]')));
+r.check("gewählter Weg bleibt gemerkt und nennt sich ungenauer", (await p.getAttribute('[data-way="grob"]', "aria-checked")) === "true" && /ungenauer/.test(await p.textContent('[data-way="grob"]')));
 r.check("die anderen Wege tragen einen Hinweis", /ungenauer/.test(await p.textContent('[data-way="wand"]')) && /ungenau/.test(await p.textContent('[data-way="hoehe"]')));
 r.check("keine Handyhöhe und kein Zollstock nötig", !(await p.isVisible("#au-eye")) && !(await p.isVisible(".au-cal")));
 await p.tap('[data-way="hoehe"]'); await p.waitForTimeout(100); await shot("auswahl-hoehe"); r.check("Handyhöhe nur bei diesem Weg", await p.isVisible("#au-eye")); await p.tap('[data-way="grob"]');
