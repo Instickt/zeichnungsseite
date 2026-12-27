@@ -51,6 +51,11 @@ await Promise.all([
   });
   const at = await p.lands("planung.html#foto"); r.check("Ohne eigene Arbeit geht es sofort weiter", at === `${SHOP}planung.html#foto`, at);
 }
+{ // Datenbank antwortet nicht: niemand bleibt auf einer leeren Seite hängen
+  const p = await visitor(); await p.store(() => localStorage.setItem("bkb-besprechung-name", "Test"));
+  await p.addInitScript(() => { IDBFactory.prototype.databases = () => new Promise(() => {}); });
+  await p.lands("index.html"); await p.waitForTimeout(6000); r.check("Datenbank hängt: trotzdem weiter", p.url() === `${SHOP}index.html`, p.url());
+}
 for (const mobile of [false, true]) { // Gespeichertes: anzeigen, öffnen oder weiter
   const who = mobile ? "Handy" : "PC", p = await visitor(mobile ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : {});
   await p.store(async () => {
