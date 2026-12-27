@@ -1,4 +1,4 @@
-import { duenn, fuehreZusammen, hatInhalt, text3, zeiger } from "../src/studium/abgleich";
+import { bleibtHier, duenn, fuehreZusammen, hatInhalt, teile, text3, zeiger } from "../src/studium/abgleich";
 import { describe, expect, it } from "vitest";
 import { ablegen, datumAus, doppelte, eintragAus, frageAus, infoAus, leereDoku, moduleAus, passendes, quellenAus, quellenLesen, verbinde } from "../src/studium/einsortieren";
 import { bewertung, zuerst } from "../src/studium/bewertung";
@@ -124,5 +124,10 @@ describe("Abgleich zwischen PC und Handy", () => {
     const dreh = um(b, (x) => { x.kapitel.reverse(); }), neu = um(b, (x) => { x.kapitel.splice(1, 0, { ...x.kapitel[0], id: "neu", titel: "Neu", text: "" }); }), l = zusammen(b, dreh, neu).kapitel.map((k) => k.id); expect(l.filter((x) => x !== "neu")).toEqual(dreh.kapitel.map((k) => k.id)); expect(l).toContain("neu");
   });
   it("gleiche Stände bleiben gleich, leer ist leer", () => { const b = start(); expect(duenn(zusammen(b, b, b))).toBe(duenn(b)); expect(hatInhalt(neueArbeit())).toBe(false); expect(hatInhalt(b)).toBe(true); });
+  it("Interviews verlassen das Gerät erst, wenn sie als anonym bestätigt sind, Links nie", () => {
+    const b = start(), u = (id: string, art: string, anonym?: boolean) => ({ id, name: `${id} Anna Geheim`, art, text: `Text ${id}`, kapitel: "", at: 0, ...(anonym && { anonym }) }); b.unterlagen = [u("int", "Material"), u("ano", "Material", true), u("leit", "Leitfaden")];
+    b.freigaben = [{ room: "abcdef123456", key: "GEHEIM", owner: "o", token: "t", umfang: [], was: "", recht: "lesen", bis: 1, code: "1", fuer: "" }]; expect(b.unterlagen.map(bleibtHier)).toEqual([true, false, false]);
+    expect(duenn(b)).not.toMatch(/int Anna|GEHEIM/); expect(duenn(b)).toContain("ano Anna"); expect([...teile(b).keys()]).toEqual(["u-ano", "u-leit"]);
+  });
   it("hält den Schreibzeiger an seiner Stelle", () => { expect(zeiger("abc def", "NEU abc def", 7)).toBe(11); expect(zeiger("abc def", "abc def NEU", 3)).toBe(3); expect(zeiger("abc def", "abc", 7)).toBeLessThanOrEqual(3); });
 });

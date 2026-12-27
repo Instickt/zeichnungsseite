@@ -2,16 +2,18 @@
  * Dieselbe Arbeit auf PC und Handy: Änderungen von zwei Geräten zusammenführen. Reine Funktionen, geholt und geschickt wird in konto.ts.
  * Verglichen wird immer dreifach (gemeinsamer Ausgangsstand, hier, dort). Haben beide denselben Absatz geändert, bleiben beide Fassungen stehen.
  */
-import { neueArbeit, pruefeDatei, type Arbeit } from "./modell";
+import { neueArbeit, pruefeDatei, type Arbeit, type Unterlage } from "./modell";
 
 /** Platzhalter für Bilder, sie reisen getrennt und nur einmal */
 const PLATZ = "data:image/png;base64,AA";
 /** Was auf jedem Gerät anders sein darf: Links samt Schlüssel bleiben dort, wo sie erstellt wurden */
 const eigen = { freigaben: [], at: 0, gesichert: 0, zuletzt: "" };
+/** Interviews und anderes Material bleiben auf dem Gerät, bis man bestätigt, dass man niemanden darin erkennt. */
+export const bleibtHier = (u: Unterlage): boolean => u.art === "Material" && !u.anonym;
 /** Die Arbeit ohne große Teile, immer in derselben Schreibweise (zum Vergleichen und Verschicken) */
-export const duenn = (a: Arbeit): string => JSON.stringify(pruefeDatei({ ...a, ...eigen, bilder: a.bilder.map((b) => ({ ...b, data: PLATZ })), unterlagen: a.unterlagen.map((u) => ({ ...u, text: "" })) }));
+export const duenn = (a: Arbeit): string => JSON.stringify(pruefeDatei({ ...a, ...eigen, bilder: a.bilder.map((b) => ({ ...b, data: PLATZ })), unterlagen: a.unterlagen.filter((u) => !bleibtHier(u)).map((u) => ({ ...u, text: "" })) }));
 /** Große Teile: Bilder und der gelesene Text von Unterlagen. Beides ändert sich nie, es kommt nur dazu oder fällt weg. */
-export const teile = (a: Arbeit): Map<string, string> => new Map([...a.bilder.map((b): [string, string] => [`b-${b.id}`, b.data]), ...a.unterlagen.filter((u) => u.text).map((u): [string, string] => [`u-${u.id}`, u.text])]);
+export const teile = (a: Arbeit): Map<string, string> => new Map([...a.bilder.map((b): [string, string] => [`b-${b.id}`, b.data]), ...a.unterlagen.filter((u) => u.text && !bleibtHier(u)).map((u): [string, string] => [`u-${u.id}`, u.text])]);
 /** Aus dem Konto geholtes prüfen; null = damit kann diese Fassung der App nichts anfangen */
 export const lies = (json: string): Arbeit | null => { try { return pruefeDatei(JSON.parse(json)); } catch { return null; } };
 /** Setzt die großen Teile wieder ein. `offen` sind die, die noch geholt werden müssen. */

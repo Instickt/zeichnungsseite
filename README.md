@@ -254,6 +254,7 @@ Fingertipps `node tests/e2e/besprechungHandy.mjs`.
 - Nach außen gehen nur Suchwörter und DOIs an Crossref.
 - **PC und Handy** (`konto.ts`, `abgleich.ts`): Man meldet sich mit dem Shop-Konto an und fragt Zugang als Schüler oder Student an, der Betreiber
   schaltet im Master-Konto frei. Erst „Verbinden“ lädt etwas hoch. Danach kommen Änderungen nach wenigen Sekunden auf den anderen Geräten an.
+  Interviews und anderes Material bleiben auf dem Gerät, bis man sie als anonym bestätigt, Links mit ihren Schlüsseln immer.
   Verglichen wird dreifach, nichts wird überschrieben. Der Shop antwortet unter `/api/studium` (Quelltext im Shop-Projekt). Gibt es die
   Adresse nicht, läuft die App nur auf dem Gerät.
 
