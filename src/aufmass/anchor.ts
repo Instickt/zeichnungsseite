@@ -28,21 +28,27 @@ export function patchOf(v: View, yaw: number, fov = DEFAULT_FOV): Patch {
   }
   return { yaw, g, ok };
 }
-/** Um wie viel Grad muss die Richtung von `b` gedreht werden, damit es auf `a` liegt? null = zu wenig zu erkennen oder nicht eindeutig */
-export function shiftOf(a: Patch, b: Patch, min = 0.5, lead = 0.18): { deg: number; sure: number; /** so viel besser als jede andere Stelle */ lead: number } | null {
-  const mid = Math.round(wrap(b.yaw - a.yaw) / STEP), N = FAR / STEP, R = new Float32Array(2 * N + 1).fill(-1);
+/** Wie gut passt `b` auf `a`, wenn man es um −reach … +reach Grad dreht? −1 = zu wenig zu erkennen. `n` = so viele Stellen verglichen */
+export function curveOf(a: Patch, b: Patch, reach = FAR): { r: Float32Array; n: Float32Array } {
+  const mid = Math.round(wrap(b.yaw - a.yaw) / STEP), N = reach / STEP, r = new Float32Array(2 * N + 1).fill(-1), m = new Float32Array(2 * N + 1);
   for (let n = -N; n <= N; n++) {
     // Spalte i in b liegt in a bei i + s
     const s = mid + n, i0 = Math.max(0, -s), i1 = Math.min(COLS, COLS - s); if (i1 - i0 < COLS * 0.4) continue;
     let ab = 0, aa = 0, bb = 0, c = 0;
     for (let j = 0; j < ROWS; j++) for (let i = i0; i < i1; i++) { const p = j * COLS + i + s, q = j * COLS + i; if (!a.ok[p] || !b.ok[q]) continue; const x = a.g[p], y = b.g[q]; ab += x * y; aa += x * x; bb += y * y; c++; }
-    if (c < 500 || Math.min(aa, bb) / c < 1.2e-4) continue; R[n + N] = ab / Math.sqrt(aa * bb);
+    if (c < 500 || Math.min(aa, bb) / c < 1.2e-4) continue; r[n + N] = ab / Math.sqrt(aa * bb); m[n + N] = c;
   }
-  let k = 0; R.forEach((x, i) => { if (x > R[k]) k = i; }); if (R[k] < min || k === 0 || k === 2 * N) return null;
+  return { r, n: m };
+}
+/** Höchste Stelle einer Kurve, wenn sie eindeutig ist: `lead` = so viel besser als jede andere Stelle */
+export function peakOf(R: Float32Array, min: number, lead: number): { deg: number; sure: number; lead: number } | null {
+  const N = (R.length - 1) / 2; let k = 0; R.forEach((x, i) => { if (x > R[k]) k = i; }); if (R[k] < min || k === 0 || k === 2 * N) return null;
   let other = -1; R.forEach((x, i) => { if (Math.abs(i - k) * STEP > 2) other = Math.max(other, x); }); if (R[k] - other < lead) return null;
   const l = R[k - 1], r = R[k + 1], d = l - 2 * R[k] + r, f = d < 0 && l > -1 && r > -1 ? Math.max(-0.5, Math.min(0.5, (l - r) / (2 * d))) : 0;
   return { deg: (k + f - N) * STEP, sure: R[k], lead: R[k] - other };
 }
+/** Um wie viel Grad muss die Richtung von `b` gedreht werden, damit es auf `a` liegt? null = zu wenig zu erkennen oder nicht eindeutig */
+export const shiftOf = (a: Patch, b: Patch, min = 0.5, lead = 0.18) => peakOf(curveOf(a, b).r, min, lead);
 
 /** Rundum gemerkte Ausschnitte. `off` wird zur Richtung des Sensors dazugezählt */
 export class Anchor {
@@ -62,7 +68,9 @@ export class Anchor {
     if (this.last !== null) this.way += wrap(yaw - this.last); this.last = yaw;
     // Der Arm schwenkt das Handy im Kreis: Nur Bilder aus fast derselben Richtung sind wirklich gleich. Deshalb nach dem ersten Treffer das nächstliegende nehmen
     const p = patchOf(v, yaw, this.fov), nearest = (at: number, far: number) => { let q: (Patch & { way: number }) | null = null, m = far; for (const x of this.map) { const d = Math.abs(wrap(x.yaw - at)); if (d < m && Math.abs(x.way - this.way) > 20) { m = d; q = x; } } return q; };
-    let old = nearest(yaw, 12), hit = old && shiftOf(old, p);
+    let old: ReturnType<typeof nearest> = null, hit: ReturnType<typeof shiftOf> = null;
+    // Das nächstliegende kann schon zu weit daneben liegen, um es zu erkennen: dann die anderen in der Nähe
+    for (const x of this.map.filter((x) => Math.abs(wrap(x.yaw - yaw)) < 12 && Math.abs(x.way - this.way) > 20).sort((a, b) => Math.abs(wrap(a.yaw - yaw)) - Math.abs(wrap(b.yaw - yaw))).slice(0, 6)) { hit = shiftOf(x, p); if (hit) { old = x; break; } }
     for (let n = 0; hit && n < 3; n++) { const q = nearest(yaw + hit.deg, 6); if (!q || q === old) break; const h = shiftOf(q, p); if (!h) break; old = q; hit = h; }
     let fix = 0;
     if (hit) {

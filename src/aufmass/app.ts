@@ -799,7 +799,7 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
     // Was vorher mit der alten Handyhöhe gemessen ist, wächst im selben Verhältnis mit
     if (far && Math.abs(k - 1) > 0.002) { const mine = s.shapes; s.shapes = mine?.filter((y) => y !== x); rescale(s, k, x.at); s.shapes = mine; }
     x.raw = r.pts.map((p) => add(x.at, p)); if (r.height) x.height = r.height;
-    keepOpenings(x, () => { x.pts = (x.open ? null : squareShape(x)) ?? x.raw!; for (const w of c.truth.walls) exact(x, w.i, w.mm); });
+    keepOpenings(x, () => { const q = x.open ? null : squareShape(x); x.pts = (q && r.square?.map((p) => add(x.at, p))) ?? q ?? x.raw!; for (const w of c.truth.walls) exact(x, w.i, w.mm); });
     s.scaled = true; setEye(eye, Math.max(-8, Math.min(8, tilt))); return true;
   }
   /** Eine einzelne Wand rückt an beiden Ecken gleich weit, im Raum rücken die Nachbarn mit */
