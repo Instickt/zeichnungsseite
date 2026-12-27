@@ -21,6 +21,7 @@ export async function shop(ctx, o) {
     if (u.pathname.startsWith("/cad/")) { const f = u.pathname.slice(5) || "index.html"; if (process.env.DIST && existsSync(`${process.env.DIST}/${f}`)) return route.fulfill({ body: readFileSync(`${process.env.DIST}/${f}`), contentType: TYPES[f.split(".").pop()] ?? "application/octet-stream" }); const a = await fetch(new URL(f + u.search, BASE)); return route.fulfill({ status: a.status, body: Buffer.from(await a.arrayBuffer()), contentType: a.headers.get("content-type") ?? "text/plain" }); }
     if (u.pathname === "/") return route.fulfill({ contentType: "text/html", headers: { "access-control-allow-origin": "*" }, body: '<!DOCTYPE html><html data-echt="1" data-basis="/s/test/" data-wix="test-client"></html>' });
     if (u.pathname === "/s/test/daten.json") { o.loads++; return o.down ? route.abort() : route.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: o.data ?? DATA }); }
+    if (u.pathname === "/api/zugang") { o.asked = (o.asked ?? 0) + 1; await o.hold; return o.access ? route.fulfill({ json: o.access }) : route.fulfill({ status: 502, json: { fehler: true } }); }
     // Vite im Entwicklungsbetrieb ruft Module mit Adressen ab der Wurzel
     const a = await fetch(new URL(u.pathname + u.search, BASE)); return route.fulfill({ status: a.status, body: Buffer.from(await a.arrayBuffer()), contentType: a.headers.get("content-type") ?? "text/plain" });
   });
@@ -39,7 +40,7 @@ export async function shop(ctx, o) {
   });
 }
 const PRICE = new Map(JSON.parse(DATA).P.flatMap((a) => a[11].map((v) => [`${a[0]}|${v[0]}`, v[2]])));
-const view = (o) => ({ id: "korb-1", subtotal: { amount: String(o.lines.reduce((s, l) => s + l.n * (PRICE.get(l.key) ?? 0), 0)) }, lineItems: o.lines.map((l) => ({ id: l.id, quantityInfo: { confirmedQuantity: l.n }, source: { catalogReference: { catalogItemId: l.key.split("|")[0], options: { variantId: l.key.split("|")[1] } } } })) });
+const view = (o) => ({ id: "korb-1", subtotal: { amount: String(o.lines.reduce((s, l) => s + (o.cost?.(l.key, l.n) ?? l.n * (PRICE.get(l.key) ?? 0)), 0)) }, lineItems: o.lines.map((l) => ({ id: l.id, quantityInfo: { confirmedQuantity: l.n }, source: { catalogReference: { catalogItemId: l.key.split("|")[0], options: { variantId: l.key.split("|")[1] } } } })) });
 /** Beispielplan: Doppelleitung in zwei Zügen, Kondensat mit Bogen, Strom, Kanal mit Ecke, Pumpe, Konsole und eine Leitung ohne Größe */
 export const drawPlan = (p, drain = "16 mm") => p.evaluate((size) => {
   document.querySelectorAll("dialog[open]").forEach((d) => d.close());

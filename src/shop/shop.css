@@ -17,7 +17,7 @@ body.bkb .sc-spare button { min-height: 44px; min-width: 64px; padding: 4px 14px
 .sc-pick, body.bkb .sc-offer { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; gap: 14px; }
 .sc img, .sc-noimg { display: block; width: 64px; height: 64px; border-radius: 10px; background: #fff; object-fit: contain; } .sc-noimg { background: #2c343d; }
 .sc a { color: #9ccaff; } .sc-pick a, .sc-step a { color: #fff; font-weight: 600; text-decoration-color: #ffffff55; overflow-wrap: anywhere; }
-.sc-sum { text-align: right; } .sc-sum strong, .sc-offer > strong { font-size: 1.08rem; color: #fff; white-space: nowrap; } .sc .sc-note { color: #ffd27a; }
+.sc-sum { text-align: right; } .sc-sum strong { font-size: 1.08rem; color: #fff; white-space: nowrap; } .sc .sc-note { color: #ffd27a; }
 body.bkb .sc-more { justify-self: start; min-height: 44px; padding: 4px 14px; border: 1px solid #56616e; border-radius: 10px; background: transparent; color: #9ccaff; font-weight: 600; }
 .sc-offers { display: grid; gap: 8px; } .sc-base:empty { display: none !important; } .sc-ask { margin: 0; color: #ffd27a; }
 body.bkb .sc-offer { width: 100%; min-height: 76px; padding: 6px 14px 6px 6px; border: 1px solid #3c454f; border-radius: 12px; background: #20262e; color: #fff; text-align: left; font: inherit; } body.bkb button.sc-offer:hover { border-color: #7cb4ff; background: #27303a; } .sc-offer b { overflow-wrap: anywhere; } body.bkb .sc-offer.on { border-color: #ffc933; }
@@ -29,6 +29,9 @@ body.bkb .sc-offer { width: 100%; min-height: 76px; padding: 6px 14px 6px 6px; b
 .sc-total strong { font-size: 1.45rem; color: #fff; } .sc-go { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
 body.bkb .sc-go button.primary, .sc .sc-link.main { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 50px; padding: 6px 22px; border: 0; border-radius: 12px; background: #ffc933; color: #0c1b26; font-size: 1.02rem; font-weight: 700; text-decoration: none; } body.bkb .sc-go button.primary:disabled { background: #3a424c; color: #c5cdd6; opacity: 1; }
 .sc .sc-link { display: inline-flex; align-items: center; min-height: 50px; padding: 0 12px; font-weight: 600; }
+/* Preise des angemeldeten Kunden */
+.sc-prices { display: grid; gap: 2px; padding: 10px 14px; border-radius: 12px; background: #1b3b29; color: #c9f5da; line-height: 1.4; } .sc-prices b { color: #fff; } .sc-prices.warn { background: #44330f; color: #ffe0a3; }
+.sc-cost { text-align: right; } .sc-cost strong { font-size: 1.08rem; color: #fff; white-space: nowrap; } .sc .sc-was { white-space: nowrap; }
 /* Handy: Fenster füllt den Schirm, Knopf über die ganze Breite */
 html.m body.bkb .sc-pill { min-height: 44px; }
 @media (max-width: 640px) {
@@ -36,7 +39,7 @@ html.m body.bkb .sc-pill { min-height: 44px; }
   .sc-body { padding: 12px; } .sc-foot { grid-template-columns: minmax(0, 1fr); padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); }
   .sc-go > * { flex: 1 1 auto; } .sc-go .sc-link { white-space: nowrap; } .sc-go:has(small) { flex-wrap: wrap; } body.bkb .sc-go button.primary { padding: 6px 12px; } .sc-go .sc-link { justify-content: center; }
   .sc-pick { grid-template-columns: 56px minmax(0, 1fr); } .sc-pick .sc-sum { grid-column: 2; display: flex; align-items: baseline; gap: 10px; text-align: left; }
-  body.bkb .sc-offer { grid-template-columns: 56px minmax(0, 1fr); padding: 8px; } .sc-offer > strong, .sc-offer > .sc-count { grid-column: 2; } .sc img, .sc-noimg { width: 56px; height: 56px; }
+  body.bkb .sc-offer { grid-template-columns: 56px minmax(0, 1fr); padding: 8px; } .sc-offer > .sc-cost, .sc-offer > .sc-count { grid-column: 2; } .sc-cost { display: flex; align-items: baseline; gap: 10px; text-align: left; } .sc img, .sc-noimg { width: 56px; height: 56px; }
 }
 /* Abschnitte: Klimaleitung, Kabelkanal, Weiteres */
 .sc-part { display: grid; gap: 10px; } .sc-part + .sc-part { padding-top: 14px; border-top: 1px solid #3c454f; }

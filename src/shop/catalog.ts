@@ -6,10 +6,12 @@ export const SHOP = "https://www.shop-bkb.de";
 /** Läuft das Programm unter der Adresse des Shops? Nur dort gibt es denselben Warenkorb. */
 export const atShop = (): boolean => location.origin === SHOP;
 
-export interface Variant { id: string; sku: string; /** brutto in € */ price: number; ok: boolean; idx: number[]; /** Kleinteile: Stück je Packung */ pack: number }
+export interface Variant { id: string; sku: string; /** brutto in €, für angemeldete Betriebe mit ihrem Rabatt */ price: number; /** Shop-Preis brutto, wenn `price` davon abweichen kann */ list?: number; /** günstigere Preise ab einer Stückzahl */ steps?: [number, number][]; ok: boolean; idx: number[]; /** Kleinteile: Stück je Packung */ pack: number }
 export interface Article { id: string; name: string; slug: string; image: string; groups: string[]; options: [string, string[]][]; variants: Variant[]; /** Zuschlag für Überlänge */ long: boolean }
 export interface Catalog { date: string; articles: Article[]; /** Kennung der Shop-Seite für den Warenkorb */ client: string }
 
+/** Preis für diese Stückzahl, brutto */
+export const costOf = (v: Variant, count: number): number => count * Math.min(v.price, ...(v.steps ?? []).filter(([from]) => from <= count).map(([, price]) => price));
 // Dieselbe Regel wie im Shop (packung.js): Kleinteile gibt es nur in Packungen und erst ab einem Mindestwert
 export const MIN_ORDER = 40;
 const SMALL = /^o:(fittinge\/|anschluss\/(Conic Joint|Adapter und Nippel|Bördelmuttern|Dichtringe|Ventile)|befestigung\/(Rohrschellen|Schrauben|Matten|Federdämpfer)|kanal\/(Kanal |MiniDuct)|elektro\/Installationsmaterial|rinnen\/|seil\/|gewinde\/|pe\/|ppr\/|kuehlraum\/Zubehör|pvc\/(?!Rohr)|kondensat\/(Abflussrohr|Schlauchverbinder|Siphons))/;

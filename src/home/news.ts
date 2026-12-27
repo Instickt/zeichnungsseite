@@ -17,6 +17,16 @@ export const NEWS: NewsItem[] = [
   {
     date: "2026-12-27",
     area: "Leitungsplanung",
+    title: "Gewerbepreise schon beim Zeichnen",
+    text: "Bist du im Shop als Gewerbekunde angemeldet, rechnet der Leitungsplan gleich mit deinen Preisen. Der Rabatt ist schon abgezogen, alle Beträge stehen netto da, und der alte Preis steht daneben. Das klappt im Programm auf shop-bkb.de, am PC und am Handy.",
+    image: "./news/gewerbepreise.webp",
+    imageAlt: "Der Warenkorb aus dem Plan mit dem Hinweis „Deine Gewerbepreise“, Beispiel mit ausgedachten Preisen",
+    href: "./planung.html",
+    linkText: "Leitungsplanung öffnen",
+  },
+  {
+    date: "2026-12-27",
+    area: "Leitungsplanung",
     title: "Wand für Wand: Maße eintippen, Foto machen, fertig",
     text: "Miss Länge, Breite und Höhe mit dem Laser und mach von jeder Wand ein Foto. Du zeigst die Raumecken im Bild und ziehst Fenster, Türen und Geräte an ihre Stelle, die Abstände stehen gleich dabei. Beim Umdrehen kann nichts verrutschen, und draußen genügt eine einzige Hauswand.",
     image: "./news/wand-fuer-wand.webp",

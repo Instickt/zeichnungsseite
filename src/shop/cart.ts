@@ -51,6 +51,14 @@ const read = (d: unknown): Cart | null => {
 export function memberHere(): boolean {
   try { const c = document.cookie.split("; ").find((x) => x.startsWith(`${COOKIE}=`)); return !!c && JSON.parse(decodeURIComponent(c.slice(COOKIE.length + 1)))?.tokens?.refreshToken?.role === "member"; } catch { return false; }
 }
+interface Tokens { accessToken?: { expiresAt?: number }; refreshToken?: { value?: string; role?: string } }
+const memberTokens = (): Tokens | null => {
+  try { const c = document.cookie.split("; ").find((x) => x.startsWith(`${COOKIE}=`)), t = c ? JSON.parse(decodeURIComponent(c.slice(COOKIE.length + 1)))?.tokens as Tokens | undefined : undefined; return t?.refreshToken?.role === "member" ? t : null; } catch { return null; }
+};
+/** Welches Konto ist angemeldet? Ändert sich mit jeder neuen Anmeldung, leer = niemand. */
+export const memberKey = (): string => memberTokens()?.refreshToken?.value ?? "";
+/** Sorgt dafür, dass die Anmeldung noch gilt. false = sie ließ sich nicht verlängern. */
+export const freshMember = async (): Promise<boolean> => { const t = memberTokens(); return !!t && (Date.now() < (t.accessToken?.expiresAt ?? 0) * 1000 - 60000 || renewMember()); };
 /** Verlängert eine abgelaufene Anmeldung. Klappt das nicht, bleibt alles, wie es ist. */
 export async function renewMember(): Promise<boolean> {
   try {
