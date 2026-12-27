@@ -341,7 +341,8 @@ html.m body.m-ui.kl-app .kl-status-group {
 }
 html.m body.m-ui.kl-app .kl-status-group .group { padding: 0 !important; justify-content: center; }
 html.m body.m-ui.kl-app .kl-status { max-width: none !important; width: 100%; font-size: 0.78rem; line-height: 1.3; padding: 6px 12px; border-radius: 14px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; }
+  display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+html.m body.m-ui.kl-app .bkb-bar #kl-calc { max-width: none; }
 html.m body.m-ui.kl-app .kl-form input[type="text"], html.m body.m-ui.kl-app .kl-form select { min-height: 46px; font-size: 16px; }
 html.m body.m-ui.kl-app .kl-form input[type="checkbox"], html.m body.m-ui.kl-app .kl-form input[type="radio"] { width: 22px; height: 22px; }
 html.m body.m-ui.kl-app .kl-result.m-sheet { padding: 12px 14px 20px; }
