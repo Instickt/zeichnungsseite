@@ -39,6 +39,13 @@ if (location.origin === "https://instickt.github.io" && location.pathname.starts
     startet: ["Update wird installiert", "Das Programm startet gleich neu."],
     installiert: ["Update installiert", "Was neu ist, steht auf der Startseite unter „Letztes Update“."],
   };
+  // Dieselbe Anzeige in „Mein Studium“ (studium.cjs), nur mit passenden Worten und Farben
+  const STUDIUM = process.argv.includes("--mein-studium");
+  if (STUDIUM) {
+    TEXT.laedt[1] = "Du kannst weiterschreiben.";
+    TEXT.bereit[1] = "Das Programm startet dafür kurz neu. Deine Arbeit bleibt erhalten.";
+    TEXT.installiert[1] = "";
+  }
   const CSS = `:host { all: initial; position: fixed; width: 0; height: 0; right: 0; bottom: 0; z-index: 2147483000; }
     .k { position: fixed; right: 20px; bottom: 20px; box-sizing: border-box; width: 340px; padding: 16px 18px; border-radius: 14px; background: #1f252c; color: #fff;
       border: 1px solid #4a90d9; box-shadow: 0 14px 40px rgba(0, 0, 0, .45); font: 14px/1.45 "Inter", "Segoe UI", system-ui, sans-serif; animation: k .3s ease-out; }
@@ -53,6 +60,7 @@ if (location.origin === "https://instickt.github.io" && location.pathname.starts
     .wichtig p { color: #3a2900; } .wichtig ul { color: #1c1300; font-weight: 600; } .wichtig button { border-color: #6b4c00; color: #1c1300; } .wichtig button.ja { background: #1c1300; border-color: #1c1300; color: #fff; }
     .wichtig button:focus-visible { outline-color: #1c1300; }
     .k.klein { width: auto; padding: 0; border-radius: 99px; } .klein button { min-height: 34px; padding: 0 14px; border: 0; border-radius: 99px; }
+    ${STUDIUM ? ".k { background: #1f4d40; border-color: #cfe5da; } p { color: #dcebe4; } .linie i { background: #e08a2b; } button.ja { background: #e08a2b; border-color: #e08a2b; }" : ""}
     @media print { .k { display: none; } }`;
   const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
   let host = null, box = null;
@@ -73,7 +81,7 @@ if (location.origin === "https://instickt.github.io" && location.pathname.starts
     const parts = [el("b", { textContent: text[0] }), el("p", { textContent: text[1] })];
     if (state === "laedt") { const i = el("i"); i.style.width = `${percent}%`; parts.push(el("div", { className: "linie" }, i)); }
     const TOP = 3;
-    if (state === "bereit" && news.length) parts.splice(1, 0, el("ul", {}, ...news.slice(0, TOP).map((t) => el("li", { textContent: t })), ...(news.length > TOP ? [el("li", { textContent: `und ${news.length - TOP} weitere` })] : [])));
+    if ((state === "bereit" || state === "installiert") && news.length) parts.splice(1, 0, el("ul", {}, ...news.slice(0, TOP).map((t) => el("li", { textContent: t })), ...(news.length > TOP ? [el("li", { textContent: `und ${news.length - TOP} weitere` })] : [])));
     if (state === "bereit") parts.push(el("div", { className: "do" },
       el("button", { type: "button", className: "ja", id: "jetzt", textContent: "Jetzt installieren", onclick: () => { show({ state: "startet" }); setTimeout(() => void ipcRenderer.invoke("programm:restart"), 600); } }),
       el("button", { type: "button", id: "spaeter", textContent: "Später", onclick: () => void ipcRenderer.invoke("programm:later") })));

@@ -8,6 +8,8 @@ const path = require("node:path");
 /** Was dieser Kern kann (Gegenstück: NEEDS in scripts/programm-liste.mjs) */
 const LEVEL = 1;
 const MAX_TOTAL = 300 * 1024 * 1024, MAX_TRIES = 2;
+/** Startdatei und Startseite. „Mein Studium“ hat denselben Kern und nennt seine eigenen in studium/package.json. */
+const { start: MAIN = "programm/main.cjs", seite: PAGE = "index.html" } = require("./package.json").programm ?? {};
 const SAFE_PATH = /^(?!.*(?:^|\/)\.)[\w.\-/ ]+$/, VERSION = /^[0-9a-f]{16}$/;
 
 /** Liste prüfen; alles Unerwartete gilt als „kein Update“ */
@@ -16,7 +18,7 @@ function readList(raw) {
     && raw.files.length > 0 && raw.files.length < 5000
     && raw.files.every((f) => typeof f.path === "string" && SAFE_PATH.test(f.path) && !f.path.startsWith("/") && Number.isInteger(f.size) && f.size >= 0 && /^[0-9a-f]{64}$/.test(f.sha256))
     && raw.files.reduce((n, f) => n + f.size, 0) < MAX_TOTAL
-    && ["index.html", "programm/main.cjs"].every((p) => raw.files.some((f) => f.path === p));
+    && [PAGE, MAIN].every((p) => raw.files.some((f) => f.path === p));
   return ok ? raw : null;
 }
 const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return null; } };
@@ -51,7 +53,7 @@ else {
     }
     const before = readJson(usedFile);
     try {
-      require(path.join(stand.dir, "programm", "main.cjs"))({
+      require(path.join(stand.dir, MAIN))({
         level: LEVEL, bundled, root, web: stand.dir, list: stand.list, readList, blocked,
         /** erster Start mit diesem Stand nach einem Update */
         fresh: !!before && before !== version,

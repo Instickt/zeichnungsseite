@@ -24,6 +24,9 @@ Online-Adresse aus, deshalb gehen Einladungslinks auch auf dem Handy und im Brow
   geprüft (`.github/workflows/programm.yml`).
 - Eine neue Setup-Datei ist nur für `start.cjs` oder ein neues Electron nötig (Version in `package.json` erhöhen). Brauchen Seiten
   oder Programm davon etwas Neues, `NEEDS` in `scripts/programm-liste.mjs` und `LEVEL` in `start.cjs` erhöhen.
+- **„Mein Studium“** ist ein zweites, eigenes Programm: `studium/` (Setup) und `programm/studium.cjs`. Kern, Updates, Konto und Anzeige sind
+  dieselben. Seine Seiten und Updates stehen in `studium/programm.json` auf der Webseite, das sind nur `studium.html` und was sie lädt.
+  Was ein Update bringt, steht in `src/studium/neues.ts`. Setup-Datei: `npm run setup:studium`, Prüfung: `test-studium.mjs`.
 - „Zuletzt geöffnet“ auf der Startseite: Stand und Vorschaubild jedes Projekts liegen in den Benutzerdaten unter `projekte/`
   (`programm/projekte.cjs`, Gegenstück in `src/desktop.ts` und `src/home/recentFiles.ts`). Gespeichert wird in „Dokumente\bkbCAD X“.
 - Zeichnungen aus dem Browser erscheinen nicht von selbst im Programm: dort als Datei speichern, hier öffnen.
