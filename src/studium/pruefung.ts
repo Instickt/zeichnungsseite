@@ -10,8 +10,8 @@ export interface Punkt { gruppe: string; frage: string; stand: Stand; text: stri
 
 const WORTE_JE_SEITE = 300;
 export const seitenVon = (t: string): number => woerter(t) / WORTE_JE_SEITE;
-type Rolle = "einleitung" | "theorie" | "methode" | "ergebnis" | "diskussion" | "fazit";
-const ROLLE: Record<Rolle, RegExp> = { einleitung: /einleit|einführ/i, theorie: /theor|grundlag|stand der|forschungsstand|begriff/i, methode: /method|vorgehen|forschungsdesign/i, ergebnis: /ergebnis|auswertung|analyse/i, diskussion: /diskuss|interpret/i, fazit: /fazit|schluss|ausblick|zusammenfass/i };
+export type Rolle = "einleitung" | "theorie" | "methode" | "ergebnis" | "diskussion" | "fazit";
+export const ROLLE: Record<Rolle, RegExp> = { einleitung: /einleit|einführ/i, theorie: /theor|grundlag|stand der|forschungsstand|begriff/i, methode: /method|vorgehen|forschungsdesign/i, ergebnis: /ergebnis|auswertung|analyse/i, diskussion: /diskuss|interpret/i, fazit: /fazit|schluss|ausblick|zusammenfass/i };
 /** Text eines Hauptkapitels mit seinen Unterkapiteln */
 export function teil(a: Arbeit, r: Rolle): { da: boolean; kap: Kapitel | null; text: string } {
   const i = a.kapitel.findIndex((k) => k.ebene === 1 && ROLLE[r].test(k.titel));
@@ -94,7 +94,7 @@ export function prueferblick(a: Arbeit, jetzt = new Date().getFullYear()): Punkt
   if (a.bilder.length || bi.length) add(G4, "Haben alle Bilder Titel, Herkunft und einen Platz?", bi.length ? "fehlt" : "gut", bi[0] ?? "", "bilder");
   return p;
 }
-const begriffsKern = (f: string): string[] => [...new Set((f.match(/\p{Lu}[\p{L}-]{4,}/gu) ?? []).filter((w) => !/^(Welche[nrsm]?|Inwiefern|Inwieweit|Einfluss|Warum|Wodurch|Wann|Woran)$/.test(w)).map((w) => w.toLowerCase().slice(0, Math.max(5, w.length - 2))))];
+export const begriffsKern = (f: string): string[] => [...new Set((f.match(/\p{Lu}[\p{L}-]{4,}/gu) ?? []).filter((w) => !/^(Welche[nrsm]?|Inwiefern|Inwieweit|Einfluss|Warum|Wodurch|Wann|Woran)$/.test(w)).map((w) => w.toLowerCase().slice(0, Math.max(5, w.length - 2))))];
 
 /* ---------- Fortschritt ---------- */
 export type Schritt = "einrichten" | "frage" | "gliederung" | "literatur" | "methode" | "schreiben" | "ueberarbeiten" | "abgeben" | "kolloquium";

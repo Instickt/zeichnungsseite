@@ -17,12 +17,12 @@ export type Art = keyof typeof ARTEN;
 export type Eintrag = Fund & { buchstabe?: string };
 export interface Doku {
   id: string; name: string; at: number; art: Art; sicher: boolean; warum: string; fehler: string; hinweise: string[];
-  text: string; seiten: string[]; vorn: string; titel: string; kapitel: Kapitel[]; kommentare: Kommentar[]; bilder: Omit<Bild, "id" | "quelle">[]; vorgaben: Vorgabe[]; module: Modul[]; quellen: Eintrag[];
+  text: string; seiten: string[]; vorn: string; titel: string; kapitel: Kapitel[]; kommentare: Kommentar[]; bilder: Omit<Bild, "id" | "quelle">[]; vorgaben: Vorgabe[]; module: Modul[]; quellen: Eintrag[]; /** Zeilen aus dem Literaturverzeichnis, die sich nicht zerlegen ließen */ rest: string[];
   info: Partial<Info>; frage: Partial<Frage>; weg: Arbeit["methode"]["weg"];
   /** abgewählte Einzelheiten, z. B. „info.name“ */
   ohne: string[]; /** eigene Wahl je Kapitel: Kapitel-Id, „neu“ oder „weg“ */ wahl: Record<string, string>; /** Gliederung dieser Datei übernehmen */ gliederung: boolean; /** Kapitel für Material */ zu: string;
 }
-export const leereDoku = (name: string, at = 0): Doku => ({ id: neueId(), name, at, art: "nicht", sicher: false, warum: "", fehler: "", hinweise: [], text: "", seiten: [], vorn: "", titel: "", kapitel: [], kommentare: [], bilder: [], vorgaben: [], module: [], quellen: [], info: {}, frage: {}, weg: "", ohne: [], wahl: {}, gliederung: false, zu: "" });
+export const leereDoku = (name: string, at = 0): Doku => ({ id: neueId(), name, at, art: "nicht", sicher: false, warum: "", fehler: "", hinweise: [], text: "", seiten: [], vorn: "", titel: "", kapitel: [], kommentare: [], bilder: [], vorgaben: [], module: [], quellen: [], rest: [], info: {}, frage: {}, weg: "", ohne: [], wahl: {}, gliederung: false, zu: "" });
 
 /* ---------- Angaben herauslesen ---------- */
 const MON = ["januar", "februar", "märz", "april", "mai", "juni", "juli", "august", "september", "oktober", "november", "dezember"];
@@ -75,8 +75,8 @@ function autorenAus(t: string): string[] {
   return s.split(/\s*[;/]\s*/).filter(Boolean).flatMap((x) => { const l = [...x.matchAll(/(\p{L}[\p{L}'’ -]*?),\s*((?:\p{Lu}\.[ -]?)+|\p{Lu}[\p{L}-]+(?:\s\p{Lu}[\p{L}]*\.?)*)(?=,|$)/gu)].map((m) => `${m[1].trim()}, ${m[2].trim()}`); return l.length ? l : [x.replace(/[.,\s]+$/, "")]; }).filter((x) => x.length > 1).map((x) => x.replace(/((?:^|[ ,.-])\p{Lu})$/u, "$1."));
 }
 export function eintragAus(zeile: string): Eintrag | null {
-  const z = zeile.replace(/^\[\d+\]\s*|^[•\-–]\s*/, "").replace(/\s+/g, " ").trim(), m = /^(.{2,300}?)[,.]?\s*\((\d{4})([a-z])?(?:, [^)]*)?\)\s*[.:,]?\s*(.{5,})$/.exec(z); if (!m) return null;
-  const q: Eintrag = { ...leereQuelle(), autoren: autorenAus(m[1]), jahr: m[2], notiz: `Übernommen aus deiner Datei: ${z}` }; if (m[3]) q.buchstabe = m[3];
+  const z = zeile.replace(/^\[\d+\]\s*|^[•\-–]\s*/, "").replace(/\s+/g, " ").trim(), m = /^(.{2,300}?)[,.]?\s*\((\d{4}|o\. ?J\.)([a-z])?(?:, [^)]*)?\)\s*[.:,]?\s*(.{5,})$/.exec(z); if (!m) return null;
+  const q: Eintrag = { ...leereQuelle(), autoren: autorenAus(m[1]), jahr: /\d/.test(m[2]) ? m[2] : "", notiz: `Übernommen aus deiner Datei: ${z}` }; if (m[3]) q.buchstabe = m[3];
   let r = m[4]; q.doi = doiAus(r); q.url = q.doi ? "" : /https?:\/\/[^\s<>"]+/.exec(r)?.[0].replace(/[.,;)]+$/, "") ?? "";
   r = r.replace(/(?:DOI:?\s*)?(?:https?:\/\/\S+|10\.\d{4,9}\/\S+)/gi, "").replace(/[([]?(?:Online|Abgerufen|Zugriff|Zugegriffen|Letzter (?:Zugriff|Abruf)|Verfügbar unter|Abruf)\b[^\d]{0,25}(?:\d{1,2}\.\s?(?:\d{1,2}\.|\p{L}+)\s?\d{4})?[)\]]?\.?/giu, "").trim();
   const t = /^(.+?)(?:,? in:?\s+(?=\p{Lu})|[?!]\s+|(?<!\d)\.\s+(?:In:?\s+)?(?=\p{Lu}|\d)(?![^(]*\)))(.*)$/u.exec(r); q.titel = (t ? t[1] + (/[?!]/.test(r[t[1].length] ?? "") ? r[t[1].length] : "") : r).replace(/[.,\s]+$/, ""); const c = t?.[2].trim() ?? "", imBuch = /\bIn:?\s+\p{Lu}/u.test(r) && /\(S\. |Hrsg/.test(r);
@@ -87,12 +87,14 @@ export function eintragAus(zeile: string): Eintrag | null {
   else { q.typ = q.url && !c ? "web" : "buch"; const o = /^([^:.]{2,40}):\s*(.+?)\.?$/.exec(c); q.ort = o ? o[1] : ""; q.verlag = (o ? o[2] : c).replace(/\.$/, "").slice(0, 200); if (q.typ === "web") q.abruf = datumAus(z.slice(m[1].length + 7)); }
   return q.titel.length > 2 && q.autoren.length ? q : null;
 }
-export function quellenAus(text: string): Eintrag[] {
-  const l: string[] = [];
-  for (const z of text.split("\n").map((x) => x.trim()).filter(Boolean)) { const neu = /^(?:\[\d+\]\s*)?[\p{Lu}][^()]{1,250}\(\d{4}[a-z]?/u.test(z) || !l.length; if (neu) l.push(z); else l[l.length - 1] += `${/-$/.test(l[l.length - 1]) ? "" : " "}${z}`; }
-  // ein Eintrag, dessen Jahr erst in der nächsten Zeile steht
-  return l.map(eintragAus).filter((q): q is Eintrag => !!q);
+/** `ganze` = jede Zeile ist ein ganzer Eintrag (Word); sonst können Einträge umgebrochen sein (PDF) */
+export function quellenLesen(text: string, ganze = false): { quellen: Eintrag[]; rest: string[] } {
+  const l: string[] = [], quellen: Eintrag[] = [], rest: string[] = [];
+  for (const z of text.split("\n").map((x) => x.trim()).filter(Boolean)) { if (ganze || !l.length || /^(?:\[\d+\]\s*)?[\p{Lu}][^()]{1,250}\((?:\d{4}|o\. ?J\.)/u.test(z)) l.push(z); else l[l.length - 1] += `${/-$/.test(l[l.length - 1]) ? "" : " "}${z}`; }
+  for (const z of l) { const q = eintragAus(z); if (q) quellen.push(q); else rest.push(z); }
+  return { quellen, rest };
 }
+export const quellenAus = (text: string): Eintrag[] => quellenLesen(text).quellen;
 const nachname = (a: string): string => a.split(",")[0].trim().toLowerCase();
 /** (Muster, 2022, S. 31) im Text mit der passenden Quelle verbinden; nur wenn sie eindeutig ist */
 export function verbinde(text: string, quellen: { kuerzel: string; autoren: string[]; jahr: string }[]): { text: string; zahl: number; offen: number } {
@@ -130,7 +132,8 @@ const VERZ = /^(literatur(?:verzeichnis)?|quellen(?:verzeichnis)?|bibliogra(?:ph
 /** `d` ist gelesen (Text, Kapitel …); hier werden Art und Angaben bestimmt */
 export function erkunde(d: Doku, typ: "word" | "pdf" | "text"): Doku {
   const n = d.name.toLowerCase().replace(/[_-]+/g, " "), t = d.text, anfang = t.slice(0, 5000), erste = (d.seiten[0] ?? "") + (d.seiten[1] ?? ""), p: Partial<Record<Art, number>> = {}, plus = (a: Art, x: number) => { p[a] = (p[a] ?? 0) + x; };
-  const verz = d.kapitel.filter((k) => VERZ.test(k.titel.trim())); d.quellen = verz.flatMap((k) => quellenAus(k.text)); if (verz.length && !d.quellen.length) d.hinweise.push("Das Literaturverzeichnis konnte ich nicht in einzelne Quellen zerlegen. Trag sie bitte von Hand ein."); 
+  const verz = d.kapitel.filter((k) => VERZ.test(k.titel.trim())); { const l = verz.map((k) => quellenLesen(k.text, typ === "word")); d.quellen = l.flatMap((x) => x.quellen); d.rest = d.quellen.length ? l.flatMap((x) => x.rest) : []; }
+  if (verz.length && !d.quellen.length) d.hinweise.push("Das Literaturverzeichnis konnte ich nicht in einzelne Quellen zerlegen. Es bleibt als Kapitel stehen, trag die Quellen bitte von Hand ein.");
   d.kapitel = d.kapitel.filter((k) => !WEG.test(k.titel.trim()) && !(VERZ.test(k.titel.trim()) && d.quellen.length));
   const bekannt = d.kapitel.filter((k) => GRUPPEN.some(([r]) => r.test(k.titel))).length, zeilen = d.seiten.flatMap((s) => s.split("\n")); d.module = moduleAus(zeilen); d.vorgaben = erkenne(d.seiten);
   if (/noten|leistungs(?:übersicht|nachweis|spiegel)|transcript|studienverlauf/.test(n)) plus("noten", 4); if (/notenspiegel|leistungsübersicht|transcript of records|notenübersicht/i.test(anfang)) plus("noten", 3); if (d.module.length >= 3) plus("noten", 3);
@@ -142,10 +145,11 @@ export function erkunde(d: Doku, typ: "word" | "pdf" | "text"): Doku {
   if (typ === "pdf") { if (doiAus(erste)) plus("literatur", 3); if (/\babstract\b|keywords|schlüsselwörter/i.test(erste)) plus("literatur", 2); if (/\bISSN\b|\bISBN\b|\bjournal\b|\bvol\. ?\d|zeitschrift für|verlag/i.test(erste)) plus("literatur", 2); if (/\b(?:19|20)\d\d\b/.test(n)) plus("literatur", 1); }
   if (typ === "word") plus("arbeit", 1); if (/einleitung|theorie|methodik|kapitel|bachelorarbeit|masterarbeit|thesis|hausarbeit|entwurf|fassung|fazit|diskussion/.test(n)) plus("arbeit", 3); if (bekannt >= 3) plus("arbeit", 4); else if (bekannt) plus("arbeit", 1);
   d.info = infoAus(d.vorn || (d.kapitel.length ? "" : erste || anfang), d.titel); if (d.info.matrikel || (d.info.name && d.info.art)) plus("arbeit", 3);
-  if (typ === "word" && d.quellen.length >= 3 && !d.kapitel.some((k) => k.text)) plus("quellenliste", 6); else if (/literaturverzeichnis|quellen|literaturliste/.test(n)) { if (!d.quellen.length) d.quellen = quellenAus(t); if (d.quellen.length) plus("quellenliste", 5); }
+  if (typ === "word" && d.quellen.length >= 3 && !d.kapitel.some((k) => k.text)) plus("quellenliste", 6); else if (/literaturverzeichnis|quellen|literaturliste/.test(n)) { if (!d.quellen.length) { const r = quellenLesen(t, typ !== "pdf"); d.quellen = r.quellen; d.rest = r.quellen.length ? r.rest : []; } if (d.quellen.length) plus("quellenliste", 5); }
   const l = (Object.entries(p) as [Art, number][]).sort((x, y) => y[1] - x[1]), [a, b] = l; d.art = a && a[1] >= 2 ? a[0] : typ === "pdf" ? "material" : "arbeit"; d.sicher = !!a && a[1] >= 4 && a[1] - (b?.[1] ?? 0) >= 2;
   d.frage = d.art === "arbeit" || d.art === "expose" || d.art === "notizen" ? frageAus(d.art === "arbeit" ? d.kapitel.filter((k) => GRUPPEN[0][0].test(k.titel)).map((k) => k.text).join(" ") || t.slice(0, 20000) : t) : {};
   const me = d.kapitel.filter((k) => GRUPPEN[2][0].test(k.titel)).map((k) => k.text).join(" ") || (d.art === "expose" ? t : ""); d.weg = /interview/i.test(me) ? "interview" : /fragebogen|umfrage|befragung/i.test(me) ? "umfrage" : /literaturarbeit|literaturrecherche|literature review/i.test(me) ? "literatur" : "";
+  if (d.rest.length) d.hinweise.push(`${d.rest.length} ${d.rest.length === 1 ? "Zeile" : "Zeilen"} aus dem Literaturverzeichnis konnte ich nicht zerlegen, zum Beispiel „${d.rest[0].slice(0, 80)}“. Sie ${d.rest.length === 1 ? "kommt" : "kommen"} zu deinen Unterlagen.`);
   if (!t.trim()) { d.art = "nicht"; d.sicher = true; d.fehler = typ === "pdf" ? "Diese PDF ist eingescannt und enthält nur Bilder von Seiten. Den Text darin kann ich nicht lesen." : "In dieser Datei steht kein Text."; }
   return d;
 }
@@ -163,8 +167,10 @@ export function doppelte(l: Doku[]): void {
 }
 
 /* ---------- Ablegen ---------- */
+/** Datei, deren Gliederung übernommen wird. Nur solange noch nichts geschrieben ist, sonst ginge Text verloren. */
+export const gliedert = (a: Arbeit, l: Doku[]): Doku | undefined => (a.kapitel.some((k) => k.text.trim()) ? undefined : l.find((d) => d.art === "arbeit" && d.gliederung));
 /** Gliederung, die nach dem Ablegen gilt */
-export const kuenftig = (a: Arbeit, l: Doku[]): Kapitel[] => { const g = l.find((d) => d.art === "arbeit" && d.gliederung); return g ? ergaenzt(g.kapitel, a.kapitel) : a.kapitel; };
+export const kuenftig = (a: Arbeit, l: Doku[]): Kapitel[] => { const g = gliedert(a, l); return g ? ergaenzt(g.kapitel, a.kapitel) : a.kapitel; };
 /** Eine halbfertige Arbeit hat noch nicht alle Kapitel: fehlende Hauptkapitel (z. B. Diskussion, Fazit) aus dem Plan an ihrer Stelle behalten */
 function ergaenzt(neu: Kapitel[], plan: Kapitel[]): Kapitel[] {
   const o = [...neu]; let nach = -1;
@@ -198,7 +204,7 @@ export function ablegen(alt: Arbeit, l: Doku[]): Ablage {
   const nimmQuelle = (e: Eintrag) => { const { buchstabe, ...q } = e; if (a.quellen.some((x) => (q.doi && x.doi.toLowerCase() === q.doi.toLowerCase()) || (glatt(x.titel) === glatt(q.titel) && x.jahr === q.jahr))) return; const da = a.quellen.map((x) => x.kuerzel), basis = kuerzelFuer(q, []); a.quellen.push({ ...structuredClone(q), kuerzel: buchstabe && !da.includes(basis + buchstabe) ? basis + buchstabe : kuerzelFuer(q, da) }); quellen++; };
   for (const d of dran) if (["arbeit", "expose", "literatur", "quellenliste"].includes(d.art) && !d.ohne.includes("quellen")) d.quellen.forEach(nimmQuelle);
   // 2. Gliederung
-  const g = dran.find((d) => d.art === "arbeit" && d.gliederung);
+  const g = gliedert(a, dran);
   if (g) { a.kapitel = seitenPlan(kuenftig(a, dran), a.kapitel); sag(`Gliederung mit ${mehr(a.kapitel.length, "Kapitel", "Kapiteln")} nach „${g.name}“`, "gliederung"); }
   const liste = [...a.kapitel];
   const anhaengen = (k: Kapitel, t: string) => { const da = new Set(absaetze(k.text)), v = verbinde(t, a.quellen), n = absaetze(v.text).filter((x) => !da.has(x)); if (!n.length) return; verbunden += v.zahl; offen += v.offen; k.text += `${k.text && !k.text.endsWith("\n") ? "\n" : ""}${n.join("\n")}`; k.fertig = false; neu.add(k.id); };
@@ -223,6 +229,7 @@ export function ablegen(alt: Arbeit, l: Doku[]): Ablage {
     }
     if (!d.ohne.includes("kommentare")) for (const k of d.kommentare) { const titel = d.kapitel[k.kapitel]?.titel ?? "", text = `${k.text}${k.stelle ? ` (zu „${k.stelle.slice(0, 80)}${k.stelle.length > 80 ? "…" : ""}“)` : ""}`; if (!k.text.trim() || a.aufgaben.some((x) => x.text === text)) continue; a.aufgaben.push({ id: neueId(), text, kapitel: a.kapitel.find((x) => glatt(x.titel) === glatt(titel))?.id ?? passendes(titel, a.kapitel)?.id ?? "", datum: "", erledigt: false, von: k.von }); aufgaben++; }
     const material = (art: string, kapitel: string) => { if (!a.unterlagen.some((u) => u.name === d.name && u.text === d.text)) a.unterlagen.push({ id: neueId(), name: d.name, art, text: d.text.slice(0, 1_500_000), kapitel, at: Date.now() }); };
+    if (d.rest.length && ["arbeit", "expose", "quellenliste"].includes(d.art)) { const text = d.rest.join("\n"), name = `Noch einzutragende Quellen aus ${d.name}`; if (!a.unterlagen.some((u) => u.name === name && u.text === text)) { a.unterlagen.push({ id: neueId(), name, art: "Quellen", text, kapitel: "", at: Date.now() }); sag(`${mehr(d.rest.length, "Zeile", "Zeilen")} aus dem Literaturverzeichnis nicht erkannt, liegt bei den Unterlagen`, "hochladen"); } }
     if (d.art === "leitfaden") { const v = d.vorgaben.filter((x) => !d.ohne.includes(x.was)); for (const x of v) Object.assign(a.info, x.setze); material("Leitfaden", ""); sag(v.length ? `${mehr(v.length, "Vorgabe", "Vorgaben")} deiner Hochschule eingestellt` : `„${d.name}“ bei den Unterlagen abgelegt`, "einrichten"); }
     else if (d.art === "expose") { material("Exposé", zuVon(d, a.kapitel)); sag(`Exposé „${d.name}“ bei den Unterlagen abgelegt`, "hochladen"); }
     else if (d.art === "material") { material("Material", zuVon(d, a.kapitel)); sag(`„${d.name}“ bei den Unterlagen abgelegt`, "hochladen"); }

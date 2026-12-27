@@ -9,7 +9,7 @@ import { e, el, fuss } from "./dom";
 interface Gesendet { id: string; art: string; kapitel: string; alt: string; neu: string }
 export function starteHilfe(link: RoomLink): void {
   document.body.classList.add("gast"); const haupt = el("m"), KEY = `bkb-studium-hilfe-${link.room}`;
-  let s: Stand | null = null, code = "", gesendet: Gesendet[] = [], offen: { k: string; i: number; art: "vorschlag" | "hinweis"; text: string } | null = null, meldung = "", name = "";
+  let ablauf = 0, s: Stand | null = null, code = "", gesendet: Gesendet[] = [], offen: { k: string; i: number; art: "vorschlag" | "hinweis"; text: string; alt: string } | null = null, meldung = "", name = "";
   try { gesendet = JSON.parse(localStorage.getItem(KEY) ?? "[]") as Gesendet[]; name = localStorage.getItem("bkb-studium-name") ?? ""; } catch { /* ohne Speicher */ }
   const schluss = (t: string, x: string) => { haupt.innerHTML = `<h1>${e(t)}</h1><p>${e(x)}</p>${fuss()}`; b.stop(); };
   haupt.innerHTML = "<p>Wird geöffnet …</p>";
@@ -21,14 +21,18 @@ export function starteHilfe(link: RoomLink): void {
     const neu = await oeffneHuelle(b.huelle!, code);
     if (!neu) { haupt.innerHTML = `<h1>Code eingeben</h1><p>Der Link ist zusätzlich geschützt. Den Code hat dir die Person geschickt, die ihn geteilt hat.</p>${code ? '<p class="fehler" role="alert">Der Code stimmt nicht.</p>' : ""}<form id="cf" class="bs"><input id="cw" class="feld kurz" inputmode="numeric" autocomplete="off" maxlength="12" aria-label="Code"><button class="b">Öffnen</button></form>${fuss()}`; el<HTMLInputElement>("cw").focus(); return; }
     if (neu.bis <= Date.now()) { schluss("Dieser Link ist abgelaufen", "Bitte um einen neuen Link."); return; }
-    s = neu; male();
+    s = neu; clearTimeout(ablauf); ablauf = window.setTimeout(() => schluss("Dieser Link ist abgelaufen", "Bitte um einen neuen Link."), Math.min(2 ** 31 - 1, neu.bis - Date.now()));
+    if (offen) { // angefangenen Text behalten, auch wenn sich die Absätze verschoben haben
+      const o = offen, l = neu.kapitel.find((k) => k.id === o.k)?.absaetze ?? [], i = l[o.i] === o.alt ? o.i : l.indexOf(o.alt); if (i >= 0) o.i = i; else { o.i = Math.max(0, Math.min(o.i, l.length - 1)); meldung = "Dieser Absatz wurde gerade geändert. Dein angefangener Text ist noch da."; }
+    }
+    male();
   }
   const lesbar = (p: string) => zerlege(p).map((x) => (typeof x === "string" ? e(x) : `<span class="tag">${e(s!.belege[x.roh] ?? x.roh)}</span>`)).join("");
   function male(): void {
     if (!s) return; const st = s, darf = st.recht !== "lesen";
     haupt.innerHTML = `<h1>${e(st.titel)}</h1><p class="why">Du siehst: <b>${e(st.was)}</b>. ${st.recht === "lesen" ? "Dieser Link ist nur zum Lesen." : `Tippe auf einen Absatz, um ${st.recht === "vorschlagen" ? "eine Änderung vorzuschlagen oder einen Hinweis zu schreiben" : "einen Hinweis zu schreiben"}. Übernommen wird nichts von allein.`} Der Link gilt bis ${datumDe(heute(new Date(st.bis)))}.</p>
     ${darf ? `<label class="fe">Dein Name<input id="hn" class="feld kurz" maxlength="60" value="${e(name)}" placeholder="damit klar ist, von wem es kommt"></label>` : ""}${meldung ? `<p class="gut" role="status">${e(meldung)}</p>` : ""}
-    ${st.kapitel.map((k) => `<section class="txt gt"><h2>${e(k.titel)}</h2>${k.absaetze.length ? k.absaetze.map((p, i) => { const auf = offen?.k === k.id && offen.i === i, meine = gesendet.filter((g) => g.kapitel === k.id && g.alt === p);
+    ${st.kapitel.map((k) => `<section class="txt gt"><h2>${e(k.titel)}</h2>${k.absaetze.length ? k.absaetze.map((p, i) => { const auf = offen?.k === k.id && offen.i === i, meine = gesendet.filter((g) => g.kapitel === k.id && (g.alt === p || (g.art === "vorschlag" && g.neu === p)));
       return `<div class="ga">${/^\[Bild: /.test(p) ? `<p class="k">${e(p.slice(1, -1))}</p>` : darf && !auf ? `<button type="button" class="gp" data-k="${e(k.id)}" data-i="${i}">${lesbar(p)}</button>` : `<p>${lesbar(p)}</p>`}${auf ? editor(p, st) : ""}${meine.map((g) => `<p class="gs"><b>${g.art === "vorschlag" ? "Dein Vorschlag" : "Dein Hinweis"}</b> <span class="tag ${st.antwort[g.id] === "ja" ? "" : "o"}">${{ ja: "übernommen", nein: "nicht übernommen", offen: "angekommen" }[st.antwort[g.id] ?? "offen"]}</span><br>${g.art === "vorschlag" ? unterschied(g.alt, g.neu).map((x) => (x.art === "weg" ? `<del>${e(x.t)}</del>` : x.art === "neu" ? `<mark class="m">${e(x.t)}</mark>` : e(x.t))).join("") : e(g.neu)}</p>`).join("")}</div>`; }).join("") : '<p class="k">Hier steht noch nichts.</p>'}</section>`).join("")}${fuss()}`;
     haupt.querySelector<HTMLTextAreaElement>("#ht")?.focus();
   }
@@ -37,11 +41,11 @@ export function starteHilfe(link: RoomLink): void {
   haupt.addEventListener("input", (ev) => { const t = ev.target as HTMLInputElement; if (t.id === "hn") { name = t.value; try { localStorage.setItem("bkb-studium-name", name); } catch { /* voll */ } } if (t.id === "ht" && offen) offen.text = t.value; });
   haupt.addEventListener("click", (ev) => {
     const k = (ev.target as Element).closest<HTMLElement>("button"); if (!k || !s) return;
-    if (k.dataset.k) { offen = { k: k.dataset.k, i: Number(k.dataset.i), art: s.recht === "vorschlagen" ? "vorschlag" : "hinweis", text: "" }; meldung = ""; male(); }
+    if (k.dataset.k) { offen = { k: k.dataset.k, i: Number(k.dataset.i), art: s.recht === "vorschlagen" ? "vorschlag" : "hinweis", text: "", alt: s.kapitel.find((x) => x.id === k.dataset.k)?.absaetze[Number(k.dataset.i)] ?? "" }; meldung = ""; male(); }
     else if (k.dataset.art && offen) { offen = { ...offen, art: k.dataset.art as "vorschlag" | "hinweis", text: "" }; male(); }
     else if (k.id === "hx") { offen = null; male(); }
     else if (k.id === "hv" && offen) void (async () => {
-      const o = offen!, alt = s!.kapitel.find((x) => x.id === o.k)?.absaetze[o.i] ?? "", neu = el<HTMLTextAreaElement>("ht").value.trim();
+      const o = offen!, alt = o.alt, neu = el<HTMLTextAreaElement>("ht").value.trim();
       if (!neu || (o.art === "vorschlag" && neu === alt)) { el("ht").focus(); return; }
       if (neu.length > MAX_SEALED / 4) return;
       (k as HTMLButtonElement).disabled = true; k.textContent = "Wird gesendet …";

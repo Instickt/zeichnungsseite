@@ -10,7 +10,8 @@ export const roemisch = (n: number): string => { let o = ""; for (const [w, z] o
 interface Wort { t: string; l: Lauf }
 const woerter = (laeufe: Lauf[]): Wort[] => laeufe.flatMap((l) => (l.fuss ? [{ t: "", l }] : (l.t.match(/\s*\S+\s*$|\s*\S+/g) ?? [l.t]).map((t) => ({ t, l }))));
 
-export function umbruch(a: Arbeit, mess: HTMLElement): Ergebnis {
+/** `ki` = auffällige Absätze der KI-Prüfung („Kapitel\\nAbsatz“), nur zum Hervorheben am Bildschirm */
+export function umbruch(a: Arbeit, mess: HTMLElement, ki = new Set<string>()): Ergebnis {
   const { text, literatur, bilder } = satz(a), i = a.info, seiten: Seite[] = [], zahl = new Map<string, string>(), bildSeite = new Map<number, string>();
   const offen = new Set(a.beitraege.filter((b) => b.stand === "offen").map((b) => `${b.kapitel}\n${b.alt.trim()}`));
   const stil = `padding:${i.oben}mm ${i.rechts}mm ${i.unten}mm ${i.links}mm;font:${i.punkt}pt/${i.zeile} "${i.schrift}",${i.schrift === "Arial" ? "Helvetica,sans-serif" : "Georgia,serif"}`;
@@ -65,7 +66,7 @@ export function umbruch(a: Arbeit, mess: HTMLElement): Ergebnis {
       const breit = 210 - i.links - i.rechts, hoch = Math.min(130, (breit * b.bild.h) / b.bild.w); im.style.cssText = `width:${(hoch * b.bild.w) / b.bild.h}mm;height:${hoch}mm`;
       f.append(im, h("figcaption", "", `Abbildung ${b.nr}: ${b.bild.titel}${quelleBild(b.bild)}`)); ganz(f, art, b.kap); bildSeite.set(b.nr, nummer());
     } else if (b.art === "lit") absatz(b.nr ? [{ t: `[${b.nr}] ` }, ...b.laeufe] : b.laeufe, "bl-lit", art, "");
-    else absatz(b.punkt ? [{ t: "•  " }, ...b.laeufe] : b.laeufe, `${b.punkt ? "bl-punkt" : ""}${offen.has(`${b.kap}\n${b.roh}`) ? " bl-vorschlag" : ""}`.trim(), art, b.kap);
+    else absatz(b.punkt ? [{ t: "•  " }, ...b.laeufe] : b.laeufe, `${b.punkt ? "bl-punkt" : ""}${offen.has(`${b.kap}\n${b.roh}`) ? " bl-vorschlag" : ki.has(`${b.kap}\n${b.roh}`) ? " bl-ki" : ""}`.trim(), art, b.kap);
   };
 
   neu("text"); for (const b of text) setzen(b, "text");

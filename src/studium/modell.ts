@@ -17,7 +17,7 @@ export interface Info {
   ki: "offen" | "nein" | "ja";
 }
 export interface Frage { thema: string; gruppe: string; ort: string; zeit: string; frage: string }
-export interface Kapitel { id: string; ebene: 1 | 2 | 3; titel: string; text: string; seiten: number; fertig: boolean }
+export interface Kapitel { id: string; ebene: 1 | 2 | 3; titel: string; text: string; seiten: number; fertig: boolean; /** ein Satz: was dieses Kapitel zur Forschungsfrage beiträgt */ kern?: string }
 export interface Stelle { id: string; seite: string; text: string }
 export interface Quelle {
   id: string; kuerzel: string; typ: "artikel" | "buch" | "beitrag" | "web";
@@ -90,7 +90,7 @@ export function pruefeDatei(roh: unknown): Arbeit | null {
     v: 1, info,
     frage: { thema: text(f.thema), gruppe: text(f.gruppe), ort: text(f.ort), zeit: text(f.zeit), frage: text(f.frage) },
     methode: { weg: eins(m.weg, ["", "umfrage", "interview", "literatur"], ""), warum: text(m.warum), haken: nummern(m.haken) },
-    kapitel: liste(r.kapitel).map((k) => ({ id: kennung(k.id), ebene: zahl(k.ebene, 1, 1, 3) as 1 | 2 | 3, titel: text(k.titel, 300), text: text(k.text, 2_000_000), seiten: zahl(k.seiten, 0, 0, 500), fertig: wahr(k.fertig) })),
+    kapitel: liste(r.kapitel).map((k) => ({ id: kennung(k.id), ebene: zahl(k.ebene, 1, 1, 3) as 1 | 2 | 3, titel: text(k.titel, 300), text: text(k.text, 2_000_000), seiten: zahl(k.seiten, 0, 0, 500), fertig: wahr(k.fertig), ...(text(k.kern, 1000) ? { kern: text(k.kern, 1000) } : {}) })),
     quellen: liste(r.quellen).map((q) => ({
       id: kennung(q.id), kuerzel: text(q.kuerzel, 120), typ: eins(q.typ, ["artikel", "buch", "beitrag", "web"], "buch"), autoren: Array.isArray(q.autoren) ? q.autoren.map((a) => text(a, 200)).filter(Boolean) : [],
       jahr: text(q.jahr, 10), titel: text(q.titel, 1000), zeitschrift: text(q.zeitschrift, 500), band: text(q.band, 40), heft: text(q.heft, 40), seiten: text(q.seiten, 40), verlag: text(q.verlag, 300), ort: text(q.ort, 200),
@@ -120,11 +120,11 @@ export const woerter = (t: string): number => (t.replace(/\[[^\]\n]*\]/g, " ").m
 
 /**
  * Vorschlag übernehmen: genau den Absatz ersetzen, den die andere Person gesehen hat.
- * null = der Absatz wurde inzwischen geändert, dann entscheidet der Mensch von Hand.
+ * null = der Absatz wurde inzwischen geändert oder steht mehrmals im Kapitel, dann entscheidet der Mensch von Hand.
  */
 export function uebernimm(kapitelText: string, alt: string, neu: string): string | null {
   const zeilen = kapitelText.split("\n"), i = zeilen.findIndex((z) => z.trim() === alt.trim());
-  if (i < 0 || !alt.trim()) return null;
+  if (i < 0 || !alt.trim() || zeilen.some((z, j) => j > i && z.trim() === alt.trim())) return null;
   zeilen[i] = neu.trim();
   return zeilen.join("\n");
 }

@@ -57,6 +57,8 @@ export function pruefeBeitrag(roh: unknown, f: Freigabe): Beitrag | null {
   const b = (roh as Nachricht | null)?.b;
   if (!b || f.recht === "lesen" || typeof b.id !== "string" || !new RegExp(`^${f.room.slice(0, 6)}-[\\w-]{4,20}$`).test(b.id) || (b.art !== "vorschlag" && b.art !== "hinweis") || (b.art === "vorschlag" && f.recht !== "vorschlagen")) return null;
   if (!f.umfang.includes(b.kapitel) || [b.alt, b.neu, b.name].some((t) => typeof t !== "string") || !b.neu.trim() || b.neu.length > 20000 || b.alt.length > 50000) return null;
+  // nach Ablauf gilt der Link nicht mehr
+  if (Number.isFinite(b.at) ? b.at > f.bis : Date.now() > f.bis) return null;
   return { id: b.id, art: b.art, kapitel: b.kapitel, alt: b.alt.replace(/\n/g, " "), neu: b.art === "vorschlag" ? b.neu.replace(/\s*\n+\s*/g, " ").trim() : b.neu.trim(), name: b.name.slice(0, 60).trim() || "Ohne Namen", at: Number.isFinite(b.at) ? Math.min(Date.now(), b.at) : Date.now(), stand: "offen" };
 }
 
@@ -71,13 +73,14 @@ export class Postfach {
     const soll = new Map(this.hole().freigaben.map((f) => [f.room, f]));
     for (const [r, v] of this.offen) if (!soll.has(r)) { v.c.stop(); this.offen.delete(r); }
     for (const f of soll.values()) {
-      if (f.bis <= Date.now()) { if (await beende(f)) this.weg(f.room); continue; }
-      if (this.offen.has(f.room)) continue;
+      const zu = () => f.bis <= Date.now(), schluss = async () => { if (await beende(f)) { this.offen.get(f.room)?.c.stop(); this.offen.delete(f.room); this.weg(f.room); } };
+      // abgelaufen: was rechtzeitig kam, wird beim Verbinden noch abgeholt, erst dann ist der Raum weg
+      const da = this.offen.get(f.room); if (da) { if (zu() && da.da) await schluss(); continue; }
       const nimm = async (roh: unknown[]) => { const g = this.hole().freigaben.find((y) => y.room === f.room); if (!g) return; const da = new Set(this.hole().beitraege.map((b) => b.id)), gut = roh.map((r) => pruefeBeitrag(r, g)).filter((b): b is Beitrag => !!b && !da.has(b.id) && !!da.add(b.id)); if (gut.length) await this.neu(gut); };
       const v = { da: false, letzter: "", c: null as unknown as RoomClient };
       v.c = new RoomClient(LIVE.api, { room: f.room, key: f.key, token: f.owner }, { ...nichts,
         // erst auf dem Gerät sichern (nimm), dann den Raum mit dem neuen Stand aufräumen
-        hello: (h: Hello) => void nimm(h.ops).then(() => { v.da = true; v.letzter = ""; this.bald(100); }), op: (d) => void nimm([d]).then(() => this.bald(100)), snapPlease: () => { v.letzter = ""; this.bald(0); },
+        hello: (h: Hello) => void nimm(h.ops).then(() => { if (zu()) { void schluss(); return; } v.da = true; v.letzter = ""; this.bald(100); }), op: (d) => void nimm([d]).then(() => this.bald(100)), snapPlease: () => { v.letzter = ""; this.bald(0); },
         status: (s) => { if (s === "offline") v.da = false; }, end: (w) => { this.offen.delete(f.room); if (w === "gone") this.weg(f.room); },
       }, () => "Besitzerin");
       this.offen.set(f.room, v); void v.c.start();
@@ -87,7 +90,7 @@ export class Postfach {
   bald(ms = 4000): void { clearTimeout(this.uhr); this.uhr = window.setTimeout(() => void this.schicke(), ms); }
   private async schicke(): Promise<void> {
     const a = this.hole();
-    for (const f of a.freigaben) { const v = this.offen.get(f.room); if (!v?.da) continue; const s = standFuer(a, f, f.room), t = JSON.stringify(s); if (t === v.letzter) continue; v.letzter = t; await v.c.snap(await huelle(s, f.code)); }
+    for (const f of a.freigaben) { const v = this.offen.get(f.room); if (!v?.da) continue; const s = standFuer(a, f, f.room), t = JSON.stringify(s); if (t === v.letzter) continue; v.letzter = t; await v.c.snap(await huelle(s, f.code)); void v.c.op(v.c.nextRef(), { v: 1, neu: 1 }); }
   }
   stop(): void { for (const v of this.offen.values()) v.c.stop(); this.offen.clear(); }
 }
@@ -95,11 +98,16 @@ export class Postfach {
 /** Seite der helfenden Person */
 export class Besuch {
   private c: RoomClient; private warten = new Map<number, (ok: boolean) => void>(); huelle: Huelle | null = null;
-  constructor(readonly link: RoomLink, bereit: () => void, ende: (warum: string) => void) {
-    this.c = new RoomClient(LIVE.api, link, { ...nichts, hello: (h) => { this.huelle = h.snap as Huelle; if (this.huelle?.v === 1) bereit(); else ende("link"); }, op() {}, snapPlease() {}, status() {}, end: ende, ack: (r) => { this.warten.get(r)?.(true); this.warten.delete(r); }, denied: () => { for (const f of this.warten.values()) f(false); this.warten.clear(); } }, () => "Hilfe");
+  constructor(readonly link: RoomLink, private bereit: () => void, private ende: (warum: string) => void) { this.c = this.neu(); }
+  private neu(): RoomClient {
+    const { link, bereit, ende } = this;
+    return new RoomClient(LIVE.api, link, { ...nichts, hello: (h) => { this.huelle = h.snap as Huelle; if (this.huelle?.v === 1) bereit(); else ende("link"); }, op: (d) => { if ((d as { neu?: unknown } | null)?.neu === 1) this.frisch(); }, snapPlease() {}, status() {}, end: ende, ack: (r) => { this.warten.get(r)?.(true); this.warten.delete(r); }, denied: () => { for (const f of this.warten.values()) f(false); this.warten.clear(); } }, () => "Hilfe");
   }
+  private uhr = 0; private aus = false;
+  /** Die Arbeit wurde geändert: neuen Stand holen, aber nie, während gerade etwas gesendet wird */
+  private frisch(): void { clearTimeout(this.uhr); this.uhr = window.setTimeout(() => { if (this.aus) return; if (this.warten.size) { this.frisch(); return; } this.c.stop(); this.c = this.neu(); void this.c.start(); }, 400); }
   start(): void { void this.c.start(); }
-  stop(): void { this.c.stop(); }
+  stop(): void { this.aus = true; clearTimeout(this.uhr); this.c.stop(); }
   /** true = beim Server angekommen */
   async sende(b: { art: Beitrag["art"]; kapitel: string; alt: string; neu: string; name: string }): Promise<string | null> {
     const id = `${this.link.room.slice(0, 6)}-${neueId()}`, ref = this.c.nextRef(), an = new Promise<boolean>((ok) => { this.warten.set(ref, ok); setTimeout(() => { if (this.warten.delete(ref)) ok(false); }, 12_000); });
