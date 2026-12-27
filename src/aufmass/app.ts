@@ -19,7 +19,7 @@ import { icon } from "../icons";
 import { Anchor, share as shareOf } from "./anchor";
 import { CORNER_NEAR, cornerNear, type Seen } from "./corner";
 import { gripTo, moveGrip, runGrips, swing, type Grip } from "./grips";
-import { areaOf, cornerTop, edgesOf, hitWall, setWall, squareShape, wallFoot } from "./shape";
+import { areaOf, cornerTop, edgesOf, hitWall, setWall, squareShape, squareTol, wallFoot } from "./shape";
 import { edgeNear, solveSpot, sortLooks, vague, type Look } from "./locate";
 import { fitShot, recast, wallsToMeasure, type Truth } from "./scale";
 import { keepOpenings, retilt, searchRoom, type Front, type OpeningBox, type View } from "./openings";
@@ -794,12 +794,12 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
   const camOf = (x: Shape): NonNullable<Shape["cam"]> => ({ eye: eyeOn, reach: tracker?.reach ?? 0, tilt: tiltOn, pts: (x.raw ?? x.pts).map((p) => ({ ...add(p, x.at, -1), z: 0 })), tops: [], ...(x.wall ? { open: true } : {}), truth: { walls: [], height: null } });
   /** Raum aus den Blicken und den echten Maßen neu rechnen. false = die Maße passen nicht zu dem, was die Kamera gesehen hat */
   function calc(x: Shape): boolean {
-    const c = x.cam!, r = fitShot(c, c.truth), eye = !r ? 0 : c.up ? (r.height ?? 0) - r.eye : r.eye; if (!r || eye < 700 || eye > 2300) return false;
+    const c = x.cam!, r = fitShot(c, c.truth, squareTol(x)), eye = !r ? 0 : c.up ? (r.height ?? 0) - r.eye : r.eye; if (!r || eye < 700 || eye > 2300) return false;
     const k = eye / eyeOn, tilt = c.tilt + (c.up ? -r.tilt : r.tilt), far = !s.scaled && !onward && !s.runs.some((q) => q.legs.some((l) => l.typed || l.through));
     // Was vorher mit der alten Handyhöhe gemessen ist, wächst im selben Verhältnis mit
     if (far && Math.abs(k - 1) > 0.002) { const mine = s.shapes; s.shapes = mine?.filter((y) => y !== x); rescale(s, k, x.at); s.shapes = mine; }
     x.raw = r.pts.map((p) => add(x.at, p)); if (r.height) x.height = r.height;
-    keepOpenings(x, () => { x.pts = (x.open ? null : squareShape(x)) ?? x.raw!; for (const w of c.truth.walls) exact(x, w.i, w.mm); });
+    keepOpenings(x, () => { x.pts = r.square?.map((p) => add(x.at, p)) ?? (x.open ? null : squareShape(x)) ?? x.raw!; for (const w of c.truth.walls) exact(x, w.i, w.mm); });
     s.scaled = true; setEye(eye, Math.max(-8, Math.min(8, tilt))); return true;
   }
   /** Eine einzelne Wand rückt an beiden Ecken gleich weit, im Raum rücken die Nachbarn mit */

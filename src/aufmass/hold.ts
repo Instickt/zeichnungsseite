@@ -8,9 +8,22 @@
  */
 import type { View } from "./openings";
 import { add, cross, dot, mul, unit, v3, type V3 } from "./geo";
-import { patchOf, shiftOf, type Patch } from "./anchor";
+import { curveOf, patchOf, peakOf, type Patch } from "./anchor";
 
-const RAD = Math.PI / 180, N = 9, wrap = (d: number) => ((d % 360) + 540) % 360 - 180;
+/** so weit darf der Sensor nach einer Runde danebenliegen (Grad) */
+const SEEK = 24;
+/** so weit ist eine Wand vermutlich weg (mm) */
+const FARWALL = 2800;
+/** Der Körper steht: So weit weicht er üblicherweise vom gedachten Kreis ab, und so schnell wandert er (mm, mm je Wurzel Sekunde) */
+const PULL = 70, DRIFT = 30;
+/**
+ * Wie weit das Bild dem Drehsensor widersprechen darf (Anteil der Drehung). Sehr wenig: Nahe Wände ziehen im Bild schneller vorbei, und solange
+ * ihre Entfernung nur geschätzt ist, sieht das genauso aus wie ein falscher Drehsensor. Erst eine ganze Runde zeigt dessen Fehler wirklich
+ */
+const GAIN = 0.0015, TURN = 0.004, LEARN = 0.002;
+/** So unsicher ist die vermutete Entfernung der Wände: gemeinsam für alle, je Drehung um 57 Grad dazu, und für den einzelnen Punkt (Anteil) */
+const WIDE = 0.35, NEXT = 0.2, COMMON = 0.1;
+const RAD = Math.PI / 180, N = 10, wrap = (d: number) => ((d % 360) + 540) % 360 - 180;
 /** Lage laut Sensor: Blick, rechts, oben */
 export interface Axes { f: V3; r: V3; u: V3 }
 export interface Pic { w: number; h: number; px: ArrayLike<number> }
@@ -27,7 +40,14 @@ interface Mark {
   /** Drehweg beim ersten Sehen (Grad) */
   way: number;
   tried: number; found: number; seen: number;
+  /** Entfernung nur vermutet (Wand), nicht aus der Handyhöhe (Boden) */
+  free: boolean;
 }
+/**
+ * Drehweg vom Start bis zu einer Richtung (Grad), wenn man sich zwischen `least` und `most` bewegt hat. Kurz vor der Startrichtung: am Anfang
+ * gesetzt, wenn man dort schon hingeschaut hat, sonst erst am Ende der Runde
+ */
+export function wayTo(deg: number, least: number, most: number): number { const d = ((deg % 360) + 360) % 360, up = d <= most + 8, down = d - 360 >= least - 8; return up && !(down && d > 180) ? d : d - 360; }
 /** Rauschen der Kamera glätten (1-2-1 in beide Richtungen) */
 function soft({ w, h, px }: Pic): Float32Array {
   const a = new Float32Array(w * h), b = new Float32Array(w * h);
@@ -46,16 +66,18 @@ export class Hold {
   private C: [V3, V3, V3] = [v3(1, 0, 0), v3(0, 1, 0), v3(0, 0, 1)];
   /** Abweichung vom gedachten Kreis (mm) */
   p = v3(0, 0, 0);
+  /** So viel näher sind die Wände als vermutet (Logarithmus). Gemeinsam für alle, sonst hält man nahe Wände für einen falschen Drehsensor */
+  private wide = 0;
   /** Blickwinkel: ln(Brennweite / angenommene Brennweite) */
   zoom = 0;
   /** So viel später kommt das Bild (s) */
   lag: number;
   /** Anteil, den der Drehsensor je Drehung zu viel zeigt */
   gain = 0;
-  private way = 0; private last: number | null = null; private closed = false; private closing: { sum: number; n: number; way: number } | null = null; private sum = 0; private hint: { deg: number; sum: number } | null = null; private fresh = 0; private from = { yaw: 0, way: 0 }; private keys: (Patch & { way: number; v: View; fov: number })[] = [];
+  private way = 0; private last: number | null = null; private closed = false; private closing: { sum: number; n: number; way: number } | null = null; private sum = 0; /** Stimmen je Blickrichtung: Um wie viel Grad liegt der Sensor daneben? */ private votes = new Map<number, Float32Array>(); private fresh = 0; private from = { yaw: 0, way: 0 }; private keys: (Patch & { way: number; v: View; fov: number })[] = [];
   /** Einmal ganz herum: Was unterwegs gesetzt ist, liegt anteilig daneben. `by` = so viel muss es gedreht werden (Grad), je nach Richtung */
   onRound: (by: (yaw: number) => number) => void = () => {};
-  private most = 0;
+  private most = 0; private least = 0;
   private P: number[][];
   private marks: Mark[] = [];
   private n = 0;
@@ -63,7 +85,7 @@ export class Hold {
   good = 0;
   constructor(private o: { eye: number; reach: number; fov: number; /** Blickwinkel ist schon bekannt */ sureFov?: boolean; lag?: number }) {
     this.lag = o.lag ?? 0.05;
-    const s = [0.02, 0.02, 0.001, 60, 60, 20, o.sureFov ? 0.02 : 0.1, 0.04, 0.01];
+    const s = [0.02, 0.02, 0.001, 60, 60, 20, o.sureFov ? 0.02 : 0.1, 0.04, GAIN, WIDE];
     this.P = s.map((x, i) => s.map((_, j) => (i === j ? x * x : 0)));
   }
   get fov(): number { return 2 * Math.atan(Math.tan(this.o.fov * RAD / 2) / Math.exp(this.zoom)) / RAD; }
@@ -78,7 +100,7 @@ export class Hold {
     for (const m of this.marks) { const l = Math.hypot(m.f.x, m.f.y); m.o = v3(m.o.x, m.o.y, m.o.z * k); m.rho /= k; m.vr /= k * k; if (tilt && l > 0.05) { const w = mul(v3(-m.f.y / l, m.f.x / l, 0), tilt * RAD); m.f = spin(w, m.f); m.r = spin(w, m.r); m.u = spin(w, m.u); } }
   }
   /** Von einer anderen Stelle aus sieht alles anders aus */
-  forget(): void { this.marks = []; this.keys = []; this.hint = null; this.way = 0; this.last = null; this.closed = false; this.closing = null; this.p = v3(0, 0, 0); }
+  forget(): void { this.marks = []; this.keys = []; this.votes.clear(); this.way = 0; this.last = null; this.closed = false; this.closing = null; this.p = v3(0, 0, 0); }
   /** Von außen gedreht (Grad um die Senkrechte) */
   turnBy(deg: number): void { const w = v3(0, 0, deg * RAD); this.C = this.C.map((c) => spin(w, c)) as [V3, V3, V3]; this.P[2][2] += (0.5 * RAD) ** 2; }
   /** Der Fehler ist nach und nach beim Drehen entstanden (Grad je Grad): auch die gemerkten Punkte anteilig drehen */
@@ -99,8 +121,8 @@ export class Hold {
     const dz = w.z * dt; this.C = this.C.map((c) => spin(v3(0, 0, -this.gain * dz), c)) as [V3, V3, V3]; for (let i = 0; i < N; i++) this.P[2][i] -= dz * this.P[8][i]; for (let i = 0; i < N; i++) this.P[i][2] -= dz * this.P[i][8];
     const { w: W, h: H } = pic, cx = W / 2 - 0.5, cy = H / 2 - 0.5, m0 = Math.max(W, H) / 2 / Math.tan((this.o.fov * RAD) / 2), T = this.axes(s), speed = Math.hypot(w.x, w.y, w.z), turned = speed * dt, P = this.P;
     // Zwischen zwei Bildern: Der Drehsensor läuft beim Drehen weg, der Körper wandert etwas
-    const jog = Math.min(0.5, dt), q = [0.004, 0.004, 0.0015].map((x) => x * x * jog); q[2] += (0.004 * turned) ** 2 + 1e-9; q[0] += (0.01 * turned) ** 2; q[1] += (0.01 * turned) ** 2;
-    for (let i = 0; i < 3; i++) P[i][i] += q[i]; for (let i = 3; i < 6; i++) P[i][i] += (i < 5 ? 60 : 15) ** 2 * jog; P[7][7] += 1e-6 * jog;
+    const jog = Math.min(0.5, dt), q = [0.004, 0.004, 0.0015].map((x) => x * x * jog); q[2] += (TURN * turned) ** 2 + 1e-9; q[0] += (0.01 * turned) ** 2; q[1] += (0.01 * turned) ** 2;
+    for (let i = 0; i < 3; i++) P[i][i] += q[i]; for (let i = 3; i < 6; i++) P[i][i] += (i < 5 ? DRIFT : 15) ** 2 * jog; P[7][7] += 1e-6 * jog; P[9][9] = Math.min(WIDE * WIDE, P[9][9] + NEXT * NEXT * turned);
     // Ohne Halt zieht es langsam zurück zum gedachten Kreis; oben und unten kennt der Sensor
     const lean = cross(v3(0, 0, 1), this.fix(v3(0, 0, 1)));
     const at = (X: V3, D: number[] | null): [number, number] | null => {
@@ -108,8 +130,8 @@ export class Hold {
       const v = v3(X.x - o.x - (D ? D[3] : 0), X.y - o.y - (D ? D[4] : 0), X.z - o.z - (D ? D[5] : 0)), z = dot(v, f); return z < 50 ? null : [cx + (dot(v, r) / z) * k, cy - (dot(v, u) / z) * k];
     };
     const dir = (k: Mark, x = k.x, y = k.y, dz = 0): V3 => { const m = m0 * Math.exp(this.zoom + dz); return unit(add(add(k.f, k.r, x / m), k.u, -y / m)); };
-    const pos = (k: Mark, rho = k.rho, dz = 0): V3 => add(k.o, dir(k, k.x, k.y, dz), 1 / rho), EPS = [1e-3, 1e-3, 1e-3, 10, 10, 10, 1e-2, speed > 0.05 ? 1e-2 : 0, 0];
-    { const y = Math.atan2(T.f.y, T.f.x) / RAD; if (this.last !== null) this.way += wrap(y - this.last); this.last = y; if (!this.marks.length) { this.from = { yaw: y, way: this.way }; this.most = this.way; } if (!this.closed) this.most = Math.max(this.most, this.way); }
+    const near = (k: Mark, rho = k.rho, dn = 0) => (k.free ? rho * Math.exp(this.wide + dn) : rho), pos = (k: Mark, rho = k.rho, dz = 0, dn = 0): V3 => add(k.o, dir(k, k.x, k.y, dz), 1 / near(k, rho, dn)), EPS = [1e-3, 1e-3, 1e-3, 10, 10, 10, 1e-2, speed > 0.05 ? 1e-2 : 0, 0, 1e-2];
+    { const y = Math.atan2(T.f.y, T.f.x) / RAD; if (this.last !== null) this.way += wrap(y - this.last); this.last = y; if (!this.marks.length) { this.from = { yaw: y, way: this.way }; this.most = this.least = this.way; } if (!this.closed) { this.most = Math.max(this.most, this.way); this.least = Math.min(this.least, this.way); } }
     const L = soft(pic);
     const inside = (x: number, y: number, b: number) => x > b && y > b && x < W - 1 - b && y < H - 1 - b;
 
@@ -122,12 +144,12 @@ export class Hold {
     const hits: Hit[] = [], tpl = new Float32Array((2 * HALF + 1) ** 2);
     for (const { k, x, y } of use) {
       const J: number[][] = [[], []]; let bad = false;
-      for (let i = 0; i < N; i++) { if (!EPS[i]) { J[0].push(0); J[1].push(0); continue; } const D = new Array(N).fill(0); D[i] = EPS[i]; const q = at(pos(k, k.rho, D[6]), D); if (!q) { bad = true; break; } J[0].push((q[0] - x) / EPS[i]); J[1].push((q[1] - y) / EPS[i]); }
+      for (let i = 0; i < N; i++) { if (!EPS[i]) { J[0].push(0); J[1].push(0); continue; } const D = new Array(N).fill(0); D[i] = EPS[i]; const q = at(pos(k, k.rho, D[6], D[9]), D); if (!q) { bad = true; break; } J[0].push((q[0] - x) / EPS[i]); J[1].push((q[1] - y) / EPS[i]); }
       if (bad) continue; const er = k.rho * 0.01, qr = at(pos(k, k.rho + er), null); if (!qr) continue; const jr: [number, number] = [(qr[0] - x) / er, (qr[1] - y) / er];
       const PJ = J.map((j) => P.map((row) => row.reduce((a, v, i) => a + v * j[i], 0))), sxx = J[0].reduce((a, v, i) => a + v * PJ[0][i], 0) + jr[0] ** 2 * k.vr + k.va * m0 * m0, syy = J[1].reduce((a, v, i) => a + v * PJ[1][i], 0) + jr[1] ** 2 * k.vr + k.va * m0 * m0;
       const rx = Math.min(16, Math.ceil(2.6 * Math.sqrt(sxx) + 1.5)), ry = Math.min(16, Math.ceil(2.6 * Math.sqrt(syy) + 1.5));
       // So sieht der gemerkte Ausschnitt von hier aus aus
-      const qa = at(add(k.o, dir(k, k.x + 6), 1 / k.rho), null), qb = at(add(k.o, dir(k, k.x, k.y + 6), 1 / k.rho), null); if (!qa || !qb) continue;
+      const qa = at(add(k.o, dir(k, k.x + 6), 1 / near(k)), null), qb = at(add(k.o, dir(k, k.x, k.y + 6), 1 / near(k)), null); if (!qa || !qb) continue;
       const a = (qa[0] - x) / 6, c = (qa[1] - y) / 6, b = (qb[0] - x) / 6, d = (qb[1] - y) / 6, det = a * d - b * c; if (det < 0.4 || det > 2.5) continue;
       let mean = 0, i = 0, out = false; for (let v = -HALF; v <= HALF && !out; v++) for (let h = -HALF; h <= HALF; h++) { const sx = (d * h - b * v) / det + BIG, sy = (-c * h + a * v) / det + BIG, ix = Math.floor(sx), iy = Math.floor(sy); if (ix < 0 || iy < 0 || ix >= SIDE - 1 || iy >= SIDE - 1) { out = true; break; } const fx = sx - ix, fy = sy - iy, g = iy * SIDE + ix, G = k.patch; mean += tpl[i++] = (G[g] * (1 - fx) + G[g + 1] * fx) * (1 - fy) + (G[g + SIDE] * (1 - fx) + G[g + SIDE + 1] * fx) * fy; }
       if (out) continue; mean /= i; let tt = 0; for (let j = 0; j < i; j++) { tpl[j] -= mean; tt += tpl[j] ** 2; } if (tt < 200) continue;
@@ -147,21 +169,30 @@ export class Hold {
     // Einmal herum: Was am Anfang gemerkt wurde, hat das letzte Wort. Vorher muss das ganze Bild sagen, wie weit der Sensor danebenliegt
     const far = (way: number) => Math.abs(this.way - way) > 200;
     if (!this.closed && !this.closing) {
-      if (!list.some((l) => far(l.k.way)) && this.hint === null) this.fresh = this.sum;
+      if (!list.some((l) => far(l.k.way)) && !this.votes.size) this.fresh = this.sum;
       keep = keep.filter((h) => !far(h.k.way));
-      if (speed < 0.45 && (this.n % 2 === 0 || this.hint !== null || this.keys.some((k) => far(k.way)))) {
-        const yaw = Math.atan2(T.f.y, T.f.x) / RAD, v = { ...pic, px: soft({ w: W, h: H, px: L }), o: this.place(T.f), ...T }, me = patchOf(v, yaw, this.fov), near = this.keys.filter((k) => far(k.way) && Math.abs(wrap(k.yaw - yaw)) < 14).sort((a, b) => Math.abs(wrap(a.yaw - yaw)) - Math.abs(wrap(b.yaw - yaw))).slice(0, 5);
-        // Nicht das nächste Bild zählt, sondern das, das am deutlichsten passt
-        // Früh gemerkte Bilder kannten den Blickwinkel noch nicht genau: neu auslegen
-        for (const k of near) if (Math.abs(k.fov - this.fov) > 0.5) { Object.assign(k, patchOf(k.v, k.yaw, this.fov)); k.fov = this.fov; }
-        let old = near[0], hit: ReturnType<typeof shiftOf> = null; for (const k of near) { const h = shiftOf(k, me, 0.28, 0.035); if (h && (!hit || h.lead > hit.lead)) { hit = h; old = k; } }
-        // Ein klares Bild reicht zweimal, ein blasses muss öfter dasselbe sagen
-        const same = hit && this.hint && Math.abs(this.hint.deg - hit.deg) < 1, sum = (same ? this.hint!.sum : 0) + (hit ? hit.lead : 0);
-        if (hit && same && sum > 0.45) {
-          this.closing = { sum: this.fresh, n: 0, way: old.way }; const g = P[2][2] + (0.6 * RAD) ** 2, D = P.map((row) => (row[2] / g) * hit!.deg * RAD); D[0] = D[1] = D[3] = D[4] = D[5] = D[7] = 0; D[2] = hit.deg * RAD; this.apply(D); this.sum += hit.deg; this.last = wrap(yaw + hit.deg);
-          for (let i = 0; i < N; i++) if (i !== 2) P[i][2] = P[2][i] = 0; P[2][2] = (0.6 * RAD) ** 2; this.hint = null; this.good = 0; return;
+      if (speed < 0.8 && (this.n % 2 === 0 || this.keys.some((k) => far(k.way)))) {
+        const yaw = Math.atan2(T.f.y, T.f.x) / RAD, v = { ...pic, px: soft({ w: W, h: H, px: L }), o: this.place(T.f), ...T }, me = patchOf(v, yaw, this.fov), old = this.keys.filter((k) => far(k.way) && Math.abs(wrap(k.yaw - yaw)) < 2 * SEEK - 8), near = [...new Set([0, -6, 6, -12, 12, -18, 18].map((o) => old.reduce<(typeof old)[0] | null>((b, k) => { const d = Math.abs(wrap(k.yaw - yaw - o)); return d < 4 && (!b || d < Math.abs(wrap(b.yaw - yaw - o))) ? k : b; }, null)).filter((k) => !!k))];
+        // Erst wenn auch die andere Seite im Bild ist, sonst passt zufällig eine einzelne Kante am Bildrand
+        if (near.some((k) => Math.abs(wrap(k.yaw - yaw)) < 13)) {
+          // Früh gemerkte Bilder kannten den Blickwinkel noch nicht genau: neu auslegen
+          for (const k of near) if (Math.abs(k.fov - this.fov) > 0.5) { Object.assign(k, patchOf(k.v, k.yaw, this.fov)); k.fov = this.fov; }
+          // Alle gemerkten Bilder der Gegend stimmen gemeinsam ab, jede Blickrichtung zählt einmal
+          const C = near.map((k) => curveOf(k, me, SEEK)), len = C[0].r.length, vote = new Float32Array(len).fill(-1);
+          // Beim Drehen wandert das Handy auf dem Kreis mit: Ein seitlich davon gemerktes Bild ist deshalb etwas verschoben
+          const slide = (this.o.reach * Math.exp(this.wide)) / FARWALL, mid = (len - 1) / 2, step = SEEK / mid;
+          for (let i = 0; i < len; i++) { let a = 0, n = 0; C.forEach((c, j) => { const deg = (i - mid) * step, l = Math.round((deg - slide * wrap(near[j].yaw - yaw - deg)) / step + mid); if (c.n[l]) { a += c.r[l] * c.n[l]; n += c.n[l]; } }); if (n) vote[i] = a / n; }
+          // Kahle Wand: keine Stimme, sonst überstimmt sie später die Tür daneben
+          if (vote.some((x) => x > -1)) this.votes.set(Math.round(yaw / 2), vote);
+          const all = new Float32Array(len).fill(-1); for (let i = 0; i < len; i++) { let a = 0, n = 0; for (const v of this.votes.values()) if (v[i] > -1) { a += Math.max(0, v[i]); n++; } if (n >= this.votes.size / 2) all[i] = a / n; }
+          const hit = peakOf(all, 0.14, 0.03);
+          // Eine einzelne Säule oder Kante sieht der nächsten oft gleich: Ist es nicht ganz deutlich, müssen mindestens drei Blickrichtungen dasselbe sagen
+          if (hit && (this.votes.size >= 3 || (hit.sure > 0.6 && hit.lead > 0.35)) && hit.lead * Math.sqrt(this.votes.size) > 0.24) {
+            const from = near.reduce((b, k) => (Math.abs(wrap(k.yaw - yaw - hit.deg)) < Math.abs(wrap(b.yaw - yaw - hit.deg)) ? k : b));
+            this.closing = { sum: this.fresh, n: 0, way: from.way }; const g = P[2][2] + (0.6 * RAD) ** 2, D = P.map((row) => (row[2] / g) * hit.deg * RAD); D[0] = D[1] = D[3] = D[4] = D[5] = D[7] = D[9] = 0; D[2] = hit.deg * RAD; this.apply(D); this.sum += hit.deg; this.last = wrap(yaw + hit.deg);
+            for (let i = 0; i < N; i++) if (i !== 2) P[i][2] = P[2][i] = 0; P[2][2] = (0.6 * RAD) ** 2; this.votes.clear(); this.good = 0; return;
+          }
         }
-        this.hint = hit ? { deg: hit.deg, sum } : this.hint && this.hint.sum > 0.05 ? { deg: this.hint.deg, sum: this.hint.sum * 0.85 } : null;
         if (!this.keys.some((k) => Math.abs(wrap(k.yaw - yaw)) < 4 && Math.abs(k.way - this.way) < 180)) this.keys.push({ ...me, way: this.way, v, fov: this.fov });
       }
     }
@@ -174,22 +205,22 @@ export class Hold {
         const rows: [number, number][] = h.n ? [h.n] : [[1, 0], [0, 1]]; h.k.found++; h.k.seen = this.n;
         for (const [a, b] of rows) {
           const j = h.J[0].map((v, i) => a * v + b * h.J[1][i]), jr = a * h.jr[0] + b * h.jr[1], Pj = P.map((row) => row.reduce((s1, v, i) => s1 + v * j[i], 0));
-          const S = j.reduce((s1, v, i) => s1 + v * Pj[i], 0) + jr * jr * h.k.vr + PIX * PIX + common * (0.25 * jr * h.k.rho) ** 2 + h.k.va * m0 * m0, res = a * h.dx + b * h.dy - j.reduce((s1, v, i) => s1 + v * D[i], 0), e = Math.abs(res) / Math.sqrt(S); if (e > 4) continue; const wgt = e > 1.5 ? 1.5 / e : 1;
+          const S = j.reduce((s1, v, i) => s1 + v * Pj[i], 0) + jr * jr * h.k.vr + PIX * PIX + common * (COMMON * jr * h.k.rho) ** 2 + h.k.va * m0 * m0, res = a * h.dx + b * h.dy - j.reduce((s1, v, i) => s1 + v * D[i], 0), e = Math.abs(res) / Math.sqrt(S); if (e > 4) continue; const wgt = e > 1.5 ? 1.5 / e : 1;
           for (let i = 0; i < N; i++) D[i] += (Pj[i] / S) * res * wgt; for (let i = 0; i < N; i++) for (let l = 0; l < N; l++) P[i][l] -= (Pj[i] * Pj[l] * wgt) / S;
           h.k.rho = Math.max(1 / 15000, Math.min(1 / 300, h.k.rho + ((h.k.vr * jr) / S) * res * wgt)); h.k.vr = Math.max((h.k.rho * 0.03) ** 2, h.k.vr - ((h.k.vr * jr) ** 2 / S) * wgt);
         }
       }
       this.apply(D); this.sum += D[2] / RAD;
       if (this.closing && ++this.closing.n > 6) {
-        const c = this.closing, miss = this.sum - c.sum, way = this.way - c.way, rate = miss / way, more = rate * (c.way - this.from.way); this.spread(rate); this.turnBy(more); this.last = wrap(this.last! + more); this.gain = Math.max(-0.08, Math.min(0.08, this.gain - rate * 0.7)); P[8][8] = 0.004 ** 2;
-        if (Math.abs(miss) > 0.15) { const { yaw, way: w0 } = this.from, most = this.most; this.onRound((y) => { const d = ((y - yaw) % 360 + 360) % 360; return rate * (d > 352 || w0 + d > most + 8 ? d - 360 : d); }); }
+        const c = this.closing, miss = this.sum - c.sum, way = this.way - c.way, rate = miss / way, more = rate * (c.way - this.from.way); this.spread(rate); this.turnBy(more); this.last = wrap(this.last! + more); this.gain = Math.max(-0.08, Math.min(0.08, this.gain - rate * 0.7)); P[8][8] = LEARN ** 2;
+        if (Math.abs(miss) > 0.15) { const { yaw, way: w0 } = this.from, least = this.least - w0, most = this.most - w0; this.onRound((y) => rate * wayTo(y - yaw, least, most)); }
       }
       // Genauer als die Punkte selbst kann die Richtung nicht werden
       const va = Math.min(...keep.map((h) => h.k.va)); P[2][2] = Math.max(P[2][2], va * 0.8 + 1e-7);
     }
     // Vorwissen: Lot vom Sensor, Ort nahe am Kreis
     const weak = Math.min(1, dt); this.known(0, lean.x, (1.2 * RAD) ** 2 / weak); this.known(1, lean.y, (1.2 * RAD) ** 2 / weak);
-    this.known(3, this.p.x, 150 ** 2 / weak); this.known(4, this.p.y, 150 ** 2 / weak); this.known(5, this.p.z, 40 ** 2 / weak);
+    this.known(3, this.p.x, PULL ** 2 / weak); this.known(4, this.p.y, PULL ** 2 / weak); this.known(5, this.p.z, 40 ** 2 / weak);
 
     this.marks = this.marks.filter((k) => k.tried < 8 || k.found / k.tried > 0.3);
     // Neue Punkte nur aus ruhigen Bildern, sonst sind sie verwischt
@@ -200,7 +231,7 @@ export class Hold {
   }
   private apply(D: number[]): void {
     const w = v3(D[0], D[1], D[2]); this.C = this.C.map((c) => spin(w, c)) as [V3, V3, V3]; const x = unit(this.C[0]), z = unit(cross(x, this.C[1])); this.C = [x, cross(z, x), z];
-    this.p = v3(this.p.x + D[3], this.p.y + D[4], this.p.z + D[5]); this.zoom = Math.max(-0.3, Math.min(0.3, this.zoom + D[6])); this.lag = Math.max(-0.05, Math.min(0.25, this.lag + D[7])); this.gain = Math.max(-0.08, Math.min(0.08, this.gain + D[8]));
+    this.p = v3(this.p.x + D[3], this.p.y + D[4], this.p.z + D[5]); this.zoom = Math.max(-0.3, Math.min(0.3, this.zoom + D[6])); this.lag = Math.max(-0.05, Math.min(0.25, this.lag + D[7])); this.gain = Math.max(-0.08, Math.min(0.08, this.gain + D[8])); this.wide = Math.max(-1.2, Math.min(1.2, this.wide + D[9]));
   }
   /** Neue Bezugspunkte dort, wo noch keine sind */
   private gather(L: Float32Array, W: number, H: number, T: Axes, m: number, have: number[][]): void {
@@ -221,8 +252,8 @@ export class Hold {
     for (const q of spots) {
       const corner = q.lo > min; if (!corner && q.hi < min * 5) continue; const x = corner ? q.x : q.ex, y = corner ? q.y : q.ey; if (have.some((z) => Math.hypot(z[0] - x, z[1] - y) < CELL * 0.8)) continue;
       const patch = new Float32Array(SIDE * SIDE); for (let v = 0; v < SIDE; v++) for (let h = 0; h < SIDE; h++) patch[v * SIDE + h] = L[(y - BIG + v) * W + x - BIG + h];
-      const d = unit(add(add(T.f, T.r, (x - W / 2 + 0.5) / m), T.u, -(y - H / 2 + 0.5) / m)), down = d.z < -0.1 ? o.z / -d.z : Infinity, far = Math.min(down, 2800 / Math.max(0.3, Math.hypot(d.x, d.y))), floor = down <= far;
-      this.marks.push({ o, f: T.f, x: x - cx, y: y - cy, rho: 1 / far, vr: ((floor ? 0.3 : 0.5) / far) ** 2, r: T.r, u: T.u, patch, n: corner ? null : q.edge, va: this.P[2][2], way: this.way, tried: 0, found: 0, seen: this.n });
+      const d = unit(add(add(T.f, T.r, (x - W / 2 + 0.5) / m), T.u, -(y - H / 2 + 0.5) / m)), down = d.z < -0.1 ? o.z / -d.z : Infinity, far = Math.min(down, FARWALL / Math.max(0.3, Math.hypot(d.x, d.y))), floor = down <= far;
+      this.marks.push({ o, f: T.f, x: x - cx, y: y - cy, rho: 1 / far, vr: ((floor ? 0.3 : 0.5) / far) ** 2, r: T.r, u: T.u, patch, n: corner ? null : q.edge, va: this.P[2][2], way: this.way, tried: 0, found: 0, seen: this.n, free: !floor });
     }
   }
 }
