@@ -1,5 +1,6 @@
 // Neue Fassung veröffentlicht, während die Seite noch offen ist: Teile, die erst später geladen werden, gibt es dann nicht mehr.
 // Statt einer Fehlermeldung sichert sich die Seite, lädt sich einmal neu und macht weiter (Wunsch des Betreibers, 27.12.2026).
+// Die Programmteile liegen hier unter assets/, im Shop unter /_astro/cad/.
 // vite.config.ts setzt das beim Bauen in den <head> jeder Seite, vor die Fehleranzeige. Im Windows-Programm liegt alles auf dem PC.
 //  - Neu geladen wird nur, wenn online wirklich eine andere Fassung liegt, und nur, wenn der Bereich gesichert hat ("bkb:sichern").
 //  - Im gemeinsamen Raum, in einer Besprechung und beim Lieferanten entscheidet der Nutzer selbst, wann.
@@ -78,7 +79,7 @@
   window.addEventListener("error", function (e) {
     if (e.bkbChecked) return;
     var t = e.target, src = t && t !== window ? t.src || t.href : "";
-    if (src && typeof src === "string" && src.indexOf(location.origin) === 0 && src.indexOf("/assets/") > 0) first(e, "Datei konnte nicht geladen werden: " + src);
+    if (src && typeof src === "string" && src.indexOf(location.origin) === 0 && /\/(assets|_astro\/cad)\//.test(src)) first(e, "Datei konnte nicht geladen werden: " + src);
     else if (MISSING.test(e.message || "")) first(e, e.message);
   }, true);
   window.addEventListener("unhandledrejection", function (e) { var m = String((e.reason && e.reason.message) || e.reason); if (MISSING.test(m)) first(e, m); });
