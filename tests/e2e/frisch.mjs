@@ -73,6 +73,23 @@ for (const [name, opts] of [["pc", PC], ["handy", HANDY]]) {
   const { p, s, ctx } = await visitor(PC);
   await p.goto(`${SITE}planung.html`); await p.waitForFunction(() => window.__plan?.detect); await p.evaluate(() => document.querySelectorAll("dialog[open]").forEach((d) => d.close()));
   s.version = "neu"; const before = s.loads;
+  await p.evaluate(() => { document.body.classList.add("live-on"); const d = document.createElement("dialog"); d.id = "probe"; d.textContent = "Fenster"; document.body.append(d); d.showModal(); document.querySelector("#pl-sales-open").click(); });
+  await p.waitForSelector("#frisch-da button"); await p.evaluate(() => document.querySelector("#probe").close()); await p.waitForTimeout(200);
+  r.check("Knopf bleibt nach dem Schließen vom Fenster sichtbar", await p.isVisible("#frisch-da button")); await ctx.close();
+}
+{ // Feld in der Leiste, das erst beim Verlassen übernommen wird
+  const { p, s, ctx } = await visitor(PC);
+  await p.goto(`${SITE}planung.html`); await p.waitForFunction(() => window.__plan?.detect); await p.evaluate(() => document.querySelectorAll("dialog[open]").forEach((d) => d.close()));
+  await p.evaluate(() => { const i = document.createElement("input"); i.id = "probe-feld"; i.style.cssText = "position:fixed;top:0;left:0;z-index:9999"; i.addEventListener("change", () => { window.__plan.editor.project.meta.name = i.value; }); document.body.append(i); });
+  s.version = "neu"; const before = s.loads; await p.fill("#probe-feld", "halb"); await p.evaluate(() => { document.querySelector("#pl-sales-open").click(); });
+  await p.waitForSelector("#frisch-da"); await p.waitForTimeout(900); const waited = s.loads === before;
+  await p.press("#probe-feld", "Tab"); await p.waitForSelector("#frisch-fertig");
+  r.check("Angefangene Eingabe wird erst übernommen", waited && (await p.evaluate(() => window.__plan.editor.project.meta.name)) === "halb"); await ctx.close();
+}
+{
+  const { p, s, ctx } = await visitor(PC);
+  await p.goto(`${SITE}planung.html`); await p.waitForFunction(() => window.__plan?.detect); await p.evaluate(() => document.querySelectorAll("dialog[open]").forEach((d) => d.close()));
+  s.version = "neu"; const before = s.loads;
   await p.evaluate(() => { indexedDB.open = () => { throw new Error("voll"); }; document.querySelector("#pl-sales-open").click(); });
   await p.waitForSelector("#frisch-stop"); await p.waitForTimeout(1200);
   r.check("Sichern klappt nicht: Seite bleibt stehen", s.loads === before); await ctx.close();
