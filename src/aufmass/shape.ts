@@ -66,7 +66,9 @@ export function squareUp(P: V3[], tol = 14): V3[] | null {
   return P.map((p, i) => v3(L[i][0] * ux - L[i][1] * uy, L[i][0] * uy + L[i][1] * ux, p.z));
 }
 /** Rechtwinklig machen, wie es vor Ort gesagt wurde: Überall 90 Grad erlaubt mehr Berichtigung, eine schräge Ecke gar keine */
-export function squareShape(s: Shape, P = s.raw ?? s.pts): V3[] | null { const r = s.right ?? []; return r.some((x) => x === false) ? null : squareUp(P, P.every((_, i) => r[i]) ? 30 : 14); }
+export function squareShape(s: Shape, P = s.raw ?? s.pts): V3[] | null { const tol = squareTol(s); return tol === null ? null : squareUp(P, tol); }
+/** So schief (Grad) darf eine Wand gemessen sein und gilt trotzdem als rechtwinklig. null = eine Ecke ist als schräg angegeben */
+export function squareTol(s: Shape): number | null { const r = s.right ?? []; return r.some((x) => x === false) ? null : s.pts.every((_, i) => r[i]) ? 30 : 14; }
 /** Wandlänge eintippen: Die Wand am Ende rückt samt allem, was auf ihrer Linie liegt */
 export function setWall(s: Shape, i: number, mm: number): void {
   const a = s.pts[i], b = s.pts[(i + 1) % s.pts.length], d = flat(sub(b, a)); if (!d || !(mm >= 1)) return;

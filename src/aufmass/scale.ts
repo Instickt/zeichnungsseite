@@ -31,7 +31,7 @@ const wallLen = (P: V3[], i: number): number => { const a = P[i], b = P[(i + 1) 
 const slip = (eye: number, d: number) => ((eye * eye + d * d) / eye) * AIM * RAD;
 
 /** Handyhöhe und Neigung so bestimmen, dass die echten Maße stimmen. null = nichts Brauchbares gemessen */
-export function fitShot(s: Shot, t: Truth): Fit | null {
+export function fitShot(s: Shot, t: Truth, /** so schief dürfen Wände gemessen sein und gelten als rechtwinklig (Grad), null = Raum hat schräge Ecken */ tol: number | null = 14): Fit | null {
   if (!t.walls.length && !(t.height && s.tops.length)) return null;
   let best: { cost: number; eye: number; tilt: number; reach: number } | null = null;
   const holds = s.reach ? [-160, -120, -80, -40, 0, 40, 80, 120, 160].map((x) => s.reach + x) : [0];
@@ -54,7 +54,7 @@ export function fitShot(s: Shot, t: Truth): Fit | null {
     if (cost < (best?.cost ?? Infinity)) best = { cost, eye, tilt, reach };
   }
   if (!best) return null;
-  const sq = s.open ? null : squareFit(s, t, best), near = sq && recast(s, sq.eye, sq.tilt, sq.reach); if (near) best = { ...best, ...sq };
+  const sq = s.open || tol === null ? null : squareFit(s, t, best, tol), near = sq && recast(s, sq.eye, sq.tilt, sq.reach); if (near) best = { ...best, ...sq };
   const r = near ?? recast(s, best.eye, best.tilt, best.reach)!;
   return { ...(near ? { square: sq!.square } : {}), eye: best.eye, tilt: best.tilt, reach: best.reach, pts: r.pts, height: t.height ?? (r.tops.length ? r.tops.reduce((a, z) => a + z, 0) / r.tops.length : null) };
 }
@@ -65,8 +65,8 @@ const SIDE = 0.35, DOWN = 0.5;
  * Rechtwinkliger Raum: Welche Wände erklären alle Blicke zusammen am besten? Zur Seite ist ein Blick viel genauer als nach unten.
  * Vier Richtungen legen Form und Standort im Rechteck schon fest, die Neigung hilft nur mit. null = Raum ist nicht rechtwinklig
  */
-function squareFit(s: Shot, t: Truth, from: { eye: number; tilt: number; reach: number }): { eye: number; tilt: number; reach: number; square: V3[] } | null {
-  const now = recast(s, from.eye, from.tilt, from.reach), q = now && squareUp(now.pts, 30); if (!q) return null;
+function squareFit(s: Shot, t: Truth, from: { eye: number; tilt: number; reach: number }, tol: number): { eye: number; tilt: number; reach: number; square: V3[] } | null {
+  const now = recast(s, from.eye, from.tilt, from.reach), q = now && squareUp(now.pts, tol); if (!q) return null;
   const n = q.length, base = Math.atan2(q[1].y - q[0].y, q[1].x - q[0].x), cb = Math.cos(base), sb = Math.sin(base);
   // Wand i liegt auf einer Geraden: gerade Wände quer zur ersten Richtung, ungerade längs
   const line = q.map((p, i) => (i % 2 ? p.x * cb + p.y * sb : -p.x * sb + p.y * cb));

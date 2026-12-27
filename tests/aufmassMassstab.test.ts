@@ -97,4 +97,8 @@ describe("Ecken oben an der Decke", () => {
     const r = fitShot({ eye: 1100, reach: 300, pts: seen, tops: [{ i: 0, u, z: 1100 + drop }] }, { walls: [{ i: 0, mm: 4000 }], height: null })!;
     expect(Math.abs(r.eye - (high - eye))).toBeLessThan(25); expect(Math.abs(r.height! - high)).toBeLessThan(60); expect(Math.abs(Math.hypot(r.pts[2].x - r.pts[1].x, r.pts[2].y - r.pts[1].y) - 3500)).toBeLessThan(40);
   });
+  it("lässt einen Raum mit schrägen Ecken schräg", () => {
+    const P: [number, number][] = [[0, 0], [5200, 0], [6400, 3600], [1200, 3600]], s = sight(P, [2300, 1500], 1500, 0, 0, () => 0.5), t = { walls: [{ i: 0, mm: 5200 }], height: null };
+    const f = fitShot(s, t, null)!; expect(f.square).toBeUndefined(); expect(Math.abs(walls(f.pts)[1] - 3795)).toBeLessThan(80); expect(Math.abs(walls(f.pts)[3] - 3795)).toBeLessThan(80);
+  });
 });

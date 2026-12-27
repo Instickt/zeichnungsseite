@@ -43,6 +43,11 @@ interface Mark {
   /** Entfernung nur vermutet (Wand), nicht aus der Handyhöhe (Boden) */
   free: boolean;
 }
+/**
+ * Drehweg vom Start bis zu einer Richtung (Grad), wenn man sich zwischen `least` und `most` bewegt hat. Kurz vor der Startrichtung: am Anfang
+ * gesetzt, wenn man dort schon hingeschaut hat, sonst erst am Ende der Runde
+ */
+export function wayTo(deg: number, least: number, most: number): number { const d = ((deg % 360) + 360) % 360, up = d <= most + 8, down = d - 360 >= least - 8; return up && !(down && d > 180) ? d : d - 360; }
 /** Rauschen der Kamera glätten (1-2-1 in beide Richtungen) */
 function soft({ w, h, px }: Pic): Float32Array {
   const a = new Float32Array(w * h), b = new Float32Array(w * h);
@@ -72,7 +77,7 @@ export class Hold {
   private way = 0; private last: number | null = null; private closed = false; private closing: { sum: number; n: number; way: number } | null = null; private sum = 0; /** Stimmen je Blickrichtung: Um wie viel Grad liegt der Sensor daneben? */ private votes = new Map<number, Float32Array>(); private fresh = 0; private from = { yaw: 0, way: 0 }; private keys: (Patch & { way: number; v: View; fov: number })[] = [];
   /** Einmal ganz herum: Was unterwegs gesetzt ist, liegt anteilig daneben. `by` = so viel muss es gedreht werden (Grad), je nach Richtung */
   onRound: (by: (yaw: number) => number) => void = () => {};
-  private most = 0;
+  private most = 0; private least = 0;
   private P: number[][];
   private marks: Mark[] = [];
   private n = 0;
@@ -126,7 +131,7 @@ export class Hold {
     };
     const dir = (k: Mark, x = k.x, y = k.y, dz = 0): V3 => { const m = m0 * Math.exp(this.zoom + dz); return unit(add(add(k.f, k.r, x / m), k.u, -y / m)); };
     const near = (k: Mark, rho = k.rho, dn = 0) => (k.free ? rho * Math.exp(this.wide + dn) : rho), pos = (k: Mark, rho = k.rho, dz = 0, dn = 0): V3 => add(k.o, dir(k, k.x, k.y, dz), 1 / near(k, rho, dn)), EPS = [1e-3, 1e-3, 1e-3, 10, 10, 10, 1e-2, speed > 0.05 ? 1e-2 : 0, 0, 1e-2];
-    { const y = Math.atan2(T.f.y, T.f.x) / RAD; if (this.last !== null) this.way += wrap(y - this.last); this.last = y; if (!this.marks.length) { this.from = { yaw: y, way: this.way }; this.most = this.way; } if (!this.closed) this.most = Math.max(this.most, this.way); }
+    { const y = Math.atan2(T.f.y, T.f.x) / RAD; if (this.last !== null) this.way += wrap(y - this.last); this.last = y; if (!this.marks.length) { this.from = { yaw: y, way: this.way }; this.most = this.least = this.way; } if (!this.closed) { this.most = Math.max(this.most, this.way); this.least = Math.min(this.least, this.way); } }
     const L = soft(pic);
     const inside = (x: number, y: number, b: number) => x > b && y > b && x < W - 1 - b && y < H - 1 - b;
 
@@ -177,7 +182,8 @@ export class Hold {
           // Beim Drehen wandert das Handy auf dem Kreis mit: Ein seitlich davon gemerktes Bild ist deshalb etwas verschoben
           const slide = (this.o.reach * Math.exp(this.wide)) / FARWALL, mid = (len - 1) / 2, step = SEEK / mid;
           for (let i = 0; i < len; i++) { let a = 0, n = 0; C.forEach((c, j) => { const deg = (i - mid) * step, l = Math.round((deg - slide * wrap(near[j].yaw - yaw - deg)) / step + mid); if (c.n[l]) { a += c.r[l] * c.n[l]; n += c.n[l]; } }); if (n) vote[i] = a / n; }
-          this.votes.set(Math.round(yaw / 2), vote);
+          // Kahle Wand: keine Stimme, sonst überstimmt sie später die Tür daneben
+          if (vote.some((x) => x > -1)) this.votes.set(Math.round(yaw / 2), vote);
           const all = new Float32Array(len).fill(-1); for (let i = 0; i < len; i++) { let a = 0, n = 0; for (const v of this.votes.values()) if (v[i] > -1) { a += Math.max(0, v[i]); n++; } if (n >= this.votes.size / 2) all[i] = a / n; }
           const hit = peakOf(all, 0.14, 0.03);
           // Eine einzelne Säule oder Kante sieht der nächsten oft gleich: Ist es nicht ganz deutlich, müssen mindestens drei Blickrichtungen dasselbe sagen
@@ -207,7 +213,7 @@ export class Hold {
       this.apply(D); this.sum += D[2] / RAD;
       if (this.closing && ++this.closing.n > 6) {
         const c = this.closing, miss = this.sum - c.sum, way = this.way - c.way, rate = miss / way, more = rate * (c.way - this.from.way); this.spread(rate); this.turnBy(more); this.last = wrap(this.last! + more); this.gain = Math.max(-0.08, Math.min(0.08, this.gain - rate * 0.7)); P[8][8] = LEARN ** 2;
-        if (Math.abs(miss) > 0.15) { const { yaw, way: w0 } = this.from, most = this.most; this.onRound((y) => { const d = ((y - yaw) % 360 + 360) % 360; return rate * (d > 335 || w0 + d > most + 8 ? d - 360 : d); }); }
+        if (Math.abs(miss) > 0.15) { const { yaw, way: w0 } = this.from, least = this.least - w0, most = this.most - w0; this.onRound((y) => rate * wayTo(y - yaw, least, most)); }
       }
       // Genauer als die Punkte selbst kann die Richtung nicht werden
       const va = Math.min(...keep.map((h) => h.k.va)); P[2][2] = Math.max(P[2][2], va * 0.8 + 1e-7);
