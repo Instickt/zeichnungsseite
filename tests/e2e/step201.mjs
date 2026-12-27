@@ -4,7 +4,7 @@ import { BASE, reporter } from "./helpers.mjs";
 const r = reporter(), SHOT = process.env.SHOT_DIR, errors = [];
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? "/usr/bin/google-chrome", args: ["--no-sandbox", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"] });
 async function run(name, viewport, touch) {
-  const ctx = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, deviceScaleFactor: SHOT && touch ? 2 : 1 }); await ctx.addInitScript(() => localStorage.setItem("aufmass.sim", "1"));
+  const ctx = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, deviceScaleFactor: SHOT && touch ? 2 : 1 }); await ctx.addInitScript(() => { localStorage.setItem("aufmass.sim", "1"); localStorage.getItem("bkbcadx.aufmass.art") || localStorage.setItem("bkbcadx.aufmass.art", "grob"); });
   const p = await ctx.newPage(); p.setDefaultTimeout(9000); p.on("pageerror", (e) => errors.push(`${name}: ${e.message}`)); let n = 0; const me = [1900, 1800], eye = 1500;
   const shot = async (t) => { if (SHOT) await p.screenshot({ path: `${SHOT}/201-${name.replace(/ /g, "-")}-${++n}-${t}.png` }); }, shape = () => p.evaluate(() => JSON.parse(JSON.stringify(window.__aufmass.survey.shapes[0]))), tap = async (q) => { if (touch) await p.tap(q); else await p.click(q); await p.waitForTimeout(150); };
   /** `by` Grad neben die Stelle zielen */

@@ -23,13 +23,14 @@ import { areaOf, cornerTop, edgesOf, hitWall, setWall, squareShape, squareTol, w
 import { edgeNear, solveSpot, sortLooks, vague, type Look } from "./locate";
 import { fitShot, recast, wallsToMeasure, type Truth } from "./scale";
 import { keepOpenings, retilt, searchRoom, type Front, type OpeningBox, type View } from "./openings";
+import { openWalls } from "./wandUi";
 import { rayThrough, screenOf, EYE_GUESS, TiltTracker, tiltFix, type Tracker } from "./tracker";
 
 /** ab hier wird das Messen ungenau: weit weg (mm) bzw. sehr steil nach oben (Anteil der Blickrichtung) */
 const FAR = 5000, STEEP = Math.sin((72 * Math.PI) / 180);
 /** so oft ändert sich die angezeigte Länge (ms); die Linie selbst läuft flüssig mit */
 const LIVE_MS = 500;
-const KEY = "bkbcadx.aufmass.v1", K_EYE = "bkbcadx.aufmass.eye", K_TILT = "bkbcadx.aufmass.tilt", K_FOV = "bkbcadx.aufmass.blick", K_WAY = "bkbcadx.aufmass.weg", K_WALLS = "bkbcadx.aufmass.walls", K_GRIP = "bkbcadx.aufmass.griff";
+const KEY = "bkbcadx.aufmass.v1", K_EYE = "bkbcadx.aufmass.eye", K_TILT = "bkbcadx.aufmass.tilt", K_FOV = "bkbcadx.aufmass.blick", K_WAY = "bkbcadx.aufmass.art", K_WALLS = "bkbcadx.aufmass.walls", K_GRIP = "bkbcadx.aufmass.griff";
 type Attrs = Record<string, string>;
 const h = <K extends keyof HTMLElementTagNameMap>(tag: K, a: Attrs = {}, ...c: (Node | string)[]): HTMLElementTagNameMap[K] => {
   const e = document.createElement(tag);
@@ -127,8 +128,8 @@ export interface Away {
 const AWAY_MS = 180_000;
 export interface AufmassHandle { survey: Survey; readonly phase: string; /** noch anzuzielende Ecken im Plan */ readonly stand: V3[] | null; readonly frame: Frame; /** wo die gesetzten Ecken gerade im Bild liegen, gemessen vom Fadenkreuz */ readonly spots: ({ x: number; y: number } | null)[]; close(): void; root: HTMLElement }
 
-/** Wie der Maßstab entsteht: Wände grob und eine nachmessen, zuerst eine Wand, oder nur über die Handyhöhe */
-type Way = "grob" | "wand" | "hoehe";
+/** Wie der Maßstab entsteht: Maße eintippen und je Wand ein Foto, Wände grob und eine nachmessen, zuerst eine Wand, oder nur über die Handyhöhe */
+type Way = "fotos" | "grob" | "wand" | "hoehe";
 /** so viele Richtungen (je 20°) sieht man beim Umdrehen */
 const TURN = 18;
 
@@ -145,7 +146,7 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
   /** Loch, an dem man gerade steht (Fenster „nächster Raum“ offen) */
   let wayPoint: string | null = null;
   let startDevice: DeviceKind | null = "aussengeraet", startWall = false;
-  let scaleBy: Way = (["grob", "wand", "hoehe"] as const).find((x) => x === localStorage.getItem(K_WAY)) ?? "grob";
+  let scaleBy: Way = (["fotos", "grob", "wand", "hoehe"] as const).find((x) => x === localStorage.getItem(K_WAY)) ?? "fotos";
   /** Handyhöhe und Neigung, mit denen gerade gerechnet wird; `left` = zum Messen weggegangen, der Standort stimmt nicht mehr */
   let eyeOn = EYE_GUESS, tiltOn = 0, left = false;
   /** Bilder vom Umdrehen, nur im Arbeitsspeicher, und Ausschnitte der gefundenen Türen und Fenster */
@@ -1229,7 +1230,8 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
   done.addEventListener("click", finish);
 
   /* ---------- Start und Ende ---------- */
-  function shut(): void { try { tracker?.stop(); } catch { /* schon zu */ } tracker = null; scene?.dispose(); window.removeEventListener("resize", size); root.remove(); document.documentElement.classList.remove("au-open"); host.closed?.(); }
+  let walls_: { stop(): void } | null = null;
+  function shut(): void { walls_?.stop(); walls_ = null; try { tracker?.stop(); } catch { /* schon zu */ } tracker = null; scene?.dispose(); window.removeEventListener("resize", size); root.remove(); document.documentElement.classList.remove("au-open"); host.closed?.(); }
   close.addEventListener("click", () => {
     if (phase.k === "cal") { stopCal(); return; }
     if (phase.k === "room" && shape()!.pts.length < 2) { s.shapes = s.shapes?.filter((x) => x.pts.length > 1); }
@@ -1370,21 +1372,22 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
     const hung = h("input", { type: "checkbox", id: "au-hung" }); hang.append(hung, h("span", { text: "Das Außengerät hängt dort an der Wand" }));
     hung.checked = startWall && !!startDevice; hung.addEventListener("change", () => { startDevice = hung.checked ? "aussengeraet" : null; });
     const ways = h("div", { class: "au-ways-pick", role: "radiogroup", "aria-label": "Wie soll der Maßstab stimmen?" }), WAYS: [Way, Guide, string, string, string][] = [
-      ["grob", "ecken", "Wände grob zeigen, eine messen", "Zeig die Ecken der Reihe nach. Dann sage ich dir, welche eine Wand du nachmisst, und rechne alles hoch.", "Am genauesten"],
+      ["fotos", "mass", "Wand für Wand", "Länge, Breite und Höhe mit dem Laser messen, dann von jeder Wand ein Foto. Nichts kann verrutschen.", "Am genauesten"],
+      ["grob", "ecken", "Umdrehen und Ecken zeigen", "Zeig die Ecken der Reihe nach. Dann sage ich dir, welche eine Wand du nachmisst, und rechne alles hoch.", "Schnell, aber ungenauer"],
       ["wand", "mass", "Zuerst eine Wand mit Maßen", "Eine Wand zeigen, Länge und Höhe eintippen, dann gleich die Leitung. Gut für draußen.", "Könnte etwas ungenauer sein"],
       ["hoehe", "hoehe", "Nur mit der Handyhöhe", "Ohne eine Wand zu messen. Dafür gleichst du das Handy einmal mit dem Zollstock ab.", "Könnte ungenau sein"]];
     const card = (wall: boolean, g: Guide, title: string, text: string) => { const is = startWall === wall, b = h("button", { type: "button", class: `au-card${is ? " on" : ""}`, "data-from": wall ? "wand" : "geraet", "aria-pressed": String(is) }, guide(g), h("b", { text: title }), h("span", { text })); b.addEventListener("click", () => { startWall = wall; startDevice = wall && !hung.checked ? null : "aussengeraet"; paint(); }); return b; };
     const paint = () => {
-      ways.replaceChildren(...WAYS.map(([id, g, title, text, tip]) => { const on = scaleBy === id, b = h("button", { type: "button", role: "radio", class: `au-way-b${on ? " on" : ""}${id === "grob" ? " best" : ""}`, "data-way": id, "aria-checked": String(on) }, guide(g), h("b", { text: title }), h("em", { text: tip }), h("span", { text })); b.addEventListener("click", () => { scaleBy = id; localStorage.setItem(K_WAY, id); paint(); ways.querySelector<HTMLElement>(".on")?.focus(); }); return b; }));
-      const tilt = scaleBy === "hoehe"; from_.hidden = scaleBy === "grob"; if (!keepEye) { height.hidden = !tilt; cal.hidden = !tilt; }
+      ways.replaceChildren(...WAYS.map(([id, g, title, text, tip]) => { const on = scaleBy === id, b = h("button", { type: "button", role: "radio", class: `au-way-b${on ? " on" : ""}${id === "fotos" ? " best" : ""}`, "data-way": id, "aria-checked": String(on) }, guide(g), h("b", { text: title }), h("em", { text: tip }), h("span", { text })); b.addEventListener("click", () => { scaleBy = id; localStorage.setItem(K_WAY, id); paint(); ways.querySelector<HTMLElement>(".on")?.focus(); }); return b; }));
+      const tilt = scaleBy === "hoehe"; from_.hidden = scaleBy === "grob" || scaleBy === "fotos"; how.hidden = scaleBy === "fotos"; stay.hidden = scaleBy === "fotos"; if (!keepEye) { height.hidden = !tilt; cal.hidden = !tilt; }
       pick.replaceChildren(card(false, "geraet", "Am Außengerät", "Stell dich direkt ans Gerät."), card(true, "punkt", "An der Wand", "Stell dich gerade davor."));
-      hang.hidden = !startWall; go.textContent = scaleBy === "grob" ? "Ich stehe im Raum" : scaleBy === "wand" ? "Ich sehe die ganze Wand" : startWall ? "Ich stehe vor der Wand" : "Ich stehe am Außengerät";
+      hang.hidden = !startWall; go.textContent = scaleBy === "fotos" ? "Los geht es" : scaleBy === "grob" ? "Ich stehe im Raum" : scaleBy === "wand" ? "Ich sehe die ganze Wand" : startWall ? "Ich stehe vor der Wand" : "Ich stehe am Außengerät";
     };
     const more_ = from && !begunAny(s) ? h("button", { type: "button", class: `au-b${from.straight ? " primary" : ""}`, id: "au-onward" }, `An „${from.name}“ weitermessen`) : null;
     const set = calibrated(), cal = h("div", { class: "au-cal" }, guide("band"), h("div", {}, h("b", { text: set ? "Handy ist abgeglichen ✓" : "Leg einen Zollstock bereit" }), h("p", { class: "au-p", text: set ? "Das gilt für dieses Handy. Neu abgleichen nur, wenn du es anders hoch hältst oder die Maße nicht passen." : "Vor dem ersten Messen gleichst du dein Handy einmal damit ab. Das dauert nur kurz und macht die Maße genauer." }), ...(set ? [h("button", { type: "button", class: "au-b", id: "au-cal" }, "Neu abgleichen")] : [])));
     const keepEye = !!(more_ && from!.straight), height = h("div", { class: "au-height" }, guide("hoehe"), h("div", {}, eye.el, h("p", { class: "au-p", text: "Einmal vom Boden bis zum Handy messen. Danach merkt es sich das Handy. Beim Messen immer so halten." })));
-    const from_ = h("div", { class: "au-from" }, h("p", { class: "au-q", text: "Wo fängt die Leitung an?" }), pick, hang); paint();
-    const how = howTo(""), howNow = () => how.replaceChildren(...howTo(scaleBy === "grob" ? "Stell dich etwa in die Mitte vom Raum. Alle Ecken sollten zu sehen sein, am Boden oder an der Decke." : scaleBy === "wand" ? "Stell dich so vor die Wand, dass du sie ganz siehst." : "Bleib dort stehen, wo die Leitung anfängt.").children); howNow(); ways.addEventListener("click", howNow);
+    const from_ = h("div", { class: "au-from" }, h("p", { class: "au-q", text: "Wo fängt die Leitung an?" }), pick, hang), how = howTo(""), stay = h("p", { class: "au-p", text: "Du bleibst stehen und bewegst nur das Handy." }); paint();
+    const howNow = () => how.replaceChildren(...howTo(scaleBy === "grob" ? "Stell dich etwa in die Mitte vom Raum. Alle Ecken sollten zu sehen sein, am Boden oder an der Decke." : scaleBy === "wand" ? "Stell dich so vor die Wand, dass du sie ganz siehst." : "Bleib dort stehen, wo die Leitung anfängt.").children); howNow(); ways.addEventListener("click", howNow);
     const x = h("button", { type: "button", class: "au-x", "aria-label": "Schließen" }, "✕"); x.addEventListener("click", shut);
     const area = h("button", { type: "button", class: "au-area", id: "au-area", "aria-label": "Bereich Klima, ändern" }, tradeIcon("klima"), h("b", { text: "Klima" }), h("span", { text: "Bereich ändern" })); area.addEventListener("click", () => chooseTrade());
     shared_ = !!host.together?.on; tint();
@@ -1392,7 +1395,7 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
     introBox.replaceChildren(h("header", {}, h("h2", { text: "Maß nehmen mit Kamera" }), x), ...(host.resume?.straight ? [] : [area]), ...(host.together?.on ? [together] : []), ...(problem ? [h("p", { class: "au-warn", id: "au-problem", text: problem })] : []),
       ...(more_ && from!.straight ? [h("p", { class: "au-p", text: "Du zeigst der Kamera zuerst eine Stelle, die schon im Plan ist. Von dort geht es weiter." })] : [h("p", { class: "au-q", text: "Wie soll der Maßstab stimmen?" }), ways, from_]),
       height, how, mode,
-      ...(more_ && from!.straight ? [row(more_)] : [row(go), ...(more_ ? [row(more_)] : []), ...(old ? [row(cont)] : [])]), cal, h("p", { class: "au-p", text: "Du bleibst stehen und bewegst nur das Handy. Das Kamerabild bleibt auf deinem Handy. Es wird nicht gespeichert und nicht verschickt." }));
+      ...(more_ && from!.straight ? [row(more_)] : [row(go), ...(more_ ? [row(more_)] : []), ...(old ? [row(cont)] : [])]), cal, stay, h("p", { class: "au-p", text: "Das Kamerabild bleibt auf deinem Handy. Es wird nicht gespeichert und nicht verschickt." }));
     if (!introBox.isConnected) root.append(introBox);
     const tell = (t: string) => { mode.textContent = t; mode.hidden = false; };
     const make = (resume = false): Tracker | null => {
@@ -1404,9 +1407,14 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
     };
     more_?.addEventListener("click", () => { const t = make(); if (!t) return; void begin(t, true, () => { onward = true; s = structuredClone(from!.survey); undoStack = []; frame = FRAME0; }); });
     cal.querySelector("button")?.addEventListener("click", () => { const t = make(); if (t) void begin(t, false, null); });
-    go.addEventListener("click", () => { const t = make(); if (!t) return; void begin(t, false, () => { onward = false; s = emptySurvey(scaleBy === "grob" ? "Raum 1" : undefined); undoStack = []; frame = FRAME0; }); });
+    go.addEventListener("click", () => { if (scaleBy === "fotos") { byWalls(); return; } const t = make(); if (!t) return; void begin(t, false, () => { onward = false; s = emptySurvey(scaleBy === "grob" ? "Raum 1" : undefined); undoStack = []; frame = FRAME0; }); });
     cont.addEventListener("click", () => { const t = make(true); if (!t || !old) return; void begin(t, true, () => { s = old; undoStack = []; frame = FRAME0; }); });
-    if (!given && !navigator.mediaDevices?.getUserMedia) { tell("Hier ist keine Kamera verfügbar."); go.disabled = cont.disabled = true; }
+    if (!given && !navigator.mediaDevices?.getUserMedia) { tell("Hier ist keine Kamera verfügbar."); go.disabled = scaleBy !== "fotos"; cont.disabled = true; }
+  }
+  /** Wand für Wand: ohne Nachführen beim Drehen, jedes Foto gilt für sich */
+  function byWalls(): void {
+    const share_ = (x: Survey) => { x.sheet = s.sheet; x.yaw = s.yaw; const on = host.progress?.(structuredClone(x)); if (on) { s.sheet = x.sheet = on.sheet; s.yaw = x.yaw = on.yaw; } };
+    s = emptySurvey("Raum 1"); walls_ = openWalls({ box: introBox, close: shut, back: () => { walls_ = null; introBox.className = "au-start"; intro(); introBox.scrollTop = 0; }, share: share_, done: (x, then) => { x.sheet = s.sheet; x.yaw = s.yaw; shut(); host.finish(x, then); } });
   }
   // Wer im Plan auf „Weiter messen“ tippt, hat den Bereich schon
   if (plan || host.resume?.straight) intro(); else chooseTrade();

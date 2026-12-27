@@ -7,7 +7,7 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH 
 const near = (a, b, t) => Math.abs(a - b) <= t, me = [2100, 1900], eye = 1560, arm = 300, DRIFT = 0.03, real = [4000, 3500, 4000, 3500];
 const walls = (x) => x.pts.map((q, i) => { const o = x.pts[(i + 1) % x.pts.length]; return Math.hypot(o.x - q.x, o.y - q.y); }), mm = (a) => a.map(Math.round).join(" ");
 async function run(name, viewport, touch, full) {
-  const ctx = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, deviceScaleFactor: SHOT ? 2 : 1 }); await ctx.addInitScript(() => localStorage.setItem("aufmass.sim", "1"));
+  const ctx = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, deviceScaleFactor: SHOT ? 2 : 1 }); await ctx.addInitScript(() => { localStorage.setItem("aufmass.sim", "1"); localStorage.getItem("bkbcadx.aufmass.art") || localStorage.setItem("bkbcadx.aufmass.art", "grob"); });
   const p = await ctx.newPage(); p.setDefaultTimeout(9000); p.on("pageerror", (e) => errors.push(`${name}: ${e.message}`)); let n = 0, way = 0, yaw = null;
   const shot = async (t) => { if (SHOT) { await p.waitForTimeout(150); await p.screenshot({ path: `${SHOT}/200-${name.replace(/ /g, "-")}-${String(++n).padStart(2, "0")}-${t}.png` }); } };
   const survey = () => p.evaluate(() => JSON.parse(JSON.stringify(window.__aufmass.survey))), phase = () => p.evaluate(() => window.__aufmass.phase), tap = async (q) => { await p.locator(q).scrollIntoViewIfNeeded(); if (touch) await p.tap(q); else await p.click(q); await p.waitForTimeout(120); };

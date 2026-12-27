@@ -4,7 +4,7 @@ import { chromium } from "playwright-core";
 import { BASE, reporter } from "./helpers.mjs";
 const r = reporter(), SHOT = process.env.SHOT_DIR, errors = [];
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? "/usr/bin/google-chrome", args: ["--no-sandbox", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"] });
-const ctx = await browser.newContext({ viewport: { width: 412, height: 860 }, hasTouch: true, isMobile: true, deviceScaleFactor: SHOT ? 2 : 1 }); await ctx.addInitScript(() => localStorage.setItem("aufmass.sim", "handy"));
+const ctx = await browser.newContext({ viewport: { width: 412, height: 860 }, hasTouch: true, isMobile: true, deviceScaleFactor: SHOT ? 2 : 1 }); await ctx.addInitScript(() => { localStorage.setItem("aufmass.sim", "handy"); localStorage.getItem("bkbcadx.aufmass.art") || localStorage.setItem("bkbcadx.aufmass.art", "grob"); });
 const p = await ctx.newPage(); p.setDefaultTimeout(9000); p.on("pageerror", (e) => errors.push(e.message)); let n = 0;
 const shot = async (t) => { if (SHOT) await p.screenshot({ path: `${SHOT}/203-${++n}-${t}.png` }); };
 const turn = async (c, ms) => { await p.evaluate(([to, ms]) => window.__phone.turn(to, ms), [{ x: c[0], y: c[1], z: c[2] ?? 0 }, ms]); await p.waitForTimeout(900); };

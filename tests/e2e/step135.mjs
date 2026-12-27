@@ -7,7 +7,7 @@ skipStartChoice(browser);
 const ctx = await browser.newContext({ viewport: { width: 412, height: 860 }, hasTouch: true, isMobile: true, deviceScaleFactor: SHOT ? 2 : 1 });
 const p = await ctx.newPage(); p.setDefaultTimeout(9000); p.on("pageerror", (e) => errors.push(e.message));
 let n = 0; const shot = async (name) => { if (SHOT) { await p.waitForTimeout(250); await p.screenshot({ path: `${SHOT}/135-${String(++n).padStart(2, "0")}-${name}.png` }); } };
-await ctx.addInitScript(() => localStorage.setItem("bkbcadx.aufmass.weg", "hoehe")); await p.goto(new URL("planung.html?mobil", BASE).href); await p.waitForTimeout(600);
+await ctx.addInitScript(() => localStorage.setItem("bkbcadx.aufmass.art", "hoehe")); await p.goto(new URL("planung.html?mobil", BASE).href); await p.waitForTimeout(600);
 const start = () => p.evaluate(() => { document.querySelectorAll("dialog[open]").forEach((d) => d.close()); document.querySelector("#pl-camera").click(); });
 /** Handy mit festem Neigungsfehler, 30 cm vor dem Körper: Es zeigt 2° tiefer, als der Sensor meldet */
 const ERR = 2, eye = 1500; let me = [0, 0];
