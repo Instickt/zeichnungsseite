@@ -25,6 +25,16 @@ export const NEWS: NewsItem[] = [
     linkText: "Leitungsplanung öffnen",
   },
   {
+    date: "2026-12-27",
+    area: "Leitungsplanung",
+    title: "Wand für Wand: Maße eintippen, Foto machen, fertig",
+    text: "Miss Länge, Breite und Höhe mit dem Laser und mach von jeder Wand ein Foto. Du zeigst die Raumecken im Bild und ziehst Fenster, Türen und Geräte an ihre Stelle, die Abstände stehen gleich dabei. Beim Umdrehen kann nichts verrutschen, und draußen genügt eine einzige Hauswand.",
+    image: "./news/wand-fuer-wand.webp",
+    imageAlt: "Handy mit dem Foto einer Wand: Fenster und Wandgerät sind eingezeichnet, daneben der fertige Raum mit seinen Maßen",
+    href: "./planung.html",
+    linkText: "Leitungsplanung öffnen",
+  },
+  {
     date: "2026-12-26",
     area: "Leitungsplanung",
     title: "Wände auch aus Plänen mit Boden und Möbeln",

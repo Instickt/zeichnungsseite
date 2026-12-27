@@ -12,7 +12,7 @@ const look = async (x, y, z) => { await p.evaluate(async ([x, y, z, bx, by, e, a
 const tap = async (q) => { await p.locator(q).scrollIntoViewIfNeeded(); await p.tap(q); await p.waitForTimeout(120); };
 /** Die Seite glaubt an 1,40 m Handyhöhe; der Sensor meldet 1° zu hoch */
 async function start(viewport = { width: 412, height: 860 }) {
-  const ctx = await browser.newContext({ viewport, hasTouch: true, isMobile: true, deviceScaleFactor: SHOT ? 2 : 1 }); await ctx.addInitScript(() => localStorage.setItem("aufmass.sim", "1"));
+  const ctx = await browser.newContext({ viewport, hasTouch: true, isMobile: true, deviceScaleFactor: SHOT ? 2 : 1 }); await ctx.addInitScript(() => { localStorage.setItem("aufmass.sim", "1"); localStorage.getItem("bkbcadx.aufmass.art") || localStorage.setItem("bkbcadx.aufmass.art", "grob"); });
   p = await ctx.newPage(); p.setDefaultTimeout(9000); p.on("pageerror", (e) => errors.push(e.message)); await p.goto(new URL("planung.html", BASE).href); await p.waitForFunction(() => window.__plan); await p.waitForTimeout(300);
   await p.evaluate(() => { document.querySelectorAll("dialog[open]").forEach((d) => d.close()); document.querySelector("#pl-camera").click(); }); await p.click('[data-trade="klima"]'); await p.waitForSelector("#au-go");
 }

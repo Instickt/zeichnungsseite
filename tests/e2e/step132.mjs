@@ -10,7 +10,7 @@ const KIND = {
 /** err: Handyhöhe (mm), fester Neigungsfehler und Zielfehler (Grad) */
 async function run(name, err) {
   const errors = [], ctx = await browser.newContext({ ...KIND[name], ...(SHOT ? {} : { deviceScaleFactor: 1 }) });
-  await ctx.addInitScript(() => { localStorage.setItem("bkbcadx.aufmass.weg", "hoehe"); DeviceOrientationEvent.requestPermission = () => Promise.resolve("granted"); });
+  await ctx.addInitScript(() => { localStorage.setItem("bkbcadx.aufmass.art", "hoehe"); DeviceOrientationEvent.requestPermission = () => Promise.resolve("granted"); });
   const p = await ctx.newPage(); p.setDefaultTimeout(20000); p.on("pageerror", (e) => errors.push(e.message));
   await p.goto(new URL("planung.html", BASE).href); await p.waitForTimeout(700);
   const tag = `${name}${err.pitch ? " mit Messfehlern" : ""}`;

@@ -6,7 +6,7 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH 
 const M = { viewport: { width: 412, height: 860 }, hasTouch: true, isMobile: true, deviceScaleFactor: SHOT ? 2 : 1 }, PC = { viewport: { width: 1280, height: 800 }, deviceScaleFactor: SHOT ? 1.5 : 1 };
 async function open(opts, url, name) {
   const ctx = await browser.newContext(opts);
-  await ctx.addInitScript((n) => { localStorage.setItem("aufmass.sim", "1"), (localStorage.getItem("bkbcadx.aufmass.weg") || localStorage.setItem("bkbcadx.aufmass.weg", "hoehe")); localStorage.setItem("bkbcadx.aufmass.tilt", "0"); if (n) localStorage.setItem("bkbcadx.live.name", n); }, name);
+  await ctx.addInitScript((n) => { localStorage.setItem("aufmass.sim", "1"), (localStorage.getItem("bkbcadx.aufmass.art") || localStorage.setItem("bkbcadx.aufmass.art", "hoehe")); localStorage.setItem("bkbcadx.aufmass.tilt", "0"); if (n) localStorage.setItem("bkbcadx.live.name", n); }, name);
   const p = await ctx.newPage(); p.setDefaultTimeout(9000); p.on("pageerror", (e) => errors.push(`${name}: ${e.message}`));
   await p.goto(new URL(url, BASE).href); await p.waitForFunction(() => window.__plan?.live); await p.waitForTimeout(300); return p;
 }

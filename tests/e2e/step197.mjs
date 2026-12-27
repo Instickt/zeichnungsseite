@@ -13,7 +13,7 @@ const wrongPhone = () => p.evaluate((arm) => { window.__sim.reach = arm; window.
 /** Plan ist gegenüber dem Haus gedreht und um `K` falsch vergrößert */
 let K = 1; const plan = ([x, y]) => ({ x: 12000 - y * K, y: 1000 + x * K }), haus = (q) => [(q.y - 1000) / K, (12000 - q.x) / K];
 async function open(viewport, url) {
-  const ctx = await browser.newContext({ viewport, hasTouch: true, isMobile: true, deviceScaleFactor: SHOT ? 2 : 1 }); await ctx.addInitScript(() => localStorage.setItem("aufmass.sim", "1"));
+  const ctx = await browser.newContext({ viewport, hasTouch: true, isMobile: true, deviceScaleFactor: SHOT ? 2 : 1 }); await ctx.addInitScript(() => { localStorage.setItem("aufmass.sim", "1"); localStorage.getItem("bkbcadx.aufmass.art") || localStorage.setItem("bkbcadx.aufmass.art", "grob"); });
   p = await ctx.newPage(); p.setDefaultTimeout(9000); p.on("pageerror", (e) => errors.push(e.message)); await p.goto(new URL(url, BASE).href); await p.waitForFunction(() => window.__plan); await p.waitForTimeout(300); await p.evaluate(() => document.querySelectorAll("dialog[open]").forEach((d) => d.close()));
 }
 async function withPlan(k = 1, at = [2700, 1500]) {

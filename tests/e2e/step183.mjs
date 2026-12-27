@@ -5,7 +5,7 @@ import { BASE, reporter } from "./helpers.mjs";
 const r = reporter(), SHOT = process.env.SHOT_DIR, errors = [];
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? "/usr/bin/google-chrome", args: ["--no-sandbox", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"] });
 async function open(opts, url) {
-  const ctx = await browser.newContext(opts); await ctx.addInitScript(() => { localStorage.setItem("aufmass.sim", "1"); localStorage.setItem("bkbcadx.aufmass.tilt", "0"); });
+  const ctx = await browser.newContext(opts); await ctx.addInitScript(() => { localStorage.setItem("aufmass.sim", "1"); localStorage.getItem("bkbcadx.aufmass.art") || localStorage.setItem("bkbcadx.aufmass.art", "grob"); localStorage.setItem("bkbcadx.aufmass.tilt", "0"); });
   const p = await ctx.newPage(); p.setDefaultTimeout(9000); p.on("pageerror", (e) => errors.push(e.message)); await p.goto(new URL(url, BASE).href); await p.waitForFunction(() => window.__plan?.live); await p.waitForTimeout(300); await p.evaluate(() => document.querySelectorAll("dialog[open]").forEach((d) => d.close())); return p;
 }
 let n = 0; const shot = async (p, name) => { if (SHOT) { await p.waitForTimeout(400); await p.screenshot({ path: `${SHOT}/183-${String(++n).padStart(2, "0")}-${name}.png` }); } };

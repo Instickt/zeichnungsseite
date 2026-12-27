@@ -6,7 +6,7 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH 
 const M = { viewport: { width: 412, height: 860 }, hasTouch: true, isMobile: true, deviceScaleFactor: SHOT ? 2 : 1 }, PC = { viewport: { width: 1280, height: 800 }, deviceScaleFactor: SHOT ? 2 : 1 };
 async function open(opts, tag, url) {
   const ctx = await browser.newContext({ ...opts, reducedMotion: "reduce" });
-  await ctx.addInitScript(() => { localStorage.setItem("bkbcadx.plan.bereich", "heizung"); localStorage.setItem("aufmass.sim", "1"), (localStorage.getItem("bkbcadx.aufmass.weg") || localStorage.setItem("bkbcadx.aufmass.weg", "hoehe")); localStorage.setItem("bkbcadx.aufmass.tilt", "0"); });
+  await ctx.addInitScript(() => { localStorage.setItem("bkbcadx.plan.bereich", "heizung"); localStorage.setItem("aufmass.sim", "1"), (localStorage.getItem("bkbcadx.aufmass.art") || localStorage.setItem("bkbcadx.aufmass.art", "hoehe")); localStorage.setItem("bkbcadx.aufmass.tilt", "0"); });
   const p = await ctx.newPage(); p.setDefaultTimeout(9000); p.on("pageerror", (e) => errors.push(`${tag}: ${e.message}`));
   await p.goto(new URL(url, BASE).href); await p.waitForFunction(() => window.__plan?.view3d); await p.waitForTimeout(400); await p.evaluate(() => document.querySelectorAll("dialog[open]").forEach((d) => d.close())); return p;
 }

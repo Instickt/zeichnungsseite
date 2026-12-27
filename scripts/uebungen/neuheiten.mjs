@@ -4,6 +4,7 @@
  */
 export const OHNE_UEBUNG = [
   "Kurze Erklärvideos für den Einstieg", // steht vorn im Heft unter „Lieber erst zuschauen?“
+  "Wand für Wand: Maße eintippen, Foto machen, fertig", // braucht Fotos aus einem echten Raum
   "Punkte bleiben beim Umdrehen stehen", // braucht eine echte Kamera in einem echten Raum
   "Die Kamera findet die Raumecke selbst", // braucht eine echte Kamera in einem echten Raum
   "Umdrehen, und alles bleibt an seinem Platz", // braucht eine echte Kamera in einem echten Raum
