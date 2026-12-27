@@ -9,6 +9,7 @@ const { readFile } = require("node:fs/promises");
 const path = require("node:path");
 const { setupUpdates } = require("./aktualisieren.cjs");
 const { setupProjects } = require("./projekte.cjs");
+const { setupAccount } = require("./konto.cjs");
 
 const ORIGIN = "https://instickt.github.io";
 const BASE = "/zeichnungsseite/";
@@ -30,11 +31,19 @@ const isOwn = (u) => { const x = parse(u); return !!x && x.origin === ORIGIN && 
 /** Links von www.shop-bkb.de/cad zeigen auf dieselben Seiten: auf die Adresse im Programm umschreiben */
 function toOwn(u) {
   const x = parse(u);
-  if (!x || x.protocol !== "https:" || !["www.shop-bkb.de", "shop-bkb.de"].includes(x.hostname)) return u;
+  if (!x || x.protocol !== "https:" || wantsBrowser(u) || !["www.shop-bkb.de", "shop-bkb.de"].includes(x.hostname)) return u;
   const page = /^\/cad\/([\w-]+\.html)?$/.exec(x.pathname);
   return page ? `${ORIGIN}${BASE}${page[1] ?? "index.html"}${x.search}${x.hash}` : u;
 }
 const isOwnOrigin = (u) => parse(u)?.origin === ORIGIN;
+let account = null;
+/** „Mein Betrieb“, auch wenn eine Seite vom Programm nur „/app“ verlinkt: Ziel in der App, sonst null */
+function businessLink(u) {
+  const x = parse(u);
+  return x && [ORIGIN, "https://www.shop-bkb.de"].includes(x.origin) && /^\/app\/?$/.test(x.pathname) ? x.hash : null;
+}
+/** „?browser“: Seite soll wirklich im Browser aufgehen, zum Beispiel für den Warenkorb */
+const wantsBrowser = (u) => parse(u)?.searchParams.has("browser") ?? false;
 
 /** Nur Web, Mail, Telefon und WhatsApp nach draußen geben, nie Dateien oder fremde Programme */
 function openOutside(u) {
@@ -57,6 +66,8 @@ async function serve(request) {
 
 /** Alles andere (Server für Räume, Besprechung, Kurzlinks) geht normal ins Internet */
 function passOn(request) {
+  const url = new URL(request.url), own = url.origin === ORIGIN && isOwnOrigin(request.initiatorOrigin ?? request.headers.get("Origin") ?? request.referrer) && account?.answer(request, url);
+  if (own) return own;
   const headers = new Headers(request.headers);
   if (isOwnOrigin(request.initiatorOrigin ?? "") && !headers.has("Origin")) headers.set("Origin", ORIGIN);
   return net.fetch(request, { headers, bypassCustomProtocolHandlers: true });
@@ -71,6 +82,15 @@ const windowOptions = () => ({
 function createWindow(url = START) {
   const win = new BrowserWindow(windowOptions());
   void win.loadURL(url);
+  return win;
+}
+
+/** Aus „Mein Betrieb“ geöffnet: Ist der Bereich schon offen, geht es dort weiter, sonst würden zwei Fenster denselben Stand sichern */
+function showPage(url) {
+  const page = (u) => parse(u)?.pathname, win = BrowserWindow.getAllWindows().find((w) => isOwn(w.webContents.getURL()) && page(w.webContents.getURL()) === page(url));
+  if (!win) return createWindow(url);
+  if (win.isMinimized()) win.restore();
+  win.focus(); void win.loadURL(url).catch(() => {});
   return win;
 }
 
@@ -104,7 +124,9 @@ async function openWithSplash(fresh) {
 }
 
 app.on("web-contents-created", (_e, contents) => {
+  if (account?.guard(contents)) return;
   contents.setWindowOpenHandler(({ url }) => {
+    if (businessLink(url) !== null) { account.openBusiness(businessLink(url)); return { action: "deny" }; }
     if (toOwn(url) !== url) { createWindow(toOwn(url)); return { action: "deny" }; }
     // "about:blank": so sucht die Seite das Fenster einer laufenden Besprechung; "blob:" sind eigene PDFs und Bilder
     if (isOwn(url) || url === "" || url === "about:blank" || url.startsWith(`blob:${ORIGIN}/`)) return { action: "allow", overrideBrowserWindowOptions: windowOptions() };
@@ -114,6 +136,7 @@ app.on("web-contents-created", (_e, contents) => {
   contents.on("will-navigate", (e) => {
     if (isOwn(e.url) || e.url.startsWith(`blob:${ORIGIN}/`)) return;
     e.preventDefault();
+    if (businessLink(e.url) !== null) { account.openBusiness(businessLink(e.url)); return; }
     if (toOwn(e.url) !== e.url) void contents.loadURL(toOwn(e.url));
     else openOutside(e.url);
   });
@@ -184,6 +207,10 @@ function buildMenu() {
       { type: "separator" },
       { role: "quit", label: "Beenden" },
     ] },
+    { label: "Konto", submenu: [
+      { label: "Mein Betrieb öffnen", click: () => account.openBusiness() },
+      { label: "Mit Shop-Konto anmelden", click: (_i, win) => { void account.signIn(win); } },
+    ] },
     { label: "Ansicht", submenu: [
       { label: "Zurück", accelerator: "Alt+Left", click: (_i, win) => win?.webContents.navigationHistory.goBack() },
       { role: "reload", label: "Neu laden", accelerator: "F5" },
@@ -209,12 +236,14 @@ module.exports = (core) => {
   app.on("second-instance", () => createWindow());
   app.on("window-all-closed", () => app.quit());
 
-  void app.whenReady().then(() => {
+  void app.whenReady().then(async () => {
     const ses = session.defaultSession;
     updates = setupUpdates({
       core, base: `${ORIGIN}${BASE}`,
       onState: () => { later = false; tellAll(); },
     });
+    account = setupAccount({ isOwn, toOwn, openOwn: showPage, openOutside });
+    await account.ready;
     protocol.handle("https", serve);
     const own = (fn) => (e) => { if (!isOwn(e.senderFrame?.url ?? "")) throw new Error("nicht erlaubt"); return fn(); };
     // Fragt eine Seite nach dem Stand, laufen Programm und Seite: Der Stand gilt als gut

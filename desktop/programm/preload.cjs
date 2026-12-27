@@ -1,6 +1,10 @@
 // Schmale Verbindung zwischen den Seiten und dem Programm (Gegenstück: src/desktop.ts)
 const { contextBridge, ipcRenderer, webUtils } = require("electron");
 if (location.origin === "https://instickt.github.io" && location.pathname.startsWith("/zeichnungsseite/")) {
+  /** Wer ist mit dem Shop-Konto angemeldet? Nur ein Zeichen dafür, nie die Zugangsdaten (konto.cjs) */
+  let key = ipcRenderer.sendSync("konto:stand");
+  const changed = new Set();
+  ipcRenderer.on("konto:neu", (_e, now) => { key = now; for (const fn of changed) fn(); });
   const call = (name) => (arg) => ipcRenderer.invoke(`projekte:${name}`, arg);
   contextBridge.exposeInMainWorld("bkbDesktop", {
     list: call("list"), open: call("open"), details: call("details"), openFile: call("openFile"), showFile: call("showFile"), showFolder: call("showFolder"),
@@ -10,6 +14,13 @@ if (location.origin === "https://instickt.github.io" && location.pathname.starts
     pathOf: (file) => webUtils.getPathForFile(file),
     onSaved: (fn) => { ipcRenderer.on("projekte:saved", (_e, path) => fn(path)); },
     onChanged: (fn) => { ipcRenderer.on("projekte:changed", () => fn()); },
+    account: {
+      key: () => key,
+      signIn: () => ipcRenderer.invoke("konto:anmelden"),
+      signOut: () => ipcRenderer.invoke("konto:abmelden"),
+      fresh: () => ipcRenderer.invoke("konto:frisch"),
+      onChange: (fn) => { changed.add(fn); },
+    },
   });
 
   /* ---------- Update-Anzeige: in jedem Bereich gleich, deshalb hier und nicht in den Seiten ---------- */

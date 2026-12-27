@@ -16,3 +16,12 @@
 .m .am-handy { display: block; }
 .m .prog-do > a { flex: 1 1 100%; justify-content: center; }
 .im-programm .prog { max-width: 640px; }
+/* Windows-Programm: Anmeldung mit dem Shop-Konto */
+.konto-karte { display: flex; flex-wrap: wrap; align-items: center; gap: 0.8rem 1.6rem; margin: 0 0 1.75rem; padding: 1.1rem 1.3rem; border: 1px solid var(--border-strong); border-radius: 14px; background: var(--panel); }
+.konto-karte[hidden] { display: none; }
+.konto-karte > div:first-child { flex: 1 1 26rem; }
+.konto-karte h2 { margin: 0; font-size: 1.2rem; color: #fff; }
+.konto-karte p { margin: 0.35rem 0 0; max-width: 78ch; color: #c3c9d1; font-size: 0.97rem; line-height: 1.5; }
+.konto-karte-acts { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.konto-karte-acts > * { display: inline-flex; align-items: center; min-height: 44px; padding: 0 1.1rem; border-radius: 9px; border: 1px solid var(--border-strong); background: transparent; color: #fff; font: inherit; font-weight: 700; text-decoration: none; cursor: pointer; }
+.konto-karte-acts > .primary, .konto-karte-link { background: #2f6fb0; border-color: #2f6fb0; }

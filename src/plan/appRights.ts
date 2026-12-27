@@ -3,6 +3,7 @@
  * im Leitungsplan darf. Geprüft wird jeder Zugriff im Konto selbst, hier wird nur gezeigt, was geht.
  * Wer nicht angemeldet ist oder keinen Betrieb hat, merkt davon nichts.
  */
+import { programAccount } from "../shop/cart";
 import { appHere, askApp } from "./appSync";
 
 export interface AppRights { plan: "nein" | "sehen" | "bearbeiten"; aufmass: boolean; angebote: boolean; rechnungen: boolean; euer: boolean }
@@ -29,7 +30,7 @@ export function setRights(v: unknown): void {
 }
 /** Beim Öffnen gelten sofort die zuletzt bekannten Rechte, danach die aus dem Konto. */
 export async function loadRights(): Promise<void> {
-  if (!appHere()) return;
+  if (!appHere()) { if (mine && programAccount()) setRights(null); return; }
   try { const v = localStorage.getItem(K); if (v) setRights(JSON.parse(v)); } catch { /* unlesbar: gleich kommen die aus dem Konto */ }
   try { const d = await askApp("?darf"); if (d.konto) setRights(d.darf); else if (d.stand === "anmelden") setRights(null); } catch { /* ohne Internet bleiben die zuletzt bekannten */ }
 }

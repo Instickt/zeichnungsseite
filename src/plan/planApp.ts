@@ -73,7 +73,7 @@ async function picture(f: PlanFile): Promise<string> {
   } finally { URL.revokeObjectURL(url); }
 }
 
-export function setupPlanApp(env: Env): { open: () => void; openRemote: (id: string) => Promise<boolean>; openFor: (id: string) => Promise<boolean>; customer: () => string } {
+export function setupPlanApp(env: Env): { open: () => void; openRemote: (id: string) => Promise<boolean>; openFor: (id: string) => Promise<boolean>; customer: () => string; /** an- oder abgemeldet */ redraw: () => void } {
   const { editor, toast } = env, state = () => ({ project: editor.project, assets: editor.assets });
   let konto = "", timer = 0, saving: Promise<void> | null = null, stop = "", info = "", people: Person[] = [], plans: AppPlan[] = [];
   env.button.hidden = !appHere();
@@ -233,6 +233,7 @@ export function setupPlanApp(env: Env): { open: () => void; openRemote: (id: str
   };
   drawBack();
   return {
+    redraw: drawBack,
     open: () => void open(),
     /** Neuer Plan für einen Kunden, aus der App geöffnet (?kunde=…). Beim ersten Speichern liegt er gleich beim Kunden. */
     async openFor(id) {

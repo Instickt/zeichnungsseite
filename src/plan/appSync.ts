@@ -2,7 +2,8 @@
  * Verbindung zur Betriebs-App des Shops (Wunsch des Betreibers, 25.12.2026): Angebote, Rechnungen, Firmendaten und EÜR
  * liegen dann im Konto des Betriebs und erscheinen auf jedem Gerät und in der App.
  *
- * - Nur unter www.shop-bkb.de/cad, dort gilt dieselbe Anmeldung. Überall sonst bleibt alles wie bisher auf dem Gerät.
+ * - Unter www.shop-bkb.de/cad gilt die Anmeldung vom Shop, im Windows-Programm meldet man sich mit demselben Konto an.
+ *   Überall sonst bleibt alles wie bisher auf dem Gerät.
  * - Es wird nichts hochgeladen, bevor jemand „Verbinden“ angetippt hat.
  * - Je Papier wird gemerkt, welcher Stand zuletzt auf beiden Seiten gleich war. Geändert wird nur, was seitdem anders ist.
  *   Fehlt hier etwas, ohne dass es gelöscht wurde (z. B. Browserdaten weg), kommt es aus dem Konto zurück.
@@ -11,7 +12,7 @@ import { loadCompany, loadDocs, saveCompany, saveDocs, type Company, type SalesD
 import { loadEuer, saveEuer, type EuerEntry } from "./euer";
 import { partner } from "../partner/config";
 import { mayPaper, readRights, setRights } from "./appRights";
-import { memberHere, renewMember } from "../shop/cart";
+import { memberHere, programAccount, renewMember } from "../shop/cart";
 
 type Kind = "firma" | "euer" | "angebot" | "rechnung" | "eintrag";
 interface Item { id: string; art: Kind; daten: unknown }
@@ -94,6 +95,8 @@ export interface AppSync {
   sync(): Promise<void>;
   connect(): Promise<void>;
   disconnect(): void;
+  /** abgemeldet: Auf dem Gerät bleibt alles, wie es ist */
+  left(): void;
   /** nach jeder Änderung auf dem Gerät */
   changed(): void;
   /** etwas wurde hier bewusst gelöscht */
@@ -103,8 +106,11 @@ export interface AppSync {
 }
 
 export class Refused extends Error {}
-/** Gibt es die Betriebs-App hier überhaupt? Nur im Shop, nur angemeldet, nie für Kunden eines Lieferanten. */
-export const appHere = (): boolean => /(^|\.)shop-bkb\.de$/.test(location.hostname) && !partner() && memberHere();
+const place = (): boolean => (/(^|\.)shop-bkb\.de$/.test(location.hostname) || !!programAccount()) && !partner();
+/** Gibt es die Betriebs-App hier überhaupt? Nur im Shop und im Windows-Programm, nur angemeldet, nie für Kunden eines Lieferanten. */
+export const appHere = (): boolean => place() && memberHere();
+/** Hier könnte man sich anmelden, ist es aber nicht */
+export const maySignIn = (): boolean => place() && !memberHere();
 /** Aufruf der Betriebs-App. Text für den Nutzer kommt als `Refused`. */
 export async function askApp(query: string, body?: unknown): Promise<Record<string, unknown>> {
   const go = async () => {
@@ -139,7 +145,7 @@ export function createAppSync(s: Storage = localStorage, on: () => boolean = app
   const run = async (start: boolean): Promise<void> => {
     try {
       const d = await askApp("?planung") as unknown as Answer;
-      if (d.stand !== "da") { people = []; paid = []; set(read() && d.stand === "anmelden" ? "abgemeldet" : "keine"); return; }
+      if (d.stand !== "da") { people = []; paid = []; set(read() && d.stand === "anmelden" ? "abgemeldet" : "keine", d.stand === "anmelden" ? "" : "gesperrt"); return; }
       konto = d.konto; people = d.kunden; paid = d.app;
       let m = read();
       if (start) m = m?.konto === konto ? m : { konto, stand: {}, weg: [] };
@@ -184,6 +190,7 @@ export function createAppSync(s: Storage = localStorage, on: () => boolean = app
     connected: () => !!read() && read()!.konto === konto && state !== "keine" && state !== "abgemeldet",
     sync: () => queue(), connect: () => queue(true),
     disconnect() { clearTimeout(timer); s.removeItem(K); paid = []; set("bereit"); },
+    left() { clearTimeout(timer); people = []; paid = []; konto = ""; set("keine"); },
     changed() {
       if (!on() || !read()) return;
       clearTimeout(timer);
@@ -200,7 +207,9 @@ let shared: AppSync | null = null;
 /** Eine Verbindung für „Angebot / Rechnung“ und EÜR */
 export const appSync = (): AppSync => {
   if (shared) return shared;
-  shared = createAppSync();
+  const sync = shared = createAppSync();
+  // Im Windows-Programm an-, um- oder abgemeldet
+  programAccount()?.onChange(() => { if (appHere()) void sync.sync(); else sync.left(); });
   // Wer am Handy etwas einträgt und zum Plan zurückkommt, sieht es sofort
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && document.querySelector("#pl-sales[open], #pl-euer[open]")) void shared!.sync(); });
   return shared;

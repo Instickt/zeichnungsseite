@@ -13,6 +13,7 @@ import { renderHotfix, renderNews } from "./news";
 import { renderHomeRoadmap } from "./roadmap";
 import { reachable } from "../account";
 import { renderRecent } from "./recentFiles";
+import { renderProgramAccount } from "./programAccount";
 import { mountLastUpdate } from "./lastUpdate";
 import { mountMeetPanel } from "./meetPanel";
 import { renderRoadSide } from "./roadSide";
@@ -44,6 +45,8 @@ const meetHost = document.getElementById("home-meet");
 if (meetHost) mountMeetPanel(meetHost);
 
 document.body.classList.toggle("im-programm", !!window.bkbDesktop); // Hinweise auf den Download nur im Browser (programme.css)
+const accountHost = document.getElementById("home-konto");
+if (accountHost) renderProgramAccount(accountHost);
 const recentHost = document.getElementById("recent");
 if (recentHost) renderRecent(recentHost);
 const updateHost = document.getElementById("home-update");
