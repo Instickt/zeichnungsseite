@@ -291,6 +291,10 @@ Static-Hoster liegen. Die Betreiber-Seite und die Speicherfunktion sind **nicht*
 4. Jeder Push auf `main` startet `.github/workflows/pages.yml`: Tests, Build und – mit Schritt 3 – Veröffentlichung.
    Ohne Schritt 3 läuft nur die Prüfung (Tests + Build).
 
+Unter `instickt.github.io/zeichnungsseite` arbeitet niemand mehr: Jede Seite leitet auf dieselbe Seite unter `www.shop-bkb.de/cad` um
+(`scripts/umzug.js`, Zwischenhalt für noch Gespeichertes in `public/umzug/`). Die Veröffentlichung dort muss trotzdem weiterlaufen, denn das
+Windows-Programm holt von dort seine Updates, und die Links für Kunden von Lieferanten (`?k=`, `?f=`) bleiben ohne Shop in der Adresse.
+
 **Variante B – andere Static-Hoster** (z. B. Netlify, Cloudflare Pages): Build-Befehl `npm run build`,
 Ausgabeordner `dist`.
 
