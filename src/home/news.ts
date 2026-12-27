@@ -992,17 +992,13 @@ export const NEWS: NewsItem[] = [
  */
 export interface HotfixItem { date: string; area: NewsItem["area"]; title: string; points: string[]; href: string; linkText: string }
 export const HOTFIX: HotfixItem = {
-  date: "2026-12-23",
-  area: "Leitungsplanung",
-  title: "Mehr Platz für deinen Plan, und du siehst, was noch fehlt",
+  date: "2026-12-27", area: "Alle Bereiche", title: "Keine Fehlermeldung mehr nach einem Update",
   points: [
-    "Fehlende Angaben sind golden hinterlegt, bis du etwas einträgst; ein kleiner Pfeil zeigt, wohin du scrollen musst",
-    "Der Warenkorb-Knopf ist klein, erscheint erst mit passenden Artikeln und sucht sich selbst eine freie Stelle",
-    "In der 3D-Ansicht verdecken keine durchsichtigen Ebenen mehr deine Leitungen und Geräte",
-    "Ebenen und Maße liegen in 3D als kleine Laschen am Rand: antippen oder aufschieben",
+    "Kommt eine neue Fassung, während du arbeitest, sichert sich die Seite und lädt sich einmal von selbst neu.",
+    "Deine Arbeit ist danach noch da. Steht ein Fenster halb ausgefüllt offen, wartet das Neuladen, bis du es schließt.",
+    "Im gemeinsamen Raum und in einer Besprechung bestimmst du selbst, wann aktualisiert wird.",
   ],
-  href: "./planung.html",
-  linkText: "Ausprobieren",
+  href: "./index.html", linkText: "Zur Startseite",
 };
 
 export function renderHotfix(host: HTMLElement, it: HotfixItem = HOTFIX): void {

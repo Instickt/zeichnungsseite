@@ -42,6 +42,7 @@ import { setupCommandSearch, setupRibbon, propertiesHeader } from "./ribbon";
 import { ModelBrowser } from "./modelBrowser";
 import "./mobile/shell";
 import { countVisit } from "./live/visits";
+import { onSave } from "./fresh";
 
 // Direkt ins 3D-CAD geöffnet: 3D-Teil und CAD-Kern gleichzeitig holen, nicht erst nacheinander, wenn die Oberfläche steht
 if (location.hash === "#3d") {
@@ -552,6 +553,9 @@ editor.subscribe(() => {
 
 // Seite verlassen (anderer Bereich, Neuladen): letzten Stand sofort sichern, nicht erst nach der Wartezeit
 window.addEventListener("pagehide", () => { clearTimeout(autosaveTimer); autosave(editor.project); });
+
+// Vor dem Neuladen nach einer Veröffentlichung (scripts/frisch.js)
+onSave(() => { if (document.body.classList.contains("live-on")) return; clearTimeout(autosaveTimer); const r = autosave(editor.project); if (!r.ok) throw new Error(r.error); });
 
 function download(name: string, blob: Blob) {
   const url = URL.createObjectURL(blob);

@@ -9,7 +9,8 @@ export default defineConfig({
   plugins: [{
     name: "umzug", apply: "build",
     // erst nach der Zeichensatz-Angabe, die muss ganz am Anfang der Datei stehen
-    transformIndexHtml: (html) => html.replace(/<meta charset=[^>]*>/i, (m) => `${m}\n    <script>\n${readFileSync(resolve(__dirname, "scripts/umzug.js"), "utf8")}    </script>`),
+    // danach: nach einer Veröffentlichung selbst neu laden statt eine Fehlermeldung zu zeigen
+    transformIndexHtml: (html) => html.replace(/<meta charset=[^>]*>/i, (m) => m + ["umzug", "frisch"].map((f) => `\n    <script>\n${readFileSync(resolve(__dirname, `scripts/${f}.js`), "utf8")}    </script>`).join("")),
   }],
   build: {
     rollupOptions: {

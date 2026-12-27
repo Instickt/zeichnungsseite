@@ -3,6 +3,7 @@
  * Alle Angaben stehen im Projekt (Model3D.fem) und gehen über denselben Weg wie jeder andere Schritt (Rückgängig, gemeinsames Arbeiten).
  * Rechts in der Leiste steht nur Hilfe.
  */
+import { checkFresh } from "../../fresh";
 import type { Model3D } from "../model3d";
 import { bodyName, evalExpr, makeEdgeRef, makeFaceRef, resolveEdgeRef } from "../model3d";
 import { newId } from "../../model";
@@ -300,7 +301,7 @@ export class FemReiter {
       else { ende(); this.ergs.delete(st); this.meldeFehler(m.code, m.text, m.frei); }
       this.render();
     };
-    w.onerror = (ev) => { if (this.worker !== w) return; ende(); this.meldeFehler("unbekannt", ev.message || "Der Rechenkern konnte nicht geladen werden."); this.render(); };
+    w.onerror = (ev) => { if (this.worker !== w) return; if (!ev.message) checkFresh(); ende(); this.meldeFehler("unbekannt", ev.message || "Der Rechenkern konnte nicht geladen werden."); this.render(); };
     w.postMessage(b.auftrag);
     this.render();
   }

@@ -23,6 +23,7 @@ import { AUTOSAVE_KEY, coolingFilename, parseCooling, serializeCooling } from ".
 import { setupSaveReminder } from "../saveReminder";
 import "../mobile/shell";
 import { countVisit } from "../live/visits";
+import { onSave } from "../fresh";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -62,6 +63,7 @@ function toast(msg: string, error = false): void {
 function autosave(): void {
   try { localStorage.setItem(AUTOSAVE_KEY, serializeCooling(input, result)); } catch { /* privates Fenster */ }
 }
+onSave(() => { if (!document.body.classList.contains("share-previewing")) localStorage.setItem(AUTOSAVE_KEY, serializeCooling(input, result)); });
 
 const reminder = setupSaveReminder(() => $("kl-save").click(), "„Öffnen“");
 function changed(): void {

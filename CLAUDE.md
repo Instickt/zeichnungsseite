@@ -76,6 +76,12 @@
   Ausnahme: Ist man selbst als Betreiber (Aufsicht) im Raum, ist die Fläche leicht rötlich (`body.live-operator`).
 - Neue Bereiche, die gemeinsames Arbeiten bekommen (z. B. Baugruppen), bekommen das immer gleich mit – ohne Nachfrage.
 
+## Nach einer Veröffentlichung lädt sich die Seite selbst neu (Wunsch des Betreibers, 27.12.2026 – immer einhalten)
+
+- Fehlt nach einem Update ein Programmteil, kommt keine rote Fehlermeldung: Die Seite sichert sich, lädt sich einmal neu und macht weiter
+  (`scripts/frisch.js`, beim Bauen im `<head>` jeder Seite). Es darf nichts verloren gehen: Jeder Bereich sichert vorher mit `onSave` aus `src/fresh.ts`,
+  neue Bereiche ebenso. Prüfen mit `npm run build && node tests/e2e/frisch.mjs`.
+
 ## Windows-Programm immer mit pflegen (Wunsch des Betreibers, 23.12.2026 – immer einhalten)
 
 - Alles Neue aus dem Browser kommt auch ins Windows-Programm (`desktop/`), ohne Nachfrage. Das geht von selbst: Das Programm
