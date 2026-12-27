@@ -9,7 +9,7 @@
   var GO = "bkb-frisch", LAST = "bkb-frisch-zuletzt", AGAIN = 120000;
   var MISSING = /dynamically imported module|importing a module script|module script failed|preload css/i;
   var ASK = /\/(besprechung|lieferant|lieferanten-angebot)\.html$/;
-  var checking = null, updating = false, waiting = false, typed = null, bar = null;
+  var checking = null, updating = false, waiting = false, typed = null, field = null, bar = null;
 
   var entry = function (doc) { var s = doc.querySelector('script[type="module"][src]'); return s ? s.getAttribute("src").split("/").pop() : ""; };
   /** Welche Fassung liegt online? "" = nicht erreichbar oder dieselbe */
@@ -48,8 +48,8 @@
       show("frisch-stop", "Es gibt eine neue Fassung vom Programm.", "Speichere deine Arbeit bitte zuerst als Datei und lade die Seite danach neu.");
     });
   }
-  /** Hat jemand in einem offenen Fenster schon etwas eingetippt? Dann erst weiter, wenn es zu ist. */
-  var busy = function () { return !!typed && typed.isConnected && typed.open; };
+  /** Hat jemand in einem offenen Fenster schon etwas eingetippt, oder steht er noch in einem Feld? Dann erst weiter, wenn das fertig ist. */
+  var busy = function () { return (!!typed && typed.isConnected && typed.open) || (!!field && field.isConnected && document.activeElement === field); };
   /** true: Eine neue Fassung ist da, die Seite kümmert sich darum. false: echter Fehler */
   function look() {
     if (updating || waiting) return Promise.resolve(true);
@@ -59,17 +59,20 @@
       var last = 0; try { last = Number(sessionStorage.getItem(LAST)) || 0; } catch (e) { /* ohne Speicher fragt update() */ }
       if (Date.now() - last < AGAIN) return false; // gerade erst neu geladen und immer noch der alte Stand: nicht im Kreis laden
       target = n;
-      var ask = ASK.test(location.pathname) || document.body.classList.contains("live-on");
+      var ask = ASK.test(location.pathname) || document.body.matches(".live-on, .share-previewing");
       if (!ask && !busy()) { void update(); return true; }
       waiting = true;
-      show("frisch-da", "Es gibt eine neue Fassung vom Programm.", ask ? "Aktualisiere, sobald es dir gerade passt." : "Sie wird geladen, sobald du dieses Fenster schließt.", "Jetzt aktualisieren");
+      show("frisch-da", "Es gibt eine neue Fassung vom Programm.", ask ? "Aktualisiere, sobald es dir gerade passt." : "Sie wird geladen, sobald du mit deiner Eingabe fertig bist.", "Jetzt aktualisieren");
       if (!ask) var timer = setInterval(function () { if (!waiting) clearInterval(timer); else if (!busy()) { clearInterval(timer); void update(); } }, 400);
       return true;
     });
   }
   window.bkbFrisch = look;
 
-  document.addEventListener("input", function (e) { var d = e.target && e.target.closest && e.target.closest("dialog"); if (d) typed = d; }, true);
+  document.addEventListener("input", function (e) { var t = e.target, d = t && t.closest && t.closest("dialog"); if (d) typed = d; else field = t; }, true);
+  document.addEventListener("change", function (e) { if (e.target === field) setTimeout(function () { field = null; }); }, true); // übernommen
+  // Der Hinweis lag im Fenster, das gerade zugeht: auf der Seite weiter zeigen
+  document.addEventListener("close", function (e) { if (bar && e.target.contains(bar)) document.body.append(bar); }, true);
   window.addEventListener("vite:preloadError", function () { void look(); });
   /** Fehlt eine Datei, erst nachsehen. Nur wenn es keine neue Fassung gibt, kommt die gewohnte Fehleranzeige. */
   function first(e, text) {
