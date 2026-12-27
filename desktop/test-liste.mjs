@@ -126,9 +126,13 @@ const content = {
   "3D-CAD": () => !!window.__app?.ws3d?.last?.props,
 };
 // Reihenfolge so, dass jeder Bereich vorher etwas anderes offen hatte oder leer war
+// Der Prüfrechner hat keine Grafikkarte: Nach der Baugruppe rechnet er bis zu 33 Sekunden an der 3D-Ansicht nach, erst dann antwortet die Startseite
+page.setDefaultTimeout(120_000);
 for (const kind of ["2D-Zeichnung", "3D-CAD", "Leitungsplanung", "Baugruppe", "Mindmap", "Kühllast"]) {
+  const t = Date.now();
   await page.goto(`${ONLINE}index.html`); await page.waitForSelector(".recent-card");
   await page.locator(".recent-card", { hasText: kind }).last().locator(".recent-open").dblclick();
+  if (Date.now() - t > 5000) console.log(`     Startseite vor ${kind}: bedienbar nach ${Date.now() - t} ms`);
   await page.waitForTimeout(700);
   check(`${kind} öffnet aus der Liste`, await until(() => page.evaluate(content[kind])));
   await page.waitForTimeout(900);
