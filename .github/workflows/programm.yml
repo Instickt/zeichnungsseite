@@ -35,3 +35,5 @@ jobs:
         working-directory: desktop
       - run: xvfb-run -a -s "-screen 0 1600x1000x24" node test-konto.mjs
         working-directory: desktop
+      - run: xvfb-run -a -s "-screen 0 1600x1000x24" node test-studium.mjs
+        working-directory: desktop

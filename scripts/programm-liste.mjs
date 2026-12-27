@@ -5,9 +5,10 @@
 // Läuft als letzter Schritt von `npm run build`.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { cpSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { join, posix, relative } from "node:path";
 import { HOTFIX, NEWS } from "../src/home/news.ts";
+import { NEUES } from "../src/studium/neues.ts";
 
 /** Erhöhen, wenn die Seiten etwas vom Kern (desktop/start.cjs, Electron) brauchen, das ältere Setup-Dateien nicht können (dann neue Setup-Datei). */
 const NEEDS = 1;
@@ -29,6 +30,21 @@ for (const { path } of files) if (/^programm\/.*\.cjs$/.test(path) && spawnSync(
 if (files.reduce((n, f) => n + f.size, 0) > 250 * 1024 * 1024) problems.push("Alle Dateien zusammen über 250 MB");
 if (problems.length) { console.error(`Passt nicht ins Windows-Programm:\n${problems.join("\n")}`); process.exit(1); }
 
-const version = sha(files.map((f) => `${f.path} ${f.sha256}`).join("\n")).slice(0, 16);
-writeFileSync(join(DIR, "programm.json"), JSON.stringify({ format: "bkbcadx-programm", needs: NEEDS, version, built: Date.now(), news: [...NEWS.map((n) => n.title), HOTFIX.title], files }));
-console.log(`Update-Liste: ${files.length} Dateien, Stand ${version}.`);
+const write = (file, news, own) => {
+  const version = sha(own.map((f) => `${f.path} ${f.sha256}`).join("\n")).slice(0, 16);
+  writeFileSync(join(DIR, file), JSON.stringify({ format: "bkbcadx-programm", needs: NEEDS, version, built: Date.now(), news, files: own }));
+  console.log(`Update-Liste ${file}: ${own.length} Dateien, Stand ${version}.`);
+};
+write("programm.json", [...NEWS.map((n) => n.title), HOTFIX.title], files);
+
+// „Mein Studium“ ist ein eigenes Programm (desktop/studium/): nur seine Seite und alles, was sie lädt
+if (existsSync(join(DIR, "studium.html"))) {
+  const byPath = new Map(files.map((f) => [f.path, f])), need = new Set(["studium.html", ...["studium", "aktualisieren", "konto", "preload", "rechtschreibung"].map((n) => `programm/${n}.cjs`), ...files.filter((f) => f.path.startsWith("studium/")).map((f) => f.path)]);
+  for (const path of need) {
+    if (!byPath.has(path)) { console.error(`Mein Studium: ${path} fehlt.`); process.exit(1); }
+    if (!/\.(html|js|mjs|css)$/.test(path)) continue;
+    for (const [m] of readFileSync(join(DIR, path), "utf8").matchAll(/[\w./-]+\.(?:js|mjs|css|woff2?|ttf|otf|wasm|png|svg|webp|json|txt)\b/g))
+      for (const to of [posix.join(posix.dirname(path), m), posix.normalize(m)]) if (byPath.has(to)) need.add(to);
+  }
+  write("studium/programm.json", NEUES, files.filter((f) => need.has(f.path)));
+}

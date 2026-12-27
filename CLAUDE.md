@@ -110,3 +110,9 @@
 - Bausätze und Favoriten (`src/plan/kits.ts`, Wunsch des Betreibers, 27.12.2026): Ein Tipp holt alle Zeilen ins Papier, dort sind sie frei, der
   Bausatz bleibt. Gleiche Namen und gleicher Ablauf wie in „Mein Betrieb“. Prüfen mit `tests/e2e/step211.mjs`.
 - Prüfen mit `tests/e2e/step210.mjs` (gebaute Fassung, `APP_URL`) und `desktop/test-konto.mjs`.
+
+## „Mein Studium“ als eigenes Programm (Wunsch des Betreibers, 27.12.2026)
+
+- Die Studien-App (`studium.html`) gibt es auch als eigenes Windows-Programm, das sich selbst aktualisiert und zeigt, was neu ist. Jede neue Funktion
+  darin kommt als kurzer Satz oben in `src/studium/neues.ts`. Prüfen mit `desktop/test-studium.mjs`.
+- Im Shop keine Werbung dafür: nur wer als Schüler oder Student freigeschaltet ist, sieht App und Programm in seinem Konto.

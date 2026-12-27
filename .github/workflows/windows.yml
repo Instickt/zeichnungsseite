@@ -3,14 +3,14 @@
 name: Windows-Programm prüfen
 on:
   pull_request:
-    paths: ["desktop/**", "scripts/programm-liste.mjs", "src/desktop.ts", ".github/workflows/windows.yml"]
+    paths: ["desktop/**", "scripts/programm-liste.mjs", "src/desktop.ts", "src/studium/neues.ts", ".github/workflows/windows.yml"]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -67,3 +67,24 @@ jobs:
           Start-Process "$dir/Uninstall bkbCAD X.exe" -ArgumentList '/S' -Wait
           Start-Sleep 10
           if (Test-Path $env:PROGRAMM) { throw 'Programm nach dem Deinstallieren noch da' }
+      - name: „Mein Studium“ bauen, installieren, prüfen und entfernen
+        shell: pwsh
+        working-directory: desktop
+        run: |
+          node setup-studium.mjs
+          if ($LASTEXITCODE) { exit 1 }
+          $setup = Get-ChildItem studium/release/*-Setup-*.exe | Select-Object -First 1
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          $exe = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter 'Mein Studium.exe' | Select-Object -First 1
+          if (-not $exe) { throw 'Programm nach dem Installieren nicht gefunden' }
+          if (-not (Test-Path "$([Environment]::GetFolderPath('Desktop'))/Mein Studium.lnk")) { throw 'Symbol auf dem Desktop fehlt' }
+          $p = Start-Process $exe.FullName -PassThru
+          Start-Sleep 12
+          Stop-Process -Id $p.Id -Force
+          if (-not (Test-Path "$env:APPDATA/Mein Studium/rechtschreibung.json") -and -not (Test-Path "$env:APPDATA/Mein Studium/Preferences")) { throw 'Daten liegen nicht unter %APPDATA%\Mein Studium' }
+          $env:WOERTERBUCH = '1'
+          node test-studium.mjs $exe.FullName
+          if ($LASTEXITCODE) { exit 1 }
+          Start-Process "$(Split-Path $exe.FullName)/Uninstall Mein Studium.exe" -ArgumentList '/S' -Wait
+          Start-Sleep 10
+          if (Test-Path $exe.FullName) { throw 'Programm nach dem Deinstallieren noch da' }

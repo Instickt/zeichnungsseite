@@ -1,0 +1,32 @@
+{
+  "name": "mein-studium",
+  "productName": "Mein Studium",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Mein Studium",
+  "author": "Shop-BKB",
+  "license": "UNLICENSED",
+  "main": "start.cjs",
+  "programm": { "start": "programm/studium.cjs", "seite": "studium.html" },
+  "build": {
+    "appId": "de.shop-bkb.meinstudium",
+    "productName": "Mein Studium",
+    "publish": null,
+    "asar": true,
+    "npmRebuild": false,
+    "electronLanguages": ["de", "en-US"],
+    "files": ["start.cjs", "web/**"],
+    "directories": { "output": "release", "buildResources": "build" },
+    "win": { "icon": "build/icon.ico" },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "installerLanguages": ["de_DE"],
+      "language": "1031",
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "Mein-Studium-Setup-${version}.${ext}"
+    }
+  }
+}

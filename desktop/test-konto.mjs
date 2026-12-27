@@ -53,6 +53,8 @@ let app = await start(), page = await programWindow(app);
 const errors = []; const watch = (p) => p.on("pageerror", (e) => errors.push(e.message)); watch(page);
 await app.evaluate(({ shell }) => { globalThis.outside = []; shell.openExternal = async (u) => { globalThis.outside.push(u); }; });
 
+check("lädt kein Wörterbuch von Google", await app.evaluate(({ session }) => [session.defaultSession, session.fromPartition("persist:shop")].every((x) => !x.isSpellCheckerEnabled() && !x.getSpellCheckerLanguages().length)));
+
 /* ---------- Hinweis und Anmeldung ---------- */
 await page.waitForSelector("#home-konto:not([hidden])");
 check("Startseite sagt, wo die Daten liegen", /nur auf diesem PC/.test(await page.textContent("#home-konto")));

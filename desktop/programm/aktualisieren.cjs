@@ -9,8 +9,8 @@ const path = require("node:path");
 const FIRST_CHECK = 8_000, CHECK_EVERY = 60 * 60 * 1000;
 const sha = (b) => createHash("sha256").update(b).digest("hex");
 
-/** `core` kommt aus start.cjs: laufender Stand, Prüfung der Liste und gesperrte Stände */
-function setupUpdates({ core, base, onState }) {
+/** `core` kommt aus start.cjs: laufender Stand, Prüfung der Liste und gesperrte Stände. `listFile`: Update-Liste auf der Webseite */
+function setupUpdates({ core, base, onState, listFile = "programm.json" }) {
   const { root, readList, level, blocked } = core, active = { dir: core.web, list: core.list };
 
   /** "aktuell" | "laedt" | "bereit" (nach Neustart) | "setup" (neue Setup-Datei nötig) | "offline" */
@@ -27,7 +27,7 @@ function setupUpdates({ core, base, onState }) {
 
   async function load() {
     let list;
-    try { list = readList(JSON.parse((await get("programm.json", Date.now())).toString("utf8"))); } catch { set(ready ? "bereit" : "offline"); return; }
+    try { list = readList(JSON.parse((await get(listFile, Date.now())).toString("utf8"))); } catch { set(ready ? "bereit" : "offline"); return; }
     // Änderung auf der Webseite zurückgenommen: der laufende Stand ist wieder der richtige
     if (list && ready && list.version === active.list?.version && list.built > active.list.built) {
       fs.rmSync(path.join(root, ready), { recursive: true, force: true });

@@ -1,7 +1,7 @@
 {
   "name": "bkbcad-x",
   "productName": "bkbCAD X",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "bkbCAD X als Windows-Programm",
   "author": "Shop-BKB",
@@ -11,7 +11,9 @@
     "web": "npm --prefix .. run build && node prepare.mjs",
     "start": "npm run web && electron .",
     "test": "node test.mjs",
+    "start:studium": "npm run web && electron studium",
     "setup": "npm run web && electron-builder --win nsis --x64",
+    "setup:studium": "npm run web && node setup-studium.mjs",
     "setup:linux": "npm run web && node setup-linux.cjs"
   },
   "devDependencies": {
