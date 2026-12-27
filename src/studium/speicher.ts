@@ -17,3 +17,6 @@ export async function neueFassung(a: Arbeit, grund: string): Promise<void> {
   const at = Date.now(); await tu("fassung", "readwrite", (s) => s.put({ at, grund, a: { ...structuredClone(a), freigaben: [] } }, at));
   const alle = (await tu("fassung", "readonly", (s) => s.getAllKeys())) as number[]; for (const k of alle.sort((x, y) => y - x).slice(BEHALTEN)) await tu("fassung", "readwrite", (s) => s.delete(k));
 }
+/** Kleine Merkzettel neben der Arbeit, zum Beispiel der letzte gemeinsame Stand mit dem Konto */
+export const gemerkt = async <T>(k: string): Promise<T | null> => ((await tu("arbeit", "readonly", (s) => s.get(k))) as T | undefined) ?? null;
+export const merke = (k: string, v: unknown): Promise<unknown> => (v === null ? tu("arbeit", "readwrite", (s) => s.delete(k)) : tu("arbeit", "readwrite", (s) => s.put(v, k)));

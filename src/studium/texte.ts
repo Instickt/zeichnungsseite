@@ -49,5 +49,5 @@ export const BEREICHE: [string, string, string][] = [
   ["schreiben", "Anders formulieren", "Steht beim Schreiben neben dem Text und schlägt andere Wendungen vor."],
   ["studium", "Prüfungen, Noten", "Alle Prüfungen mit Note und Punkten. Rechnet Schnitt und Fortschritt aus."],
   ["teilen", "Teilen", "Link für Helfende: nur ein Teil, mit Ablaufdatum, ohne Konto."],
-  ["sichern", "Dateien, Sicherung", "Alles als Datei sichern, auf ein anderes Gerät holen, frühere Fassungen zurückholen."],
+  ["sichern", "Dateien, Sicherung", "PC und Handy verbinden, alles als Datei sichern, frühere Fassungen zurückholen."],
 ];

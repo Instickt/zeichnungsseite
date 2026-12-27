@@ -9,7 +9,7 @@ const path = require("node:path");
 
 const SHOP = "https://www.shop-bkb.de", COOKIE = "wixSession", STAYS = 400 * 86400;
 /** Nur diese Anfragen gehen mit der Anmeldung an den Shop */
-const ASK = new Set(["/api/app", "/api/app-mappe", "/api/zugang"]);
+const ASK = new Set(["/api/app", "/api/app-mappe", "/api/studium", "/api/zugang"]);
 const parse = (u) => { try { return new URL(u); } catch { return null; } };
 const inShop = (u) => parse(u)?.origin === SHOP;
 const isApp = (u) => inShop(u) && /^\/app\/?$/.test(parse(u).pathname);
