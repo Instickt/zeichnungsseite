@@ -33,6 +33,11 @@ for (const [tag, width, height, m] of [["pc", 1440, 900, false], ["handy", 412, 
   await p.click("#sc-go"); await p.waitForSelector(".sc-msg"); const cart = o.lines.reduce((s, l) => s + cost(l.key, l.n), 0), said = num(await p.textContent(".sc-msg"));
   r.check(`${tag}: Preis im Plan = Preis im Warenkorb`, Math.abs(total - cart / 1.19) < 0.006 && said === total, `${total} / ${(cart / 1.19).toFixed(2)} / ${said}`); await shot(p, "im-korb"); await ctx.close();
 
+  // Abgemeldet, während der Shop noch rechnet: Die Preise des alten Kontos dürfen nicht stehen bleiben
+  let let_go; const slow = fresh({ access, hold: new Promise((f) => { let_go = f; }) }), sc = await browser.newContext({ viewport: { width, height }, hasTouch: m, isMobile: m }); await shop(sc, slow); await sc.addCookies([member("weg")]);
+  const s = await sc.newPage(); s.setDefaultTimeout(8000); await s.goto(`${SHOP}/cad/planung.html${m ? "?mobil" : ""}`); await s.waitForFunction(() => window.__plan?.editor); await drawPlan(s); await s.waitForTimeout(900); r.check(`${tag}: kein Preis, bevor der eigene feststeht`, slow.asked === 1 && await s.isHidden("#sc-pill"));
+  await sc.clearCookies(); let_go(); await s.waitForFunction(() => /€/.test(document.querySelector("#sc-pill").textContent)); r.check(`${tag}: abgemeldet beim Laden: Shop-Preise`, num(await s.textContent("#sc-pill")) === normal && !/netto/.test(await s.textContent("#sc-pill"))); await sc.close();
+
   // Shop antwortet nicht: normale Preise, aber mit Hinweis; abgelaufene Anmeldung wird still verlängert
   const down = fresh(), d = await start(down, member("betrieb")); await list(d.p); r.check(`${tag}: Preise nicht erreichbar: Hinweis statt Schweigen`, /laden gerade nicht/.test(await d.p.textContent("#sc-prices")) && num(await d.p.textContent(".sc-total strong")) === normal); await d.ctx.close();
   const old = fresh({ access }), a = await start(old, member("alt", false)); await list(a.p); r.check(`${tag}: abgelaufene Anmeldung wird verlängert`, /Gewerbepreise/.test(await a.p.textContent("#sc-prices")) && old.sent.some((s) => /refresh_token/.test(s))); await a.ctx.close();

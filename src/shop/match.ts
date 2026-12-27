@@ -79,26 +79,32 @@ function lengthOffer(a: Article, choice: string, list: Len[], exact: number[], f
   const max = Math.max(...list.map((l) => mm(l.m))), joined = split && form !== "stick" && exact.some((p) => p > max), pieces = joined ? parts(exact, max) : exact;
   const count = new Map<Len, number>(), add = (l: Len, n = 1) => count.set(l, (count.get(l) ?? 0) + n);
   const cheapest = (need: number) => list.filter((l) => mm(l.m) * l.per >= need).sort((x, y) => x.variant.price - y.variant.price)[0];
+  // Mit Mengenrabatt können mehrere gleiche Längen günstiger sein als die jeweils billigste
+  const many = (l: Len, n: number) => costOf(l.variant, n * l.variant.pack), whole = (use: Len[]) => sum([...new Set(use)].map((l) => many(l, use.filter((u) => u === l).length)));
+  const better = (a: Len[] | null, b: Len[]) => (!a || whole(b) < whole(a) ? b : a);
   if (form === "stick") {
-    const best = list.map((l) => ({ l, n: Math.ceil(sticksFor(pieces, mm(l.m)) / l.per) })).sort((x, y) => x.n * x.l.variant.price - y.n * y.l.variant.price)[0];
+    const best = list.map((l) => ({ l, n: Math.ceil(sticksFor(pieces, mm(l.m)) / l.per) })).sort((x, y) => many(x.l, x.n) - many(y.l, y.n))[0];
     if (!best) return null;
     add(best.l, best.n);
   } else if (joined) {
     // Teilung ist frei: die Rollengröße, mit der die ganze Länge am günstigsten zusammenkommt
-    const total = sum(exact), best = list.map((l) => ({ l, n: Math.ceil(total / mm(l.m)) })).sort((x, y) => x.n * x.l.variant.price - y.n * y.l.variant.price)[0];
+    const total = sum(exact), best = list.map((l) => ({ l, n: Math.ceil(total / mm(l.m)) })).sort((x, y) => many(x.l, x.n) - many(y.l, y.n))[0];
     add(best.l, best.n);
   } else if (form === "cut") {
-    for (const p of pieces) { const l = cheapest(p); if (!l) return null; add(l); }
+    const single = pieces.map(cheapest); if (single.some((l) => !l)) return null;
+    let use = single as Len[];
+    if (list.some((l) => l.variant.steps)) for (const l of list) use = better(use, pieces.map((p, i) => (mm(l.m) * l.per >= p ? l : single[i]!)));
+    use.forEach((l) => add(l));
   } else {
     // je Rollengröße verteilen, danach jede Rolle durch die günstigste ersetzen, die für ihre Stücke reicht
-    let best: { price: number; use: Len[] } | null = null;
+    let best: Len[] | null = null;
     for (const l of list) {
       const free = bins(pieces, mm(l.m)); if (!free) continue;
-      const use = free.map((f) => cheapest(mm(l.m) - f)!), price = sum(use.map((u) => u.variant.price));
-      if (!best || price < best.price) best = { price, use };
+      const use = free.map((f) => cheapest(mm(l.m) - f)!);
+      best = better(better(best, use), free.map(() => l));
     }
     if (!best) return null;
-    best.use.forEach((u) => add(u));
+    best.forEach((u) => add(u));
   }
   const takes = [...count].map(([l, n]) => ({ article: a, variant: l.variant, count: n * l.variant.pack, metres: l.m * l.per })).sort((x, y) => y.metres - x.metres);
   return { id: `${a.id}|${choice}`, article: a, choice, takes, price: sum(takes.map((t) => costOf(t.variant, t.count))), form, rest: (sum([...count].map(([l, n]) => mm(l.m) * l.per * n)) - sum(pieces)) / 1000, note: noteOf(a, form, joined) };

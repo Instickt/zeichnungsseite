@@ -44,10 +44,14 @@ export function withAccess(c: Catalog, a: Access | null): Catalog {
 }
 
 /** Fragt den Shop nach den Preisen des angemeldeten Kontos. Ohne Anmeldung gibt es keine Anfrage. */
-export async function loadAccess(): Promise<Access | null> {
-  if (!memberKey()) return null;
+export async function loadAccess(tries = 3): Promise<{ access: Access | null; /** für dieses Konto gilt die Antwort */ key: string }> {
+  if (!memberKey()) return { access: null, key: "" };
   if (!(await freshMember())) throw new Error("Anmeldung abgelaufen");
+  const key = memberKey();
   const r = await fetch("/api/zugang", { cache: "no-store", signal: AbortSignal.timeout(8000) });
   if (!r.ok) throw new Error(`zugang ${r.status}`);
-  return readAccess(await r.json());
+  const access = readAccess(await r.json());
+  // Inzwischen ab- oder umgemeldet: Die Preise gehören zu einem anderen Konto
+  if (memberKey() !== key) { if (tries > 1) return loadAccess(tries - 1); throw new Error("Anmeldung wechselt"); }
+  return { access, key };
 }

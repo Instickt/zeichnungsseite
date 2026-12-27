@@ -50,10 +50,9 @@ export function setupShop(o: { editor: PlanEditor; host: HTMLElement; button: HT
     const key = memberKey(); if (key === whose && !unsure) return Promise.resolve();
     if (asking?.key === key) return asking.job;
     const mine = { key, job: Promise.resolve() }; asking = mine;
-    mine.job = loadAccess().then((a) => ({ a, bad: false }), (e) => { console.warn(e); return { a: null, bad: true }; }).then(({ a, bad }) => {
+    mine.job = loadAccess().then((x) => ({ ...x, bad: false }), (e) => { console.warn(e); return { access: null, key: memberKey(), bad: true }; }).then((x) => {
       if (asking !== mine) return;
-      // Beim Verlängern der Anmeldung kann sich ihr Kennzeichen ändern
-      asking = null; whose = memberKey(); access = a; unsure = bad;
+      asking = null; whose = x.key; access = x.access; unsure = x.bad;
     });
     return mine.job;
   }
@@ -90,9 +89,9 @@ export function setupShop(o: { editor: PlanEditor; host: HTMLElement; button: HT
     const sets = main?.offers.some((x) => setIn(x, saved.colour)), blackSet = c.articles.some((a) => /schwarz/i.test(a.name) && a.groups.some((g) => g.startsWith("o:leitungen/Sets"))), why = !main || sets ? "" : saved.colour === "schwarz" && !blackSet ? "gibt es nur in Weiß" : "nicht in dieser Länge", way: Way = main && !why ? saved.way : "einzeln";
     const rows = rowsFor(all, way), climateRows = (l: Row[]) => l.filter((r) => r.group === "klima");
     const climate = main ? { way, set: why ? null : cost(climateRows(rowsFor(all, "set"))), single: cost(climateRows(rowsFor(all, "einzeln"))), why } : null;
-    const takes = rows.flatMap((r) => (r.on && !r.inside ? [...(r.offer?.takes ?? []), ...r.picked.flatMap((p) => p.takes)] : [])), want: Wanted = {};
-    for (const t of takes) { const k = `${t.article.id}|${t.variant.id}`; want[k] = (want[k] ?? 0) + t.count; }
-    return { rows, devices: needs.devices, takes, want, price: takes.reduce((n, t) => n + costOf(t.variant, t.count), 0), before: takes.reduce((n, t) => n + t.count * (t.variant.list ?? t.variant.price), 0), open: rows.filter((r) => r.on && !r.inside && !r.offer && !r.picked.length && (r.m.need.open || r.m.choose)).length, climate };
+    const takes = rows.flatMap((r) => (r.on && !r.inside ? [...(r.offer?.takes ?? []), ...r.picked.flatMap((p) => p.takes)] : [])), want: Wanted = {}, parts = new Map<string, Take["variant"]>();
+    for (const t of takes) { const k = `${t.article.id}|${t.variant.id}`; want[k] = (want[k] ?? 0) + t.count; parts.set(k, t.variant); }
+    return { rows, devices: needs.devices, takes, want, price: [...parts].reduce((n, [k, v]) => n + costOf(v, want[k]), 0), before: takes.reduce((n, t) => n + t.count * (t.variant.list ?? t.variant.price), 0), open: rows.filter((r) => r.on && !r.inside && !r.offer && !r.picked.length && (r.m.need.open || r.m.choose)).length, climate };
   }
   /** liegt im Korb noch das, was der Plan jetzt braucht? */
   const inCart = (): "" | "alt" | "aktuell" => {
@@ -342,7 +341,7 @@ export function setupShop(o: { editor: PlanEditor; host: HTMLElement; button: HT
   /** für „Aus dem Leitungsplan“ beim Angebot in der Betriebs-App */
   async function lines(): Promise<ShopLine[]> {
     needs = read(); if (!needs.items.length) return [];
-    if (!catalog()) await Promise.all([loadCatalog(), askAccess()]);
+    await Promise.all([loadCatalog(), askAccess()]);
     return compute(listed()!).rows.filter((r) => r.on).map((r) => ({
       from: r.m.need.from ?? [], text: r.m.need.text, spec: r.m.need.spec, qty: r.m.need.qty, unit: r.m.need.unit, inside: r.inside,
       takes: r.inside ? [] : [...(r.offer?.takes ?? []), ...r.picked.flatMap((p) => p.takes)].map((t) => [t.article.id, t.variant.id, t.count]),
