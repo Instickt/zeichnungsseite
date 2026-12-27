@@ -15,6 +15,16 @@ export interface NewsItem {
 
 export const NEWS: NewsItem[] = [
   {
+    date: "2026-12-27",
+    area: "Leitungsplanung",
+    title: "Gewerbepreise schon beim Zeichnen",
+    text: "Bist du im Shop als Gewerbekunde angemeldet, rechnet der Leitungsplan gleich mit deinen Preisen. Der Rabatt ist schon abgezogen, alle Beträge stehen netto da, und der alte Preis steht daneben. Das klappt im Programm auf shop-bkb.de, am PC und am Handy.",
+    image: "./news/gewerbepreise.webp",
+    imageAlt: "Der Warenkorb aus dem Plan mit dem Hinweis „Deine Gewerbepreise“, Beispiel mit ausgedachten Preisen",
+    href: "./planung.html",
+    linkText: "Leitungsplanung öffnen",
+  },
+  {
     date: "2026-12-26",
     area: "Leitungsplanung",
     title: "Wände auch aus Plänen mit Boden und Möbeln",
