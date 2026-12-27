@@ -1,6 +1,6 @@
 /**
  * Leitungsplanung auf Handy und Tablet: Auswahl beim Start (leeres Projekt).
- * Maß nehmen mit Kamera, Grundriss hochladen oder ohne Grundriss zeichnen. Nichts davon ist endgültig:
+ * Grundriss hochladen, Maß nehmen mit Kamera oder ohne Grundriss zeichnen. Nichts davon ist endgültig:
  * Jeder Weg bekommt sein eigenes Blatt, die anderen bleiben über die Leiste erreichbar.
  */
 import { icon } from "../icons";
@@ -19,8 +19,8 @@ export function setupStartChoice(host: StartChoiceHost): { show(): void } {
     b.type = "button"; b.id = id; b.className = `pl-start-card ${cls}`; strong.textContent = name; small.textContent = text; words.append(strong, small);
     b.append(icon(ic, 30), words); b.addEventListener("click", () => { d.close(); fn(); }); d.append(b);
   };
-  add("pl-start-camera", "camera", "Maß nehmen mit Kamera", "Leitung direkt im Raum abmessen", () => host.camera(), "pl-start-blue");
-  add("pl-start-plan", "image", "Grundriss hochladen", "PDF, Bild oder Foto vom Plan", () => host.plan());
+  add("pl-start-plan", "image", "Grundriss hochladen", "PDF, Bild oder Foto vom Plan", () => host.plan(), "pl-start-blue");
+  add("pl-start-camera", "camera", "Maß nehmen mit Kamera", "Leitung direkt im Raum abmessen", () => host.camera());
   add("pl-start-blank", "pipe", "Ohne Grundriss", "Leeres Blatt, frei zeichnen", () => host.blank());
   const note = document.createElement("p"); note.textContent = "Du kannst später jederzeit wechseln. Jeder Weg bekommt sein eigenes Blatt.";
   const open = document.createElement("button"); open.type = "button"; open.id = "pl-start-open"; open.textContent = "Gespeicherte Datei öffnen"; open.addEventListener("click", () => { d.close(); host.open(); });
