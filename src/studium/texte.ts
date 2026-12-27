@@ -27,3 +27,27 @@ export const SAETZE: [string, string[]][] = [
   ["Einordnen", ["Für die Forschungsfrage bedeutet das: …", "Dieses Ergebnis lässt sich damit erklären, dass …", "Einschränkend ist zu beachten, dass …"]],
   ["Überleiten", ["Damit ist geklärt, …. Offen bleibt, …", "Auf dieser Grundlage wird im nächsten Kapitel …"]],
 ];
+/** Seite „So geht’s“: der Weg in der Reihenfolge, in der man ihn geht: [Überschrift, was man tut, was dabei herauskommt, Ziel, Knopf] */
+export const WEG: [string, string, string, string, string][] = [
+  ["Alles hochladen, was es schon gibt", "Wähl alle Dateien auf einmal aus: Entwurf, Leitfaden, Notizen, Quellen, Notenübersicht. Noch nichts da? Dann überspring diesen Schritt.", "Die App sagt, was sie erkannt hat, und fragt nach. Nach deiner Bestätigung steht alles an seinem Platz.", "hochladen", "Dateien hochladen"],
+  ["Vorgaben prüfen", "Sieh nach, ob Hochschule, Zitierweise, Seitenzahl und Abgabedatum stimmen.", "Deine Seiten bekommen gleich das richtige Aussehen.", "einrichten", "Zum Einrichten"],
+  ["Frage und Gliederung festlegen", "Schreib deine Forschungsfrage auf und verteil die Seiten auf die Kapitel.", "Der rote Faden zeigt dir zu jedem Kapitel, was hineingehört.", "frage", "Zur Frage"],
+  ["Quellen sammeln, Methode wählen", "Such nach Literatur, leg Passendes ab und notier gute Stellen mit Seitenzahl. Entscheide dich für Umfrage, Interviews oder Literaturarbeit.", "Das Literaturverzeichnis entsteht von allein.", "literatur", "Zur Literatur"],
+  ["Kapitel für Kapitel schreiben", "Den Text schreibst du selbst. Belege und Bilder fügst du per Knopf ein.", "Deine Arbeit wächst nebenan Seite für Seite mit.", "schreiben", "Zum Schreiben"],
+  ["Prüfen und verbessern", "Öffne die Prüfung der Arbeit und fang mit der Liste „Das zuerst verbessern“ an. Danach kommt die KI-Prüfung.", "Du siehst je Bereich, was gut ist und was noch fehlt.", "prueferblick", "Zur Prüfung"],
+  ["Gegenlesen lassen", "Schick jemandem einen Link zu einem Kapitel. Vorschläge erscheinen hervorgehoben in deinem Text.", "Nur du entscheidest, was übernommen wird.", "teilen", "Zum Teilen"],
+  ["Abgeben und Kolloquium üben", "Hak die Liste ab und speichere Word oder PDF. Dann übst du mit Fragen zu deiner eigenen Arbeit.", "Du gibst vollständig ab und kennst die Fragen schon.", "abgeben", "Zum Abgeben"],
+];
+/** Was macht welcher Bereich? Für alles, was kein eigener Schritt ist. */
+export const BEREICHE: [string, string, string][] = [
+  ["start", "Übersicht", "Zeigt den nächsten sinnvollen Schritt und warum er dran ist. Hier fängst du jedes Mal an."],
+  ["aufgaben", "Aufgaben, Termine", "Aufgaben, Gedanken und ein Zeitplan bis zur Abgabe. Termine lädst du in den Kalender deines Handys, der dich erinnert."],
+  ["faden", "Roter Faden", "Sagt zu jedem Kapitel, was hineingehört und wie es zur Frage führt."],
+  ["bilder", "Bilder", "Nummer, Bildunterschrift und Abbildungsverzeichnis entstehen von allein."],
+  ["prueferblick", "Prüfung der Arbeit", "Bewertet sechs Bereiche als stark, ausbaufähig oder schwach. Eine Note ist das nicht."],
+  ["ki", "KI-Prüfung", "Markiert Absätze, die nach KI klingen. Das ist ein Hinweis, kein Beweis."],
+  ["schreiben", "Anders formulieren", "Steht beim Schreiben neben dem Text und schlägt andere Wendungen vor."],
+  ["studium", "Prüfungen, Noten", "Alle Prüfungen mit Note und Punkten. Rechnet Schnitt und Fortschritt aus."],
+  ["teilen", "Teilen", "Link für Helfende: nur ein Teil, mit Ablaufdatum, ohne Konto."],
+  ["sichern", "Dateien, Sicherung", "Alles als Datei sichern, auf ein anderes Gerät holen, frühere Fassungen zurückholen."],
+];

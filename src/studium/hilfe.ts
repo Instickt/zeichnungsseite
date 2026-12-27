@@ -17,11 +17,13 @@ export function starteHilfe(link: RoomLink): void {
     if (w === "full") schluss("Gerade schauen schon mehrere Leute zu", "Versuch es bitte in ein paar Minuten noch einmal.");
     else schluss("Dieser Link gilt nicht mehr", "Er ist abgelaufen oder wurde beendet. Bitte um einen neuen Link.");
   });
+  /** Ein Wecker kann höchstens 24 Tage, Links gelten bis zu 30: deshalb jede Stunde nachsehen */
+  function warte(bis: number): void { clearTimeout(ablauf); const rest = bis - Date.now(); if (rest <= 0) schluss("Dieser Link ist abgelaufen", "Bitte um einen neuen Link."); else ablauf = window.setTimeout(() => warte(bis), Math.min(36e5, rest)); }
   async function zeige(): Promise<void> {
     const neu = await oeffneHuelle(b.huelle!, code);
     if (!neu) { haupt.innerHTML = `<h1>Code eingeben</h1><p>Der Link ist zusätzlich geschützt. Den Code hat dir die Person geschickt, die ihn geteilt hat.</p>${code ? '<p class="fehler" role="alert">Der Code stimmt nicht.</p>' : ""}<form id="cf" class="bs"><input id="cw" class="feld kurz" inputmode="numeric" autocomplete="off" maxlength="12" aria-label="Code"><button class="b">Öffnen</button></form>${fuss()}`; el<HTMLInputElement>("cw").focus(); return; }
     if (neu.bis <= Date.now()) { schluss("Dieser Link ist abgelaufen", "Bitte um einen neuen Link."); return; }
-    s = neu; clearTimeout(ablauf); ablauf = window.setTimeout(() => schluss("Dieser Link ist abgelaufen", "Bitte um einen neuen Link."), Math.min(2 ** 31 - 1, neu.bis - Date.now()));
+    s = neu; warte(neu.bis);
     if (offen) { // angefangenen Text behalten, auch wenn sich die Absätze verschoben haben
       const o = offen, l = neu.kapitel.find((k) => k.id === o.k)?.absaetze ?? [], i = l[o.i] === o.alt ? o.i : l.indexOf(o.alt); if (i >= 0) o.i = i; else { o.i = Math.max(0, Math.min(o.i, l.length - 1)); meldung = "Dieser Absatz wurde gerade geändert. Dein angefangener Text ist noch da."; }
     }

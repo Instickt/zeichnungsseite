@@ -25,7 +25,7 @@ import { alsText, liesPdf } from "./pdf";
 import { umbruch, type Ergebnis } from "./seiten";
 import { fassungen, lade, neueFassung, sichere, type Fassung } from "./speicher";
 import { Postfach, beende, erstelle, linkAus, linkVon } from "./teilen";
-import { HILFE, SAETZE, START, TEILE, WEGE } from "./texte";
+import { BEREICHE, HILFE, SAETZE, START, TEILE, WEG, WEGE } from "./texte";
 import { dateiName, kalender, schreibe } from "./word";
 import { belegText, eintrag, kuerzelFuer } from "./zitate";
 
@@ -92,7 +92,8 @@ const V: Record<Ort, () => string> = {
   start() {
     const n = naechster(a), x = anteile(a), p = prozentArbeit(a), t = termineSortiert().slice(0, 3), alt = a.at && Date.now() - a.gesichert > 3 * 864e5 && a.kapitel.some((k) => k.text) && a.at > a.gesichert;
     return `<h1>${a.info.name ? `Hallo ${e(a.info.name.split(" ")[0])}` : "Mein Studium"}</h1>
-    <div class="c jetzt"><small>Als Nächstes, etwa ${n.minuten} Minuten</small><h2>${e(n.titel)}</h2><p>${e(n.warum)}</p>${springe(n.ziel, "Los geht’s", false)}</div>
+    ${n.ziel !== "anfang" ? "" : `<div class="c jetzt"><h2>Zum ersten Mal hier?</h2><p>In drei Minuten weißt du, wie du startest, welchen Weg du gehst und was welcher Bereich macht.</p>${springe("anfang", "So geht’s", false)}</div>`}
+    ${n.ziel === "anfang" ? "" : `<div class="c jetzt"><small>Als Nächstes, etwa ${n.minuten} Minuten</small><h2>${e(n.titel)}</h2><p>${e(n.warum)}</p>${springe(n.ziel, "Los geht’s", false)}</div>`}
     ${a.kapitel.some((k) => k.text) ? "" : `<div class="c"><h2>Schon etwas vorgearbeitet?</h2><p>Lade alles auf einmal hoch: Word, PDF, Notizen, Bilder. Die App erkennt, was es ist, und legt es an die richtige Stelle.</p>${springe("hochladen", "Dateien hochladen")}</div>`}
     ${alt ? `<div class="c"><h2>Sicherung machen</h2><p>Deine Arbeit liegt nur auf diesem Gerät. Speichere sie ab und zu als Datei, am besten auch auf einem USB-Stick.</p>${knopf("sichern", "Als Datei sichern")}</div>` : ""}
     <div class="zwei"><div class="c"><h2>Meine Arbeit</h2>${balken(p, "Abschlussarbeit")}<p class="k">${p} % geschafft, ${Math.round(a.kapitel.reduce((s, k) => s + seitenVon(k.text), 0))} von ${a.info.seiten} Seiten</p></div>
@@ -100,9 +101,14 @@ const V: Record<Ort, () => string> = {
     ${t.length ? `<div class="c"><h2>Termine</h2>${t.map((y) => `<div class="row"><span>${e(y.titel)}<br><small>${datumDe(y.datum)}${y.uhr ? `, ${y.uhr} Uhr` : ""}</small></span><b>${inTagen(y.datum)}</b></div>`).join("")}</div>` : ""}
     <h2 class="ab">Alle Schritte</h2><p>Du kannst jederzeit in jeden Schritt springen.</p><div class="kn">${SCHRITTE.map((s) => `<button type="button" data-go="${s}"><i class="${x[s] >= 1 ? "f" : x[s] > 0 ? "j" : ""}"></i><b>${HILFE[s].name}</b><small>${HILFE[s].kurz}</small></button>`).join("")}</div>
     <div class="zwei ab"><div class="c"><h2>Gedanken festhalten</h2><p class="k">Fällt dir unterwegs etwas ein? Eintippen oder über das Mikrofon deiner Tastatur einsprechen.</p>${gedankeFeld()}</div>
-    <div class="c"><h2>Keine Ahnung, wie man anfängt?</h2><p>Sag, wo du stehst. Du bekommst vier kleine Aufgaben und eine Erklärung ohne Fachwörter.</p>${springe("anfang", "Von vorn erklären")}</div></div>`;
+    <div class="c"><h2>Wie war das noch mal?</h2><p>Der ganze Weg und was welcher Bereich macht, ohne Fachwörter erklärt.</p>${springe("anfang", "So geht’s")}</div></div>`;
   },
-  anfang: () => `<h1>Neu hier? So fängst du an</h1><p>Du musst nichts können. Sag nur, wo du stehst.</p><div class="chips">${Object.keys(START).map((w) => `<button type="button" data-tu="wo" data-id="${w}" aria-pressed="${z.wo === w}">${w}</button>`).join("")}</div><div class="c">${START[z.wo].map((x, i) => `<div class="row"><span><b>${i + 1}. ${x[0]}</b><br><small>etwa ${x[1]} Minuten</small></span><button type="button" class="b ${i ? "w" : ""}" data-go="${x[2]}">Los</button></div>`).join("")}</div>${knopf("startliste", "Als Aufgaben übernehmen")}<h2 class="ab">Was ist eine Bachelorarbeit überhaupt?</h2><p>Du stellst eine Frage und beantwortest sie nachvollziehbar mit Belegen. Fast jede Arbeit besteht aus diesen Teilen:</p><div class="c">${TEILE.map((t) => `<div class="row"><b>${t[0]}</b><span class="br">${t[1]}</span></div>`).join("")}</div>`,
+  anfang: () => `<h1>So geht’s</h1><p class="why"><b>In einem Satz:</b> Du lädst hoch, was du hast, die App zeigt dir immer den nächsten Schritt, und du schreibst selbst.</p>
+    <h2>1. Starten: Wo stehst du gerade?</h2><div class="chips">${Object.keys(START).map((w) => `<button type="button" data-tu="wo" data-id="${w}" aria-pressed="${z.wo === w}">${w}</button>`).join("")}</div><div class="c">${START[z.wo].map((x, i) => `<div class="row"><span><b>${i + 1}. ${x[0]}</b><br><small>etwa ${x[1]} Minuten</small></span><button type="button" class="b ${i ? "w" : ""}" data-go="${x[2]}">Los</button></div>`).join("")}</div>${knopf("startliste", "Als Aufgaben übernehmen")}
+    <h2 class="ab">2. Der Weg von Anfang bis Ende</h2><p>Du musst dich nicht streng daran halten. Du kannst jederzeit springen und später zurückkommen.</p><ol class="weg">${WEG.map((w, i) => `<li class="c"><b class="wz" aria-hidden="true">${i + 1}</b><div><h3>${w[0]}</h3><p>${w[1]}</p><p class="k"><b>Das passiert:</b> ${w[2]}</p>${springe(w[3], w[4])}</div></li>`).join("")}</ol>
+    <h2 class="ab">3. Was macht welcher Bereich?</h2><div class="c">${BEREICHE.map((b) => `<div class="row"><span><b>${b[1]}</b><br>${b[2]}</span><button type="button" class="li" data-go="${b[0]}" aria-label="${b[1]} öffnen">Öffnen</button></div>`).join("")}</div>
+    <div class="zwei"><div class="c"><h2>Deine Seiten</h2><p>${mobil ? "Tipp rechts am Rand auf „Arbeit“, dann schiebt sich deine Arbeit herein." : "Rechts siehst du deine Arbeit so, wie sie gedruckt aussieht. Den Rand dazwischen kannst du mit der Maus breiter oder schmaler ziehen."}</p></div><div class="c"><h2>Wichtig: sichern</h2><p>Gespeichert wird von allein, aber nur auf diesem Gerät. Sichere deine Arbeit am Ende jedes Tages als Datei.</p>${springe("sichern", "Zur Sicherung")}</div></div>
+    <h2 class="ab">Was ist eine Bachelorarbeit überhaupt?</h2><p>Du stellst eine Frage und beantwortest sie nachvollziehbar mit Belegen. Fast jede Arbeit besteht aus diesen Teilen:</p><div class="c">${TEILE.map((t) => `<div class="row"><b>${t[0]}</b><span class="br">${t[1]}</span></div>`).join("")}</div>`,
   hochladen: () => `<h1>Alles auf einmal hochladen</h1><p class="why"><b>So geht’s:</b> Wähl alle Dateien aus, die mit deinem Studium zu tun haben. Die App liest sie auf deinem Gerät, sagt dir, was sie erkannt hat, und zeigt ${mobil ? "über „Arbeit“ am Rand" : "rechts"} schon die Vorschau. In die Arbeit kommt es erst, wenn du es bestätigst.</p>
     <div class="c ziel" id="ablage"><div class="bs"><label class="b datei">Dateien auswählen<input type="file" id="d-alle" multiple accept=".docx,.pdf,.txt,.md,.csv,.ris,image/*,.doc,.odt,.xlsx,.pptx"></label>${mobil ? "" : '<label class="b w datei">Ganzen Ordner<input type="file" id="d-ordner" webkitdirectory></label>'}</div><p class="k">${mobil ? "Mehrere Dateien wählst du aus, indem du die erste lange antippst." : "Oder zieh sie einfach hierher."} Geht mit Word (.docx), PDF, Text, Bildern und Quellenlisten (RIS). Bei Fachartikeln wird nur die DOI bei Crossref nachgeschlagen, sonst verlässt nichts dein Gerät.</p></div>
     <div id="dokus" aria-live="polite">${dokus()}</div>
@@ -304,7 +310,7 @@ function rolleZu(): void { const s = el("sei"), n = s.querySelector<HTMLElement>
 const papierAuf = (o: boolean): void => { el("pa").style.setProperty("--x", o ? "0" : "100%"); el("pa").inert = mobil && !o; if (o) { papier(); rolleZu(); } };
 
 /* ---------- Anzeigen und Springen ---------- */
-const NAV: [string, [Ort, string][]][] = [["Heute", [["start", "Übersicht"], ["hochladen", "Alles hochladen"], ["aufgaben", "Aufgaben, Termine"]]], ["Meine Arbeit", [...SCHRITTE.map((s): [Ort, string] => [s, HILFE[s].name]), ["faden", "Roter Faden"], ["bilder", "Bilder"], ["prueferblick", "Prüfung der Arbeit"], ["ki", "KI-Prüfung"]]], ["Mein Studium", [["studium", "Prüfungen, Noten"]]], ["Ablage und Hilfe", [["teilen", "Teilen"], ["sichern", "Dateien, Sicherung"], ["anfang", "Neu hier?"]]]];
+const NAV: [string, [Ort, string][]][] = [["Heute", [["start", "Übersicht"], ["anfang", "So geht’s"], ["hochladen", "Alles hochladen"], ["aufgaben", "Aufgaben, Termine"]]], ["Meine Arbeit", [...SCHRITTE.map((s): [Ort, string] => [s, HILFE[s].name]), ["faden", "Roter Faden"], ["bilder", "Bilder"], ["prueferblick", "Prüfung der Arbeit"], ["ki", "KI-Prüfung"]]], ["Mein Studium", [["studium", "Prüfungen, Noten"]]], ["Ablage und Hilfe", [["teilen", "Teilen"], ["sichern", "Dateien, Sicherung"]]]];
 function nav(): void {
   const x = anteile(a), n = offene().length;
   el("nav").innerHTML = NAV.map(([t, l]) => `<b>${t}</b>${l.map(([o, name]) => `<button type="button" data-go="${o}" ${o === ort ? 'aria-current="page"' : ""}>${o in x ? `<i class="${x[o as Schritt] >= 1 ? "f" : x[o as Schritt] > 0 ? "j" : ""}"></i>` : ""}${name}${o === "teilen" && n ? ` <span class="tag o">${n}</span>` : ""}</button>`).join("")}`).join("");
@@ -315,7 +321,7 @@ const weiter = (s: Schritt): string => { const i = SCHRITTE.indexOf(s), n = SCHR
 /** Textfeld so hoch wie sein Text */
 function wachse(): void { const t = document.getElementById("text") as HTMLTextAreaElement | null; if (!t) return; const y = scrollY; t.style.height = "auto"; t.style.height = `${Math.max(340, t.scrollHeight + 4)}px`; scrollTo(0, y); }
 function lese(): void {
-  const [o, k] = decodeURIComponent(location.hash.slice(1)).split("/"); speechSynthesis?.cancel?.();
+  const [o, k] = decodeURIComponent(location.hash.slice(1)).split("/"); window.speechSynthesis?.cancel?.();
   const vorher = ort; ort = o in V ? (o as Ort) : "start"; z.quelle = ort === "literatur" && k ? k : ""; if (ort === "schreiben") { dabei = k || dabei; if (a.kapitel.length) { dabei = aktuell().id; if (a.zuletzt !== dabei) { a.zuletzt = dabei; geaendert(false); } } }
   if (ort === "sichern") { z.fassungen = null; void fassungen().then((f) => { z.fassungen = f; if (ort === "sichern") male(); }, () => { z.fassungen = []; }); }
   if (mobil) papierAuf(false); male(); if (ort === "schreiben") { papier(); rolleZu(); } else if (z.dokus.length || ort === "ki" || vorher === "ki") papier(); scrollTo(0, 0);
@@ -497,7 +503,7 @@ async function starte(): Promise<void> {
   void navigator.storage?.persist?.();
   // eine Fassung je Tag, an dem geschrieben wurde
   void fassungen().then((f) => { if (a.at && (!f[0] || (heute(new Date(f[0].at)) !== heute() && a.at > f[0].at))) return fassung("Tagesstand"); }).catch(() => {});
-  post = new Postfach(() => a, async (b) => { a.beitraege.push(...b); a.at = Date.now(); await sichere(a); toast(b.length === 1 ? `${b[0].art === "vorschlag" ? "Neuer Vorschlag" : "Neuer Hinweis"} von ${b[0].name}.` : `${b.length} neue Beiträge über deinen Link.`, ["Ansehen", () => go(`schreiben/${b[0].kapitel}`)]); nav(); seitenBald(); if (ort === "start" || ort === "teilen") male(); else if (ort === "schreiben") el("beitraege").innerHTML = beitraege(aktuell()); }, (room) => { a.freigaben = a.freigaben.filter((f) => f.room !== room); geaendert(false); if (ort === "teilen") male(); });
+  post = new Postfach(() => a, async (b) => { if (weg) return; a.beitraege.push(...b); a.at = Date.now(); await sichere(a); toast(b.length === 1 ? `${b[0].art === "vorschlag" ? "Neuer Vorschlag" : "Neuer Hinweis"} von ${b[0].name}.` : `${b.length} neue Beiträge über deinen Link.`, ["Ansehen", () => go(`schreiben/${b[0].kapitel}`)]); nav(); seitenBald(); if (ort === "start" || ort === "teilen") male(); else if (ort === "schreiben") el("beitraege").innerHTML = beitraege(aktuell()); }, (room) => { a.freigaben = a.freigaben.filter((f) => f.room !== room); geaendert(false); if (ort === "teilen") male(); });
   void post.abgleich(); setInterval(() => void post?.abgleich(), 60_000);
 }
 /** Nur ein Fenster darf schreiben, sonst überschreiben sich zwei gegenseitig */

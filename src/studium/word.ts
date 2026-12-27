@@ -111,6 +111,8 @@ export function schreibe(a: Arbeit, zahl = new Map<string, string>()): Uint8Arra
 
 /* ---------- Lesen ---------- */
 export interface Kommentar { von: string; text: string; stelle: string; kapitel: number }
+/** Kapitel weglassen, ohne dass Kommentare danach am falschen Kapitel hängen */
+export function behalte(kapitel: Kapitel[], kommentare: Kommentar[], ja: (k: Kapitel) => boolean): { kapitel: Kapitel[]; kommentare: Kommentar[] } { const l = kapitel.filter(ja); return { kapitel: l, kommentare: kommentare.map((k) => ({ ...k, kapitel: kapitel[k.kapitel] ? l.indexOf(kapitel[k.kapitel]) : -1 })) }; }
 export interface Gelesen { kapitel: Kapitel[]; kommentare: Kommentar[]; /** Text vor dem ersten Kapitel, meist das Titelblatt */ vorn: string; titel: string; /** Tabellenzeilen, Zellen mit zwei Leerzeichen getrennt */ zeilen: string[]; dateien: { titel: string; blob: Blob }[]; /** was nicht mitkam */ bilder: number; tabellen: number; formeln: number }
 /** übliche Überschriften, auch wenn sie nicht als Überschrift formatiert sind */
 export const BEKANNT = /^(?:einleitung|einführung|theoretische grundlagen|theorie|grundlagen|stand der forschung|methode|methodik|methodisches vorgehen|ergebnisse|diskussion|fazit|fazit und ausblick|schluss|zusammenfassung|abstract|literatur|literaturverzeichnis|quellenverzeichnis|quellen|anhang|abbildungsverzeichnis|tabellenverzeichnis|inhaltsverzeichnis|abkürzungsverzeichnis|(?:eigenständigkeits|selbstständigkeits|eidesstattliche |ehrenwörtliche )erklärung)$/i;
@@ -166,7 +168,7 @@ export async function lies(buf: ArrayBuffer): Promise<Gelesen> {
   const da = new Set<string>(); for (const b of dateien) { const t = b.titel; let n = 2; while (da.has(b.titel)) b.titel = `${t} ${n++}`; da.add(b.titel); }
   for (const k of kapitel) k.text = k.text.replace(/\u0001(\d+)\u0001/g, (_, i: string) => `[Bild: ${dateien[Number(i)].titel}]`);
   const zeilen = alle(doc, "tr").map((q) => alle(q, "tc").map((c) => alle(c, "t").map((t) => t.textContent).join("").trim()).filter(Boolean).join("  "));
-  return { kapitel: kapitel.filter((k) => !(/^(inhalts|abbildungs|tabellen)verzeichnis$/i.test(k.titel) && !k.text.trim())), kommentare, vorn: vorn.join("\n"), titel: titelZeile, zeilen, dateien, bilder, tabellen: alle(doc, "tbl").length, formeln };
+  return { ...behalte(kapitel, kommentare, (k) => !(/^(inhalts|abbildungs|tabellen)verzeichnis$/i.test(k.titel) && !k.text.trim())), vorn: vorn.join("\n"), titel: titelZeile, zeilen, dateien, bilder, tabellen: alle(doc, "tbl").length, formeln };
 }
 
 /* ---------- Kalender ---------- */

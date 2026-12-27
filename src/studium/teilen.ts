@@ -66,17 +66,18 @@ const nichts = { chat() {}, rtc() {}, prop() {}, muted() {}, denied() {}, peers(
 /** Gerät der Besitzerin: hält alle offenen Links aktuell und holt Vorschläge ab */
 export class Postfach {
   private offen = new Map<string, { c: RoomClient; da: boolean; letzter: string }>();
-  private uhr = 0;
+  private uhr = 0; private aus = false;
   constructor(private hole: () => Arbeit, private neu: (b: Beitrag[]) => Promise<void>, private weg: (room: string) => void) {}
   /** Liste der Links hat sich geändert */
   async abgleich(): Promise<void> {
+    if (this.aus) return;
     const soll = new Map(this.hole().freigaben.map((f) => [f.room, f]));
     for (const [r, v] of this.offen) if (!soll.has(r)) { v.c.stop(); this.offen.delete(r); }
     for (const f of soll.values()) {
       const zu = () => f.bis <= Date.now(), schluss = async () => { if (await beende(f)) { this.offen.get(f.room)?.c.stop(); this.offen.delete(f.room); this.weg(f.room); } };
       // abgelaufen: was rechtzeitig kam, wird beim Verbinden noch abgeholt, erst dann ist der Raum weg
       const da = this.offen.get(f.room); if (da) { if (zu() && da.da) await schluss(); continue; }
-      const nimm = async (roh: unknown[]) => { const g = this.hole().freigaben.find((y) => y.room === f.room); if (!g) return; const da = new Set(this.hole().beitraege.map((b) => b.id)), gut = roh.map((r) => pruefeBeitrag(r, g)).filter((b): b is Beitrag => !!b && !da.has(b.id) && !!da.add(b.id)); if (gut.length) await this.neu(gut); };
+      const nimm = async (roh: unknown[]) => { if (this.aus) return; const g = this.hole().freigaben.find((y) => y.room === f.room); if (!g) return; const da = new Set(this.hole().beitraege.map((b) => b.id)), gut = roh.map((r) => pruefeBeitrag(r, g)).filter((b): b is Beitrag => !!b && !da.has(b.id) && !!da.add(b.id)); if (gut.length) await this.neu(gut); };
       const v = { da: false, letzter: "", c: null as unknown as RoomClient };
       v.c = new RoomClient(LIVE.api, { room: f.room, key: f.key, token: f.owner }, { ...nichts,
         // erst auf dem Gerät sichern (nimm), dann den Raum mit dem neuen Stand aufräumen
@@ -92,7 +93,8 @@ export class Postfach {
     const a = this.hole();
     for (const f of a.freigaben) { const v = this.offen.get(f.room); if (!v?.da) continue; const s = standFuer(a, f, f.room), t = JSON.stringify(s); if (t === v.letzter) continue; v.letzter = t; await v.c.snap(await huelle(s, f.code)); void v.c.op(v.c.nextRef(), { v: 1, neu: 1 }); }
   }
-  stop(): void { for (const v of this.offen.values()) v.c.stop(); this.offen.clear(); }
+  /** Endgültig: Ein anderes Fenster schreibt jetzt, dieses verbindet sich nicht mehr */
+  stop(): void { this.aus = true; clearTimeout(this.uhr); for (const v of this.offen.values()) v.c.stop(); this.offen.clear(); }
 }
 
 /** Seite der helfenden Person */
@@ -101,7 +103,7 @@ export class Besuch {
   constructor(readonly link: RoomLink, private bereit: () => void, private ende: (warum: string) => void) { this.c = this.neu(); }
   private neu(): RoomClient {
     const { link, bereit, ende } = this;
-    return new RoomClient(LIVE.api, link, { ...nichts, hello: (h) => { this.huelle = h.snap as Huelle; if (this.huelle?.v === 1) bereit(); else ende("link"); }, op: (d) => { if ((d as { neu?: unknown } | null)?.neu === 1) this.frisch(); }, snapPlease() {}, status() {}, end: ende, ack: (r) => { this.warten.get(r)?.(true); this.warten.delete(r); }, denied: () => { for (const f of this.warten.values()) f(false); this.warten.clear(); } }, () => "Hilfe");
+    return new RoomClient(LIVE.api, link, { ...nichts, hello: (h) => { this.huelle = h.snap as Huelle; if (this.huelle?.v === 1) bereit(); else ende("link"); }, op: (d) => { if ((d as { neu?: unknown } | null)?.neu === 1) this.frisch(); }, snapPlease() {}, status() {}, end: ende, ack: (r) => { this.warten.get(r)?.(true); }, denied: () => { for (const f of [...this.warten.values()]) f(false); } }, () => "Hilfe");
   }
   private uhr = 0; private aus = false;
   /** Die Arbeit wurde geändert: neuen Stand holen, aber nie, während gerade etwas gesendet wird */
@@ -110,8 +112,10 @@ export class Besuch {
   stop(): void { this.aus = true; clearTimeout(this.uhr); this.c.stop(); }
   /** true = beim Server angekommen */
   async sende(b: { art: Beitrag["art"]; kapitel: string; alt: string; neu: string; name: string }): Promise<string | null> {
-    const id = `${this.link.room.slice(0, 6)}-${neueId()}`, ref = this.c.nextRef(), an = new Promise<boolean>((ok) => { this.warten.set(ref, ok); setTimeout(() => { if (this.warten.delete(ref)) ok(false); }, 12_000); });
-    if (!await this.c.op(ref, { v: 1, b: { ...b, id, at: Date.now() } } satisfies Nachricht)) { this.warten.delete(ref); return null; }
+    const id = `${this.link.room.slice(0, 6)}-${neueId()}`, ref = this.c.nextRef(), an = new Promise<boolean>((ok) => {
+      const uhr = setTimeout(() => fertig(false), 12_000), fertig = (gut: boolean) => { clearTimeout(uhr); if (this.warten.get(ref) === fertig) this.warten.delete(ref); ok(gut); }; this.warten.set(ref, fertig);
+    });
+    if (!await this.c.op(ref, { v: 1, b: { ...b, id, at: Date.now() } } satisfies Nachricht)) { this.warten.get(ref)?.(false); return null; }
     return (await an) ? id : null;
   }
 }

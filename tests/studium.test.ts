@@ -9,7 +9,7 @@ import { ausRis, leereQuelle, suche } from "../src/studium/literatur";
 import { neueArbeit, nummeriere, pruefeDatei, schnitt, uebernimm, unterschied, type Kapitel, type Quelle } from "../src/studium/modell";
 import { prozentArbeit, prueferblick, sprache, zeitplan } from "../src/studium/pruefung";
 import { pruefeBeitrag } from "../src/studium/teilen";
-import { kalender } from "../src/studium/word";
+import { behalte, kalender } from "../src/studium/word";
 import { belegText, belege, eintrag, imText, kuerzelFuer, verzeichnis } from "../src/studium/zitate";
 
 const q = (o: Partial<Quelle>): Quelle => ({ ...leereQuelle(), id: "q", kuerzel: "Müller 2021", typ: "artikel", autoren: ["Müller, Anna"], jahr: "2021", titel: "Fachkräfte im Handwerk", zeitschrift: "Zeitschrift", band: "35", heft: "2", seiten: "11–29", ...o });
@@ -101,6 +101,7 @@ describe("Prüfen und Planen", () => {
   it("übernimmt Vorschläge nur, wenn der Absatz noch gleich ist", () => { expect(uebernimm("A\nB", "B", "C")).toBe("A\nC"); expect(uebernimm("A\nB2", "B", "C")).toBeNull(); expect(uebernimm("B\nA\nB", "B", "C")).toBeNull(); expect(unterschied("ein alter Satz", "ein neuer Satz").map((x) => x.art)).toEqual(["", "weg", "neu", ""]); });
   it("rechnet den Schnitt nach Punkten und schneidet ab", () => { const m = (note: string, ects: number) => ({ id: "x", name: "", note, ects, zaehlt: true, bestanden: true }); expect(schnitt([m("1,7", 5), m("2,3", 10)])).toBe(2.1); expect(schnitt([m("1,3", 5), m("1,7", 5), m("1,7", 5)])).toBe(1.5); expect(schnitt([m("", 5)])).toBeNull(); });
   it("leere Arbeit: Prüferblick, Zeitplan und Kalender laufen", () => { const a = neueArbeit(); expect(prozentArbeit(a)).toBeLessThan(10); expect(prueferblick(a).length).toBeGreaterThan(8); expect(zeitplan(a, "2026-12-27")).toBeNull(); a.info.abgabe = "2027-04-30"; expect(zeitplan(a, "2026-12-27")!.etappen.length).toBeGreaterThan(3); expect(kalender(a, new Date(2026, 11, 27), "17:00")).toContain("RRULE:FREQ=DAILY;UNTIL=20270430"); expect(sprache("Das  ist ein Test.").length).toBeGreaterThanOrEqual(0); });
+  it("Kommentare bleiben an ihrem Kapitel, wenn davor eins wegfällt", () => { const l = [kap("e", "Eigenständigkeitserklärung", "x", 1), kap("a", "Einleitung", "x", 1), kap("t", "Theorie", "x", 1)], k = (n: number) => ({ text: "?", stelle: "", kapitel: n }) as Parameters<typeof behalte>[1][number]; const r = behalte(l, [k(1), k(0), k(-1)], (x) => x.id !== "e"); expect(r.kommentare.map((x) => r.kapitel[x.kapitel]?.titel)).toEqual(["Einleitung", undefined, undefined]); });
   it("Sicherung: fremde Daten werden geprüft", () => { const a = neueArbeit(); expect(pruefeDatei(JSON.parse(JSON.stringify(a)))).toEqual(a); expect(pruefeDatei({ v: 2 })).toBeNull(); const b = JSON.parse(JSON.stringify(a)); b.bilder = [{ data: "https://böse.example/x.png" }]; expect(pruefeDatei(b)!.bilder).toEqual([]); });
   it("nimmt über Links nur Erlaubtes an", () => {
     const f = { room: "abcdef123456", key: "", owner: "", token: "", umfang: ["k"], was: "", recht: "kommentieren" as const, bis: 1000, code: "", fuer: "" }, b = { id: "abcdef-1234", art: "hinweis", kapitel: "k", alt: "x", neu: "y", name: "", at: 1 };

@@ -6,7 +6,7 @@ import { erkenne, type Vorgabe } from "./leitfaden";
 import { ausRis, doiAus, leereQuelle, type Fund } from "./literatur";
 import { absaetze, heute, neueId, nummeriere, woerter, type Arbeit, type Bild, type Frage, type Info, type Kapitel, type Modul } from "./modell";
 import { seitenVon } from "./pruefung";
-import type { Kommentar } from "./word";
+import { behalte, type Kommentar } from "./word";
 import { kuerzelFuer } from "./zitate";
 
 export const ARTEN = {
@@ -134,7 +134,7 @@ export function erkunde(d: Doku, typ: "word" | "pdf" | "text"): Doku {
   const n = d.name.toLowerCase().replace(/[_-]+/g, " "), t = d.text, anfang = t.slice(0, 5000), erste = (d.seiten[0] ?? "") + (d.seiten[1] ?? ""), p: Partial<Record<Art, number>> = {}, plus = (a: Art, x: number) => { p[a] = (p[a] ?? 0) + x; };
   const verz = d.kapitel.filter((k) => VERZ.test(k.titel.trim())); { const l = verz.map((k) => quellenLesen(k.text, typ === "word")); d.quellen = l.flatMap((x) => x.quellen); d.rest = d.quellen.length ? l.flatMap((x) => x.rest) : []; }
   if (verz.length && !d.quellen.length) d.hinweise.push("Das Literaturverzeichnis konnte ich nicht in einzelne Quellen zerlegen. Es bleibt als Kapitel stehen, trag die Quellen bitte von Hand ein.");
-  d.kapitel = d.kapitel.filter((k) => !WEG.test(k.titel.trim()) && !(VERZ.test(k.titel.trim()) && d.quellen.length));
+  Object.assign(d, behalte(d.kapitel, d.kommentare, (k) => !WEG.test(k.titel.trim()) && !(VERZ.test(k.titel.trim()) && d.quellen.length)));
   const bekannt = d.kapitel.filter((k) => GRUPPEN.some(([r]) => r.test(k.titel))).length, zeilen = d.seiten.flatMap((s) => s.split("\n")); d.module = moduleAus(zeilen); d.vorgaben = erkenne(d.seiten);
   if (/noten|leistungs(?:übersicht|nachweis|spiegel)|transcript|studienverlauf/.test(n)) plus("noten", 4); if (/notenspiegel|leistungsübersicht|transcript of records|notenübersicht/i.test(anfang)) plus("noten", 3); if (d.module.length >= 3) plus("noten", 3);
   if (/leitfaden|richtlinie|merkblatt|vorgaben|hinweise (?:zur|zum|für)|prüfungsordnung/.test(n)) plus("leitfaden", 4); if (/leitfaden|richtlinie|hinweise zur (?:anfertigung|erstellung|gestaltung)|merkblatt/i.test(anfang.slice(0, 1500)) && !/interviewleitfaden/i.test(n + anfang.slice(0, 1500))) plus("leitfaden", 3); if (d.vorgaben.length >= 3) plus("leitfaden", 2);

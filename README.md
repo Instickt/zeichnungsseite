@@ -249,6 +249,8 @@ Fingertipps `node tests/e2e/besprechungHandy.mjs`.
   das Ergebnis rechts als Vorschau. `ablegen()` ist eine reine Funktion, überschreibt nie Vorhandenes und lässt sich rückgängig machen.
 - **Seiten** (`satz.ts`, `seiten.ts`): dieselben A4-Seiten rechts und im PDF; Word über `word.ts`. Belege stehen als `[Muster 2022, S. 31]` im Text.
 - **Teilen** (`teilen.ts`, `hilfe.ts`): Teil der Arbeit über einen Live-Raum, Ende zu Ende verschlüsselt. Über den Link kommen nur Hinweise und Vorschläge an.
+- **Begleiten** (`faden.ts`, `bewertung.ts`, `ki.ts`, `formulieren.ts`): roter Faden, Bewertung je Bereich, Hinweise auf KI-Merkmale und andere Wendungen, alles feste Regeln.
+- **So geht’s** (`WEG`, `BEREICHE` in `texte.ts`): Anleitung in der App. Neue Bereiche dort immer mit eintragen.
 - Nach außen gehen nur Suchwörter und DOIs an Crossref.
 
 Prüfungen: `tests/studium.test.ts` und `tests/e2e/step212.mjs` (mit `VITE_LIVE_URL=http://localhost:8787` und laufendem `server/live`).
