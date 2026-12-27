@@ -107,4 +107,6 @@
   Was in einem dazukommt, muss im anderen auch zu sehen sein. Hochgeladen wird erst nach „Verbinden“, vorher bleibt alles auf dem Gerät.
 - Eigene Artikel und Stundensätze (`src/plan/ownPrices.ts`): Fehlt ein Preis, steht dort „noch kein Preis eingetragen“, und das Fenster sagt, dass er
   als fester Preis gespeichert wird und wo man ihn ändert. Ein anderer Preis in einem einzelnen Papier ändert den festen Preis nie von selbst.
+- Bausätze und Favoriten (`src/plan/kits.ts`, Wunsch des Betreibers, 27.12.2026): Ein Tipp holt alle Zeilen ins Papier, dort sind sie frei, der
+  Bausatz bleibt. Gleiche Namen und gleicher Ablauf wie in „Mein Betrieb“. Prüfen mit `tests/e2e/step211.mjs`.
 - Prüfen mit `tests/e2e/step210.mjs` (gebaute Fassung, `APP_URL`) und `desktop/test-konto.mjs`.

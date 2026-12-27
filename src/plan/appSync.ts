@@ -10,6 +10,7 @@
  */
 import { loadCompany, loadDocs, saveCompany, saveDocs, type Company, type SalesDoc } from "./sales";
 import { loadEuer, saveEuer, type EuerEntry } from "./euer";
+import { syncKits } from "./kits";
 import { syncOwn } from "./ownPrices";
 import { partner } from "../partner/config";
 import { mayPaper, readRights, setRights } from "./appRights";
@@ -19,7 +20,7 @@ type Kind = "firma" | "euer" | "angebot" | "rechnung" | "eintrag";
 interface Item { id: string; art: Kind; daten: unknown }
 interface Remote extends Item { am: string }
 export interface AppCustomer { id: string; name: string; strasse: string; plz: string; ort: string }
-interface Answer { stand?: string; konto: string; papiere: Remote[]; app: EuerEntry[]; kunden: AppCustomer[]; firma: Partial<Company> | null; darf?: unknown; positionen?: unknown; positionenAm?: unknown; positionenGepflegt?: unknown; belege?: unknown }
+interface Answer { stand?: string; konto: string; papiere: Remote[]; app: EuerEntry[]; kunden: AppCustomer[]; firma: Partial<Company> | null; darf?: unknown; positionen?: unknown; positionenAm?: unknown; positionenGepflegt?: unknown; belege?: unknown; bausaetze?: unknown }
 /** Angebot oder Rechnung, in der App geschrieben: hier nur zum Ansehen */
 export interface AppPaper { id: string; art: string; nr: string; name: string; titel: string; tag: string; summe: number; stand: string; /** Weg in die App */ ziel: string }
 export const readPapers = (v: unknown): AppPaper[] => (Array.isArray(v) ? (v as Partial<AppPaper>[]).filter((x) => typeof x?.id === "string" && typeof x.summe === "number" && /^\/app#[\w/-]*$/.test(x.ziel ?? "")).map((x) => ({ id: x.id!, art: String(x.art ?? ""), nr: String(x.nr ?? ""), name: String(x.name ?? ""), titel: String(x.titel ?? ""), tag: String(x.tag ?? ""), summe: x.summe!, stand: String(x.stand ?? ""), ziel: x.ziel! })) : []);
@@ -175,7 +176,7 @@ export function createAppSync(s: Storage = localStorage, on: () => boolean = app
       // Firmendaten einmalig aus der App vorbelegen, wenn hier und im Konto noch keine stehen
       let first = false;
       if (d.firma && !here.has(COMPANY_ID)) { saveCompany({ ...loadCompany(s), ...d.firma }, s); first = true; }
-      const prices = await syncOwn(d, konto, askApp, s), loaded = !!p.take.length || !!p.drop.length || first || prices;
+      const prices = await syncOwn(d, konto, askApp, s), kits = await syncKits(d.bausaetze, konto, askApp, s), loaded = !!p.take.length || !!p.drop.length || first || prices || kits;
       if (loaded) set("laeuft", "", true);
       const list = first && !team ? [...p.push, ...collect(s).filter((x) => x.id === COMPANY_ID)] : p.push;
       await push(list, m);

@@ -65,7 +65,7 @@ const decke = {
 
 const angebot = {
   id: "angebot", bereich: "Leitungsplanung", stufe: 1, seite: "planung.html",
-  titel: "Eigene Preise anlegen und ein Angebot schreiben", neu: ["Eigene Artikel und Stundensätze", "Windows-Programm: mit deinem Konto anmelden"],
+  titel: "Eigene Preise anlegen und ein Angebot schreiben", neu: ["Eigene Artikel und Stundensätze", "Windows-Programm: mit deinem Konto anmelden", "Bausätze: alles auf einmal ins Angebot"],
   ziel: "Du legst einmal fest, was bei dir eine Stunde und eine Inbetriebnahme kosten. Danach steht beides in jedem Angebot mit einem Tipp drin.",
   daten: [["Montage Geselle", "58 € je Stunde"], ["Inbetriebnahme", "150 € pauschal"], ["Notdienst", "110 € je Stunde"]],
   schritte: [
@@ -77,8 +77,10 @@ const angebot = {
       tu: async (k) => { await k.klick("#op-open"); const rows = k.page.locator('.op-row[data-sort="stunden"]'); await rows.nth(1).locator(".op-price").fill("58"); await k.klick("#op-add-stunden"); await rows.last().locator(".op-name").fill("Notdienst"); await rows.last().locator(".op-price").fill("110"); const b = await k.bild({ marken: ["#op-add-stunden"], um: ["#op-dialog"] }); await k.klick("#op-save"); k.pruefe("Notdienst gespeichert", /110,00/.test(await k.page.locator(".op-chip", { hasText: "Notdienst" }).textContent())); return b; } },
     { t: "Tipp auf [Montage Geselle] und trag bei der neuen Position die Menge **4** ein. Rechts siehst du die Summe.",
       tu: async (k) => { await k.page.locator(".op-chip", { hasText: "Montage Geselle" }).click(); await k.page.fill("#sl-pos-qty-1", "4"); await k.page.press("#sl-pos-qty-1", "Tab"); await k.warte(300); k.pruefe("4 Stunden zu 58 €", (await k.page.inputValue("#sl-pos-price-1")).startsWith("58")); return k.bild({ marken: ["#sl-pos-qty-1"], um: [".pl-sales-dialog"] }); } },
+    { t: "Diese Kombination brauchst du öfter? Tipp auf [Als Bausatz speichern], nenn sie **Montage Satz 1**, setz den Haken bei [Favorit] und tipp auf [Speichern].",
+      tu: async (k) => { await k.klick("#sl-save-kit"); await k.page.fill("#ks-name", "Montage Satz 1"); await k.page.check("#ks-star"); const b = await k.bild({ marken: ["#ks-name", "#ks-star", "#ks-save"], um: ["#ks-dialog"] }); await k.klick("#ks-save"); k.pruefe("Bausatz ist Favorit", /Montage Satz 1/.test(await k.page.textContent("#ks-favorites"))); return b; } },
   ],
-  geschafft: ["Im Angebot stehen Inbetriebnahme und 4 Stunden Montage, zusammen 382 € netto.", "Beim nächsten Angebot sind deine Preise gleich da."],
+  geschafft: ["Im Angebot stehen Inbetriebnahme und 4 Stunden Montage, zusammen 382 € netto.", "Beim nächsten Angebot holst du alles mit einem Tipp auf „Montage Satz 1“."],
   weiter: "Mit einem Konto für „Mein Betrieb“ gelten dieselben Preise auch dort. Im Windows-Programm meldest du dich dafür auf der Startseite an.",
 };
 

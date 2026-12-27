@@ -6,7 +6,7 @@
 import type { PosKind } from "./sales";
 
 export type OwnSort = "stunden" | "pauschal" | "artikel";
-export interface OwnItem { id: string; text: string; einheit: string; /** netto; null = angelegt, noch kein Preis */ einzel: number | null; sorte: OwnSort }
+export interface OwnItem { id: string; text: string; einheit: string; /** netto; null = angelegt, noch kein Preis */ einzel: number | null; sorte: OwnSort; /** Favorit */ stern?: true }
 /** `gepflegt`: Die Liste wurde einmal selbst gespeichert, dann schlagen wir nichts mehr vor. `neu`, `weg`: hier geändert und noch nicht im Konto */
 export interface OwnList { liste: OwnItem[]; gepflegt: boolean; konto: string; neu: string[]; weg: string[] }
 
@@ -23,7 +23,7 @@ export function readItems(v: unknown): OwnItem[] {
   if (!Array.isArray(v)) return [];
   return (v as Partial<OwnItem & { plan: boolean }>[]).filter((x) => x && !x.plan && typeof x.id === "string" && typeof x.text === "string" && !!x.text.trim()).slice(0, MAX).map((x) => {
     const unit = typeof x.einheit === "string" ? x.einheit : "", sorte: OwnSort = x.sorte === "stunden" || x.sorte === "pauschal" || x.sorte === "artikel" ? x.sorte : /^(std\.?|stunden?|h)$/i.test(unit.trim()) ? "stunden" : /^pausch/i.test(unit.trim()) ? "pauschal" : "artikel";
-    return { id: x.id!, text: x.text!.trim().slice(0, 200), einheit: unit.trim().slice(0, 12) || UNIT[sorte], einzel: typeof x.einzel === "number" && Number.isFinite(x.einzel) && x.einzel >= 0 ? x.einzel : null, sorte };
+    return { id: x.id!, text: x.text!.trim().slice(0, 200), einheit: unit.trim().slice(0, 12) || UNIT[sorte], einzel: typeof x.einzel === "number" && Number.isFinite(x.einzel) && x.einzel >= 0 ? x.einzel : null, sorte, ...(x.stern ? { stern: true as const } : {}) };
   });
 }
 export function loadOwn(s: Storage = localStorage): OwnList {
@@ -47,7 +47,7 @@ export const findOwn = (d: OwnList, text: string, unit: string): OwnItem | undef
 /** Ein einzelner fester Preis, neu oder geändert */
 export function putOwn(d: OwnList, x: Omit<OwnItem, "id"> & { id?: string }): OwnList {
   const [clean] = readItems([{ ...x, id: x.id || "neu" }]); if (!clean) return d;
-  const old = d.liste.find((y) => x.id && y.id === x.id) ?? d.liste.find((y) => sameItem(y, clean)), item = { ...clean, id: old?.id ?? newId() };
+  const old = d.liste.find((y) => x.id && y.id === x.id) ?? d.liste.find((y) => sameItem(y, clean)), item = { ...clean, ...(old?.stern ? { stern: true as const } : {}), id: old?.id ?? newId() };
   return { ...d, liste: old ? d.liste.map((y) => (y === old ? item : y)) : [...d.liste, item], neu: [...new Set([...d.neu, item.id])] };
 }
 /** Die ganze Liste, wie sie im Fenster steht. Fehler als Text für den Nutzer. */
@@ -76,7 +76,7 @@ export async function syncOwn(answer: { positionen?: unknown; positionenAm?: unk
   if (!Array.isArray(answer.positionen)) return false;
   const saved = loadOwn(s);
   // Auf dem Gerät liegt die Liste eines anderen Kontos: Die bleibt dort, hier gilt nur das neue Konto
-  const before: OwnList = saved.konto && saved.konto !== konto ? { liste: [], gepflegt: false, konto: "", neu: [], weg: [] } : saved, sum = (l: OwnItem[]) => JSON.stringify(l.map((x) => [x.id, x.text, x.einheit, x.einzel, x.sorte]));
+  const before: OwnList = saved.konto && saved.konto !== konto ? { liste: [], gepflegt: false, konto: "", neu: [], weg: [] } : saved, sum = (l: OwnItem[]) => JSON.stringify(l.map((x) => [x.id, x.text, x.einheit, x.einzel, x.sorte, !!x.stern]));
   let there = readItems(answer.positionen), at = String(answer.positionenAm ?? ""), kept = answer.positionenGepflegt === true;
   for (let tries = 0; ; tries++) {
     const want = mergeOwn(before, there, konto);
@@ -84,7 +84,7 @@ export async function syncOwn(answer: { positionen?: unknown; positionenAm?: unk
     if (tries > 2) throw new Error("preise");
     const first = before.konto !== konto, whole = kept || before.gepflegt || (!first && before.weg.length > 0);
     if (whole) {
-      const r = await ask("", { art: "positionen", liste: want, basis: at });
+      const r = await ask("", { art: "positionen", liste: want.map((x) => ({ ...x, stern: !!x.stern })), basis: at });
       if (Array.isArray(r.anders)) { there = readItems(r.anders); at = String(r.am ?? ""); continue; } // inzwischen auf einem anderen Gerät geändert
       if (!Array.isArray(r.positionen)) throw new Error("abgemeldet");
       there = readItems(r.positionen); kept = true; break;
@@ -93,7 +93,7 @@ export async function syncOwn(answer: { positionen?: unknown; positionenAm?: unk
     const old = new Map(there.map((x) => [x.id, x]));
     for (const x of want) {
       const o = old.get(x.id); if (o && sum([o]) === sum([x])) continue;
-      const r = await ask("", { art: "satz", ...(o ? { id: x.id } : {}), text: x.text, einheit: x.einheit, einzel: x.einzel, sorte: x.sorte });
+      const r = await ask("", { art: "satz", ...(o ? { id: x.id } : {}), text: x.text, einheit: x.einheit, einzel: x.einzel, sorte: x.sorte, stern: !!x.stern });
       if (!Array.isArray(r.positionen)) throw new Error("abgemeldet");
       there = readItems(r.positionen);
     }
