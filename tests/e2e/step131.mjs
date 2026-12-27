@@ -5,7 +5,7 @@ const r = reporter(), SHOT = process.env.SHOT_DIR, errors = [];
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? "/usr/bin/google-chrome", args: ["--no-sandbox", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist", "--use-fake-device-for-media-stream", plainCamera()] });
 skipStartChoice(browser);
 const ctx = await browser.newContext({ viewport: { width: 412, height: 860 }, hasTouch: true, isMobile: true, deviceScaleFactor: SHOT ? 2 : 1 });
-await ctx.addInitScript(() => (localStorage.setItem("aufmass.sim", "1"), (localStorage.getItem("bkbcadx.aufmass.weg") || localStorage.setItem("bkbcadx.aufmass.weg", "hoehe")), localStorage.setItem("bkbcadx.aufmass.tilt", "0")));
+await ctx.addInitScript(() => (localStorage.setItem("aufmass.sim", "1"), (localStorage.getItem("bkbcadx.aufmass.art") || localStorage.setItem("bkbcadx.aufmass.art", "hoehe")), localStorage.setItem("bkbcadx.aufmass.tilt", "0")));
 const p = await ctx.newPage(); p.setDefaultTimeout(8000); p.on("pageerror", (e) => errors.push(e.message));
 await p.goto(new URL("planung.html?mobil", BASE).href);
 await p.waitForSelector("#pl-camera", { state: "attached" }); await p.waitForTimeout(500);

@@ -7,7 +7,7 @@ skipStartChoice(browser);
 let n = 0; const shot = async (p, name) => { if (SHOT) { await p.waitForTimeout(600); await p.screenshot({ path: `${SHOT}/140-${String(++n).padStart(2, "0")}-${name}.png` }); } };
 for (const [tag, width, height] of [["handy", 412, 860], ["klein", 320, 568]]) {
   const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, deviceScaleFactor: SHOT ? 2 : 1 });
-  await ctx.addInitScript(() => (localStorage.setItem("aufmass.sim", "1"), (localStorage.getItem("bkbcadx.aufmass.weg") || localStorage.setItem("bkbcadx.aufmass.weg", "hoehe")), localStorage.setItem("bkbcadx.aufmass.tilt", "0")));
+  await ctx.addInitScript(() => (localStorage.setItem("aufmass.sim", "1"), (localStorage.getItem("bkbcadx.aufmass.art") || localStorage.setItem("bkbcadx.aufmass.art", "hoehe")), localStorage.setItem("bkbcadx.aufmass.tilt", "0")));
   const p = await ctx.newPage(); p.setDefaultTimeout(8000); p.on("pageerror", (e) => errors.push(`${tag}: ${e.message}`));
   await p.goto(new URL("planung.html?mobil", BASE).href); await p.waitForFunction(() => window.__plan?.editor); await p.waitForTimeout(500);
   const E = [1900, 1900, 1500], look = (at, from = E) => p.evaluate(async ([a, b]) => { const v = ([x, y, z]) => ({ x, y, z }); window.__sim.look(v(a), v(b)); for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame); }, [from, at]);
