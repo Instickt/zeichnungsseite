@@ -30,6 +30,10 @@ describe("Bausätze", () => {
     storeKit(kit(1, "Notdienst", [line("Meister", 110)]), s);
     expect(loadOwn(s).liste[0]).toMatchObject({ einzel: 70, stern: true }); expect(linesNow(loadKits(s).liste[0], loadOwn(s))[0].einzel).toBe(110);
   });
+  it("folgt dem festen Preis auch mit neuer Kennung und anderer Schreibweise der Einheit", () => {
+    const s = store(); saveOwn(putOwn(loadOwn(s), { text: "Montage", einheit: "Std.", einzel: 58, sorte: "stunden" }), s); storeKit(kit(1, "S", [line("Montage", 58, 1, "h")]), s);
+    const own = loadOwn(s); expect(linesNow(loadKits(s).liste[0], { ...own, liste: [{ ...own.liste[0], id: "neu", einzel: 70 }] })[0].einzel).toBe(70);
+  });
   it("meldet fehlende und doppelte Namen und leere Bausätze", () => {
     const s = store(), own = loadOwn(s); storeKit(kit(1, "Satz", [line("a", 1)]), s); const d = loadKits(s);
     expect(putKit(d, own, kit(2, "satz", [line("a", 1)]))).toContain("gibt es schon"); expect(putKit(d, own, kit(2, " ", [line("a", 1)]))).toContain("Namen"); expect(putKit(d, own, kit(2, "Neu", []))).toContain("noch nichts");

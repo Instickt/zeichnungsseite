@@ -96,8 +96,8 @@ export function setupSalesDialog(env: Env): { open: (id?: string) => void; openE
 
   const kits = setupKits({
     money: parseMoney, toast: env.toast, doc: () => cur?.id ?? "", redraw: () => { if (dlg.open) render(); }, changed: () => { app.changed(); if (dlg.open) render(); },
-    // Maß und Ausführung stehen in der Beschreibung, ein Bausatz kennt nur eine Zeile Text
-    lines: () => { const fixed = loadOwn(); return (cur?.positions ?? []).filter((p) => p.line === "item" && p.title.trim()).map((p): KitLine => ({ text: findOwn(fixed, p.title, p.unit)?.text ?? [p.title.trim(), p.detail.trim()].filter(Boolean).join(", ").slice(0, 200), einheit: p.unit || UNIT.artikel, menge: p.qty ?? 1, einzel: p.price })); },
+    // Ein Bausatz kennt nur eine Zeile Text. Die Beschreibung kommt deshalb mit hinein, damit Maß und Ausführung nicht verloren gehen.
+    lines: () => (cur?.positions ?? []).filter((p) => p.line === "item" && p.title.trim()).map((p): KitLine => ({ text: [p.title.trim(), p.detail.trim()].filter(Boolean).join(", ").slice(0, 200), einheit: p.unit || UNIT.artikel, menge: p.qty ?? 1, einzel: p.price })),
     insert: (id, lines) => {
       if (cur?.id !== id) return []; // inzwischen ein anderes Papier offen
       const add = lines.map((z) => ({ ...newPos(company.defaultVat), qty: z.menge, unit: z.einheit, title: z.text, price: z.einzel, kind: kindOf({ text: z.text, sorte: sortOf(z.einheit) }) }));

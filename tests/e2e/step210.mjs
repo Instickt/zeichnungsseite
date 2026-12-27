@@ -5,9 +5,11 @@ process.on("uncaughtException", (e) => { r.check("Ablauf ohne Abbruch", false, S
 const cookie = { name: "wixSession", url: SHOP, value: encodeURIComponent(JSON.stringify({ clientId: "x", tokens: { refreshToken: { value: "r", role: "member" } } })) };
 const SIZES = [["pc", { viewport: { width: 1400, height: 860 } }], ["handy", { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }]];
 
+const A = "33333333-2222-4333-8444-555555555555", V = "44444444-2222-4333-8444-555555555555";
 const acc = { list: [{ id: "k1", text: "Wartung klein", einheit: "pauschal", einzel: 89, sorte: "pauschal" }], n: 0, kept: true, kits: [{ id: "22222222-2222-4333-8444-555555555555", name: "Satz aus der App", stern: true, immer: false, zeilen: [{ text: "Wartung klein", einheit: "pauschal", menge: 2, einzel: 89, pos: "k1" }] }], papers: new Map() };
 function answer(q, b) {
   const own = () => ({ positionen: acc.list, am: `t${acc.n}`, gepflegt: acc.kept });
+  if (q.has("preise")) return { preise: { [`${A}|${V}`]: { name: "Leitung", wahl: "25 m", ek: 100 } } };
   if (!b) return q.has("darf") ? { konto: "k1", darf: null } : { stand: "da", konto: "k1", darf: null, papiere: [...acc.papers.values()], app: [], kunden: [], firma: null, positionen: acc.list, positionenAm: `t${acc.n}`, positionenGepflegt: acc.kept, bausaetze: acc.kits, belege: [{ id: "b1", art: "rechnung", nr: "2026-07", name: "Familie Sommer", titel: "Wartung", tag: "2026-12-20", summe: 105.91, stand: "bezahlt", ziel: "/app#rechnungen" }, ...(acc.late ? [{ id: "b2", art: "rechnung", nr: "2026-08", name: "Neu", titel: "", tag: "2026-12-27", summe: 50, stand: "offen", ziel: "/app#rechnungen" }] : [])] };
   if (b.art === "positionen") { if (b.basis !== `t${acc.n}`) return { anders: acc.list, am: `t${acc.n}` }; acc.list = b.liste; acc.kept = true; acc.n++; return own(); }
   if (b.art === "bausatz") { acc.kits = [...acc.kits.filter((k) => k.id !== b.id), { id: b.id, name: b.name, stern: b.stern, immer: b.immer, zeilen: b.zeilen }]; return { bausaetze: acc.kits, ...own() }; }
@@ -18,6 +20,7 @@ async function device(opts, login) {
   const ctx = await browser.newContext({ ...opts, deviceScaleFactor: 2, locale: "de-DE", timezoneId: "Europe/Berlin" }); if (login) await ctx.addCookies([cookie]);
   if (login) await ctx.route(`${SHOP}/**`, async (x) => {
     const u = new URL(x.request().url());
+    if (u.pathname === "/api/app" && u.searchParams.has("preise") && acc.slow) await new Promise((ok) => setTimeout(ok, acc.slow));
     if (u.pathname === "/api/app") return x.fulfill({ json: answer(u.searchParams, x.request().method() === "POST" ? x.request().postDataJSON() : null) });
     if (!u.pathname.startsWith("/cad/")) return x.fulfill({ status: 200, contentType: "text/html", body: "<title>App</title>" });
     return x.fulfill({ response: await x.fetch({ url: new URL(u.pathname.slice(5) + u.search, BASE).href }) });
@@ -64,6 +67,14 @@ r.check("verbunden: Änderung kommt in „Mein Betrieb“ an", acc.list[0]?.einz
 await p.locator(".ks-chip", { hasText: "Satz aus der App" }).click(); await p.waitForSelector("#ks-note"); r.check("verbunden: Bausatz aus der App kommt mit dem festen Preis von heute", (await p.inputValue("#sl-pos-price-0")).startsWith("95") && (await p.inputValue("#sl-pos-qty-0")) === "2");
 await p.click("#sl-save-kit"); await p.fill("#ks-name", "Aus dem Plan"); await p.click("#ks-save"); for (let i = 0; i < 80 && acc.kits.length < 2; i++) await p.waitForTimeout(100);
 r.check("verbunden: neuer Bausatz kommt in „Mein Betrieb“ an", acc.kits.some((k) => k.name === "Aus dem Plan" && k.zeilen[0].menge === 2), JSON.stringify(acc.kits));
+// zwei Bausätze sind immer dabei, der erste wartet auf Shop-Preise: Wer solange ein anderes Papier öffnet, bekommt dort nichts dazu
+const always = (id, name, more) => ({ id, name, stern: false, immer: true, zeilen: [{ text: name, einheit: "Stück", menge: 1, einzel: 5, ...more }] });
+const both = [always("55555555-2222-4333-8444-555555555555", "A Leitung", { artikel: A, variante: V, auf: 10 }), always("66666666-2222-4333-8444-555555555555", "B Kleinteile", {})]; acc.kits.push(...both);
+await p.evaluate((l) => { const d = JSON.parse(localStorage.getItem("bkbcadx-bausaetze-v1")); d.liste.push(...l); localStorage.setItem("bkbcadx-bausaetze-v1", JSON.stringify(d)); }, both);
+acc.slow = 1200; const offerId = await p.inputValue("#sl-doc"), had = await p.locator('[id^="sl-pos-title-"]').count(); await p.click("#sl-new-angebot"); await p.selectOption("#sl-doc", offerId); await p.waitForTimeout(2000); acc.slow = 0;
+await p.click("#sl-tab-positionen"); r.check("Immer dabei: kommt nie in ein anderes Papier", (await p.locator('[id^="sl-pos-title-"]').count()) === had);
+await p.click("#sl-new-angebot"); await p.click("#sl-tab-positionen"); await p.waitForFunction(() => document.querySelectorAll('[id^="sl-pos-title-"]').length === 2);
+r.check("Shop-Artikel im Bausatz: Preis von heute mit Aufschlag", (await p.inputValue("#sl-pos-title-0")) === "Leitung, 25 m" && (await p.inputValue("#sl-pos-price-0")).startsWith("110"));
 const opt = await p.evaluate(() => [...document.querySelectorAll("#pl-sales-dialog option, .pl-sales-dialog option")].find((o) => o.value === "app:b1")?.textContent ?? "");
 r.check("verbunden: Rechnung aus „Mein Betrieb“ steht mit in der Auswahl", /2026-07/.test(opt) && /Familie Sommer/.test(opt) && /bezahlt/.test(opt), opt);
 const [pop] = await Promise.all([p.context().waitForEvent("page"), p.locator("select", { has: p.locator('option[value="app:b1"]') }).selectOption("app:b1")]);

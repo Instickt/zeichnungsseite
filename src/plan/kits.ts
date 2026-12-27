@@ -3,7 +3,7 @@
  * Zeilen ins Papier, dort sind sie frei. Der Bausatz selbst bleibt, wie er ist. Sie liegen auf dem Gerät, mit „Mein Betrieb“
  * verbunden sind es dort dieselben. Feste Preise stehen beim Einfügen immer auf dem Stand von heute.
  */
-import { findOwn, loadOwn, putOwn, sameItem, saveOwn, UNIT, type OwnList, type OwnSort } from "./ownPrices";
+import { findOwn, loadOwn, putOwn, saveOwn, UNIT, type OwnList, type OwnSort } from "./ownPrices";
 
 /** `pos`: gehört zu einem festen Preis und geht mit ihm mit. `artikel`, `variante`: Artikel aus dem Shop, `auf` ist der Aufschlag in Prozent, `einzel` dann nur der letzte Stand */
 export interface KitLine { text: string; einheit: string; menge: number; einzel: number | null; pos?: string; artikel?: string; variante?: string; auf?: number }
@@ -44,7 +44,7 @@ export function saveKits(d: KitList, s: Storage = localStorage): string | null {
 
 /** Zeile mit dem festen Preis von heute */
 const current = (z: KitLine, own: OwnList): KitLine => {
-  const p = z.pos ? own.liste.find((x) => x.id === z.pos) ?? own.liste.find((x) => sameItem(x, z)) : undefined;
+  const p = z.pos ? own.liste.find((x) => x.id === z.pos) ?? findOwn(own, z.text, z.einheit) : undefined;
   return p ? { ...z, text: p.text, einheit: p.einheit, einzel: p.einzel } : z;
 };
 export const linesNow = (k: Kit, own: OwnList = loadOwn()): KitLine[] => k.zeilen.map((z) => current(z, own));

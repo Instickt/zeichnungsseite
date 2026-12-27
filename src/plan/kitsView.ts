@@ -21,13 +21,14 @@ export function setupKits(env: KitEnv): KitUi {
   /** Was zuletzt hineinkam, zum Wieder-Herausnehmen */
   let last: { doc: string; ids: string[]; text: string } | null = null;
 
-  async function insert(k: Kit, always = false): Promise<void> {
-    const doc = env.doc(), { zeilen, alt, fort } = await linesPriced(k, env.prices()), ids = env.insert(doc, zeilen); if (!ids.length) return;
+  async function insert(k: Kit, doc = env.doc(), always = false): Promise<void> {
+    const { zeilen, alt, fort } = await linesPriced(k, env.prices()), ids = env.insert(doc, zeilen); if (!ids.length) return;
     const open = zeilen.filter((z) => z.einzel === null).length, more = always && last?.doc === doc ? last : null;
     last = { doc, ids: [...(more?.ids ?? []), ...ids], text: [more?.text, `${always ? "Immer dabei: " : ""}„${k.name}“ ist drin, ${count(ids.length)}.`, open ? `Bei ${open} fehlt noch der Preis.` : "", fort.length ? `Gibt es im Shop nicht mehr: ${fort.join(", ")}.` : "", alt ? "Die Preise der Shop-Artikel sind vom letzten Stand, bitte prüfen." : ""].filter(Boolean).join(" ") };
     env.redraw();
   }
-  const always = async () => { for (const k of loadKits().liste.filter((x) => x.immer)) await insert(k, true); };
+  /** Alle in dasselbe neue Papier, auch wenn inzwischen ein anderes offen ist: Dann kommt nichts mehr dazu */
+  const always = async () => { const doc = env.doc(); for (const k of loadKits().liste.filter((x) => x.immer)) await insert(k, doc, true); };
 
   /** Anlegen oder ändern. Ohne `id` neu, vielleicht schon mit Zeilen aus einem Papier. */
   function edit(k: Partial<Kit>, back?: () => void): void {
