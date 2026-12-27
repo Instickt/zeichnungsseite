@@ -48,6 +48,7 @@ import { liveOn } from "../live/config";
 import { setupLiveAsm, type LiveAsm } from "./live";
 import "../mobile/shell";
 import { countVisit } from "../live/visits";
+import { onSave } from "../fresh";
 const reminder = setupSaveReminder(() => void exportAs("json"), "„Öffnen“");
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -1121,6 +1122,7 @@ let saveTimer = 0;
 /** die gespeicherte eigene Baugruppe ist gelesen – vorher nichts überschreiben */
 let ownLoaded = false;
 function scheduleSave(): void { reminder.changed(); clearTimeout(saveTimer); saveTimer = window.setTimeout(() => { idbPut(serialize(doc)).catch(() => {}); }, 400); }
+onSave(async () => { if (!ownLoaded || document.body.matches(".live-on, .share-previewing")) return; clearTimeout(saveTimer); await idbPut(serialize(doc)); });
 /** Auswahl, Fenster und Ansicht zurücksetzen, wenn eine andere Baugruppe gezeigt wird */
 function resetView(): void { Pop.closeAny(); auto.close(); picks = []; selPart = null; selCon = null; collisions = null; isolated = null; marked.clear(); ex.set(0); }
 async function loadDoc(d: AsmDoc, label = "Baugruppe wird geladen …"): Promise<void> {

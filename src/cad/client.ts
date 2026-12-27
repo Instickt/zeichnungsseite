@@ -1,4 +1,5 @@
 /** Verbindung zum Hintergrund-Thread mit dem CAD-Kern (lädt ihn erst beim ersten 3D-Aufruf). */
+import { checkFresh } from "../fresh";
 import type { WorkerRequest } from "./worker";
 
 type Req = WorkerRequest extends infer R ? (R extends { id: number } ? Omit<R, "id"> : never) : never;
@@ -35,6 +36,7 @@ export class CadClient {
       for (const p of this.pending.values()) p.reject(new Error(ev.message || "Der CAD-Kern konnte nicht geladen werden."));
       this.pending.clear();
       this.worker = null;
+      if (!ev.message) checkFresh();
     };
     return this.worker;
   }

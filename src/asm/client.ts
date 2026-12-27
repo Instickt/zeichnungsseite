@@ -1,4 +1,5 @@
 /** Verbindung zum Hintergrund-Thread der Baugruppe (CAD-Kern lädt beim ersten Aufruf). */
+import { checkFresh } from "../fresh";
 import type { AsmRequest } from "./worker";
 
 type Req = AsmRequest extends infer R ? (R extends { id: number } ? Omit<R, "id"> : never) : never;
@@ -20,6 +21,7 @@ export class AsmClient {
       for (const p of this.pending.values()) p.reject(new Error(ev.message || "Der CAD-Kern konnte nicht geladen werden."));
       this.pending.clear();
       this.worker = null;
+      if (!ev.message) checkFresh();
     };
     return this.worker;
   }

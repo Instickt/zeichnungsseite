@@ -87,6 +87,7 @@ import { resnap } from "../elektro/place";
 import { ElTool, RoomTool, type ToolEnv } from "../elektro/tool";
 import type { Dev } from "../elektro/model";
 import { countVisit } from "../live/visits";
+import { onSave } from "../fresh";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -2853,6 +2854,9 @@ function saveLocal(): void {
   void autosavePlan({ project: editor.project, assets: editor.assets }).catch(() => toast("Lokale Sicherung fehlgeschlagen (Speicher voll?). Bitte das Projekt als Datei speichern.", "error"));
 }
 document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && saveLocal());
+let ownLoaded = false;
+/** erst nach dem Laden des eigenen Plans, sonst würde ein leerer ihn überschreiben */
+onSave(async () => { if (!ownLoaded || live?.session || live?.previewing) return; clearTimeout(saveTimer); await autosavePlan({ project: editor.project, assets: editor.assets }); });
 
 /* ---------------- Betriebs-App: Plan einem Kunden zuordnen ---------------- */
 const planApp = setupPlanApp({ editor, toast, shop: async () => (await shop?.lines()) ?? [], button: $("pl-app-open"), busy: () => !!live?.session || !!live?.previewing, loaded: () => { fitAll(); reminder.saved(); }, keep: save, leave: (to) => { saveLocal(); void (live?.session ? Promise.resolve() : autosavePlan({ project: editor.project, assets: editor.assets }).catch(() => undefined)).then(() => { reminder.saved(); location.href = to; }); } });
@@ -3231,6 +3235,7 @@ loadAutosavePlan().then((pf) => {
     editor.load(pf.project, pf.assets);
     toast("Letzter Stand wiederhergestellt (lokal auf diesem Gerät gespeichert).");
   }
+  ownLoaded = true;
   applyLegacyHash();
   seedDemo(editor);
   editor.notify();

@@ -38,6 +38,7 @@ import { setupSaveReminder } from "../saveReminder";
 import "../mobile/shell";
 import { countVisit } from "../live/visits";
 import { setupMapSync, type MapSync } from "./accountSync";
+import { onSave } from "../fresh";
 const reminder = setupSaveReminder(() => save(), "„Öffnen“");
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -138,6 +139,7 @@ function autosave(): void {
   try { localStorage.setItem(AUTOSAVE_KEY, serialize(doc)); } catch { /* privates Fenster */ }
   konto?.changed();
 }
+onSave(() => { if (live.session || document.body.classList.contains("share-previewing")) return; stopEdit(true); localStorage.setItem(AUTOSAVE_KEY, serialize(doc)); });
 /** Mindmap im Konto von „Mein Betrieb“ */
 let konto: MapSync | null = null;
 

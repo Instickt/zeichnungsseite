@@ -3,6 +3,7 @@
  * zuerst als gelbe Vorschau. Gefragt wird nur nach der Wandhöhe; gezeichnet wird erst nach „Übernehmen“
  * (ein Rückgängig-Schritt). Die Erkennung läuft nur auf diesem Gerät.
  */
+import { checkFresh } from "../fresh";
 import { svgEl } from "../canvas";
 import type { Point, Viewport } from "../viewport";
 import { areaFrame, areaPx, BIG_PLAN, bgArea, cutBackground, cutPixels, isCut, wholeBackground, type Area } from "./detectArea";
@@ -59,7 +60,7 @@ function runDetect(inp: DetectInput): Promise<DetectResult> {
     const w = new Worker(new URL("./planDetectWorker.ts", import.meta.url), { type: "module" });
     const end = () => w.terminate();
     w.onmessage = (ev) => { end(); if (ev.data.ok) resolve(ev.data.result); else reject(new Error(ev.data.error)); };
-    w.onerror = () => { end(); reject(new Error("Die Erkennung konnte nicht gestartet werden.")); };
+    w.onerror = () => { checkFresh(); end(); reject(new Error("Die Erkennung konnte nicht gestartet werden.")); };
     w.postMessage(inp, [inp.data.buffer]);
   });
 }
