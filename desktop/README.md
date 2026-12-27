@@ -29,3 +29,7 @@ Online-Adresse aus, deshalb gehen Einladungslinks auch auf dem Handy und im Brow
 - Zeichnungen aus dem Browser erscheinen nicht von selbst im Programm: dort als Datei speichern, hier öffnen.
 - Die Setup-Datei ist nicht signiert, Windows warnt deshalb beim ersten Start.
 - Öffentlich gibt es sie als ZIP unter www.shop-bkb.de/programme. Bei einer neuen Datei dort Version, Datum, Größe und Prüfsumme mit ändern.
+- **Shop-Konto:** `programm/konto.cjs` meldet sich im eigenen Fenster beim Shop an (getrennter Speicher `persist:shop`), erneuert die Anmeldung
+  und reicht nur die Wege `/api/app`, `/api/app-mappe` und `/api/zugang` weiter. Die Seiten sehen nie die Anmeldung selbst, nur ein Kennzeichen
+  davon (`bkbDesktop.account`). Links auf `/app` öffnen „Mein Betrieb“ im Programm, Links mit `?browser` den Browser. Prüfung: `test-konto.mjs`
+  mit nachgestelltem Shop.
