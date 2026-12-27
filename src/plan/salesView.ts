@@ -16,6 +16,8 @@ import { showMissing } from "../missing";
 import { appSync, type AppCustomer } from "./appSync";
 import { onRights, rights } from "./appRights";
 import { appBar } from "./appBar";
+import { findOwn, kindOf, loadOwn, UNIT } from "./ownPrices";
+import { setupOwnPrices } from "./ownPricesView";
 import { invoicePaid, loadEuer, saveEuer, setInvoicePaid } from "./euer";
 
 type Attrs = Record<string, string>;
@@ -82,6 +84,12 @@ export function setupSalesDialog(env: Env): { open: (id?: string) => void; openE
   close.addEventListener("click", () => dlg.close());
   const euer = setupEuerDialog({ toast: env.toast, today: env.today, openCompany: () => { tab = "firma"; api.open(); } });
   btnEuer.addEventListener("click", () => { dlg.close(); euer.open(); });
+
+  const own = setupOwnPrices({
+    money: parseMoney, toast: env.toast,
+    add: (x) => upd((d) => { d.positions.push({ ...newPos(company.defaultVat), qty: 1, unit: x.einheit, title: x.text, price: x.einzel, kind: kindOf(x) }); }, true),
+    changed: () => { app.changed(); if (dlg.open) render(); },
+  });
 
   const salesFileName = () => `angebote-rechnungen-${env.today()}.json`;
   const saveSalesFile = () => {
@@ -158,7 +166,10 @@ export function setupSalesDialog(env: Env): { open: (id?: string) => void; openE
     render();
   });
   const confirmDelete = h("input", { type: "checkbox", id: "sl-delete-ok" }) as HTMLInputElement;
-  docSel.addEventListener("change", () => { cur = docs.find((x) => x.id === docSel.value) ?? null; render(); });
+  docSel.addEventListener("change", () => {
+    const there = docSel.value.startsWith("app:") ? app.papers().find((x) => `app:${x.id}` === docSel.value) : undefined;
+    if (there) { docSel.value = cur?.id ?? ""; window.open(there.ziel, "_blank"); return; }
+    cur = docs.find((x) => x.id === docSel.value) ?? null; render(); });
   btnPdf.addEventListener("click", async () => {
     if (!cur) return;
     try {
@@ -219,7 +230,7 @@ export function setupSalesDialog(env: Env): { open: (id?: string) => void; openE
     vat.value = String(c.defaultVat);
     vat.addEventListener("change", () => set("defaultVat")(Number(vat.value) as VatRate));
     return [
-      h("p", { class: "help", text: app.connected() ? "Deine Firmendaten gelten für alle Angebote und Rechnungen. Sie liegen auf diesem Gerät und in deiner Betriebs-App." : "Deine Firmendaten werden nur in diesem Browser gespeichert und für alle Angebote und Rechnungen verwendet. Nichts wird hochgeladen." }),
+      h("p", { class: "help", text: app.connected() ? "Deine Firmendaten gelten für alle Angebote und Rechnungen. Sie liegen auf diesem Gerät und in deiner Betriebs-App." : `Deine Firmendaten werden nur ${window.bkbDesktop ? "auf diesem PC" : "in diesem Browser"} gespeichert und für alle Angebote und Rechnungen verwendet. Nichts wird hochgeladen.` }),
       h("h3", { class: "sub-h", text: "Logo und Gestaltung" }),
       h("div", { class: "sl-grid" }, field("Logo (PNG, JPG, SVG)", logoIn), logoPrev, logoDel, field("Akzentfarbe", accent), field("Logo-Position", pos), field("Briefkopf", style)),
       h("h3", { class: "sub-h", text: "Firma" }),
@@ -323,11 +334,13 @@ export function setupSalesDialog(env: Env): { open: (id?: string) => void; openE
     const addText = h("button", { type: "button", id: "sl-add-text", text: "+ Zwischenüberschrift" });
     addText.addEventListener("click", () => upd((x) => { x.positions.push(newPos(company.defaultVat, "text")); }, true));
     out.push(h("div", { class: "edge-actions" }, fromBom, addItem, addFlat, addText));
+    out.push(own.bar());
     out.push(h("p", { class: "help", text: "Preise werden nie geschätzt: Ohne Einzelpreis bleibt die Position „offen“ und das PDF ist gesperrt. Reihenfolge mit ↑ ↓ ändern." }));
     const table = h("table", { class: "sl-pos", id: "sl-pos" });
     table.append(h("thead", {}, h("tr", {}, ...["Nr.", "Menge", "Einh.", "Bezeichnung / Beschreibung", "Einzelpreis €", "USt", "Art", "Gesamt", ""].map((t) => h("th", { text: t })))));
     const tb = h("tbody");
     let nr = 0;
+    const fixed = loadOwn();
     d.positions.forEach((p, i) => {
       const setP = (fn: (q: DocPos) => void, rr = false) => upd((x) => { const q = x.positions.find((y) => y.id === p.id); if (q) fn(q); }, rr);
       const move = (dir: -1 | 1) => upd((x) => { const j = i + dir; if (j < 0 || j >= x.positions.length) return; [x.positions[i], x.positions[j]] = [x.positions[j], x.positions[i]]; }, true);
@@ -354,6 +367,14 @@ export function setupSalesDialog(env: Env): { open: (id?: string) => void; openE
       detail.addEventListener("input", () => setP((q) => { q.detail = detail.value; }));
       const price = h("input", { type: "text", inputmode: "decimal", id: `sl-pos-price-${i}`, placeholder: "offen", class: "num" }) as HTMLInputElement;
       price.value = p.price === null ? "" : p.price.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const mine = findOwn(fixed, p.title, p.unit), extra: HTMLElement[] = [];
+      if (mine && p.price === null) price.placeholder = "kein Preis";
+      // Ein anderer Preis gilt nur hier, außer man macht ihn zum festen Preis. Material aus der Stückliste bleibt außen vor.
+      if (p.price !== null && p.title.trim() && (mine ? mine.einzel !== p.price : p.kind !== "material" || p.unit === UNIT.pauschal)) {
+        const keep = h("button", { type: "button", class: "op-keep", id: `sl-pos-keep-${i}`, text: "Als festen Preis speichern", title: mine && mine.einzel !== null ? `Dein fester Preis ist ${euro(mine.einzel)}. Hier gilt ein anderer.` : "Steht dann bei jedem neuen Angebot und jeder neuen Rechnung bereit" });
+        keep.addEventListener("click", () => { const unit = mine?.einheit ?? (p.unit || UNIT.artikel); if (own.keep({ id: mine?.id, text: mine?.text ?? p.title, einheit: unit, einzel: p.price, sorte: mine?.sorte ?? (/^(std\.?|stunden?|h)$/i.test(unit) ? "stunden" : /^pausch/i.test(unit) ? "pauschal" : "artikel") })) env.toast(`„${mine?.text ?? p.title}“ ist jetzt mit ${euro(p.price!)} gespeichert.`); });
+        extra.push(keep);
+      }
       price.addEventListener("change", () => { const v = parseMoney(price.value); if (v === undefined) { price.setCustomValidity("Betrag eingeben, z. B. 12,50"); price.reportValidity(); return; } price.setCustomValidity(""); setP((q) => { q.price = v; }, true); });
       const vat = h("select", { id: `sl-pos-vat-${i}` }) as HTMLSelectElement;
       for (const v of [19, 7, 0]) vat.append(new Option(`${v} %`, String(v)));
@@ -365,7 +386,7 @@ export function setupSalesDialog(env: Env): { open: (id?: string) => void; openE
       kind.addEventListener("change", () => setP((q) => { q.kind = kind.value as DocPos["kind"]; }, true));
       const n = lineNet(p);
       tb.append(h("tr", {},
-        h("td", { text: String(nr) }), h("td", {}, qty), h("td", {}, unit), h("td", {}, title, detail), h("td", {}, price), h("td", {}, vat), h("td", {}, kind),
+        h("td", { text: String(nr) }), h("td", {}, qty), h("td", {}, unit), h("td", {}, title, detail), h("td", {}, price, ...extra), h("td", {}, vat), h("td", {}, kind),
         h("td", { class: "num" + (n === null ? " sl-open" : ""), text: n === null ? "offen" : euro(n) }),
         h("td", { class: "sl-acts" }, up, dn, del)));
     });
@@ -412,6 +433,8 @@ export function setupSalesDialog(env: Env): { open: (id?: string) => void; openE
   function render(): void {
     docSel.replaceChildren(new Option(docs.length ? "– Dokument wählen –" : "Noch keine Dokumente", ""));
     for (const d of [...docs].reverse()) docSel.append(new Option(`${DOC_LABEL[d.type]} ${d.number} · ${d.customer.name || "ohne Kunde"} · ${dateDe(d.date)}`, d.id));
+    const there = app.papers(), kinds: Record<string, string> = { angebot: "Angebot", rechnung: "Rechnung", storno: "Storno" };
+    if (there.length) { const g = h("optgroup", { label: "Aus „Mein Betrieb“ (öffnet sich dort)" }); g.append(...there.slice(0, 200).map((x) => new Option([`${kinds[x.art] ?? "Beleg"} ${x.nr}`.trim(), x.name || "ohne Kunde", dateDe(x.tag), euro(x.summe), x.stand].filter(Boolean).join(" · "), `app:${x.id}`))); docSel.append(g); }
     docSel.value = cur?.id ?? "";
     const team = rights();
     btnNewOffer.hidden = team?.angebote === false; btnNewInv.hidden = team?.rechnungen === false;

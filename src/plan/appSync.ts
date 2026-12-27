@@ -10,6 +10,7 @@
  */
 import { loadCompany, loadDocs, saveCompany, saveDocs, type Company, type SalesDoc } from "./sales";
 import { loadEuer, saveEuer, type EuerEntry } from "./euer";
+import { syncOwn } from "./ownPrices";
 import { partner } from "../partner/config";
 import { mayPaper, readRights, setRights } from "./appRights";
 import { memberHere, programAccount, renewMember } from "../shop/cart";
@@ -18,7 +19,10 @@ type Kind = "firma" | "euer" | "angebot" | "rechnung" | "eintrag";
 interface Item { id: string; art: Kind; daten: unknown }
 interface Remote extends Item { am: string }
 export interface AppCustomer { id: string; name: string; strasse: string; plz: string; ort: string }
-interface Answer { stand?: string; konto: string; papiere: Remote[]; app: EuerEntry[]; kunden: AppCustomer[]; firma: Partial<Company> | null; darf?: unknown }
+interface Answer { stand?: string; konto: string; papiere: Remote[]; app: EuerEntry[]; kunden: AppCustomer[]; firma: Partial<Company> | null; darf?: unknown; positionen?: unknown; positionenAm?: unknown; positionenGepflegt?: unknown; belege?: unknown }
+/** Angebot oder Rechnung, in der App geschrieben: hier nur zum Ansehen */
+export interface AppPaper { id: string; art: string; nr: string; name: string; titel: string; tag: string; summe: number; stand: string; /** Weg in die App */ ziel: string }
+export const readPapers = (v: unknown): AppPaper[] => (Array.isArray(v) ? (v as Partial<AppPaper>[]).filter((x) => typeof x?.id === "string" && typeof x.summe === "number" && /^\/app#[\w/-]*$/.test(x.ziel ?? "")).map((x) => ({ id: x.id!, art: String(x.art ?? ""), nr: String(x.nr ?? ""), name: String(x.name ?? ""), titel: String(x.titel ?? ""), tag: String(x.tag ?? ""), summe: x.summe!, stand: String(x.stand ?? ""), ziel: x.ziel! })) : []);
 /** Zuletzt gleicher Stand je Papier: Zeit im Konto und Prüfsumme hier */
 interface Memory { konto: string; stand: Record<string, { am: string; sum: string }>; weg: string[] }
 
@@ -91,6 +95,8 @@ export interface AppSync {
   customers(): AppCustomer[];
   /** bezahlte Rechnungen aus der App, nur zum Lesen */
   appEntries(): EuerEntry[];
+  /** Angebote und Rechnungen aus der App, nur zum Ansehen */
+  papers(): AppPaper[];
   /** beim Öffnen eines Fensters: vergleichen und beide Seiten angleichen */
   sync(): Promise<void>;
   connect(): Promise<void>;
@@ -126,7 +132,7 @@ export async function askApp(query: string, body?: unknown): Promise<Record<stri
 }
 
 export function createAppSync(s: Storage = localStorage, on: () => boolean = appHere, delay = 1500): AppSync {
-  let state: AppState = "keine", note = "", people: AppCustomer[] = [], paid: EuerEntry[] = [], konto = "", job: Promise<void> | null = null, again = false, timer = 0;
+  let state: AppState = "keine", note = "", people: AppCustomer[] = [], paid: EuerEntry[] = [], papers: AppPaper[] = [], konto = "", job: Promise<void> | null = null, again = false, timer = 0;
   const listeners: ((loaded: boolean) => void)[] = [];
   const read = (): Memory | null => { try { const m = JSON.parse(s.getItem(K) ?? "null") as Memory | null; return m && typeof m.konto === "string" && m.stand && Array.isArray(m.weg) ? m : null; } catch { return null; } };
   const write = (m: Memory) => { try { s.setItem(K, JSON.stringify(m)); } catch { /* Speicher voll: beim nächsten Mal wird noch einmal verglichen */ } };
@@ -145,8 +151,8 @@ export function createAppSync(s: Storage = localStorage, on: () => boolean = app
   const run = async (start: boolean): Promise<void> => {
     try {
       const d = await askApp("?planung") as unknown as Answer;
-      if (d.stand !== "da") { people = []; paid = []; set(read() && d.stand === "anmelden" ? "abgemeldet" : "keine", d.stand === "anmelden" ? "" : "gesperrt"); return; }
-      konto = d.konto; people = d.kunden; paid = d.app;
+      if (d.stand !== "da") { people = []; paid = []; papers = []; set(read() && d.stand === "anmelden" ? "abgemeldet" : "keine", d.stand === "anmelden" ? "" : "gesperrt"); return; }
+      konto = d.konto; people = d.kunden; paid = d.app; papers = readPapers(d.belege);
       let m = read();
       if (start) m = m?.konto === konto ? m : { konto, stand: {}, weg: [] };
       if (!m || m.konto !== konto) { set("bereit", m ? "anderes" : ""); return; }
@@ -169,7 +175,7 @@ export function createAppSync(s: Storage = localStorage, on: () => boolean = app
       // Firmendaten einmalig aus der App vorbelegen, wenn hier und im Konto noch keine stehen
       let first = false;
       if (d.firma && !here.has(COMPANY_ID)) { saveCompany({ ...loadCompany(s), ...d.firma }, s); first = true; }
-      const loaded = !!p.take.length || !!p.drop.length || first;
+      const prices = await syncOwn(d, konto, askApp, s), loaded = !!p.take.length || !!p.drop.length || first || prices;
       if (loaded) set("laeuft", "", true);
       const list = first && !team ? [...p.push, ...collect(s).filter((x) => x.id === COMPANY_ID)] : p.push;
       await push(list, m);
@@ -186,11 +192,11 @@ export function createAppSync(s: Storage = localStorage, on: () => boolean = app
     return job;
   };
   const api: AppSync = {
-    state: () => state, note: () => note, customers: () => people, appEntries: () => (read() ? paid : []),
+    state: () => state, note: () => note, customers: () => people, appEntries: () => (read() ? paid : []), papers: () => (read() ? papers : []),
     connected: () => !!read() && read()!.konto === konto && state !== "keine" && state !== "abgemeldet",
     sync: () => queue(), connect: () => queue(true),
     disconnect() { clearTimeout(timer); s.removeItem(K); paid = []; set("bereit"); },
-    left() { clearTimeout(timer); people = []; paid = []; konto = ""; set("keine"); },
+    left() { clearTimeout(timer); people = []; paid = []; papers = []; konto = ""; set("keine"); },
     changed() {
       if (!on() || !read()) return;
       clearTimeout(timer);

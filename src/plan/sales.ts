@@ -379,7 +379,7 @@ export function salesPdf(d: SalesDoc, c: Company, docs: SalesDoc[], strict = tru
   const cols = [
     { k: "pos", t: "Pos.", w: 11, right: false },
     { k: "qty", t: "Menge", w: 17, right: true },
-    { k: "unit", t: "Einh.", w: 12, right: false },
+    { k: "unit", t: "Einh.", w: 16, right: false },
     { k: "title", t: "Bezeichnung", w: 0, right: false },
     { k: "price", t: "Einzelpreis", w: 24, right: true },
     { k: "vat", t: "USt", w: 11, right: true },
