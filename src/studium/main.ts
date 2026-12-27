@@ -25,13 +25,13 @@ import { ABGABE, PUNKTE, SCHRITTE, STUFEN, anteile, belegFehler, faden, fragen, 
 import { kopf } from "./satz";
 import { alsText, liesPdf } from "./pdf";
 import { umbruch, type Ergebnis } from "./seiten";
-import { fassungen, lade, merke, neueFassung, sichere, type Fassung } from "./speicher";
+import { fassungen, gemerkt, lade, merke, neueFassung, sichere, type Fassung } from "./speicher";
 import { Postfach, beende, erstelle, linkAus, linkVon } from "./teilen";
 import { BEREICHE, HILFE, SAETZE, START, TEILE, WEG, WEGE } from "./texte";
 import { dateiName, kalender, schreibe } from "./word";
 import { belegText, eintrag, kuerzelFuer } from "./zitate";
 
-type Weiteres = "start" | "hochladen" | "anfang" | "faden" | "ki" | "bilder" | "prueferblick" | "aufgaben" | "studium" | "teilen" | "sichern";
+type Weiteres = "start" | "hochladen" | "anfang" | "faden" | "ki" | "bilder" | "prueferblick" | "aufgaben" | "studium" | "teilen" | "geraete" | "sichern";
 type Ort = Schritt | Weiteres;
 const mobil = document.documentElement.classList.contains("m");
 let a: Arbeit, ort: Ort = "start", dabei = "", erg: Ergebnis | null = null;
@@ -203,10 +203,26 @@ const V: Record<Ort, () => string> = {
     ${konto ? '<p class="k">Links verwaltest du auf dem Gerät, auf dem du sie erstellt hast. Vorschläge kommen auf allen Geräten an.</p>' : ""}${offene().length ? `<div class="c jetzt"><h2>${offene().length === 1 ? "Ein neuer Beitrag" : `${offene().length} neue Beiträge`}</h2>${[...new Set(offene().map((b) => b.kapitel))].map((k) => springe(`schreiben/${k}`, `Ansehen: ${kapName(k) || "gelöschtes Kapitel"}`, false)).join(" ")}</div>` : ""}
     <div class="c"><h2>Gut zu wissen</h2><p>Die App hält fest, wer was vorgeschlagen hat. Hinweise sind meist unproblematisch. Fremde Textteile können die Eigenständigkeit gefährden, frag im Zweifel deine Betreuung.</p>${a.beitraege.some((b) => b.stand !== "offen") ? `<details><summary>Bisherige Beiträge</summary>${a.beitraege.filter((b) => b.stand !== "offen").slice(-30).reverse().map((b) => `<div class="row"><span>${e(b.neu.slice(0, 120))}<br><small>${e(b.name)}, ${datumDe(heute(new Date(b.at)))}, ${e(kapName(b.kapitel))}</small></span><span class="tag ${b.stand === "ja" ? "" : "o"}">${b.art === "hinweis" ? "gelesen" : b.stand === "ja" ? "übernommen" : "abgelehnt"}</span></div>`).join("")}</details>` : ""}</div></div></div>`;
   },
+  geraete: () => `<h1>App und Programm</h1><p class="why"><b>Wozu?</b> Dann öffnest du „Mein Studium“ mit einem Klick, in einem eigenen Fenster und ohne Browserleiste.</p><div class="zwei"><div class="c jetzt"><h2>${mobil ? "Auf dieses Handy" : "Auf diesen PC"}</h2>${alsApp() ? "<p>Du benutzt schon die App.</p>" : einbauen ? `<p>${mobil ? "Die App landet auf deinem Startbildschirm." : "Das Programm steht danach im Startmenü."} Updates kommen von selbst.</p>${knopf("einbauen", mobil ? "App herunterladen" : "Programm herunterladen", "", false)}` : `<ol class="ab">${ABLEGEN[geraetArt()].map((s) => `<li>${s}</li>`).join("")}</ol>`}</div>
+    <div class="c"><h2>${mobil ? "Auf den PC" : "Aufs Handy"}</h2><ol class="ab"><li>Öffne ${mobil ? "am PC" : "am Handy"} diese Adresse: <b>www.shop-bkb.de/cad/studium.html</b></li><li>Melde dich mit demselben Kundenkonto an.</li><li>Tipp auch dort auf „App und Programm“.</li></ol><div class="bs">${knopf("adresse", typeof navigator.share === "function" ? "Adresse schicken" : "Adresse kopieren")}</div></div></div>
+    <p class="k">Damit überall dieselbe Arbeit steht, verbinde beide Geräte unter ${springe("sichern", "Dateien, Sicherung")}.</p>`,
   sichern: () => `<h1>Dateien und Sicherung</h1><p class="why"><b>Wo liegt meine Arbeit?</b> ${konto ? "Auf diesem Gerät und in deinem Konto. So hast du auf PC und Handy immer denselben Stand." : "Nur auf diesem Gerät, in diesem Browser. Wer die Browserdaten löscht, löscht sie mit. Sichere sie deshalb regelmäßig als Datei."}</p><div class="zwei"><div>${kontoKarte()}<div class="c"><h2>Sichern</h2><p>Eine Datei mit allem: Text, Quellen, Bilder, Noten und Termine.</p><p class="k">${a.gesichert ? `Zuletzt gesichert am ${datumDe(heute(new Date(a.gesichert)))}.` : "Noch nie gesichert."}</p><div class="bs">${knopf("sichern", "Als Datei sichern", "", false)}<label class="b w datei">Sicherung öffnen<input type="file" id="d-offen" accept=".json,application/json"></label></div>${konto ? "" : '<p class="k">So kommt deine Arbeit auch auf ein anderes Gerät: hier sichern, dort öffnen.</p>'}</div>
     <div class="c"><h2>Word</h2><p>Speichere deine Arbeit als Word-Datei oder PDF, oder hol dir Kapitel aus einer vorhandenen Datei.</p><div class="bs">${springe("hochladen", "Dateien hochladen")}${knopf("word", "Als Word-Datei speichern")}${knopf("pdf", "PDF / Drucken")}</div></div></div>
     <div><div class="c"><h2>Frühere Fassungen</h2><p class="k">Die App legt jeden Tag, bei fertigen Kapiteln und vor größeren Änderungen eine Fassung ab. Die letzten 25 bleiben.</p>${z.fassungen === null ? "<p>Wird geladen …</p>" : z.fassungen.map((f) => `<div class="row"><span>${new Date(f.at).toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short" })}<br><small>${e(f.grund)}, ${f.a.kapitel.reduce((n, k) => n + woerter(k.text), 0)} Wörter</small></span>${knopf("zurueck", "Zurückholen", String(f.at))}</div>`).join("") || "<p>Noch keine.</p>"}${knopf("fassung", "Jetzt eine Fassung ablegen")}</div>
     <div class="c"><h2>Datenschutz</h2><p>${konto ? "Deine Arbeit liegt in deinem Konto auf unserem Server bei Wix. " : ""}Keine Werbung, keine KI. Beim Suchen nach Literatur gehen deine Suchwörter an Crossref. Beim Teilen liegt der gewählte Text verschlüsselt auf unserem Server.</p>${knopf("allesweg", "Alles auf diesem Gerät löschen")}</div></div></div>`,
+};
+/* App und Programm: Der Browser legt die Seite als eigenes Programm ab */
+type Einbau = Event & { prompt(): Promise<void>; userChoice: Promise<{ outcome: string }> };
+let einbauen: Einbau | null = null;
+const alsApp = (): boolean => matchMedia("(display-mode: standalone)").matches || !!(navigator as { standalone?: boolean }).standalone || !!window.bkbDesktop;
+addEventListener("beforeinstallprompt", (ev) => { ev.preventDefault(); einbauen = ev as Einbau; if (ort === "geraete" && a) male(); }); addEventListener("appinstalled", () => { einbauen = null; if (ort === "geraete" && a) male(); });
+const geraetArt = (): keyof typeof ABLEGEN => /iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) ? "iphone" : mobil ? "android" : /Firefox/.test(navigator.userAgent) ? "firefox" : /Macintosh/.test(navigator.userAgent) && !/Chrome/.test(navigator.userAgent) ? "mac" : "pc";
+const ABLEGEN = {
+  iphone: ["Öffne diese Seite in Safari.", "Tipp auf das Teilen-Zeichen, ein Viereck mit Pfeil nach oben.", "Wähl „Zum Home-Bildschirm“.", "Öffne die App und melde dich dort einmal neu an. Das iPhone trennt App und Browser."],
+  android: ["Öffne diese Seite in Chrome.", "Tipp oben rechts auf die drei Punkte.", "Wähl „App installieren“ oder „Zum Startbildschirm hinzufügen“."],
+  pc: ["Klick in Chrome oder Edge oben rechts auf die drei Punkte.", "Edge: „Apps“, dann „Diese Website als App installieren“. Chrome: „Streamen, speichern und teilen“, dann „Seite als App installieren“.", "Danach steht „Mein Studium“ im Startmenü."],
+  mac: ["Klick in Safari oben auf „Ablage“.", "Wähl „Zum Dock hinzufügen“."],
+  firefox: ["Öffne diese Seite in Edge oder Chrome. Firefox kann das nicht auf jedem PC."],
 };
 /* Alles hochladen */
 const INFO: Record<string, string> = { titel: "Titel", art: "Art der Arbeit", name: "Name", matrikel: "Matrikelnummer", hochschule: "Hochschule", studiengang: "Studiengang", betreuung: "Betreuung", zweit: "Zweitprüfung", abgabe: "Abgabe", kolloquium: "Kolloquium", frage: "Forschungsfrage", thema: "Thema" };
@@ -313,7 +329,7 @@ function rolleZu(): void { const s = el("sei"), n = s.querySelector<HTMLElement>
 const papierAuf = (o: boolean): void => { el("pa").style.setProperty("--x", o ? "0" : "100%"); el("pa").inert = mobil && !o; if (o) { papier(); rolleZu(); } };
 
 /* ---------- Anzeigen und Springen ---------- */
-const NAV: [string, [Ort, string][]][] = [["Heute", [["start", "Übersicht"], ["anfang", "So geht’s"], ["hochladen", "Alles hochladen"], ["aufgaben", "Aufgaben, Termine"]]], ["Meine Arbeit", [...SCHRITTE.map((s): [Ort, string] => [s, HILFE[s].name]), ["faden", "Roter Faden"], ["bilder", "Bilder"], ["prueferblick", "Prüfung der Arbeit"], ["ki", "KI-Prüfung"]]], ["Mein Studium", [["studium", "Prüfungen, Noten"]]], ["Ablage und Hilfe", [["teilen", "Teilen"], ["sichern", "Dateien, Sicherung"]]]];
+const NAV: [string, [Ort, string][]][] = [["Heute", [["start", "Übersicht"], ["anfang", "So geht’s"], ["hochladen", "Alles hochladen"], ["aufgaben", "Aufgaben, Termine"]]], ["Meine Arbeit", [...SCHRITTE.map((s): [Ort, string] => [s, HILFE[s].name]), ["faden", "Roter Faden"], ["bilder", "Bilder"], ["prueferblick", "Prüfung der Arbeit"], ["ki", "KI-Prüfung"]]], ["Mein Studium", [["studium", "Prüfungen, Noten"]]], ["Ablage und Hilfe", [["teilen", "Teilen"], ["geraete", "App und Programm"], ["sichern", "Dateien, Sicherung"]]]];
 function nav(): void {
   const x = anteile(a), n = offene().length;
   el("nav").innerHTML = NAV.map(([t, l]) => `<b>${t}</b>${l.map(([o, name]) => `<button type="button" data-go="${o}" ${o === ort ? 'aria-current="page"' : ""}>${o in x ? `<i class="${x[o as Schritt] >= 1 ? "f" : x[o as Schritt] > 0 ? "j" : ""}"></i>` : ""}${name}${o === "teilen" && n ? ` <span class="tag o">${n}</span>` : ""}</button>`).join("")}`).join("");
@@ -402,6 +418,8 @@ const TU: Record<string, (id: string, b: HTMLElement) => unknown> = {
   linkteilen: async (id) => { const f = a.freigaben.find((x) => x.room === id)!, url = linkVon(f); try { if (typeof navigator.share === "function") await navigator.share({ title: a.info.titel || a.info.art, url }); else { await navigator.clipboard.writeText(url); toast("Link kopiert."); } } catch (x) { if ((x as Error).name !== "AbortError") await fenster("Link kopieren", `<input class="feld" readonly value="${e(url)}">`, "Fertig", (d) => setTimeout(() => d.querySelector("input")!.select(), 50)); } },
   linkweg: async (id, b) => { (b as HTMLButtonElement).disabled = true; const f = a.freigaben.find((x) => x.room === id)!; if (await beende(f)) { a.freigaben = a.freigaben.filter((x) => x.room !== id); await schreibeWeg(); void post?.abgleich(); male(); toast("Der Link gilt nicht mehr."); } else { (b as HTMLButtonElement).disabled = false; toast("Der Link ist noch aktiv, weil der Server nicht antwortet. Versuch es gleich noch einmal.", null, true); } },
   fassung: async () => { await fassung("von Hand"); z.fassungen = await fassungen(); male(); }, zurueck: async (id) => { const f = z.fassungen?.find((x) => String(x.at) === id), n = f && pruefeDatei(f.a); if (n && await frag("Diese Fassung zurückholen?", "Dein jetziger Stand wird vorher als eigene Fassung abgelegt.", "Zurückholen")) { await ersetzeAlles(n, "vor dem Zurückholen"); go("start"); toast("Zurückgeholt."); } },
+  einbauen: async () => { const e1 = einbauen; if (!e1) return; einbauen = null; await e1.prompt(); const { outcome } = await e1.userChoice; male(); if (outcome === "accepted") toast("Wird eingerichtet."); },
+  adresse: async () => { const url = "https://www.shop-bkb.de/cad/studium.html"; try { if (typeof navigator.share === "function") await navigator.share({ title: "Mein Studium", url }); else { await navigator.clipboard.writeText(url); toast("Adresse kopiert."); } } catch { /* abgebrochen */ } },
   verbinden: () => void verbinde(),
   kontoneu: () => void anmelden(),
   trennen: async () => { if (!await frag("Dieses Gerät trennen?", "Die Arbeit bleibt hier und im Konto liegen. Änderungen von hier kommen aber nicht mehr auf deine anderen Geräte.", "Trennen")) return; await konto?.jetzt(); konto?.stop(); konto = null; merk = null; await merke("konto", null); kontoZeichen(null); male(); toast("Getrennt."); },
@@ -502,6 +520,11 @@ function papierBedienung(): void {
   la.onclick = () => { if (!zog) papierAuf(true); }; el("zu").onclick = () => papierAuf(false);
 }
 
+/** Hört auf die eigenen Links: Vorschläge herein, neuer Stand hinaus */
+function starteTeilen(): void {
+  post = new Postfach(() => a, async (b) => { if (weg) return; a.beitraege.push(...b); a.at = Date.now(); await sichere(a); konto?.bald(); toast(b.length === 1 ? `${b[0].art === "vorschlag" ? "Neuer Vorschlag" : "Neuer Hinweis"} von ${b[0].name}.` : `${b.length} neue Beiträge über deinen Link.`, ["Ansehen", () => go(`schreiben/${b[0].kapitel}`)]); nav(); seitenBald(); if (ort === "start" || ort === "teilen") male(); else if (ort === "schreiben") el("beitraege").innerHTML = beitraege(aktuell()); }, (room) => { a.freigaben = a.freigaben.filter((f) => f.room !== room); geaendert(false); if (ort === "teilen") male(); });
+  void post.abgleich();
+}
 async function starte(): Promise<void> {
   try { a = await lade(); } catch { el("m").innerHTML = "<h1>Hier lässt sich nichts speichern</h1><p>Dein Browser erlaubt dieser Seite keinen Speicher, zum Beispiel im privaten Fenster. Öffne sie bitte in einem normalen Fenster.</p>"; return; }
   if (!await einlass()) return;
@@ -512,8 +535,8 @@ async function starte(): Promise<void> {
   void navigator.storage?.persist?.();
   // eine Fassung je Tag, an dem geschrieben wurde
   void fassungen().then((f) => { if (a.at && (!f[0] || (heute(new Date(f[0].at)) !== heute() && a.at > f[0].at))) return fassung("Tagesstand"); }).catch(() => {});
-  post = new Postfach(() => a, async (b) => { if (weg) return; a.beitraege.push(...b); a.at = Date.now(); await sichere(a); konto?.bald(); toast(b.length === 1 ? `${b[0].art === "vorschlag" ? "Neuer Vorschlag" : "Neuer Hinweis"} von ${b[0].name}.` : `${b.length} neue Beiträge über deinen Link.`, ["Ansehen", () => go(`schreiben/${b[0].kapitel}`)]); nav(); seitenBald(); if (ort === "start" || ort === "teilen") male(); else if (ort === "schreiben") el("beitraege").innerHTML = beitraege(aktuell()); }, (room) => { a.freigaben = a.freigaben.filter((f) => f.room !== room); geaendert(false); if (ort === "teilen") male(); });
-  void post.abgleich(); setInterval(() => void post?.abgleich(), 60_000);
+  starteTeilen();
+  setInterval(() => void post?.abgleich(), 60_000);
   await starteKonto();
 }
 
@@ -541,7 +564,7 @@ async function einlass(): Promise<boolean> {
         : `<h1>Dein Zugang ist nicht freigeschaltet</h1><div class="c"><p>Deine Arbeit bleibt nach dem Ausschalten noch 30 Tage in deinem Konto. So lange kannst du sie hierher holen oder löschen. Schreib uns, wenn das ein Versehen ist: Info@Shop-BKB.de</p><div class="bs"><button type="button" class="b" id="holen">Arbeit auf dieses Gerät holen</button><button type="button" class="b w" id="kweg">Aus dem Konto löschen</button></div></div>`) + rest + fuss();
       const an = (id: string, f: () => void) => { const b = document.getElementById(id); if (b) b.onclick = f; }; const los = () => { document.body.classList.remove("gast"); ok(true); };
       an("an", () => void anmelden()); an("weiter", los);
-      an("holen", () => void Konto.verbinde(q.ich, a, true).then(async ({ a: dort }) => { if (!dort) { toast("In deinem Konto liegt keine Arbeit mehr."); return; } if (hatInhalt(a)) await fassung("vor dem Holen aus dem Konto"); uebernimmGanz(dort); await sichere(a); los(); toast("Deine Arbeit liegt jetzt auf diesem Gerät."); }).catch(() => toast("Das hat nicht geklappt. Versuch es gleich noch einmal.", null, true)));
+      an("holen", () => void Konto.verbinde(q.ich, a, true).then(async ({ a: dort }) => { if (!dort) { toast("In deinem Konto liegt keine Arbeit mehr."); return; } if (hatInhalt(a)) await fassung("vor dem Holen aus dem Konto"); await uebernimmGanz(dort, q.ich); los(); toast("Deine Arbeit liegt jetzt auf diesem Gerät."); }).catch(() => toast("Das hat nicht geklappt. Versuch es gleich noch einmal.", null, true)));
       an("kweg", () => void frag("Aus dem Konto löschen?", "Die Arbeit verschwindet aus deinem Konto. Auf deinen Geräten bleibt sie, bis du sie dort löschst.", "Löschen").then(async (j) => { if (j) { await loescheImKonto(q.ich); toast("Aus dem Konto gelöscht."); } }).catch(() => toast("Das hat nicht geklappt. Es wurde nichts gelöscht.", null, true))); an("nach", () => void zugang().then((x) => { if (x.stand === "da") { kontoDa = true; los(); } else { male1(x.stand === "weg" ? s : x.stand); toast(x.stand === "weg" ? "Das Konto ist gerade nicht erreichbar." : "Noch nicht freigeschaltet."); } }));
       const f = document.getElementById("fz") as HTMLFormElement | null; if (f) f.onsubmit = (ev) => { ev.preventDefault(); const d = new FormData(f), t = (k: string) => String(d.get(k) ?? "").trim(), b = f.querySelector<HTMLButtonElement>("button")!; b.disabled = true; void anfragen({ rolle: t("rolle"), name: t("name"), schule: t("schule"), alter: t("alter") }).then((x) => { if (x === "da") { kontoDa = true; los(); } else male1(x); }, () => { b.disabled = false; el("ff").hidden = false; el("ff").textContent = "Das hat nicht geklappt. Prüfe deine Verbindung und versuch es noch einmal."; }); };
     };
@@ -556,14 +579,21 @@ async function verbinde(): Promise<void> {
     if (!q.alter) await zusagen(q.ich, String(ja.get("alter")));
     const { merk: m, a: dort } = await Konto.verbinde(q.ich, a);
     if (dort && hatInhalt(dort)) {
-      let neu = !hatInhalt(a); if (!neu) { const f = await fenster("Welche Arbeit soll gelten?", `<p>In deinem Konto liegt schon „${e(dort.info.titel || dort.info.art)}“, auf diesem Gerät „${e(a.info.titel || a.info.art)}“. Die andere bleibt unter „Frühere Fassungen“ erhalten.</p><label class="x"><input type="radio" name="w" value="konto" checked><span>Die aus dem Konto</span></label><label class="x"><input type="radio" name="w" value="hier"><span>Die von diesem Gerät</span></label>`, "Übernehmen"); if (!f) return; neu = f.get("w") === "konto"; }
-      if (neu) { if (hatInhalt(a)) await fassung("vor dem Verbinden mit dem Konto"); uebernimmGanz(dort); await sichere(a); } else await neueFassung(dort, "aus dem Konto, vor dem Verbinden");
+      let neu = !hatInhalt(a); if (!neu) { const f = await fenster("Welche Arbeit soll gelten?", `<p>In deinem Konto liegt schon „${e(dort.info.titel || dort.info.art)}“, auf diesem Gerät „${e(a.info.titel || a.info.art)}“. Die andere bleibt unter „Frühere Fassungen“ erhalten, auch mit ihren Interviews. Nimmst du die aus dem Konto, können Links zum Teilen von diesem Gerät enden.</p><label class="x"><input type="radio" name="w" value="konto" checked><span>Die aus dem Konto</span></label><label class="x"><input type="radio" name="w" value="hier"><span>Die von diesem Gerät</span></label>`, "Übernehmen"); if (!f) return; neu = f.get("w") === "konto"; }
+      if (neu) { if (hatInhalt(a)) await fassung("vor dem Verbinden mit dem Konto"); await uebernimmGanz(dort, q.ich); } else await neueFassung(dort, "aus dem Konto, vor dem Verbinden");
     }
-    merk = m; await merke("konto", m); await starteKonto(); if (ort === "sichern") z.fassungen = await fassungen(); male(); papier(); toast(dort ? "Verbunden. Dieses Gerät hat jetzt denselben Stand wie dein Konto." : "Verbunden. Öffne diese Seite jetzt auch auf deinem anderen Gerät.");
+    merk = m; await merke("konto", m); await merke("konto-zuletzt", q.ich); await starteKonto(); if (ort === "sichern") z.fassungen = await fassungen(); male(); papier(); toast(dort ? "Verbunden. Dieses Gerät hat jetzt denselben Stand wie dein Konto." : "Verbunden. Öffne diese Seite jetzt auch auf deinem anderen Gerät.");
   } catch { toast("Das Verbinden hat nicht geklappt. Hier ist nichts verloren, versuch es gleich noch einmal.", null, true); }
 }
-/** Die Arbeit aus dem Konto wird die von diesem Gerät. Links und Interviews liegen nur hier und bleiben. */
-function uebernimmGanz(dort: Arbeit): void { const { freigaben, unterlagen } = a; a = dort; a.freigaben = freigaben; a.unterlagen.push(...unterlagen.filter((u) => bleibtHier(u) && !a.unterlagen.some((x) => x.id === u.id))); a.at = Date.now(); dabei = ""; }
+/**
+ * Die Arbeit aus dem Konto wird die von diesem Gerät. Links und Interviews liegen nur hier: Sie bleiben, wenn es dieselbe Arbeit im selben Konto ist.
+ * Sonst enden die Links, damit nie eine fremde Arbeit an alte Empfänger geht, und Interviews stehen in der früheren Fassung.
+ */
+async function uebernimmGanz(dort: Arbeit, wem: string): Promise<void> {
+  const { freigaben, unterlagen, kapitel } = a, selbe = await gemerkt<string>("konto-zuletzt").catch(() => null) === wem && kapitel.some((k) => dort.kapitel.some((d) => d.id === k.id));
+  if (!selbe) { post?.stop(); post = null; for (const f of freigaben) if (!await beende(f)) { starteTeilen(); throw new Error("Links"); } }
+  a = dort; a.freigaben = selbe ? freigaben : []; if (selbe) a.unterlagen.push(...unterlagen.filter((u) => bleibtHier(u) && !a.unterlagen.some((x) => x.id === u.id))); a.at = Date.now(); dabei = ""; await sichere(a); if (!selbe) starteTeilen();
+}
 /** Auf einem anderen Gerät aus dem Konto gelöscht: Hier bleibt alles liegen, hochgeladen wird es erst nach neuem Verbinden. */
 async function kontoGeloescht(): Promise<void> { konto = null; merk = null; await merke("konto", null); kontoZeichen(null); toast("Deine Arbeit wurde aus dem Konto gelöscht. Auf diesem Gerät bleibt sie, bis du sie hier löschst.", null, true); }
 async function starteKonto(): Promise<void> {
@@ -572,11 +602,21 @@ async function starteKonto(): Promise<void> {
 }
 let tippt = false, malSpaeter = false;
 document.addEventListener("compositionstart", () => { tippt = true; }); document.addEventListener("compositionend", () => { tippt = false; });
+/** Was in einem offenen Textfeld jetzt stehen müsste, null = es gehört nicht zur Arbeit oder übernimmt erst beim Verlassen */
+function feldWert(f: HTMLTextAreaElement | HTMLInputElement | HTMLSelectElement): string | null {
+  if (!/^(textarea|text)$/.test(f.type)) return null;
+  if (f.id === "text") return a.kapitel.some((k) => k.id === dabei) ? aktuell().text : null; if (f.id === "antwort") return a.antworten[f.dataset.id!]?.text ?? ""; if (f.id === "autoren") return a.quellen.find((q) => q.id === z.quelle)?.autoren.join("\n") ?? null;
+  const p = f.dataset.f; return p && !f.dataset.zahl && !/^bilder:.*titel$|\.note$/.test(p) ? wert(p) : null;
+}
 /** Neuer Stand von einem anderen Gerät. Wer gerade schreibt, behält Zeiger und Feld. */
 async function nimmStand(n: Arbeit): Promise<void> {
   a = n; ordne(); const x = document.activeElement as HTMLElement | null, feldOffen = !!x && el("m").contains(x) && /^(INPUT|TEXTAREA|SELECT)$/.test(x.tagName), t = document.getElementById("text") as HTMLTextAreaElement | null;
-  if (feldOffen && ort === "schreiben" && x === t && a.kapitel.some((k) => k.id === dabei)) { const neu = aktuell().text; if (t!.value !== neu) { const alt = t!.value, s = zeiger(alt, neu, t!.selectionStart), d = zeiger(alt, neu, t!.selectionEnd); t!.value = neu; t!.setSelectionRange(s, d); wachse(); } el("zaehler").textContent = zaehler(aktuell()); nav(); malSpaeter = true; }
-  else if (feldOffen && !/^(checkbox|radio)$/.test((x as HTMLInputElement).type)) { nav(); malSpaeter = true; }
+  if (z.bericht) z.bericht.at = 0; // „rückgängig“ würde sonst auch das vom anderen Gerät mitnehmen
+  if (feldOffen && !/^(checkbox|radio)$/.test((x as HTMLInputElement).type)) {
+    const f = x as HTMLTextAreaElement, neu = feldWert(f);
+    if (neu !== null && f.value !== neu) { const alt = f.value, s = f.selectionStart, d = f.selectionEnd; f.value = neu; if (s !== null && d !== null) f.setSelectionRange(zeiger(alt, neu, s), zeiger(alt, neu, d)); if (f === t) wachse(); }
+    if (t) el("zaehler").textContent = zaehler(aktuell()); nav(); malSpaeter = true;
+  }
   else { const y = scrollY; male(); scrollTo(0, y); }
   seitenBald(); post?.bald(); await sichere(a);
 }

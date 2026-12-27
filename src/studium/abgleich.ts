@@ -3,6 +3,7 @@
  * Verglichen wird immer dreifach (gemeinsamer Ausgangsstand, hier, dort). Haben beide denselben Absatz geändert, bleiben beide Fassungen stehen.
  */
 import { neueArbeit, pruefeDatei, type Arbeit, type Unterlage } from "./modell";
+import { kuerzelFuer } from "./zitate";
 
 /** Platzhalter für Bilder, sie reisen getrennt und nur einmal */
 const PLATZ = "data:image/png;base64,AA";
@@ -23,8 +24,8 @@ export function fuelle(a: Arbeit, da: Map<string, string>): { a: Arbeit; offen: 
 }
 /** Liegt hier schon etwas, das nicht verloren gehen darf? */
 export function hatInhalt(a: Arbeit): boolean {
-  const l = neueArbeit();
-  return a.kapitel.some((k) => k.text.trim() || k.kern) || a.kapitel.map((k) => k.titel).join("\n") !== l.kapitel.map((k) => k.titel).join("\n") || [a.quellen, a.bilder, a.gedanken, a.aufgaben, a.unterlagen, a.termine, a.module].some((x) => x.length > 0) || Object.values(a.frage).some(Boolean) || !!a.methode.weg || JSON.stringify(a.info) !== JSON.stringify(l.info);
+  const roh = (x: Arbeit): string => { const n = JSON.parse(duenn(x)) as Arbeit; return JSON.stringify({ ...n, kapitel: n.kapitel.map((k) => ({ ...k, id: "" })) }); };
+  return a.unterlagen.length > 0 || roh(a) !== roh(neueArbeit());
 }
 
 const gleich = (x: unknown, y: unknown): boolean => x === y || JSON.stringify(x) === JSON.stringify(y);
@@ -84,8 +85,22 @@ function liste(b: Ding[], m: Ding[], t: Ding[]): Ding[] {
   nach.forEach((x, i) => { if (!aus.has(x.id) || folge.includes(x.id)) return; let p = i - 1; while (p >= 0 && !folge.includes(nach[p].id)) p--; folge.splice(p < 0 ? 0 : folge.indexOf(nach[p].id) + 1, 0, x.id); });
   return folge.map((id) => aus.get(id)!);
 }
+/**
+ * Quellen und Bilder stehen mit ihrem Namen im Text. Haben zwei Geräte verschiedene unter demselben Namen angelegt, bekommt die von hier
+ * samt ihren Stellen im Text einen neuen, sonst zeigten beide auf dieselbe.
+ */
+function entzerre(b: Arbeit, m: Arbeit, t: Arbeit): Arbeit {
+  let s = JSON.stringify(m); const um = (alt: string, neu: string, vorn: string, hinten: string) => { const j = (x: string) => JSON.stringify(x).slice(1, -1); s = s.split(vorn + j(alt) + hinten).join(vorn + j(neu) + hinten); };
+  const neue = <T extends { id: string }>(l: (x: Arbeit) => T[], name: (x: T) => string) => l(m).filter((x) => !(l(b) ?? []).some((y) => y.id === x.id) && l(t).some((y) => y.id !== x.id && name(y) === name(x)));
+  const kuerzel = [...m.quellen, ...t.quellen].map((q) => q.kuerzel), titel = [...m.bilder, ...t.bilder].map((x) => x.titel);
+  for (const q of neue((x) => x.quellen, (x) => x.kuerzel)) { const neu = kuerzelFuer(q, kuerzel); kuerzel.push(neu); for (const v of ["[", "[vgl. "]) for (const h of ["]", ", S. "]) um(q.kuerzel, neu, v, h); um(q.kuerzel, neu, '"kuerzel":"', '"'); }
+  for (const x of neue((y) => y.bilder, (y) => y.titel)) { let n = 2; while (titel.includes(`${x.titel} (${n})`)) n++; const neu = `${x.titel} (${n})`; titel.push(neu); um(x.titel, neu, "[Bild: ", "]"); const y = JSON.parse(s) as Arbeit; y.bilder.find((z) => z.id === x.id)!.titel = neu; s = JSON.stringify(y); }
+  return JSON.parse(s) as Arbeit;
+}
 /** Beide Stände zusammen; alle drei in der Schreibweise von `duenn` */
-export const fuehreZusammen = (basis: string, hier: string, dort: string): Arbeit => pruefeDatei(ding(JSON.parse(basis) as Ding, JSON.parse(hier) as Ding, JSON.parse(dort) as Ding))!;
+export function fuehreZusammen(basis: string, hier: string, dort: string): Arbeit {
+  const b = JSON.parse(basis) as Arbeit, t = JSON.parse(dort) as Arbeit; return pruefeDatei(ding(b as unknown as Ding, entzerre({ ...b, quellen: b.quellen ?? [], bilder: b.bilder ?? [] }, JSON.parse(hier) as Arbeit, t) as unknown as Ding, t as unknown as Ding))!;
+}
 
 /** Wohin rückt der Schreibzeiger, wenn sich der Text darunter ändert? */
 export function zeiger(alt: string, neu: string, p: number): number {

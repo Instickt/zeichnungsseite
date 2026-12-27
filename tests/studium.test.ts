@@ -129,5 +129,12 @@ describe("Abgleich zwischen PC und Handy", () => {
     b.freigaben = [{ room: "abcdef123456", key: "GEHEIM", owner: "o", token: "t", umfang: [], was: "", recht: "lesen", bis: 1, code: "1", fuer: "" }]; expect(b.unterlagen.map(bleibtHier)).toEqual([true, false, false]);
     expect(duenn(b)).not.toMatch(/int Anna|GEHEIM/); expect(duenn(b)).toContain("ano Anna"); expect([...teile(b).keys()]).toEqual(["u-ano", "u-leit"]);
   });
+  it("hält gleichnamige neue Quellen und Bilder von zwei Geräten auseinander", () => {
+    const b = start(), q = (id: string, titel: string) => ({ id, kuerzel: "Muster 2022", typ: "artikel", autoren: ["Muster, Eva"], jahr: "2022", titel }) as unknown as ReturnType<typeof neueArbeit>["quellen"][number], bild = (id: string) => ({ id, titel: "Modell", data: "data:image/png;base64,AA" }) as unknown as ReturnType<typeof neueArbeit>["bilder"][number];
+    const m = um(b, (x) => { x.quellen.push(q("qm", "Hier")); x.bilder.push(bild("bm")); x.kapitel[0].text += "\nVom PC [vgl. Muster 2022, S. 3].\n[Bild: Modell]"; }), t = um(b, (x) => { x.quellen.push(q("qt", "Dort")); x.bilder.push(bild("bt")); x.kapitel[1].text += "\nVom Handy [Muster 2022].\n[Bild: Modell]"; }), r = zusammen(b, m, t);
+    expect(Object.fromEntries(r.quellen.map((x) => [x.id, x.kuerzel]))).toEqual({ qm: "Muster 2022a", qt: "Muster 2022" }); expect(r.kapitel[0].text).toContain("[vgl. Muster 2022a, S. 3]"); expect(r.kapitel[1].text).toContain("[Muster 2022]");
+    expect(Object.fromEntries(r.bilder.map((x) => [x.id, x.titel]))).toEqual({ bm: "Modell (2)", bt: "Modell" }); expect(r.kapitel[0].text).toContain("[Bild: Modell (2)]"); expect(r.kapitel[1].text).toContain("[Bild: Modell]");
+  });
+  it("erkennt auch einzelne Antworten als Inhalt", () => { const b = neueArbeit(); b.antworten.x = { text: "Meine Antwort", punkte: [] }; expect(hatInhalt(b)).toBe(true); const h = neueArbeit(); h.abgabeHaken = [1]; expect(hatInhalt(h)).toBe(true); });
   it("hält den Schreibzeiger an seiner Stelle", () => { expect(zeiger("abc def", "NEU abc def", 7)).toBe(11); expect(zeiger("abc def", "abc def NEU", 3)).toBe(3); expect(zeiger("abc def", "abc", 7)).toBeLessThanOrEqual(3); });
 });

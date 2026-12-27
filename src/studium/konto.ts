@@ -81,7 +81,7 @@ export class Konto {
   private async einmal(): Promise<void> {
     // Angemeldet ist inzwischen jemand anders: nichts mischen. Der Shop prüft es bei jeder Anfrage noch einmal.
     if (!this.x.frei()) return; if (!memberHere()) throw new Nein("anmelden");
-    const hier = duenn(this.x.hole()); if (hier === this.m.basis) await this.sieh(); else { if (this.zustand !== "da") this.zeige("laeuft"); await this.schicke(hier); }
+    const a = this.x.hole(), hier = duenn(a); if (hier === this.m.basis) await this.sieh(); else { if (this.zustand !== "da") this.zeige("laeuft"); await this.schicke(hier, teile(a)); }
     if (!this.aus) this.zeige("da");
   }
   /** Im Konto gelöscht: nie von selbst wieder hochladen */
@@ -90,11 +90,12 @@ export class Konto {
     const e = await this.frag({ art: "hole", am: this.m.am }) as unknown as Eintrag & { weg?: boolean }; if (e.weg) this.raus(); else if (e.daten) await this.nimm(e);
   }
   private async frag(b: Record<string, unknown>): Promise<Record<string, unknown>> { const d = await frage({ ...b, wem: this.m.wem }); if (d.stand !== "da") throw new Nein(String(d.stand)); return d; }
-  private async schicke(hier: string): Promise<void> {
+  /** Text und Bilder vom selben Augenblick, auch wenn inzwischen weitergeschrieben wird */
+  private async schicke(hier: string, da: Map<string, string>): Promise<void> {
     const daten = await packe(hier); if (daten.length > 450_000) throw new Nein("zugross");
     for (let n = 0; n < 3; n++) {
-      const d = await this.frag({ art: "sichern", basis: this.m.am, daten, teile: [...teile(this.x.hole()).keys()] });
-      if (Array.isArray(d.fehlt)) { const da = teile(this.x.hole()); for (const k of d.fehlt as string[]) await this.lege(k, da.get(k) ?? ""); continue; }
+      const d = await this.frag({ art: "sichern", basis: this.m.am, daten, teile: [...da.keys()] });
+      if (Array.isArray(d.fehlt)) { for (const k of d.fehlt as string[]) await this.lege(k, da.get(k) ?? ""); continue; }
       if (typeof d.am === "string") { this.m = { ...this.m, am: d.am, basis: hier, amDavor: this.m.am, davor: this.m.basis }; await merke("konto", this.m); try { localStorage.setItem(NEWS, String(Date.now())); } catch { /* dann eben beim nächsten Nachsehen */ } return; }
       if (d.anders) { await this.nimm(d.anders as Eintrag); this.nochmal = true; return; }
       if (d.weg) { this.raus(); return; }

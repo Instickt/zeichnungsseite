@@ -258,6 +258,8 @@ Fingertipps `node tests/e2e/besprechungHandy.mjs`.
   Verglichen wird dreifach, nichts wird überschrieben. Der Shop antwortet unter `/api/studium` (Quelltext im Shop-Projekt). Gibt es die
   Adresse nicht, läuft die App nur auf dem Gerät.
 
+„App und Programm“ (`#geraete`) legt die Seite über den Browser als eigene App ab, am Handy und am PC. Angaben dazu in `public/studium/app.json`.
+
 Prüfungen: `tests/studium.test.ts`, `tests/e2e/step213.mjs` (Konto, Shop nachgestellt) und `tests/e2e/step212.mjs` (mit `VITE_LIVE_URL=http://localhost:8787` und laufendem `server/live`).
 
 ## Einrichten und starten
