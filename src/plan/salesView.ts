@@ -430,12 +430,16 @@ export function setupSalesDialog(env: Env): { open: (id?: string) => void; openE
     }, 350);
   }
 
-  function render(): void {
+  /** Auswahl der Papiere, auch die aus der App */
+  function fillDocs(): void {
     docSel.replaceChildren(new Option(docs.length ? "– Dokument wählen –" : "Noch keine Dokumente", ""));
     for (const d of [...docs].reverse()) docSel.append(new Option(`${DOC_LABEL[d.type]} ${d.number} · ${d.customer.name || "ohne Kunde"} · ${dateDe(d.date)}`, d.id));
     const there = app.papers(), kinds: Record<string, string> = { angebot: "Angebot", rechnung: "Rechnung", storno: "Storno" };
     if (there.length) { const g = h("optgroup", { label: "Aus „Mein Betrieb“ (öffnet sich dort)" }); g.append(...there.slice(0, 200).map((x) => new Option([`${kinds[x.art] ?? "Beleg"} ${x.nr}`.trim(), x.name || "ohne Kunde", dateDe(x.tag), euro(x.summe), x.stand].filter(Boolean).join(" · "), `app:${x.id}`))); docSel.append(g); }
     docSel.value = cur?.id ?? "";
+  }
+  function render(): void {
+    fillDocs();
     const team = rights();
     btnNewOffer.hidden = team?.angebote === false; btnNewInv.hidden = team?.rechnungen === false;
     btnToInv.hidden = !cur || cur.type !== "angebot" || team?.rechnungen === false;
@@ -476,9 +480,12 @@ export function setupSalesDialog(env: Env): { open: (id?: string) => void; openE
     if (!d) return;
     wanted = ""; cur = d; tab = "dokument";
   };
+  let seenPapers = "[]";
   app.onChange((loaded) => {
     if (app.state() === "gespeichert") reminder.saved();
     if (!dlg.open) return;
+    // Papiere aus der App kommen auch dann an, wenn sich hier sonst nichts geändert hat
+    const papers = JSON.stringify(app.papers()); if (papers !== seenPapers) { seenPapers = papers; fillDocs(); }
     // Neue Daten aus dem Konto: neu einlesen. Sonst nur beim ersten Mal zeichnen, damit die Kundenauswahl erscheint.
     if (loaded) { company = loadCompany(); docs = loadDocs(); cur = docs.find((d) => d.id === cur?.id) ?? null; showWanted(); render(); }
     else if (app.customers().length && cur && tab === "dokument" && !document.getElementById("sl-cu-app") && !form.contains(document.activeElement)) render();

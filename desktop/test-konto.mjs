@@ -63,10 +63,12 @@ await sales();
 check("Angebot/Rechnung bietet die Anmeldung an", /Shop-Konto/.test(await page.textContent("#sl-app")) && (await page.textContent("#sl-app-act")) === "Anmelden");
 if (shots) await page.screenshot({ path: join(shots, "konto-2-hinweis.png") });
 check("Ohne Anmeldung geht nichts zum Shop", !seen.some((x) => x.path.startsWith("/api/")), JSON.stringify(seen.slice(0, 3)));
+await page.evaluate(() => localStorage.setItem("bkbcadx-konto-schluessel", "alt")); // Gerät war früher mit einem Code verbunden
 await page.click("#sl-app-act");
 const login = await windowAt("/_api/oauth2/authorize"); await login.click("#ja");
 check("Anmeldefenster geht von selbst zu", await until(() => !app.windows().includes(login)));
 check("Die Seite kennt nur ein Zeichen, nie die Zugangsdaten", (await until(async () => /^[0-9a-f]{24}$/.test(await page.evaluate(() => window.bkbDesktop.account.key())))) && !(await page.evaluate(() => document.cookie + JSON.stringify(localStorage))).includes("geheim"));
+check("Der frühere Code zum Verbinden ist nach der Anmeldung weg", await until(() => page.evaluate(() => localStorage.getItem("bkbcadx-konto-schluessel") === null)));
 
 /* ---------- Verbinden, Rechnung, Kunde ---------- */
 check("Nach der Anmeldung wird erst gefragt", await until(async () => (await page.textContent("#sl-app-act")) === "Verbinden") && papers.size === 0, await page.textContent("#sl-app"));

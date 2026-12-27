@@ -8,7 +8,7 @@ const SIZES = [["pc", { viewport: { width: 1400, height: 860 } }], ["handy", { v
 const acc = { list: [{ id: "k1", text: "Wartung klein", einheit: "pauschal", einzel: 89, sorte: "pauschal" }], n: 0, kept: true, papers: new Map() };
 function answer(q, b) {
   const own = () => ({ positionen: acc.list, am: `t${acc.n}`, gepflegt: acc.kept });
-  if (!b) return q.has("darf") ? { konto: "k1", darf: null } : { stand: "da", konto: "k1", darf: null, papiere: [...acc.papers.values()], app: [], kunden: [], firma: null, positionen: acc.list, positionenAm: `t${acc.n}`, positionenGepflegt: acc.kept, belege: [{ id: "b1", art: "rechnung", nr: "2026-07", name: "Familie Sommer", titel: "Wartung", tag: "2026-12-20", summe: 105.91, stand: "bezahlt", ziel: "/app#rechnungen" }] };
+  if (!b) return q.has("darf") ? { konto: "k1", darf: null } : { stand: "da", konto: "k1", darf: null, papiere: [...acc.papers.values()], app: [], kunden: [], firma: null, positionen: acc.list, positionenAm: `t${acc.n}`, positionenGepflegt: acc.kept, belege: [{ id: "b1", art: "rechnung", nr: "2026-07", name: "Familie Sommer", titel: "Wartung", tag: "2026-12-20", summe: 105.91, stand: "bezahlt", ziel: "/app#rechnungen" }, ...(acc.late ? [{ id: "b2", art: "rechnung", nr: "2026-08", name: "Neu", titel: "", tag: "2026-12-27", summe: 50, stand: "offen", ziel: "/app#rechnungen" }] : [])] };
   if (b.art === "positionen") { if (b.basis !== `t${acc.n}`) return { anders: acc.list, am: `t${acc.n}` }; acc.list = b.liste; acc.kept = true; acc.n++; return own(); }
   if (b.art === "planung") { const am = {}; for (const x of b.papiere) { am[x.id] = `p${++acc.n}`; if (x.daten === null) acc.papers.delete(x.id); else acc.papers.set(x.id, { ...x, am: am[x.id] }); } return { stand: "da", am }; }
   return { stand: "da", ok: true };
@@ -53,7 +53,9 @@ await Promise.all(SIZES.map(async ([name, opts]) => {
 
 // mit „Mein Betrieb“ verbunden
 const p = await device(SIZES[0][1], true); await start(p, `${SHOP}/cad/`); await p.waitForSelector("#sl-app:not([hidden])"); await p.click("#sl-app-act"); await p.waitForFunction(() => /gespeichert/i.test(document.querySelector("#sl-app").textContent));
-await p.click("#sl-new-angebot"); await p.click("#sl-tab-positionen");
+acc.late = true; // inzwischen in der App geschrieben: kommt beim nächsten Abgleich in die offene Auswahl
+await p.click("#sl-new-angebot"); await p.waitForSelector('option[value="app:b2"]', { state: "attached" }); r.check("verbunden: neue Rechnung aus der App erscheint im offenen Fenster", true);
+await p.click("#sl-tab-positionen");
 r.check("verbunden: Preise aus „Mein Betrieb“ sind da", /89,00/.test(await chipText(p, "Wartung klein")));
 await p.click("#op-open"); await p.locator('.op-row[data-id="k1"] .op-price').fill("95"); await p.click("#op-save");
 await p.waitForTimeout(100); for (let i = 0; i < 80 && acc.list[0]?.einzel !== 95; i++) await p.waitForTimeout(100);

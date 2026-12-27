@@ -57,6 +57,20 @@ describe("Eigene Artikel und Stundensätze", () => {
     const old = a.answer(); a.set([...a.list, { ...rate("Notdienst", 120), id: "n" }]); saveOwn(putOwn(loadOwn(s), rate("Azubi", 35)), s);
     await syncOwn(old, "k1", a.ask, s); expect(prices(loadOwn(s))).toEqual({ Meister: 70, Notdienst: 120, Azubi: 35 });
   });
+  it("behält, was während des ersten Hochladens geändert, angelegt oder gelöscht wird", async () => {
+    const s = store(), a = account(); saveOwn(putOwn(putOwn(loadOwn(s), rate("Meister", 70)), rate("Helfer", 40)), s);
+    let once = true;
+    await syncOwn(a.answer(), "k1", async (q, b) => {
+      if (once) { once = false; const d = loadOwn(s); saveOwn(replaceOwn(d, [{ ...d.liste[0], einzel: 80 }, rate("Azubi", 30)]) as OwnList, s); }
+      return a.ask(q, b);
+    }, s);
+    expect(prices(loadOwn(s))).toEqual({ Meister: 80, Azubi: 30 });
+    await syncOwn(a.answer(), "k1", a.ask, s); expect(prices(loadOwn(s))).toEqual({ Meister: 80, Azubi: 30 }); expect(a.list.map((x) => x.einzel)).toEqual([80, 30]);
+  });
+  it("gleicher Name mit anderer Einheit ist ein eigener Preis", () => {
+    const d = putOwn(loadOwn(store()), rate("Montage", 60)); expect(findOwn(d, "Montage", "pauschal")).toBeUndefined(); expect(findOwn(d, "montage", "h")?.einzel).toBe(60);
+    expect(putOwn(d, { text: "Montage", einheit: "pauschal", einzel: 300, sorte: "pauschal" }).liste.map((x) => x.einzel)).toEqual([60, 300]);
+  });
   it("nimmt Preise nie in ein anderes Konto mit", async () => {
     const s = store(), a = account(), b = account(); saveOwn(putOwn(loadOwn(s), rate("Meister", 70)), s); await syncOwn(a.answer(), "k1", a.ask, s);
     await syncOwn(b.answer(), "k2", b.ask, s); expect(b.list).toEqual([]); expect(loadOwn(s).liste).toEqual([]);

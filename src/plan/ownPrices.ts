@@ -39,8 +39,10 @@ export function saveOwn(d: OwnList, s: Storage = localStorage): string | null {
 
 /** Vorschläge ohne Preis, solange der Betrieb seine Liste noch nicht selbst gepflegt hat */
 export const suggestions = (d: OwnList): OwnItem[] => (d.gepflegt ? [] : SUGGEST.filter(([t]) => !d.liste.some((x) => low(x.text) === low(t))).map(([text, sorte]) => ({ id: "", text, sorte, einheit: UNIT[sorte], einzel: null })));
-/** Fester Preis zu einer Position mit diesem Namen */
-export const findOwn = (d: OwnList, text: string, unit: string): OwnItem | undefined => (text.trim() ? d.liste.find((x) => sameItem(x, { text, einheit: unit })) ?? d.liste.find((x) => low(x.text) === low(text)) : undefined);
+/** „Stk“ und „Stück“ sind dasselbe, „pauschal“ und „je Stunde“ nicht */
+const unitOf = (u: string) => { const t = low(u).replace(/\.$/, ""); return /^(|stk|st|stck|stück)$/.test(t) ? "stück" : /^(std|h|stunden?)$/.test(t) ? "std" : /^(psch|pausch.*)$/.test(t) ? "pauschal" : t; };
+/** Fester Preis zu einer Position mit diesem Namen und dieser Einheit */
+export const findOwn = (d: OwnList, text: string, unit: string): OwnItem | undefined => (text.trim() ? d.liste.find((x) => sameItem(x, { text, einheit: unit })) ?? d.liste.find((x) => low(x.text) === low(text) && unitOf(x.einheit) === unitOf(unit)) : undefined);
 
 /** Ein einzelner fester Preis, neu oder geändert */
 export function putOwn(d: OwnList, x: Omit<OwnItem, "id"> & { id?: string }): OwnList {
@@ -97,10 +99,25 @@ export async function syncOwn(answer: { positionen?: unknown; positionenAm?: unk
     }
     break;
   }
-  // Während der Anfrage hier noch etwas geändert: beim nächsten Abgleich
-  const now = loadOwn(s); if (JSON.stringify(now) !== JSON.stringify(saved)) return false;
-  const e = saveOwn({ liste: there, gepflegt: kept || before.gepflegt, konto, neu: [], weg: [] }, s); if (e) throw new Error(e);
+  const now = loadOwn(s), changed = JSON.stringify(now) !== JSON.stringify(saved);
+  if (changed && saved.konto !== before.konto) return false; // Liste vom vorigen Konto: nichts davon übernehmen
+  const next = { liste: there, gepflegt: kept || before.gepflegt, konto, neu: [], weg: [] };
+  const e = saveOwn(changed ? replay(next, saved, now) : next, s); if (e) throw new Error(e);
   return sum(there) !== sum(saved.liste);
+}
+/** Während der Anfrage hier noch etwas geändert: auf den neuen gemeinsamen Stand übertragen, damit es beim nächsten Abgleich gilt */
+function replay(d: OwnList, saved: OwnList, now: OwnList): OwnList {
+  // Beim ersten Speichern vergibt das Konto eigene Kennungen, dann hilft nur der Name
+  const there = (x: OwnItem) => d.liste.find((y) => y.id === x.id) ?? d.liste.find((y) => sameItem(y, x));
+  const was = new Map(saved.liste.map((x) => [x.id, x])), stays = new Set(now.liste.map((x) => x.id)), gone = saved.liste.filter((x) => !stays.has(x.id)).map((x) => there(x)?.id).filter((id) => id !== undefined);
+  const out: OwnList = { ...d, gepflegt: d.gepflegt || now.gepflegt, liste: d.liste.filter((x) => !gone.includes(x.id)), weg: gone };
+  for (const x of now.liste) {
+    const old = was.get(x.id); if (old && JSON.stringify(old) === JSON.stringify(x)) continue;
+    const id = there(old ?? x)?.id ?? x.id, i = out.liste.findIndex((y) => y.id === id), item = { ...x, id };
+    if (i < 0) out.liste.push(item); else out.liste[i] = item;
+    out.neu.push(id);
+  }
+  return out;
 }
 
 /** Lohn oder Material? Wichtig für „Arbeitskosten getrennt ausweisen“, lässt sich je Position ändern. */
