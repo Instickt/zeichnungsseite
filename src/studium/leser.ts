@@ -2,11 +2,16 @@
 import { ladeBild } from "./bild";
 import { ausRis, erkunde, leereDoku, quelleAusPdf, type Doku } from "./einsortieren";
 import { suche } from "./literatur";
-import { neueId } from "./modell";
-import { alsText, kapitelAusPdf, liesPdf } from "./pdf";
+import { neueId, woerter } from "./modell";
+import { alsText, kapitelAusPdf, liesPdf, titelAus } from "./pdf";
 import { lies } from "./word";
 
 const MAX = 80_000_000;
+/** Text ohne Überschrift nicht verlieren: ganz ohne Kapitel ist er ein Kapitel, sonst nur, wenn es mehr als ein Titelblatt ist */
+function ohneKapitel(d: Doku, text: string): void {
+  if (!text.trim() || (d.kapitel.length && woerter(text) < 120)) return;
+  d.kapitel = [{ id: neueId(), ebene: 1, titel: d.kapitel.length ? "Vor dem ersten Kapitel" : d.name.replace(/\.\w+$/, "").replace(/_+/g, " "), text, seiten: 0, fertig: false }, ...d.kapitel]; for (const k of d.kommentare) if (d.kapitel.length > 1 && k.kapitel >= 0) k.kapitel++;
+}
 export async function liesDatei(f: File): Promise<Doku> {
   const d = leereDoku(f.name, f.lastModified), end = /\.(\w+)$/.exec(f.name.toLowerCase())?.[1] ?? "", kaputt = (t: string) => { d.fehler = t; d.sicher = true; return d; };
   if (f.size > MAX) return kaputt("Diese Datei ist zu groß (über 80 MB).");
@@ -14,14 +19,14 @@ export async function liesDatei(f: File): Promise<Doku> {
     if (end === "docx") {
       const g = await lies(await f.arrayBuffer()); Object.assign(d, { vorn: g.vorn, titel: g.titel, kommentare: g.kommentare, kapitel: g.kapitel });
       d.text = [g.vorn, ...g.kapitel.map((k) => `${k.titel}\n${k.text}`)].join("\n").trim(); d.seiten = [`${d.text}\n${g.zeilen.join("\n")}`];
-      if (!g.kapitel.length && g.vorn.trim()) { d.kapitel = [{ id: neueId(), ebene: 1, titel: d.name.replace(/\.\w+$/, "").replace(/_+/g, " "), text: g.vorn, seiten: 0, fertig: false }]; }
+      ohneKapitel(d, g.vorn);
       for (const b of g.dateien) try { d.bilder.push({ titel: b.titel, ...await ladeBild(b.blob) }); } catch { g.bilder++; }
       const nicht = [g.bilder && `${g.bilder} ${g.bilder === 1 ? "Zeichnung" : "Zeichnungen"}`, g.formeln && `${g.formeln} ${g.formeln === 1 ? "Formel" : "Formeln"}`, g.tabellen && "die Form von Tabellen, ihr Text kommt mit"].filter(Boolean); if (nicht.length) d.hinweise.push(`Nicht dabei: ${nicht.join(", ")}. Behalte deine Word-Datei.`);
       return erkunde(d, "word");
     }
     if (end === "pdf") {
-      const p = await liesPdf(await f.arrayBuffer()); d.seiten = alsText(p); d.text = d.seiten.join("\n").trim(); d.titel = p.titel; const g = kapitelAusPdf(p.seiten); d.kapitel = g.kapitel; d.vorn = g.kapitel.length ? g.vorn : d.seiten[0] ?? "";
-      if (!g.kapitel.length && g.vorn.trim()) d.kapitel = [{ id: neueId(), ebene: 1, titel: d.name.replace(/\.\w+$/, "").replace(/_+/g, " "), text: g.vorn, seiten: 0, fertig: false }];
+      const p = await liesPdf(await f.arrayBuffer()); d.seiten = alsText(p); d.text = d.seiten.join("\n").trim(); d.titel = p.titel.length > 14 ? p.titel : titelAus(p.seiten[0] ?? []); const g = kapitelAusPdf(p.seiten); d.kapitel = g.kapitel; d.vorn = g.kapitel.length ? g.vorn : d.seiten[0] ?? "";
+      ohneKapitel(d, g.text);
       const e = erkunde(d, "pdf"), eigen = e.quellen; if (e.fehler) return e;
       if (e.art === "arbeit" || e.art === "expose") { e.hinweise.push("Aus PDFs kommen Absätze manchmal nicht ganz sauber an, Bilder gar nicht. Hast du die Word-Datei, nimm lieber die."); if (g.fussnoten) e.hinweise.push(`${g.fussnoten} Zeilen aus Fußnoten sind nicht dabei.`); }
       // für den Fall, dass es Fachliteratur ist oder die Person das so einstellt

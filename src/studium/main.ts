@@ -5,6 +5,7 @@
 import "@fontsource/pt-sans/400.css";
 import "@fontsource/pt-sans/700.css";
 import "./studium.css";
+import { onSave } from "../fresh";
 import { installPopupDrag } from "../dragPopups";
 import { adresse, e, el, fuss } from "./dom";
 import { starteHilfe } from "./hilfe";
@@ -78,7 +79,7 @@ const offene = (): Beitrag[] => a.beitraege.filter((b) => b.stand === "offen");
 const kursiv = (l: { t: string; k?: boolean }[]): string => l.map((s) => (s.k ? `<i>${e(s.t)}</i>` : e(s.t))).join("");
 
 /* ---------- Ansichten ---------- */
-const kopfzeile = (s: Schritt): string => { const h = HILFE[s], auf = z.hilfe ?? anteile(a)[s] < 0.3; return `<h1>${h.name}</h1><p class="why"><b>Warum dieser Schritt?</b> ${h.warum}</p><details class="c hi" ${auf ? "open" : ""}><summary>So geht dieser Schritt</summary><p>${h.was}</p><ol>${h.wie.map((x) => `<li>${x}</li>`).join("")}</ol><div class="drei"><p><b>Beispiel</b><br>${h.beispiel}</p><p><b>Häufiger Fehler</b><br>${h.fehler}</p><p><b>Fertig, wenn</b><br>${h.fertig}</p></div></details>`; };
+const kopfzeile = (s: Schritt): string => { const h = HILFE[s], auf = z.hilfe ?? anteile(a)[s] === 0; return `<h1>${h.name}</h1><p class="why"><b>Warum dieser Schritt?</b> ${h.warum}</p><details class="c hi" ${auf ? "open" : ""}><summary>So geht dieser Schritt</summary><p>${h.was}</p><ol>${h.wie.map((x) => `<li>${x}</li>`).join("")}</ol><div class="drei"><p><b>Beispiel</b><br>${h.beispiel}</p><p><b>Häufiger Fehler</b><br>${h.fehler}</p><p><b>Fertig, wenn</b><br>${h.fertig}</p></div></details>`; };
 const balken = (p: number, name: string): string => `<div class="bar" role="progressbar" aria-label="${e(name)}" aria-valuenow="${p}" aria-valuemin="0" aria-valuemax="100"><i style="width:${p}%"></i></div>`;
 const termineSortiert = () => [...(a.info.abgabe ? [{ id: "", titel: `Abgabe ${a.info.art}`, datum: a.info.abgabe, uhr: "", art: "f" }] : []), ...(a.info.kolloquium ? [{ id: "", titel: "Kolloquium", datum: a.info.kolloquium, uhr: "", art: "f" }] : []), ...a.termine.map((t) => ({ ...t, art: "t" })), ...a.aufgaben.filter((t) => !t.erledigt && t.datum).map((t) => ({ id: t.id, titel: t.text, datum: t.datum, uhr: "", art: "a" }))].filter((t) => t.datum >= heute()).sort((x, y) => (x.datum + x.uhr).localeCompare(y.datum + y.uhr));
 const inTagen = (d: string): string => { const n = tageBis(d); return n === 0 ? "heute" : n === 1 ? "morgen" : n < 0 ? `seit ${-n} ${n === -1 ? "Tag" : "Tagen"}` : `in ${n} Tagen`; };
@@ -98,7 +99,7 @@ const V: Record<Ort, () => string> = {
     <div class="c"><h2>Keine Ahnung, wie man anfängt?</h2><p>Sag, wo du stehst. Du bekommst vier kleine Aufgaben und eine Erklärung ohne Fachwörter.</p>${springe("anfang", "Von vorn erklären")}</div></div>`;
   },
   anfang: () => `<h1>Neu hier? So fängst du an</h1><p>Du musst nichts können. Sag nur, wo du stehst.</p><div class="chips">${Object.keys(START).map((w) => `<button type="button" data-tu="wo" data-id="${w}" aria-pressed="${z.wo === w}">${w}</button>`).join("")}</div><div class="c">${START[z.wo].map((x, i) => `<div class="row"><span><b>${i + 1}. ${x[0]}</b><br><small>etwa ${x[1]} Minuten</small></span><button type="button" class="b ${i ? "w" : ""}" data-go="${x[2]}">Los</button></div>`).join("")}</div>${knopf("startliste", "Als Aufgaben übernehmen")}<h2 class="ab">Was ist eine Bachelorarbeit überhaupt?</h2><p>Du stellst eine Frage und beantwortest sie nachvollziehbar mit Belegen. Fast jede Arbeit besteht aus diesen Teilen:</p><div class="c">${TEILE.map((t) => `<div class="row"><b>${t[0]}</b><span class="br">${t[1]}</span></div>`).join("")}</div>`,
-  hochladen: () => `<h1>Alles auf einmal hochladen</h1><p class="why"><b>So geht’s:</b> Wähl alle Dateien aus, die mit deinem Studium zu tun haben. Die App liest sie auf deinem Gerät, sagt dir, was sie erkannt hat, und zeigt rechts schon die Vorschau. In die Arbeit kommt es erst, wenn du es bestätigst.</p>
+  hochladen: () => `<h1>Alles auf einmal hochladen</h1><p class="why"><b>So geht’s:</b> Wähl alle Dateien aus, die mit deinem Studium zu tun haben. Die App liest sie auf deinem Gerät, sagt dir, was sie erkannt hat, und zeigt ${mobil ? "über „Arbeit“ am Rand" : "rechts"} schon die Vorschau. In die Arbeit kommt es erst, wenn du es bestätigst.</p>
     <div class="c ziel" id="ablage"><div class="bs"><label class="b datei">Dateien auswählen<input type="file" id="d-alle" multiple accept=".docx,.pdf,.txt,.md,.csv,.ris,image/*,.doc,.odt,.xlsx,.pptx"></label>${mobil ? "" : '<label class="b w datei">Ganzen Ordner<input type="file" id="d-ordner" webkitdirectory></label>'}</div><p class="k">${mobil ? "Mehrere Dateien wählst du aus, indem du die erste lange antippst." : "Oder zieh sie einfach hierher."} Geht mit Word (.docx), PDF, Text, Bildern und Quellenlisten (RIS). Bei Fachartikeln wird nur die DOI bei Crossref nachgeschlagen, sonst verlässt nichts dein Gerät.</p></div>
     <div id="dokus" aria-live="polite">${dokus()}</div>
     ${a.unterlagen.length ? `<h2 class="ab">Deine Unterlagen</h2><p class="k">Hier liegt der gelesene Text zum Nachschlagen. Beim Schreiben erscheint er neben dem passenden Kapitel. Die Datei selbst behältst du.</p>${a.unterlagen.map((u) => `<details class="c"><summary>${e(u.name)} <span class="tag">${e(u.art)}</span></summary><label class="fe ab">Gehört zu<select data-f="unterlagen:${u.id}.kapitel"><option value="">Keinem Kapitel</option>${kapitelWahl(u.kapitel)}</select></label><div class="roh">${e(u.text)}</div><div class="bs">${knopf("unterlageweg", "Löschen", u.id)}</div></details>`).join("")}` : ""}`,
@@ -455,6 +456,7 @@ function papierBedienung(): void {
 async function starte(): Promise<void> {
   try { a = await lade(); } catch { el("m").innerHTML = "<h1>Hier lässt sich nichts speichern</h1><p>Dein Browser erlaubt dieser Seite keinen Speicher, zum Beispiel im privaten Fenster. Öffne sie bitte in einem normalen Fenster.</p>"; return; }
   papierBedienung(); addEventListener("hashchange", () => { if (linkAus(location.hash)) location.reload(); else lese(); }); lese(); papier();
+  onSave(async () => { if (weg) return; if (z.dokus.length || document.querySelector("dialog[open]")) throw new Error("Dateien oder ein Fenster noch offen"); clearTimeout(sp); sp = 0; await sichere(a); });
   addEventListener("pagehide", () => { if (sp && !weg) void schreibeWeg(); }); document.addEventListener("visibilitychange", () => { if (document.hidden && sp && !weg) void schreibeWeg(); });
   setInterval(() => { if (z.uhr && document.getElementById("uhr")) el("uhr").textContent = uhrText(); }, 500);
   void navigator.storage?.persist?.();

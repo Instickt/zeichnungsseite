@@ -119,10 +119,10 @@ export async function lies(buf: ArrayBuffer): Promise<Gelesen> {
   const roh = await entpackeRoh(new Uint8Array(buf), (n) => /^word\/(?:(?:document|styles|comments|footnotes)\.xml|_rels\/document\.xml\.rels|media\/[^/]+\.(?:png|jpe?g|gif))$/i.test(n)), dec = new TextDecoder(), d = new Map([...roh].filter(([n]) => /\.(xml|rels)$/.test(n)).map(([n, b]) => [n, dec.decode(b)])), xml = (n: string) => { const t = d.get(n); return t ? new DOMParser().parseFromString(t, "application/xml") : null; };
   const doc = xml("word/document.xml"); if (!doc || doc.querySelector("parsererror")) throw new Error("keine Word-Datei");
   const alle = (e: Document | Element, n: string) => [...e.getElementsByTagNameNS(W, n)], att = (e: Element | null | undefined, n: string) => e?.getAttributeNS(W, n) ?? "";
-  const ebene = new Map<string, number>(), weg = new Set<string>(), titelStil = new Set<string>();
+  const ebene = new Map<string, number>(), weg = new Set<string>(), titelStil = new Set<string>(), punkte = new Set<string>();
   for (const s of alle(xml("word/styles.xml") ?? doc, "style")) {
     const id = att(s, "styleId"), name = att(alle(s, "name")[0], "val"), ol = alle(s, "outlineLvl")[0], m = /^(?:heading|überschrift) (\d)$/i.exec(name);
-    if (/^(title|titel)$/i.test(name)) titelStil.add(id);
+    if (/^(title|titel)$/i.test(name)) titelStil.add(id); if (/^(list (bullet|number)|aufzählungszeichen|listennummer)/i.test(name)) punkte.add(id);
     if (/^(toc|verzeichnis|table of figures|abbildungsverzeichnis)/i.test(name)) weg.add(id); else if (m || ol) ebene.set(id, m ? Number(m[1]) : Number(att(ol, "val")) + 1);
   }
   const reinText = (e: Element): string => alle(e, "p").map((q) => alle(q, "t").map((t) => t.textContent).join("")).join(" ").trim();
@@ -159,7 +159,7 @@ export async function lies(buf: ArrayBuffer): Promise<Gelesen> {
     let e = ebene.get(id) ?? (alle(q, "outlineLvl")[0] ? Number(att(alle(q, "outlineLvl")[0], "val")) + 1 : 0);
     if (!hatStil) { const m = /^(\d{1,2}(?:\.\d{1,2}){0,2})\.?\s+\p{Lu}/u.exec(t); if (m && t.length < 110 && !/[.…]\s*\d+$|[.;:]$/.test(t)) e = m[1].split(".").length; else if (BEKANNT.test(t)) e = 1; }
     if (e >= 1 && e <= 3) kapitel.push({ id: neueId(), ebene: e as 1 | 2 | 3, titel: t.replace(/^\d+(\.\d+)*\.?\s+/, ""), text: "", seiten: 0, fertig: false });
-    else if (kapitel.length) kapitel[kapitel.length - 1].text += `${kapitel[kapitel.length - 1].text ? "\n" : ""}${alle(q, "numPr").length ? "- " : ""}${t}`; else vorn.push(t);
+    else if (kapitel.length) kapitel[kapitel.length - 1].text += `${kapitel[kapitel.length - 1].text ? "\n" : ""}${alle(q, "numPr").length || punkte.has(id) ? "- " : ""}${t}`; else vorn.push(t);
   }
   for (const k of kom.values()) kommentare.push({ ...k, stelle: "", kapitel: -1 });
   // zwei gleiche Bildtitel wären im Text nicht zu unterscheiden

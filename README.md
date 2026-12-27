@@ -241,6 +241,18 @@ Datei `.dev.vars` (`BETREIBER_CODE="testcode123"`, nur Buchstaben und Ziffern), 
 Prüfungen: `node tests/e2e/besprechungServer.mjs`, `node tests/e2e/besprechung.mjs` und am Handy mit echten
 Fingertipps `node tests/e2e/besprechungHandy.mjs`.
 
+## Mein Studium (Testfassung, nirgends verlinkt)
+
+`studium.html` (`src/studium/`) begleitet durch Abschlussarbeit und Studium. Alles liegt in IndexedDB auf dem Gerät, ohne Konto und ohne KI.
+
+- **Alles hochladen** (`einsortieren.ts`, `leser.ts`, `pdf.ts`, `word.ts`): liest Word, PDF, Text, Bilder und RIS, erkennt mit festen Regeln, was es ist, fragt nach und zeigt
+  das Ergebnis rechts als Vorschau. `ablegen()` ist eine reine Funktion, überschreibt nie Vorhandenes und lässt sich rückgängig machen.
+- **Seiten** (`satz.ts`, `seiten.ts`): dieselben A4-Seiten rechts und im PDF; Word über `word.ts`. Belege stehen als `[Muster 2022, S. 31]` im Text.
+- **Teilen** (`teilen.ts`, `hilfe.ts`): Teil der Arbeit über einen Live-Raum, Ende zu Ende verschlüsselt. Über den Link kommen nur Hinweise und Vorschläge an.
+- Nach außen gehen nur Suchwörter und DOIs an Crossref.
+
+Prüfungen: `tests/studium.test.ts` und `tests/e2e/step212.mjs` (mit `VITE_LIVE_URL=http://localhost:8787` und laufendem `server/live`).
+
 ## Einrichten und starten
 
 Voraussetzung: [Node.js](https://nodejs.org/) Version 22 (enthält `npm`).

@@ -1,4 +1,5 @@
 /** Was die andere Person sieht, wenn sie einen geteilten Link öffnet: nur der freigegebene Teil, ohne Konto. */
+import { onSave } from "../fresh";
 import { MAX_SEALED, type RoomLink } from "../live/crypto";
 import { datumDe, heute, unterschied } from "./modell";
 import { Besuch, oeffneHuelle, type Stand } from "./teilen";
@@ -50,5 +51,6 @@ export function starteHilfe(link: RoomLink): void {
       offen = null; meldung = "Danke, ist angekommen."; male();
     })();
   });
+  onSave(() => { if (offen) throw new Error("Vorschlag noch nicht gesendet"); });
   b.start();
 }

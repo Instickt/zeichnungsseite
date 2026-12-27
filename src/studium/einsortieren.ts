@@ -72,14 +72,14 @@ export function moduleAus(zeilen: string[]): Modul[] {
 /* ---------- Literaturverzeichnis ---------- */
 function autorenAus(t: string): string[] {
   const s = t.replace(/\((?:Hrsg|Hg|Eds?)\.?\)/gi, "").replace(/\bet al\.?|\bu\. ?a\./gi, "").replace(/\s*(?:&|\bund\b|\band\b)\s*/g, "; ").replace(/,\s*;/g, ";").trim();
-  return s.split(/\s*[;/]\s*/).filter(Boolean).flatMap((x) => { const l = [...x.matchAll(/(\p{L}[\p{L}'’ -]*?),\s*((?:\p{Lu}\.[ -]?)+|\p{Lu}[\p{L}-]+(?:\s\p{Lu}[\p{L}]*\.?)*)(?=,|$)/gu)].map((m) => `${m[1].trim()}, ${m[2].trim()}`); return l.length ? l : [x.replace(/[.,\s]+$/, "")]; }).filter((x) => x.length > 1);
+  return s.split(/\s*[;/]\s*/).filter(Boolean).flatMap((x) => { const l = [...x.matchAll(/(\p{L}[\p{L}'’ -]*?),\s*((?:\p{Lu}\.[ -]?)+|\p{Lu}[\p{L}-]+(?:\s\p{Lu}[\p{L}]*\.?)*)(?=,|$)/gu)].map((m) => `${m[1].trim()}, ${m[2].trim()}`); return l.length ? l : [x.replace(/[.,\s]+$/, "")]; }).filter((x) => x.length > 1).map((x) => x.replace(/((?:^|[ ,.-])\p{Lu})$/u, "$1."));
 }
 export function eintragAus(zeile: string): Eintrag | null {
   const z = zeile.replace(/^\[\d+\]\s*|^[•\-–]\s*/, "").replace(/\s+/g, " ").trim(), m = /^(.{2,300}?)[,.]?\s*\((\d{4})([a-z])?(?:, [^)]*)?\)\s*[.:,]?\s*(.{5,})$/.exec(z); if (!m) return null;
   const q: Eintrag = { ...leereQuelle(), autoren: autorenAus(m[1]), jahr: m[2], notiz: `Übernommen aus deiner Datei: ${z}` }; if (m[3]) q.buchstabe = m[3];
   let r = m[4]; q.doi = doiAus(r); q.url = q.doi ? "" : /https?:\/\/[^\s<>"]+/.exec(r)?.[0].replace(/[.,;)]+$/, "") ?? "";
-  r = r.replace(/(?:DOI:?\s*)?(?:https?:\/\/\S+|10\.\d{4,9}\/\S+)/gi, "").replace(/(?:Online|Abgerufen am|Zugriff am|Verfügbar unter)[^.]*(?:\d{1,2}\.\s?\S+\s?\d{4})?[^.]*\.?/gi, "").trim();
-  const t = /^(.+?)(?:,? in:?\s+(?=\p{Lu})|[?!]\s+|\.\s+(?:In:?\s+)?(?=\p{Lu}|\d))(.*)$/u.exec(r); q.titel = (t ? t[1] + (/[?!]/.test(r[t[1].length] ?? "") ? r[t[1].length] : "") : r).replace(/[.,\s]+$/, ""); const c = t?.[2].trim() ?? "", imBuch = /\bIn:?\s+\p{Lu}/u.test(r) && /\(S\. |Hrsg/.test(r);
+  r = r.replace(/(?:DOI:?\s*)?(?:https?:\/\/\S+|10\.\d{4,9}\/\S+)/gi, "").replace(/[([]?(?:Online|Abgerufen|Zugriff|Zugegriffen|Letzter (?:Zugriff|Abruf)|Verfügbar unter|Abruf)\b[^\d]{0,25}(?:\d{1,2}\.\s?(?:\d{1,2}\.|\p{L}+)\s?\d{4})?[)\]]?\.?/giu, "").trim();
+  const t = /^(.+?)(?:,? in:?\s+(?=\p{Lu})|[?!]\s+|(?<!\d)\.\s+(?:In:?\s+)?(?=\p{Lu}|\d)(?![^(]*\)))(.*)$/u.exec(r); q.titel = (t ? t[1] + (/[?!]/.test(r[t[1].length] ?? "") ? r[t[1].length] : "") : r).replace(/[.,\s]+$/, ""); const c = t?.[2].trim() ?? "", imBuch = /\bIn:?\s+\p{Lu}/u.test(r) && /\(S\. |Hrsg/.test(r);
   const j = /^(.+?),?\s*(?:Bd\.|Jg\.|Vol\.)?\s*(\d{1,4})\s*(?:\((\d[^)]*)\)|,?\s*(?:Nr\.|H\.|Heft|No\.)\s*(\d+))?,?\s*(?:(?:S\.|pp?\.)\s*)?(\d+\s*[–-]\s*\d+)?/.exec(c);
   const s = /(?:S\.|pp\.)\s*(\d+\s*[–-]\s*\d+)/.exec(c);
   if (imBuch) { q.typ = "beitrag"; q.zeitschrift = c.split(/\s*\(S\.|, S\./)[0].trim(); q.seiten = s?.[1] ?? ""; q.verlag = /\)\.\s*([^.]{2,80})\.?$/.exec(c)?.[1] ?? ""; }
@@ -164,9 +164,27 @@ export function doppelte(l: Doku[]): void {
 
 /* ---------- Ablegen ---------- */
 /** Gliederung, die nach dem Ablegen gilt */
-export const kuenftig = (a: Arbeit, l: Doku[]): Kapitel[] => l.find((d) => d.art === "arbeit" && d.gliederung)?.kapitel ?? a.kapitel;
+export const kuenftig = (a: Arbeit, l: Doku[]): Kapitel[] => { const g = l.find((d) => d.art === "arbeit" && d.gliederung); return g ? ergaenzt(g.kapitel, a.kapitel) : a.kapitel; };
+/** Eine halbfertige Arbeit hat noch nicht alle Kapitel: fehlende Hauptkapitel (z. B. Diskussion, Fazit) aus dem Plan an ihrer Stelle behalten */
+function ergaenzt(neu: Kapitel[], plan: Kapitel[]): Kapitel[] {
+  const o = [...neu]; let nach = -1;
+  for (const p of plan.filter((k) => k.ebene === 1)) {
+    const da = passendes(p.titel, o); if (da) { nach = o.indexOf(da); while (nach + 1 < o.length && o[nach + 1].ebene > 1) nach++; } else if (GRUPPEN.some(([r]) => r.test(p.titel))) o.splice(++nach, 0, p);
+  }
+  return o;
+}
+/** Seiten aus dem Plan übernehmen und auf Unterkapitel verteilen */
+function seitenPlan(k: Kapitel[], plan: Kapitel[]): Kapitel[] {
+  return k.map((x, i) => {
+    const ist = Math.max(1, Math.round(seitenVon(x.text))); let h = i; while (h > 0 && k[h].ebene > 1) h--;
+    const p = passendes(k[h].titel, plan)?.seiten ?? 0; let kinder = 0; for (let j = h + 1; j < k.length && k[j].ebene > 1; j++) kinder++;
+    return { ...x, text: "", seiten: Math.max(ist, kinder ? (i === h ? 1 : Math.round((p - 1) / kinder)) : p) };
+  });
+}
 export function zielVon(d: Doku, k: Kapitel, liste: Kapitel[]): string {
   const w = d.wahl[k.id]; if (w && (w === "neu" || w === "weg" || liste.some((x) => x.id === w))) return w;
+  // Unterkapitel wandern mit ihrem Hauptkapitel, außer es gibt genau dieses schon
+  if (k.ebene > 1 && d.kapitel.length > 1) return liste.find((x) => glatt(x.titel) === glatt(k.titel))?.id ?? "neu";
   const p = passendes(k.titel, liste) ?? (d.kapitel.length === 1 ? rate(d.name, k.text, liste) : null); return p?.id ?? "neu";
 }
 export const zuVon = (d: Doku, liste: Kapitel[]): string => (d.zu === "-" ? "" : liste.some((k) => k.id === d.zu) ? d.zu : rate(d.name, d.text, liste)?.id ?? liste.find((k) => (/fragebogen|einwilligung|interviewleitfaden/i.test(d.name) ? GRUPPEN[2] : /transkript|interview|auswertung/i.test(d.name) ? GRUPPEN[3] : GRUPPEN[0])[0].test(k.titel) && d.art === "material")?.id ?? "");
@@ -181,7 +199,7 @@ export function ablegen(alt: Arbeit, l: Doku[]): Ablage {
   for (const d of dran) if (["arbeit", "expose", "literatur", "quellenliste"].includes(d.art) && !d.ohne.includes("quellen")) d.quellen.forEach(nimmQuelle);
   // 2. Gliederung
   const g = dran.find((d) => d.art === "arbeit" && d.gliederung);
-  if (g) { const vor = a.kapitel; a.kapitel = g.kapitel.map((k) => ({ ...k, text: "", seiten: Math.max(1, vor.find((x) => glatt(x.titel) === glatt(k.titel))?.seiten ?? Math.round(seitenVon(k.text))) })); sag(`Gliederung mit ${mehr(a.kapitel.length, "Kapitel", "Kapiteln")} aus „${g.name}“`, "gliederung"); }
+  if (g) { a.kapitel = seitenPlan(kuenftig(a, dran), a.kapitel); sag(`Gliederung mit ${mehr(a.kapitel.length, "Kapitel", "Kapiteln")} nach „${g.name}“`, "gliederung"); }
   const liste = [...a.kapitel];
   const anhaengen = (k: Kapitel, t: string) => { const da = new Set(absaetze(k.text)), v = verbinde(t, a.quellen), n = absaetze(v.text).filter((x) => !da.has(x)); if (!n.length) return; verbunden += v.zahl; offen += v.offen; k.text += `${k.text && !k.text.endsWith("\n") ? "\n" : ""}${n.join("\n")}`; k.fertig = false; neu.add(k.id); };
   for (const d of dran) {

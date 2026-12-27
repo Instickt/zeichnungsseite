@@ -142,7 +142,9 @@ export function unterschied(alt: string, neu: string): Teil[] {
     else if (i < a.length && (j >= b.length || L[i + 1][j] >= L[i][j + 1])) add(a[i++], "weg");
     else add(b[j++], "neu");
   }
-  return out;
+  // kaum etwas gleich: alt und neu im Ganzen, sonst liest man nur Schnipsel
+  const w = (x: string) => x.split(/\s+/).filter(Boolean).length, gleich = out.reduce((n, x) => n + (x.art ? 0 : w(x.t)), 0);
+  return gleich < Math.max(w(alt), w(neu)) * 0.35 ? [{ t: alt, art: "weg" }, { t: " ", art: "" }, { t: neu, art: "neu" }] : out;
 }
 
 /** Notenschnitt nach ECTS, nur gezählte und benotete Module; null = noch keine Note */
