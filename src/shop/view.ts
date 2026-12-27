@@ -6,7 +6,7 @@ import { h } from "../klima/dom";
 import { icon } from "../icons";
 import type { PlanEditor } from "../plan/editor";
 import { MIN_ORDER, SHOP, articleUrl, atShop, catalog, costOf, imageUrl, loadCatalog, searchUrl, type Catalog } from "./catalog";
-import { memberKey, putInCart, type Wanted } from "./cart";
+import { memberKey, programAccount, putInCart, type Wanted } from "./cart";
 import { VAT, loadAccess, withAccess, type Access } from "./access";
 import { keepFree, type Drawn } from "./place";
 import { chosen, hasColour, isBlack, matchAll, pieceOffer, setCores, type Colour, type Match, type Offer, type Take } from "./match";
@@ -42,11 +42,13 @@ export function setupShop(o: { editor: PlanEditor; host: HTMLElement; button: HT
   const plan = (): PlanState => (saved.plans[editor.project.pages[0].id] ??= { off: [], amounts: {}, cart: null, ask: null });
   // ---- Preise des angemeldeten Kunden: im Programm brutto wie im Shop-Warenkorb, Betriebe sehen sie netto ----
   let access: Access | null = null, whose: string | null = null, asking: { key: string; job: Promise<void> } | null = null, unsure = false, priced: { from: Catalog; access: Access | null; list: Catalog } | null = null;
+  /** Hier lassen sich die Preise des Kunden abfragen: im Shop und im Windows-Programm */
+  const ownPrices = () => atShop() || !!programAccount();
   const net = () => !!access?.kind, euro = (n: number) => money(net() ? n / VAT : n);
-  const listed = (): Catalog | null => { const c = catalog(); if (!c || (atShop() && whose === null)) return null; if (priced?.from !== c || priced.access !== access) priced = { from: c, access, list: withAccess(c, access) }; return priced.list; };
+  const listed = (): Catalog | null => { const c = catalog(); if (!c || (ownPrices() && whose === null)) return null; if (priced?.from !== c || priced.access !== access) priced = { from: c, access, list: withAccess(c, access) }; return priced.list; };
   /** Wer ist angemeldet, und welche Preise gelten für dieses Konto? */
   function askAccess(): Promise<void> {
-    if (!atShop()) return Promise.resolve();
+    if (!ownPrices()) return Promise.resolve();
     const key = memberKey(); if (key === whose && !unsure) return Promise.resolve();
     if (asking?.key === key) return asking.job;
     const mine = { key, job: Promise.resolve() }; asking = mine;
@@ -246,14 +248,16 @@ export function setupShop(o: { editor: PlanEditor; host: HTMLElement; button: HT
   }
 
   /** Welche Preise hier stehen: Betriebe sehen ihren Rabatt, wer nicht angemeldet ist, den Weg dorthin */
-  function priceBar(at: boolean): HTMLElement[] {
-    if (!at) return [];
+  function priceBar(): HTMLElement[] {
+    if (!ownPrices()) return [];
     const note = (title: string, text: string, cls = "") => [h("div", { class: `sc-prices${cls}`, id: "sc-prices", role: "status" }, h("b", { text: title }), h("span", { text }))], saved = result!.before - result!.price;
     if (unsure) return note("Deine eigenen Preise laden gerade nicht.", "Hier stehen die normalen Preise. Hast du einen Rabatt, zieht ihn der Warenkorb trotzdem ab.", " warn");
     if (access?.inCart) return note("Für dein Konto gelten eigene Preise.", "Hier stehen die normalen Preise. Deine siehst du im Warenkorb.");
     const less = saved > 0.004 ? `Dein Rabatt ist schon abgezogen, du sparst ${euro(saved).replace(" ", "\u00a0")}.` : "";
     if (access?.kind) return note(access.kind === "gewerbe" ? "Deine Gewerbepreise" : "Deine Händlerpreise", `${less || "Für diese Artikel hast du gerade keinen Rabatt."} Alle Preise netto.`);
     if (access) return less ? note("Deine Preise", less) : [];
+    const program = programAccount();
+    if (program && !memberKey()) return [h("p", { class: "sc-hint", id: "sc-login" }, "Kaufst du für deinen Betrieb? Melde dich mit deinem Shop-Konto an, dann stehen hier gleich deine Gewerbepreise. ", button("Anmelden", { id: "sc-signin" }, () => void program.signIn()))];
     return memberKey() ? [] : [h("p", { class: "sc-hint", id: "sc-login" }, "Kaufst du für deinen Betrieb? ", h("a", { href: `${SHOP}/konto`, target: "_blank", rel: "noopener", text: "Melde dich an" }), ", dann stehen hier gleich deine Gewerbepreise.")];
   }
 
@@ -272,7 +276,7 @@ export function setupShop(o: { editor: PlanEditor; host: HTMLElement; button: HT
     // Farbe umstellen gilt für alles: eigene Auswahl bei Leitungen und Kanälen beginnt dann neu
     const paint = (v: Colour) => act(() => { saved.colour = v; for (const r of result!.rows) if (hasColour(r.m)) delete saved.picks[r.m.need.key]; });
     body.replaceChildren(
-      ...priceBar(at),
+      ...priceBar(),
       ...askBar(),
       ...(hits.some((r) => hasColour(r.m)) ? [h("div", { class: "sc-spare", role: "group", "aria-label": "Farbe der Leitungen" }, h("span", { text: "Farbe der Leitungen" }), ...([["weiss", "Weiß"], ["schwarz", "Schwarz"]] as [Colour, string][]).map(([v, t]) => button(t, { id: `sc-colour-${v}`, class: `sc-colour ${v}`, "aria-pressed": String(saved.colour === v) }, () => paint(v))))] : []),
       ...(anyLine ? [h("div", { class: "sc-spare", role: "group", "aria-label": "Reserve je Leitungsstück" }, h("span", { text: "Reserve je Leitungsstück" }), ...SPARE.map(([v, t]) => button(t, { id: `sc-spare-${String(v).replace(".", "")}`, "aria-pressed": String(saved.spare === v) }, () => act(() => { saved.spare = v; }))))] : []),
@@ -288,7 +292,7 @@ export function setupShop(o: { editor: PlanEditor; host: HTMLElement; button: HT
       ...(message ? [h("p", { class: `sc-msg${message.bad ? " bad" : ""}`, role: "status", text: message.text })] : []),
       h("div", { class: "sc-total" }, h("strong", { text: euro(result.price) }), h("small", { text: `${plural(n, "Artikel", "Artikel")}, ${net() ? "netto, zzgl. Versand" : "inkl. MwSt., zzgl. Versand"}${long ? " und einmal Zuschlag für Überlänge" : ""}` }), net() ? h("small", { text: `Mit ${Math.round((VAT - 1) * 100)} % MwSt. sind es ${money(result.price)}.` }) : null, small ? h("small", { text: `Für Kleinteile gilt ein Mindestbestellwert von ${MIN_ORDER} €${net() ? " inkl. MwSt" : ""}.` }) : null),
       h("div", { class: "sc-go" }, ...(at ? [...(state ? [h("a", { class: "sc-link", id: "sc-cart", href: `${SHOP}/korb`, target: "_blank", rel: "noopener", text: "Warenkorb öffnen" })] : []), go]
-        : [h("small", { text: "In den Warenkorb legen geht im Programm auf shop-bkb.de. Speichere den Plan hier als Datei und öffne ihn dort. Angemeldete Betriebe sehen dort auch gleich ihre eigenen Preise." }), h("a", { class: "sc-link main", id: "sc-shop", href: `${SHOP}/cad/planung.html`, target: "_blank", rel: "noopener", text: "Programm im Shop öffnen" })])),
+        : [h("small", { text: programAccount() ? "In den Warenkorb legen geht im Browser auf shop-bkb.de. Speichere den Plan hier als Datei und öffne ihn dort." : "In den Warenkorb legen geht im Programm auf shop-bkb.de. Speichere den Plan hier als Datei und öffne ihn dort. Angemeldete Betriebe sehen dort auch gleich ihre eigenen Preise." }), h("a", { class: "sc-link main", id: "sc-shop", href: `${SHOP}/cad/planung.html${programAccount() ? "?browser" : ""}`, target: "_blank", rel: "noopener", text: "Programm im Shop öffnen" })])),
     );
     body.scrollTop = top; if (focus) document.getElementById(focus)?.focus({ preventScroll: true });
   }
@@ -330,11 +334,12 @@ export function setupShop(o: { editor: PlanEditor; host: HTMLElement; button: HT
   }
   /** Inzwischen an- oder abgemeldet, vielleicht in einem anderen Fenster? Dann gelten andere Preise. */
   async function checkAccess(): Promise<void> {
-    if (!atShop() || !catalog() || (memberKey() === whose && !unsure)) return;
+    if (!ownPrices() || !catalog() || (memberKey() === whose && !unsure)) return;
     const old = access, was = unsure; await askAccess();
     if (access !== old || unsure !== was) refresh();
   }
   window.addEventListener("focus", () => void checkAccess());
+  programAccount()?.onChange(() => void checkAccess().then(refresh));
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") void checkAccess(); });
   o.button.addEventListener("click", open);
   changed();

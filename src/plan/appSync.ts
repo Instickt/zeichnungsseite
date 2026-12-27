@@ -2,22 +2,27 @@
  * Verbindung zur Betriebs-App des Shops (Wunsch des Betreibers, 25.12.2026): Angebote, Rechnungen, Firmendaten und EÜR
  * liegen dann im Konto des Betriebs und erscheinen auf jedem Gerät und in der App.
  *
- * - Nur unter www.shop-bkb.de/cad, dort gilt dieselbe Anmeldung. Überall sonst bleibt alles wie bisher auf dem Gerät.
+ * - Unter www.shop-bkb.de/cad gilt die Anmeldung vom Shop, im Windows-Programm meldet man sich mit demselben Konto an.
+ *   Überall sonst bleibt alles wie bisher auf dem Gerät.
  * - Es wird nichts hochgeladen, bevor jemand „Verbinden“ angetippt hat.
  * - Je Papier wird gemerkt, welcher Stand zuletzt auf beiden Seiten gleich war. Geändert wird nur, was seitdem anders ist.
  *   Fehlt hier etwas, ohne dass es gelöscht wurde (z. B. Browserdaten weg), kommt es aus dem Konto zurück.
  */
 import { loadCompany, loadDocs, saveCompany, saveDocs, type Company, type SalesDoc } from "./sales";
 import { loadEuer, saveEuer, type EuerEntry } from "./euer";
+import { syncOwn } from "./ownPrices";
 import { partner } from "../partner/config";
 import { mayPaper, readRights, setRights } from "./appRights";
-import { memberHere, renewMember } from "../shop/cart";
+import { memberHere, programAccount, renewMember } from "../shop/cart";
 
 type Kind = "firma" | "euer" | "angebot" | "rechnung" | "eintrag";
 interface Item { id: string; art: Kind; daten: unknown }
 interface Remote extends Item { am: string }
 export interface AppCustomer { id: string; name: string; strasse: string; plz: string; ort: string }
-interface Answer { stand?: string; konto: string; papiere: Remote[]; app: EuerEntry[]; kunden: AppCustomer[]; firma: Partial<Company> | null; darf?: unknown }
+interface Answer { stand?: string; konto: string; papiere: Remote[]; app: EuerEntry[]; kunden: AppCustomer[]; firma: Partial<Company> | null; darf?: unknown; positionen?: unknown; positionenAm?: unknown; positionenGepflegt?: unknown; belege?: unknown }
+/** Angebot oder Rechnung, in der App geschrieben: hier nur zum Ansehen */
+export interface AppPaper { id: string; art: string; nr: string; name: string; titel: string; tag: string; summe: number; stand: string; /** Weg in die App */ ziel: string }
+export const readPapers = (v: unknown): AppPaper[] => (Array.isArray(v) ? (v as Partial<AppPaper>[]).filter((x) => typeof x?.id === "string" && typeof x.summe === "number" && /^\/app#[\w/-]*$/.test(x.ziel ?? "")).map((x) => ({ id: x.id!, art: String(x.art ?? ""), nr: String(x.nr ?? ""), name: String(x.name ?? ""), titel: String(x.titel ?? ""), tag: String(x.tag ?? ""), summe: x.summe!, stand: String(x.stand ?? ""), ziel: x.ziel! })) : []);
 /** Zuletzt gleicher Stand je Papier: Zeit im Konto und Prüfsumme hier */
 interface Memory { konto: string; stand: Record<string, { am: string; sum: string }>; weg: string[] }
 
@@ -90,10 +95,14 @@ export interface AppSync {
   customers(): AppCustomer[];
   /** bezahlte Rechnungen aus der App, nur zum Lesen */
   appEntries(): EuerEntry[];
+  /** Angebote und Rechnungen aus der App, nur zum Ansehen */
+  papers(): AppPaper[];
   /** beim Öffnen eines Fensters: vergleichen und beide Seiten angleichen */
   sync(): Promise<void>;
   connect(): Promise<void>;
   disconnect(): void;
+  /** abgemeldet: Auf dem Gerät bleibt alles, wie es ist */
+  left(): void;
   /** nach jeder Änderung auf dem Gerät */
   changed(): void;
   /** etwas wurde hier bewusst gelöscht */
@@ -103,8 +112,11 @@ export interface AppSync {
 }
 
 export class Refused extends Error {}
-/** Gibt es die Betriebs-App hier überhaupt? Nur im Shop, nur angemeldet, nie für Kunden eines Lieferanten. */
-export const appHere = (): boolean => /(^|\.)shop-bkb\.de$/.test(location.hostname) && !partner() && memberHere();
+const place = (): boolean => (/(^|\.)shop-bkb\.de$/.test(location.hostname) || !!programAccount()) && !partner();
+/** Gibt es die Betriebs-App hier überhaupt? Nur im Shop und im Windows-Programm, nur angemeldet, nie für Kunden eines Lieferanten. */
+export const appHere = (): boolean => place() && memberHere();
+/** Hier könnte man sich anmelden, ist es aber nicht */
+export const maySignIn = (): boolean => place() && !memberHere();
 /** Aufruf der Betriebs-App. Text für den Nutzer kommt als `Refused`. */
 export async function askApp(query: string, body?: unknown): Promise<Record<string, unknown>> {
   const go = async () => {
@@ -120,7 +132,7 @@ export async function askApp(query: string, body?: unknown): Promise<Record<stri
 }
 
 export function createAppSync(s: Storage = localStorage, on: () => boolean = appHere, delay = 1500): AppSync {
-  let state: AppState = "keine", note = "", people: AppCustomer[] = [], paid: EuerEntry[] = [], konto = "", job: Promise<void> | null = null, again = false, timer = 0;
+  let state: AppState = "keine", note = "", people: AppCustomer[] = [], paid: EuerEntry[] = [], papers: AppPaper[] = [], konto = "", job: Promise<void> | null = null, again = false, timer = 0;
   const listeners: ((loaded: boolean) => void)[] = [];
   const read = (): Memory | null => { try { const m = JSON.parse(s.getItem(K) ?? "null") as Memory | null; return m && typeof m.konto === "string" && m.stand && Array.isArray(m.weg) ? m : null; } catch { return null; } };
   const write = (m: Memory) => { try { s.setItem(K, JSON.stringify(m)); } catch { /* Speicher voll: beim nächsten Mal wird noch einmal verglichen */ } };
@@ -139,8 +151,8 @@ export function createAppSync(s: Storage = localStorage, on: () => boolean = app
   const run = async (start: boolean): Promise<void> => {
     try {
       const d = await askApp("?planung") as unknown as Answer;
-      if (d.stand !== "da") { people = []; paid = []; set(read() && d.stand === "anmelden" ? "abgemeldet" : "keine"); return; }
-      konto = d.konto; people = d.kunden; paid = d.app;
+      if (d.stand !== "da") { people = []; paid = []; papers = []; set(read() && d.stand === "anmelden" ? "abgemeldet" : "keine", d.stand === "anmelden" ? "" : "gesperrt"); return; }
+      konto = d.konto; people = d.kunden; paid = d.app; papers = readPapers(d.belege);
       let m = read();
       if (start) m = m?.konto === konto ? m : { konto, stand: {}, weg: [] };
       if (!m || m.konto !== konto) { set("bereit", m ? "anderes" : ""); return; }
@@ -163,7 +175,7 @@ export function createAppSync(s: Storage = localStorage, on: () => boolean = app
       // Firmendaten einmalig aus der App vorbelegen, wenn hier und im Konto noch keine stehen
       let first = false;
       if (d.firma && !here.has(COMPANY_ID)) { saveCompany({ ...loadCompany(s), ...d.firma }, s); first = true; }
-      const loaded = !!p.take.length || !!p.drop.length || first;
+      const prices = await syncOwn(d, konto, askApp, s), loaded = !!p.take.length || !!p.drop.length || first || prices;
       if (loaded) set("laeuft", "", true);
       const list = first && !team ? [...p.push, ...collect(s).filter((x) => x.id === COMPANY_ID)] : p.push;
       await push(list, m);
@@ -180,10 +192,11 @@ export function createAppSync(s: Storage = localStorage, on: () => boolean = app
     return job;
   };
   const api: AppSync = {
-    state: () => state, note: () => note, customers: () => people, appEntries: () => (read() ? paid : []),
+    state: () => state, note: () => note, customers: () => people, appEntries: () => (read() ? paid : []), papers: () => (read() ? papers : []),
     connected: () => !!read() && read()!.konto === konto && state !== "keine" && state !== "abgemeldet",
     sync: () => queue(), connect: () => queue(true),
     disconnect() { clearTimeout(timer); s.removeItem(K); paid = []; set("bereit"); },
+    left() { clearTimeout(timer); people = []; paid = []; papers = []; konto = ""; set("keine"); },
     changed() {
       if (!on() || !read()) return;
       clearTimeout(timer);
@@ -200,7 +213,9 @@ let shared: AppSync | null = null;
 /** Eine Verbindung für „Angebot / Rechnung“ und EÜR */
 export const appSync = (): AppSync => {
   if (shared) return shared;
-  shared = createAppSync();
+  const sync = shared = createAppSync();
+  // Im Windows-Programm an-, um- oder abgemeldet
+  programAccount()?.onChange(() => { if (appHere()) void sync.sync(); else sync.left(); });
   // Wer am Handy etwas einträgt und zum Plan zurückkommt, sieht es sofort
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && document.querySelector("#pl-sales[open], #pl-euer[open]")) void shared!.sync(); });
   return shared;

@@ -1,6 +1,18 @@
 // Schmale Verbindung zwischen den Seiten und dem Programm (Gegenstück: src/desktop.ts)
 const { contextBridge, ipcRenderer, webUtils } = require("electron");
 if (location.origin === "https://instickt.github.io" && location.pathname.startsWith("/zeichnungsseite/")) {
+  /** Wer ist mit dem Shop-Konto angemeldet? Nur ein Zeichen dafür, nie die Zugangsdaten (konto.cjs) */
+  let key = ipcRenderer.sendSync("konto:stand");
+  const changed = new Set();
+  /** Früher verband ein Code dieses Gerät mit dem Konto. Mit der Anmeldung braucht es ihn nicht mehr, und nach dem Abmelden darf er nicht weitergelten. */
+  const dropCode = () => {
+    const K = "bkbcadx-konto-schluessel", code = key && localStorage.getItem(K);
+    if (!code) return;
+    localStorage.removeItem(K);
+    void fetch("https://www.shop-bkb.de/api/app-mappe", { method: "POST", credentials: "omit", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ art: "trennen", schluessel: code }) }).catch(() => { /* in „Mein Betrieb“ lässt es sich auch von Hand trennen */ });
+  };
+  dropCode();
+  ipcRenderer.on("konto:neu", (_e, now) => { key = now; dropCode(); for (const fn of changed) fn(); });
   const call = (name) => (arg) => ipcRenderer.invoke(`projekte:${name}`, arg);
   contextBridge.exposeInMainWorld("bkbDesktop", {
     list: call("list"), open: call("open"), details: call("details"), openFile: call("openFile"), showFile: call("showFile"), showFolder: call("showFolder"),
@@ -10,6 +22,13 @@ if (location.origin === "https://instickt.github.io" && location.pathname.starts
     pathOf: (file) => webUtils.getPathForFile(file),
     onSaved: (fn) => { ipcRenderer.on("projekte:saved", (_e, path) => fn(path)); },
     onChanged: (fn) => { ipcRenderer.on("projekte:changed", () => fn()); },
+    account: {
+      key: () => key,
+      signIn: () => ipcRenderer.invoke("konto:anmelden"),
+      signOut: () => ipcRenderer.invoke("konto:abmelden"),
+      fresh: () => ipcRenderer.invoke("konto:frisch"),
+      onChange: (fn) => { changed.add(fn); },
+    },
   });
 
   /* ---------- Update-Anzeige: in jedem Bereich gleich, deshalb hier und nicht in den Seiten ---------- */

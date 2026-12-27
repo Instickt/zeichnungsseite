@@ -63,6 +63,25 @@ const decke = {
   weiter: "Tipp in der 3D-Ansicht auf [Umgebung einblenden]. Mit [Für Kunden teilen] kann dein Kunde das Haus selbst drehen.",
 };
 
+const angebot = {
+  id: "angebot", bereich: "Leitungsplanung", stufe: 1, seite: "planung.html",
+  titel: "Eigene Preise anlegen und ein Angebot schreiben", neu: ["Eigene Artikel und Stundensätze", "Windows-Programm: mit deinem Konto anmelden"],
+  ziel: "Du legst einmal fest, was bei dir eine Stunde und eine Inbetriebnahme kosten. Danach steht beides in jedem Angebot mit einem Tipp drin.",
+  daten: [["Montage Geselle", "58 € je Stunde"], ["Inbetriebnahme", "150 € pauschal"], ["Notdienst", "110 € je Stunde"]],
+  schritte: [
+    { t: "Tipp auf [Angebot / Rechnung], dann auf [+ Angebot] und auf [Positionen]. Unter „Eigene Artikel und Stundensätze“ stehen schon Vorschläge, aber noch ohne Preis.",
+      tu: async (k) => { await k.klick("#pl-sales-open"); await k.klick("#sl-new-angebot"); await k.klick("#sl-tab-positionen"); await k.warte(300); return k.bild({ marken: ["#sl-new-angebot", "#sl-tab-positionen", "#op-bar"], um: ["#op-bar"] }); } },
+    { t: "Tipp auf [Inbetriebnahme] und trag **150** ein. Mit [Speichern] ist das dein fester Preis, und die Position steht im Angebot.", tipp: "Mit [Nur dieses Mal] gilt der Betrag nur für dieses Angebot.",
+      tu: async (k) => { await k.page.locator(".op-chip", { hasText: "Inbetriebnahme" }).click(); await k.page.fill("#op-price", "150"); const b = await k.bild({ marken: ["#op-price", "#op-save"], um: ["#op-dialog"] }); await k.klick("#op-save"); k.pruefe("Inbetriebnahme steht im Angebot", (await k.page.inputValue("#sl-pos-title-0")) === "Inbetriebnahme"); return b; } },
+    { t: "Tipp auf [Anlegen und ändern]. Trag bei „Montage Geselle“ **58** ein. Mit [+ Stundensatz] legst du einen eigenen an: Name **Notdienst**, Preis **110**. Dann [Speichern].",
+      tu: async (k) => { await k.klick("#op-open"); const rows = k.page.locator('.op-row[data-sort="stunden"]'); await rows.nth(1).locator(".op-price").fill("58"); await k.klick("#op-add-stunden"); await rows.last().locator(".op-name").fill("Notdienst"); await rows.last().locator(".op-price").fill("110"); const b = await k.bild({ marken: ["#op-add-stunden"], um: ["#op-dialog"] }); await k.klick("#op-save"); k.pruefe("Notdienst gespeichert", /110,00/.test(await k.page.locator(".op-chip", { hasText: "Notdienst" }).textContent())); return b; } },
+    { t: "Tipp auf [Montage Geselle] und trag bei der neuen Position die Menge **4** ein. Rechts siehst du die Summe.",
+      tu: async (k) => { await k.page.locator(".op-chip", { hasText: "Montage Geselle" }).click(); await k.page.fill("#sl-pos-qty-1", "4"); await k.page.press("#sl-pos-qty-1", "Tab"); await k.warte(300); k.pruefe("4 Stunden zu 58 €", (await k.page.inputValue("#sl-pos-price-1")).startsWith("58")); return k.bild({ marken: ["#sl-pos-qty-1"], um: [".pl-sales-dialog"] }); } },
+  ],
+  geschafft: ["Im Angebot stehen Inbetriebnahme und 4 Stunden Montage, zusammen 382 € netto.", "Beim nächsten Angebot sind deine Preise gleich da."],
+  weiter: "Mit einem Konto für „Mein Betrieb“ gelten dieselben Preise auch dort. Im Windows-Programm meldest du dich dafür auf der Startseite an.",
+};
+
 const besuch = {
   id: "besuch", bereich: "Leitungsplanung", stufe: 1, seite: "planung.html",
   titel: "Den Besuch beim Kunden vorbereiten", neu: ["Vor Ort im Grundriss weitermessen"],
@@ -124,5 +143,5 @@ const mehrere = {
   geschafft: ["In der Stückliste stehen rund 8 m Doppelleitung: 4 m für jedes Wandgerät.", "Am gemeinsamen Stück steht „2 Klimaleitungen“."],
   weiter: "Häng ein drittes Wandgerät dran. Das Außengerät zählt mit, und der Kanal wächst.",
 };
-export default [klima, mehrere, decke, besuch, heizung];
+export default [klima, mehrere, decke, angebot, besuch, heizung];
 export { klima, decke, heizung };

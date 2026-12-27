@@ -3,6 +3,7 @@
  * Auf dem Gerät liegt weiter genau eine Mindmap (Autospeicher). `aktiv` sagt, welche aus dem Konto das ist.
  * Haben zwei Geräte gleichzeitig geändert, kommen beide Änderungen zusammen. Fehlt der gemeinsame Ausgangsstand, bleibt die Fassung von hier als Kopie daneben.
  */
+import { programAccount } from "../shop/cart";
 import { BASE, account, accountPossible, agreed, list, memory, needsCode, NEWS, NoAccount, otherAccount, reachable, reason, Refused, remember, signIn, signInHere, stop, syncing, tellOthers, when, type AccountItem, type AccountList } from "../account";
 import { accountDialog, actions, askAccount, button, choose, closeAccountDialog, el } from "../accountUi";
 import { checksum } from "../plan/appSync";
@@ -181,7 +182,7 @@ export function setupMapSync(x: MapHooks, delay = 800): MapSync {
   };
   const open = async (want: string, topic: string): Promise<void> => {
     document.querySelector<HTMLDialogElement>("#sm-new-dialog")?.close();
-    if (!reachable()) { if (needsCode() && accountPossible()) ask(want, topic, ""); else cannotOpen(new NoAccount(), want, topic); return; }
+    if (!reachable()) { if ((needsCode() || programAccount()) && accountPossible()) ask(want, topic, ""); else cannotOpen(new NoAccount(), want, topic); return; }
     accountDialog(el("h2", { text: want === "neu" ? "Neue Mindmap" : "Deine Mindmap wird geöffnet …" }));
     let l: AccountList;
     try { l = await list(); } catch (e) { x.button.hidden = !agreed("mindmap"); if (agreed("mindmap")) show("wartet"); cannotOpen(e, want, topic); return; }

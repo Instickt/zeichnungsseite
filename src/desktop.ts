@@ -51,6 +51,18 @@ export interface DesktopBridge {
   idFor(path: string): Promise<string>;
   onSaved(fn: (path: string) => void): void;
   onChanged(fn: () => void): void;
+  /** Anmeldung mit dem Shop-Konto (desktop/programm/konto.cjs) */
+  account?: ProgramAccount;
+}
+export interface ProgramAccount {
+  /** ändert sich mit jeder Anmeldung, leer = nicht angemeldet */
+  key(): string;
+  /** öffnet das Anmeldefenster; true = angemeldet */
+  signIn(): Promise<boolean>;
+  signOut(): Promise<void>;
+  /** verlängert die Anmeldung, wenn nötig */
+  fresh(): Promise<boolean>;
+  onChange(fn: () => void): void;
 }
 declare global { interface Window { bkbDesktop?: DesktopBridge } }
 

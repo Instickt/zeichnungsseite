@@ -3,6 +3,7 @@
  * der Korb ist also derselbe wie auf den Artikelseiten. Preise, Rabatt und Versand rechnet immer der Shop.
  * Übertragen werden nur Artikel und Mengen, nie etwas aus dem Plan.
  */
+import type {} from "../desktop";
 const API = "https://www.wixapis.com", STORES = "215238eb-22a5-4c36-9e7b-e7c08025e04e", COOKIE = "wixSession";
 interface Session { access: string; refresh: string; until: number; role: string }
 export interface CartLine { id: string; key: string; quantity: number }
@@ -47,8 +48,11 @@ const read = (d: unknown): Cart | null => {
   const c = (d as RawCart).cart; if (!c) return null;
   return { id: c.id, total: Number(c.subtotal?.amount ?? 0), lines: (c.lineItems ?? []).map((l) => ({ id: l.id, key: `${l.source?.catalogReference?.catalogItemId ?? ""}|${l.source?.catalogReference?.options?.variantId ?? ""}`, quantity: l.quantityInfo?.confirmedQuantity ?? 0 })) };
 };
+/** Im Windows-Programm meldet man sich in einem eigenen Fenster an, die Zugangsdaten bleiben im Programm (desktop/programm/konto.cjs). */
+export const programAccount = () => (globalThis as { bkbDesktop?: Window["bkbDesktop"] }).bkbDesktop?.account;
 /** Ist jemand mit einem Kundenkonto angemeldet? Steht im Cookie des Shops, ohne Anfrage. */
 export function memberHere(): boolean {
+  const own = programAccount(); if (own) return !!own.key();
   try { const c = document.cookie.split("; ").find((x) => x.startsWith(`${COOKIE}=`)); return !!c && JSON.parse(decodeURIComponent(c.slice(COOKIE.length + 1)))?.tokens?.refreshToken?.role === "member"; } catch { return false; }
 }
 interface Tokens { accessToken?: { expiresAt?: number }; refreshToken?: { value?: string; role?: string } }
@@ -56,11 +60,12 @@ const memberTokens = (): Tokens | null => {
   try { const c = document.cookie.split("; ").find((x) => x.startsWith(`${COOKIE}=`)), t = c ? JSON.parse(decodeURIComponent(c.slice(COOKIE.length + 1)))?.tokens as Tokens | undefined : undefined; return t?.refreshToken?.role === "member" ? t : null; } catch { return null; }
 };
 /** Welches Konto ist angemeldet? Ändert sich mit jeder neuen Anmeldung, leer = niemand. */
-export const memberKey = (): string => memberTokens()?.refreshToken?.value ?? "";
+export const memberKey = (): string => programAccount()?.key() ?? memberTokens()?.refreshToken?.value ?? "";
 /** Sorgt dafür, dass die Anmeldung noch gilt. false = sie ließ sich nicht verlängern. */
-export const freshMember = async (): Promise<boolean> => { const t = memberTokens(); return !!t && (Date.now() < (t.accessToken?.expiresAt ?? 0) * 1000 - 60000 || renewMember()); };
+export const freshMember = async (): Promise<boolean> => { const own = programAccount(); if (own) return own.fresh(); const t = memberTokens(); return !!t && (Date.now() < (t.accessToken?.expiresAt ?? 0) * 1000 - 60000 || renewMember()); };
 /** Verlängert eine abgelaufene Anmeldung. Klappt das nicht, bleibt alles, wie es ist. */
 export async function renewMember(): Promise<boolean> {
+  const own = programAccount(); if (own) return own.fresh();
   try {
     const c = document.cookie.split("; ").find((x) => x.startsWith(`${COOKIE}=`)), d = c ? JSON.parse(decodeURIComponent(c.slice(COOKIE.length + 1))) : null, t = d?.tokens?.refreshToken;
     if (t?.role !== "member" || typeof d.clientId !== "string") return false;

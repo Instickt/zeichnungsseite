@@ -10,6 +10,7 @@ import "../ribbonFit";
 import { withoutLink } from "./customerPage";
 import { setupShare } from "../share";
 import { appHere } from "./appSync";
+import { programAccount } from "../shop/cart";
 import { samePlan } from "./liveDoc";
 import { setupPlanApp } from "./planApp";
 import { loadRights, onRights, rights } from "./appRights";
@@ -2878,6 +2879,7 @@ const showRights = () => {
 };
 onRights(showRights);
 void loadRights();
+programAccount()?.onChange(() => { void loadRights(); showRights(); planApp.redraw(); });
 $("pl-app-open").addEventListener("click", () => { planCmdHelp = "appkunde"; renderPanel(); planApp.open(); });
 type Sales = ReturnType<typeof import("./salesView").setupSalesDialog>;
 /** Aus der Betriebs-App: ?papier=… öffnet ein Angebot, eine Rechnung oder die EÜR, ?plan=… einen Plan, ?kunde=… einen neuen Plan für diesen Kunden */

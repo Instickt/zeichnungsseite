@@ -1,0 +1,22 @@
+/* Eigene Artikel und Stundensätze (ownPricesView.ts) */
+.op-bar { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.7rem 0 0.4rem; }
+.op-title { flex: 1 0 100%; font-weight: 600; font-size: 0.9rem; }
+.op-chip { display: flex; flex-direction: column; align-items: flex-start; gap: 0.1rem; min-height: 44px; padding: 0.35rem 0.7rem; text-align: left; line-height: 1.25; }
+.op-chip b { font-size: 0.88rem; }
+.op-chip small { font-size: 0.78rem; opacity: 0.8; }
+.op-chip.open { border-style: dashed; }
+.op-chip.open small { color: #ffc866; opacity: 1; }
+.op-all { min-height: 44px; }
+.op-keep { display: block; margin-top: 0.25rem; padding: 0.15rem 0.4rem; font-size: 0.72rem; line-height: 1.2; white-space: normal; }
+.op-dlg { width: min(94vw, 40rem); max-height: 88vh; overflow: auto; }
+.op-none { margin: 0.2rem 0 0.8rem; color: #ffc866; }
+.op-error { color: #ff7b72; }
+.op-rows { display: grid; gap: 0.4rem; margin-bottom: 0.4rem; }
+.op-row { display: grid; grid-template-columns: minmax(0, 1fr) 6rem 8.5rem 2.6rem; gap: 0.4rem; align-items: center; }
+.op-row input { width: 100%; box-sizing: border-box; }
+.op-row .num { text-align: right; }
+.op-per { font-size: 0.85rem; opacity: 0.8; }
+.op-row .op-del { min-height: 36px; padding: 0; }
+html.m .op-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px; padding-bottom: 0.6rem; border-bottom: 1px solid #3a4048; }
+html.m .op-row .op-name { grid-column: 1 / -1; }
+html.m .op-dlg input, html.m .op-dlg button, html.m .op-keep { min-height: 44px; font-size: 1rem; }

@@ -7,7 +7,7 @@
  *   Code aus „Mein Betrieb“ das Gerät; dafür bekommt es einen eigenen Schlüssel, den man in der App wieder trennen kann.
  */
 import { partner } from "./partner/config";
-import { memberHere, renewMember } from "./shop/cart";
+import { memberHere, programAccount, renewMember } from "./shop/cart";
 
 export interface AccountItem { id: string; art: Area; name: string; am: string; team: boolean; mein: boolean; room?: string; leit?: string }
 /** Zugestimmt wird je Bereich: Wer seine Mindmap ins Konto legt, hat nicht zu seinen Besprechungen ja gesagt. */
@@ -19,7 +19,8 @@ export class Refused extends Error {}
 export class NoAccount extends Error { constructor(readonly state = "") { super(state); } }
 
 const K = "bkbcadx-konto-v1", KEY = "bkbcadx-konto-schluessel", SHOP = "https://www.shop-bkb.de";
-const inShop = () => /(^|\.)shop-bkb\.de$/.test(location.hostname);
+/** Hier gilt die Anmeldung vom Shop: unter seiner Adresse oder im Windows-Programm, sobald man dort angemeldet ist */
+const inShop = () => /(^|\.)shop-bkb\.de$/.test(location.hostname) || !!programAccount()?.key();
 const get = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 /** Letzter gemeinsamer Stand der offenen Mindmap, zum Zusammenführen. Darin steht die ganze Mindmap, deshalb geht er mit dem Abschalten und beim Wechsel des Kontos weg. */
 export const BASE = "bkbcadx-konto-basis";
@@ -36,7 +37,9 @@ export function remember(change: (m: AccountMemory) => void): AccountMemory {
 }
 
 /** Braucht dieses Gerät einen Code zum Verbinden? */
-export const needsCode = (): boolean => !inShop() && !get(KEY);
+export const needsCode = (): boolean => !inShop() && !get(KEY) && !programAccount();
+/** Im Windows-Programm zuerst mit dem Shop-Konto anmelden. false: abgebrochen */
+export const signInProgram = async (): Promise<boolean> => { const p = programAccount(); return reachable() || !p || p.signIn(); };
 /** Kann es hier ein Konto geben? Der Knopf erscheint sonst gar nicht. */
 export const accountPossible = (): boolean => !partner() && (inShop() ? memberHere() : !!window.bkbDesktop || !!get(KEY));
 /** Kommt dieses Gerät gerade an ein Konto heran? */
@@ -64,6 +67,7 @@ export async function account(body: Record<string, unknown>): Promise<Record<str
 }
 /** Anmelden im Shop und danach hierher zurück. `state` ist die Antwort vom Shop, warum es gerade nicht geht. */
 export async function signIn(state: string, target: string): Promise<void> {
+  const own = programAccount(); if (own) { if (await own.signIn()) location.reload(); return; }
   // Anderswo abgemeldet, gesperrt oder noch nicht eingerichtet: Das klärt „Mein Betrieb“ selbst.
   if (state && state !== "anmelden") { location.href = "/app"; return; }
   await fetch("/api/app", { method: "POST", headers: { "Content-Type": "application/json" }, body: '{"art":"anmelden"}' }).catch(() => { /* dann fragt der Shop später noch einmal */ });

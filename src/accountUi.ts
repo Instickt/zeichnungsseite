@@ -1,6 +1,6 @@
 /** Kleine Fenster rund um das Konto: zustimmen, mit einem Code verbinden, nachfragen. Für Mindmap und Besprechung gleich. */
 import "./account.css";
-import { agree, list, needsCode, pair, reason, type AccountList, type Area } from "./account";
+import { agree, list, needsCode, pair, reason, signInProgram, type AccountList, type Area } from "./account";
 
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -45,6 +45,7 @@ export function askAccount(area: Area, ready: (l: AccountList) => void, more = "
     go.disabled = true; err.hidden = true;
     try {
       if (needsCode() && code.isConnected) { if (code.value.replace(/[^a-z0-9]/gi, "").length !== 8) throw Object.assign(new Error(), { mine: "Der Code hat acht Zeichen." }); await pair(code.value); code.closest("label")?.remove(); }
+      if (!(await signInProgram())) throw Object.assign(new Error(), { mine: "Bitte melde dich zuerst mit deinem Shop-Konto an." });
       const l = await list(); agree(l.ich, area); closeAccountDialog(); ready(l);
     } catch (e) { err.textContent = (e as { mine?: string }).mine ?? reason(e); err.hidden = false; }
     go.disabled = false;

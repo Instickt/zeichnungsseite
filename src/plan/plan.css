@@ -160,8 +160,9 @@ html:not(.m) .pl-cal-pop .pl-cal-act button { min-height: 32px; padding: 0 12px;
 .sl-pos th { text-align: left; font-weight: 600; padding: 0.2rem; border-bottom: 1px solid #444b55; white-space: nowrap; }
 .sl-pos td { padding: 0.2rem; vertical-align: top; border-bottom: 1px solid #2f353d; }
 .sl-pos input, .sl-pos select, .sl-pos textarea { width: 100%; box-sizing: border-box; font-size: 0.85rem; }
-.sl-pos td:nth-child(2) { width: 4.5rem; } .sl-pos td:nth-child(3) { width: 3.6rem; } .sl-pos td:nth-child(5) { width: 6rem; }
+.sl-pos td:nth-child(2) { width: 4.5rem; } .sl-pos td:nth-child(3) { width: 5.4rem; } .sl-pos td:nth-child(5) { width: 6rem; }
 .sl-pos td:nth-child(6) { width: 4.6rem; } .sl-pos td:nth-child(7) { width: 6.2rem; } .sl-pos td:nth-child(8) { width: 6.5rem; white-space: nowrap; }
+html:not(.m) .sl-pos input, html:not(.m) .sl-pos select { padding-inline: 0.4rem; }
 .sl-pos textarea { margin-top: 0.2rem; resize: vertical; }
 .sl-pos .num { text-align: right; }
 .sl-acts { white-space: nowrap; }

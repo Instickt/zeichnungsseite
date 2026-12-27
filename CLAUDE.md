@@ -100,3 +100,11 @@
 - Im Programm werden keine Besuche gezählt (`mayCount` in `src/live/visits.ts`), so steht es in der Datenschutzerklärung.
 - Einmal im Monat nachsehen, ob es eine neue Electron-Fassung mit Sicherheitskorrekturen gibt, dann neue Setup-Datei bauen. Electron 45 wird
   nur bis 27.4.2027 gepflegt.
+
+## Leitungsplan und „Mein Betrieb“ gehören zusammen (Wunsch des Betreibers, 27.12.2026 – immer einhalten)
+
+- Angebote, Rechnungen, Kunden, Pläne und eigene Preise sind mit Anmeldung in beiden dieselben, im Browser im Shop und im Windows-Programm.
+  Was in einem dazukommt, muss im anderen auch zu sehen sein. Hochgeladen wird erst nach „Verbinden“, vorher bleibt alles auf dem Gerät.
+- Eigene Artikel und Stundensätze (`src/plan/ownPrices.ts`): Fehlt ein Preis, steht dort „noch kein Preis eingetragen“, und das Fenster sagt, dass er
+  als fester Preis gespeichert wird und wo man ihn ändert. Ein anderer Preis in einem einzelnen Papier ändert den festen Preis nie von selbst.
+- Prüfen mit `tests/e2e/step210.mjs` (gebaute Fassung, `APP_URL`) und `desktop/test-konto.mjs`.
