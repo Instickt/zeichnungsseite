@@ -78,6 +78,7 @@ jobs:
           $exe = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter 'Mein Studium.exe' | Select-Object -First 1
           if (-not $exe) { throw 'Programm nach dem Installieren nicht gefunden' }
           if (-not (Test-Path "$([Environment]::GetFolderPath('Desktop'))/Mein Studium.lnk")) { throw 'Symbol auf dem Desktop fehlt' }
+          $env:WOERTERBUCH = '1'
           node test-studium.mjs $exe.FullName
           if ($LASTEXITCODE) { exit 1 }
           Start-Process "$(Split-Path $exe.FullName)/Uninstall Mein Studium.exe" -ArgumentList '/S' -Wait
