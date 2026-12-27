@@ -24,6 +24,7 @@ const files = readdirSync(DIR, { recursive: true, withFileTypes: true })
 // Was das Programm nicht annehmen würde, fällt hier beim Bauen auf und nicht erst, wenn keine Updates mehr ankommen
 const problems = files.filter((f) => !/^(?!.*(?:^|\/)\.)[\w.\-/ ]+$/.test(f.path)).map((f) => `${f.path}: Dateiname nur mit Buchstaben ohne Umlaute, Ziffern, Punkt, Binde- und Unterstrich`);
 for (const { path } of files) if (/^[^/]+\.html$/.test(path) && !readFileSync(join(DIR, path), "utf8").includes("/[?&]desktop\\b/.test(q)")) problems.push(`${path}: Umschalter für die PC-Ansicht fehlt im <head> (Vorlage: index.html)`);
+for (const { path } of files) if (/^[^/]+\.html$/.test(path) && !readFileSync(join(DIR, path), "utf8").includes("bkb-umgezogen")) problems.push(`${path}: Weiterleitung von der alten Adresse fehlt (scripts/umzug.js, braucht <meta charset> im <head>)`);
 for (const { path } of files) if (/^programm\/.*\.cjs$/.test(path) && spawnSync(process.execPath, ["--check", join(DIR, path)]).status) problems.push(`${path}: Schreibfehler im Programm, „node --check“ zeigt die Stelle`);
 if (files.reduce((n, f) => n + f.size, 0) > 250 * 1024 * 1024) problems.push("Alle Dateien zusammen über 250 MB");
 if (problems.length) { console.error(`Passt nicht ins Windows-Programm:\n${problems.join("\n")}`); process.exit(1); }

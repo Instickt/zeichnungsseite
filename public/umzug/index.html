@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>bkbCAD X ist umgezogen</title>
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #14181d; color: #fff; font: 16px/1.5 "Inter", "Segoe UI", system-ui, sans-serif; }
+  main { box-sizing: border-box; width: min(100%, 34rem); padding: 28px 22px; }
+  main[hidden] { display: none; }
+  h1 { margin: 0 0 8px; font-size: 26px; line-height: 1.2; }
+  p { margin: 0 0 16px; color: #c3c9d1; }
+  a, button { font: inherit; font-weight: 700; }
+  #weiter { display: flex; align-items: center; justify-content: center; min-height: 52px; padding: 0 18px; border-radius: 10px; background: #2f6fb0; color: #fff; text-decoration: none; }
+  h2 { margin: 28px 0 6px; font-size: 17px; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid #333d48; }
+  li button { min-height: 44px; padding: 0 16px; border-radius: 9px; border: 1px solid #4b5560; background: transparent; color: #fff; cursor: pointer; }
+  a:hover, button:hover { filter: brightness(1.15); }
+  a:focus-visible, button:focus-visible { outline: 2px solid #8cc4ff; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main id="seite" hidden>
+  <h1>bkbCAD X ist umgezogen</h1>
+  <p>Du findest es jetzt im Shop unter www.shop-bkb.de/cad.</p>
+  <a id="weiter" href="https://www.shop-bkb.de/cad/index.html">Weiter zu bkbCAD X</a>
+  <h2>Hier liegt noch etwas von dir</h2>
+  <p>Es ist nur in diesem Browser unter der alten Adresse gespeichert und zieht nicht von selbst mit um. Öffne es, speichere es als Datei und öffne die Datei dann im Shop.</p>
+  <ul id="liste"></ul>
+</main>
+<script>
+// Zwischenhalt beim Umzug (scripts/umzug.js): Liegt hier nichts Eigenes mehr, geht es sofort weiter in den Shop.
+(async () => {
+  const to = /^#((?:[\w-]+\.html)(?:[?#].*)?)$/.exec(location.hash)?.[1] ?? "index.html";
+  const shop = "https://www.shop-bkb.de/cad/" + to;
+  const json = (k) => { try { return JSON.parse(localStorage.getItem(k) ?? "null"); } catch { return null; } };
+  const some = (...lists) => lists.some((l) => Array.isArray(l) && l.length > 0);
+  // Nur vorhandene Datenbanken lesen, sonst legt open() leere an
+  const read = async (name, store) => {
+    try {
+      if (indexedDB.databases && !(await indexedDB.databases()).some((d) => d.name === name)) return null;
+      const db = await new Promise((ok, no) => { const r = indexedDB.open(name); r.onupgradeneeded = () => r.transaction.abort(); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); r.onblocked = () => no(new Error("belegt")); });
+      const text = await new Promise((ok, no) => { const r = db.transaction(store).objectStore(store).get("current"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+      db.close();
+      return JSON.parse(text ?? "null");
+    } catch { return null; }
+  };
+
+  // Safari antwortet hier manchmal gar nicht: dann nach 3 Sekunden ohne diese Angabe weiter
+  const stored = (name, store) => Promise.race([read(name, store), new Promise((done) => setTimeout(done, 3000, null))]);
+
+  const found = [], add = (name, page) => found.push({ name, page });
+  const p = json("zeichnungsseite:autosave")?.project;
+  if (p && (some(p.shapes, p.sketch, p.lines, p.shaft?.segments, p.shaft?.bores) || p.model3d || (p.part === "disc" && p.disc))) add("Zeichnung", "zeichnen.html");
+  const plan = (await stored("zeichnungsseite-planung", "autosave"))?.project;
+  if (plan?.pages?.some((s) => s.background || s.survey || some(s.elements))) add("Leitungsplan", "planung.html");
+  const asm = await stored("bkbcadx-baugruppe", "kv");
+  if (some(asm?.parts ?? asm?.doc?.parts)) add("Baugruppe", "baugruppe.html");
+  if (json("bkbcadx.struktur.v1")) add("Mindmap", "struktur.html");
+  if (json("zeichnungsseite:kuehllast")) add("Kühllast", "kuehllast.html");
+  if (json("bkbcadx.aufmass.v1")) add("Aufmaß mit der Kamera", "planung.html");
+  // Selbst geleitete Räume und Besprechungen: Das Recht zum Leiten liegt nur in diesem Browser
+  const PAGE = { mindmap: "struktur.html", plan: "planung.html", asm: "baugruppe.html" };
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i), s = k.startsWith("bkbcadx.live.v1.") ? json(k) : null;
+    if (s?.owner && !s.gone && (s.expires ?? s.at + 30 * 864e5) > Date.now()) add(`Gemeinsamer Raum „${s.title || "ohne Namen"}“`, PAGE[s.kind] ?? "struktur.html");
+  }
+  const talks = json("bkb-besprechung-meine");
+  if (Array.isArray(talks) && talks.some((t) => t?.leit && t.at > Date.now() - 30 * 864e5)) add("Deine Besprechungen", "besprechung.html");
+
+  if (!found.length) { location.replace(shop); return; }
+  const next = document.getElementById("weiter"); next.href = shop;
+  next.addEventListener("click", () => { try { localStorage.setItem("bkb-umgezogen", "1"); } catch { /* fragt beim nächsten Mal wieder */ } });
+  document.getElementById("liste").replaceChildren(...found.map(({ name, page }) => {
+    const li = document.createElement("li"), b = document.createElement("button");
+    b.type = "button"; b.textContent = "Öffnen"; b.setAttribute("aria-label", `${name} öffnen`);
+    b.addEventListener("click", () => { sessionStorage.setItem("bkb-hier", "1"); location.href = `../${page}`; });
+    li.append(Object.assign(document.createElement("span"), { textContent: name }), b);
+    return li;
+  }));
+  document.getElementById("seite").hidden = false;
+})();
+</script>
+</body>
+</html>
