@@ -8,15 +8,29 @@
 .op-chip.open small { color: #ffc866; opacity: 1; }
 .op-all { min-height: 44px; }
 .op-keep { display: block; margin-top: 0.25rem; padding: 0.15rem 0.4rem; font-size: 0.72rem; line-height: 1.2; white-space: normal; }
-.op-dlg { width: min(94vw, 40rem); max-height: 88vh; overflow: auto; }
+dialog.op-dlg.small-dialog { width: min(94vw, 44rem); max-width: none; max-height: 88vh; overflow: auto; }
 .op-none { margin: 0.2rem 0 0.8rem; color: #ffc866; }
 .op-error { color: #ff7b72; }
 .op-rows { display: grid; gap: 0.4rem; margin-bottom: 0.4rem; }
-.op-row { display: grid; grid-template-columns: minmax(0, 1fr) 6rem 8.5rem 2.6rem; gap: 0.4rem; align-items: center; }
+.op-row { display: grid; grid-template-columns: minmax(0, 1fr) 6rem 8.5rem 2.6rem 2.6rem; gap: 0.4rem; align-items: center; }
 .op-row input { width: 100%; box-sizing: border-box; }
 .op-row .num { text-align: right; }
 .op-per { font-size: 0.85rem; opacity: 0.8; }
 .op-row .op-del { min-height: 36px; padding: 0; }
-html.m .op-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px; padding-bottom: 0.6rem; border-bottom: 1px solid #3a4048; }
+html.m .op-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px 44px; padding-bottom: 0.6rem; border-bottom: 1px solid #3a4048; }
 html.m .op-row .op-name { grid-column: 1 / -1; }
 html.m .op-dlg input, html.m .op-dlg button, html.m .op-keep { min-height: 44px; font-size: 1rem; }
+/* Bausätze (kitsView.ts) */
+.ks-row { grid-template-columns: minmax(0, 1fr) 4rem 6rem 7.5rem 2.6rem; }
+.ks-row input[readonly] { opacity: 0.7; }
+.ks-star { min-height: 36px; padding: 0; font-size: 1.15rem; line-height: 1; }
+.ks-star[aria-pressed="true"] { color: #ffc866; }
+.ks-item { display: grid; grid-template-columns: minmax(0, 1fr) 44px; gap: 0.4rem; margin-bottom: 0.4rem; }
+.ks-tick { display: flex; gap: 0.6rem; align-items: center; min-height: 44px; margin-top: 0.4rem; }
+.ks-tick small { display: block; opacity: 0.8; }
+.ks-note { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; padding: 0.5rem 0.7rem; border: 1px solid #3f6b52; border-radius: 8px; font-size: 0.88rem; box-sizing: border-box; }
+.ks-note span { flex: 1 1 16rem; }
+.ks-chip b, .ks-open b { overflow-wrap: anywhere; }
+html.m .ks-row { grid-template-columns: 4.5rem minmax(0, 1fr) minmax(0, 1.2fr) 44px; }
+html.m .ks-row .ks-text { grid-column: 1 / -1; }
+html.m .ks-note button { min-height: 44px; }

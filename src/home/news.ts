@@ -17,6 +17,16 @@ export const NEWS: NewsItem[] = [
   {
     date: "2026-12-27",
     area: "Leitungsplanung",
+    title: "Bausätze: alles auf einmal ins Angebot",
+    text: "Fass zusammen, was immer zusammengehört, zum Beispiel Montage, Inbetriebnahme und Konsole als „Montage Satz 1“. Ein Tipp in „Angebot / Rechnung“, und alle Zeilen sind drin, dort änderst du sie frei. Mit dem Stern stehen Bausätze und Stundensätze oben in deinen Favoriten.",
+    image: "./news/bausaetze.webp",
+    imageAlt: "Der Bausatz „Montage Satz 1“ über den Positionen von einem Angebot, mit dem Knopf „Wieder rausnehmen“",
+    href: "./planung.html",
+    linkText: "Leitungsplanung öffnen",
+  },
+  {
+    date: "2026-12-27",
+    area: "Leitungsplanung",
     title: "Eigene Artikel und Stundensätze",
     text: "Leg in „Angebot / Rechnung“ einmal fest, was bei dir eine Stunde Montage, die Anfahrt oder eine Inbetriebnahme kostet. Stundensätze kannst du nennen, wie du willst. Danach reicht ein Tipp, und die Position steht mit deinem Preis im Angebot.",
     image: "./news/eigene-preise.webp",

@@ -18,6 +18,9 @@ import { onRights, rights } from "./appRights";
 import { appBar } from "./appBar";
 import { findOwn, kindOf, loadOwn, UNIT } from "./ownPrices";
 import { setupOwnPrices } from "./ownPricesView";
+import { sortOf, type KitLine } from "./kits";
+import { setupKits } from "./kitsView";
+import { askApp } from "./appSync";
 import { invoicePaid, loadEuer, saveEuer, setInvoicePaid } from "./euer";
 
 type Attrs = Record<string, string>;
@@ -91,6 +94,19 @@ export function setupSalesDialog(env: Env): { open: (id?: string) => void; openE
     changed: () => { app.changed(); if (dlg.open) render(); },
   });
 
+  const kits = setupKits({
+    money: parseMoney, toast: env.toast, doc: () => cur?.id ?? "", redraw: () => { if (dlg.open) render(); }, changed: () => { app.changed(); if (dlg.open) render(); },
+    // Maß und Ausführung stehen in der Beschreibung, ein Bausatz kennt nur eine Zeile Text
+    lines: () => { const fixed = loadOwn(); return (cur?.positions ?? []).filter((p) => p.line === "item" && p.title.trim()).map((p): KitLine => ({ text: findOwn(fixed, p.title, p.unit)?.text ?? [p.title.trim(), p.detail.trim()].filter(Boolean).join(", ").slice(0, 200), einheit: p.unit || UNIT.artikel, menge: p.qty ?? 1, einzel: p.price })); },
+    insert: (id, lines) => {
+      if (cur?.id !== id) return []; // inzwischen ein anderes Papier offen
+      const add = lines.map((z) => ({ ...newPos(company.defaultVat), qty: z.menge, unit: z.einheit, title: z.text, price: z.einzel, kind: kindOf({ text: z.text, sorte: sortOf(z.einheit) }) }));
+      upd((d) => { d.positions.push(...add); }); return add.map((p) => p.id);
+    },
+    remove: (ids) => upd((d) => { d.positions = d.positions.filter((p) => !ids.includes(p.id)); }, true),
+    prices: () => (app.connected() ? askApp : null),
+  });
+
   const salesFileName = () => `angebote-rechnungen-${env.today()}.json`;
   const saveSalesFile = () => {
     const url = URL.createObjectURL(new Blob([serializeSales(company, docs)], { type: "application/json" }));
@@ -137,6 +153,7 @@ export function setupSalesDialog(env: Env): { open: (id?: string) => void; openE
     docs.push(cur);
     persistDocs();
     render();
+    void kits.always();
   };
   const fillCustomer = (d: SalesDoc, p: AppCustomer) => Object.assign(d.customer, { name: p.name, street: p.strasse, zip: p.plz, city: p.ort, appId: p.id });
   btnNewOffer.addEventListener("click", () => create("angebot"));
@@ -334,7 +351,12 @@ export function setupSalesDialog(env: Env): { open: (id?: string) => void; openE
     const addText = h("button", { type: "button", id: "sl-add-text", text: "+ Zwischenüberschrift" });
     addText.addEventListener("click", () => upd((x) => { x.positions.push(newPos(company.defaultVat, "text")); }, true));
     out.push(h("div", { class: "edge-actions" }, fromBom, addItem, addFlat, addText));
-    out.push(own.bar());
+    const saveKit = h("button", { type: "button", id: "sl-save-kit", text: "Als Bausatz speichern", title: "Alle Positionen von hier unter einem Namen merken" });
+    saveKit.addEventListener("click", kits.saveFrom);
+    if (d.positions.some((p) => p.line === "item")) (out.at(-1) as HTMLElement).append(saveKit);
+    const favorites = [...kits.favorites(), ...own.favorites()];
+    if (favorites.length) out.push(h("div", { class: "op-bar", id: "ks-favorites", role: "group", "aria-label": "Favoriten" }, h("span", { class: "op-title", text: "★ Favoriten" }), ...favorites));
+    out.push(kits.bar(), own.bar());
     out.push(h("p", { class: "help", text: "Preise werden nie geschätzt: Ohne Einzelpreis bleibt die Position „offen“ und das PDF ist gesperrt. Reihenfolge mit ↑ ↓ ändern." }));
     const table = h("table", { class: "sl-pos", id: "sl-pos" });
     table.append(h("thead", {}, h("tr", {}, ...["Nr.", "Menge", "Einh.", "Bezeichnung / Beschreibung", "Einzelpreis €", "USt", "Art", "Gesamt", ""].map((t) => h("th", { text: t })))));
