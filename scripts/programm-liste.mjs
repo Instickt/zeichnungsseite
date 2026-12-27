@@ -39,7 +39,7 @@ write("programm.json", [...NEWS.map((n) => n.title), HOTFIX.title], files);
 
 // „Mein Studium“ ist ein eigenes Programm (desktop/studium/): nur seine Seite und alles, was sie lädt
 if (existsSync(join(DIR, "studium.html"))) {
-  const byPath = new Map(files.map((f) => [f.path, f])), need = new Set(["studium.html", ...["studium", "aktualisieren", "konto", "preload"].map((n) => `programm/${n}.cjs`), ...files.filter((f) => f.path.startsWith("studium/")).map((f) => f.path)]);
+  const byPath = new Map(files.map((f) => [f.path, f])), need = new Set(["studium.html", ...["studium", "aktualisieren", "konto", "preload", "rechtschreibung"].map((n) => `programm/${n}.cjs`), ...files.filter((f) => f.path.startsWith("studium/")).map((f) => f.path)]);
   for (const path of need) {
     if (!byPath.has(path)) { console.error(`Mein Studium: ${path} fehlt.`); process.exit(1); }
     if (!/\.(html|js|mjs|css)$/.test(path)) continue;

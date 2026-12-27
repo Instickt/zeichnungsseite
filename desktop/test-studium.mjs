@@ -3,6 +3,7 @@
 import { execFileSync } from "node:child_process";
 import { cpSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:https";
+import { createServer as createPlain } from "node:net";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -42,10 +43,12 @@ const server = createServer({ key: readFileSync(join(temp, "k.pem")), cert: read
   json({});
 });
 await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
+/** Alles andere landet hier: Das Programm darf ungefragt keinen weiteren Server ansprechen, vor allem keinen von Google */
+let strangers = 0; const other = createPlain((c) => { strangers++; c.on("error", () => {}); c.destroy(); }); await new Promise((ok) => other.listen(0, "127.0.0.1", ok));
 const MAP = ["instickt.github.io", "www.shop-bkb.de", "www.wixapis.com"].map((h) => `MAP ${h}:443 127.0.0.1:${server.address().port}`).join(", ");
 async function start(real = false) {
-  const app = await _electron.launch({ executablePath: program ?? createRequire(import.meta.url)("electron"), args: [...(program ? [] : [join(here, "studium")]), `--user-data-dir=${data}`, `--host-resolver-rules=${MAP}${real ? "" : ", MAP * 127.0.0.1:1"}`, "--ignore-certificate-errors", "--no-proxy-server", ...(process.platform === "linux" ? ["--no-sandbox"] : [])] });
-  await app.evaluate(({ shell, dialog }) => { globalThis.outside = []; globalThis.said = []; shell.openExternal = async (u) => { globalThis.outside.push(u); }; dialog.showMessageBox = async (o) => { globalThis.said.push([o.message, o.detail]); return { response: 1 }; }; });
+  const app = await _electron.launch({ executablePath: program ?? createRequire(import.meta.url)("electron"), args: [...(program ? [] : [join(here, "studium")]), `--user-data-dir=${data}`, `--host-resolver-rules=${MAP}${real ? "" : `", MAP * 127.0.0.1:${other.address().port}`}`, "--ignore-certificate-errors", "--no-proxy-server", ...(process.platform === "linux" ? ["--no-sandbox"] : [])] });
+  await app.evaluate(({ shell, dialog }) => { globalThis.outside = []; globalThis.said = []; shell.openExternal = async (u) => { globalThis.outside.push(u); }; dialog.showMessageBox = async (...x) => { const o = x.at(-1); globalThis.said.push([o.message, o.detail]); return { response: 1 }; }; });
   let page; await until(() => (page = app.windows().find((w) => w.url().startsWith(HOME)))); page.on("pageerror", (e) => errors.push(e.message)); await page.waitForSelector("#m h1");
   return { app, page };
 }
@@ -58,6 +61,9 @@ const shot = async (page, n) => { if (shots) { await page.waitForTimeout(500); a
 let a = await start();
 check("startet mit eigenem Namen und fragt nach dem Kundenkonto", await a.app.evaluate(({ app }) => app.getName()) === "Mein Studium" && /Kundenkonto/.test(await a.page.innerText("#m")));
 await shot(a.page, "1-start");
+const ASK = /Rechtschreibprüfung einschalten/;
+check("fragt einmal nach der Rechtschreibprüfung", ASK.test((await said(a))[0])); await a.page.waitForTimeout(2500);
+check("ohne Zustimmung keine Anfrage an Google", strangers === 0 && (await a.app.evaluate(({ session }) => session.defaultSession.getSpellCheckerLanguages())).length === 0, `${strangers}`);
 access = "da"; await a.page.click("#an");
 let login; await until(() => (login = a.app.windows().find((w) => w.url().includes("/api/auth/login")))); await login.click("#ja");
 check("angemeldet und freigeschaltet: es geht los", await until(async () => !(await a.page.evaluate(() => document.body.classList.contains("gast"))) && await a.page.locator("#ks").isVisible()));
@@ -80,9 +86,15 @@ check("Hinweis nennt, was neu ist", (await card(a.page)).includes(NEW) && !(awai
 await a.app.close(); a = await start();
 check("nach dem Neustart gilt das Update", /neu$/.test(await a.page.title()) && readdirSync(join(data, "web")).includes(list.version), await a.page.title());
 check("danach steht da, was dazugekommen ist", await until(async () => { const t = await card(a.page); return t.includes("Update installiert") && t.includes(NEW); }), await card(a.page)); await shot(a.page, "4-installiert");
+await a.page.waitForTimeout(2500); check("nach dem Neustart wird nicht noch einmal gefragt, weiter keine Anfrage", !(await a.app.evaluate(() => globalThis.said)).some(([m]) => ASK.test(m)) && strangers === 0, `${strangers}`);
 await menu(a, "neu"); check("Menü „Was ist neu?“", (await said(a))[1].includes(NEW));
 
 /* ---------- Ohne Internet ---------- */
+await a.app.evaluate(({ dialog }) => { const old = dialog.showMessageBox; dialog.showMessageBox = async (...x) => { await old(x.at(-1)); return { response: 0 }; }; }); await menu(a, "pruefung");
+check("im Menü eingeschaltet: erst Frage, dann Wörterbuch", ASK.test((await said(a))[0]) && await until(() => strangers > 0));
+await menu(a, "pruefung"); await a.page.waitForTimeout(1500); await a.app.close(); strangers = 0; a = await start(); await a.page.waitForTimeout(2500);
+check("wieder ausgeschaltet: nach dem Neustart keine Anfrage", strangers === 0, `${strangers}`);
+await a.page.locator("a", { hasText: "Lizenzhinweise" }).last().click({ noWaitAfter: true }); check("Lizenzhinweise gehen auf", await until(async () => /THIRD-PARTY/.test((await a.app.evaluate(() => globalThis.outside)).join())), (await a.app.evaluate(() => globalThis.outside)).join());
 await a.app.close(); online = false; a = await start(); await a.page.evaluate(() => { location.hash = "schreiben"; }); await a.page.waitForSelector("#text");
 check("ohne Internet: Arbeit ist da und lässt sich weiterschreiben", (await a.page.inputValue("#text")).includes("Geschrieben im Programm."));
 await a.app.evaluate(({ app }) => { app.emit("second-instance"); }); await a.page.waitForTimeout(500); check("noch einmal gestartet: kein zweites Fenster", a.app.windows().length === 1);
@@ -91,10 +103,10 @@ await a.app.close();
 
 /* ---------- Rechtschreibung: Das Wörterbuch kommt beim ersten Start von Google. Nur eine Auskunft, kein Fehler, wenn es nicht erreichbar ist. ---------- */
 if (process.env.WOERTERBUCH) {
-  a = await start(true); await a.page.evaluate(() => { location.hash = "schreiben"; }); await a.page.waitForSelector("#text");
+  writeFileSync(join(data, "rechtschreibung.json"), '{"an":true}'); a = await start(true); await a.page.evaluate(() => { location.hash = "schreiben"; }); await a.page.waitForSelector("#text");
   await a.app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0].webContents.on("context-menu", (_e, p) => { globalThis.words = [p.misspelledWord, ...p.dictionarySuggestions]; }); });
   let words = []; await until(async () => { await a.page.fill("#text", ""); await a.page.locator("#text").pressSequentially("Forschungsfrge "); await a.page.waitForTimeout(700); await a.page.locator("#text").click({ button: "right", position: { x: 40, y: 22 } }); await a.page.waitForTimeout(500); words = await a.app.evaluate(() => globalThis.words ?? []); await a.page.keyboard.press("Escape"); return words.length > 1; }, 40000);
   console.log(`INFO Vorschläge für „Forschungsfrge“: ${words.slice(1).join(", ") || "keine"}`); await a.app.close();
 }
-server.close();
+server.close(); other.close();
 console.log(failed ? `${failed} Fehler` : "Alles in Ordnung"); process.exit(failed ? 1 : 0);

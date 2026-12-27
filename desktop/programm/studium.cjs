@@ -6,6 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { setupUpdates } = require("./aktualisieren.cjs");
 const { setupAccount } = require("./konto.cjs");
+const { spelling } = require("./rechtschreibung.cjs");
 
 const NAME = "Mein Studium", ORIGIN = "https://instickt.github.io", BASE = "/zeichnungsseite/", PAGE = `${BASE}studium.html`, START = ORIGIN + PAGE, SHOP = "https://www.shop-bkb.de";
 /** Am PC gilt immer die Desktop-Ansicht (wie in main.cjs) */
@@ -64,6 +65,21 @@ function open(url = START) {
   return win;
 }
 
+/* ---------- Rechtschreibprüfung: aus, bis man sie einschaltet ---------- */
+const spellFile = () => path.join(app.getPath("userData"), "rechtschreibung.json");
+/** true, false oder null = noch nicht gefragt */
+function spellChoice() { try { const { an } = JSON.parse(fs.readFileSync(spellFile(), "utf8")); return typeof an === "boolean" ? an : null; } catch { return null; } }
+function setSpelling(on) {
+  fs.writeFileSync(spellFile(), JSON.stringify({ an: on }));
+  spelling(session.defaultSession, on);
+  const item = Menu.getApplicationMenu()?.getMenuItemById("pruefung"); if (item) item.checked = on;
+}
+async function askSpelling(win) {
+  const o = { type: "question", title: NAME, message: "Rechtschreibprüfung einschalten?", detail: "Dafür lädt das Programm einmal Wörterbücher von Google. Google sieht dabei deine IP-Adresse, aber nicht deine Texte. Geprüft wird auf deinem PC.\n\nÄndern kannst du das jederzeit im Menü „Bearbeiten“.", buttons: ["Einschalten", "Ohne Prüfung schreiben"], defaultId: 1, cancelId: 1, noLink: true };
+  const { response } = await (win && !win.isDestroyed() ? dialog.showMessageBox(win, o) : dialog.showMessageBox(o));
+  setSpelling(response === 0);
+}
+
 /** Rechtsklick: Vorschläge der Rechtschreibprüfung, Ausschneiden, Kopieren, Einfügen */
 function contextMenu(contents) {
   contents.on("context-menu", (_e, p) => {
@@ -115,12 +131,13 @@ function buildMenu(news) {
   const say = (message, detail) => void dialog.showMessageBox({ type: "info", title: NAME, message, detail });
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: "Programm", submenu: [{ label: "Mit Kundenkonto anmelden", click: (_i, win) => { void account.signIn(win); } }, { type: "separator" }, { role: "quit", label: "Beenden" }] },
-    { label: "Bearbeiten", submenu: [{ role: "undo", label: "Rückgängig" }, { role: "redo", label: "Wiederholen" }, { type: "separator" }, { role: "cut", label: "Ausschneiden" }, { role: "copy", label: "Kopieren" }, { role: "paste", label: "Einfügen" }] },
+    { label: "Bearbeiten", submenu: [{ role: "undo", label: "Rückgängig" }, { role: "redo", label: "Wiederholen" }, { type: "separator" }, { role: "cut", label: "Ausschneiden" }, { role: "copy", label: "Kopieren" }, { role: "paste", label: "Einfügen" }, { type: "separator" },
+      { id: "pruefung", type: "checkbox", label: "Rechtschreibprüfung", checked: spellChoice() === true, click: (item, win) => { if (item.checked) { item.checked = false; void askSpelling(win); } else setSpelling(false); } }] },
     { label: "Ansicht", submenu: [{ role: "zoomIn", label: "Größer" }, { role: "zoomOut", label: "Kleiner" }, { role: "resetZoom", label: "Normale Größe" }, { role: "togglefullscreen", label: "Vollbild" }] },
     { label: "Hilfe", submenu: [
       { id: "suchen", label: "Nach Updates suchen", click: () => { void search(); } },
       { id: "neu", label: "Was ist neu?", click: () => say("Zuletzt dazugekommen", news.slice(0, 6).map((t) => `• ${t}`).join("\n")) },
-      { label: "Über Mein Studium", click: () => say(`Mein Studium ${app.getVersion()}`, `${updates.built ? `Stand: ${new Date(updates.built).toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short" })}\n\n` : ""}Deine Arbeit liegt auf diesem PC. In dein Kundenkonto kommt sie erst, wenn du auf „Verbinden“ klickst. Internet braucht das Programm für den Abgleich, die Literatursuche, geteilte Links und Updates.`) },
+      { label: "Über Mein Studium", click: () => say(`Mein Studium ${app.getVersion()}`, `${updates.built ? `Stand: ${new Date(updates.built).toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short" })}\n\n` : ""}Deine Arbeit liegt auf diesem PC. In dein Kundenkonto kommt sie erst, wenn du auf „Verbinden“ klickst. Internet braucht das Programm für den Abgleich, die Literatursuche, geteilte Links, Updates und die Wörterbücher der Rechtschreibprüfung, wenn du sie einschaltest.`) },
     ] },
   ]));
 }
@@ -132,6 +149,8 @@ module.exports = (core) => {
   app.on("second-instance", () => open());
   app.on("window-all-closed", () => app.quit());
   void app.whenReady().then(async () => {
+    // Als Erstes, noch vor jedem Fenster
+    spelling(session.defaultSession, spellChoice() === true); spelling(session.fromPartition("persist:shop"), false);
     const ses = session.defaultSession, all = Array.isArray(core.list?.news) ? core.list.news.filter((t) => typeof t === "string") : [];
     // Nach einem Update steht in der Anzeige, was dazugekommen ist
     const seenFile = path.join(core.root, "neues.json"); let seen = null; try { seen = JSON.parse(fs.readFileSync(seenFile, "utf8")); } catch { /* erster Start */ }
@@ -140,12 +159,11 @@ module.exports = (core) => {
     account = setupAccount({ isOwn, toOwn, openOwn: open, openOutside });
     await account.ready;
     protocol.handle("https", serve);
-    ses.setSpellCheckerLanguages(["de", "en-US"].filter((l) => ses.availableSpellCheckerLanguages.includes(l)));
 
     const own = (fn) => (e) => { if (!isOwn(e.senderFrame?.url ?? "")) throw new Error("nicht erlaubt"); return fn(); };
     let fresh = core.fresh, good = false;
     ipcMain.handle("programm:update", own(() => {
-      if (!good) { good = true; core.confirm(); try { fs.writeFileSync(seenFile, JSON.stringify(all)); } catch { /* dann beim nächsten Mal */ } }
+      if (!good) { good = true; core.confirm(); try { fs.writeFileSync(seenFile, JSON.stringify(all)); } catch { /* dann beim nächsten Mal */ } if (spellChoice() === null) setTimeout(() => void askSpelling(main), 1500); }
       const first = fresh; fresh = false;
       return first && updates.state === "aktuell" ? { state: "installiert", percent: 0, later: false, news: added } : info();
     }));

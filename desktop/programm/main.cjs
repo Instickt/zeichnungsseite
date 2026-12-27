@@ -10,6 +10,7 @@ const path = require("node:path");
 const { setupUpdates } = require("./aktualisieren.cjs");
 const { setupProjects } = require("./projekte.cjs");
 const { setupAccount } = require("./konto.cjs");
+const { spelling } = require("./rechtschreibung.cjs");
 
 const ORIGIN = "https://instickt.github.io";
 const BASE = "/zeichnungsseite/";
@@ -238,6 +239,7 @@ module.exports = (core) => {
 
   void app.whenReady().then(async () => {
     const ses = session.defaultSession;
+    spelling(ses, false); spelling(session.fromPartition("persist:shop"), false);
     updates = setupUpdates({
       core, base: `${ORIGIN}${BASE}`,
       onState: () => { later = false; tellAll(); },

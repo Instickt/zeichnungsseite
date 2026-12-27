@@ -26,6 +26,7 @@ Online-Adresse aus, deshalb gehen Einladungslinks auch auf dem Handy und im Brow
   oder Programm davon etwas Neues, `NEEDS` in `scripts/programm-liste.mjs` und `LEVEL` in `start.cjs` erhöhen.
 - **„Mein Studium“** ist ein zweites, eigenes Programm: `studium/` (Setup) und `programm/studium.cjs`. Kern, Updates, Konto und Anzeige sind
   dieselben. Seine Seiten und Updates stehen in `studium/programm.json` auf der Webseite, das sind nur `studium.html` und was sie lädt.
+  Die Rechtschreibprüfung ist aus, bis man zustimmt: Electron holt das Wörterbuch bei Google (`programm/rechtschreibung.cjs`, gilt auch für bkbCAD X).
   Was ein Update bringt, steht in `src/studium/neues.ts`. Setup-Datei: `npm run setup:studium`, Prüfung: `test-studium.mjs`.
 - „Zuletzt geöffnet“ auf der Startseite: Stand und Vorschaubild jedes Projekts liegen in den Benutzerdaten unter `projekte/`
   (`programm/projekte.cjs`, Gegenstück in `src/desktop.ts` und `src/home/recentFiles.ts`). Gespeichert wird in „Dokumente\bkbCAD X“.

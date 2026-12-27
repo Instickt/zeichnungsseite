@@ -78,6 +78,10 @@ jobs:
           $exe = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter 'Mein Studium.exe' | Select-Object -First 1
           if (-not $exe) { throw 'Programm nach dem Installieren nicht gefunden' }
           if (-not (Test-Path "$([Environment]::GetFolderPath('Desktop'))/Mein Studium.lnk")) { throw 'Symbol auf dem Desktop fehlt' }
+          $p = Start-Process $exe.FullName -PassThru
+          Start-Sleep 12
+          Stop-Process -Id $p.Id -Force
+          if (-not (Test-Path "$env:APPDATA/Mein Studium/rechtschreibung.json") -and -not (Test-Path "$env:APPDATA/Mein Studium/Preferences")) { throw 'Daten liegen nicht unter %APPDATA%\Mein Studium' }
           $env:WOERTERBUCH = '1'
           node test-studium.mjs $exe.FullName
           if ($LASTEXITCODE) { exit 1 }
