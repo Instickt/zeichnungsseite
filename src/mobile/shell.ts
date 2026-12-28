@@ -422,12 +422,13 @@ function appShell(): void {
   // Hilfe-Leiste beim ersten Besuch einmal kurz zeigen? Nein – Platz zum Arbeiten geht vor. Der „?“-Knopf pulsiert einmal.
   infoBtn.classList.add("m-hello");
   setTimeout(() => infoBtn.classList.remove("m-hello"), 4200);
-  // Kühllast: Ergebnis-Leiste statt Hilfe; nach „Berechnen“ geht sie von selbst auf
+  // Kühllast: Ergebnis-Leiste statt Hilfe; nach „Berechnen“ geht sie von selbst auf. Fehlen noch Pflichtangaben, geht sie zu,
+  // sonst verdeckt sie das Formular, in dem man weitermachen soll.
   if (document.getElementById("kl-result")) {
     infoBtn.replaceChildren(icon("calc", 21));
     infoBtn.setAttribute("aria-label", "Ergebnis");
     document.getElementById("kl-calc")?.addEventListener("click", () => setTimeout(() => {
-      if (!document.querySelector(".kl-form .invalid")) sheet("info");
+      sheet(document.querySelector(".kl-form .invalid, #kl-status.warn") ? null : "info");
     }, 60));
   }
 }

@@ -454,11 +454,22 @@ function renderOutline(): void {
   $("doc-title").textContent = room ? `Kühllast — ${room}` : "Kühllast-Abschätzung";
 }
 
+/** Erste Pflichtangabe, die noch fehlt (gleiche Reihenfolge wie im Formular). */
+function firstMissing(): HTMLElement | null {
+  const empty = (v: number | null, min: number) => v === null || !Number.isFinite(v) || v < min;
+  const id = empty(input.area, Number.MIN_VALUE) ? "kl-area"
+    : empty(input.height, Number.MIN_VALUE) ? "kl-height"
+    : !input.exterior.length && !input.roofExterior ? "kl-exterior"
+    : !input.noWindows && (!input.windows.length || input.windows.some((w) => windowArea(w) === null)) ? "kl-windows"
+    : !input.noWindows && input.shading === "" ? "kl-shading" : "kl-persons";
+  return document.getElementById(id);
+}
+
 function calculateNow(): void {
   const miss = requiredMissing(input);
   if (miss.length) {
     toast(`Für die Berechnung fehlen noch: ${miss.join(", ")}.`, true);
-    $("kl-sec-required").scrollIntoView({ behavior: "smooth", block: "start" });
+    firstMissing()?.scrollIntoView({ behavior: "smooth", block: "center" });
     return;
   }
   result = calculate(input);
