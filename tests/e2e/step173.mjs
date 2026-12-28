@@ -45,7 +45,7 @@ await h.tap("#pl-stand-go"); await h.waitForSelector("#au-go"); await shot(h, "s
 const phase = () => h.evaluate(() => window.__aufmass.phase), survey = () => h.evaluate(() => JSON.parse(JSON.stringify(window.__aufmass.survey))), text = (q) => h.textContent(q);
 let me = [2000, 2000, 1500];
 const look = async (p) => { await h.evaluate(async ([a, b]) => { const v = ([x, y, z]) => ({ x, y, z }); window.__sim.look(v(a), v(b)); for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame); }, [me, p]); await h.waitForTimeout(80); };
-const corners = async (name) => { for (let i = 0; i < 4 && (await phase()) === "stand"; i++) { const c = await h.evaluate(() => window.__aufmass.stand); await look(haus(c[0])); if (!i) await shot(h, name); await h.tap("#au-main"); await h.waitForTimeout(200); } };
+const corners = async (name) => { for (let i = 0; i < 4 && (await phase()) === "stand"; i++) { const c = await h.evaluate(() => window.__aufmass.stand); await look(haus(c[0])); if (!i) await shot(h, name); await h.tap("#au-main"); await h.waitForTimeout(200); } if ((await phase()) === "align") { await h.tap("#au-main"); await h.waitForTimeout(200); } };
 await h.tap("#au-go"); await h.waitForFunction(() => window.__aufmass?.phase === "stand"); await corners("ecke");
 r.check("zwei Ecken: Standort berichtigt sich von selbst", await h.evaluate(([x, y]) => { const t = window.__aufmass.frame.t; return Math.hypot(t.x - x, t.y - y) < 30; }, [plan(me).x, plan(me).y]), JSON.stringify(await h.evaluate(() => window.__aufmass.frame)));
 await shot(h, "womit"); await h.tap("#au-first-line"); await look([1000, 300, 400]); await shot(h, "anfang"); await h.tap("#au-main");
