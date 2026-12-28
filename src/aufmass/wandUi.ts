@@ -6,7 +6,8 @@ import type { DeviceKind } from "../plan/model";
 import { openingsIn, frontOf, type OpeningBox } from "./openings";
 import { emptySurvey, type Survey } from "./survey";
 import type { Shape } from "./shape";
-import { v3 } from "./geo";
+import { v3, type V3 } from "./geo";
+import { between, clash, facingWall, placeRooms, type Place, type Plot } from "./haus";
 import { guide } from "./guide";
 import { fmt, parseM } from "./text";
 import { cornerOf, cornerOfTwo, diagonalOf, edgeOf, lengthSeen, middle, onWall, placeOn, project, roomOf, solve, tiltOf, viewOf, type Mark, type Photo, type Pose, type Pt, type Solved, type Tilt, type WallSize } from "./wandfoto";
@@ -34,13 +35,22 @@ export interface WallHost { box: HTMLElement; close(): void; back(): void; done(
 export function openWalls(host: WallHost): { stop(): void } {
   const { box } = host; let outside = false, /** so viele Wände drinnen: Wer nur durch eine Wand geht, braucht nicht den ganzen Raum */ part: 1 | 2 | 4 = 4, square = true, L: (number | null)[] = [null, null, null, null], height: number | null = null, diag: number | null = null, shots: (WallShot | null)[] = [null, null, null, null], stream: MediaStream | null = null, off: (() => void) | null = null;
   try { const o = JSON.parse(localStorage.getItem(K_DIMS) ?? "null") as { L: number[]; height: number; diag: number | null; square: boolean; outside: boolean; part?: number } | null; if (o && Array.isArray(o.L)) { L = [0, 1, 2, 3].map((i) => (o.L[i] > 0 ? o.L[i] : null)); height = o.height > 0 ? o.height : null; diag = o.diag ?? null; square = o.square !== false; outside = !!o.outside; part = o.part === 1 || o.part === 2 ? o.part : 4; } } catch { /* egal */ }
+  /** Alle Räume; der gerade offene steht in den Variablen oben und kommt beim Wechseln mit `keepRoom` zurück in die Liste */
+  interface Room { name: string; put: Place | null; part: 1 | 2 | 4; square: boolean; L: (number | null)[]; height: number | null; diag: number | null; shots: (WallShot | null)[] }
+  let rooms: Room[] = [], cur = 0, name = "Raum 1", put: Place | null = null;
+  const keepRoom = () => { rooms[cur] = { name, put, part, square, L: [...L], height, diag, shots }; };
+  const openRoom = (k: number) => { cur = k; ({ name, put, part, square, height, diag, shots } = rooms[k]); L = [...rooms[k].L]; };
+  const fresh = (): (WallShot | null)[] => [null, null, null, null];
+  const ptsOf = (o: Room): V3[] => roomOf(o.square ? [o.L[0] ?? 0, o.L[1] ?? 0] : o.L.map((x) => x ?? 0), o.square ? null : o.diag ?? 0)!;
+  /** ganzes Haus, nur bei ganzen Räumen */
+  const plots = (): Plot[] => { keepRoom(); return rooms.map((o) => ({ pts: ptsOf(o), put: o.put })); };
   const count = () => (outside ? 1 : part), single = () => count() === 1, lenOf = (i: number): number => (square && !outside ? L[i % 2] : L[i]) ?? 0, /** Wand gegenüber der Kamera ist so weit weg, wie die nächste lang ist; das weiß man nur beim ganzen Raum */ deepOf = (i: number) => (count() === 4 ? lenOf(i + 1) : undefined), size = (i: number): WallSize => ({ len: lenOf(i), height: height ?? 2500 });
-  const keep = () => { try { localStorage.setItem(K_DIMS, JSON.stringify({ L, height, diag, square, outside, part })); } catch { /* voll */ } };
+  const keep = () => { if (cur) return; try { localStorage.setItem(K_DIMS, JSON.stringify({ L, height, diag, square, outside, part })); } catch { /* voll */ } };
   const corners = () => (single() ? [v3(0, 0, 0), v3(L[0] ?? 0, 0, 0)] : part === 2 ? cornerOfTwo(L[0] ?? 0, L[1] ?? 0, square ? null : diag ?? 0) : roomOf(square ? [L[0] ?? 0, L[1] ?? 0] : L.map((x) => x ?? 0), square ? null : diag ?? 0));
   const quiet = () => { stream?.getTracks().forEach((t) => t.stop()); stream = null; off?.(); off = null; };
-  const head = (title: string, back: () => void) => { const b = h("button", { type: "button", class: "au-x", id: "wf-back", "aria-label": "Zurück" }, "‹"), x = h("button", { type: "button", class: "au-x", "aria-label": "Schließen" }, "✕"); b.addEventListener("click", () => { quiet(); back(); }); x.addEventListener("click", () => { if (shots.some(Boolean) && !box.querySelector("#wf-leave")) { leave(); return; } quiet(); host.close(); }); return h("header", {}, b, h("h2", { text: title }), x); };
+  const head = (title: string, back: () => void) => { const b = h("button", { type: "button", class: "au-x", id: "wf-back", "aria-label": "Zurück" }, "‹"), x = h("button", { type: "button", class: "au-x", "aria-label": "Schließen" }, "✕"); b.addEventListener("click", () => { quiet(); back(); }); x.addEventListener("click", () => { if ((shots.some(Boolean) || rooms.length > 1) && !box.querySelector("#wf-leave")) { leave(); return; } quiet(); host.close(); }); return h("header", {}, b, h("h2", { text: title }), x); };
   const show = (cls: string, ...c: Node[]) => { box.className = `au-start ${cls}`; box.replaceChildren(...c); box.scrollTop = 0; };
-  function leave(): void { const old = [...box.childNodes], cls = box.className; show("wf", h("header", {}, h("h2", { text: "Wirklich beenden?" })), h("p", { class: "au-p", id: "wf-leave", text: "Die Fotos und was du darauf markiert hast gehen verloren. Die Raummaße bleiben gespeichert." }), row(btn("Beenden", () => { quiet(); host.close(); }, "", "wf-quit"), btn("Weiter messen", () => { box.className = cls; box.replaceChildren(...old); }, "primary", "wf-stay"))); }
+  function leave(): void { const old = [...box.childNodes], cls = box.className; show("wf", h("header", {}, h("h2", { text: "Wirklich beenden?" })), h("p", { class: "au-p", id: "wf-leave", text: "Fotos, weitere Räume und alles, was du eingetragen hast, gehen verloren. Die Maße vom ersten Raum bleiben gespeichert." }), row(btn("Beenden", () => { quiet(); host.close(); }, "", "wf-quit"), btn("Weiter messen", () => { box.className = cls; box.replaceChildren(...old); }, "primary", "wf-stay"))); }
 
   /* ---------- Grundriss mit Wandnummern ---------- */
   function plan(on = -1, tap?: (i: number) => void): SVGElement {
@@ -57,10 +67,46 @@ export function openWalls(host: WallHost): { stop(): void } {
     return svg;
   }
 
+  /** Draufsicht auf alle Räume; `plus` = freie Wände zum Anhängen, `ghost` = Raum, der gerade dazukommt */
+  function house(tap?: (k: number) => void, plus?: (to: number, wall: number) => void, ghost?: { pts: V3[]; bad: boolean }): SVGElement {
+    const R = plots(), H = placeRooms(R), all = [...H.flat(), ...(ghost?.pts ?? [])], xs = all.map((p) => p.x), ys = all.map((p) => p.y), pad = plus ? 34 : 14, x0 = Math.min(...xs), y1 = Math.max(...ys), k = Math.min((320 - 2 * pad) / (Math.max(...xs) - x0), (210 - 2 * pad) / (y1 - Math.min(...ys))), ox = 160 - ((Math.max(...xs) - x0) * k) / 2, oy = 105 - ((y1 - Math.min(...ys)) * k) / 2, at = (p: { x: number; y: number }) => ({ x: ox + (p.x - x0) * k, y: oy + (y1 - p.y) * k });
+    const svg = S("svg", { class: "wf-plan wf-house", viewBox: "0 0 320 210", role: "img", "aria-label": `Draufsicht mit ${R.length === 1 ? "einem Raum" : `${R.length} Räumen`}` }), path = (P: V3[]) => `M${P.map(at).map((p) => `${p.x} ${p.y}`).join("L")}Z`;
+    H.forEach((P, i) => {
+      const g = S("g", { class: `wf-hr${i === cur && !plus ? " on" : ""}`, "data-room": `${i + 1}` }), m = at(middle(P)), wide = (Math.max(...P.map((p) => p.x)) - Math.min(...P.map((p) => p.x))) * k; g.append(S("path", { d: path(P) }), S("text", { x: `${m.x}`, y: `${m.y + 5}`, "font-size": `${Math.max(8, Math.min(14, wide / (rooms[i].name.length * 0.62)))}` }, rooms[i].name)); if (tap) g.addEventListener("click", () => tap(i)); svg.append(g);
+    });
+    if (ghost) svg.append(S("path", { class: `wf-ghost${ghost.bad ? " bad" : ""}`, d: path(ghost.pts) }));
+    if (plus) H.forEach((P, i) => between(R, i).forEach((used, w) => { if (used !== null) return; const a = at(P[w]), b = at(P[(w + 1) % P.length]), l = Math.hypot(b.x - a.x, b.y - a.y) || 1, x = (a.x + b.x) / 2 + ((b.y - a.y) / l) * 17, y = (a.y + b.y) / 2 - ((b.x - a.x) / l) * 17, g = S("g", { class: "wf-plus", "data-plus": `${i + 1}-${w + 1}`, role: "button", "aria-label": `An ${rooms[i].name}, Wand ${w + 1}` }); g.append(S("circle", { class: "hit", cx: `${x}`, cy: `${y}`, r: "20" }), S("circle", { cx: `${x}`, cy: `${y}`, r: "12" }), S("path", { d: `M${x - 5} ${y}h10M${x} ${y - 5}v10` })); g.addEventListener("click", () => plus(i, w)); svg.append(g); }));
+    return svg;
+  }
+  /* ---------- Nächsten Raum anhängen ---------- */
+  /** Zwei Räume, die ineinander liegen (etwa nach neuen Maßen vom ersten Raum) */
+  function overlap(): string { const H = placeRooms(plots()); for (let i = 0; i < H.length; i++) for (let j = i + 1; j < H.length; j++) if (clash(H[i], H[j])) return `„${rooms[i].name}“ und „${rooms[j].name}“`; return ""; }
+  function where(): void {
+    quiet(); show("wf", head("Nächster Raum", overview), h("p", { class: "au-q", text: "An welcher Wand liegt er?" }), h("div", { class: "wf-pic wf-pic-big" }, house(undefined, (to, wall) => attach(to, wall))), h("p", { class: "au-p", text: "Tippe auf das Plus an der Wand, hinter der es weitergeht." }));
+  }
+  /** Maße und Lage eines angehängten Raums; `edit` = er steht schon */
+  function attach(to: number, wall: number, edit = false): void {
+    quiet(); if (!edit) keepRoom(); const j = facingWall(wall), a = j % 2 ? 1 : 0, old = edit ? rooms[cur] : null, host = ptsOf(rooms[to]), hostLen = Math.hypot(host[(wall + 1) % 4].x - host[wall].x, host[(wall + 1) % 4].y - host[wall].y);
+    const A = num("wf-r-a", comma(old ? old.L[a]! : Math.round(hostLen)), "Länge an dieser Wand"), B = num("wf-r-b", old ? comma(old.L[1 - a]!) : "", "Tiefe, von der Wand weg"), Z = num("wf-r-h", comma((old ?? rooms[to]).height ?? 2500), "Höhe bis zur Decke"), G = num("wf-r-gap", comma(old?.put?.gap ?? 120), "Dicke der Wand dazwischen"), V = num("wf-r-shift", comma(Math.abs(old?.put?.shift ?? 0)), "Versatz"), n = h("input", { type: "text", id: "wf-r-name", autocomplete: "off", value: old?.name ?? `Raum ${rooms.length + 1}`, maxlength: "24" });
+    let right = (old?.put?.shift ?? 0) >= 0; const pic = h("div", { class: "wf-pic" }), note = h("p", { class: "au-p", id: "wf-r-note", role: "status" });
+    const mm = (f: { i: HTMLInputElement }) => { const v = Number(f.i.value.trim().replace(",", ".")); return f.i.value.trim() && v >= 0 ? v * 1000 : null; };
+    const dir = h("div", { class: "wf-parts wf-two", role: "group", "aria-label": "Versatz wohin?" }, ...([[true, "Nach rechts"], [false, "Nach links"]] as const).map(([v, text]) => { const b = h("button", { type: "button", id: v ? "wf-r-right" : "wf-r-left", "aria-pressed": String(right === v) }, text); b.addEventListener("click", () => { right = v; for (const c of dir.children) c.setAttribute("aria-pressed", String(c === b)); paint(); }); return b; }));
+    /** gelesene Maße, null = es fehlt noch etwas */
+    const read = (): Room | null => { const x = parseM(A.i.value), y = parseM(B.i.value), z = parseM(Z.i.value), g = mm(G), v = mm(V); if (!x || !y || !z || x < 300 || y < 300 || z < 1000 || g === null || g > 1500 || v === null) return null; const M: (number | null)[] = [null, null, null, null]; M[a] = x; M[1 - a] = y; return { name: n.value.trim() || `Raum ${edit ? cur + 1 : rooms.length + 1}`, put: { to, wall, shift: right ? v : -v, gap: g }, part: 4, square: true, L: M, height: z, diag: null, shots: old && old.L[0] === M[0] && old.L[1] === M[1] && old.height === z ? old.shots : fresh() }; };
+    /** Räume mit dem neuen, dazu ob er einen anderen überschneidet */
+    const tryIt = (o: Room) => { const list = edit ? rooms.map((x, i) => (i === cur ? o : x)) : [...rooms, o], P = placeRooms(list.map((x) => ({ pts: ptsOf(x), put: x.put }))), k = edit ? cur : list.length - 1, bad = P.flatMap((q, i) => P.slice(i + 1).map((w, d) => [i, i + 1 + d, clash(q, w)] as const)).find((x) => x[2]) ?? null, l = o.put!.shift, apart = l >= hostLen || l + o.L[a]! <= 0; return { me: P[k], bad: bad ? list[bad[0] === k ? bad[1] : bad[0]].name : null, apart }; };
+    const paint = () => { const o = read(), x = o && tryIt(o); note.className = "au-p"; note.textContent = ""; if (x?.bad || x?.apart) { note.classList.add("wf-bad"); note.textContent = x.bad ? `Der Raum überschneidet „${x.bad}“. Prüfe Maße und Versatz.` : "So liegt der Raum nicht mehr an der Wand. Der Versatz ist zu groß."; } pic.replaceChildren(house(undefined, undefined, x ? { pts: x.me, bad: !!x.bad || x.apart } : undefined)); };
+    for (const f of [A, B, Z, G, V]) { f.i.addEventListener("input", paint); f.i.addEventListener("change", paint); }
+    const go = btn(edit ? "Übernehmen" : "Raum anhängen", () => { const o = read(), x = o && tryIt(o); if (!o || !x) { note.className = "au-p wf-bad"; note.textContent = "Bitte Länge, Tiefe und Höhe in Metern eintragen."; note.scrollIntoView({ block: "nearest" }); return; } if (x.bad || x.apart) { paint(); note.scrollIntoView({ block: "nearest" }); return; } if (edit) rooms[cur] = o; else rooms.push(o); openRoom(edit ? cur : rooms.length - 1); host_share(); overview(); }, "primary", "wf-r-go");
+    const child = edit && rooms.some((x) => x.put?.to === cur), del = edit && !child ? [btn("Raum entfernen", () => { const k = cur; rooms.splice(k, 1); for (const x of rooms) if (x.put && x.put.to > k) x.put = { ...x.put, to: x.put.to - 1 }; openRoom(Math.min(to, rooms.length - 1)); host_share(); overview(); }, "", "wf-r-del")] : [];
+    show("wf", head(edit ? name : `Raum an Wand ${wall + 1} von ${rooms[to].name}`, edit ? overview : where), pic, h("label", { class: "au-num wf-name" }, h("span", { text: "Name" }), n), A.el, B.el, Z.el, G.el, V.el, dir, h("p", { class: "au-p", text: `Der Versatz zählt ab dem linken Ende der Wand, wenn du in „${rooms[to].name}“ davorstehst. Bei 0 beginnen beide Räume dort.` }), note, row(...del, go)); paint();
+  }
+  const host_share = () => host.share(build());
+
   /* ---------- 1. Maße ---------- */
   function dims(): void {
     quiet(); const pic = h("div", { class: "wf-pic" }), note = h("p", { class: "au-p au-mode", id: "wf-note", role: "status" }); note.hidden = true;
-    const way = (o: boolean, g: "raum" | "geraet", title: string, text: string) => { const b = h("button", { type: "button", class: `au-card${outside === o ? " on" : ""}`, "data-side": o ? "aussen" : "innen", "aria-pressed": String(outside === o) }, guide(g), h("b", { text: title }), h("span", { text })); b.addEventListener("click", () => { if (outside !== o) { outside = o; shots = [null, null, null, null]; dims(); } }); return b; };
+    const more = rooms.length > 1, way = (o: boolean, g: "raum" | "geraet", title: string, text: string) => { const b = h("button", { type: "button", class: `au-card${outside === o ? " on" : ""}`, "data-side": o ? "aussen" : "innen", "aria-pressed": String(outside === o) }, guide(g), h("b", { text: title }), h("span", { text })); b.addEventListener("click", () => { if (outside !== o) { outside = o; shots = [null, null, null, null]; dims(); } }); return b; };
     const F = outside ? [num("wf-l0", L[0] ? comma(L[0]) : "", "Breite der Hauswand")] : part === 1 ? [num("wf-l0", L[0] ? comma(L[0]) : "", "Breite der Wand")] : part === 2 ? [0, 1].map((i) => num(`wf-l${i}`, L[i] ? comma(L[i]!) : "", `Wand ${i + 1}`)) : square ? [num("wf-l0", L[0] ? comma(L[0]) : "", "Länge (Wand 1)"), num("wf-l1", L[1] ? comma(L[1]) : "", "Breite (Wand 2)")] : [0, 1, 2, 3].map((i) => num(`wf-l${i}`, L[i] ? comma(L[i]!) : "", `Wand ${i + 1}`)), H = num("wf-h", height ? comma(height) : "", outside ? "Höhe bis zur Dachkante" : "Höhe bis zur Decke"), D = num("wf-d", diag ? comma(diag) : "", square ? "Diagonale nachgemessen" : part === 2 ? "Vom freien Ende der Wand 1 zum freien Ende der Wand 2" : "Diagonale, von links an Wand 1 schräg gegenüber", square ? "freiwillig" : "offen");
     const check = h("p", { class: "au-p", id: "wf-check" }), box_ = h("input", { type: "checkbox", id: "wf-square" }); box_.checked = square; box_.addEventListener("change", () => { read(); square = box_.checked; if (!square && part === 4) { L[2] ??= L[0]; L[3] ??= L[1]; } shots = [null, null, null, null]; dims(); });
     const read = () => { F.forEach((f, i) => { const v = parseM(f.i.value); if (v !== L[i]) { L[i] = v; shots = [null, null, null, null]; } }); const z = parseM(H.i.value); if (z !== height) { height = z; shots = [null, null, null, null]; } if (!single()) diag = parseM(D.i.value); };
@@ -79,8 +125,8 @@ export function openWalls(host: WallHost): { stop(): void } {
       if (!corners()) { tell("Die Maße passen nicht zusammen. Bitte Wände und Diagonale nachmessen."); return; }
       keep(); if (outside) camera(0); else overview();
     }, "primary", "wf-go");
-    show("wf", head("Wand für Wand", host.back), h("p", { class: "au-q", text: "Wo misst du?" }), h("div", { class: "au-pick" }, way(false, "raum", "Innen", "Raum oder einzelne Wände"), way(true, "geraet", "Außen", "Eine Hauswand")),
-      ...(outside ? [] : [h("div", { class: "wf-parts", role: "group", "aria-label": "Wie viele Wände brauchst du?" }, ...([[1, "Eine Wand"], [2, "Zwei Wände"], [4, "Ganzer Raum"]] as const).map(([n, text]) => { const b = h("button", { type: "button", id: `wf-part-${n}`, "aria-pressed": String(part === n) }, text); b.addEventListener("click", () => { if (part === n) return; read(); part = n; shots = [null, null, null, null]; keep(); dims(); }); return b; }))]),
+    show("wf", head(more ? name : "Wand für Wand", more ? overview : host.back), ...(more ? [] : [h("p", { class: "au-q", text: "Wo misst du?" })]), ...(more ? [] : [h("div", { class: "au-pick" }, way(false, "raum", "Innen", "Raum oder einzelne Wände"), way(true, "geraet", "Außen", "Eine Hauswand"))]),
+      ...(outside || more ? [] : [h("div", { class: "wf-parts", role: "group", "aria-label": "Wie viele Wände brauchst du?" }, ...([[1, "Eine Wand"], [2, "Zwei Wände"], [4, "Ganzer Raum"]] as const).map(([n, text]) => { const b = h("button", { type: "button", id: `wf-part-${n}`, "aria-pressed": String(part === n) }, text); b.addEventListener("click", () => { if (part === n) return; read(); part = n; shots = [null, null, null, null]; keep(); dims(); }); return b; }))]),
       pic, h("p", { class: "au-p", text: outside ? "Miss die Hauswand mit Laser oder Maßband." : part === 1 ? "Genügt, wenn die Leitung nur durch diese Wand geht, zum Beispiel direkt zum Außengerät." : part === 2 ? "Die zwei Wände stoßen in einer Ecke aneinander. Wand 1 ist links von der Ecke, Wand 2 rechts." : "Miss mit dem Laser. Wand 1 suchst du dir aus, danach geht es rechts herum weiter." }), ...F.map((f) => f.el), H.el,
       ...(single() ? [] : [h("label", { class: "au-check" }, box_, h("span", { text: part === 2 ? "Die Ecke ist rechtwinklig" : "Alle Ecken sind rechtwinklig" })), ...(part === 2 && square ? [] : [D.el, check])]), note, row(go));
     paint();
@@ -91,25 +137,30 @@ export function openWalls(host: WallHost): { stop(): void } {
     quiet(); const n = count(), next = [0, 1, 2, 3].slice(0, n).find((i) => !shots[i]?.ready), list = h("div", { class: "wf-list" }), any = shots.some((x) => x?.ready);
     for (let i = 0; i < n; i++) { const s = shots[i], b = h("button", { type: "button", class: `wf-item${s?.ready ? " ok" : ""}`, "data-wall": `${i + 1}` }, h("b", { text: outside ? "Hauswand" : `Wand ${i + 1}` }), h("span", { text: s?.ready ? (s.items.length ? s.items.map((x) => NAMES[x.kind]).join(", ") : "Foto fertig, nichts markiert") : "Antippen: Fenster, Tür oder Gerät eintragen" }), h("em", { text: fmt(lenOf(i)) })); b.addEventListener("click", () => (s?.ready ? items(i) : s ? align(i) : drawn(i))); list.append(b); }
     const out = (then: "plan" | "3d") => () => { quiet(); host.done(build(), then); };
-    show("wf", head(outside ? "Hauswand" : single() ? "Deine Wand" : "Deine Wände", dims), h("div", { class: "wf-pic" }, plan(next ?? -1, (i) => (shots[i]?.ready ? items(i) : drawn(i)))),
+    show("wf", head(outside ? "Hauswand" : single() ? "Deine Wand" : rooms.length > 1 ? name : "Deine Wände", () => (cur ? (keepRoom(), openRoom(0), overview()) : dims())), ...(rooms.length > 1 ? [h("div", { class: "wf-pic" }, house((k) => { keepRoom(); openRoom(k); overview(); })), h("p", { class: "au-p", text: "Tippe einen Raum an, um seine Wände zu öffnen." })] : []), h("div", { class: "wf-pic" }, plan(next ?? -1, (i) => (shots[i]?.ready ? items(i) : drawn(i)))),
       ...(host.go ? [row(btn("Weiter mit der Kamera", () => { quiet(); host.go!(build()); }, "primary", "wf-cam-go")), h("p", { class: "au-p", text: "Du zeigst, wo du stehst, und ziehst dann die Leitung." })] : []),
       ...(next !== undefined ? [row(btn(outside ? "Hauswand fotografieren" : `Wand ${next + 1} fotografieren`, () => camera(next), host.go ? "" : "primary", "wf-next"))] : []), list,
       ...(next !== undefined && !any ? [h("p", { class: "au-p", text: "Tippe eine Wand an und trag Fenster, Türen oder Geräte mit Maßen ein. Mit einem Foto kannst du sie auch einfach anzeigen." })] : []),
+      ...(!outside && part === 4 ? [...(overlap() ? [h("p", { class: "au-p wf-bad", id: "wf-overlap", text: `${overlap()} überschneiden sich. Prüfe Maße und Versatz.` })] : []), row(...(put ? [btn("Maße und Lage", () => { keepRoom(); attach(put!.to, put!.wall, true); }, "", "wf-r-edit")] : []), btn("Nächsten Raum anhängen", () => { keepRoom(); where(); }, "", "wf-add-room"))] : []),
       row(btn("Plan ansehen (2D)", out("plan"), next === undefined && !host.go ? "primary" : "", "wf-plan-go"), btn("3D-Ansicht", out("3d"), "", "wf-3d-go")));
   }
   /** Aufmaß daraus, wie es auch die anderen Wege liefern */
   function build(): Survey {
-    const s = emptySurvey(outside ? "Außen" : "Raum 1"), P = corners()!, r = s.rooms[0].id, at = single() ? v3((L[0] ?? 0) / 2, -3000, 0) : part === 2 ? middle([P[0], P[2]]) : middle(P), boxes: OpeningBox[] = [];
-    const x: Shape = { id: `e${Date.now().toString(36)}`, room: r, pts: P, height, typed: true, at, ...(single() ? { wall: true, open: true } : part === 2 ? { open: true, ...(square ? { right: [null, true, null] } : {}) } : { ...(square ? { right: [true, true, true, true] } : {}) }), openings: boxes };
-    let holes = 0, dev = 0;
-    shots.slice(0, count()).forEach((w, i) => w?.ready && w.items.forEach((o, k) => {
-      const cx = (o.x0 + o.x1) / 2, id = `f${i}${k}${Date.now().toString(36)}`;
-      if (o.kind === "window" || o.kind === "door") { boxes.push({ wall: i, kind: o.kind, x0: o.x0, x1: o.x1, z0: o.kind === "door" ? 0 : o.z0, z1: o.z1 }); return; }
-      const q = placeOn(x, i, cx, o.kind === "loch" ? (o.z0 + o.z1) / 2 : o.z0), surf = { kind: "wand" as const, n: q.n };
-      if (o.kind === "loch") s.holes.push({ id: `h${id}`, n: ++holes, p: q.p, surf, thickness: null, room: r });
-      else { const kind: DeviceKind = outside ? "aussengeraet" : "wandgeraet"; s.devices.push({ id: `d${id}`, kind, label: `${outside ? "AG" : "WG"} ${++dev}`, p: q.p, surf, room: r }); }
-    }));
-    s.shapes = [x]; s.scaled = true; s.rough = true; s.fit = false; return s;
+    const s = emptySurvey(outside ? "Außen" : name), stamp = Date.now().toString(36); keepRoom(); let holes = 0, dev = 0;
+    const full = !outside && part === 4, R = full ? plots() : [], H = full ? placeRooms(R) : [corners()!]; if (full) s.rooms = rooms.map((o, i) => ({ ...(i ? { id: `r${i}${stamp}` } : s.rooms[0]), name: o.name, floor: 0 }));
+    s.shapes = H.map((P, n) => {
+      const o = full ? rooms[n] : rooms[cur], r = s.rooms[full ? n : 0].id, at = single() ? v3((L[0] ?? 0) / 2, -3000, 0) : part === 2 ? middle([P[0], P[2]]) : middle(P), boxes: OpeningBox[] = [], thick = full && R.length > 1 ? between(R, n) : null;
+      const x: Shape = { id: `e${n || ""}${stamp}`, room: r, pts: P, height: o.height, typed: true, at, ...(thick?.some((v) => v !== null) ? { thick } : {}), ...(single() ? { wall: true, open: true } : part === 2 ? { open: true, ...(square ? { right: [null, true, null] } : {}) } : { ...(o.square ? { right: [true, true, true, true] } : {}) }), openings: boxes };
+      o.shots.slice(0, count()).forEach((w, i) => w?.ready && w.items.forEach((q0, k) => {
+        const cx = (q0.x0 + q0.x1) / 2, id = `f${n}${i}${k}${stamp}`;
+        if (q0.kind === "window" || q0.kind === "door") { boxes.push({ wall: i, kind: q0.kind, x0: q0.x0, x1: q0.x1, z0: q0.kind === "door" ? 0 : q0.z0, z1: q0.z1 }); return; }
+        const q = placeOn(x, i, cx, q0.kind === "loch" ? (q0.z0 + q0.z1) / 2 : q0.z0), surf = { kind: "wand" as const, n: q.n };
+        if (q0.kind === "loch") s.holes.push({ id: `h${id}`, n: ++holes, p: q.p, surf, thickness: thick?.[i] ?? null, room: r });
+        else { const kind: DeviceKind = outside ? "aussengeraet" : "wandgeraet"; s.devices.push({ id: `d${id}`, kind, label: `${outside ? "AG" : "WG"} ${++dev}`, p: q.p, surf, room: r }); }
+      }));
+      return x;
+    });
+    s.scaled = true; s.rough = true; s.fit = false; return s;
   }
 
   /* ---------- Wand ohne Foto: gerade von vorn gezeichnet, mit einem Raster alle 50 cm ---------- */

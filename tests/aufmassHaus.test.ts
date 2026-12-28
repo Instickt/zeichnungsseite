@@ -1,0 +1,33 @@
+import { describe, expect, it } from "vitest";
+import { between, clash, placeRooms, type Plot } from "../src/aufmass/haus";
+import { roomOf, middle } from "../src/aufmass/wandfoto";
+import { emptySurvey } from "../src/aufmass/survey";
+import { autoWalls } from "../src/aufmass/walls";
+import { planPage } from "../src/aufmass/toPlan";
+
+const room = (a: number, b: number) => roomOf([a, b], null)!, A: Plot = { pts: room(5000, 4000), put: null };
+const box = (P: { x: number; y: number }[]) => [Math.min(...P.map((p) => p.x)), Math.min(...P.map((p) => p.y)), Math.max(...P.map((p) => p.x)), Math.max(...P.map((p) => p.y))];
+describe("Räume zu einem Haus zusammensetzen", () => {
+  it("oben, rechts, unten, links, mit Versatz von links", () => {
+    const at = (wall: number, a: number, b: number, shift: number) => box(placeRooms([A, { pts: room(a, b), put: { to: 0, wall, shift, gap: 120 } }])[1]);
+    expect(at(0, 3000, 2000, 500)).toEqual([500, 4120, 3500, 6120]);
+    expect(at(1, 2000, 3000, 0)).toEqual([5120, 1000, 7120, 4000]);
+    expect(at(2, 3000, 2000, 0)).toEqual([2000, -2120, 5000, -120]);
+    expect(at(3, 2000, 3000, 500)).toEqual([-2120, 500, -120, 3500]);
+  });
+  it("dritter Raum hängt am zweiten; Überschneidung fällt auf", () => {
+    const R: Plot[] = [A, { pts: room(3000, 4000), put: { to: 0, wall: 1, shift: 0, gap: 240 } }, { pts: room(3000, 2000), put: { to: 1, wall: 0, shift: 0, gap: 120 } }], P = placeRooms(R);
+    expect(box(P[2])).toEqual([5240, 4120, 8240, 6120]); expect(clash(P[0], P[1])).toBe(false); expect(clash(P[1], P[2])).toBe(false); expect(between(R, 1)).toEqual([120, null, null, 240]);
+    expect(clash(P[0], placeRooms([...R, { pts: room(9000, 2000), put: { to: 2, wall: 3, shift: -1900, gap: 0 } }])[3])).toBe(true);
+  });
+  it("schiefer Raum: Der nächste liegt trotzdem bündig an der Wand", () => {
+    const S: Plot = { pts: roomOf([5000, 4000, 4500, 3600], 6200)!, put: null }, P = placeRooms([S, { pts: room(3000, 3000), put: { to: 0, wall: 2, shift: 0, gap: 120 } }]); expect(clash(P[0], P[1])).toBe(false);
+    const [a, b] = [P[0][2], P[0][3]], l = Math.hypot(b.x - a.x, b.y - a.y), far = (p: { x: number; y: number }) => ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) / l; expect(far(P[1][0])).toBeCloseTo(120, 0); expect(far(P[1][1])).toBeCloseTo(120, 0);
+  });
+  it("zwischen zwei Räumen steht genau eine Wand, mit der Tür darin", () => {
+    const R: Plot[] = [A, { pts: room(3000, 3000), put: { to: 0, wall: 1, shift: 0, gap: 240 } }], P = placeRooms(R), s = emptySurvey("Raum 1"); s.rooms.push({ id: "r2", name: "Raum 2", floor: 0 });
+    s.shapes = P.map((pts, i) => ({ id: `e${i}`, room: s.rooms[i].id, pts, height: 2500, typed: true, at: middle(pts), thick: between(R, i), openings: i ? [] : [{ wall: 1, kind: "door" as const, x0: 500, x1: 1400, z0: 0, z1: 2000 }] }));
+    const W = autoWalls(s); expect(W.length).toBe(7); expect(box(W.find((w) => w.of?.length === 2)!.points)).toEqual([5000, -120, 5240, 4120]);
+    const { page } = planPage(s, "x"); expect(page.elements.filter((e) => e.type === "opening").length).toBe(1); expect(page.elements.filter((e) => e.type === "wall").length).toBe(7);
+  });
+});

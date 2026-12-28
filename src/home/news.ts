@@ -17,6 +17,16 @@ export const NEWS: NewsItem[] = [
   {
     date: "2026-12-28",
     area: "Leitungsplanung",
+    title: "Aufmaß: den nächsten Raum anhängen",
+    text: "Steht der erste Raum, tippst du in der Draufsicht auf das Plus an der Wand, hinter der es weitergeht. Länge, Tiefe und Wanddicke eintippen, und der nächste Raum hängt an der richtigen Stelle. So entsteht aus ein paar Lasermaßen das ganze Stockwerk, und die Leitung ziehst du danach von Raum zu Raum.",
+    image: "./news/raum-anhaengen.webp",
+    imageAlt: "Drei Handybilder: Plus an den Wänden vom Raum, Maße vom Bad und drei Räume in der Draufsicht",
+    href: "./planung.html",
+    linkText: "Zur Leitungsplanung",
+  },
+  {
+    date: "2026-12-28",
+    area: "Leitungsplanung",
     title: "Kamera: Ecken in die echten Ecken ziehen",
     text: "Tipp die Raummaße ein, stell dich hin und zieh die gelben Punkte im Kamerabild in die echten Ecken, oben oder unten. Dann liegen Wände und Leitung dort, wo sie hingehören, und die Maße bleiben genau. Für eine Leitung direkt durch die Wand genügen jetzt auch eine oder zwei Wände. Fenster und Türen trägst du ohne Foto mit Maßen ein.",
     image: "./news/ecken-ziehen.webp",
