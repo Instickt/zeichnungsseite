@@ -42,6 +42,6 @@ describe("Räume zu einem Haus zusammensetzen", () => {
     const s = emptySurvey("Raum 1"), r = s.rooms[0].id, n = { x: 1, y: 0, z: 0 }, surf = { kind: "wand" as const, n }, P = placeRooms([A, { pts: room(3000, 6000), put: { to: 0, wall: 1, shift: 0, gap: 120 } }]), low = Math.min(...P[1].map((p) => p.y));
     s.shapes = P.map((pts, i) => ({ id: `e${i}`, room: r, pts, height: 2500, typed: true, at: { x: 0, y: 0, z: 0 }, thick: i ? [null, null, null, 120] : [null, 120, null, null], openings: [] }));
     s.holes = [{ id: "h", n: 1, p: { x: 5120, y: low + 500, z: 1500 }, surf, thickness: 120, room: r }] as unknown as typeof s.holes;
-    const w = autoWalls(s); expect(w).toHaveLength(7); expect(w.flatMap((x) => x.holes)).toHaveLength(1);
+    const w = autoWalls(s); expect(w).toHaveLength(7); const both = w.filter((x) => x.holes.length); expect(both).toHaveLength(1); expect(both[0].room!.len).toBe(6000);
   });
 });

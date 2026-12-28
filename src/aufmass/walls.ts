@@ -66,7 +66,7 @@ export function autoWalls(s: Survey): AutoWall[] {
   for (const h of holes) { const w = out.find((x) => on(x, h.surf.n, h.p)); if (w) { touch(w, h.p, 0, 300); const q = farSide(h, h.thickness); w.holes.push(v3((h.p.x + q.x) / 2, (h.p.y + q.y) / 2, h.p.z)); } }
   // Aufgenommene Räume: Wo schon eine Wand mit Leitung steht, gilt deren Lage und der Raum gibt Länge und Höhe vor
   const plain: AutoWall[] = [], used = new Set<W>();
-  const pairs: { w: AutoWall; a: V3; b: V3; u: V3; out: V3; t: number }[] = [];
+  const pairs: { w: AutoWall; a: V3; b: V3; u: V3; out: V3; t: number; /** Raumecken ohne Zuschlag an den Außenecken */ in: V3[] }[] = [];
   for (const x of shapes(s)) edgesOf(x).forEach((e, i) => {
     const h = x.height ?? SHOW.height, base = e.a.z, len = dist(e.a, e.b), side = e.convex.map((c) => (c ? SHOW.thickness : 0)), mid = add(e.a, sub(e.b, e.a), 0.5);
     const w = out.find((y) => { const k = dot(y.n, e.out), d = dot(y.n, mid) - y.c, p = dot(y.u, e.a), q = dot(y.u, e.b); return Math.abs(k) > 0.98 && Math.min(Math.abs(d), Math.abs(d + (y.t ?? 0))) < SAME_ROOM && Math.max(p, q) > y.lo && Math.min(p, q) < y.hi; });
@@ -82,11 +82,11 @@ export function autoWalls(s: Survey): AutoWall[] {
     // Zwei Räume teilen sich diese Wand: Sie steht nur einmal da und reicht so weit wie beide zusammen
     const twin = known === null ? undefined : pairs.find((y) => dot(y.out, e.out) < -0.999 && y.t === t && Math.abs(dot(y.out, sub(e.a, y.a)) - t) < 5 && Math.max(dot(y.u, a), dot(y.u, b)) > dot(y.u, y.a) && Math.min(dot(y.u, a), dot(y.u, b)) < dot(y.u, y.b));
     if (twin) {
-      const q = [twin.a, twin.b, a, b].map((p) => dot(twin.u, sub(p, twin.a))), A = add(twin.a, twin.u, Math.min(...q)), B = add(twin.a, twin.u, Math.max(...q)); twin.a = A; twin.b = B;
-      Object.assign(twin.w, { points: [R(A), R(B), R(add(B, twin.out, t)), R(add(A, twin.out, t))], top: Math.max(twin.w.top, base + h, ...drill.map((g) => g.z + 200)), holes: [...twin.w.holes, ...drill.filter((g) => !twin.w.holes.some((o) => dist(o, g) < 1))], of: [...twin.w.of!, of] }); return;
+      const q = [twin.a, twin.b, a, b].map((p) => dot(twin.u, sub(p, twin.a))), A = add(twin.a, twin.u, Math.min(...q)), B = add(twin.a, twin.u, Math.max(...q)); twin.a = A; twin.b = B; twin.in.push(e.a, e.b); const span = twin.in.map((p) => dot(twin.u, p));
+      Object.assign(twin.w, { points: [R(A), R(B), R(add(B, twin.out, t)), R(add(A, twin.out, t))], top: Math.max(twin.w.top, base + h, ...drill.map((g) => g.z + 200)), room: { ...twin.w.room!, len: Math.max(...span) - Math.min(...span) }, holes: [...twin.w.holes, ...drill.filter((g) => !twin.w.holes.some((o) => dist(o, g) < 1))], of: [...twin.w.of!, of] }); return;
     }
     plain.push({ id: `wand-${x.id}-${i}`, points: [R(a), R(b), R(add(b, e.out, t)), R(add(a, e.out, t))], base, top: Math.max(base + h, ...drill.map((g) => g.z + 200)), holes: drill, room: { out: e.out, len, ...(x.typed ? { typed: true } : {}) }, of: [of] });
-    if (known !== null) pairs.push({ w: plain[plain.length - 1], a, b, u, out: e.out, t });
+    if (known !== null) pairs.push({ w: plain[plain.length - 1], a, b, u, out: e.out, t, in: [e.a, e.b] });
   });
   return [...out.filter((w) => !used.has(w)).map((w) => {
     // eine Ecke begrenzt die Wand, außer es ist dahinter noch etwas gemessen
