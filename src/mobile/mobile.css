@@ -343,6 +343,8 @@ html.m body.m-ui.kl-app .kl-status-group .group { padding: 0 !important; justify
 html.m body.m-ui.kl-app .kl-status { max-width: none !important; width: 100%; font-size: 0.78rem; line-height: 1.3; padding: 6px 12px; border-radius: 14px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
   display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 html.m body.m-ui.kl-app .bkb-bar #kl-calc { max-width: none; }
+/* Hinweis unten über dem Dock in ganzer Breite, damit er kein Eingabefeld verdeckt */
+html.m body.m-ui.kl-app .toast { top: auto; bottom: calc(var(--m-dock-h, 110px) + 8px); width: calc(100vw - 16px); max-width: 32rem; box-sizing: border-box; z-index: 60; }
 html.m body.m-ui.kl-app .kl-form input[type="text"], html.m body.m-ui.kl-app .kl-form select { min-height: 46px; font-size: 16px; }
 html.m body.m-ui.kl-app .kl-form input[type="checkbox"], html.m body.m-ui.kl-app .kl-form input[type="radio"] { width: 22px; height: 22px; }
 html.m body.m-ui.kl-app .kl-result.m-sheet { padding: 12px 14px 20px; }
