@@ -1359,7 +1359,8 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
   close.addEventListener("click", () => {
     if (phase.k === "cal") { stopCal(); return; }
     if (phase.k === "room" && shape()!.pts.length < 2) { s.shapes = s.shapes?.filter((x) => x.pts.length > 1); }
-    if (!begunAny(s)) { host.drop?.(); shut(); return; }
+    // Nur Fenster oder Türen gezeigt: Die stehen schon im Plan und bleiben
+    if (!begunAny(s)) { if (!gapsAdded.length) host.drop?.(); shut(); return; }
     if (onward) { showSheet("Zurück zum Plan?", row(btn("Übernehmen und zum Plan", () => { shut(); host.update?.(s, "plan"); }, "primary", "au-keep")), row(btn("Verwerfen", () => { host.drop?.(); shut(); }), btn("Weiter messen", () => { hideSheet(); if (phase.k === "idle") spotSheet(); }))); return; }
     showSheet("Aufmaß unterbrechen?", h("p", { class: "au-p", text: "Der Stand bleibt auf diesem Handy gespeichert. Beim nächsten Öffnen kannst du weitermachen." }), row(btn("Unterbrechen", () => { save(); shut(); }, "primary"), btn("Weiter messen", () => { hideSheet(); if (phase.k === "idle") spotSheet(); })));
   });

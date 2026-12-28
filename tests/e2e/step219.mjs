@@ -27,6 +27,7 @@ const run = async (name, view, touch) => {
   // Tür in die gemeinsame Wand, vom Bad aus gesehen
   await p.locator('[data-wall="4"]').first().scrollIntoViewIfNeeded(); await tap('[data-wall="4"]'); await p.waitForSelector("#wf-add-door"); await tap("#wf-add-door"); await set({ "wf-w": "0,90", "wf-hh": "2,00", "wf-x": "0,50" }); await tap("#wf-item-ok"); await tap("#wf-wall-ok"); await p.waitForSelector("#wf-plan-go"); await shot("tuer");
   await tap("#wf-back"); r.check(say("zurück führt zum ersten Raum"), /Raum 1/.test(await p.textContent(".au-start h2")));
+  await tap("#wf-back"); await p.waitForSelector("#wf-l0"); await set({ "wf-l0": "" }); await tap("#wf-back"); await p.waitForSelector("#wf-add-room"); r.check(say("Maß gelöscht und zurück: das alte Maß gilt weiter"), /5,55/.test(await p.textContent(".au-start")));
   await tap("#wf-plan-go"); await p.waitForFunction(() => !document.querySelector("#aufmass")); await p.waitForTimeout(700); await shot("plan");
   const got = await p.evaluate(() => { const E = window.__plan.editor.page.elements, w = E.filter((e) => e.type === "wall"), d = E.filter((e) => e.type === "opening"); return { walls: w.map((e) => [...["points","thickness","width"].map((k) => e[k]).filter(Boolean)]), doors: d.map((e) => [e.kind, e.width, e.at]) }; });
   r.check(say("sieben Wände statt acht, eine Tür"), got.walls.length === 7 && got.doors.length === 1 && got.doors[0][0] === "door", JSON.stringify(got)); 

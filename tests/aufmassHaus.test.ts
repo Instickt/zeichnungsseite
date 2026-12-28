@@ -38,4 +38,10 @@ describe("Räume zu einem Haus zusammensetzen", () => {
     const w = autoWalls(s), east = w.filter((x) => x.points.some((p) => p.x > 5130)); expect(w).toHaveLength(4); expect(east).toHaveLength(1);
     expect(box(east[0].points).filter((_v, i) => i % 2 === 0)).toEqual([5000, 5300]); expect(east[0].holes).toHaveLength(1);
   });
+  it("Loch in dem Teil der gemeinsamen Wand, der nur zum zweiten Raum gehört", () => {
+    const s = emptySurvey("Raum 1"), r = s.rooms[0].id, n = { x: 1, y: 0, z: 0 }, surf = { kind: "wand" as const, n }, P = placeRooms([A, { pts: room(3000, 6000), put: { to: 0, wall: 1, shift: 0, gap: 120 } }]), low = Math.min(...P[1].map((p) => p.y));
+    s.shapes = P.map((pts, i) => ({ id: `e${i}`, room: r, pts, height: 2500, typed: true, at: { x: 0, y: 0, z: 0 }, thick: i ? [null, null, null, 120] : [null, 120, null, null], openings: [] }));
+    s.holes = [{ id: "h", n: 1, p: { x: 5120, y: low + 500, z: 1500 }, surf, thickness: 120, room: r }] as unknown as typeof s.holes;
+    const w = autoWalls(s); expect(w).toHaveLength(7); expect(w.flatMap((x) => x.holes)).toHaveLength(1);
+  });
 });

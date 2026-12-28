@@ -83,7 +83,7 @@ export function autoWalls(s: Survey): AutoWall[] {
     const twin = known === null ? undefined : pairs.find((y) => dot(y.out, e.out) < -0.999 && y.t === t && Math.abs(dot(y.out, sub(e.a, y.a)) - t) < 5 && Math.max(dot(y.u, a), dot(y.u, b)) > dot(y.u, y.a) && Math.min(dot(y.u, a), dot(y.u, b)) < dot(y.u, y.b));
     if (twin) {
       const q = [twin.a, twin.b, a, b].map((p) => dot(twin.u, sub(p, twin.a))), A = add(twin.a, twin.u, Math.min(...q)), B = add(twin.a, twin.u, Math.max(...q)); twin.a = A; twin.b = B;
-      Object.assign(twin.w, { points: [R(A), R(B), R(add(B, twin.out, t)), R(add(A, twin.out, t))], top: Math.max(twin.w.top, base + h), of: [...twin.w.of!, of] }); return;
+      Object.assign(twin.w, { points: [R(A), R(B), R(add(B, twin.out, t)), R(add(A, twin.out, t))], top: Math.max(twin.w.top, base + h, ...drill.map((g) => g.z + 200)), holes: [...twin.w.holes, ...drill.filter((g) => !twin.w.holes.some((o) => dist(o, g) < 1))], of: [...twin.w.of!, of] }); return;
     }
     plain.push({ id: `wand-${x.id}-${i}`, points: [R(a), R(b), R(add(b, e.out, t)), R(add(a, e.out, t))], base, top: Math.max(base + h, ...drill.map((g) => g.z + 200)), holes: drill, room: { out: e.out, len, ...(x.typed ? { typed: true } : {}) }, of: [of] });
     if (known !== null) pairs.push({ w: plain[plain.length - 1], a, b, u, out: e.out, t });

@@ -56,14 +56,16 @@ export function gapInto(page: PlanPage, yaw: number, g: NewGap, id: string): Ope
   const firm = new Set(firmWalls(page).map((w) => w.id)), only = { ...page, elements: page.elements.filter((e) => e.type !== "wall" || firm.has(e.id)) }, p = turn({ ...g.at, z: 0 }, yaw);
   const s = levelsOf(page).filter((l) => l.height < g.floor + 1000 && l.height > g.floor - 1000).map((l) => snapToWall(only, l.id, p, 60, g.width)).filter((x) => !!x).sort((a, b) => a.dist - b.dist)[0];
   if (!s) return "An dieser Stelle steht im Plan keine Wand.";
-  const o: Opening = { id, type: "opening", kind: g.kind, wallId: s.wall.id, at: { x: Math.round(s.at.x), y: Math.round(s.at.y) }, angle: s.angle, width: g.width, height: g.height, sill: g.kind === "door" ? null : g.sill, flip: 0, ...(s.wall.level ? { level: s.wall.level } : {}) }, me = openingGeo(o, s.wall)!;
+  // Die Brüstung zählt im Plan ab dem Fuß der Wand, gemessen ist sie ab dem Fußboden
+  const sill = g.kind === "door" ? 0 : g.sill + g.floor - levelOfElement(page, s.wall).height; if (sill < 0) return "Das liegt unter dem Fuß der Wand. Prüfe die Unterkante.";
+  const o: Opening = { id, type: "opening", kind: g.kind, wallId: s.wall.id, at: { x: Math.round(s.at.x), y: Math.round(s.at.y) }, angle: s.angle, width: g.width, height: g.height, sill: g.kind === "door" ? null : sill, flip: 0, ...(s.wall.level ? { level: s.wall.level } : {}) }, me = openingGeo(o, s.wall)!;
   const long = Math.max(...outlineOf(s.wall).map((q) => (q.x - me.at.x) * me.u.x + (q.y - me.at.y) * me.u.y)) + Math.max(...outlineOf(s.wall).map((q) => (me.at.x - q.x) * me.u.x + (me.at.y - q.y) * me.u.y));
   if (g.width > long - 1) return "So breit ist die Wand nicht. Prüfe die Breite.";
-  if (s.wall.height && g.sill + g.height > s.wall.height + 5) return `Das ragt über die Wand hinaus. Sie ist ${(s.wall.height / 1000).toFixed(2).replace(".", ",")} m hoch.`;
+  if (s.wall.height && sill + g.height > s.wall.height + 5) return `Das ragt über die Wand hinaus. Sie ist ${(s.wall.height / 1000).toFixed(2).replace(".", ",")} m hoch.`;
   for (const e of page.elements) if (e.type === "opening" && e.wallId === s.wall.id) {
     const x = openingGeo(e, s.wall), k = openingSize(e); if (!x || Math.abs(x.u.x * me.u.x + x.u.y * me.u.y) < 0.9) continue;
     const c = { x: x.at.x + (x.n.x * x.depth) / 2, y: x.at.y + (x.n.y * x.depth) / 2 }, d = Math.abs((c.x - me.at.x) * me.u.x + (c.y - me.at.y) * me.u.y);
-    if (d < (x.width + g.width) / 2 - 20 && g.sill < k.sill + k.height - 20 && g.sill + g.height > k.sill + 20) return `Dort ist im Plan schon ${e.kind === "door" ? "eine Tür" : "ein Fenster"}.`;
+    if (d < (x.width + g.width) / 2 - 20 && sill < k.sill + k.height - 20 && sill + g.height > k.sill + 20) return `Dort ist im Plan schon ${e.kind === "door" ? "eine Tür" : "ein Fenster"}.`;
   }
   return o;
 }
