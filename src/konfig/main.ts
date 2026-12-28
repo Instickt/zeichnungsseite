@@ -29,6 +29,7 @@ async function run(v: View, test: "" | "angebot" | "konto"): Promise<void> {
   const E: Record<string, Record<string, Val>> = Object.fromEntries([...mine].map(([id, x]) => [id, valuesFor(x, mass.eigen[id])])); let made: Result | null = null;
   /** Welche Vorhänge der Lieferant anbietet; ?art=falt im Link wählt einen davon vor */
   const arts = artsOf(v.konf), want = q.get("art") as Art | null; if (want && arts.includes(want)) C.art = want; if (!arts.includes(C.art)) C.art = arts[0];
+  /** Vorhang, Tor oder Tür offen? */
   let open = false;
   /** Streifenbreite selbst gewählt? Sonst richtet sie sich nach der Höhe */
   let own = mass.breite;
@@ -38,7 +39,12 @@ async function run(v: View, test: "" | "angebot" | "konto"): Promise<void> {
   const mark = h("img", { class: "kf-logo", alt: v.name }), nav = h("nav", { "aria-label": "Konfiguratoren" }), title = h("h1"), sub = h("p", { class: "kf-sub" }), form = h("form", { class: "kf-form", novalidate: "" }), view = h("div", { class: "kf-3d", role: "img" }), hints = h("div", { class: "kf-hinweis", role: "status" }), rows = h("div", { class: "kf-zeilen" }), total = h("div", { class: "kf-summe" });
   const ask = btn("Anfragen", () => openAsk(), "kf-k", "kf-ask"), bar = h("div", { class: "kf-bar" }, h("span", { role: "status" }), btn("Anfragen", () => openAsk(), "kf-k", "kf-ask-m")), say = h("div", { class: "kf-say", role: "status", hidden: "" });
   let timer = 0; const tell = (t: string) => { say.textContent = t; say.hidden = false; clearTimeout(timer); timer = window.setTimeout(() => (say.hidden = true), 4500); };
-  const swing = btn("Öffnen", () => { open = !open; swing.textContent = open ? "Schließen" : "Öffnen"; show3d(); }, "kf-auf", "kf-auf"); swing.hidden = true;
+  const swing = btn("Öffnen", () => { clearTimeout(demo); move(); }, "kf-auf", "kf-auf"); swing.hidden = true;
+  const fixed = () => on === "streifen" && C.art === "fest", name = () => (swing.textContent = fixed() ? "Durchgehen" : open ? "Schließen" : "Öffnen"), move = () => { if (!fixed()) open = !open; name(); show3d(fixed()); };
+  /** Beim ersten Blick auf eine Bauart geht sie von selbst einmal auf und wieder zu */
+  let demo = 0; const play = () => { clearTimeout(demo); if (swing.hidden || matchMedia("(prefers-reduced-motion: reduce)").matches) return; demo = window.setTimeout(() => { if (open) return; move(); if (!fixed()) demo = window.setTimeout(() => open && move(), 3200); }, 900); };
+  /** Antippen vom Bild macht dasselbe wie der Knopf, Ziehen dreht es nur */
+  let tap: [number, number, number] | null = null; view.addEventListener("pointerdown", (e) => (tap = e.isPrimary ? [e.clientX, e.clientY, e.timeStamp] : null)); view.addEventListener("pointerup", (e) => { if (tap && !swing.hidden && Math.hypot(e.clientX - tap[0], e.clientY - tap[1]) < 8 && e.timeStamp - tap[2] < 400) swing.click(); tap = null; });
   form.addEventListener("submit", (e) => e.preventDefault());
   const legal = [v.imprint && h("a", { href: v.imprint, target: "_blank", rel: "noopener", text: "Impressum" }), v.privacy && h("a", { href: v.privacy, target: "_blank", rel: "noopener", text: "Datenschutz" })].filter((x): x is HTMLAnchorElement => !!x);
   root.append(...(frame ? [] : [h("header", { class: "kf-top" }, h("div", {}, mark, ...(v.phone ? [h("a", { href: `tel:${v.phone.replace(/[^\d+]/g, "")}`, text: v.phone })] : [])))]),
@@ -80,7 +86,7 @@ async function run(v: View, test: "" | "angebot" | "konto"): Promise<void> {
       group("2. Wie groß ist sie?", num("Breite", "cm", () => D.b, (n) => (D.b = n), { min: 200, max: 2500, step: 50 }), num("Höhe", "cm", () => D.h, (n) => (D.h = n), { min: 300, max: 4000, step: 50 }), num("Dicke", "mm", () => D.d, (n) => (D.d = n), { min: 5, max: 200, step: 5, k: 1 }), num("Gewicht", "kg", () => D.kg, (n) => (D.kg = n), { min: 1, max: 500, step: 5, k: 1, empty: "geschätzt" })),
     ],
     streifen: () => [
-      ...(arts.length > 1 ? [group("Welcher Vorhang?", one<Art>("Bauart", () => ARTEN.filter((x) => arts.includes(x.id)).map((x) => [x.id, x.name, x.text]), () => C.art, (x) => { C.art = x; own = false; }))] : []),
+      ...(arts.length > 1 ? [group("Welcher Vorhang?", one<Art>("Bauart", () => ARTEN.filter((x) => arts.includes(x.id)).map((x) => [x.id, x.name, x.text]), () => C.art, (x) => { C.art = x; own = open = false; play(); }))] : []),
       group("Deine Öffnung", num("Breite", "cm", () => C.b, (n) => (C.b = n), { min: 400, max: 8000, step: 50 }), num("Höhe", "cm", () => C.h, (n) => (C.h = n), { min: 500, max: 6000, step: 50 }), one("Wo kommt der Vorhang hin?", () => (C.art === "tor" ? [] : [["vor", "Vor die Öffnung", "an die Wand"], ["in", "In die Öffnung", "unter den Sturz"]]), () => C.lage, (x) => (C.lage = x))),
       only4(["schiebe", "falt"], group("Wie geht er auf?", one("Richtung", () => [["links", "Nach links"], ["rechts", "Nach rechts"], ["beide", "Zu beiden Seiten"]], () => C.auf, (x) => (C.auf = x)), one("Gleise", () => (C.art !== "schiebe" ? [] : [...(C.lage === "vor" ? [[1, "1", "ein Stück"] as [number, string, string]] : []), [2, "2", "braucht weniger Platz"], [3, "3", "am schmalsten"]]), () => tracks(C), (x) => (C.gleise = x)), one("Antrieb", () => [["hand", "Von Hand"], ["motor", "Elektrisch"]], () => C.antrieb, (x) => (C.antrieb = x)))),
       only4(["tor"], group("Welches Tor?", one<1 | 2>("Flügel", () => [[1, "Ein Flügel"], [2, "Zwei Flügel"]], () => C.fluegel, (x) => (C.fluegel = x)), one("Dicke vom PVC", () => [[5, "5 mm"], [7, "7 mm"], [10, "10 mm"]], () => C.blatt, (x) => (C.blatt = x)), one("Wo hängt es?", () => FROST, () => (C.kalt ? "ja" : "nein"), (x) => (C.kalt = x === "ja")))),
@@ -134,17 +140,17 @@ async function run(v: View, test: "" | "angebot" | "konto"): Promise<void> {
     const t = sum(lines), gap = missing(t); total.hidden = !v.konf.preise || !t.net; total.replaceChildren(h("span", {}, sumLabel(t), h("small", { text: [gap, `zuzüglich ${t.vat ? "19 % MwSt." : "MwSt."} und Lieferung`].filter(Boolean).join(", ") })), h("b", { text: euro(t.net) }));
     ask.disabled = none(); const m = bar.querySelector("button")!; m.disabled = none(); bar.querySelector("span")!.replaceChildren(...(none() ? ["Noch nichts ausgewählt"] : [mine.has(on) ? mine.get(on)!.name : on === "scharniere" ? `${doorLoad(D).n} Scharniere` : on === "streifen" ? (C.art === "tor" ? "1 Pendeltor" : `${curtain(C).n} Streifen`) : `${plan!.units.length} ${plan!.units.length === 1 ? "Regal" : "Regale"}`, ...(!total.hidden ? [h("small", { text: `${euro(t.net)} netto` })] : [])]));
   }
-  function show3d(): void {
-    if (!scene || !models) return; const d = mine.get(on); if (d) { if (made) models.showOwn(scene, d.id, made); } else if (on === "regale") models.showRoom(scene, R, plan!); else if (on === "scharniere") models.showDoor(scene, D); else models.showCurtain(scene, C, open);
+  function show3d(walk = false): void {
+    if (!scene || !models) return; const d = mine.get(on); if (d) { if (made) models.showOwn(scene, d.id, made); } else if (on === "regale") models.showRoom(scene, R, plan!); else if (on === "scharniere") models.showDoor(scene, D, open); else models.showCurtain(scene, C, open, walk);
   }
   let frameId = 0;
   function refresh(): void {
-    const t = calc(); for (const s of syncs) s(); swing.hidden = on !== "streifen" || C.art === "fest" || !scene; hints.replaceChildren(h("b", { text: t[0] }), ...t.slice(1).map((x) => h("span", { text: x }))); view.setAttribute("aria-label", `3D-Ansicht. ${t[0]}`); draw();
-    cancelAnimationFrame(frameId); frameId = requestAnimationFrame(show3d); keep(MEM, { regale: R, scharniere: D, streifen: C, choice, breite: own, eigen: E });
+    const t = calc(); for (const s of syncs) s(); swing.hidden = !["streifen", "scharniere"].includes(on) || !scene; name(); hints.replaceChildren(h("b", { text: t[0] }), ...t.slice(1).map((x) => h("span", { text: x }))); view.setAttribute("aria-label", `3D-Ansicht. ${t[0]}`); draw();
+    cancelAnimationFrame(frameId); frameId = requestAnimationFrame(() => show3d()); keep(MEM, { regale: R, scharniere: D, streifen: C, choice, breite: own, eigen: E });
   }
   function go(id: string): void {
     on = id; made = null; const k = list.find((x) => x.id === id)!; title.textContent = k.title; sub.textContent = k.sub; nav.replaceChildren(...list.map((x) => { const b = btn(x.name, () => { history.replaceState(null, "", `#${x.id}`); go(x.id); }); b.setAttribute("aria-current", String(x.id === id)); b.dataset.k = x.id; return b; })); const now = nav.querySelector<HTMLElement>('[aria-current="true"]'); if (now) nav.scrollLeft = now.offsetLeft - nav.offsetLeft - 60;
-    syncs = []; more = 4; const d = mine.get(id); if (d) calc(); form.replaceChildren(...(d ? ownForm(d, E[id]) : FORM[id as KonfId]())); refresh();
+    syncs = []; more = 4; const d = mine.get(id); if (d) calc(); form.replaceChildren(...(d ? ownForm(d, E[id]) : FORM[id as KonfId]())); open = false; refresh(); play();
   }
   go(on);
 
@@ -167,6 +173,6 @@ async function run(v: View, test: "" | "angebot" | "konto"): Promise<void> {
 
   // ---- 3D zuletzt, damit alles andere sofort da ist ----
   const L = await logosOf(logo); mark.src = L.clear; const img = new Image(); img.src = L.clear; await img.decode().catch(() => undefined);
-  try { const [b, m] = await Promise.all([import("./buehne"), import("./modelle")]); scene = b.stage(view); models = m; if (!scene) throw new Error("3D"); m.brand(img, v.color); scene.onView(m.hideWalls); refresh(); } catch { scene = null; view.classList.add("aus"); view.textContent = "Die 3D-Ansicht geht auf diesem Gerät nicht. Rechnen kannst du trotzdem."; }
+  try { const [b, m] = await Promise.all([import("./buehne"), import("./modelle")]); scene = b.stage(view); models = m; if (!scene) throw new Error("3D"); m.brand(img, v.color); scene.onView(m.hideWalls); refresh(); play(); } catch { scene = null; view.classList.add("aus"); view.textContent = "Die 3D-Ansicht geht auf diesem Gerät nicht. Rechnen kannst du trotzdem."; }
   document.documentElement.dataset.fertig = "1";
 }
