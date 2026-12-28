@@ -38,6 +38,8 @@ export interface Tracker {
   grab?(): View | null;
   /** Kamera für die Beschriftungen */
   camera(): THREE.Camera;
+  /** Kennt auch den Platz im Raum: Man darf herumgehen */
+  readonly walks?: boolean;
   /** Kurz weg vom Kamerabild: kein Bild aufnehmen, die Lage aber weiter mitführen */
   pause?(on: boolean): void;
   stop(): void;

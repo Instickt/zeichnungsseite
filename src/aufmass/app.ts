@@ -25,6 +25,7 @@ import { fitShot, recast, wallsToMeasure, type Truth } from "./scale";
 import { keepOpenings, retilt, searchRoom, type Front, type OpeningBox, type View } from "./openings";
 import { openWalls } from "./wandUi";
 import { rayThrough, screenOf, EYE_GUESS, TiltTracker, tiltFix, type Tracker, fromThree } from "./tracker";
+import { ArTracker, canWalk, wantsWalk } from "./artracker";
 import { withPin, type Pin, type Pinned } from "./pins";
 
 /** ab hier wird das Messen ungenau: weit weg (mm) bzw. sehr steil nach oben (Anteil der Blickrichtung) */
@@ -132,7 +133,7 @@ export interface Away {
 }
 /** so lange wartet die Kamera beim Zwischenblick (ms), danach geht sie aus */
 const AWAY_MS = 180_000;
-export interface AufmassHandle { survey: Survey; readonly phase: string; /** noch anzuzielende Ecken im Plan */ readonly stand: V3[] | null; readonly frame: Frame; /** Ecken aus dem Plan im Bild (px), zum Ziehen */ readonly dots: { p: V3; x: number; y: number }[]; /** wo die gesetzten Ecken gerade im Bild liegen, gemessen vom Fadenkreuz */ readonly spots: ({ x: number; y: number } | null)[]; close(): void; root: HTMLElement }
+export interface AufmassHandle { survey: Survey; readonly phase: string; /** noch anzuzielende Ecken im Plan */ readonly stand: V3[] | null; readonly frame: Frame; readonly cam: ReturnType<Tracker["camera"]> | null; /** Ecken aus dem Plan im Bild (px), zum Ziehen */ readonly dots: { p: V3; x: number; y: number }[]; /** wo die gesetzten Ecken gerade im Bild liegen, gemessen vom Fadenkreuz */ readonly spots: ({ x: number; y: number } | null)[]; close(): void; root: HTMLElement }
 
 /** Wie der Maßstab entsteht: Maße eintippen und je Wand ein Foto, Wände grob und eine nachmessen, zuerst eine Wand, oder nur über die Handyhöhe */
 type Way = "fotos" | "grob" | "wand" | "hoehe";
@@ -281,7 +282,7 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
   undoB.addEventListener("click", () => {
     if (base) { base = null; update(); return; }
     if (phase.k === "stand") { if (phase.got.length) { phase = { ...phase, got: [] }; redraw(); } return; }
-    if (phase.k === "align") { const u = pinsWas.pop(); if (u) { pins = u.pins; turned = u.turned; setEye(u.eye, tiltOn); setFrame(u.frame); standHere(u.frame.t); redraw(); } return; }
+    if (phase.k === "align") { const u = pinsWas.pop(); if (u) { pins = u.pins; turned = u.turned; setEye(u.eye, tiltOn); setFrame(u.frame); standHere(me()); redraw(); } return; }
     if (phase.k === "find" && phase.back) { phase.back(); return; }
     const u = undoStack.pop(); if (!u) return;
     redoStack.push(now()); load(u);
@@ -339,10 +340,18 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
   /* ---------- Ecken aus dem Plan in die echten Ecken ziehen: Der Raum bleibt, der Standort richtet sich aus ---------- */
   interface Pull { p: V3; frame: Frame; eye: number; got: { pins: Pin[]; got: Pinned } | null }
   let pins: Pin[] = [], pinsWas: { pins: Pin[]; frame: Frame; eye: number; turned: boolean }[] = [], planEnds: V3[] = [];
-  const eyeNow = () => (tracker?.holds ? eyeOn : fromThree(tracker!.camera().position).z);
+  const eyeNow = () => (tracker?.holds || tracker?.walks ? eyeOn : fromThree(tracker!.camera().position).z);
   const setFrame = (f: Frame) => { frame = f; scene?.setFrame(f); };
   /** Steht der errechnete Platz in einer Wand, etwas zurück zum bisherigen */
   const standHere = (t: P2) => { const w = walk!; let at: P2 = { x: t.x, y: t.y }; for (let k = 1; k <= 8 && w.solid(at); k++) at = { x: t.x + (w.at.x - t.x) * k / 8, y: t.y + (w.at.y - t.y) * k / 8 }; setAt(at); paintSite(); };
+  /** wo man im Plan gerade steht; wer herumgehen darf, ist nicht mehr am Nullpunkt */
+  const me = (): V3 => (tracker?.walks ? toWorld(frame, fromThree(tracker.camera().position)) : frame.t);
+  let strollAt = 0;
+  /** Beim Herumgehen mitkommen: Welche Wände sind von hier zu sehen? */
+  function stroll(): void {
+    if (!tracker?.walks || !walk || !turned || grab || phase.k === "stand" || !sheet.hidden || performance.now() - strollAt < 700) return;
+    const p = me(); if (Math.hypot(p.x - walk.at.x, p.y - walk.at.y) < 350 || walk.solid(p)) return; strollAt = performance.now(); setAt({ x: p.x, y: p.y }); paintSite();
+  }
   const plansCorners = (): V3[] => (!walk || !scene || !tracker || !sheet.hidden || blind() ? [] : phase.k === "align" ? planEnds.filter((p) => (p.z > walk!.site.floor + 1) === (phase as { up: boolean }).up || !planEnds.some((q) => q.z > walk!.site.floor + 1)) : phase.k === "start" || phase.k === "draw" ? planEnds : []);
   function pullCorners(): void {
     if (!walk || !sight) return; const w = walk;
@@ -366,8 +375,8 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
   function endPull(q: Pull): void {
     if (!q.got) { pinsWas.pop(); return; }
     const { frame: f, eye } = q.got.got;
-    if (Math.hypot(f.t.x - q.frame.t.x, f.t.y - q.frame.t.y) > 4000 || walk!.solid(f.t)) { pinsWas.pop(); setFrame(q.frame); redraw(); say("Das passt nicht zum Plan. Schau auf der Karte, welche Ecke das ist, oder zieh zuerst eine andere."); return; }
-    pins = q.got.pins; turned = true; distrust = false; if (Math.abs(eye - q.eye) > 1) setEye(eye, tiltOn); setFrame(f); standHere(f.t);
+    if (Math.hypot(f.t.x - q.frame.t.x, f.t.y - q.frame.t.y) > 4000 || (!tracker?.walks && walk!.solid(f.t))) { pinsWas.pop(); setFrame(q.frame); redraw(); say("Das passt nicht zum Plan. Schau auf der Karte, welche Ecke das ist, oder zieh zuerst eine andere."); return; }
+    pins = q.got.pins; turned = true; distrust = false; if (Math.abs(eye - q.eye) > 1) setEye(eye, tiltOn); setFrame(f); standHere(me());
   }
   const pullFrom = (then: () => void) => { pinsWas = []; fade(); phase = { k: "align", up: drawUp, back: null, then }; base = null; hideSheet(); paintSite(); redraw(); };
   /** „Passt so“: weiter, wo man war */
@@ -414,7 +423,7 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
     if (walk && phase.k === "draw") { let a = endOf(run()!); scene?.drawLive(null, s.along, (way?.legs ?? []).map((l) => { const e: [V3, V3] = [a, l.to]; a = l.to; return e; })); }
     else scene?.drawLive(phase.k === "draw" ? { from: endOf(run()!), to: target, heading: phase.heading, snapped } : null, s.along, phase.k === "span" ? (target && phase.got[0] ? [[phase.got[0], target]] : []) : phase.k === "box" ? boxLines() : target && foot ? [[foot, target]] : target && last && phase.k === "room" && !phase.top ? [[{ ...last, z: target.z }, target]] : []);
     shareLive();
-    if (scene && tracker) { scene.place(tracker.camera(), viewW, viewH); paintDots(); }
+    if (scene && tracker) { scene.place(tracker.camera(), viewW, viewH); paintDots(); stroll(); }
     if (turnPic && ray) turnPic(ray);
     aimText();
   }
@@ -494,7 +503,7 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
       const st = phase.k === "stand" ? phase : null; if (map.hidden) map.hidden = false; map.classList.toggle("au-map-stand", !!st); if (map.firstChild !== floorMap.el) map.replaceChildren(floorMap.el);
       const f = !st && sight ? flat(dirToWorld(frame, sight.d)) : null, far = st ? Math.max(...st.want.map((c) => c.far)) : 3800;
       floorMap.view(walk.at, far * 2.5);
-      floorMap.set({ at: phase.k === "align" ? frame.t : walk.at, look: f && (Math.atan2(f.y, f.x) * 180) / Math.PI, runs: s.runs.map(points), holes: s.holes.map((x) => x.p), live: phase.k === "draw" && way ? [endOf(run()!), ...way.legs.map((l) => l.to)] : [], ...(st ? { corners: st.want.map((c) => c.p), now: st.got.length } : grab?.pull ? { corners: [grab.pull.p], now: 0 } : {}) });
+      floorMap.set({ at: phase.k === "align" || tracker?.walks ? me() : walk.at, look: f && (Math.atan2(f.y, f.x) * 180) / Math.PI, runs: s.runs.map(points), holes: s.holes.map((x) => x.p), live: phase.k === "draw" && way ? [endOf(run()!), ...way.legs.map((l) => l.to)] : [], ...(st ? { corners: st.want.map((c) => c.p), now: st.got.length } : grab?.pull ? { corners: [grab.pull.p], now: 0 } : {}) });
       return;
     }
     const r = run(), off = !r || !r.legs.length && !s.holes.length; if (map.hidden !== off) map.hidden = off; if (!r || off || phase.k !== "draw") return;
@@ -553,7 +562,7 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
       text = target ? `${n === 2 ? "Gut. Noch eine Ecke, dann sitzt es. " : phase.want.length > 1 ? `Ecke ${n + 1}: ` : ""}Ziele auf den Punkt ganz unten ${c.door ? "an der Türkante, wo sie auf den Boden trifft" : "in der Raumecke, wo zwei Wände und der Boden zusammentreffen"}. Steht etwas davor, ziele weiter oben auf die Ecke.` : "Halte das Handy gerade nach vorn."; big = `Ecke ${n + 1} ist hier`;
     } else if (phase.k === "align") {
       const n = pins.filter((x) => !x.soft).length; big = "Passt so";
-      text = grab?.on ? "Genau in die echte Ecke legen und loslassen. Die Maße vom Raum bleiben." : !n ? `${turned ? "Liegen die gelben Linien auf den echten Kanten? Dann „Passt so“. Sonst zieh" : "Bleib stehen. Zieh"} einen gelben Punkt mit dem Finger in die echte Ecke ${phase.up ? "an der Decke" : "am Boden"}.` : n === 1 ? "Gut. Dreh dich und zieh noch eine zweite Ecke, dann stimmt auch dein Standort." : n === 2 && !walk!.closed ? "Fast fertig. Zieh noch einen Punkt an seine Stelle, oben oder unten, dann wird es genau. Sitzt er schon, tippe ihn an." : "Dein Standort sitzt. Liegt eine Ecke noch daneben, zieh sie auch hinein.";
+      text = grab?.on ? "Genau in die echte Ecke legen und loslassen. Die Maße vom Raum bleiben." : !n ? `${turned ? "Liegen die gelben Linien auf den echten Kanten? Dann „Passt so“. Sonst zieh" : "Bleib stehen. Zieh"} einen gelben Punkt mit dem Finger in die echte Ecke ${phase.up ? "an der Decke" : "am Boden"}.` : n === 1 ? "Gut. Dreh dich und zieh noch eine zweite Ecke, dann stimmt auch dein Standort." : n === 2 && !walk!.closed ? "Fast fertig. Zieh noch einen Punkt an seine Stelle, oben oder unten, dann wird es genau. Sitzt er schon, tippe ihn an." : tracker?.walks ? "Dein Standort sitzt. Geh ruhig herum und schau, ob die gelben Linien auf den Kanten bleiben." : "Dein Standort sitzt. Liegt eine Ecke noch daneben, zieh sie auch hinein.";
     } else if (phase.k === "cal") {
       text = "Handy über den Anfang vom Zollstock halten und genau auf sein Ende zielen."; big = "Hier ist das Ende";
     } else if (phase.k === "draw" && walk) {
@@ -715,7 +724,7 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
     const { want, then } = phase, got = [...phase.got, one], w = walk;
     if (got.length < want.length) { phase = { ...phase, got }; redraw(); return; }
     const yaw = turned && !distrust ? frame.yaw : null, reach = tracker?.reach ?? 0, P = want.map((c) => c.p), z = w.site.floor;
-    const off = (f: Frame) => Math.hypot(f.t.x - w.at.x, f.t.y - w.at.y), take = (f: Frame, text = "Standort sitzt. Bleib hier stehen. Gehst du woanders hin, tippe auf „Standort“.") => {
+    const off = (f: Frame) => Math.hypot(f.t.x - w.at.x, f.t.y - w.at.y), take = (f: Frame, text = tracker?.walks ? "Standort sitzt. Du darfst jetzt herumgehen." : "Standort sitzt. Bleib hier stehen. Gehst du woanders hin, tippe auf „Standort“.") => {
       frame = f; scene?.setFrame(f); turned = true; distrust = false; pairNo = 0; misses = 0; edgeLine.hidden = true;
       pins = []; standHere(f.t); phase = { k: "idle" }; then(); say(text);
     };
@@ -1418,8 +1427,9 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
     const X = all.map((q) => q.x), Y = all.map((q) => q.y), mid = (v: number[]) => (Math.min(...v) + Math.max(...v)) / 2, wide = (v: number[]) => Math.max(...v) - Math.min(...v);
     m.view(at ?? { x: mid(X), y: mid(Y) }, at ? 12_000 : Math.min(20_000, Math.max(4000, 1.3 * wide(X), 2.4 * wide(Y)))); m.set({ at, runs: plan!.survey.runs.map(points) }); x.addEventListener("click", shut);
     const tell = (t: string) => { mode.textContent = t; mode.hidden = false; };
+    /* versteckter Test: Handy verfolgt seinen Platz selbst */ let free = false; if (wantsWalk() && !given) void canWalk().then((v) => { free = v; tell(v ? "Test: Du darfst beim Messen herumgehen. Halte das Handy am Anfang kurz auf Boden und Möbel." : "Test: Dieses Handy oder dieser Browser kann den Platz im Raum nicht verfolgen. Nimm Chrome auf Android."); });
     const make = (): Tracker | null => {
-      if (given) return given; const cm = Number((localStorage.getItem(K_EYE) ?? "").replace(",", ".")); calEye = cm >= 50 && cm <= 250 ? cm * 10 : EYE_GUESS; return new TiltTracker(calEye, tiltNow());
+      if (given) return given; if (free) { calEye = EYE_GUESS; return new ArTracker(); } const cm = Number((localStorage.getItem(K_EYE) ?? "").replace(",", ".")); calEye = cm >= 50 && cm <= 250 ? cm * 10 : EYE_GUESS; return new TiltTracker(calEye, tiltNow());
     };
     const together = h("button", { type: "button", class: "au-area au-area-all", id: "au-together" }, icon("people", 26), h("b", { text: "Gemeinsam" }), h("span", { text: "Link zeigen" })); together.addEventListener("click", roomStep);
     go.addEventListener("click", () => { const t = make(); if (!t) return; void begin(t, false, () => { onward = true; if (!begunAny(s)) s = structuredClone(plan!.survey); undoStack = []; frame = FRAME0; }); });
@@ -1488,5 +1498,5 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
   }
   // Wer im Plan auf „Weiter messen“ tippt, hat den Bereich schon
   if (plan || host.resume?.straight) intro(); else chooseTrade();
-  return { get survey() { return s; }, get phase() { return phase.k; }, get stand() { return phase.k === "stand" ? phase.want.slice(phase.got.length).map((c) => c.p) : null; }, get spots() { const x = s.shapes?.at(-1), c = tracker?.camera(); return x && c ? x.pts.map((p) => { const q = scene?.spot(p, c, viewW, viewH); return q ? { x: q.x - viewW / 2, y: q.y - viewH / 2 } : null; }) : []; }, get frame() { return frame; }, get dots() { const c = tracker?.camera(); return c ? plansCorners().flatMap((p) => { const q = scene?.spot(p, c, viewW, viewH); return q ? [{ p, ...q }] : []; }) : []; }, close: shut, root } as AufmassHandle;
+  return { get survey() { return s; }, get phase() { return phase.k; }, get stand() { return phase.k === "stand" ? phase.want.slice(phase.got.length).map((c) => c.p) : null; }, get spots() { const x = s.shapes?.at(-1), c = tracker?.camera(); return x && c ? x.pts.map((p) => { const q = scene?.spot(p, c, viewW, viewH); return q ? { x: q.x - viewW / 2, y: q.y - viewH / 2 } : null; }) : []; }, get frame() { return frame; }, get cam() { return tracker?.camera() ?? null; }, get dots() { const c = tracker?.camera(); return c ? plansCorners().flatMap((p) => { const q = scene?.spot(p, c, viewW, viewH); return q ? [{ p, ...q }] : []; }) : []; }, close: shut, root } as AufmassHandle;
 }

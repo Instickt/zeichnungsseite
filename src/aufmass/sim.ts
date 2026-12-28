@@ -5,7 +5,8 @@
 import * as THREE from "three";
 import { v3, type V3 } from "./geo";
 import type { View } from "./openings";
-import { rayOf, shot, toThree, type Tracker } from "./tracker";
+import { wantsWalk } from "./artracker";
+import { EYE_GUESS, rayOf, shot, toThree, type Tracker } from "./tracker";
 
 function plaster(base: string, spots: number, lines = false): THREE.CanvasTexture {
   const c = document.createElement("canvas"); c.width = c.height = 256; const g = c.getContext("2d")!;
@@ -58,11 +59,15 @@ export class SimTracker implements Tracker {
   drift(deg: number): void { this.gone = deg; this.aim(); }
   turnBy(deg: number): void { this.turned += deg; this.aim(); }
   private gone = 0; turned = 0;
+  /** wie ein Handy, das seinen Platz im Raum kennt (`?gehen`) */
+  walks = wantsWalk(); private y0: number | null = null; private zero = new THREE.Vector3();
+  forget(): void { this.zero.copy(this.cam.position); this.aim(); }
   private pad = document.createElement("canvas");
   grab(): View | null { const c = this.r?.domElement; if (!c) return null; this.r!.clear(); this.r!.render(this.house, this.cam); return shot(c, c.width, c.height, this.eye, this.pad); }
   private aim(): void {
     const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ((this.gone + this.turned) * Math.PI) / 180).multiply(this.cam.quaternion), f = new THREE.Vector3(0, 0, -1).applyQuaternion(q), l = Math.hypot(f.x, f.z) || 1, k = this.reach / 1000 / l;
     this.eye.quaternion.setFromAxisAngle(new THREE.Vector3(-f.z / l, 0, f.x / l), ((this.error - this.tilt) * Math.PI) / 180).multiply(q);
+    if (this.walks) { const c = this.cam.position; this.y0 ??= c.y; this.eye.position.set(c.x - this.zero.x, (this.guess ?? EYE_GUESS) / 1000 + c.y - this.y0, c.z - this.zero.z); this.eye.updateMatrixWorld(true); return; }
     this.eye.position.set(f.x * k, this.guess === null ? this.cam.position.y : this.guess / 1000, f.z * k); this.eye.updateMatrixWorld(true);
   }
   /** Standort und Blickpunkt in mm */
