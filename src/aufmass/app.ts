@@ -105,7 +105,9 @@ export interface AufmassHost {
   finish(s: Survey, then: "plan" | "3d" | "bom" | "sales"): void;
   toast(m: string, error?: boolean): void;
   /** Aufmaß aus dem Plan weiterführen; `straight` = gleich anbieten statt nur als zweiter Knopf */
-  resume?: { survey: Survey; name: string; straight: boolean };
+  resume?: { survey: Survey; name: string; straight: boolean; /** es gibt gemessene Wände */ walled?: boolean };
+  /** Blatt mit gemessenen Wänden neu öffnen und den Standort über zwei Ecken finden */
+  walls?(): void;
   /** weitergeführtes Aufmaß zurück in sein Blatt */
   update?(s: Survey, then: "plan" | "3d" | "bom" | "sales"): void;
   /** Zwischenblick: Stand in den Plan legen und ihn zeigen. Die Kamera wartet, bis `Away.back` oder `Away.end` gerufen wird */
@@ -249,7 +251,8 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
     share(target);
   }
   /** Der neue Standort ist noch unbekannt: Bis zum bestätigten Punkt wäre jede Markierung an der falschen Stelle */
-  const blind = (): boolean => phase.k === "find" || phase.k === "stand";
+  /** Weiß das Handy (noch) nicht, wo es steht, bleibt alles Gemessene verborgen: Es läge sonst irgendwo im Bild */
+  const blind = (): boolean => phase.k === "find" || phase.k === "stand" || mustFind || (!!plan && !turned);
   /** Raum, in dem gerade gemessen wird */
   const here = (): string | null => (phase.k === "draw" ? run()?.room ?? null : phase.k === "find" ? phase.room ?? null : phase.k === "span" ? phase.room : shape()?.room ?? null);
   const shape = (): Shape | null => (phase.k === "room" || phase.k === "sweep" || phase.k === "box" ? s.shapes?.find((x) => x.id === (phase as { id: string }).id) ?? null : null);
@@ -647,7 +650,7 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
     const { want, then } = phase, got = [...phase.got, one], w = walk;
     if (got.length < want.length) { phase = { ...phase, got }; redraw(); return; }
     const yaw = turned && !distrust ? frame.yaw : null, reach = tracker?.reach ?? 0, P = want.map((c) => c.p), z = w.site.floor;
-    const off = (f: Frame) => Math.hypot(f.t.x - w.at.x, f.t.y - w.at.y), take = (f: Frame, text = "Standort sitzt. Die gelben Linien sind die Wände aus dem Plan.") => {
+    const off = (f: Frame) => Math.hypot(f.t.x - w.at.x, f.t.y - w.at.y), take = (f: Frame, text = "Standort sitzt. Bleib hier stehen. Gehst du woanders hin, tippe auf „Standort“.") => {
       frame = f; scene?.setFrame(f); turned = true; distrust = false; pairNo = 0; misses = 0; edgeLine.hidden = true;
       let at: P2 = { x: f.t.x, y: f.t.y }; for (let k = 1; k <= 8 && w.solid(at); k++) at = { x: f.t.x + (w.at.x - f.t.x) * k / 8, y: f.t.y + (w.at.y - f.t.y) * k / 8 };
       setAt(at); paintSite(); phase = { k: "idle" }; then(); say(text);
@@ -1160,7 +1163,7 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
       const rm = (phase.k === "draw" ? run()!.room : s.runs[s.runs.length - 1]?.room) ?? s.rooms[0].id;
       if (!shapes(s).some((x) => x.room === rm && !x.wall)) { const b = btn(`Ecken von „${room(s, rm).name}“ aufnehmen`, () => placed(() => openRoom(rm)), "wide"); b.id = "au-spot-room"; list.push(b); }
     }
-    showSheet("Wo geht es weiter?", h("div", { class: "au-list" }, ...list), row(...(plan ? [] : [btn("Neues Außengerät", () => placed(() => { base = null; phase = { k: "start", device: "aussengeraet", room: s.rooms[0].id, wall: false }; hideSheet(); redraw(); }))]), ...(phase.k === "draw" ? [btn("Zurück", hideSheet)] : [btn("Fertig", finish)])));
+    showSheet("Wo geht es weiter?", h("div", { class: "au-list" }, ...list), row(/* Ohne bekannten Platz läge das neue Gerät irgendwo: erst an einer bekannten Stelle ansetzen */ ...(plan || (mustFind && spots(s).length) ? [] : [btn("Neues Außengerät", () => placed(() => { mustFind = false; base = null; phase = { k: "start", device: "aussengeraet", room: s.rooms[0].id, wall: false }; hideSheet(); redraw(); }))]), ...(phase.k === "draw" ? [btn("Zurück", hideSheet)] : [btn("Fertig", finish)])));
   }
   function goSpot(x: Spot, back: () => void = spotSheet): void {
     // schon abgebogen, aber noch nichts gezogen: die neue Richtung gilt auch am neuen Platz
@@ -1287,7 +1290,7 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
   function measure(resume: boolean): void {
     s.rough = true; s.fit ??= !plan;
     if (plan) { phase = { k: "idle" }; turned = false; redraw(); if (plan.at && !setAsk) { setAsk = true; setAt(plan.at); if (!walk!.solid(plan.at)) { aimStand(goOn); return; } } standPick(goOn, walk?.at ?? null); return; }
-    if (resume) { mustFind = true; phase = { k: "idle" }; redraw(); spotSheet(); return; }
+    mustFind = resume; if (resume) { phase = { k: "idle" }; redraw(); spotSheet(); return; }
     // Am Außengerät: Wo man steht, fängt die Leitung an. An der Wand wird der Anfang gezeigt.
     if (scaleBy !== "hoehe") { phase = { k: "idle" }; openRoom(s.rooms[0].id, scaleBy === "wand"); undoStack = []; update(); }
     else startLine();
@@ -1346,7 +1349,8 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
   function introPlan(problem: string): void {
     ui.classList.add("au-off"); root.classList.add("au-intro"); scene?.dispose(); tags.replaceChildren(); sheet.hidden = true; shared_ = !!host.together?.on; tint();
     const x = h("button", { type: "button", class: "au-x", "aria-label": "Schließen" }, "✕"), go = h("button", { type: "button", class: "au-b primary", id: "au-go" }, "Kamera starten"), m = new FloorMap(site!, 320, "au-floor au-floor-big"), at = plan!.at, all = site!.walls.flatMap((w) => w.outline), mode = h("p", { class: "au-p au-mode", id: "au-mode", role: "status" }); mode.hidden = true;
-    m.view(at ?? { x: all[0].x, y: all[0].y }, 12_000); m.set({ at, runs: plan!.survey.runs.map(points) }); x.addEventListener("click", shut);
+    const X = all.map((q) => q.x), Y = all.map((q) => q.y), mid = (v: number[]) => (Math.min(...v) + Math.max(...v)) / 2, wide = (v: number[]) => Math.max(...v) - Math.min(...v);
+    m.view(at ?? { x: mid(X), y: mid(Y) }, at ? 12_000 : Math.min(20_000, Math.max(4000, 1.3 * wide(X), 2.4 * wide(Y)))); m.set({ at, runs: plan!.survey.runs.map(points) }); x.addEventListener("click", shut);
     const tell = (t: string) => { mode.textContent = t; mode.hidden = false; };
     const make = (): Tracker | null => {
       if (given) return given; const cm = Number((localStorage.getItem(K_EYE) ?? "").replace(",", ".")); calEye = cm >= 50 && cm <= 250 ? cm * 10 : EYE_GUESS; return new TiltTracker(calEye, tiltNow());
@@ -1405,10 +1409,10 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
       if (!(cm >= 50 && cm <= 250)) { height.hidden = false; tell("Bitte eintragen, wie hoch du das Handy hältst (50 bis 250 cm)."); eye.i.focus(); return null; }
       localStorage.setItem(K_EYE, eye.i.value); calEye = cm * 10; return new TiltTracker(calEye, tiltNow());
     };
-    more_?.addEventListener("click", () => { const t = make(); if (!t) return; void begin(t, true, () => { onward = true; s = structuredClone(from!.survey); undoStack = []; frame = FRAME0; }); });
+    more_?.addEventListener("click", () => { if (from!.walled && host.walls) { shut(); host.walls(); return; } const t = make(); if (!t) return; void begin(t, true, () => { onward = true; s = structuredClone(from!.survey); undoStack = []; frame = FRAME0; }); });
     cal.querySelector("button")?.addEventListener("click", () => { const t = make(); if (t) void begin(t, false, null); });
     go.addEventListener("click", () => { if (scaleBy === "fotos") { byWalls(); return; } const t = make(); if (!t) return; void begin(t, false, () => { onward = false; s = emptySurvey(scaleBy === "grob" ? "Raum 1" : undefined); undoStack = []; frame = FRAME0; }); });
-    cont.addEventListener("click", () => { const t = make(true); if (!t || !old) return; void begin(t, true, () => { s = old; undoStack = []; frame = FRAME0; }); });
+    cont.addEventListener("click", () => { if (old && host.walls && shapes(old).some((x) => x.pts.length > 1)) { try { localStorage.removeItem(KEY); } catch { /* egal */ } shut(); host.finish(old, "plan"); host.walls(); return; } const t = make(true); if (!t || !old) return; void begin(t, true, () => { s = old; undoStack = []; frame = FRAME0; }); });
     if (!given && !navigator.mediaDevices?.getUserMedia) { tell("Hier ist keine Kamera verfügbar."); go.disabled = scaleBy !== "fotos"; cont.disabled = true; }
   }
   /** Wand für Wand: ohne Nachführen beim Drehen, jedes Foto gilt für sich */
