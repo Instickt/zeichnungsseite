@@ -25,6 +25,8 @@ export interface Shape {
   at: V3;
   /** nur eine Wand mit ihren beiden Ecken, kein ganzer Raum */
   wall?: boolean;
+  /** Wanddicke je Wand (mm), wo ein anderer Raum dahinter liegt; null = nicht bekannt */
+  thick?: (number | null)[];
   /** Blicke der Kamera, um bei jedem nachgemessenen Maß alles neu zu rechnen */
   cam?: Shot & { truth: Truth; /** Neigung, mit der gerade gerechnet ist (Grad gegenüber der Aufnahme) */ tilt: number; /** Ecken oben an der Decke gezeigt: `eye` ist der Abstand vom Handy bis zur Decke, alles steht auf dem Kopf */ up?: true };
   /** Türen und Fenster */

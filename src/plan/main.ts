@@ -53,7 +53,7 @@ import { applyH, cornersFromEdges, imageDataToUrl, invert, loadImageData, planRe
 import { diffPages, diffText, freezeRevision, nextRevisionName, projectAtRevision } from "./revisions";
 import "../klima/klima.css";
 import { setupStand } from "./standUi";
-import { firmWalls, intoPage, intoSite, siteOf, standStorey, storeysOf } from "../aufmass/site";
+import { firmWalls, gapInto, intoPage, intoSite, siteOf, standStorey, storeysOf } from "../aufmass/site";
 import { NEEDS_SCALE, buildScaleGuide } from "./scaleGuide";
 import { ASSISTANT_DISCLAIMER, assistantFindings, nextStep, type Finding, type FindingLevel } from "./assistant";
 import { DEVICE_AREAS, PIPE_AREAS, TOOL_AREAS, area, belongs, elementAreas, inArea, offers } from "./areas";
@@ -2939,6 +2939,14 @@ function openCamera(straight: boolean): void {
         name: page.name, site: siteOf(page, yaw), at: page.stand ? intoSite(page.stand, yaw) : null, floor: standStorey(page)?.floor ?? 0,
         ...(page.stand || survey ? {} : { without: () => openCamera(false) }),
         survey: survey ? { ...structuredClone(survey), sheet: page.id } : { ...m.emptySurvey(), on: true, yaw: 0, sheet: page.id },
+        opening: (o) => {
+          if (viewOnly()) return "Hier kannst du nur ansehen.";
+          const id = newId("oeffnung"), x = gapInto(editor.project.pages.find((g) => g.id === page.id) ?? page, yaw, o, id); if (typeof x === "string") return x;
+          if (!draft) { editor.beginLive(); draft = true; }
+          const g = editor.project.pages.find((q) => q.id === page.id); if (!g) return "Das Blatt gibt es nicht mehr.";
+          g.elements.push(x); editor.notify(); return { site: siteOf(g, yaw), id };
+        },
+        unopen: (id) => { const g = editor.project.pages.find((q) => q.id === page.id) ?? page; g.elements = g.elements.filter((e) => e.id !== id); editor.notify(); return siteOf(g, yaw); },
         moved: (q, floor) => {
           spot = { ...intoPage(q, yaw), ...(storeysOf(page).length > 1 ? { z: floor } : {}) };
           // die anderen im Raum sehen sofort, wo man steht

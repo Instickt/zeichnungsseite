@@ -4,6 +4,8 @@
  */
 export const OHNE_UEBUNG = [
   "Kurze Erklärvideos für den Einstieg", // steht vorn im Heft unter „Lieber erst zuschauen?“
+  "Fenster und Türen mit der Kamera einmessen", // braucht eine echte Kamera in einem echten Raum
+  "Aufmaß: den nächsten Raum anhängen", // braucht die Kamera-Seite und einen echten Raum
   "Kamera: Ecken in die echten Ecken ziehen", // braucht die Kamera in einem echten Raum
   "Wand für Wand: Maße eintippen, Foto machen, fertig", // braucht Fotos aus einem echten Raum
   "Punkte bleiben beim Umdrehen stehen", // braucht eine echte Kamera in einem echten Raum
