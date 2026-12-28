@@ -66,14 +66,6 @@
             </defs>
             <rect width="1200" height="420" fill="url(#hg)" />
             <rect width="1200" height="420" fill="url(#hglow)" />
-            <g class="hero-lines" fill="none" stroke="#4a90d9" stroke-width="1.4" opacity=".55">
-              <path d="M760 300 L860 240 L1000 300 L900 360 Z" />
-              <path d="M760 300 V200 L860 140 L1000 200 V300" />
-              <path d="M860 140 V240" stroke-dasharray="5 5" />
-              <path d="M760 200 L900 260 L1000 200 M900 260 V360" />
-              <ellipse cx="880" cy="200" rx="26" ry="14" />
-              <path d="M740 380 H1020 M740 372 V388 M1020 372 V388" stroke="#e0b341" />
-            </g>
           </svg>
         </div>
         <a class="hero-partner" href="https://shop-bkb.de" target="_blank" rel="noopener" title="Shop-BKB.de – Rohrsysteme und Montagezubehör">
@@ -86,13 +78,40 @@
           <p class="hero-greet" id="hero-greet">Herzlich willkommen!</p>
           <h1 id="hero-title"><span class="brand-name">bkbCAD X</span></h1>
           <p class="hero-sub">Zeichnen, konstruieren, planen und berechnen – direkt im Browser. Ohne Installation, ohne Konto. Deine Zeichnungen bleiben auf deinem Gerät, solange du sie nicht teilst oder im Konto speicherst.</p>
+          <a class="cta-plan" href="./planung.html" id="cta-plan">
+            <span class="cta-plan-icon" data-icon="pipe" data-icon-size="30"></span>
+            <span class="cta-plan-text"><b>Leitungsplan zeichnen</b><span>Geräte und Leitungen einzeichnen, die Stückliste kommt von selbst</span></span>
+            <span class="cta-plan-go" aria-hidden="true">→</span>
+          </a>
           <div class="hero-cta">
-            <a class="btn-primary" href="./zeichnen.html#2d" id="cta-2d">Neue 2D-Zeichnung</a>
+            <a class="btn-ghost" href="./zeichnen.html#2d" id="cta-2d">Neue 2D-Zeichnung</a>
             <a class="btn-ghost" href="./zeichnen.html#3d" id="cta-3d">3D-Teil konstruieren</a>
             <button type="button" class="btn-ghost" id="cta-code" title="Sechs Ziffern vom anderen Gerät eintippen und dort mitarbeiten">Raum-Code eingeben</button>
           </div>
           <a class="hero-lief" id="hero-lief" href="./lieferanten-angebot.html"><b>Du bist Lieferant?</b> Der Planer mit deinem Logo →</a>
         </div>
+        <!-- Leitungsplan, der sich ruhig selbst zeichnet (Zeiten in home.css); ohne Bewegung steht der fertige Plan da -->
+        <a class="hero-plan" href="./planung.html" tabindex="-1" aria-hidden="true">
+          <svg viewBox="10 30 460 364">
+            <path class="hp-floor" d="M84 40 H460 V330 H84 Z" />
+            <path class="hp-wall" d="M84 40 H460 V330 H226 M178 330 H84 V286 M84 238 V40 M290 40 V138 M290 176 V204 M290 244 V330 M290 187 H460" />
+            <g class="hp-room"><text x="190" y="150">Wohnen</text><text x="405" y="150">Schlafen</text><text x="405" y="222">Büro</text></g>
+            <g class="hp-loop">
+              <g class="hp-pipe p1"><path pathLength="1" d="M62 246 H138 V66" class="hp-liq" /><path pathLength="1" d="M62 251 H143 V66" class="hp-gas" /></g>
+              <g class="hp-pipe p2"><path pathLength="1" d="M62 259 H246 V112 H373 V66" class="hp-liq" /><path pathLength="1" d="M62 264 H251 V117 H378 V66" class="hp-gas" /></g>
+              <g class="hp-pipe p3"><path pathLength="1" d="M62 272 H378 V304" class="hp-liq" /><path pathLength="1" d="M62 277 H373 V304" class="hp-gas" /></g>
+              <g class="hp-unit u0"><rect x="18" y="234" width="44" height="54" rx="3" /><text x="40" y="306">AG 1</text></g>
+              <g class="hp-unit u1"><rect x="108" y="48" width="66" height="18" rx="3" /><text x="200" y="63">IG 1</text></g>
+              <g class="hp-unit u2"><rect x="342" y="48" width="66" height="18" rx="3" /><text x="434" y="63">IG 2</text></g>
+              <g class="hp-unit u3"><rect x="342" y="304" width="66" height="18" rx="3" /><text x="434" y="319">IG 3</text></g>
+              <g class="hp-fan u0"><circle cx="40" cy="261" r="14" /><path d="M40 247 V275 M26 261 H54" /></g>
+              <g class="hp-tag p1"><rect x="110" y="176" width="62" height="24" rx="6" /><text x="141" y="193">7,0 m</text></g>
+              <g class="hp-tag p2"><rect x="218" y="176" width="62" height="24" rx="6" /><text x="249" y="193">13,7 m</text></g>
+              <g class="hp-tag p3"><rect x="302" y="262" width="62" height="24" rx="6" /><text x="333" y="279">9,2 m</text></g>
+              <g class="hp-list"><rect x="84" y="348" width="376" height="40" rx="9" /><text x="100" y="373">Stückliste</text><text x="444" y="373" class="hp-sum">29,9 m Leitung, 4 Geräte</text></g>
+            </g>
+          </svg>
+        </a>
       </section>
 
       <!-- nur Handy und Tablet: alle Bereiche als App-Symbole (Gestaltung: src/mobile/mobile.css) -->
