@@ -629,7 +629,7 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
     const only = phase.k === "room" && (!!shape()!.wall || (phase.up && phase.top)), noFloor = phase.k === "room" && phase.up && phase.top, word = extra || only ? (phase.k === "box" ? "Abbrechen" : noFloor ? "Boden nicht zu sehen" : only ? "Höhe weglassen" : "Überspringen") : "Raum schließen";
     if (shut_.textContent !== word) shut_.replaceChildren(h("span", { text: word }));
     shut_.classList.toggle("au-plain", extra || only); shut_.hidden = !(extra || (phase.k === "room" && (only ? phase.top : !phase.top && shape()!.pts.length > 2)));
-    peekB.hidden = !host.peek || phase.k === "cal" || phase.k === "find" || extra || st0 || !(s.runs.some((r) => r.legs.length) || (s.shapes ?? []).some((x) => x.pts.length > 1));
+    peekB.hidden = !host.peek || !!tracker?.walks || phase.k === "cal" || phase.k === "find" || extra || st0 || !(s.runs.some((r) => r.legs.length) || (s.shapes ?? []).some((x) => x.pts.length > 1));
     const d = phase.k === "draw";
     for (const b of side.querySelectorAll("button")) b.disabled = !d && !st0 && b.id !== "au-walls" && b.id !== "au-pins" && !(plan && b.id === "au-move" && turned) && !(b.id === "au-measure" && s.runs.some((x) => x.legs.length));
     more.disabled = !begunAny(s); done.disabled = !s.runs.some((x) => x.legs.length) && !shapes(s).length;
@@ -1272,7 +1272,8 @@ export function openAufmass(host: AufmassHost, given?: Tracker): AufmassHandle {
   /** Was mitläuft, wird erst am Schluss gefragt, damit beim Messen nichts dazwischenkommt */
   /** Plan oder 3D zeigen, die Kamera wartet solange im Hintergrund */
   function peek(then: "plan" | "3d"): boolean {
-    if (!host.peek) return false;
+    // Beim Herumgehen (`?gehen`) zeigt der Browser nur die Kamera-Seite: Plan und 3D gibt es dann erst nach dem Messen
+    if (!host.peek || tracker?.walks) return false;
     const out = structuredClone(s); out.shapes = out.shapes?.filter((x) => x.pts.length > 1);
     let timer = 0, over = false;
     const quit = () => { if (over) return; over = true; clearTimeout(timer); document.removeEventListener("visibilitychange", gone); if (!onward) try { localStorage.removeItem(KEY); } catch { /* egal */ } shut(); };
