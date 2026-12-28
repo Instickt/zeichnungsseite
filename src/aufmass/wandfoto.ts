@@ -135,6 +135,12 @@ export function roomOf(L: number[], diagonal: number | null): V3[] | null {
   const p0 = v3(0, 0, 0), p1 = v3(a, 0, 0), k = (a * a + g * g - b * b) / (2 * a), p2 = v3(k, -Math.sqrt(Math.max(0, g * g - k * k)), 0), u = unit(p2), m = (d * d + g * g - c * c) / (2 * g), q = Math.sqrt(Math.max(0, d * d - m * m)), n = v3(u.y, -u.x, 0);
   const p3 = add(add(p0, u, m), n, q); return [p0, p1, p2, p3];
 }
+/** Nur zwei Wände, die in einer Ecke zusammenstoßen; `diagonal` = Abstand ihrer freien Enden, null = rechter Winkel */
+export function cornerOfTwo(a: number, b: number, diagonal: number | null): V3[] | null {
+  if (!(a > 0 && b > 0)) return null; if (diagonal === null) return [v3(0, 0, 0), v3(a, 0, 0), v3(a, -b, 0)];
+  const g = diagonal; if (g >= a + b || g <= Math.abs(a - b)) return null;
+  const k = (a * a + g * g - b * b) / (2 * a); return [v3(0, 0, 0), v3(a, 0, 0), v3(k, -Math.sqrt(Math.max(0, g * g - k * k)), 0)];
+}
 export const diagonalOf = (a: number, b: number): number => Math.hypot(a, b);
 /** Standpunkt mitten im Raum */
 export const middle = (P: V3[]): V3 => { const s = P.reduce((a, p) => add(a, p), v3(0, 0, 0)); return v3(s.x / P.length, s.y / P.length, 0); };

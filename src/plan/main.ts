@@ -2905,7 +2905,7 @@ function openCamera(straight: boolean): void {
   if (viewOnly()) { toast("Hier kannst du nur ansehen."); return; }
   away?.end();
   planCmdHelp = "camera"; renderPanel(); surveyEdit?.close();
-  const page = editor.page, survey = page.survey, onPlan = straight && firmWalls(page).length > 0 && (!!page.stand || !!survey?.on || !survey), yaw = survey?.yaw ?? 0;
+  const page = editor.page, survey = page.survey, /* Sind Wände da, zeigt man immer erst zwei Ecken. Sonst weiß das Handy nicht, wo es steht, und alles läge irgendwo im Bild */ onPlan = straight && firmWalls(page).length > 0, yaw = survey?.yaw ?? 0;
   /** Standort, an dem man inzwischen steht; kommt mit dem nächsten Stand in den Plan */
   let spot: PlanPage["stand"] | null = null;
   const show = (then: "plan" | "3d" | "bom" | "sales", text: string) => {
@@ -2947,7 +2947,8 @@ function openCamera(straight: boolean): void {
           const g = editor.project.pages.find((x) => x.id === page.id); if (g) { g.stand = spot; editor.notify(); }
         },
       } : undefined,
-      resume: survey && !onPlan ? { survey: { ...structuredClone(survey), sheet: page.id }, name: page.name, straight } : undefined,
+      resume: survey && !onPlan ? { survey: { ...structuredClone(survey), sheet: page.id }, name: page.name, straight, walled: firmWalls(page).length > 0 } : undefined,
+      walls: () => openCamera(true),
       shared: () => !!live?.session && !viewOnly(),
       progress: (s) => {
         if (!live?.session || viewOnly()) return null;

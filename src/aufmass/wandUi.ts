@@ -9,7 +9,7 @@ import type { Shape } from "./shape";
 import { v3 } from "./geo";
 import { guide } from "./guide";
 import { fmt, parseM } from "./text";
-import { cornerOf, diagonalOf, edgeOf, lengthSeen, middle, onWall, placeOn, project, roomOf, solve, tiltOf, viewOf, type Mark, type Photo, type Pose, type Pt, type Solved, type Tilt, type WallSize } from "./wandfoto";
+import { cornerOf, cornerOfTwo, diagonalOf, edgeOf, lengthSeen, middle, onWall, placeOn, project, roomOf, solve, tiltOf, viewOf, type Mark, type Photo, type Pose, type Pt, type Solved, type Tilt, type WallSize } from "./wandfoto";
 
 type Attrs = Record<string, string>;
 const h = <K extends keyof HTMLElementTagNameMap>(tag: K, a: Attrs = {}, ...c: (Node | string)[]): HTMLElementTagNameMap[K] => { const e = document.createElement(tag); for (const [k, v] of Object.entries(a)) if (k === "text") e.textContent = v; else e.setAttribute(k, v); e.append(...c); return e; };
@@ -25,18 +25,18 @@ const K_DIMS = "bkbcadx.aufmass.wandmass";
 type ItemKind = "window" | "door" | "geraet" | "loch";
 /** Lage auf der Wand (mm): x ab ihrer linken Ecke, z über dem Boden */
 interface Item { kind: ItemKind; x0: number; x1: number; z0: number; z1: number; /** vom Programm vorgeschlagen, noch nicht bestätigt */ maybe?: boolean }
-interface WallShot { img: HTMLCanvasElement; ph: Photo; marks: Mark[]; got: Solved; ready: boolean; items: Item[]; looked: boolean }
+interface WallShot { img: HTMLCanvasElement; ph: Photo; marks: Mark[]; got: Solved; ready: boolean; items: Item[]; looked: boolean; /** gezeichnete Wand statt Foto: Maße werden eingetippt */ drawn?: boolean }
 const NAMES: Record<ItemKind, string> = { window: "Fenster", door: "Tür", geraet: "Gerät", loch: "Durchbruch" };
 const START: Record<ItemKind, [number, number, number]> = { window: [1200, 1300, 900], door: [900, 2050, 0], geraet: [850, 300, 2000], loch: [70, 70, 2000] };
 
-export interface WallHost { box: HTMLElement; close(): void; back(): void; done(s: Survey, then: "plan" | "3d"): void; /** gemeinsamer Raum: Stand zeigen */ share(s: Survey): void }
+export interface WallHost { box: HTMLElement; close(): void; back(): void; done(s: Survey, then: "plan" | "3d"): void; /** gemeinsamer Raum: Stand zeigen */ share(s: Survey): void; /** gleich mit der Kamera in diesen Raum: Standort zeigen, dann die Leitung */ go?(s: Survey): void }
 
 export function openWalls(host: WallHost): { stop(): void } {
-  const { box } = host; let outside = false, square = true, L: (number | null)[] = [null, null, null, null], height: number | null = null, diag: number | null = null, shots: (WallShot | null)[] = [null, null, null, null], stream: MediaStream | null = null, off: (() => void) | null = null;
-  try { const o = JSON.parse(localStorage.getItem(K_DIMS) ?? "null") as { L: number[]; height: number; diag: number | null; square: boolean; outside: boolean } | null; if (o && Array.isArray(o.L)) { L = [0, 1, 2, 3].map((i) => (o.L[i] > 0 ? o.L[i] : null)); height = o.height > 0 ? o.height : null; diag = o.diag ?? null; square = o.square !== false; outside = !!o.outside; } } catch { /* egal */ }
-  const count = () => (outside ? 1 : 4), lenOf = (i: number): number => (square && !outside ? L[i % 2] : L[i]) ?? 0, size = (i: number): WallSize => ({ len: lenOf(i), height: height ?? 2500 });
-  const keep = () => { try { localStorage.setItem(K_DIMS, JSON.stringify({ L, height, diag, square, outside })); } catch { /* voll */ } };
-  const corners = () => (outside ? [v3(0, 0, 0), v3(L[0] ?? 0, 0, 0)] : roomOf(square ? [L[0] ?? 0, L[1] ?? 0] : L.map((x) => x ?? 0), square ? null : diag ?? 0));
+  const { box } = host; let outside = false, /** so viele Wände drinnen: Wer nur durch eine Wand geht, braucht nicht den ganzen Raum */ part: 1 | 2 | 4 = 4, square = true, L: (number | null)[] = [null, null, null, null], height: number | null = null, diag: number | null = null, shots: (WallShot | null)[] = [null, null, null, null], stream: MediaStream | null = null, off: (() => void) | null = null;
+  try { const o = JSON.parse(localStorage.getItem(K_DIMS) ?? "null") as { L: number[]; height: number; diag: number | null; square: boolean; outside: boolean; part?: number } | null; if (o && Array.isArray(o.L)) { L = [0, 1, 2, 3].map((i) => (o.L[i] > 0 ? o.L[i] : null)); height = o.height > 0 ? o.height : null; diag = o.diag ?? null; square = o.square !== false; outside = !!o.outside; part = o.part === 1 || o.part === 2 ? o.part : 4; } } catch { /* egal */ }
+  const count = () => (outside ? 1 : part), single = () => count() === 1, lenOf = (i: number): number => (square && !outside ? L[i % 2] : L[i]) ?? 0, /** Wand gegenüber der Kamera ist so weit weg, wie die nächste lang ist; das weiß man nur beim ganzen Raum */ deepOf = (i: number) => (count() === 4 ? lenOf(i + 1) : undefined), size = (i: number): WallSize => ({ len: lenOf(i), height: height ?? 2500 });
+  const keep = () => { try { localStorage.setItem(K_DIMS, JSON.stringify({ L, height, diag, square, outside, part })); } catch { /* voll */ } };
+  const corners = () => (single() ? [v3(0, 0, 0), v3(L[0] ?? 0, 0, 0)] : part === 2 ? cornerOfTwo(L[0] ?? 0, L[1] ?? 0, square ? null : diag ?? 0) : roomOf(square ? [L[0] ?? 0, L[1] ?? 0] : L.map((x) => x ?? 0), square ? null : diag ?? 0));
   const quiet = () => { stream?.getTracks().forEach((t) => t.stop()); stream = null; off?.(); off = null; };
   const head = (title: string, back: () => void) => { const b = h("button", { type: "button", class: "au-x", id: "wf-back", "aria-label": "Zurück" }, "‹"), x = h("button", { type: "button", class: "au-x", "aria-label": "Schließen" }, "✕"); b.addEventListener("click", () => { quiet(); back(); }); x.addEventListener("click", () => { if (shots.some(Boolean) && !box.querySelector("#wf-leave")) { leave(); return; } quiet(); host.close(); }); return h("header", {}, b, h("h2", { text: title }), x); };
   const show = (cls: string, ...c: Node[]) => { box.className = `au-start ${cls}`; box.replaceChildren(...c); box.scrollTop = 0; };
@@ -44,14 +44,14 @@ export function openWalls(host: WallHost): { stop(): void } {
 
   /* ---------- Grundriss mit Wandnummern ---------- */
   function plan(on = -1, tap?: (i: number) => void): SVGElement {
-    const P = outside ? null : corners(), svg = S("svg", { class: "wf-plan", viewBox: "0 0 320 210", role: "img", "aria-label": outside ? "Hauswand von vorn" : "Raum von oben mit Wandnummern" });
+    const P = single() ? null : corners(), n = count(), svg = S("svg", { class: "wf-plan", viewBox: "0 0 320 210", role: "img", "aria-label": outside ? "Hauswand von vorn" : single() ? "Wand von vorn" : "Raum von oben mit Wandnummern" });
     const name = (i: number, x: number, y: number) => { const g = S("g", { class: `wf-no${i === on ? " on" : ""}${shots[i]?.ready ? " ok" : ""}` }); g.append(S("circle", { cx: `${x}`, cy: `${y}`, r: "15" }), S("text", { x: `${x}`, y: `${y + 5}` }, shots[i]?.ready ? "✓" : `${i + 1}`)); if (tap) g.addEventListener("click", () => tap(i)); return g; };
-    if (outside) { svg.append(S("rect", { class: "wf-w on", x: "40", y: "40", width: "240", height: "120" }), S("text", { class: "wf-l", x: "160", y: "184" }, L[0] ? fmt(L[0]) : "Länge"), S("text", { class: "wf-l", x: "160", y: "30" }, height ? `Höhe ${fmt(height)}` : "Höhe"), name(0, 160, 100)); return svg; }
-    const Q = P ?? roomOf([5000, 4000], null)!, xs = Q.map((p) => p.x), ys = Q.map((p) => p.y), x0 = Math.min(...xs), y1 = Math.max(...ys), k = Math.min(210 / (Math.max(...xs) - x0), 130 / (y1 - Math.min(...ys))), ox = 160 - ((Math.max(...xs) - x0) * k) / 2, oy = 105 - ((y1 - Math.min(...ys)) * k) / 2, T = Q.map((p) => ({ x: ox + (p.x - x0) * k, y: oy + (y1 - p.y) * k })), m = { x: T.reduce((s, p) => s + p.x, 0) / 4, y: T.reduce((s, p) => s + p.y, 0) / 4 };
-    svg.append(S("path", { class: "wf-room", d: `M${T.map((p) => `${p.x} ${p.y}`).join("L")}Z` }));
-    if (!square || on < 0) svg.append(S("path", { class: "wf-diag", d: `M${T[0].x} ${T[0].y}L${T[2].x} ${T[2].y}` }));
-    T.forEach((a, i) => {
-      const b = T[(i + 1) % 4], c = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, l = Math.hypot(c.x - m.x, c.y - m.y) || 1, n = { x: (c.x - m.x) / l, y: (c.y - m.y) / l }; svg.append(S("path", { class: `wf-w${i === on ? " on" : ""}${shots[i]?.ready ? " ok" : ""}`, d: `M${a.x} ${a.y}L${b.x} ${b.y}` }));
+    if (single()) { svg.append(S("rect", { class: "wf-w on", x: "40", y: "40", width: "240", height: "120" }), S("text", { class: "wf-l", x: "160", y: "184" }, L[0] ? fmt(L[0]) : "Länge"), S("text", { class: "wf-l", x: "160", y: "30" }, height ? `Höhe ${fmt(height)}` : "Höhe"), name(0, 160, 100)); return svg; }
+    const Q = P ?? roomOf([5000, 4000], null)!.slice(0, n === 2 ? 3 : 4), xs = Q.map((p) => p.x), ys = Q.map((p) => p.y), x0 = Math.min(...xs), y1 = Math.max(...ys), k = Math.min(210 / (Math.max(...xs) - x0), 130 / (y1 - Math.min(...ys))), ox = 160 - ((Math.max(...xs) - x0) * k) / 2, oy = 105 - ((y1 - Math.min(...ys)) * k) / 2, T = Q.map((p) => ({ x: ox + (p.x - x0) * k, y: oy + (y1 - p.y) * k })), m = { x: T.reduce((s, p) => s + p.x, 0) / T.length, y: T.reduce((s, p) => s + p.y, 0) / T.length };
+    svg.append(S("path", { class: "wf-room", d: `M${T.map((p) => `${p.x} ${p.y}`).join("L")}${n === 4 ? "Z" : ""}` }));
+    if (!square || (on < 0 && n === 4)) svg.append(S("path", { class: "wf-diag", d: `M${T[0].x} ${T[0].y}L${T[2].x} ${T[2].y}` }));
+    T.slice(0, n).forEach((a, i) => {
+      const b = T[(i + 1) % T.length], c = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, l = Math.hypot(c.x - m.x, c.y - m.y) || 1, n = { x: (c.x - m.x) / l, y: (c.y - m.y) / l }; svg.append(S("path", { class: `wf-w${i === on ? " on" : ""}${shots[i]?.ready ? " ok" : ""}`, d: `M${a.x} ${a.y}L${b.x} ${b.y}` }));
       const t = S("text", { class: "wf-l", x: `${c.x + n.x * 27}`, y: `${c.y + n.y * 17 + 5}` }, P ? fmt(lenOf(i)) : ""); svg.append(t, name(i, c.x - n.x * 22, c.y - n.y * 22));
     });
     return svg;
@@ -61,44 +61,46 @@ export function openWalls(host: WallHost): { stop(): void } {
   function dims(): void {
     quiet(); const pic = h("div", { class: "wf-pic" }), note = h("p", { class: "au-p au-mode", id: "wf-note", role: "status" }); note.hidden = true;
     const way = (o: boolean, g: "raum" | "geraet", title: string, text: string) => { const b = h("button", { type: "button", class: `au-card${outside === o ? " on" : ""}`, "data-side": o ? "aussen" : "innen", "aria-pressed": String(outside === o) }, guide(g), h("b", { text: title }), h("span", { text })); b.addEventListener("click", () => { if (outside !== o) { outside = o; shots = [null, null, null, null]; dims(); } }); return b; };
-    const F = outside ? [num("wf-l0", L[0] ? comma(L[0]) : "", "Breite der Hauswand")] : square ? [num("wf-l0", L[0] ? comma(L[0]) : "", "Länge (Wand 1)"), num("wf-l1", L[1] ? comma(L[1]) : "", "Breite (Wand 2)")] : [0, 1, 2, 3].map((i) => num(`wf-l${i}`, L[i] ? comma(L[i]!) : "", `Wand ${i + 1}`)), H = num("wf-h", height ? comma(height) : "", outside ? "Höhe bis zur Dachkante" : "Höhe bis zur Decke"), D = num("wf-d", diag ? comma(diag) : "", square ? "Diagonale nachgemessen" : "Diagonale, von links an Wand 1 schräg gegenüber", square ? "freiwillig" : "offen");
-    const check = h("p", { class: "au-p", id: "wf-check" }), box_ = h("input", { type: "checkbox", id: "wf-square" }); box_.checked = square; box_.addEventListener("change", () => { read(); square = box_.checked; if (!square) { L[2] ??= L[0]; L[3] ??= L[1]; } shots = [null, null, null, null]; dims(); });
-    const read = () => { F.forEach((f, i) => { const v = parseM(f.i.value); if (v !== L[i]) { L[i] = v; shots = [null, null, null, null]; } }); const z = parseM(H.i.value); if (z !== height) { height = z; shots = [null, null, null, null]; } diag = outside ? null : parseM(D.i.value); };
+    const F = outside ? [num("wf-l0", L[0] ? comma(L[0]) : "", "Breite der Hauswand")] : part === 1 ? [num("wf-l0", L[0] ? comma(L[0]) : "", "Breite der Wand")] : part === 2 ? [0, 1].map((i) => num(`wf-l${i}`, L[i] ? comma(L[i]!) : "", `Wand ${i + 1}`)) : square ? [num("wf-l0", L[0] ? comma(L[0]) : "", "Länge (Wand 1)"), num("wf-l1", L[1] ? comma(L[1]) : "", "Breite (Wand 2)")] : [0, 1, 2, 3].map((i) => num(`wf-l${i}`, L[i] ? comma(L[i]!) : "", `Wand ${i + 1}`)), H = num("wf-h", height ? comma(height) : "", outside ? "Höhe bis zur Dachkante" : "Höhe bis zur Decke"), D = num("wf-d", diag ? comma(diag) : "", square ? "Diagonale nachgemessen" : part === 2 ? "Vom freien Ende der Wand 1 zum freien Ende der Wand 2" : "Diagonale, von links an Wand 1 schräg gegenüber", square ? "freiwillig" : "offen");
+    const check = h("p", { class: "au-p", id: "wf-check" }), box_ = h("input", { type: "checkbox", id: "wf-square" }); box_.checked = square; box_.addEventListener("change", () => { read(); square = box_.checked; if (!square && part === 4) { L[2] ??= L[0]; L[3] ??= L[1]; } shots = [null, null, null, null]; dims(); });
+    const read = () => { F.forEach((f, i) => { const v = parseM(f.i.value); if (v !== L[i]) { L[i] = v; shots = [null, null, null, null]; } }); const z = parseM(H.i.value); if (z !== height) { height = z; shots = [null, null, null, null]; } if (!single()) diag = parseM(D.i.value); };
     const paint = () => {
       read(); keep(); note.hidden = true; pic.replaceChildren(plan(-1)); check.className = "au-p"; check.textContent = "";
-      if (outside || !square || !L[0] || !L[1]) return; const want = diagonalOf(L[0], L[1]);
+      if (single() || !square || !L[0] || !L[1]) return; const want = diagonalOf(L[0], L[1]);
       if (diag === null) { check.textContent = `Kontrolle: Bei rechten Winkeln muss die Diagonale ${fmt(want)} sein.`; return; }
       const d = Math.abs(diag - want), ok = d <= Math.max(20, want * 0.004); check.classList.add(ok ? "wf-good" : "wf-bad"); check.textContent = ok ? `Passt: ${fmt(want)} gerechnet, ${fmt(diag)} gemessen.` : `Passt nicht: ${fmt(want)} gerechnet, ${fmt(diag)} gemessen. Miss Länge und Breite nach, oder der Raum ist nicht rechtwinklig.`;
     };
     for (const f of [...F, H, D]) { f.i.addEventListener("input", paint); f.i.addEventListener("change", paint); }
     const tell = (t: string) => { note.textContent = t; note.hidden = false; note.scrollIntoView({ block: "nearest" }); };
-    const go = btn(outside ? "Weiter zum Foto" : "Weiter zu den Fotos", () => {
-      read(); const need = outside ? 1 : square ? 2 : 4;
-      if (L.slice(0, need).some((x) => !x || x < 300) || !height || height < 1000) { tell(outside ? "Bitte Breite und Höhe in Metern eintragen." : "Bitte alle Wände und die Höhe in Metern eintragen."); return; }
-      if (!outside && !square && !diag) { tell("Bitte die Diagonale eintragen. Ohne sie steht die Form des Raums nicht fest."); return; }
+    const go = btn(outside ? "Weiter zum Foto" : "Weiter", () => {
+      read(); const need = single() ? 1 : square ? 2 : part;
+      if (L.slice(0, need).some((x) => !x || x < 300) || !height || height < 1000) { tell(single() ? "Bitte Breite und Höhe in Metern eintragen." : "Bitte alle Wände und die Höhe in Metern eintragen."); return; }
+      if (!single() && !square && !diag) { tell("Bitte die Diagonale eintragen. Ohne sie steht die Form des Raums nicht fest."); return; }
       if (!corners()) { tell("Die Maße passen nicht zusammen. Bitte Wände und Diagonale nachmessen."); return; }
       keep(); if (outside) camera(0); else overview();
     }, "primary", "wf-go");
-    show("wf", head("Wand für Wand", host.back), h("p", { class: "au-q", text: "Wo misst du?" }), h("div", { class: "au-pick" }, way(false, "raum", "Innen", "Ganzer Raum, vier Wände"), way(true, "geraet", "Außen", "Eine Hauswand")),
-      pic, h("p", { class: "au-p", text: outside ? "Miss die Hauswand mit Laser oder Maßband." : "Miss mit dem Laser. Wand 1 suchst du dir aus, danach geht es rechts herum weiter." }), ...F.map((f) => f.el), H.el,
-      ...(outside ? [] : [h("label", { class: "au-check" }, box_, h("span", { text: "Alle Ecken sind rechtwinklig" })), D.el, check]), note, row(go));
+    show("wf", head("Wand für Wand", host.back), h("p", { class: "au-q", text: "Wo misst du?" }), h("div", { class: "au-pick" }, way(false, "raum", "Innen", "Raum oder einzelne Wände"), way(true, "geraet", "Außen", "Eine Hauswand")),
+      ...(outside ? [] : [h("div", { class: "wf-parts", role: "group", "aria-label": "Wie viele Wände brauchst du?" }, ...([[1, "Eine Wand"], [2, "Zwei Wände"], [4, "Ganzer Raum"]] as const).map(([n, text]) => { const b = h("button", { type: "button", id: `wf-part-${n}`, "aria-pressed": String(part === n) }, text); b.addEventListener("click", () => { if (part === n) return; read(); part = n; shots = [null, null, null, null]; keep(); dims(); }); return b; }))]),
+      pic, h("p", { class: "au-p", text: outside ? "Miss die Hauswand mit Laser oder Maßband." : part === 1 ? "Genügt, wenn die Leitung nur durch diese Wand geht, zum Beispiel direkt zum Außengerät." : part === 2 ? "Die zwei Wände stoßen in einer Ecke aneinander. Wand 1 ist links von der Ecke, Wand 2 rechts." : "Miss mit dem Laser. Wand 1 suchst du dir aus, danach geht es rechts herum weiter." }), ...F.map((f) => f.el), H.el,
+      ...(single() ? [] : [h("label", { class: "au-check" }, box_, h("span", { text: part === 2 ? "Die Ecke ist rechtwinklig" : "Alle Ecken sind rechtwinklig" })), ...(part === 2 && square ? [] : [D.el, check])]), note, row(go));
     paint();
   }
 
   /* ---------- 2. Übersicht ---------- */
   function overview(): void {
     quiet(); const n = count(), next = [0, 1, 2, 3].slice(0, n).find((i) => !shots[i]?.ready), list = h("div", { class: "wf-list" }), any = shots.some((x) => x?.ready);
-    for (let i = 0; i < n; i++) { const s = shots[i], b = h("button", { type: "button", class: `wf-item${s?.ready ? " ok" : ""}`, "data-wall": `${i + 1}` }, h("b", { text: outside ? "Hauswand" : `Wand ${i + 1}` }), h("span", { text: s?.ready ? (s.items.length ? s.items.map((x) => NAMES[x.kind]).join(", ") : "Foto fertig, nichts markiert") : "Noch kein Foto" }), h("em", { text: fmt(lenOf(i)) })); b.addEventListener("click", () => (s?.ready ? items(i) : s ? align(i) : camera(i))); list.append(b); }
+    for (let i = 0; i < n; i++) { const s = shots[i], b = h("button", { type: "button", class: `wf-item${s?.ready ? " ok" : ""}`, "data-wall": `${i + 1}` }, h("b", { text: outside ? "Hauswand" : `Wand ${i + 1}` }), h("span", { text: s?.ready ? (s.items.length ? s.items.map((x) => NAMES[x.kind]).join(", ") : "Foto fertig, nichts markiert") : "Antippen: Fenster, Tür oder Gerät eintragen" }), h("em", { text: fmt(lenOf(i)) })); b.addEventListener("click", () => (s?.ready ? items(i) : s ? align(i) : drawn(i))); list.append(b); }
     const out = (then: "plan" | "3d") => () => { quiet(); host.done(build(), then); };
-    show("wf", head(outside ? "Hauswand" : "Deine Wände", dims), h("div", { class: "wf-pic" }, plan(next ?? -1, (i) => (shots[i]?.ready ? items(i) : camera(i)))),
-      ...(next !== undefined ? [row(btn(outside ? "Hauswand fotografieren" : `Wand ${next + 1} fotografieren`, () => camera(next), "primary", "wf-next"))] : []), list,
-      ...(next !== undefined && !any ? [h("p", { class: "au-p", text: "Nur Wände mit Fenstern, Türen oder Geräten brauchen ein Foto. Die Maße stehen schon fest." })] : []),
-      row(btn("Plan ansehen (2D)", out("plan"), next === undefined ? "primary" : "", "wf-plan-go"), btn("3D-Ansicht", out("3d"), "", "wf-3d-go")));
+    show("wf", head(outside ? "Hauswand" : single() ? "Deine Wand" : "Deine Wände", dims), h("div", { class: "wf-pic" }, plan(next ?? -1, (i) => (shots[i]?.ready ? items(i) : drawn(i)))),
+      ...(host.go ? [row(btn("Weiter mit der Kamera", () => { quiet(); host.go!(build()); }, "primary", "wf-cam-go")), h("p", { class: "au-p", text: "Du zeigst, wo du stehst, und ziehst dann die Leitung." })] : []),
+      ...(next !== undefined ? [row(btn(outside ? "Hauswand fotografieren" : `Wand ${next + 1} fotografieren`, () => camera(next), host.go ? "" : "primary", "wf-next"))] : []), list,
+      ...(next !== undefined && !any ? [h("p", { class: "au-p", text: "Tippe eine Wand an und trag Fenster, Türen oder Geräte mit Maßen ein. Mit einem Foto kannst du sie auch einfach anzeigen." })] : []),
+      row(btn("Plan ansehen (2D)", out("plan"), next === undefined && !host.go ? "primary" : "", "wf-plan-go"), btn("3D-Ansicht", out("3d"), "", "wf-3d-go")));
   }
   /** Aufmaß daraus, wie es auch die anderen Wege liefern */
   function build(): Survey {
-    const s = emptySurvey(outside ? "Außen" : "Raum 1"), P = corners()!, r = s.rooms[0].id, at = outside ? v3((L[0] ?? 0) / 2, -3000, 0) : middle(P), boxes: OpeningBox[] = [];
-    const x: Shape = { id: `e${Date.now().toString(36)}`, room: r, pts: P, height, typed: true, at, ...(outside ? { wall: true, open: true } : { ...(square ? { right: [true, true, true, true] } : {}) }), openings: boxes };
+    const s = emptySurvey(outside ? "Außen" : "Raum 1"), P = corners()!, r = s.rooms[0].id, at = single() ? v3((L[0] ?? 0) / 2, -3000, 0) : part === 2 ? middle([P[0], P[2]]) : middle(P), boxes: OpeningBox[] = [];
+    const x: Shape = { id: `e${Date.now().toString(36)}`, room: r, pts: P, height, typed: true, at, ...(single() ? { wall: true, open: true } : part === 2 ? { open: true, ...(square ? { right: [null, true, null] } : {}) } : { ...(square ? { right: [true, true, true, true] } : {}) }), openings: boxes };
     let holes = 0, dev = 0;
     shots.slice(0, count()).forEach((w, i) => w?.ready && w.items.forEach((o, k) => {
       const cx = (o.x0 + o.x1) / 2, id = `f${i}${k}${Date.now().toString(36)}`;
@@ -110,18 +112,26 @@ export function openWalls(host: WallHost): { stop(): void } {
     s.shapes = [x]; s.scaled = true; s.rough = true; s.fit = false; return s;
   }
 
+  /* ---------- Wand ohne Foto: gerade von vorn gezeichnet, mit einem Raster alle 50 cm ---------- */
+  function drawn(i: number): void {
+    const s = size(i), k = Math.min(1400 / s.len, 1000 / s.height), m = 70, c = h("canvas"), g = c.getContext("2d", { willReadFrequently: true })!, W = Math.round(s.len * k), Z = Math.round(s.height * k), far = 10_000; c.width = W + 2 * m; c.height = Z + 2 * m;
+    g.fillStyle = "#1b222b"; g.fillRect(0, 0, c.width, c.height); g.fillStyle = "#dcd8cf"; g.fillRect(m, m, W, Z); g.fillStyle = "#8a6238"; g.fillRect(0, m + Z, c.width, m);
+    for (let mm = 500; mm < Math.max(s.len, s.height); mm += 500) { g.fillStyle = mm % 1000 ? "rgba(0, 0, 0, .07)" : "rgba(0, 0, 0, .17)"; if (mm < s.len) g.fillRect(m + mm * k - 1, m, 2, Z); if (mm < s.height) g.fillRect(m, m + Z - mm * k - 1, W, 2); }
+    const ph: Photo = { w: c.width, h: c.height, tilt: null }; shots[i] = { img: c, ph, marks: [], got: { pose: { yaw: 0, pitch: 0, roll: 0, at: v3(s.len / 2, -far, s.height / 2), f: k * far }, off: 0, sure: true }, ready: true, items: [], looked: true, drawn: true }; items(i);
+  }
+
   /* ---------- 3. Foto ---------- */
   function camera(i: number): void {
     quiet(); const s = size(i), v = h("video", { class: "wf-video", playsinline: "", muted: "" }); v.muted = true; v.playsInline = true;
     let tilt: Tilt | null = null; const turn = (e: DeviceOrientationEvent) => { if (e.beta !== null && e.gamma !== null) { tilt = tiltOf(e.beta, e.gamma, screen.orientation?.angle ?? (window as { orientation?: number }).orientation ?? 0); level.hidden = false; level.style.transform = `rotate(${(-tilt.roll).toFixed(1)}deg)`; level.classList.toggle("ok", Math.abs(tilt.roll) < 1.5); } };
     const level = h("i", { class: "wf-level", "aria-hidden": "true", hidden: "" }), file = h("input", { type: "file", accept: "image/*", id: "wf-file", class: "wf-file" }), note = h("p", { class: "au-p wf-cam-note", id: "wf-cam-note", role: "status" });
-    const deep = outside ? s.len : lenOf(i + 1), fits = outside || s.len < (deep - 400) * 1.25;
+    const deep = deepOf(i) ?? 0, fits = !deep || s.len < (deep - 400) * 1.25;
     note.textContent = fits ? (s.len > 3000 ? "Handy quer halten. Geh so weit zurück, dass du die Ecken der Wand siehst." : "Geh so weit zurück, dass du die Ecken der Wand siehst.") : "Handy quer halten. Passt die Wand nicht ganz drauf, genügen eine Ecke und die Kanten.";
     file.addEventListener("change", () => { const f = file.files?.[0]; if (f) void createImageBitmap(f, { imageOrientation: "from-image" }).then((b) => take(b, b.width, b.height, null)).catch(() => { note.textContent = "Dieses Bild lässt sich nicht öffnen. Bitte ein JPG oder PNG nehmen."; }); });
-    const take = (img: CanvasImageSource, w: number, hh: number, t: Tilt | null) => { const k = Math.min(1, KEEP / Math.max(w, hh)), c = h("canvas"); c.width = Math.round(w * k); c.height = Math.round(hh * k); c.getContext("2d", { willReadFrequently: true })!.drawImage(img, 0, 0, c.width, c.height); quiet(); const ph: Photo = { w: c.width, h: c.height, tilt: t }; shots[i] = { img: c, ph, marks: [], got: solve(ph, s, [], null, outside ? undefined : deep), ready: false, items: [], looked: false }; align(i); };
+    const take = (img: CanvasImageSource, w: number, hh: number, t: Tilt | null) => { const k = Math.min(1, KEEP / Math.max(w, hh)), c = h("canvas"); c.width = Math.round(w * k); c.height = Math.round(hh * k); c.getContext("2d", { willReadFrequently: true })!.drawImage(img, 0, 0, c.width, c.height); quiet(); const ph: Photo = { w: c.width, h: c.height, tilt: t }; shots[i] = { img: c, ph, marks: [], got: solve(ph, s, [], null, deepOf(i)), ready: false, /* schon Eingetipptes bleibt */ items: shots[i]?.drawn ? shots[i]!.items : [], looked: !!shots[i]?.items.length && !!shots[i]?.drawn }; align(i); };
     const shoot = h("button", { type: "button", class: "wf-shoot", id: "wf-shoot", "aria-label": "Foto aufnehmen" }); shoot.disabled = true; shoot.addEventListener("click", () => take(v, v.videoWidth, v.videoHeight, tilt));
     const gal = btn("Aus Galerie", () => file.click(), "", "wf-gallery");
-    show("wf wf-full", head(outside ? `Hauswand · ${fmt(s.len)}` : `Wand ${i + 1} · ${fmt(s.len)}`, outside ? dims : overview), h("div", { class: "wf-stage" }, v, level), note, h("div", { class: "wf-shoot-row" }, gal, shoot, h("span")), file);
+    show("wf wf-full", head(outside ? `Hauswand · ${fmt(s.len)}` : `Wand ${i + 1} · ${fmt(s.len)}`, outside ? dims : overview), h("div", { class: "wf-stage" }, v, level), note, h("div", { class: "wf-shoot-row" }, gal, shoot, btn("Ohne Foto", () => (shots[i]?.drawn ? items(i) : drawn(i)), "", "wf-no-photo")), file);
     let gone = false; off = () => { gone = true; window.removeEventListener("deviceorientation", turn); };
     const fail = (t: string) => { note.textContent = t; };
     void (async () => {
@@ -157,7 +167,7 @@ export function openWalls(host: WallHost): { stop(): void } {
 
   /* ---------- 4. Raumecken zeigen ---------- */
   function align(i: number): void {
-    quiet(); const w = shots[i]!, s = size(i), deep = outside ? undefined : lenOf(i + 1), hint = h("p", { class: "au-p wf-hint", id: "wf-hint", role: "status" }), ok = btn("Passt, weiter", () => { w.ready = true; items(i); }, "primary", "wf-ok");
+    quiet(); const w = shots[i]!, s = size(i), deep = deepOf(i), hint = h("p", { class: "au-p wf-hint", id: "wf-hint", role: "status" }), ok = btn("Passt, weiter", () => { w.ready = true; items(i); }, "primary", "wf-ok");
     const same = (a: Mark, b: Mark) => ("corner" in a ? "corner" in b && a.corner === b.corner : "edge" in b && a.edge === b.edge), inside = (p: Pt) => p.x > -4 && p.y > -4 && p.x < w.ph.w + 4 && p.y < w.ph.h + 4;
     // Ecken knapp neben dem Bild bleiben am Rand greifbar, blass gezeichnet: Sie sind auf dem Foto nicht zu sehen, oder die Lage stimmt noch nicht
     const rim = (p: Pt): Pt => ({ x: Math.max(w.ph.w * 0.05, Math.min(w.ph.w * 0.95, p.x)), y: Math.max(w.ph.h * 0.05, Math.min(w.ph.h * 0.95, p.y)) });
@@ -187,7 +197,7 @@ export function openWalls(host: WallHost): { stop(): void } {
 
   /* ---------- 5. Fenster, Türen und Geräte ---------- */
   function items(i: number): void {
-    quiet(); const w = shots[i]!, s = size(i), pose = w.got.pose, side = h("div", { class: "wf-side" }), P = (x: number, z: number) => project(pose, w.ph, v3(x, 0, z));
+    quiet(); const w = shots[i]!, s = size(i), pose = w.got.pose, im = w.drawn ? "an der Wand" : "im Foto", leaveWall = () => { if (w.drawn && !w.items.length) shots[i] = null; overview(); }, side = h("div", { class: "wf-side" }), P = (x: number, z: number) => project(pose, w.ph, v3(x, 0, z));
     if (!w.looked) { w.looked = true; try { w.items.push(...suggest(w, s)); } catch { /* ohne Vorschlag weiter */ } }
     let sel = w.items.findIndex((o) => o.maybe);
     const clamp = (o: Item) => { const q = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v)); o.x0 = q(o.x0, 0, s.len); o.x1 = q(o.x1, 0, s.len); o.z0 = q(o.kind === "door" ? 0 : o.z0, 0, s.height); o.z1 = q(o.z1, 0, s.height); if (o.x1 < o.x0) [o.x0, o.x1] = [o.x1, o.x0]; if (o.z1 < o.z0) [o.z0, o.z1] = [o.z1, o.z0]; };
@@ -215,20 +225,20 @@ export function openWalls(host: WallHost): { stop(): void } {
     }
     function fields(): void {
       const o = w.items[sel];
-      if (!o) { side.replaceChildren(h("p", { class: "au-p", id: "wf-items-note", text: w.items.length ? "Tippe etwas an, um es zu ändern, oder füge mehr dazu." : "Was ist auf dieser Wand? Füge es dazu und zieh es im Foto an seine Stelle." }), h("div", { class: "au-grid" }, ...(["window", "door", "geraet", "loch"] as const).map((k) => btn(k === "geraet" ? (outside ? "Außengerät" : "Wandgerät") : NAMES[k], () => insert(k), "", `wf-add-${k}`))), row(btn(outside ? "Hauswand fertig" : `Wand ${i + 1} fertig`, () => { w.items = w.items.filter((x) => !x.maybe); host.share(build()); overview(); }, "primary", "wf-wall-ok"))); return; }
+      if (!o) { side.replaceChildren(h("p", { class: "au-p", id: "wf-items-note", text: w.items.length ? "Tippe etwas an, um es zu ändern, oder füge mehr dazu." : `Was ist auf dieser Wand? Füge es dazu und zieh es ${im} an seine Stelle${w.drawn ? " oder tippe die Maße ein" : ""}.` }), h("div", { class: "au-grid" }, ...(["window", "door", "geraet", "loch"] as const).map((k) => btn(k === "geraet" ? (outside ? "Außengerät" : "Wandgerät") : NAMES[k], () => insert(k), "", `wf-add-${k}`))), row(btn(outside ? "Hauswand fertig" : `Wand ${i + 1} fertig`, () => { w.items = w.items.filter((x) => !x.maybe); host.share(build()); leaveWall(); }, "primary", "wf-wall-ok"), ...(w.drawn ? [btn("Lieber Foto", () => camera(i), "", "wf-photo")] : []))); return; }
       const door = o.kind === "door", fix = fixed(o), F = [...(fix ? [] : [num("wf-w", comma(Math.round(o.x1 - o.x0)), "Breite"), num("wf-hh", comma(Math.round(o.z1 - o.z0)), "Höhe")]), num("wf-x", comma(Math.round(fix ? (o.x0 + o.x1) / 2 : o.x0)), fix ? "Mitte von links" : "Von links"), ...(door ? [] : [num("wf-z", comma(Math.round(o.kind === "loch" ? (o.z0 + o.z1) / 2 : o.z0)), "Vom Boden")])];
       for (const f of F) f.i.addEventListener("change", () => {
         const t = f.i.value.trim().replace(",", "."), v = f.i.id === "wf-x" || f.i.id === "wf-z" ? (t !== "" && Number(t) >= 0 ? Number(t) * 1000 : null) : parseM(f.i.value); if (v === null) return; const a = o.x1 - o.x0, b = o.z1 - o.z0; o.maybe = false;
         if (f.i.id === "wf-w") o.x1 = o.x0 + v; else if (f.i.id === "wf-hh") o.z1 = o.z0 + v; else if (f.i.id === "wf-x") { o.x0 = fix ? v - a / 2 : v; o.x1 = o.x0 + a; } else { o.z0 = o.kind === "loch" ? v - b / 2 : v; o.z1 = o.z0 + b; } clamp(o); paint();
       });
       const del = btn(o.maybe ? "Nein, weg damit" : "Entfernen", () => { w.items.splice(sel, 1); sel = w.items.findIndex((x) => x.maybe); paint(); fields(); }, "", "wf-del"), yes = btn(o.maybe ? "Stimmt" : "Fertig", () => { o.maybe = false; sel = w.items.findIndex((x) => x.maybe); paint(); fields(); }, "primary", "wf-item-ok");
-      side.replaceChildren(h("p", { class: "au-p", id: "wf-items-note", text: o.maybe ? `Ist das ${door ? "eine Tür" : "ein Fenster"}? Zieh die Ecken nach, wenn es nicht genau passt.` : fix ? "Zieh es im Foto an seine Stelle oder tippe das Maß ein." : "Zieh die Ecken im Foto genau hin oder tippe das gemessene Maß ein." }), h("div", { class: "wf-fields" }, ...F.map((f) => f.el)), row(del, yes));
+      side.replaceChildren(h("p", { class: "au-p", id: "wf-items-note", text: o.maybe ? `Ist das ${door ? "eine Tür" : "ein Fenster"}? Zieh die Ecken nach, wenn es nicht genau passt.` : fix ? `Zieh es ${im} an seine Stelle oder tippe das Maß ein.` : `Zieh die Ecken ${im} genau hin oder tippe das gemessene Maß ein.` }), h("div", { class: "wf-fields" }, ...F.map((f) => f.el)), row(del, yes));
     }
     function insert(k: ItemKind): void {
       const [a0, b0, z0] = START[k], a = k === "geraet" && outside ? 900 : a0, b = k === "geraet" && outside ? 700 : b0, z = k === "geraet" && outside ? 400 : z0, c = onWall(pose, w.ph, { x: w.ph.w / 2, y: w.ph.h / 2 }) ?? { x: s.len / 2, z: 1200 }, o: Item = { kind: k, x0: 0, x1: Math.min(a, s.len), z0: 0, z1: Math.min(b, s.height) };
       shift(o, Math.max(0, Math.min(s.len, c.x)), z + b / 2); cm(o); w.items.push(o); sel = w.items.length - 1; paint(); fields();
     }
-    show("wf wf-full", head(outside ? "Hauswand: Was ist drauf?" : `Wand ${i + 1}: Was ist drauf?`, () => align(i)), st.el, side); fields(); requestAnimationFrame(() => requestAnimationFrame(paint)); off = watch(st.el, paint);
+    show("wf wf-full", head(outside ? "Hauswand: Was ist drauf?" : `Wand ${i + 1}: Was ist drauf?`, () => (w.drawn ? leaveWall() : align(i))), st.el, side); fields(); requestAnimationFrame(() => requestAnimationFrame(paint)); off = watch(st.el, paint);
   }
   /** Fenster und Türen im Foto suchen: nur ein Vorschlag, der bestätigt werden muss */
   function suggest(w: WallShot, s: WallSize): Item[] {

@@ -7,6 +7,11 @@ html.au-open, html.au-open body { overflow: hidden; }
 .au-ui.au-off { display: none; }
 /* gesetzte Punkte lassen sich mit dem Finger verschieben, dabei darf die Seite nicht mitwischen */
 .au-ui, body .au-root .au-cross { touch-action: none; }
+.au-dots { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.au-dots i { position: absolute; left: 0; top: 0; width: 16px; height: 16px; margin: -8px; border-radius: 50%; background: #ffd166; border: 2px solid rgba(0, 0, 0, .6); }
+.au-dots.big i { width: 34px; height: 34px; margin: -17px; background: radial-gradient(circle, #ffd166 0 5px, rgba(255, 209, 102, .22) 6px); border: 3px solid #ffd166; box-shadow: 0 0 0 2px rgba(0, 0, 0, .55); }
+.au-dots.big i.set { border-color: #37d67a; background: radial-gradient(circle, #37d67a 0 5px, rgba(55, 214, 122, .22) 6px); }
+.g-finger { fill: #f3c9a5; stroke: #5b3b22; stroke-width: 1.5; }
 .au-grip { position: absolute; left: 0; top: 0; width: 64px; height: 64px; margin: -32px; border-radius: 50%; border: 3px solid #ffd166; box-shadow: 0 0 0 2px rgba(0, 0, 0, .5), inset 0 0 0 2px rgba(0, 0, 0, .5); pointer-events: none; }
 .au-check-card { padding: 12px 14px; border-radius: 14px; background: #1b222b; display: grid; gap: 8px; }
 .au-check-card.good { box-shadow: inset 0 0 0 2px #4be38a; } .au-check-card.bad { box-shadow: inset 0 0 0 2px #ff9f2e; }
@@ -260,3 +265,5 @@ html.m body .au-root .au-peek { left: 120px; } html.m body .au-root .au-map:not(
 @media (orientation: landscape) and (max-height: 520px) { .wf-full { grid-template-columns: minmax(0, 1fr) 17rem; grid-template-rows: auto minmax(0, 1fr) auto auto; column-gap: 12px; } .wf-full header { grid-column: 2; } .wf-full .wf-stage { grid-column: 1; grid-row: 1 / 6; } .wf-full > :not(.wf-stage) { grid-column: 2; } .wf-side { overflow: auto; align-content: start; } .wf-fields { grid-template-columns: 1fr; } }
 .wf-grip.away { opacity: .45; }
 .wf-level[hidden] { display: none; } .wf-shoot-row .au-b { min-width: 0; }
+.wf-parts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; border-radius: 14px; background: #1d252e; border: 1px solid #46505c; }
+body .au-root .wf-parts button { min-height: 46px; padding: 0 4px; border: 0; border-radius: 10px; background: none; color: #fff; font-size: 15px; font-weight: 700; } body .au-root .wf-parts button[aria-pressed="true"] { background: #2f7be0; }

@@ -27,6 +27,7 @@ async function withPlan(k = 1, at = [2700, 1500]) {
 async function corners(z, name = "", swap = false) {
   let want = await p.evaluate(() => window.__aufmass.stand); if (swap) want = [want[1], want[0]];
   for (let i = 0; i < 5 && (await phase()) === "stand"; i++) { const c = want.shift() ?? (await p.evaluate(() => window.__aufmass.stand))[0], [x, y] = haus(c); await look(x, y, Array.isArray(z) ? z[i % z.length] : z); if (name) await shot(`${name}-${i + 1}`); await tap("#au-main"); if (await p.isVisible("#au-sheet")) break; }
+  if ((await phase()) === "align" && !(await p.isVisible("#au-sheet"))) await tap("#au-main");
 }
 const off = async () => { const f = await p.evaluate(() => window.__aufmass.frame.t), h = haus(f); return Math.hypot(h[0] - me[0], h[1] - me[1]); };
 
@@ -44,7 +45,7 @@ await part(3, async () => {
   await withPlan(); await corners(0, "", true); r.check("Ecken in anderer Reihenfolge gezeigt: sitzt trotzdem", (await phase()) === "idle" && await off() < 150, `${await phase()} ${Math.round(await off())} mm`); await p.context().close();
 });
 await part(4, async () => {
-  await withPlan(1.6, [2300, 1800]); await corners(0); await shot("massstab"); r.check("falscher Maßstab im Plan wird erkannt und erklärt", /Maßstab/.test(await p.textContent("#au-sheet h3")) && /1,[4-8]-mal so groß/.test(await p.textContent("#au-sheet")), await p.textContent("#au-sheet")); await tap("#au-scale-go"); r.check("trotzdem weiter geht", await p.isVisible("#au-first-line")); await p.context().close();
+  await withPlan(1.6, [2300, 1800]); await corners(0); await shot("massstab"); r.check("falscher Maßstab im Plan wird erkannt und erklärt", /Maßstab/.test(await p.textContent("#au-sheet h3")) && /1,[4-8]-mal so groß/.test(await p.textContent("#au-sheet")), await p.textContent("#au-sheet")); await tap("#au-scale-go"); if ((await phase()) === "align") await tap("#au-main"); r.check("trotzdem weiter geht", await p.isVisible("#au-first-line")); await p.context().close();
 });
 await part(5, async () => {
   await withPlan(); for (let k = 0; k < 2; k++) for (const [x, y] of [[1900, 300], [2000, 300]]) { await look(x, y, 0); await tap("#au-main"); } await shot("passt-nicht");

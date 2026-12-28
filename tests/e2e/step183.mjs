@@ -28,7 +28,7 @@ await h.evaluate(() => document.querySelector(".au-root [aria-label='Schließen'
 const phase = () => h.evaluate(() => window.__aufmass.phase), survey = () => h.evaluate(() => JSON.parse(JSON.stringify(window.__aufmass.survey))), text = (q) => h.textContent(q);
 let me = [2000, 2000, 1500], floor = 0;
 const look = async (p) => { await h.evaluate(async ([a, b]) => { const v = ([x, y, z]) => ({ x, y, z }); window.__sim.look(v(a), v(b)); for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame); }, [me, p]); await h.waitForTimeout(80); };
-const corners = async () => { for (let i = 0; i < 4 && (await phase()) === "stand"; i++) { const c = await h.evaluate(() => window.__aufmass.stand); await look(haus(c[0], floor)); await h.tap("#au-main"); await h.waitForTimeout(200); } };
+const corners = async () => { for (let i = 0; i < 4 && (await phase()) === "stand"; i++) { const c = await h.evaluate(() => window.__aufmass.stand); await look(haus(c[0], floor)); await h.tap("#au-main"); await h.waitForTimeout(200); } if ((await phase()) === "align") { await h.tap("#au-main"); await h.waitForTimeout(200); } };
 const pick = async (x, y) => { const w = plan([x, y]), q = await h.evaluate(([x, y]) => { const p = new DOMPoint(x, -y).matrixTransform(document.querySelector("#au-pick-map svg").getScreenCTM()); return { x: p.x, y: p.y }; }, [w.x, w.y]); await h.touchscreen.tap(q.x, q.y); await h.waitForTimeout(150); };
 await shot(h, "karte"); r.check("Karte zeigt beide Stockwerke zur Auswahl", (await h.locator(".au-storeys button").allTextContents()).join() === "Erdgeschoss,Obergeschoss");
 await pick(2100, 2100); await h.tap("#au-pick-ok"); await h.waitForTimeout(300); await corners();

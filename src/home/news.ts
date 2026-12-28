@@ -15,6 +15,16 @@ export interface NewsItem {
 
 export const NEWS: NewsItem[] = [
   {
+    date: "2026-12-28",
+    area: "Leitungsplanung",
+    title: "Kamera: Ecken in die echten Ecken ziehen",
+    text: "Tipp die Raummaße ein, stell dich hin und zieh die gelben Punkte im Kamerabild in die echten Ecken, oben oder unten. Dann liegen Wände und Leitung dort, wo sie hingehören, und die Maße bleiben genau. Für eine Leitung direkt durch die Wand genügen jetzt auch eine oder zwei Wände. Fenster und Türen trägst du ohne Foto mit Maßen ein.",
+    image: "./news/ecken-ziehen.webp",
+    imageAlt: "Drei Handybilder: zwei Wände mit Maßen, eine Raumecke mit gelben Linien und eine Leitung an der Wand",
+    href: "./planung.html",
+    linkText: "Zur Leitungsplanung",
+  },
+  {
     date: "2026-12-27",
     area: "Leitungsplanung",
     title: "Bausätze: alles auf einmal ins Angebot",

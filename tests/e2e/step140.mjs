@@ -31,7 +31,7 @@ for (const [tag, width, height] of [["handy", 412, 860], ["klein", 320, 568]]) {
   await p.click("#pl-survey-more"); await p.waitForTimeout(200); r.check(`${tag}: auch danach geht es weiter`, (await inCam()) && (await p.isVisible("#au-sheet"))); await shot(p, `${tag}-weiter`);
   await p.evaluate(() => { document.querySelector("#au-close").click(); [...document.querySelectorAll(".au-sheet button")].find((b) => /Unterbrechen/.test(b.textContent)).click(); }); await p.waitForTimeout(300);
   // Seite im Hintergrund: Kamera geht aus, der Rückweg bleibt
-  await p.click("#pl-survey-more"); await p.waitForSelector("#au-onward"); r.check(`${tag}: Kamera war aus: neu ansetzen am selben Aufmaß`, true); await p.click(".au-start .au-x");
+  await p.click("#pl-survey-more"); await p.waitForSelector("#au-go"); r.check(`${tag}: Kamera war aus: erst zwei Ecken zeigen, dann am selben Aufmaß weiter`, /zwei Ecken/.test(await p.textContent(".au-start"))); await p.click(".au-start .au-x");
   await p.waitForTimeout(900); await p.reload(); await p.waitForFunction(() => window.__plan?.editor.page.survey); r.check(`${tag}: nach Neuladen „Weiter messen“`, /Weiter messen/.test(await p.textContent("#pl-survey-more")) && (await fits("#pl-survey-more")));
   await ctx.close();
 }

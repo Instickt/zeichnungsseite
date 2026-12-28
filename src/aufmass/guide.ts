@@ -1,6 +1,6 @@
 /** Kleine bewegte Anleitung im Kamerabild: Eine Figur macht den nächsten Schritt vor. Gezeichnet als SVG, keine Bilddateien. */
 type P = [number, number];
-export type Guide = "geraet" | "boden" | "fuss" | "punkt" | "hoch" | "runter" | "rechts" | "links" | "frei" | "decke" | "raum" | "standort" | "hoehe" | "loch" | "band" | "ecken" | "oben" | "mass" | "schwenk" | "wandecken" | "kasten" | "deckecken" | "deckerunter" | "eckenah" | "deckenah" | "mitte";
+export type Guide = "geraet" | "boden" | "fuss" | "punkt" | "hoch" | "runter" | "rechts" | "links" | "frei" | "decke" | "raum" | "standort" | "hoehe" | "loch" | "band" | "ecken" | "oben" | "mass" | "schwenk" | "wandecken" | "kasten" | "deckecken" | "deckerunter" | "eckenah" | "deckenah" | "mitte" | "ziehen";
 
 const DUR = "3.6s", GROUND = 104, WALL = 138, STEPS = 14;
 /** ein Durchlauf: 72 % Bewegung, dann stehen lassen, damit man das Ergebnis sieht */
@@ -69,6 +69,9 @@ const DRAW: Record<Guide, () => string> = {
   schwenk: () => `${front}<path class="g-door" d="M22 40h22v58h-22z"/><path class="g-door" d="M100 34h38v28h-38z"/>${back}${sweep([80, 74], [[12, 52], [148, 52]], false)}`,
   wandecken: () => `${front}<circle class="g-hole" cx="104" cy="34" r="8"/>${back}${sweep([80, 74], [[6, 97], [154, 97]], true)}`,
   kasten: () => `${front}<path class="g-door" d="M96 38h26v60h-26z"/>${back}${sweep([80, 74], [[96, 97], [122, 38]], false)}`,
+  // Gelber Punkt aus dem Plan wandert unter dem Finger in die echte Ecke, die Linien kommen mit
+  ziehen: () => { const go = `<animateTransform attributeName="transform" type="translate" dur="${DUR}" repeatCount="indefinite" keyTimes="0;.15;.6;1" values="34 -16;34 -16;0 0;0 0"/>`;
+    return `<path class="g-near-l" d="M0 0H70V72L0 108z"/><path class="g-near-r" d="M160 0H70V72L160 108z"/><path class="g-near-f" d="M70 72L0 108V118H160V108z"/><path class="g-near-e" d="M70 0V72M70 72L0 108M70 72L160 108"/><g><path class="g-pipe" d="M70 6V72M70 72L22 97M70 72L132 97"/><circle class="g-dot" cx="70" cy="72" r="7"/><path class="g-finger" d="M66 78q4 -5 8 0l4 16q12 2 11 14l-2 10H70l-9 -13q3 -5 9 0z"/>${go}</g>`; },
   // Raum von oben: in der Mitte stehen, langsam von Ecke zu Ecke drehen und in jeder kurz still halten
   mitte: () => {
     const C: P[] = [[24, 12], [136, 12], [136, 106], [24, 106]], a = C.map(([x, y]) => (Math.atan2(y - 59, x - 80) * 180) / Math.PI), deg = a.map((d) => (d < a[0] ? d + 360 : d)).concat(a[0] + 360), t = "0;.08;.25;.33;.5;.58;.75;.83;1", v = [deg[0], deg[0], deg[1], deg[1], deg[2], deg[2], deg[3], deg[3], deg[4]].map((d) => d.toFixed(1)).join(";");
