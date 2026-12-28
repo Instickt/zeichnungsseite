@@ -20,7 +20,7 @@ async function visitor(opts = {}) {
   });
   const p = await ctx.newPage();
   /** Öffnet eine alte Adresse und sagt, wo man landet */
-  p.lands = async (path) => { await p.goto("about:blank"); await p.goto(OLD + path, { waitUntil: "commit" }).catch(() => {}); await p.waitForTimeout(1200); return p.url(); };
+  p.lands = async (path) => { await p.goto("about:blank"); await p.goto(OLD + path, { waitUntil: "commit" }).catch(() => {}); await p.waitForTimeout(3000); return p.url(); };
   /** Legt etwas im Speicher der alten Adresse ab */
   p.store = async (fn, arg) => { await p.goto(`${OLD}favicon.svg`); await p.evaluate(fn, arg); };
   return p;
@@ -55,6 +55,16 @@ await Promise.all([
   const p = await visitor(); await p.store(() => localStorage.setItem("bkb-besprechung-name", "Test"));
   await p.addInitScript(() => { IDBFactory.prototype.databases = () => new Promise(() => {}); });
   await p.lands("index.html"); await p.waitForTimeout(6000); r.check("Datenbank hängt: trotzdem weiter", p.url() === `${SHOP}index.html`, p.url());
+}
+{ // Heizung ohne Zeichnung und ein Gast, dessen Änderungen noch nicht gesendet sind
+  const p = await visitor();
+  await p.store(async () => {
+    const room = (id, more) => localStorage.setItem(`bkbcadx.live.v1.${id}`, JSON.stringify({ kind: "plan", at: Date.now(), title: id, link: { room: id }, offline: [], unacked: [], ...more }));
+    room("Gesendet", {}); room("Offline", { offline: [["a", {}, 1]] }); room("Unterwegs", { unacked: [["a", {}, 1]] });
+    await new Promise((ok) => { const q = indexedDB.open("zeichnungsseite-planung", 1); q.onupgradeneeded = () => q.result.createObjectStore("autosave"); q.onsuccess = () => { const t = q.result.transaction("autosave", "readwrite"); t.objectStore("autosave").put(JSON.stringify({ project: { pages: [{ elements: [] }], heating: { rooms: [] } } }), "current"); t.oncomplete = () => { q.result.close(); ok(); }; }; });
+  });
+  await p.lands("planung.html"); const names = (await p.locator("#liste li span").allTextContents()).sort().join("|");
+  r.check("Heizung ohne Zeichnung und nicht gesendete Änderungen werden genannt", names === "Gemeinsamer Raum „Offline“|Gemeinsamer Raum „Unterwegs“|Leitungsplan", names);
 }
 for (const mobile of [false, true]) { // Gespeichertes: anzeigen, öffnen oder weiter
   const who = mobile ? "Handy" : "PC", p = await visitor(mobile ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : {});
