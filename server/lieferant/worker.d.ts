@@ -26,6 +26,7 @@ export function canReopen(m: Meta | null, now?: number): boolean;
 export function canCancel(m: Meta | null, now?: number): boolean;
 export function orderKind(m: Meta, now?: number): LogEntry["kind"];
 export const KONF: Record<string, string[]>;
+export const VORHANG: string[];
 export const START: { konf: KonfPreis; tiers: { id: string; max: number; cent: number; year: boolean }[] };
 export function konfView(s: unknown, code: string, eigene?: unknown[], offen?: string[] | null): { eigen?: { id: string }[]; articles: { no: string; cent?: number }[]; name: string } | null;
 export function konfOffen(m: Meta | null, now?: number): string[] | null;

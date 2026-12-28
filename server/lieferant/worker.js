@@ -50,7 +50,9 @@ export function cleanEigen(d) {
 /** Preise, solange der Betreiber keine eigenen gespeichert hat. Ausgeschaltet heißt gespeichert als leer bzw. 0. Ein Objekt, denn reine Zahlen darf ein Worker nicht exportieren. */
 export const START = { konf: { cent: 9900, einmal: 45000 }, tiers: [{ id: "s10", max: 10, cent: 4999, year: false }, { id: "s20", max: 20, cent: 6999, year: false }, { id: "s0", max: 0, cent: 9999, year: false }, { id: "s0j", max: 0, cent: 99900, year: true }] };
 const KONF_NAMES = { regale: "Regale", scharniere: "Scharniere", streifen: "Streifenvorhang" };
-export const KONF = { regale: ["k-regal", "k-boden"], scharniere: ["k-scharnier"], streifen: ["k-streifen", "k-schiene"] };
+export const KONF = { regale: ["k-regal", "k-boden"], scharniere: ["k-scharnier"], streifen: ["k-streifen", "k-schiene", "k-lauf", "k-falt", "k-tor"] };
+/** Bauarten beim Streifenvorhang (gleich wie ARTEN in src/konfig/kern.ts) */
+export const VORHANG = ["fest", "schiebe", "falt", "tor"];
 const STAND = ["neu", "test", "abo", "ende", "gesperrt"];
 const MAX_BODY = 6_000_000, MAX_ARTICLES = 5000, MAX_CLIENTS = 5000, MAX_WISHES = 100, WISHES_A_DAY = 10, PART = 900_000;
 
@@ -87,7 +89,7 @@ export function cleanSupplier(s) {
   }
   if (isObj(s.pics)) for (const [k, v] of Object.entries(s.pics).slice(0, 2000)) if (/^[A-Za-z0-9_-]{1,20}$/.test(k) && image(v, 60_000)) pics[k] = v;
   return {
-    ...(isObj(s.konf) && CODE_RE.test(s.konf.code) && !codes.has(s.konf.code) ? { konf: { code: s.konf.code, an: Object.keys(KONF).filter((x) => Array.isArray(s.konf.an) && s.konf.an.includes(x)), preise: s.konf.preise === true, eigen: (Array.isArray(s.konf.eigen) ? s.konf.eigen : []).filter((x) => typeof x === "string" && EID_RE.test(x)).slice(0, MAX_EIGEN) } } : {}),
+    ...(isObj(s.konf) && CODE_RE.test(s.konf.code) && !codes.has(s.konf.code) ? { konf: { code: s.konf.code, an: Object.keys(KONF).filter((x) => Array.isArray(s.konf.an) && s.konf.an.includes(x)), preise: s.konf.preise === true, eigen: (Array.isArray(s.konf.eigen) ? s.konf.eigen : []).filter((x) => typeof x === "string" && EID_RE.test(x)).slice(0, MAX_EIGEN), ...(Array.isArray(s.konf.vorhang) && VORHANG.some((x) => s.konf.vorhang.includes(x)) ? { vorhang: VORHANG.filter((x) => s.konf.vorhang.includes(x)) } : {}) } } : {}),
     ...(isObj(s.bill) ? { bill: { firma: str(s.bill.firma, 120), strasse: str(s.bill.strasse, 120), ort: str(s.bill.ort, 120), ust: str(s.bill.ust, 30), mail: str(s.bill.mail, 120) } } : {}),
     name: str(s.name, 80), short: str(s.short, 20), color: /^#[0-9a-f]{6}$/i.test(s.color) ? s.color : "#1f6fb2", logo: image(s.logo, 900_000), email: str(s.email, 120), phone: str(s.phone, 40),
     imprint: url(s.imprint), privacy: url(s.privacy), note: str(s.note, 300), source: str(s.source, 200), rights: rights(s.rights), ...(/^\d{4}-\d\d-\d\d$/.test(s.priced) ? { priced: s.priced } : {}), articles, pics, clients,

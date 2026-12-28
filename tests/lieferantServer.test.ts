@@ -2,8 +2,9 @@ import { SUGGESTED, SUGGESTED_KONF } from "../src/partner/plans";
 import { describe, expect, it } from "vitest";
 import { centOf } from "../src/partner/money";
 import { KONF_USES } from "../src/konfig/ansicht";
+import { ARTEN } from "../src/konfig/kern";
 import def from "./fixtures/eigener-konfigurator.json";
-import { cleanEigen, KONF, START, konfInfo, konfOffen, konfOpen, konfStep, konfView, addWish, agreed, canCancel, canReopen, cancel, cleanCent, cleanSupplier, cleanTiers, isOpen, limitOf, months, note, offersFor, orderKind, priceOf, settle, subscribe, viewFor, type Meta } from "../server/lieferant/worker.js";
+import { cleanEigen, KONF, VORHANG, START, konfInfo, konfOffen, konfOpen, konfStep, konfView, addWish, agreed, canCancel, canReopen, cancel, cleanCent, cleanSupplier, cleanTiers, isOpen, limitOf, months, note, offersFor, orderKind, priceOf, settle, subscribe, viewFor, type Meta } from "../server/lieferant/worker.js";
 
 const day = 86_400_000, T = Date.UTC(2027, 0, 1, 9), test: Meta = { stand: "test", until: T + 30 * day };
 describe("Vertrag der Lieferanten", () => {
@@ -122,5 +123,6 @@ describe("Konfiguratoren", () => {
   });
   it("Vorbelegte Preise sind in Server und Programm gleich", () => { expect(START).toEqual({ konf: SUGGESTED_KONF, tiers: SUGGESTED }); });
   it("Der Server startet: Cloudflare erlaubt nur Klassen, Funktionen und Objekte als Export", async () => { for (const [n, v] of Object.entries(await import("../server/lieferant/worker.js"))) expect(["function", "object"], n).toContain(typeof v); });
-  it("Server und Programm kennen dieselben Zuordnungen", () => expect(KONF).toEqual(KONF_USES));
+  it("Server und Programm kennen dieselben Zuordnungen", () => { expect(KONF).toEqual(KONF_USES); expect(VORHANG).toEqual(ARTEN.map((x) => x.id)); });
+  it("Bauarten beim Streifenvorhang bleiben gespeichert, Unbekanntes fällt weg", () => { const k = (vorhang?: unknown) => cleanSupplier({ ...s, konf: { ...s.konf, ...(vorhang === undefined ? {} : { vorhang }) } })!.konf; expect(k(["tor", "x", "falt"])).toMatchObject({ vorhang: ["falt", "tor"] }); for (const x of [undefined, [], ["x"], "tor"]) expect(k(x)).not.toHaveProperty("vorhang"); });
 });
