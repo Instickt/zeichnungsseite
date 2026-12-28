@@ -30,4 +30,12 @@ describe("Räume zu einem Haus zusammensetzen", () => {
     const W = autoWalls(s); expect(W.length).toBe(7); expect(box(W.find((w) => w.of?.length === 2)!.points)).toEqual([5000, -120, 5240, 4120]);
     const { page } = planPage(s, "x"); expect(page.elements.filter((e) => e.type === "opening").length).toBe(1); expect(page.elements.filter((e) => e.type === "wall").length).toBe(7);
   });
+  it("die eingetippte Wand bleibt stehen, wenn die Leitung davor läuft; Dicke und Durchbruch kommen vom Loch", () => {
+    const s = emptySurvey("Raum 1"), r = s.rooms[0].id, n = { x: -1, y: 0, z: 0 }, surf = { kind: "wand" as const, n };
+    s.shapes = [{ id: "e", room: r, pts: room(5000, 4000), height: 2500, typed: true, at: { x: 2500, y: 2000, z: 0 }, right: [true, true, true, true], openings: [] }];
+    s.runs = [{ id: "z1", room: r, start: { x: 4985, y: 1000, z: 1000 }, surf, from: null, legs: [{ to: { x: 4985, y: 1000, z: 2200 }, surf }] }] as typeof s.runs;
+    s.holes = [{ id: "h", n: 1, p: { x: 4985, y: 1000, z: 2200 }, surf, thickness: 300, room: r }] as unknown as typeof s.holes;
+    const w = autoWalls(s), east = w.filter((x) => x.points.some((p) => p.x > 5130)); expect(w).toHaveLength(4); expect(east).toHaveLength(1);
+    expect(box(east[0].points).filter((_v, i) => i % 2 === 0)).toEqual([5000, 5300]); expect(east[0].holes).toHaveLength(1);
+  });
 });

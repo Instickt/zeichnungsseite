@@ -4,7 +4,7 @@ import { BASE, reporter } from "./helpers.mjs";
 const r = reporter(), SHOT = process.env.SHOT_DIR, errors = [];
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? "/usr/bin/google-chrome", args: ["--no-sandbox", "--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"] });
 const run = async (name, view, touch) => {
-  const say = (t) => `${name}: ${t}`, ctx = await browser.newContext({ viewport: view, hasTouch: touch, isMobile: touch, deviceScaleFactor: SHOT ? 2 : 1 });
+  const say = (t) => `${name}: ${t}`, ctx = await browser.newContext({ viewport: view, hasTouch: touch, isMobile: touch, deviceScaleFactor: SHOT && touch ? 2 : 1 });
   await ctx.addInitScript(() => localStorage.setItem("aufmass.sim", "1"));
   const p = await ctx.newPage(); p.setDefaultTimeout(8000); p.on("pageerror", (e) => errors.push(`${name} ${e.message}`));
   const shot = (n) => (SHOT ? p.screenshot({ path: `${SHOT}/219-${name}-${n}.png` }) : null), tap = (q) => (touch ? p.tap(q) : p.click(q));

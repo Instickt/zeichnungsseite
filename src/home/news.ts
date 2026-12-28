@@ -17,6 +17,16 @@ export const NEWS: NewsItem[] = [
   {
     date: "2026-12-28",
     area: "Leitungsplanung",
+    title: "Fenster und Türen mit der Kamera einmessen",
+    text: "Steht der Raum schon im Plan, zeigst du Fenster und Türen einfach mit dem Handy: zwei Ecken schräg gegenüber anzielen, fertig. Breite, Höhe und Unterkante stehen sofort da, und genaue Lasermaße tippst du darüber. Danach sitzt das Fenster in der richtigen Wand im Plan.",
+    image: "./news/fenster-zeigen.webp",
+    imageAlt: "Drei Handybilder: Rahmen um ein Fenster im Kamerabild, gemessene Maße und das Fenster im Plan",
+    href: "./planung.html",
+    linkText: "Zur Leitungsplanung",
+  },
+  {
+    date: "2026-12-28",
+    area: "Leitungsplanung",
     title: "Aufmaß: den nächsten Raum anhängen",
     text: "Steht der erste Raum, tippst du in der Draufsicht auf das Plus an der Wand, hinter der es weitergeht. Länge, Tiefe und Wanddicke eintippen, und der nächste Raum hängt an der richtigen Stelle. So entsteht aus ein paar Lasermaßen das ganze Stockwerk, und die Leitung ziehst du danach von Raum zu Raum.",
     image: "./news/raum-anhaengen.webp",
