@@ -86,7 +86,7 @@ else{
     const du=s.du,zu=du<0,a=zu?0:du,b=1-a,dran=s.vorbei?-1:s.dran,frisch=s.f==='.........'&&s.p[0]+s.p[1]===0;
     $('n0').textContent=zu?'Kreuz':'Du';$('n1').textContent=zu?'Kreis':'Freund';
     [a,b].forEach((w,i)=>{$('p'+i).textContent=s.p[w];$('k'+i).classList.toggle('dran',dran===w);$('d'+i).textContent=s.da[w]?'online':'offline';$('d'+i).className=s.da[w]?'da':''});
-    felder.forEach((el,i)=>{const z=s.f[i];if(z!==alt[i]){el.innerHTML=z==='.'?'':`<svg viewBox="0 0 100 100">${bild[z]}</svg>`;if(z!=='.')navigator.vibrate?.(12)}
+    felder.forEach((el,i)=>{const z=s.f[i];if(z!==alt[i]){el.innerHTML=z==='.'?'':`<svg viewBox="0 0 100 100">${bild[z]}</svg>`;if(z!=='.'&&navigator.userActivation?.hasBeenActive)navigator.vibrate?.(12)}
       el.classList.toggle('sieg',!!s.linie?.includes(i));el.setAttribute('aria-label',`Feld ${i+1}, ${z==='x'?'Kreuz':z==='o'?'Kreis':'frei'}`)});
     alt=s.f;
     const fehlt=!s.voll,weg=!s.da[b];
