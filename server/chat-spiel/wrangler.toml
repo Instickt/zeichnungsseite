@@ -7,6 +7,14 @@ compatibility_date = "2025-04-01"
 name = "SPIEL"
 class_name = "Spiel"
 
+[[durable_objects.bindings]]
+name = "GERAET"
+class_name = "Geraet"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Spiel"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Geraet"]
