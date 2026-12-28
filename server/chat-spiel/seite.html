@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tic-Tac-Toe im Chat</title>
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0a1322">
+<meta property="og:title" content="Du bist herausgefordert: Tic-Tac-Toe">
+<meta property="og:description" content="Antippen und sofort spielen, ohne Installation.">
+<meta property="og:image" content="%HOST%/bild.png">
+<meta property="og:image:width" content="600"><meta property="og:image:height" content="315">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:#0a1322;color:#fff;font:500 16px/1.4 system-ui,-apple-system,Roboto,sans-serif;overflow:hidden}
+#chat{position:fixed;inset:-10px;padding:80px 26px;display:flex;flex-direction:column;gap:14px;background:#10201d;filter:blur(3px)}
+#chat i{height:46px;width:58%;border-radius:6px 18px 18px;background:#213a35}
+#chat i:nth-child(3n+2){align-self:flex-end;background:#1f5a47;border-radius:18px 6px 18px 18px;width:44%}
+#chat i:nth-child(4n){width:72%;height:70px}
+main{position:fixed;inset:0;background:#050b14c4;display:grid;align-content:center;justify-items:center;padding:16px;overflow:auto;animation:auf .35s}
+@keyframes auf{from{opacity:0}}
+h1{font-size:34px;font-weight:900;line-height:1.1;margin:0 0 8px;text-align:center}
+p{margin:0}
+#start,#spiel{width:100%;max-width:380px;display:grid;justify-items:center}
+#start svg{width:110px;margin-bottom:18px}#start p{text-align:center;margin-bottom:22px;color:#d5dde9}
+button,a.k{font-family:inherit;font-weight:700;font-size:17px;line-height:1.2;color:#fff;background:#ffffff26;border:0;border-radius:27px;min-height:54px;padding:14px 24px;cursor:pointer;text-decoration:none;display:inline-grid;place-items:center;touch-action:manipulation;text-align:center}
+.gelb{background:#ffc83d!important;color:#2d2000!important}
+button:focus-visible,a:focus-visible{outline:3px solid #ffc83d;outline-offset:3px}
+#stand{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:14px;width:100%;margin-bottom:10px}
+#stand div{display:flex;flex-direction:column;align-items:center;padding:8px;border-radius:16px;font-weight:700;opacity:.65;transition:.2s}
+#stand div.dran{background:#ffffff24;opacity:1}
+#stand strong{font-size:34px;font-weight:900;line-height:1.2}
+#stand small{font-size:13px;font-weight:500}#stand small::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#8b97a8;margin-right:5px}
+#stand small.da::before{background:#4be08a}
+#ansage{min-height:30px;font-size:20px;font-weight:900;margin-bottom:12px;text-align:center}
+#brett{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;width:min(100%,52vh);aspect-ratio:1}
+#brett button{border-radius:20px;background:#ffffff26;padding:19%;aspect-ratio:1;min-height:0;display:block}
+#brett button.sieg{background:#fff}
+svg{display:block;width:100%;fill:none;stroke-width:15;stroke-linecap:round}
+.x{stroke:#ff6b57}.o{stroke:#ffc83d}.sieg .o{stroke:#e09a00}
+#brett .neu{stroke-dasharray:260;animation:mal .3s ease-out}
+@keyframes mal{from{stroke-dashoffset:260}to{stroke-dashoffset:0}}
+#tasten{display:grid;gap:10px;margin-top:16px;width:100%;min-height:118px;align-content:start}
+[hidden]{display:none!important}
+@media(max-height:620px){#tasten{min-height:54px;margin-top:10px}#stand strong{font-size:26px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="chat" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+<main>
+  <section id="start" hidden>
+    <svg viewBox="0 0 100 60" aria-hidden="true"><path class="x" d="M12 14L44 46M44 14L12 46"/><circle class="o" cx="74" cy="30" r="17"/></svg>
+    <h1>Tic-Tac-Toe im Chat</h1><p>Starte ein Spiel und schick den Link an einen Freund. Ihr spielt sofort live gegeneinander.</p>
+    <button class="gelb" id="los">Spiel starten</button>
+  </section>
+  <section id="spiel" hidden>
+    <div id="stand"><div id="k0"><span id="n0">Du</span><strong id="p0">0</strong><small id="d0"></small></div><span>gegen</span><div id="k1"><span id="n1">Freund</span><strong id="p1">0</strong><small id="d1"></small></div></div>
+    <p id="ansage" aria-live="polite">Verbinde …</p>
+    <div id="brett"></div>
+    <div id="tasten"><a class="k gelb" id="wa" hidden>In WhatsApp schicken</a><button id="kopie" hidden>Link kopieren</button><button class="gelb" id="nochmal" hidden>Revanche</button></div>
+  </section>
+</main>
+<script>
+{
+const $=i=>document.getElementById(i),raum=location.pathname.match(/^\/s\/([A-Za-z0-9]{12})$/)?.[1];
+const zufall=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),b=>'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'[b%57]).join('');
+let ich;try{ich=localStorage.ich||(localStorage.ich=zufall(24))}catch{ich=zufall(24)}
+if(!raum){$('start').hidden=false;$('los').onclick=()=>location.href='/s/'+zufall(12)}
+else{
+  $('spiel').hidden=false;
+  let ws,s,alt='.........',warte=500,puls;
+  $('brett').innerHTML='<button></button>'.repeat(9);
+  const felder=[...$('brett').children],bild={x:'<path class="x neu" d="M12 12L88 88M88 12L12 88"/>',o:'<circle class="o neu" cx="50" cy="50" r="40"/>'};
+  function verbinde(){
+    clearInterval(puls);
+    ws=new WebSocket(`${location.protocol==='http:'?'ws':'wss'}://${location.host}/s/${raum}/ws?ich=${ich}`);
+    ws.onopen=()=>{warte=500;puls=setInterval(()=>ws.readyState===1&&ws.send('ping'),25000)};
+    ws.onmessage=e=>{if(e.data!=='pong'){s=JSON.parse(e.data);zeige()}};
+    ws.onclose=()=>{clearInterval(puls);$('ansage').textContent='Verbinde …';setTimeout(verbinde,warte);warte=Math.min(warte*2,15000)};
+  }
+  function zeige(){
+    const du=s.du,zu=du<0,a=zu?0:du,b=1-a,dran=s.vorbei?-1:s.dran,frisch=s.f==='.........'&&s.p[0]+s.p[1]===0;
+    $('n0').textContent=zu?'Kreuz':'Du';$('n1').textContent=zu?'Kreis':'Freund';
+    [a,b].forEach((w,i)=>{$('p'+i).textContent=s.p[w];$('k'+i).classList.toggle('dran',dran===w);$('d'+i).textContent=s.da[w]?'online':'offline';$('d'+i).className=s.da[w]?'da':''});
+    felder.forEach((el,i)=>{const z=s.f[i];if(z!==alt[i]){el.innerHTML=z==='.'?'':`<svg viewBox="0 0 100 100">${bild[z]}</svg>`;if(z!=='.')navigator.vibrate?.(12)}
+      el.classList.toggle('sieg',!!s.linie?.includes(i));el.setAttribute('aria-label',`Feld ${i+1}, ${z==='x'?'Kreuz':z==='o'?'Kreis':'frei'}`)});
+    alt=s.f;
+    const fehlt=!s.voll,weg=!s.da[b];
+    $('ansage').textContent=s.vorbei?(s.sieger<0?'Unentschieden':zu?'Runde vorbei':s.sieger===du?'Du hast gewonnen!':'Dein Freund hat gewonnen')
+      :zu?'Hier spielen schon zwei, du schaust zu':dran===du?'Du bist dran':fehlt?'Jetzt den Link schicken':weg?'Dein Freund ist gerade weg':'Dein Freund ist dran';
+    $('nochmal').hidden=zu||!s.vorbei;
+    $('wa').hidden=$('kopie').hidden=zu||s.vorbei||!(fehlt||weg&&dran!==du);
+    $('wa').textContent=fehlt?'In WhatsApp schicken':'In WhatsApp Bescheid sagen';
+    $('wa').href='https://wa.me/?text='+encodeURIComponent((fehlt?'Ich fordere dich heraus! Tic-Tac-Toe, einfach antippen: ':'Du bist dran! ')+location.href);
+  }
+  $('brett').onclick=e=>{const i=felder.indexOf(e.target.closest('button'));if(i>=0&&s&&!s.vorbei&&s.dran===s.du&&s.f[i]==='.'&&ws.readyState===1)ws.send(JSON.stringify({z:i,n:s.n}))};
+  $('nochmal').onclick=()=>ws.readyState===1&&ws.send(JSON.stringify({neu:1,n:s.n}));
+  $('kopie').onclick=async()=>{let t='Kopiert';try{await navigator.clipboard.writeText(location.href)}catch{t='Bitte die Adresse oben kopieren'}$('kopie').textContent=t;setTimeout(()=>$('kopie').textContent='Link kopieren',2000)};
+  // Kommt man aus WhatsApp zurück, sofort neu verbinden statt auf den Puls zu warten
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ws.readyState>1){warte=300}else if(!document.hidden&&ws.readyState===1)ws.send('ping')});
+  verbinde();
+}
+}
+</script>
+</body>
+</html>

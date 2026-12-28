@@ -1,0 +1,12 @@
+# Tic-Tac-Toe im Chat. kern.js und seite.html ändern, dann "node baue.mjs": das schreibt worker.js.
+name = "chat-spiel"
+main = "worker.js"
+compatibility_date = "2025-04-01"
+
+[[durable_objects.bindings]]
+name = "SPIEL"
+class_name = "Spiel"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Spiel"]
