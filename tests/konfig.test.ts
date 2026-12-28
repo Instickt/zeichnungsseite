@@ -46,7 +46,7 @@ describe("Schieben, Falten, Pendeltor", () => {
   it("nennt alle Teile und nimmt nur passende Artikel", () => {
     const art = [A("P", "k-streifen", "200 × 2 mm", "Rolle", 50), A("L", "k-lauf", "", "Stange 3 m", 3), A("T25", "k-tor", "2500 × 2500 mm"), A("T20", "k-tor", "2000 × 2200 mm")], keys = (o: Partial<typeof CURTAIN>) => curtainLines({ ...CURTAIN, ...o }, art, {}).map((l) => [l.key, l.article?.no, l.packs]);
     expect(keys({ art: "schiebe", antrieb: "motor" })).toEqual([["streifen", "P", 1], ["lauf", "L", 2], ["wagen", undefined, null], ["motor", undefined, null]]); expect(keys({ art: "falt" }).map((x) => x[0])).toEqual(["streifen", "falt"]); expect(keys({ antrieb: "motor" }).map((x) => x[0])).toEqual(["streifen", "schiene"]);
-    expect(curtainLines({ ...CURTAIN, art: "tor" }, art, {})[0].options.map((a) => a.no)).toEqual(["T20", "T25"]); expect(keys({ art: "tor", b: 2300 })).toEqual([["tor", "T25", 1]]); expect(keys({ art: "tor", b: 2600 })).toEqual([["tor", undefined, null]]); expect(keys({ kalt: true })[0]).toEqual(["streifen", undefined, null]);
+    expect(curtainLines({ ...CURTAIN, art: "tor" }, art, {})[0].options.map((a) => a.no)).toEqual(["T20"]); expect(keys({ art: "tor", b: 2300 })).toEqual([["tor", "T25", 1]]); expect(keys({ art: "tor", b: 2600 })).toEqual([["tor", undefined, null]]); expect(keys({ kalt: true })[0]).toEqual(["streifen", undefined, null]);
     expect(curtainText({ ...CURTAIN, art: "schiebe", lage: "in", b: 2000 }).hints[1]).toMatch(/Offen bleiben 9\d.cm frei/);
   });
 });

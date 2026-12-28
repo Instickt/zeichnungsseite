@@ -18,10 +18,10 @@ export function brand(img: HTMLImageElement | null, color: string): void {
   const c = document.createElement("canvas"), k = Math.min(1024 / img.naturalWidth, 512 / img.naturalHeight); c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k)); c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; sign = { tex, ratio: c.width / c.height };
 }
-/** Schild mit Logo, Blick nach vorn (+z), höchstens w × h Meter */
+/** Schild mit Logo, Blick nach vorn (+z), höchstens w × h Meter; mit z = 0 direkt auf der Wand, ohne Schild dahinter */
 function plate(to: THREE.Object3D, w: number, h: number, x: number, y: number, z: number): void {
   if (!sign) return; const b = Math.min(w, h * sign.ratio), t = b / sign.ratio, pad = Math.min(0.035, t * 0.25);
-  box(to, M.wall, b + 2 * pad, t + 2 * pad, 0.012, x, y, z); const m = new THREE.Mesh(new THREE.PlaneGeometry(b, t), new THREE.MeshBasicMaterial({ map: sign.tex, transparent: true, toneMapped: false })); m.position.set(x, y, z + 0.008); to.add(m);
+  if (z) box(to, M.wall, b + 2 * pad, t + 2 * pad, 0.012, x, y, z); const m = new THREE.Mesh(new THREE.PlaneGeometry(b, t), new THREE.MeshBasicMaterial({ map: sign.tex, transparent: true, toneMapped: false })); m.position.set(x, y, z + 0.008); to.add(m);
 }
 /** ein Regal, Mitte unten im Ursprung, Länge entlang x */
 export function rack(l: number, t: number, h: number, n: number, seed = 1): THREE.Group {
@@ -79,12 +79,15 @@ let ajar = 0;
 const soft = (x: number) => x * x * (3 - 2 * x), bar = (to: THREE.Object3D, m: THREE.Material, thick: number) => { const b = box(to, m, 1, thick, thick * 0.5); b.castShadow = false; return (x1: number, y1: number, x2: number, y2: number, z: number) => { b.position.set((x1 + x2) / 2, (y1 + y2) / 2, z); b.scale.x = Math.hypot(x2 - x1, y2 - y1); b.rotation.z = Math.atan2(y2 - y1, x2 - x1); }; };
 export function showCurtain(s: Scene3, c: Curtain, open = false): void {
   if (c.art === "tor") return showSwing(s, c, open);
-  const g = new THREE.Group(), v = curtain(c), b = c.b / 1000, h = c.h / 1000, vor = c.lage === "vor", moves = c.art !== "fest", l = Math.max(0.55, v.platz.links / 1000 + 0.25), r = Math.max(0.55, v.platz.rechts / 1000 + 0.25), { H, W } = opening(g, b, h, 0.16, l, r), z = vor ? 0.045 : v.gleise > 1 ? -0.12 : -0.08, rail = v.schiene / 1000, mid = (v.von + v.bis) / 2000, len = v.lang / 1000, top = vor ? h + 0.075 : h - 0.03, w = c.w / 1000, off = (r - l) / 2, GAP = 0.05;
+  const g = new THREE.Group(), v = curtain(c), b = c.b / 1000, h = c.h / 1000, vor = c.lage === "vor", moves = c.art !== "fest", l = Math.max(0.55, v.platz.links / 1000 + 0.25), r = Math.max(0.55, v.platz.rechts / 1000 + 0.25), { H, W } = opening(g, b, h, 0.16, l, r), z0 = vor ? 0.045 : v.gleise > 1 ? -0.12 : -0.08, rail = v.schiene / 1000, mid = (v.von + v.bis) / 2000, len = v.lang / 1000, top = vor ? h + 0.075 : h - 0.03, w = c.w / 1000, off = (r - l) / 2, GAP = 0.05,
+    // zusammengefaltet stehen die Streifen quer: die Schiene hält deshalb Abstand zur Wand
+    away = vor && c.art === "falt" ? w / 2 : 0, z = z0 + away;
+  if (away) for (let k = 0, n = Math.max(2, Math.ceil(rail / 1.2) + 1); k < n; k++) box(g, M.steel, 0.05, 0.03, z, mid + (k / (n - 1) - 0.5) * (rail - 0.2), top + 0.012, z / 2);
   // dahinter ein Raum mit Ware, damit man die Streifen sieht
   const room = rack(Math.min(1.6, Math.max(0.9, b * 0.8)), 0.45, 1.8, 4, 5); room.position.set(b * 0.12, 0, -1); g.add(room);
   for (let k = 0; k < v.gleise; k++) { box(g, M.steel, rail, 0.05, 0.05, mid, top + 0.012, z + k * GAP); box(g, accent, rail, 0.012, 0.054, mid, top + 0.043, z + k * GAP); }
   if (c.art !== "fest" && c.antrieb === "motor") { const e = (c.auf === "rechts" ? v.von : v.bis) / 1000 + (c.auf === "rechts" ? 0.13 : -0.13); box(g, M.dark, 0.24, 0.13, 0.11, e, top + (vor ? 0.13 : -0.06), z); }
-  plate(g, Math.min(1.1, b * 0.6), 0.2, 0, h + 0.31, 0.007);
+  plate(g, Math.min(1.1, b * 0.6), 0.2, 0, h + 0.31, 0);
   const strips: THREE.Mesh[] = [];
   v.strips.forEach((x, i) => { const geo = new THREE.PlaneGeometry(w, len, 4, 16), p = geo.attributes.position as THREE.BufferAttribute; for (let k = 0; k < p.count; k++) { const q = p.getX(k) / w; p.setZ(k, 0.012 * (1 - 4 * q * q)); p.setY(k, p.getY(k) - len / 2); } geo.computeVertexNormals(); const m = new THREE.Mesh(geo, M.strip); m.position.set(x.zu / 1000, top, z + x.gleis * GAP + (i % 2 ? 0.014 : 0)); m.castShadow = false; m.renderOrder = x.gleis * 2 + (i % 2); g.add(m); strips.push(m); box(m, M.steel, w * 0.7, 0.035, 0.006, 0, -0.005, 0.012); });
   // Scheren zwischen den Streifen: gleich lange Stäbe, die sich beim Falten aufstellen
@@ -95,13 +98,13 @@ export function showCurtain(s: Scene3, c: Curtain, open = false): void {
   };
   const goal = moves && open ? 1 : 0; if (!moves) ajar = 0; pose(ajar);
   s.show(g, { key: `vorhang:${c.art},${c.b},${c.h},${v.von},${v.bis}`, size: Math.max(H, W) / 2 + 0.15, mid: V(off, H / 2 - 0.05, 0), from: V(-0.5, 0.2, 1), tags: [moves && open ? { text: `${Math.round(v.frei / 10)} cm frei`, at: V(vor || c.auf === "beide" ? 0 : ((c.auf === "links" ? 1 : -1) * (b - v.frei / 1000)) / 2, h * 0.45, 0.25) } : { text: `${v.n} Streifen`, at: V(0, h * 0.45, 0.25) }] });
-  const begin = ajar; s.run((t) => { const d = Math.abs(goal - begin), k = d ? Math.min(1, t / (1.5 * d)) : 1; ajar = begin + (goal - begin) * k; pose(ajar); const a = Math.max(0, 1 - t / 3.2) ** 2 * (d ? 0.05 : 0.09); strips.forEach((m, i) => (m.rotation.x = a * Math.sin(t * 3.4 + i * 0.55))); return t < 3.2; });
+  const begin = ajar; s.run((t) => { const d = Math.abs(goal - begin), k = d ? Math.min(1, t / (1.5 * d)) : 1; ajar = begin + (goal - begin) * k; pose(ajar); const a = Math.max(0, 1 - t / 3.2) ** 2 * (d ? 0.05 : 0.09); strips.forEach((m, i) => (m.rotation.x = vor ? -a * Math.min(1, t * 4) * (1 + Math.sin(t * 3.4 + i * 0.55)) / 2 : a * Math.sin(t * 3.4 + i * 0.55))); return t < 3.2; });
 }
 /** Pendeltor: Rahmen aus Stahl, Flügel aus klarem PVC, schwingt nach vorn und nach hinten */
 function showSwing(s: Scene3, c: Curtain, open: boolean): void {
   const g = new THREE.Group(), b = c.b / 1000, h = c.h / 1000, D = 0.16, P = 0.06, { H, W } = opening(g, b, h, D), room = rack(Math.min(1.6, Math.max(0.9, b * 0.8)), 0.45, 1.8, 4, 5), n = c.fluegel, free = b - 2 * P, leaf = free / n - 0.01, tall = h - P - 0.03, z = -D / 2;
   room.position.set(b * 0.12, 0, -1.2 - leaf); g.add(room); box(g, M.floor, W + 0.4, 0.06, 1.2 + leaf, 0, -0.031, -1.2 - leaf / 2);
-  for (const x of [-1, 1]) box(g, M.steel, P, h, 0.1, x * (b / 2 - P / 2), h / 2, z); box(g, M.steel, b, P, 0.1, 0, h - P / 2, z); plate(g, Math.min(1.1, b * 0.6), 0.2, 0, h + 0.25, 0.007);
+  for (const x of [-1, 1]) box(g, M.steel, P, h, 0.1, x * (b / 2 - P / 2), h / 2, z); box(g, M.steel, b, P, 0.1, 0, h - P / 2, z); plate(g, Math.min(1.1, b * 0.6), 0.2, 0, h + 0.25, 0);
   const wings = Array.from({ length: n }, (_x, i) => { const dir = i ? -1 : 1, w = new THREE.Group(); w.position.set(-dir * (free / 2), 0.02, z); box(w, M.steel, 0.045, tall, 0.045, dir * 0.022, tall / 2, 0); box(w, M.steel, leaf, 0.06, 0.045, (dir * leaf) / 2, tall - 0.03, 0); const p = box(w, M.strip, leaf - 0.05, tall - 0.06, Math.max(0.005, c.blatt / 1000), dir * (leaf / 2 + 0.022), (tall - 0.06) / 2, 0); p.castShadow = false; box(w, accent, 0.05, 0.05, 0.06, dir * 0.022, tall - 0.03, 0); g.add(w); return { w, dir }; });
   const pose = (a: number) => wings.forEach(({ w, dir }) => (w.rotation.y = -dir * a)); if (!open) ajar = Math.min(ajar, 1); pose(ajar * 1.2);
   s.show(g, { key: `tor:${c.b},${c.h},${n}`, size: Math.max(H, W) / 2 + 0.15, mid: V(0, H / 2 - 0.05, 0), from: V(-0.5, 0.25, 1), tags: [{ text: n === 1 ? "Ein Flügel" : "Zwei Flügel", at: V(0, h * 0.5, 0.25) }] });
