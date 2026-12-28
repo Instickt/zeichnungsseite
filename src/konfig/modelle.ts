@@ -58,8 +58,9 @@ export const hideWalls = (): void => { if (cam) for (const w of walls) w.g.visib
 function opening(g: THREE.Object3D, b: number, h: number, D = 0.12, l = 0.55, r = 0.55): { W: number; H: number } {
   const top = 0.5, W = b + l + r, H = h + top, L = -b / 2 - l, R = b / 2 + r; const s = new THREE.Shape([[L, 0], [-b / 2, 0], [-b / 2, h], [b / 2, h], [b / 2, 0], [R, 0], [R, H], [L, H]].map(([x, y]) => new THREE.Vector2(x, y))), m = new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: D, bevelEnabled: false }), M.wall); m.position.z = -D; m.castShadow = m.receiveShadow = true; g.add(m); box(g, M.floor, W + 0.4, 0.06, 2.6, (r - l) / 2, -0.03, -0.1); return { W, H };
 }
-let opened = false;
-export function showDoor(s: Scene3, t: Door): void {
+/** wie weit offen die Tür gerade ist, im Bogenmaß */
+let leafAt = 0;
+export function showDoor(s: Scene3, t: Door, open = false): void {
   const g = new THREE.Group(), b = t.b / 1000, h = t.h / 1000, d = Math.max(0.01, Math.min(0.2, t.d / 1000)), { n, kg } = doorLoad(t), left = t.seite === "links" ? 1 : -1, { H } = opening(g, b - 0.04, h - 0.02), wing = new THREE.Group();
   const skin = t.art === "glas" ? new THREE.MeshPhysicalMaterial({ color: 0xc4e4e6, transparent: true, opacity: 0.38, roughness: 0.05, clearcoat: 1 }) : mat({ kuehl: 0xf3f6f8, holz: 0xb98d5f, stahl: 0x9aa6af }[t.art], { roughness: t.art === "holz" ? 0.7 : 0.35, metalness: t.art === "stahl" ? 0.3 : 0 });
   for (const x of [-1, 1]) box(g, M.steel, 0.06, h + 0.05, 0.03, x * (b / 2 + 0.02), h / 2, 0.012); box(g, M.steel, b + 0.1, 0.06, 0.03, 0, h + 0.02, 0.012);
@@ -70,14 +71,15 @@ export function showDoor(s: Scene3, t: Door): void {
   const pin = new THREE.CylinderGeometry(0.014, 0.014, 0.15, 20), at = n === 3 ? [0.14, 0.5, 0.86] : [0.14, 0.86], tags: Tag[] = [];
   for (const k of at) { const y = h * k, c = new THREE.Mesh(pin, accent); c.position.set(X, y, 0.03 + d + 0.014); c.castShadow = true; g.add(c); box(g, M.steel, 0.075, 0.11, 0.012, X - left * 0.055, y, 0.034); box(g, M.steel, 0.02, 0.11, d + 0.02, X - left * 0.018, y, 0.03 + d / 2); box(wing, accent, 0.15, 0.085, 0.014, left * 0.09, y, d + 0.008); for (const q of [0.06, 0.13]) box(wing, M.dark, 0.012, 0.012, 0.004, left * q, y, d + 0.017); }
   tags.push({ text: `rund ${kg} kg`, at: V((left * b) / 6, h * 0.45, d + 0.2) }); g.add(wing);
-  const pose = (a: number) => (wing.rotation.y = -left * a), goal = 0.62; pose(opened ? goal : 0);
+  const pose = (a: number) => (wing.rotation.y = -left * a), begin = leafAt, goal = open ? 1.75 : 0; pose(begin);
   s.show(g, { key: `tuer:${t.b},${t.h},${t.seite}`, size: Math.max(H, b + 1.1) / 2 + 0.1, mid: V(0, H / 2 - 0.05, 0), from: V(left * -0.55, 0.22, 1), tags });
-  if (!opened) { opened = true; s.run((x) => { const e = Math.min(1, x / 1.6); pose(goal * (1 - (1 - e) ** 3)); return e < 1; }); }
+  if (begin !== goal) s.run((x) => { const e = Math.min(1, x / 1.4); leafAt = begin + (goal - begin) * (1 - (1 - e) ** 3); pose(leafAt); return e < 1; });
 }
 /** wie weit offen der Vorhang gerade ist (0 bis 1); bleibt beim Ändern der Maße stehen */
 let ajar = 0;
 const soft = (x: number) => x * x * (3 - 2 * x), bar = (to: THREE.Object3D, m: THREE.Material, thick: number) => { const b = box(to, m, 1, thick, thick * 0.5); b.castShadow = false; return (x1: number, y1: number, x2: number, y2: number, z: number) => { b.position.set((x1 + x2) / 2, (y1 + y2) / 2, z); b.scale.x = Math.hypot(x2 - x1, y2 - y1); b.rotation.z = Math.atan2(y2 - y1, x2 - x1); }; };
-export function showCurtain(s: Scene3, c: Curtain, open = false): void {
+/** walk: beim festen Vorhang geht jemand hindurch, die mittleren Streifen schwingen auf */
+export function showCurtain(s: Scene3, c: Curtain, open = false, walk = false): void {
   if (c.art === "tor") return showSwing(s, c, open);
   const g = new THREE.Group(), v = curtain(c), b = c.b / 1000, h = c.h / 1000, vor = c.lage === "vor", moves = c.art !== "fest", l = Math.max(0.55, v.platz.links / 1000 + 0.25), r = Math.max(0.55, v.platz.rechts / 1000 + 0.25), { H, W } = opening(g, b, h, 0.16, l, r), z0 = vor ? 0.045 : v.gleise > 1 ? -0.12 : -0.08, rail = v.schiene / 1000, mid = (v.von + v.bis) / 2000, len = v.lang / 1000, top = vor ? h + 0.075 : h - 0.03, w = c.w / 1000, off = (r - l) / 2, GAP = 0.05,
     // zusammengefaltet stehen die Streifen quer: die Schiene hält deshalb Abstand zur Wand
@@ -98,7 +100,9 @@ export function showCurtain(s: Scene3, c: Curtain, open = false): void {
   };
   const goal = moves && open ? 1 : 0; if (!moves) ajar = 0; pose(ajar);
   s.show(g, { key: `vorhang:${c.art},${c.b},${c.h},${v.von},${v.bis}`, size: Math.max(H, W) / 2 + 0.15, mid: V(off, H / 2 - 0.05, 0), from: V(-0.5, 0.2, 1), tags: [moves && open ? { text: `${Math.round(v.frei / 10)} cm frei`, at: V(vor || c.auf === "beide" ? 0 : ((c.auf === "links" ? 1 : -1) * (b - v.frei / 1000)) / 2, h * 0.45, 0.25) } : { text: `${v.n} Streifen`, at: V(0, h * 0.45, 0.25) }] });
-  const begin = ajar; s.run((t) => { const d = Math.abs(goal - begin), k = d ? Math.min(1, t / (1.5 * d)) : 1; ajar = begin + (goal - begin) * k; pose(ajar); const a = Math.max(0, 1 - t / 3.2) ** 2 * (d ? 0.05 : 0.09); strips.forEach((m, i) => (m.rotation.x = vor ? -a * Math.min(1, t * 4) * (1 + Math.sin(t * 3.4 + i * 0.55)) / 2 : a * Math.sin(t * 3.4 + i * 0.55))); return t < 3.2; });
+  const begin = ajar;
+  if (walk) { const T = 2.2, path = Math.min(0.42, b * 0.3); s.run((t) => { const k = Math.min(1, t / T), up = Math.sin(Math.PI * Math.min(1, k * 1.25)) ** 2, rest = 0.05 * Math.max(0, 1 - Math.abs(t - T) / T); strips.forEach((m, i) => { const x = v.strips[i].zu / 1000; const near = up * Math.exp(-((x / path) ** 2)); m.rotation.z = Math.tanh(x / 0.06) * 0.2 * near; m.rotation.x = -0.5 * near - rest * (1 + Math.sin(t * 3.4 + i * 0.55)) / 2; }); return t < 2 * T; }); return; }
+  s.run((t) => { const d = Math.abs(goal - begin), k = d ? Math.min(1, t / (1.5 * d)) : 1; ajar = begin + (goal - begin) * k; pose(ajar); const a = Math.max(0, 1 - t / 3.2) ** 2 * (d ? 0.05 : 0.09); strips.forEach((m, i) => (m.rotation.x = vor ? -a * Math.min(1, t * 4) * (1 + Math.sin(t * 3.4 + i * 0.55)) / 2 : a * Math.sin(t * 3.4 + i * 0.55))); return t < 3.2; });
 }
 /** Pendeltor: Rahmen aus Stahl, Flügel aus klarem PVC, schwingt nach vorn und nach hinten */
 function showSwing(s: Scene3, c: Curtain, open: boolean): void {
