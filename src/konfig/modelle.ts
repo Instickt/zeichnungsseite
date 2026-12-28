@@ -7,7 +7,7 @@ import { curtain, doorLoad, doorOf, type Curtain, type Door, type Plan, type Roo
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const M = {
   floor: mat(0xd3dbe0, { roughness: 0.9 }), wall: mat(0xf7f9fa, { roughness: 0.7 }), seam: mat(0xd5dde2), steel: mat(0xc9ced2, { metalness: 0.75, roughness: 0.32 }), post: mat(0xb9c1c7, { metalness: 0.55, roughness: 0.4 }), board: mat(0xe4e8eb, { metalness: 0.2, roughness: 0.5 }), dark: mat(0x2b3238, { roughness: 0.5 }),
-  strip: new THREE.MeshPhysicalMaterial({ color: 0xbfe3f2, transparent: true, opacity: 0.36, roughness: 0.12, side: THREE.DoubleSide, depthWrite: false, clearcoat: 1, envMapIntensity: 1.6 }),
+  strip: new THREE.MeshPhysicalMaterial({ color: 0xa3d6ec, transparent: true, opacity: 0.42, roughness: 0.12, side: THREE.DoubleSide, depthWrite: false, clearcoat: 1, envMapIntensity: 1.6 }),
 };
 const GOODS = [0xe0a458, 0x5b8fb0, 0x7aa874, 0xc9c2b4, 0xb8604c].map((c) => mat(c, { roughness: 0.85 }));
 let sign: { tex: THREE.Texture; ratio: number } | null = null, accent = mat(0x1f6fb2);
@@ -18,10 +18,10 @@ export function brand(img: HTMLImageElement | null, color: string): void {
   const c = document.createElement("canvas"), k = Math.min(1024 / img.naturalWidth, 512 / img.naturalHeight); c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k)); c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; sign = { tex, ratio: c.width / c.height };
 }
-/** Schild mit Logo, Blick nach vorn (+z), höchstens w × h Meter */
+/** Schild mit Logo, Blick nach vorn (+z), höchstens w × h Meter; mit z = 0 direkt auf der Wand, ohne Schild dahinter */
 function plate(to: THREE.Object3D, w: number, h: number, x: number, y: number, z: number): void {
   if (!sign) return; const b = Math.min(w, h * sign.ratio), t = b / sign.ratio, pad = Math.min(0.035, t * 0.25);
-  box(to, M.wall, b + 2 * pad, t + 2 * pad, 0.012, x, y, z); const m = new THREE.Mesh(new THREE.PlaneGeometry(b, t), new THREE.MeshBasicMaterial({ map: sign.tex, transparent: true, toneMapped: false })); m.position.set(x, y, z + 0.008); to.add(m);
+  if (z) box(to, M.wall, b + 2 * pad, t + 2 * pad, 0.012, x, y, z); const m = new THREE.Mesh(new THREE.PlaneGeometry(b, t), new THREE.MeshBasicMaterial({ map: sign.tex, transparent: true, toneMapped: false })); m.position.set(x, y, z + 0.008); to.add(m);
 }
 /** ein Regal, Mitte unten im Ursprung, Länge entlang x */
 export function rack(l: number, t: number, h: number, n: number, seed = 1): THREE.Group {
@@ -55,8 +55,8 @@ let walls: { g: THREE.Group; n: THREE.Vector3; at: THREE.Vector3 }[] = [], cam: 
 export const hideWalls = (): void => { if (cam) for (const w of walls) w.g.visible = cam.position.clone().sub(w.at).dot(w.n) > 0; };
 
 /** Wandstück mit Öffnung b × h, Vorderseite bei z = 0 */
-function opening(g: THREE.Object3D, b: number, h: number, D = 0.12): { W: number; H: number } {
-  const side = 0.55, top = 0.5, W = b + 2 * side, H = h + top; const s = new THREE.Shape([[-W / 2, 0], [-b / 2, 0], [-b / 2, h], [b / 2, h], [b / 2, 0], [W / 2, 0], [W / 2, H], [-W / 2, H]].map(([x, y]) => new THREE.Vector2(x, y))), m = new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: D, bevelEnabled: false }), M.wall); m.position.z = -D; m.castShadow = m.receiveShadow = true; g.add(m); box(g, M.floor, W + 0.4, 0.06, 2.6, 0, -0.03, -0.1); return { W, H };
+function opening(g: THREE.Object3D, b: number, h: number, D = 0.12, l = 0.55, r = 0.55): { W: number; H: number } {
+  const top = 0.5, W = b + l + r, H = h + top, L = -b / 2 - l, R = b / 2 + r; const s = new THREE.Shape([[L, 0], [-b / 2, 0], [-b / 2, h], [b / 2, h], [b / 2, 0], [R, 0], [R, H], [L, H]].map(([x, y]) => new THREE.Vector2(x, y))), m = new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: D, bevelEnabled: false }), M.wall); m.position.z = -D; m.castShadow = m.receiveShadow = true; g.add(m); box(g, M.floor, W + 0.4, 0.06, 2.6, (r - l) / 2, -0.03, -0.1); return { W, H };
 }
 let opened = false;
 export function showDoor(s: Scene3, t: Door): void {
@@ -74,15 +74,41 @@ export function showDoor(s: Scene3, t: Door): void {
   s.show(g, { key: `tuer:${t.b},${t.h},${t.seite}`, size: Math.max(H, b + 1.1) / 2 + 0.1, mid: V(0, H / 2 - 0.05, 0), from: V(left * -0.55, 0.22, 1), tags });
   if (!opened) { opened = true; s.run((x) => { const e = Math.min(1, x / 1.6); pose(goal * (1 - (1 - e) ** 3)); return e < 1; }); }
 }
-export function showCurtain(s: Scene3, c: Curtain): void {
-  const g = new THREE.Group(), v = curtain(c), b = c.b / 1000, h = c.h / 1000, { H, W } = opening(g, b, h, 0.16), z = c.lage === "vor" ? 0.045 : -0.08, rail = v.schiene / 1000, len = v.lang / 1000, top = c.lage === "vor" ? h + 0.075 : h - 0.03, w = c.w / 1000;
+/** wie weit offen der Vorhang gerade ist (0 bis 1); bleibt beim Ändern der Maße stehen */
+let ajar = 0;
+const soft = (x: number) => x * x * (3 - 2 * x), bar = (to: THREE.Object3D, m: THREE.Material, thick: number) => { const b = box(to, m, 1, thick, thick * 0.5); b.castShadow = false; return (x1: number, y1: number, x2: number, y2: number, z: number) => { b.position.set((x1 + x2) / 2, (y1 + y2) / 2, z); b.scale.x = Math.hypot(x2 - x1, y2 - y1); b.rotation.z = Math.atan2(y2 - y1, x2 - x1); }; };
+export function showCurtain(s: Scene3, c: Curtain, open = false): void {
+  if (c.art === "tor") return showSwing(s, c, open);
+  const g = new THREE.Group(), v = curtain(c), b = c.b / 1000, h = c.h / 1000, vor = c.lage === "vor", moves = c.art !== "fest", l = Math.max(0.55, v.platz.links / 1000 + 0.25), r = Math.max(0.55, v.platz.rechts / 1000 + 0.25), { H, W } = opening(g, b, h, 0.16, l, r), z0 = vor ? 0.045 : v.gleise > 1 ? -0.12 : -0.08, rail = v.schiene / 1000, mid = (v.von + v.bis) / 2000, len = v.lang / 1000, top = vor ? h + 0.075 : h - 0.03, w = c.w / 1000, off = (r - l) / 2, GAP = 0.05,
+    // zusammengefaltet stehen die Streifen quer: die Schiene hält deshalb Abstand zur Wand
+    away = vor && c.art === "falt" ? w / 2 : 0, z = z0 + away;
+  if (away) for (let k = 0, n = Math.max(2, Math.ceil(rail / 1.2) + 1); k < n; k++) box(g, M.steel, 0.05, 0.03, z, mid + (k / (n - 1) - 0.5) * (rail - 0.2), top + 0.012, z / 2);
   // dahinter ein Raum mit Ware, damit man die Streifen sieht
   const room = rack(Math.min(1.6, Math.max(0.9, b * 0.8)), 0.45, 1.8, 4, 5); room.position.set(b * 0.12, 0, -1); g.add(room);
-  box(g, M.steel, rail, 0.05, 0.05, 0, top + 0.012, z); box(g, accent, rail, 0.012, 0.054, 0, top + 0.043, z); plate(g, Math.min(1.1, b * 0.6), 0.2, 0, h + 0.31, 0.007);
+  for (let k = 0; k < v.gleise; k++) { box(g, M.steel, rail, 0.05, 0.05, mid, top + 0.012, z + k * GAP); box(g, accent, rail, 0.012, 0.054, mid, top + 0.043, z + k * GAP); }
+  if (c.art !== "fest" && c.antrieb === "motor") { const e = (c.auf === "rechts" ? v.von : v.bis) / 1000 + (c.auf === "rechts" ? 0.13 : -0.13); box(g, M.dark, 0.24, 0.13, 0.11, e, top + (vor ? 0.13 : -0.06), z); }
+  plate(g, Math.min(1.1, b * 0.6), 0.2, 0, h + 0.31, 0);
   const strips: THREE.Mesh[] = [];
-  for (let i = 0; i < v.n; i++) { const geo = new THREE.PlaneGeometry(w, len, 4, 16), p = geo.attributes.position as THREE.BufferAttribute; for (let k = 0; k < p.count; k++) { const x = p.getX(k) / w; p.setZ(k, 0.012 * (1 - 4 * x * x)); p.setY(k, p.getY(k) - len / 2); } geo.computeVertexNormals(); const m = new THREE.Mesh(geo, M.strip); m.position.set(-rail / 2 + w / 2 + (i * v.step) / 1000, top, z + (i % 2 ? 0.014 : 0)); m.castShadow = false; m.renderOrder = i % 2; g.add(m); strips.push(m); box(m, M.steel, w * 0.7, 0.035, 0.006, 0, -0.005, 0.012); }
-  s.show(g, { key: `vorhang:${c.b},${c.h}`, size: Math.max(H, W) / 2 + 0.15, mid: V(0, H / 2 - 0.05, 0), from: V(-0.5, 0.2, 1), tags: [{ text: `${v.n} Streifen`, at: V(0, h * 0.45, 0.25) }] });
-  s.run((t) => { const a = Math.max(0, 1 - t / 3.2) ** 2 * 0.09; strips.forEach((m, i) => (m.rotation.x = a * Math.sin(t * 3.4 + i * 0.55))); return t < 3.2; });
+  v.strips.forEach((x, i) => { const geo = new THREE.PlaneGeometry(w, len, 4, 16), p = geo.attributes.position as THREE.BufferAttribute; for (let k = 0; k < p.count; k++) { const q = p.getX(k) / w; p.setZ(k, 0.012 * (1 - 4 * q * q)); p.setY(k, p.getY(k) - len / 2); } geo.computeVertexNormals(); const m = new THREE.Mesh(geo, M.strip); m.position.set(x.zu / 1000, top, z + x.gleis * GAP + (i % 2 ? 0.014 : 0)); m.castShadow = false; m.renderOrder = x.gleis * 2 + (i % 2); g.add(m); strips.push(m); box(m, M.steel, w * 0.7, 0.035, 0.006, 0, -0.005, 0.012); });
+  // Scheren zwischen den Streifen: gleich lange Stäbe, die sich beim Falten aufstellen
+  const cross = c.art === "falt" ? strips.slice(1).map(() => [bar(g, M.post, 0.014), bar(g, M.post, 0.014)]) : [], arm = Math.max(0.24, (v.step / 1000) * 1.12), split = v.strips.filter((x) => x.auf < 0).length;
+  const pose = (o: number) => {
+    const e = soft(o); strips.forEach((m, i) => { const x = v.strips[i]; m.position.x = (x.zu + (x.auf - x.zu) * e) / 1000; if (c.art === "falt") m.rotation.y = 1.25 * e; });
+    cross.forEach(([p, q], i) => { const x1 = strips[i].position.x, x2 = strips[i + 1].position.x, d = x2 - x1, far = c.auf === "beide" && i + 1 === split && e > 0.02, y = far ? 0.001 : Math.sqrt(Math.max(0.0004, arm * arm - d * d)), t = top - 0.03; if (far) { p(x1, t, x1 + 0.001, t, z + 0.03); q(x2, t, x2 + 0.001, t, z + 0.03); return; } p(x1, t, x2, t - y, z + 0.03); q(x1, t - y, x2, t, z + 0.036); });
+  };
+  const goal = moves && open ? 1 : 0; if (!moves) ajar = 0; pose(ajar);
+  s.show(g, { key: `vorhang:${c.art},${c.b},${c.h},${v.von},${v.bis}`, size: Math.max(H, W) / 2 + 0.15, mid: V(off, H / 2 - 0.05, 0), from: V(-0.5, 0.2, 1), tags: [moves && open ? { text: `${Math.round(v.frei / 10)} cm frei`, at: V(vor || c.auf === "beide" ? 0 : ((c.auf === "links" ? 1 : -1) * (b - v.frei / 1000)) / 2, h * 0.45, 0.25) } : { text: `${v.n} Streifen`, at: V(0, h * 0.45, 0.25) }] });
+  const begin = ajar; s.run((t) => { const d = Math.abs(goal - begin), k = d ? Math.min(1, t / (1.5 * d)) : 1; ajar = begin + (goal - begin) * k; pose(ajar); const a = Math.max(0, 1 - t / 3.2) ** 2 * (d ? 0.05 : 0.09); strips.forEach((m, i) => (m.rotation.x = vor ? -a * Math.min(1, t * 4) * (1 + Math.sin(t * 3.4 + i * 0.55)) / 2 : a * Math.sin(t * 3.4 + i * 0.55))); return t < 3.2; });
+}
+/** Pendeltor: Rahmen aus Stahl, Flügel aus klarem PVC, schwingt nach vorn und nach hinten */
+function showSwing(s: Scene3, c: Curtain, open: boolean): void {
+  const g = new THREE.Group(), b = c.b / 1000, h = c.h / 1000, D = 0.16, P = 0.06, { H, W } = opening(g, b, h, D), room = rack(Math.min(1.6, Math.max(0.9, b * 0.8)), 0.45, 1.8, 4, 5), n = c.fluegel, free = b - 2 * P, leaf = free / n - 0.01, tall = h - P - 0.03, z = -D / 2;
+  room.position.set(b * 0.12, 0, -1.2 - leaf); g.add(room); box(g, M.floor, W + 0.4, 0.06, 1.2 + leaf, 0, -0.031, -1.2 - leaf / 2);
+  for (const x of [-1, 1]) box(g, M.steel, P, h, 0.1, x * (b / 2 - P / 2), h / 2, z); box(g, M.steel, b, P, 0.1, 0, h - P / 2, z); plate(g, Math.min(1.1, b * 0.6), 0.2, 0, h + 0.25, 0);
+  const wings = Array.from({ length: n }, (_x, i) => { const dir = i ? -1 : 1, w = new THREE.Group(); w.position.set(-dir * (free / 2), 0.02, z); box(w, M.steel, 0.045, tall, 0.045, dir * 0.022, tall / 2, 0); box(w, M.steel, leaf, 0.06, 0.045, (dir * leaf) / 2, tall - 0.03, 0); const p = box(w, M.strip, leaf - 0.05, tall - 0.06, Math.max(0.005, c.blatt / 1000), dir * (leaf / 2 + 0.022), (tall - 0.06) / 2, 0); p.castShadow = false; box(w, accent, 0.05, 0.05, 0.06, dir * 0.022, tall - 0.03, 0); g.add(w); return { w, dir }; });
+  const pose = (a: number) => wings.forEach(({ w, dir }) => (w.rotation.y = -dir * a)); if (!open) ajar = Math.min(ajar, 1); pose(ajar * 1.2);
+  s.show(g, { key: `tor:${c.b},${c.h},${n}`, size: Math.max(H, W) / 2 + 0.15, mid: V(0, H / 2 - 0.05, 0), from: V(-0.5, 0.25, 1), tags: [{ text: n === 1 ? "Ein Flügel" : "Zwei Flügel", at: V(0, h * 0.5, 0.25) }] });
+  const begin = ajar, goal = open ? 1 : 0; s.run((t) => { if (begin === goal) { pose(goal * 1.2); return false; } if (goal) { const k = Math.min(1, t / 1.1); ajar = begin + (1 - begin) * soft(k); pose(ajar * 1.2); return k < 1; } const e = t < 3.4 ? Math.exp(-1.5 * t) * Math.cos(3.6 * t) : 0; ajar = begin * Math.max(0, e); pose(begin * 1.2 * e); return t < 3.4; });
 }
 const paint = new Map<string, THREE.Material>();
 /** Eigener Konfigurator: Körper aus seiner Beschreibung, in mm um die Mitte, y nach oben */

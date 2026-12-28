@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CURTAIN, DOOR0, ROOM, curtain, curtainLines, doorLoad, fill, hingeLines, place, rackLines, rackSizes, stripFor, stripSizes, type Room } from "../src/konfig/kern";
+import { CURTAIN, DOOR0, ROOM, curtain, curtainLines, curtainText, doorLoad, fill, foldSizes, hingeLines, place, rackLines, rackSizes, stripFor, stripSizes, type Room } from "../src/konfig/kern";
 import { formula, problems, solve, startOf, unknownNos, valuesFor, type Eigen } from "../src/konfig/eigen";
 import type { Article } from "../src/partner/config";
 import { guess } from "../src/partner/importer";
@@ -33,8 +33,28 @@ describe("Streifenvorhang", () => {
     expect(stripFor(2200, stripSizes([]).list)).toEqual([200, 2]); expect(stripFor(4000, stripSizes([]).list)).toEqual([400, 4]);
   });
 });
+describe("Schieben, Falten, Pendeltor", () => {
+  const all = [600, 1500, 3333, 8000].flatMap((b) => (["wenig", "normal", "viel"] as const).flatMap((dicht) => (["in", "vor"] as const).flatMap((lage) => (["links", "rechts", "beide"] as const).flatMap((auf) => [1, 2, 3].flatMap((gleise) => (["schiebe", "falt"] as const).map((art) => ({ ...CURTAIN, b, dicht, lage, auf, gleise, art, w: 300, s: 3 })))))));
+  it("ist geschlossen dicht und bleibt offen auf seiner Schiene", () => {
+    for (const c of all) {
+      const v = curtain(c), x = v.strips.map((s) => s.zu).sort((p, q) => p - q), half = c.b / 2, name = JSON.stringify(c); expect(x[0] - 150, name).toBeLessThanOrEqual(-half + 0.01); expect(x[x.length - 1] + 150, name).toBeGreaterThanOrEqual(half - 0.01); for (let i = 1; i < x.length; i++) expect(x[i] - x[i - 1], name).toBeLessThanOrEqual(300 * 0.751);
+      if (c.art === "schiebe" && c.b > 1000) for (const s of v.strips) for (const m of [s.zu, s.auf]) { expect(m - 150, name).toBeGreaterThanOrEqual(v.von - 0.01); expect(m + 150, name).toBeLessThanOrEqual(v.bis + 0.01); }
+      if (c.lage === "vor") { expect(v.frei).toBe(c.b); if (c.b > 1000) for (const s of v.strips) expect(Math.abs(s.auf) + 0.01, name).toBeGreaterThanOrEqual(half + (c.art === "falt" ? 0 : 149)); } else expect(v.frei).toBeLessThan(c.b);
+    }
+  });
+  it("mehr Gleise brauchen weniger Wand, unter dem Sturz gibt es mindestens zwei", () => { const p = (gleise: number) => curtain({ ...CURTAIN, art: "schiebe", b: 3000, gleise }).platz.links; expect(p(1)).toBeGreaterThan(p(2)); expect(p(2)).toBeGreaterThan(p(3)); expect(curtain({ ...CURTAIN, art: "schiebe", lage: "in" }).gleise).toBe(2); expect(curtain({ ...CURTAIN, art: "schiebe", b: 3000 })).toMatchObject({ schiene: 6300, platz: { links: 3200, rechts: 100 } }); });
+  it("nennt alle Teile und nimmt nur passende Artikel", () => {
+    const art = [A("P", "k-streifen", "200 × 2 mm", "Rolle", 50), A("L", "k-lauf", "", "Stange 3 m", 3), A("T25", "k-tor", "2500 × 2500 mm"), A("T20", "k-tor", "2000 × 2200 mm")], keys = (o: Partial<typeof CURTAIN>) => curtainLines({ ...CURTAIN, ...o }, art, {}).map((l) => [l.key, l.article?.no, l.packs]);
+    expect(keys({ art: "schiebe", antrieb: "motor" })).toEqual([["streifen", "P", 1], ["lauf", "L", 2], ["wagen", undefined, null], ["motor", undefined, null]]); expect(keys({ art: "falt" }).map((x) => x[0])).toEqual(["streifen", "falt"]); expect(keys({ antrieb: "motor" }).map((x) => x[0])).toEqual(["streifen", "schiene"]);
+    expect(curtainLines({ ...CURTAIN, art: "tor" }, art, {})[0].options.map((a) => a.no)).toEqual(["T20"]); expect(keys({ art: "tor", b: 2300 })).toEqual([["tor", "T25", 1]]); const T = (name: string) => [A(name, "k-tor", "2500 × 2500 mm")].map((a) => ({ ...a, name })), hit = (name: string, o: Partial<typeof CURTAIN>) => curtainLines({ ...CURTAIN, art: "tor", ...o }, T(name), {})[0].options.length;
+    expect(hit("Pendeltor einflügelig PVC 5 mm, 2500 × 2500 mm", {})).toBe(0); expect(hit("Pendeltor einflügelig PVC 5 mm", { fluegel: 1, blatt: 5 })).toBe(1); expect(hit("Pendeltor 2-flügelig, 10 mm", { blatt: 10 })).toBe(1); expect(hit("Pendeltor 2-flügelig, 10 mm", { blatt: 7 })).toBe(0); expect(hit("Pendeltor bis 2500 × 2500 mm", { fluegel: 1 })).toBe(1);
+    expect(foldSizes([[100, 2]])).toEqual([[300, 3], [400, 4]]); expect(foldSizes([[100, 2], [200, 2]])).toEqual([[200, 2]]);
+    expect(keys({ art: "tor", b: 2600 })).toEqual([["tor", undefined, null]]); expect(keys({ kalt: true })[0]).toEqual(["streifen", undefined, null]);
+    expect(curtainText({ ...CURTAIN, art: "schiebe", lage: "in", b: 2000 }).hints[1]).toMatch(/Offen bleiben 9\d.cm frei/);
+  });
+});
 describe("Vorschläge beim Hochladen", () => it("erkennt Maße in der Bezeichnung", () => {
-  expect(guess("Lagerregal 1200x500x1800 mm, verzinkt")).toEqual({ use: "k-regal", size: "1200 × 500 × 1800 mm" }); expect(guess("Fachboden für Regal 1200 x 500 mm")).toEqual({ use: "k-boden", size: "1200 × 500 mm" }); expect(guess("Kühltürscharnier steigend bis 80 kg")).toEqual({ use: "k-scharnier", size: "80 kg" }); expect(guess("PVC-Streifen 200 x 2 mm, Rolle 50 m")).toEqual({ use: "k-streifen", size: "200 × 2 mm" }); expect(guess("Regalbeschriftung")).toEqual({ use: "", size: "" });
+  expect(guess("Lagerregal 1200x500x1800 mm, verzinkt")).toEqual({ use: "k-regal", size: "1200 × 500 × 1800 mm" }); expect(guess("Fachboden für Regal 1200 x 500 mm")).toEqual({ use: "k-boden", size: "1200 × 500 mm" }); expect(guess("Kühltürscharnier steigend bis 80 kg")).toEqual({ use: "k-scharnier", size: "80 kg" }); expect(guess("PVC-Streifen 200 x 2 mm, Rolle 50 m")).toEqual({ use: "k-streifen", size: "200 × 2 mm" }); expect(guess("Pendeltor PVC 2500 x 2500 mm")).toEqual({ use: "k-tor", size: "2500 × 2500 mm" }); expect(guess("Laufschiene für Streifenvorhang 3 m").use).toBe("k-lauf"); expect(guess("Regalbeschriftung")).toEqual({ use: "", size: "" });
 }));
 import raw from "./fixtures/eigener-konfigurator.json";
 describe("Eigene Konfiguratoren", () => {

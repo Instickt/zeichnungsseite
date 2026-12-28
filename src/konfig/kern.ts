@@ -91,22 +91,70 @@ export function hingeLines(t: Door, all: Article[], no: string): Line[] {
   return [{ key: "scharnier", text: a ? "Scharnier für deine Tür" : `Scharnier, das als Paar mindestens ${need} kg trägt`, need: `${n} Stück`, options: l.map((x) => x.a), article: a, packs: a ? Math.ceil(n / each(a) - 1e-6) : null }];
 }
 
-// ---- Streifenvorhang ----
-export interface Curtain { b: number; h: number; lage: "in" | "vor"; w: number; s: number; dicht: "wenig" | "normal" | "viel" }
-export const CURTAIN: Curtain = { b: 1500, h: 2200, lage: "vor", w: 200, s: 2, dicht: "normal" };
+// ---- Streifenvorhang und Pendeltor ----
+/** fest montiert, seitlich schieben, mit Scheren falten, Pendeltor */
+export type Art = "fest" | "schiebe" | "falt" | "tor";
+export const ARTEN: { id: Art; name: string; text: string }[] = [
+  { id: "fest", name: "Fest", text: "zum Durchgehen" }, { id: "schiebe", name: "Schieben", text: "auf Schienen zur Seite" }, { id: "falt", name: "Falten", text: "klappt schmal zusammen" }, { id: "tor", name: "Pendeltor", text: "schwingt in beide Richtungen" },
+];
+/** auf: wohin er sich öffnet; gleise: nur beim Schieben; fluegel und blatt (mm): nur beim Pendeltor; kalt: PVC für Minusgrade */
+export interface Curtain { b: number; h: number; lage: "in" | "vor"; w: number; s: number; dicht: "wenig" | "normal" | "viel"; art: Art; auf: "links" | "rechts" | "beide"; gleise: number; antrieb: "hand" | "motor"; fluegel: 1 | 2; blatt: number; kalt: boolean }
+export const CURTAIN: Curtain = { b: 1500, h: 2200, lage: "vor", w: 200, s: 2, dicht: "normal", art: "fest", auf: "links", gleise: 1, antrieb: "hand", fluegel: 2, blatt: 7, kalt: false };
 export const OVER: Record<Curtain["dicht"], number> = { wenig: 0.25, normal: 0.35, viel: 0.5 };
+/** So viel steht ein Vorhang vor der Öffnung je Seite über; gefaltet braucht ein Streifen rund 5 cm, neben der Öffnung bleiben 30 cm Reserve */
+const SIDE = 100, FOLD = 50, FOLD_SIDE = 300;
 export function stripSizes(all: Article[]): { own: boolean; list: [number, number][] } {
   const l = new Map(of(all, "k-streifen").map((a) => dims(a.size)).filter((d) => d.length >= 2 && d[0] >= 50 && d[1] <= 10).map((d) => [`${d[0]}x${d[1]}`, [d[0], d[1]] as [number, number]]));
   return l.size ? { own: true, list: [...l.values()].sort((a, b) => a[0] - b[0] || a[1] - b[1]) } : { own: false, list: [[200, 2], [300, 3], [400, 4]] };
 }
+/** Zum Falten braucht es breite Streifen, schmale verlieren dabei die Überlappung. Hat der Lieferant keine, gibt es die üblichen Größen auf Anfrage */
+export const foldSizes = (list: [number, number][]): [number, number][] => [300, 200].map((w) => list.filter((x) => x[0] >= w)).find((l) => l.length) ?? [[300, 3], [400, 4]];
 /** Je höher die Öffnung, desto breiter und dicker die Streifen */
 export function stripFor(h: number, list: [number, number][]): [number, number] { const w = h <= 2500 ? 200 : h <= 3500 ? 300 : 400; return list.reduce((a, b) => (Math.abs(b[0] - w) < Math.abs(a[0] - w) ? b : a)); }
-export function curtain(c: Curtain): { n: number; lang: number; schiene: number; step: number; meter: number } {
-  const schiene = c.b + (c.lage === "vor" ? 200 : 0), lang = c.lage === "vor" ? c.h + 50 : c.h - 20, step = c.w * (1 - OVER[c.dicht]), n = Math.max(1, Math.ceil((schiene - c.w) / step - 1e-6) + 1);
-  return { n, lang, schiene, step: n > 1 ? (schiene - c.w) / (n - 1) : 0, meter: (n * lang) / 1000 };
+/** Ein Streifen: Mitte in mm von der Mitte der Öffnung, geschlossen (zu) und offen (auf); gleis zählt von der Wand weg */
+export interface Strip { zu: number; auf: number; gleis: number }
+export interface Hung { n: number; lang: number; /** Länge je Gleis */ schiene: number; step: number; meter: number; /** alle Gleise zusammen */ gleise: number; /** Schiene von/bis, von der Mitte der Öffnung */ von: number; bis: number; /** freie Breite, wenn er offen ist */ frei: number; /** nötige Wandfläche neben der Öffnung */ platz: { links: number; rechts: number }; strips: Strip[] }
+/** Unter dem Sturz kann ein Vorhang mit einem Gleis nirgends hin */
+export const tracks = (c: Curtain): number => (c.art !== "schiebe" ? 1 : Math.max(c.lage === "in" ? 2 : 1, Math.min(3, c.gleise)));
+export function curtain(c: Curtain): Hung {
+  const vor = c.lage === "vor", lang = vor ? c.h + 50 : c.h - 20, half = c.b / 2, max = c.w * (1 - OVER[c.dicht]), count = (width: number, step = max) => Math.max(1, Math.ceil((width - c.w) / step - 1e-6) + 1);
+  const L = c.auf !== "rechts", R = c.auf !== "links", out = (strips: Strip[], von: number, bis: number, step: number, g: number, frei: number, links: number, rechts: number): Hung => ({ n: strips.length, lang, schiene: bis - von, step, meter: (strips.length * lang) / 1000, gleise: g, von, bis, frei: Math.max(0, frei), platz: { links, rechts }, strips });
+  if (c.art === "schiebe") {
+    const g = tracks(c), sides = L && R ? 2 : 1, k = g * sides, full = c.b + (vor ? 2 * SIDE : 0), P = Math.max(c.w, (full + (k - 1) * (c.w - max)) / k), gap = k > 1 ? (full - P) / (k - 1) : 0, m = count(P), step = m > 1 ? (P - c.w) / (m - 1) : 0, strips: Strip[] = [];
+    for (let j = 0; j < k; j++) { const left = L && (!R || j < g), zu = -full / 2 + j * gap, auf = left ? -half - (vor ? P : 0) : half - (vor ? 0 : P); for (let i = 0; i < m; i++) strips.push({ zu: zu + c.w / 2 + i * step, auf: auf + c.w / 2 + i * step, gleis: left ? j % g : g - 1 - (j % g) }); }
+    return out(strips, L && vor ? -half - P : -full / 2, R && vor ? half + P : full / 2, step, g, vor ? c.b : c.b - sides * P, vor ? (L ? P : SIDE) : 0, vor ? (R ? P : SIDE) : 0);
+  }
+  if (c.art === "falt") {
+    // Der Stapel braucht Platz, und dort hängen geschlossen auch Streifen: so oft rechnen, bis es aufgeht
+    const need = (n: number) => { const l = L ? (R ? Math.ceil(n / 2) : n) : 0, r = n - l; return { l: l * FOLD, r: r * FOLD, nl: l }; }, side = (st: number) => (st ? st + FOLD_SIDE : SIDE), most = Math.max(90, max); let n = count(c.b, most), full = c.b;
+    for (let i = 0; i < 60; i++) { const s = need(n); full = c.b + (vor ? side(s.l) + side(s.r) : 0); const next = count(full, most); if (next <= n) break; n = next; }
+    const s = need(n), von = vor ? -half - side(s.l) : -half, bis = von + full, step = n > 1 ? (full - c.w) / (n - 1) : 0;
+    return out(Array.from({ length: n }, (_x, i) => ({ zu: von + c.w / 2 + i * step, auf: i < s.nl ? von + FOLD * (i + 0.5) : bis - FOLD * (n - i - 0.5), gleis: 0 })), von, bis, step, 1, vor ? c.b : c.b - s.l - s.r, vor ? side(s.l) : 0, vor ? side(s.r) : 0);
+  }
+  const full = c.b + (vor ? 2 * SIDE : 0), n = count(full), step = n > 1 ? (full - c.w) / (n - 1) : 0;
+  return out(Array.from({ length: n }, (_x, i) => { const x = -full / 2 + c.w / 2 + i * step; return { zu: x, auf: x, gleis: 0 }; }), -full / 2, full / 2, step, 1, c.b, vor ? SIDE : 0, vor ? SIDE : 0);
 }
+/** Für Minusgrade nur Artikel, bei denen es in der Bezeichnung steht */
+const cold = (a: Article): boolean => /polar|minus|tiefk|kälte|frost|[-–−] ?[2-6]\d ?°/i.test(a.name);
+/** Steht in der Bezeichnung eine andere Zahl an Flügeln oder eine andere Dicke, passt das Tor nicht */
+const gate = (a: Article, c: Curtain): boolean => {
+  const n = /(?:\b1|ein)[- ]?fl(?:ü|ue)gel/i.test(a.name) ? 1 : /(?:\b2|zwei|doppel)[- ]?fl(?:ü|ue)gel/i.test(a.name) ? 2 : 0, d = [...a.name.matchAll(/(?<![\d.,]|[x×] ?)(\d{1,2}) ?mm/gi)].map((m) => +m[1]);
+  return (!n || n === c.fluegel) && (!d.length || d.includes(c.blatt));
+};
 export function curtainLines(c: Curtain, all: Article[], choice: Record<string, string>): Line[] {
-  const v = curtain(c), s = of(all, "k-streifen").filter((a) => { const d = dims(a.size); return d[0] === c.w && d[1] === c.s; }), rail = of(all, "k-schiene");
-  const rolls = (a: Article) => (a.per === 1 ? Math.ceil(v.meter - 1e-6) : a.per * 1000 < v.lang ? null : rollsFor(Array<number>(v.n).fill(v.lang), a.per * 1000).n);
-  return [line("streifen", `Streifen ${c.w} × ${de(c.s)} mm`, `${v.n} × ${de(v.lang / 1000, 2)} m`, s, choice, rolls), line("schiene", "Schiene zum Aufhängen", `${de(v.schiene / 1000, 2)} m`, rail, choice, (a) => Math.ceil(v.schiene / 1000 / a.per - 1e-6))];
+  const frost = c.kalt ? ", für Minusgrade" : "", fits = (use: string) => of(all, use).filter((a) => !c.kalt || cold(a));
+  if (c.art === "tor") { const o = fits("k-tor").filter((a) => gate(a, c)).map((a) => ({ a, d: dims(a.size) })).filter(({ d }) => d[0] >= c.b && d[1] >= c.h).sort((x, y) => x.d[0] * x.d[1] - y.d[0] * y.d[1]); const least = o[0]?.d.join(); return [line("tor", `Pendeltor, ${c.fluegel === 1 ? "ein Flügel" : "zwei Flügel"}, PVC ${c.blatt} mm${frost}`, "1 Stück", o.filter((x) => x.d.join() === least).map((x) => x.a), choice, (a) => Math.ceil(1 / a.per - 1e-6))]; }
+  const v = curtain(c), s = fits("k-streifen").filter((a) => { const d = dims(a.size); return d[0] === c.w && d[1] === c.s; }), track = (v.schiene * v.gleise) / 1000, by = (a: Article) => Math.ceil(track / a.per - 1e-6), m = `${de(track, 2)} m`;
+  const rolls = (a: Article) => (a.per === 1 ? Math.ceil(v.meter - 1e-6) : a.per * 1000 < v.lang ? null : rollsFor(Array<number>(v.n).fill(v.lang), a.per * 1000).n), rail = c.art === "fest" ? line("schiene", "Schiene zum Aufhängen", m, of(all, "k-schiene"), choice, by) : c.art === "falt" ? line("falt", "Faltschiene mit Scheren", m, of(all, "k-falt"), choice, by) : line("lauf", `Laufschiene${v.gleise > 1 ? `, ${v.gleise} Gleise zu je ${de(v.schiene / 1000, 2)} m` : ""}`, m, of(all, "k-lauf"), choice, by);
+  return [line("streifen", `Streifen ${c.w} × ${de(c.s)} mm${frost}`, `${v.n} × ${de(v.lang / 1000, 2)} m`, s, choice, rolls), rail, ...(c.art === "schiebe" ? [line("wagen", "Laufwagen und Halter für die Streifen", "passend dazu", [], choice, () => null)] : []), ...(c.art !== "fest" && c.antrieb === "motor" ? [line("motor", "Elektroantrieb", "1 Satz", [], choice, () => null)] : [])];
+}
+/** Kurz gesagt, was herauskommt, und die Angaben für die Anfrage */
+export function curtainText(c: Curtain): { hints: string[]; facts: [string, string][] } {
+  const cm = (n: number) => `${de(n / 10, 0)}\u00a0cm`, size: [string, string] = ["Öffnung", `${de(c.b / 10)} × ${de(c.h / 10)} cm`], frost: [string, string][] = c.kalt ? [["PVC", "für Minusgrade"]] : [];
+  if (c.art === "tor") return { hints: [`${c.fluegel === 1 ? "Ein Flügel" : "Zwei Flügel"}, ${c.fluegel === 1 ? "" : "je "}rund ${cm(c.b / c.fluegel)} breit.`, "Es schwingt in beide Richtungen und braucht auf beiden Seiten so viel Platz.", ...(c.b / c.fluegel > 2000 || c.h > 4000 ? ["Das ist sehr groß. Ob es so geht, wird bei der Anfrage geprüft."] : [])], facts: [size, ["Ausführung", `Pendeltor, ${c.fluegel === 1 ? "ein Flügel" : "zwei Flügel"}`], ["PVC", `${c.blatt} mm${c.kalt ? ", für Minusgrade" : ""}`]] };
+  const k = curtain(c), base: [string, string][] = [size, ["Montage", c.lage === "vor" ? "vor der Öffnung" : "in der Öffnung"], ["Streifen", `${k.n} × ${de(k.lang / 1000, 2)} m, ${c.w} × ${de(c.s)} mm`], ["Überlappung", `${c.dicht}, rund ${Math.round(c.w * OVER[c.dicht])} mm`]], count = `${k.n} Streifen mit je ${de(k.lang / 1000, 2)} m, zusammen ${de(k.meter)} m.`;
+  if (c.art === "fest") return { hints: [count, ...(c.lage === "vor" ? ["Die Schiene steht links und rechts 10 cm über."] : [])], facts: [...base, ...frost] };
+  const to = { links: "nach links", rechts: "nach rechts", beide: "zu beiden Seiten" }[c.auf], { links, rechts } = k.platz;
+  return { hints: [count, `Offen bleiben ${c.art === "falt" && c.lage === "in" ? "rund " : ""}${cm(k.frei)} frei.`, ...(c.lage === "vor" ? [links === rechts ? `Neben der Öffnung braucht er auf jeder Seite ${cm(links)} freie Wand.` : `Neben der Öffnung braucht er links ${cm(links)} und rechts ${cm(rechts)} freie Wand.`] : [])],
+    facts: [...base, ["Ausführung", c.art === "falt" ? "zum Falten" : `zum Schieben, ${k.gleise} ${k.gleise === 1 ? "Gleis" : "Gleise"}`], ["Öffnet", `${to}, ${c.antrieb === "motor" ? "elektrisch" : "von Hand"}`], ["Frei", `rund ${cm(k.frei)}`], ...(c.lage === "vor" ? [["Wand daneben", `links ${cm(links)}, rechts ${cm(rechts)}`] as [string, string]] : []), ...frost] };
 }

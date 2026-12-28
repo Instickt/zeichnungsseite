@@ -1,10 +1,10 @@
 /** Lieferanten-Konto, Reiter „Konfiguratoren“: ein Test für alle, danach je Konfigurator ein fester Preis, egal wie viele Kunden und Artikel */
 import { unknownNos } from "../konfig/eigen";
-import { KONFS, KONF_USES, openPreview } from "../konfig/ansicht";
+import { KONFS, KONF_USES, artsOf, openPreview } from "../konfig/ansicht";
 import { acceptOffer, sendWish } from "./remote";
 import { euro } from "./prices";
 import { stateFor, type Wish } from "./wish";
-import type { KonfId } from "../konfig/kern";
+import { ARTEN, type KonfId } from "../konfig/kern";
 import { newCode, type Supplier } from "./config";
 import { billOk, day, type LogEntry } from "./contract";
 import { h } from "./dom";
@@ -88,6 +88,7 @@ export function konfTab(E: Env): HTMLElement[] {
   const on: { id: string; name: string }[] = [...KONFS.filter((x) => k.an.includes(x.id)), ...(E.account?.eigen ?? []).filter((x) => k.eigen?.includes(x.id)).map((x) => ({ id: `e-${x.id}`, name: x.name }))].filter((x) => !nur || nur.includes(x.id));
   return [h("h2", { text: "Konfiguratoren mit deinem Logo" }), h("p", { class: "g", text: "Dein Kunde gibt seine Maße ein, sieht alles in 3D und fragt direkt bei dir an. Ein Link reicht für alle Kunden, auch auf deiner Webseite. Ein Logo von uns gibt es dort nicht." }), h("div", { class: "row" }, E.btn("Ansehen", () => { try { openPreview(s, E.account?.eigen); } catch { E.tell("Die Vorschau ist zu groß für diesen Browser."); } }, "k")),
     ...deal(E), h("h2", { text: "Was willst du anbieten?" }), h("div", { class: "tg" }, ...KONFS.map((x) => sw(x.name, `${x.text} ${count(x.id)}`, k.an.includes(x.id), `k-${x.id}`, (v) => { if (!v && k.an.length === 1 && !k.eigen?.length) { E.tell("Einer muss an bleiben."); return false; } k.an = KONFS.map((y) => y.id).filter((y) => (y === x.id ? v : k.an.includes(y))); })), sw("Preise zeigen", "Deine Preise und die Summe. Artikel ohne Preis stehen auf Anfrage.", k.preise, "k-preise", (v) => void (k.preise = v))),
+    ...(k.an.includes("streifen") ? [h("h3", { text: "Welche Vorhänge gibt es bei dir?" }), h("div", { class: "tg", id: "k-vorhang" }, ...ARTEN.map((x) => sw({ fest: "Fest montiert", schiebe: "Zum Schieben", falt: "Zum Falten", tor: "Pendeltor" }[x.id], { fest: "Die Streifen hängen an einer Schiene, man geht hindurch.", schiebe: "Der Vorhang fährt auf Schienen zur Seite, mit ein bis drei Gleisen.", falt: "Der Vorhang klappt mit Scheren schmal zusammen.", tor: "Ein oder zwei Flügel aus PVC, die in beide Richtungen schwingen." }[x.id], artsOf(k).includes(x.id), `k-v-${x.id}`, (v) => { const now = artsOf(k); if (!v && now.length === 1) { E.tell("Einer muss an bleiben."); return false; } k.vorhang = ARTEN.map((y) => y.id).filter((y) => (y === x.id ? v : now.includes(y))); })))] : []),
     h("p", { class: "g", text: "Artikel ordnest du unter „Artikel“ zu, bei „Gehört im Plan zu“. Beim Hochladen schlägt das Programm es vor, wenn die Maße in der Bezeichnung stehen, zum Beispiel „Regal 1200 × 500 × 1800 mm“ oder „Scharnier 80 kg“." }), h("div", { class: "row" }, E.btn("Zu den Artikeln", () => E.go("artikel"), "k w2")),
     ...ownPart(E, sw), h("h2", { text: "Dein Link" }), h("p", { class: "g", text: live || !E.account ? "Schick ihn deinen Kunden oder setz ihn auf deine Webseite." : "Der Link öffnet sich, sobald dein Test läuft oder du einen Konfigurator bestellt hast." }), link(on.length > 1 ? "Alle zusammen" : (on[0]?.name ?? "Konfigurator"), "", "Konfigurator"), ...(on.length > 1 ? [h("details", { class: "k-einzeln" }, h("summary", { text: "Links für einzelne Konfiguratoren" }), ...on.map((x) => link(x.name, x.id, x.name)))] : []),
     ...(paid.length ? [h("h2", { text: "Zahlungen für die Konfiguratoren" }), h("ul", {}, ...paid.map((m) => h("li", { text: `${m.name}, Monat ab ${day(m.id)}: ${euro(m.cent)}${m.einmal ? ` und einmalig ${euro(m.einmal)}` : ""} netto, ${m.paid ? "bezahlt" : "offen"}` })))] : [])];
