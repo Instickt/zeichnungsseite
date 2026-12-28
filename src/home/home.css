@@ -17,14 +17,62 @@ body.home .area-home { font-weight: 700; }
 .hero { position: relative; margin: 1.25rem 0 1.5rem; border-radius: 18px; overflow: hidden; border: 1px solid var(--border); background: #191c21; }
 .hero-bg { position: absolute; inset: 0; }
 .hero-bg svg { width: 100%; height: 100%; display: block; }
-.hero-lines { animation: hero-float 9s ease-in-out infinite; transform-origin: 880px 260px; }
-@keyframes hero-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
-.hero-inner { position: relative; padding: clamp(1.5rem, 4vw, 3.25rem) clamp(1.25rem, 4vw, 3.5rem); max-width: 640px; }
+.hero-inner { position: relative; padding: clamp(1.5rem, 4vw, 3.25rem) 0 clamp(1.5rem, 4vw, 3.25rem) clamp(1.25rem, 4vw, 3.5rem); max-width: min(56%, 620px); box-sizing: border-box; }
 .hero-logo { width: 84px; height: 84px; border-radius: 22px; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg, #4a90d9, #2a5f9e); box-shadow: 0 10px 30px rgba(74, 144, 217, 0.35); }
 .hero-greet { margin: 1.1rem 0 0.2rem; color: #9fc5ee; font-weight: 600; letter-spacing: 0.02em; }
 .hero h1 { margin: 0; font-size: clamp(2.2rem, 5vw, 3.4rem); line-height: 1.05; color: #fff; letter-spacing: -0.01em; }
 .hero-sub { margin: 0.8rem 0 1.4rem; color: #c3c9d1; font-size: 1.05rem; line-height: 1.55; }
 .hero-cta { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.hero-cta .btn-ghost { padding: 0 0.95rem; }
+/* Leitungsplan zuerst: großer Knopf über 2D, 3D und Raum-Code */
+body.home .cta-plan { display: flex; align-items: center; gap: 0.95rem; margin-bottom: 0.7rem; padding: 0.85rem 1.1rem 0.85rem 0.9rem; border-radius: 14px; color: #fff; text-decoration: none; background: linear-gradient(135deg, #3f86d2, #2a62a6); box-shadow: 0 10px 28px rgba(74, 144, 217, 0.3); }
+body.home .cta-plan:hover { background: linear-gradient(135deg, #4a90d9, #2f6cb5); color: #fff; }
+.cta-plan-icon { flex: none; display: grid; place-items: center; width: 50px; height: 50px; border-radius: 12px; background: rgba(255, 255, 255, 0.16); }
+.cta-plan-text { flex: 1; min-width: 0; }
+.cta-plan-text b { display: block; font-size: 1.3rem; line-height: 1.25; }
+.cta-plan-text span { display: block; text-wrap: balance; margin-top: 0.15rem; font-size: 0.92rem; line-height: 1.35; color: #e8f1fb; }
+.cta-plan-go { flex: none; font-size: 1.5rem; }
+/* Leitungsplan neben der Begrüßung: 24 Sekunden je Durchgang, davon gut 9 Sekunden fertig und still */
+.hero-plan { position: absolute; top: 84px; bottom: 22px; right: clamp(1rem, 2.5vw, 2.2rem); left: calc(min(56%, 620px) + 1rem); }
+.hero-plan svg { display: block; width: 100%; height: 100%; }
+.hero-plan text { font-size: 15px; font-weight: 600; fill: #c3c9d1; text-anchor: middle; }
+.hp-floor { fill: rgba(20, 24, 30, 0.55); }
+.hp-wall { fill: none; stroke: #8b95a3; stroke-width: 9; stroke-linecap: square; }
+.hero-plan .hp-room text { fill: #7f8996; font-weight: 500; }
+.hp-unit rect { fill: #f3f5f7; stroke: #5b6675; stroke-width: 1.5; }
+.hp-fan { fill: none; stroke: #5b6675; stroke-width: 1.6; }
+.hp-pipe path { fill: none; stroke-width: 3; stroke-linejoin: round; stroke-dasharray: 1; }
+.hp-liq { stroke: #4aa3ff; }
+.hp-gas { stroke: #b06ae8; }
+.hp-tag rect { fill: #1b2028; stroke: #e0b341; }
+.hero-plan .hp-tag text { fill: #f0cd72; }
+.hp-list rect { fill: #1b2028; stroke: #3d6fa6; }
+.hero-plan .hp-list text { fill: #fff; text-anchor: start; }
+.hero-plan .hp-list .hp-sum { fill: #9fc5ee; text-anchor: end; }
+.hp-loop { animation: hp-loop 24s linear infinite; }
+.hp-loop > * { animation: 24s ease-in-out infinite both; }
+.hp-loop .u0 { animation-name: hp-u0; }
+.hp-loop .u1 { animation-name: hp-u1; }
+.hp-loop .u2 { animation-name: hp-u2; }
+.hp-loop .u3 { animation-name: hp-u3; }
+.hp-tag.p1 { animation-name: hp-u2; }
+.hp-tag.p2 { animation-name: hp-u3; }
+.hp-tag.p3 { animation-name: hp-t3; }
+.hp-list { animation-name: hp-list !important; }
+.hp-pipe path { animation: 24s ease-in-out infinite both; }
+.hp-pipe.p1 path { animation-name: hp-p1; }
+.hp-pipe.p2 path { animation-name: hp-p2; }
+.hp-pipe.p3 path { animation-name: hp-p3; }
+@keyframes hp-loop { 0%, 96% { opacity: 1; } 99%, 100% { opacity: 0; } }
+@keyframes hp-u0 { 0%, 2% { opacity: 0; } 5%, 100% { opacity: 1; } }
+@keyframes hp-u1 { 0%, 6% { opacity: 0; } 9%, 100% { opacity: 1; } }
+@keyframes hp-p1 { 0%, 10% { stroke-dashoffset: 1; } 21%, 100% { stroke-dashoffset: 0; } }
+@keyframes hp-u2 { 0%, 21% { opacity: 0; } 24%, 100% { opacity: 1; } }
+@keyframes hp-p2 { 0%, 25% { stroke-dashoffset: 1; } 39%, 100% { stroke-dashoffset: 0; } }
+@keyframes hp-u3 { 0%, 39% { opacity: 0; } 42%, 100% { opacity: 1; } }
+@keyframes hp-p3 { 0%, 43% { stroke-dashoffset: 1; } 53%, 100% { stroke-dashoffset: 0; } }
+@keyframes hp-t3 { 0%, 53% { opacity: 0; } 56%, 100% { opacity: 1; } }
+@keyframes hp-list { 0%, 56% { opacity: 0; } 60%, 100% { opacity: 1; } }
 .btn-primary, .btn-ghost { display: inline-flex; align-items: center; min-height: 44px; padding: 0 1.2rem; border-radius: 10px; font-weight: 700; text-decoration: none; }
 body.home a.btn-primary { background: var(--accent); color: #fff; }
 body.home a.btn-primary:hover { background: #3b7fc8; color: #fff; }
@@ -103,7 +151,7 @@ body.home a.btn-ghost { color: #e3e6ea; border: 1px solid var(--border-strong); 
 .pillar-art .sun-r { stroke: #ffb54a; stroke-width: 2; stroke-linecap: round; }
 .pillar-art .flake { stroke: #8fd0ff; stroke-width: 2.5; stroke-linecap: round; fill: none; }
 .pillar-art .flow { stroke: #8fd0ff; stroke-width: 2; fill: none; }
-@media (prefers-reduced-motion: reduce) { .hero-lines, .pillar-art .pipe-a, .pillar-art .asm-top, .pillar-art .asm-bolt, .home-bg *, .news-list::before, .news-dot, .flow-dot { animation: none !important; } .pillar { transition: none; } .reveal { opacity: 1 !important; transform: none !important; } }
+@media (prefers-reduced-motion: reduce) { .hero-plan *, .pillar-art .pipe-a, .pillar-art .asm-top, .pillar-art .asm-bolt, .home-bg *, .news-list::before, .news-dot, .flow-dot { animation: none !important; } .pillar { transition: none; } .reveal { opacity: 1 !important; transform: none !important; } }
 
 /* ---------- Gut zu wissen ---------- */
 .info-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin-top: 1.5rem; }
@@ -309,7 +357,7 @@ body.bkb.home { background: radial-gradient(1200px 600px at 80% -10%, rgba(74, 1
 .recent-yes { background: #a3342d; border-color: #a3342d; color: #fff; }
 .recent-empty { grid-column: 1 / -1; margin: 0; padding: 1.4rem; border: 1px dashed var(--border-strong); border-radius: 12px; color: var(--muted); }
 /* Begrüßung flacher, damit die Übersicht beim Start ohne Scrollen zu sehen ist */
-.in-program .hero-inner { padding: 1.6rem 2rem; max-width: 760px; }
+.in-program .hero-inner { padding: 1.6rem 0 1.6rem 2rem; }
 .in-program .hero-logo { display: none; }
 .in-program .hero-greet { margin-top: 0; }
 .in-program .hero h1 { font-size: 2.3rem; }
@@ -361,4 +409,26 @@ body.home .shopad-tiles a:hover { border-color: #0c1b26; }
   .shopad-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 14px 14px 0; }
   .shopad-tiles img { height: 104px; }
   .shopad-facts { grid-template-columns: 1fr; padding: 18px; }
+}
+
+/* Schmal (Handy, Tablet, kleines Fenster): Begrüßung, Leitungsplan, Knöpfe, dann der Text */
+@media (max-width: 1050px) {
+  .hero { display: flex; flex-direction: column; }
+  .hero-inner, .in-program .hero-inner { display: contents; }
+  .hero-inner > *, .hero-plan { position: relative; margin-inline: clamp(1.1rem, 4vw, 2.5rem) !important; }
+  .hero-logo { display: none; }
+  .hero-greet { order: 1; }
+  .hero h1 { order: 2; }
+  .hero-plan { order: 3; inset: auto; margin-block: 0.7rem 0.9rem; }
+  .hero-plan svg { height: auto; max-height: 340px; }
+  .hero-inner > .cta-plan { order: 4; }
+  .hero-cta { order: 5; }
+  .hero-lief { order: 6; }
+  .hero-sub { order: 7; margin-block: 0.4rem 1.3rem; }
+}
+@media (max-width: 480px) {
+  body.home .cta-plan { gap: 0.75rem; padding: 0.75rem 0.8rem; }
+  .cta-plan-icon { width: 42px; height: 42px; }
+  .cta-plan-text b { font-size: 1.12rem; }
+  .cta-plan-text span { font-size: 0.86rem; }
 }

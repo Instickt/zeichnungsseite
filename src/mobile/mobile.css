@@ -377,6 +377,7 @@ html.m .m-app-icon .icon { stroke-width: 1.8; }
   html.m body.home .hero h1 { font-size: 2.1rem; margin: 0.1em 0 0.2em; }
   html.m body.home .hero-sub { font-size: 0.95rem; }
   html.m body.home .hero-cta { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  html.m body.home #cta-code { grid-column: 1 / -1; justify-content: center; }
   html.m body.home .hero-cta a { text-align: center; padding-inline: 8px; font-size: 0.88rem; display: flex; align-items: center; justify-content: center; min-height: 46px; }
 }
 
