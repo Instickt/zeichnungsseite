@@ -107,6 +107,8 @@ export function stripSizes(all: Article[]): { own: boolean; list: [number, numbe
   const l = new Map(of(all, "k-streifen").map((a) => dims(a.size)).filter((d) => d.length >= 2 && d[0] >= 50 && d[1] <= 10).map((d) => [`${d[0]}x${d[1]}`, [d[0], d[1]] as [number, number]]));
   return l.size ? { own: true, list: [...l.values()].sort((a, b) => a[0] - b[0] || a[1] - b[1]) } : { own: false, list: [[200, 2], [300, 3], [400, 4]] };
 }
+/** Zum Falten braucht es breite Streifen, schmale verlieren dabei die Überlappung. Hat der Lieferant keine, gibt es die üblichen Größen auf Anfrage */
+export const foldSizes = (list: [number, number][]): [number, number][] => [300, 200].map((w) => list.filter((x) => x[0] >= w)).find((l) => l.length) ?? [[300, 3], [400, 4]];
 /** Je höher die Öffnung, desto breiter und dicker die Streifen */
 export function stripFor(h: number, list: [number, number][]): [number, number] { const w = h <= 2500 ? 200 : h <= 3500 ? 300 : 400; return list.reduce((a, b) => (Math.abs(b[0] - w) < Math.abs(a[0] - w) ? b : a)); }
 /** Ein Streifen: Mitte in mm von der Mitte der Öffnung, geschlossen (zu) und offen (auf); gleis zählt von der Wand weg */
@@ -134,9 +136,14 @@ export function curtain(c: Curtain): Hung {
 }
 /** Für Minusgrade nur Artikel, bei denen es in der Bezeichnung steht */
 const cold = (a: Article): boolean => /polar|minus|tiefk|kälte|frost|[-–−] ?[2-6]\d ?°/i.test(a.name);
+/** Steht in der Bezeichnung eine andere Zahl an Flügeln oder eine andere Dicke, passt das Tor nicht */
+const gate = (a: Article, c: Curtain): boolean => {
+  const n = /(?:\b1|ein)[- ]?fl(?:ü|ue)gel/i.test(a.name) ? 1 : /(?:\b2|zwei|doppel)[- ]?fl(?:ü|ue)gel/i.test(a.name) ? 2 : 0, d = [...a.name.matchAll(/(?<![\d.,]|[x×] ?)(\d{1,2}) ?mm/gi)].map((m) => +m[1]);
+  return (!n || n === c.fluegel) && (!d.length || d.includes(c.blatt));
+};
 export function curtainLines(c: Curtain, all: Article[], choice: Record<string, string>): Line[] {
   const frost = c.kalt ? ", für Minusgrade" : "", fits = (use: string) => of(all, use).filter((a) => !c.kalt || cold(a));
-  if (c.art === "tor") { const o = fits("k-tor").map((a) => ({ a, d: dims(a.size) })).filter(({ d }) => d[0] >= c.b && d[1] >= c.h).sort((x, y) => x.d[0] * x.d[1] - y.d[0] * y.d[1]); const least = o[0]?.d.join(); return [line("tor", `Pendeltor, ${c.fluegel === 1 ? "ein Flügel" : "zwei Flügel"}, PVC ${c.blatt} mm${frost}`, "1 Stück", o.filter((x) => x.d.join() === least).map((x) => x.a), choice, (a) => Math.ceil(1 / a.per - 1e-6))]; }
+  if (c.art === "tor") { const o = fits("k-tor").filter((a) => gate(a, c)).map((a) => ({ a, d: dims(a.size) })).filter(({ d }) => d[0] >= c.b && d[1] >= c.h).sort((x, y) => x.d[0] * x.d[1] - y.d[0] * y.d[1]); const least = o[0]?.d.join(); return [line("tor", `Pendeltor, ${c.fluegel === 1 ? "ein Flügel" : "zwei Flügel"}, PVC ${c.blatt} mm${frost}`, "1 Stück", o.filter((x) => x.d.join() === least).map((x) => x.a), choice, (a) => Math.ceil(1 / a.per - 1e-6))]; }
   const v = curtain(c), s = fits("k-streifen").filter((a) => { const d = dims(a.size); return d[0] === c.w && d[1] === c.s; }), track = (v.schiene * v.gleise) / 1000, by = (a: Article) => Math.ceil(track / a.per - 1e-6), m = `${de(track, 2)} m`;
   const rolls = (a: Article) => (a.per === 1 ? Math.ceil(v.meter - 1e-6) : a.per * 1000 < v.lang ? null : rollsFor(Array<number>(v.n).fill(v.lang), a.per * 1000).n), rail = c.art === "fest" ? line("schiene", "Schiene zum Aufhängen", m, of(all, "k-schiene"), choice, by) : c.art === "falt" ? line("falt", "Faltschiene mit Scheren", m, of(all, "k-falt"), choice, by) : line("lauf", `Laufschiene${v.gleise > 1 ? `, ${v.gleise} Gleise zu je ${de(v.schiene / 1000, 2)} m` : ""}`, m, of(all, "k-lauf"), choice, by);
   return [line("streifen", `Streifen ${c.w} × ${de(c.s)} mm${frost}`, `${v.n} × ${de(v.lang / 1000, 2)} m`, s, choice, rolls), rail, ...(c.art === "schiebe" ? [line("wagen", "Laufwagen und Halter für die Streifen", "passend dazu", [], choice, () => null)] : []), ...(c.art !== "fest" && c.antrieb === "motor" ? [line("motor", "Elektroantrieb", "1 Satz", [], choice, () => null)] : [])];

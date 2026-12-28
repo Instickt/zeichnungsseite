@@ -11,7 +11,7 @@ import { amount, askPdf, mailOf, nameOf, sum, type Ask, type Who } from "./anfra
 import { KONFS, artsOf, findView, type View } from "./ansicht";
 import type { Scene3 } from "./buehne";
 import { solve, valuesFor, type Eigen, type Result, type Val } from "./eigen";
-import { ARTEN, CURTAIN, DOOR0, LEAF, ROOM, canAdd, curtain, curtainLines, curtainText, de, dims, doorLoad, hingeLines, place, rackLines, rackSizes, stripFor, stripSizes, tracks, type Art, type Curtain, type Door, type KonfId, type Leaf, type Line, type Plan, type Room, type Wall } from "./kern";
+import { ARTEN, CURTAIN, DOOR0, LEAF, ROOM, canAdd, curtain, curtainLines, curtainText, de, dims, doorLoad, foldSizes, hingeLines, place, rackLines, rackSizes, stripFor, stripSizes, tracks, type Art, type Curtain, type Door, type KonfId, type Leaf, type Line, type Plan, type Room, type Wall } from "./kern";
 
 const q = new URLSearchParams(location.search), root = document.getElementById("kf")!, MEM = "bkbcadx.konf.mass", WHO = "bkbcadx.konf.wer", read = <T,>(k: string, d: T): T => { try { return { ...d, ...(JSON.parse(localStorage.getItem(k) ?? "{}") as Partial<T>) }; } catch { return d; } }, keep = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* egal */ } };
 const found = await findView(q);
@@ -24,7 +24,7 @@ interface Tab { id: string; name: string; title: string; sub: string }
 async function run(v: View, test: "" | "angebot" | "konto"): Promise<void> {
   const mine = new Map((v.eigen ?? []).map((x): [string, Eigen] => [`e-${x.id}`, x])), list = [...KONFS.filter((k) => v.konf.an.includes(k.id)).map((k): Tab => k), ...[...mine].map(([id, x]): Tab => ({ id, name: x.name, title: x.titel, sub: x.sub }))], only = list.find((k) => k.id === q.get("w")), frame = q.has("rahmen"), short = v.short || v.name, logo = v.logo || wordmark(short, v.color);
   if (!list.length) { root.append(h("section", { class: "kf-zu" }, h("h1", { text: "Noch nichts eingeschaltet" }), h("p", { text: "Im Lieferanten-Konto lässt sich auswählen, welche Konfiguratoren hier erscheinen." }))); return; }
-  let on: string = (only ?? list.find((k) => `#${k.id}` === location.hash) ?? list[0]).id;
+  let on: string = (only ?? list.find((k) => `#${k.id}` === location.hash) ?? (artsOf(v.konf).includes(q.get("art") as Art) ? list.find((k) => k.id === "streifen") : undefined) ?? list[0]).id;
   const mass = read<{ regale: Room; scharniere: Door; streifen: Curtain; choice: Record<string, string>; breite: boolean; eigen: Record<string, Record<string, Val>> }>(MEM, { eigen: {}, regale: ROOM, scharniere: DOOR0, streifen: CURTAIN, choice: {}, breite: false }), R = { ...ROOM, ...mass.regale, wand: { ...ROOM.wand, ...mass.regale.wand } }, D = { ...DOOR0, ...mass.scharniere }, C = { ...CURTAIN, ...mass.streifen }, choice = mass.choice;
   const E: Record<string, Record<string, Val>> = Object.fromEntries([...mine].map(([id, x]) => [id, valuesFor(x, mass.eigen[id])])); let made: Result | null = null;
   /** Welche Vorhänge der Lieferant anbietet; ?art=falt im Link wählt einen davon vor */
@@ -67,7 +67,7 @@ async function run(v: View, test: "" | "angebot" | "konto"): Promise<void> {
   /** Gruppe nur bei diesen Bauarten zeigen */
   const only4 = (l: Art[], el: HTMLElement): HTMLElement => { syncs.push(() => (el.hidden = !l.includes(C.art))); return el; };
   /** Zum Falten braucht es breite Streifen, sonst wird der Stapel zu dick */
-  const strips = () => { const l = stripSizes(v.articles).list, wide = (n: number) => l.filter((x) => x[0] >= n); return C.art !== "falt" ? l : [wide(300), wide(200), l].find((x) => x.length)!; };
+  const strips = () => { const l = stripSizes(v.articles).list; return C.art === "falt" ? foldSizes(l) : l; };
   const FORM: Record<KonfId, () => HTMLElement[]> = {
     regale: () => [
       group("1. Dein Raum", num("Breite", "cm", () => R.b, (n) => (R.b = n), { min: 1000, max: 12000, step: 100 }), num("Tiefe", "cm", () => R.t, (n) => (R.t = n), { min: 1000, max: 12000, step: 100 }), one("Wo ist die Tür?", () => [["links", "Links"], ["mitte", "Mitte"], ["rechts", "Rechts"]], () => R.tuer, (x) => (R.tuer = x))),

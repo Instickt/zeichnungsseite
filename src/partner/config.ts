@@ -74,7 +74,7 @@ export const USES: { id: string; name: string; unit: "m" | "Stk" }[] = [
   { id: "k-regal", name: "Konfigurator: Regal", unit: "Stk" }, { id: "k-boden", name: "Konfigurator: Zusätzlicher Regalboden", unit: "Stk" }, { id: "k-scharnier", name: "Konfigurator: Scharnier", unit: "Stk" }, { id: "k-streifen", name: "Konfigurator: Streifen für Vorhang", unit: "m" }, { id: "k-schiene", name: "Konfigurator: Schiene für Vorhang", unit: "m" }, { id: "k-lauf", name: "Konfigurator: Laufschiene zum Schieben", unit: "m" }, { id: "k-falt", name: "Konfigurator: Faltschiene mit Scheren", unit: "m" }, { id: "k-tor", name: "Konfigurator: Pendeltor", unit: "Stk" },
 ];
 /** Was im Feld „Größe“ stehen muss; fehlt = kein Feld */
-export const SIZE_HINT: Record<string, string> = { "k-regal": "Länge × Tiefe × Höhe in mm", "k-boden": "Länge × Tiefe in mm", "k-scharnier": "Tragkraft je Paar, z. B. 80 kg", "k-streifen": "Breite × Dicke in mm", "k-tor": "Größte Breite × Höhe in mm" };
+export const SIZE_HINT: Record<string, string> = { "k-regal": "Länge × Tiefe × Höhe in mm", "k-boden": "Länge × Tiefe in mm", "k-scharnier": "Tragkraft je Paar, z. B. 80 kg", "k-streifen": "Breite × Dicke in mm", "k-tor": "Größte Breite × Höhe in mm. Flügel und PVC-Dicke gehören in die Bezeichnung" };
 /** Hier gibt es keine Größe */
 export const NO_SIZE = ["", "pump", "boden", "wand", "k-schiene", "k-lauf", "k-falt"];
 

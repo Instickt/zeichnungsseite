@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CURTAIN, DOOR0, ROOM, curtain, curtainLines, curtainText, doorLoad, fill, hingeLines, place, rackLines, rackSizes, stripFor, stripSizes, type Room } from "../src/konfig/kern";
+import { CURTAIN, DOOR0, ROOM, curtain, curtainLines, curtainText, doorLoad, fill, foldSizes, hingeLines, place, rackLines, rackSizes, stripFor, stripSizes, type Room } from "../src/konfig/kern";
 import { formula, problems, solve, startOf, unknownNos, valuesFor, type Eigen } from "../src/konfig/eigen";
 import type { Article } from "../src/partner/config";
 import { guess } from "../src/partner/importer";
@@ -46,7 +46,10 @@ describe("Schieben, Falten, Pendeltor", () => {
   it("nennt alle Teile und nimmt nur passende Artikel", () => {
     const art = [A("P", "k-streifen", "200 × 2 mm", "Rolle", 50), A("L", "k-lauf", "", "Stange 3 m", 3), A("T25", "k-tor", "2500 × 2500 mm"), A("T20", "k-tor", "2000 × 2200 mm")], keys = (o: Partial<typeof CURTAIN>) => curtainLines({ ...CURTAIN, ...o }, art, {}).map((l) => [l.key, l.article?.no, l.packs]);
     expect(keys({ art: "schiebe", antrieb: "motor" })).toEqual([["streifen", "P", 1], ["lauf", "L", 2], ["wagen", undefined, null], ["motor", undefined, null]]); expect(keys({ art: "falt" }).map((x) => x[0])).toEqual(["streifen", "falt"]); expect(keys({ antrieb: "motor" }).map((x) => x[0])).toEqual(["streifen", "schiene"]);
-    expect(curtainLines({ ...CURTAIN, art: "tor" }, art, {})[0].options.map((a) => a.no)).toEqual(["T20"]); expect(keys({ art: "tor", b: 2300 })).toEqual([["tor", "T25", 1]]); expect(keys({ art: "tor", b: 2600 })).toEqual([["tor", undefined, null]]); expect(keys({ kalt: true })[0]).toEqual(["streifen", undefined, null]);
+    expect(curtainLines({ ...CURTAIN, art: "tor" }, art, {})[0].options.map((a) => a.no)).toEqual(["T20"]); expect(keys({ art: "tor", b: 2300 })).toEqual([["tor", "T25", 1]]); const T = (name: string) => [A(name, "k-tor", "2500 × 2500 mm")].map((a) => ({ ...a, name })), hit = (name: string, o: Partial<typeof CURTAIN>) => curtainLines({ ...CURTAIN, art: "tor", ...o }, T(name), {})[0].options.length;
+    expect(hit("Pendeltor einflügelig PVC 5 mm, 2500 × 2500 mm", {})).toBe(0); expect(hit("Pendeltor einflügelig PVC 5 mm", { fluegel: 1, blatt: 5 })).toBe(1); expect(hit("Pendeltor 2-flügelig, 10 mm", { blatt: 10 })).toBe(1); expect(hit("Pendeltor 2-flügelig, 10 mm", { blatt: 7 })).toBe(0); expect(hit("Pendeltor bis 2500 × 2500 mm", { fluegel: 1 })).toBe(1);
+    expect(foldSizes([[100, 2]])).toEqual([[300, 3], [400, 4]]); expect(foldSizes([[100, 2], [200, 2]])).toEqual([[200, 2]]);
+    expect(keys({ art: "tor", b: 2600 })).toEqual([["tor", undefined, null]]); expect(keys({ kalt: true })[0]).toEqual(["streifen", undefined, null]);
     expect(curtainText({ ...CURTAIN, art: "schiebe", lage: "in", b: 2000 }).hints[1]).toMatch(/Offen bleiben 9\d.cm frei/);
   });
 });
