@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { centOf } from "../src/partner/money";
 import { KONF_USES } from "../src/konfig/ansicht";
 import def from "./fixtures/eigener-konfigurator.json";
-import { cleanEigen, KONF, START, konfInfo, konfOpen, konfStep, konfView, addWish, agreed, canCancel, canReopen, cancel, cleanCent, cleanSupplier, cleanTiers, isOpen, limitOf, months, note, offersFor, orderKind, priceOf, settle, subscribe, viewFor, type Meta } from "../server/lieferant/worker.js";
+import { cleanEigen, KONF, START, konfInfo, konfOffen, konfOpen, konfStep, konfView, addWish, agreed, canCancel, canReopen, cancel, cleanCent, cleanSupplier, cleanTiers, isOpen, limitOf, months, note, offersFor, orderKind, priceOf, settle, subscribe, viewFor, type Meta } from "../server/lieferant/worker.js";
 
 const day = 86_400_000, T = Date.UTC(2027, 0, 1, 9), test: Meta = { stand: "test", until: T + 30 * day };
 describe("Vertrag der Lieferanten", () => {
@@ -84,18 +84,32 @@ describe("Wünsche der Lieferanten", () => {
   });
 });
 
-describe("Paket Konfiguratoren", () => {
-  const T = Date.UTC(2027, 0, 1, 9), day = 86_400_000, abo: Meta = { stand: "abo", until: 0, contracts: [{ from: T - 90 * day, cent: 4999, at: T - 90 * day }] }, step = (m: Meta, tu: string, t: number, cent?: number) => konfStep(m, { tu, cent }, 1999, "lieferant", "N1", t) as Meta;
+describe("Konfiguratoren", () => {
+  const T = Date.UTC(2027, 0, 1, 9), day = 86_400_000, abo: Meta = { stand: "abo", until: 0, contracts: [{ from: T - 90 * day, cent: 4999, at: T - 90 * day }] }, P = { cent: 9900, einmal: 45000 }, step = (m: Meta, tu: string, t: number, was?: string, p: Partial<typeof P> = {}) => konfStep(m, { tu, was, ...p }, P, "lieferant", "N1", t) as Meta;
   const s = { name: "A", source: "intern", bill: { firma: "geheim" }, articles: [{ no: "R1", name: "Regal", use: "k-regal", cent: 100, pic: "p" }, { no: "S1", name: "Scharnier", use: "k-scharnier" }, { no: "R2", name: "aus", use: "k-regal", show: false }, { no: "L1", name: "Leitung", use: "pair" }], pics: { p: "data:image/png;base64,AAAA" }, clients: [{ code: "abcdefgh23", name: "Kunde Eins" }], konf: { code: "konfcode23", an: ["regale", "quatsch"], preise: false } };
-  it("läuft 30 Tage kostenlos und getrennt vom Leitungsplaner", () => {
-    const t = step(abo, "test", T); expect(konfOpen(abo, T)).toBe(false); expect(konfOpen(t, T + 29 * day)).toBe(true); expect(konfOpen(t, T + 31 * day)).toBe(false); expect(t.contracts).toBe(abo.contracts); expect(step(t, "test", T + 40 * day)).toBeTypeOf("string");
-    const m = step(t, "abo", T + 5 * day, 1999), i = konfInfo(m, 1999, T + 100 * day); expect(i.months.map((x) => x.id)).toEqual(["2027-01-31", "2027-02-28", "2027-03-31"]); expect(m.log![0]).toMatchObject({ konf: true, kind: "bestellt", cent: 1999 });
-    const c = step(m, "kuendigen", T + 100 * day); expect(konfOpen(c, T + 129 * day)).toBe(true); expect(konfOpen(c, T + 131 * day)).toBe(false); expect(c.stand).toBe("abo"); expect(isOpen(c, T + 400 * day)).toBe(true);
-    const z = step(c, "abo", T + 101 * day, 1999); expect(z.konf!.contracts).toHaveLength(1); expect(z.log![0].kind).toBe("zurueck");
+  it("ein Test für alle, danach nur, was bestellt ist, getrennt vom Leitungsplaner", () => {
+    const t = step(abo, "test", T); expect(konfOpen(abo, T)).toBe(false); expect(konfOffen(t, T + 29 * day)).toBeNull(); expect(konfOpen(t, T + 31 * day)).toBe(false); expect(t.contracts).toBe(abo.contracts); expect(step(t, "test", T + 40 * day)).toBeTypeOf("string");
+    const m = step(t, "abo", T + 5 * day, "regale", P), i = konfInfo(m, P, T + 100 * day).einzeln; expect(i.regale!.months.map((x) => [x.id, x.cent, x.einmal])).toEqual([["2027-01-31", 9900, 45000], ["2027-02-28", 9900, undefined], ["2027-03-31", 9900, undefined]]); expect(m.log![0]).toMatchObject({ konf: true, kind: "bestellt", was: "Regale", cent: 9900, einmal: 45000 });
+    expect(konfOffen(m, T + 10 * day)).toBeNull(); expect(konfOffen(m, T + 31 * day)).toEqual(["regale"]); expect(i.scharniere).toMatchObject({ stand: "ohne", months: [], open: false, ...P });
+    const z2 = step(m, "abo", T + 40 * day, "scharniere", P); expect(konfOffen(z2, T + 41 * day)).toEqual(["regale", "scharniere"]); expect(konfInfo(z2, P, T + 41 * day).einzeln.scharniere!.months).toMatchObject([{ id: "2027-02-10", einmal: 45000 }]);
+    const c = step(m, "kuendigen", T + 100 * day, "regale"); expect(konfOpen(c, T + 129 * day)).toBe(true); expect(konfOpen(c, T + 131 * day)).toBe(false); expect(c.stand).toBe("abo"); expect(isOpen(c, T + 400 * day)).toBe(true);
+    const z = step(c, "abo", T + 101 * day, "regale", { cent: 9900, einmal: 0 }); expect(z.konf!.einzeln!.regale!.contracts).toHaveLength(1); expect(z.log![0]!.kind).toBe("zurueck"); expect(z.log![0]).not.toHaveProperty("einmal");
+  });
+  it("der einmalige Betrag: nie nach Kündigung im Test, nie doppelt, nie bei eigenen", () => {
+    const t = step(abo, "test", T), m = step(t, "abo", T + 5 * day, "regale", P), c = step(m, "kuendigen", T + 6 * day, "regale"); expect(konfInfo(c, P, T + 90 * day).einzeln.regale).toMatchObject({ stand: "ohne", months: [], einmal: 45000 }); expect(c.log![0]).toMatchObject({ test: true });
+    const e = step(m, "kuendigen", T + 40 * day, "regale"), i = konfInfo(e, P, T + 200 * day).einzeln.regale!; expect(i).toMatchObject({ einmal: 0, cent: 9900 }); expect(step(e, "abo", T + 200 * day, "regale", P)).toBe("Preis"); const n = step(e, "abo", T + 200 * day, "regale", { cent: 9900, einmal: 0 }); expect(konfInfo(n, P, T + 201 * day).einzeln.regale!.months.filter((x) => x.einmal)).toHaveLength(1);
+    const own = konfStep(t, { tu: "abo", was: "e-werkbank", cent: 9900, einmal: 0 }, P, "lieferant", "N", T, "Werkbank") as Meta; expect(own.log![0]).toMatchObject({ was: "Werkbank", cent: 9900 }); expect(konfOffen(own, T + 40 * day)).toEqual(["e-werkbank"]); expect(konfStep(t, { tu: "abo", was: "e-fremd", cent: 9900, einmal: 0 }, P, "lieferant", "N", T, "")).toBeTypeOf("string"); expect(step(t, "abo", T, "constructor", P)).toBeTypeOf("string");
   });
   it("kostet nur, was angezeigt wurde, und startet nie ohne Freigabe", () => {
-    expect(step(step(abo, "test", T), "abo", T, 100)).toBe("Preis"); expect(step({ stand: "neu", until: 0 }, "test", T)).toBeTypeOf("string"); expect(konfStep(abo, { tu: "test" }, 0, "lieferant", "N", T)).toBeTypeOf("string");
-    const only = konfStep({ stand: "neu", until: 0 }, { tu: "test" }, 1999, "betreiber", "N", T) as Meta; expect(konfOpen(only, T + day)).toBe(true); expect(isOpen(only, T + day)).toBe(false); expect(konfOpen({ ...only, stand: "gesperrt" }, T + day)).toBe(false);
+    const t = step(abo, "test", T); expect(step(t, "abo", T, "regale", { cent: 100, einmal: 45000 })).toBe("Preis"); expect(step(t, "abo", T, "regale", { cent: 9900 })).toBe("Preis"); expect(step(t, "abo", T, undefined, P)).toBeTypeOf("string"); expect(step(abo, "abo", T, "regale", P)).toBeTypeOf("string"); expect(step({ stand: "neu", until: 0 }, "test", T)).toBeTypeOf("string"); expect(konfStep(abo, { tu: "test" }, { cent: 0, einmal: 0 }, "lieferant", "N", T)).toBeTypeOf("string");
+    const only = konfStep({ stand: "neu", until: 0 }, { tu: "test" }, P, "betreiber", "N", T) as Meta; expect(konfOpen(only, T + day)).toBe(true); expect(isOpen(only, T + day)).toBe(false); expect(konfOpen({ ...only, stand: "gesperrt" }, T + day)).toBe(false);
+  });
+  it("ein alter Vertrag über alle zusammen läuft zum alten Preis weiter und ist kündbar", () => {
+    const old: Meta = { ...abo, konf: { stand: "abo", until: 0, tested: T - 40 * day, contracts: [{ from: T - 10 * day, cent: 1999, at: T - 10 * day }] } }; expect(konfOffen(old, T)).toBeNull(); expect(konfInfo(old, P, T)).toMatchObject({ vertrag: 1999, kuendbar: true }); expect(step(old, "abo", T, "regale", P)).toBeTypeOf("string");
+    const c = step(old, "kuendigen", T); expect(konfOffen(c, T + 29 * day)).toBeNull(); expect(konfOffen(c, T + 31 * day)).toEqual([]); expect(konfOffen(step(c, "abo", T + 31 * day, "regale", P), T + 32 * day)).toEqual(["regale"]);
+  });
+  it("nach dem Test zeigt der Link nur Artikel der bestellten Konfiguratoren", () => {
+    const c = cleanSupplier({ ...s, konf: { ...s.konf, an: ["regale", "scharniere"] } })!; expect(konfView(c, "konfcode23", [], ["scharniere"])!.articles.map((a) => a.no)).toEqual(["S1"]); expect(konfView(c, "konfcode23", [], [])).toBeNull(); expect(konfView(c, "konfcode23", [], null)!.articles).toHaveLength(2);
   });
   it("zeigt nur eigene Artikel für eingeschaltete Konfiguratoren, nie Kunden oder Anschrift", () => {
     const c = cleanSupplier(s)!, v = konfView(c, "konfcode23")!; expect(v.articles.map((a) => a.no)).toEqual(["R1"]); expect(v.articles[0]).not.toHaveProperty("cent"); expect(JSON.stringify(v)).not.toMatch(/Kunde Eins|geheim|intern|L1/);

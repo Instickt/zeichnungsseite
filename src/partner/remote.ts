@@ -6,7 +6,7 @@
 import type { Supplier } from "./config";
 import type { LogEntry } from "./contract";
 import type { Eigen } from "../konfig/eigen";
-import type { KonfState } from "./konf";
+import type { Einzeln, KonfState } from "./konf";
 import type { Offer } from "./plans";
 import type { Pause } from "./pause";
 import type { Wish } from "./wish";
@@ -43,7 +43,7 @@ export async function fetchView(code: string): Promise<"ok" | "neu" | "zu" | "pa
   } catch { return "netz"; }
 }
 
-export interface Account { supplier: Supplier; rev: number; stand: string; until: number; cent: number; from: number; months: { id: string; cent: number; paid: boolean; year?: boolean }[]; wishes: Wish[]; /** Bestellungen und Kündigungen, Neuestes oben */ log: LogEntry[]; /** Vertrag läuft (auch bei gesperrtem Konto kündbar) */ running: boolean; /** was sich bestellen lässt */ offers: Offer[]; /** so viele Kunden sind enthalten, 0 = beliebig viele */ limit: number; /** Zeitraum und Stufe des letzten Vertrags */ last?: Term; /** davor, wenn der Wechsel noch bevorsteht */ prev?: Term; /** Paket Konfiguratoren */ konf?: KonfState; /** im Auftrag dieses Lieferanten gebaut */ eigen: Eigen[] }
+export interface Account { supplier: Supplier; rev: number; stand: string; until: number; cent: number; from: number; months: { id: string; cent: number; paid: boolean; year?: boolean }[]; wishes: Wish[]; /** Bestellungen und Kündigungen, Neuestes oben */ log: LogEntry[]; /** Vertrag läuft (auch bei gesperrtem Konto kündbar) */ running: boolean; /** was sich bestellen lässt */ offers: Offer[]; /** so viele Kunden sind enthalten, 0 = beliebig viele */ limit: number; /** Zeitraum und Stufe des letzten Vertrags */ last?: Term; /** davor, wenn der Wechsel noch bevorsteht */ prev?: Term; /** Konfiguratoren: Test und Verträge */ konf?: KonfState; /** im Auftrag dieses Lieferanten gebaut */ eigen: Eigen[] }
 export interface Term { from: number; end?: number; cent: number; max?: number; year?: boolean }
 const KEY = "bkbcadx.partner.konto";
 export const accountKey = (): string => { try { return sessionStorage.getItem(KEY) ?? ""; } catch { return ""; } };
@@ -63,8 +63,8 @@ const contract = (m: Meta) => ({ stand: m.stand, until: m.until, from: m.contrac
 /** Abo bestellen (offer = null: Kündigung zurücknehmen); der Server nimmt nur den Preis an, der hier angezeigt wurde */
 export const orderPlan = (a: Account, offer: Offer | null): Promise<void> => change(a, "/konto/abo", offer ? { cent: offer.cent, plan: offer.id } : { cent: a.last?.cent ?? 0 });
 export const cancelPlan = (a: Account): Promise<void> => change(a, "/konto/kuendigen", {});
-/** Konfiguratoren testen, bestellen oder kündigen */
-export const konfPlan = (a: Account, tu: "test" | "abo" | "kuendigen"): Promise<void> => change(a, "/konto/konf", { tu, cent: a.konf?.cent ?? 0 });
+/** Konfiguratoren testen (alle zusammen); bestellen oder kündigen immer einen, zum angezeigten Preis */
+export const konfPlan = (a: Account, tu: "test" | "abo" | "kuendigen", was = "", e?: Einzeln): Promise<void> => change(a, "/konto/konf", { tu, ...(was ? { was } : {}), ...(e ? { cent: e.cent, einmal: e.einmal } : {}) });
 async function change(a: Account, path: string, body: object): Promise<void> {
   const r = await call({ method: "POST", body: JSON.stringify(body) }, path);
   if (!r.ok) throw new Error(r.status === 409 ? "Dein Vertrag hat sich geändert. Bitte die Seite neu laden." : r.status === 401 ? "Bitte melde dich neu an." : "Das hat nicht geklappt. Bitte versuch es noch einmal.");
