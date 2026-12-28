@@ -15,7 +15,7 @@
  *   PUT  /konto        → Konto speichern { rev, supplier }; 409, wenn inzwischen woanders gespeichert wurde
  *   POST /konto/abo | /konto/kuendigen → Vertrag durch den Lieferanten selbst, mit dem Preis, den er gesehen hat { cent, plan }
  *   Beides steht danach mit Nummer im Verlauf (meta.log): der Lieferant hat seine Bestätigung, der Betreiber eine neue Meldung.
- *   POST /konto/konf { tu: test|abo|kuendigen, cent } → Zusatzpaket „Konfiguratoren“: eigener kleiner Vertrag, unabhängig vom Leitungsplaner
+ *   POST /konto/konf { tu: test|abo|kuendigen, was, cent, einmal } → Konfiguratoren: ein Test für alle, danach je Konfigurator (was) ein eigener kleiner Vertrag, unabhängig vom Leitungsplaner
  *   POST /konto/auftrag { wish, cent } → nimmt das Angebot des Betreibers für einen eigenen Konfigurator an, zum angezeigten Preis
  *   POST /konto/wunsch { kind, text } → Wunsch oder Feedback an den Betreiber
  *   POST /shop/{anmelden,anfragen,verbinden} { token } → wer im Shop angemeldet ist, bekommt einen Einmal-Code für sein Konto
@@ -27,8 +27,10 @@
  * „abo“, „ende“ (gekündigt, Links laufen noch 30 Tage), „gesperrt“. Aus dem Test wird nie von allein ein Abo.
  * Preise: entweder ein eigener Preis je Lieferant oder die Preisstufen, die der Betreiber für alle festlegt (nach Zahl der Kunden, je Monat
  * oder im Jahr). Solange er keine gespeichert hat, gibt es keine. Ein laufender Vertrag behält immer seinen vereinbarten Preis.
- * Das Zusatzpaket „Konfiguratoren“ (meta.konf) hat denselben Aufbau wie der Vertrag selbst, deshalb gelten dieselben Regeln: 30 Tage Test,
- * monatlich kündbar, danach noch 30 Tage offen. Es kostet immer gleich viel, egal wie viele Kunden und Artikel, und geht auch ohne Leitungsplaner.
+ * Konfiguratoren: meta.konf hält den Test (30 Tage, alle zusammen). Danach hat jeder bestellte Konfigurator seinen eigenen Vertrag in
+ * meta.konf.einzeln[<id>], aufgebaut wie der Vertrag selbst: monatlich kündbar, danach noch 30 Tage offen. Dazu kommt einmalig ein Betrag, fällig mit
+ * dem ersten bezahlten Monat: Wer im Test kündigt, zahlt nichts, wer später wieder bestellt, zahlt ihn nicht noch einmal. Eigene Konfiguratoren
+ * („e-<id>“) sind mit ihrem Auftrag schon bezahlt und kosten nur den Monat. Alte Verträge über alle zusammen (meta.konf.contracts) laufen unverändert weiter.
  * Nach dem Ende wird nichts gelöscht: Bestellt der Lieferant wieder, gehen dieselben Links mit denselben Artikeln auf.
  * Bestellt der Lieferant schon im Test, beginnt der erste bezahlte Monat erst nach den 30 Tagen. Hier wird nur festgehalten, welche
  * Monate fällig und bezahlt sind. Abgebucht wird nichts, und ein offener Monat schließt keine Links von allein.
@@ -46,7 +48,8 @@ export function cleanEigen(d) {
 }
 /** Konfiguratoren und wozu ein Artikel darin gehören kann */
 /** Preise, solange der Betreiber keine eigenen gespeichert hat. Ausgeschaltet heißt gespeichert als leer bzw. 0. Ein Objekt, denn reine Zahlen darf ein Worker nicht exportieren. */
-export const START = { konf: 1999, tiers: [{ id: "s10", max: 10, cent: 4999, year: false }, { id: "s20", max: 20, cent: 6999, year: false }, { id: "s0", max: 0, cent: 9999, year: false }, { id: "s0j", max: 0, cent: 99900, year: true }] };
+export const START = { konf: { cent: 9900, einmal: 45000 }, tiers: [{ id: "s10", max: 10, cent: 4999, year: false }, { id: "s20", max: 20, cent: 6999, year: false }, { id: "s0", max: 0, cent: 9999, year: false }, { id: "s0j", max: 0, cent: 99900, year: true }] };
+const KONF_NAMES = { regale: "Regale", scharniere: "Scharniere", streifen: "Streifenvorhang" };
 export const KONF = { regale: ["k-regal", "k-boden"], scharniere: ["k-scharnier"], streifen: ["k-streifen", "k-schiene"] };
 const STAND = ["neu", "test", "abo", "ende", "gesperrt"];
 const MAX_BODY = 6_000_000, MAX_ARTICLES = 5000, MAX_CLIENTS = 5000, MAX_WISHES = 100, WISHES_A_DAY = 10, PART = 900_000;
@@ -130,10 +133,10 @@ const nextFrom = (c, now) => { let n = 0, t = c.from; while (t <= now) t = month
 /** Alle bisher begonnenen Vertragsmonate (beim Jahresabo: Jahre) mit dem Preis, der dafür vereinbart wurde */
 export function months(m, now = Date.now()) {
   const out = [];
-  for (const c of m?.contracts ?? []) for (let n = 0, t = c.from; t <= now && (!c.end || t < c.end); t = monthStart(c.from, ++n * (c.year ? 12 : 1))) { const id = new Date(t).toISOString().slice(0, 10); out.push({ id, cent: c.cent, paid: (m.paid ?? []).includes(id), ...(c.year ? { year: true } : {}) }); }
+  for (const c of m?.contracts ?? []) for (let n = 0, t = c.from; t <= now && (!c.end || t < c.end); t = monthStart(c.from, ++n * (c.year ? 12 : 1))) { const id = new Date(t).toISOString().slice(0, 10); out.push({ id, cent: c.cent, paid: (m.paid ?? []).includes(id), ...(c.year ? { year: true } : {}), ...(c.einmal && !n ? { einmal: c.einmal } : {}) }); }
   return out;
 }
-const contract = (from, o, at) => ({ from, cent: o.cent, at, ...(o.max ? { max: o.max } : {}), ...(o.year ? { year: true, end: monthStart(from, 12) } : {}) });
+const contract = (from, o, at) => ({ from, cent: o.cent, at, ...(o.einmal ? { einmal: o.einmal } : {}), ...(o.max ? { max: o.max } : {}), ...(o.year ? { year: true, end: monthStart(from, 12) } : {}) });
 /**
  * Abo bestellen oder die Stufe wechseln (offer = Preis in Cent oder Angebot { cent, max, year }):
  * im Test ab dessen Ende, bei laufendem Vertrag ab dem nächsten Monat, sonst sofort. Eine Kündigung innerhalb der 30 Tage wird
@@ -164,7 +167,7 @@ export function cancel(meta, now = Date.now()) {
 /** Bestellung, Wechsel oder Kündigung in den Verlauf schreiben (Neuestes oben). until = so lange sind die Links noch offen. */
 export function note(before, next, kind, by, nr, now = Date.now()) {
   const off = kind === "gekuendigt", c = (off ? before : next).contracts?.at(-1), year = off && next.stand === "abo" ? next.contracts?.at(-1)?.end : 0;
-  const e = { nr, at: now, kind, by, cent: c?.cent ?? 0, ...(c?.max ? { max: c.max } : {}), ...(c?.year ? { year: true } : {}), ...(off ? { until: year ? year + 30 * DAY : next.until, ...(next.stand === "test" ? { test: true } : {}) } : { from: c?.from ?? now }), ...(by === "betreiber" ? { seen: true } : {}) };
+  const e = { nr, at: now, kind, by, cent: c?.cent ?? 0, ...(!off && kind === "bestellt" && c?.einmal ? { einmal: c.einmal } : {}), ...(c?.max ? { max: c.max } : {}), ...(c?.year ? { year: true } : {}), ...(off ? { until: year ? year + 30 * DAY : next.until, ...(next.stand === "test" ? { test: true } : {}) } : { from: c?.from ?? now }), ...(by === "betreiber" ? { seen: true } : {}) };
   return { ...next, log: [e, ...(before.log ?? [])].slice(0, 60) };
 }
 /** Was ist diese Bestellung: neu, eine zurückgenommene Kündigung oder ein Wechsel der Stufe? */
@@ -177,29 +180,46 @@ export function viewFor(s, code) {
   return { ...rest, ...(prices && priced ? { priced } : {}), articles, pics: Object.fromEntries(Object.entries(pics).filter(([k]) => used.has(k))), clients: [client] };
 }
 /** Was jemand über den Link der Konfiguratoren bekommt: Aussehen, Kontakt und nur die Artikel, die in einen eingeschalteten Konfigurator gehören */
-export function konfView(s, code, eigene = []) {
-  if (!s?.konf || s.konf.code !== code) return null; const eigen = eigene.filter((x) => (s.konf.eigen ?? []).includes(x.id)), nos = new Set(eigen.flatMap((x) => x.artikel)); if (!s.konf.an.length && !eigen.length) return null;
+export function konfView(voll, code, eigene = [], offen = null) {
+  if (!voll?.konf || voll.konf.code !== code) return null; const s = offen ? { ...voll, konf: { ...voll.konf, an: voll.konf.an.filter((x) => offen.includes(x)), eigen: (voll.konf.eigen ?? []).filter((x) => offen.includes(`e-${x}`)) } } : voll, eigen = eigene.filter((x) => (s.konf.eigen ?? []).includes(x.id)), nos = new Set(eigen.flatMap((x) => x.artikel)); if (!s.konf.an.length && !eigen.length) return null;
   const uses = s.konf.an.flatMap((x) => KONF[x]), articles = s.articles.filter((a) => a.show && (uses.includes(a.use) || nos.has(a.no))).map((a) => { if (s.konf.preise) return a; const { cent: _p, ...open } = a; return open; }), used = new Set(articles.map((a) => a.pic));
   return { name: s.name, short: s.short, color: s.color, logo: s.logo, email: s.email, phone: s.phone, imprint: s.imprint, privacy: s.privacy, ...(s.konf.preise && s.priced ? { priced: s.priced } : {}), konf: s.konf, ...(eigen.length ? { eigen } : {}), articles, pics: Object.fromEntries(Object.entries(s.pics).filter(([k]) => used.has(k))) };
 }
 /** Vertrag über die Konfiguratoren; vor dem ersten Test „neu“ */
 export const konfOf = (meta) => meta?.konf ?? { stand: "neu", until: 0 };
-/** Ein gesperrtes Konto zeigt auch keine Konfiguratoren */
-export const konfOpen = (meta, now = Date.now()) => meta?.stand !== "gesperrt" && isOpen(konfOf(meta), now);
-/** Test starten, bestellen oder kündigen. price = Standardpreis des Betreibers. Text = geht nicht. */
-export function konfStep(meta, d, price, by, nr, now = Date.now()) {
-  const k = settle(konfOf(meta), now), cent = k.cent || price || 0, no = "Das geht im Moment nicht.", shut = by === "lieferant" && ["neu", "gesperrt"].includes(meta.stand);
-  const book = (next, kind) => ({ ...meta, konf: next, log: [{ ...note({ ...k, log: [] }, next, kind, by, nr, now).log[0], konf: true }, ...(meta.log ?? [])].slice(0, 60) });
-  if (d.tu === "kuendigen") return canCancel(k, now) ? book(cancel(k, now), "gekuendigt") : no;
-  if (shut) return no;
-  if (d.tu === "test") return k.stand === "neu" && !k.tested && cent ? { ...meta, konf: { ...k, stand: "test", tested: now, until: now + 30 * DAY } } : no;
-  if (d.tu !== "abo" || !["test", "ende"].includes(k.stand)) return no;
-  const c = canReopen(k, now) ? agreed(k, now) : cent; if (!c || d.cent !== c) return "Preis";
-  return book(subscribe(k, { cent: c }, now), orderKind(k, now));
+/** Offene Konfiguratoren: null = alle (Test oder alter Vertrag über alle zusammen), sonst nur die bestellten. Ein gesperrtes Konto zeigt keine. */
+export function konfOffen(meta, now = Date.now()) { if (meta?.stand === "gesperrt") return []; const k = konfOf(meta); return isOpen(k, now) ? null : Object.keys(k.einzeln ?? {}).filter((x) => isOpen(k.einzeln[x], now)); }
+export const konfOpen = (meta, now = Date.now()) => konfOffen(meta, now)?.length !== 0;
+const KID_RE = /^(e-[a-z0-9-]{2,30}|regale|scharniere|streifen)$/;
+/** Vertrag über einen einzelnen Konfigurator; ohne Bestellung zählt der gemeinsame Test */
+const einzelOf = (k, id) => k.einzeln?.[id] ?? { stand: k.stand === "test" ? "test" : "ende", until: k.until };
+/** Preis für diesen Lieferanten: sein eigener, sonst der Standardpreis { cent, einmal } */
+const konfPreis = (k, preis) => (k.preis?.cent ? k.preis : preis?.cent ? preis : { cent: 0, einmal: 0 });
+/** Was eine Bestellung jetzt kosten würde. Der einmalige Betrag kommt nie ein zweites Mal und nie bei eigenen Konfiguratoren. */
+function einzelPreis(k, id, preis, now) {
+  const e = einzelOf(k, id), p = konfPreis(k, preis); if (canReopen(e, now)) return { cent: agreed(e, now), einmal: 0 };
+  return { cent: p.cent, einmal: p.cent && !id.startsWith("e-") && !e.contracts?.length ? p.einmal ?? 0 : 0 };
 }
-/** Stand der Konfiguratoren für Konto und Verwaltung; cent = was eine Bestellung jetzt kosten würde, 0 = noch kein Preis */
-export function konfInfo(meta, price = 0, now = Date.now()) {
-  const k = settle(konfOf(meta), now); return { stand: k.stand, until: k.until, open: konfOpen(meta, now), eigen: k.cent ?? 0, cent: (canReopen(k, now) ? agreed(k, now) : 0) || k.cent || price, vertrag: agreed(k, now), from: k.contracts?.at(-1)?.from ?? 0, tested: !!k.tested, zurueck: canReopen(k, now), kuendbar: canCancel(k, now), months: months(k, now) };
+/** Test starten, einen Konfigurator (d.was) bestellen oder kündigen. preis = Standardpreis des Betreibers, name = so heißt der Konfigurator. Text = geht nicht. */
+export function konfStep(meta, d, preis, by, nr, now = Date.now(), name = KONF_NAMES[d.was]) {
+  const k = settle(konfOf(meta), now), no = "Das geht im Moment nicht.", shut = by === "lieferant" && ["neu", "gesperrt"].includes(meta.stand);
+  const log = (before, next, kind, more) => [{ ...note({ ...before, log: [] }, next, kind, by, nr, now).log[0], konf: true, ...more }, ...(meta.log ?? [])].slice(0, 60);
+  // alter Vertrag über alle zusammen
+  if (d.tu === "kuendigen" && !d.was) { if (!canCancel(k, now)) return no; const next = cancel(k, now); return { ...meta, konf: next, log: log(k, next, "gekuendigt") }; }
+  if (d.tu === "test") return !shut && k.stand === "neu" && !k.tested && konfPreis(k, preis).cent ? { ...meta, konf: { ...k, stand: "test", tested: now, until: now + 30 * DAY } } : no;
+  if (!KID_RE.test(d.was ?? "") || !name) return no;
+  const e = einzelOf(k, d.was), put = (next, kind) => ({ ...meta, konf: { ...k, einzeln: { ...k.einzeln, [d.was]: { ...next, name } } }, log: log(e, next, kind, { was: name }) });
+  if (d.tu === "kuendigen") return canCancel(e, now) ? put(cancel(e, now), "gekuendigt") : no;
+  // Erst nach dem Start des Tests, und nie zusätzlich zu einem alten Vertrag, der noch läuft
+  if (shut || d.tu !== "abo" || k.stand === "neu" || (k.stand !== "test" && isOpen(k, now)) || !["test", "ende"].includes(e.stand)) return no;
+  const p = einzelPreis(k, d.was, preis, now); if (!p.cent || d.cent !== p.cent || (d.einmal ?? 0) !== p.einmal) return "Preis";
+  return put(subscribe(e, p, now), orderKind(e, now));
+}
+/** Stand der Konfiguratoren für Konto und Verwaltung. preis = was gilt, eigen = eigener Preis dieses Lieferanten, einzeln = je Konfigurator Vertrag und Preis einer Bestellung */
+export function konfInfo(meta, preis = null, now = Date.now(), eigene = []) {
+  const k = settle(konfOf(meta), now), ids = [...new Set([...Object.keys(KONF), ...eigene.map((x) => `e-${x.id}`), ...Object.keys(k.einzeln ?? {})])];
+  const one = (id) => { const e = einzelOf(k, id), p = einzelPreis(k, id, preis, now), has = !!k.einzeln?.[id]?.contracts?.length; return { name: eigene.find((x) => `e-${x.id}` === id)?.name ?? k.einzeln?.[id]?.name ?? KONF_NAMES[id], stand: has ? e.stand : "ohne", until: e.until, open: has && meta?.stand !== "gesperrt" && isOpen(e, now), ...p, vertrag: agreed(e, now), from: e.contracts?.at(-1)?.from ?? 0, zurueck: canReopen(e, now), kuendbar: canCancel(e, now), months: months(e, now) }; };
+  return { stand: k.stand, until: k.until, open: konfOpen(meta, now), eigen: k.preis ?? null, preis: konfPreis(k, preis), vertrag: agreed(k, now), from: k.contracts?.at(-1)?.from ?? 0, tested: !!k.tested, kuendbar: canCancel(k, now), months: months(k, now), einzeln: Object.fromEntries(ids.map((id) => [id, one(id)])) };
 }
 
 export class Konto {
@@ -220,7 +240,7 @@ export class Konto {
     if (path === "/lesen") return json({ meta, supplier: await this.read(), wishes: (await this.store.get("wishes")) ?? [], eigen: await this.eigene() });
     if (path === "/eigen") {
       const old = await this.eigene();
-      if (d.weg) { await this.store.delete(`eigen:${d.weg}`); return json({ ok: true }); }
+      if (d.weg) { const e = konfOf(meta).einzeln?.[`e-${d.weg}`]; if (e && (isOpen(e) || canCancel(e))) return json({ error: "Dafür läuft noch ein Vertrag. Bitte zuerst kündigen und das Ende abwarten." }, 409); await this.store.delete(`eigen:${d.weg}`); return json({ ok: true }); }
       if (old.length >= MAX_EIGEN && !old.some((x) => x.id === d.def.id)) return json({ error: "Mehr eigene Konfiguratoren gehen nicht." }, 409); await this.store.put(`eigen:${d.def.id}`, d.def); return json({ ok: true });
     }
     if (path === "/auftrag") {
@@ -253,13 +273,15 @@ export class Konto {
     }
     if (path === "/konf") {
       const s = await this.read(), v = konfView(s, d.code, await this.eigene()); if (!v) return json({ error: "nicht aktiv" }, 404);
-      return konfOpen(meta) ? json({ rev: meta.rev, supplier: v }) : json({ error: "pause", pause: { name: s.name, short: s.short, color: s.color, logo: s.logo, email: s.email, phone: s.phone } }, 404);
+      const offen = konfOffen(meta), auf = offen ? konfView(s, d.code, await this.eigene(), offen) : v; // nur, was bezahlt ist oder im Test läuft
+      return auf ? json({ rev: meta.rev, supplier: auf }) : json({ error: "pause", pause: { name: s.name, short: s.short, color: s.color, logo: s.logo, email: s.email, phone: s.phone } }, 404);
     }
     if (path === "/konfvertrag") {
-      const next = konfStep(meta, d, d.preis, d.by, newNr()); if (typeof next === "string") return json({ error: next }, 409);
+      const eigen = String(d.was ?? "").startsWith("e-") ? (await this.eigene()).find((x) => `e-${x.id}` === d.was)?.name ?? (d.tu === "kuendigen" ? konfOf(meta).einzeln?.[d.was]?.name : "") : undefined;
+      const next = konfStep(meta, d, d.preis, d.by, newNr(), Date.now(), eigen); if (typeof next === "string") return json({ error: next }, 409);
       await this.store.put("meta", next); return json({ meta: next });
     }
-    if (path === "/konfcent") { const next = { ...meta, konf: { ...konfOf(meta), cent: d.cent } }; await this.store.put("meta", next); return json({ meta: next }); }
+    if (path === "/konfcent") { const next = { ...meta, konf: { ...konfOf(meta), preis: d.cent ? { cent: d.cent, einmal: d.einmal } : undefined } }; await this.store.put("meta", next); return json({ meta: next }); }
     if (path === "/kuendigen") {
       if (!canCancel(meta)) return json({ error: "Das geht im Moment nicht." }, 409);
       const next = note(meta, cancel(meta), "gekuendigt", "lieferant", newNr()); await this.store.put("meta", next); return json({ meta: next });
@@ -273,8 +295,8 @@ export class Konto {
       const next = note(meta, subscribe(meta, again ? o.cent : o), orderKind(meta), "lieferant", newNr()); await this.store.put("meta", next); return json({ meta: next });
     }
     if (path === "/bezahlt" && d.konf) {
-      const k = konfOf(meta); if (!months(k).some((x) => x.id === d.month)) return json({ error: "Diesen Monat gibt es nicht." }, 409);
-      const next = { ...meta, konf: { ...k, paid: [...(k.paid ?? []).filter((x) => x !== d.month), ...(d.paid === false ? [] : [d.month])] } }; await this.store.put("meta", next); return json({ meta: next });
+      const k = konfOf(meta), e = d.was ? k.einzeln?.[d.was] : k; if (!e || !months(e).some((x) => x.id === d.month)) return json({ error: "Diesen Monat gibt es nicht." }, 409);
+      const done = { ...e, paid: [...(e.paid ?? []).filter((x) => x !== d.month), ...(d.paid === false ? [] : [d.month])] }, next = { ...meta, konf: d.was ? { ...k, einzeln: { ...k.einzeln, [d.was]: done } } : done }; await this.store.put("meta", next); return json({ meta: next });
     }
     if (path === "/bezahlt") {
       if (!months(meta).some((x) => x.id === d.month)) return json({ error: "Diesen Monat gibt es nicht." }, 409);
@@ -321,7 +343,7 @@ export class Verzeichnis {
   async fetch(request) {
     const path = new URL(request.url).pathname, d = await request.json();
     if (path === "/tarife") { if (d.tiers) await this.store.put("tarife", d.tiers); return json({ tiers: (await this.store.get("tarife")) ?? START.tiers }); }
-    if (path === "/konfpreis") { if (d.cent !== undefined) await this.store.put("konfpreis", d.cent); return json({ cent: (await this.store.get("konfpreis")) ?? START.konf }); }
+    if (path === "/konfpreis") { if (d.cent !== undefined) await this.store.put("konfjepreis", { cent: d.cent, einmal: d.einmal ?? 0 }); return json((await this.store.get("konfjepreis")) ?? START.konf); }
     // Master-Konto des Shops: Einmal-Code (2 Minuten) und danach eine Sitzung (12 Stunden), getrennt von denen der Lieferanten
     if (path === "/master") { if (await this.blocked("master", d.ip, 10)) return json({ error: "warten" }, 429); if (!d.ok) { await this.miss("master", d.ip); return json({ error: "kein Master" }, 403); } await this.ticket(`bein:${d.code}`, "betreiber", 120_000); return json({ ok: true }); }
     if (path === "/mastereintritt") {
@@ -405,7 +427,7 @@ export default {
     const body = async () => { if (Number(request.headers.get("Content-Length") ?? 0) > MAX_BODY) return null; const t = await request.text(); if (t.length > MAX_BODY) return null; try { const v = JSON.parse(t || "{}"); return isObj(v) ? v : null; } catch { return null; } };
 
     const tiers = async () => (await (await post(dir, "/tarife", {})).json()).tiers;
-    const konfPrice = async () => (await (await post(dir, "/konfpreis", {})).json()).cent;
+    const konfPrice = async () => (await post(dir, "/konfpreis", {})).json();
     const make = async (name, short, email, cent = 0) => {
       const sid = newSid(), key = newKey(), supplier = cleanSupplier({ name, short: short || name.slice(0, 20), email, articles: [], clients: [], rights: { areas: ["klima"], features: ["kamera", "d3", "stueckliste", "protokoll"] }, note: "Bitte bestätigen Sie Preis und Liefertermin." });
       const r = await post(konto(sid), "/neu", { supplier, cent }); if (!r.ok) return null; await post(dir, "/neu", { sid, name, key: await sha256(`k:${key}`) }); return { id: sid, key };
@@ -460,10 +482,10 @@ export default {
         if (path === "/konto/kuendigen") return pass(await post(konto(sid), "/kuendigen", {}));
         if (path === "/konto/wunsch") { const d = await body(); return d ? pass(await post(konto(sid), "/wunsch", { kind: d.kind, text: d.text })) : json({ error: "Format" }, 400, h); }
         if (path === "/konto/auftrag") { const d = await body(); return d ? pass(await post(konto(sid), "/auftrag", { wish: str(d.wish, 12), cent: d.cent })) : json({ error: "Format" }, 400, h); }
-        if (path === "/konto/konf") { const d = await body(); return d ? pass(await post(konto(sid), "/konfvertrag", { tu: d.tu, cent: d.cent, preis: await konfPrice(), by: "lieferant" })) : json({ error: "Format" }, 400, h); }
+        if (path === "/konto/konf") { const d = await body(); return d ? pass(await post(konto(sid), "/konfvertrag", { tu: d.tu, was: str(d.was, 32), cent: d.cent, einmal: d.einmal, preis: await konfPrice(), by: "lieferant" })) : json({ error: "Format" }, 400, h); }
         const b = await body(); return pass(await post(konto(sid), "/abo", { cent: b?.cent, plan: str(b?.plan, 12), tiers: await tiers() }));
       }
-      if (request.method === "GET") { const a = await (await post(konto(sid), "/lesen", {})).json(); return json({ ...a, cent: priceOf(a.meta), months: months(a.meta), offers: offersFor(a.meta, await tiers()), limit: limitOf(a.meta), konf: konfInfo(a.meta, await konfPrice()) }, 200, h); }
+      if (request.method === "GET") { const a = await (await post(konto(sid), "/lesen", {})).json(); return json({ ...a, cent: priceOf(a.meta), months: months(a.meta), offers: offersFor(a.meta, await tiers()), limit: limitOf(a.meta), konf: konfInfo(a.meta, await konfPrice(), Date.now(), a.eigen) }, 200, h); }
       if (request.method === "PUT") {
         const d = await body(), supplier = d && cleanSupplier(d.supplier); if (!supplier) return json({ error: "Format" }, 400, h);
         // erst prüfen, ob der Stand passt, dann die Codes eintragen, dann speichern
@@ -479,9 +501,9 @@ export default {
       const a = await post(dir, "/op", { code: given, session, ip }); if (!a.ok) return pass(a);
       if (o[1] === "abmelden") return pass(await post(dir, "/masterende", { session }));
       const d = await body(); if (!d) return json({ error: "Format" }, 400, h);
-      if (o[1] === "liste") { const { list } = await (await post(dir, "/liste", {})).json(); return json({ list: await Promise.all(list.map(async (x) => { const r = await post(konto(x.id), "/lesen", {}); if (!r.ok) return x; const { meta, supplier: s, wishes, eigen } = await r.json(); return { ...x, stand: meta.stand, until: meta.until, open: isOpen(meta), cent: meta.cent ?? 0, vertrag: agreed(meta), months: months(meta), articles: s.articles.length, clients: s.clients.length, wishes, log: meta.log ?? [], bill: s.bill, active: active(s), limit: limitOf(meta), jahr: meta.contracts?.at(-1)?.year ? meta.contracts.at(-1).end : 0, konf: konfInfo(meta), eigen }; })), tiers: await tiers(), konfpreis: await konfPrice() }, 200, h); }
+      if (o[1] === "liste") { const kp = await konfPrice(), { list } = await (await post(dir, "/liste", {})).json(); return json({ list: await Promise.all(list.map(async (x) => { const r = await post(konto(x.id), "/lesen", {}); if (!r.ok) return x; const { meta, supplier: s, wishes, eigen } = await r.json(); return { ...x, stand: meta.stand, until: meta.until, open: isOpen(meta), cent: meta.cent ?? 0, vertrag: agreed(meta), months: months(meta), articles: s.articles.length, clients: s.clients.length, wishes, log: meta.log ?? [], bill: s.bill, active: active(s), limit: limitOf(meta), jahr: meta.contracts?.at(-1)?.year ? meta.contracts.at(-1).end : 0, konf: konfInfo(meta, kp, Date.now(), eigen), eigen }; })), tiers: await tiers(), konfpreis: kp }, 200, h); }
       if (o[1] === "tarife") { const l = cleanTiers(d.tiers); return l ? pass(await post(dir, "/tarife", { tiers: l })) : json({ error: "Diese Preise gehen nicht. Jede Stufe braucht einen Betrag und eine eigene Grenze." }, 400, h); }
-      if (o[1] === "konfpreis") { const cent = cleanCent(d.cent); return cent === null ? json({ error: "Dieser Preis geht nicht." }, 400, h) : pass(await post(dir, "/konfpreis", { cent })); }
+      if (o[1] === "konfpreis") { const cent = cleanCent(d.cent), einmal = cleanCent(d.einmal); return cent === null || einmal === null ? json({ error: "Dieser Preis geht nicht." }, 400, h) : pass(await post(dir, "/konfpreis", { cent, einmal })); }
       if (o[1] === "neu") {
         const name = str(d.name, 80); if (!name) return json({ error: "Name fehlt" }, 400, h);
         const cent = cleanCent(d.cent); if (cent === null) return json({ error: "Dieser Preis geht nicht." }, 400, h);
@@ -491,8 +513,8 @@ export default {
       if (o[1] === "stand") return STAND.includes(d.stand) ? pass(await post(konto(d.id), "/stand", { stand: d.stand })) : json({ error: "Stand" }, 400, h);
       if (o[1] === "preis") { const cent = d.staffel === true ? 0 : cleanCent(d.cent); return cent || d.staffel === true ? pass(await post(konto(d.id), "/preis", { cent })) : json({ error: "Dieser Preis geht nicht." }, 400, h); }
       if (o[1] === "konf") {
-        if (d.tu === "preis") { const cent = cleanCent(d.cent); return cent === null ? json({ error: "Dieser Preis geht nicht." }, 400, h) : pass(await post(konto(d.id), "/konfcent", { cent })); }
-        return ["test", "kuendigen"].includes(d.tu) ? pass(await post(konto(d.id), "/konfvertrag", { tu: d.tu, preis: await konfPrice(), by: "betreiber" })) : json({ error: "Format" }, 400, h);
+        if (d.tu === "preis") { const cent = cleanCent(d.cent), einmal = cleanCent(d.einmal); return cent === null || einmal === null ? json({ error: "Dieser Preis geht nicht." }, 400, h) : pass(await post(konto(d.id), "/konfcent", { cent, einmal })); }
+        return ["test", "kuendigen"].includes(d.tu) ? pass(await post(konto(d.id), "/konfvertrag", { tu: d.tu, was: str(d.was, 32), preis: await konfPrice(), by: "betreiber" })) : json({ error: "Format" }, 400, h);
       }
       if (o[1] === "wunsch") return WISH_STATES.includes(d.state) ? pass(await post(konto(d.id), "/antwort", { wish: str(d.wish, 12), state: d.state, answer: lines(d.answer, 1000), ...(cleanCent(d.cent) !== null && d.cent !== undefined ? { cent: d.cent } : {}) })) : json({ error: "Stand" }, 400, h);
       if (o[1] === "eigen") {
@@ -500,7 +522,7 @@ export default {
         const def = cleanEigen(d.def); return def ? pass(await post(konto(d.id), "/eigen", { def })) : json({ error: "Diese Datei ist kein gültiger Konfigurator oder zu groß." }, 400, h);
       }
       if (o[1] === "gesehen") return pass(await post(konto(d.id), "/gesehen", { nr: str(d.nr, 8) }));
-      if (o[1] === "bezahlt") return pass(await post(konto(d.id), "/bezahlt", { month: str(d.month, 10), konf: d.konf === true, paid: d.paid !== false }));
+      if (o[1] === "bezahlt") return pass(await post(konto(d.id), "/bezahlt", { month: str(d.month, 10), konf: d.konf === true, was: str(d.was, 32), paid: d.paid !== false }));
       if (o[1] === "schluessel") { const key = newKey(), r = await post(dir, "/schluessel", { sid: d.id, key: await sha256(`k:${key}`) }); return r.ok ? json({ key }, 200, h) : pass(r); }
       if (o[1] === "loeschen") { await post(dir, "/loeschen", { sid: d.id }); return pass(await post(konto(d.id), "/loeschen", {})); }
     }
