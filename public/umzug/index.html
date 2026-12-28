@@ -56,17 +56,21 @@
   const p = json("zeichnungsseite:autosave")?.project;
   if (p && (some(p.shapes, p.sketch, p.lines, p.shaft?.segments, p.shaft?.bores) || p.model3d || (p.part === "disc" && p.disc))) add("Zeichnung", "zeichnen.html");
   const plan = (await stored("zeichnungsseite-planung", "autosave"))?.project;
-  if (plan?.pages?.some((s) => s.background || s.survey || some(s.elements))) add("Leitungsplan", "planung.html");
+  // Auch ohne Gezeichnetes: Heizung, Stückliste, Montage, Protokolle und Angaben zum Projekt liegen neben den Blättern
+  if (plan && (plan.pages?.some((s) => s.background || s.survey || some(s.elements)) || plan.heating || plan.customer || plan.order
+    || some(plan.bom?.manual, plan.revisions, plan.assembly?.steps, plan.protocols) || Object.keys(plan.bom?.overrides ?? {}).length
+    || [plan.meta?.name, plan.meta?.object, plan.meta?.author, plan.meta?.note, plan.assembly?.notes].some(Boolean))) add("Leitungsplan", "planung.html");
   const asm = await stored("bkbcadx-baugruppe", "kv");
   if (some(asm?.parts ?? asm?.doc?.parts)) add("Baugruppe", "baugruppe.html");
   if (json("bkbcadx.struktur.v1")) add("Mindmap", "struktur.html");
   if (json("zeichnungsseite:kuehllast")) add("Kühllast", "kuehllast.html");
   if (json("bkbcadx.aufmass.v1")) add("Aufmaß mit der Kamera", "planung.html");
-  // Selbst geleitete Räume und Besprechungen: Das Recht zum Leiten liegt nur in diesem Browser
+  // Räume und Besprechungen, die man selbst leitet: Das Recht zum Leiten liegt nur in diesem Browser
   const PAGE = { mindmap: "struktur.html", plan: "planung.html", asm: "baugruppe.html" };
   for (let i = 0; i < localStorage.length; i++) {
     const k = localStorage.key(i), s = k.startsWith("bkbcadx.live.v1.") ? json(k) : null;
-    if (s?.owner && !s.gone && (s.expires ?? s.at + 30 * 864e5) > Date.now()) add(`Gemeinsamer Raum „${s.title || "ohne Namen"}“`, PAGE[s.kind] ?? "struktur.html");
+    // Als Gast nur, wenn eigene Änderungen noch nicht bei den anderen angekommen sind
+    if (s && (some(s.offline, s.unacked) || (s.owner && !s.gone && (s.expires ?? s.at + 30 * 864e5) > Date.now()))) add(`Gemeinsamer Raum „${s.title || "ohne Namen"}“`, PAGE[s.kind] ?? "struktur.html");
   }
   const talks = json("bkb-besprechung-meine");
   if (Array.isArray(talks) && talks.some((t) => t?.leit && t.at > Date.now() - 30 * 864e5)) add("Deine Besprechungen", "besprechung.html");
