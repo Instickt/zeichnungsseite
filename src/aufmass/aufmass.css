@@ -267,3 +267,5 @@ html.m body .au-root .au-peek { left: 120px; } html.m body .au-root .au-map:not(
 .wf-level[hidden] { display: none; } .wf-shoot-row .au-b { min-width: 0; }
 .wf-parts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; border-radius: 14px; background: #1d252e; border: 1px solid #46505c; }
 body .au-root .wf-parts button { min-height: 46px; padding: 0 4px; border: 0; border-radius: 10px; background: none; color: #fff; font-size: 15px; font-weight: 700; } body .au-root .wf-parts button[aria-pressed="true"] { background: #2f7be0; }
+/* Test „gehen“: Das Kamerabild zeigt der Browser selbst hinter der Seite */
+html.au-ar, html.au-ar body, html.au-ar .au-root { background: transparent !important; } html.au-ar .au-stage { visibility: hidden; }
