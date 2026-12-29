@@ -72,6 +72,7 @@ import { isCut } from "./detectArea";
 import { setupDetectUi } from "./detectUi";
 import { tiltAt } from "./tilt";
 import { setupTilt } from "./tiltUi";
+import { setupSketch } from "./sketchUi";
 import { setupSmart, type StrokeEnd } from "./smartUi";
 import { LIVE, liveOn } from "../live/config";
 import { setupLivePlan, type LivePlan } from "./livePlan";
@@ -261,7 +262,7 @@ function drawLineSnap(g: SVGGElement, s: LineSnap | null): void {
 }
 
 /* ---------------- Werkzeuge ---------------- */
-type ToolId = "select" | "measure" | "calibrate" | "pipe" | "duct" | "cable" | "fitting" | "device" | "note" | "straighten" | "rect4" | "rectEdges" | "building" | "detect" | "edev" | "elroom" | "stand" | "smart";
+type ToolId = "select" | "measure" | "calibrate" | "pipe" | "duct" | "cable" | "fitting" | "device" | "note" | "straighten" | "rect4" | "rectEdges" | "building" | "detect" | "edev" | "elroom" | "stand" | "smart" | "sketch";
 interface PlanTool extends ToolHandler { hint: string; overlay(g: SVGGElement): void }
 
 /** Kunde aus der Betriebs-App, dem dieser Plan zugeordnet ist (leer = keiner) */
@@ -1112,6 +1113,7 @@ const tools: Record<ToolId, PlanTool> = {
   edev: new ElTool(elToolEnv()),
   elroom: new RoomTool(elToolEnv(), (p) => snapPoint(p)),
   stand: null as unknown as PlanTool, // … mit „Standort setzen“
+  sketch: null as unknown as PlanTool, // … und Haus aufzeichnen
   smart: null as unknown as PlanTool, // … mit dem Smart Assistenten
   detect: null as unknown as PlanTool, // … und mit der Vorschau von „Aus Grundriss zeichnen“
   calibrate: new LineDrawTool("Maßstab festlegen: eine Strecke nachziehen, deren echte Länge du kennst (z. B. ein bemaßtes Hallenmaß). Danach im Fenster die Länge eintragen.", (a, b) => {
@@ -1169,9 +1171,27 @@ const building = setupBuildingUi({
   // Wunsch Betreiber: nach dem Platzieren nicht im Modus bleiben, sondern zur Auswahl – Wand gleich verschiebbar
   placed: (id) => { setTool("select"); editor.select(id); },
   pick: (w, ev) => { setTool("select"); tools.select.onDown(w, ev); },
-  fromPlan: () => detect.begin(),
+  fromPlan: () => detect.begin(), sketch: () => sketch.open(),
 });
 tools.building = building.tool;
+/** Ausschnitt zeigen, `bottom`/`left` px bleiben frei für das Fenster */
+function showArea(a: Point, b: Point, bottom: number, left: number): void {
+  const vp = canvas.viewport, w = vp.width - left - 40, hh = vp.height - bottom - 60;
+  if (w < 120 || hh < 80) return;
+  vp.scale = Math.max(vp.minScale, Math.min(vp.maxScale, w / (b.x - a.x), hh / (b.y - a.y)));
+  vp.center = { x: (a.x + b.x) / 2 - left / 2 / vp.scale, y: (a.y + b.y) / 2 - bottom / 2 / vp.scale };
+}
+/* ---------- Haus ohne Grundriss: Wände grob aufzeichnen ---------- */
+const sketch = setupSketch({
+  host: $("pl-canvas-host"), editor, viewport: () => canvas.viewport, toast, render: () => render(), renderOver: () => renderOver(),
+  start: () => { if (viewOnly()) { toast("Du kannst hier gerade nur ansehen.", "error"); return false; } setTool("sketch"); return currentTool === "sketch"; },
+  stop: () => { if (currentTool === "sketch") setTool("select"); },
+  devices: () => { setTool("device"); openDevList(); }, show: showArea,
+  drawPreview: (g, e) => drawElement(g, e, { vp: canvas.viewport, page: editor.page, isSelected: () => false, len: (l) => formatPlanLength(l, editor.page, unit()), fmt: (mm) => formatPlanNumber(mm, "mm") }),
+  hold: (on) => { canvas.hold = on; }, isTouch: () => document.documentElement.classList.contains("m"),
+  hasPlan: () => !!curBg() || editor.page.elements.some((e) => e.type === "wall" && levelOfElement(editor.page, e).id === activeLevel(editor.page).id),
+});
+tools.sketch = sketch.tool;
 /* ---------- Aus Grundriss zeichnen (Wände, Türen, Fenster erkennen) ---------- */
 const detect = setupDetectUi({
   host: $("pl-canvas-host"), editor, viewport: () => canvas.viewport, toast,
@@ -1195,12 +1215,7 @@ const smart = setupSmart({
   start: () => { if (viewOnly()) { toast("Du kannst hier gerade nur ansehen.", "error"); return false; } setTool("smart"); return currentTool === "smart"; },
   stop: () => { if (currentTool === "smart") setTool("select"); },
   devices: () => openDevList(), len: (mm) => formatPlanLength(mm, editor.page, unit()),
-  show: (a, b, bottom, left) => {
-    const vp = canvas.viewport, w = vp.width - left - 40, hh = vp.height - bottom - 60;
-    if (w < 120 || hh < 80) return;
-    vp.scale = Math.max(vp.minScale, Math.min(vp.maxScale, w / (b.x - a.x), hh / (b.y - a.y)));
-    vp.center = { x: (a.x + b.x) / 2 - left / 2 / vp.scale, y: (a.y + b.y) / 2 - bottom / 2 / vp.scale };
-  },
+  show: showArea,
   open3d: () => $("pl-3d-open").click(), check: () => $("kl-open-btn").click(), isTouch: () => document.documentElement.classList.contains("m"),
   menuOpen: () => !$("pl-mm").hidden,
   kind: () => template.pipeKind, end: (w) => strokeEnd(w), clear: () => wallGap(sized(makePipe([{ x: 0, y: 0 }, { x: 1, y: 0 }], template.pipeKind))),
@@ -1229,7 +1244,7 @@ const view3d = lazyView3d(() => editor.page, () => editor.assets, toast, { onSha
   });
 }
 /** ab zwei Ebenen; ein mit der Kamera aufgenommener Raum hat Wände und zählt auch, ebenso Geräte der Heizung */
-function can3d(g: PlanPage): boolean { return hasLevels(g) || g.elements.some((e) => e.type === "pipe" && e.slope) || (smart?.isFree && g.elements.some((e) => e.type === "wall")) || (!!g.survey && g.elements.some((e) => e.type === "wall")) || g.elements.some((e) => e.type === "device" && HEAT_DEVICES.includes(e.kind)) || (area() === "elektro" && g.elements.some((e) => e.type === "edev")); }
+function can3d(g: PlanPage): boolean { return hasLevels(g) || g.elements.some((e) => e.type === "pipe" && e.slope) || (smart?.isFree && g.elements.some((e) => e.type === "wall")) || g.elements.some((e) => e.type === "wall" && e.sketched) || (!!g.survey && g.elements.some((e) => e.type === "wall")) || g.elements.some((e) => e.type === "device" && HEAT_DEVICES.includes(e.kind)) || (area() === "elektro" && g.elements.some((e) => e.type === "edev")); }
 function update3dButton(): void {
   const btn = document.getElementById("pl-3d-open");
   if (!btn) return;
@@ -1294,16 +1309,18 @@ function setTool(t: ToolId): void {
   if (currentTool === "building" && t !== "building") building.deactivate();
   if (currentTool === "detect" && t !== "detect") detect.leave();
   if (currentTool === "smart" && t !== "smart") smart.leave();
+  if (currentTool === "sketch" && t !== "sketch") sketch.leave();
   if (t !== "select" && t !== "detect") detect.hideOffer();
   currentTool = t;
   canvas.tool = tools[t];
   if (t !== "select") stand.close();
   if (t === "building") { building.activate(); planCmdHelp = "building"; }
+  else if (t === "sketch") planCmdHelp = "sketch";
   else if (t === "stand") planCmdHelp = "stand";
   else if (t === "detect") planCmdHelp = "detect";
   else if (t === "smart") planCmdHelp = smart.isFree ? "freihand" : "smart";
   else if (t === "pipe" || t === "cable") planCmdHelp = t;
-  else if (["building", "detect", "pipe", "cable", "planphoto", "smart", "freihand"].includes(planCmdHelp ?? "")) planCmdHelp = null;
+  else if (["building", "detect", "pipe", "cable", "planphoto", "smart", "freihand", "sketch"].includes(planCmdHelp ?? "")) planCmdHelp = null;
   for (const b of document.querySelectorAll<HTMLButtonElement>("[data-ptool]")) b.setAttribute("aria-pressed", String(b.dataset.ptool === t));
   $("pl-hint").textContent = tools[t].hint;
   if (cur instanceof LineDrawTool) cur.reset();
@@ -2722,6 +2739,7 @@ window.addEventListener("keydown", (ev) => {
   else if (key === "escape" && toolBox.shown) toolBox.close();
   else if (key === "escape" && connectOn) setConnect(false);
   else if (key === "escape" && tilt.escape()) { /* Winkel bleibt, wie er war */ }
+  else if (key === "escape" && sketch.escape()) { /* Haus aufzeichnen beendet */ }
   else if (key === "escape" && smart.escape()) { /* Smart Assistent beendet */ }
   else if (key === "escape" && detect.escape()) { /* Vorschau „Aus Grundriss zeichnen“ verworfen */ }
   else if (key === "escape" && currentTool === "building" && building.escape()) { /* laufende Form verworfen */ }
@@ -3227,7 +3245,7 @@ function followIn3d(): void {
 /* ---------- Auswahl beim Start auf Handy und Tablet ---------- */
 const startChoice = setupStartChoice({
   camera: () => $("pl-camera").click(), plan: () => pickBackground(), photo: () => photographPlan(), open: () => $<HTMLInputElement>("pl-file-open").click(),
-  blank: () => setTool("pipe"),
+  sketch: () => sketch.open(), blank: () => setTool("pipe"),
 });
 /** nur bei leerem Projekt, nicht im gemeinsamen Raum und nicht bei einem geteilten Link */
 function offerStart(): void {
@@ -3282,7 +3300,7 @@ function updateScaleGuide(): void {
   if (on) scaleWaiting = asset;
   else if (asset && asset === scaleWaiting) { scaleWaiting = null; setTimeout(() => { if (!viewOnly()) detect.offer(); }, 0); }
   detect.check();
-  smart.check(); tilt.check();
+  smart.check(); sketch.check(); tilt.check();
   if (scaleGuide.hidden === !on) return;
   scaleGuide.hidden = !on;
   scaleGuide.classList.remove("is-on");
@@ -3351,7 +3369,7 @@ loadAutosavePlan().then((pf) => {
 declare global {
   interface Window { __plan?: unknown }
 }
-window.__plan = { editor, canvas, setTool, fitAll, tools, computeBom, get tool() { return currentTool; }, view3d, building, detect, smart, netUi, get live() { return live; } };
+window.__plan = { editor, canvas, setTool, fitAll, tools, computeBom, get tool() { return currentTool; }, view3d, building, detect, smart, sketch, netUi, get live() { return live; } };
 
 /* ---------------- Bereiche: Klima, Heizung, Elektro, Lüftung ---------------- */
 function applyArea(): void {

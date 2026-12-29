@@ -12,6 +12,7 @@ import { PIPE_KIND } from "./elements";
 import { type Device, type PipeKind } from "./model";
 import { INDOOR, nearestOn, onDevice } from "./network";
 import { DAIKIN_VRV4, GAP, percent, ratioOf } from "./vrv";
+import { setupLock } from "./planLock";
 import { sideView } from "./smartSlope";
 import { angleOf, buildSmart, cutAt, runOf, lengthOf, trunkOf, vrvBranch, vrvOf, wayLength, type SmartPlan, type SmartWay } from "./smartBuild";
 import { crossingAt, holesOf, smartRoute } from "./smartRoute";
@@ -63,21 +64,12 @@ export function setupSmart(env: SmartEnv) {
   let stroke: Point[] | undefined, through: Point | undefined, alone = false, path: Point[] | null = null, drag = false, where = { page: "", level: "" }, view = "";
   // Freihand
   let ends: [StrokeEnd, StrokeEnd] | null = null, raw: Point[] = [], live = 0, typed: number | null = null;
-  const mini = h("div", { class: "pl-free-mini", id: "pl-free-mini", "aria-hidden": "true" }), lock = h("button", { type: "button", class: "pl-free-lock", id: "pl-free-lock" });
-  mini.hidden = lock.hidden = true;
-  const setLock = (on: "locked" | "open" | null): void => {
-    env.hold(on); lock.hidden = on === null || !env.isTouch(); lock.classList.toggle("open", on === "open");
-    lock.setAttribute("aria-pressed", String(on === "locked")); lock.setAttribute("aria-label", on === "open" ? "Plan ist verschiebbar. Antippen, um ihn festzustellen" : "Plan steht fest. Antippen, um ihn zu verschieben");
-    lock.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="${on === "open" ? "M8 11V7a4 4 0 0 1 7.500-2" : "M8 11V7a4 4 0 0 1 8 0v4"}"/></svg>`;
-  };
-  // direkt beim Loslassen: Nach einer Geste mit zwei Fingern bleibt der erste „click“ manchmal aus
-  let turned = 0;
-  const swap = (): void => { turned = performance.now(); setLock(lock.classList.contains("open") ? "locked" : "open"); };
-  lock.addEventListener("pointerup", swap);
-  lock.addEventListener("click", () => { if (performance.now() - turned > 700) swap(); });
+  const mini = h("div", { class: "pl-free-mini", id: "pl-free-mini", "aria-hidden": "true" });
+  mini.hidden = true;
+  const setLock = setupLock(env.host, "pl-free-lock", (on) => env.hold(on), env.isTouch);
   const pop = h("div", { class: "pl-bld-pop pl-detect-pop pl-smart-pop", id: "pl-smart-pop", role: "dialog", "aria-label": "Smart Assistent" });
   pop.hidden = true;
-  env.host.append(pop, mini, lock);
+  env.host.append(pop, mini);
 
   const devs = () => editor.page.elements.filter((e): e is Device => e.type === "device" && levelOfElement(editor.page, e).id === activeLevel(editor.page).id);
   const outs = () => devs().filter((d) => OUTDOOR.includes(d.kind));

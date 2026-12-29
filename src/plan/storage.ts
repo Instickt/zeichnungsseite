@@ -76,7 +76,7 @@ function parseElement(e: unknown, where: string): PlanElement | null {
     if (e.type === "wall") {
       const a = e.auto as { holes?: unknown; room?: { x: number; y: number; len: number; typed?: boolean } } | undefined, rm = a?.room;
       const auto = a && typeof a === "object" ? { auto: { holes: (Array.isArray(a.holes) ? a.holes : []).filter((q) => q && isNum(q.x) && isNum(q.y) && isNum(q.z)).slice(0, 200).map((q) => ({ x: q.x, y: q.y, z: q.z })), ...(rm && isNum(rm.x) && isNum(rm.y) && isNum(rm.len) ? { room: { x: rm.x, y: rm.y, len: rm.len, ...(rm.typed === true ? { typed: true } : {}) } } : {}) } } : {};
-      return { id: e.id, type: "wall", shape, points, height: posNum(e.height), ...auto };
+      return { id: e.id, type: "wall", shape, points, height: posNum(e.height), ...(e.sketched === true ? { sketched: true as const } : {}), ...auto };
     }
     return { id: e.id, type: "ceiling", shape, points, thickness: posNum(e.thickness) };
   }
