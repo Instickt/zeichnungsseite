@@ -52,7 +52,8 @@ export interface VrvResult {
   unit: Map<string, Pipes | null>;
   checks: VrvCheck[];
 }
-const rank = (p: Pipes) => VRV_MM[p.gas];
+/** nie größer als die Hauptleitung, Gas und Flüssigkeit jeweils für sich */
+const cap = (p: Pipes, main: Pipes): Pipes => ({ gas: VRV_MM[p.gas] > VRV_MM[main.gas] ? main.gas : p.gas, liquid: VRV_MM[p.liquid] > VRV_MM[main.liquid] ? main.liquid : p.liquid });
 /** Zwei Abzweiger brauchen Platz: Liegen die Stellen fast aufeinander, werden sie auseinandergezogen */
 export const GAP = 500;
 export function spread(at: number[], end: number): number[] {
@@ -87,8 +88,7 @@ export function planVrv(o: VrvInput): VrvResult {
   line.forEach((u, i) => {
     // vor dem ersten Abzweiger hängt am Strang nur das letzte Gerät; danach zählt alles, was dahinter liegt
     const mid = i ? (sum === null ? null : s?.between.find((x) => sum! < x.below)?.pipes ?? null) : unitPipes(far);
-    // nie größer als die Hauptleitung
-    pieces.push({ to: u.at, pipes: i && mid && out && rank(mid) > rank(out.main) ? out.main : mid });
+    pieces.push({ to: u.at, pipes: i && mid && out ? cap(mid, out.main) : mid });
     sum = sum === null || u.index === null ? null : sum + u.index;
     const first = i === line.length - 1;
     joints.push({ at: u.at, units: [u.id], name: first ? out?.joint ?? "" : sum === null ? "" : s?.joints.find((x) => sum! < x.below)?.name ?? "" });

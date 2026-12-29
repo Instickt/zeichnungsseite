@@ -5,7 +5,7 @@ import { strandLength } from "../src/plan/levels";
 import { emptyPlanProject, type Pipe, type PlanPage } from "../src/plan/model";
 import { networkOf } from "../src/plan/network";
 import { smartRoute } from "../src/plan/smartRoute";
-import { buildSmart, cutAt, trunkOf, wayLength, type SmartPlan } from "../src/plan/smartBuild";
+import { buildSmart, cutAt, trunkOf, vrvBranch, wayLength, type SmartPlan } from "../src/plan/smartBuild";
 import { indoorsAt, routeOf } from "../src/plan/trunk";
 
 function setup() {
@@ -66,5 +66,13 @@ describe("Smart Assistent: VRV", () => {
     buildSmart(p, { out: out.id, height: 300, twin: true, cond: true, elec: true, duct: false, vrv: { series: DAIKIN_VRV4, hp: 8, index: { [a.id]: 100, [b.id]: 63 } }, ways: [first, { ...way(b.id, []), points: r.points, joins: r.joins, height: 2300, jump: null }] });
     const net = networkOf(pg), cold = net.systems.filter((s) => s.family.startsWith("rohr|kaelte")); expect(cold.map((s) => s.devices.length)).toEqual([3, 3]);
     expect(net.parts.filter((x) => (x.kind === "t-stueck" || x.kind === "abzweig") && x.line.type === "pipe" && x.line.kind.startsWith("kaelte"))).toEqual([]);
+  });
+  it("Abzweiger nie in der Wand, Abgänge laufen nicht in ihr entlang", () => {
+    const wall = { P: [{ x: 4900, y: -5000 }, { x: 5100, y: -5000 }, { x: 5100, y: 5000 }, { x: 4900, y: 5000 }], t: 200, holes: [] }, main = [{ x: 10000, y: 0 }, { x: 0, y: 0 }], ends: { x: number; y: number }[] = [];
+    for (const y of [1000, 2000, 3000]) {
+      const P = vrvBranch({ from: { x: 6000, y }, walls: [wall], clear: 90 }, main, 10000, ends)!, e = P[P.length - 1]; ends.push(e);
+      expect(e.y).toBe(0); expect(e.x < 4700 || e.x > 5300).toBe(true); expect(P.every((q, i) => !i || !(q.x > 4900 && q.x < 5100 && P[i - 1].x === q.x))).toBe(true);
+    }
+    const xs = ends.map((e) => e.x).sort((a, b) => a - b); expect(xs[1] - xs[0]).toBeGreaterThanOrEqual(499); expect(xs[2] - xs[1]).toBeGreaterThanOrEqual(499);
   });
 });

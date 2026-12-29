@@ -15,6 +15,9 @@ describe("VRV: Rohrgrößen, Abzweiger und Grenzen", () => {
     const r = planVrv({ ...base, hp: 8, units: [u("a", 125, 0), u("b", 125, 5000), u("c", 20, 9000)] });
     expect(r.pieces[1].pipes?.gas).toBe('3/4"'); expect(r.pieces[2].pipes?.gas).toBe('3/4"');
   });
+  it("Flüssigkeit für sich begrenzt, auch wenn das Gasrohr gleich groß ist", () => {
+    const r = planVrv({ ...base, hp: 16, units: [u("a", 250, 0), u("b", 200, 5000), u("c", 50, 9000)] }); expect(r.pieces[1].pipes).toEqual({ gas: '1 1/8"', liquid: '1/2"' });
+  });
   it("prüft Längen, Höhen und Leistung", () => {
     const c = Object.fromEntries(planVrv(base).checks.map((x) => [x.text, x]));
     expect(c["Längster Weg"].value).toBe("32,0 m von 165 m"); expect(c["Ab dem ersten Abzweiger"].value).toBe("20,0 m von 40 m"); expect(c["Alle Rohre zusammen"].value).toBe("38,0 m von 1000 m");

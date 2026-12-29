@@ -11,7 +11,7 @@ import { activeLevel, hasLevels, levelOfElement } from "./levels";
 import type { Device } from "./model";
 import { INDOOR, nearestOn, onDevice } from "./network";
 import { DAIKIN_VRV4, GAP, percent, ratioOf } from "./vrv";
-import { buildSmart, cutAt, lengthOf, trunkOf, vrvOf, wayLength, type SmartPlan, type SmartWay } from "./smartBuild";
+import { buildSmart, cutAt, lengthOf, trunkOf, vrvBranch, vrvOf, wayLength, type SmartPlan, type SmartWay } from "./smartBuild";
 import { crossingAt, holesOf, smartRoute } from "./smartRoute";
 import { indoorsAt, nameOfDevice, OUTDOOR } from "./trunk";
 import { parsePlanLength } from "./units";
@@ -170,13 +170,18 @@ export function setupSmart(env: SmartEnv) {
   function begin(): void {
     stroke = through = undefined; alone = false; cur = null;
     find();
-    if (cur) askWay(); else { env.toast("Hier komme ich mit der Leitung nicht durch. Zeichne sie bitte Punkt für Punkt.", "error"); cancel(); }
+    if (cur) askWay(); else { env.toast(kind === "vrv" && at ? "Am Hauptstrang ist kein Platz für den nächsten Abzweiger. Leg ihn länger oder zeichne Punkt für Punkt." : "Hier komme ich mit der Leitung nicht durch. Zeichne sie bitte Punkt für Punkt.", "error"); cancel(); }
   }
   function find(): boolean {
     const d = queue[at], first = ways[0], trunk = first && !alone ? trunkOf(first, outHeight) : undefined;
     const base = { from: d.at, walls: walls(), clear: CLEAR, stroke, through };
-    let r = smartRoute({ ...base, to: out!.at, trunk, mustJoin: kind === "vrv" && !!trunk });
-    if (!r && trunk && kind !== "vrv") r = smartRoute({ ...base, to: out!.at });
+    if (kind === "vrv" && first) {
+      const P = vrvBranch(base, first.points, lengthOf(trunkOf(first, outHeight)), ways.slice(1).map((w) => w.points[w.points.length - 1]));
+      if (P) cur = { unit: d.id, points: P, joins: true, height: heights.get(d.id) ?? null, jump: null };
+      return !!P;
+    }
+    let r = smartRoute({ ...base, to: out!.at, trunk });
+    if (!r && trunk) r = smartRoute({ ...base, to: out!.at });
     if (!r) return false;
     const height = heights.get(d.id) ?? null;
     cur = { unit: d.id, points: r.points, joins: r.joins, height, jump: null };

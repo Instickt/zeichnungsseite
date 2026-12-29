@@ -6,7 +6,9 @@ import { type Duct, type Pipe, type PlanProject } from "./model";
 import { levelsOf } from "./levels";
 import { growOutdoor } from "./trunk";
 import { nearestOn } from "./network";
-import { VRV_MM, moveEnd, planVrv, spreadOn, type Pipes, type VrvResult, type VrvSeries } from "./vrv";
+import { pointInPolygon } from "./polygon";
+import { smartRoute, type RouteInput } from "./smartRoute";
+import { GAP, VRV_MM, moveEnd, planVrv, spreadOn, type Pipes, type VrvResult, type VrvSeries } from "./vrv";
 
 export interface SmartWay {
   unit: string;
@@ -61,6 +63,36 @@ export function vrvOf(plan: SmartPlan): { ways: SmartWay[]; at: number[]; result
   const own = (w: SmartWay): number => lengthOf(w.points) + (w.height !== null && first.height !== null ? Math.abs(w.height - first.height) : 0);
   const result = planVrv({ series: v.series, hp: v.hp, main: lengthOf(first.points), rise, height: plan.height, units: ways.map((w, i) => ({ id: w.unit, index: v.index[w.unit] ?? null, at: i ? at[i - 1] : 0, own: i ? own(w) : 0, height: w.height })) });
   return { ways, at, result };
+}
+
+/** Weg eines Innengeräts zum Hauptstrang. Sitzt dort schon ein Abzweiger, eine Ecke oder eine Wand, geht es zur nächsten freien Stelle; null = kein Platz */
+export function vrvBranch(o: Omit<RouteInput, "to" | "trunk" | "mustJoin">, main: Point[], end: number, others: Point[]): Point[] | null {
+  const posOf = (p: Point): number => { const n = nearestOn(p, main); return lengthOf([...main.slice(0, n.seg + 1), n.at]); }, taken = others.map(posOf), corners = main.map((_, i) => lengthOf(main.slice(0, i + 1))).slice(1, -1);
+  const r = smartRoute({ ...o, to: main[main.length - 1], trunk: cutAt(main, end).a, mustJoin: true });
+  if (!r) return null;
+  const want = posOf(r.points[r.points.length - 1]);
+  const free = (s: number): boolean => s >= GAP - 1 && s <= end - GAP + 1 && taken.every((t) => Math.abs(t - s) >= GAP - 1) && corners.every((c) => Math.abs(c - s) >= GAP / 2 - 1)
+    && [-200, 0, 200].every((d) => { const p = cutAt(main, s + d).at; return !o.walls.some((w) => pointInPolygon(p, w.P)); });
+  if (free(want)) return r.points;
+  const spots: number[] = [];
+  for (let s = GAP; s <= end - GAP + 1; s += 50) if (free(s)) spots.push(s);
+  for (const t of taken) for (const s of [t - GAP, t + GAP]) if (free(s)) spots.push(s);
+  spots.sort((a, b) => Math.abs(a - want) - Math.abs(b - want));
+  let last = -1e9, tries = 0;
+  for (const s of spots) {
+    if (tries && Math.abs(s - last) < 100) continue;
+    if (++tries > 24) break;
+    last = s;
+    const to = cutAt(main, s).at, q = smartRoute({ ...o, to });
+    if (!q) continue;
+    // quer auf den Strang und vorher nirgends auf ihm
+    const P = q.points, all = lengthOf(P), v = P[P.length - 2], n = nearestOn(to, main), alongX = Math.abs(main[n.seg].y - main[n.seg + 1].y) < 1;
+    if (alongX !== Math.abs(v.x - to.x) < 1) continue;
+    let clear = true;
+    for (let k = 0; k < all - 50 && clear; k += 50) clear = nearestOn(cutAt(P, k).at, main).dist > 1;
+    if (clear) return P;
+  }
+  return null;
 }
 
 /** Leitungen in das aktive Blatt legen; gibt die Hauptleitung je Innengerät zurück */
