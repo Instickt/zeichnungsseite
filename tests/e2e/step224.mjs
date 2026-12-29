@@ -14,7 +14,7 @@ await Promise.all([["pc", 1440, 900, false], ["tablet", 820, 1180, true], ["hand
     await p.waitForFunction(() => /€/.test(document.querySelector("#sc-pill").textContent)); const pill = num(await p.textContent("#sc-pill")); await p.click("#sc-pill"); await p.click("#sc-ask-skip"); await p.waitForSelector(".sc-row"); return { ctx, p, pill };
   };
   const { ctx, p, pill } = await start({ data }), t = async (s) => (await p.textContent(s)).replace(/\u00a0/g, " ");
-  if (SHOT) { await p.waitForTimeout(real ? 2500 : 300); await p.screenshot({ path: `${SHOT}/223-${tag}.png` }); }
+  if (SHOT) { await p.waitForTimeout(real ? 2500 : 300); await p.screenshot({ path: `${SHOT}/224-${tag}.png` }); }
   const cells = await p.locator("#sc-less > *").allTextContents(), [full, off] = [num(cells[1]), num(cells[3])], sum = num(await t(".sc-total strong"));
   // KlimaSET 9 m und 5 m: 118 € und 70 €, Kanal 2 × 103 € ohne Rabatt. Zusammen 291 € aufwärts, die Stufe zählt alles
   r.check(`${tag}: Zeile, Betrag und neue Summe passen`, /Projektrabatt \d+ %/.test(cells[2]) && Math.abs(full - off - sum) < 0.006 && pill === sum, `${cells.join(" | ")} | ${sum} | Schild ${pill}`);
