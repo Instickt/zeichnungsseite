@@ -17,6 +17,16 @@ export const NEWS: NewsItem[] = [
   {
     date: "2026-12-29",
     area: "Leitungsplanung",
+    title: "Projektrabatt steht schon im Plan",
+    text: "Der Warenkorb aus dem Leitungsplan zeigt dir jetzt gleich den Projektrabatt vom Shop: mit Prozent, Betrag und der neuen Summe. Je mehr dein Projekt braucht, desto höher ist der Rabatt. Auch der Preis am Warenkorb-Knopf ist schon der reduzierte.",
+    image: "./news/projektrabatt.webp",
+    imageAlt: "Warenkorb aus dem Leitungsplan mit der Zeile Projektrabatt und der neuen Summe",
+    href: "./planung.html",
+    linkText: "Klimaanlage planen",
+  },
+  {
+    date: "2026-12-29",
+    area: "Leitungsplanung",
     title: "VRV: Hauptstrang mit Abzweigern",
     text: "Der Smart Assistent kann jetzt auch VRV. Du legst zuerst den Hauptstrang, dann geht jedes Innengerät mit einem Abzweiger davon ab. Für Daikin VRV IV trägt das Programm Rohrgrößen und Abzweigsätze ein und prüft Längen, Höhen und Leistung.",
     image: "./news/smart-vrv.webp",

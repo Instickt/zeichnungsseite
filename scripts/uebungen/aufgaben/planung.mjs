@@ -7,7 +7,7 @@ const geraet = async (k, art, wo, b, t) => { await k.klick("#pl-devices"); await
 
 const klima = {
   id: "klima", bereich: "Leitungsplanung", stufe: 1, seite: "planung.html",
-  titel: "Klimaanlage fürs Büro", neu: ["Klimaleitung zeichnen, KlimaSET bestellen", "Dein Plan füllt den Warenkorb", "Warenkorb fragt nach Konsole und Pumpe", "Leitungscheck: Passt die Leitung zum Gerät?", "Gewerbepreise schon beim Zeichnen"],
+  titel: "Klimaanlage fürs Büro", neu: ["Klimaleitung zeichnen, KlimaSET bestellen", "Dein Plan füllt den Warenkorb", "Warenkorb fragt nach Konsole und Pumpe", "Projektrabatt steht schon im Plan", "Leitungscheck: Passt die Leitung zum Gerät?", "Gewerbepreise schon beim Zeichnen"],
   ziel: "Außengerät draußen, Wandgerät drinnen, eine Leitung durch die Wand. Das Programm misst die Länge mit und schreibt dir die Stückliste.",
   daten: [["Wand", "25 cm dick, 2,80 m hoch"], ["Außengerät", "800 × 300 mm"], ["Wandgerät", "800 × 220 mm"], ["Klimaleitung", "1/4\" + 3/8\""], ["Abstand der Geräte", "4 m"], ["Datenblatt (ausgedacht)", "15 m Länge, 5 m Höhe, vorgefüllt bis 7 m, danach 20 g je m"]],
   schritte: [
