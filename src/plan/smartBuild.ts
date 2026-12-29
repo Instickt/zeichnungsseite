@@ -20,7 +20,23 @@ export interface SmartWay {
   height: number | null;
   /** Stelle des Höhensprungs: Weglänge ab dem Innengerät (mm) */
   jump: number | null;
+  /** schräg statt senkrecht: So weit läuft die Leitung dabei weiter (mm in der Draufsicht) */
+  run?: number;
 }
+/** Neigung in Grad zur Waagrechten aus Höhe und Weg, und zurück */
+export const angleOf = (rise: number, run: number): number => (Math.atan2(Math.abs(rise), run) * 180) / Math.PI;
+export const runOf = (rise: number, angle: number): number => (angle >= 89.95 ? 0 : Math.abs(rise) / Math.tan((angle * Math.PI) / 180));
+/** Höhensprung auf dem Weg: die schrägen Stücke (an Ecken geteilt) oder ein senkrechtes */
+export function dropOf(w: SmartWay, out: number): { points: Point[]; z0: number; z1: number }[] {
+  const c = cutAt(w.points, w.jump ?? 0), z = w.height!;
+  if (!w.run) return [{ points: [c.at, c.at], z0: z, z1: out }];
+  const P = cutAt(c.b, w.run).a, all = lengthOf(P), res: { points: Point[]; z0: number; z1: number }[] = [];
+  let s = 0;
+  for (let i = 1; i < P.length; i++) { const l = d2(P[i - 1], P[i]), a = z + ((out - z) * s) / all; s += l; res.push({ points: [P[i - 1], P[i]], z0: a, z1: i === P.length - 1 ? out : z + ((out - z) * s) / all }); }
+  return res;
+}
+/** Mehrlänge durch den Höhensprung gegenüber der Draufsicht */
+const extraOf = (w: SmartWay, out: number | null): number => { const d = w.height !== null && out !== null ? Math.abs(w.height - out) : 0; return w.run ? Math.hypot(w.run, d) - w.run : d; };
 export interface SmartPlan { out: string; height: number | null; ways: SmartWay[]; twin: boolean; cond: boolean; elec: boolean; duct: boolean; level?: string; vrv?: VrvChoice }
 /** VRV: der erste Weg ist der Hauptstrang, alle anderen gehen mit einem Abzweiger davon ab */
 export interface VrvChoice { series: VrvSeries | null; hp: number | null; index: Record<string, number | null> }
@@ -42,10 +58,9 @@ export function cutAt(P: Point[], s: number): { a: Point[]; b: Point[]; at: Poin
 export const trunkOf = (w: SmartWay, out: number | null): Point[] => (w.jump !== null && w.height !== null && out !== null && w.height !== out ? cutAt(w.points, w.jump).a : w.points);
 /** Länge eines Wegs bis zum Außengerät mit senkrechten Stücken und gemeinsamer Strecke (mm) */
 export function wayLength(p: Pick<SmartPlan, "ways" | "height">, w: SmartWay): number {
-  const rise = w.height !== null && p.height !== null ? Math.abs(w.height - p.height) : 0;
-  if (!w.joins) return lengthOf(w.points) + rise;
+  if (!w.joins) return lengthOf(w.points) + extraOf(w, p.height);
   const first = p.ways[0], end = w.points[w.points.length - 1], n = nearestOn(end, first.points), up = w.height !== null && first.height !== null ? Math.abs(w.height - first.height) : 0;
-  return lengthOf(w.points) + up + lengthOf([n.at, ...first.points.slice(n.seg + 1)]) + (first.height !== null && p.height !== null ? Math.abs(first.height - p.height) : 0);
+  return lengthOf(w.points) + up + lengthOf([n.at, ...first.points.slice(n.seg + 1)]) + extraOf(first, p.height);
 }
 
 /** VRV: Abzweiger mit Abstand auf den Hauptstrang setzen, Größen und Grenzen dazu */
@@ -61,7 +76,7 @@ export function vrvOf(plan: SmartPlan): { ways: SmartWay[]; at: number[]; result
   }), corners, end);
   const ways = [first, ...rest.map((w, i) => ({ ...w, joins: true, jump: null, points: moveEnd(w.points, cutAt(first.points, at[i]).at) }))];
   const own = (w: SmartWay): number => lengthOf(w.points) + (w.height !== null && first.height !== null ? Math.abs(w.height - first.height) : 0);
-  const result = planVrv({ series: v.series, hp: v.hp, main: lengthOf(first.points), rise, height: plan.height, units: ways.map((w, i) => ({ id: w.unit, index: v.index[w.unit] ?? null, at: i ? at[i - 1] : 0, own: i ? own(w) : 0, height: w.height })) });
+  const result = planVrv({ series: v.series, hp: v.hp, main: lengthOf(first.points), rise: extraOf(first, plan.height), height: plan.height, units: ways.map((w, i) => ({ id: w.unit, index: v.index[w.unit] ?? null, at: i ? at[i - 1] : 0, own: i ? own(w) : 0, height: w.height })) });
   return { ways, at, result };
 }
 
@@ -115,6 +130,8 @@ export function buildSmart(p: PlanProject, plan: SmartPlan, sized: <T extends Pi
       parts.push(q);
     };
     const upright = (at: Point, a: number, b: number): void => add([at, at], a, b);
+    /** Höhensprung; gibt den Rest des Wegs zurück */
+    const drop = (rest: Point[]): Point[] => { for (const d of dropOf(w, plan.height!)) add(d.points, d.z0, d.z1); return w.run ? cutAt(rest, w.run).b : rest; };
     const pipes: (Pipes | null)[] = [];
     if (vrv && w === ways[0]) {
       // Hauptstrang: an jedem Abzweiger und am senkrechten Stück geteilt, jedes Stück mit seiner Größe
@@ -123,8 +140,8 @@ export function buildSmart(p: PlanProject, plan: SmartPlan, sized: <T extends Pi
       for (const s of stops) {
         const c = cutAt(rest, s - from), size = vrv.result.pieces.find((x) => x.to >= s - 1)?.pipes ?? null;
         if (lengthOf(c.a) > 1) { add(c.a, z, z); pipes.push(size); }
-        if (s === rise) { upright(c.at, w.height!, plan.height!); z = plan.height; pipes.push(vrv.result.pieces.find((x) => x.to > s + 1)?.pipes ?? size); }
         rest = c.b; from = s;
+        if (s === rise) { rest = drop(rest); from = s + (w.run ?? 0); z = plan.height; while (pipes.length < parts.length) pipes.push(vrv.result.pieces.find((x) => x.to > s + 1)?.pipes ?? size); }
       }
     } else if (w.joins && host) {
       if (known && run !== w.height) upright(w.points[0], w.height!, run!);
@@ -133,8 +150,8 @@ export function buildSmart(p: PlanProject, plan: SmartPlan, sized: <T extends Pi
     } else if (known && w.height !== plan.height) {
       const c = cutAt(w.points, w.jump ?? 0);
       if (lengthOf(c.a) > 1) add(c.a, w.height, w.height);
-      upright(c.at, w.height!, plan.height!);
-      if (lengthOf(c.b) > 1) add(c.b, plan.height, plan.height);
+      const rest = drop(c.b);
+      if (lengthOf(rest) > 1) add(rest, plan.height, plan.height);
     } else add(w.points, known ? w.height : null, known ? w.height : null);
     parts[0].deviceId = w.unit;
     if (!(w.joins && host)) parts[parts.length - 1].endDeviceId = plan.out;

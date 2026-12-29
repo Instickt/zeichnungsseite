@@ -712,3 +712,6 @@ body.bkb .pl-app-return:hover { background: #ffbc0a; }
 .pl-smart-pop .pl-bld-pop-actions { flex-wrap: wrap; } .pl-smart-pop .pl-bld-pop-actions button { white-space: nowrap; }
 .pl-smart-pop .pl-detect-sum.bad { color: #ff8a80; } .pl-smart-heights select { min-width: 0; width: 100%; } .pl-smart-heights:has(select) .pl-bld-pop-field { grid-template-columns: minmax(0, 1fr) 140px; }
 .pl-smart-line b { white-space: nowrap; } html:not(.m) .pl-smart-pop[data-state="done"] { width: 330px; }
+.pl-smart-side { display: block; width: 100%; height: auto; border-radius: 8px; background: #161a20; touch-action: none; cursor: grab; }
+.pl-smart-angles { display: grid; grid-template-columns: repeat(auto-fit, minmax(48px, 1fr)); gap: 6px; } .pl-smart-angles button { min-width: 0; padding: 6px 2px; } .pl-smart-angles button.on { border-color: #5fd068; color: #8fe39a; }
+.pl-smart-deg { display: flex; align-items: center; gap: 4px; } .pl-smart-deg input { width: 100%; min-width: 0; }

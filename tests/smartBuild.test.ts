@@ -5,7 +5,7 @@ import { strandLength } from "../src/plan/levels";
 import { emptyPlanProject, type Pipe, type PlanPage } from "../src/plan/model";
 import { networkOf } from "../src/plan/network";
 import { smartRoute } from "../src/plan/smartRoute";
-import { buildSmart, cutAt, trunkOf, vrvBranch, wayLength, type SmartPlan } from "../src/plan/smartBuild";
+import { angleOf, buildSmart, runOf, cutAt, trunkOf, vrvBranch, wayLength, type SmartPlan } from "../src/plan/smartBuild";
 import { indoorsAt, routeOf } from "../src/plan/trunk";
 
 function setup() {
@@ -41,6 +41,14 @@ describe("Smart Assistent: Leitungen anlegen", () => {
     const { p, pg, out, a } = setup(); pg.levels = [{ id: "eg", name: "EG", height: 0 }, { id: "og", name: "OG", height: 3000 }] as never; out.level = a.level = "og";
     buildSmart(p, { out: out.id, height: 300, level: "og", twin: true, cond: false, elec: false, duct: false, ways: [way(a.id, [[10000, 3000], [10000, 0], [0, 0]], { height: 2300, jump: 12000 })] });
     const g = pg.elements.filter((e): e is Pipe => e.type === "pipe" && e.kind === "kaelte-saug"); expect(g.map((e) => [e.heights.start, e.heights.end])).toEqual([[5300, 5300], [5300, 3300], [3300, 3300]]); expect(strandLength(pg, g[0])).toBeCloseTo(15000, 3);
+  });
+  it("schräg statt senkrecht: Stücke an der Ecke geteilt, wirkliche Länge, Höhe durchgehend", () => {
+    const { p, pg, out, a } = setup(), run = runOf(2000, 45); expect(run).toBeCloseTo(2000, 6); expect(angleOf(2000, run)).toBeCloseTo(45, 6);
+    const plan: SmartPlan = { out: out.id, height: 300, twin: true, cond: true, elec: false, duct: false, ways: [way(a.id, [[10000, 3000], [10000, 0], [0, 0]], { height: 2300, jump: 2000, run })] };
+    const [id] = buildSmart(p, plan), g = pg.elements.filter((e): e is Pipe => e.type === "pipe" && e.kind === "kaelte-saug");
+    expect(g.map((e) => [e.heights.start, e.heights.end])).toEqual([[2300, 2300], [2300, 1300], [1300, 300], [300, 300]]); expect(g.filter((e) => e.slope).every((e) => e.points.length === 2)).toBe(true);
+    expect(strandLength(pg, pg.elements.find((e) => e.id === id) as Pipe)).toBeCloseTo(11000 + Math.hypot(2000, 2000), 3); expect(wayLength(plan, plan.ways[0])).toBeCloseTo(11000 + Math.hypot(2000, 2000), 3);
+    expect(networkOf(pg).systems.length).toBe(3); expect(indoorsAt(pg, out).length).toBe(1);
   });
   it("Höhe offen: eine Leitung ohne erfundene Höhe", () => {
     const { p, pg, out, a } = setup(), [id] = buildSmart(p, { out: out.id, height: null, twin: false, cond: false, elec: false, duct: false, ways: [way(a.id, [[10000, 3000], [0, 3000], [0, 0]])] });

@@ -11,7 +11,8 @@ import { activeLevel, hasLevels, levelOfElement } from "./levels";
 import type { Device } from "./model";
 import { INDOOR, nearestOn, onDevice } from "./network";
 import { DAIKIN_VRV4, GAP, percent, ratioOf } from "./vrv";
-import { buildSmart, cutAt, lengthOf, trunkOf, vrvBranch, vrvOf, wayLength, type SmartPlan, type SmartWay } from "./smartBuild";
+import { sideView } from "./smartSlope";
+import { angleOf, buildSmart, cutAt, runOf, lengthOf, trunkOf, vrvBranch, vrvOf, wayLength, type SmartPlan, type SmartWay } from "./smartBuild";
 import { crossingAt, holesOf, smartRoute } from "./smartRoute";
 import { indoorsAt, nameOfDevice, OUTDOOR } from "./trunk";
 import { parsePlanLength } from "./units";
@@ -33,7 +34,7 @@ export interface SmartEnv {
   menuOpen: () => boolean;
 }
 type Kind = "single" | "multi" | "vrv";
-type Step = "kind" | "wait" | "out" | "heights" | "system" | "way" | "jump" | "extra" | "done";
+type Step = "kind" | "wait" | "out" | "heights" | "system" | "way" | "jump" | "slope" | "extra" | "done";
 const h = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...c: (Node | string)[]) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) if (k === "text") e.textContent = v; else e.setAttribute(k, v); e.append(...c); return e; };
 const PIC = (b: string) => `<svg viewBox="0 0 96 48" aria-hidden="true" fill="none" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="15" width="16" height="18" rx="3" stroke="#cfd6de" stroke-width="2"/><circle cx="11" cy="24" r="4.500" stroke="#cfd6de" stroke-width="1.500"/>${b}</svg>`;
 const IG = (y: number) => `<rect x="76" y="${y - 4}" width="17" height="8" rx="2" fill="#e9eef5"/>`;
@@ -214,7 +215,32 @@ export function setupSmart(env: SmartEnv) {
   function askJump(): void {
     const up = outHeight! > cur!.height!, from = env.len(Math.abs(outHeight! - cur!.height!));
     paint("jump", h("h4", { text: `Wo soll es ${up ? "hoch" : "runter"}gehen?` }), sum(`${from} senkrecht`), help("Zieh den gelben Punkt auf der Leitung dorthin. Üblich ist draußen an der Hauswand."),
-      row(btn("pl-smart-jump-ok", `Hier senkrecht ${up ? "hoch" : "runter"}`, next, true), btn("pl-smart-back", "Zurück", askWay)));
+      row(btn("pl-smart-jump-ok", `Hier senkrecht ${up ? "hoch" : "runter"}`, () => { delete cur!.run; next(); }, true), btn("pl-smart-slope", `Schräg ${up ? "hoch" : "runter"}`, askSlope)), btn("pl-smart-back", "Zurück", askWay));
+  }
+  /** Schräg: Blick von der Seite, der grüne Pfeil lässt sich drehen */
+  function askSlope(): void {
+    const w = cur!, up = outHeight! > w.height!, rise = Math.abs(outHeight! - w.height!), room = lengthOf(w.points) - w.jump!, min = angleOf(rise, room);
+    if (min > 80) { env.toast("Ab hier ist bis zum Außengerät zu wenig Platz für eine Schräge. Schieb den Punkt weiter Richtung Innengerät.", "error"); return; }
+    const say = sum(""), field = h("input", { type: "text", inputmode: "decimal", autocomplete: "off", id: "pl-smart-angle", "aria-label": "Winkel in Grad" });
+    const chips = [30, 45, 60].filter((a) => a >= min).map((a) => { const b = btn(`pl-smart-a${a}`, `${a}°`, () => set(a)); return { a, b }; });
+    const view = sideView(up, (a) => set(a, true));
+    const set = (a: number, turning = false): void => {
+      // sanftes Einrasten beim Drehen; flacher als der Platz erlaubt geht es nicht
+      if (turning) a = [30, 45, 60].find((x) => Math.abs(x - a) < 3) ?? Math.round(a);
+      const v = Math.max(min, Math.min(85, a)); w.run = runOf(rise, v);
+      field.value = v.toLocaleString("de-DE", { maximumFractionDigits: 1 });
+      say.textContent = `${env.len(Math.hypot(rise, w.run))} schräg, ${env.len(w.run)} weiter`;
+      for (const c of chips) c.b.classList.toggle("on", Math.abs(c.a - v) < 0.05);
+      view.set(v, env.len(rise)); env.renderOver();
+    };
+    field.addEventListener("focus", () => field.select());
+    field.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") { read(); next(); } });
+    const read = (): void => { const v = Number(field.value.replace(",", ".").replace("°", "")); set(Number.isFinite(v) && v > 0 ? v : 45); };
+    field.addEventListener("change", read);
+    paint("slope", h("h4", { text: `Wie schräg ${up ? "hoch" : "runter"}?` }), view.el, say, help("Dreh den grünen Pfeil oder tipp eine Gradzahl an."),
+      h("div", { class: "pl-smart-angles" }, ...chips.map((c) => c.b), h("label", { class: "pl-smart-deg" }, field, h("span", { text: "°" }))),
+      row(btn("pl-smart-slope-ok", "Passt", () => { read(); next(); }, true), btn("pl-smart-back", "Zurück", () => { delete w.run; askJump(); })));
+    set(w.run ? angleOf(rise, w.run) : 45);
   }
   function next(): void {
     if (kind === "vrv" && !at && queue.length > 1 && lengthOf(trunkOf(cur!, outHeight)) < GAP * (queue.length + 1)) { env.toast("Der Punkt sitzt zu nah am Innengerät. Davor müssen noch alle Abzweiger Platz haben.", "error"); return; }
@@ -305,6 +331,13 @@ export function setupSmart(env: SmartEnv) {
         line(cur.points, "#ffcd1e", 6, { class: "pl-smart-cur" });
         for (const p of holes()) dot(p, 7, "#1c1f24", "#fff");
         if (joined) dot(joined[0], 9, "#5fd068", "#fff");
+        if (step === "slope" && cur.run) {
+          // schräges Stück mit grünem Pfeil in Laufrichtung
+          const P = cutAt(cutAt(cur.points, cur.jump!).b, cur.run).a, e = S(P[P.length - 1]), v = S(P[P.length - 2] ?? P[0]), l = Math.hypot(e.x - v.x, e.y - v.y) || 1, ux = (e.x - v.x) / l, uy = (e.y - v.y) / l;
+          line(P, "#5fd068", 7, { class: "pl-smart-slope" });
+          g.append(svgEl("path", { d: `M${e.x + ux * 9} ${e.y + uy * 9}L${e.x - ux * 7 - uy * 9} ${e.y - uy * 7 + ux * 9}L${e.x - ux * 7 + uy * 9} ${e.y - uy * 7 - ux * 9}Z`, fill: "#5fd068" }));
+          dot(P[0], 9, "#1c1f24", "#ffcd1e");
+        }
         const j = step === "jump" ? jumpAt() : null;
         if (j) { dot(j, 24, "rgba(255,205,30,0.25)", "none"); dot(j, 13, "#1c1f24", "#ffcd1e", { class: "pl-smart-jump" }); const s = S(j), k = outHeight! > cur.height! ? -1 : 1; g.append(svgEl("path", { d: `M${s.x} ${s.y - 6 * k}V${s.y + 6 * k}M${s.x - 4} ${s.y + 2 * k}L${s.x} ${s.y + 6 * k}L${s.x + 4} ${s.y + 2 * k}`, stroke: "#ffcd1e", "stroke-width": 2.5, fill: "none", "stroke-linecap": "round" })); }
       }
