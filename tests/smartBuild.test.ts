@@ -75,4 +75,8 @@ describe("Smart Assistent: VRV", () => {
     }
     const xs = ends.map((e) => e.x).sort((a, b) => a - b); expect(xs[1] - xs[0]).toBeGreaterThanOrEqual(499); expect(xs[2] - xs[1]).toBeGreaterThanOrEqual(499);
   });
+  it("Innengerät direkt am Hauptstrang bekommt auch einen Abzweiger", () => {
+    const P = vrvBranch({ from: { x: 6000, y: 0 }, walls: [], clear: 90 }, [{ x: 10000, y: 0 }, { x: 0, y: 0 }], 10000, [{ x: 6000, y: 0 }])!;
+    expect(Math.abs(P[P.length - 1].x - 6000)).toBeGreaterThanOrEqual(499); expect(P[P.length - 1].y).toBe(0);
+  });
 });

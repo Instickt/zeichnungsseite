@@ -176,7 +176,7 @@ export function setupSmart(env: SmartEnv) {
     const d = queue[at], first = ways[0], trunk = first && !alone ? trunkOf(first, outHeight) : undefined;
     const base = { from: d.at, walls: walls(), clear: CLEAR, stroke, through };
     if (kind === "vrv" && first) {
-      const P = vrvBranch(base, first.points, lengthOf(trunkOf(first, outHeight)), ways.slice(1).map((w) => w.points[w.points.length - 1]));
+      const P = vrvBranch(base, first.points, lengthOf(trunkOf(first, outHeight)), ways.slice(1).map((w) => w.points[w.points.length - 1]), (p) => devs().some((x) => onDevice(x, p)));
       if (P) cur = { unit: d.id, points: P, joins: true, height: heights.get(d.id) ?? null, jump: null };
       return !!P;
     }

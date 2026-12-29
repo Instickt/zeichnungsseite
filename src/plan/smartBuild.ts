@@ -65,16 +65,17 @@ export function vrvOf(plan: SmartPlan): { ways: SmartWay[]; at: number[]; result
   return { ways, at, result };
 }
 
-/** Weg eines Innengeräts zum Hauptstrang. Sitzt dort schon ein Abzweiger, eine Ecke oder eine Wand, geht es zur nächsten freien Stelle; null = kein Platz */
-export function vrvBranch(o: Omit<RouteInput, "to" | "trunk" | "mustJoin">, main: Point[], end: number, others: Point[]): Point[] | null {
+/** Weg eines Innengeräts zum Hauptstrang. Sitzt dort schon ein Abzweiger, ein Gerät (`onUnit`), eine Ecke oder eine Wand, geht es zur nächsten freien Stelle; null = kein Platz */
+export function vrvBranch(o: Omit<RouteInput, "to" | "trunk" | "mustJoin">, main: Point[], end: number, others: Point[], onUnit: (p: Point) => boolean = () => false): Point[] | null {
   const posOf = (p: Point): number => { const n = nearestOn(p, main); return lengthOf([...main.slice(0, n.seg + 1), n.at]); }, taken = others.map(posOf), corners = main.map((_, i) => lengthOf(main.slice(0, i + 1))).slice(1, -1);
   const r = smartRoute({ ...o, to: main[main.length - 1], trunk: cutAt(main, end).a, mustJoin: true });
   if (!r) return null;
-  const want = posOf(r.points[r.points.length - 1]);
+  // hängt das Gerät direkt am Strang, sitzt der Abzweiger gleich daneben
+  const beside = nearestOn(o.from, main).dist <= o.clear, want = beside ? posOf(o.from) + GAP / 2 : posOf(r.points[r.points.length - 1]);
   const free = (s: number): boolean => s >= GAP - 1 && s <= end - GAP + 1 && taken.every((t) => Math.abs(t - s) >= GAP - 1) && corners.every((c) => Math.abs(c - s) >= GAP / 2 - 1)
-    && [-200, 0, 200].every((d) => { const p = cutAt(main, s + d).at; return !o.walls.some((w) => pointInPolygon(p, w.P)); });
-  if (free(want)) return r.points;
-  const spots: number[] = [];
+    && ![-100, 0, 100].some((d) => onUnit(cutAt(main, s + d).at)) && [-200, 0, 200].every((d) => { const p = cutAt(main, s + d).at; return !o.walls.some((w) => pointInPolygon(p, w.P)); });
+  if (!beside && free(want)) return r.points;
+  const spots: number[] = beside && free(want) ? [want] : [];
   for (let s = GAP; s <= end - GAP + 1; s += 50) if (free(s)) spots.push(s);
   for (const t of taken) for (const s of [t - GAP, t + GAP]) if (free(s)) spots.push(s);
   spots.sort((a, b) => Math.abs(a - want) - Math.abs(b - want));
@@ -85,6 +86,7 @@ export function vrvBranch(o: Omit<RouteInput, "to" | "trunk" | "mustJoin">, main
     last = s;
     const to = cutAt(main, s).at, q = smartRoute({ ...o, to });
     if (!q) continue;
+    if (beside) return q.points;
     // quer auf den Strang und vorher nirgends auf ihm
     const P = q.points, all = lengthOf(P), v = P[P.length - 2], n = nearestOn(to, main), alongX = Math.abs(main[n.seg].y - main[n.seg + 1].y) < 1;
     if (alongX !== Math.abs(v.x - to.x) < 1) continue;
