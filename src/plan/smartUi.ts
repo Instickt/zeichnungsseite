@@ -62,7 +62,7 @@ export function setupSmart(env: SmartEnv) {
   let vrv: NonNullable<SmartPlan["vrv"]> = { series: DAIKIN_VRV4, hp: null, index: {} };
   let stroke: Point[] | undefined, through: Point | undefined, alone = false, path: Point[] | null = null, drag = false, where = { page: "", level: "" }, view = "";
   // Freihand
-  let ends: [StrokeEnd, StrokeEnd] | null = null, raw: Point[] = [], live = 0;
+  let ends: [StrokeEnd, StrokeEnd] | null = null, raw: Point[] = [], live = 0, typed: number | null = null;
   const mini = h("div", { class: "pl-free-mini", id: "pl-free-mini", "aria-hidden": "true" }), lock = h("button", { type: "button", class: "pl-free-lock", id: "pl-free-lock" });
   mini.hidden = lock.hidden = true;
   const setLock = (on: "locked" | "open" | null): void => {
@@ -84,8 +84,8 @@ export function setupSmart(env: SmartEnv) {
   const free = () => { const done = new Set(editor.page.elements.flatMap((e) => (e.type === "device" && OUTDOOR.includes(e.kind) ? indoorsAt(editor.page, e).map((d) => d.id) : []))); return devs().filter((d) => INDOOR.includes(d.kind) && !done.has(d.id)); };
   const name = (d: Device) => { const same = devs().filter((x) => nameOfDevice(x) === nameOfDevice(d)); return same.length > 1 ? `${nameOfDevice(d)} ${same.indexOf(d) + 1}` : nameOfDevice(d); };
   /** Wände der Ebene; Fenster und Türen zählen dort als Hindernis, wo die Leitung in ihrer Höhe daran vorbeikommt (Höhe offen: 1,20 m) */
-  const walls = () => {
-    const lv = activeLevel(editor.page), run = (ways.length && !alone ? ways[0].height : queue[at] && heights.get(queue[at].id)) ?? 1200;
+  const walls = (z: number | null = null) => {
+    const lv = activeLevel(editor.page), run = z ?? (ways.length && !alone ? ways[0].height : queue[at] && heights.get(queue[at].id)) ?? 1200;
     const base = wallBodies(editor.page, lv.height + 5, lv.id), at2 = wallBodies(editor.page, lv.height + run, lv.id), key = (w: { P: Point[] }) => JSON.stringify(w.P);
     const holes = new Map(at2.map((w) => [key(w), w.holes])); return base.map((w) => ({ ...w, holes: holes.get(key(w)) ?? [] }));
   };
@@ -109,9 +109,10 @@ export function setupSmart(env: SmartEnv) {
     setLock("locked"); askFree();
   }
   function askFree(): void {
-    cur = null; ends = null; raw = [];
+    cur = null; ends = null; raw = []; heights.clear(); typed = null;
     paint("free", h("h4", { text: `Freihand: ${double() ? "Doppelleitung" : PIPE_KIND[env.kind()].label}` }), help(`Zieh ${env.isTouch() ? "mit dem Finger" : "mit gedrückter Maus"} grob, wo die Leitung laufen soll. Fang am Gerät an oder am Ende einer Leitung.`), btn("pl-smart-cancel", "Abbrechen", cancel));
   }
+  const zOf = (e: StrokeEnd): number | null => (e.device ? e.device.mountHeight : e.height ?? null);
   /** aus dem Strich ein sauberer Weg entlang der Wände; null = zu kurz oder kein Weg */
   function clean(P: Point[]): { points: Point[]; ends: [StrokeEnd, StrokeEnd] } | null {
     let a = env.end(P[0]), b = env.end(P[P.length - 1]), S = P;
@@ -119,16 +120,16 @@ export function setupSmart(env: SmartEnv) {
     if (!a.join && (b.join || (a.device && OUTDOOR.includes(a.device.kind) && !(b.device && OUTDOOR.includes(b.device.kind))))) { [a, b] = [b, a]; S = [...P].reverse(); }
     if (b.join) b = { p: b.p, height: b.height };
     if (d2(a.p, b.p) < 50 || (a.device && a.device.id === b.device?.id)) return null;
-    const r = smartRoute({ from: a.p, to: b.p, walls: walls(), clear: env.clear(), stroke: [a.p, ...S.slice(1, -1), b.p] });
+    const r = smartRoute({ from: a.p, to: b.p, walls: walls(typed ?? zOf(a) ?? zOf(b)), clear: env.clear(), stroke: [a.p, ...S.slice(1, -1), b.p] });
     return r && { points: r.points, ends: [a, b] };
   }
   function takeStroke(P: Point[]): void {
+    heights.clear(); typed = null;
     const near = cur && ends && !ends[1].device ? d2(P[0], cur.points[cur.points.length - 1]) * env.viewport().scale < (env.isTouch() ? 40 : 20) : false;
     const all = near ? [...raw, ...P] : P, r = clean(all);
     if (!r) { env.toast(d2(P[0], P[P.length - 1]) * env.viewport().scale < 30 ? "Zieh die Leitung bitte ein Stück weiter." : "Dort komme ich nicht durch. Zieh sie bitte anders.", "error"); if (cur) askLine(); else askFree(); return; }
     // die Rohwerte behalten die Laufrichtung des Wegs
     raw = d2(all[0], r.points[0]) <= d2(all[all.length - 1], r.points[0]) ? all : [...all].reverse(); ends = r.ends;
-    const zOf = (e: StrokeEnd): number | null => (e.device ? e.device.mountHeight : e.height ?? null);
     let za = zOf(ends[0]), zb = zOf(ends[1]);
     // von einer anderen Ebene kommend: diese Ebene ist das Ziel
     if (ends[0].other && zb === null) zb = 0;
@@ -160,6 +161,8 @@ export function setupSmart(env: SmartEnv) {
       if (Math.abs(v[0] - v[1]) <= 1) { err.textContent = "Beide Höhen sind gleich. Dann bleibt die Leitung gerade."; return; }
       cur!.height = v[0]; outHeight = v[1];
       ends!.forEach((e, i) => { if (e.device) heights.set(e.device.id, v[i]); });
+      // auf dieser Höhe kann ein Fenster im Weg sein
+      typed = v[0]; const r = clean(raw); if (r) cur!.points = r.points;
       startJump();
     };
     paint("heights", h("h4", { text: "Von welcher Höhe auf welche?" }), help("Höhe über dem Boden in Metern."), h("div", { class: "pl-smart-heights" }, ...F.map((f, i) => h("label", { class: "pl-bld-pop-field" }, h("span", { text: nameEnd(i as 0 | 1) }), f))), err,
@@ -175,8 +178,8 @@ export function setupSmart(env: SmartEnv) {
       for (const e of pg.elements) if (e.type === "device" && heights.get(e.id) != null) { e.mountHeight = heights.get(e.id)!; e.mountReference ||= "Anschluss"; }
       buildSmart(p, plan, sized);
     });
-    cur = null; ends = null; raw = [];
-    paint("done", h("h4", { text: "Die Leitung liegt im Plan" }), sum(env.len(mm)), row(btn("pl-free-more", "Nächste Leitung", () => { heights.clear(); askFree(); }, true), btn("pl-smart-3d", "In 3D ansehen", () => { cancel(); env.open3d(); }), btn("pl-smart-cancel", "Fertig", cancel)));
+    cur = null; ends = null; raw = []; heights.clear();
+    paint("done", h("h4", { text: "Die Leitung liegt im Plan" }), sum(env.len(mm)), row(btn("pl-free-more", "Nächste Leitung", askFree, true), btn("pl-smart-3d", "In 3D ansehen", () => { env.open3d(); cancel(); }), btn("pl-smart-cancel", "Fertig", cancel)));
   }
   /** kleine Ansicht beim Ziehen: der saubere Weg mit Länge und Bögen */
   function showMini(): void {

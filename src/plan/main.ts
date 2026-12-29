@@ -1208,7 +1208,7 @@ const smart = setupSmart({
 });
 canvas.onTwist = () => $("pl-3d-open").click();
 tools.smart = smart.tool;
-const tilt = setupTilt({ host: $("pl-canvas-host"), editor, ready: () => currentTool === "select", len: (mm) => formatPlanLength(mm, editor.page, unit()), render: () => render() });
+const tilt = setupTilt({ host: $("pl-canvas-host"), editor, ready: () => currentTool === "select", hold: (on) => { canvas.hold = on ? "open" : null; }, len: (mm) => formatPlanLength(mm, editor.page, unit()), render: () => render() });
 /* ---------- Standort: hier fängt man vor Ort mit der Kamera an ---------- */
 const stand = setupStand({
   host: $("pl-canvas-host"), editor, viewport: () => canvas.viewport, canEdit: () => !viewOnly(), touch: () => document.documentElement.classList.contains("m"),
