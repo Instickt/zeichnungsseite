@@ -1,4 +1,4 @@
-// Schritt 223: Projektrabatt des Shops im Warenkorb aus dem Plan. Zeile, neue Summe und Schild; nicht mit Betriebszugang, nicht ohne Angaben vom Shop.
+// Schritt 224: Projektrabatt des Shops im Warenkorb aus dem Plan. Zeile, neue Summe und Schild; nicht mit Betriebszugang, nicht ohne Angaben vom Shop.
 // SHOP_DATA=<daten.json> (mit „projekt“) nimmt eine echte Artikelliste, zum Beispiel für Bilder.
 import { launch, reporter, skipStartChoice } from "./helpers.mjs";
 import { DATA, drawPlan, shop } from "./step152.mjs";

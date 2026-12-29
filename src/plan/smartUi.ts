@@ -8,10 +8,12 @@ import type { Point, Viewport } from "../viewport";
 import { wallBodies } from "./building";
 import type { PlanEditor } from "./editor";
 import { activeLevel, hasLevels, levelOfElement } from "./levels";
-import type { Device } from "./model";
+import { PIPE_KIND } from "./elements";
+import { type Device, type PipeKind } from "./model";
 import { INDOOR, nearestOn, onDevice } from "./network";
 import { DAIKIN_VRV4, GAP, percent, ratioOf } from "./vrv";
-import { buildSmart, cutAt, lengthOf, trunkOf, vrvBranch, vrvOf, wayLength, type SmartPlan, type SmartWay } from "./smartBuild";
+import { sideView } from "./smartSlope";
+import { angleOf, buildSmart, cutAt, runOf, lengthOf, trunkOf, vrvBranch, vrvOf, wayLength, type SmartPlan, type SmartWay } from "./smartBuild";
 import { crossingAt, holesOf, smartRoute } from "./smartRoute";
 import { indoorsAt, nameOfDevice, OUTDOOR } from "./trunk";
 import { parsePlanLength } from "./units";
@@ -31,9 +33,13 @@ export interface SmartEnv {
   open3d: () => void; check: () => void; isTouch: () => boolean;
   /** Kleines Menü an der Maus (Gerät einstellen) offen? */
   menuOpen: () => boolean;
+  /** Freihand: gewählte Leitungsart, Anschluss an einem Strichende, Abstand zur Wand, Plan festhalten */
+  kind: () => PipeKind; end: (w: Point) => StrokeEnd; clear: () => number; hold: (on: "locked" | "open" | null) => void;
 }
-type Kind = "single" | "multi" | "vrv";
-type Step = "kind" | "wait" | "out" | "heights" | "system" | "way" | "jump" | "extra" | "done";
+/** Anschluss am Ende eines Strichs; `height` über der eigenen Ebene (mm), `other` = Name der anderen Ebene */
+export interface StrokeEnd { p: Point; device?: Device; join?: { id: string; atStart: boolean }; other?: string; height?: number | null }
+type Kind = "single" | "multi" | "vrv" | "free";
+type Step = "free" | "kind" | "wait" | "out" | "heights" | "system" | "way" | "jump" | "slope" | "extra" | "done";
 const h = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...c: (Node | string)[]) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) if (k === "text") e.textContent = v; else e.setAttribute(k, v); e.append(...c); return e; };
 const PIC = (b: string) => `<svg viewBox="0 0 96 48" aria-hidden="true" fill="none" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="15" width="16" height="18" rx="3" stroke="#cfd6de" stroke-width="2"/><circle cx="11" cy="24" r="4.500" stroke="#cfd6de" stroke-width="1.500"/>${b}</svg>`;
 const IG = (y: number) => `<rect x="76" y="${y - 4}" width="17" height="8" rx="2" fill="#e9eef5"/>`;
@@ -55,17 +61,31 @@ export function setupSmart(env: SmartEnv) {
   const heights = new Map<string, number | null>(), extra = { cond: true, elec: true, duct: false };
   let vrv: NonNullable<SmartPlan["vrv"]> = { series: DAIKIN_VRV4, hp: null, index: {} };
   let stroke: Point[] | undefined, through: Point | undefined, alone = false, path: Point[] | null = null, drag = false, where = { page: "", level: "" }, view = "";
+  // Freihand
+  let ends: [StrokeEnd, StrokeEnd] | null = null, raw: Point[] = [], live = 0, typed: number | null = null;
+  const mini = h("div", { class: "pl-free-mini", id: "pl-free-mini", "aria-hidden": "true" }), lock = h("button", { type: "button", class: "pl-free-lock", id: "pl-free-lock" });
+  mini.hidden = lock.hidden = true;
+  const setLock = (on: "locked" | "open" | null): void => {
+    env.hold(on); lock.hidden = on === null || !env.isTouch(); lock.classList.toggle("open", on === "open");
+    lock.setAttribute("aria-pressed", String(on === "locked")); lock.setAttribute("aria-label", on === "open" ? "Plan ist verschiebbar. Antippen, um ihn festzustellen" : "Plan steht fest. Antippen, um ihn zu verschieben");
+    lock.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="${on === "open" ? "M8 11V7a4 4 0 0 1 7.500-2" : "M8 11V7a4 4 0 0 1 8 0v4"}"/></svg>`;
+  };
+  // direkt beim Loslassen: Nach einer Geste mit zwei Fingern bleibt der erste „click“ manchmal aus
+  let turned = 0;
+  const swap = (): void => { turned = performance.now(); setLock(lock.classList.contains("open") ? "locked" : "open"); };
+  lock.addEventListener("pointerup", swap);
+  lock.addEventListener("click", () => { if (performance.now() - turned > 700) swap(); });
   const pop = h("div", { class: "pl-bld-pop pl-detect-pop pl-smart-pop", id: "pl-smart-pop", role: "dialog", "aria-label": "Smart Assistent" });
   pop.hidden = true;
-  env.host.append(pop);
+  env.host.append(pop, mini, lock);
 
   const devs = () => editor.page.elements.filter((e): e is Device => e.type === "device" && levelOfElement(editor.page, e).id === activeLevel(editor.page).id);
   const outs = () => devs().filter((d) => OUTDOOR.includes(d.kind));
   const free = () => { const done = new Set(editor.page.elements.flatMap((e) => (e.type === "device" && OUTDOOR.includes(e.kind) ? indoorsAt(editor.page, e).map((d) => d.id) : []))); return devs().filter((d) => INDOOR.includes(d.kind) && !done.has(d.id)); };
   const name = (d: Device) => { const same = devs().filter((x) => nameOfDevice(x) === nameOfDevice(d)); return same.length > 1 ? `${nameOfDevice(d)} ${same.indexOf(d) + 1}` : nameOfDevice(d); };
   /** Wände der Ebene; Fenster und Türen zählen dort als Hindernis, wo die Leitung in ihrer Höhe daran vorbeikommt (Höhe offen: 1,20 m) */
-  const walls = () => {
-    const lv = activeLevel(editor.page), run = (ways.length && !alone ? ways[0].height : queue[at] && heights.get(queue[at].id)) ?? 1200;
+  const walls = (z: number | null = null) => {
+    const lv = activeLevel(editor.page), run = z ?? (ways.length && !alone ? ways[0].height : queue[at] && heights.get(queue[at].id)) ?? 1200;
     const base = wallBodies(editor.page, lv.height + 5, lv.id), at2 = wallBodies(editor.page, lv.height + run, lv.id), key = (w: { P: Point[] }) => JSON.stringify(w.P);
     const holes = new Map(at2.map((w) => [key(w), w.holes])); return base.map((w) => ({ ...w, holes: holes.get(key(w)) ?? [] }));
   };
@@ -74,9 +94,109 @@ export function setupSmart(env: SmartEnv) {
   const help = (text: string, id = "") => h("p", { class: "pl-bld-pop-help", text, ...(id ? { id } : {}) });
   const sum = (text: string) => h("p", { class: "pl-detect-sum", id: "pl-smart-sum", text });
   const paint = (s: Step, ...c: Node[]) => { step = s; pop.dataset.state = s; pop.style.translate = ""; pop.replaceChildren(...c); pop.hidden = false; env.render(); };
-  const planNow = (): SmartPlan => ({ out: out!.id, height: outHeight, ways: cur ? [...ways, cur] : ways, twin: sizes().twin, ...extra, ...(kind === "vrv" ? { vrv, duct: false } : {}), ...(hasLevels(editor.page) ? { level: activeLevel(editor.page).id } : {}) });
+  const planNow = (): SmartPlan => kind === "free" ? { out: ends![1].device?.id ?? "", height: outHeight, ways: [cur!], twin: true, ...extra, pipe: env.kind(), solo: !double(), second: joined().second, ...(ends![0].join ? { join: ends![0].join } : {}), ...(hasLevels(editor.page) ? { level: activeLevel(editor.page).id } : {}) } : ({ out: out!.id, height: outHeight, ways: cur ? [...ways, cur] : ways, twin: sizes().twin, ...extra, ...(kind === "vrv" ? { vrv, duct: false } : {}), ...(hasLevels(editor.page) ? { level: activeLevel(editor.page).id } : {}) });
+
+  /** Doppelleitung: beide Kältemittelrohre in einem Zug */
+  const double = () => env.kind() === "kaelte-saug" && sizes().twin;
+  /** Was an der Leitung schon mitläuft, an der es weitergeht */
+  const joined = () => { const j = ends?.[0].join, e = j && editor.findElement(j.id), B = e && e.type === "pipe" && e.bundle ? editor.page.elements.filter((x) => (x.type === "pipe" || x.type === "duct") && x !== e && x.bundle === e.bundle) : []; const has = (k: PipeKind) => B.some((x) => x.type === "pipe" && x.kind === k); return { cond: has("kondensat"), elec: has("elektro"), duct: B.some((x) => x.type === "duct"), second: B.some((x) => x.type === "pipe" && x.kind.startsWith("kaelte")) }; };
+  /** Freihand: mit dem Finger ziehen, daraus wird ein sauberer Weg */
+  function startFree(): void {
+    kind = "free"; if (step) reset(); kind = "free";
+    if (!env.start()) return;
+    where = { page: editor.page.id, level: activeLevel(editor.page).id };
+    ways = []; cur = null; ends = null; raw = []; at = 0; out = null; queue = []; heights.clear();
+    setLock("locked"); askFree();
+  }
+  function askFree(): void {
+    cur = null; ends = null; raw = []; heights.clear(); typed = null;
+    paint("free", h("h4", { text: `Freihand: ${double() ? "Doppelleitung" : PIPE_KIND[env.kind()].label}` }), help(`Zieh ${env.isTouch() ? "mit dem Finger" : "mit gedrückter Maus"} grob, wo die Leitung laufen soll. Fang am Gerät an oder am Ende einer Leitung.`), btn("pl-smart-cancel", "Abbrechen", cancel));
+  }
+  const zOf = (e: StrokeEnd): number | null => (e.device ? e.device.mountHeight : e.height ?? null);
+  /** aus dem Strich ein sauberer Weg entlang der Wände; null = zu kurz oder kein Weg */
+  function clean(P: Point[]): { points: Point[]; ends: [StrokeEnd, StrokeEnd] } | null {
+    let a = env.end(P[0]), b = env.end(P[P.length - 1]), S = P;
+    // weitergezeichnet wird vom Ende der vorhandenen Leitung aus, sonst vom Innengerät zum Außengerät
+    if (!a.join && (b.join || (a.device && OUTDOOR.includes(a.device.kind) && !(b.device && OUTDOOR.includes(b.device.kind))))) { [a, b] = [b, a]; S = [...P].reverse(); }
+    if (b.join) b = { p: b.p, height: b.height };
+    if (d2(a.p, b.p) < 50 || (a.device && a.device.id === b.device?.id)) return null;
+    const r = smartRoute({ from: a.p, to: b.p, walls: walls(typed ?? zOf(a) ?? zOf(b)), clear: env.clear(), stroke: [a.p, ...S.slice(1, -1), b.p] });
+    return r && { points: r.points, ends: [a, b] };
+  }
+  function takeStroke(P: Point[]): void {
+    heights.clear(); typed = null;
+    const near = cur && ends && !ends[1].device ? d2(P[0], cur.points[cur.points.length - 1]) * env.viewport().scale < (env.isTouch() ? 40 : 20) : false;
+    const all = near ? [...raw, ...P] : P, r = clean(all);
+    if (!r) { env.toast(d2(P[0], P[P.length - 1]) * env.viewport().scale < 30 ? "Zieh die Leitung bitte ein Stück weiter." : "Dort komme ich nicht durch. Zieh sie bitte anders.", "error"); if (cur) askLine(); else askFree(); return; }
+    // die Rohwerte behalten die Laufrichtung des Wegs
+    raw = d2(all[0], r.points[0]) <= d2(all[all.length - 1], r.points[0]) ? all : [...all].reverse(); ends = r.ends;
+    let za = zOf(ends[0]), zb = zOf(ends[1]);
+    // von einer anderen Ebene kommend: diese Ebene ist das Ziel
+    if (ends[0].other && zb === null) zb = 0;
+    za ??= zb; zb ??= za;
+    cur = { unit: ends[0].device?.id ?? "", points: r.points, joins: false, height: za, jump: null }; outHeight = zb;
+    const J = joined(); extra.cond = J.cond; extra.elec = J.elec; extra.duct = J.duct;
+    askLine();
+  }
+  const nameEnd = (i: 0 | 1): string => { const e = ends![i]; return e.device ? name(e.device) : e.other ? `Leitung aus ${e.other}` : i ? "Am Ende" : "Am Anfang"; };
+  const rises = () => cur!.height !== null && outHeight !== null && Math.abs(cur!.height - outHeight) > 1;
+  function askLine(): void {
+    cur!.jump = null; delete cur!.run;
+    const other = ends![0].other, dz = rises() ? outHeight! - cur!.height! : 0, tell = rises() && other ? `Ab ${other} geht es ${env.len(Math.abs(dz))} ${dz > 0 ? "hoch" : "runter"}. Senkrecht oder schräg, fragt der nächste Schritt.` : rises() ? `Von ${env.len(cur!.height!)} auf ${env.len(outHeight!)} Höhe. Wo und wie, fragt der nächste Schritt.` : ends![1].device ? "Anders gewünscht? Zieh sie einfach neu." : "Weiter? Setz am Ende wieder an. Anders gewünscht? Zieh sie einfach neu.";
+    paint("way", h("h4", { text: "Passt die Leitung?" }), sum(facts(cur!)), help(tell),
+      row(btn("pl-smart-ok", "Passt", () => { if (rises()) startJump(); else freeNext(); }, true), btn("pl-free-height", "Hoch oder runter", askLineHeights)),
+      row(btn("pl-free-again", "Neu ziehen", askFree), btn("pl-smart-cancel", "Abbrechen", cancel)));
+  }
+  function askLineHeights(): void {
+    const mk = (i: 0 | 1, v: number | null) => {
+      const f = h("input", { type: "text", inputmode: "decimal", autocomplete: "off", placeholder: "z. B. 2,20", id: `pl-free-h${i}`, "aria-label": `Höhe ${nameEnd(i)} in m` });
+      if (v !== null) f.value = (v / 1000).toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 3 });
+      f.addEventListener("focus", () => f.select()); f.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") ok(); });
+      return f;
+    };
+    const F = [mk(0, cur!.height), mk(1, outHeight)], err = h("div", { class: "field-error", role: "alert", id: "pl-smart-err" });
+    const ok = () => {
+      const v: number[] = [];
+      for (const f of F) { const r = f.value.trim() ? parsePlanLength(f.value, "m") : null; if (!r?.ok) { err.textContent = r ? r.error : "Bitte beide Höhen eintragen."; f.focus(); return; } v.push(r.mm); }
+      if (Math.abs(v[0] - v[1]) <= 1) { err.textContent = "Beide Höhen sind gleich. Dann bleibt die Leitung gerade."; return; }
+      cur!.height = v[0]; outHeight = v[1];
+      ends!.forEach((e, i) => { if (e.device) heights.set(e.device.id, v[i]); });
+      // auf dieser Höhe kann ein Fenster im Weg sein
+      typed = v[0]; const r = clean(raw); if (r) cur!.points = r.points;
+      startJump();
+    };
+    paint("heights", h("h4", { text: "Von welcher Höhe auf welche?" }), help("Höhe über dem Boden in Metern."), h("div", { class: "pl-smart-heights" }, ...F.map((f, i) => h("label", { class: "pl-bld-pop-field" }, h("span", { text: nameEnd(i as 0 | 1) }), f))), err,
+      row(btn("pl-free-heights-ok", "Weiter", ok, true), btn("pl-smart-back", "Zurück", askLine)));
+    if (!env.isTouch()) F[0].focus();
+  }
+  function startJump(): void { cur!.jump = ends![0].other ? 0 : settle(cur!.points, lengthOf(cur!.points) / 2); askJump(); }
+  function freeNext(): void { if (double()) askExtra(); else draw(); }
+  function drawFree(): void {
+    const plan = planNow(), mm = wayLength(plan, cur!);
+    editor.commit("Leitung freihand zeichnen", (p) => {
+      const pg = p.pages.find((x) => x.id === p.activePageId)!;
+      for (const e of pg.elements) if (e.type === "device" && heights.get(e.id) != null) { e.mountHeight = heights.get(e.id)!; e.mountReference ||= "Anschluss"; }
+      buildSmart(p, plan, sized);
+    });
+    cur = null; ends = null; raw = []; heights.clear();
+    paint("done", h("h4", { text: "Die Leitung liegt im Plan" }), sum(env.len(mm)), row(btn("pl-free-more", "Nächste Leitung", askFree, true), btn("pl-smart-3d", "In 3D ansehen", () => { env.open3d(); cancel(); }), btn("pl-smart-cancel", "Fertig", cancel)));
+  }
+  /** kleine Ansicht beim Ziehen: der saubere Weg mit Länge und Bögen */
+  function showMini(): void {
+    const now = performance.now();
+    if (!path || path.length < 3 || now < live) return;
+    const P = cur && ends && !ends[1].device && d2(path[0], cur.points[cur.points.length - 1]) * env.viewport().scale < (env.isTouch() ? 40 : 20) ? [...raw, ...path] : path, r = clean(P);
+    // auf langsamen Geräten seltener rechnen
+    live = performance.now() + Math.max(120, (performance.now() - now) * 4);
+    if (!r) return;
+    const W = walls().map((w) => w.P), all = r.points, x = all.map((p) => p.x), y = all.map((p) => p.y), pad = 900, x0 = Math.min(...x) - pad, x1 = Math.max(...x) + pad, y0 = Math.min(...y) - pad, y1 = Math.max(...y) + pad, s = Math.min(150 / (x1 - x0), 84 / (y1 - y0));
+    const q = (p: Point) => `${(75 + (p.x - (x0 + x1) / 2) * s).toFixed(1)},${(42 - (p.y - (y0 + y1) / 2) * s).toFixed(1)}`, b = Math.max(0, all.length - 2);
+    mini.innerHTML = `<svg viewBox="0 0 150 84">${W.map((w) => `<polygon points="${w.map(q).join(" ")}" fill="#7d8896"/>`).join("")}<polyline points="${all.map(q).join(" ")}" fill="none" stroke="#ffcd1e" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+    mini.append(h("span", { text: `${env.len(lengthOf(all))} · ${b} ${b === 1 ? "Bogen" : "Bögen"}` })); mini.hidden = false;
+  }
 
   function open(): void {
+    if (kind === "free") kind = "single";
     if (!env.start()) return;
     where = { page: editor.page.id, level: activeLevel(editor.page).id };
     ways = []; cur = null; at = 0; out = null; view = ""; heights.clear(); vrv = { ...vrv, hp: null, index: {} };
@@ -213,15 +333,42 @@ export function setupSmart(env: SmartEnv) {
   function accept(): void { if (cur!.jump !== null) askJump(); else next(); }
   function askJump(): void {
     const up = outHeight! > cur!.height!, from = env.len(Math.abs(outHeight! - cur!.height!));
-    paint("jump", h("h4", { text: `Wo soll es ${up ? "hoch" : "runter"}gehen?` }), sum(`${from} senkrecht`), help("Zieh den gelben Punkt auf der Leitung dorthin. Üblich ist draußen an der Hauswand."),
-      row(btn("pl-smart-jump-ok", `Hier senkrecht ${up ? "hoch" : "runter"}`, next, true), btn("pl-smart-back", "Zurück", askWay)));
+    paint("jump", h("h4", { text: `Wo soll es ${up ? "hoch" : "runter"}gehen?` }), sum(`${from} senkrecht`), help(kind === "free" ? "Zieh den gelben Punkt auf der Leitung dorthin." : "Zieh den gelben Punkt auf der Leitung dorthin. Üblich ist draußen an der Hauswand."),
+      row(btn("pl-smart-jump-ok", `Hier senkrecht ${up ? "hoch" : "runter"}`, () => { delete cur!.run; next(); }, true), btn("pl-smart-slope", `Schräg ${up ? "hoch" : "runter"}`, askSlope)), btn("pl-smart-back", "Zurück", kind === "free" ? askLine : askWay));
+  }
+  /** Schräg: Blick von der Seite, der grüne Pfeil lässt sich drehen */
+  function askSlope(): void {
+    const w = cur!, up = outHeight! > w.height!, rise = Math.abs(outHeight! - w.height!), room = lengthOf(w.points) - w.jump!, min = angleOf(rise, room);
+    if (min > 80) { env.toast(kind === "free" ? "Ab hier ist zu wenig Platz für eine Schräge. Schieb den Punkt weiter Richtung Anfang." : "Ab hier ist bis zum Außengerät zu wenig Platz für eine Schräge. Schieb den Punkt weiter Richtung Innengerät.", "error"); return; }
+    const say = sum(""), field = h("input", { type: "text", inputmode: "decimal", autocomplete: "off", id: "pl-smart-angle", "aria-label": "Winkel in Grad" });
+    const chips = [30, 45, 60].filter((a) => a >= min).map((a) => { const b = btn(`pl-smart-a${a}`, `${a}°`, () => set(a)); return { a, b }; });
+    const view = sideView(up, (a) => set(a, true));
+    const set = (a: number, turning = false): void => {
+      // sanftes Einrasten beim Drehen; flacher als der Platz erlaubt geht es nicht
+      if (turning) a = [30, 45, 60].find((x) => Math.abs(x - a) < 3) ?? Math.round(a);
+      const v = Math.max(min, Math.min(85, a)); w.run = runOf(rise, v);
+      field.value = v.toLocaleString("de-DE", { maximumFractionDigits: 1 });
+      say.textContent = `${env.len(Math.hypot(rise, w.run))} schräg, ${env.len(w.run)} weiter`;
+      for (const c of chips) c.b.classList.toggle("on", Math.abs(c.a - v) < 0.05);
+      view.set(v, env.len(rise)); env.renderOver();
+    };
+    field.addEventListener("focus", () => field.select());
+    field.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") { read(); next(); } });
+    const read = (): void => { const v = Number(field.value.replace(",", ".").replace("°", "")); set(Number.isFinite(v) && v > 0 ? v : 45); };
+    field.addEventListener("change", read);
+    paint("slope", h("h4", { text: `Wie schräg ${up ? "hoch" : "runter"}?` }), view.el, say, help("Dreh den grünen Pfeil oder tipp eine Gradzahl an."),
+      h("div", { class: "pl-smart-angles" }, ...chips.map((c) => c.b), h("label", { class: "pl-smart-deg" }, field, h("span", { text: "°" }))),
+      row(btn("pl-smart-slope-ok", "Passt", () => { read(); next(); }, true), btn("pl-smart-back", "Zurück", () => { delete w.run; askJump(); })));
+    set(w.run ? angleOf(rise, w.run) : 45);
   }
   function next(): void {
+    if (kind === "free") { freeNext(); return; }
     if (kind === "vrv" && !at && queue.length > 1 && lengthOf(trunkOf(cur!, outHeight)) < GAP * (queue.length + 1)) { env.toast("Der Punkt sitzt zu nah am Innengerät. Davor müssen noch alle Abzweiger Platz haben.", "error"); return; }
     ways.push(cur!); cur = null; at++;
     if (at < queue.length) begin(); else askExtra();
   }
   function back(): void {
+    if (kind === "free") { if (rises()) askJump(); else askLine(); return; }
     if (!ways.length) { cur = null; askHeights(); return; }
     // erster Weg geändert: die anderen hängen daran, deshalb einzeln zurück
     at--; cur = ways.pop()!; stroke = through = undefined; alone = !cur.joins && ways.length > 0; askWay();
@@ -229,12 +376,13 @@ export function setupSmart(env: SmartEnv) {
   function askExtra(): void {
     const bad = kind === "vrv" ? vrvOf(planNow()).result.checks.filter((c) => c.ok === false || c.note) : [];
     const box = (k: keyof typeof extra, text: string) => { const i = h("input", { type: "checkbox", id: `pl-smart-${k}` }); i.checked = extra[k]; i.addEventListener("change", () => (extra[k] = i.checked)); return h("label", { class: "pl-detect-swap", for: `pl-smart-${k}` }, i, h("span", { text })); };
-    paint("extra", h("h4", { text: "Was läuft mit?" }), box("cond", "Kondensatleitung"), box("elec", "Strom und Steuerung"), ...(kind === "vrv" ? [] : [box("duct", ways.length > 1 ? "Gemeinsamer Kabelkanal" : "Kabelkanal")]),
+    paint("extra", h("h4", { text: "Was läuft mit?" }), box("cond", "Kondensatleitung"), box("elec", "Strom und Steuerung"), ...(kind === "vrv" ? [] : [box("duct", kind !== "free" && ways.length > 1 ? "Gemeinsamer Kabelkanal" : "Kabelkanal")]),
       ...bad.map((c) => h("p", { class: "pl-smart-line bad" }, h("span", { text: c.note ?? c.text }), h("b", { text: c.value }))),
       help("Kondensat braucht Gefälle. Nach oben geht es nur mit einer Pumpe."),
       row(btn("pl-smart-draw", "Zeichnen", draw, true), btn("pl-smart-back", "Zurück", back)));
   }
   function draw(): void {
+    if (kind === "free") { if (same()) drawFree(); else { cancel(); env.toast("Der Plan hat sich geändert. Bitte noch einmal ziehen.", "error"); } return; }
     const plan = planNow(), V = kind === "vrv" ? vrvOf(plan).result : null, total = plan.ways.map((w) => wayLength(plan, w)), names = plan.ways.map((w) => name(devs().find((d) => d.id === w.unit)!));
     if (!same()) { cancel(); env.toast("Der Plan hat sich geändert. Bitte noch einmal starten.", "error"); return; }
     editor.commit(V ? "VRV-Leitungen mit dem Smart Assistenten" : plan.ways.length > 1 ? "Klimaleitungen mit dem Smart Assistenten" : "Klimaleitung mit dem Smart Assistenten", (p) => {
@@ -259,29 +407,30 @@ export function setupSmart(env: SmartEnv) {
       row(btn("pl-smart-check", "Leitungscheck", () => { cancel(); env.check(); }, true), btn("pl-smart-3d", "In 3D ansehen", () => { cancel(); env.open3d(); }), btn("pl-smart-cancel", "Fertig", cancel)));
   }
   function cancel(): void { if (!step) return; reset(); env.stop(); env.render(); }
-  function reset(): void { clearTimeout(timer); step = null; ways = []; cur = null; path = null; drag = false; pop.hidden = true; pop.replaceChildren(); }
-  const same = () => where.page === editor.page.id && where.level === activeLevel(editor.page).id && [out!, ...queue].every((d) => { const e = editor.findElement(d.id); return e?.type === "device" && d2(e.at, d.at) < 1; });
+  function reset(): void { clearTimeout(timer); if (kind === "free") { setLock(null); mini.hidden = true; pop.style.visibility = ""; ends = null; raw = []; extra.cond = extra.elec = true; extra.duct = false; kind = "single"; } step = null; ways = []; cur = null; path = null; drag = false; pop.hidden = true; pop.replaceChildren(); }
+  const same = () => where.page === editor.page.id && where.level === activeLevel(editor.page).id && [...(kind === "free" ? (ends ?? []).flatMap((e) => e.device ?? []) : [out!, ...queue])].every((d) => { const e = editor.findElement(d.id); return e?.type === "device" && d2(e.at, d.at) < 1; });
 
   let down: Point | null = null;
   const jumpAt = () => (cur && cur.jump !== null ? cutAt(cur.points, cur.jump).at : null);
   const tool = {
-    get hint(): string { return step === "jump" ? "Den gelben Punkt auf der Leitung verschieben." : "Smart Assistent: Weg grob ziehen oder die Wand antippen, durch die es gehen soll."; },
+    get hint(): string { return kind === "free" && step !== "jump" ? "Freihand: Die Leitung grob ziehen." : step === "jump" ? "Den gelben Punkt auf der Leitung verschieben." : "Smart Assistent: Weg grob ziehen oder die Wand antippen, durch die es gehen soll."; },
     onDown(w: Point): void {
       down = w;
-      if (step === "way") path = [w];
+      if (step === "way" || step === "free") path = [w];
       if (step === "jump") { const j = jumpAt()!; drag = d2(j, w) * env.viewport().scale < (env.isTouch() ? 36 : 22); }
     },
     onMove(w: Point): void {
       if (!down) return;
-      if (path) { path.push(w); env.renderOver(); }
+      if (path) { path.push(w); if (kind === "free" && path.length > 2) { pop.style.visibility = "hidden"; showMini(); } env.renderOver(); }
       if (drag && cur) { const n = nearestOn(w, cur.points); cur.jump = settle(cur.points, lengthOf([...cur.points.slice(0, n.seg + 1), n.at])); env.renderOver(); }
     },
     onUp(w: Point): void {
       const P = path, far = down && P && Math.max(...P.map((q) => d2(q, down!))) * env.viewport().scale >= 24;
-      path = null; drag = false;
+      path = null; drag = false; pop.style.visibility = ""; mini.hidden = true;
       if (!down) return;
       down = null;
       if (step === "out") { const d = outs().find((x) => onDevice(x, w)); if (d) { out = d; gather(); } return; }
+      if (kind === "free" && (step === "way" || step === "free")) { if (far) takeStroke([...P!, w]); else env.renderOver(); return; }
       if (step !== "way") { env.renderOver(); return; }
       const keep = { stroke, through, alone };
       if (far) { stroke = P!; through = undefined; } else {
@@ -292,7 +441,7 @@ export function setupSmart(env: SmartEnv) {
       if (!find()) { ({ stroke, through, alone } = keep); env.toast("Dort komme ich nicht durch. Probier eine andere Stelle.", "error"); }
       askWay();
     },
-    onCancel(): void { path = null; drag = false; down = null; },
+    onCancel(): void { path = null; drag = false; down = null; pop.style.visibility = ""; mini.hidden = true; },
     overlay(g: SVGGElement): void {
       if (!step) return;
       const vp = env.viewport(), S = (q: Point) => vp.toScreen(q), pts = (P: Point[]) => P.map((q) => { const s = S(q); return `${s.x.toFixed(1)},${s.y.toFixed(1)}`; }).join(" ");
@@ -305,29 +454,37 @@ export function setupSmart(env: SmartEnv) {
         line(cur.points, "#ffcd1e", 6, { class: "pl-smart-cur" });
         for (const p of holes()) dot(p, 7, "#1c1f24", "#fff");
         if (joined) dot(joined[0], 9, "#5fd068", "#fff");
+        if (step === "slope" && cur.run) {
+          // schräges Stück mit grünem Pfeil in Laufrichtung
+          const P = cutAt(cutAt(cur.points, cur.jump!).b, cur.run).a, e = S(P[P.length - 1]), v = S(P[P.length - 2] ?? P[0]), l = Math.hypot(e.x - v.x, e.y - v.y) || 1, ux = (e.x - v.x) / l, uy = (e.y - v.y) / l;
+          line(P, "#5fd068", 7, { class: "pl-smart-slope" });
+          g.append(svgEl("path", { d: `M${e.x + ux * 9} ${e.y + uy * 9}L${e.x - ux * 7 - uy * 9} ${e.y - uy * 7 + ux * 9}L${e.x - ux * 7 + uy * 9} ${e.y - uy * 7 - ux * 9}Z`, fill: "#5fd068" }));
+          dot(P[0], 9, "#1c1f24", "#ffcd1e");
+        }
         const j = step === "jump" ? jumpAt() : null;
         if (j) { dot(j, 24, "rgba(255,205,30,0.25)", "none"); dot(j, 13, "#1c1f24", "#ffcd1e", { class: "pl-smart-jump" }); const s = S(j), k = outHeight! > cur.height! ? -1 : 1; g.append(svgEl("path", { d: `M${s.x} ${s.y - 6 * k}V${s.y + 6 * k}M${s.x - 4} ${s.y + 2 * k}L${s.x} ${s.y + 6 * k}L${s.x + 4} ${s.y + 2 * k}`, stroke: "#ffcd1e", "stroke-width": 2.5, fill: "none", "stroke-linecap": "round" })); }
       }
-      if (step === "way") dot(queue[at].at, 24, "none", "#ffcd1e", { "stroke-dasharray": "4 5" });
+      if (step === "way" && kind !== "free") dot(queue[at].at, 24, "none", "#ffcd1e", { "stroke-dasharray": "4 5" });
       if (path && path.length > 1) line(path, "#ffffff", 5, { "stroke-opacity": 0.75 });
     },
   };
   const holes = (): Point[] => holesOf(cur!.points, walls());
   return {
-    tool, open, cancel,
+    tool, open, cancel, free: startFree,
+    get isFree() { return kind === "free"; },
     /** Außengerät und Innengerät ohne Leitung stehen da, der Assistent läuft noch nicht */
     get ready() { return step === null && outs().length > 0 && free().length > 0; },
     get active() { return step !== null; },
     get state() { return { step, ways, cur, out: out?.id ?? null, queue: queue.map((d) => d.id) }; },
     escape(): boolean { if (!step) return false; cancel(); return true; },
     /** anderes Werkzeug: beim Setzen der Geräte warten, sonst beenden */
-    leave(): void { if (step === "wait") { pop.hidden = true; return; } if (step) { const had = ways.length || cur; reset(); if (had) env.toast("Smart Assistent beendet. Es wurde nichts gezeichnet."); } },
+    leave(): void { if (step === "wait") { pop.hidden = true; return; } if (step) { const had = ways.length || cur, isFree = kind === "free"; reset(); if (had) env.toast(isFree ? "Freihand beendet. Es wurde nichts gezeichnet." : "Smart Assistent beendet. Es wurde nichts gezeichnet."); } },
     /** nach jeder Änderung: Sind die fehlenden Geräte jetzt da? */
     check(): void {
       if (!step || step === "done") return;
       if (where.page !== editor.page.id || where.level !== activeLevel(editor.page).id) { cancel(); return; }
       if (step === "wait") { clearTimeout(timer); if (pop.hidden && devs().length > seen) timer = window.setTimeout(resume, 400); return; }
-      if (out && !["kind", "out"].includes(step) && !same()) cancel();
+      if (kind === "free" ? step !== "free" && !same() : out && !["kind", "out"].includes(step) && !same()) cancel();
     },
   };
 }

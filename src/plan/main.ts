@@ -60,7 +60,7 @@ import { DEVICE_AREAS, PIPE_AREAS, TOOL_AREAS, area, belongs, elementAreas, inAr
 import { mountAreas } from "./areaUi";
 import { drawMany, isMany, wallMap } from "./drawMany";
 import { deviceGlyph, deviceScreenSize, drawElement, drawHandles, fittingScale, type DrawCtx } from "./draw";
-import { activeLevel, freePorts, portMarker, groundLevel, hasLevels, levelBackground, levelById, levelsOf, looseEnds, onLevel, sameLineKind, type FreePort, type Line, type LooseEnd, levelOfElement } from "./levels";
+import { activeLevel, endTaken, freePorts, portMarker, groundLevel, hasLevels, levelBackground, levelById, levelsOf, looseEnds, onLevel, sameLineKind, type FreePort, type Line, type LooseEnd, levelOfElement } from "./levels";
 import { drawFittingPorts, drawLevelMarks } from "./levelDraw";
 import { connectMessage, connectReport } from "./connect";
 import { CMD_HELP_PLAN } from "./cmdHelp";
@@ -70,7 +70,9 @@ import { addCompanions, markTwins, setupMouseMenu } from "./mouseMenu";
 import { setupBuildingUi } from "./buildingUi";
 import { isCut } from "./detectArea";
 import { setupDetectUi } from "./detectUi";
-import { setupSmart } from "./smartUi";
+import { tiltAt } from "./tilt";
+import { setupTilt } from "./tiltUi";
+import { setupSmart, type StrokeEnd } from "./smartUi";
 import { LIVE, liveOn } from "../live/config";
 import { setupLivePlan, type LivePlan } from "./livePlan";
 import { drawMark } from "./liveMark";
@@ -984,6 +986,26 @@ function looseEndAt(w: Point, kind?: "pipe" | "duct" | "cable"): LooseEnd | null
   }
   return best;
 }
+/** Freihand: Woran hängt das Ende eines Strichs? Gerät, freies Leitungsende (auch einer anderen Ebene), Wand oder nichts. */
+function strokeEnd(w: Point): StrokeEnd {
+  const fam: LineFam = { pipe: template.pipeKind }, dev = deviceAt(w, 14);
+  if (dev && deviceAccepts(dev.kind, fam) && levelOfElement(editor.page, dev).id === activeLevel(editor.page).id) return { p: { ...dev.at }, device: dev };
+  const r = (document.documentElement.classList.contains("m") ? 26 : 16) / canvas.viewport.scale, page = editor.page, here = activeLevel(page);
+  let best: StrokeEnd | null = null, bd = r;
+  for (const e of page.elements) {
+    if (e.type !== "pipe" || e.kind !== template.pipeKind || (e.bundle && (e.lane ?? 0) !== 0)) continue;
+    const lv = levelOfElement(page, e);
+    if (lv.id === here.id ? !visible(e) : !page.layers[layerOf(e)]?.visible) continue;
+    for (const atStart of [false, true]) {
+      const p = atStart ? e.points[0] : e.points[e.points.length - 1], d = dist(p, w);
+      if (d > bd || endTaken(page, e, atStart)) continue;
+      const z = atStart ? e.heights.start : e.heights.end;
+      bd = d; best = { p: { ...p }, join: { id: e.id, atStart }, other: lv.id !== here.id ? lv.name : undefined, height: lv.id !== here.id ? (e.slope && z !== null ? z : lv.height) - here.height : z === null ? null : z - here.height };
+    }
+  }
+  if (best) return best;
+  return { p: (snapWall(w, null, wallsFor(), wallGap(sized(makePipe([{ x: 0, y: 0 }, { x: 1, y: 0 }], template.pipeKind)))) ?? { p: snapPoint(w) }).p };
+}
 /** Freier Abgang eines Formteils unter dem Punkt (Bildschirmradius 12 px). */
 function portAt(w: Point): FreePort | null {
   const page = editor.page;
@@ -1181,8 +1203,12 @@ const smart = setupSmart({
   },
   open3d: () => $("pl-3d-open").click(), check: () => $("kl-open-btn").click(), isTouch: () => document.documentElement.classList.contains("m"),
   menuOpen: () => !$("pl-mm").hidden,
+  kind: () => template.pipeKind, end: (w) => strokeEnd(w), clear: () => wallGap(sized(makePipe([{ x: 0, y: 0 }, { x: 1, y: 0 }], template.pipeKind))),
+  hold: (on) => { canvas.hold = on; },
 });
+canvas.onTwist = () => $("pl-3d-open").click();
 tools.smart = smart.tool;
+const tilt = setupTilt({ host: $("pl-canvas-host"), editor, ready: () => currentTool === "select", hold: (on) => { canvas.hold = on ? "open" : null; }, len: (mm) => formatPlanLength(mm, editor.page, unit()), render: () => render() });
 /* ---------- Standort: hier fängt man vor Ort mit der Kamera an ---------- */
 const stand = setupStand({
   host: $("pl-canvas-host"), editor, viewport: () => canvas.viewport, canEdit: () => !viewOnly(), touch: () => document.documentElement.classList.contains("m"),
@@ -1203,7 +1229,7 @@ const view3d = lazyView3d(() => editor.page, () => editor.assets, toast, { onSha
   });
 }
 /** ab zwei Ebenen; ein mit der Kamera aufgenommener Raum hat Wände und zählt auch, ebenso Geräte der Heizung */
-function can3d(g: PlanPage): boolean { return hasLevels(g) || g.elements.some((e) => e.type === "pipe" && e.slope) || (!!g.survey && g.elements.some((e) => e.type === "wall")) || g.elements.some((e) => e.type === "device" && HEAT_DEVICES.includes(e.kind)) || (area() === "elektro" && g.elements.some((e) => e.type === "edev")); }
+function can3d(g: PlanPage): boolean { return hasLevels(g) || g.elements.some((e) => e.type === "pipe" && e.slope) || (smart?.isFree && g.elements.some((e) => e.type === "wall")) || (!!g.survey && g.elements.some((e) => e.type === "wall")) || g.elements.some((e) => e.type === "device" && HEAT_DEVICES.includes(e.kind)) || (area() === "elektro" && g.elements.some((e) => e.type === "edev")); }
 function update3dButton(): void {
   const btn = document.getElementById("pl-3d-open");
   if (!btn) return;
@@ -1275,9 +1301,9 @@ function setTool(t: ToolId): void {
   if (t === "building") { building.activate(); planCmdHelp = "building"; }
   else if (t === "stand") planCmdHelp = "stand";
   else if (t === "detect") planCmdHelp = "detect";
-  else if (t === "smart") planCmdHelp = "smart";
+  else if (t === "smart") planCmdHelp = smart.isFree ? "freihand" : "smart";
   else if (t === "pipe" || t === "cable") planCmdHelp = t;
-  else if (["building", "detect", "pipe", "cable", "planphoto", "smart"].includes(planCmdHelp ?? "")) planCmdHelp = null;
+  else if (["building", "detect", "pipe", "cable", "planphoto", "smart", "freihand"].includes(planCmdHelp ?? "")) planCmdHelp = null;
   for (const b of document.querySelectorAll<HTMLButtonElement>("[data-ptool]")) b.setAttribute("aria-pressed", String(b.dataset.ptool === t));
   $("pl-hint").textContent = tools[t].hint;
   if (cur instanceof LineDrawTool) cur.reset();
@@ -1324,9 +1350,9 @@ function updateFloats(): void {
   } else { floatSet.hidden = true; floatSetPos = null; }
   // 2. Angetipptes Element (Auswahl-Werkzeug): „Löschen“ und bei Leitungen „Erweitern“
   const e = currentTool === "select" && !editor.multi.length ? editor.findElement(editor.selection) : undefined;
-  if (!e || e.type === "edev" || locked(e) || viewOnly() || netUi.popOpen()) { floatEdit.hidden = true; floatEdit.replaceChildren(); delete floatEdit.dataset.key; return; }
+  if (!e || e.type === "edev" || locked(e) || viewOnly() || netUi.popOpen() || tilt.active) { floatEdit.hidden = true; floatEdit.replaceChildren(); delete floatEdit.dataset.key; return; }
   const line = e.type === "pipe" || e.type === "duct";
-  const key = `${e.id}|${line}`;
+  const slant = e.type === "pipe" ? tiltAt(editor.page, e.id) : null, key = `${e.id}|${line}|${slant ? Math.round(slant.angle) : ""}`;
   if (floatEdit.dataset.key !== key) {
     floatEdit.dataset.key = key;
     const del = h("button", { type: "button", id: "pl-fe-del", text: "Löschen", title: "Ausgewähltes Element löschen (Entf)" });
@@ -1338,6 +1364,11 @@ function updateFloats(): void {
       const props = h("button", { type: "button", id: "pl-fe-props", text: "Eigenschaften", title: "System, Dimension, Material, Höhen und Anschlüsse dieser Leitung" });
       props.addEventListener("click", () => netUi.lineProps(e.id, floatAnchor ?? undefined));
       floatEdit.append(ext, props);
+      if (slant) {
+        const b = h("button", { type: "button", id: "pl-tilt", text: `Winkel ändern (${slant.angle >= 89 ? "senkrecht" : `${Math.round(slant.angle)}°`})`, title: "Höhensprung steiler, flacher oder senkrecht" });
+        b.addEventListener("click", () => tilt.open());
+        floatEdit.append(b);
+      }
       if (e.type === "pipe" || e.bundle || (e.type === "duct" && e.medium === "kabel")) {
         const comp = h("button", { type: "button", id: "pl-fe-comp", class: "pl-fe-comp", text: e.type === "duct" && !e.bundle ? "Was liegt im Kanal?" : "Was läuft mit?", title: "Begleitleitungen (Kältemittel, Kabelkanal, Kondensat, Strom, zweite Leitung) ergänzen oder entfernen" });
         comp.addEventListener("click", () => mouseMenu.companions(e.id, true));
@@ -2690,6 +2721,7 @@ window.addEventListener("keydown", (ev) => {
   else if (key === "escape" && netUi.escape()) { /* Fenster oder Übersicht „Leitungsnetz“ geschlossen */ }
   else if (key === "escape" && toolBox.shown) toolBox.close();
   else if (key === "escape" && connectOn) setConnect(false);
+  else if (key === "escape" && tilt.escape()) { /* Winkel bleibt, wie er war */ }
   else if (key === "escape" && smart.escape()) { /* Smart Assistent beendet */ }
   else if (key === "escape" && detect.escape()) { /* Vorschau „Aus Grundriss zeichnen“ verworfen */ }
   else if (key === "escape" && currentTool === "building" && building.escape()) { /* laufende Form verworfen */ }
@@ -2808,7 +2840,7 @@ function drawConnectMarks(g: SVGGElement): void {
 /* ---------------- Klimaleitung und Kabelkanal: Art und Größe zum Antippen ---------------- */
 const toolBox = setupToolBox({
   host: $("pl-canvas-host"), toast, kind: () => template.pipeKind, heating: () => area() === "heizung",
-  setKind: (k) => { template.pipeKind = k; renderPanel(); }, smart: () => smart.open(),
+  setKind: (k) => { template.pipeKind = k; renderPanel(); }, smart: () => smart.open(), free: () => smart.free(),
   others: () => inArea(PIPE_KIND, PIPE_AREAS).filter((k) => (area() === "heizung" ? !k.startsWith("heizung") && k !== "trinkwasser" && k !== "fussboden" : k !== "kondensat" && k !== "elektro" && !k.startsWith("kaelte"))),
 });
 
@@ -3250,7 +3282,7 @@ function updateScaleGuide(): void {
   if (on) scaleWaiting = asset;
   else if (asset && asset === scaleWaiting) { scaleWaiting = null; setTimeout(() => { if (!viewOnly()) detect.offer(); }, 0); }
   detect.check();
-  smart.check();
+  smart.check(); tilt.check();
   if (scaleGuide.hidden === !on) return;
   scaleGuide.hidden = !on;
   scaleGuide.classList.remove("is-on");

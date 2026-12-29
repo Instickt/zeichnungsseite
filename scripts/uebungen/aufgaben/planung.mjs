@@ -187,5 +187,25 @@ const vrv = {
   geschafft: ["In der Stückliste steht ein Abzweigsatz.", "Keine Zeile im Fenster ist rot."],
   weiter: "Setz ein drittes Innengerät dazu und starte neu. Das Rohr wird zum Außengerät hin dicker.",
 };
-export default [klima, smart, mehrere, vrv, decke, angebot, besuch, heizung];
+const freihand = {
+  id: "freihand", bereich: "Leitungsplanung", stufe: 1, seite: "planung.html",
+  titel: "Freihand ziehen und schräg runter", neu: ["Freihand zeichnen, auch schräg hoch und runter"],
+  ziel: "Du ziehst die Leitung in einem Zug, legst fest, wo sie runtergeht, und drehst sie auf 45°.",
+  daten: [["Klimaleitung", "1/4\" + 3/8\""], ["Länge in der Draufsicht", "6 m"], ["Höhe am Anfang", "2,30 m"], ["Höhe am Ende", "0,30 m"], ["Winkel", "45°"]],
+  schritte: [
+    { t: "Wähle [Klimaleitung], **1/4\" + 3/8\"**, und tipp unten auf [Freihand].",
+      tu: async (k) => { await k.klick("#pl-zoom-in"); await k.klick("#pl-zoom-in"); await k.klick('[data-ptool="pipe"]'); await k.klick(`#kt-box [data-size='1/4" + 3/8"']`); await k.warte(400); const b = await k.bild({ marken: ['[data-ptool="pipe"]', "#kt-free"], ausschnitt: [205, 60, 700, 437] }); await k.klick("#kt-free"); return b; } },
+    { t: "Zieh mit gedrückter Maus ungefähr 6 m nach rechts. Daraus wird eine gerade Leitung. Tipp dann auf [Hoch oder runter].",
+      tu: async (k) => { const m = P(k); await k.zieh(await m(6000, 6500), await m(12000, 6500)); await k.warte(300); const b = await k.bild({ marken: ["#pl-free-height"], um: ["#pl-smart-pop"], ausschnitt: PLAN }); await k.klick("#pl-free-height"); return b; } },
+    { t: "Am Anfang **2,30**, am Ende **0,30**, dann [Weiter].",
+      tu: async (k) => { await k.page.fill("#pl-free-h0", "2,30"); await k.page.fill("#pl-free-h1", "0,30"); const b = await k.bild({ marken: ["#pl-free-heights-ok"], um: ["#pl-smart-pop"], ausschnitt: PLAN }); await k.klick("#pl-free-heights-ok"); return b; } },
+    { t: "Der gelbe Punkt zeigt, wo es runtergeht. Du kannst ihn verschieben. Tipp auf [Schräg runter].",
+      tu: async (k) => { const b = await k.bild({ marken: ["#pl-smart-slope"], um: ["#pl-smart-pop"], ausschnitt: PLAN }); await k.klick("#pl-smart-slope"); return b; } },
+    { t: "Dreh den grünen Pfeil, bis er bei 45° einrastet, oder tipp auf [45°]. Dann [Passt] und [Zeichnen].", tipp: "Später ändern: Leitung antippen, dann „Winkel ändern“.",
+      tu: async (k) => { await k.klick("#pl-smart-a45"); const b = await k.bild({ marken: ["#pl-smart-side", "#pl-smart-slope-ok"], um: ["#pl-smart-pop"], ausschnitt: PLAN }); await k.klick("#pl-smart-slope-ok"); await k.klick("#pl-smart-draw"); await k.warte(400); const l = await stueckliste(k), d = l.find((r) => /^Doppelleitung/.test(r.text)); k.pruefe("Doppelleitung 6,8 m", d && Math.abs(d.menge - 6.83) < 0.2, JSON.stringify(l)); k.zielbild = await k.bild({ ausschnitt: PLAN, form: 560 / 480 }); return b; } },
+  ],
+  geschafft: ["In der Stückliste stehen rund 6,8 m Doppelleitung. Schräg gemessen ist sie länger als in der Draufsicht."],
+  weiter: "Tipp die Leitung an, wähl [Winkel ändern] und stell sie auf senkrecht.",
+};
+export default [klima, smart, freihand, mehrere, vrv, decke, angebot, besuch, heizung];
 export { klima, decke, heizung };
