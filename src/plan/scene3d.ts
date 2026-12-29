@@ -11,6 +11,7 @@ import { pageBgRect } from "./planSheet";
 import { lineRuns, lineShape, type LineShape, type Pt3 } from "./runs3d";
 import { buildDevice } from "./device3d";
 import { addElectro } from "../elektro/scene";
+import { overWall, roofTop, slopesOf } from "./roof";
 import { autoHoles, openingGeo, openingSize, outlineOf, rectThickness, wallBands } from "./building";
 
 function loadTexture(url: string): Promise<THREE.Texture> {
@@ -266,12 +267,19 @@ export async function buildPlanScene(page: PlanPage, assets: Record<string, stri
     for (const hole of rings.slice(1)) s.holes.push(new THREE.Path(toV(hole)));
     return s;
   };
-  for (const w of page.elements) {
-    if (w.type !== "wall" || !showBuilding || !w.height) continue;
-    const lv = levelOfElement(page, w);
+  const slopes = showBuilding ? slopesOf(page) : [];
+  /** Schnitt entlang des Dachs: Darüber hört die Wand auf */
+  const under = (s: (typeof slopes)[number]): THREE.Plane => { const l = Math.hypot(s.tan, 1); return new THREE.Plane(new THREE.Vector3((s.n.x * s.tan) / l, (s.n.y * s.tan) / l, -1 / l), (s.knee - s.tan * (s.a.x * s.n.x + s.a.y * s.n.y)) / l); };
+  for (const w0 of page.elements) {
+    if (w0.type !== "wall" || !showBuilding || !w0.height) continue;
+    const lv = levelOfElement(page, w0), above = overWall(slopes, w0, lv.id);
+    // unter dem Dach reicht die Wand bis an die Schräge, höchstens bis zur Raumhöhe
+    const w: Wall = above.length ? { ...w0, height: Math.max(...above.map(roofTop)) - lv.height } : w0, clippingPlanes = above.map(under);
     const grp = new THREE.Group();
     grp.userData.wallId = w.id;
-    const m = mat(WALL_COLOR, { roughness: 0.85, transparent: true, opacity: opts.forExport ? 0.45 : 1, depthWrite: !opts.forExport, side: THREE.DoubleSide });
+    const m = mat(WALL_COLOR, { roughness: 0.85, transparent: true, opacity: opts.forExport ? 0.45 : 1, depthWrite: !opts.forExport, side: THREE.DoubleSide, clippingPlanes });
+    const edge = above.length ? new THREE.LineBasicMaterial({ color: "#6b7280", transparent: true, opacity: 0.9, clippingPlanes }) : edgeMat;
+    if (edge !== edgeMat) disposables.push(edge);
     if (w.auto) {
       setBack(m); grp.userData.auto = true;
       if (w.auto.room) grp.userData.room = { x: w.auto.room.x, y: w.auto.room.y, at: new THREE.Vector3((w.points[0].x + w.points[2].x) / 2, (w.points[0].y + w.points[2].y) / 2, 0) };
@@ -300,17 +308,17 @@ export async function buildPlanScene(page: PlanPage, assets: Record<string, stri
     // Kanten der Wand (oben und unten sowie senkrechte Ecken), damit sie sich vom Hintergrund abhebt
     const P = outlineOf(w);
     const ring = (z: number) => [...P, P[0]].map((q) => new THREE.Vector3(q.x, q.y, z));
-    for (const z of [lv.height, lv.height + w.height]) {
+    for (const z of [lv.height, lv.height + w.height!]) {
       const g = new THREE.BufferGeometry().setFromPoints(ring(z));
       disposables.push(g);
-      grp.add(new THREE.Line(g, edgeMat));
+      grp.add(new THREE.Line(g, edge));
     }
     if (w.shape !== "round") {
       const seg: THREE.Vector3[] = [];
-      for (const q of P) seg.push(new THREE.Vector3(q.x, q.y, lv.height), new THREE.Vector3(q.x, q.y, lv.height + w.height));
+      for (const q of P) seg.push(new THREE.Vector3(q.x, q.y, lv.height), new THREE.Vector3(q.x, q.y, lv.height + w.height!));
       const g = new THREE.BufferGeometry().setFromPoints(seg);
       disposables.push(g);
-      grp.add(new THREE.LineSegments(g, edgeMat));
+      grp.add(new THREE.LineSegments(g, edge));
     }
     // Fenster: Glasscheibe in der Öffnung
     for (const o of page.elements) {
@@ -320,15 +328,27 @@ export async function buildPlanScene(page: PlanPage, assets: Record<string, stri
       const s = openingSize(o as Opening);
       const geo = new THREE.BoxGeometry(g.width, Math.max(g.depth * 0.15, 15), s.height);
       disposables.push(geo);
-      const glass = new THREE.Mesh(geo, mat("#7fb8ef", { transparent: true, opacity: 0.45, depthWrite: false }));
+      const glass = new THREE.Mesh(geo, mat("#7fb8ef", { transparent: true, opacity: 0.45, depthWrite: false, clippingPlanes }));
       glass.position.set(g.at.x + g.n.x * g.depth / 2, g.at.y + g.n.y * g.depth / 2, lv.height + s.sill + s.height / 2);
       glass.rotation.z = Math.atan2(g.u.y, g.u.x);
       glass.userData.glass = true;
       grp.add(glass);
     }
-    for (const q of P) { extend(q.x, q.y, lv.height); extend(q.x, q.y, lv.height + w.height); }
+    for (const q of P) { extend(q.x, q.y, lv.height); extend(q.x, q.y, lv.height + w.height!); }
     add(grp, lv.id);
     walls.push(grp);
+  }
+  // Dachschrägen: durchscheinende Platte, von der Außenkante der Wand bis zur geraden Decke bzw. zum First
+  for (const s of slopes) {
+    const at = (p: { x: number; y: number }, x: number, dz = 0) => new THREE.Vector3(p.x + s.n.x * x, p.y + s.n.y * x, s.knee + x * s.tan + dz), T = 120 * Math.hypot(1, s.tan);
+    const Q = [at(s.a, -s.thick), at(s.b, -s.thick), at(s.b, s.run), at(s.a, s.run)], O = Q.map((q) => q.clone().setZ(q.z + T)), V = [...Q, ...O];
+    const geo = new THREE.BufferGeometry().setFromPoints(V); geo.setIndex([0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6, 0, 5, 1, 0, 4, 5, 1, 6, 2, 1, 5, 6, 2, 7, 3, 2, 6, 7, 3, 4, 0, 3, 7, 4]); geo.computeVertexNormals();
+    const line = new THREE.BufferGeometry().setFromPoints([0, 1, 1, 2, 2, 3, 3, 0, 4, 5, 5, 6, 6, 7, 7, 4, 0, 4, 1, 5, 2, 6, 3, 7].map((i) => V[i])), lm = new THREE.LineBasicMaterial({ color: "#b5532d" });
+    disposables.push(geo, line, lm);
+    const grp = new THREE.Group(); grp.userData.roof = s.wall.id;
+    grp.add(new THREE.Mesh(geo, mat("#d9724a", { transparent: true, opacity: opts.forExport ? 0.25 : 0.32, depthWrite: false, side: THREE.DoubleSide })), new THREE.LineSegments(line, lm));
+    for (const v of V) extend(v.x, v.y, v.z);
+    add(grp, s.level);
   }
   // Elektro: Kabel liegen in der Wand, deshalb sind die Wände dann durchscheinend
   if (page.layers.elektro?.visible !== false && page.elements.some((e) => e.type === "edev")) {

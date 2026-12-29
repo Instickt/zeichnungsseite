@@ -117,3 +117,13 @@ export function help3d(): string {
     `<g>${move("220 140;130 19;130 19;160 100;110 100;160 100", "0;0.15;0.35;0.55;0.75;1")}${CURSOR}</g>` + ripple(132, 21, 0.18),
     "3D-Ansicht: ab zwei Ebenen anklicken, dann drehen und zoomen");
 }
+
+/** Dachschräge: Wand antippen, Maße eintragen, dann läuft die Leitung unter dem Dach entlang. */
+export function helpRoof(): string {
+  const show = (at: number, to: number, body: string) => `<g opacity="0">${anim("opacity", "0;0;1;1;0;0", `0;${at};${at + 0.03};${to};${to + 0.005};1`)}${body}</g>`;
+  return svgFrame(show(0.005, 0.36, `<path d="M40 24H220V126H40ZM49 33V117H211V33Z" fill="#8d95a1" fill-rule="evenodd"/>` + show(0.16, 0.36, `<rect x="40" y="117" width="180" height="9" fill="#ffd23f"/><rect x="40" y="74" width="180" height="43" fill="#d9724a" fill-opacity="0.2"/><path d="M40 74H220" stroke="#d9724a" stroke-width="2" stroke-dasharray="7 5"/>${txt(96, 100, "Dachschräge", 11, "#b5532d", 700)}`)) +
+    show(0.38, 0.99, `<path d="M30 130H250" stroke="#8d95a1" stroke-width="5"/><path d="M57 128V84" stroke="#8d95a1" stroke-width="10"/><path d="M40 92L150 24H250" fill="none" stroke="#d9724a" stroke-width="8" stroke-linejoin="round"/>` +
+      show(0.44, 0.99, `${txt(68, 122, "1,00 m", 11, "#4a5260", 700)}${txt(104, 72, "35°", 11, "#4a5260", 700)}`) +
+      `<path d="M66 124V92L160 34H240" fill="none" stroke="#1e88e5" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" pathLength="100" stroke-dasharray="100 100" stroke-dashoffset="100">${anim("stroke-dashoffset", "100;100;0;0", "0;0.56;0.8;1")}</path>` + show(0.82, 0.99, `<rect x="150" y="84" width="92" height="22" rx="6" fill="#232833"/>${txt(160, 99, "passt darunter", 10, "#8fe39a", 700)}`)) +
+    `<g opacity="0">${anim("opacity", "1;1;0;0", "0;0.24;0.27;1")}<g>${move("210 60;210 60;130 122;130 122", "0;0.04;0.13;1")}${CURSOR}</g></g>` + ripple(130, 121, 0.14), "Dachschräge: niedrige Wand antippen, Höhe und Neigung eintragen, dann folgt die Leitung dem Dach");
+}

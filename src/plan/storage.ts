@@ -12,7 +12,7 @@ import type { Point } from "../viewport";
 import { DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND } from "./elements";
 import { readSurvey, type Survey } from "../aufmass/survey";
 import { parseProtocols, protocolImages } from "../klima/protocol";
-import { LAYER_IDS, defaultLayers, type Flow, type Heights, type PlanLevel } from "./model";
+import { LAYER_IDS, defaultLayers, type Flow, type Heights, type PlanLevel, type Roof } from "./model";
 
 export interface PlanFile {
   project: PlanProject;
@@ -76,7 +76,7 @@ function parseElement(e: unknown, where: string): PlanElement | null {
     if (e.type === "wall") {
       const a = e.auto as { holes?: unknown; room?: { x: number; y: number; len: number; typed?: boolean } } | undefined, rm = a?.room;
       const auto = a && typeof a === "object" ? { auto: { holes: (Array.isArray(a.holes) ? a.holes : []).filter((q) => q && isNum(q.x) && isNum(q.y) && isNum(q.z)).slice(0, 200).map((q) => ({ x: q.x, y: q.y, z: q.z })), ...(rm && isNum(rm.x) && isNum(rm.y) && isNum(rm.len) ? { room: { x: rm.x, y: rm.y, len: rm.len, ...(rm.typed === true ? { typed: true } : {}) } } : {}) } } : {};
-      return { id: e.id, type: "wall", shape, points, height: posNum(e.height), ...(e.sketched === true ? { sketched: true as const } : {}), ...auto };
+      return { id: e.id, type: "wall", shape, points, height: posNum(e.height), ...(e.sketched === true ? { sketched: true as const } : {}), ...roofOf(e.roof), ...auto };
     }
     return { id: e.id, type: "ceiling", shape, points, thickness: posNum(e.thickness) };
   }
@@ -192,6 +192,8 @@ function parsePages(arr: unknown[], assets: Record<string, string>, prefix = "")
 }
 
 /** Aufmaß nur übernehmen, wenn es vollständig stimmt; sonst bleibt der gezeichnete Plan ohne es */
+/** Dachschräge an einer Wand; unsinnige Werte fallen weg */
+function roofOf(v: unknown): { roof?: Roof } { return isObj(v) && isNum(v.knee) && isNum(v.angle) && isNum(v.top) && v.knee >= 0 && v.angle >= 5 && v.angle <= 80 && v.top > v.knee ? { roof: { knee: v.knee, angle: v.angle, top: v.top, side: v.side === -1 ? -1 : 1 } } : {}; }
 function surveyOf(v: unknown): { survey?: Survey } { const s = isObj(v) ? readSurvey(JSON.stringify(v)) : null; return s ? { survey: s } : {}; }
 
 function parseMeta(v: unknown): PlanProject["meta"] {

@@ -3,7 +3,7 @@
  * Eigene SVG-Animationen; Zahlen und Namen darin sind Beispiele.
  */
 import { CURSOR, anim, move, ripple, svgFrame, txt, type HelpStep } from "../guide";
-import { help3d, helpBuilding, helpDetect, helpPlanPhoto, helpFree, helpSketch, helpSmart } from "./buildingHelp";
+import { help3d, helpBuilding, helpDetect, helpPlanPhoto, helpFree, helpRoof, helpSketch, helpSmart } from "./buildingHelp";
 import { KLIMA_HELP } from "../klima/help";
 import { ELEKTRO_HELP } from "../elektro/help";
 import { helpAppCustomer, helpCustomer } from "./overviewHelp";
@@ -244,6 +244,13 @@ export const CMD_HELP_PLAN: Record<string, HelpStep> = {
     why: "Du musst nicht jeden Punkt selbst setzen, und die Längen stehen sofort da. Bei VRV setzt der Assistent Abzweiger und Rohrgrößen und prüft die Grenzen.",
     important: "Das Programm kennt nur, was im Plan steht. Prüf vor dem Bohren, ob in der Wand Leitungen oder Stahlträger liegen. Kondensat braucht Gefälle, sonst eine Pumpe.",
     svg: helpSmart,
+  },
+  roof: {
+    id: "roof", title: "Dachschräge",
+    text: "Tipp auf die niedrige Wand, von der das Dach ansteigt. Trag die Höhe an der Wand, die Dachneigung und die Raumhöhe oben ein. Mit dem Haken bekommt die Wand gegenüber dieselbe Schräge, dann ist es ein Satteldach. Zeichnest du danach eine Leitung mit zwei Höhen, bietet das Programm „Unter dem Dach entlang“ an.",
+    why: "Du siehst sofort, ob die Leitung unter das Dach passt, und die Länge stimmt.",
+    important: "Miss Höhe und Neigung vor Ort nach. Sparren, Dämmung und Dachfenster kennt das Programm nicht. Ändern kannst du die Schräge jederzeit, indem du die Wand antippst.",
+    svg: helpRoof,
   },
   sketch: {
     id: "sketch", title: "Haus aufzeichnen",

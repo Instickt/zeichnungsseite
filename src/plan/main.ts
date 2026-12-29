@@ -59,7 +59,7 @@ import { ASSISTANT_DISCLAIMER, assistantFindings, nextStep, type Finding, type F
 import { DEVICE_AREAS, PIPE_AREAS, TOOL_AREAS, area, belongs, elementAreas, inArea, offers } from "./areas";
 import { mountAreas } from "./areaUi";
 import { drawMany, isMany, wallMap } from "./drawMany";
-import { deviceGlyph, deviceScreenSize, drawElement, drawHandles, fittingScale, type DrawCtx } from "./draw";
+import { deviceGlyph, deviceScreenSize, drawElement, drawHandles, drawRoofs, fittingScale, type DrawCtx } from "./draw";
 import { activeLevel, endTaken, freePorts, portMarker, groundLevel, hasLevels, levelBackground, levelById, levelsOf, looseEnds, onLevel, sameLineKind, type FreePort, type Line, type LooseEnd, levelOfElement } from "./levels";
 import { drawFittingPorts, drawLevelMarks } from "./levelDraw";
 import { connectMessage, connectReport } from "./connect";
@@ -73,6 +73,8 @@ import { setupDetectUi } from "./detectUi";
 import { tiltAt } from "./tilt";
 import { setupTilt } from "./tiltUi";
 import { setupSketch } from "./sketchUi";
+import { slopesOf } from "./roof";
+import { setupRoof } from "./roofUi";
 import { setupSmart, type StrokeEnd } from "./smartUi";
 import { LIVE, liveOn } from "../live/config";
 import { setupLivePlan, type LivePlan } from "./livePlan";
@@ -82,7 +84,7 @@ import { lazyDialog } from "./lazyDialog";
 import { setupNetUi } from "./netUi";
 import { drawNet, drawPasses, tidyLabels } from "./netDraw";
 import { applyLinks, captureLinks, deviceAccepts, endPoint, familyOf, lineFam, nearestOn, networkOf, type EndRef, type Links } from "./network";
-import { dragRectCorner, pointInPolygon, reattachOpening, wallBodies } from "./building";
+import { dragRectCorner, pointInPolygon, reattachOpening, snapToWall, wallBodies } from "./building";
 import { LANE_MM, lineShape } from "./runs3d";
 import { alignToWalls, passesOf, trackWall, type WallBody } from "./wallTrack";
 import "../mobile/shell";
@@ -262,7 +264,7 @@ function drawLineSnap(g: SVGGElement, s: LineSnap | null): void {
 }
 
 /* ---------------- Werkzeuge ---------------- */
-type ToolId = "select" | "measure" | "calibrate" | "pipe" | "duct" | "cable" | "fitting" | "device" | "note" | "straighten" | "rect4" | "rectEdges" | "building" | "detect" | "edev" | "elroom" | "stand" | "smart" | "sketch";
+type ToolId = "select" | "measure" | "calibrate" | "pipe" | "duct" | "cable" | "fitting" | "device" | "note" | "straighten" | "rect4" | "rectEdges" | "building" | "detect" | "edev" | "elroom" | "stand" | "smart" | "sketch" | "roof";
 interface PlanTool extends ToolHandler { hint: string; overlay(g: SVGGElement): void }
 
 /** Kunde aus der Betriebs-App, dem dieser Plan zugeordnet ist (leer = keiner) */
@@ -1113,6 +1115,7 @@ const tools: Record<ToolId, PlanTool> = {
   edev: new ElTool(elToolEnv()),
   elroom: new RoomTool(elToolEnv(), (p) => snapPoint(p)),
   stand: null as unknown as PlanTool, // … mit „Standort setzen“
+  roof: null as unknown as PlanTool, // … mit „Dachschräge“
   sketch: null as unknown as PlanTool, // … und Haus aufzeichnen
   smart: null as unknown as PlanTool, // … mit dem Smart Assistenten
   detect: null as unknown as PlanTool, // … und mit der Vorschau von „Aus Grundriss zeichnen“
@@ -1171,7 +1174,7 @@ const building = setupBuildingUi({
   // Wunsch Betreiber: nach dem Platzieren nicht im Modus bleiben, sondern zur Auswahl – Wand gleich verschiebbar
   placed: (id) => { setTool("select"); editor.select(id); },
   pick: (w, ev) => { setTool("select"); tools.select.onDown(w, ev); },
-  fromPlan: () => detect.begin(), sketch: () => sketch.open(),
+  fromPlan: () => detect.begin(), sketch: () => sketch.open(), roof: (id) => roof.open(id),
 });
 tools.building = building.tool;
 /** Ausschnitt zeigen, `bottom`/`left` px bleiben frei für das Fenster */
@@ -1186,12 +1189,23 @@ const sketch = setupSketch({
   host: $("pl-canvas-host"), editor, viewport: () => canvas.viewport, toast, render: () => render(), renderOver: () => renderOver(),
   start: () => { if (viewOnly()) { toast("Du kannst hier gerade nur ansehen.", "error"); return false; } setTool("sketch"); return currentTool === "sketch"; },
   stop: () => { if (currentTool === "sketch") setTool("select"); },
-  devices: () => { setTool("device"); openDevList(); }, show: showArea,
+  devices: () => { setTool("device"); openDevList(); }, roof: () => roof.open(), show: showArea,
   drawPreview: (g, e) => drawElement(g, e, { vp: canvas.viewport, page: editor.page, isSelected: () => false, len: (l) => formatPlanLength(l, editor.page, unit()), fmt: (mm) => formatPlanNumber(mm, "mm") }),
   hold: (on) => { canvas.hold = on; }, isTouch: () => document.documentElement.classList.contains("m"),
   hasPlan: () => !!curBg() || editor.page.elements.some((e) => e.type === "wall" && levelOfElement(editor.page, e).id === activeLevel(editor.page).id),
 });
 tools.sketch = sketch.tool;
+/* ---------- Dachschräge an einer Wand ---------- */
+const roof = setupRoof({
+  host: $("pl-canvas-host"), editor, viewport: () => canvas.viewport, toast, render: () => render(),
+  start: () => { if (viewOnly()) { toast("Du kannst hier gerade nur ansehen.", "error"); return false; } setTool("roof"); return currentTool === "roof"; },
+  stop: () => { if (currentTool === "roof") setTool("select"); },
+  hold: (on) => { canvas.hold = on ? "open" : null; }, isTouch: () => document.documentElement.classList.contains("m"),
+  wallAt: (w) => { const e = building.buildingAt(w); return e?.type === "wall" ? e : snapToWall(editor.page, activeLevel(editor.page).id, w, 24 / canvas.viewport.scale, 100)?.wall ?? null; },
+  show: (bottom, left) => { const P = editor.page.elements.flatMap((e) => (e.type === "wall" && levelOfElement(editor.page, e).id === activeLevel(editor.page).id ? e.points : [])), x = P.map((q) => q.x), y = P.map((q) => q.y); showArea({ x: Math.min(...x), y: Math.min(...y) }, { x: Math.max(...x), y: Math.max(...y) }, bottom, left); },
+  draw: () => document.querySelector<HTMLElement>('[data-ptool="pipe"]')?.click(),
+});
+tools.roof = roof.tool;
 /* ---------- Aus Grundriss zeichnen (Wände, Türen, Fenster erkennen) ---------- */
 const detect = setupDetectUi({
   host: $("pl-canvas-host"), editor, viewport: () => canvas.viewport, toast,
@@ -1244,7 +1258,7 @@ const view3d = lazyView3d(() => editor.page, () => editor.assets, toast, { onSha
   });
 }
 /** ab zwei Ebenen; ein mit der Kamera aufgenommener Raum hat Wände und zählt auch, ebenso Geräte der Heizung */
-function can3d(g: PlanPage): boolean { return hasLevels(g) || g.elements.some((e) => e.type === "pipe" && e.slope) || (smart?.isFree && g.elements.some((e) => e.type === "wall")) || g.elements.some((e) => e.type === "wall" && e.sketched) || (!!g.survey && g.elements.some((e) => e.type === "wall")) || g.elements.some((e) => e.type === "device" && HEAT_DEVICES.includes(e.kind)) || (area() === "elektro" && g.elements.some((e) => e.type === "edev")); }
+function can3d(g: PlanPage): boolean { return hasLevels(g) || g.elements.some((e) => e.type === "pipe" && e.slope) || (smart?.isFree && g.elements.some((e) => e.type === "wall")) || g.elements.some((e) => e.type === "wall" && (e.sketched || e.roof)) || (!!g.survey && g.elements.some((e) => e.type === "wall")) || g.elements.some((e) => e.type === "device" && HEAT_DEVICES.includes(e.kind)) || (area() === "elektro" && g.elements.some((e) => e.type === "edev")); }
 function update3dButton(): void {
   const btn = document.getElementById("pl-3d-open");
   if (!btn) return;
@@ -1310,17 +1324,18 @@ function setTool(t: ToolId): void {
   if (currentTool === "detect" && t !== "detect") detect.leave();
   if (currentTool === "smart" && t !== "smart") smart.leave();
   if (currentTool === "sketch" && t !== "sketch") sketch.leave();
+  if (currentTool === "roof" && t !== "roof") roof.leave();
   if (t !== "select" && t !== "detect") detect.hideOffer();
   currentTool = t;
   canvas.tool = tools[t];
   if (t !== "select") stand.close();
   if (t === "building") { building.activate(); planCmdHelp = "building"; }
-  else if (t === "sketch") planCmdHelp = "sketch";
+  else if (t === "sketch" || t === "roof") planCmdHelp = t;
   else if (t === "stand") planCmdHelp = "stand";
   else if (t === "detect") planCmdHelp = "detect";
   else if (t === "smart") planCmdHelp = smart.isFree ? "freihand" : "smart";
   else if (t === "pipe" || t === "cable") planCmdHelp = t;
-  else if (["building", "detect", "pipe", "cable", "planphoto", "smart", "freihand", "sketch"].includes(planCmdHelp ?? "")) planCmdHelp = null;
+  else if (["building", "detect", "pipe", "cable", "planphoto", "smart", "freihand", "sketch", "roof"].includes(planCmdHelp ?? "")) planCmdHelp = null;
   for (const b of document.querySelectorAll<HTMLButtonElement>("[data-ptool]")) b.setAttribute("aria-pressed", String(b.dataset.ptool === t));
   $("pl-hint").textContent = tools[t].hint;
   if (cur instanceof LineDrawTool) cur.reset();
@@ -1553,6 +1568,8 @@ function render(): void {
     if (many) drawMany(ghost, rest, gctx); else for (const e of rest) drawElement(ghost, e, gctx);
     g.append(ghost);
   }
+  // Dachschrägen gelten für alle Ebenen: Auch oben will man sehen, wo es niedrig wird
+  if (page.layers.gebaeude.visible) drawRoofs(g, slopesOf(page), vp);
   netUi.under(g, dctx);
   let netDone = false;
   const netOnce = () => { if (!netDone) { netDone = true; drawNet(g, dctx, { levelId: lvl.id, visible, labels: netUi.on }); if (el && inEl) { drawRooms(g, dctx); drawCables(g, dctx); } } };
@@ -2739,6 +2756,7 @@ window.addEventListener("keydown", (ev) => {
   else if (key === "escape" && toolBox.shown) toolBox.close();
   else if (key === "escape" && connectOn) setConnect(false);
   else if (key === "escape" && tilt.escape()) { /* Winkel bleibt, wie er war */ }
+  else if (key === "escape" && roof.escape()) { /* Dachschräge bleibt, wie sie war */ }
   else if (key === "escape" && sketch.escape()) { /* Haus aufzeichnen beendet */ }
   else if (key === "escape" && smart.escape()) { /* Smart Assistent beendet */ }
   else if (key === "escape" && detect.escape()) { /* Vorschau „Aus Grundriss zeichnen“ verworfen */ }
@@ -3300,7 +3318,7 @@ function updateScaleGuide(): void {
   if (on) scaleWaiting = asset;
   else if (asset && asset === scaleWaiting) { scaleWaiting = null; setTimeout(() => { if (!viewOnly()) detect.offer(); }, 0); }
   detect.check();
-  smart.check(); sketch.check(); tilt.check();
+  smart.check(); sketch.check(); roof.check(); tilt.check();
   if (scaleGuide.hidden === !on) return;
   scaleGuide.hidden = !on;
   scaleGuide.classList.remove("is-on");
@@ -3369,7 +3387,7 @@ loadAutosavePlan().then((pf) => {
 declare global {
   interface Window { __plan?: unknown }
 }
-window.__plan = { editor, canvas, setTool, fitAll, tools, computeBom, get tool() { return currentTool; }, view3d, building, detect, smart, sketch, netUi, get live() { return live; } };
+window.__plan = { editor, canvas, setTool, fitAll, tools, computeBom, get tool() { return currentTool; }, view3d, building, detect, smart, sketch, roof, netUi, get live() { return live; } };
 
 /* ---------------- Bereiche: Klima, Heizung, Elektro, Lüftung ---------------- */
 function applyArea(): void {

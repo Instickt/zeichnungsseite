@@ -14,7 +14,7 @@ import { parsePlanLength } from "./units";
 
 export interface SketchEnv {
   host: HTMLElement; editor: PlanEditor; viewport: () => Viewport; toast: (t: string, k?: "info" | "error") => void;
-  render: () => void; renderOver: () => void; start: () => boolean; stop: () => void; devices: () => void;
+  render: () => void; renderOver: () => void; start: () => boolean; stop: () => void; devices: () => void; roof: () => void;
   drawPreview: (g: SVGGElement, e: PlanElement) => void; show: (a: Point, b: Point, bottom: number, left: number) => void;
   hold: (on: Hold) => void; isTouch: () => boolean; hasPlan: () => boolean;
 }
@@ -100,7 +100,7 @@ export function setupSketch(env: SketchEnv) {
     };
     paint("open", h("h4", { text: "In die Wand ziehen" }), h("div", { class: "pl-sketch-tiles" }, tile("door", "Tür"), tile("window", "Fenster")),
       help(pick ? `Tipp auf die Wand, wo ${pick === "door" ? "die Tür" : "das Fenster"} hinkommt.` : `Zieh Tür oder Fenster ${env.isTouch() ? "mit dem Finger" : "mit der Maus"} auf eine Wand. Tür antippen dreht sie.`),
-      row(btn("pl-sketch-done", "Fertig", cancel, true), btn("pl-sketch-device", "Gerät setzen", () => { cancel(); env.devices(); })));
+      row(btn("pl-sketch-done", "Fertig", cancel, true), btn("pl-sketch-device", "Gerät setzen", () => { cancel(); env.devices(); })), row(btn("pl-sketch-roof", "Dachschräge", () => { cancel(); env.roof(); })));
   }
   const outside = (e: PointerEvent): boolean => { const r = pop.getBoundingClientRect(), k = env.host.getBoundingClientRect(); return (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) && e.clientX > k.left && e.clientX < k.right && e.clientY > k.top && e.clientY < k.bottom; };
   // Am Handy sitzt das Bauteil über dem Finger, sonst sieht man die Wand nicht

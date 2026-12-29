@@ -46,6 +46,7 @@ export async function renderLevels3d(page: PlanPage, assets: Record<string, stri
   const canvas = document.createElement("canvas");
   canvas.width = width; canvas.height = height;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+  renderer.localClippingEnabled = true;
   renderer.setSize(width, height, false);
   renderer.render(scene, cam);
   // Beschriftung der Ebenen (Name und Höhe) an der linken vorderen Ecke

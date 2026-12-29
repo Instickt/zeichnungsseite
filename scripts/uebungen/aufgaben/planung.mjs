@@ -227,5 +227,26 @@ const hausSkizze = {
   geschafft: ["Fünf Wände und eine Tür stehen im Plan.", "Das Haus ist außen genau 9 m breit und 6 m tief."],
   weiter: "Setz die Geräte und leg die Leitung mit dem [Smart Assistenten].",
 };
-export default [klima, hausSkizze, smart, freihand, mehrere, vrv, decke, angebot, besuch, heizung];
+/** Dachschräge an einer Wand, Leitung darunter entlang */
+const dach = {
+  id: "dachschraege", bereich: "Leitungsplanung", stufe: 2, seite: "planung.html",
+  titel: "Eine Leitung unter der Dachschräge", neu: ["Leitung unter der Dachschräge"],
+  ziel: "Du gibst einer Wand eine Dachschräge und führst die Leitung genau darunter nach oben.",
+  daten: [["Höhe an der Wand", "1,00 m"], ["Dachneigung", "35°"], ["Raumhöhe", "2,50 m"], ["Leitung", "von 0,80 m auf 2,20 m"]],
+  schritte: [
+    { t: "Zeichne ein Haus mit 9 × 6 m, wie in der Übung „Ein Haus ohne Grundriss aufzeichnen“. Tipp dann auf [Gebäudeelemente] und [Dachschräge].",
+      tu: async (k) => { await k.page.evaluate(() => { const P = window.__plan; P.editor.commit("Haus", (pr) => { const g = pr.pages[0], w = (id, a, b, c, d) => g.elements.push({ id, type: "wall", shape: "rect", points: [{ x: a, y: b }, { x: c, y: b }, { x: c, y: d }, { x: a, y: d }], height: 2500 }); w("o", 0, 5760, 9000, 6000); w("u", 0, 0, 9000, 240); w("l", 0, 240, 240, 5760); w("r", 8760, 240, 9000, 5760); }); P.fitAll(); }); await k.klick("#pl-building"); const b = await k.bild({ marken: ["#pl-building", "#pl-bld-roof"], ausschnitt: PLAN }); await k.klick("#pl-bld-roof"); return b; } },
+    { t: "Tipp auf die untere Wand. Wand **1,00**, Neigung **35**, Raum **2,50**. Dann [Übernehmen].", tipp: "Mit dem Haken bekommt die Wand gegenüber dieselbe Schräge.",
+      tu: async (k) => { await k.tipp(await P(k)(4500, 120)); await k.warte(500); await k.page.fill("#pl-roof-knee", "1,00"); await k.page.fill("#pl-roof-angle", "35"); await k.page.fill("#pl-roof-top", "2,50"); const b = await k.bild({ marken: ["#pl-roof-ok"], um: ["#pl-roof-pop"], ausschnitt: PLAN }); await k.klick("#pl-roof-ok"); k.pruefe("Schräge an der Wand", (await elemente(k)).find((e) => e.id === "u").roof?.angle === 35); return b; } },
+    { t: "[Leitung zeichnen], [Doppelleitung], Größe [1/4\" + 3/8\"], dann [Freihand]. Zieh von der niedrigen Wand gerade nach oben in den Raum.",
+      tu: async (k) => { await k.klick("#pl-roof-draw"); await k.warte(300); await k.merke(); await k.klick('#kt-box [data-line="paar"]'); await k.klick('#kt-box [data-size=\'1/4" + 3/8"\']'); await k.klick("#kt-free"); await k.zieh(await P(k)(2000, 420), await P(k)(2000, 4800)); await k.warte(300); return k.bild({ um: ["#pl-smart-pop"], ausschnitt: PLAN }); } },
+    { t: "[Hoch oder runter]: am Anfang **0,80**, am Ende **2,20**, [Weiter]. Dann [Unter dem Dach entlang].",
+      tu: async (k) => { await k.klick("#pl-free-height"); await k.page.fill("#pl-free-h0", "0,80"); await k.page.fill("#pl-free-h1", "2,20"); await k.klick("#pl-free-heights-ok"); const b = await k.bild({ marken: ["#pl-smart-under"], ausschnitt: PLAN }); await k.klick("#pl-smart-under"); return b; } },
+    { t: "Dort steht jetzt „Passt unter die Dachschräge“. [Passt], dann [Zeichnen] und [In 3D ansehen].",
+      tu: async (k) => { k.pruefe("passt darunter", /^Passt/.test(await k.page.textContent("#pl-smart-fit"))); const b = await k.bild({ marken: ["#pl-smart-slope-ok"], um: ["#pl-smart-pop"], ausschnitt: PLAN }); await k.klick("#pl-smart-slope-ok"); await k.klick("#pl-smart-draw"); await k.page.waitForSelector("#pl-free-more"); k.pruefe("Leitung mit 35°", (await elemente(k)).some((e) => e.type === "pipe" && e.slope && Math.abs(Math.hypot(e.points[1].x - e.points[0].x, e.points[1].y - e.points[0].y) - 1999.4) < 2)); return b; } },
+  ],
+  geschafft: ["Die Leitung steigt mit 35° unter dem Dach an, das schräge Stück ist 2,44 m lang.", "In 3D siehst du das Dach und die Leitung darunter."],
+  weiter: "Tipp die Leitung an und dreh sie mit [Winkel ändern] steiler. Das Programm sagt dir, wenn sie ans Dach stößt.",
+};
+export default [klima, hausSkizze, dach, smart, freihand, mehrere, vrv, decke, angebot, besuch, heizung];
 export { klima, decke, heizung };

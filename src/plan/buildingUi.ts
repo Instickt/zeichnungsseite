@@ -46,6 +46,8 @@ export interface BuildingEnv {
   fromPlan: () => void;
   /** Haus grob mit dem Finger aufzeichnen */
   sketch: () => void;
+  /** Dachschräge an einer Wand (ohne Angabe: Wand antippen) */
+  roof: (wallId?: string) => void;
 }
 
 const h = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...children: (Node | string)[]) => {
@@ -127,7 +129,9 @@ export function setupBuildingUi(env: BuildingEnv) {
     auto.addEventListener("click", () => env.fromPlan());
     const free = h("button", { type: "button", id: "pl-bld-sketch", class: "pl-bld-auto", title: "Wände grob mit Finger oder Maus ziehen, dann Breite und Wandstärke eingeben", text: "Haus aufzeichnen" });
     free.addEventListener("click", () => env.sketch());
-    bar.replaceChildren(auto, free, ...parts);
+    const roof = h("button", { type: "button", id: "pl-bld-roof", class: "pl-bld-auto", title: "Wand antippen, dann Höhe an der Wand und Dachneigung eingeben", text: "Dachschräge" });
+    roof.addEventListener("click", () => env.roof());
+    bar.replaceChildren(auto, free, roof, ...parts);
   }
   function pickKind(k: Kind): void {
     kind = k;
@@ -431,7 +435,7 @@ export function setupBuildingUi(env: BuildingEnv) {
       const fields: { id: string; label: string; unit: "m" | "cm"; value: number | null; required: boolean }[] = [{ id: "pl-bld-height", label: "Höhe der Wand", unit: "m", value: e.height, required: true }];
       if (rect) fields.push({ id: "pl-bld-thick", label: "Wandstärke (Breite)", unit: "cm", value: Math.round(rectThickness(e.points)), required: true });
       openPop(at, "Wand ändern", fields,
-        [...(e.auto ? [h("p", { class: "pl-bld-pop-help", text: e.auto.room ? "Aus dem Kamera-Aufmaß: Länge ungefähr, die Wandstärke ist nur Anschauung, wenn sie nicht eingetragen wurde." : "Aus dem Kamera-Aufmaß, nur zur Anschauung: Länge und Höhe sind nicht gemessen, die Wandstärke nur, wenn sie beim Durchbruch eingetragen wurde." })] : []), h("p", { class: "pl-bld-pop-help", text: rect ? "Breite auch ziehen: an den runden Eckpunkten ziehen, die Wand bleibt rechteckig. Ganze Wand ziehen = verschieben." : "Eckpunkte verschieben: an den runden Punkten ziehen. Ganze Wand ziehen = verschieben." })],
+        [...(e.auto ? [h("p", { class: "pl-bld-pop-help", text: e.auto.room ? "Aus dem Kamera-Aufmaß: Länge ungefähr, die Wandstärke ist nur Anschauung, wenn sie nicht eingetragen wurde." : "Aus dem Kamera-Aufmaß, nur zur Anschauung: Länge und Höhe sind nicht gemessen, die Wandstärke nur, wenn sie beim Durchbruch eingetragen wurde." })] : []), h("p", { class: "pl-bld-pop-help", text: rect ? "Breite auch ziehen: an den runden Eckpunkten ziehen, die Wand bleibt rechteckig. Ganze Wand ziehen = verschieben." : "Eckpunkte verschieben: an den runden Punkten ziehen. Ganze Wand ziehen = verschieben." }), ...(rect ? [roofBtn(id, !!e.roof)] : [])],
         ([v, t]) => {
           if (rect && t !== null && t !== undefined && t < 10) return "Bitte eine Wandstärke ab 1 cm eingeben.";
           set("Wand ändern", (x) => { (x as Wall).height = v; if (rect && t) (x as Wall).points = setRectThickness((x as Wall).points, t); fitAllOpenings(active(editor.project), x.id); });
@@ -457,6 +461,7 @@ export function setupBuildingUi(env: BuildingEnv) {
         ([w, hh, s]) => { set("Fenster ändern", (x) => { (x as Opening).width = w; (x as Opening).height = hh; (x as Opening).sill = s; fitOpening(active(editor.project), x as Opening); }); return null; });
     }
   }
+  const roofBtn = (id: string, had: boolean): HTMLElement => { const b = h("button", { type: "button", id: "pl-bld-pop-roof", text: had ? "Dachschräge ändern" : "Dachschräge an dieser Wand" }); b.addEventListener("click", () => { closePop(true); env.roof(id); }); return b; };
   function fitAllOpenings(page: PlanPage, wallId: string): void {
     for (const o of page.elements) if (o.type === "opening" && o.wallId === wallId) fitOpening(page, o);
   }
@@ -493,7 +498,7 @@ export function setupBuildingUi(env: BuildingEnv) {
     env.host.addEventListener("pointerdown", (ev) => {
       down = null;
       if (ev.button !== 0 || ev.ctrlKey || ev.metaKey || ev.shiftKey || (ev.target as Element).closest?.(".pl-bld-pop, .pl-bld-bar, .pl-mm, .pl-float")) return;
-      const svg = env.host.querySelector("svg");
+      const svg = env.host.querySelector(":scope > svg"); // nicht das Bild auf einem Knopf
       if (!svg) return;
       const r = svg.getBoundingClientRect();
       const e = buildingAt(env.viewport().toWorld({ x: ev.clientX - r.left, y: ev.clientY - r.top }));
