@@ -79,5 +79,18 @@ describe("Mehrere Fenster und Klicks", () => {
 describe("Eindeutige Antworten", () => {
   it("Ausverkauftes fehlt, der Rest kommt an", async () => { shop.gone = "b"; const o = await put({ a: 2, b: 1 }); expect(o).toMatchObject({ kind: "ok", failed: ["b"] }); expect(shop.lines.get("a")).toBe(2); expect(shareOf("p")?.items).toEqual({ a: 2 }); expect(openNote()).toBeNull(); });
   it("mehr im Korb als erwartet wird gesagt", async () => { const add = shop.add; shop.add = async (l) => { await add(l); shop.lines.set("a", 4); return shop.cart(); }; expect(await put({ a: 2 })).toMatchObject({ kind: "ok", extra: ["a"] }); });
+  it("Shop kürzt still: zählt nur einmal, der Rest lässt sich nachlegen und entfernen", async () => {
+    const add = shop.add; shop.add = async (l) => { await add(l); shop.lines.set("a", 1); return shop.cart(); };
+    expect(await put({ a: 2 })).toMatchObject({ kind: "ok", failed: ["a"] }); expect(shareOf("p")?.items).toEqual({ a: 1 });
+    await put({ a: 2 }); expect(shop.lines.get("a")).toBe(2); await put({}); expect(shop.lines.get("a") ?? 0).toBe(0);
+  });
+  it("Klärung abgelehnt oder nicht gewünscht: eigene Stücke des Kunden bleiben seine", async () => {
+    for (const total of [5, 4]) {
+      shop = new Shop(); localStorage.removeItem(OPEN_KEY); const plan = `t${total}`; shop.lines.set("a", 3); await put({ a: 1 }, plan); expect(shop.lines.get("a")).toBe(4);
+      shop.lose = "davor"; const d = doubtOf(await put({ a: 2 }, plan)); const set = shop.set; shop.set = () => Promise.reject(Object.assign(new Error("nein"), { status: 400 }));
+      await settle(shop, d, { a: total }); shop.set = set; expect(shop.lines.get("a")).toBe(4); expect(shareOf(plan)?.items).toEqual({ a: 1 });
+      await put({}, plan); expect(shop.lines.get("a")).toBe(3);
+    }
+  });
   it("Angabe aus der alten Fassung zählt weiter", async () => { shop.lines.set("a", 3); const o = await putPlan(shop, "alt", { a: 1 }, {}, { cart: "k1", items: { a: 2 } }); expect(o.kind).toBe("ok"); expect(shop.lines.get("a")).toBe(2); });
 });

@@ -12,7 +12,7 @@ import { Unsure, changes, refused, type Cart, type CartApi, type Wanted } from "
 /** Was ein Plan in welchen Korb gelegt hat */
 export interface Share { cart: string; items: Wanted }
 /** Zettel zu einer Änderung, die der Shop noch nicht bestätigt hat */
-export interface Open { plan: string; /** leer = es gab noch keinen Korb */ cart: string; before: Wanted; target: Wanted; want: Wanted; names: Record<string, string> }
+export interface Open { plan: string; /** leer = es gab noch keinen Korb */ cart: string; before: Wanted; target: Wanted; want: Wanted; /** so viele im Korb gehören nicht zum Plan */ others: Wanted; names: Record<string, string> }
 export interface Doubt { open: Open; /** liegt jetzt im Korb */ have: Wanted }
 export type Outcome =
   | { kind: "ok"; cart: Cart | null; failed: string[]; /** mehr im Korb als erwartet */ extra: string[] }
@@ -75,6 +75,9 @@ async function stuck(api: CartApi, e: unknown): Promise<Outcome> {
   return doubt ? { kind: "doubt", doubt } : { kind: "ok", cart, failed: [], extra: [] };
 }
 
+/** Anteil des Plans: höchstens der Bedarf und nie Stücke, die der Kunde selbst hineingelegt hat */
+const own = (want: number, have: number, others: number) => Math.max(0, Math.min(want, have - others));
+
 /** Den Bedarf des Plans in den Korb legen. `mine` alt siehe shareOf. */
 export const putPlan = (api: CartApi, plan: string, want: Wanted, names: Record<string, string>, old: Share | null = null): Promise<Outcome> => alone(async () => {
   const seen = await look(api); if (seen.doubt) return { kind: "doubt", doubt: seen.doubt };
@@ -84,14 +87,14 @@ export const putPlan = (api: CartApi, plan: string, want: Wanted, names: Record<
   for (const x of todo.set) target[line(x.id)] = x.quantity;
   for (const id of todo.drop) target[line(id)] = 0;
   const touched = Object.keys(target);
-  if (touched.length) save(OPEN_KEY, { plan, cart: cart?.id ?? "", before: pickHave(cart, touched), target, want, names: Object.fromEntries(touched.map((k) => [k, names[k] ?? ""])) } satisfies Open);
+  if (touched.length) save(OPEN_KEY, { plan, cart: cart?.id ?? "", before: pickHave(cart, touched), target, want, others: Object.fromEntries(touched.map((k) => [k, target[k] - (want[k] ?? 0)])), names: Object.fromEntries(touched.map((k) => [k, names[k] ?? ""])) } satisfies Open);
   let done: Awaited<ReturnType<typeof apply>>;
   try { done = await apply(api, cart, todo); } catch (e) { return stuck(api, e); }
   // Der Shop kann eine Menge stillschweigend kürzen, deshalb zählt nur, was wirklich im Korb liegt
   const now: Wanted = {}, failed: string[] = [], extra: string[] = [];
   for (const key of new Set([...Object.keys(want), ...touched])) {
     const have = amount(done.cart, key), aim = target[key] ?? have;
-    const n = done.no.has(key) ? Math.min(mine[key] ?? 0, have) : Math.max(0, Math.min(want[key] ?? 0, have) - Math.max(0, aim - have));
+    const n = done.no.has(key) ? Math.min(mine[key] ?? 0, have) : own(want[key] ?? 0, have, aim - (want[key] ?? 0));
     if (n) now[key] = n;
     if (done.no.has(key) || have < aim) failed.push(key); else if (have > aim) extra.push(key);
   }
@@ -115,7 +118,7 @@ export const settle = (api: CartApi, seen: Doubt, total: Wanted): Promise<Outcom
   try { done = await apply(api, cart, todo); } catch (e) { return stuck(api, e); }
   const now: Wanted = {}, failed: string[] = [], extra: string[] = [];
   for (const k of new Set([...keys, ...Object.keys(open.want)])) {
-    const q = amount(done.cart, k), n = Math.min(open.want[k] ?? 0, q); if (n) now[k] = n;
+    const q = amount(done.cart, k), n = own(open.want[k] ?? 0, q, open.others[k] ?? 0); if (n) now[k] = n;
     if (!keys.includes(k)) continue;
     const aim = total[k] ?? have[k]; if (q < aim) failed.push(k); else if (q > aim) extra.push(k);
   }
