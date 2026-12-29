@@ -3,7 +3,7 @@
  * Eigene SVG-Animationen; Zahlen und Namen darin sind Beispiele.
  */
 import { CURSOR, anim, move, ripple, svgFrame, txt, type HelpStep } from "../guide";
-import { help3d, helpBuilding, helpDetect, helpPlanPhoto, helpFree, helpSmart } from "./buildingHelp";
+import { help3d, helpBuilding, helpDetect, helpPlanPhoto, helpFree, helpSketch, helpSmart } from "./buildingHelp";
 import { KLIMA_HELP } from "../klima/help";
 import { ELEKTRO_HELP } from "../elektro/help";
 import { helpAppCustomer, helpCustomer } from "./overviewHelp";
@@ -244,6 +244,13 @@ export const CMD_HELP_PLAN: Record<string, HelpStep> = {
     why: "Du musst nicht jeden Punkt selbst setzen, und die Längen stehen sofort da. Bei VRV setzt der Assistent Abzweiger und Rohrgrößen und prüft die Grenzen.",
     important: "Das Programm kennt nur, was im Plan steht. Prüf vor dem Bohren, ob in der Wand Leitungen oder Stahlträger liegen. Kondensat braucht Gefälle, sonst eine Pumpe.",
     svg: helpSmart,
+  },
+  sketch: {
+    id: "sketch", title: "Haus aufzeichnen",
+    text: "Zieh die Wände grob mit dem Finger oder der Maus: erst außen herum, dann die Wände dazwischen. Das Programm macht gerade Wände daraus. Danach gibst du die Breite vom Haus und die Wandstärken ein. Zum Schluss ziehst du Türen und Fenster in die Wände.",
+    why: "Du kannst sofort planen, auch wenn es keinen Grundriss gibt.",
+    important: "Die Breite macht den Maßstab, die Tiefe kommt aus der Skizze. Miss sie nach und ändere sie, wenn sie nicht stimmt. Schräge und runde Wände zeichnest du über „Gebäudeelemente“.",
+    svg: helpSketch,
   },
   freihand: {
     id: "freihand", title: "Freihand",

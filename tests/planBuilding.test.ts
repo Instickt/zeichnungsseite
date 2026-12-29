@@ -134,11 +134,12 @@ describe("Gebäudeelemente – Durchgänge", () => {
   it("Wände, Türen und Decken überstehen Speichern und Laden", () => {
     const p = emptyPlanProject();
     const page = p.pages[0];
-    page.elements.push(wall(), { ...door(), flip: 3 } as Opening);
+    page.elements.push({ ...wall(), sketched: true }, { ...door(), flip: 3 } as Opening);
     const back = parsePlan(serializePlan({ project: p, assets: {} })).project;
     const els = back.pages[0].elements;
     expect(els.map((e) => e.type)).toEqual(["wall", "opening"]);
     expect((els[1] as Opening).flip).toBe(3);
+    expect((els[0] as Wall).sketched).toBe(true); // 3D bleibt nach dem Laden da
     // Öffnung ohne Wand wird verworfen
     const p2 = emptyPlanProject();
     p2.pages[0].elements.push(door());

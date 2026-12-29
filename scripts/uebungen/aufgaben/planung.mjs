@@ -207,5 +207,25 @@ const freihand = {
   geschafft: ["In der Stückliste stehen rund 6,8 m Doppelleitung. Schräg gemessen ist sie länger als in der Draufsicht."],
   weiter: "Tipp die Leitung an, wähl [Winkel ändern] und stell sie auf senkrecht.",
 };
-export default [klima, smart, freihand, mehrere, vrv, decke, angebot, besuch, heizung];
+const hausSkizze = {
+  id: "skizze", bereich: "Leitungsplanung", stufe: 1, seite: "planung.html",
+  titel: "Ein Haus ohne Grundriss aufzeichnen", neu: ["Haus aufzeichnen, ganz ohne Grundriss"],
+  ziel: "Du ziehst vier Außenwände und eine Innenwand grob auf, gibst die Breite ein und setzt eine Tür.",
+  daten: [["Haus außen", "9 × 6 m"], ["Außenwand", "24 cm"], ["Innenwand", "12 cm"], ["Wandhöhe", "2,50 m"]],
+  schritte: [
+    { t: "Tipp auf [Gebäudeelemente] und dann auf [Haus aufzeichnen].",
+      tu: async (k) => { await k.klick("#pl-building"); const b = await k.bild({ marken: ["#pl-building", "#pl-bld-sketch"], ausschnitt: [205, 40, 960, 600] }); await k.klick("#pl-bld-sketch"); return b; } },
+    { t: "Zieh mit gedrückter Maus die vier Außenwände. Sie dürfen schief sein, das Programm macht sie gerade.",
+      tu: async (k) => { for (const [a, b] of [[[380, 230], [900, 236]], [[900, 236], [895, 480]], [[895, 480], [384, 476]], [[384, 476], [380, 230]]]) await k.zieh({ x: a[0], y: a[1] }, { x: b[0], y: b[1] }); await k.warte(300); k.pruefe("Umriss ist zu", /Außen ist zu/.test(await k.page.textContent("#pl-sketch-pop"))); return k.bild({ um: ["#pl-sketch-pop"], ausschnitt: PLAN }); } },
+    { t: "Zieh dazwischen eine Wand von oben nach unten, dann [Weiter].",
+      tu: async (k) => { await k.zieh({ x: 690, y: 238 }, { x: 694, y: 474 }); const b = await k.bild({ marken: ["#pl-sketch-next"], ausschnitt: PLAN }); await k.klick("#pl-sketch-next"); return b; } },
+    { t: "Breite außen **9**, Tiefe außen **6**. Außenwand **24** und Innenwand **12** stehen schon da. Dann [Wände übernehmen].",
+      tu: async (k) => { await k.page.fill("#pl-sketch-width", "9"); await k.page.fill("#pl-sketch-depth", "6"); await k.page.fill("#pl-sketch-outer", "24"); await k.page.fill("#pl-sketch-inner", "12"); const b = await k.bild({ marken: ["#pl-sketch-ok"], um: ["#pl-sketch-pop"], ausschnitt: PLAN }); await k.klick("#pl-sketch-ok"); k.pruefe("fünf Wände", (await elemente(k)).filter((e) => e.type === "wall").length === 5); return b; } },
+    { t: "Tipp auf [Tür] und dann auf die Innenwand. Du kannst die Tür auch direkt aus dem Fenster in die Wand ziehen. [Fertig].", tipp: "Ein Klick auf die Tür dreht sie.",
+      tu: async (k) => { await k.klick("#pl-sketch-door"); const w = (await elemente(k)).filter((e) => e.type === "wall").find((e) => Math.abs(e.points[1].x - e.points[0].x) < 200), m = await P(k)((w.points[0].x + w.points[1].x) / 2, (w.points[0].y + w.points[2].y) / 2); await k.tipp(m); const b = await k.bild({ marken: [m, "#pl-sketch-done"], ausschnitt: PLAN }); k.pruefe("Tür sitzt in der Innenwand", (await elemente(k)).some((e) => e.type === "opening" && e.wallId === w.id)); await k.klick("#pl-sketch-done"); k.zielbild = await k.bild({ ausschnitt: PLAN, form: 560 / 480 }); return b; } },
+  ],
+  geschafft: ["Fünf Wände und eine Tür stehen im Plan.", "Das Haus ist außen genau 9 m breit und 6 m tief."],
+  weiter: "Setz die Geräte und leg die Leitung mit dem [Smart Assistenten].",
+};
+export default [klima, hausSkizze, smart, freihand, mehrere, vrv, decke, angebot, besuch, heizung];
 export { klima, decke, heizung };

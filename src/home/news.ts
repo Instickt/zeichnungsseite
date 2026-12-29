@@ -17,6 +17,16 @@ export const NEWS: NewsItem[] = [
   {
     date: "2026-12-29",
     area: "Leitungsplanung",
+    title: "Haus aufzeichnen, ganz ohne Grundriss",
+    text: "Zieh die Wände grob mit dem Finger oder der Maus: erst außen herum, dann dazwischen. Das Programm macht gerade Wände daraus und fragt nach Breite und Wandstärke. Danach ziehst du Türen und Fenster einfach in die Wand.",
+    image: "./news/haus-aufzeichnen.webp",
+    imageAlt: "Drei Handybilder: grob gezogene Wände, Fenster mit Breite und Wandstärke und eine Tür, die in die Innenwand gezogen wird",
+    href: "./planung.html",
+    linkText: "Zur Leitungsplanung",
+  },
+  {
+    date: "2026-12-29",
+    area: "Leitungsplanung",
     title: "Projektrabatt steht schon im Plan",
     text: "Der Warenkorb aus dem Leitungsplan zeigt dir jetzt gleich den Projektrabatt vom Shop: mit Prozent, Betrag und der neuen Summe. Je mehr dein Projekt braucht, desto höher ist der Rabatt. Auch der Preis am Warenkorb-Knopf ist schon der reduzierte.",
     image: "./news/projektrabatt.webp",

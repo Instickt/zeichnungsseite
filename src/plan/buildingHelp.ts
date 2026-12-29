@@ -67,6 +67,17 @@ export function helpSmart(): string {
     "Smart Assistent: grob ziehen, die Leitung legt sich an die Wand, Durchbruch und Länge erscheinen");
 }
 
+/** Haus aufzeichnen: grober Umriss, dann gerade Wände mit Maß, dann eine Tür in die Wand. */
+export function helpSketch(): string {
+  const show = (at: number, to: number, body: string) => `<g opacity="0">${anim("opacity", "0;0;1;1;0;0", `0;${Math.max(0.001, at)};${at + 0.03};${to};${to + 0.005};1`)}${body}</g>`;
+  const draw = (d: string, from: number, to: number) => `<path d="${d}" fill="none" stroke="#3f8ff0" stroke-width="5" stroke-opacity="0.6" stroke-linecap="round" stroke-linejoin="round" pathLength="100" stroke-dasharray="100 100" stroke-dashoffset="100">${anim("stroke-dashoffset", "100;100;0;0", `0;${from};${to};1`)}</path>`;
+  return svgFrame(show(0, 0.46, draw("M52 40Q110 34 160 40T226 38Q222 80 228 124Q150 130 110 124T50 126Q56 84 52 42", 0.04, 0.3) + draw("M142 42Q138 84 143 122", 0.33, 0.42)) +
+    show(0.48, 0.99, `<path d="M48 36H232V130H48ZM57 45V121H137V45ZM142 45V121H223V45Z" fill="#8d95a1" fill-rule="evenodd"/>`) +
+    show(0.52, 0.72, `<path d="M48 22V32M48 27H232M232 22V32" stroke="#4a5260" stroke-width="1.5" fill="none"/>${txt(122, 19, "9,00 m", 11, "#4a5260", 700)}`) +
+    show(0.86, 0.99, `<path d="M137 72H142V96H137Z" fill="#fff"/><path d="M137 96H113A24 24 0 0 1 137 72" fill="none" stroke="#e0a800" stroke-width="2.5"/>`) +
+    `<g opacity="0">${anim("opacity", "0;0;1;1;0;0", "0;0.72;0.74;0.88;0.9;1")}<g>${move("200 150;200 150;140 86;140 86", "0;0.74;0.85;1")}${CURSOR}</g></g>`, "Haus aufzeichnen: grob außen herum ziehen, Breite eingeben, dann eine Tür in die Wand ziehen");
+}
+
 /** Freihand: grober Strich, sauberer Weg, dann schräg hoch mit drehbarem Pfeil. */
 export function helpFree(): string {
   const show = (at: number, to: number, body: string) => `<g opacity="0">${anim("opacity", "0;0;1;1;0;0", `0;${at};${at + 0.03};${to};${Math.min(1, to + 0.01)};1`)}${body}</g>`;
