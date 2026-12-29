@@ -172,8 +172,10 @@ export function riserOf(page: PlanPage, e: PlanElement): Riser | null {
   if (!from || !isLine(from)) return null;
   const fromLevel = levelOfElement(page, from), toLevel = levelOfElement(page, e);
   // schräges oder senkrechtes Stück: endet auf seiner eigenen Höhe
-  const z0 = from.slope ? (e.join.atStart ? from.heights.start : from.heights.end) ?? fromLevel.height : fromLevel.height;
-  const z1 = e.slope ? e.heights.start ?? toLevel.height : toLevel.height;
+  // auf derselben Ebene zählt neben einem senkrechten Stück auch die eingetragene Höhe der waagrechten Leitung
+  const near = fromLevel.id === toLevel.id && !!(from.slope || e.slope);
+  const z0 = from.slope || near ? (e.join.atStart ? from.heights.start : from.heights.end) ?? fromLevel.height : fromLevel.height;
+  const z1 = e.slope || near ? e.heights.start ?? toLevel.height : toLevel.height;
   return { line: e, from, point: e.points[0], fromLevel, toLevel, length: Math.abs(z1 - z0) };
 }
 

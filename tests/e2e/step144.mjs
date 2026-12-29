@@ -18,7 +18,7 @@ for (const [tag, width, height, m] of [["pc", 1440, 860, false], ["handy", 412, 
   const line = async (y) => { await tapAt(host.x + 60, y); await p.waitForTimeout(350); await tapAt(host.x + host.width - 90, y); await p.waitForTimeout(350); await p.evaluate(() => { const t = window.__plan.tools[window.__plan.tool]; t.finish(); }); await p.waitForTimeout(150); };
   await tool("pipe"); r.check(`${tag}: Auswahl für die Leitung ganz im Bild, nichts vorgewählt`, (await p.isVisible("#kt-box")) && (await inside("#kt-box")) && (await p.textContent("#kt-box .kt-chip.on")) === "offen lassen"); await shot("leitung");
   if (m) r.check(`${tag}: Fingerziele`, await p.evaluate(() => [...document.querySelectorAll("#kt-box button")].every((b) => b.getBoundingClientRect().height >= 44)));
-  await p.click('#kt-box [data-size=\'1/4" + 3/8"\']'); await p.click("#kt-go"); r.check(`${tag}: „Loszeichnen“ gibt den Plan frei, Werkzeug bleibt an`, !(await p.isVisible("#kt-box")) && (await p.evaluate(() => window.__plan.tool)) === "pipe");
+  await p.click('#kt-box [data-size=\'1/4" + 3/8"\']'); await p.click("#kt-go"); r.check(`${tag}: „Punkt für Punkt“ gibt den Plan frei, Werkzeug bleibt an`, !(await p.isVisible("#kt-box")) && (await p.evaluate(() => window.__plan.tool)) === "pipe");
   await line(y0); await shot("menue"); await p.evaluate(() => document.querySelector("#pl-mm-apply")?.click()); await p.waitForTimeout(200);
   let e = await els(), kinds = Object.fromEntries(e.filter((x) => x.type === "pipe").map((x) => [x.kind, [x.dimension, x.diameter]]));
   r.check(`${tag}: Saug- und Flüssigkeitsleitung haben ihre Größe`, JSON.stringify(kinds) === JSON.stringify({ "kaelte-saug": ['3/8"', 9.52], "kaelte-fluessig": ['1/4"', 6.35] }), JSON.stringify(kinds));

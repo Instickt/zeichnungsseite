@@ -17,6 +17,16 @@ export const NEWS: NewsItem[] = [
   {
     date: "2026-12-29",
     area: "Leitungsplanung",
+    title: "Smart Assistent legt die Klimaleitung",
+    text: "Sag, ob du Single-Split oder Multisplit baust, und trag die Höhen der Geräte ein. Der Assistent geht mit dir jede Leitung einzeln durch und schlägt den Weg an der Wand entlang vor. Du ziehst ihn grob anders, tippst auf die Wand für den Durchbruch und schiebst den Punkt dorthin, wo es hoch- oder runtergeht.",
+    image: "./news/smart-assistent.webp",
+    imageAlt: "Drei Handybilder: Frage nach Single-Split oder Multisplit, vorgeschlagener Weg an der Wand und Punkt für das senkrechte Stück",
+    href: "./planung.html",
+    linkText: "Zur Leitungsplanung",
+  },
+  {
+    date: "2026-12-29",
+    area: "Leitungsplanung",
     title: "Papierplan abfotografieren, Wände nachfahren",
     text: "Leg den Grundriss hin und mach ein Foto. Das Programm findet das Blatt, zieht es gerade und macht das Papier hell. Du trägst ein Maß ein, dann erkennt es Wände, Türen und Fenster von selbst. Oder du fährst mit dem Finger an einer Wand entlang, und sie rastet auf der Linie ein.",
     image: "./news/plan-foto.webp",

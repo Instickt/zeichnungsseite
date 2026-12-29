@@ -21,7 +21,7 @@ const klima = {
       tu: async (k) => { const m = P(k); await k.tipp(await m(6500, 6000)); await k.klick("#pl-mm-units-1"); await k.feld("#pl-mm-w", "800"); await k.feld("#pl-mm-d", "300"); await k.klick("#pl-mm-wall"); const b = await k.bild({ marken: ["#pl-mm-units-1", "#pl-mm-w", "#pl-mm-d", "#pl-mm-wall", "#pl-mm-done"], ausschnitt: [330, 230, 700, 437] }); await k.klick("#pl-mm-done"); return b; } },
     { t: "Genauso das [Wandgerät]: wieder [Geräte], dann rechts von der Wand setzen, 4 m vom Außengerät entfernt. Breite **800**, Tiefe **220**, [Fertig].",
       tu: async (k) => { await geraet(k, "wandgeraet", await P(k)(10500, 6000), "800", "220"); const b = await k.bild({ marken: ["#pl-mm-w", "#pl-mm-d", "#pl-mm-done"], ausschnitt: PLAN }); await k.klick("#pl-mm-done"); return b; } },
-    { t: "Wähle [Klimaleitung]. [Doppelleitung] und Größe **1/4\" + 3/8\"** antippen, dann [Loszeichnen].",
+    { t: "Wähle [Klimaleitung]. [Doppelleitung] und Größe **1/4\" + 3/8\"** antippen, dann [Punkt für Punkt].",
       tu: async (k) => { await k.klick('[data-ptool="pipe"]'); await k.klick(`#kt-box [data-size='1/4" + 3/8"']`); await k.warte(400); const b = await k.bild({ marken: ['[data-ptool="pipe"]', "#kt-box [data-way=doppel]", `#kt-box [data-size='1/4" + 3/8"']`, "#kt-go"], ausschnitt: [205, 60, 700, 437] }); await k.klick("#kt-go"); return b; } },
     { t: "Tipp erst auf das Außengerät, dann auf das Wandgerät. Die Leitung rastet an beiden ein, du siehst „Anschluss an WG 1“. Mit [Setzen] abschließen.",
       tu: async (k) => { const m = P(k); await k.tipp(await m(6500, 6000)); await k.tipp(await m(10500, 6000)); const b = await k.bild({ marken: [await m(6500, 6000), await m(10500, 6000), "#pl-float-set"], ausschnitt: [330, 230, 800, 500] }); await k.klick("#pl-float-set"); return b; } },
@@ -46,7 +46,7 @@ const decke = {
   schritte: [
     { t: "Zeichne wie in „Klimaanlage fürs Büro“ eine Wand mit **2,8** m Höhe und setz links davon das [Außengerät], 800 × 300 mm.",
       tu: async (k) => { const m = P(k); await k.klick("#pl-zoom-in"); await k.klick("#pl-zoom-in"); await k.klick("#pl-building"); await k.zieh(await m(8000, 4000), await m(8250, 8000)); await k.feld("#pl-bld-height", "2,8"); await k.klick("#pl-devices"); await k.merke(); await k.klick("#pl-dev-aussengeraet"); await k.tipp(await m(6500, 6000)); await k.feld("#pl-mm-w", "800"); await k.feld("#pl-mm-d", "300"); await k.klick("#pl-mm-done"); return k.bild({ marken: [], ausschnitt: [230, 60, 800, 500] }); } },
-    { t: "Wähle [Klimaleitung], **1/4\" + 3/8\"**, [Loszeichnen]. Tipp auf das Außengerät und dann auf eine Stelle kurz vor der Wand. Dort [Setzen], im nächsten Fenster [Nur die Doppelleitung].",
+    { t: "Wähle [Klimaleitung], **1/4\" + 3/8\"**, [Punkt für Punkt]. Tipp auf das Außengerät und dann auf eine Stelle kurz vor der Wand. Dort [Setzen], im nächsten Fenster [Nur die Doppelleitung].",
       tu: async (k) => { const m = P(k); await k.klick('[data-ptool="pipe"]'); await k.klick(`#kt-box [data-size='1/4" + 3/8"']`); await k.merke(); await k.klick("#kt-go"); await k.tipp(await m(6500, 6000)); await k.tipp(await m(7500, 6000)); const b = await k.bild({ marken: [await m(6500, 6000), await m(7500, 6000), "#pl-float-set"], ausschnitt: [330, 230, 640, 400] }); await k.klick("#pl-float-set"); await k.merke(); await k.klick("#pl-mm-none"); return b; } },
     { t: "Tipp oben rechts am Plan auf [Ebene hinzufügen]. Höhe über Fußboden **2,5**, Name **Decke**, dann [Ebene anlegen].",
       tu: async (k) => { await k.klick("#pl-level-add"); await k.page.fill("#pl-level-new-height", "2,5"); await k.page.fill("#pl-level-new-name", "Decke"); await k.warte(1500); const b = await k.bild({ marken: ["#pl-level-new-height", "#pl-level-new-name", "#pl-level-new-ok"], um: ["#pl-level-dlg"] }); await k.klick("#pl-level-new-ok"); k.pruefe("zwei Ebenen", (await k.page.evaluate(() => window.__plan.editor.page.levels?.length)) === 2); return b; } },
@@ -135,7 +135,7 @@ const mehrere = {
       tu: async (k) => { const m = P(k); await k.klick("#pl-zoom-in"); await k.klick("#pl-zoom-in"); await k.klick("#pl-devices"); await k.merke(); await k.klick("#pl-dev-aussengeraet"); await k.tipp(await m(6500, 6000)); await k.klick("#pl-mm-units-2"); const b = await k.bild({ marken: ["#pl-mm-units-2", "#pl-mm-done"], ausschnitt: PLAN }); await k.klick("#pl-mm-done"); k.pruefe("Außengerät für zwei", (await elemente(k)).some((e) => e.units === 2)); return b; } },
     { t: "Setz zwei Wandgeräte, je 800 × 220 mm: eins 4 m rechts vom Außengerät, das andere 2 m rechts und 2 m weiter oben.",
       tu: async (k) => { const m = P(k); await geraet(k, "wandgeraet", await m(10500, 6000), "800", "220"); await k.klick("#pl-mm-done"); await geraet(k, "wandgeraet", await m(8500, 8000), "800", "220"); await k.klick("#pl-mm-done"); return k.bild({ marken: [await m(10500, 6000), await m(8500, 8000)], ausschnitt: PLAN }); } },
-    { t: "Zeichne mit [Klimaleitung], **1/4\" + 3/8\"**, [Loszeichnen] vom Außengerät zum rechten Wandgerät. [Setzen], dann Haken bei [Läuft im Kabelkanal] und [Übernehmen].",
+    { t: "Zeichne mit [Klimaleitung], **1/4\" + 3/8\"**, [Punkt für Punkt] vom Außengerät zum rechten Wandgerät. [Setzen], dann Haken bei [Läuft im Kabelkanal] und [Übernehmen].",
       tu: async (k) => { const m = P(k); await k.klick('[data-ptool="pipe"]'); await k.klick(`#kt-box [data-size='1/4" + 3/8"']`); await k.merke(); await k.klick("#kt-go"); await k.tipp(await m(6500, 6000)); await k.tipp(await m(10500, 6000)); await k.klick("#pl-float-set"); await k.page.locator("#pl-mm-duct").check({ force: true }); const b = await k.bild({ marken: ["#pl-mm-duct", "#pl-mm-apply"], ausschnitt: PLAN }); await k.klick("#pl-mm-apply"); return b; } },
     { t: "Jetzt die zweite Leitung: vom oberen Wandgerät gerade auf die erste Leitung. [Setzen]. Das Programm fragt, wie es weitergeht. Tipp auf [Eigene Leitung bis AG 1].",
       tu: async (k) => { const m = P(k); await k.klick('[data-ptool="pipe"]'); await k.klick("#kt-go"); await k.tipp(await m(8500, 8000)); await k.tipp(await m(8500, 6000)); await k.klick("#pl-float-set"); const b = await k.bild({ marken: ["#pl-mm-own"], ausschnitt: PLAN }); await k.klick("#pl-mm-own"); return b; } },
@@ -145,5 +145,26 @@ const mehrere = {
   geschafft: ["In der Stückliste stehen rund 8 m Doppelleitung: 4 m für jedes Wandgerät.", "Am gemeinsamen Stück steht „2 Klimaleitungen“."],
   weiter: "Häng ein drittes Wandgerät dran. Das Außengerät zählt mit, und der Kanal wächst.",
 };
-export default [klima, mehrere, decke, angebot, besuch, heizung];
+
+const smart = {
+  id: "smart", bereich: "Leitungsplanung", stufe: 1, seite: "planung.html",
+  titel: "Der Smart Assistent legt die Leitung", neu: ["Smart Assistent legt die Klimaleitung"],
+  ziel: "Du setzt nur Wand und Geräte. Den Weg der Leitung schlägt das Programm vor, samt Durchbruch und senkrechtem Stück.",
+  daten: [["Wand", "25 cm dick, 2,80 m hoch"], ["Außengerät", "Anschluss auf 0,30 m"], ["Wandgerät", "Anschluss auf 2,30 m"], ["Klimaleitung", "1/4\" + 3/8\""]],
+  schritte: [
+    { t: "Zeichne wie in „Klimaanlage fürs Büro“ eine senkrechte Wand mit **2,8** m Höhe. Setz links davon das [Außengerät] und rechts das [Wandgerät], jeweils mit [Fertig].",
+      tu: async (k) => { const m = P(k); await k.klick("#pl-zoom-in"); await k.klick("#pl-zoom-in"); await k.klick("#pl-building"); await k.zieh(await m(8000, 4000), await m(8250, 8000)); await k.feld("#pl-bld-height", "2,8"); await geraet(k, "aussengeraet", await m(6500, 5200), "800", "300"); await k.klick("#pl-mm-done"); await geraet(k, "wandgeraet", await m(10500, 7000), "800", "220"); await k.klick("#pl-mm-done"); return k.bild({ marken: [await m(6500, 5200), await m(10500, 7000)], ausschnitt: PLAN }); } },
+    { t: "Wähle [Klimaleitung], **1/4\" + 3/8\"**, und tipp unten auf [Smart Assistent].",
+      tu: async (k) => { await k.klick('[data-ptool="pipe"]'); await k.klick(`#kt-box [data-size='1/4" + 3/8"']`); await k.warte(400); const b = await k.bild({ marken: ['[data-ptool="pipe"]', "#kt-smart"], ausschnitt: [205, 60, 700, 437] }); await k.klick("#kt-smart"); return b; } },
+    { t: "Was baust du? Tipp auf [Single-Split]. Dann die Höhen: Außengerät **0,30**, Wandgerät **2,30**, [Weiter].",
+      tu: async (k) => { await k.klick("#pl-smart-single"); const f = k.page.locator(".pl-smart-heights input"); await f.nth(0).fill("0,30"); await f.nth(1).fill("2,30"); const b = await k.bild({ marken: ["#pl-smart-heights-ok"], um: ["#pl-smart-pop"], ausschnitt: PLAN }); await k.klick("#pl-smart-heights-ok"); return b; } },
+    { t: "Der Weg liegt gelb im Plan. Passt er nicht, zieh ihn grob mit der Maus nach oder tipp auf die Wand, wo es durchgehen soll. Dann [Passt].",
+      tu: async (k) => { await k.warte(400); const b = await k.bild({ marken: ["#pl-smart-ok"], um: ["#pl-smart-pop"], ausschnitt: PLAN }); await k.klick("#pl-smart-ok"); return b; } },
+    { t: "Der gelbe Punkt zeigt, wo es senkrecht runtergeht: draußen an der Wand. Du kannst ihn auf der Leitung verschieben. Dann [Hier senkrecht runter], [Zeichnen].",
+      tu: async (k) => { const b = await k.bild({ marken: ["#pl-smart-jump-ok"], um: ["#pl-smart-pop"], ausschnitt: PLAN }); await k.klick("#pl-smart-jump-ok"); await k.klick("#pl-smart-draw"); await k.warte(400); const l = await stueckliste(k), d = l.find((r) => /^Doppelleitung/.test(r.text)); k.pruefe("Doppelleitung 7,8 m", d && Math.abs(d.menge - 7.8) < 0.35, JSON.stringify(l)); k.zielbild = await k.bild({ ausschnitt: PLAN, form: 560 / 480 }); return b; } },
+  ],
+  geschafft: ["In der Stückliste stehen rund 8 m Doppelleitung, 2 m davon laufen senkrecht.", "Kondensat und Strom liegen gleich daneben."],
+  weiter: "Setz zwei Wandgeräte und wähl [Multisplit]. Der Assistent geht dann jede Leitung einzeln mit dir durch.",
+};
+export default [klima, smart, mehrere, decke, angebot, besuch, heizung];
 export { klima, decke, heizung };

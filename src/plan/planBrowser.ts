@@ -7,7 +7,8 @@ import { icon } from "../icons";
 import { area, offers } from "./areas";
 import type { PlanEditor } from "./editor";
 import type { PlanElement } from "./model";
-import { DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, fittingOf, polylineLength } from "./elements";
+import { DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, fittingOf } from "./elements";
+import { ownLength } from "./levels";
 import { planIssues } from "./issues";
 import { elementTitle } from "./props";
 import { elView } from "../elektro/draw";
@@ -52,10 +53,10 @@ export class PlanBrowser {
   private describe(e: PlanElement): { label: string; detail: string } {
     const name = "label" in e && e.label.trim() ? e.label.trim() : "";
     switch (e.type) {
-      case "pipe": return { label: name || PIPE_KIND[e.kind].label, detail: `${PIPE_KIND[e.kind].short} · ${e.dimension.trim() || (e.diameter == null ? "Dimension fehlt" : `Ø ${e.diameter} mm`)} · ${this.len(polylineLength(e.points))}` };
+      case "pipe": return { label: name || PIPE_KIND[e.kind].label, detail: `${PIPE_KIND[e.kind].short} · ${e.dimension.trim() || (e.diameter == null ? "Dimension fehlt" : `Ø ${e.diameter} mm`)} · ${this.len(ownLength(e))}` };
       case "duct": {
         const size = e.shape === "round" ? (e.diameter == null ? "Ø fehlt" : `Ø ${e.diameter} mm`) : `${e.width ?? "?"} × ${e.height ?? "?"} mm`;
-        return { label: name || MEDIUM[e.medium].label, detail: `${size} · ${this.len(polylineLength(e.points))}` };
+        return { label: name || MEDIUM[e.medium].label, detail: `${size} · ${this.len(ownLength(e))}` };
       }
       case "fitting": return { label: name || FITTING_KIND[e.kind], detail: fittingOf(e).short };
       case "device": return { label: name || DEVICE_KIND[e.kind].label, detail: [DEVICE_KIND[e.kind].short, e.model.trim()].filter(Boolean).join(" · ") };

@@ -698,3 +698,15 @@ body.bkb .pl-app-return[hidden] { display: none; }
 .pl-app-return b { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.25; }
 body.bkb .pl-app-return:hover { background: #ffbc0a; }
 .canvas-host:has(> .pl-app-return:not([hidden])) .pl-survey-bar { top: 68px; }
+
+/* Smart Assistent */
+.pl-smart-pop { width: 300px; }
+.pl-smart-pop > button.pl-smart-card { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 6px 10px; text-align: left; }
+.pl-smart-pop > button.pl-smart-card.on { border-color: #6fb0ff; background: #1f3550; }
+.pl-smart-pop > button.pl-smart-card:disabled { opacity: 0.55; }
+.pl-smart-card svg { flex: none; width: 88px; height: 44px; }
+.pl-smart-card strong, .pl-smart-card small { display: block; } .pl-smart-card small { font-weight: 400; color: #c9d0d8; }
+.pl-smart-heights { display: grid; gap: 6px; max-height: 40vh; overflow: auto; }
+.pl-smart-heights .pl-bld-pop-field { display: grid; grid-template-columns: minmax(0, 1fr) 96px; align-items: center; gap: 8px; }
+.pl-smart-line { display: flex; justify-content: space-between; gap: 10px; margin: 0; } .pl-smart-line.bad b { color: #ff8a80; }
+.pl-smart-pop .pl-bld-pop-actions { flex-wrap: wrap; } .pl-smart-pop .pl-bld-pop-actions button { white-space: nowrap; }

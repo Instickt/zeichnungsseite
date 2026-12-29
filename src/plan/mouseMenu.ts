@@ -5,6 +5,7 @@
  * - nach dem Setzen eines Geräts (und per Doppelklick): Drehung, Größe und Konsole
  * Es wird nichts geschätzt: Formteile und Begleitleitungen haben „Maß offen“, bis der Nutzer es einträgt.
  */
+import { INDOOR } from "./network";
 import { sized } from "../klima/presets";
 import { footprint, partner } from "../partner/config";
 import { priceTag } from "../partner/prices";
@@ -39,6 +40,8 @@ export interface MouseMenuEnv {
   ductDrawing: () => { cursor: Point; pts: Point[] } | null;
   /** Formteil am letzten gesetzten Punkt des Kanals einfügen (ohne das Zeichnen zu beenden) */
   addFitting: (kind: FittingKind, angle: string, side?: "links" | "rechts") => void;
+  /** Smart Assistent: Stehen Außen- und Innengerät ohne Leitung da? Dann hier starten */
+  smart?: { ready: () => boolean; open: () => void };
 }
 
 const WALL_HINT = "Bitte Wanddurchbrüche und Kernbohrungen beachten. Sie sind nicht in der Stückliste und werden separat angeboten.";
@@ -423,13 +426,22 @@ export function setupMouseMenu(env: MouseMenuEnv) {
     }
     const done = h("button", { type: "button", id: "pl-mm-done", class: "primary", text: "Fertig" });
     done.addEventListener("click", hide);
+    if ((OUTDOOR.includes(d.kind) || INDOOR.includes(d.kind)) && env.smart?.ready()) {
+      const smart = h("button", { type: "button", id: "pl-mm-smart", text: "Leitung legen mit Smart Assistent" });
+      smart.addEventListener("click", () => { hide(); env.smart!.open(); });
+      rows.push(h("div", { class: "pl-mm-row" }, smart));
+    }
     rows.push(h("div", { class: "pl-mm-row pl-mm-end" }, done), h("p", { class: "pl-mm-note", text: "Später wieder: Doppelklick auf das Gerät." }));
     box.replaceChildren(head("▣", "Gerät einstellen"), h("div", { class: "pl-mm-body" }, ...rows));
   }
 
   function showFixed(kind: FixedKind, id: string, at: Point): void {
     fixed = { kind, id, at };
-    if (mode !== kind) { pinned = false; manual = null; box.classList.remove("pl-mm-open"); }
+    if (mode !== kind) {
+      pinned = false; manual = null; box.classList.remove("pl-mm-open");
+      // am Handy geht das Gerätemenü beim Loslassen unter dem Finger auf: Der gleiche Tipp darf nicht schon ein Feld darin treffen
+      if (kind === "mount" && document.documentElement.classList.contains("m")) { box.style.pointerEvents = "none"; window.setTimeout(() => (box.style.pointerEvents = ""), 350); }
+    }
     mode = kind;
     box.classList.toggle("pl-mm-comp", kind !== "mount");
     if (kind === "companions") buildCompanions(id); else if (kind === "meet") buildMeet(id, meetStart); else if (kind === "fit") buildFit(id); else buildDevice(id);
