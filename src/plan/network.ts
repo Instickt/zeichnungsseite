@@ -125,6 +125,8 @@ const isElectric = (e: Line) => (e.type === "pipe" && e.kind === "elektro") || (
 
 /** Passt das Formteil zu dieser Leitung? */
 export function fittingFits(f: Fitting, e: Line): boolean {
+  // ein Abzweigsatz enthält beide Teile, für Gas und Flüssigkeit
+  if (f.label === "Abzweigsatz" && f.pipeKind?.startsWith("kaelte")) return e.type === "pipe" && e.kind.startsWith("kaelte");
   return f.pipeKind ? e.type === "pipe" && e.kind === f.pipeKind : e.type === "duct" && e.medium === f.medium;
 }
 

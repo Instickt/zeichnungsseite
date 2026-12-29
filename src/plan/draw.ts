@@ -218,8 +218,8 @@ function drawFitting(g: SVGGElement, e: Fitting, c: DrawCtx): void {
   else grp.append(svgEl("rect", { x: -16, y: -6, width: 32, height: 12, ...st }));
   grp.append(svgEl("circle", { r: 2.5, fill: e.color }));
   g.append(grp);
-  const t = svgEl("text", { x: P.x + 20 * f, y: P.y - 16 * f, class: "pl-label pl-elabel", style: `fill:${e.color}` });
-  t.textContent = e.label || [FITTING_SHORT[e.kind] + (e.kind === "abzweig" && e.side ? ` ${e.side}` : ""), e.angle, e.dimension].filter(Boolean).join(" ");
+  const t = svgEl("text", { x: P.x + 20 * f, y: P.y + (e.label === "Abzweigsatz" ? 34 : -16) * f, class: "pl-label pl-elabel", style: `fill:${e.color}` });
+  t.textContent = (e.label === "Abzweigsatz" && e.dimension) || e.label || [FITTING_SHORT[e.kind] + (e.kind === "abzweig" && e.side ? ` ${e.side}` : ""), e.angle, e.dimension].filter(Boolean).join(" ");
   g.append(t);
 }
 

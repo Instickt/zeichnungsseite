@@ -17,6 +17,16 @@ export const NEWS: NewsItem[] = [
   {
     date: "2026-12-29",
     area: "Leitungsplanung",
+    title: "VRV: Hauptstrang mit Abzweigern",
+    text: "Der Smart Assistent kann jetzt auch VRV. Du legst zuerst den Hauptstrang, dann geht jedes Innengerät mit einem Abzweiger davon ab. Für Daikin VRV IV trägt das Programm Rohrgrößen und Abzweigsätze ein und prüft Längen, Höhen und Leistung.",
+    image: "./news/smart-vrv.webp",
+    imageAlt: "Drei Handybilder: VRV-System wählen, Abzweig vom Hauptstrang und geprüfte Grenzen",
+    href: "./planung.html",
+    linkText: "Zur Leitungsplanung",
+  },
+  {
+    date: "2026-12-29",
+    area: "Leitungsplanung",
     title: "Smart Assistent legt die Klimaleitung",
     text: "Sag, ob du Single-Split oder Multisplit baust, und trag die Höhen der Geräte ein. Der Assistent geht mit dir jede Leitung einzeln durch und schlägt den Weg an der Wand entlang vor. Du ziehst ihn grob anders, tippst auf die Wand für den Durchbruch und schiebst den Punkt dorthin, wo es hoch- oder runtergeht.",
     image: "./news/smart-assistent.webp",

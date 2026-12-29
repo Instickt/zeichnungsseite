@@ -1,11 +1,14 @@
 /** Smart Assistent: aus den bestätigten Wegen richtige Leitungen machen (mit Höhensprung, Begleitleitungen und gemeinsamer Strecke). */
 import type { Point } from "../viewport";
-import { makePipe } from "./elements";
+import { makePipe, makePipeFitting } from "./elements";
 import { addCompanions, markTwins } from "./mouseMenu";
 import { type Duct, type Pipe, type PlanProject } from "./model";
 import { levelsOf } from "./levels";
 import { growOutdoor } from "./trunk";
 import { nearestOn } from "./network";
+import { pointInPolygon } from "./polygon";
+import { smartRoute, type RouteInput } from "./smartRoute";
+import { GAP, VRV_MM, moveEnd, planVrv, spreadOn, type Pipes, type VrvResult, type VrvSeries } from "./vrv";
 
 export interface SmartWay {
   unit: string;
@@ -18,7 +21,9 @@ export interface SmartWay {
   /** Stelle des Höhensprungs: Weglänge ab dem Innengerät (mm) */
   jump: number | null;
 }
-export interface SmartPlan { out: string; height: number | null; ways: SmartWay[]; twin: boolean; cond: boolean; elec: boolean; duct: boolean; level?: string }
+export interface SmartPlan { out: string; height: number | null; ways: SmartWay[]; twin: boolean; cond: boolean; elec: boolean; duct: boolean; level?: string; vrv?: VrvChoice }
+/** VRV: der erste Weg ist der Hauptstrang, alle anderen gehen mit einem Abzweiger davon ab */
+export interface VrvChoice { series: VrvSeries | null; hp: number | null; index: Record<string, number | null> }
 
 const d2 = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y - b.y);
 export const lengthOf = (P: Point[]): number => P.reduce((s, p, i) => s + (i ? d2(P[i - 1], p) : 0), 0);
@@ -43,13 +48,63 @@ export function wayLength(p: Pick<SmartPlan, "ways" | "height">, w: SmartWay): n
   return lengthOf(w.points) + up + lengthOf([n.at, ...first.points.slice(n.seg + 1)]) + (first.height !== null && p.height !== null ? Math.abs(first.height - p.height) : 0);
 }
 
+/** VRV: Abzweiger mit Abstand auf den Hauptstrang setzen, Größen und Grenzen dazu */
+export function vrvOf(plan: SmartPlan): { ways: SmartWay[]; at: number[]; result: VrvResult } {
+  const [first, ...rest] = plan.ways, v = plan.vrv!, rise = first.height !== null && plan.height !== null ? Math.abs(first.height - plan.height) : 0, end = rise ? first.jump ?? 0 : lengthOf(first.points);
+  const P = first.points, corners = P.map((_, i) => lengthOf(P.slice(0, i + 1))).slice(1, -1);
+  const at = spreadOn(rest.map((w) => {
+    const Q = w.points, e = Q[Q.length - 1], v = Q[Q.length - 2] ?? e, n = nearestOn(e, P), upright = Math.abs(v.x - e.x) < 1;
+    // genau an einer Ecke zählt das Stück, auf das der Abgang quer trifft
+    const cross = (i: number) => i >= 0 && i < P.length - 1 && (Math.abs(P[i].x - P[i + 1].x) < 1) !== upright;
+    const seg = !cross(n.seg) && d2(n.at, P[n.seg + 1]) < 1 && cross(n.seg + 1) ? n.seg + 1 : !cross(n.seg) && d2(n.at, P[n.seg]) < 1 && cross(n.seg - 1) ? n.seg - 1 : n.seg;
+    return { at: lengthOf([...P.slice(0, n.seg + 1), n.at]), seg };
+  }), corners, end);
+  const ways = [first, ...rest.map((w, i) => ({ ...w, joins: true, jump: null, points: moveEnd(w.points, cutAt(first.points, at[i]).at) }))];
+  const own = (w: SmartWay): number => lengthOf(w.points) + (w.height !== null && first.height !== null ? Math.abs(w.height - first.height) : 0);
+  const result = planVrv({ series: v.series, hp: v.hp, main: lengthOf(first.points), rise, height: plan.height, units: ways.map((w, i) => ({ id: w.unit, index: v.index[w.unit] ?? null, at: i ? at[i - 1] : 0, own: i ? own(w) : 0, height: w.height })) });
+  return { ways, at, result };
+}
+
+/** Weg eines Innengeräts zum Hauptstrang. Sitzt dort schon ein Abzweiger, ein Gerät (`onUnit`), eine Ecke oder eine Wand, geht es zur nächsten freien Stelle; null = kein Platz */
+export function vrvBranch(o: Omit<RouteInput, "to" | "trunk" | "mustJoin">, main: Point[], end: number, others: Point[], onUnit: (p: Point) => boolean = () => false): Point[] | null {
+  const posOf = (p: Point): number => { const n = nearestOn(p, main); return lengthOf([...main.slice(0, n.seg + 1), n.at]); }, taken = others.map(posOf), corners = main.map((_, i) => lengthOf(main.slice(0, i + 1))).slice(1, -1);
+  const r = smartRoute({ ...o, to: main[main.length - 1], trunk: cutAt(main, end).a, mustJoin: true });
+  if (!r) return null;
+  // hängt das Gerät direkt am Strang, sitzt der Abzweiger gleich daneben
+  const beside = nearestOn(o.from, main).dist <= o.clear, want = beside ? posOf(o.from) + GAP / 2 : posOf(r.points[r.points.length - 1]);
+  const free = (s: number): boolean => s >= GAP - 1 && s <= end - GAP + 1 && taken.every((t) => Math.abs(t - s) >= GAP - 1) && corners.every((c) => Math.abs(c - s) >= GAP / 2 - 1)
+    && ![-100, 0, 100].some((d) => onUnit(cutAt(main, s + d).at)) && [-200, 0, 200].every((d) => { const p = cutAt(main, s + d).at; return !o.walls.some((w) => pointInPolygon(p, w.P)); });
+  if (!beside && free(want)) return r.points;
+  const spots: number[] = beside && free(want) ? [want] : [];
+  for (let s = GAP; s <= end - GAP + 1; s += 50) if (free(s)) spots.push(s);
+  for (const t of taken) for (const s of [t - GAP, t + GAP]) if (free(s)) spots.push(s);
+  spots.sort((a, b) => Math.abs(a - want) - Math.abs(b - want));
+  let last = -1e9, tries = 0;
+  for (const s of spots) {
+    if (tries && Math.abs(s - last) < 100) continue;
+    if (++tries > 24) break;
+    last = s;
+    const to = cutAt(main, s).at, q = smartRoute({ ...o, to });
+    if (!q) continue;
+    if (beside) return q.points;
+    // quer auf den Strang und vorher nirgends auf ihm
+    const P = q.points, all = lengthOf(P), v = P[P.length - 2], n = nearestOn(to, main), alongX = Math.abs(main[n.seg].y - main[n.seg + 1].y) < 1;
+    if (alongX !== Math.abs(v.x - to.x) < 1) continue;
+    let clear = true;
+    for (let k = 0; k < all - 50 && clear; k += 50) clear = nearestOn(cutAt(P, k).at, main).dist > 1;
+    if (clear) return P;
+  }
+  return null;
+}
+
 /** Leitungen in das aktive Blatt legen; gibt die Hauptleitung je Innengerät zurück */
 export function buildSmart(p: PlanProject, plan: SmartPlan, sized: <T extends Pipe | Duct>(e: T) => T = (e) => e): string[] {
   const pg = p.pages.find((x) => x.id === p.activePageId)!, mains: string[] = [];
   // eingegeben wird ab dem Boden der Ebene, an der Leitung steht die Höhe im Gebäude
   const floor = (plan.level ? levelsOf(pg).find((l) => l.id === plan.level)?.height : undefined) ?? 0, up = (z: number | null): number | null => (z === null ? null : z + floor);
   let host: string | null = null, hostHeight: number | null = null;
-  for (const w of plan.ways) {
+  const vrv = plan.vrv ? vrvOf(plan) : null, ways = vrv?.ways ?? plan.ways;
+  for (const w of ways) {
     const known = w.height !== null && plan.height !== null, run: number | null = w.joins && hostHeight !== null ? hostHeight : w.height, parts: Pipe[] = [];
     const add = (points: Point[], a: number | null, b: number | null): void => {
       const q = sized(makePipe(points.map((x) => ({ ...x })), "kaelte-saug")), prev = parts[parts.length - 1];
@@ -60,10 +115,21 @@ export function buildSmart(p: PlanProject, plan: SmartPlan, sized: <T extends Pi
       parts.push(q);
     };
     const upright = (at: Point, a: number, b: number): void => add([at, at], a, b);
-    if (w.joins && host) {
+    const pipes: (Pipes | null)[] = [];
+    if (vrv && w === ways[0]) {
+      // Hauptstrang: an jedem Abzweiger und am senkrechten Stück geteilt, jedes Stück mit seiner Größe
+      const rise = known && w.height !== plan.height ? w.jump ?? 0 : null, stops = [...new Set([...vrv.at, ...(rise === null ? [] : [rise]), lengthOf(w.points)])].sort((a, b) => a - b);
+      let rest = w.points, from = 0, z = known ? w.height : null;
+      for (const s of stops) {
+        const c = cutAt(rest, s - from), size = vrv.result.pieces.find((x) => x.to >= s - 1)?.pipes ?? null;
+        if (lengthOf(c.a) > 1) { add(c.a, z, z); pipes.push(size); }
+        if (s === rise) { upright(c.at, w.height!, plan.height!); z = plan.height; pipes.push(vrv.result.pieces.find((x) => x.to > s + 1)?.pipes ?? size); }
+        rest = c.b; from = s;
+      }
+    } else if (w.joins && host) {
       if (known && run !== w.height) upright(w.points[0], w.height!, run!);
       add(w.points, known ? run : null, known ? run : null);
-      parts[parts.length - 1].along = { id: host, atStart: false, toStart: false };
+      if (!vrv) parts[parts.length - 1].along = { id: host, atStart: false, toStart: false };
     } else if (known && w.height !== plan.height) {
       const c = cutAt(w.points, w.jump ?? 0);
       if (lengthOf(c.a) > 1) add(c.a, w.height, w.height);
@@ -76,9 +142,28 @@ export function buildSmart(p: PlanProject, plan: SmartPlan, sized: <T extends Pi
     addCompanions(p, parts[0].id, "kaelte-fluessig", { second: true, refr: false, duct: plan.duct, cond: plan.cond, elec: plan.elec }, sized);
     // was mitläuft, liegt auf der gleichen Höhe wie die Leitung
     for (const e of parts) for (const x of pg.elements) if ((x.type === "pipe" || x.type === "duct") && x !== e && x.bundle && x.bundle === e.bundle) x.heights = { ...e.heights };
-    markTwins(p, parts[0].id, plan.twin);
+    markTwins(p, parts[0].id, plan.twin && !vrv);
+    if (vrv) parts.forEach((e, i) => {
+      const size = w === ways[0] ? pipes[i] : vrv.result.unit.get(w.unit) ?? null;
+      for (const x of pg.elements) if (x.type === "pipe" && x.bundle === e.bundle && x.kind.startsWith("kaelte")) { const t = size ? (x.kind === "kaelte-saug" ? size.gas : size.liquid) : ""; x.dimension = t; x.diameter = t ? VRV_MM[t] : null; }
+    });
     if (!host) { host = parts[0].id; hostHeight = w.height; }
     mains.push(parts[0].id);
+  }
+  if (vrv) {
+    for (const j of vrv.result.joints) {
+      const c = cutAt(ways[0].points, j.at), a = c.at, b = c.b[1] ?? c.b[0], w = ways.find((x) => x.unit === j.units[0])!, q = w.points[w.points.length - 2] ?? a;
+      const f = makePipeFitting({ ...a }, "abzweig", "kaelte-saug");
+      f.rotation = Math.round((Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI);
+      f.side = (b.x - a.x) * (q.y - a.y) - (b.y - a.y) * (q.x - a.x) >= 0 ? "links" : "rechts";
+      f.dimension = j.name; f.label = "Abzweigsatz";
+      if (plan.level) f.level = plan.level;
+      pg.elements.push(f);
+    }
+    for (const e of pg.elements) if (e.type === "device" && !e.model) {
+      if (e.id === plan.out) e.model = plan.vrv!.series ? `${plan.vrv!.series.short}${plan.vrv!.hp ? `, ${plan.vrv!.hp} HP` : ""}` : "VRV/VRF-System, Typ offen";
+      else if (plan.vrv!.index[e.id]) e.model = `VRV, Index ${plan.vrv!.index[e.id]}`;
+    }
   }
   for (const l of ["rohre", "kondensat", "elektro", "kanaele"] as const) pg.layers[l] = { visible: true, locked: false };
   growOutdoor(pg);

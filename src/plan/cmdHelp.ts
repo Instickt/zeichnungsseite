@@ -240,8 +240,8 @@ export const CMD_HELP_PLAN: Record<string, HelpStep> = {
   },
   smart: {
     id: "smart", title: "Smart Assistent",
-    text: "Sag zuerst, was du baust: Single-Split oder Multisplit. Stehen die Geräte im Plan, trägst du ihre Höhen ein, und das Programm schlägt den Weg an der Wand entlang vor. Passt er nicht, zieh grob, wo er laufen soll, oder tipp auf die Wand, durch die es gehen soll. Den gelben Punkt für das senkrechte Stück schiebst du an die richtige Stelle.",
-    why: "Du musst nicht jeden Punkt selbst setzen, und die Längen je Innengerät stehen sofort da.",
+    text: "Sag zuerst, was du baust: Single-Split, Multisplit oder VRV. Stehen die Geräte im Plan, trägst du ihre Höhen ein, und das Programm schlägt den Weg an der Wand entlang vor. Passt er nicht, zieh grob, wo er laufen soll, oder tipp auf die Wand, durch die es gehen soll. Den gelben Punkt für das senkrechte Stück schiebst du an die richtige Stelle.",
+    why: "Du musst nicht jeden Punkt selbst setzen, und die Längen stehen sofort da. Bei VRV setzt der Assistent Abzweiger und Rohrgrößen und prüft die Grenzen.",
     important: "Das Programm kennt nur, was im Plan steht. Prüf vor dem Bohren, ob in der Wand Leitungen oder Stahlträger liegen. Kondensat braucht Gefälle, sonst eine Pumpe.",
     svg: helpSmart,
   },

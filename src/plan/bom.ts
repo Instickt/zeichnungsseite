@@ -131,7 +131,7 @@ export function computeBom(p: PlanProject): BomRow[] {
         }
       } else if (e.type === "fitting") {
         const spec = [e.angle, e.dimension].filter(Boolean).join(", ") || "Maß offen";
-        const a = get(`fit|${e.kind}|${e.pipeKind ? `rohr-${e.pipeKind}` : e.medium}|${spec}`, () => ({ text: `${FITTING_KIND[e.kind]}, ${fittingOf(e).label}`, spec, group: "Formteile", unit: "Stk", open: !e.dimension.trim() }));
+        const a = get(`fit|${e.kind}|${e.pipeKind ? `rohr-${e.pipeKind}` : e.medium}|${spec}`, () => ({ text: e.label === "Abzweigsatz" ? "Abzweigsatz Kältemittel (Gas und Flüssigkeit)" : `${FITTING_KIND[e.kind]}, ${fittingOf(e).label}`, spec, group: "Formteile", unit: "Stk", open: !e.dimension.trim() }));
         a.count++;
         a.known++;
         a.pages.add(page.name);

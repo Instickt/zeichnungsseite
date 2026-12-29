@@ -39,7 +39,7 @@ async function run(tag, opts, touch) {
   await hit("#pl-smart-device"); await hit("#pl-dev-wandgeraet"); await put(0.7, 0.3); ok("beide Geräte da: weiter mit den Höhen", await p.isVisible(".pl-smart-heights")); await hit("#pl-smart-cancel"); await house([]); await p.evaluate(() => window.__plan.editor.commit("leer", (q) => { q.pages[0].elements = []; }));
 
   // ---- ohne Geräte: sagt, was fehlt ----
-  await start(); await shot("2-frage"); ok("VRV steht als Nächstes da, ist aber noch aus", await p.isDisabled("#pl-smart-vrv"));
+  await start(); await shot("2-frage"); ok("drei Arten zur Wahl", (await p.locator(".pl-smart-card").count()) === 3);
   ok("Hinweisbild rechts", (await p.getAttribute("#pl-cmdhelp", "data-cmd")) === "smart");
   await hit("#pl-smart-single"); ok("sagt, welche Geräte fehlen", /Außengerät und das Innengerät/.test(await p.textContent("#pl-smart-pop"))); await hit("#pl-smart-cancel");
 
@@ -81,6 +81,17 @@ async function run(tag, opts, touch) {
   await hit("#pl-smart-ok"); await hit("#pl-smart-ok"); await p.waitForSelector("#pl-smart-draw"); await hit("#pl-smart-duct"); await hit("#pl-smart-draw"); await p.waitForSelector("#pl-smart-check"); await shot("m2-fertig");
   E = await els(); ok("drei eigene Leitungen, zwei laufen mit", E.filter((e) => e.type === "pipe" && e.kind === "kaelte-saug" && e.along).length === 2 && E.find((e) => e.id === "ag").units === 3);
   ok("Längen je Gerät und zusammen", (await p.locator(".pl-smart-line").count()) === 5, await p.textContent("#pl-smart-pop")); await hit("#pl-smart-cancel");
+  // ---- VRV ----
+  await p.evaluate(() => document.querySelector('[data-ptool="select"]').click()); await house([[2500, 5650], [4300, 1500], [7200, 5650]]); await start(); await hit("#pl-smart-vrv");
+  await p.fill('[data-unit="ag"]', "0,30"); await f.nth(1).fill("2,40"); await f.nth(1).blur(); await p.fill('[data-unit="ig1"]', "2,80"); await hit("#pl-smart-heights-ok"); await p.waitForSelector("#pl-smart-hp");
+  await p.selectOption("#pl-smart-hp", "8"); for (const [i, v] of [[0, "100"], [1, "50"], [2, "63"]]) await p.selectOption(`#pl-smart-index-${i}`, v); await shot("v1-system");
+  ok("Leistung der Innengeräte zum Außengerät", /107 %/.test(await p.textContent("#pl-smart-sum"))); await hit("#pl-smart-system-ok"); ok("erst der Hauptstrang", /Hauptstrang bis/.test(await p.textContent("#pl-smart-pop"))); await shot("v2-strang"); await hit("#pl-smart-ok"); await hit("#pl-smart-jump-ok");
+  s = await S(); await shot("v3-abzweig"); ok("nächstes Gerät geht vom Hauptstrang ab", s.cur.joins && !(await p.isVisible("#pl-smart-alone"))); await hit("#pl-smart-ok"); await hit("#pl-smart-ok"); await hit("#pl-smart-draw"); await p.waitForSelector("#pl-smart-3d"); await shot("v4-fertig");
+  E = await els(); const kits = E.filter((e) => e.type === "fitting"), gas = E.filter((e) => e.kind === "kaelte-saug"); ok("alle drei Innengeräte hängen am Außengerät", E.find((e) => e.id === "ag").units === 3); ok("zwei Abzweigsätze mit Namen", kits.length === 2 && kits.every((k) => /^KHRQ22M/.test(k.dimension)), kits.map((k) => k.dimension).join());
+  ok("Rohre werden zum Außengerät hin dicker", new Set(gas.map((e) => e.dimension)).size >= 3 && gas.every((e) => e.dimension), gas.map((e) => e.dimension).join(" "));
+  const net = await p.evaluate(() => window.__plan.netUi ? document.querySelectorAll(".pl-smart-line.bad").length : -1); ok("Grenzen geprüft, alles im Rahmen", net === 0 && (await p.locator(".pl-smart-line").count()) === 6, await p.textContent("#pl-smart-pop"));
+  ok("Abzweigsatz in der Stückliste", (await p.evaluate(() => window.__plan.computeBom(window.__plan.editor.project).filter((x) => /^Abzweigsatz/.test(x.text)).reduce((a, x) => a + x.qty, 0))) === 2);
+  await hit("#pl-smart-3d"); await p.waitForTimeout(1500); await shot("v5-3d"); ok("3D mit VRV geht auf", await p.evaluate(() => !!window.__plan.view3d.info()));
   ok("keine Fehler, nichts zu breit", !errors.length && (await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)), errors.join(" | "));
 }
 const jobs = [() => run("pc", { viewport: { width: 1400, height: 860 } }, false), () => run("handy", { viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, true)];

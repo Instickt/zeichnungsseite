@@ -14,6 +14,8 @@ export interface RouteInput {
   stroke?: Point[];
   /** schon gezeichnete Leitung zum Ziel: Kommt der Weg dort an, läuft er daneben weiter */
   trunk?: Point[];
+  /** VRV: muss auf `trunk` enden, nicht am Ziel */
+  mustJoin?: boolean;
   /** hier soll es durch die Wand gehen (angetippte Stelle) */
   through?: Point;
 }
@@ -52,7 +54,7 @@ export function smartRoute(o: RouteInput): SmartRoute | null {
   if (o.through) {
     const t = crossingAt(o.walls, o.through, o.clear);
     if (!t) return null;
-    const via = (a: Point, b: Point): Point[] | null => { const p = search({ ...o, to: a, trunk: undefined }), q = p && search({ ...o, from: b }); return p && q ? [...p, ...q] : null; };
+    const via = (a: Point, b: Point): Point[] | null => { const p = search({ ...o, to: a, trunk: undefined, mustJoin: false }), q = p && search({ ...o, from: b }); return p && q ? [...p, ...q] : null; };
     const ways = [via(t.a, t.b), via(t.b, t.a)].filter((x): x is Point[] => !!x).sort((a, b) => length(a) - length(b));
     return ways[0] ? done(o, tidy(ways[0])) : null;
   }
@@ -61,7 +63,7 @@ export function smartRoute(o: RouteInput): SmartRoute | null {
 }
 const length = (P: Point[]): number => P.reduce((s, p, i) => s + (i ? d2(P[i - 1], p) : 0), 0);
 function done(o: RouteInput, points: Point[]): SmartRoute {
-  return { points, holes: holesOf(points, o.walls), joins: !!o.trunk && d2(points[points.length - 1], o.to) > 1 };
+  return { points, holes: holesOf(points, o.walls), joins: !!o.mustJoin || !!o.trunk && d2(points[points.length - 1], o.to) > 1 };
 }
 /** Mitte jedes Wanddurchbruchs auf diesem Weg */
 export function holesOf(points: Point[], walls: WallBody[]): Point[] {
@@ -130,7 +132,7 @@ function within(o: RouteInput, m: number): Point[] | null {
     memo.set(key, c);
     return c;
   };
-  const goal = (i: number): boolean => { if (i === E) return true; if (!trunk) return false; const p = at(i); return toLine(p, trunk) < 1; };
+  const goal = (i: number): boolean => { if (i === E && !o.mustJoin) return true; if (!trunk) return false; const p = at(i); return toLine(p, trunk) < 1; };
   // kürzester Weg mit Richtung (Bögen kosten)
   const best = new Float64Array(N * 4).fill(Infinity), prev = new Int32Array(N * 4).fill(-1), h: Heap = { k: [], v: [] }, step = [1, -1, W, -W];
   for (let d = 0; d < 4; d++) { best[S * 4 + d] = 0; push(h, 0, S * 4 + d); }
