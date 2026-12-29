@@ -15,6 +15,16 @@ export interface NewsItem {
 
 export const NEWS: NewsItem[] = [
   {
+    date: "2026-12-29",
+    area: "Leitungsplanung",
+    title: "Papierplan abfotografieren, Wände nachfahren",
+    text: "Leg den Grundriss hin und mach ein Foto. Das Programm findet das Blatt, zieht es gerade und macht das Papier hell. Du trägst ein Maß ein, dann erkennt es Wände, Türen und Fenster von selbst. Oder du fährst mit dem Finger an einer Wand entlang, und sie rastet auf der Linie ein.",
+    image: "./news/plan-foto.webp",
+    imageAlt: "Drei Handybilder: Blatt im Foto gefunden, gerade ausgerichteter Grundriss mit nachgefahrener Wand und Wände in 3D",
+    href: "./planung.html",
+    linkText: "Zur Leitungsplanung",
+  },
+  {
     date: "2026-12-28",
     area: "Leitungsplanung",
     title: "Fenster und Türen mit der Kamera einmessen",

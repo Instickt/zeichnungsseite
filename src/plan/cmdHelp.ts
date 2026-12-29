@@ -3,7 +3,7 @@
  * Eigene SVG-Animationen; Zahlen und Namen darin sind Beispiele.
  */
 import { CURSOR, anim, move, ripple, svgFrame, txt, type HelpStep } from "../guide";
-import { help3d, helpBuilding, helpDetect } from "./buildingHelp";
+import { help3d, helpBuilding, helpDetect, helpPlanPhoto } from "./buildingHelp";
 import { KLIMA_HELP } from "../klima/help";
 import { ELEKTRO_HELP } from "../elektro/help";
 import { helpAppCustomer, helpCustomer } from "./overviewHelp";
@@ -238,9 +238,16 @@ export const CMD_HELP_PLAN: Record<string, HelpStep> = {
     important: "Tür: Standard 90 × 220 cm, änderbar. Fenstermaße sind freiwillig (sonst gestrichelter Platzhalter). Die Decke bekommt eine eigene, grüne Ebene. Doppelklick auf ein Element: Maße ändern.",
     svg: helpBuilding,
   },
+  planphoto: {
+    id: "planphoto", title: "Plan fotografieren",
+    text: "Leg den Papierplan flach hin und fotografiere ihn so, dass alle vier Ecken zu sehen sind. Das Programm findet das Blatt und zieht es gerade. Sitzt der Rahmen nicht, zieh die weißen Punkte auf die Ecken. Danach fährst du ein bekanntes Maß nach und lässt die Wände erkennen oder fährst sie selbst nach.",
+    why: "Du brauchst keinen Scanner und keine PDF vom Architekten.",
+    important: "Nicht im eigenen Schatten fotografieren und nah genug herangehen, dann sind auch dünne Wände scharf. Maße aus einem Foto sind ungefähr, bitte an einem zweiten Maß prüfen. Das Foto bleibt auf deinem Gerät.",
+    svg: helpPlanPhoto,
+  },
   detect: {
     id: "detect", title: "Aus Grundriss zeichnen",
-    text: "Grundriss einfügen (PDF, Bild oder Foto vom Papierplan, möglichst gerade von oben) und den Maßstab festlegen. Dann „Aus Grundriss zeichnen“ antippen: Wände, Türen und Fenster erscheinen gelb und schräg im Raum. Wandhöhe eintippen: Die Wände wachsen mit. Ziehen dreht die Ansicht. Falsches im Plan antippen: Tür → Fenster → weglassen, Wand → weglassen. Dann „Übernehmen“. Bei großen Plänen (Halle, Bürohaus) kannst du mit „Nur ein Bereich“ einen Rahmen ziehen. Liegen auf der Ebene schon alte Wände, ersetzt sie ein Haken im Fenster.",
+    text: "Grundriss einfügen (PDF, Bild oder Foto vom Papierplan, möglichst gerade von oben) und den Maßstab festlegen. Dann „Aus Grundriss zeichnen“ antippen: Wände, Türen und Fenster erscheinen gelb und schräg im Raum. Wandhöhe eintippen: Die Wände wachsen mit. Ziehen dreht die Ansicht. Falsches im Plan antippen: Tür → Fenster → weglassen, Wand → weglassen. Fehlt eine Wand, fährst du sie mit „Wand nachfahren“ einfach entlang: Sie rastet auf der Linie ein. Dann „Übernehmen“. Bei großen Plänen (Halle, Bürohaus) kannst du mit „Nur ein Bereich“ einen Rahmen ziehen. Liegen auf der Ebene schon alte Wände, ersetzt sie ein Haken im Fenster.",
     why: "Du musst den Grundriss nicht mehr von Hand nachzeichnen.",
     important: "Betten, Sofas, Schränke, Küchen, Treppen, Regale und Maschinen werden nicht als Wände gezeichnet. Die Erkennung läuft nur auf deinem Gerät. Längen und Breiten sind aus dem Bild gemessen, bitte an einem Maß prüfen. Türhöhe: Standard 220 cm. Fensterhöhe und Brüstung bleiben offen.",
     svg: helpDetect,

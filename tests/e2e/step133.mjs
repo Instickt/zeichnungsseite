@@ -25,8 +25,8 @@ const plan = (p) => p.evaluate(() => { const e = window.__plan.editor, g = e.pro
 
 const p = await open(M);
 r.check("Handy, leeres Projekt: Auswahl erscheint", await p.isVisible(D)); await shot(p, "auswahl");
-r.check("drei Wege, alle mindestens 44 px hoch", await p.evaluate(() => { const b = [...document.querySelectorAll(".pl-start-card")].map((x) => x.getBoundingClientRect()); return b.length === 3 && b.every((x) => x.height >= 44 && x.left >= 0 && x.right <= innerWidth); }));
-r.check("Reihenfolge: Grundriss, Kamera, frei", (await p.evaluate(() => [...document.querySelectorAll(".pl-start-card")].map((x) => x.id.slice(9)).join())) === "plan,camera,blank");
+r.check("vier Wege, alle mindestens 44 px hoch", await p.evaluate(() => { const b = [...document.querySelectorAll(".pl-start-card")].map((x) => x.getBoundingClientRect()); return b.length === 4 && b.every((x) => x.height >= 44 && x.left >= 0 && x.right <= innerWidth); }));
+r.check("Reihenfolge: Grundriss, Foto, Kamera, frei", (await p.evaluate(() => [...document.querySelectorAll(".pl-start-card")].map((x) => x.id.slice(9)).join())) === "plan,photo,camera,blank");
 await p.click("#pl-start-blank"); r.check("Ohne Grundriss: Rohr-Werkzeug bereit", !(await p.isVisible(D)) && (await p.evaluate(() => window.__plan.tool)) === "pipe");
 await shot(p, "knopf");
 const btn = await p.locator("#pl-camera").boundingBox(), blue = await p.evaluate(() => getComputedStyle(document.querySelector("#pl-camera")).backgroundImage);

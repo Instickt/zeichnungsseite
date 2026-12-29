@@ -29,7 +29,7 @@ import { RecentList } from "../recent";
 import { DrawingCanvas, svgEl, type ToolHandler } from "../canvas";
 import { dist, snapToGrid } from "../geometry";
 import type { Point } from "../viewport";
-import { ACCEPT_PLAN, loadPlanFile } from "./background";
+import { ACCEPT_PLAN, loadPlanFile, type LoadedImage } from "./background";
 import { PlanEditor } from "./editor";
 import { PLAN_UNIT_MM, emptyPlanProject, makePage, newId, todayIso, LAYER_IDS, LAYER_LABEL, layerOf, type Device, type DeviceKind, type Duct, type Note, type Pipe, type FittingKind, type Medium, type MeasureLine, type PipeKind, type PlanElement, type PlanPage, type PlanProject, type PlanUnit } from "./model";
 import { setupSaveReminder } from "../saveReminder";
@@ -88,7 +88,7 @@ import { resnap } from "../elektro/place";
 import { ElTool, RoomTool, type ToolEnv } from "../elektro/tool";
 import type { Dev } from "../elektro/model";
 import { countVisit } from "../live/visits";
-import { onSave } from "../fresh";
+import { checkFresh, onSave } from "../fresh";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -1257,7 +1257,7 @@ function setTool(t: ToolId): void {
   else if (t === "stand") planCmdHelp = "stand";
   else if (t === "detect") planCmdHelp = "detect";
   else if (t === "pipe" || t === "cable") planCmdHelp = t;
-  else if (["building", "detect", "pipe", "cable"].includes(planCmdHelp ?? "")) planCmdHelp = null;
+  else if (["building", "detect", "pipe", "cable", "planphoto"].includes(planCmdHelp ?? "")) planCmdHelp = null;
   for (const b of document.querySelectorAll<HTMLButtonElement>("[data-ptool]")) b.setAttribute("aria-pressed", String(b.dataset.ptool === t));
   $("pl-hint").textContent = tools[t].hint;
   if (cur instanceof LineDrawTool) cur.reset();
@@ -1847,10 +1847,42 @@ fileBg.addEventListener("change", () => {
   fileBg.value = "";
   if (f) void loadBackgroundFile(f);
 });
-async function loadBackgroundFile(f: File, levelId?: string): Promise<void> {
-  toast("Datei wird geladen …");
+/** Papierplan abfotografieren: am Handy die Kamera, am PC ein Foto aussuchen */
+const filePhoto = h("input", { type: "file", id: "pl-file-photo", accept: "image/*", hidden: "" });
+document.body.append(filePhoto);
+filePhoto.addEventListener("change", () => {
+  const f = filePhoto.files?.[0];
+  filePhoto.value = "";
+  if (f) void loadPlanPhoto(f);
+});
+function photographPlan(): void {
+  if (viewOnly()) { toast("Du kannst hier gerade nur ansehen.", "error"); return; }
+  const page = editor.page, upper = activeLevel(page).id !== groundLevel(page).id, there = upper ? activeLevel(page).background : page.background;
+  if (page.kind === "plan" && !page.camera && there && page.elements.length && !confirm("Der Hintergrund wird ersetzt. Die Einzeichnungen bleiben, passen aber evtl. nicht mehr dazu. Fortfahren?")) return;
+  if (document.documentElement.classList.contains("m")) filePhoto.setAttribute("capture", "environment"); else filePhoto.removeAttribute("capture");
+  filePhoto.click();
+}
+async function loadPlanPhoto(f: File): Promise<void> {
+  const page = editor.page.id;
   try {
-    const img = await loadPlanFile(f, pdfPageWanted);
+    const img = await (await import("./planPhoto")).straightenPhoto(f, { again: () => filePhoto.click() });
+    if (!img || img === "so") return;
+    if (viewOnly() || editor.page.id !== page) { toast("Der Plan hat sich geändert. Bitte noch einmal fotografieren.", "error"); return; }
+    const l = activeLevel(editor.page);
+    await loadBackgroundFile(f, l.id !== groundLevel(editor.page).id ? l.id : undefined, img);
+  } catch (e) { checkFresh(); toast((e as Error).message || "Das Foto konnte nicht geladen werden.", "error"); }
+}
+/** Hochgeladenes Handyfoto vom Papierplan: anbieten, es gerade auszurichten (Scans und Bildschirmfotos bleiben, wie sie sind) */
+async function maybePhoto(f: File): Promise<LoadedImage | "so" | null> {
+  if (!/^image\/(jpe?g|webp|hei[cf])$/.test(f.type)) return "so";
+  try { return await (await import("./planPhoto")).straightenPhoto(f, { ask: true }); } catch { return "so"; }
+}
+async function loadBackgroundFile(f: File, levelId?: string, ready?: LoadedImage): Promise<void> {
+  if (!ready) toast("Datei wird geladen …");
+  try {
+    const flat = ready ?? (editor.page.kind === "photo" && !levelId ? "so" : await maybePhoto(f));
+    if (!flat) { $("toast").hidden = true; return; }
+    const img = flat === "so" ? await loadPlanFile(f, pdfPageWanted) : flat;
     const assetId = newId("bild");
     editor.assets[assetId] = img.dataUrl;
     if (levelId) {
@@ -1867,10 +1899,10 @@ async function loadBackgroundFile(f: File, levelId?: string): Promise<void> {
       toast("Grundriss für diese Ebene geladen. Lege jetzt seinen Maßstab fest: eine bekannte Strecke nachziehen.");
       return;
     }
-    const photo = editor.page.kind === "photo";
+    const photo = editor.page.kind === "photo" && !ready;
     editor.commit(photo ? "Foto laden" : "Plan laden", (pr) => {
       // Kamera-Aufmaß hat echte Maße: der Grundriss bekommt ein eigenes Blatt
-      if (active(pr).camera) { const g = makePage("plan", "Grundriss"); pr.pages.push(g); pr.activePageId = g.id; }
+      if (active(pr).camera || (ready && active(pr).kind === "photo")) { const g = makePage("plan", "Grundriss"); pr.pages.push(g); pr.activePageId = g.id; }
       const page = active(pr);
       const s = k(page);
       page.background = {
@@ -2591,6 +2623,7 @@ function openAssistant(): void {
 }
 $("pl-assist-open").addEventListener("click", openAssistant);
 $("pl-insert-bg").addEventListener("click", (e) => { (e.currentTarget as HTMLElement).blur(); pickBackground(); });
+$("pl-photo-plan").addEventListener("click", (e) => { (e.currentTarget as HTMLElement).blur(); planCmdHelp = "planphoto"; renderPanel(); photographPlan(); });
 setupPanelToggle($<HTMLButtonElement>("pl-panel-toggle"));
 setupViewBar();
 $("pl-open").addEventListener("click", () => $("pl-file-open").click());
@@ -3140,7 +3173,7 @@ function followIn3d(): void {
 }
 /* ---------- Auswahl beim Start auf Handy und Tablet ---------- */
 const startChoice = setupStartChoice({
-  camera: () => $("pl-camera").click(), plan: () => pickBackground(), open: () => $<HTMLInputElement>("pl-file-open").click(),
+  camera: () => $("pl-camera").click(), plan: () => pickBackground(), photo: () => photographPlan(), open: () => $<HTMLInputElement>("pl-file-open").click(),
   blank: () => setTool("pipe"),
 });
 /** nur bei leerem Projekt, nicht im gemeinsamen Raum und nicht bei einem geteilten Link */
