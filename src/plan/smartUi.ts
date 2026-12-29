@@ -7,6 +7,7 @@ import { sized, sizes } from "../klima/presets";
 import type { Point, Viewport } from "../viewport";
 import { wallBodies } from "./building";
 import type { PlanEditor } from "./editor";
+import { bitsOf, hitsRoof, profile, slopesOf, underRoof } from "./roof";
 import { activeLevel, hasLevels, levelOfElement } from "./levels";
 import { PIPE_KIND } from "./elements";
 import { type Device, type PipeKind } from "./model";
@@ -63,6 +64,7 @@ export function setupSmart(env: SmartEnv) {
   let vrv: NonNullable<SmartPlan["vrv"]> = { series: DAIKIN_VRV4, hp: null, index: {} };
   let stroke: Point[] | undefined, through: Point | undefined, alone = false, path: Point[] | null = null, drag = false, where = { page: "", level: "" }, view = "";
   // Freihand
+  let tellJump = (): void => {};
   let ends: [StrokeEnd, StrokeEnd] | null = null, raw: Point[] = [], live = 0, typed: number | null = null;
   const mini = h("div", { class: "pl-free-mini", id: "pl-free-mini", "aria-hidden": "true" });
   mini.hidden = true;
@@ -130,12 +132,17 @@ export function setupSmart(env: SmartEnv) {
     const J = joined(); extra.cond = J.cond; extra.elec = J.elec; extra.duct = J.duct;
     askLine();
   }
+  // ---- Dachschräge: passt der Weg darunter? ----
+  const floor = () => activeLevel(editor.page).height;
+  const hits = (w: SmartWay = cur!) => hitsRoof(slopesOf(editor.page), bitsOf(w, outHeight, floor()));
+  const roofLine = (text: string) => { const p = h("p", { class: "pl-smart-fit bad", id: "pl-smart-fit", text }); p.setAttribute("role", "status"); return p; };
+  const flatHits = () => (cur!.jump === null || !rises()) && hits({ ...cur!, jump: null }) ? [roofLine(`Auf ${env.len(cur!.height!)} Höhe stößt sie an die Dachschräge.`)] : [];
   const nameEnd = (i: 0 | 1): string => { const e = ends![i]; return e.device ? name(e.device) : e.other ? `Leitung aus ${e.other}` : i ? "Am Ende" : "Am Anfang"; };
   const rises = () => cur!.height !== null && outHeight !== null && Math.abs(cur!.height - outHeight) > 1;
   function askLine(): void {
     cur!.jump = null; delete cur!.run;
     const other = ends![0].other, dz = rises() ? outHeight! - cur!.height! : 0, tell = rises() && other ? `Ab ${other} geht es ${env.len(Math.abs(dz))} ${dz > 0 ? "hoch" : "runter"}. Senkrecht oder schräg, fragt der nächste Schritt.` : rises() ? `Von ${env.len(cur!.height!)} auf ${env.len(outHeight!)} Höhe. Wo und wie, fragt der nächste Schritt.` : ends![1].device ? "Anders gewünscht? Zieh sie einfach neu." : "Weiter? Setz am Ende wieder an. Anders gewünscht? Zieh sie einfach neu.";
-    paint("way", h("h4", { text: "Passt die Leitung?" }), sum(facts(cur!)), help(tell),
+    paint("way", h("h4", { text: "Passt die Leitung?" }), sum(facts(cur!)), ...(rises() ? [] : flatHits()), help(tell),
       row(btn("pl-smart-ok", "Passt", () => { if (rises()) startJump(); else freeNext(); }, true), btn("pl-free-height", "Hoch oder runter", askLineHeights)),
       row(btn("pl-free-again", "Neu ziehen", askFree), btn("pl-smart-cancel", "Abbrechen", cancel)));
   }
@@ -317,7 +324,7 @@ export function setupSmart(env: SmartEnv) {
   function askWay(): void {
     const d = queue[at], n = queue.length, meets = cur!.joins;
     if (view !== where.page) { view = where.page; const P = [out!, ...queue].map((x) => x.at); env.show({ x: Math.min(...P.map((p) => p.x)) - 700, y: Math.min(...P.map((p) => p.y)) - 700 }, { x: Math.max(...P.map((p) => p.x)) + 700, y: Math.max(...P.map((p) => p.y)) + 700 }, env.isTouch() ? 250 : 0, env.isTouch() ? 0 : 320); }
-    paint("way", h("h4", { text: kind === "vrv" && !at ? `Hauptstrang bis ${name(d)}` : n > 1 ? `Gerät ${at + 1} von ${n}: ${name(d)}` : "Passt der Weg?" }), sum(facts(cur!)),
+    paint("way", h("h4", { text: kind === "vrv" && !at ? `Hauptstrang bis ${name(d)}` : n > 1 ? `Gerät ${at + 1} von ${n}: ${name(d)}` : "Passt der Weg?" }), sum(facts(cur!)), ...flatHits(),
       help(meets && kind === "vrv" ? "Am grünen Punkt sitzt der Abzweiger. Anders gewünscht? Zieh den Weg grob bis zum Hauptstrang." : meets ? "Ab dem grünen Punkt läuft die Leitung neben der ersten bis zum Außengerät." : `Anders gewünscht? Zieh ${env.isTouch() ? "mit dem Finger" : "mit der Maus"} grob, wo sie laufen soll. Oder tipp auf die Wand, wo es durchgehen soll.`),
       row(btn("pl-smart-ok", "Passt", accept, true), btn("pl-smart-back", "Zurück", back)),
       ...(kind !== "vrv" && ways.length && (meets || alone) ? [btn("pl-smart-alone", meets ? "Lieber ein eigener Weg" : "Doch neben der ersten Leitung", () => { alone = !alone; stroke = through = undefined; find(); askWay(); })] : []));
@@ -325,30 +332,41 @@ export function setupSmart(env: SmartEnv) {
   function accept(): void { if (cur!.jump !== null) askJump(); else next(); }
   function askJump(): void {
     const up = outHeight! > cur!.height!, from = env.len(Math.abs(outHeight! - cur!.height!));
-    paint("jump", h("h4", { text: `Wo soll es ${up ? "hoch" : "runter"}gehen?` }), sum(`${from} senkrecht`), help(kind === "free" ? "Zieh den gelben Punkt auf der Leitung dorthin." : "Zieh den gelben Punkt auf der Leitung dorthin. Üblich ist draußen an der Hauswand."),
-      row(btn("pl-smart-jump-ok", `Hier senkrecht ${up ? "hoch" : "runter"}`, () => { delete cur!.run; next(); }, true), btn("pl-smart-slope", `Schräg ${up ? "hoch" : "runter"}`, askSlope)), btn("pl-smart-back", "Zurück", kind === "free" ? askLine : askWay));
+    delete cur!.run;
+    const under = underRoof(slopesOf(editor.page), cur!, outHeight, floor()), deg = under ? Math.round(under.angle) : 0;
+    const steep = roofLine(""); tellJump = () => { const bad = hits(); steep.textContent = bad ? "Senkrecht stößt sie hier an die Dachschräge." : ""; steep.hidden = !bad; };
+    const along = under ? [btn("pl-smart-under", `Unter dem Dach entlang (${deg}°)`, () => { cur!.jump = under.jump; cur!.run = under.run; askSlope(); }, true)] : [];
+    paint("jump", h("h4", { text: `Wo soll es ${up ? "hoch" : "runter"}gehen?` }), sum(under ? `${from} Höhenunterschied` : `${from} senkrecht`), steep, ...along, help(kind === "free" ? "Zieh den gelben Punkt auf der Leitung dorthin." : "Zieh den gelben Punkt auf der Leitung dorthin. Üblich ist draußen an der Hauswand."),
+      row(btn("pl-smart-jump-ok", `Hier senkrecht ${up ? "hoch" : "runter"}`, () => { delete cur!.run; next(); }, !under), btn("pl-smart-slope", `Schräg ${up ? "hoch" : "runter"}`, askSlope)), btn("pl-smart-back", "Zurück", kind === "free" ? askLine : askWay));
+    tellJump();
   }
   /** Schräg: Blick von der Seite, der grüne Pfeil lässt sich drehen */
   function askSlope(): void {
     const w = cur!, up = outHeight! > w.height!, rise = Math.abs(outHeight! - w.height!), room = lengthOf(w.points) - w.jump!, min = angleOf(rise, room);
     if (min > 80) { env.toast(kind === "free" ? "Ab hier ist zu wenig Platz für eine Schräge. Schieb den Punkt weiter Richtung Anfang." : "Ab hier ist bis zum Außengerät zu wenig Platz für eine Schräge. Schieb den Punkt weiter Richtung Innengerät.", "error"); return; }
+    const roofs = slopesOf(editor.page), z0 = w.height! + floor(), under = underRoof(roofs, w, outHeight, floor()), line = profile(roofs, w.points, w.jump!, z0), roofed = line.some((q) => q.some((v) => v.x > 0));
+    const fit = roofLine(""); fit.hidden = !roofed;
     const say = sum(""), field = h("input", { type: "text", inputmode: "decimal", autocomplete: "off", id: "pl-smart-angle", "aria-label": "Winkel in Grad" });
     const chips = [30, 45, 60].filter((a) => a >= min).map((a) => { const b = btn(`pl-smart-a${a}`, `${a}°`, () => set(a)); return { a, b }; });
-    const view = sideView(up, (a) => set(a, true));
+    // der Winkel vom Dach: Dafür rückt auch der gelbe Punkt an die passende Stelle
+    if (under) chips.push({ a: under.angle, b: btn("pl-smart-aroof", `Dach ${Math.round(under.angle)}°`, () => { if (Math.abs(w.jump! - under.jump) > 1) { w.jump = under.jump; w.run = under.run; askSlope(); } else set(under.angle); }) });
+    const view = sideView(up, (a) => set(a, true), roofed);
     const set = (a: number, turning = false): void => {
       // sanftes Einrasten beim Drehen; flacher als der Platz erlaubt geht es nicht
-      if (turning) a = [30, 45, 60].find((x) => Math.abs(x - a) < 3) ?? Math.round(a);
+      if (turning) a = [...(under ? [under.angle] : []), 30, 45, 60].find((x) => Math.abs(x - a) < 3) ?? Math.round(a);
       const v = Math.max(min, Math.min(85, a)); w.run = runOf(rise, v);
       field.value = v.toLocaleString("de-DE", { maximumFractionDigits: 1 });
       say.textContent = `${env.len(Math.hypot(rise, w.run))} schräg, ${env.len(w.run)} weiter`;
       for (const c of chips) c.b.classList.toggle("on", Math.abs(c.a - v) < 0.05);
-      view.set(v, env.len(rise)); env.renderOver();
+      view.set(v, env.len(rise), { points: line, len: Math.hypot(rise, w.run) });
+      if (roofed) { const bad = hits(); fit.textContent = bad ? "Stößt an die Dachschräge." : "Passt unter die Dachschräge."; fit.classList.toggle("bad", bad); }
+      env.renderOver();
     };
     field.addEventListener("focus", () => field.select());
     field.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") { read(); next(); } });
     const read = (): void => { const v = Number(field.value.replace(",", ".").replace("°", "")); set(Number.isFinite(v) && v > 0 ? v : 45); };
     field.addEventListener("change", read);
-    paint("slope", h("h4", { text: `Wie schräg ${up ? "hoch" : "runter"}?` }), view.el, say, help("Dreh den grünen Pfeil oder tipp eine Gradzahl an."),
+    paint("slope", h("h4", { text: `Wie schräg ${up ? "hoch" : "runter"}?` }), view.el, say, fit, help("Dreh den grünen Pfeil oder tipp eine Gradzahl an."),
       h("div", { class: "pl-smart-angles" }, ...chips.map((c) => c.b), h("label", { class: "pl-smart-deg" }, field, h("span", { text: "°" }))),
       row(btn("pl-smart-slope-ok", "Passt", () => { read(); next(); }, true), btn("pl-smart-back", "Zurück", () => { delete w.run; askJump(); })));
     set(w.run ? angleOf(rise, w.run) : 45);
@@ -414,7 +432,7 @@ export function setupSmart(env: SmartEnv) {
     onMove(w: Point): void {
       if (!down) return;
       if (path) { path.push(w); if (kind === "free" && path.length > 2) { pop.style.visibility = "hidden"; showMini(); } env.renderOver(); }
-      if (drag && cur) { const n = nearestOn(w, cur.points); cur.jump = settle(cur.points, lengthOf([...cur.points.slice(0, n.seg + 1), n.at])); env.renderOver(); }
+      if (drag && cur) { const n = nearestOn(w, cur.points); cur.jump = settle(cur.points, lengthOf([...cur.points.slice(0, n.seg + 1), n.at])); tellJump(); env.renderOver(); }
     },
     onUp(w: Point): void {
       const P = path, far = down && P && Math.max(...P.map((q) => d2(q, down!))) * env.viewport().scale >= 24;

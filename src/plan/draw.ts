@@ -7,6 +7,7 @@ import { levelOfElement } from "./levels";
 import { shortSize } from "./lineSizes";
 import { drawEl, type ElView } from "../elektro/draw";
 import { flowOf, networkOf, type Network } from "./network";
+import { roofText, stripOf, type Slope } from "./roof";
 import { CEILING_COLOR, doorLeaf, openingGeo, openingSize, outlineOf } from "./building";
 
 export interface DrawCtx {
@@ -369,6 +370,23 @@ function drawWall(g: SVGGElement, e: Wall, c: DrawCtx): void {
   const sel = c.isSelected(e.id);
   if (sel) g.append(svgEl("polygon", { points: attr(S), class: "pl-sel-halo" }));
   g.append(svgEl("polygon", { points: attr(S), fill: wallHatch(g), stroke: "#3d4450", "stroke-width": 1.5, "stroke-dasharray": e.height && !e.auto ? "none" : "6 4", ...(e.auto ? { opacity: 0.55 } : {}), class: "pl-wall", "data-id": e.id }));
+}
+
+/** Dachschräge: Fläche unter dem Dach, gestrichelt die Linie, ab der die Decke gerade ist */
+export function drawRoofs(g: SVGGElement, S: Slope[], vp: Viewport): void {
+  for (const s of S) {
+    const P = pts(vp, stripOf(s)), grp = svgEl("g", { class: "pl-roof", "data-wall": s.wall.id, "pointer-events": "none" });
+    grp.append(svgEl("polygon", { points: attr(P), fill: "#d9724a", "fill-opacity": 0.13 }), svgEl("line", { x1: P[2].x, y1: P[2].y, x2: P[3].x, y2: P[3].y, stroke: "#d9724a", "stroke-width": 2, "stroke-dasharray": "9 6" }));
+    // Pfeil: hier geht es nach oben
+    const a = { x: P[0].x + (P[1].x - P[0].x) * 0.25, y: P[0].y + (P[1].y - P[0].y) * 0.25 }, b = { x: a.x + P[3].x - P[0].x, y: a.y + P[3].y - P[0].y }, l = Math.hypot(b.x - a.x, b.y - a.y), long = Math.hypot(P[1].x - P[0].x, P[1].y - P[0].y);
+    if (l > 44 && long > 90) {
+      const u = { x: (b.x - a.x) / l, y: (b.y - a.y) / l }, A = { x: a.x + u.x * 10, y: a.y + u.y * 10 }, B = { x: b.x - u.x * 10, y: b.y - u.y * 10 };
+      grp.append(svgEl("path", { d: `M${A.x} ${A.y}L${B.x} ${B.y}M${B.x - u.x * 9 - u.y * 6} ${B.y - u.y * 9 + u.x * 6}L${B.x} ${B.y}L${B.x - u.x * 9 + u.y * 6} ${B.y - u.y * 9 - u.x * 6}`, stroke: "#d9724a", "stroke-width": 2, fill: "none", "stroke-linecap": "round" }));
+      const c = { x: (P[0].x + P[2].x) / 2, y: (P[0].y + P[2].y) / 2 }; let turn = (Math.atan2(P[1].y - P[0].y, P[1].x - P[0].x) * 180) / Math.PI; if (turn > 90) turn -= 180; else if (turn <= -90) turn += 180;
+      const t = svgEl("text", { x: c.x, y: c.y + 4, transform: `rotate(${turn} ${c.x} ${c.y})`, fill: "#e98a63", "font-size": 13, "font-weight": 700, "text-anchor": "middle" }); t.textContent = roofText(s.wall.roof!); grp.append(t);
+    }
+    g.append(grp);
+  }
 }
 
 function drawOpening(g: SVGGElement, e: Opening, c: DrawCtx): void {

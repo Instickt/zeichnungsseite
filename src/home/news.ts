@@ -17,6 +17,16 @@ export const NEWS: NewsItem[] = [
   {
     date: "2026-12-29",
     area: "Leitungsplanung",
+    title: "Leitung unter der Dachschräge",
+    text: "Tipp die niedrige Wand an und trag Höhe und Dachneigung ein. Zeichnest du dann eine Leitung, folgt sie auf Wunsch genau dem Dach. Das Programm sagt dir gleich, ob sie darunter passt oder anstößt, und in 3D siehst du das Dach mit.",
+    image: "./news/dachschraege.webp",
+    imageAlt: "Dachschräge mit Höhe und Neigung, die Leitung passt darunter, und das Dach in der 3D-Ansicht",
+    href: "./planung.html",
+    linkText: "Zur Leitungsplanung",
+  },
+  {
+    date: "2026-12-29",
+    area: "Leitungsplanung",
     title: "Haus aufzeichnen, ganz ohne Grundriss",
     text: "Zieh die Wände grob mit dem Finger oder der Maus: erst außen herum, dann dazwischen. Das Programm macht gerade Wände daraus und fragt nach Breite und Wandstärke. Danach ziehst du Türen und Fenster einfach in die Wand.",
     image: "./news/haus-aufzeichnen.webp",

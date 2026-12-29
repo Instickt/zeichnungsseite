@@ -432,6 +432,7 @@ export function setupView3d(getPage: () => PlanPage, getAssets: () => Record<str
     try {
       if (!renderer) {
         renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+        renderer.localClippingEnabled = true; // Wände enden an der Dachschräge
         renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
         renderer.domElement.id = "pl-3d-canvas";
         host.prepend(renderer.domElement);

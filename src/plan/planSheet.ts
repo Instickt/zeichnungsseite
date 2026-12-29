@@ -5,7 +5,8 @@
 import { svgEl } from "../canvas";
 import { loadBrand, type Brand } from "../branding";
 import { Viewport, type Point } from "../viewport";
-import { drawElement, type DrawCtx } from "./draw";
+import { drawElement, drawRoofs, type DrawCtx } from "./draw";
+import { slopesOf } from "./roof";
 import { handlesOf, legendEntries, type LegendEntry } from "./elements";
 import { layerOf, type PlanElement, type PlanPage, type PlanProject } from "./model";
 import { formatPlanLength, formatPlanNumber } from "./units";
@@ -181,6 +182,7 @@ export function buildPlanSheet(p: PlanProject, page: PlanPage, assets: Record<st
   const els = visibleElements(page).map((e, i) => ({ e, i })).sort((x, y) => ORDER[x.e.type] - ORDER[y.e.type] || x.i - y.i).map((x) => x.e);
   let netDone = false;
   const netOnce = () => { if (!netDone) { netDone = true; drawNet(g, dctx, { levelId: o.marksFrom?.levelId ?? activeLevel(page).id, visible: (l) => page.layers[layerOf(l)].visible, labels: false }); if (el) { if (o.electro !== false) drawRooms(g, dctx); drawCables(g, dctx); } } };
+  if (!o.image3d && page.layers.gebaeude.visible) drawRoofs(g, slopesOf(page), vp);
   for (const e of o.image3d ? [] : els) {
     if (ORDER[e.type] > ORDER.pipe) netOnce(); // Formteile und Geräte liegen über den Leitungen
     if (e.type !== "measure") { drawElement(g, e, dctx); continue; }

@@ -270,6 +270,9 @@ export interface Note extends OnLevel {
 /** Grundform eines Gebäudeelements: Rechteck (4 Ecken), rund (Mitte + Punkt am Rand) oder Kontur (Punkte). */
 export type BuildingShape = "rect" | "round" | "contour";
 
+/** Dachschräge: Höhe an der Wand und Raumhöhe oben (mm über dem Boden der Ebene), Neigung in Grad; `side` = lange Kante, hinter der der Raum liegt */
+export interface Roof { knee: number; angle: number; top: number; side: 1 | -1 }
+
 /** Wand (Grundfläche in der Draufsicht, senkrecht hochgezogen). */
 export interface Wall extends OnLevel {
   id: string;
@@ -281,6 +284,8 @@ export interface Wall extends OnLevel {
   height: number | null;
   /** mit „Haus aufzeichnen“ entstanden: Der Plan hat damit auch mit einer Ebene eine 3D-Ansicht */
   sketched?: true;
+  /** Dachschräge, die von dieser Wand in den Raum ansteigt */
+  roof?: Roof;
   /** automatisch zum Kamera-Aufmaß erzeugt: Länge und Höhe sind nur Anschauung, kein Maß; dazu die Mitte der Durchbrüche (mm) */
   auto?: { holes: { x: number; y: number; z: number }[]; /** Wand eines aufgenommenen Raums: Richtung nach außen, Länge aus der Kamera (mm) */ room?: { x: number; y: number; len: number; /** Länge eingetippt, nicht aus der Kamera */ typed?: boolean } };
 }
