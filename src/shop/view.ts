@@ -6,10 +6,11 @@ import { h } from "../klima/dom";
 import { icon } from "../icons";
 import type { PlanEditor } from "../plan/editor";
 import { MIN_ORDER, SHOP, articleUrl, atShop, catalog, costOf, imageUrl, loadCatalog, projectDiscount, searchUrl, type Catalog } from "./catalog";
-import { memberKey, programAccount, putInCart, type Wanted } from "./cart";
+import { memberKey, programAccount, shopCart, type Wanted } from "./cart";
+import { OPEN_KEY, SHARE_KEY, openNote, putPlan, settle, shareOf, unsettled, type Doubt, type Outcome } from "./cartGuard";
 import { VAT, loadAccess, withAccess, type Access } from "./access";
 import { keepFree, type Drawn } from "./place";
-import { chosen, hasColour, isBlack, matchAll, pieceOffer, setCores, type Colour, type Match, type Offer, type Take } from "./match";
+import { choiceOf, chosen, hasColour, isBlack, matchAll, pieceOffer, setCores, type Colour, type Match, type Offer, type Take } from "./match";
 import { byWay, inSet, isClimate, setIn, withCompanions, type Way } from "./climate";
 import { needsOf } from "./needs";
 import { NO_ANSWERS, TIERS, advice, choices, partOf, pick, readAnswers, situation, withAnswers, type Answers, type Choice, type Situation } from "./ask";
@@ -18,7 +19,7 @@ import "./shop.css";
 
 type Group = "klima" | "geraet" | "kanal" | "rest";
 const KEY = "bkbcadx.shop.korb", MAX_PLANS = 30, SPARE: [number, string][] = [[0, "ohne"], [0.5, "0,5 m"], [1, "1 m"]];
-interface PlanState { off: string[]; /** selbst gewählte Stückzahlen je Angebot */ amounts: Record<string, number>; cart: { cart: string; items: Wanted } | null; /** Antworten auf die Fragen vor dem Warenkorb; null = noch nicht gefragt */ ask: Answers | null }
+interface PlanState { off: string[]; /** selbst gewählte Stückzahlen je Angebot */ amounts: Record<string, number>; /** nur aus älteren Fassungen, heute in cartGuard.ts */ cart: { cart: string; items: Wanted } | null; /** Antworten auf die Fragen vor dem Warenkorb; null = noch nicht gefragt */ ask: Answers | null }
 interface Saved { picks: Record<string, string>; colour: Colour; spare: number; way: Way; plans: Record<string, PlanState> }
 function load(): Saved {
   const s: Saved = { picks: {}, colour: "weiss", spare: 0, way: "set", plans: {} };
@@ -99,7 +100,7 @@ export function setupShop(o: { editor: PlanEditor; host: HTMLElement; button: HT
   }
   /** liegt im Korb noch das, was der Plan jetzt braucht? */
   const inCart = (): "" | "alt" | "aktuell" => {
-    const c = plan().cart; if (!c || !Object.keys(c.items).length) return "";
+    const c = shareOf(editor.project.pages[0].id, plan().cart); if (!c || !Object.keys(c.items).length) return "";
     const w = result?.want ?? {}, keys = new Set([...Object.keys(w), ...Object.keys(c.items)]);
     return [...keys].every((k) => w[k] === c.items[k]) ? "aktuell" : "alt";
   };
@@ -125,7 +126,7 @@ export function setupShop(o: { editor: PlanEditor; host: HTMLElement; button: HT
     pill.hidden = !needs.items.length || !(n || state);
     if (pill.hidden) return;
     label.textContent = n ? `${euro(result!.price - (result!.project?.amount ?? 0))}${net() ? " netto" : ""}` : "Warenkorb";
-    const sub = state === "aktuell" ? "liegt im Warenkorb" : n ? `${plural(n, "Artikel", "Artikel")}${result!.open ? `, ${result!.open} offen` : ""}` : "Warenkorb aktualisieren";
+    const sub = openNote() && atShop() ? "Menge bitte prüfen" : state === "aktuell" ? "liegt im Warenkorb" : n ? `${plural(n, "Artikel", "Artikel")}${result!.open ? `, ${result!.open} offen` : ""}` : "Warenkorb aktualisieren";
     pill.title = `Passende Artikel aus dem Shop ansehen: ${sub}`; pill.setAttribute("aria-label", `Warenkorb, ${label.textContent}, ${sub}`);
     place.settle(true);
   }
@@ -265,6 +266,7 @@ export function setupShop(o: { editor: PlanEditor; host: HTMLElement; button: HT
 
   function draw(): void {
     if (!dlg.open) return;
+    if (doubt || blind) { const top = body.scrollTop, focus = dlg.contains(document.activeElement) ? document.activeElement!.id : ""; drawDoubt(); body.scrollTop = top; if (focus) document.getElementById(focus)?.focus({ preventScroll: true }); return; }
     if (draft && result && needs.about) { const top = body.scrollTop, focus = dlg.contains(document.activeElement) ? document.activeElement!.id : ""; drawAsk(); body.scrollTop = top; if (focus) document.getElementById(focus)?.focus({ preventScroll: true }); return; }
     title.textContent = "Warenkorb aus deinem Plan";
     const top = body.scrollTop, focus = dlg.contains(document.activeElement) ? document.activeElement!.id : "";
@@ -289,7 +291,7 @@ export function setupShop(o: { editor: PlanEditor; host: HTMLElement; button: HT
     );
     const n = Object.keys(result.want).length, state = inCart(), long = result.takes.some((t) => t.article.long), small = result.takes.some((t) => t.variant.pack > 1 && !(access?.kind === "dropshipping" && access.rates.has(t.article.id))) && result.price < MIN_ORDER;
     const off = result.project;
-    const go = button(busy ? "Einen Moment …" : state === "aktuell" ? "Liegt im Warenkorb" : state === "alt" ? "Warenkorb aktualisieren" : "In den Warenkorb", { id: "sc-go", class: "primary", ...(busy || state === "aktuell" || (!n && state !== "alt") ? { disabled: "" } : {}) }, () => void put(c));
+    const go = button(busy ? "Einen Moment …" : state === "aktuell" ? "Liegt im Warenkorb" : state === "alt" ? "Warenkorb aktualisieren" : "In den Warenkorb", { id: "sc-go", class: "primary", ...(busy || state === "aktuell" || (!n && state !== "alt") ? { disabled: "" } : {}) }, () => void put());
     go.prepend(icon("cart", 20));
     foot.replaceChildren(
       ...(message ? [h("p", { class: `sc-msg${message.bad ? " bad" : ""}`, role: "status", text: message.text })] : []),
@@ -300,24 +302,79 @@ export function setupShop(o: { editor: PlanEditor; host: HTMLElement; button: HT
     body.scrollTop = top; if (focus) document.getElementById(focus)?.focus({ preventScroll: true });
   }
 
-  async function put(c: Catalog): Promise<void> {
-    if (busy || !result) return;
-    const s = plan(), want = { ...result.want }, names = new Map(result.takes.map((t) => [`${t.article.id}|${t.variant.id}`, t.article.name]));
+  // ---- Keine Antwort vom Shop: nachfragen statt wiederholen (cartGuard.ts) ----
+  let doubt: Doubt | null = null, blind = false, totals: Wanted = {};
+  const nameOf = (key: string) => doubt?.open.names[key] || fullName(key);
+  /** Name mit Länge und Farbe, sonst heißen zwei Zeilen gleich */
+  function fullName(key: string): string {
+    const [id, vid] = key.split("|"), a = catalog()?.articles.find((x) => x.id === id), v = a?.variants.find((x) => x.id === vid);
+    return a ? [a.name, v ? choiceOf(a, v) : ""].filter(Boolean).join(", ") : "Artikel";
+  }
+  function wonder(d: Doubt | null): void {
+    // Kam sichtbar nichts an, steht die gewünschte Menge schon da, sonst das, was im Korb liegt
+    doubt = d; blind = false; totals = d ? Object.fromEntries(Object.entries(d.have).map(([k, n]) => [k, n === d.open.before[k] ? d.open.target[k] : n])) : {};
+  }
+  function drawDoubt(): void {
+    title.textContent = "Bitte kurz prüfen";
+    const later = button("Später", { id: "sc-doubt-later" }, () => dlg.close());
+    if (!doubt) {
+      body.replaceChildren(h("p", { class: "sc-q-intro", role: "status", text: "Der Shop hat nicht geantwortet. Ob deine Artikel im Warenkorb angekommen sind, ist noch nicht sicher. Es wird nichts doppelt hineingelegt. Sobald du wieder Internet hast, sieh bitte nach." }));
+      foot.replaceChildren(h("div", { class: "sc-total" }), h("div", { class: "sc-go" }, later, button(busy ? "Einen Moment …" : "Nachsehen", { id: "sc-doubt-look", class: "primary", ...(busy ? { disabled: "" } : {}) }, () => void checkDoubt())));
+      return;
+    }
+    const d = doubt, keys = Object.keys(d.open.target);
+    body.replaceChildren(
+      h("p", { class: "sc-q-intro", text: "Die Verbindung zum Shop ist abgebrochen. Ob alles angekommen ist, lässt sich nicht sicher sagen. Wie viele sollen insgesamt im Warenkorb liegen?" }),
+      ...keys.map((k, i) => {
+        const set = (n: number) => { totals[k] = Math.max(0, n); draw(); }, n = totals[k];
+        return h("div", { class: "sc-offer sc-doubt", "data-key": k }, h("span", {}, h("b", { text: nameOf(k) }), h("small", { text: `Jetzt im Warenkorb: ${d.have[k]}` }), h("small", { class: "sc-base", text: `Vorher: ${d.open.before[k]}, mit deinem Plan: ${d.open.target[k]}` })),
+          h("span", { class: "sc-count", role: "group", "aria-label": `Anzahl ${nameOf(k)}` }, button("−", { id: `sc-doubt-${i}-less`, "aria-label": "Weniger", ...(n && !busy ? {} : { disabled: "" }) }, () => set(n - 1)), h("b", { text: String(n) }), button("+", { id: `sc-doubt-${i}-more`, "aria-label": "Mehr", ...(busy ? { disabled: "" } : {}) }, () => set(n + 1))));
+      }));
+    foot.replaceChildren(
+      ...(message ? [h("p", { class: `sc-msg${message.bad ? " bad" : ""}`, role: "status", text: message.text })] : []),
+      h("div", { class: "sc-total" }, h("a", { class: "sc-link", id: "sc-cart", href: `${SHOP}/korb`, target: "_blank", rel: "noopener", text: "Warenkorb ansehen" })),
+      h("div", { class: "sc-go" }, later, button(busy ? "Einen Moment …" : "Mengen übernehmen", { id: "sc-doubt-ok", class: "primary", ...(busy ? { disabled: "" } : {}) }, () => void cartJob((c) => settle(shopCart(c.client), d, { ...totals }), "Alles klar, so liegt es jetzt im Warenkorb."))));
+  }
+  /** Ist von vorhin oder aus einem anderen Fenster noch etwas offen? */
+  async function checkDoubt(): Promise<void> {
+    const c = catalog(); if (busy || !c || !atShop() || !(openNote() || doubt || blind)) return;
+    busy = true; draw();
+    try { const d = await unsettled(shopCart(c.client)); if (!d || JSON.stringify(d) !== JSON.stringify(doubt)) wonder(d); } catch (e) { console.warn(e); doubt = null; blind = !!openNote(); }
+    busy = false; refresh();
+  }
+  /** Eine Änderung am Warenkorb, danach die Rückmeldung */
+  async function cartJob(run: (c: Catalog) => Promise<Outcome>, good: string): Promise<void> {
+    const c = catalog(); if (busy || !c) return;
+    const again = !!doubt, names = (l: string[]) => l.map(nameOf).join(", ");
     busy = true; message = null; draw();
     try {
-      const r = await putInCart(c.client, s.cart, want);
-      s.cart = r.cart ? { cart: r.cart.id, items: r.mine } : null; store();
-      const all = r.cart ? `Dein Warenkorb: ${euro(r.cart.total)}${net() ? " netto" : ""}.` : "";
-      message = r.failed.length ? { bad: true, text: `Das ging nicht: ${r.failed.map((k) => names.get(k) ?? "ein Artikel").join(", ")}. Vielleicht ist es gerade ausverkauft. Alles andere liegt im Warenkorb. ${all}` }
-        : { bad: false, text: Object.keys(want).length ? `Liegt im Warenkorb. ${all}` : "Aus diesem Plan liegt nichts mehr im Warenkorb." };
-    } catch (e) { console.warn(e); message = { bad: true, text: "Der Warenkorb ist gerade nicht erreichbar. Bitte versuche es gleich noch einmal." }; }
+      const x = await run(c);
+      if (x.kind === "doubt") { wonder(x.doubt); if (again) message = { bad: true, text: "Der Warenkorb hat sich geändert oder der Shop hat wieder nicht geantwortet. Bitte prüfe die Mengen noch einmal." }; }
+      else {
+        const all = x.cart ? `Dein Warenkorb: ${euro(x.cart.total)}${net() ? " netto" : ""}.` : "";
+        message = x.failed.length ? { bad: true, text: `Das ging nicht: ${names(x.failed)}. Vielleicht ist es gerade ausverkauft. Alles andere liegt im Warenkorb. ${all}` }
+          : x.extra.length ? { bad: true, text: `Im Warenkorb liegen mehr Stück als erwartet: ${names(x.extra)}. Bitte prüfe die Menge dort. ${all}` }
+          : { bad: false, text: `${good} ${all}`.trim() };
+        wonder(null);
+      }
+    } catch (e) {
+      console.warn(e);
+      if (openNote()) { doubt = null; blind = true; } else message = { bad: true, text: "Der Warenkorb ist gerade nicht erreichbar. Bitte versuche es gleich noch einmal." };
+    }
     busy = false; refresh(); void checkAccess();
   }
+  async function put(): Promise<void> {
+    if (busy || !result) return;
+    const want = { ...result.want }, names = Object.fromEntries(Object.keys(want).map((k) => [k, fullName(k)])), id = editor.project.pages[0].id, old = plan().cart;
+    await cartJob((c) => putPlan(shopCart(c.client), id, want, names, old), Object.keys(want).length ? "Liegt im Warenkorb." : "Aus diesem Plan liegt nichts mehr im Warenkorb.");
+  }
+  // Ein anderes Fenster hat den Korb geändert
+  window.addEventListener("storage", (e) => { if (e.key !== SHARE_KEY && e.key !== OPEN_KEY && e.key !== null) return; refresh(); if (dlg.open) void checkDoubt(); });
 
   function refresh(): void { const c = listed(); needs = read(); result = c ? compute(c) : null; drawPill(); draw(); }
   async function fetchCatalog(): Promise<void> {
     try { await Promise.all([loadCatalog(), askAccess()]); failed = ""; } catch (e) { console.warn(e); failed = "Die Artikel aus dem Shop lassen sich gerade nicht laden. Bist du mit dem Internet verbunden?"; }
-    refresh();
+    refresh(); if (dlg.open) void checkDoubt();
   }
   let timer = 0, tried = false;
   const changed = () => {
@@ -333,7 +390,7 @@ export function setupShop(o: { editor: PlanEditor; host: HTMLElement; button: HT
     draft = null; refresh();
     // Klimaanlage im Plan und noch nicht gefragt (oder Konsolen im Plan geändert): erst die Fragen, dann die Liste
     if (needs.about && needs.items.length && !needs.ask) ask();
-    if (needs.items.length && !catalog()) void fetchCatalog(); else void checkAccess();
+    if ((needs.items.length || openNote()) && !catalog()) void fetchCatalog(); else { void checkAccess(); void checkDoubt(); }
   }
   /** Inzwischen an- oder abgemeldet, vielleicht in einem anderen Fenster? Dann gelten andere Preise. */
   async function checkAccess(): Promise<void> {

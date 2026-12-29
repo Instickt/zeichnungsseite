@@ -33,7 +33,7 @@ export interface Match {
 const de = (n: number) => n.toLocaleString("de-DE", { maximumFractionDigits: 2 });
 const inGroup = (a: Article, ...g: string[]) => a.groups.some((x) => g.some((y) => x.startsWith(`o:${y}`)));
 const plain = (t: string) => t.replace(/[”“″]/g, '"').replace(/×/g, "x").replace(/\s+/g, " ");
-const choiceOf = (a: Article, v: Variant, skip = -1) => a.options.map(([, w], i) => (i === skip ? "" : w[v.idx[i]] ?? "")).filter(Boolean).join(", ");
+export const choiceOf = (a: Article, v: Variant, skip = -1) => a.options.map(([, w], i) => (i === skip ? "" : w[v.idx[i]] ?? "")).filter(Boolean).join(", ");
 const full = (a: Article, v: Variant) => plain(`${a.name} ${choiceOf(a, v)}`);
 const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const nr = (n: number) => String(n).replace(".", "[.,]");

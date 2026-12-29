@@ -91,23 +91,28 @@ export function changes(lines: CartLine[], mine: Wanted, want: Wanted): { add: [
   return out;
 }
 
-export interface Put { cart: Cart | null; /** liegt jetzt aus diesem Plan im Korb */ mine: Wanted; /** Artikel, die der Shop nicht angenommen hat */ failed: string[] }
-export async function putInCart(shopClient: string, last: { cart: string; items: Wanted } | null, want: Wanted): Promise<Put> {
+/** Der Shop hat die Änderung nicht bestätigt: Sie kann angekommen sein oder nicht. Dann wird nichts von selbst wiederholt. */
+export class Unsure extends Error {}
+/** Eindeutig abgelehnt, es hat sich nichts geändert (z. B. ausverkauft) */
+export const refused = (e: unknown): boolean => { const s = (e as { status?: number })?.status ?? 0; return s >= 400 && s < 500 && s !== 408; };
+async function write(path: string, body: unknown): Promise<Cart> {
+  let c: Cart | null = null;
+  try { c = read(await call("POST", `${PATH}/${path}`, body)); } catch (e) { if (refused(e)) throw e; throw new Unsure(String(e)); }
+  if (!c) throw new Unsure("Antwort ohne Warenkorb"); return c;
+}
+/** Die vier Zugriffe auf den Korb. Für die Prüfung austauschbar. */
+export interface CartApi {
+  get(): Promise<Cart | null>;
+  add(l: [string, number][]): Promise<Cart>;
+  set(l: { id: string; quantity: number }[]): Promise<Cart>;
+  drop(ids: string[]): Promise<Cart>;
+}
+export function shopCart(shopClient: string): CartApi {
   client = shopClient;
-  let cart = await current();
-  const mine = cart && last?.cart === cart.id ? last.items : {}, todo = changes(cart?.lines ?? [], mine, want), failed: string[] = [];
-  const add = async (l: [string, number][]) => read(await call("POST", `${PATH}/add-line-items`, { catalogItems: l.map(([key, quantity]) => { const [catalogItemId, variantId] = key.split("|"); return { catalogReference: { catalogItemId, appId: STORES, options: { variantId } }, quantity }; }) }));
-  if (todo.drop.length) cart = read(await call("POST", `${PATH}/remove-line-items`, { lineItemIds: todo.drop })) ?? cart;
-  if (todo.set.length) cart = read(await call("POST", `${PATH}/update-line-items`, { lineItems: todo.set.map((l) => ({ lineItemId: l.id, quantity: { newQuantity: l.quantity } })) })) ?? cart;
-  if (todo.add.length) {
-    try { cart = await add(todo.add) ?? cart; }
-    catch {
-      // Einer davon geht nicht: einzeln hineinlegen, damit der Rest trotzdem ankommt
-      for (const one of todo.add) try { cart = await add([one]) ?? cart; } catch { failed.push(one[0]); }
-    }
-  }
-  // Der Shop kann eine Menge stillschweigend kürzen oder weglassen, deshalb zählt nur, was wirklich im Korb liegt
-  const now: Wanted = {};
-  for (const [key, n] of Object.entries(want)) { const have = cart?.lines.find((l) => l.key === key)?.quantity ?? 0; if (have) now[key] = Math.min(n, have); if (have < n && !failed.includes(key)) failed.push(key); }
-  return { cart, mine: now, failed };
+  return {
+    get: current,
+    add: (l) => write("add-line-items", { catalogItems: l.map(([key, quantity]) => { const [catalogItemId, variantId] = key.split("|"); return { catalogReference: { catalogItemId, appId: STORES, options: { variantId } }, quantity }; }) }),
+    set: (l) => write("update-line-items", { lineItems: l.map((x) => ({ lineItemId: x.id, quantity: { newQuantity: x.quantity } })) }),
+    drop: (ids) => write("remove-line-items", { lineItemIds: ids }),
+  };
 }
