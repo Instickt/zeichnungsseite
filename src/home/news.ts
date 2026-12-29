@@ -17,6 +17,16 @@ export const NEWS: NewsItem[] = [
   {
     date: "2026-12-29",
     area: "Leitungsplanung",
+    title: "Freihand zeichnen, auch schräg hoch und runter",
+    text: "Zieh die Leitung grob mit dem Finger oder der Maus, das Programm legt sie gerade an die Wand. Geht es hoch oder runter, schiebst du den gelben Punkt an die Stelle und wählst senkrecht oder schräg. Den Winkel drehst du mit dem grünen Pfeil und kannst ihn später jederzeit ändern.",
+    image: "./news/freihand-schraeg.webp",
+    imageAlt: "Drei Handybilder: Leitung mit dem Finger ziehen, gelber Punkt für den Höhensprung und grüner Pfeil für den Winkel",
+    href: "./planung.html",
+    linkText: "Zur Leitungsplanung",
+  },
+  {
+    date: "2026-12-29",
+    area: "Leitungsplanung",
     title: "VRV: Hauptstrang mit Abzweigern",
     text: "Der Smart Assistent kann jetzt auch VRV. Du legst zuerst den Hauptstrang, dann geht jedes Innengerät mit einem Abzweiger davon ab. Für Daikin VRV IV trägt das Programm Rohrgrößen und Abzweigsätze ein und prüft Längen, Höhen und Leistung.",
     image: "./news/smart-vrv.webp",

@@ -32,7 +32,7 @@ const HEIZUNG: Tile[] = [
   { id: "wasser", kind: "trinkwasser", name: "Trinkwasser", sub: "kalt oder warm" },
   { id: "andere", kind: null, name: "Andere", sub: "Kondensat, Abwasser …" },
 ];
-export interface ToolBoxEnv { /** Bereich Heizung statt Klima */ heating(): boolean; host: HTMLElement; kind(): PipeKind; setKind(k: PipeKind): void; /** Arten, die unter „Andere“ stehen */ others(): PipeKind[]; toast(m: string): void; /** Smart Assistent starten */ smart(): void }
+export interface ToolBoxEnv { /** Bereich Heizung statt Klima */ heating(): boolean; host: HTMLElement; kind(): PipeKind; setKind(k: PipeKind): void; /** Arten, die unter „Andere“ stehen */ others(): PipeKind[]; toast(m: string): void; /** Smart Assistent starten */ smart(): void; /** Freihand: mit dem Finger ziehen */ free(): void }
 
 export function setupToolBox(env: ToolBoxEnv): { open(what: "pipe" | "cable"): void; close(): void; readonly shown: boolean } {
   const box = h("div", { id: "kt-box", class: "pl-devlist kt-box", role: "dialog", "aria-label": "Leitung und Größe wählen" }); box.hidden = true; env.host.append(box);
@@ -76,10 +76,11 @@ export function setupToolBox(env: ToolBoxEnv): { open(what: "pipe" | "cable"): v
     const s = sizes(), k = env.kind(), title = what === "pipe" ? "Was möchtest du zeichnen?" : "Wie groß ist der Kabelkanal?";
     const x = btn("pl-connect-x", { id: "kt-close", "aria-label": "Schließen", title: "Schließen" }, close, "×");
     const head = h("div", { class: "pl-devlist-head" }, h("strong", { text: title }), x), foot = h("div", { class: "kt-foot" }, h("span", { text: "Danach im Plan Punkt für Punkt antippen." }), btn("primary", { id: "kt-go" }, close, "Loszeichnen"));
+    const free = () => btn("", { id: "kt-free" }, () => { close(); env.free(); }, h("b", { text: "Freihand" }), h("small", { text: "mit dem Finger ziehen" }));
     // Klimaleitung: Das Programm sucht den Weg, oder man setzt jeden Punkt selbst
     const smart = h("div", { class: "kt-how" }, h("p", { class: "kt-label", text: "Wie möchtest du zeichnen?" }), h("div", { class: "kt-hows" },
       btn("primary kt-how-smart", { id: "kt-smart" }, () => { close(); env.smart(); }, h("b", { text: "Smart Assistent" }), h("small", { text: "sucht den Weg für dich" })),
-      btn("", { id: "kt-go" }, close, h("b", { text: "Punkt für Punkt" }), h("small", { text: "du setzt jeden Punkt" }))));
+      free(), btn("", { id: "kt-go" }, close, h("b", { text: "Punkt für Punkt" }), h("small", { text: "du setzt jeden Punkt" }))));
     if (what === "cable") {
       const eq = (b: Box) => s.box?.w === b.w && s.box.h === b.h, w = input("kt-w", "Breite", "mm"), hh = input("kt-h", "Höhe", "mm");
       const tile = (b: Box, own = false) => { const t = btn("kt-tile" + (eq(b) ? " on" : ""), { "data-size": `${b.w}×${b.h}`, "aria-pressed": String(eq(b)) }, () => { s.box = b; done(); }, art(kanal(b)), h("b", { text: `${b.w} × ${b.h}` }), h("small", { text: "mm" })); return own ? h("span", { class: "kt-own" }, t, btn("kt-drop", { "aria-label": `${b.w} × ${b.h} entfernen` }, () => { if (eq(b)) s.box = null; s.own.boxes = s.own.boxes.filter((y) => y !== b); done(); }, "×")) : t; };
@@ -91,7 +92,7 @@ export function setupToolBox(env: ToolBoxEnv): { open(what: "pipe" | "cable"): v
     const sel = h("select", { id: "kt-kind", "aria-label": "Andere Leitung" }); sel.append(...list.map((v) => h("option", { value: v, text: PIPE_KIND[v].label }))); sel.value = k; sel.addEventListener("change", () => { env.setKind(sel.value as PipeKind); render(); });
     other = isOther;
     box.replaceChildren(head, h("div", { class: "kt-tiles" }, ...tiles().map((t) => { const on = t.kind ? !isOther && (t.kind === k || (refr && t.id === "paar")) : isOther; return btn("kt-tile" + (on ? " on" : ""), { "data-line": t.id, "aria-pressed": String(on) }, () => { other = !t.kind; custom = false; env.setKind(t.kind ?? list[0]); render(); }, art(ART[t.id]), h("b", { text: t.name }), h("small", { text: t.sub })); })),
-      ...(isOther ? [h("div", { class: "kt-form" }, sel)] : refr ? layout(k) : []), h("p", { class: "kt-label", text: "Größe" }), ...pipeSizes(k), refr && !env.heating() ? smart : foot);
+      ...(isOther ? [h("div", { class: "kt-form" }, sel)] : refr ? layout(k) : []), h("p", { class: "kt-label", text: "Größe" }), ...pipeSizes(k), env.heating() ? foot : refr ? smart : h("div", { class: "kt-how" }, h("div", { class: "kt-hows two" }, free(), btn("primary", { id: "kt-go" }, close, h("b", { text: "Punkt für Punkt" }), h("small", { text: "du setzt jeden Punkt" })))));
   }
   return { open: (w) => { what = w; custom = false; if (w === "pipe" && sizes().twin && env.kind() === "kaelte-fluessig") env.setKind("kaelte-saug"); other = w === "pipe" && !env.kind().startsWith("kaelte") && !tiles().some((t) => t.kind === env.kind()); box.style.cssText = ""; box.hidden = false; render(); }, close, get shown() { return !box.hidden; } };
 }
