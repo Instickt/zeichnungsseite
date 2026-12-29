@@ -36,6 +36,10 @@ export const DAIKIN_VRV4: VrvSeries = {
 };
 export const VRV_MM: Record<string, number> = { '1/4"': 6.35, '3/8"': 9.52, '1/2"': 12.7, '5/8"': 15.88, '3/4"': 19.05, '7/8"': 22.22, '1 1/8"': 28.58 };
 
+/** Leistung der Innengeräte zum Außengerät in % (1 HP = Index 25), ungerundet: Verglichen wird genau, gerundet nur angezeigt */
+export const ratioOf = (index: number[], hp: number): number => (index.reduce((a, b) => a + b, 0) / (hp * 25)) * 100;
+export const percent = (r: number, [lo, hi]: [number, number]): string => { const n = Math.round(r); return (r < lo && n >= lo) || (r > hi && n <= hi) ? r.toLocaleString("de-DE", { maximumFractionDigits: 1 }) : String(n); };
+
 export interface VrvUnit { id: string; /** Leistungsindex; null = offen */ index: number | null; /** Stelle am Hauptstrang, gemessen ab dessen Innengerät (mm) */ at: number; /** eigenes Stück bis dorthin mit Höhenunterschied (mm) */ own: number; height: number | null }
 export interface VrvInput { series: VrvSeries | null; hp: number | null; /** Länge des Hauptstrangs ohne senkrechtes Stück am Außengerät (mm) */ main: number; /** senkrechtes Stück am Hauptstrang (mm) */ rise: number; height: number | null; /** erstes = Gerät am Ende vom Hauptstrang (at 0, own 0) */ units: VrvUnit[] }
 export interface VrvCheck { text: string; value: string; ok: boolean | null; note?: string }
@@ -58,6 +62,19 @@ export function spread(at: number[], end: number): number[] {
   // hinten kein Platz mehr: von dort zurück
   let max = end - GAP;
   for (const [, i] of [...order].reverse()) { out[i] = Math.min(out[i], max); max = out[i] - GAP; }
+  return out;
+}
+
+/** Wie `spread`, aber jeder Abzweiger bleibt auf seinem geraden Stück (`seg`) und weg von den Ecken: So bleibt der Abgang gerade. */
+export function spreadOn(joints: { at: number; seg: number }[], corners: number[], end: number): number[] {
+  const out = joints.map((j) => j.at), stops = [0, ...corners.filter((c) => c > 0 && c < end - 1), end];
+  for (const seg of new Set(joints.map((j) => j.seg))) {
+    const lo = (stops[seg] ?? 0) + (seg ? GAP / 2 : GAP), hi = (stops[seg + 1] ?? end) - (seg + 1 >= stops.length - 1 ? GAP : GAP / 2);
+    const mine = joints.map((j, i) => ({ ...j, i })).filter((j) => j.seg === seg).sort((a, b) => a.at - b.at);
+    if (hi - lo < (mine.length - 1) * GAP) return spread(joints.map((j) => j.at), end);
+    let last = lo - GAP; for (const j of mine) out[j.i] = last = Math.max(j.at, last + GAP);
+    let max = hi; for (const j of [...mine].reverse()) { out[j.i] = Math.min(out[j.i], max); max = out[j.i] - GAP; }
+  }
   return out;
 }
 
@@ -94,14 +111,15 @@ export function planVrv(o: VrvInput): VrvResult {
     if (hs.length > 1) lim("Innengeräte zueinander", Math.max(...hs) - Math.min(...hs), L?.indoor);
   }
   const all = o.units.reduce<number | null>((x, u) => (x === null || u.index === null ? null : x + u.index), 0);
-  if (s && out && all !== null) { const r = Math.round((all / (out.hp * 25)) * 100); checks.push({ text: "Leistung", value: `${r} % (${s.ratio[0]} bis ${s.ratio[1]} %)`, ok: r >= s.ratio[0] && r <= s.ratio[1] }); }
+  if (s && out && all !== null) { const r = ratioOf([all], out.hp); checks.push({ text: "Leistung", value: `${percent(r, s.ratio)} % (${s.ratio[0]} bis ${s.ratio[1]} %)`, ok: r >= s.ratio[0] && r <= s.ratio[1] }); }
   return { pieces, joints, unit, checks };
 }
 
 /** Punkt neben dem Strang: Endet der Abgang an einer verschobenen Stelle, geht er dort gerade hinein */
 export const moveEnd = (points: Point[], to: Point): Point[] => {
   const o = points.map((p) => ({ ...p })), n = o.length, e = o[n - 1], v = n > 1 ? o[n - 2] : null;
-  if (v) { const alongX = Math.abs(to.x - e.x) > Math.abs(to.y - e.y), straight = alongX ? Math.abs(v.x - e.x) < 1 : Math.abs(v.y - e.y) < 1; if (straight && n > 2) { if (alongX) v.x = to.x; else v.y = to.y; } else if (straight) o.splice(n - 1, 0, alongX ? { x: to.x, y: v.y } : { x: v.x, y: to.y }); }
+  if (v && Math.abs(to.x - e.x) > 1 && Math.abs(to.y - e.y) > 1) o.splice(n - 1, 0, Math.abs(v.x - e.x) < 1 ? { x: e.x, y: to.y } : { x: to.x, y: e.y }); // über eine Ecke: rechtwinklig weiter
+  else if (v) { const alongX = Math.abs(to.x - e.x) > Math.abs(to.y - e.y), straight = alongX ? Math.abs(v.x - e.x) < 1 : Math.abs(v.y - e.y) < 1; if (straight && n > 2) { if (alongX) v.x = to.x; else v.y = to.y; } else if (straight) o.splice(n - 1, 0, alongX ? { x: to.x, y: v.y } : { x: v.x, y: to.y }); }
   o[o.length - 1] = { ...to };
   return o;
 };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DAIKIN_VRV4, moveEnd, planVrv, spread, type VrvInput } from "../src/plan/vrv";
+import { DAIKIN_VRV4, moveEnd, percent, planVrv, spread, spreadOn, type VrvInput } from "../src/plan/vrv";
 
 const u = (id: string, index: number | null, at: number, own = 0, height: number | null = 2500) => ({ id, index, at, own, height });
 const base: VrvInput = { series: DAIKIN_VRV4, hp: 10, main: 30000, rise: 2000, height: 500, units: [u("a", 50, 0), u("b", 50, 5000, 2000), u("c", 63, 10000, 3000), u("d", 80, 20000, 1000)] };
@@ -30,5 +30,13 @@ describe("VRV: Rohrgrößen, Abzweiger und Grenzen", () => {
   it("Abzweiger bekommen Abstand", () => {
     expect(spread([1000, 1000, 1200], 9000)).toEqual([1000, 1500, 2000]); expect(spread([8900, 8900], 9000)).toEqual([8000, 8500]); expect(spread([0], 9000)).toEqual([500]);
     expect(moveEnd([{ x: 0, y: 1000 }, { x: 0, y: 0 }], { x: 300, y: 0 })).toEqual([{ x: 0, y: 1000 }, { x: 300, y: 1000 }, { x: 300, y: 0 }]);
+  });
+  it("Leistung knapp daneben zählt als daneben", () => {
+    const c = (hp: number, l: number[]) => planVrv({ ...base, hp, units: l.map((x, i) => u(String(i), x, i * 1000)) }).checks.find((x) => x.text === "Leistung")!;
+    expect(c(10, [100, 100, 63, 63])).toMatchObject({ ok: false, value: "130,4 % (50 bis 130 %)" }); expect(c(8, [32, 32, 20, 15]).ok).toBe(false); expect(percent(97.2, [50, 130])).toBe("97");
+  });
+  it("Abzweiger bleiben auf ihrem geraden Stück", () => {
+    expect(spreadOn([{ at: 8800, seg: 0 }, { at: 8800, seg: 0 }], [9000], 14000)).toEqual([8250, 8750]);
+    expect(moveEnd([{ x: 1200, y: -2000 }, { x: 1200, y: 0 }], { x: 1000, y: 300 })).toEqual([{ x: 1200, y: -2000 }, { x: 1200, y: 300 }, { x: 1000, y: 300 }]);
   });
 });

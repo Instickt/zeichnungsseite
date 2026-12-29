@@ -10,7 +10,7 @@ import type { PlanEditor } from "./editor";
 import { activeLevel, hasLevels, levelOfElement } from "./levels";
 import type { Device } from "./model";
 import { INDOOR, nearestOn, onDevice } from "./network";
-import { DAIKIN_VRV4, GAP } from "./vrv";
+import { DAIKIN_VRV4, GAP, percent, ratioOf } from "./vrv";
 import { buildSmart, cutAt, lengthOf, trunkOf, vrvOf, wayLength, type SmartPlan, type SmartWay } from "./smartBuild";
 import { crossingAt, holesOf, smartRoute } from "./smartRoute";
 import { indoorsAt, nameOfDevice, OUTDOOR } from "./trunk";
@@ -157,7 +157,7 @@ export function setupSmart(env: SmartEnv) {
       s.value = value; s.addEventListener("change", () => fn(s.value));
       return h("label", { class: "pl-bld-pop-field", for: id }, h("span", { text: label }), s);
     };
-    const say = sum(""), S = vrv.series, tell = () => { const all = queue.map((d) => vrv.index[d.id] ?? null), r = S && vrv.hp && !all.includes(null) ? Math.round((all.reduce<number>((a, b) => a + b!, 0) / (vrv.hp * 25)) * 100) : null; say.textContent = r === null ? "" : `Innengeräte zusammen ${r} % vom Außengerät`; say.classList.toggle("bad", r !== null && (r < S!.ratio[0] || r > S!.ratio[1])); };
+    const say = sum(""), S = vrv.series, tell = () => { const all = queue.map((d) => vrv.index[d.id] ?? null), r = S && vrv.hp && !all.includes(null) ? ratioOf(all as number[], vrv.hp) : null; say.textContent = r === null ? "" : `Innengeräte zusammen ${percent(r, S!.ratio)} % vom Außengerät`; say.classList.toggle("bad", r !== null && (r < S!.ratio[0] || r > S!.ratio[1])); };
     paint("system", h("h4", { text: "Welches VRV-System?" }), h("div", { class: "pl-smart-heights" },
       pick("pl-smart-series", "Baureihe", [["d", "Daikin VRV IV"], ["", "Anderes"]], S ? "d" : "", (v) => { vrv.series = v ? DAIKIN_VRV4 : null; askSystem(); }),
       ...(S ? [pick("pl-smart-hp", name(out!), [["", "offen"], ...S.outdoor.map((o): [string, string] => [String(o.hp), `${o.hp} HP`])], String(vrv.hp ?? ""), (v) => { vrv.hp = v ? Number(v) : null; tell(); }),
@@ -175,7 +175,7 @@ export function setupSmart(env: SmartEnv) {
   function find(): boolean {
     const d = queue[at], first = ways[0], trunk = first && !alone ? trunkOf(first, outHeight) : undefined;
     const base = { from: d.at, walls: walls(), clear: CLEAR, stroke, through };
-    let r = smartRoute({ ...base, to: out!.at, trunk });
+    let r = smartRoute({ ...base, to: out!.at, trunk, mustJoin: kind === "vrv" && !!trunk });
     if (!r && trunk && kind !== "vrv") r = smartRoute({ ...base, to: out!.at });
     if (!r) return false;
     const height = heights.get(d.id) ?? null;

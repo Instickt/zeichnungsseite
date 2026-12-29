@@ -6,7 +6,7 @@ import { type Duct, type Pipe, type PlanProject } from "./model";
 import { levelsOf } from "./levels";
 import { growOutdoor } from "./trunk";
 import { nearestOn } from "./network";
-import { VRV_MM, moveEnd, planVrv, spread, type Pipes, type VrvResult, type VrvSeries } from "./vrv";
+import { VRV_MM, moveEnd, planVrv, spreadOn, type Pipes, type VrvResult, type VrvSeries } from "./vrv";
 
 export interface SmartWay {
   unit: string;
@@ -49,8 +49,15 @@ export function wayLength(p: Pick<SmartPlan, "ways" | "height">, w: SmartWay): n
 /** VRV: Abzweiger mit Abstand auf den Hauptstrang setzen, Größen und Grenzen dazu */
 export function vrvOf(plan: SmartPlan): { ways: SmartWay[]; at: number[]; result: VrvResult } {
   const [first, ...rest] = plan.ways, v = plan.vrv!, rise = first.height !== null && plan.height !== null ? Math.abs(first.height - plan.height) : 0, end = rise ? first.jump ?? 0 : lengthOf(first.points);
-  const at = spread(rest.map((w) => { const n = nearestOn(w.points[w.points.length - 1], first.points); return lengthOf([...first.points.slice(0, n.seg + 1), n.at]); }), end);
-  const ways = [first, ...rest.map((w, i) => ({ ...w, points: moveEnd(w.points, cutAt(first.points, at[i]).at) }))];
+  const P = first.points, corners = P.map((_, i) => lengthOf(P.slice(0, i + 1))).slice(1, -1);
+  const at = spreadOn(rest.map((w) => {
+    const Q = w.points, e = Q[Q.length - 1], v = Q[Q.length - 2] ?? e, n = nearestOn(e, P), upright = Math.abs(v.x - e.x) < 1;
+    // genau an einer Ecke zählt das Stück, auf das der Abgang quer trifft
+    const cross = (i: number) => i >= 0 && i < P.length - 1 && (Math.abs(P[i].x - P[i + 1].x) < 1) !== upright;
+    const seg = !cross(n.seg) && d2(n.at, P[n.seg + 1]) < 1 && cross(n.seg + 1) ? n.seg + 1 : !cross(n.seg) && d2(n.at, P[n.seg]) < 1 && cross(n.seg - 1) ? n.seg - 1 : n.seg;
+    return { at: lengthOf([...P.slice(0, n.seg + 1), n.at]), seg };
+  }), corners, end);
+  const ways = [first, ...rest.map((w, i) => ({ ...w, joins: true, jump: null, points: moveEnd(w.points, cutAt(first.points, at[i]).at) }))];
   const own = (w: SmartWay): number => lengthOf(w.points) + (w.height !== null && first.height !== null ? Math.abs(w.height - first.height) : 0);
   const result = planVrv({ series: v.series, hp: v.hp, main: lengthOf(first.points), rise, height: plan.height, units: ways.map((w, i) => ({ id: w.unit, index: v.index[w.unit] ?? null, at: i ? at[i - 1] : 0, own: i ? own(w) : 0, height: w.height })) });
   return { ways, at, result };

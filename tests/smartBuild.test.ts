@@ -4,7 +4,8 @@ import { makeDevice } from "../src/plan/elements";
 import { strandLength } from "../src/plan/levels";
 import { emptyPlanProject, type Pipe, type PlanPage } from "../src/plan/model";
 import { networkOf } from "../src/plan/network";
-import { buildSmart, cutAt, wayLength, type SmartPlan } from "../src/plan/smartBuild";
+import { smartRoute } from "../src/plan/smartRoute";
+import { buildSmart, cutAt, trunkOf, wayLength, type SmartPlan } from "../src/plan/smartBuild";
 import { indoorsAt, routeOf } from "../src/plan/trunk";
 
 function setup() {
@@ -57,5 +58,13 @@ describe("Smart Assistent: VRV", () => {
     expect(gas.every((e) => !e.along && !e.twin)).toBe(true); expect(strandLength(pg, gas[0])).toBeCloseTo(15000, 3);
     const f = pg.elements.filter((e) => e.type === "fitting"); expect(f.length).toBe(1); expect(f[0]).toMatchObject({ dimension: "KHRQ22M29T9", at: { x: 6000, y: 0 } });
     expect(indoorsAt(pg, out).length).toBe(2); expect(networkOf(pg).systems.map((s) => s.devices.length)).toEqual([3, 3, 3, 3]);
+  });
+  it("Innengerät neben dem Außengerät: geht trotzdem vom Hauptstrang ab, ein System, kein doppeltes T-Stück", () => {
+    const { p, pg, out, a, b } = setup(); b.at = { x: 0, y: 1000 }; a.at = { x: 10000, y: 0 };
+    const first = way(a.id, [[10000, 0], [0, 0]], { height: 2300, jump: 6000 }), r = smartRoute({ from: b.at, to: out.at, walls: [], clear: 90, trunk: trunkOf(first, 300), mustJoin: true })!;
+    expect(r.joins).toBe(true);
+    buildSmart(p, { out: out.id, height: 300, twin: true, cond: true, elec: true, duct: false, vrv: { series: DAIKIN_VRV4, hp: 8, index: { [a.id]: 100, [b.id]: 63 } }, ways: [first, { ...way(b.id, []), points: r.points, joins: r.joins, height: 2300, jump: null }] });
+    const net = networkOf(pg), cold = net.systems.filter((s) => s.family.startsWith("rohr|kaelte")); expect(cold.map((s) => s.devices.length)).toEqual([3, 3]);
+    expect(net.parts.filter((x) => (x.kind === "t-stueck" || x.kind === "abzweig") && x.line.type === "pipe" && x.line.kind.startsWith("kaelte"))).toEqual([]);
   });
 });
