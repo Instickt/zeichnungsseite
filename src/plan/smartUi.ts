@@ -10,7 +10,8 @@ import type { PlanEditor } from "./editor";
 import { activeLevel, hasLevels, levelOfElement } from "./levels";
 import type { Device } from "./model";
 import { INDOOR, nearestOn, onDevice } from "./network";
-import { buildSmart, cutAt, lengthOf, trunkOf, wayLength, type SmartPlan, type SmartWay } from "./smartBuild";
+import { DAIKIN_VRV4, GAP } from "./vrv";
+import { buildSmart, cutAt, lengthOf, trunkOf, vrvOf, wayLength, type SmartPlan, type SmartWay } from "./smartBuild";
 import { crossingAt, holesOf, smartRoute } from "./smartRoute";
 import { indoorsAt, nameOfDevice, OUTDOOR } from "./trunk";
 import { parsePlanLength } from "./units";
@@ -31,15 +32,15 @@ export interface SmartEnv {
   /** Kleines Menü an der Maus (Gerät einstellen) offen? */
   menuOpen: () => boolean;
 }
-type Kind = "single" | "multi";
-type Step = "kind" | "wait" | "out" | "heights" | "way" | "jump" | "extra" | "done";
+type Kind = "single" | "multi" | "vrv";
+type Step = "kind" | "wait" | "out" | "heights" | "system" | "way" | "jump" | "extra" | "done";
 const h = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...c: (Node | string)[]) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) if (k === "text") e.textContent = v; else e.setAttribute(k, v); e.append(...c); return e; };
 const PIC = (b: string) => `<svg viewBox="0 0 96 48" aria-hidden="true" fill="none" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="15" width="16" height="18" rx="3" stroke="#cfd6de" stroke-width="2"/><circle cx="11" cy="24" r="4.500" stroke="#cfd6de" stroke-width="1.500"/>${b}</svg>`;
 const IG = (y: number) => `<rect x="76" y="${y - 4}" width="17" height="8" rx="2" fill="#e9eef5"/>`;
-const KINDS: [Kind | "vrv", string, string, string][] = [
+const KINDS: [Kind, string, string, string][] = [
   ["single", "Single-Split", "Ein Außengerät, ein Innengerät", PIC(`<path d="M20 24H75" stroke="#4aa3ff" stroke-width="3"/>${IG(24)}`)],
   ["multi", "Multisplit", "Jedes Innengerät hat seine eigene Leitung", PIC(`<path d="M20 20H46V9H75" stroke="#4aa3ff" stroke-width="3"/><path d="M20 24H75" stroke="#ff9f43" stroke-width="3"/><path d="M20 28H46V39H75" stroke="#c58bff" stroke-width="3"/>${IG(9)}${IG(24)}${IG(39)}`)],
-  ["vrv", "VRV", "Hauptstrang mit Abzweigern. Kommt als Nächstes", PIC(`<path d="M20 24H46" stroke="#4aa3ff" stroke-width="6"/><path d="M46 24H75M46 24V9H75M60 24V39H75" stroke="#4aa3ff" stroke-width="3"/><circle cx="46" cy="24" r="4" fill="#5fd068"/><circle cx="60" cy="24" r="4" fill="#5fd068"/>${IG(9)}${IG(24)}${IG(39)}`)],
+  ["vrv", "VRV", "Hauptstrang, von dem jedes Innengerät abgeht", PIC(`<path d="M20 24H46" stroke="#4aa3ff" stroke-width="6"/><path d="M46 24H75M46 24V9H75M60 24V39H75" stroke="#4aa3ff" stroke-width="3"/><circle cx="46" cy="24" r="4" fill="#5fd068"/><circle cx="60" cy="24" r="4" fill="#5fd068"/>${IG(9)}${IG(24)}${IG(39)}`)],
 ];
 const COLORS = ["#4aa3ff", "#ff9f43", "#c58bff", "#5fd0c0", "#ff7a90"];
 const CLEAR = 90;
@@ -52,6 +53,7 @@ export function setupSmart(env: SmartEnv) {
   let want = 1, timer = 0, seen = 0;
   let ways: SmartWay[] = [], cur: SmartWay | null = null, outHeight: number | null = null;
   const heights = new Map<string, number | null>(), extra = { cond: true, elec: true, duct: false };
+  let vrv: NonNullable<SmartPlan["vrv"]> = { series: DAIKIN_VRV4, hp: null, index: {} };
   let stroke: Point[] | undefined, through: Point | undefined, alone = false, path: Point[] | null = null, drag = false, where = { page: "", level: "" }, view = "";
   const pop = h("div", { class: "pl-bld-pop pl-detect-pop pl-smart-pop", id: "pl-smart-pop", role: "dialog", "aria-label": "Smart Assistent" });
   pop.hidden = true;
@@ -72,12 +74,12 @@ export function setupSmart(env: SmartEnv) {
   const help = (text: string, id = "") => h("p", { class: "pl-bld-pop-help", text, ...(id ? { id } : {}) });
   const sum = (text: string) => h("p", { class: "pl-detect-sum", id: "pl-smart-sum", text });
   const paint = (s: Step, ...c: Node[]) => { step = s; pop.dataset.state = s; pop.style.translate = ""; pop.replaceChildren(...c); pop.hidden = false; env.render(); };
-  const planNow = (): SmartPlan => ({ out: out!.id, height: outHeight, ways: cur ? [...ways, cur] : ways, twin: sizes().twin, ...extra, ...(hasLevels(editor.page) ? { level: activeLevel(editor.page).id } : {}) });
+  const planNow = (): SmartPlan => ({ out: out!.id, height: outHeight, ways: cur ? [...ways, cur] : ways, twin: sizes().twin, ...extra, ...(kind === "vrv" ? { vrv, duct: false } : {}), ...(hasLevels(editor.page) ? { level: activeLevel(editor.page).id } : {}) });
 
   function open(): void {
     if (!env.start()) return;
     where = { page: editor.page.id, level: activeLevel(editor.page).id };
-    ways = []; cur = null; at = 0; out = null; view = ""; heights.clear();
+    ways = []; cur = null; at = 0; out = null; view = ""; heights.clear(); vrv = { ...vrv, hp: null, index: {} };
     const n = Math.max(free().length, ...outs().map((d) => d.units ?? 0));
     kind = n > 1 ? "multi" : "single";
     askKind();
@@ -87,7 +89,7 @@ export function setupSmart(env: SmartEnv) {
       const b = h("button", { type: "button", id: `pl-smart-${id}`, class: "pl-smart-card" + (id === kind ? " on" : "") });
       b.innerHTML = pic;
       b.append(h("span", {}, h("strong", { text: title }), h("small", { text })));
-      if (id === "vrv") b.disabled = true; else b.addEventListener("click", () => { kind = id; want = 1; gather(); });
+      b.addEventListener("click", () => { kind = id; want = 1; gather(); });
       return b;
     }), btn("pl-smart-cancel", "Abbrechen", cancel));
   }
@@ -100,7 +102,7 @@ export function setupSmart(env: SmartEnv) {
   }
   /** Stehen die Geräte schon im Plan? */
   function gather(): void {
-    const O = outs(), F = free(), miss = [...(O.length ? [] : ["das Außengerät"]), ...(F.length ? [] : [kind === "multi" ? "die Innengeräte" : "das Innengerät"])];
+    const O = outs(), F = free(), miss = [...(O.length ? [] : ["das Außengerät"]), ...(F.length ? [] : [kind === "single" ? "das Innengerät" : "die Innengeräte"])];
     if (miss.length || F.length < want) {
       want = Math.max(want, 1);
       const more = !miss.length, all = !more && O.length && devs().some((d) => INDOOR.includes(d.kind));
@@ -124,6 +126,7 @@ export function setupSmart(env: SmartEnv) {
     const field = (d: Device) => {
       const v = heights.has(d.id) ? heights.get(d.id)! : d.mountHeight, i = h("input", { type: "text", inputmode: "decimal", autocomplete: "off", placeholder: "z. B. 2,20", "data-unit": d.id, "aria-label": `Höhe ${name(d)} in m` });
       if (v !== null) i.value = (v / 1000).toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 3 });
+      i.addEventListener("focus", () => i.select());
       i.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") ok(); });
       return { d, i, el: h("label", { class: "pl-bld-pop-field" }, h("span", { text: name(d) }), i) };
     };
@@ -141,11 +144,27 @@ export function setupSmart(env: SmartEnv) {
       list.forEach((f, i) => heights.set(f.d.id, vals[i]));
       go();
     };
-    const go = () => { outHeight = heights.get(out!.id) ?? null; if (outHeight === null) for (const d of queue) heights.set(d.id, null); ways = []; at = 0; begin(); };
+    const go = () => { outHeight = heights.get(out!.id) ?? null; if (outHeight === null) for (const d of queue) heights.set(d.id, null); ways = []; at = 0; if (kind === "vrv") askSystem(); else begin(); };
     paint("heights", h("h4", { text: "Wie hoch ist der Anschluss?" }), help("Höhe über dem Boden in Metern. Daraus kommt das senkrechte Stück."), h("div", { class: "pl-smart-heights" }, ...list.map((f) => f.el)), err,
       row(btn("pl-smart-heights-ok", "Weiter", ok, true), btn("pl-smart-skip", "Überspringen", () => { for (const f of list) heights.set(f.d.id, null); go(); })),
-      ...(kind === "multi" ? [btn("pl-smart-more", "Noch ein Innengerät setzen", () => { want = free().length + 1; gather(); })] : []), btn("pl-smart-cancel", "Abbrechen", cancel));
+      ...(kind !== "single" ? [btn("pl-smart-more", "Noch ein Innengerät setzen", () => { want = free().length + 1; gather(); })] : []), btn("pl-smart-cancel", "Abbrechen", cancel));
     if (!env.isTouch()) (list.find((f) => !f.i.value) ?? list[0]).i.focus();
+  }
+  /** VRV: Baureihe, Leistung und Indizes. Daraus kommen Rohrgrößen und Abzweiger */
+  function askSystem(): void {
+    const pick = (id: string, label: string, opts: [string, string][], value: string, fn: (v: string) => void) => {
+      const s = h("select", { id, "aria-label": label }, ...opts.map(([v, text]) => h("option", { value: v, text })));
+      s.value = value; s.addEventListener("change", () => fn(s.value));
+      return h("label", { class: "pl-bld-pop-field", for: id }, h("span", { text: label }), s);
+    };
+    const say = sum(""), S = vrv.series, tell = () => { const all = queue.map((d) => vrv.index[d.id] ?? null), r = S && vrv.hp && !all.includes(null) ? Math.round((all.reduce<number>((a, b) => a + b!, 0) / (vrv.hp * 25)) * 100) : null; say.textContent = r === null ? "" : `Innengeräte zusammen ${r} % vom Außengerät`; say.classList.toggle("bad", r !== null && (r < S!.ratio[0] || r > S!.ratio[1])); };
+    paint("system", h("h4", { text: "Welches VRV-System?" }), h("div", { class: "pl-smart-heights" },
+      pick("pl-smart-series", "Baureihe", [["d", "Daikin VRV IV"], ["", "Anderes"]], S ? "d" : "", (v) => { vrv.series = v ? DAIKIN_VRV4 : null; askSystem(); }),
+      ...(S ? [pick("pl-smart-hp", name(out!), [["", "offen"], ...S.outdoor.map((o): [string, string] => [String(o.hp), `${o.hp} HP`])], String(vrv.hp ?? ""), (v) => { vrv.hp = v ? Number(v) : null; tell(); }),
+        ...queue.map((d, i) => pick(`pl-smart-index-${i}`, name(d), [["", "offen"], ...S.unit.map((o): [string, string] => [String(o.index), `Index ${o.index}`])], String(vrv.index[d.id] ?? ""), (v) => { vrv.index[d.id] = v ? Number(v) : null; tell(); }))] : [])),
+      say, help(S ? "Gilt für die Wärmepumpe RXYQ-U und RYYQ-U mit zwei Rohren. Der Index steht im Namen vom Innengerät, zum Beispiel FXAQ50." : "Rohrgrößen und Abzweiger bleiben offen. Trag sie nach der Anleitung vom Hersteller ein."),
+      row(btn("pl-smart-system-ok", "Weiter", () => { ways = []; at = 0; begin(); }, true), btn("pl-smart-back", "Zurück", askHeights)));
+    tell();
   }
   /** nächstes Innengerät */
   function begin(): void {
@@ -157,14 +176,14 @@ export function setupSmart(env: SmartEnv) {
     const d = queue[at], first = ways[0], trunk = first && !alone ? trunkOf(first, outHeight) : undefined;
     const base = { from: d.at, walls: walls(), clear: CLEAR, stroke, through };
     let r = smartRoute({ ...base, to: out!.at, trunk });
-    if (!r && trunk) r = smartRoute({ ...base, to: out!.at });
+    if (!r && trunk && kind !== "vrv") r = smartRoute({ ...base, to: out!.at });
     if (!r) return false;
     const height = heights.get(d.id) ?? null;
     cur = { unit: d.id, points: r.points, joins: r.joins, height, jump: null };
     if (!r.joins && height !== null && outHeight !== null && height !== outHeight) {
       // üblich ist draußen: gleich hinter dem letzten Durchbruch
       const last = r.holes.map((p) => { const n = nearestOn(p, r!.points); return lengthOf([...r!.points.slice(0, n.seg + 1), n.at]); }).sort((a, b) => b - a)[0];
-      cur.jump = last === undefined ? 0 : settle(cur.points, last + 1);
+      cur.jump = last === undefined ? (kind === "vrv" ? lengthOf(cur.points) : 0) : settle(cur.points, last + 1);
     }
     return true;
   }
@@ -181,10 +200,10 @@ export function setupSmart(env: SmartEnv) {
   function askWay(): void {
     const d = queue[at], n = queue.length, meets = cur!.joins;
     if (view !== where.page) { view = where.page; const P = [out!, ...queue].map((x) => x.at); env.show({ x: Math.min(...P.map((p) => p.x)) - 700, y: Math.min(...P.map((p) => p.y)) - 700 }, { x: Math.max(...P.map((p) => p.x)) + 700, y: Math.max(...P.map((p) => p.y)) + 700 }, env.isTouch() ? 250 : 0, env.isTouch() ? 0 : 320); }
-    paint("way", h("h4", { text: n > 1 ? `Gerät ${at + 1} von ${n}: ${name(d)}` : "Passt der Weg?" }), sum(facts(cur!)),
-      help(meets ? "Ab dem grünen Punkt läuft die Leitung neben der ersten bis zum Außengerät." : `Anders gewünscht? Zieh ${env.isTouch() ? "mit dem Finger" : "mit der Maus"} grob, wo sie laufen soll. Oder tipp auf die Wand, wo es durchgehen soll.`),
+    paint("way", h("h4", { text: kind === "vrv" && !at ? `Hauptstrang bis ${name(d)}` : n > 1 ? `Gerät ${at + 1} von ${n}: ${name(d)}` : "Passt der Weg?" }), sum(facts(cur!)),
+      help(meets && kind === "vrv" ? "Am grünen Punkt sitzt der Abzweiger. Anders gewünscht? Zieh den Weg grob bis zum Hauptstrang." : meets ? "Ab dem grünen Punkt läuft die Leitung neben der ersten bis zum Außengerät." : `Anders gewünscht? Zieh ${env.isTouch() ? "mit dem Finger" : "mit der Maus"} grob, wo sie laufen soll. Oder tipp auf die Wand, wo es durchgehen soll.`),
       row(btn("pl-smart-ok", "Passt", accept, true), btn("pl-smart-back", "Zurück", back)),
-      ...(ways.length && (meets || alone) ? [btn("pl-smart-alone", meets ? "Lieber ein eigener Weg" : "Doch neben der ersten Leitung", () => { alone = !alone; stroke = through = undefined; find(); askWay(); })] : []));
+      ...(kind !== "vrv" && ways.length && (meets || alone) ? [btn("pl-smart-alone", meets ? "Lieber ein eigener Weg" : "Doch neben der ersten Leitung", () => { alone = !alone; stroke = through = undefined; find(); askWay(); })] : []));
   }
   function accept(): void { if (cur!.jump !== null) askJump(); else next(); }
   function askJump(): void {
@@ -193,6 +212,7 @@ export function setupSmart(env: SmartEnv) {
       row(btn("pl-smart-jump-ok", `Hier senkrecht ${up ? "hoch" : "runter"}`, next, true), btn("pl-smart-back", "Zurück", askWay)));
   }
   function next(): void {
+    if (kind === "vrv" && !at && queue.length > 1 && lengthOf(trunkOf(cur!, outHeight)) < GAP * (queue.length + 1)) { env.toast("Der Punkt sitzt zu nah am Innengerät. Davor müssen noch alle Abzweiger Platz haben.", "error"); return; }
     ways.push(cur!); cur = null; at++;
     if (at < queue.length) begin(); else askExtra();
   }
@@ -202,20 +222,30 @@ export function setupSmart(env: SmartEnv) {
     at--; cur = ways.pop()!; stroke = through = undefined; alone = !cur.joins && ways.length > 0; askWay();
   }
   function askExtra(): void {
+    const bad = kind === "vrv" ? vrvOf(planNow()).result.checks.filter((c) => c.ok === false || c.note) : [];
     const box = (k: keyof typeof extra, text: string) => { const i = h("input", { type: "checkbox", id: `pl-smart-${k}` }); i.checked = extra[k]; i.addEventListener("change", () => (extra[k] = i.checked)); return h("label", { class: "pl-detect-swap", for: `pl-smart-${k}` }, i, h("span", { text })); };
-    paint("extra", h("h4", { text: "Was läuft mit?" }), box("cond", "Kondensatleitung"), box("elec", "Strom und Steuerung"), box("duct", ways.length > 1 ? "Gemeinsamer Kabelkanal" : "Kabelkanal"),
+    paint("extra", h("h4", { text: "Was läuft mit?" }), box("cond", "Kondensatleitung"), box("elec", "Strom und Steuerung"), ...(kind === "vrv" ? [] : [box("duct", ways.length > 1 ? "Gemeinsamer Kabelkanal" : "Kabelkanal")]),
+      ...bad.map((c) => h("p", { class: "pl-smart-line bad" }, h("span", { text: c.note ?? c.text }), h("b", { text: c.value }))),
       help("Kondensat braucht Gefälle. Nach oben geht es nur mit einer Pumpe."),
       row(btn("pl-smart-draw", "Zeichnen", draw, true), btn("pl-smart-back", "Zurück", back)));
   }
   function draw(): void {
-    const plan = planNow(), total = plan.ways.map((w) => wayLength(plan, w)), names = plan.ways.map((w) => name(devs().find((d) => d.id === w.unit)!));
+    const plan = planNow(), V = kind === "vrv" ? vrvOf(plan).result : null, total = plan.ways.map((w) => wayLength(plan, w)), names = plan.ways.map((w) => name(devs().find((d) => d.id === w.unit)!));
     if (!same()) { cancel(); env.toast("Der Plan hat sich geändert. Bitte noch einmal starten.", "error"); return; }
-    editor.commit(plan.ways.length > 1 ? "Klimaleitungen mit dem Smart Assistenten" : "Klimaleitung mit dem Smart Assistenten", (p) => {
+    editor.commit(V ? "VRV-Leitungen mit dem Smart Assistenten" : plan.ways.length > 1 ? "Klimaleitungen mit dem Smart Assistenten" : "Klimaleitung mit dem Smart Assistenten", (p) => {
       const pg = p.pages.find((x) => x.id === p.activePageId)!;
       for (const e of pg.elements) if (e.type === "device" && heights.get(e.id) != null) { e.mountHeight = heights.get(e.id)!; e.mountReference ||= "Anschluss"; }
       buildSmart(p, plan, sized);
     });
     ways = [];
+    if (V) {
+      const n = V.joints.length, kinds = [...new Set(V.joints.map((j) => j.name).filter(Boolean))].map((k) => `${V.joints.filter((j) => j.name === k).length} × ${k}`);
+      paint("done", h("h4", { text: `Hauptstrang mit ${n} ${n === 1 ? "Abzweiger" : "Abzweigern"} liegt im Plan` }),
+        ...V.checks.map((c) => h("p", { class: "pl-smart-line" + (c.ok === false ? " bad" : "") }, h("span", { text: c.text }), h("b", { text: c.value }))), ...V.checks.filter((c) => c.note).map((c) => help(c.note!)),
+        ...(kinds.length ? [help(`Abzweigsätze: ${kinds.join(", ")}`)] : []), help(vrv.series ? "Grenzen und Größen: Daikin RXYQ-U, ein Außengerät. Vergleich sie mit der Anleitung zu deinem Gerät." : "Grenzen stehen in der Anleitung vom Hersteller."),
+        row(btn("pl-smart-3d", "In 3D ansehen", () => { cancel(); env.open3d(); }, true), btn("pl-smart-cancel", "Fertig", cancel)));
+      return;
+    }
     const L = editor.page.elements.find((e): e is Device => e.id === plan.out && e.type === "device")?.lines, max = Math.max(...total), all = total.reduce((s, x) => s + x, 0);
     const line = (text: string, mm: number, lim: number | null | undefined) => h("p", { class: "pl-smart-line" + (lim && mm > lim * 1000 ? " bad" : "") }, h("span", { text }), h("b", { text: lim ? `${env.len(mm)} von ${lim} m` : env.len(mm) }));
     paint("done", h("h4", { text: total.length > 1 ? `${total.length} Leitungen liegen im Plan` : "Die Leitung liegt im Plan" }),
@@ -252,7 +282,7 @@ export function setupSmart(env: SmartEnv) {
       if (far) { stroke = P!; through = undefined; } else {
         const t = crossingAt(walls(), w, CLEAR);
         if (!t || Math.min(d2(t.a, w), d2(t.b, w)) > 600) { env.renderOver(); return; }
-        through = w; stroke = undefined; if (cur!.joins) alone = true;
+        through = w; stroke = undefined; if (cur!.joins && kind !== "vrv") alone = true;
       }
       if (!find()) { ({ stroke, through, alone } = keep); env.toast("Dort komme ich nicht durch. Probier eine andere Stelle.", "error"); }
       askWay();
@@ -263,10 +293,10 @@ export function setupSmart(env: SmartEnv) {
       const vp = env.viewport(), S = (q: Point) => vp.toScreen(q), pts = (P: Point[]) => P.map((q) => { const s = S(q); return `${s.x.toFixed(1)},${s.y.toFixed(1)}`; }).join(" ");
       const line = (P: Point[], stroke: string, width: number, x: Record<string, string | number> = {}) => g.append(svgEl("polyline", { points: pts(P), fill: "none", stroke, "stroke-width": width, "stroke-linejoin": "round", "stroke-linecap": "round", ...x }));
       const dot = (p: Point, r: number, fill: string, stroke: string, x: Record<string, string | number> = {}) => { const s = S(p); g.append(svgEl("circle", { cx: s.x, cy: s.y, r, fill, stroke, "stroke-width": 3, ...x })); };
-      ways.forEach((w, i) => line(w.points, COLORS[i % COLORS.length], 5, { class: "pl-smart-way" }));
+      ways.forEach((w, i) => line(w.points, COLORS[kind === "vrv" ? 0 : i % COLORS.length], kind === "vrv" && !i ? 9 : 5, { class: "pl-smart-way" }));
       if (cur) {
         const joined = cur.joins ? (() => { const f = ways[0], n = nearestOn(cur!.points[cur!.points.length - 1], f.points); return [n.at, ...f.points.slice(n.seg + 1)]; })() : null;
-        if (joined) line(joined, "#ffcd1e", 4, { "stroke-dasharray": "2 9" });
+        if (joined && kind !== "vrv") line(joined, "#ffcd1e", 4, { "stroke-dasharray": "2 9" });
         line(cur.points, "#ffcd1e", 6, { class: "pl-smart-cur" });
         for (const p of holes()) dot(p, 7, "#1c1f24", "#fff");
         if (joined) dot(joined[0], 9, "#5fd068", "#fff");

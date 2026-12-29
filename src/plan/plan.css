@@ -710,3 +710,5 @@ body.bkb .pl-app-return:hover { background: #ffbc0a; }
 .pl-smart-heights .pl-bld-pop-field { display: grid; grid-template-columns: minmax(0, 1fr) 96px; align-items: center; gap: 8px; }
 .pl-smart-line { display: flex; justify-content: space-between; gap: 10px; margin: 0; } .pl-smart-line.bad b { color: #ff8a80; }
 .pl-smart-pop .pl-bld-pop-actions { flex-wrap: wrap; } .pl-smart-pop .pl-bld-pop-actions button { white-space: nowrap; }
+.pl-smart-pop .pl-detect-sum.bad { color: #ff8a80; } .pl-smart-heights select { min-width: 0; width: 100%; } .pl-smart-heights:has(select) .pl-bld-pop-field { grid-template-columns: minmax(0, 1fr) 140px; }
+.pl-smart-line b { white-space: nowrap; } html:not(.m) .pl-smart-pop[data-state="done"] { width: 330px; }

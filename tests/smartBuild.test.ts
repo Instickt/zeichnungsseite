@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { DAIKIN_VRV4 } from "../src/plan/vrv";
 import { makeDevice } from "../src/plan/elements";
 import { strandLength } from "../src/plan/levels";
 import { emptyPlanProject, type Pipe, type PlanPage } from "../src/plan/model";
@@ -43,5 +44,18 @@ describe("Smart Assistent: Leitungen anlegen", () => {
   it("Höhe offen: eine Leitung ohne erfundene Höhe", () => {
     const { p, pg, out, a } = setup(), [id] = buildSmart(p, { out: out.id, height: null, twin: false, cond: false, elec: false, duct: false, ways: [way(a.id, [[10000, 3000], [0, 3000], [0, 0]])] });
     expect((pg.elements.find((e) => e.id === id) as Pipe).heights).toEqual(expect.objectContaining({ start: null, end: null }));
+  });
+});
+
+describe("Smart Assistent: VRV", () => {
+  it("Hauptstrang in Stücken mit Größen, Abzweigsätze, alle Geräte an einem System", () => {
+    const { p, pg, out, a, b } = setup();
+    const plan: SmartPlan = { out: out.id, height: 300, twin: true, cond: true, elec: true, duct: false, vrv: { series: DAIKIN_VRV4, hp: 8, index: { [a.id]: 100, [b.id]: 63 } }, ways: [way(a.id, [[10000, 3000], [10000, 0], [0, 0]], { height: 2300, jump: 12000 }), way(b.id, [[6000, 3000], [6000, 0]], { joins: true, height: 2500 })] };
+    buildSmart(p, plan);
+    const gas = pg.elements.filter((e): e is Pipe => e.type === "pipe" && e.kind === "kaelte-saug");
+    expect(gas.map((e) => e.dimension)).toEqual(['5/8"', '3/4"', '3/4"', '3/4"', '5/8"', '5/8"']);
+    expect(gas.every((e) => !e.along && !e.twin)).toBe(true); expect(strandLength(pg, gas[0])).toBeCloseTo(15000, 3);
+    const f = pg.elements.filter((e) => e.type === "fitting"); expect(f.length).toBe(1); expect(f[0]).toMatchObject({ dimension: "KHRQ22M29T9", at: { x: 6000, y: 0 } });
+    expect(indoorsAt(pg, out).length).toBe(2); expect(networkOf(pg).systems.map((s) => s.devices.length)).toEqual([3, 3, 3, 3]);
   });
 });

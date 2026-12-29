@@ -166,5 +166,26 @@ const smart = {
   geschafft: ["In der Stückliste stehen rund 8 m Doppelleitung, 2 m davon laufen senkrecht.", "Kondensat und Strom liegen gleich daneben."],
   weiter: "Setz zwei Wandgeräte und wähl [Multisplit]. Der Assistent geht dann jede Leitung einzeln mit dir durch.",
 };
-export default [klima, smart, mehrere, decke, angebot, besuch, heizung];
+
+const vrv = {
+  id: "vrv", bereich: "Leitungsplanung", stufe: 3, seite: "planung.html",
+  titel: "VRV: Hauptstrang mit Abzweigern", neu: ["VRV: Hauptstrang mit Abzweigern"],
+  ziel: "Zwei Innengeräte hängen mit Abzweigern an einem Hauptstrang. Das Programm trägt die Rohrgrößen ein und prüft die Grenzen.",
+  daten: [["System", "Daikin VRV IV, 8 HP"], ["Innengeräte", "Index 100 und Index 63"], ["Höhen", "außen 0,30 m, innen 2,40 m"]],
+  schritte: [
+    { t: "Setz das [Außengerät] links in den Plan, ein [Wandgerät] 6 m rechts davon und ein zweites 3 m rechts und 2 m weiter oben. Jeweils [Fertig].",
+      tu: async (k) => { const m = P(k); await k.klick("#pl-zoom-in"); await k.klick("#pl-zoom-in"); await geraet(k, "aussengeraet", await m(6000, 5500), "930", "765"); await k.klick("#pl-mm-done"); await geraet(k, "wandgeraet", await m(11500, 5500), "800", "220"); await k.klick("#pl-mm-done"); await geraet(k, "wandgeraet", await m(9000, 7500), "800", "220"); await k.klick("#pl-mm-done"); return k.bild({ marken: [await m(6000, 5500), await m(11500, 5500), await m(9000, 7500)], ausschnitt: PLAN }); } },
+    { t: "[Klimaleitung], dann [Smart Assistent] und [VRV]. Höhen: Außengerät **0,30**, erstes Wandgerät **2,40**. Das zweite übernimmt den Wert. [Weiter].",
+      tu: async (k) => { await k.klick('[data-ptool="pipe"]'); await k.klick("#kt-smart"); await k.klick("#pl-smart-vrv"); const f = k.page.locator(".pl-smart-heights input"); await f.nth(0).fill("0,30"); await f.nth(1).fill("2,40"); await f.nth(1).blur(); k.pruefe("Höhe übernommen", (await f.nth(2).inputValue()) === "2,40"); const b = await k.bild({ marken: ["#pl-smart-heights-ok"], um: ["#pl-smart-pop"], ausschnitt: PLAN }); await k.klick("#pl-smart-heights-ok"); return b; } },
+    { t: "Außengerät **8 HP**, das weiteste Gerät **Index 100**, das andere **Index 63**. Darunter steht, wie gut die Leistung passt. [Weiter].",
+      tu: async (k) => { await k.page.selectOption("#pl-smart-hp", "8"); await k.page.selectOption("#pl-smart-index-0", "100"); await k.page.selectOption("#pl-smart-index-1", "63"); const b = await k.bild({ marken: ["#pl-smart-system-ok"], um: ["#pl-smart-pop"], ausschnitt: PLAN }); await k.klick("#pl-smart-system-ok"); return b; } },
+    { t: "Erst der Hauptstrang: [Passt], dann „Hier senkrecht runter“. Danach das zweite Gerät. Am grünen Punkt sitzt der Abzweiger. [Passt].",
+      tu: async (k) => { await k.klick("#pl-smart-ok"); await k.klick("#pl-smart-jump-ok"); await k.warte(300); const b = await k.bild({ marken: ["#pl-smart-ok"], um: ["#pl-smart-pop"], ausschnitt: PLAN }); await k.klick("#pl-smart-ok"); return b; } },
+    { t: "[Zeichnen]. Im Fenster stehen Längen, Höhen und Leistung neben den Grenzen von Daikin.", tipp: "Vergleich die Werte immer mit der Anleitung zu deinem Gerät.",
+      tu: async (k) => { await k.klick("#pl-smart-draw"); await k.warte(400); const l = await stueckliste(k); k.pruefe("ein Abzweigsatz", l.some((r) => /^Abzweigsatz/.test(r.text) && r.menge === 1), JSON.stringify(l)); const b = await k.bild({ um: ["#pl-smart-pop"], ausschnitt: PLAN }); k.zielbild = b; return b; } },
+  ],
+  geschafft: ["In der Stückliste steht ein Abzweigsatz.", "Keine Zeile im Fenster ist rot."],
+  weiter: "Setz ein drittes Innengerät dazu und starte neu. Das Rohr wird zum Außengerät hin dicker.",
+};
+export default [klima, smart, mehrere, vrv, decke, angebot, besuch, heizung];
 export { klima, decke, heizung };
