@@ -1,47 +1,46 @@
-// Schritt 226: Dachschräge an der Wand, Leitung läuft genau darunter entlang, Hinweis „passt“ oder „stößt an“, 3D, später ändern.
-import { chromium } from "playwright-core";
-import { BASE, reporter, skipStartChoice } from "./helpers.mjs";
-const SHOT = process.env.SHOT_DIR ?? "", r = reporter(), PAGE = new URL("planung.html", BASE).href;
-const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? "/usr/bin/google-chrome", args: ["--no-sandbox"] });
-skipStartChoice(browser);
-async function run(tag, opts, touch) {
-  const ctx = await browser.newContext(opts), p = await ctx.newPage(), errors = [], ok = (t, v, x) => r.check(`${tag}: ${t}`, v, typeof x === "string" || x === undefined ? x : JSON.stringify(x));
-  p.setDefaultTimeout(9000); p.on("pageerror", (e) => errors.push(e.message)); p.on("dialog", (d) => d.accept());
-  await p.goto(PAGE); await p.waitForFunction(() => window.__plan?.roof);
-  const cdp = await ctx.newCDPSession(p), hit = (s) => (touch ? p.tap(s) : p.click(s)), shot = async (n) => { if (SHOT) { await p.waitForTimeout(250); await p.evaluate(() => { document.querySelector("#toast").hidden = true; }); await p.screenshot({ path: `${SHOT}/226-${tag}-${n}.png` }); } };
-  const T = (type, q) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: q ? [{ x: q[0], y: q[1], id: 1 }] : [] });
-  const at = (x, y) => p.evaluate(([x, y]) => { const c = window.__plan.canvas, k = c.svg.getBoundingClientRect(), s = c.viewport.toScreen({ x, y }); return [k.left + s.x, k.top + s.y]; }, [x, y]);
-  const trace = async (P) => { const s = [P[0]]; for (let i = 1; i < P.length; i++) for (let k = 1; k <= 8; k++) s.push([0, 1].map((j) => P[i - 1][j] + ((P[i][j] - P[i - 1][j]) * k) / 8)); if (touch) { await T("touchStart", s[0]); for (const q of s) await T("touchMove", q); await T("touchEnd"); await p.waitForTimeout(400); } else { await p.mouse.move(...s[0]); await p.mouse.down(); for (const q of s) await p.mouse.move(...q); await p.mouse.up(); } };
-  const drag = async (W) => { const P = []; for (const q of W) P.push(await at(...q)); await trace(P); }, tapAt = async (x, y) => { const q = await at(x, y); await (touch ? p.touchscreen.tap(...q) : p.mouse.click(...q)); await p.waitForTimeout(150); };
-  const els = () => p.evaluate(() => JSON.parse(JSON.stringify(window.__plan.editor.page.elements))), wall = async (id) => (await els()).find((e) => e.id === id), S = () => p.evaluate(() => JSON.parse(JSON.stringify(window.__plan.smart.state))), text = (s) => p.textContent(s);
-  await p.evaluate(() => { window.__plan.editor.commit("Testhaus", (pr) => {
-    const g = pr.pages[0], w = (id, a, b, c, d) => g.elements.push({ id, type: "wall", shape: "rect", points: [{ x: a, y: b }, { x: c, y: b }, { x: c, y: d }, { x: a, y: d }], height: 2500 });
-    g.elements = []; w("o", 0, 5760, 9000, 6000); w("u", 0, 0, 9000, 240); w("l", 0, 240, 240, 5760); w("r", 8760, 240, 9000, 5760);
-  }); window.__plan.fitAll(); });
-  // ---- Dachschräge eintragen ----
-  await hit("#pl-building"); await hit("#pl-bld-roof"); await p.waitForSelector("#pl-roof-pop"); ok("eigenes Hinweisbild", (await p.getAttribute("#pl-cmdhelp", "data-cmd")) === "roof");
-  await tapAt(4500, 3000); ok("neben der Wand passiert nichts", !(await p.locator("#pl-roof-knee").count())); await tapAt(4500, 120); await p.waitForSelector("#pl-roof-knee");
-  await shot("0-wand"); ok("Vorschau steht sofort im Plan", (await p.locator(".pl-roof").count()) === 1); await p.fill("#pl-roof-knee", "3"); await hit("#pl-roof-ok"); ok("sagt, was nicht passt", /Raumhöhe/.test(await text("#pl-roof-err")));
-  await p.fill("#pl-roof-knee", "1,00"); await p.fill("#pl-roof-angle", "35"); await p.fill("#pl-roof-top", "2,50"); await hit("#pl-roof-both"); ok("Satteldach: zwei Schrägen", (await p.locator(".pl-roof").count()) === 2); await shot("1-satteldach"); await hit("#pl-roof-both"); ok("Haken weg: wieder eine", (await p.locator(".pl-roof").count()) === 1);
-  await shot("2-masse"); await hit("#pl-roof-ok"); let u = await wall("u"); ok("an der Wand gespeichert", u.roof?.knee === 1000 && u.roof.angle === 35 && u.roof.top === 2500 && !(await wall("o")).roof, u.roof);
-  await p.evaluate(() => window.__plan.editor.undo()); ok("ein Schritt zurück", !(await wall("u")).roof); await p.evaluate(() => window.__plan.editor.redo()); ok("und wieder vor", !!(await wall("u")).roof);
-  // ---- Leitung freihand darunter ----
-  await hit("#pl-roof-draw"); await hit('#kt-box [data-line="paar"]'); await hit('#kt-box [data-size=\'1/4" + 3/8"\']'); await hit("#kt-free"); await p.waitForSelector("#pl-smart-pop");
-  await drag([[2000, 420], [2050, 2500], [2000, 4800]]); await shot("3a"); let s = await S(); ok("Weg von der niedrigen Wand in den Raum", s.step === "way" && Math.abs(s.cur.points[0].x - s.cur.points.at(-1).x) < 200, s.cur?.points);
-  await hit("#pl-free-height"); await p.fill("#pl-free-h0", "0,80"); await p.fill("#pl-free-h1", "2,20"); await hit("#pl-free-heights-ok"); await p.waitForSelector("#pl-smart-under"); ok("bietet den Weg unter dem Dach an", /35°/.test(await text("#pl-smart-under"))); await shot("3-angebot");
-  await drag([await p.evaluate(() => { const g = document.querySelector(".pl-smart-jump"), q = window.__plan.canvas.viewport.toWorld({ x: +g.getAttribute("cx"), y: +g.getAttribute("cy") }); return [q.x, q.y]; }), [2000, 700]]); ok("senkrecht unter der Schräge: stößt an", await p.isVisible("#pl-smart-fit"));
-  await hit("#pl-smart-under"); await p.waitForSelector("#pl-smart-side"); ok("passt darunter", /^Passt/.test(await text("#pl-smart-fit")) && (await p.inputValue("#pl-smart-angle")) === "35", await text("#pl-smart-fit")); ok("Dach in der Seitenansicht", ((await p.getAttribute(".pl-side-roof", "d")) ?? "").length > 20); await shot("4-passt");
-  await hit("#pl-smart-a60"); ok("steiler als das Dach: stößt an", /^Stößt/.test(await text("#pl-smart-fit"))); await shot("5-stoesst"); await hit("#pl-smart-aroof"); ok("„Dach 35°“ macht es wieder passend", /^Passt/.test(await text("#pl-smart-fit")));
-  await hit("#pl-smart-slope-ok"); await hit("#pl-smart-draw"); await p.waitForSelector("#pl-free-more"); const pipe = async () => (await els()).filter((e) => e.type === "pipe" && e.kind === "kaelte-saug" && e.slope)[0]; let q = await pipe(); const run2 = (e) => Math.hypot(e.points[1].x - e.points[0].x, e.points[1].y - e.points[0].y);
-  ok("schräges Stück mit genau der Dachneigung", Math.abs(run2(q) - 1400 / Math.tan((35 * Math.PI) / 180)) < 2 && q.heights.start === 800 && q.heights.end === 2200, [run2(q), q.heights]);
-  await hit("#pl-smart-3d"); await p.waitForTimeout(1500); ok("3D mit Dach", await p.evaluate(() => !!window.__plan.view3d.info())); await shot("6-3d"); await p.evaluate(() => document.querySelector("#pl-3d-close").click());
-  // ---- Winkel und Dach später ändern ----
-  await p.evaluate((id) => { window.__plan.setTool("select"); window.__plan.editor.select(id); }, q.id); await p.waitForSelector("#pl-tilt"); await hit("#pl-tilt"); ok("auch beim Ändern: passt", /^Passt/.test(await text("#pl-tilt-fit"))); await hit("#pl-tilt-90"); ok("senkrecht stößt an", /^Stößt/.test(await text("#pl-tilt-fit"))); await hit("#pl-tilt-roof"); await shot("7-winkel"); ok("wieder wie das Dach", /^Passt/.test(await text("#pl-tilt-fit"))); await hit("#pl-tilt-no");
-  await p.evaluate(() => window.__plan.editor.select(null)); await tapAt(6500, 120); await shot("8-wand"); await p.waitForSelector("#pl-bld-pop-roof"); await hit("#pl-bld-pop-roof"); await p.waitForSelector("#pl-roof-knee"); await p.fill("#pl-roof-angle", "20"); await hit("#pl-roof-cancel"); ok("Abbrechen lässt das Dach", (await wall("u")).roof.angle === 35);
-  await tapAt(6500, 120); await hit("#pl-bld-pop-roof"); await hit("#pl-roof-off"); ok("Schräge entfernt", !(await wall("u")).roof && (await p.locator(".pl-roof").count()) === 0);
-  ok("keine Fehler", !errors.length, errors.join(" | ")); await ctx.close();
+// Schritt 226: Warenkorb ohne doppelte Mengen. Antwort vom Shop geht verloren, zwei Fenster, Doppelklick, Neuladen. PC, Handy und kleines Handy.
+import { launch, reporter, skipStartChoice } from "./helpers.mjs";
+import { drawPlan, shop } from "./step152.mjs";
+const r = reporter(), SHOT = process.env.SHOT_DIR, errors = [], CAD = "https://www.shop-bkb.de/cad/", browser = await launch(); skipStartChoice(browser);
+for (const [tag, width, height, m] of [["pc", 1440, 900, false], ["handy", 412, 860, true], ["klein", 320, 568, true]].filter(([t]) => !process.env.NUR || process.env.NUR === t)) {
+  const o = { lines: null, id: 0, sent: [], loads: 0, down: false, gone: "" };
+  const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: m, isMobile: m, deviceScaleFactor: SHOT ? 2 : 1 }); await shop(ctx, o);
+  // „danach“: Der Shop bekommt die Änderung, die Antwort geht verloren. „weg“: gar keine Verbindung.
+  let lose = "", posts = 0, wait = 0;
+  await ctx.route("https://www.wixapis.com/ecom/**", async (route) => {
+    const q = route.request(), u = q.url(), w = q.method() === "POST"; if (w) posts++;
+    if (wait && w) await new Promise((d) => setTimeout(d, wait));
+    if (lose === "weg") return route.abort();
+    if (lose === "danach" && w) {
+      const b = q.postDataJSON(); lose = ""; o.lines ??= [];
+      if (u.endsWith("add-line-items")) for (const c of b.catalogItems) o.lines.push({ id: `z${++o.id}`, key: `${c.catalogReference.catalogItemId}|${c.catalogReference.options.variantId}`, n: c.quantity });
+      return route.abort();
+    }
+    return route.fallback();
+  });
+  const start = async () => { const p = await ctx.newPage(); p.setDefaultTimeout(8000); p.on("pageerror", (e) => errors.push(`${tag}: ${e.message}`)); await p.goto(`${CAD}planung.html${m ? "?mobil" : ""}`); await p.waitForFunction(() => window.__plan?.editor); return p; };
+  const list = async (p) => { await p.waitForFunction(() => /€/.test(document.querySelector("#sc-pill")?.textContent ?? "")); await p.click("#sc-pill"); await p.waitForSelector("#sc-dlg[open] #sc-ask-skip, #sc-dlg[open] .sc-row, #sc-dlg[open] .sc-doubt"); if (await p.$("#sc-ask-skip")) await p.click("#sc-ask-skip"); };
+  const cart = () => JSON.stringify(Object.fromEntries((o.lines ?? []).map((l) => [l.key, l.n]))), fits = (p) => p.evaluate(() => { const b = document.querySelector("#sc-dlg").getBoundingClientRect(), y = document.querySelector(".sc-body"); return b.left >= -1 && b.right <= innerWidth + 1 && b.bottom <= innerHeight + 1 && y.scrollWidth <= y.clientWidth + 1; });
+  const shot = async (p, n) => { if (SHOT) { await p.waitForTimeout(300); await p.screenshot({ path: `${SHOT}/226-${tag}-${n}.png` }); } };
+  const p = await start(); await drawPlan(p); await p.evaluate(() => document.querySelector("#pl-fit").click()); await list(p); await p.waitForSelector(".sc-row");
+  lose = "danach"; await p.click("#sc-go"); await p.waitForSelector(".sc-doubt"); const first = cart(), n = await p.locator(".sc-doubt").count();
+  r.check(`${tag}: Antwort verloren: Frage statt Wiederholung`, posts === 1 && n >= 3 && /lässt sich nicht sicher sagen/.test(await p.textContent("#sc-body")) && !/Liegt im Warenkorb\./.test(await p.textContent("#sc-dlg")), `${posts} ${first}`);
+  const rows = await p.evaluate(() => [...document.querySelectorAll(".sc-doubt")].map((x) => ({ name: x.querySelector("b").textContent, over: x.scrollHeight - x.clientHeight })));
+  r.check(`${tag}: jede Zeile lesbar und eindeutig`, new Set(rows.map((x) => x.name)).size === rows.length && rows.every((x) => x.over <= 1), JSON.stringify(rows));
+  await shot(p, "1-frage"); r.check(`${tag}: Fenster passt`, await fits(p));
+  if (m) { const s = await p.evaluate(() => [...document.querySelectorAll("#sc-dlg button, #sc-dlg .sc-link")].filter((b) => b.offsetParent && b.getBoundingClientRect().height < 43.5).map((b) => b.id || b.textContent)); r.check(`${tag}: Fingerziele`, !s.length, s.join(", ")); }
+  await p.click("#sc-doubt-later"); await p.waitForTimeout(1300); await p.reload(); await p.waitForFunction(() => window.__plan?.editor); await p.waitForFunction(() => /prüfen/.test(document.querySelector("#sc-pill")?.getAttribute("aria-label") ?? ""));
+  await p.click("#sc-pill"); await p.waitForSelector(".sc-doubt"); r.check(`${tag}: nach dem Neuladen noch offen, nichts gesendet`, posts === 1 && cart() === first);
+  await p.click("#sc-doubt-ok"); await p.waitForSelector(".sc-msg:not(.bad)"); r.check(`${tag}: bestätigt, Mengen unverändert`, posts === 1 && cart() === first && await p.isDisabled("#sc-go"), cart());
+  // Verbindung ganz weg, dann nachsehen und eine Menge ändern
+  await p.click("#sc-way-einzeln"); lose = "weg"; await p.click("#sc-go"); await p.waitForSelector(".sc-msg.bad"); r.check(`${tag}: ohne Netz schon beim Lesen: nichts gesendet, einfache Meldung`, posts === 1 && /nicht erreichbar/.test(await p.textContent(".sc-msg"))); lose = "";
+  await p.click("#sc-way-set"); await p.click("#sc-spare-1"); let cut = true; await ctx.route("https://www.wixapis.com/ecom/**", (route) => { if (!cut) return route.fallback(); if (route.request().method() === "POST") { lose = "weg"; } return route.fallback(); });
+  const before = cart(); await p.click("#sc-go"); await p.waitForSelector("#sc-doubt-look"); await shot(p, "2-ohne-netz"); r.check(`${tag}: kein Netz: erst nachsehen`, /nichts doppelt/.test(await p.textContent("#sc-body")) && cart() === before && await fits(p)); const tries = posts; cut = false; lose = "";
+  await p.click("#sc-doubt-look"); await p.waitForSelector(".sc-doubt"); await p.click("#sc-doubt-ok"); await p.waitForSelector(".sc-msg:not(.bad)"); const k = JSON.parse(cart()); r.check(`${tag}: danach stimmt der Korb`, posts > tries && Object.values(k).every((x) => x === 1) && k["set|set-10"] === 1 && !k["set|set-5"], cart());
+  // zwei Fenster mit demselben Plan, gleichzeitig und doppelt geklickt
+  const q = await start(); await list(q); await q.waitForSelector(".sc-row"); await p.click("#sc-spare-0").catch(() => {}); await q.evaluate(() => document.querySelector("#sc-spare-0")?.click());
+  posts = 0; wait = 150; const both = (x) => x.evaluate(() => { const b = document.querySelector("#sc-go"); b.click(); document.querySelector("#sc-go").click(); }); await Promise.all([both(p), both(q)]); for (const x of [p, q]) await x.waitForFunction(() => document.querySelector("#sc-go")?.disabled && !/Moment/.test(document.querySelector("#sc-go").textContent)); wait = 0;
+  const z = JSON.parse(cart()); r.check(`${tag}: zwei Fenster und Doppelklick legen einmal hinein`, z["set|set-9"] === 1 && z["set|set-5"] === 1 && Object.values(z).every((x) => x === 1) && posts <= 3, `${posts} ${cart()}`);
+  await ctx.close();
 }
-const jobs = [["pc", { viewport: { width: 1440, height: 900 } }, false], ["handy", { viewport: { width: 412, height: 860 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, true]];
-for (const x of await Promise.allSettled(jobs.map((j) => run(...j)))) if (x.reason) r.check("Ablauf ohne Abbruch", false, `${x.reason.message.split("\n").slice(0, 4).join(" ")} ${String(x.reason.stack).match(/step226\.mjs:\d+/)?.[0]}`);
-await browser.close();
-process.exit(r.finish());
+r.check("keine Seitenfehler", !errors.length, errors.join(" | ")); await browser.close(); process.exit(r.finish());
