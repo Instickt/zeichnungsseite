@@ -5,7 +5,7 @@
 import { h } from "../klima/dom";
 import { icon } from "../icons";
 import type { PlanEditor } from "../plan/editor";
-import { MIN_ORDER, SHOP, articleUrl, atShop, catalog, costOf, imageUrl, loadCatalog, searchUrl, type Catalog } from "./catalog";
+import { MIN_ORDER, SHOP, articleUrl, atShop, catalog, costOf, imageUrl, loadCatalog, projectDiscount, searchUrl, type Catalog } from "./catalog";
 import { memberKey, programAccount, shopCart, type Wanted } from "./cart";
 import { OPEN_KEY, SHARE_KEY, openNote, putPlan, settle, shareOf, unsettled, type Doubt, type Outcome } from "./cartGuard";
 import { VAT, loadAccess, withAccess, type Access } from "./access";
@@ -46,6 +46,8 @@ export function setupShop(o: { editor: PlanEditor; host: HTMLElement; button: HT
   /** Hier lassen sich die Preise des Kunden abfragen: im Shop und im Windows-Programm */
   const ownPrices = () => atShop() || !!programAccount();
   const net = () => !!access?.kind, euro = (n: number) => money(net() ? n / VAT : n);
+  /** Projektrabatt gibt es nur zu den normalen Preisen, nicht mit Betriebszugang oder eigenen Preisen */
+  const projects = () => !access && !unsure;
   const listed = (): Catalog | null => { const c = catalog(); if (!c || (ownPrices() && whose === null)) return null; if (priced?.from !== c || priced.access !== access) priced = { from: c, access, list: withAccess(c, access) }; return priced.list; };
   /** Wer ist angemeldet, und welche Preise gelten für dieses Konto? */
   function askAccess(): Promise<void> {
@@ -66,7 +68,7 @@ export function setupShop(o: { editor: PlanEditor; host: HTMLElement; button: HT
   };
 
   interface Row { m: Match; on: boolean; offer: Offer | null; /** selbst gewählte Stücke */ picked: Offer[]; group: Group; /** steckt schon im KlimaSET */ inside: boolean; /** Vorschläge von günstig bis zur besten Lösung */ choices: Choice[] }
-  interface Result { rows: Row[]; devices: number; takes: Take[]; want: Wanted; price: number; /** zum normalen Shop-Preis */ before: number; open: number; /** Klimaleitung im Plan: welcher Weg gilt, was kostet er */ climate: { way: Way; set: number | null; single: number; why: string } | null }
+  interface Result { rows: Row[]; devices: number; takes: Take[]; want: Wanted; price: number; /** zum normalen Shop-Preis */ before: number; /** Projektrabatt des Shops auf diese Artikel */ project: ReturnType<typeof projectDiscount>; open: number; /** Klimaleitung im Plan: welcher Weg gilt, was kostet er */ climate: { way: Way; set: number | null; single: number; why: string } | null }
   /** Antworten gelten, solange Konsolen und Pumpen im Plan so stehen wie beim Fragen */
   const answered = (s: Situation | null): Answers | null => { const a = plan().ask; return s && a && a.seen === s.seen ? a : null; };
   interface Read { items: ReturnType<typeof withCompanions>; devices: number; about: Situation | null; ask: Answers | null }
@@ -94,7 +96,7 @@ export function setupShop(o: { editor: PlanEditor; host: HTMLElement; button: HT
     const climate = main ? { way, set: why ? null : cost(climateRows(rowsFor(all, "set"))), single: cost(climateRows(rowsFor(all, "einzeln"))), why } : null;
     const takes = rows.flatMap((r) => (r.on && !r.inside ? [...(r.offer?.takes ?? []), ...r.picked.flatMap((p) => p.takes)] : [])), want: Wanted = {}, parts = new Map<string, Take["variant"]>();
     for (const t of takes) { const k = `${t.article.id}|${t.variant.id}`; want[k] = (want[k] ?? 0) + t.count; parts.set(k, t.variant); }
-    return { rows, devices: needs.devices, takes, want, price: [...parts].reduce((n, [k, v]) => n + costOf(v, want[k]), 0), before: takes.reduce((n, t) => n + t.count * (t.variant.list ?? t.variant.price), 0), open: rows.filter((r) => r.on && !r.inside && !r.offer && !r.picked.length && (r.m.need.open || r.m.choose)).length, climate };
+    return { rows, devices: needs.devices, takes, want, price: [...parts].reduce((n, [k, v]) => n + costOf(v, want[k]), 0), project: projects() ? projectDiscount(c.project, [...parts].map(([k, v]) => ({ id: k.split("|")[0], price: v.price, count: want[k] }))) : null, before: takes.reduce((n, t) => n + t.count * (t.variant.list ?? t.variant.price), 0), open: rows.filter((r) => r.on && !r.inside && !r.offer && !r.picked.length && (r.m.need.open || r.m.choose)).length, climate };
   }
   /** liegt im Korb noch das, was der Plan jetzt braucht? */
   const inCart = (): "" | "alt" | "aktuell" => {
@@ -123,7 +125,7 @@ export function setupShop(o: { editor: PlanEditor; host: HTMLElement; button: HT
     const n = result ? Object.keys(result.want).length : 0, state = inCart();
     pill.hidden = !needs.items.length || !(n || state);
     if (pill.hidden) return;
-    label.textContent = n ? `${euro(result!.price)}${net() ? " netto" : ""}` : "Warenkorb";
+    label.textContent = n ? `${euro(result!.price - (result!.project?.amount ?? 0))}${net() ? " netto" : ""}` : "Warenkorb";
     const sub = openNote() && atShop() ? "Menge bitte prüfen" : state === "aktuell" ? "liegt im Warenkorb" : n ? `${plural(n, "Artikel", "Artikel")}${result!.open ? `, ${result!.open} offen` : ""}` : "Warenkorb aktualisieren";
     pill.title = `Passende Artikel aus dem Shop ansehen: ${sub}`; pill.setAttribute("aria-label", `Warenkorb, ${label.textContent}, ${sub}`);
     place.settle(true);
@@ -288,11 +290,12 @@ export function setupShop(o: { editor: PlanEditor; host: HTMLElement; button: HT
       h("div", { class: "sc-fine" }, ...["Längen kommen aus deiner Zeichnung. Bitte prüfe sie vor der Bestellung.", ...(c.date ? [`Preise vom ${dateDe(c.date)}, es gilt der Preis im Warenkorb.`] : []), ...(at ? ["Der Shop merkt sich den Warenkorb mit einem Cookie. Übertragen werden nur Artikel und Mengen, nicht dein Plan."] : [])].map((text) => h("p", { class: "sc-hint", text }))),
     );
     const n = Object.keys(result.want).length, state = inCart(), long = result.takes.some((t) => t.article.long), small = result.takes.some((t) => t.variant.pack > 1 && !(access?.kind === "dropshipping" && access.rates.has(t.article.id))) && result.price < MIN_ORDER;
+    const off = result.project;
     const go = button(busy ? "Einen Moment …" : state === "aktuell" ? "Liegt im Warenkorb" : state === "alt" ? "Warenkorb aktualisieren" : "In den Warenkorb", { id: "sc-go", class: "primary", ...(busy || state === "aktuell" || (!n && state !== "alt") ? { disabled: "" } : {}) }, () => void put());
     go.prepend(icon("cart", 20));
     foot.replaceChildren(
       ...(message ? [h("p", { class: `sc-msg${message.bad ? " bad" : ""}`, role: "status", text: message.text })] : []),
-      h("div", { class: "sc-total" }, h("strong", { text: euro(result.price) }), h("small", { text: `${plural(n, "Artikel", "Artikel")}, ${net() ? "netto, zzgl. Versand" : "inkl. MwSt., zzgl. Versand"}${long ? " und einmal Zuschlag für Überlänge" : ""}` }), net() ? h("small", { text: `Mit ${Math.round((VAT - 1) * 100)} % MwSt. sind es ${money(result.price)}.` }) : null, small ? h("small", { text: `Für Kleinteile gilt ein Mindestbestellwert von ${MIN_ORDER} €${net() ? " inkl. MwSt" : ""}.` }) : null),
+      h("div", { class: "sc-total" }, ...(off ? [h("div", { class: "sc-less", id: "sc-less" }, h("span", { text: "Artikel" }), h("span", { text: euro(result.price) }), h("b", { text: `Projektrabatt ${de(off.percent)} %` }), h("b", { text: `−${euro(off.amount)}` }))] : []), h("strong", { text: euro(result.price - (off?.amount ?? 0)) }), h("small", { text: `${plural(n, "Artikel", "Artikel")}, ${net() ? "netto, zzgl. Versand" : "inkl. MwSt., zzgl. Versand"}${long ? " und einmal Zuschlag für Überlänge" : ""}` }), off ? h("small", { text: `${off.partly ? "Nicht jeder Artikel ist rabattiert. " : ""}Es gilt der Preis im Warenkorb.` }) : null, net() ? h("small", { text: `Mit ${Math.round((VAT - 1) * 100)} % MwSt. sind es ${money(result.price)}.` }) : null, small ? h("small", { text: `Für Kleinteile gilt ein Mindestbestellwert von ${MIN_ORDER} €${net() ? " inkl. MwSt" : ""}.` }) : null),
       h("div", { class: "sc-go" }, ...(at ? [...(state ? [h("a", { class: "sc-link", id: "sc-cart", href: `${SHOP}/korb`, target: "_blank", rel: "noopener", text: "Warenkorb öffnen" })] : []), go]
         : [h("small", { text: programAccount() ? "In den Warenkorb legen geht im Browser auf shop-bkb.de. Speichere den Plan hier als Datei und öffne ihn dort." : "In den Warenkorb legen geht im Programm auf shop-bkb.de. Speichere den Plan hier als Datei und öffne ihn dort. Angemeldete Betriebe sehen dort auch gleich ihre eigenen Preise." }), h("a", { class: "sc-link main", id: "sc-shop", href: `${SHOP}/cad/planung.html${programAccount() ? "?browser" : ""}`, target: "_blank", rel: "noopener", text: "Programm im Shop öffnen" })])),
     );

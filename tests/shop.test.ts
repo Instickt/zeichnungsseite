@@ -1,6 +1,6 @@
 /** Warenkorb aus dem Plan: Zuordnung und Mengen mit einer kleinen erfundenen Artikelliste */
 import { describe, expect, it } from "vitest";
-import { readCatalog } from "../src/shop/catalog";
+import { projectDiscount, readCatalog } from "../src/shop/catalog";
 import { changes } from "../src/shop/cart";
 import { chosen, matchAll, sticksFor } from "../src/shop/match";
 import { byWay, inSet, withCompanions } from "../src/shop/climate";
@@ -61,6 +61,10 @@ describe("Klimaleitung", () => {
     expect(byWay(m, "set", "schwarz").offers[0].note).toContain("NYM-J 4 × 1,5");
     expect(byWay(matchAll([main], c, {})[0], "set", "schwarz").offers).toEqual([]); expect(byWay(m, "einzeln", "schwarz").offers.some((o) => o.article.id === "bset")).toBe(false);
   });
+  it("erkennt das Set am Namen, auch wenn der Shop es anders einsortiert", () => {
+    const moved = readCatalog({ P: [["w", 'Kältemittelleitung 1/4" + 3/8", isoliert, mit NYM-J 4x1,5 und Kondensatleitung', "w", [], ["o:leitungen/Doppelleitung"], "", 1, 1, 1, [["Länge", ["5 Meter", "9 Meter"]]], 0, [["w5", "", 80, 1, [0]], ["w9", "", 130, 1, [1]]]], one("roll", 'Doppelleitung 1/4" + 3/8" - 20 Meter', "leitungen/Doppelleitung", 60)] }), [m] = matchAll([main], moved, {});
+    expect(chosen(byWay(m, "set"), {})?.takes.map((t) => t.variant.id)).toEqual(["w9", "w5"]); expect(byWay(m, "einzeln").offers.map((o) => o.article.id)).toEqual(["roll"]);
+  });
   it("Set oder einzeln, nie beides", () => {
     const [m] = matchAll([main], c, {}); expect(chosen(byWay(m, "set"), {})?.takes.map((t) => t.variant.id)).toEqual(["s9", "s5"]); expect(chosen(byWay(m, "einzeln"), {})?.article.id).toBe("cut");
     const set = chosen(byWay(m, "set"), {})!, l = withCompanions([main]); expect(l.map((n) => inSet(n, set))).toEqual([false, true, true]);
@@ -96,4 +100,16 @@ describe("Fragen vor dem Warenkorb", () => {
     const only = planOf(device("k", "kassette")).s!; expect(advice(only).pump).toBe(false); expect(advice(only).why).toContain("eingebaut");
   });
   it("beschädigte Antworten fallen weg", () => { expect(readAnswers("x")).toBeNull(); expect(readAnswers({ place: "mond", pump: 1, tier: { pump: "beste", bracket: "teuer" } })).toEqual({ tier: { pump: "beste" }, seen: "" }); });
+});
+describe("Projektrabatt", () => {
+  const project = readCatalog({ P: [], projekt: { stufen: [[600, 10], [75, 3], [150, 5], [300, 8]], ohne: ["ohneohne"] } }).project!, on = (price: number, count: number, id = "mitrabatt") => ({ id, price, count });
+  // Beträge aus dem echten Warenkorb des Shops, 29.12.2026
+  it.each([
+    [[on(37.01, 2)], null], [[on(25.5, 3)], [3, 2.28]], [[on(121.38, 2)], [5, 12.12]], [[on(3.33, 60), on(7.77, 30), on(12.3, 7)], [8, 41.06]], [[on(333.37, 2)], [10, 66.66]],
+    [[on(59.98, 1), on(99.8, 1, "ohneohne-1")], [5, 2.99]], [[on(199.92, 1), on(150.77, 1, "ohneohne-1")], [8, 15.99]], [[on(309.72, 1), on(399.99, 1, "ohneohne-1")], [10, 30.97]], [[on(199.99, 2, "ohneohne-1")], null],
+  ] as const)("rechnet wie der Shop %#", (lines, want) => { const d = projectDiscount(project, [...lines]); expect(d ? [d.percent, d.amount] : null).toEqual(want); });
+  it("genau auf der Stufe zählt sie, ohne Angaben vom Shop gibt es nichts", () => {
+    expect(projectDiscount(project, [on(75, 1)])?.percent).toBe(3); expect(projectDiscount(project, [on(74.99, 1)])).toBeNull(); expect(projectDiscount(undefined, [on(500, 1)])).toBeNull();
+    expect(readCatalog({ P: [], projekt: { stufen: "x" } }).project).toBeUndefined(); expect(projectDiscount(project, [on(100, 1), on(9, 1, "ohneohne")])?.partly).toBe(true);
+  });
 });
