@@ -67,6 +67,16 @@ export function helpSmart(): string {
     "Smart Assistent: grob ziehen, die Leitung legt sich an die Wand, Durchbruch und Länge erscheinen");
 }
 
+/** Freihand: grober Strich, sauberer Weg, dann schräg hoch mit drehbarem Pfeil. */
+export function helpFree(): string {
+  const show = (at: number, to: number, body: string) => `<g opacity="0">${anim("opacity", "0;0;1;1;0;0", `0;${at};${at + 0.03};${to};${Math.min(1, to + 0.01)};1`)}${body}</g>`;
+  const plan = `<path d="M30 22H250V34H42V136H30Z" fill="#8d95a1"/><rect x="196" y="35" width="40" height="11" rx="2" fill="#fff" stroke="#43a047" stroke-width="2"/>`;
+  return svgFrame(show(0, 0.5, plan + `<path d="M210 46C180 70 150 44 110 58S66 74 60 122" fill="none" stroke="#3f8ff0" stroke-width="5" stroke-opacity="0.55" stroke-linecap="round" pathLength="100" stroke-dasharray="100 100" stroke-dashoffset="100">${anim("stroke-dashoffset", "100;100;0;0", "0;0.05;0.26;1")}</path>`) +
+    show(0.29, 0.5, `<path d="M212 41H49V124" fill="none" stroke="#e0a800" stroke-width="5" stroke-linejoin="round"/>${txt(96, 84, "6,20 m · 1 Bogen", 10, "#4a5260", 700)}`) +
+    show(0.52, 0.98, `<path d="M20 116H92" stroke="#e0a800" stroke-width="6" stroke-linecap="round"/><path d="M92 116H240" stroke="#9aa1aa" stroke-dasharray="5 5"/><g transform="translate(92 116)"><g>${`<animateTransform attributeName="transform" type="rotate" values="-70;-70;-45;-45" keyTimes="0;0.6;0.8;1" dur="7s" repeatCount="indefinite"/>`}<path d="M8 0H78" stroke="#43a047" stroke-width="6" stroke-linecap="round"/><circle cx="92" cy="0" r="12" fill="#fff" stroke="#43a047" stroke-width="3"/><path d="M87 -5L97 0L87 5Z" fill="#43a047"/></g></g><circle cx="92" cy="116" r="7" fill="#fff" stroke="#e0a800" stroke-width="3"/>`) +
+    show(0.82, 0.98, txt(136, 106, "45°", 13, "#2e7d32", 700)), "Freihand: grob ziehen, die Leitung legt sich an die Wand; danach den grünen Pfeil auf den Winkel drehen");
+}
+
 /** Decke: liegt oben drauf, eigene (grüne) Ebene. */
 export function helpCeilingLevel(): string {
   const plane = (y: number, color: string, op: number) => `<polygon points="50,${y} 180,${y} 160,${y + 24} 30,${y + 24}" fill="${color}" fill-opacity="${op}" stroke="${color}" stroke-width="2"/>`;

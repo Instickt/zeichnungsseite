@@ -2,7 +2,7 @@
 import type { Point } from "../viewport";
 import { makePipe, makePipeFitting } from "./elements";
 import { addCompanions, markTwins } from "./mouseMenu";
-import { type Duct, type Pipe, type PlanProject } from "./model";
+import { type Duct, type Pipe, type PipeKind, type PlanProject } from "./model";
 import { levelsOf } from "./levels";
 import { growOutdoor } from "./trunk";
 import { nearestOn } from "./network";
@@ -37,7 +37,11 @@ export function dropOf(w: SmartWay, out: number): { points: Point[]; z0: number;
 }
 /** Mehrlänge durch den Höhensprung gegenüber der Draufsicht */
 const extraOf = (w: SmartWay, out: number | null): number => { const d = w.height !== null && out !== null ? Math.abs(w.height - out) : 0; return w.run ? Math.hypot(w.run, d) - w.run : d; };
-export interface SmartPlan { out: string; height: number | null; ways: SmartWay[]; twin: boolean; cond: boolean; elec: boolean; duct: boolean; level?: string; vrv?: VrvChoice }
+export interface SmartPlan { out: string; height: number | null; ways: SmartWay[]; twin: boolean; cond: boolean; elec: boolean; duct: boolean; level?: string; vrv?: VrvChoice;
+  /** Freihand: Art der Leitung; `solo` = nur dieses eine Rohr, `second` = das zweite Kältemittelrohr doch dazu */
+  pipe?: PipeKind; solo?: boolean; second?: boolean;
+  /** Freihand: hängt mit dem Anfang an dieser Leitung */
+  join?: { id: string; atStart: boolean } }
 /** VRV: der erste Weg ist der Hauptstrang, alle anderen gehen mit einem Abzweiger davon ab */
 export interface VrvChoice { series: VrvSeries | null; hp: number | null; index: Record<string, number | null> }
 
@@ -122,11 +126,11 @@ export function buildSmart(p: PlanProject, plan: SmartPlan, sized: <T extends Pi
   for (const w of ways) {
     const known = w.height !== null && plan.height !== null, run: number | null = w.joins && hostHeight !== null ? hostHeight : w.height, parts: Pipe[] = [];
     const add = (points: Point[], a: number | null, b: number | null): void => {
-      const q = sized(makePipe(points.map((x) => ({ ...x })), "kaelte-saug")), prev = parts[parts.length - 1];
+      const q = sized(makePipe(points.map((x) => ({ ...x })), plan.pipe ?? "kaelte-saug")), prev = parts[parts.length - 1];
       if (plan.level) q.level = plan.level;
       q.heights.start = up(a); q.heights.end = up(b);
       if (a !== b) q.slope = true;
-      if (prev) q.join = { id: prev.id, atStart: false };
+      if (prev) q.join = { id: prev.id, atStart: false }; else if (plan.join) q.join = { ...plan.join };
       parts.push(q);
     };
     const upright = (at: Point, a: number, b: number): void => add([at, at], a, b);
@@ -153,13 +157,13 @@ export function buildSmart(p: PlanProject, plan: SmartPlan, sized: <T extends Pi
       const rest = drop(c.b);
       if (lengthOf(rest) > 1) add(rest, plan.height, plan.height);
     } else add(w.points, known ? w.height : null, known ? w.height : null);
-    parts[0].deviceId = w.unit;
-    if (!(w.joins && host)) parts[parts.length - 1].endDeviceId = plan.out;
+    parts[0].deviceId = w.unit || null;
+    if (!(w.joins && host)) parts[parts.length - 1].endDeviceId = plan.out || null;
     pg.elements.push(...parts);
-    addCompanions(p, parts[0].id, "kaelte-fluessig", { second: true, refr: false, duct: plan.duct, cond: plan.cond, elec: plan.elec }, sized);
+    if (!plan.solo || plan.second || plan.cond || plan.elec || plan.duct) addCompanions(p, parts[0].id, plan.pipe === "kaelte-fluessig" ? "kaelte-saug" : (plan.pipe ?? "kaelte-saug") === "kaelte-saug" ? "kaelte-fluessig" : null, { second: !plan.solo || !!plan.second, refr: false, duct: plan.duct, cond: plan.cond, elec: plan.elec }, sized);
     // was mitläuft, liegt auf der gleichen Höhe wie die Leitung
     for (const e of parts) for (const x of pg.elements) if ((x.type === "pipe" || x.type === "duct") && x !== e && x.bundle && x.bundle === e.bundle) x.heights = { ...e.heights };
-    markTwins(p, parts[0].id, plan.twin && !vrv);
+    if (!plan.solo) markTwins(p, parts[0].id, plan.twin && !vrv);
     if (vrv) parts.forEach((e, i) => {
       const size = w === ways[0] ? pipes[i] : vrv.result.unit.get(w.unit) ?? null;
       for (const x of pg.elements) if (x.type === "pipe" && x.bundle === e.bundle && x.kind.startsWith("kaelte")) { const t = size ? (x.kind === "kaelte-saug" ? size.gas : size.liquid) : ""; x.dimension = t; x.diameter = t ? VRV_MM[t] : null; }

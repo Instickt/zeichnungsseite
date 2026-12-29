@@ -19,5 +19,5 @@ html.m body.bkb .kt-box .kt-way { min-height: 50px; gap: 7px; padding: 5px 7px; 
 @media (max-height: 620px) { html.m .kt-art svg { width: 72px; height: 35px; } html.m .kt-tile small { display: none; } html.m body.bkb .kt-box .kt-tile { padding: 5px 4px; } }
 html.m body.bkb .pl-devlist .pl-connect-x { min-width: 44px; min-height: 44px; }
 @media (max-width: 380px) { html.m .kt-way .kt-art { display: none; } html.m body.bkb .kt-box .kt-way { grid-template-columns: minmax(0, 1fr); } }
-.kt-how { margin-top: 10px; padding-top: 4px; border-top: 1px solid #3a424c; } .kt-hows { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-body.bkb .kt-box .kt-hows button { display: grid; align-content: start; gap: 1px; min-height: 52px; padding: 6px 10px; text-align: left; } .kt-hows small { font-weight: 400; font-size: 0.78rem; opacity: 0.85; }
+.kt-how { margin-top: 10px; padding-top: 4px; border-top: 1px solid #3a424c; } .kt-hows { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .kt-hows.two { grid-template-columns: 1fr 1fr; }
+body.bkb .kt-box .kt-hows button { display: grid; align-content: start; gap: 1px; min-height: 52px; padding: 6px 8px; text-align: left; white-space: normal; } .kt-hows small { font-weight: 400; font-size: 0.78rem; opacity: 0.85; }

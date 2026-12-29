@@ -3,7 +3,7 @@
  * Eigene SVG-Animationen; Zahlen und Namen darin sind Beispiele.
  */
 import { CURSOR, anim, move, ripple, svgFrame, txt, type HelpStep } from "../guide";
-import { help3d, helpBuilding, helpDetect, helpPlanPhoto, helpSmart } from "./buildingHelp";
+import { help3d, helpBuilding, helpDetect, helpPlanPhoto, helpFree, helpSmart } from "./buildingHelp";
 import { KLIMA_HELP } from "../klima/help";
 import { ELEKTRO_HELP } from "../elektro/help";
 import { helpAppCustomer, helpCustomer } from "./overviewHelp";
@@ -244,6 +244,13 @@ export const CMD_HELP_PLAN: Record<string, HelpStep> = {
     why: "Du musst nicht jeden Punkt selbst setzen, und die Längen stehen sofort da. Bei VRV setzt der Assistent Abzweiger und Rohrgrößen und prüft die Grenzen.",
     important: "Das Programm kennt nur, was im Plan steht. Prüf vor dem Bohren, ob in der Wand Leitungen oder Stahlträger liegen. Kondensat braucht Gefälle, sonst eine Pumpe.",
     svg: helpSmart,
+  },
+  freihand: {
+    id: "freihand", title: "Freihand",
+    text: "Zieh die Leitung grob mit dem Finger oder der Maus. Das Programm legt sie gerade an die Wände und nennt Länge und Bögen. Setzt du am Ende wieder an, geht sie weiter. Mit „Hoch oder runter“ trägst du die Höhen ein, schiebst den gelben Punkt an die Stelle und wählst senkrecht oder schräg. Bei schräg drehst du den grünen Pfeil auf den Winkel.",
+    why: "So zeichnest du auf der Baustelle schnell mit, ohne jeden Punkt genau zu treffen.",
+    important: "Am Handy steht der Plan beim Zeichnen fest. Tipp oben auf das Schloss, um ihn zu verschieben. Drehst du zwei Finger, geht die 3D-Ansicht auf. Den Winkel änderst du später, indem du die Leitung antippst.",
+    svg: helpFree,
   },
   planphoto: {
     id: "planphoto", title: "Plan fotografieren",

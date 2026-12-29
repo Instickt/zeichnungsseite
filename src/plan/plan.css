@@ -715,3 +715,8 @@ body.bkb .pl-app-return:hover { background: #ffbc0a; }
 .pl-smart-side { display: block; width: 100%; height: auto; border-radius: 8px; background: #161a20; touch-action: none; cursor: grab; }
 .pl-smart-angles { display: grid; grid-template-columns: repeat(auto-fit, minmax(48px, 1fr)); gap: 6px; } .pl-smart-angles button { min-width: 0; padding: 6px 2px; } .pl-smart-angles button.on { border-color: #5fd068; color: #8fe39a; }
 .pl-smart-deg { display: flex; align-items: center; gap: 4px; } .pl-smart-deg input { width: 100%; min-width: 0; }
+.pl-free-mini { position: absolute; z-index: 6; top: 10px; left: 10px; width: 158px; padding: 3px; border: 1.5px solid #ffcd1e; border-radius: 10px; background: #161a20; pointer-events: none; } .pl-free-mini svg { display: block; width: 100%; height: auto; } .pl-free-mini span { display: block; padding: 2px 6px 3px; color: #ffcd1e; font-size: 0.78rem; font-weight: 600; }
+body .pl-free-lock.pl-free-lock { position: absolute; z-index: 6; top: 6px; left: 6px; width: 44px; height: 44px; min-width: 0; padding: 12px; border: 0 !important; background: none !important; box-shadow: none !important; color: #fff !important; } .pl-free-lock svg { display: block; filter: drop-shadow(0 1px 2px #000); }
+body .pl-free-lock.pl-free-lock.open { color: #ffcd1e !important; animation: pl-lock 1.8s ease-in-out infinite; } @keyframes pl-lock { 50% { opacity: 0.45; } } @media (prefers-reduced-motion: reduce) { body .pl-free-lock.pl-free-lock.open { animation: none; } }
+.pl-free-mini[hidden], .pl-free-lock[hidden] { display: none !important; } html.m .pl-free-mini { top: 52px; }
+html.m .pl-float-edit { flex-wrap: wrap; max-width: min(340px, calc(100% - 8px)); } html.m .pl-float-edit button { white-space: nowrap; }

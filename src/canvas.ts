@@ -52,6 +52,10 @@ export class DrawingCanvas {
   onCursor: (world: Point | null) => void = () => {};
 
   private pointers = new Map<number, Point>();
+  /** „locked“: Plan steht fest, zwei Finger drehen in 3D; „open“: ein Finger schiebt den Plan statt zu zeichnen */
+  hold: "locked" | "open" | null = null;
+  onTwist: () => void = () => {};
+  private twist: { from: number; done: boolean } | null = null;
   private mode: "none" | "tool" | "pan" | "gesture" | "ctrl" = "none";
   /** Strg + linke Taste: Ziehen verschiebt die Ansicht (Laptop ohne mittlere Maustaste); ohne Ziehen bleibt es ein Strg + Klick */
   private ctrlDown: { p: Point; ev: PointerEvent } | null = null;
@@ -196,9 +200,10 @@ export class DrawingCanvas {
         if (this.mode === "tool") this.abortTool();
         this.mode = "gesture";
         this.gestureStart = this.gestureInfo();
+        this.twist = this.hold === "locked" ? { from: this.turnOf(), done: false } : null;
         return;
       }
-      const wantsPan = ev.button === 1 || (ev.button === 0 && ev.shiftKey && ev.pointerType === "mouse") || !this.tool;
+      const wantsPan = ev.button === 1 || (ev.button === 0 && ev.shiftKey && ev.pointerType === "mouse") || !this.tool || this.hold === "open";
       if (wantsPan) {
         this.mode = "pan";
         this.lastPan = p;
@@ -224,7 +229,11 @@ export class DrawingCanvas {
         return;
       }
       this.pointers.set(ev.pointerId, p);
-      if (this.mode === "gesture" && this.pointers.size >= 2 && this.gestureStart) {
+      if (this.mode === "gesture" && this.twist) {
+        if (this.pointers.size < 2 || this.twist.done) return;
+        const a = this.turnOf() - this.twist.from;
+        if (Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) > 0.3) { this.twist.done = true; this.onTwist(); }
+      } else if (this.mode === "gesture" && this.pointers.size >= 2 && this.gestureStart) {
         const now = this.gestureInfo();
         this.viewport.panBy(now.mid.x - this.gestureStart.mid.x, now.mid.y - this.gestureStart.mid.y);
         if (this.gestureStart.dist > 0) this.viewport.zoomAt(now.mid, now.dist / this.gestureStart.dist);
@@ -268,8 +277,9 @@ export class DrawingCanvas {
         this.lastPan = null;
         this.ctrlDown = null;
         this.gestureStart = null;
+        this.twist = null;
         svg.classList.remove("panning");
-      } else if (this.mode === "gesture" && this.pointers.size === 1) {
+      } else if (this.mode === "gesture" && this.pointers.size === 1 && !this.twist) {
         // Nach Zwei-Finger-Geste mit einem Finger weiter verschieben
         this.mode = "pan";
         this.lastPan = [...this.pointers.values()][0];
@@ -295,6 +305,7 @@ export class DrawingCanvas {
     );
   }
 
+  private turnOf(): number { const [a, b] = [...this.pointers.values()]; return Math.atan2(b.y - a.y, b.x - a.x); }
   private gestureInfo(): { dist: number; mid: Point } {
     const [a, b] = [...this.pointers.values()];
     return {
