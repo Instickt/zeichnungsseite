@@ -32,7 +32,13 @@ describe("Smart Assistent: Leitungen anlegen", () => {
     expect(routeOf(pg, second)?.device?.id).toBe(out.id); expect(routeOf(pg, second)!.length).toBeCloseTo(8000, 3);
     expect(wayLength(plan, plan.ways[1])).toBeCloseTo(11000, 3);
     expect(indoorsAt(pg, out).length).toBe(2); expect((pg.elements.find((e) => e.id === out.id) as { units?: number }).units).toBe(2);
-    expect(pg.elements.filter((e) => e.type === "duct").length).toBe(3);
+    // Kanal auch am eigenen Stück der zweiten Leitung, auf der gemeinsamen Strecke nur einmal
+    expect(pg.elements.filter((e) => e.type === "duct").length).toBe(4);
+  });
+  it("Ebene im ersten Stock: Höhen ab deren Boden", () => {
+    const { p, pg, out, a } = setup(); pg.levels = [{ id: "eg", name: "EG", height: 0 }, { id: "og", name: "OG", height: 3000 }] as never; out.level = a.level = "og";
+    buildSmart(p, { out: out.id, height: 300, level: "og", twin: true, cond: false, elec: false, duct: false, ways: [way(a.id, [[10000, 3000], [10000, 0], [0, 0]], { height: 2300, jump: 12000 })] });
+    const g = pg.elements.filter((e): e is Pipe => e.type === "pipe" && e.kind === "kaelte-saug"); expect(g.map((e) => [e.heights.start, e.heights.end])).toEqual([[5300, 5300], [5300, 3300], [3300, 3300]]); expect(strandLength(pg, g[0])).toBeCloseTo(15000, 3);
   });
   it("Höhe offen: eine Leitung ohne erfundene Höhe", () => {
     const { p, pg, out, a } = setup(), [id] = buildSmart(p, { out: out.id, height: null, twin: false, cond: false, elec: false, duct: false, ways: [way(a.id, [[10000, 3000], [0, 3000], [0, 0]])] });

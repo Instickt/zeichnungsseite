@@ -3,6 +3,7 @@ import type { Point } from "../viewport";
 import { makePipe } from "./elements";
 import { addCompanions, markTwins } from "./mouseMenu";
 import { type Duct, type Pipe, type PlanProject } from "./model";
+import { levelsOf } from "./levels";
 import { growOutdoor } from "./trunk";
 import { nearestOn } from "./network";
 
@@ -45,13 +46,15 @@ export function wayLength(p: Pick<SmartPlan, "ways" | "height">, w: SmartWay): n
 /** Leitungen in das aktive Blatt legen; gibt die Hauptleitung je Innengerät zurück */
 export function buildSmart(p: PlanProject, plan: SmartPlan, sized: <T extends Pipe | Duct>(e: T) => T = (e) => e): string[] {
   const pg = p.pages.find((x) => x.id === p.activePageId)!, mains: string[] = [];
+  // eingegeben wird ab dem Boden der Ebene, an der Leitung steht die Höhe im Gebäude
+  const floor = (plan.level ? levelsOf(pg).find((l) => l.id === plan.level)?.height : undefined) ?? 0, up = (z: number | null): number | null => (z === null ? null : z + floor);
   let host: string | null = null, hostHeight: number | null = null;
   for (const w of plan.ways) {
     const known = w.height !== null && plan.height !== null, run: number | null = w.joins && hostHeight !== null ? hostHeight : w.height, parts: Pipe[] = [];
     const add = (points: Point[], a: number | null, b: number | null): void => {
       const q = sized(makePipe(points.map((x) => ({ ...x })), "kaelte-saug")), prev = parts[parts.length - 1];
       if (plan.level) q.level = plan.level;
-      q.heights.start = a; q.heights.end = b;
+      q.heights.start = up(a); q.heights.end = up(b);
       if (a !== b) q.slope = true;
       if (prev) q.join = { id: prev.id, atStart: false };
       parts.push(q);
@@ -70,7 +73,7 @@ export function buildSmart(p: PlanProject, plan: SmartPlan, sized: <T extends Pi
     parts[0].deviceId = w.unit;
     if (!(w.joins && host)) parts[parts.length - 1].endDeviceId = plan.out;
     pg.elements.push(...parts);
-    addCompanions(p, parts[0].id, "kaelte-fluessig", { second: true, refr: false, duct: plan.duct && !w.joins, cond: plan.cond, elec: plan.elec }, sized);
+    addCompanions(p, parts[0].id, "kaelte-fluessig", { second: true, refr: false, duct: plan.duct, cond: plan.cond, elec: plan.elec }, sized);
     // was mitläuft, liegt auf der gleichen Höhe wie die Leitung
     for (const e of parts) for (const x of pg.elements) if ((x.type === "pipe" || x.type === "duct") && x !== e && x.bundle && x.bundle === e.bundle) x.heights = { ...e.heights };
     markTwins(p, parts[0].id, plan.twin);

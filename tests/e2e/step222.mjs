@@ -67,6 +67,11 @@ async function run(tag, opts, touch) {
   await hit("#pl-smart-3d"); await p.waitForTimeout(1500); ok("3D geht auf", await p.evaluate(() => !!window.__plan.view3d.info())); await shot("9-3d"); await p.evaluate(() => document.querySelector("#pl-3d-close, .pl-3d-close, [aria-label='3D-Ansicht schließen']")?.click()); await p.waitForTimeout(300);
   await p.evaluate(() => window.__plan.editor.undo()); ok("ein Rückgängig nimmt alles weg", !(await els()).some((e) => e.type === "pipe"));
 
+  // ---- Fenster in Leitungshöhe ----
+  await p.evaluate(() => document.querySelector('[data-ptool="select"]').click()); await house([[7200, 5650]]);
+  await p.evaluate(() => window.__plan.editor.commit("Fenster", (q) => { q.pages[0].elements.push({ id: "f", type: "opening", kind: "window", wallId: "i", at: { x: 5200, y: 5000 }, angle: 90, width: 1400, height: 1200, sill: 900, flip: 0 }); }));
+  const through = async (h) => { await start(); await hit("#pl-smart-single"); await p.fill('[data-unit="ag"]', "0,30"); await p.fill('[data-unit="ig1"]', h); await hit("#pl-smart-heights-ok"); await p.waitForSelector("#pl-smart-ok"); const P = (await S()).cur.points, k = P.findIndex((q, i) => i && Math.min(q.x, P[i - 1].x) < 5200 && Math.max(q.x, P[i - 1].x) > 5320); await hit("#pl-smart-back"); await hit("#pl-smart-cancel"); return P[k].y; };
+  const low = await through("1,50"), high = await through("2,30"); ok("Fenster in Leitungshöhe wird umgangen, darüber geht es gerade durch", low < 4300 && Math.abs(high - 5650) < 100, [low, high]);
   // ---- Multisplit ----
   await p.evaluate(() => document.querySelector('[data-ptool="select"]').click()); await house([[2500, 5650], [4300, 5650], [7200, 5650]]); await start(); ok("Multisplit ist vorausgewählt", await p.evaluate(() => document.querySelector("#pl-smart-multi").classList.contains("on")));
   await hit("#pl-smart-multi"); await p.fill('[data-unit="ag"]', "0,30"); const f = p.locator(".pl-smart-heights input"); await f.nth(1).fill("2,30"); await f.nth(1).blur(); ok("Höhe gilt für die übrigen Innengeräte mit", (await f.nth(3).inputValue()) === "2,30");

@@ -61,7 +61,12 @@ export function setupSmart(env: SmartEnv) {
   const outs = () => devs().filter((d) => OUTDOOR.includes(d.kind));
   const free = () => { const done = new Set(editor.page.elements.flatMap((e) => (e.type === "device" && OUTDOOR.includes(e.kind) ? indoorsAt(editor.page, e).map((d) => d.id) : []))); return devs().filter((d) => INDOOR.includes(d.kind) && !done.has(d.id)); };
   const name = (d: Device) => { const same = devs().filter((x) => nameOfDevice(x) === nameOfDevice(d)); return same.length > 1 ? `${nameOfDevice(d)} ${same.indexOf(d) + 1}` : nameOfDevice(d); };
-  const walls = () => wallBodies(editor.page, activeLevel(editor.page).height + 5, activeLevel(editor.page).id);
+  /** Wände der Ebene; Fenster und Türen zählen dort als Hindernis, wo die Leitung in ihrer Höhe daran vorbeikommt (Höhe offen: 1,20 m) */
+  const walls = () => {
+    const lv = activeLevel(editor.page), run = (ways.length && !alone ? ways[0].height : queue[at] && heights.get(queue[at].id)) ?? 1200;
+    const base = wallBodies(editor.page, lv.height + 5, lv.id), at2 = wallBodies(editor.page, lv.height + run, lv.id), key = (w: { P: Point[] }) => JSON.stringify(w.P);
+    const holes = new Map(at2.map((w) => [key(w), w.holes])); return base.map((w) => ({ ...w, holes: holes.get(key(w)) ?? [] }));
+  };
   const btn = (id: string, text: string, fn: () => void, primary = false) => { const b = h("button", { type: "button", id, text, ...(primary ? { class: "primary" } : {}) }); b.addEventListener("click", fn); return b; };
   const row = (...b: Node[]) => h("div", { class: "pl-bld-pop-actions" }, ...b);
   const help = (text: string, id = "") => h("p", { class: "pl-bld-pop-help", text, ...(id ? { id } : {}) });

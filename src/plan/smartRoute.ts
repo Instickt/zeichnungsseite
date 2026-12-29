@@ -81,10 +81,18 @@ export function crossingAt(walls: WallBody[], p: Point, clear: number): { a: Poi
   return best && best.d <= 1000 ? { a: best.a, b: best.b } : null;
 }
 
+/** Führt ein Umweg aus dem betrachteten Bereich heraus, wird mit mehr Wänden neu gesucht: Kein Weg geht durch eine Wand, die nicht mitgezählt hat */
 function search(o: RouteInput): Point[] | null {
+  const all = [o.from, o.to, ...(o.stroke ?? []), ...(o.trunk ?? [])], X = all.map((p) => p.x), Y = all.map((p) => p.y);
+  for (let m = 4000; ; m *= 4) {
+    const r = within(o, m), out = !r || r.some((p) => p.x < Math.min(...X) - m + 1000 || p.x > Math.max(...X) + m - 1000 || p.y < Math.min(...Y) - m + 1000 || p.y > Math.max(...Y) + m - 1000);
+    if (!out || m > 2e5) return r;
+  }
+}
+function within(o: RouteInput, m: number): Point[] | null {
   const { from, to, clear, stroke, trunk } = o;
   // nur Wände in der Nähe zählen, das hält es auch in großen Hallen schnell
-  const all = [from, to, ...(stroke ?? []), ...(trunk ?? [])], m = 4000, X0 = Math.min(...all.map((p) => p.x)) - m, X1 = Math.max(...all.map((p) => p.x)) + m, Y0 = Math.min(...all.map((p) => p.y)) - m, Y1 = Math.max(...all.map((p) => p.y)) + m;
+  const all = [from, to, ...(stroke ?? []), ...(trunk ?? [])], X0 = Math.min(...all.map((p) => p.x)) - m, X1 = Math.max(...all.map((p) => p.x)) + m, Y0 = Math.min(...all.map((p) => p.y)) - m, Y1 = Math.max(...all.map((p) => p.y)) + m;
   const walls = o.walls.map((w) => ({ w, x0: Math.min(...w.P.map((p) => p.x)), x1: Math.max(...w.P.map((p) => p.x)), y0: Math.min(...w.P.map((p) => p.y)), y1: Math.max(...w.P.map((p) => p.y)) })).filter((b) => b.x1 > X0 && b.x0 < X1 && b.y1 > Y0 && b.y0 < Y1);
   // Bahnen: neben jeder Wand, durch beide Geräte und auf der vorhandenen Leitung
   const xs = [from.x, to.x], ys = [from.y, to.y];

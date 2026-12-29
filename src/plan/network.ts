@@ -263,6 +263,8 @@ export function buildNetwork(page: PlanPage): Network {
   // 1. Anschlüsse an Geräten (jede Leitung für sich: zwei Leitungen am selben Gerät sind zwei Anschlüsse)
   for (const l of lines) for (const atStart of [true, false]) {
     if (atStart && l.join && byId.has(l.join.id)) continue;
+    // senkrechtes Stück direkt am Gerät: Am unteren Ende geht die Leitung weiter, dort ist kein zweiter Anschluss
+    if (!atStart && l.slope && lines.some((x) => x.join?.id === l.id && !x.join.atStart)) continue;
     const dev = deviceOfEnd(page, l, atStart);
     if (dev) put(make(endPoint(l, atStart), levelId(l.id), familyOf(l), { device: dev.id }), { id: l.id, atStart });
   }
@@ -296,8 +298,9 @@ export function buildNetwork(page: PlanPage): Network {
     if (endNode.has(ek(l.id, atStart))) continue;
     const p = endPoint(l, atStart), level = levelId(l.id), fam = familyOf(l);
     const f = fitAt(l, p);
-    const n = nodes.find((x) => !x.device && !x.along && x.family === fam && x.levelId === level && (f ? x.fitting === f.id : d2(x.at, p) <= tol && !x.ends.some((r) => r.id === l.id || sameBundle(byId.get(r.id)!, l)) && sameHeight(x, l, endHeight(page, l, atStart))))
+    const n = nodes.find((x) => !x.device && !x.along && x.family === fam && x.levelId === level && (f && !(x.riser && d2(x.at, f.at) <= tol && d2(x.at, p) <= tol && sameHeight(x, l, endHeight(page, l, atStart))) ? x.fitting === f.id : d2(x.at, p) <= tol && !x.ends.some((r) => r.id === l.id || sameBundle(byId.get(r.id)!, l)) && sameHeight(x, l, endHeight(page, l, atStart))))
       ?? make(f ? { ...f.at } : { ...p }, level, fam, f ? { fitting: f.id } : {});
+    if (f && n.riser) n.fitting ??= f.id;
     put(n, { id: l.id, atStart });
   }
   // 4. Leitungen, die durch einen Knoten hindurchlaufen

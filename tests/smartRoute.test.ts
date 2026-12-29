@@ -25,6 +25,10 @@ describe("Smart Assistent: Weg finden", () => {
     const r = smartRoute({ from: unit, to: out, walls: house, clear, through: { x: 100, y: 1500 } })!;
     expect(r.holes.some((p) => Math.abs(p.x - 120) < 1 && Math.abs(p.y - 1500) < 1)).toBe(true); expect(square(r.points)).toBe(true);
   });
+  it("weiter Umweg: rechnet auch mit Wänden, die weit weg stehen", () => {
+    const far = [box(-10000, 500, 10000, 1500), box(-11000, 300, -9900, 1700), box(9900, 300, 11000, 1700)], r = smartRoute({ from: { x: 0, y: 0 }, to: { x: 0, y: 2000 }, walls: far, clear })!;
+    expect(r.points.every((p) => !(p.x > -11000 && p.x < 11000 && p.y > 300 && p.y < 1700) || Math.abs(p.x) < 9900)).toBe(true); expect(Math.max(...r.points.map((p) => Math.abs(p.x)))).toBeGreaterThan(11000);
+  });
   it("geht nicht durch das Fenster", () => {
     const r = smartRoute({ from: { x: 2600, y: 3000 }, to: { x: 2600, y: -800 }, walls: house, clear })!;
     expect(r.holes.length).toBe(1); expect(r.holes[0].x < 1900 || r.holes[0].x > 3300).toBe(true);
