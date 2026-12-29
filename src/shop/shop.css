@@ -6,7 +6,7 @@ body.bkb .sc-pill:hover { background: #30363f; color: #fff; } .sc-pill[hidden] {
 @media (prefers-reduced-motion: reduce) { body.bkb .sc-pill { transition: none; animation: none; } }
 .sc { width: min(96vw, 860px); height: min(92dvh, 860px); overflow: hidden; font-size: 0.95rem; }
 .sc > .sheet-head { justify-content: space-between; } .sc > .sheet-head h2 { min-width: 0; } .sc > .sheet-head button { flex: none; } .sc-go svg { flex: none; }
-.sc-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; display: grid; align-content: start; gap: 12px; padding: 14px 18px; }
+.sc-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; display: grid; grid-auto-rows: max-content; align-content: start; gap: 12px; padding: 14px 18px; }
 .sc-body > * { min-width: 0; } .sc small { display: block; color: #b9c2cc; font-size: 0.85rem; line-height: 1.4; }
 .sc-empty { max-width: 30rem; margin: 40px auto; text-align: center; color: #d3dae2; line-height: 1.5; }
 .sc-spare { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .sc-spare span { margin-right: 4px; color: #d3dae2; }
@@ -62,8 +62,11 @@ body.bkb .sc-q-tile.sc-q-tile[aria-pressed="true"] { border-color: #ffc933; back
 body.bkb .sc-q-offer { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: start; align-items: center; gap: 6px 12px; padding: 12px; border: 2px solid #3c454f; border-radius: 16px; background: #20262e; color: #fff; text-align: left; font: inherit; white-space: normal; } body.bkb .sc-q-offer.sc-q-offer[aria-pressed="true"] { border-color: #ffc933; background: #2b2f2a; }
 .sc-q-offer > em, .sc-q-offer > b, .sc-q-offer > small { grid-column: 1 / -1; } .sc-q-offer > b { font-size: 0.95rem; line-height: 1.3; overflow-wrap: anywhere; } .sc-q-offer > strong { font-size: 1.2rem; } .sc .sc-q-why { color: #d3dae2; }
 .sc-asked { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 8px 8px 14px; border-radius: 12px; background: #ffffff0d; color: #e3eaf1; line-height: 1.35; }
-body.bkb .sc-asked button, body.bkb .sc-go #sc-ask-skip { flex: none; min-height: 44px; padding: 4px 14px; border: 1px solid #56616e; border-radius: 10px; background: transparent; color: #9ccaff; font-weight: 600; }
+body.bkb .sc-asked button, body.bkb .sc-go #sc-ask-skip, body.bkb .sc-go #sc-doubt-later { flex: none; min-height: 44px; padding: 4px 14px; border: 1px solid #56616e; border-radius: 10px; background: transparent; color: #9ccaff; font-weight: 600; }
 @media (max-width: 640px) {
   .sc-q-tiles { grid-template-columns: minmax(0, 1fr); } body.bkb .sc-q-tile { grid-template-columns: 104px minmax(0, 1fr); align-items: center; align-content: center; gap: 12px; padding: 8px 12px 8px 8px; } .sc-q-pic svg { height: 78px; }
-  .sc-q-offers { grid-template-columns: minmax(0, 1fr); } .sc-q-level button { font-size: 0.9rem; } body.bkb .sc-go #sc-ask-skip { min-height: 50px; }
+  .sc-q-offers { grid-template-columns: minmax(0, 1fr); } .sc-q-level button { font-size: 0.9rem; } body.bkb .sc-go #sc-ask-skip, body.bkb .sc-go #sc-doubt-later { min-height: 50px; }
 }
+/* Rückfrage, wenn der Shop nicht geantwortet hat: kein Bild, dafür Platz für den Namen */
+body.bkb .sc-offer.sc-doubt { padding: 8px 14px; min-height: max-content; grid-template-columns: minmax(0, 1fr) auto; } .sc-doubt b { overflow-wrap: anywhere; } .sc-doubt > .sc-count { grid-column: auto; } .sc-doubt small { display: block; }
+@media (max-width: 380px) { body.bkb .sc-offer.sc-doubt { grid-template-columns: minmax(0, 1fr); gap: 8px; } }

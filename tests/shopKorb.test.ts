@@ -1,0 +1,83 @@
+/** Warenkorb ohne doppelte Mengen: verlorene Antworten, zwei Fenster, Doppelklick. Der Shop ist nachgebaut. */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Unsure, type Cart, type CartApi, type Wanted } from "../src/shop/cart";
+import { OPEN_KEY, openNote, putPlan, settle, shareOf, unsettled, type Outcome } from "../src/shop/cartGuard";
+
+/** `lose`: „danach“ = angekommen, Antwort verloren; „davor“ = nie angekommen */
+class Shop implements CartApi {
+  lines = new Map<string, number>(); id = "k1"; writes = 0; lose: "" | "danach" | "davor" = ""; offline = false; gone = ""; onLost = () => {};
+  cart(): Cart { return { id: this.id, total: 0, lines: [...this.lines].map(([key, quantity]) => ({ id: `z-${key}`, key, quantity })) }; }
+  get = async () => { await tick(); if (this.offline) throw new TypeError("offline"); return this.lines.size ? this.cart() : null; };
+  private async write(fn: () => void) {
+    await tick(); this.writes++; const how = this.lose; this.lose = "";
+    if (how !== "davor") fn();
+    if (how) { this.onLost(); throw new Unsure("Zeit abgelaufen"); }
+    return this.cart();
+  }
+  add = (l: [string, number][]): Promise<Cart> => { if (l.some(([k]) => k === this.gone)) { this.writes++; return Promise.reject(Object.assign(new Error("weg"), { status: 400 })); } return this.write(() => l.forEach(([k, n]) => this.lines.set(k, (this.lines.get(k) ?? 0) + n))); };
+  set = (l: { id: string; quantity: number }[]) => { return this.write(() => l.forEach((x) => this.lines.set(x.id.slice(2), x.quantity))); };
+  drop = (ids: string[]) => { return this.write(() => ids.forEach((i) => this.lines.delete(i.slice(2)))); };
+}
+const tick = () => new Promise((r) => setTimeout(r, 1));
+const doubtOf = (o: Outcome) => { if (o.kind !== "doubt") throw new Error("keine Rückfrage"); return o.doubt; };
+let shop: Shop;
+const put = (want: Wanted, plan = "p") => putPlan(shop, plan, want, { a: "Artikel A" });
+
+beforeEach(() => {
+  const m = new Map<string, string>(); shop = new Shop();
+  vi.stubGlobal("localStorage", { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) });
+  // wie im Browser: einer nach dem anderen
+  let last: Promise<unknown> = Promise.resolve();
+  vi.stubGlobal("navigator", { locks: { request: (_: string, fn: () => Promise<unknown>) => { const r = last.then(fn); last = r.catch(() => {}); return r; } } });
+});
+
+describe("Antwort geht verloren", () => {
+  it("angekommen: nichts wird wiederholt, 2 bleiben 2", async () => {
+    shop.lose = "danach"; const d = doubtOf(await put({ a: 2, b: 1 }));
+    expect(shop.writes).toBe(1); expect(d.have).toEqual({ a: 2, b: 1 }); expect(openNote()).not.toBeNull();
+    // noch ein Klick: wieder die Frage, kein Schreiben
+    doubtOf(await put({ a: 2, b: 1 })); expect(shop.writes).toBe(1);
+    expect((await settle(shop, d, { a: 2, b: 1 })).kind).toBe("ok"); expect(shop.writes).toBe(1); expect(shop.lines.get("a")).toBe(2); expect(openNote()).toBeNull();
+    expect((await put({ a: 2, b: 1 })).kind).toBe("ok"); expect(shop.writes).toBe(1);
+  });
+  it("5 im Korb, zwei Ursachen: der Kunde entscheidet, 5 oder 7", async () => {
+    for (const [lose, total] of [["danach", 5], ["davor", 7]] as const) {
+      shop = new Shop(); localStorage.removeItem(OPEN_KEY); shop.lines.set("a", 3); shop.lose = lose;
+      if (lose === "davor") shop.onLost = () => shop.lines.set("a", 5); // anderes Fenster ergänzt 2
+      const d = doubtOf(await put({ a: 2 }, lose)); expect(d.have).toEqual({ a: 5 }); expect(d.open.before).toEqual({ a: 3 }); expect(shop.writes).toBe(1);
+      await settle(shop, d, { a: total }); expect(shop.lines.get("a")).toBe(total); expect(shareOf(lose)?.items).toEqual({ a: 2 });
+      // Leitung gelöscht: nur der Anteil des Plans geht heraus
+      await put({}, lose); expect(shop.lines.get("a")).toBe(total - 2);
+    }
+  });
+  it("von 5 auf 7 geändert: kein 9", async () => {
+    await put({ a: 5 }); shop.lose = "danach"; const d = doubtOf(await put({ a: 7 })); await settle(shop, d, d.have); await put({ a: 7 }); expect(shop.lines.get("a")).toBe(7);
+  });
+  it("Zettel überlebt das Neuladen, auch wenn der Shop gar nicht mehr antwortet", async () => {
+    shop.lose = "danach"; shop.onLost = () => { shop.offline = true; }; await expect(put({ a: 2 })).rejects.toThrow(); expect(openNote()?.target).toEqual({ a: 2 });
+    shop.offline = false; expect((await unsettled(shop))?.have).toEqual({ a: 2 }); expect(shop.writes).toBe(1);
+  });
+  it("Korb ändert sich während der Frage: neu fragen, nichts überschreiben", async () => {
+    shop.lose = "danach"; const d = doubtOf(await put({ a: 2 })); shop.lines.set("a", 4);
+    expect(doubtOf(await settle(shop, d, { a: 3 })).have).toEqual({ a: 4 }); expect(shop.lines.get("a")).toBe(4); expect(shop.writes).toBe(1);
+  });
+  it("Antwort auf die Klärung geht auch verloren: Frage bleibt", async () => {
+    shop.lose = "davor"; const d = doubtOf(await put({ a: 2 })); shop.lose = "danach"; const e = doubtOf(await settle(shop, d, { a: 2 }));
+    expect(e.have).toEqual({ a: 2 }); await settle(shop, e, e.have); expect(shop.lines.get("a")).toBe(2); expect(shop.writes).toBe(2);
+  });
+  it("inzwischen bestellt: der alte Zettel gilt nicht mehr", async () => {
+    await put({ a: 1 }); shop.lose = "danach"; doubtOf(await put({ a: 2 })); shop.lines.clear(); shop.id = "k2";
+    expect(await unsettled(shop)).toBeNull(); expect((await put({ a: 2 })).kind).toBe("ok"); expect(shop.lines.get("a")).toBe(2);
+  });
+});
+describe("Mehrere Fenster und Klicks", () => {
+  it("zwei gleichzeitig legen nur einmal hinein", async () => {
+    const r = await Promise.all([put({ a: 4 }), put({ a: 4 }), put({ a: 4 })]); expect(r.every((x) => x.kind === "ok")).toBe(true); expect(shop.lines.get("a")).toBe(4); expect(shop.writes).toBe(1);
+  });
+  it("offene Frage sperrt auch andere Pläne", async () => { shop.lose = "danach"; doubtOf(await put({ a: 2 })); doubtOf(await put({ c: 1 }, "anderer")); expect(shop.writes).toBe(1); });
+});
+describe("Eindeutige Antworten", () => {
+  it("Ausverkauftes fehlt, der Rest kommt an", async () => { shop.gone = "b"; const o = await put({ a: 2, b: 1 }); expect(o).toMatchObject({ kind: "ok", failed: ["b"] }); expect(shop.lines.get("a")).toBe(2); expect(shareOf("p")?.items).toEqual({ a: 2 }); expect(openNote()).toBeNull(); });
+  it("mehr im Korb als erwartet wird gesagt", async () => { const add = shop.add; shop.add = async (l) => { await add(l); shop.lines.set("a", 4); return shop.cart(); }; expect(await put({ a: 2 })).toMatchObject({ kind: "ok", extra: ["a"] }); });
+  it("Angabe aus der alten Fassung zählt weiter", async () => { shop.lines.set("a", 3); const o = await putPlan(shop, "alt", { a: 1 }, {}, { cart: "k1", items: { a: 2 } }); expect(o.kind).toBe("ok"); expect(shop.lines.get("a")).toBe(2); });
+});
