@@ -1,8 +1,9 @@
 /** Zeichnet die Bauteile der Planung auf die Zeichenfläche (Bildschirmkoordinaten). */
 import { svgEl } from "../canvas";
 import type { Point, Viewport } from "../viewport";
-import { FITTING_SHORT, bendCorners, manualBendAt, placeholderDevice, fittingSizeMm, PLACEHOLDER_PIPE_MM, autoLabel, deviceWorldSize, ductPlaceholder, ductPlanWidth, twinOf } from "./elements";
+import { FITTING_SHORT, bendCorners, manualBendAt, placeholderDevice, fittingSizeMm, PLACEHOLDER_PIPE_MM, autoLabel, deviceWorldSize, ductPlaceholder, ductPlanWidth, polylineLength, twinOf } from "./elements";
 import type { Ceiling, Device, Duct, Fitting, Flow, Note, Opening, PlanElement, PlanPage, Pipe, Wall } from "./model";
+import { levelOfElement } from "./levels";
 import { shortSize } from "./lineSizes";
 import { drawEl, type ElView } from "../elektro/draw";
 import { flowOf, networkOf, type Network } from "./network";
@@ -122,7 +123,10 @@ function drawPipe(g: SVGGElement, e: Pipe, c: DrawCtx): void {
   if (c.flow !== false) flowArrows(g, S, f.flow, e.color, f.auto);
   // Bündel: nur die Leitung in der Mitte bzw. die erste bekommt die Beschriftung, die anderen ihr Kürzel
   const twin = e.label ? null : twinOf(c.page.elements, e);
-  if (!e.bundle || !e.lane) label(g, S, twin ? twinLabel(e, twin) : e.label || autoLabel(e, c.fmt), e.color, 12 + (twin ? 5 : Math.abs(e.lane ?? 0) * LANE_PX));
+  // Leitung mit senkrechtem Stück: Die Beschriftung steht nur am längsten Teil, sonst liegt dreimal das Gleiche übereinander
+  const len = polylineLength(e.points), own = (o: PlanElement | undefined): o is Pipe => o?.type === "pipe" && o.kind === e.kind && o.dimension === e.dimension && levelOfElement(c.page, o).id === levelOfElement(c.page, e).id;
+  const short = (seen: Set<string>, x: Pipe): boolean => c.page.elements.some((o) => { if (seen.has(o.id) || !own(o) || !(o.join?.id === x.id || x.join?.id === o.id) || !(o.slope || x.slope)) return false; seen.add(o.id); return polylineLength(o.points) > len || short(seen, o); });
+  if ((!e.bundle || !e.lane) && (e.label || !(e.slope || e.join || e.bundle) || !short(new Set([e.id]), e))) label(g, S, twin ? twinLabel(e, twin) : e.label || autoLabel(e, c.fmt), e.color, 12 + (twin ? 5 : Math.abs(e.lane ?? 0) * LANE_PX));
   drawRiders(g, e, c);
 }
 

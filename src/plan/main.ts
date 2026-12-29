@@ -70,6 +70,7 @@ import { addCompanions, markTwins, setupMouseMenu } from "./mouseMenu";
 import { setupBuildingUi } from "./buildingUi";
 import { isCut } from "./detectArea";
 import { setupDetectUi } from "./detectUi";
+import { setupSmart } from "./smartUi";
 import { LIVE, liveOn } from "../live/config";
 import { setupLivePlan, type LivePlan } from "./livePlan";
 import { drawMark } from "./liveMark";
@@ -258,7 +259,7 @@ function drawLineSnap(g: SVGGElement, s: LineSnap | null): void {
 }
 
 /* ---------------- Werkzeuge ---------------- */
-type ToolId = "select" | "measure" | "calibrate" | "pipe" | "duct" | "cable" | "fitting" | "device" | "note" | "straighten" | "rect4" | "rectEdges" | "building" | "detect" | "edev" | "elroom" | "stand";
+type ToolId = "select" | "measure" | "calibrate" | "pipe" | "duct" | "cable" | "fitting" | "device" | "note" | "straighten" | "rect4" | "rectEdges" | "building" | "detect" | "edev" | "elroom" | "stand" | "smart";
 interface PlanTool extends ToolHandler { hint: string; overlay(g: SVGGElement): void }
 
 /** Kunde aus der Betriebs-App, dem dieser Plan zugeordnet ist (leer = keiner) */
@@ -1089,6 +1090,7 @@ const tools: Record<ToolId, PlanTool> = {
   edev: new ElTool(elToolEnv()),
   elroom: new RoomTool(elToolEnv(), (p) => snapPoint(p)),
   stand: null as unknown as PlanTool, // … mit „Standort setzen“
+  smart: null as unknown as PlanTool, // … mit dem Smart Assistenten
   detect: null as unknown as PlanTool, // … und mit der Vorschau von „Aus Grundriss zeichnen“
   calibrate: new LineDrawTool("Maßstab festlegen: eine Strecke nachziehen, deren echte Länge du kennst (z. B. ein bemaßtes Hallenmaß). Danach im Fenster die Länge eintragen.", (a, b) => {
     pendingCalibration = { a, b };
@@ -1165,6 +1167,22 @@ const detect = setupDetectUi({
   isTouch: () => document.documentElement.classList.contains("m"),
 });
 tools.detect = detect.tool;
+/* ---------- Smart Assistent: Klimaleitung legen lassen ---------- */
+const smart = setupSmart({
+  host: $("pl-canvas-host"), editor, viewport: () => canvas.viewport, toast, render: () => render(), renderOver: () => renderOver(),
+  start: () => { if (viewOnly()) { toast("Du kannst hier gerade nur ansehen.", "error"); return false; } setTool("smart"); return currentTool === "smart"; },
+  stop: () => { if (currentTool === "smart") setTool("select"); },
+  devices: () => openDevList(), len: (mm) => formatPlanLength(mm, editor.page, unit()),
+  show: (a, b, bottom, left) => {
+    const vp = canvas.viewport, w = vp.width - left - 40, hh = vp.height - bottom - 60;
+    if (w < 120 || hh < 80) return;
+    vp.scale = Math.max(vp.minScale, Math.min(vp.maxScale, w / (b.x - a.x), hh / (b.y - a.y)));
+    vp.center = { x: (a.x + b.x) / 2 - left / 2 / vp.scale, y: (a.y + b.y) / 2 - bottom / 2 / vp.scale };
+  },
+  open3d: () => $("pl-3d-open").click(), check: () => $("kl-open-btn").click(), isTouch: () => document.documentElement.classList.contains("m"),
+  menuOpen: () => !$("pl-mm").hidden,
+});
+tools.smart = smart.tool;
 /* ---------- Standort: hier fängt man vor Ort mit der Kamera an ---------- */
 const stand = setupStand({
   host: $("pl-canvas-host"), editor, viewport: () => canvas.viewport, canEdit: () => !viewOnly(), touch: () => document.documentElement.classList.contains("m"),
@@ -1185,7 +1203,7 @@ const view3d = lazyView3d(() => editor.page, () => editor.assets, toast, { onSha
   });
 }
 /** ab zwei Ebenen; ein mit der Kamera aufgenommener Raum hat Wände und zählt auch, ebenso Geräte der Heizung */
-function can3d(g: PlanPage): boolean { return hasLevels(g) || (!!g.survey && g.elements.some((e) => e.type === "wall")) || g.elements.some((e) => e.type === "device" && HEAT_DEVICES.includes(e.kind)) || (area() === "elektro" && g.elements.some((e) => e.type === "edev")); }
+function can3d(g: PlanPage): boolean { return hasLevels(g) || g.elements.some((e) => e.type === "pipe" && e.slope) || (!!g.survey && g.elements.some((e) => e.type === "wall")) || g.elements.some((e) => e.type === "device" && HEAT_DEVICES.includes(e.kind)) || (area() === "elektro" && g.elements.some((e) => e.type === "edev")); }
 function update3dButton(): void {
   const btn = document.getElementById("pl-3d-open");
   if (!btn) return;
@@ -1195,7 +1213,7 @@ function update3dButton(): void {
   btn.title = on ? "3D-Ansicht: den ganzen Plan in 3D ansehen (drehen, von unten, zoomen) – nur ansehen" : "3D-Ansicht: erst ab zwei Ebenen verfügbar";
 }
 mouseMenu = setupMouseMenu({
-  host: $("pl-canvas-host"), editor, viewport: () => canvas.viewport, toast, len: (l) => formatPlanLength(l, editor.page, unit()), twin: () => sizes().twin,
+  host: $("pl-canvas-host"), editor, viewport: () => canvas.viewport, toast, len: (l) => formatPlanLength(l, editor.page, unit()), twin: () => sizes().twin, smart: { ready: () => smart.ready, open: () => smart.open() },
   ductDrawing: () => { const t = tools[currentTool]; return currentTool === "duct" && t instanceof PolylineTool && t.cursor ? { cursor: t.cursor, pts: t.pts } : null; },
   addFitting: (kind, angle, side) => {
     const t = tools.duct as PolylineTool;
@@ -1249,6 +1267,7 @@ function setTool(t: ToolId): void {
   if (t !== "pipe" && t !== "cable") toolBox.close();
   if (currentTool === "building" && t !== "building") building.deactivate();
   if (currentTool === "detect" && t !== "detect") detect.leave();
+  if (currentTool === "smart" && t !== "smart") smart.leave();
   if (t !== "select" && t !== "detect") detect.hideOffer();
   currentTool = t;
   canvas.tool = tools[t];
@@ -1256,8 +1275,9 @@ function setTool(t: ToolId): void {
   if (t === "building") { building.activate(); planCmdHelp = "building"; }
   else if (t === "stand") planCmdHelp = "stand";
   else if (t === "detect") planCmdHelp = "detect";
+  else if (t === "smart") planCmdHelp = "smart";
   else if (t === "pipe" || t === "cable") planCmdHelp = t;
-  else if (["building", "detect", "pipe", "cable", "planphoto"].includes(planCmdHelp ?? "")) planCmdHelp = null;
+  else if (["building", "detect", "pipe", "cable", "planphoto", "smart"].includes(planCmdHelp ?? "")) planCmdHelp = null;
   for (const b of document.querySelectorAll<HTMLButtonElement>("[data-ptool]")) b.setAttribute("aria-pressed", String(b.dataset.ptool === t));
   $("pl-hint").textContent = tools[t].hint;
   if (cur instanceof LineDrawTool) cur.reset();
@@ -2670,6 +2690,7 @@ window.addEventListener("keydown", (ev) => {
   else if (key === "escape" && netUi.escape()) { /* Fenster oder Übersicht „Leitungsnetz“ geschlossen */ }
   else if (key === "escape" && toolBox.shown) toolBox.close();
   else if (key === "escape" && connectOn) setConnect(false);
+  else if (key === "escape" && smart.escape()) { /* Smart Assistent beendet */ }
   else if (key === "escape" && detect.escape()) { /* Vorschau „Aus Grundriss zeichnen“ verworfen */ }
   else if (key === "escape" && currentTool === "building" && building.escape()) { /* laufende Form verworfen */ }
   else if (key === "escape") { pendingCalibration = null; editor.select(null); const t = tools[currentTool]; if (t instanceof PolylineTool) t.reset(); else setTool("select"); }
@@ -2787,7 +2808,7 @@ function drawConnectMarks(g: SVGGElement): void {
 /* ---------------- Klimaleitung und Kabelkanal: Art und Größe zum Antippen ---------------- */
 const toolBox = setupToolBox({
   host: $("pl-canvas-host"), toast, kind: () => template.pipeKind, heating: () => area() === "heizung",
-  setKind: (k) => { template.pipeKind = k; renderPanel(); },
+  setKind: (k) => { template.pipeKind = k; renderPanel(); }, smart: () => smart.open(),
   others: () => inArea(PIPE_KIND, PIPE_AREAS).filter((k) => (area() === "heizung" ? !k.startsWith("heizung") && k !== "trinkwasser" && k !== "fussboden" : k !== "kondensat" && k !== "elektro" && !k.startsWith("kaelte"))),
 });
 
@@ -3229,6 +3250,7 @@ function updateScaleGuide(): void {
   if (on) scaleWaiting = asset;
   else if (asset && asset === scaleWaiting) { scaleWaiting = null; setTimeout(() => { if (!viewOnly()) detect.offer(); }, 0); }
   detect.check();
+  smart.check();
   if (scaleGuide.hidden === !on) return;
   scaleGuide.hidden = !on;
   scaleGuide.classList.remove("is-on");
@@ -3297,7 +3319,7 @@ loadAutosavePlan().then((pf) => {
 declare global {
   interface Window { __plan?: unknown }
 }
-window.__plan = { editor, canvas, setTool, fitAll, tools, computeBom, get tool() { return currentTool; }, view3d, building, detect, netUi, get live() { return live; } };
+window.__plan = { editor, canvas, setTool, fitAll, tools, computeBom, get tool() { return currentTool; }, view3d, building, detect, smart, netUi, get live() { return live; } };
 
 /* ---------------- Bereiche: Klima, Heizung, Elektro, Lüftung ---------------- */
 function applyArea(): void {

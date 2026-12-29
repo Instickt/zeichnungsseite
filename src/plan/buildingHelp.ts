@@ -55,6 +55,18 @@ export function helpPlanPhoto(): string {
     "Plan fotografieren: Das Blatt wird gefunden und gerade, danach fährt man eine Wand nach");
 }
 
+/** Smart Assistent: grob ziehen, die Leitung legt sich an die Wand. */
+export function helpSmart(): string {
+  const wall = `<path d="M50 14H246V136H50Z M58 22V128H238V22Z" fill="#8d95a1" fill-rule="evenodd"/>`;
+  const show = (at: number, body: string) => `<g opacity="0">${anim("opacity", "0;0;1;1", `0;${at};${at + 0.03};1`)}${body}</g>`;
+  return svgFrame(wall + `<rect x="14" y="84" width="22" height="30" rx="3" fill="#fff" stroke="#43a047" stroke-width="2"/><rect x="186" y="23" width="40" height="11" rx="2" fill="#fff" stroke="#43a047" stroke-width="2"/>` +
+    `<path d="M206 40C196 96 130 70 100 60S60 96 36 98" fill="none" stroke="#3f8ff0" stroke-width="5" stroke-opacity="0.5" stroke-linecap="round" pathLength="100" stroke-dasharray="100 100" stroke-dashoffset="100">${anim("stroke-dashoffset", "100;100;0;0", "0;0.12;0.42;1")}${anim("opacity", "1;1;0;0", "0;0.44;0.5;1")}</path>` +
+    show(0.46, `<path d="M206 34V40H66V98H36" fill="none" stroke="#e0a800" stroke-width="5" stroke-linejoin="round"/>`) + show(0.6, `<circle cx="54" cy="98" r="6" fill="#fff" stroke="#c62828" stroke-width="2.5"/>${txt(66, 122, "Durchbruch", 9, "#c62828", 700)}`) +
+    show(0.76, `<rect x="112" y="66" width="104" height="34" rx="6" fill="#232833" stroke="#f2a91c" stroke-width="2"/>${txt(121, 80, "12,40 m · 3 Bögen", 9, "#fff")}${txt(121, 93, "Passt", 9, "#ffcf4a", 700)}`) +
+    `<g>${move("230 130;206 40;150 74;100 60;40 98;160 96;160 96", "0;0.12;0.22;0.32;0.42;0.8;1")}${CURSOR}</g>` + ripple(160, 94, 0.86),
+    "Smart Assistent: grob ziehen, die Leitung legt sich an die Wand, Durchbruch und Länge erscheinen");
+}
+
 /** Decke: liegt oben drauf, eigene (grüne) Ebene. */
 export function helpCeilingLevel(): string {
   const plane = (y: number, color: string, op: number) => `<polygon points="50,${y} 180,${y} 160,${y + 24} 30,${y + 24}" fill="${color}" fill-opacity="${op}" stroke="${color}" stroke-width="2"/>`;

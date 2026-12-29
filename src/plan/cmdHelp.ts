@@ -3,7 +3,7 @@
  * Eigene SVG-Animationen; Zahlen und Namen darin sind Beispiele.
  */
 import { CURSOR, anim, move, ripple, svgFrame, txt, type HelpStep } from "../guide";
-import { help3d, helpBuilding, helpDetect, helpPlanPhoto } from "./buildingHelp";
+import { help3d, helpBuilding, helpDetect, helpPlanPhoto, helpSmart } from "./buildingHelp";
 import { KLIMA_HELP } from "../klima/help";
 import { ELEKTRO_HELP } from "../elektro/help";
 import { helpAppCustomer, helpCustomer } from "./overviewHelp";
@@ -237,6 +237,13 @@ export const CMD_HELP_PLAN: Record<string, HelpStep> = {
     why: "Mit Wänden, Türen und Decken siehst du in der 3D-Ansicht, wo Leitungen durch Wände und Decken gehen – dort sind Bohrungen bzw. Durchbrüche einzuplanen.",
     important: "Tür: Standard 90 × 220 cm, änderbar. Fenstermaße sind freiwillig (sonst gestrichelter Platzhalter). Die Decke bekommt eine eigene, grüne Ebene. Doppelklick auf ein Element: Maße ändern.",
     svg: helpBuilding,
+  },
+  smart: {
+    id: "smart", title: "Smart Assistent",
+    text: "Sag zuerst, was du baust: Single-Split oder Multisplit. Stehen die Geräte im Plan, trägst du ihre Höhen ein, und das Programm schlägt den Weg an der Wand entlang vor. Passt er nicht, zieh grob, wo er laufen soll, oder tipp auf die Wand, durch die es gehen soll. Den gelben Punkt für das senkrechte Stück schiebst du an die richtige Stelle.",
+    why: "Du musst nicht jeden Punkt selbst setzen, und die Längen je Innengerät stehen sofort da.",
+    important: "Das Programm kennt nur, was im Plan steht. Prüf vor dem Bohren, ob in der Wand Leitungen oder Stahlträger liegen. Kondensat braucht Gefälle, sonst eine Pumpe.",
+    svg: helpSmart,
   },
   planphoto: {
     id: "planphoto", title: "Plan fotografieren",
