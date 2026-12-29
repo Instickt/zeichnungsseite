@@ -1,0 +1,12 @@
+name = "mein-ziel"
+main = "worker.js"
+compatibility_date = "2025-04-01"
+
+[[durable_objects.bindings]]
+name = "BUCH"
+class_name = "TradingBuch"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["TradingBuch"]
+# Das Passwort (APP_PASSWORT) nicht hier eintragen, sondern in Cloudflare als Geheimnis.
