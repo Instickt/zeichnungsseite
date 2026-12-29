@@ -42,6 +42,19 @@ export function helpDetect(): string {
     "Aus Grundriss zeichnen: Plan wird gelesen, Wände, Türen und Fenster erscheinen gelb, Höhe eingeben, übernehmen");
 }
 
+/** Papierplan abfotografieren: schiefes Blatt wird gefunden und gerade, dann eine Wand nachfahren. */
+export function helpPlanPhoto(): string {
+  const plan = `<g fill="#3a3f47"><rect x="0" y="0" width="120" height="7"/><rect x="0" y="73" width="120" height="7"/><rect x="0" y="0" width="7" height="80"/><rect x="113" y="0" width="7" height="80"/><rect x="66" y="7" width="5" height="66"/></g>`;
+  const dot = (x: number, y: number) => `<circle cx="${x}" cy="${y}" r="6" fill="#fff" stroke="#43a047" stroke-width="2.5"/>`;
+  return svgFrame(`<rect x="8" y="8" width="244" height="134" rx="8" fill="#8a6f58"/>` +
+    `<g>${anim("opacity", "1;1;0;0;1", "0;0.38;0.44;0.97;1")}<g transform="matrix(0.95 0.2 -0.28 0.9 88 24)"><rect x="-12" y="-12" width="144" height="104" fill="#f3efe6"/>${plan}</g>` +
+    `<g opacity="0">${anim("opacity", "0;0;1;1", "0;0.14;0.2;1")}<path d="M80 11L217 40L188 133L51 104Z" fill="none" stroke="#43a047" stroke-width="3"/>${dot(80, 11)}${dot(217, 40)}${dot(188, 133)}${dot(51, 104)}</g></g>` +
+    `<g opacity="0">${anim("opacity", "0;0;1;1;0", "0;0.4;0.46;0.97;1")}<g transform="translate(70 35)"><rect x="-14" y="-14" width="148" height="108" fill="#fff"/>${plan}<rect x="66" y="7" width="5" height="66" fill="#ffd23f" stroke="#e08a00" opacity="0">${anim("opacity", "0;0;1;1", "0;0.82;0.84;1")}</rect></g>` +
+    `<path d="M136 44L140 70L137 104" fill="none" stroke="#3f8ff0" stroke-width="7" stroke-opacity="0.6" stroke-linecap="round" pathLength="100" stroke-dasharray="100 100" stroke-dashoffset="100">${anim("stroke-dashoffset", "100;100;0;0", "0;0.58;0.8;1")}${anim("opacity", "1;1;0;0", "0;0.82;0.86;1")}</path></g>` +
+    `<g>${move("230 130;230 130;136 44;140 70;137 104;230 130", "0;0.5;0.58;0.69;0.8;1")}${CURSOR}</g>`,
+    "Plan fotografieren: Das Blatt wird gefunden und gerade, danach fährt man eine Wand nach");
+}
+
 /** Decke: liegt oben drauf, eigene (grüne) Ebene. */
 export function helpCeilingLevel(): string {
   const plane = (y: number, color: string, op: number) => `<polygon points="50,${y} 180,${y} 160,${y + 24} 30,${y + 24}" fill="${color}" fill-opacity="${op}" stroke="${color}" stroke-width="2"/>`;

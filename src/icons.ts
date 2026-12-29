@@ -84,6 +84,7 @@ export const ICONS: Record<string, string> = {
   heatpump: '<rect x="2" y="5" width="20" height="13" rx="2"/><circle cx="9.500" cy="11.500" r="4.200"/><path d="M9.500 11.500V8M9.500 11.500l3 1.700M9.500 11.500l-3 1.700M17 9h2.500M17 12h2.500M17 15h2.500M5 18v2M19 18v2"/>',
   tank: '<rect x="6" y="2" width="12" height="18" rx="5"/><path d="M8.500 20v2M15.500 20v2M12 7c2 2.700 2.700 3.700 2.700 5a2.700 2.700 0 0 1-5.400 0c0-1.300.7-2.300 2.700-5z"/>',
   camera: '<path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/><path d="M12 11.5v3M10.5 13h3"/>',
+  scan: '<path d="M3 8V4h4M17 4h4v4M21 16v4h-4M7 20H3v-4"/><path d="m7.5 8 10-1-1 10-9.5-1z"/><path d="m12 7.5-.5 9"/>',
   image: '<rect x="3" y="5" width="18" height="14" rx="1"/><circle cx="8.5" cy="10" r="1.6"/><path d="m4 18 5-5 4 4 3-3 4 4"/>',
   list: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="5" cy="6" r="1"/><circle cx="5" cy="12" r="1"/><circle cx="5" cy="18" r="1"/>',
   cart: '<path d="M3 4h2.5l2 11h10.5l2-8H6.5"/><circle cx="9" cy="19.5" r="1.4"/><circle cx="17" cy="19.5" r="1.4"/>',

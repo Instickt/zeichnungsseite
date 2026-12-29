@@ -3,6 +3,7 @@
  * Übung, in der sie vorkommen. „npm run uebungen“ nennt am Ende, was noch fehlt.
  */
 export const OHNE_UEBUNG = [
+  "Papierplan abfotografieren, Wände nachfahren", // braucht ein eigenes Foto von einem echten Papierplan
   "Kurze Erklärvideos für den Einstieg", // steht vorn im Heft unter „Lieber erst zuschauen?“
   "Fenster und Türen mit der Kamera einmessen", // braucht eine echte Kamera in einem echten Raum
   "Aufmaß: den nächsten Raum anhängen", // braucht die Kamera-Seite und einen echten Raum

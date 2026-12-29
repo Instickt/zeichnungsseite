@@ -16,6 +16,7 @@ import { newId, type Background, type Opening, type PlanElement, type PlanPage, 
 import { imageDataToUrl, loadImageData } from "./photo";
 import type { DetectInput, DetectResult } from "./planDetect";
 import { formatPlanNumber, parsePlanLength } from "./units";
+import { inkOf, traceWall, type Ink } from "./wallTrace";
 
 export interface DetectEnv {
   host: HTMLElement;
@@ -83,6 +84,8 @@ export function setupDetectUi(env: DetectEnv) {
   /** schräge Vorschau (null = Ansicht von oben) */
   let tilted: Detect3d | null = null;
   let tiltNo = 0;
+  /** Wände selbst nachfahren: dunkle Linien des Bildes, seine Lage im Plan und der Strich, der gerade gezogen wird */
+  let trace: { ink: Ink; at: Point; mm: number; path: Point[]; added: string[] } | null = null;
 
   const pop = h("div", { class: "pl-bld-pop pl-detect-pop", id: "pl-detect-pop", role: "dialog", "aria-label": "Aus Grundriss zeichnen" });
   pop.hidden = true;
@@ -102,6 +105,7 @@ export function setupDetectUi(env: DetectEnv) {
       h("p", { class: "pl-bld-pop-help", text: big ? "Der Plan ist groß. Brauchst du nur eine Halle oder ein paar Räume, nimm einen Bereich. Alles bleibt auf deinem Gerät." : "Das Programm sucht sie im Grundriss und zeigt sie dir zuerst gelb. Alles bleibt auf deinem Gerät." }),
       h("div", { class: "pl-bld-pop-actions" }, button("pl-detect-yes", big && !cut ? "Ganzer Plan" : "Ja, erkennen", () => void run(), true),
         ...(big ? [button("pl-detect-part", "Nur ein Bereich", chooseArea)] : [no])),
+      button("pl-detect-trace", traceName(), () => void startTrace()),
       ...(cut ? [button("pl-detect-whole", "Ganzen Plan wieder zeigen", showWhole)] : []), ...(big ? [no] : []));
     pop.style.translate = "";
     pop.dataset.state = "offer";
@@ -149,6 +153,79 @@ export function setupDetectUi(env: DetectEnv) {
     env.fit();
     showBox(all.x0, all.x1, all.y0, all.y1);
     env.render();
+  }
+  const traceName = () => (env.isTouch() ? "Mit dem Finger nachfahren" : "Selbst nachfahren");
+  /** Wände selbst nachfahren – allein oder zusätzlich zu den erkannten */
+  async function startTrace(): Promise<void> {
+    const page = editor.page, cb = bgNow(), url = cb && editor.assets[cb.bg.assetId];
+    if (busy || !cb || !url) return;
+    if (env.scaleMissing()) { env.toast("Bitte zuerst den Maßstab festlegen. Sonst stimmen die Längen nicht.", "error"); env.startScale(); return; }
+    const more = !!found;
+    if (more) height = typedHeight() ?? height;
+    if (!env.start()) return;
+    busy = true;
+    const no = ++runNo;
+    source = { page: page.id, level: activeLevel(page).id, asset: cb.bg.assetId };
+    flat();
+    try {
+      const img = await loadImageData(url), ink = inkOf(img.data, img.width, img.height);
+      if (no !== runNo) return;
+      busy = false;
+      if (!same()) { cancel(); return; }
+      if (!more) { found = whole = fresh = { walls: [], openings: [], unsure: new Set(), skipped: 0 }; old = 0; replace = false; off = new Set(); part = null; }
+      trace = { ink, at: { x: cb.bg.x ?? 0, y: cb.bg.y ?? 0 }, mm: (cb.mmPerPx * cb.bg.widthPx) / img.width, path: [], added: [] };
+    } catch {
+      if (no !== runNo) return;
+      cancel();
+      env.toast("Der Grundriss konnte nicht gelesen werden.", "error");
+      return;
+    }
+    env.quiet();
+    showTrace();
+    const a = part?.area ?? bgArea(cb.bg, cb.mmPerPx);
+    showBox(a.x0, a.x1, a.y0, a.y1);
+    env.render();
+  }
+  function showTrace(): void {
+    const back = button("pl-trace-back", "Letzte zurück", () => {
+      const id = trace?.added.pop();
+      if (!id) return;
+      for (const d of new Set([found!, whole!, fresh!])) d.walls = d.walls.filter((w) => w.id !== id);
+      off.delete(id);
+      refresh();
+    });
+    pop.style.translate = "";
+    pop.dataset.state = "trace";
+    pop.replaceChildren(h("h4", { text: env.isTouch() ? "Fahr mit dem Finger an der Wand entlang" : "Zieh mit der Maus an der Wand entlang" }),
+      h("p", { class: "pl-detect-sum", id: "pl-detect-sum", text: summary() }),
+      h("p", { class: "pl-bld-pop-help", text: `Grob reicht. Die Wand rastet auf der Linie im Plan ein und wird genauso dick. Türen kannst du überfahren. ${env.isTouch() ? "Mit zwei Fingern zoomst du." : ""}` }),
+      h("div", { class: "pl-bld-pop-actions" }, button("pl-trace-ok", "Fertig gezeichnet", endTrace, true), back),
+      button("pl-detect-cancel", "Verwerfen", cancel));
+    pop.hidden = false;
+    traceState();
+  }
+  function traceState(): void {
+    if (!trace) return;
+    (document.getElementById("pl-trace-back") as HTMLButtonElement).disabled = !trace.added.length;
+    (document.getElementById("pl-trace-ok") as HTMLButtonElement).disabled = !activeWalls().length;
+  }
+  function endTrace(): void {
+    trace = null;
+    showResult();
+    fitBeside();
+    env.render();
+    void showTilted();
+  }
+  /** Strich fertig: daraus eine gerade Wand machen */
+  function traced(path: Point[]): void {
+    const t = trace!, px = (q: Point): Point => ({ x: (q.x - t.at.x) / t.mm, y: (t.at.y - q.y) / t.mm });
+    const P = traceWall(t.ink, path.map(px), t.mm, activeWalls().map((w) => w.points.map(px)), 22 / (env.viewport().scale * t.mm));
+    if (!P) { env.toast("Zieh etwas länger an der Wand entlang."); return; }
+    const wall: Wall = { id: newId("wand"), type: "wall", shape: "rect", points: P.map((q) => ({ x: t.at.x + q.x * t.mm, y: t.at.y - q.y * t.mm })), height: null };
+    for (const d of new Set([found!, whole!, fresh!])) d.walls.push(wall);
+    t.added.push(wall.id);
+    env.quiet();
+    refresh();
   }
   function hideOffer(): void { if (pop.dataset.state === "offer") pop.hidden = true; }
 
@@ -203,7 +280,12 @@ export function setupDetectUi(env: DetectEnv) {
       }
       if (!d.walls.length && !(all.walls.length && here.length > all.walls.length * 1.5)) {
         cancel();
-        env.toast(d.skipped ? "Alle erkannten Wände sind auf dieser Ebene schon gezeichnet." : (area ? "In diesem Bereich" : "In diesem Bild") + " wurden keine Wände sicher erkannt. Am besten klappt es mit einem scharfen Plan (PDF oder Bild) und richtigem Maßstab. Mit dem jetzigen Maßstab ist das ganze Bild " + size + " groß.", "error");
+        if (d.skipped) { env.toast("Alle erkannten Wände sind auf dieser Ebene schon gezeichnet.", "error"); return; }
+        pop.replaceChildren(h("h4", { text: `In diesem ${area ? "Bereich" : "Bild"} wurden keine Wände sicher erkannt` }),
+          h("p", { class: "pl-bld-pop-help", text: `Du kannst sie selbst nachfahren, das geht schnell. Stimmt der Maßstab? Das ganze Bild ist damit ${size} groß.` }),
+          h("div", { class: "pl-bld-pop-actions" }, button("pl-detect-trace", traceName(), () => void startTrace(), true), button("pl-detect-no", "Schließen", () => (pop.hidden = true))));
+        pop.dataset.state = "offer";
+        pop.hidden = false;
         return;
       }
       part = cut;
@@ -319,7 +401,7 @@ export function setupDetectUi(env: DetectEnv) {
       h("p", { class: "pl-bld-pop-help", text: "Stimmt etwas nicht? Im Plan antippen: Tür → Fenster → weglassen, Wand → weglassen." }),
       h("label", { class: "pl-bld-pop-field", for: "pl-detect-height" }, h("span", { text: "Wie hoch sind die Wände? (in m)" }), inp),
       err, h("div", { class: "pl-bld-pop-actions" }, button("pl-detect-ok", "Übernehmen", ok, true), button("pl-detect-cancel", "Verwerfen", cancel)),
-      button("pl-detect-view", "Von oben ansehen", () => { if (tilted) flat(); else void showTilted(); }));
+      h("div", { class: "pl-bld-pop-actions" }, button("pl-detect-view", "Von oben ansehen", () => { if (tilted) flat(); else void showTilted(); }), button("pl-detect-more", "Wand nachfahren", () => void startTrace())));
     pop.dataset.state = "result";
     pop.hidden = false;
     // am Handy nicht gleich die Tastatur über die Vorschau legen
@@ -358,6 +440,7 @@ export function setupDetectUi(env: DetectEnv) {
     found = null;
     frame = null;
     part = null;
+    trace = null;
     pop.hidden = true;
     env.stop();
     env.render();
@@ -404,16 +487,25 @@ export function setupDetectUi(env: DetectEnv) {
     if (s) s.textContent = summary();
     const u = pop.querySelector(".pl-detect-unsure");
     if (u && !found!.unsure.size) u.remove();
+    traceState();
     env.render();
   }
 
   let down: Point | null = null;
+  const TAP_HINT = "Gelbe Vorschau: Falsch erkanntes im Plan antippen (Tür → Fenster → weglassen, Wand → weglassen). Dann Wandhöhe eintragen und „Übernehmen“.";
   const tool = {
-    hint: "Gelbe Vorschau: Falsch erkanntes im Plan antippen (Tür → Fenster → weglassen, Wand → weglassen). Dann Wandhöhe eintragen und „Übernehmen“.",
-    onDown(w: Point): void { if (frame) frame.onDown(w); else down = w; },
-    onMove(w: Point): void { frame?.onMove(w); },
-    onUp(w: Point): void { frame?.onUp(); if (down && Math.hypot(w.x - down.x, w.y - down.y) * env.viewport().scale < 10) tap(w); down = null; },
-    onCancel(): void { frame?.onUp(); down = null; },
+    get hint(): string { return trace ? "An der Wand entlang ziehen, sie rastet auf der Linie im Plan ein. Antippen lässt eine Wand weg." : TAP_HINT; },
+    onDown(w: Point): void { if (frame) frame.onDown(w); else down = w; if (trace) trace.path = [w]; },
+    onMove(w: Point): void { frame?.onMove(w); if (trace?.path.length) { trace.path.push(w); env.renderOver(); } },
+    onUp(w: Point): void {
+      frame?.onUp();
+      const path = trace?.path ?? [];
+      if (trace) trace.path = [];
+      if (down && path.length && Math.hypot(w.x - down.x, w.y - down.y) * env.viewport().scale >= 10) { down = null; traced([...path, w]); env.render(); return; }
+      if (down && Math.hypot(w.x - down.x, w.y - down.y) * env.viewport().scale < 10) tap(w);
+      down = null;
+    },
+    onCancel(): void { frame?.onUp(); down = null; if (trace) trace.path = []; },
     overlay(g: SVGGElement): void {
       frame?.overlay(g);
       if (!found) return;
@@ -433,13 +525,14 @@ export function setupDetectUi(env: DetectEnv) {
         t.textContent = "?";
         g.append(t);
       }
+      if (trace && trace.path.length > 1) g.append(svgEl("polyline", { points: trace.path.map((q) => { const s = vp.toScreen(q); return `${s.x.toFixed(1)},${s.y.toFixed(1)}`; }).join(" "), fill: "none", stroke: "#3f8ff0", "stroke-width": 9, "stroke-opacity": 0.6, "stroke-linecap": "round", "stroke-linejoin": "round", class: "pl-trace-line" }));
     },
   };
 
   return {
     tool, run, begin, offer, hideOffer,
     /** Werkzeug wurde gewechselt: Vorschau verwerfen */
-    leave(): void { if (frame) { frame = null; pop.hidden = true; } if (busy || found) { runNo++; busy = false; const had = !!found; flat(); found = null; part = null; pop.hidden = true; if (had) env.toast("Vorschau verworfen – es wurde nichts gezeichnet."); } },
+    leave(): void { if (frame) { frame = null; pop.hidden = true; } if (busy || found) { runNo++; busy = false; const had = !!found; flat(); found = null; part = null; trace = null; pop.hidden = true; if (had) env.toast("Vorschau verworfen – es wurde nichts gezeichnet."); } },
     escape(): boolean { if (busy || found || frame) { cancel(); return true; } if (!pop.hidden) { pop.hidden = true; return true; } return false; },
     /** Ebene oder Blatt gewechselt */
     check(): void {
@@ -449,6 +542,7 @@ export function setupDetectUi(env: DetectEnv) {
       if (wrong !== null && cb && cb.mmPerPx !== wrong) { wrong = null; setTimeout(offer, 0); }
     },
     get preview() { return found; },
+    get tracing() { return !!trace; },
     get area() { return frame?.area ?? null; },
     get view() { return tilted; },
   };
