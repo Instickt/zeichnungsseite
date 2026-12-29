@@ -105,9 +105,10 @@ export function setupShop(o: { editor: PlanEditor; host: HTMLElement; button: HT
     return [...keys].every((k) => w[k] === c.items[k]) ? "aktuell" : "alt";
   };
 
-  // ---- Knopf auf der Zeichenfläche: erst da, wenn Artikel gefunden sind, und immer an einer freien Stelle ----
+  // ---- Kleines Symbol am Rand der Zeichenfläche: erst da, wenn Artikel gefunden sind. Es füllt sich mit dem Plan; der Preis steht im Hinweis und im Fenster ----
   const label = h("span"), pill = h("button", { type: "button", class: "sc-pill", id: "sc-pill" }, label);
-  pill.prepend(icon("cart", 18)); pill.hidden = true; o.host.append(pill);
+  pill.insertAdjacentHTML("afterbegin", '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><clipPath id="sc-basket"><path d="M6 8h13.6l-1.6 7H7.4z"/></clipPath><g clip-path="url(#sc-basket)"><rect class="sc-fill" x="5" y="8" width="16" height="7" stroke="none"/></g><path d="M3 4h2.5l2 11h10.5l2-8H6.5"/><circle cx="9" cy="19.5" r="1.4"/><circle cx="17" cy="19.5" r="1.4"/></svg>');
+  const fill = pill.querySelector<SVGElement>(".sc-fill")!; pill.hidden = true; o.host.append(pill);
   for (const t of ["pointerdown", "mousedown", "dblclick", "wheel"]) pill.addEventListener(t, (e) => e.stopPropagation());
   pill.addEventListener("click", () => open());
   const drawn = (): Drawn => {
@@ -121,14 +122,27 @@ export function setupShop(o: { editor: PlanEditor; host: HTMLElement; button: HT
     return d;
   };
   const place = keepFree(o.host, pill, drawn);
+  /** Leitungen mit ihrer Punktzahl: Kommt eine dazu oder geht eine weiter, ist gerade eine fertig geworden */
+  const lineState = () => ({ page: editor.page.id, n: new Map(editor.page.elements.flatMap((e) => (e.type === "pipe" || e.type === "duct" ? [[e.id, e.points.length] as const] : []))) });
+  let lines0 = lineState(), finished = false;
+  function noticeLines(): void {
+    const now = lineState();
+    if (now.page !== lines0.page) finished = false; else if ([...now.n].some(([id, k]) => k > (lines0.n.get(id) ?? 0))) finished = true;
+    lines0 = now;
+  }
+  /** Kurz aufleuchten, nur wenn eine Leitung fertig ist */
+  function flash(): void { finished = false; pill.classList.remove("sc-flash"); void pill.offsetWidth; pill.classList.add("sc-flash"); }
+  pill.addEventListener("animationend", (e) => { if (e.animationName === "sc-flash") pill.classList.remove("sc-flash"); });
   function drawPill(): void {
     const n = result ? Object.keys(result.want).length : 0, state = inCart();
     pill.hidden = !needs.items.length || !(n || state);
     if (pill.hidden) return;
     label.textContent = n ? `${euro(result!.price - (result!.project?.amount ?? 0))}${net() ? " netto" : ""}` : "Warenkorb";
     const sub = openNote() && atShop() ? "Menge bitte prüfen" : state === "aktuell" ? "liegt im Warenkorb" : n ? `${plural(n, "Artikel", "Artikel")}${result!.open ? `, ${result!.open} offen` : ""}` : "Warenkorb aktualisieren";
-    pill.title = `Passende Artikel aus dem Shop ansehen: ${sub}`; pill.setAttribute("aria-label", `Warenkorb, ${label.textContent}, ${sub}`);
-    place.settle(true);
+    pill.title = `Warenkorb${n ? `: ${label.textContent}` : ""}, ${sub}`; pill.setAttribute("aria-label", `Warenkorb, ${label.textContent}, ${sub}`);
+    // Füllt sich mit allem, was der Plan braucht, Stück für Stück; ganz voll ist er, wenn alles im Warenkorb liegt
+    fill.style.transform = `scaleY(${state === "aktuell" || !result ? 1 : (1 - 0.7 ** result!.rows.filter((r) => r.on).length).toFixed(3)})`;
+    place.settle(true); if (finished && n) flash();
   }
 
   // ---- Fenster ----
@@ -378,7 +392,7 @@ export function setupShop(o: { editor: PlanEditor; host: HTMLElement; button: HT
   }
   let timer = 0, tried = false;
   const changed = () => {
-    needs = read(); if (!needs.about) draft = null;
+    noticeLines(); needs = read(); if (!needs.about) draft = null;
     // Unter der Adresse des Shops laden, sobald etwas gezeichnet ist; woanders erst, wenn man das Fenster öffnet
     if (needs.items.length && !catalog() && !tried && atShop()) { tried = true; void fetchCatalog(); }
     refresh();

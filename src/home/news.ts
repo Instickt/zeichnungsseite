@@ -38,7 +38,7 @@ export const NEWS: NewsItem[] = [
     date: "2026-12-29",
     area: "Leitungsplanung",
     title: "Projektrabatt steht schon im Plan",
-    text: "Der Warenkorb aus dem Leitungsplan zeigt dir jetzt gleich den Projektrabatt vom Shop: mit Prozent, Betrag und der neuen Summe. Je mehr dein Projekt braucht, desto höher ist der Rabatt. Auch der Preis am Warenkorb-Knopf ist schon der reduzierte.",
+    text: "Der Warenkorb aus dem Leitungsplan zeigt dir jetzt gleich den Projektrabatt vom Shop: mit Prozent, Betrag und der neuen Summe. Je mehr dein Projekt braucht, desto höher ist der Rabatt.",
     image: "./news/projektrabatt.webp",
     imageAlt: "Warenkorb aus dem Leitungsplan mit der Zeile Projektrabatt und der neuen Summe",
     href: "./planung.html",

@@ -19,7 +19,7 @@ for (const [tag, width, height, m] of [["pc", 1440, 900, false], ["handy", 412, 
     if (b.left < 0 || b.right > innerWidth || b.top < 0 || b.bottom > innerHeight) out.push("außerhalb"); return out;
   });
   const c0 = await clash(); r.check(`${tag}: Knopf ist frei`, !c0.length, c0.join(", "));
-  const size = await p.locator("#sc-pill").boundingBox(); r.check(`${tag}: Knopf ist klein`, size.width < 130 && size.height <= 44, `${Math.round(size.width)} × ${Math.round(size.height)}`);
+  const size = await p.locator("#sc-pill").boundingBox(); r.check(`${tag}: Knopf ist klein`, size.width <= 44 && size.height <= 44, `${Math.round(size.width)} × ${Math.round(size.height)}`);
   // Felder aus anderen Werkzeugen gehen auf: Knopf weicht aus und bleibt antippbar
   await p.evaluate(() => document.querySelector("#pl-net").click()); await p.waitForTimeout(1000); { const c = await clash(); r.check(`${tag}: weicht dem Fenster „Leitungsnetz“ aus`, !c.length, c.join(", ")); } await shot("2-netz"); await p.evaluate(() => document.querySelector("#pl-net").click()); await p.waitForTimeout(500);
   const at = await p.locator("#sc-pill").boundingBox();

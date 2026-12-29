@@ -5,7 +5,8 @@ const area: Box = { x: 0, y: 50, w: 412, h: 690 }, size = { w: 110, h: 44 }, non
 const freeOf = (taken: Box[]) => (b: Box) => !taken.some((t) => overlaps(b, t, 4));
 
 describe("Platz für den Warenkorb-Knopf", () => {
-  it("sitzt oben links, wenn alles frei ist", () => expect(findSpot(area, size, () => true, none)).toMatchObject({ x: 10, y: 60 }));
+  it("sitzt oben links, wenn alles frei ist", () => expect(findSpot(area, size, () => true, none)).toMatchObject({ x: 6, y: 56 }));
+  it("bleibt am Rand, auch wenn dort Gezeichnetes liegt", () => { const s = findSpot(area, size, () => true, { boxes: [area], lines: [] })!; expect([6, area.w - 6 - size.w]).toContain(s.x); });
   it("weicht einem Feld aus und bleibt in der Fläche", () => {
     const box = { x: 0, y: 50, w: 412, h: 120 }, s = findSpot(area, size, freeOf([box]), none)!;
     expect(overlaps(s, box, 0)).toBe(false); expect(s.y + s.h).toBeLessThanOrEqual(area.y + area.h);
