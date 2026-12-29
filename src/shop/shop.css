@@ -1,9 +1,12 @@
 /* Warenkorb aus dem Plan: Schild auf der Zeichenfläche und Fenster. PC und Handy teilen sich den Aufbau. */
-/* Klein und ruhig: Wo er sitzt, entscheidet place.ts */
-body.bkb .sc-pill { position: absolute; z-index: 5; display: flex; align-items: center; gap: 7px; min-height: 34px; padding: 0 12px 0 10px; border: 1px solid #ffffff24; border-radius: 99px; background: #262b32e6; color: #dfe4ea; font-size: 0.84rem; font-weight: 600; white-space: nowrap; box-shadow: 0 2px 8px #0004; cursor: pointer; transition: left 0.25s ease, top 0.25s ease; animation: sc-in 0.3s ease-out; }
-body.bkb .sc-pill:hover { background: #30363f; color: #fff; } .sc-pill[hidden] { display: none !important; } .sc-pill svg { color: #ffc933; } body.bkb .sc-pill.sc-still { transition: none; }
-@keyframes sc-in { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { body.bkb .sc-pill { transition: none; animation: none; } }
+/* Kleines, ruhiges Symbol am Rand: Wo genau, entscheidet place.ts. Der Preis bleibt für Vorleseprogramme im Knopf. */
+body.bkb .sc-pill { position: absolute; z-index: 5; display: grid; place-items: center; width: 34px; height: 34px; min-width: 0; min-height: 0; padding: 0; border: 1px solid #ffffff1c; border-radius: 50%; background: #262b32b8; color: #aab3bd; cursor: pointer; transition: left 0.25s ease, top 0.25s ease, color 0.2s; }
+body.bkb .sc-pill:hover { background: #30363f; color: #fff; } .sc-pill[hidden] { display: none !important; } body.bkb .sc-pill.sc-still { transition: none; }
+.sc-pill > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.sc-fill { fill: #ffc933; opacity: 0.85; transform: scaleY(0); transform-box: fill-box; transform-origin: bottom; transition: transform 0.6s ease; }
+body.bkb .sc-pill.sc-flash { animation: sc-flash 0.8s ease-in-out 2; }
+@keyframes sc-flash { 50% { color: #ffc933; border-color: #ffc933; box-shadow: 0 0 0 5px #ffc93338; } }
+@media (prefers-reduced-motion: reduce) { body.bkb .sc-pill, .sc-fill { transition: none; animation: none; } }
 .sc { width: min(96vw, 860px); height: min(92dvh, 860px); overflow: hidden; font-size: 0.95rem; }
 .sc > .sheet-head { justify-content: space-between; } .sc > .sheet-head h2 { min-width: 0; } .sc > .sheet-head button { flex: none; } .sc-go svg { flex: none; }
 .sc-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; display: grid; grid-auto-rows: max-content; align-content: start; gap: 12px; padding: 14px 18px; }
@@ -34,7 +37,7 @@ body.bkb .sc-go button.primary, .sc .sc-link.main { display: inline-flex; align-
 .sc-prices { display: grid; gap: 2px; padding: 10px 14px; border-radius: 12px; background: #1b3b29; color: #c9f5da; line-height: 1.4; } .sc-prices b { color: #fff; } .sc-prices.warn { background: #44330f; color: #ffe0a3; }
 .sc-cost { text-align: right; } .sc-cost strong { font-size: 1.08rem; color: #fff; white-space: nowrap; } .sc .sc-was { white-space: nowrap; }
 /* Handy: Fenster füllt den Schirm, Knopf über die ganze Breite */
-html.m body.bkb .sc-pill { min-height: 44px; }
+html.m body.bkb .sc-pill { width: 44px; height: 44px; } html.m .sc-pill > svg { width: 24px; height: 24px; }
 @media (max-width: 640px) {
   .sc > .sheet-head { flex-wrap: nowrap; } .sc-spare { flex-wrap: nowrap; } .sc-spare span { flex: 1; line-height: 1.25; } body.bkb .sc-spare button { min-width: 0; padding: 4px 12px; white-space: nowrap; }
   .sc-body { padding: 12px; } .sc-foot { grid-template-columns: minmax(0, 1fr); padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); }

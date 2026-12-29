@@ -1,11 +1,11 @@
 /**
- * Freier Platz für den kleinen Warenkorb-Knopf auf der Zeichenfläche.
+ * Freier Platz für das kleine Warenkorb-Symbol: immer ganz am Rand der Zeichenfläche, nie mitten im Bild.
  * Bedienfelder (Legende, Ebenen, Hinweise, geöffnete Fenster …) sind tabu, Gezeichnetes wird gemieden.
  */
 export interface Box { x: number; y: number; w: number; h: number }
 export type Line = [number, number, number, number];
 
-const GAP = 6, EDGE = 10, STEP = 12;
+const GAP = 6, EDGE = 6, STEP = 12;
 export const overlaps = (a: Box, b: Box, gap = GAP): boolean => a.x < b.x + b.w + gap && b.x < a.x + a.w + gap && a.y < b.y + b.h + gap && b.y < a.y + a.h + gap;
 
 /** Strecke berührt das Rechteck (Liang-Barsky) */
@@ -23,13 +23,13 @@ export function crosses([x1, y1, x2, y2]: Line, b: Box, gap = GAP): boolean {
 export interface Drawn { boxes: Box[]; lines: Line[] }
 export const hits = (b: Box, d: Drawn): number => d.boxes.filter((x) => overlaps(b, x)).length + d.lines.filter((l) => crosses(l, b)).length;
 
-/** Beste freie Stelle: nichts Gezeichnetes darunter, nah am Rand, möglichst oben links. null = alles belegt. */
+/** Beste freie Stelle am linken oder rechten Rand: möglichst oben links, nichts Gezeichnetes darunter. null = beide Ränder belegt. */
 export function findSpot(area: Box, size: { w: number; h: number }, free: (b: Box) => boolean, drawn: Drawn): Box | null {
   const right = area.x + area.w - EDGE - size.w, bottom = area.y + area.h - EDGE - size.h, all: { b: Box; cost: number }[] = [];
   const steps = (from: number, to: number) => { const l: number[] = []; for (let v = from; v < to; v += STEP) l.push(v); if (to >= from) l.push(to); return l; };
-  for (const y of steps(area.y + EDGE, bottom)) for (const x of steps(area.x + EDGE, right)) {
-    const b = { x, y, ...size }, inward = Math.min(x - area.x, right + EDGE - x, y - area.y, bottom + EDGE - y);
-    all.push({ b, cost: hits(b, drawn) * 5000 + inward * 6 + (x - area.x) + (y - area.y) });
+  for (const y of steps(area.y + EDGE, bottom)) for (const x of [area.x + EDGE, right]) {
+    const b = { x, y, ...size };
+    all.push({ b, cost: hits(b, drawn) * 5000 + (x > area.x + EDGE ? area.h : 0) + (y - area.y) });
   }
   return all.sort((a, b) => a.cost - b.cost).find((c) => free(c.b))?.b ?? null;
 }
