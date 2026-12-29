@@ -28,5 +28,12 @@ describe("Haus grob aufzeichnen", () => {
     const A = axesOf([wobble([[0, 0], [9000, 0], [9000, 6000], [0, 6000], [0, 0]], 40), wobble([[0, 3000], [9000, 3000]], 40), wobble([[4000, 3000], [4000, 6000]], 40), wobble([[6500, 3000], [6500, 1500], [9000, 1500]], 40)]), H = houseOf(A, O, { x: 0, y: 0 });
     expect(H.filter((w) => !w.outer).length).toBe(4); expect(overlap(H)).toBe(0);
   });
+  it("schmaler Flur: zwei Wände nebeneinander bleiben zwei, ein nachgezogener Strich bleibt eine", () => {
+    const ring = wobble([[0, 0], [12000, 0], [12000, 8000], [0, 8000], [0, 0]], 40), size = { width: 12000, depth: 8000, outer: 300, inner: 115 };
+    const H = houseOf(axesOf([ring, wobble([[5000, 0], [5000, 8000]], 40), wobble([[5900, 0], [5900, 8000]], 40)]), size, { x: 0, y: 0 }); expect(H.length).toBe(6); expect(overlap(H)).toBe(0);
+    const X = H.filter((w) => !w.outer).map((w) => (w.points[0].x + w.points[1].x) / 2).sort((a, b) => a - b); expect(Math.abs(X[1] - X[0] - 900)).toBeLessThan(60);
+    expect(axesOf([ring, wobble([[5000, 0], [5000, 8000]], 40), wobble([[5150, 100], [5150, 7900]], 40)]).length).toBe(5);
+    expect(axesOf([ring, wobble([[5000, 0], [5000, 4000]], 40), wobble([[5500, 4000], [5500, 8000]], 40)]).length).toBe(5);
+  });
   it("offen gelassen: kein Raum, aber Wände", () => { const S = sortWalls(axesOf([wobble([[0, 0], [8000, 0], [8000, 5000]])])); expect(S.closed).toBe(false); expect(S.walls.length).toBe(2); expect(axesOf([])).toEqual([]); });
 });

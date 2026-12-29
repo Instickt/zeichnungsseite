@@ -38,7 +38,7 @@ async function run(tag, opts, touch) {
   // Fenster: antippen, dann auf die Wand tippen
   await hit("#pl-sketch-window"); ok("sagt, was zu tun ist", /Tipp auf die Wand/.test(await text())); const o = await at(x0 + 2500, y0 + 5850); await (touch ? p.touchscreen.tap(...o) : p.mouse.click(...o)); await p.waitForTimeout(100); D = await els("opening"); ok("Fenster sitzt in der Außenwand", D.length === 2 && D[1].kind === "window"); await shot("5-fertig");
   await trace([await from("#pl-sketch-door"), await at(x0 + 2500, y0 + 3000)]); ok("neben der Wand wird nichts gesetzt", (await els("opening")).length === 2);
-  await p.waitForTimeout(touch ? 1200 : 0); await hit("#pl-sketch-done"); ok("zurück bei Auswahl", (await p.evaluate(() => window.__plan.tool)) === "select" && (await p.isHidden("#pl-sketch-pop"))); for (let i = 0; i < 4; i++) await p.evaluate(() => window.__plan.editor.undo()); ok("Wände sind ein Rückgängig-Schritt", !(await els("wall")).length);
+  await p.waitForTimeout(touch ? 1200 : 0); await hit("#pl-sketch-done"); ok("3D geht auch nach „Fertig“", (await p.getAttribute("#pl-3d-open", "aria-disabled")) === "false"); ok("zurück bei Auswahl", (await p.evaluate(() => window.__plan.tool)) === "select" && (await p.isHidden("#pl-sketch-pop"))); for (let i = 0; i < 4; i++) await p.evaluate(() => window.__plan.editor.undo()); ok("Wände sind ein Rückgängig-Schritt", !(await els("wall")).length);
   ok("keine Fehler", !errors.length, errors.join(" | ")); await ctx.close();
 }
 const jobs = [["pc", { viewport: { width: 1440, height: 900 } }, false], ["handy", { viewport: { width: 412, height: 860 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, true]];

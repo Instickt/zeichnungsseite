@@ -279,6 +279,8 @@ export interface Wall extends OnLevel {
   points: Point[];
   /** Höhe der Wand in mm (vom Nutzer); null = offen */
   height: number | null;
+  /** mit „Haus aufzeichnen“ entstanden: Der Plan hat damit auch mit einer Ebene eine 3D-Ansicht */
+  sketched?: true;
   /** automatisch zum Kamera-Aufmaß erzeugt: Länge und Höhe sind nur Anschauung, kein Maß; dazu die Mitte der Durchbrüche (mm) */
   auto?: { holes: { x: number; y: number; z: number }[]; /** Wand eines aufgenommenen Raums: Richtung nach außen, Länge aus der Kamera (mm) */ room?: { x: number; y: number; len: number; /** Länge eingetippt, nicht aus der Kamera */ typed?: boolean } };
 }

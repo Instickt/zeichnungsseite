@@ -38,12 +38,13 @@ export function axesOf(strokes: Point[][]): Axis[] {
   // gleiche Flucht: gewichtet mitteln
   for (const flat of [true, false]) {
     const L = S.filter((x) => x.flat === flat).sort((p, q) => p.c - q.c);
-    for (let i = 0; i < L.length; ) {
-      let j = i + 1;
-      while (j < L.length && L[j].c - L[i].c < tol * 1.4) j++;
-      const G = L.slice(i, j), w = G.reduce((s, x) => s + x.b - x.a, 0), c = G.reduce((s, x) => s + x.c * (x.b - x.a), 0) / w;
+    // Liegen zwei Stücke nebeneinander statt hintereinander, sind es zwei Wände (schmaler Flur) – außer sie decken sich fast (nachgezogen)
+    const same = (p: Axis, q: Axis): boolean => { const d = Math.abs(p.c - q.c), over = Math.min(p.b, q.b) - Math.max(p.a, q.a); return d < tol * 0.45 || (d < tol * 1.4 && over < Math.min(p.b - p.a, q.b - q.a) * 0.3); };
+    const groups: Axis[][] = [];
+    for (const x of L) { const G = groups.filter((g) => g.every((y) => same(x, y))).pop(); if (G) G.push(x); else groups.push([x]); }
+    for (const G of groups) {
+      const w = G.reduce((s, x) => s + x.b - x.a, 0), c = G.reduce((s, x) => s + x.c * (x.b - x.a), 0) / w;
       for (const x of G) x.c = c;
-      i = j;
     }
   }
   // Enden an die nächste quer laufende Achse; zuerst die Enden, dann prüfen, was wirklich dort liegt

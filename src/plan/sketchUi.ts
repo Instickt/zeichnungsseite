@@ -82,7 +82,7 @@ export function setupSketch(env: SketchEnv) {
   const fitSketch = (): void => { const s = spanOf(axes); env.show({ x: s.x0, y: s.y0 }, { x: s.x0 + s.width, y: s.y0 + s.depth }, env.isTouch() ? 190 : 0, env.isTouch() ? 0 : 320); };
   function build(): void {
     if (!same()) { cancel(); env.toast("Der Plan hat sich geändert. Bitte noch einmal zeichnen.", "error"); return; }
-    const level = hasLevels(editor.page) ? { level: activeLevel(editor.page).id } : {}, W = house().map((w): Wall => ({ id: newId("wand"), type: "wall", shape: "rect", points: w.points, height: last.height, ...level }));
+    const level = hasLevels(editor.page) ? { level: activeLevel(editor.page).id } : {}, W = house().map((w): Wall => ({ id: newId("wand"), type: "wall", shape: "rect", points: w.points, height: last.height, sketched: true, ...level }));
     editor.commit("Haus aufzeichnen", (p) => { const pg = p.pages.find((x) => x.id === p.activePageId)!; pg.elements.push(...W); pg.layers.gebaeude = { visible: true, locked: false }; });
     strokes = []; axes = []; askOpenings();
   }
