@@ -44,6 +44,8 @@ export interface BuildingEnv {
   pick: (w: Point, ev: PointerEvent) => void;
   /** Wände, Türen und Fenster aus dem Grundriss erkennen */
   fromPlan: () => void;
+  /** Haus grob mit dem Finger aufzeichnen */
+  sketch: () => void;
 }
 
 const h = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...children: (Node | string)[]) => {
@@ -123,7 +125,9 @@ export function setupBuildingUi(env: BuildingEnv) {
     }
     const auto = h("button", { type: "button", id: "pl-bld-auto", class: "pl-bld-auto", title: "Wände, Türen und Fenster im Grundriss erkennen und als Vorschau zeigen", text: "Aus Grundriss zeichnen" });
     auto.addEventListener("click", () => env.fromPlan());
-    bar.replaceChildren(auto, ...parts);
+    const free = h("button", { type: "button", id: "pl-bld-sketch", class: "pl-bld-auto", title: "Wände grob mit Finger oder Maus ziehen, dann Breite und Wandstärke eingeben", text: "Haus aufzeichnen" });
+    free.addEventListener("click", () => env.sketch());
+    bar.replaceChildren(auto, free, ...parts);
   }
   function pickKind(k: Kind): void {
     kind = k;

@@ -17,6 +17,16 @@ export const NEWS: NewsItem[] = [
   {
     date: "2026-12-29",
     area: "Leitungsplanung",
+    title: "Haus aufzeichnen, ganz ohne Grundriss",
+    text: "Zieh die Wände grob mit dem Finger oder der Maus: erst außen herum, dann dazwischen. Das Programm macht gerade Wände daraus und fragt nach Breite und Wandstärke. Danach ziehst du Türen und Fenster einfach in die Wand.",
+    image: "./news/haus-aufzeichnen.webp",
+    imageAlt: "Drei Handybilder: grob gezogene Wände, Fenster mit Breite und Wandstärke und eine Tür, die in die Innenwand gezogen wird",
+    href: "./planung.html",
+    linkText: "Zur Leitungsplanung",
+  },
+  {
+    date: "2026-12-29",
+    area: "Leitungsplanung",
     title: "Freihand zeichnen, auch schräg hoch und runter",
     text: "Zieh die Leitung grob mit dem Finger oder der Maus, das Programm legt sie gerade an die Wand. Geht es hoch oder runter, schiebst du den gelben Punkt an die Stelle und wählst senkrecht oder schräg. Den Winkel drehst du mit dem grünen Pfeil und kannst ihn später jederzeit ändern.",
     image: "./news/freihand-schraeg.webp",

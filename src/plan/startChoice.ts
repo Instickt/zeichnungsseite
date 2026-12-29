@@ -7,7 +7,7 @@ import { icon } from "../icons";
 import { CLIPS, clipButton } from "../videos/videos";
 import { partner } from "../partner/config";
 
-export interface StartChoiceHost { camera(): void; plan(): void; photo(): void; blank(): void; open(): void }
+export interface StartChoiceHost { camera(): void; plan(): void; photo(): void; sketch(): void; blank(): void; open(): void }
 
 export function setupStartChoice(host: StartChoiceHost): { show(): void } {
   const d = document.createElement("dialog");
@@ -22,6 +22,7 @@ export function setupStartChoice(host: StartChoiceHost): { show(): void } {
   add("pl-start-plan", "image", "Grundriss hochladen", "PDF oder Bild vom Gerät", () => host.plan(), "pl-start-blue");
   add("pl-start-photo", "scan", "Plan abfotografieren", "Papierplan, wird von selbst gerade", () => host.photo());
   add("pl-start-camera", "camera", "Maß nehmen mit Kamera", "Leitung direkt im Raum abmessen", () => host.camera());
+  add("pl-start-sketch", "building", "Haus aufzeichnen", "Wände grob mit dem Finger ziehen", () => host.sketch());
   add("pl-start-blank", "pipe", "Ohne Grundriss", "Leeres Blatt, frei zeichnen", () => host.blank());
   const note = document.createElement("p"); note.textContent = "Du kannst später jederzeit wechseln. Jeder Weg bekommt sein eigenes Blatt.";
   const open = document.createElement("button"); open.type = "button"; open.id = "pl-start-open"; open.textContent = "Gespeicherte Datei öffnen"; open.addEventListener("click", () => { d.close(); host.open(); });
