@@ -99,11 +99,11 @@ export function setupShop(o: { editor: PlanEditor; host: HTMLElement; button: HT
     for (const t of takes) { const k = `${t.article.id}|${t.variant.id}`; want[k] = (want[k] ?? 0) + t.count; parts.set(k, t.variant); }
     return { rows, devices: needs.devices, takes, want, price: [...parts].reduce((n, [k, v]) => n + costOf(v, want[k]), 0), project: projects() ? projectDiscount(c.project, [...parts].map(([k, v]) => ({ id: k.split("|")[0], price: v.price, count: want[k] }))) : null, before: takes.reduce((n, t) => n + t.count * (t.variant.list ?? t.variant.price), 0), open: rows.filter((r) => r.on && !r.inside && !r.offer && !r.picked.length && (r.m.need.open || r.m.choose)).length, climate };
   }
+  const sameWant = (a: Wanted, b: Wanted) => [...new Set([...Object.keys(a), ...Object.keys(b)])].every((k) => a[k] === b[k]);
   /** liegt im Korb noch das, was der Plan jetzt braucht? */
   const inCart = (): "" | "alt" | "aktuell" => {
     const c = shareOf(editor.project.pages[0].id, plan().cart); if (!c || !Object.keys(c.items).length) return "";
-    const w = result?.want ?? {}, keys = new Set([...Object.keys(w), ...Object.keys(c.items)]);
-    return [...keys].every((k) => w[k] === c.items[k]) ? "aktuell" : "alt";
+    return sameWant(result?.want ?? {}, c.items) ? "aktuell" : "alt";
   };
 
   // ---- Kleines Symbol am Rand der Zeichenfläche: erst da, wenn Artikel gefunden sind. Es füllt sich mit dem Plan; der Preis steht im Hinweis und im Fenster ----
@@ -394,8 +394,16 @@ export function setupShop(o: { editor: PlanEditor; host: HTMLElement; button: HT
     }
     busy = false; refresh(); void checkAccess();
   }
+  let hold = 0;
   async function put(over?: string): Promise<void> {
-    if (busy || !result) return;
+    if (busy || !result || performance.now() < hold) return;
+    // Der Plan kann sich seit der gezeigten Liste geändert haben (gemeinsamer Raum, Kamera): erst zeigen, dann hineinlegen
+    const shown = result.want; clearTimeout(timer); changed();
+    if (!result || !sameWant(shown, result.want)) {
+      older = null; message = { bad: true, text: "Der Plan hat sich gerade geändert. Es wurde nichts in den Warenkorb gelegt. Bitte prüfe die neue Liste." };
+      // Ein Doppelklick soll die neue Liste nicht ungesehen übernehmen
+      hold = performance.now() + 700; draw(); return;
+    }
     const want = { ...result.want }, names = Object.fromEntries(Object.keys(want).map((k) => [k, fullName(k)])), id = editor.project.pages[0].id, old = plan().cart, at = editor.project.cartFill, next = newId("korb");
     // Die Kennung kommt auch dann in den Plan, wenn die Antwort vom Shop ausbleibt
     const fill = async (c: Catalog) => { try { return await putPlan(shopCart(c.client), id, want, names, old, { at, next, over }); } finally { if (editor.project.pages[0].id === id && filledBy(id, next)) editor.setCartFill(next); } };
