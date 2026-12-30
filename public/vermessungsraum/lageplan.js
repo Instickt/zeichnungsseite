@@ -14,7 +14,7 @@ function masse(teile,H){return teile.map((e,i)=>{const h=H.huelle(e),l=h.x0,r=RA
  return{e,nr:i+1,h,links:l<=r,quer:Math.max(0,Math.min(l,r)),oben:o<=u,laengs:Math.max(0,Math.min(o,u)),nah}})}
 function kopf(z,seite,von,datum){z.text('Lageplan Vermessungsraum',X0,14,6,{fett:1});z.text(`Raum ${komma(RAUM.l)} × ${komma(RAUM.b)} × ${komma(RAUM.h)} m`,X0,19.5,3.2);z.text('Maßstab 1:50 auf A4 quer, Druck in Originalgröße (100 %)',PW-X0,14,3.2,{rechts:1});z.text(`Stand ${datum}, Seite ${seite} von ${von}`,PW-X0,19.5,3.2,{rechts:1})}
 function zeichne(alle,H){const teile=alle.filter(t=>!t.aus),m=masse(teile,H),jetzt=new Date(),datum=jetzt.toLocaleDateString('de-DE')+', '+jetzt.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})+' Uhr';
- const JE=26,seiten=1+Math.max(1,Math.ceil(m.length/JE)),z=blatt(),Y0=71,Y1=Y0+RAUM.b*M,X1=X0+RAUM.l*M,X=v=>X0+v*M,Y=v=>Y0+v*M;kopf(z,1,seiten,datum);
+ const JE=25,seiten=1+Math.max(1,Math.ceil(m.length/JE)),z=blatt(),Y0=71,Y1=Y0+RAUM.b*M,X1=X0+RAUM.l*M,X=v=>X0+v*M,Y=v=>Y0+v*M;kopf(z,1,seiten,datum);
  const eng=new Set();teile.forEach((a,i)=>teile.slice(i+1).forEach(b=>{if(H.schneidet(a,b)){eng.add(a);eng.add(b)}}));if(eng.size)z.text('Achtung, diese Teile liegen ineinander: '+[...eng].map(e=>e.n).join(', '),X0,25.5,3.2,{fett:1,c:'#d4002a',max:RAUM.l*M});
  // Wände und Türen
  const W=1.4,wand=(a,b,c,d)=>z.form([[a,b],[c,b],[c,d],[a,d]],'#33383c',null,0),t0=X(TUER.band-TUER.breite),t1=X(TUER.band);
@@ -44,7 +44,7 @@ function zeichne(alle,H){const teile=alle.filter(t=>!t.aus),m=masse(teile,H),jet
  const seitenListe=[z.o];
  for(let s=0;s<seiten-1;s++){const t=blatt();kopf(t,s+2,seiten,datum);const sp=[[0,'Nr.'],[9,'Teil'],[58,'Breite × Tiefe × Höhe'],[100,'Nächste Querwand'],[140,'Nächste Längswand'],[184,'Nächstes Teil']];let y=30;for(const[x,n]of sp)t.text(n,X0+x,y,3.1,{fett:1});t.linie(X0,y+1.8,X1,y+1.8,.5);
   m.slice(s*JE,(s+1)*JE).forEach(k=>{y+=6;const e=k.e;const zz=[k.nr,e.n,`${komma(e.b)} × ${komma(e.t)} × ${komma(e.h)}`+(e.dreh%90?`, ${e.dreh}°`:''),`${komma(k.quer)} zur ${k.links?'Bürowand':'Endwand'}`,`${komma(k.laengs)} zur ${k.oben?'Hallenwand':'Gegenwand'}`,k.nah?(k.nah.d?`${komma(k.nah.d)} zu ${k.nah.n}`:H.schneidet(e,teile.find(q=>q.n==k.nah.n&&q!==e)||e)?`überschneidet ${k.nah.n}`:`0,00 zu ${k.nah.n}`):''];zz.forEach((v,i)=>t.text(v,X0+sp[i][0],y,3,{fett:i==1,max:(sp[i+1]?.[0]??238)-sp[i][0]-2}));t.linie(X0,y+1.8,X1,y+1.8,.1,'#999')});
-  if(s==seiten-2){y+=8;t.text('Alle Maße in Metern. „Gegenwand“ ist die Längswand gegenüber der Hallentür. Bei Tischen ist die Höhe die Tischhöhe ohne Gerät.',X0,y,2.8);const aus=alle.filter(q=>q.aus).map(q=>q.n);if(aus.length)t.text('Ausgeblendet und nicht im Plan: '+aus.join(', '),X0,y+4.5,2.8,{max:238})}
+  if(s==seiten-2){y+=8;t.text('Alle Maße in Metern. „Gegenwand“ ist die Längswand gegenüber der Hallentür. Bei Tischen ist die Höhe die Tischhöhe ohne Gerät.',X0,y,2.8);const aus=alle.filter(q=>q.aus).map(q=>q.n);t.text(H.kuehlung,X0,y+4.5,2.8,{max:238});if(aus.length)t.text('Ausgeblendet und nicht im Plan: '+aus.join(', '),X0,y+9,2.8,{max:238})}
   seitenListe.push(t.o)}
  return seitenListe}
 const esc=t=>String(t).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`),r3=v=>+v.toFixed(3);
