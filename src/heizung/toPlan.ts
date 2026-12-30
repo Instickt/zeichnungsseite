@@ -13,7 +13,7 @@ import type { Part } from "./parts";
 import { PIPES, RAD_DEPTH, isOpen, radiatorOf, bufferTank, hotWater, pumpSize, runs, vessel, type HeatPlan } from "./calc";
 
 /** aufgenommener Raum, so gedreht wie im Plan */
-export interface HeatRoom { id: string; page: string; name: string; pts: Point[]; /** Maße kommen aus der Kamera */ rough: boolean; /** lichte Höhe mm */ height?: number | null }
+export interface HeatRoom { id: string; page: string; name: string; pts: Point[]; /** Maße kommen aus der Kamera */ rough: boolean; /** lichte Höhe mm */ height?: number | null; /** Ebene; ohne Angabe sagt es die Aufnahme, sonst das Erdgeschoss */ level?: string }
 const outline = (x: Shape, yaw: number): Point[] => x.pts.map((p) => { const q = turn(p, yaw); return { x: q.x, y: q.y }; });
 export function heatRooms(p: PlanProject): HeatRoom[] {
   return p.pages.flatMap((g) => (g.survey ? shapes(g.survey).filter((x) => !x.open && x.pts.length > 2).map((x) => ({ id: x.id, page: g.id, name: room(g.survey!, x.room).name, pts: outline(x, g.survey!.yaw ?? 0), rough: !x.typed, height: x.height })) : []));
@@ -44,7 +44,7 @@ export interface FloorChoice { pipe: FloorPipe; spacing: number; /** einfacher W
 /** Heizkreise in den Raum legen; eine frühere Verlegung in diesem Raum wird ersetzt */
 export function insertFloor(p: PlanProject, r: HeatRoom, f: FloorLayout, c: FloorChoice): PlanPage | null {
   const page = p.pages.find((g) => g.id === r.page); if (!page) return null;
-  const pre = `fbh-${r.id}-`, z = page.survey && shapes(page.survey).find((x) => x.id === r.id)?.pts[0].z, L = levelsOf(page), level = (z === undefined ? L.find((l) => l.id === GROUND_ID) ?? L[0] : L.reduce((a, b) => (Math.abs(b.height - z) < Math.abs(a.height - z) ? b : a))).id;
+  const pre = `fbh-${r.id}-`, z = page.survey && shapes(page.survey).find((x) => x.id === r.id)?.pts[0].z, L = levelsOf(page), level = (z === undefined ? L.find((l) => l.id === (r.level ?? GROUND_ID)) ?? L[0] : L.reduce((a, b) => (Math.abs(b.height - z) < Math.abs(a.height - z) ? b : a))).id;
   page.elements = page.elements.filter((e) => !e.id.startsWith(pre));
   f.circuits.forEach((k, i) => halves(k.path).forEach((pts, back) => {
     const e = makePipe(pts.map((q) => ({ x: Math.round(q.x * 10) / 10, y: Math.round(q.y * 10) / 10 })), "fussboden");

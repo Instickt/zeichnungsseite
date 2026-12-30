@@ -3,7 +3,7 @@
  * Eigene SVG-Animationen; Zahlen und Namen darin sind Beispiele.
  */
 import { CURSOR, anim, move, ripple, svgFrame, txt, type HelpStep } from "../guide";
-import { help3d, helpBuilding, helpDetect, helpPlanPhoto, helpFree, helpRoof, helpSketch, helpSmart } from "./buildingHelp";
+import { help3d, helpBuilding, helpDetect, helpPlanPhoto, helpFree, helpHeatSketch, helpRoof, helpSketch, helpSmart } from "./buildingHelp";
 import { KLIMA_HELP } from "../klima/help";
 import { ELEKTRO_HELP } from "../elektro/help";
 import { helpAppCustomer, helpCustomer } from "./overviewHelp";
@@ -269,6 +269,13 @@ export const CMD_HELP_PLAN: Record<string, HelpStep> = {
     why: "Du kannst sofort planen, auch wenn es keinen Grundriss gibt.",
     important: "Die Breite macht den Maßstab, die Tiefe kommt aus der Skizze. Miss sie nach und ändere sie, wenn sie nicht stimmt. Schräge und runde Wände zeichnest du über „Gebäudeelemente“.",
     svg: helpSketch,
+  },
+  "heat-sketch": {
+    id: "heat-sketch", title: "Heizung zeichnen",
+    text: "Mal mit Finger, Stift oder Maus in den Plan. Tipp an eine Wand, dann kommt dort der Verteiler oder ein Heizkörper hin. Zieh grob einen Strich, daraus wird die Hauptleitung mit Vor- und Rücklauf. Mach einen Kringel in einen Raum, dann legt sich die Fußbodenheizung. Kritzel über etwas, um es zu löschen. Du siehst immer erst die Vorschau und tippst auf „Passt“.",
+    why: "Du zeichnest schnell mit, und alles hängt gleich richtig zusammen. Neue Heizkörper suchen sich selbst den kürzesten Weg.",
+    important: "Der Plan braucht Wände. Die Größe von Rohren und Heizkörpern bleibt offen, bis du sie einträgst. Mit einem Stift zeichnet nur der Stift, der Finger verschiebt den Plan. Zwei Finger vergrößern.",
+    svg: helpHeatSketch,
   },
   freihand: {
     id: "freihand", title: "Freihand",

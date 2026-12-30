@@ -78,6 +78,20 @@ export function helpSketch(): string {
     `<g opacity="0">${anim("opacity", "0;0;1;1;0;0", "0;0.72;0.74;0.88;0.9;1")}<g>${move("200 150;200 150;140 86;140 86", "0;0.74;0.85;1")}${CURSOR}</g></g>`, "Haus aufzeichnen: grob außen herum ziehen, Breite eingeben, dann eine Tür in die Wand ziehen");
 }
 
+/** Heizung zeichnen: Strich, Tippen, Kringel, jeweils mit dem, was daraus wird. */
+export function helpHeatSketch(): string {
+  const show = (at: number, body: string) => `<g opacity="0">${anim("opacity", "0;0;1;1", `0;${at};${at + 0.03};1`)}${body}</g>`, during = (from: number, to: number, body: string) => `<g opacity="0">${anim("opacity", "0;0;1;1;0;0", `0;${from};${from + 0.01};${to};${to + 0.02};1`)}${body}</g>`;
+  const draw = (d: string, from: number, to: number) => during(from, to + 0.03, `<path d="${d}" fill="none" stroke="#3f8ff0" stroke-width="5" stroke-opacity="0.6" stroke-linecap="round" stroke-linejoin="round" pathLength="100" stroke-dasharray="100 100" stroke-dashoffset="100">${anim("stroke-dashoffset", "100;100;0;0", `0;${from};${to};1`)}</path>`);
+  const pair = (d: string) => `<path d="${d}" fill="none" stroke="#c62828" stroke-width="3"/><path d="${d}" transform="translate(4 4)" fill="none" stroke="#2f74c8" stroke-width="3"/>`;
+  const loops = [0, 1, 2].map((i) => `<path d="M${163 + i * 8} ${60 + i * 8}H${231 - i * 8}V${119 - i * 8}H${163 + i * 8}V${68 + i * 8}" fill="none" stroke="${i % 2 ? "#2f74c8" : "#c62828"}" stroke-width="2"/>`).join("");
+  return svgFrame(`<path d="M24 16H246V132H24Z M32 24V124H146V24Z M152 24V124H238V24Z" fill="#8d95a1" fill-rule="evenodd"/><rect x="34" y="26" width="26" height="8" rx="2" fill="#fff" stroke="#43a047" stroke-width="2"/>` +
+    draw("M48 34Q38 60 46 84T44 112Q80 122 136 108", 0.04, 0.2) + show(0.25, pair("M44 34V114H138")) +
+    during(0.34, 0.42, `<circle cx="92" cy="122" r="9" fill="none" stroke="#f57c00" stroke-width="3"/>`) + show(0.42, `<path d="M92 114V122" stroke="#c62828" stroke-width="3"/><rect x="72" y="117" width="40" height="7" rx="1.500" fill="#fff" stroke="#e0a800" stroke-width="2"/>`) +
+    draw("M210 58C180 46 164 74 172 96S214 114 222 88 212 56 196 54", 0.54, 0.7) + show(0.75, loops) +
+    `<g>${move("48 34;48 34;46 84;136 108;92 122;92 122;210 58;172 96;222 88;196 54;200 146", "0;0.04;0.12;0.2;0.33;0.44;0.53;0.6;0.66;0.7;0.85")}${CURSOR}</g>`,
+    "Heizung zeichnen: Strich wird zur Hauptleitung, Tippen setzt einen Heizkörper, Kringel legt die Fußbodenheizung");
+}
+
 /** Freihand: grober Strich, sauberer Weg, dann schräg hoch mit drehbarem Pfeil. */
 export function helpFree(): string {
   const show = (at: number, to: number, body: string) => `<g opacity="0">${anim("opacity", "0;0;1;1;0;0", `0;${at};${at + 0.03};${to};${Math.min(1, to + 0.01)};1`)}${body}</g>`;

@@ -250,5 +250,35 @@ const dach = {
   geschafft: ["Die Leitung steigt mit 35° unter dem Dach an, das schräge Stück ist 2,44 m lang.", "In 3D siehst du das Dach und die Leitung darunter."],
   weiter: "Tipp die Leitung an und dreh sie mit [Winkel ändern] steiler. Das Programm sagt dir, wenn sie ans Dach stößt.",
 };
-export default [klima, hausSkizze, dach, smart, freihand, mehrere, vrv, decke, angebot, besuch, heizung];
+/** Heizung mit Strich, Tippen, Kringel und Kritzeln */
+const zahl = async (k, art) => (await elemente(k)).filter((e) => e.kind === art).length;
+const heizungZeichnen = {
+  id: "heizung-zeichnen", bereich: "Leitungsplanung", stufe: 1, seite: "planung.html",
+  titel: "Heizung zeichnen: Strich, Tippen, Kringel", neu: ["Heizung zeichnen mit Finger, Stift oder Maus"],
+  ziel: "Du setzt den Verteiler, ziehst die Hauptleitung, hängst einen Heizkörper unter das Fenster und legst eine Fußbodenheizung.",
+  daten: [["Haus außen", "9 × 8 m"], ["Heizkörper", "100 cm breit"], ["Fußbodenheizung", "Abstand 15 cm"]],
+  schritte: [
+    { t: "Zeichne ein Haus mit 9 × 8 m und drei Räumen, wie in der Übung „Ein Haus ohne Grundriss aufzeichnen“. Tipp dann oben auf [Heizung] und auf [Heizung zeichnen].",
+      tu: async (k) => {
+        await k.page.evaluate(() => { const P = window.__plan; P.editor.commit("Haus", (pr) => {
+          const g = pr.pages[0], w = (id, a, b, c, d) => g.elements.push({ id, type: "wall", shape: "rect", points: [{ x: a, y: b }, { x: c, y: b }, { x: c, y: d }, { x: a, y: d }], height: 2500 }), o = (id, kind, wallId, x, y, width) => g.elements.push({ id, type: "opening", kind, wallId, at: { x, y }, angle: 0, width, height: kind === "door" ? 2010 : 1300, sill: kind === "door" ? 0 : 900, flip: 0 });
+          w("u", 0, 0, 9000, 240); w("o", 0, 7760, 9000, 8000); w("l", 0, 240, 240, 7760); w("r", 8760, 240, 9000, 7760); w("m", 240, 5000, 8760, 5115); w("t", 4000, 5115, 4115, 7760); o("d1", "door", "m", 2000, 5057, 885); o("d2", "door", "m", 6000, 5057, 885); o("f", "window", "u", 4500, 120, 2000);
+        }); P.fitAll(); });
+        await k.knopf("Heizung"); await k.klick("#pl-heat-sketch"); await k.warte(300); return k.bild({ marken: ["#pl-heat-sketch"], um: ["#pl-heatsketch-pop"], ausschnitt: [80, 40, 960, 600] }); } },
+    { t: "Tipp oben links an die Außenwand. Dort kommt der Verteiler hin. [Passt].",
+      tu: async (k) => { await k.tipp(await P(k)(330, 6500)); await k.warte(200); const b = await k.bild({ marken: ["#pl-heat-ok"], um: ["#pl-heatsketch-pop"], ausschnitt: PLAN }); await k.klick("#pl-heat-ok"); k.pruefe("Verteiler sitzt", (await zahl(k, "heizkreisverteiler")) === 1); return b; } },
+    { t: "Zieh mit gedrückter Maus vom Verteiler gerade nach unten in das große Zimmer. Daraus wird die Hauptleitung. [Passt].", tipp: "Der Strich darf wackeln. Die Leitung legt sich an die Wand.",
+      tu: async (k) => { await k.zieh(await P(k)(330, 6500), await P(k)(420, 1500)); await k.warte(250); const b = await k.bild({ marken: ["#pl-heat-ok"], um: ["#pl-heatsketch-pop"], ausschnitt: PLAN }); await k.klick("#pl-heat-ok"); k.pruefe("Vor- und Rücklauf", (await zahl(k, "heizung-vl")) === 1 && (await zahl(k, "heizung-rl")) === 1); return b; } },
+    { t: "Tipp an die Wand unter dem Fenster. Der Heizkörper rückt in die Mitte und hängt sich an die Hauptleitung. Breite [100], [Passt].",
+      tu: async (k) => { await k.tipp(await P(k)(4300, 330)); await k.warte(250); k.pruefe("unter dem Fenster", /Unter dem Fenster/.test(await k.page.textContent("#pl-heat-sum"))); const b = await k.bild({ marken: ["#pl-heat-ok"], um: ["#pl-heatsketch-pop"], ausschnitt: PLAN }); await k.klick("#pl-heat-ok"); k.pruefe("Heizkörper angeschlossen", (await zahl(k, "heizkoerper")) === 1 && (await zahl(k, "heizung-vl")) === 2); return b; } },
+    { t: "Mach mit gedrückter Maus einen Kringel in das Zimmer oben rechts. Abstand [15 cm], [Passt] und [Fertig].", tipp: "Wieder löschen: mit gedrückter Maus darüber kritzeln.",
+      tu: async (k) => {
+        const S = []; for (let i = 0; i < 20; i++) S.push(await P(k)(6300 + Math.cos(i / 3) * 1300, 6400 + Math.sin(i / 3) * 750));
+        await k.page.mouse.move(S[0].x, S[0].y); await k.page.mouse.down(); for (const q of S) await k.page.mouse.move(q.x, q.y); await k.page.mouse.up(); await k.warte(300);
+        const b = await k.bild({ marken: ["#pl-heat-ok"], um: ["#pl-heatsketch-pop"], ausschnitt: PLAN }); await k.klick("#pl-heat-ok"); k.pruefe("Heizkreis liegt", (await zahl(k, "fussboden")) === 2); await k.klick("#pl-heat-done"); k.zielbild = await k.bild({ ausschnitt: PLAN, form: 560 / 480 }); return b; } },
+  ],
+  geschafft: ["Im Plan liegen Verteiler, Hauptleitung, ein Heizkörper und ein Heizkreis.", "In der Stückliste stehen die Rohrlängen."],
+  weiter: "Öffne noch einmal [Heizung zeichnen] und setz zwei weitere Heizkörper. Sie suchen sich selbst den kürzesten Weg.",
+};
+export default [klima, hausSkizze, dach, smart, freihand, mehrere, vrv, decke, angebot, besuch, heizungZeichnen, heizung];
 export { klima, decke, heizung };
