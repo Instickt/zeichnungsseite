@@ -2,12 +2,11 @@
 import { polygonArea } from "../plan/polygon";
 import { de, type Check } from "./checks";
 import { level, outerWalls, roofFaces, slopeArea, wallTop } from "./geo";
-import { above, wallLen, type House } from "./model";
+import { above, wallLen, type Heat, type House } from "./model";
 import { OPENINGS } from "./openings";
 import { areas, facing } from "./quant";
 import { WALL_TYPES, uValue } from "./wallTypes";
 
-export type Heat = "wp-luft" | "wp-sole" | "gas" | "pellets" | "fern" | "strom";
 /** Endenergie je Kilowattstunde Wärme (übliche Jahreswerte) */
 export const HEATS: Record<Heat, { name: string; e: number }> = { "wp-luft": { name: "Luft-Wärmepumpe", e: 1 / 3.2 }, "wp-sole": { name: "Erd-Wärmepumpe", e: 1 / 4.2 }, gas: { name: "Gas-Brennwert", e: 1.08 }, pellets: { name: "Pelletheizung", e: 1.25 }, fern: { name: "Fernwärme", e: 1.03 }, strom: { name: "Strom direkt", e: 1 } };
 /** Referenzgebäude (Anlage 1) */
@@ -19,7 +18,7 @@ export const CLASSES: [string, number][] = [["A+", 30], ["A", 50], ["B", 75], ["
 export const classOf = (q: number): string => CLASSES.find((c) => q <= c[1])![0];
 const SUN: Record<string, number> = { S: 270, SO: 270, SW: 270, O: 155, W: 155, NO: 100, N: 100, NW: 100, H: 225 };
 
-export function energy(h: House, heat: Heat = "wp-luft"): Energy | null {
+export function energy(h: House, heat: Heat = h.site.heat): Energy | null {
   const wall = new Map<string, Part>(), add = (name: string, area: number, u: number, ref: number) => { if (area <= 0) return; const k = `${name}|${u.toFixed(2)}`, p = wall.get(k); if (p) p.area += area; else wall.set(k, { name, area, u, ref }); }; let sun = 0;
   const g0 = h.storeys.findIndex((s) => s.id === h.ground);
   h.storeys.forEach((s, i) => {
@@ -39,7 +38,7 @@ export function energy(h: House, heat: Heat = "wp-luft"): Energy | null {
   return { parts, A, Ve, AN, ht: HT / A, htRef: HR / A, Qh, qh, qe, cls: classOf(qe), gains: { sun, inner }, loss: { trans: 66 * HT, air: 66 * HV } };
 }
 export const ENERGY_NOTE = "Überschlag nach dem vereinfachten Heizperiodenverfahren. Den Nachweis nach dem Gebäudemodernisierungsgesetz (früher GEG) und den Energieausweis stellt eine berechtigte Fachperson aus.";
-export function energyChecks(h: House, heat: Heat = "wp-luft"): Check[] {
+export function energyChecks(h: House, heat: Heat = h.site.heat): Check[] {
   const e = energy(h, heat); if (!e) return [{ level: "info", title: "Noch kein geschlossener Raum", text: "Zeichne zuerst Räume mit Außenwänden." }]; const out: Check[] = [], law = "Gebäudemodernisierungsgesetz, Anlage 1", over = e.ht > e.htRef * 1.001;
   out.push({ level: over ? "warn" : "ok", title: `Gebäudehülle: ${de(e.ht)} W/(m²K)`, text: `${over ? "Schlechter" : "So gut oder besser"} als das Referenzgebäude mit ${de(e.htRef)}. ${over ? "Unten steht, welches Bauteil am meisten bringt." : ""}`.trim(), law });
   const worse = e.parts.filter((p) => p.u > p.ref + 0.005).sort((a, b) => (b.u - b.ref) * b.area - (a.u - a.ref) * a.area).slice(0, 4);

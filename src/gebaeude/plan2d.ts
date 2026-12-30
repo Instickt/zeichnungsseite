@@ -1,4 +1,5 @@
 /** Grundriss auf der Zeichenfläche: zeichnet Räume mit ihren Böden, Wände, Türen, Möbel und Maße und findet, was unter dem Zeiger liegt */
+import { drawFlow, drawSetbacks, over } from "./overlay";
 import { Viewport, type Point } from "../viewport";
 import { pointInPolygon, polygonArea } from "../plan/polygon";
 import { colorsOf, defOf, itemName, opsOf, shapeKey } from "./catalog";
@@ -73,6 +74,7 @@ export class Plan2 {
     if (s.opts.dims) this.autoDims(g, h, lv, S, to, ink, soft);
     for (const d of h.dims) if (d.storey === s.storey) this.dim(g, d.a, d.b, d.off, to, s.sel.has(d.id) ? "#36a3ff" : dark ? "#ffd38a" : "#1c1f22", S);
     for (const l of h.labels) if (l.storey === s.storey) { const q = to(l.at); g.font = `600 ${Math.max(11, Math.min(20, 260 * S))}px system-ui, sans-serif`; g.textAlign = "left"; g.textBaseline = "middle"; const T = l.text.split("\n"), w = Math.max(...T.map((t) => g.measureText(t).width)) + 14, lh = Math.max(14, Math.min(24, 330 * S)); g.fillStyle = s.sel.has(l.id) ? "#cfe6ff" : "rgba(255,248,222,.95)"; g.strokeStyle = "#c9a24a"; g.lineWidth = 1; g.beginPath(); g.roundRect(q.x, q.y - lh / 2, w, lh * T.length, 5); g.fill(); g.stroke(); g.fillStyle = "#33290f"; T.forEach((t, i) => g.fillText(t, q.x + 7, q.y + i * lh)); }
+    if (over.setbacks && !s.paper) drawSetbacks(g, over.setbacks, over.allowed, to, false); if (over.flow && !s.paper) drawFlow(g, h, s.storey, to, false);
     if (s.ghost) this.ghost(g, h, s.ghost, vp, k, to, path, S);
     this.selection(g, h, s, to, path);
     for (const m of s.marks ?? []) { const q = to(m.at); g.beginPath(); g.arc(q.x, q.y, 11, 0, 7); g.fillStyle = "#e5372b"; g.fill(); g.strokeStyle = "#fff"; g.lineWidth = 2; g.stroke(); g.fillStyle = "#fff"; g.font = "700 12px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(m.n > 1 ? String(m.n) : "!", q.x, q.y + 0.5); }

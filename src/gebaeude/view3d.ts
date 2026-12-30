@@ -10,6 +10,7 @@ import { CATALOG, colorsOf, defOf, figure, opsOf, shapeKey, type Body, partVersi
 import { hilly, itemBase, lift, terrainZ, isStair, itemWorld, level, onWall, stair } from "./geo";
 import { geometryOf, materialOf, surface, type Geo } from "./mesh";
 import { elevation, storeyOf, type House, type Item } from "./model";
+import { Flow3 } from "./flow3d";
 import type { Crowd } from "./people";
 
 export type ShowMode = "haus" | "offen" | "schnitt";
@@ -34,6 +35,7 @@ export class View3 {
   private storeys = new Map<string, { key: string; b: Built; items: THREE.Group; itemKey: string }>(); private ground: THREE.Group | null = null; private groundKey = ""; private sunKey = ""; private lines: THREE.Group | null = null; private lineKey = "";
   private sun = new THREE.DirectionalLight("#fff4e2", 2.6); private hemi = new THREE.HemisphereLight("#eef5fb", "#c4c0b8", 1.2); private lamps: THREE.PointLight[] = []; private marks = new THREE.Group(); private sky = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: false, toneMapped: false, uniforms: { a: { value: new THREE.Color() }, b: { value: new THREE.Color() } }, vertexShader: "varying vec3 v; void main(){ v=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }", fragmentShader: "varying vec3 v; uniform vec3 a; uniform vec3 b; void main(){ float t=pow(clamp(normalize(v).z*1.25,0.0,1.0),0.6); gl_FragColor=linearToOutputTexel(vec4(mix(b,a,t),1.0)); }" })); private people = new Map<string, PersonMesh>(); private ghost: THREE.Group | null = null;
   private h: House | null = null; private s: ViewState | null = null; private dirty = true; private raf = 0; private last = 0; private slow = 0; private ratio = 1; private maxRatio = 1; private ray = new THREE.Raycaster(); private fly: { t: number; p0: THREE.Vector3; p1: THREE.Vector3; q0: THREE.Vector3; q1: THREE.Vector3 } | null = null;
+  readonly flow = new Flow3();
   walk: { x: number; y: number; z: number; yaw: number; pitch: number; keys: Set<string>; joy: Point; storey: string } | null = null;
   /** Dauer der letzten Bilder in ms */ frames: number[] = []; visible = true; onWalk: (storey: string) => void = () => {}; onFrame: () => void = () => {};
   constructor(private host: HTMLElement, readonly crowd: Crowd) {
@@ -41,7 +43,7 @@ export class View3 {
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.shadowMap.autoUpdate = false; r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 1.02; this.maxRatio = this.ratio = Math.min(2, devicePixelRatio || 1); r.setPixelRatio(this.ratio);
     r.domElement.className = "gb-gl"; r.domElement.setAttribute("aria-label", "3D-Ansicht vom Gebäude"); host.append(r.domElement);
     const pm = new THREE.PMREMGenerator(r); this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; this.scene.environmentIntensity = 0.42; pm.dispose();
-    this.camera.up.set(0, 0, 1); this.camera.position.set(14000, -17000, 13000);
+    this.scene.add(this.flow.group); this.camera.up.set(0, 0, 1); this.camera.position.set(14000, -17000, 13000);
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 40; this.sky.renderOrder = -10; this.sky.frustumCulled = false; this.sky.onBeforeRender = (_r, _s, cam) => { this.sky.position.copy(cam.position); }; this.sky.scale.setScalar(5000); this.scene.fog = new THREE.Fog("#dfeaf0", 60000, 230000); this.scene.add(this.sky, this.sun, this.sun.target, this.hemi, this.marks);
     const c = (this.controls = new OrbitControls(this.camera, r.domElement)); c.enableDamping = true; c.dampingFactor = 0.12; c.maxPolarAngle = Math.PI * 0.497; c.minDistance = 900; c.maxDistance = 150000; c.zoomToCursor = true; c.screenSpacePanning = false; c.addEventListener("change", () => this.need());
     new ResizeObserver(() => this.resize()).observe(host); this.resize();
@@ -55,6 +57,7 @@ export class View3 {
     if (this.fly) { const f = this.fly; f.t = Math.min(1, f.t + dt / 0.55); const k = 1 - (1 - f.t) ** 3; this.camera.position.lerpVectors(f.p0, f.p1, k); this.controls.target.lerpVectors(f.q0, f.q1, k); if (f.t >= 1) this.fly = null; go = this.dirty = true; }
     if (this.walk) { if (this.stepWalk(dt)) this.dirty = true; if (this.walk.keys.size || this.walk.joy.x || this.walk.joy.y) go = true; } else if (this.controls.update(dt)) go = this.dirty = true;
     if (this.crowd.step(dt)) go = this.dirty = true;
+    if (this.flow.step(dt)) go = this.dirty = true;
     if (this.placePeople(dt)) go = this.dirty = true;
     if (this.dirty) {
       this.dirty = false; this.fitClip(); this.renderer.render(this.scene, this.camera); this.onFrame();
@@ -194,14 +197,16 @@ export class View3 {
   picture(w: number, h: number): HTMLCanvasElement { const p = this.camera.position.clone(), q = this.controls.target.clone(), a = this.camera.aspect, fly = this.fly; this.fly = null; this.camera.aspect = w / h; this.fit("iso", false); this.camera.aspect = a; const c = this.shot(w, h); this.camera.position.copy(p); this.controls.target.copy(q); this.controls.update(); this.fly = fly; this.need(); return c; }
   size(): { w: number; d: number; h: number } { const s = this.bounds().getSize(new THREE.Vector3()); return { w: s.x, d: s.y, h: s.z }; }
   /** maßstäbliche Ansicht von einer Seite; `k` = mm je Bildpunkt */
-  facade(dir: "s" | "o" | "n" | "w", w: number, h: number, k: number): HTMLCanvasElement {
+  facade(dir: "s" | "o" | "n" | "w", w: number, h: number, k: number, cut?: { at: number; u: number; z: number }): HTMLCanvasElement {
     const b = this.bounds(), c = b.getCenter(new THREE.Vector3()), v = { s: [0, -1], n: [0, 1], o: [1, 0], w: [-1, 0] }[dir], cam = new THREE.OrthographicCamera((-w * k) / 2, (w * k) / 2, (h * k) / 2, (-h * k) / 2, 10, 160000), r = this.renderer, keep = r.getPixelRatio(), fog = this.scene.fog, sky = this.sky.visible, sun = this.sun.position.clone(), power = this.sun.intensity, tg = this.sun.target.position;
+    // Schnitt: alles vor der Schnittebene fällt weg, die Bildmitte ist vorgegeben
+    if (cut) { if (v[0]) c.y = cut.u; else c.x = cut.u; cam.near = v[0] ? c.x + v[0] * 60000 - cut.at : cut.at - (c.y + v[1] * 60000); cam.near = Math.max(10, Math.abs(cam.near)); cam.updateProjectionMatrix(); }
     // etwas Gelände unter dem Haus zeigen
-    const z = Math.min(c.z, b.min.z - 500 + (h * k) / 2); cam.up.set(0, 0, 1); cam.position.set(c.x + v[0] * 60000, c.y + v[1] * 60000, z); cam.lookAt(c.x, c.y, z); const off: THREE.Object3D[] = [], hide = (o: THREE.Object3D) => { if (o.visible) { o.visible = false; off.push(o); } };
+    const z = cut ? cut.z : Math.min(c.z, b.min.z - 500 + (h * k) / 2); cam.up.set(0, 0, 1); cam.position.set(c.x + v[0] * 60000, c.y + v[1] * 60000, z); cam.lookAt(c.x, c.y, z); const off: THREE.Object3D[] = [], hide = (o: THREE.Object3D) => { if (o.visible) { o.visible = false; off.push(o); } };
     // Garten und Einrichtung verdecken sonst die Fassade
-    for (const x of this.storeys.values()) { hide(x.items); for (const o of x.b.group.children) if (o.userData.role === "zone" || (o.userData.hits as Hit[] | undefined)?.[0]?.kind === "zone") hide(o); } if (this.ground) hide(this.ground); this.marks.visible = this.sky.visible = false; this.scene.fog = null;
+    for (const x of this.storeys.values()) { if (!cut) hide(x.items); for (const o of x.b.group.children) if (o.userData.role === "zone" || (o.userData.hits as Hit[] | undefined)?.[0]?.kind === "zone") hide(o); } if (this.ground) hide(this.ground); this.marks.visible = this.sky.visible = false; this.scene.fog = null;
     this.sun.position.set(tg.x + v[0] * 40000 - v[1] * 46000, tg.y + v[1] * 40000 + v[0] * 46000, 52000); this.sun.intensity = 2.6; const env = this.scene.environmentIntensity; this.scene.environmentIntensity = 0.12; const amb = this.hemi.intensity; this.hemi.intensity = amb * 1.25; r.shadowMap.needsUpdate = true; r.setPixelRatio(1); r.setSize(w, h, false); r.render(this.scene, cam);
-    const o = document.createElement("canvas"); o.width = w; o.height = h; const g = o.getContext("2d")!; g.fillStyle = "#fff"; g.fillRect(0, 0, w, h); g.drawImage(r.domElement, 0, 0); const gy = h / 2 + (z + (this.h?.terrain ?? 0)) / k; g.fillStyle = "#fff"; g.fillRect(0, gy, w, h - gy); g.fillStyle = "#3a3f44"; g.fillRect(0, gy, w, Math.max(2, 25 / k)); for (const x of off) x.visible = true;
+    const o = document.createElement("canvas"); o.width = w; o.height = h; const g = o.getContext("2d")!; g.fillStyle = "#fff"; g.fillRect(0, 0, w, h); g.drawImage(r.domElement, 0, 0); if (cut) g.fillStyle = "#ffffff8c", g.fillRect(0, 0, w, h); const gy = cut ? h + 9 : h / 2 + (z + (this.h?.terrain ?? 0)) / k; g.fillStyle = "#fff"; g.fillRect(0, gy, w, h - gy); g.fillStyle = "#3a3f44"; g.fillRect(0, gy, w, Math.max(2, 25 / k)); for (const x of off) x.visible = true;
     this.sun.position.copy(sun); this.sun.intensity = power; this.scene.environmentIntensity = env; this.hemi.intensity = amb; this.scene.fog = fog; this.sky.visible = sky; this.marks.visible = true; r.shadowMap.needsUpdate = true; r.setPixelRatio(keep); this.resize(); return o;
   }
   /** Bild der Ansicht als Leinwand */

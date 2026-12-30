@@ -107,7 +107,8 @@ export interface PlanLine { id: string; name: string; color: string; round: bool
 /** Lage für Bauordnung, Schnee, Wind und Boden */
 export type SiteUse = "wohnen" | "misch" | "kern" | "gewerbe";
 export type SnowZone = "1" | "1a" | "2" | "2a" | "3";
-export interface Site { /** Kürzel des Bundeslands, "" = Musterbauordnung */ land: string; use: SiteUse; snow: SnowZone; /** Schneelast am Boden in kN/m², 0 = Mindestwert der Zone */ sk: number; /** Windzone 1–4 */ wind: number; /** zulässiger Bodendruck in kN/m² */ soil: number; /** Wohnungen je Geschoss, 0 = noch offen */ flats: number }
+export const HEAT_KEYS = ["wp-luft", "wp-sole", "gas", "pellets", "fern", "strom"] as const; export type Heat = (typeof HEAT_KEYS)[number];
+export interface Site { /** Kürzel des Bundeslands, "" = Musterbauordnung */ land: string; use: SiteUse; snow: SnowZone; /** Schneelast am Boden in kN/m², 0 = Mindestwert der Zone */ sk: number; /** Windzone 1–4 */ wind: number; /** zulässiger Bodendruck in kN/m² */ soil: number; /** Wohnungen je Geschoss, 0 = noch offen */ flats: number; /** Heizung für den Energie-Überblick */ heat: Heat }
 /** Gelände am Hang: Neigung in Prozent und Richtung, in die es abfällt (Grad, 0 = im Plan nach rechts, gegen den Uhrzeigersinn) */
 export interface Slope { pct: number; dir: number }
 /** gemessener Höhenpunkt; z = Höhe über dem Fußboden vom Erdgeschoss */
@@ -115,7 +116,7 @@ export interface Spot { id: string; x: number; y: number; z: number }
 /** Arbeitsgang einer Fertigung. Steht er an einer Maschine im Plan, zählt deren Platz für die Wege. */
 export interface Step { id: string; item?: string; name: string; /** Bearbeitung je Teil in Sekunden */ cycle: number; /** gleiche Plätze nebeneinander */ n: number; /** Personen über alle Plätze */ men: number; /** Verfügbarkeit in % */ avail: number; /** Gutteile in % */ good: number; /** Rüsten je Los in Minuten */ setup: number; /** Teile, die davor warten dürfen */ buffer: number }
 export interface Flow { product: string; /** Gutteile je Arbeitstag */ demand: number; shifts: number; hours: number; /** Pausen je Schicht in Minuten */ brk: number; /** Teile je Los */ lot: number; /** Transport zwischen den Plätzen in m/s */ speed: number; /** Teile je Fahrt */ load: number; steps: Step[] }
-export const SITE: Site = { land: "", use: "wohnen", snow: "2", sk: 0, wind: 2, soil: 200, flats: 0 };
+export const SITE: Site = { land: "", use: "wohnen", snow: "2", sk: 0, wind: 2, soil: 200, flats: 0, heat: "wp-luft" };
 export const FLOW: Omit<Flow, "steps"> = { product: "", demand: 400, shifts: 1, hours: 8, brk: 45, lot: 100, speed: 1, load: 1 };
 
 export interface House {
@@ -228,7 +229,7 @@ export function readHouse(raw: unknown): House {
   if (typeof raw.link === "number" && Number.isFinite(raw.link)) h.link = raw.link;
   h.north = ((num(raw.north, 0) % 360) + 360) % 360; h.lat = num(raw.lat, 51, -85, 85); h.terrain = num(raw.terrain, 150, -5000, 5000);
   const si = isObj(raw.site) ? raw.site : {}, sl = isObj(raw.slope) ? raw.slope : {}, fl = isObj(raw.flow) ? raw.flow : {}, int = (v: unknown, d: number, lo: number, hi: number) => Math.round(num(v, d, lo, hi));
-  h.site = { land: /^[A-Z]{2}$/.test(str(si.land)) ? str(si.land) : "", use: (["wohnen", "misch", "kern", "gewerbe"] as const).find((k) => k === si.use) ?? "wohnen", snow: (["1", "1a", "2", "2a", "3"] as const).find((k) => k === si.snow) ?? "2", sk: num(si.sk, 0, 0, 20), wind: int(si.wind, 2, 1, 4), soil: num(si.soil, 200, 20, 5000), flats: int(si.flats, 0, 0, 200) };
+  h.site = { land: /^[A-Z]{2}$/.test(str(si.land)) ? str(si.land) : "", use: (["wohnen", "misch", "kern", "gewerbe"] as const).find((k) => k === si.use) ?? "wohnen", snow: (["1", "1a", "2", "2a", "3"] as const).find((k) => k === si.snow) ?? "2", sk: num(si.sk, 0, 0, 20), wind: int(si.wind, 2, 1, 4), soil: num(si.soil, 200, 20, 5000), flats: int(si.flats, 0, 0, 200), heat: HEAT_KEYS.find((k) => k === si.heat) ?? "wp-luft" };
   h.slope = { pct: num(sl.pct, 0, 0, 100), dir: ((num(sl.dir, 0) % 360) + 360) % 360 };
   h.spots = list(raw.spots, 400).map((o) => ({ id: o.id as string, x: num(o.x, 0), y: num(o.y, 0), z: num(o.z, 0, -200000, 200000) }));
   h.flow = {
