@@ -41,8 +41,8 @@ const laenge=w=>w.reduce((s,p,i)=>i?s+Math.hypot(p[0]-w[i-1][0],p[1]-w[i-1][1]):
 // ---------- Rechnen ----------
 function rechne(raeume,plaene,G){const n=netz(raeume,G),felder=new Map(),zellen=new Map(),FEHLT=500;const station=o=>{if(!zellen.has(o.k)){const c=stehe(n,o.r,o.e);zellen.set(o.k,c);felder.set(o.k,feld(n,c))}return o};
  const last=new Map(),erg=plaene.map(p=>{const orte=p.s.map(s=>{const o=finde(raeume,s);return o&&station(o)}),gaenge=Math.ceil(p.stk/p.gang),da=orte.map((o,i)=>o&&{...o,i}).filter(Boolean),wege=[];
-  const leg=(a,b,rueck)=>{if(a.k==b.k){wege.push({a,b,rueck,mal:0,m:0,weg:null,ok:true,selbe:1});return}const w=weg(n,felder.get(b.k),zellen.get(a.k)),mal=rueck?1:2*gaenge-1+(p.s[b.i].vor?2:0);wege.push({a,b,rueck,mal,m:w?laenge(w):0,weg:w,ok:!!w})};
-  for(let i=1;i<da.length;i++)leg(da[i-1],da[i]);if(da.length>2)leg(da.at(-1),da[0],1);
+  const leg=(a,b,rueck)=>{if(a.k==b.k){wege.push({a,b,rueck,mal:0,m:0,weg:null,ok:true,selbe:1});return}const w=weg(n,felder.get(b.k),zellen.get(a.k)),mal=rueck?1:2*gaenge-1+(p.s[b.i].vor&&p.s[b.i-1]?.allein?2:0);wege.push({a,b,rueck,mal,m:w?laenge(w):0,weg:w,ok:!!w})};
+  for(let i=1;i<da.length;i++)leg(da[i-1],da[i]);if(da.length>1)leg(da.at(-1),da[0],1);
   const wegLos=wege.reduce((s,l)=>s+l.m*l.mal,0),hin=wege.filter(l=>!l.rueck).reduce((s,l)=>s+l.m*(2*gaenge-1),0),z={ruest:0,arbeit:0,allein:0,neben:0};
   p.s.forEach((s,i)=>{const a=s.min*p.stk;z.ruest+=s.ruest;z.arbeit+=a;if(s.allein)z.allein+=a;if(s.vor&&i&&p.s[i-1].allein)z.neben+=Math.min(s.ruest,p.s[i-1].min*p.stk);const o=orte[i];if(o){const l=last.get(o.k)||{...o,min:0,v:s.v};l.min+=p.lose*(a+s.ruest);last.set(o.k,l)}});
   const geh=hin/TEMPO,durch=z.arbeit+z.ruest-z.neben+geh,lang=wege.filter(l=>!l.rueck&&l.ok&&l.m>0).sort((a,b)=>b.m*b.mal-a.m*a.mal)[0];
