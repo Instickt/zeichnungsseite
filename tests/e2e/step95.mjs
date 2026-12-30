@@ -42,7 +42,8 @@ await p.keyboard.press("Escape");
 R.check("Esc: Vorschau weg, nichts angelegt", !(await ghost()) && (await nFeat()) === n0);
 // 2) Erneut: Enter übernimmt
 // Drehpunkt-Hotfix: das Antippen der Kante verschiebt die Ansicht – Bildschirmpunkt neu bestimmen
-const s2 = await scr([0, 0, 30]);
+let s2 = await scr([0, 0, 30]);
+for (let i = 0, alt = null; i < 20 && !(alt && Math.hypot(alt.x - s2.x, alt.y - s2.y) < 0.01); i++) { alt = s2; await p.waitForTimeout(250); s2 = await scr([0, 0, 30]); } // Ansicht gleitet noch
 await p.mouse.click(s2.x, s2.y); await idle();
 await p.waitForSelector("#w3-edgepop:not([hidden])");
 await p.click("#w3-pop-fillet");

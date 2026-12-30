@@ -22,7 +22,7 @@ for (const [n, size] of Object.entries(SIZES)) for (const page of ["index", "zei
   const ctx = await browser.newContext(SIZES.Handy), p = await ctx.newPage(); watch(p, "Startseite");
   await p.goto(new URL("index.html", BASE).href);
   const apps = await p.$$eval(".m-apps .m-app", (l) => l.map((a) => [a.getAttribute("href"), !!a.querySelector("svg"), a.getBoundingClientRect().height >= 44, !!document.querySelector(`.pillar[href="${a.getAttribute("href")}"]`)]));
-  r.check("Handy: Startseite zeigt alle sieben Bereiche als Symbole", apps.length === 7 && apps.every(([, svg, big, card]) => svg && big && card), JSON.stringify(apps));
+  r.check("Handy: Startseite zeigt alle acht Bereiche als Symbole", apps.length === 8 && apps.every(([, svg, big, card]) => svg && big && card), JSON.stringify(apps));
   await p.waitForFunction(() => performance.getEntriesByType("resource").some((e) => /\/planung-[^/]*\.js/.test(e.name)), null, { timeout: 20000 }).then(() => r.check("Startseite lädt andere Bereiche im Hintergrund vor", true), () => r.check("Startseite lädt andere Bereiche im Hintergrund vor", false));
   await ctx.close();
   const d = await browser.newContext(SIZES.PC), q = await d.newPage(); watch(q, "PC Startseite"); await q.goto(new URL("index.html", BASE).href);

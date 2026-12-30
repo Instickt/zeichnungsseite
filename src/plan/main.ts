@@ -155,14 +155,15 @@ function gridStepWorld(): number {
   canvas.gridUnitMm = page.calibration ? PLAN_UNIT_MM[unit()] : 1;
   return canvas.currentGridStep();
 }
-function snapPoint(p: Point, ignore?: Point): Point {
+/** raster = false: nur an vorhandenen Punkten einrasten. So bleibt genau, was man im Bild antippt. */
+function snapPoint(p: Point, ignore?: Point, raster = true): Point {
   if (!opts.snap) return p;
   const r = 10 / canvas.viewport.scale;
   for (const e of editor.page.elements) {
     if (!visible(e)) continue;
     for (const q of handlesOf(e)) if (q !== ignore && dist(q, p) < r) return { ...q };
   }
-  return snapToGrid(p, gridStepWorld());
+  return raster ? snapToGrid(p, gridStepWorld()) : p;
 }
 /** Winkelfang: Richtung auf 15°-Schritte, Länge bleibt. */
 function snapAngle(from: Point, p: Point): Point {
@@ -284,18 +285,20 @@ class LineDrawTool implements PlanTool {
   private down: Point | null = null;
   /** Anfang nur angetippt: das nächste Antippen setzt das Ende */
   private waiting = false;
-  constructor(public hint: string, private done: (a: Point, b: Point) => void) {}
+  /** free: der Strich folgt einer Kante im Bild, Raster und Winkelfang würden ihn verfälschen. „raster“: nur das Raster ist aus. */
+  constructor(public hint: string, private done: (a: Point, b: Point) => void, private free: () => boolean | "raster" = () => false) {}
   onDown(w: Point): void {
-    this.down = snapPoint(w);
+    this.down = snapPoint(w, undefined, !this.free());
     if (this.waiting) this.onMove(w);
     else { this.a = this.down; this.b = this.a; }
   }
   onMove(w: Point): void {
     if (!this.a) return;
-    let p = snapPoint(w);
+    const free = this.free();
+    let p = snapPoint(w, undefined, !free);
     // nach einem Antippen doch gezogen: dann gilt die gezogene Strecke
     if (this.waiting && this.down && dist(this.down, p) * canvas.viewport.scale >= 6) { this.a = this.down; this.waiting = false; }
-    if (opts.angle) p = snapAngle(this.a, p);
+    if (opts.angle && free !== true) p = snapAngle(this.a, p);
     this.b = p;
     renderOver();
   }
@@ -1126,7 +1129,7 @@ const tools: Record<ToolId, PlanTool> = {
   measure: new LineDrawTool("Strecke messen: vom Anfangs- zum Endpunkt ziehen. Raster, Endpunkte und Winkelfang (15°) helfen beim genauen Zeichnen.", (a, b) => {
     const m: MeasureLine = { id: newId("m"), type: "measure", a, b };
     addElement("Strecke messen", m);
-  }),
+  }, () => (curBg() ? "raster" : false)),
   pipe: new PolylineTool("Leitung: Punkte nacheinander antippen. Beginnt sie auf einem Gerät, ist sie dort angeschlossen. Zum Abschließen den letzten Punkt erneut antippen oder „Fertig“.", (pts, deviceId, endDeviceId) => {
     const e = sized(makePipe(pts, template.pipeKind));
     e.deviceId = deviceId;
@@ -1147,7 +1150,7 @@ const tools: Record<ToolId, PlanTool> = {
   fitting: new FittingTool(),
   device: new DeviceTool(),
   note: new NoteTool(),
-  straighten: new LineDrawTool("Ausrichten: eine Kante nachziehen, die in Wirklichkeit waagrecht oder senkrecht ist (z. B. Wandkante, Fensterbank). Das Foto wird so gedreht, dass sie gerade liegt.", (a, b) => void straightenPhoto(a, b)),
+  straighten: new LineDrawTool("Ausrichten: eine Kante nachziehen, die in Wirklichkeit waagrecht oder senkrecht ist (z. B. Wandkante, Fensterbank). Das Foto wird so gedreht, dass sie gerade liegt.", (a, b) => void straightenPhoto(a, b), () => true),
   rect4: new CornerPickTool(),
   rectEdges: new EdgePickTool(),
   building: null as unknown as PlanTool, // wird unten mit dem Werkzeug „Gebäudeelemente“ belegt
@@ -1165,7 +1168,7 @@ const tools: Record<ToolId, PlanTool> = {
     render();
     // immer als Fenster: die Seitenleiste ist am Handy zu und kann auch am PC ausgeblendet sein
     calPop();
-  }),
+  }, () => true),
 };
 let currentTool: ToolId = "select";
 /** Fenster „Wie lang ist die Strecke?“ – füllt das Feld in der Leiste und löst dort „Maßstab übernehmen“ aus. */
@@ -1301,21 +1304,21 @@ const view3d = lazyView3d(() => editor.page, () => editor.assets, toast, { onSha
 {
   const btn = $("pl-3d-open");
   btn.addEventListener("click", () => {
-    if (!can3d(editor.page)) { toast("Die 3D-Ansicht gibt es ab zwei Ebenen. Lege zuerst rechts unter „Ebenen“ eine zweite Ebene an.", "error"); return; }
+    if (!can3d(editor.page)) { toast("Die 3D-Ansicht gibt es ab vier Wänden oder zwei Ebenen. Zeichne zuerst Wände oder lege rechts unter „Ebenen“ eine zweite Ebene an.", "error"); return; }
     planCmdHelp = "view3d";
     renderPanel();
     void view3d.open();
   });
 }
-/** ab zwei Ebenen; ein mit der Kamera aufgenommener Raum hat Wände und zählt auch, ebenso Geräte der Heizung */
-function can3d(g: PlanPage): boolean { return hasLevels(g) || g.elements.some((e) => e.type === "device" && e.part) || g.elements.some((e) => e.type === "pipe" && e.slope) || (smart?.isFree && g.elements.some((e) => e.type === "wall")) || g.elements.some((e) => e.type === "wall" && (e.sketched || e.roof)) || (!!g.survey && g.elements.some((e) => e.type === "wall")) || g.elements.some((e) => e.type === "device" && HEAT_DEVICES.includes(e.kind)) || (area() === "elektro" && g.elements.some((e) => e.type === "edev")); }
+/** ab zwei Ebenen oder vier Wänden (gezeichnet oder aus dem Grundriss erkannt); ein mit der Kamera aufgenommener Raum hat Wände und zählt auch, ebenso Geräte der Heizung */
+function can3d(g: PlanPage): boolean { return hasLevels(g) || g.elements.filter((e) => e.type === "wall").length >= 4 || g.elements.some((e) => e.type === "device" && e.part) || g.elements.some((e) => e.type === "pipe" && e.slope) || (smart?.isFree && g.elements.some((e) => e.type === "wall")) || g.elements.some((e) => e.type === "wall" && (e.sketched || e.roof)) || (!!g.survey && g.elements.some((e) => e.type === "wall")) || g.elements.some((e) => e.type === "device" && HEAT_DEVICES.includes(e.kind)) || (area() === "elektro" && g.elements.some((e) => e.type === "edev")); }
 function update3dButton(): void {
   const btn = document.getElementById("pl-3d-open");
   if (!btn) return;
   const on = can3d(editor.page) && editor.page.kind !== "photo";
   btn.classList.toggle("pl-3d-ready", on);
   btn.setAttribute("aria-disabled", String(!on));
-  btn.title = on ? "3D-Ansicht: den ganzen Plan in 3D ansehen (drehen, von unten, zoomen) – nur ansehen" : "3D-Ansicht: erst ab zwei Ebenen verfügbar";
+  btn.title = on ? "3D-Ansicht: den ganzen Plan in 3D ansehen (drehen, von unten, zoomen) – nur ansehen" : "3D-Ansicht: ab vier Wänden oder zwei Ebenen";
 }
 mouseMenu = setupMouseMenu({
   host: $("pl-canvas-host"), editor, viewport: () => canvas.viewport, toast, len: (l) => formatPlanLength(l, editor.page, unit()), twin: () => sizes().twin, smart: { ready: () => smart.ready, open: () => smart.open() },
@@ -1817,7 +1820,7 @@ function rotatePhoto(deg: number): void {
   const bg = editor.page.background;
   if (!bg) return;
   const r = rotationPlan(bg.widthPx, bg.heightPx, deg);
-  void transformPhoto(r.H, r.outW, r.outH, `Foto um ${formatPlanNumber(Math.abs(deg), "mm")}° ${deg > 0 ? "im Uhrzeigersinn" : "gegen den Uhrzeigersinn"} gedreht`, "keep", "keep");
+  void transformPhoto(r.H, r.outW, r.outH, `Foto um ${(Math.round(Math.abs(deg) * 10) / 10).toString().replace(".", ",")}° ${deg > 0 ? "im Uhrzeigersinn" : "gegen den Uhrzeigersinn"} gedreht`, "keep", "keep");
 }
 async function straightenPhoto(a: Point, b: Point): Promise<void> {
   const deg = straightenAngle(worldToImg(a), worldToImg(b));

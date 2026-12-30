@@ -1,4 +1,5 @@
 // Übungen im Bereich Leitungsplanung (Klima und Heizung)
+import { fileURLToPath } from "node:url";
 const P = (k) => (x, y) => k.mm(x, y, "__plan");
 const PLAN = [205, 100, 960, 600];
 const elemente = (k) => k.page.evaluate(() => JSON.parse(JSON.stringify(window.__plan.editor.project.pages[0].elements)));
@@ -280,5 +281,57 @@ const heizungZeichnen = {
   geschafft: ["Im Plan liegen Verteiler, Hauptleitung, ein Heizkörper und ein Heizkreis.", "In der Stückliste stehen die Rohrlängen."],
   weiter: "Öffne noch einmal [Heizung zeichnen] und setz zwei weitere Heizkörper. Sie suchen sich selbst den kürzesten Weg.",
 };
-export default [klima, hausSkizze, dach, smart, freihand, mehrere, vrv, decke, angebot, besuch, heizungZeichnen, heizung];
+/** Übungsplan hochladen: dieselbe Datei, die der Leser unter /uebungen/ herunterlädt */
+const planDatei = (name) => fileURLToPath(new URL(`../../../public/uebungen/${name}`, import.meta.url));
+const imBild = (k, x, y, b, h) => k.page.evaluate(([x, y, b, h]) => { const r = document.querySelector("svg.drawing-svg image").getBoundingClientRect(); return { x: r.left + (x / b) * r.width, y: r.top + (y / h) * r.height }; }, [x, y, b, h]);
+const hochladen = async (k, name) => { await k.page.setInputFiles("#pl-file-bg", planDatei(name)); await k.page.waitForFunction(() => window.__plan.editor.page.background && window.__plan.tool === "calibrate"); await k.warte(700); };
+const waende = async (k) => (await elemente(k)).filter((e) => e.type === "wall").length;
+
+const planHochladen = {
+  id: "plan-hochladen", bereich: "Leitungsplanung", stufe: 1, seite: "planung.html",
+  titel: "Aus einem Plan werden Wände", neu: ["Wände auch aus dunklen Plänen und Handyfotos", "Wände auch aus Plänen mit Boden und Möbeln", "Grundriss erkennen: Möbel bleiben draußen", "Vom Grundriss direkt in die 3D-Ansicht"],
+  ziel: "Du lädst einen Grundriss hoch, nennst ein einziges Maß und lässt Wände, Türen und Fenster zeichnen. Betten, Sofa und Schränke bleiben draußen.",
+  daten: [["Übungsplan", "shop-bkb.de/cad/uebungen/plan-dunkel.png"], ["Bekanntes Maß", "5 + 4 + 3 = 12 m, oben im Plan"], ["Raumhöhe", "2,50 m"]],
+  schritte: [
+    { t: "Öffne im Browser die Adresse des Übungsplans und speichere das Bild auf deinem Gerät. Tipp dann im Leitungsplan auf [Grundriss / Hallenplan einfügen] und wähle es aus.", tipp: "Mit einem eigenen Plan geht es genauso, auch mit einem Foto vom Papierplan.",
+      tu: async (k) => { const b = await k.bild({ marken: [k.finde("Grundriss / Hallenplan einfügen")], ausschnitt: [0, 40, 960, 600] }); await hochladen(k, "plan-dunkel.png"); return b; } },
+    { t: "Das Programm braucht ein bekanntes Maß. Zieh mit gedrückter Maus oben an der Maßkette von ganz links bis ganz rechts. Trag **12** ein, dann [Maßstab übernehmen].",
+      tu: async (k) => { const a = await imBild(k, 110, 71, 1000, 864), z = await imBild(k, 884, 71, 1000, 864); await k.zieh(a, z); await k.page.waitForSelector("#pl-cal-pop-len"); await k.page.fill("#pl-cal-pop-len", "12"); const b = await k.bild({ marken: [a, z, "#pl-cal-pop-len", "#pl-cal-pop-ok"], ausschnitt: PLAN }); await k.klick("#pl-cal-pop-ok"); const mm = await k.page.evaluate(() => { const g = window.__plan.editor.page; return g.calibration.mmPerPx * g.background.widthPx; }); k.pruefe("Bild 15,5 m breit", Math.abs(mm - 15504) < 120, mm); return b; } },
+    { t: "Jetzt fragt das Programm: „Wände, Türen und Fenster zeichnen lassen?“ Tipp auf [Ja, erkennen].",
+      tu: async (k) => { await k.page.waitForSelector("#pl-detect-yes"); const b = await k.bild({ marken: ["#pl-detect-yes"], ausschnitt: PLAN }); await k.klick("#pl-detect-yes"); await k.page.waitForSelector("#pl-detect-sum", { timeout: 60000 }); return b; } },
+    { t: "Alles Erkannte ist gelb. Die Möbel sind nicht dabei. Schau kurz drüber: Was nicht passt, tippst du an, dann fällt es weg.",
+      tu: async (k) => { const s = await k.page.textContent("#pl-detect-sum"), n = s.match(/\d+/g).map(Number); k.pruefe("13 bis 14 Wände, Türen und Fenster", n[0] >= 13 && n[0] <= 14 && n[1] >= 3 && n[1] <= 6 && n[2] >= 4, s); return k.bild({ um: ["#pl-detect-sum"], ausschnitt: PLAN, warte: 900 }); } },
+    { t: "Trag als Höhe **2,5** ein und drück Enter. Aus dem Bild sind richtige Wände geworden, auch die schrägen und der Erker.",
+      tu: async (k) => { await k.page.fill("#pl-detect-height", "2,5"); const b = await k.bild({ marken: ["#pl-detect-height"], ausschnitt: PLAN }); await k.page.press("#pl-detect-height", "Enter"); await k.warte(700); const n = await waende(k); k.pruefe("Wände im Plan", n >= 13 && n <= 14, n); k.zielbild = await k.bild({ ausschnitt: PLAN, form: 560 / 480 }); return b; } },
+    { t: "Tipp auf [3D-Ansicht] und dreh das Haus mit gedrückter Maustaste.",
+      tu: async (k) => { await k.merke(); await k.klick("#pl-3d-open"); await k.warte(2500); return k.bild({ ausschnitt: [260, 130, 1000, 625] }); } },
+  ],
+  geschafft: ["Im Plan stehen 13 oder 14 Wände mit Türen und Fenstern.", "Kein Bett und kein Sofa ist zur Wand geworden."],
+  weiter: "Probier es mit shop-bkb.de/cad/uebungen/plan-moebel.png, einem Plan mit Holzboden, Fliesen und dunklen Möbeln. Das Haus ist außen 11 m breit.",
+};
+
+const planHalle = {
+  id: "plan-halle", bereich: "Leitungsplanung", stufe: 2, seite: "planung.html",
+  titel: "Nur das Büro aus dem Hallenplan", neu: ["Hallen und Büros aus dem Plan zeichnen"],
+  ziel: "Der Plan zeigt eine 60 m lange Halle. Du brauchst nur die vier Büros oben links. Mit einem Rahmen holst du genau diesen Teil heraus.",
+  daten: [["Übungsplan", "shop-bkb.de/cad/uebungen/plan-halle.png"], ["Von Achse 1 bis Achse 11", "59,30 m"], ["Raumhöhe", "2,75 m"]],
+  schritte: [
+    { t: "Speichere den Übungsplan auf deinem Gerät und lade ihn mit [Grundriss / Hallenplan einfügen]. Zieh oben an der Maßkette von Achse 1 bis Achse 11. Trag **59,3** ein, dann [Maßstab übernehmen].", tipp: "Nimm bei großen Plänen immer ein langes Maß. Dann fällt ein kleiner Fehler beim Ziehen kaum auf.",
+      tu: async (k) => { await k.merke(); await hochladen(k, "plan-halle.png"); const a = await imBild(k, 88.7, 51, 1400, 777), z = await imBild(k, 1301, 51, 1400, 777); await k.zieh(a, z); await k.page.waitForSelector("#pl-cal-pop-len"); await k.page.fill("#pl-cal-pop-len", "59,3"); const b = await k.bild({ marken: [a, z, "#pl-cal-pop-len", "#pl-cal-pop-ok"], ausschnitt: PLAN }); await k.klick("#pl-cal-pop-ok"); const mm = await k.page.evaluate(() => { const g = window.__plan.editor.page; return g.calibration.mmPerPx * g.background.widthPx; }); k.pruefe("Bild 68,5 m breit", Math.abs(mm - 68500) < 350, mm); return b; } },
+    { t: "Das Programm merkt, dass der Plan groß ist. Tipp auf [Nur ein Bereich].",
+      tu: async (k) => { await k.page.waitForSelector("#pl-detect-part"); const b = await k.bild({ marken: ["#pl-detect-part"], ausschnitt: PLAN }); await k.klick("#pl-detect-part"); await k.warte(300); return b; } },
+    { t: "Zieh die Ecken des Rahmens so, dass er knapp um die Büros und den Flur oben links liegt. Dann [Erkennen].",
+      tu: async (k) => {
+        const m = P(k), rahmen = () => k.page.evaluate(() => window.__plan.detect.area); let a = await rahmen();
+        await k.zieh(await m(a.x0, a.y1), await m(3000, -3000)); a = await rahmen(); await k.zieh(await m(a.x1, a.y0), await m(19500, -13500)); await k.warte(300);
+        const b = await k.bild({ marken: [await m(3000, -3000), await m(19500, -13500), "#pl-area-ok"], ausschnitt: PLAN }); await k.klick("#pl-area-ok"); await k.page.waitForSelector("#pl-detect-sum", { timeout: 60000 }); return b; } },
+    { t: "Gefunden sind die Wände, Türen und vier Fenster vom Büro. Regale und Maschinen aus der Halle sind nicht dabei. Höhe **2,75** eintragen und Enter drücken.",
+      tu: async (k) => { const s = await k.page.textContent("#pl-detect-sum"), n = s.match(/\d+/g).map(Number); k.pruefe("Büro mit 4 Fenstern", n[0] >= 8 && n[0] <= 11 && n[1] >= 5 && n[2] === 4, s); await k.page.fill("#pl-detect-height", "2,75"); const b = await k.bild({ marken: ["#pl-detect-height"], ausschnitt: PLAN, warte: 900 }); await k.page.press("#pl-detect-height", "Enter"); await k.warte(900); const w = await waende(k); k.pruefe("Wände im Plan", w >= 8 && w <= 11, w); k.zielbild = await k.bild({ ausschnitt: PLAN, form: 560 / 480 }); return b; } },
+    { t: "Tipp auf [3D-Ansicht]. Jetzt siehst du die Büros von allen Seiten, die Halle ist nicht dabei.",
+      tu: async (k) => { await k.merke(); await k.klick("#pl-3d-open"); await k.warte(2500); return k.bild({ ausschnitt: [260, 130, 1000, 625] }); } },
+  ],
+  geschafft: ["Im Plan stehen nur die Büros mit Flur, nicht die ganze Halle.", "Alle vier Fenster an der Außenwand sind da."],
+  weiter: "Setz in jedes Büro ein [Wandgerät] und draußen ein Außengerät. Wie das geht, steht in „Klimaanlage fürs Büro“.",
+};
+export default [klima, hausSkizze, planHochladen, planHalle, dach, smart, freihand, mehrere, vrv, decke, angebot, besuch, heizungZeichnen, heizung];
 export { klima, decke, heizung };

@@ -129,7 +129,7 @@ export function help3d(): string {
     `<path d="M95 102 H150 V74 H175" stroke="#1565c0" stroke-width="4" fill="none"/>` +
     `<rect x="120" y="94" width="40" height="13" rx="3" fill="#d9480f"/>${txt(123, 104, "Wand", 8, "#fff", 700)}</g></g>` +
     `<g>${move("220 140;130 19;130 19;160 100;110 100;160 100", "0;0.15;0.35;0.55;0.75;1")}${CURSOR}</g>` + ripple(132, 21, 0.18),
-    "3D-Ansicht: ab zwei Ebenen anklicken, dann drehen und zoomen");
+    "3D-Ansicht: ab vier Wänden oder zwei Ebenen anklicken, dann drehen und zoomen");
 }
 
 /** Dachschräge: Wand antippen, Maße eintragen, dann läuft die Leitung unter dem Dach entlang. */

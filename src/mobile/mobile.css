@@ -86,7 +86,7 @@ html.m body.m-ui .bkb-ribbon {
 }
 html.m body.m-ui .bkb-tabs { display: none !important; }
 html.m .m-chips {
-  display: flex; gap: 6px; padding: 7px 8px 3px; overflow-x: auto; scrollbar-width: none;
+  display: flex; gap: 6px; padding: 7px 8px; overflow-x: auto; scrollbar-width: none;
   scroll-padding-inline: 8px;
 }
 html.m .m-chips::-webkit-scrollbar { display: none; }
@@ -95,10 +95,12 @@ html.m .m-chip {
   height: 30px; min-height: 30px; padding: 0 12px; border-radius: 15px; border: 1px solid transparent;
   background: #262a30; color: #aeb5be; font-size: 0.8rem; font-weight: 600; white-space: nowrap; box-shadow: none;
 }
+/* sichtbar schmal, für den Finger 44 px hoch */
+html.m .m-chip::before { content: ""; position: absolute; inset: -8px -3px; }
 html.m .m-chip.on { background: #2d4a6b; border-color: #3d6a99; color: #fff; }
 html.m .m-tabchip { background: #f0f2f5; color: #16181c; border-color: #f0f2f5; padding-right: 10px; }
 html.m .m-tabchip .m-caret { font-size: 0.7rem; opacity: 0.7; }
-html.m .m-tabchip select { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; min-height: 0; padding: 0; border: 0; }
+html.m .m-tabchip select { position: absolute; inset: -8px 0; opacity: 0; width: 100%; height: calc(100% + 16px); min-height: 0; padding: 0; border: 0; }
 html.m body.m-ui .bkb-bar {
   display: flex; gap: 0; padding: 4px 4px 6px; overflow-x: auto; overflow-y: hidden;
   background: transparent; scrollbar-width: none; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch;
@@ -289,7 +291,7 @@ html.m .m-home-brand { display: inline-flex; align-items: center; gap: 10px; fon
 html.m .m-home-brand .icon { color: var(--m-accent); }
 
 /* 3D: Ansicht füllt alles, Baum und Hilfe sind Leisten */
-html.m body.m-ui .ws3d:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) !important; }
+html.m body.m-ui .ws3d:not([hidden]) { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr) !important; overflow: hidden; }
 html.m body.m-ui .w3-view { grid-column: 1; grid-row: 1; }
 html.m body.m-ui .w3-skbar { right: 58px; left: 6px; top: 6px; gap: 4px; padding: 6px; }
 html.m body.m-ui .w3-skbar button { min-height: 36px; padding: 0 10px; font-size: 0.8rem; border-radius: 10px; }
@@ -305,7 +307,7 @@ html.m body.m-ui .w3-section-ctl .toggle { height: 40px !important; font-size: 0
 html.m body.m-ui .w3-section-ctl .toggle input { width: 20px !important; height: 20px !important; }
 html.m body.m-ui .m-sheet.rp-panel { padding-top: 0 !important; }
 html.m body.m-ui .bkb-bar .w3-disp-ctl button.rb { width: auto !important; height: auto !important; min-width: 60px !important; min-height: 58px !important; padding: 4px 6px !important; gap: 4px !important; }
-html.m body.m-ui .cad-mousehint { white-space: normal; flex-wrap: wrap; justify-content: center; }
+html.m body.m-ui .cad-mousehint { width: auto; max-width: none; }
 
 /* 3D: Finger-Ziele in Baum, Menü, Fenstern und Bedingungen */
 html.m body.m-ui .w3-treerow button.w3-more { width: 48px; min-height: 44px; font-size: 1.1rem; }
@@ -386,7 +388,7 @@ html.m .m-app-icon .icon { stroke-width: 1.8; }
   html.m .m-top { min-height: 44px; padding-top: 2px; padding-bottom: 2px; }
   html.m .m-icon-btn { width: 40px; height: 40px; min-height: 40px; }
   html.m .m-title small { display: none; }
-  html.m .m-chips { padding: 4px 8px 0; }
+  html.m .m-chips { padding: 5px 8px 4px; }
   html.m .m-chip { height: 26px; min-height: 26px; font-size: 0.74rem; }
   html.m body.m-ui .bkb-bar { padding: 2px 4px 3px; }
   html.m body.m-ui .bkb-bar button.rb { min-height: 46px; padding: 2px 6px; gap: 2px; }
@@ -444,3 +446,7 @@ html.m .pl-3d-bar button, html.m .sn-bar button { min-height: 44px; }
   html.m #sheet-dialog .sheet-body { display: block; overflow: auto; }
   html.m #sheet-dialog .sheet-side { max-height: none; overflow: visible; }
 }
+/* Kühllast am Handy: erst rechnen, das Logo für den Bericht steht am Ende */
+html.m body.m-ui.kl-app #kl-form { display: flex; flex-direction: column; }
+html.m body.m-ui.kl-app #kl-form > * { flex: none; }
+html.m body.m-ui.kl-app #kl-brand { order: 9; }

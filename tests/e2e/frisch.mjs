@@ -137,6 +137,7 @@ for (const [name, busy] of [["nichts angefasst", false], ["schon benutzt", true]
   await p.evaluate(() => { const e = window.__plan.editor; e.project.meta.name = "Schon da"; e.notify(); });
   if (busy) { await p.keyboard.press("Shift"); await p.waitForSelector("#frisch-haengt button"); await p.waitForTimeout(3000); r.check("Gestaltung fehlt, schon benutzt: lädt nicht von selbst neu", s.loads === 1, String(s.loads)); await p.click("#frisch-haengt button"); }
   await p.waitForFunction(() => performance.getEntriesByType("navigation")[0].type === "reload" && window.__plan?.detect);
+  await p.waitForFunction(() => window.__plan.editor.project.meta.name === "Schon da", null, { timeout: 10000 }).catch(() => {}); // der gesicherte Plan kommt kurz nach dem Start
   r.check(`Gestaltung fehlt, ${name}: Arbeit bleibt erhalten`, s.loads === 2 && (await p.evaluate(() => window.__plan.editor.project.meta.name)) === "Schon da", String(s.loads)); await ctx.close();
 }
 await browser.close();

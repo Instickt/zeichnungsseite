@@ -121,7 +121,7 @@ export class AsmViewer {
     this.controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.ROTATE, RIGHT: THREE.MOUSE.PAN };
     cadMouse(this.renderer.domElement, this.controls);
     this.pivot = new Pivot(this.camera, this.controls, () => this.request());
-    const moved = paced(this.renderer, () => this.frame()); this.controls.addEventListener("change", moved);
+    const moved = paced(this.renderer, () => this.frame()); this.controls.addEventListener("change", () => { if (this.placing) this.request(); else moved(); });
     this.scene.add(new THREE.HemisphereLight(0xdfe8f2, 0x2a2f36, 1.15));
     const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(-1, -1.4, 2.2); this.camera.add(sun); this.scene.add(this.camera);
     const fill = new THREE.DirectionalLight(0xbfd4ff, 0.45); fill.position.set(1.5, 1, -0.5); this.scene.add(fill);
@@ -146,6 +146,7 @@ export class AsmViewer {
   }
   private axesHelper!: THREE.AxesHelper;
   private frame(): void { this.needs = false; this.unshift(); this.renderer.render(this.scene, this.camera); this.placeMeasureLabel(); this.placeOverlay(); }
+  /** Ansicht im Programm gesetzt: ein Bild reicht */ private placing = false;
   request(): void { this.needs = true; }
   /** Drehpunkt (Mitte der Baugruppe bzw. des gewählten Bauteils) */
   pivot!: Pivot;
@@ -509,7 +510,7 @@ export class AsmViewer {
     if (box.isEmpty()) { box.set(new THREE.Vector3(-100, -100, 0), new THREE.Vector3(100, 100, 60)); }
     const c = box.getCenter(new THREE.Vector3()), r = Math.max(20, box.getSize(new THREE.Vector3()).length() / 2);
     const d = dir ? new THREE.Vector3(...dir).normalize() : this.camera.position.clone().sub(this.controls.target).normalize();
-    const dist = r / Math.sin((this.camera.fov * Math.PI) / 360) * (only ? 1.05 : 0.82) * this.padZoom();
+    const dist = Math.max(this.frameDist(box, c, d) * (only ? 1.3 : 1.12), r * 1.05);
     this.controls.target.copy(c);
     this.camera.position.copy(c).addScaledVector(d, dist);
     this.camera.near = Math.max(0.5, dist / 200); this.camera.far = dist * 50; this.camera.updateProjectionMatrix();
@@ -519,7 +520,7 @@ export class AsmViewer {
     const pad = this.pad();
     this.setShift((pad.left - pad.right) / 2, -pad.bottom / 2);
     if (!only) this.grid.position.set(Math.round(c.x / 25) * 25, Math.round(c.y / 25) * 25, box.min.z - 0.05);
-    this.controls.update();
+    this.placing = true; this.controls.update(); this.placing = false;
     this.request();
   }
 
@@ -540,12 +541,18 @@ export class AsmViewer {
     if (!p.left && !p.right && !p.bottom) this.setShift(0, 0);
   }
 
-  private padZoom(): number {
-    const p = this.pad(), W = this.host.clientWidth, H = this.host.clientHeight;
-    if (!W || !H) return 1;
-    // hochkant (Handy) begrenzt die Breite
-    if (!p.left && !p.right && !p.bottom) return Math.max(1, (H / W) * 0.85);
-    return 1.1 * Math.max(1, H / Math.max(80, H - p.bottom), (H / Math.max(80, W - p.left - p.right)) * 0.92);
+  /** kleinster Abstand, bei dem alle Ecken im freien Teil der Ansicht liegen – hochkant (Handy) begrenzt die Breite */
+  private frameDist(box: THREE.Box3, c: THREE.Vector3, d: THREE.Vector3): number {
+    const p = this.pad(), W = Math.max(1, this.host.clientWidth), H = Math.max(1, this.host.clientHeight);
+    const t = Math.tan((this.camera.fov * Math.PI) / 360), tx = (t * Math.max(80, W - p.left - p.right)) / H, ty = (t * Math.max(80, H - p.bottom)) / H;
+    const right = new THREE.Vector3(0, 0, 1).cross(d); if (right.lengthSq() < 1e-6) right.set(1, 0, 0); right.normalize();
+    const up = d.clone().cross(right), v = new THREE.Vector3();
+    let far = 0;
+    for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) {
+      v.set(x, y, z).sub(c);
+      far = Math.max(far, v.dot(d) + Math.max(Math.abs(v.dot(right)) / tx, Math.abs(v.dot(up)) / ty));
+    }
+    return far;
   }
 
   /* ---------- Hervorheben ---------- */
