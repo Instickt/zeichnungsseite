@@ -49,7 +49,7 @@ async function klein(page, b, breite) {
     const im = new Image(); im.src = `data:image/jpeg;base64,${src}`; await im.decode();
     const c = document.createElement("canvas"); c.width = Math.min(breite, im.width); c.height = Math.round((im.height * c.width) / im.width);
     const g = c.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(im, 0, 0, c.width, c.height);
-    return c.toDataURL("image/jpeg", 0.74).split(",")[1];
+    return c.toDataURL("image/jpeg", 0.68).split(",")[1];
   }, [src, breite]);
   return { ...b, jpg };
 }
@@ -97,7 +97,7 @@ try {
     if (liste.some((u) => u.server)) stopp = await besprechungsServer();
     uebungen = await durchspielen(browser, base, liste);
     const leer = await browser.newPage();
-    for (const u of uebungen) { for (const s of u.schritte) if (s.bild) s.bild = await klein(leer, s.bild, s.breit ? 1500 : 900); if (u.zielbild) u.zielbild = await klein(leer, u.zielbild, 1100); }
+    for (const u of uebungen) { for (const s of u.schritte) if (s.bild) s.bild = await klein(leer, s.bild, s.breit ? 1300 : 860); if (u.zielbild) u.zielbild = await klein(leer, u.zielbild, 1000); }
     await leer.close();
     if (!nur) writeFileSync(ZWISCHEN, JSON.stringify(uebungen));
   }
