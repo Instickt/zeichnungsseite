@@ -1,46 +1,61 @@
 {
-const $=i=>document.getElementById(i),box=$('bild'),{l:L,b:B}=RAUM,RAD=Math.PI/180;
+const $=i=>document.getElementById(i),box=$('bild'),RAD=Math.PI/180;let L=RAUM.l,B=RAUM.b;
 const klemm=(v,a,b)=>Math.min(b,Math.max(a,v)),rund=v=>Math.round(v*100)/100,cm=v=>Math.round(v*100),meter=v=>v.toFixed(2).replace('.',',')+' m';
 const eng=()=>innerWidth<760;
 const el=(t,o={},...k)=>{const e=document.createElement(t);for(const[a,v]of Object.entries(o))a.startsWith('on')||a in e&&a!='list'?e[a]=v:e.setAttribute(a,v);e.append(...k);return e};
 
 // ---------- Stand, Rückgängig, Speichern ----------
-const sauber=t=>{if(!t||!BAU[t.typ]||typeof t.id!='string'||t.typ=='db'&&!DB[t.k])return null;const z=(v,a,b,s)=>Number.isFinite(+v)?klemm(+v,a,b):s;
- const e={id:t.id.slice(0,40),typ:t.typ,n:String(t.n??'Teil').slice(0,40),x:z(t.x,0,L,1),y:z(t.y,0,B,1),b:z(t.b,.1,6,1),t:z(t.t,.1,3.8,1),h:z(t.h,.1,4,1),dreh:((Math.round(z(t.dreh,-3600,3600,0))%360)+360)%360};
+const sauber=(t,l=L,b=B)=>{if(!t||!BAU[t.typ]||typeof t.id!='string'||t.typ=='db'&&!DB[t.k])return null;const z=(v,a,b,s)=>Number.isFinite(+v)?klemm(+v,a,b):s;
+ const e={id:t.id.slice(0,40),typ:t.typ,n:String(t.n??'Teil').slice(0,40),x:z(t.x,0,l,1),y:z(t.y,0,b,1),b:z(t.b,.1,6,1),t:z(t.t,.1,3.8,1),h:z(t.h,.1,4,1),dreh:((Math.round(z(t.dreh,-3600,3600,0))%360)+360)%360};
  for(const k of['pc','stuhl','holz','sp','aus'])if(t[k])e[k]=1;if(t.typ=='db')e.k=t.k;if(t.g&&GERAETE[t.g])e.g=t.g;if(t.w!=null&&t.w!==''&&Number.isFinite(+t.w))e.w=klemm(+t.w,0,50000);return e};
-const saubere=a=>Array.isArray(a)?a.slice(0,200).map(sauber).filter(Boolean):null;
-let klima=Kuehlung.sauber(null),teile=saubere(AUSGANG),zur=[],vorw=[],wahl=null,ansicht=null; // ansicht: null | 'teil' | 'teile' | 'kuehl'
-let db=null,dbBereit=false,offen=false,geschrieben='',schreibt=false,uhr=0,speicherText='Stand wird geladen';
+const MEHR_RAEUME=30,MEHR_TEILE=200;
+const saubere=(a,r)=>Array.isArray(a)?a.slice(0,MEHR_TEILE).map(t=>sauber(t,r.l,r.b)).filter(Boolean):null;
+// Jeder Raum hat eigene Maße, Türen, Teile und Kühlwerte. teile, klima, zur und vorw gehören zum offenen Raum.
+const start0=()=>({...raumSauber(STARTRAUM),teile:saubere(AUSGANG,STARTRAUM),klima:Kuehlung.sauber(null)});
+const leseRaeume=d=>{if(!d)return null;if(!Array.isArray(d.raeume)){const t=saubere(d.teile,STARTRAUM);return t&&[{...start0(),teile:t,klima:Kuehlung.sauber(d.klima)}]}
+ const ids=new Set(),r=d.raeume.slice(0,MEHR_RAEUME).map(x=>{const e=raumSauber(x);if(!e||ids.has(e.id))return null;ids.add(e.id);return{...e,teile:saubere(x.teile,e)||[],klima:Kuehlung.sauber(x.klima)}}).filter(Boolean);if(!r.length)return null;if(!ids.has('start'))r.unshift(start0());return r};
+let raeume=[start0()],aktiv='start',teile=raeume[0].teile,klima=raeume[0].klima,zur=[],vorw=[],wahl=null,ansicht=null; // ansicht: null | 'teil' | 'teile' | 'kuehl' | 'raeume'
+const verlauf=new Map(); // Rückgängig je Raum
+let spaeter=null,db=null,dbBereit=false,offen=false,schreibt=false,uhr=0,speicherText='Stand wird geladen';
 const KEY='vermessungsraum3d';
-const merkt=()=>{try{localStorage.setItem(KEY,JSON.stringify({teile,klima,offen,zeit:Date.now()}))}catch{}};
+const kern=()=>{const{id,n,l,b,h,tueren}=RAUM;return{id,n,l,b,h,tueren}};
+const ablegen=()=>{raeume=raeume.map(r=>r.id==aktiv?{...kern(),teile,klima}:r)};
+const alles=()=>{ablegen();return JSON.stringify(raeume)};
+const merkt=()=>{try{ablegen();localStorage.setItem(KEY,JSON.stringify({raeume,aktiv,offen,zeit:Date.now()}))}catch{}};
+const TUERWEG=[];
+// Macht einen Raum zum offenen Raum, ohne zu zeichnen
+function stelleRaum(r){Object.assign(RAUM,raumSauber(r));L=RAUM.l;B=RAUM.b;TUERWEG.length=0;for(const t of RAUM.tueren){if(t.zu||t.aussen)continue;const q=tuerLage(RAUM,t);for(let w=0;w<=q.w;w+=5)for(let s=.1;s<=t.breite;s+=.085)TUERWEG.push([q.h[0]+s*(q.d[0]*Math.cos(w*RAD)+q.s[0]*Math.sin(w*RAD)),q.h[1]+s*(q.d[1]*Math.cos(w*RAD)+q.s[1]*Math.sin(w*RAD))])}}
 let lokal=null;try{lokal=JSON.parse(localStorage.getItem(KEY))}catch{}
-if(lokal){const a=saubere(lokal.teile);if(a){teile=a;klima=Kuehlung.sauber(lokal.klima);offen=!!lokal.offen}}
-const abbild=()=>JSON.stringify(teile);
+{const a=leseRaeume(lokal);if(a){raeume=a;offen=!!lokal.offen;if(a.some(r=>r.id==lokal.aktiv))aktiv=lokal.aktiv}const r=raeume.find(r=>r.id==aktiv);teile=r.teile;klima=r.klima;stelleRaum(r)}
+const abbild=()=>JSON.stringify([kern(),teile]);
 let vorher=abbild();
 function fest(){const j=abbild();if(j==vorher)return;zur.push(vorher);if(zur.length>100)zur.shift();vorw=[];vorher=j;speichern();zeichne()}
-function setze(j){teile=JSON.parse(j);vorher=j;if(wahl&&!teile.some(t=>t.id==wahl&&!t.aus)){wahl=null;if(ansicht=='teil')ansicht=null}zeichne();blatt()}
+function setze(j){const[r,t]=JSON.parse(j),neuRaum=JSON.stringify(r)!=JSON.stringify(kern());teile=t;if(neuRaum){stelleRaum(r);baueRaum();ziel=null;if(mann.x>L||mann.y>B)anTuer()}vorher=j;if(wahl&&!teile.some(t=>t.id==wahl&&!t.aus)){wahl=null;if(ansicht=='teil')ansicht=null}zeichne();blatt()}
 function schritt(von,nach){if(!von.length)return;nach.push(abbild());setze(von.pop());speichern()}
 function speichern(){offen=true;merkt();clearTimeout(uhr);uhr=setTimeout(schreibe,600)}
-async function schreibe(){if(!offen||!dbBereit||schreibt)return;schreibt=true;const j=abbild(),kj=JSON.stringify(klima);
- try{await db.doc('plan/aktuell').set({teile:JSON.parse(j),klima:JSON.parse(kj),zeit:Date.now()});geschrieben=j;speicherText='Gespeichert, auf Handy und PC derselbe Stand';if(abbild()==j&&JSON.stringify(klima)==kj){offen=false;merkt()}}
+async function schreibe(){if(!offen||!dbBereit||schreibt)return;schreibt=true;const j=alles();let gut=false;
+ try{await db.doc('plan/aktuell').set({raeume:JSON.parse(j),zeit:Date.now()});gut=true;speicherText='Gespeichert, auf Handy und PC derselbe Stand';if(alles()==j){offen=false;merkt()}}
  catch(e){speicherText='Nur auf diesem Gerät gespeichert'}
- schreibt=false;const s=$('stand');if(s)s.textContent=speicherText;if(offen&&geschrieben==j)uhr=setTimeout(schreibe,300)}
+ schreibt=false;const s=$('stand');if(s)s.textContent=speicherText;if(offen&&gut)uhr=setTimeout(schreibe,300)}
+// Stand vom anderen Gerät übernehmen. Der offene Raum bleibt offen, solange es ihn gibt.
+function uebernimm(fern){if(JSON.stringify(fern)==alles())return;raeume=fern;const r=fern.find(r=>r.id==aktiv);if(!r)return oeffneRaum('start',true);klima=r.klima;const j=JSON.stringify([raumSauber(r),r.teile]);if(j!=abbild())setze(j);else{kuehlKnopf();if(ansicht)blatt()}merkt()}
+// Kam ein Stand an, während man zog oder das Raumfenster offen war, wird er danach übernommen. Eigene neue Änderungen im offenen Raum bleiben.
+function nachholen(){const f=spaeter;spaeter=null;if(!f)return;if(!offen)return uebernimm(f);ablegen();const ich=raeume.find(r=>r.id==aktiv);raeume=f.some(r=>r.id==aktiv)?f.map(r=>r.id==aktiv?ich:r):[...f,ich];merkt()}
 (async()=>{const nur=()=>{if(!dbBereit){speicherText='Nur auf diesem Gerät gespeichert';const s=$('stand');if(s)s.textContent=speicherText}};const t=setTimeout(nur,10000);
  try{db=await window.claude?.use?.('db')}catch{}if(!db)return nur();
- db.doc('plan/aktuell').onSnapshot(s=>{if(s.metadata.fromCache||s.metadata.hasPendingWrites)return;clearTimeout(t);const erst=!dbBereit;dbBereit=true;const d=s.exists?s.data():null,fern=d&&saubere(d.teile);
+ db.doc('plan/aktuell').onSnapshot(s=>{if(s.metadata.fromCache||s.metadata.hasPendingWrites)return;clearTimeout(t);const erst=!dbBereit;dbBereit=true;const d=s.exists?s.data():null,fern=leseRaeume(d);
   speicherText='Gespeichert, auf Handy und PC derselbe Stand';const st=$('stand');if(st)st.textContent=speicherText;
-  if(offen){if(erst&&fern&&lokal?.offen&&lokal.zeit<(d.zeit||0)&&!zur.length){offen=false}else{if(erst&&fern){const f=JSON.stringify(fern);if(f!=abbild())zur.unshift(f)}schreibe();return}}
-  if(fern&&!greift){const kf=Kuehlung.sauber(d.klima);if(JSON.stringify(kf)!=JSON.stringify(klima)){klima=kf;kuehlKnopf();if(ansicht=='kuehl')blatt();merkt()}const j=JSON.stringify(fern);if(j!=abbild()){setze(j);merkt()}}},()=>{dbBereit=false;nur()})})();
+  spaeter=null;if(offen){if(erst&&fern&&lokal?.offen&&lokal.zeit<(d.zeit||0)&&!zur.length){offen=false}else{if(erst&&fern){const f=fern.find(r=>r.id==aktiv),g=f&&JSON.stringify([raumSauber(f),f.teile]);if(g&&g!=abbild())zur.unshift(g)}schreibe();return}}
+  if(fern){if(greift||entwurf)spaeter=fern;else uebernimm(fern)}},()=>{dbBereit=false;nur()})})();
 
 // ---------- Geometrie ----------
 const ecken=e=>{const c=Math.cos(e.dreh*RAD),s=Math.sin(e.dreh*RAD);return[[1,1],[1,-1],[-1,-1],[-1,1]].map(([i,k])=>{const u=i*e.b/2,v=k*e.t/2;return[e.x+u*c+v*s,e.y-u*s+v*c]})};
 const huelle=e=>{const p=ecken(e),x=p.map(q=>q[0]),y=p.map(q=>q[1]);return{x0:Math.min(...x),x1:Math.max(...x),y0:Math.min(...y),y1:Math.max(...y)}};
 function schneidet(a,b){const P=ecken(a),Q=ecken(b);for(const d of[a.dreh,a.dreh+90,b.dreh,b.dreh+90]){const nx=Math.cos(d*RAD),ny=-Math.sin(d*RAD),f=p=>p[0]*nx+p[1]*ny,p=P.map(f),q=Q.map(f);if(Math.min(...p)>=Math.max(...q)-.004||Math.min(...q)>=Math.max(...p)-.004)return false}return true}
 const drin=(e,x,y,r=0)=>{const c=Math.cos(e.dreh*RAD),s=Math.sin(e.dreh*RAD),dx=x-e.x,dy=y-e.y;const u=Math.max(0,Math.abs(dx*c-dy*s)-e.b/2),v=Math.max(0,Math.abs(dx*s+dy*c)-e.t/2);return r?u*u+v*v<r*r:u==0&&v==0};
-const TUERWEG=[];for(let a=0;a<=105;a+=5)for(let r=.1;r<=TUER.breite;r+=.085)TUERWEG.push([TUER.band-r*Math.cos(a*RAD),r*Math.sin(a*RAD)]);
 const imTuerweg=e=>TUERWEG.some(p=>drin(e,...p));
 const sichtbar=()=>teile.filter(t=>!t.aus);
-function probleme(e){const o=sichtbar().filter(t=>t.id!=e.id&&schneidet(e,t)).map(t=>t.n),r=[];if(o.length)r.push('Überschneidet sich mit '+o.join(' und '));if(imTuerweg(e))r.push('Die Hallentür geht nicht mehr ganz auf');if(hoehe(e)>RAUM.h)r.push('Höher als der Raum');const h=huelle(e);if(h.x0<-.004||h.y0<-.004||h.x1>L+.004||h.y1>B+.004)r.push('Passt so nicht in den Raum');return r}
+function probleme(e){const o=sichtbar().filter(t=>t.id!=e.id&&schneidet(e,t)).map(t=>t.n),r=[];if(o.length)r.push('Überschneidet sich mit '+o.join(' und '));if(imTuerweg(e))r.push((RAUM.id=='start'?'Die Hallentür':'Die Tür')+' geht nicht mehr ganz auf');if(hoehe(e)>RAUM.h)r.push('Höher als der Raum');const h=huelle(e);if(h.x0<-.004||h.y0<-.004||h.x1>L+.004||h.y1>B+.004)r.push('Passt so nicht in den Raum');return r}
 const paare=()=>{const s=sichtbar(),r=[];s.forEach((a,i)=>s.slice(i+1).forEach(b=>{if(schneidet(a,b))r.push([a,b])}));return r};
 function halten(e){const h=huelle(e),bx=h.x1-h.x0,by=h.y1-h.y0;e.x=bx>L?L/2:e.x+Math.max(0,-h.x0)-Math.max(0,h.x1-L);e.y=by>B?B/2:e.y+Math.max(0,-h.y0)-Math.max(0,h.y1-B)}
 function einrasten(e){if(e.dreh%90)return;const h=huelle(e),n=sichtbar().filter(t=>t.id!=e.id).map(huelle);
@@ -51,9 +66,13 @@ function abstaende(e){const h=huelle(e),r={l:h.x0,r:L-h.x1,o:h.y0,u:B-h.y1};for(
 // ---------- Szene ----------
 let rend;try{rend=new THREE.WebGLRenderer({antialias:true})}catch{$('warte').textContent='Dieses Gerät kann die 3D-Ansicht nicht anzeigen. Bitte in Chrome oder am PC öffnen.';throw new Error('WebGL fehlt')}
 rend.setPixelRatio(Math.min(devicePixelRatio,2));rend.shadowMap.enabled=true;rend.shadowMap.type=THREE.PCFSoftShadowMap;rend.shadowMap.autoUpdate=false;$('warte').remove();box.append(rend.domElement);
-const sz=new THREE.Scene(),cam=new THREE.PerspectiveCamera(60,1,.05,80);sz.background=new THREE.Color(0xaeb7bc);
-sz.add(new THREE.HemisphereLight(0xffffff,0xdedcd8,.8));{const s=new THREE.DirectionalLight(0xffffff,.34);s.position.set(4,10,4.5);s.target.position.set(6,0,1.7);s.castShadow=true;s.shadow.mapSize.set(2048,2048);s.shadow.bias=-.0008;s.shadow.normalBias=.02;Object.assign(s.shadow.camera,{left:-8,right:8,top:6,bottom:-6,near:1,far:20});sz.add(s,s.target)}
-const raum=raumBauen();sz.add(raum.g);
+const sz=new THREE.Scene(),cam=new THREE.PerspectiveCamera(60,1,.05,220);sz.background=new THREE.Color(0xaeb7bc);
+sz.add(new THREE.HemisphereLight(0xffffff,0xdedcd8,.8));const sonne=new THREE.DirectionalLight(0xffffff,.34);{const s=sonne;s.castShadow=true;s.shadow.mapSize.set(2048,2048);s.shadow.bias=-.0008;s.shadow.normalBias=.02;sz.add(s,s.target)}
+let raum=null;const wandSchilder=new THREE.Group();sz.add(wandSchilder);
+function baueRaum(){if(raum){sz.remove(raum.g);raum.g.traverse(k=>{if(k.isMesh&&k.material.map){k.material.map.dispose();k.material.dispose()}if(k.isMesh&&k.geometry.type=='PlaneGeometry')k.geometry.dispose()})}raum=raumBauen();sz.add(raum.g);
+ const R=Math.hypot(L,B)/2+1.2,c=sonne.shadow.camera;sonne.position.set(L/2-2,10,B/2+2.8);sonne.target.position.set(L/2,0,B/2);Object.assign(c,{left:-R,right:R,top:R,bottom:-R,near:1,far:20+R});c.updateProjectionMatrix();
+ for(const k of[...wandSchilder.children])weg(k);const N=wandNamen(RAUM);if(RAUM.id!='start')for(const[w,x,y]of[['o',L/2,-.32],['u',L/2,B+.32],['l',-.32,B/2],['r',L+.32,B/2]]){const s=schild(N[w]);s.position.set(x,.1,y);wandSchilder.add(s)}
+ raum.decke.visible=raum.hoch.visible=modus=='gehen';wandSchilder.visible=modus!='gehen';document.querySelector('h1').textContent=RAUM.n;rend.shadowMap.needsUpdate=true}
 const grup=new THREE.Group();sz.add(grup);const karte=new Map();
 const rahmen=new THREE.LineSegments(new THREE.EdgesGeometry(WUERFEL),new THREE.LineBasicMaterial({color:0x0a6cff,depthTest:false,transparent:true}));rahmen.renderOrder=8;
 const platte=new THREE.Mesh(WUERFEL,new THREE.MeshBasicMaterial({color:0x0a6cff,transparent:true,opacity:.28,depthWrite:false}));const wg=new THREE.Group();wg.add(rahmen,platte);wg.visible=false;sz.add(wg);
@@ -81,7 +100,11 @@ function markiere(){konflikte();const e=teile.find(t=>t.id==wahl&&!t.aus);wg.vis
  groesse();neu()}
 
 // ---------- Kamera ----------
-const mann={x:4.45,y:1.45,a:.16,n:-.13,h:1.65},flug={a:0,e:1.25,x:L/2,y:B/2,z:1};let modus='gehen',grenz=0;
+const mann={x:1,y:1,a:0,n:-.13,h:1.65},flug={a:0,e:1.25,x:L/2,y:B/2,z:1};let modus='gehen';
+// Man startet innen vor der ersten offenen Tür mit Blick in den Raum
+function anTuer(){mann.n=-.13;if(RAUM.id=='start'&&L==11.9&&B==3.8)return Object.assign(mann,{x:4.45,y:1.45,a:.16});const t=RAUM.tueren.find(t=>!t.zu)||RAUM.tueren[0],q=t&&tuerLage(RAUM,t);let x=L/2,y=B/2;if(q){const m=t.wand=='o'||t.wand=='u'?B:L,s=Math.min(1.3,m/2);x=klemm(q.a[0]+q.u[0]*t.breite/2+q.n[0]*s,.4,L-.4);y=klemm(q.a[1]+q.u[1]*t.breite/2+q.n[1]*s,.4,B-.4)}
+ if(besetzt(x,y)){let b=1e9,z=[x,y];for(let i=.3;i<L-.2;i+=.15)for(let k=.3;k<B-.2;k+=.15){const d=Math.hypot(i-x,k-y);if(d<b&&!besetzt(i,k)){b=d;z=[i,k]}}[x,y]=z}
+ mann.x=x;mann.y=y;const dx=L/2-x,dy=B/2-y;mann.a=Math.hypot(dx,dy)>.3?Math.atan2(dy,dx):L>=B?0:Math.PI/2}
 if(eng())flug.a=Math.PI/2;
 function abstand(){const as=cam.aspect,t=Math.tan(cam.fov/2*RAD),q=Math.abs(Math.cos(flug.a)),lx=L*q+B*(1-q)+.6,lz=B*q+L*(1-q)+1.2;return Math.max(lx/2/t/as,lz/2/t)*1.2/flug.z}
 function kamera(){if(modus=='gehen'){cam.position.set(mann.x,mann.h,mann.y);const c=Math.cos(mann.n);cam.lookAt(mann.x+Math.cos(mann.a)*c,mann.h+Math.sin(mann.n),mann.y+Math.sin(mann.a)*c)}
@@ -93,19 +116,20 @@ let ueber=null; // Übersicht, zu der „Fertig“ zurückführt
 function zurueckGehen(){if(ueber&&modus=='oben'){fahre();Object.assign(flug,ueber);ueber=null;return neu()}ueber=null;if(!vonGehen||modus!='oben')return;vonGehen=false;setModus('gehen')}
 function groesse(){const H=box.clientHeight,p=2*Math.tan(cam.fov/2*RAD)*(eng()?21:25)/H;sz.traverse(o=>{if(o.userData.schild===1)o.scale.set(o.userData.w*p,p,1)})}
 function passen(){const w=box.clientWidth,h=box.clientHeight;if(!w||!h)return;rend.setSize(w,h);cam.aspect=w/h;cam.fov=modus=='gehen'?(w<h?76:60):42;cam.updateProjectionMatrix();groesse();neu()}
-function setModus(m){if(m!=modus)fahre();modus=m;$('gehen').setAttribute('aria-pressed',m=='gehen');$('oben').setAttribute('aria-pressed',m=='oben');$('pad').hidden=m!='gehen';raum.decke.visible=raum.hoch.visible=m=='gehen';ich.visible=m!='gehen';ziel=null;tasten.clear();passen();markiere()}
+function setModus(m){if(m!=modus)fahre();modus=m;$('gehen').setAttribute('aria-pressed',m=='gehen');$('oben').setAttribute('aria-pressed',m=='oben');$('pad').hidden=m!='gehen';$('tat').className=m=='gehen'?'':'breit';raum.decke.visible=raum.hoch.visible=m=='gehen';ich.visible=wandSchilder.visible=m!='gehen';ziel=null;tasten.clear();passen();markiere()}
 let bildNr=0,alt=0;const neu=()=>{if(!bildNr)bildNr=requestAnimationFrame(bild)};
 
 // ---------- Gehen ----------
 const tasten=new Set();let ziel=null;
-const besetzt=(x,y,r=.2)=>{if(y>=.0){if(x<r||x>L-r||y>B-r)return true;if(y<r&&!(x>TUER.band-TUER.breite+.12&&x<TUER.band-.12))return true}
- else{if(y<-3||x<-1||x>L+1)return true;if(y>-r-.05&&!(x>TUER.band-TUER.breite+.12&&x<TUER.band-.12))return true}
+// Innen frei, durch offene Türen und draußen bis 3 m um den Raum
+const imTor=(x,y,r)=>RAUM.tueren.some(t=>{if(t.zu)return false;const q=tuerLage(RAUM,t),dx=x-q.a[0],dy=y-q.a[1],s=dx*q.u[0]+dy*q.u[1],n=dx*q.n[0]+dy*q.n[1];return s>.12&&s<t.breite-.12&&n>-r-.1&&n<r+.05});
+const besetzt=(x,y,r=.2)=>{if((x<r||x>L-r||y<r||y>B-r)&&!imTor(x,y,r)){const d=r+.05;if(!(x<-d||x>L+d||y<-d||y>B+d)||x<-3||y<-3||x>L+3||y>B+3)return true}
  return sichtbar().some(t=>drin(t,x,y,r))};
 // Weite Schritte (Finger, Mausrad) in kleine teilen, sonst springt man durch Wände
 function geh(dx,dy){const n=Math.ceil(Math.hypot(dx,dy)/.08)||1;let ok=false;for(let i=0;i<n;i++){if(!schrittchen(dx/n,dy/n))break;ok=true}return ok}
-function schrittchen(dx,dy){const n=[mann.x+dx,mann.y+dy];const jetzt=besetzt(mann.x,mann.y);if(jetzt){mann.x=klemm(n[0],.05,L-.05);mann.y=klemm(n[1],-3,B-.05);return true}
+function schrittchen(dx,dy){const n=[mann.x+dx,mann.y+dy];const jetzt=besetzt(mann.x,mann.y);if(jetzt){const i=mann.x>=0&&mann.x<=L&&mann.y>=0&&mann.y<=B,m=i?-.05:2.9;mann.x=klemm(n[0],-m,L+m);mann.y=klemm(n[1],-m,B+m);return true}
  if(!besetzt(...n)){[mann.x,mann.y]=n;return true}if(Math.abs(dx)>1e-4&&!besetzt(n[0],mann.y)){mann.x=n[0];return true}if(Math.abs(dy)>1e-4&&!besetzt(mann.x,n[1])){mann.y=n[1];return true}return false}
-function wegSuchen(zx,zy){const S=.1,X0=-1,Y0=-3,NX=Math.round((L+2)/S)+1,NY=Math.round((B+3)/S)+1,ix=v=>Math.round((v-X0)/S),iy=v=>Math.round((v-Y0)/S),frei=new Int8Array(NX*NY).fill(-1);
+function wegSuchen(zx,zy){const S=.1,X0=-3,Y0=-3,NX=Math.round((L+6)/S)+1,NY=Math.round((B+6)/S)+1,ix=v=>Math.round((v-X0)/S),iy=v=>Math.round((v-Y0)/S),frei=new Int8Array(NX*NY).fill(-1);
  const ok=(i,k)=>{if(i<0||k<0||i>=NX||k>=NY)return 0;const c=k*NX+i;if(frei[c]<0)frei[c]=besetzt(X0+i*S,Y0+k*S,.2)?0:1;return frei[c]};
  let s0=null,bd=9;for(let i=-4;i<=4;i++)for(let k=-4;k<=4;k++){const a=ix(mann.x)+i,b=iy(mann.y)+k,d=i*i+k*k;if(ok(a,b)&&(!s0||d<bd)){bd=d;s0=[a,b]}}if(!s0)return null;
  const vor=new Int32Array(NX*NY).fill(-1),q=[s0[1]*NX+s0[0]];vor[q[0]]=q[0];let best=q[0],b0=1e9;
@@ -128,7 +152,7 @@ let namen=true;
 const strahl=new THREE.Raycaster(),finger=new Map();let greift=null,start=null,zwei=null;
 const richte=(x,y)=>strahl.setFromCamera(new THREE.Vector2(x/box.clientWidth*2-1,1-y/box.clientHeight*2),cam);
 function trifft(x,y){richte(x,y);const o=[];grup.traverse(k=>{if(k.isMesh)o.push(k)});const h=strahl.intersectObjects(o)[0];if(!h)return null;let g=h.object;while(!g.userData.id)g=g.parent;return{id:g.userData.id,p:h.point,d:h.distance}}
-const aufEbene=(x,y,h)=>{richte(x,y);const p=new THREE.Vector3();return strahl.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),-h),p)&&p.distanceTo(cam.position)<30?p:null};
+const aufEbene=(x,y,h)=>{richte(x,y);const p=new THREE.Vector3();return strahl.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),-h),p)&&p.distanceTo(cam.position)<(modus=='oben'?200:30)?p:null};
 const px=v=>{v.project(cam);return[(v.x+1)/2*box.clientWidth,(1-v.y)/2*box.clientHeight]};
 function amRing(x,y){const e=teil();if(!e||!ring.visible)return null;const R=radius(e),o=hoehe(e)+.03,w=e.dreh*RAD,g=px(new THREE.Vector3(e.x+Math.sin(w)*R,o,e.y+Math.cos(w)*R));const p=aufEbene(x,y,o);if(!p)return null;const d=Math.hypot(p.x-e.x,p.z-e.y);
  let nah=Math.hypot(g[0]-x,g[1]-y)<32;if(!nah&&Math.abs(d-R)<.4&&d>0){const q=px(new THREE.Vector3(e.x+(p.x-e.x)/d*R,o,e.y+(p.z-e.y)/d*R));nah=Math.hypot(q[0]-x,q[1]-y)<14}
@@ -148,16 +172,16 @@ box.addEventListener('pointermove',e=>{const f=finger.get(e.pointerId);if(!f){if
   g.e.x=klemm(nx,-2,L+2);g.e.y=klemm(ny,-2,B+2);halten(g.e);einrasten(g.e);g.e.x=rund(g.e.x*10)/10;g.e.y=rund(g.e.y*10)/10;halten(g.e);stelle(g.e);markiere();warnung();rend.shadowMap.needsUpdate=true;return neu()}
  if(modus=='gehen'){const k=cam.fov*RAD/box.clientHeight;mann.a-=dx*k*1.15;mann.n=klemm(mann.n+dy*k,-1.35,1.2);if(ziel)ziel.dreht=false}
  else if(start.rechts||e.shiftKey)schiebeBild(dx,dy);else{flug.a-=dx*.006;flug.e=klemm(flug.e+dy*.005,.2,1.5707)}neu()});
-function loslassen(){if(!greift)return;const e=greift.e;greift=null;fest();blatt();markiere();
+function loslassen(){if(!greift)return;const e=greift.e;greift=null;fest();nachholen();blatt();markiere();
  if(modus=='oben'){const[x,y]=px(new THREE.Vector3(e.x,.5,e.y)),w=box.clientWidth,h=box.clientHeight;if(x<w*.15||x>w*.85||y<h*.18||y>h*.85){fahre();flug.x=klemm(e.x,1,L-1);flug.y=klemm(e.y,.8,B-.8);neu()}}}
-function ende(e){if(!finger.delete(e.pointerId))return;zwei=null;const s=start;if(!s)return;start=null;if(greift&&s.weit)return loslassen();if(greift){greift=null;markiere()}if(e.type!='pointerup'||s.weit||s.rechts||performance.now()-s.zeit>700)return;
+function ende(e){if(!finger.delete(e.pointerId))return;zwei=null;const s=start;if(!s)return;start=null;if(greift&&s.weit)return loslassen();if(greift){greift=null;nachholen();markiere()}if(e.type!='pointerup'||s.weit||s.rechts||performance.now()-s.zeit>700)return;
  if(s.treffer){if(s.treffer.id!=wahl)waehle(s.treffer.id);return}if(wahl||ansicht)return schliesse();
  if(modus=='gehen'){const p=aufEbene(e.clientX,e.clientY,0);if(p){const w=wegSuchen(p.x,p.z);if(w&&w.length){ziel={weg:w,dreht:true};neu()}}}}
 box.addEventListener('pointerup',ende);box.addEventListener('pointercancel',ende);
 box.addEventListener('wheel',e=>{e.preventDefault();if(modus=='oben')flug.z=klemm(flug.z*Math.exp(-e.deltaY*.0012),.6,5);else{const s=-klemm(e.deltaY,-120,120)*.003;geh(Math.cos(mann.a)*s,Math.sin(mann.a)*s)}neu()},{passive:false});
 for(const b of $('pad').children){const t=b.dataset.t;b.onpointerdown=e=>{e.preventDefault();try{b.setPointerCapture(e.pointerId)}catch{}tasten.add(t);b.classList.add('an');neu()};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>{tasten.delete(t);b.classList.remove('an')};b.oncontextmenu=e=>e.preventDefault();b.onclick=e=>{if(e.detail)return;tasten.add(t);neu();setTimeout(()=>tasten.delete(t),250)}}
 const TASTE={ArrowUp:'v',ArrowDown:'z',ArrowLeft:'dl',ArrowRight:'dr',KeyW:'v',KeyS:'z',KeyA:'l',KeyD:'r',KeyQ:'dl',KeyE:'dr'};
-addEventListener('keydown',e=>{if(!$('plan').hidden){if(e.key=='Escape')schliessePlan();return}if(/INPUT|SELECT/.test(e.target.tagName)){if(e.key=='Enter')e.target.blur();return}
+addEventListener('keydown',e=>{if(!$('plan').hidden){if(e.key=='Escape')schliessePlan();return}if(!$('db').hidden||!$('rd').hidden)return;if(/INPUT|SELECT/.test(e.target.tagName)){if(e.key=='Enter')e.target.blur();return}
  if(e.ctrlKey||e.metaKey){const k=e.key.toLowerCase();if(k=='z'){e.preventDefault();e.shiftKey?$('vor').click():$('zurueck').click()}if(k=='y'){e.preventDefault();$('vor').click()}return}
  const t=TASTE[e.code];if(t&&modus=='gehen'){e.preventDefault();tasten.add(t);neu()}else if(e.key=='Escape')schliesse();else if(e.key=='Delete'&&wahl)entferne(wahl);else if(e.code=='KeyR'&&wahl)drehe(e.shiftKey?-90:90)});
 addEventListener('keyup',e=>tasten.delete(TASTE[e.code]));addEventListener('blur',()=>tasten.clear());
@@ -173,7 +197,7 @@ function blende(id){const e=teile.find(t=>t.id==id);if(e.aus)delete e.aus;else e
 function platz(e,zx,zy){const o=sichtbar(),k=[];for(let x=.1;x<L;x+=.1)for(let y=.1;y<B;y+=.1)k.push([Math.hypot(x-zx,y-zy),x,y]);k.sort((a,b)=>a[0]-b[0]);
  const probe=d=>{const p={...e,dreh:d};for(const[w,x,y]of k){p.x=x;p.y=y;halten(p);if(Math.hypot(p.x-x,p.y-y)>.25)continue;if(o.some(t=>schneidet(p,t))||imTuerweg(p)||modus=='gehen'&&drin(p,mann.x,mann.y,.35))continue;return{x:rund(p.x),y:rund(p.y),dreh:d,w}}};
  const r=[probe(e.dreh),probe((e.dreh+90)%360)].filter(Boolean).sort((a,b)=>a.w-b.w)[0];if(r){delete r.w;Object.assign(e,r);return true}e.x=zx;e.y=zy;halten(e);return false}
-function dazu(v){const e=sauber({...v,id:'t'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),x:1,y:1,dreh:v.dreh??0});const n=e.n;let i=2;while(teile.some(t=>t.n==e.n))e.n=n.replace(/ \d+$/,'')+' '+i++;
+function dazu(v){if(teile.length>=MEHR_TEILE)return melde('Mehr als '+MEHR_TEILE+' Teile passen nicht in einen Raum.');const e=sauber({...v,id:'t'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),x:1,y:1,dreh:v.dreh??0});const n=e.n;let i=2;while(teile.some(t=>t.n==e.n))e.n=n.replace(/ \d+$/,'')+' '+i++;
  const z=v.x!=null?[v.x,v.y]:modus=='gehen'?[klemm(mann.x+Math.cos(mann.a)*2,0,L),klemm(mann.y+Math.sin(mann.a)*2,0,B)]:[flug.x,flug.y];const frei=platz(e,...z);teile.push(e);fest();waehle(e.id);
  if(modus=='gehen'){const dx=e.x-mann.x,dy=e.y-mann.y;mann.a=Math.atan2(dy,dx);mann.n=-klemm(.9/Math.max(.8,Math.hypot(dx,dy)),.1,.6)}const heiz=Kuehlung.abwaerme(e)[0];melde(frei?e.n+' steht im Raum. '+(heiz?`Es gibt bis ${heiz} W Wärme ab, der Raum braucht jetzt ${Kuehlung.kw(Kuehlung.rechne(teile,klima).leistung*1000)} kW Kühlung.`:'Zieh es an seinen Platz.'):'Für '+e.n+' ist kein freier Platz da. Schieb es selbst hin.');neu()}
 function kuehlKnopf(){$('kuehl').textContent=`Kühlung ${Kuehlung.kw(Kuehlung.rechne(teile,klima).leistung*1000)} kW`}
@@ -181,11 +205,11 @@ function stelleKlima(k,v){klima=Kuehlung.sauber({...klima,[k]:v});speichern();ku
 function kuehlBlatt(b){const r=Kuehlung.rechne(teile,klima),K=Kuehlung.kw,da=sichtbar().filter(t=>Kuehlung.abwaerme(t)[0]).sort((x,y)=>Kuehlung.abwaerme(y)[0]-Kuehlung.abwaerme(x)[0]);
  b.append(el('div',{className:'grad',role:'group',ariaLabel:'Raumtemperatur'},...[20,21,22,23].map(g=>el('button',{ariaPressed:String(klima.soll==g),onclick:()=>stelleKlima('soll',g)},g+' °C'))),
   el('p',{className:'gross'},K(r.leistung*1000)+' kW'),el('p',{style:'margin:0'},`Kühlleistung braucht der Raum, um bei ${klima.halle.toLocaleString('de-DE')} °C in der Halle ${klima.soll} °C zu halten.`),
-  el('p',{className:'klein'},`Darin stecken 15 % Reserve. Bei zwei Deckengeräten sind das je ${K(r.leistung*500)} kW. Im üblichen Betrieb fallen etwa ${K(r.normal)} kW an.`),
+  el('p',{className:'klein'},`Darin stecken 15 % Reserve. ${klimaOrte(RAUM).length>1?`Bei ${klimaOrte(RAUM).length} Deckengeräten sind das je ${K(r.leistung*1000/klimaOrte(RAUM).length)} kW. `:''}Im üblichen Betrieb fallen etwa ${K(r.normal)} kW an.`),
   ...Kuehlung.grenzen(teile,klima.soll).map(t=>el('p',{className:'warn'},t)));
  const top=Math.max(...r.zeilen.map(z=>Math.abs(z[1])),1);b.append(el('h3',{},'Woher die Wärme kommt'),...r.zeilen.map(([n,w])=>el('div',{className:'last'},el('span',{},n),el('b',{},K(w)+' kW'),el('i',{style:`width:${Math.max(0,w)/top*100}%`}))));
- const f=(k,t,w)=>el('label',{},t,el('input',{id:'k-'+k,inputMode:'decimal',value:String(w).replace('.',','),onchange(){const v=this.value.trim().replace(',','.');stelleKlima(k,k=='personen'&&v===''?null:Number.isFinite(+v)&&v!==''?+v:klima[k])}}));
- b.append(el('h3',{},'Anpassen'),el('div',{className:'masse',style:'grid-template-columns:1fr 1fr'},f('halle','Halle im Sommer °C',klima.halle),f('personen','Personen',r.pers),f('licht','Beleuchtung W',klima.licht),f('wechsel','Luftwechsel je Stunde',klima.wechsel)),
+ const f=(k,t,w)=>el('label',{},t,el('input',{id:'k-'+k,inputMode:'decimal',value:String(w).replace('.',','),onchange(){const v=this.value.trim().replace(',','.');stelleKlima(k,(k=='personen'||k=='licht')&&v===''?null:Number.isFinite(+v)&&v!==''?+v:klima[k])}}));
+ b.append(el('h3',{},'Anpassen'),el('div',{className:'masse',style:'grid-template-columns:1fr 1fr'},f('halle','Halle im Sommer °C',klima.halle),f('personen','Personen',r.pers),f('licht','Beleuchtung W',r.licht),f('wechsel','Luftwechsel je Stunde',klima.wechsel)),
   el('h3',{},'Geräte'),el('ul',{},...da.map(e=>el('li',{},el('button',{onclick:()=>{massOffen=true;waehle(e.id)}},e.n),el('button',{ariaLabel:'Abwärme ändern: '+e.n,onclick:()=>{massOffen=true;waehle(e.id)}},(Kuehlung.belegt(e)?'':'ca. ')+Kuehlung.abwaerme(e)[0].toLocaleString('de-DE')+' W')))),
   el('p',{className:'klein'},'Überschlag, keine Berechnung nach VDI 2078. Werte mit „ca.“ sind angenommen, die anderen kommen vom Hersteller oder von dir. Beim O-Inspect ist es das Datenblatt vom Nachfolger. Angenommen sind auch Beleuchtung, Luftwechsel, Hallentemperatur und der Wärmedurchgang der Wände. Sonne auf den Raum ist nicht enthalten.'),
   el('p',{className:'klein'},'Zeiss erlaubt höchstens 1 Grad Schwankung je Stunde. Das Gerät muss dafür stufenlos regeln und darf nicht auf die Maschinen blasen.'))}
@@ -199,18 +223,19 @@ function blatt(){const b=$('blatt'),alt=b.dataset.a,roll=b.scrollTop;b.dataset.a
   if(massOffen){const h=huelle(e),f=(id,t,w,tu)=>el('label',{},t,el('input',{id:'f-'+id,inputMode:'decimal',value:w,onchange(){const v=parseFloat(this.value.replace(',','.'));if(Number.isFinite(v)){tu(v);const s=sauber(e);if(s)Object.assign(e,s);halten(e);fest()}blatt()}}));
    const x=el('div',{className:'masse'},el('label',{className:'breit'},'Name',el('input',{id:'f-n',maxLength:40,value:e.n,onchange(){e.n=this.value.trim()||e.n;fest();blatt()}})),
     f('b','Breite cm',cm(e.b),v=>e.b=v/100),f('t','Tiefe cm',cm(e.t),v=>e.t=v/100),f('h',e.typ=='tisch'?'Tischhöhe cm':'Höhe cm',cm(e.h),v=>e.h=v/100),
-    f('x','Bürowand cm',cm(h.x0),v=>e.x+=v/100-h.x0),f('y','Hallenwand cm',cm(h.y0),v=>e.y+=v/100-h.y0),f('d','Winkel Grad',e.dreh,v=>e.dreh=(Math.round(v)%360+360)%360),el('label',{className:'breit'},'Abwärme in Watt',el('input',{id:'f-w',inputMode:'numeric',value:Kuehlung.abwaerme(e)[0],onchange(){const v=parseFloat(this.value.replace(',','.'));if(Number.isFinite(v)&&v>=0)e.w=Math.min(50000,Math.round(v));else delete e.w;fest();blatt()}})));
+    f('x',wandNamen(RAUM).l+' cm',cm(h.x0),v=>e.x+=v/100-h.x0),f('y',wandNamen(RAUM).o+' cm',cm(h.y0),v=>e.y+=v/100-h.y0),f('d','Winkel Grad',e.dreh,v=>e.dreh=(Math.round(v)%360+360)%360),el('label',{className:'breit'},'Abwärme in Watt',el('input',{id:'f-w',inputMode:'numeric',value:Kuehlung.abwaerme(e)[0],onchange(){const v=parseFloat(this.value.replace(',','.'));if(Number.isFinite(v)&&v>=0)e.w=Math.min(50000,Math.round(v));else delete e.w;fest();blatt()}})));
    if(e.typ=='tisch'){const s=el('select',{id:'f-g',onchange(){if(this.value)e.g=this.value;else delete e.g;fest();blatt()}},...Object.entries(GERAETE).map(([k,n])=>el('option',{value:k,selected:(e.g||'')==k},n)));x.append(el('label',{className:'breit'},'Auf dem Tisch',s));
     const u=(k,a,z)=>el('button',{style:'background:var(--grau)',onclick(){if(e[k])delete e[k];else e[k]=1;fest();blatt()}},e[k]?a:z);x.append(el('div',{className:'knoepfe breit',style:'margin:0;grid-template-columns:1fr 1fr'},u('pc','Bildschirm weg','Bildschirm dazu'),u('stuhl','Stuhl weg','Stuhl dazu'),...(e.g?[u('sp','Gerät links/rechts tauschen','Gerät links/rechts tauschen')]:[])))}
    b.append(x)}warnung()}
+ if(ansicht=='raeume'){kopf('Räume');raumListe(b)}
  if(ansicht=='kuehl'){kopf('Kühlung');kuehlBlatt(b)}
- if(ansicht=='teile'){kopf('Teile im Raum');b.append(el('p',{id:'stand',className:'klein'},speicherText));b.append(el('ul',{},...teile.map(e=>el('li',{className:e.aus?'aus':''},el('button',{onclick:()=>{if(e.aus)return blende(e.id);waehle(e.id);if(modus=='gehen'){const w=wegSuchen(e.x+Math.sin(e.dreh*RAD)*(e.t/2+1.1),e.y+Math.cos(e.dreh*RAD)*(e.t/2+1.1));if(w&&w.length){[mann.x,mann.y]=w.at(-1)}mann.a=Math.atan2(e.y-mann.y,e.x-mann.x);mann.n=-.28;neu()}}},e.n),el('button',{onclick:()=>blende(e.id),ariaLabel:(e.aus?'Einblenden: ':'Ausblenden: ')+e.n},e.aus?'Einblenden':'Ausblenden'),el('button',{onclick:()=>entferne(e.id),ariaLabel:'Entfernen: '+e.n},'Entfernen')))),
-  el('div',{className:'knoepfe'},el('button',{onclick(){namen=!namen;neu();blatt()}},namen?'Namen ausblenden':'Namen einblenden'),el('button',{onclick(){teile=saubere(AUSGANG);wahl=null;fest();blatt();melde('Der Ausgangsplan steht wieder. Oben mit dem Pfeil holst du deinen Stand zurück.')}},'Ausgangsplan')))}
+ if(ansicht=='teile'){kopf('Teile im Raum');if(!teile.length)b.append(el('p',{},'Hier steht noch nichts. Mit „Hinzufügen“ stellst du Geräte und Möbel hinein.'));b.append(el('p',{id:'stand',className:'klein'},speicherText));b.append(el('ul',{},...teile.map(e=>el('li',{className:e.aus?'aus':''},el('button',{onclick:()=>{if(e.aus)return blende(e.id);waehle(e.id);if(modus=='gehen'){const w=wegSuchen(e.x+Math.sin(e.dreh*RAD)*(e.t/2+1.1),e.y+Math.cos(e.dreh*RAD)*(e.t/2+1.1));if(w&&w.length){[mann.x,mann.y]=w.at(-1)}mann.a=Math.atan2(e.y-mann.y,e.x-mann.x);mann.n=-.28;neu()}}},e.n),el('button',{onclick:()=>blende(e.id),ariaLabel:(e.aus?'Einblenden: ':'Ausblenden: ')+e.n},e.aus?'Einblenden':'Ausblenden'),el('button',{onclick:()=>entferne(e.id),ariaLabel:'Entfernen: '+e.n},'Entfernen')))),
+  el('div',{className:'knoepfe'},el('button',{onclick(){namen=!namen;neu();blatt()}},namen?'Namen ausblenden':'Namen einblenden'),RAUM.id=='start'?el('button',{onclick(){const r=start0();stelleRaum(r);teile=r.teile;wahl=null;baueRaum();fest();blatt();melde('Der Ausgangsplan steht wieder. Oben mit dem Pfeil holst du deinen Stand zurück.')}},'Ausgangsplan'):el('button',{disabled:!teile.length,onclick(){teile=[];wahl=null;fest();blatt();melde('Der Raum ist leer. Oben mit dem Pfeil holst du alles zurück.')}},'Raum leeren')))}
  if(alt==b.dataset.a)b.scrollTop=roll;unten()}
 function unten(){const b=$('blatt');document.body.style.setProperty('--b',!b.hidden&&eng()?b.offsetHeight+'px':'0px')}
 new ResizeObserver(unten).observe($('blatt'));
 $('zurueck').onclick=()=>schritt(zur,vorw);$('vor').onclick=()=>schritt(vorw,zur);$('gehen').onclick=()=>{vonGehen=false;ueber=null;setModus('gehen')};$('oben').onclick=()=>{vonGehen=false;ueber=null;if(modus=='oben'){fahre();flug.e=1.5707;flug.a=innerWidth<innerHeight?Math.PI/2:0;flug.x=L/2;flug.y=B/2;flug.z=1;neu()}else{flug.e=1.25;flug.a=innerWidth<innerHeight?Math.PI/2:0;flug.x=L/2;flug.y=B/2;flug.z=1;setModus('oben')}};
-$('neu').onclick=oeffneDb;$('kuehl').onclick=()=>{wahl=null;markiere();ansicht=ansicht=='kuehl'?null:'kuehl';blatt()};$('teile').onclick=()=>{wahl=null;markiere();ansicht=ansicht=='teile'?null:'teile';blatt()};
+$('neu').onclick=oeffneDb;$('kuehl').onclick=()=>{wahl=null;markiere();ansicht=ansicht=='kuehl'?null:'kuehl';blatt()};$('raeume').onclick=()=>{wahl=null;markiere();ansicht=ansicht=='raeume'?null:'raeume';blatt()};$('teile').onclick=()=>{wahl=null;markiere();ansicht=ansicht=='teile'?null:'teile';blatt()};
 // ---------- Gerätedatenbank ----------
 const EIGEN={typ:'kasten',n:'Neues Gerät',b:1,t:1,h:1.5},glatt=s=>s.toLowerCase().replace(/ß/g,'ss').replace(/ae/g,'ä').replace(/oe/g,'ö').replace(/ue/g,'ü').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
 const zahlen=v=>[v.b,v.t,v.h].map(x=>(Math.round(x*1000)/10).toLocaleString('de-DE')).join('\u00a0× ')+'\u00a0cm';
@@ -219,11 +244,11 @@ let gruppe='',karten=null,bildUhr=0;
 function bilder(){let r;try{r=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true})}catch{return}r.setSize(300,210,false);const s=new THREE.Scene(),c=new THREE.PerspectiveCamera(28,300/210,.05,40),l=new THREE.DirectionalLight(0xffffff,.75);l.position.set(2,4,3);s.add(new THREE.HemisphereLight(0xffffff,0xb8bec4,.72),l);
  const los=karten.slice();const mach=()=>{const t=performance.now();do{const k=los.shift();if(!k){r.dispose();r.forceContextLoss();return}const v=k.v,g=new THREE.Group();if(v.auf)forme(g,v.k,v.b,v.t,v.h);else g.add(modell(teilAus(v)));s.add(g);
   const q=new THREE.Box3().setFromObject(g),m=q.getCenter(new THREE.Vector3()),R=q.getSize(new THREE.Vector3()).length()/2,d=R/Math.sin(14*RAD)*1.02;c.position.set(m.x+d*.5,m.y+d*.38,m.z+d*.78);c.lookAt(m);r.render(s,c);k.img.src=r.domElement.toDataURL('image/webp',.85);s.remove(g)}while(performance.now()-t<12);bildUhr=setTimeout(mach,0)};mach()}
-function baueDb(){karten=[];for(const[g,l]of GRUPPEN)for(const v of l){const w=Kuehlung.abwaerme({...teilAus(v),pc:0})[0],hoch=v.h>RAUM.h,img=el('img',{alt:'',width:300,height:210}),t=v.auf?teilAus(v):null;
-  const k=el('button',{className:'karte',onclick:()=>{schliesseDb();dazu(teilAus(v))}},img,el('b',{},v.n),el('span',{},v.s+(t?`. Kommt mit Tisch ${cm(t.b)} × ${cm(t.t)} cm`:'')),el('small',{},(v.typ=='tisch'?'Tisch ':'')+(v.q?.includes('m')||v.typ=='tisch'||v.typ&&!v.q?'':'ca. ')+zahlen(v)+(w?`, ${v.q?.includes('w')?'':'ca. '}${w.toLocaleString('de-DE')}\u00a0W`:'')),...(hoch?[el('em',{},'Zu hoch für den Raum (2,70 m)')]:[]));
-  karten.push({v,g,k,img,such:glatt([g,v.n,v.s].join(' '))})}
+function baueDb(){karten=[];for(const[g,l]of GRUPPEN)for(const v of l){const w=Kuehlung.abwaerme({...teilAus(v),pc:0})[0],hoch=el('em',{hidden:true}),img=el('img',{alt:'',width:300,height:210}),t=v.auf?teilAus(v):null;
+  const k=el('button',{className:'karte',onclick:()=>{schliesseDb();dazu(teilAus(v))}},img,el('b',{},v.n),el('span',{},v.s+(t?`. Kommt mit Tisch ${cm(t.b)} × ${cm(t.t)} cm`:'')),el('small',{},(v.typ=='tisch'?'Tisch ':'')+(v.q?.includes('m')||v.typ=='tisch'||v.typ&&!v.q?'':'ca. ')+zahlen(v)+(w?`, ${v.q?.includes('w')?'':'ca. '}${w.toLocaleString('de-DE')}\u00a0W`:'')),hoch);
+  karten.push({v,g,k,img,hoch,such:glatt([g,v.n,v.s].join(' '))})}
  $('dbchips').append(...['',...GRUPPEN.map(g=>g[0])].map(g=>el('button',{onclick(){gruppe=g;filter();$('dbliste').scrollTop=0}},g||'Alle')));bilder()}
-function filter(){const w=glatt($('dbsuche').value.trim()).split(/\s+/).filter(Boolean),li=$('dbliste');[...$('dbchips').children].forEach(c=>c.setAttribute('aria-pressed',String(c.textContent==(gruppe||'Alle'))));li.replaceChildren();let zahl=0;
+function filter(){const w=glatt($('dbsuche').value.trim()).split(/\s+/).filter(Boolean),li=$('dbliste');[...$('dbchips').children].forEach(c=>c.setAttribute('aria-pressed',String(c.textContent==(gruppe||'Alle'))));li.replaceChildren();let zahl=0;for(const k of karten){const e=k.v.h+(k.v.auf?.85:0)>RAUM.h;k.hoch.hidden=!e;k.hoch.textContent=e?`Zu hoch für den Raum (${meter(RAUM.h)})`:''}
  for(const[g]of GRUPPEN){if(gruppe&&g!=gruppe)continue;const t=karten.filter(k=>k.g==g&&w.every(x=>k.such.includes(x)));if(!t.length)continue;zahl+=t.length;li.append(el('h3',{},g),el('div',{className:'karten'},...t.map(k=>k.k)))}
  const s=$('dbsuche').value.trim().slice(0,40);if(!zahl)li.append(el('p',{},gruppe&&karten.some(k=>w.every(x=>k.such.includes(x)))?`In „${gruppe}“ gibt es dazu nichts, unter „Alle“ schon.`:'Das steht noch nicht in der Datenbank. Du kannst es als eigenes Gerät anlegen und Maße und Watt eintragen.'));
  $('dbeigen').textContent=s&&!zahl?`„${s}“ als eigenes Gerät anlegen`:'Eigenes Gerät anlegen';$('dbzahl').textContent=zahl==1?'1 Eintrag':zahl+' Einträge'}
@@ -231,17 +256,58 @@ function oeffneDb(){wahl=null;ansicht=null;markiere();blatt();if(!karten)baueDb(
 function schliesseDb(){$('db').hidden=true;box.focus({preventScroll:true})}
 $('dbsuche').oninput=()=>{filter();$('dbliste').scrollTop=0};$('dbzu').onclick=schliesseDb;$('db').addEventListener('keydown',e=>{e.stopPropagation();if(e.key=='Escape')schliesseDb()});$('db').onclick=e=>{if(e.target==$('db'))schliesseDb()};
 $('dbeigen').onclick=()=>{const s=$('dbsuche').value.trim().slice(0,40),leer=!$('dbliste').querySelector('.karte');schliesseDb();massOffen=true;dazu({...EIGEN,...(s&&leer?{n:s}:{})})};
+// ---------- Räume ----------
+let entwurf=null; // {r, neu, t = gewählte Tür}
+const masz=r=>[r.l,r.b].map(v=>v.toFixed(2).replace('.',',')).join(' × ')+' m';
+function raumListe(b){ablegen();b.append(el('ul',{},...raeume.map(r=>el('li',{className:r.id==aktiv?'jetzt':''},el('button',{ariaCurrent:String(r.id==aktiv),onclick:()=>{if(r.id!=aktiv)oeffneRaum(r.id);schliesse()}},r.n,el('small',{},masz(r)+(r.id==aktiv?', gerade offen':''))),el('button',{ariaLabel:'Ändern: '+r.n,onclick:()=>{if(r.id!=aktiv)oeffneRaum(r.id);oeffneRd(false)}},'Ändern')))),
+ el('button',{className:'voll',style:'width:100%;margin-top:12px',onclick:()=>raeume.length<MEHR_RAEUME?oeffneRd(true):melde('Mehr als '+MEHR_RAEUME+' Räume gehen nicht. Lösch zuerst einen, den du nicht mehr brauchst.')},'Raum hinzufügen'))}
+function oeffneRaum(id,ohneAblage){if(!ohneAblage)ablegen();verlauf.set(aktiv,{zur,vorw});const r=raeume.find(r=>r.id==id)||raeume[0];aktiv=r.id;teile=r.teile;klima=r.klima;({zur,vorw}=verlauf.get(aktiv)||{zur:[],vorw:[]});wahl=null;ansicht=null;ueber=null;vonGehen=false;ziel=null;fahrt=null;stelleRaum(r);baueRaum();vorher=abbild();anTuer();Object.assign(flug,{x:L/2,y:B/2,z:1});zeichne();passen();blatt();merkt()}
+// Eingaben in Metern. Wer Zentimeter oder Millimeter tippt, bekommt sie umgerechnet.
+const inMeter=(s,cmAb)=>{let v=parseFloat(String(s).replace(',','.'));if(!Number.isFinite(v))return null;if(v>=1000)v/=1000;else if(v>=cmAb)v/=100;return v};
+const kommaM=v=>String(Math.round(v*1000)/1000).replace('.',',');
+function oeffneRd(neu){let i=2;while(raeume.some(r=>r.n=='Raum '+i))i++;entwurf={neu,t:0,r:neu?raumSauber({id:'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),n:'Raum '+i,l:6,b:4,h:2.7,tueren:[{wand:'u',von:1,breite:.95}]}):JSON.parse(JSON.stringify(kern()))};wahl=null;ansicht=null;markiere();blatt();$('rd').hidden=false;rdMalen();$('rdinhalt').scrollTop=0}
+function schliesseRd(){entwurf=null;$('rd').hidden=true;box.focus({preventScroll:true});nachholen()}
+function rdAendern(tu){tu(entwurf.r);entwurf.r=raumSauber(entwurf.r);rdMalen()}
+// Nach einer Zahl nur die Werte nachziehen: Wer gerade das nächste Feld antippt, darf es nicht verlieren
+let rdFelder=[];
+function rdWerte(){for(const[i,w]of rdFelder)if(i!=document.activeElement)i.value=kommaM(w());rdSkizze()}
+function rdMalen(){rdFelder=[];const{r,neu}=entwurf,N=wandNamen(r);entwurf.t=klemm(entwurf.t,0,Math.max(0,r.tueren.length-1));const t=r.tueren[entwurf.t],aktivId=document.activeElement?.id;
+ const f=(id,name,w,tu,ab)=>{const i=el('input',{id:'r-'+id,inputMode:'decimal',value:kommaM(w()),onchange(){const v=inMeter(this.value,ab),z=entwurf.r;if(v!=null)tu(v);const s=raumSauber(z);Object.assign(z,{l:s.l,b:s.b,h:s.h});z.tueren.forEach((t,k)=>Object.assign(t,s.tueren[k]));this.value=kommaM(w());rdWerte()}});rdFelder.push([i,w]);return el('label',{},name,i)};
+ const s=(id,name,w,o,tu)=>el('label',{},name,el('select',{id:'r-'+id,onchange(){const v=this.value;rdAendern(()=>tu(v))}},...o.map(([k,n])=>el('option',{value:k,selected:k==w},n))));
+ $('rdtitel').textContent=neu?'Raum hinzufügen':'Raum ändern';$('rdok').textContent=neu?'Raum anlegen':'Übernehmen';
+ $('rdfelder').replaceChildren(el('div',{className:'masse'},el('label',{className:'breit'},'Name',el('input',{id:'r-n',maxLength:40,value:r.n,oninput(){r.n=this.value}})),f('l','Länge m',()=>r.l,v=>r.l=v,40),f('b','Breite m',()=>r.b,v=>r.b=v,40),f('h','Höhe m',()=>r.h,v=>r.h=v,15)));
+ const q=t&&(t.wand=='o'||t.wand=='u'),x=$('rdtuer');x.replaceChildren(el('div',{className:'tuerwahl',role:'group',ariaLabel:'Türen'},...r.tueren.map((_,i)=>el('button',{ariaPressed:String(i==entwurf.t),onclick(){entwurf.t=i;rdMalen()}},'Tür '+(i+1))),...(r.tueren.length<8?[el('button',{onclick(){rdAendern(r=>{const w=['u','o','r','l'].find(w=>!r.tueren.some(t=>t.wand==w))||'u';r.tueren.push({wand:w,von:Math.max(0,Math.round((wandLaenge(r,w)-.95)*10)/20),breite:.95})});entwurf.t=entwurf.r.tueren.length-1;rdMalen()}},r.tueren.length?'Weitere Tür':'Tür hinzufügen')]:[])));
+ if(t)x.append(el('div',{className:'masse zwei'},s('wand','Wand',t.wand,[...'orul'].map(w=>[w,N[w]]),v=>{t.wand=v}),f('von','Abstand '+N.zu+N[q?'l':'o']+' m',()=>t.von,v=>t.von=v,wandLaenge(r,t.wand)),f('breite','Türbreite m',()=>t.breite,v=>t.breite=v,10),
+  s('band','Scharnier',t.band?'1':'0',[['0','Seite '+N[q?'l':'o']],['1','Seite '+N[q?'r':'u']]],v=>{if(v=='1')t.band=1;else delete t.band}),
+  s('auf','Geht auf',t.zu?'zu':t.aussen?'aussen':'innen',[['innen','nach innen'],['aussen','nach außen'],['zu','bleibt zu']],v=>{delete t.zu;delete t.aussen;if(v!='innen')t[v]=1}),
+  el('button',{id:'rdtweg',onclick(){rdAendern(r=>r.tueren.splice(entwurf.t,1))}},'Tür entfernen')));
+ const loesch=$('rdweg');loesch.hidden=neu||r.id=='start';loesch.textContent='Raum löschen';loesch.dataset.j='';rdSkizze();if(aktivId?.startsWith('r-'))$(aktivId)?.focus({preventScroll:true})}
+function rdSkizze(){const{r}=entwurf,N=wandNamen(r),g=Math.max(r.l/330,r.b/200),px=v=>+(v*g).toFixed(4),m=px(38);const P=p=>p.map(v=>+v.toFixed(3)).join(' ');let h=`<rect x="0" y="0" width="${r.l}" height="${r.b}" fill="var(--bg)" stroke="var(--ink)" stroke-width="${px(5)}"/>`;
+ r.tueren.forEach((t,i)=>{const q=tuerLage(r,t),e=[q.a[0]+q.u[0]*t.breite,q.a[1]+q.u[1]*t.breite],c=i==entwurf.t?'#0a6cff':'var(--mitte)';h+=`<path d="M${P(q.a)}L${P(e)}" stroke="var(--grau)" stroke-width="${px(7)}"/>`;
+  if(t.zu)h+=`<path d="M${P(q.a)}L${P(e)}" stroke="${c}" stroke-width="${px(4)}"/>`;else{const o=[];for(let k=0;k<=12;k++){const w=k/12*Math.PI/2;o.push(P([q.h[0]+t.breite*(q.d[0]*Math.cos(w)+q.s[0]*Math.sin(w)),q.h[1]+t.breite*(q.d[1]*Math.cos(w)+q.s[1]*Math.sin(w))]))}h+=`<path d="M${P(q.h)}L${o.join('L')}Z" fill="${c}" fill-opacity=".15" stroke="${c}" stroke-width="${px(2)}"/>`}
+  h+=`<circle cx="${q.a[0]+q.u[0]*t.breite/2}" cy="${q.a[1]+q.u[1]*t.breite/2}" r="${px(11)}" fill="${c}"/><text x="${q.a[0]+q.u[0]*t.breite/2}" y="${q.a[1]+q.u[1]*t.breite/2+px(4.5)}" font-size="${px(13)}" font-weight="700" fill="#fff" text-anchor="middle">${i+1}</text>`});
+ const T=(t,x,y,d='')=>`<text x="${x}" y="${y}" font-size="${px(13)}" font-weight="600" fill="var(--ink)" stroke="var(--grau)" stroke-width="${px(4)}" paint-order="stroke" text-anchor="middle"${d}>${t}</text>`;
+ h+=T(`${N.o}, ${kommaM(r.l)} m`,r.l/2,-px(20))+T(N.u,r.l/2,r.b+px(30))+T(`${N.l}, ${kommaM(r.b)} m`,-px(20),r.b/2,` transform="rotate(-90 ${-px(20)} ${r.b/2})"`)+T(N.r,r.l+px(30),r.b/2,` transform="rotate(-90 ${r.l+px(30)} ${r.b/2})"`);
+ const s=$('rdskizze');s.setAttribute('viewBox',`${-m} ${-m} ${r.l+2*m} ${r.b+2*m}`);s.innerHTML=h}
+{const s=$('rdskizze');let zieht=false;const ort=e=>{const m=s.getScreenCTM().inverse(),p=new DOMPoint(e.clientX,e.clientY).matrixTransform(m);return[p.x,p.y]};
+ const setz=e=>{const{r}=entwurf,t=r.tueren[entwurf.t];if(!t)return;const[x,y]=ort(e),w=[['o',y],['u',r.b-y],['l',x],['r',r.l-x]].sort((a,b)=>Math.abs(a[1])-Math.abs(b[1]))[0][0],q=w=='o'||w=='u';t.wand=w;t.von=Math.round(((q?x:y)-t.breite/2)*20)/20;rdAendern(()=>{})};
+ s.addEventListener('pointerdown',e=>{e.preventDefault();document.activeElement?.blur();if(!entwurf.r.tueren.length)return;const[x,y]=ort(e),g=Math.max(entwurf.r.l/330,entwurf.r.b/200);let d0=26*g,i0=-1;entwurf.r.tueren.forEach((t,i)=>{const q=tuerLage(entwurf.r,t),d=Math.hypot(q.a[0]+q.u[0]*t.breite/2-x,q.a[1]+q.u[1]*t.breite/2-y);if(d<d0){d0=d;i0=i}});zieht=true;try{s.setPointerCapture(e.pointerId)}catch{}if(i0>=0){entwurf.t=i0;rdMalen()}else setz(e)});
+ s.addEventListener('pointermove',e=>{if(zieht&&entwurf)setz(e)});s.addEventListener('pointerup',()=>zieht=false);s.addEventListener('pointercancel',()=>zieht=false)}
+$('rdok').onclick=()=>{document.activeElement?.blur();const{r,neu}=entwurf,e=raumSauber(r);if(neu){schliesseRd();ablegen();if(raeume.length>=MEHR_RAEUME)return melde('Mehr als '+MEHR_RAEUME+' Räume gehen nicht.');raeume.push({...e,teile:[],klima:Kuehlung.sauber({...klima,licht:null,personen:null})});oeffneRaum(e.id);speichern();flug.e=1.25;flug.a=innerWidth<innerHeight?Math.PI/2:0;setModus('oben');melde(e.n+' ist angelegt. Mit „Hinzufügen“ stellst du Geräte und Möbel hinein.')}
+ else{schliesseRd();if(aktiv!=e.id)return melde(e.n+' wurde auf dem anderen Gerät gelöscht.');ziel=null;stelleRaum(e);for(const t of teile)halten(t);baueRaum();if(mann.x>L||mann.y>B||besetzt(mann.x,mann.y))anTuer();Object.assign(flug,{x:L/2,y:B/2,z:1});fest();passen();markiere();melde(e.n+' ist geändert. Oben mit dem Pfeil nimmst du es zurück.')}};
+$('rdzu').onclick=$('rdab').onclick=schliesseRd;$('rd').addEventListener('keydown',e=>{e.stopPropagation();if(e.key=='Escape')schliesseRd();if(e.key=='Enter'&&e.target.tagName=='INPUT')e.target.blur()});
+$('rdweg').onclick=e=>{const k=e.target;if(!k.dataset.j){k.dataset.j=1;k.textContent='Wirklich löschen?';return}const id=entwurf.r.id,n=RAUM.n;schliesseRd();oeffneRaum('start');raeume=raeume.filter(r=>r.id!=id);verlauf.delete(id);speichern();melde(n+' ist gelöscht.')};
 // ---------- Lageplan ----------
 let laden=null;(async()=>{try{laden=await window.claude?.use?.('downloads')}catch{}})();const eigenstaendig=!window.claude;let planSeiten=null;
 function oeffnePlan(){planSeiten=Lageplan.zeichne(teile,{huelle,ecken,schneidet,kuehlung:`Kühlbedarf: ${Kuehlung.kw(Kuehlung.rechne(teile,klima).leistung*1000)} kW für ${klima.soll} °C im Raum bei ${klima.halle.toLocaleString('de-DE')} °C in der Halle, mit 15 % Reserve. Überschlag, keine Berechnung nach VDI 2078.`});$('seiten').innerHTML=planSeiten.map(Lageplan.svg).join('');$('drucken').hidden=!eigenstaendig;$('planinfo').textContent='';$('plan').hidden=false;$('planzu').focus()}
 function schliessePlan(){$('plan').hidden=true;box.focus({preventScroll:true})}
-async function sichere(){const d=new Date(),p=v=>String(v).padStart(2,'0'),name=`Lageplan-Vermessungsraum-${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}.pdf`,b=Lageplan.pdf(planSeiten),i=$('planinfo');
+async function sichere(){const d=new Date(),p=v=>String(v).padStart(2,'0'),name=`Lageplan-${RAUM.n.replace(/[^\p{L}\p{N}]+/gu,'-').replace(/^-|-$/g,'')||'Raum'}-${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}.pdf`,b=Lageplan.pdf(planSeiten),i=$('planinfo');
  if(eigenstaendig){const u=URL.createObjectURL(b);el('a',{href:u,download:name}).click();setTimeout(()=>URL.revokeObjectURL(u),60000);i.textContent='Das PDF liegt bei deinen Downloads.';return}
  if(!laden){i.textContent='Über den geteilten Link lässt sich kein PDF speichern. Das geht mit der Datei Vermessungsraum-3D.html.';return}
  try{await laden.save({filename:name,data:b});i.textContent='PDF gespeichert. Zum Drucken öffnen und 100 % wählen.'}catch(e){i.textContent=e.code=='declined'?'Nicht gespeichert.':e.code=='rate_limited'?'Bitte kurz warten und noch einmal tippen.':'Diese App kann das PDF nicht speichern. Öffne den Link in Chrome am PC.'}}
 $('lageplan').onclick=oeffnePlan;$('planzu').onclick=schliessePlan;$('planpdf').onclick=sichere;$('drucken').onclick=()=>print();
 addEventListener('resize',unten);new ResizeObserver(passen).observe(box);
-setModus('gehen');zeichne();groesse();melde('Boden antippen und hingehen, wischen und umsehen. Ein Teil antippen, dann ziehen oder am Ring drehen.');
-document.fonts?.ready.then(()=>{for(const g of karte.values())g.userData.art='';zeichne();groesse();neu()});
-window.pruefung={geh,teile:()=>teile,mann,flug,probleme,karte,cam,wahl:()=>wahl,modus:()=>modus,flug,zeichne};
+baueRaum();anTuer();setModus('gehen');zeichne();groesse();melde('Boden antippen und hingehen, wischen und umsehen. Ein Teil antippen, dann ziehen oder am Ring drehen.');
+document.fonts?.ready.then(()=>{baueRaum();for(const g of karte.values())g.userData.art='';zeichne();groesse();neu()});
+window.pruefung={geh,besetzt,raeume:()=>{ablegen();return raeume},raum:()=>RAUM,wegSuchen,teile:()=>teile,mann,flug,probleme,karte,cam,wahl:()=>wahl,modus:()=>modus,flug,zeichne};
 }
