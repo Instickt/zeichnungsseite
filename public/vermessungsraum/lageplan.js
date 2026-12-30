@@ -21,7 +21,7 @@ function zeichne(alle,H){const teile=alle.filter(t=>!t.aus),m=masse(teile,H),jet
  wand(X0-W,Y0-W,t0,Y0);wand(t1,Y0-W,X1+W,Y0);wand(X0-W,Y1,X1+W,Y1+W);wand(X0-W,Y0,X0,Y1);wand(X1,Y0,X1+W,Y(TUER2.von));wand(X1,Y(TUER2.bis),X1+W,Y1);z.form([[X1,Y(TUER2.von)],[X1+W,Y(TUER2.von)],[X1+W,Y(TUER2.bis)],[X1,Y(TUER2.bis)]],'#ffffff','#111',.2);
  {const r=TUER.breite*M,n=24;let p=null;for(let i=0;i<=n;i++){const a=i/n*105*Math.PI/180,q=[t1-r*Math.cos(a),Y0+r*Math.sin(a)];if(p)z.linie(...p,...q,.12,'#777');p=q}z.linie(t1,Y0,...p,.5,'#111')}
  // Teile
- for(const k of m){const e=k.e,w=e.dreh*Math.PI/180,p=H.ecken(e).map(q=>[X(q[0]),Y(q[1])]);z.form(p,eng.has(e)?'#ffc9d2':e.typ=='tisch'?'#f3f3f0':e.typ=='contura'||e.typ=='oinspect'||e.typ=='kasten'?'#dbe6f3':'#fff0b8',eng.has(e)?'#d4002a':'#111',eng.has(e)?.6:.3);
+ for(const k of m){const e=k.e,w=e.dreh*Math.PI/180,p=H.ecken(e).map(q=>[X(q[0]),Y(q[1])]);z.form(p,eng.has(e)?'#ffc9d2':e.typ=='tisch'?'#f3f3f0':e.typ=='contura'||e.typ=='oinspect'||e.typ=='kasten'||e.typ=='db'&&DB[e.k].w?'#dbe6f3':'#fff0b8',eng.has(e)?'#d4002a':'#111',eng.has(e)?.6:.3);
   const f=[Math.sin(w),Math.cos(w)],s=[Math.cos(w),-Math.sin(w)];const v=[e.x+f[0]*e.t/2,e.y+f[1]*e.t/2];z.linie(X(v[0]-s[0]*e.b*.42),Y(v[1]-s[1]*e.b*.42),X(v[0]+s[0]*e.b*.42),Y(v[1]+s[1]*e.b*.42),.8);
   if(e.stuhl)z.form(kreis(X(e.x+f[0]*(e.t/2+.27)),Y(e.y+f[1]*(e.t/2+.27)),4.4),null,'#777',.2)}
  // Maße zur nächsten Längswand

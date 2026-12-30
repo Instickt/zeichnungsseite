@@ -38,3 +38,15 @@ body.liste #pad,body.liste #tat,body.gewaehlt #tat{display:none}}
 .grad{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:8px}.grad button{background:var(--grau);padding:8px 4px}.grad button[aria-pressed=true]{background:var(--ink)}
 .gross{font-size:44px;font-weight:800;font-stretch:112%;line-height:1.05;margin:14px 0 4px}
 .last{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:5px 0;font-size:15px}.last i{grid-column:1/-1;height:8px;background:#0a6cff;min-width:1px}
+#db{position:fixed;inset:0;z-index:20;background:#0009;display:grid;place-items:center;padding:24px}
+#db>div{background:var(--bg);width:min(1080px,100%);height:100%;display:flex;flex-direction:column;padding:14px 20px 0}
+#db .zeile{display:flex;align-items:center;gap:12px}#db h2{margin:0;flex:1}#dbzahl{color:var(--mitte);font-size:15px}
+#dbsuche{font:inherit;font-size:17px;color:inherit;background:var(--bg);border:2px solid var(--ink);min-height:48px;padding:8px 12px;margin:8px 0;width:100%;border-radius:0;-webkit-user-select:text;user-select:text}
+#dbchips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;flex:none}#dbchips button{background:var(--grau);white-space:nowrap;font-size:15px;padding:8px 12px}#dbchips button[aria-pressed=true]{background:var(--ink)}
+#dbliste{flex:1;overflow:auto;overscroll-behavior:contain;margin:0 -20px;padding:0 20px 20px;touch-action:pan-y}#dbliste h3{margin:16px 0 8px}
+.karten{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+.karte{display:flex;flex-direction:column;text-align:left;padding:0 12px 12px;background:var(--grau);font-weight:400;line-height:1.3;gap:3px;touch-action:pan-y}
+.karte img{width:calc(100% + 24px);height:auto;aspect-ratio:10/7;margin:0 -12px 8px;background:#cfd6da;display:block}.karte span{font-size:15px}.karte small{font-size:14px;color:var(--mitte)}.karte em{font-style:normal;font-weight:700;font-size:14px;color:var(--rt)}
+@media(hover:hover){.karte:hover{outline:3px solid #0a6cff;outline-offset:-3px}}
+#db footer{display:flex;align-items:center;gap:14px;margin:0 -20px;padding:10px 20px max(10px,env(safe-area-inset-bottom));border-top:2px solid var(--grau)}#dbeigen{background:var(--ink);color:var(--bg)}#db footer small{color:var(--mitte);font-size:14px;flex:1}
+@media(max-width:759px){#db{padding:0}#db>div{padding:10px 14px 0}#dbchips{flex-wrap:nowrap;overflow-x:auto;margin:0 -14px 6px;padding:0 14px;scrollbar-width:none}#dbchips button{flex:none}#dbliste{margin:0 -14px;padding:0 14px 16px}.karten{grid-template-columns:1fr 1fr;gap:8px}#db footer{margin:0 -14px;padding-left:14px;padding-right:14px}#db footer small{font-size:13px}}

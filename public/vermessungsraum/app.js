@@ -5,11 +5,11 @@ const eng=()=>innerWidth<760;
 const el=(t,o={},...k)=>{const e=document.createElement(t);for(const[a,v]of Object.entries(o))a.startsWith('on')||a in e&&a!='list'?e[a]=v:e.setAttribute(a,v);e.append(...k);return e};
 
 // ---------- Stand, Rückgängig, Speichern ----------
-const sauber=t=>{if(!t||!BAU[t.typ]||typeof t.id!='string')return null;const z=(v,a,b,s)=>Number.isFinite(+v)?klemm(+v,a,b):s;
+const sauber=t=>{if(!t||!BAU[t.typ]||typeof t.id!='string'||t.typ=='db'&&!DB[t.k])return null;const z=(v,a,b,s)=>Number.isFinite(+v)?klemm(+v,a,b):s;
  const e={id:t.id.slice(0,40),typ:t.typ,n:String(t.n??'Teil').slice(0,40),x:z(t.x,0,L,1),y:z(t.y,0,B,1),b:z(t.b,.1,6,1),t:z(t.t,.1,3.8,1),h:z(t.h,.1,4,1),dreh:((Math.round(z(t.dreh,-3600,3600,0))%360)+360)%360};
- for(const k of['pc','stuhl','holz','sp','aus'])if(t[k])e[k]=1;if(t.g&&GERAETE[t.g])e.g=t.g;if(t.w!=null&&t.w!==''&&Number.isFinite(+t.w))e.w=klemm(+t.w,0,50000);return e};
+ for(const k of['pc','stuhl','holz','sp','aus'])if(t[k])e[k]=1;if(t.typ=='db')e.k=t.k;if(t.g&&GERAETE[t.g])e.g=t.g;if(t.w!=null&&t.w!==''&&Number.isFinite(+t.w))e.w=klemm(+t.w,0,50000);return e};
 const saubere=a=>Array.isArray(a)?a.slice(0,200).map(sauber).filter(Boolean):null;
-let klima=Kuehlung.sauber(null),teile=saubere(AUSGANG),zur=[],vorw=[],wahl=null,ansicht=null; // ansicht: null | 'teil' | 'neu' | 'teile'
+let klima=Kuehlung.sauber(null),teile=saubere(AUSGANG),zur=[],vorw=[],wahl=null,ansicht=null; // ansicht: null | 'teil' | 'teile' | 'kuehl'
 let db=null,dbBereit=false,offen=false,geschrieben='',schreibt=false,uhr=0,speicherText='Stand wird geladen';
 const KEY='vermessungsraum3d';
 const merkt=()=>{try{localStorage.setItem(KEY,JSON.stringify({teile,klima,offen,zeit:Date.now()}))}catch{}};
@@ -66,7 +66,7 @@ const ich=new THREE.Group();{const k=new THREE.Mesh(new THREE.ConeGeometry(.2,.5
 function schild(text,rot){const c=document.createElement('canvas'),g=c.getContext('2d'),f='700 40px Archivo,Arial';g.font=f;const w=Math.ceil(g.measureText(text).width)+32;c.width=w;c.height=60;g.fillStyle=rot?'#0a4fc0':'#111';g.fillRect(0,0,w,60);g.font=f;g.fillStyle='#fff';g.fillText(text,16,44);
  const t=new THREE.CanvasTexture(c);t.minFilter=THREE.LinearFilter;const s=new THREE.Sprite(new THREE.SpriteMaterial({map:t,depthTest:false,sizeAttenuation:false}));s.userData={w:w/60,schild:1};s.renderOrder=rot?11:10;return s}
 const weg=o=>{o.traverse(k=>{if(k.isSprite){k.material.map.dispose();k.material.dispose()}});o.parent?.remove(o)};
-const art=e=>JSON.stringify([e.typ,e.n,e.b,e.t,e.h,e.g,e.pc,e.stuhl,e.holz,e.sp]);
+const art=e=>JSON.stringify([e.typ,e.k,e.n,e.b,e.t,e.h,e.g,e.pc,e.stuhl,e.holz,e.sp]);
 function stelle(e){const g=karte.get(e.id);g.position.set(e.x,0,e.y);g.rotation.y=e.dreh*RAD}
 function zeichne(){const da=new Set();for(const e of sichtbar()){da.add(e.id);let g=karte.get(e.id);if(!g||g.userData.art!=art(e)){if(g)weg(g);g=new THREE.Group();g.userData={id:e.id,art:art(e)};g.add(modell(e));const s=schild(e.n);s.position.y=hoehe(e)+.16;g.add(s);g.userData.schild=s;grup.add(g);karte.set(e.id,g)}stelle(e)}
  for(const[id,g]of karte)if(!da.has(id)){weg(g);karte.delete(id)}
@@ -186,8 +186,8 @@ function kuehlBlatt(b){const r=Kuehlung.rechne(teile,klima),K=Kuehlung.kw,da=sic
  const top=Math.max(...r.zeilen.map(z=>Math.abs(z[1])),1);b.append(el('h3',{},'Woher die Wärme kommt'),...r.zeilen.map(([n,w])=>el('div',{className:'last'},el('span',{},n),el('b',{},K(w)+' kW'),el('i',{style:`width:${Math.max(0,w)/top*100}%`}))));
  const f=(k,t,w)=>el('label',{},t,el('input',{id:'k-'+k,inputMode:'decimal',value:String(w).replace('.',','),onchange(){const v=this.value.trim().replace(',','.');stelleKlima(k,k=='personen'&&v===''?null:Number.isFinite(+v)&&v!==''?+v:klima[k])}}));
  b.append(el('h3',{},'Anpassen'),el('div',{className:'masse',style:'grid-template-columns:1fr 1fr'},f('halle','Halle im Sommer °C',klima.halle),f('personen','Personen',r.pers),f('licht','Beleuchtung W',klima.licht),f('wechsel','Luftwechsel je Stunde',klima.wechsel)),
-  el('h3',{},'Geräte'),el('ul',{},...da.map(e=>el('li',{},el('button',{onclick:()=>{massOffen=true;waehle(e.id)}},e.n),el('button',{ariaLabel:'Abwärme ändern: '+e.n,onclick:()=>{massOffen=true;waehle(e.id)}},Kuehlung.abwaerme(e)[0].toLocaleString('de-DE')+' W')))),
-  el('p',{className:'klein'},'Überschlag, keine Berechnung nach VDI 2078. Aus Datenblättern stammen die Werte von Contura, O-Inspect (Nachfolger) und Keyence. Angenommen sind Rechner, MM1, Formtracer, Inspectis, Beleuchtung, Luftwechsel, Hallentemperatur und der Wärmedurchgang der Wände. Sonne auf den Raum ist nicht enthalten.'),
+  el('h3',{},'Geräte'),el('ul',{},...da.map(e=>el('li',{},el('button',{onclick:()=>{massOffen=true;waehle(e.id)}},e.n),el('button',{ariaLabel:'Abwärme ändern: '+e.n,onclick:()=>{massOffen=true;waehle(e.id)}},(Kuehlung.belegt(e)?'':'ca. ')+Kuehlung.abwaerme(e)[0].toLocaleString('de-DE')+' W')))),
+  el('p',{className:'klein'},'Überschlag, keine Berechnung nach VDI 2078. Werte mit „ca.“ sind angenommen, die anderen kommen vom Hersteller oder von dir. Beim O-Inspect ist es das Datenblatt vom Nachfolger. Angenommen sind auch Beleuchtung, Luftwechsel, Hallentemperatur und der Wärmedurchgang der Wände. Sonne auf den Raum ist nicht enthalten.'),
   el('p',{className:'klein'},'Zeiss erlaubt höchstens 1 Grad Schwankung je Stunde. Das Gerät muss dafür stufenlos regeln und darf nicht auf die Maschinen blasen.'))}
 function warnung(){const w=$('warn'),e=teil();if(w&&e){const p=probleme(e);w.textContent=p.join('. ');w.hidden=!p.length}}
 function blatt(){const b=$('blatt'),alt=b.dataset.a,roll=b.scrollTop;b.dataset.a=ansicht||'';b.hidden=!ansicht;b.className=ansicht=='teil'?'wahlblatt':'';document.body.className=ansicht=='teil'?'gewaehlt':ansicht?'liste':'';b.replaceChildren();
@@ -203,7 +203,6 @@ function blatt(){const b=$('blatt'),alt=b.dataset.a,roll=b.scrollTop;b.dataset.a
    if(e.typ=='tisch'){const s=el('select',{id:'f-g',onchange(){if(this.value)e.g=this.value;else delete e.g;fest();blatt()}},...Object.entries(GERAETE).map(([k,n])=>el('option',{value:k,selected:(e.g||'')==k},n)));x.append(el('label',{className:'breit'},'Auf dem Tisch',s));
     const u=(k,a,z)=>el('button',{style:'background:var(--grau)',onclick(){if(e[k])delete e[k];else e[k]=1;fest();blatt()}},e[k]?a:z);x.append(el('div',{className:'knoepfe breit',style:'margin:0;grid-template-columns:1fr 1fr'},u('pc','Bildschirm weg','Bildschirm dazu'),u('stuhl','Stuhl weg','Stuhl dazu'),...(e.g?[u('sp','Gerät links/rechts tauschen','Gerät links/rechts tauschen')]:[])))}
    b.append(x)}warnung()}
- if(ansicht=='neu'){kopf('Hinzufügen');for(const[t,a]of KATALOG)b.append(el('h3',{},t),el('div',{className:'kat'},...a.map(v=>el('button',{onclick:()=>dazu(v)},v.n,el('small',{},[v.b,v.t].map(cm).join(' × ')+' cm')))));b.append(el('p',{className:'klein'},'Name, Maße und Höhe kannst du danach ändern. „Neues Gerät“ ist ein Kasten für alles, was hier fehlt.'))}
  if(ansicht=='kuehl'){kopf('Kühlung');kuehlBlatt(b)}
  if(ansicht=='teile'){kopf('Teile im Raum');b.append(el('p',{id:'stand',className:'klein'},speicherText));b.append(el('ul',{},...teile.map(e=>el('li',{className:e.aus?'aus':''},el('button',{onclick:()=>{if(e.aus)return blende(e.id);waehle(e.id);if(modus=='gehen'){const w=wegSuchen(e.x+Math.sin(e.dreh*RAD)*(e.t/2+1.1),e.y+Math.cos(e.dreh*RAD)*(e.t/2+1.1));if(w&&w.length){[mann.x,mann.y]=w.at(-1)}mann.a=Math.atan2(e.y-mann.y,e.x-mann.x);mann.n=-.28;neu()}}},e.n),el('button',{onclick:()=>blende(e.id),ariaLabel:(e.aus?'Einblenden: ':'Ausblenden: ')+e.n},e.aus?'Einblenden':'Ausblenden'),el('button',{onclick:()=>entferne(e.id),ariaLabel:'Entfernen: '+e.n},'Entfernen')))),
   el('div',{className:'knoepfe'},el('button',{onclick(){namen=!namen;neu();blatt()}},namen?'Namen ausblenden':'Namen einblenden'),el('button',{onclick(){teile=saubere(AUSGANG);wahl=null;fest();blatt();melde('Der Ausgangsplan steht wieder. Oben mit dem Pfeil holst du deinen Stand zurück.')}},'Ausgangsplan')))}
@@ -211,7 +210,27 @@ function blatt(){const b=$('blatt'),alt=b.dataset.a,roll=b.scrollTop;b.dataset.a
 function unten(){const b=$('blatt');document.body.style.setProperty('--b',!b.hidden&&eng()?b.offsetHeight+'px':'0px')}
 new ResizeObserver(unten).observe($('blatt'));
 $('zurueck').onclick=()=>schritt(zur,vorw);$('vor').onclick=()=>schritt(vorw,zur);$('gehen').onclick=()=>{vonGehen=false;ueber=null;setModus('gehen')};$('oben').onclick=()=>{vonGehen=false;ueber=null;if(modus=='oben'){fahre();flug.e=1.5707;flug.a=innerWidth<innerHeight?Math.PI/2:0;flug.x=L/2;flug.y=B/2;flug.z=1;neu()}else{flug.e=1.25;flug.a=innerWidth<innerHeight?Math.PI/2:0;flug.x=L/2;flug.y=B/2;flug.z=1;setModus('oben')}};
-$('neu').onclick=()=>{wahl=null;markiere();ansicht=ansicht=='neu'?null:'neu';blatt()};$('kuehl').onclick=()=>{wahl=null;markiere();ansicht=ansicht=='kuehl'?null:'kuehl';blatt()};$('teile').onclick=()=>{wahl=null;markiere();ansicht=ansicht=='teile'?null:'teile';blatt()};
+$('neu').onclick=oeffneDb;$('kuehl').onclick=()=>{wahl=null;markiere();ansicht=ansicht=='kuehl'?null:'kuehl';blatt()};$('teile').onclick=()=>{wahl=null;markiere();ansicht=ansicht=='teile'?null:'teile';blatt()};
+// ---------- Gerätedatenbank ----------
+const EIGEN={typ:'kasten',n:'Neues Gerät',b:1,t:1,h:1.5},glatt=s=>s.toLowerCase().replace(/ß/g,'ss').replace(/ae/g,'ä').replace(/oe/g,'ö').replace(/ue/g,'ü').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+const zahlen=v=>[v.b,v.t,v.h].map(x=>(Math.round(x*1000)/10).toLocaleString('de-DE')).join('\u00a0× ')+'\u00a0cm';
+let gruppe='',karten=null,bildUhr=0;
+// Kleine Bilder aus denselben 3D-Formen, erst beim ersten Öffnen und Stück für Stück gemacht
+function bilder(){let r;try{r=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true})}catch{return}r.setSize(300,210,false);const s=new THREE.Scene(),c=new THREE.PerspectiveCamera(28,300/210,.05,40),l=new THREE.DirectionalLight(0xffffff,.75);l.position.set(2,4,3);s.add(new THREE.HemisphereLight(0xffffff,0xb8bec4,.72),l);
+ const los=karten.slice();const mach=()=>{const t=performance.now();do{const k=los.shift();if(!k){r.dispose();r.forceContextLoss();return}const v=k.v,g=new THREE.Group();if(v.auf)forme(g,v.k,v.b,v.t,v.h);else g.add(modell(teilAus(v)));s.add(g);
+  const q=new THREE.Box3().setFromObject(g),m=q.getCenter(new THREE.Vector3()),R=q.getSize(new THREE.Vector3()).length()/2,d=R/Math.sin(14*RAD)*1.02;c.position.set(m.x+d*.5,m.y+d*.38,m.z+d*.78);c.lookAt(m);r.render(s,c);k.img.src=r.domElement.toDataURL('image/webp',.85);s.remove(g)}while(performance.now()-t<12);bildUhr=setTimeout(mach,0)};mach()}
+function baueDb(){karten=[];for(const[g,l]of GRUPPEN)for(const v of l){const w=Kuehlung.abwaerme({...teilAus(v),pc:0})[0],hoch=v.h>RAUM.h,img=el('img',{alt:'',width:300,height:210}),t=v.auf?teilAus(v):null;
+  const k=el('button',{className:'karte',onclick:()=>{schliesseDb();dazu(teilAus(v))}},img,el('b',{},v.n),el('span',{},v.s+(t?`. Kommt mit Tisch ${cm(t.b)} × ${cm(t.t)} cm`:'')),el('small',{},(v.typ=='tisch'?'Tisch ':'')+(v.q?.includes('m')||v.typ=='tisch'||v.typ&&!v.q?'':'ca. ')+zahlen(v)+(w?`, ${v.q?.includes('w')?'':'ca. '}${w.toLocaleString('de-DE')}\u00a0W`:'')),...(hoch?[el('em',{},'Zu hoch für den Raum (2,70 m)')]:[]));
+  karten.push({v,g,k,img,such:glatt([g,v.n,v.s].join(' '))})}
+ $('dbchips').append(...['',...GRUPPEN.map(g=>g[0])].map(g=>el('button',{onclick(){gruppe=g;filter();$('dbliste').scrollTop=0}},g||'Alle')));bilder()}
+function filter(){const w=glatt($('dbsuche').value.trim()).split(/\s+/).filter(Boolean),li=$('dbliste');[...$('dbchips').children].forEach(c=>c.setAttribute('aria-pressed',String(c.textContent==(gruppe||'Alle'))));li.replaceChildren();let zahl=0;
+ for(const[g]of GRUPPEN){if(gruppe&&g!=gruppe)continue;const t=karten.filter(k=>k.g==g&&w.every(x=>k.such.includes(x)));if(!t.length)continue;zahl+=t.length;li.append(el('h3',{},g),el('div',{className:'karten'},...t.map(k=>k.k)))}
+ const s=$('dbsuche').value.trim().slice(0,40);if(!zahl)li.append(el('p',{},gruppe&&karten.some(k=>w.every(x=>k.such.includes(x)))?`In „${gruppe}“ gibt es dazu nichts, unter „Alle“ schon.`:'Das steht noch nicht in der Datenbank. Du kannst es als eigenes Gerät anlegen und Maße und Watt eintragen.'));
+ $('dbeigen').textContent=s&&!zahl?`„${s}“ als eigenes Gerät anlegen`:'Eigenes Gerät anlegen';$('dbzahl').textContent=zahl==1?'1 Eintrag':zahl+' Einträge'}
+function oeffneDb(){wahl=null;ansicht=null;markiere();blatt();if(!karten)baueDb();$('dbsuche').value='';gruppe='';$('db').hidden=false;filter();$('dbliste').scrollTop=0;if(matchMedia('(pointer:fine)').matches)$('dbsuche').focus()}
+function schliesseDb(){$('db').hidden=true;box.focus({preventScroll:true})}
+$('dbsuche').oninput=()=>{filter();$('dbliste').scrollTop=0};$('dbzu').onclick=schliesseDb;$('db').addEventListener('keydown',e=>{e.stopPropagation();if(e.key=='Escape')schliesseDb()});$('db').onclick=e=>{if(e.target==$('db'))schliesseDb()};
+$('dbeigen').onclick=()=>{const s=$('dbsuche').value.trim().slice(0,40),leer=!$('dbliste').querySelector('.karte');schliesseDb();massOffen=true;dazu({...EIGEN,...(s&&leer?{n:s}:{})})};
 // ---------- Lageplan ----------
 let laden=null;(async()=>{try{laden=await window.claude?.use?.('downloads')}catch{}})();const eigenstaendig=!window.claude;let planSeiten=null;
 function oeffnePlan(){planSeiten=Lageplan.zeichne(teile,{huelle,ecken,schneidet,kuehlung:`Kühlbedarf: ${Kuehlung.kw(Kuehlung.rechne(teile,klima).leistung*1000)} kW für ${klima.soll} °C im Raum bei ${klima.halle.toLocaleString('de-DE')} °C in der Halle, mit 15 % Reserve. Überschlag, keine Berechnung nach VDI 2078.`});$('seiten').innerHTML=planSeiten.map(Lageplan.svg).join('');$('drucken').hidden=!eigenstaendig;$('planinfo').textContent='';$('plan').hidden=false;$('planzu').focus()}

@@ -15,7 +15,8 @@ tisch(g,e){const {b,t,h}=e,s=e.sp?-1:1,bein=e.holz?0xdfe2e2:F.dunkel;
  if(e.holz||b<1.1)for(const x of[-1,1]){for(const z of[-1,1])kiste(g,x*(b/2-.06),0,z*(t/2-.06),.06,h-.04,.06,bein);kiste(g,x*(b/2-.06),h-.14,0,.05,.08,t-.16,bein)}
  else for(const x of[-1,1]){kiste(g,x*(b/2-.16),0,0,.08,.05,t-.08,bein);kiste(g,x*(b/2-.16),.05,-.04,.07,h-.09,.09,bein)}
  let px=0;
- if(e.g){const G=new THREE.Group();const W={key:.9,mm1:.9,form:1,insp:.3}[e.g];G.position.set(s*(-b/2+W/2+.05),h,0);px=b<1.1?s*(b/2-.27):s*(b/2-.32);g.add(G);
+ if(e.g){const G=new THREE.Group();const W=DB[e.g]?.b??{key:.9,mm1:.9,form:1,insp:.3}[e.g];G.position.set(s*(-b/2+W/2+.05),h,0);px=b<1.1?s*(b/2-.27):s*(b/2-.32);g.add(G);
+  if(DB[e.g])forme(G,e.g,DB[e.g].b,DB[e.g].t,DB[e.g].h);
   if(e.g=='key'){kiste(G,0,0,-.03,.9,.14,.7,0xf0f0ee);kiste(G,0,.14,.08,.42,.03,.42,F.dunkel);kiste(G,0,.17,.08,.3,.01,.3,0xcfe6f2);kiste(G,0,.14,-.27,.34,.78,.2,0xf0f0ee);kiste(G,0,.52,-.03,.36,.43,.4,0xf0f0ee);rohr(G,0,.44,.08,.12,.08,F.schwarz);kiste(G,0,.8,.172,.2,.05,.003,0xd4002a)}
   if(e.g=='mm1'){kiste(G,0,0,-.03,.6,.15,.66,F.dunkel);kiste(G,0,.15,.05,.85,.05,.42,F.stahl);kiste(G,0,.2,.05,.44,.01,.32,0xbcd6e0);kiste(G,0,.15,-.29,.14,.8,.12,F.dunkel);kiste(G,0,.4,-.13,.2,.55,.22,0xe9ebec);kiste(G,0,.52,-.018,.08,.1,.003,0xf07818);rohr(G,0,.3,-.08,.05,.12,F.schwarz)}
   if(e.g=='form'){kiste(G,0,0,-.03,1,.14,.56,0x2a2c30);kiste(G,.3,.14,-.12,.16,1.02,.18,F.dunkel);kiste(G,-.14,.14,0,.34,.1,.26,F.stahl);rohr(G,-.14,.24,0,.09,.08,0xdedede);kiste(G,.02,.72,-.02,.66,.2,.22,0xe9e6dc);kiste(G,.02,.76,.092,.4,.08,.004,0x3a2430);kiste(G,-.02,.56,-.02,.42,.13,.16,0xe9e6dc);kiste(G,-.36,.6,-.02,.2,.012,.012,F.stahl)}
@@ -34,7 +35,7 @@ kasten(g){kiste(g,0,0,0,.94,.08,.94,F.schwarz);kiste(g,0,.08,0,1,1.42,1,F.weiss)
 mensch(g){for(const x of[-.09,.09])koerper(ROHR,g,x,0,0,.075,.85,.08,0x2a3442);koerper(ROHR,g,0,.8,0,.19,.65,.13,0x2b5a8f);for(const x of[-.22,.22])koerper(ROHR,g,x,.78,0,.045,.62,.05,0x2b5a8f);koerper(KUGEL,g,0,1.41,0,.105,.26,.12,0xe0b594).position.y=1.66;koerper(KUGEL,g,0,0,-.01,.112,.14,.125,0x4a3526).position.y=1.73}};
 function pfosten(g){for(const x of[-.48,.48])for(const z of[-.23,.23])kiste(g,x,0,z,.04,2,.04,0x30363c)}
 const NORM={contura:[1.48,1.92,2.66],oinspect:[1.09,1.35,2.03],regal:[1,.5,2],status:[1,.5,2],schrank:[.95,.5,1.95],side:[.8,.45,1.15],wasch:[.6,.6,1.2],wagen:[.9,.6,.95],kasten:[1,1,1.5],mensch:[.5,.35,1.8]};
-const hoehe=e=>e.typ=='tisch'?e.h+(e.g?GH[e.g]:e.pc?.45:0):e.h;
+const hoehe=e=>e.typ=='tisch'?e.h+(e.g?Math.max(DB[e.g]?.h??GH[e.g],e.pc?.45:0):e.pc?.45:0):e.h;
 function modell(e){const g=new THREE.Group();BAU[e.typ](g,e);const n=NORM[e.typ];if(n)g.scale.set(e.b/n[0],e.h/n[2],e.t/n[1]);return g}
 // Bilder für Boden und Decke
 function kachel(px,mal){const c=document.createElement('canvas');c.width=c.height=px;mal(c.getContext('2d'),px);const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=8;return t}
