@@ -6,6 +6,7 @@
  * Wo eine Leitung durch eine Wand oder Decke geht, steht ein Hinweis. Hinweise mit Pfeil aus dem Plan stehen auch hier.
  * Alles wird auf diesem Gerät gerechnet, nichts wird gesendet.
  */
+import { paced } from "../pace";
 import { icon } from "../icons";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -444,7 +445,7 @@ export function setupView3d(getPage: () => PlanPage, getAssets: () => Record<str
         controls.maxPolarAngle = Math.PI; // auch von unten
         controls.screenSpacePanning = true;
         cadMouse(renderer.domElement, controls);
-        controls.addEventListener("change", () => { if (self) return; render(); scheduleOcclusion(); });
+        const moved = paced(renderer, render); controls.addEventListener("change", () => { if (self) return; moved(); scheduleOcclusion(); });
         controls.addEventListener("start", () => { follow = false; cancelAnimationFrame(glide); });
         new ResizeObserver(() => resize()).observe(host);
       }

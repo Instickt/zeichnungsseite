@@ -116,5 +116,28 @@ for (const [name, opts] of [["pc", PC], ["handy", HANDY]]) {
   s.version = "neu"; await p.goto(`${SITE}struktur.html`); await p.waitForFunction(() => window.__sm);
   r.check("Alte Seite aus dem Zwischenspeicher: lädt sich neu", !(await red(p))); await ctx.close();
 }
+for (const [name, opts, bad] of [["PC, zweimal abgelehnt", PC, 2], ["Handy, immer abgelehnt", HANDY, 99]]) { // Server lehnt beim Start eine Datei ab (429)
+  const { p, s, ctx } = await visitor(opts); let left = bad, no = 0;
+  const main = readFileSync("dist/planung.html", "utf8").match(/type="module"[^>]*src="[^"]*\/([^"/]+\.js)"/)[1];
+  await ctx.route(`**/assets/${main}`, (x) => (left-- > 0 ? (no++, x.fulfill({ status: 429, body: "" })) : x.fallback()));
+  await p.goto(`${SITE}planung.html`); await p.waitForSelector("#frisch-nochmal"); if (SHOT) await p.screenshot({ path: join(SHOT, `frisch-429-${bad}.png`) });
+  r.check(`${name}: ruhiger Hinweis, keine rote Meldung`, !(await red(p)));
+  if (bad < 9) { await p.waitForFunction(() => window.__plan?.detect); r.check(`${name}: startet von selbst`, s.loads === 3, String(s.loads)); await p.waitForTimeout(2500); r.check(`${name}: Zähler ist zurück`, (await p.evaluate(() => sessionStorage.getItem("bkb-nochmal"))) === null); }
+  else {
+    await p.waitForSelector("#frisch-haengt", { timeout: 40000 }); if (SHOT) await p.screenshot({ path: join(SHOT, "frisch-haengt.png") }); const at = s.loads; await p.waitForTimeout(4000);
+    r.check(`${name}: nach drei Versuchen Schluss`, at === 4 && s.loads === 4, String(s.loads)); left = 0; await p.click("#frisch-haengt button"); await p.waitForFunction(() => window.__plan?.detect);
+    r.check(`${name}: „Neu laden“ geht`, !(await red(p)));
+  }
+  await ctx.close();
+}
+for (const [name, busy] of [["nichts angefasst", false], ["schon benutzt", true]]) { // Nur die Gestaltung wird abgelehnt, das Programm läuft
+  const { p, s, ctx } = await visitor(PC); let left = 1;
+  await ctx.route("**/assets/*.css", (x) => (left-- > 0 ? x.fulfill({ status: 429, body: "" }) : x.fallback()));
+  await p.goto(`${SITE}planung.html`); await p.waitForSelector("#frisch-nochmal"); await p.waitForFunction(() => window.__plan?.editor);
+  await p.evaluate(() => { const e = window.__plan.editor; e.project.meta.name = "Schon da"; e.notify(); });
+  if (busy) { await p.keyboard.press("Shift"); await p.waitForSelector("#frisch-haengt button"); await p.waitForTimeout(3000); r.check("Gestaltung fehlt, schon benutzt: lädt nicht von selbst neu", s.loads === 1, String(s.loads)); await p.click("#frisch-haengt button"); }
+  await p.waitForFunction(() => performance.getEntriesByType("navigation")[0].type === "reload" && window.__plan?.detect);
+  r.check(`Gestaltung fehlt, ${name}: Arbeit bleibt erhalten`, s.loads === 2 && (await p.evaluate(() => window.__plan.editor.project.meta.name)) === "Schon da", String(s.loads)); await ctx.close();
+}
 await browser.close();
 process.exit(r.finish());

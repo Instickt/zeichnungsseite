@@ -1,4 +1,5 @@
 /** 3D-Ansicht der Gebäudeplanung: gezeichnet wird nur, wenn sich etwas ändert; je Geschoss wird nur neu gebaut, was sich geändert hat */
+import { Pace } from "../pace";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
@@ -8,7 +9,7 @@ import type { Point } from "../viewport";
 import { buildGround, buildLines, buildStorey, hitAt, setDoor, type Built, type Hit, special } from "./build3d";
 import { CATALOG, colorsOf, defOf, figure, opsOf, shapeKey, type Body, partVersion } from "./catalog";
 import { hilly, itemBase, lift, terrainZ, isStair, itemWorld, level, onWall, stair } from "./geo";
-import { geometryOf, materialOf, surface, type Geo } from "./mesh";
+import { geometryOf, lite, materialOf, surface, type Geo } from "./mesh";
 import { elevation, storeyOf, type House, type Item } from "./model";
 import { Flow3 } from "./flow3d";
 import type { Crowd } from "./people";
@@ -30,21 +31,23 @@ function partGeo(h: House, it: Item): Geo | null {
   g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.computeVertexNormals(); const c = new THREE.Color(it.c?.[0] || p.cols?.[0]?.[1] || "#a9b0b6"), col = new Float32Array(pos.length); let run = 1; for (let i = 0; i < pos.length; i += 3) { if (!it.c?.[0] && p.cols?.[run] && i >= p.cols[run][0] * 9) c.set(p.cols[run++][1]); c.toArray(col, i); } g.setAttribute("color", new THREE.BufferAttribute(col, 3)); g.computeBoundingSphere(); g.computeBoundingBox(); return new Map([["matt", g]]);
 }
 
+const BLOB = new THREE.CircleGeometry(1, 24), blobMat = new THREE.MeshBasicMaterial({ color: "#101418", transparent: true, opacity: 0.22, depthWrite: false });
+
 export class View3 {
   readonly renderer: THREE.WebGLRenderer; readonly scene = new THREE.Scene(); readonly camera = new THREE.PerspectiveCamera(45, 1, 60, 400000); readonly controls: OrbitControls;
   private storeys = new Map<string, { key: string; b: Built; items: THREE.Group; itemKey: string }>(); private ground: THREE.Group | null = null; private groundKey = ""; private sunKey = ""; private lines: THREE.Group | null = null; private lineKey = "";
   private sun = new THREE.DirectionalLight("#fff4e2", 2.6); private hemi = new THREE.HemisphereLight("#eef5fb", "#c4c0b8", 1.2); private lamps: THREE.PointLight[] = []; private marks = new THREE.Group(); private sky = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: false, toneMapped: false, uniforms: { a: { value: new THREE.Color() }, b: { value: new THREE.Color() } }, vertexShader: "varying vec3 v; void main(){ v=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }", fragmentShader: "varying vec3 v; uniform vec3 a; uniform vec3 b; void main(){ float t=pow(clamp(normalize(v).z*1.25,0.0,1.0),0.6); gl_FragColor=linearToOutputTexel(vec4(mix(b,a,t),1.0)); }" })); private people = new Map<string, PersonMesh>(); private ghost: THREE.Group | null = null;
-  private h: House | null = null; private s: ViewState | null = null; private dirty = true; private raf = 0; private last = 0; private slow = 0; private ratio = 1; private maxRatio = 1; private ray = new THREE.Raycaster(); private fly: { t: number; p0: THREE.Vector3; p1: THREE.Vector3; q0: THREE.Vector3; q1: THREE.Vector3 } | null = null;
+  private h: House | null = null; private s: ViewState | null = null; private dirty = true; private raf = 0; private last = 0; private pace = new Pace(); private ray = new THREE.Raycaster(); private fly: { t: number; p0: THREE.Vector3; p1: THREE.Vector3; q0: THREE.Vector3; q1: THREE.Vector3 } | null = null;
   readonly flow = new Flow3();
   walk: { x: number; y: number; z: number; yaw: number; pitch: number; keys: Set<string>; joy: Point; storey: string } | null = null;
   /** Dauer der letzten Bilder in ms */ frames: number[] = []; visible = true; onWalk: (storey: string) => void = () => {}; onFrame: () => void = () => {};
   constructor(private host: HTMLElement, readonly crowd: Crowd) {
     const r = (this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" }));
-    r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.shadowMap.autoUpdate = false; r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 1.02; this.maxRatio = this.ratio = Math.min(2, devicePixelRatio || 1); r.setPixelRatio(this.ratio);
+    r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.shadowMap.autoUpdate = false; r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 1.02; r.setPixelRatio(this.pace.ratio);
     r.domElement.className = "gb-gl"; r.domElement.setAttribute("aria-label", "3D-Ansicht vom Gebäude"); host.append(r.domElement);
     const pm = new THREE.PMREMGenerator(r); this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; this.scene.environmentIntensity = 0.42; pm.dispose();
     this.scene.add(this.flow.group); this.camera.up.set(0, 0, 1); this.camera.position.set(14000, -17000, 13000);
-    this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 40; this.sky.renderOrder = -10; this.sky.frustumCulled = false; this.sky.onBeforeRender = (_r, _s, cam) => { this.sky.position.copy(cam.position); }; this.sky.scale.setScalar(5000); this.scene.fog = new THREE.Fog("#dfeaf0", 60000, 230000); this.scene.add(this.sky, this.sun, this.sun.target, this.hemi, this.marks);
+    this.sun.castShadow = true; this.sun.shadow.mapSize.setScalar(lite ? 1024 : 2048); this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 40; this.sky.renderOrder = -10; this.sky.frustumCulled = false; this.sky.onBeforeRender = (_r, _s, cam) => { this.sky.position.copy(cam.position); }; this.sky.scale.setScalar(5000); this.scene.fog = new THREE.Fog("#dfeaf0", 60000, 230000); this.scene.add(this.sky, this.sun, this.sun.target, this.hemi, this.marks);
     const c = (this.controls = new OrbitControls(this.camera, r.domElement)); c.enableDamping = true; c.dampingFactor = 0.12; c.maxPolarAngle = Math.PI * 0.497; c.minDistance = 900; c.maxDistance = 150000; c.zoomToCursor = true; c.screenSpacePanning = false; c.addEventListener("change", () => this.need());
     new ResizeObserver(() => this.resize()).observe(host); this.resize();
     r.domElement.addEventListener("webglcontextlost", (e) => e.preventDefault()); r.domElement.addEventListener("webglcontextrestored", () => { r.shadowMap.needsUpdate = true; this.need(); });
@@ -52,6 +55,8 @@ export class View3 {
   /** ruht, solange ein Foto entsteht */ paused = false;
   stage() { return { sun: this.sun, hemi: this.hemi, sky: this.sky, marks: this.marks, lamps: this.lamps }; }
   persons(): THREE.Object3D[] { return [...this.people.values()].map((x) => x.group); }
+  /** Handy: für ein Foto werfen Personen echte Schatten, sonst nur den runden Fleck */
+  photoShadows(on: boolean): void { if (lite) for (const p of this.people.values()) p.group.traverse((o) => { if (!(o instanceof THREE.Mesh)) return; if (o.material === blobMat) o.visible = !on; else o.castShadow = on; }); }
   /** alles, was im Freien im Weg stehen kann */
   solids(): THREE.Object3D[] { return [...this.storeys.values()].filter((x) => x.items.visible).map((x) => x.items); }
   /** Licht und Größe nach einem Foto wieder herstellen */
@@ -61,20 +66,23 @@ export class View3 {
   resize(): void { const w = this.host.clientWidth, h = this.host.clientHeight; if (!w || !h) return; this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.need(); }
   private loop = (now: number): void => {
     this.raf = 0; if (this.paused) return; const raw = now - this.last, dt = Math.min(0.08, Math.max(0, raw / 1000)); this.last = now; let go = false;
+    if (this.fly || this.walk) this.camAt = now;
     if (this.fly) { const f = this.fly; f.t = Math.min(1, f.t + dt / 0.55); const k = 1 - (1 - f.t) ** 3; this.camera.position.lerpVectors(f.p0, f.p1, k); this.controls.target.lerpVectors(f.q0, f.q1, k); if (f.t >= 1) this.fly = null; go = this.dirty = true; }
-    if (this.walk) { if (this.stepWalk(dt)) this.dirty = true; if (this.walk.keys.size || this.walk.joy.x || this.walk.joy.y) go = true; } else if (this.controls.update(dt)) go = this.dirty = true;
+    if (this.walk) { if (this.stepWalk(dt)) this.dirty = true; if (this.walk.keys.size || this.walk.joy.x || this.walk.joy.y) go = true; } else if (this.controls.update(dt)) { go = this.dirty = true; this.camAt = now; }
     if (this.crowd.step(dt)) go = this.dirty = true;
     if (this.flow.step(dt)) go = this.dirty = true;
     if (this.placePeople(dt)) go = this.dirty = true;
     if (this.dirty) {
-      this.dirty = false; this.fitClip(); this.renderer.render(this.scene, this.camera); this.onFrame();
-      if (go && raw > 0 && raw < 500) { this.frames.push(raw); if (this.frames.length > 240) this.frames.shift(); this.slow = raw > 26 ? this.slow + 1 : Math.max(0, this.slow - 0.5); if (this.slow > 10 && this.ratio > 0.8) { this.ratio = Math.max(0.8, this.ratio * 0.8); this.slow = 0; this.renderer.setPixelRatio(this.ratio); this.resize(); } }
+      this.dirty = false; if (go && this.going && raw > 0 && raw < 500) { this.frames.push(raw); if (this.frames.length > 240) this.frames.shift(); const calm = now - this.camAt > 500; if (!calm) this.pace.note(raw); else if (this.calm > 0.85 && (this.lag = raw > 90 ? this.lag + 1 : 0) > 8) { this.calm = this.calm > 1 ? 1 : 0.85; this.lag = 0; } const want = calm ? Math.min(this.pace.max, Math.max(this.pace.ratio, this.calm)) : this.pace.ratio; if (this.renderer.getPixelRatio() !== want) this.renderer.setPixelRatio(want); } this.fitClip(); this.renderer.render(this.scene, this.camera); this.onFrame();
     }
-    if (go) this.need(); else if (this.ratio < this.maxRatio && !this.walk) { this.sharpen(); }
+    this.going = go; if (go) this.need(); else if (this.pace.ratio < this.pace.max && !this.walk) { this.sharpen(); }
   };
   private sharpTimer = 0;
+  /** lief schon beim vorigen Bild eine Bewegung? Nur dann sagt der Abstand etwas über das Tempo. */ private going = false;
+  /** Kamera steht, nur Personen laufen: feiner zeichnen als beim Drehen (`lag` zählt zu langsame Bilder) */
+  private camAt = 0; private calm = 1.5; private lag = 0;
   /** steht das Bild, wird es wieder ganz scharf */
-  private sharpen(): void { clearTimeout(this.sharpTimer); this.sharpTimer = window.setTimeout(() => { if (this.raf || !this.visible || this.paused) return; const keep = this.ratio; this.renderer.setPixelRatio(this.maxRatio); this.renderer.setSize(this.host.clientWidth, this.host.clientHeight, false); this.renderer.render(this.scene, this.camera); this.renderer.domElement.dataset.sharp = "1"; const back = () => { this.controls.removeEventListener("start", back); this.renderer.setPixelRatio(keep); this.resize(); }; this.controls.addEventListener("start", back); }, 220); }
+  private sharpen(): void { clearTimeout(this.sharpTimer); this.sharpTimer = window.setTimeout(() => { if (this.raf || !this.visible || this.paused) return; this.renderer.setPixelRatio(this.pace.max); this.renderer.setSize(this.host.clientWidth, this.host.clientHeight, false); this.renderer.render(this.scene, this.camera); this.renderer.domElement.dataset.sharp = "1"; const back = () => { this.controls.removeEventListener("start", back); this.renderer.setPixelRatio(this.pace.ratio); this.need(); }; this.controls.addEventListener("start", back); }, lite ? 300 : 220); }
   private fitClip(): void { if (this.walk) { this.camera.near = 60; this.camera.far = 320000; } else { const d = this.camera.position.distanceTo(this.controls.target); this.camera.near = Math.max(40, d / 120); this.camera.far = d * 4 + 320000; } const fog = this.scene.fog as THREE.Fog | null, away = this.walk ? 0 : this.camera.position.distanceTo(this.controls.target); if (fog) { fog.near = 60000 + away * 1.3; fog.far = 230000 + away * 3; } this.camera.updateProjectionMatrix(); }
 
   /* ---------- Gebäude ---------- */
@@ -143,7 +151,7 @@ export class View3 {
   private syncPeople(h: House): void {
     this.crowd.sync(h); const P = h.items.filter((i) => defOf(h, i.def).person), ids = new Set(P.map((p) => p.id));
     for (const [id, m] of this.people) if (!ids.has(id)) { this.scene.remove(m.group); this.people.delete(id); }
-    for (const it of P) { const key = shapeKey(it); let m = this.people.get(it.id); if (m?.key === key) continue; if (m) this.scene.remove(m.group); const d = CATALOG.get(it.def)!, g = new THREE.Group(); m = { group: g, limbs: [], key }; for (const b of figure(d.person!, it.h, colorsOf(d, it))) { const l = new THREE.Group(); l.position.set(b.x, 0, b.z); for (const [cls, x] of geometryOf(b.ops)) { const q = new THREE.Mesh(x, materialOf(cls)); q.castShadow = true; q.userData.items = [it.id]; l.add(q); } g.add(l); m.limbs.push({ part: b.part, g: l }); } this.people.set(it.id, m); this.scene.add(g); }
+    for (const it of P) { const key = shapeKey(it); let m = this.people.get(it.id); if (m?.key === key) continue; if (m) this.scene.remove(m.group); const d = CATALOG.get(it.def)!, g = new THREE.Group(); m = { group: g, limbs: [], key }; for (const b of figure(d.person!, it.h, colorsOf(d, it))) { const l = new THREE.Group(); l.position.set(b.x, 0, b.z); for (const [cls, x] of geometryOf(b.ops)) { const q = new THREE.Mesh(x, materialOf(cls)); q.castShadow = !lite; q.userData.items = [it.id]; l.add(q); } g.add(l); m.limbs.push({ part: b.part, g: l }); } if (lite) { const o = new THREE.Mesh(BLOB, blobMat); o.position.z = 14; o.scale.setScalar(it.h * 0.17); o.raycast = () => {}; g.add(o); } this.people.set(it.id, m); this.scene.add(g); }
   }
   private placePeople(dt: number): boolean {
     const h = this.h, s = this.s; if (!h || !s) return false; let busy = false, moved = false; const ai = h.storeys.findIndex((x) => x.id === s.active);
@@ -153,10 +161,10 @@ export class View3 {
       if (s.sel.has(id)) for (const l of this.marks.children) if (l.userData.item === id) { const it = h.items.find((x) => x.id === id)!; l.position.set(w.x, w.y, w.z + it.h / 2); l.rotation.z = m.group.rotation.z; }
     }
     for (const [sid, x] of this.storeys) for (const d of x.b.doors) { if (d.opening.kind !== "tuer") continue; const c = onWall(d.wall, d.opening.s), near = [...this.crowd.walkers.values()].some((w) => w.storey === sid && w.moving && Math.hypot(w.x - c.x, w.y - c.y) < 1150) || (this.walk?.storey === sid && Math.hypot(this.walk.x - c.x, this.walk.y - c.y) < 1500), want = near ? 1 : 0; if (Math.abs(d.open - want) > 0.004) { setDoor(d, d.open + (want - d.open) * Math.min(1, dt * 7)); busy = true; } else if (d.open !== want) setDoor(d, want); }
-    if (moved || busy) { this.shadowTick = (this.shadowTick + 1) % 3; if (!this.shadowTick) this.renderer.shadowMap.needsUpdate = true; }
-    return busy;
+    /* Handy: der Schatten vom Haus steht still, Personen haben einen eigenen runden Schatten */ if (lite ? this.wasBusy && !busy : moved || busy) { if (lite) this.shadowTick = 2; this.shadowTick = (this.shadowTick + 1) % 3; if (!this.shadowTick) this.renderer.shadowMap.needsUpdate = true; }
+    this.wasBusy = busy; return busy;
   }
-  private shadowTick = 0;
+  private shadowTick = 0; private wasBusy = false;
 
   /* ---------- Begehen ---------- */
   enterWalk(p: Point, storey: string, yaw = 0): void { const h = this.h; if (!h) return; const n = this.crowd.map, i = h.storeys.findIndex((s) => s.id === storey), k = n ? n.near(i, p, 6000) : -1, q = n && k >= 0 ? n.pos(i * n.grids[0].nx * n.grids[0].ny + k) : { ...p, z: elevation(h, storey) }; this.walk = { x: q.x, y: q.y, z: q.z, yaw, pitch: 0, keys: new Set(), joy: { x: 0, y: 0 }, storey }; this.controls.enabled = false; this.camera.fov = 68; this.placeEye(); this.need(); }

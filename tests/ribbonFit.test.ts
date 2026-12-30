@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SMALLEST, fitFactor } from "../src/ribbonFit";
+import { SMALLEST, fitFactor, foldOrder } from "../src/ribbonFit";
 
 describe("Menüband passt in die Fensterbreite", () => {
   it("bleibt gleich groß, wenn der Platz reicht", () => {
@@ -14,4 +14,8 @@ describe("Menüband passt in die Fensterbreite", () => {
     }
   });
   it("wird nie unlesbar klein", () => expect(fitFactor(900, 1700)).toBe(SMALLEST));
+  it("klappt seltene Gruppen zuerst zu, nie die mit dem Hauptknopf oder nur einem Knopf", () => {
+    const g = (name: string, buttons: number, fold?: number, main = false) => ({ name, buttons, fold, main });
+    expect(foldOrder([g("Datei", 4, 2), g("Zeichnen", 7), g("Löschen", 1), g("Prüfen", 2, 1), g("Mehr", 3), g("Ausgabe", 8, undefined, true)]).map((x) => x.name)).toEqual(["Prüfen", "Datei", "Mehr", "Zeichnen"]);
+  });
 });

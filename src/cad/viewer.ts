@@ -3,6 +3,7 @@
  * die exakte Geometrie bleibt im Kern. Bedienung: linke Maustaste (auf dem Teil) oder Mausrad gedrückt
  * (auch mit Strg) drehen, rechte verschieben, Mausrad zoomen; am Handy ein Finger drehen, zwei Finger zoomen/verschieben.
  */
+import { paced } from "../pace";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { Pivot } from "./pivot";
@@ -101,7 +102,9 @@ export class Viewer3D {
     this.controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.ROTATE, RIGHT: THREE.MOUSE.PAN };
     cadMouse(this.renderer.domElement, this.controls);
     this.pivot = new Pivot(this.camera, this.controls, () => this.render());
-    this.controls.addEventListener("change", () => { this.render(); this.onViewChange(); });
+    // beim Drehen: ein Bild je Bildschirmtakt, der Schatten bleibt stehen (er hängt nicht von der Kamera ab)
+    const moved = paced(this.renderer, (still) => { this.renderer.shadowMap.autoUpdate = still; this.render(); this.renderer.shadowMap.autoUpdate = true; });
+    this.controls.addEventListener("change", () => { moved(); this.onViewChange(); });
     // Licht: dezent, von oben vorn links
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0x3a3f46, 1.1));
     this.sun = new THREE.DirectionalLight(0xffffff, 1.6);

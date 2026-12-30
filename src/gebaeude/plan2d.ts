@@ -1,4 +1,5 @@
 /** Grundriss auf der Zeichenfläche: zeichnet Räume mit ihren Böden, Wände, Türen, Möbel und Maße und findet, was unter dem Zeiger liegt */
+import { isTouch } from "../pace";
 import { drawFlow, drawSetbacks, over } from "./overlay";
 import { Viewport, type Point } from "../viewport";
 import { pointInPolygon, polygonArea } from "../plan/polygon";
@@ -35,7 +36,14 @@ export class Plan2 {
   }
   resize(): void { const w = this.host.clientWidth, h = this.host.clientHeight; if (!w || !h) return; this.dpr = Math.min(2, devicePixelRatio || 1); this.canvas.width = Math.round(w * this.dpr); this.canvas.height = Math.round(h * this.dpr); this.vp.setSize(w, h); this.need(); }
   set(h: House, s: PlanState): void { this.h = h; this.s = s; this.need(); }
-  need(): void { if (!this.raf) this.raf = requestAnimationFrame(() => { this.raf = 0; if (!this.h || !this.s || !this.host.clientWidth) return; const t = performance.now(); this.draw(this.g, this.h, this.s, this.vp, this.dpr); this.times.push(performance.now() - t); if (this.times.length > 200) this.times.shift(); this.onDraw(); }); }
+  private shot = { x: 0, y: 0, s: 1 }; private gliding = false; private rest = 0; private cost = 0;
+  /** Schieben und Zoomen mit dem Finger: das fertige Bild wandert mit, neu gezeichnet wird erst bei größerem Weg oder in Ruhe */
+  glide(): void {
+    if (!this.h || (!isTouch() && this.cost < 8)) { this.need(); return; } if (this.raf) return; const v = this.vp, k = v.scale / this.shot.s, dx = (this.shot.x - v.center.x) * v.scale, dy = (v.center.y - this.shot.y) * v.scale;
+    clearTimeout(this.rest); if (k > 1.35 || k < 0.8 || Math.abs(dx) > v.width * 0.16 || Math.abs(dy) > v.height * 0.16) { this.need(); return; }
+    this.gliding = true; this.canvas.style.transform = `translate(${dx}px,${dy}px) scale(${k})`; this.rest = window.setTimeout(() => this.need(), 110);
+  }
+  need(): void { if (!this.raf) this.raf = requestAnimationFrame(() => { this.raf = 0; if (!this.h || !this.s || !this.host.clientWidth) return; const t = performance.now(); clearTimeout(this.rest); if (this.gliding) { this.gliding = false; this.canvas.style.transform = ""; } this.shot = { x: this.vp.center.x, y: this.vp.center.y, s: this.vp.scale }; this.draw(this.g, this.h, this.s, this.vp, this.dpr); this.cost = performance.now() - t; this.times.push(this.cost); if (this.times.length > 200) this.times.shift(); this.onDraw(); }); }
   box(h: House, storey: string): { x0: number; y0: number; x1: number; y1: number } | null {
     const P: Point[] = [...h.walls.filter((w) => w.storey === storey).flatMap((w) => wallQuad(w)), ...h.items.filter((i) => i.storey === storey && !h.walls.length).flatMap((i) => itemQuad(i)), ...h.underlays.filter((u) => u.storey === storey).flatMap((u) => [{ x: u.x, y: u.y }, { x: u.x + u.w * u.k, y: u.y - u.h * u.k }])];
     if (!P.length) return null; return { x0: Math.min(...P.map((p) => p.x)), x1: Math.max(...P.map((p) => p.x)), y0: Math.min(...P.map((p) => p.y)), y1: Math.max(...P.map((p) => p.y)) };
