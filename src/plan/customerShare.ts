@@ -48,6 +48,8 @@ export function customerPlan(project: PlanProject, page: PlanPage | PlanPage[], 
     // Betriebssache: Schall beim Nachbarn, Leitungscheck und die Rohdaten der Kamera
     for (const e of pg.elements) if (e.type === "device") { delete e.sound; delete e.lines; }
     delete pg.survey;
+    for (const e of pg.elements) if (e.type === "device" && e.part) used.add(e.part.asset);
+    delete pg.house;
     if (!withBg) continue;
     if (pg.background) used.add(pg.background.assetId);
     for (const l of pg.levels ?? []) if (l.background) used.add(l.background.assetId);

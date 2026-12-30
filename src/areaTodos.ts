@@ -57,6 +57,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string,
 export function currentArea(): string | null {
   const p = location.pathname;
   if (/planung\.html$/.test(p)) return "area:plan";
+  if (/gebaeude\.html$/.test(p)) return "area:house";
   if (/kuehllast\.html$/.test(p)) return "area:cool";
   if (/baugruppe\.html$/.test(p)) return "area:asm";
   if (/zeichnen\.html$/.test(p)) return document.body.classList.contains("mode-3d") ? "area:3d" : "area:2d";

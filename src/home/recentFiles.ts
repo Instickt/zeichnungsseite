@@ -2,7 +2,7 @@
 import type { DesktopBridge, RecentDetails, RecentEntry, RecentKind } from "../desktop";
 
 const AREA: Record<RecentKind, { label: string; cls: string }> = {
-  "2d": { label: "2D-Zeichnung", cls: "p-2d" }, "3d": { label: "3D-CAD", cls: "p-3d" }, plan: { label: "Leitungsplanung", cls: "p-plan" },
+  "2d": { label: "2D-Zeichnung", cls: "p-2d" }, "3d": { label: "3D-CAD", cls: "p-3d" }, plan: { label: "Leitungsplanung", cls: "p-plan" }, house: { label: "Gebäudeplanung", cls: "p-house" },
   asm: { label: "Baugruppe", cls: "p-asm" }, mindmap: { label: "Mindmap", cls: "p-struktur" }, cooling: { label: "Kühllast", cls: "p-cool" },
 };
 

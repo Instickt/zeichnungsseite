@@ -95,6 +95,11 @@ body.home a.btn-ghost { color: #e3e6ea; border: 1px solid var(--border-strong); 
 .p-3d { --c: #7c6cf0; }
 .p-plan { --c: #2fb38a; }
 .p-cool { --c: #e0913c; }
+.p-house { --c: #e2703a; }
+.p-house .gd, .p-house .ts, .p-house .mz path { fill: none; stroke: #8b96a3; stroke-width: 2; } .p-house .mz path { stroke: var(--c); stroke-width: 1.5; stroke-dasharray: 112; animation: home-mass 5s ease-in-out infinite; }
+.p-house .wl { fill: #f3eee5; } .p-house .wl.s { fill: #d8d0c3; } .p-house .rf { fill: #b5492c; } .p-house .rl { fill: none; stroke: #8f371f; stroke-width: 2; } .p-house .wn { fill: #9fcaf2; stroke: #fff; stroke-width: 2; } .p-house .dr { fill: #7a5236; } .p-house .tr { fill: #4d9a55; }
+@keyframes home-mass { 0%, 15% { stroke-dashoffset: 112; } 55%, 100% { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .p-house .mz path { animation: none; } }
 .p-struktur { --c: #e0609f; }
 .p-asm { --c: #d6b14a; }
 .pillar-art .pl-a { fill: #9aa7b4; stroke: #2a3038; stroke-width: 1.5; } .pillar-art .pl-as { fill: #6f7a86; stroke: #2a3038; } .pillar-art .pl-ar { fill: #586270; stroke: #2a3038; }
@@ -328,7 +333,7 @@ body.bkb.home { background: radial-gradient(1200px 600px at 80% -10%, rgba(74, 1
 .recent-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 0.9rem; }
 .recent:not(.all) .recent-card:nth-child(n + 9) { display: none; }
 .recent-card { --c: #4a90d9; position: relative; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; transition: border-color 0.15s ease; }
-.recent-card.p-3d { --c: #7c6cf0; } .recent-card.p-plan { --c: #2fb38a; } .recent-card.p-cool { --c: #e0913c; } .recent-card.p-struktur { --c: #e0609f; } .recent-card.p-asm { --c: #d6b14a; }
+.recent-card.p-3d { --c: #7c6cf0; } .recent-card.p-plan { --c: #2fb38a; } .recent-card.p-house { --c: #e2703a; } .recent-card.p-cool { --c: #e0913c; } .recent-card.p-struktur { --c: #e0609f; } .recent-card.p-asm { --c: #d6b14a; }
 .recent-card:hover, .recent-card:focus-within { border-color: var(--c); }
 .recent-card.chosen { border-color: var(--c); background: color-mix(in srgb, var(--c) 14%, var(--panel)); box-shadow: 0 0 0 1px var(--c); }
 .recent .recent-open, .recent .recent-open:hover { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; flex: 1; padding-bottom: 0.4rem; }

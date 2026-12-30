@@ -41,6 +41,7 @@
       <a href="./zeichnen.html#3d" class="area" id="area-3d" title="3D-CAD: Volumenmodell, Radien/Fasen an Kanten, STEP/STL">3D-CAD</a>
       <a href="./baugruppe.html" class="area area-asm" id="area-asm" title="Baugruppen: STEP-Teile zusammenstellen, Abhängigkeiten, Normteile">Baugruppen</a>
       <a href="./planung.html" class="area" id="area-plan">Leitungsplanung</a>
+      <a href="./gebaeude.html" class="area area-house" id="area-house" title="Gebäudeplanung: Grundriss, Dach, Einrichtung, Garten, Mengen und Kühllast">Gebäudeplanung</a>
       <a href="./struktur.html" class="area area-struktur" id="area-struktur" title="Mindmap, Strukturplan, Roadmap und Fischgräte">Mindmap &amp; Struktur</a>
       <a href="./besprechung.html" class="area area-meet" id="area-meet" title="Besprechung: sprechen, Kamera und Chat mit bis zu 6 Personen">Besprechung</a>
       <span class="area area-soon" id="area-profil" role="link" aria-disabled="true" title="Aluprofile: Gestelle, Vordächer und Maschinenrahmen aus Aluprofilen planen. Kommt bald.">Aluprofile<em>Coming Soon</em></span>
@@ -120,6 +121,7 @@
         <a class="m-app" href="./zeichnen.html#3d"><span class="m-app-icon" data-icon="cube" data-icon-size="30" style="--c: #7c6cf2"></span><span class="m-app-name">3D-CAD</span></a>
         <a class="m-app" href="./baugruppe.html"><span class="m-app-icon" data-icon="assembly" data-icon-size="30" style="--c: #d9a520"></span><span class="m-app-name">Baugruppen</span></a>
         <a class="m-app" href="./planung.html"><span class="m-app-icon" data-icon="pipe" data-icon-size="30" style="--c: #36a873"></span><span class="m-app-name">Leitungsplanung</span></a>
+        <a class="m-app" href="./gebaeude.html"><span class="m-app-icon" data-icon="gb-house" data-icon-size="30" style="--c: #e2703a"></span><span class="m-app-name">Gebäudeplanung</span></a>
         <a class="m-app" href="./struktur.html"><span class="m-app-icon" data-icon="mindmap" data-icon-size="30" style="--c: #e0609f"></span><span class="m-app-name">Mindmap</span></a>
         <a class="m-app" href="./kuehllast.html"><span class="m-app-icon" data-icon="snow" data-icon-size="30" style="--c: #3fb4e6"></span><span class="m-app-name">Kühllast</span></a>
         <a class="m-app" href="./besprechung.html"><span class="m-app-icon" data-icon="meet" data-icon-size="30" style="--c: #22c55e"></span><span class="m-app-name">Besprechung</span></a>
@@ -131,7 +133,7 @@
       <!-- nur im Windows-Programm sichtbar: zuletzt geöffnete Projekte (src/home/recentFiles.ts) -->
       <section class="recent" id="recent" aria-labelledby="recent-title" hidden></section>
 
-      <section class="pillars" aria-label="Die sieben Bereiche">
+      <section class="pillars" aria-label="Die acht Bereiche">
         <a class="pillar p-2d" href="./zeichnen.html#2d" id="pillar-2d">
           <div class="pillar-art" aria-hidden="true">
             <svg viewBox="0 0 240 150">
@@ -241,6 +243,31 @@
           </div>
         </a>
 
+        <a class="pillar p-house" href="./gebaeude.html" id="pillar-house">
+          <div class="pillar-art" aria-hidden="true">
+            <svg viewBox="0 0 240 150">
+              <path d="M26 124h188" class="gd" />
+              <path d="M52 66h112v58H52z" class="wl" /><path d="M164 66l34-14v72h-34z" class="wl s" />
+              <path d="M40 68 76 26h112l22 26-46 16z" class="rf" /><path d="M76 26 164 68" class="rl" />
+              <path d="M66 80h26v22H66zM126 80h26v22h-26z" class="wn" /><path d="M100 84h18v40h-18z" class="dr" />
+              <path d="M174 76l14-5v20l-14 4z" class="wn" />
+              <g class="mz"><path d="M52 138h112M52 133v10M164 133v10" /></g>
+              <circle cx="24" cy="98" r="13" class="tr" /><path d="M24 104v20" class="ts" />
+            </svg>
+          </div>
+          <div class="pillar-body">
+            <span class="pillar-kicker">Bereich 5 · Neu</span>
+            <h2>Gebäudeplanung</h2>
+            <p>Räume aufziehen, Dach drauf, einrichten und als Person durchs Haus gehen. Grundriss und 3D entstehen zusammen, der Leitungsplan ist gleich verbunden.</p>
+            <ul>
+              <li>Böden, Wände, Teppiche und Möbel in vielen Farben</li>
+              <li>Warnung, wenn etwas ineinander liegt</li>
+              <li>Backsteine, Dachziegel, Kühl- und Heizlast überschlagen</li>
+            </ul>
+            <span class="pillar-go">Gebäudeplanung öffnen →</span>
+          </div>
+        </a>
+
         <a class="pillar p-cool" href="./kuehllast.html" id="pillar-cool">
           <div class="pillar-art" aria-hidden="true">
             <svg viewBox="0 0 240 150">
@@ -255,7 +282,7 @@
             </svg>
           </div>
           <div class="pillar-body">
-            <span class="pillar-kicker">Bereich 5</span>
+            <span class="pillar-kicker">Bereich 6</span>
             <h2>Kühllast</h2>
             <p>Die Kühllast eines Raums schnell abschätzen: Bauteile, Fenster, Personen und Geräte eingeben und einen übersichtlichen Bericht als PDF erhalten – als erste Orientierung für die Auslegung.</p>
             <ul>
@@ -282,7 +309,7 @@
             </svg>
           </div>
           <div class="pillar-body">
-            <span class="pillar-kicker">Bereich 6</span>
+            <span class="pillar-kicker">Bereich 7</span>
             <h2>Mindmap &amp; Struktur</h2>
             <p>Ideen, Projekte und Abläufe ordnen: als Mindmap, Strukturplan, Roadmap oder Fischgräte – dieselben Themen, per Klick in einer anderen Ansicht.</p>
             <ul>
@@ -306,7 +333,7 @@
             </svg>
           </div>
           <div class="pillar-body">
-            <span class="pillar-kicker">Bereich 7 · Online gemeinsam</span>
+            <span class="pillar-kicker">Bereich 8 · Online gemeinsam</span>
             <h2>Besprechung</h2>
             <p>Mit bis zu 6 Personen sprechen, sich per Kamera sehen und chatten – Link schicken, fertig. Du legst die Spielregeln fest und bestimmst, wer sprechen und chatten darf.</p>
             <ul>

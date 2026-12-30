@@ -652,7 +652,7 @@ body.bkb .bkb-bar .w3-disp-ctl button.rb { min-width: 0 !important; min-height: 
 .cad-mousehint kbd { display: inline-block; padding: 0 .3rem; border: 1px solid #4a515b; border-bottom-width: 2px; border-radius: 4px; background: #262a30; color: #e3e6ea; font: 600 .7rem system-ui, sans-serif; }
 body.bkb .w3-info { bottom: 2.6rem; }
 
-/* Titelleiste mit sieben Bereichen: passt in 1400 px (Suche darf schmaler werden) */
+/* Titelleiste mit acht Bereichen: passt in 1400 px (Suche darf schmaler werden) */
 body.bkb .areas .area { padding: 0.15rem 0.6rem; }
 body.bkb .bkb-search { min-width: 9rem; flex: 0 1 15rem; }
 /* angekündigter Bereich: sichtbar, aber noch nicht anklickbar */
@@ -669,7 +669,8 @@ body.bkb .bkb-search input { min-width: 0; width: 100%; }
   body.bkb .bkb-titlebar { gap: 0.15rem; }
   body.bkb .bkb-search { min-width: 7rem; }
 }
-@media (max-width: 1340px) { body.bkb .bkb-search { min-width: 4.2rem; } }
+@media (max-width: 1440px) { body.bkb .areas .area { padding-inline: 0.24rem; font-size: 0.765rem; } body.bkb .bkb-search { min-width: 4.2rem; } }
+@media (max-width: 1320px) { body.bkb .areas .area { padding-inline: 0.16rem; font-size: 0.73rem; } }
 @media (pointer: coarse) {
   body.bkb .areas .area { padding: 0.15rem 0.45rem; }
   body.bkb .bkb-search { min-width: 6rem; }

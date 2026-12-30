@@ -59,7 +59,7 @@ export class PlanBrowser {
         return { label: name || MEDIUM[e.medium].label, detail: `${size} · ${this.len(ownLength(e))}` };
       }
       case "fitting": return { label: name || FITTING_KIND[e.kind], detail: fittingOf(e).short };
-      case "device": return { label: name || DEVICE_KIND[e.kind].label, detail: [DEVICE_KIND[e.kind].short, e.model.trim()].filter(Boolean).join(" · ") };
+      case "device": return { label: name || e.part?.name || DEVICE_KIND[e.kind].label, detail: [e.part ? "Eigenes Teil" : DEVICE_KIND[e.kind].short, e.model.trim()].filter(Boolean).join(" · ") };
       case "edev": return { label: devName(e), detail: [e.circuit ? `F${e.circuit}` : "", KIND[e.kind].role === "licht" ? "" : `${Math.round(height(e) / 10)} cm`].filter(Boolean).join(" · ") };
       case "note": return { label: e.text.trim().slice(0, 40) || "Hinweis", detail: "Hinweis" };
       case "measure": return { label: "Messung", detail: this.len(Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y)) };

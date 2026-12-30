@@ -6,9 +6,9 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { randomUUID } = require("node:crypto");
 
-const PAGES = ["zeichnen", "planung", "baugruppe", "struktur", "kuehllast"];
-const KINDS = ["2d", "3d", "plan", "asm", "mindmap", "cooling"];
-const PROJECT = /\.(bkbcadx|(zeichnung|planung|baugruppe|mindmap|kuehllast)\.json)$/i;
+const PAGES = ["zeichnen", "planung", "gebaeude", "baugruppe", "struktur", "kuehllast"];
+const KINDS = ["2d", "3d", "plan", "house", "asm", "mindmap", "cooling"];
+const PROJECT = /\.(bkbcadx|(zeichnung|planung|gebaeude|baugruppe|mindmap|kuehllast)\.json)$/i;
 const ID = /^[0-9a-f-]{36}$/;
 const MAX_TEXT = 200 * 1024 * 1024;
 
@@ -94,7 +94,7 @@ function setupProjects({ base, isOwn }) {
     let text;
     try { text = fs.readFileSync(file, "utf8"); } catch { void dialog.showMessageBox({ type: "warning", title: "bkbCAD X", message: "Die Datei konnte nicht gelesen werden." }); return; }
     const id = known?.id ?? randomUUID();
-    const kind = page === "zeichnen" && /"model3d":\s*\{/.test(text) ? "3d" : { zeichnen: "2d", planung: "plan", baugruppe: "asm", struktur: "mindmap", kuehllast: "cooling" }[page];
+    const kind = page === "zeichnen" && /"model3d":\s*\{/.test(text) ? "3d" : { zeichnen: "2d", planung: "plan", gebaeude: "house", baugruppe: "asm", struktur: "mindmap", kuehllast: "cooling" }[page];
     write(copy(id), text);
     entries = [{ id, page, kind, name: title(path.basename(file)), file: path.basename(file), path: file, at: Date.now(), first: known ? known.first : Date.now() }, ...entries.filter((e) => e.id !== id)];
     changed();

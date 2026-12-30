@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content" />
+    <script>
+      // Handy/Tablet: immer die Touch-Ansicht (html.m), PC immer Desktop – kein Umschalten (?mobil/?desktop nur zum Testen)
+      (function () {
+        try {
+          var q = location.search;
+          try { localStorage.removeItem("bkb-ansicht"); } catch (e) { /* früher gemerkte Umschaltung vergessen */ }
+          var touch = matchMedia("(max-width: 900px), (pointer: coarse) and (max-width: 1400px)").matches;
+          var mob = /[?&]mobil\b/.test(q) || (touch && !/[?&]desktop\b/.test(q));
+          if (mob) document.documentElement.classList.add("m");
+          else if (touch) document.querySelector('meta[name="viewport"]').setAttribute("content", "width=1400");
+        } catch (e) { /* ohne Speicher: Standard */ }
+      })();
+    </script>
+    <meta name="description" content="Häuser, Wohnungen und Hallen planen: Grundriss, Dach, Möbel, Garten, 3D-Rundgang, Mengen und Kühllast. Im Browser, ohne Konto. Daten bleiben auf deinem Gerät, solange du nichts teilst." />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <title>bkbCAD X – Gebäudeplanung</title>
+    <script>
+      // Fehleranzeige: statt einer leeren Seite einen verständlichen Hinweis zeigen (nur lokal, nichts wird gesendet)
+      (function () {
+        var shown = {};
+        function show(msg) {
+          if (!msg || /ResizeObserver loop/.test(msg) || shown[msg]) return;
+          shown[msg] = 1;
+          var add = function () {
+            var box = document.getElementById("app-error");
+            if (!box) {
+              box = document.createElement("div");
+              box.id = "app-error";
+              box.setAttribute("role", "alert");
+              box.style.cssText = "position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:9999;max-width:min(94vw,40rem);background:#8c1d18;color:#fff;padding:12px 14px;border-radius:10px;font:14px/1.4 system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.3)";
+              box.innerHTML = "<strong>Es ist ein Fehler aufgetreten.</strong> Bitte Seite neu laden (Strg+F5). Bleibt der Fehler, diesen Text an den Betreiber schicken:<pre style=\"white-space:pre-wrap;margin:6px 0;font-size:12px\"></pre><button type=\"button\" style=\"min-height:36px\">Neu laden</button>";
+              box.querySelector("button").onclick = function () { location.reload(); };
+              document.body.appendChild(box);
+            }
+            box.querySelector("pre").textContent += msg + "\n";
+          };
+          if (document.body) add(); else document.addEventListener("DOMContentLoaded", add);
+        }
+        window.addEventListener("error", function (e) {
+          var t = e.target;
+          if (t && t !== window && (t.src || t.href)) show("Datei konnte nicht geladen werden: " + (t.src || t.href));
+          else show((e.message || "Unbekannter Fehler") + (e.filename ? " (" + e.filename.split("/").pop() + ":" + e.lineno + ")" : ""));
+        }, true);
+        window.addEventListener("unhandledrejection", function (e) { var r = e.reason; show("Unbehandelter Fehler: " + (r && r.message ? r.message : String(r))); });
+      })();
+    </script>
+  </head>
+  <body class="gb-app bkb">
+    <!-- Touch-Ansicht gleich richtig aufbauen, damit beim Laden nichts springt (Gestaltung: src/mobile/mobile.css, „bis m-ready“) -->
+    <script>if (document.documentElement.classList.contains("m")) document.body.classList.add("m-ui");</script>
+    <nav class="areas bkb-titlebar" aria-label="Bereiche">
+      <span class="brand bkb-brand" data-icon="logo" data-icon-size="20"><span class="brand-name">bkbCAD X</span></span>
+      <div class="bkb-qa" role="group" aria-label="Schnellzugriff">
+        <button type="button" id="gb-undo" data-icon="undo" data-icon-size="18" title="Rückgängig (Strg+Z)" aria-label="Rückgängig"></button>
+        <button type="button" id="gb-redo" data-icon="redo" data-icon-size="18" title="Wiederholen (Strg+Y)" aria-label="Wiederholen"></button>
+      </div>
+      <a href="./index.html" class="area area-home" id="area-home" title="Startseite mit allen Bereichen">Home</a>
+      <a href="./zeichnen.html#2d" class="area" id="area-2d" title="2D-Zeichnung: Skizze, Konstruktion und Werkstattzeichnung">2D-Zeichnung</a>
+      <a href="./zeichnen.html#3d" class="area" id="area-3d" title="3D-CAD: Volumenmodell, Radien/Fasen an Kanten, STEP/STL">3D-CAD</a>
+      <a href="./baugruppe.html" class="area area-asm" id="area-asm" title="Baugruppen: STEP-Teile zusammenstellen, Abhängigkeiten, Normteile">Baugruppen</a>
+      <a href="./planung.html" class="area" id="area-plan">Leitungsplanung</a>
+      <a href="./gebaeude.html" class="area area-house" id="area-house" aria-current="page" title="Gebäudeplanung: Grundriss, Dach, Einrichtung, Garten, Mengen und Kühllast">Gebäudeplanung</a>
+      <a href="./struktur.html" class="area area-struktur" id="area-struktur" title="Mindmap, Strukturplan, Roadmap und Fischgräte">Mindmap &amp; Struktur</a>
+      <a href="./besprechung.html" class="area area-meet" id="area-meet" title="Besprechung: sprechen, Kamera und Chat mit bis zu 6 Personen">Besprechung</a>
+      <span class="area area-soon" id="area-profil" role="link" aria-disabled="true" title="Aluprofile: Gestelle, Vordächer und Maschinenrahmen aus Aluprofilen planen. Kommt bald.">Aluprofile<em>Coming Soon</em></span>
+      <span class="area-sep" aria-hidden="true"></span>
+      <a href="./kuehllast.html" class="area area-cooling" id="area-cooling">Kühllast</a>
+      <span class="bkb-doc" id="doc-title">Gebäude</span>
+      <div class="bkb-search" role="search">
+        <span data-icon="search" data-icon-size="16"></span>
+        <input id="cmd-search" type="search" placeholder="Befehl suchen … (Strg+Q)" autocomplete="off" aria-label="Befehl suchen" aria-controls="cmd-results" />
+        <ul id="cmd-results" class="bkb-results" role="listbox" hidden></ul>
+      </div>
+    </nav>
+    <div class="bkb-ribbon">
+      <div class="bkb-tabs" role="tablist" aria-label="Menüband">
+        <button type="button" role="tab" class="bkb-tab" id="tab-start" aria-selected="true" data-ribbon="start">Bauen</button>
+        <button type="button" role="tab" class="bkb-tab" id="tab-fit" aria-selected="false" data-ribbon="fit">Einrichten</button>
+        <button type="button" role="tab" class="bkb-tab" id="tab-out" aria-selected="false" data-ribbon="out">Garten</button>
+        <button type="button" role="tab" class="bkb-tab" id="tab-calc" aria-selected="false" data-ribbon="calc">Auswerten</button>
+        <button type="button" role="tab" class="bkb-tab" id="tab-view" aria-selected="false" data-ribbon="view">Ansicht</button>
+      </div>
+      <header class="toolbar bkb-bar" role="toolbar" aria-label="Werkzeuge">
+        <div class="bkb-group" data-ribbon-panel="start" role="group" aria-label="Datei">
+          <div class="group">
+            <button type="button" class="rb" id="gb-new" data-icon="new" title="Neues Gebäude: Haus-Assistent, Musterhaus oder leer anfangen">Neu</button>
+            <button type="button" class="rb" id="gb-open" data-icon="open" title="Gespeichertes Gebäude (.haus.json) öffnen">Öffnen</button>
+            <button type="button" class="rb" id="gb-save" data-icon="save" title="Als Datei auf diesem Gerät speichern (Strg+S)">Speichern</button>
+            <button type="button" class="rb" id="gb-share" data-icon="share" title="Als Link an dein Handy, deinen PC oder einen Kollegen schicken">Teilen</button>
+            <button type="button" class="rb live-green" id="gb-live" data-icon="people" title="Gemeinsam planen: mehrere Personen gleichzeitig, mit Chat und Sprechen" hidden>Gemeinsam</button> 
+            <input type="file" id="gb-file" accept=".json,application/json" hidden />
+            <input type="file" id="gb-image" accept="image/*,application/pdf" hidden />
+            <input type="file" id="gb-partfile" accept=".step,.stp,.stl,.json" hidden />
+          </div>
+          <span class="bkb-label">Datei</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="start" role="group" aria-label="Grundriss">
+          <div class="group">
+            <button type="button" class="rb" id="gb-select" data-icon="select" title="Auswählen, verschieben und ändern (Esc)">Auswählen</button>
+            <button type="button" class="rb" id="gb-wall" data-icon="gb-wall" title="Wände zeichnen: Punkt für Punkt klicken, Länge eintippen (W)">Wand</button>
+            <button type="button" class="rb" id="gb-room" data-icon="gb-room" title="Rechteckigen Raum aufziehen oder Maße eintippen (R)">Raum</button>
+            <button type="button" class="rb" id="gb-door" data-icon="gb-door" title="Tür in eine Wand setzen (T)">Tür</button>
+            <button type="button" class="rb" id="gb-window" data-icon="gb-window" title="Fenster in eine Wand setzen (F)">Fenster</button>
+            <button type="button" class="rb" id="gb-stairs" data-icon="gb-stairs" title="Treppe einsetzen: gerade, mit Ecke, mit Podest oder als Wendel">Treppe</button>
+            <button type="button" class="rb" id="gb-roof" data-icon="gb-roof" title="Dach aufsetzen: Form, Neigung und Kniestock">Dach</button>
+            <button type="button" class="rb" id="gb-trace" data-icon="image" title="Vorhandenen Grundriss als Bild oder PDF unterlegen und nachzeichnen">Abpausen</button>
+          </div>
+          <span class="bkb-label">Grundriss</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="start" role="group" aria-label="Smart">
+          <div class="group">
+            <button type="button" class="rb btn-create" id="gb-smart" data-icon="gb-smart" title="Schreib einfach, was du willst: „Zimmer 4 x 5“, „Bad einrichten“, „Satteldach 38°“ (Leertaste)">Smart-Menü</button>
+          </div>
+          <span class="bkb-label">Smart</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="start" role="group" aria-label="Beschriften">
+          <div class="group">
+            <button type="button" class="rb" id="gb-dim" data-icon="measure" title="Maß zwischen zwei Punkten eintragen (M)">Maß</button>
+            <button type="button" class="rb" id="gb-text" data-icon="note" title="Text in den Plan schreiben">Text</button>
+          </div>
+          <span class="bkb-label">Beschriften</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="start" role="group" aria-label="Verbinden">
+          <div class="group">
+            <button type="button" class="rb" id="gb-toplan" data-icon="pipe" title="Gebäude in den Leitungsplan übernehmen und mit ihm verbunden halten">Leitungsplan</button>
+          </div>
+          <span class="bkb-label">Verbinden</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="fit" role="group" aria-label="Einrichten" hidden>
+          <div class="group">
+            <button type="button" class="rb" id="gb-cat" data-icon="gb-sofa" title="Über 250 Möbel, Lampen, Pflanzen und Teppiche einsetzen (K)">Möbel und Deko</button>
+            <button type="button" class="rb" id="gb-tech" data-icon="device" title="Klima, Heizung, Lüftung, Sanitär und Elektro einsetzen">Geräte</button>
+            <button type="button" class="rb" id="gb-people" data-icon="person" title="Personen und Tiere einsetzen, die durchs Haus laufen">Personen</button>
+            <button type="button" class="rb" id="gb-furnish" data-icon="gb-bed" title="Markierten Raum automatisch einrichten">Raum einrichten</button>
+          </div>
+          <span class="bkb-label">Einrichten</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="fit" role="group" aria-label="Farben und Böden" hidden>
+          <div class="group">
+            <button type="button" class="rb" id="gb-paint" data-icon="palette" title="Böden, Wandfarben, Tapeten, Fliesen, Fassade und Dachziegel wählen (B)">Farben und Böden</button>
+          </div>
+          <span class="bkb-label">Farben und Böden</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="fit" role="group" aria-label="Eigenes" hidden>
+          <div class="group">
+            <button type="button" class="rb" id="gb-body" data-icon="cube" title="Grundfläche zeichnen und in die Höhe ziehen: Podest, Tresen, Kamin …">Eigener Körper</button>
+            <button type="button" class="rb" id="gb-own" data-icon="import-file" title="Teil aus dem 3D-CAD, eine Baugruppe oder eine STEP- oder STL-Datei einsetzen">Eigenes Bauteil</button>
+          </div>
+          <span class="bkb-label">Eigenes</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="out" role="group" aria-label="Garten und Außen" hidden>
+          <div class="group">
+            <button type="button" class="rb" id="gb-area" data-icon="gb-paving" title="Fläche für Terrasse, Weg oder Einfahrt zeichnen">Terrasse, Weg</button>
+            <button type="button" class="rb" id="gb-pool" data-icon="gb-pool" title="Pool zeichnen, in jeder Form">Pool</button>
+            <button type="button" class="rb" id="gb-bed" data-icon="gb-flower" title="Beet zeichnen">Beet</button>
+            <button type="button" class="rb" id="gb-hedge" data-icon="gb-hedge" title="Hecke entlang einer Linie setzen">Hecke</button>
+            <button type="button" class="rb" id="gb-fence" data-icon="gb-fence" title="Zaun entlang einer Linie setzen">Zaun</button>
+            <button type="button" class="rb" id="gb-rail" data-icon="gb-rail" title="Geländer für Balkon, Galerie oder Treppe zeichnen">Geländer</button>
+            <button type="button" class="rb" id="gb-garden" data-icon="tree" title="Bäume, Sträucher, Gartenmöbel, Autos und Spielgeräte einsetzen">Pflanzen und Garten</button>
+          </div>
+          <span class="bkb-label">Garten und Außen</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="out" role="group" aria-label="Grundstück" hidden>
+          <div class="group">
+            <button type="button" class="rb" id="gb-site" data-icon="gb-compass" title="Ausrichtung zur Himmelsrichtung, Rasen, Geländehöhe und Standort einstellen">Lage und Norden</button>
+          </div>
+          <span class="bkb-label">Grundstück</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="calc" role="group" aria-label="Prüfen" hidden>
+          <div class="group">
+            <button type="button" class="rb" id="gb-clash" data-icon="collide" title="Zeigt alles, was ineinander liegt oder sich im Weg steht, und schlägt Lösungen vor">Kollisionen</button>
+          </div>
+          <span class="bkb-label">Prüfen</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="calc" role="group" aria-label="Auswerten" hidden>
+          <div class="group">
+            <button type="button" class="rb" id="gb-quant" data-icon="gb-brick" title="Backsteine, Dachziegel, Putz, Farbe, Böden, Fenster und mehr als Liste">Mengen</button>
+            <button type="button" class="rb" id="gb-load" data-icon="snow" title="Kühllast und Heizlast je Raum überschlagen, mit Himmelsrichtung und Fenstern">Kühl- und Heizlast</button>
+          </div>
+          <span class="bkb-label">Auswerten</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="calc" role="group" aria-label="Ausgabe" hidden>
+          <div class="group">
+            <button type="button" class="rb btn-create" id="gb-pdf" data-icon="report" title="Grundrisse im Maßstab, Ansichten, 3D-Bild und Listen als PDF">PDF-Pläne</button>
+            <button type="button" class="rb" id="gb-ifc" data-icon="export" title="Für Architektur- und Statikprogramme: IFC4 oder DXF">IFC und DXF</button>
+            <button type="button" class="rb" id="gb-shot" data-icon="camera" title="3D-Ansicht als Bild speichern">Bild</button>
+          </div>
+          <span class="bkb-label">Ausgabe</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="view" role="group" aria-label="Ansicht" hidden>
+          <div class="group">
+            <button type="button" class="rb" id="gb-v-2d" data-icon="sheet" title="Nur den Grundriss zeigen (1)">Grundriss</button>
+            <button type="button" class="rb" id="gb-v-both" data-icon="gb-split" title="Grundriss und 3D nebeneinander (2)">Beides</button>
+            <button type="button" class="rb" id="gb-v-3d" data-icon="cube" title="Nur die 3D-Ansicht zeigen (3)">3D</button>
+            <button type="button" class="rb" id="gb-fit" data-icon="fit" title="Alles anzeigen (0)">Einpassen</button>
+            <button type="button" class="rb" id="gb-walk" data-icon="gb-walk" title="Selbst durchs Haus laufen: Pfeiltasten oder W A S D, am Handy mit dem Daumen">Herumlaufen</button>
+          </div>
+          <span class="bkb-label">Ansicht</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="view" role="group" aria-label="Anzeigen" hidden>
+          <div class="group">
+            <button type="button" class="rb" id="gb-o-floor" data-icon="gb-paving" title="Böden im Grundriss mit Muster zeigen">Böden</button>
+            <button type="button" class="rb" id="gb-o-items" data-icon="gb-sofa" title="Möbel im Grundriss zeigen">Möbel</button>
+            <button type="button" class="rb" id="gb-o-dims" data-icon="measure" title="Maßketten im Grundriss zeigen">Maße</button>
+            <button type="button" class="rb" id="gb-o-lines" data-icon="pipe" title="Leitungen aus dem Leitungsplan zeigen">Leitungen</button>
+            <button type="button" class="rb" id="gb-o-below" data-icon="layers" title="Umriss vom Geschoss darunter zeigen">Geschoss darunter</button>
+            <button type="button" class="rb" id="gb-o-roof" data-icon="gb-roof" title="Dach im Grundriss gestrichelt zeigen">Dachlinien</button>
+          </div>
+          <span class="bkb-label">Anzeigen</span>
+        </div>
+        <div class="bkb-group" data-ribbon-panel="view" role="group" aria-label="Fenster" hidden>
+          <div class="group">
+            <button type="button" class="rb" id="gb-browser-toggle" aria-pressed="true" data-icon="folder" title="Übersicht links ein/aus">Übersicht</button>
+            <button type="button" class="rb" id="gb-panel-toggle" aria-pressed="true" data-icon="panel" title="Hilfe rechts ein/aus">Hilfe</button>
+          </div>
+          <span class="bkb-label">Fenster</span>
+        </div>
+      </header>
+    </div>
+    <main class="workspace gb-workspace">
+      <aside id="gb-tree" class="bkb-browser" aria-label="Geschosse und Räume"></aside>
+      <div id="gb-host" class="canvas-host gb-host" tabindex="-1" data-view="both">
+        <section class="gb-pane" id="gb-2d" aria-label="Grundriss"></section>
+        <div class="gb-split" id="gb-splitbar" role="separator" aria-orientation="vertical" aria-label="Breite von Grundriss und 3D"></div>
+        <section class="gb-pane" id="gb-3d" aria-label="3D-Ansicht"></section>
+        <div class="gb-floors" id="gb-floors" role="group" aria-label="Geschoss wechseln"></div>
+        <div class="gb-views" id="gb-views" role="group" aria-label="Ansicht"></div>
+        <div class="gb-bubble" id="gb-bubble" role="toolbar" aria-label="Smart-Menü" hidden></div>
+        <button type="button" class="gb-warn" id="gb-warn" hidden></button>
+        <div class="gb-hint" id="gb-hint" role="status"></div>
+        <div class="gb-len" id="gb-len" hidden></div>
+      </div>
+      <aside id="gb-panel" class="panel" aria-label="Hilfe"></aside>
+      <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+    </main>
+
+    <footer class="statusbar">
+      <span class="bkb-ready" id="status-ready"><span class="dot"></span> Bereit</span>
+      <span id="gb-status"></span>
+      <span class="privacy"><span id="gb-ort">Daten bleiben auf diesem Gerät</span> · Keine Werbe-Cookies · <a href="#zaehlung" data-count-info>Anonyme Zählung</a> · <a href="./THIRD-PARTY-NOTICES.txt">Lizenzhinweise</a> · <a href="https://www.shop-bkb.de/impressum" target="_blank" rel="noopener" data-legal="impressum">Impressum</a> · <a href="https://www.shop-bkb.de/datenschutz" target="_blank" rel="noopener" data-legal="datenschutz">Datenschutz</a> · <a href="https://www.shop-bkb.de/widerruf" target="_blank" rel="noopener" data-legal="widerruf">Widerrufsbelehrung</a></span>
+    </footer>
+    <script type="module" src="/src/gebaeude/main.ts"></script>
+  </body>
+</html>

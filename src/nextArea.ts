@@ -5,7 +5,7 @@
  */
 import { whenIdle } from "./idle";
 
-const AREAS = ["zeichnen.html", "planung.html", "baugruppe.html", "struktur.html", "kuehllast.html", "besprechung.html"];
+const AREAS = ["zeichnen.html", "planung.html", "gebaeude.html", "baugruppe.html", "struktur.html", "kuehllast.html", "besprechung.html"];
 const done = new Map<string, Promise<void>>();
 const fileOf = (url: URL) => url.pathname.split("/").pop() ?? "";
 

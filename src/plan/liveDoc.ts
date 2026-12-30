@@ -10,6 +10,7 @@
 import type { Entry } from "../live/sync";
 import { NO_IMAGE, place, without, type Fields, type Order } from "../live/order";
 import { PLAN_FORMAT, PLAN_VERSION, type PlanProject } from "./model";
+import { pageAssets } from "./ownPart";
 import { parsePlan, type PlanFile } from "./storage";
 import { flatElectro, joinElectro } from "../elektro/store";
 import { protocolImages } from "../klima/protocol";
@@ -22,11 +23,7 @@ const META = ["name", "object", "date", "revision", "author", "note"] as const;
 /** alle Bild-Kennungen, die ein Projekt benutzt (auch in früheren Planständen) */
 export function imageRefs(p: PlanProject): Set<string> {
   const out = new Set<string>();
-  for (const pg of [...p.pages, ...p.revisions.flatMap((r) => r.pages)]) for (const b of [pg.background, ...(pg.levels ?? []).map((l) => l.background)]) {
-    if (!b) continue;
-    out.add(b.assetId);
-    if (b.originalAssetId) out.add(b.originalAssetId);
-  }
+  for (const pg of [...p.pages, ...p.revisions.flatMap((r) => r.pages)]) for (const id of pageAssets(pg)) out.add(id);
   for (const pr of p.protocols ?? []) for (const id of protocolImages(pr)) out.add(id);
   return out;
 }

@@ -9,7 +9,8 @@ import { groundLevel, levelOfElement, levelsOf } from "./levels";
 import type { Ceiling, Duct, Opening, PlanLevel, PlanPage, Pipe, Wall } from "./model";
 import { pageBgRect } from "./planSheet";
 import { lineRuns, lineShape, type LineShape, type Pt3 } from "./runs3d";
-import { buildDevice } from "./device3d";
+import { buildDevice, partBody } from "./device3d";
+import { openPart } from "./ownPart";
 import { addElectro } from "../elektro/scene";
 import { overWall, roofTop, slopesOf } from "./roof";
 import { autoHoles, openingGeo, openingSize, outlineOf, rectThickness, wallBands } from "./building";
@@ -124,7 +125,8 @@ export async function buildPlanScene(page: PlanPage, assets: Record<string, stri
     mesh.position.set((rect.minX + rect.maxX) / 2, (rect.minY + rect.maxY) / 2, z);
     mesh.userData.plane = true;
     add(mesh, levelId);
-    extend(rect.minX, rect.minY, z); extend(rect.maxX, rect.maxY, z);
+    // vom Gebäude zählt für den Ausschnitt das Haus, nicht der ganze Garten
+    if (!page.house) { extend(rect.minX, rect.minY, z); extend(rect.maxX, rect.maxY, z); }
   };
   const outline = (levelId: string, z: number, color: string, opacity: number) => {
     if (opts.levelPlanes === false) return;
@@ -247,13 +249,15 @@ export async function buildPlanScene(page: PlanPage, assets: Record<string, stri
     const lv = levelOfElement(page, e);
     const ph = placeholderDevice(e);
     const w = e.width ?? ph.w, d = e.depth ?? ph.h;
-    const body = buildDevice({ kind: e.kind, w, d, color: e.color, mount: e.mount });
+    const own = e.part ? await openPart(e.part.asset, assets[e.part.asset]) : null, body = own ? partBody(own, w, d) : buildDevice({ kind: e.kind, w, d, color: e.color, mount: e.mount });
+    // im verknüpften Gebäude zählt die eingetragene Höhe über dem Fußboden
+    const z0 = page.house && e.mountHeight !== null ? ground.height + e.mountHeight : lv.height;
     disposables.push(body);
     body.group.userData.deviceId = e.id;
-    body.group.position.set(e.at.x, e.at.y, lv.height);
+    body.group.position.set(e.at.x, e.at.y, z0);
     body.group.rotation.z = (e.rotation * Math.PI) / 180;
     add(body.group, lv.id);
-    extend(e.at.x - w / 2, e.at.y - d / 2, lv.height); extend(e.at.x + w / 2, e.at.y + d / 2, lv.height + body.height);
+    extend(e.at.x - w / 2, e.at.y - d / 2, z0); extend(e.at.x + w / 2, e.at.y + d / 2, z0 + body.height);
   }
 
   // Gebäudeelemente

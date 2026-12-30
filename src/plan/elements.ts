@@ -231,7 +231,8 @@ export function legendEntries(elements: PlanElement[]): LegendEntry[] {
   for (const e of elements) if (e.type === "duct") add(`d|${e.medium}|${e.color}`, { kind: "duct", color: e.color, text: `${MEDIUM[e.medium].label} (${MEDIUM[e.medium].short})`, dashed: false });
   for (const e of elements) if (e.type === "pipe") add(`p|${e.kind}|${e.color}`, { kind: "pipe", color: e.color, text: `${PIPE_KIND[e.kind].label}${e.kind === "fussboden" && e.color !== PIPE_KIND.fussboden.color ? " Rücklaufseite" : ""} (${PIPE_KIND[e.kind].short})`, dashed: e.kind === "kondensat" });
   for (const e of elements) if (e.type === "fitting") add(`f|${e.kind}`, { kind: "fitting", color: "#37474f", text: FITTING_KIND[e.kind], dashed: false });
-  for (const e of elements) if (e.type === "device") add(`g|${e.kind}|${e.color}`, { kind: "device", color: e.color, text: `${DEVICE_KIND[e.kind].label} (${DEVICE_KIND[e.kind].short})`, dashed: false });
+  for (const e of elements) if (e.type === "device" && e.part) add(`g|teil|${e.color}`, { kind: "device", color: e.color, text: "Eigenes Teil", dashed: false });
+  else if (e.type === "device") add(`g|${e.kind}|${e.color}`, { kind: "device", color: e.color, text: `${DEVICE_KIND[e.kind].label} (${DEVICE_KIND[e.kind].short})`, dashed: false });
   return out;
 }
 

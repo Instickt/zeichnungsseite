@@ -31,12 +31,13 @@ import { dist, snapToGrid } from "../geometry";
 import type { Point } from "../viewport";
 import { ACCEPT_PLAN, loadPlanFile, type LoadedImage } from "./background";
 import { PlanEditor } from "./editor";
-import { PLAN_UNIT_MM, emptyPlanProject, makePage, newId, todayIso, LAYER_IDS, LAYER_LABEL, layerOf, type Device, type DeviceKind, type Duct, type Note, type Pipe, type FittingKind, type Medium, type MeasureLine, type PipeKind, type PlanElement, type PlanPage, type PlanProject, type PlanUnit } from "./model";
+import { PLAN_UNIT_MM, emptyPlanProject, makePage, newId, todayIso, LAYER_IDS, LAYER_LABEL, layerOf, type Device, type DeviceKind, type DevicePart, type Duct, type Note, type Pipe, type FittingKind, type Medium, type MeasureLine, type PipeKind, type PlanElement, type PlanPage, type PlanProject, type PlanUnit } from "./model";
 import { setupSaveReminder } from "../saveReminder";
 import { jumpPending } from "../commandJump";
 import { reviewing } from "../pruefen/zugang";
 import { setupStartChoice } from "./startChoice";
 import { clipButton, clipsFor } from "../videos/videos";
+import { packPart, pageAssets } from "./ownPart";
 import { autosavePlan, loadAutosavePlan, parsePlan, planFilename, serializePlan } from "./storage";
 import { formatPlanLength, formatPlanNumber, parsePlanLength } from "./units";
 import { planIssues } from "./issues";
@@ -812,6 +813,7 @@ class DeviceTool implements PlanTool {
   onDown(): void {}
   onMove(): void {}
   onUp(w: Point): void {
+    if (ownPart) { const o = ownPart, d = { ...makeDevice(snapPoint(w), "sonstiges", o.part.name), width: o.w, depth: o.d, part: o.part }; ownPart = null; addElement("Eigenes Teil setzen", d); return; }
     const d = makeDevice(snapPoint(w), template.deviceKind, nextDeviceLabel(editor.page.elements, template.deviceKind));
     if (template.model && modelKind(template.model.use) === d.kind) useModel(d, template.model);
     addElement("Gerät setzen", d);
@@ -1270,7 +1272,7 @@ const view3d = lazyView3d(() => editor.page, () => editor.assets, toast, { onSha
   });
 }
 /** ab zwei Ebenen; ein mit der Kamera aufgenommener Raum hat Wände und zählt auch, ebenso Geräte der Heizung */
-function can3d(g: PlanPage): boolean { return hasLevels(g) || g.elements.some((e) => e.type === "pipe" && e.slope) || (smart?.isFree && g.elements.some((e) => e.type === "wall")) || g.elements.some((e) => e.type === "wall" && (e.sketched || e.roof)) || (!!g.survey && g.elements.some((e) => e.type === "wall")) || g.elements.some((e) => e.type === "device" && HEAT_DEVICES.includes(e.kind)) || (area() === "elektro" && g.elements.some((e) => e.type === "edev")); }
+function can3d(g: PlanPage): boolean { return hasLevels(g) || g.elements.some((e) => e.type === "device" && e.part) || g.elements.some((e) => e.type === "pipe" && e.slope) || (smart?.isFree && g.elements.some((e) => e.type === "wall")) || g.elements.some((e) => e.type === "wall" && (e.sketched || e.roof)) || (!!g.survey && g.elements.some((e) => e.type === "wall")) || g.elements.some((e) => e.type === "device" && HEAT_DEVICES.includes(e.kind)) || (area() === "elektro" && g.elements.some((e) => e.type === "edev")); }
 function update3dButton(): void {
   const btn = document.getElementById("pl-3d-open");
   if (!btn) return;
@@ -1330,7 +1332,7 @@ function setTool(t: ToolId): void {
   tools[currentTool].onCancel();
   const cur = tools[currentTool];
   if (cur instanceof PolylineTool && t !== currentTool) cur.finish();
-  if (t !== "device") closeDevList();
+  if (t !== "device") { closeDevList(); ownPart = null; }
   if (t !== "pipe" && t !== "cable") toolBox.close();
   if (currentTool === "building" && t !== "building") building.deactivate();
   if (currentTool === "detect" && t !== "detect") detect.leave();
@@ -1675,7 +1677,8 @@ function fitAll(tight = false): void {
     if (e.type !== "device" || !HEAT_DEVICES.includes(e.kind)) return handlesOf(e);
     const mm = placeholderDevice(e), r = Math.max(e.width ?? mm.w, e.depth ?? mm.h) / 2; return [{ x: e.at.x - r, y: e.at.y - r - 250 }, { x: e.at.x + r, y: e.at.y + r }];
   });
-  if (curBg(page)) {
+  // vom Gebäude zählt das Haus, nicht der ganze Garten
+  if (curBg(page) && !(page.house && pts.length)) {
     const r = bgRect(page);
     pts.push({ x: r.minX, y: r.minY }, { x: r.maxX, y: r.maxY });
   }
@@ -2487,8 +2490,7 @@ function revisionsSection(): HTMLElement {
       save.addEventListener("click", () => {
         const pp = projectAtRevision(p, r.id);
         if (!pp) return;
-        const ids = (x: PlanPage) => (x.background ? [x.background.assetId, ...(x.background.originalAssetId ? [x.background.originalAssetId] : [])] : []);
-        const used = new Set([...pp.pages, ...pp.revisions.flatMap((v) => v.pages)].flatMap(ids));
+        const used = new Set([...pp.pages, ...pp.revisions.flatMap((v) => v.pages)].flatMap(pageAssets));
         const assets = Object.fromEntries(Object.entries(editor.assets).filter(([k]) => used.has(k)));
         download(planFilename(pp), serializePlan({ project: pp, assets }), "application/json");
         toast(`Stand ${r.revision} als eigene Datei gespeichert.`);
@@ -2913,7 +2915,7 @@ function openDevList(): void {
     const b = h("button", { type: "button", class: "pl-devtile" + (k === template.deviceKind ? " active" : ""), id: `pl-dev-${k}`, "data-kind": k, title: `${v.label} setzen` });
     b.append(pic, h("span", { class: "pl-devtile-name", text: v.label.replace(/ \(.*\)/, "").replace(/(?<=\p{L}{5})(speicher|gefäß|verteiler)/u, "\u00ad$1") }), h("span", { class: "pl-devtile-sub", text: [/\(Innengerät/.test(v.label) ? "Innengerät" : "", counts.get(k) ? `${counts.get(k)} im Plan` : ""].filter(Boolean).join(" · ") || " " }));
     b.addEventListener("click", () => {
-      template.deviceKind = k; template.model = null;
+      template.deviceKind = k; template.model = null; ownPart = null;
       const sel = document.getElementById("tpl-device-kind") as HTMLSelectElement | null;
       if (sel) sel.value = k;
       closeDevList();
@@ -2992,12 +2994,36 @@ function saveLocal(): void {
   // im gemeinsamen Raum und während einer Vorschau bleibt der eigene gespeicherte Plan unberührt
   if (live?.session) { live.session.persistNow(); return; }
   if (live?.previewing) return;
-  void autosavePlan({ project: editor.project, assets: editor.assets }).catch(() => toast("Lokale Sicherung fehlgeschlagen (Speicher voll?). Bitte das Projekt als Datei speichern.", "error"));
+  house?.stamp();
+  void autosavePlan({ project: editor.project, assets: editor.assets }).then(() => house?.push()).catch(() => toast("Lokale Sicherung fehlgeschlagen (Speicher voll?). Bitte das Projekt als Datei speichern.", "error"));
 }
 document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && saveLocal());
 let ownLoaded = false;
 /** erst nach dem Laden des eigenen Plans, sonst würde ein leerer ihn überschreiben */
 onSave(async () => { if (!ownLoaded || live?.session || live?.previewing) return; clearTimeout(saveTimer); await autosavePlan({ project: editor.project, assets: editor.assets }); });
+
+/* ---------------- Gebäudeplanung: Geschosse als Blätter, erst laden, wenn eins dazugehört ---------------- */
+let house: import("./houseLink").HouseLink | null = null, houseLoad: Promise<import("./houseLink").HouseLink> | null = null;
+const loadHouse = () => (houseLoad ??= import("./houseLink").then((m) => (house = m.setupHouseLink({
+  editor, toast, host: $("pl-canvas-host"), paused: () => !!live?.session || !!live?.previewing || !!partner(), fit: () => { shownAsset = ""; render(); fitAll(); }, go: (id) => { finishLine(); switchPage(id); },
+  save: async () => { clearTimeout(saveTimer); house?.stamp(); await autosavePlan({ project: editor.project, assets: editor.assets }); house?.push(); }, download: () => save(),
+}))));
+function finishLine(): void { const t = tools[currentTool]; if (t instanceof PolylineTool && t.pts.length) t.finish(); }
+editor.onChange(() => { if (!houseLoad && editor.project.pages.some((g) => g.house)) void loadHouse(); });
+async function askedHouse(): Promise<void> { if (partner()) return; const { peekAsk } = await import("../houseBridge"); if (await peekAsk()) { startChoice.hide(); await (await loadHouse()).ask(); if (editor.page.house) { planCmdHelp = "house"; renderPanel(); panelHost.scrollTop = 0; } } }
+$("pl-house-open").addEventListener("click", () => {
+  if (live?.session) { toast("Im gemeinsamen Raum geht das nicht. Verlasse ihn zuerst.", "error"); return; }
+  void (async () => { clearTimeout(saveTimer); await autosavePlan({ project: editor.project, assets: editor.assets }); location.href = "./gebaeude.html#leitungsplan"; })();
+});
+
+/* ---------------- Eigenes Teil aus dem 3D-CAD oder eine Baugruppe ---------------- */
+let ownPart: { part: DevicePart; w: number; d: number } | null = null;
+function openOwnPart(file?: File): void {
+  document.getElementById("pl-own-win")?.remove(); const x = h("button", { type: "button", class: "pl-connect-x", text: "×", "aria-label": "Schließen" }), box = h("div", { id: "pl-own-win", class: "pl-own-win", role: "dialog", "aria-label": "Eigenes Teil einsetzen" }, h("div", { class: "pl-devlist-head" }, h("strong", { text: "Eigenes Teil einsetzen" }), x));
+  x.addEventListener("click", () => box.remove()); $("pl-canvas-host").append(box); planCmdHelp = "ownpart"; renderPanel(); panelHost.scrollTop = 0;
+  void import("../ownPartUi").then((m) => box.append(m.ownPartBody((q) => void packPart(q).then(({ part, url }) => { editor.assets[part.asset] = url; ownPart = { part, w: q.w, d: q.d }; box.remove(); template.model = null; setTool("device"); renderPanel(); toast(`„${q.name}“ ist da. Tippe im Plan an die richtige Stelle.`); }), (t) => toast(t, "error"), file))).catch(() => { box.remove(); toast("Das Fenster konnte nicht geladen werden. Bitte prüfe die Internetverbindung.", "error"); });
+}
+$("pl-own-part").addEventListener("click", () => { closeDevList(); openOwnPart(); });
 
 /* ---------------- Betriebs-App: Plan einem Kunden zuordnen ---------------- */
 const planApp = setupPlanApp({ editor, toast, shop: async () => (await shop?.lines()) ?? [], button: $("pl-app-open"), busy: () => !!live?.session || !!live?.previewing, loaded: () => { fitAll(); reminder.saved(); }, keep: save, leave: (to) => { saveLocal(); void (live?.session ? Promise.resolve() : autosavePlan({ project: editor.project, assets: editor.assets }).catch(() => undefined)).then(() => { reminder.saved(); location.href = to; }); } });
@@ -3394,6 +3420,7 @@ loadAutosavePlan().then((pf) => {
   seedDemo(editor);
   editor.notify();
   fitAll();
+  void askedHouse();
   setupPartner({ editor, toast, draw: (a) => {
     if (modelKind(a.use)) { pickModel(a); return; }
     const s = sizes(), [fl, sg = fl] = a.size.split(" + "); s.twin = a.use === "pair" || (a.use !== "cold" && s.twin);

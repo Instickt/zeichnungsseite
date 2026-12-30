@@ -3,6 +3,28 @@
  * Bewusst selbst gezeichnet – keine Symbole, Logos oder Grafiken anderer CAD-Anbieter.
  */
 export const ICONS: Record<string, string> = {
+  // Gebäudeplanung
+  "own-part": '<path d="M12 3l7 4v8l-7 4-7-4V7z"/><path d="M5 7l7 4 7-4M12 11v8"/><path d="M19 17v5M16.500 19.500h5"/>',
+  "gb-house": '<path d="M3 11.5 12 4l9 7.500"/><path d="M5.500 10v10h13V10"/><path d="M10 20v-5.500h4V20"/>',
+  "gb-wall": '<path d="M3 5h18v14H3zM3 9.700h18M3 14.300h18M9 5v4.700M15 5v4.700M6 9.700v4.600M12 9.700v4.600M18 9.700v4.600M9 14.300V19M15 14.300V19"/>',
+  "gb-room": '<path d="M4 4h16v16h-6M10 20H4V4"/><path d="M10 20a4.500 4.500 0 0 1 4-4.500V20"/>',
+  "gb-door": '<path d="M6 21V3h11v18M3.500 21h17"/><path d="M14 12h.01" stroke-width="2.600"/>',
+  "gb-window": '<rect x="4" y="4" width="16" height="15" rx="1"/><path d="M12 4v15M4 11h16M2.500 21.500h19"/>',
+  "gb-stairs": '<path d="M3 20h4.500v-4H12v-4h4.500V8H21V4"/><path d="M3 20h18V4"/>',
+  "gb-roof": '<path d="M2.500 14 12 5l9.500 9"/><path d="M6 14.500h12M8.500 11.500h7"/><path d="M5 17v3M19 17v3"/>',
+  "gb-smart": '<path d="M5 19 15.500 8.500M13.500 6.500l4 4"/><path d="M18 2.500v4M16 4.500h4M20 13v3M18.500 14.500h3M8 3.500v3M6.500 5h3"/>',
+  "gb-sofa": '<path d="M5 11V8a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v3"/><path d="M3 12.500a2 2 0 0 1 4 0V14h10v-1.500a2 2 0 0 1 4 0V18H3z"/><path d="M5.500 18v2M18.500 18v2"/>',
+  "gb-bed": '<path d="M3 19V6M3 16h18v3M21 16v-3a3 3 0 0 0-3-3h-7v6"/><circle cx="7" cy="12" r="1.800"/>',
+  "gb-paving": '<path d="M3 5h18v14H3zM3 12h18M9 5v7M15 12v7M15 5v3.500M9 15.500V19"/>',
+  "gb-pool": '<path d="M3 16c1.500 1.300 3 1.300 4.500 0s3-1.300 4.500 0 3 1.300 4.500 0 3-1.300 4.500 0M3 20c1.500 1.300 3 1.300 4.500 0s3-1.300 4.500 0 3 1.300 4.500 0 3-1.300 4.500 0"/><path d="M8 13V5.500A2 2 0 0 1 12 5M15 13V5.500A2 2 0 0 1 19 5M8 9h7"/>',
+  "gb-flower": '<circle cx="12" cy="8" r="2"/><path d="M12 6a2.500 2.500 0 1 1 2 2 2.500 2.500 0 1 1-2 2 2.500 2.500 0 1 1-2-2 2.500 2.500 0 1 1 2-2z"/><path d="M12 12v9M12 18c-3 0-4-1.500-4.500-3.500 2.500 0 4 1 4.500 3.500zM12 20c3 0 4-1.500 4.500-3.500-2.500 0-4 1-4.500 3.500z"/>',
+  "gb-hedge": '<path d="M3 19v-7a3 3 0 0 1 4-3 3.500 3.500 0 0 1 6-1.500A3.500 3.500 0 0 1 18 9a3 3 0 0 1 3 3v7z"/><path d="M8 13h.01M12 11h.01M16 13h.01M10 16h.01M14 16h.01" stroke-width="2.200"/>',
+  "gb-fence": '<path d="M4 20V8l2-3 2 3v12M10 20V8l2-3 2 3v12M16 20V8l2-3 2 3v12M2 11h20M2 16h20"/>',
+  "gb-rail": '<path d="M3 7h18M3 19h18M5 7v12M9 7v12M13 7v12M17 7v12M21 7v12"/>',
+  "gb-compass": '<circle cx="12" cy="12" r="9"/><path d="m12 5.500 2.500 6.500L12 18.500 9.500 12z"/><path d="M9.500 12h5"/>',
+  "gb-brick": '<path d="M3 8l5-3h13l-5 3zM3 8v8h13V8M16 16l5-3V5"/><path d="M7 11.500h.01M12 11.500h.01" stroke-width="2.400"/>',
+  "gb-split": '<rect x="3" y="4" width="18" height="16" rx="1.500"/><path d="M12 4v16M5.500 8h4M5.500 12h4M14.500 14l3-4 3 4"/>',
+  "gb-walk": '<circle cx="13" cy="4.500" r="1.900"/><path d="M12.500 8 9 11v4M12.500 8l1.500 6-3 3-1.500 4.500M14 14l2.500 3 .500 4.500M12.700 8.500 16 11.500l3 .500"/>',
   // Bereich Elektro
   "el-socket": '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="12" cy="12" r="6"/><path d="M9.7 12h.01M14.3 12h.01" stroke-width="2.4"/>',
   "el-switch": '<rect x="3" y="3" width="18" height="18" rx="3"/><rect x="7.5" y="6.5" width="9" height="11" rx="1"/><path d="M7.5 12h9"/>',

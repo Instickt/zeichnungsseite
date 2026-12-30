@@ -136,8 +136,8 @@ export function computeBom(p: PlanProject): BomRow[] {
         a.known++;
         a.pages.add(page.name);
       } else if (e.type === "device") {
-        const spec = e.model || `${(e.units ?? 1) > 1 ? `Multi-Split für ${e.units} Innengeräte, ` : ""}Hersteller/Typ offen`;
-        const a = get(`dev|${e.kind}|${e.model}|${e.label}`, () => ({ ...(e.item ? { item: { kind: e.kind, no: e.item.no } } : {}), text: `${DEVICE_KIND[e.kind].label}${e.label ? ` ${e.label}` : ""}`, spec, group: "Geräte", unit: "Stk", open: !e.model.trim() }));
+        const spec = e.model || (e.part ? `Eigenes Teil, ${[e.width, e.depth, e.part.h].map((v) => Math.round(v ?? 0)).join(" × ")} mm` : "") || `${(e.units ?? 1) > 1 ? `Multi-Split für ${e.units} Innengeräte, ` : ""}Hersteller/Typ offen`;
+        const a = get(`dev|${e.kind}|${e.part ? `${e.part.asset}|` : ""}${e.model}|${e.label}`, () => ({ ...(e.item ? { item: { kind: e.kind, no: e.item.no } } : {}), text: `${e.part?.name ?? DEVICE_KIND[e.kind].label}${e.label && e.label !== e.part?.name ? ` ${e.label}` : ""}`, spec, group: "Geräte", unit: "Stk", open: !e.model.trim() && !e.part }));
         a.count++;
         a.known++;
         a.pages.add(page.name);

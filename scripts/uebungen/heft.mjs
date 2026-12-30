@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 
 export const ADRESSE = "https://www.shop-bkb.de/cad/";
-const FARBE = { "2D-Zeichnung": "#2f7fd0", "3D-CAD": "#6a58e0", Baugruppen: "#a98516", Leitungsplanung: "#138a66", "Kühllast": "#c4701a", "Mindmap & Struktur": "#c93f85", Besprechung: "#1f9a4c" };
+const FARBE = { "2D-Zeichnung": "#2f7fd0", "3D-CAD": "#6a58e0", Baugruppen: "#a98516", Leitungsplanung: "#138a66", "Gebäudeplanung": "#3a7f8f", "Kühllast": "#c4701a", "Mindmap & Struktur": "#c93f85", Besprechung: "#1f9a4c" };
 const STUFE = { 1: "Zum Einstieg", 2: "Baut darauf auf", 3: "Für Fortgeschrittene" };
 const VIDEOS = [["zoll", "Zoll oder Millimeter?"], ["laenge", "Wie lang muss die Leitung sein?"], ["handy", "Klimaleitung mit dem Handy planen"], ["warenkorb", "Der Plan füllt den Warenkorb"]];
 

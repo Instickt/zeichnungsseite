@@ -346,6 +346,19 @@ body.bkb .pl-mm button.pl-mm-best, body .pl-mm button.pl-mm-best { border: 2px s
 .pl-connect-pulse { animation: pl-connect-pulse 1.1s ease-in-out infinite; }
 @keyframes pl-connect-pulse { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
 
+/* ---------- Geschosse vom Gebäude, eigenes Teil ---------- */
+.pl-house-bar { position: absolute; top: .6rem; left: 50%; transform: translateX(-50%); z-index: 5; display: flex; gap: 3px; max-width: calc(100% - 9rem); padding: 4px; overflow-x: auto; scrollbar-width: none; border-radius: 10px; background: #252a31; border: 1px solid #4a525c; box-shadow: 0 4px 14px rgba(0,0,0,.28); }
+.pl-house-bar[hidden] { display: none; }
+.pl-house-bar > * { flex: none; min-height: 32px; padding: 0 .75rem; border: 0; border-radius: 7px; background: none; color: #d6dce2; font: inherit; font-size: .84rem; line-height: 32px; text-decoration: none; cursor: pointer; }
+.pl-house-bar button:hover { background: #343b44; }
+.pl-house-bar button[aria-pressed="true"] { background: #f57c00; color: #1c1206; font-weight: 700; }
+.pl-house-back { color: #ffcf9d; border-right: 1px solid #4a525c; border-radius: 7px 0 0 7px; }
+.pl-own-win { position: absolute; top: 3.2rem; left: 1rem; z-index: 8; width: min(360px, calc(100% - 2rem)); padding: .5rem .6rem .7rem; border-radius: 10px; background: #252a31; border: 1px solid #4a525c; box-shadow: 0 8px 24px rgba(0,0,0,.35); color: #e3e7ec; }
+.pl-own-win .pl-connect-x { margin-left: auto; background: transparent; color: #b8c0ca; border-color: #4a525c; }
+html.m .pl-house-bar:not([hidden]) ~ .pl-stack, html.m :has(> .pl-house-bar:not([hidden])) > .pl-stack { top: 72px; }
+html.m .pl-house-bar { max-width: calc(100% - 1rem); } html.m .pl-house-bar > * { min-height: 44px; line-height: 44px; }
+html.m .pl-own-win { left: .5rem; right: .5rem; width: auto; top: auto; bottom: .5rem; } html.m .pl-own-win .pl-connect-x { min-width: 44px; min-height: 44px; }
+
 /* ---------- Geräte: Übersicht ---------- */
 .pl-devlist { position: absolute; top: 3.2rem; left: 1rem; z-index: 7; padding: 0.5rem 0.6rem 0.6rem; border-radius: 10px; background: #252a31; border: 1px solid #4a525c; box-shadow: 0 8px 24px rgba(0,0,0,0.35); color: #e3e7ec; }
 .pl-devlist-head { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.45rem; font-size: 0.85rem; }

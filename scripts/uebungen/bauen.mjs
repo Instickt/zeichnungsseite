@@ -18,12 +18,13 @@ import zeichnung from "./aufgaben/zeichnung.mjs";
 import cad from "./aufgaben/cad.mjs";
 import baugruppe from "./aufgaben/baugruppe.mjs";
 import planung from "./aufgaben/planung.mjs";
+import gebaeude from "./aufgaben/gebaeude.mjs";
 import kuehllast from "./aufgaben/kuehllast.mjs";
 import mindmap from "./aufgaben/mindmap.mjs";
 import besprechung from "./aufgaben/besprechung.mjs";
 import { OHNE_UEBUNG } from "./neuheiten.mjs";
 
-const ALLE = [...zeichnung, ...cad, ...baugruppe, ...planung, ...kuehllast, ...mindmap, ...besprechung];
+const ALLE = [...zeichnung, ...cad, ...baugruppe, ...planung, ...gebaeude, ...kuehllast, ...mindmap, ...besprechung];
 const PDF = "public/uebungen/bkbcadx-uebungsheft.pdf", INFO = "src/home/uebungen.json", ZWISCHEN = join(tmpdir(), "bkb-uebungen-stand.json");
 const arg = process.argv.slice(2), nur = arg.includes("--nur") ? arg[arg.indexOf("--nur") + 1].split(",") : null;
 

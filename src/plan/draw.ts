@@ -247,6 +247,7 @@ export function deviceScreenSize(e: Device, c: { vp: Viewport; page: PlanPage })
 /** Gerätesymbol in lokalen Koordinaten (Mitte 0,0). */
 export function deviceGlyph(e: Device, w: number, h: number, known: boolean): SVGElement[] {
   const st = { stroke: e.color, "stroke-width": 2, fill: "none" };
+  if (e.part) return [svgEl("rect", { x: -w / 2, y: -h / 2, width: w, height: h, fill: "#fff", "fill-opacity": 0.01, stroke: "none" }), svgEl("polygon", { points: e.part.hull.map(([x, y]) => `${(x * w).toFixed(1)},${(-y * h).toFixed(1)}`).join(" "), fill: "#fff", "fill-opacity": 0.9, stroke: e.color, "stroke-width": 2.5, "stroke-linejoin": "round" }), svgEl("path", { d: `M${-w * 0.12} ${h * 0.3}L0 ${h * 0.42}L${w * 0.12} ${h * 0.3}`, ...st, "stroke-width": 1.5 })];
   const out: SVGElement[] = [svgEl("rect", { x: -w / 2, y: -h / 2, width: w, height: h, fill: "#fff", "fill-opacity": 0.9, stroke: e.color, "stroke-width": 2.5, "stroke-dasharray": known ? "none" : "5 3" })];
   const m = Math.min(w, h);
   if (e.kind === "aussengeraet" || e.kind === "aussengeraet-gross") {

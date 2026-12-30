@@ -5,7 +5,7 @@ const r = reporter(), at = (f) => new URL(f, BASE).href;
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? "/usr/bin/google-chrome", args: ["--no-sandbox"] });
 skipStartChoice(browser);
 const errors = [];
-const AREAS = ["2D-Zeichnung", "3D-CAD", "Baugruppen", "Leitungsplanung", "Mindmap & Struktur", "Besprechung", "Kühllast"];
+const AREAS = ["2D-Zeichnung", "3D-CAD", "Baugruppen", "Leitungsplanung", "Gebäudeplanung", "Mindmap & Struktur", "Besprechung", "Kühllast"];
 await Promise.all([["PC", { viewport: { width: 1440, height: 900 } }], ["Handy", devices["Pixel 7"]]].map(async ([name, opts]) => {
   const phone = name === "Handy", ctx = await browser.newContext(opts);
   const start = async (file) => {
@@ -36,7 +36,7 @@ await Promise.all([["PC", { viewport: { width: 1440, height: 900 } }], ["Handy",
   };
 
   // In jedem Bereich: sofort alles, ohne zu tippen, der offene Bereich zuerst
-  for (const [file, own] of [["zeichnen.html", AREAS[0]], ["baugruppe.html", AREAS[2]], ["planung.html", AREAS[3]], ["struktur.html", AREAS[4]], ["besprechung.html", AREAS[5]], ["kuehllast.html", AREAS[6]]]) {
+  for (const [file, own] of [["zeichnen.html", AREAS[0]], ["baugruppe.html", AREAS[2]], ["planung.html", AREAS[3]], ["gebaeude.html", AREAS[4]], ["struktur.html", AREAS[5]], ["besprechung.html", AREAS[6]], ["kuehllast.html", AREAS[7]]]) {
     const p = await start(file);
     if (file === "struktur.html") await p.evaluate(() => document.querySelector("dialog[open]")?.close());
     await open(p);

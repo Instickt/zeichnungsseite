@@ -31,6 +31,20 @@ function helpConnect(): string {
     "Verbinden: Knopf antippen, offene Enden und Geräte ohne Leitung blinken");
 }
 
+/** Eigenes Teil: Würfel wandert vom Knopf in den Plan */
+function helpOwnPart(): string {
+  const cube = (x: number, y: number, k: number) => `<g transform="translate(${x} ${y}) scale(${k})"><path d="M0 -20 18 -10 0 0 -18 -10z" fill="#ffc48a"/><path d="M-18 -10 0 0V22L-18 12z" fill="#f59a45"/><path d="M18 -10 0 0V22L18 12z" fill="#d97a22"/></g>`;
+  return svgFrame(
+    `<rect x="14" y="14" width="82" height="26" rx="6" fill="#2b3139"/>${txt(26, 31, "3D-CAD", 11, "#fff", 700)}<rect x="14" y="46" width="82" height="26" rx="6" fill="#2b3139"/>${txt(24, 63, "Baugruppe", 11, "#fff", 700)}` +
+    `<rect x="122" y="20" width="126" height="112" fill="#fff" stroke="#7a8592" stroke-width="5"/><path d="M122 100h66" stroke="#1565c0" stroke-width="3"/>` +
+    `<g>${move("55 100;55 100;205 84;205 84", "0;0.25;0.6;1")}${cube(0, 0, 0.9)}</g><g>${move("120 140;60 58;60 58;205 92;205 92", "0;0.12;0.25;0.6;1")}${CURSOR}</g>` + ripple(60, 58, 0.14) + ripple(206, 90, 0.62), "Eigenes Teil: Herkunft wählen, dann im Plan an die Stelle tippen");
+}
+/** Gebäude: Haus links, daneben erscheinen die Geschosse als Blätter und eine Leitung */
+function helpHouse(): string {
+  const leaf = (x: number, y: number, t: string, from: number) => `<g opacity="0">${anim("opacity", "0;0;1;1", `0;${from};${from + 0.08};1`)}<rect x="${x}" y="${y}" width="92" height="48" rx="4" fill="#fff" stroke="#7a8592" stroke-width="3"/><path d="M${x + 38} ${y}v28M${x + 38} ${y + 28}h54" stroke="#7a8592" stroke-width="3"/>${txt(x + 6, y + 16, t, 11, "#37474f", 700)}</g>`;
+  return svgFrame(HOME + leaf(156, 18, "OG", 0.3) + leaf(156, 78, "EG", 0.4) + `<path d="M160 112h44V96h40" pathLength="1" fill="none" stroke="#1565c0" stroke-width="4" stroke-dasharray="1" stroke-dashoffset="1">${anim("stroke-dashoffset", "1;1;0;0", "0;0.55;0.8;1")}</path><path d="M48 116h34v-14h46" pathLength="1" fill="none" stroke="#1565c0" stroke-width="4" stroke-dasharray="1" stroke-dashoffset="1">${anim("stroke-dashoffset", "1;1;0;0", "0;0.68;0.9;1")}</path><g>${move("140 140;84 70;84 70;160 112;244 96;244 96", "0;0.15;0.3;0.55;0.8;1")}${CURSOR}</g>` + ripple(84, 70, 0.18), "Haus holen: Geschosse werden Blätter, Leitungen erscheinen im Gebäude");
+}
+
 /** Heizungsrohr: Vorlauf zeichnen, der Rücklauf läuft daneben mit */
 function helpHeatPipe(): string {
   const draw = (d: string, c: string, from: number) => `<path d="${d}" pathLength="1" fill="none" stroke="${c}" stroke-width="6" stroke-linejoin="round" stroke-dasharray="1" stroke-dashoffset="1">${anim("stroke-dashoffset", "1;1;0;0", `0;${from};${from + 0.3};1`)}</path>`;
@@ -207,6 +221,18 @@ export const CMD_HELP_PLAN: Record<string, HelpStep> = {
     why: "Breite und Höhe stehen gleich am Kanal, in 3D und in der Stückliste.",
     important: "Ob alle Leitungen mit Dämmung hineinpassen, bitte beim Hersteller vom Kanal nachsehen. Eigene Größen merkt sich das Programm auf diesem Gerät.",
     svg: () => helpLine(true),
+  },
+  ownpart: {
+    id: "ownpart", title: "Eigenes Teil einsetzen", svg: helpOwnPart,
+    text: "„Eigenes Teil“ antippen und wählen, woher es kommt: aus dem 3D-CAD, aus den Baugruppen oder als STEP- oder STL-Datei. Dann im Plan an die richtige Stelle tippen.",
+    why: "Selbst gebaute Halter, Rahmen oder ganze Baugruppen stehen in echter Größe im Plan, in der 3D-Ansicht und in der Stückliste.",
+    important: "Der Pfeil im Plan zeigt nach vorn. Nach dem Setzen lässt sich das Teil drehen, die Höhe steht rechts beim Gerät.",
+  },
+  house: {
+    id: "house", title: "Aus der Gebäudeplanung", svg: helpHouse,
+    text: "Holt dein Haus aus der Gebäudeplanung: Jedes Geschoss wird ein Blatt mit Wänden, Türen, Fenstern und Räumen. Oben über dem Plan wechselst du das Geschoss.",
+    why: "Leitungen und Geräte von hier erscheinen in der Gebäudeplanung im Grundriss, in 3D und in der Kollisionsprüfung, und Geräte von dort hier.",
+    important: "Wände, Türen und Fenster änderst du in der Gebäudeplanung.",
   },
   devices: {
     id: "devices", title: "Geräte",

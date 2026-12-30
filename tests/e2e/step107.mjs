@@ -6,7 +6,7 @@ import { BASE, reporter } from "./helpers.mjs";
 const r = reporter();
 const SHOT = process.env.SHOT_DIR ?? "";
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? "/usr/bin/google-chrome", args: ["--no-sandbox"] });
-const PAGES = ["index.html", "zeichnen.html", "planung.html", "baugruppe.html", "struktur.html", "kuehllast.html", "besprechung.html", "ansicht.html"];
+const PAGES = ["index.html", "zeichnen.html", "planung.html", "gebaeude.html", "baugruppe.html", "struktur.html", "kuehllast.html", "besprechung.html", "ansicht.html"];
 const errors = [];
 
 async function open(mobile, file) {
