@@ -86,3 +86,5 @@ body.fluss #tat{display:none}
 .rat{border-top:1px solid var(--grau);padding:10px 0;display:grid;gap:3px}.rat em{font-style:normal;font-weight:700;color:light-dark(#0b7a3b,#4fd58a)}.rat span{font-size:15px;line-height:1.35}.rat .knoepfe{margin-top:6px}.rat.an{box-shadow:inset 4px 0 #12a150;padding-left:12px}
 
 li button[aria-pressed=true] small{color:inherit}li button[aria-pressed=true]{padding-left:12px}
+
+.grad.greifen{margin-top:6px}.grad.greifen button{font-size:14px}.grad.greifen .gx{box-shadow:inset 0 -3px #e0002d}.grad.greifen .gy{box-shadow:inset 0 -3px #0f8a3c}
