@@ -154,6 +154,19 @@ export function addStorey(h: House, up: boolean, all = false): Storey {
   for (const w of h.walls.filter((x) => x.storey === from.id && (all || outer.has(x.id)) && x.h === undefined)) { const id = newId("w"); map.set(w.id, id); h.walls.push({ ...w, id, storey: s.id, a: { ...w.a }, b: { ...w.b }, ...(up ? {} : { type: "beton200", t: Math.max(200, w.t) }) }); }
   if (up) { for (const o of h.openings.filter((x) => map.has(x.wall) && x.kind === "fenster")) h.openings.push({ ...o, id: newId("o"), wall: map.get(o.wall)! }); for (const r of h.roofs) if (r.storey === from.id) r.storey = s.id; } return s;
 }
+/** ganzes Geschoss samt Räumen und Einrichtung n-mal darüber setzen (Personen nur einmal); alles darüber rückt hoch */
+export function repeatStorey(h: House, id: string, n: number): Storey[] {
+  const i = h.storeys.findIndex((s) => s.id === id), src = h.storeys[i], g = h.storeys.findIndex((s) => s.id === h.ground), made: Storey[] = []; if (!src) return made; n = Math.min(n, 80 - h.storeys.length);
+  const W = h.walls.filter((w) => w.storey === id), O = new Map(W.map((w) => [w.id, h.openings.filter((o) => o.wall === w.id)])), I = h.items.filter((x) => x.storey === id && !defOf(h, x.def).person), R = h.rooms.filter((r) => r.storey === id), Z = i === g ? [] : h.zones.filter((z) => z.storey === id);
+  for (let k = 0; k < n; k++) {
+    const s: Storey = { ...src, id: newId("g") }; made.push(s);
+    for (const w of W) { const wid = newId("w"); h.walls.push({ ...w, id: wid, storey: s.id, a: { ...w.a }, b: { ...w.b } }); for (const o of O.get(w.id)!) if (i !== g || o.style !== "haus") h.openings.push({ ...o, id: newId("o"), wall: wid }); }
+    for (const x of I) { const { planId: _, ...rest } = x; void _; h.items.push({ ...rest, id: newId("m"), storey: s.id }); } for (const r of R) h.rooms.push({ ...r, id: newId("r"), storey: s.id, at: { ...r.at } }); for (const z of Z) h.zones.push({ ...z, id: newId("z"), storey: s.id, pts: z.pts.map((p) => ({ ...p })) });
+  }
+  h.storeys.splice(i + 1, 0, ...made); const top = made[made.length - 1]; if (top && i + 1 + made.length === h.storeys.length) for (const r of h.roofs) if (r.storey === id) r.storey = top.id;
+  // Namen von unten durchzählen, eigene Namen bleiben
+  h.storeys.forEach((s, k) => { if (k > g && (made.includes(s) || /^(\d+\. )?Obergeschoss$/.test(s.name))) s.name = h.storeys.length - g > 2 ? `${k - g}. Obergeschoss` : "Obergeschoss"; }); return made;
+}
 export function removeStorey(h: House, id: string): boolean { if (h.storeys.length < 2) return false; const up = above(h, id), low = below(h, id), to = low ?? up!; for (const r of h.roofs) if (r.storey === id && low) r.storey = low.id; const W = new Set(h.walls.filter((w) => w.storey === id).map((w) => w.id)); h.walls = h.walls.filter((w) => w.storey !== id); h.openings = h.openings.filter((o) => !W.has(o.wall)); for (const k of ["items", "zones", "rooms", "roofs", "dims", "labels", "underlays"] as const) (h[k] as { storey: string }[]) = (h[k] as { storey: string }[]).filter((x) => x.storey !== id) as never; h.storeys = h.storeys.filter((s) => s.id !== id); if (h.ground === id) h.ground = to.id; return true; }
 /** Treppe passend zur Geschosshöhe */
 export const stairItem = (h: House, d: Def, storey: string, p: Point): Item => ({ ...newItem(d, storey, p), h: storeyOf(h, storey).h });

@@ -45,6 +45,14 @@ export class Plan2 {
     const { width: W, height: H } = this.vp, pad = Math.min(96, W * 0.12), side = W > 420 ? 26 : 20, k = Math.min((W - pad * 2 - side * 2) / Math.max(1, b.x1 - b.x0), (H - pad * 2) / Math.max(1, b.y1 - b.y0)); this.vp.scale = Math.max(this.vp.minScale, Math.min(this.vp.maxScale, k)); this.vp.center = { x: (b.x0 + b.x1) / 2 - side / this.vp.scale, y: (b.y0 + b.y1) / 2 }; this.need();
   }
 
+  /** Punkte neben ein offenes Fenster ins Bild holen: genommen wird die größere freie Fläche */
+  beside(P: readonly Point[], win: HTMLElement | null): void {
+    if (!P.length) return; const a = this.host.getBoundingClientRect(), w = win?.getBoundingClientRect(), W = this.vp.width, H = this.vp.height, all = { l: 0, t: 0, r: W, b: H }, hit = w && w.left < a.right && w.right > a.left && w.top < a.bottom && w.bottom > a.top; let R = all;
+    if (hit) { const L = [{ ...all, r: w.left - a.left }, { ...all, l: w.right - a.left }, { ...all, b: w.top - a.top - 26 }, { ...all, t: w.bottom - a.top }], size = (q: typeof all) => Math.max(0, q.r - q.l) * Math.max(0, q.b - q.t); R = L.reduce((x, y) => (size(y) > size(x) ? y : x)); }
+    const l = R.l + (R.l ? 40 : Math.min(84, (R.r - R.l) * 0.2)), t = R.t + (R.t ? 40 : 76), r = R.r - 40, b = R.b - 48; if (r - l < 60 || b - t < 50) return;
+    const x0 = Math.min(...P.map((p) => p.x)), x1 = Math.max(...P.map((p) => p.x)), y0 = Math.min(...P.map((p) => p.y)), y1 = Math.max(...P.map((p) => p.y)), k = Math.min((r - l) / Math.max(4000, x1 - x0), (b - t) / Math.max(3000, y1 - y0)); this.vp.scale = Math.max(this.vp.minScale, Math.min(this.vp.maxScale, k)); this.vp.center = { x: (x0 + x1) / 2 - ((l + r) / 2 - W / 2) / this.vp.scale, y: (y0 + y1) / 2 + ((t + b) / 2 - H / 2) / this.vp.scale }; this.need();
+  }
+
   /* ---------- Zeichnen ---------- */
   private pattern(g: CanvasRenderingContext2D, id: string, vp: Viewport, k: number): CanvasPattern | string {
     const { fam, color } = parseMat(id); const px = fam.w * vp.scale * k; if (px < 12) return mix(color, "#8a8a86", 0.06); const size = px > 300 ? 512 : px > 110 ? 256 : 128, key = `${id}|${size}`; let p = this.patterns.get(key); if (!p) { p = g.createPattern(picture(id, size), "repeat")!; if (this.patterns.size > 120) this.patterns.clear(); this.patterns.set(key, p); }

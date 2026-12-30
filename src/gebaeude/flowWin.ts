@@ -28,7 +28,7 @@ function pickMode(): void { if (picking()) E.tools.set({ t: "select" }); else E.
 function head(L: Line): HTMLElement {
   const f = S.h.flow, N = L.st[L.neck], k = (t: string, v: string) => el("div", {}, el("small", { text: t }), el("b", { text: v }));
   return el("div", { class: `gb-flow-head is-${L.enough ? "ok" : "warn"}` }, el("div", { class: "gb-sum" }, icon(L.enough ? "check" : "warn", 26), el("div", {}, el("b", { text: L.enough ? "Die Zeiten passen" : `Es fehlen ${de(Math.ceil(f.demand - L.out), 0)} Stück am Tag` }), el("small", { text: L.enough ? `Der langsamste Platz ist ${N.step.name}.` : `${N.step.name} ist zu langsam.` }))),
-    el("div", { class: "gb-kpi" }, k("Schafft am Tag", `${de(Math.floor(L.out), 0)} Stück`), k("Takt nötig", span(L.takt)), k("Platz braucht", span(N.eff)), k("Teil ist fertig nach", span(L.lead)), k("Personen", de(L.men, 1))));
+    el("div", { class: "gb-kpi" }, k("Schafft am Tag", `${de(Math.floor(L.out), 0)} Stück`), k("Takt nötig", span(L.takt)), k("Platz braucht", span(N.eff)), k("Teil ist fertig nach", span(L.lead)), k("Personen", de(Math.ceil(L.men - 0.01), 0))));
 }
 function row(L: Line, i: number, top: number): HTMLElement {
   const st = L.st[i], s = st.step, neck = i === L.neck && L.st.length > 1, on = open === s.id, b = el("button", { type: "button", class: "gb-st-go", "aria-expanded": String(on) }, el("em", { text: String(i + 1) }), el("span", { class: "gb-st-t" }, el("b", { text: s.name || "Platz" }), el("i", { class: "gb-st-bar" }, el("u", { style: `--w:${Math.min(100, (st.eff / top) * 100)}%` }), el("s", { style: `--x:${Math.min(100, (L.takt / top) * 100)}%` }))), el("small", { text: span(st.eff) }));

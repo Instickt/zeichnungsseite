@@ -25,7 +25,7 @@ import { furnishAll, furnishRoom, nextSteps, place, renderBubble, setupBubble } 
 import { defOf } from "./catalog";
 import { clashes, type Clash } from "./clash";
 import { $, button, closeWin, download, el, hold, isM, openWin, toast, winOpen } from "./dom";
-import { level } from "./geo";
+import { itemQuad, level } from "./geo";
 import { BUTTON_HELP, STEPS, helpStep } from "./help";
 import { ZONE, fileName, newId, type Item, type ZoneType } from "./model";
 import { Crowd } from "./people";
@@ -54,7 +54,7 @@ const crowd = new Crowd(), plan = new Plan2($("gb-2d")), v3 = new View3($("gb-3d
 const planState = (): PlanState => ({ storey: S.active, sel: S.sel, room: S.room, hover: tools.hover, bad, opts: S.opts, images: S.images, ghost: tools.ghost, people: crowd.walkers, marks: marks() });
 const checkEnv = (): CheckEnv => ({ focus, redraw: () => { plan.set(S.h, planState()); plan.need(); if (S.view !== "2d") flow3(); }, clashes: allClashes, openClash, openFlow: () => { void flowWin(); }, press: (id) => { closeWin(); $(id).click(); }, nav: () => crowd.map, report: () => openPdf(plan, v3, "bericht") });
 const checkWin = async (t?: Parameters<typeof import("./checkWin")["openCheck"]>[1]) => { const m = await import("./checkWin"); m.openCheck(checkEnv(), t); };
-const flowMod = () => import("./flowWin"), flowWin = async () => { const m = await flowMod(); m.openFlow({ tools, nav: () => crowd.map, redraw: checkEnv().redraw, machines: () => openCatalog("gewerbe"), check: () => { void checkWin("fertigung"); }, show3: () => { if (S.view === "2d") setView(isM() && innerWidth < 760 ? "3d" : "both"); flow3(true); if (isM()) closeWin("gb-flow-win"); } }); };
+const flowMod = () => import("./flowWin"), flowWin = async () => { const m = await flowMod(); m.openFlow({ tools, nav: () => crowd.map, redraw: checkEnv().redraw, machines: () => openCatalog("gewerbe"), check: () => { void checkWin("fertigung"); }, show3: () => { if (S.view === "2d") setView(isM() && innerWidth < 760 ? "3d" : "both"); flow3(true); if (isM()) closeWin("gb-flow-win"); } }); requestAnimationFrame(() => plan.beside(S.h.flow.steps.flatMap((s) => { const i = S.h.items.find((x) => x.id === s.item && x.storey === S.active); return i ? itemQuad(i) : []; }), document.getElementById("gb-flow-win"))); };
 /** Teile in 3D laufen lassen; solange sich an der Straße nichts ändert, bleiben sie einfach unterwegs */
 let flowKey = "", flowRun = false; function flow3(on = false): void { flowRun = on || (flowRun && S.h.flow.steps.length > 1); const k = flowRun ? JSON.stringify([S.h.flow.steps.map((s) => s.item), S.h.items.length, S.h.walls.length, S.h.items.filter((i) => S.h.flow.steps.some((s) => s.item === i.id)).map((i) => [i.x, i.y, i.storey])]) : ""; if (k === flowKey) return; flowKey = k; if (k) v3.flow.set(S.h, crowd.map); else v3.flow.clear(); v3.need(); }
 const marks = () => found.filter((c) => c.level === "fehler" && c.storey === S.active).slice(0, 40).map((c, i) => ({ at: { x: c.at.x, y: c.at.y }, n: i + 1 }));

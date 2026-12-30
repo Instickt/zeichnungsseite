@@ -28,7 +28,13 @@ const NOTE: Record<Topic, string> = {
 };
 let E: CheckEnv, at: Topic | null = null, watching = false;
 
-export function checksOf(t: Topic, nav: Nav | null = null): Check[] {
+/** Gleiches in vielen Geschossen nur einmal nennen */
+export function fold(L: Check[]): Check[] {
+  const M = new Map<string, Check[]>(); for (const c of L) { const k = `${c.level}|${c.text}`; M.set(k, [...(M.get(k) ?? []), c]); }
+  return [...M.values()].flatMap((G) => (G.length < 3 ? G : [{ ...G[0], text: `${G[0].text} Betrifft ${G.length} Stellen${new Set(G.map((c) => c.storey)).size > 1 ? ` in ${new Set(G.map((c) => c.storey)).size} Geschossen` : ""}.`, ids: G.flatMap((c) => c.ids ?? []) }]));
+}
+export const checksOf = (t: Topic, nav: Nav | null = null): Check[] => fold(raw(t, nav));
+function raw(t: Topic, nav: Nav | null): Check[] {
   const h = S.h; switch (t) { case "recht": return ruleChecks(h); case "abstand": return setbackChecks(h); case "statik": return staticChecks(h); case "energie": return energyChecks(h); case "fertigung": return [...(h.flow.steps.length ? flowChecks(h, ways(h, nav ?? undefined)) : []), ...machineChecks(h)]; }
 }
 /** Fertigung nur zeigen, wenn es dort etwas zu prüfen gibt */
@@ -46,7 +52,7 @@ function overview(): void {
   openWin(ID, "Prüfen", [
     el("div", { class: `gb-sum is-${n ? "warn" : "ok"}` }, icon(n ? "warn" : "check", 26), el("div", {}, el("b", { text: n ? (n === 1 ? "1 Punkt ansehen" : `${n} Punkte ansehen`) : "Nichts Auffälliges gefunden" }), el("small", { text: n ? "Tipp auf eine Zeile, dann steht dort, was zu tun ist." : "Ändert sich der Plan, wird sofort neu geprüft." }))),
     el("div", { class: "gb-topics" }, ...R.map((r) => { const b = el("button", { type: "button", class: "gb-topic", "data-topic": r.id }, el("span", { class: "gb-topic-ic" }, icon(r.icon, 22)), el("span", { class: "gb-topic-t" }, el("b", { text: r.name }), el("small", { text: r.line })), dot(r.level)); b.addEventListener("click", () => { if (r.id === "lage") E.openClash(); else detail(r.id); }); return b; })),
-    el("div", { class: "gb-row" }, button("Prüfbericht als PDF", E.report, { icon: "file", id: "gb-report" })),
+    el("div", { class: "gb-row" }, button("Prüfbericht als PDF", E.report, { icon: "report", id: "gb-report" })),
     el("p", { class: "gb-legal", text: "Die Prüfung hilft beim Planen. Sie ersetzt keine Fachleute und keine Genehmigung." }),
   ], { cls: "gb-win-check", close: () => { at = null; show(); } });
 }

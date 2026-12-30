@@ -22,7 +22,7 @@ body.gb-app :where(.gb-host, #gb-tree) button { min-height: 0; height: auto; pad
 body.gb-app .gb-host [hidden] { display: none; }
 body.gb-app :where(.gb-host, #gb-tree) :where(button, select, input) { font: inherit; }
 body.gb-app .gb-floors, body.gb-app .gb-seg{ display: flex; background: rgba(21, 24, 28, .88); border: 1px solid #3a414a; border-radius: 9px; padding: 3px; gap: 2px; box-shadow: 0 6px 18px rgba(0, 0, 0, .28); }
-body.gb-app .gb-floors{ position: absolute; left: 12px; top: 50%; transform: translateY(-50%); flex-direction: column; z-index: 5; }
+body.gb-app .gb-floors{ position: absolute; left: 12px; top: 50%; transform: translateY(-50%); flex-direction: column; z-index: 5; max-height: calc(100% - 24px); overflow-y: auto; scrollbar-width: none; } body.gb-app .gb-host .gb-floors button{ flex: none; }
 body.gb-app .gb-host .gb-floors button, body.gb-app .gb-host .gb-seg button{ display: inline-flex; align-items: center; justify-content: center; gap: .3rem; min-width: 34px; height: 30px; padding: 0 .55rem; border: 0; border-radius: 6px; background: none; color: #cfd6dd; font-size: .78rem; font-weight: 600; cursor: pointer; }
 body.gb-app .gb-host .gb-floors button:hover, body.gb-app .gb-host .gb-seg button:hover{ background: #2c333b; color: #fff; }
 body.gb-app .gb-host .gb-floors button[aria-pressed="true"], body.gb-app .gb-host .gb-seg button[aria-pressed="true"]{ background: #f57c00; color: #fff; }
@@ -184,3 +184,4 @@ body.gb-app .gb-st-bar{ position: relative; display: block; height: 7px; margin-
 body.gb-app .gb-st-edit{ flex: 1 0 100%; padding: 0 .7rem .7rem; } body.gb-app .gb-win details > summary{ padding: .5rem 0; color: #ffb066; font-size: .8rem; cursor: pointer; } body.gb-app .gb-spotrow{ display: flex; align-items: flex-end; gap: .6rem; padding: .35rem 0; border-top: 1px solid #353c45; } body.gb-app .gb-spotrow b{ flex: 1; font-size: .82rem; } body.gb-app .gb-spotrow button{ display: grid; place-items: center; min-width: 36px; min-height: 36px; border: 1px solid #434b55; border-radius: 8px; background: #2b3139; color: #e7ebef; cursor: pointer; }
 body.gb-app .gb-shape button{ flex: 1; } body.gb-app .gb-win-slim{ width: min(260px, calc(100% - 76px)); }
 html.m body.gb-app :is(.gb-win-check, .gb-win-flow, .gb-win-slim){ width: auto; } html.m body.gb-app :is(.gb-back, .gb-win details > summary){ min-height: 44px; display: flex; align-items: center; } html.m body.gb-app .gb-spotrow button{ min-width: 44px; min-height: 44px; }
+body.gb-app .gb-repeat{ display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin-top: .6rem; padding-top: .6rem; border-top: 1px solid var(--line, #38414a); font-size: .82rem; } body.gb-app .gb-tr-more{ opacity: .75; }

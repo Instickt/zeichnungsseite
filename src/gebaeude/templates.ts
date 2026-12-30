@@ -1,9 +1,11 @@
 /** Vorlagen zum Loslegen und der Haus-Assistent: Maße eingeben, fertiges Haus bekommen */
 import { CATALOG } from "./catalog";
+import { stepFor } from "./factory";
 import { furnish } from "./furnish";
 import { inRoom, level } from "./geo";
 import { ROOF, emptyHouse, newId, type House, type Item, type Opening, type RoofKind, type RoomInfo, type RoomUse, type Storey, type Wall, type Zone } from "./model";
 import { OPENINGS } from "./openings";
+import { repeatStorey } from "./ops";
 import { thicknessOf } from "./wallTypes";
 
 type P = [number, number];
@@ -76,6 +78,34 @@ export function hall(): House {
   m.room("Produktion", "halle", 9000, 8000); m.room("Büro", "buero", 21000, 2500, { floor: "teppich:anthrazit" }); m.room("Empfang", "flur", 21000, 6000, { floor: "fliese60:hellgrau" }); m.room("Besprechung", "essen", 21000, 10500, { floor: "teppich:blau" }); m.roof("flach", 0, 0, W, D, 6700, "kies:hellgrau", 0); m.furnishAll(["Besprechung"]); m.item("konferenz", 21000, 10800, 90); m.item("whiteboard", 21000, D - 210, 0, { rot: 0 }); m.item("handwerker", 9000, 5000, 0, { walks: true }); m.item("mann2", 21000, 6000, 0, { walks: true });
   m.zone("flaeche", [[2000, -9000], [17000, -9000], [17000, -60], [2000, -60]], "pflaster:grau", { name: "Hof" }); m.item("transporter", 5000, -5000, 160, { z: -90 }); return h;
 }
+/** Fertigung: Halle mit Büro und einer durchgerechneten Fertigungsstraße für Schaltschränke */
+export function factory(): House {
+  const eg = storey("Halle", 7000, 250), h = base("Fertigung Schaltschränke", [eg], { ext: "trapez:silber", floor: "estrich:grau", int: "farbe:hellgrau", lawn: "asphalt:grau" }), m = new Maker(h, eg.id), W = 58000, D = 26000, X = 48000;
+  h.site = { ...h.site, use: "gewerbe" }; m.shell(0, 0, W, D, "beton-wdvs"); m.wall([X, 232], [X, D - 232], "ks240"); for (const y of [7000, 9200, 16000]) m.wall([X, y], [W - 232, y], "gk125");
+  m.open("hallentor", 5000, 0); m.open("hallentor", 5000, D); m.open("hallentor", 0, 13000); m.open("haus", W, 8100, 2); m.open("stahl", X, 8100, 2); m.open("stahl", 30000, 0, 2); m.open("stahl", 30000, D, 2); m.open("glas", 53000, 7000, 0); m.open("glas", 53000, 9200, 1); m.open("glas", 50000, 16000, 1); for (const x of [12000, 17000, 22000, 36000, 41000]) { m.open("band", x, 0)!.sill = 3600; m.open("band", x, D)!.sill = 3600; } const pane = (x: number, y: number) => { const o = m.open("fest", x, y, 0, 2800)!; o.sill = 800; o.h = 1700; }; for (const y of [2000, 5200, 11200, 14300, 18000, 21200, 24300]) pane(W, y); for (const x of [51000, 55000]) { pane(x, D); pane(x, 0); }
+  m.room("Fertigung", "halle", 24000, 13000); m.room("Meisterbüro", "buero", 53000, 3500, { floor: "teppich:anthrazit" }); m.room("Empfang", "flur", 53000, 8100, { floor: "fliese60:hellgrau" }); m.room("Pausenraum", "essen", 53000, 12500, { floor: "dielen:eiche" }); m.room("Konstruktion", "buero", 53000, 21000, { floor: "teppich:blau" });
+  for (const x of [9600, 19200, 28800, 38400]) m.item("stuetze", x, 13000, 0, { w: 400, d: 400, h: 6650 });
+  // hin auf der einen, zurück auf der anderen Seite: das Material kommt und geht am selben Hof
+  const s = (def: string, x: number, y: number, rot = 0, n = 1) => ({ it: m.item(def, x, y, rot), n }), L = [s("laser", 14500, 5200), s("abkantpresse", 23500, 5200), s("roboterzelle", 30500, 5200), s("teilewaesche", 36500, 5200), s("lackierkabine", 42500, 5200), s("durchlaufofen", 43500, 20000, 90), s("montageplatz", 36500, 20800, 180, 3), s("pruefplatz", 28500, 20800, 180), s("verpackung", 22500, 20800, 180), s("palettierer", 15500, 20500, 180)];
+  m.item("montageplatz", 34000, 20800, 180); m.item("montageplatz", 39000, 20800, 180); m.item("rollenbahn", 25500, 20800, 0, { w: 2400 }); m.item("foerderband", 19200, 20800, 0, { w: 2600 }); m.item("absaugung", 30500, 1800); m.item("schaltschrank", 38500, 1200); m.item("wickler", 9500, 20500, 180);
+  h.flow = { ...h.flow, product: "Schaltschrank", demand: 90, lot: 45, steps: L.map(({ it, n }) => { const q = stepFor(it); return { ...q, n, men: q.men * n, buffer: 12 }; }) };
+  m.roof("flach", 0, 0, W, D, 7200, "bitumen:anthrazit"); m.furnishAll(["Fertigung"]); m.zone("flaeche", [[1500, -13000], [20000, -13000], [20000, -60], [1500, -60]], "pflaster:grau", { name: "Hof" }); m.item("transporter", 11000, -7000, 170, { z: -90 }); m.item("mann", 27000, 9500, 40, { walks: true }); m.item("frau", 33000, 16500, 0, { walks: true }); return h;
+}
+/** Hochhaus: Kern aus Beton mit Aufzügen und zwei Treppenräumen, Stützen im Raster, Büros ringsum */
+export function tower(n = 16): House {
+  const eg = storey("Erdgeschoss", 4500, 400), up = storey("Obergeschoss", 3400, 300), h = base("Hochhaus", [eg, up], { ext: "putz:anthrazit", floor: "teppich:anthrazit", lawn: "rasen:gruen" }), m = new Maker(h, eg.id), W = 32000, D = 20000, C = "beton200"; h.site = { ...h.site, use: "kern" };
+  for (const s of h.storeys) {
+    const g = s === eg, x = [10500, 13600, 18400, 21500], y0 = 6500, y1 = 13500; m.storey = s.id; m.shell(0, 0, W, D, "beton-wdvs");
+    m.wall([x[0], y0], [x[3], y0], C); m.wall([x[3], y0], [x[3], y1], C); m.wall([x[3], y1], [x[0], y1], C); m.wall([x[0], y1], [x[0], y0], C); m.wall([x[1], y0], [x[1], y1], C); m.wall([x[2], y0], [x[2], y1], C); if (!g) { m.wall([232, 10000], [x[0], 10000], "gk125"); m.wall([x[3], 10000], [W - 232, 10000], "gk125"); }
+    for (const a of [0, 1]) { const cx = a ? 19950 : 12050; m.item("treppe-u", cx, 10850, 0, { h: s.h, w: 2600, d: 5000 }); m.open("stahl", cx, y0, a, 1010); }
+    m.item("aufzug", 14700, 11900, 0); m.item("aufzug-feuerwehr", 17150, 11500, 0); m.open("doppel", 16000, y0, 0); for (const px of [5200, 12000, 20000, 26800]) for (const py of g ? [3400, 10000, 16600] : [3400, 16600]) if (py !== 10000 || px < 9000 || px > 23000) m.item("stuetze", px, py, 0, { w: g ? 600 : 500, d: g ? 600 : 500, h: s.h - 300 });
+    const glass = (x: number, y: number) => { const o = m.open("fest", x, y, 0, 3000)!; o.sill = g ? 0 : 150; o.h = g ? 3500 : 2750; }; for (let i = 0; i < 9; i++) { const px = 2400 + i * 3400; if (!g || i !== 4) { glass(px, 0); } glass(px, D); } for (let i = 0; i < 5; i++) { const py = 2900 + i * 3550; if (!g && i === 2) continue; glass(0, py); glass(W, py); }
+    m.room("Aufzüge", "flur", 16000, 7600, { floor: "fliese60:anthrazit" }); m.room("Treppenraum 1", "flur", 12050, 7300, { floor: "estrich:grau" }); m.room("Treppenraum 2", "flur", 19950, 7300, { floor: "estrich:grau" });
+    if (g) { m.open("hausseite", 15000, 0, 2); m.open("hausseite", 16700, 0, 2); m.room("Foyer", "flur", 5000, 8000, { floor: "fliese60:hellgrau" }); }
+    else { m.room("Büro Süd", "buero", 5000, 5000); m.room("Büro Nord", "buero", 5000, 15000); for (const [y, r] of [[2400, 0], [17600, 180]] as const) for (const px of [2600, 8600, 15000, 23500, 29300]) m.item("schreibtisch", px, y, r); }
+  }
+  const made = repeatStorey(h, up.id, n - 2); m.storey = made.at(-1)?.id ?? up.id; m.roof("flach", 0, 0, W, D, 3600, "bitumen:anthrazit"); return h;
+}
 export interface Wizard { w: number; d: number; storeys: number; cellar: boolean; roof: RoofKind; pitch: number; knee: number; ext: string; mat: string; wall: string; h: number }
 export const WIZARD: Wizard = { w: 10500, d: 8500, storeys: 2, cellar: false, roof: "sattel", pitch: 38, knee: 1200, ext: "putz:weiss", mat: "dachziegel:anthrazit", wall: "ks-wdvs", h: 2800 };
 /** Rohbau nach Maß: Außenwände, Geschosse, Dach, Haustür und Fenster, noch ohne Innenwände */
@@ -92,6 +122,6 @@ export function shellHouse(o: Wizard): House {
   if (o.cellar) { m.storey = S[0].id; m.item("treppe-u", o.w * 0.5, o.d - 1800, 180, { h: S[0].h }); } m.storey = S.at(-1)!.id; m.roof(o.roof, 0, 0, o.w, o.d, o.roof === "flach" ? o.h + 200 : S.length > (o.cellar ? 2 : 1) ? o.knee : o.h, o.roof === "flach" ? "kies:hellgrau" : o.mat, o.pitch); return h;
 }
 export const TEMPLATES: { id: string; name: string; text: string; make: () => House }[] = [
-  { id: "haus", name: "Einfamilienhaus", text: "Zwei Geschosse, Satteldach, Garten mit Pool, eingerichtet", make: familyHouse }, { id: "bungalow", name: "Bungalow", text: "Alles auf einer Ebene, Walmdach, Klinker", make: bungalow }, { id: "wohnung", name: "Wohnung", text: "Drei Zimmer, Küche, Bad, für den Umbau", make: flat }, { id: "halle", name: "Halle mit Büro", text: "Produktion mit Toren, Büro und Besprechung", make: hall },
+  { id: "haus", name: "Einfamilienhaus", text: "Zwei Geschosse, Satteldach, Garten mit Pool, eingerichtet", make: familyHouse }, { id: "bungalow", name: "Bungalow", text: "Alles auf einer Ebene, Walmdach, Klinker", make: bungalow }, { id: "wohnung", name: "Wohnung", text: "Drei Zimmer, Küche, Bad, für den Umbau", make: flat }, { id: "halle", name: "Halle mit Büro", text: "Produktion mit Toren, Büro und Besprechung", make: hall }, { id: "fertigung", name: "Fertigungsstraße", text: "Halle mit zehn Arbeitsplätzen, Takt und Engpass gerechnet", make: factory }, { id: "hochhaus", name: "Hochhaus", text: "16 Geschosse, Betonkern, Aufzüge, Stützen", make: () => tower() },
 ];
 export const roomAtInfo = (h: House, storeyId: string, r: RoomInfo): boolean => level(h, storeyId).rooms.some((x) => inRoom(x, r.at));
