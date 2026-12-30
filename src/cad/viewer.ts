@@ -103,8 +103,8 @@ export class Viewer3D {
     cadMouse(this.renderer.domElement, this.controls);
     this.pivot = new Pivot(this.camera, this.controls, () => this.render());
     // beim Drehen: ein Bild je Bildschirmtakt, der Schatten bleibt stehen (er hängt nicht von der Kamera ab)
-    const moved = paced(this.renderer, (still) => { this.renderer.shadowMap.autoUpdate = still; this.render(); this.renderer.shadowMap.autoUpdate = true; });
-    this.controls.addEventListener("change", () => { moved(); this.onViewChange(); });
+    const moved = paced(this.renderer, (still) => { this.renderer.shadowMap.autoUpdate = still; this.draw(); this.renderer.shadowMap.autoUpdate = true; });
+    this.controls.addEventListener("change", () => { if (!this.placing) moved(); this.onViewChange(); });
     // Licht: dezent, von oben vorn links
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0x3a3f46, 1.1));
     this.sun = new THREE.DirectionalLight(0xffffff, 1.6);
@@ -123,12 +123,12 @@ export class Viewer3D {
     this.cubeScene.add(this.cube, new THREE.AmbientLight(0xffffff, 2.2));
     this.cubeScene.add(new THREE.AxesHelper(1.25).translateX(-0.5).translateY(-0.5).translateZ(-0.5));
     this.bindPointer();
-    new ResizeObserver(() => this.resize()).observe(host);
+    new ResizeObserver(() => { const b = host.getBoundingClientRect(), s = this.renderer.getSize(new THREE.Vector2()); if (Math.floor(b.width) !== Math.floor(s.x) || Math.floor(b.height) !== Math.floor(s.y)) this.resize(); }).observe(host);
     this.resize();
     this.setView("iso");
   }
 
-  dispose(): void { this.renderer.dispose(); this.renderer.domElement.remove(); }
+  dispose(): void { cancelAnimationFrame(this.pending); this.renderer.dispose(); this.renderer.domElement.remove(); }
 
   resize(): void {
     const r = this.host.getBoundingClientRect();
@@ -141,7 +141,7 @@ export class Viewer3D {
     const aspect = w / h;
     this.camera.left = -half * aspect; this.camera.right = half * aspect;
     this.applyRaum();
-    this.render();
+    this.draw(); // neue Größe leert das Bild, darum sofort
   }
 
   setGrid(on: boolean): void { this.grid.visible = on; this.render(); }
@@ -488,7 +488,7 @@ export class Viewer3D {
     this.camera.position.copy(c).addScaledVector(new THREE.Vector3(...normal).normalize(), this.size * 4);
     this.camera.up.set(...up);
     this.camera.lookAt(c);
-    this.controls.update();
+    this.place();
     this.fit(false);
   }
 
@@ -508,7 +508,7 @@ export class Viewer3D {
     this.camera.left = -c.half * aspect; this.camera.right = c.half * aspect;
     this.camera.zoom = c.zoom * this.raumFaktor();
     this.camera.updateProjectionMatrix();
-    this.controls.update();
+    this.place();
     this.render();
   }
 
@@ -518,7 +518,7 @@ export class Viewer3D {
     const move = this.camera.up.clone().normalize().multiplyScalar(((this.camera.top - this.camera.bottom) / this.camera.zoom) * down);
     this.controls.target.add(move); this.camera.position.add(move);
     this.camera.updateProjectionMatrix();
-    this.controls.update();
+    this.place();
     this.render();
   }
 
@@ -531,7 +531,7 @@ export class Viewer3D {
     this.camera.up.set(0, 0, 1);
     if (v === "top" || v === "bottom") this.camera.up.set(0, 1, 0);
     this.camera.lookAt(c);
-    this.controls.update();
+    this.place();
     this.fit(false);
   }
 
@@ -572,7 +572,7 @@ export class Viewer3D {
     this.camera.left = -half * aspect; this.camera.right = half * aspect;
     this.camera.zoom = this.raumFaktor();
     this.camera.updateProjectionMatrix();
-    this.controls.update();
+    this.place();
     this.render();
   }
 
@@ -588,7 +588,7 @@ export class Viewer3D {
     const url = this.renderer.domElement.toDataURL("image/jpeg", 0.92);
     this.scene.background = grund; [this.grid, this.axes, this.ground].forEach((o, i) => { o.visible = an[i]; });
     this.renderer.setPixelRatio(pr); this.renderer.setSize(size.x, size.y, false);
-    this.raum = raum; this.setCam(cam); this.applyRaum(); this.render();
+    this.raum = raum; this.setCam(cam); this.applyRaum(); this.draw();
     return url;
   }
 
@@ -874,7 +874,16 @@ export class Viewer3D {
 
   private cubeSize(): number { return Math.min(110, Math.max(70, this.host.getBoundingClientRect().width * 0.12)); }
 
+  private pending = 0; private placing = false;
+  /** Ansicht im Programm gesetzt (nicht von Hand gedreht): ein Bild reicht */
+  private place(): void { this.placing = true; try { this.controls.update(); } finally { this.placing = false; } }
+  /** Bild anfordern. Mehrere Änderungen hintereinander ergeben ein Bild im nächsten Bildschirmtakt, sonst staut es sich auf PCs ohne Grafikkarte. */
   render(): void {
+    this.camera.updateMatrixWorld(); this.scene.updateMatrixWorld(); // Auswahl und Maße rechnen sofort mit der neuen Ansicht
+    if (!this.pending) this.pending = requestAnimationFrame(() => this.draw());
+  }
+  private draw(): void {
+    cancelAnimationFrame(this.pending); this.pending = 0;
     const r = this.renderer;
     const size = r.getSize(new THREE.Vector2());
     r.setScissorTest(false);

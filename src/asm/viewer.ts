@@ -121,7 +121,7 @@ export class AsmViewer {
     this.controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.ROTATE, RIGHT: THREE.MOUSE.PAN };
     cadMouse(this.renderer.domElement, this.controls);
     this.pivot = new Pivot(this.camera, this.controls, () => this.request());
-    const moved = paced(this.renderer, () => this.frame()); this.controls.addEventListener("change", moved);
+    const moved = paced(this.renderer, () => this.frame()); this.controls.addEventListener("change", () => { if (this.placing) this.request(); else moved(); });
     this.scene.add(new THREE.HemisphereLight(0xdfe8f2, 0x2a2f36, 1.15));
     const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(-1, -1.4, 2.2); this.camera.add(sun); this.scene.add(this.camera);
     const fill = new THREE.DirectionalLight(0xbfd4ff, 0.45); fill.position.set(1.5, 1, -0.5); this.scene.add(fill);
@@ -146,6 +146,7 @@ export class AsmViewer {
   }
   private axesHelper!: THREE.AxesHelper;
   private frame(): void { this.needs = false; this.unshift(); this.renderer.render(this.scene, this.camera); this.placeMeasureLabel(); this.placeOverlay(); }
+  /** Ansicht im Programm gesetzt: ein Bild reicht */ private placing = false;
   request(): void { this.needs = true; }
   /** Drehpunkt (Mitte der Baugruppe bzw. des gewählten Bauteils) */
   pivot!: Pivot;
@@ -519,7 +520,7 @@ export class AsmViewer {
     const pad = this.pad();
     this.setShift((pad.left - pad.right) / 2, -pad.bottom / 2);
     if (!only) this.grid.position.set(Math.round(c.x / 25) * 25, Math.round(c.y / 25) * 25, box.min.z - 0.05);
-    this.controls.update();
+    this.placing = true; this.controls.update(); this.placing = false;
     this.request();
   }
 
