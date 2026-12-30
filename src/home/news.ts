@@ -16,6 +16,16 @@ export interface NewsItem {
 export const NEWS: NewsItem[] = [
   {
     date: "2026-12-30",
+    area: "Gebäudeplanung",
+    title: "Geschoss mit einem Tipp löschen",
+    text: "In der Liste „Geschosse und Räume“ steht neben dem gewählten Geschoss jetzt ein Papierkorb. Ein Tipp nimmt das Geschoss samt Wänden und Einrichtung weg. Mit „Rückgängig“ ist es sofort wieder da.",
+    image: "./news/geschoss-loeschen.webp",
+    imageAlt: "Liste der Geschosse mit Stift und Papierkorb neben dem gewählten Geschoss, rechts daneben das Haus in 3D",
+    href: "./gebaeude.html",
+    linkText: "Gebäude öffnen",
+  },
+  {
+    date: "2026-12-30",
     area: "Leitungsplanung",
     title: "Vom Grundriss direkt in die 3D-Ansicht",
     text: "Lade einen Grundriss hoch und lass Wände, Türen und Fenster zeichnen. Danach öffnest du mit einem Tipp die 3D-Ansicht und drehst das Haus. Das geht jetzt schon ab vier Wänden, eine zweite Ebene brauchst du nicht.",

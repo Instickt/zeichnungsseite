@@ -69,7 +69,7 @@ export const fertigung = {
   weiter: "Tipp einen Platz an und trag deine eigenen Zeiten ein. Die Vorgaben sind Beispielwerte, miss sie an der echten Maschine.",
 };
 export const pruefen = {
-  id: "haus-pruefen", bereich: "Gebäudeplanung", stufe: 1, seite: "gebaeude.html", neu: ["Bilder wie Fotos und fremde Pläne öffnen"],
+  id: "haus-pruefen", bereich: "Gebäudeplanung", stufe: 1, seite: "gebaeude.html", neu: ["Bilder wie Fotos und fremde Pläne öffnen", "Geschoss mit einem Tipp löschen"],
   titel: "Haus prüfen und fotografieren",
   ziel: "Du lässt ein Haus prüfen, machst ein Bild wie ein Foto davon und speicherst den Plan für andere Programme.",
   daten: [["Haus", "Beispiel „Einfamilienhaus“"], ["Ergebnis", "1 Foto, 1 IFC-Datei"]],
@@ -82,6 +82,8 @@ export const pruefen = {
       tu: async (k) => { await k.klick("#gb-shot"); await k.page.waitForSelector("#gb-photo-save:not([disabled])", { timeout: 60000 }); const lang = { timeout: 60000 }; await k.finde("Abendsonne", "#gb-photo-win").click(lang); await k.page.locator("#gb-photo-win select").selectOption({ label: "Von außen" }, lang); await k.page.waitForFunction(() => Number(document.querySelector("#gb-photo-win canvas")?.dataset.k) >= 16, null, { timeout: 90000 }); const b = await k.bild({ marken: [k.finde("Abendsonne", "#gb-photo-win"), "#gb-photo-save"], ausschnitt: [160, 40, 1280, 800] }); const d = await k.laden(() => k.page.locator("#gb-photo-save").click(lang)); k.pruefe("Bilddatei", /\.(jpe?g|png)$/.test(d.name), d.name); k.zielbild = await k.bild({ ausschnitt: [380, 120, 700, 600], form: 560 / 480 }); await zu(k); return b; } },
     { t: "Wähl [IFC und DXF] und speicher die IFC-Datei. Damit arbeiten Architekten und Statiker weiter. Solche Dateien öffnest du genauso auch hier.",
       tu: async (k) => { await k.klick("#gb-ifc"); await k.warte(500); const s = k.page.locator(".gb-win:visible button").filter({ hasText: /IFC/ }).first(); const b = await k.bild({ marken: ["#gb-ifc", s], ausschnitt: [160, 40, 1280, 800] }); const d = await k.laden(() => s.click()); k.pruefe("IFC-Datei", /\.ifc$/.test(d.name), d.name); await zu(k); return b; } },
+    { t: "Links in der Liste stehen die Geschosse. Der Pfeil nach oben setzt ein neues darauf, der Papierkorb daneben nimmt es wieder weg. Rückgängig geht immer.",
+      tu: async (k) => { const n = () => k.page.locator(".gb-tr-storey").count(), vor = await n(); await k.klick("#gb-tree [title='Neues Geschoss darüber']"); await k.warte(700); k.pruefe("Geschoss dazu", (await n()) === vor + 1); const weg = ".gb-tr-storey.on [title$=' löschen']"; const b = await k.bild({ marken: ["#gb-tree [title='Neues Geschoss darüber']", weg], ausschnitt: [0, 100, 1000, 700] }); await k.klick(weg); await k.warte(500); k.pruefe("Geschoss gelöscht", (await n()) === vor); return b; } },
   ],
   geschafft: ["Du kennst die offenen Punkte von deinem Haus.", "Foto und IFC-Datei liegen in deinen Downloads."],
   weiter: "Die Prüfung ist eine Vorprüfung. Bauantrag, Statik und Energienachweis macht am Ende immer ein Fachbüro.",
