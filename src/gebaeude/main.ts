@@ -94,7 +94,8 @@ function panel(): void { const p = $("gb-panel"), extra = STEPS.some((s) => s.id
 document.querySelector(".bkb-bar")!.addEventListener("click", (e) => { const b = (e.target as Element).closest<HTMLButtonElement>("button.rb"); if (!b) return; const h = BUTTON_HELP[b.id]; if (h && h !== help) { help = h; panel(); requestAnimationFrame(() => $("gb-panel").querySelector(".pl-guide-step.now")?.scrollIntoView({ block: "nearest" })); } if (!document.querySelector("dialog[open]")) setTimeout(() => { if (document.activeElement === b) host.focus({ preventScroll: true }); }, 0); });
 
 /* ---------- Ansicht: Grundriss, beides, 3D ---------- */
-function setView(v: ViewKind): void { if (isM() && v === "both" && innerWidth < 760) v = "3d"; S.view = v; host.dataset.view = v; const on = v !== "2d"; if (!on && v3.walk) leaveWalk(); v3.show(on); plan.resize(); if (on) { v3.resize(); draw3(); } buttons(); renderBubble(true); }
+/** Haus wurde in 3D noch nie gezeigt: beim ersten Mal ganz ins Bild holen */ let unseen = true;
+function setView(v: ViewKind): void { if (isM() && v === "both" && innerWidth < 760) v = "3d"; S.view = v; host.dataset.view = v; const on = v !== "2d"; if (!on && v3.walk) leaveWalk(); v3.show(on); plan.resize(); if (on) { v3.resize(); draw3(); if (unseen && S.h.walls.length && !v3.walk) v3.fit("iso", false); unseen = false; } buttons(); renderBubble(true); }
 let vKey = ""; function views(): void {
   const box = $("gb-views"), k = `${S.view}|${S.mode}|${S.month}|${S.hour}|${!!v3.walk}|${isM()}`; if (k === vKey) return; vKey = k; if (box.contains(document.activeElement) && document.activeElement?.tagName === "INPUT") return;
   const seg = el("div", { class: "gb-seg" }, ...(([["2d", "Grundriss"], ...(isM() && innerWidth < 760 ? [] : [["both", "Beides"]]), ["3d", "3D"]] as [ViewKind, string][]).map(([v, t]) => button(t, () => setView(v), { on: S.view === v })))); const kids: Node[] = [seg];
@@ -149,7 +150,7 @@ const outerWall = () => S.h.walls.find((w) => WALL_TYPES[w.type]?.group === "Au�
 
 /* ---------- Datei ---------- */
 function save(): void { download(fileName(S.h, "gebaeude.json"), new Blob([S.text()], { type: "application/json" })); reminder.saved(); toast("Gespeichert. Die Datei liegt in deinem Download-Ordner."); }
-function newHouse(): void { tools.set({ t: "select" }); if (S.h.storeys.length > 6 && S.mode === "offen") { S.mode = "haus"; S.tell("ansicht"); } v3.wide = S.mode === "haus"; draw3(); requestAnimationFrame(() => { plan.fit(S.h, S.active); if (S.view !== "2d") v3.fit("iso", false); }); }
+function newHouse(): void { tools.set({ t: "select" }); if (S.h.storeys.length > 6 && S.mode === "offen") { S.mode = "haus"; S.tell("ansicht"); } v3.wide = S.mode === "haus"; draw3(); requestAnimationFrame(() => { plan.fit(S.h, S.active); if (S.view !== "2d") v3.fit("iso", false); else unseen = true; }); }
 document.addEventListener("gb-new-house", newHouse);
 function openText(t: string, name = ""): boolean { if (proposeHouse(name || "Gebäude", t)) return true; let f; try { f = S.read(t); } catch (e) { toast(e instanceof Error ? e.message : "Die Datei lässt sich nicht lesen.", true); return false; } closeWin(); S.load(f.house, f.assets, S.h.walls.length > 0); newHouse(); toast(`${name ? `„${name}“` : "Gebäude"} geöffnet.`); return true; }
 const file = $("gb-file") as HTMLInputElement; file.addEventListener("change", async () => { const f = file.files?.[0]; file.value = ""; if (f) await openAny(f); });
