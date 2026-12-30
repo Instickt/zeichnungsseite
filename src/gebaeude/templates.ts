@@ -31,23 +31,21 @@ export function familyHouse(): House {
   const eg = storey("Erdgeschoss", 2800), og = storey("Dachgeschoss", 2700), h = base("Einfamilienhaus", [eg, og], { ext: "putz:weiss", lawn: "rasen:gruen" }), m = new Maker(h, eg.id), W = 10800, D = 8800, A = "ks-wdvs", I = "ks115", T = "ks175";
   m.shell(0, 0, W, D, A);
   // Erdgeschoss: unten Wohnen/Essen/Küche nach Süden, oben Flur, WC, Technik, Büro
-  m.wall([183, 4900], [W - 183, 4900], T); m.wall([3300, 4900], [3300, D - 183], I); m.wall([7300, 4900], [7300, D - 183], T); m.wall([5150, 7300], [7300, 7300], I); m.wall([5150, 7300], [5150, D - 183], I);
+  m.wall([183, 4900], [W - 183, 4900], T); m.wall([3300, 4900], [3300, D - 183], I); m.wall([7300, 4900], [7300, D - 183], T); m.wall([7300, 6300], [9000, 6300], I); m.wall([9000, 6300], [9000, 4900], I);
   m.wall([7100, 183], [7100, 4900], I);
-  m.open("haus", 4200, D, 2); m.open("glatt", 3300, 5500, 1); m.open("glatt", 5700, 7300, 3); m.open("glatt", 7300, 5500, 2); m.open("licht", 4250, 4900, 1, 885); m.open("breit", 7100, 1650);
-  m.open("hebeschiebe", 3000, 0); m.open("2fl", 0, 2500); m.open("boden2", W, 3300); m.open("2fl", 9000, 0); m.open("2fl", 1700, D); m.open("klein", 6200, D); m.open("2fl", 9000, D); m.open("1fl", W, 6800); m.open("1fl", 0, 6800);
-  m.room("Wohnen", "wohnen", 3000, 2500, { floor: "fischgraet:eiche" }); m.room("Küche", "kueche", 9000, 2500, { floor: "fliese60:hellgrau", wall: "farbe:greige" }); m.room("Büro", "buero", 1700, 7000, { wall: "farbe:salbei" }); m.room("Flur", "flur", 4200, 6000, { floor: "fliese60:hellgrau" }); m.room("WC", "wc", 6200, 8000, { floor: "sechseck:petrol", wall: "farbe:hellgrau" }); m.room("Technik", "technik", 9000, 7000, { floor: "fliese30:grau" });
-  const st = m.item("treppe-gerade", 6720, 6100 - 900 + 1000, 0, { w: 950, d: 1 }); h.items.pop(); void st;
-  m.item("treppe-l", 5950, 6100, 180, { w: 2550, d: 2250, h: 2800 });
+  m.open("haus", 3950, D, 2); m.open("glatt", 3300, 5500, 1); m.open("glatt", 7300, 5620, 2); m.open("glatt", 9750, 4900, 0); m.open("licht", 4250, 4900, 1, 885); m.open("breit", 7100, 1650);
+  m.open("hebeschiebe", 3000, 0); m.open("2fl", 0, 2500); m.open("boden2", W, 3300); m.open("2fl", 9000, 0); m.open("2fl", 1700, D); m.open("2fl", 9000, D); m.open("1fl", W, 6800); m.open("1fl", 0, 6800);
+  m.room("Wohnen", "wohnen", 3000, 2500, { floor: "fischgraet:eiche" }); m.room("Küche", "kueche", 9000, 2500, { floor: "fliese60:hellgrau", wall: "farbe:greige" }); m.room("Büro", "buero", 1700, 7000, { wall: "farbe:salbei" }); m.room("Flur", "flur", 4200, 6000, { floor: "fliese60:hellgrau" }); m.room("WC", "wc", 8200, 5600, { floor: "sechseck:petrol", wall: "farbe:hellgrau" }); m.room("Technik", "technik", 9000, 7300, { floor: "fliese30:grau" });
+  m.item("treppe-u", 5810, 7402, 270, { w: 2050, d: 2780, h: 2800 });
   m.storey = og.id; m.shell(0, 0, W, D, A);
   m.wall([183, 4900], [W - 183, 4900], T); m.wall([5200, 183], [5200, 4900], I); m.wall([3300, 4900], [3300, D - 183], I); m.wall([7300, 4900], [7300, D - 183], I);
-  m.open("glatt", 2500, 4900, 0); h.openings.pop(); m.open("glatt", 3300, 5500, 1); m.open("glatt", 4350, 4900, 1); m.open("glatt", 7300, 5400, 2); m.open("glatt", 5800, 4900, 0); h.openings.pop();
+  m.open("glatt", 3300, 5500, 1); m.open("glatt", 4350, 4900, 1); m.open("glatt", 7300, 5620, 2); m.open("glatt", 6000, 4900, 0);
   m.open("boden2", 0, 2700); m.open("boden2", W, 2700); m.open("1fl", 0, 6500); m.open("klein", W, 6300);
-  m.open("glatt", 5200, 4300, 2);
   m.room("Schlafen", "schlafen", 2500, 2500, { floor: "dielen:eiche-hell", wall: "farbe:taube" }); m.room("Kind", "kind", 8000, 2500, { floor: "dielen:ahorn", wall: "farbe:mint" }); m.room("Kind 2", "kind", 1700, 6500, { floor: "dielen:ahorn", wall: "punkte:ocker" }); m.room("Galerie", "sonstiges", 5000, 5400); m.room("Bad", "bad", 9000, 6500, { floor: "fliese60:anthrazit", wall: "fliese60:weiss" });
   m.roof("sattel", 0, 0, W, D, 1300, "dachziegel:anthrazit", 38);
   h.roofs[0].parts.push({ id: newId("p"), kind: "pv", face: 0, u: 0, v: -2900, w: 6800, h: 3500, nx: 6, ny: 2 }, { id: newId("p"), kind: "fenster", face: 1, u: -3300, v: -2700, w: 940, h: 1400 }, { id: newId("p"), kind: "fenster", face: 1, u: 3500, v: -2700, w: 940, h: 1400 });
   m.storey = eg.id; m.furnishAll();
-  garden(m, W, D); m.storey = eg.id; m.item("mann", 3900, 6400, 40, { walks: true }); m.item("frau", 5200, 1500, 200, { walks: true }); m.storey = og.id; m.item("maedchen", 8300, 2400, 120, { walks: true });
+  garden(m, W, D); m.storey = eg.id; m.item("mann", 3900, 6100, 40, { walks: true }); m.item("frau", 5200, 1500, 200, { walks: true }); m.storey = og.id; m.item("maedchen", 8300, 2400, 120, { walks: true });
   return h;
 }
 function garden(m: Maker, W: number, D: number): void {

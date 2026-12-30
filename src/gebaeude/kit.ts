@@ -61,3 +61,19 @@ export function footprint(ops: Op[], min: number): Foot[] {
   }
   return out.sort((a, b) => a.z - b.z);
 }
+/** Hüllkörper der einzelnen Teile (Grundriss und Höhe), damit ein Tisch unter dem Schirm keine Kollision ist */
+export interface Solid { q: [number, number][]; z0: number; z1: number }
+export function solidsOf(ops: Op[]): Solid[] {
+  const out: Solid[] = [], rect = (o: Op, w: number, d: number, z0: number, z1: number) => { const a = ((o.rz ?? 0) * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a); out.push({ q: ([[-w, -d], [w, -d], [w, d], [-w, d]] as const).map(([x, y]): [number, number] => [o.x + (x * c - y * s) / 2, o.y + (x * s + y * c) / 2]), z0, z1 }); }, oval = (o: Op, a: number, b: number, z0: number, z1: number) => { out.push({ q: Array.from({ length: 8 }, (_, i): [number, number] => [o.x + Math.cos((i * Math.PI) / 4) * a, o.y + Math.sin((i * Math.PI) / 4) * b]), z0, z1 }); };
+  for (const o of ops) switch (o.t) {
+    case "box": { const t = Math.abs(((o.rx ?? 0) * Math.PI) / 180), d = o.d * Math.cos(t) + o.h * Math.sin(t), h = o.h * Math.cos(t) + o.d * Math.sin(t), m = o.z + o.h / 2; rect(o, o.w, d, m - h / 2, m + h / 2); break; }
+    case "device": rect(o, o.w, o.d, o.z, o.z + 1000); break;
+    case "cyl": { const r = Math.max(o.r1, o.r2); if (o.axis === "z") oval(o, r, r, o.z, o.z + o.h); else if (o.axis === "x") rect(o, o.h, r * 2, o.z - r, o.z + r); else rect(o, r * 2, o.h, o.z - r, o.z + r); break; }
+    case "ball": oval(o, o.a, o.b, o.z - o.h, o.z + o.h); break;
+    case "lathe": { const r = Math.max(...o.pts.map((p) => p[0])), Z = o.pts.map((p) => p[1]); oval(o, r, r, o.z + Math.min(...Z), o.z + Math.max(...Z)); break; }
+    case "poly": { const X = o.pts.map((p) => p[0]), Y = o.pts.map((p) => p[1]), x0 = Math.min(...X) + o.x, x1 = Math.max(...X) + o.x, y0 = Math.min(...Y) + o.y, y1 = Math.max(...Y) + o.y; out.push({ q: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], z0: o.z, z1: o.z + o.h }); break; }
+    case "side": { const Y = o.pts.map((p) => p[0]), Z = o.pts.map((p) => p[1]), a = Math.min(...Y), b = Math.max(...Y); out.push({ q: [[o.x - o.w / 2, a], [o.x + o.w / 2, a], [o.x + o.w / 2, b], [o.x - o.w / 2, b]], z0: Math.min(...Z), z1: Math.max(...Z) }); break; }
+    case "ring": case "tube": break;
+  }
+  return out;
+}

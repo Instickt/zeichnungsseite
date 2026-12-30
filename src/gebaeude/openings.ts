@@ -66,3 +66,10 @@ export function buildOpening(o: Opening, t: number, out: 1 | -1 | 0): { fixed: O
   }
   return { fixed: k.ops, leaves };
 }
+/** Drehflügel in Wandkoordinaten: Angel, geschlossenes und offenes Ende */
+export function swing(o: Opening): { hinge: [number, number]; shut: [number, number]; open: [number, number]; r: number }[] {
+  if (!swings(o)) return [];
+  const W = o.w / 2, side = o.style === "hausseite" ? o.w * 0.3 : 0, w = o.w - 48 - side, y = o.flip & 2 ? -1 : 1, one = (hx: number, sx: number, r: number) => ({ hinge: [hx, 0] as [number, number], shut: [hx + sx * r, 0] as [number, number], open: [hx, y * r] as [number, number], r });
+  if (o.style === "doppel") return [one(-W + 24, 1, w / 2), one(W - 24, -1, w / 2)];
+  return [o.flip & 1 ? one(W - 24 - side, -1, w) : one(-W + 24, 1, w)];
+}
