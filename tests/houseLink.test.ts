@@ -8,6 +8,7 @@ import { parsePlan, serializePlan } from "../src/plan/storage";
 import { packPart, openPart } from "../src/plan/ownPart";
 import { packTriangles } from "../src/ownPartMesh";
 import { familyHouse as buildHouse } from "../src/gebaeude/templates";
+import { readHouse } from "../src/gebaeude/model";
 import { DEVICE_KIND } from "../src/plan/elements";
 
 const start = () => { const h = buildHouse(), o = { ...houseOut(h, {}), at: 1 } as HouseOut, p = emptyPlanProject(); dressProject(p, o); applyDevs(p, h.id, structuredClone(o.devs), [], [], new Map()); return { h, o, p }; };
@@ -23,6 +24,18 @@ describe("Gebäude im Leitungsplan", () => {
     g.elements.push(d); const gone = g.elements.find((e) => e.type === "device" && e.id !== "neu")!; g.elements = g.elements.filter((e) => e !== gone);
     const seen = Object.fromEntries(o.devs.map((x) => [x.id, sig(x)])), out: PlanOut = { id: h.id, at: 2, page: "", plan: "", devs: devsOf(p.pages.filter((x) => x.house), new Map(o.devs.map((x) => [x.id, x]))), parts: [], lines: [], seen }, r = toHouse(h, out, {}); r.run(h);
     expect(h.items.find((i) => i.id === "neu")).toMatchObject({ def: "kassette", x: 2000, y: 2000, rot: 90, label: "IG 9" }); expect(h.items.some((i) => i.id === gone.id)).toBe(false);
+  });
+  it("anderes Gerät gewählt: Tausch kommt auf beiden Seiten an und danach ist Ruhe", () => {
+    const { h, o, p } = start(), pages = p.pages.filter((g) => g.house), known = new Map(o.devs.map((d) => [d.id, d])), seen = Object.fromEntries(o.devs.map((x) => [x.id, sig(x)]));
+    const e = pages.flatMap((g) => g.elements).find((x): x is Device => x.type === "device" && x.kind !== "kassette")!, was = e.kind; e.kind = "kassette";
+    const out = (): PlanOut => ({ id: h.id, at: 2, page: "", plan: "", devs: devsOf(pages, known), parts: [], lines: [], seen }), r = toHouse(h, out(), {}); expect([r.n.add, r.n.change - r.n.names, r.n.remove]).toEqual([0, 1, 0]); r.run(h);
+    expect(defFor("dev:kassette")).toBe(h.items.find((i) => i.id === e.id)!.def); expect(toHouse(h, out(), r.seen).n.change).toBe(0);
+    // und zurück, zum Beispiel nach Rückgängig im Gebäude
+    applyDevs(p, h.id, [], [{ ...known.get(e.id)! }], [], new Map()); expect(e.kind).toBe(was);
+  });
+  it("mehrere Stücke einer Leitung überstehen Speichern und Öffnen", () => {
+    const h = buildHouse(), line = (id: string) => ({ id, name: "x", color: "#ff0000", round: true, w: 20, h: 20, pts: [[0, 0, 0], [1000, 0, 0]] as [number, number, number][], sort: "rohr" as const }); h.lines = [line("p1"), line("p1.2")];
+    expect(readHouse(JSON.parse(JSON.stringify(h))).lines.map((l) => l.id)).toEqual(["p1", "p1.2"]);
   });
   it("jedes Gerät vom Leitungsplan hat ein Gegenstück", () => { for (const k of Object.keys(DEVICE_KIND)) if (k !== "sonstiges") expect(defFor(`dev:${k}`), k).toBeTruthy(); });
   it("neuer Baukörper behält eigene Leitungen, gelöschtes Geschoss mit Arbeit bleibt als Blatt", () => {

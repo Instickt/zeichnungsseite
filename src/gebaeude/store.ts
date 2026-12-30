@@ -1,6 +1,6 @@
 /** Zustand der Gebäudeplanung: Gebäude, Auswahl, Rückgängig und Autospeicher. Alles andere hört auf `on`. */
 import { level, type Room } from "./geo";
-import { emptyHouse, findElement, parse, readHouse, removeElements, serialize, type House, type Item, type Part } from "./model";
+import { emptyHouse, findElement, hasWork, parse, readHouse, removeElements, serialize, type House, type Item, type Part } from "./model";
 import type { PlanOpts } from "./plan2d";
 import type { ShowMode } from "./view3d";
 
@@ -36,13 +36,16 @@ class Store {
   get dragging(): boolean { return this.pend !== null; }
   undo(): void { const t = this.undos.pop(); if (!t || this.readOnly) return; this.redos.push(this.snap()); this.restore(t); this.last.key = ""; this.tell("haus"); }
   redo(): void { const t = this.redos.pop(); if (!t || this.readOnly) return; this.undos.push(this.snap()); this.restore(t); this.last.key = ""; this.tell("haus"); }
+  /** noch ganz leer und unberührt? Dann gibt es nichts zu sichern */
+  get blank(): boolean { return !this.canUndo && !this.canRedo && !this.h.meta.name && !hasWork(this.h); }
   get canUndo(): boolean { return this.undos.length > 0; } get canRedo(): boolean { return this.redos.length > 0; }
   /** Rückgängig-Schritte beiseitelegen (gemeinsamer Raum) und zurückholen */
   takeUndo(): unknown { const u = [this.undos, this.redos]; this.undos = []; this.redos = []; this.last.key = ""; return u; }
   putUndo(u: unknown): void { [this.undos, this.redos] = u as [Step[], Step[]]; this.last.key = ""; }
   forget(): void { this.undos.length = this.redos.length = 0; this.last.key = ""; }
   private tidy(): void { if (!this.h.storeys.some((s) => s.id === this.active)) this.active = this.h.ground; for (const id of this.sel) if (!findElement(this.h, id) && !this.h.lines.some((l) => l.id === id)) this.sel.delete(id); if (this.room && !this.roomNow()) this.room = null; }
-  load(h: House, assets: Record<string, string> = {}, keep = false): void { if (keep) { this.undos.push(this.snap()); this.redos.length = 0; } else this.forget(); this.h = h; this.assets = { ...assets }; this.active = h.ground; this.sel.clear(); this.room = null; this.loadImages(); this.tell("haus"); }
+  /** `keep`: Rückgängig holt das alte Gebäude zurück, deshalb bleiben auch seine Bilder (gespeichert werden nur benutzte) */
+  load(h: House, assets: Record<string, string> = {}, keep = false): void { if (keep) { this.undos.push(this.snap()); this.redos.length = 0; } else this.forget(); this.h = h; this.assets = keep ? { ...this.assets, ...assets } : { ...assets }; this.active = h.ground; this.sel.clear(); this.room = null; this.loadImages(); this.tell("haus"); }
   /** Stand aus dem gemeinsamen Raum */
   adopt(h: House): void { this.h = h; this.last.key = ""; this.tidy(); this.loadImages(); this.tell("haus"); }
   loadImages(): void { for (const [k, v] of Object.entries(this.assets)) if (!this.images.has(k) || this.images.get(k)!.src !== v) { const i = new Image(); i.onload = () => this.tell("ansicht"); i.src = v; this.images.set(k, i); } }

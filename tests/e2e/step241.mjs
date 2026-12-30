@@ -5,7 +5,7 @@ const browser = await launch(["--use-gl=angle", "--use-angle=swiftshader", "--en
 const until = async (fn, ms = 9000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn().catch(() => false)) return true; await new Promise((x) => setTimeout(x, 100)); } return false; };
 const open = async (name, url, mobile = false) => {
   const ctx = await browser.newContext(mobile ? { viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true } : { viewport: { width: 1300, height: 800 } }); await ctx.addInitScript((n) => localStorage.setItem("bkbcadx.live.name", n), name);
-  const p = await ctx.newPage(); p.setDefaultTimeout(8000); p.on("pageerror", (e) => errors.push(e.message)); p.on("dialog", (d) => d.accept()); await p.goto(url); await p.waitForFunction(() => window.__gb?.ready, null, { timeout: 40000 }); await p.evaluate(() => window.__gb.ready); return p;
+  const p = await ctx.newPage(); p.setDefaultTimeout(8000); p.on("pageerror", (e) => errors.push(e.message)); p.on("dialog", (d) => d.accept()); await p.goto(url, { timeout: 40000 }); await p.waitForFunction(() => window.__gb?.ready, null, { timeout: 40000 }); await p.evaluate(() => window.__gb.ready); return p;
 };
 const S = (p, f, a) => p.evaluate(`(${f})(window.__gb.S, window.__gb, ${JSON.stringify(a ?? null)})`), url = new URL("gebaeude.html", BASE).href;
 // ein Bauteil mit eigener Form: Pyramide

@@ -14,6 +14,12 @@ await Promise.all([["PC", { viewport: { width: 1366, height: 768 } }], ["Handy",
     const a = await at(0, 0), b = await at(4000, 3000); await p.mouse.move(...a); await p.mouse.down(); await p.mouse.move(...b, { steps: 6 }); await p.mouse.up();
     r.check(`${name}: Raum aufziehen gibt vier Wände und einen Raum`, await until(() => S(p, "(S)=>S.h.walls.length===4")), await S(p, "(S)=>S.h.walls.length"));
     await press("gb-undo"); r.check(`${name}: Rückgängig nimmt den Raum zurück`, await S(p, "(S)=>S.h.walls.length===0"));
+    // nur ein unterlegter Grundriss: wird gesichert, und Rückgängig nach „Neu“ bringt das Bild mit
+    await S(p, "(S)=>{S.assets.bild='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';S.edit(h=>h.underlays.push({id:'u1',storey:S.active,asset:'bild',x:0,y:0,k:10,w:100,h:100,op:.5}))}");
+    const kept = () => p.evaluate(() => new Promise((res) => { const q = indexedDB.open("bkb-gebaeude"); q.onsuccess = () => { const g = q.result.transaction("kv").objectStore("kv").get("current"); g.onsuccess = () => { q.result.close(); res(!!g.result && !!JSON.parse(g.result).assets?.bild); }; }; }));
+    r.check(`${name}: Grundriss-Bild ohne Wände wird gesichert`, await until(kept)); await press("gb-new"); await p.locator('[data-start="empty"]').click(); await until(async () => !(await kept())); await press("gb-undo");
+    r.check(`${name}: Rückgängig nach „Neu“ behält das Bild`, await until(kept));
+    if (await p.evaluate(() => window.__gb.S.view !== "2d")) { const sun = () => p.evaluate(() => window.__gb.v3.sun.position.toArray().map(Math.round).join()), s0 = await sun(); await S(p, "(S)=>S.edit(h=>{h.north=(h.north+90)%360})"); const s1 = await sun(); await S(p, "(S)=>S.edit(h=>{h.lat-=20})"); r.check(`${name}: Norden und Breite drehen die Sonne sofort`, s0 !== s1 && s1 !== (await sun())); }
     // fertiges Haus, zwei Teile ineinander
     await press("gb-new"); await p.locator('[data-start="haus"]').click(); await until(() => S(p, "(S)=>S.h.items.length>20"));
     r.check(`${name}: Beispielhaus ist ohne Kollision`, await until(() => S(p, "(S,g)=>!g.found.some(c=>c.level==='fehler')")));

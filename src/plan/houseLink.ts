@@ -69,8 +69,8 @@ export function devsOf(pages: PlanPage[], known: Map<string, LinkDev>): LinkDev[
   for (const g of pages) for (const e of g.elements) {
     const o = known.get(e.id), storey = g.house!.storey;
     if (e.type === "device") {
-      if (e.kind === "sonstiges" && !e.part) continue; const ph = placeholderDevice(e);
-      out.push({ id: e.id, kind: e.part ? `teil:${e.part.id}` : `dev:${e.kind}`, storey, x: Math.round(e.at.x), y: Math.round(e.at.y), rot: turn(e.rotation), z: e.mountHeight ?? o?.z ?? null, w: Math.round(e.width ?? (o?.kind === `dev:${e.kind}` ? o.w : ph.w)), d: Math.round(e.depth ?? (o?.kind === `dev:${e.kind}` ? o.d : ph.h)), h: e.part?.h ?? o?.h ?? 0, label: e.label });
+      if (e.kind === "sonstiges" && !e.part) continue; const ph = placeholderDevice(e), kind = e.part ? `teil:${e.part.id}` : `dev:${e.kind}`, same = o?.kind === kind ? o : undefined;
+      out.push({ id: e.id, kind, storey, x: Math.round(e.at.x), y: Math.round(e.at.y), rot: turn(e.rotation), z: e.mountHeight ?? same?.z ?? null, w: Math.round(e.width ?? same?.w ?? ph.w), d: Math.round(e.depth ?? same?.d ?? ph.h), h: e.part?.h ?? same?.h ?? 0, label: e.label });
     } else if (e.type === "edev" && ELECTRIC) {
       const same = o?.kind === `edev:${e.kind}` ? o : undefined, d = same?.d ?? 0, at = e.dir === undefined ? e.at : push(e.at, e.dir, d / 2);
       out.push({ id: e.id, kind: `edev:${e.kind}`, storey, x: Math.round(at.x), y: Math.round(at.y), rot: e.dir === undefined ? same?.rot ?? 0 : turn(e.dir + 90), z: e.z ?? same?.z ?? null, w: same?.w ?? 0, d, h: same?.h ?? 0, label: e.name ?? "" });
@@ -80,6 +80,9 @@ export function devsOf(pages: PlanPage[], known: Map<string, LinkDev>): LinkDev[
 }
 /** Bauteil auf den Stand vom Gebäude bringen */
 function setDev(e: Device | ElDevice, d: LinkDev): void {
+  const [sort, k] = d.kind.split(":", 2);
+  if (e.type === "device" && sort === "dev" && !e.part && e.kind !== k && Object.hasOwn(DEVICE_KIND, k)) { if (e.color === DEVICE_KIND[e.kind].color) e.color = DEVICE_KIND[k as DeviceKind].color; e.kind = k as DeviceKind; }
+  if (e.type === "edev" && sort === "edev" && e.kind !== k && Object.hasOwn(KIND, k)) e.kind = k as Kind;
   if (e.type === "device") {
     e.at = { x: d.x, y: d.y }; e.rotation = d.rot; e.label = d.label; if (d.z !== null) { e.mountHeight = d.z; e.mountReference ||= "UK Gerät"; }
     const ph = placeholderDevice(e); if (d.w && (e.width !== null || Math.abs(d.w - ph.w) > 1 || Math.abs(d.d - ph.h) > 1)) { e.width = d.w; e.depth = d.d; }
@@ -109,7 +112,7 @@ export function applyDevs(p: PlanProject, id: string, add: LinkDev[], change: Li
 async function linesOf(pages: PlanPage[]): Promise<LinkLine[]> {
   const out: LinkLine[] = [], r = (v: number) => Math.round(v * 10) / 10;
   for (const g of pages) {
-    const z = g.house!.z, seen = new Map<string, number>(), id = (k: string) => { const n = (seen.get(k) ?? 0) + 1; seen.set(k, n); return n > 1 ? `${k}~${n}` : k; };
+    const z = g.house!.z, seen = new Map<string, number>(), id = (k: string) => { const n = (seen.get(k) ?? 0) + 1; seen.set(k, n); return n > 1 ? `${k}.${n}` : k; };
     for (const u of lineRuns(g)) {
       const e = u.line, pts = [...(u.riser ? [u.riser[0]] : []), ...u.points].map((p): [number, number, number] => [r(p.x), r(p.y), r(p.z + z)]);
       out.push({ id: id(e.id), name: e.label || e.system || (e.type === "pipe" ? PIPE_KIND[e.kind].label : MEDIUM[e.medium].label), color: e.color, round: u.shape.round, w: u.shape.w, h: u.shape.h, pts, sort: e.type === "pipe" ? "rohr" : e.medium === "kabel" ? "kabel" : "kanal" });

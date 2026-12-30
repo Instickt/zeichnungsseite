@@ -37,7 +37,7 @@ import { renderFloors, renderTree, setPeople, storeyAdd } from "./tree";
 import { View3, Thumbs, type ShowMode } from "./view3d";
 import { openCatalog, openClash, openLoad, openMaterials, openOpenings, openQuant, openRoof, openSite, openStairs, openStart, openWalls, setWizard, setupWindows, wallType } from "./windows";
 import { WALL_TYPES } from "./wallTypes";
-import { ROOF, ROOM_USE } from "./model";
+import { hasWork, ROOF, ROOM_USE } from "./model";
 import { fitRoof } from "./ops";
 import { shellHouse } from "./templates";
 import { openParts, setupParts } from "./parts";
@@ -71,7 +71,7 @@ const slow = hold(() => { renderTree(); }, 60);
 let hadWalls = false; S.on((why) => {
   if (S.h.walls.length > 0 && !hadWalls && !S.dragging && S.view !== "2d") setTimeout(() => { if (!v3.walk) v3.fit("iso"); }, 60); hadWalls = S.h.walls.length > 0;
   if (why === "ziehen") { plan.set(S.h, planState()); if (S.dragging) { const w = [...S.sel].some((id) => S.h.walls.some((x) => x.id === id) || S.h.openings.some((x) => x.wall === id || x.id === id)); soon3(w ? 80 : 40, w); } if (!$("gb-bubble").hidden && S.dragging) $("gb-bubble").hidden = true; return; }
-  crowd.sync(S.h); plan.set(S.h, planState()); draw3(); renderFloors(); buttons(); if (why === "haus") { if (S.h.items.length || S.h.walls.length || S.h.meta.name) { saver(); reminder.changed(); } liveChanged(); check(); slow(); renderBubble(); title(); } else { slow(); renderBubble(); steps(); status(); }
+  crowd.sync(S.h); plan.set(S.h, planState()); draw3(); renderFloors(); buttons(); if (why === "haus") { if (!S.blank) { saver(); reminder.changed(); } liveChanged(); check(); slow(); renderBubble(); title(); } else { slow(); renderBubble(); steps(); status(); }
 });
 
 function title(): void { $("doc-title").textContent = S.h.meta.name || "Unbenannt"; }
@@ -165,7 +165,7 @@ let clip: string | null = null; tools.onKey = (k, e) => { const mod = e.ctrlKey 
   if (k === "r" && S.items().length) { S.edit((h) => { for (const i of h.items) if (S.sel.has(i.id)) i.rot = (i.rot + (e.shiftKey ? 15 : 90)) % 360; }, ""); renderBubble(true); return true; } if (k === "pageup" || k === "pagedown") { const i = S.h.storeys.findIndex((s) => s.id === S.active) + (k === "pageup" ? 1 : -1); if (S.h.storeys[i]) S.storey(S.h.storeys[i].id); return true; } const id = KEYS[k]; if (id && !e.altKey) { $(id).click(); return true; } return false; };
 
 /* ---------- Teilen und gemeinsam ---------- */
-const start = (async () => { let ok = false; try { const t = await idbGet(KEY); if (t) { const f = S.read(t); S.load(f.house, f.assets); ok = f.house.walls.length + f.house.items.length + f.house.zones.length > 0; } } catch { /* defekter Stand: neu anfangen */ } return ok; })();
+const start = (async () => { let ok = false; try { const t = await idbGet(KEY); if (t) { const f = S.read(t); S.load(f.house, f.assets); ok = hasWork(f.house); } } catch { /* defekter Stand: neu anfangen */ } return ok; })();
 setupShare({ what: "das Gebäude", button: $("gb-share"), fileInput: file, getFile: () => ({ name: fileName(S.h, "gebaeude.json"), text: S.text() }), save, toast, ready: start });
 setupHouseLive({ fit: newHouse, people: (p) => { setPeople(p); renderTree(); } }); setupPlanLink({ ready: start, plan });
 setupCommandSearch($("cmd-search") as HTMLInputElement, $("cmd-results") as HTMLUListElement, () => start);

@@ -53,7 +53,7 @@ export function onNews(from: Side, f: (id: string | null, gone: boolean) => void
 
 /* ---------- Geräte abgleichen ---------- */
 /** Stand eines Geräts, wie er verglichen wird */
-export const sig = (d: LinkDev): string => [d.storey, Math.round(d.x), Math.round(d.y), Math.round((((d.rot % 360) + 360) % 360) * 10) / 10 % 360, d.z === null ? "" : Math.round(d.z), Math.round(d.w), Math.round(d.d), d.label].join("|");
+export const sig = (d: LinkDev): string => [d.kind, d.storey, Math.round(d.x), Math.round(d.y), Math.round((((d.rot % 360) + 360) % 360) * 10) / 10 % 360, d.z === null ? "" : Math.round(d.z), Math.round(d.w), Math.round(d.d), d.label].join("|");
 export interface DevMerge { add: LinkDev[]; change: LinkDev[]; remove: string[]; seen: Seen }
 /**
  * Änderungen der anderen Seite herausfinden. `theirSeen` sagt, was sie von mir schon kannte: Steht dort derselbe Stand, hat sie nichts geändert.

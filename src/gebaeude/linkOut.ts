@@ -32,20 +32,24 @@ export function defFor(kind: string): string | null {
   const [a, k] = [kind.split(":", 1)[0], kind.slice(kind.indexOf(":") + 1)]; if (a === "teil") return `part:${k}`;
   const ok = (id: string) => { const d = CATALOG.get(id); return !!d && (a === "dev" ? d.dev === k : d.edev === k); }; if (PREFER[k] && ok(PREFER[k])) return PREFER[k]; if (ok(k)) return k; for (const d of CATALOG.values()) if (a === "dev" ? d.dev === k : d.edev === k) return d.id; return null;
 }
+const mountZ = (h: House, storey: string, D: ReturnType<typeof defOf>): number => (D.mount === "decke" ? Math.max(0, clearHeight(h, storey) - D.h) : D.z);
 /** übernimmt neue, geänderte und gelöschte Geräte; gibt zurück, was sich getan hat */
 export function applyDevs(h: House, p: PlanOut, seenNow: Seen, fresh = false): { seen: Seen; n: { add: number; change: number; remove: number; /** davon nur umbenannt */ names: number }; run: (x: House) => void } {
   const known = new Set(h.storeys.map((s) => s.id)), theirs = p.devs.filter((d) => known.has(d.storey) && defFor(d.kind)), m = mergeDevs(devsOf(h), theirs, fresh ? {} : seenNow, fresh ? {} : p.seen, true);
   // Art, die es hier nicht gibt, darf nicht als gelöscht gelten
   const skipped = new Set(p.devs.map((d) => d.id)); m.remove = m.remove.filter((id) => { if (!skipped.has(id)) return true; m.seen[id] = seenNow[id] ?? null; return false; });
-  return { seen: m.seen, n: { add: m.add.length, change: m.change.length, remove: m.remove.length, names: m.change.filter((d) => { const i = h.items.find((q) => q.id === d.id); return i && sig({ ...d, label: "" }) === sig({ ...d, storey: i.storey, x: i.x, y: i.y, rot: i.rot, z: i.z, w: i.w, d: i.d, label: "" }); }).length }, run: (x) => {
+  return { seen: m.seen, n: { add: m.add.length, change: m.change.length, remove: m.remove.length, names: m.change.filter((d) => { const i = h.items.find((q) => q.id === d.id); return i && linkKind(h, i) === d.kind && sig({ ...d, label: "" }) === sig({ ...d, storey: i.storey, x: i.x, y: i.y, rot: i.rot, z: i.z, w: i.w, d: i.d, label: "" }); }).length }, run: (x) => {
     for (const q of p.parts) if (!x.parts.some((y) => y.id === q.id) && m.add.some((d) => d.kind === `teil:${q.id}`)) x.parts.push(q);
     const gone = new Set(m.remove); x.items = x.items.filter((i) => !gone.has(i.id)); const el = (d: LinkDev) => d.kind.startsWith("edev:"), turn = (r: number) => ((r % 360) + 360) % 360;
     // Elektro-Bauteile kennt der Leitungsplan nur als Punkt an der Wand (Maße 0): Mitte vom Gehäuse liegt davor
     const at = (d: LinkDev, depth: number) => { const r = ((d.rot - 90) * Math.PI) / 180, k = el(d) && !d.d ? depth / 2 : 0; return { x: d.x + Math.cos(r) * k, y: d.y + Math.sin(r) * k }; };
-    for (const d of m.change) { const i = x.items.find((q) => q.id === d.id); if (!i) continue; Object.assign(i, { storey: d.storey, rot: turn(d.rot), ...at(d, i.d), ...(d.z === null ? {} : { z: d.z }), ...(el(d) || !d.w ? {} : { w: d.w, d: d.d }), planId: d.id }); if (d.label) i.label = d.label; else delete i.label; }
+    for (const d of m.change) { const i = x.items.find((q) => q.id === d.id); if (!i) continue;
+      // im Leitungsplan ein anderes Gerät gewählt: Gegenstand tauschen, eigene Farben gehören zum alten
+      if (linkKind(x, i) !== d.kind) { const def = defFor(d.kind)!, D = defOf(x, def); Object.assign(i, { def, w: D.w, d: D.d, h: D.h, ...(d.z === null ? { z: mountZ(x, d.storey, D) } : {}) }); delete i.c; delete i.mat; }
+      Object.assign(i, { storey: d.storey, rot: turn(d.rot), ...at(d, i.d), ...(d.z === null ? {} : { z: d.z }), ...(el(d) || !d.w ? {} : { w: d.w, d: d.d }), planId: d.id }); if (d.label) i.label = d.label; else delete i.label; }
     for (const d of m.add) {
       if (x.items.some((i) => i.id === d.id) || !x.storeys.some((s) => s.id === d.storey)) continue; const def = defFor(d.kind)!, D = defOf(x, def), own = !el(d) && d.w > 0;
-      x.items.push({ id: d.id, storey: d.storey, def, ...at(d, D.d), rot: turn(d.rot), z: d.z ?? (D.mount === "decke" ? Math.max(0, clearHeight(x, d.storey) - D.h) : D.z), w: own ? d.w : D.w, d: own ? d.d : D.d, h: d.kind.startsWith("teil:") && d.h ? d.h : D.h, planId: d.id, ...(d.label ? { label: d.label } : {}) });
+      x.items.push({ id: d.id, storey: d.storey, def, ...at(d, D.d), rot: turn(d.rot), z: d.z ?? mountZ(x, d.storey, D), w: own ? d.w : D.w, d: own ? d.d : D.d, h: d.kind.startsWith("teil:") && d.h ? d.h : D.h, planId: d.id, ...(d.label ? { label: d.label } : {}) });
     }
   } };
 }

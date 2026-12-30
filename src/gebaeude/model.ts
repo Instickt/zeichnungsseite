@@ -214,6 +214,8 @@ export function readHouse(raw: unknown): House {
 }
 
 export interface HouseFile { house: House; assets: Record<string, string> }
+/** Ist schon etwas gezeichnet, eingesetzt oder unterlegt? */
+export const hasWork = (h: House): boolean => LISTS.some((k) => h[k].length > 0);
 /** Bilder, die das Gebäude benutzt */
 export const imageRefs = (h: House): Set<string> => new Set(h.underlays.map((u) => u.asset));
 export function serialize(f: HouseFile): string {

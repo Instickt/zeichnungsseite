@@ -31,7 +31,7 @@ function partGeo(h: House, it: Item): Geo | null {
 
 export class View3 {
   readonly renderer: THREE.WebGLRenderer; readonly scene = new THREE.Scene(); readonly camera = new THREE.PerspectiveCamera(45, 1, 60, 400000); readonly controls: OrbitControls;
-  private storeys = new Map<string, { key: string; b: Built; items: THREE.Group; itemKey: string }>(); private ground: THREE.Group | null = null; private groundKey = ""; private lines: THREE.Group | null = null; private lineKey = "";
+  private storeys = new Map<string, { key: string; b: Built; items: THREE.Group; itemKey: string }>(); private ground: THREE.Group | null = null; private groundKey = ""; private sunKey = ""; private lines: THREE.Group | null = null; private lineKey = "";
   private sun = new THREE.DirectionalLight("#fff4e2", 2.6); private hemi = new THREE.HemisphereLight("#eef5fb", "#c4c0b8", 1.2); private lamps: THREE.PointLight[] = []; private marks = new THREE.Group(); private sky = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: false, toneMapped: false, uniforms: { a: { value: new THREE.Color() }, b: { value: new THREE.Color() } }, vertexShader: "varying vec3 v; void main(){ v=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }", fragmentShader: "varying vec3 v; uniform vec3 a; uniform vec3 b; void main(){ float t=pow(clamp(normalize(v).z*1.25,0.0,1.0),0.6); gl_FragColor=linearToOutputTexel(vec4(mix(b,a,t),1.0)); }" })); private people = new Map<string, PersonMesh>(); private ghost: THREE.Group | null = null;
   private h: House | null = null; private s: ViewState | null = null; private dirty = true; private raf = 0; private last = 0; private slow = 0; private ratio = 1; private maxRatio = 1; private ray = new THREE.Raycaster(); private fly: { t: number; p0: THREE.Vector3; p1: THREE.Vector3; q0: THREE.Vector3; q1: THREE.Vector3 } | null = null;
   walk: { x: number; y: number; z: number; yaw: number; pitch: number; keys: Set<string>; joy: Point; storey: string } | null = null;
@@ -87,7 +87,7 @@ export class View3 {
     if (gk !== this.groundKey && !only) { this.groundKey = gk; if (this.ground) { this.scene.remove(this.ground); this.ground.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose()); } this.ground = buildGround(h); this.scene.add(this.ground); changed = true; }
     this.ground!.visible = s.mode === "haus" || ai >= h.storeys.findIndex((x) => x.id === h.ground);
     const lk = JSON.stringify(h.lines); if (lk !== this.lineKey) { this.lineKey = lk; if (this.lines) { this.scene.remove(this.lines); this.lines.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose()); } this.lines = buildLines(h); this.scene.add(this.lines); changed = true; } this.lines!.visible = s.lines;
-    this.syncPeople(h); if (changed || !old || old.mode !== s.mode || old.month !== s.month || old.hour !== s.hour) this.light(h, s);
+    this.syncPeople(h); const sk = [s.month, s.hour, h.north, h.lat].join(); if (changed || !old || old.mode !== s.mode || sk !== this.sunKey) { this.sunKey = sk; this.light(h, s); }
     this.mark(h, s); this.need();
   }
   private drop(x: { b: Built; items: THREE.Group }): void { this.scene.remove(x.b.group, x.items); x.b.dispose(); }
