@@ -9,7 +9,7 @@ import type { PlanElement, PlanPage, Pipe } from "../plan/model";
 import { onDevice } from "../plan/network";
 import type { Point, Viewport } from "../viewport";
 import { SCREED, SPACINGS } from "./rules";
-import { applyChange, applyErase, attachLoose, findErase, floorsIn, heatSite, holesIn, insertDevice, insertFloorPlan, insertMain, lengthOf, looseRadiators, midOf, placeAt, planFloor, planMain, readGesture, roomOf, sourcesOf, tryOut, wallFace, type Change, type FloorPlan, type HeatSite, type Sized } from "./sketch";
+import { applyChange, applyErase, attachLoose, findErase, floorsIn, heatSite, holesIn, insertDevice, insertFloorPlan, insertMain, lengthOf, looseRadiators, midOf, placeAt, planFloor, pipesLocked, planMain, readGesture, roomOf, sourcesOf, tryOut, wallFace, type Change, type FloorPlan, type HeatSite, type Sized } from "./sketch";
 
 export interface HeatSketchEnv {
   host: HTMLElement; editor: PlanEditor; viewport: () => Viewport; toast: (t: string, k?: "info" | "error") => void;
@@ -136,7 +136,8 @@ export function setupHeatSketch(env: HeatSketchEnv) {
     // ohne Verteiler kommt er zuerst, umschalten geht mit einem Tipp
     let kind: "heizkoerper" | "heizkreisverteiler" = sourcesOf(s).length || s.mains.length ? "heizkoerper" : "heizkreisverteiler";
     propose((): Offer | string => {
-      const s = site(), rad = kind === "heizkoerper", f = wallFace(s, w)!, x = placeAt(s, f, kind, rad ? last.width : 700);
+      const s = site(), rad = kind === "heizkoerper", f = wallFace(s, w), x = f && placeAt(s, f, kind, rad ? last.width : 700);
+      if (!f) return "Die Wand gibt es nicht mehr. Bitte noch einmal tippen.";
       if (!x) return rad ? "Hier ist kein Platz für diesen Heizkörper. Tipp auf eine freie Stelle der Wand." : "Hier ist kein Platz für den Verteiler. Tipp auf eine freie Stelle der Wand.";
       let linked = false; const change = tryOut(editor.project, (p) => { linked = insertDevice(p, level(), kind, x, env.sized); }), pipe = change.add.find((e): e is Pipe => e.type === "pipe" && e.kind === "heizung-vl");
       const place = x.window ? "Unter dem Fenster" : "An der Wand";
@@ -152,6 +153,7 @@ export function setupHeatSketch(env: HeatSketchEnv) {
     const s = site(), r = s.rooms.find((q) => q.pts === pts) ?? roomOf(s, midOf(P));
     if (!r) return "Hier ist noch kein Raum. Er braucht Wände rundum.";
     const f: FloorPlan | null = planFloor(s, r, last.spacing); if (!f) return "In diesen Raum passt mit diesem Abstand kein Rohr.";
+    if (floorsIn(s, r).length && pipesLocked(s.page)) return "Hier liegt schon eine Fußbodenheizung, und die Rohre sind gesperrt.";
     const old = floorsIn(s, r).length > 0, C = f.layout.circuits, long = Math.max(...C.map((c) => c.length)), warn = [
       ...(f.feed === null ? ["Der Weg zum Verteiler ist noch offen und fehlt in der Länge."] : []), ...(f.layout.ok ? [] : ["Ein Heizkreis ist länger als 100 m. Nimm einen größeren Abstand."]),
       ...(f.layout.area / 1e6 > SCREED.area || Math.max(f.size.width, f.size.depth) > SCREED.side * 1000 ? ["So ein großer Raum braucht eine Fuge im Estrich."] : [])];

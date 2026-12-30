@@ -7,6 +7,7 @@ import type { OpeningDef, Room } from "../elektro/model";
 import { wallBodies } from "../plan/building";
 import { makeDevice, makePipe, nextDeviceLabel, placeholderDevice } from "../plan/elements";
 import { hasLevels, levelOfElement, levelsOf } from "../plan/levels";
+import { layerOf } from "../plan/model";
 import type { Device, DeviceKind, Duct, BomManualItem, Pipe, PlanElement, PlanPage, PlanProject } from "../plan/model";
 import { addCompanions } from "../plan/mouseMenu";
 import { deviceAccepts, nearestOn, onDevice } from "../plan/network";
@@ -243,12 +244,15 @@ export function insertFloorPlan(p: PlanProject, s: HeatSite, r: Room, f: FloorPl
 }
 
 /* ---------- Kritzeln: löschen ---------- */
+export const pipesLocked = (g: PlanPage): boolean => !!g.layers.rohre?.locked;
 export interface Erase { devices: Device[]; lines: Pipe[]; floors: string[] }
 /** Geräte zuerst, dann Leitungen, dann die Fußbodenheizung im Raum: So löscht man nie mehr, als man meint */
 export function findErase(s: HeatSite, P: Point[]): Erase {
   const b = boxOf(P), pad = 150, inside = (q: Point): boolean => q.x > b.x0 - pad && q.x < b.x1 + pad && q.y > b.y0 - pad && q.y < b.y1 + pad;
-  const devices = s.devices.filter((d) => (d.kind === "heizkoerper" || d.kind === "heizkreisverteiler") && (inside(d.at) || P.some((q) => onDevice(d, q)))), none: Erase = { devices: [], lines: [], floors: [] };
-  const pipes = s.page.elements.filter((e): e is Pipe => e.type === "pipe" && (e.kind === "heizung-vl" || e.kind === "heizung-rl") && !e.lane && levelOfElement(s.page, e).id === s.level);
+  // gesperrte Ebenen bleiben wie überall im Plan unberührt
+  const free = (e: PlanElement): boolean => !s.page.layers[layerOf(e)]?.locked;
+  const devices = s.devices.filter((d) => free(d) && (d.kind === "heizkoerper" || d.kind === "heizkreisverteiler") && (inside(d.at) || P.some((q) => onDevice(d, q)))), none: Erase = { devices: [], lines: [], floors: [] };
+  const pipes = s.page.elements.filter((e): e is Pipe => e.type === "pipe" && (e.kind === "heizung-vl" || e.kind === "heizung-rl") && !e.lane && free(e) && levelOfElement(s.page, e).id === s.level);
   if (devices.length) {
     // die eigene Leitung eines Heizkörpers geht mit, außer eine andere hängt daran
     const used = (l: Pipe): boolean => pipes.some((x) => x !== l && [x.points[0], x.points[x.points.length - 1]].some((q) => { const n = nearestOn(q, l.points); return n.dist < 5 && d2(q, l.points[0]) > 5 && d2(q, l.points[l.points.length - 1]) > 5; }));
@@ -257,7 +261,7 @@ export function findErase(s: HeatSite, P: Point[]): Erase {
   const touched = pipes.filter((l) => { const all = lengthOf(l.points), n = Math.max(2, Math.ceil(all / 50)); return Array.from({ length: n + 1 }, (_, i) => cutAt(l.points, (all * i) / n).at).some(inside); });
   if (touched.length) return { ...none, lines: touched };
   const r = roomOf(s, midOf(P));
-  return { ...none, floors: r ? floorsIn(s, r) : [] };
+  return { ...none, floors: r && !pipesLocked(s.page) ? floorsIn(s, r) : [] };
 }
 export function applyErase(p: PlanProject, x: Erase): void {
   const g = pageOf(p), dev = new Set(x.devices.map((d) => d.id)), ids = new Set(x.lines.map((l) => l.id)), bundles = new Set(x.lines.flatMap((l) => (l.bundle ? [l.bundle] : [])));

@@ -92,6 +92,11 @@ describe("Heizung zeichnen: spitze Ecken", () => it("Kritzeln mit dem Finger, di
   expect(readGesture(Q, 0.05)).toBe("kritzeln");
 }));
 
+describe("Heizung zeichnen: gesperrte Ebenen", () => it("Kritzeln löscht dort nichts", () => {
+  const p = house(), g = p.pages[0], Z = [P(4200, 250), P(4500, 500), P(4600, 250), P(4900, 500)]; put(p, P(300, 6500), "heizkreisverteiler"); put(p, P(4500, 300), "heizkoerper");
+  g.layers.rohre.locked = true; let x = findErase(site(p), Z); expect(x.devices.length).toBe(1); expect(x.lines.length).toBe(0);
+  g.layers.geraete.locked = true; x = findErase(site(p), Z); expect([x.devices.length, x.lines.length, x.floors.length]).toEqual([0, 0, 0]);
+}));
 describe("Heizung zeichnen: mehrere Ebenen", () => {
   it("Leitung unten macht einen Heizkörper oben nicht angeschlossen", () => {
     const p = house(), g = p.pages[0]; g.levels = [{ id: L, name: "EG", height: 0 }, { id: "og", name: "OG", height: 2800 }] as never;

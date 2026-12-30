@@ -67,6 +67,8 @@ const rechner = async () => { const pc = await start(1366, 860, false); await th
 
   { const n = await pc.p.evaluate(() => { const e = window.__plan.editor; let i = 0; while (e.undoLabel() !== "Haus" && i++ < 20) e.undo(); return e.undoLabel(); }); await pc.p.waitForTimeout(150);
     r.check("PC: nach Strg + Z bis zum Haus bietet „Zurück“ nichts Fremdes an", n === "Haus" && !(await pc.p.$("#pl-heat-undo"))); }
+  await pc.draw([[300, 6500], [320, 6520]]); await pc.p.evaluate(() => window.__plan.editor.undo()); await pc.p.waitForTimeout(250);
+  r.check("PC: Haus zurückgenommen, während ein Vorschlag offen ist: Vorschlag ist weg", /Zuerst die Wände/.test(await pc.say()), await pc.say());
   await pc.p.keyboard.press("Escape"); r.check("PC: Esc beendet", await pc.p.evaluate(() => !window.__plan.heatSketch.active)); };
 const tablet = async () => {
   const tab = await start(1180, 820, true);

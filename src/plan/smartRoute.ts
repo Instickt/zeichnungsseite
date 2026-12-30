@@ -91,16 +91,18 @@ export function crossingAt(walls: WallBody[], p: Point, clear: number): { a: Poi
 function search(o: RouteInput): Point[] | null {
   // Wo Wände aneinanderstoßen, sperrt eine Bahn in der anstoßenden Wand den Weg quer hindurch: einmal ohne diese Bahnen suchen
   const p = reach(o, false), q = reach(o, true);
-  return q && (!p || length(q) < 0.9 * length(p)) ? q : p;
+  // nur wenn er kürzer ist und auch mit Bögen, Durchbrüchen und Fenstern gerechnet besser
+  return (q && (!p || (q.cost < p.cost && length(q.points) < 0.9 * length(p.points))) ? q : p)?.points ?? null;
 }
-function reach(o: RouteInput, open: boolean): Point[] | null {
+interface Found { points: Point[]; cost: number }
+function reach(o: RouteInput, open: boolean): Found | null {
   const all = [o.from, o.to, ...(o.stroke ?? []), ...(o.trunk ?? [])], X = all.map((p) => p.x), Y = all.map((p) => p.y);
   for (let m = 4000; ; m *= 4) {
-    const r = within(o, m, open), out = !r || r.some((p) => p.x < Math.min(...X) - m + 1000 || p.x > Math.max(...X) + m - 1000 || p.y < Math.min(...Y) - m + 1000 || p.y > Math.max(...Y) + m - 1000);
+    const r = within(o, m, open), out = !r || r.points.some((p) => p.x < Math.min(...X) - m + 1000 || p.x > Math.max(...X) + m - 1000 || p.y < Math.min(...Y) - m + 1000 || p.y > Math.max(...Y) + m - 1000);
     if (!out || m > 2e5) return r;
   }
 }
-function within(o: RouteInput, m: number, open: boolean): Point[] | null {
+function within(o: RouteInput, m: number, open: boolean): Found | null {
   const { from, to, clear, stroke, trunk } = o;
   // nur Wände in der Nähe zählen, das hält es auch in großen Hallen schnell
   const all = [from, to, ...(stroke ?? []), ...(trunk ?? [])], X0 = Math.min(...all.map((p) => p.x)) - m, X1 = Math.max(...all.map((p) => p.x)) + m, Y0 = Math.min(...all.map((p) => p.y)) - m, Y1 = Math.max(...all.map((p) => p.y)) + m;
@@ -152,7 +154,7 @@ function within(o: RouteInput, m: number, open: boolean): Point[] | null {
   while (h.k.length) {
     const [k, v] = pop(h), i = v >> 2, d = v & 3;
     if (k > best[v]) continue;
-    if (goal(i) && i !== S) { const out: Point[] = []; for (let c = v; c >= 0; c = prev[c]) out.push(at(c >> 2)); return out.reverse(); }
+    if (goal(i) && i !== S) { const out: Point[] = []; for (let c = v; c >= 0; c = prev[c]) out.push(at(c >> 2)); return { points: out.reverse(), cost: k }; }
     for (let e = 0; e < 4; e++) {
       if (e === (d ^ 1)) continue;
       const x = i % W, j = i + step[e];
