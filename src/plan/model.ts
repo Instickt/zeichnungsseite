@@ -486,6 +486,8 @@ export interface PlanProject {
   protocols?: KlimaProtocol[];
   /** Kennung des Plans in der Betriebs-App. Name und Anschrift des Kunden stehen nie im Plan, nur im Konto. */
   appPlan?: string;
+  /** Kennung der letzten Füllung vom Shop-Warenkorb aus diesem Plan. Daran fällt ein älterer Stand auf (shop/cartGuard.ts). */
+  cartFill?: string;
   /** Kundenübersicht: offene Punkte, Auswahl und Link (freiwillig) */
   customer?: CustomerPage;
   /** Bestellliste bei einem Lieferanten: gewählte Artikel, eigene Mengen und was dazukommt (freiwillig) */

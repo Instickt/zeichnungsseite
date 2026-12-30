@@ -5,18 +5,25 @@
  * - Fehlt die Bestätigung, wird nichts von selbst wiederholt. Der Kunde sieht, was im Korb liegt, und nennt die richtige Menge.
  *   Dieselbe Menge allein beweist nichts, sie kann auch aus einem anderen Fenster stammen.
  * - Immer nur ein Fenster ändert den Korb, und es liest vorher neu, was die anderen getan haben.
+ * - Der Plan merkt sich, mit welcher Füllung er zuletzt den Korb geändert hat. Kam danach eine andere dazu, kann er älter sein (zweites
+ *   Fenster, alte Datei). Dann ändert er nichts von selbst, sondern der Kunde entscheidet.
  * Nicht abgedeckt: ein zweites Gerät oder die Shopseite im selben Augenblick.
  */
 import { Unsure, changes, refused, type Cart, type CartApi, type Wanted } from "./cart";
 
 /** Was ein Plan in welchen Korb gelegt hat */
-export interface Share { cart: string; items: Wanted }
+export interface Share { cart: string; items: Wanted; /** Kennung dieser Füllung */ stand?: string }
 /** Zettel zu einer Änderung, die der Shop noch nicht bestätigt hat */
-export interface Open { plan: string; /** leer = es gab noch keinen Korb */ cart: string; before: Wanted; target: Wanted; want: Wanted; /** so viele im Korb gehören nicht zum Plan */ others: Wanted; names: Record<string, string> }
+export interface Open { plan: string; /** leer = es gab noch keinen Korb */ cart: string; before: Wanted; target: Wanted; want: Wanted; /** so viele im Korb gehören nicht zum Plan */ others: Wanted; names: Record<string, string>; stand?: string }
+/** Der Korb wurde aus diesem Plan gefüllt, ohne dass der Stand hier davon weiß */
+export interface Older { stand: string; /** aus dem Plan im Korb */ items: Wanted; /** was der Stand hier braucht */ want: Wanted }
+/** `at` = Füllung, die der Plan kennt; `next` = Kennung für diese; `over` = vom Kunden bestätigt: diese Füllung ersetzen */
+export interface Stand { at?: string; next?: string; over?: string }
 export interface Doubt { open: Open; /** liegt jetzt im Korb */ have: Wanted }
 export type Outcome =
   | { kind: "ok"; cart: Cart | null; failed: string[]; /** mehr im Korb als erwartet */ extra: string[] }
-  | { kind: "doubt"; doubt: Doubt };
+  | { kind: "doubt"; doubt: Doubt }
+  | { kind: "older"; older: Older };
 
 export const SHARE_KEY = "bkbcadx.shop.anteil", OPEN_KEY = "bkbcadx.shop.offen";
 const MAX = 30, LOCK = "bkb-shop-korb";
@@ -30,12 +37,14 @@ function save(key: string, v: unknown): void {
 const shares = () => load<Record<string, Share>>(SHARE_KEY) ?? {};
 /** `old` = Angabe aus der Zeit vor dieser Datei */
 export const shareOf = (plan: string, old: Share | null = null): Share | null => { const s = shares(); return plan in s ? s[plan] : old; };
-function keepShare(plan: string, cart: Cart | null, items: Wanted): void {
-  const s = shares(); delete s[plan]; s[plan] = { cart: cart?.id ?? "", items };
+function keepShare(plan: string, cart: Cart | null, items: Wanted, stand?: string): void {
+  const s = shares(); delete s[plan]; s[plan] = { cart: cart?.id ?? "", items, ...(stand ? { stand } : {}) };
   for (const k of Object.keys(s).slice(0, -MAX)) delete s[k];
   save(SHARE_KEY, s);
 }
 export const openNote = (): Open | null => load<Open>(OPEN_KEY);
+/** Hat diese Füllung den Korb geändert (oder vielleicht geändert)? Dann gehört ihre Kennung in den Plan. */
+export const filledBy = (plan: string, stand: string): boolean => openNote()?.stand === stand || shareOf(plan)?.stand === stand;
 
 /** Fenster desselben Browsers nacheinander; ein geschlossenes Fenster gibt von selbst frei */
 const alone = <T>(fn: () => Promise<T>): Promise<T> => (globalThis.navigator?.locks ? navigator.locks.request(LOCK, fn) as Promise<T> : fn());
@@ -79,7 +88,7 @@ async function stuck(api: CartApi, e: unknown): Promise<Outcome> {
 const own = (want: number, have: number, others: number) => Math.max(0, Math.min(want, have - others));
 
 /** Den Bedarf des Plans in den Korb legen. `mine` alt siehe shareOf. */
-export const putPlan = (api: CartApi, plan: string, want: Wanted, names: Record<string, string>, old: Share | null = null): Promise<Outcome> => alone(async () => {
+export const putPlan = (api: CartApi, plan: string, want: Wanted, names: Record<string, string>, old: Share | null = null, by: Stand = {}): Promise<Outcome> => alone(async () => {
   const seen = await look(api); if (seen.doubt) return { kind: "doubt", doubt: seen.doubt };
   const cart = seen.cart, last = shareOf(plan, old), mine = cart && last?.cart === cart.id ? last.items : {}, todo = changes(cart?.lines ?? [], mine, want);
   const target: Wanted = {}, line = (id: string) => cart!.lines.find((l) => l.id === id)!.key;
@@ -87,7 +96,9 @@ export const putPlan = (api: CartApi, plan: string, want: Wanted, names: Record<
   for (const x of todo.set) target[line(x.id)] = x.quantity;
   for (const id of todo.drop) target[line(id)] = 0;
   const touched = Object.keys(target);
-  if (touched.length) save(OPEN_KEY, { plan, cart: cart?.id ?? "", before: pickHave(cart, touched), target, want, others: Object.fromEntries(touched.map((k) => [k, target[k] - (want[k] ?? 0)])), names: Object.fromEntries(touched.map((k) => [k, names[k] ?? ""])) } satisfies Open);
+  if (touched.length && cart && last?.cart === cart.id && last.stand && last.stand !== by.at && last.stand !== by.over) return { kind: "older", older: { stand: last.stand, items: last.items, want } };
+  const stand = touched.length ? by.next : last?.stand;
+  if (touched.length) save(OPEN_KEY, { plan, cart: cart?.id ?? "", before: pickHave(cart, touched), target, want, others: Object.fromEntries(touched.map((k) => [k, target[k] - (want[k] ?? 0)])), names: Object.fromEntries(touched.map((k) => [k, names[k] ?? ""])), ...(stand ? { stand } : {}) } satisfies Open);
   let done: Awaited<ReturnType<typeof apply>>;
   try { done = await apply(api, cart, todo); } catch (e) { return stuck(api, e); }
   // Der Shop kann eine Menge stillschweigend kürzen, deshalb zählt nur, was wirklich im Korb liegt
@@ -98,7 +109,7 @@ export const putPlan = (api: CartApi, plan: string, want: Wanted, names: Record<
     if (n) now[key] = n;
     if (done.no.has(key) || have < aim) failed.push(key); else if (have > aim) extra.push(key);
   }
-  keepShare(plan, done.cart, now); save(OPEN_KEY, null);
+  keepShare(plan, done.cart, now, stand); save(OPEN_KEY, null);
   return { kind: "ok", cart: done.cart, failed, extra };
 });
 
@@ -122,6 +133,6 @@ export const settle = (api: CartApi, seen: Doubt, total: Wanted): Promise<Outcom
     if (!keys.includes(k)) continue;
     const aim = total[k] ?? have[k]; if (q < aim) failed.push(k); else if (q > aim) extra.push(k);
   }
-  keepShare(open.plan, done.cart, now); save(OPEN_KEY, null);
+  keepShare(open.plan, done.cart, now, open.stand); save(OPEN_KEY, null);
   return { kind: "ok", cart: done.cart, failed, extra };
 });

@@ -1,6 +1,6 @@
 // Update-Liste für das Windows-Programm (desktop/aktualisieren.cjs): alle Dateien der Webseite mit Prüfsumme.
 // `news` sagt dem Programm, was ein Update bringt („Update verfügbar“).
-// Testseiten in Ordnern …-test/ kommen nicht ins Programm.
+// Testseiten in Ordnern …-test/ und der Raumplan zum Zeigen (vermessungsraum/) kommen nicht ins Programm.
 // Das Programm selbst (desktop/programm/) kommt mit in die Webseite, damit auch Menü und Fenster als Update ankommen.
 // Läuft als letzter Schritt von `npm run build`.
 import { spawnSync } from "node:child_process";
@@ -19,7 +19,7 @@ if (!process.argv[2]) { rmSync("dist/programm", { recursive: true, force: true }
 const sha = (b) => createHash("sha256").update(b).digest("hex");
 const files = readdirSync(DIR, { recursive: true, withFileTypes: true })
   .filter((f) => f.isFile() && f.name !== "programm.json")
-  .map((f) => relative(DIR, join(f.parentPath, f.name)).replaceAll("\\", "/")).filter((path) => !/^[\w-]+-test\//.test(path)).sort()
+  .map((f) => relative(DIR, join(f.parentPath, f.name)).replaceAll("\\", "/")).filter((path) => !/^([\w-]+-test|vermessungsraum)\//.test(path)).sort()
   .map((path) => { const b = readFileSync(join(DIR, path)); return { path, size: b.length, sha256: sha(b) }; });
 
 // Was das Programm nicht annehmen würde, fällt hier beim Bauen auf und nicht erst, wenn keine Updates mehr ankommen

@@ -7,12 +7,13 @@ import { icon } from "../icons";
 import type { PlanEditor } from "../plan/editor";
 import { MIN_ORDER, SHOP, articleUrl, atShop, catalog, costOf, imageUrl, loadCatalog, projectDiscount, searchUrl, type Catalog } from "./catalog";
 import { memberKey, programAccount, shopCart, type Wanted } from "./cart";
-import { OPEN_KEY, SHARE_KEY, openNote, putPlan, settle, shareOf, unsettled, type Doubt, type Outcome } from "./cartGuard";
+import { OPEN_KEY, SHARE_KEY, filledBy, openNote, putPlan, settle, shareOf, unsettled, type Doubt, type Older, type Outcome } from "./cartGuard";
 import { VAT, loadAccess, withAccess, type Access } from "./access";
 import { keepFree, type Drawn } from "./place";
 import { choiceOf, chosen, hasColour, isBlack, matchAll, pieceOffer, setCores, type Colour, type Match, type Offer, type Take } from "./match";
 import { byWay, inSet, isClimate, setIn, withCompanions, type Way } from "./climate";
 import { needsOf } from "./needs";
+import { newId } from "../plan/model";
 import { NO_ANSWERS, TIERS, advice, choices, partOf, pick, readAnswers, situation, withAnswers, type Answers, type Choice, type Situation } from "./ask";
 import { askView, plainChoice } from "./askView";
 import "./shop.css";
@@ -280,7 +281,7 @@ export function setupShop(o: { editor: PlanEditor; host: HTMLElement; button: HT
 
   function draw(): void {
     if (!dlg.open) return;
-    if (doubt || blind) { const top = body.scrollTop, focus = dlg.contains(document.activeElement) ? document.activeElement!.id : ""; drawDoubt(); body.scrollTop = top; if (focus) document.getElementById(focus)?.focus({ preventScroll: true }); return; }
+    if (doubt || blind || older) { const top = body.scrollTop, focus = dlg.contains(document.activeElement) ? document.activeElement!.id : ""; if (older && !doubt && !blind) drawOlder(older); else drawDoubt(); body.scrollTop = top; if (focus) document.getElementById(focus)?.focus({ preventScroll: true }); return; }
     if (draft && result && needs.about) { const top = body.scrollTop, focus = dlg.contains(document.activeElement) ? document.activeElement!.id : ""; drawAsk(); body.scrollTop = top; if (focus) document.getElementById(focus)?.focus({ preventScroll: true }); return; }
     title.textContent = "Warenkorb aus deinem Plan";
     const top = body.scrollTop, focus = dlg.contains(document.activeElement) ? document.activeElement!.id : "";
@@ -349,6 +350,20 @@ export function setupShop(o: { editor: PlanEditor; host: HTMLElement; button: HT
       h("div", { class: "sc-total" }, h("a", { class: "sc-link", id: "sc-cart", href: `${SHOP}/korb`, target: "_blank", rel: "noopener", text: "Warenkorb ansehen" })),
       h("div", { class: "sc-go" }, later, button(busy ? "Einen Moment …" : "Mengen übernehmen", { id: "sc-doubt-ok", class: "primary", ...(busy ? { disabled: "" } : {}) }, () => void cartJob((c) => settle(shopCart(c.client), d, { ...totals }), "Alles klar, so liegt es jetzt im Warenkorb."))));
   }
+  // ---- Der Warenkorb wurde schon mit einem anderen Stand dieses Plans gefüllt: nichts von selbst ändern ----
+  let older: Older | null = null;
+  function drawOlder(d: Older): void {
+    title.textContent = "Ist dieser Plan noch aktuell?";
+    const keys = [...new Set([...Object.keys(d.items), ...Object.keys(d.want)])].filter((k) => (d.items[k] ?? 0) !== (d.want[k] ?? 0)), off: Record<string, string> = busy ? { disabled: "" } : {};
+    body.replaceChildren(
+      h("p", { class: "sc-q-intro", text: "Der Warenkorb wurde schon mit einem anderen Stand von diesem Plan gefüllt, zum Beispiel in einem zweiten Fenster. Der Plan hier kann deshalb älter sein. Welche Mengen sollen gelten?" }),
+      ...keys.map((k) => h("div", { class: "sc-offer sc-doubt", "data-key": k }, h("span", {}, h("b", { text: fullName(k) }), h("small", { text: `Aus dem Plan im Warenkorb: ${d.items[k] ?? 0}` }), h("small", { text: `Mit dem Plan hier: ${d.want[k] ?? 0}` })))));
+    foot.replaceChildren(
+      ...(message ? [h("p", { class: `sc-msg${message.bad ? " bad" : ""}`, role: "status", text: message.text })] : []),
+      h("div", { class: "sc-total" }, h("a", { class: "sc-link", id: "sc-cart", href: `${SHOP}/korb`, target: "_blank", rel: "noopener", text: "Warenkorb ansehen" })),
+      h("div", { class: "sc-go" }, button(busy ? "Einen Moment …" : "Diesen Plan nehmen", { id: "sc-older-take", ...off }, () => void put(d.stand)),
+        button("Warenkorb so lassen", { id: "sc-older-keep", class: "primary", ...off }, () => { older = null; message = { bad: false, text: "Der Warenkorb ist unverändert." }; refresh(); })));
+  }
   /** Ist von vorhin oder aus einem anderen Fenster noch etwas offen? */
   async function checkDoubt(): Promise<void> {
     const c = catalog(); if (busy || !c || !atShop() || !(openNote() || doubt || blind)) return;
@@ -363,7 +378,9 @@ export function setupShop(o: { editor: PlanEditor; host: HTMLElement; button: HT
     busy = true; message = null; draw();
     try {
       const x = await run(c);
-      if (x.kind === "doubt") { wonder(x.doubt); if (again) message = { bad: true, text: "Der Warenkorb hat sich geändert oder der Shop hat wieder nicht geantwortet. Bitte prüfe die Mengen noch einmal." }; }
+      older = x.kind === "older" ? x.older : null;
+      if (x.kind === "older") wonder(null);
+      else if (x.kind === "doubt") { wonder(x.doubt); if (again) message = { bad: true, text: "Der Warenkorb hat sich geändert oder der Shop hat wieder nicht geantwortet. Bitte prüfe die Mengen noch einmal." }; }
       else {
         const all = x.cart ? `Dein Warenkorb: ${euro(x.cart.total)}${net() ? " netto" : ""}.` : "";
         message = x.failed.length ? { bad: true, text: `Das ging nicht: ${names(x.failed)}. Vielleicht ist es gerade ausverkauft. Alles andere liegt im Warenkorb. ${all}` }
@@ -377,10 +394,12 @@ export function setupShop(o: { editor: PlanEditor; host: HTMLElement; button: HT
     }
     busy = false; refresh(); void checkAccess();
   }
-  async function put(): Promise<void> {
+  async function put(over?: string): Promise<void> {
     if (busy || !result) return;
-    const want = { ...result.want }, names = Object.fromEntries(Object.keys(want).map((k) => [k, fullName(k)])), id = editor.project.pages[0].id, old = plan().cart;
-    await cartJob((c) => putPlan(shopCart(c.client), id, want, names, old), Object.keys(want).length ? "Liegt im Warenkorb." : "Aus diesem Plan liegt nichts mehr im Warenkorb.");
+    const want = { ...result.want }, names = Object.fromEntries(Object.keys(want).map((k) => [k, fullName(k)])), id = editor.project.pages[0].id, old = plan().cart, at = editor.project.cartFill, next = newId("korb");
+    // Die Kennung kommt auch dann in den Plan, wenn die Antwort vom Shop ausbleibt
+    const fill = async (c: Catalog) => { try { return await putPlan(shopCart(c.client), id, want, names, old, { at, next, over }); } finally { if (editor.project.pages[0].id === id && filledBy(id, next)) editor.setCartFill(next); } };
+    await cartJob(fill, Object.keys(want).length ? "Liegt im Warenkorb." : "Aus diesem Plan liegt nichts mehr im Warenkorb.");
   }
   // Ein anderes Fenster hat den Korb geändert
   window.addEventListener("storage", (e) => { if (e.key !== SHARE_KEY && e.key !== OPEN_KEY && e.key !== null) return; refresh(); if (dlg.open) void checkDoubt(); });
@@ -397,9 +416,9 @@ export function setupShop(o: { editor: PlanEditor; host: HTMLElement; button: HT
     if (needs.items.length && !catalog() && !tried && atShop()) { tried = true; void fetchCatalog(); }
     refresh();
   };
-  editor.onChange(() => { message = null; clearTimeout(timer); timer = window.setTimeout(changed, 400); });
+  editor.onChange(() => { message = null; older = null; clearTimeout(timer); timer = window.setTimeout(changed, 400); });
   function open(): void {
-    o.help(); needs = read(); more = new Set(); message = null;
+    o.help(); needs = read(); more = new Set(); message = null; older = null;
     if (!dlg.open) dlg.showModal();
     draft = null; refresh();
     // Klimaanlage im Plan und noch nicht gefragt (oder Konsolen im Plan geändert): erst die Fragen, dann die Liste
