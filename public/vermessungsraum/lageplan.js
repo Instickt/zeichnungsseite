@@ -11,7 +11,7 @@ function kreis(x,y,r){const p=[];for(let i=0;i<28;i++)p.push([x+r*Math.cos(i*Mat
 // Kürzester Abstand zweier Umrisse, die sich nicht schneiden: immer von einer Ecke zu einer Kante
 const abstand=(P,Q)=>{let m=Infinity;for(const[A,Z]of[[P,Q],[Q,P]])for(const p of A)Z.forEach((a,i)=>{const b=Z[(i+1)%Z.length],u=b[0]-a[0],v=b[1]-a[1],k=Math.max(0,Math.min(1,((p[0]-a[0])*u+(p[1]-a[1])*v)/(u*u+v*v)));m=Math.min(m,Math.hypot(p[0]-a[0]-k*u,p[1]-a[1]-k*v))});return m};
 // Abstand zur nächsten Quer- und Längswand sowie zum nächsten Teil
-function masse(teile,H){return teile.map((e,i)=>{const h=H.huelle(e),l=h.x0,r=raum.l-h.x1,o=h.y0,u=raum.b-h.y1;let nah=null;for(const t of teile){if(t===e)continue;const d=H.schneidet(e,t)?0:abstand(H.ecken(e),H.ecken(t));if(!nah||d<nah.d)nah={d,n:t.n}}
+function masse(teile,H){return teile.map((e,i)=>{const h=H.huelle(e),l=h.x0,r=raum.l-h.x1,o=h.y0,u=raum.b-h.y1;let nah=null;for(const t of teile){if(t===e||flach(t))continue;const d=H.schneidet(e,t)?0:abstand(H.ecken(e),H.ecken(t));if(!nah||d<nah.d)nah={d,n:t.n}}
  return{e,nr:i+1,h,links:l<=r,quer:Math.max(0,Math.min(l,r)),oben:o<=u,laengs:Math.max(0,Math.min(o,u)),nah}})}
 function kopf(z,seite,von,datum){z.text('Lageplan '+raum.n,R0,14,6,{fett:1,max:135});z.text(`Raum ${NR}${komma(raum.l)} × ${komma(raum.b)} × ${komma(raum.h)} m, ${LEUTE} Mitarbeiter`,R0,19.5,3.2);z.text(`Maßstab 1:${MS} auf A4 quer, Druck in Originalgröße (100 %)`,PW-R0,14,3.2,{rechts:1});z.text(`Stand ${datum}, Seite ${seite} von ${von}`,PW-R0,19.5,3.2,{rechts:1})}
 const STUFEN=[25,50,75,100,125,150,200,250,300,400,500,750,1000,1500,2000,2500,4000,5000,7500,10000,15000,20000,30000,50000,75000,100000,200000,500000],masstab=(l,b,B,H)=>STUFEN.find(m=>l*1000/m<=B+.5&&b*1000/m<=H)||1e6;
@@ -19,11 +19,14 @@ const STUFEN=[25,50,75,100,125,150,200,250,300,400,500,750,1000,1500,2000,2500,4
 function oeffnungen(z,r,x0,y0,M,W,alle){for(const f of fremdeTueren(alle,r)){const q=tuerLage(r,{wand:f.wand,von:f.von,breite:f.breite}),x=x0+q.a[0]*M,y=y0+q.a[1]*M,u=q.u.map(v=>v*f.breite*M),n=q.n.map(v=>-v*W);z.form([[x,y],[x+u[0],y+u[1]],[x+u[0]+n[0],y+u[1]+n[1]],[x+n[0],y+n[1]]],'#ffffff',null,0)}
  for(const t of r.tueren){const q=tuerLage(r,t),X=v=>x0+v*M,Y=v=>y0+v*M,ax=X(q.a[0]),ay=Y(q.a[1]),bx=X(q.a[0]+q.u[0]*t.breite),by=Y(q.a[1]+q.u[1]*t.breite),wx=-q.n[0]*W,wy=-q.n[1]*W;z.form([[ax,ay],[bx,by],[bx+wx,by+wy],[ax+wx,ay+wy]],'#ffffff',t.zu?'#111':null,t.zu?Math.min(.2,W/5):0);
   if(t.tor){z.linie(ax+wx/2,ay+wy/2,bx+wx/2,by+wy/2,Math.min(.5,W/2),'#111',t.zu?0:Math.min(1.5,W));continue}if(t.zu)continue;let p=null;const n=t.breite*M<3?8:24;for(let i=0;i<=n;i++){const w=i/n*q.w*Math.PI/180,c=[X(q.h[0]+t.breite*(q.d[0]*Math.cos(w)+q.s[0]*Math.sin(w))),Y(q.h[1]+t.breite*(q.d[1]*Math.cos(w)+q.s[1]*Math.sin(w)))];if(p)z.linie(...p,...c,.12,'#777');p=c}z.linie(X(q.h[0]),Y(q.h[1]),...p,Math.min(.5,W/2.5),'#111')}}
+// Fahrwege als gelb umrandete Streifen. ox, oy = Ecke des Raums auf dem Blatt
+function fahrwege(z,r,ox,oy,M){for(const[f,d]of[['#e0b400',0],['#f3f1e4',.3]])for(const w of r.wege||[])w.p.forEach(([x,y],i)=>{const h=Math.max(.2,w.b*M/2-d),X=ox+x*M,Y=oy+y*M;z.form(kreis(X,Y,h),f,null,0);if(!i)return;const A=ox+w.p[i-1][0]*M,B=oy+w.p[i-1][1]*M,l=Math.hypot(X-A,Y-B)||1,u=(X-A)/l*h,v=(Y-B)/l*h;z.form([[A-v,B+u],[X-v,Y+u],[X+v,Y-u],[A+v,B-u]],f,null,0)})}
+const unten=a=>[...a].sort((p,q)=>flach(q.e||q)-flach(p.e||p)); // Bodenmarkierungen zuerst
 // Alle Räume zusammen, dazu eine Seite mit der Raumliste
 function gesamt(R,H,datum,von,ab){const F={x0:Math.min(...R.map(e=>e.x)),y0:Math.min(...R.map(e=>e.y)),x1:Math.max(...R.map(e=>e.x+e.r.l)),y1:Math.max(...R.map(e=>e.y+e.r.b))},l=F.x1-F.x0,b=F.y1-F.y0,ms=masstab(l,b,RB-8,142),M=1000/ms,z=blatt(),ox=R0+(RB-8-l*M)/2,oy=36+(142-b*M)/2,rooms=R.map(e=>e.r),W=Math.max(.35,Math.min(1.2,70/ms*2)),gr=[...R].sort((a,b)=>b.r.l*b.r.b-a.r.l*a.r.b);
  const kopf2=(z,s)=>{z.text('Hallenplan',R0,14,6,{fett:1});z.text(`${R.length} Räume, ${R.reduce((s,e)=>s+H.leute(e),0)} Mitarbeiter, zusammen ${komma(l)} × ${komma(b)} m`,R0,19.5,3.2);z.text(s==1?`Maßstab 1:${ms} auf A4 quer, Druck in Originalgröße (100 %)`:'Raumliste mit Seitenzahlen',PW-R0,14,3.2,{rechts:1});z.text(`Stand ${datum}, Seite ${s} von ${von}`,PW-R0,19.5,3.2,{rechts:1})};kopf2(z,1);
- for(const e of gr){const x=ox+(e.x-F.x0)*M,y=oy+(e.y-F.y0)*M,w=e.r.l*M,h=e.r.b*M;z.form([[x-W,y-W],[x+w+W,y-W],[x+w+W,y+h+W],[x-W,y+h+W]],'#33383c',null,0);z.form([[x,y],[x+w,y],[x+w,y+h],[x,y+h]],e.r.halle?'#f4f5f5':'#ffffff',null,0);
-  for(const t of e.teile){if(t.aus)continue;z.form(H.ecken(t).map(q=>[x+q[0]*M,y+q[1]*M]),t.typ=='tisch'?'#e9e9e4':'#cfdcea','#555',Math.min(.2,20/ms))}}
+ for(const e of gr){const x=ox+(e.x-F.x0)*M,y=oy+(e.y-F.y0)*M,w=e.r.l*M,h=e.r.b*M;z.form([[x-W,y-W],[x+w+W,y-W],[x+w+W,y+h+W],[x-W,y+h+W]],'#33383c',null,0);z.form([[x,y],[x+w,y],[x+w,y+h],[x,y+h]],e.r.halle?'#f4f5f5':'#ffffff',null,0);fahrwege(z,e.r,x,y,M);
+  for(const t of unten(e.teile)){if(t.aus)continue;z.form(H.ecken(t).map(q=>[x+q[0]*M,y+q[1]*M]),t.typ=='tisch'?'#e9e9e4':'#cfdcea','#555',Math.min(.2,20/ms))}}
  for(const e of gr)oeffnungen(z,e.r,ox+(e.x-F.x0)*M,oy+(e.y-F.y0)*M,M,W+.02,rooms);
  R.forEach((e,i)=>{const x=ox+(e.x-F.x0)*M,y=oy+(e.y-F.y0)*M,w=e.r.l*M,h=e.r.b*M,voll=w>26&&h>9,hat=R.some(o=>enthaelt(e.r,o.r));if(voll){const ty=hat?y+4.5:y+h/2-.5,tx=hat?x+2:x+w/2,o=hat?{}:{mitte:1};z.text(`${i+1} ${e.r.n}`,tx,ty,3,{...o,fett:1,weiss:1,max:w-3});z.text(`${komma(e.r.l)} × ${komma(e.r.b)} m, ${H.leute(e)} MA`,tx,ty+3.6,2.5,{...o,weiss:1,max:w-3})}else{z.form(kreis(x+w/2,y+h/2,2.1),'#111111',null,0);z.text(i+1,x+w/2,y+h/2+.95,2.7,{fett:1,mitte:1,c:'#ffffff'})}});
  const y9=oy+b*M+W+5,x9=ox+l*M+W+5;pfeil(z,ox,y9,ox+l*M,y9);z.text(komma(l)+' m',ox+l*M/2,y9+1,3.2,{mitte:1,weiss:1,fett:1});pfeil(z,x9,oy,x9,oy+b*M);z.text(komma(b)+' m',x9,oy+b*M/2+1,3.2,{mitte:1,weiss:1,fett:1});
@@ -49,15 +52,16 @@ function zeichne(H){const R=H.raeume,vor=R.length>1?2:0,jetzt=new Date(),datum=j
  return[...(vor?gesamt(R,H,datum,von,ab):[]),...R.flatMap((e,i)=>{raum=e.r;NR=vor?`${i+1} von ${R.length}, `:'';return einzeln(e,H,datum,ab[i],von)}),...(H.fluss?flussSeiten(H,datum,fl,von):[])]}
 function einzeln(ich,H,datum,ab,von){const alle=ich.teile;LEUTE=H.leute(ich);const gross=masstab(raum.l,raum.b,RB,78)>150;MS=gross?masstab(raum.l,raum.b,RB-16,138):masstab(raum.l,raum.b,RB,78);M=1000/MS;X0=(PW-raum.l*M)/2;const N=wandNamen(raum),start=raum.id=='start',teile=alle.filter(t=>!t.aus),m=masse(teile,H);
  const blaetter=listen(ich),fremd=H.raeume.map(e=>({r:e.r,x:e.x-ich.x,y:e.y-ich.y})).filter(e=>e.r.id!=raum.id&&!enthaelt(e.r,raum)&&e.x<raum.l-.01&&e.y<raum.b-.01&&e.x+e.r.l>.01&&e.y+e.r.b>.01),z=blatt(),Y0=gross?36+(138-raum.b*M)/2:71,Y1=Y0+raum.b*M,X1=X0+raum.l*M,X=v=>X0+v*M,Y=v=>Y0+v*M;kopf(z,ab,von,datum);
- const eng=new Set();teile.forEach((a,i)=>teile.slice(i+1).forEach(b=>{if(H.schneidet(a,b)){eng.add(a);eng.add(b)}}));if(eng.size)z.text('Achtung, diese Teile liegen ineinander: '+[...eng].map(e=>e.n).join(', '),R0,25.5,3.2,{fett:1,c:'#d4002a',max:RB});
+ const eng=new Set();teile.forEach((a,i)=>teile.slice(i+1).forEach(b=>{if(H.stoert(a,b)){eng.add(a);eng.add(b)}}));if(eng.size)z.text('Achtung, diese Teile liegen ineinander: '+[...eng].map(e=>e.n).join(', '),R0,25.5,3.2,{fett:1,c:'#d4002a',max:RB});
  // Wände und Türen
  const W=gross?Math.max(.5,Math.min(1.4,280/MS)):1.4,wand=(a,b,c,d)=>z.form([[a,b],[c,b],[c,d],[a,d]],'#33383c',null,0);
  wand(X0-W,Y0-W,X1+W,Y0);wand(X0-W,Y1,X1+W,Y1+W);wand(X0-W,Y0,X0,Y1);wand(X1,Y0,X1+W,Y1);
  oeffnungen(z,raum,X0,Y0,M,W,H.raeume.map(e=>e.r));
+ fahrwege(z,raum,X0,Y0,M);
  // Räume, die im offenen Raum stehen
  for(const e of fremd){const x=X(Math.max(0,e.x)),y=Y(Math.max(0,e.y)),x9=X(Math.min(raum.l,e.x+e.r.l)),y9=Y(Math.min(raum.b,e.y+e.r.b));z.form([[x,y],[x9,y],[x9,y9],[x,y9]],'#e4e7e8','#33383c',.6);z.text(e.r.n,(x+x9)/2,(y+y9)/2+1,2.8,{mitte:1,fett:1,max:Math.max(8,x9-x-1)})}
  // Teile
- for(const k of m){const e=k.e,w=e.dreh*Math.PI/180,p=H.ecken(e).map(q=>[X(q[0]),Y(q[1])]);z.form(p,eng.has(e)?'#ffc9d2':e.typ=='tisch'?'#f3f3f0':e.typ=='contura'||e.typ=='oinspect'||e.typ=='kasten'||e.typ=='db'&&DB[e.k].w?'#dbe6f3':'#fff0b8',eng.has(e)?'#d4002a':'#111',eng.has(e)?.6:.3);
+ for(const k of unten(m)){const e=k.e,w=e.dreh*Math.PI/180,p=H.ecken(e).map(q=>[X(q[0]),Y(q[1])]);z.form(p,eng.has(e)?'#ffc9d2':e.typ=='tisch'?'#f3f3f0':e.typ=='contura'||e.typ=='oinspect'||e.typ=='kasten'||e.typ=='db'&&DB[e.k].w?'#dbe6f3':'#fff0b8',eng.has(e)?'#d4002a':'#111',eng.has(e)?.6:.3);
   const f=[Math.sin(w),Math.cos(w)],s=[Math.cos(w),-Math.sin(w)];const v=[e.x+f[0]*e.t/2,e.y+f[1]*e.t/2];z.linie(X(v[0]-s[0]*e.b*.42),Y(v[1]-s[1]*e.b*.42),X(v[0]+s[0]*e.b*.42),Y(v[1]+s[1]*e.b*.42),.8);
   if(e.stuhl)z.form(kreis(X(e.x+f[0]*(e.t/2+.27)),Y(e.y+f[1]*(e.t/2+.27)),4.4*M/20),null,'#777',.2)}
  // Maße zur nächsten Längswand

@@ -18,23 +18,24 @@ function sauber(a){if(!Array.isArray(a))return[];return a.slice(0,20).filter(p=>
 const finde=(raeume,s)=>{const r=raeume.find(r=>r.id==s.r),e=r?.teile.find(t=>t.id==s.t&&!t.aus);return e?{r,e,k:r.id+'|'+e.id}:null};
 
 // ---------- Wegenetz ----------
-function netz(raeume,G){const x0=Math.min(...raeume.map(r=>r.x))-3,y0=Math.min(...raeume.map(r=>r.y))-3,x9=Math.max(...raeume.map(r=>r.x+r.l))+3,y9=Math.max(...raeume.map(r=>r.y+r.b))+3,flaeche=(x9-x0)*(y9-y0),S=Math.max(.15,Math.sqrt(flaeche/(flaeche>2e4?3e5:16e4))),NX=Math.floor((x9-x0)/S)+1,NY=Math.floor((y9-y0)/S)+1,zu=new Uint8Array(NX*NY),eng=new Uint8Array(NX*NY),W=Math.max(RAND,S*.55);
+// o: eigene Maße für Fahrzeuge. rand = halbe Breite mit Luft, hoch = Höhe für Türen und Tore
+function netz(raeume,G,o={}){const RD=o.rand||RAND, x0=Math.min(...raeume.map(r=>r.x))-3,y0=Math.min(...raeume.map(r=>r.y))-3,x9=Math.max(...raeume.map(r=>r.x+r.l))+3,y9=Math.max(...raeume.map(r=>r.y+r.b))+3,flaeche=(x9-x0)*(y9-y0),S=Math.max(.15,Math.sqrt(flaeche/(flaeche>2e4?3e5:16e4))),NX=Math.floor((x9-x0)/S)+1,NY=Math.floor((y9-y0)/S)+1,zu=new Uint8Array(NX*NY),eng=new Uint8Array(NX*NY),W=Math.max(RD,S*.55);
  const zelle=(x,y)=>{const i=Math.round((x-x0)/S),k=Math.round((y-y0)/S);return i<0||k<0||i>=NX||k>=NY?-1:k*NX+i},fuer=(a,b,c,d,tu)=>{for(let k=Math.max(0,Math.ceil((b-y0)/S)),k9=Math.min(NY-1,Math.floor((d-y0)/S));k<=k9;k++)for(let i=Math.max(0,Math.ceil((a-x0)/S)),i9=Math.min(NX-1,Math.floor((c-x0)/S));i<=i9;i++)tu(k*NX+i,x0+i*S,y0+k*S)};
  for(const r of raeume){const X=r.x+r.l,Y=r.y+r.b,m=c=>{zu[c]=1};fuer(r.x-W,r.y-W,X+W,r.y+W,m);fuer(r.x-W,Y-W,X+W,Y+W,m);fuer(r.x-W,r.y-W,r.x+W,Y+W,m);fuer(X-W,r.y-W,X+W,Y+W,m)}
- for(const r of raeume)for(const t of r.tueren){if(t.zu)continue;const q=tuerLage(r,t),m=Math.min(RAND,t.breite/2);for(let s=m;s<=t.breite-m+1e-6;s+=S/2)for(let n=-W-.15-S;n<=W+S;n+=S/2){const c=zelle(r.x+q.a[0]+q.u[0]*s+q.n[0]*n,r.y+q.a[1]+q.u[1]*s+q.n[1]*n);if(c>=0)zu[c]=0}}
- for(const r of raeume)for(const e of r.teile){if(e.aus||e.typ=='mensch')continue;const h=G.huelle(e);fuer(r.x+h.x0-RAND,r.y+h.y0-RAND,r.x+h.x1+RAND,r.y+h.y1+RAND,(c,x,y)=>{if(zu[c])return;if(G.drin(e,x-r.x,y-r.y,SCHMAL))zu[c]=1;else if(!eng[c]&&G.drin(e,x-r.x,y-r.y,RAND-.02))eng[c]=1})}
+ for(const r of raeume)for(const t of r.tueren){if(t.zu||o.rand&&(t.breite<2*RD||tuerHoch(t)<o.hoch))continue;const q=tuerLage(r,t),m=Math.min(RD,t.breite/2);for(let s=m;s<=t.breite-m+1e-6;s+=S/2)for(let n=-W-.15-S;n<=W+S;n+=S/2){const c=zelle(r.x+q.a[0]+q.u[0]*s+q.n[0]*n,r.y+q.a[1]+q.u[1]*s+q.n[1]*n);if(c>=0)zu[c]=0}}
+ for(const r of raeume)for(const e of r.teile){if(e.aus||e.typ=='mensch'||flach(e))continue;const h=G.huelle(e);fuer(r.x+h.x0-RD,r.y+h.y0-RD,r.x+h.x1+RD,r.y+h.y1+RD,(c,x,y)=>{if(zu[c])return;if(G.drin(e,x-r.x,y-r.y,o.rand||SCHMAL))zu[c]=1;else if(!o.rand&&!eng[c]&&G.drin(e,x-r.x,y-r.y,RAND-.02))eng[c]=1})}
  return{x0,y0,S,NX,NY,zu,eng,zelle,ort:c=>[x0+c%NX*S,y0+(c-c%NX)/NX*S]}}
 // Stelle vor der Bedienseite, an der man steht
 const davor=(e,l=.45)=>{const w=e.dreh*Math.PI/180;return[e.x+Math.sin(w)*(e.t/2+l),e.y+Math.cos(w)*(e.t/2+l)]};
 function stehe(n,r,e){const[a,b]=davor(e),x=r.x+a,y=r.y+b,i0=Math.round((x-n.x0)/n.S),k0=Math.round((y-n.y0)/n.S),M=Math.ceil(1.2/n.S);let best=-1,d0=1e9;for(let i=-M;i<=M;i++)for(let k=-M;k<=M;k++){const u=i0+i,v=k0+k,d=i*i+k*k+(n.eng[v*n.NX+u]?9:0);if(d<d0&&u>=0&&v>=0&&u<n.NX&&v<n.NY&&!n.zu[v*n.NX+u]){const p=[n.x0+u*n.S-r.x,n.y0+v*n.S-r.y];if(p[0]<0||p[1]<0||p[0]>r.l||p[1]>r.b)continue;d0=d;best=v*n.NX+u}}return best}
 // Entfernung von einer Stelle zu allen anderen
-function feld(n,start){const{NX,NY,zu,eng}=n,d=new Int32Array(NX*NY).fill(1e9);if(start<0)return d;const E=Array.from({length:32},()=>[]);d[start]=0;E[0].push(start);let offen=1;
- for(let v=0;offen;v++){const l=E[v&31];for(let p=0;p<l.length;p++){const c=l[p];offen--;if(d[c]!=v)continue;const i=c%NX,o=c>=NX,u=c<NX*(NY-1),li=i>0,re=i<NX-1,zO=o&&!zu[c-NX],zU=u&&!zu[c+NX],zL=li&&!zu[c-1],zR=re&&!zu[c+1];
-   const geh=(m,w)=>{if(eng[m])w*=4;if(!zu[m]&&d[m]>v+w){d[m]=v+w;E[(v+w)&31].push(m);offen++}};if(zO)geh(c-NX,5);if(zU)geh(c+NX,5);if(zL)geh(c-1,5);if(zR)geh(c+1,5);if(zO&&zL)geh(c-NX-1,7);if(zO&&zR)geh(c-NX+1,7);if(zU&&zL)geh(c+NX-1,7);if(zU&&zR)geh(c+NX+1,7)}l.length=0}
+function feld(n,start){const{NX,NY,zu,eng}=n,T=n.mal||4,EN=n.mal?512:32,d=new Int32Array(NX*NY).fill(1e9);if(start<0)return d;const E=Array.from({length:EN},()=>[]);d[start]=0;E[0].push(start);let offen=1;
+ for(let v=0;offen;v++){const l=E[v&EN-1];for(let p=0;p<l.length;p++){const c=l[p];offen--;if(d[c]!=v)continue;const i=c%NX,o=c>=NX,u=c<NX*(NY-1),li=i>0,re=i<NX-1,zO=o&&!zu[c-NX],zU=u&&!zu[c+NX],zL=li&&!zu[c-1],zR=re&&!zu[c+1];
+   const geh=(m,w)=>{if(eng[m])w*=T;if(!zu[m]&&d[m]>v+w){d[m]=v+w;E[(v+w)&EN-1].push(m);offen++}};if(zO)geh(c-NX,5);if(zU)geh(c+NX,5);if(zL)geh(c-1,5);if(zR)geh(c+1,5);if(zO&&zL)geh(c-NX-1,7);if(zO&&zR)geh(c-NX+1,7);if(zU&&zL)geh(c+NX-1,7);if(zU&&zR)geh(c+NX+1,7)}l.length=0}
  return d}
 const meterAus=(n,d)=>d>=1e9?Infinity:d*n.S/5;
 function weg(n,F,von){if(von<0||F[von]>=1e9)return null;const{NX,NY,zu,eng}=n,w=[von];let c=von;while(F[c]>0){const i=c%NX;let b=c;for(const[a,k]of[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]){if(i+a<0||i+a>=NX)continue;const m=c+k*NX+a;if(m<0||m>=NX*NY||zu[m]||F[m]>=F[b])continue;if(a&&k&&(zu[c+a]||zu[c+k*NX]))continue;b=m}if(b==c)break;c=b;w.push(c)}
- const frei=(a,b)=>{const ax=a%NX,ay=(a-ax)/NX,bx=b%NX,by=(b-bx)/NX,l=Math.ceil(Math.hypot(bx-ax,by-ay)*2);for(let q=1;q<l;q++){const c=Math.round(ay+(by-ay)*q/l)*NX+Math.round(ax+(bx-ax)*q/l);if(zu[c]||eng[c])return false}return true};
+ const frei=(a,b)=>{const ax=a%NX,ay=(a-ax)/NX,bx=b%NX,by=(b-bx)/NX,l=Math.ceil(Math.hypot(bx-ax,by-ay)*2);for(let q=1;q<l;q++){const c=Math.round(ay+(by-ay)*q/l)*NX+Math.round(ax+(bx-ax)*q/l);if(zu[c]||eng[c]&&!(n.mal&&eng[a]&&eng[b]))return false}return true};
  const o=[w[0]];for(let i=0;i<w.length-1;){let j=i+1,z=j;while(z<w.length-1&&z-j<25){z++;if(frei(w[i],w[z]))j=z}o.push(w[j]);i=j}const r=o.map(n.ort),z=w.map((c,i)=>eng[c]?i:-1).filter(i=>i>3&&i<w.length-4);if(z.length)r.eng=n.ort(w[z[z.length>>1]]);return r}
 const laenge=w=>w.reduce((s,p,i)=>i?s+Math.hypot(p[0]-w[i-1][0],p[1]-w[i-1][1]):0,0);
 
@@ -119,4 +120,4 @@ async function ordne(raeume,plaene,G,ab,sag){let R=rechne(raeume,plaene,G);const
 // Ein Beispiel aus den Maschinen, die schon im Plan stehen
 function beispiel(raeume){const nach={};for(const r of raeume)for(const e of r.teile){if(e.aus)continue;const v=verfahren(e);if(v)(nach[v]??=[]).push([e,r.id])}const s=[];for(const v of['Material holen','Sägen','Fräsen','Startloch bohren','Härten','Schleifen','Drahterodieren','Senkerodieren','Entgraten','Reinigen','Messen','Einlagern']){const l=nach[v];if(!l)continue;if(v=='Material holen')l.sort((a,b)=>(b[0].typ=='db')-(a[0].typ=='db'));if(v=='Messen')l.sort((a,b)=>(b[0].typ=='contura')-(a[0].typ=='contura'));s.push(schritt(v,...l[0]));if(v=='Messen'&&l.length>1&&s.length<6)s.push(schritt(v,...l.at(-1)))}
  return s.length<2?null:{id:'p'+kennung(),n:'Beispiel Schnittplatte',stk:10,gang:5,lose:2,s:s.slice(0,10)}}
-return{VERFAHREN,TEMPO,SCHICHT,TAGE,verfahren,schritt,sauber,finde,rechne,rate,ordne,beispiel,dauer,meter,liste,kennung}})();
+return{netz,feld,weg,VERFAHREN,TEMPO,SCHICHT,TAGE,verfahren,schritt,sauber,finde,rechne,rate,ordne,beispiel,dauer,meter,liste,kennung}})();

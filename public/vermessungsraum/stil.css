@@ -18,7 +18,7 @@ h1{font-size:22px;line-height:1.05;font-weight:800;font-stretch:112%;margin:0;pa
 #meldung{margin:0;background:#111;color:#fff;padding:8px 14px;font-size:15px;pointer-events:none}
 #pad{position:fixed;left:10px;bottom:calc(10px + var(--b,0px));display:grid;grid-template-columns:repeat(3,54px);gap:4px}#pad button{min-height:54px;padding:0;opacity:.92}#pad button.an{background:var(--ink);color:var(--bg)}
 #tat{position:fixed;right:10px;bottom:calc(10px + var(--b,0px));display:grid;gap:4px}
-#blatt{position:fixed;right:10px;top:64px;width:340px;max-height:calc(100% - 372px);overflow-y:auto;background:var(--bg);padding:14px 16px 16px;touch-action:pan-y}
+#blatt{position:fixed;right:10px;top:64px;width:340px;max-height:calc(100% - 422px);overflow-y:auto;background:var(--bg);padding:14px 16px 16px;touch-action:pan-y}
 #blatt h2{font-size:21px;line-height:1.15;font-weight:800;margin:0;flex:1}
 .zeile{display:flex;gap:8px;align-items:center}.zeile>button:not(.voll):last-child{margin-right:-10px}
 .knoepfe{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px}.knoepfe button,.kat button{background:var(--grau)}
@@ -60,7 +60,7 @@ body.liste #pad,body.liste #tat,body.gewaehlt #tat{display:none}}
 #rd footer{display:flex;flex-wrap:wrap;gap:8px;margin:0 -20px;padding:10px 20px max(10px,env(safe-area-inset-bottom));border-top:2px solid var(--grau)}#rdok{background:var(--ink);color:var(--bg)}#rdweg{margin-left:auto;color:var(--rt)}
 li small{display:block;font-weight:400;font-size:14px;color:var(--mitte)}li.jetzt button:first-child{box-shadow:inset 4px 0 #0a6cff;padding-left:12px}
 @media(max-width:759px){#rd{padding:0;place-items:stretch}#rd>div{width:100%;max-height:none;height:100%;padding:10px 14px 0}#rdinhalt{flex:1;margin:0 -14px;padding:0 14px 16px}#rd footer{margin:0 -14px;padding-left:14px;padding-right:14px}}
-@media(max-width:759px){#tat.breit{left:10px;grid-template-columns:repeat(3,1fr)}#tat.breit button{padding:8px 4px;font-size:15px}}
+@media(max-width:759px){#tat.breit{left:10px;grid-template-columns:repeat(3,1fr)}#tat.breit button{padding:8px 4px;font-size:15px}#tat.breit #neu{grid-column:1/-1}.fz li button{width:100%}}
 
 .zaehler{display:grid;grid-template-columns:1fr 44px 62px 44px;gap:4px;align-items:center;font-weight:600;margin-top:8px}.zaehler button{background:var(--grau);font-size:20px;padding:0}.zaehler input{text-align:center;padding:6px 4px}
 @media(max-height:700px){#db{padding:0}#db>div{padding-top:8px}#dbchips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}#dbchips button{flex:none}}
@@ -68,7 +68,7 @@ li small{display:block;font-weight:400;font-size:14px;color:var(--mitte)}li.jetz
 #hl{position:fixed;inset:0;z-index:30;background:#0009;display:grid;place-items:center;padding:16px}#hl>div{background:var(--bg);width:min(460px,100%);max-height:100%;overflow:auto;padding:18px 20px 20px}#hl h2{margin:0;font-size:21px;line-height:1.2;font-weight:800}#hl p{margin:8px 0 0}#hl .knoepfe button.voll{grid-column:1/-1;background:var(--ink)}
 
 #laufzeit{margin:0;background:#c94f00;color:#fff;font-weight:700;padding:8px 14px;font-size:15px;font-variant-numeric:tabular-nums}
-body.fluss #tat{display:none}
+body.fluss #tat{display:none}.knoepfe button.eins{grid-column:1/-1}
 .schritte{list-style:none;margin:6px 0 0;padding:0}
 @media(min-width:760px){body.fluss #bild{right:420px}body.fluss #blatt{width:400px;max-height:calc(100% - 74px)}}
 .reiter{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;margin-top:8px}.reiter button{flex:none;background:var(--grau);max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.reiter button[aria-pressed=true]{background:var(--ink)}
@@ -83,3 +83,5 @@ body.fluss #tat{display:none}
 .weg2{background:none;color:var(--rt);padding:8px 0;margin-top:8px}
 .verlust li{display:block;padding:6px 0;font-size:15px}.verlust b{font-size:22px;font-weight:800}
 .rat{border-top:1px solid var(--grau);padding:10px 0;display:grid;gap:3px}.rat em{font-style:normal;font-weight:700;color:light-dark(#0b7a3b,#4fd58a)}.rat span{font-size:15px;line-height:1.35}.rat .knoepfe{margin-top:6px}.rat.an{box-shadow:inset 4px 0 #12a150;padding-left:12px}
+
+li button[aria-pressed=true] small{color:inherit}li button[aria-pressed=true]{padding-left:12px}
