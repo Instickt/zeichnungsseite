@@ -52,10 +52,15 @@ const hoehe=e=>e.typ=='tisch'?e.h+(e.g?Math.max(DB[e.g]?.h??GH[e.g],e.pc?.45:0):
 function modell(e){const g=new THREE.Group();BAU[e.typ](g,e);const n=NORM[e.typ];if(n)g.scale.set(e.b/n[0],e.h/n[2],e.t/n[1]);return g}
 // Bilder für Boden und Decke
 function kachel(px,mal){const c=document.createElement('canvas');c.width=c.height=px;mal(c.getContext('2d'),px);const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=8;return t}
-function raumBauen(r,alle){const g=new THREE.Group(),glas=stoff(0xa9ccd8,.13),grau=stoff(0x9ea5a9),platte=stoff(r.halle?0xdfe2e2:0xf1efe9),{l,b,h}=r,H=r.halle;
+// loch: Öffnungen für Treppen im Boden und in der Decke, als Ecken im Raum
+function mitLoch(l,b,loecher){const s=new THREE.Shape(),k=(v,m)=>Math.min(m-.01,Math.max(.01,v));s.moveTo(0,0);s.lineTo(l,0);s.lineTo(l,b);s.lineTo(0,b);s.closePath();for(const e of loecher){const p=new THREE.Path();e.forEach(([x,y],i)=>i?p.lineTo(k(x,l),k(y,b)):p.moveTo(k(x,l),k(y,b)));p.closePath();s.holes.push(p)}return s}
+function raumBauen(r,alle,loch={boden:[],decke:[]}){const g=new THREE.Group(),glas=stoff(0xa9ccd8,.13),grau=stoff(0x9ea5a9),platte=stoff(r.halle?0xdfe2e2:0xf1efe9),{l,b,h}=r,H=r.halle;
  let z=7;const zuf=()=>(z=(z*16807)%2147483647)/2147483647;
  const boden=H?kachel(512,(c,p)=>{c.fillStyle='#b4b8b9';c.fillRect(0,0,p,p);for(let i=0;i<2600;i++){c.fillStyle=['#a9adaf','#bec1c2','#afb3b4'][i%3];c.fillRect(zuf()*p,zuf()*p,2+zuf()*6,2+zuf()*5)}c.strokeStyle='#a0a4a6';c.lineWidth=2;c.strokeRect(0,0,p,p)}):kachel(256,(c,p)=>{c.fillStyle='#d9dadb';c.fillRect(0,0,p,p);for(let i=0;i<1500;i++){c.fillStyle=['#c3c5c8','#eceded','#cfd1d4'][i%3];c.fillRect(zuf()*p,zuf()*p,3+zuf()*5,2+zuf()*4)}c.strokeStyle='#b0b3b6';c.lineWidth=2;c.strokeRect(0,0,p,p)});boden.repeat.set(l/(H?6:.6),b/(H?6:.6));
- const fb=new THREE.Mesh(new THREE.PlaneGeometry(l,b),new THREE.MeshLambertMaterial({map:boden}));fb.rotation.x=-Math.PI/2;fb.position.set(l/2,H?-.012:0,b/2);fb.receiveShadow=true;g.add(fb);
+ const spiegeln=a=>a.map(p=>p.map(([x,y])=>[x,b-y]).reverse());if(loch.boden.length)boden.repeat.set(1/(H?6:.6),1/(H?6:.6));
+ const fb=new THREE.Mesh(loch.boden.length?new THREE.ShapeGeometry(mitLoch(l,b,spiegeln(loch.boden))):new THREE.PlaneGeometry(l,b),new THREE.MeshLambertMaterial({map:boden}));fb.rotation.x=-Math.PI/2;if(loch.boden.length)fb.position.set(0,H?-.012:0,b);else fb.position.set(l/2,H?-.012:0,b/2);
+ // Geschossdecke unter allem, was über dem Erdgeschoss liegt
+ if(r.z>0||loch.boden.length){const p=new THREE.Mesh(new THREE.ExtrudeGeometry(mitLoch(l,b,spiegeln(loch.boden)),{depth:DECKE-.03,bevelEnabled:false}),stoff(0xaab0b3));p.rotation.x=-Math.PI/2;p.position.set(0,-DECKE+.01,b);p.receiveShadow=true;g.add(p)}fb.receiveShadow=true;g.add(fb);
  // Wandstück: unten Platte, oben Glas (Halle: Platte mit Fensterband), graue Pfosten; läuft in x (oder z bei quer)
  let hoch=new THREE.Group();const unten=new THREE.Group(); // alles über Brüstungshöhe, von oben ausgeblendet
  const paar=(x,y,dreh)=>[unten,hoch].map(z=>{const s=new THREE.Group();s.position.set(x,0,y);s.rotation.y=dreh;z.add(s);return s});
@@ -71,15 +76,18 @@ function raumBauen(r,alle){const g=new THREE.Group(),glas=stoff(0xa9ccd8,.13),gr
   const m=kachel(64,(c,p)=>{c.fillStyle='#c9ced1';c.fillRect(0,0,p,p);c.fillStyle='#9aa2a7';c.fillRect(0,p-9,p,9)});m.repeat.set(1,Math.round(v/.12));const B=new THREE.Mesh(WUERFEL,new THREE.MeshLambertMaterial({map:m})),L=kiste(s,b/2,0,0,b-.16,.08,.09,0xf0c419);s.add(B);
   const T={zu:!!t.zu,x:q.a[0]+q.u[0]*b/2,y:q.a[1]+q.u[1]*b/2,auf:t.zu?0:1,kasten:k,stelle(){const y=Math.max(.02,(v-.1)*(1-T.auf));B.scale.set(b-.14,y,.05);B.position.set(b/2,v-y/2,0);L.position.y=v-y+.02;L.visible=T.auf<.99}};T.stelle();tore.push(T)};
  const sturz=(x,y,len,q,v)=>{const s=paar(x,y,q?-Math.PI/2:0)[1];kiste(s,len/2,v,0,len,.06,.07,grau);oben(s,len/2,v+.06,len);kiste(s,len/2,h-.08,0,len,.08,.07,grau)};
- const loch=[...r.tueren.map(t=>({wand:t.wand,von:t.von,breite:t.breite,hoch:tuerHoch(t)})),...fremdeTueren(alle,r)];
+ const loecher=[...r.tueren.map(t=>({wand:t.wand,von:t.von,breite:t.breite,hoch:tuerHoch(t)})),...fremdeTueren(alle,r)],loch0=w=>loecher.filter(t=>t.wand==w).sort((x,y)=>x.von-y.von);
+ if(r.offen){const s=new THREE.Group();for(const w of'orul'){const W=wandLaenge(r,w),q=w=='l'||w=='r',f=w=='l'?.04:w=='o'?.04:q?l-.04:b-.04,P=v=>q?[f,0,v]:[v,0,f];let p=0;for(const t of loch0(w)){if(t.von-p>.05)gelaender(s,[P(p),P(t.von)]);p=Math.max(p,t.von+t.breite)}if(W-p>.05)gelaender(s,[P(p),P(W)])}
+  if(r.z>0&&!loch.traegt)for(let i=0,n=Math.max(1,Math.round(l/5));i<=n;i++)for(let k=0,m=Math.max(1,Math.round(b/5));k<=m;k++)if(i==0||k==0||i==n||k==m)kiste(s,.12+i*(l-.24)/n,-r.z,.12+k*(b-.24)/m,.16,r.z-DECKE,.16,0x5c646a);
+  g.add(buendeln(s));const leerG=()=>{const n=new THREE.Group();g.add(n);return n};return{g,decke:leerG(),hoch:leerG(),tore:[]}}
  for(const w of'orul'){const q=w=='l'||w=='r',W=wandLaenge(r,w),an=(p,len,f,v)=>f(q?(w=='l'?-o:l+o):p,q?p:(w=='o'?-o:b+o),len,q?1:0,v);let p=0;
-  for(const t of loch.filter(t=>t.wand==w).sort((x,y)=>x.von-y.von)){if(t.von-p>.02)an(p,t.von-p,wand);const a=Math.max(p,t.von),e=t.von+t.breite;if(e-a>.02&&t.hoch<h-.1)an(a,e-a,sturz,t.hoch);p=Math.max(p,e)}if(W-p>.02)an(p,W-p,wand)}
+  for(const t of loch0(w)){if(t.von-p>.02)an(p,t.von-p,wand);const a=Math.max(p,t.von),e=t.von+t.breite;if(e-a>.02&&t.hoch<h-.1)an(a,e-a,sturz,t.hoch);p=Math.max(p,e)}if(W-p>.02)an(p,W-p,wand)}
  r.tueren.forEach(tuer);
  // Decke mit Leuchten und Klimageräten, nur beim Durchgehen zu sehen
  let d=new THREE.Group();const dt=kachel(128,(c,p)=>{c.fillStyle=H?'#a9b0b4':'#f3f3f1';c.fillRect(0,0,p,p);c.strokeStyle=H?'#969da1':'#c9cbcb';c.lineWidth=3;c.strokeRect(0,0,p,p)});dt.repeat.set(l/(H?2:.6),b/(H?2:.6));
- const dk=new THREE.Mesh(new THREE.PlaneGeometry(l,b),new THREE.MeshBasicMaterial({map:dt}));dk.rotation.x=Math.PI/2;dk.position.set(l/2,h,b/2);d.add(dk);
+ if(loch.decke.length)dt.repeat.set(1/(H?2:.6),1/(H?2:.6));const dk=new THREE.Mesh(loch.decke.length?new THREE.ShapeGeometry(mitLoch(l,b,loch.decke)):new THREE.PlaneGeometry(l,b),new THREE.MeshBasicMaterial({map:dt}));dk.rotation.x=Math.PI/2;if(loch.decke.length)dk.position.set(0,h,0);else dk.position.set(l/2,h,b/2);d.add(dk);
  const licht=new THREE.MeshBasicMaterial({color:0xffffff}),rand=new THREE.MeshBasicMaterial({color:0xb9bdbf}),lam=new THREE.MeshBasicMaterial({color:0x7d8386}),kl=new THREE.MeshBasicMaterial({color:0xe6e7e6});
- const deck=(x,y,w,t,m,o,ho=.012)=>{const k=new THREE.Mesh(WUERFEL,m);k.scale.set(w,ho,t);k.position.set(x,h-o,y);d.add(k)};
+ const deck=(x,y,w,t,m,o,ho=.012)=>{if(loch.decke.some(p=>x+w/2>Math.min(...p.map(q=>q[0]))&&x-w/2<Math.max(...p.map(q=>q[0]))&&y+t/2>Math.min(...p.map(q=>q[1]))&&y-t/2<Math.max(...p.map(q=>q[1]))))return;const k=new THREE.Mesh(WUERFEL,m);k.scale.set(w,ho,t);k.position.set(x,h-o,y);d.add(k)};
  if(H){const nx=Math.min(70,Math.max(1,Math.round(l/6))),ny=Math.min(70,Math.max(1,Math.round(b/5)));for(let i=1;i<nx;i++)deck(i*l/nx,b/2,.2,b,lam,.2,.4);for(let i=0;i<nx;i++)for(let k=0;k<ny;k++)deck((i+.5)*l/nx,(k+.5)*b/ny,Math.min(3,l/nx*.6),.25,licht,.45,.05)}
  else{const klima=klimaOrte(r),f=Math.max(1,Math.sqrt(l*b/150)),nr=Math.max(1,Math.round(b/1.9/f)),reihen=b==3.8?[.9,2.7]:Array.from({length:nr},(_,i)=>b*(i+.5)/nr);for(let x=Math.min(1.2,l/2);x<l-.3;x+=2.4*f)for(const y of reihen){if(klima.some(k=>Math.hypot(k[0]-x,k[1]-y)<.9))continue;deck(x,y,.62,.62,rand,.004);deck(x,y,.57,.57,licht,.009)}
  for(const[x,y]of klima){deck(x,y,.9,.9,kl,.012);for(const s of[-1,1]){deck(x+s*.36,y,.05,.6,lam,.02);deck(x,y+s*.36,.6,.05,lam,.02)}deck(x,y,.5,.5,rand,.018)}}

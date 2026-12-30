@@ -192,6 +192,13 @@ G('Kran und Stapler',
  d('hochhub','Hochhubwagen',.8,1.9,2,'hochhub','Hebt Paletten ins Regal',{w:[300,100],fz:'hochhub'}),
  d('werkkran','Werkstattkran fahrbar',1.1,1.6,1.7,'werkkran','Hebt Werkzeuge auf die Maschine'),
  d('hubtischfest','Scherenhubtisch',1.3,.8,.9,'hubtisch','Schwere Werkzeuge anheben'));
+G('Treppen und Geländer',
+ d('treppe','Gerade Treppe',1.2,4.2,2.95,'treppe','Mit Geländer. Passt sich der Etage darüber an',{tr:'grade'}),
+ d('treppeu','Treppe mit Podest',2.5,3.04,2.95,'treppe','Zwei Läufe nebeneinander, kürzer als die gerade Treppe',{tr:'u'}),
+ d('wendel','Wendeltreppe',1.9,1.9,2.95,'treppe','Braucht am wenigsten Platz',{tr:'wendel'}),
+ d('stufen','Stufen',1.2,.56,.54,'treppe','Drei Stufen, zum Beispiel vor einem Podest',{tr:'grade'}),
+ d('podest','Podest mit Geländer',2,1.5,.54,'podest','Begehbar, Größe und Höhe einstellbar',{tr:'podest'}),
+ d('gelaender','Geländer',2,.06,1.1,'gelaenderfrei','Länge einstellbar',{tr:'zaun'}));
 G('Werkbank und Werkzeug',
  d('wbschub','Werkbank mit Schubladen',2,.75,.9,'werkbank','Mit Schraubstock',{sb:1}),
  d('wblang','Werkbank lang',3,.8,.9,'werkbank','Zwei Arbeitsplätze mit Schraubstock',{sb:2}),
@@ -402,7 +409,7 @@ anfahr(k,r,g,v){k(0,0,0,1,.8,1,F.schwarz);const n=Math.max(3,Math.round(v.b/.2))
 pflanze(k,r,g,v){r(0,0,0,.16,.28,0x50565b);r(0,.27,0,.02,.3,0x6b4a2c);for(let i=0;i<9;i++){const a=i*2.4,m=koerper(KUGEL,g,Math.cos(a)*.18*v.b,0,Math.sin(a)*.18*v.t,.155*v.b,.13*v.h,.09*v.t,i%2?0x3e7d45:0x4f9656);m.position.y=v.h*(.5+i*.045);m.rotation.set(Math.sin(a)*.5,a,Math.cos(a)*.5)}}};
 // Markierungen auf dem Boden: darüber darf man gehen und fahren
 const flach=e=>e.typ=='db'&&!!DB[e.k]?.fl,faehrt=e=>e.typ=='db'&&DB[e.k]?.fz||'';
-function forme(g,k,b,t,h,leer){const v={...DB[k],b,t,h,leer};FORM[v.f]((x,y,z,w,hh,d,c)=>kiste(g,x*b,y*h,z*t,w*b,hh*h,d*t,c),(x,y,z,r,hh,c)=>rohr(g,x*b,y*h,z*t,r,hh*h,c),g,v);return g}
-BAU.db=(g,e)=>forme(g,e.k,e.b,e.t,e.h,e.leer);
+function forme(g,k,b,t,h,e={}){const v={...DB[k],b,t,h,leer:e.leer,gl:e.gl,oben:e.oben};FORM[v.f]((x,y,z,w,hh,d,c)=>kiste(g,x*b,y*h,z*t,w*b,hh*h,d*t,c),(x,y,z,r,hh,c)=>rohr(g,x*b,y*h,z*t,r,hh*h,c),g,v);return g}
+BAU.db=(g,e)=>forme(g,e.k,e.b,e.t,e.h,e);
 // Aus einem Eintrag wird ein Teil für den Raum. Tischgeräte bringen ihren Tisch mit.
 const teilAus=v=>{if(!v.k)return{...v};if(!v.auf)return{typ:'db',k:v.k,n:v.n,b:v.b,t:v.t,h:v.h};const auf=x=>Math.ceil(x*10-1e-6)/10;return{typ:'tisch',n:v.n,b:Math.max(1.2,auf(v.b+(v.pc===0?.3:.65))),t:Math.max(.8,auf(v.t+.05)),h:.85,g:v.k,holz:1,...(v.pc===0?{}:{pc:1})}};
