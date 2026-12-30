@@ -95,6 +95,16 @@ html:not(.m) body.bkb .bkb-bar.rb-tight .bkb-group { padding: 0 0.08rem; }
 html:not(.m) body.bkb .bkb-bar.rb-tighter button.rb { min-width: 2.4rem; padding: 0.15rem 0; letter-spacing: -0.015em; }
 html:not(.m) body.bkb .bkb-bar.rb-tighter .bkb-group { padding: 0; }
 html:not(.m) body.bkb .bkb-bar > * { zoom: var(--rb-fit, 1); }
+/* Reicht das nicht, klappen seltene Gruppen zu einem Knopf zusammen (data-fold im HTML), wie in Office */
+body.bkb .rb-fold-btn { display: none; }
+html:not(.m) body.bkb .bkb-group.rb-fold > .bkb-label { display: none; }
+html:not(.m) body.bkb .bkb-group.rb-fold:not(.rb-open) > .group { display: none !important; }
+html:not(.m) body.bkb .bkb-group.rb-fold > .rb-fold-btn { display: inline-flex; flex: 1 1 auto; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 3.4rem; padding: 0.15rem 0.3rem; border: 1px solid transparent; border-radius: 6px; background: transparent; box-shadow: none; color: #d7dce2; font-size: 0.74rem; line-height: 1.1; white-space: nowrap; }
+html:not(.m) body.bkb .bkb-group.rb-fold > .rb-fold-btn i { display: flex; color: #c9d1da; }
+html:not(.m) body.bkb .bkb-group.rb-fold > .rb-fold-btn:is(:hover, [aria-expanded="true"]) { background: #2f353d; border-color: #3d444d; }
+html:not(.m) body.bkb .bkb-group.rb-fold.rb-open { zoom: 1; }
+html:not(.m) body.bkb .bkb-group.rb-fold.rb-open > .group { display: flex !important; position: fixed; z-index: 60; padding: 6px; background: #2a2e35; border: 1px solid #4a525c; border-radius: 10px; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5); }
+html:not(.m) body.bkb .bkb-group.rb-fold.rb-open > .group button.rb { min-width: 4.4rem; padding: 0.3rem 0.5rem; font-size: 0.8rem; }
 body.bkb .bkb-bar button.rb:hover:not(:disabled) { background: #2f353d; border-color: #3d444d; box-shadow: none; }
 body.bkb .bkb-bar button.rb[aria-pressed="true"] { background: #2d4a6b; border-color: #3d6a99; color: #fff; box-shadow: none; }
 body.bkb .bkb-bar button.rb[aria-pressed="true"] .icon { color: #9ccaff; }

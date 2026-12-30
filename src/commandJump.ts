@@ -2,6 +2,7 @@
  * Befehl aus einem anderen Bereich starten: Die Suche merkt sich den Befehl, öffnet den Bereich über seinen Reiter,
  * und die neue Seite führt ihn nach dem Aufbau aus. Alles bleibt auf diesem Gerät.
  */
+import { openFold } from "./ribbonFit";
 const KEY = "bkb-befehl";
 const FRISCH_MS = 20000;
 interface Jump { path: string; sel: string; label: string; at: number }
@@ -74,6 +75,7 @@ export const notPossible = (label: string): string => `„${label}“ ist hier g
 
 /** Knopf kurz hervorheben, bei Bedarf mit kleinem Hinweis daneben */
 export function point(b: HTMLElement | null, text: string): void {
+  const fold = b?.closest<HTMLElement>(".bkb-group.rb-fold"); if (fold) openFold(fold);
   b?.scrollIntoView({ block: "nearest", inline: "center" });
   b?.classList.add("cmd-found");
   const tip = document.createElement("div");
