@@ -43,23 +43,24 @@ function raumBauen(){const g=new THREE.Group(),glas=stoff(0xa9ccd8,.13),grau=sto
  let z=7;const zuf=()=>(z=(z*16807)%2147483647)/2147483647;
  const boden=kachel(256,(c,p)=>{c.fillStyle='#d9dadb';c.fillRect(0,0,p,p);for(let i=0;i<1500;i++){c.fillStyle=['#c3c5c8','#eceded','#cfd1d4'][i%3];c.fillRect(zuf()*p,zuf()*p,3+zuf()*5,2+zuf()*4)}c.strokeStyle='#b0b3b6';c.lineWidth=2;c.strokeRect(0,0,p,p)});boden.repeat.set(l/.6,b/.6);
  const fb=new THREE.Mesh(new THREE.PlaneGeometry(l,b),new THREE.MeshLambertMaterial({map:boden}));fb.rotation.x=-Math.PI/2;fb.position.set(l/2,0,b/2);fb.receiveShadow=true;g.add(fb);
- const halle=new THREE.Mesh(new THREE.PlaneGeometry(60,50),stoff(0x8d9498));halle.rotation.x=-Math.PI/2;halle.position.set(6,-.02,2);g.add(halle);
+ const halle=new THREE.Mesh(new THREE.PlaneGeometry(60,50),stoff(0x8d9498));halle.rotation.x=-Math.PI/2;halle.position.set(l/2,-.02,b/2);g.add(halle);
  // Wandstück: unten Platte, oben Glas, graue Pfosten; laeuft in x (oder z bei quer)
  const hoch=new THREE.Group();g.add(hoch); // alles über Brüstungshöhe, von oben ausgeblendet
  const paar=(x,y,dreh)=>[g,hoch].map(z=>{const s=new THREE.Group();s.position.set(x,0,y);s.rotation.y=dreh;z.add(s);return s});
  const wand=(x,y,len,quer)=>{const[s,o]=paar(x,y,quer?-Math.PI/2:0);const T=.06;
   kiste(s,len/2,0,0,len,.1,T+.01,grau);kiste(s,len/2,.1,0,len,.82,T-.02,platte);kiste(s,len/2,.92,0,len,.06,T+.01,grau);kiste(o,len/2,.98,0,len,h-1.06,.012,glas);kiste(o,len/2,h-.08,0,len,.08,T+.01,grau);
   const n=Math.max(1,Math.round(len/1.2));for(let i=0;i<=n;i++){const p=Math.min(len-.03,Math.max(.03,i*len/n));kiste(s,p,0,0,.06,.985,T+.012,grau);kiste(o,p,.985,0,.06,h-.985,T+.012,grau)}};
- const t0=TUER.band-TUER.breite,o=.035;wand(0,-o,t0);wand(TUER.band,-o,l-TUER.band);wand(0,b+o,l);wand(-o,0,b,1);wand(l+o,0,TUER2.von,1);wand(l+o,TUER2.bis,b-TUER2.bis,1);
- const tuer=(x,y,dreh,br)=>{const s=new THREE.Group();s.position.set(x,0,y);s.rotation.y=dreh;g.add(s);const f=stoff(0xb4babd);kiste(s,br/2,.02,0,br,.98,.045,f);kiste(s,br/2,1,0,br-.1,1,.01,glas);kiste(s,.04,1,0,.08,1.08,.045,f);kiste(s,br-.04,1,0,.08,1.08,.045,f);kiste(s,br/2,2.02,0,br,.06,.045,f);kiste(s,br-.07,1.02,0,.03,.03,.16,F.dunkel)};
- tuer(TUER.band+.02,.03,-75*Math.PI/180,TUER.breite-.03);tuer(l+o,TUER2.von,-Math.PI/2,TUER2.bis-TUER2.von);
- const sturz=(x,y,len,q)=>{const s=paar(x,y,q?-Math.PI/2:0)[1];kiste(s,len/2,2.1,0,len,.06,.07,grau);kiste(s,len/2,2.16,0,len,h-2.24,.012,glas);kiste(s,len/2,h-.08,0,len,.08,.07,grau)};
- sturz(t0,-o,TUER.breite);sturz(l+o,TUER2.von,TUER2.bis-TUER2.von,1);
+ const o=.035,tuer=(t)=>{const g0=tuerLage(RAUM,t),w=t.zu?0:g0.w*Math.PI/180,dx=g0.d[0]*Math.cos(w)+g0.s[0]*Math.sin(w),dy=g0.d[1]*Math.cos(w)+g0.s[1]*Math.sin(w),br=t.breite-(t.zu?0:.03),s=new THREE.Group();
+  s.position.set(g0.h[0]+(t.zu?-g0.n[0]*o:g0.s[0]*.03-g0.d[0]*.02),0,g0.h[1]+(t.zu?-g0.n[1]*o:g0.s[1]*.03-g0.d[1]*.02));s.rotation.y=Math.atan2(-dy,dx);g.add(s);const f=stoff(0xb4babd);kiste(s,br/2,.02,0,br,.98,.045,f);kiste(s,br/2,1,0,br-.1,1,.01,glas);kiste(s,.04,1,0,.08,1.08,.045,f);kiste(s,br-.04,1,0,.08,1.08,.045,f);kiste(s,br/2,2.02,0,br,.06,.045,f);kiste(s,br-.07,1.02,0,.03,.03,.16,F.dunkel)};
+ const sturz=(x,y,len,q)=>{const s=paar(x,y,q?-Math.PI/2:0)[1];kiste(s,len/2,2.1,0,len,.06,.07,grau);if(h>2.3)kiste(s,len/2,2.16,0,len,h-2.24,.012,glas);kiste(s,len/2,h-.08,0,len,.08,.07,grau)};
+ for(const w of'orul'){const q=w=='l'||w=='r',W=wandLaenge(RAUM,w),an=(p,len,f)=>f(q?(w=='l'?-o:l+o):p,q?p:(w=='o'?-o:b+o),len,q?1:0);let p=0;
+  for(const t of RAUM.tueren.filter(t=>t.wand==w).sort((x,y)=>x.von-y.von)){if(t.von-p>.02)an(p,t.von-p,wand);an(t.von,t.breite,sturz);p=Math.max(p,t.von+t.breite)}if(W-p>.02)an(p,W-p,wand)}
+ RAUM.tueren.forEach(tuer);
  // Decke mit Leuchten und Klimageräten, nur beim Durchgehen zu sehen
  const d=new THREE.Group();g.add(d);const dt=kachel(128,(c,p)=>{c.fillStyle='#f3f3f1';c.fillRect(0,0,p,p);c.strokeStyle='#c9cbcb';c.lineWidth=3;c.strokeRect(0,0,p,p)});dt.repeat.set(l/.6,b/.6);
  const dk=new THREE.Mesh(new THREE.PlaneGeometry(l,b),new THREE.MeshBasicMaterial({map:dt}));dk.rotation.x=Math.PI/2;dk.position.set(l/2,h,b/2);d.add(dk);
  const licht=new THREE.MeshBasicMaterial({color:0xffffff}),rand=new THREE.MeshBasicMaterial({color:0xb9bdbf}),lam=new THREE.MeshBasicMaterial({color:0x7d8386}),kl=new THREE.MeshBasicMaterial({color:0xe6e7e6});
  const deck=(x,y,w,t,m,o)=>{const k=new THREE.Mesh(WUERFEL,m);k.scale.set(w,.012,t);k.position.set(x,h-o,y);d.add(k)};
- for(let x=1.2;x<l;x+=2.4)for(const y of[.9,2.7]){if(KLIMA.some(k=>Math.hypot(k[0]-x,k[1]-y)<.9))continue;deck(x,y,.62,.62,rand,.004);deck(x,y,.57,.57,licht,.009)}
- for(const[x,y]of KLIMA){deck(x,y,.9,.9,kl,.012);for(const s of[-1,1]){deck(x+s*.36,y,.05,.6,lam,.02);deck(x,y+s*.36,.6,.05,lam,.02)}deck(x,y,.5,.5,rand,.018)}
+ const klima=klimaOrte(RAUM),nr=Math.max(1,Math.round(b/1.9)),reihen=b==3.8?[.9,2.7]:Array.from({length:nr},(_,i)=>b*(i+.5)/nr);for(let x=Math.min(1.2,l/2);x<l-.3;x+=2.4)for(const y of reihen){if(klima.some(k=>Math.hypot(k[0]-x,k[1]-y)<.9))continue;deck(x,y,.62,.62,rand,.004);deck(x,y,.57,.57,licht,.009)}
+ for(const[x,y]of klima){deck(x,y,.9,.9,kl,.012);for(const s of[-1,1]){deck(x+s*.36,y,.05,.6,lam,.02);deck(x,y+s*.36,.6,.05,lam,.02)}deck(x,y,.5,.5,rand,.018)}
  hoch.traverse(k=>k.castShadow=false);return{g,decke:d,hoch}}

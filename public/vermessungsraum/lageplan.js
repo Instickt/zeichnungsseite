@@ -1,6 +1,7 @@
-// Lageplan auf A4 quer im Maßstab 1:50. Eine Zeichnung, zwei Ausgaben: SVG für die Vorschau, PDF zum Drucken. Einheit: mm.
+// Lageplan auf A4 quer im größten passenden Maßstab. Eine Zeichnung, zwei Ausgaben: SVG für die Vorschau, PDF zum Drucken. Einheit: mm.
 const Lageplan=(()=>{
-const PW=297,PH=210,M=20,X0=(PW-RAUM.l*M)/2; // 1 m = 20 mm
+const PW=297,PH=210,R0=29.5,RB=PW-2*R0; // R0 = Rand für Text
+let M=20,X0=R0,MS=50; // 1 m = M mm im Maßstab 1:MS
 const c2=document.createElement('canvas').getContext('2d');
 const breite=(t,g,f)=>{c2.font=`${f?'700 ':''}100px Arial,Helvetica,sans-serif`;return c2.measureText(t).width/100*g}; // g = Schriftgröße in mm
 const komma=v=>(Math.round(v*100)/100).toFixed(2).replace('.',',');
@@ -12,18 +13,19 @@ const abstand=(P,Q)=>{let m=Infinity;for(const[A,Z]of[[P,Q],[Q,P]])for(const p o
 // Abstand zur nächsten Quer- und Längswand sowie zum nächsten Teil
 function masse(teile,H){return teile.map((e,i)=>{const h=H.huelle(e),l=h.x0,r=RAUM.l-h.x1,o=h.y0,u=RAUM.b-h.y1;let nah=null;for(const t of teile){if(t===e)continue;const d=H.schneidet(e,t)?0:abstand(H.ecken(e),H.ecken(t));if(!nah||d<nah.d)nah={d,n:t.n}}
  return{e,nr:i+1,h,links:l<=r,quer:Math.max(0,Math.min(l,r)),oben:o<=u,laengs:Math.max(0,Math.min(o,u)),nah}})}
-function kopf(z,seite,von,datum){z.text('Lageplan Vermessungsraum',X0,14,6,{fett:1});z.text(`Raum ${komma(RAUM.l)} × ${komma(RAUM.b)} × ${komma(RAUM.h)} m`,X0,19.5,3.2);z.text('Maßstab 1:50 auf A4 quer, Druck in Originalgröße (100 %)',PW-X0,14,3.2,{rechts:1});z.text(`Stand ${datum}, Seite ${seite} von ${von}`,PW-X0,19.5,3.2,{rechts:1})}
-function zeichne(alle,H){const teile=alle.filter(t=>!t.aus),m=masse(teile,H),jetzt=new Date(),datum=jetzt.toLocaleDateString('de-DE')+', '+jetzt.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})+' Uhr';
+function kopf(z,seite,von,datum){z.text('Lageplan '+RAUM.n,R0,14,6,{fett:1,max:135});z.text(`Raum ${komma(RAUM.l)} × ${komma(RAUM.b)} × ${komma(RAUM.h)} m`,R0,19.5,3.2);z.text(`Maßstab 1:${MS} auf A4 quer, Druck in Originalgröße (100 %)`,PW-R0,14,3.2,{rechts:1});z.text(`Stand ${datum}, Seite ${seite} von ${von}`,PW-R0,19.5,3.2,{rechts:1})}
+function zeichne(alle,H){MS=[25,50,75,100,125,150,200,250,300].find(m=>RAUM.l*1000/m<=RB+.5&&RAUM.b*1000/m<=78)||300;M=1000/MS;X0=(PW-RAUM.l*M)/2;const N=wandNamen(RAUM),start=RAUM.id=='start',teile=alle.filter(t=>!t.aus),m=masse(teile,H),jetzt=new Date(),datum=jetzt.toLocaleDateString('de-DE')+', '+jetzt.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})+' Uhr';
  const JE=25,seiten=1+Math.max(1,Math.ceil(m.length/JE)),z=blatt(),Y0=71,Y1=Y0+RAUM.b*M,X1=X0+RAUM.l*M,X=v=>X0+v*M,Y=v=>Y0+v*M;kopf(z,1,seiten,datum);
- const eng=new Set();teile.forEach((a,i)=>teile.slice(i+1).forEach(b=>{if(H.schneidet(a,b)){eng.add(a);eng.add(b)}}));if(eng.size)z.text('Achtung, diese Teile liegen ineinander: '+[...eng].map(e=>e.n).join(', '),X0,25.5,3.2,{fett:1,c:'#d4002a',max:RAUM.l*M});
+ const eng=new Set();teile.forEach((a,i)=>teile.slice(i+1).forEach(b=>{if(H.schneidet(a,b)){eng.add(a);eng.add(b)}}));if(eng.size)z.text('Achtung, diese Teile liegen ineinander: '+[...eng].map(e=>e.n).join(', '),R0,25.5,3.2,{fett:1,c:'#d4002a',max:RB});
  // Wände und Türen
- const W=1.4,wand=(a,b,c,d)=>z.form([[a,b],[c,b],[c,d],[a,d]],'#33383c',null,0),t0=X(TUER.band-TUER.breite),t1=X(TUER.band);
- wand(X0-W,Y0-W,t0,Y0);wand(t1,Y0-W,X1+W,Y0);wand(X0-W,Y1,X1+W,Y1+W);wand(X0-W,Y0,X0,Y1);wand(X1,Y0,X1+W,Y(TUER2.von));wand(X1,Y(TUER2.bis),X1+W,Y1);z.form([[X1,Y(TUER2.von)],[X1+W,Y(TUER2.von)],[X1+W,Y(TUER2.bis)],[X1,Y(TUER2.bis)]],'#ffffff','#111',.2);
- {const r=TUER.breite*M,n=24;let p=null;for(let i=0;i<=n;i++){const a=i/n*105*Math.PI/180,q=[t1-r*Math.cos(a),Y0+r*Math.sin(a)];if(p)z.linie(...p,...q,.12,'#777');p=q}z.linie(t1,Y0,...p,.5,'#111')}
+ const W=1.4,wand=(a,b,c,d)=>z.form([[a,b],[c,b],[c,d],[a,d]],'#33383c',null,0);
+ wand(X0-W,Y0-W,X1+W,Y0);wand(X0-W,Y1,X1+W,Y1+W);wand(X0-W,Y0,X0,Y1);wand(X1,Y0,X1+W,Y1);
+ for(const t of RAUM.tueren){const q=tuerLage(RAUM,t),x0=X(q.a[0]),y0=Y(q.a[1]),x1=X(q.a[0]+q.u[0]*t.breite),y1=Y(q.a[1]+q.u[1]*t.breite),wx=-q.n[0]*W,wy=-q.n[1]*W;z.form([[x0,y0],[x1,y1],[x1+wx,y1+wy],[x0+wx,y0+wy]],'#ffffff',t.zu?'#111':null,t.zu?.2:0);if(t.zu)continue;
+  let p=null;for(let i=0;i<=24;i++){const w=i/24*q.w*Math.PI/180,c=[X(q.h[0]+t.breite*(q.d[0]*Math.cos(w)+q.s[0]*Math.sin(w))),Y(q.h[1]+t.breite*(q.d[1]*Math.cos(w)+q.s[1]*Math.sin(w)))];if(p)z.linie(...p,...c,.12,'#777');p=c}z.linie(X(q.h[0]),Y(q.h[1]),...p,.5,'#111')}
  // Teile
  for(const k of m){const e=k.e,w=e.dreh*Math.PI/180,p=H.ecken(e).map(q=>[X(q[0]),Y(q[1])]);z.form(p,eng.has(e)?'#ffc9d2':e.typ=='tisch'?'#f3f3f0':e.typ=='contura'||e.typ=='oinspect'||e.typ=='kasten'||e.typ=='db'&&DB[e.k].w?'#dbe6f3':'#fff0b8',eng.has(e)?'#d4002a':'#111',eng.has(e)?.6:.3);
   const f=[Math.sin(w),Math.cos(w)],s=[Math.cos(w),-Math.sin(w)];const v=[e.x+f[0]*e.t/2,e.y+f[1]*e.t/2];z.linie(X(v[0]-s[0]*e.b*.42),Y(v[1]-s[1]*e.b*.42),X(v[0]+s[0]*e.b*.42),Y(v[1]+s[1]*e.b*.42),.8);
-  if(e.stuhl)z.form(kreis(X(e.x+f[0]*(e.t/2+.27)),Y(e.y+f[1]*(e.t/2+.27)),4.4),null,'#777',.2)}
+  if(e.stuhl)z.form(kreis(X(e.x+f[0]*(e.t/2+.27)),Y(e.y+f[1]*(e.t/2+.27)),4.4*M/20),null,'#777',.2)}
  // Maße zur nächsten Längswand
  const aussen={o:[],u:[]};for(const k of m){const cx=X((k.h.x0+k.h.x1)/2),a=k.oben?Y0:Y(k.h.y1),b=k.oben?Y(k.h.y0):Y1;if(k.laengs<.005)continue;const x=cx;pfeil(z,x,a,x,b);
   if(k.laengs>=.35)z.text(komma(k.laengs),x,(a+b)/2+1,2.7,{mitte:1,weiss:1,c:'#0a4fc0'});else aussen[k.oben?'o':'u'].push([x,komma(k.laengs)])}
@@ -36,15 +38,15 @@ function zeichne(alle,H){const teile=alle.filter(t=>!t.aus),m=masse(teile,H),jet
  // Beschriftung zuletzt, damit sie lesbar bleibt
  for(const k of m){const e=k.e,b=(k.h.x1-k.h.x0)*M-1.5,x=X(e.x),y=Y(e.y);z.form(kreis(x,y-2.2,2.3),'#111111',null,0);z.text(k.nr,x,y-1.25,2.8,{fett:1,mitte:1,c:'#ffffff'});
   const w=e.n.split(' '),zeilen=[''];for(const s of w){const t=(zeilen.at(-1)+' '+s).trim();if(breite(t,2.6)<=b||!zeilen.at(-1))zeilen[zeilen.length-1]=t;else zeilen.push(s)}zeilen.slice(0,3).forEach((t,i)=>z.text(t,x,y+3+i*2.8,2.6,{mitte:1,max:Math.max(b+1,11.6)}))}
- const wn=(t,x,y)=>z.text(t,x,y,2.8,{mitte:1,fett:1,weiss:1});wn('Bürowand',X0+10,Y0+37);wn('Endwand',X1-10,Y0+4.5);wn('Gegenwand',X(3.2),Y1-1.6);z.text('Hallentür',(t0+t1)/2,Y0-W-1.2,2.6,{mitte:1,weiss:1});
+ const wn=(t,x,y)=>z.text(t,x,y,2.8,{mitte:1,fett:1,weiss:1});wn(N.l,X0+10,(Y0+Y1)/2-1);wn(N.r,X1-10,Y0+4.5);wn(N.u,X(RAUM.l*.27),Y1-1.6);if(!start)wn(N.o,X(RAUM.l*.5),Y0+4.5);for(const t of RAUM.tueren){const q=tuerLage(RAUM,t),x=X(q.a[0]+q.u[0]*t.breite/2);if(t.wand=='o')z.text(start?'Hallentür':'Tür',x,Y0-W-1.2,2.6,{mitte:1,weiss:1});if(t.wand=='u')z.text('Tür',x,Y1+W+3.2,2.6,{mitte:1,weiss:1})}
  const yG=190;pfeil(z,X0,yG,X1,yG);z.linie(X0,yG-2,X0,yG+2,.2);z.linie(X1,yG-2,X1,yG+2,.2);z.text(komma(RAUM.l)+' m',PW/2,yG+1,3.2,{mitte:1,weiss:1,fett:1});
 {const q=X1+W+11;pfeil(z,q,Y0,q,Y1);z.linie(q-2,Y0,q+2,Y0,.2);z.linie(q-2,Y1,q+2,Y1,.2);z.text(komma(RAUM.b)+' m',q,(Y0+Y1)/2+1,3.2,{mitte:1,weiss:1,fett:1})}
- z.text('Alle Maße in Metern, jeweils zur nächsten Wand. Dicke Kante: Bedienseite. Kreis: Stuhl. Oben ist die Hallenwand.',X0,197,2.8);
- z.text('Türbreite, zweite Tür und einige Gerätemaße sind geschätzt. Vor dem Aufstellen nachmessen.',X0,201.2,2.8);
+ z.text('Alle Maße in Metern, jeweils zur nächsten Wand. Dicke Kante: Bedienseite. Kreis: Stuhl.'+(start?' Oben ist die Hallenwand.':''),R0,197,2.8);
+ z.text(start?'Türbreite, zweite Tür und einige Gerätemaße sind geschätzt. Vor dem Aufstellen nachmessen.':'Türen: '+(RAUM.tueren.map(t=>`${N[t.wand]}, ${komma(t.breite)} breit, ${komma(t.von)} ${N.zu}${N[t.wand=='o'||t.wand=='u'?'l':'o']}`).join('; ')||'keine')+'. Vor dem Aufstellen nachmessen.',R0,201.2,2.8);
  const seitenListe=[z.o];
- for(let s=0;s<seiten-1;s++){const t=blatt();kopf(t,s+2,seiten,datum);const sp=[[0,'Nr.'],[9,'Teil'],[58,'Breite × Tiefe × Höhe'],[100,'Nächste Querwand'],[140,'Nächste Längswand'],[184,'Nächstes Teil']];let y=30;for(const[x,n]of sp)t.text(n,X0+x,y,3.1,{fett:1});t.linie(X0,y+1.8,X1,y+1.8,.5);
-  m.slice(s*JE,(s+1)*JE).forEach(k=>{y+=6;const e=k.e;const zz=[k.nr,e.n,`${komma(e.b)} × ${komma(e.t)} × ${komma(e.h)}`+(e.dreh%90?`, ${e.dreh}°`:''),`${komma(k.quer)} zur ${k.links?'Bürowand':'Endwand'}`,`${komma(k.laengs)} zur ${k.oben?'Hallenwand':'Gegenwand'}`,k.nah?(k.nah.d?`${komma(k.nah.d)} zu ${k.nah.n}`:H.schneidet(e,teile.find(q=>q.n==k.nah.n&&q!==e)||e)?`überschneidet ${k.nah.n}`:`0,00 zu ${k.nah.n}`):''];zz.forEach((v,i)=>t.text(v,X0+sp[i][0],y,3,{fett:i==1,max:(sp[i+1]?.[0]??238)-sp[i][0]-2}));t.linie(X0,y+1.8,X1,y+1.8,.1,'#999')});
-  if(s==seiten-2){y+=8;t.text('Alle Maße in Metern. „Gegenwand“ ist die Längswand gegenüber der Hallentür. Bei Tischen ist die Höhe die Tischhöhe ohne Gerät.',X0,y,2.8);const aus=alle.filter(q=>q.aus).map(q=>q.n);t.text(H.kuehlung,X0,y+4.5,2.8,{max:238});if(aus.length)t.text('Ausgeblendet und nicht im Plan: '+aus.join(', '),X0,y+9,2.8,{max:238})}
+ for(let s=0;s<seiten-1;s++){const t=blatt();kopf(t,s+2,seiten,datum);const sp=[[0,'Nr.'],[9,'Teil'],[58,'Breite × Tiefe × Höhe'],[100,'Nächste Querwand'],[140,'Nächste Längswand'],[184,'Nächstes Teil']];let y=30;for(const[x,n]of sp)t.text(n,R0+x,y,3.1,{fett:1});t.linie(R0,y+1.8,PW-R0,y+1.8,.5);
+  m.slice(s*JE,(s+1)*JE).forEach(k=>{y+=6;const e=k.e;const zz=[k.nr,e.n,`${komma(e.b)} × ${komma(e.t)} × ${komma(e.h)}`+(e.dreh%90?`, ${e.dreh}°`:''),`${komma(k.quer)} ${N.zu}${k.links?N.l:N.r}`,`${komma(k.laengs)} ${N.zu}${k.oben?N.o:N.u}`,k.nah?(k.nah.d?`${komma(k.nah.d)} zu ${k.nah.n}`:H.schneidet(e,teile.find(q=>q.n==k.nah.n&&q!==e)||e)?`überschneidet ${k.nah.n}`:`0,00 zu ${k.nah.n}`):''];zz.forEach((v,i)=>t.text(v,R0+sp[i][0],y,3,{fett:i==1,max:(sp[i+1]?.[0]??238)-sp[i][0]-2}));t.linie(R0,y+1.8,PW-R0,y+1.8,.1,'#999')});
+  if(s==seiten-2){y+=8;t.text('Alle Maße in Metern. '+(start?'„Gegenwand“ ist die Längswand gegenüber der Hallentür. ':'')+'Bei Tischen ist die Höhe die Tischhöhe ohne Gerät.',R0,y,2.8);const aus=alle.filter(q=>q.aus).map(q=>q.n);t.text(H.kuehlung,R0,y+4.5,2.8,{max:238});if(aus.length)t.text('Ausgeblendet und nicht im Plan: '+aus.join(', '),R0,y+9,2.8,{max:238})}
   seitenListe.push(t.o)}
  return seitenListe}
 const esc=t=>String(t).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`),r3=v=>+v.toFixed(3);
