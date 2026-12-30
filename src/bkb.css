@@ -1178,3 +1178,15 @@ body.bkb .bkb-brand > .brand-name:first-child { margin-left: calc(20px + 0.45rem
 }
 @media (min-width: 1421px) { html:not(.m) body.bkb.asm-app .bkb-bar { min-height: 103.4px; } }
 @media (min-width: 1000px) and (max-width: 1500px) { html:not(.m) body.bkb.plan-app .bkb-bar { min-height: 87px; } }
+
+/* Titelleiste auf kleinen Laptops: alles bleibt in einer Zeile, Knöpfe rechts werden zu Symbolen */
+@media (max-width: 1300px) { html:not(.m) body.bkb .rp-toggle, html:not(.m) body.bkb .bkb-titlebar button.live-rooms-btn { margin-inline: 0.15rem; } }
+@media (max-width: 1279px) {
+  html:not(.m) body.bkb .areas .area-soon, html:not(.m) body.bkb .bkb-brand > .brand-name { display: none; }
+  html:not(.m) body.bkb .bkb-brand { margin-right: 0; }
+  html:not(.m) body.bkb .rp-toggle, html:not(.m) body.bkb .bkb-titlebar button.live-rooms-btn { font-size: 0; gap: 0.2rem; padding-inline: 0.4rem; }
+  html:not(.m) body.bkb .bkb-titlebar .live-rooms-btn .live-rooms-n:not(:empty) { font-size: 0.66rem; }
+  html:not(.m) body.bkb .bkb-search { min-width: 2rem; flex-basis: 6rem; }
+}
+/* gleicher Knopf wie „Leiste“ oben rechts, auf kleinen Laptops reicht einer */
+@media (max-width: 1100px) { html:not(.m) body.bkb .view-bar .panel-toggle { display: none; } }

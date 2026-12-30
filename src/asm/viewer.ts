@@ -4,6 +4,7 @@
  * Bedienung: links ziehen auf leerer Fläche = drehen, rechts/mittel = verschieben, Rad = zoomen,
  * links ziehen auf einem beweglichen Teil = Teil verschieben bzw. drehen.
  */
+import { paced } from "../pace";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { Pivot } from "../cad/pivot";
@@ -120,7 +121,7 @@ export class AsmViewer {
     this.controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.ROTATE, RIGHT: THREE.MOUSE.PAN };
     cadMouse(this.renderer.domElement, this.controls);
     this.pivot = new Pivot(this.camera, this.controls, () => this.request());
-    this.controls.addEventListener("change", () => this.request());
+    const moved = paced(this.renderer, () => this.frame()); this.controls.addEventListener("change", moved);
     this.scene.add(new THREE.HemisphereLight(0xdfe8f2, 0x2a2f36, 1.15));
     const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(-1, -1.4, 2.2); this.camera.add(sun); this.scene.add(this.camera);
     const fill = new THREE.DirectionalLight(0xbfd4ff, 0.45); fill.position.set(1.5, 1, -0.5); this.scene.add(fill);
@@ -140,10 +141,11 @@ export class AsmViewer {
     el.addEventListener("pointercancel", (e) => { if (this.rdrag) this.pointerUp(e); });
     el.addEventListener("pointerleave", () => { if (!this.drag) this.setHover(null); });
     el.addEventListener("contextmenu", (e) => e.preventDefault());
-    const loop = () => { if (this.needs) { this.needs = false; this.unshift(); this.renderer.render(this.scene, this.camera); this.placeMeasureLabel(); this.placeOverlay(); } requestAnimationFrame(loop); };
+    const loop = () => { if (this.needs) this.frame(); requestAnimationFrame(loop); };
     requestAnimationFrame(loop);
   }
   private axesHelper!: THREE.AxesHelper;
+  private frame(): void { this.needs = false; this.unshift(); this.renderer.render(this.scene, this.camera); this.placeMeasureLabel(); this.placeOverlay(); }
   request(): void { this.needs = true; }
   /** Drehpunkt (Mitte der Baugruppe bzw. des gewählten Bauteils) */
   pivot!: Pivot;

@@ -67,7 +67,7 @@ const tools: Tools = new Tools(env); setupLand(tools); setupBubble({ tools, v3, 
 setupWindows({ offer: (url) => { void write().then(() => { location.href = url; }); }, tools, v3, thumbs, focus, tool: (id) => $(id).click(), own: openParts, ribbon: (n) => document.querySelector<HTMLButtonElement>(`[data-ribbon="${n}"]`)?.click() });
 setupParts((d) => tools.startItem(defOf(S.h, d))); let bubbleTick = 0; v3.onFrame = () => { if (S.view === "3d") place(); if (S.view !== "3d" && crowd.walkers.size && ++bubbleTick % 3 === 0 && [...crowd.walkers.values()].some((w) => w.moving)) plan.need(); };
 v3.onWalk = (st) => { S.active = st; S.tell("auswahl"); };
-const vpNeed = plan.need.bind(plan); plan.need = () => { vpNeed(); place(); };
+const vpNeed = plan.need.bind(plan); plan.need = () => { vpNeed(); place(); }; const vpGlide = plan.glide.bind(plan); plan.glide = () => { vpGlide(); place(); };
 
 S.locked = () => toast(app.classList.contains("share-previewing") ? "Erst die Vorschau übernehmen oder verwerfen." : "Du siehst in diesem Raum nur zu. Ändern geht nicht.", true);
 const steps = hold(() => { const b = $("gb-next"); b.replaceChildren(...(tools.tool.t === "select" && !S.sel.size && !S.room && !v3.walk ? nextSteps(S.h, (id) => $(id).click()).map((n) => button(n.label, n.run, { icon: n.icon })) : [])); }, 120);

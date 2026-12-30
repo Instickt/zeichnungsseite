@@ -1,4 +1,5 @@
 /** Aus Bauteilen (kit.ts) werden 3D-Körper: alles einer Oberfläche in einem Stück, damit viele Gegenstände flüssig bleiben */
+import { isWeak } from "../pace";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
@@ -83,12 +84,14 @@ export function materialOf(m: Cls): THREE.MeshStandardMaterial {
   x = new THREE.MeshStandardMaterial({ vertexColors: true, ...P[m] }); classMat.set(m, x); return x;
 }
 const surf = new Map<string, THREE.MeshStandardMaterial>();
+/** Handy, Tablet und schwache PCs: ohne Prägung und mit einfacherer Glättung, das spart den größten Teil der Rechenzeit je Bildpunkt */
+export const lite = isWeak();
 /** Oberfläche mit Muster; UV in mm */
-export function surface(id: string, maxAniso = 8): THREE.MeshStandardMaterial {
+export function surface(id: string, maxAniso = lite ? 2 : 8): THREE.MeshStandardMaterial {
   let m = surf.get(id); if (m) return m;
   const { fam } = parseMat(id), t = new THREE.CanvasTexture(picture(id, 1024));
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; t.repeat.set(1 / fam.w, 1 / fam.h);
-  m = new THREE.MeshStandardMaterial({ map: t, roughness: fam.rough, metalness: fam.metal ?? 0, ...(fam.bump ? { bumpMap: t, bumpScale: fam.bump * 1.4 } : {}) });
+  m = new THREE.MeshStandardMaterial({ map: t, roughness: fam.rough, metalness: fam.metal ?? 0, ...(fam.bump && !lite ? { bumpMap: t, bumpScale: fam.bump * 1.4 } : {}) });
   if (surf.size > 160) { const [k, old] = surf.entries().next().value!; old.map?.dispose(); old.dispose(); surf.delete(k); }
   surf.set(id, m); return m;
 }
