@@ -14,7 +14,8 @@ svg{width:24px;height:24px;display:block;margin:auto;fill:none;stroke:currentCol
 header{position:fixed;inset:max(10px,env(safe-area-inset-top)) 10px auto;display:flex;gap:8px;align-items:center;pointer-events:none}header>*{pointer-events:auto}
 h1{font-size:22px;line-height:1.05;font-weight:800;font-stretch:112%;margin:0;padding:11px 16px;background:var(--bg)}
 .wahl{display:flex;background:var(--bg)}.wahl:last-child{margin-left:auto}
-#meldung{position:fixed;top:64px;left:10px;margin:0;max-width:min(calc(100% - 20px),440px);background:#111;color:#fff;padding:8px 14px;font-size:15px;pointer-events:none}
+#hinweise{position:fixed;top:64px;left:10px;display:grid;gap:6px;justify-items:start;max-width:min(calc(100% - 20px),440px);pointer-events:none}#konflikt{pointer-events:auto;background:#d4002a;color:#fff;text-align:left;font-size:15px;line-height:1.3}
+#meldung{margin:0;background:#111;color:#fff;padding:8px 14px;font-size:15px;pointer-events:none}
 #pad{position:fixed;left:10px;bottom:calc(10px + var(--b,0px));display:grid;grid-template-columns:repeat(3,54px);gap:4px}#pad button{min-height:54px;padding:0;opacity:.92}#pad button.an{background:var(--ink);color:var(--bg)}
 #tat{position:fixed;right:10px;bottom:calc(10px + var(--b,0px));display:grid;gap:4px}
 #blatt{position:fixed;right:10px;top:64px;width:340px;max-height:calc(100% - 184px);overflow-y:auto;background:var(--bg);padding:14px 16px 16px;touch-action:pan-y}

@@ -15,12 +15,13 @@ function masse(teile,H){return teile.map((e,i)=>{const h=H.huelle(e),l=h.x0,r=RA
 function kopf(z,seite,von,datum){z.text('Lageplan Vermessungsraum',X0,14,6,{fett:1});z.text(`Raum ${komma(RAUM.l)} × ${komma(RAUM.b)} × ${komma(RAUM.h)} m`,X0,19.5,3.2);z.text('Maßstab 1:50 auf A4 quer, Druck in Originalgröße (100 %)',PW-X0,14,3.2,{rechts:1});z.text(`Stand ${datum}, Seite ${seite} von ${von}`,PW-X0,19.5,3.2,{rechts:1})}
 function zeichne(alle,H){const teile=alle.filter(t=>!t.aus),m=masse(teile,H),jetzt=new Date(),datum=jetzt.toLocaleDateString('de-DE')+', '+jetzt.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})+' Uhr';
  const JE=26,seiten=1+Math.max(1,Math.ceil(m.length/JE)),z=blatt(),Y0=71,Y1=Y0+RAUM.b*M,X1=X0+RAUM.l*M,X=v=>X0+v*M,Y=v=>Y0+v*M;kopf(z,1,seiten,datum);
+ const eng=new Set();teile.forEach((a,i)=>teile.slice(i+1).forEach(b=>{if(H.schneidet(a,b)){eng.add(a);eng.add(b)}}));if(eng.size)z.text('Achtung, diese Teile liegen ineinander: '+[...eng].map(e=>e.n).join(', '),X0,25.5,3.2,{fett:1,c:'#d4002a',max:RAUM.l*M});
  // Wände und Türen
  const W=1.4,wand=(a,b,c,d)=>z.form([[a,b],[c,b],[c,d],[a,d]],'#33383c',null,0),t0=X(TUER.band-TUER.breite),t1=X(TUER.band);
  wand(X0-W,Y0-W,t0,Y0);wand(t1,Y0-W,X1+W,Y0);wand(X0-W,Y1,X1+W,Y1+W);wand(X0-W,Y0,X0,Y1);wand(X1,Y0,X1+W,Y(TUER2.von));wand(X1,Y(TUER2.bis),X1+W,Y1);z.form([[X1,Y(TUER2.von)],[X1+W,Y(TUER2.von)],[X1+W,Y(TUER2.bis)],[X1,Y(TUER2.bis)]],'#ffffff','#111',.2);
  {const r=TUER.breite*M,n=24;let p=null;for(let i=0;i<=n;i++){const a=i/n*105*Math.PI/180,q=[t1-r*Math.cos(a),Y0+r*Math.sin(a)];if(p)z.linie(...p,...q,.12,'#777');p=q}z.linie(t1,Y0,...p,.5,'#111')}
  // Teile
- for(const k of m){const e=k.e,w=e.dreh*Math.PI/180,p=H.ecken(e).map(q=>[X(q[0]),Y(q[1])]);z.form(p,e.typ=='tisch'?'#f3f3f0':e.typ=='contura'||e.typ=='oinspect'||e.typ=='kasten'?'#dbe6f3':'#fff0b8','#111',.3);
+ for(const k of m){const e=k.e,w=e.dreh*Math.PI/180,p=H.ecken(e).map(q=>[X(q[0]),Y(q[1])]);z.form(p,eng.has(e)?'#ffc9d2':e.typ=='tisch'?'#f3f3f0':e.typ=='contura'||e.typ=='oinspect'||e.typ=='kasten'?'#dbe6f3':'#fff0b8',eng.has(e)?'#d4002a':'#111',eng.has(e)?.6:.3);
   const f=[Math.sin(w),Math.cos(w)],s=[Math.cos(w),-Math.sin(w)];const v=[e.x+f[0]*e.t/2,e.y+f[1]*e.t/2];z.linie(X(v[0]-s[0]*e.b*.42),Y(v[1]-s[1]*e.b*.42),X(v[0]+s[0]*e.b*.42),Y(v[1]+s[1]*e.b*.42),.8);
   if(e.stuhl)z.form(kreis(X(e.x+f[0]*(e.t/2+.27)),Y(e.y+f[1]*(e.t/2+.27)),4.4),null,'#777',.2)}
  // Maße zur nächsten Längswand
