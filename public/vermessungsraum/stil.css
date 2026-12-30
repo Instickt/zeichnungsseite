@@ -18,7 +18,7 @@ h1{font-size:22px;line-height:1.05;font-weight:800;font-stretch:112%;margin:0;pa
 #meldung{margin:0;background:#111;color:#fff;padding:8px 14px;font-size:15px;pointer-events:none}
 #pad{position:fixed;left:10px;bottom:calc(10px + var(--b,0px));display:grid;grid-template-columns:repeat(3,54px);gap:4px}#pad button{min-height:54px;padding:0;opacity:.92}#pad button.an{background:var(--ink);color:var(--bg)}
 #tat{position:fixed;right:10px;bottom:calc(10px + var(--b,0px));display:grid;gap:4px}
-#blatt{position:fixed;right:10px;top:64px;width:340px;max-height:calc(100% - 324px);overflow-y:auto;background:var(--bg);padding:14px 16px 16px;touch-action:pan-y}
+#blatt{position:fixed;right:10px;top:64px;width:340px;max-height:calc(100% - 372px);overflow-y:auto;background:var(--bg);padding:14px 16px 16px;touch-action:pan-y}
 #blatt h2{font-size:21px;line-height:1.15;font-weight:800;margin:0;flex:1}
 .zeile{display:flex;gap:8px;align-items:center}.zeile>button:not(.voll):last-child{margin-right:-10px}
 .knoepfe{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px}.knoepfe button,.kat button{background:var(--grau)}
@@ -60,9 +60,26 @@ body.liste #pad,body.liste #tat,body.gewaehlt #tat{display:none}}
 #rd footer{display:flex;flex-wrap:wrap;gap:8px;margin:0 -20px;padding:10px 20px max(10px,env(safe-area-inset-bottom));border-top:2px solid var(--grau)}#rdok{background:var(--ink);color:var(--bg)}#rdweg{margin-left:auto;color:var(--rt)}
 li small{display:block;font-weight:400;font-size:14px;color:var(--mitte)}li.jetzt button:first-child{box-shadow:inset 4px 0 #0a6cff;padding-left:12px}
 @media(max-width:759px){#rd{padding:0;place-items:stretch}#rd>div{width:100%;max-height:none;height:100%;padding:10px 14px 0}#rdinhalt{flex:1;margin:0 -14px;padding:0 14px 16px}#rd footer{margin:0 -14px;padding-left:14px;padding-right:14px}}
-@media(max-width:759px){#tat.breit{left:10px;grid-template-columns:repeat(3,1fr)}#tat.breit button{padding:8px 4px;font-size:15px}#tat.breit #neu{grid-column:span 2}}
+@media(max-width:759px){#tat.breit{left:10px;grid-template-columns:repeat(3,1fr)}#tat.breit button{padding:8px 4px;font-size:15px}}
 
 .zaehler{display:grid;grid-template-columns:1fr 44px 62px 44px;gap:4px;align-items:center;font-weight:600;margin-top:8px}.zaehler button{background:var(--grau);font-size:20px;padding:0}.zaehler input{text-align:center;padding:6px 4px}
 @media(max-height:700px){#db{padding:0}#db>div{padding-top:8px}#dbchips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}#dbchips button{flex:none}}
 @media(max-height:480px){#dbsuche{min-height:44px;margin:4px 0}#dbchips{margin-bottom:4px}#db footer small{display:none}#db footer{padding-block:4px}#rd{padding:0}}
 #hl{position:fixed;inset:0;z-index:30;background:#0009;display:grid;place-items:center;padding:16px}#hl>div{background:var(--bg);width:min(460px,100%);max-height:100%;overflow:auto;padding:18px 20px 20px}#hl h2{margin:0;font-size:21px;line-height:1.2;font-weight:800}#hl p{margin:8px 0 0}#hl .knoepfe button.voll{grid-column:1/-1;background:var(--ink)}
+
+#laufzeit{margin:0;background:#c94f00;color:#fff;font-weight:700;padding:8px 14px;font-size:15px;font-variant-numeric:tabular-nums}
+body.fluss #tat{display:none}
+.schritte{list-style:none;margin:6px 0 0;padding:0}
+@media(min-width:760px){body.fluss #bild{right:420px}body.fluss #blatt{width:400px;max-height:calc(100% - 74px)}}
+.reiter{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;margin-top:8px}.reiter button{flex:none;background:var(--grau);max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.reiter button[aria-pressed=true]{background:var(--ink)}
+.gross.fluss{font-size:36px;margin:12px 0 0}.gross small{font-size:16px;font-weight:600;font-stretch:100%}
+.knoepfe.laufen{grid-template-columns:1.5fr 1.1fr 1.1fr}.knoepfe.laufen button{padding:8px 6px;font-size:15px}.knoepfe button.voll,.knoepfe button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.grad.drei{grid-template-columns:repeat(3,1fr);margin-top:14px}.grad.drei button{font-size:15px}
+.schritte li{display:block}.schritte li button.kopf{display:flex;width:100%;gap:12px;align-items:center;padding:8px 0;text-align:left}.schritte .kopf span{flex:1}.schritte .nr{flex:none;min-width:32px;height:32px;border-radius:16px;background:#c94f00;color:#fff;display:grid;place-items:center}
+.schritte li.weg{border:0;font-size:14px;color:var(--mitte);padding:2px 0 4px 44px;position:relative}.schritte li.weg:before{content:"";position:absolute;left:15px;top:-2px;bottom:-2px;border-left:3px dotted #ff7a00}.schritte li.lang{color:var(--rt);font-weight:700}.schritte li.lang:before{border-color:#e0002d}
+.schritte li.auf{padding-bottom:12px}.schritte .auf .nr{background:#0a6cff}.schritte .auf .masse{margin-top:4px}
+.haken{display:flex;gap:10px;align-items:center;min-height:44px;font-size:15px}.haken input{width:22px;min-height:22px;height:22px;flex:none;accent-color:#0a6cff}
+.knoepfe.vier{grid-template-columns:repeat(3,1fr);margin-top:4px}.schritte li .knoepfe button{font-weight:700;padding:8px;text-align:center}
+.weg2{background:none;color:var(--rt);padding:8px 0;margin-top:8px}
+.verlust li{display:block;padding:6px 0;font-size:15px}.verlust b{font-size:22px;font-weight:800}
+.rat{border-top:1px solid var(--grau);padding:10px 0;display:grid;gap:3px}.rat em{font-style:normal;font-weight:700;color:light-dark(#0b7a3b,#4fd58a)}.rat span{font-size:15px;line-height:1.35}.rat .knoepfe{margin-top:6px}.rat.an{box-shadow:inset 4px 0 #12a150;padding-left:12px}
