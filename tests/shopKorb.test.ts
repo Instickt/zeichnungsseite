@@ -1,7 +1,11 @@
 /** Warenkorb ohne doppelte Mengen: verlorene Antworten, zwei Fenster, Doppelklick. Der Shop ist nachgebaut. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Unsure, type Cart, type CartApi, type Wanted } from "../src/shop/cart";
-import { OPEN_KEY, openNote, putPlan, settle, shareOf, unsettled, type Outcome } from "../src/shop/cartGuard";
+import { emptyPlanProject } from "../src/plan/model";
+import { PlanEditor } from "../src/plan/editor";
+import { parsePlan, serializePlan } from "../src/plan/storage";
+import { withoutLink } from "../src/plan/customerPage";
+import { OPEN_KEY, filledBy, openNote, putPlan, settle, shareOf, unsettled, type Outcome } from "../src/shop/cartGuard";
 
 /** `lose`: „danach“ = angekommen, Antwort verloren; „davor“ = nie angekommen */
 class Shop implements CartApi {
@@ -93,4 +97,32 @@ describe("Eindeutige Antworten", () => {
     }
   });
   it("Angabe aus der alten Fassung zählt weiter", async () => { shop.lines.set("a", 3); const o = await putPlan(shop, "alt", { a: 1 }, {}, { cart: "k1", items: { a: 2 } }); expect(o.kind).toBe("ok"); expect(shop.lines.get("a")).toBe(2); });
+});
+
+describe("Älterer Stand des Plans", () => {
+  /** Ein Fenster mit seinem Plan */
+  const win = (at?: string) => { let n = 0; const w = { at, async put(want: Wanted, over?: string) { const next = `korb-${++n}-${Math.random()}`; const o = await putPlan(shop, "p", want, {}, null, { at: w.at, next, over }); if (filledBy("p", next)) w.at = next; return o; } }; return w; };
+  it("altes Fenster ändert nichts von selbst; erst nach dem Ja", async () => {
+    const a = win(); await a.put({ a: 4 }); const b = win(a.at); await a.put({ a: 5 }); expect(shop.writes).toBe(2);
+    const o = await b.put({ a: 4 }); if (o.kind !== "older") throw new Error(o.kind); expect(o.older).toMatchObject({ items: { a: 5 }, want: { a: 4 } }); expect(shop.lines.get("a")).toBe(5); expect(shop.writes).toBe(2);
+    expect((await b.put({ a: 4 })).kind).toBe("older");
+    expect((await b.put({ a: 4 }, o.older.stand)).kind).toBe("ok"); expect(shop.lines.get("a")).toBe(4); expect((await a.put({ a: 5 })).kind).toBe("older");
+  });
+  it("bestätigt, inzwischen aber wieder anders gefüllt: neu fragen", async () => {
+    const a = win(); await a.put({ a: 4 }); const b = win(a.at); await a.put({ a: 5 }); const o = await b.put({ a: 4 }); if (o.kind !== "older") throw new Error(); await a.put({ a: 6 });
+    expect((await b.put({ a: 4 }, o.older.stand)).kind).toBe("older"); expect(shop.lines.get("a")).toBe(6);
+  });
+  it("neuerer Plan ohne Artikel: altes Fenster legt nichts wieder hinein", async () => { shop.lines.set("x", 1); const a = win(); await a.put({ a: 4 }); const b = win(a.at); await a.put({}); expect((await b.put({ a: 4 })).kind).toBe("older"); expect(shop.lines.has("a")).toBe(false); });
+  it("gleiche Mengen, eigenes Weiterzeichnen und ein neuer Korb brauchen keine Frage", async () => {
+    const a = win(); await a.put({ a: 4 }); const b = win(); expect((await b.put({ a: 4 })).kind).toBe("ok"); expect((await a.put({ a: 7 })).kind).toBe("ok"); shop.lines.clear(); shop.id = "k2"; expect((await b.put({ a: 2 })).kind).toBe("ok"); expect(shop.lines.get("a")).toBe(2);
+  });
+  it("Antwort verloren und in einem alten Fenster geklärt: dieses Fenster bleibt alt", async () => {
+    const a = win(); await a.put({ a: 4 }); const b = win(a.at); shop.lose = "danach"; const d = doubtOf(await a.put({ a: 5 })); await settle(shop, d, { a: 5 });
+    expect((await b.put({ a: 4 })).kind).toBe("older"); expect((await a.put({ a: 6 })).kind).toBe("ok"); expect(shop.lines.get("a")).toBe(6);
+  });
+  it("Kennung steht in der Datei, übersteht Rückgängig und geht nicht an andere", () => {
+    const e = new PlanEditor(emptyPlanProject()); e.commit("x", (p) => { p.meta.name = "neu"; }); e.setCartFill("korb-1-a"); e.undo(); expect(e.project.meta.name).not.toBe("neu"); expect(e.project.cartFill).toBe("korb-1-a");
+    e.replace(emptyPlanProject(), true); expect(e.project.cartFill).toBe("korb-1-a");
+    const read = (p: typeof e.project) => parsePlan(serializePlan({ project: p, assets: {} })).project.cartFill; expect(read(e.project)).toBe("korb-1-a"); expect(read({ ...e.project, cartFill: "<b>" })).toBeUndefined(); expect(withoutLink(e.project).cartFill).toBeUndefined();
+  });
 });

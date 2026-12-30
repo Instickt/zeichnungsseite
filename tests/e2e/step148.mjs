@@ -16,7 +16,7 @@ const saved = (p) => p.evaluate(() => window.__plan.editor.project.heating ?? nu
 
 /* PC */
 const p = await open(PC, "PC");
-r.check("Menüband: zwei Knöpfe, alle als Heizung markiert, die Leiste passt ganz ins Bild", (await p.locator('[data-only-area="heizung"] button.rb:visible').count()) === 2 && (await p.evaluate(() => { const e = document.querySelector(".bkb-bar"); return e.scrollWidth <= e.clientWidth + 1; })));
+r.check("Menüband: drei Knöpfe, alle als Heizung markiert, die Leiste passt ganz ins Bild", (await p.locator('[data-only-area="heizung"] button.rb:visible').count()) === 3 && (await p.evaluate(() => { const e = document.querySelector(".bkb-bar"); return e.scrollWidth <= e.clientWidth + 1; })));
 for (const [id, view] of [["heating", "start"], ["heat-floor", "floor"]]) {
   await p.evaluate((i) => document.querySelector(`#pl-${i}`).click(), id); await p.waitForSelector(`#heizung .hz-${view}`);
   r.check(`Knopf ${id}: richtiger Schritt und bewegtes Hinweisbild`, await p.evaluate(() => !!document.querySelector("#panel animate, .panel animate, .pl-help-anim animate"))); await p.click("#hz-close");

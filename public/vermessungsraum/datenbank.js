@@ -184,9 +184,12 @@ G('Lager',
 G('Kran und Stapler',
  d('schwenk','Säulenschwenkkran',4,.8,3.5,'kran','Ausleger 4 m. Der Arm braucht Platz zum Schwenken'),
  d('portal','Portalkran fahrbar',3.5,1.6,3,'portalkran','Hebt bis etwa 2 t'),
- d('stapler','Gabelstapler',1.2,3.2,2.2,'stapler','Elektrisch, etwa 1,6 t',{w:[2000,800]}),
+ d('stapler','Gabelstapler',1.2,3.2,2.2,'stapler','Elektrisch, etwa 1,6 t. Ein Mitarbeiter fährt damit',{w:[2000,800],fz:'stapler'}),
+ d('parkstapler','Parkplatz Gabelstapler',1.6,3.5,.02,'parkplatz','Hier wird der Stapler immer wieder abgestellt',{fl:1}),
+ d('parkhub','Parkplatz Hubwagen',.95,2.1,.02,'parkplatz','Hier steht der Hubwagen, wenn ihn keiner braucht',{fl:1}),
+ d('stellplatz','Palettenplatz',1.1,1.5,.02,'stellplatz','Markierte Fläche, auf der Paletten abgestellt werden',{fl:1}),
  d('ladestation','Ladestation für Stapler',.8,.6,1.4,'trafo','Lüftung einplanen',{w:[2000,800]}),
- d('hochhub','Hochhubwagen',.8,1.9,2,'hochhub','Hebt Paletten ins Regal',{w:[300,100]}),
+ d('hochhub','Hochhubwagen',.8,1.9,2,'hochhub','Hebt Paletten ins Regal',{w:[300,100],fz:'hochhub'}),
  d('werkkran','Werkstattkran fahrbar',1.1,1.6,1.7,'werkkran','Hebt Werkzeuge auf die Maschine'),
  d('hubtischfest','Scherenhubtisch',1.3,.8,.9,'hubtisch','Schwere Werkzeuge anheben'));
 G('Werkbank und Werkzeug',
@@ -235,7 +238,7 @@ G('Schränke und Regale',
 G('Transport und Teile',
  alt('wasch','Waschwagen',.6,.6,1.2,'Körbe für gewaschene Teile'),alt('wagen','Transportwagen',.9,.6,.95,'Zwei Etagen'),
  d('hubtisch','Hubtischwagen',.5,.9,.95,'hubtisch','Schwere Teile auf Messhöhe heben'),
- d('hubwagen','Hubwagen',.55,1.55,1.2,'hubwagen','Für Paletten'),
+ d('hubwagen','Hubwagen',.55,1.55,1.2,'hubwagen','Für Paletten',{fz:'hubwagen'}),
  d('palette','Europalette',.8,1.2,.144,'palette','Leer',{q:'m'}),
  d('gitter','Gitterbox',.835,1.24,.97,'gitter','Für Rohteile',{q:'m'}),
  d('klt','Kistenstapel',.6,.4,.9,'klt','Vier Kunststoffkisten'));
@@ -300,6 +303,8 @@ spind(k){k(0,0,0,1,.05,.96,F.dunkel);k(0,.05,0,1,.95,.97,0xcfd5d2);for(const x o
 server(k){k(0,0,0,1,1,.97,F.schwarz);k(0,.04,.487,.92,.92,.012,0x2c3034);for(let i=0;i<8;i++){k(0,.12+i*.1,.495,.76,.05,.006,0x50565b);k(.3,.135+i*.1,.5,.04,.015,.006,0x2e9e5b)}},
 hubtisch(k,r){for(const x of[-.4,.4])for(const z of[-.36,.36])r(x,0,z,.05,.1,F.schwarz);k(0,.1,0,1,.08,.86,0xd4002a);for(const x of[-.4,.4])for(const s of[-1,1]){const m=k(x,.34,0,.04,.05,.7,F.dunkel);m.rotation.x=s*.38}k(0,.54,.04,1,.06,.9,0xd4002a);for(const x of[-.45,.45])k(x,.1,-.46,.05,.88,.04,F.stahl);k(0,.96,-.46,.95,.04,.04,F.schwarz)},
 hubwagen(k,r){for(const x of[-.35,.35])k(x,.04,.12,.3,.05,.74,0xf0c419);k(0,.04,-.3,1,.2,.1,0xf0c419);r(0,0,-.36,.09,.1,F.schwarz);const m=k(0,.2,-.42,.08,.75,.03,F.schwarz);m.rotation.x=-.08;k(0,.92,-.46,.7,.06,.03,F.schwarz)},
+parkplatz(k,r,g,v){const m=.08;for(const s of[-1,1]){k(s*(.5-m/2/v.b),0,0,m/v.b,.5,1,0xf0c419);k(0,0,s*(.5-m/2/v.t),1,.5,m/v.t,0xf0c419)}for(const s of[-1,1]){const l=k(-.14*s,0,.2,.07,.5,.4,0xf0c419);l.rotation.y=s*.6}},
+stellplatz(k,r,g,v){const m=.08;for(const s of[-1,1])for(const q of[-1,1]){k(s*(.5-.14),0,q*(.5-m/2/v.t),.28,.5,m/v.t,0xf0c419);k(s*(.5-m/2/v.b),0,q*(.5-.14),m/v.b,.5,.28,0xf0c419)}},
 palette(k){for(const z of[-.45,0,.45])k(0,0,z,1,.15,.08,0xc89a62);for(const x of[-.44,0,.44])for(const z of[-.45,0,.45])k(x,.15,z,.12,.55,.1,0xb98a57);for(let i=0;i<5;i++)k(-.42+i*.21,.7,0,.15,.3,1,0xc89a62)},
 gitter(k){k(0,.1,0,1,.04,1,0x7b8489);for(const x of[-.47,.47])for(const z of[-.48,.48])k(x,0,z,.06,1,.04,0x7b8489);for(let i=1;i<6;i++){for(const z of[-.49,.49])k(0,.1+i*.15,z,.94,.015,.008,0x7b8489);for(const x of[-.49,.49])k(x,.1+i*.15,0,.008,.015,.94,0x7b8489)}for(let i=1;i<9;i++){for(const x of[-.49,.49])k(x,.1,-.5+i*.111,.008,.88,.01,0x7b8489);if(i<7)for(const z of[-.49,.49])k(-.5+i*.143,.1,z,.01,.88,.008,0x7b8489)}for(const z of[-.49,.49])k(0,.95,z,1,.05,.03,0x7b8489);for(const x of[-.48,.48])k(x,.95,0,.04,.05,1,0x7b8489)},
 klt(k){for(let i=0;i<4;i++){k(0,i*.25,0,.94,.22,.92,i%2?0x3a4147:F.kiste);k(0,i*.25+.2,0,1,.04,1,i%2?0x3a4147:F.kiste)}},
@@ -364,7 +369,7 @@ wagen2(k,r){for(const x of[-.4,.4])for(const z of[-.36,.36])r(x,0,z,.05,.1,F.sch
 // Regalfelder wachsen mit: je bis 2,8 m ein Feld, je 0,9 m eine Ebene. Tiefe Lager bekommen mehrere Reihen mit Gang
 lager(k,r,g,v){const nf=Math.max(1,Math.round(v.b/2.75)),ne=Math.max(1,Math.floor((v.h-.1)/.95)),nr=v.t<2.1?1:Math.max(2,Math.floor((v.t+1.6)/2.7)),rt=nr==1?Math.min(1,1.1/v.t)*v.t:Math.min(1.1,v.t*.35),q=rt/v.t;const je=nf*nr*ne>300?1:3;let n=0;
  for(let j=0;j<nr;j++){const z=nr==1?-.5+q/2:-.5+q/2+j*(1-q)/(nr-1);for(let i=0;i<=nf;i++){const x=Math.max(-.5+.05/v.b,Math.min(.5-.05/v.b,-.5+i/nf));for(const s of[-1,1])k(x,0,z+s*q*.44,.09/v.b,1,.08/v.t,0x1d4f8f);k(x,.3,z,.04/v.b,.02,q*.85,0x1d4f8f);k(x,.75,z,.04/v.b,.02,q*.85,0x1d4f8f)}
-  for(let e=0;e<ne;e++){const y=(e?e*.95:0)/v.h;if(e)for(const s of[-1,1])k(0,y,z+s*q*.42,1,.1/v.h,.05/v.t,0xf07818);const u=y+(e?.1:0)/v.h,hoch=Math.min(.62,v.h-u*v.h-.17)/v.h;if(hoch<.08)continue;for(let i=0;i<nf;i++)for(let m=0;m<je;m++){n++;if(n%5==0)continue;const x=-.5+(i+(m+.5)/je)/nf,w=Math.min(2.5/je/v.b,.9/je/nf);k(x,u,z,w,.13/v.h,q*.9,0xc89a62);k(x,u+.13/v.h,z,w*.92,hoch*(.6+.4*(n%3)/2),q*.82,[0xb98a57,0x7d868b,F.kiste][n%3])}}}},
+  for(let e=0;e<ne;e++){const y=(e?e*.95:0)/v.h;if(e)for(const s of[-1,1])k(0,y,z+s*q*.42,1,.1/v.h,.05/v.t,0xf07818);const u=y+(e?.1:0)/v.h,hoch=Math.min(.62,v.h-u*v.h-.17)/v.h;if(hoch<.08)continue;for(let i=0;i<nf;i++)for(let m=0;m<je;m++){n++;if(n%5==0||v.leer&&(j==0||j==nr-1))continue;const x=-.5+(i+(m+.5)/je)/nf,w=Math.min(2.5/je/v.b,.9/je/nf);k(x,u,z,w,.13/v.h,q*.9,0xc89a62);k(x,u+.13/v.h,z,w*.92,hoch*(.6+.4*(n%3)/2),q*.82,[0xb98a57,0x7d868b,F.kiste][n%3])}}}},
 kragarm(k,r,g,v){const n=Math.max(2,Math.round(v.b/1.2)+1);for(let i=0;i<n;i++){const x=-.46+i*.92/(n-1);k(x,0,0,.05,.06,1,0x1d4f8f);k(x,0,-.42,.05,1,.12,0x1d4f8f);for(const y of[.3,.52,.74,.94])k(x,y,.04,.035,.03,.82,0xf07818)}for(const y of[.06,.33,.55,.77])for(let j=0;j<5;j++){const m=r(0,y,-.2+j*.14,.03+.01*(j%3),.1,j%2?0x9ba1a6:0x7b6b5a);m.rotation.z=Math.PI/2;m.scale.y=.94*v.b;m.position.y=y*v.h+.05}},
 langgut(k,r){k(0,0,0,1,.05,1,0x50565b);for(const x of[-.49,-.16,.17,.49])k(x,.05,0,.03,.6,1,0x1d4f8f);k(0,.05,-.48,1,.65,.03,0x1d4f8f);for(let i=0;i<12;i++)r(-.42+i*.075,.05,-.25+.17*(i%4),.018+.006*(i%3),.7+.25*((i*7)%5)/5,i%2?0x9ba1a6:0x7b6b5a)},
 kleinteil(k,r,g,v){for(const x of[-.485,.485])k(x,0,0,.03,1,1,0x50565b);const n=Math.max(3,Math.round(v.b/.2)),e=Math.max(3,Math.round(v.h/.25));for(let j=0;j<e;j++){k(0,j/e,0,.95,.012,1,0x9ba1a6);for(let i=0;i<n;i++)k(-.44+(i+.5)*.88/n,j/e+.014,.05,.8/n,.5/e,.85,[0x1d4f8f,0xc8202a,0xf0c419,0x2e9e5b][(i+j*3)%4])}k(0,.985,0,1,.015,1,0x50565b)},
@@ -395,7 +400,9 @@ erste(k,r){k(0,0,0,.8,.02,1,F.dunkel);r(0,.02,0,.025,.62,F.stahl);k(0,.64,0,1,.3
 zaun(k,r,g,v){const n=Math.max(1,Math.round(v.b/1.2));for(let i=0;i<=n;i++)k(-.5+Math.max(.03/v.b,Math.min(1-.03/v.b,i/n)),0,0,.06/v.b,1,.6,0xf0c419);k(0,.08,0,1,.9,.15,stoff(0x2a2d30,.35));k(0,.97,0,1,.03,.3,F.dunkel);k(0,.08,0,1,.02,.3,F.dunkel)},
 anfahr(k,r,g,v){k(0,0,0,1,.8,1,F.schwarz);const n=Math.max(3,Math.round(v.b/.2));for(let i=0;i<n;i+=2)k(-.5+(i+.5)/n,.02,0,1/n,.79,1.03,0xf0c419);k(0,.8,0,1,.2,1,0xf0c419)},
 pflanze(k,r,g,v){r(0,0,0,.16,.28,0x50565b);r(0,.27,0,.02,.3,0x6b4a2c);for(let i=0;i<9;i++){const a=i*2.4,m=koerper(KUGEL,g,Math.cos(a)*.18*v.b,0,Math.sin(a)*.18*v.t,.155*v.b,.13*v.h,.09*v.t,i%2?0x3e7d45:0x4f9656);m.position.y=v.h*(.5+i*.045);m.rotation.set(Math.sin(a)*.5,a,Math.cos(a)*.5)}}};
-function forme(g,k,b,t,h){const v={...DB[k],b,t,h};FORM[v.f]((x,y,z,w,hh,d,c)=>kiste(g,x*b,y*h,z*t,w*b,hh*h,d*t,c),(x,y,z,r,hh,c)=>rohr(g,x*b,y*h,z*t,r,hh*h,c),g,v);return g}
-BAU.db=(g,e)=>forme(g,e.k,e.b,e.t,e.h);
+// Markierungen auf dem Boden: darüber darf man gehen und fahren
+const flach=e=>e.typ=='db'&&!!DB[e.k]?.fl,faehrt=e=>e.typ=='db'&&DB[e.k]?.fz||'';
+function forme(g,k,b,t,h,leer){const v={...DB[k],b,t,h,leer};FORM[v.f]((x,y,z,w,hh,d,c)=>kiste(g,x*b,y*h,z*t,w*b,hh*h,d*t,c),(x,y,z,r,hh,c)=>rohr(g,x*b,y*h,z*t,r,hh*h,c),g,v);return g}
+BAU.db=(g,e)=>forme(g,e.k,e.b,e.t,e.h,e.leer);
 // Aus einem Eintrag wird ein Teil für den Raum. Tischgeräte bringen ihren Tisch mit.
 const teilAus=v=>{if(!v.k)return{...v};if(!v.auf)return{typ:'db',k:v.k,n:v.n,b:v.b,t:v.t,h:v.h};const auf=x=>Math.ceil(x*10-1e-6)/10;return{typ:'tisch',n:v.n,b:Math.max(1.2,auf(v.b+(v.pc===0?.3:.65))),t:Math.max(.8,auf(v.t+.05)),h:.85,g:v.k,holz:1,...(v.pc===0?{}:{pc:1})}};

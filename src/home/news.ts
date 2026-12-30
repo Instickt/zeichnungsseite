@@ -17,6 +17,16 @@ export const NEWS: NewsItem[] = [
   {
     date: "2026-12-30",
     area: "Leitungsplanung",
+    title: "Heizung zeichnen mit Finger, Stift oder Maus",
+    text: "Zieh grob einen Strich, daraus wird die Hauptleitung an der Wand entlang. Tipp an die Wand für einen Heizkörper, mach einen Kringel in den Raum für die Fußbodenheizung, kritzel zum Löschen. Alles hängt sich selbst zusammen, und du siehst immer erst die Vorschau.",
+    image: "./news/heizung-zeichnen.webp",
+    imageAlt: "Grundriss mit Verteiler, Hauptleitung, Heizkörper unter dem Fenster und Fußbodenheizung, daneben das Fenster mit den vier Bewegungen",
+    href: "./planung.html",
+    linkText: "Zur Leitungsplanung",
+  },
+  {
+    date: "2026-12-30",
+    area: "Leitungsplanung",
     title: "Bohrplan: Maße für jedes Loch in der Wand",
     text: "Geht eine Leitung durch die Wand, zeigt dir „Bohrplan“ die Stelle zum Anreißen: Abstand nach links und rechts und die Höhe. Du wechselst zwischen innen und außen, jede Seite hat ihre eigenen Maße. Alles gibt es auch als PDF zum Mitnehmen.",
     image: "./news/bohrplan.webp",

@@ -101,6 +101,7 @@ export const ICONS: Record<string, string> = {
   radiator: '<path d="M4.5 10v11M19.5 10v11"/><rect x="6" y="9" width="3" height="11" rx="1.5"/><rect x="10.5" y="9" width="3" height="11" rx="1.5"/><rect x="15" y="9" width="3" height="11" rx="1.5"/><path d="M7.5 6c-1.4-1.4 1.4-2 0-3.5M12 6c-1.4-1.4 1.4-2 0-3.5M16.5 6c-1.4-1.4 1.4-2 0-3.5"/>',
   radiator2: '<rect x="3" y="7" width="18" height="11" rx="1.5"/><path d="M7 7v11M11 7v11M15 7v11M6 18v3M18 18v3"/>',
   heatload: '<path d="m3 11 9-7 9 7M5 10v10h14V10"/><path d="M12 18c2.500 0 3-3 1-5 0 1.500-1 1.500-1 2.500-1-.5-1-1.500-1-1.500-2 1.500-1.500 4 1 4z"/>',
+  heatpen: '<path d="M3 7h9v9H3zM6 7v9M9 7v9M4 19h4M13 20l1-4 6-6 3 3-6 6z"/>',
   floorheat: '<path d="M4 21V4h16v16H8V8h8v8h-4"/>',
   heatpump: '<rect x="2" y="5" width="20" height="13" rx="2"/><circle cx="9.500" cy="11.500" r="4.200"/><path d="M9.500 11.500V8M9.500 11.500l3 1.700M9.500 11.500l-3 1.700M17 9h2.500M17 12h2.500M17 15h2.500M5 18v2M19 18v2"/>',
   tank: '<rect x="6" y="2" width="12" height="18" rx="5"/><path d="M8.500 20v2M15.500 20v2M12 7c2 2.700 2.700 3.700 2.700 5a2.700 2.700 0 0 1-5.400 0c0-1.300.7-2.300 2.700-5z"/>',

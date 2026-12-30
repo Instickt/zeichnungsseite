@@ -66,7 +66,9 @@ check("fragt einmal nach der Rechtschreibprüfung", ASK.test((await said(a))[0])
 check("ohne Zustimmung keine Anfrage an Google", strangers === 0 && (await a.app.evaluate(({ session }) => session.defaultSession.getSpellCheckerLanguages())).length === 0, `${strangers}`);
 access = "da"; await a.page.click("#an");
 let login; await until(() => (login = a.app.windows().find((w) => w.url().includes("/api/auth/login")))); await login.click("#ja");
-check("angemeldet und freigeschaltet: es geht los", await until(async () => !(await a.page.evaluate(() => document.body.classList.contains("gast"))) && await a.page.locator("#ks").isVisible()));
+// Nach dem Anmelden lädt die Seite neu. Trifft eine Abfrage genau darauf, zählt sie als „noch nicht“ und kommt gleich noch einmal
+const guest = () => a.page.evaluate(() => document.body.classList.contains("gast")).catch((e) => { if (/context was destroyed|navigation/i.test(e.message)) return true; throw e; });
+check("angemeldet und freigeschaltet: es geht los", await until(async () => !(await guest()) && await a.page.locator("#ks").isVisible()));
 await a.page.evaluate(() => { location.hash = "schreiben"; }); await a.page.waitForSelector("#text"); await a.page.fill("#text", "Geschrieben im Programm."); await a.page.waitForTimeout(1500);
 check("vor dem Verbinden geht nichts ins Konto", saved.length === 0);
 await a.page.locator("#ks").click(); await a.page.locator('#m [data-tu="verbinden"]').click(); await a.page.locator("dialog[open] button", { hasText: /^Verbinden$/ }).click();
