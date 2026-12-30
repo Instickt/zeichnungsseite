@@ -4,8 +4,8 @@ import polygonClipping, { type Polygon } from "polygon-clipping";
 import type { Point } from "../viewport";
 import { pointInPolygon } from "../plan/polygon";
 import { hilly, terrain, openingSpans, dist, faceZ, floorHoles, level, onWall, outerWalls, roofEdges, roofDrop, roofFaces, roofWorld, segDist, underRoof, wallTop, type Face, type Level } from "./geo";
-import { geometryOf, materialOf, surface } from "./mesh";
-import { Kit, type Op } from "./kit";
+import { geometryOf, materialOf, surface, type Geo } from "./mesh";
+import { Kit, type Cls, type Op } from "./kit";
 import { ZONE, above, below, clearHeight, elevation, storeyOf, type House, type Opening, type Roof, type Wall, type Zone } from "./model";
 import { buildOpening, type Leaf } from "./openings";
 import { parseMat, shade } from "./materials";
@@ -55,7 +55,23 @@ export function hitAt(mesh: THREE.Object3D, tri: number): Hit | null { const { h
 export interface Door { opening: Opening; wall: Wall; group: THREE.Group; leaves: { g: THREE.Group; leaf: Leaf }[]; open: number }
 export interface Built { group: THREE.Group; doors: Door[]; roof: THREE.Group; ceil: THREE.Group; /** Schnittflächen oben auf den Wänden */ cap: THREE.Group; dispose(): void }
 
-const addKit = (to: THREE.Object3D, ops: Op[], hit?: Hit, shadow = true): void => { for (const [cls, g] of geometryOf(ops)) { const m = new THREE.Mesh(g, materialOf(cls)); m.castShadow = shadow && cls !== "glas"; m.receiveShadow = cls !== "glas"; m.userData = { own: true, ...(hit ? { hits: [hit], tri: [0] } : {}) }; to.add(m); } };
+/** gleiche Fenster und Türen nur einmal formen; die Grundformen bleiben liegen, eingebaut werden Kopien */
+const kits = new Map<string, Geo>(); function kitGeo(ops: Op[]): Geo { const k = JSON.stringify(ops); let g = kits.get(k); if (!g) { if (kits.size > 300) { for (const x of kits.values()) for (const y of x.values()) y.dispose(); kits.clear(); } kits.set(k, (g = geometryOf(ops))); } return g; }
+/** feste Teile vieler Öffnungen je Material zu einem Netz zusammenlegen: das hält auch Hochhäuser flüssig */
+class Batch {
+  private m = new Map<Cls, { p: { g: THREE.BufferGeometry; e: ArrayLike<number> }[]; hits: Hit[]; tri: number[]; n: number }>();
+  add(ops: Op[], hit: Hit, at: THREE.Matrix4): void { for (const [cls, g] of kitGeo(ops)) { let x = this.m.get(cls); if (!x) this.m.set(cls, (x = { p: [], hits: [], tri: [], n: 0 })); x.hits.push(hit); x.tri.push(x.n / 3); x.n += g.attributes.position.count; x.p.push({ g, e: at.elements }); } }
+  meshes(to: THREE.Object3D): void {
+    for (const [cls, x] of this.m) {
+      const P = new Float32Array(x.n * 3), N = new Float32Array(x.n * 3), C = new Float32Array(x.n * 3), U = new Float32Array(x.n * 2); let v = 0;
+      // gedreht wird nur um die Hochachse, darum reichen Sinus und Kosinus
+      for (const { g, e } of x.p) { const p = g.attributes.position.array, n = g.attributes.normal.array, k = g.attributes.position.count, c = e[0], s = e[1]; for (let i = 0, a = 0, b = v * 3; i < k; i++, a += 3, b += 3) { P[b] = c * p[a] - s * p[a + 1] + e[12]; P[b + 1] = s * p[a] + c * p[a + 1] + e[13]; P[b + 2] = p[a + 2] + e[14]; N[b] = c * n[a] - s * n[a + 1]; N[b + 1] = s * n[a] + c * n[a + 1]; N[b + 2] = n[a + 2]; } C.set(g.attributes.color.array, v * 3); if (g.attributes.uv) U.set(g.attributes.uv.array, v * 2); v += k; }
+      const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.BufferAttribute(N, 3)); g.setAttribute("color", new THREE.BufferAttribute(C, 3)); g.setAttribute("uv", new THREE.BufferAttribute(U, 2)); g.computeBoundingSphere();
+      const m = new THREE.Mesh(g, materialOf(cls)); m.castShadow = cls !== "glas"; m.receiveShadow = cls !== "glas"; m.userData = { own: true, hits: x.hits, tri: x.tri }; to.add(m);
+    }
+  }
+}
+const addKit = (to: THREE.Object3D, ops: Op[], hit?: Hit, shadow = true): void => { for (const [cls, k] of kitGeo(ops)) { const g = new THREE.BufferGeometry().copy(k), m = new THREE.Mesh(g, materialOf(cls)); m.castShadow = shadow && cls !== "glas"; m.receiveShadow = cls !== "glas"; m.userData = { own: true, ...(hit ? { hits: [hit], tri: [0] } : {}) }; to.add(m); } };
 export const wallMat = (h: House, f: Pick<Face, "wall" | "side" | "room">): string => (f.side === 1 ? f.wall.l : f.side === -1 ? f.wall.r : undefined) ?? (f.room ? f.room.info?.wall ?? h.int : h.ext);
 
 /** ein Geschoss; `cut` = Höhe, in der die Wände gekappt werden (Puppenhaus-Ansicht) */
@@ -68,7 +84,8 @@ export function buildStorey(h: House, id: string, cut = Infinity): Built {
     const H = Math.min(sk.h ?? S.h, cut);
     if (!under.any || H < 1500 || sk.h !== undefined) for (const P of sk.solid) (sk.h === undefined ? caps : walls).flat(H < (sk.h ?? S.h) ? "@schnitt" : sk.h === undefined ? "@schnitt" : h.ext, { id: sk.faces[0]?.wall.id ?? "", kind: "wall", side: 0, storey: id }, P, () => H, true);
   }
-  // Laibungen, Rahmen und Flügel
+  // Laibungen, Rahmen und Flügel; beweglich bleiben nur Türen
+  const batch = new Batch();
   for (const w of lv.walls) for (const o of h.openings) {
     if (o.wall !== w.id) continue;
     const { a, b } = openingSpans(w, o), top = Math.min(o.sill + o.h, cut), hit: Hit = { id: o.id, kind: "opening", storey: id }, q = (s: number, y: number, z: number): V => { const p = onWall(w, s, y); return [p.x, p.y, z]; }, t = w.t / 2;
@@ -78,12 +95,13 @@ export function buildStorey(h: House, id: string, cut = Infinity): Built {
       if (top === o.sill + o.h) walls.quad(inner, hit, q(a, -t, top), q(a, t, top), q(b, t, top), q(b, -t, top), [0, 0], [w.t, 0], [w.t, o.w], [0, o.w]);
       walls.quad(o.sill ? inner : "@#8f8a80", hit, q(a, t, o.sill), q(a, -t, o.sill), q(b, -t, o.sill), q(b, t, o.sill), [0, 0], [w.t, 0], [w.t, o.w], [0, o.w]);
       const outside = outer.has(w.id) ? (lv.faces.find((f) => f.wall === w && !f.room && f.side)?.side ?? 0) : 0, part = buildOpening(o, w.t, outside as 1 | -1 | 0), g = new THREE.Group(), p = onWall(w, o.s); g.position.set(p.x, p.y, 0); g.rotation.z = Math.atan2(w.b.y - w.a.y, w.b.x - w.a.x);
-      addKit(g, part.fixed, hit); const door: Door = { opening: o, wall: w, group: g, leaves: [], open: 0 };
+      g.updateMatrix(); batch.add(part.fixed, hit, g.matrix); if (o.kind !== "tuer") { for (const l of part.leaves) batch.add(l.ops, hit, new THREE.Matrix4().makeTranslation(l.x, l.y, 0).premultiply(g.matrix)); continue; }
+      const door: Door = { opening: o, wall: w, group: g, leaves: [], open: 0 };
       for (const l of part.leaves) { const lg = new THREE.Group(); lg.position.set(l.x, l.y, 0); addKit(lg, l.ops, hit); g.add(lg); door.leaves.push({ g: lg, leaf: l }); }
-      if (cut < Infinity) g.userData.cut = true;
-      group.add(g); if (door.leaves.length) { doors.push(door); setDoor(door, door.opening.kind === "tuer" ? REST : 0); }
+      group.add(g); if (door.leaves.length) { doors.push(door); setDoor(door, REST); }
     }
   }
+  batch.meshes(group);
   // Fußböden, Decken, Sockelleisten
   const holes = floorHoles(h, id);
   for (const r of lv.rooms) {
