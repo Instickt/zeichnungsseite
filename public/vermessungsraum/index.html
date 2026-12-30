@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vermessungsraum begehen</title>
+<meta name="robots" content="noindex,nofollow">
+<link rel="stylesheet" href="stil.css"></head><body>
+<div id="bild" tabindex="0" role="application" aria-label="Raum in 3D. Mit den Pfeiltasten gehen, Teile antippen zum Auswählen."><p id="warte">Der Raum wird aufgebaut …</p></div>
+<header>
+<h1>Vermessungsraum</h1>
+<div class="wahl" role="group" aria-label="Ansicht"><button id="gehen" aria-pressed="true">Durchgehen</button><button id="oben" aria-pressed="false">Von oben</button></div>
+<div class="wahl"><button id="zurueck" aria-label="Rückgängig" title="Rückgängig"><svg viewBox="0 0 24 24"><path d="M9 5 4 10l5 5M4 10h10a6 6 0 0 1 0 12h-3"/></svg></button><button id="vor" aria-label="Wiederholen" title="Wiederholen"><svg viewBox="0 0 24 24"><path d="m15 5 5 5-5 5M20 10H10a6 6 0 0 0 0 12h3"/></svg></button></div>
+</header>
+<p id="meldung" role="status" hidden></p>
+<div id="pad" role="group" aria-label="Gehen und umsehen">
+<button data-t="dl" aria-label="Nach links drehen"><svg viewBox="0 0 24 24"><path d="M7 4 3 8l4 4M3 8h9a7 7 0 0 1 7 7v5"/></svg></button><button data-t="v" aria-label="Vorwärts"><svg viewBox="0 0 24 24"><path d="M12 20V4M5 11l7-7 7 7"/></svg></button><button data-t="dr" aria-label="Nach rechts drehen"><svg viewBox="0 0 24 24"><path d="m17 4 4 4-4 4M21 8h-9a7 7 0 0 0-7 7v5"/></svg></button>
+<button data-t="l" aria-label="Seitwärts nach links"><svg viewBox="0 0 24 24"><path d="M20 12H4M11 5l-7 7 7 7"/></svg></button><button data-t="z" aria-label="Rückwärts"><svg viewBox="0 0 24 24"><path d="M12 4v16M5 13l7 7 7-7"/></svg></button><button data-t="r" aria-label="Seitwärts nach rechts"><svg viewBox="0 0 24 24"><path d="M4 12h16M13 5l7 7-7 7"/></svg></button></div>
+<div id="tat"><button id="lageplan">Lageplan</button><button id="teile">Teile</button><button id="neu" class="voll">Hinzufügen</button></div>
+<section id="blatt" hidden aria-label="Bearbeiten"></section>
+<div id="plan" role="dialog" aria-label="Lageplan" hidden><nav><button id="planpdf" class="voll">Als PDF speichern</button><button id="drucken" hidden>Drucken</button><button id="planzu">Schließen</button><span id="planinfo" role="status"></span></nav><div id="seiten"></div></div>
+<script src="three.min.js"></script>
+<script src="daten.js"></script><script src="modelle.js"></script><script src="lageplan.js"></script><script src="app.js"></script>
+</body></html>
