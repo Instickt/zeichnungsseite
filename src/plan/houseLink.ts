@@ -9,7 +9,7 @@ import type { Point } from "../viewport";
 import type { PlanEditor } from "./editor";
 import { DEVICE_KIND, MEDIUM, PIPE_KIND, nextDeviceLabel, placeholderDevice } from "./elements";
 import { LEVEL_COLORS, levelById } from "./levels";
-import { defaultLayers, emptyPlanProject, type Background, type Device, type DeviceKind, type DevicePart, type PlanElement, type PlanLevel, type PlanPage, type PlanProject } from "./model";
+import { defaultLayers, emptyPlanProject, type Background, type Device, type FloorEnd, type DeviceKind, type DevicePart, type PlanElement, type PlanLevel, type PlanPage, type PlanProject } from "./model";
 import { TRADES } from "../aufmass/trades";
 import { openPart, packPart } from "./ownPart";
 import { lineRuns } from "./runs3d";
@@ -111,11 +111,18 @@ export function applyDevs(p: PlanProject, id: string, add: LinkDev[], change: Li
 /* ---------- Leitungen → Gebäude ---------- */
 async function linesOf(pages: PlanPage[]): Promise<LinkLine[]> {
   const out: LinkLine[] = [], r = (v: number) => Math.round(v * 10) / 10;
+  const runs = new Map(pages.map((g) => [g.id, lineRuns(g)]));
+  /** Lage des Gegenstücks im anderen Geschoss: dort trifft das senkrechte Stück auf */
+  const other = (f: FloorEnd | undefined): [number, number, number][] => { const g = f && pages.find((x) => x.id === f.page), u = g && runs.get(g.id)!.find((x) => x.line.id === f.id && !x.shared && !x.floor), p = u && (f!.atStart ? u.points[0] : u.points[u.points.length - 1]); return p ? [[r(p.x), r(p.y), r(p.z + g!.house!.z)]] : []; };
   for (const g of pages) {
     const z = g.house!.z, seen = new Map<string, number>(), id = (k: string) => { const n = (seen.get(k) ?? 0) + 1; seen.set(k, n); return n > 1 ? `${k}.${n}` : k; };
-    for (const u of lineRuns(g)) {
+    for (const u of runs.get(g.id)!) {
       const e = u.line, pts = [...(u.riser ? [u.riser[0]] : []), ...u.points].map((p): [number, number, number] => [r(p.x), r(p.y), r(p.z + z)]);
-      out.push({ id: id(e.id), name: e.label || e.system || (e.type === "pipe" ? PIPE_KIND[e.kind].label : MEDIUM[e.medium].label), color: e.color, round: u.shape.round, w: u.shape.w, h: u.shape.h, pts, sort: e.type === "pipe" ? "rohr" : e.medium === "kabel" ? "kabel" : "kanal" });
+      if (u.floor) { // das senkrechte Stück gehört zur Leitung davor, dann stimmt auch die Ecke
+        const main = out[out.length - 1]; for (const p of other(e.floors?.end)) { pts[1][2] = p[2]; pts.push(p); } main.pts.push(...pts.slice(1)); continue;
+      }
+      if (u.riser && !u.shared && e.floors?.start) for (const p of other(e.floors.start)) { pts[0][2] = p[2]; pts.unshift(p); }
+      out.push({ id: id(e.id), name: e.label || e.system || (e.type === "pipe" ? PIPE_KIND[e.kind].label : MEDIUM[e.medium].label), color: e.color, round: u.shape.round, w: u.shape.w, h: u.shape.h, pts, sort: e.type === "pipe" ? "rohr" : e.medium === "kabel" ? "kabel" : "kanal", ...(u.inside ? { tray: u.inside.id } : {}) });
     }
     if (!ELECTRIC || !g.elements.some((e) => e.type === "edev")) continue;
     const [{ elView }, { cableWays }] = await Promise.all([import("../elektro/draw"), import("../elektro/cables")]), v = elView(g); if (!v) continue;

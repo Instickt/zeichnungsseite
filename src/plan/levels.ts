@@ -117,11 +117,14 @@ export interface LooseEnd {
   point: Point;
   level: PlanLevel;
   line: Line;
+  /** Blatt, wenn die Leitung in einem anderen Geschoss liegt */
+  floor?: string;
 }
 
 /** Ist dieses Leitungsende schon belegt (Gerät, Fortsetzung oder selbst eine Fortsetzung)? */
 export function endTaken(page: PlanPage, e: Line, atStart: boolean): boolean {
   if (atStart ? e.deviceId : e.endDeviceId) return true;
+  if (atStart ? e.floors?.start : e.floors?.end) return true; // geht in einem anderen Geschoss weiter
   if (atStart && e.join) return true; // Anfang einer Fortsetzung hängt schon an der Leitung darunter/darüber
   return page.elements.some((x) => isLine(x) && x.join?.id === e.id && x.join.atStart === atStart);
 }
@@ -176,7 +179,7 @@ export function riserOf(page: PlanPage, e: PlanElement): Riser | null {
   const near = fromLevel.id === toLevel.id && !!(from.slope || e.slope);
   const z0 = from.slope || near ? (e.join.atStart ? from.heights.start : from.heights.end) ?? fromLevel.height : fromLevel.height;
   const z1 = e.slope || near ? e.heights.start ?? toLevel.height : toLevel.height;
-  return { line: e, from, point: e.points[0], fromLevel, toLevel, length: Math.abs(z1 - z0) };
+  return { line: e, from, point: e.points[0], fromLevel, toLevel, length: Math.abs(e.join.dz ?? z1 - z0) };
 }
 
 export function risersOf(page: PlanPage): Riser[] {
@@ -191,7 +194,7 @@ export function ownLength(e: Line): number {
 
 /** Länge einer Leitung inklusive senkrechtem Stück zur fortgesetzten Leitung (Welt-mm). */
 export function lineLengthWithRiser(page: PlanPage, e: Line): number {
-  return ownLength(e) + (riserOf(page, e)?.length ?? 0);
+  return ownLength(e) + (riserOf(page, e)?.length ?? 0) + Math.max(0, e.floors?.start?.dz ?? 0) + Math.max(0, e.floors?.end?.dz ?? 0);
 }
 
 /** Ganzer Strang über alle Ebenen (Leitungen, die sich gegenseitig fortsetzen). */

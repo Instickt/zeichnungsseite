@@ -5,7 +5,7 @@
 import polygonClipping, { type MultiPolygon, type Polygon, type Ring } from "polygon-clipping";
 import type { Point } from "../viewport";
 import { pointInPolygon, polygonArea } from "../plan/polygon";
-import { clearHeight, elevation, storeyOf, wallLen, type House, type Item, type Opening, type Roof, type RoomInfo, type Storey, type Wall } from "./model";
+import { clearHeight, elevation, storeyOf, wallLen, type House, type Item, type Opening, type Roof, type RoofPart, type RoomInfo, type Storey, type Wall } from "./model";
 
 export const rad = (d: number): number => (d * Math.PI) / 180;
 export const dist = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y - b.y);
@@ -199,6 +199,12 @@ export function roofTop(r: Roof, p: Point, faces = roofFaces(r)): number | null 
 /** senkrecht gemessene Dicke */
 export const roofDrop = (r: Roof, f: RoofFace): number => r.t / Math.cos(rad(f.pitch));
 export const slopeArea = (f: RoofFace): number => Math.abs(polygonArea(f.pts)) / Math.cos(rad(f.pitch)) / 1e6;
+/** Mitte von Dachfenster, Gaube oder Solarfeld im Grundriss */
+export function roofPartAt(r: Roof, p: Pick<RoofPart, "face" | "u" | "v">, faces = roofFaces(r)): Point | null {
+  const f = faces[p.face]; if (!f) return null; const v = p.v * Math.cos(rad(f.pitch)); return roofWorld(r, { x: f.e.x * p.u + f.up.x * v, y: f.e.y * p.u + f.up.y * v });
+}
+/** Fläche der Dachfenster und Gauben über einem Raum (m²) */
+export const roofLight = (h: House, storey: string, room: Room): number => h.roofs.filter((q) => q.storey === storey && q.parts.length).reduce((a, q) => { const F = roofFaces(q); return a + q.parts.reduce((b, p) => { const c = p.kind === "pv" ? null : roofPartAt(q, p, F); return c && inRoom(room, c) ? b + (p.w * p.h) / 1e6 : b; }, 0); }, 0);
 export function roofEdges(r: Roof): RoofEdge[] {
   const F = roofFaces(r), out: RoofEdge[] = [];
   F.forEach((f, i) => f.pts.forEach((a, k) => {
@@ -285,7 +291,9 @@ export const itemQuad = (it: Pick<Item, "x" | "y" | "rot" | "w" | "d">, extra = 
 /** Öffnungen im Boden eines Geschosses durch Treppen von unten */
 export function floorHoles(h: House, storey: string): Point[][] {
   const i = h.storeys.findIndex((s) => s.id === storey), low = h.storeys[i - 1];
-  return low ? h.items.filter((x) => x.storey === low.id && isStair(x.def) && x.z + x.h > low.h - 300).map((x) => stair(x).hole.map((p) => itemWorld(x, p))) : [];
+  if (!low) return []; const lift = h.items.filter((x) => x.storey === storey && x.def.startsWith("aufzug"));
+  // Der Schacht vom Aufzug ist offen, wenn der Aufzug auch in diesem Geschoss hält
+  return h.items.filter((x) => x.storey === low.id).flatMap((x) => (isStair(x.def) ? (x.z + x.h > low.h - 300 ? [stair(x).hole.map((p) => itemWorld(x, p))] : []) : x.def.startsWith("aufzug") && lift.some((l) => dist(l, x) < 300) ? [itemQuad(x)] : []));
 }
 /** Wohnfläche: unter Schrägen zählt ab 2 m Höhe ganz, zwischen 1 und 2 m halb, darunter nicht (WoFlV § 4) */
 export function livingArea(h: House, storey: string, r: Room): number {
@@ -297,9 +305,37 @@ export function livingArea(h: House, storey: string, r: Room): number {
   for (let x = x0 + st / 2; x < x1; x += st) for (let y = y0 + st / 2; y < y1; y += st) { const p = { x, y }; if (!inRoom(r, p)) continue; all++; const z = Math.min(H, roof(p)); count += z >= 2000 ? 1 : z >= 1000 ? 0.5 : 0; }
   return all ? Math.max(0, (r.area * count) / all - cut) * outdoor : 0;
 }
-export const itemBase = (h: House, it: Item): number => elevation(h, it.storey) + it.z;
+export const itemBase = (h: House, it: Item): number => elevation(h, it.storey) + it.z + lift(h, it);
+
+/* ---------- Gelände am Hang ---------- */
+const FAR = 80000;
+/** Liegt das Grundstück schräg oder gibt es gemessene Höhen? */
+export const hilly = (h: House): boolean => h.slope.pct > 0 || h.spots.length > 0;
+/** Mitte des Gebäudes: Hier gilt die Geländehöhe unter dem Fußboden */
+export function hillCenter(h: House): Point { const W = h.walls.filter((w) => w.storey === h.ground && w.h === undefined), P = W.length ? W.flatMap((w) => [w.a, w.b]) : h.zones.find((z) => z.type === "grundstueck")?.pts ?? [], X = P.map((p) => p.x), Y = P.map((p) => p.y); return P.length ? { x: (Math.min(...X) + Math.max(...X)) / 2, y: (Math.min(...Y) + Math.max(...Y)) / 2 } : { x: 0, y: 0 }; }
+/** Höhe des Geländes über dem Fußboden vom Erdgeschoss, als Funktion für viele Punkte. Zwischen gemessenen Punkten wird nach Abstand gemittelt. */
+export function terrain(h: House): (p: Point) => number {
+  if (!hilly(h)) return () => -h.terrain; const c = hillCenter(h), a = (h.slope.dir * Math.PI) / 180, ux = Math.cos(a), uy = Math.sin(a), g = h.slope.pct / 100, flat = (p: Point) => -h.terrain - (g ? g * FAR * Math.tanh(((p.x - c.x) * ux + (p.y - c.y) * uy) / FAR) : 0), Q = h.spots.map((s) => ({ x: s.x, y: s.y, d: s.z - flat(s) }));
+  return (p) => { let sum = 0, w = 0; for (const s of Q) { const q = (p.x - s.x) ** 2 + (p.y - s.y) ** 2; if (q < 1) return flat(p) + s.d; const k = 1 / (q * Math.sqrt(q)); sum += s.d * k; w += k; } return flat(p) + (w ? sum / w : 0); };
+}
+export const terrainZ = (h: House, p: Point): number => terrain(h)(p);
+/** Um wie viel steht etwas außerhalb des Hauses höher als bei ebenem Gelände? */
+export const lift = (h: House, it: { x: number; y: number; storey: string }): number => (it.storey !== h.ground || !hilly(h) || level(h, h.ground).outline.some((o) => pointInPolygon(it, o)) ? 0 : terrainZ(h, it) + h.terrain);
+/** Tiefster und höchster Geländepunkt rund um das Haus, über dem Fußboden vom Erdgeschoss */
+export function terrainAround(h: House): { lo: number; hi: number; mean: number } {
+  const Z: number[] = [], T = terrain(h); for (const o of level(h, h.ground).outline) o.forEach((a, i) => { const b = o[(i + 1) % o.length], n = Math.max(1, Math.ceil(dist(a, b) / 1000)); for (let j = 0; j < n; j++) Z.push(T({ x: a.x + ((b.x - a.x) * j) / n, y: a.y + ((b.y - a.y) * j) / n })); });
+  return Z.length ? { lo: Math.min(...Z), hi: Math.max(...Z), mean: Z.reduce((s, z) => s + z, 0) / Z.length } : { lo: -h.terrain, hi: -h.terrain, mean: -h.terrain };
+}
 /** überlappen zwei konvexe Vierecke? `eps` = erlaubte Berührung in mm */
 export function overlap(a: Point[], b: Point[], eps = 1): boolean {
   for (const P of [a, b]) for (let i = 0; i < P.length; i++) { const p = P[i], q = P[(i + 1) % P.length], l = Math.hypot(q.x - p.x, q.y - p.y) || 1, nx = (q.y - p.y) / l, ny = -(q.x - p.x) / l, r = (Q: Point[]) => { let lo = Infinity, hi = -Infinity; for (const v of Q) { const d = v.x * nx + v.y * ny; if (d < lo) lo = d; if (d > hi) hi = d; } return [lo, hi]; }, [a0, a1] = r(a), [b0, b1] = r(b); if (a1 <= b0 + eps || b1 <= a0 + eps) return false; }
   return true;
+}
+
+/** Höhenlinien in einem Rechteck, Höhe in mm über dem Fußboden vom Erdgeschoss */
+export function contours(h: House, b: { x0: number; y0: number; x1: number; y1: number }): { z: number; seg: [Point, Point][] }[] {
+  if (!hilly(h)) return []; const n = 56, T = terrain(h), dx = (b.x1 - b.x0) / n, dy = (b.y1 - b.y0) / n, Z: number[][] = []; let lo = Infinity, hi = -Infinity; for (let i = 0; i <= n; i++) { Z.push([]); for (let j = 0; j <= n; j++) { const z = T({ x: b.x0 + i * dx, y: b.y0 + j * dy }); Z[i].push(z); lo = Math.min(lo, z); hi = Math.max(hi, z); } }
+  const st = [100, 250, 500, 1000, 2000, 5000, 10000].find((s) => (hi - lo) / s <= 14) ?? 20000, out: { z: number; seg: [Point, Point][] }[] = [];
+  for (let z = Math.ceil(lo / st) * st; z <= hi; z += st) { const seg: [Point, Point][] = []; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const C = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]], X: Point[] = []; for (let k = 0; k < 4; k++) { const [a, c] = C[k], [d, e] = C[(k + 1) % 4], p = Z[a][c], q = Z[d][e]; if (p > z !== q > z) { const t = (z - p) / (q - p); X.push({ x: b.x0 + (a + (d - a) * t) * dx, y: b.y0 + (c + (e - c) * t) * dy }); } } for (let k = 1; k < X.length; k += 2) seg.push([X[k - 1], X[k]]); } if (seg.length) out.push({ z, seg }); }
+  return out;
 }

@@ -17,7 +17,7 @@ export async function oeffnen(browser, base, seite, { vorher } = {}) {
   // Nur das Programm auf dem eigenen Rechner: keine gezählten Besuche, keine echten Räume
   await ctx.route((u) => !/^(localhost|127\.0\.0\.1)$/.test(u.hostname) && /^http/.test(u.protocol), (r) => r.abort());
   const page = await ctx.newPage();
-  page.setDefaultTimeout(8000);
+  page.setDefaultTimeout(/gebaeude/.test(seite) ? 40000 : 20000); // das Haus in 3D rechnet hier ohne Grafikkarte und bremst auch die Übungen nebenan
   const fehler = [];
   page.on("pageerror", (e) => fehler.push(e.message));
   page.on("dialog", (d) => d.accept());

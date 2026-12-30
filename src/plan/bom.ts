@@ -3,6 +3,7 @@
  * berechnet – nichts wird geschätzt, keine Verschnitt-Zuschläge, keine Preise, keine Marken.
  * Fehlt etwas (Maß, Maßstab), bleibt die Menge offen und die Position ist als „offen“ markiert.
  */
+import { floorRise } from "./floors";
 import { DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, bendCorners, fittingOf, manualBendAt, twinOf } from "./elements";
 import type { DeviceKind, BomOverride, Duct, Pipe, PlanProject } from "./model";
 import { ownLength, riserOf } from "./levels";
@@ -100,15 +101,15 @@ export function computeBom(p: PlanProject): BomRow[] {
           const v = verticalOf(e);
           const r = riserOf(page, e);
           // eigene Leitung neben einer anderen: Die gemeinsame Strecke bis zum Gerät gehört dazu
-          const along = sharedLength(page, e), run = ownLength(e) + v.mm + (r?.length ?? 0) + along;
+          const along = sharedLength(page, e), run = ownLength(e) + v.mm + (r?.length ?? 0) + floorRise(e) + along;
           a.known += run;
           a.line.pieces.push(run);
           if (v.mm) a.vertical = true;
-          if (r && r.length) a.riser = true;
+          if ((r && r.length) || floorRise(e)) a.riser = true;
           if (along) a.shared = true;
         } else a.unknownCount++;
         // Luftkanal wechselt die Ebene: senkrechtes Stück mit zwei Bögen 90° (unten und oben)
-        if (!isPipe && !cable && riserOf(page, e)?.length) {
+        if (!isPipe && !cable && (riserOf(page, e)?.length || floorRise(e))) {
           const d = ductDim(e);
           const bspec = ["90°", d ? `${d} (${e.basis === "inner" ? "innen" : "außen"})` : "Maß offen"].join(", ");
           const b = get(`bend|${e.medium}|${bspec}`, () => ({ text: `Bogen (aus Richtungswechsel), ${MEDIUM[e.medium].label}`, spec: bspec, group: "Formteile", unit: "Stk", open: d === null }));

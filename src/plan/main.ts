@@ -61,6 +61,7 @@ import { DEVICE_AREAS, PIPE_AREAS, TOOL_AREAS, area, belongs, elementAreas, inAr
 import { mountAreas } from "./areaUi";
 import { drawMany, isMany, wallMap } from "./drawMany";
 import { deviceGlyph, deviceScreenSize, drawElement, drawHandles, drawRoofs, fittingScale, type DrawCtx } from "./draw";
+import { floorEnds, floorOf, linkFloors, neighbours, storeyName, syncFloors } from "./floors";
 import { activeLevel, endTaken, freePorts, portMarker, groundLevel, hasLevels, levelBackground, levelById, levelsOf, looseEnds, onLevel, sameLineKind, type FreePort, type Line, type LooseEnd, levelOfElement } from "./levels";
 import { drawFittingPorts, drawLevelMarks } from "./levelDraw";
 import { connectMessage, connectReport } from "./connect";
@@ -111,6 +112,7 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, 
 
 /* ---------------- Grundaufbau ---------------- */
 const editor = new PlanEditor(emptyPlanProject());
+editor.tidy = syncFloors;
 /** Gemeinsam bearbeiten (Live-Raum), wird am Ende eingerichtet */
 let live: LivePlan | null = null;
 /** Kamera offen: Der Plan darunter ist verdeckt und wird erst beim Schließen neu gezeichnet, sonst ruckelt das Kamerabild */
@@ -607,6 +609,8 @@ function boxSelectPlan(from: Point, to: Point): string[] {
 const template = { pipeKind: "kaelte-saug" as PipeKind, medium: "zuluft" as Medium, ductShape: "rect" as "rect" | "round", fittingKind: "bogen" as FittingKind, deviceKind: "wandgeraet" as DeviceKind, /** Modell des Lieferanten, nur in der Kundenansicht */ model: null as Article | null };
 
 /** Linienzug: Punkte antippen, mit „Fertig“, Doppeltipp auf den letzten Punkt oder Enter abschließen. */
+/** woran eine neue Leitung anschließt; `floor` = Blatt, wenn das Ende in einem anderen Geschoss liegt */
+interface JoinRef { id: string; atStart: boolean; floor?: string }
 class PolylineTool implements PlanTool {
   pts: Point[] = [];
   hover: Point | null = null;
@@ -616,7 +620,7 @@ class PolylineTool implements PlanTool {
   /** „Erweitern“: bestehende Leitung wird weitergezogen (am Ende oder, wenn atStart, am Anfang) */
   extend: { id: string; atStart: boolean } | null = null;
   /** Fortsetzung einer Leitung von einer anderen Ebene (Anfang liegt auf deren freiem Ende) */
-  join: { id: string; atStart: boolean } | null = null;
+  join: JoinRef | null = null;
   /** Bildschirmposition des Mauszeigers (für den mitfahrenden „Setzen“-Knopf) */
   cursor: Point | null = null;
   /** Fangpunkt unter dem Zeiger */
@@ -653,7 +657,7 @@ class PolylineTool implements PlanTool {
     this.pts = [{ ...le.point }];
     this.lastRaw = { ...le.point };
     this.deviceId = null;
-    this.join = { id: le.id, atStart: le.atStart };
+    this.join = { id: le.id, atStart: le.atStart, ...(le.floor ? { floor: le.floor } : {}) };
     updateHintActions();
     render();
   }
@@ -748,7 +752,8 @@ class PolylineTool implements PlanTool {
         });
       }
       this.reset();
-      queueMicrotask(() => { if (currentTool !== "select") setTool("select"); editor.select(ext.id); mouseMenu.meet(ext.id, false); });
+      lastLine = ext.id;
+      if (!climbing) queueMicrotask(() => { if (currentTool !== "select") setTool("select"); editor.select(ext.id); mouseMenu.meet(ext.id, false); });
       return;
     }
     if (this.pts.length >= 2) { nextJoin = this.join; this.create(this.pts, this.deviceId, endId); nextJoin = null; }
@@ -761,6 +766,30 @@ class PolylineTool implements PlanTool {
     this.snap = null;
     updateHintActions();
     render();
+  }
+  /** Geschoss gewechselt, während gezeichnet wird: Die Leitung geht dort an derselben Stelle weiter. false = nichts zu tun */
+  climb(to: string): boolean {
+    const target = editor.project.pages.find((g) => g.id === to), from = editor.page; if (!target?.house || target.house.id !== from.house?.id || !this.pts.length || target === from) return false;
+    let le: LooseEnd | null = null;
+    if (this.pts.length < 2) {
+      // nur durch dieses Geschoss hindurch: unten anschließen und gleich weiter
+      const j = this.join; if (!j?.floor || j.floor === to) { if (this.pts.length && !j) { toast(`Zeichne erst bis zu der Stelle, an der die Leitung ins ${storeyName(target)} geht. Tippe dann noch einmal darauf.`); return true; } return false; }
+      le = this.endOn(j.floor, j.id, j.atStart);
+      this.reset();
+    } else {
+      const end = this.extend ? this.extend.atStart : false; climbing = true;
+      try { this.finish(); } finally { climbing = false; }
+      le = this.endOn(from.id, lastLine, end);
+    }
+    switchPage(to, false);
+    if (!le) { askLater = false; toast("Diese Leitung ist an ihrem Ende schon angeschlossen. Hier beginnt eine neue.", "error"); return true; }
+    this.startFromEnd(le);
+    toast(`${storeyName(target)}: Die Leitung geht hier weiter. Tippe die nächsten Punkte an.`);
+    return true;
+  }
+  private endOn(page: string, id: string, atStart: boolean): LooseEnd | null {
+    const g = editor.project.pages.find((x) => x.id === page), le = g && looseEnds(g, "", false).find((x) => x.id === id && x.atStart === atStart);
+    return le ? { ...le, floor: page } : null;
   }
   removeLast(): void {
     this.pts.pop();
@@ -977,7 +1006,9 @@ function nearestDuctSegment(w: Point): { a: Point; b: Point; duct: Duct } | null
 
 /* ---------------- Ebenen: Fortsetzungen und Begleitleitungen ---------------- */
 /** Fortsetzung, die das nächste neue Rohr / der nächste Kanal bekommt */
-let nextJoin: { id: string; atStart: boolean } | null = null;
+let nextJoin: JoinRef | null = null;
+/** Beim Zeichnen das Geschoss gewechselt: Die Leitung unten wird fertig, ohne nach Begleitleitungen zu fragen. Das kommt am Schluss. */
+let climbing = false, askLater = false, lastLine = "";
 const lineToolKind = (e: Line): "pipe" | "duct" | "cable" => (e.type === "pipe" ? "pipe" : e.medium === "kabel" ? "cable" : "duct");
 /** Freies Leitungsende einer anderen Ebene unter dem Punkt (Bildschirmradius 14 px). */
 function looseEndAt(w: Point, kind?: "pipe" | "duct" | "cable"): LooseEnd | null {
@@ -985,7 +1016,7 @@ function looseEndAt(w: Point, kind?: "pipe" | "duct" | "cable"): LooseEnd | null
   if (!hasLevels(page)) return null;
   const r = 14 / canvas.viewport.scale;
   let best: LooseEnd | null = null, bd = Infinity;
-  for (const le of looseEnds(page, activeLevel(page).id, !kind)) {
+  for (const le of [...looseEnds(page, activeLevel(page).id, !kind), ...(kind && page.house ? floorEnds(editor.project, page, false) : [])]) {
     if (kind && lineToolKind(le.line) !== kind) continue;
     const d = dist(le.point, w);
     if (d <= r && d < bd) { bd = d; best = le; }
@@ -1038,9 +1069,10 @@ function adoptTemplate(src: Line): void {
   if (src.type === "pipe") template.pipeKind = src.kind;
   else if (src.medium !== "kabel") { template.medium = src.medium; template.ductShape = src.shape; }
 }
+const pageOfJoin = (p: PlanProject, j: JoinRef): PlanPage => (j.floor ? p.pages.find((g) => g.id === j.floor) : undefined) ?? active(p);
 /** Neue Fortsetzung übernimmt Maße und Angaben der fortgesetzten Leitung. */
-function adoptFromJoined(e: Line): void {
-  const src = editor.page.elements.find((x) => x.id === e.join?.id);
+function adoptFromJoined(e: Line, join: JoinRef): void {
+  const src = pageOfJoin(editor.project, join).elements.find((x) => x.id === join.id);
   if (!src || (src.type !== "pipe" && src.type !== "duct") || !sameLineKind(src, e)) return;
   e.color = src.color; e.label = src.label; e.material = src.material; e.insulation = src.insulation; e.flow = src.flow;
   e.bundle = src.bundle; e.lane = src.lane;
@@ -1048,26 +1080,30 @@ function adoptFromJoined(e: Line): void {
   if (e.type === "duct" && src.type === "duct") { e.medium = src.medium; e.shape = src.shape; e.width = src.width; e.height = src.height; e.diameter = src.diameter; e.basis = src.basis; }
 }
 /** Begleitleitungen (gleiches Bündel) der fortgesetzten Leitung auf der neuen Bahn weiterführen. */
-function continueBundle(pg: PlanPage, e: Line, join: { id: string; atStart: boolean }): void {
-  const src = pg.elements.find((x) => x.id === join.id);
+function continueBundle(pg: PlanPage, e: Line, join: JoinRef, from = pg): void {
+  const src = from.elements.find((x) => x.id === join.id);
   if (!src || (src.type !== "pipe" && src.type !== "duct") || !src.bundle) return;
   const level = e.level;
-  for (const m of pg.elements.slice()) {
+  for (const m of from.elements.slice()) {
     if (m.id === src.id || (m.type !== "pipe" && m.type !== "duct") || m.bundle !== src.bundle) continue;
-    if (levelById(pg, m.level).id !== levelById(pg, src.level).id) continue;
+    if (levelById(from, m.level).id !== levelById(from, src.level).id) continue;
     // nur, wenn das passende Ende noch frei ist
-    if (pg.elements.some((x) => (x.type === "pipe" || x.type === "duct") && x.join?.id === m.id && x.join.atStart === join.atStart)) continue;
+    if (from !== pg ? endTaken(from, m, join.atStart) : pg.elements.some((x) => (x.type === "pipe" || x.type === "duct") && x.join?.id === m.id && x.join.atStart === join.atStart)) continue;
     const copy = structuredClone(m) as Line;
     copy.id = newId(m.type === "pipe" ? "r" : "k");
     copy.points = e.points.map((q) => ({ ...q }));
-    copy.join = { id: m.id, atStart: join.atStart };
+    copy.join = from === pg ? { id: m.id, atStart: join.atStart } : null;
+    delete copy.floors;
+    // anderes Geschoss: Die Begleitleitungen verbindet `syncFloors`, Höhen und gemeinsame Strecken gelten nur unten
+    if (from !== pg) { copy.heights = { ...copy.heights, start: null, end: null, vertical: null }; delete copy.slope; delete copy.along; delete copy.over; }
     copy.level = level;
     if (copy.type === "pipe") { copy.deviceId = null; copy.endDeviceId = null; }
     pg.elements.push(copy);
   }
 }
 let mouseMenu: ReturnType<typeof setupMouseMenu>;
-function afterLineCreated(e: Line, joined: boolean): void {
+function afterLineCreated(e: Line, joined: boolean, floor = false): void {
+  if (joined && floor) { toast(`Weitergeführt${e.bundle ? ", mit allem, was mitläuft" : ""}. Das senkrechte Stück zwischen den Geschossen zählt zur Länge.`); return; }
   if (joined) {
     if (e.bundle) toast("Fortgesetzt: Begleitleitungen wurden mit auf die neue Ebene geführt. Das senkrechte Stück zählt zur Länge.");
     else toast("Fortgesetzt: Das senkrechte Stück zwischen den Ebenen zählt zur Länge.");
@@ -1313,6 +1349,14 @@ const netUi = setupNetUi({
     setTool(tid);
     (tools[tid] as PolylineTool).startFromEnd(le);
   },
+  climb: (ref, to) => {
+    const e = editor.findElement(ref.id); if (e?.type !== "pipe" && e?.type !== "duct") return;
+    const le = looseEnds(editor.page, "", false).find((x) => x.id === ref.id && x.atStart === ref.atStart), from = editor.page.id; if (!le) return;
+    const tid = lineToolKind(e); adoptTemplate(e); switchPage(to, false); setTool(tid);
+    (tools[tid] as PolylineTool).startFromEnd({ ...le, floor: from });
+    toast(`${storeyName(editor.page)}: Die Leitung geht hier weiter. Tippe die nächsten Punkte an.`);
+  },
+  goFloor: (id) => switchPage(id, false),
   help: (id) => { planCmdHelp = id; renderPanel(); if (id) panelHost.scrollTop = 0; },
   isTouch: () => document.documentElement.classList.contains("m"),
 });
@@ -1375,7 +1419,11 @@ floatSet.addEventListener("click", () => { const t = tools[currentTool]; if (t i
 const floatEdit = h("div", { class: "pl-float pl-float-edit", id: "pl-float-edit", role: "toolbar", "aria-label": "Leitung bearbeiten" });
 floatEdit.hidden = true;
 floatEdit.addEventListener("pointerdown", (e) => e.stopPropagation());
-$("pl-canvas-host").append(floatSet, floatEdit);
+/** neben „Setzen“: gleich ins Geschoss darüber oder darunter weiter */
+const floatFloor = h("div", { class: "pl-float pl-float-edit", id: "pl-float-floor", role: "toolbar", "aria-label": "Im anderen Geschoss weiter" });
+floatFloor.hidden = true;
+floatFloor.addEventListener("pointerdown", (e) => e.stopPropagation());
+$("pl-canvas-host").append(floatSet, floatFloor, floatEdit);
 let floatSetPos: Point | null = null;
 const floatSizes = new WeakMap<HTMLElement, { key: string; w: number; h: number }>();
 function updateFloats(): void {
@@ -1395,8 +1443,19 @@ function updateFloats(): void {
     const want = { x: c.x + 22, y: c.y + 22 };
     const near = floatSetPos && c.x > floatSetPos.x - 50 && c.x < floatSetPos.x + size(floatSet).w + 20 && c.y > floatSetPos.y - 50 && c.y < floatSetPos.y + size(floatSet).h + 20;
     if (!floatSetPos || !near) floatSetPos = clamp(want, floatSet);
+    const nb = editor.page.house && (t.pts.length > 1 || t.join?.floor) ? neighbours(editor.project, editor.page) : {}, key = [nb.up, nb.down].map((g) => (g ? g.id + g.name : "")).join("|");
+    floatFloor.hidden = key === "|";
+    if (floatFloor.dataset.key !== key) {
+      floatFloor.dataset.key = key;
+      floatFloor.replaceChildren(...([["↑", nb.up], ["↓", nb.down]] as const).flatMap(([s, g]) => { if (!g) return []; const b = h("button", { type: "button", "data-floor": s === "↑" ? "up" : "down", text: `${s} ${storeyName(g)}`, title: `Leitung hier ins Geschoss „${storeyName(g)}“ weiterführen` }); b.addEventListener("click", () => { const q = tools[currentTool]; if (q instanceof PolylineTool) q.climb(g.id); }); return [b]; }));
+    }
+    if (!floatFloor.hidden) {
+      // beide zusammen im Bild halten: darunter, sonst darüber
+      const S = size(floatSet), F = size(floatFloor); floatSetPos = { x: Math.max(4, Math.min(floatSetPos.x, W - Math.max(S.w, F.w) - 4)), y: Math.max(4, Math.min(floatSetPos.y, H - S.h - F.h - 10)) };
+      floatFloor.style.left = `${floatSetPos.x}px`; floatFloor.style.top = `${floatSetPos.y + S.h + 6}px`;
+    }
     floatSet.style.left = `${floatSetPos.x}px`; floatSet.style.top = `${floatSetPos.y}px`;
-  } else { floatSet.hidden = true; floatSetPos = null; }
+  } else { floatSet.hidden = true; floatFloor.hidden = true; floatSetPos = null; }
   // 2. Angetipptes Element (Auswahl-Werkzeug): „Löschen“ und bei Leitungen „Erweitern“
   const e = currentTool === "select" && !editor.multi.length ? editor.findElement(editor.selection) : undefined;
   if (!e || e.type === "edev" || locked(e) || viewOnly() || netUi.popOpen() || tilt.active) { floatEdit.hidden = true; floatEdit.replaceChildren(); delete floatEdit.dataset.key; return; }
@@ -1446,7 +1505,9 @@ function extendSelected(): void {
   const e = editor.findElement(editor.selection);
   if (!e || (e.type !== "pipe" && e.type !== "duct") || locked(e)) return;
   const a = floatAnchor ?? e.points[e.points.length - 1];
-  const atStart = dist(a, e.points[0]) < dist(a, e.points[e.points.length - 1]);
+  let atStart = dist(a, e.points[0]) < dist(a, e.points[e.points.length - 1]);
+  // dieses Ende geht schon in einem anderen Geschoss weiter: das andere nehmen
+  if (floorOf(e, atStart)) { if (floorOf(e, !atStart)) { toast("Beide Enden gehen schon in einem anderen Geschoss weiter."); return; } atStart = !atStart; }
   const tid: ToolId = e.type === "pipe" ? "pipe" : e.medium === "kabel" ? "cable" : "duct";
   if (e.type === "pipe") template.pipeKind = e.kind; else if (e.medium !== "kabel") { template.medium = e.medium; template.ductShape = e.shape; }
   setTool(tid);
@@ -1503,7 +1564,7 @@ function addElement(label: string, e: PlanElement): void {
   const st = editor.page.layers[l];
   const wasOff = !st.visible || st.locked;
   if (hasLevels(editor.page)) e.level = activeLevel(editor.page).id;
-  if ((e.type === "pipe" || e.type === "duct") && nextJoin) { e.join = nextJoin; adoptFromJoined(e); }
+  if ((e.type === "pipe" || e.type === "duct") && nextJoin) { if (!nextJoin.floor) e.join = nextJoin; adoptFromJoined(e, nextJoin); }
   const join = (e.type === "pipe" || e.type === "duct") ? nextJoin : null;
   nextJoin = null;
   editor.commit(label, (p) => {
@@ -1511,12 +1572,18 @@ function addElement(label: string, e: PlanElement): void {
     pg.elements.push(e);
     pg.layers[l] = { visible: true, locked: false };
     // Begleitleitungen der fortgesetzten Leitung auf derselben neuen Bahn mitführen
-    if (join && (e.type === "pipe" || e.type === "duct")) continueBundle(pg, e, join);
+    if (join && (e.type === "pipe" || e.type === "duct")) {
+      continueBundle(pg, e, join, pageOfJoin(p, join));
+      if (join.floor) linkFloors(p, { page: join.floor, id: join.id, atStart: join.atStart }, { page: pg.id, id: e.id, atStart: true });
+    }
     // Standard „Doppelleitung“: beide Rohre in einem Zug
     else if (e.type === "pipe" && e.kind === "kaelte-saug" && sizes().twin) { addCompanions(p, e.id, "kaelte-fluessig", { second: true, refr: false, duct: false, cond: false, elec: false }, sized); markTwins(p, e.id, true); }
     if (e.type === "pipe") growOutdoor(pg);
   });
-  if (e.type === "pipe" || e.type === "duct") afterLineCreated(e, !!join);
+  if (e.type === "pipe" || e.type === "duct") lastLine = e.id;
+  if (climbing) { askLater ||= !join; return; }
+  if (e.type === "pipe" || e.type === "duct") afterLineCreated(e, !!join && !askLater, !!join?.floor);
+  askLater = false;
   if (e.type === "device") afterDevicePlaced(e);
   editor.select(e.id);
   // Nach dem Anlegen zurück auf „Auswählen“, damit ein weiterer Klick nichts Neues setzt
@@ -1619,7 +1686,7 @@ function render(): void {
   netOnce();
   if (el && inEl) { drawTags(g, dctx); drawGhosts(g, dctx); }
   if (netUi.on && page.layers.gebaeude.visible) drawPasses(g, dctx, lvl.id);
-  if (hasLevels(page)) drawLevelMarks(g, page, lvl.id, vp, { highlight: currentTool === "select" || currentTool === "pipe" || currentTool === "duct" || currentTool === "cable" });
+  if (hasLevels(page)) drawLevelMarks(g, page, lvl.id, vp, { highlight: currentTool === "select" || currentTool === "pipe" || currentTool === "duct" || currentTool === "cable", ...(page.house ? { floors: { ends: currentTool === "pipe" || currentTool === "duct" || currentTool === "cable" ? floorEnds(editor.project, page).filter((le) => lineToolKind(le.line) === currentTool && !(tools[currentTool] as PolylineTool).pts.length) : [], name: (id) => { const x = editor.project.pages.find((q) => q.id === id); return x ? storeyName(x) : ""; } } } : {}) });
   if (currentTool === "select" || currentTool === "duct") drawFittingPorts(g, page, lvl.id, vp);
   drawConnectMarks(g);
   netUi.over(g, dctx, lvl.id);
@@ -1926,13 +1993,13 @@ function pagesSection(): HTMLElement {
     h("div", { class: "field" }, h("label", { for: "pl-page-name", text: "Name des Blatts" }), name), h("div", { class: "edge-actions" }, del));
 }
 
-function switchPage(id: string): void {
+function switchPage(id: string, fit = true): void {
   if (editor.project.activePageId === id) return;
   editor.project.activePageId = id; // Blattwechsel ist kein Rückgängig-Schritt
   editor.selection = null;
   pendingCalibration = null;
   editor.notify();
-  fitAll();
+  if (fit) fitAll();
 }
 
 const fileBg = h("input", { type: "file", id: "pl-file-bg", accept: ACCEPT_PLAN, hidden: "" });
@@ -3005,7 +3072,7 @@ onSave(async () => { if (!ownLoaded || live?.session || live?.previewing) return
 /* ---------------- Gebäudeplanung: Geschosse als Blätter, erst laden, wenn eins dazugehört ---------------- */
 let house: import("./houseLink").HouseLink | null = null, houseLoad: Promise<import("./houseLink").HouseLink> | null = null;
 const loadHouse = () => (houseLoad ??= import("./houseLink").then((m) => (house = m.setupHouseLink({
-  editor, toast, host: $("pl-canvas-host"), paused: () => !!live?.session || !!live?.previewing || !!partner(), fit: () => { shownAsset = ""; render(); fitAll(); }, go: (id) => { finishLine(); switchPage(id); },
+  editor, toast, host: $("pl-canvas-host"), paused: () => !!live?.session || !!live?.previewing || !!partner(), fit: () => { shownAsset = ""; render(); fitAll(); }, go: (id) => { const t = tools[currentTool]; if (t instanceof PolylineTool && t.climb(id)) return; const same = editor.page.house && editor.project.pages.find((g) => g.id === id)?.house?.id === editor.page.house.id; finishLine(); switchPage(id, !same); },
   save: async () => { clearTimeout(saveTimer); house?.stamp(); await autosavePlan({ project: editor.project, assets: editor.assets }); house?.push(); }, download: () => save(),
 }))));
 function finishLine(): void { const t = tools[currentTool]; if (t instanceof PolylineTool && t.pts.length) t.finish(); }

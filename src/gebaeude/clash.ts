@@ -2,7 +2,7 @@
 import type { Point } from "../viewport";
 import { defOf, itemName, opsOf, shapeKey } from "./catalog";
 import { solidsOf, type Solid } from "./kit";
-import { axis, dist, floorHoles, isStair, itemQuad, itemWorld, level, onWall, openingSpans, outerWalls, overlap, segDist, stair, underRoof, wallQuad } from "./geo";
+import { axis, dist, floorHoles, isStair, itemQuad, itemWorld, level, onWall, openingSpans, outerWalls, overlap, roofLight, segDist, stair, underRoof, wallQuad } from "./geo";
 import { above, clearHeight, elevation, storeyOf, wallLen, type House, type Item, type Opening, type PlanLine, type Wall } from "./model";
 import { openingName, swing } from "./openings";
 
@@ -134,9 +134,11 @@ function ptIn(p: Point, P: Point[]): boolean { let c = false; for (let i = 0, j 
 /** Leitungen aus dem Leitungsplan gegen Einrichtung, Türen, Fenster und einander */
 function lineClashes(h: House, B: Box[], out: Clash[]): void {
   const seen = new Set<string>(), push = (c: Clash) => { if (seen.has(c.id) || out.length >= 400) return; seen.add(c.id); out.push(c); }, storeyAt = (z: number) => { let s = h.storeys[0]; for (const x of h.storeys) if (elevation(h, x.id) - 50 <= z) s = x; return s.id; };
-  const seg = h.lines.flatMap((l) => l.pts.slice(1).map((b, i) => ({ l, a: l.pts[i], b, r: lineHalf(l), i }))), ends = (l: PlanLine) => [l.pts[0], l.pts[l.pts.length - 1]];
+  // im Kabelkanal zählt der Kanal, nicht jede Leitung darin
+  const own = (k: string) => k.replace(/\.\d+$/, ""), seg = h.lines.flatMap((l) => l.pts.slice(1).map((b, i) => ({ l, a: l.pts[i], b, r: lineHalf(l), i }))), ends = (l: PlanLine) => [l.pts[0], l.pts[l.pts.length - 1]];
+  const trays = seg.filter((s) => s.l.sort === "kabel" && !s.l.round), inTray = (l: PlanLine, at: P3) => !!l.tray && trays.some((t) => own(t.l.id) === l.tray && segSeg(t.a, t.b, at, at).d < Math.hypot(t.l.w, t.l.h) / 2 + 5);
   for (const s of seg) {
-    const strip = quad3(s.a, s.b, s.r), z0 = Math.min(s.a[2], s.b[2]) - s.r, z1 = Math.max(s.a[2], s.b[2]) + s.r, m: Point = { x: (s.a[0] + s.b[0]) / 2, y: (s.a[1] + s.b[1]) / 2 }, half = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]) / 2 + s.r;
+    if (s.l.tray && inTray(s.l, [(s.a[0] + s.b[0]) / 2, (s.a[1] + s.b[1]) / 2, (s.a[2] + s.b[2]) / 2])) continue; const strip = quad3(s.a, s.b, s.r), z0 = Math.min(s.a[2], s.b[2]) - s.r, z1 = Math.max(s.a[2], s.b[2]) + s.r, m: Point = { x: (s.a[0] + s.b[0]) / 2, y: (s.a[1] + s.b[1]) / 2 }, half = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]) / 2 + s.r;
     for (const b of B) {
       if (dist(b.c, m) > b.r + half || b.z0 > z1 - 5 || b.z1 < z0 + 5 || !overlap(strip, b.q, 5)) continue;
       // Anschluss: eine Leitung darf in ihrem Gerät enden
@@ -151,8 +153,8 @@ function lineClashes(h: House, B: Box[], out: Clash[]): void {
   }
   if (seg.length > 1500) return;
   for (let i = 0; i < seg.length; i++) for (let k = i + 1; k < seg.length; k++) {
-    const a = seg[i], b = seg[k]; if (a.l === b.l || Math.min(a.a[0], a.b[0]) - a.r > Math.max(b.a[0], b.b[0]) + b.r || Math.max(a.a[0], a.b[0]) + a.r < Math.min(b.a[0], b.b[0]) - b.r) continue;
-    const g = segSeg(a.a, a.b, b.a, b.b), need = (a.l.round ? a.l.w : a.l.h) / 2 + (b.l.round ? b.l.w : b.l.h) / 2; if (g.d > need - 4) continue;
+    const a = seg[i], b = seg[k]; if (a.l === b.l ||  Math.min(a.a[0], a.b[0]) - a.r > Math.max(b.a[0], b.b[0]) + b.r || Math.max(a.a[0], a.b[0]) + a.r < Math.min(b.a[0], b.b[0]) - b.r) continue;
+    const g = segSeg(a.a, a.b, b.a, b.b), need = (a.l.round ? a.l.w : a.l.h) / 2 + (b.l.round ? b.l.w : b.l.h) / 2; if (g.d > need - 4 || inTray(a.l, g.at) || inTray(b.l, g.at)) continue;
     if ([...ends(a.l), ...ends(b.l)].some((p) => Math.hypot(p[0] - g.at[0], p[1] - g.at[1], p[2] - g.at[2]) < need + 120)) continue;
     push({ id: `ll:${[a.l.id, b.l.id].sort().join(":")}`, level: "fehler", title: `${a.l.name} und ${b.l.name} kreuzen sich auf gleicher Höhe`, text: "Lege eine der beiden Leitungen im Leitungsplan höher oder tiefer.", ids: [a.l.id, b.l.id], storey: storeyAt(g.at[2]), at: { x: g.at[0], y: g.at[1], z: g.at[2] } });
   }
@@ -167,7 +169,7 @@ export function advice(h: House): Clash[] {
     for (const r of lv.rooms) {
       const F = lv.faces.filter((f) => f.room === r), on = h.openings.filter((o) => F.some((f) => f.wall.id === o.wall && f.side && segDist(onWall(f.wall, o.s), f.p0, f.p1) < f.wall.t / 2 + 5)), at = { ...r.center, z: e }, has = (k: string) => on.some((o) => o.kind === k), open = F.some((f) => f.wall.type === "trenner") || lv.walls.some((w) => w.type === "trenner" && segDist(r.center, w.a, w.b) < 1e9 && r.pts.some((p) => segDist(p, w.a, w.b) < 30));
       if (!open && !has("tuer") && !has("durchgang") && !has("tor") && !on.some((o) => ["boden2", "hebeschiebe"].includes(o.style)) && r.area > 0.8) out.push({ id: `tuer:${r.key}`, level: "hinweis", title: `${r.name} hat keine Tür`, text: "Der Raum ist rundum geschlossen.", ids: [], storey: st.id, at });
-      const u = r.info?.use; if (u && ["wohnen", "schlafen", "kind", "buero", "kueche", "essen"].includes(u) && !open) { const g = on.filter((o) => o.kind === "fenster" && outer.has(o.wall)).reduce((s, o) => s + (o.w * o.h) / 1e6, 0), roofWin = h.roofs.some((q) => q.storey === st.id && q.parts.some((p) => p.kind !== "pv")); if (!roofWin && g < r.area / 8) out.push({ id: `licht:${r.key}`, level: "hinweis", title: `${r.name} bekommt wenig Tageslicht`, text: `Fenster ${g.toLocaleString("de-DE", { maximumFractionDigits: 1 })} m² bei ${r.area.toLocaleString("de-DE", { maximumFractionDigits: 1 })} m² Fläche. Viele Landesbauordnungen verlangen etwa ein Achtel.`, ids: [], storey: st.id, at }); }
+      const u = r.info?.use; if (u && ["wohnen", "schlafen", "kind", "buero", "kueche", "essen"].includes(u) && !open) { const g = on.filter((o) => o.kind === "fenster" && outer.has(o.wall)).reduce((s, o) => s + (o.w * o.h) / 1e6, 0) + roofLight(h, st.id, r); if (g < r.area / 8) out.push({ id: `licht:${r.key}`, level: "hinweis", title: `${r.name} bekommt wenig Tageslicht`, text: `Fenster ${g.toLocaleString("de-DE", { maximumFractionDigits: 1 })} m² bei ${r.area.toLocaleString("de-DE", { maximumFractionDigits: 1 })} m² Fläche. Viele Landesbauordnungen verlangen etwa ein Achtel.`, ids: [], storey: st.id, at }); }
     }
     for (const it of h.items) if (it.storey === st.id && isStair(it.def)) { const s = stair(it), step = 2 * s.rise + s.going, up = above(h, st.id); if (s.rise > 200 || s.going < 230) out.push({ id: `treppe:${it.id}`, level: "hinweis", title: "Treppe ist sehr steil", text: `Steigung ${Math.round(s.rise)} mm, Auftritt ${Math.round(s.going)} mm, Schrittmaß ${Math.round(step)} mm. Bequem sind 590 bis 650 mm.`, ids: [it.id], storey: st.id, at: { x: it.x, y: it.y, z: e } }); if (up && Math.abs(it.z + it.h - st.h) > 15) out.push({ id: `th:${it.id}`, level: "hinweis", title: "Treppe endet nicht auf dem Boden darüber", text: `Es fehlen oder überstehen ${cm(Math.abs(it.z + it.h - st.h))}.`, ids: [it.id], storey: st.id, at: { x: it.x, y: it.y, z: e }, fix: { label: "Höhe anpassen", run: (x) => { const t = x.items.find((q) => q.id === it.id); if (t) t.h = st.h - t.z; } } }); }
   }

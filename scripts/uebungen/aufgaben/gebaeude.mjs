@@ -39,10 +39,51 @@ export const verbunden = {
       tu: async (k) => { await k.klick("#pl-own-part"); await k.warte(500); const b = await k.bild({ marken: ["#pl-own-part", "#pl-house-bar"], ausschnitt: [0, 0, 1440, 860] }); await k.page.setInputFiles("#own-part-file", k.abgelegt("lochplatte.step")); await k.page.waitForFunction(() => !document.getElementById("pl-own-win"), null, { timeout: 60000 }); return b; } },
     { t: "Tipp ins Wohnzimmer. Das Teil steht in echter Größe im Plan. Mit [Fertig] ist es übernommen.",
       tu: async (k) => { await k.tipp(await planMm(k, 3500, 2500)); await k.warte(700); const n = await k.page.evaluate(() => window.__plan.editor.page.elements.filter((e) => e.part).length); k.pruefe("eigenes Teil im Plan", n === 1, n); const b = await k.bild({ marken: [k.finde("Fertig")], ausschnitt: [160, 40, 1280, 800] }); await k.knopf("Fertig"); return b; } },
+    { t: "Tipp auf [Klimaleitung] und [Punkt für Punkt]. Beginn im Wohnzimmer und setz den zweiten Punkt an die Wand. Mit **Dachgeschoss** geht die Leitung dort nach oben, und du zeichnest gleich weiter. Mit Enter ist sie fertig.",
+      tu: async (k) => { await k.page.locator('[data-ptool="pipe"]').first().click(); await k.warte(400); await k.page.getByText("Punkt für Punkt").first().click(); await k.warte(400); await k.tipp(await planMm(k, 3000, 3600)); await k.tipp(await planMm(k, 5400, 3600)); const hoch = '#pl-float-floor [data-floor="up"]'; const b = await k.bild({ marken: [hoch], ausschnitt: [160, 40, 1280, 800] }); await k.klick(hoch); await k.warte(700); await k.tipp(await planMm(k, 5400, 5200)); await k.taste("Enter"); await k.warte(500); const n = await k.page.evaluate(() => window.__plan.editor.project.pages.filter((g) => g.elements.some((e) => e.type === "pipe" && e.floors)).length); k.pruefe("Leitung in zwei Geschossen", n === 2, n); return b; } },
     { t: "Mit [Gebäude] gehst du zurück. Das Teil steht auch hier, in 2D und in 3D.",
       tu: async (k) => { const b = await k.bild({ marken: [".pl-house-back"], ausschnitt: [160, 40, 1280, 800] }); await k.klick(".pl-house-back"); await k.page.waitForURL(/gebaeude/, { timeout: 30000 }); await k.page.waitForFunction(() => window.__gb?.S.h.items.some((i) => i.def.startsWith("part:")), null, { timeout: 40000 }); await k.warte(1500); k.zielbild = await k.bild({ ausschnitt: [240, 180, 880, 560], form: 560 / 480 }); return b; } },
   ],
-  geschafft: ["Das Haus ist in beiden Bereichen dasselbe.", "Deine Lochplatte steht im Leitungsplan und im Gebäude."],
-  weiter: "Zeichne im Leitungsplan eine Klimaleitung und geh zurück ins Gebäude. Sie läuft dort in 3D an der Wand entlang.",
+  geschafft: ["Das Haus ist in beiden Bereichen dasselbe.", "Deine Lochplatte steht im Leitungsplan und im Gebäude.", "Eine Leitung läuft durch beide Geschosse."],
+  weiter: "Leg im Leitungsplan einen Kabelkanal über die Leitung und geh zurück ins Gebäude. Dort liegt sie auch in 3D im Kanal.",
 };
-export default [zimmer, verbunden];
+const wegklicken = (k) => k.page.evaluate(() => document.activeElement?.blur?.());
+export const fertigung = {
+  id: "fertigungsstrasse", bereich: "Gebäudeplanung", stufe: 2, seite: "gebaeude.html", neu: ["Hallen, Hochhäuser und ganze Fertigungsstraßen planen"],
+  titel: "Schafft die Fertigung genug?",
+  ziel: "Du öffnest eine fertige Halle mit Maschinen, verlangst mehr Teile am Tag und behebst den Engpass mit einem Klick.",
+  daten: [["Halle", "Beispiel „Fertigungsstraße“"], ["Gebraucht am Tag", "erst 90, dann 150 Stück"]],
+  schritte: [
+    { t: "Wähl beim Öffnen [Fertigungsstraße]. Die Halle steht mit zehn Arbeitsplätzen da.",
+      tu: async (k) => { const b = await k.bild({ marken: ['[data-start="fertigung"]'], ausschnitt: [160, 60, 1120, 740] }); await k.klick('[data-start="fertigung"]'); await k.warte(1800); return b; } },
+    { t: "Wechsel oben ins Register [Einrichten] und wähl [Fertigungsstraße]. Oben steht, wie viele Teile am Tag fertig werden und welcher Platz am langsamsten ist.",
+      tu: async (k) => { await k.page.locator('[data-ribbon="fit"]').first().click(); await k.warte(300); await k.klick("#gb-flow"); await k.warte(600); const t = await k.page.locator("#gb-flow-win").innerText(); k.pruefe("Zeiten passen", /Die Zeiten passen/.test(t) && /Lackierkabine/.test(t), t.slice(0, 120)); return k.bild({ marken: ["#gb-flow", "#gb-flow-win .gb-flow-head"], ausschnitt: [160, 40, 1280, 800] }); } },
+    { t: "Trag bei **Gebraucht am Tag** 150 ein. Jetzt fehlen Teile, und die Lackierkabine ist zu langsam.",
+      tu: async (k) => { await k.feld("#gb-demand", "150"); await wegklicken(k); await k.warte(700); const t = await k.page.locator("#gb-flow-win").innerText(); k.pruefe("zu langsam", /Es fehlen \d+ Stück/.test(t), t.slice(0, 120)); return k.bild({ marken: ["#gb-demand"], ausschnitt: [160, 40, 1280, 800] }); } },
+    { t: "Tipp bei der Lackierkabine auf [Noch einen Platz dazu]. Die Zeiten passen wieder.",
+      tu: async (k) => { const z = k.page.locator("#gb-flow-win .gb-fix").first(); await z.scrollIntoViewIfNeeded(); const b = await k.bild({ marken: [z], ausschnitt: [160, 40, 1280, 800] }); await z.click(); await k.warte(700); const t = await k.page.locator("#gb-flow-win").innerText(); k.pruefe("Zeiten passen wieder", /Die Zeiten passen/.test(t), t.slice(0, 120)); return b; } },
+    { t: "Mit [In 3D laufen lassen] siehst du, wie die Teile von Maschine zu Maschine wandern.",
+      tu: async (k) => { await k.page.locator("#gb-flow-3d").scrollIntoViewIfNeeded(); const b = await k.bild({ marken: ["#gb-flow-3d"], ausschnitt: [160, 40, 1280, 800] }); await k.klick("#gb-flow-3d"); await k.warte(2200); await zu(k); await k.warte(900); k.zielbild = await k.bild({ ausschnitt: [240, 180, 880, 560], form: 560 / 480 }); return b; } },
+  ],
+  geschafft: ["150 Stück am Tag sind möglich.", "Der Engpass ist weg, und du weißt, welcher Platz als Nächstes knapp wird."],
+  weiter: "Tipp einen Platz an und trag deine eigenen Zeiten ein. Die Vorgaben sind Beispielwerte, miss sie an der echten Maschine.",
+};
+export const pruefen = {
+  id: "haus-pruefen", bereich: "Gebäudeplanung", stufe: 1, seite: "gebaeude.html", neu: ["Bilder wie Fotos und fremde Pläne öffnen"],
+  titel: "Haus prüfen und fotografieren",
+  ziel: "Du lässt ein Haus prüfen, machst ein Bild wie ein Foto davon und speicherst den Plan für andere Programme.",
+  daten: [["Haus", "Beispiel „Einfamilienhaus“"], ["Ergebnis", "1 Foto, 1 IFC-Datei"]],
+  schritte: [
+    { t: "Wähl beim Öffnen [Einfamilienhaus].",
+      tu: async (k) => { const b = await k.bild({ marken: ['[data-start="haus"]'], ausschnitt: [160, 60, 1120, 740] }); await k.klick('[data-start="haus"]'); await k.warte(1500); return b; } },
+    { t: "Wechsel oben ins Register [Auswerten] und wähl [Alles prüfen]. Die Liste sagt dir, was passt, was fehlt und wer es am Ende bestätigen muss.",
+      tu: async (k) => { await k.page.locator('[data-ribbon="calc"]').first().click(); await k.warte(300); await k.klick("#gb-check"); await k.warte(900); k.pruefe("Liste", (await k.page.locator("#gb-check-win").innerText()).length > 200); const b = await k.bild({ marken: ["#gb-check"], ausschnitt: [160, 40, 1280, 800] }); await zu(k); return b; } },
+    { t: "Wähl [Foto]. Such dir das Licht aus, zum Beispiel [Abendsonne], und bei **Blick** „Von außen“. Dann speicher das Bild.",
+      tu: async (k) => { await k.klick("#gb-shot"); await k.page.waitForSelector("#gb-photo-save:not([disabled])", { timeout: 60000 }); const lang = { timeout: 60000 }; await k.finde("Abendsonne", "#gb-photo-win").click(lang); await k.page.locator("#gb-photo-win select").selectOption({ label: "Von außen" }, lang); await k.page.waitForFunction(() => Number(document.querySelector("#gb-photo-win canvas")?.dataset.k) >= 16, null, { timeout: 90000 }); const b = await k.bild({ marken: [k.finde("Abendsonne", "#gb-photo-win"), "#gb-photo-save"], ausschnitt: [160, 40, 1280, 800] }); const d = await k.laden(() => k.page.locator("#gb-photo-save").click(lang)); k.pruefe("Bilddatei", /\.(jpe?g|png)$/.test(d.name), d.name); k.zielbild = await k.bild({ ausschnitt: [380, 120, 700, 600], form: 560 / 480 }); await zu(k); return b; } },
+    { t: "Wähl [IFC und DXF] und speicher die IFC-Datei. Damit arbeiten Architekten und Statiker weiter. Solche Dateien öffnest du genauso auch hier.",
+      tu: async (k) => { await k.klick("#gb-ifc"); await k.warte(500); const s = k.page.locator(".gb-win:visible button").filter({ hasText: /IFC/ }).first(); const b = await k.bild({ marken: ["#gb-ifc", s], ausschnitt: [160, 40, 1280, 800] }); const d = await k.laden(() => s.click()); k.pruefe("IFC-Datei", /\.ifc$/.test(d.name), d.name); await zu(k); return b; } },
+  ],
+  geschafft: ["Du kennst die offenen Punkte von deinem Haus.", "Foto und IFC-Datei liegen in deinen Downloads."],
+  weiter: "Die Prüfung ist eine Vorprüfung. Bauantrag, Statik und Energienachweis macht am Ende immer ein Fachbüro.",
+};
+export default [zimmer, verbunden, pruefen, fertigung];

@@ -7,9 +7,10 @@ import { unpackTriangles } from "../ownPartMesh";
 import type { Point } from "../viewport";
 import { buildGround, buildLines, buildStorey, hitAt, setDoor, type Built, type Hit, special } from "./build3d";
 import { CATALOG, colorsOf, defOf, figure, opsOf, shapeKey, type Body, partVersion } from "./catalog";
-import { isStair, itemWorld, level, onWall, stair } from "./geo";
+import { hilly, itemBase, lift, terrainZ, isStair, itemWorld, level, onWall, stair } from "./geo";
 import { geometryOf, materialOf, surface, type Geo } from "./mesh";
 import { elevation, storeyOf, type House, type Item } from "./model";
+import { Flow3 } from "./flow3d";
 import type { Crowd } from "./people";
 
 export type ShowMode = "haus" | "offen" | "schnitt";
@@ -34,6 +35,7 @@ export class View3 {
   private storeys = new Map<string, { key: string; b: Built; items: THREE.Group; itemKey: string }>(); private ground: THREE.Group | null = null; private groundKey = ""; private sunKey = ""; private lines: THREE.Group | null = null; private lineKey = "";
   private sun = new THREE.DirectionalLight("#fff4e2", 2.6); private hemi = new THREE.HemisphereLight("#eef5fb", "#c4c0b8", 1.2); private lamps: THREE.PointLight[] = []; private marks = new THREE.Group(); private sky = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: false, toneMapped: false, uniforms: { a: { value: new THREE.Color() }, b: { value: new THREE.Color() } }, vertexShader: "varying vec3 v; void main(){ v=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }", fragmentShader: "varying vec3 v; uniform vec3 a; uniform vec3 b; void main(){ float t=pow(clamp(normalize(v).z*1.25,0.0,1.0),0.6); gl_FragColor=linearToOutputTexel(vec4(mix(b,a,t),1.0)); }" })); private people = new Map<string, PersonMesh>(); private ghost: THREE.Group | null = null;
   private h: House | null = null; private s: ViewState | null = null; private dirty = true; private raf = 0; private last = 0; private slow = 0; private ratio = 1; private maxRatio = 1; private ray = new THREE.Raycaster(); private fly: { t: number; p0: THREE.Vector3; p1: THREE.Vector3; q0: THREE.Vector3; q1: THREE.Vector3 } | null = null;
+  readonly flow = new Flow3();
   walk: { x: number; y: number; z: number; yaw: number; pitch: number; keys: Set<string>; joy: Point; storey: string } | null = null;
   /** Dauer der letzten Bilder in ms */ frames: number[] = []; visible = true; onWalk: (storey: string) => void = () => {}; onFrame: () => void = () => {};
   constructor(private host: HTMLElement, readonly crowd: Crowd) {
@@ -41,20 +43,28 @@ export class View3 {
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.shadowMap.autoUpdate = false; r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 1.02; this.maxRatio = this.ratio = Math.min(2, devicePixelRatio || 1); r.setPixelRatio(this.ratio);
     r.domElement.className = "gb-gl"; r.domElement.setAttribute("aria-label", "3D-Ansicht vom Gebäude"); host.append(r.domElement);
     const pm = new THREE.PMREMGenerator(r); this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; this.scene.environmentIntensity = 0.42; pm.dispose();
-    this.camera.up.set(0, 0, 1); this.camera.position.set(14000, -17000, 13000);
+    this.scene.add(this.flow.group); this.camera.up.set(0, 0, 1); this.camera.position.set(14000, -17000, 13000);
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 40; this.sky.renderOrder = -10; this.sky.frustumCulled = false; this.sky.onBeforeRender = (_r, _s, cam) => { this.sky.position.copy(cam.position); }; this.sky.scale.setScalar(5000); this.scene.fog = new THREE.Fog("#dfeaf0", 60000, 230000); this.scene.add(this.sky, this.sun, this.sun.target, this.hemi, this.marks);
     const c = (this.controls = new OrbitControls(this.camera, r.domElement)); c.enableDamping = true; c.dampingFactor = 0.12; c.maxPolarAngle = Math.PI * 0.497; c.minDistance = 900; c.maxDistance = 150000; c.zoomToCursor = true; c.screenSpacePanning = false; c.addEventListener("change", () => this.need());
     new ResizeObserver(() => this.resize()).observe(host); this.resize();
     r.domElement.addEventListener("webglcontextlost", (e) => e.preventDefault()); r.domElement.addEventListener("webglcontextrestored", () => { r.shadowMap.needsUpdate = true; this.need(); });
   }
-  need(): void { this.dirty = true; if (!this.raf && this.visible) { this.last = performance.now(); this.raf = requestAnimationFrame(this.loop); } }
+  /** ruht, solange ein Foto entsteht */ paused = false;
+  stage() { return { sun: this.sun, hemi: this.hemi, sky: this.sky, marks: this.marks, lamps: this.lamps }; }
+  persons(): THREE.Object3D[] { return [...this.people.values()].map((x) => x.group); }
+  /** alles, was im Freien im Weg stehen kann */
+  solids(): THREE.Object3D[] { return [...this.storeys.values()].filter((x) => x.items.visible).map((x) => x.items); }
+  /** Licht und Größe nach einem Foto wieder herstellen */
+  relight(): void { this.sunKey = ""; this.resize(); }
+  need(): void { this.dirty = true; if (this.paused) return; if (!this.raf && this.visible) { this.last = performance.now(); this.raf = requestAnimationFrame(this.loop); } }
   show(on: boolean): void { this.visible = on; if (on) { this.resize(); this.need(); } else { cancelAnimationFrame(this.raf); this.raf = 0; } }
   resize(): void { const w = this.host.clientWidth, h = this.host.clientHeight; if (!w || !h) return; this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.need(); }
   private loop = (now: number): void => {
-    this.raf = 0; const raw = now - this.last, dt = Math.min(0.08, Math.max(0, raw / 1000)); this.last = now; let go = false;
+    this.raf = 0; if (this.paused) return; const raw = now - this.last, dt = Math.min(0.08, Math.max(0, raw / 1000)); this.last = now; let go = false;
     if (this.fly) { const f = this.fly; f.t = Math.min(1, f.t + dt / 0.55); const k = 1 - (1 - f.t) ** 3; this.camera.position.lerpVectors(f.p0, f.p1, k); this.controls.target.lerpVectors(f.q0, f.q1, k); if (f.t >= 1) this.fly = null; go = this.dirty = true; }
     if (this.walk) { if (this.stepWalk(dt)) this.dirty = true; if (this.walk.keys.size || this.walk.joy.x || this.walk.joy.y) go = true; } else if (this.controls.update(dt)) go = this.dirty = true;
     if (this.crowd.step(dt)) go = this.dirty = true;
+    if (this.flow.step(dt)) go = this.dirty = true;
     if (this.placePeople(dt)) go = this.dirty = true;
     if (this.dirty) {
       this.dirty = false; this.fitClip(); this.renderer.render(this.scene, this.camera); this.onFrame();
@@ -64,8 +74,8 @@ export class View3 {
   };
   private sharpTimer = 0;
   /** steht das Bild, wird es wieder ganz scharf */
-  private sharpen(): void { clearTimeout(this.sharpTimer); this.sharpTimer = window.setTimeout(() => { if (this.raf || !this.visible) return; const keep = this.ratio; this.renderer.setPixelRatio(this.maxRatio); this.renderer.setSize(this.host.clientWidth, this.host.clientHeight, false); this.renderer.render(this.scene, this.camera); this.renderer.domElement.dataset.sharp = "1"; const back = () => { this.controls.removeEventListener("start", back); this.renderer.setPixelRatio(keep); this.resize(); }; this.controls.addEventListener("start", back); }, 220); }
-  private fitClip(): void { if (this.walk) { this.camera.near = 60; this.camera.far = 320000; } else { const d = this.camera.position.distanceTo(this.controls.target); this.camera.near = Math.max(40, d / 120); this.camera.far = d * 4 + 320000; } this.camera.updateProjectionMatrix(); }
+  private sharpen(): void { clearTimeout(this.sharpTimer); this.sharpTimer = window.setTimeout(() => { if (this.raf || !this.visible || this.paused) return; const keep = this.ratio; this.renderer.setPixelRatio(this.maxRatio); this.renderer.setSize(this.host.clientWidth, this.host.clientHeight, false); this.renderer.render(this.scene, this.camera); this.renderer.domElement.dataset.sharp = "1"; const back = () => { this.controls.removeEventListener("start", back); this.renderer.setPixelRatio(keep); this.resize(); }; this.controls.addEventListener("start", back); }, 220); }
+  private fitClip(): void { if (this.walk) { this.camera.near = 60; this.camera.far = 320000; } else { const d = this.camera.position.distanceTo(this.controls.target); this.camera.near = Math.max(40, d / 120); this.camera.far = d * 4 + 320000; } const fog = this.scene.fog as THREE.Fog | null, away = this.walk ? 0 : this.camera.position.distanceTo(this.controls.target); if (fog) { fog.near = 60000 + away * 1.3; fog.far = 230000 + away * 3; } this.camera.updateProjectionMatrix(); }
 
   /* ---------- Gebäude ---------- */
   /** `only`: beim Ziehen einer Wand vorerst nur dieses Geschoss neu bauen, die anderen folgen beim Loslassen */
@@ -73,17 +83,18 @@ export class View3 {
     this.h = h; const old = this.s; this.s = s; const ai = h.storeys.findIndex((x) => x.id === s.active), ids = new Set(h.storeys.map((x) => x.id)); let changed = !old || old.mode !== s.mode || old.active !== s.active || old.lines !== s.lines;
     for (const [id, x] of this.storeys) if (!ids.has(id)) { this.drop(x); this.storeys.delete(id); changed = true; }
     const parts = h.parts.map((p) => p.id + partVersion(p.id)).join();
+    const g0 = h.storeys.findIndex((x) => x.id === h.ground), tall = h.storeys.length > 14;
     h.storeys.forEach((st, i) => {
       if (only && st.id !== only && this.storeys.has(st.id)) return;
       const cut = s.mode === "schnitt" && i === ai ? 1150 : Infinity, wIds = new Set(h.walls.filter((w) => w.storey === st.id).map((w) => w.id)), near = h.storeys.slice(Math.max(0, i - 1), i + 2).map((x) => x.id);
-      const key = JSON.stringify([cut === Infinity ? 0 : cut, h.storeys, h.ground, h.terrain, h.walls.filter((w) => near.includes(w.storey)), h.openings.filter((o) => wIds.has(o.wall)), h.rooms.filter((r) => r.storey === st.id), h.roofs.filter((r) => r.storey === st.id), h.zones.filter((z) => z.storey === st.id), h.items.filter((x) => near.includes(x.storey) && isStair(x.def)), h.ext, h.int, h.floor, h.ceil]);
+      const key = JSON.stringify([cut === Infinity ? 0 : cut, h.storeys.slice(Math.max(0, i - 1), i + 2), elevation(h, st.id), h.ground, h.terrain, i === g0 && hilly(h) ? [h.slope, h.spots] : 0, h.walls.filter((w) => near.includes(w.storey)), h.openings.filter((o) => wIds.has(o.wall)), h.rooms.filter((r) => r.storey === st.id), h.roofs.filter((r) => r.storey === st.id), h.zones.filter((z) => z.storey === st.id), h.items.filter((x) => near.includes(x.storey) && (isStair(x.def) || x.def.startsWith("aufzug"))), h.ext, h.int, h.floor, h.ceil]);
       let x = this.storeys.get(st.id);
       if (!x || x.key !== key) { const items = x?.items ?? new THREE.Group(); if (x) { this.scene.remove(x.b.group); x.b.dispose(); } const b = buildStorey(h, st.id, cut); x = { key, b, items, itemKey: x?.itemKey ?? "" }; this.storeys.set(st.id, x); this.scene.add(b.group, items); changed = true; }
-      const its = h.items.filter((q) => q.storey === st.id && !defOf(h, q.def).person), ik = JSON.stringify([its, elevation(h, st.id), parts]);
+      const its = h.items.filter((q) => q.storey === st.id && !defOf(h, q.def).person), ik = JSON.stringify([its, elevation(h, st.id), parts, i === g0 && hilly(h) ? [h.terrain, h.slope, h.spots, h.walls.filter((w) => w.storey === st.id)] : 0]);
       if (x.itemKey !== ik) { x.itemKey = ik; this.fillItems(h, x.items, its, elevation(h, st.id)); changed = true; }
-      const on = s.mode === "haus" || i <= ai; x.b.group.visible = x.items.visible = on; x.b.roof.visible = s.mode === "haus"; x.b.cap.visible = s.mode === "haus" ? i === h.storeys.length - 1 : i === ai; x.b.ceil.visible = s.mode === "haus" || i < ai;
+      const on = s.mode === "haus" || i <= ai; x.b.group.visible = on; /* Hochhaus: Möbel nur in der Nähe des gewählten Geschosses, sonst wird es zäh */ x.items.visible = on && (!tall || Math.abs(i - ai) < 4 || i === g0); x.b.roof.visible = s.mode === "haus"; x.b.cap.visible = s.mode === "haus" ? i === h.storeys.length - 1 : i === ai; x.b.ceil.visible = s.mode === "haus" || i < ai;
     });
-    const gk = JSON.stringify([h.terrain, h.lawn, h.walls.filter((w) => w.storey === h.ground), h.zones, h.ground, h.items.length]);
+    const gk = JSON.stringify([h.terrain, h.slope, h.spots, h.lawn, h.walls.filter((w) => w.storey === h.ground), h.zones, h.ground, h.items.length]);
     if (gk !== this.groundKey && !only) { this.groundKey = gk; if (this.ground) { this.scene.remove(this.ground); this.ground.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose()); } this.ground = buildGround(h); this.scene.add(this.ground); changed = true; }
     this.ground!.visible = s.mode === "haus" || ai >= h.storeys.findIndex((x) => x.id === h.ground);
     const lk = JSON.stringify(h.lines); if (lk !== this.lineKey) { this.lineKey = lk; if (this.lines) { this.scene.remove(this.lines); this.lines.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose()); } this.lines = buildLines(h); this.scene.add(this.lines); changed = true; } this.lines!.visible = s.lines;
@@ -95,13 +106,13 @@ export class View3 {
     for (const c of to.children) (c as THREE.InstancedMesh).dispose?.(); to.clear();
     const by = new Map<string, Item[]>(); for (const i of its) { const k = shapeKey(i); by.set(k, [...(by.get(k) ?? []), i]); }
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 0, 1), one = new THREE.Vector3(1, 1, 1);
-    for (const l of by.values()) for (const [cls, g] of itemGeo(h, l[0])) { const mesh = new THREE.InstancedMesh(g, cls === "muster" ? surface(l[0].mat ?? defOf(h, l[0].def).mat ?? "teppich:natur") : materialOf(cls), l.length); l.forEach((it, i) => mesh.setMatrixAt(i, m.compose(new THREE.Vector3(it.x, it.y, z + it.z + (cls === "muster" ? 2 : 0)), q.setFromAxisAngle(up, (it.rot * Math.PI) / 180), one))); mesh.castShadow = cls !== "glas" && cls !== "muster"; mesh.receiveShadow = cls !== "glas"; mesh.userData = { items: l.map((x) => x.id) }; mesh.computeBoundingSphere(); to.add(mesh); }
+    for (const l of by.values()) for (const [cls, g] of itemGeo(h, l[0])) { const mesh = new THREE.InstancedMesh(g, cls === "muster" ? surface(l[0].mat ?? defOf(h, l[0].def).mat ?? "teppich:natur") : materialOf(cls), l.length); l.forEach((it, i) => mesh.setMatrixAt(i, m.compose(new THREE.Vector3(it.x, it.y, z + it.z + lift(h, it) + (cls === "muster" ? 2 : 0)), q.setFromAxisAngle(up, (it.rot * Math.PI) / 180), one))); mesh.castShadow = cls !== "glas" && cls !== "muster"; mesh.receiveShadow = cls !== "glas"; mesh.userData = { items: l.map((x) => x.id) }; mesh.computeBoundingSphere(); to.add(mesh); }
   }
   /** Sonne nach Nordrichtung, Monat und Uhrzeit (Sonnenzeit) */
   private light(h: House, s: ViewState): void {
     const { altitude, azimuth } = sunPosition(h.lat, Math.round((s.month - 0.5) * 30.4), s.hour), a = Math.max(altitude, 4) * (Math.PI / 180), dir = ((180 + azimuth + h.north) * Math.PI) / 180, day = Math.max(0, Math.min(1, (altitude + 4) / 14));
-    const c = this.ground?.userData.center as Point | undefined, R = Math.min(26000, Math.max(11000, ((this.ground?.userData.radius as number) ?? 22000) * 0.62)), t = this.sun.target.position.set(c?.x ?? 0, c?.y ?? 0, 0);
-    this.sun.position.set(t.x + Math.sin(dir) * Math.cos(a) * 60000, t.y + Math.cos(dir) * Math.cos(a) * 60000, Math.sin(a) * 60000); this.sun.intensity = 3 * day; this.sun.color.set(altitude < 12 ? "#ffcf9e" : "#fff4e2"); const sc = this.sun.shadow.camera; sc.left = sc.bottom = -R; sc.right = sc.top = R; sc.near = 1000; sc.far = 130000; sc.updateProjectionMatrix();
+    const c = this.ground?.userData.center as Point | undefined, tall = Math.max(0, ...h.storeys.map((x) => elevation(h, x.id) + x.h)), R = Math.min(70000, Math.max(11000, Math.min(26000, ((this.ground?.userData.radius as number) ?? 22000) * 0.62), tall * 0.75)), far = Math.max(60000, R * 2.2), t = this.sun.target.position.set(c?.x ?? 0, c?.y ?? 0, tall > 20000 ? tall / 2 : 0);
+    this.sun.position.set(t.x + Math.sin(dir) * Math.cos(a) * far, t.y + Math.cos(dir) * Math.cos(a) * far, t.z + Math.sin(a) * far); this.sun.intensity = 3 * day; this.sun.color.set(altitude < 12 ? "#ffcf9e" : "#fff4e2"); const sc = this.sun.shadow.camera; sc.left = sc.bottom = -R; sc.right = sc.top = R; sc.near = 1000; sc.far = far * 2.2; sc.updateProjectionMatrix();
     this.hemi.intensity = 0.25 + 1.15 * day; this.scene.environmentIntensity = 0.14 + 0.3 * day; materialOf("licht").emissiveIntensity = day > 0.6 ? 0.55 : 2.2; this.renderer.toneMappingExposure = day > 0.6 ? 1.02 : 1.15; this.host.dataset.day = day > 0.6 ? "tag" : day > 0.1 ? "abend" : "nacht";
     // abends leuchten die Fenster warm
     const warm = Math.max(0, 1 - day / 0.35); for (const g of [materialOf("glas"), special("@glas") as THREE.MeshStandardMaterial]) { g.emissive.set("#ffb763"); g.emissiveIntensity = s.mode === "haus" ? 0.85 * warm : 0.18 * warm; g.opacity = 0.3 + (s.mode === "haus" ? 0.4 * warm : 0); }
@@ -118,14 +129,14 @@ export class View3 {
   retint(): void { if (this.h && this.s) { this.light(this.h, this.s); this.need(); } }
   private mark(h: House, s: ViewState): void {
     this.marks.traverse((o) => { if (o instanceof THREE.Mesh || o instanceof THREE.LineSegments) o.geometry.dispose(); }); this.marks.clear();
-    const box = (it: Item, color: string) => { const g = new THREE.EdgesGeometry(new THREE.BoxGeometry(it.w + 30, it.d + 30, it.h + 30)), l = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color, depthTest: false, transparent: true })); const w = this.crowd.walkers.get(it.id); l.position.set(w?.x ?? it.x, w?.y ?? it.y, (w?.z ?? elevation(h, it.storey) + it.z) + it.h / 2); l.rotation.z = ((w?.rot ?? it.rot) * Math.PI) / 180; l.renderOrder = 9; l.userData.item = it.id; this.marks.add(l); };
+    const box = (it: Item, color: string) => { const g = new THREE.EdgesGeometry(new THREE.BoxGeometry(it.w + 30, it.d + 30, it.h + 30)), l = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color, depthTest: false, transparent: true })); const w = this.crowd.walkers.get(it.id); l.position.set(w?.x ?? it.x, w?.y ?? it.y, (w?.z ?? itemBase(h, it)) + it.h / 2); l.rotation.z = ((w?.rot ?? it.rot) * Math.PI) / 180; l.renderOrder = 9; l.userData.item = it.id; this.marks.add(l); };
     for (const it of h.items) if (s.sel.has(it.id)) box(it, "#36a3ff"); else if (s.bad.has(it.id)) box(it, "#ff4b3e");
     for (const w of h.walls) if (s.sel.has(w.id)) { const H = w.h ?? storeyOf(h, w.storey).h, a = onWall(w, 0), b = onWall(w, Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y)), m = new THREE.Mesh(new THREE.BoxGeometry(Math.hypot(b.x - a.x, b.y - a.y) + 12, w.t + 24, H + 12), new THREE.MeshBasicMaterial({ color: "#36a3ff", transparent: true, opacity: 0.22, depthWrite: false })); m.position.set((a.x + b.x) / 2, (a.y + b.y) / 2, elevation(h, w.storey) + H / 2); m.rotation.z = Math.atan2(b.y - a.y, b.x - a.x); this.marks.add(m); }
     for (const [ids, color] of [[s.sel, "#36a3ff"], [s.bad, "#ff4b3e"]] as const) for (const o of h.openings) { if (!ids.has(o.id)) continue; const w = h.walls.find((x) => x.id === o.wall); if (!w) continue; const p = onWall(w, o.s), l = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(o.w + 60, w.t + 80, o.h + 60)), new THREE.LineBasicMaterial({ color, depthTest: false })); l.position.set(p.x, p.y, elevation(h, w.storey) + o.sill + o.h / 2); l.rotation.z = Math.atan2(w.b.y - w.a.y, w.b.x - w.a.x); l.renderOrder = 9; this.marks.add(l); }
   }
   /** Vorschau beim Einsetzen */
   preview(it: Item | null, bad = false): void {
-    if (this.ghost) { this.scene.remove(this.ghost); this.ghost = null; } if (it && this.h) { const g = new THREE.Group(); for (const [, x] of itemGeo(this.h, it)) g.add(new THREE.Mesh(x, new THREE.MeshStandardMaterial({ color: bad ? "#ff5a4d" : "#5fb8ff", transparent: true, opacity: 0.62, depthWrite: false }))); g.position.set(it.x, it.y, elevation(this.h, it.storey) + it.z); g.rotation.z = (it.rot * Math.PI) / 180; this.scene.add(g); this.ghost = g; } this.need();
+    if (this.ghost) { this.scene.remove(this.ghost); this.ghost = null; } if (it && this.h) { const g = new THREE.Group(); for (const [, x] of itemGeo(this.h, it)) g.add(new THREE.Mesh(x, new THREE.MeshStandardMaterial({ color: bad ? "#ff5a4d" : "#5fb8ff", transparent: true, opacity: 0.62, depthWrite: false }))); g.position.set(it.x, it.y, itemBase(this.h, it)); g.rotation.z = (it.rot * Math.PI) / 180; this.scene.add(g); this.ghost = g; } this.need();
   }
 
   /* ---------- Personen und Türen ---------- */
@@ -157,7 +168,7 @@ export class View3 {
     if (t) w.yaw += t * dt * 1.9; if (!f && !r) { if (t) this.placeEye(); return !!t; }
     const v = (k.has("shift") ? 4200 : 2100) * dt, l = Math.max(1, Math.hypot(f, r)), dx = ((Math.sin(w.yaw) * f + Math.cos(w.yaw) * r) / l) * v, dy = ((Math.cos(w.yaw) * f - Math.sin(w.yaw) * r) / l) * v, n = this.crowd.map, i = h.storeys.findIndex((s) => s.id === w.storey), can = (x: number, y: number) => this.onStair(x, y, w.z) !== null || !n || n.isFree(i, { x, y });
     if (can(w.x + dx, w.y + dy) || !can(w.x, w.y)) { w.x += dx; w.y += dy; } else if (can(w.x + dx, w.y)) w.x += dx; else if (can(w.x, w.y + dy)) w.y += dy;
-    const z = this.onStair(w.x, w.y, w.z); if (z !== null) { w.z = z; } else w.z = elevation(h, w.storey) + (this.outside(w) ? -h.terrain : 0);
+    const z = this.onStair(w.x, w.y, w.z); if (z !== null) { w.z = z; } else w.z = this.outside(w) ? terrainZ(h, w) : elevation(h, w.storey);
     let best = w.storey, bd = Infinity; for (const s of h.storeys) { const d = Math.abs(elevation(h, s.id) - w.z); if (d < bd) { bd = d; best = s.id; } } if (best !== w.storey && z !== null) { w.storey = best; this.onWalk(best); }
     this.placeEye(); return true;
   }
@@ -184,7 +195,9 @@ export class View3 {
   /** Garten beim Einpassen mitnehmen */ wide = false;
   /** alles ins Bild; `dir` = Blickrichtung (Süden, Osten, Norden, Westen, von oben, schräg) */
   fit(dir: "iso" | "s" | "o" | "n" | "w" | "oben" = "iso", smooth = true): void {
-    const b = this.bounds(), c = b.getCenter(new THREE.Vector3()), r = b.getSize(new THREE.Vector3()).length() / 2, dist = (r / Math.sin((this.camera.fov * Math.PI) / 360)) * Math.max(0.8, 0.84 / Math.min(1, this.camera.aspect)), D = { iso: [0.62, -0.9, 0.62], s: [0, -1, 0.08], n: [0, 1, 0.08], o: [1, 0, 0.08], w: [-1, 0, 0.08], oben: [0, -0.02, 1] }[dir], p = new THREE.Vector3(...(D as [number, number, number])).normalize().multiplyScalar(dist).add(c);
+    const b = this.bounds(), c = b.getCenter(new THREE.Vector3()), z = b.getSize(new THREE.Vector3()), r = z.length() / 2, tall = z.z > Math.max(z.x, z.y) * 1.2; let dist = (r / Math.sin((this.camera.fov * Math.PI) / 360)) * Math.max(0.8, 0.84 / Math.min(1, this.camera.aspect)); const D = { iso: [0.62, -0.9, tall ? 0.34 : 0.62], s: [0, -1, 0.08], n: [0, 1, 0.08], o: [1, 0, 0.08], w: [-1, 0, 0.08], oben: [0, -0.02, 1] }[dir], n = new THREE.Vector3(...(D as [number, number, number])).normalize(), p = n.clone().multiplyScalar(dist).add(c);
+    // hohe Häuser und schmale Fenster: so weit weg, bis alle Ecken im Bild sind
+    if (tall || this.camera.aspect < 1.2) { const cam = this.camera.clone(); for (let i = 0; i < 30; i++) { cam.position.copy(p); cam.lookAt(c); cam.updateMatrixWorld(); cam.updateProjectionMatrix(); let out = false; for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const q of [b.min.z, b.max.z]) { const v = new THREE.Vector3(x, y, q).project(cam); if (Math.abs(v.x) > 0.92 || v.y > 0.74 || v.y < -0.84) out = true; } if (!out) break; dist *= 1.05; p.copy(n).multiplyScalar(dist).add(c); } }
     if (!smooth) { this.camera.position.copy(p); this.controls.target.copy(c); this.controls.update(); this.need(); return; } this.fly = { t: 0, p0: this.camera.position.clone(), p1: p, q0: this.controls.target.clone(), q1: c }; this.need();
   }
   /** ist das Dach oben aus dem Bild gelaufen, wird neu eingepasst */
@@ -193,14 +206,16 @@ export class View3 {
   picture(w: number, h: number): HTMLCanvasElement { const p = this.camera.position.clone(), q = this.controls.target.clone(), a = this.camera.aspect, fly = this.fly; this.fly = null; this.camera.aspect = w / h; this.fit("iso", false); this.camera.aspect = a; const c = this.shot(w, h); this.camera.position.copy(p); this.controls.target.copy(q); this.controls.update(); this.fly = fly; this.need(); return c; }
   size(): { w: number; d: number; h: number } { const s = this.bounds().getSize(new THREE.Vector3()); return { w: s.x, d: s.y, h: s.z }; }
   /** maßstäbliche Ansicht von einer Seite; `k` = mm je Bildpunkt */
-  facade(dir: "s" | "o" | "n" | "w", w: number, h: number, k: number): HTMLCanvasElement {
+  facade(dir: "s" | "o" | "n" | "w", w: number, h: number, k: number, cut?: { at: number; u: number; z: number }): HTMLCanvasElement {
     const b = this.bounds(), c = b.getCenter(new THREE.Vector3()), v = { s: [0, -1], n: [0, 1], o: [1, 0], w: [-1, 0] }[dir], cam = new THREE.OrthographicCamera((-w * k) / 2, (w * k) / 2, (h * k) / 2, (-h * k) / 2, 10, 160000), r = this.renderer, keep = r.getPixelRatio(), fog = this.scene.fog, sky = this.sky.visible, sun = this.sun.position.clone(), power = this.sun.intensity, tg = this.sun.target.position;
+    // Schnitt: alles vor der Schnittebene fällt weg, die Bildmitte ist vorgegeben
+    if (cut) { if (v[0]) c.y = cut.u; else c.x = cut.u; cam.near = v[0] ? c.x + v[0] * 60000 - cut.at : cut.at - (c.y + v[1] * 60000); cam.near = Math.max(10, Math.abs(cam.near)); cam.updateProjectionMatrix(); }
     // etwas Gelände unter dem Haus zeigen
-    const z = Math.min(c.z, b.min.z - 500 + (h * k) / 2); cam.up.set(0, 0, 1); cam.position.set(c.x + v[0] * 60000, c.y + v[1] * 60000, z); cam.lookAt(c.x, c.y, z); const off: THREE.Object3D[] = [], hide = (o: THREE.Object3D) => { if (o.visible) { o.visible = false; off.push(o); } };
+    const z = cut ? cut.z : Math.min(c.z, b.min.z - 500 + (h * k) / 2); cam.up.set(0, 0, 1); cam.position.set(c.x + v[0] * 60000, c.y + v[1] * 60000, z); cam.lookAt(c.x, c.y, z); const off: THREE.Object3D[] = [], hide = (o: THREE.Object3D) => { if (o.visible) { o.visible = false; off.push(o); } };
     // Garten und Einrichtung verdecken sonst die Fassade
-    for (const x of this.storeys.values()) { hide(x.items); for (const o of x.b.group.children) if (o.userData.role === "zone" || (o.userData.hits as Hit[] | undefined)?.[0]?.kind === "zone") hide(o); } if (this.ground) hide(this.ground); this.marks.visible = this.sky.visible = false; this.scene.fog = null;
+    for (const x of this.storeys.values()) { if (!cut) hide(x.items); for (const o of x.b.group.children) if (o.userData.role === "zone" || (o.userData.hits as Hit[] | undefined)?.[0]?.kind === "zone") hide(o); } if (this.ground) hide(this.ground); this.marks.visible = this.sky.visible = false; this.scene.fog = null;
     this.sun.position.set(tg.x + v[0] * 40000 - v[1] * 46000, tg.y + v[1] * 40000 + v[0] * 46000, 52000); this.sun.intensity = 2.6; const env = this.scene.environmentIntensity; this.scene.environmentIntensity = 0.12; const amb = this.hemi.intensity; this.hemi.intensity = amb * 1.25; r.shadowMap.needsUpdate = true; r.setPixelRatio(1); r.setSize(w, h, false); r.render(this.scene, cam);
-    const o = document.createElement("canvas"); o.width = w; o.height = h; const g = o.getContext("2d")!; g.fillStyle = "#fff"; g.fillRect(0, 0, w, h); g.drawImage(r.domElement, 0, 0); const gy = h / 2 + (z + (this.h?.terrain ?? 0)) / k; g.fillStyle = "#fff"; g.fillRect(0, gy, w, h - gy); g.fillStyle = "#3a3f44"; g.fillRect(0, gy, w, Math.max(2, 25 / k)); for (const x of off) x.visible = true;
+    const o = document.createElement("canvas"); o.width = w; o.height = h; const g = o.getContext("2d")!; g.fillStyle = "#fff"; g.fillRect(0, 0, w, h); g.drawImage(r.domElement, 0, 0); if (cut) g.fillStyle = "#ffffff8c", g.fillRect(0, 0, w, h); const gy = cut ? h + 9 : h / 2 + (z + (this.h?.terrain ?? 0)) / k; g.fillStyle = "#fff"; g.fillRect(0, gy, w, h - gy); g.fillStyle = "#3a3f44"; g.fillRect(0, gy, w, Math.max(2, 25 / k)); for (const x of off) x.visible = true;
     this.sun.position.copy(sun); this.sun.intensity = power; this.scene.environmentIntensity = env; this.hemi.intensity = amb; this.scene.fog = fog; this.sky.visible = sky; this.marks.visible = true; r.shadowMap.needsUpdate = true; r.setPixelRatio(keep); this.resize(); return o;
   }
   /** Bild der Ansicht als Leinwand */

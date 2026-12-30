@@ -70,6 +70,41 @@ export function moveCorner(h: House, storey: string, from: Point, to: Point): vo
 export function setWallLength(h: House, id: string, len: number): void { const w = h.walls.find((x) => x.id === id); if (!w || len < 50) return; const { u } = axis(w), to = { x: w.a.x + u.x * len, y: w.a.y + u.y * len }, d = { x: to.x - w.b.x, y: to.y - w.b.y }, from = { ...w.b }; for (const o of h.walls) { if (o.storey !== w.storey || o === w) continue; const A = dist(o.a, from) < 6, B = dist(o.b, from) < 6; if (!A && !B) continue; const x = axis(o); if (Math.abs(x.u.x * u.x + x.u.y * u.y) < 0.05) { const other = A ? { ...o.b } : { ...o.a }; for (const q of h.walls) if (q !== o && q !== w && q.storey === w.storey) for (const k of ["a", "b"] as const) if (dist(q[k], other) < 6) q[k] = { x: q[k].x + d.x, y: q[k].y + d.y }; o.a = { x: o.a.x + d.x, y: o.a.y + d.y }; o.b = { x: o.b.x + d.x, y: o.b.y + d.y }; } else o[A ? "a" : "b"] = { ...to }; } w.b = to; }
 export function splitWall(h: House, id: string, s: number): void { const w = h.walls.find((x) => x.id === id); if (!w) return; const L = wallLen(w), q = onWall(w, s), n: Wall = { ...w, id: newId("w"), a: { x: Math.round(q.x), y: Math.round(q.y) }, b: { ...w.b } }; if (s < 100 || s > L - 100) return; w.b = { ...n.a }; h.walls.push(n); for (const o of h.openings) if (o.wall === id && o.s > s) { o.wall = n.id; o.s -= s; } }
 
+/* ---------- Runde Wände ---------- */
+/** Eine runde Wand ist eine Kette kurzer Stücke mit gemeinsamer Kennung `arc`, von a nach b sortiert */
+export function arcChain(h: House, arc: string): Wall[] {
+  const W = h.walls.filter((w) => w.arc === arc), out: Wall[] = []; let c = W.find((w) => !W.some((o) => o !== w && dist(o.b, w.a) < 6)) ?? W[0]; while (c && !out.includes(c)) { out.push(c); const e = c.b; c = W.find((w) => !out.includes(w) && dist(w.a, e) < 6)!; } return out;
+}
+/** Wände, die zu dieser gehören: bei einer runden alle Stücke */
+export const arcIds = (h: House, id: string): string[] => { const w = h.walls.find((x) => x.id === id); return w?.arc ? h.walls.filter((x) => x.arc === w.arc).map((x) => x.id) : [id]; };
+/** die eine gerade oder runde Wand, die ausgewählt ist */
+export function arcOf(h: House, sel: ReadonlySet<string>): { chain: Wall[]; a: Point; b: Point; mid: Point; sag: number; ring: boolean; len: number } | null {
+  if (!sel.size) return null; const w = h.walls.find((x) => sel.has(x.id)); if (!w || (sel.size > 1 && !w.arc)) return null; const C = w.arc ? arcChain(h, w.arc) : [w]; if (w.arc && [...sel].some((id) => !C.some((x) => x.id === id))) return null;
+  const a = C[0].a, b = C[C.length - 1].b, ring = C.length > 2 && dist(a, b) < 6, mid = C.length % 2 ? onWall(C[(C.length - 1) / 2], wallLen(C[(C.length - 1) / 2]) / 2) : C[C.length / 2].a, L = dist(a, b) || 1; return { chain: C, a, b, mid, ring, sag: ring ? 0 : ((mid.x - a.x) * -(b.y - a.y) + (mid.y - a.y) * (b.x - a.x)) / L, len: C.reduce((s, x) => s + wallLen(x), 0) };
+}
+/** Punkte auf dem Bogen von a nach b mit Stich `sag` (positiv = links von a nach b) */
+export function arcPoints(a: Point, b: Point, sag: number, chord = 700): Point[] {
+  const L = dist(a, b); if (L < 1 || Math.abs(sag) < 30) return [a, b]; const g = Math.abs(sag), R = (L * L / 4 + g * g) / (2 * g), half = 2 * Math.atan2(2 * g, L), arc = 2 * half * R, n = Math.max(2, 2 * Math.round(Math.max(Math.min(arc / chord, 48), (half * 2) / 0.42) / 2)), s = Math.sign(sag), u = { x: (b.x - a.x) / L, y: (b.y - a.y) / L }, nn = { x: -u.y * s, y: u.x * s }, c = { x: (a.x + b.x) / 2 + nn.x * (g - R), y: (a.y + b.y) / 2 + nn.y * (g - R) };
+  return Array.from({ length: n + 1 }, (_, i) => { if (!i) return a; if (i === n) return b; const t = -half + (2 * half * i) / n; return { x: c.x + nn.x * R * Math.cos(t) + u.x * R * Math.sin(t), y: c.y + nn.y * R * Math.cos(t) + u.y * R * Math.sin(t) }; });
+}
+/** Wand biegen oder gerade ziehen. Türen und Fenster bleiben und rücken an die passende Stelle. Rückgabe: Kennungen der neuen Stücke */
+export function bendWall(h: House, ids: ReadonlySet<string>, sag: number, a?: Point, b?: Point): string[] {
+  const A = arcOf(h, ids); if (!A || A.ring) return [...ids]; const old = A.chain, w0 = old[0], from = a ?? A.a, to = b ?? A.b, open: { o: Opening; f: number }[] = []; let run = 0; for (const w of old) { for (const o of h.openings) if (o.wall === w.id) open.push({ o, f: (run + o.s) / A.len }); run += wallLen(w); }
+  const max = dist(from, to) * 0.5; sag = Math.max(-max, Math.min(max, sag)); const P = arcPoints(from, to, sag, Math.max(700, ...open.map((q) => q.o.w + 160))), arc = P.length > 2 ? w0.arc ?? newId("b") : undefined, N = P.slice(1).map((p, i): Wall => { const w: Wall = { ...w0, id: i < old.length ? old[i].id : newId("w"), a: { x: Math.round(P[i].x), y: Math.round(P[i].y) }, b: { x: Math.round(p.x), y: Math.round(p.y) } }; if (arc) w.arc = arc; else delete w.arc; return w; });
+  // Innenwände, die an dieser Wand enden, laufen in ihrer Richtung bis zur neuen Rundung
+  for (const o of h.walls) { if (o.storey !== w0.storey || old.includes(o)) continue; for (const k of ["a", "b"] as const) {
+    const e = o[k], far = o[k === "a" ? "b" : "a"]; if (dist(e, A.a) < 6 || dist(e, A.b) < 6 || !old.some((w) => segDist(e, w.a, w.b) < w.t / 2 + 8)) continue; const l = dist(e, far) || 1, u = { x: (e.x - far.x) / l, y: (e.y - far.y) / l }; let best = Infinity;
+    for (const w of N) { const ex = w.b.x - w.a.x, ey = w.b.y - w.a.y, den = u.x * ey - u.y * ex; if (Math.abs(den) < 1e-6) continue; const t = ((w.a.x - far.x) * ey - (w.a.y - far.y) * ex) / den, q = ((w.a.x - far.x) * u.y - (w.a.y - far.y) * u.x) / den; if (t > 100 && q >= -0.001 && q <= 1.001 && Math.abs(t - l) < Math.abs(best - l)) best = t; }
+    if (best < Infinity) { if (k === "a") for (const q of h.openings) if (q.wall === o.id) q.s += Math.round(best - l); o[k] = { x: Math.round(far.x + u.x * best), y: Math.round(far.y + u.y * best) }; }
+  } }
+  const at = h.walls.indexOf(w0), gone = new Set(old.map((w) => w.id)); h.walls = h.walls.filter((w) => !gone.has(w.id)); h.walls.splice(Math.max(0, at), 0, ...N); const L = N.map(wallLen), sum = L.reduce((s, x) => s + x, 0);
+  for (const { o, f } of open) { let s = f * sum, i = 0; while (i < N.length - 1 && s > L[i]) s -= L[i++]; o.wall = N[i].id; o.w = Math.min(o.w, L[i] - 40); o.s = Math.round(Math.max(o.w / 2 + 10, Math.min(L[i] - o.w / 2 - 10, s))); } return N.map((w) => w.id);
+}
+/** runder oder ovaler Raum im aufgezogenen Rechteck (Innenmaß) */
+export function ringWalls(storey: string, a: Point, b: Point, type: string): Wall[] {
+  const t = thicknessOf(type) / 2, rx = Math.abs(a.x - b.x) / 2 + t, ry = Math.abs(a.y - b.y) / 2 + t, c = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, n = Math.max(16, Math.min(48, 4 * Math.round((Math.PI * (rx + ry)) / 900 / 4))), arc = newId("b"), P = Array.from({ length: n }, (_, i) => ({ x: c.x + rx * Math.cos((i / n) * 2 * Math.PI), y: c.y + ry * Math.sin((i / n) * 2 * Math.PI) })); return P.map((p, i) => ({ ...newWall(storey, p, P[(i + 1) % n], type), arc }));
+}
+
 /* ---------- Öffnungen ---------- */
 /** nächste Wand unter dem Zeiger und die passende Stelle; weicht Ecken und anderen Öffnungen aus */
 export function openingAt(h: House, storey: string, p: Point, d: Pick<OpeningDef, "kind" | "style" | "w" | "h" | "sill">, tol: number, keep?: Opening, only?: string): { wall: Wall; o: Opening; bad: boolean } | null {
@@ -111,6 +146,8 @@ export function duplicate(h: House, ids: ReadonlySet<string>, dx = 400, dy = -40
 }
 
 /* ---------- Dach und Geschosse ---------- */
+/** Kopien runder Wände bekommen je Geschoss eine eigene Kennung, sonst ändert ein Geschoss die anderen mit */
+const freshArcs = (): ((w: Wall) => { arc?: string }) => { const m = new Map<string, string>(); return (w) => { if (!w.arc) return {}; if (!m.has(w.arc)) m.set(w.arc, newId("w")); return { arc: m.get(w.arc)! }; }; };
 /** Dach passend zu den Außenwänden des obersten Geschosses */
 export function fitRoof(h: House, storey: string, kind: RoofKind, o: Partial<Pick<Roof, "pitch" | "knee" | "mat" | "eave" | "verge">> = {}): Roof | null {
   const lv = level(h, storey), P = lv.outline.reduce<Point[]>((m, q) => (area(q) > area(m) ? q : m), []); if (P.length < 3) return null; let lw: [Point, Point] = [P[0], P[1]]; P.forEach((p, i) => { const q = P[(i + 1) % P.length]; if (dist(p, q) > dist(...lw)) lw = [p, q]; });
@@ -121,9 +158,22 @@ const area = (P: Point[]): number => Math.abs(P.reduce((s, p, i) => { const q = 
 /** Geschoss dazu: Außenwände von nebenan übernehmen, Dach wandert nach oben */
 export function addStorey(h: House, up: boolean, all = false): Storey {
   const from = up ? h.storeys[h.storeys.length - 1] : h.storeys[0], g = h.storeys.findIndex((s) => s.id === h.ground), n = h.storeys.length - 1 - g + (up ? 1 : 0), s: Storey = { id: newId("g"), name: up ? (n === 1 ? "Obergeschoss" : `${n}. Obergeschoss`) : g === 0 ? "Keller" : `Untergeschoss ${g + 1}`, h: up ? from.h : 2500, slab: from.slab || 250 };
-  if (up) h.storeys.push(s); else h.storeys.unshift(s); const outer = outerWalls(level(h, from.id)), map = new Map<string, string>();
-  for (const w of h.walls.filter((x) => x.storey === from.id && (all || outer.has(x.id)) && x.h === undefined)) { const id = newId("w"); map.set(w.id, id); h.walls.push({ ...w, id, storey: s.id, a: { ...w.a }, b: { ...w.b }, ...(up ? {} : { type: "beton200", t: Math.max(200, w.t) }) }); }
+  if (up) h.storeys.push(s); else h.storeys.unshift(s); const outer = outerWalls(level(h, from.id)), map = new Map<string, string>(), arc = freshArcs();
+  for (const w of h.walls.filter((x) => x.storey === from.id && (all || outer.has(x.id)) && x.h === undefined)) { const id = newId("w"); map.set(w.id, id); h.walls.push({ ...w, id, ...arc(w), storey: s.id, a: { ...w.a }, b: { ...w.b }, ...(up ? {} : { type: "beton200", t: Math.max(200, w.t) }) }); }
   if (up) { for (const o of h.openings.filter((x) => map.has(x.wall) && x.kind === "fenster")) h.openings.push({ ...o, id: newId("o"), wall: map.get(o.wall)! }); for (const r of h.roofs) if (r.storey === from.id) r.storey = s.id; } return s;
+}
+/** ganzes Geschoss samt Räumen und Einrichtung n-mal darüber setzen (Personen nur einmal); alles darüber rückt hoch */
+export function repeatStorey(h: House, id: string, n: number): Storey[] {
+  const i = h.storeys.findIndex((s) => s.id === id), src = h.storeys[i], g = h.storeys.findIndex((s) => s.id === h.ground), made: Storey[] = []; if (!src) return made; n = Math.min(n, 80 - h.storeys.length);
+  const W = h.walls.filter((w) => w.storey === id), O = new Map(W.map((w) => [w.id, h.openings.filter((o) => o.wall === w.id)])), I = h.items.filter((x) => x.storey === id && !defOf(h, x.def).person), R = h.rooms.filter((r) => r.storey === id), Z = i === g ? [] : h.zones.filter((z) => z.storey === id);
+  for (let k = 0; k < n; k++) {
+    const s: Storey = { ...src, id: newId("g") }; made.push(s);
+    const arc = freshArcs(); for (const w of W) { const wid = newId("w"); h.walls.push({ ...w, id: wid, ...arc(w), storey: s.id, a: { ...w.a }, b: { ...w.b } }); for (const o of O.get(w.id)!) if (i !== g || o.style !== "haus") h.openings.push({ ...o, id: newId("o"), wall: wid }); }
+    for (const x of I) { const { planId: _, ...rest } = x; void _; h.items.push({ ...rest, id: newId("m"), storey: s.id }); } for (const r of R) h.rooms.push({ ...r, id: newId("r"), storey: s.id, at: { ...r.at } }); for (const z of Z) h.zones.push({ ...z, id: newId("z"), storey: s.id, pts: z.pts.map((p) => ({ ...p })) });
+  }
+  h.storeys.splice(i + 1, 0, ...made); const top = made[made.length - 1]; if (top && i + 1 + made.length === h.storeys.length) for (const r of h.roofs) if (r.storey === id) r.storey = top.id;
+  // Namen von unten durchzählen, eigene Namen bleiben
+  h.storeys.forEach((s, k) => { if (k > g && (made.includes(s) || /^(\d+\. )?Obergeschoss$/.test(s.name))) s.name = h.storeys.length - g > 2 ? `${k - g}. Obergeschoss` : "Obergeschoss"; }); return made;
 }
 export function removeStorey(h: House, id: string): boolean { if (h.storeys.length < 2) return false; const up = above(h, id), low = below(h, id), to = low ?? up!; for (const r of h.roofs) if (r.storey === id && low) r.storey = low.id; const W = new Set(h.walls.filter((w) => w.storey === id).map((w) => w.id)); h.walls = h.walls.filter((w) => w.storey !== id); h.openings = h.openings.filter((o) => !W.has(o.wall)); for (const k of ["items", "zones", "rooms", "roofs", "dims", "labels", "underlays"] as const) (h[k] as { storey: string }[]) = (h[k] as { storey: string }[]).filter((x) => x.storey !== id) as never; h.storeys = h.storeys.filter((s) => s.id !== id); if (h.ground === id) h.ground = to.id; return true; }
 /** Treppe passend zur Geschosshöhe */

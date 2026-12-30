@@ -10,7 +10,7 @@ import { HOUSE_FORMAT, HOUSE_VERSION, LISTS, findElement, newId, readHouse, type
 
 type AnyList = "storeys" | "rooms" | "parts" | "lines" | ListName;
 const KIND: [string, AnyList][] = [["g", "storeys"], ["w", "walls"], ["o", "openings"], ["r", "rooms"], ["i", "items"], ["z", "zones"], ["d", "roofs"], ["m", "dims"], ["t", "labels"], ["u", "underlays"], ["p", "parts"], ["l", "lines"]];
-const HEAD = ["meta", "ground", "north", "lat", "terrain", "ext", "int", "floor", "ceil", "lawn"] as const;
+const HEAD = ["meta", "ground", "north", "lat", "terrain", "ext", "int", "floor", "ceil", "lawn", "site", "slope", "spots", "flow"] as const;
 export const blobId = (id: string): string => id.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 60);
 
 export function flattenHouse(h: House, ord: Order): Map<string, Entry> {

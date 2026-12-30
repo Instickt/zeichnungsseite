@@ -89,11 +89,11 @@
         <div class="bkb-group" data-ribbon-panel="start" role="group" aria-label="Datei">
           <div class="group">
             <button type="button" class="rb" id="gb-new" data-icon="new" title="Neues Gebäude: Haus-Assistent, Musterhaus oder leer anfangen">Neu</button>
-            <button type="button" class="rb" id="gb-open" data-icon="open" title="Gespeichertes Gebäude (.haus.json) öffnen">Öffnen</button>
+            <button type="button" class="rb" id="gb-open" data-icon="open" title="Gebäude öffnen: eigene Datei oder Plan aus anderen Programmen (IFC, DXF)">Öffnen</button>
             <button type="button" class="rb" id="gb-save" data-icon="save" title="Als Datei auf diesem Gerät speichern (Strg+S)">Speichern</button>
             <button type="button" class="rb" id="gb-share" data-icon="share" title="Als Link an dein Handy, deinen PC oder einen Kollegen schicken">Teilen</button>
             <button type="button" class="rb live-green" id="gb-live" data-icon="people" title="Gemeinsam planen: mehrere Personen gleichzeitig, mit Chat und Sprechen" hidden>Gemeinsam</button> 
-            <input type="file" id="gb-file" accept=".json,application/json" hidden />
+            <input type="file" id="gb-file" accept=".json,.ifc,.dxf,application/json" hidden />
             <input type="file" id="gb-image" accept="image/*,application/pdf" hidden />
             <input type="file" id="gb-partfile" accept=".step,.stp,.stl,.json" hidden />
           </div>
@@ -108,7 +108,7 @@
             <button type="button" class="rb" id="gb-window" data-icon="gb-window" title="Fenster in eine Wand setzen (F)">Fenster</button>
             <button type="button" class="rb" id="gb-stairs" data-icon="gb-stairs" title="Treppe einsetzen: gerade, mit Ecke, mit Podest oder als Wendel">Treppe</button>
             <button type="button" class="rb" id="gb-roof" data-icon="gb-roof" title="Dach aufsetzen: Form, Neigung und Kniestock">Dach</button>
-            <button type="button" class="rb" id="gb-trace" data-icon="image" title="Vorhandenen Grundriss als Bild oder PDF unterlegen und nachzeichnen">Abpausen</button>
+            <button type="button" class="rb" id="gb-trace" data-icon="image" title="Vorhandenen Grundriss unterlegen und nachzeichnen: Bild, PDF oder DXF">Abpausen</button>
           </div>
           <span class="bkb-label">Grundriss</span>
         </div>
@@ -153,6 +153,13 @@
           </div>
           <span class="bkb-label">Eigenes</span>
         </div>
+        <div class="bkb-group" data-ribbon-panel="fit" role="group" aria-label="Betrieb" hidden>
+          <div class="group">
+            <button type="button" class="rb" id="gb-mach" data-icon="gb-mach" title="Maschinen, Förderbänder, Roboter, Kräne und Regale für Werkstatt und Halle">Maschinen</button>
+            <button type="button" class="rb" id="gb-flow" data-icon="gb-flow" title="Maschinen zu einer Fertigungsstraße verbinden und prüfen, ob die Zeiten passen">Fertigungsstraße</button>
+          </div>
+          <span class="bkb-label">Betrieb</span>
+        </div>
         <div class="bkb-group" data-ribbon-panel="out" role="group" aria-label="Garten und Außen" hidden>
           <div class="group">
             <button type="button" class="rb" id="gb-area" data-icon="gb-paving" title="Fläche für Terrasse, Weg oder Einfahrt zeichnen">Terrasse, Weg</button>
@@ -167,13 +174,15 @@
         </div>
         <div class="bkb-group" data-ribbon-panel="out" role="group" aria-label="Grundstück" hidden>
           <div class="group">
+            <button type="button" class="rb" id="gb-plot" data-icon="gb-plot" title="Grenzen vom Grundstück zeichnen. Danach stehen Fläche, Kantenlängen und Abstandsflächen dabei">Grundstück</button>
+            <button type="button" class="rb" id="gb-land" data-icon="gb-land" title="Grundstück am Hang: Gefälle einstellen oder gemessene Höhenpunkte setzen">Gelände</button>
             <button type="button" class="rb" id="gb-site" data-icon="gb-compass" title="Ausrichtung zur Himmelsrichtung, Rasen, Geländehöhe und Standort einstellen">Lage und Norden</button>
           </div>
           <span class="bkb-label">Grundstück</span>
         </div>
         <div class="bkb-group" data-ribbon-panel="calc" role="group" aria-label="Prüfen" hidden>
           <div class="group">
-            <button type="button" class="rb" id="gb-clash" data-icon="collide" title="Zeigt alles, was ineinander liegt oder sich im Weg steht, und schlägt Lösungen vor">Kollisionen</button>
+            <button type="button" class="rb" id="gb-check" data-icon="gb-check" title="Kollisionen, Bauordnung, Abstandsflächen, Statik, Energie und Fertigung auf einen Blick">Alles prüfen</button>
           </div>
           <span class="bkb-label">Prüfen</span>
         </div>
@@ -188,7 +197,7 @@
           <div class="group">
             <button type="button" class="rb btn-create" id="gb-pdf" data-icon="report" title="Grundrisse im Maßstab, Ansichten, 3D-Bild und Listen als PDF">PDF-Pläne</button>
             <button type="button" class="rb" id="gb-ifc" data-icon="export" title="Für Architektur- und Statikprogramme: IFC4 oder DXF">IFC und DXF</button>
-            <button type="button" class="rb" id="gb-shot" data-icon="camera" title="3D-Ansicht als Bild speichern">Bild</button>
+            <button type="button" class="rb" id="gb-shot" data-icon="camera" title="Bild wie ein Foto machen und speichern">Foto</button>
           </div>
           <span class="bkb-label">Ausgabe</span>
         </div>

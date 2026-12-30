@@ -8,17 +8,19 @@ import { level } from "./geo";
 import { ROOM_USE, elevation, fileName, storeyOf } from "./model";
 import type { Plan2 } from "./plan2d";
 import { areas, facing, orderQty, quantities, roomLoad } from "./quant";
+import { cuts, drawReport, drawSection, drawSite, secSize, siteBox, siteFacts } from "./sheets";
 import { S } from "./store";
 import type { View3 } from "./view3d";
 import { Viewport } from "../viewport";
 
-type Opt = "bild" | "plan" | "ansicht" | "raum" | "menge" | "last";
-const OPTS: [Opt, string, string][] = [["bild", "Deckblatt mit 3D-Bild", "Haus, Garten und die wichtigsten Zahlen"], ["plan", "Grundrisse", "je Geschoss eine Seite im Maßstab"], ["ansicht", "Ansichten", "alle vier Seiten im Maßstab"], ["raum", "Raumliste", "Flächen, Wohnfläche, Volumen"], ["last", "Kühllast und Heizlast", "überschlägig je Raum"], ["menge", "Mengen", "Steine, Ziegel, Putz, Böden mit Verschnitt"]];
+type Opt = "bild" | "plan" | "ansicht" | "raum" | "menge" | "last" | "schnitt" | "lage" | "bericht";
+const OPTS: [Opt, string, string][] = [["bild", "Deckblatt mit 3D-Bild", "Haus, Garten und die wichtigsten Zahlen"], ["plan", "Grundrisse", "je Geschoss eine Seite im Maßstab"], ["ansicht", "Ansichten", "alle vier Seiten im Maßstab"], ["schnitt", "Schnitte", "zweimal durchs Haus, mit Höhen"], ["lage", "Lageplan", "Grundstück mit Maßen und Abstandsflächen"], ["raum", "Raumliste", "Flächen, Wohnfläche, Volumen"], ["last", "Kühllast und Heizlast", "überschlägig je Raum"], ["menge", "Mengen", "Steine, Ziegel, Putz, Böden mit Verschnitt"], ["bericht", "Prüfbericht", "Bauordnung, Abstand, Statik, Energie, Kollisionen"]];
 const pick = { on: new Set<Opt>(["bild", "plan", "ansicht", "raum", "menge"]), format: "a3" as "a4" | "a3" | "a2", scale: 0 };
 const SCALES = [20, 25, 50, 75, 100, 150, 200, 250, 500, 1000];
 const num = (v: number, d = 2) => v.toLocaleString("de-DE", { minimumFractionDigits: d, maximumFractionDigits: d });
 
-export function openPdf(plan: Plan2, v3: View3): void {
+export function openPdf(plan: Plan2, v3: View3, only?: Opt): void {
+  if (only) pick.on = new Set([only]);
   if (!S.h.walls.length && !S.h.zones.length) { toast("Es gibt noch nichts zu drucken. Zieh zuerst einen Raum auf.", true); return; }
   const go = button("PDF erstellen", () => { void make(plan, v3, go); }, { cls: "primary", icon: "report" });
   openWin("gb-pdf-win", "PDF-Pläne", [
@@ -47,7 +49,7 @@ async function make(plan: Plan2, v3: View3, go: HTMLButtonElement): Promise<void
     const area = { w: W - 2 * M - 6, h: H - 2 * M - foot - 6 }, fitScale = (w: number, hh: number) => (pick.scale && w / pick.scale <= area.w && hh / pick.scale <= area.h ? pick.scale : SCALES.find((s) => w / s <= area.w && hh / s <= area.h) ?? 2000);
     const jpg = (c: HTMLCanvasElement) => c.toDataURL("image/jpeg", 0.9), dpi = pick.format === "a2" ? 170 : 210; let smaller = false;
     S.mode = "haus"; S.hour = 11; S.month = 6; const state = () => ({ active: S.active, mode: "haus" as const, sel: new Set<string>(), bad: new Set<string>(), lines: false, month: 6, hour: 11 });
-    const three = pick.on.has("bild") || pick.on.has("ansicht"); if (three) v3.update(h, state());
+    const three = pick.on.has("bild") || pick.on.has("ansicht") || pick.on.has("schnitt"); if (three) v3.update(h, state());
 
     /** kurz Luft holen, damit die Seite bedienbar bleibt und der Stand zu sehen ist */
     const step = async (t: string) => { const l = go.querySelector("span"); if (l) l.textContent = t; await new Promise((r) => setTimeout(r, 20)); };
@@ -74,6 +76,15 @@ async function make(plan: Plan2, v3: View3, go: HTMLButtonElement): Promise<void
         doc.setFontSize(10); doc.setTextColor(20); doc.setFont("helvetica", "bold"); doc.text(`Ansicht ${{ N: "Nord", NO: "Nordost", O: "Ost", SO: "Südost", S: "Süd", SW: "Südwest", W: "West", NW: "Nordwest", H: "" }[facing(h, nrm[0], nrm[1])]}`, x + cw / 2, y + ch - 3, { align: "center" }); doc.setFont("helvetica", "normal");
       } bar(doc, a.x + 4, a.y + a.h - 5, sc);
     }
+    if (pick.on.has("schnitt")) for (const [i, c] of cuts(h).entries()) {
+      const name = `Schnitt ${"AB"[i]}-${"AB"[i]}`; await step(`${name} …`); const q = secSize(c), sc = fitScale(q.w, q.h), a = sheet(name, `1:${sc}`); if (pick.scale && sc !== pick.scale) smaller = true;
+      drawSection(doc, c, a, sc, (w, hh, u, z) => jpg(v3.facade(c.dir, Math.round((w * dpi) / 25.4), Math.round((hh * dpi) / 25.4), (sc * 25.4) / dpi, { at: c.at, u, z }))); bar(doc, a.x + 4, a.y + a.h - 5, sc);
+    }
+    const sb = pick.on.has("lage") ? siteBox(h) : null; if (sb) {
+      await step("Lageplan …"); const sc = [100, 200, 250, 500, 1000, 2000].find((s) => (sb.x1 - sb.x0 + 60 * s * 0.4) / s <= area.w && (sb.y1 - sb.y0 + 60 * s * 0.4) / s <= area.h - 10) ?? 5000, a = sheet("Lageplan", `1:${sc}`), vp = new Viewport(); vp.minScale = 1e-5; vp.maxScale = 10; vp.setSize(a.w / MM, (a.h - 8) / MM); vp.scale = 1 / sc / MM; vp.center = { x: (sb.x0 + sb.x1) / 2, y: (sb.y0 + sb.y1) / 2 };
+      const k = dpi / 96, c = document.createElement("canvas"); c.width = Math.round(vp.width * k); c.height = Math.round(vp.height * k); const g = c.getContext("2d")!; g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.scale(k, k); drawSite(g, h, (p) => vp.toScreen(p)); doc.addImage(jpg(c), "JPEG", a.x, a.y, a.w, a.h - 8); north(doc, a.x + a.w - 12, a.y + 13, h.north); bar(doc, a.x + 4, a.y + a.h - 12, sc);
+      doc.setFontSize(8); doc.setTextColor(40); doc.text(siteFacts(h).join("  ·  "), a.x + 2, a.y + a.h - 4); doc.setTextColor(110); doc.setFontSize(7); doc.text("Kein amtlicher Lageplan. Für den Bauantrag erstellt ihn meist ein Vermessungsbüro.", a.x + 2, a.y + a.h - 0.5);
+    }
     /** Tabelle, läuft über mehrere Blätter */
     const table = (name: string, head: string[], widths: number[], rows: (string[] | string)[], note = "") => {
       let a = sheet(name), y = a.y + 6; const total = widths.reduce((p, q) => p + q, 0), xs = widths.map((_, i) => a.x + 3 + ((a.w - 6) * widths.slice(0, i).reduce((p, q) => p + q, 0)) / total), right = (i: number) => a.x + 3 + ((a.w - 6) * widths.slice(0, i + 1).reduce((p, q) => p + q, 0)) / total - 3, isNum = (i: number) => rows.some((q) => Array.isArray(q) && /^[\d.,]+$/.test(q[i] ?? ""));
@@ -86,6 +97,7 @@ async function make(plan: Plan2, v3: View3, go: HTMLButtonElement): Promise<void
     if (pick.on.has("raum")) { const A = areas(h); table("Raumliste", ["Raum", "Nutzung", "Fläche m²", "Wohnfläche m²", "Höhe m", "Volumen m³"], [4, 3, 2, 2, 2, 2], [...h.storeys.flatMap((s) => { const R = A.rooms.filter((q) => q.storey === s.id); return R.length ? [`${s.name} (${elevation(h, s.id) >= 0 ? "+" : ""}${num(elevation(h, s.id) / 1000)} m)`, ...R.map((q) => [q.name, q.use ? ROOM_USE[q.use] : "", num(q.area), num(q.living), num(q.height / 1000), num(q.volume)])] : []; }), "Zusammen", ["", "", num(A.net), num(A.living), "", num(A.rooms.reduce((p, q) => p + q.volume, 0))]], "Wohnfläche überschlägig nach Wohnflächenverordnung: unter Schrägen zählt ab 2 m Höhe ganz, zwischen 1 und 2 m zur Hälfte, Terrassen zu einem Viertel."); }
     if (pick.on.has("last")) table("Kühllast und Heizlast", ["Raum", "Geschoss", "Fläche m²", "Kühllast W", "Heizlast W", "Personen", "Geräte W"], [4, 3, 2, 2, 2, 2, 2], h.storeys.flatMap((s) => level(h, s.id).rooms.filter((q) => q.info?.use !== "terrasse").map((q) => { const l = roomLoad(h, s.id, q); return [q.name, storeyOf(h, s.id).name, num(q.area), num(l.result.total, 0), num(l.heat, 0), num(l.persons, 0), num(l.devicesW, 0)]; })), "Überschlag zur Orientierung aus Raumgröße, Wandaufbau, Fenstern und Himmelsrichtung. Kein Nachweis nach VDI 2078 oder DIN EN 12831.");
     if (pick.on.has("menge")) { const Q = quantities(h), G = [...new Set(Q.map((q) => q.group))]; table("Mengen", ["Position", "Menge", "Verschnitt %", "Bestellmenge", "Einheit", "Hinweis"], [5, 2, 1.6, 2, 1.4, 4], G.flatMap((g) => [g, ...Q.filter((q) => q.group === g).map((q) => [q.name, num(q.qty, q.unit === "Stück" ? 0 : 2), num((q.waste ?? 0) * 100, 0), num(orderQty(q), q.unit === "Stück" ? 0 : 2), q.unit, q.note ?? ""])]), "Aus dem gezeichneten Gebäude gerechnet. Vor der Bestellung die Maße auf der Baustelle prüfen."); }
+    if (pick.on.has("bericht")) { await step("Prüfbericht …"); const { reportParts } = await import("./checkWin"); drawReport(doc, reportParts(), (n) => sheet(n)); }
     doc.setProperties({ title }); download(fileName(h, "pdf"), doc.output("blob")); closeWin("gb-pdf-win"); toast(smaller ? `PDF mit ${page} Seiten gespeichert. Ein Plan passte im gewählten Maßstab nicht aufs Blatt und ist kleiner.` : `PDF mit ${page} ${page === 1 ? "Seite" : "Seiten"} gespeichert.`);
   } catch (e) { toast(e instanceof Error && /PDF-Teil/.test(e.message) ? e.message : "Die PDF konnte nicht erstellt werden. Bitte versuche es noch einmal.", true); console.warn(e); go.disabled = false; text.textContent = old; }
   finally { Object.assign(S, before); S.tell("ansicht"); }

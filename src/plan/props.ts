@@ -2,6 +2,7 @@
  * Eigenschaften der Bauteile in der Seitenleiste. Jede Eingabe ist ein
  * Rückgängig-Schritt. Leere Felder bedeuten „offen“ – nichts wird ergänzt.
  */
+import { floorRise } from "./floors";
 import { markTwins } from "./mouseMenu";
 import { BOXES, setSize, sizes, sizesFor } from "../klima/presets";
 import { AIR_MEDIA, DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND, placeholderDevice, PLACEHOLDER_PIPE_MM, autoLabel, bendAngles, ductPlaceholder, fittingOf, fittingSizeMm, sizeOpen } from "./elements";
@@ -154,6 +155,7 @@ function lengthInfo(env: PropsEnv, e: Pipe | Duct): HTMLElement {
   const r = riserOf(env.page, e);
   if (r) lines.push(h("p", { class: "pl-ok", id: "el-riser", text: `Setzt eine Leitung von ${r.fromLevel.name} fort: senkrechtes Stück ${formatPlanLength(r.length, env.page, env.unit)} – zählt zur Länge${e.type === "duct" && e.medium !== "kabel" ? ", dazu 2 Bögen 90° in der Stückliste" : ""}.` }));
   if (hasLevels(env.page) && strandOf(env.page, e).length > 1) lines.push(h("p", { class: "help", id: "el-strand", text: `Ganzer Strang über alle Ebenen: ${formatPlanLength(strandLength(env.page, e), env.page, env.unit)} (inkl. senkrechter Stücke).` }));
+  if (floorRise(e)) lines.push(h("p", { class: "pl-ok", id: "el-floors", text: `Geht ins Geschoss darüber: ${formatPlanLength(floorRise(e), env.page, env.unit)} senkrecht, zählt zur Länge.` }));
   if (e.bundle) lines.push(h("p", { class: "help", text: "Liegt mit Begleitleitungen auf derselben Bahn (Kabelkanal, Kondensat, Strom …). Jede Leitung ist einzeln änderbar." }));
   if ((e.type === "pipe" || e.bundle) && env.onCompanions) {
     const b = h("button", { type: "button", id: "el-companions", class: "primary pl-comp-btn", text: e.bundle ? "Was läuft mit? Begleitleitungen ändern …" : "Was läuft mit? Begleitleitungen ergänzen …" });

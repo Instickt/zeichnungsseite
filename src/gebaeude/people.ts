@@ -2,7 +2,7 @@
 import type { Point } from "../viewport";
 import { pointInPolygon } from "../plan/polygon";
 import { defOf } from "./catalog";
-import { dist, floorHoles, isStair, itemQuad, itemWorld, level, openingSpans, segDist, stair, wallQuad } from "./geo";
+import { dist, floorHoles, isStair, itemBase, hilly, terrain, itemQuad, itemWorld, level, openingSpans, segDist, stair, wallQuad } from "./geo";
 import { ZONE, elevation, type House, type Item } from "./model";
 
 const CELL = 150, BODY = 170;
@@ -13,7 +13,7 @@ export interface Walker { id: string; x: number; y: number; z: number; storey: s
 
 /** begehbare Flächen aller Geschosse */
 export class Nav {
-  grids: Grid[] = []; links: Link[] = []; private from: number[] = []; private size = 0;
+  private up: Float32Array | null = null; grids: Grid[] = []; links: Link[] = []; private from: number[] = []; private size = 0;
   constructor(readonly h: House) {
     const lvs = h.storeys.map((s) => level(h, s.id)), P = lvs.flatMap((l) => l.outline.flat()).concat(h.items.map((i) => ({ x: i.x, y: i.y })), h.zones.flatMap((z) => z.pts)), X = P.map((p) => p.x), Y = P.map((p) => p.y), m = 3000;
     const x0 = (P.length ? Math.min(...X) : 0) - m, y0 = (P.length ? Math.min(...Y) : 0) - m, w = Math.min(90000, (P.length ? Math.max(...X) : 0) + m - x0), d = Math.min(90000, (P.length ? Math.max(...Y) : 0) + m - y0), nx = Math.ceil(w / CELL), ny = Math.ceil(d / CELL);
@@ -28,10 +28,10 @@ export class Nav {
       for (const o of h.openings) { const q = lv.walls.find((x) => x.id === o.wall); if (!q || o.sill > 200 || (o.kind === "fenster" && !["boden2", "hebeschiebe"].includes(o.style))) continue; const sp = openingSpans(q, o), c = (sp.a + sp.b) / 2, half = Math.max(CELL * 0.8, (sp.b - sp.a) / 2 - BODY); fill(wallQuad(q, c - half, c + half, q.t + BODY * 2 + CELL * 2), 1); }
       this.grids.push(g);
     }
-    this.size = nx * ny;
+    this.size = nx * ny; if (hilly(h)) { const g = this.grids[h.storeys.findIndex((s) => s.id === h.ground)], T = terrain(h), O = level(h, h.ground).outline; this.up = Float32Array.from({ length: nx * ny }, (_, c) => { const p = { x: x0 + ((c % nx) + 0.5) * CELL, y: y0 + (Math.floor(c / nx) + 0.5) * CELL }; return g?.free[c] && !O.some((o) => pointInPolygon(p, o)) ? T(p) + h.terrain : 0; }); }
     for (const [i, s] of h.storeys.entries()) for (const it of h.items) {
       if (it.storey !== s.id || i + 1 >= h.storeys.length) continue;
-      const lift = it.def === "aufzug"; if (!lift && !isStair(it.def)) continue;
+      const lift = it.def.startsWith("aufzug"); if (!lift && !isStair(it.def)) continue;
       const z0 = this.grids[i].z + it.z, zt = this.grids[i + 1].z, path = lift ? [{ x: 0, y: -it.d / 2 - 350, z: 0 }, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: zt - z0 }, { x: 0, y: -it.d / 2 - 350, z: zt - z0 }] : stair(it).path, W = path.map((p) => ({ ...itemWorld(it, p), z: z0 + p.z })), a = this.near(i, W[0], 1400), b = this.near(i + 1, W.at(-1)!, 1400);
       if (a >= 0 && b >= 0 && Math.abs(W.at(-1)!.z - zt) < 400) { W.at(-1)!.z = zt; this.links.push({ a: i * this.size + a, b: (i + 1) * this.size + b, path: W, lift }); }
     }
@@ -49,7 +49,7 @@ export class Nav {
     for (let r = 0; r <= R; r++) { if (best >= 0 && r > Math.sqrt(bd) + 1) break; for (let dx = -r; dx <= r; dx++) for (let dy = -r; dy <= r; dy++) { if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue; const a = x + dx, b = y + dy, d = dx * dx + dy * dy; if (a >= 0 && b >= 0 && a < g.nx && b < g.ny && d < bd && g.free[b * g.nx + a]) { bd = d; best = b * g.nx + a; } } }
     return best;
   }
-  pos(n: number): Step { const i = Math.floor(n / this.size), c = n % this.size, g = this.grids[i]; return { x: g.x0 + ((c % g.nx) + 0.5) * CELL, y: g.y0 + (Math.floor(c / g.nx) + 0.5) * CELL, z: g.z, storey: g.storey }; }
+  pos(n: number): Step { const i = Math.floor(n / this.size), c = n % this.size, g = this.grids[i]; const p = { x: g.x0 + ((c % g.nx) + 0.5) * CELL, y: g.y0 + (Math.floor(c / g.nx) + 0.5) * CELL, z: g.z, storey: g.storey }; if (this.up && g.storey === this.h.ground) p.z += this.up[c]; return p; }
   /** Weg über alle Geschosse (A*), null = nicht erreichbar */
   route(si: number, p: Point, ti: number, q: Point): Step[] | null {
     const a = this.near(si, p), b = this.near(ti, q); if (a < 0 || b < 0) return null;
@@ -86,7 +86,7 @@ export class Crowd {
     const key = JSON.stringify([h.walls, h.openings, h.storeys, h.zones, h.items.filter((i) => !ids.has(i.id)).map((i) => [i.def, i.x, i.y, i.rot, i.w, i.d, i.h, i.z, i.storey])]);
     if (key !== this.key) { this.key = key; this.nav = null; for (const w of this.walkers.values()) if (w.route.length) { w.route = []; w.moving = false; w.wait = 0.4; } }
   }
-  private fresh(h: House, it: Item): Walker { return { id: it.id, x: it.x, y: it.y, z: elevation(h, it.storey) + it.z, storey: it.storey, rot: it.rot, phase: 0, moving: false, route: [], wait: 0.5 + Math.random() * 1.5 }; }
+  private fresh(h: House, it: Item): Walker { return { id: it.id, x: it.x, y: it.y, z: itemBase(h, it), storey: it.storey, rot: it.rot, phase: 0, moving: false, route: [], wait: 0.5 + Math.random() * 1.5 }; }
   get map(): Nav | null { if (!this.nav && this.h) this.nav = new Nav(this.h); return this.nav; }
   goto(id: string, storey: string, p: Point): boolean { const w = this.walkers.get(id), n = this.map; if (!w || !n || !this.h) return false; const si = this.h.storeys.findIndex((s) => s.id === w.storey), ti = this.h.storeys.findIndex((s) => s.id === storey), r = n.route(si, w, ti, p); if (!r) return false; w.route = r; w.moving = true; w.wait = 0; return true; }
   /** Etage wechseln: über die Treppe, sonst direkt hinübergesetzt. Rückgabe: wie */

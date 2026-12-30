@@ -23,7 +23,7 @@ export interface Storey {
 }
 
 /** Wand: Achse von a nach b. `l` und `r` = Oberfläche links und rechts der Zeichenrichtung, fehlt = Vorgabe von Raum oder Haus */
-export interface Wall { id: string; storey: string; a: Point; b: Point; t: number; type: string; /** eigene Höhe (Brüstung, Gartenmauer); fehlt = Geschosshöhe */ h?: number; l?: string; r?: string }
+export interface Wall { id: string; storey: string; a: Point; b: Point; t: number; type: string; /** eigene Höhe (Brüstung, Gartenmauer); fehlt = Geschosshöhe */ h?: number; l?: string; r?: string; /** gehört mit den anderen Wänden dieser Kennung zu einer runden Wand */ arc?: string }
 
 export type OpeningKind = "tuer" | "fenster" | "durchgang" | "tor";
 export interface Opening {
@@ -61,7 +61,7 @@ export interface Item {
   walks?: boolean;
 }
 
-export type ZoneType = "flaeche" | "koerper" | "pool" | "beet" | "zaun" | "hecke" | "gelaender";
+export type ZoneType = "flaeche" | "koerper" | "pool" | "beet" | "zaun" | "hecke" | "gelaender" | "grundstueck";
 export const ZONE: Record<ZoneType, { name: string; line: boolean; z: number; h: number; mat: string }> = {
   flaeche: { name: "Fläche", line: false, z: 0, h: 60, mat: "pflaster:grau" },
   koerper: { name: "Eigener Körper", line: false, z: 0, h: 1000, mat: "putz:weiss" },
@@ -70,9 +70,10 @@ export const ZONE: Record<ZoneType, { name: string; line: boolean; z: number; h:
   zaun: { name: "Zaun", line: true, z: 0, h: 1200, mat: "zaun:anthrazit" },
   hecke: { name: "Hecke", line: true, z: 0, h: 1600, mat: "hecke:gruen" },
   gelaender: { name: "Geländer", line: true, z: 0, h: 1000, mat: "zaun:edelstahl" },
+  grundstueck: { name: "Grundstück", line: false, z: 0, h: 1, mat: "rasen:gruen" },
 };
 /** gezeichnete Fläche, eigener Körper oder Linie (Zaun, Hecke, Geländer) */
-export interface Zone { id: string; storey: string; type: ZoneType; pts: Point[]; z: number; h: number; mat: string; name?: string }
+export interface Zone { id: string; storey: string; type: ZoneType; pts: Point[]; z: number; h: number; mat: string; name?: string; /** Grundstück: Kanten an einer öffentlichen Straße (Nummer der Kante) und deren Breite in mm */ roads?: number[]; roadW?: number }
 
 export type RoofKind = "sattel" | "walm" | "krueppel" | "zelt" | "pult" | "mansarde" | "flach";
 export const ROOF: Record<RoofKind, { name: string; pitch: number }> = {
@@ -101,7 +102,22 @@ export interface Underlay { id: string; storey: string; asset: string; x: number
 export interface Part { id: string; name: string; w: number; d: number; h: number; tri: string; /** Farben: ab dem wievielten Dreieck welche */ cols?: [number, string][] }
 
 /** Leitung aus dem Leitungsplan (nur Kopie zum Ansehen und Prüfen) */
-export interface PlanLine { id: string; name: string; color: string; round: boolean; w: number; h: number; pts: [number, number, number][]; sort: "rohr" | "kanal" | "kabel" }
+export interface PlanLine { id: string; name: string; color: string; round: boolean; w: number; h: number; pts: [number, number, number][]; sort: "rohr" | "kanal" | "kabel"; /** liegt in diesem Kabelkanal */ tray?: string }
+
+/** Lage für Bauordnung, Schnee, Wind und Boden */
+export type SiteUse = "wohnen" | "misch" | "kern" | "gewerbe";
+export type SnowZone = "1" | "1a" | "2" | "2a" | "3";
+export const HEAT_KEYS = ["wp-luft", "wp-sole", "gas", "pellets", "fern", "strom"] as const; export type Heat = (typeof HEAT_KEYS)[number];
+export interface Site { /** Kürzel des Bundeslands, "" = Musterbauordnung */ land: string; use: SiteUse; snow: SnowZone; /** Schneelast am Boden in kN/m², 0 = Mindestwert der Zone */ sk: number; /** Windzone 1–4 */ wind: number; /** zulässiger Bodendruck in kN/m² */ soil: number; /** Wohnungen je Geschoss, 0 = noch offen */ flats: number; /** Heizung für den Energie-Überblick */ heat: Heat }
+/** Gelände am Hang: Neigung in Prozent und Richtung, in die es abfällt (Grad, 0 = im Plan nach rechts, gegen den Uhrzeigersinn) */
+export interface Slope { pct: number; dir: number }
+/** gemessener Höhenpunkt; z = Höhe über dem Fußboden vom Erdgeschoss */
+export interface Spot { id: string; x: number; y: number; z: number }
+/** Arbeitsgang einer Fertigung. Steht er an einer Maschine im Plan, zählt deren Platz für die Wege. */
+export interface Step { id: string; item?: string; name: string; /** Bearbeitung je Teil in Sekunden */ cycle: number; /** gleiche Plätze nebeneinander */ n: number; /** Personen über alle Plätze */ men: number; /** Verfügbarkeit in % */ avail: number; /** Gutteile in % */ good: number; /** Rüsten je Los in Minuten */ setup: number; /** Teile, die davor warten dürfen */ buffer: number }
+export interface Flow { product: string; /** Gutteile je Arbeitstag */ demand: number; shifts: number; hours: number; /** Pausen je Schicht in Minuten */ brk: number; /** Teile je Los */ lot: number; /** Transport zwischen den Plätzen in m/s */ speed: number; /** Teile je Fahrt */ load: number; steps: Step[] }
+export const SITE: Site = { land: "", use: "wohnen", snow: "2", sk: 0, wind: 2, soil: 200, flats: 0, heat: "wp-luft" };
+export const FLOW: Omit<Flow, "steps"> = { product: "", demand: 400, shifts: 1, hours: 8, brk: 45, lot: 100, speed: 1, load: 1 };
 
 export interface House {
   format: typeof HOUSE_FORMAT; version: number; id: string;
@@ -115,8 +131,10 @@ export interface House {
   /** Gelände unter dem Fußboden vom Erdgeschoss */
   terrain: number;
   ext: string; int: string; floor: string; ceil: string; lawn: string;
+  site: Site; slope: Slope; spots: Spot[]; flow: Flow;
 }
 
+export const MAX_STOREYS = 150;
 let n = 0;
 export const newId = (p: string): string => `${p}${Date.now().toString(36)}${(n = (n + 1) % 46656).toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 export const today = (): string => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
@@ -127,6 +145,7 @@ export function emptyHouse(): House {
     format: HOUSE_FORMAT, version: HOUSE_VERSION, id: newId("h"), meta: { name: "", address: "", client: "", author: "", date: today(), note: "" },
     storeys: [eg], ground: eg.id, walls: [], openings: [], rooms: [], items: [], zones: [], roofs: [], dims: [], labels: [], underlays: [], parts: [], lines: [],
     north: 0, lat: 51, terrain: 150, ext: "putz:weiss", int: "farbe:weiss", floor: "dielen:eiche", ceil: "farbe:weiss", lawn: "rasen:gruen",
+    site: { ...SITE }, slope: { pct: 0, dir: 0 }, spots: [], flow: { ...FLOW, steps: [] },
   };
 }
 
@@ -166,14 +185,14 @@ export function readHouse(raw: unknown): House {
   const h = emptyHouse(), m = isObj(raw.meta) ? raw.meta : {};
   if (typeof raw.id === "string" && ID.test(raw.id)) h.id = raw.id;
   h.meta = { name: str(m.name), address: str(m.address), client: str(m.client), author: str(m.author), date: str(m.date, 20) || h.meta.date, note: str(m.note, 2000) };
-  const st = list(raw.storeys, 60).map((s, i): Storey => ({ id: s.id as string, name: str(s.name, 60) || `Geschoss ${i + 1}`, h: num(s.h, 2800, 500, 30000), slab: num(s.slab, 250, 0, 2000) }));
+  const st = list(raw.storeys, MAX_STOREYS).map((s, i): Storey => ({ id: s.id as string, name: str(s.name, 60) || `Geschoss ${i + 1}`, h: num(s.h, 2800, 500, 30000), slab: num(s.slab, 250, 0, 2000) }));
   if (st.length) h.storeys = st;
   h.ground = h.storeys.some((s) => s.id === raw.ground) ? (raw.ground as string) : h.storeys[0].id;
   const ids = new Set(h.storeys.map((s) => s.id)), at = (o: Obj) => (ids.has(o.storey as string) ? (o.storey as string) : null);
   const on = <T>(v: unknown, f: (o: Obj, storey: string) => T | null): T[] => list(v).flatMap((o) => { const s = at(o), x = s ? f(o, s) : null; return x ? [x] : []; });
   h.walls = on<Wall>(raw.walls, (o, storey) => {
     const a = pt(o.a), b = pt(o.b);
-    return a && b && Math.hypot(a.x - b.x, a.y - b.y) > 1 ? { id: o.id as string, storey, a, b, t: num(o.t, 115, 1, 2000), type: typeof o.type === "string" && o.type in WALL_TYPES ? o.type : "ks115", ...(typeof o.h === "number" ? { h: num(o.h, 2500, 10, 30000) } : {}), ...optMat("l", o.l), ...optMat("r", o.r) } : null;
+    return a && b && Math.hypot(a.x - b.x, a.y - b.y) > 1 ? { id: o.id as string, storey, a, b, t: num(o.t, 115, 1, 2000), type: typeof o.type === "string" && o.type in WALL_TYPES ? o.type : "ks115", ...(typeof o.h === "number" ? { h: num(o.h, 2500, 10, 30000) } : {}), ...optMat("l", o.l), ...optMat("r", o.r), ...(typeof o.arc === "string" && ID.test(o.arc) ? { arc: o.arc } : {}) } : null;
   });
   const walls = new Map(h.walls.map((w) => [w.id, w]));
   h.openings = list(raw.openings).flatMap((o): Opening[] => {
@@ -192,7 +211,7 @@ export function readHouse(raw: unknown): House {
   }));
   h.zones = on<Zone>(raw.zones, (o, storey) => {
     const type = (typeof o.type === "string" && o.type in ZONE ? o.type : "flaeche") as ZoneType, pts = (Array.isArray(o.pts) ? o.pts.slice(0, 500) : []).map(pt).filter((p): p is Point => !!p), z = ZONE[type];
-    return pts.length >= (z.line ? 2 : 3) ? { id: o.id as string, storey, type, pts, z: num(o.z, 0, -20000, 50000), h: num(o.h, z.h, 1, 50000), mat: mat(o.mat, z.mat), ...(str(o.name) ? { name: str(o.name, 80) } : {}) } : null;
+    return pts.length >= (z.line ? 2 : 3) ? { id: o.id as string, storey, type, pts, z: num(o.z, 0, -20000, 50000), h: num(o.h, z.h, 1, 50000), mat: mat(o.mat, z.mat), ...(str(o.name) ? { name: str(o.name, 80) } : {}), ...(type === "grundstueck" && Array.isArray(o.roads) ? { roads: o.roads.filter((q): q is number => Number.isInteger(q) && q >= 0 && q < pts.length) } : {}), ...(type === "grundstueck" && typeof o.roadW === "number" ? { roadW: num(o.roadW, 6000, 1000, 100000) } : {}) } : null;
   });
   h.roofs = on<Roof>(raw.roofs, (o, storey) => ({
     id: o.id as string, storey, kind: (typeof o.kind === "string" && o.kind in ROOF ? o.kind : "sattel") as RoofKind, x: num(o.x, 0), y: num(o.y, 0), w: num(o.w, 8000, 200, 200000), d: num(o.d, 8000, 200, 200000), rot: num(o.rot, 0), pitch: num(o.pitch, 35, 0, 80), knee: num(o.knee, 2800, -5000, 50000),
@@ -205,10 +224,18 @@ export function readHouse(raw: unknown): House {
   h.parts = list(raw.parts, 500).flatMap((o): Part[] => (typeof o.tri === "string" && o.tri.length < 12e6 && /^[A-Za-z0-9+/=]+$/.test(o.tri) ? [{ id: o.id as string, name: str(o.name, 80) || "Eigenes Bauteil", w: num(o.w, 100, 0.1, 1e5), d: num(o.d, 100, 0.1, 1e5), h: num(o.h, 100, 0.1, 1e5), tri: o.tri, ...(Array.isArray(o.cols) ? { cols: (o.cols as unknown[]).slice(0, 2000).flatMap((c): [number, string][] => (Array.isArray(c) && Number.isFinite(c[0]) && /^#[0-9a-f]{6}$/i.test(String(c[1])) ? [[c[0] as number, c[1] as string]] : [])) } : {}) }] : []));
   h.lines = list(raw.lines, 5000).flatMap((o): PlanLine[] => {
     const pts = (Array.isArray(o.pts) ? o.pts.slice(0, 2000) : []).filter((p): p is [number, number, number] => Array.isArray(p) && p.length === 3 && p.every((x) => typeof x === "number" && Number.isFinite(x)));
-    return pts.length < 2 ? [] : [{ id: o.id as string, name: str(o.name, 100), color: typeof o.color === "string" && COLOR.test(o.color) ? o.color : "#888888", round: o.round === true, w: num(o.w, 20, 1, 5000), h: num(o.h, 20, 1, 5000), pts, sort: o.sort === "kanal" ? "kanal" : o.sort === "kabel" ? "kabel" : "rohr" }];
+    return pts.length < 2 ? [] : [{ id: o.id as string, name: str(o.name, 100), color: typeof o.color === "string" && COLOR.test(o.color) ? o.color : "#888888", round: o.round === true, w: num(o.w, 20, 1, 5000), h: num(o.h, 20, 1, 5000), pts, sort: o.sort === "kanal" ? "kanal" : o.sort === "kabel" ? "kabel" : "rohr", ...(typeof o.tray === "string" ? { tray: o.tray.slice(0, 80) } : {}) }];
   });
   if (typeof raw.link === "number" && Number.isFinite(raw.link)) h.link = raw.link;
   h.north = ((num(raw.north, 0) % 360) + 360) % 360; h.lat = num(raw.lat, 51, -85, 85); h.terrain = num(raw.terrain, 150, -5000, 5000);
+  const si = isObj(raw.site) ? raw.site : {}, sl = isObj(raw.slope) ? raw.slope : {}, fl = isObj(raw.flow) ? raw.flow : {}, int = (v: unknown, d: number, lo: number, hi: number) => Math.round(num(v, d, lo, hi));
+  h.site = { land: /^[A-Z]{2}$/.test(str(si.land)) ? str(si.land) : "", use: (["wohnen", "misch", "kern", "gewerbe"] as const).find((k) => k === si.use) ?? "wohnen", snow: (["1", "1a", "2", "2a", "3"] as const).find((k) => k === si.snow) ?? "2", sk: num(si.sk, 0, 0, 20), wind: int(si.wind, 2, 1, 4), soil: num(si.soil, 200, 20, 5000), flats: int(si.flats, 0, 0, 200), heat: HEAT_KEYS.find((k) => k === si.heat) ?? "wp-luft" };
+  h.slope = { pct: num(sl.pct, 0, 0, 100), dir: ((num(sl.dir, 0) % 360) + 360) % 360 };
+  h.spots = list(raw.spots, 400).map((o) => ({ id: o.id as string, x: num(o.x, 0), y: num(o.y, 0), z: num(o.z, 0, -200000, 200000) }));
+  h.flow = {
+    product: str(fl.product, 80), demand: num(fl.demand, FLOW.demand, 0, 1e7), shifts: int(fl.shifts, 1, 1, 3), hours: num(fl.hours, 8, 0.5, 24), brk: num(fl.brk, 45, 0, 600), lot: int(fl.lot, 100, 1, 1e6), speed: num(fl.speed, 1, 0.05, 20), load: int(fl.load, 1, 1, 1e5),
+    steps: list(fl.steps, 200).map((o): Step => ({ id: o.id as string, ...(typeof o.item === "string" && ID.test(o.item) ? { item: o.item } : {}), name: str(o.name, 80), cycle: num(o.cycle, 60, 0.1, 1e6), n: int(o.n, 1, 1, 200), men: num(o.men, 1, 0, 500), avail: num(o.avail, 90, 1, 100), good: num(o.good, 99, 1, 100), setup: num(o.setup, 0, 0, 1e5), buffer: int(o.buffer, 0, 0, 1e6) })),
+  };
   for (const k of ["ext", "int", "floor", "ceil", "lawn"] as const) h[k] = mat(raw[k], h[k]);
   return h;
 }

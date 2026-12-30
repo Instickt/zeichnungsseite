@@ -38,6 +38,8 @@ export class PlanEditor {
   /** Team der Betriebs-App: liefert true, wenn der Mitarbeiter das nicht ändern darf */
   teamGuard: ((before: PlanProject, after: PlanProject) => boolean) | null = null;
   private blocked(a: PlanProject, b: PlanProject): boolean { return !!this.guard?.(a, b) || !!this.teamGuard?.(a, b); }
+  /** räumt nach jeder Änderung auf, bevor der Schritt feststeht (Leitungen über mehrere Geschosse) */
+  tidy: ((p: PlanProject, before: PlanProject | null) => void) | null = null;
   private listeners: (() => void)[] = [];
 
   constructor(project: PlanProject, assets: Record<string, string> = {}) {
@@ -64,6 +66,7 @@ export class PlanEditor {
   commit(label: string, fn: (p: PlanProject) => void, group?: object): void {
     const before = structuredClone(this.project);
     fn(this.project);
+    this.tidy?.(this.project, before);
     if (this.blocked(before, this.project)) { this.project = before; this.validateSelection(); this.notify(); return; }
     if (!group || this.undoStack.at(-1)?.group !== group) this.undoStack.push({ project: before, label, rev: this.rev, group });
     if (this.undoStack.length > LIMIT) this.undoStack.shift();
@@ -78,6 +81,7 @@ export class PlanEditor {
     this.liveRev = this.rev;
   }
   endLive(label: string, changed: boolean): void {
+    if (this.live && changed) this.tidy?.(this.project, this.live);
     if (this.live && changed && this.blocked(this.live, this.project)) this.project = this.live;
     else if (this.live && changed) {
       this.undoStack.push({ project: this.live, label, rev: this.liveRev });
@@ -108,7 +112,8 @@ export class PlanEditor {
   /** Änderungen von außen (Gebäudeplanung), jede mit ihrem Stand */
   private outer: { rev: number; run: (p: PlanProject) => void }[] = [];
   /** Änderung aus der Gebäudeplanung: kein eigener Schritt. „Rückgängig“ trägt sie in alte Stände nach, `run` muss dafür auch auf älteren Ständen passen. */
-  fromOutside(run: (p: PlanProject) => void): void {
+  fromOutside(change: (p: PlanProject) => void): void {
+    const run = (p: PlanProject) => { change(p); this.tidy?.(p, null); };
     run(this.project); this.rev++; const old = Math.min(this.rev, ...[...this.undoStack, ...this.redoStack].map((s) => s.rev)); this.outer = [...this.outer.filter((o) => o.rev > old), { rev: this.rev, run }];
     this.validateSelection(); this.notify();
   }

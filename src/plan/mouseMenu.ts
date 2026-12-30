@@ -5,6 +5,7 @@
  * - nach dem Setzen eines Geräts (und per Doppelklick): Drehung, Größe und Konsole
  * Es wird nichts geschätzt: Formteile und Begleitleitungen haben „Maß offen“, bis der Nutzer es einträgt.
  */
+import { floorStrand } from "./floors";
 import { INDOOR } from "./network";
 import { sized } from "../klima/presets";
 import { footprint, partner } from "../partner/config";
@@ -14,7 +15,7 @@ import type { Point, Viewport } from "../viewport";
 import { makeDuct, makePipe, PIPE_KIND, placeholderDevice } from "./elements";
 import type { PlanEditor } from "./editor";
 import { ductCheck, growOutdoor, indoorsAt, meetingOf, nameOfDevice, OUTDOOR, routeOf, runsAlone, setAlong } from "./trunk";
-import { newId, type Device, type DeviceMount, type Duct, type FittingKind, type Pipe, type PipeKind, type PlanProject } from "./model";
+import { newId, type Device, type DeviceMount, type Duct, type FittingKind, type Pipe, type PipeKind, type PlanPage, type PlanProject } from "./model";
 
 type Attrs = Record<string, string>;
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Attrs = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -598,8 +599,8 @@ function strandPipes(lines: Line[], start: Pipe): Set<Pipe> {
 }
 
 /** Saug- und Flüssigkeitsleitung des ganzen Strangs als Doppelleitung (ein Produkt) oder als zwei Einzelleitungen führen. */
-export function markTwins(p: PlanProject, id: string, on: boolean): void {
-  const pg = p.pages.find((x) => x.id === p.activePageId)!, start = pg.elements.find((x) => x.id === id);
+function markTwinsOn(pg: PlanPage, id: string, on: boolean): void {
+  const start = pg.elements.find((x) => x.id === id);
   if (!start || (start.type !== "pipe" && start.type !== "duct")) return;
   const lines = pg.elements.filter((x): x is Line => x.type === "pipe" || x.type === "duct");
   const bundles = new Set((start.type === "pipe" ? [...strandPipes(lines, start)] : [start]).map((x) => x.bundle));
@@ -607,8 +608,7 @@ export function markTwins(p: PlanProject, id: string, on: boolean): void {
 }
 
 /** Begleitleitungen einer Art auf dem ganzen Strang entfernen. Gibt die Anzahl entfernter Leitungen zurück. */
-export function removeCompanions(p: PlanProject, id: string, other: PipeKind | null, kinds: CompKind[]): number {
-  const pg = p.pages.find((x) => x.id === p.activePageId)!;
+function removeCompanionsOn(pg: PlanPage, id: string, other: PipeKind | null, kinds: CompKind[]): number {
   const start = pg.elements.find((x) => x.id === id);
   if (!start || start.type !== "pipe") return 0;
   const lines = pg.elements.filter((x): x is Line => x.type === "pipe" || x.type === "duct");
@@ -623,8 +623,7 @@ export function removeCompanions(p: PlanProject, id: string, other: PipeKind | n
  * bekommt die fehlenden Begleitleitungen; auf Fortsetzungen hängen sie an der passenden Begleitleitung darunter
  * bzw. darüber, damit die senkrechten Stücke mitzählen. Vorhandene Begleitleitungen bleiben, wie sie sind.
  */
-export function addCompanions(p: PlanProject, id: string, other: PipeKind | null, pick: Pick, sized: <T extends Pipe | Duct>(e: T) => T = (e) => e): void {
-  const pg = p.pages.find((x) => x.id === p.activePageId)!;
+function addCompanionsOn(pg: PlanPage, id: string, other: PipeKind | null, pick: Pick, sized: <T extends Pipe | Duct>(e: T) => T = (e) => e): void {
   const start = pg.elements.find((x) => x.id === id);
   if (!start || start.type !== "pipe") return;
   const lines = pg.elements.filter((x): x is Line => x.type === "pipe" || x.type === "duct");
@@ -691,6 +690,11 @@ export function addCompanions(p: PlanProject, id: string, other: PipeKind | null
     pg.elements.push(...add.filter((x) => x.type === "pipe"));
   }
 }
+
+/* Geht die Leitung in anderen Geschossen weiter, gilt es dort genauso */
+export const markTwins = (p: PlanProject, id: string, on: boolean): void => { for (const s of floorStrand(p, p.activePageId, id)) markTwinsOn(s.page, s.id, on); };
+export const removeCompanions = (p: PlanProject, id: string, other: PipeKind | null, kinds: CompKind[]): number => floorStrand(p, p.activePageId, id).reduce((n, s) => n + removeCompanionsOn(s.page, s.id, other, kinds), 0);
+export const addCompanions = (p: PlanProject, id: string, other: PipeKind | null, pick: Pick, sized?: <T extends Pipe | Duct>(e: T) => T): void => { for (const s of floorStrand(p, p.activePageId, id)) addCompanionsOn(s.page, s.id, other, pick, sized); };
 
 /**
  * Leitungen in einen leeren Kabelkanal legen: die erste gewählte Leitung wird Hauptleitung des Pakets, der Kanal

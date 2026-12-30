@@ -2,6 +2,7 @@
  * Katalog der Gebäudeplanung: Möbel, Küche, Bad, Technik, Garten, Gewerbe und Personen. Alles selbst gebaut und ohne Marke.
  * Maße in mm: w = Breite, d = Tiefe, h = Höhe; Vorderseite zeigt nach −y. Höhen und Formen sind übliche Größen und frei änderbar.
  */
+import { addMachines } from "./machines";
 import { hull, unpackTriangles } from "../ownPartMesh";
 import type { Kind } from "../elektro/model";
 import { DEVICE_KIND, PLACEHOLDER_DEVICE_MM } from "../plan/elements";
@@ -67,12 +68,23 @@ function pot(k: Kit, r: number, h: number, c = "2"): void { k.lathe(c, 0, 0, 0, 
 function leaves(k: Kit, z: number, r: number, h: number, n: number, wd = 0.2): void { for (let i = 0; i < n; i++) { const a = (i * 137.5 * Math.PI) / 180, q = r * (0.45 + ((i * 37) % 10) / 22), hh = h * (0.55 + ((i * 53) % 10) / 22); k.tube(BARK, 5, [[0, 0, z], [Math.cos(a) * q * 0.4, Math.sin(a) * q * 0.4, z + hh * 0.7], [Math.cos(a) * q, Math.sin(a) * q, z + hh]], "matt"); k.ball(shade(k.colors[0], ((i * 29) % 10) / 30 - 0.15), Math.cos(a) * q, Math.sin(a) * q, z + hh, r * wd * 1.5, r * wd * 1.5, r * wd * 0.6, "blatt"); } }
 function basin(k: Kit, x: number, z: number, w: number, d: number, h = 130): void { k.box("1", x, 0, z, w, d, h, 34, "glanz"); k.ball("#dfe6e8", x, -d * 0.06, z + h + 4, w * 0.4, d * 0.34, 10, "glanz"); k.tube(CHROME, 11, [[x, d * 0.38, z + h - 5], [x, d * 0.38, z + h + 130], [x, d * 0.22, z + h + 150], [x, d * 0.14, z + h + 110]]); }
 function wheel(k: Kit, x: number, y: number, r: number, t: number): void { k.cyl("#202224", x, y, r, r, t, "matt", r, "x"); k.cyl(STEEL, x, y, r, r * 0.62, t + 8, "metall", r * 0.62, "x"); }
+/** weiche Linie durch die Punkte */
+function curve(P: [number, number][], n = 5): [number, number][] { const out: [number, number][] = []; for (let i = 0; i < P.length - 1; i++) { const a = P[Math.max(0, i - 1)], b = P[i], c = P[i + 1], d = P[Math.min(P.length - 1, i + 2)]; for (let j = 0; j < n; j++) { const t = j / n, f = (q: 0 | 1) => 0.5 * (2 * b[q] + (c[q] - a[q]) * t + (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q]) * t * t + (3 * b[q] - a[q] - 3 * c[q] + d[q]) * t ** 3); out.push([f(0), f(1)]); } } out.push(P[P.length - 1]); return out; }
 function car(k: Kit, w: number, d: number, h: number, van = false): void {
   // Front nach −y
-  const L = d / 2, z = h * 0.16, b = h * (van ? 0.5 : 0.56), cabin: [number, number][] = van ? [[-L * 0.72, b], [-L * 0.5, h], [L * 0.97, h], [L * 0.98, b]] : [[-L * 0.42, b], [-L * 0.12, h], [L * 0.5, h], [L * 0.84, b]];
-  k.side("1", 0, w * 0.96, [[-L, z], [-L, b * 0.72], [-L * 0.94, b * 0.86], [-L * (van ? 0.74 : 0.44), b + 2], [L * 0.9, b + 2], [L, b * 0.9], [L, z], [0, z * 0.9]], "glanz"); k.side("#1c262d", 0, w * 0.82, cabin, "glanz"); k.side(k.colors[0], 0, w * 0.8, cabin.map(([y, q]) => [y * 0.93 + (van ? 0 : L * 0.012), q === h ? h + 6 : h - 22]), "glanz");
-  if (van) k.side("1", 0, w * 0.86, [[-L * 0.18, b], [-L * 0.18, h + 2], [L * 0.98, h + 2], [L * 0.99, b]], "glanz");
-  for (const x of [-1, 1]) { for (const y of [-0.62, 0.62]) wheel(k, x * (w * 0.43), y * L, h * 0.22, w * 0.11); k.box("#fdf6d8", x * w * 0.34, -L - 2, b * 0.66, w * 0.18, 20, b * 0.13, 6, "licht"); k.box("#c23227", x * w * 0.36, L, b * 0.7, w * 0.14, 16, b * 0.14, 6, "glanz"); k.box("1", x * w * 0.5, -L * 0.3, b, 90, 60, 70, 20, "glanz"); }
+  const L = d / 2, R = h * (van ? 0.2 : 0.23), z = h * 0.13, b = h * (van ? 0.5 : 0.6), W = w * 0.94, F = -L * 0.62, B = L * 0.6;
+  const arch = (y: number): [number, number][] => Array.from({ length: 9 }, (_, i) => { const a = Math.PI * (i / 8); return [y + Math.cos(a) * R * 1.2, Math.max(z, R + Math.sin(a) * R * 1.2)]; });
+  const top = curve(van ? [[-L * 0.99, h * 0.3], [-L * 0.985, b * 0.86], [-L * 0.86, b * 0.98], [-L * 0.62, b + 14], [0, b + 14], [L * 0.99, b + 14]] : [[-L * 0.985, h * 0.3], [-L, b * 0.66], [-L * 0.94, b * 0.83], [-L * 0.7, b * 0.93], [-L * 0.36, b], [L * 0.3, b + 14], [L * 0.86, b * 1.01], [L * 0.985, b * 0.92], [L, b * 0.62], [L * 0.985, h * 0.3]]);
+  k.side("1", 0, W, [[-L * 0.97, z + 30], ...top, [L * 0.97, z + 30], [B + R * 1.2, z], ...arch(B), [F + R * 1.2, z], ...arch(F)], "glanz", { bevel: 34 });
+  k.box("#15181b", 0, 0, z * 0.9, W * 0.8, d * 0.9, h * 0.26, 20); k.box("#1d2124", 0, -L * 0.985, z + h * 0.05, W * 0.78, 60, h * 0.1, 14); k.box("#1d2124", 0, L * 0.98, z + h * 0.03, W * 0.7, 60, h * 0.09, 14);
+  const g: [number, number][] = van ? [[-L * 0.68, b], [-L * 0.46, h * 0.93], [-L * 0.3, h], [L * 0.9, h], [L * 0.975, h * 0.94], [L * 0.985, b]] : curve([[-L * 0.42, b * 0.98], [-L * 0.22, h * 0.86], [-L * 0.02, h * 0.985], [L * 0.24, h], [L * 0.52, h * 0.955], [L * 0.78, h * 0.76], [L * 0.9, b * 0.99]], 4);
+  if (van) { k.side("1", 0, W * 0.97, [[-L * 0.12, b], [-L * 0.12, h], ...g.slice(3)], "glanz", { taper: 0.1, bevel: 30 }); k.side("#1a2329", 0, W * 0.94, g.slice(0, 3).concat([[-L * 0.13, h], [-L * 0.13, b]]), "glanz", { taper: 0.13 }); k.side("1", 0, W * 0.84, [[-L * 0.36, h * 0.965], [-L * 0.28, h + 8], [-L * 0.1, h + 8], [-L * 0.1, h * 0.965]], "glanz", { bevel: 12 }); }
+  else { k.side("#1a2329", 0, W * 0.93, g, "glanz", { taper: 0.24, bevel: 20 }); const at = (y: number) => { for (let i = 1; i < g.length; i++) if (g[i][0] >= y) { const t = (y - g[i - 1][0]) / (g[i][0] - g[i - 1][0]); return g[i - 1][1] + (g[i][1] - g[i - 1][1]) * t; } return b; }, y0 = -L * 0.06, y1 = L * 0.55, n = 8, roof: [number, number][] = Array.from({ length: n + 1 }, (_, i) => { const y = y0 + ((y1 - y0) * i) / n; return [y, at(y) + 9]; }); k.side("1", 0, W * 0.74, [[y0, at(y0) - 26], ...roof, [y1, at(y1) - 26]], "glanz", { bevel: 10 }); for (const s of [-1, 1]) for (const [y, t] of [[L * 0.2, 46]]) k.box("1", s * W * 0.418, y, b, 14, t, h * 0.93 - b, 5, "glanz", { ry: s * -14 }); }
+  for (const x of [-1, 1]) {
+    for (const y of [F, B]) { wheel(k, x * (W / 2 - w * 0.06), y, R, w * 0.11); for (let i = 0; i < 5; i++) { const a = i * 1.257; k.box("#8d969c", x * (W / 2 - 2), y + Math.cos(a) * R * 0.34, R + Math.sin(a) * R * 0.34 - R * 0.06, 10, R * 0.12, R * 0.12, 4, "metall"); } }
+    k.box("#fdf6d8", x * W * 0.37, -L * 0.955, b * 0.68, W * 0.2, 90, b * 0.11, 16, "licht"); k.box("#b32219", x * W * 0.38, L * 0.965, b * 0.76, W * 0.18, 70, b * 0.12, 14, "glanz"); k.box("1", x * (W / 2 + 60), -L * (van ? 0.56 : 0.3), b + 10, 130, 70, 95, 26, "glanz"); for (const y of van ? [-L * 0.3] : [-L * 0.02, L * 0.42]) k.box("#c9ced1", x * (W / 2 - 4), y, b * 0.86, 14, 130, 20, 6, "metall");
+  }
+  for (const y of [-L - 2, L + 2]) k.box("#f3f3ef", 0, y, h * 0.24, 500, 8, 105, 3);
 }
 function screen(k: Kit, w: number, h: number, z: number, y = 0): void { k.box(BLACK, 0, y, z, w, 34, h, 6, "glanz"); k.box("#24384a", 0, y - 18, z + 12, w - 24, 3, h - 24, 0, "glanz"); }
 function plate(k: Kit, w: number, h: number, n: number, f: (x: number) => void): void { k.box("1", 0, 0, 0, w, 12, h, 5, "glanz"); for (let i = 0; i < n; i++) f((i - (n - 1) / 2) * 71); }
@@ -324,7 +336,11 @@ const stairs = (def: string, rail: "links" | "beide" | "aussen") => (k: Kit, o: 
   else { const lw = Math.min(1000, o.w * 0.45, o.d * 0.45), z = s.path[3].z; bars([[-W + lw - 30, -D + 60, s.rise], [-W + lw - 30, D - lw, z], [-W + lw, D - lw + 30, z], [W - 30, D - lw + 30, o.h - s.rise]]); }
 };
 for (const [id, name, w, d] of [["treppe-gerade", "Treppe gerade", 1000, 4000], ["treppe-l", "Treppe mit Ecke", 2600, 2800], ["treppe-u", "Treppe mit Podest", 2100, 2900], ["treppe-wendel", "Wendeltreppe", 1800, 1800]] as const) add(id, name, w, d, 2800, ST, stairs(id, "links"), { cn: SNN, words: "stiege aufgang etage" });
-add("aufzug", "Aufzug", 1650, 1750, 2700, [STEEL, "#cfd6da"], (k, o) => { const t = 40; k.box("1", 0, o.d / 2 - t / 2, 0, o.w, t, o.h, 0, "metall"); for (const s of [-1, 1]) { k.box("2", s * (o.w / 2 - t / 2), 0, 0, t, o.d, o.h, 0, "glas"); k.box("1", s * (o.w / 2 - 170), -o.d / 2 + 30, 0, 340, 60, o.h, 0, "metall"); k.box("1", (s * o.w) / 8, -o.d / 2 + 50, 0, o.w / 4 - 4, 30, 2100, 0, "metall"); } k.box("1", 0, -o.d / 2 + 30, 2100, o.w, 60, o.h - 2100, 0, "metall"); k.box("#9aa1a5", 0, 0, 0, o.w - 80, o.d - 80, 40); }, { words: "lift fahrstuhl" });
+const lift = (k: Kit, o: O): void => { const t = 40; k.box("1", 0, o.d / 2 - t / 2, 0, o.w, t, o.h, 0, "metall"); for (const s of [-1, 1]) { k.box("2", s * (o.w / 2 - t / 2), 0, 0, t, o.d, o.h, 0, "glas"); k.box("1", s * (o.w / 2 - 170), -o.d / 2 + 30, 0, 340, 60, o.h, 0, "metall"); k.box("1", (s * o.w) / 8, -o.d / 2 + 50, 0, o.w / 4 - 4, 30, 2100, 0, "metall"); } k.box("1", 0, -o.d / 2 + 30, 2100, o.w, 60, o.h - 2100, 0, "metall"); k.box("#9aa1a5", 0, 0, 0, o.w - 80, o.d - 80, 40); };
+add("aufzug", "Aufzug", 1650, 1750, 2700, [STEEL, "#cfd6da"], lift, { words: "lift fahrstuhl" });
+add("aufzug-trage", "Aufzug für Trage und Rollstuhl", 1900, 2700, 2700, [STEEL, STEEL], lift, { words: "lift fahrstuhl barrierefrei krankentrage" });
+add("aufzug-feuerwehr", "Feuerwehraufzug", 2100, 2800, 2700, ["#b3392d", STEEL], lift, { words: "lift fahrstuhl hochhaus" });
+add("aufzug-last", "Lastenaufzug", 3200, 3800, 2900, [STEEL, "#8d979d"], lift, { words: "lift fahrstuhl halle palette stapler" });
 add("rampe", "Rampe", 1200, 3000, 300, ["#aaa9a5"], (k, o) => k.side("1", 0, o.w, [[-o.d / 2, 0], [o.d / 2, o.h], [o.d / 2, 0]]), { words: "barrierefrei rollstuhl" });
 add("stuetze", "Stütze eckig", 240, 240, 2550, ["#aaa9a5"], (k, o) => k.box("1", 0, 0, 0, o.w, o.d, o.h, 4), { words: "pfeiler beton" });
 add("saeule", "Säule rund", 300, 300, 2550, ["#e9e6df"], (k, o) => { k.cyl("1", 0, 0, 0, o.w / 2, o.h); k.cyl("1", 0, 0, 0, o.w * 0.62, 80); k.cyl("1", 0, 0, o.h - 80, o.w * 0.62, 80); }, { words: "pfeiler" });
@@ -424,6 +440,8 @@ add("laufband", "Laufband", 850, 1900, 1450, [DARK, "#8d979d"], (k, o) => { k.bo
 add("hantelbank", "Hantelbank", 1800, 1700, 1250, [DARK, "#c0392b"], (k, o) => { k.box("2", 0, 100, 380, 320, 1300, 100, 36, "stoff"); k.box("1", 0, 100, 0, 80, 1200, 380, 0, "metall"); for (const s of [-1, 1]) { k.box("1", s * 480, 600, 0, 70, 70, 1050, 0, "metall"); k.cyl(BLACK, s * 820, 600, 1100, 220, 60, "matt", 220, "x"); k.cyl(BLACK, s * 760, 600, 1100, 160, 50, "matt", 160, "x"); } k.cyl(STEEL, 0, 600, 1100, 15, o.w, "metall", 15, "x"); }, { words: "fitness sport" });
 add("feuerloescher", "Feuerlöscher", 200, 200, 600, ["#c0392b"], (k, o) => { k.cyl("1", 0, 0, 0, 80, o.h - 120, "glanz"); k.ball("1", 0, 0, o.h - 120, 80, 80, 45, "glanz"); k.box(BLACK, 0, -20, o.h - 90, 40, 120, 60, 8); k.tube(BLACK, 11, [[40, 0, o.h - 70], [100, 0, o.h - 200], [95, 0, 160]], "matt"); }, wand(700, { words: "brandschutz" }));
 add("fluchtweg", "Notausgangsleuchte", 320, 60, 180, ["#1f9a55", WHITE], (k, o) => { k.box("1", 0, 0, 0, o.w, o.d, o.h, 4, "licht"); k.box("2", 60, -o.d / 2 - 1, 60, 130, 4, 24, 0, "licht"); k.box("2", -80, -o.d / 2 - 1, 40, 60, 4, 100, 10, "licht"); }, wand(2200, { words: "notlicht fluchtweg rettungszeichen" }));
+
+addMachines(add);
 
 /* ---------- Personen ---------- */
 cat = "personen";
