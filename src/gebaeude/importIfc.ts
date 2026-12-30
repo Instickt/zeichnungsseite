@@ -1,7 +1,7 @@
 /** IFC lesen (IFC2x3 und IFC4, das Austauschformat der Architekturprogramme) und als bearbeitbares Gebäude aufbauen */
 import { emptyHouse, newId, storeyOf, type House, type RoofKind, type Storey } from "./model";
 import type { Point } from "../viewport";
-import { mergeLayers, placeWalls, type RawHole, type RawWall } from "./importWalls";
+import { mergeLayers, named, placeWalls, type RawHole, type RawWall } from "./importWalls";
 import { fitRoof, newItem } from "./ops";
 import { inRoom, level } from "./geo";
 import { CATALOG } from "./catalog";
@@ -170,7 +170,7 @@ export function fromIfc(text: string, file = ""): ImportReport {
   const zero = keep.reduce((b, s, i) => (Math.abs(s.z) < Math.abs(keep[b].z) - 1 ? i : b), 0); h.ground = h.storeys[zero].id; const sid = new Map(keep.map((s, i) => [s.e.id, h.storeys[i].id])), floorZ = new Map(keep.map((s, i) => [h.storeys[i].id, s.z])), sidNear = (id: number | null, z: number): string => (id !== null ? sid.get(id) : undefined) ?? h.storeys[keep.reduce((b, s, i) => (s.z <= z + 300 ? i : b), 0)].id;
   let nw = 0, no = 0; for (const [i, s] of keep.entries()) { const S = h.storeys[i], L = mergeLayers(raw.get(s.e.id)!).map((w) => ({ ...w, a: mv(w.a), b: mv(w.b), h: w.h && w.h < S.h - S.slab - 250 ? w.h : undefined })), r = placeWalls(h, S.id, L); nw += r.walls.length; no += r.openings; }
   /* Räume benennen */
-  let nr = 0; for (const e of f.all("IFCSPACE")) { const n = txt(e.a[7]) || txt(e.a[2]); if (!n) continue; const P = bodyOf(e).pts; if (P.length < 3) continue; const S = sidNear(stOf(e.id), P[0][2]), c = mv({ x: P.reduce((s, p) => s + p[0], 0) / P.length, y: P.reduce((s, p) => s + p[1], 0) / P.length }), T = [c, ...P.slice(0, 24).map((p) => { const q = mv({ x: p[0], y: p[1] }); return { x: q.x * 0.85 + c.x * 0.15, y: q.y * 0.85 + c.y * 0.15 }; })], R = level(h, S).rooms, at = T.find((t) => R.some((r) => inRoom(r, t))); if (at) { h.rooms.push({ id: newId("z"), storey: S, at: { x: Math.round(at.x), y: Math.round(at.y) }, name: n.slice(0, 60) }); nr++; } }
+  let nr = 0; for (const e of f.all("IFCSPACE")) { const n = txt(e.a[7]) || txt(e.a[2]); if (!n) continue; const P = bodyOf(e).pts; if (P.length < 3) continue; const S = sidNear(stOf(e.id), P[0][2]), c = mv({ x: P.reduce((s, p) => s + p[0], 0) / P.length, y: P.reduce((s, p) => s + p[1], 0) / P.length }), T = [c, ...P.slice(0, 24).map((p) => { const q = mv({ x: p[0], y: p[1] }); return { x: q.x * 0.85 + c.x * 0.15, y: q.y * 0.85 + c.y * 0.15 }; })], R = level(h, S).rooms, at = T.find((t) => R.some((r) => inRoom(r, t))); if (at) { h.rooms.push({ id: newId("z"), storey: S, at: { x: Math.round(at.x), y: Math.round(at.y) }, name: n.slice(0, 60), ...named(n) }); nr++; } }
   /* Dach */
   let nd = 0;
   if (roofs.length) {

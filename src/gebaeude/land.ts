@@ -4,7 +4,7 @@ import { terrainAround } from "./geo";
 import { height } from "./plan2d";
 import { S } from "./store";
 import type { Tools } from "./tools";
-const DIRS: [string, string][] = [["0", "nach rechts"], ["45", "nach rechts oben"], ["90", "nach oben"], ["135", "nach links oben"], ["180", "nach links"], ["225", "nach links unten"], ["270", "nach unten"], ["315", "nach rechts unten"]];
+const DIRS: [string, string][] = [["0", "rechts"], ["45", "rechts oben"], ["90", "oben"], ["135", "links oben"], ["180", "links"], ["225", "links unten"], ["270", "unten"], ["315", "rechts unten"]];
 let T: Tools | null = null; export const setupLand = (t: Tools): void => { T = t; };
 const pick = (label: string, s: HTMLElement) => el("label", { class: "gb-num" }, el("span", { text: label }), s);
 
@@ -15,7 +15,7 @@ export function openLand(): void {
   openWin("gb-land-win", "Gelände", [
     el("div", { class: "gb-fields" },
       numField("Gefälle", "%", 1, h.slope.pct, (v, done) => { S.edit((x) => { x.slope.pct = v; }, done ? "" : "gefaelle"); say(); }, { min: 0, max: 100, digits: 1, id: "gb-slope" }),
-      pick("Fällt ab", select(DIRS, String((Math.round(h.slope.dir / 45) * 45 + 360) % 360), (v) => { S.edit((x) => { x.slope.dir = +v; }); say(); }, "Richtung, in die das Gelände abfällt")),
+      pick("Fällt nach", select(DIRS, String((Math.round(h.slope.dir / 45) * 45 + 360) % 360), (v) => { S.edit((x) => { x.slope.dir = +v; }); say(); }, "Richtung, in die das Gelände abfällt")),
       numField("Fußboden über Gelände", "cm", 10, h.terrain, (v, done) => { S.edit((x) => { x.terrain = v; }, done ? "" : "gelaende"); say(); }, { min: -3000, max: 3000, digits: 0 })),
     el("div", { class: "gb-row" }, button(setting ? "Fertig mit Punkten" : "Höhenpunkte setzen", () => { if (!T) return; T.set(setting ? { t: "select" } : { t: "spot" }); if (isM() && !setting) closeWin("gb-land-win"); else openLand(); }, { icon: "gb-land", cls: setting ? "primary" : "", id: "gb-spot" })),
     ...list, info, ...(list.length ? [] : [el("p", { class: "gb-note", text: "Du hast einen Lageplan mit gemessenen Höhen? Dann setz die Punkte einzeln, das Gelände läuft weich dazwischen." })]),

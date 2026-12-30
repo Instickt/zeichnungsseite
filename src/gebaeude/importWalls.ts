@@ -3,6 +3,11 @@ import { newId, type House, type Opening, type OpeningKind, type Wall } from "./
 import type { Point } from "../viewport";
 import { WALL_TYPES, thicknessOf } from "./wallTypes";
 import { level, outerWalls } from "./geo";
+import { norm, useOf } from "./smart";
+import type { RoomUse } from "./model";
+
+/** „Büro 2“ ist ein Büro: Nutzung aus dem Namen, wenn sie klar ist */
+export const named = (n: string): { use?: RoomUse } => { const use = useOf(norm(n)); return use ? { use } : {}; };
 
 export interface RawHole { /** Mitte ab a */ s: number; w: number; h: number; sill: number; kind: OpeningKind }
 export interface RawWall { a: Point; b: Point; t: number; h?: number; arc?: string; holes: RawHole[] }

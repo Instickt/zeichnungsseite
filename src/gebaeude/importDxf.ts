@@ -2,7 +2,7 @@
 import DxfParser from "dxf-parser";
 import { emptyHouse, newId, type House, type Storey } from "./model";
 import type { Point } from "../viewport";
-import { mergeLayers, placeWalls, type RawHole, type RawWall } from "./importWalls";
+import { mergeLayers, named, placeWalls, type RawHole, type RawWall } from "./importWalls";
 import { inRoom, level } from "./geo";
 import type { ImportReport } from "./importIfc";
 
@@ -131,7 +131,7 @@ export function fromDxf(p: DxfPlan, c: DxfChoice, file = ""): ImportReport & { s
   const floors = h.storeys.map((s, i) => ({ id: s.id, test: (l: string) => lev.length < 2 || floorOf(l)?.name === lev[i].name })); let nw = 0, no = 0, nr = 0;
   if (c.walls) for (const f of floors) {
     const on = (l: string) => f.test(l.replace("\u0000", "")), m = (s: Seg): Seg => ({ a: mv(s.a), b: mv(s.b), layer: s.layer }), all = p.segs.filter((s) => on(s.layer)).map(m), W = findWalls(all.filter((s) => c.layers.has(s.layer.replace("\u0000", ""))), p.arcs.filter((a) => on(a.layer)).map((a) => ({ ...a, c: mv(a.c), r: a.r * k })), all, !p.layers.some((l) => WALLISH.test(l.name))), r = placeWalls(h, f.id, mergeLayers(W)); nw += r.walls.length; no += r.openings;
-    const R = level(h, f.id).rooms; for (const t of p.texts) { if (!on(t.layer) || /\d[.,]\d|m²|^\W*\d+\W*$/.test(t.t) || t.t.length < 2 || t.t.length > 40) continue; const q = mv(t.p), z = R.find((r) => inRoom(r, q)); if (z && !h.rooms.some((x) => x.storey === f.id && inRoom(z, x.at))) { h.rooms.push({ id: newId("z"), storey: f.id, at: { x: Math.round(q.x), y: Math.round(q.y) }, name: t.t }); nr++; } }
+    const R = level(h, f.id).rooms; for (const t of p.texts) { if (!on(t.layer) || /\d[.,]\d|m²|^\W*\d+\W*$/.test(t.t) || t.t.length < 2 || t.t.length > 40) continue; const q = mv(t.p), z = R.find((r) => inRoom(r, q)); if (z && !h.rooms.some((x) => x.storey === f.id && inRoom(z, x.at))) { h.rooms.push({ id: newId("z"), storey: f.id, at: { x: Math.round(q.x), y: Math.round(q.y) }, name: t.t, ...named(t.t) }); nr++; } }
   }
   const rooms = h.storeys.reduce((s, q) => s + level(h, q.id).rooms.length, 0), some = (L: { label: string; n: number }[]) => L.filter((x) => x.n > 0);
   return { house: h, name: h.meta.name, shift, floors, notes: c.walls ? ["Eine DXF-Datei hat keine Höhen. Geschosshöhe 2,80 m, Türen und Brüstungen sind Annahmen."] : [], got: some([{ label: "Geschosse", n: h.storeys.length }, { label: "Wände", n: nw }, { label: "Türen und Fenster", n: no }, { label: "Räume", n: rooms }]), left: [] };

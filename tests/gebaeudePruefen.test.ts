@@ -74,6 +74,10 @@ describe("Statik und Energie", () => {
 
 describe("Gelände und runde Wände", () => {
   it("fällt am Hang in die richtige Richtung", () => { const h = box(); h.slope = { pct: 10, dir: 0 }; const T = terrain(h); expect(T({ x: 20000, y: 4000 }) - T({ x: 0, y: 4000 })).toBeCloseTo(-2000, -2); });
+  it("lässt Innenwände bis zur Rundung laufen, damit die Räume getrennt bleiben", () => {
+    const h = box(); wall(h, 5000, 0, 5000, 8000); const w = h.walls[0], end = () => h.walls.filter((x) => x.a.x === 5000 && x.b.x === 5000).flatMap((x) => [x.a.y, x.b.y]).sort((a, b) => a - b); expect(level(h, h.ground).rooms.length).toBe(2);
+    let ids = bendWall(h, new Set([w.id]), -1200); expect(level(h, h.ground).rooms.length).toBe(2); expect(end()[0]).toBeLessThan(-1100); ids = bendWall(h, new Set(ids), 900); expect(level(h, h.ground).rooms.length).toBe(2); expect(end()[0]).toBeGreaterThan(800); bendWall(h, new Set(ids), 0); expect(level(h, h.ground).rooms.length).toBe(2); expect(end()).toEqual([0, 8000]);
+  });
   it("schließt Räume auch mit runder Wand und speichert alles", () => {
     const h = box(); const before = level(h, h.ground).rooms[0].area; const ids = bendWall(h, new Set([h.walls[1].id]), 2000); expect(ids.length).toBeGreaterThan(3); expect(arcOf(h, new Set(ids))!.sag).toBeCloseTo(2000, 0); expect(Math.abs(level(h, h.ground).rooms[0].area - before)).toBeGreaterThan(5);
     h.flow.steps = [step({ name: "Sägen" })]; h.site.land = "BY"; const r = parse(serialize({ house: h, assets: {} })).house; expect(r.walls.filter((w) => w.arc).length).toBe(ids.length); expect(r.flow.steps[0].name).toBe("Sägen"); expect(r.site.land).toBe("BY");

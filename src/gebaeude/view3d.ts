@@ -75,7 +75,7 @@ export class View3 {
   private sharpTimer = 0;
   /** steht das Bild, wird es wieder ganz scharf */
   private sharpen(): void { clearTimeout(this.sharpTimer); this.sharpTimer = window.setTimeout(() => { if (this.raf || !this.visible || this.paused) return; const keep = this.ratio; this.renderer.setPixelRatio(this.maxRatio); this.renderer.setSize(this.host.clientWidth, this.host.clientHeight, false); this.renderer.render(this.scene, this.camera); this.renderer.domElement.dataset.sharp = "1"; const back = () => { this.controls.removeEventListener("start", back); this.renderer.setPixelRatio(keep); this.resize(); }; this.controls.addEventListener("start", back); }, 220); }
-  private fitClip(): void { if (this.walk) { this.camera.near = 60; this.camera.far = 320000; } else { const d = this.camera.position.distanceTo(this.controls.target); this.camera.near = Math.max(40, d / 120); this.camera.far = d * 4 + 320000; } this.camera.updateProjectionMatrix(); }
+  private fitClip(): void { if (this.walk) { this.camera.near = 60; this.camera.far = 320000; } else { const d = this.camera.position.distanceTo(this.controls.target); this.camera.near = Math.max(40, d / 120); this.camera.far = d * 4 + 320000; } const fog = this.scene.fog as THREE.Fog | null, away = this.walk ? 0 : this.camera.position.distanceTo(this.controls.target); if (fog) { fog.near = 60000 + away * 1.3; fog.far = 230000 + away * 3; } this.camera.updateProjectionMatrix(); }
 
   /* ---------- Gebäude ---------- */
   /** `only`: beim Ziehen einer Wand vorerst nur dieses Geschoss neu bauen, die anderen folgen beim Loslassen */

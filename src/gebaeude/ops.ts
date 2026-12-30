@@ -91,6 +91,12 @@ export function arcPoints(a: Point, b: Point, sag: number, chord = 700): Point[]
 export function bendWall(h: House, ids: ReadonlySet<string>, sag: number, a?: Point, b?: Point): string[] {
   const A = arcOf(h, ids); if (!A || A.ring) return [...ids]; const old = A.chain, w0 = old[0], from = a ?? A.a, to = b ?? A.b, open: { o: Opening; f: number }[] = []; let run = 0; for (const w of old) { for (const o of h.openings) if (o.wall === w.id) open.push({ o, f: (run + o.s) / A.len }); run += wallLen(w); }
   const max = dist(from, to) * 0.5; sag = Math.max(-max, Math.min(max, sag)); const P = arcPoints(from, to, sag, Math.max(700, ...open.map((q) => q.o.w + 160))), arc = P.length > 2 ? w0.arc ?? newId("b") : undefined, N = P.slice(1).map((p, i): Wall => { const w: Wall = { ...w0, id: i < old.length ? old[i].id : newId("w"), a: { x: Math.round(P[i].x), y: Math.round(P[i].y) }, b: { x: Math.round(p.x), y: Math.round(p.y) } }; if (arc) w.arc = arc; else delete w.arc; return w; });
+  // Innenwände, die an dieser Wand enden, laufen in ihrer Richtung bis zur neuen Rundung
+  for (const o of h.walls) { if (o.storey !== w0.storey || old.includes(o)) continue; for (const k of ["a", "b"] as const) {
+    const e = o[k], far = o[k === "a" ? "b" : "a"]; if (dist(e, A.a) < 6 || dist(e, A.b) < 6 || !old.some((w) => segDist(e, w.a, w.b) < w.t / 2 + 8)) continue; const l = dist(e, far) || 1, u = { x: (e.x - far.x) / l, y: (e.y - far.y) / l }; let best = Infinity;
+    for (const w of N) { const ex = w.b.x - w.a.x, ey = w.b.y - w.a.y, den = u.x * ey - u.y * ex; if (Math.abs(den) < 1e-6) continue; const t = ((w.a.x - far.x) * ey - (w.a.y - far.y) * ex) / den, q = ((w.a.x - far.x) * u.y - (w.a.y - far.y) * u.x) / den; if (t > 100 && q >= -0.001 && q <= 1.001 && Math.abs(t - l) < Math.abs(best - l)) best = t; }
+    if (best < Infinity) { if (k === "a") for (const q of h.openings) if (q.wall === o.id) q.s += Math.round(best - l); o[k] = { x: Math.round(far.x + u.x * best), y: Math.round(far.y + u.y * best) }; }
+  } }
   const at = h.walls.indexOf(w0), gone = new Set(old.map((w) => w.id)); h.walls = h.walls.filter((w) => !gone.has(w.id)); h.walls.splice(Math.max(0, at), 0, ...N); const L = N.map(wallLen), sum = L.reduce((s, x) => s + x, 0);
   for (const { o, f } of open) { let s = f * sum, i = 0; while (i < N.length - 1 && s > L[i]) s -= L[i++]; o.wall = N[i].id; o.w = Math.min(o.w, L[i] - 40); o.s = Math.round(Math.max(o.w / 2 + 10, Math.min(L[i] - o.w / 2 - 10, s))); } return N.map((w) => w.id);
 }

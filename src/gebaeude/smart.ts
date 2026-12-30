@@ -23,7 +23,8 @@ export const norm = (s: string): string => s.toLowerCase().replace(/ä/g, "ae").
 export function toMm(t: string, unit = ""): number { const v = parseFloat(t.replace(",", ".")); if (unit === "mm") return v; if (unit === "cm") return v * 10; if (unit === "m") return v * 1000; return v < 50 ? v * 1000 : v < 1000 ? v * 10 : v; }
 const N = "(\\d+(?:[.,]\\d+)?)\\s*(mm|cm|m)?", PAIR = new RegExp(`${N}\\s*(?:x|×|\\*|mal|auf)\\s*${N}`);
 const USE_WORDS: [RegExp, RoomUse][] = [[/wohn/, "wohnen"], [/kuech|koch/, "kueche"], [/ess/, "essen"], [/schlaf/, "schlafen"], [/kind/, "kind"], [/gaeste-?wc|\bwc\b|toilett/, "wc"], [/\bbad|dusch/, "bad"], [/flur|diele|gang/, "flur"], [/buero|arbeits/, "buero"], [/technik|heizungs|hauswirt/, "technik"], [/abstell|vorrat|speise/, "abstell"], [/garage/, "garage"], [/keller/, "keller"], [/terrass|balkon/, "terrasse"], [/halle|werkstatt/, "halle"]];
-const useOf = (q: string): RoomUse | undefined => USE_WORDS.find(([r]) => r.test(q))?.[1];
+/** Nutzung aus dem Namen eines Raums; `q` vorher mit `norm` umformen */
+export const useOf = (q: string): RoomUse | undefined => USE_WORDS.find(([r]) => r.test(q))?.[1];
 export interface Button { id: string; label: string; hint: string; icon: string }
 
 export function understand(text: string, buttons: Button[] = []): Suggestion[] {
