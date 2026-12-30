@@ -1,0 +1,29 @@
+.pl-drill { max-width: 900px; }
+.pl-drill-body { flex: 1; min-height: 0; overflow: auto; padding: 0.9rem; display: grid; gap: 0.9rem; align-content: start; }
+.pl-drill-card { border: 1px solid #3a4049; border-radius: 12px; padding: 0.8rem; background: #1f2329; display: grid; gap: 0.7rem; min-width: 0; }
+.pl-drill-top { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; justify-content: space-between; }
+.pl-drill-top h3 { margin: 0; font-size: 1.05rem; }
+.pl-drill-sides { display: flex; gap: 0.4rem; }
+.pl-drill-sides button[aria-pressed="true"] { background: #f2a91c; color: #1b1400; border-color: #f2a91c; }
+.pl-drill-row { display: grid; grid-template-columns: minmax(0, 1fr) 150px; gap: 0.7rem; align-items: start; }
+.pl-drill-pic, .pl-drill-map { background: #fff; border-radius: 8px; overflow: hidden; }
+.pl-drill-pic svg, .pl-drill-map svg { display: block; width: 100%; height: auto; }
+.pl-drill-map span { display: block; text-align: center; color: #c62828; font-size: 0.75rem; font-weight: 700; padding-bottom: 0.35rem; }
+.pl-drill-nums { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; }
+.pl-drill-nums li { background: #2a2f37; border-radius: 8px; padding: 0.45rem 0.6rem; display: grid; }
+.pl-drill-nums b { font-size: 1.1rem; }
+.pl-drill-nums span, .pl-drill-bit span, .pl-drill-note { color: #aab3bf; font-size: 0.82rem; }
+.pl-drill-bit { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.pl-drill-bit input { width: 6.5rem; }
+.pl-drill-note { margin: 0; }
+.pl-drill-warn { margin: 0; color: #ffc47a; font-size: 0.88rem; }
+.pl-drill-empty { padding: 1.5rem 0.5rem; text-align: center; }
+@media (max-width: 759px) {
+  .pl-drill-row { grid-template-columns: 1fr; }
+  .pl-drill-map { display: grid; grid-template-columns: 96px 1fr; align-items: center; }
+  .pl-drill-map span { text-align: left; font-size: 0.9rem; padding: 0; }
+  .pl-drill-nums { grid-template-columns: 1fr 1fr; }
+  .pl-drill-sides { flex: 1 1 100%; }
+  .pl-drill-sides button { flex: 1; white-space: nowrap; }
+}
+html.m .pl-drill-sides button { min-height: 44px; }
