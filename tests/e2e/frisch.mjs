@@ -130,5 +130,14 @@ for (const [name, opts, bad] of [["PC, zweimal abgelehnt", PC, 2], ["Handy, imme
   }
   await ctx.close();
 }
+for (const [name, busy] of [["nichts angefasst", false], ["schon benutzt", true]]) { // Nur die Gestaltung wird abgelehnt, das Programm läuft
+  const { p, s, ctx } = await visitor(PC); let left = 1;
+  await ctx.route("**/assets/*.css", (x) => (left-- > 0 ? x.fulfill({ status: 429, body: "" }) : x.fallback()));
+  await p.goto(`${SITE}planung.html`); await p.waitForSelector("#frisch-nochmal"); await p.waitForFunction(() => window.__plan?.editor);
+  await p.evaluate(() => { const e = window.__plan.editor; e.project.meta.name = "Schon da"; e.notify(); });
+  if (busy) { await p.keyboard.press("Shift"); await p.waitForSelector("#frisch-haengt button"); await p.waitForTimeout(3000); r.check("Gestaltung fehlt, schon benutzt: lädt nicht von selbst neu", s.loads === 1, String(s.loads)); await p.click("#frisch-haengt button"); }
+  await p.waitForFunction(() => performance.getEntriesByType("navigation")[0].type === "reload" && window.__plan?.detect);
+  r.check(`Gestaltung fehlt, ${name}: Arbeit bleibt erhalten`, s.loads === 2 && (await p.evaluate(() => window.__plan.editor.project.meta.name)) === "Schon da", String(s.loads)); await ctx.close();
+}
 await browser.close();
 process.exit(r.finish());

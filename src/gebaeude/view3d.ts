@@ -73,11 +73,12 @@ export class View3 {
     if (this.flow.step(dt)) go = this.dirty = true;
     if (this.placePeople(dt)) go = this.dirty = true;
     if (this.dirty) {
-      this.dirty = false; if (go && raw > 0 && raw < 500) { this.frames.push(raw); if (this.frames.length > 240) this.frames.shift(); const calm = now - this.camAt > 500; if (!calm) this.pace.note(raw); else if (this.calm > 0.85 && (this.lag = raw > 90 ? this.lag + 1 : 0) > 8) { this.calm = this.calm > 1 ? 1 : 0.85; this.lag = 0; } const want = calm ? Math.min(this.pace.max, Math.max(this.pace.ratio, this.calm)) : this.pace.ratio; if (this.renderer.getPixelRatio() !== want) this.renderer.setPixelRatio(want); } this.fitClip(); this.renderer.render(this.scene, this.camera); this.onFrame();
+      this.dirty = false; if (go && this.going && raw > 0 && raw < 500) { this.frames.push(raw); if (this.frames.length > 240) this.frames.shift(); const calm = now - this.camAt > 500; if (!calm) this.pace.note(raw); else if (this.calm > 0.85 && (this.lag = raw > 90 ? this.lag + 1 : 0) > 8) { this.calm = this.calm > 1 ? 1 : 0.85; this.lag = 0; } const want = calm ? Math.min(this.pace.max, Math.max(this.pace.ratio, this.calm)) : this.pace.ratio; if (this.renderer.getPixelRatio() !== want) this.renderer.setPixelRatio(want); } this.fitClip(); this.renderer.render(this.scene, this.camera); this.onFrame();
     }
-    if (go) this.need(); else if (this.pace.ratio < this.pace.max && !this.walk) { this.sharpen(); }
+    this.going = go; if (go) this.need(); else if (this.pace.ratio < this.pace.max && !this.walk) { this.sharpen(); }
   };
   private sharpTimer = 0;
+  /** lief schon beim vorigen Bild eine Bewegung? Nur dann sagt der Abstand etwas über das Tempo. */ private going = false;
   /** Kamera steht, nur Personen laufen: feiner zeichnen als beim Drehen (`lag` zählt zu langsame Bilder) */
   private camAt = 0; private calm = 1.5; private lag = 0;
   /** steht das Bild, wird es wieder ganz scharf */

@@ -30,12 +30,14 @@ export class Pace {
 interface Screen { getPixelRatio(): number; setPixelRatio(r: number): void }
 /**
  * Bewegte Kamera: höchstens ein Bild je Bildschirmtakt, gröber in Bewegung, scharf in Ruhe. `draw` zeichnet ein Bild; `still` = letztes, scharfes Bild.
+ * Gemessen wird vom gezeichneten Bild bis zum nächsten Takt des Bildschirms. So zählt nur das Zeichnen, nicht die Pause zwischen zwei Drehungen am Mausrad.
  */
-export function paced(gl: Screen, draw: (still: boolean) => void): () => void {
-  const pace = new Pace(); let raf = 0, last = 0, rest = 0;
-  const sharp = () => { if (raf) return; last = 0; if (gl.getPixelRatio() !== pace.max) gl.setPixelRatio(pace.max); draw(true); };
-  return () => {
-    clearTimeout(rest); rest = window.setTimeout(sharp, 200); if (raf) return;
-    raf = requestAnimationFrame((now) => { raf = 0; if (last) pace.note(now - last); last = now; if (gl.getPixelRatio() !== pace.ratio) gl.setPixelRatio(pace.ratio); draw(false); });
+export function paced(gl: Screen, draw: (still: boolean) => void, pace = new Pace()): () => void {
+  let raf = 0, drawn = 0, wanted = false, rest = 0;
+  const sharp = () => { if (raf) { rest = window.setTimeout(sharp, 50); return; } if (gl.getPixelRatio() !== pace.max) gl.setPixelRatio(pace.max); draw(true); };
+  const tick = (now: number): void => {
+    raf = 0; if (drawn) pace.note(now - drawn); drawn = 0; if (!wanted) return;
+    wanted = false; if (gl.getPixelRatio() !== pace.ratio) gl.setPixelRatio(pace.ratio); draw(false); drawn = now; raf = requestAnimationFrame(tick);
   };
+  return () => { clearTimeout(rest); rest = window.setTimeout(sharp, 200); wanted = true; if (!raf) raf = requestAnimationFrame(tick); };
 }
