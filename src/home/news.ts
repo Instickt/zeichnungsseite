@@ -15,6 +15,16 @@ export interface NewsItem {
 
 export const NEWS: NewsItem[] = [
   {
+    date: "2026-12-30",
+    area: "Leitungsplanung",
+    title: "Bohrplan: Maße für jedes Loch in der Wand",
+    text: "Geht eine Leitung durch die Wand, zeigt dir „Bohrplan“ die Stelle zum Anreißen: Abstand nach links und rechts und die Höhe. Du wechselst zwischen innen und außen, jede Seite hat ihre eigenen Maße. Alles gibt es auch als PDF zum Mitnehmen.",
+    image: "./news/bohrplan.webp",
+    imageAlt: "Bohrplan: Wand von innen mit Fenster, Bohrloch und den Maßen nach links, rechts und zum Fußboden",
+    href: "./planung.html",
+    linkText: "Zur Leitungsplanung",
+  },
+  {
     date: "2026-12-29",
     area: "Leitungsplanung",
     title: "Leitung unter der Dachschräge",

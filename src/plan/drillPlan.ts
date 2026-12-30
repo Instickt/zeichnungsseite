@@ -103,7 +103,9 @@ export function drills(page: PlanPage): { list: Drill[]; /** Löcher ohne verlä
     // Leitung ohne eingetragene Höhe liegt im Plan auf dem Fußboden: Das ist kein Maß zum Bohren
     const line = page.elements.find((x) => x.id === p.lineId), hs = line && (line.type === "pipe" || line.type === "duct") ? line.heights : null;
     const open = p.z - floor < 60 && (!hs || (hs.start === null && hs.end === null));
-    list.push({ no: p.no, key: drillKey(p), pass: p, wall, thickness: own[1] - own[0], wallHeight: wall.height, height: open ? null : p.z - floor, sides: ia || !ib ? [a, b] : [b, a], lines: passSizes(page, p), bit: page.drillBits?.[drillKey(p)] ?? null });
+    // dieselbe Leitung geht zweimal durch dieselbe Wand: jede Stelle hat ihren eigenen Bohrer
+    const again = list.filter((d) => drillKey(d.pass) === drillKey(p)).length, key = drillKey(p) + (again ? `|${again + 1}` : "");
+    list.push({ no: p.no, key, pass: p, wall, thickness: own[1] - own[0], wallHeight: wall.height, height: open ? null : p.z - floor, sides: ia || !ib ? [a, b] : [b, a], lines: passSizes(page, p), bit: page.drillBits?.[key] ?? null });
   }
   return { list, skipped };
 }

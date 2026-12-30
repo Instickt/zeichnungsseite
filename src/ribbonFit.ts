@@ -7,7 +7,7 @@ export const fitFactor = (room: number, need: number): number =>
 
 export function fitRibbon(bar: HTMLElement): void {
   const over = () => bar.scrollWidth > bar.clientWidth + 1;
-  bar.classList.remove("rb-tight"); bar.style.removeProperty("--rb-fit");
+  bar.classList.remove("rb-tight", "rb-tighter"); bar.style.removeProperty("--rb-fit");
   if (!over()) return;
   bar.classList.add("rb-tight");
   if (!over()) return;
@@ -15,6 +15,11 @@ export function fitRibbon(bar: HTMLElement): void {
   bar.style.setProperty("--rb-fit", String(f));
   // Schrift rundet beim Verkleinern, deshalb noch zwei kleine Schritte
   for (let i = 0; i < 2 && over() && f > SMALLEST; i++) { f = Math.max(SMALLEST, f - 0.015); bar.style.setProperty("--rb-fit", String(f)); }
+  // kleiner soll die Schrift nicht werden: noch die Ränder der Knöpfe weglassen
+  if (!over()) return;
+  bar.classList.add("rb-tighter");
+  // kleine Laptops (1280 px): ein letzter kleiner Schritt, sonst liegt „Export“ neben dem Fenster
+  for (let i = 0; i < 2 && over(); i++) { f -= 0.015; bar.style.setProperty("--rb-fit", String(f)); }
 }
 
 function start(): void {

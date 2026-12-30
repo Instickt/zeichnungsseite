@@ -67,4 +67,11 @@ describe("Bohrplan", () => {
     expect(drills(pg).list[0].bit).toBe(65);
     expect(Object.keys(pg.drillBits!)).toHaveLength(1);
   });
+  it("Leitung geht zweimal durch dieselbe Wand: zwei Löcher mit eigenem Bohrer", () => {
+    const l = makePipe([{ x: 1500, y: 1500 }, { x: 1500, y: -500 }, { x: 4000, y: -500 }, { x: 4000, y: 1500 }], "kaelte-saug");
+    const { list } = drills(page(...house(), l));
+    expect(list).toHaveLength(2);
+    expect(new Set(list.map((d) => d.key)).size).toBe(2);
+    expect(list[1].sides[1].left).toBeCloseTo(4000);
+  });
 });
