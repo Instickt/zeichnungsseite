@@ -193,6 +193,12 @@ function passen(){const w=box.clientWidth,h=box.clientHeight;if(!w||!h)return;re
 function setModus(m){if(m!=modus)fahre();modus=m;$('gehen').setAttribute('aria-pressed',m=='gehen');$('oben').setAttribute('aria-pressed',m=='oben');$('pad').hidden=m!='gehen';$('tat').className=m=='gehen'?'':'breit';if(m=='gehen'&&ansicht=='ordnen'){ansicht=null;blatt()}sicht();ziel=null;tasten.clear();passen();markiere()}
 let bildNr=0,alt=0;const neu=()=>{if(!bildNr)bildNr=requestAnimationFrame(bild)};
 
+// Drehpunkt: kleine Kugel mit Ring auf dem Boden, zeigt sich kurz beim Setzen und beim Drehen und verschwindet dann
+const marker={t:9,g:new THREE.Group()};{const k=new THREE.Mesh(new THREE.SphereGeometry(1,24,16),new THREE.MeshPhongMaterial({color:0xc48f00,emissive:0x2a1c00,shininess:60,transparent:true,depthTest:false})),q=new THREE.Mesh(new THREE.RingGeometry(1.9,2.25,40),new THREE.MeshBasicMaterial({color:0x2f9e58,transparent:true,depthTest:false,side:THREE.DoubleSide}));k.position.y=1;q.rotation.x=-Math.PI/2;q.position.y=.02;q.renderOrder=90;k.renderOrder=91;marker.g.add(q,k);marker.g.visible=false;sz.add(marker.g)}
+const zeigeDrehpunkt=()=>{if(marker.t>=1.5)marker.t=0;else marker.t=Math.min(marker.t,.2);neu()};
+function drehpunkt(dt){if(modus!='oben')marker.t=9;marker.t+=dt;const t=marker.t,o=t<.15?t/.15:t<1.5?1:Math.max(0,1-(t-1.5)/.7);marker.g.visible=o>0;if(!o)return false;const p=2*abstand()*Math.tan(cam.fov/2*RAD)/box.clientHeight*(eng()?6:5.5);marker.g.position.set(flug.x,0,flug.y);marker.g.scale.setScalar(p);marker.g.children[0].material.opacity=o*.7;marker.g.children[1].material.opacity=o*.95;return true}
+function setzeDrehpunkt(x,y){kamera();fahre();flug.x=klemm(x,FELD.x0,FELD.x1);flug.y=klemm(y,FELD.y0,FELD.y1);marker.t=0;neu()}
+
 // ---------- Gehen ----------
 // In großen Hallen wird man schneller, wenn man die Taste hält
 const schnell=()=>Math.max(L,B)<25?1:1+Math.min(Math.max(L,B)/25,9)*Math.min(1,Math.max(0,haelt-1.5)/3);
@@ -226,13 +232,13 @@ function bild(t){bildNr=0;const dt=Math.min(.05,(t-alt)/1000||.016);alt=t;let la
   for(const g of karte.values()){const w=Math.hypot(g.position.x-mann.x,g.position.z-mann.y);g.userData.schild.visible=namen&&w<4.2&&w>.9}}
  else{const klein=box.clientHeight/(2*abstand()*Math.tan(cam.fov/2*RAD))<(eng()?22:34);for(const[id,g]of karte)g.userData.schild.visible=namen&&id!=wahl&&!klein;for(const s of raumNamen.children)s.visible=ansicht=='ordnen'||klein||s.userData.raum!=aktiv&&!s.userData.drum}
  for(const[t,x,y]of alleTore()){const a=t.zu?0:modus!='gehen'||Math.hypot(x-mann.x,y-mann.y)<5.5?1:0;if(t.auf!=a){t.auf=ruhig.matches?a:t.auf<a?Math.min(a,t.auf+dt/1.3):Math.max(a,t.auf-dt/1.6);t.stelle();lauf=true}}
- const arbeit=leuteAn()&&leuteTakt(dt);kamera();schatten();if(fahrt){fahrt.t=Math.min(1,fahrt.t+dt/.65);const k=fahrt.t,s=k*k*(3-2*k);cam.position.copy(fahrt.p.clone().lerp(cam.position,s));cam.quaternion.copy(fahrt.q.clone().slerp(cam.quaternion,s));if(k>=1)fahrt=null}
+ const arbeit=leuteAn()&&leuteTakt(dt);kamera();if(drehpunkt(dt))lauf=true;schatten();if(fahrt){fahrt.t=Math.min(1,fahrt.t+dt/.65);const k=fahrt.t,s=k*k*(3-2*k);cam.position.copy(fahrt.p.clone().lerp(cam.position,s));cam.quaternion.copy(fahrt.q.clone().slerp(cam.quaternion,s));if(k>=1)fahrt=null}
  rend.render(sz,cam);if(lauf||tasten.size||fahrt)neu();else if(arbeit){clearTimeout(taktUhr);taktUhr=setTimeout(neu,25)}else alt=0}
 let taktUhr=0;setInterval(()=>{if(!bildNr&&leuteAn()&&performance.now()-alt>400)neu()},500);
 let namen=true;
 
 // ---------- Tippen, Ziehen, Umsehen ----------
-const strahl=new THREE.Raycaster(),finger=new Map();let greift=null,start=null,zwei=null;
+const strahl=new THREE.Raycaster(),finger=new Map();let greift=null,start=null,zwei=null,startHinweis=false;
 const richte=(x,y)=>strahl.setFromCamera(new THREE.Vector2(x/box.clientWidth*2-1,1-y/box.clientHeight*2),cam);
 function trifft(x,y){richte(x,y);const o=[];grup.traverse(k=>{if(k.isMesh)o.push(k)});const h=strahl.intersectObjects(o)[0];if(!h)return null;let g=h.object;while(!g.userData.id)g=g.parent;return{id:g.userData.id,p:h.point,d:h.distance}}
 const aufEbene=(x,y,h)=>{richte(x,y);const p=new THREE.Vector3();return strahl.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),-h),p)&&p.distanceTo(cam.position)<(modus=='oben'?cam.far:45)?p:null};
@@ -255,7 +261,7 @@ box.addEventListener('pointermove',e=>{const f=finger.get(e.pointerId);if(!f){if
  if(greift){const g=greift;let nx,ny;if(g.p){const p=aufEbene(e.clientX,e.clientY,g.h);if(!p)return;nx=g.x+p.x-g.p.x;ny=g.y+p.z-g.p.z}else{const k=2*g.d*Math.tan(cam.fov/2*RAD)/box.clientHeight,u=(e.clientX-g.sx)*k,v=-(e.clientY-g.sy)*k*2,c=Math.cos(mann.a),s=Math.sin(mann.a);nx=g.x+c*v-s*u;ny=g.y+s*v+c*u}
   g.e.x=klemm(nx,-2,L+2);g.e.y=klemm(ny,-2,B+2);halten(g.e);einrasten(g.e);g.e.x=rund(g.e.x*10)/10;g.e.y=rund(g.e.y*10)/10;halten(g.e);stelle(g.e);markiere();warnung();rend.shadowMap.needsUpdate=true;return neu()}
  if(modus=='gehen'){const k=cam.fov*RAD/box.clientHeight;mann.a-=dx*k*1.15;mann.n=klemm(mann.n+dy*k,-1.35,1.2);if(ziel)ziel.dreht=false}
- else if(start.rechts||e.shiftKey)schiebeBild(dx,dy);else{flug.a-=dx*.006;flug.e=klemm(flug.e+dy*.005,.2,1.5707)}neu()});
+ else if(start.rechts||e.shiftKey)schiebeBild(dx,dy);else{flug.a-=dx*.006;flug.e=klemm(flug.e+dy*.005,.2,1.5707);zeigeDrehpunkt()}neu()});
 // Raum auf dem Plan ziehen: rastet alle 0,5 m ein und an den Wänden der anderen Räume. Was in einer Halle steht, geht mit
 function zieheRaum(e){const g=greift,p=aufEbene(e.clientX,e.clientY,0);if(!p)return;const fest=new Set([aktiv,...g.mit.map(m=>m[0])]),[x,y]=rasten(g.x+p.x+RAUM.x-g.wx,g.y+p.z+RAUM.y-g.wy,raeume.filter(r=>!fest.has(r.id)));if(x==RAUM.x&&y==RAUM.y)return;flug.x+=RAUM.x-x;flug.y+=RAUM.y-y;RAUM.x=x;RAUM.y=y;for(const[id,dx,dy]of g.mit){const r=raeume.find(r=>r.id==id);r.x=rund(x+dx);r.y=rund(y+dy)}planen();stelleRaeume();kamera();cam.updateMatrixWorld();neu()}
 function rasten(x,y,andere){const f=(v,len,q,qlen,a,A,c,C)=>{let best=.4,w=Math.round(v*2)/2;for(const o of andere){if(q>o[c]+o[C]+1||q+qlen<o[c]-1)continue;for(const k of[o[a]+o[A]+WD,o[a]-WD-len,o[a],o[a]+o[A]-len])if(Math.abs(k-v)<best){best=Math.abs(k-v);w=k}}return rund(klemm(w,-WEIT,WEIT))};return[f(x,L,y,B,'x','l','y','b'),f(y,B,x,L,'y','b','x','l')]}
@@ -263,7 +269,7 @@ function loslassen(){if(!greift)return;if(greift.raum){greift=null;baueRaum();ra
  if(modus=='oben'){const[x,y]=px(new THREE.Vector3(e.x,.5,e.y)),w=box.clientWidth,h=box.clientHeight;if(x<w*.15||x>w*.85||y<h*.18||y>h*.85){fahre();flug.x=klemm(e.x,1,L-1);flug.y=klemm(e.y,.8,B-.8);neu()}}}
 function ende(e){if(!finger.delete(e.pointerId))return;zwei=null;const s=start;if(!s)return;start=null;if(greift&&s.weit)return loslassen();if(greift){greift=null;nachholen();markiere()}if(ansicht=='ordnen')return blatt();if(e.type!='pointerup'||s.weit||s.rechts||performance.now()-s.zeit>700)return;
  if(s.treffer){if(s.treffer.id!=wahl)waehle(s.treffer.id);return}if(wahl||ansicht)return schliesse();
- if(modus=='oben'){const p=aufEbene(e.clientX,e.clientY,0),r=p&&raumBei(p.x,p.z);if(!r)return;const neuR=r.r.id!=aktiv;if(neuR)oeffneRaum(r.r.id,false,r);const x=p.x-(neuR?r.x:0),y=p.z-(neuR?r.y:0);if(besetzt(x,y))anTuer();else{mann.x=x;mann.y=y}ziel=null;melde((neuR?r.r.n+' ist jetzt offen. ':'')+'Mit „Durchgehen“ startest du am roten Pfeil.');neu()}
+ if(modus=='oben'){const p=aufEbene(e.clientX,e.clientY,0),r=p&&raumBei(p.x,p.z);if(!r){if(p&&p.x>FELD.x0&&p.x<FELD.x1&&p.z>FELD.y0&&p.z<FELD.y1)setzeDrehpunkt(p.x,p.z);return}const neuR=r.r.id!=aktiv;if(neuR)oeffneRaum(r.r.id,false,r);const x=p.x-(neuR?r.x:0),y=p.z-(neuR?r.y:0);if(besetzt(x,y))anTuer();else{mann.x=x;mann.y=y}ziel=null;setzeDrehpunkt(x,y);if(neuR||!startHinweis)melde((neuR?r.r.n+' ist jetzt offen. ':'')+(startHinweis?'':'Mit „Durchgehen“ startest du am roten Pfeil.'));startHinweis=true}
  if(modus=='gehen'){const p=aufEbene(e.clientX,e.clientY,0);if(p){const w=wegSuchen(p.x,p.z);if(w&&w.length){ziel={weg:w,dreht:true};neu()}}}}
 box.addEventListener('pointerup',ende);box.addEventListener('pointercancel',ende);
 box.addEventListener('wheel',e=>{e.preventDefault();if(modus=='oben')flug.z=klemm(flug.z*Math.exp(-e.deltaY*.0012),.6,zMax());else{const s=-klemm(e.deltaY,-120,120)*.003;geh(Math.cos(mann.a)*s,Math.sin(mann.a)*s)}neu()},{passive:false});
@@ -437,5 +443,5 @@ $('lageplan').onclick=oeffnePlan;$('planzu').onclick=schliessePlan;$('planpdf').
 addEventListener('resize',unten);new ResizeObserver(()=>{passen();cancelAnimationFrame(bildNr);bild(performance.now())}).observe(box);
 baueRaum();anTuer();setModus('gehen');zeichne();groesse();melde('Boden antippen und hingehen, wischen und umsehen. Ein Teil antippen, dann ziehen oder am Ring drehen.');
 document.fonts?.ready.then(()=>{baueRaum();for(const g of karte.values())g.userData.art='';zeichne();groesse();neu()});
-window.pruefung={leute,rend,geh,besetzt,raeume:()=>{ablegen();return raeume},raum:()=>RAUM,wegSuchen,teile:()=>teile,mann,flug,probleme,karte,cam,plan:()=>PLAN,feld:()=>FELD,tore:alleTore,ansicht:()=>ansicht,wahl:()=>wahl,modus:()=>modus,flug,zeichne};
+window.pruefung={marker,leute,rend,geh,besetzt,raeume:()=>{ablegen();return raeume},raum:()=>RAUM,wegSuchen,teile:()=>teile,mann,flug,probleme,karte,cam,plan:()=>PLAN,feld:()=>FELD,tore:alleTore,ansicht:()=>ansicht,wahl:()=>wahl,modus:()=>modus,flug,zeichne};
 }
