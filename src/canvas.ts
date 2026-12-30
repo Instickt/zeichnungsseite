@@ -181,6 +181,21 @@ export class DrawingCanvas {
     return { x: ev.clientX - this.box.left, y: ev.clientY - this.box.top };
   }
 
+  /** Werkzeug zum freien Zeichnen: Sobald ein Stift benutzt wird, zeichnet nur er, der Finger verschiebt den Plan */
+  penDraws = false;
+  /** Der Stift wurde beim Zeichnen zum ersten Mal erkannt */
+  onPen: () => void = () => {};
+  private penSeen = false;
+  private penDown: number | null = null;
+  /** Der Stift setzt auf: Eine aufgelegte Hand oder ein laufendes Verschieben zählt nicht mehr */
+  private startPen(id: number): void {
+    if (this.mode === "tool") this.abortTool();
+    this.pointers.clear(); this.mode = "none"; this.lastPan = null; this.gestureStart = null; this.twist = null;
+    this.svg.classList.remove("panning");
+    this.penDown = id;
+    if (!this.penSeen) { this.penSeen = true; this.onPen(); }
+  }
+
   private abortTool(): void {
     if (this.tool?.onAbort) this.tool.onAbort();
     else this.tool?.onCancel();
@@ -191,6 +206,8 @@ export class DrawingCanvas {
     svg.addEventListener("pointerdown", (ev) => {
       // Maß angeklickt (Doppelklick ändert es): kein Werkzeug, keine Auswahl
       if ((ev.target as Element | null)?.closest?.(".dimx.is-edit")) return;
+      if (this.penDraws && ev.pointerType === "pen") this.startPen(ev.pointerId);
+      else if (this.penDown !== null && ev.pointerType === "touch") return; // Handballen, während der Stift zeichnet
       svg.setPointerCapture(ev.pointerId);
       const p = this.localPoint(ev);
       this.pointers.set(ev.pointerId, p);
@@ -203,7 +220,7 @@ export class DrawingCanvas {
         this.twist = this.hold === "locked" ? { from: this.turnOf(), done: false } : null;
         return;
       }
-      const wantsPan = ev.button === 1 || (ev.button === 0 && ev.shiftKey && ev.pointerType === "mouse") || !this.tool || this.hold === "open";
+      const wantsPan = ev.button === 1 || (ev.button === 0 && ev.shiftKey && ev.pointerType === "mouse") || !this.tool || this.hold === "open" || (this.penDraws && this.penSeen && ev.pointerType === "touch");
       if (wantsPan) {
         this.mode = "pan";
         this.lastPan = p;
@@ -258,6 +275,7 @@ export class DrawingCanvas {
     });
 
     const end = (ev: PointerEvent) => {
+      if (ev.pointerId === this.penDown) this.penDown = null;
       if (!this.pointers.has(ev.pointerId)) return;
       const p = this.localPoint(ev);
       this.pointers.delete(ev.pointerId);

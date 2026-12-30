@@ -95,6 +95,8 @@ export class PlanEditor {
   canUndo(): boolean { return this.undoStack.length > 0; }
   canRedo(): boolean { return this.redoStack.length > 0; }
   undoLabel(): string { return this.undoStack[this.undoStack.length - 1]?.label ?? ""; }
+  /** `group` des letzten Schritts: So nimmt ein Fenster nur seine eigenen Schritte zurück */
+  undoGroup(): object | undefined { return this.undoStack.at(-1)?.group; }
   redoLabel(): string { return this.redoStack[this.redoStack.length - 1]?.label ?? ""; }
 
   private current(p: PlanProject, rev: number): PlanProject {

@@ -37,6 +37,14 @@ describe("Smart Assistent: Weg finden", () => {
     const first = smartRoute({ from: unit, to: out, walls: house, clear })!, r = smartRoute({ from: { x: 3000, y: 4000 }, to: out, walls: house, clear, trunk: first.points })!;
     expect(r.joins).toBe(true); expect(len(r.points)).toBeLessThan(2000);
   });
+  it("Innenwand, an die eine andere stößt: geht hindurch statt ums ganze Haus", () => {
+    const walls = [box(0, 4000, 8000, 4115), box(3000, 4115, 3115, 8000)], r = smartRoute({ from: { x: 1000, y: 1000 }, to: { x: 6000, y: 6000 }, walls, clear })!;
+    expect(r.points.every((p) => p.x >= 900 && p.x <= 6100)).toBe(true); expect(r.holes.length).toBeLessThanOrEqual(2); expect(len(r.points)).toBeLessThan(10100);
+  });
+  it("… aber nicht durch ein Fenster, nur weil es kürzer ist", () => {
+    const walls = [box(0, 4000, 8000, 4115, [rect(200, 4000, 7800, 4115)]), box(3000, 4115, 3115, 8000)], r = smartRoute({ from: { x: 1000, y: 1000 }, to: { x: 6000, y: 6000 }, walls, clear })!;
+    expect(r.points.some((p) => p.x < 0 || p.x > 8000)).toBe(true);
+  });
   it("ohne Wände: gerader Weg mit einem Bogen", () => expect(smartRoute({ from: { x: 0, y: 0 }, to: { x: 4000, y: 2000 }, walls: [], clear })!.points.length).toBe(3));
   it("große Halle mit 200 Wänden bleibt schnell", () => {
     const many = [...house, ...Array.from({ length: 200 }, (_, i) => box(12000 + (i % 20) * 3000, Math.floor(i / 20) * 4000, 12120 + (i % 20) * 3000, Math.floor(i / 20) * 4000 + 3000))], t = performance.now();

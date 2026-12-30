@@ -73,6 +73,7 @@ import { setupDetectUi } from "./detectUi";
 import { tiltAt } from "./tilt";
 import { setupTilt } from "./tiltUi";
 import { setupSketch } from "./sketchUi";
+import { setupHeatSketch } from "../heizung/sketchUi";
 import { slopesOf } from "./roof";
 import { setupRoof } from "./roofUi";
 import { setupSmart, type StrokeEnd } from "./smartUi";
@@ -264,7 +265,7 @@ function drawLineSnap(g: SVGGElement, s: LineSnap | null): void {
 }
 
 /* ---------------- Werkzeuge ---------------- */
-type ToolId = "select" | "measure" | "calibrate" | "pipe" | "duct" | "cable" | "fitting" | "device" | "note" | "straighten" | "rect4" | "rectEdges" | "building" | "detect" | "edev" | "elroom" | "stand" | "smart" | "sketch" | "roof";
+type ToolId = "select" | "measure" | "calibrate" | "pipe" | "duct" | "cable" | "fitting" | "device" | "note" | "straighten" | "rect4" | "rectEdges" | "building" | "detect" | "edev" | "elroom" | "stand" | "smart" | "sketch" | "roof" | "heat";
 interface PlanTool extends ToolHandler { hint: string; overlay(g: SVGGElement): void }
 
 /** Kunde aus der Betriebs-App, dem dieser Plan zugeordnet ist (leer = keiner) */
@@ -1117,6 +1118,7 @@ const tools: Record<ToolId, PlanTool> = {
   stand: null as unknown as PlanTool, // … mit „Standort setzen“
   roof: null as unknown as PlanTool, // … mit „Dachschräge“
   sketch: null as unknown as PlanTool, // … und Haus aufzeichnen
+  heat: null as unknown as PlanTool, // … und Heizung zeichnen
   smart: null as unknown as PlanTool, // … mit dem Smart Assistenten
   detect: null as unknown as PlanTool, // … und mit der Vorschau von „Aus Grundriss zeichnen“
   calibrate: new LineDrawTool("Maßstab festlegen: eine Strecke nachziehen, deren echte Länge du kennst (z. B. ein bemaßtes Hallenmaß). Danach im Fenster die Länge eintragen.", (a, b) => {
@@ -1195,6 +1197,15 @@ const sketch = setupSketch({
   hasPlan: () => !!curBg() || editor.page.elements.some((e) => e.type === "wall" && levelOfElement(editor.page, e).id === activeLevel(editor.page).id),
 });
 tools.sketch = sketch.tool;
+/* ---------- Heizung mit Finger oder Stift zeichnen ---------- */
+const heatSketch = setupHeatSketch({
+  host: $("pl-canvas-host"), editor, viewport: () => canvas.viewport, toast, render: () => render(), renderOver: () => renderOver(),
+  start: () => { if (viewOnly()) { toast("Du kannst hier gerade nur ansehen.", "error"); return false; } setTool("heat"); return currentTool === "heat"; },
+  stop: () => { if (currentTool === "heat") setTool("select"); }, walls: () => sketch.open(), show: showArea, undo: () => editor.undo(),
+  draw: (g, e, page) => drawElement(g, e, { vp: canvas.viewport, page, isSelected: () => false, len: (l) => formatPlanLength(l, page, unit()), fmt: (mm) => formatPlanNumber(mm, "mm") }),
+  len: (mm) => formatPlanLength(mm, editor.page, unit()), sized, isTouch: () => document.documentElement.classList.contains("m"),
+});
+tools.heat = heatSketch.tool;
 /* ---------- Dachschräge an einer Wand ---------- */
 const roof = setupRoof({
   host: $("pl-canvas-host"), editor, viewport: () => canvas.viewport, toast, render: () => render(),
@@ -1235,6 +1246,7 @@ const smart = setupSmart({
   kind: () => template.pipeKind, end: (w) => strokeEnd(w), clear: () => wallGap(sized(makePipe([{ x: 0, y: 0 }, { x: 1, y: 0 }], template.pipeKind))),
   hold: (on) => { canvas.hold = on; },
 });
+canvas.onPen = () => toast("Stift erkannt: Der Stift zeichnet, mit dem Finger verschiebst du den Plan.");
 canvas.onTwist = () => $("pl-3d-open").click();
 tools.smart = smart.tool;
 const tilt = setupTilt({ host: $("pl-canvas-host"), editor, ready: () => currentTool === "select", hold: (on) => { canvas.hold = on ? "open" : null; }, len: (mm) => formatPlanLength(mm, editor.page, unit()), render: () => render() });
@@ -1325,17 +1337,20 @@ function setTool(t: ToolId): void {
   if (currentTool === "smart" && t !== "smart") smart.leave();
   if (currentTool === "sketch" && t !== "sketch") sketch.leave();
   if (currentTool === "roof" && t !== "roof") roof.leave();
+  if (currentTool === "heat" && t !== "heat") heatSketch.leave();
   if (t !== "select" && t !== "detect") detect.hideOffer();
   currentTool = t;
   canvas.tool = tools[t];
+  canvas.penDraws = ["heat", "smart", "sketch"].includes(t);
   if (t !== "select") stand.close();
   if (t === "building") { building.activate(); planCmdHelp = "building"; }
   else if (t === "sketch" || t === "roof") planCmdHelp = t;
   else if (t === "stand") planCmdHelp = "stand";
+  else if (t === "heat") planCmdHelp = "heat-sketch";
   else if (t === "detect") planCmdHelp = "detect";
   else if (t === "smart") planCmdHelp = smart.isFree ? "freihand" : "smart";
   else if (t === "pipe" || t === "cable") planCmdHelp = t;
-  else if (["building", "detect", "pipe", "cable", "planphoto", "smart", "freihand", "sketch", "roof"].includes(planCmdHelp ?? "")) planCmdHelp = null;
+  else if (["building", "detect", "pipe", "cable", "planphoto", "smart", "freihand", "sketch", "roof", "heat-sketch"].includes(planCmdHelp ?? "")) planCmdHelp = null;
   for (const b of document.querySelectorAll<HTMLButtonElement>("[data-ptool]")) b.setAttribute("aria-pressed", String(b.dataset.ptool === t));
   $("pl-hint").textContent = tools[t].hint;
   if (cur instanceof LineDrawTool) cur.reset();
@@ -2760,6 +2775,7 @@ window.addEventListener("keydown", (ev) => {
   else if (key === "escape" && tilt.escape()) { /* Winkel bleibt, wie er war */ }
   else if (key === "escape" && roof.escape()) { /* Dachschräge bleibt, wie sie war */ }
   else if (key === "escape" && sketch.escape()) { /* Haus aufzeichnen beendet */ }
+  else if (key === "escape" && heatSketch.escape()) { /* Vorschlag verworfen bzw. Heizung zeichnen beendet */ }
   else if (key === "escape" && smart.escape()) { /* Smart Assistent beendet */ }
   else if (key === "escape" && detect.escape()) { /* Vorschau „Aus Grundriss zeichnen“ verworfen */ }
   else if (key === "escape" && currentTool === "building" && building.escape()) { /* laufende Form verworfen */ }
@@ -2878,7 +2894,7 @@ function drawConnectMarks(g: SVGGElement): void {
 /* ---------------- Klimaleitung und Kabelkanal: Art und Größe zum Antippen ---------------- */
 const toolBox = setupToolBox({
   host: $("pl-canvas-host"), toast, kind: () => template.pipeKind, heating: () => area() === "heizung",
-  setKind: (k) => { template.pipeKind = k; renderPanel(); }, smart: () => smart.open(), free: () => smart.free(),
+  setKind: (k) => { template.pipeKind = k; renderPanel(); }, smart: () => (area() === "heizung" ? heatSketch.open() : smart.open()), free: () => smart.free(),
   others: () => inArea(PIPE_KIND, PIPE_AREAS).filter((k) => (area() === "heizung" ? !k.startsWith("heizung") && k !== "trinkwasser" && k !== "fussboden" : k !== "kondensat" && k !== "elektro" && !k.startsWith("kaelte"))),
 });
 
@@ -3180,6 +3196,8 @@ function together(l: LivePlan): import("../aufmass/app").Together {
   const list: [string, string, string, HeatView, string, string][] = [["pl-heating", "Heizung\nplanen", "radiator", "start", "heating", "Heizung planen: Haus, Räume, Heizkörper, Wärmepumpe und alle Schritte auf einen Blick"], ["pl-heat-floor", "Fußboden-\nheizung", "floorheat", "floor", "heat-floor", "Fußbodenheizung verlegen und Rohrlänge berechnen"]];
   const box = h("div", { class: "group" }), g = h("div", { class: "bkb-group", "data-ribbon-panel": "start", "data-only-area": "heizung", role: "group", "aria-label": "Heizung" }, box, h("span", { class: "bkb-label", text: "Heizung" }));
   for (const [id, text, icon, view, help, title] of list) { const b = h("button", { type: "button", class: "rb rb-2line", id, "data-icon": icon, title }); b.append(...text.split("\n").flatMap((t, i) => (i ? [document.createElement("br"), t] : [t]))); b.addEventListener("click", () => open(view, help)); box.append(b); }
+  const pen = h("button", { type: "button", class: "rb rb-2line", id: "pl-heat-sketch", "data-icon": "heatpen", title: "Heizung mit Finger, Stift oder Maus zeichnen: Strich, Tippen, Kringel, Kritzeln" }, "Heizung", document.createElement("br"), "zeichnen");
+  pen.addEventListener("click", () => heatSketch.open()); box.prepend(pen);
   document.querySelector("#pl-camera")!.closest(".bkb-group")!.after(g);
 }
 /* ---------- Bereich Elektro ---------- */
@@ -3320,7 +3338,7 @@ function updateScaleGuide(): void {
   if (on) scaleWaiting = asset;
   else if (asset && asset === scaleWaiting) { scaleWaiting = null; setTimeout(() => { if (!viewOnly()) detect.offer(); }, 0); }
   detect.check();
-  smart.check(); sketch.check(); roof.check(); tilt.check();
+  smart.check(); sketch.check(); heatSketch.check(); roof.check(); tilt.check();
   if (scaleGuide.hidden === !on) return;
   scaleGuide.hidden = !on;
   scaleGuide.classList.remove("is-on");
@@ -3389,7 +3407,7 @@ loadAutosavePlan().then((pf) => {
 declare global {
   interface Window { __plan?: unknown }
 }
-window.__plan = { editor, canvas, setTool, fitAll, tools, computeBom, get tool() { return currentTool; }, view3d, building, detect, smart, sketch, roof, netUi, get live() { return live; } };
+window.__plan = { editor, canvas, setTool, fitAll, tools, computeBom, get tool() { return currentTool; }, view3d, building, detect, smart, sketch, heatSketch, roof, netUi, get live() { return live; } };
 
 /* ---------------- Bereiche: Klima, Heizung, Elektro, Lüftung ---------------- */
 function applyArea(): void {
@@ -3404,6 +3422,7 @@ function applyArea(): void {
 }
 mountAreas(() => {
   applyArea(); closeDevList();
+  if (currentTool === "heat" && area() !== "heizung") setTool("select");
   if (area() === "elektro") loadElectro(); else { elUi?.close(); if (currentTool === "edev" || currentTool === "elroom") setTool("select"); }
   const to = TOOL_AREAS[currentTool];
   if (to && !offers(to, area())) setTool("select");

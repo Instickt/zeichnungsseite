@@ -18,6 +18,10 @@ export interface RouteInput {
   mustJoin?: boolean;
   /** hier soll es durch die Wand gehen (angetippte Stelle) */
   through?: Point;
+  /** Aufschlag für Strecken frei durch den Raum (1 = gleich teuer wie an der Wand) */
+  free?: number;
+  /** Räume, die der Weg nicht verlassen darf (Heizung: nicht außen ums Haus) */
+  stay?: Point[][];
 }
 export interface SmartRoute { points: Point[]; /** ab hier läuft der Weg neben der vorhandenen Leitung */ joins: boolean; /** Durchbrüche: Mitte in der Wand */ holes: Point[] }
 
@@ -85,13 +89,20 @@ export function crossingAt(walls: WallBody[], p: Point, clear: number): { a: Poi
 
 /** Führt ein Umweg aus dem betrachteten Bereich heraus, wird mit mehr Wänden neu gesucht: Kein Weg geht durch eine Wand, die nicht mitgezählt hat */
 function search(o: RouteInput): Point[] | null {
+  // Wo Wände aneinanderstoßen, sperrt eine Bahn in der anstoßenden Wand den Weg quer hindurch: einmal ohne diese Bahnen suchen
+  const p = reach(o, false), q = reach(o, true);
+  // nur wenn er kürzer ist und auch mit Bögen, Durchbrüchen und Fenstern gerechnet besser
+  return (q && (!p || (q.cost < p.cost && length(q.points) < 0.9 * length(p.points))) ? q : p)?.points ?? null;
+}
+interface Found { points: Point[]; cost: number }
+function reach(o: RouteInput, open: boolean): Found | null {
   const all = [o.from, o.to, ...(o.stroke ?? []), ...(o.trunk ?? [])], X = all.map((p) => p.x), Y = all.map((p) => p.y);
   for (let m = 4000; ; m *= 4) {
-    const r = within(o, m), out = !r || r.some((p) => p.x < Math.min(...X) - m + 1000 || p.x > Math.max(...X) + m - 1000 || p.y < Math.min(...Y) - m + 1000 || p.y > Math.max(...Y) + m - 1000);
+    const r = within(o, m, open), out = !r || r.points.some((p) => p.x < Math.min(...X) - m + 1000 || p.x > Math.max(...X) + m - 1000 || p.y < Math.min(...Y) - m + 1000 || p.y > Math.max(...Y) + m - 1000);
     if (!out || m > 2e5) return r;
   }
 }
-function within(o: RouteInput, m: number): Point[] | null {
+function within(o: RouteInput, m: number, open: boolean): Found | null {
   const { from, to, clear, stroke, trunk } = o;
   // nur Wände in der Nähe zählen, das hält es auch in großen Hallen schnell
   const all = [from, to, ...(stroke ?? []), ...(trunk ?? [])], X0 = Math.min(...all.map((p) => p.x)) - m, X1 = Math.max(...all.map((p) => p.x)) + m, Y0 = Math.min(...all.map((p) => p.y)) - m, Y1 = Math.max(...all.map((p) => p.y)) + m;
@@ -100,6 +111,10 @@ function within(o: RouteInput, m: number): Point[] | null {
   const xs = [from.x, to.x], ys = [from.y, to.y];
   for (const p of trunk ?? []) { xs.push(p.x); ys.push(p.y); }
   for (const { w } of walls) for (const e of edgesOf(w.P)) {
+    if (open) {
+      const lane = { x: e.a.x + (e.u.x * e.len) / 2 + e.n.x * clear, y: e.a.y + (e.u.y * e.len) / 2 + e.n.y * clear };
+      if (walls.some((b) => b.w !== w && pointInPolygon(lane, b.w.P))) continue;
+    }
     if (Math.abs(e.n.x) > 0.99) xs.push(e.a.x + e.n.x * clear);
     if (Math.abs(e.n.y) > 0.99) ys.push(e.a.y + e.n.y * clear);
   }
@@ -109,7 +124,7 @@ function within(o: RouteInput, m: number): Point[] | null {
   const S = Y.indexOf(from.y) * W + X.indexOf(from.x), E = Y.indexOf(to.y) * W + X.indexOf(to.x);
   const near = (p: Point, q: Point, r: number) => walls.filter((b) => Math.max(p.x, q.x) + r >= b.x0 && Math.min(p.x, q.x) - r <= b.x1 && Math.max(p.y, q.y) + r >= b.y0 && Math.min(p.y, q.y) - r <= b.y1);
   const inside = new Map<number, boolean>();
-  const blocked = (i: number): boolean => { if (i === S || i === E) return false; let b = inside.get(i); if (b === undefined) { const p = at(i); b = near(p, p, 0).some((q) => pointInPolygon(p, q.w.P)); inside.set(i, b); } return b; };
+  const blocked = (i: number): boolean => { if (i === S || i === E) return false; let b = inside.get(i); if (b === undefined) { const p = at(i); b = near(p, p, 0).some((q) => pointInPolygon(p, q.w.P)) || !!o.stay && !o.stay.some((r) => pointInPolygon(p, r)); inside.set(i, b); } return b; };
   const memo = new Map<number, number>();
   const cost = (i: number, j: number): number => {
     const key = Math.min(i, j) * N + Math.max(i, j), old = memo.get(key);
@@ -128,7 +143,7 @@ function within(o: RouteInput, m: number): Point[] | null {
       // vor einem Fenster oder einer Tür entlang oder dort hindurch
       if (w.holes.some((g) => crosses(p, q, g, clear + 20))) c += WINDOW;
     }
-    c += len * (beside ? 1 : FREE) * (stroke && stroke.length > 1 ? 1 + 0.9 * Math.min(4, toLine(mid, stroke) / 1000) : 1);
+    c += len * (beside ? 1 : o.free ?? FREE) * (stroke && stroke.length > 1 ? 1 + 0.9 * Math.min(4, toLine(mid, stroke) / 1000) : 1);
     memo.set(key, c);
     return c;
   };
@@ -139,7 +154,7 @@ function within(o: RouteInput, m: number): Point[] | null {
   while (h.k.length) {
     const [k, v] = pop(h), i = v >> 2, d = v & 3;
     if (k > best[v]) continue;
-    if (goal(i) && i !== S) { const out: Point[] = []; for (let c = v; c >= 0; c = prev[c]) out.push(at(c >> 2)); return out.reverse(); }
+    if (goal(i) && i !== S) { const out: Point[] = []; for (let c = v; c >= 0; c = prev[c]) out.push(at(c >> 2)); return { points: out.reverse(), cost: k }; }
     for (let e = 0; e < 4; e++) {
       if (e === (d ^ 1)) continue;
       const x = i % W, j = i + step[e];
