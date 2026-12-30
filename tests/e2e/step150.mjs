@@ -36,7 +36,7 @@ await A.evaluate(() => { location.href = "planung.html"; });
 await until(async () => (await stats()).areas.leitungsplan === (s0.areas.leitungsplan ?? 0) + 1);
 s = await stats();
 r.check("Weiter zum Leitungsplan: gleicher Besuch, eine Seite mehr, weiter 1 online", day(s).visits === day(s0).visits + 1 && day(s).pages === day(s0).pages + 2 && s.live === s0.live + 1, JSON.stringify(s));
-for (const [pg, a] of [["zeichnen", "zeichnen"], ["baugruppe", "baugruppe"], ["struktur", "mindmap"], ["kuehllast", "kuehllast"], ["besprechung", "besprechung"]]) {
+for (const [pg, a] of [["zeichnen", "zeichnen"], ["baugruppe", "baugruppe"], ["struktur", "mindmap"], ["gebaeude", "gebaeude"], ["kuehllast", "kuehllast"], ["besprechung", "besprechung"]]) {
   const p = await ctx(); await p.goto(new URL(`${pg}.html`, BASE).href);
   r.check(`${pg}: wird gezählt`, await until(async () => ((await stats()).areas[a] ?? 0) === (s0.areas[a] ?? 0) + 1));
   await p.goto("about:blank");
@@ -65,7 +65,7 @@ for (const [n, o] of [["pc", {}], ["handy", { viewport: { width: 393, height: 83
 const UA = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/131 Mobile Safari/537.36";
 for (const [n, o] of [["pc", {}], ["handy", { viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true, userAgent: UA }]]) {
   const p = await ctx({ human: false, ...o });
-  for (const pg of ["index", "zeichnen", "baugruppe", "struktur", "planung", "kuehllast", "besprechung"]) {
+  for (const pg of ["index", "zeichnen", "baugruppe", "struktur", "planung", "gebaeude", "kuehllast", "besprechung"]) {
     await p.goto(new URL(`${pg}.html`, BASE).href); await p.waitForTimeout(500);
     await p.evaluate(() => document.querySelectorAll("dialog[open]").forEach((d) => d.close()));
     const url = p.url();

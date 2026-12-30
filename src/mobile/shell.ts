@@ -16,8 +16,8 @@ import "../animPause";
 import "../nextArea";
 
 /** Rückgängig/Wiederholen der jeweiligen Seite (2D/3D, Leitungsplanung, Baugruppen, Mindmap) */
-const UNDO_IDS = ["btn-undo", "pl-undo", "asm-undo", "sm-undo"];
-const REDO_IDS = ["btn-redo", "pl-redo", "asm-redo", "sm-redo"];
+const UNDO_IDS = ["btn-undo", "pl-undo", "asm-undo", "sm-undo", "gb-undo"];
+const REDO_IDS = ["btn-redo", "pl-redo", "asm-redo", "sm-redo", "gb-redo"];
 const firstEl = (ids: string[]) => ids.map((i) => document.getElementById(i) as HTMLButtonElement | null).find((x) => !!x) ?? null;
 
 export const isMobileUI = (): boolean => document.documentElement.classList.contains("m");
@@ -35,7 +35,7 @@ const h = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, 
 
 const MENU_SVG = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
 const CLOSE_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
-const AREA_ICONS: Record<string, string> = { "area-home": "logo", "area-2d": "sheet", "area-3d": "cube", "area-asm": "assembly", "area-plan": "pipe", "area-struktur": "mindmap", "area-cooling": "snow", "area-meet": "meet", "area-profil": "profile" };
+const AREA_ICONS: Record<string, string> = { "area-home": "logo", "area-2d": "sheet", "area-3d": "cube", "area-asm": "assembly", "area-plan": "pipe", "area-house": "gb-house", "area-struktur": "mindmap", "area-cooling": "snow", "area-meet": "meet", "area-profil": "profile" };
 
 /* ---------------- Kopfleiste und Menü ---------------- */
 
@@ -108,7 +108,7 @@ function forward(btn: HTMLButtonElement, target: HTMLButtonElement | null): void
 /* ---------------- Leisten (Baum / Infos) ---------------- */
 
 type SheetKind = "tree" | "info";
-const TREE = ["#model-browser", "#asm-tree", "#sm-outline", "#kl-outline", "#ws3d .w3-left"];
+const TREE = ["#model-browser", "#asm-tree", "#sm-outline", "#kl-outline", "#gb-tree", "#ws3d .w3-left"];
 const INFO = ["main > aside.panel", "#kl-result", "#ws3d .w3-right"];
 
 function inOpen3d(el: Element): boolean { return !!el.closest("#ws3d"); }
@@ -130,8 +130,8 @@ function candidate(kind: SheetKind): HTMLElement | null {
 }
 
 const SHEET_TITLES: Record<string, string> = {
-  "model-browser": "Modellbrowser", "asm-tree": "Baugruppenbaum", "sm-outline": "Gliederung", "kl-outline": "Gliederung",
-  "kl-result": "Ergebnis", "panel": "Eigenschaften & Hilfe", "pl-panel": "Eigenschaften & Hilfe", "asm-panel": "Eigenschaften & Hilfe", "sm-panel": "Eigenschaften & Hilfe",
+  "model-browser": "Modellbrowser", "asm-tree": "Baugruppenbaum", "sm-outline": "Gliederung", "gb-tree": "Geschosse und Räume", "kl-outline": "Gliederung",
+  "kl-result": "Ergebnis", "panel": "Eigenschaften & Hilfe", "pl-panel": "Eigenschaften & Hilfe", "asm-panel": "Eigenschaften & Hilfe", "sm-panel": "Eigenschaften & Hilfe", "gb-panel": "Hilfe",
 };
 
 function sheetTitle(kind: SheetKind, el: HTMLElement): string {

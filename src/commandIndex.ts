@@ -6,6 +6,7 @@
 import zeichnen from "../zeichnen.html?raw";
 import baugruppe from "../baugruppe.html?raw";
 import planung from "../planung.html?raw";
+import gebaeude from "../gebaeude.html?raw";
 import struktur from "../struktur.html?raw";
 import kuehllast from "../kuehllast.html?raw";
 import { liveOn } from "./live/config";
@@ -14,7 +15,7 @@ import { buttonSelector, describe } from "./commandJump";
 export interface AreaCommand { area: string; label: string; hint: string; icon: string; sel: string }
 
 /** Seite → Bereich (Kennung des Reiters oben); in zeichnen.html gehört das Register „3D-CAD“ zum eigenen Bereich */
-const PAGES: [string, string][] = [["area-2d", zeichnen], ["area-asm", baugruppe], ["area-plan", planung], ["area-struktur", struktur], ["area-cooling", kuehllast]];
+const PAGES: [string, string][] = [["area-2d", zeichnen], ["area-asm", baugruppe], ["area-plan", planung], ["area-house", gebaeude], ["area-struktur", struktur], ["area-cooling", kuehllast]];
 
 let cache: AreaCommand[] | null = null;
 export function allCommands(): AreaCommand[] {

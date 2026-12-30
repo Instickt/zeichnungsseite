@@ -68,11 +68,13 @@ export class View3 {
   private fitClip(): void { if (this.walk) { this.camera.near = 60; this.camera.far = 320000; } else { const d = this.camera.position.distanceTo(this.controls.target); this.camera.near = Math.max(40, d / 120); this.camera.far = d * 4 + 320000; } this.camera.updateProjectionMatrix(); }
 
   /* ---------- Gebäude ---------- */
-  update(h: House, s: ViewState): void {
+  /** `only`: beim Ziehen einer Wand vorerst nur dieses Geschoss neu bauen, die anderen folgen beim Loslassen */
+  update(h: House, s: ViewState, only?: string): void {
     this.h = h; const old = this.s; this.s = s; const ai = h.storeys.findIndex((x) => x.id === s.active), ids = new Set(h.storeys.map((x) => x.id)); let changed = !old || old.mode !== s.mode || old.active !== s.active || old.lines !== s.lines;
     for (const [id, x] of this.storeys) if (!ids.has(id)) { this.drop(x); this.storeys.delete(id); changed = true; }
     const parts = h.parts.map((p) => p.id + partVersion(p.id)).join();
     h.storeys.forEach((st, i) => {
+      if (only && st.id !== only && this.storeys.has(st.id)) return;
       const cut = s.mode === "schnitt" && i === ai ? 1150 : Infinity, wIds = new Set(h.walls.filter((w) => w.storey === st.id).map((w) => w.id)), near = h.storeys.slice(Math.max(0, i - 1), i + 2).map((x) => x.id);
       const key = JSON.stringify([cut === Infinity ? 0 : cut, h.storeys, h.ground, h.terrain, h.walls.filter((w) => near.includes(w.storey)), h.openings.filter((o) => wIds.has(o.wall)), h.rooms.filter((r) => r.storey === st.id), h.roofs.filter((r) => r.storey === st.id), h.zones.filter((z) => z.storey === st.id), h.items.filter((x) => near.includes(x.storey) && isStair(x.def)), h.ext, h.int, h.floor, h.ceil]);
       let x = this.storeys.get(st.id);
@@ -82,7 +84,7 @@ export class View3 {
       const on = s.mode === "haus" || i <= ai; x.b.group.visible = x.items.visible = on; x.b.roof.visible = s.mode === "haus"; x.b.cap.visible = s.mode === "haus" ? i === h.storeys.length - 1 : i === ai; x.b.ceil.visible = s.mode === "haus" || i < ai;
     });
     const gk = JSON.stringify([h.terrain, h.lawn, h.walls.filter((w) => w.storey === h.ground), h.zones, h.ground, h.items.length]);
-    if (gk !== this.groundKey) { this.groundKey = gk; if (this.ground) { this.scene.remove(this.ground); this.ground.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose()); } this.ground = buildGround(h); this.scene.add(this.ground); changed = true; }
+    if (gk !== this.groundKey && !only) { this.groundKey = gk; if (this.ground) { this.scene.remove(this.ground); this.ground.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose()); } this.ground = buildGround(h); this.scene.add(this.ground); changed = true; }
     this.ground!.visible = s.mode === "haus" || ai >= h.storeys.findIndex((x) => x.id === h.ground);
     const lk = JSON.stringify(h.lines); if (lk !== this.lineKey) { this.lineKey = lk; if (this.lines) { this.scene.remove(this.lines); this.lines.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose()); } this.lines = buildLines(h); this.scene.add(this.lines); changed = true; } this.lines!.visible = s.lines;
     this.syncPeople(h); if (changed || !old || old.mode !== s.mode || old.month !== s.month || old.hour !== s.hour) this.light(h, s);

@@ -6,7 +6,7 @@
  */
 import type { ShareEnv } from "./share";
 
-export type RecentKind = "2d" | "3d" | "plan" | "asm" | "mindmap" | "cooling";
+export type RecentKind = "2d" | "3d" | "plan" | "house" | "asm" | "mindmap" | "cooling";
 export interface RecentEntry {
   id: string; kind: RecentKind; name: string;
   /** zuletzt bearbeitet (ms) */
@@ -67,8 +67,8 @@ export interface ProgramAccount {
 declare global { interface Window { bkbDesktop?: DesktopBridge } }
 
 const PROJECT_FILE = /\.(bkbcadx|json)$/i;
-const PAGES: Record<string, RecentKind> = { zeichnen: "2d", planung: "plan", baugruppe: "asm", struktur: "mindmap", kuehllast: "cooling" };
-const NEW_BUTTONS = "#btn-new, #btn-3d-new, #pl-new, #sm-new, #asm-new, #kl-new";
+const PAGES: Record<string, RecentKind> = { zeichnen: "2d", planung: "plan", gebaeude: "house", baugruppe: "asm", struktur: "mindmap", kuehllast: "cooling" };
+const NEW_BUTTONS = "#btn-new, #btn-3d-new, #pl-new, #gb-new, #sm-new, #asm-new, #kl-new";
 /** so lange nach der letzten Bedienung sichern (mit Vorschaubild) */
 const QUIET = 1200;
 
@@ -82,6 +82,7 @@ export function hasContent(page: string, text: string): boolean {
     const some = (v: unknown) => Array.isArray(v) && v.length > 0;
     if (page === "zeichnen") { const p = d.project ?? d; return some(p.shapes) || some(p.sketch) || !!p.model3d || (!!p.part && p.part !== "plate"); }
     if (page === "planung") return ((d.project ?? d).pages ?? []).some((p: { elements?: unknown; background?: unknown }) => some(p.elements) || !!p.background);
+    if (page === "gebaeude") return some(d.walls) || some(d.items) || some(d.zones);
     if (page === "baugruppe") return some(d.parts);
     if (page === "struktur") return some(d.root?.children);
     return true;
@@ -92,7 +93,7 @@ export function hasContent(page: string, text: string): boolean {
 export function titleOf(page: string, text: string): string {
   try {
     const d = JSON.parse(text), p = d.project ?? d;
-    const t = page === "struktur" ? d.root?.text : page === "baugruppe" ? d.title : page === "kuehllast" ? d.input?.roomName : page === "planung" ? p.meta?.name : p.meta?.title;
+    const t = page === "struktur" ? d.root?.text : page === "baugruppe" ? d.title : page === "kuehllast" ? d.input?.roomName : page === "planung" || page === "gebaeude" ? p.meta?.name : p.meta?.title;
     return typeof t === "string" ? t.trim() : "";
   } catch { return ""; }
 }

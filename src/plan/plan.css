@@ -355,6 +355,7 @@ body.bkb .pl-mm button.pl-mm-best, body .pl-mm button.pl-mm-best { border: 2px s
 .pl-house-back { color: #ffcf9d; border-right: 1px solid #4a525c; border-radius: 7px 0 0 7px; }
 .pl-own-win { position: absolute; top: 3.2rem; left: 1rem; z-index: 8; width: min(360px, calc(100% - 2rem)); padding: .5rem .6rem .7rem; border-radius: 10px; background: #252a31; border: 1px solid #4a525c; box-shadow: 0 8px 24px rgba(0,0,0,.35); color: #e3e7ec; }
 .pl-own-win .pl-connect-x { margin-left: auto; background: transparent; color: #b8c0ca; border-color: #4a525c; }
+html.m .pl-house-bar:not([hidden]) ~ .pl-stack, html.m :has(> .pl-house-bar:not([hidden])) > .pl-stack { top: 72px; }
 html.m .pl-house-bar { max-width: calc(100% - 1rem); } html.m .pl-house-bar > * { min-height: 44px; line-height: 44px; }
 html.m .pl-own-win { left: .5rem; right: .5rem; width: auto; top: auto; bottom: .5rem; } html.m .pl-own-win .pl-connect-x { min-width: 44px; min-height: 44px; }
 

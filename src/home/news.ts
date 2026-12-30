@@ -4,7 +4,7 @@
  */
 export interface NewsItem {
   date: string; // JJJJ-MM-TT
-  area: "2D-Zeichnung" | "3D-CAD" | "Baugruppen" | "Leitungsplanung" | "Kühllast" | "Mindmap & Struktur" | "Besprechung" | "Alle Bereiche";
+  area: "2D-Zeichnung" | "3D-CAD" | "Baugruppen" | "Leitungsplanung" | "Gebäudeplanung" | "Kühllast" | "Mindmap & Struktur" | "Besprechung" | "Alle Bereiche";
   title: string;
   text: string;
   image: string; // relativ zur Seite
@@ -14,6 +14,26 @@ export interface NewsItem {
 }
 
 export const NEWS: NewsItem[] = [
+  {
+    date: "2026-12-30",
+    area: "Gebäudeplanung",
+    title: "Gebäudeplanung: dein ganzes Haus in 2D und 3D",
+    text: "Zieh Räume auf, setz Türen, Fenster, Treppen und das Dach ein, such Farben und Möbel aus und lauf durch die Zimmer. Das Programm warnt, wenn etwas ineinander liegt, zählt Steine und Dachziegel und schätzt die Kühllast. Mit einem Tipp planst du die Leitungen im selben Haus weiter.",
+    image: "./news/gebaeudeplanung.webp",
+    imageAlt: "Links der Grundriss mit Wohnen, Küche und Büro, rechts dasselbe Haus in 3D von oben offen, mit Terrasse und Pool",
+    href: "./gebaeude.html",
+    linkText: "Zur Gebäudeplanung",
+  },
+  {
+    date: "2026-12-30",
+    area: "Leitungsplanung",
+    title: "Eigene 3D-Teile im Leitungsplan",
+    text: "Was du im 3D-CAD oder in den Baugruppen gebaut hast, setzt du mit „Eigenes Teil“ in den Leitungsplan. Es steht im Plan, in 3D und in der Stückliste. Auch STEP- und STL-Dateien gehen.",
+    image: "./news/eigenes-teil.webp",
+    imageAlt: "Grundriss mit einer selbst gebauten Konsole und dem Fenster für Drehung und Größe",
+    href: "./planung.html",
+    linkText: "Zur Leitungsplanung",
+  },
   {
     date: "2026-12-30",
     area: "Leitungsplanung",

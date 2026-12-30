@@ -51,9 +51,9 @@ const reminder = setupSaveReminder(() => save(), "„Öffnen“");
 const crowd = new Crowd(), plan = new Plan2($("gb-2d")), v3 = new View3($("gb-3d"), crowd), thumbs = new Thumbs(); let bad = new Set<string>(), found: Clash[] = [];
 const planState = (): PlanState => ({ storey: S.active, sel: S.sel, room: S.room, hover: tools.hover, bad, opts: S.opts, images: S.images, ghost: tools.ghost, people: crowd.walkers, marks: marks() });
 const marks = () => found.filter((c) => c.level === "fehler" && c.storey === S.active).slice(0, 40).map((c, i) => ({ at: { x: c.at.x, y: c.at.y }, n: i + 1 }));
-let at3 = 0, t3 = 0; const draw3 = () => { at3 = performance.now(); t3 = 0; if (S.view !== "2d") v3.update(S.h, { active: S.active, mode: v3.walk ? "haus" : S.mode, sel: S.room ? new Set([S.room]) : S.sel, bad, lines: S.opts.lines, month: S.month, hour: S.hour }); };
+let at3 = 0, t3 = 0, cost3 = 0; const draw3 = (only?: string) => { const t0 = performance.now(); t3 = 0; if (S.view !== "2d") v3.update(S.h, { active: S.active, mode: v3.walk ? "haus" : S.mode, sel: S.room ? new Set([S.room]) : S.sel, bad, lines: S.opts.lines, month: S.month, hour: S.hour }, only); at3 = performance.now(); cost3 = at3 - t0; };
 /** 3D-Ansicht beim Ziehen gedrosselt nachführen, damit der Zeiger nie wartet */
-const soon3 = (ms: number) => { if (t3) return; t3 = window.setTimeout(draw3, Math.max(0, ms - (performance.now() - at3))); };
+const soon3 = (ms: number, shell = false) => { if (t3) return; t3 = window.setTimeout(() => draw3(shell && S.dragging ? S.active : undefined), Math.max(0, Math.max(ms, cost3 * 2) - (performance.now() - at3))); };
 const env: Env = { plan, v3, crowd, state: planState, hint: (t) => { $("gb-hint").firstElementChild!.textContent = t; }, changedTool, askText, askLength, menu: () => { renderBubble(true); }, startWalk: (p) => { tools.set({ t: "select" }); startWalk(p); }, picked: () => { renderBubble(true); } };
 $("gb-hint").append(el("span"), el("div", { class: "gb-next", id: "gb-next" }));
 const tools: Tools = new Tools(env); setupBubble({ tools, v3, plan, crowd, ask: (p, was, id) => askText(p, was, id), walkAs, fit, press: (id) => $(id).click() });
@@ -70,7 +70,7 @@ onSave(write); addEventListener("pagehide", () => { void write(); });
 const slow = hold(() => { renderTree(); }, 60);
 let hadWalls = false; S.on((why) => {
   if (S.h.walls.length > 0 && !hadWalls && !S.dragging && S.view !== "2d") setTimeout(() => { if (!v3.walk) v3.fit("iso"); }, 60); hadWalls = S.h.walls.length > 0;
-  if (why === "ziehen") { plan.set(S.h, planState()); if (S.dragging) { const w = [...S.sel].some((id) => S.h.walls.some((x) => x.id === id) || S.h.openings.some((x) => x.wall === id || x.id === id)); soon3(w ? 240 : 50); } if (!$("gb-bubble").hidden && S.dragging) $("gb-bubble").hidden = true; return; }
+  if (why === "ziehen") { plan.set(S.h, planState()); if (S.dragging) { const w = [...S.sel].some((id) => S.h.walls.some((x) => x.id === id) || S.h.openings.some((x) => x.wall === id || x.id === id)); soon3(w ? 80 : 40, w); } if (!$("gb-bubble").hidden && S.dragging) $("gb-bubble").hidden = true; return; }
   crowd.sync(S.h); plan.set(S.h, planState()); draw3(); renderFloors(); buttons(); if (why === "haus") { if (S.h.items.length || S.h.walls.length || S.h.meta.name) { saver(); reminder.changed(); } liveChanged(); check(); slow(); renderBubble(); title(); } else { slow(); renderBubble(); steps(); status(); }
 });
 
