@@ -34,6 +34,7 @@ body.liste #pad,body.liste #tat,body.gewaehlt #tat{display:none}}
 @media(max-height:480px){#blatt{max-height:calc(100% - 74px)}#pad{grid-template-columns:repeat(3,48px)}#pad button{min-height:48px}}
 #plan{position:fixed;inset:0;background:#aeb7bc;overflow:auto;-webkit-overflow-scrolling:touch}#plan nav{position:sticky;top:0;left:0;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px;background:var(--bg);width:100%}#planinfo{font-size:15px}
 #seiten{padding:10px;width:max-content;min-width:100%}#seiten svg{width:max(760px,min(calc(100vw - 20px),1180px));height:auto;margin:0 auto 10px;stroke:none;stroke-width:0;fill:#111;background:#fff}
+@media screen and (max-width:799px){#seiten{width:auto}#seiten.gross{width:max-content}#seiten svg{display:block;width:100%;pointer-events:auto;cursor:zoom-in}#seiten.gross svg{width:1180px;cursor:zoom-out}}
 @media print{@page{size:A4 landscape;margin:0}html,body{height:auto;overflow:visible;background:#fff}body>*:not(#plan),#plan nav{display:none!important}#plan{position:static;overflow:visible;background:#fff}#seiten{padding:0}#seiten svg{width:297mm;height:209.5mm;margin:0;break-after:page}#seiten svg:last-child{break-after:auto}}
 .grad{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:8px}.grad button{background:var(--grau);padding:8px 4px}.grad button[aria-pressed=true]{background:var(--ink)}
 .gross{font-size:44px;font-weight:800;font-stretch:112%;line-height:1.05;margin:14px 0 4px}
