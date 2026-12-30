@@ -17,7 +17,7 @@ import { edgesOf, type WallBody } from "../plan/wallTrack";
 import type { Point } from "../viewport";
 import { layFloor, type FloorLayout } from "./floor";
 import { FLOOR_PIPES, WALL_GAP } from "./rules";
-import { RETURN_COLOR, heatRooms, insertFloor, type HeatRoom } from "./toPlan";
+import { RETURN_COLOR, floorLevel, heatRooms, insertFloor, type HeatRoom } from "./toPlan";
 
 const d2 = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y - b.y);
 export { lengthOf };
@@ -186,7 +186,7 @@ function attach(p: PlanProject, level: string, d: Device, sized: Sized): boolean
 }
 /** Heizkörper ohne Leitung */
 export function looseRadiators(s: HeatSite): Device[] {
-  const lines = s.page.elements.filter((e): e is Pipe => e.type === "pipe" && e.kind === "heizung-vl" && e.points.length > 1);
+  const lines = s.page.elements.filter((e): e is Pipe => e.type === "pipe" && e.kind === "heizung-vl" && e.points.length > 1 && levelOfElement(s.page, e).id === s.level);
   return s.devices.filter((d) => d.kind === "heizkoerper" && !lines.some((l) => l.deviceId === d.id || l.endDeviceId === d.id || onDevice(d, l.points[0]) || onDevice(d, l.points[l.points.length - 1])));
 }
 /** … jetzt anschließen, die nächsten zuerst. Höchstens 20 auf einmal, damit die Vorschau sofort da ist */
@@ -221,7 +221,7 @@ export function planFloor(s: HeatSite, r: Room, spacing: number): FloorPlan | nu
   const e = entryOf(s, r), layout = layFloor(r.pts, { spacing, maxLength: PIPE.max * 1000, wall: e.wall, at: e.at, feed: e.feed ?? 0, edge: WALL_GAP });
   if (!layout) return null;
   // ein mit der Kamera aufgenommener Raum behält seine Kennung: „Fußbodenheizung“ im Menü findet die Verlegung dann wieder
-  const c = midOf(r.pts), mine = heatRooms({ pages: [s.page] } as never).find((q) => pointInPolygon(c, q.pts) && pointInPolygon(midOf(q.pts), r.pts)), b = boxOf(r.pts);
+  const c = midOf(r.pts), mine = heatRooms({ pages: [s.page] } as never).find((q) => floorLevel(s.page, q) === s.level && pointInPolygon(c, q.pts) && pointInPolygon(midOf(q.pts), r.pts)), b = boxOf(r.pts);
   const room: HeatRoom = mine ?? { id: `${s.page.id}-${s.level}-${r.id}`, page: s.page.id, name: r.name, pts: r.pts, rough: false, level: s.level };
   return { room, layout, feed: e.feed, spacing, way: e.way, size: { width: b.x1 - b.x0, depth: b.y1 - b.y0 } };
 }

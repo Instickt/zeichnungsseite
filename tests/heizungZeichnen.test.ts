@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { applyChange, applyErase, attachLoose, findErase, heatSite, insertDevice, insertFloorPlan, insertMain, lengthOf, placeAt, planFloor, planMain, readGesture, tryOut, wallFace, type HeatSite } from "../src/heizung/sketch";
+import { applyChange, applyErase, attachLoose, findErase, heatSite, insertDevice, insertFloorPlan, insertMain, lengthOf, looseRadiators, placeAt, planFloor, planMain, readGesture, tryOut, wallFace, type HeatSite } from "../src/heizung/sketch";
 import { emptyPlanProject, type Opening, type Pipe, type PlanProject, type Wall } from "../src/plan/model";
+import { v3 } from "../src/aufmass/geo";
+import { emptySurvey } from "../src/aufmass/survey";
 import { networkOf } from "../src/plan/network";
 import { GROUND_ID } from "../src/plan/levels";
 import type { Point } from "../src/viewport";
@@ -89,3 +91,20 @@ describe("Heizung zeichnen: spitze Ecken", () => it("Kritzeln mit dem Finger, di
   const Z = [P(4000, 250), P(4250, 700), P(4400, 250), P(4650, 700), P(4800, 250), P(5000, 700)], Q = Z.flatMap((q, i) => (i ? Array.from({ length: 6 }, (_, k) => P(Z[i - 1].x + ((q.x - Z[i - 1].x) * (k + 1)) / 6, Z[i - 1].y + ((q.y - Z[i - 1].y) * (k + 1)) / 6)) : [q]));
   expect(readGesture(Q, 0.05)).toBe("kritzeln");
 }));
+
+describe("Heizung zeichnen: mehrere Ebenen", () => {
+  it("Leitung unten macht einen Heizkörper oben nicht angeschlossen", () => {
+    const p = house(), g = p.pages[0]; g.levels = [{ id: L, name: "EG", height: 0 }, { id: "og", name: "OG", height: 2800 }] as never;
+    put(p, P(300, 6500), "heizkreisverteiler"); put(p, P(4500, 300), "heizkoerper");
+    const d = devices(p, "heizkoerper")[0]; g.elements.push({ ...structuredClone(d), id: "oben", level: "og" } as never);
+    expect(looseRadiators(heatSite(g, L)).length).toBe(0); expect(looseRadiators(heatSite(g, "og")).map((x) => x.id)).toEqual(["oben"]);
+  });
+  it("aufgenommener Raum unten: Fußbodenheizung oben bekommt eigene Kennung und Ebene", () => {
+    const p = house(), g = p.pages[0], up = g.elements.map((e) => ({ ...structuredClone(e), id: `o-${e.id}`, level: "og", ...(e.type === "opening" ? { wallId: `o-${e.wallId}` } : {}) }));
+    g.levels = [{ id: L, name: "EG", height: 0 }, { id: "og", name: "OG", height: 2800 }] as never; g.elements.push(...(up as never[]));
+    g.survey = { ...emptySurvey("Bad"), yaw: 0 }; g.survey.shapes = [{ id: "bad", room: g.survey.rooms[0].id, pts: [[4115, 5115], [8760, 5115], [8760, 7760], [4115, 7760]].map(([x, y]) => v3(x, y, 0)), height: 2500, typed: true, at: v3(6400, 6400, 0) }];
+    const run = (level: string) => { const s = heatSite(g, level), r = s.rooms.find((q) => q.pts.some((c) => c.x > 8000 && c.y > 7000))!, f = planFloor(s, r, 200)!; applyChange(p, tryOut(p, (q) => insertFloorPlan(q, s, r, f))); return f.room.id; };
+    expect(run(L)).toBe("bad"); const n = pipes(p).length; expect(run("og")).not.toBe("bad");
+    expect(pipes(p).length).toBe(2 * n); expect(pipes(p).filter((e) => e.level === "og").length).toBe(n);
+  });
+});

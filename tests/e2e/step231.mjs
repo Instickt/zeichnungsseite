@@ -64,7 +64,10 @@ const handy = async () => {
   await phone.press("pl-heat-done"); r.check("Handy: Fertig schließt", await phone.p.evaluate(() => !window.__plan.heatSketch.active && window.__plan.tool === "select"));
 };
 const rechner = async () => { const pc = await start(1366, 860, false); await through(pc, "PC");
-await pc.p.keyboard.press("Escape"); r.check("PC: Esc beendet", await pc.p.evaluate(() => !window.__plan.heatSketch.active)); };
+
+  { const n = await pc.p.evaluate(() => { const e = window.__plan.editor; let i = 0; while (e.undoLabel() !== "Haus" && i++ < 20) e.undo(); return e.undoLabel(); }); await pc.p.waitForTimeout(150);
+    r.check("PC: nach Strg + Z bis zum Haus bietet „Zurück“ nichts Fremdes an", n === "Haus" && !(await pc.p.$("#pl-heat-undo"))); }
+  await pc.p.keyboard.press("Escape"); r.check("PC: Esc beendet", await pc.p.evaluate(() => !window.__plan.heatSketch.active)); };
 const tablet = async () => {
   const tab = await start(1180, 820, true);
   const { p, draw, press, say, finger, at, count, shot } = tab, c0 = () => p.evaluate(() => ({ ...window.__plan.canvas.viewport.center }));

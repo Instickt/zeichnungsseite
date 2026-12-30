@@ -30,7 +30,10 @@ interface Offer { title: string; change: Change; text: string; warn?: string; ok
 
 export function setupHeatSketch(env: HeatSketchEnv) {
   const { editor } = env;
-  let on = false, path: Point[] | null = null, offer: Offer | null = null, again: (() => Offer | string) | null = null, where = { page: "", level: "" }, done = 0, busy = false;
+  let on = false, path: Point[] | null = null, offer: Offer | null = null, again: (() => Offer | string) | null = null, where = { page: "", level: "" }, busy = false;
+  /** eigene Schritte: „Zurück“ nimmt nie etwas anderes zurück, auch nicht nach Strg + Z */
+  let mine = new WeakSet<object>();
+  const canBack = (): boolean => { const g = editor.undoGroup(); return !!g && mine.has(g); };
   /** zuletzt gewählt gilt weiter */
   const last = { width: 1000, spacing: 150, loose: "ja" };
   let home: { x: number; y: number; scale: number; now: string } | null = null;
@@ -46,7 +49,7 @@ export function setupHeatSketch(env: HeatSketchEnv) {
   function open(): void {
     reset();
     if (!env.start()) return;
-    on = true; done = 0; where = { page: editor.page.id, level: level() }; idle();
+    on = true; mine = new WeakSet(); where = { page: editor.page.id, level: level() }; idle();
     // das ganze Haus über bzw. neben dem Fenster zeigen, sonst liegt die untere Wand darunter
     dodge(site().walls.flatMap((w) => w.P), 250); home = null;
   }
@@ -59,7 +62,7 @@ export function setupHeatSketch(env: HeatSketchEnv) {
     }
     const signs = h("div", { class: "pl-heat-signs" }, ...SIGN.map(([a, b, d]) => { const e = h("div", { class: "pl-heat-sign" }); e.innerHTML = `<svg viewBox="0 0 44 28" width="44" height="28" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`; e.append(h("b", { text: a }), h("small", { text: b })); return e; }));
     const next = !src && !s.mains.length ? "Tipp zuerst an die Wand, wo der Verteiler hängt." : !s.mains.length ? "Zieh jetzt grob die Hauptleitung oder tipp an die Wand für einen Heizkörper." : "Zeichne einfach weiter. Neues hängt sich selbst an.";
-    show("idle", h("h4", { text: "Heizung zeichnen" }), signs, h("p", { class: "pl-bld-pop-help", id: "pl-heat-next", text: next }), row(btn("pl-heat-done", "Fertig", cancel, true), ...(done ? [btn("pl-heat-undo", "Zurück", () => { done--; env.undo(); idle(); })] : [])));
+    show("idle", h("h4", { text: "Heizung zeichnen" }), signs, h("p", { class: "pl-bld-pop-help", id: "pl-heat-next", text: next }), row(btn("pl-heat-done", "Fertig", cancel, true), ...(canBack() ? [btn("pl-heat-undo", "Zurück", () => { if (canBack()) env.undo(); idle(); })] : [])));
     env.render();
   }
   /** Vorschlag rechnen und zeigen; bei einem Text statt Vorschlag geht es ohne Fenster weiter */
@@ -77,7 +80,8 @@ export function setupHeatSketch(env: HeatSketchEnv) {
     if (!offer) return;
     if (!same()) { cancel(); env.toast("Der Plan hat sich geändert. Bitte noch einmal zeichnen.", "error"); return; }
     const { change, title, erase } = offer; busy = true;
-    editor.commit(erase ? "Heizung: gelöscht" : title, (p) => applyChange(p, change)); busy = false; done++;
+    const step = {}; mine.add(step);
+    editor.commit(erase ? "Heizung: gelöscht" : title, (p) => applyChange(p, change), step); busy = false;
     idle();
   }
 
@@ -168,7 +172,7 @@ export function setupHeatSketch(env: HeatSketchEnv) {
   function reset(): void { on = false; path = null; offer = null; again = null; pop.hidden = true; pop.replaceChildren(); }
   function cancel(): void { if (!on) return; back(); reset(); env.stop(); env.render(); }
   // Rückgängig oder jemand anderes im gemeinsamen Raum: Vorschlag am neuen Stand rechnen
-  editor.onChange(() => { if (!on || busy || path) return; if (!same()) { cancel(); return; } if (again) { const f = again; queueMicrotask(() => { if (on && again === f && !busy) propose(f); }); } });
+  editor.onChange(() => { if (!on || busy || path) return; if (!same()) { cancel(); return; } if (!offer && canBack() !== !!pop.querySelector("#pl-heat-undo") && pop.dataset.state === "idle") { queueMicrotask(() => { if (on && !offer && !path && !busy) idle(); }); return; } if (again) { const f = again; queueMicrotask(() => { if (on && again === f && !busy) propose(f); }); } });
 
   const tool = {
     get hint(): string { return "Heizung zeichnen: Strich, Tippen, Kringel oder Kritzeln."; },
