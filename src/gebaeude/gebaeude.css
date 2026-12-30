@@ -58,10 +58,10 @@ body.gb-app .gb-chip:hover, body.gb-app .gb-col:hover{ border-color: #f57c00; ba
 body.gb-app .gb-chip[aria-pressed="true"]{ background: #4a2f14; border-color: #f57c00; color: #ffcf9d; }
 body.gb-app .gb-col input{ width: 20px; height: 20px; padding: 0; border: 1px solid #6a737d; border-radius: 5px; background: none; cursor: pointer; }
 body.gb-app .gb-col input::-webkit-color-swatch-wrapper{ padding: 0; } body.gb-app .gb-col input::-webkit-color-swatch{ border: 0; border-radius: 4px; }
-body.gb-app .gb-fields{ display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 6px 8px; margin-bottom: 9px; }
+body.gb-app .gb-fields{ display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 5px 8px; margin-bottom: 8px; }
 body.gb-app .gb-num{ display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 5px; font-size: .74rem; color: #a9b2bc; min-width: 0; }
 body.gb-app .gb-num > span{ grid-column: 1 / -1; } body.gb-app .gb-num em{ font-style: normal; color: #8d96a1; } body.gb-app .gb-num.gb-wide{ grid-column: 1 / -1; }
-body.gb-app .gb-num > input, body.gb-app .gb-num > select, body.gb-app .gb-textf > input{ width: 100%; min-width: 0; height: 32px; padding: 0 8px; border-radius: 7px; border: 1px solid #4a515b; background: #15181c; color: #fff; font-size: .86rem; box-sizing: border-box; }
+body.gb-app .gb-num > input, body.gb-app .gb-num > select, body.gb-app .gb-textf > input{ width: 100%; min-width: 0; height: 28px; padding: 0 7px; border-radius: 7px; border: 1px solid #4a515b; background: #15181c; color: #fff; font-size: .86rem; box-sizing: border-box; }
 body.gb-app .gb-num > select, body.gb-app .gb-num > input:only-of-type:last-child{ grid-column: 1 / -1; }
 body.gb-app .gb-num > input[type="range"]{ padding: 0; accent-color: #f57c00; }
 body.gb-app .gb-host :is(input, select, button):focus-visible{ outline: 2px solid #ffa94d; outline-offset: 1px; }

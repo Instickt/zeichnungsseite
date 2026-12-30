@@ -11,17 +11,19 @@ export async function idbSet(k: string, v: string | null): Promise<void> { const
 export async function idbGet(k: string): Promise<string | null> { const db = await idb(); const v = await new Promise<string | null>((res) => { const r = db.transaction("kv").objectStore("kv").get(k); r.onsuccess = () => res((r.result as string | undefined) ?? null); r.onerror = () => res(null); }); db.close(); return v; }
 
 export type Why = "haus" | "auswahl" | "ansicht" | "ziehen";
+interface Step { t: string; m: number }
 class Store {
   h: House = emptyHouse(); assets: Record<string, string> = {}; readonly images = new Map<string, HTMLImageElement>();
   active = this.h.ground; sel = new Set<string>(); /** angeklickter Raum */ room: string | null = null; /** angeklickte Wandseite in 3D */ face: { wall: string; side: 1 | -1 } | null = null;
   view: ViewKind = "both"; mode: ShowMode = "offen"; month = 6; hour = 14; readOnly = false;
   opts: PlanOpts = { floor: true, dims: true, items: true, lines: true, below: false, grid: true, roof: false, stamps: true };
-  private undos: string[] = []; private redos: string[] = []; private last = { key: "", at: 0 }; private parts = new Map<string, Part>(); private subs: ((w: Why) => void)[] = []; private pend: string | null = null;
+  private undos: Step[] = []; private redos: Step[] = []; private last = { key: "", at: 0 }; private parts = new Map<string, Part>(); private subs: ((w: Why) => void)[] = []; private pend: Step | null = null;
+  /** im gemeinsamen Raum: bis wohin fremde Änderungen schon eingearbeitet sind, und wie man sie in einen alten Stand nachträgt */ mark: () => number = () => 0; rebase: (h: House, from: number) => House = (h) => h;
   on(f: (w: Why) => void): void { this.subs.push(f); }
   tell(w: Why): void { for (const f of this.subs) f(w); }
   /** Stand für Rückgängig; Leitungen kommen aus dem Leitungsplan und gehören nicht dazu */
-  private snap(): string { for (const p of this.h.parts) this.parts.set(p.id, p); return JSON.stringify({ ...this.h, lines: [], parts: this.h.parts.map((p) => p.id) }); }
-  private restore(t: string): void { const o = JSON.parse(t) as House & { parts: unknown }, lines = this.h.lines; this.h = { ...o, lines, parts: (o.parts as unknown as string[]).flatMap((i) => this.parts.get(i) ?? []) }; this.tidy(); }
+  private snap(): Step { for (const p of this.h.parts) this.parts.set(p.id, p); return { t: JSON.stringify({ ...this.h, lines: [], parts: this.h.parts.map((p) => p.id) }), m: this.mark() }; }
+  private restore(q: Step): void { const o = JSON.parse(q.t) as House & { parts: unknown }, lines = this.h.lines; this.h = { ...o, lines, parts: (o.parts as unknown as string[]).flatMap((i) => this.parts.get(i) ?? []) }; if (q.m !== this.mark()) { this.h = this.rebase(this.h, q.m); this.h.lines = lines; } this.tidy(); }
   /** Änderung mit Rückgängig-Schritt; gleiche `key` kurz hintereinander zählen als ein Schritt */
   edit(f: (h: House) => void, key = ""): boolean {
     if (this.readOnly) { this.locked(); return false; } const now = Date.now(); if (!key || key !== this.last.key || now - this.last.at > 1500) { this.undos.push(this.snap()); if (this.undos.length > 150) this.undos.shift(); } this.last = { key, at: now }; this.redos.length = 0; f(this.h); this.tidy(); this.tell("haus"); return true;
@@ -30,16 +32,19 @@ class Store {
   /** Ziehen: Anfang merken, zwischendurch frei ändern, am Ende ein Schritt */
   begin(): boolean { if (this.readOnly) { this.locked(); return false; } this.pend = this.snap(); return true; }
   drag(f: (h: House) => void): void { f(this.h); this.tell("ziehen"); }
-  end(ok = true): void { const p = this.pend; this.pend = null; if (p === null) return; if (!ok) { this.restore(p); this.tell("haus"); return; } if (p === this.snap()) { this.tell("ansicht"); return; } this.undos.push(p); this.redos.length = 0; this.last.key = ""; this.tidy(); this.tell("haus"); }
+  end(ok = true): void { const p = this.pend; this.pend = null; if (p === null) return; if (!ok) { this.restore(p); this.tell("haus"); return; } if (p.t === this.snap().t) { this.tell("ansicht"); return; } this.undos.push(p); this.redos.length = 0; this.last.key = ""; this.tidy(); this.tell("haus"); }
   get dragging(): boolean { return this.pend !== null; }
   undo(): void { const t = this.undos.pop(); if (!t || this.readOnly) return; this.redos.push(this.snap()); this.restore(t); this.last.key = ""; this.tell("haus"); }
   redo(): void { const t = this.redos.pop(); if (!t || this.readOnly) return; this.undos.push(this.snap()); this.restore(t); this.last.key = ""; this.tell("haus"); }
   get canUndo(): boolean { return this.undos.length > 0; } get canRedo(): boolean { return this.redos.length > 0; }
+  /** Rückgängig-Schritte beiseitelegen (gemeinsamer Raum) und zurückholen */
+  takeUndo(): unknown { const u = [this.undos, this.redos]; this.undos = []; this.redos = []; this.last.key = ""; return u; }
+  putUndo(u: unknown): void { [this.undos, this.redos] = u as [Step[], Step[]]; this.last.key = ""; }
   forget(): void { this.undos.length = this.redos.length = 0; this.last.key = ""; }
   private tidy(): void { if (!this.h.storeys.some((s) => s.id === this.active)) this.active = this.h.ground; for (const id of this.sel) if (!findElement(this.h, id) && !this.h.lines.some((l) => l.id === id)) this.sel.delete(id); if (this.room && !this.roomNow()) this.room = null; }
   load(h: House, assets: Record<string, string> = {}, keep = false): void { if (keep) { this.undos.push(this.snap()); this.redos.length = 0; } else this.forget(); this.h = h; this.assets = { ...assets }; this.active = h.ground; this.sel.clear(); this.room = null; this.loadImages(); this.tell("haus"); }
   /** Stand aus dem gemeinsamen Raum */
-  adopt(h: House): void { h.lines = h.lines.length ? h.lines : this.h.lines; this.h = h; this.forget(); this.tidy(); this.loadImages(); this.tell("haus"); }
+  adopt(h: House): void { this.h = h; this.last.key = ""; this.tidy(); this.loadImages(); this.tell("haus"); }
   loadImages(): void { for (const [k, v] of Object.entries(this.assets)) if (!this.images.has(k) || this.images.get(k)!.src !== v) { const i = new Image(); i.onload = () => this.tell("ansicht"); i.src = v; this.images.set(k, i); } }
   text(): string { return serialize({ house: this.h, assets: this.assets }); }
   read(t: string): { house: House; assets: Record<string, string> } { return parse(t); }

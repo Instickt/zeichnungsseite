@@ -13,7 +13,7 @@ import "./code.css";
 
 /** Wohin der Code führt: Seite und Raum-Link hinter „#“ */
 export interface CodeTarget { page: string; hash: string }
-const PAGES = ["struktur.html", "planung.html", "baugruppe.html", "besprechung.html"];
+const PAGES = ["struktur.html", "planung.html", "baugruppe.html", "gebaeude.html", "besprechung.html"];
 /** nur eigene Seiten und echte Raum-Links, nie eine fremde Adresse öffnen */
 export function targetOk(t: unknown): t is CodeTarget {
   const x = t as CodeTarget | null;

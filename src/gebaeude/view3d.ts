@@ -5,8 +5,8 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { sunPosition } from "../kuehllast/calc";
 import { unpackTriangles } from "../ownPartMesh";
 import type { Point } from "../viewport";
-import { buildGround, buildLines, buildStorey, hitAt, setDoor, type Built, type Hit } from "./build3d";
-import { CATALOG, colorsOf, defOf, figure, opsOf, shapeKey, type Body } from "./catalog";
+import { buildGround, buildLines, buildStorey, hitAt, setDoor, type Built, type Hit, special } from "./build3d";
+import { CATALOG, colorsOf, defOf, figure, opsOf, shapeKey, type Body, partVersion } from "./catalog";
 import { isStair, itemWorld, level, onWall, stair } from "./geo";
 import { geometryOf, materialOf, surface, type Geo } from "./mesh";
 import { elevation, storeyOf, type House, type Item } from "./model";
@@ -71,7 +71,7 @@ export class View3 {
   update(h: House, s: ViewState): void {
     this.h = h; const old = this.s; this.s = s; const ai = h.storeys.findIndex((x) => x.id === s.active), ids = new Set(h.storeys.map((x) => x.id)); let changed = !old || old.mode !== s.mode || old.active !== s.active || old.lines !== s.lines;
     for (const [id, x] of this.storeys) if (!ids.has(id)) { this.drop(x); this.storeys.delete(id); changed = true; }
-    const parts = h.parts.map((p) => p.id).join();
+    const parts = h.parts.map((p) => p.id + partVersion(p.id)).join();
     h.storeys.forEach((st, i) => {
       const cut = s.mode === "schnitt" && i === ai ? 1150 : Infinity, wIds = new Set(h.walls.filter((w) => w.storey === st.id).map((w) => w.id)), near = h.storeys.slice(Math.max(0, i - 1), i + 2).map((x) => x.id);
       const key = JSON.stringify([cut === Infinity ? 0 : cut, h.storeys, h.ground, h.terrain, h.walls.filter((w) => near.includes(w.storey)), h.openings.filter((o) => wIds.has(o.wall)), h.rooms.filter((r) => r.storey === st.id), h.roofs.filter((r) => r.storey === st.id), h.zones.filter((z) => z.storey === st.id), h.items.filter((x) => near.includes(x.storey) && isStair(x.def)), h.ext, h.int, h.floor, h.ceil]);
@@ -85,7 +85,7 @@ export class View3 {
     if (gk !== this.groundKey) { this.groundKey = gk; if (this.ground) { this.scene.remove(this.ground); this.ground.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose()); } this.ground = buildGround(h); this.scene.add(this.ground); changed = true; }
     this.ground!.visible = s.mode === "haus" || ai >= h.storeys.findIndex((x) => x.id === h.ground);
     const lk = JSON.stringify(h.lines); if (lk !== this.lineKey) { this.lineKey = lk; if (this.lines) { this.scene.remove(this.lines); this.lines.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose()); } this.lines = buildLines(h); this.scene.add(this.lines); changed = true; } this.lines!.visible = s.lines;
-    this.syncPeople(h); if (changed || !old || old.month !== s.month || old.hour !== s.hour) this.light(h, s);
+    this.syncPeople(h); if (changed || !old || old.mode !== s.mode || old.month !== s.month || old.hour !== s.hour) this.light(h, s);
     this.mark(h, s); this.need();
   }
   private drop(x: { b: Built; items: THREE.Group }): void { this.scene.remove(x.b.group, x.items); x.b.dispose(); }
@@ -101,6 +101,8 @@ export class View3 {
     const c = this.ground?.userData.center as Point | undefined, R = Math.min(26000, Math.max(11000, ((this.ground?.userData.radius as number) ?? 22000) * 0.62)), t = this.sun.target.position.set(c?.x ?? 0, c?.y ?? 0, 0);
     this.sun.position.set(t.x + Math.sin(dir) * Math.cos(a) * 60000, t.y + Math.cos(dir) * Math.cos(a) * 60000, Math.sin(a) * 60000); this.sun.intensity = 3 * day; this.sun.color.set(altitude < 12 ? "#ffcf9e" : "#fff4e2"); const sc = this.sun.shadow.camera; sc.left = sc.bottom = -R; sc.right = sc.top = R; sc.near = 1000; sc.far = 130000; sc.updateProjectionMatrix();
     this.hemi.intensity = 0.25 + 1.15 * day; this.scene.environmentIntensity = 0.14 + 0.3 * day; materialOf("licht").emissiveIntensity = day > 0.6 ? 0.55 : 2.2; this.renderer.toneMappingExposure = day > 0.6 ? 1.02 : 1.15; this.host.dataset.day = day > 0.6 ? "tag" : day > 0.1 ? "abend" : "nacht";
+    // abends leuchten die Fenster warm
+    const warm = Math.max(0, 1 - day / 0.35); for (const g of [materialOf("glas"), special("@glas") as THREE.MeshStandardMaterial]) { g.emissive.set("#ffb763"); g.emissiveIntensity = s.mode === "haus" ? 0.85 * warm : 0.18 * warm; g.opacity = 0.3 + (s.mode === "haus" ? 0.4 * warm : 0); }
     this.tint(day, altitude);
     for (const l of this.lamps) this.scene.remove(l); this.lamps = [];
     if (day < 0.6) { const L = h.items.filter((i) => defOf(h, i.def).cat === "licht" || defOf(h, i.def).edev === "langfeld"), pick = L.sort((p, q) => Number(q.storey === s.active) - Number(p.storey === s.active)).slice(0, 8); for (const i of pick) { const p = new THREE.PointLight("#ffdca6", 5.5e6, 9000, 2); p.position.set(i.x, i.y, elevation(h, i.storey) + i.z + (defOf(h, i.def).mount === "decke" ? -80 : i.h * 0.8)); this.lamps.push(p); this.scene.add(p); } }
@@ -182,6 +184,22 @@ export class View3 {
   fit(dir: "iso" | "s" | "o" | "n" | "w" | "oben" = "iso", smooth = true): void {
     const b = this.bounds(), c = b.getCenter(new THREE.Vector3()), r = b.getSize(new THREE.Vector3()).length() / 2, dist = (r / Math.sin((this.camera.fov * Math.PI) / 360)) * Math.max(0.8, 0.84 / Math.min(1, this.camera.aspect)), D = { iso: [0.62, -0.9, 0.62], s: [0, -1, 0.08], n: [0, 1, 0.08], o: [1, 0, 0.08], w: [-1, 0, 0.08], oben: [0, -0.02, 1] }[dir], p = new THREE.Vector3(...(D as [number, number, number])).normalize().multiplyScalar(dist).add(c);
     if (!smooth) { this.camera.position.copy(p); this.controls.target.copy(c); this.controls.update(); this.need(); return; } this.fly = { t: 0, p0: this.camera.position.clone(), p1: p, q0: this.controls.target.clone(), q1: c }; this.need();
+  }
+  /** ist das Dach oben aus dem Bild gelaufen, wird neu eingepasst */
+  showRoof(): void { const b = this.bounds(), c = b.getCenter(new THREE.Vector3()), out = [b.min.z, b.max.z].some((z) => { const p = new THREE.Vector3(c.x, c.y, z).project(this.camera); return Math.abs(p.x) > 0.9 || Math.abs(p.y) > 0.9; }); if (out) this.fit("iso"); }
+  /** schräges Bild vom ganzen Haus, ohne die Ansicht des Nutzers zu verändern */
+  picture(w: number, h: number): HTMLCanvasElement { const p = this.camera.position.clone(), q = this.controls.target.clone(), a = this.camera.aspect, fly = this.fly; this.fly = null; this.camera.aspect = w / h; this.fit("iso", false); this.camera.aspect = a; const c = this.shot(w, h); this.camera.position.copy(p); this.controls.target.copy(q); this.controls.update(); this.fly = fly; this.need(); return c; }
+  size(): { w: number; d: number; h: number } { const s = this.bounds().getSize(new THREE.Vector3()); return { w: s.x, d: s.y, h: s.z }; }
+  /** maßstäbliche Ansicht von einer Seite; `k` = mm je Bildpunkt */
+  facade(dir: "s" | "o" | "n" | "w", w: number, h: number, k: number): HTMLCanvasElement {
+    const b = this.bounds(), c = b.getCenter(new THREE.Vector3()), v = { s: [0, -1], n: [0, 1], o: [1, 0], w: [-1, 0] }[dir], cam = new THREE.OrthographicCamera((-w * k) / 2, (w * k) / 2, (h * k) / 2, (-h * k) / 2, 10, 160000), r = this.renderer, keep = r.getPixelRatio(), fog = this.scene.fog, sky = this.sky.visible, sun = this.sun.position.clone(), power = this.sun.intensity, tg = this.sun.target.position;
+    // etwas Gelände unter dem Haus zeigen
+    const z = Math.min(c.z, b.min.z - 500 + (h * k) / 2); cam.up.set(0, 0, 1); cam.position.set(c.x + v[0] * 60000, c.y + v[1] * 60000, z); cam.lookAt(c.x, c.y, z); const off: THREE.Object3D[] = [], hide = (o: THREE.Object3D) => { if (o.visible) { o.visible = false; off.push(o); } };
+    // Garten und Einrichtung verdecken sonst die Fassade
+    for (const x of this.storeys.values()) { hide(x.items); for (const o of x.b.group.children) if (o.userData.role === "zone" || (o.userData.hits as Hit[] | undefined)?.[0]?.kind === "zone") hide(o); } if (this.ground) hide(this.ground); this.marks.visible = this.sky.visible = false; this.scene.fog = null;
+    this.sun.position.set(tg.x + v[0] * 40000 - v[1] * 46000, tg.y + v[1] * 40000 + v[0] * 46000, 52000); this.sun.intensity = 2.6; r.shadowMap.needsUpdate = true; r.setPixelRatio(1); r.setSize(w, h, false); r.render(this.scene, cam);
+    const o = document.createElement("canvas"); o.width = w; o.height = h; const g = o.getContext("2d")!; g.fillStyle = "#fff"; g.fillRect(0, 0, w, h); g.drawImage(r.domElement, 0, 0); const gy = h / 2 + (z + (this.h?.terrain ?? 0)) / k; g.fillStyle = "#fff"; g.fillRect(0, gy, w, h - gy); g.fillStyle = "#3a3f44"; g.fillRect(0, gy, w, Math.max(2, 25 / k)); for (const x of off) x.visible = true;
+    this.sun.position.copy(sun); this.sun.intensity = power; this.scene.fog = fog; this.sky.visible = sky; this.marks.visible = true; r.shadowMap.needsUpdate = true; r.setPixelRatio(keep); this.resize(); return o;
   }
   /** Bild der Ansicht als Leinwand */
   shot(w: number, hh: number, bg = true): HTMLCanvasElement {

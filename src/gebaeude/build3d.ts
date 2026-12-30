@@ -44,7 +44,7 @@ export class Soup {
 type V = [number, number, number]; type U = [number, number];
 function normal(a: V, b: V, c: V): V { const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], n: V = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n) || 1; return [n[0] / l, n[1] / l, n[2] / l]; }
 const specials = new Map<string, THREE.Material>();
-function special(id: string): THREE.Material {
+export function special(id: string): THREE.Material {
   let m = specials.get(id); if (m) return m;
   m = id === "@wasser" ? new THREE.MeshStandardMaterial({ color: "#3fa9c9", roughness: 0.06, metalness: 0.1, transparent: true, opacity: 0.72 }) : id === "@schnitt" ? new THREE.MeshStandardMaterial({ color: "#5b6166", roughness: 0.95 }) : id === "@glas" ? materialOf("glas") : new THREE.MeshStandardMaterial({ color: id.slice(1), roughness: 0.7 });
   if (id === "@glas") { m = new THREE.MeshStandardMaterial({ color: "#bfdbe6", roughness: 0.06, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide }); }

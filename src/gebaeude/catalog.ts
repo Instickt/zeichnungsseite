@@ -466,7 +466,10 @@ export function defOf(h: Pick<House, "parts"> | null, id: string): Def {
 const hulls = new WeakMap<object, [number, number][]>(); const hullOf = (p: { tri: string }): [number, number][] => { let h = hulls.get(p); if (!h) hulls.set(p, (h = hull(unpackTriangles(p.tri)))); return h; };
 export const colorsOf = (d: Def, it: Pick<Item, "c">): string[] => d.c.map((c, i) => it.c?.[i] || c);
 const opsCache = new Map<string, Op[]>();
-export const shapeKey = (it: Item): string => `${it.def}|${it.w}|${it.d}|${it.h}|${(it.c ?? []).join(",")}|${it.mat ?? ""}`;
+/** Form eines eigenen Teils ist nachgeladen: Zwischenspeicher neu */
+const partV = new Map<string, number>(); export const bumpPart = (id: string): void => { partV.set(`part:${id}`, (partV.get(`part:${id}`) ?? 0) + 1); };
+export const partVersion = (id: string): number | string => partV.get(`part:${id}`) ?? "";
+export const shapeKey = (it: Item): string => `${it.def}${partV.get(it.def) ?? ""}|${it.w}|${it.d}|${it.h}|${(it.c ?? []).join(",")}|${it.mat ?? ""}`;
 export function opsOf(h: House | null, it: Item): Op[] {
   const key = shapeKey(it), hit = opsCache.get(key); if (hit) return hit;
   const d = defOf(h, it.def), k = new Kit(colorsOf(d, it)); d.build(k, it);
