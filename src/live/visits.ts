@@ -9,7 +9,7 @@ import { LIVE } from "./config";
 import { initCountInfo } from "./countInfo";
 import { loadCreds } from "./operator";
 
-export type VisitArea = "start" | "zeichnen" | "baugruppe" | "mindmap" | "leitungsplan" | "kuehllast" | "besprechung";
+export type VisitArea = "start" | "zeichnen" | "baugruppe" | "mindmap" | "leitungsplan" | "kuehllast" | "besprechung" | "gebaeude";
 
 /** kommt der Besuch von außen (nicht von einer anderen Seite des Programms)? */
 export function fromOutside(referrer: string, here: string): boolean {

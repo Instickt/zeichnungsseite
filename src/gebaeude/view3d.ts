@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { sunPosition } from "../kuehllast/calc";
+import { unpackTriangles } from "../ownPartMesh";
 import type { Point } from "../viewport";
 import { buildGround, buildLines, buildStorey, hitAt, setDoor, type Built, type Hit } from "./build3d";
 import { CATALOG, colorsOf, defOf, figure, opsOf, shapeKey, type Body } from "./catalog";
@@ -22,11 +23,10 @@ function itemGeo(h: House, it: Item): Geo {
   if (!g) { const own = it.def.startsWith("part:") ? partGeo(h, it) : null; g = own ?? geometryOf(opsOf(h, it)); if (geoCache.size > 600) { const [a, b] = geoCache.entries().next().value!; b.forEach((x) => x.dispose()); geoCache.delete(a); } geoCache.set(k, g); }
   return g;
 }
-export function partTriangles(b64: string): Float32Array { const s = atob(b64), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return new Float32Array(b.buffer, 0, Math.floor(b.length / 36) * 9); }
 function partGeo(h: House, it: Item): Geo | null {
   const p = h.parts.find((x) => `part:${x.id}` === it.def); if (!p) return null;
-  const g = new THREE.BufferGeometry(), pos = partTriangles(p.tri).slice(); for (let i = 0; i < pos.length; i += 3) { pos[i] *= it.w / p.w; pos[i + 1] *= it.d / p.d; pos[i + 2] *= it.h / p.h; }
-  g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.computeVertexNormals(); const c = new THREE.Color(it.c?.[0] || "#a9b0b6"), col = new Float32Array(pos.length); for (let i = 0; i < pos.length; i += 3) c.toArray(col, i); g.setAttribute("color", new THREE.BufferAttribute(col, 3)); g.computeBoundingSphere(); g.computeBoundingBox(); return new Map([["matt", g]]);
+  const g = new THREE.BufferGeometry(), pos = unpackTriangles(p.tri).slice(); for (let i = 0; i < pos.length; i += 3) { pos[i] *= it.w / p.w; pos[i + 1] *= it.d / p.d; pos[i + 2] *= it.h / p.h; }
+  g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.computeVertexNormals(); const c = new THREE.Color(it.c?.[0] || p.cols?.[0]?.[1] || "#a9b0b6"), col = new Float32Array(pos.length); let run = 1; for (let i = 0; i < pos.length; i += 3) { if (!it.c?.[0] && p.cols?.[run] && i >= p.cols[run][0] * 9) c.set(p.cols[run++][1]); c.toArray(col, i); } g.setAttribute("color", new THREE.BufferAttribute(col, 3)); g.computeBoundingSphere(); g.computeBoundingBox(); return new Map([["matt", g]]);
 }
 
 export class View3 {

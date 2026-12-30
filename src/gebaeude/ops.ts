@@ -7,7 +7,7 @@ import { axis, dist, floorHoles, inRoom, isStair, itemQuad, level, nearestOnWall
 import { ROOF, above, below, clearHeight, newId, storeyOf, wallLen, type House, type Item, type Opening, type Roof, type RoofKind, type Storey, type Wall } from "./model";
 import type { OpeningDef } from "./openings";
 import type { Snap } from "./plan2d";
-import { thicknessOf } from "./wallTypes";
+import { WALL_TYPES, thicknessOf } from "./wallTypes";
 
 export interface Snapped { p: Point; snap: Snap | null; guides: [Point, Point][] }
 const roundTo = (v: number, s: number) => Math.round(v / s) * s;
@@ -37,6 +37,18 @@ export function addWall(h: House, w: Wall): Wall[] {
 /** Raum mit Innenmaß zwischen zwei Ecken; vorhandene Wände werden mitbenutzt */
 export function roomWalls(storey: string, a: Point, b: Point, type: string): Wall[] {
   const t = thicknessOf(type) / 2, x0 = Math.min(a.x, b.x) - t, x1 = Math.max(a.x, b.x) + t, y0 = Math.min(a.y, b.y) - t, y1 = Math.max(a.y, b.y) + t, P = [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }]; return P.map((p, i) => newWall(storey, p, P[(i + 1) % 4], type));
+}
+/** Wandart für einen neuen Raum: in einem vorhandenen Raum innen, sonst außen */
+export const roomType = (h: House, storey: string, a: Point, b: Point, outer: string, inner: string): string => (level(h, storey).rooms.some((r) => inRoom(r, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })) ? inner : outer);
+/** Raum bauen. Grenzt er genau an einen vorhandenen, wird die gemeinsame Außenwand zur Innenwand und beide Innenmaße bleiben. Rückgabe: Mitte */
+export function buildRoom(h: House, storey: string, p: Point, q: Point, outer: string, inner: string): Point {
+  const type = roomType(h, storey, p, q, outer, inner), tin = thicknessOf(inner), R = { x0: Math.min(p.x, q.x), x1: Math.max(p.x, q.x), y0: Math.min(p.y, q.y), y1: Math.max(p.y, q.y) };
+  if (type === outer) for (const w of h.walls.filter((x) => x.storey === storey && WALL_TYPES[x.type]?.group === "Außenwand" && x.t > tin + 40)) {
+    const v = Math.abs(w.a.x - w.b.x) < 2, z = Math.abs(w.a.y - w.b.y) < 2; if (!v && !z) continue; const pos = v ? w.a.x : w.a.y, lo = v ? R.x0 : R.y0, hi = v ? R.x1 : R.y1, dir = Math.abs(pos + w.t / 2 - lo) < 12 ? -1 : Math.abs(pos - w.t / 2 - hi) < 12 ? 1 : 0; if (!dir) continue;
+    const s0 = Math.min(v ? w.a.y : w.a.x, v ? w.b.y : w.b.x) + w.t / 2, s1 = Math.max(v ? w.a.y : w.a.x, v ? w.b.y : w.b.x) - w.t / 2; if (Math.abs(s0 - (v ? R.y0 : R.x0)) > 60 || Math.abs(s1 - (v ? R.y1 : R.x1)) > 60) continue; if (!level(h, storey).faces.some((f) => f.wall.id === w.id && f.room)) continue;
+    const { n } = axis(w), d = ((w.t - tin) / 2) * dir, k = v ? n.x : n.y, by = (w.t - tin) * dir; moveWall(h, JSON.parse(JSON.stringify(h.walls)) as Wall[], w.id, d * k); w.type = inner; w.t = tin; delete w.l; delete w.r; if (v) { R.x0 += by; R.x1 += by; } else { R.y0 += by; R.y1 += by; } break;
+  }
+  for (const w of roomWalls(storey, { x: R.x0, y: R.y0 }, { x: R.x1, y: R.y1 }, type)) addWall(h, w); return { x: (R.x0 + R.x1) / 2, y: (R.y0 + R.y1) / 2 };
 }
 /** Raumecke an vorhandene Wandflächen legen */
 export function snapInner(h: House, storey: string, p: Point, tol: number, grid = 50): Point {

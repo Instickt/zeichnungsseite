@@ -2,6 +2,7 @@
  * Katalog der Gebäudeplanung: Möbel, Küche, Bad, Technik, Garten, Gewerbe und Personen. Alles selbst gebaut und ohne Marke.
  * Maße in mm: w = Breite, d = Tiefe, h = Höhe; Vorderseite zeigt nach −y. Höhen und Formen sind übliche Größen und frei änderbar.
  */
+import { hull, unpackTriangles } from "../ownPartMesh";
 import type { Kind } from "../elektro/model";
 import { DEVICE_KIND, PLACEHOLDER_DEVICE_MM } from "../plan/elements";
 import { deviceHeight } from "../plan/deviceHeight";
@@ -460,8 +461,9 @@ export const COUNT = CATALOG.size;
 export function defOf(h: Pick<House, "parts"> | null, id: string): Def {
   const d = CATALOG.get(id); if (d) return d;
   const p = id.startsWith("part:") ? h?.parts.find((x) => x.id === id.slice(5)) : undefined;
-  return { id, name: p?.name ?? "Unbekannter Gegenstand", cat: "eigene", w: p?.w ?? 500, d: p?.d ?? 500, h: p?.h ?? 500, z: 0, mount: "boden", c: ["#a9b0b6"], cn: ["Farbe"], words: "", build: (k, o) => { k.box("1", 0, 0, 0, o.w, o.d, o.h); } };
+  return { id, name: p?.name ?? "Unbekannter Gegenstand", cat: "eigene", w: p?.w ?? 500, d: p?.d ?? 500, h: p?.h ?? 500, z: 0, mount: "boden", c: [p?.cols?.[0]?.[1] ?? "#a9b0b6"], cn: ["Farbe"], words: "", build: (k, o) => { const H = p ? hullOf(p) : []; if (H.length > 2) k.poly("1", 0, o.h, H.map(([x, y]): [number, number] => [(x * o.w) / p!.w, (y * o.d) / p!.d])); else k.box("1", 0, 0, 0, o.w, o.d, o.h); } };
 }
+const hulls = new WeakMap<object, [number, number][]>(); const hullOf = (p: { tri: string }): [number, number][] => { let h = hulls.get(p); if (!h) hulls.set(p, (h = hull(unpackTriangles(p.tri)))); return h; };
 export const colorsOf = (d: Def, it: Pick<Item, "c">): string[] => d.c.map((c, i) => it.c?.[i] || c);
 const opsCache = new Map<string, Op[]>();
 export const shapeKey = (it: Item): string => `${it.def}|${it.w}|${it.d}|${it.h}|${(it.c ?? []).join(",")}|${it.mat ?? ""}`;

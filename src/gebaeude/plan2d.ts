@@ -38,12 +38,12 @@ export class Plan2 {
   }
   fit(h: House, storey: string, wide = false): void {
     let b = this.box(h, storey) ?? h.storeys.map((s) => this.box(h, s.id)).find((x) => x) ?? { x0: -1000, y0: -1000, x1: 11000, y1: 9000 }; if (wide) for (const z of h.zones) for (const p of z.pts) b = { x0: Math.min(b.x0, p.x), x1: Math.max(b.x1, p.x), y0: Math.min(b.y0, p.y), y1: Math.max(b.y1, p.y) };
-    const { width: W, height: H } = this.vp, pad = Math.min(96, W * 0.12), k = Math.min((W - pad * 2) / Math.max(1, b.x1 - b.x0), (H - pad * 2) / Math.max(1, b.y1 - b.y0)); this.vp.scale = Math.max(this.vp.minScale, Math.min(this.vp.maxScale, k)); this.vp.center = { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 }; this.need();
+    const { width: W, height: H } = this.vp, pad = Math.min(96, W * 0.12), side = W > 420 ? 26 : 20, k = Math.min((W - pad * 2 - side * 2) / Math.max(1, b.x1 - b.x0), (H - pad * 2) / Math.max(1, b.y1 - b.y0)); this.vp.scale = Math.max(this.vp.minScale, Math.min(this.vp.maxScale, k)); this.vp.center = { x: (b.x0 + b.x1) / 2 - side / this.vp.scale, y: (b.y0 + b.y1) / 2 }; this.need();
   }
 
   /* ---------- Zeichnen ---------- */
   private pattern(g: CanvasRenderingContext2D, id: string, vp: Viewport, k: number): CanvasPattern | string {
-    const { fam, color } = parseMat(id); if (fam.w * vp.scale < 26) return mix(color, "#8a8a86", 0.06); const size = fam.w * vp.scale * k > 300 ? 512 : 256, key = `${id}|${size}`; let p = this.patterns.get(key); if (!p) { p = g.createPattern(picture(id, size), "repeat")!; if (this.patterns.size > 120) this.patterns.clear(); this.patterns.set(key, p); }
+    const { fam, color } = parseMat(id); const px = fam.w * vp.scale * k; if (px < 12) return mix(color, "#8a8a86", 0.06); const size = px > 300 ? 512 : px > 110 ? 256 : 128, key = `${id}|${size}`; let p = this.patterns.get(key); if (!p) { p = g.createPattern(picture(id, size), "repeat")!; if (this.patterns.size > 120) this.patterns.clear(); this.patterns.set(key, p); }
     const o = vp.toScreen({ x: 0, y: 0 }), pic = picture(id, size); p.setTransform(new DOMMatrix().translate(o.x, o.y).scale((fam.w * vp.scale) / pic.width, (fam.h * vp.scale) / pic.height)); return p;
   }
   draw(g: CanvasRenderingContext2D, h: House, s: PlanState, vp: Viewport, k: number): void {
@@ -93,7 +93,7 @@ export class Plan2 {
     const F = footOf(h, it), high = d.mount === "decke", big = !d.person && it.w * S > 14; g.globalAlpha = high ? 0.7 : 1; if (!high && big && !s.paper) { g.shadowColor = "rgba(0,0,0,.28)"; g.shadowBlur = 5 * k; g.shadowOffsetX = 1.5 * k; g.shadowOffsetY = 2 * k; }
     F.forEach((f, i) => { if (i === 1 || i === F.length) g.shadowColor = "transparent"; g.beginPath(); if (f.k === "oval") g.ellipse(f.x, f.y, f.a, f.b, 0, 0, 7); else { f.pts.forEach(([x, y], j) => (j ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); } g.fillStyle = f.m === "glas" ? "rgba(190,220,232,.6)" : f.m === "licht" ? "#fff3c4" : f.c; g.fill(); g.strokeStyle = shade(f.c, -0.45); g.lineWidth = Math.min(px * 0.9, 14); g.globalAlpha = (high ? 0.7 : 1) * 0.75; g.stroke(); g.globalAlpha = high ? 0.7 : 1; }); g.shadowColor = "transparent";
     if (!F.length) { g.strokeStyle = colorsOf(d, it)[0] ?? "#888"; g.lineWidth = px * 1.4; g.strokeRect(-it.w / 2, -it.d / 2, it.w, it.d); }
-    g.restore(); g.globalAlpha = 1; if ((it.label || d.dev || d.edev) && Math.max(it.w, it.d) * S > 34) this.halo(g, itemName(h, it), c.x, c.y + (it.d * S) / 2 + 8, 10, "#1b2a38", "rgba(255,255,255,.85)");
+    g.restore(); g.globalAlpha = 1; if ((it.label || ((d.dev || d.edev) && d.cat !== "licht")) && Math.max(it.w, it.d) * S > 34) this.halo(g, itemName(h, it), c.x, c.y + (it.d * S) / 2 + 8, 10, "#1b2a38", "rgba(255,255,255,.85)");
   }
   private walls(g: CanvasRenderingContext2D, h: House, lv: Level, s: PlanState, S: number, to: (p: Point) => Point, path: (P: Point[], c?: boolean) => void, line: string): void {
     const trenn = lv.walls.filter((w) => w.type === "trenner"); if (!s.paper) { g.shadowColor = "rgba(0,0,0,.35)"; g.shadowBlur = 7; }

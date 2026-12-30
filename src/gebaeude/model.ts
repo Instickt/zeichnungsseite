@@ -98,7 +98,7 @@ export interface Label { id: string; storey: string; at: Point; text: string }
 /** Grundriss als Bild zum Abpausen */
 export interface Underlay { id: string; storey: string; asset: string; x: number; y: number; /** mm je Bildpunkt */ k: number; w: number; h: number; op: number }
 /** eigenes Bauteil aus dem 3D-CAD: Dreiecke, je Ecke drei Zahlen in mm */
-export interface Part { id: string; name: string; w: number; d: number; h: number; tri: string }
+export interface Part { id: string; name: string; w: number; d: number; h: number; tri: string; /** Farben: ab dem wievielten Dreieck welche */ cols?: [number, string][] }
 
 /** Leitung aus dem Leitungsplan (nur Kopie zum Ansehen und Prüfen) */
 export interface PlanLine { id: string; name: string; color: string; round: boolean; w: number; h: number; pts: [number, number, number][]; sort: "rohr" | "kanal" | "kabel" }
@@ -202,7 +202,7 @@ export function readHouse(raw: unknown): House {
   h.dims = on<Dim>(raw.dims, (o, storey) => { const a = pt(o.a), b = pt(o.b); return a && b && { id: o.id as string, storey, a, b, off: num(o.off, 500) }; });
   h.labels = on<Label>(raw.labels, (o, storey) => { const p = pt(o.at); return p && { id: o.id as string, storey, at: p, text: str(o.text, 500) }; });
   h.underlays = on<Underlay>(raw.underlays, (o, storey) => (typeof o.asset === "string" && ID.test(o.asset) ? { id: o.id as string, storey, asset: o.asset, x: num(o.x, 0), y: num(o.y, 0), k: num(o.k, 10, 1e-4, 1e5), w: num(o.w, 100, 1, 50000), h: num(o.h, 100, 1, 50000), op: num(o.op, 0.5, 0.05, 1) } : null));
-  h.parts = list(raw.parts, 500).flatMap((o): Part[] => (typeof o.tri === "string" && o.tri.length < 12e6 && /^[A-Za-z0-9+/=]+$/.test(o.tri) ? [{ id: o.id as string, name: str(o.name, 80) || "Eigenes Bauteil", w: num(o.w, 100, 0.1, 1e5), d: num(o.d, 100, 0.1, 1e5), h: num(o.h, 100, 0.1, 1e5), tri: o.tri }] : []));
+  h.parts = list(raw.parts, 500).flatMap((o): Part[] => (typeof o.tri === "string" && o.tri.length < 12e6 && /^[A-Za-z0-9+/=]+$/.test(o.tri) ? [{ id: o.id as string, name: str(o.name, 80) || "Eigenes Bauteil", w: num(o.w, 100, 0.1, 1e5), d: num(o.d, 100, 0.1, 1e5), h: num(o.h, 100, 0.1, 1e5), tri: o.tri, ...(Array.isArray(o.cols) ? { cols: (o.cols as unknown[]).slice(0, 2000).flatMap((c): [number, string][] => (Array.isArray(c) && Number.isFinite(c[0]) && /^#[0-9a-f]{6}$/i.test(String(c[1])) ? [[c[0] as number, c[1] as string]] : [])) } : {}) }] : []));
   h.lines = list(raw.lines, 5000).flatMap((o): PlanLine[] => {
     const pts = (Array.isArray(o.pts) ? o.pts.slice(0, 2000) : []).filter((p): p is [number, number, number] => Array.isArray(p) && p.length === 3 && p.every((x) => typeof x === "number" && Number.isFinite(x)));
     return pts.length < 2 ? [] : [{ id: o.id as string, name: str(o.name, 100), color: typeof o.color === "string" && COLOR.test(o.color) ? o.color : "#888888", round: o.round === true, w: num(o.w, 20, 1, 5000), h: num(o.h, 20, 1, 5000), pts, sort: o.sort === "kanal" ? "kanal" : o.sort === "kabel" ? "kabel" : "rohr" }];
