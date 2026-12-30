@@ -327,6 +327,8 @@ const planHalle = {
         const b = await k.bild({ marken: [await m(3000, -3000), await m(19500, -13500), "#pl-area-ok"], ausschnitt: PLAN }); await k.klick("#pl-area-ok"); await k.page.waitForSelector("#pl-detect-sum", { timeout: 60000 }); return b; } },
     { t: "Gefunden sind die Wände, Türen und vier Fenster vom Büro. Regale und Maschinen aus der Halle sind nicht dabei. Höhe **2,75** eintragen und Enter drücken.",
       tu: async (k) => { const s = await k.page.textContent("#pl-detect-sum"), n = s.match(/\d+/g).map(Number); k.pruefe("Büro mit 4 Fenstern", n[0] >= 8 && n[0] <= 11 && n[1] >= 5 && n[2] === 4, s); await k.page.fill("#pl-detect-height", "2,75"); const b = await k.bild({ marken: ["#pl-detect-height"], ausschnitt: PLAN, warte: 900 }); await k.page.press("#pl-detect-height", "Enter"); await k.warte(900); const w = await waende(k); k.pruefe("Wände im Plan", w >= 8 && w <= 11, w); k.zielbild = await k.bild({ ausschnitt: PLAN, form: 560 / 480 }); return b; } },
+    { t: "Tipp auf [3D-Ansicht]. Jetzt siehst du die Büros von allen Seiten, die Halle ist nicht dabei.",
+      tu: async (k) => { await k.merke(); await k.klick("#pl-3d-open"); await k.warte(2500); return k.bild({ ausschnitt: [260, 130, 1000, 625] }); } },
   ],
   geschafft: ["Im Plan stehen nur die Büros mit Flur, nicht die ganze Halle.", "Alle vier Fenster an der Außenwand sind da."],
   weiter: "Setz in jedes Büro ein [Wandgerät] und draußen ein Außengerät. Wie das geht, steht in „Klimaanlage fürs Büro“.",

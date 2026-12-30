@@ -127,7 +127,7 @@ function renderStart(): void {
       sw("Alle dürfen den Bildschirm zeigen", rules.bildschirm, (v) => { rules.bildschirm = v; }),
       h("div", { class: "mt-actions" }, go)));
 
-  const link = h("input", { type: "text", id: "mt-join-link", placeholder: "Einladungslink oder Code", autocomplete: "off" });
+  const link = h("input", { type: "text", id: "mt-join-link", "aria-label": "Einladungslink oder Code", placeholder: "Einladungslink oder Code", autocomplete: "off" });
   const open = btn("Öffnen", "mt-btn", "link");
   const doOpen = () => {
     const v = link.value.trim();
