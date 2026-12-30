@@ -16,6 +16,16 @@ export interface NewsItem {
 export const NEWS: NewsItem[] = [
   {
     date: "2026-12-30",
+    area: "Leitungsplanung",
+    title: "Vom Grundriss direkt in die 3D-Ansicht",
+    text: "Lade einen Grundriss hoch und lass Wände, Türen und Fenster zeichnen. Danach öffnest du mit einem Tipp die 3D-Ansicht und drehst das Haus. Das geht jetzt schon ab vier Wänden, eine zweite Ebene brauchst du nicht.",
+    image: "./news/plan-in-3d.webp",
+    imageAlt: "Ein Haus aus einem hochgeladenen Grundriss in 3D, mit Türen, Fenstern und Erker",
+    href: "./planung.html",
+    linkText: "Grundriss hochladen",
+  },
+  {
+    date: "2026-12-30",
     area: "Gebäudeplanung",
     title: "Hallen, Hochhäuser und ganze Fertigungsstraßen planen",
     text: "Stell Maschinen, Förderbänder und Roboter in deine Halle und tipp sie in der Reihenfolge an, in der ein Teil durchläuft. Das Programm rechnet Takt, Engpass und Personal. „Alles prüfen“ schaut auch nach Bauordnung, Abstand, Statik und Energie. Freigeben müssen es am Ende die Fachleute.",

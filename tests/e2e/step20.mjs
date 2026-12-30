@@ -88,6 +88,14 @@ const m4 = p.elements.find((e) => e.type === "measure");
 R.check("Ausrichten: markierte Kante liegt danach waagrecht", Math.abs(m4.a.y - m4.b.y) < 1 && p.background.photoSteps[0].includes("gedreht"), JSON.stringify(m4));
 await page.click("#pl-photo-reset");
 
+// Kleine Neigung: darf weder am Raster noch an 15° einrasten, sonst passiert nichts
+await page.click("#pl-photo-straighten");
+await dragImg([200, 150], [1000, 170]); // ca. 1,4°
+await page.waitForFunction(() => window.__plan.editor.page.background.photoSteps?.length === 1, null, { timeout: 20000 }).catch(() => {});
+p = await pg();
+R.check("Ausrichten: auch eine kleine Neigung (1,4°) wird gedreht", p.background.photoSteps.length === 1 && /1,[345]/.test(p.background.photoSteps[0]), JSON.stringify(p.background.photoSteps));
+await page.click("#pl-photo-reset");
+
 // Über 2 Kantenpaare entzerren, ohne Maße (nur ungefähr)
 await page.click("#pl-photo-edges");
 await dragImg([150, 145], [1050, 245]); // oben (verlängert)
