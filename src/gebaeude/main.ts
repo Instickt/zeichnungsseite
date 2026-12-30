@@ -57,7 +57,7 @@ const soon3 = (ms: number, shell = false) => { if (t3) return; t3 = window.setTi
 const env: Env = { plan, v3, crowd, state: planState, hint: (t) => { $("gb-hint").firstElementChild!.textContent = t; }, changedTool, askText, askLength, menu: () => { renderBubble(true); }, startWalk: (p) => { tools.set({ t: "select" }); startWalk(p); }, picked: () => { renderBubble(true); } };
 $("gb-hint").append(el("span"), el("div", { class: "gb-next", id: "gb-next" }));
 const tools: Tools = new Tools(env); setupBubble({ tools, v3, plan, crowd, ask: (p, was, id) => askText(p, was, id), walkAs, fit, press: (id) => $(id).click() });
-setupWindows({ tools, v3, thumbs, focus, tool: (id) => $(id).click(), own: openParts, ribbon: (n) => document.querySelector<HTMLButtonElement>(`[data-ribbon="${n}"]`)?.click() });
+setupWindows({ offer: (url) => { void write().then(() => { location.href = url; }); }, tools, v3, thumbs, focus, tool: (id) => $(id).click(), own: openParts, ribbon: (n) => document.querySelector<HTMLButtonElement>(`[data-ribbon="${n}"]`)?.click() });
 setupParts((d) => tools.startItem(defOf(S.h, d))); let bubbleTick = 0; v3.onFrame = () => { if (S.view === "3d") place(); if (S.view !== "3d" && crowd.walkers.size && ++bubbleTick % 3 === 0 && [...crowd.walkers.values()].some((w) => w.moving)) plan.need(); };
 v3.onWalk = (st) => { S.active = st; S.tell("auswahl"); };
 const vpNeed = plan.need.bind(plan); plan.need = () => { vpNeed(); place(); };
