@@ -152,10 +152,16 @@ function save(): void { download(fileName(S.h, "gebaeude.json"), new Blob([S.tex
 function newHouse(): void { tools.set({ t: "select" }); v3.wide = S.mode === "haus"; draw3(); requestAnimationFrame(() => { plan.fit(S.h, S.active); if (S.view !== "2d") v3.fit("iso", false); }); }
 document.addEventListener("gb-new-house", newHouse);
 function openText(t: string, name = ""): boolean { if (proposeHouse(name || "Gebäude", t)) return true; let f; try { f = S.read(t); } catch (e) { toast(e instanceof Error ? e.message : "Die Datei lässt sich nicht lesen.", true); return false; } closeWin(); S.load(f.house, f.assets, S.h.walls.length > 0); newHouse(); toast(`${name ? `„${name}“` : "Gebäude"} geöffnet.`); return true; }
-const file = $("gb-file") as HTMLInputElement; file.addEventListener("change", async () => { const f = file.files?.[0]; file.value = ""; if (f) openText(await f.text(), f.name); });
-const image = $("gb-image") as HTMLInputElement; image.accept = ACCEPT_PLAN; image.addEventListener("change", async () => { const f = image.files?.[0]; image.value = ""; if (f) await underlay(f); });
+const file = $("gb-file") as HTMLInputElement; file.addEventListener("change", async () => { const f = file.files?.[0]; file.value = ""; if (f) await openAny(f); });
+const image = $("gb-image") as HTMLInputElement; image.accept = isM() ? "" : `${ACCEPT_PLAN},.ifc,.dxf,.dwg`; if (isM()) file.accept = ""; image.addEventListener("change", async () => { const f = image.files?.[0]; image.value = ""; if (f) await openAny(f); });
+/** Alles, was man öffnen oder hineinziehen kann: eigenes Gebäude, Plan aus einem anderen Programm, 3D-Teil, Bild oder PDF */
+async function openAny(f: File): Promise<void> {
+  if (/\.json$/i.test(f.name)) { openText(await f.text(), f.name); return; } if (/\.(step|stp|stl)$/i.test(f.name)) { openParts(f); return; }
+  if (!/\.(ifc|dxf|dwg|ifczip|ifcxml)$/i.test(f.name)) { await underlay(f); return; }
+  if (liveSession()) { toast("Im gemeinsamen Raum bleibt das Haus stehen. Verlasse zuerst den Raum."); return; } const { openForeign } = await import("./importWin"); await openForeign(f);
+}
 async function underlay(f: File): Promise<void> { try { const i = await loadPlanFile(f), a = newId("a"), id = newId("u"), k = 12000 / i.widthPx; S.assets[a] = i.dataUrl; S.loadImages(); S.edit((h) => { h.underlays = h.underlays.filter((u) => u.storey !== S.active); h.underlays.push({ id, storey: S.active, asset: a, x: -6000, y: (i.heightPx * k) / 2, k, w: i.widthPx, h: i.heightPx, op: 0.55 }); }); if (S.view === "3d") setView("2d"); plan.fit(S.h, S.active); tools.set({ t: "calib", id, a: null }); } catch (e) { toast(e instanceof Error ? e.message : "Das Bild lässt sich nicht laden.", true); } }
-host.addEventListener("dragover", (e) => { if (e.dataTransfer?.types.includes("Files")) e.preventDefault(); }); host.addEventListener("drop", async (e) => { const f = e.dataTransfer?.files[0]; if (!f) return; e.preventDefault(); if (/\.json$/i.test(f.name)) openText(await f.text(), f.name); else if (/\.(step|stp|stl)$/i.test(f.name)) openParts(f); else await underlay(f); });
+host.addEventListener("dragover", (e) => { if (e.dataTransfer?.types.includes("Files")) e.preventDefault(); }); host.addEventListener("drop", async (e) => { const f = e.dataTransfer?.files[0]; if (!f) return; e.preventDefault(); await openAny(f); });
 
 /* ---------- Knöpfe ---------- */
 const need = (): boolean => { if (S.readOnly) { S.locked(); return false; } leaveWalk(); return true; };

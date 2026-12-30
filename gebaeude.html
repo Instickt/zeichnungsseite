@@ -89,11 +89,11 @@
         <div class="bkb-group" data-ribbon-panel="start" role="group" aria-label="Datei">
           <div class="group">
             <button type="button" class="rb" id="gb-new" data-icon="new" title="Neues Gebäude: Haus-Assistent, Musterhaus oder leer anfangen">Neu</button>
-            <button type="button" class="rb" id="gb-open" data-icon="open" title="Gespeichertes Gebäude (.haus.json) öffnen">Öffnen</button>
+            <button type="button" class="rb" id="gb-open" data-icon="open" title="Gebäude öffnen: eigene Datei oder Plan aus anderen Programmen (IFC, DXF)">Öffnen</button>
             <button type="button" class="rb" id="gb-save" data-icon="save" title="Als Datei auf diesem Gerät speichern (Strg+S)">Speichern</button>
             <button type="button" class="rb" id="gb-share" data-icon="share" title="Als Link an dein Handy, deinen PC oder einen Kollegen schicken">Teilen</button>
             <button type="button" class="rb live-green" id="gb-live" data-icon="people" title="Gemeinsam planen: mehrere Personen gleichzeitig, mit Chat und Sprechen" hidden>Gemeinsam</button> 
-            <input type="file" id="gb-file" accept=".json,application/json" hidden />
+            <input type="file" id="gb-file" accept=".json,.ifc,.dxf,application/json" hidden />
             <input type="file" id="gb-image" accept="image/*,application/pdf" hidden />
             <input type="file" id="gb-partfile" accept=".step,.stp,.stl,.json" hidden />
           </div>
@@ -108,7 +108,7 @@
             <button type="button" class="rb" id="gb-window" data-icon="gb-window" title="Fenster in eine Wand setzen (F)">Fenster</button>
             <button type="button" class="rb" id="gb-stairs" data-icon="gb-stairs" title="Treppe einsetzen: gerade, mit Ecke, mit Podest oder als Wendel">Treppe</button>
             <button type="button" class="rb" id="gb-roof" data-icon="gb-roof" title="Dach aufsetzen: Form, Neigung und Kniestock">Dach</button>
-            <button type="button" class="rb" id="gb-trace" data-icon="image" title="Vorhandenen Grundriss als Bild oder PDF unterlegen und nachzeichnen">Abpausen</button>
+            <button type="button" class="rb" id="gb-trace" data-icon="image" title="Vorhandenen Grundriss unterlegen und nachzeichnen: Bild, PDF oder DXF">Abpausen</button>
           </div>
           <span class="bkb-label">Grundriss</span>
         </div>

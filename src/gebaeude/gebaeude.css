@@ -185,3 +185,11 @@ body.gb-app .gb-st-edit{ flex: 1 0 100%; padding: 0 .7rem .7rem; } body.gb-app .
 body.gb-app .gb-shape button{ flex: 1; } body.gb-app .gb-win-slim{ width: min(260px, calc(100% - 76px)); }
 html.m body.gb-app :is(.gb-win-check, .gb-win-flow, .gb-win-slim){ width: auto; } html.m body.gb-app :is(.gb-back, .gb-win details > summary){ min-height: 44px; display: flex; align-items: center; } html.m body.gb-app .gb-spotrow button{ min-width: 44px; min-height: 44px; }
 body.gb-app .gb-repeat{ display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin-top: .6rem; padding-top: .6rem; border-top: 1px solid var(--line, #38414a); font-size: .82rem; } body.gb-app .gb-tr-more{ opacity: .75; }
+/* ---------- Fremde Pläne öffnen ---------- */
+body.gb-app .gb-import-pic { display: block; width: 100%; max-height: 260px; object-fit: contain; background: #fff; border-radius: 10px; }
+body.gb-app .gb-import-size { margin: .6rem 0; color: #dfe5ea; font-weight: 600; } body.gb-app .gb-import-size.bad { color: #ffb4a8; }
+body.gb-app .gb-took { list-style: none; margin: 0 0 .7rem; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+body.gb-app .gb-took li { display: flex; align-items: center; gap: .45rem; padding: .6rem .7rem; border-radius: 10px; background: #20262c; border: 1px solid #333b44; } body.gb-app .gb-took svg { color: #6fcf97; flex: none; } body.gb-app .gb-took b { font-size: 1.1rem; }
+body.gb-app .gb-notes { margin: 0 0 .8rem; padding-left: 1.1rem; color: #aeb8c1; font-size: .86rem; line-height: 1.5; }
+body.gb-app .gb-dxf-layers { display: grid; gap: 2px; max-height: 220px; overflow: auto; } body.gb-app .gb-dxf-layers label { display: flex; align-items: center; gap: .55rem; min-height: 34px; } body.gb-app .gb-dxf-layers span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } body.gb-app .gb-dxf-layers small { color: #8d98a3; } html.m body.gb-app .gb-dxf-layers label { min-height: 44px; }
+html.m body.gb-app .gb-import-pic { max-height: 128px; }
