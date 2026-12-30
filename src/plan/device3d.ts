@@ -11,6 +11,7 @@ import { heatBody } from "../heizung/devices3d";
 import { deviceHeight } from "./deviceHeight";
 import { DEVICE_KIND } from "./elements";
 import type { DeviceKind, DeviceMount } from "./model";
+import { unpackTriangles, type OwnMesh } from "../ownPartMesh";
 import { partnerSign } from "../partner/sign3d";
 
 export interface DeviceLook { kind: DeviceKind; w: number; d: number; /** eigene Farbe aus dem Plan */ color?: string; mount?: DeviceMount | null }
@@ -231,4 +232,13 @@ export function buildDevice(o: DeviceLook): DeviceBody {
   const body = k.build(own), sign = partnerSign(o, h);
   if (sign) body.group.add(sign.mesh);
   return { ...body, dispose: () => { body.dispose(); sign?.dispose(); }, height: h };
+}
+
+/** eigenes Teil aus dem 3D-CAD oder eine Baugruppe, auf Breite und Tiefe aus dem Plan gezogen */
+export function partBody(m: OwnMesh, w: number, d: number): DeviceBody {
+  const g = new THREE.BufferGeometry(), pos = unpackTriangles(m.tri).slice(), col = new Float32Array(pos.length), c = new THREE.Color(m.cols?.[0]?.[1] || "#a9b0b6"); let run = 1;
+  for (let i = 0; i < pos.length; i += 3) { pos[i] *= w / m.w; pos[i + 1] *= d / m.d; if (m.cols?.[run] && i >= m.cols[run][0] * 9) c.set(m.cols[run++][1]); c.toArray(col, i); }
+  g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.BufferAttribute(col, 3)); g.computeVertexNormals();
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.15, side: THREE.DoubleSide }), group = new THREE.Group(); group.add(new THREE.Mesh(g, mat));
+  return { group, height: m.h, dispose: () => { g.dispose(); mat.dispose(); } };
 }

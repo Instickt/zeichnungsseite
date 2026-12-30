@@ -1,4 +1,5 @@
 /** Auswahl „Woher kommt das Teil?“, gemeinsam für Gebäudeplanung und Leitungsplan */
+import "./ownPart.css";
 import { icon } from "./icons";
 import type { OwnMesh } from "./ownPart";
 const el = <K extends keyof HTMLElementTagNameMap>(t: K, a: Record<string, string> = {}, ...k: (Node | string)[]): HTMLElementTagNameMap[K] => { const e = document.createElement(t); for (const [n, v] of Object.entries(a)) if (n === "text") e.textContent = v; else e.setAttribute(n, v); e.append(...k); return e; };

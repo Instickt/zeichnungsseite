@@ -20,7 +20,7 @@ const num = (v: number, d = 2) => v.toLocaleString("de-DE", { minimumFractionDig
 
 export function openPdf(plan: Plan2, v3: View3): void {
   if (!S.h.walls.length && !S.h.zones.length) { toast("Es gibt noch nichts zu drucken. Zieh zuerst einen Raum auf.", true); return; }
-  const go = button("PDF erstellen", () => { void make(plan, v3, go); }, { cls: "gb-main", icon: "report" });
+  const go = button("PDF erstellen", () => { void make(plan, v3, go); }, { cls: "primary", icon: "report" });
   openWin("gb-pdf-win", "PDF-Pläne", [
     el("div", {}, ...OPTS.map(([k, t, s]) => { const i = el("input", { type: "checkbox" }); i.checked = pick.on.has(k); i.addEventListener("change", () => { if (i.checked) pick.on.add(k); else pick.on.delete(k); go.disabled = !pick.on.size; }); return el("label", { class: "gb-check" }, i, el("span", {}, el("b", { text: t }), el("small", { text: s }))); })),
     el("div", { class: "gb-fields" },

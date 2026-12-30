@@ -10,9 +10,10 @@ import { parseElDevice, parseElectro } from "../elektro/store";
 import { PLAN_FORMAT, PLAN_VERSION, emptyPlanProject, type PlanElement, type PlanPage, type PlanProject, type PlanUnit } from "./model";
 import type { Point } from "../viewport";
 import { DEVICE_KIND, FITTING_KIND, MEDIUM, PIPE_KIND } from "./elements";
+import { GZIP, pageAssets, partOf } from "./ownPart";
 import { readSurvey, type Survey } from "../aufmass/survey";
 import { parseProtocols, protocolImages } from "../klima/protocol";
-import { LAYER_IDS, defaultLayers, type Flow, type Heights, type PlanLevel, type Roof } from "./model";
+import { LAYER_IDS, defaultLayers, type Flow, type Heights, type PageHouse, type PlanLevel, type Roof } from "./model";
 
 export interface PlanFile {
   project: PlanProject;
@@ -162,7 +163,7 @@ function parsePages(arr: unknown[], assets: Record<string, string>, prefix = "")
       const c = pg.calibration;
       calibration = { mmPerPx: c.mmPerPx as number, method: c.method === "pdf-scale" ? "pdf-scale" : c.method === "blank" ? "blank" : c.method === "rectified" ? "rectified" : c.method === "image-size" ? "image-size" : "known-length", note: str(c.note) };
     }
-    const elements = Array.isArray(pg.elements) ? pg.elements.map((e, k) => { const el = parseElement(e, `${where}, Element ${k + 1}`); return el && levelExtras(el, e as Record<string, unknown>); }).filter((e): e is PlanElement => e !== null) : [];
+    const elements = Array.isArray(pg.elements) ? pg.elements.map((e, k) => { const el = parseElement(e, `${where}, Element ${k + 1}`); if (el?.type === "device") { const part = partOf((e as { part?: unknown }).part, (a) => a in assets); if (part) el.part = part; } return el && levelExtras(el, e as Record<string, unknown>); }).filter((e): e is PlanElement => e !== null) : [];
     const levels = parseLevels(pg.levels, assets);
     if (levels) {
       const ids = new Set(levels.map((l) => l.id));
@@ -187,12 +188,13 @@ function parsePages(arr: unknown[], assets: Record<string, string>, prefix = "")
     const electro = parseElectro(pg.electro);
     return { id: pg.id, kind: pg.kind === "photo" ? "photo" : "plan", name: str(pg.name, 120) || where, background, calibration, elements, layers, backgroundVisible: pg.backgroundVisible !== false, ...(pg.camera === true ? { camera: true, ...surveyOf(pg.survey) } : isObj(pg.survey) && pg.survey.on === true ? surveyOf(pg.survey) : {}), ...(isObj(pg.stand) && isNum(pg.stand.x) && isNum(pg.stand.y) ? { stand: { x: pg.stand.x, y: pg.stand.y, ...(isNum(pg.stand.z) ? { z: pg.stand.z } : {}) } } : {}),
       ...(isObj(pg.drillBits) ? { drillBits: Object.fromEntries(Object.entries(pg.drillBits).filter((e): e is [string, number] => isNum(e[1]) && e[1] > 0).slice(0, 500)) } : {}),
-      ...(isNum(pg.passGap) && pg.passGap >= 0 ? { passGap: pg.passGap } : {}), ...(electro ? { electro } : {}),
+      ...(isNum(pg.passGap) && pg.passGap >= 0 ? { passGap: pg.passGap } : {}), ...(electro ? { electro } : {}), ...houseOf(pg.house),
       ...(levels ? { levels, activeLevel: typeof pg.activeLevel === "string" && levels.some((l) => l.id === pg.activeLevel) ? pg.activeLevel : levels[0].id } : {}) };
   });
 }
 
 /** Aufmaß nur übernehmen, wenn es vollständig stimmt; sonst bleibt der gezeichnete Plan ohne es */
+function houseOf(v: unknown): { house?: PageHouse } { return isObj(v) && typeof v.id === "string" && typeof v.storey === "string" ? { house: { id: v.id.slice(0, 80), name: str(v.name, 200), storey: v.storey.slice(0, 80), z: isNum(v.z) ? v.z : 0, rev: str(v.rev, 40), at: isNum(v.at) ? v.at : 0 } } : {}; }
 /** Dachschräge an einer Wand; unsinnige Werte fallen weg */
 function roofOf(v: unknown): { roof?: Roof } { return isObj(v) && isNum(v.knee) && isNum(v.angle) && isNum(v.top) && v.knee >= 0 && v.angle >= 5 && v.angle <= 80 && v.top > v.knee ? { roof: { knee: v.knee, angle: v.angle, top: v.top, side: v.side === -1 ? -1 : 1 } } : {}; }
 function surveyOf(v: unknown): { survey?: Survey } { const s = isObj(v) ? readSurvey(JSON.stringify(v)) : null; return s ? { survey: s } : {}; }
@@ -251,7 +253,7 @@ export function parsePlan(text: string): PlanFile {
   if (!isObj(pr) || !Array.isArray(pr.pages)) throw new PlanFileError("Das Projekt ist beschädigt.");
   const assetsRaw = isObj(raw.assets) ? raw.assets : {};
   const assets: Record<string, string> = {};
-  for (const [k, v] of Object.entries(assetsRaw)) if (typeof v === "string" && v.startsWith("data:image/")) assets[k] = v;
+  for (const [k, v] of Object.entries(assetsRaw)) if (typeof v === "string" && (v.startsWith("data:image/") || v.startsWith(GZIP))) assets[k] = v;
 
   const base = emptyPlanProject();
   const m = isObj(pr.meta) ? pr.meta : {};
@@ -276,7 +278,7 @@ export function parsePlan(text: string): PlanFile {
     project.order = { choice: map<string>(o.choice, "string"), amount: map<number>(o.amount, "number"), extra: (Array.isArray(o.extra) ? o.extra : []).filter((e) => isObj(e) && typeof e.no === "string" && Number.isInteger(e.n) && (e.n as number) > 0).slice(0, 500).map((e) => ({ no: String(e.no).slice(0, 60), n: Number(e.n) })) };
   }
   // nur benutzte Bilder behalten
-  const used = new Set([...pages, ...project.revisions.flatMap((r) => r.pages)].flatMap((p) => [p.background, ...(p.levels ?? []).map((l) => l.background)].flatMap((b) => (b ? [b.assetId, ...(b.originalAssetId ? [b.originalAssetId] : [])] : []))));
+  const used = new Set([...pages, ...project.revisions.flatMap((r) => r.pages)].flatMap(pageAssets));
   for (const id of protocols.flatMap(protocolImages)) used.add(id);
   for (const k of Object.keys(assets)) if (!used.has(k)) delete assets[k];
   return { project, assets };

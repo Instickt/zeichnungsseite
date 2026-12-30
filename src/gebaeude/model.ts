@@ -107,7 +107,7 @@ export interface House {
   format: typeof HOUSE_FORMAT; version: number; id: string;
   meta: Meta;
   storeys: Storey[]; ground: string;
-  walls: Wall[]; openings: Opening[]; rooms: RoomInfo[]; items: Item[]; zones: Zone[]; roofs: Roof[]; dims: Dim[]; labels: Label[]; underlays: Underlay[]; parts: Part[]; lines: PlanLine[];
+  walls: Wall[]; openings: Opening[]; rooms: RoomInfo[]; items: Item[]; zones: Zone[]; roofs: Roof[]; dims: Dim[]; labels: Label[]; underlays: Underlay[]; parts: Part[]; lines: PlanLine[]; /** letzter Abgleich mit dem Leitungsplan (Zeitpunkt), damit ein älterer Stand auffällt */ link?: number;
   /** Grad im Uhrzeigersinn: Richtung, in die im Plan Norden zeigt (0 = oben) */
   north: number;
   /** geografische Breite für Sonnenstand und Kühllast */
@@ -207,6 +207,7 @@ export function readHouse(raw: unknown): House {
     const pts = (Array.isArray(o.pts) ? o.pts.slice(0, 2000) : []).filter((p): p is [number, number, number] => Array.isArray(p) && p.length === 3 && p.every((x) => typeof x === "number" && Number.isFinite(x)));
     return pts.length < 2 ? [] : [{ id: o.id as string, name: str(o.name, 100), color: typeof o.color === "string" && COLOR.test(o.color) ? o.color : "#888888", round: o.round === true, w: num(o.w, 20, 1, 5000), h: num(o.h, 20, 1, 5000), pts, sort: o.sort === "kanal" ? "kanal" : o.sort === "kabel" ? "kabel" : "rohr" }];
   });
+  if (typeof raw.link === "number" && Number.isFinite(raw.link)) h.link = raw.link;
   h.north = ((num(raw.north, 0) % 360) + 360) % 360; h.lat = num(raw.lat, 51, -85, 85); h.terrain = num(raw.terrain, 150, -5000, 5000);
   for (const k of ["ext", "int", "floor", "ceil", "lawn"] as const) h[k] = mat(raw[k], h[k]);
   return h;

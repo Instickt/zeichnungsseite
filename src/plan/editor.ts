@@ -100,8 +100,22 @@ export class PlanEditor {
   redoLabel(): string { return this.redoStack[this.redoStack.length - 1]?.label ?? ""; }
 
   private current(p: PlanProject, rev: number): PlanProject {
-    return rev === this.rev || !this.rebase ? p : this.rebase(p, rev);
+    if (rev === this.rev) return p;
+    if (this.rebase) return this.rebase(p, rev);
+    const late = this.outer.filter((o) => o.rev > rev); if (!late.length) return p;
+    const q = structuredClone(p); for (const o of late) o.run(q); return q;
   }
+  /** Änderungen von außen (Gebäudeplanung), jede mit ihrem Stand */
+  private outer: { rev: number; run: (p: PlanProject) => void }[] = [];
+  /** Änderung aus der Gebäudeplanung: kein eigener Schritt. „Rückgängig“ trägt sie in alte Stände nach, `run` muss dafür auch auf älteren Ständen passen. */
+  fromOutside(run: (p: PlanProject) => void): void {
+    run(this.project); this.rev++; const old = Math.min(this.rev, ...[...this.undoStack, ...this.redoStack].map((s) => s.rev)); this.outer = [...this.outer.filter((o) => o.rev > old), { rev: this.rev, run }];
+    this.validateSelection(); this.notify();
+  }
+  /** wie oft ein anderes Projekt geladen wurde */
+  loads = 0;
+  /** gerade wird etwas gezogen */
+  get moving(): boolean { return this.live !== null; }
   /** Der Link zur Kundenseite besteht auf dem Server weiter: Rückgängig darf ihn nicht vergessen */
   private keepLink(p: PlanProject): PlanProject {
     const link = this.project.customer?.link ?? null, app = this.project.appPlan;
@@ -155,11 +169,13 @@ export class PlanEditor {
 
   /** Lädt ein anderes Projekt (Verlauf wird geleert). */
   load(project: PlanProject, assets: Record<string, string>): void {
+    this.loads++;
     this.project = project;
     this.assets = assets;
     this.undoStack = [];
     this.redoStack = [];
     this.live = null;
+    this.outer = [];
     this.rev = 0;
     this.selection = null;
     this.multi = [];

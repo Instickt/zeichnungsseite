@@ -33,7 +33,7 @@ export function ifcText(s: string): string {
 const r = (v: number): string => { const t = String(Math.round(v * 1000) / 1000); return /[.e]/.test(t) ? t : `${t}.`; };
 
 /** Wandkante für den Austausch: an Ecken bis zur Außenkante verlängert, damit kein Loch bleibt */
-function wallShape(h: House, w: Wall, outer: boolean): { s0: number; s1: number; top: [number, number][] } {
+export function wallShape(h: House, w: Wall, outer: boolean): { s0: number; s1: number; top: [number, number][] } {
   const u = axis(w).u, ext = (p: Point) => { let e = 0; for (const q of h.walls) if (q !== w && q.storey === w.storey && q.type !== "trenner" && (dist(q.a, p) < 2 || dist(q.b, p) < 2) && Math.abs(axis(q).u.x * u.y - axis(q).u.y * u.x) > 0.05) e = Math.max(e, q.t / 2); return e; };
   const s0 = -ext(w.a), s1 = wallLen(w) + ext(w.b), cap = w.h === undefined && above(h, w.storey) ? clearHeight(h, w.storey) : Infinity;
   const side = [w.t / 2, -w.t / 2].map((o) => wallTop(h, w, outer, onWall(w, s0, o), onWall(w, s1, o), underRoof(h, w.storey)));

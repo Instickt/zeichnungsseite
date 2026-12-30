@@ -4,6 +4,7 @@
  */
 export const ICONS: Record<string, string> = {
   // Gebäudeplanung
+  "own-part": '<path d="M12 3l7 4v8l-7 4-7-4V7z"/><path d="M5 7l7 4 7-4M12 11v8"/><path d="M19 17v5M16.500 19.500h5"/>',
   "gb-house": '<path d="M3 11.5 12 4l9 7.500"/><path d="M5.500 10v10h13V10"/><path d="M10 20v-5.500h4V20"/>',
   "gb-wall": '<path d="M3 5h18v14H3zM3 9.700h18M3 14.300h18M9 5v4.700M15 5v4.700M6 9.700v4.600M12 9.700v4.600M18 9.700v4.600M9 14.300V19M15 14.300V19"/>',
   "gb-room": '<path d="M4 4h16v16h-6M10 20H4V4"/><path d="M10 20a4.500 4.500 0 0 1 4-4.500V20"/>',

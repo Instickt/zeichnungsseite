@@ -9,7 +9,7 @@ import { partner } from "../partner/config";
 
 export interface StartChoiceHost { camera(): void; plan(): void; photo(): void; sketch(): void; blank(): void; open(): void }
 
-export function setupStartChoice(host: StartChoiceHost): { show(): void } {
+export function setupStartChoice(host: StartChoiceHost): { show(): void; hide(): void } {
   const d = document.createElement("dialog");
   d.id = "pl-start-choice"; d.className = "pl-start-choice"; d.setAttribute("aria-labelledby", "pl-start-title");
   const title = document.createElement("h2"); title.id = "pl-start-title"; title.textContent = "Wie möchtest du anfangen?";
@@ -32,5 +32,5 @@ export function setupStartChoice(host: StartChoiceHost): { show(): void } {
     d.append(intro);
   }
   d.append(note, open); document.body.append(d);
-  return { show: () => { if (!d.open) d.showModal(); } };
+  return { show: () => { if (!d.open) d.showModal(); }, hide: () => { if (d.open) d.close(); } };
 }

@@ -197,9 +197,9 @@ export class View3 {
     const z = Math.min(c.z, b.min.z - 500 + (h * k) / 2); cam.up.set(0, 0, 1); cam.position.set(c.x + v[0] * 60000, c.y + v[1] * 60000, z); cam.lookAt(c.x, c.y, z); const off: THREE.Object3D[] = [], hide = (o: THREE.Object3D) => { if (o.visible) { o.visible = false; off.push(o); } };
     // Garten und Einrichtung verdecken sonst die Fassade
     for (const x of this.storeys.values()) { hide(x.items); for (const o of x.b.group.children) if (o.userData.role === "zone" || (o.userData.hits as Hit[] | undefined)?.[0]?.kind === "zone") hide(o); } if (this.ground) hide(this.ground); this.marks.visible = this.sky.visible = false; this.scene.fog = null;
-    this.sun.position.set(tg.x + v[0] * 40000 - v[1] * 46000, tg.y + v[1] * 40000 + v[0] * 46000, 52000); this.sun.intensity = 2.6; r.shadowMap.needsUpdate = true; r.setPixelRatio(1); r.setSize(w, h, false); r.render(this.scene, cam);
+    this.sun.position.set(tg.x + v[0] * 40000 - v[1] * 46000, tg.y + v[1] * 40000 + v[0] * 46000, 52000); this.sun.intensity = 2.6; const env = this.scene.environmentIntensity; this.scene.environmentIntensity = 0.12; const amb = this.hemi.intensity; this.hemi.intensity = amb * 1.25; r.shadowMap.needsUpdate = true; r.setPixelRatio(1); r.setSize(w, h, false); r.render(this.scene, cam);
     const o = document.createElement("canvas"); o.width = w; o.height = h; const g = o.getContext("2d")!; g.fillStyle = "#fff"; g.fillRect(0, 0, w, h); g.drawImage(r.domElement, 0, 0); const gy = h / 2 + (z + (this.h?.terrain ?? 0)) / k; g.fillStyle = "#fff"; g.fillRect(0, gy, w, h - gy); g.fillStyle = "#3a3f44"; g.fillRect(0, gy, w, Math.max(2, 25 / k)); for (const x of off) x.visible = true;
-    this.sun.position.copy(sun); this.sun.intensity = power; this.scene.fog = fog; this.sky.visible = sky; this.marks.visible = true; r.shadowMap.needsUpdate = true; r.setPixelRatio(keep); this.resize(); return o;
+    this.sun.position.copy(sun); this.sun.intensity = power; this.scene.environmentIntensity = env; this.hemi.intensity = amb; this.scene.fog = fog; this.sky.visible = sky; this.marks.visible = true; r.shadowMap.needsUpdate = true; r.setPixelRatio(keep); this.resize(); return o;
   }
   /** Bild der Ansicht als Leinwand */
   shot(w: number, hh: number, bg = true): HTMLCanvasElement {

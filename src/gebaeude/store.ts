@@ -23,7 +23,7 @@ class Store {
   tell(w: Why): void { for (const f of this.subs) f(w); }
   /** Stand für Rückgängig; Leitungen kommen aus dem Leitungsplan und gehören nicht dazu */
   private snap(): Step { for (const p of this.h.parts) this.parts.set(p.id, p); return { t: JSON.stringify({ ...this.h, lines: [], parts: this.h.parts.map((p) => p.id) }), m: this.mark() }; }
-  private restore(q: Step): void { const o = JSON.parse(q.t) as House & { parts: unknown }, lines = this.h.lines; this.h = { ...o, lines, parts: (o.parts as unknown as string[]).flatMap((i) => this.parts.get(i) ?? []) }; if (q.m !== this.mark()) { this.h = this.rebase(this.h, q.m); this.h.lines = lines; } this.tidy(); }
+  private restore(q: Step): void { const o = JSON.parse(q.t) as House & { parts: unknown }, { lines, link } = this.h; this.h = { ...o, lines, link, parts: (o.parts as unknown as string[]).flatMap((i) => this.parts.get(i) ?? []) }; if (q.m !== this.mark()) { this.h = this.rebase(this.h, q.m); this.h.lines = lines; } this.tidy(); }
   /** Änderung mit Rückgängig-Schritt; gleiche `key` kurz hintereinander zählen als ein Schritt */
   edit(f: (h: House) => void, key = ""): boolean {
     if (this.readOnly) { this.locked(); return false; } const now = Date.now(); if (!key || key !== this.last.key || now - this.last.at > 1500) { this.undos.push(this.snap()); if (this.undos.length > 150) this.undos.shift(); } this.last = { key, at: now }; this.redos.length = 0; f(this.h); this.tidy(); this.tell("haus"); return true;

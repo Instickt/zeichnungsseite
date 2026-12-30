@@ -2,26 +2,20 @@
 import * as THREE from "three";
 import type { PlanPage } from "../plan/model";
 import type { Point } from "../viewport";
+import { cableWays } from "./cables";
 import { elView } from "./draw";
 import { KIND, height, isHome } from "./model";
-import { besideWindow } from "./outfit";
 import { isLink } from "./site";
 
 export interface SceneOut { mat(color: string, o?: THREE.MeshStandardMaterialParameters): THREE.Material; own(d: { dispose(): void }): void; add(o: THREE.Object3D): void; extend(x: number, y: number, z: number): void; floor: number }
 export function addElectro(page: PlanPage, out: SceneOut): void {
   const v = elView(page); if (!v) return;
-  const { site, plan } = v, home = isHome(site), F = out.floor, up = new THREE.Vector3(0, 1, 0), V = (q: Point, h: number) => new THREE.Vector3(q.x, q.y, h + F);
+  const { site } = v, home = isHome(site), F = out.floor, up = new THREE.Vector3(0, 1, 0), V = (q: Point, h: number) => new THREE.Vector3(q.x, q.y, h + F);
   const mesh = (g: THREE.BufferGeometry, m: THREE.Material, p: THREE.Vector3, turn = 0) => { out.own(g); const x = new THREE.Mesh(g, m); x.position.copy(p); x.rotation.z = turn; x.userData.glass = true; out.add(x); out.extend(p.x, p.y, p.z); return x; };
-  for (const c of plan?.circuits ?? []) {
-    const m = out.mat(c.color, { emissive: c.color, emissiveIntensity: 0.25 }), R = home ? 20 : 45, o = (v.lanes.get(c.no) ?? 0) * (home ? 44 : 100), z = site.routeZ + o * 0.35, S = (q: Point) => V({ x: q.x + o, y: q.y + o }, z);
+  for (const c of cableWays(v)) {
+    const m = out.mat(c.color, { emissive: c.color, emissiveIntensity: 0.25 }), R = c.r;
     const tube = (a: THREE.Vector3, b: THREE.Vector3) => { const l = a.distanceTo(b); if (l < 2) return; const t = mesh(new THREE.CylinderGeometry(R, R, l + R, 8), m, a.clone().add(b).multiplyScalar(0.5)); t.quaternion.setFromUnitVectors(up, b.clone().sub(a).normalize()); };
-    const line = (P: THREE.Vector3[]) => P.forEach((p, i) => { if (i) tube(P[i - 1], p); });
-    const b0 = plan!.board, first = c.route.branches[0]; if (first) line([V(b0.at, height(b0)), V(b0.at, z), S(first.pts[0])]);
-    for (const b of c.route.branches) {
-      const d = c.devs.find((x) => x.id === b.dev); if (!d) continue;
-      const q = besideWindow(site, d), end = b.pts[b.pts.length - 1];
-      line([...b.pts.map(S), ...(q ? [V(q.at, z), V(q.at, height(d))] : [V(end, z), V(d.at, z)]), V(d.at, height(d))]);
-    }
+    for (const P of c.ways) P.forEach((p, i) => { if (i) tube(V({ x: P[i - 1][0], y: P[i - 1][1] }, P[i - 1][2]), V({ x: p[0], y: p[1] }, p[2])); });
   }
   const white = out.mat("#f4f6f8"), glow = out.mat("#ffe9a8", { emissive: "#ffd766", emissiveIntensity: 0.8 });
   for (const d of site.devs) {

@@ -52,8 +52,8 @@ const read = (t: string): { house: House; assets: Record<string, string> } | nul
 
 export function setupHouseLive(o: { fit: () => void; people: (p: HTMLElement | null) => void }): void {
   if (!liveOn()) return; $("gb-live").hidden = false;
-  S.mark = () => patches.length;
-  S.rebase = (h, from) => { if (!live?.session || from >= patches.length) return h; const e = flattenHouse(h, new Map(ord)); for (const p of patches.slice(from)) for (const [k, v] of p) if (v) e.set(k, v); else e.delete(k); return buildHouse(e, tri) ?? h; };
+  const m0 = S.mark, r0 = S.rebase; S.mark = () => (live?.session ? patches.length : m0());
+  S.rebase = (h, from) => { if (!live?.session) return r0(h, from); if (from >= patches.length) return h; const e = flattenHouse(h, new Map(ord)); for (const p of patches.slice(from)) for (const [k, v] of p) if (v) e.set(k, v); else e.delete(k); return buildHouse(e, tri) ?? h; };
   const preview = (theirs: House, assets: Record<string, string>): number => { before ??= S.h; const m = mergeHouse(before, theirs); Object.assign(S.assets, assets); m.doc.meta = { ...before.meta }; show(m.doc); S.loadImages(); S.select([...m.added, ...m.updated].filter((id) => findElement(m.doc, id))); checkFiles(); return m.added.length || m.updated.length; };
   live = setupLive({
     kind: "house", what: "diesem Gebäude", button: $("gb-live"), toast,

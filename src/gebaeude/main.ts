@@ -167,7 +167,7 @@ let clip: string | null = null; tools.onKey = (k, e) => { const mod = e.ctrlKey 
 /* ---------- Teilen und gemeinsam ---------- */
 const start = (async () => { let ok = false; try { const t = await idbGet(KEY); if (t) { const f = S.read(t); S.load(f.house, f.assets); ok = f.house.walls.length + f.house.items.length + f.house.zones.length > 0; } } catch { /* defekter Stand: neu anfangen */ } return ok; })();
 setupShare({ what: "das Gebäude", button: $("gb-share"), fileInput: file, getFile: () => ({ name: fileName(S.h, "gebaeude.json"), text: S.text() }), save, toast, ready: start });
-setupHouseLive({ fit: newHouse, people: (p) => { setPeople(p); renderTree(); } }); setupPlanLink({ ready: start });
+setupHouseLive({ fit: newHouse, people: (p) => { setPeople(p); renderTree(); } }); setupPlanLink({ ready: start, plan });
 setupCommandSearch($("cmd-search") as HTMLInputElement, $("cmd-results") as HTMLUListElement, () => start);
 new MutationObserver(() => { v3.retint(); plan.need(); }).observe(app, { attributes: true, attributeFilter: ["class"] });
 new ResizeObserver(() => { views(); place(); }).observe(host);

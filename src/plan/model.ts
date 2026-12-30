@@ -247,9 +247,14 @@ export interface Device extends OnLevel {
   units?: number;
   /** Schall nachts beim Nachbarn (nur Außengerät, freiwillig) */
   sound?: SoundPlan;
+  /** eigenes Teil aus dem 3D-CAD oder eine Baugruppe */
+  part?: DevicePart;
   /** Grenzen aus dem Datenblatt für den Leitungscheck (nur Außengerät, freiwillig) */
   lines?: LinePlan;
 }
+
+/** eigenes 3D-Teil: Netz in `assets`, dazu Höhe (mm) und Umriss von oben (−0,5 … 0,5 je Breite und Tiefe) */
+export interface DevicePart { id: string; asset: string; name: string; h: number; hull: [number, number][] }
 
 /** Angaben für den Leitungscheck, Längen in m, Kältemittel in g je m; null = noch nicht eingetragen */
 export interface LinePlan { maxEach: number | null; maxTotal: number | null; maxRise: number | null; preLength: number | null; perMeter: number | null; /** selbst gemessen, geht vor dem Plan */ rise: number | null; /** senkrechte Stücke, die der Plan nicht kennt */ extra: number | null }
@@ -379,9 +384,14 @@ export interface PlanPage {
   passGap?: number | null;
   /** Bohrplan: eingetragener Bohrer je Wanddurchbruch (Wand|Leitung → mm) */
   drillBits?: Record<string, number>;
+  /** Geschoss aus der Gebäudeplanung: Wände, Türen, Fenster und Decke gehören dorthin (houseLink.ts) */
+  house?: PageHouse;
   /** Bereich Elektro: Räume, Stromkreise und Rechenwerte dieses Blatts (freiwillig) */
   electro?: Electro;
 }
+
+/** `at` = letzter Abgleich (Zeitpunkt), daran fällt ein älterer Stand auf; `z` = Fußboden über dem Erdgeschoss (mm) */
+export interface PageHouse { id: string; name: string; storey: string; z: number; rev: string; at: number }
 
 /**
  * Ebene = Einbauhöhe (kein Stockwerk). Die unterste Ebene nutzt den Grundriss des Blatts;
