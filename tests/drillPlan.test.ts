@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { drills } from "../src/plan/drillPlan";
+import { drills, setDrillBit } from "../src/plan/drillPlan";
 import { makePipe } from "../src/plan/elements";
 import { rectFromCorners } from "../src/plan/building";
 import { addLevel } from "../src/plan/levels";
@@ -54,10 +54,10 @@ describe("Bohrplan", () => {
     const l = pipe(1500); l.level = up.level.id; l.heights = { ...l.heights, start: 5200, end: 5200 };
     p.elements.push(...house().map((x) => ({ ...x, level: up.level.id })), l);
     const d = drills(p).list[0];
-    expect(d.height).toBeCloseTo(2200);
+    expect(d.sides[0].height).toBeCloseTo(2200);
     // ohne eingetragene Höhe gibt es kein Maß
     l.heights = { ...l.heights, start: null, end: null };
-    expect(drills(p).list[0].height).toBeNull();
+    expect(drills(p).list[0].sides[0].height).toBeNull();
   });
   it("Wände aus der Kamera bekommen keine Maße, der Bohrer bleibt gespeichert", () => {
     const pr = emptyPlanProject(), p = pr.pages[0];
@@ -73,5 +73,42 @@ describe("Bohrplan", () => {
     expect(list).toHaveLength(2);
     expect(new Set(list.map((d) => d.key)).size).toBe(2);
     expect(list[1].sides[1].left).toBeCloseTo(4000);
+  });
+  it("Leitung geht schräg durch die Wand: jede Seite hat ihre eigene Stelle", () => {
+    // 45 Grad: innen (y = 240) bei x = 1740, außen (y = 0) bei x = 1500
+    const [i, a] = drills(page(...house(), makePipe([{ x: 2500, y: 1000 }, { x: 1000, y: -500 }], "kaelte-saug"))).list[0].sides;
+    expect(i.right).toBeCloseTo(1500); expect(a.left).toBeCloseTo(1500);
+    const d = drills(page(...house(), makePipe([{ x: 2500, y: 1000 }, { x: 1000, y: -500 }], "kaelte-saug"))).list[0];
+    expect(d.slant).toBeCloseTo(240);
+    expect(drills(page(...house(), pipe(1500))).list[0].slant).toBe(0);
+  });
+  it("Knick in der Wand und Gefälle: Stelle und Höhe gelten für die jeweilige Wandseite", () => {
+    const l = makePipe([{ x: 1500, y: 1120 }, { x: 1500, y: 120 }, { x: 1400, y: 120 }, { x: 1400, y: -780 }], "kaelte-saug");
+    l.heights = { ...l.heights, start: 2200, end: 2000 };
+    const d = drills(page(...house(), l)).list[0], [i, a] = d.sides;
+    expect(i.right).toBeCloseTo(1260); expect(a.left).toBeCloseTo(1400); expect(d.slant).toBeCloseTo(100);
+    expect(i.height).toBeCloseTo(2200 - 200 * 880 / 2000); expect(a.height).toBeCloseTo(2200 - 200 * 1220 / 2000);
+  });
+  it("zwei Leitungen treffen sich in der Wand: ein Loch mit Maßen auf beiden Seiten", () => {
+    const { list, skipped } = drills(page(...house(), makePipe([{ x: 1500, y: 1500 }, { x: 1500, y: 120 }], "kaelte-saug"), makePipe([{ x: 1500, y: 120 }, { x: 1500, y: -500 }], "kaelte-saug")));
+    expect(skipped).toHaveLength(0); expect(list).toHaveLength(1);
+    expect(list[0].sides[1].left).toBeCloseTo(1500);
+  });
+  it("dickes Rohr ohne eingetragene Höhe: Höhe bleibt offen", () => {
+    const l = pipe(1500); l.diameter = 200;
+    expect(drills(page(...house(), l)).list[0].sides.map((s) => s.height)).toEqual([null, null]);
+    l.heights = { ...l.heights, start: 30, end: 30 };
+    expect(drills(page(...house(), l)).list[0].sides[0].height).toBeCloseTo(30);
+  });
+  it("fällt eines von zwei Löchern weg, erbt das andere dessen Bohrer nicht", () => {
+    const l = makePipe([{ x: 1500, y: 1500 }, { x: 1500, y: -500 }, { x: 4000, y: -500 }, { x: 4000, y: 1500 }], "kaelte-saug"), p = page(...house(), l);
+    setDrillBit(p, drills(p).list[0], 65); setDrillBit(p, drills(p).list[1], 40);
+    expect(drills(p).list.map((d) => d.bit)).toEqual([65, 40]);
+    l.points[0] = { x: 1500, y: -300 };
+    expect(drills(p).list.map((d) => d.bit)).toEqual([null]);
+    setDrillBit(p, drills(p).list[0], 40);
+    expect(Object.values(p.drillBits!)).toEqual([40]);
+    setDrillBit(p, drills(p).list[0], null);
+    expect(p.drillBits).toBeUndefined();
   });
 });

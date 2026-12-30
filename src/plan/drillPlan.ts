@@ -8,6 +8,7 @@ import { nearestEdge, openingGeo, openingSize, outlineOf, type PassThrough } fro
 import { levelOfElement } from "./levels";
 import type { Opening, PlanPage, Wall } from "./model";
 import { numberedPasses, passSizes } from "./netDraw";
+import { lineRuns, type LineRun, type Pt3 } from "./runs3d";
 
 type Numbered = PassThrough & { no: number };
 /** Tür oder Fenster in der Wandansicht: Abstand zum Loch entlang der Wand (links negativ) */
@@ -20,10 +21,12 @@ export interface WallSide {
   openings: SideOpening[];
   /** Blickrichtung auf die Wand (Einheitsvektor im Plan) */
   look: Point;
-  /** Lochmitte auf dieser Wandseite */
+  /** Lochmitte auf dieser Wandseite: dort, wo die Leitung durch die Fläche geht */
   at: Point;
+  /** Mitte über Fußboden; null = bei der Leitung ist keine Höhe eingetragen */
+  height: number | null;
 }
-export interface Drill { no: number; key: string; pass: Numbered; wall: Wall; thickness: number; wallHeight: number; /** Mitte über Fußboden; null = bei der Leitung ist keine Höhe eingetragen */ height: number | null; sides: [WallSide, WallSide]; lines: { lineId: string; text: string }[]; /** eingetragener Bohrer */ bit: number | null }
+export interface Drill { no: number; key: string; pass: Numbered; wall: Wall; thickness: number; wallHeight: number; /** so weit liegen die Löcher beider Seiten auseinander (Leitung geht schräg durch), sonst 0 */ slant: number; sides: [WallSide, WallSide]; lines: { lineId: string; text: string }[]; /** eingetragener Bohrer */ bit: number | null }
 
 const IN = 4;
 /** Schnittstellen einer Geraden (Punkt o, Richtung u) mit einem Vieleck als Strecken [von, bis] auf der Geraden */
@@ -66,11 +69,53 @@ function enclosed(at: Point, n: Point, all: Point[][]): boolean {
   return all.some((P) => spans(o, n, P).some(([, b]) => b > 0));
 }
 
+/** Von der Lochmitte aus der Leitung nach, bis sie durch eine der beiden Wandflächen geht. t0/t1 = Lage der Flächen entlang n */
+function faces(p: PassThrough, n: Point, t0: number, t1: number, runs: LineRun[]): { t0: Pt3; t1: Pt3 } | null {
+  const run = runs.find((x) => x.line.id === p.lineId);
+  if (!run) return null;
+  const P = run.points, dist = (q: Point) => (q.x - p.x) * n.x + (q.y - p.y) * n.y, far = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+  let seg = -1, best = 5;
+  for (let i = 0; i + 1 < P.length; i++) {
+    const a = P[i], b = P[i + 1], L = far(a, b);
+    const k = L > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / (L * L))) : 0;
+    const d = Math.hypot(a.x + (b.x - a.x) * k - p.x, a.y + (b.y - a.y) * k - p.y, L > 0 ? a.z + (b.z - a.z) * k - p.z : 0);
+    if (d < best) { best = d; seg = i; }
+  }
+  if (seg < 0) return null;
+  const walk = (way: Pt3[]): { t: 0 | 1; q: Pt3 } | null => {
+    // endet die Leitung in der Wand, geht es mit der weiter, die dort anschließt
+    const end = way[way.length - 1], next = runs.find((x) => x !== run && [x.points[0], x.points[x.points.length - 1]].some((q) => far(q, end) < 25));
+    const more = next ? (far(next.points[0], end) < 25 ? next.points : [...next.points].reverse()) : [];
+    let a: Pt3 = { x: p.x, y: p.y, z: p.z };
+    for (const b of [...way, ...more]) {
+      const da = dist(a), db = dist(b);
+      for (const t of [0, 1] as const) {
+        const lim = t ? t1 : t0;
+        if (t ? db >= lim && da < lim : db <= lim && da > lim) { const k = (lim - da) / (db - da); return { t, q: { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k } }; }
+      }
+      a = b;
+    }
+    return null;
+  };
+  const f = walk(P.slice(seg + 1)), b = walk(P.slice(0, seg + 1).reverse());
+  if (!f || !b || f.t === b.t) return null;
+  return f.t ? { t1: f.q, t0: b.q } : { t0: f.q, t1: b.q };
+}
+
 export const drillKey = (p: PassThrough): string => `${p.elementId}|${p.lineId}`;
+
+/** Bohrer eintragen oder löschen. Alte Einträge derselben Leitung, zu denen kein Loch mehr gehört, fallen weg. */
+export function setDrillBit(page: PlanPage, d: Drill, mm: number | null): void {
+  const keys = new Set(drills(page).list.map((x) => x.key)), own = drillKey(d.pass);
+  const m = Object.fromEntries(Object.entries(page.drillBits ?? {}).filter(([k]) => keys.has(k) || (k !== own && !k.startsWith(`${own}|`))));
+  if (mm) m[d.key] = mm; else delete m[d.key];
+  if (Object.keys(m).length) page.drillBits = m; else delete page.drillBits;
+}
 
 export function drills(page: PlanPage): { list: Drill[]; /** Löcher ohne verlässliche Maße: Kamera-Aufmaß, runde Wände, Decken */ skipped: { no: number; why: string }[] } {
   const list: Drill[] = [], skipped: { no: number; why: string }[] = [];
-  for (const p of numberedPasses(page)) {
+  const runs = lineRuns(page), passes = numberedPasses(page);
+  for (const p of passes) {
     if (p.kind === "decke") { skipped.push({ no: p.no, why: "Deckendurchbruch: bitte im Grundriss anreißen" }); continue; }
     const wall = page.elements.find((e): e is Wall => e.id === p.elementId && e.type === "wall");
     if (!wall || !wall.height) continue;
@@ -84,8 +129,14 @@ export function drills(page: PlanPage): { list: Drill[]; /** Löcher ohne verlä
     const own = spans(p, e.n, P).find(([a, b]) => a <= 1 && b >= -1);
     if (!own) continue;
     const ops = page.elements.filter((x): x is Opening => x.type === "opening" && x.wallId === wall.id);
-    const make = (n: Point, t: number): WallSide | null => {
-      const at = { x: p.x + n.x * t, y: p.y + n.y * t }, u = { x: -n.y, y: n.x }, r = reach(at, u, n, all);
+    // Leitung ohne eingetragene Höhe liegt im Plan auf dem Fußboden: Das ist kein Maß zum Bohren
+    const line = page.elements.find((x) => x.id === p.lineId), hs = line && (line.type === "pipe" || line.type === "duct") ? line.heights : null;
+    const open = !hs || (hs.start === null && hs.end === null);
+    // schräg durch die Wand: Jede Seite hat ihre eigene Stelle, nicht die Mitte der Wand gerade nach vorne geschoben
+    const hit = faces(p, e.n, own[0], own[1], runs);
+    if (!hit) { skipped.push({ no: p.no, why: "Leitung geht nicht von einer Wandseite zur anderen" }); continue; }
+    const make = (n: Point, at3: Pt3): WallSide | null => {
+      const at = { x: at3.x, y: at3.y }, u = { x: -n.y, y: n.x }, q = nearestEdge(P, at)?.q, r = q && Math.hypot(q.x - at.x, q.y - at.y) < 2 ? reach(at, u, n, all) : null;
       if (!r) return null;
       const openings = ops.flatMap((o): SideOpening[] => {
         const g = openingGeo(o, wall), s = openingSize(o);
@@ -93,19 +144,18 @@ export function drills(page: PlanPage): { list: Drill[]; /** Löcher ohne verlä
         const c = (g.at.x - at.x) * u.x + (g.at.y - at.y) * u.y;
         return [{ kind: o.kind, from: c - g.width / 2, to: c + g.width / 2, sill: s.sill, height: s.height, rough: s.placeholder }];
       }).sort((a, b) => a.from - b.from);
-      return { name: "", ...r, openings, look: { x: -n.x, y: -n.y }, at };
+      return { name: "", ...r, openings, look: { x: -n.x, y: -n.y }, at, height: open ? null : at3.z - floor };
     };
-    const a = make(e.n, own[1]), b = make({ x: -e.n.x, y: -e.n.y }, -own[0]);
+    const a = make(e.n, hit.t1), b = make({ x: -e.n.x, y: -e.n.y }, hit.t0);
     if (!a || !b) { skipped.push({ no: p.no, why: "Wandseite nicht eindeutig" }); continue; }
     const ia = enclosed(a.at, { x: -a.look.x, y: -a.look.y }, all), ib = enclosed(b.at, { x: -b.look.x, y: -b.look.y }, all);
     if (ia !== ib) { a.name = ia ? "Von innen" : "Von außen"; b.name = ib ? "Von innen" : "Von außen"; }
     else { a.name = "Seite A"; b.name = "Seite B"; }
-    // Leitung ohne eingetragene Höhe liegt im Plan auf dem Fußboden: Das ist kein Maß zum Bohren
-    const line = page.elements.find((x) => x.id === p.lineId), hs = line && (line.type === "pipe" || line.type === "duct") ? line.heights : null;
-    const open = p.z - floor < 60 && (!hs || (hs.start === null && hs.end === null));
-    // dieselbe Leitung geht zweimal durch dieselbe Wand: jede Stelle hat ihren eigenen Bohrer
-    const again = list.filter((d) => drillKey(d.pass) === drillKey(p)).length, key = drillKey(p) + (again ? `|${again + 1}` : "");
-    list.push({ no: p.no, key, pass: p, wall, thickness: own[1] - own[0], wallHeight: wall.height, height: open ? null : p.z - floor, sides: ia || !ib ? [a, b] : [b, a], lines: passSizes(page, p), bit: page.drillBits?.[key] ?? null });
+    // Dieselbe Leitung geht mehrmals durch dieselbe Wand: Der Bohrer hängt an der Stelle, nicht an der Reihenfolge.
+    // Wird die Leitung verschoben, bleibt das Feld leer, statt den Bohrer des Nachbarlochs zu zeigen.
+    const many = passes.filter((q) => q.kind === p.kind && drillKey(q) === drillKey(p)).length > 1, key = drillKey(p) + (many ? `|${Math.round(p.x)}|${Math.round(p.y)}|${Math.round(p.z)}` : "");
+    const off = Math.abs((a.at.x - b.at.x) * -e.n.y + (a.at.y - b.at.y) * e.n.x);
+    list.push({ no: p.no, key, pass: p, wall, thickness: own[1] - own[0], wallHeight: wall.height, slant: off < 5 ? 0 : off, sides: ia || !ib ? [a, b] : [b, a], lines: passSizes(page, p), bit: page.drillBits?.[key] ?? null });
   }
   return { list, skipped };
 }
@@ -129,7 +179,7 @@ export function elevation(d: Drill, s: WallSide, w: number, h: number, len: (mm:
     out.push({ k: "rect", x: X(a), y: Y(o.sill + o.height), w: (b - a) * k, h: o.height * k, fill: "#ffffff", stroke: "#78909c", dash: o.rough });
     if ((b - a) * k > 11 * f) text((X(a) + X(b)) / 2, Y(o.sill + o.height / 2) + ts / 3, o.kind === "door" ? "Tür" : "Fenster", "#607d8b", ts * 0.85, "center", false);
   }
-  const hx = X(0), hy = Y(d.height ?? d.wallHeight / 2), r = Math.max(1.5 * f, ((d.bit ?? 0) / 2) * k), tick = 1.1 * f;
+  const hx = X(0), hy = Y(s.height ?? d.wallHeight / 2), r = Math.max(1.5 * f, ((d.bit ?? 0) / 2) * k), tick = 1.1 * f;
   const arrows = (a: Point, b: Point, t: string, vertical: boolean) => {
     line(a, b);
     for (const q of [a, b]) line({ x: q.x - tick, y: q.y + tick }, { x: q.x + tick, y: q.y - tick }, dim, 0.45 * f);
@@ -148,7 +198,7 @@ export function elevation(d: Drill, s: WallSide, w: number, h: number, len: (mm:
   arrows({ x: X(-s.left), y: yd }, { x: hx, y: yd }, len(s.left), false);
   arrows({ x: hx, y: yd }, { x: X(s.right), y: yd }, len(s.right), false);
   const side = s.right * k > 17 * f ? 1 : -1, xv = hx + side * (side > 0 ? 5 * f : 15 * f);
-  if (d.height === null) {
+  if (s.height === null) {
     // nur die Lage links/rechts ist bekannt
     line({ x: hx, y: Y(d.wallHeight) }, { x: hx, y: y0 }, red, 0.4 * f, true);
     out.push({ k: "rect", x: hx - 11 * f, y: hy - 3.4 * f, w: 22 * f, h: 5.4 * f, fill: "#ffffff", stroke: red });
@@ -157,7 +207,7 @@ export function elevation(d: Drill, s: WallSide, w: number, h: number, len: (mm:
     return out;
   }
   line({ x: hx, y: hy }, { x: xv + (side > 0 ? 1.5 : -1.5) * f, y: hy }, red, 0.2 * f, true);
-  arrows({ x: xv, y: hy }, { x: xv, y: y0 }, len(d.height), true);
+  arrows({ x: xv, y: hy }, { x: xv, y: y0 }, len(s.height), true);
   out.push({ k: "circle", x: hx, y: hy, r, fill: "#ffffff", stroke: red, sw: 0.6 * f });
   line({ x: hx - r - 1.2 * f, y: hy }, { x: hx + r + 1.2 * f, y: hy }, red, 0.25 * f);
   line({ x: hx, y: hy - r - 1.2 * f }, { x: hx, y: hy + r + 1.2 * f }, red, 0.25 * f);

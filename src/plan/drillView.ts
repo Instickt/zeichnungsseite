@@ -3,7 +3,7 @@ import "./drill.css";
 import { loadBrand } from "../branding";
 import { drawBrandInBox } from "../brandPdf";
 import { jsPDF, loadPdf } from "../pdf";
-import { drills, elevation, keyPlan, type Drill, type Ink } from "./drillPlan";
+import { drills, elevation, keyPlan, setDrillBit, type Drill, type Ink } from "./drillPlan";
 import type { PlanEditor } from "./editor";
 import type { PlanPage } from "./model";
 import { planFilename } from "./storage";
@@ -45,6 +45,7 @@ function facts(d: Drill): string[] {
   const n = d.lines.length;
   return [d.bit ? `Bohrer Ø ${formatPlanNumber(d.bit, "mm")} mm` : "Bohrer: noch nicht eingetragen", `Wand ${cm(d.thickness)} dick`, n > 1 ? `${n} Leitungen gehen durch` : "1 Leitung geht durch"];
 }
+const slantText = (d: Drill): string => `Die Leitung geht schräg durch die Wand. Die Löcher auf beiden Seiten sind um ${cm(d.slant)} versetzt.`;
 /** Was nur der Mensch vor Ort wissen kann */
 const NOTE = "Maße aus dem Plan, vor dem Bohren an der Wand nachmessen. Höhe ab Fußboden der Ebene, nicht ab Gelände. Leitungen in der Wand, Statik und Brandschutz prüft das Programm nicht.";
 
@@ -66,7 +67,7 @@ export async function drillPdf(name: string, pages: { page: PlanPage; list: Dril
       toPdf(doc, elevation(d, s, 138, 92, cm), 14, y + 3); toPdf(doc, keyPlan(page, d, s, 38, 38), 154, y + 6);
       doc.setTextColor("#555555"); doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.text("Hier stehst du", 173, y + 47, { align: "center" });
     });
-    doc.setTextColor("#333333"); doc.setFontSize(9); doc.text(doc.splitTextToSize(NOTE, 174) as string[], 18, 272);
+    doc.setTextColor("#333333"); doc.setFontSize(9); doc.text(doc.splitTextToSize((d.slant ? `${slantText(d)} ` : "") + NOTE, 174) as string[], 18, 272);
   }
   return doc.output("blob");
 }
@@ -85,7 +86,7 @@ export function setupDrillDialog(env: DrillEnv): { open: () => void } {
     const at = side.get(d.key) ?? 0, s = d.sides[at], page = editor.page;
     const tab = (i: number) => { const b = el("button", { type: "button", "aria-pressed": String(i === at), "data-side": String(i), text: d.sides[i].name }); b.addEventListener("click", () => { side.set(d.key, i); render(); }); return b; };
     const pic = el("div", { class: "pl-drill-pic" }), map = el("div", { class: "pl-drill-map" });
-    pic.innerHTML = toSvg(elevation(d, s, 520, 330, cm), 520, 330, `Wand ${s.name}: Mitte ${cm(s.left)} von links, ${cm(s.right)} von rechts, ${d.height === null ? "Höhe offen" : `${cm(d.height)} über Fußboden`}`);
+    pic.innerHTML = toSvg(elevation(d, s, 520, 330, cm), 520, 330, `Wand ${s.name}: Mitte ${cm(s.left)} von links, ${cm(s.right)} von rechts, ${s.height === null ? "Höhe offen" : `${cm(s.height)} über Fußboden`}`);
     map.innerHTML = toSvg(keyPlan(page, d, s, 130, 130), 130, 130, "Lage der Wand im Grundriss") + "<span>Hier stehst du</span>";
     const inp = el("input", { type: "text", inputmode: "decimal", id: `pl-drill-bit-${d.no}`, placeholder: "z. B. 65", "aria-label": `Bohrer für Durchbruch ${d.no} in mm` });
     inp.value = d.bit ? formatPlanNumber(d.bit, "mm") : ""; inp.disabled = env.readOnly();
@@ -93,7 +94,7 @@ export function setupDrillDialog(env: DrillEnv): { open: () => void } {
       const t = inp.value.trim(), r = t ? parsePlanLength(t, "mm") : null;
       if (r && (!r.ok || r.mm <= 0)) { inp.setCustomValidity("Bitte eine Zahl in mm eingeben"); inp.reportValidity(); return; }
       inp.setCustomValidity("");
-      editor.commit("Bohrer eintragen", (_p) => { const pg = editor.page, m = { ...(pg.drillBits ?? {}) }; if (r?.ok) m[d.key] = r.mm; else delete m[d.key]; if (Object.keys(m).length) pg.drillBits = m; else delete pg.drillBits; });
+      editor.commit("Bohrer eintragen", () => setDrillBit(editor.page, d, r?.ok ? r.mm : null));
       render();
     });
     const lines = d.lines.map((l) => { const e = page.elements.find((x) => x.id === l.lineId); const dia = e && e.type === "pipe" ? e.diameter : null; return dia ? `Ø ${dia.toLocaleString("de-DE", { maximumFractionDigits: 2 })} mm` : "Größe offen"; });
@@ -101,8 +102,9 @@ export function setupDrillDialog(env: DrillEnv): { open: () => void } {
       el("div", { class: "pl-drill-top" }, el("h3", { text: `Wanddurchbruch ${d.no}` }), el("div", { class: "pl-drill-sides", role: "group", "aria-label": "Wandseite" }, tab(0), tab(1))),
       el("div", { class: "pl-drill-row" }, pic, map),
       el("ul", { class: "pl-drill-nums" },
-        ...[["von links", cm(s.left)], ["von rechts", cm(s.right)], ["über Fußboden", d.height === null ? "offen" : cm(d.height)], ["Wanddicke", cm(d.thickness)]].map(([a, b]) => el("li", {}, el("b", { text: b }), el("span", { text: a })))),
-      d.height === null ? el("p", { class: "pl-drill-warn", text: "Bei der Leitung ist keine Höhe eingetragen. Tipp sie im Plan an und trag die Höhe ein, dann steht sie hier." }) : "",
+        ...[["von links", cm(s.left)], ["von rechts", cm(s.right)], ["über Fußboden", s.height === null ? "offen" : cm(s.height)], ["Wanddicke", cm(d.thickness)]].map(([a, b]) => el("li", {}, el("b", { text: b }), el("span", { text: a })))),
+      s.height === null ? el("p", { class: "pl-drill-warn", text: "Bei der Leitung ist keine Höhe eingetragen. Tipp sie im Plan an und trag die Höhe ein, dann steht sie hier." }) : "",
+      d.slant ? el("p", { class: "pl-drill-warn", text: slantText(d) }) : "",
       el("div", { class: "pl-drill-bit" }, el("label", { for: inp.id, text: "Bohrer Ø in mm" }), inp, el("span", { text: `${d.lines.length > 1 ? `${d.lines.length} Leitungen` : "1 Leitung"} im Plan: ${lines.join(", ")}` })));
   }
 
