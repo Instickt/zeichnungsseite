@@ -2,7 +2,9 @@
 import { Viewport, type Point } from "../viewport";
 import { pointInPolygon } from "../plan/polygon";
 import { colorsOf, defOf, itemName, opsOf, shapeKey } from "./catalog";
-import { axis, dist, floorHoles, inRoom, isStair, itemLocal, itemQuad, itemWorld, level, onWall, openingSpans, rad, roofFaces, roofWorld, segDist, stair, wallQuad, type Level, type Room } from "./geo";
+import { polygonArea } from "../plan/polygon";
+import { arcOf } from "./ops";
+import { axis, contours, hillCenter, hilly, dist, floorHoles, inRoom, isStair, itemLocal, itemQuad, itemWorld, level, onWall, openingSpans, rad, roofFaces, roofWorld, segDist, stair, wallQuad, type Level, type Room } from "./geo";
 import { footprint, type Foot } from "./kit";
 import { mix, parseMat, picture, shade } from "./materials";
 import { ZONE, below, elevation, storeyOf, wallLen, type Dim, type House, type Item, type Opening, type Wall, type Zone } from "./model";
@@ -14,10 +16,12 @@ export interface Snap { x: number; y: number; kind: "ecke" | "linie" | "wand" | 
 export interface Ghost { walls?: Wall[]; items?: Item[]; opening?: { wall: Wall; o: Opening }; poly?: Point[]; closed?: boolean; dims?: Dim[]; snap?: Snap | null; guides?: [Point, Point][]; bad?: boolean; color?: string; text?: { at: Point; text: string }[] }
 export interface PlanOpts { floor: boolean; dims: boolean; items: boolean; lines: boolean; below: boolean; grid: boolean; roof: boolean; stamps: boolean }
 export interface PlanState { storey: string; sel: ReadonlySet<string>; room: string | null; hover: string | null; bad: ReadonlySet<string>; opts: PlanOpts; images: Map<string, HTMLImageElement>; ghost: Ghost | null; people?: ReadonlyMap<string, Walker>; marks?: { at: Point; n: number }[]; paper?: boolean }
-export type Handle = { kind: "a" | "b" | "rot" | "size" | "pt" | "mid" | "w0" | "w1" | "scale"; i?: number; at: Point };
+export type Handle = { kind: "a" | "b" | "rot" | "size" | "pt" | "mid" | "w0" | "w1" | "scale" | "bend"; i?: number; at: Point };
 export type Hit2 = { kind: "handle"; id: string; handle: Handle } | { kind: "item" | "opening" | "wall" | "zone" | "dim" | "label" | "roof" | "underlay" | "line"; id: string } | { kind: "room"; id: string; room: Room };
 
 export const meters = (mm: number): string => (Math.abs(mm) >= 995 ? (mm / 1000).toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: Math.round(mm) % 10 ? 3 : 2 }) : (mm / 10).toLocaleString("de-DE", { maximumFractionDigits: 1 }));
+/** Höhe über dem Fußboden vom Erdgeschoss, wie im Bauplan mit ± */
+export const height = (mm: number): string => `${Math.abs(mm) < 5 ? "±" : mm > 0 ? "+" : "−"}${(Math.abs(mm) / 1000).toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 export const m2 = (a: number): string => a.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const feet = new Map<string, Foot[]>();
 export const footOf = (h: House, it: Item): Foot[] => { const k = shapeKey(it); let f = feet.get(k); if (!f) { f = footprint(opsOf(h, it), Math.max(16, Math.min(it.w, it.d) / 22)); if (feet.size > 1500) feet.clear(); feet.set(k, f); } return f; };
@@ -53,7 +57,8 @@ export class Plan2 {
     if (s.opts.grid && !s.paper) { const st = [100, 500, 1000, 5000, 10000, 50000].find((q) => q * S >= 14) ?? 100000, a = vp.toWorld({ x: 0, y: H }), b = vp.toWorld({ x: W, y: 0 }); for (const big of [false, true]) { g.beginPath(); for (let i = Math.ceil(a.x / st); i * st <= b.x; i++) if ((i % 5 === 0) === big) { const q = Math.round(to({ x: i * st, y: 0 }).x) + 0.5; g.moveTo(q, 0); g.lineTo(q, H); } for (let i = Math.ceil(a.y / st); i * st <= b.y; i++) if ((i % 5 === 0) === big) { const q = Math.round(to({ x: 0, y: i * st }).y) + 0.5; g.moveTo(0, q); g.lineTo(W, q); } g.strokeStyle = big ? "rgba(255,255,255,.075)" : "rgba(255,255,255,.032)"; g.lineWidth = 1; g.stroke(); } }
     for (const u of h.underlays) if (u.storey === s.storey) { const im = s.images.get(u.asset), a = to({ x: u.x, y: u.y }); if (im?.complete && im.naturalWidth) { g.globalAlpha = u.op; g.drawImage(im, a.x, a.y, u.w * u.k * S, u.h * u.k * S); g.globalAlpha = 1; } if (s.sel.has(u.id)) { g.strokeStyle = "#36a3ff"; g.lineWidth = 2; g.strokeRect(a.x, a.y, u.w * u.k * S, u.h * u.k * S); } }
     const lv = level(h, s.storey), low = below(h, s.storey);
-    for (const z of h.zones) if (z.storey === s.storey) this.zone(g, z, vp, k, to, path);
+    if (s.storey === h.ground) this.land(g, h, s, vp, to);
+    for (const z of h.zones) if (z.storey === s.storey && z.type === "grundstueck") this.plot(g, z, s, S, to, path); else if (z.storey === s.storey) this.zone(g, z, vp, k, to, path);
     if (s.opts.below && low) { g.beginPath(); for (const P of level(h, low.id).outline) path(P); g.strokeStyle = "rgba(120,170,220,.55)"; g.setLineDash([7, 5]); g.lineWidth = 1.2; g.stroke(); g.setLineDash([]); }
     // Böden
     for (const r of lv.rooms) { g.beginPath(); path(r.pts); for (const q of r.holes) path(q); g.fillStyle = s.opts.floor ? this.pattern(g, r.info?.floor ?? h.floor, vp, k) : s.paper ? "#fff" : "#f3f4f3"; g.fill("evenodd"); if (s.opts.floor) { g.fillStyle = "rgba(255,255,255,.2)"; g.fill("evenodd"); } if (s.room === r.key || s.hover === r.key) { g.fillStyle = s.room === r.key ? "rgba(54,163,255,.26)" : "rgba(54,163,255,.1)"; g.fill("evenodd"); if (s.room === r.key) { g.strokeStyle = "#36a3ff"; g.lineWidth = 2.5; g.stroke(); } } }
@@ -72,6 +77,18 @@ export class Plan2 {
     if (s.ghost) this.ghost(g, h, s.ghost, vp, k, to, path, S);
     this.selection(g, h, s, to, path);
     for (const m of s.marks ?? []) { const q = to(m.at); g.beginPath(); g.arc(q.x, q.y, 11, 0, 7); g.fillStyle = "#e5372b"; g.fill(); g.strokeStyle = "#fff"; g.lineWidth = 2; g.stroke(); g.fillStyle = "#fff"; g.font = "700 12px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(m.n > 1 ? String(m.n) : "!", q.x, q.y + 0.5); }
+  }
+  /** Höhenlinien und gemessene Punkte */
+  private lines2: { k: string; L: ReturnType<typeof contours> } | null = null;
+  private land(g: CanvasRenderingContext2D, h: House, s: PlanState, vp: Viewport, to: (p: Point) => Point): void {
+    if (!hilly(h)) return; const a = vp.toWorld({ x: 0, y: vp.height }), b = vp.toWorld({ x: vp.width, y: 0 }), q = Math.max(2000, (b.x - a.x) / 6), box = { x0: Math.floor(a.x / q) * q, y0: Math.floor(a.y / q) * q, x1: Math.ceil(b.x / q) * q, y1: Math.ceil(b.y / q) * q }, k = JSON.stringify([box, h.slope, h.spots, h.terrain, hillCenter(h)]); if (this.lines2?.k !== k) this.lines2 = { k, L: contours(h, box) };
+    g.strokeStyle = s.paper ? "#a9825a" : "rgba(214,170,116,.6)"; g.lineWidth = 1; for (const { z, seg } of this.lines2.L) { g.beginPath(); for (const [p, r] of seg) { const u = to(p), v = to(r); g.moveTo(u.x, u.y); g.lineTo(v.x, v.y); } g.stroke(); const m = to(seg[Math.floor(seg.length / 2)][0]); this.halo(g, height(z), m.x, m.y, 10, s.paper ? "#7a5a36" : "#e8c79a", s.paper ? "#fff" : "rgba(18,21,24,.9)", 500); }
+    for (const p of h.spots) { const u = to(p); g.beginPath(); g.moveTo(u.x, u.y); g.lineTo(u.x - 5, u.y - 9); g.lineTo(u.x + 5, u.y - 9); g.closePath(); g.fillStyle = "#ffb02e"; g.fill(); this.halo(g, height(p.z), u.x, u.y - 18, 11, s.paper ? "#1c1f22" : "#ffd38a", s.paper ? "#fff" : "rgba(18,21,24,.9)", 700); }
+  }
+  private plot(g: CanvasRenderingContext2D, z: Zone, s: PlanState, S: number, to: (p: Point) => Point, path: (P: Point[], c?: boolean) => void): void {
+    const on = s.sel.has(z.id); g.beginPath(); path(z.pts); if (!s.paper) { g.fillStyle = "rgba(120,190,120,.07)"; g.fill(); } g.setLineDash([14, 4, 3, 4]); g.strokeStyle = on ? "#36a3ff" : "#e5533d"; g.lineWidth = on ? 2.6 : 1.8; g.stroke(); g.setLineDash([]);
+    z.pts.forEach((a, i) => { const c = z.pts[(i + 1) % z.pts.length], L = dist(a, c), u = to(a), v = to(c); g.beginPath(); g.arc(u.x, u.y, 3.4, 0, 7); g.fillStyle = "#fff"; g.fill(); g.lineWidth = 1.4; g.stroke(); if (L * S > 70) this.halo(g, `${meters(L)} m${z.roads?.includes(i) ? " · Straße" : ""}`, (u.x + v.x) / 2, (u.y + v.y) / 2, 11, s.paper ? "#8e2f20" : "#ffb3a5", s.paper ? "#fff" : "rgba(18,21,24,.9)", 600); });
+    const Y = Math.max(...z.pts.map((p) => p.y)), t = to(z.pts.find((p) => p.y === Y)!); this.halo(g, `${z.name || "Grundstück"} ${m2(polygonArea(z.pts))} m²`, t.x, t.y - 16, 12, s.paper ? "#8e2f20" : "#ffb3a5", s.paper ? "#fff" : "rgba(18,21,24,.9)", 700);
   }
   private zone(g: CanvasRenderingContext2D, z: Zone, vp: Viewport, k: number, to: (p: Point) => Point, path: (P: Point[], c?: boolean) => void): void {
     const line = ZONE[z.type].line, col = parseMat(z.mat).color; g.beginPath(); path(z.pts, !line);
@@ -159,7 +176,7 @@ export class Plan2 {
   }
   /** Griffe zum Ziehen für die Auswahl */
   handles(h: House, s: PlanState): { id: string; handle: Handle }[] {
-    if (s.sel.size !== 1) return []; const id = [...s.sel][0], out: { id: string; handle: Handle }[] = [], w = h.walls.find((x) => x.id === id); if (w) return [{ id, handle: { kind: "a", at: w.a } }, { id, handle: { kind: "b", at: w.b } }];
+    const A = arcOf(h, s.sel); if (A && !A.ring && A.chain[0].storey === s.storey && A.chain[0].type !== "trenner") { const id = A.chain[0].id; return [{ id, handle: { kind: "a", at: A.a } }, { id, handle: { kind: "b", at: A.b } }, { id, handle: { kind: "bend", at: A.mid } }]; } if (s.sel.size !== 1) return []; const id = [...s.sel][0], out: { id: string; handle: Handle }[] = [], w = h.walls.find((x) => x.id === id); if (w) return [{ id, handle: { kind: "a", at: w.a } }, { id, handle: { kind: "b", at: w.b } }];
     const it = h.items.find((x) => x.id === id && x.storey === s.storey); if (it && !defOf(h, it.def).person) { const r = 24 / this.vp.scale; return [{ id, handle: { kind: "rot", at: itemWorld(it, { x: 0, y: -it.d / 2 - r }) } }, { id, handle: { kind: "size", at: itemWorld(it, { x: it.w / 2, y: it.d / 2 }) } }]; }
     const z = h.zones.find((x) => x.id === id); if (z) { z.pts.forEach((p, i) => out.push({ id, handle: { kind: "pt", i, at: p } })); const n = ZONE[z.type].line ? z.pts.length - 1 : z.pts.length; for (let i = 0; i < n; i++) { const a = z.pts[i], b = z.pts[(i + 1) % z.pts.length]; if (dist(a, b) * this.vp.scale > 60) out.push({ id, handle: { kind: "mid", i, at: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } } }); } return out; }
     const o = h.openings.find((x) => x.id === id), ow = o && h.walls.find((x) => x.id === o.wall); if (o && ow) return [{ id, handle: { kind: "w0", at: onWall(ow, o.s - o.w / 2) } }, { id, handle: { kind: "w1", at: onWall(ow, o.s + o.w / 2) } }];
@@ -169,7 +186,7 @@ export class Plan2 {
     const mark = (P: Point[], id: string) => { const sel = s.sel.has(id), bad = s.bad.has(id), hov = s.hover === id; if (!sel && !bad && !hov) return; g.beginPath(); path(P); if (sel || hov) { g.fillStyle = sel ? "rgba(54,163,255,.24)" : "rgba(54,163,255,.12)"; g.fill(); } else { g.fillStyle = "rgba(229,55,43,.16)"; g.fill(); } g.strokeStyle = bad ? "#ff4b3e" : "#36a3ff"; g.lineWidth = sel ? 2.4 : bad ? 2 : 1.3; g.stroke(); };
     for (const w of h.walls) if (w.storey === s.storey) mark(wallQuad(w), w.id); for (const i of h.items) { const p = s.people?.get(i.id); if ((p?.storey ?? i.storey) === s.storey) mark(itemQuad(p ? { ...i, x: p.x, y: p.y, rot: p.rot } : i), i.id); }
     for (const o of h.openings) { const w = h.walls.find((x) => x.id === o.wall); if (w?.storey === s.storey) mark(wallQuad(w, o.s - o.w / 2, o.s + o.w / 2, w.t + 40), o.id); } for (const z of h.zones) if (z.storey === s.storey && !ZONE[z.type].line) mark(z.pts, z.id); else if (s.sel.has(z.id)) { g.beginPath(); path(z.pts, false); g.strokeStyle = "#36a3ff"; g.lineWidth = 3; g.stroke(); }
-    if (s.paper) return; for (const { handle: q } of this.handles(h, s)) { const p = to(q.at); g.beginPath(); if (q.kind === "mid") { g.arc(p.x, p.y, 5, 0, 7); g.fillStyle = "rgba(54,163,255,.5)"; } else if (q.kind === "rot") { g.arc(p.x, p.y, 9, 0, 7); g.fillStyle = "#36a3ff"; } else { g.rect(p.x - 6, p.y - 6, 12, 12); g.fillStyle = "#fff"; } g.fill(); g.strokeStyle = q.kind === "rot" || q.kind === "mid" ? "#fff" : "#1478d4"; g.lineWidth = 2; g.stroke(); if (q.kind === "rot") { g.beginPath(); g.arc(p.x, p.y, 4, -2.4, 1.6); g.strokeStyle = "#fff"; g.lineWidth = 1.6; g.stroke(); } }
+    if (s.paper) return; for (const { handle: q } of this.handles(h, s)) { const p = to(q.at); g.beginPath(); if (q.kind === "bend") { g.arc(p.x, p.y, 8, 0, 7); g.fillStyle = "#ffb02e"; } else if (q.kind === "mid") { g.arc(p.x, p.y, 5, 0, 7); g.fillStyle = "rgba(54,163,255,.5)"; } else if (q.kind === "rot") { g.arc(p.x, p.y, 9, 0, 7); g.fillStyle = "#36a3ff"; } else { g.rect(p.x - 6, p.y - 6, 12, 12); g.fillStyle = "#fff"; } g.fill(); g.strokeStyle = q.kind === "rot" || q.kind === "mid" || q.kind === "bend" ? "#fff" : "#1478d4"; g.lineWidth = 2; g.stroke(); if (q.kind === "rot") { g.beginPath(); g.arc(p.x, p.y, 4, -2.4, 1.6); g.strokeStyle = "#fff"; g.lineWidth = 1.6; g.stroke(); } }
   }
 
   /* ---------- Finden ---------- */
@@ -185,7 +202,7 @@ export class Plan2 {
     if (s.opts.lines) for (const l of h.lines) for (let i = 1; i < l.pts.length; i++) if (segDist(p, { x: l.pts[i - 1][0], y: l.pts[i - 1][1] }, { x: l.pts[i][0], y: l.pts[i][1] }) < l.w / 2 + t / 2) return { kind: "line", id: l.id };
     for (const d of h.dims) if (d.storey === s.storey && !no(d.id)) { const L = dist(d.a, d.b) || 1, n = { x: (-(d.b.y - d.a.y) / L) * d.off, y: ((d.b.x - d.a.x) / L) * d.off }; if (segDist(p, { x: d.a.x + n.x, y: d.a.y + n.y }, { x: d.b.x + n.x, y: d.b.y + n.y }) < t) return { kind: "dim", id: d.id }; }
     const r = level(h, s.storey).rooms.find((q) => inRoom(q, p)); if (r) return { kind: "room", id: r.key, room: r };
-    for (const z of [...h.zones].reverse()) if (z.storey === s.storey && !no(z.id)) { if (ZONE[z.type].line ? z.pts.some((a, i) => i && segDist(p, z.pts[i - 1], a) < Math.max(t, z.type === "hecke" ? 350 : 60)) : pointInPolygon(p, z.pts)) return { kind: "zone", id: z.id }; }
+    for (const z of [...h.zones].reverse()) if (z.storey === s.storey && !no(z.id)) { if (z.type === "grundstueck" ? z.pts.some((a, i) => segDist(p, a, z.pts[(i + 1) % z.pts.length]) < Math.max(t, 80)) : ZONE[z.type].line ? z.pts.some((a, i) => i && segDist(p, z.pts[i - 1], a) < Math.max(t, z.type === "hecke" ? 350 : 60)) : pointInPolygon(p, z.pts)) return { kind: "zone", id: z.id }; }
     if (s.opts.roof) for (const q of h.roofs) if (q.storey === s.storey && !no(q.id) && roofFaces(q).some((f) => f.pts.some((a, i) => segDist(p, roofWorld(q, a), roofWorld(q, f.pts[(i + 1) % f.pts.length])) < t))) return { kind: "roof", id: q.id };
     for (const u of h.underlays) if (u.storey === s.storey && !no(u.id) && p.x > u.x && p.x < u.x + u.w * u.k && p.y < u.y && p.y > u.y - u.h * u.k) return { kind: "underlay", id: u.id };
     return null;

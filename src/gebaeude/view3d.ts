@@ -7,7 +7,7 @@ import { unpackTriangles } from "../ownPartMesh";
 import type { Point } from "../viewport";
 import { buildGround, buildLines, buildStorey, hitAt, setDoor, type Built, type Hit, special } from "./build3d";
 import { CATALOG, colorsOf, defOf, figure, opsOf, shapeKey, type Body, partVersion } from "./catalog";
-import { isStair, itemWorld, level, onWall, stair } from "./geo";
+import { hilly, itemBase, lift, terrainZ, isStair, itemWorld, level, onWall, stair } from "./geo";
 import { geometryOf, materialOf, surface, type Geo } from "./mesh";
 import { elevation, storeyOf, type House, type Item } from "./model";
 import type { Crowd } from "./people";
@@ -73,17 +73,18 @@ export class View3 {
     this.h = h; const old = this.s; this.s = s; const ai = h.storeys.findIndex((x) => x.id === s.active), ids = new Set(h.storeys.map((x) => x.id)); let changed = !old || old.mode !== s.mode || old.active !== s.active || old.lines !== s.lines;
     for (const [id, x] of this.storeys) if (!ids.has(id)) { this.drop(x); this.storeys.delete(id); changed = true; }
     const parts = h.parts.map((p) => p.id + partVersion(p.id)).join();
+    const g0 = h.storeys.findIndex((x) => x.id === h.ground), tall = h.storeys.length > 14;
     h.storeys.forEach((st, i) => {
       if (only && st.id !== only && this.storeys.has(st.id)) return;
       const cut = s.mode === "schnitt" && i === ai ? 1150 : Infinity, wIds = new Set(h.walls.filter((w) => w.storey === st.id).map((w) => w.id)), near = h.storeys.slice(Math.max(0, i - 1), i + 2).map((x) => x.id);
-      const key = JSON.stringify([cut === Infinity ? 0 : cut, h.storeys, h.ground, h.terrain, h.walls.filter((w) => near.includes(w.storey)), h.openings.filter((o) => wIds.has(o.wall)), h.rooms.filter((r) => r.storey === st.id), h.roofs.filter((r) => r.storey === st.id), h.zones.filter((z) => z.storey === st.id), h.items.filter((x) => near.includes(x.storey) && isStair(x.def)), h.ext, h.int, h.floor, h.ceil]);
+      const key = JSON.stringify([cut === Infinity ? 0 : cut, h.storeys.slice(Math.max(0, i - 1), i + 2), elevation(h, st.id), h.ground, h.terrain, i === g0 && hilly(h) ? [h.slope, h.spots] : 0, h.walls.filter((w) => near.includes(w.storey)), h.openings.filter((o) => wIds.has(o.wall)), h.rooms.filter((r) => r.storey === st.id), h.roofs.filter((r) => r.storey === st.id), h.zones.filter((z) => z.storey === st.id), h.items.filter((x) => near.includes(x.storey) && isStair(x.def)), h.ext, h.int, h.floor, h.ceil]);
       let x = this.storeys.get(st.id);
       if (!x || x.key !== key) { const items = x?.items ?? new THREE.Group(); if (x) { this.scene.remove(x.b.group); x.b.dispose(); } const b = buildStorey(h, st.id, cut); x = { key, b, items, itemKey: x?.itemKey ?? "" }; this.storeys.set(st.id, x); this.scene.add(b.group, items); changed = true; }
-      const its = h.items.filter((q) => q.storey === st.id && !defOf(h, q.def).person), ik = JSON.stringify([its, elevation(h, st.id), parts]);
+      const its = h.items.filter((q) => q.storey === st.id && !defOf(h, q.def).person), ik = JSON.stringify([its, elevation(h, st.id), parts, i === g0 && hilly(h) ? [h.terrain, h.slope, h.spots, h.walls.filter((w) => w.storey === st.id)] : 0]);
       if (x.itemKey !== ik) { x.itemKey = ik; this.fillItems(h, x.items, its, elevation(h, st.id)); changed = true; }
-      const on = s.mode === "haus" || i <= ai; x.b.group.visible = x.items.visible = on; x.b.roof.visible = s.mode === "haus"; x.b.cap.visible = s.mode === "haus" ? i === h.storeys.length - 1 : i === ai; x.b.ceil.visible = s.mode === "haus" || i < ai;
+      const on = s.mode === "haus" || i <= ai; x.b.group.visible = on; /* Hochhaus: Möbel nur in der Nähe des gewählten Geschosses, sonst wird es zäh */ x.items.visible = on && (!tall || Math.abs(i - ai) < 4 || i === g0); x.b.roof.visible = s.mode === "haus"; x.b.cap.visible = s.mode === "haus" ? i === h.storeys.length - 1 : i === ai; x.b.ceil.visible = s.mode === "haus" || i < ai;
     });
-    const gk = JSON.stringify([h.terrain, h.lawn, h.walls.filter((w) => w.storey === h.ground), h.zones, h.ground, h.items.length]);
+    const gk = JSON.stringify([h.terrain, h.slope, h.spots, h.lawn, h.walls.filter((w) => w.storey === h.ground), h.zones, h.ground, h.items.length]);
     if (gk !== this.groundKey && !only) { this.groundKey = gk; if (this.ground) { this.scene.remove(this.ground); this.ground.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose()); } this.ground = buildGround(h); this.scene.add(this.ground); changed = true; }
     this.ground!.visible = s.mode === "haus" || ai >= h.storeys.findIndex((x) => x.id === h.ground);
     const lk = JSON.stringify(h.lines); if (lk !== this.lineKey) { this.lineKey = lk; if (this.lines) { this.scene.remove(this.lines); this.lines.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose()); } this.lines = buildLines(h); this.scene.add(this.lines); changed = true; } this.lines!.visible = s.lines;
@@ -95,7 +96,7 @@ export class View3 {
     for (const c of to.children) (c as THREE.InstancedMesh).dispose?.(); to.clear();
     const by = new Map<string, Item[]>(); for (const i of its) { const k = shapeKey(i); by.set(k, [...(by.get(k) ?? []), i]); }
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 0, 1), one = new THREE.Vector3(1, 1, 1);
-    for (const l of by.values()) for (const [cls, g] of itemGeo(h, l[0])) { const mesh = new THREE.InstancedMesh(g, cls === "muster" ? surface(l[0].mat ?? defOf(h, l[0].def).mat ?? "teppich:natur") : materialOf(cls), l.length); l.forEach((it, i) => mesh.setMatrixAt(i, m.compose(new THREE.Vector3(it.x, it.y, z + it.z + (cls === "muster" ? 2 : 0)), q.setFromAxisAngle(up, (it.rot * Math.PI) / 180), one))); mesh.castShadow = cls !== "glas" && cls !== "muster"; mesh.receiveShadow = cls !== "glas"; mesh.userData = { items: l.map((x) => x.id) }; mesh.computeBoundingSphere(); to.add(mesh); }
+    for (const l of by.values()) for (const [cls, g] of itemGeo(h, l[0])) { const mesh = new THREE.InstancedMesh(g, cls === "muster" ? surface(l[0].mat ?? defOf(h, l[0].def).mat ?? "teppich:natur") : materialOf(cls), l.length); l.forEach((it, i) => mesh.setMatrixAt(i, m.compose(new THREE.Vector3(it.x, it.y, z + it.z + lift(h, it) + (cls === "muster" ? 2 : 0)), q.setFromAxisAngle(up, (it.rot * Math.PI) / 180), one))); mesh.castShadow = cls !== "glas" && cls !== "muster"; mesh.receiveShadow = cls !== "glas"; mesh.userData = { items: l.map((x) => x.id) }; mesh.computeBoundingSphere(); to.add(mesh); }
   }
   /** Sonne nach Nordrichtung, Monat und Uhrzeit (Sonnenzeit) */
   private light(h: House, s: ViewState): void {
@@ -118,14 +119,14 @@ export class View3 {
   retint(): void { if (this.h && this.s) { this.light(this.h, this.s); this.need(); } }
   private mark(h: House, s: ViewState): void {
     this.marks.traverse((o) => { if (o instanceof THREE.Mesh || o instanceof THREE.LineSegments) o.geometry.dispose(); }); this.marks.clear();
-    const box = (it: Item, color: string) => { const g = new THREE.EdgesGeometry(new THREE.BoxGeometry(it.w + 30, it.d + 30, it.h + 30)), l = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color, depthTest: false, transparent: true })); const w = this.crowd.walkers.get(it.id); l.position.set(w?.x ?? it.x, w?.y ?? it.y, (w?.z ?? elevation(h, it.storey) + it.z) + it.h / 2); l.rotation.z = ((w?.rot ?? it.rot) * Math.PI) / 180; l.renderOrder = 9; l.userData.item = it.id; this.marks.add(l); };
+    const box = (it: Item, color: string) => { const g = new THREE.EdgesGeometry(new THREE.BoxGeometry(it.w + 30, it.d + 30, it.h + 30)), l = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color, depthTest: false, transparent: true })); const w = this.crowd.walkers.get(it.id); l.position.set(w?.x ?? it.x, w?.y ?? it.y, (w?.z ?? itemBase(h, it)) + it.h / 2); l.rotation.z = ((w?.rot ?? it.rot) * Math.PI) / 180; l.renderOrder = 9; l.userData.item = it.id; this.marks.add(l); };
     for (const it of h.items) if (s.sel.has(it.id)) box(it, "#36a3ff"); else if (s.bad.has(it.id)) box(it, "#ff4b3e");
     for (const w of h.walls) if (s.sel.has(w.id)) { const H = w.h ?? storeyOf(h, w.storey).h, a = onWall(w, 0), b = onWall(w, Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y)), m = new THREE.Mesh(new THREE.BoxGeometry(Math.hypot(b.x - a.x, b.y - a.y) + 12, w.t + 24, H + 12), new THREE.MeshBasicMaterial({ color: "#36a3ff", transparent: true, opacity: 0.22, depthWrite: false })); m.position.set((a.x + b.x) / 2, (a.y + b.y) / 2, elevation(h, w.storey) + H / 2); m.rotation.z = Math.atan2(b.y - a.y, b.x - a.x); this.marks.add(m); }
     for (const [ids, color] of [[s.sel, "#36a3ff"], [s.bad, "#ff4b3e"]] as const) for (const o of h.openings) { if (!ids.has(o.id)) continue; const w = h.walls.find((x) => x.id === o.wall); if (!w) continue; const p = onWall(w, o.s), l = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(o.w + 60, w.t + 80, o.h + 60)), new THREE.LineBasicMaterial({ color, depthTest: false })); l.position.set(p.x, p.y, elevation(h, w.storey) + o.sill + o.h / 2); l.rotation.z = Math.atan2(w.b.y - w.a.y, w.b.x - w.a.x); l.renderOrder = 9; this.marks.add(l); }
   }
   /** Vorschau beim Einsetzen */
   preview(it: Item | null, bad = false): void {
-    if (this.ghost) { this.scene.remove(this.ghost); this.ghost = null; } if (it && this.h) { const g = new THREE.Group(); for (const [, x] of itemGeo(this.h, it)) g.add(new THREE.Mesh(x, new THREE.MeshStandardMaterial({ color: bad ? "#ff5a4d" : "#5fb8ff", transparent: true, opacity: 0.62, depthWrite: false }))); g.position.set(it.x, it.y, elevation(this.h, it.storey) + it.z); g.rotation.z = (it.rot * Math.PI) / 180; this.scene.add(g); this.ghost = g; } this.need();
+    if (this.ghost) { this.scene.remove(this.ghost); this.ghost = null; } if (it && this.h) { const g = new THREE.Group(); for (const [, x] of itemGeo(this.h, it)) g.add(new THREE.Mesh(x, new THREE.MeshStandardMaterial({ color: bad ? "#ff5a4d" : "#5fb8ff", transparent: true, opacity: 0.62, depthWrite: false }))); g.position.set(it.x, it.y, itemBase(this.h, it)); g.rotation.z = (it.rot * Math.PI) / 180; this.scene.add(g); this.ghost = g; } this.need();
   }
 
   /* ---------- Personen und Türen ---------- */
@@ -157,7 +158,7 @@ export class View3 {
     if (t) w.yaw += t * dt * 1.9; if (!f && !r) { if (t) this.placeEye(); return !!t; }
     const v = (k.has("shift") ? 4200 : 2100) * dt, l = Math.max(1, Math.hypot(f, r)), dx = ((Math.sin(w.yaw) * f + Math.cos(w.yaw) * r) / l) * v, dy = ((Math.cos(w.yaw) * f - Math.sin(w.yaw) * r) / l) * v, n = this.crowd.map, i = h.storeys.findIndex((s) => s.id === w.storey), can = (x: number, y: number) => this.onStair(x, y, w.z) !== null || !n || n.isFree(i, { x, y });
     if (can(w.x + dx, w.y + dy) || !can(w.x, w.y)) { w.x += dx; w.y += dy; } else if (can(w.x + dx, w.y)) w.x += dx; else if (can(w.x, w.y + dy)) w.y += dy;
-    const z = this.onStair(w.x, w.y, w.z); if (z !== null) { w.z = z; } else w.z = elevation(h, w.storey) + (this.outside(w) ? -h.terrain : 0);
+    const z = this.onStair(w.x, w.y, w.z); if (z !== null) { w.z = z; } else w.z = this.outside(w) ? terrainZ(h, w) : elevation(h, w.storey);
     let best = w.storey, bd = Infinity; for (const s of h.storeys) { const d = Math.abs(elevation(h, s.id) - w.z); if (d < bd) { bd = d; best = s.id; } } if (best !== w.storey && z !== null) { w.storey = best; this.onWalk(best); }
     this.placeEye(); return true;
   }

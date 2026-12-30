@@ -53,7 +53,7 @@ class Store {
   read(t: string): { house: House; assets: Record<string, string> } { return parse(t); }
   check(): House { return readHouse(JSON.parse(JSON.stringify(this.h))); }
 
-  select(ids: Iterable<string> = [], room: string | null = null): void { this.sel = new Set(ids); this.room = room; this.face = null; this.tell("auswahl"); }
+  select(ids: Iterable<string> = [], room: string | null = null): void { this.sel = new Set(ids); if (this.sel.size === 1) { const [id] = this.sel, a = this.h.walls.find((w) => w.id === id)?.arc; if (a) for (const w of this.h.walls) if (w.arc === a) this.sel.add(w.id); } this.room = room; this.face = null; this.tell("auswahl"); }
   roomNow(): Room | null { return this.room ? (level(this.h, this.active).rooms.find((r) => r.key === this.room) ?? null) : null; }
   storey(id: string): void { if (this.active === id) return; this.active = id; this.sel.clear(); this.room = null; this.tell("auswahl"); }
   one<T>(list: T[]): T | null { return this.sel.size === 1 ? (list.find((x) => this.sel.has((x as { id: string }).id)) ?? null) : null; }

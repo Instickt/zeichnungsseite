@@ -3,7 +3,7 @@ import * as THREE from "three";
 import polygonClipping, { type Polygon } from "polygon-clipping";
 import type { Point } from "../viewport";
 import { pointInPolygon } from "../plan/polygon";
-import { openingSpans, dist, faceZ, floorHoles, level, onWall, outerWalls, roofEdges, roofDrop, roofFaces, roofWorld, segDist, underRoof, wallTop, type Face, type Level } from "./geo";
+import { hilly, terrain, openingSpans, dist, faceZ, floorHoles, level, onWall, outerWalls, roofEdges, roofDrop, roofFaces, roofWorld, segDist, underRoof, wallTop, type Face, type Level } from "./geo";
 import { geometryOf, materialOf, surface } from "./mesh";
 import { Kit, type Op } from "./kit";
 import { ZONE, above, below, clearHeight, elevation, storeyOf, type House, type Opening, type Roof, type Wall, type Zone } from "./model";
@@ -100,7 +100,7 @@ export function buildStorey(h: House, id: string, cut = Infinity): Built {
   if (low && lowOut.length) for (const g of diff(lv.outline, lowOut)) floors.flat(h.ext, { id: "", kind: "room", storey: id }, g, () => -S.slab, false);
   walls.meshes(group, "wall"); floors.meshes(group, "floor"); ceils.meshes(ceil, "ceil"); caps.meshes(cap, "wall");
   for (const r of h.roofs) if (r.storey === id) buildRoof(h, r, roof);
-  for (const z of h.zones) if (z.storey === id) buildZone(z, group, isGround(h, id) ? -h.terrain : 0);
+  const T = terrain(h), rise = isGround(h, id) && hilly(h) ? (p: Point) => T(p) + h.terrain : null; for (const z of h.zones) if (z.storey === id) buildZone(z, group, isGround(h, id) ? -h.terrain : 0, rise);
   return { group, doors, roof, ceil, cap, dispose: () => group.traverse((o) => { if (o instanceof THREE.Mesh) (o.geometry as THREE.BufferGeometry).dispose(); }) };
 }
 const REST = 0;
@@ -178,30 +178,47 @@ function buildRoof(h: House, r: Roof, to: THREE.Object3D): void {
 }
 
 /* ---------- Flächen, Pool, Zaun, Hecke ---------- */
-function buildZone(z: Zone, to: THREE.Object3D, base: number): void {
-  const S = new Soup(), hit: Hit = { id: z.id, kind: "zone", storey: z.storey }, k = new Kit([parseMat(z.mat).color]), b = z.type === "koerper" ? z.z : base + z.z, P = z.pts, side = (pts: Point[], z0: number, z1: number, mat: string, inside = false) => { const ccw = THREE.ShapeUtils.area(pts as never) > 0; pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length], [a, c] = ccw !== inside ? [p, q] : [q, p], l = dist(a, c); if (l > 0.5) S.quad(mat, hit, [a.x, a.y, z0], [c.x, c.y, z0], [c.x, c.y, z1], [a.x, a.y, z1], [0, z0], [l, z0], [l, z1], [0, z1]); }); };
+function buildZone(z: Zone, to: THREE.Object3D, base: number, up: ((p: Point) => number) | null): void {
+  const U = up ?? (() => 0); if (z.type === "grundstueck") { buildPlot(z, to, base, U); return; } if (up && z.type === "pool") base += U(z.pts.reduce((s, p) => ({ x: s.x + p.x / z.pts.length, y: s.y + p.y / z.pts.length }), { x: 0, y: 0 }));
+  if (up && z.type === "koerper") up = null; const V = up && z.type !== "pool" ? up : () => 0;
+  const S = new Soup(), hit: Hit = { id: z.id, kind: "zone", storey: z.storey }, k = new Kit([parseMat(z.mat).color]), b = z.type === "koerper" ? z.z : base + z.z, P = z.pts, side = (pts: Point[], z0: number, z1: number, mat: string, inside = false) => { const ccw = THREE.ShapeUtils.area(pts as never) > 0; pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length], [a, c] = ccw !== inside ? [p, q] : [q, p], l = dist(a, c); if (l > 0.5) S.quad(mat, hit, [a.x, a.y, z0 + V(a)], [c.x, c.y, z0 + V(c)], [c.x, c.y, z1 + V(c)], [a.x, a.y, z1 + V(a)], [0, z0], [l, z0], [l, z1], [0, z1]); }); };
   if (!ZONE[z.type].line && P.length >= 3) {
     if (z.type === "pool") {
       const c = { x: P.reduce((s, p) => s + p.x, 0) / P.length, y: P.reduce((s, p) => s + p.y, 0) / P.length }, out = P.map((p) => { const l = dist(p, c) || 1; return { x: p.x + ((p.x - c.x) / l) * 380, y: p.y + ((p.y - c.y) / l) * 380 }; });
       S.flat("granit:hellgrau", hit, [out, P], () => b + 40, true); side(out, b - 20, b + 40, "granit:hellgrau"); side(P, b - z.h, b + 40, z.mat, true); S.flat(z.mat, hit, [P], () => b - z.h, true); S.flat("@wasser", hit, [P], () => b - 70, true);
     } else {
-      S.flat(z.mat, hit, [P], () => b + z.h, true); side(P, b, b + z.h, z.type === "beet" ? "granit:grau" : z.mat); if (z.type === "koerper") S.flat(z.mat, hit, [P], () => b, false);
-      if (z.type === "beet") { const X = P.map((p) => p.x), Y = P.map((p) => p.y), x0 = Math.min(...X), x1 = Math.max(...X), y0 = Math.min(...Y), y1 = Math.max(...Y), C = ["#e0557b", "#f2c94c", "#ffffff", "#7e6fd6", "#e07b24"]; let n = 0; for (let i = 0; i < 1500 && n < 160; i++) { const p = { x: x0 + ((i * 0.6180339) % 1) * (x1 - x0), y: y0 + ((i * 0.7548776) % 1) * (y1 - y0) }; if (!pointInPolygon(p, P) || i * 90000 > (x1 - x0) * (y1 - y0)) continue; n++; const s = 90 + (i % 5) * 28; k.ball(i % 3 ? "#4f8a36" : "#6b9a4a", p.x, p.y, b + z.h + s * 0.7, s, s, s * 0.9, "blatt"); if (i % 2) k.ball(C[i % 5], p.x + 30, p.y - 20, b + z.h + s * 1.6, 42, 42, 30, "blatt"); } }
+      S.flat(z.mat, hit, [P], (p) => b + z.h + V(p), true); side(P, b, b + z.h, z.type === "beet" ? "granit:grau" : z.mat); if (z.type === "koerper") S.flat(z.mat, hit, [P], () => b, false);
+      if (z.type === "beet") { const X = P.map((p) => p.x), Y = P.map((p) => p.y), x0 = Math.min(...X), x1 = Math.max(...X), y0 = Math.min(...Y), y1 = Math.max(...Y), C = ["#e0557b", "#f2c94c", "#ffffff", "#7e6fd6", "#e07b24"]; let n = 0; for (let i = 0; i < 1500 && n < 160; i++) { const p = { x: x0 + ((i * 0.6180339) % 1) * (x1 - x0), y: y0 + ((i * 0.7548776) % 1) * (y1 - y0) }; if (!pointInPolygon(p, P) || i * 90000 > (x1 - x0) * (y1 - y0)) continue; n++; const s = 90 + (i % 5) * 28; const v = V(p); k.ball(i % 3 ? "#4f8a36" : "#6b9a4a", p.x, p.y, v + b + z.h + s * 0.7, s, s, s * 0.9, "blatt"); if (i % 2) k.ball(C[i % 5], p.x + 30, p.y - 20, v + b + z.h + s * 1.6, 42, 42, 30, "blatt"); } }
     }
   } else for (let i = 1; i < P.length; i++) {
-    const a = P[i - 1], c = P[i], l = dist(a, c), m = { x: (a.x + c.x) / 2, y: (a.y + c.y) / 2 }, rz = (Math.atan2(c.y - a.y, c.x - a.x) * 180) / Math.PI, at = (t: number): [number, number] => [a.x + (c.x - a.x) * t, a.y + (c.y - a.y) * t];
-    if (z.type === "hecke") { const u = { x: (c.x - a.x) / l, y: (c.y - a.y) / l }, w = 300, q = [[-w, -w], [l + w, -w], [l + w, w], [-w, w]].map(([s, o]) => ({ x: a.x + u.x * s - u.y * o, y: a.y + u.y * s + u.x * o })); S.flat(z.mat, hit, [q], () => b + z.h, true); side(q, b, b + z.h, z.mat); }
-    else if (z.type === "zaun") { const n = Math.max(1, Math.round(l / 2000)); for (let j = 0; j <= n; j++) k.box("1", ...at(j / n), b, 60, 60, z.h + 40, 0, "metall", { rz }); for (const q of [0.2, 0.85]) k.box("1", m.x, m.y, b + z.h * q, l, 40, 40, 0, "metall", { rz }); const s = Math.max(1, Math.min(400, Math.round(l / 125))); for (let j = 0; j < s; j++) k.box("1", ...at((j + 0.5) / s), b + 60, 30, 18, z.h - 60, 0, "metall", { rz }); }
+    const a = P[i - 1], c = P[i], l = dist(a, c), m = { x: (a.x + c.x) / 2, y: (a.y + c.y) / 2 }, rz = (Math.atan2(c.y - a.y, c.x - a.x) * 180) / Math.PI, at = (t: number): [number, number] => [a.x + (c.x - a.x) * t, a.y + (c.y - a.y) * t], va = (t: number): number => V(a) + (V(c) - V(a)) * t;
+    if (z.type === "hecke") { const u = { x: (c.x - a.x) / l, y: (c.y - a.y) / l }, w = 300, q = [[-w, -w], [l + w, -w], [l + w, w], [-w, w]].map(([s, o]) => ({ x: a.x + u.x * s - u.y * o, y: a.y + u.y * s + u.x * o })); S.flat(z.mat, hit, [q], (p) => b + z.h + V(p), true); side(q, b, b + z.h, z.mat); }
+    else if (z.type === "zaun") { const n = Math.max(1, Math.round(l / 2000)); for (let j = 0; j <= n; j++) k.box("1", ...at(j / n), b + va(j / n), 60, 60, z.h + 40, 0, "metall", { rz }); for (const q of [0.2, 0.85]) if (up) k.tube("1", 20, [[a.x, a.y, b + z.h * q + V(a)], [c.x, c.y, b + z.h * q + V(c)]], "metall"); else k.box("1", m.x, m.y, b + z.h * q, l, 40, 40, 0, "metall", { rz }); const s = Math.max(1, Math.min(400, Math.round(l / 125))); for (let j = 0; j < s; j++) k.box("1", ...at((j + 0.5) / s), b + 60 + va((j + 0.5) / s), 30, 18, z.h - 60, 0, "metall", { rz }); }
     else { const n = Math.max(1, Math.round(l / 1200)); for (let j = 0; j <= n; j++) k.box("1", ...at(j / n), b, 42, 42, z.h, 0, "metall", { rz }); k.tube("1", 24, [[a.x, a.y, b + z.h], [c.x, c.y, b + z.h]]); const s = Math.max(1, Math.min(400, Math.round(l / 115))); for (let j = 0; j < s; j++) k.cyl("1", ...at((j + 0.5) / s), b + 90, 7, z.h - 110, "metall"); k.box("1", m.x, m.y, b + 80, l, 24, 24, 0, "metall", { rz }); }
   }
   S.meshes(to, "zone"); if (k.ops.length) addKit(to, k.ops, hit);
+}
+
+/** Grundstücksgrenze: Linie knapp über dem Boden und Grenzsteine an den Ecken */
+function buildPlot(z: Zone, to: THREE.Object3D, base: number, U: (p: Point) => number): void {
+  const k = new Kit(["#e5533d"]), hit: Hit = { id: z.id, kind: "zone", storey: z.storey };
+  z.pts.forEach((a, i) => { const c = z.pts[(i + 1) % z.pts.length], n = Math.max(1, Math.ceil(dist(a, c) / 1200)), at = (t: number): V => { const p = { x: a.x + (c.x - a.x) * t, y: a.y + (c.y - a.y) * t }; return [p.x, p.y, base + U(p) + 45]; }; k.box("#d9d5cb", a.x, a.y, base + U(a) - 20, 150, 150, 130, 8); for (let j = 0; j < n; j++) k.tube("1", 26, [at((j + 0.12) / n), at((j + 0.88) / n)], "matt"); });
+  addKit(to, k.ops, hit);
 }
 
 /** Gelände mit Aussparungen für Haus und Pools */
 export function buildGround(h: House): THREE.Group {
   const g = new THREE.Group(), S = new Soup(), lv = level(h, h.ground), P = [...lv.outline.flat(), ...h.zones.flatMap((z) => (z.storey === h.ground ? z.pts : [])), ...h.items.filter((i) => i.storey === h.ground).map((i) => ({ x: i.x, y: i.y }))], X = P.map((p) => p.x), Y = P.map((p) => p.y), cx = P.length ? (Math.min(...X) + Math.max(...X)) / 2 : 0, cy = P.length ? (Math.min(...Y) + Math.max(...Y)) / 2 : 0, E = Math.max(22000, P.length ? Math.max(Math.max(...X) - Math.min(...X), Math.max(...Y) - Math.min(...Y)) * 0.5 + 9000 : 0), R = 260000;
   const disc = Array.from({ length: 64 }, (_, i) => ({ x: cx + Math.cos((i / 64) * Math.PI * 2) * R, y: cy + Math.sin((i / 64) * Math.PI * 2) * R })), cut = [...lv.outline, ...h.zones.filter((z) => z.type === "pool" && z.storey === h.ground).map((z) => z.pts)];
-  for (const q of minus([disc], cut)) S.flat(h.lawn, { id: "", kind: "ground", storey: h.ground }, q, () => -h.terrain, true);
+  const hit: Hit = { id: "", kind: "ground", storey: h.ground };
+  if (!hilly(h)) for (const q of minus([disc], cut)) S.flat(h.lawn, hit, q, () => -h.terrain, true);
+  else {
+    // am Hang: feines Netz ums Haus, nach außen gröber
+    const grid = (c: number): number[] => { const a = [0]; for (let d = 1500, x = 0; x < R; d *= x > E ? 1.35 : 1) { x += d; a.push(x); } return [...a.slice(1).reverse().map((x) => c - x), ...a.map((x) => c + x)]; }, X2 = grid(cx), Y2 = grid(cy), Z = terrain(h), boxes = cut.map((c) => [Math.min(...c.map((p) => p.x)), Math.max(...c.map((p) => p.x)), Math.min(...c.map((p) => p.y)), Math.max(...c.map((p) => p.y))]);
+    for (let i = 1; i < X2.length; i++) for (let j = 1; j < Y2.length; j++) { const x0 = X2[i - 1], x1 = X2[i], y0 = Y2[j - 1], y1 = Y2[j], q = [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }], near = cut.filter((_, n) => x1 > boxes[n][0] && x0 < boxes[n][1] && y1 > boxes[n][2] && y0 < boxes[n][3]); for (const g2 of near.length ? minus([q], near) : [[q]]) S.flat(h.lawn, hit, g2, Z, true); }
+    // Sockel, wo das Gelände unter die Bodenplatte fällt
+    if (!below(h, h.ground)) for (const o of lv.outline) { const ccw = THREE.ShapeUtils.area(o as never) > 0, zb = -storeyOf(h, h.ground).slab; o.forEach((p, i) => { const c = o[(i + 1) % o.length], n = Math.max(1, Math.ceil(dist(p, c) / 1000)), at = (t: number) => ({ x: p.x + (c.x - p.x) * t, y: p.y + (c.y - p.y) * t }); for (let j = 0; j < n; j++) { let a = at(j / n), b = at((j + 1) / n); if (!ccw) [a, b] = [b, a]; const za = Math.min(zb, Z(a) - 200), zc = Math.min(zb, Z(b) - 200); if (za < zb - 1 || zc < zb - 1) S.quad("beton:grau", hit, [a.x, a.y, za], [b.x, b.y, zc], [b.x, b.y, zb], [a.x, a.y, zb], [0, za], [dist(a, b), zc], [dist(a, b), zb], [0, zb]); } }); }
+  }
   S.meshes(g, "ground"); g.userData = { center: { x: cx, y: cy }, radius: E }; return g;
 }
 /** Leitungen aus dem Leitungsplan */
