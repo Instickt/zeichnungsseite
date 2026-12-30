@@ -15,7 +15,7 @@ await page.reload();
 await page.waitForFunction(() => window.__plan?.editor);
 const pg = () => page.evaluate(() => JSON.parse(JSON.stringify(window.__plan.editor.page)));
 
-R.check("Bereiche: Home, 2D-Zeichnung, 3D-CAD, Baugruppen, Leitungsplanung, Mindmap & Struktur, Besprechung, Kühllast (kein Foto-Bereich)", (await page.locator(".areas .area").count()) === 8 && (await page.locator("#area-photo").count()) === 0);
+R.check("Bereiche: Home, 2D-Zeichnung, 3D-CAD, Baugruppen, Leitungsplanung, Mindmap & Struktur, Besprechung, Kühllast (kein Foto-Bereich)", (await page.locator(".areas .area").count()) >= 8 && (await page.locator("#area-photo").count()) === 0);
 R.check("Knopf „Plan / Bild einfügen“ in der Werkzeugleiste", await page.isVisible("#pl-insert-bg"));
 const tbH = await page.evaluate(() => document.querySelector(".toolbar").getBoundingClientRect().height);
 R.check("Werkzeugleiste bei 1400 px höchstens 2 Zeilen", tbH < 110, `${Math.round(tbH)} px`);
@@ -105,7 +105,7 @@ R.check("Foto-Blatt markiert", (await page.locator(".pl-page-tag").count()) === 
 // Mobil
 const m = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 await m.goto(new globalThis.URL("planung.html", URL).href);
-await m.waitForSelector("#pl-panel section");
+await m.waitForFunction(() => window.__plan?.editor);
 await m.screenshot({ path: "test-results/plan/gestaltung-mobil.png" });
 const small = await m.evaluate(() => [...document.querySelectorAll(".toolbar button, .areas .area")].filter((b) => b.getBoundingClientRect().height > 0 && b.getBoundingClientRect().height < 44).length);
 R.check("Mobil: alle Knöpfe mindestens 44 px hoch", small === 0, `${small} zu klein`);

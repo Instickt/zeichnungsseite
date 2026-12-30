@@ -433,3 +433,14 @@ html.m .m-meet-brand .icon { color: var(--m-accent); }
 html.m .pl-mm .pl-mm-body button { min-height: 44px; }
 html.m .pl-mm .pl-mm-units button { min-width: 44px; }
 html.m .pl-mm .pl-mm-num input { min-height: 44px; }
+
+/* Fenster am Handy: Felder und Leisten auf Fingerhöhe */
+html.m dialog :is(select, input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file], [type=hidden])),
+html.m .pl-3d-bar button, html.m .sn-bar button { min-height: 44px; }
+/* Zeichnungsblatt in voller Breite statt als Briefmarke */
+@media (max-width: 759px), (max-height: 500px) {
+  html.m .sheet-preview { padding: 8px; }
+  html.m .sheet-preview svg { max-height: none; }
+  html.m #sheet-dialog .sheet-body { display: block; overflow: auto; }
+  html.m #sheet-dialog .sheet-side { max-height: none; overflow: visible; }
+}

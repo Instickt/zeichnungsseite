@@ -224,7 +224,9 @@ export class SelectTool implements ToolHandler {
   }
 }
 
-export const HINT_SELECT = "Antippen wählt aus, Strg + Klick wählt mehrere. Rahmen aufziehen: nach rechts = ganz innen, nach links = berührt. Ansicht verschieben: Strg + Ziehen, Umschalt + Ziehen oder mittlere Maustaste.";
+export const HINT_SELECT = globalThis.document?.documentElement.classList.contains("m")
+  ? "Antippen wählt aus, Ziehen verschiebt das Gewählte. Auf freier Fläche ziehen bewegt die Ansicht, mit zwei Fingern zoomst du."
+  : "Antippen wählt aus, Strg + Klick wählt mehrere. Rahmen aufziehen: nach rechts = ganz innen, nach links = berührt. Ansicht verschieben: Strg + Ziehen, Umschalt + Ziehen oder mittlere Maustaste.";
 export const LOCKED_HINT = "Fixiert: Die Auswahl enthält fixierte Elemente und wird nicht verschoben. Zum Ändern zuerst „Fixierung lösen“.";
 
 /** Punkte, die die Lage eines Elements beschreiben (für Auswahlrahmen und „Inhalt“). */

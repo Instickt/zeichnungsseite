@@ -16,7 +16,7 @@ const NS = "http://www.w3.org/2000/svg";
 const SNAP_PX = 12;
 
 const HINT: Record<Tool, string> = {
-  select: "Angabe anklicken zum Auswählen, ziehen zum Verschieben, Doppelklick ändert den Text. Entf löscht.",
+  select: `Angabe anklicken zum Auswählen, ziehen zum Verschieben, Doppelklick ändert den Text. ${globalThis.document?.documentElement.classList.contains("m") ? "„Löschen“ entfernt sie" : "Entf löscht"}.`,
   dim: "Maß: ersten Punkt anklicken, zweiten Punkt anklicken, dann die Lage der Maßlinie anklicken. Punkte rasten an Ecken und Kreismitten ein.",
   diam: "Durchmesser: auf den Kreis klicken, dann die Lage der Beschriftung anklicken.",
   center: "Mittellinie: Anfang und Ende anklicken. Nahezu waagerecht oder senkrecht wird gerade gezogen.",

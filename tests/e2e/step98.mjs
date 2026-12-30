@@ -17,7 +17,7 @@ process.on("uncaughtException", (e) => { console.log("Error " + e.message.split(
   await page.reload();
   await page.waitForSelector("#pl-panel section");
   const center = () => page.evaluate(() => ({ ...window.__plan.canvas.viewport.center }));
-  const box = await page.locator("#pl-canvas-host svg").first().boundingBox();
+  const box = await page.locator("#pl-canvas-host svg.drawing-svg").boundingBox();
   const mx = box.x + box.width / 2, my = box.y + box.height / 2;
   const c0 = await center();
   await page.keyboard.down("Control");

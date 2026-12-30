@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 
 export const ADRESSE = "https://www.shop-bkb.de/cad/";
 const FARBE = { "2D-Zeichnung": "#2f7fd0", "3D-CAD": "#6a58e0", Baugruppen: "#a98516", Leitungsplanung: "#138a66", "Kühllast": "#c4701a", "Mindmap & Struktur": "#c93f85", Besprechung: "#1f9a4c" };
-const STUFE = { 1: "Zum Einstieg", 2: "Baut darauf auf" };
+const STUFE = { 1: "Zum Einstieg", 2: "Baut darauf auf", 3: "Für Fortgeschrittene" };
 const VIDEOS = [["zoll", "Zoll oder Millimeter?"], ["laenge", "Wie lang muss die Leitung sein?"], ["handy", "Klimaleitung mit dem Handy planen"], ["warenkorb", "Der Plan füllt den Warenkorb"]];
 
 const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
@@ -29,8 +29,8 @@ b.w { color: #b04a00; }
 .titel .bilder div { border-radius: 4mm; overflow: hidden; border: 0.6pt solid #39414b; background: #20262d; min-height: 0; } .titel .bilder div:first-child { grid-column: 1 / 3; } .titel .bilder img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .titel .fuss { display: flex; justify-content: space-between; color: #aeb6c0; font-size: 10.5pt; }
 .seite { break-before: page; } .seite > h2, .kopf h2 { font-size: 23pt; line-height: 1.12; letter-spacing: -0.01em; } .lead { font-size: 12pt; color: #48515b; margin: 2.5mm 0 6mm; }
-.inhalt { display: grid; gap: 0; margin-bottom: 4mm; border-top: 0.6pt solid #d5dae0; } .inhalt a { display: grid; grid-template-columns: 9mm 1fr 44mm 26mm 8mm; gap: 3mm; align-items: center; padding: 0.9mm 0; border-bottom: 0.6pt solid #d5dae0; }
-.inhalt i, .kopf i { font-style: normal; font-weight: 700; color: #fff; background: var(--c); border-radius: 50%; width: 8mm; height: 8mm; display: grid; place-items: center; font-size: 11pt; } .inhalt b { font-size: 11.5pt; } .inhalt .b { color: var(--c); font-weight: 700; } .inhalt .s { color: #5d6670; font-size: 9.5pt; } .inhalt .p { text-align: right; font-weight: 700; }
+.inhalt { display: grid; gap: 0; margin-bottom: 4mm; border-top: 0.6pt solid #d5dae0; } .inhalt a { display: grid; grid-template-columns: 7mm 1fr 42mm 33mm 8mm; gap: 3mm; align-items: center; padding: 0.35mm 0; border-bottom: 0.6pt solid #d5dae0; }
+.inhalt i, .kopf i { font-style: normal; font-weight: 700; color: #fff; background: var(--c); border-radius: 50%; width: 8mm; height: 8mm; display: grid; place-items: center; font-size: 11pt; } .inhalt i { width: 6mm; height: 6mm; font-size: 9pt; } .inhalt b { font-size: 10.5pt; } .inhalt .b { color: var(--c); font-weight: 700; } .inhalt .s { color: #5d6670; font-size: 9.5pt; } .inhalt .p { text-align: right; font-weight: 700; }
 .zwei { display: grid; grid-template-columns: 1fr 1fr; gap: 5mm; } .feld { background: #f4f6f8; border-radius: 3mm; padding: 4mm 5mm; } .feld h3 { font-size: 12.5pt; margin-bottom: 1.5mm; } .feld ul, .feld ol { margin: 0; padding-left: 5mm; } .feld li { margin: 1mm 0; } .feld a { text-decoration: underline; text-underline-offset: 2pt; }
 .probe { display: inline-grid; place-items: center; height: 5.6mm; min-width: 5.6mm; border-radius: 3mm; background: #ff8a1f; color: #1a1206; font-weight: 700; padding: 0 1.4mm; }
 .kopf { display: grid; grid-template-columns: 1fr 70mm; gap: 7mm; align-items: start; margin-bottom: 6mm; } .kopf .zeile { display: flex; align-items: center; gap: 3mm; margin-bottom: 3mm; color: var(--c); font-weight: 700; font-size: 11pt; } .kopf .zeile span { color: #5d6670; font-weight: 400; }
