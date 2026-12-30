@@ -494,7 +494,7 @@ export class Viewer3D {
 
   /** Kamera merken/zurücksetzen (z. B. kurze Schrägansicht beim Extrudieren) */
   getCam(): { pos: number[]; target: number[]; up: number[]; zoom: number; half: number; extra: THREE.Box3 | null } {
-    return { pos: this.camera.position.toArray(), target: this.controls.target.toArray(), up: this.camera.up.toArray(), zoom: this.camera.zoom, half: this.camera.top, extra: this.extraBounds?.clone() ?? null };
+    return { pos: this.camera.position.toArray(), target: this.controls.target.toArray(), up: this.camera.up.toArray(), zoom: this.camera.zoom / this.raumFaktor(), half: this.camera.top, extra: this.extraBounds?.clone() ?? null };
   }
   setCam(c: { pos: number[]; target: number[]; up: number[]; zoom: number; half: number; extra: THREE.Box3 | null }): void {
     this.extraBounds = c.extra;
@@ -506,7 +506,7 @@ export class Viewer3D {
     const aspect = Math.max(host.width, 1) / Math.max(host.height, 1);
     this.camera.top = c.half; this.camera.bottom = -c.half;
     this.camera.left = -c.half * aspect; this.camera.right = c.half * aspect;
-    this.camera.zoom = c.zoom;
+    this.camera.zoom = c.zoom * this.raumFaktor();
     this.camera.updateProjectionMatrix();
     this.controls.update();
     this.render();
@@ -543,7 +543,11 @@ export class Viewer3D {
     this.camera.zoom *= this.raumFaktor() / vor;
     this.applyRaum(); this.render();
   }
-  private raumFaktor(): number { const r = this.host.getBoundingClientRect(); return Math.max(0.3, Math.min(1 - (this.raum.l + this.raum.r) / Math.max(r.width, 1), 1 - this.raum.u / Math.max(r.height, 1))); }
+  private raumFaktor(): number {
+    const r = this.host.getBoundingClientRect(), fw = 1 - (this.raum.l + this.raum.r) / Math.max(r.width, 1), fh = 1 - this.raum.u / Math.max(r.height, 1), aspect = Math.max(r.width, 1) / Math.max(r.height, 1);
+    // hochkant begrenzt die Breite: Unten verdeckter Platz kostet erst etwas, wenn der Rest flacher als breit ist
+    return Math.max(0.3, aspect < 1 ? Math.min(fw, fh / aspect) : Math.min(fw, fh));
+  }
   private applyRaum(): void {
     const r = this.host.getBoundingClientRect(), w = Math.max(1, r.width), h = Math.max(1, r.height);
     if (this.raum.l || this.raum.u || this.raum.r) this.camera.setViewOffset(w, h, (this.raum.r - this.raum.l) / 2, this.raum.u / 2, w, h); else this.camera.clearViewOffset();
@@ -563,7 +567,7 @@ export class Viewer3D {
     const r = bb.getSize(new THREE.Vector3()).length() / 2;
     const host = this.host.getBoundingClientRect();
     const aspect = Math.max(host.width, 1) / Math.max(host.height, 1);
-    const half = r * 1.15;
+    const half = (r * 1.15) / Math.min(1, aspect); // hochkant (Handy) muss auch die Breite passen
     this.camera.top = half; this.camera.bottom = -half;
     this.camera.left = -half * aspect; this.camera.right = half * aspect;
     this.camera.zoom = this.raumFaktor();
@@ -579,7 +583,7 @@ export class Viewer3D {
     this.scene.background = new THREE.Color(0xffffff); for (const o of [this.grid, this.axes, this.ground]) o.visible = false;
     this.renderer.setPixelRatio(1); this.renderer.setSize(breite, hoehe, false);
     this.fit();
-    const half = this.camera.top, k = Math.max(1, hoehe / breite); this.camera.left = (-half * breite) / hoehe * k; this.camera.right = (half * breite) / hoehe * k; this.camera.top = half * k; this.camera.bottom = -half * k; this.camera.zoom = 1.05; this.camera.updateProjectionMatrix();
+    const half = this.camera.top * Math.min(1, this.camera.right / this.camera.top), k = Math.max(1, hoehe / breite); this.camera.left = (-half * breite) / hoehe * k; this.camera.right = (half * breite) / hoehe * k; this.camera.top = half * k; this.camera.bottom = -half * k; this.camera.zoom = 1.05; this.camera.updateProjectionMatrix();
     this.renderer.setViewport(0, 0, breite, hoehe); this.renderer.setScissorTest(false); this.renderer.clear(); this.renderer.render(this.scene, this.camera);
     const url = this.renderer.domElement.toDataURL("image/jpeg", 0.92);
     this.scene.background = grund; [this.grid, this.axes, this.ground].forEach((o, i) => { o.visible = an[i]; });

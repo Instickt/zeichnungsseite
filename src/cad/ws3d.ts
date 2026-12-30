@@ -280,6 +280,7 @@ export class Workspace3D {
     if (!this.viewer) {
       this.viewer = new Viewer3D(this.viewHost);
       mouseHint(this.viewHost, "w3-mousehint");
+      this.watchFree();
       this.viewer.onPickFace = (id, p, n) => this.onPick(id, p, n);
       this.viewer.onPickEdge = (g, p, add) => this.onPickEdge(g, [p.x, p.y, p.z], add);
       this.viewer.onViewChange = () => { this.placeEdgePop(); this.placeFacePop(); };
@@ -2482,7 +2483,7 @@ export class Workspace3D {
     const body = h("div", { class: "w3-pw-body" },
       h("label", { class: "w3-pw-f w3-hp-f" }, lab, inp, h("span", { class: "w3-dimu", text: "mm" })),
       row, ...(ownRow ? [ownRow] : []), more,
-      h("p", { class: "help", text: "Goldene Umrisse = Vorschau. Enter übernimmt, Esc bricht ab. Rechts in der Leiste lässt sich die Höhe später ändern." }),
+      h("p", { class: "help", text: document.documentElement.classList.contains("m") ? "Die goldenen Umrisse zeigen, wie das Teil wird. Die Höhe lässt sich später ändern." : "Goldene Umrisse = Vorschau. Enter übernimmt, Esc bricht ab. Rechts in der Leiste lässt sich die Höhe später ändern." }),
       h("div", { class: "w3-pw-nav" }, cancel, ok));
     const doCancel = () => { if (isNew) this.hpDismissed = true; this.closeHeightPopup(); };
     const doOk = () => {
@@ -2596,7 +2597,8 @@ export class Workspace3D {
       for (const x of [bb.min.x, bb.max.x]) for (const y of [bb.min.y, bb.max.y]) for (const z of [bb.min.z, bb.max.z]) lo = Math.min(lo, (x - fr.origin[0]) * fr.normal[0] + (y - fr.origin[1]) * fr.normal[1] + (z - fr.origin[2]) * fr.normal[2]);
       hgt = -lo;
     }
-    if (!(hgt > 0)) return null;
+    // noch keine Höhe: der flache Umriss zeigt schon, was hochgezogen wird (nicht mitten beim Zeichnen)
+    if (!(hgt > 0)) { if (this.activeSketch()) return null; hgt = 0; }
     const polys: UV[][][] = [];
     const regs = f.type === "sketch" ? activeRegions(sk) : [];
     if (regs.length) {
@@ -2674,8 +2676,35 @@ export class Workspace3D {
     t.setAttribute("x", String((s0[0] + s1[0]) / 2 + 10)); t.setAttribute("y", String((s0[1] + s1[1]) / 2));
     t.setAttribute("class", "w3-ex-label"); t.setAttribute("id", "w3-ex-label");
     t.textContent = `${fmtMm(b - a)} mm`;
-    kids.push(t);
+    if (b > a) kids.push(t);
     svg.replaceChildren(...kids);
+  }
+
+  /** Handy: Ein Fenster unten über dem Bild verdeckt das Teil nicht, das Teil rückt in den freien Bereich darüber. */
+  private freeAbove(): void {
+    if (!this.viewer || this.fem.aktiv) return;
+    let u = 0;
+    if (document.documentElement.classList.contains("m")) {
+      const v = this.viewHost.getBoundingClientRect();
+      for (const w of this.viewHost.querySelectorAll<HTMLElement>(".w3-patwiz:not([hidden])")) {
+        const r = w.getBoundingClientRect();
+        if (r.width > v.width * 0.6 && r.top > v.top + v.height * 0.3) u = Math.max(u, Math.min(v.bottom - r.top, v.height * 0.62));
+      }
+    }
+    this.viewer.setRaum(0, Math.max(0, Math.round(u)));
+  }
+  private watchFree(): void {
+    let sizes: ResizeObserver | null = null;
+    const run = () => {
+      sizes?.disconnect();
+      sizes = new ResizeObserver(() => this.freeAbove());
+      for (const w of this.viewHost.querySelectorAll(".w3-patwiz")) sizes.observe(w);
+      sizes.observe(this.viewHost);
+    };
+    window.visualViewport?.addEventListener("resize", () => requestAnimationFrame(() => this.freeAbove())); // Bildschirmtastatur schiebt das Fenster hoch
+    // Fenster werden beim Schließen ausgetauscht, darum auch auf neue achten (nur direkte Kinder)
+    new MutationObserver(run).observe(this.viewHost, { childList: true });
+    run();
   }
 
   /** Skizze verlassen: Werkzeug aus, Drehen wieder frei. */

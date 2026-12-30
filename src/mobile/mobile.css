@@ -291,7 +291,7 @@ html.m .m-home-brand { display: inline-flex; align-items: center; gap: 10px; fon
 html.m .m-home-brand .icon { color: var(--m-accent); }
 
 /* 3D: Ansicht füllt alles, Baum und Hilfe sind Leisten */
-html.m body.m-ui .ws3d:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) !important; }
+html.m body.m-ui .ws3d:not([hidden]) { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr) !important; overflow: hidden; }
 html.m body.m-ui .w3-view { grid-column: 1; grid-row: 1; }
 html.m body.m-ui .w3-skbar { right: 58px; left: 6px; top: 6px; gap: 4px; padding: 6px; }
 html.m body.m-ui .w3-skbar button { min-height: 36px; padding: 0 10px; font-size: 0.8rem; border-radius: 10px; }

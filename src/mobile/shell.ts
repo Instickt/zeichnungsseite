@@ -177,6 +177,8 @@ function setupSheets(treeBtn: HTMLButtonElement, infoBtn: HTMLButtonElement): (k
   treeBtn.addEventListener("click", () => set(open === "tree" ? null : "tree"));
   infoBtn.addEventListener("click", () => set(open === "info" ? null : "info"));
   x.addEventListener("click", () => set(null));
+  // Handy: Geht ein Fenster auf, macht die Leiste Platz, sonst läge es dahinter
+  window.addEventListener("m-sheet-weg", () => { if (open && !matchMedia("(min-width: 760px)").matches) set(null); });
   size.addEventListener("click", () => { full = !full; grab.classList.toggle("is-full", full); snap(); });
   // Ziehen am Griff: Höhe frei, beim Loslassen einrasten (halb / ganz / zu)
   let drag: { y: number; h: number } | null = null;
