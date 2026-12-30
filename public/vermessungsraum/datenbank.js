@@ -148,7 +148,7 @@ koffer(k){k(0,0,0,1,.7,1,0x8a5a34);k(0,.7,0,.94,.05,.9,0xe7dcc4);for(let i=0;i<9
 einstell(k,r){k(0,0,0,1,.2,1,0x2c3034);r(-.12,.2,.05,.08,.12,F.stahl);r(-.12,.32,.05,.03,.22,0xc9ced2);k(-.4,.2,-.15,.13,.8,.35,F.weiss);k(-.24,.52,-.2,.36,.12,.25,F.dunkel);k(.3,.35,-.1,.38,.5,.08,F.schwarz);k(.3,.4,-.055,.34,.4,.004,0x34495c);k(.3,.2,-.1,.06,.16,.08,F.stahl)},
 bespr(k,r,g,v){k(0,.94,0,1,.06,.45,F.weiss);for(const x of[-.42,.42])k(x,0,0,.05,.94,.3,F.dunkel);for(const x of[-.24,.24])for(const s of[-1,1]){k(x,.56,s*.36,.27,.06,.23,0x3a4147);for(const a of[-.1,.1])for(const c of[-.09,.09])k(x+a,0,s*.36+c,.015,.56,.012,F.stahl);k(x,.62,s*.47,.27,.52,.02,0x3a4147)}},
 pult(k){k(0,0,0,.9,.03,.9,F.dunkel);k(0,.03,-.1,.12,.87,.14,F.stahl);const m=k(0,.9,0,1,.04,.95,F.holz);m.rotation.x=.18},
-stuhl(k,r,g){stuhl(g,0)},
+stuhl(k,r,g,v){const s=new THREE.Group();s.scale.set(v.b/.6,v.h/1.12,v.t/.6);g.add(s);stuhl(s,0)},
 hocker(k,r){for(let i=0;i<5;i++){const m=k(0,.05,0,.9,.05,.1,F.stahl);m.rotation.y=i*.628}r(0,.05,0,.025,.8,F.stahl);r(0,.86,0,.17,.14,F.dunkel)},
 schub(k){k(0,0,0,1,.06,1,F.dunkel);k(0,.06,0,1,.94,.97,0x3d4a55);[.2,.17,.14,.11,.1,.08,.07].reduce((y,h)=>{k(0,y,.49,.92,h-.015,.012,0xd8dbde);k(0,y+h-.045,.5,.92,.018,.012,F.stahl);return y+h},.09)},
 vitrine(k){k(0,0,0,1,.05,1,F.dunkel);k(0,.05,-.47,1,.95,.06,F.weiss);for(const x of[-.48,.48])k(x,.05,0,.04,.95,.96,F.weiss);for(const y of[.05,.28,.5,.72,.97])k(0,y,0,.96,.03,.94,F.weiss);for(const y of[.08,.31,.53,.75])for(const x of[-.3,0,.28])k(x,y,0,.2,.08,.5,x?F.dunkel:F.kiste);for(const x of[-.24,.24])k(x,.08,.48,.46,.89,.01,stoff(0xa9ccd8,.25));k(.03,.45,.49,.015,.12,.02,F.stahl)},
@@ -167,7 +167,7 @@ tafel(k){for(const x of[-.48,.48]){k(x,0,0,.03,.04,1,F.dunkel);k(x,.04,0,.025,.9
 trennwand(k){for(const x of[-.4,.4])k(x,0,0,.04,.03,1,F.dunkel);k(0,.03,0,1,.97,.12,0x7d95a6)},
 abfall(k){[0x3b7dbf,0xf0c419,0x50565b].forEach((c,i)=>{k(-.335+i*.335,0,0,.31,.86,.95,0xd8dbde);k(-.335+i*.335,.86,0,.32,.14,1,c)})},
 loescher(k,r){k(0,0,0,1,.04,1,F.dunkel);r(0,.04,0,.075,.7,0xc8202a);r(0,.74,0,.03,.1,F.schwarz);k(0,.86,.1,.2,.06,.5,F.schwarz)},
-pflanze(k,r,g,v){r(0,0,0,.16,.28,0x50565b);r(0,.27,0,.02,.3,0x6b4a2c);for(let i=0;i<9;i++){const a=i*2.4,m=koerper(KUGEL,g,Math.cos(a)*.08,0,Math.sin(a)*.08,.07,.17,.04,i%2?0x3e7d45:0x4f9656);m.position.y=v.h*(.5+i*.045);m.rotation.set(Math.sin(a)*.5,a,Math.cos(a)*.5)}}};
+pflanze(k,r,g,v){r(0,0,0,.16,.28,0x50565b);r(0,.27,0,.02,.3,0x6b4a2c);for(let i=0;i<9;i++){const a=i*2.4,m=koerper(KUGEL,g,Math.cos(a)*.18*v.b,0,Math.sin(a)*.18*v.t,.155*v.b,.13*v.h,.09*v.t,i%2?0x3e7d45:0x4f9656);m.position.y=v.h*(.5+i*.045);m.rotation.set(Math.sin(a)*.5,a,Math.cos(a)*.5)}}};
 function forme(g,k,b,t,h){const v={...DB[k],b,t,h};FORM[v.f]((x,y,z,w,hh,d,c)=>kiste(g,x*b,y*h,z*t,w*b,hh*h,d*t,c),(x,y,z,r,hh,c)=>rohr(g,x*b,y*h,z*t,r,hh*h,c),g,v);return g}
 BAU.db=(g,e)=>forme(g,e.k,e.b,e.t,e.h);
 // Aus einem Eintrag wird ein Teil für den Raum. Tischgeräte bringen ihren Tisch mit.
