@@ -10,6 +10,7 @@ const LIGHT: [PhotoLight, string][] = [["tag", "Tag"], ["abend", "Abendsonne"], 
 let light: PhotoLight = "tag", tall = false;
 
 export function openPhoto(v3: View3, name: string, start: "jetzt" | "aussen", restore: () => void): void {
+  closeWin(PHOTO_WIN); // ein offenes Foto zuerst anhalten, sonst rechnen zwei zugleich
   const h = S.h, all = h.storeys.length <= 4 ? h.storeys : h.storeys.filter((s) => s.id === S.active), where: [string, string][] = [["jetzt", "So wie gerade"], ["aussen", "Von außen"]];
   for (const s of all) for (const r of level(h, s.id).rooms) if (r.area > 3) where.push([`${s.id}|${r.key}`, all.length > 1 ? `${r.name} (${s.name})` : r.name]);
   let from: string = start; const ph = new Photo(v3, restore), bar = el("i"), state = el("span", { role: "status" }), pic = el("div", { class: "gb-photo-pic" }, ph.canvas, el("div", { class: "gb-photo-bar" }, bar));

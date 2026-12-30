@@ -126,7 +126,9 @@ export function wholeHouse(p: PlanProject, page: PlanPage): PlanPage {
     // verbunden wird immer am Anfang einer Leitung; zeigen beide mit dem Ende hierher, wird eine umgedreht
     const side = (a: Line, b: Line) => SIDES.find((s) => floorOf(a, s)?.id === b.id);
     if (side(l, o) === false && side(o, l) === false) { const free = [l, o].find((x) => !x.join && !floorOf(x, true)); if (free) turn(free); }
-    const [a, b] = side(l, o) ? [l, o] : [o, l]; if (side(a, b) && !a.join) a.join = { id: b.id, atStart: side(b, a) === true };
+    const [a, b] = side(l, o) ? [l, o] : [o, l]; if (!side(a, b) || a.join) continue;
+    // das senkrechte Stück steht jetzt an der Verbindung und zählt nur dort
+    const s = side(b, a); a.join = { id: b.id, atStart: s === true, dz: floorOf(a, true)!.dz }; setFloor(a, true, null); if (s !== undefined) setFloor(b, s, null);
   }
   return { ...page, levels, activeLevel: levels[0].id, elements };
 }

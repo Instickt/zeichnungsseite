@@ -2,7 +2,7 @@
 import { polygonArea } from "../plan/polygon";
 import type { Point } from "../viewport";
 import { de, mt, type Check } from "./checks";
-import { dist, inRoom, isStair, level, onWall, stair, terrain, terrainAround, type Room } from "./geo";
+import { dist, inRoom, isStair, level, onWall, roofLight, stair, terrain, terrainAround, type Room } from "./geo";
 import { clearHeight, elevation, type House, type RoomUse } from "./model";
 import { roomVolume } from "./quant";
 
@@ -34,7 +34,7 @@ export function ruleChecks(h: House): Check[] {
     for (const r of inUse) {
       const use = r.info?.use, live = !!use && LIVE.has(use), at = { storey: s.id, at: r.center }, H = Math.min(clearHeight(h, s.id), roomVolume(h, s.id, r) / Math.max(0.1, r.area) * 1000);
       const open = h.openings.filter((o) => { const w = lv.walls.find((x) => x.id === o.wall); return w && lv.faces.some((f) => f.wall.id === w.id && f.room === r) && lv.faces.some((f) => f.wall.id === w.id && !f.room && f.side) && (() => { const c = onWall(w, o.s, w.t / 2 + 60), d = onWall(w, o.s, -w.t / 2 - 60); return inRoom(r, c) || inRoom(r, d); })(); });
-      const win = open.filter((o) => o.kind === "fenster" || o.style === "licht" || o.style === "hausseite"), light = win.reduce((a, o) => a + (o.w * o.h) / 1e6, 0) + h.roofs.filter((q) => q.storey === s.id).reduce((a, q) => a + q.parts.filter((p) => p.kind !== "pv").reduce((b, p) => b + (p.w * p.h) / 1e6, 0), 0);
+      const win = open.filter((o) => o.kind === "fenster" || o.style === "licht" || o.style === "hausseite"), light = win.reduce((a, o) => a + (o.w * o.h) / 1e6, 0) + roofLight(h, s.id, r);
       if (live && use !== "halle") {
         tested++;
         if (H < 2395) {

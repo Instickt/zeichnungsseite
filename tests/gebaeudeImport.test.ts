@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { toDxf, toIfc } from "../src/gebaeude/cadfiles";
 import { level } from "../src/gebaeude/geo";
-import { fromDxf, readDxf, wallLayers } from "../src/gebaeude/importDxf";
+import { dxfSvg, fromDxf, readDxf, wallLayers } from "../src/gebaeude/importDxf";
 import { fromIfc } from "../src/gebaeude/importIfc";
 import type { House } from "../src/gebaeude/model";
 import { TEMPLATES } from "../src/gebaeude/templates";
@@ -16,6 +16,10 @@ describe("Hin und zurück", () => {
     test(`IFC: ${t.id}`, () => { const h = t.make(), g = fromIfc(toIfc(h), "x.ifc").house; expect(rooms(g)).toEqual(rooms(h)); expect(Math.abs(area(g) / area(h) - 1)).toBeLessThan(0.01); expect(g.walls.length).toBe(h.walls.length); expect(g.openings.length).toBe(h.openings.length); expect(g.roofs.map((r) => r.kind)).toEqual(h.roofs.map((r) => r.kind)); }, 30000);
     test(`DXF: ${t.id}`, () => { const h = t.make(), p = readDxf(toDxf(h)), g = fromDxf(p, { k: p.guess, layers: wallLayers(p), walls: true }, "x.dxf").house; expect(p.guess).toBe(1); expect(rooms(g)).toEqual(rooms(h)); expect(Math.abs(area(g) / area(h) - 1)).toBeLessThan(0.02); }, 30000);
   }
+});
+
+test("DXF als Unterlage: beide Enden einer Linie gehören ins Bild", () => {
+  const v = dxfSvg({ segs: [{ a: { x: 0, y: 0 }, b: { x: 10000, y: 5000 }, layer: "0" }] } as never, 1, { x: 0, y: 0 }, () => true)!; expect(v.w * v.k).toBeCloseTo(10400, -1); expect(v.h * v.k).toBeCloseTo(5200, -1);
 });
 
 /** So schreiben es andere: Meter statt Millimeter, Wand mit Achse, Fenster als Loch, Umlaute verschlüsselt, weit vom Nullpunkt */

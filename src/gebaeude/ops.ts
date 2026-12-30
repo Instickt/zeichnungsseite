@@ -146,6 +146,8 @@ export function duplicate(h: House, ids: ReadonlySet<string>, dx = 400, dy = -40
 }
 
 /* ---------- Dach und Geschosse ---------- */
+/** Kopien runder Wände bekommen je Geschoss eine eigene Kennung, sonst ändert ein Geschoss die anderen mit */
+const freshArcs = (): ((w: Wall) => { arc?: string }) => { const m = new Map<string, string>(); return (w) => { if (!w.arc) return {}; if (!m.has(w.arc)) m.set(w.arc, newId("w")); return { arc: m.get(w.arc)! }; }; };
 /** Dach passend zu den Außenwänden des obersten Geschosses */
 export function fitRoof(h: House, storey: string, kind: RoofKind, o: Partial<Pick<Roof, "pitch" | "knee" | "mat" | "eave" | "verge">> = {}): Roof | null {
   const lv = level(h, storey), P = lv.outline.reduce<Point[]>((m, q) => (area(q) > area(m) ? q : m), []); if (P.length < 3) return null; let lw: [Point, Point] = [P[0], P[1]]; P.forEach((p, i) => { const q = P[(i + 1) % P.length]; if (dist(p, q) > dist(...lw)) lw = [p, q]; });
@@ -156,8 +158,8 @@ const area = (P: Point[]): number => Math.abs(P.reduce((s, p, i) => { const q = 
 /** Geschoss dazu: Außenwände von nebenan übernehmen, Dach wandert nach oben */
 export function addStorey(h: House, up: boolean, all = false): Storey {
   const from = up ? h.storeys[h.storeys.length - 1] : h.storeys[0], g = h.storeys.findIndex((s) => s.id === h.ground), n = h.storeys.length - 1 - g + (up ? 1 : 0), s: Storey = { id: newId("g"), name: up ? (n === 1 ? "Obergeschoss" : `${n}. Obergeschoss`) : g === 0 ? "Keller" : `Untergeschoss ${g + 1}`, h: up ? from.h : 2500, slab: from.slab || 250 };
-  if (up) h.storeys.push(s); else h.storeys.unshift(s); const outer = outerWalls(level(h, from.id)), map = new Map<string, string>();
-  for (const w of h.walls.filter((x) => x.storey === from.id && (all || outer.has(x.id)) && x.h === undefined)) { const id = newId("w"); map.set(w.id, id); h.walls.push({ ...w, id, storey: s.id, a: { ...w.a }, b: { ...w.b }, ...(up ? {} : { type: "beton200", t: Math.max(200, w.t) }) }); }
+  if (up) h.storeys.push(s); else h.storeys.unshift(s); const outer = outerWalls(level(h, from.id)), map = new Map<string, string>(), arc = freshArcs();
+  for (const w of h.walls.filter((x) => x.storey === from.id && (all || outer.has(x.id)) && x.h === undefined)) { const id = newId("w"); map.set(w.id, id); h.walls.push({ ...w, id, ...arc(w), storey: s.id, a: { ...w.a }, b: { ...w.b }, ...(up ? {} : { type: "beton200", t: Math.max(200, w.t) }) }); }
   if (up) { for (const o of h.openings.filter((x) => map.has(x.wall) && x.kind === "fenster")) h.openings.push({ ...o, id: newId("o"), wall: map.get(o.wall)! }); for (const r of h.roofs) if (r.storey === from.id) r.storey = s.id; } return s;
 }
 /** ganzes Geschoss samt Räumen und Einrichtung n-mal darüber setzen (Personen nur einmal); alles darüber rückt hoch */
@@ -166,7 +168,7 @@ export function repeatStorey(h: House, id: string, n: number): Storey[] {
   const W = h.walls.filter((w) => w.storey === id), O = new Map(W.map((w) => [w.id, h.openings.filter((o) => o.wall === w.id)])), I = h.items.filter((x) => x.storey === id && !defOf(h, x.def).person), R = h.rooms.filter((r) => r.storey === id), Z = i === g ? [] : h.zones.filter((z) => z.storey === id);
   for (let k = 0; k < n; k++) {
     const s: Storey = { ...src, id: newId("g") }; made.push(s);
-    for (const w of W) { const wid = newId("w"); h.walls.push({ ...w, id: wid, storey: s.id, a: { ...w.a }, b: { ...w.b } }); for (const o of O.get(w.id)!) if (i !== g || o.style !== "haus") h.openings.push({ ...o, id: newId("o"), wall: wid }); }
+    const arc = freshArcs(); for (const w of W) { const wid = newId("w"); h.walls.push({ ...w, id: wid, ...arc(w), storey: s.id, a: { ...w.a }, b: { ...w.b } }); for (const o of O.get(w.id)!) if (i !== g || o.style !== "haus") h.openings.push({ ...o, id: newId("o"), wall: wid }); }
     for (const x of I) { const { planId: _, ...rest } = x; void _; h.items.push({ ...rest, id: newId("m"), storey: s.id }); } for (const r of R) h.rooms.push({ ...r, id: newId("r"), storey: s.id, at: { ...r.at } }); for (const z of Z) h.zones.push({ ...z, id: newId("z"), storey: s.id, pts: z.pts.map((p) => ({ ...p })) });
   }
   h.storeys.splice(i + 1, 0, ...made); const top = made[made.length - 1]; if (top && i + 1 + made.length === h.storeys.length) for (const r of h.roofs) if (r.storey === id) r.storey = top.id;

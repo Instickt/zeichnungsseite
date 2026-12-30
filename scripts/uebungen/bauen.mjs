@@ -55,7 +55,7 @@ async function klein(page, b, breite) {
 }
 
 async function durchspielen(browser, base, liste) {
-  const fertig = new Map(), offen = [...liste], fehler = [];
+  const fertig = new Map(), fehler = [], haus = (u) => /gebaeude/.test(u.seite ?? ""); let offen = [];
   const arbeiter = async () => {
     while (offen.length) {
       const i = offen.findIndex((u) => !u.braucht || fertig.has(u.braucht) || !liste.some((x) => x.id === u.braucht));
@@ -65,7 +65,9 @@ async function durchspielen(browser, base, liste) {
       catch (e) { fehler.push(e.message.split("\n")[0]); if (e.seite) writeFileSync(join(tmpdir(), `bkb-uebung-${u.id}.png`), e.seite); console.log(`✗ ${e.message.split("\n")[0]}`); }
     }
   };
-  await Promise.all([arbeiter(), arbeiter(), arbeiter()]);
+  // Die Gebäudeplanung braucht den Rechner für sich allein (3D und Foto), sonst warten die anderen zu lange auf ihr Bild
+  offen = liste.filter((u) => !haus(u)); await Promise.all([arbeiter(), arbeiter(), arbeiter()]);
+  offen = liste.filter(haus); await arbeiter();
   if (fehler.length) throw new Error(`${fehler.length} Übung(en) passen nicht mehr zum Programm. Bild vom Fehler: ${tmpdir()}/bkb-uebung-….png`);
   return liste.map((u) => fertig.get(u.id));
 }
@@ -82,7 +84,7 @@ async function seitenzahlen(pdf, uebungen) {
   return { seiten, anzahl: doc.numPages };
 }
 
-const vite = await createServer({ server: { port: 0, host: "127.0.0.1" }, logLevel: "error" });
+const vite = await createServer({ server: { port: 0, host: "127.0.0.1", hmr: false, watch: null }, logLevel: "error" });
 await vite.listen();
 const base = vite.resolvedUrls.local[0];
 const browser = await startBrowser();

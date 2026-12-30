@@ -5,7 +5,7 @@
 import polygonClipping, { type MultiPolygon, type Polygon, type Ring } from "polygon-clipping";
 import type { Point } from "../viewport";
 import { pointInPolygon, polygonArea } from "../plan/polygon";
-import { clearHeight, elevation, storeyOf, wallLen, type House, type Item, type Opening, type Roof, type RoomInfo, type Storey, type Wall } from "./model";
+import { clearHeight, elevation, storeyOf, wallLen, type House, type Item, type Opening, type Roof, type RoofPart, type RoomInfo, type Storey, type Wall } from "./model";
 
 export const rad = (d: number): number => (d * Math.PI) / 180;
 export const dist = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y - b.y);
@@ -199,6 +199,12 @@ export function roofTop(r: Roof, p: Point, faces = roofFaces(r)): number | null 
 /** senkrecht gemessene Dicke */
 export const roofDrop = (r: Roof, f: RoofFace): number => r.t / Math.cos(rad(f.pitch));
 export const slopeArea = (f: RoofFace): number => Math.abs(polygonArea(f.pts)) / Math.cos(rad(f.pitch)) / 1e6;
+/** Mitte von Dachfenster, Gaube oder Solarfeld im Grundriss */
+export function roofPartAt(r: Roof, p: Pick<RoofPart, "face" | "u" | "v">, faces = roofFaces(r)): Point | null {
+  const f = faces[p.face]; if (!f) return null; const v = p.v * Math.cos(rad(f.pitch)); return roofWorld(r, { x: f.e.x * p.u + f.up.x * v, y: f.e.y * p.u + f.up.y * v });
+}
+/** Fläche der Dachfenster und Gauben über einem Raum (m²) */
+export const roofLight = (h: House, storey: string, room: Room): number => h.roofs.filter((q) => q.storey === storey && q.parts.length).reduce((a, q) => { const F = roofFaces(q); return a + q.parts.reduce((b, p) => { const c = p.kind === "pv" ? null : roofPartAt(q, p, F); return c && inRoom(room, c) ? b + (p.w * p.h) / 1e6 : b; }, 0); }, 0);
 export function roofEdges(r: Roof): RoofEdge[] {
   const F = roofFaces(r), out: RoofEdge[] = [];
   F.forEach((f, i) => f.pts.forEach((a, k) => {

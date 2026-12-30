@@ -108,7 +108,7 @@ export interface OnLevel {
  * Leitung setzt eine Leitung einer anderen Ebene fort: Ihr Anfang schließt senkrecht an
  * das Ende (`atStart` = false) bzw. den Anfang (`atStart` = true) der Leitung `id` an.
  */
-export interface Join { id: string; atStart: boolean }
+export interface Join { id: string; atStart: boolean; /** nur beim Rechnen übers ganze Haus: festes senkrechtes Stück (mm) */ dz?: number }
 
 /**
  * Eigene Leitung neben einer anderen: Ihr Ende (`atStart` = Anfang) liegt auf der Leitung `id` und läuft ab dort daneben weiter,

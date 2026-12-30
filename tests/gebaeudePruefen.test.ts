@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { emptyHouse, parse, serialize, type House, type Item, type Step, type Wall } from "../src/gebaeude/model";
 import { CATALOG } from "../src/gebaeude/catalog";
 import { Kit } from "../src/gebaeude/kit";
-import { floorHoles, level, terrain } from "../src/gebaeude/geo";
+import { floorHoles, inRoom, level, roofLight, roofPartAt, terrain } from "../src/gebaeude/geo";
 import { setbacks, setbackChecks, crossing, plotOf } from "../src/gebaeude/setback";
 import { klasse, ruleChecks } from "../src/gebaeude/rules";
 import { mu, slabFor, snowGround, staticChecks } from "../src/gebaeude/statics";
@@ -10,7 +10,7 @@ import { classOf, energy, energyChecks } from "../src/gebaeude/energy";
 import { flowChecks, line, machineChecks, trial, ways, workTime } from "../src/gebaeude/factory";
 import { isStation, MACHINES } from "../src/gebaeude/machines";
 import { offerPositions } from "../src/gebaeude/toOffer";
-import { arcOf, bendWall } from "../src/gebaeude/ops";
+import { arcOf, bendWall, fitRoof } from "../src/gebaeude/ops";
 import { quantities } from "../src/gebaeude/quant";
 
 let n = 0;
@@ -30,6 +30,10 @@ describe("Fertigung", () => {
   it("berücksichtigt Verfügbarkeit, Ausschuss dahinter, Rüsten und mehrere Plätze", () => {
     const L = line(flow({ cycle: 60, avail: 80, setup: 10, n: 2 }, { cycle: 10, good: 90 }))!;
     expect(L.st[0].t).toBeCloseTo(66, 6); expect(L.st[0].eff).toBeCloseTo(66 / (2 * 0.8 * 0.9), 6); expect(L.yield).toBeCloseTo(0.9, 6);
+  });
+  it("spielt auch sehr schnelle Takte bis zum Feierabend durch", () => {
+    const f = { ...flow({ cycle: 0.5 }, { cycle: 0.4 }), demand: 40000 }, L = line(f)!, t = trial(f)!; expect(L.out).toBe(52200);
+    expect(t.out).toBeGreaterThan(L.out * 0.99); expect(t.out).toBeLessThanOrEqual(L.out); expect(t.busy[0]).toBeGreaterThan(0.99); expect(flowChecks({ ...emptyHouse(), flow: f }, []).some((c) => c.level === "warn" && c.title.startsWith("Probetag"))).toBe(false);
   });
   it("kommt beim Probetag auf dieselbe Größenordnung und nie auf mehr", () => {
     for (const f of [flow({ cycle: 30 }, { cycle: 80 }, { cycle: 50 }), flow({ cycle: 55, avail: 90, good: 98 }, { cycle: 100, n: 2, avail: 92 }, { cycle: 40, good: 97 })]) { const L = line(f)!, t = trial(f)!; expect(t.out).toBeLessThanOrEqual(L.out * 1.04); expect(t.out).toBeGreaterThan(L.out * 0.85); expect(Math.max(...t.busy)).toBeLessThanOrEqual(1.0001); }
@@ -61,6 +65,15 @@ describe("Baurecht", () => {
   });
   it("öffnet den Schacht nur, wo der Aufzug auch oben hält", () => {
     const h = box(), g = h.storeys[0]; h.storeys.push({ ...g, id: "og", name: "OG" }); item(h, "aufzug", 5000, 4000); expect(floorHoles(h, "og")).toHaveLength(0); item(h, "aufzug", 5000, 4000, "og"); expect(floorHoles(h, "og")).toHaveLength(1);
+  });
+});
+
+describe("Dachfenster", () => {
+  it("zählen nur für den Raum darunter", () => {
+    const h = box(), id = h.storeys[0].id; wall(h, 5000, 0, 5000, 8000); const roof = { ...fitRoof(h, id, "sattel")!, storey: id }; h.roofs = [roof];
+    roof.parts = [{ id: "p", kind: "fenster", face: 0, u: -3000, v: -2500, w: 1000, h: 2000 }]; const at = roofPartAt(roof, roof.parts[0])!, R = level(h, id).rooms; expect(R).toHaveLength(2);
+    expect(R.map((r) => roofLight(h, id, r)).sort()).toEqual([0, 2]); expect(roofLight(h, id, R.find((r) => inRoom(r, at))!)).toBe(2);
+    roof.parts[0].kind = "pv"; expect(R.map((r) => roofLight(h, id, r))).toEqual([0, 0]);
   });
 });
 

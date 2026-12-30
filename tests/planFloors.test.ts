@@ -43,6 +43,10 @@ describe("Leitungen über mehrere Geschosse", () => {
     const { p, link } = house(); link(); const q = parsePlan(serializePlan({ project: p, assets: {} })).project, x = q.pages[0].elements[0], y = q.pages[1].elements[0];
     expect(x.type === "pipe" && x.floors?.end?.id).toBe(y.id); expect(x.type === "pipe" && x.floors?.end?.dz).toBe(2800);
   });
+  it("zählt das Stück zwischen den Geschossen im ganzen Haus genau einmal, mit den eingetragenen Höhen", () => {
+    const { p, eg, og, a, b, link } = house(); a.heights.end = 1000; b.heights.start = 0; link(); expect(a.floors!.end!.dz).toBe(1800);
+    for (const g of [eg, og]) { const w = wholeHouse(p, g); expect(w.elements.reduce((s, e) => s + (e.type === "pipe" ? lineLengthWithRiser(w, e) : 0), 0)).toBeCloseTo(7000 + 1800); }
+  });
   it("rechnet Anlagen über das ganze Haus", () => { const { p, eg, og, b, a, link } = house(); link(); const w = wholeHouse(p, eg), l = w.elements.find((e) => e.id === b.id); expect(w.elements).toHaveLength(2); expect(l?.type === "pipe" && l.join?.id).toBe(a.id); expect(og.elements).toHaveLength(1); });
 });
 

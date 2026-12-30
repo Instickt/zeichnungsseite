@@ -4,7 +4,7 @@ import { emptyInput, makeComponent, makeWindow } from "../kuehllast/model";
 import { calculate, type CoolingResult } from "../kuehllast/calc";
 import { polygonArea } from "../plan/polygon";
 import { CATS, defOf, itemName } from "./catalog";
-import { common, dist, floorHoles, isStair, itemWorld, level, livingArea, onWall, openingSpans, outerWalls, roofEdges, roofFaces, roomAt, segDist, slopeArea, stair, underRoof, wallTop, type Face, type Level, type Room } from "./geo";
+import { common, dist, floorHoles, isStair, level, livingArea, onWall, openingSpans, outerWalls, roofEdges, roofFaces, roofPartAt, roomAt, segDist, slopeArea, stair, underRoof, wallTop, type Face, type Level, type Room } from "./geo";
 import { parseMat } from "./materials";
 import { ROOF, above, below, clearHeight, elevation, storeyOf, wallLen, type House, type Opening, type RoomUse, type Wall } from "./model";
 import { OPENINGS, openingName } from "./openings";
@@ -104,7 +104,7 @@ export function roomLoad(h: House, storey: string, r: Room): RoomLoad {
   const its = h.items.filter((x) => x.storey === storey && roomAt(h, storey, x) === r), heat = its.reduce((s, x) => s + (defOf(h, x.def).person ? 0 : (defOf(h, x.def).heat ?? 0)), 0), devicesW = r.info?.devicesW ?? Math.round(heat), V = roomVolume(h, storey, r), glass = O.flatMap((q) => q.open.filter((o) => o.kind === "fenster" || o.style === "licht" || o.style === "hausseite").map((o) => ({ q, o }))), shade = glass.filter((g) => g.o.shade).length;
   i.roomName = r.name; i.usage = use ?? ""; i.area = +r.area.toFixed(2); i.height = +(V / r.area).toFixed(2); i.volume = +V.toFixed(1); i.latitude = h.lat; i.exterior = [...new Set(O.map((q) => q.dir))]; i.roofExterior = top; if (!i.exterior.length && !top) i.exterior = [];
   i.noWindows = !glass.length; i.windows = glass.map(({ q, o }) => ({ ...makeWindow(q.dir), count: 1, width: o.w / 1000, height: o.h / 1000 }));
-  for (const p of h.roofs) if (p.storey === storey) for (const w of p.parts) if (w.kind === "fenster") { const f = roofFaces(p)[w.face]; if (!f) continue; const loc = { x: f.e.x * w.u, y: f.e.y * w.u }, t = itemWorld(p, { x: loc.x - f.up.x * p.d * 0.25, y: loc.y - f.up.y * p.d * 0.25 }); if (roomAt(h, storey, t) !== r) continue; i.noWindows = false; i.windows.push({ ...makeWindow("H"), count: 1, width: w.w / 1000, height: w.h / 1000 }); }
+  for (const p of h.roofs) if (p.storey === storey) for (const w of p.parts) if (w.kind === "fenster") { const t = roofPartAt(p, w); if (!t) continue; if (roomAt(h, storey, t) !== r) continue; i.noWindows = false; i.windows.push({ ...makeWindow("H"), count: 1, width: w.w / 1000, height: w.h / 1000 }); }
   i.glazing = "3fach"; i.uWindow = 0.95; i.shading = shade && shade >= i.windows.length / 2 ? "ja" : "nein"; if (i.shading === "ja") i.shadingType = "aussen-lamellen"; i.persons = persons; i.devicesW = devicesW; i.airChange = 0.5; i.tInside = 26; i.tOutside = 32;
   for (const q of O) if (q.net > 0.05) i.components.push({ ...makeComponent("aussenwand"), orientation: q.dir, area: +q.net.toFixed(2), u: +q.u.toFixed(2) }); if (top) i.components.push({ ...makeComponent("dach"), area: +r.area.toFixed(2), u: 0.2 });
   // innenliegender Raum: Die Abschätzung verlangt eine Außenfläche; ohne eigene Außenwand zählen nur innere Lasten

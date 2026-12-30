@@ -25,13 +25,20 @@ export function line(f: Flow, W: number[] = []): Line | null {
 /** Probetag: jedes Teil läuft einzeln durch, mit Störungen, Ausschuss und vollen Puffern. Gleicher Startwert, gleiches Ergebnis. */
 export interface Trial { out: number; /** mittlere Durchlaufzeit in Sekunden */ lead: number; /** Anteil der Zeit, in dem ein Platz arbeitet */ busy: number[]; /** Anteil der Zeit, in dem fertige Teile nicht weiterkommen */ blocked: number[] }
 export function trial(f: Flow, W: number[] = [], seed = 7): Trial | null {
-  const n = f.steps.length, L = line(f, W); if (!L) return null; let q = seed; const rnd = () => ((q = (q * 48271) % 2147483647) - 1) / 2147483646, REP = 600, max = Math.min(20000, Math.ceil(L.T / L.st[0].t) * f.steps[0].n + 50), S: number[][] = f.steps.map(() => []), D: number[][] = f.steps.map(() => []), busy = f.steps.map(() => 0), bl = f.steps.map(() => 0); let out = 0, lead = 0;
-  for (let k = 0; k < max; k++) { let at = 0, born = 0;
-    for (let i = 0; i < n; i++) { const s = f.steps[i], c = S[i].length, free = c >= s.n ? D[i][c - s.n] : 0, a = Math.max(at, free), st = Math.max(a, c ? S[i][c - 1] : 0); if (i === 0) born = st; if (st > L.T) { S[i].push(st); D[i].push(st); at = Infinity; break; }
-      const down = Math.max(0, 100 / Math.max(1, s.avail) - 1), t = s.cycle + (c % Math.max(1, f.lot) === 0 ? s.setup * 60 : 0), p = (t * down) / REP, stop = p < 1 ? (rnd() < p ? REP : 0) : t * down, end = st + t + stop; S[i].push(st); const good = rnd() * 100 < s.good, cap = i + 1 < n ? f.steps[i + 1].buffer + f.steps[i + 1].n : 0, room = i + 1 < n && good && S[i + 1].length >= cap ? D[i + 1][S[i + 1].length - cap] : 0, go = Math.max(end, room); D[i].push(go); const cut = (x: number) => Math.min(L.T, x); busy[i] += cut(st + t) - cut(st); bl[i] += cut(go) - cut(end); if (!good) { at = Infinity; break; }
+  const L = line(f, W); if (!L) return null; const r = run(f, W, seed, L.T); if (r.k < MOST) return r;
+  // Sehr schneller Takt: ein Stück vom Tag durchspielen und den Rest im eingelaufenen Tempo weiterrechnen
+  const H = Math.max(1, r.last), p = run(f, W, seed, H); return { ...p, out: Math.floor(p.out + (p.late / (H / 2)) * (L.T - H)) };
+}
+/** höchstens so viele Teile einzeln durchspielen */
+const MOST = 20000;
+function run(f: Flow, W: number[], seed: number, T: number): Trial & { k: number; last: number; late: number } {
+  const n = f.steps.length; let q = seed; const rnd = () => ((q = (q * 48271) % 2147483647) - 1) / 2147483646, REP = 600, S: number[][] = f.steps.map(() => []), D: number[][] = f.steps.map(() => []), busy = f.steps.map(() => 0), bl = f.steps.map(() => 0); let out = 0, lead = 0, late = 0, k = 0, last = 0;
+  for (let end = false; k < MOST && !end; k++) { let at = 0, born = 0;
+    for (let i = 0; i < n; i++) { const s = f.steps[i], c = S[i].length, free = c >= s.n ? D[i][c - s.n] : 0, a = Math.max(at, free), st = Math.max(a, c ? S[i][c - 1] : 0); if (i === 0) { born = st; if (st > T) { end = true; at = Infinity; break; } last = st; } if (st > T) { S[i].push(st); D[i].push(st); at = Infinity; break; }
+      const down = Math.max(0, 100 / Math.max(1, s.avail) - 1), t = s.cycle + (c % Math.max(1, f.lot) === 0 ? s.setup * 60 : 0), p = (t * down) / REP, stop = p < 1 ? (rnd() < p ? REP : 0) : t * down, fin = st + t + stop; S[i].push(st); const good = rnd() * 100 < s.good, cap = i + 1 < n ? f.steps[i + 1].buffer + f.steps[i + 1].n : 0, room = i + 1 < n && good && S[i + 1].length >= cap ? D[i + 1][S[i + 1].length - cap] : 0, go = Math.max(fin, room); D[i].push(go); const cut = (x: number) => Math.min(T, x); busy[i] += cut(st + t) - cut(st); bl[i] += cut(go) - cut(fin); if (!good) { at = Infinity; break; }
       const w = W[i] ?? 0; at = go + (Number.isNaN(w) ? 0 : w / Math.max(0.1, f.speed)); }
-    if (at <= L.T) { out++; lead += at - born; } }
-  return { out, lead: out ? lead / out : 0, busy: busy.map((b, i) => b / (L.T * f.steps[i].n)), blocked: bl.map((b, i) => b / (L.T * f.steps[i].n)) };
+    if (at <= T) { out++; if (at > T / 2) late++; lead += at - born; } }
+  return { k, last, late, out, lead: out ? lead / out : 0, busy: busy.map((b, i) => b / (T * f.steps[i].n)), blocked: bl.map((b, i) => b / (T * f.steps[i].n)) };
 }
 export const span = (s: number): string => (s < 90 ? `${de(s, 1)} s` : s < 5400 ? `${de(s / 60, 1)} min` : `${de(s / 3600, 1)} h`);
 const cross = (a: Point, b: Point, c: Point, d: Point): boolean => { const o = (p: Point, q: Point, r: Point) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x); return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0; };
