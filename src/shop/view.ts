@@ -359,6 +359,7 @@ export function setupShop(o: { editor: PlanEditor; host: HTMLElement; button: HT
       h("p", { class: "sc-q-intro", text: "Der Warenkorb wurde schon mit einem anderen Stand von diesem Plan gefüllt, zum Beispiel in einem zweiten Fenster. Der Plan hier kann deshalb älter sein. Welche Mengen sollen gelten?" }),
       ...keys.map((k) => h("div", { class: "sc-offer sc-doubt", "data-key": k }, h("span", {}, h("b", { text: fullName(k) }), h("small", { text: `Aus dem Plan im Warenkorb: ${d.items[k] ?? 0}` }), h("small", { text: `Mit dem Plan hier: ${d.want[k] ?? 0}` })))));
     foot.replaceChildren(
+      ...(message ? [h("p", { class: `sc-msg${message.bad ? " bad" : ""}`, role: "status", text: message.text })] : []),
       h("div", { class: "sc-total" }, h("a", { class: "sc-link", id: "sc-cart", href: `${SHOP}/korb`, target: "_blank", rel: "noopener", text: "Warenkorb ansehen" })),
       h("div", { class: "sc-go" }, button(busy ? "Einen Moment …" : "Diesen Plan nehmen", { id: "sc-older-take", ...off }, () => void put(d.stand)),
         button("Warenkorb so lassen", { id: "sc-older-keep", class: "primary", ...off }, () => { older = null; message = { bad: false, text: "Der Warenkorb ist unverändert." }; refresh(); })));
