@@ -37,7 +37,7 @@ export function parseCustomer(v: unknown): CustomerPage | undefined {
 
 /** Projekt zum Weitergeben: ohne den Link des eigenen Kunden und ohne die Zuordnung in der Betriebs-App */
 export function withoutLink(p: PlanProject): PlanProject {
-  const { appPlan, ...rest } = p, q: PlanProject = appPlan ? rest : p;
+  const { appPlan, cartFill, ...rest } = p, q: PlanProject = appPlan || cartFill ? rest : p;
   return q.customer?.link ? { ...q, customer: { ...q.customer, link: null } } : q;
 }
 

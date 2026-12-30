@@ -104,8 +104,16 @@ export class PlanEditor {
   private keepLink(p: PlanProject): PlanProject {
     const link = this.project.customer?.link ?? null, app = this.project.appPlan;
     if (p.appPlan !== app) { p = { ...p, appPlan: app }; if (!app) delete p.appPlan; }
+    p = this.keepFill(p);
     return (p.customer?.link ?? null) === link ? p : { ...p, customer: { ...(p.customer ?? emptyCustomer()), link } };
   }
+  /** Was im Shop-Warenkorb liegt, macht Rückgängig auch nicht rückgängig */
+  private keepFill(p: PlanProject): PlanProject {
+    const { cartFill } = this.project; if (p.cartFill === cartFill) return p;
+    p = { ...p, cartFill }; if (!cartFill) delete p.cartFill; return p;
+  }
+  /** Letzte Füllung vom Warenkorb merken, ohne einen Rückgängig-Schritt anzulegen */
+  setCartFill(id: string): void { this.project.cartFill = id; this.notify(); }
   /** Link zur Kundenseite merken, ohne einen Rückgängig-Schritt anzulegen */
   setCustomerLink(link: CustomerLink | null): void {
     this.project.customer = { ...customerOf(this.project), link };
@@ -118,7 +126,7 @@ export class PlanEditor {
   }
   /** Stand von außen (gemeinsamer Raum): Rückgängig-Schritte bleiben und werden beim Benutzen ergänzt */
   replace(project: PlanProject, foreign: boolean): void {
-    this.project = project;
+    this.project = this.keepFill(project);
     if (foreign) this.rev++;
     this.validateSelection();
     this.notify();
