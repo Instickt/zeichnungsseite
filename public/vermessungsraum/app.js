@@ -51,7 +51,7 @@ function nachholen(){const f=spaeter;spaeter=null;if(!f)return;if(!offen)return 
  db.doc('plan/aktuell').onSnapshot(s=>{if(s.metadata.fromCache||s.metadata.hasPendingWrites)return;clearTimeout(t);const erst=!dbBereit;dbBereit=true;const d=s.exists?s.data():null,fern=leseRaeume(d);
   speicherText='Gespeichert, auf Handy und PC derselbe Stand';const st=$('stand');if(st)st.textContent=speicherText;
   spaeter=null;if(offen){if(erst&&fern&&lokal?.offen&&lokal.zeit<(d.zeit||0)&&!zur.length){offen=false}else{if(erst&&fern){const g=JSON.stringify(fern);if(g!=abbild())zur.unshift([g,aktiv])}schreibe();return}}
-  if(fern){if(greift||entwurf)spaeter=fern;else uebernimm(fern)}},()=>{dbBereit=false;nur()})})();
+  if(fern){if(greift||entwurf||hochgeladen)spaeter=fern;else uebernimm(fern)}},()=>{dbBereit=false;nur()})})();
 
 // ---------- Geometrie ----------
 const ecken=e=>{const c=Math.cos(e.dreh*RAD),s=Math.sin(e.dreh*RAD);return[[1,1],[1,-1],[-1,-1],[-1,1]].map(([i,k])=>{const u=i*e.b/2,v=k*e.t/2;return[e.x+u*c+v*s,e.y-u*s+v*c]})};
@@ -138,7 +138,7 @@ function stelleLeute(){const da=new Set();for(const e of PLAN){const id=e.r.id,i
    nachbarn.add(h.g)}h.r=e.r;h.ex=e.x;h.ey=e.y;h.g.position.set(e.x,0,e.y);for(const p of h.alle)leuteSetzen(h,p,p.weg.length?'geht':p.ziel.sitzt?'sitzt':'arbeitet')}
  for(const[id,h]of leute)if(!da.has(id)){leuteWeg(h);leute.delete(id)}}
 function leuteWeg(h){nachbarn.remove(h.g);freigeben(h.g)}
-const leuteAn=()=>!ruhig.matches&&!document.hidden&&!greift&&$('db').hidden&&$('rd').hidden&&$('plan').hidden&&PLAN.some(e=>leute.get(e.r.id)?.alle.length);
+const leuteAn=()=>!ruhig.matches&&!document.hidden&&!greift&&$('db').hidden&&$('rd').hidden&&$('hl').hidden&&$('plan').hidden&&PLAN.some(e=>leute.get(e.r.id)?.alle.length);
 // Bewegt alle, die nah genug sind, um sie zu sehen
 function leuteTakt(dt){const suche={n:2};let da=false;for(const e of PLAN){const h=leute.get(e.r.id);if(!h)continue;h.ex=e.x;h.ey=e.y;for(const p of h.alle){if(Math.hypot(p.x+e.x-cam.position.x,p.y+e.y-cam.position.z,cam.position.y)>90)continue;da=true;leuteSetzen(h,p,leutePerson(h,p,dt,suche))}}return da}
 function abriss(h){haus.remove(h.g);freigeben(h.g);h.g.traverse(k=>{if(k.isMesh&&k.material.map){k.material.map.dispose();k.material.dispose()}if(k.isMesh&&k.geometry.type=='PlaneGeometry')k.geometry.dispose()})}
@@ -269,7 +269,7 @@ box.addEventListener('pointerup',ende);box.addEventListener('pointercancel',ende
 box.addEventListener('wheel',e=>{e.preventDefault();if(modus=='oben')flug.z=klemm(flug.z*Math.exp(-e.deltaY*.0012),.6,zMax());else{const s=-klemm(e.deltaY,-120,120)*.003;geh(Math.cos(mann.a)*s,Math.sin(mann.a)*s)}neu()},{passive:false});
 for(const b of $('pad').children){const t=b.dataset.t;b.onpointerdown=e=>{e.preventDefault();try{b.setPointerCapture(e.pointerId)}catch{}tasten.add(t);b.classList.add('an');neu()};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>{tasten.delete(t);b.classList.remove('an')};b.oncontextmenu=e=>e.preventDefault();b.onclick=e=>{if(e.detail)return;tasten.add(t);neu();setTimeout(()=>tasten.delete(t),250)}}
 const TASTE={ArrowUp:'v',ArrowDown:'z',ArrowLeft:'dl',ArrowRight:'dr',KeyW:'v',KeyS:'z',KeyA:'l',KeyD:'r',KeyQ:'dl',KeyE:'dr'};
-addEventListener('keydown',e=>{if(!$('plan').hidden){if(e.key=='Escape')schliessePlan();return}if(!$('db').hidden||!$('rd').hidden)return;if(/INPUT|SELECT/.test(e.target.tagName)){if(e.key=='Enter')e.target.blur();return}
+addEventListener('keydown',e=>{if(!$('plan').hidden){if(e.key=='Escape')schliessePlan();return}if(!$('db').hidden||!$('rd').hidden||!$('hl').hidden)return;if(/INPUT|SELECT/.test(e.target.tagName)){if(e.key=='Enter')e.target.blur();return}
  if(e.ctrlKey||e.metaKey){const k=e.key.toLowerCase();if(k=='z'){e.preventDefault();e.shiftKey?$('vor').click():$('zurueck').click()}if(k=='y'){e.preventDefault();$('vor').click()}return}
  const t=TASTE[e.code];if(t&&modus=='gehen'){e.preventDefault();tasten.add(t);neu()}else if(e.key=='Escape')schliesse();else if(e.key=='Delete'&&wahl)entferne(wahl);else if(e.code=='KeyR'&&wahl)drehe(e.shiftKey?-90:90)});
 addEventListener('keyup',e=>tasten.delete(TASTE[e.code]));addEventListener('blur',()=>tasten.clear());
@@ -316,10 +316,10 @@ function blatt(){const b=$('blatt'),alt=b.dataset.a,roll=b.scrollTop;b.dataset.a
     const u=(k,a,z)=>el('button',{style:'background:var(--grau)',onclick(){if(e[k])delete e[k];else e[k]=1;fest();blatt()}},e[k]?a:z);x.append(el('div',{className:'knoepfe breit',style:'margin:0;grid-template-columns:1fr 1fr'},u('pc','Bildschirm weg','Bildschirm dazu'),u('stuhl','Stuhl weg','Stuhl dazu'),...(e.g?[u('sp','Gerät links/rechts tauschen','Gerät links/rechts tauschen')]:[])))}
    b.append(x)}warnung()}
  if(ansicht=='ordnen'){kopf('Räume verschieben');ordnenBlatt(b)}
- if(ansicht=='raeume'){kopf('Räume');raumListe(b)}
+ if(ansicht=='raeume'){kopf('Räume');raumListe(b);sichern(b)}
  if(ansicht=='kuehl'){kopf('Kühlung');kuehlBlatt(b)}
  if(ansicht=='teile'){kopf('Teile im Raum');if(!teile.length)b.append(el('p',{},'Hier steht noch nichts. Mit „Hinzufügen“ stellst du Geräte und Möbel hinein.'));b.append(el('p',{id:'stand',className:'klein'},speicherText));b.append(el('ul',{},...teile.map(e=>el('li',{className:e.aus?'aus':''},el('button',{onclick:()=>{if(e.aus)return blende(e.id);waehle(e.id);if(modus=='gehen'){const w=wegSuchen(e.x+Math.sin(e.dreh*RAD)*(e.t/2+1.1),e.y+Math.cos(e.dreh*RAD)*(e.t/2+1.1));if(w&&w.length){[mann.x,mann.y]=w.at(-1)}mann.a=Math.atan2(e.y-mann.y,e.x-mann.x);mann.n=-.28;neu()}}},e.n),el('button',{onclick:()=>blende(e.id),ariaLabel:(e.aus?'Einblenden: ':'Ausblenden: ')+e.n},e.aus?'Einblenden':'Ausblenden'),el('button',{onclick:()=>entferne(e.id),ariaLabel:'Entfernen: '+e.n},'Entfernen')))),
-  el('div',{className:'knoepfe'},el('button',{onclick(){namen=!namen;neu();blatt()}},namen?'Namen ausblenden':'Namen einblenden'),RAUM.id=='start'?el('button',{onclick(){const r={...start0(),x:RAUM.x,y:RAUM.y};stelleRaum(r);teile=r.teile;wahl=null;baueRaum();fest();blatt();melde('Der Ausgangsplan steht wieder. Oben mit dem Pfeil holst du deinen Stand zurück.')}},'Ausgangsplan'):el('button',{disabled:!teile.length,onclick(){teile=[];wahl=null;fest();blatt();melde('Der Raum ist leer. Oben mit dem Pfeil holst du alles zurück.')}},'Raum leeren')))}
+  el('div',{className:'knoepfe'},el('button',{onclick(){namen=!namen;neu();blatt()}},namen?'Namen ausblenden':'Namen einblenden'),RAUM.id=='start'?el('button',{onclick(){const r={...start0(),x:RAUM.x,y:RAUM.y};stelleRaum(r);teile=r.teile;wahl=null;baueRaum();fest();blatt();melde('Der Ausgangsplan steht wieder. Oben mit dem Pfeil holst du deinen Stand zurück.')}},'Ausgangsplan'):el('button',{disabled:!teile.length,onclick(){teile=[];wahl=null;fest();blatt();melde('Der Raum ist leer. Oben mit dem Pfeil holst du alles zurück.')}},'Raum leeren')));sichern(b)}
  if(alt==b.dataset.a)b.scrollTop=roll;unten()}
 function unten(){const b=$('blatt');document.body.style.setProperty('--b',!b.hidden&&eng()?b.offsetHeight+'px':'0px')}
 new ResizeObserver(unten).observe($('blatt'));
@@ -410,7 +410,24 @@ $('rdweg').onclick=e=>{const k=e.target;if(!k.dataset.j){k.dataset.j=1;k.textCon
 let laden=null;(async()=>{try{laden=await window.claude?.use?.('downloads')}catch{}})();const eigenstaendig=!window.claude;let planSeiten=null;
 function oeffnePlan(){planen();planSeiten=Lageplan.zeichne(teile,{huelle,ecken,schneidet,raeume:PLAN,leute:e=>e.r.id==aktiv?zahlLeute(teile,klima):zahlLeute(e.teile,e.r.klima),verbunden,kuehlung:`Kühlbedarf: ${Kuehlung.kw(Kuehlung.rechne(teile,klima).leistung*1000)} kW für ${klima.soll} °C im Raum bei ${klima.halle.toLocaleString('de-DE')} °C in der Halle, mit 15 % Reserve. Überschlag, keine Berechnung nach VDI 2078.`});$('seiten').innerHTML=planSeiten.map(Lageplan.svg).join('');$('drucken').hidden=!eigenstaendig;$('planinfo').textContent='';$('plan').hidden=false;$('planzu').focus()}
 function schliessePlan(){$('plan').hidden=true;box.focus({preventScroll:true})}
-async function sichere(){const d=new Date(),p=v=>String(v).padStart(2,'0'),name=`${PLAN.length>1?'Hallenplan':'Lageplan'}-${RAUM.n.replace(/[^\p{L}\p{N}]+/gu,'-').replace(/^-|-$/g,'')||'Raum'}-${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}.pdf`,b=Lageplan.pdf(planSeiten),i=$('planinfo');
+// ---------- Plan als Datei: herunterladen und wieder hochladen ----------
+const heute=()=>{const d=new Date(),p=v=>String(v).padStart(2,'0');return`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`};
+async function planSpeichern(sag){const d=new Date(),zeit=String(d.getHours()).padStart(2,'0')+String(d.getMinutes()).padStart(2,'0'),name=`Plan-${heute()}-${zeit}.json`,b=new Blob([JSON.stringify({art:'hallenplan',fassung:1,gespeichert:d.toISOString(),aktiv,raeume:JSON.parse(alles())})],{type:'application/json'});
+ if(eigenstaendig){const u=URL.createObjectURL(b);el('a',{href:u,download:name}).click();setTimeout(()=>URL.revokeObjectURL(u),60000);sag(`${name} liegt bei deinen Downloads.`);return true}
+ if(!laden){sag('Hier lässt sich keine Datei speichern. Öffne den Plan im Browser über seine Internetadresse.');return false}
+ try{await laden.save({filename:name,data:b});sag(name+' ist gespeichert.');return true}catch(e){sag(e.code=='declined'?'Nicht gespeichert.':e.code=='rate_limited'?'Bitte kurz warten und noch einmal tippen.':'Diese App kann die Datei nicht speichern. Öffne den Plan in Chrome.');return false}}
+let hochgeladen=null;
+const umfang=a=>`${a.length} ${a.length==1?'Raum':'Räume'} mit ${a.reduce((s,r)=>s+r.teile.length,0)} Teilen`;
+async function planLesen(datei){if(!datei)return;let d=null;if(datei.size<2e7)try{d=JSON.parse(await datei.text())}catch{}const r=d&&d.art=='hallenplan'&&Array.isArray(d.raeume)&&d.raeume.length?leseRaeume(d):null;
+ if(!r)return melde(/\.pdf$/i.test(datei.name)?'Das ist der Plan zum Drucken. Hochladen geht nur mit der Datei aus „Plan herunterladen“, sie endet auf .json.':'Diese Datei ist kein gespeicherter Plan. Nimm die Datei aus „Plan herunterladen“, sie endet auf .json.');
+ ablegen();hochgeladen={r,aktiv:r.some(x=>x.id==d.aktiv)?d.aktiv:r[0].id};const t=new Date(d.gespeichert),wann=isNaN(t)?'':` vom ${t.toLocaleDateString('de-DE')}, ${t.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})} Uhr`;
+ $('hltext').textContent=`Jetzt hast du ${umfang(raeume)}. In der Datei${wann} sind ${umfang(r)}. Lade deinen alten Plan vorher herunter, wenn du ihn behalten willst.`;$('hlinfo').textContent='';$('hl').hidden=false;$('hlrunter').focus()}
+function hlZu(){hochgeladen=null;$('hl').hidden=true;box.focus({preventScroll:true});nachholen()}
+$('hldatei').onchange=e=>{const f=e.target.files[0];e.target.value='';planLesen(f)};
+$('hlrunter').onclick=()=>planSpeichern(t=>$('hlinfo').textContent=t);$('hlnein').onclick=hlZu;$('hl').addEventListener('keydown',e=>{e.stopPropagation();if(e.key=='Escape')hlZu()});
+$('hlja').onclick=()=>{const h=hochgeladen;if(!h)return;spaeter=null;hochgeladen=null;$('hl').hidden=true;const alt=[abbild(),aktiv];wahl=null;ansicht=null;ziel=null;raeume=h.r;oeffneRaum(h.aktiv,true);zur.push(alt);if(zur.length>100)zur.shift();vorw=[];speichern();zeichne();blatt();box.focus({preventScroll:true});melde('Dein Plan aus der Datei ist da. Oben mit dem Pfeil holst du den alten zurück.')};
+const sichern=b=>b.append(el('h3',{},'Plan sichern'),el('p',{className:'klein',style:'margin:0'},'Die Datei enthält alle Räume, Teile und Mitarbeiter.'),el('div',{className:'knoepfe'},el('button',{onclick:()=>planSpeichern(melde)},'Plan herunterladen'),el('button',{onclick:()=>$('hldatei').click()},'Plan hochladen')));
+async function sichere(){const name=`${PLAN.length>1?'Hallenplan':'Lageplan'}-${RAUM.n.replace(/[^\p{L}\p{N}]+/gu,'-').replace(/^-|-$/g,'')||'Raum'}-${heute()}.pdf`,b=Lageplan.pdf(planSeiten),i=$('planinfo');
  if(eigenstaendig){const u=URL.createObjectURL(b);el('a',{href:u,download:name}).click();setTimeout(()=>URL.revokeObjectURL(u),60000);i.textContent='Das PDF liegt bei deinen Downloads.';return}
  if(!laden){i.textContent='Über den geteilten Link lässt sich kein PDF speichern. Das geht mit der Datei Vermessungsraum-3D.html.';return}
  try{await laden.save({filename:name,data:b});i.textContent='PDF gespeichert. Zum Drucken öffnen und 100 % wählen.'}catch(e){i.textContent=e.code=='declined'?'Nicht gespeichert.':e.code=='rate_limited'?'Bitte kurz warten und noch einmal tippen.':'Diese App kann das PDF nicht speichern. Öffne den Link in Chrome am PC.'}}
