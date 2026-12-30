@@ -17,15 +17,3 @@ const AUSGANG=[
 {id:'oi',typ:'oinspect',n:'ZEISS O-Inspect',x:9.095,y:2.925,b:1.09,t:1.35,h:2.03,dreh:180},
 {id:'contura',typ:'contura',n:'ZEISS Contura',x:10.96,y:2.31,b:1.48,t:1.92,h:2.66,dreh:180}];
 const GERAETE={'':'Nichts',key:'Keyence IM-X',mm1:'Garant MM1',form:'Formtracer',insp:'Inspectis'};
-const KATALOG=[['Arbeitsplätze',[
- {typ:'tisch',n:'Arbeitsplatz',b:1.6,t:.8,h:.85,pc:1,stuhl:1},{typ:'tisch',n:'Rechnerplatz',b:1.2,t:.8,h:.85,pc:1},
- {typ:'tisch',n:'Werkbank',b:1.6,t:.8,h:.85,holz:1},{typ:'tisch',n:'Beistelltisch',b:.8,t:.6,h:.72}]],
-['Messgeräte',[
- {typ:'tisch',n:'Keyence IM-X',b:1.6,t:.8,h:.85,g:'key',pc:1,holz:1},{typ:'tisch',n:'Garant MM1',b:1.6,t:.8,h:.85,g:'mm1',pc:1,holz:1},
- {typ:'tisch',n:'Formtracer',b:1.6,t:.8,h:.85,g:'form',pc:1,holz:1},{typ:'tisch',n:'Inspectis',b:.8,t:.8,h:.85,g:'insp',pc:1},
- {typ:'oinspect',n:'ZEISS O-Inspect',b:1.09,t:1.35,h:2.03},{typ:'contura',n:'ZEISS Contura',b:1.48,t:1.92,h:2.66},
- {typ:'kasten',n:'Neues Gerät',b:1,t:1,h:1.5}]],
-['Regale und Schränke',[
- {typ:'regal',n:'Regal',b:1,t:.5,h:2},{typ:'status',n:'Status-Regal',b:1,t:.5,h:2},{typ:'schrank',n:'Stahlschrank',b:.95,t:.5,h:1.95},
- {typ:'side',n:'Schrank weiß',b:.8,t:.45,h:1.15},{typ:'wasch',n:'Waschwagen',b:.6,t:.6,h:1.2},{typ:'wagen',n:'Transportwagen',b:.9,t:.6,h:.95}]],
-['Zum Vergleichen',[{typ:'mensch',n:'Person',b:.5,t:.35,h:1.8}]]];
