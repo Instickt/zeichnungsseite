@@ -11,6 +11,7 @@ await page.goto(BASE);
 await page.waitForSelector("#news-list .news-card");
 const cards = page.locator("#news-list .news-card");
 R.check("Genau zwei Neuheiten", (await cards.count()) === 2);
+await page.locator("#news-list").scrollIntoViewIfNeeded();
 const loaded = await page.evaluate(() => [...document.querySelectorAll("#news-list img")].map((i) => i.complete && i.naturalWidth > 0));
 await page.waitForFunction(() => [...document.querySelectorAll("#news-list img")].every((i) => i.complete && i.naturalWidth > 0));
 R.check("Bilder geladen", true, JSON.stringify(loaded));

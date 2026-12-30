@@ -96,6 +96,20 @@ function covered(el: HTMLElement, r: DOMRect): boolean {
     return !!hit && el.contains(hit);
   });
 }
+/** Fenster ganz oben: Der Griff liegt dann in der Kopfzeile. Er darf dort keinen Knopf verdecken, also die nächste freie Stelle neben der Mitte nehmen */
+function freeSpot(el: HTMLElement, r: DOMRect, mid: number): number {
+  const busy: [number, number][] = [];
+  for (const b of el.querySelectorAll<HTMLElement>("button, input, select, textarea, a, label")) {
+    const q = b.getBoundingClientRect();
+    if (!q.width || !q.height || q.top >= r.top + GRIP_H || q.bottom <= r.top) continue;
+    // Weggescrolltes liegt nur rechnerisch unter der Kopfzeile
+    const y = Math.max(0, (Math.max(q.top, r.top) + Math.min(q.bottom, r.top + GRIP_H)) / 2);
+    if (document.elementsFromPoint((q.left + q.right) / 2, y).includes(b)) busy.push([q.left - GRIP_W, q.right]);
+  }
+  const lo = Math.max(r.left, 0), hi = Math.min(r.right, window.innerWidth) - GRIP_W;
+  const ok = (x: number): boolean => x >= lo && x <= hi && !busy.some(([a, b]) => x > a && x < b);
+  return [mid, ...busy.flat()].filter(ok).sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid))[0] ?? mid;
+}
 function place(el: HTMLElement, g: HTMLElement, full: boolean): void {
   const r = el.getBoundingClientRect(), pos = `${r.left} ${r.top} ${r.width} ${r.height} ${window.innerWidth} ${window.innerHeight}`;
   if (!full && lastPos.get(el) === pos) return;
@@ -107,7 +121,8 @@ function place(el: HTMLElement, g: HTMLElement, full: boolean): void {
   if (off) return;
   const inside = r.top < ABOVE;
   g.classList.toggle("innen", inside);
-  g.style.left = `${Math.round(r.left + r.width / 2 - GRIP_W / 2)}px`;
+  const mid = r.left + r.width / 2 - GRIP_W / 2;
+  g.style.left = `${Math.round(inside && drag?.el !== el ? freeSpot(el, r, mid) : mid)}px`;
   g.style.top = `${Math.round(inside ? r.top : r.top - ABOVE)}px`;
 }
 /** Sichtbare Pop-ups suchen, Griffe setzen bzw. entfernen und an der Oberkante mitführen */

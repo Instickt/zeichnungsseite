@@ -90,7 +90,7 @@ R.check("Montageplanung bleibt nach Neuladen erhalten", await page.evaluate(() =
 const m = await ctx.newPage();
 await m.setViewportSize({ width: 390, height: 844 });
 await m.goto(new globalThis.URL("planung.html", URL).href);
-await m.waitForSelector("#pl-panel section");
+await m.waitForFunction(() => window.__plan?.editor);
 await m.click("#pl-asm-open");
 await m.waitForSelector("#pl-asm[open]");
 const overflow = await m.evaluate(() => { const d = document.querySelector("#pl-asm .pl-bom-body"); return d.scrollWidth - d.clientWidth; });

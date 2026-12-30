@@ -111,7 +111,7 @@ await plan.reload();
 await plan.waitForSelector("#pl-panel section");
 const perr = [];
 plan.on("pageerror", (e) => perr.push(e.message));
-const pb = await plan.locator("#pl-canvas-host svg").first().boundingBox();
+const pb = await plan.locator("#pl-canvas-host svg.drawing-svg").boundingBox();
 await plan.keyboard.press("Control+q");
 await plan.keyboard.type("gerät");
 await plan.keyboard.press("Enter");

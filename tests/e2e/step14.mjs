@@ -109,7 +109,7 @@ R.check("Nach Öffnen: alle Bauteile mit Eigenschaften da", rp?.diameter === 22 
 const m = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 m.on("pageerror", (er) => errors.push(er.message));
 await m.goto(new globalThis.URL("planung.html", URL).href);
-await m.waitForSelector("#pl-panel section");
+await m.waitForFunction(() => window.__plan?.editor);
 const n0 = await m.evaluate(() => window.__plan.editor.page.elements.length);
 await m.click('[data-ptool="pipe"]'); await m.click("#kt-close");
 const hb = await m.locator("#pl-canvas-host").boundingBox();
