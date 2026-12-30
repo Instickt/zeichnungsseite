@@ -69,37 +69,47 @@ function enclosed(at: Point, n: Point, all: Point[][]): boolean {
   return all.some((P) => spans(o, n, P).some(([, b]) => b > 0));
 }
 
+/** Stelle auf einer Wandfläche; known = dort gilt eine eingetragene Höhe */
+type Hit = Pt3 & { known: boolean };
 /** Von der Lochmitte aus der Leitung nach, bis sie durch eine der beiden Wandflächen geht. t0/t1 = Lage der Flächen entlang n */
-function faces(p: PassThrough, n: Point, t0: number, t1: number, runs: LineRun[]): { t0: Pt3; t1: Pt3 } | null {
-  const run = runs.find((x) => x.line.id === p.lineId);
-  if (!run) return null;
-  const P = run.points, dist = (q: Point) => (q.x - p.x) * n.x + (q.y - p.y) * n.y, far = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
-  let seg = -1, best = 5;
-  for (let i = 0; i + 1 < P.length; i++) {
-    const a = P[i], b = P[i + 1], L = far(a, b);
+function faces(p: PassThrough, n: Point, t0: number, t1: number, runs: LineRun[]): { t0: Hit; t1: Hit } | null {
+  const dist = (q: Point) => (q.x - p.x) * n.x + (q.y - p.y) * n.y, far = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+  // auf der gemeinsamen Strecke liegt die Leitung neben einer anderen, dann gelten deren Höhen
+  const known = (r: LineRun) => { const h = (r.shared ?? r.line).heights; return h.start !== null || h.end !== null; };
+  let run: LineRun | null = null, seg = 0, best = 5;
+  for (const r of runs) if (r.line.id === p.lineId) for (let i = 0; i + 1 < r.points.length; i++) {
+    const a = r.points[i], b = r.points[i + 1], L = far(a, b);
     const k = L > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / (L * L))) : 0;
     const d = Math.hypot(a.x + (b.x - a.x) * k - p.x, a.y + (b.y - a.y) * k - p.y, L > 0 ? a.z + (b.z - a.z) * k - p.z : 0);
-    if (d < best) { best = d; seg = i; }
+    if (d < best) { best = d; seg = i; run = r; }
   }
-  if (seg < 0) return null;
-  const walk = (way: Pt3[]): { t: 0 | 1; q: Pt3 } | null => {
-    // endet die Leitung in der Wand, geht es mit der weiter, die dort anschließt
-    const end = way[way.length - 1], next = runs.find((x) => x !== run && [x.points[0], x.points[x.points.length - 1]].some((q) => far(q, end) < 25));
-    const more = next ? (far(next.points[0], end) < 25 ? next.points : [...next.points].reverse()) : [];
-    let a: Pt3 = { x: p.x, y: p.y, z: p.z };
-    for (const b of [...way, ...more]) {
+  if (!run) return null;
+  const own = run, first = known(own);
+  const cross = (from: Pt3, way: Pt3[], ok: boolean): { t: 0 | 1; q: Hit } | null => {
+    let a = from;
+    for (const b of way) {
       const da = dist(a), db = dist(b);
       for (const t of [0, 1] as const) {
         const lim = t ? t1 : t0;
-        if (t ? db >= lim && da < lim : db <= lim && da > lim) { const k = (lim - da) / (db - da); return { t, q: { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k } }; }
+        if (t ? db >= lim && da < lim : db <= lim && da > lim) { const k = (lim - da) / (db - da); return { t, q: { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k, known: ok } }; }
       }
       a = b;
     }
     return null;
   };
-  const f = walk(P.slice(seg + 1)), b = walk(P.slice(0, seg + 1).reverse());
-  if (!f || !b || f.t === b.t) return null;
-  return f.t ? { t1: f.q, t0: b.q } : { t0: f.q, t1: b.q };
+  const walk = (way: Pt3[]): { t: 0 | 1; q: Hit }[] => {
+    const hit = cross({ x: p.x, y: p.y, z: p.z }, way, first);
+    if (hit) return [hit];
+    // Die Leitung endet in der Wand: weiter mit der, die dort anschließt. Sind beide Höhen eingetragen, müssen sie zusammenpassen.
+    const end = way[way.length - 1];
+    return runs.filter((x) => x.line.id !== own.line.id).flatMap((x) => [x.points, [...x.points].reverse()].flatMap((P) => {
+      const h = far(P[0], end) < 25 && (!first || !known(x) || Math.abs(P[0].z - end.z) < 25) ? cross(end, P, known(x)) : null;
+      return h ? [h] : [];
+    }));
+  };
+  const P = own.points, back = walk(P.slice(0, seg + 1).reverse());
+  for (const f of walk(P.slice(seg + 1))) for (const b of back) if (f.t !== b.t) return f.t ? { t1: f.q, t0: b.q } : { t0: f.q, t1: b.q };
+  return null;
 }
 
 export const drillKey = (p: PassThrough): string => `${p.elementId}|${p.lineId}`;
@@ -129,13 +139,10 @@ export function drills(page: PlanPage): { list: Drill[]; /** Löcher ohne verlä
     const own = spans(p, e.n, P).find(([a, b]) => a <= 1 && b >= -1);
     if (!own) continue;
     const ops = page.elements.filter((x): x is Opening => x.type === "opening" && x.wallId === wall.id);
-    // Leitung ohne eingetragene Höhe liegt im Plan auf dem Fußboden: Das ist kein Maß zum Bohren
-    const line = page.elements.find((x) => x.id === p.lineId), hs = line && (line.type === "pipe" || line.type === "duct") ? line.heights : null;
-    const open = !hs || (hs.start === null && hs.end === null);
     // schräg durch die Wand: Jede Seite hat ihre eigene Stelle, nicht die Mitte der Wand gerade nach vorne geschoben
     const hit = faces(p, e.n, own[0], own[1], runs);
     if (!hit) { skipped.push({ no: p.no, why: "Leitung geht nicht von einer Wandseite zur anderen" }); continue; }
-    const make = (n: Point, at3: Pt3): WallSide | null => {
+    const make = (n: Point, at3: Hit): WallSide | null => {
       const at = { x: at3.x, y: at3.y }, u = { x: -n.y, y: n.x }, q = nearestEdge(P, at)?.q, r = q && Math.hypot(q.x - at.x, q.y - at.y) < 2 ? reach(at, u, n, all) : null;
       if (!r) return null;
       const openings = ops.flatMap((o): SideOpening[] => {
@@ -144,7 +151,7 @@ export function drills(page: PlanPage): { list: Drill[]; /** Löcher ohne verlä
         const c = (g.at.x - at.x) * u.x + (g.at.y - at.y) * u.y;
         return [{ kind: o.kind, from: c - g.width / 2, to: c + g.width / 2, sill: s.sill, height: s.height, rough: s.placeholder }];
       }).sort((a, b) => a.from - b.from);
-      return { name: "", ...r, openings, look: { x: -n.x, y: -n.y }, at, height: open ? null : at3.z - floor };
+      return { name: "", ...r, openings, look: { x: -n.x, y: -n.y }, at, /* ohne eingetragene Höhe liegt die Leitung im Plan auf dem Fußboden: kein Maß zum Bohren */ height: at3.known ? at3.z - floor : null };
     };
     const a = make(e.n, hit.t1), b = make({ x: -e.n.x, y: -e.n.y }, hit.t0);
     if (!a || !b) { skipped.push({ no: p.no, why: "Wandseite nicht eindeutig" }); continue; }

@@ -6,6 +6,7 @@ import { jsPDF, loadPdf } from "../pdf";
 import { drills, elevation, keyPlan, setDrillBit, type Drill, type Ink } from "./drillPlan";
 import type { PlanEditor } from "./editor";
 import type { PlanPage } from "./model";
+import { lineSizeText } from "./netDraw";
 import { planFilename } from "./storage";
 import { formatPlanNumber, parsePlanLength } from "./units";
 
@@ -97,7 +98,7 @@ export function setupDrillDialog(env: DrillEnv): { open: () => void } {
       editor.commit("Bohrer eintragen", () => setDrillBit(editor.page, d, r?.ok ? r.mm : null));
       render();
     });
-    const lines = d.lines.map((l) => { const e = page.elements.find((x) => x.id === l.lineId); const dia = e && e.type === "pipe" ? e.diameter : null; return dia ? `Ø ${dia.toLocaleString("de-DE", { maximumFractionDigits: 2 })} mm` : "Größe offen"; });
+    const lines = d.lines.map((l) => lineSizeText(page, l.lineId));
     return el("section", { class: "pl-drill-card", "data-no": String(d.no) },
       el("div", { class: "pl-drill-top" }, el("h3", { text: `Wanddurchbruch ${d.no}` }), el("div", { class: "pl-drill-sides", role: "group", "aria-label": "Wandseite" }, tab(0), tab(1))),
       el("div", { class: "pl-drill-row" }, pic, map),

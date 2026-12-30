@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { drills, setDrillBit } from "../src/plan/drillPlan";
-import { makePipe } from "../src/plan/elements";
+import { makeDuct, makePipe } from "../src/plan/elements";
 import { rectFromCorners } from "../src/plan/building";
 import { addLevel } from "../src/plan/levels";
+import { lineSizeText, numberedPasses } from "../src/plan/netDraw";
 import { emptyPlanProject, type Opening, type PlanPage, type Wall } from "../src/plan/model";
 import { parsePlan, serializePlan } from "../src/plan/storage";
 
@@ -110,5 +111,26 @@ describe("Bohrplan", () => {
     expect(Object.values(p.drillBits!)).toEqual([40]);
     setDrillBit(p, drills(p).list[0], null);
     expect(p.drillBits).toBeUndefined();
+  });
+  it("Leitungen treffen sich in der Wand: eine fremde Leitung in anderer Höhe zählt nicht mit", () => {
+    const h = (l: ReturnType<typeof makePipe>, z: number | null) => ({ ...l, heights: { ...l.heights, start: z, end: z } });
+    const a = h(makePipe([{ x: 1500, y: 1500 }, { x: 1500, y: 120 }], "kaelte-saug"), 2000), b = makePipe([{ x: 1500, y: 120 }, { x: 1500, y: -500 }], "kaelte-saug");
+    const other = h(makePipe([{ x: 1500, y: 120 }, { x: 1500, y: -900 }], "kaelte-saug"), 5000);
+    expect(drills(page(...house(), other, a, h(b, 2000))).list[0].sides.map((s) => s.height)).toEqual([2000, 2000]);
+    // zweites Stück ohne Höhe: nur diese Seite bleibt offen
+    expect(drills(page(...house(), a, b)).list[0].sides.map((s) => s.height)).toEqual([2000, null]);
+  });
+  it("gemeinsame Strecke: auch das Stück neben der anderen Leitung bekommt seine Maße", () => {
+    // f folgt h schräg durch die Südwand und liegt mit vier weiteren daneben
+    const host = { ...makePipe([{ x: 1000, y: -500 }, { x: 4500, y: 3000 }], "kaelte-saug"), id: "h" }, p = page(...house(), host);
+    host.heights = { ...host.heights, start: 2000, end: 2000 };
+    for (let i = 0; i < 5; i++) p.elements.push({ ...makePipe([{ x: 5000, y: 2500 + i * 50 }, { x: 4000 + i * 50, y: 2500 + i * 50 }], "kaelte-saug"), id: `r${i}`, along: { id: "h", atStart: false, toStart: true } });
+    const n = numberedPasses(p).filter((q) => q.kind === "wand").length, r = drills(p);
+    expect(n).toBeGreaterThan(1); expect(r.skipped).toHaveLength(0); expect(r.list).toHaveLength(n);
+    expect(r.list.every((d) => d.sides.every((s) => s.height === 2000))).toBe(true);
+  });
+  it("Kanal zeigt seine eingetragene Größe", () => {
+    const d = { ...makeDuct([{ x: 1500, y: 1500 }, { x: 1500, y: -500 }], "zuluft", "rect"), width: 300, height: 150 as number | null }, p = page(...house(), d);
+    expect(lineSizeText(p, d.id)).toBe("300 × 150 mm"); d.height = null; expect(lineSizeText(p, d.id)).toBe("Größe offen");
   });
 });

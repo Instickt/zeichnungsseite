@@ -135,18 +135,20 @@ export function drawHeights(g: SVGGElement, c: DrawCtx, o: NetDrawOptions): void
   }
 }
 
-const passSize = (page: PlanPage, lineId: string): { d: number; h: number; round: boolean } | null => {
+const passSize = (page: PlanPage, lineId: string, gap = page.passGap): { d: number; h: number; round: boolean } | null => {
   const l = page.elements.find((e): e is Line => e.id === lineId && (e.type === "pipe" || e.type === "duct"));
-  const gap = page.passGap;
   if (!l || gap === undefined || gap === null) return null;
   if (l.type === "pipe" || l.shape === "round") return l.diameter === null ? null : { d: l.diameter + 2 * gap, h: l.diameter + 2 * gap, round: true };
   return l.width === null || l.height === null ? null : { d: l.width + 2 * gap, h: l.height + 2 * gap, round: false };
 };
-const num = (v: number) => v.toLocaleString("de-DE", { maximumFractionDigits: 1, useGrouping: false });
-const passSizeText = (s: ReturnType<typeof passSize>): string => (!s ? "Größe offen" : s.round ? `Ø ${num(s.d)} mm` : `${num(s.d)} × ${num(s.h)} mm`);
+const num = (v: number, digits = 1) => v.toLocaleString("de-DE", { maximumFractionDigits: digits, useGrouping: false });
+const passSizeText = (s: ReturnType<typeof passSize>, digits = 1): string => (!s ? "Größe offen" : s.round ? `Ø ${num(s.d, digits)} mm` : `${num(s.d, digits)} × ${num(s.h, digits)} mm`);
 
 /** alle Leitungen an diesem Durchbruch, jede mit ihrer Größe */
 export const passSizes = (page: PlanPage, p: PassThrough): { lineId: string; text: string }[] => [p.lineId, ...(p.alsoIds ?? [])].map((lineId) => ({ lineId, text: passSizeText(passSize(page, lineId)) }));
+
+/** eingetragene Größe der Leitung oder des Kanals selbst, ohne Spalt */
+export const lineSizeText = (page: PlanPage, lineId: string): string => passSizeText(passSize(page, lineId, 0), 2);
 
 /** Durchbrüche mit fortlaufender Nummer (erst Wände, dann Decken) */
 export function numberedPasses(page: PlanPage): (PassThrough & { no: number })[] {
