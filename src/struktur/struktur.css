@@ -136,3 +136,8 @@ body.share-previewing .sm-fresh-seen { display: none; }
 /* Live-Raum: Fläche leicht grünlich – grün heißt „gemeinsam/online“ */
 body.live-on .sm-host { background: radial-gradient(circle at 50% 45%, #1d2b24 0%, #17211c 70%); }
 body.live-on .sm-host::before { background-image: radial-gradient(circle, #2c4436 1.1px, transparent 1.3px); }
+/* Handy: Menü am Thema bricht um statt über den Rand zu laufen, Ziele groß genug für den Finger */
+html.m .sm-float { width: max-content; max-width: min(100% - 12px, 460px); flex-wrap: wrap; }
+html.m .sm-float button { flex: 1 1 auto; min-height: 44px; padding: 0 .7rem; font-size: .85rem; }
+html.m .sm-float #sm-f-del { min-width: 44px; }
+.sm-dialog .dialog-actions { margin-top: .8rem; }

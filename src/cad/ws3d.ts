@@ -2597,8 +2597,8 @@ export class Workspace3D {
       for (const x of [bb.min.x, bb.max.x]) for (const y of [bb.min.y, bb.max.y]) for (const z of [bb.min.z, bb.max.z]) lo = Math.min(lo, (x - fr.origin[0]) * fr.normal[0] + (y - fr.origin[1]) * fr.normal[1] + (z - fr.origin[2]) * fr.normal[2]);
       hgt = -lo;
     }
-    // noch keine Höhe: der flache Umriss zeigt schon, was hochgezogen wird (nicht mitten beim Zeichnen)
-    if (!(hgt > 0)) { if (this.activeSketch()) return null; hgt = 0; }
+    // neues Teil ohne Höhe: der flache Umriss zeigt schon, was hochgezogen wird (nicht mitten beim Zeichnen)
+    if (!(hgt > 0)) { if (f.type !== "base" || this.activeSketch()) return null; hgt = 0; }
     const polys: UV[][][] = [];
     const regs = f.type === "sketch" ? activeRegions(sk) : [];
     if (regs.length) {

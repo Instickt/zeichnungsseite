@@ -585,7 +585,7 @@ function renderFloat(): void {
     if (canShare(t)) float.append(b("sm-f-guest", shared ? "Gast-Link" : "Für Gast", "Für Gast freigeben: Gäste sehen nur diesen Ast und ändern nur ihre eigenen Punkte", () => void openGuest(t.id), shared ? "on" : ""));
     if (!alien) float.append(b("sm-f-task", t.status ? "✓ Aufgabe" : "Aufgabe", "Als Aufgabe markieren (Status offen) oder Aufgabe entfernen", toggleTask, t.status ? "on" : ""));
     if (!alien) float.append(b("sm-f-person", t.owner ? "✓ Person" : "Person", t.owner ? `${t.owner} macht das. Antippen zum Ändern.` : "Wer macht das? Person und Termin festlegen (F4)", person, t.owner ? "on" : ""));
-    if (t !== doc.root && !alien) float.append(b("sm-f-del", "✕", "Thema löschen (Entf)", deleteSelected, "danger"));
+    if (t !== doc.root && !alien) float.append(b("sm-f-del", document.documentElement.classList.contains("m") ? "Löschen" : "✕", "Thema löschen (Entf)", deleteSelected, "danger"));
   }
   float.hidden = false;
   positionFloat();
@@ -598,9 +598,18 @@ function positionFloat(): void {
   // über dem Thema (darunter liegen in Strukturplan und Mindmap oft die Unterthemen)
   const s = toScreen(n.x, n.y - n.h / 2);
   const fw = float.offsetWidth || 300, fh = float.offsetHeight || 34;
-  let x = s.x - fw / 2, y = s.y - fh - 12;
-  if (y < 8) y = toScreen(n.x, n.y + n.h / 2).y + 12;
-  x = Math.max(6, Math.min(r.width - fw - 6, x));
+  const x = Math.max(6, Math.min(r.width - fw - 6, s.x - fw / 2)), over = s.y - fh - 12, under = toScreen(n.x, n.y + n.h / 2).y + 12;
+  // dahin, wo es am wenigsten andere Themen verdeckt; im Zweifel darüber
+  const hides = (y: number) => {
+    let sum = 0;
+    for (const [id, q] of L!.nodes) {
+      if (id === selected) continue;
+      const a = toScreen(q.x - q.w / 2, q.y - q.h / 2), b = toScreen(q.x + q.w / 2, q.y + q.h / 2);
+      sum += Math.max(0, Math.min(x + fw, b.x) - Math.max(x, a.x)) * Math.max(0, Math.min(y + fh, b.y) - Math.max(y, a.y));
+    }
+    return sum;
+  };
+  let y = over < 8 || (under + fh < r.height - 6 && hides(under) < hides(over)) ? under : over;
   y = Math.max(6, Math.min(r.height - fh - 6, y));
   float.style.left = `${x}px`; float.style.top = `${y}px`;
 }
