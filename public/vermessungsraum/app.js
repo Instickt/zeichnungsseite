@@ -40,7 +40,7 @@ const drin=(e,x,y,r=0)=>{const c=Math.cos(e.dreh*RAD),s=Math.sin(e.dreh*RAD),dx=
 const TUERWEG=[];for(let a=0;a<=105;a+=5)for(let r=.1;r<=TUER.breite;r+=.085)TUERWEG.push([TUER.band-r*Math.cos(a*RAD),r*Math.sin(a*RAD)]);
 const imTuerweg=e=>TUERWEG.some(p=>drin(e,...p));
 const sichtbar=()=>teile.filter(t=>!t.aus);
-function probleme(e){const o=sichtbar().filter(t=>t.id!=e.id&&schneidet(e,t)).map(t=>t.n),r=[];if(o.length)r.push('Überschneidet sich mit '+o.join(' und '));if(imTuerweg(e))r.push('Die Hallentür geht nicht mehr ganz auf');if(hoehe(e)>RAUM.h)r.push('Höher als der Raum');return r}
+function probleme(e){const o=sichtbar().filter(t=>t.id!=e.id&&schneidet(e,t)).map(t=>t.n),r=[];if(o.length)r.push('Überschneidet sich mit '+o.join(' und '));if(imTuerweg(e))r.push('Die Hallentür geht nicht mehr ganz auf');if(hoehe(e)>RAUM.h)r.push('Höher als der Raum');const h=huelle(e);if(h.x0<-.004||h.y0<-.004||h.x1>L+.004||h.y1>B+.004)r.push('Passt so nicht in den Raum');return r}
 function halten(e){const h=huelle(e),bx=h.x1-h.x0,by=h.y1-h.y0;e.x=bx>L?L/2:e.x+Math.max(0,-h.x0)-Math.max(0,h.x1-L);e.y=by>B?B/2:e.y+Math.max(0,-h.y0)-Math.max(0,h.y1-B)}
 function einrasten(e){if(e.dreh%90)return;const h=huelle(e),n=sichtbar().filter(t=>t.id!=e.id).map(huelle);
  for(const[a,b,m,g]of[['x','y',L],['y','x',B]]){let best=.06;const kand=[0,m];for(const q of n)if(q[b+0]<h[b+1]+.3&&q[b+1]>h[b+0]-.3)kand.push(q[a+0],q[a+1]);for(const k of kand)for(const r of[h[a+0],h[a+1]])if(Math.abs(k-r)<Math.abs(best))best=k-r;if(best<.06)e[a]+=best}}
@@ -97,7 +97,9 @@ const tasten=new Set();let ziel=null;
 const besetzt=(x,y,r=.2)=>{if(y>=.0){if(x<r||x>L-r||y>B-r)return true;if(y<r&&!(x>TUER.band-TUER.breite+.12&&x<TUER.band-.12))return true}
  else{if(y<-3||x<-1||x>L+1)return true;if(y>-r-.05&&!(x>TUER.band-TUER.breite+.12&&x<TUER.band-.12))return true}
  return sichtbar().some(t=>drin(t,x,y,r))};
-function geh(dx,dy){const n=[mann.x+dx,mann.y+dy];const jetzt=besetzt(mann.x,mann.y);if(jetzt){mann.x=klemm(n[0],.05,L-.05);mann.y=klemm(n[1],-3,B-.05);return true}
+// Weite Schritte (Finger, Mausrad) in kleine teilen, sonst springt man durch Wände
+function geh(dx,dy){const n=Math.ceil(Math.hypot(dx,dy)/.08)||1;let ok=false;for(let i=0;i<n;i++){if(!schrittchen(dx/n,dy/n))break;ok=true}return ok}
+function schrittchen(dx,dy){const n=[mann.x+dx,mann.y+dy];const jetzt=besetzt(mann.x,mann.y);if(jetzt){mann.x=klemm(n[0],.05,L-.05);mann.y=klemm(n[1],-3,B-.05);return true}
  if(!besetzt(...n)){[mann.x,mann.y]=n;return true}if(Math.abs(dx)>1e-4&&!besetzt(n[0],mann.y)){mann.x=n[0];return true}if(Math.abs(dy)>1e-4&&!besetzt(mann.x,n[1])){mann.y=n[1];return true}return false}
 function wegSuchen(zx,zy){const S=.1,X0=-1,Y0=-3,NX=Math.round((L+2)/S)+1,NY=Math.round((B+3)/S)+1,ix=v=>Math.round((v-X0)/S),iy=v=>Math.round((v-Y0)/S),frei=new Int8Array(NX*NY).fill(-1);
  const ok=(i,k)=>{if(i<0||k<0||i>=NX||k>=NY)return 0;const c=k*NX+i;if(frei[c]<0)frei[c]=besetzt(X0+i*S,Y0+k*S,.2)?0:1;return frei[c]};
@@ -204,5 +206,5 @@ $('lageplan').onclick=oeffnePlan;$('planzu').onclick=schliessePlan;$('planpdf').
 addEventListener('resize',unten);new ResizeObserver(passen).observe(box);
 setModus('gehen');zeichne();groesse();melde('Boden antippen und hingehen, wischen und umsehen. Ein Teil antippen, dann ziehen oder am Ring drehen.');
 document.fonts?.ready.then(()=>{for(const g of karte.values())g.userData.art='';zeichne();groesse();neu()});
-window.pruefung={teile:()=>teile,mann,flug,probleme,karte,cam,wahl:()=>wahl,modus:()=>modus,flug,zeichne};
+window.pruefung={geh,teile:()=>teile,mann,flug,probleme,karte,cam,wahl:()=>wahl,modus:()=>modus,flug,zeichne};
 }
