@@ -137,6 +137,10 @@ function helpLive(): string {
     "Gemeinsam: eine am PC gezeichnete Leitung erscheint sofort am Handy, ein am Handy gesetztes Gerät am PC");
 }
 
+function helpDrill(): string {
+  const wall = (op: string, name: string, x: number, l: string, r: string) => `<g opacity="0">${anim("opacity", op, "0;0.05;0.45;0.5;0.95;1")}<rect x="30" y="34" width="180" height="78" fill="#eceff1" stroke="#455a64" stroke-width="1.5"/><path d="M22 112 H218" stroke="#263238" stroke-width="3"/>${txt(120, 26, name, 10, "#1565c0", 700, 'text-anchor="middle"')}<circle cx="${x}" cy="58" r="6" fill="#fff" stroke="#c62828" stroke-width="2.5"/><path d="M${x} 64 V126 M30 122 H210 M30 116 V128 M210 116 V128" stroke="#0d47a1" stroke-width="1.2" fill="none"/>${txt((30 + x) / 2, 136, l, 9, "#0d47a1", 700, 'text-anchor="middle"')}${txt((210 + x) / 2, 136, r, 9, "#0d47a1", 700, 'text-anchor="middle"')}</g>`;
+  return svgFrame(wall("0;1;1;0;0;0", "Von innen", 72, "links", "rechts") + wall("0;0;0;1;1;0", "Von außen", 168, "links", "rechts"), "Bohrplan: dieselbe Bohrung von innen und von außen, mit Maßen bis zu den Ecken");
+}
 function helpNet(): string {
   const chip = (x: number, w: number, t: string) => `<rect x="${x}" y="34" width="${w}" height="13" rx="6" fill="#eef1f5" stroke="#c9ced6"/>${txt(x + w / 2, 43.5, t, 7.5, "#333", 600, 'text-anchor="middle"')}`;
   return svgFrame(
@@ -162,6 +166,13 @@ export const CMD_HELP_PLAN: Record<string, HelpStep> = {
   appkunde: { id: "appkunde", title: "Kunde zuordnen", text: "Wähle den Kunden aus deiner Betriebs-App und gib dem Plan einen Namen. Danach siehst du den Plan mit einem kleinen Bild beim Kunden und öffnest ihn von dort auf jedem Gerät. Oben links bringt dich „Zurück zu …“ wieder zum Kunden, der Plan wird dabei gespeichert.", why: "Alles zu einem Kunden liegt an einem Ort: Termine, Angebote, Rechnungen und der Plan.", important: "Dein Kunde sieht den Plan nicht. Änderungen speichern sich von selbst in deinem Konto.", svg: helpAppCustomer },
   kunde: { id: "kunde", title: "Kundenübersicht", text: "Eine Seite für deinen Kunden: Plan, 3D, was schon erledigt ist und was noch offen ist. Du hakst ab, tippst auf „Aktualisieren“, und er sieht es unter demselben Link.", why: "Der Kunde weiß immer, wie weit ihr seid, und muss nicht nachfragen.", important: "Preise, Stückliste, Notizen, Personal und Messwerte sieht er nie.", svg: helpCustomer },
   korb: { id: "korb", title: "Warenkorb", text: "Zeichne die Klimaleitung und tipp auf „Warenkorb“. Zuerst sagst du, wo das Außengerät hinkommt und ob das Kondenswasser von selbst abläuft. Du bekommst passende Konsolen und Pumpen vorgeschlagen, von günstig bis zur besten Lösung. Danach siehst du das KlimaSET oder die einzelnen Leitungen aus dem Shop, mit Länge und Preis. Kabelkanal steht darunter für sich. Wähle ab, was du nicht brauchst, oder nimm eine andere Ausführung. Dann tippst du auf „In den Warenkorb“. Bist du im Shop als Gewerbekunde angemeldet, stehen hier gleich deine eigenen Preise, netto und mit Rabatt.", why: "Die Längen kommen aus deinem Plan, du musst nichts zusammenrechnen oder suchen.", important: "Ohne deinen Tipp kommt nichts in den Warenkorb. Prüfe die Längen vor der Bestellung. Der Shop bekommt nur Artikel und Mengen, nicht deinen Plan.", svg: helpCart },
+  bohrplan: {
+    id: "bohrplan", title: "Bohrplan",
+    text: "„Bohrplan“ antippen: Für jede Stelle, an der eine Leitung durch eine Wand geht, siehst du die Wand von vorne mit den Maßen zum Anreißen. Wechsle zwischen den beiden Wandseiten und speichere alles als PDF.",
+    why: "Innen und außen sind links und rechts vertauscht, und die Ecken liegen anders. Hier stimmt jede Seite für sich.",
+    important: "Maße kommen nur aus dem Plan, vor dem Bohren nachmessen. Leitungen in der Wand, Statik und Brandschutz prüft das Programm nicht.",
+    svg: helpDrill,
+  },
   net: {
     id: "net", title: "Leitungsnetz",
     text: "„Leitungsnetz“ antippen: Du siehst alle Systeme mit Länge und Geräten, dazu Abzweige, Kreuzungen, Richtungs- und Höhenwechsel und Durchbrüche. Ein Tipp auf eine Zeile zeigt die Stelle im Plan. Enden von Leitungen rasten beim Zeichnen von selbst an Geräten, Formteilen und Leitungen derselben Art ein.",

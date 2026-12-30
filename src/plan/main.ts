@@ -2610,6 +2610,8 @@ setupShare({
 });
 const bomDialog = lazyDialog(() => import("./bomView").then((m) => m.setupBomDialog(editor, download, () => planFilename(editor.project).replace(/\.planung\.json$/, ""))), toast);
 $("pl-bom-open").addEventListener("click", () => bomDialog.open());
+const drillDialog = lazyDialog(() => import("./drillView").then((m) => m.setupDrillDialog({ editor, readOnly: viewOnly, toast, saveBlob: (blob, name) => { const url = URL.createObjectURL(blob), a = h("a", { href: url, download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000); } })), toast);
+$("pl-drill-open").addEventListener("click", () => { planCmdHelp = "bohrplan"; renderPanel(); drillDialog.open(); });
 const shop = partner() ? null : setupShop({ editor, host: $("pl-canvas-host"), button: $("sc-open-btn"), viewport: () => canvas.viewport, toast, help: () => { planCmdHelp = "korb"; renderPanel(); } });
 const exportDialog = lazyDialog(() => import("./exportView").then((m) => m.setupExportDialog({
   editor,

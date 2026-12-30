@@ -377,6 +377,8 @@ export interface PlanPage {
   activeLevel?: string;
   /** Zuschlag je Seite für Durchbrüche in mm (vom Nutzer); fehlt = Größe des Durchbruchs offen */
   passGap?: number | null;
+  /** Bohrplan: eingetragener Bohrer je Wanddurchbruch (Wand|Leitung → mm) */
+  drillBits?: Record<string, number>;
   /** Bereich Elektro: Räume, Stromkreise und Rechenwerte dieses Blatts (freiwillig) */
   electro?: Electro;
 }
