@@ -5,17 +5,18 @@ const eng=()=>innerWidth<760;
 const el=(t,o={},...k)=>{const e=document.createElement(t);for(const[a,v]of Object.entries(o))a.startsWith('on')||a in e&&a!='list'?e[a]=v:e.setAttribute(a,v);e.append(...k);return e};
 
 // ---------- Stand, Rückgängig, Speichern ----------
-const sauber=t=>{if(!t||!BAU[t.typ]||typeof t.id!='string'||t.typ=='db'&&!DB[t.k])return null;const z=(v,a,b,s)=>Number.isFinite(+v)?klemm(+v,a,b):s;
- const e={id:t.id.slice(0,40),typ:t.typ,n:String(t.n??'Teil').slice(0,40),x:z(t.x,0,L,1),y:z(t.y,0,B,1),b:z(t.b,.1,6,1),t:z(t.t,.1,3.8,1),h:z(t.h,.1,4,1),dreh:((Math.round(z(t.dreh,-3600,3600,0))%360)+360)%360};
+const sauber=(t,l=L,b=B)=>{if(!t||!BAU[t.typ]||typeof t.id!='string'||t.typ=='db'&&!DB[t.k])return null;const z=(v,a,b,s)=>Number.isFinite(+v)?klemm(+v,a,b):s;
+ const e={id:t.id.slice(0,40),typ:t.typ,n:String(t.n??'Teil').slice(0,40),x:z(t.x,0,l,1),y:z(t.y,0,b,1),b:z(t.b,.1,6,1),t:z(t.t,.1,3.8,1),h:z(t.h,.1,4,1),dreh:((Math.round(z(t.dreh,-3600,3600,0))%360)+360)%360};
  for(const k of['pc','stuhl','holz','sp','aus'])if(t[k])e[k]=1;if(t.typ=='db')e.k=t.k;if(t.g&&GERAETE[t.g])e.g=t.g;if(t.w!=null&&t.w!==''&&Number.isFinite(+t.w))e.w=klemm(+t.w,0,50000);return e};
-const saubere=a=>Array.isArray(a)?a.slice(0,200).map(sauber).filter(Boolean):null;
+const MEHR_RAEUME=30,MEHR_TEILE=200;
+const saubere=(a,r)=>Array.isArray(a)?a.slice(0,MEHR_TEILE).map(t=>sauber(t,r.l,r.b)).filter(Boolean):null;
 // Jeder Raum hat eigene Maße, Türen, Teile und Kühlwerte. teile, klima, zur und vorw gehören zum offenen Raum.
-const start0=()=>({...raumSauber(STARTRAUM),teile:saubere(AUSGANG),klima:Kuehlung.sauber(null)});
-const leseRaeume=d=>{if(!d)return null;if(!Array.isArray(d.raeume)){const t=saubere(d.teile);return t&&[{...start0(),teile:t,klima:Kuehlung.sauber(d.klima)}]}
- const ids=new Set(),r=d.raeume.slice(0,30).map(x=>{const e=raumSauber(x);if(!e||ids.has(e.id))return null;ids.add(e.id);return{...e,teile:saubere(x.teile)||[],klima:Kuehlung.sauber(x.klima)}}).filter(Boolean);if(!r.length)return null;if(!ids.has('start'))r.unshift(start0());return r};
+const start0=()=>({...raumSauber(STARTRAUM),teile:saubere(AUSGANG,STARTRAUM),klima:Kuehlung.sauber(null)});
+const leseRaeume=d=>{if(!d)return null;if(!Array.isArray(d.raeume)){const t=saubere(d.teile,STARTRAUM);return t&&[{...start0(),teile:t,klima:Kuehlung.sauber(d.klima)}]}
+ const ids=new Set(),r=d.raeume.slice(0,MEHR_RAEUME).map(x=>{const e=raumSauber(x);if(!e||ids.has(e.id))return null;ids.add(e.id);return{...e,teile:saubere(x.teile,e)||[],klima:Kuehlung.sauber(x.klima)}}).filter(Boolean);if(!r.length)return null;if(!ids.has('start'))r.unshift(start0());return r};
 let raeume=[start0()],aktiv='start',teile=raeume[0].teile,klima=raeume[0].klima,zur=[],vorw=[],wahl=null,ansicht=null; // ansicht: null | 'teil' | 'teile' | 'kuehl' | 'raeume'
 const verlauf=new Map(); // Rückgängig je Raum
-let db=null,dbBereit=false,offen=false,schreibt=false,uhr=0,speicherText='Stand wird geladen';
+let spaeter=null,db=null,dbBereit=false,offen=false,schreibt=false,uhr=0,speicherText='Stand wird geladen';
 const KEY='vermessungsraum3d';
 const kern=()=>{const{id,n,l,b,h,tueren}=RAUM;return{id,n,l,b,h,tueren}};
 const ablegen=()=>{raeume=raeume.map(r=>r.id==aktiv?{...kern(),teile,klima}:r)};
@@ -29,7 +30,7 @@ let lokal=null;try{lokal=JSON.parse(localStorage.getItem(KEY))}catch{}
 const abbild=()=>JSON.stringify([kern(),teile]);
 let vorher=abbild();
 function fest(){const j=abbild();if(j==vorher)return;zur.push(vorher);if(zur.length>100)zur.shift();vorw=[];vorher=j;speichern();zeichne()}
-function setze(j){const[r,t]=JSON.parse(j),neuRaum=JSON.stringify(r)!=JSON.stringify(kern());teile=t;if(neuRaum){stelleRaum(r);baueRaum()}vorher=j;if(wahl&&!teile.some(t=>t.id==wahl&&!t.aus)){wahl=null;if(ansicht=='teil')ansicht=null}zeichne();blatt()}
+function setze(j){const[r,t]=JSON.parse(j),neuRaum=JSON.stringify(r)!=JSON.stringify(kern());teile=t;if(neuRaum){stelleRaum(r);baueRaum();ziel=null;if(mann.x>L||mann.y>B)anTuer()}vorher=j;if(wahl&&!teile.some(t=>t.id==wahl&&!t.aus)){wahl=null;if(ansicht=='teil')ansicht=null}zeichne();blatt()}
 function schritt(von,nach){if(!von.length)return;nach.push(abbild());setze(von.pop());speichern()}
 function speichern(){offen=true;merkt();clearTimeout(uhr);uhr=setTimeout(schreibe,600)}
 async function schreibe(){if(!offen||!dbBereit||schreibt)return;schreibt=true;const j=alles();let gut=false;
@@ -38,12 +39,14 @@ async function schreibe(){if(!offen||!dbBereit||schreibt)return;schreibt=true;co
  schreibt=false;const s=$('stand');if(s)s.textContent=speicherText;if(offen&&gut)uhr=setTimeout(schreibe,300)}
 // Stand vom anderen Gerät übernehmen. Der offene Raum bleibt offen, solange es ihn gibt.
 function uebernimm(fern){if(JSON.stringify(fern)==alles())return;raeume=fern;const r=fern.find(r=>r.id==aktiv);if(!r)return oeffneRaum('start',true);klima=r.klima;const j=JSON.stringify([raumSauber(r),r.teile]);if(j!=abbild())setze(j);else{kuehlKnopf();if(ansicht)blatt()}merkt()}
+// Kam ein Stand an, während man zog oder das Raumfenster offen war, wird er danach übernommen. Eigene neue Änderungen im offenen Raum bleiben.
+function nachholen(){const f=spaeter;spaeter=null;if(!f)return;if(!offen)return uebernimm(f);ablegen();const ich=raeume.find(r=>r.id==aktiv);raeume=f.some(r=>r.id==aktiv)?f.map(r=>r.id==aktiv?ich:r):[...f,ich];merkt()}
 (async()=>{const nur=()=>{if(!dbBereit){speicherText='Nur auf diesem Gerät gespeichert';const s=$('stand');if(s)s.textContent=speicherText}};const t=setTimeout(nur,10000);
  try{db=await window.claude?.use?.('db')}catch{}if(!db)return nur();
  db.doc('plan/aktuell').onSnapshot(s=>{if(s.metadata.fromCache||s.metadata.hasPendingWrites)return;clearTimeout(t);const erst=!dbBereit;dbBereit=true;const d=s.exists?s.data():null,fern=leseRaeume(d);
   speicherText='Gespeichert, auf Handy und PC derselbe Stand';const st=$('stand');if(st)st.textContent=speicherText;
-  if(offen){if(erst&&fern&&lokal?.offen&&lokal.zeit<(d.zeit||0)&&!zur.length){offen=false}else{if(erst&&fern){const f=fern.find(r=>r.id==aktiv),g=f&&JSON.stringify([raumSauber(f),f.teile]);if(g&&g!=abbild())zur.unshift(g)}schreibe();return}}
-  if(fern&&!greift&&!entwurf)uebernimm(fern)},()=>{dbBereit=false;nur()})})();
+  spaeter=null;if(offen){if(erst&&fern&&lokal?.offen&&lokal.zeit<(d.zeit||0)&&!zur.length){offen=false}else{if(erst&&fern){const f=fern.find(r=>r.id==aktiv),g=f&&JSON.stringify([raumSauber(f),f.teile]);if(g&&g!=abbild())zur.unshift(g)}schreibe();return}}
+  if(fern){if(greift||entwurf)spaeter=fern;else uebernimm(fern)}},()=>{dbBereit=false;nur()})})();
 
 // ---------- Geometrie ----------
 const ecken=e=>{const c=Math.cos(e.dreh*RAD),s=Math.sin(e.dreh*RAD);return[[1,1],[1,-1],[-1,-1],[-1,1]].map(([i,k])=>{const u=i*e.b/2,v=k*e.t/2;return[e.x+u*c+v*s,e.y-u*s+v*c]})};
@@ -169,9 +172,9 @@ box.addEventListener('pointermove',e=>{const f=finger.get(e.pointerId);if(!f){if
   g.e.x=klemm(nx,-2,L+2);g.e.y=klemm(ny,-2,B+2);halten(g.e);einrasten(g.e);g.e.x=rund(g.e.x*10)/10;g.e.y=rund(g.e.y*10)/10;halten(g.e);stelle(g.e);markiere();warnung();rend.shadowMap.needsUpdate=true;return neu()}
  if(modus=='gehen'){const k=cam.fov*RAD/box.clientHeight;mann.a-=dx*k*1.15;mann.n=klemm(mann.n+dy*k,-1.35,1.2);if(ziel)ziel.dreht=false}
  else if(start.rechts||e.shiftKey)schiebeBild(dx,dy);else{flug.a-=dx*.006;flug.e=klemm(flug.e+dy*.005,.2,1.5707)}neu()});
-function loslassen(){if(!greift)return;const e=greift.e;greift=null;fest();blatt();markiere();
+function loslassen(){if(!greift)return;const e=greift.e;greift=null;fest();nachholen();blatt();markiere();
  if(modus=='oben'){const[x,y]=px(new THREE.Vector3(e.x,.5,e.y)),w=box.clientWidth,h=box.clientHeight;if(x<w*.15||x>w*.85||y<h*.18||y>h*.85){fahre();flug.x=klemm(e.x,1,L-1);flug.y=klemm(e.y,.8,B-.8);neu()}}}
-function ende(e){if(!finger.delete(e.pointerId))return;zwei=null;const s=start;if(!s)return;start=null;if(greift&&s.weit)return loslassen();if(greift){greift=null;markiere()}if(e.type!='pointerup'||s.weit||s.rechts||performance.now()-s.zeit>700)return;
+function ende(e){if(!finger.delete(e.pointerId))return;zwei=null;const s=start;if(!s)return;start=null;if(greift&&s.weit)return loslassen();if(greift){greift=null;nachholen();markiere()}if(e.type!='pointerup'||s.weit||s.rechts||performance.now()-s.zeit>700)return;
  if(s.treffer){if(s.treffer.id!=wahl)waehle(s.treffer.id);return}if(wahl||ansicht)return schliesse();
  if(modus=='gehen'){const p=aufEbene(e.clientX,e.clientY,0);if(p){const w=wegSuchen(p.x,p.z);if(w&&w.length){ziel={weg:w,dreht:true};neu()}}}}
 box.addEventListener('pointerup',ende);box.addEventListener('pointercancel',ende);
@@ -194,7 +197,7 @@ function blende(id){const e=teile.find(t=>t.id==id);if(e.aus)delete e.aus;else e
 function platz(e,zx,zy){const o=sichtbar(),k=[];for(let x=.1;x<L;x+=.1)for(let y=.1;y<B;y+=.1)k.push([Math.hypot(x-zx,y-zy),x,y]);k.sort((a,b)=>a[0]-b[0]);
  const probe=d=>{const p={...e,dreh:d};for(const[w,x,y]of k){p.x=x;p.y=y;halten(p);if(Math.hypot(p.x-x,p.y-y)>.25)continue;if(o.some(t=>schneidet(p,t))||imTuerweg(p)||modus=='gehen'&&drin(p,mann.x,mann.y,.35))continue;return{x:rund(p.x),y:rund(p.y),dreh:d,w}}};
  const r=[probe(e.dreh),probe((e.dreh+90)%360)].filter(Boolean).sort((a,b)=>a.w-b.w)[0];if(r){delete r.w;Object.assign(e,r);return true}e.x=zx;e.y=zy;halten(e);return false}
-function dazu(v){const e=sauber({...v,id:'t'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),x:1,y:1,dreh:v.dreh??0});const n=e.n;let i=2;while(teile.some(t=>t.n==e.n))e.n=n.replace(/ \d+$/,'')+' '+i++;
+function dazu(v){if(teile.length>=MEHR_TEILE)return melde('Mehr als '+MEHR_TEILE+' Teile passen nicht in einen Raum.');const e=sauber({...v,id:'t'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),x:1,y:1,dreh:v.dreh??0});const n=e.n;let i=2;while(teile.some(t=>t.n==e.n))e.n=n.replace(/ \d+$/,'')+' '+i++;
  const z=v.x!=null?[v.x,v.y]:modus=='gehen'?[klemm(mann.x+Math.cos(mann.a)*2,0,L),klemm(mann.y+Math.sin(mann.a)*2,0,B)]:[flug.x,flug.y];const frei=platz(e,...z);teile.push(e);fest();waehle(e.id);
  if(modus=='gehen'){const dx=e.x-mann.x,dy=e.y-mann.y;mann.a=Math.atan2(dy,dx);mann.n=-klemm(.9/Math.max(.8,Math.hypot(dx,dy)),.1,.6)}const heiz=Kuehlung.abwaerme(e)[0];melde(frei?e.n+' steht im Raum. '+(heiz?`Es gibt bis ${heiz} W Wärme ab, der Raum braucht jetzt ${Kuehlung.kw(Kuehlung.rechne(teile,klima).leistung*1000)} kW Kühlung.`:'Zieh es an seinen Platz.'):'Für '+e.n+' ist kein freier Platz da. Schieb es selbst hin.');neu()}
 function kuehlKnopf(){$('kuehl').textContent=`Kühlung ${Kuehlung.kw(Kuehlung.rechne(teile,klima).leistung*1000)} kW`}
@@ -257,13 +260,13 @@ $('dbeigen').onclick=()=>{const s=$('dbsuche').value.trim().slice(0,40),leer=!$(
 let entwurf=null; // {r, neu, t = gewählte Tür}
 const masz=r=>[r.l,r.b].map(v=>v.toFixed(2).replace('.',',')).join(' × ')+' m';
 function raumListe(b){ablegen();b.append(el('ul',{},...raeume.map(r=>el('li',{className:r.id==aktiv?'jetzt':''},el('button',{ariaCurrent:String(r.id==aktiv),onclick:()=>{if(r.id!=aktiv)oeffneRaum(r.id);schliesse()}},r.n,el('small',{},masz(r)+(r.id==aktiv?', gerade offen':''))),el('button',{ariaLabel:'Ändern: '+r.n,onclick:()=>{if(r.id!=aktiv)oeffneRaum(r.id);oeffneRd(false)}},'Ändern')))),
- el('button',{className:'voll',style:'width:100%;margin-top:12px',onclick:()=>oeffneRd(true)},'Raum hinzufügen'))}
-function oeffneRaum(id,ohneAblage){if(!ohneAblage)ablegen();verlauf.set(aktiv,{zur,vorw});const r=raeume.find(r=>r.id==id)||raeume[0];aktiv=r.id;teile=r.teile;klima=r.klima;({zur,vorw}=verlauf.get(aktiv)||{zur:[],vorw:[]});wahl=null;ansicht=null;ueber=null;vonGehen=false;fahrt=null;stelleRaum(r);baueRaum();vorher=abbild();anTuer();Object.assign(flug,{x:L/2,y:B/2,z:1});zeichne();passen();blatt();merkt()}
+ el('button',{className:'voll',style:'width:100%;margin-top:12px',onclick:()=>raeume.length<MEHR_RAEUME?oeffneRd(true):melde('Mehr als '+MEHR_RAEUME+' Räume gehen nicht. Lösch zuerst einen, den du nicht mehr brauchst.')},'Raum hinzufügen'))}
+function oeffneRaum(id,ohneAblage){if(!ohneAblage)ablegen();verlauf.set(aktiv,{zur,vorw});const r=raeume.find(r=>r.id==id)||raeume[0];aktiv=r.id;teile=r.teile;klima=r.klima;({zur,vorw}=verlauf.get(aktiv)||{zur:[],vorw:[]});wahl=null;ansicht=null;ueber=null;vonGehen=false;ziel=null;fahrt=null;stelleRaum(r);baueRaum();vorher=abbild();anTuer();Object.assign(flug,{x:L/2,y:B/2,z:1});zeichne();passen();blatt();merkt()}
 // Eingaben in Metern. Wer Zentimeter oder Millimeter tippt, bekommt sie umgerechnet.
 const inMeter=(s,cmAb)=>{let v=parseFloat(String(s).replace(',','.'));if(!Number.isFinite(v))return null;if(v>=1000)v/=1000;else if(v>=cmAb)v/=100;return v};
 const kommaM=v=>String(Math.round(v*1000)/1000).replace('.',',');
 function oeffneRd(neu){let i=2;while(raeume.some(r=>r.n=='Raum '+i))i++;entwurf={neu,t:0,r:neu?raumSauber({id:'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),n:'Raum '+i,l:6,b:4,h:2.7,tueren:[{wand:'u',von:1,breite:.95}]}):JSON.parse(JSON.stringify(kern()))};wahl=null;ansicht=null;markiere();blatt();$('rd').hidden=false;rdMalen();$('rdinhalt').scrollTop=0}
-function schliesseRd(){entwurf=null;$('rd').hidden=true;box.focus({preventScroll:true})}
+function schliesseRd(){entwurf=null;$('rd').hidden=true;box.focus({preventScroll:true});nachholen()}
 function rdAendern(tu){tu(entwurf.r);entwurf.r=raumSauber(entwurf.r);rdMalen()}
 // Nach einer Zahl nur die Werte nachziehen: Wer gerade das nächste Feld antippt, darf es nicht verlieren
 let rdFelder=[];
@@ -290,8 +293,8 @@ function rdSkizze(){const{r}=entwurf,N=wandNamen(r),g=Math.max(r.l/330,r.b/200),
  const setz=e=>{const{r}=entwurf,t=r.tueren[entwurf.t];if(!t)return;const[x,y]=ort(e),w=[['o',y],['u',r.b-y],['l',x],['r',r.l-x]].sort((a,b)=>Math.abs(a[1])-Math.abs(b[1]))[0][0],q=w=='o'||w=='u';t.wand=w;t.von=Math.round(((q?x:y)-t.breite/2)*20)/20;rdAendern(()=>{})};
  s.addEventListener('pointerdown',e=>{e.preventDefault();document.activeElement?.blur();if(!entwurf.r.tueren.length)return;const[x,y]=ort(e),g=Math.max(entwurf.r.l/330,entwurf.r.b/200);let d0=26*g,i0=-1;entwurf.r.tueren.forEach((t,i)=>{const q=tuerLage(entwurf.r,t),d=Math.hypot(q.a[0]+q.u[0]*t.breite/2-x,q.a[1]+q.u[1]*t.breite/2-y);if(d<d0){d0=d;i0=i}});zieht=true;try{s.setPointerCapture(e.pointerId)}catch{}if(i0>=0){entwurf.t=i0;rdMalen()}else setz(e)});
  s.addEventListener('pointermove',e=>{if(zieht&&entwurf)setz(e)});s.addEventListener('pointerup',()=>zieht=false);s.addEventListener('pointercancel',()=>zieht=false)}
-$('rdok').onclick=()=>{document.activeElement?.blur();const{r,neu}=entwurf,e=raumSauber(r);if(neu){ablegen();raeume.push({...e,teile:[],klima:Kuehlung.sauber({...klima,licht:null,personen:null})});schliesseRd();oeffneRaum(e.id);speichern();flug.e=1.25;flug.a=innerWidth<innerHeight?Math.PI/2:0;setModus('oben');melde(e.n+' ist angelegt. Mit „Hinzufügen“ stellst du Geräte und Möbel hinein.')}
- else{schliesseRd();stelleRaum(e);for(const t of teile)halten(t);baueRaum();if(mann.x>L||mann.y>B||besetzt(mann.x,mann.y))anTuer();Object.assign(flug,{x:L/2,y:B/2,z:1});fest();passen();markiere();melde(e.n+' ist geändert. Oben mit dem Pfeil nimmst du es zurück.')}};
+$('rdok').onclick=()=>{document.activeElement?.blur();const{r,neu}=entwurf,e=raumSauber(r);if(neu){schliesseRd();ablegen();if(raeume.length>=MEHR_RAEUME)return melde('Mehr als '+MEHR_RAEUME+' Räume gehen nicht.');raeume.push({...e,teile:[],klima:Kuehlung.sauber({...klima,licht:null,personen:null})});oeffneRaum(e.id);speichern();flug.e=1.25;flug.a=innerWidth<innerHeight?Math.PI/2:0;setModus('oben');melde(e.n+' ist angelegt. Mit „Hinzufügen“ stellst du Geräte und Möbel hinein.')}
+ else{schliesseRd();if(aktiv!=e.id)return melde(e.n+' wurde auf dem anderen Gerät gelöscht.');ziel=null;stelleRaum(e);for(const t of teile)halten(t);baueRaum();if(mann.x>L||mann.y>B||besetzt(mann.x,mann.y))anTuer();Object.assign(flug,{x:L/2,y:B/2,z:1});fest();passen();markiere();melde(e.n+' ist geändert. Oben mit dem Pfeil nimmst du es zurück.')}};
 $('rdzu').onclick=$('rdab').onclick=schliesseRd;$('rd').addEventListener('keydown',e=>{e.stopPropagation();if(e.key=='Escape')schliesseRd();if(e.key=='Enter'&&e.target.tagName=='INPUT')e.target.blur()});
 $('rdweg').onclick=e=>{const k=e.target;if(!k.dataset.j){k.dataset.j=1;k.textContent='Wirklich löschen?';return}const id=entwurf.r.id,n=RAUM.n;schliesseRd();oeffneRaum('start');raeume=raeume.filter(r=>r.id!=id);verlauf.delete(id);speichern();melde(n+' ist gelöscht.')};
 // ---------- Lageplan ----------
