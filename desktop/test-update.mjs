@@ -49,7 +49,7 @@ const search = async ({ app }) => {
   return "keine Meldung";
 };
 const change = (text) => { const f = join(site, "index.html"); writeFileSync(f, readFileSync(f, "utf8").replace(/<h1 id="hero-title">.*?<\/h1>/s, `<h1 id="hero-title">${text}</h1>`)); };
-const folders = () => readdirSync(join(data, "web")).filter((n) => !n.endsWith(".json"));
+const folders = () => readdirSync(join(data, "web")).filter((n) => !n.endsWith(".json") && !n.endsWith(".neu"));
 
 let a = await start();
 check("Gleicher Stand: kein Update", /neuesten Stand/.test(await search(a)));
@@ -59,6 +59,13 @@ for (let i = 0; i < 120 && asked.filter((p) => p === "programm.json").length < 2
 await search(a);
 change("Neu 1"); list(); broken = "index.html";
 check("Beschädigte Datei wird nicht übernommen", /nicht erreichbar/.test(await search(a)) && folders().length === 0, folders().join());
+// Abgebrochenes Laden: Was schon da ist, wird nicht noch einmal geholt, und es geht nach einer Minute von selbst weiter
+const extra = join(site, "assets", "a-probe.txt"); writeFileSync(extra, "Probe"); list(); asked = [];
+await search(a);
+const before = asked.join(); broken = ""; asked = [];
+for (let i = 0; i < 750 && !asked.includes("index.html"); i++) await new Promise((r) => setTimeout(r, 100));
+check("Gestörtes Laden geht von selbst weiter, nur mit dem Rest", before.includes("a-probe.txt") && asked.join() === "programm.json,index.html", `${before} | ${asked.join()}`);
+await search(a); rmSync(extra);
 broken = ""; asked = []; list(0, ["Neue Rohre im Plan"]);
 check("Neue Version wird geladen", /Update ist bereit/.test(await search(a)));
 check("Nur geänderte Dateien werden geladen", asked.filter((p) => p !== "programm.json").join() === "index.html", asked.join());
