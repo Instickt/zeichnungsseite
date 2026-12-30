@@ -147,41 +147,55 @@ export function drills(page: PlanPage): { list: Drill[]; /** Löcher ohne verlä
     if (!wall || !wall.height) continue;
     if (wall.auto) { skipped.push({ no: p.no, why: "Wand aus der Kamera, ihre Länge ist nicht gemessen" }); continue; }
     if (wall.shape === "round") { skipped.push({ no: p.no, why: "runde Wand" }); continue; }
-    const floor = levelOfElement(page, wall).height, P = outlineOf(wall), e = nearestEdge(P, p);
-    if (!e) continue;
+    const floor = levelOfElement(page, wall).height, P = outlineOf(wall);
     const near = page.elements.filter((x): x is Wall => x.type === "wall" && !x.auto && !!x.height && levelOfElement(page, x).height <= p.z && levelOfElement(page, x).height + x.height >= p.z);
     const all = near.map(outlineOf);
-    // Wanddicke an dieser Stelle, senkrecht zur Fläche
-    const own = spans(p, e.n, P).find(([a, b]) => a <= 1 && b >= -1);
-    if (!own) continue;
-    // Wand aus mehreren Schalen: bis zu den Flächen, an die man wirklich herankommt
-    const layers = all.flatMap((Q) => spans(p, e.n, Q));
-    for (let more = true; more;) { more = false; for (const [a, b] of layers) if (a <= own[1] + 1 && b >= own[0] - 1 && (a < own[0] - 0.01 || b > own[1] + 0.01)) { own[0] = Math.min(own[0], a); own[1] = Math.max(own[1], b); more = true; } }
-    const ops = page.elements.filter((x): x is Opening => x.type === "opening" && x.wallId === wall.id);
-    // schräg durch die Wand: Jede Seite hat ihre eigene Stelle, nicht die Mitte der Wand gerade nach vorne geschoben
-    const hit = faces(p, e.n, own[0], own[1], runs);
-    if (!hit) { skipped.push({ no: p.no, why: "Leitung geht nicht von einer Wandseite zur anderen" }); continue; }
-    const make = (n: Point, at3: Hit): WallSide | null => {
-      const at = { x: at3.x, y: at3.y }, u = { x: -n.y, y: n.x }, r = all.some((Q) => onFace(Q, at, u)) ? reach(at, u, n, all) : null;
-      if (!r) return null;
-      const openings = ops.flatMap((o): SideOpening[] => {
-        const g = openingGeo(o, wall), s = openingSize(o);
-        if (!g) return [];
-        const c = (g.at.x - at.x) * u.x + (g.at.y - at.y) * u.y;
-        return [{ kind: o.kind, from: c - g.width / 2, to: c + g.width / 2, sill: s.sill, height: s.height, rough: s.placeholder }];
-      }).sort((a, b) => a.from - b.from);
-      return { name: "", ...r, openings, look: { x: -n.x, y: -n.y }, at, /* ohne eingetragene Höhe liegt die Leitung im Plan auf dem Fußboden: kein Maß zum Bohren */ height: at3.open ? null : at3.z - floor, open: at3.open };
+    // Türen und Fenster der ganzen sichtbaren Wand, auch wenn sie aus mehreren Stücken gezeichnet ist
+    const ops = near.flatMap((o, i) => page.elements.flatMap((x) => (x.type === "opening" && x.wallId === o.id ? [{ o: x as Opening, wall: o, Q: all[i], up: levelOfElement(page, o).height - floor }] : [])));
+    /** Maße quer zu einer Wandrichtung; null = die Leitung geht dort nicht von Fläche zu Fläche */
+    const measure = (nn: Point): { a: WallSide; b: WallSide; thickness: number } | null => {
+      // Wanddicke an dieser Stelle, senkrecht zur Fläche
+      const own = spans(p, nn, P).find(([a, b]) => a <= 1 && b >= -1);
+      if (!own) return null;
+      // Wand aus mehreren Schalen: bis zu den Flächen, an die man wirklich herankommt
+      const layers = all.flatMap((Q) => spans(p, nn, Q));
+      for (let more = true; more;) { more = false; for (const [a, b] of layers) if (a <= own[1] + 1 && b >= own[0] - 1 && (a < own[0] - 0.01 || b > own[1] + 0.01)) { own[0] = Math.min(own[0], a); own[1] = Math.max(own[1], b); more = true; } }
+      // schräg durch die Wand: Jede Seite hat ihre eigene Stelle, nicht die Mitte der Wand gerade nach vorne geschoben
+      const hit = faces(p, nn, own[0], own[1], runs);
+      if (!hit) return null;
+      const make = (n: Point, at3: Hit): WallSide | null => {
+        const at = { x: at3.x, y: at3.y }, u = { x: -n.y, y: n.x }, r = all.some((Q) => onFace(Q, at, u)) ? reach(at, u, n, all) : null;
+        if (!r) return null;
+        const openings = ops.flatMap(({ o, wall: w, Q, up }): SideOpening[] => {
+          const g = openingGeo(o, w), s = openingSize(o);
+          if (!g) return [];
+          const c = (g.at.x - at.x) * u.x + (g.at.y - at.y) * u.y;
+          // nur was in dieser Fläche liegt
+          if (c < -r.left || c > r.right || !onFace(Q, { x: at.x + u.x * c, y: at.y + u.y * c }, u)) return [];
+          return [{ kind: o.kind, from: c - g.width / 2, to: c + g.width / 2, sill: s.sill + up, height: s.height, rough: s.placeholder }];
+        }).sort((a, b) => a.from - b.from);
+        return { name: "", ...r, openings, look: { x: -n.x, y: -n.y }, at, /* ohne eingetragene Höhe liegt die Leitung im Plan auf dem Fußboden: kein Maß zum Bohren */ height: at3.open ? null : at3.z - floor, open: at3.open };
+      };
+      const a = make(nn, hit.t1), b = make({ x: -nn.x, y: -nn.y }, hit.t0);
+      return a && b ? { a, b, thickness: own[1] - own[0] } : null;
     };
-    const a = make(e.n, hit.t1), b = make({ x: -e.n.x, y: -e.n.y }, hit.t0);
-    if (!a || !b) { skipped.push({ no: p.no, why: "die beiden Wandseiten sind nicht eindeutig oder nicht parallel" }); continue; }
+    // nächste Kante zuerst; dicht am freien Wandende ist das die Stirnseite, dann zählt die nächste Richtung
+    const dirs: { n: Point; dist: number }[] = [];
+    P.forEach((q, i) => { const e = nearestEdge([q, P[(i + 1) % P.length]], p); if (e) dirs.push({ n: e.n, dist: e.dist }); });
+    dirs.sort((x, y) => x.dist - y.dist);
+    let got: ReturnType<typeof measure> = null;
+    for (const d of dirs) if ((got = measure(d.n))) break;
+    if (!got) { skipped.push({ no: p.no, why: "Leitung geht nicht gerade von Wandseite zu Wandseite, oder die Seiten sind nicht parallel" }); continue; }
+    const { a, b } = got, n = { x: -a.look.x, y: -a.look.y };
+    if ([a, b].some((s) => s.height !== null && (s.height < 0 || s.height > wall.height!))) { skipped.push({ no: p.no, why: "Leitung liegt an einer Wandseite über oder unter der Wand" }); continue; }
     const ia = enclosed(a.at, { x: -a.look.x, y: -a.look.y }, all), ib = enclosed(b.at, { x: -b.look.x, y: -b.look.y }, all);
     if (ia !== ib) { a.name = ia ? "Von innen" : "Von außen"; b.name = ib ? "Von innen" : "Von außen"; }
     else { a.name = "Seite A"; b.name = "Seite B"; }
     // Dieselbe Leitung geht mehrmals durch dieselbe Wand: Der Bohrer hängt an der Stelle, nicht an der Reihenfolge.
     // Wird die Leitung verschoben, bleibt das Feld leer, statt den Bohrer des Nachbarlochs zu zeigen.
     const many = passes.filter((q) => q.kind === p.kind && drillKey(q) === drillKey(p)).length > 1, key = drillKey(p) + (many ? `|${Math.round(p.x)}|${Math.round(p.y)}|${Math.round(p.z)}` : "");
-    const off = Math.abs((a.at.x - b.at.x) * -e.n.y + (a.at.y - b.at.y) * e.n.x);
-    list.push({ no: p.no, key, pass: p, wall, thickness: own[1] - own[0], wallHeight: wall.height, slant: off < 5 ? 0 : off, sides: ia || !ib ? [a, b] : [b, a], lines: passSizes(page, p), bit: page.drillBits?.[key] ?? null });
+    const off = Math.abs((a.at.x - b.at.x) * -n.y + (a.at.y - b.at.y) * n.x);
+    list.push({ no: p.no, key, pass: p, wall, thickness: got.thickness, wallHeight: wall.height, slant: off < 5 ? 0 : off, sides: ia || !ib ? [a, b] : [b, a], lines: passSizes(page, p), bit: page.drillBits?.[key] ?? null });
   }
   return { list, skipped };
 }

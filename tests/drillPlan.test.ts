@@ -161,4 +161,19 @@ describe("Bohrplan", () => {
     expect(buildPlan(all)!.pages[0].drillBits).toEqual(p.drillBits);
     all.delete(fresh[0]); expect(Object.keys(buildPlan(all)!.pages[0].drillBits!)).toHaveLength(1);
   });
+  it("Fenster im Nachbarstück derselben Wand wird mitgezeichnet", () => {
+    const [, ...rest] = house(), split = [w("s1", 0, 0, 2000, 240), w("s2", 2000, 0, 6000, 240)];
+    const win = { id: "f", type: "opening", kind: "window", wallId: "s2", at: { x: 3000, y: 0 }, angle: 0, width: 1000, height: 1200, sill: 900, flip: 0 } as Opening, back = { ...win, id: "g", wallId: "n", at: { x: 3000, y: 5000 } } as Opening;
+    const [i, a] = drills(page(...split, ...rest, win, back, pipe(1500))).list[0].sides;
+    expect(a.openings.map((o) => [o.from, o.to])).toEqual([[1000, 2000]]); expect(i.openings.map((o) => [o.from, o.to])).toEqual([[-2000, -1000]]);
+  });
+  it("dicht am freien Wandende zählt die Wandfläche, nicht die Stirnseite", () => {
+    const { list, skipped } = drills(page(w("s", 0, 0, 6000, 240), pipe(80)));
+    expect(skipped).toHaveLength(0); expect(list[0].thickness).toBeCloseTo(240);
+    expect(list[0].sides.map((x) => Math.round(Math.min(x.left, x.right)))).toEqual([80, 80]);
+  });
+  it("steile Leitung über der Wandkante: kein Maß oberhalb der Wand", () => {
+    const l = makePipe([{ x: 1500, y: 1120 }, { x: 1500, y: -880 }], "kaelte-saug"); l.heights = { ...l.heights, start: 3400, end: 1400 };
+    const r = drills(page(...house(), l)); expect(r.list).toHaveLength(0); expect(r.skipped[0].why).toMatch(/über oder unter/);
+  });
 });

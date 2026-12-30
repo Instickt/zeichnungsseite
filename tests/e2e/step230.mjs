@@ -21,10 +21,18 @@ for (const [tag, w, h, touch] of [["pc", 1366, 768, false], ["pc-schmal", 1280, 
   if (touch) r.check(`${tag}: Knöpfe und Feld mindestens 44 px`, await p.evaluate(() => [...document.querySelectorAll("#pl-drill :is(button, input)")].every((e) => e.getBoundingClientRect().height >= 43.5)));
   if (tag === "pc") {
     await p.fill("#pl-drill-bit-1", "65"); await p.press("#pl-drill-bit-1", "Tab");
+    // Feld offen, jemand anders ändert den Plan: Getipptes bleibt stehen
+    await p.fill("#pl-drill-bit-1", ""); await p.type("#pl-drill-bit-1", "22,5"); await p.evaluate(() => window.__plan.editor.commit("Notiz", (pr) => { pr.meta.note = "neu"; })); await p.waitForTimeout(80);
+    r.check("Getipptes bleibt bei fremder Änderung stehen", (await p.inputValue("#pl-drill-bit-1")) === "22,5");
+    // gleich auf die andere Wandseite tippen: Der Klick geht nicht verloren
+    const seite = await p.locator('#pl-drill [aria-pressed="true"]').getAttribute("data-side"); await p.click(`#pl-drill [data-side="${seite === "0" ? 1 : 0}"]`); await p.waitForTimeout(80);
+    r.check("Klick nach dem Eintragen wirkt sofort", (await p.locator('#pl-drill [aria-pressed="true"]').getAttribute("data-side")) !== seite);
+    r.check("22,5 bleibt 22,5", (await p.inputValue("#pl-drill-bit-1")) === "22,5");
+    await p.fill("#pl-drill-bit-1", "65"); await p.press("#pl-drill-bit-1", "Tab"); await p.waitForTimeout(80);
     r.check("Bohrer steht im Plan", await p.evaluate(() => Object.values(window.__plan.editor.page.drillBits ?? {}).join() === "65"));
     const [d] = await Promise.all([p.waitForEvent("download"), p.click("#pl-drill-pdf")]), f = readFileSync(await d.path());
     r.check("PDF mit Namen", /_Bohrplan\.pdf$/.test(d.suggestedFilename()) && f.subarray(0, 5).toString() === "%PDF-", d.suggestedFilename());
-    await p.click("#pl-drill-close"); await p.evaluate(() => window.__plan.editor.undo()); r.check("Rückgängig nimmt den Bohrer zurück", await p.evaluate(() => !window.__plan.editor.page.drillBits));
+    await p.click("#pl-drill-close"); await p.evaluate(() => window.__plan.editor.undo()); r.check("Rückgängig nimmt den Bohrer zurück", await p.evaluate(() => Object.values(window.__plan.editor.page.drillBits ?? {}).join() === "22.5"));
     r.check("Hinweisbild rechts", /Bohrplan/.test(await p.textContent("#pl-panel")));
   }
   await c.close();

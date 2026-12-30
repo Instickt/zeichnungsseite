@@ -13,6 +13,8 @@ import { formatPlanNumber, parsePlanLength } from "./units";
 export interface DrillEnv { editor: PlanEditor; readOnly: () => boolean; saveBlob: (b: Blob, name: string) => void; toast: (t: string, k?: "info" | "error") => void }
 
 const cm = (mm: number): string => `${formatPlanNumber(Math.round(mm), "cm")} cm`;
+/** Bohrer mit Nachkommastellen, 22,5 bleibt 22,5 */
+const bitText = (mm: number): string => mm.toLocaleString("de-DE", { maximumFractionDigits: 2, useGrouping: false });
 const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -44,7 +46,7 @@ function toPdf(doc: Pdf, ink: Ink[], ox: number, oy: number): void {
 /** Angaben neben der Zeichnung */
 function facts(d: Drill): string[] {
   const n = d.lines.length;
-  return [d.bit ? `Bohrer Ø ${formatPlanNumber(d.bit, "mm")} mm` : "Bohrer: noch nicht eingetragen", `Wand ${cm(d.thickness)} dick`, n > 1 ? `${n} Leitungen gehen durch` : "1 Leitung geht durch"];
+  return [d.bit ? `Bohrer Ø ${bitText(d.bit)} mm` : "Bohrer: noch nicht eingetragen", `Wand ${cm(d.thickness)} dick`, n > 1 ? `${n} Leitungen gehen durch` : "1 Leitung geht durch"];
 }
 const slantText = (d: Drill): string => `Die Leitung geht schräg durch die Wand. Die Löcher auf beiden Seiten sind um ${cm(d.slant)} versetzt.`;
 /** Was nur der Mensch vor Ort wissen kann */
@@ -83,6 +85,16 @@ export function setupDrillDialog(env: DrillEnv): { open: () => void } {
   /** gewählte Wandseite je Loch */
   const side = new Map<string, number>();
 
+  // Neu zeichnen, ohne jemandem das Feld beim Tippen oder den Knopf unter dem Finger wegzunehmen
+  let waiting = false, pressed = false;
+  const typing = () => document.activeElement instanceof HTMLInputElement && body.contains(document.activeElement);
+  function later(force = false): void {
+    waiting = true;
+    if (!pressed) setTimeout(() => { if (waiting && dlg.open && !pressed && (force || !typing())) render(); });
+  }
+  dlg.addEventListener("pointerdown", () => { pressed = true; }, true);
+  for (const t of ["pointerup", "pointercancel"]) window.addEventListener(t, () => { if (!pressed) return; pressed = false; if (waiting) later(); }, true);
+
   function card(d: Drill): HTMLElement {
     const at = side.get(d.key) ?? 0, s = d.sides[at], page = editor.page;
     const tab = (i: number) => { const b = el("button", { type: "button", "aria-pressed": String(i === at), "data-side": String(i), text: d.sides[i].name }); b.addEventListener("click", () => { side.set(d.key, i); render(); }); return b; };
@@ -90,13 +102,14 @@ export function setupDrillDialog(env: DrillEnv): { open: () => void } {
     pic.innerHTML = toSvg(elevation(d, s, 520, 330, cm), 520, 330, `Wand ${s.name}: Mitte ${cm(s.left)} von links, ${cm(s.right)} von rechts, ${s.height === null ? "Höhe offen" : `${cm(s.height)} über Fußboden`}`);
     map.innerHTML = toSvg(keyPlan(page, d, s, 130, 130), 130, 130, "Lage der Wand im Grundriss") + "<span>Hier stehst du</span>";
     const inp = el("input", { type: "text", inputmode: "decimal", id: `pl-drill-bit-${d.no}`, placeholder: "z. B. 65", "aria-label": `Bohrer für Durchbruch ${d.no} in mm` });
-    inp.value = d.bit ? formatPlanNumber(d.bit, "mm") : ""; inp.disabled = env.readOnly();
+    inp.value = d.bit ? bitText(d.bit) : ""; inp.disabled = env.readOnly();
+    inp.addEventListener("blur", () => { if (waiting) later(); });
     inp.addEventListener("change", () => {
       const t = inp.value.trim(), r = t ? parsePlanLength(t, "mm") : null;
       if (r && (!r.ok || r.mm <= 0)) { inp.setCustomValidity("Bitte eine Zahl in mm eingeben"); inp.reportValidity(); return; }
       inp.setCustomValidity("");
       editor.commit("Bohrer eintragen", () => setDrillBit(editor.page, d, r?.ok ? r.mm : null));
-      render();
+      later(true);
     });
     const lines = d.lines.map((l) => lineSizeText(page, l.lineId));
     return el("section", { class: "pl-drill-card", "data-no": String(d.no) },
@@ -110,7 +123,8 @@ export function setupDrillDialog(env: DrillEnv): { open: () => void } {
   }
 
   function render(): void {
-    const page = editor.page, r = page.calibration ? drills(page) : null, top = body.scrollTop;
+    const page = editor.page, r = page.calibration ? drills(page) : null, top = body.scrollTop, had = typing() ? document.activeElement!.id : "";
+    waiting = false;
     pdf.disabled = !r?.list.length;
     if (!r?.list.length) {
       body.replaceChildren(el("div", { class: "pl-drill-empty" }, el("strong", { text: page.calibration ? "Noch kein Wanddurchbruch im Plan" : "Der Plan hat noch keinen Maßstab" }),
@@ -119,8 +133,9 @@ export function setupDrillDialog(env: DrillEnv): { open: () => void } {
     if (r?.skipped.length) body.append(el("p", { class: "pl-drill-note", text: `Ohne Maße: ${r.skipped.map((s) => `Nr. ${s.no} (${s.why})`).join(", ")}.` }));
     if (r?.list.length) body.append(el("p", { class: "pl-drill-note", text: NOTE }));
     body.scrollTop = top;
+    if (had) document.getElementById(had)?.focus({ preventScroll: true });
   }
-  editor.onChange(() => { if (dlg.open) render(); });
+  editor.onChange(() => { if (dlg.open) later(); });
   pdf.addEventListener("click", async () => {
     const pages = editor.project.pages.filter((p) => p.calibration).map((page) => ({ page, list: drills(page).list })).filter((x) => x.list.length);
     try { env.saveBlob(await drillPdf(editor.project.meta.name, pages), `${planFilename(editor.project).replace(/\.planung\.json$/, "")}_Bohrplan.pdf`); } catch (e) { env.toast(e instanceof Error ? e.message : "Das PDF konnte nicht erstellt werden.", "error"); }
