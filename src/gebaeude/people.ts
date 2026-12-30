@@ -31,7 +31,7 @@ export class Nav {
     this.size = nx * ny; if (hilly(h)) { const g = this.grids[h.storeys.findIndex((s) => s.id === h.ground)], T = terrain(h), O = level(h, h.ground).outline; this.up = Float32Array.from({ length: nx * ny }, (_, c) => { const p = { x: x0 + ((c % nx) + 0.5) * CELL, y: y0 + (Math.floor(c / nx) + 0.5) * CELL }; return g?.free[c] && !O.some((o) => pointInPolygon(p, o)) ? T(p) + h.terrain : 0; }); }
     for (const [i, s] of h.storeys.entries()) for (const it of h.items) {
       if (it.storey !== s.id || i + 1 >= h.storeys.length) continue;
-      const lift = it.def === "aufzug"; if (!lift && !isStair(it.def)) continue;
+      const lift = it.def.startsWith("aufzug"); if (!lift && !isStair(it.def)) continue;
       const z0 = this.grids[i].z + it.z, zt = this.grids[i + 1].z, path = lift ? [{ x: 0, y: -it.d / 2 - 350, z: 0 }, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: zt - z0 }, { x: 0, y: -it.d / 2 - 350, z: zt - z0 }] : stair(it).path, W = path.map((p) => ({ ...itemWorld(it, p), z: z0 + p.z })), a = this.near(i, W[0], 1400), b = this.near(i + 1, W.at(-1)!, 1400);
       if (a >= 0 && b >= 0 && Math.abs(W.at(-1)!.z - zt) < 400) { W.at(-1)!.z = zt; this.links.push({ a: i * this.size + a, b: (i + 1) * this.size + b, path: W, lift }); }
     }

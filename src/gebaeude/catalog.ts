@@ -2,6 +2,7 @@
  * Katalog der Gebäudeplanung: Möbel, Küche, Bad, Technik, Garten, Gewerbe und Personen. Alles selbst gebaut und ohne Marke.
  * Maße in mm: w = Breite, d = Tiefe, h = Höhe; Vorderseite zeigt nach −y. Höhen und Formen sind übliche Größen und frei änderbar.
  */
+import { addMachines } from "./machines";
 import { hull, unpackTriangles } from "../ownPartMesh";
 import type { Kind } from "../elektro/model";
 import { DEVICE_KIND, PLACEHOLDER_DEVICE_MM } from "../plan/elements";
@@ -324,7 +325,11 @@ const stairs = (def: string, rail: "links" | "beide" | "aussen") => (k: Kit, o: 
   else { const lw = Math.min(1000, o.w * 0.45, o.d * 0.45), z = s.path[3].z; bars([[-W + lw - 30, -D + 60, s.rise], [-W + lw - 30, D - lw, z], [-W + lw, D - lw + 30, z], [W - 30, D - lw + 30, o.h - s.rise]]); }
 };
 for (const [id, name, w, d] of [["treppe-gerade", "Treppe gerade", 1000, 4000], ["treppe-l", "Treppe mit Ecke", 2600, 2800], ["treppe-u", "Treppe mit Podest", 2100, 2900], ["treppe-wendel", "Wendeltreppe", 1800, 1800]] as const) add(id, name, w, d, 2800, ST, stairs(id, "links"), { cn: SNN, words: "stiege aufgang etage" });
-add("aufzug", "Aufzug", 1650, 1750, 2700, [STEEL, "#cfd6da"], (k, o) => { const t = 40; k.box("1", 0, o.d / 2 - t / 2, 0, o.w, t, o.h, 0, "metall"); for (const s of [-1, 1]) { k.box("2", s * (o.w / 2 - t / 2), 0, 0, t, o.d, o.h, 0, "glas"); k.box("1", s * (o.w / 2 - 170), -o.d / 2 + 30, 0, 340, 60, o.h, 0, "metall"); k.box("1", (s * o.w) / 8, -o.d / 2 + 50, 0, o.w / 4 - 4, 30, 2100, 0, "metall"); } k.box("1", 0, -o.d / 2 + 30, 2100, o.w, 60, o.h - 2100, 0, "metall"); k.box("#9aa1a5", 0, 0, 0, o.w - 80, o.d - 80, 40); }, { words: "lift fahrstuhl" });
+const lift = (k: Kit, o: O): void => { const t = 40; k.box("1", 0, o.d / 2 - t / 2, 0, o.w, t, o.h, 0, "metall"); for (const s of [-1, 1]) { k.box("2", s * (o.w / 2 - t / 2), 0, 0, t, o.d, o.h, 0, "glas"); k.box("1", s * (o.w / 2 - 170), -o.d / 2 + 30, 0, 340, 60, o.h, 0, "metall"); k.box("1", (s * o.w) / 8, -o.d / 2 + 50, 0, o.w / 4 - 4, 30, 2100, 0, "metall"); } k.box("1", 0, -o.d / 2 + 30, 2100, o.w, 60, o.h - 2100, 0, "metall"); k.box("#9aa1a5", 0, 0, 0, o.w - 80, o.d - 80, 40); };
+add("aufzug", "Aufzug", 1650, 1750, 2700, [STEEL, "#cfd6da"], lift, { words: "lift fahrstuhl" });
+add("aufzug-trage", "Aufzug für Trage und Rollstuhl", 1900, 2700, 2700, [STEEL, STEEL], lift, { words: "lift fahrstuhl barrierefrei krankentrage" });
+add("aufzug-feuerwehr", "Feuerwehraufzug", 2100, 2800, 2700, ["#b3392d", STEEL], lift, { words: "lift fahrstuhl hochhaus" });
+add("aufzug-last", "Lastenaufzug", 3200, 3800, 2900, [STEEL, "#8d979d"], lift, { words: "lift fahrstuhl halle palette stapler" });
 add("rampe", "Rampe", 1200, 3000, 300, ["#aaa9a5"], (k, o) => k.side("1", 0, o.w, [[-o.d / 2, 0], [o.d / 2, o.h], [o.d / 2, 0]]), { words: "barrierefrei rollstuhl" });
 add("stuetze", "Stütze eckig", 240, 240, 2550, ["#aaa9a5"], (k, o) => k.box("1", 0, 0, 0, o.w, o.d, o.h, 4), { words: "pfeiler beton" });
 add("saeule", "Säule rund", 300, 300, 2550, ["#e9e6df"], (k, o) => { k.cyl("1", 0, 0, 0, o.w / 2, o.h); k.cyl("1", 0, 0, 0, o.w * 0.62, 80); k.cyl("1", 0, 0, o.h - 80, o.w * 0.62, 80); }, { words: "pfeiler" });
@@ -424,6 +429,8 @@ add("laufband", "Laufband", 850, 1900, 1450, [DARK, "#8d979d"], (k, o) => { k.bo
 add("hantelbank", "Hantelbank", 1800, 1700, 1250, [DARK, "#c0392b"], (k, o) => { k.box("2", 0, 100, 380, 320, 1300, 100, 36, "stoff"); k.box("1", 0, 100, 0, 80, 1200, 380, 0, "metall"); for (const s of [-1, 1]) { k.box("1", s * 480, 600, 0, 70, 70, 1050, 0, "metall"); k.cyl(BLACK, s * 820, 600, 1100, 220, 60, "matt", 220, "x"); k.cyl(BLACK, s * 760, 600, 1100, 160, 50, "matt", 160, "x"); } k.cyl(STEEL, 0, 600, 1100, 15, o.w, "metall", 15, "x"); }, { words: "fitness sport" });
 add("feuerloescher", "Feuerlöscher", 200, 200, 600, ["#c0392b"], (k, o) => { k.cyl("1", 0, 0, 0, 80, o.h - 120, "glanz"); k.ball("1", 0, 0, o.h - 120, 80, 80, 45, "glanz"); k.box(BLACK, 0, -20, o.h - 90, 40, 120, 60, 8); k.tube(BLACK, 11, [[40, 0, o.h - 70], [100, 0, o.h - 200], [95, 0, 160]], "matt"); }, wand(700, { words: "brandschutz" }));
 add("fluchtweg", "Notausgangsleuchte", 320, 60, 180, ["#1f9a55", WHITE], (k, o) => { k.box("1", 0, 0, 0, o.w, o.d, o.h, 4, "licht"); k.box("2", 60, -o.d / 2 - 1, 60, 130, 4, 24, 0, "licht"); k.box("2", -80, -o.d / 2 - 1, 40, 60, 4, 100, 10, "licht"); }, wand(2200, { words: "notlicht fluchtweg rettungszeichen" }));
+
+addMachines(add);
 
 /* ---------- Personen ---------- */
 cat = "personen";

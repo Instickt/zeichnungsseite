@@ -285,7 +285,9 @@ export const itemQuad = (it: Pick<Item, "x" | "y" | "rot" | "w" | "d">, extra = 
 /** Öffnungen im Boden eines Geschosses durch Treppen von unten */
 export function floorHoles(h: House, storey: string): Point[][] {
   const i = h.storeys.findIndex((s) => s.id === storey), low = h.storeys[i - 1];
-  return low ? h.items.filter((x) => x.storey === low.id && isStair(x.def) && x.z + x.h > low.h - 300).map((x) => stair(x).hole.map((p) => itemWorld(x, p))) : [];
+  if (!low) return []; const lift = h.items.filter((x) => x.storey === storey && x.def.startsWith("aufzug"));
+  // Der Schacht vom Aufzug ist offen, wenn der Aufzug auch in diesem Geschoss hält
+  return h.items.filter((x) => x.storey === low.id).flatMap((x) => (isStair(x.def) ? (x.z + x.h > low.h - 300 ? [stair(x).hole.map((p) => itemWorld(x, p))] : []) : x.def.startsWith("aufzug") && lift.some((l) => dist(l, x) < 300) ? [itemQuad(x)] : []));
 }
 /** Wohnfläche: unter Schrägen zählt ab 2 m Höhe ganz, zwischen 1 und 2 m halb, darunter nicht (WoFlV § 4) */
 export function livingArea(h: House, storey: string, r: Room): number {
