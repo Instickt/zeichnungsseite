@@ -446,3 +446,7 @@ html.m .pl-3d-bar button, html.m .sn-bar button { min-height: 44px; }
   html.m #sheet-dialog .sheet-body { display: block; overflow: auto; }
   html.m #sheet-dialog .sheet-side { max-height: none; overflow: visible; }
 }
+/* Kühllast am Handy: erst rechnen, das Logo für den Bericht steht am Ende */
+html.m body.m-ui.kl-app #kl-form { display: flex; flex-direction: column; }
+html.m body.m-ui.kl-app #kl-form > * { flex: none; }
+html.m body.m-ui.kl-app #kl-brand { order: 9; }
