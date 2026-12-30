@@ -3,6 +3,7 @@
  * Datei: `.planung.json` mit Projekt und eingebetteten Plänen/Fotos (Originale).
  * Automatische Sicherung im Browser (IndexedDB) – verlässt das Gerät nicht.
  */
+import { syncFloors } from "./floors";
 import { partner } from "../partner/config";
 import { parseCustomer } from "./customerPage";
 import { parseHeating } from "../heizung/calc";
@@ -124,6 +125,10 @@ function levelExtras<T extends PlanElement>(el: T, e: Record<string, unknown>): 
   if (typeof e.level === "string") el.level = e.level.slice(0, 80);
   if (el.type === "pipe" || el.type === "duct") {
     if (isObj(e.join) && typeof e.join.id === "string") el.join = { id: e.join.id, atStart: e.join.atStart === true };
+    if (isObj(e.floors)) {
+      const end = (v: unknown) => (isObj(v) && typeof v.page === "string" && typeof v.id === "string" ? { page: v.page, id: v.id, atStart: v.atStart === true, dz: isNum(v.dz) ? v.dz : 0 } : undefined), start = end(e.floors.start), stop = end(e.floors.end);
+      if (start || stop) el.floors = { ...(start ? { start } : {}), ...(stop ? { end: stop } : {}) };
+    }
     if (isObj(e.along) && typeof e.along.id === "string") el.along = { id: e.along.id, atStart: e.along.atStart === true, toStart: e.along.toStart === true };
     if (typeof e.bundle === "string") el.bundle = e.bundle.slice(0, 80);
     if (el.type === "pipe" && e.twin === true && el.bundle) el.twin = true;
@@ -277,6 +282,7 @@ export function parsePlan(text: string): PlanFile {
     const o = pr.order, map = <T extends string | number>(v: unknown, type: "string" | "number") => Object.fromEntries(Object.entries(isObj(v) ? v : {}).filter(([k, x]) => typeof x === type && (typeof x !== "number" || (Number.isInteger(x) && x >= 0)) && k !== "__proto__").slice(0, 500)) as Record<string, T>;
     project.order = { choice: map<string>(o.choice, "string"), amount: map<number>(o.amount, "number"), extra: (Array.isArray(o.extra) ? o.extra : []).filter((e) => isObj(e) && typeof e.no === "string" && Number.isInteger(e.n) && (e.n as number) > 0).slice(0, 500).map((e) => ({ no: String(e.no).slice(0, 60), n: Number(e.n) })) };
   }
+  syncFloors(project);
   // nur benutzte Bilder behalten
   const used = new Set([...pages, ...project.revisions.flatMap((r) => r.pages)].flatMap(pageAssets));
   for (const id of protocols.flatMap(protocolImages)) used.add(id);

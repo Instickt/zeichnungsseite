@@ -244,12 +244,35 @@ export function buildLines(h: House): THREE.Group {
   const g = new THREE.Group();
   for (const l of h.lines) {
     const hit: Hit = { id: l.id, kind: "line", storey: h.ground }, k = new Kit([l.color]);
-    for (let i = 1; i < l.pts.length; i++) {
-      const [ax, ay, az] = l.pts[i - 1], [bx, by, bz] = l.pts[i], d = Math.hypot(bx - ax, by - ay, bz - az); if (d < 1) continue;
-      if (l.round) k.tube("1", l.w / 2, [l.pts[i - 1], l.pts[i]], l.sort === "kanal" ? "metall" : "matt"); else if (Math.abs(bz - az) > Math.hypot(bx - ax, by - ay)) k.box("1", (ax + bx) / 2, (ay + by) / 2, Math.min(az, bz), l.w, l.h, Math.abs(bz - az), 0, "metall"); else k.box("1", (ax + bx) / 2, (ay + by) / 2, (az + bz) / 2 - l.h / 2, d + l.w * 0.5, l.w, l.h, 0, "metall", { rz: (Math.atan2(by - ay, bx - ax) * 180) / Math.PI });
-      if (l.round && i > 1) k.ball("1", ax, ay, az, l.w / 2, l.w / 2, l.w / 2, l.sort === "kanal" ? "metall" : "matt");
-    }
+    if (l.round) for (let i = 1; i < l.pts.length; i++) {
+      const [ax, ay, az] = l.pts[i - 1]; if (Math.hypot(...l.pts[i].map((v, n) => v - l.pts[i - 1][n])) < 1) continue;
+      k.tube("1", l.w / 2, [l.pts[i - 1], l.pts[i]], l.sort === "kanal" ? "metall" : "matt");
+      if (i > 1) k.ball("1", ax, ay, az, l.w / 2, l.w / 2, l.w / 2, l.sort === "kanal" ? "metall" : "matt");
+    } else boxLine(k, l);
     if (k.ops.length) addKit(g, k.ops, hit);
   }
   return g;
+}
+/** Eckiger Kanal. Ein Kabelkanal ist oben offen mit durchsichtigem Deckel, damit man die Leitungen darin sieht. */
+function boxLine(k: Kit, l: House["lines"][number]): void {
+  const P = l.pts.filter((p, i) => !i || Math.hypot(...p.map((v, n) => v - l.pts[i - 1][n])) >= 1), open = l.sort === "kabel", T = Math.min(3, l.w / 8, l.h / 8);
+  const S = P.slice(1).map((b, i) => { const a = P[i], dx = b[0] - a[0], dy = b[1] - a[1], f = Math.hypot(dx, dy); return { a, b, len: Math.hypot(f, b[2] - a[2]), up: Math.atan2(b[2] - a[2], f), dir: f > 1 ? Math.atan2(dy, dx) : NaN }; });
+  // senkrechte Stücke übernehmen die Richtung vom nächsten waagrechten
+  for (let i = 1; i < S.length; i++) if (Number.isNaN(S[i].dir)) S[i].dir = S[i - 1].dir;
+  for (let i = S.length - 1; i >= 0; i--) if (Number.isNaN(S[i].dir)) S[i].dir = S[i + 1]?.dir ?? 0;
+  const half = (v: number) => Math.max(-1.5, Math.min(1.5, Math.tan(v / 2)));
+  /** Knick zwischen zwei Stücken: zur Seite und nach oben */
+  const bend = (i: number) => { const p = S[i - 1], q = S[i]; if (!p || !q) return { side: 0, up: 0 }; const d = q.dir - p.dir; return { side: half(Math.atan2(Math.sin(d), Math.cos(d))), up: half(q.up - p.up) }; };
+  S.forEach((s, i) => {
+    const A = bend(i), B = bend(i + 1), c = Math.cos(s.dir), n = Math.sin(s.dir), cu = Math.cos(s.up), su = Math.sin(s.up);
+    /** Platte: seitlich v, hoch z (von der Achse), Breite, Höhe, Verlängerung vorn und hinten */
+    const plate = (v: number, z: number, w: number, h: number, ea: number, eb: number, m: "metall" | "glas" | "matt") => {
+      const len = s.len + ea + eb; if (len < 1) return; const t = (s.len + eb - ea) / 2, x = t * cu - z * su, y = t * su + z * cu;
+      k.box("1", s.a[0] + x * c - v * n, s.a[1] + x * n + v * c, s.a[2] + y - h / 2, len, w, h, 0, m, { rz: (s.dir * 180) / Math.PI, ry: (-s.up * 180) / Math.PI });
+    };
+    const w = l.w / 2, h = l.h / 2, side = (q: typeof A) => Math.abs(q.side) * w, high = (q: typeof A) => Math.abs(q.up) * h;
+    if (!open) { plate(0, 0, l.w, l.h, Math.max(side(A), high(A)), Math.max(side(B), high(B)), "metall"); return; }
+    plate(0, -h + T / 2, l.w, T, side(A) + A.up * h, side(B) + B.up * h, "matt"); plate(0, h - T / 2, l.w, T, side(A) - A.up * h, side(B) - B.up * h, "glas");
+    for (const v of [1, -1]) plate(v * (w - T / 2), 0, T, l.h, high(A) - v * A.side * w, high(B) - v * B.side * w, "matt");
+  });
 }

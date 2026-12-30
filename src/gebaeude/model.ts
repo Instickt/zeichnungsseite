@@ -102,7 +102,7 @@ export interface Underlay { id: string; storey: string; asset: string; x: number
 export interface Part { id: string; name: string; w: number; d: number; h: number; tri: string; /** Farben: ab dem wievielten Dreieck welche */ cols?: [number, string][] }
 
 /** Leitung aus dem Leitungsplan (nur Kopie zum Ansehen und Prüfen) */
-export interface PlanLine { id: string; name: string; color: string; round: boolean; w: number; h: number; pts: [number, number, number][]; sort: "rohr" | "kanal" | "kabel" }
+export interface PlanLine { id: string; name: string; color: string; round: boolean; w: number; h: number; pts: [number, number, number][]; sort: "rohr" | "kanal" | "kabel"; /** liegt in diesem Kabelkanal */ tray?: string }
 
 /** Lage für Bauordnung, Schnee, Wind und Boden */
 export type SiteUse = "wohnen" | "misch" | "kern" | "gewerbe";
@@ -224,7 +224,7 @@ export function readHouse(raw: unknown): House {
   h.parts = list(raw.parts, 500).flatMap((o): Part[] => (typeof o.tri === "string" && o.tri.length < 12e6 && /^[A-Za-z0-9+/=]+$/.test(o.tri) ? [{ id: o.id as string, name: str(o.name, 80) || "Eigenes Bauteil", w: num(o.w, 100, 0.1, 1e5), d: num(o.d, 100, 0.1, 1e5), h: num(o.h, 100, 0.1, 1e5), tri: o.tri, ...(Array.isArray(o.cols) ? { cols: (o.cols as unknown[]).slice(0, 2000).flatMap((c): [number, string][] => (Array.isArray(c) && Number.isFinite(c[0]) && /^#[0-9a-f]{6}$/i.test(String(c[1])) ? [[c[0] as number, c[1] as string]] : [])) } : {}) }] : []));
   h.lines = list(raw.lines, 5000).flatMap((o): PlanLine[] => {
     const pts = (Array.isArray(o.pts) ? o.pts.slice(0, 2000) : []).filter((p): p is [number, number, number] => Array.isArray(p) && p.length === 3 && p.every((x) => typeof x === "number" && Number.isFinite(x)));
-    return pts.length < 2 ? [] : [{ id: o.id as string, name: str(o.name, 100), color: typeof o.color === "string" && COLOR.test(o.color) ? o.color : "#888888", round: o.round === true, w: num(o.w, 20, 1, 5000), h: num(o.h, 20, 1, 5000), pts, sort: o.sort === "kanal" ? "kanal" : o.sort === "kabel" ? "kabel" : "rohr" }];
+    return pts.length < 2 ? [] : [{ id: o.id as string, name: str(o.name, 100), color: typeof o.color === "string" && COLOR.test(o.color) ? o.color : "#888888", round: o.round === true, w: num(o.w, 20, 1, 5000), h: num(o.h, 20, 1, 5000), pts, sort: o.sort === "kanal" ? "kanal" : o.sort === "kabel" ? "kabel" : "rohr", ...(typeof o.tray === "string" ? { tray: o.tray.slice(0, 80) } : {}) }];
   });
   if (typeof raw.link === "number" && Number.isFinite(raw.link)) h.link = raw.link;
   h.north = ((num(raw.north, 0) % 360) + 360) % 360; h.lat = num(raw.lat, 51, -85, 85); h.terrain = num(raw.terrain, 150, -5000, 5000);

@@ -10,7 +10,7 @@ export type Op = Base & (
   | { t: "ball"; a: number; b: number; h: number; rough?: boolean }
   | { t: "lathe"; pts: [number, number][] }
   | { t: "poly"; pts: [number, number][]; h: number }
-  | { t: "side"; pts: [number, number][]; w: number }
+  | { t: "side"; pts: [number, number][]; w: number; taper?: number; bevel?: number }
   | { t: "ring"; r: number; k: number; axis: "x" | "y" | "z" }
   | { t: "tube"; pts: [number, number, number][]; r: number }
   | { t: "device"; kind: DeviceKind; w: number; d: number }
@@ -29,7 +29,8 @@ export class Kit {
   lathe(c: string, x: number, y: number, z: number, pts: [number, number][], m: Cls = "matt"): this { return this.add({ t: "lathe", c, m, x, y, z, pts }); }
   poly(c: string, z: number, h: number, pts: [number, number][], m: Cls = "matt", x = 0, y = 0): this { return this.add({ t: "poly", c, m, x, y, z, pts, h }); }
   /** Umriss in der Seitenansicht (y, z), über die Breite gezogen */
-  side(c: string, x: number, w: number, pts: [number, number][], m: Cls = "matt"): this { return this.add({ t: "side", c, m, x, y: 0, z: 0, pts, w }); }
+  /** `taper`: so viel schmaler ist es oben (0 bis 1), `bevel`: Kante abrunden */
+  side(c: string, x: number, w: number, pts: [number, number][], m: Cls = "matt", o: { taper?: number; bevel?: number } = {}): this { return this.add({ t: "side", c, m, x, y: 0, z: 0, pts, w, ...o }); }
   ring(c: string, x: number, y: number, z: number, r: number, k: number, axis: "x" | "y" | "z" = "z", m: Cls = "metall"): this { return this.add({ t: "ring", c, m, x, y, z, r, k, axis }); }
   tube(c: string, r: number, pts: [number, number, number][], m: Cls = "metall"): this { return this.add({ t: "tube", c, m, x: 0, y: 0, z: 0, pts, r }); }
   device(kind: DeviceKind, w: number, d: number, c = ""): this { return this.add({ t: "device", c: c || "#eef1f2", m: "matt", x: 0, y: 0, z: 0, kind, w, d }); }

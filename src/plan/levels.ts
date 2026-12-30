@@ -117,11 +117,14 @@ export interface LooseEnd {
   point: Point;
   level: PlanLevel;
   line: Line;
+  /** Blatt, wenn die Leitung in einem anderen Geschoss liegt */
+  floor?: string;
 }
 
 /** Ist dieses Leitungsende schon belegt (Gerät, Fortsetzung oder selbst eine Fortsetzung)? */
 export function endTaken(page: PlanPage, e: Line, atStart: boolean): boolean {
   if (atStart ? e.deviceId : e.endDeviceId) return true;
+  if (atStart ? e.floors?.start : e.floors?.end) return true; // geht in einem anderen Geschoss weiter
   if (atStart && e.join) return true; // Anfang einer Fortsetzung hängt schon an der Leitung darunter/darüber
   return page.elements.some((x) => isLine(x) && x.join?.id === e.id && x.join.atStart === atStart);
 }
@@ -191,7 +194,7 @@ export function ownLength(e: Line): number {
 
 /** Länge einer Leitung inklusive senkrechtem Stück zur fortgesetzten Leitung (Welt-mm). */
 export function lineLengthWithRiser(page: PlanPage, e: Line): number {
-  return ownLength(e) + (riserOf(page, e)?.length ?? 0);
+  return ownLength(e) + (riserOf(page, e)?.length ?? 0) + Math.max(0, e.floors?.start?.dz ?? 0) + Math.max(0, e.floors?.end?.dz ?? 0);
 }
 
 /** Ganzer Strang über alle Ebenen (Leitungen, die sich gegenseitig fortsetzen). */

@@ -1,7 +1,7 @@
 /** Zeichen der Ebenen auf der Zeichenfläche und im Export: freie Enden anderer Ebenen und senkrechte Stücke. */
 import { svgEl } from "../canvas";
 import type { Point, Viewport } from "../viewport";
-import { formatHeight, freePorts, portMarker, levelOfElement, looseEnds, risersOf } from "./levels";
+import { formatHeight, freePorts, portMarker, levelOfElement, looseEnds, risersOf, type LooseEnd } from "./levels";
 import type { PlanPage } from "./model";
 
 const fmtLen = (mm: number) => `${(mm / 1000).toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m`;
@@ -23,6 +23,8 @@ function riserGlyph(g: SVGGElement, P: Point, color: string, id: string): void {
 export interface LevelMarkOptions {
   /** freie Enden anderer Ebenen hervorheben (zum Weiterzeichnen) */
   highlight: boolean;
+  /** Gebäude mit mehreren Geschossen: freie Enden von nebenan und Namen der Blätter */
+  floors?: { ends: LooseEnd[]; name: (page: string) => string };
 }
 
 export function drawLevelMarks(g: SVGGElement, page: PlanPage, levelId: string, vp: Viewport, o: LevelMarkOptions): void {
@@ -41,8 +43,17 @@ export function drawLevelMarks(g: SVGGElement, page: PlanPage, levelId: string, 
       tag(g, P, `↕ weiter auf ${r.toLevel.name} (${formatHeight(r.toLevel.height)}) · ${fmtLen(r.length)} senkrecht`, r.from.color, "pl-riser-tag");
     }
   }
+  const seen = new Set<string>();
+  for (const e of o.floors ? page.elements : []) {
+    if ((e.type !== "pipe" && e.type !== "duct") || !e.floors || levelOfElement(page, e).id !== levelId || page.layers[e.type === "duct" ? "kanaele" : e.kind === "kondensat" ? "kondensat" : "rohre"]?.visible === false) continue;
+    for (const [f, p] of [[e.floors.start, e.points[0]], [e.floors.end, e.points[e.points.length - 1]]] as const) {
+      const key = `${Math.round(p.x)}|${Math.round(p.y)}`; if (!f || seen.has(key)) continue; seen.add(key); // Begleitleitungen liegen auf derselben Bahn
+      riserGlyph(g, vp.toScreen(p), e.color, e.id);
+      tag(g, vp.toScreen(p), `${f.dz > 0 ? "↑" : "↓"} ${o.floors!.name(f.page)} · ${fmtLen(Math.abs(f.dz))} senkrecht`, e.color, "pl-riser-tag");
+    }
+  }
   if (!o.highlight) return;
-  const ends = looseEnds(page, levelId);
+  const ends = [...looseEnds(page, levelId), ...(o.floors?.ends ?? [])];
   const dots = ends.map((le) => vp.toScreen(le.point));
   const placed: { x: number; y: number; w: number; h: number }[] = [];
   for (const [i, le] of ends.entries()) {
@@ -51,8 +62,8 @@ export function drawLevelMarks(g: SVGGElement, page: PlanPage, levelId: string, 
     grp.append(svgEl("circle", { cx: P.x, cy: P.y, r: 16, class: "pl-loose-pulse", fill: "none", stroke: le.line.color, "stroke-width": 3 }));
     grp.append(svgEl("circle", { cx: P.x, cy: P.y, r: 7, fill: le.line.color, stroke: "#fff", "stroke-width": 2 }));
     // Schild mit Pfeil schräg oben am Ende; am rechten Rand nach links geklappt, damit nichts abgeschnitten wird
-    const lv = levelOfElement(page, le.line);
-    const line1 = `Leitung aus ${lv.name}`, line2 = "hier weiterzeichnen";
+    const lv = le.floor ? le.level : levelOfElement(page, le.line);
+    const line1 = le.floor ? `Leitung im ${lv.name}` : `Leitung aus ${lv.name}`, line2 = "hier weiterzeichnen";
     const boxW = Math.max(line1.length * 7.4, line2.length * 6.2) + 16, boxH = 36;
     // Lage des Schilds: rechts oben, links oben, rechts unten, links unten – die erste, die im Bild bleibt
     // und weder ein anderes freies Ende noch ein anderes Schild verdeckt

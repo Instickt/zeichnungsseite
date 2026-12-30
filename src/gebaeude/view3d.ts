@@ -49,11 +49,18 @@ export class View3 {
     new ResizeObserver(() => this.resize()).observe(host); this.resize();
     r.domElement.addEventListener("webglcontextlost", (e) => e.preventDefault()); r.domElement.addEventListener("webglcontextrestored", () => { r.shadowMap.needsUpdate = true; this.need(); });
   }
-  need(): void { this.dirty = true; if (!this.raf && this.visible) { this.last = performance.now(); this.raf = requestAnimationFrame(this.loop); } }
+  /** ruht, solange ein Foto entsteht */ paused = false;
+  stage() { return { sun: this.sun, hemi: this.hemi, sky: this.sky, marks: this.marks, lamps: this.lamps }; }
+  persons(): THREE.Object3D[] { return [...this.people.values()].map((x) => x.group); }
+  /** alles, was im Freien im Weg stehen kann */
+  solids(): THREE.Object3D[] { return [...this.storeys.values()].filter((x) => x.items.visible).map((x) => x.items); }
+  /** Licht und Größe nach einem Foto wieder herstellen */
+  relight(): void { this.sunKey = ""; this.resize(); }
+  need(): void { this.dirty = true; if (this.paused) return; if (!this.raf && this.visible) { this.last = performance.now(); this.raf = requestAnimationFrame(this.loop); } }
   show(on: boolean): void { this.visible = on; if (on) { this.resize(); this.need(); } else { cancelAnimationFrame(this.raf); this.raf = 0; } }
   resize(): void { const w = this.host.clientWidth, h = this.host.clientHeight; if (!w || !h) return; this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.need(); }
   private loop = (now: number): void => {
-    this.raf = 0; const raw = now - this.last, dt = Math.min(0.08, Math.max(0, raw / 1000)); this.last = now; let go = false;
+    this.raf = 0; if (this.paused) return; const raw = now - this.last, dt = Math.min(0.08, Math.max(0, raw / 1000)); this.last = now; let go = false;
     if (this.fly) { const f = this.fly; f.t = Math.min(1, f.t + dt / 0.55); const k = 1 - (1 - f.t) ** 3; this.camera.position.lerpVectors(f.p0, f.p1, k); this.controls.target.lerpVectors(f.q0, f.q1, k); if (f.t >= 1) this.fly = null; go = this.dirty = true; }
     if (this.walk) { if (this.stepWalk(dt)) this.dirty = true; if (this.walk.keys.size || this.walk.joy.x || this.walk.joy.y) go = true; } else if (this.controls.update(dt)) go = this.dirty = true;
     if (this.crowd.step(dt)) go = this.dirty = true;
@@ -67,7 +74,7 @@ export class View3 {
   };
   private sharpTimer = 0;
   /** steht das Bild, wird es wieder ganz scharf */
-  private sharpen(): void { clearTimeout(this.sharpTimer); this.sharpTimer = window.setTimeout(() => { if (this.raf || !this.visible) return; const keep = this.ratio; this.renderer.setPixelRatio(this.maxRatio); this.renderer.setSize(this.host.clientWidth, this.host.clientHeight, false); this.renderer.render(this.scene, this.camera); this.renderer.domElement.dataset.sharp = "1"; const back = () => { this.controls.removeEventListener("start", back); this.renderer.setPixelRatio(keep); this.resize(); }; this.controls.addEventListener("start", back); }, 220); }
+  private sharpen(): void { clearTimeout(this.sharpTimer); this.sharpTimer = window.setTimeout(() => { if (this.raf || !this.visible || this.paused) return; const keep = this.ratio; this.renderer.setPixelRatio(this.maxRatio); this.renderer.setSize(this.host.clientWidth, this.host.clientHeight, false); this.renderer.render(this.scene, this.camera); this.renderer.domElement.dataset.sharp = "1"; const back = () => { this.controls.removeEventListener("start", back); this.renderer.setPixelRatio(keep); this.resize(); }; this.controls.addEventListener("start", back); }, 220); }
   private fitClip(): void { if (this.walk) { this.camera.near = 60; this.camera.far = 320000; } else { const d = this.camera.position.distanceTo(this.controls.target); this.camera.near = Math.max(40, d / 120); this.camera.far = d * 4 + 320000; } this.camera.updateProjectionMatrix(); }
 
   /* ---------- Gebäude ---------- */

@@ -2,6 +2,7 @@
  * Leitungsnetz bedienen: Übersicht (Systeme, Abzweige, Kreuzungen, Höhen, Durchbrüche) und die kleinen Fenster
  * direkt an der Leitung (Eigenschaften, Steigleitung, Formteil, Kreuzung, Durchbruch).
  */
+import { floorOf, neighbours, storeyName, unlinkFloor } from "./floors";
 import { svgEl } from "../canvas";
 import type { Point, Viewport } from "../viewport";
 import { outlineOf } from "./building";
@@ -40,6 +41,9 @@ export interface NetUiEnv {
   switchLevel: (id: string) => void;
   /** an einem Leitungsende auf der aktuellen Ebene weiterzeichnen */
   continueFrom: (ref: EndRef) => void;
+  /** im anderen Geschoss an derselben Stelle weiterzeichnen */
+  climb: (ref: EndRef, page: string) => void;
+  goFloor: (page: string) => void;
   /** Hinweisbild rechts zeigen bzw. ausblenden */
   help: (id: string | null) => void;
   isTouch: () => boolean;
@@ -122,6 +126,8 @@ export function setupNetUi(env: NetUiEnv) {
 
   function endText(l: Line, atStart: boolean): string {
     const n = net().nodeOf(l.id, atStart), pg = page();
+    const f = floorOf(l, atStart), fp = f && editor.project.pages.find((g) => g.id === f.page);
+    if (f && fp) return `geht weiter: ${storeyName(fp)}, ${env.len(Math.abs(f.dz))} ${f.dz > 0 ? "nach oben" : "nach unten"}`;
     if (!n) return "offen";
     if (n.device) { const d = pg.elements.find((e): e is Device => e.id === n.device && e.type === "device"); return d ? d.label || DEVICE_KIND[d.kind].label : "Gerät"; }
     if (n.along) { const d = routeOf(pg, l)?.device; return `läuft einzeln weiter bis ${d ? nameOfDevice(d) : "zum Außengerät"}`; }
@@ -185,6 +191,9 @@ export function setupNetUi(env: NetUiEnv) {
     const end = (atStart: boolean) => {
       const n = net().nodeOf(id, atStart), text = endText(l, atStart), linked = !!n && !n.open;
       const acts: HTMLElement[] = [];
+      const fl = floorOf(l, atStart), nb = !ro && n?.open && page().house ? neighbours(editor.project, page()) : {};
+      if (fl) acts.push(button(`pl-lp-go-${atStart ? "a" : "e"}`, "Ansehen", () => { closePop(); env.goFloor(fl.page); editor.select(fl.id); }, "", "In das andere Geschoss wechseln"));
+      for (const [s, g] of [["↑", nb.up], ["↓", nb.down]] as const) if (g) acts.push(button(`pl-lp-floor-${s === "↑" ? "up" : "down"}-${atStart ? "a" : "e"}`, `${s} ${storeyName(g)}`, () => { closePop(); if (env.isTouch()) set(false); env.climb({ id, atStart }, g.id); }, "", `Hier ins Geschoss „${storeyName(g)}“ weiterführen`));
       if (!ro && linked && !n!.riser) acts.push(button(`pl-lp-off-${atStart ? "a" : "e"}`, "Lösen", () => detach(id, atStart), "", "Verbindung an diesem Ende trennen"));
       if (!ro && n?.along) acts.push(button(`pl-lp-tee-${atStart ? "a" : "e"}`, "Abzweig", () => { commit("Abzweig statt eigener Leitung", (pg) => setAlong(pg, id, atStart, null)); lineProps(id, at); }, "", "Ab hier eine gemeinsame Leitung mit Abzweig"));
       if (!ro && n?.open && page().kind !== "photo") acts.push(button(`pl-lp-up-${atStart ? "a" : "e"}`, "↕ Steigleitung", () => riserPop({ id, atStart }), "", "Von hier nach oben oder unten auf eine andere Einbauhöhe weiterführen"));
@@ -251,6 +260,8 @@ export function setupNetUi(env: NetUiEnv) {
   const midPoint = (l: Line): Point => { const i = Math.max(1, Math.floor(l.points.length / 2)); return { x: (l.points[i - 1].x + l.points[i].x) / 2, y: (l.points[i - 1].y + l.points[i].y) / 2 }; };
 
   function detach(id: string, atStart: boolean): void {
+    const fl = lineOf(id);
+    if (fl && floorOf(fl, atStart)) { editor.commit("Verbindung ins andere Geschoss lösen", (p) => unlinkFloor(p, { page: p.activePageId, id, atStart })); env.toast("Verbindung ins andere Geschoss gelöst."); lineProps(id); return; }
     commit("Verbindung lösen", (pg) => {
       const l = pg.elements.find((e): e is Line => e.id === id && (e.type === "pipe" || e.type === "duct"));
       if (!l) return;

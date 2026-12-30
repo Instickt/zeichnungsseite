@@ -314,7 +314,7 @@ export function buildNetwork(page: PlanPage): Network {
       if (q.dist <= tol && d2(q.at, endPoint(l, true)) > tol && d2(q.at, endPoint(l, false)) > tol && sameHeight(n, l, heightAt(page, l, q.seg, q.t))) n.through.push({ id: l.id, seg: q.seg, t: q.t });
     }
     n.degree = n.ends.length + n.through.length * 2;
-    n.open = n.degree === 1 && !n.fitting && !n.riser && !n.along;
+    n.open = n.degree === 1 && !n.fitting && !n.riser && !n.along && !n.ends.some((r) => { const f = byId.get(r.id)?.floors; return r.atStart ? f?.start : f?.end; });
   }
 
   /* ---------- Formteile ---------- */
@@ -401,6 +401,7 @@ export function buildNetwork(page: PlanPage): Network {
   for (const l of lines) {
     const r = riserOf(page, l);
     if (r?.length) changes.push({ key: `s|${l.id}`, at: r.point, levelId: r.fromLevel.id, line: l, from: endHeight(page, r.from, l.join!.atStart) ?? r.fromLevel.height, to: endHeight(page, l, true) ?? r.toLevel.height, kind: "steigleitung", other: r.from });
+    for (const s of [true, false]) { const f = s ? l.floors?.start : l.floors?.end; if (f && Math.abs(f.dz) > 1) { const z = endHeight(page, l, s) ?? 0; changes.push({ key: `f|${l.id}|${s}`, at: endPoint(l, s), levelId: levelId(l.id), line: l, from: z, to: z + f.dz, kind: "steigleitung" }); } }
     const { start, end } = l.heights;
     if (start !== null && end !== null && start !== end) changes.push({ key: `g|${l.id}`, at: midOf(l), levelId: levelId(l.id), line: l, from: start, to: end, kind: "gefaelle" });
   }
@@ -660,6 +661,7 @@ export function splitLine(page: PlanPage, id: string, at: Point, newId: string):
   back.points = [{ ...q.at }, ...tail.filter((p, i) => i > 0 || d2(p, q.at) > 1e-6)];
   l.points = [...head.filter((p, i) => i === 0 || i < head.length - 1 || d2(p, q.at) > 1e-6), { ...q.at }];
   back.join = null;
+  if (l.floors) { const { start, end } = l.floors; if (start) l.floors = { start }; else delete l.floors; if (end) back.floors = { end }; else delete back.floors; }
   // gemeinsame Strecke: gehört zum Stück mit diesem Ende; wer hier dazukommt, bleibt an seiner Stelle
   if (l.along) { if (l.along.atStart) delete back.along; else delete l.along; }
   for (const e of page.elements) if (isLine(e) && e !== l && e.along?.id === id && nearestOn(endPoint(e, e.along.atStart), back.points).dist < nearestOn(endPoint(e, e.along.atStart), l.points).dist) e.along = { ...e.along, id: newId };
@@ -681,7 +683,8 @@ export function mergeLines(page: PlanPage, a: EndRef, b: EndRef): boolean {
   if (!la || !lb || la === lb || familyOf(la) !== familyOf(lb) || (b.atStart && lb.join) || (a.atStart && la.join) || la.slope || lb.slope) return false;
   const P = a.atStart ? [...la.points].reverse() : la.points, Q = b.atStart ? lb.points : [...lb.points].reverse();
   const farDev = b.atStart ? lb.endDeviceId : lb.deviceId, farZ = b.atStart ? lb.heights.end : lb.heights.start;
-  const farJoin = b.atStart ? null : lb.join;
+  const farJoin = b.atStart ? null : lb.join, farFloor = b.atStart ? lb.floors?.end : lb.floors?.start;
+  if ((a.atStart ? la.floors?.start : la.floors?.end) || (b.atStart ? lb.floors?.start : lb.floors?.end)) return false;
   if (farJoin && !a.atStart) return false; // Fortsetzung hängt immer am Anfang einer Leitung
   const pts = [...P, ...Q.slice(1)].map((p) => ({ ...p }));
   // gerade durchlaufende Naht: Punkt weglassen
@@ -690,6 +693,7 @@ export function mergeLines(page: PlanPage, a: EndRef, b: EndRef): boolean {
   la.points = a.atStart ? pts.reverse() : pts;
   if (a.atStart) { la.deviceId = farDev ?? null; la.heights.start = farZ; if (farJoin) la.join = farJoin; } else { la.endDeviceId = farDev ?? null; la.heights.end = farZ; }
   if (lb.heights.vertical) la.heights.vertical = (la.heights.vertical ?? 0) + lb.heights.vertical;
+  if (farFloor) la.floors = { ...la.floors, [a.atStart ? "start" : "end"]: farFloor };
   if (lb.along) la.along = { ...lb.along, atStart: a.atStart };
   for (const e of page.elements) if (isLine(e) && e.along?.id === lb.id) e.along = { ...e.along, id: la.id, toStart: e.along.toStart === b.atStart ? !a.atStart : a.atStart };
   page.elements = page.elements.filter((e) => e.id !== lb.id);

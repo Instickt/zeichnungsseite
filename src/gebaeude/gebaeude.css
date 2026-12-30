@@ -193,3 +193,12 @@ body.gb-app .gb-took li { display: flex; align-items: center; gap: .45rem; paddi
 body.gb-app .gb-notes { margin: 0 0 .8rem; padding-left: 1.1rem; color: #aeb8c1; font-size: .86rem; line-height: 1.5; }
 body.gb-app .gb-dxf-layers { display: grid; gap: 2px; max-height: 220px; overflow: auto; } body.gb-app .gb-dxf-layers label { display: flex; align-items: center; gap: .55rem; min-height: 34px; } body.gb-app .gb-dxf-layers span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } body.gb-app .gb-dxf-layers small { color: #8d98a3; } html.m body.gb-app .gb-dxf-layers label { min-height: 44px; }
 html.m body.gb-app .gb-import-pic { max-height: 128px; }
+
+/* ---------- Foto ---------- */
+body.gb-app .gb-win-photo { left: 50%; right: auto; top: 14px; width: min(1080px, calc(100% - 28px)); max-height: calc(100% - 28px); transform: translateX(-50%); animation: none; }
+body.gb-app .gb-photo-pic { position: relative; display: grid; place-items: center; border-radius: 10px; overflow: hidden; background: #14171a; }
+body.gb-app .gb-photo-pic canvas { display: block; width: auto; height: auto; max-width: 100%; max-height: min(calc(100vh - 440px), 640px); }
+body.gb-app .gb-photo-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(0, 0, 0, .35); transition: opacity .6s; } body.gb-app .gb-photo-bar i { display: block; height: 100%; width: 0; background: #f57c00; transition: width .3s; } body.gb-app .is-done .gb-photo-bar { opacity: 0; }
+body.gb-app .gb-photo-tools { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 18px; margin-top: 12px; } body.gb-app .gb-photo-set { display: grid; gap: 4px; } body.gb-app .gb-photo-set > span { font-size: .74rem; color: #a7b0ba; } body.gb-app .gb-photo-set .gb-seg { box-shadow: none; } body.gb-app .gb-photo-set select { height: 38px; min-width: 170px; } body.gb-app #gb-photo-save { margin-left: auto; min-height: 40px; }
+body.gb-app .gb-photo-note { margin: 10px 0 0; font-size: .76rem; color: #a7b0ba; }
+html.m body.gb-app .gb-win-photo { left: 8px; right: 8px; top: auto; width: auto; max-height: calc(100% - 16px); transform: none; } html.m body.gb-app .gb-photo-pic canvas { max-height: 42vh; } html.m body.gb-app .gb-photo-set select { height: 44px; min-width: 0; width: 100%; } html.m body.gb-app .gb-photo-tools > * { flex: 1 1 auto; } html.m body.gb-app .gb-photo-set .gb-seg button { flex: 1; } html.m body.gb-app #gb-photo-save { margin: 0; min-height: 46px; flex-basis: 100%; justify-content: center; }

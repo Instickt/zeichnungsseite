@@ -364,6 +364,11 @@ export function passThroughs(page: PlanPage): PassThrough[] {
       for (const x of riders) if (x.route.risers.some((q) => q.id === e.id)) push({ kind: "decke", x: p.x, y: p.y, z: Math.min(Math.max(lv.height + t / 2, z0), z1), lineId: x.line.id, elementId: c.id });
     }
   }
+  // Leitung geht ins Geschoss darüber: durch die Decke
+  for (const run of runs) for (const [a, b] of [run.floor ? run.points : [], run.line.floors?.start && run.riser ? [run.riser[1], run.riser[0]] : []] as Pt3[][]) if (a && b) for (const c of ceilings) {
+    const z = levelOfElement(page, c).height, t = c.thickness ?? 0;
+    if (z + t >= a.z && z <= b.z && pointInPolygon(a, outlineOf(c))) push({ kind: "decke", x: a.x, y: a.y, z: z + t / 2, lineId: run.line.id, elementId: c.id });
+  }
   return out;
 }
 

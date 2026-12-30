@@ -192,11 +192,12 @@ export async function buildPlanScene(page: PlanPage, assets: Record<string, stri
   const v3 = (p: Pt3) => new THREE.Vector3(p.x, p.y, p.z);
   const visibleLine = (e: Pipe | Duct) => page.layers[e.type === "duct" ? "kanaele" : e.kind === "kondensat" ? "kondensat" : "rohre"]?.visible !== false;
   const samples: PlanScene["samples"] = [];
-  for (const run of lineRuns(page, visibleLine)) {
+  const runs = lineRuns(page, visibleLine), full = new Set(runs.map((r) => r.inside));
+  for (const run of runs) {
     const e = run.line;
-    // gemeinsame Strecke: je Paket eine Leitung, sonst wird es unübersichtlich; im Kabelkanal sieht man sie nicht
+    // gemeinsame Strecke: je Paket eine Leitung, sonst wird es unübersichtlich; im Kabelkanal liegen sie sichtbar nebeneinander
     const host = run.shared;
-    if (host && (e.lane || (host.bundle && page.elements.some((x) => x.type === "duct" && x.bundle === host.bundle)))) continue;
+    if (host && !run.inside && e.lane) continue;
     const lid = levelOfElement(page, e).id;
     if (e.type === "pipe" && e.kind === "fussboden") {
       // viele kurze Stücke: ein einziger Körper statt hunderter
@@ -204,7 +205,7 @@ export async function buildPlanScene(page: PlanPage, assets: Record<string, stri
       let since = 1000; run.points.forEach((q, i) => { extend(q.x, q.y, q.z); if (i) since += Math.hypot(q.x - run.points[i - 1].x, q.y - run.points[i - 1].y); if (since >= 1000) { since = 0; samples.push({ p: v3(q), levelId: lid }); } });
       continue;
     }
-    const m = mat(e.color, e.type === "duct" && e.medium !== "kabel" ? { transparent: true, opacity: 0.85 } : {});
+    const m = mat(e.color, e.type !== "duct" ? {} : e.medium !== "kabel" ? { transparent: true, opacity: 0.85 } : full.has(e) ? { transparent: true, opacity: 0.35, depthWrite: false } : {});
     drawRun(lid, run.points.map(v3), run.shape, m);
     if (run.riser) {
       drawRun(lid, run.riser.map(v3), run.shape, m);

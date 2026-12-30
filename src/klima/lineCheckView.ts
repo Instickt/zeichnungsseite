@@ -1,4 +1,5 @@
 /** Fenster „Leitungscheck“: Passen Länge und Höhe aus dem Plan zum Datenblatt, und wie viel Kältemittel kommt dazu? Angaben liegen am Außengerät. */
+import { wholeHouse } from "../plan/floors";
 import type { PlanEditor } from "../plan/editor";
 import type { Device, LinePlan, PlanPage } from "../plan/model";
 import { helpOn } from "../guide";
@@ -43,7 +44,7 @@ export function setupLineCheck(env: { editor: PlanEditor }): { open: () => void 
   function render(force = false): void {
     if (!dlg.open) return;
     const list = plants(editor.project); if (!list.some((x) => x.id === cur)) cur = list[0]?.id ?? "";
-    const at = dev(), runs = at ? runsOf(at.page, at.d) : [], p = at?.d.lines ?? emptyLinePlan();
+    const at = dev(), all = at ? wholeHouse(editor.project, at.page) : null, od = all?.elements.find((e): e is Device => e.type === "device" && e.id === cur), runs = all && od ? runsOf(all, od) : [], p = at?.d.lines ?? emptyLinePlan();
     const key = JSON.stringify([cur, p, runs, helpOn(), list.map((x) => [x.id, x.label])]); if (!force && key === drawn) return; drawn = key;
     pick.replaceChildren(...list.map((x) => new Option(x.label, x.id))); pick.value = cur; pick.hidden = list.length < 2;
     keepFocus(body, () => { if (at) draw(p, checkLines(runs, p), list.find((x) => x.id === cur)!.label); else body.replaceChildren(h("div", { class: "kp-work" }, h("p", { class: "kp-result none", id: "kl-say", role: "status", text: "Im Plan steht noch kein Außengerät. Setz es zuerst über „Geräte“." })), help()); });

@@ -117,7 +117,11 @@ export interface Join { id: string; atStart: boolean }
 export interface Along { id: string; atStart: boolean; toStart: boolean }
 
 /** Gemeinsame Angaben von Rohren und Kanälen für Ebenen und Begleitleitungen. */
+/** Ende geht in einem anderen Geschoss weiter (Leitung auf dem Blatt `page`); `dz` = Höhenunterschied dorthin in mm */
+export interface FloorEnd { page: string; id: string; atStart: boolean; dz: number }
+
 export interface LineExtras extends OnLevel {
+  floors?: { start?: FloorEnd; end?: FloorEnd };
   join?: Join | null;
   along?: Along | null;
   /** Begleitleitungen derselben Bahn teilen sich eine Bündel-Kennung */

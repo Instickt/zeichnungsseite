@@ -12,7 +12,7 @@ export interface LinkDev {
   id: string; /** „dev:kassette“, „edev:steckdose“ oder „teil:<Kennung>“ */ kind: string; storey: string;
   x: number; y: number; rot: number; /** Unterkante über dem Fußboden, null = nicht eingetragen */ z: number | null; w: number; d: number; h: number; label: string;
 }
-export interface LinkLine { id: string; name: string; color: string; round: boolean; w: number; h: number; pts: [number, number, number][]; sort: "rohr" | "kanal" | "kabel" }
+export interface LinkLine { id: string; name: string; color: string; round: boolean; w: number; h: number; pts: [number, number, number][]; sort: "rohr" | "kanal" | "kabel"; /** liegt in diesem Kabelkanal */ tray?: string }
 /** was die Seite von der anderen zuletzt gesehen hat: Stand, oder null = dort gelöscht und hier nachgezogen */
 export type Seen = Record<string, string | null>;
 export interface HouseOut {
