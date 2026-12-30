@@ -325,7 +325,7 @@ let elDrag: string | null = null;
 function moveEl(el: Extract<PlanElement, { type: "edev" }>, w: Point): void { const v = elView(editor.page); if (v) resnap(v.site, el, w); elDrag = el.id; }
 
 class SelectTool implements PlanTool {
-  hint = "Antippen wählt aus, Strg + Klick wählt mehrere. Rahmen aufziehen: nach rechts = ganz innen, nach links = berührt. Ausgewählte Elemente ziehen = verschieben. Ansicht verschieben: Strg + Ziehen, Umschalt + Ziehen oder mittlere Maustaste. Doppelklick mit dem Mausrad: ganzer Plan.";
+  hint = document.documentElement.classList.contains("m") ? "Antippen wählt aus, Ziehen verschiebt das Gewählte. Auf freier Fläche ziehen bewegt den Plan, mit zwei Fingern zoomst du." : "Antippen wählt aus, Strg + Klick wählt mehrere. Rahmen aufziehen: nach rechts = ganz innen, nach links = berührt. Ausgewählte Elemente ziehen = verschieben. Ansicht verschieben: Strg + Ziehen, Umschalt + Ziehen oder mittlere Maustaste. Doppelklick mit dem Mausrad: ganzer Plan.";
   /** angetipptes freies Ende einer anderen Ebene: beim Loslassen dort weiterzeichnen */
   private loose: LooseEnd | null = null;
   private port: FreePort | null = null;
