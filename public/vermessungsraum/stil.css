@@ -38,7 +38,7 @@ body.liste #pad,body.liste #tat,body.gewaehlt #tat{display:none}}
 .grad{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:8px}.grad button{background:var(--grau);padding:8px 4px}.grad button[aria-pressed=true]{background:var(--ink)}
 .gross{font-size:44px;font-weight:800;font-stretch:112%;line-height:1.05;margin:14px 0 4px}
 .last{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:5px 0;font-size:15px}.last i{grid-column:1/-1;height:8px;background:#0a6cff;min-width:1px}
-#db{position:fixed;inset:0;z-index:20;background:#0009;display:grid;place-items:center;padding:24px}
+#db{position:fixed;inset:0;z-index:20;background:#0009;display:grid;grid-template-rows:minmax(0,1fr);place-items:center;padding:24px}
 #db>div{background:var(--bg);width:min(1080px,100%);height:100%;display:flex;flex-direction:column;padding:14px 20px 0}
 #db .zeile{display:flex;align-items:center;gap:12px}#db h2{margin:0;flex:1}#dbzahl{color:var(--mitte);font-size:15px}
 #dbsuche{font:inherit;font-size:17px;color:inherit;background:var(--bg);border:2px solid var(--ink);min-height:48px;padding:8px 12px;margin:8px 0;width:100%;border-radius:0;-webkit-user-select:text;user-select:text}
@@ -50,7 +50,7 @@ body.liste #pad,body.liste #tat,body.gewaehlt #tat{display:none}}
 @media(hover:hover){.karte:hover{outline:3px solid #0a6cff;outline-offset:-3px}}
 #db footer{display:flex;align-items:center;gap:14px;margin:0 -20px;padding:10px 20px max(10px,env(safe-area-inset-bottom));border-top:2px solid var(--grau)}#dbeigen{background:var(--ink);color:var(--bg)}#db footer small{color:var(--mitte);font-size:14px;flex:1}
 @media(max-width:759px){#db{padding:0}#db>div{padding:10px 14px 0}#dbchips{flex-wrap:nowrap;overflow-x:auto;margin:0 -14px 6px;padding:0 14px;scrollbar-width:none}#dbchips button{flex:none}#dbliste{margin:0 -14px;padding:0 14px 16px}.karten{grid-template-columns:1fr 1fr;gap:8px}#db footer{margin:0 -14px;padding-left:14px;padding-right:14px}#db footer small{font-size:13px}}
-#rd{position:fixed;inset:0;z-index:20;background:#0009;display:grid;place-items:center;padding:24px}
+#rd{position:fixed;inset:0;z-index:20;background:#0009;display:grid;grid-template-rows:minmax(0,1fr);place-items:center;padding:24px}
 #rd>div{background:var(--bg);width:min(560px,100%);max-height:100%;display:flex;flex-direction:column;padding:14px 20px 0;min-height:0}
 #rd h2{margin:0;flex:1;font-size:21px;font-weight:800}#rdinhalt{overflow:auto;overscroll-behavior:contain;margin:0 -20px;padding:0 20px 16px;min-height:0}
 #rdskizze{width:100%;height:250px;touch-action:none;cursor:pointer;background:var(--grau);margin:8px 0 10px;stroke:none;stroke-width:0;pointer-events:auto;font-family:inherit}
@@ -60,3 +60,7 @@ body.liste #pad,body.liste #tat,body.gewaehlt #tat{display:none}}
 li small{display:block;font-weight:400;font-size:14px;color:var(--mitte)}li.jetzt button:first-child{box-shadow:inset 4px 0 #0a6cff;padding-left:12px}
 @media(max-width:759px){#rd{padding:0;place-items:stretch}#rd>div{width:100%;max-height:none;height:100%;padding:10px 14px 0}#rdinhalt{flex:1;margin:0 -14px;padding:0 14px 16px}#rd footer{margin:0 -14px;padding-left:14px;padding-right:14px}}
 @media(max-width:759px){#tat.breit{left:10px;grid-template-columns:repeat(3,1fr)}#tat.breit button{padding:8px 4px;font-size:15px}#tat.breit #neu{grid-column:span 2}}
+
+.zaehler{display:grid;grid-template-columns:1fr 44px 62px 44px;gap:4px;align-items:center;font-weight:600;margin-top:8px}.zaehler button{background:var(--grau);font-size:20px;padding:0}.zaehler input{text-align:center;padding:6px 4px}
+@media(max-height:700px){#db{padding:0}#db>div{padding-top:8px}#dbchips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}#dbchips button{flex:none}}
+@media(max-height:480px){#dbsuche{min-height:44px;margin:4px 0}#dbchips{margin-bottom:4px}#db footer small{display:none}#db footer{padding-block:4px}#rd{padding:0}}
