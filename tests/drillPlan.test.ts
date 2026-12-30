@@ -5,6 +5,7 @@ import { rectFromCorners } from "../src/plan/building";
 import { addLevel } from "../src/plan/levels";
 import { lineSizeText, numberedPasses } from "../src/plan/netDraw";
 import { emptyPlanProject, type Opening, type PlanPage, type Wall } from "../src/plan/model";
+import { buildPlan, flattenPlan } from "../src/plan/liveDoc";
 import { parsePlan, serializePlan } from "../src/plan/storage";
 
 const w = (id: string, a: number, b: number, c: number, d: number, extra: Partial<Wall> = {}): Wall => ({ id, type: "wall", shape: "rect", points: rectFromCorners({ x: a, y: b }, { x: c, y: d }), height: 2500, ...extra }) as Wall;
@@ -132,5 +133,32 @@ describe("Bohrplan", () => {
   it("Kanal zeigt seine eingetragene Größe", () => {
     const d = { ...makeDuct([{ x: 1500, y: 1500 }, { x: 1500, y: -500 }], "zuluft", "rect"), width: 300, height: 150 as number | null }, p = page(...house(), d);
     expect(lineSizeText(p, d.id)).toBe("300 × 150 mm"); d.height = null; expect(lineSizeText(p, d.id)).toBe("Größe offen");
+  });
+  it("Wand aus zwei Schalen: gemessen wird an den Flächen, an die man herankommt", () => {
+    const [, ...rest] = house(), two = [w("s1", 0, 0, 6000, 120), w("s2", 0, 120, 6000, 240)];
+    const l = makePipe([{ x: 2500, y: 1000 }, { x: 1000, y: -500 }], "kaelte-saug"), d = drills(page(...two, ...rest, l)).list;
+    expect(d).toHaveLength(1); expect(d[0].thickness).toBeCloseTo(240); expect(d[0].slant).toBeCloseTo(240);
+    expect(d[0].sides.map((s) => s.at.y).sort((a, b) => a - b).map(Math.round)).toEqual([0, 240]);
+    expect(d[0].sides[1].left).toBeCloseTo(1500);
+  });
+  it("Wandseiten nicht parallel: lieber kein Maß als ein falsches", () => {
+    const odd = { id: "k", type: "wall", shape: "contour", height: 2500, points: [{ x: 0, y: 0 }, { x: 6000, y: 0 }, { x: 6000, y: 480 }, { x: 0, y: 240 }] } as Wall;
+    const r = drills(page(odd, pipe(1500)));
+    expect(r.list).toHaveLength(0); expect(r.skipped[0].why).toMatch(/nicht parallel/);
+  });
+  it("Höhe gilt nicht für die Mitte: bleibt offen", () => {
+    const d = { ...makeDuct([{ x: 1500, y: 1500 }, { x: 1500, y: -500 }], "zuluft", "rect"), width: 300, height: 150 };
+    const at = (reference: string) => { d.heights = { start: 2000, end: 2000, vertical: null, reference }; return drills(page(...house(), d)).list[0].sides.map((s) => [s.height, s.open]); };
+    expect(at("UK Kanal")).toEqual([[null, "bezug"], [null, "bezug"]]); expect(at("")[0]).toEqual([null, "bezug"]);
+    expect(at("Mitte Kanal")).toEqual([[2000, null], [2000, null]]);
+  });
+  it("Live-Raum: jeder Bohrer ist ein eigener Eintrag", () => {
+    const pr = emptyPlanProject(), p = pr.pages[0]; p.elements.push(...house(), pipe(1500), pipe(4000));
+    const none = flattenPlan(pr, new Map());
+    drills(p).list.forEach((d, i) => setDrillBit(p, d, [65, 40][i]));
+    const all = flattenPlan(pr, new Map()), fresh = [...all.keys()].filter((k) => !none.has(k));
+    expect(fresh).toHaveLength(2); expect(all.get(`p:${p.id}`)).toEqual(none.get(`p:${p.id}`));
+    expect(buildPlan(all)!.pages[0].drillBits).toEqual(p.drillBits);
+    all.delete(fresh[0]); expect(Object.keys(buildPlan(all)!.pages[0].drillBits!)).toHaveLength(1);
   });
 });

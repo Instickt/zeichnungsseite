@@ -104,7 +104,7 @@ export function setupDrillDialog(env: DrillEnv): { open: () => void } {
       el("div", { class: "pl-drill-row" }, pic, map),
       el("ul", { class: "pl-drill-nums" },
         ...[["von links", cm(s.left)], ["von rechts", cm(s.right)], ["über Fußboden", s.height === null ? "offen" : cm(s.height)], ["Wanddicke", cm(d.thickness)]].map(([a, b]) => el("li", {}, el("b", { text: b }), el("span", { text: a })))),
-      s.height === null ? el("p", { class: "pl-drill-warn", text: "Bei der Leitung ist keine Höhe eingetragen. Tipp sie im Plan an und trag die Höhe ein, dann steht sie hier." }) : "",
+      s.open ? el("p", { class: "pl-drill-warn", text: s.open === "leer" ? "Bei der Leitung ist keine Höhe eingetragen. Tipp sie im Plan an und trag die Höhe ein, dann steht sie hier." : "Die eingetragene Höhe gilt nicht für die Mitte. Tipp die Leitung im Plan an, trag die Höhe der Mitte ein und schreib bei „Bezug der Höhe“ das Wort Mitte." }) : "",
       d.slant ? el("p", { class: "pl-drill-warn", text: slantText(d) }) : "",
       el("div", { class: "pl-drill-bit" }, el("label", { for: inp.id, text: "Bohrer Ø in mm" }), inp, el("span", { text: `${d.lines.length > 1 ? `${d.lines.length} Leitungen` : "1 Leitung"} im Plan: ${lines.join(", ")}` })));
   }
