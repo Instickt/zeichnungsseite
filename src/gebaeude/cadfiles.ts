@@ -101,7 +101,7 @@ export function toIfc(h: House, now = new Date()): string {
       if (S.length) inside.push(e(`IFCROOF(${id(f.id)},$,'Dach',$,$,${ps},${shape(S, "Tessellation")},$,.${{ sattel: "GABLE_ROOF", walm: "HIP_ROOF", krueppel: "HIPPED_GABLE_ROOF", zelt: "PAVILION_ROOF", pult: "SHED_ROOF", mansarde: "MANSARD_ROOF", flach: "FLAT_ROOF" }[f.kind]}.)`));
     }
     for (const it of h.items) if (it.storey === s.id) { const x = item(it, ps); if (x) inside.push(x); }
-    for (const z of h.zones) if (z.storey === s.id) {
+    for (const z of h.zones) if (z.storey === s.id && z.type !== "grundstueck") {
       const Zn = ZONE[z.type], S = Zn.line ? z.pts.slice(1).map((b, i) => { const a = z.pts[i], l = dist(a, b) || 1, t = z.type === "hecke" ? 300 : 30, q = { x: (-(b.y - a.y) / l) * t, y: ((b.x - a.x) / l) * t }; return up([{ x: a.x - q.x, y: a.y - q.y }, { x: b.x - q.x, y: b.y - q.y }, { x: b.x + q.x, y: b.y + q.y }, { x: a.x + q.x, y: a.y + q.y }], z.z, z.h); }) : [up(z.pts, z.type === "pool" ? z.z - z.h : z.z, z.h)];
       inside.push(e(`IFCBUILDINGELEMENTPROXY(${id(z.id)},$,${ifcText(z.name || Zn.name)},$,$,${ps},${shape(S.map((q) => paint(q, z.type === "pool" ? "#4aa9c6" : color(z.mat))))},$,$)`));
     }

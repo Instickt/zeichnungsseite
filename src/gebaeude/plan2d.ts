@@ -1,8 +1,7 @@
 /** Grundriss auf der Zeichenfläche: zeichnet Räume mit ihren Böden, Wände, Türen, Möbel und Maße und findet, was unter dem Zeiger liegt */
 import { Viewport, type Point } from "../viewport";
-import { pointInPolygon } from "../plan/polygon";
+import { pointInPolygon, polygonArea } from "../plan/polygon";
 import { colorsOf, defOf, itemName, opsOf, shapeKey } from "./catalog";
-import { polygonArea } from "../plan/polygon";
 import { arcOf } from "./ops";
 import { axis, contours, hillCenter, hilly, dist, floorHoles, inRoom, isStair, itemLocal, itemQuad, itemWorld, level, onWall, openingSpans, rad, roofFaces, roofWorld, segDist, stair, wallQuad, type Level, type Room } from "./geo";
 import { footprint, type Foot } from "./kit";
@@ -88,7 +87,7 @@ export class Plan2 {
   private plot(g: CanvasRenderingContext2D, z: Zone, s: PlanState, S: number, to: (p: Point) => Point, path: (P: Point[], c?: boolean) => void): void {
     const on = s.sel.has(z.id); g.beginPath(); path(z.pts); if (!s.paper) { g.fillStyle = "rgba(120,190,120,.07)"; g.fill(); } g.setLineDash([14, 4, 3, 4]); g.strokeStyle = on ? "#36a3ff" : "#e5533d"; g.lineWidth = on ? 2.6 : 1.8; g.stroke(); g.setLineDash([]);
     z.pts.forEach((a, i) => { const c = z.pts[(i + 1) % z.pts.length], L = dist(a, c), u = to(a), v = to(c); g.beginPath(); g.arc(u.x, u.y, 3.4, 0, 7); g.fillStyle = "#fff"; g.fill(); g.lineWidth = 1.4; g.stroke(); if (L * S > 70) this.halo(g, `${meters(L)} m${z.roads?.includes(i) ? " · Straße" : ""}`, (u.x + v.x) / 2, (u.y + v.y) / 2, 11, s.paper ? "#8e2f20" : "#ffb3a5", s.paper ? "#fff" : "rgba(18,21,24,.9)", 600); });
-    const Y = Math.max(...z.pts.map((p) => p.y)), t = to(z.pts.find((p) => p.y === Y)!); this.halo(g, `${z.name || "Grundstück"} ${m2(polygonArea(z.pts))} m²`, t.x, t.y - 16, 12, s.paper ? "#8e2f20" : "#ffb3a5", s.paper ? "#fff" : "rgba(18,21,24,.9)", 700);
+    const Y = Math.max(...z.pts.map((p) => p.y)), t = to(z.pts.find((p) => p.y === Y)!); this.halo(g, `${z.name || "Grundstück"} ${m2(Math.abs(polygonArea(z.pts)) / 1e6)} m²`, t.x, t.y - 16, 12, s.paper ? "#8e2f20" : "#ffb3a5", s.paper ? "#fff" : "rgba(18,21,24,.9)", 700);
   }
   private zone(g: CanvasRenderingContext2D, z: Zone, vp: Viewport, k: number, to: (p: Point) => Point, path: (P: Point[], c?: boolean) => void): void {
     const line = ZONE[z.type].line, col = parseMat(z.mat).color; g.beginPath(); path(z.pts, !line);
