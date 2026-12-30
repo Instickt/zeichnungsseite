@@ -74,12 +74,14 @@ function outdoors(h: House, cam: THREE.PerspectiveCamera, inside: boolean, grass
   mesh.count = k; mesh.receiveShadow = true; mesh.frustumCulled = false; G.add(mesh); return G;
 }
 
+/** Länger als eine Minute rechnet kein Gerät an einem Foto. */
+const LONGEST = 60000;
 export class Photo {
-  readonly canvas = document.createElement("canvas"); private g = this.canvas.getContext("2d")!; private raf = 0; private i = 0; private n = 0; private stopRun: (() => void) | null = null;
+  readonly canvas = document.createElement("canvas"); private g = this.canvas.getContext("2d")!; private raf = 0; private wait = 0; private i = 0; private n = 0; private stopRun: (() => void) | null = null;
   onProgress: (k: number) => void = () => {};
   constructor(private v3: View3, private restore: () => void) {}
   get done(): boolean { return this.n > 0 && this.i >= this.n; }
-  stop(): void { cancelAnimationFrame(this.raf); this.raf = 0; this.stopRun?.(); this.stopRun = null; }
+  stop(): void { cancelAnimationFrame(this.raf); clearTimeout(this.wait); this.raf = 0; this.stopRun?.(); this.stopRun = null; }
 
   start(h: House, st: ViewState, o: PhotoOpts): void {
     this.stop(); const v = this.v3, r = v.renderer, scene = v.scene, W = (this.canvas.width = o.w), H = (this.canvas.height = o.h); v.paused = true;
@@ -116,7 +118,7 @@ export class Photo {
     const cube = new THREE.WebGLCubeRenderTarget(inside ? 128 : 256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), eye = new THREE.CubeCamera(60, 300000, cube), pm = new THREE.PMREMGenerator(r); if (inside) eye.position.copy(focus); else eye.position.copy(mid).lerp(cam.position, 0.55).setZ(Math.max(box.min.z + 2500, Math.min(cam.position.z, box.min.z + 6000))); scene.add(eye); let env: THREE.WebGLRenderTarget | null = null;
     const capture = () => { skyL.intensity = 0; hemi.intensity = inside ? (dark ? 0.1 : 0.9) : skyI; if (lamp) lamp.intensity = 0; shadow(); r.setRenderTarget(null); eye.update(r, scene); const e = pm.fromCubemap(cube.texture); env?.dispose(); env = e; scene.environment = e.texture; scene.environmentIntensity = inside ? 0.3 : 0.38; };
     scene.environmentIntensity = 0.3; capture(); if (inside) capture();
-    const skyCol = [new THREE.Color(dark ? "#4f6ca8" : alt < 12 ? "#86a9d6" : "#a9cdf2"), new THREE.Color(dark ? "#8f86a0" : alt < 12 ? "#ffd9b4" : "#eef5fa")], X = new THREE.Vector3(-D.y, D.x, 0).normalize(), Y = new THREE.Vector3().crossVectors(D, X), GA = Math.PI * (3 - Math.sqrt(5)), order = shuffle(total); let ex = 0;
+    const skyCol = [new THREE.Color(dark ? "#4f6ca8" : alt < 12 ? "#86a9d6" : "#a9cdf2"), new THREE.Color(dark ? "#8f86a0" : alt < 12 ? "#ffd9b4" : "#eef5fa")], X = new THREE.Vector3(-D.y, D.x, 0).normalize(), Y = new THREE.Vector3().crossVectors(D, X), GA = Math.PI * (3 - Math.sqrt(5)), order = shuffle(total); let ex = 0, end = total, last = performance.now(); const t0 = last;
     r.setRenderTarget(sum); r.setClearColor(0, 0); r.clear();
     const step = () => {
       const i = this.i, k = order[i], z = Math.max(0.045, (k + 0.5) / total), a = k * GA, q = Math.sqrt(1 - z * z), d = new THREE.Vector3(Math.cos(a) * q, Math.sin(a) * q, z);
@@ -130,9 +132,10 @@ export class Photo {
     };
     const px = new Uint8ClampedArray(W * H * 4), lum = new Float32Array(32 * 18 * 4), img = new ImageData(px, W, H), show = () => {
       copyM.uniforms.k.value = 1 / this.i; pass(copyM, half); pass(lumM, meter); r.readRenderTargetPixels(meter, 0, 0, 32, 18, lum); let m = 0, c = 0; for (let y = 0; y < 18; y++) for (let x = 0; x < 32; x++) { const e = (y * 32 + x) * 4, w = 1 - Math.hypot((x - 15.5) / 30, (y - 8.5) / 17), l = lum[e] * 0.21 + lum[e + 1] * 0.72 + lum[e + 2] * 0.07; m += Math.log(l + 0.004) * w; c += w; } const g = Math.exp(m / c); ex = dark ? Math.min(9, Math.max(0.7, 0.17 / g)) : inside ? Math.min(9, Math.max(0.6, 0.36 / g)) : Math.min(1.9, Math.max(0.7, 0.4 / g));
-      devM.uniforms.ex.value = ex; pass(devM, out); r.readRenderTargetPixels(out, 0, 0, W, H, px); flip(px, W, H); this.g.putImageData(img, 0, 0); r.setRenderTarget(null); this.canvas.dataset.k = String(this.i); this.onProgress(this.i / total);
+      devM.uniforms.ex.value = ex; pass(devM, out); r.readRenderTargetPixels(out, 0, 0, W, H, px); flip(px, W, H); this.g.putImageData(img, 0, 0); r.setRenderTarget(null); this.canvas.dataset.k = String(this.i); this.onProgress(this.i >= end ? 1 : Math.max(this.i / total, Math.min(0.99, (performance.now() - t0) / LONGEST)));
     };
-    const loop = () => { this.raf = 0; step(); if (this.i === 2 || this.i % 16 === 0 || this.i === total) show(); if (this.i < total) this.raf = requestAnimationFrame(loop); else this.stop(); };
+    /* Schwache Geräte: nach langen Schritten kurz Luft lassen, damit Knöpfe reagieren, und nach einer Minute aufhören. Die Reihenfolge ist gemischt, das Bild ist dann schon rund. */
+    const loop = () => { const now = performance.now(), took = now - last; last = now; this.raf = 0; if (now - t0 > LONGEST && this.i >= 24) end = this.i + 1; step(); if (this.i === 2 || this.i % 16 === 0 || this.i === end) show(); if (this.i >= end) { this.stop(); return; } if (took > 160) r.readRenderTargetPixels(meter, 0, 0, 1, 1, lum); /* wartet auf die Grafik, damit sich nichts staut */ if (took > 160) this.wait = window.setTimeout(() => { last = performance.now(); this.raf = requestAnimationFrame(loop); }, Math.min(500, took / 2)); else this.raf = requestAnimationFrame(loop); };
     this.stopRun = () => {
       scene.remove(dome, skyL, skyL.target, eye); dome.geometry.dispose(); (dome.material as THREE.Material).dispose(); skyL.shadow.map?.dispose(); skyL.dispose(); if (lamp) { scene.remove(lamp); lamp.shadow.map?.dispose(); lamp.dispose(); } env?.dispose(); cube.dispose(); pm.dispose(); for (const t of [one, sum, half, out, meter]) t.dispose(); for (const m of [addM, copyM, devM, lumM]) m.dispose(); qm.geometry.dispose();
       scene.environment = keep.env; scene.environmentIntensity = keep.ei; scene.fog = keep.fog; sky.visible = keep.sky; marks.visible = true; hemi.intensity = keep.hi; hemi.color.copy(keep.hc); hemi.groundColor.copy(keep.hg); sun.intensity = keep.si; sun.position.copy(keep.sp); sun.target.position.copy(keep.tgt); sun.color.copy(keep.sc); sun.shadow.map?.dispose(); sun.shadow.map = null; sun.shadow.mapSize.set(keep.sm, keep.sm); sun.shadow.normalBias = keep.nb; sun.shadow.bias = keep.bias; Object.assign(sun.shadow.camera, keep.cam); sun.shadow.camera.updateProjectionMatrix(); glow.emissiveIntensity = keepE; glass.forEach((m, j) => { const q = keepG[j]; m.emissiveIntensity = q.e; m.opacity = q.o; m.roughness = q.r; m.envMapIntensity = q.x; m.color.copy(q.c); }); lawn.color.copy(keepL); for (const q of near) q.visible = true; if (extra) { scene.remove(extra); extra.traverse((x) => { if (x instanceof THREE.Mesh) { x.geometry.dispose(); const m = x.material as THREE.MeshBasicMaterial; m.map?.dispose(); m.dispose(); (x as THREE.InstancedMesh).dispose?.(); } }); } for (const l of L.lamps) scene.add(l);
