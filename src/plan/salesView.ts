@@ -20,7 +20,7 @@ import { findOwn, kindOf, loadOwn, UNIT } from "./ownPrices";
 import { setupOwnPrices } from "./ownPricesView";
 import { sortOf, type KitLine } from "./kits";
 import { setupKits } from "./kitsView";
-import { askApp } from "./appSync";
+import { askApp } from "./appLink";
 import { invoicePaid, loadEuer, saveEuer, setInvoicePaid } from "./euer";
 
 type Attrs = Record<string, string>;

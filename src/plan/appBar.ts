@@ -1,6 +1,7 @@
 /** Zeile unter dem Kopf von „Angebot / Rechnung“ und EÜR: Verbindung zur Betriebs-App. Wer nicht angemeldet ist, sieht, was die Anmeldung bringt. */
 import { rights } from "./appRights";
-import { appHere, maySignIn, type AppSync } from "./appSync";
+import { appHere, maySignIn } from "./appLink";
+import type { AppSync } from "./appSync";
 import { programAccount } from "../shop/cart";
 
 export function appBar(id: string, app: AppSync): { el: HTMLElement; draw: () => void } {

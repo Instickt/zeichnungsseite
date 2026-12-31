@@ -206,6 +206,7 @@
       <h1 class="sr-only">Klimaleitung und Lüftung online planen</h1>
       <aside id="model-browser" class="bkb-browser" aria-label="Modellbrowser"></aside>
       <div id="pl-canvas-host" class="canvas-host">
+      <div id="pl-wait" class="pl-wait" role="status"><strong>Leitungsplan</strong><span>Grundriss hochladen, abfotografieren oder frei zeichnen.</span><i aria-hidden="true"></i><small>Einen Moment, gleich kannst du loslegen.</small></div>
       <div id="pl-survey-bar" class="pl-survey-bar" role="group" aria-label="Aufmaß" hidden>
         <button type="button" id="pl-survey-edit-btn" data-icon="measure">Maße anpassen</button>
         <button type="button" id="pl-survey-more" data-icon="camera">Weiter messen</button>
@@ -226,9 +227,10 @@
             <select id="pl-unit"><option value="mm">mm</option><option value="cm">cm</option><option value="m">m</option></select>
           </div>
         <button type="button" id="pl-panel-toggle" class="panel-toggle" aria-pressed="true">☰ Leiste</button>
-      </div></div>
-      <div class="hintbar" role="status"><span id="pl-hint"></span>
-        <span class="hint-actions" id="pl-hint-actions" hidden>
+      </div>
+        <span id="pl-hint"><span class="hint-touch">Antippen wählt aus, Ziehen verschiebt das Gewählte. Auf freier Fläche ziehen bewegt den Plan, mit zwei Fingern zoomst du.</span><span class="hint-pc">Antippen wählt aus, Strg + Klick wählt mehrere. Rahmen aufziehen: nach rechts = ganz innen, nach links = berührt. Ausgewählte Elemente ziehen = verschieben. Ansicht verschieben: Strg + Ziehen, Umschalt + Ziehen oder mittlere Maustaste. Doppelklick mit dem Mausrad: ganzer Plan.</span></span>
+      </div>
+      <div class="hintbar" role="status"><span class="hint-actions" id="pl-hint-actions" hidden>
           <button type="button" id="pl-poly-done" class="primary">Fertig</button>
           <button type="button" id="pl-poly-back">Letzten Punkt entfernen</button>
         </span></div>

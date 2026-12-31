@@ -6,7 +6,7 @@
 import { programAccount } from "../shop/cart";
 import { BASE, account, accountPossible, agreed, list, memory, needsCode, NEWS, NoAccount, otherAccount, reachable, reason, Refused, remember, signIn, signInHere, stop, syncing, tellOthers, when, type AccountItem, type AccountList } from "../account";
 import { accountDialog, actions, askAccount, button, choose, closeAccountDialog, el } from "../accountUi";
-import { checksum } from "../plan/appSync";
+import { checksum } from "../plan/appLink";
 import { applyTicks, count, parse, serialize, type StrukturDoc, type Ticks } from "./model";
 import { mergeEdits } from "./mergeEdits";
 
