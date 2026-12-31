@@ -3478,7 +3478,8 @@ const peopleSlot = h("div", { id: "pl-people" });
 $("model-browser").prepend(peopleSlot);
 /** erst nach dem Laden des eigenen Plans, sonst würde der den Raum überschreiben */
 const livePlan = lazyPart(async () => {
-  const { setupLivePlan } = await import("./livePlan");
+  // auch bei einem frühen Tipp auf „Gemeinsam“ oder die Kamera: Ein Raum darf nie auf den noch leeren Plan treffen
+  const [{ setupLivePlan }] = await Promise.all([import("./livePlan"), planLoaded]);
   live = setupLivePlan({
     editor, button: liveBtn, toast: (t, e) => toast(t, e ? "error" : "info"),
     download: (name, text) => download(name, text, "application/json"),
