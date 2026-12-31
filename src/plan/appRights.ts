@@ -4,7 +4,7 @@
  * Wer nicht angemeldet ist oder keinen Betrieb hat, merkt davon nichts.
  */
 import { programAccount } from "../shop/cart";
-import { appHere, askApp } from "./appSync";
+import { appHere, askApp } from "./appLink";
 
 export interface AppRights { plan: "nein" | "sehen" | "bearbeiten"; aufmass: boolean; angebote: boolean; rechnungen: boolean; euer: boolean }
 const K = "bkbcadx-app-rechte-v1";

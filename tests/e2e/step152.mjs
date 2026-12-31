@@ -68,7 +68,7 @@ if (process.argv[1].endsWith("step152.mjs")) {
     await p.goto(`${CAD}planung.html${m ? "?mobil" : ""}`); await p.waitForFunction(() => window.__plan?.editor);
     r.check(`${tag}: leerer Plan: kein Schild, nichts geladen`, await p.isHidden("#sc-pill") && o.loads === 0);
     await drawPlan(p); await p.evaluate(() => document.querySelector("#pl-fit").click());
-    await p.waitForFunction(() => /€/.test(document.querySelector("#sc-pill").textContent)); await shot("1-plan");
+    await p.waitForFunction(() => /€/.test(document.querySelector("#sc-pill")?.textContent ?? "")); await shot("1-plan");
     r.check(`${tag}: Schild zählt mit, ohne den Shop-Warenkorb anzufassen`, /Artikel/.test(await p.getAttribute("#sc-pill", "aria-label")) && o.sent.length === 0, await text("#sc-pill"));
     const spot = await p.evaluate(() => { const e = document.querySelector("#sc-pill"), b = e.getBoundingClientRect(), t = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); return e.contains(t) && b.height >= (document.documentElement.classList.contains("m") ? 44 : 32) && b.right <= innerWidth; }); r.check(`${tag}: Schild ist frei und groß genug`, spot);
     await p.click("#sc-pill"); await p.click("#sc-ask-skip"); await p.waitForSelector("#sc-dlg[open] .sc-row"); await shot("2-liste"); r.check(`${tag}: Fenster passt`, await fits());

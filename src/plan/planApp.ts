@@ -4,14 +4,12 @@
  * Nur im Shop und nur angemeldet. Im Plan selbst steht nur eine Kennung, nie der Name des Kunden.
  */
 import { computeBom } from "./bom";
-import { customerPages, customerPayload } from "./customerPayload";
-import { Refused, appHere, askApp, checksum } from "./appSync";
+import { Refused, appHere, askApp, checksum } from "./appLink";
 import { rights } from "./appRights";
 import type { PlanEditor } from "./editor";
 import { hasLevels } from "./levels";
 import { emptyPlanProject } from "./model";
 import { pack, unpack } from "./pack";
-import { planPicture } from "./planSheet";
 import type { ShopLine } from "../shop/view";
 import { parsePlan, serializePlan, type PlanFile } from "./storage";
 
@@ -52,6 +50,7 @@ export function material(p: PlanFile["project"], shop?: ShopLine[]): string {
  * sie erst, wenn der Betrieb sie in der App freigibt. Leer, wenn es nichts zu zeigen gibt oder sie zu groß ist.
  */
 export async function viewParts(f: PlanFile): Promise<[string, string][]> {
+  const { customerPages, customerPayload } = await import("./customerPayload");
   if (!customerPages(f.project).length) return [];
   // „-3d“: Es gibt Räume oder mehrere Ebenen, die App verspricht dem Kunden dann eine 3D-Ansicht
   const solid = customerPages(f.project).some((g) => hasLevels(g) || g.elements.some((e) => e.type === "wall"));
@@ -62,6 +61,7 @@ export async function viewParts(f: PlanFile): Promise<[string, string][]> {
 async function picture(f: PlanFile): Promise<string> {
   const p = f.project, has = (g: PlanFile["project"]["pages"][number]) => g.elements.length > 0 || !!g.background || !!g.levels?.some((l) => l.background);
   const active = p.pages.find((g) => g.id === p.activePageId), page = active && has(active) ? active : p.pages.find(has) ?? active ?? p.pages[0], c = document.createElement("canvas"), g = c.getContext("2d")!;
+  const { planPicture } = await import("./planSheet");
   const { svg, width, height } = planPicture(p, page, f.assets), k = Math.min(640 / width, 460 / height), url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
   try {
     const img = new Image(); img.src = url; await img.decode();

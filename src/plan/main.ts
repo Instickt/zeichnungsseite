@@ -9,7 +9,7 @@ import "../ribbonFit";
  */
 import { withoutLink } from "./customerPage";
 import { setupShare } from "../share";
-import { appHere } from "./appSync";
+import { appHere } from "./appLink";
 import { programAccount } from "../shop/cart";
 import { samePlan } from "./liveDoc";
 import { setupPlanApp } from "./planApp";
@@ -44,12 +44,9 @@ import { planIssues } from "./issues";
 import { AIR_MEDIA, DEVICE_KIND, HEAT_DEVICES, placeholderDevice, FITTING_KIND, MEDIUM, PIPE_KIND, legendEntries, type LegendEntry, makeDevice, makeNote, nextDeviceLabel, distToPolyline, distToSeg, ductPlanWidth, ductPlaceholder, handlesOf, mapElement, makeDuct, makeFitting, makePipe, makePipeFitting, polylineLength, scaleElement, setHandle, translateElement, twinOf } from "./elements";
 import { elementSection } from "./props";
 import { computeBom } from "./bom";
-import { setupShop } from "../shop/view";
 import { partner } from "../partner/config";
 import { modelKind, type Article } from "../partner/config";
 import { modelTiles, useModel } from "../partner/models";
-import { setupPartner } from "../partner/order";
-import { seedDemo } from "../partner/demo";
 import { applyH, cornersFromEdges, imageDataToUrl, invert, loadImageData, planRectify, rotationPlan, straightenAngle, warpImage, type Mat3 } from "./photo";
 import { diffPages, diffText, freezeRevision, nextRevisionName, projectAtRevision } from "./revisions";
 import "../klima/klima.css";
@@ -65,7 +62,6 @@ import { floorEnds, floorOf, linkFloors, neighbours, storeyName, syncFloors } fr
 import { activeLevel, endTaken, freePorts, portMarker, groundLevel, hasLevels, levelBackground, levelById, levelsOf, looseEnds, onLevel, sameLineKind, type FreePort, type Line, type LooseEnd, levelOfElement } from "./levels";
 import { drawFittingPorts, drawLevelMarks } from "./levelDraw";
 import { connectMessage, connectReport } from "./connect";
-import { CMD_HELP_PLAN } from "./cmdHelp";
 import { setupLevelsUi } from "./levelsUi";
 import { growOutdoor } from "./trunk";
 import { addCompanions, markTwins, setupMouseMenu } from "./mouseMenu";
@@ -80,9 +76,10 @@ import { slopesOf } from "./roof";
 import { setupRoof } from "./roofUi";
 import { setupSmart, type StrokeEnd } from "./smartUi";
 import { LIVE, liveOn } from "../live/config";
-import { setupLivePlan, type LivePlan } from "./livePlan";
+import type { LivePlan } from "./livePlan";
 import { drawMark } from "./liveMark";
 import { lazyView3d } from "./lazy3d";
+import { whenIdle } from "../idle";
 import { lazyDialog } from "./lazyDialog";
 import { setupNetUi } from "./netUi";
 import { drawNet, drawPasses, tidyLabels } from "./netDraw";
@@ -92,7 +89,7 @@ import { LANE_MM, lineShape } from "./runs3d";
 import { alignToWalls, passesOf, trackWall, type WallBody } from "./wallTrack";
 import "../mobile/shell";
 import { drawCables, drawDims, drawGhosts, drawRooms, drawTags, elState, elView } from "../elektro/draw";
-import { electroGuide } from "../elektro/help";
+import { lazyButton, lazyPart } from "./lazyPart";
 import { resnap } from "../elektro/place";
 import { ElTool, RoomTool, type ToolEnv } from "../elektro/tool";
 import type { Dev } from "../elektro/model";
@@ -331,8 +328,10 @@ let panned = false;
 let elDrag: string | null = null;
 function moveEl(el: Extract<PlanElement, { type: "edev" }>, w: Point): void { const v = elView(editor.page); if (v) resnap(v.site, el, w); elDrag = el.id; }
 
+/** steht schon in planung.html, damit man ihn liest, während das Programm noch lädt */
+const START_HINT = document.querySelector(`#pl-hint .hint-${document.documentElement.classList.contains("m") ? "touch" : "pc"}`)?.textContent ?? "";
 class SelectTool implements PlanTool {
-  hint = document.documentElement.classList.contains("m") ? "Antippen wählt aus, Ziehen verschiebt das Gewählte. Auf freier Fläche ziehen bewegt den Plan, mit zwei Fingern zoomst du." : "Antippen wählt aus, Strg + Klick wählt mehrere. Rahmen aufziehen: nach rechts = ganz innen, nach links = berührt. Ausgewählte Elemente ziehen = verschieben. Ansicht verschieben: Strg + Ziehen, Umschalt + Ziehen oder mittlere Maustaste. Doppelklick mit dem Mausrad: ganzer Plan.";
+  hint = START_HINT;
   /** angetipptes freies Ende einer anderen Ebene: beim Loslassen dort weiterzeichnen */
   private loose: LooseEnd | null = null;
   private port: FreePort | null = null;
@@ -1945,7 +1944,7 @@ function renderPanel(): void {
   const sel = selectionSection();
   // Ausgewähltes bzw. gerade platziertes Element (oder die Vorlage beim Zeichnen) ganz oben
   const top = editor.selection || drawingTool;
-  panel.replaceChildren(...planCmdHelpSection(), ...(planCmdHelp || top ? [] : clipSection(null)), ...(editor.page.kind === "photo" ? [] : [area() === "elektro" ? electroGuide(editor.page) : levelsUi.guideSection()]), ...(top ? [sel] : []), pagesSection(), levelsUi.section(), backgroundSection(), scaleSection(), ...(top ? [] : [sel]), layersSection(), issuesSection(), legendSection(), metaSection(), revisionsSection());
+  panel.replaceChildren(...planCmdHelpSection(), ...(planCmdHelp || top ? [] : clipSection(null)), ...(editor.page.kind === "photo" ? [] : [area() === "elektro" ? electroGuide() : levelsUi.guideSection()]), ...(top ? [sel] : []), pagesSection(), levelsUi.section(), backgroundSection(), scaleSection(), ...(top ? [] : [sel]), layersSection(), issuesSection(), legendSection(), metaSection(), revisionsSection());
   if (fresh) panelHost.scrollTop = 0;
   afterPanel();
   if (focusId) {
@@ -2699,7 +2698,15 @@ const bomDialog = lazyDialog(() => import("./bomView").then((m) => m.setupBomDia
 $("pl-bom-open").addEventListener("click", () => bomDialog.open());
 const drillDialog = lazyDialog(() => import("./drillView").then((m) => m.setupDrillDialog({ editor, readOnly: viewOnly, toast, saveBlob: (blob, name) => { const url = URL.createObjectURL(blob), a = h("a", { href: url, download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000); } })), toast);
 $("pl-drill-open").addEventListener("click", () => { planCmdHelp = "bohrplan"; renderPanel(); drillDialog.open(); });
-const shop = partner() ? null : setupShop({ editor, host: $("pl-canvas-host"), button: $("sc-open-btn"), viewport: () => canvas.viewport, toast, help: () => { planCmdHelp = "korb"; renderPanel(); } });
+/** Nicht geladener Programmteil: gleicher Hinweis wie bei den Fenstern */
+const notLoaded = () => toast("Das Fenster konnte nicht geladen werden. Bitte prüfe die Internetverbindung und versuche es noch einmal.", "error");
+const shop = partner() ? null : lazyPart(() => import("../shop/view").then((m) => m.setupShop({ editor, host: $("pl-canvas-host"), button: $("sc-open-btn"), viewport: () => canvas.viewport, toast, help: () => { planCmdHelp = "korb"; renderPanel(); } })));
+if (shop) {
+  lazyButton($("sc-open-btn"), shop, notLoaded);
+  // Steht schon etwas im Plan, kommt der Preis gleich dazu, sonst in Ruhe
+  const quiet = () => void shop.get().catch(() => { /* lädt dann beim Antippen */ });
+  void planLoaded.then(() => { if (editor.project.pages.some((p) => p.elements.length)) quiet(); else whenIdle(quiet, 500); });
+}
 const exportDialog = lazyDialog(() => import("./exportView").then((m) => m.setupExportDialog({
   editor,
   viewCenter: () => ({ ...canvas.viewport.center }),
@@ -3020,8 +3027,18 @@ $("pl-devices").addEventListener("click", () => openDevList());
 document.addEventListener("change", (e) => { if ((e.target as HTMLElement).id === "tpl-device-kind") closeDevList(); });
 $("pl-canvas-host").addEventListener("pointerdown", (e) => { if (!devList.contains(e.target as Node)) closeDevList(); }, true);
 /** Hinweisbild zum Knopf oben (rechts ganz oben) */
+const cmdHelp = lazyPart(() => import("./cmdHelp").then((m) => m.CMD_HELP_PLAN));
+/** Schritte für den Bereich Elektro, laden erst dort */
+const electroHelp = lazyPart(() => import("../elektro/help"));
+function electroGuide(): Node | string {
+  if (electroHelp.now) return electroHelp.now.electroGuide(editor.page);
+  void electroHelp.get().then(() => renderPanel(), () => { /* ohne Internet fehlt nur die Hilfe */ });
+  return "";
+}
+whenIdle(() => void cmdHelp.get().catch(() => { /* lädt dann beim nächsten Knopf */ }), 1000);
 function planCmdHelpSection(): HTMLElement[] {
-  const ch = planCmdHelp ? CMD_HELP_PLAN[planCmdHelp === "pipe" && area() === "heizung" ? "heatpipe" : planCmdHelp] : null;
+  if (planCmdHelp && !cmdHelp.now) { void cmdHelp.get().then(() => renderPanel(), () => { /* ohne Internet fehlt nur das Hinweisbild */ }); return []; }
+  const ch = planCmdHelp ? cmdHelp.now![planCmdHelp === "pipe" && area() === "heizung" ? "heatpipe" : planCmdHelp] : null;
   if (!ch) return [];
   const x = h("button", { type: "button", class: "w3-cmdhelp-x", id: "pl-cmdhelp-close", text: "×", title: "Hinweis ausblenden", "aria-label": "Hinweis ausblenden" });
   x.addEventListener("click", () => { planCmdHelp = null; renderPanel(); });
@@ -3096,7 +3113,7 @@ function openOwnPart(file?: File): void {
 $("pl-own-part").addEventListener("click", () => { closeDevList(); openOwnPart(); });
 
 /* ---------------- Betriebs-App: Plan einem Kunden zuordnen ---------------- */
-const planApp = setupPlanApp({ editor, toast, shop: async () => (await shop?.lines()) ?? [], button: $("pl-app-open"), busy: () => !!live?.session || !!live?.previewing, loaded: () => { fitAll(); reminder.saved(); }, keep: save, leave: (to) => { saveLocal(); void (live?.session ? Promise.resolve() : autosavePlan({ project: editor.project, assets: editor.assets }).catch(() => undefined)).then(() => { reminder.saved(); location.href = to; }); } });
+const planApp = setupPlanApp({ editor, toast, shop: async () => (await (await shop?.get())?.lines()) ?? [], button: $("pl-app-open"), busy: () => !!live?.session || !!live?.previewing, loaded: () => { fitAll(); reminder.saved(); }, keep: save, leave: (to) => { saveLocal(); void (live?.session ? Promise.resolve() : autosavePlan({ project: editor.project, assets: editor.assets }).catch(() => undefined)).then(() => { reminder.saved(); location.href = to; }); } });
 planCustomer = planApp.customer;
 /* Rechte im Team der Betriebs-App */
 let lastLocked = 0;
@@ -3148,7 +3165,7 @@ function openCamera(straight: boolean): void {
     setTool("select"); fitAll();
     if (then === "3d") void view3d.open(); else if (then === "bom") bomDialog.open(); else if (then === "sales") salesDialog.open(); else toast(text);
   };
-  void loadAufmass().then((m) => {
+  void Promise.all([loadAufmass(), livePlan.get().catch(() => null)]).then(([m]) => {
     /** im gemeinsamen Raum liegt das Aufmaß schon beim Messen im Plan; alles zusammen ist ein Rückgängig-Schritt */
     let draft = false;
     const label = straight ? "Weiter gemessen" : "Maß nehmen mit Kamera";
@@ -3460,7 +3477,8 @@ liveBtn.addEventListener("click", () => { planCmdHelp = "live"; renderPanel(); p
 const peopleSlot = h("div", { id: "pl-people" });
 $("model-browser").prepend(peopleSlot);
 /** erst nach dem Laden des eigenen Plans, sonst würde der den Raum überschreiben */
-function setupTogether(): void {
+const livePlan = lazyPart(async () => {
+  const { setupLivePlan } = await import("./livePlan");
   live = setupLivePlan({
     editor, button: liveBtn, toast: (t, e) => toast(t, e ? "error" : "info"),
     download: (name, text) => download(name, text, "application/json"),
@@ -3477,29 +3495,32 @@ function setupTogether(): void {
     // am Handy steht die Teilnehmerliste hinter dem Personen-Symbol oben
     people: (el, inRoom) => { peopleHook?.(); if (inRoom && document.documentElement.classList.contains("m")) peopleSlot.replaceChildren(); else if (el.childElementCount) peopleSlot.replaceChildren(el); else peopleSlot.replaceChildren(); },
   });
-}
+  render(); // die Hinweise im Plan bieten jetzt auch das Teilen an
+});
+lazyButton(liveBtn, livePlan, notLoaded);
 
 setTool("select");
-loadAutosavePlan().then((pf) => {
+loadAutosavePlan().then(async (pf) => {
   if (pf) {
     editor.load(pf.project, pf.assets);
     toast("Letzter Stand wiederhergestellt (lokal auf diesem Gerät gespeichert).");
   }
   ownLoaded = true;
   applyLegacyHash();
-  seedDemo(editor);
+  if (partner()) (await import("../partner/demo")).seedDemo(editor);
   editor.notify();
   fitAll();
   void askedHouse();
-  setupPartner({ editor, toast, draw: (a) => {
+  if (partner()) (await import("../partner/order")).setupPartner({ editor, toast, draw: (a) => {
     if (modelKind(a.use)) { pickModel(a); return; }
     const s = sizes(), [fl, sg = fl] = a.size.split(" + "); s.twin = a.use === "pair" || (a.use !== "cold" && s.twin);
     if (a.use === "drain") s.pick.kondensat = fl; else { s.pick["kaelte-fluessig"] = fl; s.pick["kaelte-saug"] = sg; }
     saveSizes(); template.pipeKind = a.use === "drain" ? "kondensat" : "kaelte-saug"; setTool("pipe"); toolBox.open("pipe");
   } });
-  setupTogether();
+  // Der eigene Plan ist da. Gemeinsames Arbeiten kommt gleich dazu, ohne dass jemand darauf wartet
+  void livePlan.get().catch(() => { /* lädt dann beim Antippen */ });
   if (/[?&]appbild=/.test(location.search)) void openAppImage(); else if (/[?&](papier|plan|kunde)=/.test(location.search) && !partner()) void openFromApp(); else offerStart();
-}).finally(() => markLoaded());
+}).finally(() => { $("pl-wait").remove(); markLoaded(); });
 
 declare global {
   interface Window { __plan?: unknown }

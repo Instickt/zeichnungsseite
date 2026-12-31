@@ -313,6 +313,17 @@ body.bkb .view-bar.view-bar-tabs button, body.bkb .view-bar.view-bar-tabs select
 body.bkb .view-bar.view-bar-tabs .toggle { min-height: 22px; font-size: 0.76rem; padding: 0 0.35rem; gap: 0.25rem; }
 body.bkb .view-bar.view-bar-tabs .toggle input { width: 0.85rem; height: 0.85rem; min-height: 0; }
 body.bkb .view-bar.view-bar-tabs label:not(.toggle), body.bkb .view-bar.view-bar-tabs .sr-only { font-size: 0.72rem; }
+/* Handy: Bis das Programm geladen ist, steht hier, was gleich kommt. Vorher sah man ein leeres Feld mit halben Knöpfen. */
+.pl-wait { display: none; }
+html.m .pl-wait { position: absolute; inset: 0; z-index: 3; display: grid; align-content: center; justify-items: center; gap: 10px; padding: 24px; text-align: center; color: #d9dee4; pointer-events: none; }
+.pl-wait strong { font-size: 1.5rem; }
+.pl-wait span { max-width: 19rem; font-size: 1.1rem; line-height: 1.4; }
+.pl-wait small { font-size: 0.85rem; color: #aab2bb; }
+.pl-wait i { width: 9rem; height: 4px; margin: 8px 0 2px; border-radius: 2px; background: linear-gradient(90deg, #30363e 35%, #3f8ff0 50%, #30363e 65%) 100% 0 / 300% 100%; animation: pl-wait 1.4s linear infinite; }
+@keyframes pl-wait { to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { .pl-wait i { animation: none; } }
+html.m .canvas-host:has(> .pl-wait) .view-bar { visibility: hidden; }
+html.m #pl-hint .hint-pc, html:not(.m) #pl-hint .hint-touch { display: none; }
 body.bkb.plan-app #pl-canvas-host #pl-hint { position: absolute; left: 10px; bottom: 8px; z-index: 2; max-width: min(calc(50% - 160px), 26rem); pointer-events: none; font-size: 0.74rem; line-height: 1.3; color: rgba(201, 206, 213, 0.75); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 /* „Was läuft mit?“ – gut sichtbar in Orange wie das Begleitleitungs-Fenster */
 .pl-float-edit .pl-fe-comp, #el-companions.pl-comp-btn { background: #f57c00; border-color: #f57c00; color: #fff; font-weight: 600; }

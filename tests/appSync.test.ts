@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { apply, checksum, collect, compare, createAppSync } from "../src/plan/appSync";
+import { apply, collect, compare, createAppSync } from "../src/plan/appSync";
+import { checksum } from "../src/plan/appLink";
 import { mayPaper, readRights } from "../src/plan/appRights";
 import { pack, unpack } from "../src/plan/pack";
 import { loadCompany, loadDocs, newDoc, newPos, saveCompany, saveDocs, type SalesDoc } from "../src/plan/sales";
