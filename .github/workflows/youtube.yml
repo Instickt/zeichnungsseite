@@ -1,0 +1,39 @@
+# Lädt ein Video auf den YouTube-Kanal des Shops (Ersatz für Buffer). Anleitung: scripts/youtube/LIESMICH.md.
+# Startet nur von Hand oder durch Claude, nie von selbst. Ohne "probe: false" wird nur geprüft und nichts hochgeladen.
+name: YouTube, Video hochladen
+on:
+  workflow_dispatch:
+    inputs:
+      video: { description: 'Adresse vom Video (MP4)', required: true }
+      titel: { description: 'Titel, höchstens 100 Zeichen', required: true }
+      text: { description: 'Beschreibung', required: false }
+      termin: { description: 'Öffentlich ab, z. B. 2027-01-05T19:57:00+01:00', required: false }
+      sichtbarkeit: { description: 'Nur ohne Termin', type: choice, options: [privat, nicht gelistet, öffentlich], default: privat }
+      probe: { description: 'Nur prüfen, nichts hochladen', type: boolean, default: true }
+permissions:
+  contents: read
+concurrency:
+  group: youtube
+  cancel-in-progress: false
+jobs:
+  hochladen:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/youtube/hochladen.mjs
+        env:
+          VIDEO: ${{ inputs.video }}
+          TITEL: ${{ inputs.titel }}
+          TEXT: ${{ inputs.text }}
+          TERMIN: ${{ inputs.termin }}
+          SICHTBARKEIT: ${{ inputs.sichtbarkeit }}
+          PROBE: ${{ inputs.probe }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          YT_CHANNEL_ID: ${{ vars.YT_CHANNEL_ID }}
