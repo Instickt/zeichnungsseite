@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#134d3b">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Unser Einkauf</title>
+<link rel="manifest" href="app.webmanifest">
+<link rel="icon" href="korb.svg">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f7f7ef;color:#173f32;font:16px system-ui,sans-serif}
+main{max-width:620px;margin:auto;padding:20px 16px 70px}
+button,input{font:inherit;color:inherit;border:0;border-radius:14px;min-height:46px;padding:0 13px;background:white}
+button{cursor:pointer;font-weight:650;touch-action:manipulation}
+button:active{transform:scale(.97)}
+:focus-visible{outline:3px solid #d88a26}
+header,section,form,.row,footer,.line{display:flex;align-items:center;gap:8px}
+header,footer,.line{justify-content:space-between}
+header{margin-bottom:16px}
+.logo{font-size:21px;font-weight:850;letter-spacing:-.9px;display:flex;align-items:center;gap:7px}
+.logo img{width:37px}
+.green,section{background:#134d3b;color:white}
+.green{display:flex;align-items:center;justify-content:center;gap:7px}
+section{padding:22px;border-radius:25px;position:relative;overflow:hidden;min-height:155px}
+section div{flex:1;z-index:1}
+small,h2{font-size:12px;font-weight:750;letter-spacing:1.3px;text-transform:uppercase}
+section small{color:#d5efbd}
+h1{font-size:clamp(25px,7vw,34px);letter-spacing:-1.3px;margin:5px 0 15px}
+section img{width:37%;max-width:155px;position:absolute;right:2%;bottom:0}
+progress{display:block;width:60%;height:7px;appearance:none;border:0;background:#487664;border-radius:9px;overflow:hidden;margin-bottom:8px}
+progress::-webkit-progress-bar{background:#487664}
+progress::-webkit-progress-value{background:#c9f389;border-radius:9px}
+progress::-moz-progress-bar{background:#c9f389}
+#count{font-size:14px}
+form{margin:16px 0 12px;background:white;border:1px solid #dbe1d7;padding:6px;border-radius:19px;box-shadow:0 4px 14px #253c2310;gap:0}
+#name{width:0;flex:1;padding:0 8px}
+#qty{width:25%;border-radius:0;border-left:1px solid #e2e7df;padding:0 8px}
+form button{font-size:26px;width:47px}
+#quick{display:flex;overflow:auto;gap:7px;scrollbar-width:none;padding-bottom:5px}
+#quick button{white-space:nowrap;min-height:40px;font-size:14px;border:1px solid #dce4d6;border-radius:24px}
+h2{margin:22px 4px 9px;color:#527161}
+.row{background:white;border-radius:16px;margin:5px 0;padding:5px 8px;gap:0}
+.row button{background:transparent}
+.tick{width:46px;padding:0;font-size:18px}
+.tick:before{content:'';display:grid;place-items:center;width:24px;height:24px;border:2px solid #a6bbaa;border-radius:50%;margin:auto}
+.done .tick:before{content:'✓';color:white;background:#267657;border-color:#267657}
+.edit{flex:1;text-align:left;overflow-wrap:anywhere;padding:8px}
+.done .edit{text-decoration:line-through;color:#708278}
+.amount{max-width:33%;overflow-wrap:anywhere;font-weight:650;font-size:14px;background:#eff5df;padding:5px 9px;border-radius:10px}
+.remove{color:#6b786f;font-size:20px;font-weight:400}
+footer{margin-top:22px;border-top:1px solid #dce3da;padding-top:10px;font-size:14px}
+footer button,#clear,#cancel{background:transparent;padding:0 6px;font-size:14px}
+#clear{margin-top:12px;color:#934832}
+#empty{text-align:center;padding:35px 8px;color:#617769}
+#empty strong{display:block;font-size:20px;color:#234e3f;margin-bottom:6px}
+dialog{border:none;border-radius:24px;padding:23px;color:inherit;width:min(92%,420px)}
+dialog::backdrop{background:#092b2499}
+dialog p{line-height:1.5;font-size:15px}
+dialog button,dialog input{width:100%;margin-top:9px;background:#eff4e8}
+h3{margin:0;font-size:22px}
+[hidden]{display:none!important}
+#toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#173f32;color:white;padding:13px;border-radius:14px;width:max-content;max-width:94%;z-index:3}
+</style>
+<main>
+<header><div class="logo"><img src="korb.svg" alt="">Unser Einkauf</div>
+<button class="green" id="share"><svg width="18" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 9l8-5M6 11l8 5"/><circle cx="4" cy="10" r="2.6"/><circle cx="16" cy="3" r="2.6"/><circle cx="16" cy="17" r="2.6"/></svg>Teilen</button></header>
+<section><div><small>Einkaufsliste</small><h1 id="total"></h1><progress id="bar" aria-label="Einkaufsfortschritt"></progress><span id="count"></span></div><img src="tasche.svg" alt=""></section>
+<form id="add"><input id="name" aria-label="Artikel" placeholder="Was fehlt?" maxlength="64" required autocomplete="off"><input id="qty" aria-label="Menge" placeholder="Menge" maxlength="20" autocomplete="off"><button class="green" aria-label="Hinzufügen" id="save">+</button></form>
+<button hidden id="cancel">Bearbeitung abbrechen</button>
+<div id="quick"></div>
+<div id="empty"><strong>Was brauchen wir?</strong>Gib einen Artikel ein oder tippe auf einen Vorschlag.</div>
+<div id="list"></div>
+<button id="clear" hidden>Erledigtes entfernen</button>
+<footer><button id="status">Nur auf diesem Gerät</button><button id="copy">Liste kopieren</button></footer>
+</main>
+<dialog id="modal"><h3>Gemeinsam einkaufen</h3>
+<p id="info"></p>
+<p>Beim Verbinden übertragen wir eure Liste verschlüsselt über ntfy.sh. Der Dienst sieht IP-Adresse, Zeitpunkt und Datenmenge. Er puffert Änderungen etwa 12 Stunden. Öffnet bei fehlenden Artikeln die App auf beiden Handys und tippt auf „Jetzt abgleichen“.</p>
+<p>Jeder mit dem Link kann mitmachen. Nur privat weitergeben. Die Liste bleibt im Browser gespeichert.</p>
+<button class="green" id="connect"></button><input readonly hidden id="link" aria-label="Privater Link"><button id="sync">Jetzt abgleichen</button><button id="close">Schließen</button></dialog>
+<div hidden role="status" id="toast"></div>
+<script src="app.js"></script>
+</html>
