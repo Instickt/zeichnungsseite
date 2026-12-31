@@ -32,7 +32,7 @@ describe('YouTube-Uploader', () => {
   });
   it.each([
     [{ video: 'https://example.com/v.mp4' }], [{ video: `${video.split('abc')[0]}../../fremd/v.mp4` }], [{ titel: '' }], [{ titel: 'x'.repeat(101) }],
-    [{ text: 'a <b>' }], [{ termin: '2027-01-05T19:57' }], [{ termin: '2027-01-01T12:05:00Z' }], [{ termin: '', sichtbarkeit: 'x' }],
+    [{ text: 'a <b>' }], [{ termin: '2027-01-05T19:57' }], [{ termin: '2027-02-30T19:57:00+01:00' }], [{ termin: '2027-01-01T12:05:00Z' }], [{ termin: '', sichtbarkeit: 'x' }],
   ])('lehnt %j ab', (falsch) => { expect(() => auftrag({ ...ein, ...falsch }, jetzt)).toThrow(); });
   it('ist ohne Angabe privat', () => { expect(auftrag({ ...ein, termin: '' }, jetzt).body.status.privacyStatus).toBe('private'); });
 
@@ -55,6 +55,7 @@ describe('YouTube-Uploader', () => {
     const letzter = y.log.filter((l) => l.url === 'https://ziel').at(-1);
     expect(letzter.headers['Content-Range']).toBe('bytes 40-99/100');
     expect(letzter.body.length).toBe(60);
+    expect(letzter.headers['Content-Type']).toBe('video/mp4');
     expect(y.starts()).toBe(1);
   });
   it('warnt, wenn YouTube den Termin nicht übernimmt', async () => {

@@ -28,6 +28,9 @@ export function auftrag(ein, jetzt = Date.now()) {
   if (termin) {
     if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?(Z|[+-]\d\d:\d\d)$/.test(termin) || Number.isNaN(Date.parse(termin)))
       throw new Error('Der Termin braucht Datum, Uhrzeit und Zeitzone, zum Beispiel 2027-01-05T19:57:00+01:00.');
+    // Den 30. Februar macht Date.parse sonst still zum 2. März.
+    const tag = termin.slice(0, 10);
+    if (new Date(`${tag}T00:00:00Z`).toISOString().slice(0, 10) !== tag) throw new Error('Diesen Tag gibt es nicht.');
     if (Date.parse(termin) < jetzt + 15 * 60_000) throw new Error('Der Termin muss mindestens 15 Minuten in der Zukunft liegen.');
     status.privacyStatus = 'private'; // YouTube stellt es zum Termin selbst auf öffentlich.
     status.publishAt = new Date(termin).toISOString();
@@ -73,7 +76,7 @@ async function senden(ziel, daten, kopf, hole, pause) {
     }
     const r = await hole(ziel, {
       method: 'PUT',
-      headers: { ...kopf, 'Content-Type': 'video/*', 'Content-Range': `bytes ${ab}-${daten.length - 1}/${daten.length}` },
+      headers: { ...kopf, 'Content-Type': 'video/mp4', 'Content-Range': `bytes ${ab}-${daten.length - 1}/${daten.length}` },
       body: daten.subarray(ab),
     }).catch(() => null);
     if (r && r.status < 500 && r.status !== 308) return json(r, 'Hochladen');
